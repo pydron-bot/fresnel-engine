@@ -1,6 +1,6 @@
 // Night Round, step 5: a clock, and a way to win or lose.
 import * as THREE from 'three/webgpu';
-import { uv } from 'three/tsl';
+import { normalView, uv } from 'three/tsl';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import {
   CollisionWorld, EngineLoop, GameCameraRig, InputManager, ParticleSystem, SeededRandom, TerrainSystem,
@@ -33,7 +33,7 @@ function heightAt(x: number, z: number): number {
 }
 const ground = new TerrainSystem(scene, {
   size: 640, segments: 200, heightAt, waterLevel: -10, snowLine: [75, 105],
-  palette: { grass: 0x4f5a1e, meadow: 0x7a6a22, rock: 0x80683c },
+  palette: { grass: 0x46601f, meadow: 0x7a6a22, rock: 0x80683c },
   rockAt: (x, z) => 1 - smoothstep(offTrail(x, z), 1.5, 4), // bare earth on the trail
 });
 ground.mesh.castShadow = false; // hills this soft throw no shadow worth drawing them twice
@@ -84,18 +84,19 @@ const outline = [[0.8, -1], [0.5, 0.4], [0.4, 1.5], [0.95, 2], [0.8, 2], [0, 1.7
 const bowl = new THREE.LatheGeometry(outline.map(([r, y]) => new THREE.Vector2(r, y)), 12);
 const stone = new THREE.MeshStandardNodeMaterial({ color: 0x8d8478, roughness: 0.9 });
 const column = new THREE.CylinderGeometry(1.4, 0.5, 60, 16, 1, true).translate(0, 32, 0);
+const BLUE = 0x6fb0ff, GOLD = 0xffa040;
 const beacons = Array.from({ length: 6 }, (_, i) => {
   const angle = 3.2 + (i * Math.PI) / 3, away = trailRadius(angle) + 6;
   const x = away * Math.cos(angle), z = away * Math.sin(angle);
-  const beam = new THREE.MeshBasicNodeMaterial({
-    color: 0x5f9dff, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-  });
-  beam.opacityNode = uv().y.oneMinus().pow(2).mul(0.4); // strong at the foot, gone at the top
+  const beam = new THREE.MeshBasicNodeMaterial({ color: BLUE, transparent: true, depthWrite: false });
+  beam.opacityNode = uv().y.oneMinus().mul(normalView.z.pow(3)); // gone at the top and at the sides
   const mesh = new THREE.Mesh(bowl, stone).add(new THREE.Mesh(column, beam));
   mesh.position.set(x, heightAt(x, z), z);
   scene.add(mesh);
   return { place: mesh.position, beam, lit: false };
 });
+const glow = new THREE.PointLight(GOLD, 0, 40); // one for all: it shines at the fire we are near
+scene.add(glow);
 const fire = new ParticleSystem(scene);
 pipeline.hideFromPrePass(...fire.meshes); // what you can see through has no place in the depth picture
 const burn = (x: number, y: number, z: number) => fire.emit({
@@ -119,9 +120,10 @@ let left = EVENING;
 function begin(): void {
   state = 'playing';
   left = EVENING;
+  glow.intensity = 0;
   for (const beacon of beacons) {
     beacon.lit = false;
-    beacon.beam.color.set(0x5f9dff);
+    beacon.beam.color.set(BLUE);
   }
   walker.position.copy(start);
   walker.resetInterpolation(); // jump there, don't glide
@@ -151,10 +153,15 @@ new EngineLoop({
 
     for (const beacon of beacons) {
       const { x, y, z } = beacon.place;
-      if (beacon.lit) burn(x, y + 2, z);
-      else if (playing && beacon.place.distanceTo(walker.position) < 6) {
+      if (beacon.lit) {
+        burn(x, y + 2, z);
+        if (beacon.place.distanceTo(camera.position) < 30) {
+          glow.position.set(x, y + 4, z);
+          glow.intensity = 90 + 30 * Math.random(); // it flickers
+        }
+      } else if (playing && beacon.place.distanceTo(walker.position) < 6) {
         beacon.lit = true;
-        beacon.beam.color.set(0xffa040);
+        beacon.beam.color.set(GOLD);
       }
     }
     if (!playing) return;

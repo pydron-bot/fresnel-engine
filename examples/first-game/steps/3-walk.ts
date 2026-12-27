@@ -32,7 +32,7 @@ function heightAt(x: number, z: number): number {
 }
 const ground = new TerrainSystem(scene, {
   size: 640, segments: 200, heightAt, waterLevel: -10, snowLine: [75, 105],
-  palette: { grass: 0x4f5a1e, meadow: 0x7a6a22, rock: 0x80683c },
+  palette: { grass: 0x46601f, meadow: 0x7a6a22, rock: 0x80683c },
   rockAt: (x, z) => 1 - smoothstep(offTrail(x, z), 1.5, 4), // bare earth on the trail
 });
 ground.mesh.castShadow = false; // hills this soft throw no shadow worth drawing them twice

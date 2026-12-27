@@ -11,9 +11,11 @@ html, body {
 #card {
   position: fixed; inset: 0; z-index: 20; padding: 24px; text-align: center;
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
-  background: radial-gradient(circle at 50% 45%, #140e2499, #140e2433 70%);
+  background: radial-gradient(circle at 50% 45%, #140e2466, #140e2400 65%);
 }
 #card[hidden] { display: none; }
+/* While a card is up, nothing else is. */
+body:has(#card:not([hidden])) :is(#hud, #hint, .fe-touch-root) { visibility: hidden; }
 #card h1 { margin: 0; font: 700 clamp(44px, 12vmin, 92px)/1 Georgia, 'Times New Roman', serif; letter-spacing: 0.01em; text-shadow: 0 2px 24px #0008; }
 #card p { margin: 0; max-width: 30em; text-shadow: 0 1px 8px #000c; white-space: pre-line; }
 #card button {
