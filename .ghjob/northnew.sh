@@ -1,0 +1,1 @@
+npx vite build > /tmp/b.out 2>&1 || tail /tmp/b.out; timeout 3300 node scripts/travel-probe.mjs --route=northridge,northpass,northridge --laps=5 --pieces=1 --timeout=700 2>&1 | grep -E "crossings:|problem|grew|on the road|Every"
