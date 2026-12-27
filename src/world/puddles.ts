@@ -202,6 +202,35 @@ const puddleSpecFn = Fn(([ripSlope, viewDir, sunDir, skyTint, lampColor, night, 
 });
 
 /**
+ * Shared puddle mask node (`0` dry .. `1` deep pooled puddle). Use this single helper for albedo darkening,
+ * painted specular glow, AND pre-pass SSR reflectivity/roughness so colour and reflection share one exact mask.
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export function evalPuddleMaskNode(worldPosXZ: any, gutterNode: any, u: PuddleUniforms, noise?: PuddleNoise) {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const hash2 = noise?.hash ?? ((p: any) => fract(sin(dot(p, vec2(127.1, 311.7))).mul(43758.5453)));
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const noise2 = (p: any) => {
+    const i = floor(p);
+    const f = fract(p);
+    const s = f.mul(f).mul(vec2(3.0).sub(f.mul(2.0)));
+    const a = hash2(i);
+    const b = hash2(i.add(vec2(1.0, 0.0)));
+    const c = hash2(i.add(vec2(0.0, 1.0)));
+    const d = hash2(i.add(vec2(1.0, 1.0)));
+    return mix(mix(a, b, s.x), mix(c, d, s.x), s.y);
+  };
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const fbm2 = noise?.fbm ?? ((p: any) =>
+    noise2(p).mul(0.6).add(noise2(p.mul(2.13).add(17.0)).mul(0.28)).add(noise2(p.mul(4.37).add(41.0)).mul(0.12)));
+  return smoothstep(
+    float(0.7).sub(u.uWetness.mul(0.12)),
+    float(0.84).sub(u.uWetness.mul(0.12)),
+    fbm2(vec2(worldPosXZ).mul(0.35).add(20.0)),
+  ).mul(u.uWetness).mul(gutterNode);
+}
+
+/**
  * Reusable TSL puddle darkening + Lagarde rain ripples + Fresnel sky/lamp/sun specular node (the original's `pWet`).
  * Returns `{ color, emissive, puddle }` for composing into any road/sidewalk `MeshStandardNodeMaterial`.
  * `noise`: the hash and fBm to read (pass the world's `ubHash` / `worldFbm` for the original's exact puddles; the
@@ -226,11 +255,7 @@ export function puddleOverlayNode(worldPosXZ: any, viewDir: any, baseColor: any,
   const fbm2 = noise?.fbm ?? ((p: any) =>
     noise2(p).mul(0.6).add(noise2(p.mul(2.13).add(17.0)).mul(0.28)).add(noise2(p.mul(4.37).add(41.0)).mul(0.12)));
 
-  const puddle = smoothstep(
-    float(0.7).sub(u.uWetness.mul(0.12)),
-    float(0.84).sub(u.uWetness.mul(0.12)),
-    fbm2(vec2(worldPosXZ).mul(0.35).add(20.0)),
-  ).mul(u.uWetness).mul(gutterNode).toVar();
+  const puddle = evalPuddleMaskNode(worldPosXZ, gutterNode, u, noise).toVar();
 
   const darkened = vec3(baseColor).mul(float(1.0).sub(u.uWetness.mul(0.35)).sub(puddle.mul(0.45)));
 

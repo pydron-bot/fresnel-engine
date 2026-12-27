@@ -14,6 +14,8 @@
  * rewrites only the bars it touched, so files stay diffable.
  */
 import type { MusicDef } from '../../../src/audio/musicTypes';
+import { feedback, refusal, settle, layerWarning, noteWarning, rangeWarning } from './feedback';
+import { drumSummary } from './controls';
 import { MUSIC_LAYERS } from '../../../src/audio/musicTypes';
 import { DRUMS } from '../../../src/audio/drums';
 import { KIT_DRUMS } from '../../../src/audio/bandKit';
@@ -251,6 +253,27 @@ export class ScoreEditor {
   private tool: 'Draw' | 'Erase' | 'Pan' = 'Draw';
   private pointer = -1;
 
+  private stale = false;
+  private turning = false;
+  /** A setting this shows was changed elsewhere: redraw once the tap is over, and not under a field in use here. */
+  afterTap() {
+    if (this.stale) return;
+    this.stale = true;
+    settle(this.catchUp);
+  }
+  private catchUp = () => {
+    const field = document.activeElement;
+    if (field && this.el.contains(field) && field.matches('input:not([type=checkbox]),select')) {
+      field.addEventListener('blur', () => settle(this.catchUp), { once: true });
+      return;
+    }
+    if (!this.stale) return;
+    this.redraw();
+  };
+  clearGesture() {
+    this.sel = this.drag = null;
+    this.pointer = -1;
+  }
   reset() {
     this.pop?.remove();
     this.pop = this.sel = this.drag = null;
@@ -283,6 +306,7 @@ export class ScoreEditor {
   private keys = h('canvas', { cls: 'se-keys' });
   private roll = h('canvas', { cls: 'se-roll', tabIndex: 0 });
   private seq = h('div', { cls: 'se-seq' });
+  private drumGain = h('span', { cls: 'note' });
   private scoreBox = h('div', { cls: 'se-score' });
   private hint = h('div', { cls: 'note se-hint' });
 
@@ -339,6 +363,11 @@ export class ScoreEditor {
   sync() {
     this.pop?.remove();
     this.pop = null;
+    this.redraw();
+  }
+  private redraw() {
+    this.stale = false;
+    const back = this.focused();
     const d = this.d,
       has = !!d.score?.length;
     this.scoreBox.style.display = has ? '' : 'none';
@@ -352,6 +381,22 @@ export class ScoreEditor {
       if (!this.scrolled && this.scroll.clientHeight) this.centre();
     }
     this.drawSeq();
+    back();
+  }
+  /** The buttons are made anew at every edit: gives the focus to the one that took the place of the one that had it. */
+  private focused() {
+    const at: number[] = [];
+    let e: Element | null = document.activeElement;
+    if (!e || !this.el.contains(e)) return () => {};
+    const had = e;
+    for (; e !== this.el; e = e.parentElement!) at.unshift([...e.parentElement!.children].indexOf(e));
+    return () => {
+      if (had.isConnected) return;
+      const now = at.reduce<Element | undefined>((p, i) => p?.children[i], this.el);
+      if (!(now instanceof HTMLElement) || now.tagName !== had.tagName) return;
+      const to = now.matches(':disabled') ? now.parentElement!.querySelector<HTMLElement>('button:enabled') : now;
+      to?.focus({ preventScroll: true });
+    };
   }
 
   /** Scroll the roll to the notes written. */
@@ -376,7 +421,8 @@ export class ScoreEditor {
     return w.length ? w : (d.score ?? []).map((s) => s?.name ?? '');
   }
   private setForm(toks: string[]) {
-    this.d.form = toks.join(' ');
+    if (toks.length) this.d.form = toks.join(' ');
+    else delete this.d.form;
   }
   private secIndex(name: string) {
     const secs = this.d.score ?? [];
@@ -415,6 +461,7 @@ export class ScoreEditor {
         h('b', { textContent: t }),
         h('small', { textContent: si >= 0 ? `${n}` : '?' }),
       );
+      b.dataset.pos = String(myPos);
       const x = h('button', {
         disabled: toks.length === 1,
         cls: 'se-x',
@@ -473,11 +520,11 @@ export class ScoreEditor {
     });
     add.append(
       h('option', { value: '', textContent: '+ add' }),
-      ...(d.score ?? []).map((s) => h('option', { value: s?.name ?? '', textContent: s?.name || '(unnamed)' })),
+      ...(d.score ?? []).map((s, i) => h('option', { value: String(i), textContent: s?.name || '(unnamed)' })),
     );
     add.onchange = () => {
       if (add.value) {
-        this.setForm([...this.formTokens(), add.value]);
+        this.setForm([...this.formTokens(), d.score![Number(add.value)].name]);
         this.edited();
       }
     };
@@ -496,16 +543,23 @@ export class ScoreEditor {
         disabled: j < 0 || j >= toks.length,
       });
       b.onclick = () => {
-        [toks[i], toks[j]] = [toks[j], toks[i]];
+        const f = this.formTokens();
+        [f[i], f[j]] = [f[j], f[i]];
         this.place = j;
-        this.setForm(toks);
+        this.setForm(f);
         this.edited();
       };
       return b;
     };
     const from = h('button', { textContent: 'Play from here' });
     from.onclick = () => this.host.playFrom(this.place, false);
-    this.strip.replaceChildren(row, h('div', { cls: 'se-strip-end' }, move(-1), move(1), from, add, info));
+    const reset = h('button', { textContent: 'Section order', title: 'Play each section once in order', disabled: d.form === undefined });
+    reset.onclick = () => {
+      this.place = 0;
+      delete d.form;
+      this.edited();
+    };
+    this.strip.replaceChildren(row, h('div', { cls: 'se-strip-end' }, move(-1), move(1), from, add, reset, info));
   }
 
   // ---------- sections ----------
@@ -575,13 +629,19 @@ export class ScoreEditor {
         this.d.score!.some((other) => other !== s && other.name.toLowerCase() === nu.toLowerCase())
       ) {
         name.value = s.name ?? '';
+        badName('Name a section with one word that no other has.');
         return;
       }
+      badName('');
       s.name = nu;
       if (old) this.setForm(this.formTokens().map((t) => (t.toLowerCase() === old ? nu : t)));
-      this.edited();
+      this.host.changed();
+      this.afterTap();
     };
     name.maxLength = 32;
+    name.onkeydown = (e) => {
+      if (e.key === 'Enter') name.blur();
+    };
     const on = new Set(words(s.layers));
     const chips = MUSIC_LAYERS.map((l) => {
       const c = h('button', {
@@ -650,6 +710,12 @@ export class ScoreEditor {
       }
       this.host.playFrom(p, true);
     };
+    const group = h('div', { cls: 'se-chips' }, h('span', { cls: 'note', textContent: 'Plays' }), ...chips);
+    group.setAttribute('role','group');
+    group.setAttribute('aria-label','Section layers');
+    const warning = h('div', {});
+    feedback(group, warning)(layerWarning(s.layers));
+    const badName = feedback(name, warning);
     this.tools.replaceChildren(
       h('span', { cls: 'se-dot', style: `--c:${SEC_COLORS[this.sec % SEC_COLORS.length]}` }),
       name,
@@ -664,7 +730,7 @@ export class ScoreEditor {
       dup,
       del,
       loop,
-      h('div', { cls: 'se-chips' }, h('span', { cls: 'note', textContent: 'Plays:' }), ...chips),
+      group, warning,
     );
   }
 
@@ -1231,16 +1297,36 @@ export class ScoreEditor {
     };
     const field = (k: 'chord' | 'bass' | 'bells' | 'melody' | 'counter' | 'line' | 'comp' | 'voicing' | 'beat', label: string, ph: string) => {
       const inp = h('input', { maxLength: 256, value: b[k] ?? '', placeholder: ph, spellcheck: false });
-      inp.oninput = () => {
+      inp.onchange = () => {
+        const text = inp.value.trim();
+        const beats = Object.keys(this.d.beats ?? {});
+        const refused = k === 'chord' ? refusal('chord', text) : k === 'comp' ? refusal('rhythm', text) :
+          k === 'beat' && text && !beats.includes(text) ? `No beat is called “${text}”.` + (beats.length ? ' Try ' + beats.join(', ') + '.' : ' Make one in the sequencer.') : '';
+        if (refused) {
+          inp.value = b[k] ?? '';
+          warn(refused);
+          return;
+        }
+        if (k === 'beat') inp.value = text;
         setKey(b, k, inp.value);
-        inp.classList.toggle('bad', parseNotes(inp.value.replace(/(^|\s)[-.|](?=\s|$)/g, ' ')).bad.length > 0);
+        check();
         this.host.changed();
         this.draw();
       };
       inp.onkeydown = (e) => {
-        if (e.key === 'Enter' || e.key === 'Escape') close();
+        if (e.key !== 'Enter' && e.key !== 'Escape') return;
+        const was = inp.value;
+        inp.blur();
+        // A refused text stays open with the reason beside it.
+        if (e.key === 'Enter' && inp.value.trim() !== was.trim()) inp.focus();
+        else close();
       };
       const row = h('label', {}, h('span', { textContent: label }), inp);
+      const warn = feedback(inp, row);
+      const check = () => warn(k === 'comp' || k === 'beat' ? '' :
+        noteWarning(inp.value, ['bells','melody','counter','line'].includes(k)));
+      inp.oninput = check;
+      check();
       row.dataset.item = `score-bar.${k}`;
       return row;
     };
@@ -1354,27 +1440,16 @@ export class ScoreEditor {
             };
             return s;
           })(),
-          (() => {
-            const n = h('input', {
-              type: 'number',
-              min: '0',
-              max: '1',
-              step: '0.05',
-              value: String(tr.level ?? 0.7),
-              title: 'Level',
-              cls: 'se-lvl',
-            });
-            n.onchange = () => {
-              tr.level = cl(Number(n.value) || 0, 0, 1);
-              this.edited();
-            };
-            return n;
-          })(),
+          this.drumField(tr, ti, 'level'),
+          this.drumField(tr, ti, 'pan'),
         ],
         () => {
           tracks.splice(ti, 1);
+          if (!tracks.length && beat === null) delete d.drumTracks;
           this.edited();
+          this.seq.querySelectorAll<HTMLElement>('.se-seq-row')[Math.max(0, Math.min(ti, tracks.length - 1))]?.focus();
         },
+        'Drum ' + (ti + 1),
       ),
     );
     const bl = this.seqRow(
@@ -1399,19 +1474,60 @@ export class ScoreEditor {
       (beat === null ? (d.drumTracks ??= []) : tracks).push({ sound: 'kick', steps: 'x... .... x... ....', level: 0.7 });
       if (!(d.drums! > 0)) d.drums = 0.8;
       this.edited();
+      this.seq.querySelectorAll<HTMLElement>('.se-seq-row')[this.seq.querySelectorAll('.se-seq-row').length - 2]?.focus();
     };
+    const drop = h('button', { textContent: 'Remove beat', disabled: beat === null });
+    drop.onclick = () => {
+      if (beat === null || !d.beats) return;
+      if (d.overlays?.drive === beat || d.score?.some((s) => s.bars.some((b) => b.beat === beat))) {
+        alert('Clear this beat from bars and game layers first.');
+        return;
+      }
+      delete d.beats[beat];
+      if (!Object.keys(d.beats).length) delete d.beats;
+      this.beat = null;
+      this.edited();
+    };
+    this.drumGain.textContent = drumSummary(d);
     this.seq.replaceChildren(
       h('div', { cls: 'se-label', textContent: 'Step sequencer' }),
-      h('label', { cls: 'note' }, 'Drums ', kit),
+      h('div', { cls: 'note' }, h('label', {}, 'Drums ', kit), ' ', this.drumGain),
+      ...(beat === null ? [] : [drop]),
       h('div', {
         cls: 'note',
-        textContent: `Click a cell: hit → soft → rest (bassline: root → octave → fifth → rest). ${this.barSteps} steps to a bar; each row loops on its own length, so rows of different lengths drift. ${(d.drums ?? 0) > 0 ? '' : 'Drums level is 0: raise it below to hear them.'}${beat === null ? '' : ` Bars play this one when their Beat is ${beat}.`}`,
+        textContent: `Click a cell: hit → soft → rest (bassline: root → octave → fifth → rest). ${this.barSteps} steps to a bar; each row loops on its own length, so rows of different lengths drift.${beat === null ? '' : ` Bars play this one when their Beat is ${beat}.`}`,
       }),
       ...rows,
       bl,
       h('div', { cls: 'actions' }, add),
     );
     this.seq.querySelectorAll('.se-cells').forEach((row, i) => (row.scrollLeft = offsets[i] ?? 0));
+  }
+
+  private drumField(track: Track, index: number, key: 'level' | 'pan') {
+    const level = key === 'level';
+    const current = () => String(track[key] ?? (level ? 0.7 : ''));
+    const input = h('input', {
+      type: 'number', min: level ? '0' : '-1', max: '1', step: level ? '0.05' : '0.1',
+      value: current(), placeholder: level ? '0.7' : '0', title: level ? 'Level' : 'Pan · centre when empty', cls: 'se-lvl',
+    });
+    input.setAttribute('aria-label', 'Drum ' + (index + 1) + ' ' + key);
+    const label = h('label', {}, level ? 'Level' : 'Pan', input);
+    const warn = feedback(input, label);
+    input.onchange = () => {
+      const v = input.validity;
+      if (v.badInput || v.rangeUnderflow || v.rangeOverflow || (level && !input.value)) {
+        input.value = current();
+        warn(rangeWarning(input));
+        return;
+      }
+      warn('');
+      if (!input.value) delete track.pan;
+      else track[key] = input.valueAsNumber;
+      this.host.changed();
+      this.drumGain.textContent = drumSummary(this.d);
+    };
+    return label;
   }
 
   /** One row of cells for a step pattern (spaces and | ignored; written back in groups of four). */
@@ -1422,6 +1538,7 @@ export class ScoreEditor {
     hear: ((k: string) => void) | null,
     lead: HTMLElement[],
     remove: (() => void) | null,
+    label = 'Bassline',
   ) {
     const cells = (text ?? '').replace(/[\s|]/g, '').split('');
     const write = (cs: string[]) => set(cs.join('').replace(/(.{4})(?=.)/g, '$1 '));
@@ -1473,6 +1590,9 @@ export class ScoreEditor {
       grid,
       h('div', { cls: 'se-seq-r' }, h('small', { textContent: String(cells.length) }), less, more, dbl, x),
     );
+    row.tabIndex = -1;
+    row.setAttribute('role', 'group');
+    row.setAttribute('aria-label', label);
     row.dataset.len = String(cells.length);
     return row;
   }
@@ -1483,14 +1603,26 @@ export class ScoreEditor {
   tick() {
     const p = this.host.position();
     const key = p ? `${p.pos}/${p.sec}/${p.bar}` : '';
-    if (p && p.sec >= 0 && this.follow && p.sec !== this.sec && !this.drag && !this.pop) {
-      this.sec = p.sec;
-      this.sel = null;
-      this.sync();
+    // Only what shows a section is drawn again, and not under a finger or while its name is typed.
+    if (p && p.sec >= 0 && this.follow && p.sec !== this.sec && !this.drag && !this.pop && !this.turning) {
+      this.turning = true;
+      settle(() => {
+        this.turning = false;
+        const now = this.host.position();
+        if (!now || now.sec < 0 || !this.follow || this.drag || this.pop || document.activeElement?.matches('.se-name')) return;
+        const back = this.focused();
+        this.sec = now.sec;
+        this.sel = null;
+        this.drawTabs();
+        this.drawTools();
+        this.draw();
+        back();
+      });
     }
     if (key !== this.lastPos) {
       this.lastPos = key;
-      if (this.d.score?.length) this.drawStrip();
+      for (const b of this.strip.querySelectorAll<HTMLElement>('.se-block'))
+        b.classList.toggle('on', !!p && p.pos >= 0 && b.dataset.pos === String(p.pos));
     }
     if (this.d.score?.length && (p?.sec === this.sec || !p)) this.draw();
     // follow the bar playing across the roll
@@ -1526,6 +1658,7 @@ export class ScoreEditor {
     this.tick();
   }
   dispose() {
+    this.stale = false;
     this.stop();
     this.pop?.remove();
   }

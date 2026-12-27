@@ -115,3 +115,12 @@ arsenals, map styles) lives with each game in `examples/`. See [docs/ARCHITECTUR
 - [Changelog](CHANGELOG.md)
 
 Third-party asset credits for the Render Lab demo: `examples/public/assets/render-lab/CREDITS.md`.
+
+## License
+
+The engine and its tools are under the [MIT License](LICENSE): use them in your own games, free or paid, and keep the
+license text with the code.
+
+Code, models, textures and fonts from other people keep their own licenses, listed in
+[ASSETS_CREDITS.md](ASSETS_CREDITS.md). The full games (Curbside, TETHER and Storm Rescue) and the Exo Genesis songs
+aren't covered, except for the files that ASSETS_CREDITS.md marks as MIT.

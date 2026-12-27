@@ -44,6 +44,7 @@ import { buildBatchHDebugNode, SoftwareVrsNode, type PathTracePostInputs, type V
 import {
   applyColourSpaceAndWb, buildTaaRejectionView, CinematicDofNode, Fsr1Node, kelvinWhiteBalanceGain, LocalTonemapNode, TaauNode,
 } from './cameraOptics';
+import { dither8Bit } from './dither';
 import type { Fluid3DSystem } from '../water/fluid3d';
 import type { VirtualShadowMap } from '../lighting/virtualShadowMaps';
 import type { OcclusionCuller } from '../core/occlusion';
@@ -146,6 +147,8 @@ export interface PostOutputOptions {
   movers?: (() => readonly THREE.Object3D[]) | null;
   /** What of the movers is left out all the same (`InstanceCuller.spare`). */
   spareMover?: (object: THREE.Object3D) => boolean;
+  /** Triangular-PDF 8-bit dithering after tone mapping/output to remove banding in dark skies (default true, all tiers). */
+  skyDither?: boolean;
 }
 
 /** {@link PostOutputOptions.deferredLight}'s light, `vec4(light, shine)`. */
@@ -665,14 +668,21 @@ export function ssrSurfaceValues(m: SsrSurfaceMaterial, out: THREE.Vector3): THR
 }
 
 /**
- * The program-key part of `m`'s SSR inputs: '' unless `userData.reflectivity` is a node graph (not a constant), which
- * is compiled into the pre-pass shader and so must split the program. Constants and roughness are per-object uniforms.
+ * The program-key part of `m`'s SSR inputs: '' unless `userData.reflectivity` / `userData.ssrRoughness` is a node
+ * graph (or `ssrReplace` is set), which is compiled into the pre-pass shader and so must split the program.
  */
 export function ssrProgramCacheKey(m: THREE.Material): string {
-  const skip = m.userData?.prePassSkipColor === true ? '|psc' : '';
+  let key = m.userData?.prePassSkipColor === true ? '|psc' : '';
   const r = m.userData?.reflectivity as { isNode?: boolean; getCacheKey?(): number } | undefined;
-  if (!r || r.isNode !== true || constReflectivity(r) !== null || typeof r.getCacheKey !== 'function') return skip;
-  return `${skip}|ssr${r.getCacheKey()}`;
+  if (r && r.isNode === true && constReflectivity(r) === null && typeof r.getCacheKey === 'function') {
+    key += `|ssr${r.getCacheKey()}`;
+  }
+  const rg = m.userData?.ssrRoughness as { isNode?: boolean; getCacheKey?(): number } | undefined;
+  if (rg && rg.isNode === true && typeof rg.getCacheKey === 'function') {
+    key += `|srr${rg.getCacheKey()}`;
+  }
+  if (m.userData?.ssrReplace === true) key += '|srp';
+  return key;
 }
 
 let ssrCacheKeyInstalled = false;
@@ -701,19 +711,28 @@ export function installSsrProgramCacheKey(): void {
  */
 export class SurfaceSsrNode extends THREE.Node {
   static get type(): string { return 'SurfaceSsrNode'; }
-  constructor() {
+  /**
+   * `reflections` false: for the `roughness` view alone. A film with a roughness graph of its own (`ssrRoughness`: rain on
+   * a road) is there for the reflections only, so the view then shows the surface under it.
+   */
+  constructor(readonly reflections = true) {
     super('vec4');
     installSsrProgramCacheKey();
   }
+  customCacheKey(): number { return this.reflections ? 1 : 0; }
   setup(builder: THREE.NodeBuilder): N {
     const mat = builder.material as SsrSurfaceMaterial | null;
     const v: N = uniform(new THREE.Vector3(0, 1, 0)).onObjectUpdate(({ material }) => {
       if (material) ssrSurfaceValues(material as SsrSurfaceMaterial, v.value as THREE.Vector3);
     });
-    const r = mat?.userData?.reflectivity as N | undefined;
+    const ud = mat?.userData, film = (ud?.ssrRoughness as { isNode?: boolean } | undefined)?.isNode === true;
+    const r = (film && !this.reflections ? undefined : ud?.reflectivity) as N | undefined;
     const refl = r != null && constReflectivity(r) === null ? float(r) : v.x;
-    const rough = mat?.roughnessNode ? mix(v.y, float(mat.roughnessNode), v.z) : v.y;
-    return vec4(refl, clamp(rough, 0.02, 1), 0, 1);
+    const rough = film && this.reflections
+      ? float(ud!.ssrRoughness as N)
+      : mat?.roughnessNode ? mix(v.y, float(mat.roughnessNode), v.z) : v.y;
+    const replace = float(mat?.userData?.ssrReplace === true ? 1 : 0);
+    return vec4(refl, clamp(rough, 0.02, 1), replace, 1);
   }
 }
 
@@ -921,7 +940,7 @@ export function buildPost(
       const pre: Record<string, N> = { output: vec4(normalView, 1) };
       // GI tints its bounce by the surface's albedo: one 8-bit RGBA attachment (4 B a pixel) on the opaque pre-pass.
       if (giOn) pre.albedo = new SurfaceAlbedoNode();
-      if (ssrOn || roughView) pre.reflectivity = new SurfaceSsrNode();
+      if (ssrOn || roughView) pre.reflectivity = new SurfaceSsrNode(ssrOn);
       const preMrt = mrt(pre);
       (preMrt as unknown as { userData: { slimPrePass: boolean; needAlbedo: boolean } }).userData = { slimPrePass: true, needAlbedo: giOn };
       installPrePassSlim();
@@ -1025,11 +1044,13 @@ export function buildPost(
         const vp = getViewPosition(screenUV, depthOf().r, uProjInv).toVar();
         const V = vp.negate().normalize().toVar(), Nn = normal!.rgb.normalize().toVar();
         const ndotv = max(dot(Nn, V), 0.001).toVar();
-        const sf = surf.rg.toVar();
+        const sf = surf.rgb.toVar();
         const ab = dfgApprox(clamp(sf.g, 0.02, 1), ndotv);
         const w = clamp(sf.r.mul(ab.x).add(ab.y.mul(min(sf.r.mul(4), 1))), 0, 1).toVar();
         const ws = w.mul(uSsrStrength).toVar();
-        out.assign(vec4(out.rgb.mul(float(1).sub(ws.mul(sr.a))).add(sr.rgb.mul(ws)), out.a));
+        // Where a wet-street SSR hit exists (`sf.b > 0.5`), attenuate painted street & neon streaks more strongly so nothing shows twice.
+        const atten = mix(ws, clamp(ws.mul(1.65), 0, 0.94), sf.b).mul(sr.a);
+        out.assign(vec4(out.rgb.mul(float(1).sub(atten)).add(sr.rgb.mul(ws)), out.a));
       });
       return out;
     })();
@@ -1814,6 +1835,11 @@ export function buildPost(
       c.assign(mix(c, rodCol, purkWeight.mul(0.75)));
       return vec4(clamp(c, 0, 1) as N, 1);
     })();
+  }
+  // Smooth dark skies & gradients: TPDF IGN 8-bit dithering after output encoding and before 8-bit AA/swapchain write.
+  if (outputOpts.skyDither !== false && final && !baseDetailView && !cocTilesView && !upscaleAnalysisView && !taaRejectionView) {
+    const d0 = color;
+    color = vec4(dither8Bit(d0.rgb), d0.a);
   }
   // Run SMAA / FXAA BEFORE lens chromatic aberration & film grain so edge detection isn't polluted by grain/CA,
   // and so lens can sample SMAA's existing PassTextureNode directly (eliminating 1 full-res RTTNode copy on Medium/High!).

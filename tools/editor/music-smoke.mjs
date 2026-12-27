@@ -98,6 +98,7 @@ try {
   assert.deepEqual(JSON.parse(await readFile(path, 'utf8')), edited);
   for (let i = 0; i < 8; i++) {
     await page.selectOption('#preset', String(i));
+    await page.waitForSelector('#preset:not([aria-busy])');
     assert.equal(
       (await draft()).name,
       await page
@@ -107,6 +108,7 @@ try {
     );
   }
   await page.selectOption('#preset', '4');
+  await page.waitForSelector('#preset:not([aria-busy])');
   assert.ok(!(await draft()).score);
   {
     await page.tap('.mp-play');

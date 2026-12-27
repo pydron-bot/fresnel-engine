@@ -1,5 +1,85 @@
 # Changelog
 
+## 9.0.0-rc.89
+
+### Wet streets that mirror in Curbside 0.109.0
+
+**Engine**
+
+- Screen-space reflections can be limited to ground that is wet, and `GamePipeline` switches them on and off without compiling anything in play. When the adaptive governor drops them, they fade out over a quarter of a second instead of vanishing.
+- `ReactingGround` no longer reads and writes the same map when the picture quality changes while tracks fade.
+
+**Curbside**
+
+- On Ultra with WebGPU, wet streets mirror cars, tail lights, people, lamp posts and shop windows in the chase and first-person views. Every other quality level draws exactly what it did: the shaders were compared one by one.
+
+**License**
+
+- The engine and its tools are now under the MIT License. The full games and the Exo Genesis songs aren't covered.
+
+**Limits**
+
+- On a Quadro P1000 a wet night in The City takes about 28 ms a frame on Ultra at 1920 × 1080. Fast cars can show slightly ragged reflections.
+
+## 9.0.0-rc.88
+
+### Studio's music editor with every sound setting, and 42 songs
+
+**Studio**
+
+- The [music editor](https://deeek.org/fresnel-engine/studio/music.html) has every sound setting the engine knows, grouped by instrument, with a slider beside the number and help one tap away. Drag a slider while the music plays to hear the difference. Undo keeps your place and your loop.
+- 42 songs from Exo Genesis to search, play and change.
+- A value the music can't use gets its reason beside the field and no longer stops the music.
+
+**Engine**
+
+- Music no longer starts with a short burst of hiss. It came from the background air opening at full level, and was heard in Studio, TETHER and Storm Rescue. Curbside's music is unchanged.
+
+**Checks**
+
+- Every song is rendered and must sound on both channels without clipping. A download that hangs on GitHub's machines is stopped after two minutes and started again.
+
+**Limits**
+
+- All of it was measured, and nobody has listened to it yet. Touch was tried in Chromium's phone emulation, not on a real phone.
+
+## 9.0.0-rc.87
+
+### Tire tracks and footprints in Curbside 0.108.0
+
+**Engine**
+
+- New: a window of 60 m around the player that remembers what pressed into the ground, with sand, mud, snow, grass and gravel that differ in depth, rim and how long a mark lasts. It is part of the source (`src/webgpu/terrain/reactingGround.ts`) and not exported yet. It works on WebGPU and WebGL 2, builds nothing during play and rests when there is nothing to fade.
+- Only the marks of the current frame are sent to the graphics chip.
+
+**Limits**
+
+- Marks more than about 30 m behind you are forgotten, so they are gone when you come back.
+- Not measured on a real phone yet. Every town was tried on a Quadro P1000 ([report](docs/benchmarks/j86_curbside_tracks.md)).
+
+## 9.0.0-rc.86
+
+### Roads and young trees in Studio, small lights in Curbside 0.107.0
+
+**Studio**
+
+- **Draw roads** (a trial, on a sample valley of its own): [open it](https://deeek.org/fresnel-engine/studio/world.html?world=roads). Tap points or draw a line. The ground follows, bridges and tunnels come by themselves where the road leaves it, and roads that meet get a junction. Then press Drive. [Guide and limits](docs/roadmap/studio-roads.md).
+- **Young trees look young.** Pines, cypresses and poplars keep their low branches, broadleaves grow side shoots before their crown fills, baobabs start slender. Distant palms keep their shape as the camera rises.
+- Trees you saved keep their shape, their wind and their distant pictures. The tree editor says so when saving would give an old tree its new shape.
+- The orchard and the tree designer come back by themselves when the graphics chip was lost, at the same age and from the same place.
+
+**Engine**
+
+- `GamePipeline` dithers the finished picture before it is rounded to 8 bits, so dark skies no longer show bands. On by default at every level and in every game; it changes a pixel by about one step in 255.
+- The rainbow in `GameSky` has its colours in the right order, with a second, fainter bow. Games that already show one get the new colours.
+- New and still experimental: `interiorRoom` (a room drawn behind a flat window), `snowSparkle`, `emitLampHalos`, `RainbowChance`, `applyRainbow` and `dither8Bit`. None of them adds a draw or a picture.
+- `GlowSprites` makes fewer objects per glow.
+- `npm run test:curbside:counts` also counts a rainy night, and no longer passes when nothing was drawn or the page had an error.
+
+**Not measured yet**
+
+- On a real phone. The road trial and the trees ran in software rendering only. On a Quadro P1000 the effects were measured one by one ([figures](docs/benchmarks/j70_small_lights.md)).
+
 ## 9.0.0-rc.85
 
 ### Less work in every frame, and Curbside 0.106.2

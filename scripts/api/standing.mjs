@@ -18,6 +18,11 @@ export const EXPERIMENTAL_FILES = {
   'webgpu/foliage/hyperBiomes.ts': 'New in 9.0.0-rc.51',
   'webgpu/lighting/virtualShadowMaps.ts': 'Only Render Lab draws with it',
   'webgpu/post/vrs.ts': 'Only Render Lab draws with it',
+  'vfx/lampHalos.ts': 'New in 9.0.0-rc.86, only Curbside draws with it',
+  'webgpu/post/dither.ts': 'New in 9.0.0-rc.86, the pipeline uses it by itself',
+  'webgpu/sky/rainbow.ts': 'New in 9.0.0-rc.86, only Curbside draws with it',
+  'world/interiorRoom.ts': 'New in 9.0.0-rc.86, its inputs still change with each kind of building',
+  'world/snowSparkle.ts': 'New in 9.0.0-rc.86, only Curbside draws with it',
   'webgpu/water/fluid3d.ts': 'Only Render Lab draws with it',
   'vfx/sfxVolumetric.ts': 'Only its own test page draws with it',
 };

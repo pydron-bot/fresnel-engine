@@ -1,3 +1,4 @@
+import { observeLoss, restoreView } from '../../features/restoreView';
 import * as T from 'three/webgpu';
 import { color, fwidth, mix, positionLocal, smoothstep, uniform } from 'three/tsl';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -6,10 +7,20 @@ import { DesignedTree, type TreeRecipe } from '../../../src/experimental/trees/g
 import { grove, treeMaps } from '../../../src/experimental/trees/grove';
 import type { GameProject } from 'fresnel-engine/experimental';
 import type { Commit } from '../shell/assets';
-import { readTree, treeGlb } from './asset';
+import { savedTree, treeGlb } from './asset';
 import { writeZip } from '../../../src/experimental/zipWriter';
 import { choose } from '../project/sheet';
-import { controls, kinds, target, labels, step, value, label as sliderLabel, vary, type Control } from './controls';
+import {
+  controls,
+  kinds,
+  target,
+  labels,
+  step,
+  value,
+  label as sliderLabel,
+  vary,
+  type Control,
+} from './controls';
 import './editor.css';
 
 const title = (s: string) =>
@@ -32,12 +43,10 @@ function studio() {
       antialias: true,
       forceWebGL: new URLSearchParams(location.search).get('backend') === 'webgl',
     });
-    const lost = renderer.onDeviceLost;
-    renderer.onDeviceLost = (info) => {
-      shared = undefined;
-      lost.call(renderer, info);
-    };
     await renderer.init();
+    observeLoss(renderer, () => {
+      shared = undefined;
+    });
     return renderer;
   })().catch((e) => {
     shared = undefined;
@@ -45,12 +54,10 @@ function studio() {
   }));
 }
 /** Grow a new tree or reshape the one with this ID. Resolves to the model that was saved, if one was. */
-export async function editTree(
-  p?: GameProject,
-  id?: string,
-  commit?: Commit,
-) {
-  const original = p && id ? readTree(await p.asset(id)) : DesignedTree.recipe();
+export async function editTree(p?: GameProject, id?: string, commit?: Commit) {
+  const source = p && id ? await p.asset(id) : undefined;
+  const stored = source && savedTree(source);
+  const original = source ? stored?.recipe : DesignedTree.recipe();
   if (!original) throw Error('No editable tree recipe in this model.');
   let recipe = original;
   const before = JSON.stringify(original);
@@ -61,6 +68,7 @@ export async function editTree(
  <button data-undo>Undo</button><button data-redo>Redo</button><button data-exit>Close</button></header>
  <div class="treePane"><div class="detail"><button>Near</button><button>Middle</button><button>Far</button></div></div>
  <div class="settings">
+ ${stored && !stored.current ? '<small role="note">This preview uses new growth. Saving shape or detail changes replaces the old tree. Renaming alone keeps it.</small>' : ''}
  <label>Tree name<input data-name maxlength="60" /></label>
  <label>Preset<select aria-label="Preset" data-preset></select></label>
  <div class="twigRow"><label>Seed<input type="number" min="0" max="4294967295" step="1" data-seed></label><button data-dice aria-label="Roll seed">⚄ Roll</button></div>
@@ -97,7 +105,7 @@ export async function editTree(
     preset.append(part);
   }
   save.textContent = p ? 'Save tree' : 'Get GLB';
-  const renderer = await studio();
+  let renderer = await studio();
   renderer.domElement.setAttribute('aria-label', 'Drag to orbit the tree');
   pane.prepend(renderer.domElement);
   renderer.setPixelRatio(Math.min(1.5, devicePixelRatio));
@@ -140,7 +148,8 @@ export async function editTree(
     if (!tree) return;
     stat.textContent = tree.triangles[level].toLocaleString() + ' triangles in this tree';
     const small = document.createElement('small');
-    small.textContent = quality === 'phone' ? 'A whole phone picture should stay under 310,000.' : 'For strong computers.';
+    small.textContent =
+      quality === 'phone' ? 'A whole phone picture should stay under 310,000.' : 'For strong computers.';
     stat.append(small);
   }
   const buttons = Array.from(panel.querySelectorAll('button')).filter(
@@ -338,6 +347,26 @@ export async function editTree(
   panel.showModal();
   observer.observe(pane);
   sync();
+  const recovery = restoreView('tree-editor', panel, async (old) => {
+    if (ended) return;
+    const next = await studio();
+    if (ended) return;
+    next.domElement.setAttribute('aria-label', 'Drag to orbit the tree');
+    next.setPixelRatio(Math.min(1.5, devicePixelRatio));
+    orbit.disconnect();
+    old.domElement.replaceWith(next.domElement);
+    orbit.connect(next.domElement);
+    renderer = next;
+    try {
+      old.dispose();
+    } catch {
+      /* Already lost. */
+    }
+    fit();
+    await next.setAnimationLoop(render);
+    return next;
+  });
+  recovery.watch(renderer);
   await renderer.setAnimationLoop(render);
   let saved: string | undefined;
   try {
@@ -428,9 +457,11 @@ export async function editTree(
             }
             return;
           }
-          const bytes = await treeGlb(tree, maps);
+          const keep =
+            source && stored && !stored.current && JSON.stringify(recipe) === before && quality === 'phone';
+          const bytes = keep ? source : await treeGlb(tree, maps);
           if (commit) {
-            await commit(id ? 'Reshape tree' : 'Grow tree', async (d) => {
+            await commit(keep ? 'Rename tree' : id ? 'Reshape tree' : 'Grow tree', async (d) => {
               if (id) {
                 await d.replaceAsset(id, bytes, 'glb', { name: label, kind: 'model' });
                 saved = id;
@@ -453,6 +484,7 @@ export async function editTree(
     return saved;
   } finally {
     ended = true;
+    recovery.close();
     observer.disconnect();
     await renderer.setAnimationLoop(null);
     orbit.dispose();

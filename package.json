@@ -1,6 +1,6 @@
 {
   "name": "fresnel-engine",
-  "version": "9.0.0-rc.85",
+  "version": "9.0.0-rc.89",
   "license": "MIT",
   "type": "module",
   "description": "Fresnel Engine — modular Three.js (WebGPU/TSL + WebGL 2) physically-based rendering and game-runtime engine.",
@@ -82,6 +82,8 @@
     "test:curbside:studio": "node scripts/curbside-studio.mjs",
     "test:curbside:landmarks": "node scripts/curbside-landmarks.mjs",
     "test:director": "node scripts/director.mjs",
+    "test:studio-music-controls": "node tools/editor/music-controls-smoke.mjs",
+    "test:studio-music-audio": "node tools/editor/music-audio-smoke.mjs",
     "test:studio-music": "node tools/editor/music-smoke.mjs",
     "test:studio": "node tools/editor/smoke.mjs",
     "test:studio:home": "node scripts/studio-home-smoke.mjs",

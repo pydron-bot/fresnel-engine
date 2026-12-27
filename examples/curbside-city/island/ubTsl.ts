@@ -23,6 +23,8 @@ export const islandEnv = {
   cloudShape: uniform(new THREE.Vector4(.54, 1.15, 1.35, .76)),
   cloudPlane: uniform(new THREE.Vector4(0, 0, 135, .015)),
   sunDir: uniform(new THREE.Vector3(0.45, 0.78, 0.42).normalize()),
+  /** Toward what lights the ground: the sun, at night the moon. */
+  lightDir: uniform(new THREE.Vector3(0.45, 0.78, 0.42).normalize()),
   wetness: uniform(0),
   rain: uniform(0),
   snow: uniform(0),
@@ -128,8 +130,9 @@ export function resetIslandFoam(tex: THREE.Texture): void {
  * Each frame: the sun (toward it), rain 0..1, snow cover 0..1 and how wet the ground is (the weather cycle's
  * `wetness`: it lags the rain and dries slowly; `rain` when not given).
  */
-export function setIslandEnv(sunDir: THREE.Vector3, rain: number, snow: number, wetness = rain): void {
+export function setIslandEnv(sunDir: THREE.Vector3, rain: number, snow: number, wetness = rain, lightDir = sunDir): void {
   islandEnv.sunDir.value.copy(sunDir).normalize();
+  islandEnv.lightDir.value.copy(lightDir).normalize();
   islandEnv.rain.value = rain;
   islandEnv.wetness.value = wetness;
   islandEnv.snow.value = snow;

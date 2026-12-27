@@ -12,6 +12,7 @@ import {
   abs, atan, clamp, cos, dot, exp, float, Fn, max, mix, normalize, positionLocal, pow, sin, smoothstep, sqrt, texture, uniform, vec2, vec3, vec4,
 } from 'three/tsl';
 import { buildNightSky, type NightSkySystem, type NightSkyUpdate } from './nightSky';
+import { applyRainbow } from './rainbow';
 import { equatorialToWorld } from '../../world/astronomy';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -367,28 +368,7 @@ export function buildAtmosphere(scene: THREE.Scene, noDepthLayer: number): Atmos
     col.addAssign(nightSky.domeColor(dir));
 
     // E10: Optical double rainbow around anti-solar point (42° primary bow + 51° reversed secondary bow + Alexander's dark band)
-    const antiCos = dot(dir, uSunDir.negate());
-    // Primary rainbow peak at cos(42°) ≈ 0.7431 (red outer ~42.4° = 0.738, violet inner ~40.5° = 0.760)
-    const bow1 = clamp(float(0.762).sub(antiCos).div(0.028), 0.0, 1.0);
-    const bow1Mask = smoothstep(0.0, 0.18, bow1).mul(float(1.0).sub(smoothstep(0.82, 1.0, bow1)));
-    // Spectral colour curve (violet → blue → cyan → green → yellow → red)
-    const spec1 = clamp(vec3(
-      sin(bow1.mul(3.14159).add(4.1)).mul(0.5).add(0.5),
-      sin(bow1.mul(3.14159).add(2.2)).mul(0.5).add(0.5),
-      sin(bow1.mul(3.14159).add(0.5)).mul(0.5).add(0.5),
-    ), 0.0, 1.0);
-    // Secondary reversed rainbow peak at cos(51°) ≈ 0.629
-    const bow2 = clamp(antiCos.sub(0.605).div(0.038), 0.0, 1.0);
-    const bow2Mask = smoothstep(0.0, 0.22, bow2).mul(float(1.0).sub(smoothstep(0.78, 1.0, bow2)));
-    const spec2 = clamp(vec3(
-      sin(bow2.mul(3.14159).add(4.1)).mul(0.5).add(0.5),
-      sin(bow2.mul(3.14159).add(2.2)).mul(0.5).add(0.5),
-      sin(bow2.mul(3.14159).add(0.5)).mul(0.5).add(0.5),
-    ), 0.0, 1.0);
-    // Subtle Alexander's dark band between 42° and 51°
-    const alex = float(1.0).sub(smoothstep(0.71, 0.735, antiCos)).mul(smoothstep(0.635, 0.66, antiCos));
-    col.mulAssign(float(1.0).sub(alex.mul(0.14).mul(uRainbow).mul(aboveHorizon)));
-    col.addAssign(spec1.mul(bow1Mask).mul(0.42).add(spec2.mul(bow2Mask).mul(0.15)).mul(uRainbow).mul(aboveHorizon));
+    applyRainbow(col, dir, uSunDir, uRainbow);
 
     return col;
   })();
