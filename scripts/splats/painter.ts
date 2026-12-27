@@ -76,15 +76,15 @@ export class Painter {
     const n = unit(cross3(x, y)), t = unit(x), long = along ? lx > ly : true, wx = wide * (long ? grain : 1), wy = wide * (long ? 1 : grain);
     const nx = Math.max(1, Math.round(lx / wx)), ny = Math.max(1, Math.round(ly / wy)), sx = lx / nx, sy = ly / ny;
     for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
-      const u = Math.min(1 - 0.35 / nx, Math.max(0.35 / nx, (i + 0.5 + (random() - 0.5) * 0.5 + (j % 2 ? 0.25 : -0.25) * (nx > 2 ? 1 : 0)) / nx)), v = (j + 0.5 + (random() - 0.5) * 0.35) / ny, p = at(u, v);
+      const u = Math.min(1 - 0.35 / nx, Math.max(0.35 / nx, (i + 0.5 + (random() - 0.5) * 0.85 + (j % 2 ? 0.25 : -0.25) * (nx > 2 ? 1 : 0)) / nx)), v = Math.min(1 - 0.35 / ny, Math.max(0.35 / ny, (j + 0.5 + (random() - 0.5) * (ny > 3 ? 0.9 : 0.35)) / ny)), p = at(u, v);
       this.spot(p, n, t, Math.min(sx * 0.62, lx * 0.42), Math.min(sy * 0.62, ly * 0.42), Math.min(wide, sx, sy) * 0.14, look(p, u, v));
     }
     // Wide ones right under them close what shows between; not where a beam is thinner than they are.
-    const w = wide * 3;
+    const w = wide * 2.3;
     if (Math.min(lx, ly) < w * 1.5) return;
     for (let j = 0; j < Math.round(ly / w); j++) for (let i = 0; i < Math.round(lx / w); i++) {
-      const u = (i + 0.5) / Math.round(lx / w), v = (j + 0.5) / Math.round(ly / w), p = at(u, v), l = look(p, u, v);
-      if (l.glow === undefined) this.under(p, n, w * 0.9, times(l.color, 0.85));
+      const u = (i + 0.5 + (random() - 0.5) * 0.4) / Math.round(lx / w), v = (j + 0.5 + (random() - 0.5) * 0.4) / Math.round(ly / w), p = at(u, v), l = look(p, u, v);
+      this.under(p, n, w * 0.9, times(l.color, 0.9), undefined, l);
     }
   }
   box(lo: V3, hi: V3, wide: number, look: (p: V3, u: number, v: number, n: V3) => Look, options: Parameters<Painter['patch']>[3] & { turn?: (p: V3) => V3; bottom?: boolean } = {}): void {
@@ -98,9 +98,9 @@ export class Painter {
     for (const [corners, n] of faces) this.patch(corners.map(f), wide, (p, u, v) => look(p, u, v, n), options);
   }
 
-  /** A few wide spots just under a surface, so that nothing shines through between the small ones. */
-  under(p: V3, n: V3, wide: number, color: V3, lift = 0): void {
-    this.spot(add(p, n, -wide * 0.22), n, beside(n), wide * 0.8, wide * 0.8, wide * 0.05, { color, alpha: 1, lift });
+  /** A few wide spots just under a surface, so that nothing shines through between the small ones. They get the light of the surface itself. */
+  under(p: V3, n: V3, wide: number, color: V3, lift = 0, like: Partial<Look> = {}): void {
+    this.spot(add(p, n, -wide * 0.22), n, beside(n), wide * 0.8, wide * 0.8, wide * 0.05, { color, alpha: 1, lift: lift + wide * 0.22, gloss: like.gloss, glow: like.glow });
   }
 
   /** Something turned: `profile` gives points of radius and height from the bottom up, and inside down again. */

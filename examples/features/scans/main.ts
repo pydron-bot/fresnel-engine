@@ -166,14 +166,14 @@ function moveThings(): void {
 let faces = 6;
 const probe = new THREE.PerspectiveCamera();
 /** One side of the ball's picture of the place. Without the things, and as the place was caught. */
-const kept = { exposure: 1, saturation: 1, thickness: 0, tint: new THREE.Color(), shade: new THREE.Color(), light: new THREE.Color(), dark: 0, w: 1, h: 1, reveal: 1, shadow: 0 };
+const kept = { exposure: 1, saturation: 1, thickness: 0, tint: new THREE.Color(), shade: new THREE.Color(), light: new THREE.Color(), dark: 0, w: 1, h: 1, reveal: 1, shadow: 0, blur: 0 };
 const lampReach = [0, 0, 0, 0], contactSize = [0, 0, 0, 0];
 function catchFace(face: number): void {
   const l = look, k = kept;
-  k.exposure = l.exposure.value; k.saturation = l.saturation.value; k.thickness = l.thickness.value; k.dark = day.dark.value; k.reveal = splats.reveal.value; k.shadow = splats.shadowStrength.value;
+  k.exposure = l.exposure.value; k.saturation = l.saturation.value; k.thickness = l.thickness.value; k.dark = day.dark.value; k.reveal = splats.reveal.value; k.shadow = splats.shadowStrength.value; k.blur = splats.blur.value;
   k.tint.copy(l.tint.value); k.shade.copy(l.shade.value); k.light.copy(l.light.value); k.w = splats.pixels.value.x; k.h = splats.pixels.value.y;
   l.exposure.value = l.saturation.value = splats.reveal.value = 1;
-  l.thickness.value = day.dark.value = splats.shadowStrength.value = 0;
+  l.thickness.value = day.dark.value = splats.shadowStrength.value = splats.blur.value = 0;
   const opened = sky.open.value;
   sky.open.value = 1;
   l.tint.value.set(1, 1, 1); l.shade.value.set(1, 1, 1); l.light.value.set(1, 1, 1);
@@ -200,7 +200,7 @@ function catchFace(face: number): void {
   sky.open.value = opened;
   splats.asLight.value = sky.asLight.value = 0;
   for (let i = 0; i < 4; i++) { splats.lamps[i].reach = lampReach[i]; splats.contacts[i].w = contactSize[i]; }
-  l.exposure.value = k.exposure; l.saturation.value = k.saturation; l.thickness.value = k.thickness; day.dark.value = k.dark; splats.reveal.value = k.reveal; splats.shadowStrength.value = k.shadow;
+  l.exposure.value = k.exposure; l.saturation.value = k.saturation; l.thickness.value = k.thickness; day.dark.value = k.dark; splats.reveal.value = k.reveal; splats.shadowStrength.value = k.shadow; splats.blur.value = k.blur;
   l.tint.value.copy(k.tint); l.shade.value.copy(k.shade); l.light.value.copy(k.light); splats.pixels.value.set(k.w, k.h);
 }
 

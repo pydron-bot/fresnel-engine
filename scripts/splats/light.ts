@@ -11,7 +11,7 @@ import { Painter, SPOT } from './painter';
 
 /** Towards the sun: late in the afternoon, from the left and a little from the front. */
 export const SUN: V3 = unit([-0.83, 0.37, 0.36]);
-const SUNLIGHT: V3 = [6.7, 4.25, 2.15];
+const SUNLIGHT: V3 = [6.5, 4.5, 2.6];
 /** The evening sky; the page draws the same one. */
 export function sky(d: V3): V3 {
   const up = clampN(d[1]), s = Math.max(0, dot3(d, SUN)), flat = unit([d[0], 0, d[2]]), side = 0.5 + 0.5 * (flat[0] * SUN[0] + flat[2] * SUN[2]) / Math.hypot(SUN[0], SUN[2]);
@@ -100,7 +100,7 @@ export function light(m: Painter, rays: number, say: (text: string) => void): Sp
       back[a] = SUNLIGHT[a] * sunny[i * 2 + 1] + round[i * 6 + 3 + a];
     }
     // Light that has gone through a leaf is yellower and stronger in colour.
-    const pass: V3 = [color[0] ** 0.8 * 1.15, color[1] ** 0.8 * 1.15, color[2] * 0.75], haze = 1 - Math.exp(-Math.max(0, Math.hypot(p[0], p[1], p[2] - 6) - 12) / 260), seen: V3[] = [];
+    const pass: V3 = [color[0] ** 0.86 * 1.05, color[1] ** 0.86 * 1.1, color[2] * 0.8], haze = 1 - Math.exp(-Math.max(0, Math.hypot(p[0], p[1], p[2] - 6) - 12) / 260), seen: V3[] = [];
     for (const d of views) {
       // `d` is the way the eye looks.
       const w = clampN(0.5 - dot3(d, face) * 1.2), side = through > 0.05 ? w : 1, f = add(times(front, 1), back, 0), c: V3 = [0, 0, 0];

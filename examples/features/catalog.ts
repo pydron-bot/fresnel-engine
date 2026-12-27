@@ -600,7 +600,7 @@ world.pose(crate, mesh.position, mesh.quaternion);`,
   {
     slug: 'scans',
     title: 'Your own places',
-    summary: 'A garden made of 720,000 soft splats, with a toy car, a glass ball and a lamp of the engine in it. Open a scan of your own: it stays on your device.',
+    summary: 'A garden made of 630,000 soft splats, with a toy car, a glass ball and a lamp of the engine in it. Open a scan of your own: it stays on your device.',
     area: 'Weather & World',
     layer: 'experimental',
     icon: '🏡',
@@ -612,13 +612,13 @@ world.pose(crate, mesh.position, mesh.quaternion);`,
       'The garden is not a scan of a real place. It was painted by a script out of the engine\'s own cottage, trees and flowers, and lit with rays, to look like one. Its shadows were caught in the evening: another hour changes the colours, not where they fall.',
     ],
     cost: [
-      ['Draws', '1 for all splats, 2 triangles each; sorting in a worker, only when the camera moves'],
+      ['Draws', '2 for the splats: closed surfaces into the depth buffer, then all of them, 2 triangles each; sorting in a worker, only when the camera moves'],
       ['Most splats', 'phone 300,000 · low 400,000 · medium 900,000 · high 1.5 million · ultra 3 million; a bigger scan is thinned'],
       ['Memory', '32 bytes for each splat on the graphics card, 16 to 48 more for colours that change with the view'],
-      ['Download', 'the garden: 6.1 MB'],
+      ['Download', 'the garden: 5.6 MB'],
       ['Backends', 'WebGPU and WebGL 2 from the same code'],
     ],
-    snippet: `const { cloud } = await readSplats(await file.arrayBuffer(), file.name);
+    snippet: `const { cloud } = await readSplats(file, file.name);
 const pose = guessPose(cloud);
 const ground = new SplatGround(findGround(cloud, pose));
 const splats = new Splats(cloud, splatLimitsFor(tier));

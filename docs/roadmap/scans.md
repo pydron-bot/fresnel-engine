@@ -7,7 +7,7 @@ A scan made with a phone app or a training program is a cloud of soft, coloured,
 ```ts
 import { readSplats, guessPose, findGround, SplatGround, Splats, splatLimitsFor } from 'fresnel-engine/experimental';
 
-const { cloud } = await readSplats(await file.arrayBuffer(), file.name);
+const { cloud } = await readSplats(file, file.name);
 const pose = guessPose(cloud);
 const ground = new SplatGround(findGround(cloud, pose));
 const splats = new Splats(cloud, splatLimitsFor('high'));
@@ -24,6 +24,8 @@ scene.add(splats.mesh);
 | `.spz` | versions 2 and 3, degrees 0 to 3 |
 
 Packed `.ply` files from other viewers are refused with a message. A `.ply` that broke off early shows what was in it, and `cut` says so.
+
+`readSplats` takes a `File` or an `ArrayBuffer`. Give it the `File`: a binary `.ply` is then read in pieces of about 8 MB and never lies in memory as a whole. The other kinds of file, and `.ply` as text, are still read in one go. The last argument is the highest degree of harmonics to keep; what is above it is skipped while reading.
 
 A big file takes seconds to read. `ScanOpener` does that in a worker of the page, whose whole code is `serveScans(self)`.
 
@@ -43,9 +45,19 @@ Solid things are drawn first. Splats behind them fail the depth test; splats in 
 - `SplatShadows` draws the solid things from the sun, and the lit splats behind them get darker. `splats.contacts` darkens the floor close under them.
 - `splats.reveal` from 0 to 1 gathers the place out of drifting lights.
 
+- `splats.blur` and `splats.focus` blur what is out of focus, like a lens: the strength in thousandths of the picture's height, and the distance in metres that is sharp. 0 turns it off.
+
+## Closed surfaces
+
+A scan has many layers behind each other: walls behind walls, the ground under the grass. In the garden 27 to 46 of them lie over each pixel, and only the front ones can be seen. So the splats on closed surfaces are drawn once more before all others, into the depth buffer only, a little smaller and a little further back. The graphics card then leaves out what lies behind them.
+
+`solidSplats` finds them when the scan is opened. It divides the scan into small blocks. Where the splats of a block that face the same way let less than a twentieth of the light through together, the dense ones among them count. At most 30 % of all splats are taken. Splats that move in the wind are not.
+
+Worked out on the CPU for four views of the garden, 16 to 24 of the 27 to 46 layers are left. About one pixel in a hundred changes by more than 6 steps of 255. Set `splats.solid.visible = false` to draw without it. It is off by itself while a place gathers, close to the camera, and where the lens blur is strong.
+
 ## Order
 
-Splats must be drawn from far to near. They are sorted by their distance from the eye, not by their depth in the picture. Turning the head changes no distance, so it never needs a new order, and nothing pops while you turn. A move of more than 1.2 cm asks for one. A worker does it on every tier and on both backends, with a counting sort in 65,536 steps: 20 to 45 ms for 720,000 splats on the busy four-core test machine. The new order is 4 bytes for each splat, 2.9 MB there, sent to the graphics card once per sort. While you move, the order is a few frames old.
+Splats must be drawn from far to near. They are sorted by their distance from the eye, not by their depth in the picture. Turning the head changes no distance, so it never needs a new order, and nothing pops while you turn. A move of more than 1.2 cm asks for one. A worker does it on every tier and on both backends, with a counting sort in 65,536 steps: 20 to 45 ms for 720,000 splats on the busy four-core test machine. The new order is 4 bytes for each splat, 2.5 MB for the garden, sent to the graphics card once per sort. While you move, the order is a few frames old. If a page does not allow such a worker, the sorting is done on the page's own thread, with a hitch each time.
 
 ## The floor
 
@@ -63,11 +75,11 @@ Splats must be drawn from far to near. They are sorted by their distance from th
 | high | 1.5 million | degree 2 |
 | ultra | 3 million | degree 3 |
 
-A larger scan is thinned: each splat stays with a chance that grows with its opacity and size, and those that stay grow a little to close the gaps. The page says when that has happened. A splat takes 32 bytes on the graphics card, and 16, 32 or 48 more for degrees 1, 2 and 3.
+A larger scan is thinned: each splat stays with a chance that grows with its opacity and size, and those that stay grow a little to close the gaps. More of them stay near one place, `focus`: the middle of the scan unless you say otherwise. The page says when that has happened. A splat takes 32 bytes on the graphics card, and 16, 32 or 48 more for degrees 1, 2 and 3.
 
 ## The garden
 
-The page opens with a garden that nobody photographed. `scripts/splats/bake.ts` paints it out of the engine's own cottage, trees and flowers as soft spots, traces light from the sun and the sky with one bounce, and writes `garden.spz`. `splatsFromMeshes` does a simpler version of that for any scene of triangles.
+The page opens with a garden that nobody photographed. `scripts/splats/bake.ts` paints it out of the engine's own cottage, trees and flowers as soft spots, traces light from the sun and the sky with one bounce, and writes `garden.spz`: 634,000 splats in 5.6 MB. Spots that fill less than a fifth of a pixel from each of 59 places in the garden are left out (`scripts/splats/seen.ts`), so a camera behind the house or on the roof finds holes. `splatsFromMeshes` does a simpler version of that for any scene of triangles.
 
 ```sh
 npx vite-node scripts/splats/bake.ts --rays=32
@@ -79,4 +91,6 @@ npx vite-node scripts/splats/bake.ts --rays=32
 - Baked shadows stay where they are. Another hour of the day changes colours and adds lamps; it does not move the sun.
 - Light from the lamps passes through walls: nothing in the splats blocks it.
 - See-through parts of solid things, such as the car's windscreen, are drawn before the splats, so splats behind them cover them.
+- A phone's browser gives a page little memory. Very large files, above all text and `.spz`, may not open there. This has not been tried on a phone.
+- Closed surfaces are found by a rule of thumb. In a very thin or noisy scan it finds few, and drawing costs more.
 - There is no level of detail and no streaming. One scan is drawn as a whole.

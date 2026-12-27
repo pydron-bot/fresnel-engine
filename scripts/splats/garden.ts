@@ -94,7 +94,7 @@ function relief(f: (a: number, b: number) => number, a: number, b: number, n: V3
 function field(x0: number, z0: number, x1: number, z1: number, square: number, want: (x: number, z: number) => number, emit: (x: number, z: number, apart: number) => void): void {
   for (let i = 0; i < (x1 - x0) / square; i++) for (let j = 0; j < (z1 - z0) / square; j++) {
     const n = want(x0 + (i + 0.5) * square, z0 + (j + 0.5) * square);
-    for (let a = 0; a < n; a++) for (let b = 0; b < n; b++) emit(x0 + (i + (a + 0.5 + (b % 2 ? 0.2 : -0.2) + (random() - 0.5) * 0.42) / n) * square, z0 + (j + (b + 0.5 + (random() - 0.5) * 0.42) / n) * square, square / n);
+    for (let a = 0; a < n; a++) for (let b = 0; b < n; b++) emit(x0 + (i + (a + 0.5 + (b % 2 ? 0.22 : -0.22) + (random() - 0.5) * 0.8) / n) * square, z0 + (j + (b + 0.5 + (random() - 0.5) * 0.8) / n) * square, square / n);
   }
 }
 
@@ -116,14 +116,14 @@ function floor(m: Painter): void {
     const c = court(x, z);
     if (c > 0.1) return c > 0.5 ? 1 : 2;
     const e = Math.min(flags(x, z).edge, flags(x + 0.02, z).edge, flags(x - 0.02, z).edge, flags(x, z + 0.02).edge, flags(x, z - 0.02).edge), close = Math.hypot(x - 0.7, z - 8.2) < 3.1;
-    return e < 0.03 ? (close ? 5 : 4) : 3;
+    return e < 0.03 ? 5 : close ? 4 : 3;
   }, (x, z, apart) => {
     const c = court(x, z) + (noise(x * 9, z * 9) - 0.5) * 0.16;
     if (c < 0.02) {
       const f = flags(x, z), n = relief(paved, x, z, [0, 1, 0], T, B, 0.007, 1.25);
       // Moss creeps in from the lawn.
       const green = step(-0.35, 0.02, c + (fbm(x * 5, z * 5, 4) - 0.5) * 0.5) * 0.6;
-      m.spot([x, ground(x, z) + f.high, z], [0, 1, 0], T, apart * 0.56, apart * 0.56, 0.0016, { color: mix3(f.color, vary(MOSS, 0.3), green), normal: n, gloss: 0.1 * step(0.02, 0.05, f.edge) });
+      m.spot([x, ground(x, z) + f.high, z], [0, 1, 0], T, apart * 0.6, apart * 0.6, 0.0016, { color: mix3(f.color, vary(MOSS, 0.3), green), normal: n, gloss: 0.1 * step(0.02, 0.05, f.edge) });
     } else {
       const soil = step(0.12, -0.1, bed(x, z)), dark = times(rgb(0x3f4a1f), 0.55 + 0.7 * fbm(x * 4, z * 4, 2)), earth = times(SOIL, 0.55 + 0.9 * fbm(x * 14, z * 14, 8));
       m.spot([x, ground(x, z) + soil * (fbm(x * 9, z * 9, 3) - 0.5) * 0.05, z], [0, 1, 0], T, apart * 0.6, apart * 0.6, 0.006, { color: vary(mix3(dark, earth, soil), 0.22), normal: unit([(random() - 0.5) * 0.7, 1, (random() - 0.5) * 0.7]) });
@@ -131,8 +131,16 @@ function floor(m: Painter): void {
   });
   field(WALL.left, 2.9, WALL.right, WALL.front + 0.6, 0.064, () => 1, (x, z) => {
     const c = court(x, z);
-    m.under([x, ground(x, z) - (c < 0.05 ? 0.004 : 0.01), z], [0, 1, 0], 0.064, c < 0.02 ? times(mix3(SOIL, MOSS, 0.35), 0.7) : [0.045, 0.055, 0.015]);
+    m.under([x, ground(x, z) - (c < 0.05 ? 0.004 : 0.01), z], [0, 1, 0], 0.064, c < 0.02 ? times(mix3(STONES[1], SOIL, 0.45), 0.75) : [0.045, 0.055, 0.015]);
   });
+  // What makes stone look like stone from close by: pits, grit and pale grains, each a few millimetres.
+  for (let i = 0; i < 90000; i++) {
+    const a = random() * 6.283, d = 3.7 * Math.sqrt(random()), x = 0.9 + Math.cos(a) * d, z = 7.6 + Math.sin(a) * d;
+    if (court(x, z) > -0.02 || noise(x * 6, z * 6, 90) < random() * 0.75) continue;
+    const f = flags(x, z), pit = random() < 0.55, s = between(0.0016, 0.0042) * (pit ? 1 : 0.85), turn = random() * 6.283;
+    if (f.edge < 0.02) continue;
+    m.spot([x, ground(x, z) + f.high + 0.0012, z], [0, 1, 0], [Math.cos(turn), 0, Math.sin(turn)], s * between(1, 2.4), s, 0.0008, { color: times(f.color, pit ? between(0.25, 0.55) : between(1.4, 2.1)), alpha: between(0.55, 0.9), normal: relief(paved, x, z, [0, 1, 0], T, B, 0.007, 1.25) });
+  }
   m.begin('beyond');
   const outer = (x: number, z: number): boolean => !inside(x, z) || z < 2.9;
   field(-22, -20, 22, 30, 0.5, (x, z) => (outer(x, z) ? (Math.hypot(x, z - 6) < 10 ? 2 : 1) : 0), (x, z, apart) => {
@@ -217,19 +225,32 @@ function cottage(m: Painter): void {
   };
   for (const p of panels) {
     const c = (p.corners.length === 3 ? [...p.corners, p.corners[2]] : p.corners) as V3[], far = seen(p), tone = Math.sqrt(p.tone), color = SOLID[p.paint] ?? [0.3, 0.25, 0.2];
+    // Every second slanting beam comes with its face towards the wall: turned round, or it would lie in the dark.
+    if (p.paint === 'oak' && c.every((q) => Math.abs(q[2]) > COTTAGE.depth / 2 + 0.05) && cross3(add(c[1], c[0], -1), add(c[3], c[0], -1))[2] * c[0][2] < 0) c.reverse();
     const e1 = add(c[1], c[0], -1), e2 = add(c[3], c[0], -1), n = unit(cross3(e1, e2)), long = Math.hypot(...e1) > Math.hypot(...e2), id = Math.floor((c[0][0] * 31 + c[0][1] * 17 + c[0][2] * 7) * 10);
     const go = (wide: number, look: Parameters<Painter['patch']>[2], options: Parameters<Painter['patch']>[3] = {}): void => m.patch(c, wide * far, look, { color, random, ...options });
     switch (p.paint) {
       case 'lime': {
-        const hung = (a: number, b: number): number => fbm(a * 3, b * 3, 2, 5) * 0.035 + noise(a * 17, b * 17) * 0.004, flat = Math.abs(n[2]) > 0.7;
-        go(0.034, (q) => {
+        const hung = (a: number, b: number): number => fbm(a * 2.6, b * 2.6, 2, 2) * 0.03, flat = Math.abs(n[2]) > 0.7;
+        go(0.026, (q) => {
           const a = flat ? q[0] : q[2], b = q[1], stain = step(0.9, 0, b + (noise(a * 2.4, 1) - 0.5) * 0.7), streak = step(0.6, 0.85, noise(a * 6, b * 0.5, 14)) * 0.22, crack = Math.abs(fbm(a * 1.7, b * 1.7, 40, 5) - 0.5) < 0.006 ? 0.72 : 1;
-          return { color: times(mix3(times(LIME, 0.86 + 0.24 * fbm(a * 4, b * 4, 7, 5)), rgb(0x8f8262), stain * 0.55 + streak), crack), normal: relief(hung, a, b, n, flat ? [1, 0, 0] : [0, 0, 1], [0, 1, 0], 0.02) };
+          return { color: times(mix3(times(LIME, 0.8 + 0.32 * fbm(a * 3, b * 3, 7, 3)), rgb(0x8f8262), stain * 0.55 + streak), crack), normal: relief(hung, a, b, n, flat ? [1, 0, 0] : [0, 0, 1], [0, 1, 0], 0.03) };
         });
+        if (far > 1) break;
+        for (let i = 0; i < Math.hypot(...e1) * Math.hypot(...e2) * 1500; i++) {
+          const u = random(), v = random(), q = add(add(c[0], e1, u), e2, v), pit = random() < 0.7, k = between(0.0018, 0.0045);
+          if (noise(q[0] * 5, q[1] * 5, 71) < random() * 0.8) continue;
+          m.spot(add(q, n, 0.0015), n, unit([(random() - 0.5) * 2 * n[2], 0.4, 0]), k * between(1, 3), k, 0.0008, { color: times(LIME, pit ? between(0.3, 0.6) : between(0.95, 1.15)), alpha: between(0.35, 0.75) });
+        }
         break;
       }
       case 'oak': case 'floor': case 'dark':
-        go(0.026, (q, u, v) => timber(q, u, v, long === false, p.paint === 'dark' ? 0.25 : (0.8 + 0.3 * tone) * (1 + 0.2 * hash(id))), { grain: 2.4, along: true });
+        go(0.022, (q, u, v) => timber(q, u, v, long === false, p.paint === 'dark' ? 0.25 : (0.8 + 0.3 * tone) * (1 + 0.2 * hash(id))), { grain: 2.4, along: true });
+        if (far > 1 || p.paint !== 'oak') break;
+        for (let i = 0; i < Math.hypot(...e1) * Math.hypot(...e2) * 2600; i++) {
+          const q = add(add(c[0], e1, random()), e2, random()), way = unit(long ? e1 : e2);
+          m.spot(add(q, n, 0.0015), n, way, between(0.012, 0.045), between(0.0008, 0.0018), 0.0008, { color: times(WOOD, random() < 0.6 ? between(0.15, 0.4) : between(1.2, 1.9)), alpha: between(0.4, 0.8) });
+        }
         break;
       case 'shutter':
         go(0.026, (q, u, v) => {
@@ -239,7 +260,7 @@ function cottage(m: Painter): void {
         break;
       case 'glass':
         // Old panes: dark inside, a little of the evening sky on them, brighter towards the top.
-        go(0.03, (q, u, v) => ({ color: [0.012, 0.012, 0.014], gloss: 0.9, glow: [0.05 + 0.2 * step(0.2, 1, v + (noise(q[0] * 5, q[1] * 5) - 0.5) * 0.5), 0, 0], normal: unit(add(n, [(hash(id, 1) - 0.5) * 0.08, (hash(id, 2) - 0.5) * 0.08, 0])) }));
+        go(0.03, (q, u, v) => ({ color: [0.012, 0.012, 0.014], gloss: 0.9, glow: [n[2] < -0.5 || q[2] < 0 ? 0.3 : 0.035 + 0.42 * step(-0.12, 0.12, q[1] - 1.5 - (fbm(q[0] * 2.3 + q[2] * 2.3, hash(id, 5) * 3, 8, 3) - 0.5) * 0.9), 0, 0], normal: unit(add(n, [(hash(id, 1) - 0.5) * 0.08, (hash(id, 2) - 0.5) * 0.08, 0])) }));
         break;
       case 'stone': case 'brick': {
         const flat = Math.abs(n[2]) > 0.7, f = (a: number, b: number): number => rubble(a, b, 77).high;
@@ -350,7 +371,7 @@ function lavender(m: Painter, x: number, z: number, size: number, spikes: number
 }
 function hollyhock(m: Painter, x: number, z: number, h: number, color: V3): void {
   const y = ground(x, z), top: V3 = [x + (random() - 0.5) * 0.18, y + h, z + 0.12 + random() * 0.1];
-  stalk(m, [x, y, z], top, 0.008);
+  stalk(m, [x, y, z], top, 0.0105, rgb(0x4f6a2c));
   for (let i = 0; i < 16; i++) {
     const a = random() * 6.28, n = unit([Math.cos(a) * 0.5, 1, Math.sin(a) * 0.5]), r = between(0.05, 0.2), f = random() ** 1.7 * 0.65;
     m.leaf(add(mix3([x, y, z], top, f), [Math.cos(a) * r, 0, Math.sin(a) * r]), n, unit(add([Math.cos(a), 0, Math.sin(a)], n, -0.3)), 0.13 * (1 - f * 0.5), 0.14 * (1 - f * 0.5), { color: leafColor({ colors: GREENS } as Leaves), through: 0.5, gloss: 0.1, sway: 0.25 * f });
@@ -363,7 +384,7 @@ function hollyhock(m: Painter, x: number, z: number, h: number, color: V3): void
 }
 function delphinium(m: Painter, x: number, z: number, h: number, color: V3): void {
   const y = ground(x, z), top: V3 = [x + (random() - 0.5) * 0.1, y + h, z + random() * 0.1];
-  stalk(m, [x, y, z], top, 0.006);
+  stalk(m, [x, y, z], top, 0.0075, rgb(0x4f6a2c));
   for (let i = 0; i < h * 62; i++) {
     const f = 0.42 + 0.58 * random(), a = random() * 6.28, r = mixN(0.042, 0.01, (f - 0.42) / 0.58), n = unit([Math.cos(a), 0.2, Math.sin(a)]);
     m.leaf(add(mix3([x, y, z], top, f), n, r), n, beside(n), 0.036, 0.032, { color: vary(mix3(color, [0.8, 0.8, 0.95], random() * 0.25), 0.16), through: 0.5, sway: f * 0.7 }, i % 2 === 0);
@@ -406,11 +427,11 @@ function roses(m: Painter): void {
     vine.push([-0.86 + over * 2.6 + Math.sin(f * 21) * 0.07, up * 2.32 + Math.sin(f * 13) * 0.05 + Math.sin(over * 3.1) * 0.12, front + 0.07 + Math.sin(f * 31) * 0.03]);
   }
   m.stick(vine, (f) => 0.022 * (1 - f * 0.7), 0.02, (p) => ({ color: vary(rgb(0x6d5842), 0.25, noise(p[0] * 40, p[1] * 40)) }));
-  for (let i = 0; i < 2600; i++) {
+  for (let i = 0; i < 4200; i++) {
     const f = random() ** 0.75, at = vine[Math.floor(f * 21.99)], r = 0.1 + 0.2 * Math.min(1, f * 1.6), d = ball(), p: V3 = [at[0] + d[0] * r, at[1] + d[1] * r * 0.9, Math.max(front + 0.015, at[2] + 0.05 + d[2] * r * 0.7)], n = unit(add([0, 0.45, 0.8], ball(), 0.7)), t = unit(cross3(n, ball()));
     m.leaf(p, n, t, between(0.04, 0.062), between(0.028, 0.04), { color: leafColor({ colors: GREENS } as Leaves), through: 0.5, gloss: 0.3, sway: 0.2 });
   }
-  for (let i = 0; i < 74; i++) {
+  for (let i = 0; i < 105; i++) {
     const f = 0.16 + 0.84 * random(), at = vine[Math.floor(f * 21.99)], r = 0.24;
     bloom(m, [at[0] + (random() - 0.5) * 2 * r, at[1] + (random() - 0.5) * 2 * r * 0.8, at[2] + between(0.12, 0.26)], unit([(random() - 0.6) * 0.8, random() * 0.5, 1]), between(0.075, 0.105), 7, mix3(rgb(0xf3b8b8), rgb(0xe88f9c), random()), rgb(0xf5dca0), 0.25, 3);
   }
@@ -420,8 +441,8 @@ function roses(m: Painter): void {
 function grass(m: Painter): void {
   m.begin('grass');
   const blade = (x: number, z: number, h: number, w: number, dry: number): void => {
-    const y = ground(x, z), a = random() * 6.283, lean = between(0.08, 0.6), d = unit([Math.cos(a) * lean, 1, Math.sin(a) * lean]), side: V3 = unit([-Math.sin(a), 0, Math.cos(a)]), n = cross3(side, d), color = vary(mix3(mix3(rgb(0x6f8c30), rgb(0x8aa345), random()), rgb(0xbfae6a), dry * random()), 0.2);
-    m.spot(add([x, y, z], d, h * 0.42), n, d, h * 0.33, w, 0.0012, { color, normal: unit([n[0] * 0.5, 1, n[2] * 0.5]), through: 0.6, gloss: 0.18, sway: 0.25 + h * 2 });
+    const y = ground(x, z), a = random() * 6.283, lean = between(0.08, 0.6), d = unit([Math.cos(a) * lean, 1, Math.sin(a) * lean]), side: V3 = unit([-Math.sin(a), 0, Math.cos(a)]), n = cross3(side, d), color = vary(mix3(mix3(rgb(0x4d6b28), rgb(0x7f9440), random()), rgb(0xb5a468), Math.min(1, dry * random() + (random() < 0.07 ? 0.8 : 0))), 0.26);
+    m.spot(add([x, y, z], d, h * 0.42), n, d, h * 0.33, w, 0.0012, { color, normal: unit([n[0] * 0.8, 1, n[2] * 0.8]), through: 0.42, gloss: 0.24, sway: 0.25 + h * 2 });
     if (random() < 0.5) m.stop([x - side[0] * w * 2, y, z - side[2] * w * 2], [x + side[0] * w * 2, y, z + side[2] * w * 2], add([x, y, z], d, h), color, 0.5);
   };
   for (let i = 0; i < 150000; i++) {
@@ -436,7 +457,16 @@ function grass(m: Painter): void {
     if (random() > near * (0.55 + clump * 0.9)) continue;
     blade(x, z, between(0.035, 0.075) + clump * 0.05 + edge * 0.03 + step(0.35, 0.05, b) * 0.05, 0.0042, step(0.5, 0.8, fbm(x, z, 40)) * 0.8);
   }
-  for (let i = 0; i < 420; i++) {
+  // Tall ones gone to seed at the edges of the beds, bent over by their heads.
+  for (let i = 0; i < 2600; i++) {
+    const x = between(WALL.left, WALL.right), z = between(3.6, 11.9), b = bed(x, z);
+    if (b < -0.12 || b > 0.16 || court(x, z) < 0.1 || noise(x * 2.2, z * 2.2, 15) < 0.45) continue;
+    const y = ground(x, z), h = between(0.16, 0.4), a = random() * 6.283, bow = h * between(0.2, 0.55), mid: V3 = [x + Math.cos(a) * bow * 0.3, y + h * 0.62, z + Math.sin(a) * bow * 0.3], top: V3 = [x + Math.cos(a) * bow, y + h, z + Math.sin(a) * bow], tone = mix3(rgb(0x7f9440), rgb(0xc9b478), random());
+    stalk(m, [x, y, z], mid, 0.0017, tone, 0.3);
+    stalk(m, mid, top, 0.0012, tone, 0.6);
+    if (random() < 0.5) for (let k = 0; k < 4; k++) m.spot(add(mix3(mid, top, 0.72 + k * 0.1), ball(), 0.004), [0, 0, 1], unit(add(top, mid, -1)), 0.008, 0.0028, 0.0028, { color: vary(rgb(0xcdb583), 0.2), through: 0.5, sway: 0.8 });
+  }
+  for (let i = 0; i < 900; i++) {
     const x = between(WALL.left, WALL.right), z = between(4.3, 11.8);
     if (court(x, z) < 0.1 || bed(x, z) < 0.1 || noise(x * 0.9, z * 0.9, 70) < 0.5) continue;
     bloom(m, [x, ground(x, z) + between(0.06, 0.1), z], unit([random() - 0.5, 1.4, random() - 0.3]), 0.026, 7, [0.88, 0.86, 0.8], rgb(0xf0b52a), 0.4);
@@ -477,12 +507,12 @@ function distantTrees(m: Painter): void {
   for (let i = 0; i < 96; i++) {
     const a = random() * Math.PI * 2, d = 24 + 95 * random() ** 1.3, x = Math.cos(a) * d, z = 6 + Math.sin(a) * d, h = between(5, 10), y = ground(x, z), tone = mix3(rgb(0x4b5d27), rgb(0x86853a), random() * 0.7);
     // A crown is a heap of rounded boughs, the near ones made of more spots.
-    const boughs = 5 + Math.floor(random() * 5), n = Math.round(clampN(1500 / d, 9, 40));
+    const boughs = 5 + Math.floor(random() * 5), n = Math.round(clampN(4200 / d, 12, 130));
     for (let b = 0; b < boughs; b++) {
       const w = ball(), c: V3 = [x + w[0] * h * 0.3, y + h * (0.58 + 0.26 * w[1]), z + w[2] * h * 0.3], big = h * between(0.15, 0.25);
       for (let k = 0; k < n; k++) {
-        const v = unit(add(ball(), [0, 0.2, 0])), s = big * between(0.16, 0.34) * Math.sqrt(26 / n);
-        m.spot(add(c, v, big * between(0.75, 1.12)), v, beside(v), s, s * between(0.5, 0.9), s * 0.5, { color: vary(tone, 0.4), normal: unit(add(v, ball(), 0.6)), through: 0.25, alpha: between(0.7, 0.95) });
+        const v = unit(add(ball(), [0, 0.2, 0])), s = big * between(0.13, 0.34) * Math.sqrt(26 / n), face = unit(add(v, ball(), 0.9));
+        m.spot(add(c, v, big * between(0.7, 1.22)), face, beside(face), s, s * between(0.4, 0.8), s * 0.35, { color: vary(tone, 0.4), normal: unit(add(v, ball(), 0.6)), through: 0.25, alpha: between(0.7, 0.95) });
       }
       for (let k = 0; k < 3; k++) m.spot(c, ball(), [0, 1, 0], big * 0.42, big * 0.42, big * 0.42, { color: times(tone, 0.45), normal: [0, 1, 0], alpha: 0.95 });
     }
@@ -598,11 +628,17 @@ export function garden(m: Painter): void {
   pot(m, 4.1, 6.98, 0.12, 0.2, 0.9);
   m.begin('flowers');
   roses(m);
-  for (let i = 0; i < 15; i++) {
-    const x = [-4.1, -3.9, -2.55, -2.35, -2.1, -1.75, 1.75, 2.05, 2.3, 2.55, 2.85, 3.1, 4.3, 4.5, -4.4][i];
+  for (let i = 0; i < 24; i++) {
+    const x = [-4.1, -3.9, -2.55, -2.35, -2.1, -1.75, 1.75, 2.05, 2.3, 2.55, 2.85, 3.1, 4.3, 4.5, -4.4, -1.55, -2.75, -3.3, 1.6, 2.7, 3.35, 3.95, -3.7, 2.45][i];
     hollyhock(m, x + (random() - 0.5) * 0.1, between(3.42, 3.62), between(1.25, 1.95), [rgb(0xe58aa0), rgb(0xf3dfc4), rgb(0xa92c48), rgb(0xf0c06a), rgb(0xf2ece0)][i % 5]);
   }
-  for (let i = 0; i < 20; i++) delphinium(m, i < 11 ? between(1.5, 4.4) : between(-4.2, -1.4), between(3.55, 3.95), between(0.7, 1.15), i % 3 ? rgb(0x4d62c8) : rgb(0x8d6ac9));
+  for (let i = 0; i < 46; i++) delphinium(m, i < 25 ? between(1.5, 4.4) : between(-4.2, -1.4), between(3.5, 3.98), between(0.55, 1.2), [rgb(0x4d62c8), rgb(0x8d6ac9), rgb(0x5a78d8), rgb(0xc9bfe6)][i % 4]);
+  // Leaves and small blossoms that close the bed between the tall ones.
+  for (let i = 0; i < 26; i++) {
+    const x = (i % 2 ? 1 : -1) * between(1.35, 4.35), z = between(3.6, 4.05), s = between(0.1, 0.19);
+    bush(m, [x, ground(x, z), z], [s, s * between(1.2, 1.9), s], { n: 210, long: 0.065, wide: 0.03, colors: GREENS, droop: -0.2, sway: 0.3 });
+    for (let k = 0; k < 7; k++) bloom(m, [x + (random() - 0.5) * s * 2, ground(x, z) + s * between(1.1, 2.1), z + random() * s], unit([(random() - 0.5) * 0.8, 0.8, 1]), between(0.022, 0.036), 5, [rgb(0xe86a8c), rgb(0xf4e9dc), rgb(0xd84a3a), rgb(0xf0b24a)][i % 4], rgb(0xf2d674), 0.4);
+  }
   for (const x of [-3.0, -2.3, -1.6, 1.85, 2.5, 3.15]) lavender(m, x + (random() - 0.5) * 0.2, between(4.05, 4.25), between(0.2, 0.26), 62);
   daisies(m, 3.6, 4.15, 0.45, 46, [0.9, 0.88, 0.83]);
   daisies(m, -4.2, 4.2, 0.5, 40, rgb(0xf5d58a), 0.28);
@@ -620,8 +656,8 @@ export function garden(m: Painter): void {
   ivy(m, [2.95, COTTAGE.front + 0.03], [4.2, COTTAGE.front + 0.03], 0, 2.5, 4200, (u, v) => step(0.35, 0.6, fbm(u * 1.1, v * 0.8, 9) + (u - 0.5) * 0.35 + 0.1), [rgb(0x4c6b2a), rgb(0x8a5a2c), rgb(0xa8452a), rgb(0x63802f)]);
   grass(m);
   m.begin('trees');
-  tree(m, [-4.7, ground(-4.7, 10.7), 10.7], { preset: 'oak_medium', height: 5.6, seed: 31, spread: 1.2, years: 60 }, { n: 27000, long: 0.08, wide: 0.05, colors: [rgb(0x6f8a34), rgb(0x86a03f), rgb(0x5c7a2f), rgb(0xa8a042)], through: 0.75, gloss: 0.25 }, 0.6, 0.032, 0.3);
-  tree(m, [-6.0, ground(-6, 0.7), 0.7], { preset: 'aspen_medium', height: 6.4, seed: 12, years: 40 }, { n: 9000, long: 0.1, wide: 0.075, colors: [rgb(0x8ba046), rgb(0x9fb050), rgb(0x76903c), rgb(0xc2b24a)], through: 0.75, gloss: 0.25 }, 0.6, 0.032, 0.3);
+  tree(m, [-4.7, ground(-4.7, 10.7), 10.7], { preset: 'oak_medium', height: 5.6, seed: 31, spread: 1.2, years: 60 }, { n: 27000, long: 0.08, wide: 0.05, colors: [rgb(0x5a7532), rgb(0x718a3a), rgb(0x4a652b), rgb(0x9a8a3c)], through: 0.55, gloss: 0.25 }, 0.6, 0.032, 0.3);
+  tree(m, [-6.0, ground(-6, 0.7), 0.7], { preset: 'aspen_medium', height: 6.4, seed: 12, years: 40 }, { n: 9000, long: 0.1, wide: 0.075, colors: [rgb(0x6c8440), rgb(0x839548), rgb(0x5c7634), rgb(0xa89a48)], through: 0.55, gloss: 0.25 }, 0.6, 0.032, 0.3);
   tree(m, [9.2, ground(9.2, 1.5), 1.5], { preset: 'ash_medium', height: 8.5, seed: 5, years: 60 }, { n: 11000, long: 0.15, wide: 0.1, colors: [rgb(0x64803a), rgb(0x7f9641), rgb(0x54702f)], through: 0.6 }, 2, 0.08, 0.42);
   tree(m, [-10.5, ground(-10.5, -1), -1], { preset: 'oak_medium', height: 9, seed: 77, years: 70 }, { n: 7000, long: 0.2, wide: 0.13, colors: [rgb(0x5f7a34), rgb(0x8a9340), rgb(0x4d682c)], through: 0.6 }, 1, 0.09, 0.45);
   tree(m, [-1.5, ground(-1.5, -9), -9], { preset: 'ash_medium', height: 10.5, seed: 9, years: 70 }, { n: 6000, long: 0.24, wide: 0.15, colors: [rgb(0x68803a), rgb(0x8c9844), rgb(0x54702f)], through: 0.6 }, 1, 0.1, 0.5);
