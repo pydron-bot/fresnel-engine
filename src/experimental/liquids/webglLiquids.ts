@@ -129,6 +129,10 @@ export class WebGlLiquids {
   private readonly contextLost = (e: Event): void => {
     e.preventDefault(); // otherwise it never comes back
     this.lost = true;
+    // They went with the context, and the next one refuses to delete them.
+    this.sceneFbo = this.depthFboA = this.depthFboB = this.thickFbo = null;
+    this.sceneTex = this.depthTexA = this.depthTexB = this.thickTex = null;
+    this.sceneDepthRb = this.depthRb = null;
     this.onState?.('lost');
   };
 
@@ -414,8 +418,9 @@ export class WebGlLiquids {
   }
 
   private rebuildTargets(): void {
-    if (!this.hasFloatRT || !this.gl) return;
+    if (!this.gl) return;
     this.freeTargets();
+    if (!this.hasFloatRT) return;
     const gl = this.gl;
     const w = Math.max(2, this.canvas.width);
     const h = Math.max(2, this.canvas.height);
