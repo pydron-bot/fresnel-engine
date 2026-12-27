@@ -40,7 +40,8 @@ fn fireProSceneVolume(
   displayField: f32,
   debugScale: vec2f,
   fogColor: vec4f,
-  sliceBounds: vec4f
+  sliceBounds: vec4f,
+  sliceArea: vec4f // scale and offset from the picture to the slices
 ) -> vec4f {
   let ray = fireProRay(inverseViewProjection, uv);
   let span = fireProSpan(ray, boxes, u32(grid.z), grid.x * exp2(grid.y));
@@ -159,7 +160,7 @@ fn fireProSceneVolume(
     let count = f32(textureDimensions(slices).z);
     let slice = floor((end - span.x) / (span.y - span.x) * count);
     if slice >= 1.0 {
-      let suv = clamp(uv, sliceBounds.xy, sliceBounds.zw);
+      let suv = clamp(uv, sliceBounds.xy, sliceBounds.zw) * sliceArea.xy + sliceArea.zw;
       let stored = textureSampleLevel(
         slices, linearSampler, vec3f(suv, (min(slice, count) - .5) / count), 0,
       );

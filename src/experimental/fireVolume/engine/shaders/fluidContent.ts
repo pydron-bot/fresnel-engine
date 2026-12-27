@@ -25,7 +25,7 @@ const MAY_EXPAND: u32 = 4u;
 var<workgroup> groupBusy: atomic<u32>;
 var<workgroup> groupExpands: atomic<u32>;
 fn holdsContent(f: vec4f) -> bool {
-  return max(max(select(f.x, 0.0, coarseSmoke()), f.z), f.w) > u.dynamics.z;
+  return max(f.z, f.w) > u.dynamics.z || (!coarseSmoke() && f.x > u.bricks.y);
 }
 
 // Two velocity cells cover local interpolation/derivative stencils. Add a step of

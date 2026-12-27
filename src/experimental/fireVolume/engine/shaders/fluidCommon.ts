@@ -32,7 +32,7 @@ struct Params {
   velocityGrid: vec4f, // velocity and pressure cell size, log2 velocity cells per brick
   fieldGrid: vec4f, // flame, heat, smoke and fuel cell size
   pool: vec4f, // slots per row and rows per layer of the brick pools (pool.wgsl), held-back slots, log2 of the field brick size
-  bricks: vec4f, // brick ids (tile slots * 64)
+  bricks: vec4f, // brick ids (tile slots * 64), smoke cutoff
   fuel: vec4f, // ignition heat, burn rate (1/s), fuel enabled, predictor borrowed by rendering
 };
 

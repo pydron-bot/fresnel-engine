@@ -111,8 +111,11 @@ export const MAX_CAR_FIRES = 12;
 
 const MAX_FIRE_RATE = 42;
 
-/** A blast further off than this, m, is the sprites': its volume would cost what one beside the player does. */
+/** A blast further off than this, m, is the sprites', and so is a car that burns: small as it is there, a volume shows nothing more. */
 const VOLUME_BLAST_REACH = 60;
+const VOLUME_FIRE_REACH = 40;
+/** Seconds in which a burning car goes over from the sprites to the volume or back. */
+const VOLUME_SWAP = 0.8;
 /** Play without the governor holding anything back before fires are volumes again, s; doubled each time that was too soon. */
 const VOLUME_CALM = 20;
 const VOLUME_CALM_MOST = 320;
@@ -164,6 +167,8 @@ interface CarFireRec {
   flame: number;
   fire: number;
   vol: number;
+  /** How much of the fire is the sprites' (0 to 1): the rest is the volume's. */
+  sprites: number;
   smokeAcc: number;
   emberAcc: number;
 }
@@ -243,6 +248,8 @@ export class CurbsideFx implements CurbsideFxSink {
         voxelSize: 0.12,
         brickSize: 8,
         maxVoxels: 256_000,
+        reach: VOLUME_FIRE_REACH,
+        blastReach: VOLUME_BLAST_REACH,
         maxVolumetricFires: 1,
         raySteps: 32,
         halfResolution: true,
@@ -344,7 +351,7 @@ export class CurbsideFx implements CurbsideFxSink {
   carFire(key: object, x: number, y: number, z: number, r: FxCarRates, wreck: boolean, burning: boolean, dt: number): void {
     let rec = this.cars.get(key);
     if (!rec) {
-      rec = { seen: false, flame: -1, fire: -1, vol: -1, smokeAcc: 0, emberAcc: 0 };
+      rec = { seen: false, flame: -1, fire: -1, vol: -1, sprites: this.volume && this.volumeOn ? 0 : 1, smokeAcc: 0, emberAcc: 0 };
       this.cars.set(key, rec);
     }
     rec.seen = true;
@@ -368,18 +375,21 @@ export class CurbsideFx implements CurbsideFxSink {
           usingVol = this.volume.hasVolume(rec.vol);
         }
       }
-      if (usingVol) this.stopSprites(rec);
+      // The one comes up while the other dies down.
+      rec.sprites = Math.max(0, Math.min(1, rec.sprites + (usingVol ? -dt : dt) / VOLUME_SWAP));
+      if (rec.sprites === 0) this.stopSprites(rec);
       else {
+        const left = flames * rec.sprites;
         if (rec.flame < 0 || !fb.isPlaying(rec.flame)) {
-          if (this.carsBurning() < MAX_CAR_FIRES) rec.flame = this.flip('burning', x, fy, z, size, flames, 0, this.rand());
+          if (this.carsBurning() < MAX_CAR_FIRES) rec.flame = this.flip('burning', x, fy, z, size, left, 0, this.rand());
         } else {
           fb.move(rec.flame, x, fy, z);
-          fb.setAlpha(rec.flame, flames);
+          fb.setAlpha(rec.flame, left);
         }
-        if (rec.fire < 0) rec.fire = this.system.fires.start(x, y + 0.6, z, { size: wreck ? 2.6 : 1.4, flames: false, smoke: false, intensity: flames });
+        if (rec.fire < 0) rec.fire = this.system.fires.start(x, y + 0.6, z, { size: wreck ? 2.6 : 1.4, flames: false, smoke: false, intensity: left });
         else {
           this.system.fires.move(rec.fire, x, y + 0.6, z);
-          this.system.fires.setIntensity(rec.fire, flames);
+          this.system.fires.setIntensity(rec.fire, left);
         }
       }
     } else {
@@ -387,8 +397,9 @@ export class CurbsideFx implements CurbsideFxSink {
     }
     // Keep sprite smoke ONLY when the volumetric solver doesn't own this car (no sprite cloud masking the volume).
     const density = this.system.settings.density;
-    if (!usingVol) {
-      rec.smokeAcc += dt * r.smoke * 0.55 * density;
+    const puffs = flames > 0.01 ? rec.sprites : 1;
+    if (puffs > 0) {
+      rec.smokeAcc += dt * r.smoke * 0.55 * density * puffs;
       const dark = burning || wreck;
       while (rec.smokeAcc >= 1) {
         rec.smokeAcc -= 1;

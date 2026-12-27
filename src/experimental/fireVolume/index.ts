@@ -9,6 +9,7 @@ export {
   FireVolume,
   FIRE_VOLUME_DEFAULT_BUDGET,
   fireRainResponse,
+  fireVoxelScale,
   selectVolumetricFires,
   type FireVolumeExplosionOptions,
   type FireVolumeFireOptions,

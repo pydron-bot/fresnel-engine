@@ -201,7 +201,7 @@ export interface RenderBricks {
 export class FluidSimulation {
   readonly device: GPUDevice;
   /** Flame, heat and fuel cell size in meters. Smoke may use larger cells. */
-  readonly voxelSize: number;
+  voxelSize: number;
   readonly useF16: boolean;
   velocityDivisor: VelocityDivisor;
   readonly smokeDivisor: SmokeDivisor;
@@ -248,6 +248,8 @@ export class FluidSimulation {
   poolLimited = false;
   /** What still counts as content. Content keeps its bricks active and its tiles alive. */
   cutoff = 0;
+  /** The same for smoke, which can be let go sooner than fire. */
+  smokeCutoff = 0;
   /** Active bricks at the latest measurement. */
   activeBrickCount = 0;
   time = 0;
@@ -324,7 +326,7 @@ export class FluidSimulation {
   private bindings = new Map<string, GPUBindGroup>();
   private ids = new WeakMap<object, number>();
   private nextId = 0;
-  private forceFields: ForceFields;
+  private forceFields!: ForceFields;
   /** Parameters for kernels that write the field grid and the velocity grid. */
   private fieldUniform: GPUBuffer;
   private smokeUniform: GPUBuffer;
@@ -351,7 +353,7 @@ export class FluidSimulation {
   /** World bounds of each mesh source's samples. */
   private meshBounds = new WeakMap<object, { lo: Vec3; hi: Vec3 }>();
   private uploads: BufferUploads;
-  private meshRasterizer: MeshSourceRasterizer;
+  private meshRasterizer!: MeshSourceRasterizer;
   private sampler: GPUSampler;
   private noise?: { texture: GPUTexture; sampler: GPUSampler };
   private uniformData = new Float32Array(48);
@@ -386,14 +388,7 @@ export class FluidSimulation {
     this.smokeBrickCells = this.brickCells / this.smokeDivisor;
     this.poolSide = poolSide(this.velocityDivisor, device.limits, this.brickCells);
     this.maxSlots = this.poolSide ** 2 * poolSlotsPerAxis(this.brickCells, device.limits);
-    // Mesh sources use the field lattice.
-    const spacing: Vec3 = [grid.voxelSize, grid.voxelSize, grid.voxelSize];
-    this.meshRasterizer = new MeshSourceRasterizer(spacing);
-    // Forces are evaluated where they are applied: on the velocity grid.
-    this.forceFields = new ForceFields(
-      spacing.map((n) => n * this.velocityDivisor) as Vec3,
-      this.velocityBrickCells,
-    );
+    this.makeLattice();
     const buffer = (label: string, size: number, usage: number) =>
       device.createBuffer({ label, size, usage: usage | GPUBufferUsage.COPY_DST });
     this.fieldUniform = buffer('Field grid parameters', 192, GPUBufferUsage.UNIFORM);
@@ -479,6 +474,33 @@ export class FluidSimulation {
       sim.dispose();
       throw error;
     }
+  }
+  /** What packs the scene for cells of `voxelSize`. */
+  private makeLattice(): void {
+    // Mesh sources use the field lattice.
+    const spacing: Vec3 = [this.voxelSize, this.voxelSize, this.voxelSize];
+    this.meshRasterizer = new MeshSourceRasterizer(spacing);
+    // Forces are evaluated where they are applied: on the velocity grid.
+    this.forceFields = new ForceFields(
+      spacing.map((n) => n * this.velocityDivisor) as Vec3,
+      this.velocityBrickCells,
+    );
+  }
+  /** Cells of another size, before a `reset`. The kernels read the size: none is compiled. */
+  resize(voxelSize: number): void {
+    this.voxelSize = voxelSize;
+    this.makeLattice();
+    this.meshVersion = -1;
+    this.meshRecords = undefined;
+  }
+  /** Room for `voxels` in the next step, within the budget: what spreads fast (a blast) would otherwise wait for slots
+   * a few steps each time the pools grow, and what cannot get any is cut off at a brick's face. */
+  reserve(voxels: number): void {
+    this.poolTarget = Math.max(this.poolTarget, this.usedSlots + Math.ceil(voxels / this.brickCells ** 3));
+  }
+  /** Whether the pools grew past what an empty simulation starts with. */
+  get grown(): boolean {
+    return this.poolSlots > initialPoolSlots(this.poolSide, this.slotLimit());
   }
   /** Velocity cell size in meters. */
   get velocitySpacing(): number {
@@ -1127,7 +1149,7 @@ export class FluidSimulation {
     data.set([this.voxelSize, this.voxelSize, this.voxelSize], 24);
     const held = Math.max(0, this.poolSlots - this.slotLimit());
     data.set([this.poolSide, this.poolSide, held, this.brickShift], 28);
-    data.set([this.tiles.capacity * TILE_BRICK_COUNT, 0, 0, 0], 32);
+    data.set([this.tiles.capacity * TILE_BRICK_COUNT, Math.max(this.cutoff, this.smokeCutoff), 0, 0], 32);
     data.set([this.voxelSize, this.voxelSize, this.voxelSize], 0);
     data[39] = Number(this.predictorApronDirty);
     this.device.queue.writeBuffer(this.fieldUniform, 0, data);

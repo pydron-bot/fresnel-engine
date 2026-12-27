@@ -82,7 +82,7 @@ const _corner = new Vector4();
 /** Draws into a LateLayer or application render pipeline with premultiplied volume radiance. */
 export class SceneVolumeRenderer extends Mesh<BoxGeometry, NodeMaterial> {
   private readonly params: GPUBuffer;
-  private readonly values = new Float32Array(20);
+  private readonly values = new Float32Array(24);
   private readonly gpuSampler: GPUSampler;
   private readonly blackbody: GPUTexture;
   private lighting!: VolumeLighting;
@@ -119,6 +119,7 @@ export class SceneVolumeRenderer extends Mesh<BoxGeometry, NodeMaterial> {
   private readonly ambient = uniform(new Vector4());
   private readonly fogColor = uniform(new Vector4(0, 0, 0, 0));
   private readonly sliceBounds = uniform(new Vector4(0, 0, 1, 1));
+  private readonly sliceArea = uniform(new Vector4(1, 1, 0, 0));
   private readonly displayField = uniform(0);
   private readonly debugScale = uniform(new Vector2(1, 0));
   private readonly reconstructionFilter = uniform(2);
@@ -216,6 +217,7 @@ export class SceneVolumeRenderer extends Mesh<BoxGeometry, NodeMaterial> {
       debugScale: this.debugScale,
       fogColor: this.fogColor,
       sliceBounds: this.sliceBounds,
+      sliceArea: this.sliceArea,
     });
     this.onBeforeRender = (renderer, scene, camera) => {
       if (this.disposed) return;
@@ -404,6 +406,10 @@ export class SceneVolumeRenderer extends Mesh<BoxGeometry, NodeMaterial> {
       settings.sootGlow,
       ...settings.fireColor,
       settings.temperature,
+      simulation.smokeCutoff,
+      0,
+      0,
+      0,
     ]);
     this.uploads ??= new BufferUploads(simulation.device.queue);
     this.uploads.write(this.params, this.values);
@@ -565,6 +571,7 @@ export class SceneVolumeRenderer extends Mesh<BoxGeometry, NodeMaterial> {
           p.set([value.x, value.y, value.z, value.w], offset);
         p.set([effectiveSteps, simulation.time, this.reconstructionFilter.value, settings.sootGlow], 44);
         p.set(rect, 48);
+        p.set([halfW, halfH, 0, 0], 52);
         this.sliceBounds.value.set(
           (rect[0] + 0.5) / halfW,
           (rect[1] + 0.5) / halfH,
@@ -585,6 +592,12 @@ export class SceneVolumeRenderer extends Mesh<BoxGeometry, NodeMaterial> {
           lut: this.blackbody,
           rect,
         });
+        this.sliceArea.value.set(
+          halfW / slices.width,
+          halfH / slices.height,
+          -rect[0] / slices.width,
+          -rect[1] / slices.height,
+        );
       }
     }
     this.halfResolution.value = Number(slices !== this.emptySlices);

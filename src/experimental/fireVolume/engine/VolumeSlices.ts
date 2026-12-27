@@ -14,7 +14,29 @@ import { volumeSlicesWgsl as slicesSource } from './shaders/volumeSlices';
 /** Depths per pixel at which the half-resolution march stores its progress. */
 const DEPTH_SLICES = 8;
 /** Floats of the parameters, in SliceParams order (volume-slices.wgsl). */
-export const SLICE_PARAMS = 52;
+export const SLICE_PARAMS = 56;
+/** The slices are made as large as the part of the picture the volume covers, in these steps (texels a side). */
+const SLICE_SIDES = [32, 64, 96, 128, 192, 256, 384, 512, 768, 1024];
+/** A smaller part keeps the slices it has until they are this many times too large. */
+const SLICE_SPARE = 4;
+
+/**
+ * The texels to make for a part of `width` x `height` out of `most`: `now` while that still does (the part grows,
+ * shrinks and shakes with the camera, and a new texture every frame would cost more than the texels).
+ */
+export function sliceSize(
+  width: number,
+  height: number,
+  most: readonly [number, number],
+  now?: readonly [number, number],
+): [number, number] {
+  const side = (n: number, limit: number) =>
+    Math.min(limit, SLICE_SIDES.find((step) => step >= n) ?? limit);
+  const next: [number, number] = [side(width, most[0]), side(height, most[1])];
+  if (now && now[0] >= width && now[1] >= height && now[0] <= most[0] && now[1] <= most[1] &&
+    now[0] * now[1] < SLICE_SPARE * next[0] * next[1]) return [now[0], now[1]];
+  return next;
+}
 
 export interface SliceInputs {
   /** Three.js renderer.info.frame; all cameras drawn in one frame share this ID. */
@@ -32,8 +54,8 @@ export interface SliceInputs {
   lighting: GPUTexture;
   occupancy: GPUTexture;
   lut: GPUTexture;
-  /** Optional half-res pixel rect [minX, minY, maxX, maxY] to cull empty background rays. */
-  rect?: readonly [number, number, number, number];
+  /** The half-res pixels [minX, minY, maxX, maxY] the volume covers: only these are marched and kept. */
+  rect: readonly [number, number, number, number];
 }
 
 /** Half-resolution camera march, stored at evenly spaced depths through the volume. */
@@ -42,6 +64,7 @@ export class VolumeSlices {
   private readonly uniform: GPUBuffer;
   /** Current/recent camera sizes coexist; obsolete resize targets are retired. */
   private readonly targets = new Map<string, { texture: GPUTexture; frame: number }>();
+  private size?: [number, number];
   private retireBefore = -Infinity;
   private cleanupScheduled = false;
 
@@ -86,8 +109,9 @@ export class VolumeSlices {
   /** Submits the march immediately so it precedes the render that samples it. */
   march(inputs: SliceInputs): GPUTexture {
     this.beginFrame(inputs.frame);
-    const width = Math.max(1, Math.ceil(inputs.width / 2));
-    const height = Math.max(1, Math.ceil(inputs.height / 2));
+    const [minX, minY, maxX, maxY] = inputs.rect;
+    const half = [inputs.width, inputs.height].map((n) => Math.max(1, Math.ceil(n / 2))) as [number, number];
+    const [width, height] = (this.size = sliceSize(maxX - minX, maxY - minY, half, this.size));
     const key = `${width}x${height}`;
     let entry = this.targets.get(key);
     if (!entry) {
@@ -125,19 +149,13 @@ export class VolumeSlices {
         ],
       }),
     );
-    const rx = inputs.rect ? Math.max(0, Math.floor(inputs.rect[0])) : 0;
-    const ry = inputs.rect ? Math.max(0, Math.floor(inputs.rect[1])) : 0;
-    const rmx = inputs.rect ? Math.min(width, Math.ceil(inputs.rect[2])) : width;
-    const rmy = inputs.rect ? Math.min(height, Math.ceil(inputs.rect[3])) : height;
-    if (rmx > rx && rmy > ry) {
-      pass.dispatchWorkgroups(Math.ceil((rmx - rx) / 8), Math.ceil((rmy - ry) / 8));
-    }
+    pass.dispatchWorkgroups(Math.ceil((maxX - minX) / 8), Math.ceil((maxY - minY) / 8));
     pass.end();
     this.device.queue.submit([encoder.finish()]);
     return target;
   }
 
-  /** Retain current and previous frame sizes for multi-camera rendering. Defer
+  /** Retain current and previous sizes for multi-camera rendering. Defer
    * destruction until the synchronous Three.js render stack (including reentrant
    * views) has submitted its draws: onBeforeRender runs before that submission. The
    * latest size stays until `trim`: a fire out of sight for a moment needs it again. */
@@ -159,6 +177,7 @@ export class VolumeSlices {
 
   /** Nothing is marched any more: give the targets back. */
   trim(): void {
+    this.size = undefined;
     for (const { texture } of this.targets.values()) texture.destroy();
     this.targets.clear();
   }

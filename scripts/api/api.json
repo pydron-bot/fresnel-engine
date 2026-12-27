@@ -1564,6 +1564,7 @@
     "findNavPath": "function",
     "findProjectRefs": "function",
     "fireRainResponse": "function",
+    "fireVoxelScale": "function",
     "firstImport": "function",
     "flatPatch": "function",
     "flockCount": "function",

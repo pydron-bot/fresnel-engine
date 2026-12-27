@@ -169,7 +169,7 @@ fn evolveSmoke(@builtin(workgroup_id) group: vec3u,
           max(produced.y, produced.w)) < DORMANT_CUTOFF {
           density = 0.0;
         }
-        if density > u.dynamics.z {
+        if density > u.bricks.y {
           support |= contentSupport(id, traceVelocity(&trace));
         }
       }

@@ -7,7 +7,7 @@ import { runInNewContext } from 'node:vm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three/webgpu';
 
-const solver = vi.hoisted(() => ({ made: [] as { mesh: { visible: boolean }; steps: number; trims: number; limited: boolean; gone: boolean; bursts: number[]; radii: number[]; bricks: boolean }[], wait: null as Promise<void> | null }));
+const solver = vi.hoisted(() => ({ made: [] as { mesh: { visible: boolean }; steps: number; trims: number; limited: boolean; gone: boolean; bursts: number[]; radii: number[]; bricks: boolean; voxelSize: number; flushing: boolean; resets: number; readonly vacant: boolean }[], wait: null as Promise<void> | null }));
 
 vi.mock('../src/experimental/fireVolume/library/FireSimulation', async () => {
   const { Object3D, Mesh } = await import('three/webgpu');
@@ -24,8 +24,12 @@ vi.mock('../src/experimental/fireVolume/library/FireSimulation', async () => {
     sliceRectFraction = 0;
     sliceBytes = 0;
     private emitters = 0;
-    constructor() {
+    voxelSize: number;
+    flushing = false;
+    resets = 0;
+    constructor(options: { voxelSize: number }) {
       super();
+      this.voxelSize = options.voxelSize;
       this.mesh.visible = false;
       this.add(this.mesh);
       solver.made.push(this);
@@ -45,7 +49,11 @@ vi.mock('../src/experimental/fireVolume/library/FireSimulation', async () => {
     setFog() {}
     ensurePrewarmBindings() {}
     update() { this.steps++; this.mesh.visible = this.bricks || this.emitters > 0; }
-    reset() { this.bricks = false; this.mesh.visible = false; }
+    reset() { this.bricks = false; this.mesh.visible = false; this.resets++; }
+    get vacant() { return !this.mesh.visible && !this.bricks && !this.emitters; }
+    resize(v: number) { if (!this.vacant) throw new Error('resized while it burns'); this.voxelSize = v; }
+    reserve() {}
+    flush(on: boolean) { this.flushing = on; if (on && !this.emitters) this.bricks = false; }
     trim() { this.trims++; }
     get volumeMesh() { return this.mesh; }
     get hasActiveBricks() { return this.mesh.visible; }
@@ -172,6 +180,89 @@ describe('the volume in its late layer', () => {
   });
 });
 
+describe('the volume and how far away it is', () => {
+  const at = (z: number) => {
+    const c = new THREE.PerspectiveCamera(50, 1.6, 0.1, 500);
+    c.position.set(0, 0, z);
+    c.updateMatrixWorld();
+    return c;
+  };
+  const make = async (fallback: EffectsSystem | null = null) => {
+    const vol = (await FireVolume.create({ renderer: fakeRenderer().renderer, voxelSize: 0.1, fallback: fallback?.fires }))!;
+    return { vol, sim: solver.made.at(-1)! };
+  };
+  const run = (vol: FireVolume, c: THREE.Camera, seconds: number) => { for (let i = 0; i < seconds * 60; i++) vol.update(DT, c); };
+
+  it('leaves a distant fire to the particles and never works out a voxel for it', async () => {
+    const fx = new EffectsSystem({ tier: 'ultra' });
+    const { vol, sim } = await make(fx);
+    const h = vol.start(0, 0, 0, {});
+    run(vol, at(80), 3);
+    expect(vol.hasVolume(h)).toBe(false);
+    expect(vol.stats()).toMatchObject({ volumetricFires: 0, fallbackFires: 1 });
+    expect([sim.steps, sim.radii.length]).toEqual([0, 0]);
+    // One comes closer: both burn for a moment, then the volume alone; and back again, but not at the very same place.
+    run(vol, at(39), 0.4);
+    expect(vol.stats()).toMatchObject({ volumetricFires: 1, fallbackFires: 0 });
+    expect(fx.fires.active).toBe(1);
+    run(vol, at(44), 3);
+    expect(vol.hasVolume(h)).toBe(true);
+    run(vol, at(50), 0.4);
+    expect(vol.stats()).toMatchObject({ volumetricFires: 0, fallbackFires: 1 });
+    expect(sim.vacant).toBe(false); // It still dies down.
+    run(vol, at(50), 1);
+    expect(sim.vacant).toBe(true);
+  });
+
+  it('takes larger voxels further off, and a zoomed camera counts as near', async () => {
+    for (const [z, fov, size] of [[10, 50, 0.1], [30, 50, 0.15], [38, 50, 0.225], [38, 20, 0.1]]) {
+      const { vol, sim } = await make();
+      const c = at(z);
+      c.fov = fov;
+      vol.start(0, 0, 0, {});
+      run(vol, c, 0.1);
+      expect(sim.voxelSize).toBeCloseTo(size);
+    }
+    const { vol, sim } = await make();
+    vol.update(DT, at(30));
+    expect(vol.trigger(0, 0, 0)).toBeGreaterThan(0);
+    expect(sim.voxelSize).toBeCloseTo(0.15);
+    vol.update(DT, at(61));
+    vol.clear();
+    expect(vol.trigger(0, 0, 0)).toBe(-1);
+  });
+
+  it('lights a fire again in finer voxels when one comes close to it', async () => {
+    const fx = new EffectsSystem({ tier: 'ultra' });
+    const { vol, sim } = await make(fx);
+    vol.start(0, 0, 0, {});
+    run(vol, at(30), 2);
+    expect(sim.voxelSize).toBeCloseTo(0.15);
+    run(vol, at(16), 2); // Not yet worth it.
+    expect(vol.stats().volumetricFires).toBe(1);
+    run(vol, at(8), 0.5);
+    expect(sim.flushing).toBe(true);
+    expect(vol.stats()).toMatchObject({ volumetricFires: 0, fallbackFires: 1 });
+    run(vol, at(8), 1);
+    expect(sim.voxelSize).toBeCloseTo(0.1);
+    expect(vol.stats()).toMatchObject({ volumetricFires: 1, fallbackFires: 0 });
+    // Going away again changes nothing: it takes no more there than here.
+    run(vol, at(30), 2);
+    expect(sim.voxelSize).toBeCloseTo(0.1);
+  });
+
+  it('gives a blast close by its fine voxels at once, though a distant fire burns in coarse ones', async () => {
+    const { vol, sim } = await make();
+    vol.start(0, 0, 0, {});
+    run(vol, at(38), 1);
+    expect(sim.voxelSize).toBeCloseTo(0.225);
+    expect(vol.trigger(0, 0, 30)).toBeGreaterThan(0);
+    expect(sim.voxelSize).toBeCloseTo(0.1);
+    run(vol, at(38), 0.1);
+    expect(vol.stats().volumetricFires).toBe(1);
+  });
+});
+
 describe('the volume in Curbside', () => {
   it('is let go when another level or town was picked while it loaded', async () => {
     let ready!: () => void;
@@ -228,6 +319,37 @@ describe('the volume in Curbside', () => {
     expect(fx.volumeStats()!.volumetricFires).toBe(1);
     expect(fx.system.flipbooks!.activeCount).toBe(1);
     expect(fx.system.fires.active).toBe(1);
+  });
+
+  it('burns a car 80 m away with the sprites of every other tier, and takes nothing for it', async () => {
+    const { fx, sim } = await curbside();
+    const car = {};
+    const drive = (from: number, to: number, seconds: number, each = () => {}) => {
+      const steps = Math.round(seconds * 60);
+      for (let i = 0; i < steps; i++) {
+        fx.carFire(car, 0, 0, camera.position.z - (from + ((to - from) * i) / steps), BURNING, false, true, DT);
+        fx.endCarFires();
+        frame(fx);
+        each();
+      }
+    };
+    drive(80, 80, 3);
+    expect([sim.steps, sim.radii.length]).toEqual([0, 0]);
+    expect(fx.volumeStats()).toMatchObject({ volumetricFires: 0 });
+    expect([fx.system.flipbooks!.activeCount, fx.system.fires.active]).toEqual([1, 1]);
+    // On the way there something burns in every frame, and they change over once.
+    let both = 0, changes = 0, was = false;
+    drive(80, 30, 5, () => {
+      const volume = fx.volumeStats()!.volumetricFires > 0, sprites = fx.system.flipbooks!.activeCount > 0;
+      expect(volume || sprites).toBe(true);
+      if (volume && sprites) both++;
+      if (volume !== was) changes++;
+      was = volume;
+    });
+    expect(changes).toBe(1);
+    expect(both).toBeGreaterThan(40);
+    drive(30, 30, 1);
+    expect(fx.system.flipbooks!.activeCount).toBe(0);
   });
 
   it('grows the fire with the car once it has blown up, and sizes a blast once', async () => {

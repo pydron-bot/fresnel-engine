@@ -35,8 +35,8 @@ export const FIRE_VOLUME_DEFAULT_BUDGET = {
   voxelSize: 0.10,
   /** Field cells per sparse brick side (8 or 16). */
   brickSize: 8 as 8 | 16,
-  /** Global maximum allocated fine voxels across ALL active fires and bursts combined. */
-  maxVoxels: 384_000,
+  /** The most voxels ALL active fires and bursts take together: a blast fills them, and a second shares them with it. */
+  maxVoxels: 256_000,
   /** Maximum continuous fires assigned to the volumetric solver at once (rest use `FireFx`). */
   maxVolumetricFires: 3,
   /** Maximum camera raymarch steps inside active brick boxes. */
@@ -45,12 +45,35 @@ export const FIRE_VOLUME_DEFAULT_BUDGET = {
   halfResolution: false,
   /** Hysteresis margin in meters so nearly equidistant fires do not thrash between solvers. */
   swapHysteresisMeters: 2.5,
+  /** Fires further off than this are the fallback's particles, m. */
+  reach: 40,
+  /** Blasts, which stand higher: `trigger()` answers `-1` beyond it, m. */
+  blastReach: 60,
 } as const;
+
+/** Up to this distance (m) the voxels are this many times `voxelSize`. */
+const VOXEL_LEVELS: readonly (readonly [number, number])[] = [[18, 1], [32, 1.5], [Infinity, 2.25]];
+/** A fire that came this much closer than its voxels are good for is lit again with finer ones. */
+const REFINE_AT = 0.8;
+/** The view the distances above are meant for: half its height at 1 m (a camera of 50 degrees). */
+const VIEW_HALF_HEIGHT = Math.tan((25 * Math.PI) / 180);
+
+/**
+ * How many times larger than `voxelSize` the voxels are for a fire or a blast `distance` meters away: a voxel should take
+ * up about as much of the screen as one close by. (Twice as wide is an eighth of the voxels.)
+ */
+export function fireVoxelScale(distance: number): number {
+  return VOXEL_LEVELS.find(([most]) => distance < most)![1];
+}
 
 /** How long an explosion needs the voxels it filled, s. */
 export const FIRE_VOLUME_BURST_SECONDS = 4;
 /** Nothing burning for this long: the screen-sized memory is given back, s. */
 const TRIM_AFTER = 10;
+/** Seconds in which a fire goes over from the particles to the volume or back. */
+const SWAP_SECONDS = 0.8;
+/** A blast spreads to about this many times its radius: room is made for it at once. */
+const BURST_SPREAD = 2.2;
 /** Largest burst the solver takes, m. */
 const MAX_BURST_RADIUS = 16;
 
@@ -78,11 +101,14 @@ export interface FireVolumeOptions {
   fallback?: FireFx | null;
   /** Optional engine light sink (fires call `frameLight`, explosions call `pulse`). Zero recompiles. */
   lights?: FxLightSink | null;
-  /** World-space voxel size in meters (default `0.10`). */
+  /** World-space voxel size in meters (default `0.10`) up to 18 m from the camera; further off they are larger. */
   voxelSize?: number;
   /** Fine cells per sparse brick side (`8`, `16`, or `32`; default `8`). */
   brickSize?: 8 | 16 | 32;
-  /** Fixed global voxel budget shared by all active fires and explosions (default `384_000`). */
+  /**
+   * The most voxels all active fires and explosions take together (default `256_000`). From 70% of it on the smoke thins
+   * out sooner, so that it is gone before there is no voxel left for it.
+   */
   maxVoxels?: number;
   /** Maximum continuous fires simulated volumetrically at once (default `3`). */
   maxVolumetricFires?: number;
@@ -105,6 +131,10 @@ export interface FireVolumeOptions {
   maxFires?: number;
   /** Hysteresis distance (m) before a closer fire replaces an existing volumetric fire (default `2.5`). */
   swapHysteresisMeters?: number;
+  /** Distance (m) from which a fire is the `fallback`'s, at a field of view of 50 degrees (default `40`). */
+  reach?: number;
+  /** Distance (m) from which {@link FireVolume.trigger} answers `-1`: draw that blast with particles (default `60`). */
+  blastReach?: number;
   /** Called once if the underlying WebGPU device is lost and resources are released. */
   onDeviceLost?: (reason: string) => void;
 }
@@ -142,6 +172,8 @@ export interface FireVolumeStats {
   fallbackFires: number;
   activeExplosions: number;
   activeVoxels: number;
+  /** Meters a voxel is wide now. */
+  voxelSize: number;
   gridLimited: boolean;
   estimatedMemoryBytes: number;
   /** Of it, the screen-sized slices of the half-resolution march (0 a while after the last fire). */
@@ -166,13 +198,15 @@ export interface VolumetricFireCandidate {
 /**
  * Pure priority selector for the shared voxel budget: picks the nearest `maxVolumetric`
  * burning fires to `camPos`, applying `hysteresisMeters` so nearly equidistant fires do not
- * oscillate between volumetric and particle rendering. Returns the set of winning handles.
+ * oscillate between volumetric and particle rendering. A fire further off than `reach` is none
+ * of them (one that burns as a volume already may go a fifth further). Returns the set of winning handles.
  */
 export function selectVolumetricFires(
   candidates: readonly VolumetricFireCandidate[],
   camPos: readonly [number, number, number],
   maxVolumetric: number,
   hysteresisMeters: number = FIRE_VOLUME_DEFAULT_BUDGET.swapHysteresisMeters,
+  reach = Infinity,
 ): Set<number> {
   const chosen = new Set<number>();
   if (maxVolumetric <= 0 || candidates.length === 0) return chosen;
@@ -182,8 +216,9 @@ export function selectVolumetricFires(
       const dist = Math.hypot(c.x - camPos[0], c.y - camPos[1], c.z - camPos[2]);
       // Existing volumetric fires receive a distance discount equal to hysteresis.
       const rank = c.wasVolumetric ? Math.max(0, dist - hysteresisMeters) : dist;
-      return { handle: c.handle, rank };
+      return { handle: c.handle, rank, far: dist > reach * (c.wasVolumetric ? 1.2 : 1) };
     })
+    .filter((c) => !c.far)
     .sort((a, b) => a.rank - b.rank || a.handle - b.handle);
   for (let i = 0; i < scored.length && i < maxVolumetric; i++) {
     chosen.add(scored[i].handle);
@@ -231,6 +266,9 @@ interface ManagedFire {
   windowL: Emitter | null;
   windowR: Emitter | null;
   fallbackHandle: number;
+  /** Whether the volume has it, and how far it has come over from the particles (0 to 1). */
+  volumetric: boolean;
+  share: number;
 }
 
 interface ManagedBurst {
@@ -293,6 +331,13 @@ export class FireVolume {
   private readonly lights: FxLightSink | null;
   private readonly maxVolumetricFires: number;
   private readonly swapHysteresis: number;
+  private readonly reach: number;
+  private readonly blastReach: number;
+  private readonly voxelSize: number;
+  private readonly maxVoxels: number;
+  /** The camera, once it is known, and how much nearer its zoom brings things. */
+  private readonly eye = new THREE.Vector3();
+  private zoom = 0;
   private readonly fires: ManagedFire[];
   private readonly bursts: ManagedBurst[] = [];
   private readonly onDeviceLost?: (reason: string) => void;
@@ -327,6 +372,10 @@ export class FireVolume {
     this.lights = options.lights ?? null;
     this.maxVolumetricFires = Math.max(1, Math.round(options.maxVolumetricFires ?? FIRE_VOLUME_DEFAULT_BUDGET.maxVolumetricFires));
     this.swapHysteresis = options.swapHysteresisMeters ?? FIRE_VOLUME_DEFAULT_BUDGET.swapHysteresisMeters;
+    this.reach = options.reach ?? FIRE_VOLUME_DEFAULT_BUDGET.reach;
+    this.blastReach = options.blastReach ?? FIRE_VOLUME_DEFAULT_BUDGET.blastReach;
+    this.voxelSize = options.voxelSize ?? FIRE_VOLUME_DEFAULT_BUDGET.voxelSize;
+    this.maxVoxels = options.maxVoxels ?? FIRE_VOLUME_DEFAULT_BUDGET.maxVoxels;
     this.onDeviceLost = options.onDeviceLost;
     this.maxBursts = Math.max(1, Math.round(options.maxBursts ?? 1));
     this.layer = options.lateLayer ?? null;
@@ -334,18 +383,18 @@ export class FireVolume {
     this.fires = Array.from({ length: maxFires }, () => ({
       on: false, dying: -1, x: 0, y: 0, z: 0, size: 1.6, intensity: 1, dark: 0.9,
       fade: 2.5, brightness: 1, drawFlames: true, drawSmoke: true, phase: 0,
-      emitter: null, windowL: null, windowR: null, fallbackHandle: -1,
+      emitter: null, windowL: null, windowR: null, fallbackHandle: -1, volumetric: false, share: 0,
     }));
 
     const simOpts: SimulationOptions = {
-      voxelSize: options.voxelSize ?? FIRE_VOLUME_DEFAULT_BUDGET.voxelSize,
+      voxelSize: this.voxelSize,
       brickSize: options.brickSize ?? FIRE_VOLUME_DEFAULT_BUDGET.brickSize,
       velocityDivisor: 2,
       smokeDivisor: 2,
       scalarMacCormack: true,
       seed: 1,
       grid: {
-        maxVoxels: options.maxVoxels ?? FIRE_VOLUME_DEFAULT_BUDGET.maxVoxels,
+        maxVoxels: this.maxVoxels,
         cutoff: 0.05,
         ground: true,
       },
@@ -458,6 +507,8 @@ export class FireVolume {
       f.phase = this.rand() * 100;
       f.emitter = null;
       f.fallbackHandle = -1;
+      f.volumetric = false;
+      f.share = 0;
       return i;
     }
     return -1;
@@ -496,7 +547,27 @@ export class FireVolume {
 
   /** Whether handle `h` is currently assigned to the volumetric solver (vs `FireFx` fallback). */
   hasVolume(h: number): boolean {
-    return !!this.fires[h]?.emitter;
+    return !!this.fires[h]?.volumetric;
+  }
+
+  /** How far away (x, y, z) looks, m: nearer through a zoomed camera. 0 before the first update. */
+  private distance(x: number, y: number, z: number): number {
+    return Math.hypot(x - this.eye.x, y - this.eye.y, z - this.eye.z) * this.zoom;
+  }
+
+  /** A blast went off so lately that it isn't to be disturbed (nor known to the solver yet, in the first steps). */
+  private get blasting(): boolean {
+    return this.bursts.some((b) => b.maxLife - b.lifeLeft < FIRE_VOLUME_BURST_SECONDS);
+  }
+
+  /** The voxels' size for what burns next `distance` away, if nothing burns now. */
+  private fit(distance: number): void {
+    if (this.sim.vacant && !this.blasting) this.sim.resize(this.voxelSize * fireVoxelScale(distance));
+  }
+
+  /** The voxels were made for something much further off than `distance`. */
+  private coarseAt(distance: number): boolean {
+    return this.sim.voxelSize > this.voxelSize * fireVoxelScale(distance / REFINE_AT) * 1.01;
   }
 
   /** Let a fire die down smoothly over `fadeSeconds`. */
@@ -517,10 +588,18 @@ export class FireVolume {
 
   /**
    * Trigger a volumetric explosion burst at world `(x, y, z)`. Returns its id, or `-1` when it can't be drawn (no room
-   * left in the voxel budget, see {@link canTrigger}, or disposed): draw the blast with particles then.
+   * left in the voxel budget, see {@link canTrigger}, further off than `blastReach`, or disposed): draw the blast with particles then.
    */
   trigger(x: number, y: number, z: number, opts: FireVolumeExplosionOptions = {}): number {
-    if (!this.canTrigger || !this.explosionHandle) return -1;
+    const distance = this.distance(x, y, z);
+    if (!this.canTrigger || !this.explosionHandle || distance > this.blastReach) return -1;
+    // A blast close by doesn't put up with a distant fire's coarse voxels: that fire is lit again in its fine ones. (The
+    // smoke of an earlier blast would vanish at once with them, so that is left, and this one is coarse.)
+    if (this.coarseAt(distance) && !this.bursts.length) {
+      for (const f of this.fires) this.unlight(f);
+      this.sim.reset();
+    }
+    this.fit(distance);
     const scale = Math.max(0.25, opts.scale ?? 1);
     const radius = Math.min(MAX_BURST_RADIUS, Math.max(0.2, (opts.radius ?? 1.55) * scale));
     const resp = fireRainResponse(this.rain);
@@ -535,6 +614,7 @@ export class FireVolume {
       },
       variation: { period: 0.65, strength: 0.65 },
     });
+    this.sim.reserve(Math.min(this.maxVoxels, (4 / 3) * Math.PI * (radius * BURST_SPREAD / this.sim.voxelSize) ** 3));
     this.explosionHandle.trigger({ worldPosition: [x, y + radius * 0.55, z] });
     const life = 9.0 * Math.sqrt(scale);
     this.bursts.push({ x, y, z, lifeLeft: life, maxLife: life });
@@ -547,15 +627,23 @@ export class FireVolume {
   /** Clear every fire, burst, and simulation voxel immediately. */
   clear(): void {
     for (const f of this.fires) {
-      if (f.emitter) { f.emitter.remove(); f.emitter = null; }
-      if (f.windowL) { f.windowL.remove(); f.windowL = null; }
-      if (f.windowR) { f.windowR.remove(); f.windowR = null; }
+      this.unlight(f);
       if (f.fallbackHandle >= 0 && this.fallback) { this.fallback.stop(f.fallbackHandle); f.fallbackHandle = -1; }
       f.on = false;
       f.dying = -1;
     }
     this.bursts.length = 0;
     if (this.initialized && !this.disposed) this.sim.reset();
+  }
+
+  /** Take a fire out of the solver: what it gave off burns out there. */
+  private unlight(f: ManagedFire): void {
+    f.emitter?.remove();
+    f.windowL?.remove();
+    f.windowR?.remove();
+    f.emitter = f.windowL = f.windowR = null;
+    f.volumetric = false;
+    f.share = 0;
   }
 
   /** Feed scene wind vector in m/s (horizontal plane). */
@@ -643,7 +731,10 @@ export class FireVolume {
   update(dt: number, camera: THREE.Camera): void {
     if (this.disposed || !this.initialized) return;
     this.time += dt;
-    const camPos: Vec3 = [camera.position.x, camera.position.y, camera.position.z];
+    camera.getWorldPosition(this.eye);
+    const lens = camera as THREE.PerspectiveCamera;
+    this.zoom = lens.isPerspectiveCamera ? Math.tan((lens.getEffectiveFOV() * Math.PI) / 360) / VIEW_HALF_HEIGHT : 1;
+    const camPos: Vec3 = [this.eye.x, this.eye.y, this.eye.z];
     const resp = fireRainResponse(this.rain);
 
     // 1. Update dying timers and collect active candidates for the voxel budget.
@@ -655,28 +746,42 @@ export class FireVolume {
       if (f.dying >= 0) {
         f.dying -= dt;
         if (f.dying <= 0) {
-          if (f.emitter) { f.emitter.remove(); f.emitter = null; }
-          if (f.windowL) { f.windowL.remove(); f.windowL = null; }
-          if (f.windowR) { f.windowR.remove(); f.windowR = null; }
+          this.unlight(f);
           if (f.fallbackHandle >= 0 && this.fallback) { this.fallback.stop(f.fallbackHandle); f.fallbackHandle = -1; }
           f.on = false;
           continue;
         }
         eff *= f.dying / f.fade;
       }
-      candidates.push({ handle: i, x: f.x, y: f.y, z: f.z, intensity: eff, wasVolumetric: f.emitter !== null });
+      candidates.push({ handle: i, x: f.x, y: f.y, z: f.z, intensity: eff, wasVolumetric: f.volumetric });
     }
 
     // 2. Assign nearest `maxVolumetricFires` to GPU volume; overflow goes to `FireFx` fallback.
-    const volSet = selectVolumetricFires(candidates, camPos, this.maxVolumetricFires, this.swapHysteresis);
+    const volSet = selectVolumetricFires(candidates, camPos, this.maxVolumetricFires, this.swapHysteresis, this.reach / this.zoom);
+    if (volSet.size) {
+      let near = Infinity;
+      for (const h of volSet) near = Math.min(near, this.distance(this.fires[h].x, this.fires[h].y, this.fires[h].z));
+      this.fit(near);
+      // A fire one came close to, in voxels made for further off: over to the particles, until the volume is empty and
+      // starts again with finer ones. (A blast is let finish.)
+      const coarse = this.coarseAt(near);
+      this.sim.flush(coarse && !this.blasting);
+      if (coarse) volSet.clear();
+    } else this.sim.flush(false);
+    const swap = dt / SWAP_SECONDS;
     for (const c of candidates) {
       const f = this.fires[c.handle];
       const wantVol = volSet.has(c.handle) && f.drawFlames;
-      if (wantVol) {
-        if (f.fallbackHandle >= 0 && this.fallback) {
-          this.fallback.stop(f.fallbackHandle);
-          f.fallbackHandle = -1;
-        }
+      // Lit as a volume it burns at once; one that burned with particles comes over while they die down, and the other way.
+      if (wantVol && !f.volumetric && f.fallbackHandle < 0) f.share = 1;
+      f.volumetric = wantVol;
+      f.share = Math.max(0, Math.min(1, f.share + (wantVol ? swap : -swap)));
+      if (wantVol && f.fallbackHandle >= 0 && this.fallback) {
+        this.fallback.stop(f.fallbackHandle);
+        f.fallbackHandle = -1;
+      }
+      if (f.share > 0) {
+        c.intensity *= f.share;
         const radius = Math.max(0.42, f.size * 0.44);
         const winRadius = Math.max(0.28, f.size * 0.24);
         const wantWindows = f.size >= 2.1;
@@ -740,10 +845,8 @@ export class FireVolume {
             0xff7a22, 4.8 * c.intensity * resp.flameMul * flicker, f.size * 9.5, c.handle + 1,
           );
         }
-      } else {
-        if (f.emitter) { f.emitter.remove(); f.emitter = null; }
-        if (f.windowL) { f.windowL.remove(); f.windowL = null; }
-        if (f.windowR) { f.windowR.remove(); f.windowR = null; }
+      } else if (f.emitter) this.unlight(f);
+      if (!wantVol) {
         if (this.fallback && f.fallbackHandle < 0 && f.dying < 0) {
           f.fallbackHandle = this.fallback.start(f.x, f.y, f.z, {
             size: f.size,
@@ -783,7 +886,7 @@ export class FireVolume {
     for (const f of this.fires) {
       if (!f.on) continue;
       activeFires++;
-      if (f.emitter) volumetricFires++;
+      if (f.volumetric) volumetricFires++;
       else if (f.fallbackHandle >= 0) fallbackFires++;
     }
     const s = this.initialized && !this.disposed
@@ -795,6 +898,7 @@ export class FireVolume {
       fallbackFires,
       activeExplosions: this.bursts.length,
       activeVoxels: s.activeVoxels,
+      voxelSize: this.sim.voxelSize,
       gridLimited: s.gridLimited,
       estimatedMemoryBytes: s.estimatedMemoryBytes,
       sliceBytes: this.disposed ? 0 : this.sim.sliceBytes,

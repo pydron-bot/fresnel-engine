@@ -67,6 +67,38 @@ fn listed(group: vec3u, result: ptr<function, ListedBrick>) -> bool {
   return index < activeBricks[0] && slotted(activeBricks[1u + index], result);
 }
 
+// The smoke as it is drawn at a cell of the smoke lattice. The solver keeps no brick for smoke thinner than its cutoff, and
+// at its voxel ceiling has none left for thicker smoke either: drawn as it is, the smoke would end upright at a brick's
+// face. So it thins out to nothing at the cutoff, and over the last cells before a brick without a slot.
+fn thinnedSmoke(box: FireProBox, shift: u32, cell: vec3i, density: f32) -> f32 {
+  let cutoff = u.edge.x;
+  if density <= cutoff {
+    return 0.0;
+  }
+  let side = 1 << shift;
+  let brick = cell >> vec3u(shift);
+  if fireProPage(pages, box, brick) < 0 {
+    return 0.0;
+  }
+  let local = cell & vec3i(side - 1);
+  let reach = .75 * f32(side);
+  var weight = 1.0;
+  for (var axis = 0; axis < 3; axis++) {
+    var step = vec3i(0);
+    step[axis] = 1;
+    // (Nothing burns below the ground: its face is no end.)
+    let below = f32(local[axis]) + .5;
+    if below < reach && (axis != 1 || brick.y != 0) && fireProPage(pages, box, brick - step) < 0 {
+      weight *= below / reach;
+    }
+    let above = f32(side - local[axis]) - .5;
+    if above < reach && fireProPage(pages, box, brick + step) < 0 {
+      weight *= above / reach;
+    }
+  }
+  return (density - cutoff * cutoff / density) * weight;
+}
+
 // A rendering-only copy: smoke gets the separable [1,2,1]/4 filter in each axis;
 // heat, flame lifetime and fuel retain their original values. Eight half-cell-offset
 // trilinear fetches evaluate the 27-cell stencil. Read world neighbors through the
@@ -103,7 +135,8 @@ fn smoothSmoke(
         shift,
         vec3f(cell) + offset).x;
     }
-    textureStore(renderFieldOutput, origin + local, vec4f(max(0.0, density * .125), original.yzw));
+    textureStore(renderFieldOutput, origin + local,
+      vec4f(thinnedSmoke(work.box, shift, cell, density * .125), original.yzw));
   }
 }
 
@@ -133,7 +166,8 @@ fn smoothCoarseSmoke(
       density += fireProField(smokeDensity, linearSampler, pages, work.box, shift,
         vec3f(cell) + offset).x;
     }
-    textureStore(renderSmokeOutput, origin + local, vec4f(max(0.0, density * .125), 0, 0, 0));
+    textureStore(renderSmokeOutput, origin + local,
+      vec4f(thinnedSmoke(work.box, shift, cell, density * .125), 0, 0, 0));
   }
 }
 

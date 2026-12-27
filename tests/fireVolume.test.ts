@@ -5,8 +5,12 @@ import {
   FIRE_VOLUME_DEFAULT_BUDGET,
   FireVolume,
   fireRainResponse,
+  fireVoxelScale,
   selectVolumetricFires,
 } from '../src/experimental/fireVolume';
+
+import { sliceSize } from '../src/experimental/fireVolume/engine/VolumeSlices';
+import { smokeStrain } from '../src/experimental/fireVolume/library/FireSimulation';
 
 const root = resolve(import.meta.dirname, '..');
 const fvRoot = join(root, 'src/experimental/fireVolume');
@@ -37,6 +41,38 @@ describe('FireVolume budget and rain helpers', () => {
     // Without hysteresis, handle 2 wins over handle 1.
     const noHyst = selectVolumetricFires(candidates, [0, 0, 0], 2, 0);
     expect([...noHyst].sort()).toEqual([0, 2]);
+  });
+
+  it('leaves out what is beyond the reach, and lets one that burns go a little further', () => {
+    const far = (z: number, wasVolumetric: boolean) => selectVolumetricFires([{ handle: 0, x: 0, y: 0, z, intensity: 1, wasVolumetric }], [0, 0, 0], 1, 2.5, 40).size;
+    expect([far(39, false), far(41, false), far(47, true), far(49, true)]).toEqual([1, 0, 1, 0]);
+  });
+
+  it('makes the voxels larger with the distance, so that they stay about as large on the screen', () => {
+    expect([5, 17, 20, 40].map(fireVoxelScale)).toEqual([1, 1, 1.5, 2.25]);
+    for (let d = 18; d < 60; d++) expect((d / fireVoxelScale(d)) / 8).toBeGreaterThan(1); // Never coarser than the finest seen from 8 m.
+  });
+
+  it('feels the voxel ceiling before it is reached', () => {
+    expect([0, 0.7, 0.95, 1, 2].map(smokeStrain)).toEqual([0, 0, 1, 1, 1]);
+    expect(smokeStrain(0.82)).toBeGreaterThan(0.3);
+  });
+
+  it('makes the slices as large as the fire on the screen, and not anew for every pixel', () => {
+    const half: [number, number] = [960, 540];
+    expect(sliceSize(40, 60, half)).toEqual([64, 64]);
+    expect(sliceSize(900, 500, half)).toEqual([960, 512]);
+    expect(sliceSize(960, 540, half)).toEqual([960, 540]);
+    let made = 0, now: [number, number] | undefined;
+    for (let i = 0; i < 200; i++) {
+      const next = sliceSize(190 + (i % 7), 190 - (i % 5), half, now);
+      if (next[0] !== now?.[0] || next[1] !== now[1]) made++;
+      expect(next[0]).toBeGreaterThanOrEqual(190 + (i % 7));
+      now = next;
+    }
+    expect(made).toBeLessThanOrEqual(2);
+    expect(sliceSize(40, 40, half, [960, 540])).toEqual([64, 64]);
+    expect(sliceSize(300, 300, [400, 300], [960, 540])).toEqual([384, 300]); // The picture became smaller.
   });
 
   it('returns an empty set when volumetric slots are zero or no fire burns', () => {

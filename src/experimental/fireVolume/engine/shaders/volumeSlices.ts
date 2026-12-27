@@ -16,7 +16,8 @@ struct SliceParams {
   sceneLight: vec4f,
   ambientLight: vec4f,
   sampling: vec4f, // ray steps, simulation time, reconstruction filter, soot glow
-  rect: vec4f, // minX, minY, maxX, maxY in half-res pixel coordinates
+  rect: vec4f, // minX, minY, maxX, maxY in half-res pixel coordinates; the slices hold only these
+  picture: vec4f, // half-res pixels of the whole picture
 };
 
 @group(0) @binding(0) var<uniform> params: SliceParams;
@@ -35,12 +36,13 @@ struct SliceParams {
 fn buildSlices(@builtin(global_invocation_id) localId: vec3u) {
   let size = textureDimensions(slices);
   let origin = vec2u(u32(params.rect.x), u32(params.rect.y));
-  let bound = min(vec2u(u32(params.rect.z), u32(params.rect.w)), size.xy);
+  let bound = vec2u(u32(params.rect.z), u32(params.rect.w));
   let px = localId.xy + origin;
-  if any(px >= bound) {
+  let texel = localId.xy;
+  if any(px >= bound) || any(texel >= size.xy) {
     return;
   }
-  let uv = (vec2f(px) + .5) / vec2f(size.xy);
+  let uv = (vec2f(px) + .5) / params.picture.xy;
   let ray = fireProRay(params.inverseViewProjection, uv);
   let grid = params.grid;
   let span = fireProSpan(ray, boxes, u32(grid.z), grid.x * exp2(grid.y));
@@ -64,7 +66,7 @@ fn buildSlices(@builtin(global_invocation_id) localId: vec3u) {
   var depth = span.x + spacing;
   if span.x >= span.y {
     for (var slice = 0u; slice < count; slice++) {
-      textureStore(slices, vec3u(px, slice), vec4f(0));
+      textureStore(slices, vec3u(texel, slice), vec4f(0));
     }
     return;
   }
@@ -125,14 +127,14 @@ fn buildSlices(@builtin(global_invocation_id) localId: vec3u) {
       if recorded >= count || t < depth {
         break;
       }
-      textureStore(slices, vec3u(px, recorded), vec4f(radiance, 1 - transmittance));
+      textureStore(slices, vec3u(texel, recorded), vec4f(radiance, 1 - transmittance));
       recorded++;
       depth = span.x + spacing * f32(recorded + 1u);
     }
   }
   // Depths past the exit or an opaque ray hold the final values.
   for (var slice = recorded; slice < count; slice++) {
-    textureStore(slices, vec3u(px, slice), vec4f(radiance, 1 - transmittance));
+    textureStore(slices, vec3u(texel, slice), vec4f(radiance, 1 - transmittance));
   }
 }
 `;
