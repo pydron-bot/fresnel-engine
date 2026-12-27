@@ -179,12 +179,12 @@ export function fireRainResponse(rain01: number): {
 } {
   const r = Math.max(0, Math.min(1, rain01));
   return {
-    // Heavy rain knocks flames down low, cuts internal soot glow so wet smoke turns cool steam instead of orange cloud.
-    flameMul: 1 - r * 0.82,
-    heatMul: 1 - r * 0.80,
-    sootGlowMul: 1 - r * 0.94,
+    // Heavy rain knocks flames down low and suppresses internal soot glow so wet smoke becomes cool white-grey steam.
+    flameMul: 1 - r * 0.84,
+    heatMul: 1 - r * 0.82,
+    sootGlowMul: 1 - r * 0.95,
     smokeMul: 1 + r * 1.15,
-    steamBlend: r * 0.92,
+    steamBlend: r * 0.94,
   };
 }
 
@@ -203,6 +203,8 @@ interface ManagedFire {
   drawSmoke: boolean;
   phase: number;
   emitter: Emitter | null;
+  windowL: Emitter | null;
+  windowR: Emitter | null;
   fallbackHandle: number;
 }
 
@@ -270,9 +272,9 @@ export class FireVolume {
   private rng = 0x71fe42;
   private nextBurstId = 1;
   private readonly smokeOut = new THREE.Color();
-  private readonly baseBrightness = 1.18;
-  private readonly baseSootGlow = 0.75;
-  private readonly baseSmokeDensity = 6.2;
+  private readonly baseBrightness = 1.15;
+  private readonly baseSootGlow = 0.55;
+  private readonly baseSmokeDensity = 10.5;
 
   private constructor(options: FireVolumeOptions) {
     this.renderer = options.renderer;
@@ -286,7 +288,7 @@ export class FireVolume {
     this.fires = Array.from({ length: maxFires }, () => ({
       on: false, dying: -1, x: 0, y: 0, z: 0, size: 1.6, intensity: 1, dark: 0.9,
       fade: 2.5, brightness: 1, drawFlames: true, drawSmoke: true, phase: 0,
-      emitter: null, fallbackHandle: -1,
+      emitter: null, windowL: null, windowR: null, fallbackHandle: -1,
     }));
 
     const simOpts: SimulationOptions = {
@@ -302,34 +304,34 @@ export class FireVolume {
         ground: true,
       },
       flame: {
-        lifespan: 0.85,
-        heatRate: 2.9,
-        smokeRate: 1.65,
-        expansionRate: 0.35,
-        cooling: 0.60,
+        lifespan: 1.15,
+        heatRate: 3.4,
+        smokeRate: 2.8,
+        expansionRate: 0.50,
+        cooling: 0.56,
         color: '#ffffff',
         brightness: this.baseBrightness,
-        opacity: 1.0,
-        temperature: 2550,
+        opacity: 1.05,
+        temperature: 2450,
         sootGlow: this.baseSootGlow,
       },
       smoke: {
-        dissipation: 0.95,
-        color: '#22252a',
+        dissipation: 0.38,
+        color: '#181a1f',
         density: this.baseSmokeDensity,
-        scattering: 0.36,
-        shadowDensity: 3.8,
+        scattering: 0.24,
+        shadowDensity: 6.2,
       },
       motion: {
-        buoyancy: 5.4,
-        smokeWeight: 0.14,
+        buoyancy: 6.4,
+        smokeWeight: 0.17,
         damping: 0.08,
-        vorticity: 4.5,
+        vorticity: 7.2,
       },
       fuel: {
         enabled: options.fuelEnabled !== false,
-        ignitionHeat: 0.42,
-        burnRate: 5.5,
+        ignitionHeat: 0.40,
+        burnRate: 4.4,
       },
       lighting: {
         // Scene lights are pushed through Fresnel's `FxLightSink` (zero material recompiles).
@@ -409,7 +411,9 @@ export class FireVolume {
     const f = this.fires[h];
     if (!f?.on) return;
     f.x = x; f.y = y; f.z = z;
-    if (f.emitter) f.emitter.object.position.set(x, y + f.size * 0.22, z);
+    if (f.emitter) f.emitter.object.position.set(x, y + f.size * 0.26, z);
+    if (f.windowL) f.windowL.object.position.set(x - f.size * 0.32, y + f.size * 0.34, z - f.size * 0.18);
+    if (f.windowR) f.windowR.object.position.set(x + f.size * 0.32, y + f.size * 0.34, z + f.size * 0.22);
     if (f.fallbackHandle >= 0 && this.fallback) this.fallback.move(f.fallbackHandle, x, y, z);
   }
 
@@ -437,24 +441,24 @@ export class FireVolume {
   trigger(x: number, y: number, z: number, opts: FireVolumeExplosionOptions = {}): number {
     if (this.disposed || !this.initialized || !this.explosionHandle) return -1;
     const scale = Math.max(0.25, opts.scale ?? 1);
-    const radius = Math.max(0.2, (opts.radius ?? 0.75) * scale);
+    const radius = Math.max(0.2, (opts.radius ?? 1.55) * scale);
     const resp = fireRainResponse(this.rain);
     this.explosionHandle.configure({
       radius,
-      outwardSpeed: opts.outwardSpeed ?? 7.5 * Math.sqrt(scale),
+      outwardSpeed: opts.outwardSpeed ?? 9.8 * Math.sqrt(scale),
       charge: {
-        flame: 0.28 * resp.flameMul,
-        heat: (opts.heat ?? 4.2) * resp.heatMul,
-        smoke: (opts.smoke ?? 0.18) * resp.smokeMul,
-        fuel: (opts.fuel ?? 0.65) * resp.flameMul,
+        flame: 0.75 * resp.flameMul,
+        heat: (opts.heat ?? 4.6) * resp.heatMul,
+        smoke: (opts.smoke ?? 0.95) * resp.smokeMul,
+        fuel: (opts.fuel ?? 1.15) * Math.max(0.25, resp.flameMul),
       },
-      variation: { period: 0.45, strength: 0.55 },
+      variation: { period: 0.65, strength: 0.65 },
     });
-    this.explosionHandle.trigger({ worldPosition: [x, y + radius * 0.6, z] });
-    const life = 4.2 * Math.sqrt(scale);
+    this.explosionHandle.trigger({ worldPosition: [x, y + radius * 0.55, z] });
+    const life = 9.0 * Math.sqrt(scale);
     this.bursts.push({ x, y, z, lifeLeft: life, maxLife: life });
     if (this.lights) {
-      this.lights.pulse(x, y + 1.2 * scale, z, opts.lightColor ?? 0xff9944, 6.5 * scale, opts.lightRadius ?? 18 * scale, 0.9);
+      this.lights.pulse(x, y + 1.5 * scale, z, opts.lightColor ?? 0xff7f24, 9.5 * scale, opts.lightRadius ?? 24 * scale, 1.35);
     }
     return this.nextBurstId++;
   }
@@ -463,6 +467,8 @@ export class FireVolume {
   clear(): void {
     for (const f of this.fires) {
       if (f.emitter) { f.emitter.remove(); f.emitter = null; }
+      if (f.windowL) { f.windowL.remove(); f.windowL = null; }
+      if (f.windowR) { f.windowR.remove(); f.windowR = null; }
       if (f.fallbackHandle >= 0 && this.fallback) { this.fallback.stop(f.fallbackHandle); f.fallbackHandle = -1; }
       f.on = false;
       f.dying = -1;
@@ -497,7 +503,7 @@ export class FireVolume {
     this.sim.configure({
       smoke: {
         color: `#${this.smokeOut.getHexString()}`,
-        density: this.baseSmokeDensity * resp.smokeMul,
+        density: Math.min(20, this.baseSmokeDensity * resp.smokeMul),
       },
       flame: {
         brightness: this.baseBrightness * resp.flameMul,
@@ -559,6 +565,8 @@ export class FireVolume {
         f.dying -= dt;
         if (f.dying <= 0) {
           if (f.emitter) { f.emitter.remove(); f.emitter = null; }
+          if (f.windowL) { f.windowL.remove(); f.windowL = null; }
+          if (f.windowR) { f.windowR.remove(); f.windowR = null; }
           if (f.fallbackHandle >= 0 && this.fallback) { this.fallback.stop(f.fallbackHandle); f.fallbackHandle = -1; }
           f.on = false;
           continue;
@@ -578,38 +586,70 @@ export class FireVolume {
           this.fallback.stop(f.fallbackHandle);
           f.fallbackHandle = -1;
         }
-        const radius = Math.max(0.28, f.size * 0.42);
+        const radius = Math.max(0.42, f.size * 0.44);
+        const winRadius = Math.max(0.28, f.size * 0.24);
+        const wantWindows = f.size >= 2.1;
         if (!f.emitter) {
           f.emitter = this.sim.addFire({
             shape: { type: 'sphere', radius },
-            emission: { flame: 1, heatRate: 9.5, smokeRate: f.drawSmoke ? 1.0 : 0.15, fuelRate: 0 },
+            emission: { flame: 1, heatRate: 13.5, smokeRate: f.drawSmoke ? 1.45 : 0.15, fuelRate: 0 },
+            velocity: { direction: [0, 1, 0], speed: 2.8 },
           });
-          f.emitter.object.position.set(f.x, f.y + f.size * 0.22, f.z);
-        } else {
-          f.emitter.object.position.set(f.x, f.y + f.size * 0.22, f.z);
         }
+        f.emitter.object.position.set(f.x, f.y + f.size * 0.26, f.z);
         f.emitter.configure({
           active: c.intensity > 0.02,
           shape: { radius },
           emission: {
-            flame: Math.min(1, c.intensity * resp.flameMul),
-            heatRate: 9.5 * c.intensity * resp.heatMul,
-            smokeRate: (f.drawSmoke ? 1.0 : 0.15) * c.intensity * resp.smokeMul,
+            flame: Math.min(1, c.intensity * 1.15 * resp.flameMul),
+            heatRate: 13.5 * c.intensity * resp.heatMul,
+            smokeRate: (f.drawSmoke ? 1.45 : 0.15) * c.intensity * resp.smokeMul,
             fuelRate: 0,
           },
+          velocity: { direction: [0, 1, 0], speed: 2.8 * c.intensity * Math.max(0.35, resp.flameMul) },
         });
+        // Multi-window flames lick outward from cabin/windows on full-size burning cars and bend dynamically in the wind.
+        if (wantWindows) {
+          if (!f.windowL) {
+            f.windowL = this.sim.addFire({
+              shape: { type: 'sphere', radius: winRadius },
+              emission: { flame: 1, heatRate: 10.5, smokeRate: 0.65, fuelRate: 0 },
+              velocity: { direction: [-0.65, 0.76, -0.15], speed: 2.4 },
+            });
+          }
+          if (!f.windowR) {
+            f.windowR = this.sim.addFire({
+              shape: { type: 'sphere', radius: winRadius },
+              emission: { flame: 1, heatRate: 10.5, smokeRate: 0.65, fuelRate: 0 },
+              velocity: { direction: [0.65, 0.76, 0.15], speed: 2.4 },
+            });
+          }
+          f.windowL.object.position.set(f.x - f.size * 0.32, f.y + f.size * 0.34, f.z - f.size * 0.18);
+          f.windowR.object.position.set(f.x + f.size * 0.32, f.y + f.size * 0.34, f.z + f.size * 0.22);
+          for (const we of [f.windowL, f.windowR]) {
+            we.configure({
+              active: c.intensity > 0.08,
+              shape: { radius: winRadius },
+              emission: {
+                flame: Math.min(1, c.intensity * 1.1 * resp.flameMul),
+                heatRate: 10.5 * c.intensity * resp.heatMul,
+                smokeRate: (f.drawSmoke ? 0.65 : 0.1) * c.intensity * resp.smokeMul,
+                fuelRate: 0,
+              },
+            });
+          }
+        }
         if (this.lights) {
-          const flicker = 0.85 + 0.15 * Math.sin(this.time * 13 + f.phase) + 0.1 * Math.sin(this.time * 27 + f.phase * 1.7);
+          const flicker = 0.68 + 0.22 * Math.sin(this.time * 14 + f.phase) + 0.14 * Math.sin(this.time * 29 + f.phase * 1.7);
           this.lights.frameLight(
-            f.x, f.y + f.size * 0.65, f.z,
-            0xff8833, 2.1 * c.intensity * resp.flameMul * flicker, f.size * 7.5, c.handle + 1,
+            f.x, f.y + f.size * 0.75, f.z,
+            0xff7a22, 4.8 * c.intensity * resp.flameMul * flicker, f.size * 9.5, c.handle + 1,
           );
         }
       } else {
-        if (f.emitter) {
-          f.emitter.remove();
-          f.emitter = null;
-        }
+        if (f.emitter) { f.emitter.remove(); f.emitter = null; }
+        if (f.windowL) { f.windowL.remove(); f.windowL = null; }
+        if (f.windowR) { f.windowR.remove(); f.windowR = null; }
         if (this.fallback && f.fallbackHandle < 0 && f.dying < 0) {
           f.fallbackHandle = this.fallback.start(f.x, f.y, f.z, {
             size: f.size,
@@ -674,6 +714,8 @@ export class FireVolume {
     this.disposed = true;
     for (const f of this.fires) {
       f.emitter = null;
+      f.windowL = null;
+      f.windowR = null;
       if (f.fallbackHandle >= 0 && this.fallback) {
         this.fallback.stop(f.fallbackHandle);
         f.fallbackHandle = -1;

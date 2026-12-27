@@ -177,7 +177,7 @@ export class CurbsideFx implements CurbsideFxSink {
         lights,
         voxelSize: 0.12,
         brickSize: 8,
-        maxVoxels: 384_000,
+        maxVoxels: 256_000,
         maxVolumetricFires: 1,
         raySteps: 32,
         halfResolution: true,
@@ -204,10 +204,18 @@ export class CurbsideFx implements CurbsideFxSink {
   }
 
   carExplosion(x: number, y: number, z: number, paintHex: number, chain: number): void {
-    const gain = this.plume.burst('car', x, y, z, 1, chain);
-    if (this.volume) this.volume.trigger(x, y + 0.15, z, { scale: 1.0 });
-    else this.flip('explosion', x, y + 0.25, z, 6.6, gain * 0.85, (this.rand() - 0.5) * 0.38);
     this.col.setHex(paintHex);
+    if (this.volume) {
+      // Job 98: volume replaces the fireball & rolling smoke sprites outright (only painted debris remains).
+      this.volume.trigger(x, y + 0.15, z, { scale: 1.0, radius: 1.65, outwardSpeed: 10.2, heat: 4.6, smoke: 0.95, fuel: 1.15, lightRadius: 24 });
+      this.system.explosions.spawn(x, y, z, {
+        scale: 1, ground: y, core: false, scorch: false, smokeSeconds: 0,
+        debris: { r: this.col.r * 0.35, g: this.col.g * 0.35, b: this.col.b * 0.35 },
+      });
+      return;
+    }
+    const gain = this.plume.burst('car', x, y, z, 1, chain);
+    this.flip('explosion', x, y + 0.25, z, 6.6, gain * 0.85, (this.rand() - 0.5) * 0.38);
     this.system.explosions.spawn(x, y, z, {
       scale: 1, ground: y, core: false, scorch: false, smokeSeconds: 12,
       debris: { r: this.col.r * 0.35, g: this.col.g * 0.35, b: this.col.b * 0.35 },
@@ -217,9 +225,13 @@ export class CurbsideFx implements CurbsideFxSink {
   blast(kind: FxBlastKind, x: number, y: number, z: number, radius: number): void {
     const s = Math.max(0.4, radius / 9);
     const air = kind === 'heli';
+    if (this.volume) {
+      this.volume.trigger(x, y + (air ? -1.4 : 0.1) * s, z, { scale: s, radius: 1.5 * s, outwardSpeed: 9.4 * Math.sqrt(s), heat: 4.4, smoke: 0.90, fuel: 1.1 });
+      this.system.explosions.spawn(x, y, z, { scale: s, ground: air ? y - 6 : y, core: false, scorch: false, smokeSeconds: 0 });
+      return;
+    }
     const gain = this.plume.burst(kind, x, y, z, s, 1);
-    if (this.volume) this.volume.trigger(x, y + (air ? -1.4 : 0.1) * s, z, { scale: s });
-    else this.flip('explosion', x, y + (air ? -2.25 : 0.15) * s, z, 6.25 * s, gain * 0.85, (this.rand() - 0.5) * 0.38);
+    this.flip('explosion', x, y + (air ? -2.25 : 0.15) * s, z, 6.25 * s, gain * 0.85, (this.rand() - 0.5) * 0.38);
     this.system.explosions.spawn(x, y, z, { scale: s, ground: air ? y - 6 : y, core: false, scorch: false, smokeSeconds: kind === 'rocket' || air ? 6 : 4 });
   }
 
@@ -232,15 +244,17 @@ export class CurbsideFx implements CurbsideFxSink {
     rec.seen = true;
     const fb = this.system.flipbooks!;
     const flames = r.fire / MAX_FIRE_RATE;
+    let usingVol = false;
     if (flames > 0.01) {
       const size = wreck ? 3.6 : 2.3;
       const fy = y + (wreck ? 0.35 : 0.55);
       if (this.volume) {
-        if (rec.vol < 0) rec.vol = this.volume.start(x, y + 0.45, z, { size: wreck ? 2.4 : 1.5, intensity: flames, smoke: true });
+        if (rec.vol < 0) rec.vol = this.volume.start(x, y + 0.58, z, { size: wreck ? 3.2 : 1.9, intensity: flames, smoke: true });
         else {
-          this.volume.move(rec.vol, x, y + 0.45, z);
+          this.volume.move(rec.vol, x, y + 0.58, z);
           this.volume.setIntensity(rec.vol, flames);
         }
+        usingVol = rec.vol >= 0 && this.volume.hasVolume(rec.vol);
       } else {
         if (rec.flame < 0 || !fb.isPlaying(rec.flame)) {
           if (this.carsBurning() < MAX_CAR_FIRES) rec.flame = this.flip('burning', x, fy, z, size, flames, 0, this.rand());
@@ -257,15 +271,17 @@ export class CurbsideFx implements CurbsideFxSink {
     } else {
       this.stopFlames(rec);
     }
-    // The smoke at the original's rates (fxDriving: grey while damaged, black once burning or burnt).
+    // Keep sprite smoke ONLY when the volumetric solver doesn't own this car (no sprite cloud masking the volume).
     const density = this.system.settings.density;
-    rec.smokeAcc += dt * r.smoke * 0.55 * density;
-    const dark = burning || wreck;
-    while (rec.smokeAcc >= 1) {
-      rec.smokeAcc -= 1;
-      const sy = y + (wreck ? 1.4 : burning ? 2.2 : 1.2);
-      this.system.smoke.puff(x + (this.rand() - 0.5) * 0.5, sy, z + (this.rand() - 0.5) * 0.5,
-        (0.9 + r.smokeSize * 2.2), dark ? 0.9 : 0.42, dark ? 4.2 : 2.6, dark ? 1.6 : 1.1);
+    if (!usingVol) {
+      rec.smokeAcc += dt * r.smoke * 0.55 * density;
+      const dark = burning || wreck;
+      while (rec.smokeAcc >= 1) {
+        rec.smokeAcc -= 1;
+        const sy = y + (wreck ? 1.4 : burning ? 2.2 : 1.2);
+        this.system.smoke.puff(x + (this.rand() - 0.5) * 0.5, sy, z + (this.rand() - 0.5) * 0.5,
+          (0.9 + r.smokeSize * 2.2), dark ? 0.9 : 0.42, dark ? 4.2 : 2.6, dark ? 1.6 : 1.1);
+      }
     }
     rec.emberAcc += dt * r.embers * density;
     while (rec.emberAcc >= 1) {
