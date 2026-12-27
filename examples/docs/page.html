@@ -62,7 +62,7 @@
     </main>
     <aside class="beside" aria-label="On this page">{{contents}}</aside>
     <dialog id="search" aria-label="Search">
-      <form method="dialog">
+      <form>
         <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="6" /><path d="m13 13 5 5" /></svg>
         <input
           type="search"
@@ -74,7 +74,7 @@
           spellcheck="false"
           enterkeyhint="go"
         />
-        <button class="button" value="close">Close</button>
+        <button class="button" type="button">Close</button>
       </form>
       <p class="count" role="status"></p>
       <div class="found"></div>

@@ -271,11 +271,11 @@ one('.search-button').addEventListener('click', (event) => {
 });
 field.addEventListener('input', () => void search());
 one('form', dialog).addEventListener('submit', (event) => {
-  if ((event as SubmitEvent).submitter) return;
-  // Enter in the field opens the first answer.
+  // Enter in the field, or Go on a phone's keyboard, opens the first answer.
   event.preventDefault();
   found.querySelector('a')?.click();
 });
+one('form button', dialog).addEventListener('click', () => dialog.close());
 dialog.addEventListener('click', (event) => {
   const target = event.target as Element;
   // Beside the sheet, or an answer on this very page.
