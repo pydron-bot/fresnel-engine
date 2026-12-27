@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <title>Lively faces — Fresnel Engine</title>
+    <link rel="stylesheet" href="../loader.css" />
+    <style>
+      /* Under a finger everything is as large as one. */
+      @media (pointer: coarse) {
+        .lab-bar .pill:not(.lab-stats) { min-width: 44px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; }
+        .lab-bar .lab-tier-select.pill { display: inline-block; }
+        .lab-bar .lab-tiers { display: none; }
+        .lab-panel button, .lab-panel select { min-width: 44px; min-height: 44px; }
+        .lab-panel input[type=range] { height: 44px; }
+        .ctl.toggle, .ctl.toggle label { min-height: 44px; }
+        .ctl.toggle label { display: flex; align-items: center; }
+        .lab-panel .ctl.toggle input { width: 26px; height: 26px; }
+        .btns kbd { display: none; }
+      }
+      @media (pointer: coarse) and (min-width: 721px) { aside.lab-panel { top: 60px; } }
+    </style>
+  </head>
+  <body>
+    <div id="lab-loader" role="status" aria-live="polite">
+      <div class="ll-card">
+        <div class="ll-kicker">Fresnel Engine · feature</div>
+        <div class="ll-title">Lively faces</div>
+        <div class="ll-step">Loading…</div>
+        <div class="ll-bar"><i></i></div>
+        <ol class="ll-steps"></ol>
+      </div>
+    </div>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

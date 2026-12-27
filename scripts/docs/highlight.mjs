@@ -51,6 +51,7 @@ const LANGUAGES = {
   jsonc: ['JSON', script],
   sh: ['Terminal', shell],
   bash: ['Terminal', shell],
+  cs: ['C#', escape],
   html: ['HTML', escape],
   css: ['CSS', escape],
   text: ['Text', escape],

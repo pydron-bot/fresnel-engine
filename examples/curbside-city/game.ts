@@ -282,6 +282,7 @@ import { createCrossing, gateOf, handoffStores, waitingHandoff, type Gate, type 
 import { CARRIED_CARS, CARRY_WITHIN, guestCars, moved, moveTraffic, plain, restorePlain, type Arrival, type TravelCarry } from './travel/carry';
 import { clearOfLinks, withLinks } from './travel/links';
 import { letGoOf } from './travel/lettingGo';
+import { Midnight } from './travel/midnight';
 import { COME_IN_AT, FOG_FROM, onWayOut, stretchAir } from './travel/stretch';
 import { RoadSigns } from './travel/roadSigns';
 import { PlaceTitle } from './travel/placeTitle';
@@ -4936,7 +4937,11 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   let eventFog = 0;
   let eventHeli: { x: number; y: number; z: number; yaw: number; pitch: number; bank: number; rotor: number } | null = null;
   const eventMoment = { weekday: 0, raining: 0, lightning: 0, radio: false, held: false };
-  let lastHour = clock.hour;
+  const midnight = new Midnight(clock.hour);
+  /** Midnight. A clock put back by hand, or on arrival from another map, is not a day gone by. */
+  const countDay = (): void => {
+    if (midnight.passed(clock.hour)) save.save({ day: ++citizenRoster.day });
+  };
   /** At a job, a race or side work other than Lights Out. */
   const elsewhereOnDuty = (): boolean => missionEngine.activeJob !== null || activeRaceIdx >= 0 || sideJobs.taxiActive || sideJobs.serviceRole !== 'none' || chaosRun.active || frenzyEngine.active !== null;
   const onDuty = (): boolean => lightsOut?.active === true || elsewhereOnDuty();
@@ -9686,9 +9691,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         },
       );
       {
-        // Midnight. A clock put back by hand, or on arrival from another map, is not a day gone by.
-        if (lastHour > 23 && sky.hour < 1) save.save({ day: ++citizenRoster.day });
-        lastHour = sky.hour;
+        countDay();
         eventMoment.weekday = citizenRoster.weekday;
         eventMoment.raining = weather.rainIntensity;
         eventMoment.lightning = storm?.flash ?? 0;
@@ -11485,7 +11488,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     clock.set(hour);
     sky.hour = clock.hour;
     // (Midnight wasn't passed.)
-    lastHour = clock.hour;
+    midnight.set(clock.hour);
     if (!stormMode) curbsideWeather.restore(weather);
   }
   function standAt(arrival: Arrival | null): () => void {
@@ -11513,6 +11516,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     };
   }
   function store(): void {
+    // (The clock may have passed midnight since the last step.)
+    countDay();
     if (lightsOut?.active) {
       lightsOut.cleanup('mapChange');
       // (Some materials come along to the next place.)

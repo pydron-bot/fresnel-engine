@@ -7,7 +7,7 @@ Each of Curbside's maps is a **place**: one definition, one map file and, when i
 | Part | Where | Holds |
 |---|---|---|
 | Definition | `examples/curbside-city/places/<id>.ts` | Everything that makes the place itself: names, title entry, light and grade, sky, ground, walls, traffic, people, sounds, theme in the score, After Hours contracts, arches and planting, spawns, foliage |
-| Map file | `examples/public/assets/curbside/maps/<id>.json` | The geometry: roads, surfaces, lots, props, jobs. Studio edits part of it, and never the surfaces |
+| Map file | `examples/public/assets/curbside/maps/<id>.json` | The geometry: roads, surfaces, lots, props, jobs. [Studio](games/make-a-town.md) edits it |
 | Kit (optional) | Named by the definition's `kit()` | Models and effects only this place has, such as Port Sterling's harbour |
 
 The rest of the game asks the registry (`places/index.ts`) and never compares a map's name. `tests/curbsidePlaces.test.ts` fails when it does.
@@ -22,7 +22,7 @@ eachPlace((p) => p.names.short);      // one field of every place, keyed by id
 
 ## Add a place
 
-1. Studio has no empty map yet. Copy the file of the nearest town to `examples/public/assets/curbside/maps/<id>.json` and change the `id` in it.
+1. Draw the town [in Studio](games/make-a-town.md) and choose **Export**, or copy the file of the nearest town. Save it as `examples/public/assets/curbside/maps/<id>.json` and write the same `id` into it.
 2. Add the id to `PLACE_IDS` in `places/ids.ts`. The compiler now lists what is missing.
 3. Write `places/<id>.ts` with a `CurbsidePlace`, starting from the nearest existing one. `places/types.ts` says what each field does. Fields marked optional can wait.
 4. Import it in `places/index.ts` and add it to `PLACES`.

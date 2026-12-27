@@ -50,14 +50,17 @@ export function render(source, page, { api, link, image, card, titleOf }) {
   const wrong = (raw, text) => (problems.push(`${page.file}:${lineOf(raw)} ${text}`), '');
   const used = new Map();
   const sections = [];
-  const imports = importsOf(blocksOf(source, page.file));
+  const blocks = blocksOf(source, page.file);
+  const imports = importsOf(blocks);
+  // `tank.setMaterial(id)` in the page's code: here `setMaterial` is not the export of that name.
+  const methods = new Set(blocks.flatMap((block) => [...block.code.matchAll(/\.(\w+)\(/g)].map(([, name]) => name)));
   // Each name is a link once a section.
   let linked = new Set();
   let quiet = false;
 
   function apiLink(text) {
     const name = /^([A-Za-z_$][\w$]*)(?:$|[.(<])/.exec(text)?.[1];
-    if (!name || quiet || linked.has(name)) return undefined;
+    if (!name || quiet || linked.has(name) || (methods.has(name) && !imports.has(name))) return undefined;
     const found = Object.entries(api.entries).filter(([, names]) => name in names.supported || name in names.experimental);
     // A plain lower-case word is an export only when the page imports it: `layer` or `fixed` is usually an option.
     if (!found.length || (!imports.has(name) && !/^[A-Z]|[a-z][A-Z]/.test(name))) return undefined;
@@ -116,9 +119,10 @@ export function render(source, page, { api, link, image, card, titleOf }) {
         return wrong(raw, error.message);
       }
       const note = marks.with ? setupNote(marks.with) : marks.nocheck !== undefined ? 'Not compiled by our checks: ' + marks.nocheck + '.' : '';
-      const name = marks.file?.split('#')[0] ?? colours.name;
+      // On a phone the folders make way for the file's own name.
+      const [, folders, name] = /^(.*\/)?(.*)$/.exec(marks.file?.split('#')[0] ?? colours.name);
       return (
-        `<figure class="code"><figcaption><span>${escape(name)}</span></figcaption>` +
+        `<figure class="code"><figcaption><span>${folders ? `<i>${escape(folders)}</i>` : ''}${escape(name)}</span></figcaption>` +
         `<pre tabindex="0"><code>${colours.html}</code></pre>${note && `<p>${escape(note).replace(/`([^`]+)`/g, '<code>$1</code>')}</p>`}</figure>\n`
       );
     },

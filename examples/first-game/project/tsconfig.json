@@ -9,5 +9,5 @@
     "skipLibCheck": true,
     "noEmit": true
   },
-  "include": ["src", "steps", "vite.config.ts"]
+  "include": ["src", "steps", "online", "vite.config.ts"]
 }

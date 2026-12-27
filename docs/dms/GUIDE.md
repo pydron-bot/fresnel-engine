@@ -424,10 +424,14 @@ import {
   ArticulatedHumanoid,
   DmsSupervisor,
   DmsHybridTracker,
-  poseBlendedHumanoidRig,
   ARTICULATED_BODY,
+  type ArticulatedEnvironment,
+  type HumanoidBone,
 } from 'fresnel-engine/characters';
 
+type Bones = Record<HumanoidBone, THREE.Object3D>;
+declare const npcBones: Bones; // the bones of your character's model
+const env: ArticulatedEnvironment = { heightAt: () => 0 };
 const rig = new ArticulatedHumanoid();
 const dms = new DmsSupervisor(rig, { useLearnedBalance: false, autoGetUp: true });
 const hybrid = new DmsHybridTracker({ mode: 'partialUpper', enableFel: true });
@@ -465,7 +469,7 @@ function onCarImpact(impactDir: THREE.Vector3, speedMps: number) {
 }
 
 // Per-frame update:
-function updateNpc(dt: number, clipBones: Record<string, THREE.Object3D>, gaitPhase: number, rootPos: THREE.Vector3, yaw: number) {
+function updateNpc(dt: number, clipBones: Bones, gaitPhase: number, rootPos: THREE.Vector3, yaw: number) {
   if (mode === 'walking') {
     // Sync any lingering R5 injury/fatigue so a previously hurt NPC visibly limps while walking!
     hybrid.syncCondition(dms.condition);
@@ -507,7 +511,7 @@ npm run dms:train -- \
 
 ### Step 3: Load your trained policy at runtime
 ```ts
-const dms = new DmsSupervisor(rig, env, {
+const dms = new DmsSupervisor(rig, {
   useLearnedBalance: true,
   useLearnedGetUp: true,
 });

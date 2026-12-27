@@ -52,6 +52,8 @@ export class Square {
   /** Where its picture lies in the atlas (-1: nowhere yet), and how far that has faded in. */
   slot = -1;
   fade = 0;
+  /** Metres above the sea its picture counts heights from. */
+  base = 0;
   /** Frame it was last wanted in. */
   seen = -1;
   /** Frame a picture of it was asked for, and how much it is wanted. */

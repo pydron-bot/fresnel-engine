@@ -2,6 +2,7 @@ import { tetherRoomVersion } from './scripts/tether-room-version.ts';
 import { resolve } from 'node:path';
 import { readFileSync } from 'node:fs';
 import { defineConfig } from 'vite';
+import { townPlayer } from './scripts/town-player.mjs';
 import { playerModule } from './scripts/studio-player.mjs';
 import { docsDev } from './scripts/docs/dev.mjs';
 
@@ -11,7 +12,7 @@ process.env.VITE_APP_VERSION = JSON.parse(readFileSync(resolve(__dirname, 'packa
 export default defineConfig({
   root: 'examples',
   base: './',
-  plugins: [docsDev(), {
+  plugins: [docsDev(), townPlayer(), {
     name: 'reference-dev',
     configureServer(server) {
       let pages: Map<string, string> | undefined;
@@ -96,6 +97,9 @@ export default defineConfig({
       input: {
         bay: resolve(__dirname, "examples/bay/index.html"),
         firstGame: resolve(__dirname, 'examples/first-game/index.html'),
+        frameLab: resolve(__dirname, 'examples/frame-lab/index.html'),
+        courtyard: resolve(__dirname, 'examples/courtyard/index.html'),
+        fromThree: resolve(__dirname, 'examples/from-three/index.html'),
         streamLab: resolve(__dirname, 'examples/stream-lab/index.html'),
         replayLab: resolve(__dirname, 'examples/replay/index.html'),
         syncLab: resolve(__dirname, 'examples/sync-lab/index.html'),
@@ -148,12 +152,14 @@ export default defineConfig({
         featSky: resolve(__dirname, 'examples/features/sky-day-night/index.html'),
         featFoliage: resolve(__dirname, 'examples/features/foliage-wind/index.html'),
         featHyperFoliage: resolve(__dirname, 'examples/features/hyper-foliage/index.html'),
+        featBakedLight: resolve(__dirname, 'examples/features/baked-light/index.html'),
         featTerrain: resolve(__dirname, 'examples/features/terrain/index.html'),
         featShadowsGi: resolve(__dirname, 'examples/features/shadows-gi/index.html'),
         featPostOptics: resolve(__dirname, 'examples/features/post-optics/index.html'),
         featActiveRagdoll: resolve(__dirname, 'examples/features/active-ragdoll/index.html'),
         featPhysics: resolve(__dirname, 'examples/features/physics/index.html'),
         featPlanet: resolve(__dirname, 'examples/features/planet/index.html'),
+        featFaces: resolve(__dirname, 'examples/features/faces/index.html'),
         featFlocks: resolve(__dirname, 'examples/features/flocks/index.html'),
         featFracture: resolve(__dirname, 'examples/features/fracture/index.html'),
         featScans: resolve(__dirname, 'examples/features/scans/index.html'),

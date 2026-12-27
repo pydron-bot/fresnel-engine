@@ -1,0 +1,299 @@
+/**
+ * Faces that move (`src/assets/livelyFaces.ts`): the heads of the player and the few people nearest, all in one draw.
+ * The surface and its shapes come from `humanoid/face.ts`; the numbers that drive them, one row a head, are read in the
+ * vertex stage, so a face costs no draw, no buffer and no pipeline of its own.
+ */
+import * as THREE from 'three/webgpu';
+import {
+  abs, acos, attribute, cameraViewMatrix, clamp, dot, exp, float, Fn, If, instanceIndex, int, ivec2, length, max, mix, modelWorldMatrix, mx_noise_float, normalize, normalLocal, normalView, positionGeometry, normalGeometry,
+  positionLocal, positionPrevious, positionViewDirection, reflect, select, sin, smoothstep, sqrt, texture, uniform, varying, vec2, vec3, vec4, vertexIndex,
+} from 'three/tsl';
+import { NO_CUT, setShadowCut } from '../webgpu/core/shadowCut';
+import { characterSharedUniforms, crowdRim } from './crowdLight';
+import { FACE_AT, FACE_HEAD, FACE_PART, FACE_SHAPES, faceGeometry, type FaceShape } from './humanoid/face';
+import { humanoidHead } from './humanoid/body';
+import type { HumanoidDims } from './humanoid/rig';
+
+/** TSL graphs mix many node types; checked by building them on both backends. */
+type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
+
+/** Somebody's own face: colours, and how it differs from the next one's. */
+export interface FaceLook {
+  skin: THREE.ColorRepresentation;
+  hair: THREE.ColorRepresentation;
+  eyes?: THREE.ColorRepresentation;
+  /** 0 (as the skin) to 1 (painted). Default 0.35. */
+  lipColour?: number;
+  /** 0 to 1. */
+  stubble?: number;
+  /** Thickness of the brows, 1 is usual. */
+  brows?: number;
+  /** 0 to 1 each. */
+  slim?: number;
+  nose?: number;
+  lips?: number;
+  jaw?: number;
+}
+
+const paintC = new THREE.Color();
+
+/** One head: set its numbers, then where it is. */
+export class LivelyFace {
+  /** Per shape of `FACE_SHAPES`. */
+  readonly shapes = new Float32Array(FACE_SHAPES.length);
+  /** Where the eyes look, from straight ahead: to the head's left and up, radians. */
+  lookX = 0;
+  lookY = 0;
+  /** How far each eye turns in, radians. */
+  cross = 0;
+  /** White flash of a hit, as `CharacterModel` has it. */
+  flash = 0;
+  visible = true;
+  /** Set it when the face goes over to somebody else: for that frame it has not moved (motion blur, temporal anti-aliasing). */
+  fresh = true;
+  readonly matrix = new THREE.Matrix4();
+  readonly paint = new Float32Array(12);
+  /** From the face's own frame to the body's. */
+  readonly fit = new THREE.Matrix4();
+
+  constructor(look: FaceLook, dims?: HumanoidDims) {
+    this.setLook(look);
+    if (dims) this.setHead(dims);
+  }
+
+  setLook(look: FaceLook): void {
+    const c = paintC;
+    c.set(look.skin).toArray(this.paint, 0);
+    this.paint[3] = look.stubble ?? 0;
+    c.set(look.hair).toArray(this.paint, 4);
+    this.paint[7] = look.brows ?? 1;
+    c.set(look.eyes ?? 0x5a3a22).toArray(this.paint, 8);
+    this.paint[11] = look.lipColour ?? 0.35;
+    for (const s of ['slim', 'nose', 'lips', 'jaw'] as const) this.set(s, look[s] ?? 0);
+  }
+
+  set(shape: FaceShape, amount: number): void {
+    this.shapes[FACE_SHAPES.indexOf(shape)] = amount;
+  }
+
+  /** The body whose head this is: the face is made to its size. */
+  setHead(dims: HumanoidDims): void {
+    const h = humanoidHead(dims);
+    this.fit.makeScale(h.ax / FACE_HEAD.ax, h.ay / FACE_HEAD.ay, h.az / FACE_HEAD.az).setPosition(h.c);
+  }
+
+  /** Put it where the head is: `bone` is the head's matrix, `bindInverse` its rest inverted (both as a skin has them). */
+  place(bone: THREE.Matrix4, bindInverse: THREE.Matrix4): void {
+    this.matrix.multiplyMatrices(bone, bindInverse).multiply(this.fit);
+  }
+}
+
+/** Texels of one head's row: its matrix (3), paint (3), look and flash (1), shapes, and whether it is new there. */
+const PAINT = 3, LOOK = 6, SHAPES = 7, FRESH = SHAPES + Math.ceil(FACE_SHAPES.length / 4), ROW = FRESH + 1;
+const PER_LINE = 64, STEP = FACE_SHAPES.length * 2;
+
+let shared: { geometry: THREE.BufferGeometry; shapes: THREE.DataTexture } | null = null;
+function sharedFace(): { geometry: THREE.BufferGeometry; shapes: THREE.DataTexture } {
+  if (shared) return shared;
+  const { geometry, count, shapes } = faceGeometry(), lines = Math.ceil(count / PER_LINE), data = new Float32Array(PER_LINE * STEP * lines * 4);
+  for (let s = 0; s < FACE_SHAPES.length; s++) for (let i = 0; i < count; i++) {
+    const from = (s * count + i) * 6, to = (Math.floor(i / PER_LINE) * PER_LINE * STEP + (i % PER_LINE) * STEP + s * 2) * 4;
+    for (let c = 0; c < 3; c++) {
+      data[to + c] = shapes[from + c];
+      data[to + 4 + c] = shapes[from + 3 + c];
+    }
+  }
+  const tex = new THREE.DataTexture(data, PER_LINE * STEP, lines, THREE.RGBAFormat, THREE.FloatType);
+  tex.minFilter = tex.magFilter = THREE.NearestFilter;
+  tex.generateMipmaps = false;
+  tex.needsUpdate = true;
+  return (shared = { geometry, shapes: tex });
+}
+
+type Built = THREE.MeshStandardNodeMaterial & { faceNormal: N; facePrevious: N };
+/** The normals of a face are the shapes' too, and so is where it was a frame ago. */
+const withNormals = <T extends new (...args: N[]) => THREE.NodeMaterial>(Base: T): N => class extends Base {
+  faceNormal: N = null;
+  facePrevious: N = null;
+  override setupPosition(builder: THREE.NodeBuilder): THREE.Node {
+    const p = super.setupPosition(builder);
+    if (this.faceNormal) normalLocal.assign(this.faceNormal);
+    if (this.facePrevious && (builder as N).needsPreviousData()) positionPrevious.assign(this.facePrevious);
+    return p;
+  }
+}
+
+/** 1 below `low`, 0 above `high`: a smoothstep whose edges are the wrong way round means nothing in WGSL. */
+const fall = (high: N, low: N, v: N): N => float(1).sub(smoothstep(low, high, v));
+
+function faceNodes(rows: N, shapes: N): { position: N; previous: N; normal: N; color: N; roughness: N; emissive: N; rim: N } {
+  const row = int(instanceIndex), texel = (i: number): N => rows.load(ivec2(int(i), row));
+  const at0 = ivec2(int(vertexIndex).mod(int(PER_LINE)).mul(int(STEP)), int(vertexIndex).div(int(PER_LINE)));
+  // Most of a face's numbers are 0 most of the time: those cost no more than a look.
+  const add = (to: N, normals: 0 | 1): void => {
+    for (let k = 0; k < FACE_SHAPES.length; k += 4) {
+      const four: N = texel(SHAPES + k / 4).toVar();
+      for (let c = 0; c < 4; c++) {
+        const much: N = [four.x, four.y, four.z, four.w][c];
+        If(abs(much).greaterThan(0.002), () => { to.addAssign(shapes.load(at0.add(ivec2((k + c) * 2 + normals, 0))).xyz.mul(much)); });
+      }
+    }
+  };
+  const moved: N = Fn(() => {
+    const p: N = positionGeometry.toVar();
+    add(p, 0);
+    return p;
+  })();
+  const turned: N = Fn(() => {
+    const n: N = normalGeometry.toVar();
+    add(n, 1);
+    return normalize(n);
+  })();
+  const m0 = texel(0), m1 = texel(1), m2 = texel(2), v4 = vec4(moved, 1);
+  const position = vec3(dot(m0, v4), dot(m1, v4), dot(m2, v4)), normal = normalize(vec3(dot(m0.xyz, turned), dot(m1.xyz, turned), dot(m2.xyz, turned)));
+  // three has put the still face where this row was a frame ago: what the shapes add goes on top. A head that is new in
+  // its row was somebody else's place then, so it counts as standing still.
+  const g4 = vec4(positionGeometry, 1), still = vec3(dot(m0, g4), dot(m1, g4), dot(m2, g4));
+  const previous = select(texel(FRESH).x.greaterThan(0.5), positionLocal, positionPrevious.add(positionLocal).sub(still));
+
+  // ---- Paint, by the spot on the still face, so it moves with the skin.
+  const at: N = varying(attribute('aAt', 'vec2')), part: N = varying(attribute('aPart', 'vec2'));
+  const skinIn: N = varying(texel(PAINT)), hairIn: N = varying(texel(PAINT + 1)), eyeIn: N = varying(texel(PAINT + 2)), gaze: N = varying(texel(LOOK));
+  const is = (k: number): N => fall(0.5, 0.4, abs(part.x.sub(k)));
+  const x = at.x, y = at.y, u = abs(x), shade = part.y;
+  const bell = (dx: N, dy: N, sx: number, sy: number): N => exp(float(dx).div(sx).pow2().add(float(dy).div(sy).pow2()).mul(-0.5));
+  const skin = skinIn.rgb, grain: N = mx_noise_float(vec3(at.mul(0.16), 3));
+
+  // Blood nearer the surface on cheeks, nose, ears and round the eyes.
+  const warm = bell(u.sub(38), y.add(20), 15, 12).mul(0.55).add(bell(u, y.add(27), 11, 7).mul(0.5)).add(is(FACE_PART.EAR).mul(0.6)).add(bell(u.sub(31), y.sub(13), 17, 9).mul(0.3)).clamp(0, 1);
+  let face: N = skin.mul(mix(vec3(1), vec3(1.08, 0.83, 0.78), warm)).mul(grain.mul(0.035).add(1));
+  // Stubble.
+  const beard = fall(-34, -56, y).mul(fall(92, 60, u)).mul(smoothstep(-122, -96, y)).mul(float(1).sub(bell(u, y.add(48), 5, 4).mul(0.3)));
+  face = mix(face, mix(hairIn.rgb, skin, 0.45), beard.mul(skinIn.a).mul(mx_noise_float(vec3(at.mul(1.3), 9)).mul(0.25).add(0.6)));
+  // Lips: a bow above, a bowl below.
+  const m = u.div(FACE_AT.mouth.half), wide = max(float(1).sub(m.mul(m)), 0), dy = y.sub(FACE_AT.mouth.y);
+  const top = sqrt(wide).mul(5.4).add(bell(u.sub(6), 0, 4.5, 1).mul(1.7)).sub(bell(u, 0, 2.4, 1).mul(0.6)), low = sqrt(wide).mul(8.6);
+  const lip = fall(top.add(0.5), top.sub(0.7), dy).mul(smoothstep(low.negate().sub(0.6), low.negate().add(1), dy)).mul(fall(1.02, 0.95, m));
+  const lipColour = mix(skin.mul(vec3(0.93, 0.62, 0.58)), vec3(0.5, 0.075, 0.085).mul(skin.g.add(0.5)), eyeIn.a.sub(0.35).max(0).mul(1.3));
+  face = mix(face, lipColour.mul(select(dy.greaterThan(0), 0.84, 1)), lip.mul(eyeIn.a.mul(0.6).add(0.45).min(1)));
+  face = face.mul(float(1).sub(fall(1.3, 0, abs(dy)).mul(fall(1.1, 0.98, m)).mul(0.5)));
+  // Nostrils and the crease over the lid.
+  face = face.mul(float(1).sub(fall(1.15, 0.6, length(vec2(u.sub(6.6).div(3.6), y.add(36.4).div(2.2)))).mul(0.8)));
+  const e = x.abs().sub(FACE_AT.eye.x).div(FACE_AT.eye.half);
+  face = face.mul(float(1).sub(bell(y.sub(float(17.6).sub(e.mul(e).mul(1.4))), 0, 0.7, 1).mul(fall(1.15, 0.8, abs(e))).mul(0.34)));
+  // Brows: strokes that lean outward, thin at the ends.
+  const b = u.sub(30).div(21), bow = b.sub(0.3), middle = float(37.8).sub(bow.mul(bow).mul(select(bow.greaterThan(0), 9, 1)));
+  const thick = hairIn.a.mul(3.1).mul(fall(1.04, 0.05, b)).mul(smoothstep(-1.15, -0.6, b)), stroke = mx_noise_float(vec3(u.mul(1.9).sub(y.mul(1.05)), y.mul(0.2), 5));
+  const brow = fall(thick.add(0.9), thick.sub(1.1), abs(y.sub(middle)).add(stroke.mul(1.1))).mul(smoothstep(0.1, 1, thick)).mul(stroke.mul(0.28).add(0.86));
+  face = mix(face, hairIn.rgb.mul(0.62).add(skin.mul(0.03)), brow.mul(0.88));
+  face = face.mul(mix(vec3(1), vec3(0.93, 0.66, 0.6), float(1).sub(shade).mul(1.1).clamp(0, 1))).mul(mix(1, shade, 0.62));
+
+  // Eyes: the ball's own direction against where it looks.
+  const d2: N = vec2(u.sub(FACE_AT.eye.x).mul(select(x.lessThan(0), -1, 1)), y.sub(FACE_AT.eye.y)).div(FACE_AT.eye.ball), dir = vec3(d2, sqrt(max(float(1).sub(dot(d2, d2)), 0.0001)));
+  const turn: N = gaze.x.sub(select(x.lessThan(0), gaze.w.negate(), gaze.w)), ahead: N = vec3(turn.sin().mul(gaze.y.cos()), gaze.y.sin(), turn.cos().mul(gaze.y.cos())), off = acos(clamp(dot(dir, ahead), -1, 1)), iris = off.div(0.415);
+  const round: N = normalize(dir.xy.sub(ahead.xy).add(1e-5)), rays = mx_noise_float(vec3(round.mul(4.3).add(0.41), 2.5)).mul(0.2).add(1);
+  const inIris = mix(eyeIn.rgb.mul(1.5), eyeIn.rgb.mul(0.7), smoothstep(0.35, 0.95, iris)).mul(rays).mul(mix(1, 0.3, smoothstep(0.78, 1, iris)));
+  const white = mix(vec3(0.8, 0.765, 0.73), vec3(0.72, 0.5, 0.45), smoothstep(0.55, 0.98, abs(d2.x)).mul(0.7));
+  const lidShadow = mix(0.42, 1, fall(7.6, 1.5, y.sub(FACE_AT.eye.y)));
+  const eye = mix(inIris.mul(smoothstep(0.4, 0.46, iris)), white, smoothstep(0.95, 1.04, iris)).mul(lidShadow);
+
+  const teeth = vec3(0.78, 0.74, 0.66).mul(mix(0.55, 1, smoothstep(0, 0.12, abs(sin(x.mul(0.42)))))).mul(shade).mul(mix(0.35, 1, fall(20, 8, u)));
+  const inside = vec3(0.2, 0.035, 0.035).mul(shade);
+  const rim = skin.mul(vec3(1.0, 0.68, 0.62)), lash = mix(hairIn.rgb.mul(0.2), vec3(0.012), 0.5);
+  const eyeK = is(FACE_PART.EYE), teethK = is(FACE_PART.TEETH), insideK = is(FACE_PART.MOUTH);
+  let color: N = mix(face, eye, eyeK);
+  color = mix(color, teeth, teethK);
+  color = mix(color, inside, insideK);
+  color = mix(color, lash, is(FACE_PART.LASH));
+  color = mix(color, rim, is(FACE_PART.RIM));
+
+  const roughness = mix(mix(mix(0.66, 0.42, lip), 0.09, eyeK), 0.35, teethK);
+  // The sky in a wet eye, wherever the light is.
+  const up = cameraViewMatrix.transformDirection(vec3(0, 1, 0)), bounce = reflect(positionViewDirection.negate(), normalView);
+  const glint = smoothstep(0.972, 0.985, dot(bounce, normalize(up.mul(0.62).add(vec3(-0.34, 0, 0.72))))).mul(eyeK).mul(uGlint).mul(float(1).sub(characterSharedUniforms.uNight));
+  const emissive = vec3(gaze.z).add(glint), worldNormal = varying(normalize(modelWorldMatrix.mul(vec4(normal, 0)).xyz));
+  return { position, previous, normal, color, roughness, emissive, rim: crowdRim(worldNormal).mul(float(1).sub(eyeK).sub(teethK).sub(insideK).max(0)) };
+}
+
+/** How bright the sky's reflection in the eyes is by day; the crowd's `setLighting` takes it away at night. */
+export const uGlint: N = uniform(0.9);
+
+/** Every lively face of a game: add `mesh` to the scene once, `update()` after the heads have their places. */
+export class LivelyFaces {
+  readonly mesh: THREE.InstancedMesh;
+  readonly faces: LivelyFace[] = [];
+  /** Whose each row was in the last frame. */
+  private readonly rows: LivelyFace[] = [];
+  private readonly data: Float32Array;
+  private readonly table: THREE.DataTexture;
+
+  /** `like`: shaded as a `CharacterBatch` is (the default), or as a body with a standard material. */
+  constructor(readonly capacity = 8, like: 'crowd' | 'standard' = 'crowd') {
+    const { geometry, shapes } = sharedFace();
+    this.data = new Float32Array(ROW * capacity * 4);
+    this.table = new THREE.DataTexture(this.data, ROW, capacity, THREE.RGBAFormat, THREE.FloatType);
+    this.table.minFilter = this.table.magFilter = THREE.NearestFilter;
+    this.table.generateMipmaps = false;
+    this.table.needsUpdate = true;
+    const nodes = faceNodes(texture(this.table), texture(shapes)), material: Built = new (withNormals<N>(like === 'crowd' ? THREE.MeshLambertNodeMaterial : THREE.MeshStandardNodeMaterial))();
+    material.name = 'lively-faces';
+    material.positionNode = nodes.position;
+    material.faceNormal = nodes.normal;
+    material.facePrevious = nodes.previous;
+    material.colorNode = vec4(nodes.color, 1);
+    if (like === 'standard') material.roughnessNode = nodes.roughness;
+    material.emissiveNode = like === 'crowd' ? nodes.emissive.add(nodes.rim) : nodes.emissive;
+    material.side = THREE.DoubleSide;
+    setShadowCut(material, NO_CUT);
+    this.mesh = new THREE.InstancedMesh(geometry, material, capacity);
+    this.mesh.name = 'lively-faces';
+    this.mesh.frustumCulled = false;
+    this.mesh.castShadow = this.mesh.receiveShadow = true;
+    this.mesh.count = 0;
+    this.mesh.visible = false;
+  }
+
+  add(face: LivelyFace): LivelyFace {
+    if (this.faces.length >= this.capacity) throw new Error(`LivelyFaces: room for ${this.capacity} faces`);
+    this.faces.push(face);
+    return face;
+  }
+
+  remove(face: LivelyFace): void {
+    const i = this.faces.indexOf(face);
+    if (i >= 0) this.faces.splice(i, 1);
+  }
+
+  update(): void {
+    let row = 0;
+    for (const f of this.faces) {
+      if (!f.visible) continue;
+      const m = f.matrix.elements, o = row * ROW * 4, d = this.data;
+      for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) d[o + r * 4 + c] = m[c * 4 + r];
+      d.set(f.paint, o + PAINT * 4);
+      d[o + LOOK * 4] = f.lookX;
+      d[o + LOOK * 4 + 1] = f.lookY;
+      d[o + LOOK * 4 + 2] = f.flash;
+      d[o + LOOK * 4 + 3] = f.cross;
+      d.set(f.shapes, o + SHAPES * 4);
+      d[o + FRESH * 4] = f.fresh || this.rows[row] !== f ? 1 : 0;
+      f.fresh = false;
+      this.rows[row] = f;
+      this.mesh.setMatrixAt(row++, f.matrix);
+    }
+    this.rows.length = row;
+    this.mesh.count = row;
+    this.mesh.visible = row > 0;
+    if (!row) return;
+    this.mesh.instanceMatrix.needsUpdate = true;
+    this.table.needsUpdate = true;
+  }
+
+  dispose(): void {
+    this.mesh.removeFromParent();
+    (this.mesh.material as THREE.Material).dispose();
+    this.table.dispose();
+    this.mesh.dispose();
+    this.faces.length = this.rows.length = 0;
+  }
+}

@@ -26,6 +26,7 @@ import { curbsideRampsFor, type RampMapSource } from '../examples/curbside-city/
 import { withFlameTrees } from '../examples/curbside-city/islandFlameTrees';
 import { LINKS, clearOfLinks, linksOf, withLinks } from '../examples/curbside-city/travel/links';
 import { clearRoom, moveTraffic, moved, plain, restorePlain } from '../examples/curbside-city/travel/carry';
+import { Midnight } from '../examples/curbside-city/travel/midnight';
 import { mostForTwo, roomFor } from '../examples/curbside-city/travel/room';
 import { FOG_FROM, COME_IN_AT, HAND_OVER_FROM, LONGEST_ROAD, STEP, STEP_BACK_AT, fogAt, onWayOut, roadAhead, stepBack, wayOut } from '../examples/curbside-city/travel/stretch';
 
@@ -442,6 +443,30 @@ describe('the stretch between', () => {
     // Not where another way out is near.
     expect(at('city', 'lowkey', 450)).toBeUndefined();
     expect(at('city', 'lowkey', 250)).toBeUndefined();
+  });
+});
+
+describe('midnight on the way', () => {
+  it('counts each midnight once, whoever looks first', () => {
+    const m = new Midnight(22.6);
+    expect(m.passed(23.98)).toBe(false);
+    // The clock moved on, and the place is left before its next step: that look counts the day, the step no second one.
+    expect(m.passed(0.01)).toBe(true);
+    expect(m.passed(0.01)).toBe(false);
+    expect(m.passed(0.05)).toBe(false);
+  });
+  it('is not a clock set by hand or on arrival', () => {
+    const m = new Midnight(23.9);
+    m.set(0.2);
+    expect(m.passed(0.21)).toBe(false);
+    m.set(23.5);
+    expect(m.passed(6)).toBe(false);
+  });
+  it('is counted before the save is handed over', () => {
+    const game = readFileSync(resolve(__dirname, '../examples/curbside-city/game.ts'), 'utf8');
+    const store = game.slice(game.indexOf('  function store(): void {'), game.indexOf('  function carryTo('));
+    expect(store.indexOf('countDay()')).toBeGreaterThan(0);
+    expect(store.indexOf('countDay()')).toBeLessThan(store.indexOf('flushStorySave()'));
   });
 });
 

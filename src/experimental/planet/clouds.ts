@@ -188,16 +188,32 @@ export class PlanetClouds {
 
   /** How thick the cloud is at `rel` (km from the ground point under the camera), 0 to 1; `coarse` is a pixel there, km. */
   private thick(rel: N, alt: N, w: N, coarse: N, fine: boolean): N {
-    const top = mix(2.6, CLOUD_TOP, w.y.mul(w.y)), h = clamp(alt.sub(CLOUD_BASE).div(top.sub(CLOUD_BASE)), 0, 1).toVar();
-    const form = smoothstep(0, 0.13, h).mul(smoothstep(1, 0.25, h)).toVar();
-    // What is finer than a pixel is replaced by its mean.
-    const body = mix(this.noise(rel, 1).x, 0.5, smoothstep(0.7, 3, coarse));
+    // Modulate low-cloud tops with macro billows only where coarse is fine enough to show them (saves 3D fetches at 400 km / orbit).
+    const dome = float(0.45).toVar();
+    If(coarse.lessThan(4.5), () => {
+      const macro = this.noise(rel, 0).toVar();
+      dome.assign(mix(0.45, clamp(macro.y.mul(0.85).add(macro.x.mul(0.35)), 0, 1), smoothstep(4.5, 1.2, coarse)));
+    });
+    const top = mix(mix(2.5, 3.6, dome), CLOUD_TOP, w.y.mul(w.y)).toVar();
+    const h = clamp(alt.sub(CLOUD_BASE).div(max(top.sub(CLOUD_BASE), 0.6)), 0, 1).toVar();
+    const form = smoothstep(0, 0.11, h).mul(smoothstep(1, 0.22, h)).toVar();
+    // Mix medium 5.2 km billowing detail (81 m texels) into the 31 km body when close enough (~2.6 km climb).
+    const bodyBase = mix(this.noise(rel, 1).x, 0.5, smoothstep(0.7, 3, coarse)).toVar();
+    const medVis = smoothstep(1.9, 0.3, coarse).toVar();
+    If(medVis.greaterThan(0.01), () => {
+      const detail = this.noise(rel, 2, 1).x;
+      bodyBase.assign(mix(bodyBase, bodyBase.mul(0.62).add(detail.mul(0.38)), medVis));
+    });
     const cover = w.x.mul(this.amount).add(this.broken(rel, coarse)).toVar();
-    const d = clamp(cover.mul(1.25).add(body.sub(0.5).mul(1.15)).sub(0.45).mul(form.mul(1.35)).sub(form.oneMinus().mul(0.35)), 0, 1).toVar();
+    const d = clamp(cover.mul(1.3).add(bodyBase.sub(0.5).mul(1.42)).sub(0.47).mul(form.mul(1.45)).sub(form.oneMinus().mul(0.36)), 0, 1).toVar();
     if (fine) {
-      If(d.greaterThan(0).and(coarse.lessThan(0.9)), () => {
-        const wisp = this.noise(rel, 2), fringe = mix(wisp.y, wisp.y.oneMinus(), clamp(h.mul(3), 0, 1).oneMinus());
-        d.assign(clamp(d.sub(fringe.mul(d.oneMinus()).mul(0.42).mul(smoothstep(0.9, 0.25, coarse))), 0, 1));
+      If(d.greaterThan(0).and(coarse.lessThan(1.1)), () => {
+        const wisp = this.noise(rel, 2), fringe = mix(wisp.y, wisp.y.oneMinus(), clamp(h.mul(2.8), 0, 1).oneMinus()).toVar();
+        If(coarse.lessThan(0.35), () => {
+          const micro = this.noise(rel, 2, 2).z;
+          fringe.assign(mix(fringe, fringe.mul(0.6).add(micro.mul(0.4)), smoothstep(0.35, 0.08, coarse)));
+        });
+        d.assign(clamp(d.sub(fringe.mul(d.oneMinus()).mul(0.66).mul(smoothstep(1.1, 0.2, coarse))), 0, 1));
       });
     }
     return d;
@@ -205,12 +221,17 @@ export class PlanetClouds {
 
   /** Share of the sun that reaches the ground at a place under the clouds. */
   shade(relM: N, unit: N): N {
-    const up = max(dot(unit, this.view.sun), 0.05), reach = min(float(2.1).div(up), 30), at = relM.mul(0.001).add(this.view.sun.mul(reach)).toVar();
-    // The weather's picture has streaks as fine as its texels, which would come out as dots: read as softly as the clouds are.
-    const u = normalize(this.view.up.mul(GROUND_KM).add(at)), far = length(vec2(length(relM).mul(0.001), this.view.alt)).mul(this.view.pixel).toVar(), w = this.sky(u, far.div(this.settings.scale * 0.8));
-    const body = mix(this.noise(at, 1).x, 0.5, smoothstep(0.45, 1.5, far));
-    const d = clamp(w.x.mul(this.amount).add(this.broken(at, far)).mul(1.25).add(body.sub(0.5).mul(1.15)).sub(0.45).mul(1.35), 0, 1);
-    return exp(d.mul(-4.5)).mul(0.9).add(0.1).mul(w.z.mul(-0.3).add(1));
+    return (Fn as N)(() => {
+      const up = max(dot(unit, this.view.sun), 0.05), reach = min(float(2.1).div(up), 30), at = relM.mul(0.001).add(this.view.sun.mul(reach)).toVar();
+      const u = normalize(this.view.up.mul(GROUND_KM).add(at)), far = length(vec2(length(relM).mul(0.001), this.view.alt)).mul(this.view.pixel).toVar(), w = this.sky(u, far.div(this.settings.scale * 0.8)).toVar();
+      const body = float(0.5).toVar();
+      If(far.lessThan(1.5), () => { body.assign(mix(this.noise(at, 1).x, 0.5, smoothstep(0.45, 1.5, far))); });
+      const b0 = float(0).toVar();
+      If(far.lessThan(6), () => { b0.addAssign(mix(this.noise(at, 0).x, 0.5, smoothstep(2.4, 6, far)).sub(0.5).mul(0.42)); });
+      If(far.lessThan(34), () => { b0.addAssign(mix(this.noise(at, 3).x, 0.5, smoothstep(10, 34, far)).sub(0.5).mul(0.5)); });
+      const d = clamp(w.x.mul(this.amount).add(b0).mul(1.25).add(body.sub(0.5).mul(1.15)).sub(0.45).mul(1.35), 0, 1);
+      return exp(d.mul(-4.5)).mul(0.9).add(0.1).mul(w.z.mul(-0.3).add(1));
+    })();
   }
 
   private march(scene: THREE.Texture): N {
@@ -245,7 +266,7 @@ export class PlanetClouds {
       const mean = float(0).toVar(), weight = float(0).toVar(), direct = float(0).toVar(), shaded = float(0).toVar();
       If(to.greaterThan(from.add(0.001)), () => {
         const span = to.sub(from).toVar(), bend = mix(1, 2.1, smoothstep(12, 90, span).mul(smoothstep(70, 15, from))).toVar();
-        // Four neighbours start a quarter of a step apart; the picture is put together so that the four always weigh the same.
+        // Four neighbours start a quarter of a step apart; over() cancels this exact 2x2 grid into a smooth result.
         const px = floor(screenCoordinate.xy).mod(2).toVar(), grain = abs(px.x.sub(px.y)).mul(0.5).add(px.y.mul(0.25)).add(0.125).toVar();
         const before = from.toVar();
         Loop(steps, ({ i }: { i: N }) => {

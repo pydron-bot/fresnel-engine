@@ -101,11 +101,17 @@ export * from './foliage/foliageTiles';
 export * from './foliage/foliageKinds';
 export * from './foliage/foliageField';
 
-// ---- Lighting: probe GI, area/festoon lights, clustered forward lights, virtual shadow maps
+// ---- Lighting: probe GI, area/festoon lights, clustered forward lights, virtual shadow maps, baked light
 export * from './lighting/gi';
 export * from './lighting/advancedLights';
 export * from './lighting/clusteredLights';
 export * from './lighting/virtualShadowMaps';
+export * from './lighting/bakedLight';
+export {
+  type BakeBounds, type BakeBox, type BakedLightFile, type BakedProbeGridData, bakedFileGpuBytes, type BakeLamp, type BakeProbeGridSpec,
+  type BakeProbeRoom, bakeSceneHash, bakeSceneLight, type BakeSceneSpec, decodeFblt, encodeFblt, insetUvRect, isBakedLightStale,
+  probeGridReach, sampleProbeGrid,
+} from './lighting/lightBaker';
 
 // ---- Materials (Render Lab's BRDF/car/cloth/IK exhibits moved to examples/render-lab/exhibits/ in the 7.0 split)
 export * from './materials/opticalEffects';

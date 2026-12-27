@@ -25,6 +25,10 @@ export class SceneRuntime {
     private readonly options: {
       captureContacts?: boolean;
       onRule?: (id: string, action: VisualAction) => void;
+      /** Optional analog stick in camera space. Keyboard input still works alongside it. */
+      stick?: { forward: number; right: number };
+      /** Override the single heightfield when walking across tiles or a raised road. */
+      ground?: (x: number, z: number) => number;
       walkable?: (x: number, z: number) => boolean;
     } = {},
   ) {
@@ -32,7 +36,11 @@ export class SceneRuntime {
     this.collision = collisionScene(doc).world;
     const [x, z] = doc.spawn ?? [0, 5];
     const start = this.collision.resolveCircle(x, z, this.radius);
-    Object.assign(this.player, { x: start.x, z: start.z, y: groundAt(doc.terrain, start.x, start.z) });
+    Object.assign(this.player, {
+      x: start.x,
+      z: start.z,
+      y: options.ground?.(start.x, start.z) ?? groundAt(doc.terrain, start.x, start.z),
+    });
     this.world.addComponent(this.world.createEntity(), 'player', this.player);
     for (const node of doc.nodes) this.world.addComponent(this.world.createEntity(), 'sceneNode', node);
     this.world.addSystem({ name: 'walk', fixedUpdate: (dt) => this.walk(dt) });
@@ -78,8 +86,8 @@ export class SceneRuntime {
     const p = this.player,
       k = (key: string) => Number(this.keys.has(key));
     p.yaw += (k('ArrowLeft') - k('ArrowRight')) * dt * 1.8;
-    const f = k('KeyW') - k('KeyS'),
-      s = k('KeyD') - k('KeyA');
+    const f = k('KeyW') - k('KeyS') + (this.options.stick?.forward ?? 0),
+      s = k('KeyD') - k('KeyA') + (this.options.stick?.right ?? 0);
     const speed = ((k('ShiftLeft') ? 7 : 4) * dt) / Math.max(1, Math.hypot(f, s));
     const sin = Math.sin(p.yaw),
       cos = Math.cos(p.yaw);
@@ -97,7 +105,7 @@ export class SceneRuntime {
       p.x = clamp(next.x);
       p.z = clamp(next.z);
     }
-    const floor = groundAt(this.doc.terrain, p.x, p.z);
+    const floor = this.options.ground?.(p.x, p.z) ?? groundAt(this.doc.terrain, p.x, p.z);
     this.jumped = !!k('Space') && !this.jumpHeld && p.y <= floor + 0.001;
     if (this.jumped) p.vy = 5;
     this.jumpHeld = !!k('Space');

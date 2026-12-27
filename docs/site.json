@@ -2,24 +2,24 @@
   "repository": "https://github.com/pydron-bot/fresnel-engine",
   "home": {
     "title": "Fresnel documentation",
-    "lead": "Fresnel is a game engine on three.js. It draws with WebGPU, and with WebGL 2 where a browser has no WebGPU. Write a game in code, build one in Studio, or change one of ours.",
+    "lead": "Fresnel is a game engine for the browser, built on three.js. Pick a way in. Each one starts with something small that runs.",
     "doors": [
       {
-        "title": "Write code",
-        "text": "Physics, people, networking and rendering in TypeScript",
-        "section": "code",
-        "picture": "examples/docs/pictures/physics.jpg"
+        "title": "Write a game in code",
+        "text": "Take the starter, then build a small game in seven lessons",
+        "page": "get-the-engine",
+        "picture": "examples/docs/pictures/night-round-8.jpg"
       },
       {
-        "title": "Use Studio",
-        "text": "Build a game in the browser, on a computer or a phone",
-        "section": "studio",
+        "title": "Make a game in Studio",
+        "text": "An editor in the browser. Your first game takes fifteen minutes",
+        "page": "first-studio-game",
         "picture": "examples/docs/pictures/studio-fleet.jpg"
       },
       {
-        "title": "Change a game",
-        "text": "How Curbside, TETHER and Storm Rescue are made",
-        "section": "games",
+        "title": "Change one of our games",
+        "text": "Make a town for Curbside and drive a job in it",
+        "page": "make-a-town",
         "picture": "examples/docs/pictures/curbside.jpg"
       }
     ],
@@ -47,7 +47,7 @@
           "href": "https://github.com/pydron-bot/fresnel-engine/blob/main/CHANGELOG.md"
         },
         {
-          "title": "Licence",
+          "title": "License",
           "text": "MIT, for the engine and its tools",
           "href": "https://github.com/pydron-bot/fresnel-engine/blob/main/LICENSE"
         }
@@ -170,6 +170,13 @@
       "picture": "examples/docs/pictures/director.jpg",
       "alt": "A mission on the map in Director"
     },
+    "curbside-studio": {
+      "path": "examples/studio/curbside.html",
+      "title": "Curbside's map editor",
+      "text": "Make a town of your own, or change one of ours, and drive it.",
+      "picture": "examples/docs/pictures/curbside-studio.jpg",
+      "alt": "A town from above, with the list of street props on the right"
+    },
     "curbside": {
       "path": "examples/curbside-city/index.html",
       "title": "Curbside",
@@ -184,18 +191,174 @@
       "picture": "examples/docs/pictures/tether.jpg",
       "alt": "A combat frame in an arena"
     },
+    "tether-editor": {
+      "path": "examples/tethered/editor.html",
+      "title": "TETHER's map designer",
+      "text": "Draw an arena, let bots play it, then join in. Made for a computer.",
+      "picture": "examples/docs/pictures/tether-editor.jpg",
+      "alt": "An arena from above, with its tools on the left and a match result on the right"
+    },
     "storm-rescue": {
       "path": "external/storm-rescue/index.html",
       "title": "Storm Rescue",
       "text": "You have the lifeboat at Skarv. It is dusk, and people are out in it.",
       "picture": "examples/docs/pictures/storm-rescue.jpg",
       "alt": "A lifeboat in a storm heads for a lighthouse"
+    },
+    "frame-lab": {
+      "path": "examples/frame-lab/index.html",
+      "title": "Steps and pictures",
+      "text": "Two marbles take the same steps. Change their number, draw fewer pictures, stop the time.",
+      "picture": "examples/docs/pictures/frame-lab.jpg",
+      "alt": "Two marbles roll side by side, with buttons for steps, pictures and time"
+    },
+    "courtyard": {
+      "path": "examples/courtyard/index.html",
+      "title": "The courtyard",
+      "text": "Walls to slide along, a plate that opens a door, and a searchlight to hide from.",
+      "picture": "examples/docs/pictures/courtyard.jpg",
+      "alt": "A courtyard from above, with a beam of light that ends at a pillar"
+    },
+    "from-three": {
+      "path": "examples/from-three/index.html",
+      "title": "From three.js in four steps",
+      "text": "One small scene: in plain three.js, then with the pipeline, the sky and the loop.",
+      "picture": "examples/docs/pictures/from-three.jpg",
+      "alt": "A golden knot under a cloudy sky, with a button for each step"
+    },
+    "planet": {
+      "feature": "planet",
+      "cost": "Not measured",
+      "picture": "examples/docs/pictures/planet.jpg",
+      "alt": "The edge of a blue planet with bright clouds, seen from orbit"
+    },
+    "scans": {
+      "feature": "scans",
+      "cost": "Most splats",
+      "picture": "examples/docs/pictures/scans.jpg",
+      "alt": "A cottage garden in soft light, with a small red car on the flagstones"
+    },
+    "flocks": {
+      "feature": "flocks",
+      "cost": "Animals",
+      "picture": "examples/docs/pictures/flocks.jpg",
+      "alt": "Thousands of starlings fold over a reed lake at dusk"
+    },
+    "liquids": {
+      "feature": "liquids",
+      "cost": "Quadro P1000, 1080p",
+      "picture": "examples/docs/pictures/liquids.jpg",
+      "alt": "A glass tank a third full of clear water, with a rubber duck on it and a red ball in it"
+    },
+    "fur": {
+      "feature": "fur",
+      "cost": "Strands",
+      "picture": "examples/docs/pictures/fur.jpg",
+      "alt": "A fox with long orange and white fur looks at you"
+    },
+    "open-water": {
+      "feature": "open-water",
+      "cost": "Phone",
+      "picture": "examples/docs/pictures/open-water.jpg",
+      "alt": "A fishing boat rides the swell off a rocky coast"
+    },
+    "ground-tracks": {
+      "feature": "ground-tracks",
+      "cost": "Map",
+      "picture": "examples/docs/pictures/ground-tracks.jpg",
+      "alt": "A small red car stands among deep tire tracks in the snow"
+    },
+    "lens-light": {
+      "feature": "lens-light",
+      "cost": "Flares",
+      "picture": "examples/docs/pictures/lens-light.jpg",
+      "alt": "A low sun shines past a lighthouse onto a harbor road"
+    },
+    "buildings": {
+      "feature": "buildings",
+      "cost": "Walls",
+      "picture": "examples/docs/pictures/buildings.jpg",
+      "alt": "Towers with lit windows behind a harbor town at dusk"
+    },
+    "night-round": {
+      "path": "examples/first-game/index.html",
+      "title": "Night Round",
+      "text": "The finished game: a walker, a car, six beacons and 90 seconds.",
+      "picture": "examples/docs/pictures/night-round-title.jpg",
+      "alt": "The title of Night Round over a hut, a car and hills at sunset"
+    },
+    "night-round-2": {
+      "path": "examples/first-game/index.html",
+      "query": "?step=2",
+      "title": "Night Round after lesson 1",
+      "text": "Hills, 900 trees and grass in evening light. The camera flies by itself.",
+      "picture": "examples/docs/pictures/night-round-2.jpg",
+      "alt": "A trail through grass and autumn trees toward a low sun"
+    },
+    "night-round-3": {
+      "path": "examples/first-game/index.html",
+      "query": "?step=3",
+      "title": "Night Round after lesson 2",
+      "text": "Walk with W, A, S and D, run with Shift. On a phone use the stick.",
+      "picture": "examples/docs/pictures/night-round-3.jpg",
+      "alt": "The walker on a trail between autumn trees, seen from behind"
+    },
+    "night-round-6": {
+      "path": "examples/first-game/index.html",
+      "query": "?step=6",
+      "title": "Night Round after lesson 3",
+      "text": "Light six beacons on foot before it gets dark.",
+      "picture": "examples/docs/pictures/night-round-6.jpg",
+      "alt": "A burning beacon with a gold beam, and the walker beside it"
+    },
+    "night-round-8": {
+      "path": "examples/first-game/index.html",
+      "query": "?step=8",
+      "title": "Night Round after lesson 4",
+      "text": "Press E beside the car and drive.",
+      "picture": "examples/docs/pictures/night-round-8.jpg",
+      "alt": "The walker between a car and a hut with bright windows"
+    },
+    "night-round-9": {
+      "path": "examples/first-game/index.html",
+      "query": "?step=9",
+      "title": "Night Round after lesson 5",
+      "text": "Press Start to hear the wind, the engine and the beacons.",
+      "picture": "examples/docs/pictures/night-round-title.jpg",
+      "alt": "The title card with its Start button over the evening hills"
+    },
+    "night-round-10": {
+      "path": "examples/first-game/index.html",
+      "query": "?step=10",
+      "title": "Night Round after lesson 6",
+      "text": "With a stick, two buttons and the words for a phone. Open it on yours.",
+      "picture": "examples/docs/pictures/night-round-10.jpg",
+      "alt": "The game on a phone held sideways, with a stick and two buttons"
+    },
+    "faces": {
+      "feature": "faces",
+      "cost": "Not measured",
+      "picture": "examples/docs/pictures/faces.jpg",
+      "alt": "A crowd of people whose nearest faces are awake"
+    },
+    "baked-light": {
+      "feature": "baked-light",
+      "cost": "Not measured",
+      "picture": "examples/docs/pictures/baked-light.jpg",
+      "alt": "A room at dusk, with light that bounces from a red carpet and a green wall"
+    },
+    "studio-worlds": {
+      "path": "examples/studio/world.html",
+      "title": "Worlds in Studio",
+      "text": "Draw roads, let houses settle along them, then drive through.",
+      "picture": "examples/docs/pictures/studio-town.jpg",
+      "alt": "A red car on a road through a town made in Studio"
     }
   },
   "logs": [
-    "plan.md",
     "docs/GDC_FEATURE_IDEAS.md",
     "docs/SKY_CLOUDS_TODO.md",
+    "docs/roadmap/buildings-notes.md",
     "docs/roadmap/engine-status.md",
     "docs/roadmap/exogenesis-port-plan.md",
     "docs/roadmap/production-plan.md",
@@ -203,13 +366,14 @@
     "docs/roadmap/studio-first-hour.md",
     "docs/roadmap/studio-second-hour.md",
     "docs/roadmap/studio-status.md",
-    "docs/roadmap/tether-status.md"
+    "docs/roadmap/tether-status.md",
+    "plan.md"
   ],
   "words": [
     {
-      "ask": "physics raycast ray hit collide collision collider rigidbody gravity force trigger overlap capsule",
+      "ask": "physics raycast ray hit collide collision collider rigidbody gravity force trigger overlap capsule wall solid zone sensor sight door",
       "names": "PhysicsWorld createPhysicsWorld CollisionWorld",
-      "pages": "rigid-bodies"
+      "pages": "rigid-bodies walls-rays-triggers"
     },
     {
       "ask": "pathfinding navmesh ai npc enemy patrol chase sight bot",
@@ -257,24 +421,24 @@
       "pages": "missions director stories"
     },
     {
-      "ask": "gameobject entity component ecs node prefab instance nested",
+      "ask": "gameobject entity component ecs node prefab instance nested script behavior behaviour",
       "names": "component GameWorld",
-      "pages": "components"
+      "pages": "components behaviors"
     },
     {
-      "ask": "car vehicle drive driving suspension wheel",
+      "ask": "car vehicle drive driving suspension wheel headlights",
       "names": "VehicleActor",
-      "pages": "first-studio-game rigid-bodies"
+      "pages": "night-round-4 first-studio-game rigid-bodies"
     },
     {
       "ask": "boat ship sail",
       "names": "BoatActor",
-      "pages": "storm-rescue"
+      "pages": "storm-rescue open-water"
     },
     {
       "ask": "water ocean sea wave swim float buoyancy",
-      "names": "WaterSurface",
-      "pages": "rigid-bodies"
+      "names": "WaterSurface OpenWaterPro",
+      "pages": "open-water rigid-bodies liquids"
     },
     {
       "ask": "camera shake follow zoom orbit",
@@ -314,12 +478,12 @@
     {
       "ask": "fps performance slow lag quality profiler budget optimise optimize",
       "names": "QualityManager EngineProfiler GpuTimer",
-      "pages": "rendering-modules checks"
+      "pages": "rendering-modules frame checks"
     },
     {
-      "ask": "update fixedupdate loop tick frame pause",
+      "ask": "update fixedupdate loop tick frame pause slowmotion slowmo timescale deltatime interpolation jitter stutter freeze",
       "names": "EngineLoop",
-      "pages": "architecture"
+      "pages": "frame architecture"
     },
     {
       "ask": "scene level load switch",
@@ -344,7 +508,7 @@
     {
       "ask": "weapon gun shoot shooting health damage",
       "names": "WeaponSpec PlayerHealth",
-      "pages": "things-that-break"
+      "pages": "things-that-break which-editor"
     },
     {
       "ask": "deploy host publish pwa itch build release",
@@ -357,9 +521,9 @@
       "pages": "first-studio-game gold-rush"
     },
     {
-      "ask": "unity godot unreal playcanvas babylon",
+      "ask": "unity godot unreal playcanvas babylon monobehaviour gdscript csharp switch",
       "names": "",
-      "pages": "architecture first-studio-game"
+      "pages": "from-unity-or-godot from-three first-studio-game"
     },
     {
       "ask": "iphone ios ipad safari android phone mobile browser",
@@ -367,23 +531,246 @@
       "pages": "checks first-studio-game"
     },
     {
-      "ask": "map town level editor workshop",
+      "ask": "map town level arena editor workshop empty blank",
       "names": "",
-      "pages": "curbside-places curbside-travel"
+      "pages": "make-a-town change-a-town make-an-arena which-editor curbside-places curbside-travel"
+    },
+    {
+      "ask": "entry subpath exports module package supported experimental deprecated",
+      "names": "",
+      "pages": "import-paths compatibility"
+    },
+    {
+      "ask": "threejs three webglrenderer effectcomposer orbitcontrols fiber",
+      "names": "GamePipeline toNodeMaterial",
+      "pages": "from-three"
+    },
+    {
+      "ask": "procedural house city town tower street shop cottage building skyline",
+      "names": "buildStreetHouse districtSteps buildCottage",
+      "pages": "buildings"
+    },
+    {
+      "ask": "gaussian splat splatting photogrammetry scan ply spz",
+      "names": "Splats readSplats",
+      "pages": "scans"
+    },
+    {
+      "ask": "boids flock birds fish shoal swarm starling",
+      "names": "Flock",
+      "pages": "flocks"
+    },
+    {
+      "ask": "liquid fluid honey slime sand particles mpm pour tank",
+      "names": "WebGpuLiquids WebGlLiquids",
+      "pages": "liquids"
+    },
+    {
+      "ask": "globe earth space orbit atmosphere planet",
+      "names": "PlanetJourney",
+      "pages": "planet"
+    },
+    {
+      "ask": "hair fur groom strands",
+      "names": "FurCoat",
+      "pages": "fur"
+    },
+    {
+      "ask": "flare glare halo rainbow bloom lens",
+      "names": "LensFlares",
+      "pages": "lens-light"
+    },
+    {
+      "ask": "footprint tracks snow mud sand deform",
+      "names": "buildReactingGround",
+      "pages": "ground-tracks"
     },
     {
       "ask": "upgrade update version migrate breaking",
       "names": "",
       "pages": "moving-from-6 compatibility"
+    },
+    {
+      "ask": "install npm setup start starter template vite zip download package tarball repository import",
+      "names": "",
+      "pages": "get-the-engine"
+    },
+    {
+      "ask": "begin beginner getting started tutorial lesson learn first game example",
+      "names": "",
+      "pages": "night-round-1"
+    },
+    {
+      "ask": "black dark blank empty screen page error wrong broken bug fix problem troubleshoot nothing help",
+      "names": "",
+      "pages": "when-something-is-wrong"
+    },
+    {
+      "ask": "blurry unsharp backwards silent mute stale cache old target await duplicate instances",
+      "names": "",
+      "pages": "when-something-is-wrong"
+    },
+    {
+      "ask": "car drive driving vehicle headlights",
+      "names": "VehicleActor",
+      "pages": "first-studio-game night-round-4"
+    },
+    {
+      "ask": "glossary dictionary meaning definition vocabulary term",
+      "names": "",
+      "pages": "words"
+    },
+    {
+      "ask": "deploy host https subfolder offline pwa manifest icon",
+      "names": "offlineApp installOffline",
+      "pages": "night-round-7"
+    },
+    {
+      "ask": "lightmap gi global illumination bake bounce probe indirect radiosity",
+      "names": "decodeFblt applyBakedLightEmissive",
+      "pages": "baked-light"
+    },
+    {
+      "ask": "face blink eyes mouth lip sync speech emotion mood expression",
+      "names": "CharacterBodies SpeechMeter",
+      "pages": "faces"
     }
   ],
   "sections": [
     {
       "id": "start",
       "title": "Start",
-      "text": "Play something of your own first.",
+      "text": "New here? Make one small game first, in code or in Studio.",
       "groups": [
         {
+          "title": "Your first game, in code",
+          "pages": [
+            {
+              "file": "docs/start/get-the-engine.md",
+              "name": "get-the-engine",
+              "title": "Get the engine",
+              "text": "A starter to unpack and run, the way into your own Vite project, and the repository.",
+              "kind": "how-to",
+              "reader": "code",
+              "live": [
+                "night-round"
+              ],
+              "status": "supported"
+            },
+            {
+              "file": "docs/start/first-game/1-ground.md",
+              "name": "night-round-1",
+              "title": "Night Round 1: sky and ground",
+              "text": "Hills in evening light, with a trail, 900 trees and grass. The start of a small game.",
+              "kind": "lesson",
+              "reader": "code",
+              "live": [
+                "night-round-2"
+              ],
+              "status": "experimental"
+            },
+            {
+              "file": "docs/start/first-game/2-walk.md",
+              "name": "night-round-2",
+              "title": "Night Round 2: walk around",
+              "text": "A walker with a lantern, trees and walls that stop you, and a camera that follows.",
+              "kind": "lesson",
+              "reader": "code",
+              "live": [
+                "night-round-3"
+              ],
+              "status": "experimental"
+            },
+            {
+              "file": "docs/start/first-game/3-goal.md",
+              "name": "night-round-3",
+              "title": "Night Round 3: a goal and a clock",
+              "text": "Six beacons to light, fire, a sun that is the clock, and a way to win or lose.",
+              "kind": "lesson",
+              "reader": "code",
+              "live": [
+                "night-round-6"
+              ]
+            },
+            {
+              "file": "docs/start/first-game/4-car.md",
+              "name": "night-round-4",
+              "title": "Night Round 4: get in and drive",
+              "text": "Get in and out of a car, with headlights, a jolt at every wall, and a hut at the start.",
+              "kind": "lesson",
+              "reader": "code",
+              "live": [
+                "night-round-8"
+              ],
+              "status": "supported"
+            },
+            {
+              "file": "docs/start/first-game/5-sound.md",
+              "name": "night-round-5",
+              "title": "Night Round 5: sound",
+              "text": "Wind, an engine, a tune for each beacon, and the title screen a browser needs for them.",
+              "kind": "lesson",
+              "reader": "code",
+              "live": [
+                "night-round-9"
+              ]
+            },
+            {
+              "file": "docs/start/first-game/6-phone.md",
+              "name": "night-round-6",
+              "title": "Night Round 6: on your phone",
+              "text": "A stick, two buttons, an upright view, and a game that draws less where it must.",
+              "kind": "lesson",
+              "reader": "code",
+              "live": [
+                "night-round-10"
+              ]
+            },
+            {
+              "file": "docs/start/first-game/7-online.md",
+              "name": "night-round-7",
+              "title": "Night Round 7: put it online",
+              "text": "Build the game, put it on a host, and make it an app that starts without a network.",
+              "kind": "lesson",
+              "reader": "code",
+              "live": [
+                "night-round"
+              ],
+              "status": "supported"
+            }
+          ]
+        },
+        {
+          "title": "If you know another engine",
+          "pages": [
+            {
+              "file": "docs/start/from-three.md",
+              "name": "from-three",
+              "title": "Coming from plain three.js",
+              "text": "What stays yours, what the engine takes over, and a small scene moved over in three changes.",
+              "kind": "how-to",
+              "reader": "code",
+              "live": [
+                "from-three"
+              ],
+              "status": "supported"
+            },
+            {
+              "file": "docs/start/from-unity-or-godot.md",
+              "name": "from-unity-or-godot",
+              "title": "Coming from Unity or Godot",
+              "text": "Your words and ours, five real differences, and what does not exist here.",
+              "kind": "explanation",
+              "reader": "code",
+              "live": [
+                "starter"
+              ],
+              "status": "supported"
+            }
+          ]
+        },
+        {
+          "title": "Your first game, in Studio",
           "pages": [
             {
               "file": "docs/roadmap/studio-first-game.md",
@@ -398,6 +785,27 @@
               "studio": "studio"
             }
           ]
+        },
+        {
+          "title": "Look it up",
+          "pages": [
+            {
+              "file": "docs/start/words.md",
+              "name": "words",
+              "title": "Words you will meet",
+              "text": "Tier, pipeline, prewarm, actor, draw call and more, each in a line or two.",
+              "kind": "reference",
+              "reader": "code"
+            },
+            {
+              "file": "docs/start/when-something-is-wrong.md",
+              "name": "when-something-is-wrong",
+              "title": "When something is wrong",
+              "text": "A dark page, no sound, a blurry picture, two copies of three.js: what it is and what helps.",
+              "kind": "reference",
+              "reader": "code"
+            }
+          ]
         }
       ]
     },
@@ -409,6 +817,18 @@
         {
           "title": "How it works",
           "pages": [
+            {
+              "file": "docs/guides/frame.md",
+              "name": "frame",
+              "title": "How a frame is made",
+              "text": "Steps and pictures, where your code belongs, pause and slow motion, and what makes a game stutter.",
+              "kind": "explanation",
+              "reader": "code",
+              "live": [
+                "frame-lab"
+              ],
+              "status": "supported"
+            },
             {
               "file": "docs/ARCHITECTURE.md",
               "name": "architecture",
@@ -426,13 +846,129 @@
           "title": "World",
           "pages": [
             {
-              "file": "docs/guides/open-water-pro.md",
-              "name": "open-water",
-              "title": "Open water",
-              "text": "Waves that break on a shore, and boats in them.",
+              "file": "docs/roadmap/buildings.md",
+              "name": "buildings",
+              "title": "Buildings from rules",
+              "text": "Shops, cottages, garages and towers from a few numbers, in one draw a street.",
               "kind": "how-to",
               "reader": "code",
-              "status": "waiting"
+              "live": [
+                "buildings"
+              ],
+              "status": "experimental"
+            },
+            {
+              "file": "docs/roadmap/open-water.md",
+              "name": "open-water",
+              "title": "Open water",
+              "text": "Swell, waves on a beach, a wake, and a camera that goes under.",
+              "kind": "how-to",
+              "reader": "code",
+              "live": [
+                "open-water"
+              ],
+              "status": "experimental"
+            },
+            {
+              "file": "docs/roadmap/ground-tracks.md",
+              "name": "ground-tracks",
+              "title": "Ground that remembers",
+              "text": "Tire tracks and footprints with depth, in snow, sand, mud and grass.",
+              "kind": "how-to",
+              "reader": "code",
+              "live": [
+                "ground-tracks"
+              ],
+              "status": "experimental"
+            },
+            {
+              "file": "docs/roadmap/flocks.md",
+              "name": "flocks",
+              "title": "Flocks",
+              "text": "Thousands of birds that turn as one, or a shoal of fish, and what they flee from.",
+              "kind": "how-to",
+              "reader": "code",
+              "live": [
+                "flocks"
+              ],
+              "status": "experimental"
+            },
+            {
+              "file": "docs/roadmap/liquids.md",
+              "name": "liquids",
+              "title": "Liquids to play with",
+              "text": "Water, honey, slime, snow and sand in a tank, to stir, tilt and drop things into.",
+              "kind": "how-to",
+              "reader": "code",
+              "live": [
+                "liquids"
+              ],
+              "status": "experimental"
+            },
+            {
+              "file": "docs/roadmap/scans.md",
+              "name": "scans",
+              "title": "Scans as places",
+              "text": "Open a scan made of splats, stand things in it and find its floor.",
+              "kind": "how-to",
+              "reader": "code",
+              "live": [
+                "scans"
+              ],
+              "status": "experimental"
+            },
+            {
+              "file": "docs/roadmap/planet.md",
+              "name": "planet",
+              "title": "From the street to space",
+              "text": "A whole planet to stand on and fly away from, from one set of formulas.",
+              "kind": "explanation",
+              "reader": "code",
+              "live": [
+                "planet"
+              ],
+              "status": "experimental"
+            }
+          ]
+        },
+        {
+          "title": "Light and looks",
+          "pages": [
+            {
+              "file": "docs/roadmap/lens-light.md",
+              "name": "lens-light",
+              "title": "Light in the lens",
+              "text": "Flares, glare, halos round lamps in mist, and a rainbow.",
+              "kind": "how-to",
+              "reader": "code",
+              "live": [
+                "lens-light"
+              ],
+              "status": "supported"
+            },
+            {
+              "file": "docs/roadmap/fur.md",
+              "name": "fur",
+              "title": "Fur",
+              "text": "A coat on a moving animal: comb it, brush it, wet it, and what it draws.",
+              "kind": "how-to",
+              "reader": "code",
+              "live": [
+                "fur"
+              ],
+              "status": "experimental"
+            },
+            {
+              "file": "docs/roadmap/baked-light.md",
+              "name": "baked-light",
+              "title": "Baked light",
+              "text": "Light that bounces, worked out once and kept in a file, for garages, rooms and tunnels.",
+              "kind": "how-to",
+              "reader": "code",
+              "live": [
+                "baked-light"
+              ],
+              "status": "experimental"
             }
           ]
         },
@@ -450,12 +986,36 @@
                 "animation"
               ],
               "status": "experimental"
+            },
+            {
+              "file": "docs/roadmap/faces.md",
+              "name": "faces",
+              "title": "Lively faces",
+              "text": "People who blink, look at things, speak and have a mood.",
+              "kind": "how-to",
+              "reader": "code",
+              "live": [
+                "faces"
+              ],
+              "status": "experimental"
             }
           ]
         },
         {
           "title": "Physics and AI",
           "pages": [
+            {
+              "file": "docs/guides/walls-rays-triggers.md",
+              "name": "walls-rays-triggers",
+              "title": "Walls, rays and triggers",
+              "text": "What stops you, what a ray hits, who is near, and a door that opens when you step on a plate.",
+              "kind": "how-to",
+              "reader": "code",
+              "live": [
+                "courtyard"
+              ],
+              "status": "supported"
+            },
             {
               "file": "docs/roadmap/physics-world.md",
               "name": "rigid-bodies",
@@ -519,6 +1079,22 @@
       "text": "Studio runs in the browser and keeps your work on your device.",
       "groups": [
         {
+          "pages": [
+            {
+              "file": "docs/studio/which-editor.md",
+              "name": "which-editor",
+              "title": "Which editor changes what",
+              "text": "Look up a building, a car, a song or an arena, and see where to change it.",
+              "kind": "reference",
+              "reader": "studio",
+              "live": [
+                "studio"
+              ],
+              "studio": "studio"
+            }
+          ]
+        },
+        {
           "title": "Projects and scenes",
           "pages": [
             {
@@ -572,6 +1148,17 @@
               "studio": "studio"
             },
             {
+              "file": "docs/roadmap/studio-behaviors.md",
+              "name": "behaviors",
+              "title": "TypeScript behaviors",
+              "text": "A lift, a gate with a key, and every word a script in Studio may use.",
+              "kind": "how-to",
+              "reader": "studio",
+              "live": [
+                "studio"
+              ]
+            },
+            {
               "file": "docs/roadmap/studio-trees.md",
               "name": "trees",
               "title": "Trees",
@@ -583,6 +1170,17 @@
               ],
               "studio": "tree-editor",
               "status": "experimental"
+            },
+            {
+              "file": "docs/roadmap/studio-town-play.md",
+              "name": "studio-town",
+              "title": "Walk, drive and publish a town",
+              "text": "A town with houses along its roads: get into a car, and take it along as a web page.",
+              "kind": "how-to",
+              "reader": "studio",
+              "live": [
+                "studio-worlds"
+              ]
             }
           ]
         },
@@ -687,8 +1285,49 @@
     {
       "id": "games",
       "title": "Change a game",
-      "text": "These pages work inside the engine's repository. Each names the folder it is about.",
+      "text": "Towns, arenas and missions are made in the browser. The other pages work inside the engine's repository, and each names the folder it is about.",
       "groups": [
+        {
+          "title": "Towns and arenas",
+          "pages": [
+            {
+              "file": "docs/games/make-a-town.md",
+              "name": "make-a-town",
+              "title": "Make a town of your own",
+              "text": "From an empty sheet to a town with a job and a race that you drive yourself.",
+              "kind": "how-to",
+              "reader": "games",
+              "live": [
+                "curbside-studio"
+              ],
+              "studio": "curbside-studio"
+            },
+            {
+              "file": "docs/games/change-a-town.md",
+              "name": "change-a-town",
+              "title": "Change a Curbside town",
+              "text": "Change a building, props and the start, drive it, and put the town in the game.",
+              "kind": "how-to",
+              "reader": "games",
+              "live": [
+                "curbside-studio"
+              ],
+              "studio": "curbside-studio"
+            },
+            {
+              "file": "docs/games/make-an-arena.md",
+              "name": "make-an-arena",
+              "title": "Make a TETHER arena",
+              "text": "Draw an arena, let bots play it, join in, and send it to a friend.",
+              "kind": "how-to",
+              "reader": "games",
+              "live": [
+                "tether-editor"
+              ],
+              "studio": "tether-editor"
+            }
+          ]
+        },
         {
           "title": "Curbside",
           "pages": [
@@ -826,6 +1465,15 @@
       "groups": [
         {
           "pages": [
+            {
+              "file": "docs/reference/import-paths.md",
+              "name": "import-paths",
+              "title": "Import paths and what is promised",
+              "text": "Where each name lives, and which of them will still be there in the next version.",
+              "kind": "reference",
+              "reader": "code",
+              "status": "supported"
+            },
             {
               "file": "docs/roadmap/support.md",
               "name": "checks",

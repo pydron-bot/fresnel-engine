@@ -14,6 +14,7 @@ import {
   type FloaterKind,
   type LiquidMaterialId,
 } from './types';
+import { moveFloater, type LatePush } from './latePush';
 
 function hash01(i: number): number {
   let x = (Math.imul(i ^ 0x9e3779b9, 0x85ebca6b) >>> 0);
@@ -286,7 +287,10 @@ export class CpuLiquidSolver {
     const gX = Math.sin(this.tiltX) * gMag;
     const gZ = Math.sin(this.tiltZ) * gMag;
     const gY = -Math.cos(Math.max(Math.abs(this.tiltX), Math.abs(this.tiltZ))) * gMag;
-    const fForces = this.floaters.map(() => [0, 0, 0]);
+    // What the liquid does to each object, in full cells like the WebGPU version: here it is known at once.
+    const pushes: LatePush[] = this.floaters.map(({ y, vx, vy, vz }) => ({ fx: 0, fy: 0, fz: 0, gx: 0, gy: 0, gz: 0, gxy: 0, gxz: 0, gyz: 0, wet: 0, y, vx, vy, vz }));
+    const shells = this.floaters.map(() => 0);
+    const full = (3 * this.count * this.massPerParticle) / (nx * ny * nz);
     const bound = 2;
 
     for (let kz = 0; kz < nz; kz++) {
@@ -296,9 +300,17 @@ export class CpuLiquidSolver {
         const row = (kz * ny + ky) * nx;
         for (let kx = 0; kx < nx; kx++) {
           const ci = row + kx;
-          const m = gm[ci];
-          if (m <= 1e-6) continue;
+          const m = gm[ci], fill = m / full;
           const wx = oX + kx * dx;
+          // How much of the shell around each object is wet: dry nodes count too. The outermost nodes never fill up.
+          if (kx > 0 && kx + 1 < nx && ky > 0 && ky + 1 < ny && kz > 0 && kz + 1 < nz) {
+            for (let fi = 0; fi < this.floaters.length; fi++) {
+              const b = this.floaters[fi];
+              const gap = Math.hypot(wx - b.x, wy - b.y, wz - b.z) - b.radius;
+              if (gap > -dx && gap < dx * 0.8) { pushes[fi].wet += Math.min(1, fill); shells[fi]++; }
+            }
+          }
+          if (m <= 1e-6) continue;
           let nvx = gpx[ci] / m + gX * dt;
           let nvy = gpy[ci] / m + gY * dt;
           let nvz = gpz[ci] / m + gZ * dt;
@@ -330,9 +342,10 @@ export class CpuLiquidSolver {
                 nvx += nxR * push;
                 nvy += nyR * push;
                 nvz += nzR * push;
-                fForces[fi][0] -= nxR * push * m * 0.0025;
-                fForces[fi][1] -= nyR * push * m * 0.0025;
-                fForces[fi][2] -= nzR * push * m * 0.0025;
+                const p = pushes[fi], part = Math.min(fill, 2);
+                p.fx -= nxR * push * part; p.fy -= nyR * push * part; p.fz -= nzR * push * part;
+                p.gx += nxR * nxR * 0.85 * part; p.gy += nyR * nyR * 0.85 * part; p.gz += nzR * nzR * 0.85 * part;
+                p.gxy += nxR * nyR * 0.85 * part; p.gxz += nxR * nzR * 0.85 * part; p.gyz += nyR * nzR * 0.85 * part;
               }
             }
           }
@@ -450,36 +463,11 @@ export class CpuLiquidSolver {
       this.px[i] = nxP; this.py[i] = nyP; this.pz[i] = nzP;
     }
 
-    // 4. Integrate floating/sinking objects (Archimedes buoyancy from local fluid height/mass + wall bounce!)
+    // 4. Integrate floating/sinking objects (as deep as their density says + wall bounce!)
     for (let fi = 0; fi < this.floaters.length; fi++) {
       const b = this.floaters[fi];
-      // Estimate local submerged fraction from surrounding grid mass
-      const cx = Math.max(0, Math.min(nx - 1, Math.floor((b.x - oX) * invDx)));
-      const cy = Math.max(0, Math.min(ny - 1, Math.floor((b.y - oY) * invDx)));
-      const cz = Math.max(0, Math.min(nz - 1, Math.floor((b.z - oZ) * invDx)));
-      let subM = 0;
-      for (let dz = -1; dz <= 1; dz++) {
-        for (let dy = -1; dy <= 1; dy++) {
-          for (let dxI = -1; dxI <= 1; dxI++) {
-            const ix = cx + dxI, iy = cy + dy, iz = cz + dz;
-            if (ix >= 0 && ix < nx && iy >= 0 && iy < ny && iz >= 0 && iz < nz) {
-              subM += gm[(iz * ny + iy) * nx + ix];
-            }
-          }
-        }
-      }
-      const subFrac = Math.min(1, subM / 18);
-      const buoyAccel = subFrac * (mat.density / b.density) * gMag;
-      b.vx += (gX + fForces[fi][0] / b.mass) * dt;
-      b.vy += (gY + buoyAccel + fForces[fi][1] / b.mass) * dt;
-      b.vz += (gZ + fForces[fi][2] / b.mass) * dt;
-      const drag = Math.exp(-dt * (0.4 + subFrac * (2.6 + mat.viscosity * 6)));
-      b.vx *= drag; b.vy *= drag; b.vz *= drag;
-      b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt;
-      b.ry += b.vry * dt; b.vrx += b.vz * dt * 1.4; b.vrz -= b.vx * dt * 1.4;
-      b.vrx *= drag; b.vry *= drag; b.vrz *= drag;
-      b.rx = Math.max(-0.5, Math.min(0.5, b.rx * 0.96 + b.vrx * dt));
-      b.rz = Math.max(-0.5, Math.min(0.5, b.rz * 0.96 + b.vrz * dt));
+      if (shells[fi] > 0) pushes[fi].wet /= shells[fi];
+      moveFloater(b, pushes[fi], mat, this.tiltX, this.tiltZ, dx ** 3, dt);
 
       const r = b.radius;
       if (b.x < -BASIN_DIMS.halfW + r) { b.x = -BASIN_DIMS.halfW + r; b.vx = Math.abs(b.vx) * 0.35; }

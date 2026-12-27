@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 640" font-family="system-ui, sans-serif" font-size="14">
+  <style>
+    .sp-box { fill: var(--panel, #f3f6f8); stroke: var(--edge, #8fa3af); stroke-width: 1 }
+    .sp-main { fill: var(--lit, #e1f3ef); stroke: var(--link, #0a6b60) }
+    .sp-title { fill: var(--text, #17232c); stroke: none; font-weight: 650; font-size: 15px }
+    .sp-text { fill: var(--quiet, #536673); stroke: none }
+    .sp-line { fill: none; stroke: var(--link, #0a8a7a); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round }
+    .sp-rail { stroke: var(--edge, #8fa3af); stroke-width: 2 }
+    .sp-dot { fill: var(--link, #0a8a7a); stroke: none }
+    .sp-ring { fill: var(--panel, #f3f6f8); stroke: var(--link, #0a8a7a); stroke-width: 2.5 }
+  </style>
+  <rect class="sp-box" x="1" y="1" width="358" height="236" rx="9" />
+  <text class="sp-title" x="16" y="27">Steps: one every 1/60 second</text>
+  <path class="sp-rail" d="M20 60H340" />
+  <circle class="sp-dot" cx="40" cy="60" r="7" />
+  <circle class="sp-dot" cx="110" cy="60" r="7" />
+  <circle class="sp-dot" cx="180" cy="60" r="7" />
+  <circle class="sp-dot" cx="250" cy="60" r="7" />
+  <circle class="sp-dot" cx="320" cy="60" r="7" />
+  <text class="sp-text" x="110" y="42" text-anchor="middle">3</text>
+  <text class="sp-text" x="180" y="42" text-anchor="middle">4</text>
+  <text class="sp-text" x="250" y="42" text-anchor="middle">5</text>
+  <path class="sp-line" d="M215 114C205 86 165 104 147 72m0 10-1-11 10 4" />
+  <path class="sp-rail" d="M20 124H340" />
+  <rect class="sp-ring" x="56" y="115" width="22" height="18" rx="4" />
+  <rect class="sp-ring" x="204" y="115" width="22" height="18" rx="4" />
+  <rect class="sp-ring" x="286" y="115" width="22" height="18" rx="4" />
+  <text class="sp-title" x="16" y="160">Pictures: when the screen wants one</text>
+  <text class="sp-text" x="16" y="184">The middle picture comes half a step after</text>
+  <text class="sp-text" x="16" y="203">step 4, so alpha is 0.5. It shows the place</text>
+  <text class="sp-text" x="16" y="222">halfway from step 3 to step 4.</text>
+  <path class="sp-line" d="M180 242v20m-6-7 6 7 6-7" />
+  <rect class="sp-box sp-main" x="1" y="268" width="358" height="146" rx="9" />
+  <text class="sp-title" x="16" y="294">What you do for a picture</text>
+  <text class="sp-text" x="16" y="318">1. Read keys, mouse and touch</text>
+  <text class="sp-text" x="16" y="339">2. Put things between their last two steps</text>
+  <text class="sp-text" x="16" y="360">3. Move the camera</text>
+  <text class="sp-text" x="16" y="381">4. Update sky, wind and particles</text>
+  <text class="sp-text" x="16" y="402">5. Call pipeline.render(dt)</text>
+  <path class="sp-line" d="M180 419v20m-6-7 6 7 6-7" />
+  <rect class="sp-box" x="1" y="445" width="358" height="193" rx="9" />
+  <text class="sp-title" x="16" y="471">What the pipeline does then</text>
+  <text class="sp-text" x="16" y="495">1. Shadows, seen from the sun or the moon</text>
+  <text class="sp-text" x="16" y="516">2. High and Ultra: depth and normals</text>
+  <text class="sp-text" x="16" y="537">3. The scene, with light brighter than white</text>
+  <text class="sp-text" x="16" y="558">4. Shade in corners, fog, clouds, sunrays</text>
+  <text class="sp-text" x="16" y="579">5. Blur and bloom</text>
+  <text class="sp-text" x="16" y="600">6. Colors a screen can show, smooth edges</text>
+  <text class="sp-text" x="16" y="621">7. Your own effects, then the canvas</text>
+</svg>

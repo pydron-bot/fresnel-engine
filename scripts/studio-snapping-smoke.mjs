@@ -10,7 +10,7 @@ if (proof) mkdirSync(proof, { recursive: true });
 const repo = fileURLToPath(new URL('../', import.meta.url));
 const server = await createServer({
   root: repo + 'tools/editor',
-  configFile: false,
+  configFile: repo + 'tools/editor/vite.config.ts',
   logLevel: 'error',
   server: { hmr: false, host: '127.0.0.1', port: 0, fs: { allow: [repo] } },
 });

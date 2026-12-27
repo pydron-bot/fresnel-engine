@@ -328,7 +328,7 @@ wind.triggerGust(x, z);`,
   {
     slug: 'buildings',
     title: 'Buildings from rules',
-    summary: 'Nine kinds of building, from a thatched cottage to glass towers, each made from a handful of numbers. Fly past a whole harbour town at dusk, then roll another one.',
+    summary: 'Nine kinds of building, from a thatched cottage to glass towers, each made from a handful of numbers. Fly past a whole harbor town at dusk, then roll another one.',
     area: 'Weather & World', layer: 'experimental', icon: '🏙️', tint: 'linear-gradient(145deg,#1c2551,#c8705e)',
     about: [
       'A building is a few numbers: width, depth, floors, windows, a seed. The rules place doors, windows, balconies, signs and roofs, and the same numbers always give the same building.',
@@ -391,7 +391,7 @@ ground.update(dt, player.x, player.z, { wetness: 0, snowRate: 0.1, waveFrontZ: 0
   {
     slug: 'lens-light',
     title: 'Light in the lens',
-    summary: 'A harbour road from sunset to a rainbow: lens flares, a lighthouse beam, halos round lamps in mist, headlights in the rain.',
+    summary: 'A harbor road from sunset to a rainbow: lens flares, a lighthouse beam, halos round lamps in mist, headlights in the rain.',
     area: 'Lighting', layer: 'experimental', icon: '🌅', tint: 'linear-gradient(145deg,#1d2145,#e08a4e)',
     about: [
       'Bright light does things to a camera and to the air. Sun, lamps and headlights throw flares and reflections inside the lens, and hide behind whatever stands in front of them. In mist and rain every lamp gets a halo.',
@@ -702,10 +702,10 @@ world.pose(crate, mesh.position, mesh.quaternion);`,
       'The planet has half the radius of the Earth, so the horizon bends sooner. Mountains, clouds and air are as high as on the Earth.',
     ],
     cost: [
-      ['Draws', 'at most 21 a frame, all passes together'],
-      ['Triangles', 'at most 162,000 on a phone, about 665,000 on high'],
-      ['Sent to the GPU', 'up to 36 KB a frame on a phone, 46 KB on high; nothing for new ground'],
-      ['Memory', 'about 120 MB of pictures on a phone, 230 MB on high at 1440 x 900'],
+      ['Draws', 'at most 23 a frame on a phone, 25 on high, all passes together'],
+      ['Triangles', 'at most 130,000 on a phone, 577,000 on high'],
+      ['Sent to the GPU', 'up to 44 KB a frame on a phone, 61 KB on high; nothing for new ground'],
+      ['Memory', 'about 105 MB of pictures on a phone, 205 MB on high at 1440 x 900'],
       ['Not measured', 'frame rates on a real phone or computer: so far only a software renderer has drawn it'],
       ['Backends', 'WebGPU and WebGL 2 from the same code'],
     ],
@@ -758,6 +758,35 @@ splats.update(camera);
 car.position.y = ground.heightAt(car.position.x, car.position.z);`,
     docs: [{ label: 'Scans: formats, limits and open points', href: GH + 'docs/roadmap/scans.md' }],
     keywords: ['scan', 'splat', 'gaussian', 'photogrammetry', 'ply', 'spz', 'photo'],
+  },
+  {
+    slug: 'faces',
+    title: 'Lively faces',
+    summary: 'People who blink, look with their eyes before they turn their head, open their mouth when they speak, and have a mood.',
+    area: 'Physics & Characters',
+    layer: 'experimental',
+    icon: '🙂',
+    tint: 'linear-gradient(135deg,#d99a72,#3c5a72)',
+    about: [
+      'The head is one surface with real slits for the eyes and the mouth, worked out from numbers. Each thing it can do is the difference between two such heads, so any of them can be mixed.',
+      'The <b>eyes</b> are there first, in a twentieth of a second; the head follows. The <b>mouth</b> opens with the loudness of what is heard. Lips are not read.',
+      'In the <b>crowd</b> of 40, the four nearest have such a face. Walk along them and it goes over to whoever is nearest then.',
+    ],
+    cost: [
+      ['Draws', '1 for all the faces of a game together, 1 more in the shadow map'],
+      ['Faces', 'The player and the four people nearest within 12 m; everybody else is drawn as before'],
+      ['Memory', 'One face for everybody: 5,000 triangles and 1.4 MB of shapes'],
+      ['Backends', 'WebGPU and WebGL 2'],
+    ],
+    snippet: `const people = new CharacterBodies(scene, 'assets', {
+  bodies: ['clerk', 'guard'], lod: { distance: 14, split: true },
+  faces: { count: 4, distance: 12 },
+});
+guard.face.mood = 'angry';
+guard.face.look(player.position);
+guard.face.loudness = meter.read();   // new SpeechMeter(voice)
+people.flushAll(undefined, undefined, camera.position, undefined, dt);`,
+    keywords: ['face', 'expression', 'emotion', 'mood', 'blink', 'eyes', 'gaze', 'speech', 'mouth', 'crowd', 'people'],
   },
   {
     slug: 'flocks',
@@ -896,6 +925,7 @@ if (hit) fur.brush(hit.point, moved, { radius: 0.03 });`,
 // every frame:
 Object.assign(kit.ear, { x, y, z, dirX, dirZ, vx, vz });
 kit.step(audioContext, output, dt);
+// car: a VehicleState. A VehicleActor has position, yaw and speed.
 kit.loop('siren-1', 'siren', { x: car.x, z: car.z, vx: car.vx, vz: car.vz });
 kit.space?.room(0.2 * kit.space.enclosed);`,
     docs: [{ label: 'Guide: 3D sound', href: GH + 'docs/GUIDE.md#3d-sound' }],
@@ -973,6 +1003,37 @@ liquids.dropFloater('duck');
 liquids.stepAndRender(seconds);`,
     docs: [{ label: 'How to use it, what it costs, and its limits', href: GH + 'docs/roadmap/liquids.md' }],
     keywords: ['liquids', 'fluid', 'water', 'honey', 'slime', 'snow', 'sand', 'mpm', 'mls-mpm', 'webgpu', 'compute', 'caustics'],
+  },
+  {
+    slug: 'baked-light',
+    title: 'Baked light',
+    summary: 'Light that bounces, worked out once and kept in a file: a parking garage and a room at noon, dusk, night and in a blackout.',
+    area: 'Lighting',
+    layer: 'core',
+    icon: '💡',
+    tint: 'linear-gradient(135deg,#2a3a60,#6e4326)',
+    about: [
+      'Walls and floors read a lightmap. The car, the people and small things read a grid of probes, so they are lit like the place they stand in and take the colour of a wall beside them.',
+      'Sky, noon sun, dusk sun and lamps are kept apart and multiplied by live colours, so the hour can change and a blackout puts the lamps out.',
+      'A room keeps its light to itself: it comes out through the door and the window, not through the walls.',
+      'Switch it off to see the same lamps as ordinary point lights without shadows, under a flat sky light. Experimental: the names and the file may still change.',
+    ],
+    cost: [
+      ['The file, garage and room', '519 KB, 112 KB with brotli'],
+      ['Graphics memory', '0.5 MB'],
+      ['Walls and floors', '1 texture read a pixel'],
+      ['Everything lit by probes', '16 texture reads a pixel'],
+      ['Draw calls of its own', '0'],
+    ],
+    snippet: `const baked = gpu.decodeFblt(new Uint8Array(await (await fetch('garage.fblt')).arrayBuffer()));
+const light = gpu.createBakedLightUniforms();
+gpu.applyBakedLightEmissive(wall, gpu.createBakedAtlasTexture(baked), 0xccc4b8, light);
+const [grid] = baked.probeGrids;
+gpu.applyBakedProbeLight(car, gpu.createBakedProbeTexture(grid), grid, light, 0xf0f2f4);
+// as the hour changes:
+light.uLampColor.value.set(0xffcb7b).multiplyScalar(night);`,
+    docs: [{ label: 'How to use it, what it costs, and its limits', href: GH + 'docs/roadmap/baked-light.md' }],
+    keywords: ['baked', 'lightmap', 'gi', 'global illumination', 'probes', 'garage', 'room', 'interior', 'blackout', 'bounce'],
   },
 ];
 

@@ -255,13 +255,14 @@ export function skyUv(dir: N, s: SkyView): N {
   const len: N = max(length(flat).mul(length(side)), 1e-6), across = dot(flat, side).div(len), over = (length(cross(flat, side)) as N).div(len);
   const u: N = sqrt(clamp(atan(over, across).div(Math.PI), 0, 1));
   const within = sqrt(clamp(atan(m, length(flat)).add(s.dip).div(s.dip.add(Math.PI / 2)), 0, 1));
-  const edge = sqrt(clamp(length(cross(dir, s.up)).mul(s.alt.add(GROUND_KM)).sub(GROUND_KM).div(AIR_KM), 0, 1));
+  // From above the air: how high over the ground a ray passes; one that leads away from it meets none.
+  const edge = (select as N)(m.greaterThan(0), 1, sqrt(clamp(length(cross(dir, s.up)).mul(s.alt.add(GROUND_KM)).sub(GROUND_KM).div(AIR_KM), 0, 1)));
   return vec2(u.mul(1 - 1 / SKY_W).add(0.5 / SKY_W), (select(s.out.greaterThan(0.5), edge, within) as N).mul(1 - 1 / SKY_H).add(0.5 / SKY_H));
 }
 export const SKY_W = 192, SKY_H = 128;
 
-/** The sky picture itself: all of the sky as seen from the camera, `uv` across it. */
-export function skyPicture(uv: N, s: SkyView, air: AirNodes, steps: number): N {
+/** The sky picture itself: all of the sky as seen from the camera, `uv` across it. `more` adds light by the cosine from straight up. */
+export function skyPicture(uv: N, s: SkyView, air: AirNodes, steps: number, more: (mu: N) => N): N {
   return Fn(() => {
     const x = clamp(uv.x.sub(0.5 / SKY_W).div(1 - 1 / SKY_W), 0, 1), y = clamp(uv.y.sub(0.5 / SKY_H).div(1 - 1 / SKY_H), 0, 1).toVar();
     const turn = x.mul(x).mul(Math.PI).toVar(), muSun = dot(s.sun, s.up).toVar(), flatSun = sqrt(max(float(1).sub(muSun.mul(muSun)), 0));
@@ -281,7 +282,7 @@ export function skyPicture(uv: N, s: SkyView, air: AirNodes, steps: number): N {
       to.assign(sqrt(max(b.mul(b).add(float(AIR_KM).sub(s.alt).mul(s.alt.add(2 * GROUND_KM + AIR_KM))), 0)).sub(b));
     });
     const nu = clamp(flat.mul(flatSun).mul(turn.cos()).add(mu.mul(muSun)), -1, 1);
-    return air.along(s.alt, mu, muSun, nu, from, to, steps, s.out.mul(0.5)).light;
+    return air.along(s.alt, mu, muSun, nu, from, to, steps, s.out.mul(0.5)).light.add(more(mu));
   })();
 }
 

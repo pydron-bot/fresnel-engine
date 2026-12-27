@@ -4,16 +4,18 @@
  *
  *   forward goes where the camera looks · trees, the hut and the world's edge stop you · a beacon counts · win, lose, play again ·
  *   the car drives · sound runs after Start · touch works at 390x844 and 844x390 · a whole round can be driven before
- *   dark, within the phone budget · nothing in the console
+ *   dark, within the phone budget · nothing in the console · with the files of `online/`, as the last lesson adds them, it
+ *   is a whole app and starts without a network
  *
  *   npm run build && npm run test:first-game
  *   --backend=webgl|webgpu (default both)   --step=3 (default all)   --out=<dir> keeps pictures
  */
 import assert from 'node:assert/strict';
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { extname, join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { STEPS, writeProject } from '../first-game.mjs';
 import { launchGpuBrowser } from '../headless-gpu.mjs';
 import { npm } from '../packed-game.mjs';
@@ -58,11 +60,12 @@ function build() {
   say(`built ${wanted.length} steps`);
 }
 
-const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.glb': 'model/gltf-binary' };
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.glb': 'model/gltf-binary', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
 const server = createServer((req, res) => {
   const path = decodeURIComponent(new URL(req.url, 'http://localhost').pathname).replace(/\/$/, '/index.html');
   try {
-    res.writeHead(200, { 'content-type': TYPES[extname(path)] ?? 'application/octet-stream' }).end(readFileSync(join(work, 'site', path)));
+    const file = readFileSync(join(work, 'site', path));
+    res.writeHead(200, { 'content-type': TYPES[extname(path)] ?? 'application/octet-stream' }).end(file);
   } catch {
     res.writeHead(404).end();
   }
@@ -366,6 +369,37 @@ async function onAPhone(browser, url, step, backend, width, height) {
   say(`${name}: title, sound, stick, look and Car work by touch`);
 }
 
+/** The last lesson: the three files of `online/`, one line in main.ts, `npm run build`, and then no network. */
+async function online(browser, url) {
+  cpSync(join(project, 'online/vite.config.ts'), join(project, 'vite.config.ts'));
+  cpSync(join(project, 'online/app.json'), join(project, 'app.json'));
+  cpSync(join(project, 'online/offline.ts'), join(project, 'src/offline.ts'));
+  const main = readFileSync(join(project, 'steps', STEPS.at(-1)), 'utf8');
+  writeFileSync(join(project, 'src/main.ts'), main.replace(/^import /m, "import './offline';\nimport "));
+  npm(project, 'run', 'build');
+  const dist = join(project, 'dist');
+  const { manifestProblems } = await import(pathToFileURL(join(project, 'node_modules/fresnel-engine/dist/vite/index.js')).href);
+  const manifest = JSON.parse(readFileSync(join(dist, 'manifest.webmanifest'), 'utf8'));
+  assert.deepEqual(manifestProblems(manifest, (path) => (existsSync(join(dist, path)) ? readFileSync(join(dist, path)) : null)), []);
+  cpSync(dist, join(work, 'site/play/online'), { recursive: true });
+
+  const context = await browser.newContext({ viewport: { width: 844, height: 390 } });
+  const page = await context.newPage();
+  page.setDefaultTimeout(300_000);
+  page.on('pageerror', (e) => errors.push(e.message));
+  const title = () => page.waitForFunction(() => document.getElementById('title').textContent === 'Night Round');
+  await page.goto(`${url}/play/online/?tier=phone&backend=webgl`);
+  await title();
+  await page.waitForFunction(() => document.documentElement.dataset.offline === 'ready');
+  await page.waitForFunction(() => /^Ready to play offline · \d+ MB$/.test(document.querySelector('#card small').textContent));
+  const says = await page.textContent('#card small');
+  await context.setOffline(true);
+  await page.reload();
+  await title();
+  await context.close();
+  say(`online: a whole app, "${says}", and it starts without a network`);
+}
+
 let browser;
 try {
   build();
@@ -397,6 +431,7 @@ try {
     }
     if (wanted.includes(STEPS.at(-1)))
       for (const [width, height] of [[390, 844], [844, 390]]) await onAPhone(browser, url, STEPS.length, backend, width, height);
+    if (wanted.includes(STEPS.at(-1)) && backend === 'webgl') await online(browser, url);
     assert.deepEqual(errors, []);
   }
   say(`the first game passed: ${wanted.length} steps on ${backends.join(' and ')}`);
