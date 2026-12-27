@@ -58,10 +58,10 @@ lab.setBackend(info.backendName);
 function here(): Flock { return place === 'lake' ? birds : fish; }
 function hunt(): void { (place === 'lake' ? falcon : shark).start(); next = 16; }
 const seats = lake.perches.slice();
-let seated = 1;
+let seated = 1, gathering = 0;
 function roost(): void {
   if (place !== 'lake') return;
-  if (birds.settling) birds.flyUp(); else {
+  if (birds.settling) { birds.flyUp(); gathering = time + 6; } else {
     seated = narrow();
     for (let i = 0; i < seats.length; i += 3) seats[i] = lake.perches[i] * seated;
     birds.settle(seats);
@@ -129,10 +129,12 @@ canvas.addEventListener('pointercancel', lift);
 
 const free = (): number => Math.max(0.3, (innerWidth - insets.left - insets.right) / innerHeight), narrow = (): number => Math.min(1, Math.max(0.45, free() / 1.6));
 function view(dt: number): void {
-  const { left, right, top, bottom } = insets, w = innerWidth, h = innerHeight, aspect = free(), { where, world: { home } } = here(), sway = calm ? 0 : time, c = camera.position;
+  const { left, right, top, bottom } = insets, w = innerWidth, h = innerHeight, aspect = free(), flock = here(), { home } = flock.world, sway = calm ? 0 : time, c = camera.position;
+  // (Sitting they are in reeds on both sides, and just up from there in no one place.)
+  const where = flock.settling || (place === 'lake' && time < gathering) ? home : flock.where;
   // The eye goes after the thick of the flock, most of the way and without haste; on a narrow screen less, or the reeds stand in the middle.
   const k = 1 - Math.exp(-dt * 0.9), yawTo = Math.atan2(-(where.x - c.x), -(where.z - c.z)), high = Math.atan2(where.y - c.y, Math.hypot(where.x - c.x, where.z - c.z)) - Math.atan2(home.y - c.y, Math.hypot(home.x - c.x, home.z - c.z));
-  turn += (Math.min(0.5, Math.max(-0.5, yawTo * Math.min(0.75, 0.35 + aspect * 0.3))) - turn) * k;
+  turn += (Math.min(0.5, Math.max(-0.5, yawTo * Math.min(0.75, 0.5 + aspect * 0.3))) - turn) * k;
   nod += (Math.min(0.15, Math.max(-0.1, high * 0.5)) - nod) * k;
   // Held upright one sees higher, not only less wide.
   camera.fov = Math.min(74, Math.max(48, (2 * Math.atan(Math.tan(0.36) / aspect) * 180) / Math.PI));
