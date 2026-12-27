@@ -2,6 +2,12 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-27 — Job 115 complete (`rev-fire` @ `411b5644` & `rev-liquids` @ `2fd72ede`, read-only)
+
+- **`rev-fire` (`411b5644`) — Not quite ready for `ultra` by default yet:** `0` errors, `0` in-play pipeline compiles (`302→302` Curbside, `93→93` feature page), and `slices` cleanly frees (`31.6 MiB → 0`) after `10 s` idle. **However:** an isolated `80 m` blast still triggers `29,696` voxels / `31.6 MiB` (`carFire` skips `VOLUME_BLAST_REACH`), `features/fire-volume` runs `24.5–27.0 ms` burning / `43 ms` blast (`max 77.8 ms`) / `56 ms` double-blast (`384k` voxels), and the blast smoke plume clips vertically on the right edge of `fv_night_blast.webp`. (`governor.level` is read-only so synthetic handover wasn't forced.)
+- **`rev-liquids` (`2fd72ede`) — Not quite ready yet:** `0` errors across all 15 WebGPU runs (`phone 2.07–2.39`, `high 5.08–9.36`, `ultra 9.50–14.22 ms`) and WebGL 2 (`high` water `errs=0`, zero pale ghost around sunken crate). `honey`/`slime`/`snow`/`sand` look great on `high`, **but** `ultra` water (`crate y=1.212`, duck launched near rim and still bouncing `y=0.527, vy=−0.871` at `t=10 s`) and `ultra` sand (`duck y=1.140, vy=+1.633`) still eject floaters.
+- **Report & proofs:** `docs/benchmarks/j115_fire_liquids.md` + `docs/benchmarks/j115_proof/`. Next: **Job 116** (`feat/planet-faster`).
+
 ## 2026-12-27 — Job 113 complete (`feat/curbside-lighter-2` @ `783b8cf2`: mipmapped fBm + 6m grass tiles)
 
 - **Shipped on `feat/curbside-lighter-2` (branched from `origin/feat/curbside-lighter` @ `24de944d`, zero shared `src/` edits, `high`/`ultra` only, `phone`/`low`/`medium` untouched):**
