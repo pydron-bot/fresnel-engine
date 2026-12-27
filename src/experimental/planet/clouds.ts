@@ -206,7 +206,8 @@ export class PlanetClouds {
   /** Share of the sun that reaches the ground at a place under the clouds. */
   shade(relM: N, unit: N): N {
     const up = max(dot(unit, this.view.sun), 0.05), reach = min(float(2.1).div(up), 30), at = relM.mul(0.001).add(this.view.sun.mul(reach)).toVar();
-    const u = normalize(this.view.up.mul(GROUND_KM).add(at)), far = length(relM).mul(this.view.pixel).mul(0.001).toVar(), w = this.sky(u, far);
+    // The weather's picture has streaks as fine as its texels, which would come out as dots: read as softly as the clouds are.
+    const u = normalize(this.view.up.mul(GROUND_KM).add(at)), far = length(relM).mul(this.view.pixel).mul(0.001).toVar(), w = this.sky(u, far.div(this.settings.scale * 0.8));
     const body = mix(this.noise(at, 1).x, 0.5, smoothstep(0.45, 1.5, far));
     const d = clamp(w.x.mul(this.amount).add(this.broken(at, far)).mul(1.25).add(body.sub(0.5).mul(1.15)).sub(0.45).mul(1.35), 0, 1);
     return exp(d.mul(-4.5)).mul(0.9).add(0.1).mul(w.z.mul(-0.3).add(1));

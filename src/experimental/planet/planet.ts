@@ -181,7 +181,7 @@ export class Planet {
     if (pictures.bare(picker.roots)) pictures.drawFirst(renderer, picker.roots, this.frame);
     // More of them while many are missing, as on a dive.
     const { pictures: few } = this.budget;
-    pictures.draw(renderer, all ? 1e4 : few + Math.min(few * 2, pictures.waiting >> 4), this.frame, all);
+    pictures.draw(renderer, all ? 1e4 : few + Math.min(few * 4, pictures.waiting >> 3), this.frame, all);
     this.surface.fill(picker, eye.x, eye.y, eye.z);
     this.standing.update(this.view.up.value, eye.altitude, eye.altitude - eye.ground, picker.planes, picker.roots, all);
     this.sky.draw(renderer);

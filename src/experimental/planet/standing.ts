@@ -621,7 +621,7 @@ export class PlanetStanding {
       const through = max(dot(normalize(vAt), view.sun), 0).pow(3).mul(0.5).add(0.1).mul(f.x), direct = mix(max(nl, 0), max(nl.mul(0.55).add(0.4), 0), f.x);
       const light: N = vSun.mul(direct.div(Math.PI).add(through.mul(vec3(0.6, 0.52, 0.2)).mul(0.42))).mul(lit).add(vSky.mul(dot(n, view.up).mul(0.35).add(0.65)).mul(f.w.mul(0.9).add(0.6))).toVar();
       light.addAssign(vec3(1, 0.62, 0.34).mul(view.town.mul(view.lamps).mul(0.12)));
-      if (ice) light.addAssign(vec3(0.3, 0.62, 0.8).mul(vSun.mul(0.09).add(vSky.mul(0.4))));
+      if (ice) light.addAssign(vec3(0.3, 0.62, 0.8).mul(vSun.mul(0.04).add(vSky.mul(0.16))));
       return vec4(albedo.mul(light).mul(vLeft).add(vLight).add(townHaze(view, far)), far.mul(0.001));
     })();
     return m;

@@ -146,7 +146,7 @@ export class GroundPictures {
     return (this.texels - 1) / (this.texels * this.across);
   }
 
-  /** Asks for the pictures the picked squares need: the wider ones first. */
+  /** Asks for the pictures the picked squares need. */
   wish(picker: SquarePicker, frame: number, dt: number): void {
     this.asking = 0;
     for (let i = 0; i < picker.count; i++) {
@@ -156,15 +156,23 @@ export class GroundPictures {
       }
       let p = s.parent;
       if (p) p.seen = frame;
-      if (p && p.slot < 0 && p.asked !== frame) this.ask(p, frame);
-      if (s.slot < 0 && s.asked !== frame) this.ask(s, frame);
-      // What stands in until then must stay.
+      // What stands in until then must stay; the coarser that looks from here, the sooner a better one is drawn. A wider
+      // square's serves four, so it goes before them.
+      const wider = p;
       while (p && p.slot < 0) p = p.parent;
       if (p) p.seen = frame;
+      const coarse = (p ? p.half : 1) / s.off;
+      if (wider && wider.slot < 0) this.ask(wider, frame, coarse * 2);
+      if (s.slot < 0) this.ask(s, frame, wider && wider.slot < 0 ? wider.half / s.off : coarse);
     }
     this.waiting = this.asking;
   }
-  private ask(s: Square, frame: number): void {
+  private ask(s: Square, frame: number, want: number): void {
+    if (s.asked === frame) {
+      s.want = Math.max(s.want, want);
+      return;
+    }
+    s.want = want;
     s.asked = frame;
     this.asked[this.asking++] = s;
   }
@@ -185,11 +193,9 @@ export class GroundPictures {
     while (most > 0 && this.asking > 0) {
       let n = 0;
       while (n < Math.min(BATCH, most) && this.asking > 0) {
-        // The widest first, and of those the one that fills most of the view.
         let best = 0;
         for (let i = 1; i < this.asking; i++) {
-          const a = this.asked[i]!, b = this.asked[best]!;
-          if (a.level < b.level || (a.level === b.level && a.want < b.want)) best = i;
+          if (this.asked[i]!.want > this.asked[best]!.want) best = i;
         }
         const s = this.asked[best]!;
         this.asked[best] = this.asked[--this.asking];
@@ -251,7 +257,7 @@ export class GroundPictures {
   /** The widest squares are always there, so that nothing is ever without a picture. */
   drawFirst(renderer: THREE.WebGPURenderer, roots: readonly Square[], frame: number): void {
     this.asking = 0;
-    for (const r of roots) this.ask(r, frame);
+    for (const r of roots) this.ask(r, frame, 1);
     this.draw(renderer, roots.length, frame, true);
   }
 

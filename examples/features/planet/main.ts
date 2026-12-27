@@ -320,6 +320,8 @@ const recovery = restoreView('planet', document.body, async (old) => {
   }
   planet.forget();
   await warm();
+  // All the pictures of the ground at once, or the sea would be a dark plain for a second.
+  draw(0, true);
   await renderer.setAnimationLoop(loop);
   return renderer;
 });

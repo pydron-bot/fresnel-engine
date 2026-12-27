@@ -57,6 +57,8 @@ export class Square {
   /** Frame a picture of it was asked for, and how much it is wanted. */
   asked = -1;
   want = 0;
+  /** From the camera to its nearest corner, about, metres. */
+  off = 1;
 
   constructor(face: number, level: number, ix: number, iy: number, parent: Square | null) {
     this.become(face, level, ix, iy, parent);
@@ -199,13 +201,13 @@ export class SquarePicker {
     if (s.level >= FIRST_LEVEL && !this.inView(s, x + s.x * lift, y + s.y * lift, z + s.z * lift)) return;
     const more = s.level < FIRST_LEVEL || (s.level < this.last && this.away(s, x, y, z) < this.range(s.level + 1));
     s.seen = frame;
+    s.off = Math.max(Math.sqrt(x * x + y * y + z * z) - s.reach, altitude - ground, 1);
     if (more) {
       const four = s.split();
       for (let i = 0; i < 4; i++) this.visit(four[i], eye, frame, horizon);
       return;
     }
     if (this.count >= this.most) return;
-    s.want = Math.sqrt(x * x + y * y + z * z) / s.reach;
     this.picked[this.count++] = s;
   }
 
