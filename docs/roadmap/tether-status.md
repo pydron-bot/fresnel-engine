@@ -2,6 +2,14 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-27 — Job 114 complete (`origin/wip/planet-land` @ `87024f3e`, Part 3: `features/flocks`)
+
+- **Re-verified `examples/features/flocks/` on `wip/planet-land` (`v9.0.0-rc.90`, `0` console/page errors, zero loading-overlay fades):**
+  - Lake: phone `1.32 ms` GPU (`10k`), high `8.56 ms` (`60k`), ultra `10.13 ms` (`100k`).
+  - Under water: phone `0.81 ms` GPU (`6k`), high `5.48 ms` (`36k`), ultra `6.29 ms` (`60k`).
+  - All 6 proofs cleanly show the enlarged falcon & shark. **Report & proofs:** `docs/benchmarks/j114_flocks.md` + `docs/benchmarks/j114_flocks_proof/`.
+- **All three Job 114 pages are pushed and cleaned.** Resuming **Job 111** (`feat/better-grass`), then **Job 113** (`feat/curbside-lighter-2`).
+
 ## 2026-12-27 — Job 114 (Part 2: `features/scans`) complete (`origin/wip/planet-land` @ `87024f3e`)
 
 - **Measured `examples/features/scans/` (`garden.spz`, `633,640` splats) on Quadro P1000 (`0` console errors, `0` in-play compiles: `28→28` High, `32→32` Ultra, `22→22` WebGL 2):**
