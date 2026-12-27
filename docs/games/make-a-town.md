@@ -73,7 +73,7 @@ In the game, open **Pause**, then **Story & Modes**, **Watch** and **Race**.
 
 The town lives in this browser only. Clear the browser's data and it is gone. **Export** saves it as one file, here `town-gull-point.json`. Keep that file.
 
-On another phone or computer, open the editor, choose **Import** and pick the file. A friend can do the same with a file you send.
+On another phone or computer, open the editor, choose **Import** and pick the file. A friend can do the same with a file you send. The editor has room for one imported town at a time, and asks before it replaces the last one.
 
 Do you have [a copy of the repository](../start/get-the-engine.md#work-in-the-repository)? Put the file in `examples/public/assets/curbside/maps/`, and this address starts the town at once:
 
