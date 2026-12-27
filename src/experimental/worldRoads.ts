@@ -39,8 +39,11 @@ export const roadStyles: Record<string, RoadStyle> = {
   Avenue: { width: 12, lanes: 4, sidewalk: 2, curb: true, rails: false, threshold: 3 },
   Ridge: { width: 6, lanes: 2, sidewalk: 0, curb: false, rails: true, threshold: 2 },
 };
+function tileAt(tiles: StudioTile[], x: number, z: number) {
+  return tiles.find((t) => Math.max(Math.abs(t.x * span - x), Math.abs(t.z * span - z)) <= span / 2);
+}
 export function roadGround(tiles: StudioTile[], x: number, z: number) {
-  const t = tiles.find((t) => Math.max(Math.abs(t.x * span - x), Math.abs(t.z * span - z)) <= span / 2);
+  const t = tileAt(tiles, x, z);
   if (!t) throw Error('Point outside the world');
   return groundAt(t.terrain, x - t.x * span, z - t.z * span);
 }
@@ -179,7 +182,12 @@ export function layoutRoads(tiles: StudioTile[], designs: RoadDesign[]) {
       throw Error('Invalid road design');
     ids.add(d.id);
     for (const p of d.points) roadGround(tiles, p.x, p.z);
-    return alignment(d);
+    const road = alignment(d);
+    for (const p of road.line) {
+      if (!tileAt(tiles, p.x, p.z))
+        throw Error('The curve leaves the world. Undo the last point and keep corners further inside.');
+    }
+    return road;
   });
   const crossings: RoadCrossing[] = [];
   roads.forEach((a, i) => roads.slice(i + 1).forEach((b) => meet(tiles, a, b, crossings)));

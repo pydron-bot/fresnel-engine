@@ -242,3 +242,14 @@ it('eases a 4 m earthwork gap for 20 m and respects separate bores', () => {
   expect(roadStation(roads[0], arm.s + arm.reach + 10).y).toBeCloseTo(-1);
   expect(layoutRoads(flat, [cross(), straight(-5)]).crossings).toHaveLength(0);
 });
+
+it('explains how to recover when only the interpolated curve leaves the tiles', () => {
+  const project = new RoadProject(tiles);
+  const points = [
+    { x: 0, y: 0, z: -48 },
+    { x: 59, y: 0, z: -30 },
+    { x: 59, y: 0, z: 40 },
+  ];
+  expect(() => project.edit((ds) => ds.push({ ...straight(), points }))).toThrow(/Undo the last point/);
+  expect(project.canUndo).toBe(false);
+});
