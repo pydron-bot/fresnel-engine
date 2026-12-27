@@ -1,5 +1,15 @@
 # Studio work log
 
+## Job 36 · music editor and proofs · feat/studio-music-complete
+
+Started at origin/main 58a9f957, the latest published main when fetched. [Music guide and six pictures](studio-music.md#try-the-instrument-controls). Search five groups of Exo Genesis music. The production Studio build emits 42 separate JSON files. Loading the editor requested none of them. Selecting Bright Works requested one. Existing drafts still use the same key. Replacing an edited draft asks first and supports undo.
+
+All 66 focused tests passed. Each song survived a round trip with every field intact. The coverage test reads the MusicDef interface. The first six seconds of each song rendered through the preview gain and compressor in Chromium at 44.1 kHz stereo. All samples were finite, the lowest RMS was 0.017514 and the highest peak was 0.399804. Free moods can vary. This measures the openings only.
+
+The production browser check passed at 390 × 844, 844 × 390 and 1360 × 920. I inspected the frames. Five pad edits while playing, undo, cancel and accept replacement, reload, export, import, clear, and mood sections passed. The existing scene playback check also passed. These are automated touch and desktop runs without a physical phone or speaker check. Wider regression runs are in progress.
+
+**Suggested release text** — Search 42 Exo Genesis tracks. Shape a free mood section by section and adjust each instrument, room and echo while listening. Clear a setting to return to its default.
+
 ## Tree review mended · wip/studio5
 
 Another review looked at the merged trees. These points are mended.
