@@ -132,6 +132,12 @@ export function towerGlass(c: Brush, r: Design, w: number, h: number, hour: numb
         c.fillStyle = '#52383580';
         c.fillRect(x + 0.12, y + s * 0.8, dx - 0.24, 0.18 * s);
       } else if (!night) {
+        const blind = sample(r.seed + i * 13, j + 801);
+        const top = y + (1 - r.glass) * s;
+        c.fillStyle = blind > 0.46 ? '#eee2bc59' : '#152b463b';
+        c.fillRect(x + 0.11, top, dx - 0.22, blind * s * r.glass * 0.57);
+        c.fillStyle = '#18345777';
+        c.fillRect(x + 0.04, y + s - 0.15, dx - 0.08, 0.15);
         c.fillStyle = '#f4ecce45';
         c.fillRect(x + 0.07, y + (1 - r.glass) * s, dx - 0.14, 0.11);
       }

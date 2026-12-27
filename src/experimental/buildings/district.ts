@@ -131,19 +131,50 @@ export function* districtSteps(sites: Lot[], hour = 13): Steps<ReturnType<typeof
     );
     const cs = Math.cos(turn),
       sn = Math.sin(turn);
+    // A directional colour and roof angle per elevation, baked once. The
+    // reflected sky line then follows the eye without a second scene pass.
+    const horizon =
+      p.recipe.kind === 'tower'
+        ? p.facades.map((_, side) => {
+            const angle = turn + (side * Math.PI) / 2,
+              nx = Math.sin(angle),
+              nz = Math.cos(angle);
+            let reach = 140,
+              height = 0,
+              tint = 0x405667;
+            for (const other of sites) {
+              const dx = other.x - x,
+                dz = other.z - z,
+                along = nx * dx + nz * dz;
+              if (along <= 0 || along >= reach || Math.abs(dx * nz - dz * nx) > other.building.width * 0.6)
+                continue;
+              reach = along;
+              height = other.building.height + (other.y ?? 0);
+              const k = other.building.recipe.kind;
+              tint = k === 'brick' || k === 'factory' ? 0x965646 : k === 'tower' ? 0x52758d : 0xb5a58a;
+            }
+            return { nx, nz, reach, height, tint };
+          })
+        : [];
     const ranges = p.levels.map((faces) => {
       const start = indices.length;
       for (const f of faces) {
         const base = positions.length / 3;
         const [l, b, r, t] = f.uv ?? [0, 0, 1, 1];
         const tile = f.tile === undefined ? undefined : walls[f.tile];
-        ink.setHex(dusk && !tile && f.color !== 0xff3526 ? tone(f.color, 0.54) : f.color);
+        const reflected = f.tile !== undefined && !f.pane ? horizon[f.tile] : undefined;
+        ink.setHex(
+          reflected ? reflected.tint : dusk && !tile && f.color !== 0xff3526 ? tone(f.color, 0.54) : f.color,
+        );
         for (const [k, [a, h, d]] of f.p.entries()) {
           positions.push(x + cs * a + sn * d, h + y, z + cs * d - sn * a);
           colors.push(ink.r, ink.g, ink.b);
           const facade = f.tile === undefined ? undefined : p.facades[f.tile];
           const brick = facade?.finish === 'brick' || facade?.finish === 'works';
-          if (f.pane) {
+          if (reflected) {
+            panes.push(reflected.nx, reflected.nz, (reflected.height - h - y) / reflected.reach, p.recipe.glass);
+            masonry.push((k === 0 || k === 3 ? l : r) * p.recipe.bays, h / p.recipe.storey, -2);
+          } else if (f.pane) {
             const [w, height] = f.pane;
             const tx = (f.p[1][0] - f.p[0][0]) / w,
               tz = (f.p[1][2] - f.p[0][2]) / w;
@@ -219,7 +250,7 @@ function finish(
     const pane = attribute<'vec4'>('pane', 'vec4');
     const delta = positionWorld.sub(cameraPosition);
     const dist = delta.length();
-    If(pane.z.greaterThan(0.01).and(dist.lessThan(28)), () => {
+    If(wall.z.equal(-1).and(dist.lessThan(28)), () => {
       const ray = delta.normalize();
       const room = interiorRoom({
         gx: wall.x.sub(0.5).mul(pane.z),
@@ -245,7 +276,24 @@ function finish(
       const depth = smoothstep(12, 28, dist).oneMinus().mul(0.68);
       surface.assign(mix(surface, room.radiance, depth));
     });
-    return surface.mul(attribute<'vec3'>('color', 'vec3'));
+    const tint = attribute<'vec3'>('color', 'vec3');
+    const result = surface.mul(tint).toVar();
+    If(wall.z.equal(-2), () => {
+      const ray = delta.normalize();
+      const variation = wall.x.floor().mul(0.337).add(wall.y.floor().mul(0.749)).fract();
+      const cosine = dot(ray, vec3(pane.x, 0, pane.y))
+        .abs()
+        .max(0.14);
+      const slope = ray.y.div(cosine).sub(pane.z).add(variation.sub(0.5).mul(0.06));
+      const sky = dusk ? vec3(0.14, 0.15, 0.29) : vec3(0.53, 0.79, 0.96);
+      const reflected = mix(tint.mul(dusk ? 0.12 : 0.56), sky, smoothstep(-0.08, 0.12, slope));
+      const weight = cosine.oneMinus().mul(0.36).add(0.21).add(variation.mul(0.12));
+      const glass = smoothstep(0.02, 0.08, pane.w.sub(wall.y.fract())).mul(
+        smoothstep(0.25, 0.6, paint.r).oneMinus(),
+      );
+      result.assign(mix(surface, reflected, weight.mul(glass)));
+    });
+    return result;
   })();
   const g = new T.BufferGeometry();
   const pos = new T.Float32BufferAttribute(positions, 3),
