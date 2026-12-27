@@ -1064,6 +1064,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   let palmeraBakedEnabled = true;
   let palmeraForcedBlackout = false;
   let palmeraCamLock: { x: number; y: number; z: number; tx: number; ty: number; tz: number } | null = null;
+  const j85NoGov = urlParams.get('governor') === '0';
+  if (j85NoGov) pipeline.governor.enabled = false;
   if (currentMapId === 'palmera' && urlParams.get('bakedLight') === '1') {
     const res = await fetch('../assets/baked/palmera_spans.fblt');
     if (!res.ok) throw new Error(`palmera_spans.fblt fetch failed: ${res.status}`);
@@ -7357,7 +7359,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       if (!levelChange.current(turn)) return;
       curbsidePrewarmed = null;
       // A phone's picture has a pacing of its own (`phonePacing.ts`).
-      if (host.picture.adapts) pipeline.governor.enabled = t !== 'phone';
+      if (host.picture.adapts) pipeline.governor.enabled = !j85NoGov && t !== 'phone';
       // The pipeline's own badge takes over for its background apply.
       headlights.setTier(t);
       // (A town being left, as another was picked on the map meanwhile, only hands the level on to that one.)
@@ -10394,14 +10396,14 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         const hour = clock.hour;
         const duskW = Math.max(0, 1 - Math.abs(hour - 18.4) / 2.4);
         const noonW = Math.max(0, (1 - sky.night) * Math.sin(Math.max(0, Math.min(Math.PI, ((hour - 5.5) / 13) * Math.PI))));
-        const lampScale = palmeraForcedBlackout ? 0 : Math.max(0, 1 - blackoutDark) * (sky.night > 0.25 ? 1.75 : duskW > 0.15 ? 1.1 : 0.18);
+        const lampScale = palmeraForcedBlackout ? 0 : Math.max(0, 1 - blackoutDark) * (sky.night > 0.25 ? 0.95 : duskW > 0.15 ? 0.42 : 0.0);
         palmeraBakedUniforms.uSkyColor.value.setRGB(
-          sky.skyTint.r * (sky.night > 0.3 ? 0.5 : 0.72),
-          sky.skyTint.g * (sky.night > 0.3 ? 0.55 : 0.78),
-          sky.skyTint.b * (sky.night > 0.3 ? 0.85 : 0.92),
+          sky.skyTint.r * (sky.night > 0.3 ? 0.24 : 0.30),
+          sky.skyTint.g * (sky.night > 0.3 ? 0.28 : 0.34),
+          sky.skyTint.b * (sky.night > 0.3 ? 0.44 : 0.40),
         );
-        palmeraBakedUniforms.uNoonBounceColor.value.setHex(0xffe8c6).multiplyScalar(noonW * 0.95);
-        palmeraBakedUniforms.uDuskBounceColor.value.setHex(0xff9b5a).multiplyScalar(duskW * 1.25);
+        palmeraBakedUniforms.uNoonBounceColor.value.setHex(0xffe8c6).multiplyScalar(noonW * 0.38);
+        palmeraBakedUniforms.uDuskBounceColor.value.setHex(0xff9b5a).multiplyScalar(duskW * 0.56);
         palmeraBakedUniforms.uLampColor.value.setHex(0xffca7a).multiplyScalar(lampScale);
         palmeraBakedUniforms.uBakedMix.value = palmeraBakedEnabled ? 1.0 : 0.0;
         // Sample baked 3D probes for the player car & nearby pedestrians under any of the 15 spans.
@@ -11737,6 +11739,9 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
           bakedOn: palmeraBakedEnabled,
           blackoutOn: palmeraForcedBlackout,
           hour: +clock.hour.toFixed(2),
+          gov: pipeline.governor.enabled,
+          renderScale: pipeline.governor.budget.renderScale,
+          gpuMs: pipeline.gpuTimer?.total ?? 0,
           carPos: [+car.position.x.toFixed(1), +car.position.y.toFixed(1), +car.position.z.toFixed(1)],
         };
       },

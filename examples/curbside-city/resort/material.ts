@@ -193,20 +193,34 @@ export function resortMaterial(phone: boolean, { walls = false, afloat = false, 
     c.mulAssign(float(1).sub(wet.mul(0.34)));
     smooth.assign(max(smooth, wet.mul(0.72)));
     glow.addAssign(sky.mul(wet).mul(smoothstep(0.6, 0.95, nrm.y)).mul(0.35));
-    // Job 82 Step 3: opt-in baked 3D probes covering all 15 Palmera spans (zero extra draws, zero change when OFF).
+    // Job 85: opt-in baked 3D probes covering all 15 Palmera spans (zero extra draws, zero change when OFF).
+    // - Fade smoothly strictly inside each box edge (no hard cut across tall Skyway pylons).
+    // - Skip emissive finishes (`neon`, `lamp`, `glass`, `pool`) so the blue Skyway fascia strip stays pure blue at night.
+    // - Dim diffuse albedo where baked GI applies so Curbside's own sky/hemi fill is replaced rather than doubled.
     if (palmeraBakedLight) {
+      const nonEmit = float(1).sub(clamp(is('neon').add(is('lamp')).add(is('glass')).add(is('pool')), 0, 1)).toVar();
+      const totalWt = float(0).toVar();
+      const bakedIrr = vec3(0).toVar();
       for (const { grid, tex } of palmeraBakedLight.grids) {
-        const fx = smoothstep(grid.min[0] - 8, grid.min[0] + 6, p.x).mul(smoothstep(grid.max[0] + 8, grid.max[0] - 6, p.x));
-        const fy = smoothstep(grid.min[1] - 4, grid.min[1] + 2, p.y).mul(smoothstep(grid.max[1] + 4, grid.max[1] - 2, p.y));
-        const fz = smoothstep(grid.min[2] - 8, grid.min[2] + 6, p.z).mul(smoothstep(grid.max[2] + 8, grid.max[2] - 6, p.z));
-        const wt = fx.mul(fy).mul(fz);
+        const pxFade = Math.min(20, (grid.max[0] - grid.min[0]) * 0.2);
+        const pzFade = Math.min(18, (grid.max[2] - grid.min[2]) * 0.22);
+        const pyTopFade = Math.min(5.5, (grid.max[1] - grid.min[1]) * 0.42);
+        const fx = smoothstep(grid.min[0], grid.min[0] + pxFade, p.x).mul(smoothstep(grid.max[0], grid.max[0] - pxFade, p.x));
+        const fy = smoothstep(grid.min[1] - 2.0, grid.min[1] + 0.8, p.y).mul(smoothstep(grid.max[1], grid.max[1] - pyTopFade, p.y));
+        const fz = smoothstep(grid.min[2], grid.min[2] + pzFade, p.z).mul(smoothstep(grid.max[2], grid.max[2] - pzFade, p.z));
+        const wt = fx.mul(fy).mul(fz).mul(nonEmit).toVar();
         const irr = createBakedProbeIrradianceNode(tex, grid, palmeraBakedLight.uniforms, p, nrm, {
-          normalOffset: 0.95,
+          normalOffset: 0.9,
           minSkyFloor: 0.0,
-          gain: 0.92,
+          gain: 0.82,
         });
-        glow.addAssign(irr.mul(c).mul(wt));
+        bakedIrr.addAssign(irr.mul(wt));
+        totalWt.addAssign(wt);
       }
+      const cover = clamp(totalWt, 0, 1).mul(palmeraBakedLight.uniforms.uBakedMix).toVar();
+      // Replace Curbside's own ambient/sky light where the bake covers so noon isn't brighter than before.
+      c.mulAssign(mix(float(1), mix(float(0.62), float(0.84), night), cover));
+      glow.addAssign(bakedIrr.mul(c));
     }
     return vec4(c.mul(ubCloudShade(w)), 1);
   })();
