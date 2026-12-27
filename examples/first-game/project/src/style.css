@@ -5,9 +5,13 @@ html, body {
   touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
 }
 #loading { position: fixed; z-index: -1; inset: 45% 0 auto; margin: 0; text-align: center; opacity: 0.8; }
-#hud, #hint { position: fixed; z-index: 2; left: 50%; transform: translateX(-50%); text-align: center; pointer-events: none; text-shadow: 0 1px 6px #000a; }
-#hud { top: max(14px, env(safe-area-inset-top)); font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
-#hint { top: calc(max(14px, env(safe-area-inset-top)) + 34px); width: min(90vw, 460px); opacity: 0.85; }
+#hud, #hint {
+  position: fixed; z-index: 2; left: 50%; transform: translateX(-50%); padding: 5px 16px; border-radius: 20px;
+  background: #140e2480; text-align: center; white-space: nowrap; pointer-events: none;
+}
+#hud { top: max(12px, env(safe-area-inset-top)); font-size: 19px; font-weight: 700; font-variant-numeric: tabular-nums; }
+#hint { top: calc(max(12px, env(safe-area-inset-top)) + 46px); }
+#hud:empty, #hint:empty { display: none; }
 #card {
   position: fixed; inset: 0; z-index: 20; padding: 24px; text-align: center;
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
