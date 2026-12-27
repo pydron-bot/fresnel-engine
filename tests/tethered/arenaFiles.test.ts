@@ -52,3 +52,37 @@ it.each([
 ])('rejects invalid arena fields %o', (extension) => {
   expect(() => readArena({ ...sample(), ...extension })).toThrow();
 });
+
+import { blankMap, docFromMap, buildMap } from '../../examples/tethered/src/editor/doc';
+import { EditorState } from '../../examples/tethered/src/editor/state';
+import {
+  addFixture,
+  fixtures,
+  removeFixture,
+  transform,
+  writeFixture,
+} from '../../examples/studio/arenas/fixtures';
+it.each(['vehicle', 'relay', 'shutter', 'gate'] as const)('drags, rotates, sizes and undoes %s', (kind) => {
+  const st = new EditorState(docFromMap(blankMap('custom:trial', 'Trial'), false));
+  if (kind === 'gate') st.doc.mode = 'assault';
+  st.change((d) => addFixture(d, kind, { x: 0, y: 0, z: 0 }));
+  const original = fixtures(st.doc)[0];
+  st.change((d) => writeFixture(d, original, transform(original, 'turn', { x: 0, z: -8 }, { x: 8, z: 0 })));
+  const turned = fixtures(st.doc)[0];
+  if (kind === 'gate' || kind === 'shutter') expect(turned.width).toBe(original.depth);
+  else expect(turned.yaw).toBeCloseTo(-Math.PI / 2);
+  st.change((d) => writeFixture(d, turned, transform(turned, 'size', { x: 2, z: 0 }, { x: 4, z: 2 })));
+  const sized = fixtures(st.doc)[0];
+  expect(sized.width).toBeGreaterThan(turned.width);
+  st.change((d) => writeFixture(d, sized, transform(sized, 'move', { x: 0, z: 0 }, { x: 5, z: 4 })));
+  const moved = fixtures(st.doc)[0];
+  expect(moved.x).toBe(5);
+  if (kind !== 'gate') {
+    const map = readArena(JSON.stringify(buildMap(st.doc).map));
+    expect(fixtures(docFromMap(map, false))[0].width).toBeCloseTo(moved.width);
+  }
+  st.change((d) => removeFixture(d, original));
+  expect(fixtures(st.doc)).toHaveLength(0);
+  st.undo();
+  expect(fixtures(st.doc)[0]).toEqual(moved);
+});
