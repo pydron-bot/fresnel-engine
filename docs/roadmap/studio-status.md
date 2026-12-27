@@ -1,5 +1,11 @@
 # Studio work log
 
+## Job 41 · final checks · feat/studio-town-play at e04413d6
+
+All 28 Studio scripts passed, including the first-hour walkthrough, projects, models, portability and publishing. Reviewed the 48 first-hour images. The eight unit-test shards passed with 5,687 tests and one skip. Type-check, library build, package check, Studio and site builds passed. The site build used a 4 GiB Node heap.
+
+[Controls, export and gameplay screenshots](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-town-play/docs/roadmap/studio-town-play.md) · [Drawing a town, comparison recordings and twelve original views](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-towns-2/docs/roadmap/studio-towns-2.md). Both branches are ready for review in order, Job 40 first. Job 41 includes Job 40. The open check is physical phone performance and touch feel. Software WebGPU and WebGL 2 covered the editor and the two-file game on a nested server path.
+
 ## Job 40 · final checks · feat/studio-towns-2 at 9a0c8bd8
 
 All 28 Studio scripts passed. The first run of the models script was terminated externally. I restarted there and ran the remaining scripts on the same tree. Reviewed the first-hour phone and desktop frames. Type-check, library, package, Studio and site builds passed. I used a 4 GiB Node heap for the builds.
