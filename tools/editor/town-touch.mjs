@@ -1,5 +1,5 @@
 // Run the same task against two built Studio trees. Supply --before with
-// STUDIO_BASE pointing at a checkout of 3ff183e8 after npm run build:studio.
+// STUDIO_BASE pointing at a checkout of 75256c7b after npm run build:studio.
 import { preview } from 'vite';
 import { launchGpuBrowser } from '../../scripts/headless-gpu.mjs';
 import { mkdirSync } from 'node:fs';

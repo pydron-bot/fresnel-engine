@@ -101,7 +101,7 @@ export function townPanel(
     const out = el('lotPlan').querySelector('output')!;
     try {
       const count = previewFront(el('lotPlan').querySelector('canvas')!, project, readFront());
-      out.textContent = count + ' lots · ' + road + ' → · highlighted edges build';
+      out.textContent = count + ' lots · ' + road + ' → · building side in teal';
     } catch (e) {
       out.textContent = (e as Error).message;
     }
