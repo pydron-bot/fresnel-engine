@@ -144,7 +144,7 @@ async function planetSmoke(page, _vp, errors) {
       const worst = (l) => (l.length < 50 ? null : l.map(Math.abs).sort((p, q) => p - q)[Math.floor(l.length * 0.9)]);
       return { sea: worst(sea), land: worst(land) };
     }, pose);
-    const [metres, most] = what === 'the sea' ? [off.sea, 3] : [off.land, 0.4];
+    const [metres, most] = what === 'the sea' ? [off.sea, 3] : [off.land, 0.3];
     console.log(`     ${what}: drawn within ${metres?.toFixed(2)} m of where it lies`);
     if (metres === null || metres > most) errors.push(`${what} is drawn at the wrong height: ${JSON.stringify(off)}`);
   }
