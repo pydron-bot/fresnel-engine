@@ -20,6 +20,13 @@ function usualCell({ count, scale: s }: SplatCloud): number {
   return 3 * (sizes.sort((a, b) => a - b)[sizes.length >> 1] ?? 0);
 }
 
+/** One more number stirred into a key. Merely adding up the three would give mirrored places the same one. */
+function mixed(key: number, v: number): number {
+  let h = Math.imul(key ^ v, 0x85ebca6b);
+  h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35);
+  return h ^ (h >>> 16);
+}
+
 /** Numbers of the splats that are part of something nothing shines through. Those that move in the wind never are. */
 export function solidSplats(cloud: SplatCloud, { cell = usualCell(cloud), thick = 4, most = Math.ceil(cloud.count * 0.3) }: SolidOptions = {}): Uint32Array {
   if (!(cell > 0)) return new Uint32Array(0);
@@ -27,7 +34,7 @@ export function solidSplats(cloud: SplatCloud, { cell = usualCell(cloud), thick 
   // A table of blocks by a mixed key.
   const owner = new Int32Array(slots).fill(-1), layers = new Float32Array(slots * 3), slot = new Int32Array(n), side = new Uint8Array(n), area = new Float32Array(n);
   const find = (x: number, y: number, z: number, add: boolean): number => {
-    const key = (Math.imul(x, 73856093) ^ Math.imul(y, 19349663) ^ Math.imul(z, 83492791)) | 0, own = key & 0x7fffffff;
+    const key = mixed(mixed(mixed(0x2f6e2b1, x), y), z), own = key & 0x7fffffff;
     let at = (Math.imul(key, 0x9e3779b1) >>> (32 - bits)) & mask;
     for (let k = 0; k < 24; k++, at = (at + 1) & mask) {
       if (owner[at] === own) return at;
