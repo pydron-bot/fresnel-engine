@@ -1,4 +1,5 @@
-import { layoutRoads, roadStyles, type RoadAlignment, type RoadDesign } from '../../src/experimental/worldRoads';
+import { emptyTown, planTown, type TownDocument, type TownSettings } from '../../src/experimental/town';
+import { roadStyles, type RoadAlignment, type RoadDesign } from '../../src/experimental/worldRoads';
 import type { StudioTile } from '../../src/experimental/worldTiles';
 
 export function valleyRoads(): RoadDesign[] {
@@ -34,31 +35,41 @@ export function valleyRoads(): RoadDesign[] {
 
 /** One transaction per gesture. Only source paths are stored, never graded tiles. */
 export class RoadProject {
-  private past: RoadDesign[][] = [];
-  private future: RoadDesign[][] = [];
+  private past: TownDocument[] = [];
+  private future: TownDocument[] = [];
   private next = 1;
-  designs: RoadDesign[];
-  layout: ReturnType<typeof layoutRoads>;
+  document: TownDocument;
+  plan: ReturnType<typeof planTown>;
+  get designs() {
+    return this.document.roads;
+  }
+  get layout() {
+    return this.plan.layout;
+  }
+  get town() {
+    return this.document.town;
+  }
   constructor(
     readonly source: StudioTile[],
     initial = valleyRoads(),
+    town = emptyTown(),
   ) {
-    this.designs = structuredClone(initial);
-    this.layout = layoutRoads(source, this.designs);
+    this.document = structuredClone({ roads: initial, town });
+    this.plan = planTown(this.source, this.document);
   }
   newId() {
     while (this.designs.some((d) => d.id === 'R' + this.next)) this.next++;
     return 'R' + this.next++;
   }
-  private apply(d: RoadDesign[]) {
-    const layout = layoutRoads(this.source, d);
-    this.designs = d;
-    this.layout = layout;
+  private apply(doc: TownDocument) {
+    this.plan = planTown(this.source, doc);
+    this.document = doc;
   }
-  edit(change: (copy: RoadDesign[]) => void) {
-    const before = this.designs,
+  edit(change: (copy: RoadDesign[], town: TownSettings) => void) {
+    const before = this.document,
       copy = structuredClone(before);
-    change(copy);
+    change(copy.roads, copy.town);
+    copy.town.fronts = copy.town.fronts.filter((f) => copy.roads.some((r) => r.id === f.road));
     if (JSON.stringify(before) === JSON.stringify(copy)) return;
     this.apply(copy);
     this.past.push(before);
@@ -73,13 +84,13 @@ export class RoadProject {
   }
   undo() {
     if (this.canUndo) {
-      this.future.push(this.designs);
+      this.future.push(this.document);
       this.apply(this.past.pop()!);
     }
   }
   redo() {
     if (this.canRedo) {
-      this.past.push(this.designs);
+      this.past.push(this.document);
       this.apply(this.future.pop()!);
     }
   }

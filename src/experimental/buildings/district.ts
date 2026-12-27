@@ -102,6 +102,8 @@ function atlas(
   return { walls, pictures };
 }
 export interface DistrictOptions {
+  /** Optional smaller atlas for the phone town preview. */
+  atlasSide?: 1536 | 2048 | 4096;
   /** Multiplies the painted colour: a shadow term, for example. The paint already carries the light of each side. */
   shade?: T.Node<'vec3'> | T.Node<'float'>;
 }
@@ -113,7 +115,7 @@ export function* districtSteps(
   if (!sites.length || sites.length > 60 || !Number.isFinite(hour) || hour < 0 || hour >= 24)
     throw Error('Use 1–60 lots and hour 0–23');
   const canvas = document.createElement('canvas'),
-    side = sites.length <= 4 ? 1536 : 4096;
+    side = options.atlasSide ?? (sites.length <= 4 ? 1536 : 4096);
   const across = Math.ceil(Math.sqrt(sites.length)),
     size = Math.floor((side - 8) / across / 12) * 12;
   canvas.width = canvas.height = side;

@@ -2,7 +2,6 @@ import * as T from 'three/webgpu';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GamePipeline } from '../../src/webgpu/game/gamePipeline';
 import {
-  gradeRoads,
   driveRoad,
   roadBarriers,
   roadStation,
@@ -11,7 +10,8 @@ import {
 } from '../../src/experimental/worldRoads';
 import { WorldView, forget } from './worldView';
 import { ModelCatalog } from './models';
-import { roadMesh, trialCar } from './roadMesh';
+import { townView } from './townView';
+import { roadMesh, trialCar, type SignalLamp } from './roadMesh';
 import { tunnelOpening, type RoadProject } from './roadProject';
 
 export async function roadView(viewport: HTMLElement, project: RoadProject, notify: (s: string) => void) {
@@ -20,7 +20,8 @@ export async function roadView(viewport: HTMLElement, project: RoadProject, noti
   scene.background = new T.Color(0xa3cce6);
   const sun = new T.DirectionalLight(0xffebc7, 2.15);
   sun.position.set(-35, 60, 20);
-  scene.add(sun, new T.HemisphereLight(0xe1f2ff, 0x886958, 1.6));
+  const skyLight = new T.HemisphereLight(0xe1f2ff, 0x886958, 1.6);
+  scene.add(sun, skyLight);
   const pipe = await GamePipeline.create(scene, camera, {
     tier: 'phone',
     settings: { fog: false, froxelFog: false, farFog: false, bloom: 'off' },
@@ -47,8 +48,16 @@ export async function roadView(viewport: HTMLElement, project: RoadProject, noti
   let kit: ReturnType<typeof roadMesh> | undefined,
     dirty = true;
   const original = new WeakMap<T.BufferGeometry, T.BufferAttribute>();
+  let town: ReturnType<typeof townView> | undefined,
+    dusk = false;
   function rebuild() {
-    const graded = gradeRoads(project.source, project.layout.roads);
+    const graded = project.plan.tiles;
+    town?.dispose();
+    skyLight.intensity = dusk ? 0.68 : 1.6;
+    sun.intensity = dusk ? 0.65 : 2.15;
+    sun.color.setHex(dusk ? 0xff9465 : 0xffebc7);
+    scene.background = new T.Color(dusk ? 0x756489 : 0xa3cce6);
+    scene.fog = project.town.water !== null ? new T.Fog(scene.background, 68, 200) : null;
     for (const t of graded) tiles.show({ ...t, nodes: [] }, true);
     // Remove only the near-vertical transition faces across tunnel mouths. A
     // heightfield by itself would stretch a curtain from the roof to the road.
@@ -83,11 +92,36 @@ export async function roadView(viewport: HTMLElement, project: RoadProject, noti
       kit.geometry.dispose();
       kit.material.dispose();
     }
-    kit = roadMesh(project);
+    const lamps: SignalLamp[] = [];
+    kit = roadMesh(project, lamps);
+    town = townView(project, scene, kit, lamps, dusk);
     scene.add(kit);
     dirty = true;
   }
-  let mode: 'edit' | 'orbit' | 'drive' = 'edit';
+  let mode: 'edit' | 'orbit' | 'drive' | 'play' = 'edit';
+  let eye: 'above' | 'street' | 'car' = 'above';
+  const pipelineCount = () => {
+    const d = pipe.perf.snapshot();
+    return d.pipelines + d.computePipelines;
+  };
+  let baseline = 0;
+  function look() {
+    const r = project.layout.roads[0];
+    if (eye === 'above' || !r) {
+      camera.position.set(-64, 59, 83);
+      camera.lookAt(0, 0, 4);
+    } else if (eye === 'car' && town?.traffic.cars.length) {
+      const p = town.traffic.pose(town.traffic.cars[0], false);
+      camera.position.set(p.x + p.dx * 0.4, p.y + 1.29, p.z + p.dz * 0.4);
+      camera.lookAt(p.x + 12 * p.dx, p.y + 1.18, p.z + 12 * p.dz);
+    } else {
+      const p = roadStation(r, 10);
+      const lateral = -r.style.width / 2 - 0.45;
+      camera.position.set(p.x - p.dz * lateral, p.y + 1.72, p.z + p.dx * lateral);
+      camera.lookAt(p.x + 14 * p.dx, p.y + 2.45, p.z + 14 * p.dz);
+    }
+    camera.updateMatrixWorld();
+  }
   let active: RoadAlignment | undefined,
     barriers: ReturnType<typeof roadBarriers> = [];
   let pos = { s: 0, offset: 0 },
@@ -116,6 +150,13 @@ export async function roadView(viewport: HTMLElement, project: RoadProject, noti
     steer = 0;
     hits = 0;
     ended = false;
+    if (mode === 'play') {
+      town?.navigate();
+      camera.fov = eye === 'above' ? 63 : 76;
+      camera.updateProjectionMatrix();
+      look();
+      baseline = pipelineCount();
+    }
     if (mode === 'edit') map();
     if (mode === 'orbit') {
       const p = road
@@ -210,9 +251,13 @@ export async function roadView(viewport: HTMLElement, project: RoadProject, noti
     const now = performance.now(),
       dt = Math.min(0.1, (now - last) / 1000);
     last = now;
+    const live = mode === 'play' || mode === 'drive' || mode === 'orbit';
+    if (mode === 'play') look();
+    if (live) dirty = true;
     if (!ended) advance(dt);
     if (dirty) {
       dirty = false;
+      town?.update(camera, live ? dt : 0);
       pipe.render(dt);
     }
   });
@@ -221,6 +266,7 @@ export async function roadView(viewport: HTMLElement, project: RoadProject, noti
       resize.disconnect();
       orbit.dispose();
       pipe.renderer.setAnimationLoop(null);
+      town?.dispose();
       pipe.dispose();
     }
   });
@@ -230,11 +276,32 @@ export async function roadView(viewport: HTMLElement, project: RoadProject, noti
     rebuild,
     pick,
     screen,
+    play(view: typeof eye) {
+      eye = view;
+      change('play');
+    },
+    toggleLight() {
+      dusk = !dusk;
+      rebuild();
+      return dusk;
+    },
     get mode() {
       return mode;
     },
     get metrics() {
-      return { ...pipe.stats, ...pos, hits, ended, backend: pipe.backendName, failed: pipe.failed };
+      return {
+        ...pipe.stats,
+        time: town?.traffic.time,
+        cars: town?.traffic.cars.length,
+        walkers: town?.traffic.people.length,
+        dusk,
+        pipelines: pipelineCount() - baseline,
+        ...pos,
+        hits,
+        ended,
+        backend: pipe.backendName,
+        failed: pipe.failed,
+      };
     },
   };
 }
