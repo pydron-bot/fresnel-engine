@@ -348,5 +348,7 @@ setTimeout(() => { hint.style.opacity = '0'; }, 9000);
   /** For pictures: turn round another spot. */
   view: (at: [number, number, number], y: number, p: number, z = 1) => { middle.set(...at); yaw = y; pitch = p; zoom = z; },
   /** For checks: stop the clock, and step it by hand. */
-  hold: (on: boolean) => { held = on; }, step, touch: () => { touched = true; }, seen: () => (touched = false),
+  hold: (on: boolean) => { held = on; }, step,
+  /** Lets time pass without drawing. */
+  skip: (seconds: number) => { for (let t = 0; t < seconds; t += 0.04) update(0.04); }, touch: () => { touched = true; }, seen: () => (touched = false),
 };

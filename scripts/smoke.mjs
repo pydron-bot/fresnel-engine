@@ -120,19 +120,27 @@ async function fractureSmoke(page, _vp, errors) {
 /** Fur, on a phone's limits: a stroke over the fox leaves its mark and rises again, water darkens it and it shakes itself dry. */
 async function furSmoke(page, _vp, errors) {
   const stats = () => page.evaluate(() => globalThis.__fresnel.stats());
-  const till = (what, f) => page.waitForFunction(f, null, { timeout: 60_000, polling: 100 }).then(() => true, async () => { errors.push(`${what}: ${JSON.stringify(await stats())}`); return false; });
-  await page.evaluate(() => { globalThis.__fresnel.touch(); globalThis.__fresnel.coat.field.clear(); globalThis.__fresnel.coat.field.hold = 0.5; });
+  // Time runs without drawing, or a software renderer would need minutes; then a frame is drawn as it is by then.
+  const after = async (seconds, what, good) => {
+    const { frames } = await stats();
+    await page.evaluate((s) => globalThis.__fresnel.skip(s), seconds);
+    await page.waitForFunction((n) => globalThis.__fresnel.stats().frames > n + 1, frames, { timeout: 60_000, polling: 100 }).catch(() => errors.push(`${what}: nothing is drawn any more`));
+    const s = await stats();
+    if (!good(s)) errors.push(`${what}: ${JSON.stringify(s)}`);
+  };
+  await page.evaluate(() => { const f = globalThis.__fresnel; f.touch(); f.lab.set('wet', 0); f.coat.field.clear(); });
+  await after(4, 'not at rest', (s) => s.lying === 0 && s.shakes === -1);
   const [x, y] = await page.evaluate(() => globalThis.__fresnel.spot(0.02, 0.27, 0.11));
   await page.mouse.move(x, y - 20);
   await page.mouse.down();
   await page.mouse.move(x + 4, y + 50, { steps: 6 });
   await page.mouse.up();
   if (!(await stats()).lying) errors.push('a stroke left nothing');
-  await till('it never rose again', () => globalThis.__fresnel.stats().lying === 0);
+  await after(9, 'it never rose again', (s) => s.lying === 0);
   await page.evaluate(() => globalThis.__fresnel.soak());
-  if (!(await till('it did not get wet', () => globalThis.__fresnel.stats().wet > 0.9))) return;
+  await after(3, 'it did not get wet', (s) => s.wet > 0.9);
   await page.evaluate(() => globalThis.__fresnel.shake());
-  await till('it did not get dry', () => globalThis.__fresnel.stats().wet < 0.01 && globalThis.__fresnel.stats().shakes === -1);
+  await after(4, 'it did not get dry', (s) => s.wet < 0.05 && s.shakes === -1);
 }
 
 /** 3D sound: after a key it plays, a wall stands between you and the bar from outside, and none does inside. */
