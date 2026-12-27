@@ -2,13 +2,40 @@
 
 Newest first. For the lead; not part of the documentation. Jobs 1 and 2 are reported in this file on `feat/physics-world`.
 
-## Job 21: the first face (2026-12-27, afternoon)
+## Job 21: lively faces, ready to look at (2026-12-27, afternoon)
 
-**`feat/lively-faces`**, from `origin/main` (rc.90). One face, near, by day, still: `docs/roadmap/studio-proof/faces-first.jpg`. Half done; motion, page, crowd and tests come next.
+**`feat/lively-faces`**, from `origin/main` (rc.90). Page: `examples/features/faces/`, one face large and a crowd of 40. Pictures in `docs/roadmap/studio-proof/`: `faces-moods.jpg` (five moods and speech), `faces-eyes-first.jpg` (before, 0.1, 0.3 and 1 s after something appears), `faces-crowd.jpg` (left with, right without).
 
-- The head is a new surface with real slits for eyes and mouth, eyeballs, teeth and ears, 4,900 triangles, inside the outline of today's head, so hair and caps still fit. Today's head is unchanged.
-- All lively faces of a game share **one** draw: one more in all, not one a person.
-- What I don't like yet: a seam in the iris, brows like a comb. The hair is still today's smooth cap, and beside this face it looks like a bathing cap.
+### What it does
+
+- **Blinks**, now and then twice, and often when the eyes go a long way over. **Eyes** are on a thing within 0.1 s; the head starts after that and the eyes come back as it arrives (`AnimCharacter.look`, unchanged). **The mouth** opens with the loudness of the sound itself (`SpeechMeter`). **Moods:** calm, happy, angry, afraid, hurt, and any strength between.
+- In a crowd: `faces: { count: 4 }` for `CharacterBodies`. The four nearest within 12 m have such a face. The people's files stay as they are; the still head is put away by the switch that hides hats.
+- **I made a new head rather than bending today's.** Today's near head has eyes and a mouth laid on top, with nothing that could open. The new one has real slits, eyeballs, teeth and ears, inside the same outline, so hair, caps and glasses fit.
+
+### Does it look right?
+
+Near by it is clearly better than the still face, and I would show it. Fear, anger and speech read at once. Pain can be taken for tiredness. What is weakest now is not the face: **the hair is still the smooth cap and looks like a bathing cap** next to it, and people farther off than the near body still have no face at all, which shows more beside these.
+
+Looking from the side found two faults the front hid, both fixed: one saw through the open mouth, and a spike from the back of the head came out through each eye.
+
+### Measured
+
+Real browser, WebGPU, Quadro P1000, 1280 x 720, phone tier:
+
+| | |
+|---|---|
+| Draws | the same with four faces as with one; one more than without any, and one more in the shadow map |
+| Four faces, graphics chip | 0.3 ms (3.29 against 2.99, the camera close to them) |
+| Compiled while walking along the crowd | nothing |
+| A crowd with the option off, before and after | the same picture, pixel for pixel |
+
+A test holds that faces take nothing from a game's random numbers and that nobody else's row of numbers changes.
+
+**Checks:** `typecheck`, `build`, `test:package`, the API list, the recipes and the smoke test on both backends pass. Whole suite: 5,923 passed, 1 failed, `studioStand.test.ts` over its 5 s with everything running at once; alone it passes. After that run I only made shapes at zero cheaper to draw.
+
+**For the games:** nothing changes until one asks for faces. Curbside needs the option and `dt` in `flushAll`; its player, drawn apart, needs `dropHeadParts` and a `LivelyFace`. Storm Rescue draws its own people and TETHER doesn't use these bodies, so neither gains anything yet.
+
+**Not checked:** a phone, so the 0.5 ms there is open; Safari; Curbside itself; the voice by ear.
 
 ## Job 20b: the long pieces are cut, the proof in the browser is not done (2026-12-27, morning)
 
