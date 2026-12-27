@@ -9,7 +9,9 @@ const { smoothstep } = THREE.MathUtils; // 0 below the first number, 1 above the
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(58, innerWidth / innerHeight, 0.1, 2000);
 const pipeline = await GamePipeline.create(scene, camera, { exposure: 1.5 });
-const sky = new GameSky(scene, pipeline, { hour: 17.4, cloudCoverage: 0.45 });
+const sky = new GameSky(scene, pipeline, {
+  hour: 18.3, timeOfDay: 'keyframes', cloudCoverage: 0.45,
+});
 
 // The trail is a wavy ring round the hills. How many metres is a place from it?
 const trailRadius = (angle: number) => 85 + 16 * Math.sin(3 * angle);
@@ -20,14 +22,15 @@ const offTrail = (x: number, z: number) =>
 function heightAt(x: number, z: number): number {
   const waves = 6 * Math.sin(x * 0.04) * Math.cos(z * 0.035) + 2 * Math.sin(x * 0.09 + z * 0.06);
   const hills = (8 + waves) * (0.5 + 0.5 * smoothstep(offTrail(x, z), 3, 30)); // flatter by the trail
-  const west = Math.max(0, 0.56 * z - 0.82 * x); // no mountains there: that is where the sun sets
+  const west = Math.max(0, -x); // no mountains there: that is where the sun sets
   return hills + 80 * smoothstep(Math.hypot(x, z) - west, 90, 280);
 }
-new TerrainSystem(scene, {
+const ground = new TerrainSystem(scene, {
   size: 600, segments: 200, heightAt, waterLevel: -10, snowLine: null,
-  palette: { grass: 0x57521c, meadow: 0x75601f, rock: 0x7a5a38 },
+  palette: { grass: 0x5e4a1c, meadow: 0x7a5a22, rock: 0x6e4c34 },
   rockAt: (x, z) => 1 - smoothstep(offTrail(x, z), 1.5, 4), // bare earth on the trail
 });
+ground.mesh.castShadow = false; // hills this soft throw no shadow worth drawing them twice
 
 // 700 trees, anywhere but on the trail. The same seed gives the same wood every time.
 const random = new SeededRandom(7);
@@ -65,7 +68,7 @@ new EngineLoop({
     const angle = 1.2 + time * 0.02;
     const x = Math.cos(angle) * trailRadius(angle), z = Math.sin(angle) * trailRadius(angle);
     camera.position.set(x, heightAt(x, z) + 4, z);
-    camera.lookAt(x - 82, camera.position.y + 2, z + 56);
+    camera.lookAt(x - 100, camera.position.y + 2, z + 12);
 
     sky.update(camera.position, dt);
     wind.update(dt, time, 0.6, camera, noBoat);
