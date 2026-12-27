@@ -14,3 +14,5 @@ if (query.get('map') === 'custom' && query.get('studio') === '1') {
   document.body.append(button);
 }
 export {};
+
+if (query.get('map') === 'custom') void import('./townPlayer').then(({ startTown }) => startTown(query));

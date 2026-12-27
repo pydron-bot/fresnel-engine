@@ -1,5 +1,6 @@
 import { checkTown } from './curbsideChecks';
 import { StreetPlan } from './curbsidePlan';
+import { testDriveFile } from './curbsideDrive';
 import { Activities } from './activities';
 import { keepOriginal } from '../../src/core/storage';
 import type { Pt } from '../curbside-city/workshop/mapFile';
@@ -808,7 +809,11 @@ el('drive').onclick = () => review(true);
 function drive() {
   if (!doc) return;
   try {
-    sessionStorage.setItem(CUSTOM_MAP_KEY, doc.export());
+    const race =
+      !el('activities').hidden && activities.group === 'races'
+        ? doc.map.content?.races?.[activities.index]
+        : undefined;
+    sessionStorage.setItem(CUSTOM_MAP_KEY, testDriveFile(doc.export(), race ? activities.index : undefined));
     if (persist().startsWith('Storage full') && !confirm('Draft could not be saved. Continue to test drive?'))
       return;
     const { group, index, gate } = activities;
@@ -836,7 +841,10 @@ function drive() {
       },
       '',
     );
-    location.assign('../curbside-city/index.html?map=custom&play=1&view=chase&studio=1');
+    location.assign(
+      '../curbside-city/index.html?map=custom&play=1&view=chase&studio=1' +
+        (race ? '&race=' + encodeURIComponent(race.id) : ''),
+    );
   } catch (e) {
     status('Cannot store test map · ' + e);
   }

@@ -161,3 +161,17 @@ it('removes a call or police cue without changing the other step actions', () =>
   expect(s.start).toEqual([{ do: 'scene' }]);
   expect(() => timeLimit(s, -1)).toThrow();
 });
+
+import { densityForTown, testDriveFile } from '../examples/studio/curbsideDrive';
+it('sizes the crowd to the streets and plays the chosen race first without rewriting the source', () => {
+  const doc = fresh();
+  expect(densityForTown(doc.map)).toEqual({ moving: 3, parked: 2, crowd: 6 });
+  doc.edit((m) => {
+    for (const x of [0, 20, 40]) addActivity(m, 'races', [x, 3]);
+  });
+  const original = doc.export();
+  const sorted = readMap(testDriveFile(original, 1));
+  expect(sorted.content.races.map((r) => r.id)).toEqual(['race2', 'race3', 'race1']);
+  expect(doc.exportForGame()).toEqual(original);
+  expect(testDriveFile(original, 0)).toEqual(original);
+});
