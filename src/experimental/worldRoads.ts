@@ -30,6 +30,7 @@ export interface RoadAlignment extends RoadDesign {
   line: RoadStation[];
 }
 export interface RoadCrossing extends RoadPoint {
+  approach: number;
   arms: { id: string; s: number; reach: number }[];
 }
 export const roadStyles: Record<string, RoadStyle> = {
@@ -38,8 +39,11 @@ export const roadStyles: Record<string, RoadStyle> = {
   Avenue: { width: 12, lanes: 4, sidewalk: 2, curb: true, rails: false, threshold: 3 },
   Ridge: { width: 6, lanes: 2, sidewalk: 0, curb: false, rails: true, threshold: 2 },
 };
+function tileAt(tiles: StudioTile[], x: number, z: number) {
+  return tiles.find((t) => Math.max(Math.abs(t.x * span - x), Math.abs(t.z * span - z)) <= span / 2);
+}
 export function roadGround(tiles: StudioTile[], x: number, z: number) {
-  const t = tiles.find((t) => Math.max(Math.abs(t.x * span - x), Math.abs(t.z * span - z)) <= span / 2);
+  const t = tileAt(tiles, x, z);
   if (!t) throw Error('Point outside the world');
   return groundAt(t.terrain, x - t.x * span, z - t.z * span);
 }
@@ -108,7 +112,7 @@ export function roadStation(road: RoadAlignment, s: number): RoadStation {
     section: t < 0.5 ? a.section : b.section,
   };
 }
-function meet(a: RoadAlignment, b: RoadAlignment, out: RoadCrossing[]) {
+function meet(tiles: StudioTile[], a: RoadAlignment, b: RoadAlignment, out: RoadCrossing[]) {
   for (let i = 1; i < a.line.length; i++)
     for (let j = 1; j < b.line.length; j++) {
       const p = a.line[i - 1],
@@ -127,9 +131,11 @@ function meet(a: RoadAlignment, b: RoadAlignment, out: RoadCrossing[]) {
         v = (x * az - z * ax) / det;
       if (Math.min(u, v) < -1e-7 || Math.max(u, v) > 1.0000001) continue;
       const pt = interpolate(p, q, u),
-        y = mix(r.y, t.y, v);
+        y = mix(r.y, t.y, v),
+        gap = Math.abs(pt.y - y),
+        ground = roadGround(tiles, pt.x, pt.z);
       if (
-        Math.abs(pt.y - y) > 1.3 ||
+        (gap > 1.3 && (Math.abs(pt.y - ground) > a.style.threshold || Math.abs(y - ground) > b.style.threshold)) ||
         out.some(
           (c) => distance(c, pt) < 1 && c.arms.some((h) => h.id === a.id) && c.arms.some((h) => h.id === b.id),
         )
@@ -140,6 +146,7 @@ function meet(a: RoadAlignment, b: RoadAlignment, out: RoadCrossing[]) {
       out.push({
         ...pt,
         y: (pt.y + y) / 2,
+        approach: Math.max(6, gap * 5),
         arms: [
           { id: a.id, s: mix(p.s, q.s, u), reach: reach(b) },
           { id: b.id, s: mix(r.s, t.s, v), reach: reach(a) },
@@ -175,17 +182,22 @@ export function layoutRoads(tiles: StudioTile[], designs: RoadDesign[]) {
       throw Error('Invalid road design');
     ids.add(d.id);
     for (const p of d.points) roadGround(tiles, p.x, p.z);
-    return alignment(d);
+    const road = alignment(d);
+    for (const p of road.line) {
+      if (!tileAt(tiles, p.x, p.z))
+        throw Error('The curve leaves the world. Undo the last point and keep corners further inside.');
+    }
+    return road;
   });
   const crossings: RoadCrossing[] = [];
-  roads.forEach((a, i) => roads.slice(i + 1).forEach((b) => meet(a, b, crossings)));
+  roads.forEach((a, i) => roads.slice(i + 1).forEach((b) => meet(tiles, a, b, crossings)));
   for (const r of roads)
     for (const p of r.line) {
       // Flatten the actual junction and ease into its approaches.
       for (const c of crossings)
         for (const arm of c.arms)
           if (arm.id === r.id) {
-            const t = clamp((Math.abs(p.s - arm.s) - arm.reach) / 6);
+            const t = clamp((Math.abs(p.s - arm.s) - arm.reach) / c.approach);
             p.y = mix(c.y, p.y, t * t * (3 - 2 * t));
           }
       const delta = p.y - roadGround(tiles, p.x, p.z);
@@ -204,7 +216,10 @@ export function gradeRoads(source: StudioTile[], roads: RoadAlignment[]) {
     const { paint, heights } = tile.terrain,
       result = heights.slice(),
       weight = new Float64Array(result.length);
+    const best = new Float64Array(result.length),
+      bed = new Float64Array(result.length);
     for (const r of roads) {
+      best.fill(0);
       const edge = r.style.width / 2 + r.style.sidewalk,
         radius = edge + 3;
       for (let j = 1; j < r.line.length; j++) {
@@ -227,14 +242,20 @@ export function gradeRoads(source: StudioTile[], roads: RoadAlignment[]) {
             if (d >= radius) continue;
             const i = row * stride + col,
               y = mix(a.y, b.y, t);
-            // Leave the hill intact above the bore. Cut open the shallow approaches.
-            if (a.section === 'tunnel' && b.section === 'tunnel' && heights[i] > y + 3.6) continue;
+            // A shallow approach must not cut back into the roof of its own bore.
             const cost = radius - d;
-            if (cost <= weight[i]) continue;
-            weight[i] = cost;
-            const f = clamp(cost / 2.4);
-            result[i] = f === 1 ? y - 0.09 : mix(heights[i], y - 0.09, f * f * (3 - 2 * f));
+            if (cost <= best[i]) continue;
+            best[i] = cost;
+            bed[i] = a.section === 'tunnel' && b.section === 'tunnel' && heights[i] > y + 3.6 ? NaN : y;
           }
+      }
+      // The roof is still available for a different road at ground level.
+      for (let i = 0; i < best.length; i++) {
+        const cost = best[i];
+        if (cost <= weight[i] || !Number.isFinite(bed[i])) continue;
+        weight[i] = cost;
+        const f = clamp(cost / 2.4);
+        result[i] = f === 1 ? bed[i] - 0.09 : mix(heights[i], bed[i] - 0.09, f * f * (3 - 2 * f));
       }
     }
     return { ...tile, terrain: { heights: result, paint } };

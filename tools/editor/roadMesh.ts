@@ -119,6 +119,19 @@ export function roadMesh({ layout: { roads, crossings }, source }: RoadProject) 
           batch.strip(a, b, x - 0.068, x + 0.068, 0.044, Math.abs(x) < 0.01 ? gold : white);
       }
       if (bridge && Math.floor(a.s / 9) !== Math.floor(b.s / 9)) {
+        // Reserve the whole support footprint, including the sidewalk below.
+        const radius = Math.hypot(e * 0.65, 0.5);
+        if (
+          roads.some(
+            (other) =>
+              other !== r &&
+              other.line.some(
+                (p) =>
+                  Math.hypot(p.x - b.x, p.z - b.z) <= other.style.width / 2 + other.style.sidewalk + radius + 0.5,
+              ),
+          )
+        )
+          continue;
         const bottom = roadGround(source, b.x, b.z) - b.y - 1.4;
         batch.box(b, 0, bottom, e * 1.3, 1, bottom * -1 - 0.24, steel);
       }
