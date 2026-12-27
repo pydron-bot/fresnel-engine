@@ -2,6 +2,17 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-27 — Job 114 (Part 1: `features/planet`) complete (`origin/wip/planet-land` @ `87024f3e`)
+
+- **Measured `examples/features/planet/` on Quadro P1000 (`0` console/page errors across all 24 views, `phone`/`high`/`ultra` WebGPU + `high` WebGL 2):**
+  - Phone `390×844` WebGPU (synced GPU ms): **`7.8–10.1 ms`** (`16–22` draws, `11k–75k` tris).
+  - High `1920×1080` WebGPU (synced GPU ms): beach `49.2` (HUD `27 fps`), clouds `42.4`, city dusk `34.1` (HUD `42 fps`), mountain valley `59.8`, 400 km `27.6`, whole ball `27.8 ms`.
+  - Ultra `1920×1080` WebGPU (synced GPU ms): `30.2–53.4 ms`.
+  - High `1920×1080` WebGL 2 (`dtMed`): beach `9.0` (HUD `32 fps`), clouds `30.4`, city dusk `31.1`, valley `23.3`, 400 km `40.4`, ball `18.3 ms`.
+- **Biggest pass:** `planet.scene` (`15.7–48.2 ms`, 54–80% of frame) dominates every view despite only `16–24` draws; `clouds.draw` is #2 (`2.5–7.5 ms`), `out.render` #3 (`2.5–7.9 ms`).
+- **Visual verdict:** Beach sunrise, 400 km limb, and 20,000 km cyclone globe look extraordinary (WebGL 2 matches WebGPU). Noted flat blurry pancake cloud deck at `2.6 km`, flat windows/pitch-black sky at `18:48` in city, and sparse ladder-like foreground pines at the valley.
+- **Report & proofs:** `docs/benchmarks/j114_planet.md` + 10 WebPs in `docs/benchmarks/j114_proof/`. Next: `features/scans` (running now), then `features/flocks` on `wip/planet-land`.
+
 ## 2026-12-27 — Job 112 complete (`origin/wip/flocks-land` @ `7555234c`, read-only)
 
 - **Measured `examples/features/flocks/` on Quadro P1000 (WebGPU, `?timers=1`, `0` console/page errors across all 6 configs):**
