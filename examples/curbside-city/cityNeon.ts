@@ -401,7 +401,8 @@ function awningMaterial(atlas: THREE.Texture): THREE.MeshStandardNodeMaterial {
     // (Not `positionLocal`: that has the awning's place in the town in it by now.)
     const l = positionGeometry as N;
     const width = a.w;
-    const stripes = fract(a.y.mul(0.5)).mul(2);
+    // (Odd is striped. Half a step off, as 2 arrives as 1.99999 at some pixels.)
+    const stripes = step(0.5, fract(a.y.add(0.5).mul(0.5)));
     const north = step(1.5, a.y);
     const at = vec2(l.x.mul(width), l.z.mul(AWNING_DEPTH));
     const cream = vec3(0.8, 0.76, 0.66);
