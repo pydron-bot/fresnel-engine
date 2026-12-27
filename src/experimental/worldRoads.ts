@@ -30,6 +30,7 @@ export interface RoadAlignment extends RoadDesign {
   line: RoadStation[];
 }
 export interface RoadCrossing extends RoadPoint {
+  approach: number;
   arms: { id: string; s: number; reach: number }[];
 }
 export const roadStyles: Record<string, RoadStyle> = {
@@ -108,7 +109,7 @@ export function roadStation(road: RoadAlignment, s: number): RoadStation {
     section: t < 0.5 ? a.section : b.section,
   };
 }
-function meet(a: RoadAlignment, b: RoadAlignment, out: RoadCrossing[]) {
+function meet(tiles: StudioTile[], a: RoadAlignment, b: RoadAlignment, out: RoadCrossing[]) {
   for (let i = 1; i < a.line.length; i++)
     for (let j = 1; j < b.line.length; j++) {
       const p = a.line[i - 1],
@@ -127,9 +128,11 @@ function meet(a: RoadAlignment, b: RoadAlignment, out: RoadCrossing[]) {
         v = (x * az - z * ax) / det;
       if (Math.min(u, v) < -1e-7 || Math.max(u, v) > 1.0000001) continue;
       const pt = interpolate(p, q, u),
-        y = mix(r.y, t.y, v);
+        y = mix(r.y, t.y, v),
+        gap = Math.abs(pt.y - y),
+        ground = roadGround(tiles, pt.x, pt.z);
       if (
-        Math.abs(pt.y - y) > 1.3 ||
+        (gap > 1.3 && (Math.abs(pt.y - ground) > a.style.threshold || Math.abs(y - ground) > b.style.threshold)) ||
         out.some(
           (c) => distance(c, pt) < 1 && c.arms.some((h) => h.id === a.id) && c.arms.some((h) => h.id === b.id),
         )
@@ -140,6 +143,7 @@ function meet(a: RoadAlignment, b: RoadAlignment, out: RoadCrossing[]) {
       out.push({
         ...pt,
         y: (pt.y + y) / 2,
+        approach: Math.max(6, gap * 5),
         arms: [
           { id: a.id, s: mix(p.s, q.s, u), reach: reach(b) },
           { id: b.id, s: mix(r.s, t.s, v), reach: reach(a) },
@@ -178,14 +182,14 @@ export function layoutRoads(tiles: StudioTile[], designs: RoadDesign[]) {
     return alignment(d);
   });
   const crossings: RoadCrossing[] = [];
-  roads.forEach((a, i) => roads.slice(i + 1).forEach((b) => meet(a, b, crossings)));
+  roads.forEach((a, i) => roads.slice(i + 1).forEach((b) => meet(tiles, a, b, crossings)));
   for (const r of roads)
     for (const p of r.line) {
       // Flatten the actual junction and ease into its approaches.
       for (const c of crossings)
         for (const arm of c.arms)
           if (arm.id === r.id) {
-            const t = clamp((Math.abs(p.s - arm.s) - arm.reach) / 6);
+            const t = clamp((Math.abs(p.s - arm.s) - arm.reach) / c.approach);
             p.y = mix(c.y, p.y, t * t * (3 - 2 * t));
           }
       const delta = p.y - roadGround(tiles, p.x, p.z);

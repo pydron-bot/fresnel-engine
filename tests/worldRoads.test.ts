@@ -197,3 +197,48 @@ it('keeps steep cut and fill triangles at the 8 m threshold and lets a lane cros
     expect(roadGround(graded, 0, 0)).toBeCloseTo(0.91);
   }
 });
+
+it('connects earthworks across R1 but keeps its elevated span separate', () => {
+  const r1 = new RoadProject(tiles).designs[0];
+  let high = 0,
+    joined = 0;
+  for (let x = -48; x <= 48; x += 2) {
+    const side = cross();
+    side.points = side.points.map((p) => ({ ...p, x, y: roadGround(tiles, x, p.z) }));
+    const { crossings, roads } = layoutRoads(tiles, [r1, side]);
+    const right = roads[0].line.findIndex((p) => p.x >= x);
+    const a = roads[0].line[right - 1],
+      b = roads[0].line[right];
+    const z = a.z + ((b.z - a.z) * (x - a.x)) / (b.x - a.x);
+    if (!crossings.length) {
+      const y = a.y + ((b.y - a.y) * (x - a.x)) / (b.x - a.x);
+      const [start, end] = side.points;
+      const sideY = start.y + ((end.y - start.y) * (z - start.z)) / (end.z - start.z);
+      const ground = roadGround(tiles, x, z);
+      expect(Math.abs(y - sideY)).toBeGreaterThan(1.3);
+      expect(Math.abs(y - ground) > r1.style.threshold || Math.abs(sideY - ground) > side.style.threshold).toBe(
+        true,
+      );
+      high++;
+    } else {
+      expect(crossings).toHaveLength(1);
+      const c = crossings[0];
+      if (c.approach > 6.5) joined++;
+      for (const [i, arm] of c.arms.entries()) expect(roadStation(roads[i], arm.s).y).toBeCloseTo(c.y);
+    }
+  }
+  expect(high).toBeGreaterThan(0);
+  expect(joined).toBeGreaterThan(0);
+});
+it('eases a 4 m earthwork gap for 20 m and respects separate bores', () => {
+  const flat = structuredClone(tiles);
+  for (const t of flat) t.terrain.heights.fill(0);
+  const {
+    roads,
+    crossings: [c],
+  } = layoutRoads(flat, [straight(-2), cross(2)]);
+  expect(c.approach).toBe(20);
+  const arm = c.arms[0];
+  expect(roadStation(roads[0], arm.s + arm.reach + 10).y).toBeCloseTo(-1);
+  expect(layoutRoads(flat, [cross(), straight(-5)]).crossings).toHaveLength(0);
+});
