@@ -1,0 +1,309 @@
+/** Faces that move: the shapes, what a face does by itself, and who in a crowd has one (`src/assets/livelyFaces.ts`). */
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { AnimCharacter, Animator, speechLike } from '../src/experimental/index';
+import { FACE_AT, FACE_HEAD, FACE_PART, faceFitOf, faceGeometry } from '../src/assets/humanoid/face';
+import { buildHumanoid, buildHumanoidRig, CharacterBodies, dropHeadParts, FACE_MOODS, FACE_SHAPES, FaceMotion, faceSurface, LivelyFace, type FaceShape, HUMANOID_BODY, humanoidDims, humanoidHead, HUMANOID_BONES, type CharacterModel } from '../src/kits/characters/index';
+import { GRAPH, makeLibrary } from '../examples/features/animation/visit';
+
+const face = faceGeometry(), index = Array.from(face.geometry.index!.array), part = face.geometry.getAttribute('aPart'), at = face.geometry.getAttribute('aAt');
+/** The face with some shapes, mm. */
+function shaped(numbers: Partial<Record<FaceShape, number>>): Float32Array {
+  const out = Float32Array.from(face.geometry.getAttribute('position').array);
+  for (const [name, amount] of Object.entries(numbers)) {
+    const s = FACE_SHAPES.indexOf(name as FaceShape);
+    for (let i = 0; i < face.count; i++) for (let c = 0; c < 3; c++) out[i * 3 + c] += face.shapes[(s * face.count + i) * 6 + c] * amount!;
+  }
+  return out.map((v) => v * 1000);
+}
+/** What is seen of it, from the front, at a spot. */
+function seen(pos: Float32Array, x: number, y: number): { part: number; z: number } {
+  let z = -Infinity, hit = -1;
+  for (let i = 0; i < index.length; i += 3) {
+    const [a, b, c] = [index[i] * 3, index[i + 1] * 3, index[i + 2] * 3], ax = pos[a], ay = pos[a + 1], bx = pos[b], by = pos[b + 1], cx = pos[c], cy = pos[c + 1];
+    const area = (bx - ax) * (cy - ay) - (cx - ax) * (by - ay);
+    if (Math.abs(area) < 1e-9) continue;
+    const u = ((x - ax) * (cy - ay) - (cx - ax) * (y - ay)) / area, v = ((bx - ax) * (y - ay) - (x - ax) * (by - ay)) / area;
+    if (u < 0 || v < 0 || u + v > 1) continue;
+    const at = pos[a + 2] * (1 - u - v) + pos[b + 2] * u + pos[c + 2] * v;
+    if (at > z) { z = at; hit = part.getX(index[i]); }
+  }
+  return { part: hit, z };
+}
+/** Is an eyeball, a tooth or the inside of the mouth to be seen somewhere? */
+function shows(pos: Float32Array, what: number, x: [number, number], y: [number, number]): number {
+  let n = 0;
+  for (let i = 0; i <= 16; i++) for (let j = 0; j <= 16; j++) if (seen(pos, x[0] + ((x[1] - x[0]) * i) / 16 + 0.013, y[0] + ((y[1] - y[0]) * j) / 16 + 0.017).part === what) n++;
+  return n;
+}
+const EYE = [[FACE_AT.eye.x - 17, FACE_AT.eye.x + 17], [FACE_AT.eye.y - 9, FACE_AT.eye.y + 11]] as [[number, number], [number, number]];
+const LIPS = [[-26, 26], [FACE_AT.mouth.y - 16, FACE_AT.mouth.y + 12]] as [[number, number], [number, number]];
+
+describe('the shapes of a face', () => {
+  it('opens and shuts its eyes, and no lid sinks into the ball on the way', () => {
+    expect(shows(shaped({}), FACE_PART.EYE, ...EYE)).toBeGreaterThan(50);
+    expect(shows(shaped({ blinkL: 1 }), FACE_PART.EYE, ...EYE)).toBe(0);
+    // Only that eye.
+    expect(shows(shaped({ blinkR: 1 }), FACE_PART.EYE, ...EYE)).toBeGreaterThan(50);
+    for (const blinkL of [0.25, 0.5, 0.75]) {
+      const pos = shaped({ blinkL }), open = [];
+      for (let y = EYE[1][0]; y < EYE[1][1]; y += 0.2) if (seen(pos, FACE_AT.eye.x + 0.3, y).part === FACE_PART.EYE) open.push(y);
+      // One opening, not one more where the ball comes through the lid.
+      expect(open.length, `${blinkL}`).toBeGreaterThan(2);
+      expect(open[open.length - 1] - open[0], `${blinkL}`).toBeCloseTo((open.length - 1) * 0.2, 5);
+    }
+  });
+
+  it('keeps teeth and mouth behind closed lips, and shows them when it opens', () => {
+    for (const s of [{}, { smile: 1 }, { frown: 1 }, { round: 1 }, { lips: 1, slim: 1 }, { jaw: 1, nose: 1 }, { browDown: 1, squint: 1 }]) {
+      expect(shows(shaped(s), FACE_PART.TEETH, ...LIPS), JSON.stringify(s)).toBe(0);
+      expect(shows(shaped(s), FACE_PART.MOUTH, [-20, 20], [LIPS[1][0], FACE_AT.mouth.y - 3]), JSON.stringify(s)).toBe(0);
+    }
+    const open = shaped({ open: 1 });
+    expect(shows(open, FACE_PART.TEETH, ...LIPS)).toBeGreaterThan(5);
+    expect(shows(open, FACE_PART.MOUTH, ...LIPS)).toBeGreaterThan(20);
+    // Nobody sees out at the back of the head.
+    for (let y = -84; y < -50; y += 2) for (let x = -20; x <= 20; x += 4) expect(seen(open, x + 0.1, y + 0.1).z).toBeGreaterThan(30);
+  });
+
+  it('has no spikes, whatever it does', () => {
+    for (const s of [undefined, ...FACE_SHAPES]) {
+      const p = shaped(s ? { [s]: 1 } : {});
+      let longest = 0;
+      for (let i = 0; i < index.length; i += 3) for (const [a, b] of [[0, 1], [1, 2], [2, 0]]) {
+        const u = index[i + a] * 3, v = index[i + b] * 3;
+        longest = Math.max(longest, Math.hypot(p[u] - p[v], p[u + 1] - p[v + 1], p[u + 2] - p[v + 2]));
+      }
+      expect(longest, s).toBeLessThan(50);
+    }
+  });
+
+  it('is as big as the head it stands in for, so hair and caps fit', () => {
+    const old = faceSurface({ c: new THREE.Vector3(), ...FACE_HEAD });
+    old.computeBoundingBox();
+    const skin = new THREE.Box3(), pos = face.geometry.getAttribute('position');
+    for (let i = 0; i < face.count; i++) if (part.getX(i) === FACE_PART.SKIN) skin.expandByPoint(new THREE.Vector3().fromBufferAttribute(pos, i));
+    for (const k of ['x', 'y', 'z'] as const) {
+      expect(Math.abs(skin.min[k] - old.boundingBox!.min[k])).toBeLessThan(0.004);
+      expect(Math.abs(skin.max[k] - old.boundingBox!.max[k])).toBeLessThan(0.006);
+    }
+    // Read off a body, the fit is the one its measures give.
+    const dims = humanoidDims({ height: 1.06, depth: 0.9 }), h = humanoidHead(dims), own = faceSurface({ c: h.c, ax: h.ax, ay: h.ay, az: h.az });
+    own.computeBoundingBox();
+    const fit = faceFitOf(own.boundingBox!, new THREE.Matrix4()), known = new THREE.Matrix4().makeScale(h.ax / FACE_HEAD.ax, h.ay / FACE_HEAD.ay, h.az / FACE_HEAD.az).setPosition(h.c);
+    fit.elements.forEach((v, i) => expect(v).toBeCloseTo(known.elements[i], 5));
+  });
+
+  it('is painted by where a spot is on the still face', () => {
+    for (let i = 0; i < face.count; i += 7) if (part.getX(i) === FACE_PART.SKIN) expect(Math.abs(at.getX(i))).toBeLessThan(90);
+  });
+});
+
+describe('what a face does by itself', () => {
+  const numbers = (): LivelyFace => new LivelyFace({ skin: 0xc08a66, hair: 0x222222 });
+  const STEP = 1 / 60;
+
+  it('is the same from the same seed, and not the same as its neighbour', () => {
+    const run = (seed: number): number[] => {
+      const m = new FaceMotion(seed), f = numbers(), out: number[] = [];
+      m.mood = 'afraid';
+      for (let i = 0; i < 600; i++) {
+        m.loudness = speechLike(i * STEP, 3);
+        m.update(STEP, f);
+        if (i % 50 === 0) out.push(...f.shapes, f.lookX, f.lookY);
+      }
+      return out;
+    };
+    expect(run(5)).toEqual(run(5));
+    expect(run(5)).not.toEqual(run(6));
+  });
+
+  it('blinks every few seconds', () => {
+    const m = new FaceMotion(2), f = numbers(), lid = FACE_SHAPES.indexOf('blinkL');
+    let blinks = 0, was = false, shut = 0;
+    for (let i = 0; i < 180 * 60; i++) {
+      m.update(STEP, f);
+      const now = f.shapes[lid] > 0.8;
+      if (now && !was) blinks++;
+      if (now) shut++;
+      was = now;
+    }
+    expect(blinks / 3).toBeGreaterThan(9);
+    expect(blinks / 3).toBeLessThan(28);
+    expect(shut / (180 * 60)).toBeLessThan(0.05);
+  });
+
+  it('looks with its eyes first, and the eyes come back as the head arrives', () => {
+    const dims = humanoidDims({}), library = makeLibrary(dims), animator = new Animator(library, GRAPH), character = new AnimCharacter(animator, { body: HUMANOID_BODY });
+    const rig = buildHumanoidRig(dims), holder = new THREE.Group(), bones = library.skeleton.names.map((n) => rig.bones[n as 'root']);
+    holder.add(rig.root);
+    holder.updateMatrixWorld(true);
+    const rest = rig.bones.head.matrixWorld.clone().invert(), f = new LivelyFace({ skin: 0, hair: 0 }, dims), m = new FaceMotion(1), ahead = new THREE.Vector3();
+    const step = (): number => {
+      character.look(m.forHead);
+      character.update(STEP);
+      character.write(holder, bones);
+      holder.updateMatrixWorld(true);
+      f.place(rig.bones.head.matrixWorld, rest);
+      m.update(STEP, f, f.matrix);
+      ahead.setFromMatrixColumn(f.matrix, 2);
+      return Math.atan2(ahead.x, ahead.z);
+    };
+    for (let i = 0; i < 60; i++) step();
+    const from = step();
+    m.look(new THREE.Vector3(2, 1.65, 2.6));
+    let head = 0;
+    for (let i = 0; i < 6; i++) head = step();
+    // A tenth of a second: the eyes are nearly there, the head has not begun.
+    expect(f.lookX).toBeGreaterThan(0.45);
+    expect(Math.abs(head - from)).toBeLessThan(0.04);
+    for (let i = 0; i < 90; i++) head = step();
+    expect(head - from).toBeGreaterThan(0.5);
+    expect(Math.abs(f.lookX)).toBeLessThan(0.12);
+  });
+
+  it('opens its mouth with the loudness and shuts it after', () => {
+    const m = new FaceMotion(3), f = numbers(), open = FACE_SHAPES.indexOf('open'), run = (loud: number, s: number): number => {
+      m.loudness = loud;
+      for (let t = 0; t < s; t += STEP) m.update(STEP, f);
+      return f.shapes[open];
+    };
+    expect(run(0, 1)).toBeLessThan(0.01);
+    const quiet = run(0.25, 0.2), loud = run(1, 0.2);
+    expect(quiet).toBeGreaterThan(0.1);
+    expect(loud).toBeGreaterThan(quiet + 0.25);
+    expect(run(0, 0.45)).toBeLessThan(0.03);
+    for (let t = 0; t < 60; t += 0.01) {
+      expect(speechLike(t, 4)).toBeGreaterThanOrEqual(0);
+      expect(speechLike(t, 4)).toBeLessThanOrEqual(1);
+    }
+  });
+
+  it('has five moods that are told apart, and stays within its shapes', () => {
+    const looks = FACE_MOODS.map((mood) => {
+      const m = new FaceMotion(4), f = numbers();
+      m.mood = mood;
+      for (let i = 0; i < 1200; i++) {
+        m.loudness = speechLike(i * STEP, 1);
+        m.update(STEP, f);
+        for (const v of f.shapes) expect(v).toBeGreaterThanOrEqual(-0.001);
+        for (const v of f.shapes) expect(v).toBeLessThanOrEqual(1.201);
+      }
+      m.loudness = 0;
+      for (let i = 0; i < 60; i++) m.update(STEP, f);
+      return Array.from(f.shapes);
+    });
+    for (let a = 0; a < 5; a++) for (let b = 0; b < a; b++) expect(Math.hypot(...looks[a].map((v, i) => (i < 2 ? 0 : v - looks[b][i]))), `${FACE_MOODS[a]} and ${FACE_MOODS[b]}`).toBeGreaterThan(0.5);
+  });
+});
+
+const KINDS = ['player', 'ped_slim', 'ped_coat'];
+const files = new Map<string, ArrayBuffer>();
+async function crowd(faces: boolean): Promise<{ bodies: CharacterBodies; scene: THREE.Scene; people: CharacterModel[]; drawn: () => number }> {
+  const scene = new THREE.Scene(), people: CharacterModel[] = [];
+  let drawn = 0, state = 9;
+  const rng = (): number => { drawn++; return ((state = (Math.imul(state, 1103515245) + 12345) & 0x7fffffff) / 0x7fffffff); };
+  const bodies = new CharacterBodies(scene as never, '', { bodies: KINDS, lod: { distance: 14, split: true, near: 10 }, rng, ...(faces ? { faces: {} } : {}) });
+  for (const kind of KINDS) {
+    if (!files.has(kind)) {
+      const b = readFileSync(resolve(__dirname, `../examples/public/assets/curbside/${kind}.glb`));
+      files.set(kind, b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer);
+    }
+    const g = await new GLTFLoader().parseAsync(files.get(kind)!.slice(0), '');
+    bodies.batches[kind].useModel(g.scene, g.animations);
+  }
+  for (let i = 0; i < 40; i++) {
+    const m = bodies.create(KINDS[i % 3], { look: { hair: i % 5, hat: 0, back: 0, pattern: 0, face: i % 2 } });
+    m.root.position.set((i % 8) - 3.5, 0, -2 - Math.floor(i / 8) * 4);
+    scene.add(m.root);
+    people.push(m);
+  }
+  return { bodies, scene, people, drawn: () => drawn };
+}
+const rowsOf = (b: CharacterBodies, kind: string): Float32Array => (b.batches[kind] as unknown as { data: Float32Array }).data;
+
+describe('lively faces in a crowd', () => {
+  const eye = new THREE.Vector3(0, 1.6, 2);
+
+  it('gives them to the four nearest in one draw, and leaves everybody else as they were', async () => {
+    const plain = await crowd(false), lively = await crowd(true);
+    const meshes = (s: THREE.Scene): number => { let n = 0; s.traverse((o) => { if ((o as THREE.Mesh).isMesh && o.visible) n++; }); return n; };
+    for (let i = 0; i < 30; i++) for (const c of [plain, lively]) {
+      for (const m of c.people) m.update(1 / 30, 0);
+      c.bodies.flushAll(undefined, undefined, eye, undefined, 1 / 30);
+    }
+    expect(meshes(lively.scene)).toBe(meshes(plain.scene) + 1);
+    expect(lively.bodies.faces!.mesh.count).toBe(4);
+    const nearest = [...lively.people].sort((a, b) => a.root.position.distanceTo(eye) - b.root.position.distanceTo(eye)).slice(0, 4);
+    const who = (list: CharacterModel[]): number[] => list.map((m) => lively.people.indexOf(m)).sort((a, b) => a - b);
+    expect(who(lively.people.filter((m) => m.lively))).toEqual(who(nearest));
+    // Faces take nothing from the game's chances, and nobody else's row is any different.
+    expect(lively.drawn()).toBe(plain.drawn());
+    let different = 0;
+    for (const kind of KINDS) {
+      const a = rowsOf(plain.bodies, kind), b = rowsOf(lively.bodies, kind);
+      for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) { different++; expect(b[i] - a[i]).toBe(64); }
+    }
+    expect(different).toBe(4);
+  });
+
+  it('takes the still head away under a lively face only, and leaves its glasses on', async () => {
+    const { bodies } = await crowd(true), tags = bodies.batches.player.mesh.geometry.getAttribute('aVariant'), slots = bodies.batches.player.mesh.geometry.getAttribute('aSlot');
+    // As the shader has it: a part shows when the bit of what is worn is set.
+    const shown = (worn: number): { skin: number; all: number } => {
+      let skin = 0, all = 0;
+      for (let i = 0; i < tags.count; i++) {
+        const v = tags.getX(i), hidden = v >= 0 && v >> 8 === 3 && !((v & 255) >> worn & 1);
+        if (!hidden) { all++; if (slots.getX(i) === 0) skin++; }
+      }
+      return { skin, all };
+    };
+    const [bare, glasses, faceBare, faceGlasses] = [0, 1, 4, 5].map(shown);
+    expect(glasses.all).toBeGreaterThan(bare.all);
+    expect(faceGlasses.all - faceBare.all).toBe(glasses.all - bare.all);
+    expect(bare.skin - faceBare.skin).toBeGreaterThan(200);
+    expect(faceBare.skin).toBeGreaterThan(100);
+  });
+
+  it('puts the face where the head is, and gives it up when its owner goes', async () => {
+    const { bodies, people } = await crowd(true);
+    for (const m of people) m.update(1 / 30, 0);
+    bodies.flushAll(undefined, undefined, eye, undefined, 1 / 30);
+    const first = people.find((m) => m.lively)!, head = new THREE.Matrix4(), a = new THREE.Vector3(), b = new THREE.Vector3();
+    expect(first.boneMatrix('head', head)).toBe(true);
+    const nearest = Math.min(...bodies.faces!.faces.map((f) => a.setFromMatrixPosition(f.matrix).distanceTo(b.setFromMatrixPosition(head))));
+    expect(nearest).toBeLessThan(0.16);
+    first.root.visible = false;
+    bodies.flushAll(undefined, undefined, eye, undefined, 1 / 30);
+    expect(first.lively).toBe(false);
+    expect(people.filter((m) => m.lively).length).toBe(4);
+    // Nobody near: no draw at all.
+    bodies.flushAll(undefined, undefined, new THREE.Vector3(0, 1.6, 60), undefined, 1 / 30);
+    expect(people.some((m) => m.lively)).toBe(false);
+    expect(bodies.faces!.mesh.visible).toBe(false);
+    bodies.dispose();
+  });
+
+  it('makes no new things while it runs', async () => {
+    const { bodies, people } = await crowd(true), f = bodies.faces!, before = [f.mesh.geometry, f.mesh.material, f.mesh.instanceMatrix];
+    for (let i = 0; i < 40; i++) {
+      for (const m of people) m.update(1 / 30, 0);
+      bodies.flushAll(undefined, undefined, new THREE.Vector3(Math.sin(i) * 4, 1.6, 2 - i * 0.4), undefined, 1 / 30);
+    }
+    expect([f.mesh.geometry, f.mesh.material, f.mesh.instanceMatrix].every((x, i) => x === before[i])).toBe(true);
+    expect(f.faces.length).toBe(4);
+  });
+});
+
+it('a body can put its still head away', () => {
+  const asset = buildHumanoid('Somebody', { palette: {} }), rig = buildHumanoidRig(asset.dims);
+  for (const p of asset.parts) if (p.lod === 0) { const m = new THREE.Mesh(p.geometry); m.name = p.name; rig.bones[p.bone].add(m); }
+  const parts = (): number => { let n = 0; rig.root.traverse((o) => { if ((o as THREE.Mesh).isMesh) n++; }); return n; }, before = parts();
+  // Head, mouth, and on each side ear, white, eye, lid and brow.
+  expect(dropHeadParts(rig.root)).toBe(12);
+  expect(parts()).toBe(before - 12);
+  expect(HUMANOID_BONES).toContain('head');
+});

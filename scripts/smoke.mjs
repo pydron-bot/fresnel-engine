@@ -128,6 +128,20 @@ async function flocksSmoke(page, _vp, errors) {
   if (sea.place !== 'sea' || !sea.hunting || sea.draws > 6 || sea.frames <= lake.frames + 3) errors.push(`under water: ${JSON.stringify(sea)}`);
 }
 
+/** Faces: the four nearest and the one in front have one, the mouth opens in speech, and the switch gives the still heads back. */
+async function facesSmoke(page, _vp, errors) {
+  const after = (js, seconds) => page.evaluate(([o, s]) => { globalThis.__fresnel.set(o); globalThis.__fresnel.run(s); return globalThis.__fresnel.stats(); }, [js, seconds]);
+  const calm = await after({ mood: 'calm', talk: false }, 0.5);
+  if (calm.lively !== 5) errors.push(`${calm.lively} lively faces instead of 5`);
+  let open = 0;
+  for (let i = 0; i < 12; i++) open = Math.max(open, (await after({ talk: true }, 0.1)).shapes[4]);
+  if (open < 0.2) errors.push(`the mouth stays shut in speech: ${open}`);
+  const afraid = await after({ mood: 'afraid', talk: false }, 1);
+  if (afraid.shapes[11] < 0.6) errors.push(`no fear to be seen: ${JSON.stringify(afraid.shapes)}`);
+  const still = await after({ lively: false }, 0.1);
+  if (still.lively !== 1 || still.draws !== calm.draws) errors.push(`switched off: ${still.lively} faces, ${still.draws} draws, before ${calm.draws}`);
+}
+
 /** Fur, on a phone's limits: a stroke over the fox leaves its mark and rises again, water darkens it and it shakes itself dry. */
 async function furSmoke(page, _vp, errors) {
   const stats = () => page.evaluate(() => globalThis.__fresnel.stats());
@@ -295,6 +309,8 @@ const PAGES = [
   { name: 'feature-scans', path: 'features/scans/index.html', query: 'tier=phone', keys: ['KeyW:900', 'KeyA:500'], vulkan: true, waitFrames: 2 },
   // Flocks: a falcon, a bang, to roost; then under water with the shark.
   { name: 'feature-flocks', path: 'features/flocks/index.html', query: 'tier=phone&warm=2', keys: ['KeyF:900', 'KeyB:500', 'KeyR:500'], vulkan: true, waitFrames: 2, after: flocksSmoke },
+  // Faces: the crowd, a blink, speech, and back to one.
+  { name: 'feature-faces', path: 'features/faces/index.html', query: 'tier=phone', keys: ['KeyC:600', 'KeyB:300', 'KeyT:600', 'KeyO'], vulkan: true, waitFrames: 2, after: facesSmoke },
   // Fur: every coat, wind, water, then a stroke, wet and dry again.
   { name: 'feature-fur', path: 'features/fur/index.html', query: 'tier=phone&coat=silky', keys: ['KeyW:600', 'KeyS:900', 'KeyR', 'KeyV'], vulkan: true, waitFrames: 2, after: furSmoke },
   // Animated people: walk to the car and get in, with the bones shown, then wave.

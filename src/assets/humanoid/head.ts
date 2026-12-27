@@ -37,6 +37,19 @@ const FACE: readonly FaceRow[] = [
   [0.94, 0.33, 0.3, -0.36, -0.03, []],
 ];
 
+/** The skull without the face at a height `v` (of the half-height): half-width, front, back and centre depth, smooth between the rows. */
+export function skullAt(v: number): { w: number; front: number; back: number; mid: number } {
+  let i = 0;
+  while (i < FACE.length - 2 && v > FACE[i + 1][0]) i++;
+  const a = FACE[Math.max(0, i - 1)], b = FACE[i], c = FACE[i + 1], d = FACE[Math.min(FACE.length - 1, i + 2)];
+  const h = c[0] - b[0], t = Math.min(1, Math.max(0, (v - b[0]) / h)), t2 = t * t, t3 = t2 * t;
+  const at = (k: 1 | 2 | 3 | 4): number => {
+    const m0 = b === a ? (c[k] - b[k]) / h : (c[k] - a[k]) / (c[0] - a[0]), m1 = d === c ? (c[k] - b[k]) / h : (d[k] - b[k]) / (d[0] - b[0]);
+    return (2 * t3 - 3 * t2 + 1) * b[k] + (t3 - 2 * t2 + t) * h * m0 + (3 * t2 - 2 * t3) * c[k] + (t3 - t2) * h * m1;
+  };
+  return { w: at(1), front: at(2), back: at(3), mid: at(4) };
+}
+
 /** The head's surface with its `color` (vertex shade). */
 export function faceSurface({ c, ax, ay, az }: HeadFrame): THREE.BufferGeometry {
   const cols: number[] = [];
