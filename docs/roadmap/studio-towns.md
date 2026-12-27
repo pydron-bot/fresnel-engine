@@ -1,6 +1,6 @@
 # Harbour town
 
-Run `npm run studio`, open Worlds and choose **Harbour town**. The direct path is `/world.html?world=town`. It opens in Play with 11 cars, 16 walkers and 26 buildings. **Street**, **Car** and **Above** cycle the view. **Orbit** lets you look around. For the steerable road trial, select a route and choose **Drive**. **Dusk** rebuilds the scene with lights and restarts traffic.
+Run `npm run studio`, open Worlds and choose **Harbour town**. The direct path is `/world.html?world=town`. It opens in Play with 11 cars, 16 walkers and 24 buildings on a fresh site. **Street**, **Car** and **Above** cycle the view. **Orbit** lets you look around. For the steerable road trial, select a route and choose **Drive**. **Dusk** fades the lights up as traffic continues. See [Drawing a town by touch](studio-towns-2.md) for the current workflow, Dockside and new pictures.
 
 ![Looking down the street from a car at dusk](studio-proof/town-desktop-dusk-car.jpg)
 
@@ -44,9 +44,9 @@ The street and sidewalk graphs are available as `traffic.routes.streets` and `tr
 
 ## Scope
 
-Traffic runs on a fixed 30 Hz clock. Cars queue, follow lights and wait for an occupied crossing to clear. The sample follows each alignment and reverses at its ends. The graphs support route queries, but the sample drivers do not plan turns or trips between roads. There is no player collision simulation in the automatic camera ride. Lamp glow uses sprites. The trial caps buildings at 40 and props at 500. It does not add individual driveways, garden walls or hedges.
+Traffic runs on a fixed 30 Hz clock. Cars queue, follow lights and wait for an occupied crossing to clear. Drivers pick a lane through each junction and turn around at the ends. They do not plan trips to destinations. There is no player collision simulation in the automatic camera ride. Lamp glow uses sprites. The trial caps buildings at 40 and props at 500.
 
-## Views and measurements
+## Original trial views and measurements (Job 38)
 
 | Screen and light | Overview | On foot | In traffic |
 | --- | --- | --- | --- |
@@ -64,7 +64,7 @@ ROADMAP_SHOTS=/tmp/harbour node tools/editor/town-smoke.mjs --webgpu
 node tools/editor/roads-smoke.mjs
 ```
 
-## What slowed down the redraw
+## What slowed down the original redraw
 
 The shipped example is seeded in code. To check what someone can actually do in the editor I repeated the layout through the buttons and canvas with Playwright (`--draw`). I deleted the streets and wood, drew a level span by tapping on dry land either side of the inlet, set the threshold, drew both side streets, filled the frontages and planted the wood. This checks the same features, not exact point coordinates or house types. The touch run produced two crossings, a bridge and 28 buildings.
 
