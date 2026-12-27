@@ -1,5 +1,13 @@
 # Curbside
 
+## [0.111.1] - 2026-12-27 — Names on the roofs
+
+**Names on the roofs.** The boards on the roofs of Low Key, Northridge, Test Lake, Port Sterling and Northpass were upside down and carried another shop's name. Now each shows its own, the right way up.
+
+**Awnings in The City** show what their shop sells, and their stripes and hem follow the awning.
+
+On every quality level.
+
 ## [0.111.0] - 2026-12-27 — Lighter to draw
 
 **The same picture for less work.** The sky is worked out only where nearly everything else has left it free, and mist, police lights, puddles and snow cost nothing while there are none. It should help most on High and Ultra. The gain was not measured again after the last corrections.

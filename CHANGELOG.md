@@ -1,5 +1,34 @@
 # Changelog
 
+## 9.0.0-rc.94
+
+### Documentation to build with, and names on the roofs (Curbside 0.111.1)
+
+**Documentation**
+
+- [The documentation](https://deeek.org/fresnel-engine/docs/index.html) opens with three ways in: write a game in code, make one in Studio, or change one of ours.
+- [Night Round in seven lessons](https://deeek.org/fresnel-engine/docs/night-round-1.html): from empty ground to a game with a car, sound and a phone's controls, then online. Each step is a game you can open.
+- [Make a town of your own](https://deeek.org/fresnel-engine/docs/make-a-town.html), change a Curbside town, make a TETHER arena, and which editor changes what.
+- Coming from three.js, from Unity or from Godot. How a frame is made. Walls, rays and triggers. Words, and what to do when something is wrong.
+- Guides for liquids, lively faces, baked light, Studio's towns and TypeScript behaviors are in the reader.
+
+**Liquids** (experimental)
+
+- Ducks and crates float as deep as their weight says and come to rest. On Ultra they are no longer thrown out of the tank. Without WebGPU they sit in the water instead of hovering above it.
+
+**Curbside**
+
+- The boards on the roofs and the awnings of The City show the right names, the right way up.
+
+**Night Round and the starter**
+
+- The quality manager gets the measured time between pictures.
+
+**Limits**
+
+- Nothing here was timed on a phone or a graphics card. Water in the tank loses height when it is thrown about, until **Reset**.
+- In Northridge many roof boards are sunk into the pitched roofs, so their names cannot be read there.
+
 ## 9.0.0-rc.93
 
 ### Towns that grow along your roads, living faces, baked light (Curbside 0.111.0)
