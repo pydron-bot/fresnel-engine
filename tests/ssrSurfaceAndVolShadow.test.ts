@@ -65,10 +65,12 @@ describe('SSR surface inputs (pre-pass MRT)', () => {
     const road = new THREE.MeshStandardNodeMaterial({ roughness: 0.9 });
     const dry = ssrProgramCacheKey(road);
     road.userData.ssrRoughness = uniform(0.5).mul(0.4375);
+    road.userData.reflectivity = uniform(0.5).mul(0.6875);
     expect(ssrProgramCacheKey(road)).not.toBe(dry);
     const code = (reflections: boolean) => buildNodeMaterial(mesh, scene, camera, 'wgsl', { material: road, mrt: mrt({ output: vec4(normalView, 1), reflectivity: new SurfaceSsrNode(reflections) }) }).fragment;
     expect(code(true)).toMatch(/0\.4375/);
-    expect(code(false)).not.toMatch(/0\.4375/);
+    expect(code(true)).toMatch(/0\.6875/);
+    expect(code(false)).not.toMatch(/0\.4375|0\.6875/);
     // The view reads the road's own roughness, by the per-object value.
     expect(ssrSurfaceValues(road, v3()).toArray()).toEqual([0, 0.9, 0]);
     // A film that takes the place of painted light says so in the program and its key.

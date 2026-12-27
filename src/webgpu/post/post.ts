@@ -711,7 +711,10 @@ export function installSsrProgramCacheKey(): void {
  */
 export class SurfaceSsrNode extends THREE.Node {
   static get type(): string { return 'SurfaceSsrNode'; }
-  /** `reflections` false: for the `roughness` view alone, which shows the surface's own and not a wet film's (`ssrRoughness` graph). */
+  /**
+   * `reflections` false: for the `roughness` view alone. A film with a roughness graph of its own (`ssrRoughness`: rain on
+   * a road) is there for the reflections only, so the view then shows the surface under it.
+   */
   constructor(readonly reflections = true) {
     super('vec4');
     installSsrProgramCacheKey();
@@ -722,11 +725,11 @@ export class SurfaceSsrNode extends THREE.Node {
     const v: N = uniform(new THREE.Vector3(0, 1, 0)).onObjectUpdate(({ material }) => {
       if (material) ssrSurfaceValues(material as SsrSurfaceMaterial, v.value as THREE.Vector3);
     });
-    const r = mat?.userData?.reflectivity as N | undefined;
-    const rg = this.reflections ? mat?.userData?.ssrRoughness as N | undefined : undefined;
+    const ud = mat?.userData, film = (ud?.ssrRoughness as { isNode?: boolean } | undefined)?.isNode === true;
+    const r = (film && !this.reflections ? undefined : ud?.reflectivity) as N | undefined;
     const refl = r != null && constReflectivity(r) === null ? float(r) : v.x;
-    const rough = rg != null && rg.isNode === true
-      ? float(rg)
+    const rough = film && this.reflections
+      ? float(ud!.ssrRoughness as N)
       : mat?.roughnessNode ? mix(v.y, float(mat.roughnessNode), v.z) : v.y;
     const replace = float(mat?.userData?.ssrReplace === true ? 1 : 0);
     return vec4(refl, clamp(rough, 0.02, 1), replace, 1);
