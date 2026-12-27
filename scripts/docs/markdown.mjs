@@ -117,12 +117,16 @@ export function render(source, page, { api, link, image, card }) {
       );
     },
     table({ header, rows }) {
-      const wide = header.length > 3;
+      // On a phone a wide table is a card for each row: with more than three columns, or three with much to read.
+      const longest = Math.max(...rows.map((cells) => plain(cells.flatMap((cell) => cell.tokens)).length));
+      const wide = header.length > 3 || (header.length === 3 && longest > 120);
       const labels = header.map((cell) => plain(cell.tokens).trim());
       const figures = header.map((_, i) => rows.every((cells) => isNumber(plain(cells[i].tokens).trim())));
       const cell = (tag, role) => (one, i) => {
         const style = [figures[i] && 'num', one.align && 'to-' + one.align].filter(Boolean).join(' ');
-        const text = this.parser.parseInline(one.tokens);
+        const inside = this.parser.parseInline(one.tokens);
+        // One box for the value, beside its label.
+        const text = tag === 'td' && wide ? `<div>${inside}</div>` : inside;
         return `<${tag} role="${role}"${style && ` class="${style}"`}${tag === 'td' && wide && labels[i] ? ` data-label="${escape(labels[i])}"` : ''}>${text}</${tag}>`;
       };
       const head = labels.some(Boolean) ? `<thead role="rowgroup"><tr role="row">${header.map(cell('th', 'columnheader')).join('')}</tr></thead>` : '';

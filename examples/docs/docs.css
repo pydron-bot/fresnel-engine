@@ -1056,9 +1056,6 @@ mark {
     border: 0;
     text-align: left;
   }
-  .wide td > * {
-    justify-self: start;
-  }
   .wide td::before {
     content: attr(data-label);
     color: var(--quiet);

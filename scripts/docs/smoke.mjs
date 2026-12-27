@@ -69,6 +69,7 @@ const faults = (touch) => {
   const twice = ids.filter((id, i) => ids.indexOf(id) !== i);
   if (twice.length) out.push(`the same id twice: ${twice}`);
   for (const image of document.images) if (image.complete && !image.naturalWidth) out.push(`picture missing: ${image.src}`);
+  for (const cell of document.querySelectorAll('.wide td')) if (cell.childNodes.length !== 1) out.push(`a cell in pieces: ${cell.textContent.slice(0, 30)}`);
   if (touch)
     for (const control of document.querySelectorAll(
       '.top a, .where a, .links a, .card, .contents a, .contents summary, .uses a, .uses summary, .tools a, .steps a, .doors a, .list a, .code button',
@@ -107,7 +108,7 @@ try {
         await keep(page, `${name}-phone-${colour}-further`, 1500);
       }
       // Tables, a drawing, pictures, the end of a page, and a page with rows of links.
-      for (const [name, at] of [['rigid-bodies', '.table'], ['moving-from-6', '.wide tr:nth-child(3)'], ['trees', '.wide tr:nth-child(2)'], ['trees', '.shots'], ['architecture', '.drawing'], ['rigid-bodies', 'article > footer'], ['checks', '.wide'], ['storm-rescue', 'article h2'], ['curbside-places', 'figure.code']]) {
+      for (const [name, at] of [['rigid-bodies', '.table'], ['moving-from-6', '.wide tr:nth-child(3)'], ['trees', '.wide tr:nth-child(2)'], ['trees', '.shots'], ['architecture', '.drawing'], ['rigid-bodies', 'article > footer'], ['checks', '.wide'], ['storm-rescue', 'article h2'], ['curbside-places', '.wide']]) {
         await look(page, name, 'phone');
         await keep(page, `${name}-phone-${colour}-${at.replace(/\W+/g, '')}`, at);
       }
