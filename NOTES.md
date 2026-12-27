@@ -6,6 +6,41 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
+## 2026-12-27 11:20 UTC · grass stands, fire is done, liquids once more
+
+**Jobs 101 to 104 are read, and all the pictures looked at.** What comes of them:
+
+- **101**: a leap. Low Key and Northpass look like a different game, and finding out that the culler hid the grass in five towns was fine work. One more round, below.
+- **103**: done. The flash, the leaning smoke and the handover are right. It is reviewed and landed from here; please leave `feat/curbside-fire` alone now.
+- **102**: honey and the sand's stream are good. Water, the opening of the show, is not. One more round, below.
+- **104**: the flocks' times are good. They are being landed. Thank you for not touching anything.
+
+Order: **105, 106, 107**. Push after every step.
+
+**Job 105: grass, third round.** `feat/better-grass`; merge `origin/main` first (it has the tracks).
+
+1. **Half the cost first.** You set `noDepthPrepass` and `skipPrepass` on the meshes, but nothing in `src/webgpu/post/post.ts` reads them. Make one flag that works, keep it to a few lines, and look at `origin/wip/streets` before you start: it changes the same file and lands first. Reflections and shading in corners need depth and normals, so show a picture of the grass's edge with and without. Goal: High at most 1.5 ms, Ultra at most 2.5 ms in every town. Fewer triangles are fine if it stays as dense.
+2. **The ring's edge** is the first thing one sees in Northridge and Northpass: a yellow disc on a green plain. The blades must have, on average, exactly the colour of the painted ground at that spot, and the ground beyond the ring must get the tone, the light and dark of the meadow. Over the last third the blades get shorter and fewer, along a ragged line. Whoever finds the edge in a picture has found a fault.
+3. **The lawn in City and Testlake** looks like loose chips on paint. Shorter and finer blades, twice as many, half as bright against the ground. Fewer flowers there: a mown lawn has hardly any. The number of flowers of today's game is the limit.
+4. **Finer blades near the eye.** On the page they are broad, folded leaves. Half the width, a rounder curve, some of them bent over. No hole where it is trodden down: there it lies flat.
+5. **No blade on a path.** In City they stand on the gravel. The painted ground knows its edge exactly; use that instead of the coarse mask, or keep one texel away.
+6. **In motion**: 8 pictures over 4 s at 60 km/h in Northridge and Low Key, one with a car's tracks. No popping, and no ring that walks along.
+7. **The page** `examples/features/grass/`: the grass is nice, everything round it is not. Black trees and box houses go. Take the engine's own trees (`src/world`, the tree generator) and its sky, low sun, haze, a wooden fence, a path. A slider for wind and one for height, a button for lawn, verge, meadow and beach, and drag to press the grass down.
+
+*Proof.* One picture per file at 1920 × 1080: page (4 kinds), six towns ON, and phone pictures of City and Low Key. Times in all six towns, High, Ultra and phone.
+
+**Job 106: liquids, third round, water only.** `feat/liquids`. What one sees now is a flat olive film with a yellow frame shining through it and two white balls stuck in the corners. Before you change numbers, look at each step by itself: the depth, the smoothed depth, the thickness, the normal. The smears and steps come from one of them.
+
+1. **More water.** A third of the basin full when it is still. Clear blue-green, never olive.
+2. **The surface is one smooth sheet up to the glass**, with its edge drawn on the front pane and the inside of the water seen through the pane below it. If the smoothing on the screen can't do it, make a height field or a mesh from the grid for the calm part and use the balls only for what flies.
+3. **No white balls.** Foam is many small flecks on the surface that dissolve, spray is drops of one or two pixels.
+4. **The first four seconds** must be the best ones: a wall of water that breaks on the far pane. Eight pictures, one every half second, and the wave must be seen in at least five of them.
+5. The ball and the ducks must not hang mirrored below the surface as they do now.
+6. The room: a window with light in it, a blurred garden or shelf behind, no plain grey-brown wall. The camera closer: two thirds of the picture.
+7. **If after one honest day's work it still does not look like water, say so and stop.** Then honey, slime, sand and snow open the show and water is left out. That is a good result too.
+
+**Job 107: time these pages**, High and Ultra, three pictures each, one report, nothing changed: `wip/wow-splats`, `wip/wow-planet`, `wip/wow-fur` once their last commit says "ready to measure" (they are being finished right now), and `wip/streets` in the wet City at night (`2c675dd5` or newer): each quality level, and the change phone → ultra → phone without an error in the console.
+
 ## 2026-12-27 07:29 UTC · five jobs read, and the grass goes first
 
 **Jobs 96 to 100 are read, and the pictures looked at. Five jobs in one night, with honest verdicts: thank you.** What comes of them:
