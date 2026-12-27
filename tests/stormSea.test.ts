@@ -6,7 +6,7 @@ import * as THREE from 'three/webgpu';
 import { TerrainSystem, WeatherSystem } from 'fresnel-engine';
 import { offlineApp } from 'fresnel-engine/vite';
 import { BuoyantHull, LIFEBOAT_HULL } from 'fresnel-engine/vehicles';
-import { CloudSheet, cloudSheetTexture, FoamField, ringGrid, StormSea } from 'fresnel-engine/webgpu';
+import { CloudSheet, cloudSheetTexture, FoamField, ringGrid, seaDamping, StormSea } from 'fresnel-engine/webgpu';
 import { DEFAULTS, PRESETS } from '../src/webgpu/core/features';
 import { hash2, tileFbm } from '../src/webgpu/core/tex';
 import { CHAIN_KEYS } from '../src/webgpu/post/post';
@@ -46,6 +46,15 @@ describe('StormSea', () => {
     expect(heights(sea, 100, 0).max).toBeGreaterThan(1);
     // Beyond the coast map it is open sea.
     expect(heights(sea, 2000, 0).max).toBeGreaterThan(1);
+  });
+
+  it('says how much of the swell shallow and sheltered water leave', () => {
+    expect(seaDamping({ depth: 0, shelter: 1 })).toBe(0);
+    expect(seaDamping({ depth: 24, shelter: 1 })).toBe(1);
+    expect(seaDamping({ depth: 24, shelter: 0.4 })).toBeCloseTo(0.4);
+    const half = seaDamping({ depth: 3, shelter: 1 });
+    expect(half).toBeGreaterThan(0);
+    expect(half).toBeLessThan(seaDamping({ depth: 5, shelter: 1 }));
   });
 
   it('gives a normal that matches the surface it reports', () => {
