@@ -258,11 +258,10 @@ const CHECKS = {
 
 /** Drive the whole round with the stick, as a person would: along the trail, slower in the bends. */
 async function round(page) {
+  await page.evaluate(() => (put(game.walker, game.car.position.x + 3, game.car.position.z, 0), advance(0.2)));
+  await hold(page, 'KeyE', 0.2);
   const got = await page.evaluate(async () => {
     const { car, touch, beacons, trailRadius } = game;
-    put(game.walker, car.position.x + 3, car.position.z, 0);
-    document.querySelector('.fe-act-btn.accent').dispatchEvent(new PointerEvent('pointerdown', { pointerId: 9, bubbles: true }));
-    await advance(0.2);
     const most = { draws: 0, triangles: 0 };
     for (let part = 0; part < 40 && game.state === 'playing'; part++) {
       await advance(3, () => {
