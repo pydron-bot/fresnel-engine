@@ -676,6 +676,21 @@ person.write(model, bones);`,
     docs: [{ label: 'How to use it, what it costs, and its limits', href: GH + 'docs/roadmap/animation.md' }],
     keywords: ['animation', 'state machine', 'blend tree', 'root motion', 'motion warping', 'inertialization', 'ik', 'foot', 'retarget', 'bvh', 'skeleton', 'character', 'walk', 'car', 'ragdoll', 'dms'],
   },
+  {
+    slug: 'grass',
+    title: 'Stylized Standing Grass',
+    layer: 'experimental',
+    group: 'World & Atmosphere',
+    summary: 'Dense forward-biased 5-blade clumps (200–420+ blades/m² near the eye) with meadow wildflowers, feathery seed plumes, lawn stripes, curb verge, warm sun translucency, and wind waves.',
+    href: './grass/index.html',
+    icon: '🌾',
+    tint: 'linear-gradient(135deg,#4f6b24,#b89f48)',
+    snippet: `const grass = createStylizedGrass({ tier: 'high', mask, groundColorNode, season: 'Summer' });
+scene.add(grass.group);
+grass.update(camera, { time, windX: 3.1, windZ: 0.8, rain: 0, snowCover: 0, night: 0, sunDir });`,
+    docs: [{ label: 'Stylized grass notes & P1000 measurements', href: GH + 'docs/benchmarks/j101_grass.md' }],
+    keywords: ['grass', 'meadow', 'lawn', 'verge', 'foliage', 'wind', 'painterly', 'stylized'],
+  },
 ];
 
 export function featureBySlug(slug: string): FeatureInfo {

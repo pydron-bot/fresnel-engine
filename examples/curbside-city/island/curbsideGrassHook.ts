@@ -124,8 +124,8 @@ export function buildCurbsideGrassMask(
       const fi = fr * field.cols + fc;
       const idx = r * texW + c;
 
-      const coast = field.coast[fi];
-      const sand = field.sand[fi];
+      const coast = field.coast.length === 1 ? field.coast[0] : field.coast[fi];
+      const sand = field.sand.length === 1 ? field.sand[0] : field.sand[fi];
       // Deterministic tiny height variation byte
       hVar[idx] = Math.floor((Math.sin(wx * 0.27 + wz * 0.43) * 0.5 + 0.5) * 255);
       edge[idx] = 255;
@@ -165,7 +165,11 @@ export function buildCurbsideGrassMask(
           allow[idx] = 255;
           kind[idx] = Math.round(GRASS_KIND_CODE.meadow * 255);
         } else if (rc === RURAL.woods) {
-          allow[idx] = 225;
+          allow[idx] = 245;
+          kind[idx] = Math.round(GRASS_KIND_CODE.verge * 255);
+        } else if (rc === RURAL.forest) {
+          // Soft mossy verge tufts across forest floor (mountains/gorges/gravel/dirt stay bare!).
+          allow[idx] = 215;
           kind[idx] = Math.round(GRASS_KIND_CODE.verge * 255);
         }
         // forest floor, gravel, dirt, mountain, gorge stay bare!
@@ -313,6 +317,7 @@ export function createCurbsideGrass(
     tier: tier as GrassTier,
     mask,
     heightMap,
+    liftNode: lift ? (w: N) => lift.liftNode(w, true) : null,
     groundColorNode: curbsideGrassRootColor(isRural),
     deformNode: deformNode ?? null,
     season: curbsideGrassSeason(map.id),
@@ -321,10 +326,10 @@ export function createCurbsideGrass(
     painterly: true,
   });
   if (lift) {
-    // Anchor standing grass to bare terrain under bridges/spans when WorldLift raises the scene.
+    // `liftNode` already anchors every blade to live bare terrain height under WorldLift; opt out of `positionLocal` patching.
     grass.group.traverse((o) => {
       const m = (o as THREE.Mesh).material as THREE.Material | undefined;
-      if (m) m.userData.onGround = true;
+      if (m) m.userData.unlifted = true;
     });
   }
   return {

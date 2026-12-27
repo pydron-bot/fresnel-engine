@@ -276,6 +276,8 @@ export function* islandLookSteps(map: CityMapFile, opts: IslandLookOptions = {})
       for (const [t, names] of [[forest.trees, FOREST_KINDS], [forest.under, UNDER_KINDS]] as const) {
         for (let i = 0; i < t.count; i++) {
           const kind = names[t.kind[i]];
+          // When standing stylized grass is enabled (?grass=1), drop the old single tufts from forest.glb.
+          if (standingGrass && (kind === 'tall_grass' || kind === 'wildflowers')) continue;
           if (!standsIn(foliage, kind)) items.push({ kind, x: t.x[i], z: t.z[i], y: t.y[i], heading: t.heading[i], sx: t.scale[i], sy: t.height[i], sz: t.scale[i] });
         }
       }

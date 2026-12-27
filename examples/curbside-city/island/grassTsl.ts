@@ -10,6 +10,8 @@ const { dot, float, floor, fwidth, If, length, max, mix, select, smoothstep, ste
 import { worldLight } from '../../../src/kits/urban/index';
 import { islandEnv, mat2mul, srgb, ubFbm, ubHash, ubNoise, type N } from './ubTsl';
 
+const _softStreaks = () => typeof location !== 'undefined' && new URLSearchParams(location.search).get('grass') === '1';
+
 /** `islandGrass(w, sand)`: sand is the signed distance into the beach's sand (−100 well inland). */
 export function islandGrass(w: N, sand: N): N {
   const px = length(fwidth(w)).toVar();
@@ -29,8 +31,8 @@ export function islandGrass(w: N, sand: N): N {
   If(bare.greaterThan(0.001), () => {
     grass.assign(mix(grass, srgb(0.7, 0.62, 0.45).mul(ubNoise(w.mul(9)).mul(0.15).add(0.85)), bare.mul(0.8)));
   });
-  const coarse = float(1).sub(smoothstep(0.1, 0.3, px)).toVar();
-  const fine = float(1).sub(smoothstep(0.035, 0.12, px)).toVar();
+  const coarse = float(_softStreaks() ? 0.14 : 1).mul(float(1).sub(smoothstep(0.1, 0.3, px))).toVar();
+  const fine = float(_softStreaks() ? 0.12 : 1).mul(float(1).sub(smoothstep(0.035, 0.12, px))).toVar();
   const blades = float(0.5).toVar();
   const weight = float(0).toVar();
   If(coarse.greaterThan(0), () => {
@@ -173,8 +175,8 @@ export function cityLawn(w: N, u: N, mown: number): N {
   grass.assign(mix(grass, srgb(0.16, 0.4, 0.2), clover.mul(0.55)));
   const band = step(0.5, u.div(5).fract()).toVar();
   grass.mulAssign(mix(1, mix(0.9, 1.1, band), mown));
-  const coarse = float(1).sub(smoothstep(0.1, 0.3, px)).toVar();
-  const fine = float(1).sub(smoothstep(0.035, 0.12, px)).toVar();
+  const coarse = float(_softStreaks() ? 0.14 : 1).mul(float(1).sub(smoothstep(0.1, 0.3, px))).toVar();
+  const fine = float(_softStreaks() ? 0.12 : 1).mul(float(1).sub(smoothstep(0.035, 0.12, px))).toVar();
   const blades = float(0.5).toVar();
   If(coarse.greaterThan(0), () => {
     const a = mix(mat2mul(0.82, 0.57, -0.57, 0.82, w), vec2(w.y, w.x).mul(band.mul(2).sub(1)), mown).toVar();

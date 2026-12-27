@@ -1105,7 +1105,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   // The pedestrians' far batches and the effects are left out: their shaders place them.
   {
     const cull = pipeline.instanceCuller;
-    for (const root of [city.group, ...scene.children.filter((c) => c.name === 'curbside-visual-parity' || c.name === 'curbside-city-look')]) cull.watch(root);
+    const allowViewCull = (m: THREE.InstancedMesh) => !m.userData?.noViewCull;
+    for (const root of [city.group, ...scene.children.filter((c) => c.name === 'curbside-visual-parity' || c.name === 'curbside-city-look')]) cull.watch(root, allowViewCull);
     cull.follow(visualParity.kerbs);
     for (const v of visualParity.own?.views ?? []) cull.follow(v);
     if (city.props) {
@@ -3851,7 +3852,17 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
 
   await rest('solids');
   // What grows here (`foliage/`): the map's plants and woods, and what the place plants besides.
-  const foliage = place.foliage ? await inSteps(CurbsideFoliage.plant(custom ? editedFoliage(place.foliage) : place.foliage, { map: cityData, props: cityBuildData.props, graph: visualParity.island.graph, field: visualParity.island.field, forest: visualParity.island.forest, land: lift, own: visualParity.own }, pipeline.tier), rest) : null;
+  // When standing stylized grass (`?grass=1`) is active, drop old single grass/tallGrass tuft meshes from ground cover.
+  const rawFoliage = place.foliage ? (custom ? editedFoliage(place.foliage) : place.foliage) : null;
+  const foliageSpec = rawFoliage && visualParity.island.grass && rawFoliage.cover
+    ? {
+        ...rawFoliage,
+        cover: rawFoliage.cover
+          .map((c) => ({ ...c, mix: c.mix.filter(([k]) => k !== 'grass' && k !== 'tallGrass') }))
+          .filter((c) => c.mix.length > 0),
+      }
+    : rawFoliage;
+  const foliage = foliageSpec ? await inSteps(CurbsideFoliage.plant(foliageSpec, { map: cityData, props: cityBuildData.props, graph: visualParity.island.graph, field: visualParity.island.field, forest: visualParity.island.forest, land: lift, own: visualParity.own }, pipeline.tier), rest) : null;
   if (foliage && lift) {
     // Past where trees are drawn as trees: plain crowns, the hills' own colour, and the lake's picture of them.
     visualParity.island.canopy?.paint(foliage.plants, place.foliage!.season);

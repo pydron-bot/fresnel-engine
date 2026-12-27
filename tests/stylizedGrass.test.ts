@@ -19,19 +19,21 @@ describe('stylizedGrass (Job 99)', () => {
       expect(m.draws).toBeLessThanOrEqual(b.maxDraws);
       expect(m.tris).toBeLessThanOrEqual(b.maxTris);
     }
-    expect(GRASS_TIER_BUDGETS.phone.reach).toBe(18);
+    expect(GRASS_TIER_BUDGETS.phone.reach).toBe(8);
     expect(GRASS_TIER_BUDGETS.high.reach).toBe(45);
     expect(GRASS_TIER_BUDGETS.ultra.reach).toBe(80);
   });
 
-  it('builds 3-blade organic clumps with 1, 2, and 3 vertical segments and upward-biased painterly normals', () => {
+  it('builds 5-blade organic clumps with separate metre root offsets and upward-biased painterly normals', () => {
     for (const segs of [1, 2, 3] as const) {
       const geo = buildFoldedBladeGeometry(segs);
       const pos = geo.getAttribute('position');
       const nrm = geo.getAttribute('normal');
+      const off = geo.getAttribute('aBladeOff');
       const idx = geo.getIndex()!;
       expect(pos.count).toBe(GRASS_BLADES_PER_CLUMP * (segs * 2 + 1));
       expect(idx.count).toBe(GRASS_BLADES_PER_CLUMP * (1 + (segs - 1) * 2) * 3);
+      expect(off.count).toBe(pos.count);
       // Upward-biased painterly normals prevent dark flipped back-faces in shade.
       expect(nrm.getY(0)).toBeGreaterThan(0.9);
       // Tallest blade tip reaches normalized y = 1.

@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+  <title>Stylized Grass — Fresnel Engine</title>
+  <style>
+    html,body{margin:0;height:100%;overflow:hidden;background:#1e2620;font-family:system-ui,-apple-system,sans-serif;color:#f5f2e8}
+    canvas{display:block;width:100%;height:100%}
+    .hud{position:fixed;top:14px;left:14px;padding:10px 14px;border-radius:10px;background:rgba(16,22,16,.62);backdrop-filter:blur(8px);border:1px solid rgba(255,245,214,.2);font-size:12px;line-height:1.45;pointer-events:none;max-width:260px}
+    .hud b{display:block;font-size:13px;letter-spacing:.01em;margin-bottom:2px}
+    .bar{position:fixed;bottom:14px;left:50%;transform:translateX(-50%);display:flex;gap:6px;padding:6px 10px;border-radius:999px;background:rgba(16,22,16,.66);backdrop-filter:blur(8px);border:1px solid rgba(255,245,214,.2)}
+    .bar button{background:transparent;color:#e9e4d4;border:1px solid rgba(255,245,214,.22);border-radius:999px;padding:5px 12px;font-size:12px;cursor:pointer}
+    .bar button.active{background:#c8b658;color:#1b2114;border-color:#c8b658;font-weight:600}
+    @media (max-width:520px){.hud{top:10px;left:10px;font-size:11px;padding:7px 10px;max-width:190px}.bar{bottom:10px;padding:5px 8px}.bar button{padding:4px 9px;font-size:11px}}
+  </style>
+</head>
+<body>
+  <canvas id="c"></canvas>
+  <div class="hud" id="hud"><b>Stylized Standing Grass</b>Loading…</div>
+  <div class="bar">
+    <button data-cam="standing" class="active">Standing</button>
+    <button data-cam="chase">Chase</button>
+  </div>
+  <script type="module" src="./main.ts"></script>
+</body>
+</html>
