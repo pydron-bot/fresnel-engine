@@ -55,6 +55,7 @@ try {
     assert.equal(await page.locator('#preset optgroup').count(), 5);
     assert.equal(await page.locator('aside details[open]').count(), 0);
     await pick('bright works');
+    assert.equal(await page.inputValue('#songSearch'), '');
     const original = await draft();
     assert.equal(requests.length, 1);
     assert.deepEqual(original, JSON.parse(readFileSync('tools/editor/music/songs/day-bright-works.json', 'utf8')));
@@ -73,6 +74,17 @@ try {
       assert.equal((await draft())[key], n);
     }
     assert.deepEqual(await draft(), { ...original, ...edits });
+    const slider = page.locator('#instrument-pad [aria-label="Brightness slider"]');
+    await slider.evaluate((s) => {
+      for (const value of ['1.1', '0.6', '0']) {
+        s.value = value;
+        s.dispatchEvent(new Event('input'));
+      }
+      s.dispatchEvent(new Event('change'));
+    });
+    assert.equal((await draft()).brightness, 0);
+    await click('#undo');
+    assert.equal((await draft()).brightness, 1.4);
     await click('#undo');
     delete edits.brightness;
     const edited = { ...original, ...edits };
@@ -110,6 +122,10 @@ try {
     const n = edited.sections?.length ?? 0;
     await click('#part-sections > button');
     assert.equal((await draft()).sections.length, n + 1);
+    assert.equal(
+      await page.evaluate(() => document.activeElement.getAttribute('aria-label')),
+      'Section ' + (n + 1),
+    );
     await click('#part-sections .part:last-of-type .partLayers button:first-child');
     assert.equal((await draft()).sections[n].layers, 'bass bells');
     await click('#undo');
@@ -118,6 +134,76 @@ try {
     await pick('landfall');
     await click('#instrument-bells summary');
     assert.match(await page.locator('#instrument-bells').innerText(), /written score|during drift/);
+    await fit();
+    await page.selectOption('#preset', '1');
+    await page.waitForSelector('#preset:not([aria-busy])');
+    assert.equal((await draft()).name, 'Night Ferry');
+    const row = page.locator('.se-seq-row').first();
+    const step = row.locator('.se-cell').nth(1);
+    for (const [field, value] of [
+      ['level', '0.33'],
+      ['pan', '0.4'],
+    ]) {
+      const before = await step.textContent();
+      await row.locator('[aria-label="Drum 1 ' + field + '"]').fill(value);
+      await step[touch ? 'tap' : 'click']();
+      assert.notEqual(await step.textContent(), before, 'first tap lost after ' + field);
+      assert.equal((await draft()).drumTracks[0][field], Number(value));
+    }
+    await edit('[aria-label="Drum 1 level"]', '');
+    assert.equal(await page.inputValue('[aria-label="Drum 1 level"]'), '0.33');
+    await click('#instrument-drums summary');
+    await page.fill('#mix-drums', '1.5');
+    const before = await step.textContent();
+    await step[touch ? 'tap' : 'click']();
+    assert.notEqual(await step.textContent(), before, 'first step lost after mix edit');
+    assert.equal((await draft()).drums, 1.5);
+    await row.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+    await shot('steps');
+    for (const b of await row.locator('.se-seq-r button').all()) assert.ok((await b.boundingBox()).width >= 40);
+    const missing = page.locator('.se-chip:not(.on)');
+    const count = await missing.count();
+    for (let i = 0; i < count; i++) await missing.first()[touch ? 'tap' : 'click']();
+    assert.equal((await draft()).score[0].layers.split(' ').length, await page.locator('.se-chip').count());
+    assert.ok((await draft()).score[0].layers.includes('crash'));
+    await click('.se-tab:nth-child(2)');
+    await click('.se-lane:text-is("Bells")');
+    assert.equal(await page.textContent('.se-lane.sel'), 'Bells');
+    await edit('#tempo', '78');
+    await click('[title="Play this section over and over"]');
+    await click('#instrument-track summary');
+    await edit('#mix-key', 'Am');
+    assert.equal((await draft()).key, 'A minor');
+    await edit('#mix-key', 'H Minor');
+    assert.equal(await page.inputValue('#mix-key'), 'A minor');
+    assert.equal(await page.getAttribute('#mix-key', 'aria-invalid'), 'true');
+    assert.match(await page.textContent('.mp-play'), /Stop/);
+    await edit('#mix-key', 'B Minor');
+    await edit('#mix-scoreThenLayers', 'bells unknown');
+    assert.equal(await page.getAttribute('#mix-scoreThenLayers', 'aria-invalid'), 'true');
+    await edit('#mix-scoreThenLayers', 'bells');
+    await click('#instrument-track .partLayers button:text-is("pad")');
+    assert.equal((await draft()).scoreThenLayers, 'bells pad');
+    await page.waitForFunction(() => document.querySelector('.mp-now').innerText.includes('looping · bar 2'));
+    const bar = async () => Number(/bar (\d+)/.exec(await page.textContent('.mp-now'))?.[1]);
+    const at = await bar();
+    await edit('#mix-level', '0.6');
+    assert.ok(at >= 2 && (await bar()) >= at, 'live edit rewound playback');
+    await click('#undo');
+    assert.match(await page.textContent('.mp-now'), /looping/);
+    assert.equal(await page.textContent('.se-tab.sel'), 'B');
+    assert.equal(await page.textContent('.se-lane.sel'), 'Bells');
+    assert.equal((await draft()).key, 'B minor');
+    await page.fill('#songSearch', 'bright works');
+    await page.press('#songSearch', 'Enter');
+    await page.waitForFunction(() => document.querySelector('#songSearch').value === '');
+    assert.equal((await draft()).name, original.name);
+    assert.match(await page.textContent('.mp-play'), /Stop/);
+    await click('.mp-play');
+    const heading = page.locator('#instrument-track summary');
+    await heading.focus();
+    await page.keyboard.press('Space');
+    assert.match(await page.textContent('.mp-play'), /Listen/);
     await fit();
     assert.deepEqual(errors, []);
     console.log(
