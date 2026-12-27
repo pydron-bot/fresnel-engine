@@ -37,11 +37,15 @@ zones.addCircle('goal', -6, -4, 1.2);
 - **The tag** is a word of your own. A question can ask for some tags only.
 - **The height and the foot** matter to rays. Always give both. Without a foot, `raycast3D` takes everything for at least 12 m high.
 
-There are two worlds here on purpose. `CharacterActor` and `VehicleActor` stop at everything in the world you hand them. A trigger in there would be a wall.
+There are two worlds here on purpose. `CharacterActor` and `VehicleActor` stop at what is in the world you hand them. A trigger in there would be a wall. Only the tag `ped-only` is special: it stops people and lets cars through.
 
 ## Walk
 
 ```ts file=examples/courtyard/rules.ts#walk
+export interface Place {
+  x: number;
+  z: number;
+}
 const RADIUS = 0.4; // of the one who walks, in meters
 
 /** As far as the walls allow, and along them. Returns what it touched. */
@@ -137,6 +141,10 @@ This `notice` remembers one person. For several, keep one `Set` each.
 ## Rays
 
 ```ts file=examples/courtyard/rules.ts#light
+export const LAMP = { x: 6.4, z: -4.6, height: 2.4 };
+// Meters, and radians to each side.
+export const BEAM = { length: 18, half: 0.16 };
+
 /** How far the light gets in a direction before something stops it. */
 export function reach(dx: number, dz: number): number {
   const solid = ['wall', 'door'];

@@ -1093,7 +1093,7 @@
               "text": "Where each name lives, and which of them will still be there in the next version.",
               "kind": "reference",
               "reader": "code",
-              "status": "experimental"
+              "status": "supported"
             },
             {
               "file": "docs/roadmap/support.md",

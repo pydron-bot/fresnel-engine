@@ -32,9 +32,11 @@ loop.start();
 
 | `onFixedUpdate(dt)` | `onRender(dt, alpha, frameMs)` |
 | --- | --- |
-| Always the same `dt`, 1/60 s | Once a picture, with the time since the last one |
+| `dt` is always 1/60 s | `dt` is the time since the last picture |
 | Everything that decides: movement, walls, rules, clocks, enemies | Everything you see: camera, sky, particles, the HUD |
 | May run twice for one picture, or not at all | Runs once for every picture |
+
+The steps that are due run first, then `onRender`. `frameMs` is what a picture takes in milliseconds, averaged over the last few.
 
 **Why fixed steps?** A jump then reaches the same height on every screen. With one long step on a slow machine, a car would be through a wall before anything looked.
 
@@ -66,7 +68,10 @@ export class Marble {
   place = new THREE.Vector3(-7, 1, 0);
   turn = new THREE.Quaternion();
   speed = 6; // meters a second
-  constructor(readonly mesh: THREE.Object3D) {}
+  constructor(readonly mesh: THREE.Object3D) {
+    this.pose.commit(this.place, this.turn, 0);
+    this.pose.snap(); // or it would slide in from 0, 0, 0
+  }
 
   step(dt: number): void {
     this.pose.capturePrevious(); // where it was
@@ -86,18 +91,18 @@ The price is that a picture shows the game up to one step late, 17 ms at 60 step
 Three things go wrong here:
 
 - **The camera shakes.** It follows `position`, which moves in steps. Let it follow `renderPosition`.
-- **Something slides across the map after a jump.** Forget the old place: `resetInterpolation()` for the engine's actors, a new place and then `snap()` for a pose, and `rig.snap()` for the camera.
+- **Something slides across the map after a jump.** Forget the old place: `resetInterpolation()` for the engine's actors, `commit()` and then `snap()` for a pose, and `rig.snap()` for the camera.
 - **A key press gets lost.** `input.poll()` reports a press once. Call it in `onRender` and act on presses there. A picture may have no step at all, and the next `poll()` has forgotten the press.
 
 ## The order inside a picture
 
-1. **Input**, so that this picture already answers it.
+1. **Input.** A look round shows in this picture. Walking begins with the next step, so one picture later.
 2. **Actors** between their steps.
 3. **The camera**, because it follows an actor.
 4. **The sky, wind and particles.** `sky.update(camera.position, dt)` comes after the camera: shadows are drawn round the place you give it.
 5. **`pipeline.render(dt)`**, last.
 
-The pipeline then draws shadows, the scene, and the effects over it. Fog, clouds and bloom work on light that may be brighter than white. After them come the colors a screen can show, and smooth edges. Your own effects from `addPostEffect` run at the very end.
+The pipeline then draws shadows, the scene, and the effects over it. Weak tiers leave some out: Phone and Low have no shade in corners and no sunrays. Your own effects from `addPostEffect` run at the very end.
 
 ## Pause and slow motion
 

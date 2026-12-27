@@ -9,7 +9,10 @@ export class Marble {
   place = new THREE.Vector3(-7, 1, 0);
   turn = new THREE.Quaternion();
   speed = 6; // meters a second
-  constructor(readonly mesh: THREE.Object3D) {}
+  constructor(readonly mesh: THREE.Object3D) {
+    this.pose.commit(this.place, this.turn, 0);
+    this.pose.snap(); // or it would slide in from 0, 0, 0
+  }
 
   step(dt: number): void {
     this.pose.capturePrevious(); // where it was

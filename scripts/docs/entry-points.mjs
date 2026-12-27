@@ -75,7 +75,7 @@ export function entryPointsPage(manifest, api, purposes = PURPOSES) {
     return `| \`${path}\` | ${supported.toLocaleString('en-US')} | ${unsure.toLocaleString('en-US')} |`;
   });
   const imports = (path) => `import { ${purposes[path].names.join(', ')} } from '${path}';`;
-  const code = Object.keys(purposes).filter((path) => path !== `${manifest.name}/vite`).map(imports);
+  const code = Object.keys(purposes).filter((path) => path !== `${manifest.name}/vite` && path !== experimental).map(imports);
   const three = manifest.peerDependencies.three.replace('>=', '');
 
   return `# Import paths and what is promised
@@ -88,7 +88,7 @@ The engine is one package with ${paths.length} import paths. You take each name 
 ${code.join('\n')}
 \`\`\`
 
-\`${manifest.name}/vite\` is missing there on purpose: it belongs in \`vite.config.ts\`.
+Two are missing there on purpose. \`${manifest.name}/vite\` belongs in \`vite.config.ts\`, and names from \`${experimental}\` may change in any release.
 
 ## What each path is for
 

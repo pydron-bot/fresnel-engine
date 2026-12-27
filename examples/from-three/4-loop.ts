@@ -49,7 +49,8 @@ const loop = new EngineLoop({
     turned += dt; // 60 times a second on every screen
   },
   onRender(dt, alpha, frameMs) {
-    knot.rotation.y = turned + alpha / 60; // between two steps
+    // Between the last two steps: 0 is the older one, 1 the newer.
+    knot.rotation.y = turned - (1 - alpha) / 60;
     controls.update();
     sky.update(camera.position, dt);
     pipeline.render(dt);

@@ -20,12 +20,11 @@ zones.addCircle('plate', 5.5, 4, 1);
 zones.addCircle('goal', -6, -4, 1.2);
 // #endregion build
 
+// #region walk
 export interface Place {
   x: number;
   z: number;
 }
-
-// #region walk
 const RADIUS = 0.4; // of the one who walks, in meters
 
 /** As far as the walls allow, and along them. Returns what it touched. */
@@ -71,10 +70,11 @@ export function notice(who: Place, came: Tell, went: Tell): void {
 }
 // #endregion zones
 
-export const LAMP = { x: 6.4, z: -4.6, height: 2.4 };
-export const BEAM = { length: 18, half: 0.16 }; // meters, and radians to each side
-
 // #region light
+export const LAMP = { x: 6.4, z: -4.6, height: 2.4 };
+// Meters, and radians to each side.
+export const BEAM = { length: 18, half: 0.16 };
+
 /** How far the light gets in a direction before something stops it. */
 export function reach(dx: number, dz: number): number {
   const solid = ['wall', 'door'];

@@ -98,9 +98,9 @@ A dot behind a name means that it is experimental: it may change in any release.
 
 **1. Nothing runs by itself.** A new object does nothing until your loop calls it. Forget `sky.update` and the sun stands still. In return, the whole order of a frame stands in one place that you can read.
 
-**2. You put things between the steps.** Unity interpolates a Rigidbody when you tick a box, Godot in the project settings. Here you call `interpolate(alpha)` on people and cars yourself, once for each picture.
+**2. You put things between the steps.** Unity has a setting for it on each Rigidbody, Godot in the project settings. Here you call `interpolate(alpha)` on people and cars yourself, once for each picture.
 
-**3. Directions.** One unit is a meter, Y is up, and angles are in radians. As in Godot, X goes right and Z comes toward you. In Unity Z goes away from you, so a place copied from there needs its Z turned round. A person or a car at `yaw` 0 looks toward +Z. A camera at `yaw` 0 looks toward −Z. The same number turns them opposite ways round.
+**3. Directions.** One unit is a meter, Y is up, and angles are in radians. As in Godot, X goes right and Z comes toward you. In Unity Z goes away from you, so a place copied from there needs its Z turned round. A person or a car at `yaw` 0 looks toward +Z. A camera at `yaw` 0 looks toward −Z. So a camera behind a car needs the car's yaw plus half a turn. `GameCameraRig` does that for you when it follows from behind.
 
 **4. No import step.** A model is a GLB file that the game loads as it is. Nothing makes smaller textures or simpler models for phones on its own. Shaders are compiled on the player's machine, when a material is first seen. Do that [behind the loading screen](../guides/frame.md#what-is-compiled-when).
 
@@ -110,7 +110,7 @@ A dot behind a name means that it is experimental: it may change in any release.
 
 - **An export for app stores, consoles or a desktop program.** You get a web page, which people can put on their Home Screen and play offline.
 - **C#, GDScript, or a graph for game logic.** The language is TypeScript.
-- **Baked light.** There are no lightmaps.
+- **Baked light.** Nothing here computes lightmaps.
 - **Tweens and coroutines.** Count time in `onFixedUpdate`, or bring a tween library from npm.
 - **An importer for FBX.** Export glTF from your modeling program. three.js has add-ons for other formats, which nobody has tested here.
 - **Code that changes while the game keeps its state.** Vite reloads the page.

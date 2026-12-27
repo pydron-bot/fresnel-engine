@@ -41,11 +41,11 @@ const quality = new QualityManager({ initial: pipeline.tier, onChange: (t) => pi
 
 new EngineLoop({
   onFixedUpdate(dt) { /* simulation at a fixed 60 Hz */ },
-  onRender(dt, alpha) {
+  onRender(dt, alpha, frameMs) {
     /* actors: interpolate(alpha) */
     sky.update(camera.position, dt);
     pipeline.render(dt);
-    quality.sample(dt * 1000);
+    quality.sample(frameMs);
   },
 }).start();
 ```

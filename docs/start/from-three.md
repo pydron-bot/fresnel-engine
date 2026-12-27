@@ -70,7 +70,15 @@ const pipeline = await GamePipeline.create(scene, camera);
 
 The import changes from `three` to `three/webgpu`. Do that in all your own files. Add-ons such as `OrbitControls` keep importing `three`, and that works.
 
-In the loop, one line changes:
+`renderer` is gone. Where the old file still says it, write `pipeline.renderer`:
+
+```ts with=scene
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+
+const controls = new OrbitControls(camera, pipeline.renderer.domElement);
+```
+
+The loop asks the browser for the next picture itself, and the pipeline draws it:
 
 ```ts file=examples/from-three/2-pipeline.ts#loop
 const timer = new THREE.Timer();
@@ -85,9 +93,10 @@ function frame(): void {
 frame();
 ```
 
-**The picture looks different at once.** Colors roll off softer in bright places, corners get a little shade, and the picture has slightly dark edges and grain, like a camera. If you want your old look back, turn things off one by one:
+**The picture looks different at once.** Bright colors turn paler, and strong lights glow. From Medium up, the picture has slightly dark edges and grain, like a camera. On High and Ultra, corners get a little shade. If you want your old look back, turn things off one by one:
 
 ```ts with=scene
+pipeline.set('toneMap', 'ACES'); // or what your renderer had
 pipeline.set('lens', false); // dark edges, color fringes and grain
 pipeline.set('ao', false); // shade in corners
 pipeline.set('bloom', 'off');
@@ -106,7 +115,7 @@ sun.shadow.mapSize.set(2048, 2048);
 scene.add(sun, new THREE.HemisphereLight(0xbcdcff, 0x5c6650, 1));
 ```
 
-One object replaces them:
+One object replaces them. Import `GameSky` beside `GamePipeline`:
 
 ```ts file=examples/from-three/3-sky.ts#sky
 const sky = new GameSky(scene, pipeline, { hour: 9.5, cloudCoverage: 0.3 });
@@ -119,7 +128,7 @@ sky.clouds?.injectCloudShadows(ground.material); // needs a node material
 ground.receiveShadow = true;
 ```
 
-`GameSky` brings the sun and its shadow, the moon, clouds, haze and reflections, all from the hour of the day. Tell it where the camera is before you draw:
+The ground is larger now, so that it reaches the horizon. `GameSky` brings the sun and its shadow, the moon, clouds, haze and reflections, all from the hour of the day. Tell it where the camera is before you draw:
 
 ```ts file=examples/from-three/3-sky.ts#loop
 function frame(): void {
@@ -162,6 +171,8 @@ These need more work, because this renderer has no GLSL:
 
 ## 3. Loop, quality and an effect
 
+This replaces `timer` and `frame`. Import `EngineLoop` and `QualityManager` from `fresnel-engine`:
+
 ```ts file=examples/from-three/4-loop.ts#loop
 const quality = new QualityManager({
   initial: pipeline.tier,
@@ -174,7 +185,8 @@ const loop = new EngineLoop({
     turned += dt; // 60 times a second on every screen
   },
   onRender(dt, alpha, frameMs) {
-    knot.rotation.y = turned + alpha / 60; // between two steps
+    // Between the last two steps: 0 is the older one, 1 the newer.
+    knot.rotation.y = turned - (1 - alpha) / 60;
     controls.update();
     sky.update(camera.position, dt);
     pipeline.render(dt);
@@ -184,9 +196,9 @@ const loop = new EngineLoop({
 loop.start();
 ```
 
-`EngineLoop` moves the game in steps of one length and draws in between. [How a frame is made](../guides/frame.md) explains it. `QualityManager` goes down a tier when pictures take too long, and up again when there is room.
+`EngineLoop` moves the game in steps of one length and draws in between. [How a frame is made](../guides/frame.md) explains it. `QualityManager` goes down a tier when pictures take too long, and up again when there is room. A new tier forgets what you `set`, so hand it over again: `pipeline.setQuality(tier, { lens: false })`.
 
-An effect of your own runs over the finished picture:
+An effect of your own runs over the finished picture. Take `screenUV`, `select` and `vec4` from `three/tsl`:
 
 ```ts file=examples/from-three/4-loop.ts#effect
 // Black bars above and below, as in a film.

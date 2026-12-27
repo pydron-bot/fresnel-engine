@@ -87,7 +87,7 @@ const loop = new EngineLoop({
     camera.lookAt(0, 1.4, 0);
     sky.update(camera.position, dt);
     pipeline.render(dt);
-    quality.sample(dt * 1000);
+    quality.sample(emaMs);
     frames++;
     if (frames % 15 === 0) {
       const s = pipeline.stats;

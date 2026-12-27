@@ -13,10 +13,9 @@ import { RoadGraph, TrafficSystem } from 'fresnel-engine/urban';
 import { PlayerHealth, resolveHitscan } from 'fresnel-engine/combat';
 import { applyBandedRimShader, BroadcastPost } from 'fresnel-engine/stylized';
 import { installOffline } from 'fresnel-engine/offline';
-import { createPhysicsWorld, Animator } from 'fresnel-engine/experimental';
 ```
 
-`fresnel-engine/vite` is missing there on purpose: it belongs in `vite.config.ts`.
+Two are missing there on purpose. `fresnel-engine/vite` belongs in `vite.config.ts`, and names from `fresnel-engine/experimental` may change in any release.
 
 ## What each path is for
 
