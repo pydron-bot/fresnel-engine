@@ -1,5 +1,24 @@
 # Studio work log
 
+## Job 37 · music controls and startup audio · feat/studio-music-complete
+
+[Try the changes and see nine screenshots](studio-music.md#try-the-instrument-controls). The first tap survives typing. Undo keeps the lane and loop. Small sliders audition live and releasing records one edit. Written scores resume at the current bar when rebuilding the room or sends. The key field normalizes Am and refuses bad input without stopping. Layer names, malformed notes and ranges get inline feedback. Drums and bassline show effective levels.
+
+The shared engine sets the initial gains, filters and delay times immediately, then ramps subsequent changes. Rhythm pan follows live edits. The live silent-start test measured a zero peak. All 42 frozen six-second song openings passed with air disabled. Lowest RMS 0.014139, highest peak 0.335425. Curbside's 76 pieces and the mix checks passed without changing any trims or limits. The engine and Curbside music tests passed 30/30 and the library passed 47/47. Studio built, scene attach and playback passed, and the controls check passed on 390 × 844, 844 × 390 and 1360 × 920 Chromium. These are emulated screens and offline audio measurements. Physical playback and device performance remain unverified. Type-check, package, library, Studio and site builds passed. All 30 Studio scripts passed across runs. Shell files timed out opening a second tab, then hit a Chromium tab crash, and passed unchanged in isolation. Across 522 test files, 5,570 tests passed and one was skipped. Two harbour simulations timed out under load. The same file passed 36/36 alone under the original timeout.
+
+Job 35 follow-up — the tree first-hour check passed on retry, completing the Studio checks for that branch. Job 36's unit run passed 5,568 with one existing skip.
+
+**Suggested release text** — Adjust instruments while looping a section, keep your place on undo and browse songs without stopping. Silent tracks start quietly.
+
+## Job 36 · music editor and proofs · feat/studio-music-complete
+
+Started at origin/main 58a9f957, the latest published main when fetched. [Music guide and six pictures](studio-music.md#try-the-instrument-controls). Search five groups of Exo Genesis music. The production Studio build emits 42 separate JSON files. Loading the editor requested none of them. Selecting Bright Works requested one. Existing drafts still use the same key. Replacing an edited draft asks first and supports undo.
+
+All 66 focused tests passed. Each song survived a round trip with every field intact. The coverage test reads the MusicDef interface. The first six seconds of each song rendered through the preview gain and compressor in Chromium at 44.1 kHz stereo. All samples were finite, the lowest RMS was 0.017514 and the highest peak was 0.399804. Free moods can vary. This measures the openings only.
+
+The production browser check passed at 390 × 844, 844 × 390 and 1360 × 920. I inspected the frames. Five pad edits while playing, undo, cancel and accept replacement, reload, export, import, clear, and mood sections passed. The existing scene playback check also passed. These are automated touch and desktop runs without a physical phone or speaker check. Wider regression runs are in progress.
+
+**Suggested release text** — Search 42 Exo Genesis tracks. Shape a free mood section by section and adjust each instrument, room and echo while listening. Clear a setting to return to its default.
 ## Job 35 · roads review fixes pushed · feat/studio-roads
 
 Merged rc.85 at 58a9f957. All seven review points are in. 14 road tests passed, including two thresholds of ±7.5 m with Bridge / tunnel at 8 m, 49 crossings across R1, both R3 approaches, a lane on a tunnel roof and clearance under a bridge. The browser drive passed on software WebGL 2 and WebGPU with touch and mouse. I checked all 28 frames. Escape in mid-stroke, undo by gesture, a stale tab and backup of unreadable data all passed. The two-tab test uses a shared browser context. The complete rc.85 regression run is still in progress.
