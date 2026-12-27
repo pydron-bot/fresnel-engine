@@ -5,7 +5,7 @@ import {
 } from 'three/tsl';
 import { decodeStarCatalog } from '../../webgpu/sky/starCatalog';
 import { AIR_KM, GROUND_KM, SKY_H, SKY_W, skyPicture, skyUv, type AirNodes } from './air';
-import { read } from './read';
+import { read, square } from './read';
 import { noiseAt } from './shapeNodes';
 import { townHaze, type PlanetView } from './view';
 
@@ -64,9 +64,9 @@ export class PlanetSky {
         };
         If(abs(off).lessThan(0.42), () => {
           const a = cloud(5), b = cloud(13), c = cloud(37), rough = a.mul(0.6).add(b.mul(0.35)).add(c.mul(0.2)).toVar();
-          const band = exp(off.add(a.mul(0.05)).div(0.13).pow(2).negate()).mul(rough.add(0.75)), dust = smoothstep(0.1, 0.0, abs(off.add(b.mul(0.07)).add(0.012))).mul(smoothstep(-0.35, 0.35, rough)).mul(0.75).oneMinus();
+          const band = exp(square(off.add(a.mul(0.05)).div(0.13)).negate()).mul(rough.add(0.75)), dust = smoothstep(0.1, 0.0, abs(off.add(b.mul(0.07)).add(0.012))).mul(smoothstep(-0.35, 0.35, rough)).mul(0.75).oneMinus();
           const core = exp(dot(dir, vec3(-0.055, -0.484, 0.873)).oneMinus().mul(-2.2)).mul(1.1).add(0.45);
-          light.addAssign(mix(vec3(0.62, 0.72, 1), vec3(1, 0.84, 0.66), clamp(core.sub(0.5), 0, 1)).mul(max(band, 0).mul(dust).mul(core).mul(through).mul(smoothstep(0.05, 0.002, behind)).mul(0.045).div(view.exposure)));
+          light.addAssign(mix(vec3(0.62, 0.72, 1), vec3(1, 0.84, 0.66), clamp(core.sub(0.5), 0, 1)).mul(max(band, 0).mul(dust).mul(core).mul(through).mul(smoothstep(0.05, 0.002, behind)).mul(0.08).div(view.exposure)));
         });
       });
       // Over a town: brightest low down, gone overhead.

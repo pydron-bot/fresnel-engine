@@ -43,9 +43,11 @@ export class Square {
   long = 0;
   wide = 0;
   sag = 0;
-  /** Middle of its heights above the sea, and how far the ground may lie above or below that, metres. */
+  /** Middle of its heights above the sea, and how far the ground may lie above or below that, metres. Until it has
+   * been measured, those of the square round it, which hold for it, too. */
   high = 0;
   rough = 0;
+  measured = false;
   children: Square[] | null = null;
   /** Where its picture lies in the atlas (-1: nowhere yet), and how far that has faded in. */
   slot = -1;
@@ -84,28 +86,35 @@ export class Square {
     this.tx = tx;
     this.ty = ty;
     this.tz = tz;
-    let most = 0, least = 9000, long = 0, wide = 0, sag = 0;
-    for (let i = 0; i < 9; i++) {
-      const di = (i % 3) - 1, dj = Math.floor(i / 3) - 1;
-      for (let k = di && dj ? 0 : 1; k < 2; k++) {
-        // The corners themselves, then the ground somewhat inside of them.
-        const s = k ? 0.8 : 1, p = Math.tan(u + di * half * s), q = Math.tan(w + dj * half * s), r = 1 / Math.sqrt(1 + p * p + q * q), cx = (f[0] + a[0] * p + b[0] * q) * r, cy = (f[1] + a[1] * p + b[1] * q) * r, cz = (f[2] + a[2] * p + b[2] * q) * r;
-        if (k) {
-          const h = Math.max(0, heightAt(cx, cy, cz, this.reach / 12));
-          most = Math.max(most, h);
-          least = Math.min(least, h);
-        } else {
-          const ex = (cx - x) * R, ey = (cy - y) * R, ez = (cz - z) * R;
-          long = Math.max(long, Math.abs(ex * tx + ey * ty + ez * tz));
-          wide = Math.max(wide, Math.abs(ex * (y * tz - z * ty) + ey * (z * tx - x * tz) + ez * (x * ty - y * tx)));
-          sag = Math.max(sag, -(ex * x + ey * y + ez * z));
-        }
-      }
+    let long = 0, wide = 0, sag = 0;
+    for (let i = 0; i < 4; i++) {
+      const di = (i & 1) * 2 - 1, dj = (i & 2) - 1;
+      const p = Math.tan(u + di * half), q = Math.tan(w + dj * half), r = 1 / Math.sqrt(1 + p * p + q * q), cx = (f[0] + a[0] * p + b[0] * q) * r, cy = (f[1] + a[1] * p + b[1] * q) * r, cz = (f[2] + a[2] * p + b[2] * q) * r;
+      const ex = (cx - x) * R, ey = (cy - y) * R, ez = (cz - z) * R;
+      long = Math.max(long, Math.abs(ex * tx + ey * ty + ez * tz));
+      wide = Math.max(wide, Math.abs(ex * (y * tz - z * ty) + ey * (z * tx - x * tz) + ez * (x * ty - y * tx)));
+      sag = Math.max(sag, -(ex * x + ey * y + ez * z));
     }
     // A side bulges out between its corners, by no more than the ball does.
     this.long = long + sag * 0.6;
     this.wide = wide + sag * 0.6;
     this.sag = sag * 1.05;
+    this.measured = false;
+    this.high = parent ? parent.high : 2500;
+    this.rough = parent ? parent.rough : 5000;
+  }
+
+  /** Works out how high and how rough the ground here is: nine looks at the land, the dearest part of a new square. */
+  measure(): void {
+    const { u, v, half } = this, [f, a, b] = FACES[this.face];
+    let most = 0, least = 9000;
+    for (let i = 0; i < 9; i++) {
+      const p = Math.tan(u + ((i % 3) - 1) * half * 0.8), q = Math.tan(v + (((i / 3) | 0) - 1) * half * 0.8), r = 1 / Math.sqrt(1 + p * p + q * q);
+      const h = Math.max(0, heightAt((f[0] + a[0] * p + b[0] * q) * r, (f[1] + a[1] * p + b[1] * q) * r, (f[2] + a[2] * p + b[2] * q) * r, this.reach / 12));
+      most = Math.max(most, h);
+      least = Math.min(least, h);
+    }
+    this.measured = true;
     this.high = (most + least) / 2;
     this.rough = Math.min(5000, (most - least) * 0.8 + this.reach * 0.04 + 2);
   }
@@ -157,6 +166,10 @@ export class SquarePicker {
   /** Side planes of the view, six times four numbers (normal and offset, camera at the origin). */
   readonly planes = new Float64Array(16);
 
+  /** New squares measured in a frame, at most: about a millisecond's worth. */
+  measures = 20;
+  private left = 0;
+
   constructor(public spread: number, readonly most: number, readonly last = LAST_LEVEL) {}
 
   /** Out to where squares of a level are used. */
@@ -166,11 +179,16 @@ export class SquarePicker {
 
   pick(eye: Eye, frame: number): void {
     this.count = 0;
+    this.left = this.measures;
     const horizon = Math.acos(PLANET_RADIUS / (PLANET_RADIUS + Math.max(eye.altitude, 1)));
     for (const r of this.roots) this.visit(r, eye, frame, horizon);
   }
 
   private visit(s: Square, eye: Eye, frame: number, horizon: number): void {
+    if (!s.measured && this.left > 0) {
+      this.left--;
+      s.measure();
+    }
     const { altitude, ground } = eye, up = s.x * eye.x + s.y * eye.y + s.z * eye.z;
     // Over the horizon?
     const wide = s.half * Math.SQRT2 * 1.02;

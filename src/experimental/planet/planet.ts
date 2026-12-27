@@ -15,7 +15,7 @@ import { heightAt, PLANET_RADIUS, smooth } from './shape';
 import { read } from './read';
 import { PlanetSky } from './sky';
 import { PlanetSurface } from './surface';
-import { PlanetStanding, type StandingBudget } from './standing';
+import { PlanetStanding, type Growths, type StandingBudget } from './standing';
 import { GroundPictures } from './tiles';
 import { PlanetView } from './view';
 import { PlanetWaves } from './water';
@@ -45,12 +45,10 @@ export interface PlanetBudget {
 /** What each tier is given. */
 export function planetFor(tier: QualityTier): PlanetBudget {
   const small = tier === 'phone' || tier === 'low';
-  if (small) return { grid: 14, squares: 420, spread: 4.8, texels: 96, across: 21, pictures: 2, airSteps: 7, skySteps: 20, stars: 5.2, samples: 4, clouds: { steps: 22, scale: 0.5, weather: 1536, looks: 1 }, standing: { trees: 170, reach: 260, near: 38, close: 10, houses: 700, town: 900, shadow: 512, cells: 40 } };
+  if (small) return { grid: 14, squares: 620, spread: 4.8, texels: 88, across: 23, pictures: 2, airSteps: 7, skySteps: 20, stars: 5.2, samples: 4, clouds: { steps: 22, scale: 0.5, weather: 2048, looks: 1 }, standing: { trees: 420, reach: 520, near: 36, close: 10, last: 95, stones: 60, tufts: 420, meadow: 17, blades: 18, houses: 700, town: 900, shadow: 512, cells: 48 } };
   const ultra = tier === 'ultra';
-  return { grid: 28, squares: 520, spread: ultra ? 8 : 6.5, texels: ultra ? 160 : 128, across: ultra ? 22 : 23, pictures: ultra ? 6 : 4, airSteps: 10, skySteps: 32, stars: 6.6, samples: 4, clouds: { steps: ultra ? 48 : 36, scale: 0.5, weather: 2048, looks: ultra ? 3 : 2 }, standing: { trees: 620, reach: 460, near: 75, close: 40, houses: 2400, town: 1700, shadow: 1024, cells: 90 } };
+  return { grid: 28, squares: 640, spread: ultra ? 8 : 6.5, texels: ultra ? 152 : 124, across: 24, pictures: ultra ? 6 : 4, airSteps: 10, skySteps: 32, stars: 6.6, samples: 4, clouds: { steps: ultra ? 48 : 36, scale: 0.5, weather: ultra ? 4096 : 3072, looks: ultra ? 3 : 2 }, standing: { trees: 1500, reach: 950, near: 62, close: 40, last: 170, stones: 160, tufts: 1400, meadow: 30, blades: 40, houses: 2400, town: 1700, shadow: 1024, cells: 150 } };
 }
-
-type PlanetPlants = ConstructorParameters<typeof PlanetStanding> extends [unknown, unknown, infer P, infer M, unknown] ? { plants: P; maps: M } : never;
 
 export interface PlanetFrame {
   /** Where the camera stands: a unit direction from the planet's middle, and metres above the sea. */
@@ -89,7 +87,7 @@ export class Planet {
   /** Metres: the planet's radius. */
   readonly radius = PLANET_RADIUS;
 
-  constructor(readonly budget: PlanetBudget, readonly tables: AirTables, volume: THREE.Data3DTexture, plants: PlanetPlants, webgl: boolean) {
+  constructor(readonly budget: PlanetBudget, readonly tables: AirTables, volume: THREE.Data3DTexture, growths: Growths, webgl: boolean) {
     this.view.webgl = webgl;
     this.air = new AirNodes(tables);
     this.picker = new SquarePicker(budget.spread, budget.squares);
@@ -99,7 +97,7 @@ export class Planet {
     this.clouds = new PlanetClouds(this.view, this.air, volume, budget.clouds, this.target.texture);
     this.sky = new PlanetSky(this.view, this.air, { steps: budget.skySteps, stars: budget.stars, size: 1.6 });
     const shade = (rel: N, unit: N): N => this.clouds.shade(rel, unit);
-    this.standing = new PlanetStanding(budget.standing, { view: this.view, air: this.air, shade }, plants.plants, plants.maps, budget.grid > 16);
+    this.standing = new PlanetStanding(budget.standing, { view: this.view, air: this.air, shade }, growths);
     this.surface = new PlanetSurface(budget.grid, budget.squares, { sunMap: this.standing.sunMap, view: this.view, air: this.air, pictures: this.pictures, sky: this.sky.target.texture, clouds: this.clouds.target.texture, waves: this.waves, shade, steps: budget.airSteps });
     this.view.spread.value = budget.spread;
     this.scene.add(this.standing.group, this.surface.mesh, this.sky.dome, this.sky.stars);
@@ -140,7 +138,7 @@ export class Planet {
     view.set(eye, f.altitude, eye.ground, f.sun);
     view.time.value = (view.time.value + f.dt) % 3600;
     view.exposure.value = f.exposure ?? this.brightness(f.place, f.altitude, f.sun);
-    this.air.night.value = 0.042 / view.exposure.value;
+    this.air.night.value = 0.075 / view.exposure.value;
     view.haze.value = 0.9 - 0.52 * smooth(1200, 16_000, f.altitude);
     // Lamps are to be seen beside a lit half of the planet, too.
     view.lamps.value = 2.1 / view.exposure.value;
@@ -148,7 +146,7 @@ export class Planet {
     camera.position.set(0, 0, 0);
     camera.updateMatrixWorld();
     view.look(camera);
-    this.clouds.place(eye.x, eye.y, eye.z);
+    this.clouds.place(eye.x, eye.y, eye.z, f.altitude, f.dt);
     this.waves.set(eye.x, eye.y, eye.z, view.time.value);
     // Low down most of the ground is seen edge on: there the squares may be swapped a little sooner.
     view.spread.value = picker.spread = 4.8 + (this.budget.spread - 4.8) * smooth(200, 8000, f.altitude - eye.ground);
@@ -241,6 +239,8 @@ export class Planet {
     this.sky.dispose();
     this.clouds.dispose();
     this.glow.dispose();
+    this.tables.through.dispose();
+    this.tables.glow.dispose();
     this.target.dispose();
     (this.out.material as THREE.Material).dispose();
   }
@@ -250,5 +250,5 @@ export class Planet {
 export function* planetSteps(budget: PlanetBudget, webgl: boolean): Steps<Planet> {
   const tables = yield* airTables();
   const volume = yield* cloudVolume();
-  return new Planet(budget, tables, volume, yield* PlanetStanding.steps(budget.grid > 16), webgl);
+  return new Planet(budget, tables, volume, yield* PlanetStanding.steps(budget.grid > 16, budget.standing.blades), webgl);
 }

@@ -9,8 +9,8 @@ import {
 } from 'three/tsl';
 import type { Steps } from '../../core/steps';
 import { GROUND_KM, throughAir, type AirNodes } from './air';
-import { read } from './read';
-import { PLANET_RADIUS } from './shape';
+import { read, square } from './read';
+import { PLANET_RADIUS, smooth } from './shape';
 import { noiseAt } from './shapeNodes';
 import type { PlanetView } from './view';
 
@@ -83,6 +83,8 @@ export function* cloudVolume(): Steps<THREE.Data3DTexture> {
   return t;
 }
 
+const part = (x: number): number => x - Math.floor(x);
+
 /** Storms: latitude, longitude, how wide (km), and how far they are wound (radians). */
 const STORMS: readonly (readonly [number, number, number, number])[] = [
   [17, -128, 330, 7.5], [-15, 92, 280, -7], [13, 48, 240, 6.5], [48, 118, 900, 3.6], [53, -40, 1000, 3.8], [44, 10, 700, 3.1], [-49, -20, 1000, -3.7], [-46, 75, 850, -3.3], [-54, 150, 1050, -3.8], [-45, -110, 800, -3.2], [57, -150, 900, 3.4], [-18, -62, 250, -6.5],
@@ -99,20 +101,25 @@ export interface CloudSettings {
 }
 
 /** Where a direction lies on the weather picture. */
-const onMap = (unit: N, drift: N): N => vec2(atan(unit.z.negate(), unit.x).div(2 * Math.PI).add(0.5).add(drift), asin(clamp(unit.y, -1, 1)).div(Math.PI).add(0.5));
+const onMap = (unit: N): N => vec2(atan(unit.z.negate(), unit.x).div(2 * Math.PI).add(0.5), asin(clamp(unit.y, -1, 1)).div(Math.PI).add(0.5));
 
 export class PlanetClouds {
   /** Whole ball: `x` cover, `y` height, `z` ice clouds. */
   readonly weather: THREE.RenderTarget;
   /** The clouds as the camera sees them: light, and what they let through. */
   readonly target = new THREE.RenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false, generateMipmaps: false });
-  /** Part of a turn the weather has moved east. */
-  readonly drift: N = uniform(0);
+  /** How far the wind has carried all the weather east round the planet's axis, radians: its cosine and sine. */
+  private readonly blown: N = uniform(new THREE.Vector2(1, 0));
+  private turned = 0;
+  /** And how far the finest wisps have gone on, by which the clouds change shape. */
+  private wisps = 0;
   /** 0 a clear planet, 1 as it is made. */
   readonly amount: N = uniform(1);
   private readonly parts = PERIODS.map(() => new THREE.Vector3());
   private readonly partsNode: N = uniformArray(this.parts, 'vec3');
   private readonly size: N = uniform(new THREE.Vector2(1, 1));
+  /** 1 far out, where the clouds are a thin skin without grain and may be drawn as sharp as they are. */
+  private readonly crisp: N = uniform(0);
   private readonly quad: THREE.QuadMesh;
   private readonly weatherQuad: THREE.QuadMesh;
   private fresh = false;
@@ -141,20 +148,31 @@ export class PlanetClouds {
     this.size.value.set(this.target.width, this.target.height);
   }
 
-  place(x: number, y: number, z: number): void {
-    const R = PLANET_RADIUS / 1000;
-    this.parts.forEach((p, i) => {
-      const f = (v: number): number => {
-        const q = (v * R) / PERIODS[i];
-        return q - Math.floor(q);
-      };
-      p.set(f(x), f(y), f(z));
-    });
+  /** Where the camera stands (unit), and the wind: 20 m/s down here, and the faster the further one looks from, or nothing would seem to move. */
+  place(x: number, y: number, z: number, altitude: number, dt: number): void {
+    this.turned = (this.turned + (dt * 20 * Math.max(1, altitude / 3000) ** 0.65) / PLANET_RADIUS) % (2 * Math.PI);
+    this.wisps = (this.wisps + dt * 0.0016) % 1;
+    this.crisp.value = smooth(5.2, 6.4, Math.log10(Math.max(1, altitude)));
+    const R = PLANET_RADIUS / 1000, c = Math.cos(this.turned), s = Math.sin(this.turned), east = x * c - z * s, south = z * c + x * s;
+    this.blown.value.set(c, s);
+    for (let i = 0; i < PERIODS.length; i++) {
+      const k = R / PERIODS[i], on = i === 2 ? this.wisps : 0;
+      this.parts[i].set(part(east * k), part(y * k + on), part(south * k));
+    }
+  }
+  /** The weather as it was made. */
+  calm(): void {
+    this.turned = this.wisps = 0;
+  }
+  /** A way or a direction turned back to where the wind has brought its clouds from. */
+  private back(p: N): N {
+    const q = p.toVar(), { x: c, y: s } = this.blown;
+    return vec3(q.x.mul(c).sub(q.z.mul(s)), q.y, q.z.mul(c).add(q.x.mul(s)));
   }
 
   /** `times` finer than its period says: a whole number, or the pattern would swim. */
   private noise(rel: N, size: 0 | 1 | 2 | 3, times = 1): N {
-    const q = this.partsNode.element(size).add(rel.div(PERIODS[size]));
+    const q = this.partsNode.element(size).add(this.back(rel).div(PERIODS[size]));
     return (texture3D(this.volume, fract((size === 3 ? q.zxy : q).mul(times))) as N).level(0);
   }
   /** How the cover there breaks up into flocks and patches, about -0.4 to 0.4; `coarse` is a pixel, km. */
@@ -164,7 +182,7 @@ export class PlanetClouds {
   /** The weather there; `wide` is a pixel's width, km. */
   private sky(unit: N, wide: N): N {
     const texel = (2 * Math.PI * GROUND_KM) / this.settings.weather;
-    return (texture(this.weather.texture, onMap(unit, this.drift)) as N).level(log2(max(wide.div(texel), 1)));
+    return (texture(this.weather.texture, onMap(this.back(unit))) as N).level(log2(max(wide.div(texel), 1)));
   }
 
   /** How thick the cloud is at `rel` (km from the ground point under the camera), 0 to 1; `coarse` is a pixel there, km. */
@@ -225,7 +243,8 @@ export class PlanetClouds {
       const mean = float(0).toVar(), weight = float(0).toVar(), direct = float(0).toVar(), shaded = float(0).toVar();
       If(to.greaterThan(from.add(0.001)), () => {
         const span = to.sub(from).toVar(), bend = mix(1, 2.1, smoothstep(12, 90, span).mul(smoothstep(70, 15, from))).toVar();
-        const px = screenCoordinate.xy, grain = fract(fract(dot(px, vec2(0.06711056, 0.00583715))).mul(52.9829189)).toVar();
+        // Four neighbours start a quarter of a step apart; the picture is put together so that the four always weigh the same.
+        const px = floor(screenCoordinate.xy).mod(2).toVar(), grain = abs(px.x.sub(px.y)).mul(0.5).add(px.y.mul(0.25)).add(0.125).toVar();
         const before = from.toVar();
         Loop(steps, ({ i }: { i: N }) => {
           const next = from.add(pow(float(i).add(1).div(steps), bend).mul(span)), dt = next.sub(before).toVar(), t = before.add(dt.mul(grain)).toVar();
@@ -293,11 +312,15 @@ export class PlanetClouds {
     })();
   }
 
-  /** The clouds over a picture of the scene, at full size: smoothed over the nine nearest that lie as far away, which
-   * also takes the grain of the march out (its pattern evens out over three by three). */
+  /** The clouds over a picture of the scene, at full size: smoothed over the nine nearest that lie as far away, with
+   * weights by which the odd and the even rows count alike: that takes the grain of the march out. */
   over(scene: N, sceneTexture: THREE.Texture, st: N): N {
     const { size } = this;
-    const side = (f: N, i: number): N => (i === 0 ? f.oneMinus().mul(f.oneMinus()).mul(0.5) : i === 1 ? f.sub(0.5).mul(f.sub(0.5)).negate().add(0.75) : f.mul(f).mul(0.5));
+    // A box two texels wide, or far out a curve through the three texels.
+    const side = (f: N, i: number): N => {
+      const x = f.sub(0.5), soft: N = i === 0 ? f.oneMinus().mul(0.5) : i === 1 ? float(0.5) : f.mul(0.5);
+      return mix(soft, i === 1 ? x.mul(x).oneMinus() : x.mul(i ? x.add(1) : x.sub(1)).mul(0.5), this.crisp);
+    };
     const at = st.mul(size).sub(1), base = floor(at), f = at.sub(base).toVar(), sum = vec4(0).toVar(), total = float(0).toVar(), here = scene.w;
     for (let i = 0; i < 9; i++) {
       const x = i % 3, y = (i / 3) | 0, p = base.add(vec2(x, y)).add(0.5).div(size), there = read(sceneTexture, p).w;
@@ -305,7 +328,7 @@ export class PlanetClouds {
       sum.addAssign((texture(this.target.texture, p) as N).level(0).mul(k));
       total.addAssign(k);
     }
-    const c = sum.div(total).toVar();
+    const c = max(sum.div(total), 0).toVar();
     return scene.rgb.mul(c.w).add(c.rgb);
   }
 
@@ -372,10 +395,12 @@ function weatherNode(): N {
       });
     }
     // Carried back along the wind: across a slope is a wind that neither gathers nor thins.
-    Loop(9, () => {
+    const early = vec3(0).toVar();
+    Loop(9, ({ i }: { i: N }) => {
       const a = noise(p.mul(3.1)).toVar(), b = noise(p.mul(8.3).add(17)).toVar();
       const zonal = cross(vec3(0, 1, 0), p).mul(p.y.mul(9).cos().mul(-0.011));
       p.assign(normalize(p.add(cross(p, a.xyz).mul(0.0115)).add(cross(p, b.xyz).mul(0.0032)).add(zonal)));
+      If(i.equal(1), () => { early.assign(p); });
     });
     const cover = float(0).toVar(), ice = float(0).toVar(), a = float(0.5).toVar(), q = p.mul(4.2).toVar(), q2 = p.mul(vec3(5, 9, 5)).add(31).toVar();
     Loop(6, ({ i }: { i: N }) => {
@@ -386,11 +411,20 @@ function weatherNode(): N {
       q2.mulAssign(2.1);
       a.mulAssign(0.62);
     });
+    // What the long winds have not had time to draw out: heaps in the tropics, closed cells and flocks elsewhere.
+    const heaps = float(0).toVar(), b = float(0.5).toVar(), q3 = early.mul(38).add(7).toVar();
+    Loop(4, () => {
+      heaps.addAssign(abs(noise(q3).w).mul(-2.6).add(0.62).mul(b));
+      q3.mulAssign(2.17);
+      b.mulAssign(0.66);
+    });
     const deg = lat.mul(180 / Math.PI).toVar(), far = abs(deg);
     // Wet belts: under the sun and along the fronts of both halves; clear skies between them.
-    const belt = exp(pow(deg.sub(5).div(7), 2).negate()).mul(0.2).add(exp(pow(far.sub(52).div(13), 2).negate()).mul(0.24)).sub(exp(pow(far.sub(25).div(9), 2).negate()).mul(0.17)).sub(smoothstep(66, 82, far).mul(0.1));
-    const x = clamp(cover.mul(1.05).add(belt).add(0.22).add(arms.mul(cover.mul(0.7).add(0.75))).add(storm.mul(cover.mul(0.9).add(0.95))), 0, 1).mul(eye.oneMinus());
-    const tall = clamp(smoothstep(0.45, 0.95, x).mul(0.5).add(storm.mul(0.7)).add(exp(pow(deg.sub(5).div(6), 2).negate()).mul(0.35)), 0, 1);
+    const belt = exp(square(deg.sub(5).div(7)).negate()).mul(0.2).add(exp(square(far.sub(52).div(13)).negate()).mul(0.24)).sub(exp(square(far.sub(25).div(9)).negate()).mul(0.17)).sub(smoothstep(66, 82, far).mul(0.1));
+    const mass = cover.mul(1.25).add(belt).add(0.2).add(arms.mul(cover.mul(0.7).add(0.75))).add(storm.mul(cover.mul(0.9).add(0.95))).toVar();
+    // The heaps eat into the edges of what there is and stand about it in flocks; the middle of a storm stays closed.
+    const x = clamp(mass.add(heaps.mul(smoothstep(-0.05, 0.3, mass).mul(smoothstep(1.15, 0.5, mass)).mul(0.62))), 0, 1).mul(eye.oneMinus());
+    const tall = clamp(smoothstep(0.45, 0.95, x).mul(0.5).add(storm.mul(0.7)).add(exp(square(deg.sub(5).div(6)).negate()).mul(0.35)), 0, 1);
     return vec4(x, tall, clamp(ice.mul(1.25).add(belt.mul(0.6)).add(storm.mul(0.4)).add(0.12), 0, 1), 1);
   })();
 }

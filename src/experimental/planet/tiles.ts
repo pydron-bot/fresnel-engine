@@ -4,7 +4,7 @@
  */
 import * as THREE from 'three/webgpu';
 import {
-  clamp, dot, float, Fn, instanceIndex, int, max, mix, normalize, outputStruct, positionGeometry, property, smoothstep, sqrt, step, uniformArray, varying, vec3, vec4,
+  clamp, dot, float, Fn, instanceIndex, int, max, min, mix, normalize, outputStruct, positionGeometry, property, smoothstep, sqrt, step, uniformArray, varying, vec3, vec4,
 } from 'three/tsl';
 import { townNodes } from './cities';
 import { FACES, type Square, type SquarePicker } from './quadtree';
@@ -118,7 +118,10 @@ export class GroundPictures {
       const rel = overBall(faces(int(mid.w.add(0.5))), mid.xy, st.mul(2).sub(1).mul(mid.z)).toVar();
       const unit = normalize(unit0.xyz.mul(PLANET_RADIUS).add(rel)).toVar();
       const texel = mid.z.mul((2 * PLANET_RADIUS) / (texels - 1)).toVar();
-      const land = landNodes(rel, unit, texel, this.bases, i);
+      const seen = landNodes(rel, unit, texel, this.bases, i), inland = smoothstep(0.012, 0.03, seen.inland).mul(smoothstep(1200, 4000, texel));
+      // From far up a lake or a lone islet is about a texel: dark specks by the hundred, like dirt on the lens.
+      const islets = smoothstep(-0.02, -0.06, seen.inland).mul(smoothstep(1200, 4000, texel)).mul(smoothstep(420, 120, seen.height));
+      const land = { ...seen, height: mix(mix(seen.height, max(seen.height, 5), inland), min(seen.height, -40), islets).toVar() };
       const slope = land.slope.sub(unit.mul(dot(land.slope, unit))).toVar(), lean = sqrt(dot(slope, slope)).toVar();
       const { colour, ice } = groundColour(land, lean, texel);
       const height: N = mix(land.height, max(land.height, 0.6), ice), normal: N = normalize(unit.sub(slope.mul(ice.oneMinus())));

@@ -33,13 +33,18 @@ const sun = new THREE.Vector3(), size = new THREE.Vector2();
 // ---- What the time is: the hour at longitude nought. It moves by itself on the way to a place that is best at its own hour.
 let hour = 12, hourGoal: number | null = null, tilt = 8;
 let stop: Stop = PLACES.find((p) => p.id === query.get('place')) ?? PLACES[0];
+/** A number from the address, or nothing where there is none or it is no number. */
+const asked = (name: string): number | undefined => {
+  const v = query.get(name)?.trim();
+  return v && Number.isFinite(Number(v)) ? Number(v) : undefined;
+};
 const wrap = (h: number): number => ((((h + 12) % 24) + 24) % 24) - 12;
 /** A place as this screen shows it best. */
 const framed = (at: Stop): Stop => (at.upright !== undefined && innerWidth < innerHeight ? { ...at, heading: at.upright } : at);
 function stand(at: Stop, climb?: number): void {
   stop = at;
   journey.stand(framed(at), climb);
-  hour = hourFor(query.has('hour') ? Number(query.get('hour')) : at.hour, at.lon);
+  hour = hourFor(asked('hour') ?? at.hour, at.lon);
   hourGoal = null;
 }
 function visit(at: Stop, seconds = 10): void {
@@ -47,10 +52,13 @@ function visit(at: Stop, seconds = 10): void {
   journey.goTo(framed(at), seconds);
   hourGoal = hourFor(at.hour, at.lon);
 }
-stand(stop, query.has('climb') ? Number(query.get('climb')) : undefined);
+const climb0 = asked('climb');
+stand(stop, climb0 === undefined ? undefined : Math.min(1, Math.max(0, climb0)));
 
 // ---- The tour that plays until somebody takes over: up, a look at the whole ball, down at the next place.
 let auto = query.get('auto') !== '0' && !query.has('still'), waited = 0, rising = 0;
+/** Where it comes down, one after the other: from the beach by day into a town as its lights come on. */
+const TOUR = ['beach', 'city', 'valley', 'isles', 'desert', 'ice'];
 /** Seconds from the ground to the far end. */
 const RISE = 15;
 function touched(): void {
@@ -203,7 +211,7 @@ function step(dt: number): void {
       rising = 1;
     } else if (journey.climb > 0.99 && rising === 0 && waited > 5) {
       waited = 0;
-      visit(PLACES[(PLACES.indexOf(stop) + 1) % PLACES.length], 12);
+      visit(PLACES.find((p) => p.id === TOUR[(TOUR.indexOf(stop.id) + 1) % TOUR.length])!, 12);
     }
   }
   if (rising > 0) {
@@ -254,13 +262,20 @@ function draw(dt: number, all = false): void {
   planet.update(camera, frameOf);
   planet.render(renderer, camera, all);
 }
+let aside = 0, measured = -1e9;
 function look(dt: number): void {
   journey.aim(camera);
   // A longer lens far out, wide enough for all of the ball whichever way the screen is held.
-  const tall = 2 * Math.atan(Math.tan((22.5 * Math.PI) / 360) / Math.min(1, camera.aspect)), low = 54 + 10 * smooth((0.8 - camera.aspect) / 0.4) - 11 * smooth((camera.aspect - 1.7) / 0.4);
+  const tall = 2 * Math.atan(Math.tan((20 * Math.PI) / 360) / Math.min(1, camera.aspect)), low = 54 + 10 * smooth((0.8 - camera.aspect) / 0.4) - 11 * smooth((camera.aspect - 1.7) / 0.4);
   camera.fov = low + ((tall * 180) / Math.PI - low) * smooth((journey.climb - 0.72) / 0.28);
-  const { left, right } = lab.insets(), away = smooth((journey.climb - 0.6) / 0.3);
-  if (Math.abs(right - left) > 8 && view.w > 720) camera.setViewOffset(view.w, view.h, ((right - left) / 2) * away, 0, view.w, view.h);
+  if (performance.now() - measured > 300) {
+    // Where the panels are is asked for now and then only: it makes the browser lay the page out.
+    measured = performance.now();
+    const { left, right } = lab.insets();
+    aside = right - left;
+  }
+  const away = smooth((journey.climb - 0.6) / 0.3);
+  if (Math.abs(aside) > 8 && view.w > 720) camera.setViewOffset(view.w, view.h, (aside / 2) * away, 0, view.w, view.h);
   else camera.clearViewOffset();
   camera.updateProjectionMatrix();
   sunAt(hour, tilt, sun);

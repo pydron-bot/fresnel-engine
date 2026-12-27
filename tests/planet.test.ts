@@ -3,8 +3,10 @@ import { describe, expect, it } from 'vitest';
 import { airTables } from '../src/experimental/planet/air';
 import { peopleAt, townNear } from '../src/experimental/planet/cities';
 import { direction, EYE, FAR_OUT, hourFor, latitude, localHour, longitude, PlanetJourney, sunAt, tangent } from '../src/experimental/planet/journey';
+import { boughPicture, boulder, spruce, SPRUCE, tuft } from '../src/experimental/planet/growth';
+import { planetFor } from '../src/experimental/planet/planet';
 import { FIRST_LEVEL, sideOf, squareAt, SquarePicker, type Eye } from '../src/experimental/planet/quadtree';
-import { FREQUENCY, heightAt, landAt, latticeBases, LATTICES, newPlace, PLANET_RADIUS } from '../src/experimental/planet/shape';
+import { FREQUENCY, heightAt, landAt, latticeBases, LATTICES, newPlace, PLANET_RADIUS, smooth } from '../src/experimental/planet/shape';
 
 const spots = Array.from({ length: 60 }, (_, i) => {
   const y = 1 - (2 * (i + 0.5)) / 60, a = i * 2.39996, r = Math.sqrt(1 - y * y);
@@ -219,5 +221,74 @@ describe('the towns', () => {
       if (land.height < 0 || land.warmth < 0) expect(peopleAt(land)).toBe(0);
     }
     expect(found).toBeGreaterThan(20);
+  });
+});
+
+describe('what grows', () => {
+  const all = { near: spruce(0), middle: spruce(1), far: spruce(2), stone: boulder(0.8, 2), ice: boulder(1.7, 6), grass: tuft(40, 5) };
+
+  it('is made of whole numbers of triangles and unit normals, and little of it far off', () => {
+    for (const g of Object.values(all)) {
+      const at = g.attributes.position.array, out = g.attributes.normal.array, n = g.attributes.position.count;
+      expect(at.every(Number.isFinite)).toBe(true);
+      expect(g.index!.count % 3).toBe(0);
+      expect(Math.max(...g.index!.array)).toBeLessThan(n);
+      for (let i = 0; i < n; i++) expect(Math.hypot(out[i * 3], out[i * 3 + 1], out[i * 3 + 2])).toBeCloseTo(1, 4);
+      for (const name of ['uv', 'color', 'aFoliage']) expect(g.attributes[name].count).toBe(n);
+    }
+    const count = (g: THREE.BufferGeometry): number => g.index!.count / 3;
+    expect(count(all.near)).toBeLessThan(1300);
+    expect(count(all.middle)).toBeLessThan(260);
+    expect(count(all.far)).toBeLessThan(50);
+    all.near.computeBoundingBox();
+    all.far.computeBoundingBox();
+    // The same tree from near and far.
+    expect(Math.abs(all.near.boundingBox!.max.y - SPRUCE)).toBeLessThan(1);
+    expect(Math.abs(all.far.boundingBox!.max.y - SPRUCE)).toBeLessThan(1);
+    expect(Math.abs(all.near.boundingBox!.max.x - all.far.boundingBox!.max.x)).toBeLessThan(1);
+  });
+
+  it('wears a bough with needles and gaps between them', () => {
+    const steps = boughPicture(128);
+    let r = steps.next();
+    while (!r.done) r = steps.next();
+    const data = r.value.image.data as Uint8Array;
+    let full = 0;
+    for (let i = 3; i < data.length; i += 4) if (data[i] > 97) full++;
+    expect(full / (128 * 128)).toBeGreaterThan(0.15);
+    expect(full / (128 * 128)).toBeLessThan(0.7);
+  });
+});
+
+describe('the budgets', () => {
+  it('hold every picture a view can ask for, on every tier', () => {
+    const camera = new THREE.PerspectiveCamera(54, 1, 0.05, 1000), m = new THREE.Matrix4(), t = new THREE.Matrix4(), j = new PlanetJourney();
+    for (const [tier, aspects] of [['phone', [0.46, 2.17]], ['high', [1.6, 2.4]], ['ultra', [2.4]]] as const) {
+      const b = planetFor(tier), picker = new SquarePicker(4.8, 5000);
+      for (const aspect of aspects) {
+        for (const [lat, lon, heading] of [[44.71, -138.55, 235], [30.62, -49.32, 250], [16.99, -6.72, 98]]) {
+          for (const height of [2, 60, 2000, 60_000, 2e7]) {
+            j.stand({ lat, lon, heading }, j.climbTo(height));
+            j.aim(camera);
+            camera.aspect = aspect;
+            // The page's lens on a screen held level.
+            camera.fov = aspect > 2 ? 43 : 54;
+            camera.updateProjectionMatrix();
+            camera.updateMatrixWorld();
+            const e = m.multiplyMatrices(camera.projectionMatrix, t.copy(camera.matrixWorld).invert()).elements;
+            for (let i = 0; i < 4; i++) {
+              const row = i >> 1, s = i & 1 ? 1 : -1, x = e[3] + s * e[row], y = e[7] + s * e[4 + row], z = e[11] + s * e[8 + row], l = 1 / Math.hypot(x, y, z);
+              picker.planes.set([x * l, y * l, z * l, 0], i * 4);
+            }
+            picker.spread = 4.8 + (b.spread - 4.8) * smooth(200, 8000, height);
+            picker.pick({ x: j.place.x, y: j.place.y, z: j.place.z, altitude: j.altitude, ground: j.ground }, 1);
+            const shown = picker.picked.slice(0, picker.count);
+            expect(picker.count).toBeLessThanOrEqual(b.squares);
+            // Each wears its own picture, and slides over into that of the square round it.
+            expect(new Set([...shown, ...shown.map((s) => s.parent!)]).size).toBeLessThan(b.across ** 2);
+          }
+        }
+      }
+    }
   });
 });

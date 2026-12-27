@@ -15,6 +15,9 @@ const CSS = `
 .pl-foot{position:fixed;z-index:6;left:max(12px,env(safe-area-inset-left));right:max(12px,env(safe-area-inset-right));bottom:calc(12px + env(safe-area-inset-bottom));display:grid;justify-items:center;gap:9px;pointer-events:none}
 .pl-row{display:flex;gap:7px;max-width:100%;overflow-x:auto;scrollbar-width:none;pointer-events:auto;border-radius:999px}
 .pl-row::-webkit-scrollbar{display:none}
+.pl-row.more{-webkit-mask:linear-gradient(90deg,#000 calc(100% - 46px),transparent);mask:linear-gradient(90deg,#000 calc(100% - 46px),transparent)}
+.pl-hint{color:#fff;font-size:13px;text-shadow:0 1px 8px rgba(0,0,0,.8),0 0 2px rgba(0,0,0,.6);opacity:0;transition:opacity .6s}
+.pl-hint.on{opacity:.92}
 .pl-foot button{min-height:42px;padding:0 15px;font-size:14px;flex:none}
 .pl-foot .pl-go{background:#f3f6fb;color:#0b1220;border-color:transparent;min-width:104px}
 .pl-day{pointer-events:auto;position:relative;width:min(430px,100%);height:34px;border-radius:999px;border:1px solid rgba(255,255,255,.22);cursor:ew-resize;touch-action:none;
@@ -24,7 +27,7 @@ background:linear-gradient(90deg,#070b1c 0,#0c1330 19%,#6b3f5e 24%,#e79b5c 27%,#
 .pl-where b{display:block;font-size:34px;line-height:1.05;font-weight:650;letter-spacing:-.01em}
 .pl-where span{font-size:12.5px;opacity:.92}
 @media (max-width:720px){.pl-where{top:calc(78px + env(safe-area-inset-top))}.pl-where b{font-size:28px}}
-@media (max-height:500px){.pl-foot{grid-template-columns:auto minmax(120px,1fr);align-items:center;justify-items:start;gap:8px}.pl-foot button{min-height:38px;padding:0 12px;font-size:13px}.pl-day{width:100%;height:28px}.pl-where{top:44px}.pl-where b{font-size:26px}}
+@media (max-height:500px){.pl-foot{grid-template-columns:minmax(0,1fr) 210px;align-items:center;gap:8px 12px}.pl-hint{grid-column:1/-1}.pl-row{justify-self:start}.pl-foot button{min-height:38px;padding:0 12px;font-size:13px}.pl-day{width:100%;height:28px}.pl-where{top:44px}.pl-where b{font-size:26px}}
 `;
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, text = ''): HTMLElementTagNameMap[K] => {
@@ -73,12 +76,18 @@ export function makeControls(on: Hands): { show: (j: PlanetJourney, hour: number
     e.stopPropagation();
     on.hour((shown + by + 24) % 24);
   });
-  foot.append(row, day);
+  const hint = el('div', 'pl-hint', matchMedia('(pointer: coarse)').matches ? 'Drag to turn · pinch to climb · tap a place to dive' : 'Drag to turn · scroll to climb · click a place to dive');
+  foot.append(hint, row, day);
+  // The row runs on past the edge of a phone: it fades out there as long as there is more of it.
+  const more = (): void => { row.classList.toggle('more', row.scrollLeft + row.clientWidth < row.scrollWidth - 6); };
+  row.addEventListener('scroll', more, { passive: true });
+  addEventListener('resize', more);
   const where = el('div', 'pl-where ui'), high = document.createElement('b'), spot = document.createElement('span');
   where.append(high, spot);
   document.body.append(foot, where);
+  more();
 
-  let told = 0, a = '', b = '';
+  let told = 0, hinted = false, a = '', b = '';
   return {
     show(j, hour) {
       if (Math.abs(hour - shown) > 0.004) {
@@ -96,6 +105,8 @@ export function makeControls(on: Hands): { show: (j: PlanetJourney, hour: number
       const was = low;
       low = j.climb < 0.12;
       if (was !== low) go.textContent = low ? 'Take off' : 'Land';
+      const tell = j.climb > 0.55 && !j.diving;
+      if (tell !== hinted) hint.classList.toggle('on', (hinted = tell));
       day.setAttribute('aria-valuenow', hour.toFixed(1));
     },
   };
