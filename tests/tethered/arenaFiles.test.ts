@@ -86,3 +86,16 @@ it.each(['vehicle', 'relay', 'shutter', 'gate'] as const)('drags, rotates, sizes
   st.undo();
   expect(fixtures(st.doc)[0]).toEqual(moved);
 });
+
+import { tryWeapon } from '../../examples/studio/arenas/range';
+it('uses real simulation fire and reload timing without changing the next match', () => {
+  const before = tryWeapon({}, 0, 10);
+  expect(before.shots.length).toBe(40);
+  expect(tryWeapon({ arsenal: { carbine: { refire: 0.2 } } }, 0, 10).shots.length).toBe(20);
+  expect(tryWeapon({ arsenal: { carbine: { damage: 30 } } }, 0, 10).damage).toBeGreaterThan(before.damage);
+  expect(tryWeapon({ arsenal: { carbine: { range: 3 } } }, 0, 10).damage).toBe(0);
+  expect(tryWeapon({ arsenal: { pistol: { reload: 0.2 } } }, 3, 10).shots.length).toBeGreaterThan(
+    tryWeapon({}, 3, 10).shots.length,
+  );
+  expect(tryWeapon({}, 0, 10)).toEqual(before);
+});
