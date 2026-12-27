@@ -8,7 +8,8 @@ import * as TSL from 'three/tsl';
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const { cameraPosition, dot, float, floor, fwidth, If, length, max, mix, positionWorld, select, smoothstep, step, uniform, vec2, vec3 } = TSL as any;
 import { snowSparkle, worldLight } from '../../../src/kits/urban/index';
-import { islandEnv, mat2mul, srgb, ubFbm, ubHash, ubNoise, type N } from './ubTsl';
+import { GRASS_TILE_METERS } from './bakedGroundNoise';
+import { bakedGrassDetailNode, islandEnv, mat2mul, srgb, ubFbm, ubHash, ubNoise, type N } from './ubTsl';
 
 /** `?snowsparkle=0` disables crystalline snow glints in Northridge and Northpass for benchmarking. */
 export const snowSparkleOn = uniform(typeof location === 'undefined' || new URLSearchParams(location.search).get('snowsparkle') !== '0' ? 1 : 0);
@@ -23,10 +24,12 @@ export function islandGrass(w: N, sand: N): N {
   const nearSand = float(1).sub(smoothstep(2, 16, float(sand).negate()));
   const dry = smoothstep(0.62, 0.8, ubFbm(w.mul(0.11).add(31)).add(nearSand.mul(0.25))).toVar();
   grass.assign(mix(grass, srgb(0.64, 0.6, 0.36), dry.mul(0.55)));
-  const tuft = ubNoise(w.mul(2.1).add(5)).mul(0.6).add(ubNoise(w.mul(4.7).add(9)).mul(0.4)).toVar();
+  const baked = bakedGrassDetailNode();
+  const gTile = baked ? baked.sample(w.mul(1 / GRASS_TILE_METERS)).toVar() : null;
+  const tuft = (gTile ? gTile.r : ubNoise(w.mul(2.1).add(5)).mul(0.6).add(ubNoise(w.mul(4.7).add(9)).mul(0.4))).toVar();
   grass.mulAssign(tuft.mul(0.3).add(0.8));
   const weedy = smoothstep(0.58, 0.72, ubFbm(w.mul(0.18).add(13))).toVar();
-  const clover = smoothstep(0.45, 0.6, ubNoise(w.mul(6.5).add(2))).mul(weedy);
+  const clover = (gTile ? gTile.g : smoothstep(0.45, 0.6, ubNoise(w.mul(6.5).add(2)))).mul(weedy);
   grass.assign(mix(grass, srgb(0.17, 0.4, 0.2), clover.mul(0.6)));
   const bare = smoothstep(0.55, 0.3, tuft.add(0.45).sub(nearSand.mul(0.5)).sub(dry.mul(0.2))).toVar();
   If(bare.greaterThan(0.001), () => {
@@ -37,18 +40,26 @@ export function islandGrass(w: N, sand: N): N {
   const blades = float(0.5).toVar();
   const weight = float(0).toVar();
   If(coarse.greaterThan(0), () => {
-    const wt = vec3(ubNoise(w.mul(0.16).add(21)), ubNoise(w.mul(0.16).add(43)), ubNoise(w.mul(0.16).add(65))).toVar();
-    wt.assign(wt.mul(wt).mul(wt).mul(wt));
-    wt.divAssign(wt.x.add(wt.y).add(wt.z));
-    const d1 = mat2mul(0.82, 0.57, -0.57, 0.82, w).toVar();
-    const d2 = mat2mul(0.28, 0.96, -0.96, 0.28, w).toVar();
-    const d3 = mat2mul(-0.6, 0.8, -0.8, -0.6, w).toVar();
-    const big = dot(wt, vec3(ubNoise(d1.mul(vec2(1.6, 11))), ubNoise(d2.mul(vec2(1.6, 11)).add(3)), ubNoise(d3.mul(vec2(1.6, 11)).add(5)))).toVar();
-    blades.assign(mix(0.5, big, coarse));
-    If(fine.greaterThan(0), () => {
-      const small = dot(wt, vec3(ubNoise(d1.mul(vec2(4, 30))), ubNoise(d2.mul(vec2(4, 30)).add(7)), ubNoise(d3.mul(vec2(4, 30)).add(13))));
-      blades.assign(mix(blades, small.mul(0.65).add(big.mul(0.35)), fine));
-    });
+    if (gTile) {
+      const big = gTile.b;
+      blades.assign(mix(0.5, big, coarse));
+      If(fine.greaterThan(0), () => {
+        blades.assign(mix(blades, gTile.a.mul(0.65).add(big.mul(0.35)), fine));
+      });
+    } else {
+      const wt = vec3(ubNoise(w.mul(0.16).add(21)), ubNoise(w.mul(0.16).add(43)), ubNoise(w.mul(0.16).add(65))).toVar();
+      wt.assign(wt.mul(wt).mul(wt).mul(wt));
+      wt.divAssign(wt.x.add(wt.y).add(wt.z));
+      const d1 = mat2mul(0.82, 0.57, -0.57, 0.82, w).toVar();
+      const d2 = mat2mul(0.28, 0.96, -0.96, 0.28, w).toVar();
+      const d3 = mat2mul(-0.6, 0.8, -0.8, -0.6, w).toVar();
+      const big = dot(wt, vec3(ubNoise(d1.mul(vec2(1.6, 11))), ubNoise(d2.mul(vec2(1.6, 11)).add(3)), ubNoise(d3.mul(vec2(1.6, 11)).add(5)))).toVar();
+      blades.assign(mix(0.5, big, coarse));
+      If(fine.greaterThan(0), () => {
+        const small = dot(wt, vec3(ubNoise(d1.mul(vec2(4, 30))), ubNoise(d2.mul(vec2(4, 30)).add(7)), ubNoise(d3.mul(vec2(4, 30)).add(13))));
+        blades.assign(mix(blades, small.mul(0.65).add(big.mul(0.35)), fine));
+      });
+    }
     weight.assign(max(coarse.mul(0.6), fine));
   });
   const night = worldLight.night;

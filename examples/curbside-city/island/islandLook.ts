@@ -36,7 +36,7 @@ import {
   floatersOf,
 } from './islandModels';
 import { forestMaterial, settleCliffs, shapeForestModel } from './mountainRock';
-import { setIslandEnv } from './ubTsl';
+import { setBakedGroundNoise, setIslandEnv } from './ubTsl';
 import { placeFor } from '../places/index';
 import { standsIn } from '../foliage/plan';
 import { LaidGround } from '../people/ground';
@@ -108,6 +108,8 @@ export function* islandLookSteps(map: CityMapFile, opts: IslandLookOptions = {})
   yield 'roads of the island';
   const city = graph.cityStreets;
   const country = graph.edges.some((E) => ruralRoad(E.kind));
+  const useBaked = opts.tier === 'high' || opts.tier === 'ultra';
+  setBakedGroundNoise(useBaked, true);
 
   const zones = city && opts.districtAt ? yield* cityZones(map, graph, opts.districtAt) : null;
   if (zones) {
