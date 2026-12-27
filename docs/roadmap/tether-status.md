@@ -2,6 +2,16 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-27 — Job 83 complete (`feat/water-in-games` @ `20d9de7a`, not merged)
+
+- Real fixed-res `1280×720` WebGPU P1000 captures (`--disable-gpu-vsync --disable-frame-rate-limit`, `governor=0`, WebGPU `timestamp-query`, **`OFF → ON → OFF`**), plus fixed `world.ts` to enable `?waterPro=1` on `ultra` (`DEFAULT_FFT_ULTRA_CASCADES`) and added `checkWaterInView()` cone cull to `curbsideSea.ts`:
+  - **Storm Rescue (`renderScale = 1.0`, `30/30` samples, past `"Cast off"`):** `PRO` wins **every pair** (harbour mouth, storm @ Teeth + 5-frame motion, night + searchlight). `high`: harbour `14.46 → 16.76 → 13.98 ms` (`+2.54 ms`), Teeth `13.77 → 15.59 → 13.59 ms` (`+1.91 ms`), night+beam `13.90 → 13.61 → 13.90 ms` (`-0.29 ms`). `ultra`: harbour `13.09 → 18.12 → 14.01 ms` (`+4.57 ms`), Teeth `12.85 → 14.75 → 13.73 ms` (`+1.46 ms`), night+beam `12.96 → 13.78 → 13.43 ms` (`+0.58 ms`).
+  - **Curbside (`gov = false`, `28/28` samples, `0` errors):** Low Key boat `high` `9.53 → 8.64 → 9.00 ms`, `ultra` `10.61 → 8.88 → 9.37 ms`; Sterling quay `high` `8.40 → 8.25 → 8.15 ms`, `ultra` `7.82 → 8.16 → 8.44 ms`; Low Key inland `high` `10.70 → 8.98 → 10.00 ms` (`fftUpdates: 28` because narrow island falls inside `560 m` cone; confirms Job 80's `60 → 50 fps` was CPU/pacing variance, not a `+3 ms` water GPU spike).
+  - **Honest flag:** standalone re-shoot at exact Low Key wet waterline (`(-62, 1.8, 152)`) showed gorgeous swells/reflections vs OLD, **but** spiked `high` `8.69 → 21.13 ms` (`ultra` PRO `0` samples) — re-confirm in a repeated `OFF → ON → OFF` grazing pass and tighten `checkWaterInView` cone before merging Curbside.
+  - **Recommended options:** Storm Rescue (`high`/`ultra`, WebGPU): FFT `±2.5 cm` Y clamp + `shorePhysics` + `breakerFoam (×0.80)` + `waterOptics` + `coastRes 512` + `swash: false` (no detached `curlingArcs`). Curbside: same + `islandGround` caustics off + tightened cull after re-checking waterline pass.
+- **Proofs:** `docs/benchmarks/j83_water_in_games.md` + `docs/benchmarks/j83_proof/`.
+- Starting **Job 84** (`feat/reacting-ground-trial`) next.
+
 ## 2026-12-26 — Job 82 complete (`feat/baked-light` @ `6b2fb058`, not merged)
 
 1. **No black unbaked meshes (`src/webgpu/lighting/bakedLight.ts`, `examples/features/baked-light/main.ts`):** added 2D-packed GPU 3D probe-grid sampling (`createBakedProbeTexture`, `createBakedProbeIrradianceNode`, `applyBakedProbeLight`) with `normalOffset` + `minSkyFloor` on **every non-lightmapped mesh** (bridge piers, rug, table sides, window/door lintels, car body/roof, person body/head). Noon luminance jumped across every previously black region (`1280×720` WebGPU, P1000, `0` errors): bridge pier `26.1 → 51.4`, red rug `18.4 → 40.3`, table side `27.6 → 46.1`, head `43.0 → 93.7`. `1080p` `high` GPU `2.457 → 2.471 ms` (`+0.014 ms`), `phone` `0.999 ms`. Blackout drops cleanly to moonlight.
