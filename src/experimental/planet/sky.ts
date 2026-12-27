@@ -22,6 +22,16 @@ export function starlight(air: AirNodes, view: PlanetView, dir: N): N {
   return select(view.out.greaterThan(0.5), select(mu.greaterThan(0).or(low.greaterThan(AIR_KM)), vec3(1), rim), air.sun(view.alt, mu));
 }
 
+/**
+ * The blue hour: with the sun just under the horizon the eye sees far more of the sky's last light than one exposure for
+ * the lamps shows. As bright as it is shown, and gone with the air above the camera. In the sky's picture, so the sea
+ * mirrors it and the stars wait for it to go.
+ */
+function blueHour(view: PlanetView, mu: N): N {
+  const sunUp = dot(view.sun, view.up), amount = smoothstep(-0.34, -0.04, sunUp).mul(smoothstep(0.16, -0.04, sunUp)).mul(exp(view.alt.div(-8)));
+  return mix(vec3(0.18, 0.12, 0.14), vec3(0.022, 0.082, 0.26), smoothstep(0, 0.34, max(mu.add(view.dip), 0))).mul(amount.div(view.exposure));
+}
+
 export class PlanetSky {
   /** The whole sky seen from the camera, drawn anew when camera or sun have moved. */
   readonly target = new THREE.RenderTarget(SKY_W, SKY_H, { type: THREE.HalfFloatType, depthBuffer: false, generateMipmaps: false });
@@ -35,7 +45,7 @@ export class PlanetSky {
     draw.name = 'planet: sky picture';
     draw.depthTest = draw.depthWrite = false;
     draw.blending = THREE.NoBlending;
-    draw.fragmentNode = vec4(skyPicture(uv(), view, air, options.steps), 1);
+    draw.fragmentNode = vec4(skyPicture(uv(), view, air, options.steps, (mu) => blueHour(view, mu)), 1);
     this.quad = new THREE.QuadMesh(draw);
 
     const triangle = new THREE.BufferGeometry();
@@ -52,7 +62,8 @@ export class PlanetSky {
     dome.fragmentNode = Fn(() => {
       const dir = normalize(way).toVar(), light = read(this.target.texture, skyUv(dir, view)).rgb.toVar();
       const away = length(dir.sub(view.sun)).toVar();
-      If(away.lessThan(0.18), () => {
+      // Out to where the halo is nought even to an eye opened wide.
+      If(away.lessThan(0.3), () => {
         const through = starlight(air, view, dir).toVar();
         // Drawn half as large again as it is; its brightness is kept where a half float still holds it.
         const disc = smoothstep(0.0078, 0.0068, away).mul(sqrt(max(float(1).sub(away.div(0.0079).mul(away.div(0.0079))), 0)).mul(0.5).add(0.5));
@@ -73,13 +84,9 @@ export class PlanetSky {
           light.addAssign(mix(vec3(0.62, 0.72, 1), vec3(1, 0.84, 0.66), clamp(core.sub(0.5), 0, 1)).mul(max(band, 0).mul(dust).mul(core).mul(through).mul(smoothstep(0.05, 0.002, behind)).mul(0.08).div(view.exposure)));
         });
       });
-      // Blue-hour twilight floor & subtle urban sky dome glow (prevents pitch-black sky above the city at 18:48).
-      const sunUp = dot(view.sun, view.up).toVar(), skyElev = max(dot(dir, view.up).add(view.dip), 0).toVar();
-      const twilight = smoothstep(-0.34, -0.04, sunUp).mul(smoothstep(0.16, -0.04, sunUp)).mul(view.out.oneMinus());
-      const duskZenith = vec3(0.022, 0.082, 0.26), duskHorizon = vec3(0.18, 0.12, 0.14);
-      const duskBand = mix(duskHorizon, duskZenith, smoothstep(0, 0.34, skyElev)).mul(twilight.div(view.exposure));
-      const cityDome = vec3(0.24, 0.145, 0.085).mul(view.town).mul(exp(skyElev.mul(-3.2))).mul(0.065).div(view.exposure);
-      light.addAssign(duskBand.add(cityDome));
+      // The glow of a town on its sky.
+      const skyElev = max(dot(dir, view.up).add(view.dip), 0).toVar();
+      light.addAssign(vec3(0.24, 0.145, 0.085).mul(view.town).mul(exp(skyElev.mul(-3.2))).mul(0.065).div(view.exposure));
       // Over a town: brightest low down, gone overhead.
       light.addAssign(townHaze(view, float(7000).mul(exp(skyElev.mul(-5.5)))));
       return vec4(light as N, SKY_FAR);
