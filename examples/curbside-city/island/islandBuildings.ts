@@ -15,7 +15,7 @@ import * as TSL from 'three/tsl';
 import { allAtOnce, type Steps } from '../../../src/core/steps';
 import { addWorldLight, interiorRoom, powerAt, worldLight, type CityMapFile } from '../../../src/kits/urban/index';
 import { NO_CUT, setShadowCut } from '../../../src/webgpu/core/shadowCut';
-import { islandEnv, srgb, ubCloudShade, ubHash, ubNoise, type N } from './ubTsl';
+import { islandEnv, sheetV, srgb, ubCloudShade, ubHash, ubNoise, type N } from './ubTsl';
 import { placeFor } from '../places/index';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -738,16 +738,11 @@ function signMaterial(atlas: THREE.Texture, rows: number): THREE.MeshStandardNod
     If(I.localN.y.greaterThan(0.5), () => {
       const u = I.local.x.add(0.5);
       const v = float(0.5).sub(I.local.z);
-      const aspect = I.size.x.div(I.size.z);
-      const rowAspect = ATLAS_W / rowHeight(rows);
-      const uv = vec2(u, v).toVar();
-      If(aspect.lessThan(rowAspect), () => {
-        uv.y.assign(v.sub(0.5).mul(rowAspect).div(aspect).add(0.5));
-      }).Else(() => {
-        uv.x.assign(u.sub(0.5).mul(aspect).div(rowAspect).add(0.5));
-      });
+      // The name keeps its shape: what is left of the board, beside it or above and below, is bare.
+      const wider = I.size.x.div(I.size.z).div(ATLAS_W / rowHeight(rows));
+      const uv = vec2(u.sub(0.5).mul(max(wider, 1)).add(0.5), v.sub(0.5).div(min(wider, 1)).add(0.5));
       const inside = uv.x.greaterThan(0).and(uv.x.lessThan(1)).and(uv.y.greaterThan(0)).and(uv.y.lessThan(1));
-      const a = texture(atlas, vec2(uv.x, row.add(1).sub(uv.y).div(rows))).a;
+      const a = texture(atlas, vec2(uv.x, sheetV(row, uv.y, rows))).a;
       t.assign(select(inside, a, float(0)));
       const border = float(1).sub(step(0.12, min(min(u, float(1).sub(u)).mul(I.size.x), min(v, float(1).sub(v)).mul(I.size.z))));
       t.assign(max(t, border.mul(0.85)));
