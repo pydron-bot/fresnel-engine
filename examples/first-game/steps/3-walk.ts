@@ -86,7 +86,7 @@ const walker = new CharacterActor(scene, heightAt, start);
 const model = await new GLTFLoader().loadAsync('walker.glb');
 mergeRigidParts(model.scene); // drawn a colour at a time, not a part at a time
 walker.attachSkinnedModel(model.scene, model.animations);
-walker.yaw = -1.5;
+walker.yaw = -1.5; // an angle in radians: 0 is south, -1.5 nearly west
 const lantern = new THREE.PointLight(0xffb060, 6, 22);
 scene.add(lantern);
 
@@ -95,7 +95,7 @@ const input = new InputManager();
 input.attach(pipeline.renderer.domElement);
 let keys = input.poll();
 const rig = new GameCameraRig(camera, heightAt);
-rig.yaw = 1.5;
+rig.yaw = 1.5; // west, like the walker's -1.5: a camera looks the other way along its angle
 rig.pitch = 0.16;
 
 let time = 0;
