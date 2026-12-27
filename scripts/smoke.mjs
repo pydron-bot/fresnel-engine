@@ -158,7 +158,7 @@ async function furSmoke(page, _vp, errors) {
 async function bakedLightSmoke(page, _vp, errors) {
   const state = (opts) => page.evaluate((o) => { globalThis.bl.setState(o); return globalThis.bl.frameCount; }, opts);
   const drawn = (n) => page.waitForFunction((from) => globalThis.bl.frameCount > from + 1, n, { timeout: 120_000, polling: 250 }).catch(() => errors.push('no new pictures'));
-  const nodes = () => page.evaluate(() => globalThis.bl.programs());
+  const nodes = () => page.evaluate(() => globalThis.__fresnel.stats().programs);
   for (const view of ['garage', 'room']) await drawn(await state({ view, time: 'noon', baked: true }));
   const before = await nodes();
   for (const opts of [{ time: 'dusk' }, { time: 'night' }, { blackout: true }, { blackout: false }]) await drawn(await state(opts));

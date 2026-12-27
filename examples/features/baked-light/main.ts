@@ -511,11 +511,12 @@ load.done();
 requestAnimationFrame(animate);
 
 Object.assign(window, {
+  // For the browser check: `stats().frames` is what it waits for.
+  __fresnel: { stats: () => ({ frames: frameCount, draws: renderer.info.render.drawCalls, programs: renderer.info.memory.programs }) },
   bl: {
     camera, controls, scene, renderer, bakedData,
     backend: info.backendName,
     stale,
-    programs: () => renderer.info.memory.programs,
     get frameCount() { return frameCount; },
     get fbltBytes() { return fbltBytes.length; },
     get gpuSamples() { return [...gpuSamples]; },
