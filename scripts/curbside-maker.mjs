@@ -105,11 +105,12 @@ try {
     await tap('#assets');
     await page.getByLabel('GLB or Worlds file').setInputFiles('examples/public/studio-samples/trail-windmill.glb');
     await page.waitForFunction(() => document.querySelector('#status').textContent.includes('Place trail'));
-    await plan(-45, -12);
+    await plan(-49, 14);
     await fill('Turn · degrees', '30');
+    await fill('Scale', '2');
     await shot('model');
     await tap(text('Copy'));
-    await plan(-24, -12);
+    await plan(-24, 14);
     await tap(text('Solid · on'));
     const map = await data();
     assert.equal(map.modelSources.length, 1);
@@ -118,12 +119,20 @@ try {
       [true, false],
     );
     for (const m of map.townModels) assert(Math.abs(m.heading - Math.PI / 6) < 0.001);
+    assert.deepEqual(
+      map.townModels.map((m) => m.scale),
+      [2, 2],
+    );
     await shot('copy');
   }
   await tap('#jobs');
   await tap(text('Add job'));
   await plan(-56, 5);
   if (models) {
+    await fill('Time limit · s (0 off)', '5');
+    await fill('Out of time', 'Missed the ferry');
+    await tap(text('Add outro line'));
+    await fill('outro 1', 'Delivery confirmed.');
     for (const x of [-48, -39, -30, -21]) {
       await tap(text('Add step'));
       await plan(x, 5);
@@ -216,8 +225,21 @@ try {
   };
   await tap('.dlg-ok');
   await page.waitForFunction(() => window.curbsideDemo.getActiveJob()?.job.id === 'job1');
+  if (models) {
+    await page.waitForFunction(() => document.querySelector('#town-call')?.textContent.includes(' s'));
+    await page.evaluate(() => {
+      const call = document.querySelector('#town-call');
+      new MutationObserver(() => {
+        if (call.textContent.includes('Ready for the next stop?')) window.dispatchSeen = true;
+      }).observe(call, { childList: true, subtree: true });
+    });
+  }
   await shot('destination');
   await gas(() => window.curbsideDemo.storySave.missions.includes('job1'), 'job-done');
+  if (models) {
+    assert(await page.evaluate(() => window.dispatchSeen), 'The mid-job call appeared');
+    assert.match(await page.innerText('body'), /Delivery confirmed/);
+  }
   await tap('.dlg-ok');
   if (models) await tap(text('Start Breakwater run'));
   else {
@@ -276,7 +298,17 @@ try {
   if (models) {
     await page.waitForFunction(() => window.__fresnel?.stats?.().frames >= 3, null, { timeout: 240000 });
     await checkScene();
+    await tap('.dlg-ok');
+    await page.waitForFunction(
+      () => document.querySelector('#town-call')?.textContent.includes('Missed the ferry'),
+      null,
+      { timeout: 180000 },
+    );
+    assert(!(await page.evaluate(() => window.curbsideDemo.storySave.missions.includes('job1'))));
     await shot('second-server');
+    await tap('.dlg-ok');
+    await page.waitForFunction(() => window.curbsideDemo.getActiveJob()?.timer < 5);
+    await shot('retry');
   }
   assert.deepEqual(errors, []);
 } catch (e) {
