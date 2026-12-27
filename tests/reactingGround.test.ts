@@ -1,5 +1,7 @@
+import * as THREE from 'three/webgpu';
 import { describe, expect, it } from 'vitest';
 import {
+  buildReactingGround,
   DEFAULT_GROUND_PARAMS,
   GROUND_KINDS,
   computeScrollClearRanges,
@@ -61,5 +63,31 @@ describe('reactingGround helpers', () => {
     // Grass springs back quickest; gravel lasts longest
     expect(p.grass.depthFadeSec).toBeLessThan(p.mud.depthFadeSec);
     expect(p.gravel.depthFadeSec).toBeGreaterThan(p.mud.depthFadeSec);
+  });
+
+  it('gives a material built later the map that is current, not the first one', () => {
+    let target: THREE.RenderTarget | null = null;
+    const renderer = {
+      autoClear: true, backend: { isWebGPUBackend: true },
+      getRenderTarget: () => target, setRenderTarget: (t: THREE.RenderTarget | null) => void (target = t),
+      getClearColor: (c: THREE.Color) => c, getClearAlpha: () => 1, setClearColor() {}, clear() {},
+      render() {},
+    } as unknown as THREE.WebGPURenderer;
+    const rg = buildReactingGround(renderer, new THREE.Scene(), { resolution: 64, attachOverlay: false, fiveLane: false, uniformKind: 'grass' });
+    const mapOf = (s: { deform: unknown }) => (s.deform as { value: THREE.Texture }).value;
+    // As the game builds its ground: before the first track.
+    const first = rg.sampleDeform((THREE.TSL as unknown as { vec2(x: number, y: number): never }).vec2(1, 2));
+    const start = rg.activeTexture;
+    for (let i = 0; i < 40 && rg.activeTexture === start; i++) {
+      rg.stamp({ shape: 'tire', ax: 0, az: 0, bx: 1, bz: 0, width: 0.3 });
+      rg.update(0.2, 0, 0, { wetness: 0, snowRate: 0, waveFrontZ: 30, waveActive: false });
+    }
+    // The fading pass has written the other map: that is the one to read now.
+    expect(rg.activeTexture).not.toBe(start);
+    expect(mapOf(first)).toBe(rg.activeTexture);
+    // Another quality level builds the materials again.
+    const later = rg.sampleDeform((THREE.TSL as unknown as { vec2(x: number, y: number): never }).vec2(1, 2));
+    expect(mapOf(later)).toBe(rg.activeTexture);
+    rg.dispose();
   });
 });
