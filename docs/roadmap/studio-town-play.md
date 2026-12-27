@@ -27,7 +27,7 @@ The page contains the last applied layout, land edits, pins, population settings
 
 ## Scope
 
-The Studio player uses `SceneRuntime` on foot and the engine's arcade sedan simulation behind the wheel. Road and sidewalk heights are sampled separately from terrain to handle bridges. Houses have rotated collision boxes, and lamps, trees and signs have circular footprints. Cars use three contact circles. Walkers and drivers wait for room, including at the doors. There is no swimming, vehicle damage or building interior. Small garden details and boats are scenery. The automatic preview and gameplay use the same traffic simulation.
+The Studio player uses `SceneRuntime` on foot and the engine's arcade sedan simulation behind the wheel. Road and sidewalk heights are sampled separately from terrain to handle bridges. The deck is whole on the outside of a bend too. Houses have rotated collision boxes, and lamps, trees and signs have circular footprints. Cars use three contact circles. Walkers and drivers wait for room, including at the doors. There is no swimming, vehicle damage or building interior. Small garden details and boats are scenery. The automatic preview and gameplay use the same traffic simulation.
 
 ## Reproduce the checks
 

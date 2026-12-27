@@ -31,22 +31,31 @@ export function townFloor(project: RoadProject, x: number, z: number, y: number)
   for (const road of project.layout.roads) {
     const half = road.style.width / 2,
       edge = half + road.style.sidewalk;
+    // The nearest piece of this road decides. Past the end of a straight piece its end point still counts: in a bend
+    // the outside of the deck lies beyond both. Only the two real ends of the road are cut off square.
+    let near = Infinity,
+      deck = NaN,
+      gap = 0;
     for (let i = 1; i < road.line.length; i++) {
       const a = road.line[i - 1],
         b = road.line[i];
       if (Math.abs(x - a.x) > edge + 2 || Math.abs(z - a.z) > edge + 2) continue;
       const u = b.x - a.x,
         v = b.z - a.z;
-      const t = ((x - a.x) * u + (z - a.z) * v) / (u * u + v * v);
-      if (!(t >= 0 && t <= 1)) continue;
+      const along = ((x - a.x) * u + (z - a.z) * v) / (u * u + v * v);
+      const t = Math.max(0, Math.min(1, along));
       const off = Math.hypot(x - a.x - u * t, z - a.z - v * t);
-      if (off > edge) continue;
+      if (off > edge || off >= near) continue;
       const level = a.y + (b.y - a.y) * t + (off > half ? 0.18 : 0.055);
       const delta = Math.abs(level - y);
-      if (delta < 1 && delta < nearest) {
-        height = level;
-        nearest = delta;
-      }
+      if (!(delta < 1)) continue;
+      near = off;
+      gap = delta;
+      deck = (i === 1 && along < 0) || (i === road.line.length - 1 && along > 1) ? NaN : level;
+    }
+    if (Number.isFinite(deck) && gap < nearest) {
+      height = deck;
+      nearest = gap;
     }
   }
   if (Number.isFinite(height)) return height;

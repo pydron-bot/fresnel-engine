@@ -8,6 +8,7 @@ import { TownPlay, townFloor } from '../tools/editor/townPlay';
 import { packTown, townSource, unpackTown } from '../tools/editor/townSite';
 import { readTown, townFile, townBytes } from '../src/experimental/townFile';
 import { emptyTown } from '../src/experimental/town';
+import { roadStation, roadStyles } from '../src/experimental/worldRoads';
 
 const sample = harbourTown();
 const plan = planTown(harbourTerrain(), sample);
@@ -169,4 +170,63 @@ it('holds a stop across slow input frames, then reverses if the brake is still d
   tick(s, 35);
   expect(s.player.z).toBeLessThan(stop);
   s.dispose();
+});
+
+/** A level street 5 m up, round a corner: a bridge all the way, in short straight pieces. */
+const curvedBridge = () => {
+  const points = [];
+  for (let a = 0; a <= 90; a += 15)
+    points.push({ x: 25 * Math.cos((a * Math.PI) / 180), y: 5, z: 25 * Math.sin((a * Math.PI) / 180) });
+  return new RoadProject(townSource('flat'), [{ id: 'bend', style: roadStyles.Street, points }], emptyTown());
+};
+it('has a floor everywhere on a curved bridge and none past its ends', () => {
+  const project = curvedBridge(),
+    [{ line, style }] = project.layout.roads;
+  const edge = style.width / 2 + style.sidewalk;
+  for (let s = 0.2; s < line.at(-1)!.s - 0.2; s += 0.05) {
+    const p = roadStation(project.layout.roads[0], s);
+    for (const off of [-edge + 0.05, -3, -1.75, 0, 1.75, 3, edge - 0.05]) {
+      const floor = townFloor(project, p.x - p.dz * off, p.z + p.dx * off, 5);
+      expect(floor).toBeCloseTo(Math.abs(off) > style.width / 2 ? 5.18 : 5.055, 1);
+    }
+  }
+  const [a] = line,
+    b = line.at(-1)!;
+  for (const off of [-3, 0, 3]) {
+    expect(townFloor(project, a.x - a.dx * 0.3 - a.dz * off, a.z - a.dz * 0.3 + a.dx * off, 5)).toBeLessThan(1);
+    expect(townFloor(project, b.x + b.dx * 0.3 - b.dz * off, b.z + b.dz * 0.3 + b.dx * off, 5)).toBeLessThan(1);
+  }
+});
+it('drives and walks round a curved bridge in both lanes', () => {
+  for (const lane of [-1.75, 1.75])
+    for (const foot of [false, true]) {
+      const project = curvedBridge(),
+        [road] = project.layout.roads;
+      const from = roadStation(road, 4);
+      const at = { ...from, x: from.x - from.dz * lane, z: from.z + from.dx * lane, y: 5.055, paint: 0 };
+      const s = new TownPlay(project, new TownTraffic(project.layout, 0, 0, RoadGraph), foot ? [] : [at]);
+      expect(s.start()).toBe(true);
+      if (foot) Object.assign(s.walk.player, { x: at.x, y: at.y, z: at.z });
+      else expect(s.interact()).toBe(true);
+      const end = road.line.at(-1)!.s - 5;
+      let far = 0;
+      for (let i = 0; i < 60 * 30 && far < end; i++) {
+        // Steer by the point a few metres on, in the same lane.
+        const { x, z } = s.player;
+        far = road.line.reduce((a, b) => (Math.hypot(a.x - x, a.z - z) < Math.hypot(b.x - x, b.z - z) ? a : b)).s;
+        const next = roadStation(road, far + (foot ? 1 : 4));
+        const want = Math.atan2(next.x - next.dz * lane - x, next.z + next.dx * lane - z);
+        if (foot) {
+          s.heading = want;
+          s.stick.forward = 1;
+        } else {
+          const off = Math.atan2(Math.sin(want - s.heading), Math.cos(want - s.heading));
+          s.controls.steer = Math.max(-1, Math.min(1, -3 * off));
+          s.controls.throttle = Math.hypot(s.driving!.vx, s.driving!.vz) < 4 ? 0.5 : 0;
+        }
+        tick(s, 1);
+      }
+      expect(far).toBeGreaterThanOrEqual(end);
+      s.dispose();
+    }
 });
