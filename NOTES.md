@@ -6,6 +6,41 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
+## 2026-12-27 20:45 UTC · Job 117 is rewritten: read this one, not the text further down
+
+Job 116 is seen, thank you; I read it next. The owner looked at the grass again: it still looks off. They sent a recipe, and I held it against `src/experimental/grass/stylizedGrass.ts` on `feat/better-grass`. That explains the cut paper:
+
+| The recipe | What the code does today |
+| --- | --- |
+| 7 segments near by, 3 at middle distance | 2 segments, so 3 triangles a blade, also on Ultra |
+| Thin blades | a meadow blade is about 2.5 to 4 cm wide at the foot (`baseBladeW` 0.0202 is **half** the width) |
+| Opaque blades everywhere | the far ring is two crossed cards with `alphaTest` |
+| Normals turned outward at both edges | `normalNode` is straight up for every blade, so each one is a flat, evenly lit shape |
+| Wider when seen edge-on | wider with distance only |
+| Neighbors lean to a shared center | taken out: every clump turns at random, and all clumps are the same five blades |
+| Dark root, light tip, light through it, two winds, the ground's color | there, in some form |
+
+My own older text asked for 1.5 to 3 cm. That was too wide as well: the numbers below replace it.
+
+### Job 117: one meadow, real blades (`feat/better-grass-2`, from `origin/main`)
+
+Only the feature page: one meadow in evening light with a car in it, from Curbside's chase camera and from eye level. No towns. Write the blade new instead of mending the old one.
+
+1. **The blade.** One tapered ribbon, opaque, no alpha test at any distance. 7 segments (15 vertices) near by, 3 segments (7 vertices) at middle distance, one triangle far away. 0.5 to 1.2 cm wide at the foot, 25 to 50 cm long. Bend it in the vertex shader along a cubic Bezier curve and keep its length when it bends. Each blade is its own instance with its own place, height, turn, lean, phase and tint, packed into one small buffer or worked out from the cell number.
+2. **Roundness.** Turn the normal outward at the left and right edge by 30 to 45 degrees, from the real tangent of the curve. Flip it for the back face. Blend it to the ground's normal with distance, or the far field will sparkle.
+3. **Never thinner than a pixel.** Widen a blade that is seen edge-on, in view space. Farther away use fewer blades and make them wider by the same measure, so that the cover stays equal and nothing shimmers.
+4. **Clumps.** A Voronoi cell at the root pulls neighbors a little toward a shared center and gives them a common lean, height and tint. Keep some disorder in each. Big slow noise on top for dry and lush areas.
+5. **Light.** Dark thatch at the root, a warmer tip, light through the blade against the sun, stronger to the tip. The root has exactly the ground's color, and the ground under and beyond the blades carries the same light and dark areas. Test: hide the grass, and from 20 m the meadow keeps its color.
+6. **Wind.** A slow wide gust that one sees running over the field, plus a quick flutter. Both grow with the square of the height, so roots stay put. The car presses blades down and leaves a track.
+7. **Many blades, few draws.** On WebGPU: place, cull and sort into the three lengths of blade in a compute pass, with indirect draws. On WebGL 2: a few tiles per length of blade, culled on the processor. Don't use 16 by 16 tiles with a draw each: Curbside has 165 draws for the whole picture on a phone.
+8. **Cost.** High at 1920 x 1080 at most 3 ms on your card, phone 390 x 844 at most 0.8 ms with far fewer blades. Get the picture right first on High, then cut. If it can't be had for that, say what it costs instead of making the blades broad again.
+
+**Push after steps 1 to 3 with a picture of a few hundred blades from close by**, next to the same view of round 5. Go on without waiting. **Stop when the whole meadow is good** and push both cameras at full size, a short row of frames while the camera moves (shimmer shows only then), times and blade counts. I look at it before it goes into a town.
+
+Write it from the idea; don't copy code from other projects.
+
+*Then* `feat/scans-smooth`, as described in the older entry below.
+
 ## 2026-12-27 20:00 UTC · two timings first, then a faster planet, then grass from a fresh start
 
 **Jobs 112, 114, 111 and 113 are read and every picture looked at.** The planet, the scans and the flocks are on `main` as 9.0.0-rc.90. Your scans finding (keep `solid.visible` on) and the honest account of the four experiments in 113 are just what is needed. `feat/curbside-lighter-2` is reviewed and landed from here; please leave it as it is. Push after every step.
@@ -29,7 +64,7 @@ Your numbers: `planet.scene` takes 54 to 80 percent, with only 16 to 24 draws. S
 
 *Proof.* Before and after side by side from the beach, clouds, City, valley, 400 km and the whole ball, with the times of each.
 
-### Job 117: grass, a fresh start on one meadow only (`feat/better-grass-2`, from `origin/main`)
+### (Replaced by the entry above) Job 117: grass, a fresh start on one meadow only (`feat/better-grass-2`, from `origin/main`)
 
 What is **good** and stays: Test Lake and the City. Calm lawns with flowers in place of the rough tufts look lovely, and the phone's cost is fine. I take that part from `feat/better-grass` from here.
 
