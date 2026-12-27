@@ -134,8 +134,9 @@ new MutationObserver(measure).observe(lab.panel, { attributes: true });
 addEventListener('resize', measure);
 
 // ---- Fingers.
-const ray = new THREE.Raycaster(), pointer = new THREE.Vector2(), was = new THREE.Vector3(), moved = new THREE.Vector3(), local = new THREE.Vector3();
-interface Finger { x: number; y: number; brush: boolean; fresh: boolean }
+const ray = new THREE.Raycaster(), pointer = new THREE.Vector2(), moved = new THREE.Vector3(), local = new THREE.Vector3();
+/** `was`: where it touched the coat last, in the world. */
+interface Finger { x: number; y: number; brush: boolean; fresh: boolean; was: THREE.Vector3 }
 const fingers = new Map<number, Finger>(), spot = new THREE.Vector3(), FACE = new THREE.Vector3(0, 0.48, 0.12);
 function under(x: number, y: number) {
   camera.updateMatrixWorld();
@@ -144,31 +145,32 @@ function under(x: number, y: number) {
 }
 const finger = { radius: 0.038, pressure: 0.6 };
 /** One step of a stroke, from where the hand was to a spot on the screen. */
-function strokeTo(f: Finger, x: number, y: number, pressure = 0.62): boolean {
+function strokeTo(f: Finger, x: number, y: number, pressure = 0.62, felt = true): boolean {
   const hit = under(x, y);
   if (!hit) { f.fresh = true; return false; }
   if (!f.fresh) {
-    moved.copy(hit.point).sub(was);
+    moved.copy(hit.point).sub(f.was);
     finger.pressure = pressure;
     const steps = Math.min(8, Math.max(1, Math.ceil(moved.length() / 0.014)));
     if (moved.lengthSq() > 1e-7) {
-      for (let i = 1; i <= steps; i++) coat.brush(local.copy(was).addScaledVector(moved, i / steps), moved, finger);
-      acting.stroked(fox.worldToLocal(local.copy(hit.point)));
+      for (let i = 1; i <= steps; i++) coat.brush(local.copy(f.was).addScaledVector(moved, i / steps), moved, finger);
+      if (felt) acting.stroked(fox.worldToLocal(local.copy(hit.point)));
     }
   }
-  was.copy(hit.point);
+  f.was.copy(hit.point);
   f.fresh = false;
   return true;
 }
 const down = (e: PointerEvent): void => {
-  touched = true;
+  touched = passing.fresh = true;
   hint.style.opacity = '0';
-  const f = { x: e.clientX, y: e.clientY, brush: e.button !== 2 && fingers.size === 0 && !!under(e.clientX, e.clientY), fresh: true };
+  const f = { x: e.clientX, y: e.clientY, brush: e.button !== 2 && fingers.size === 0 && !!under(e.clientX, e.clientY), fresh: true, was: new THREE.Vector3() };
   fingers.set(e.pointerId, f);
   if (fingers.size > 1) for (const g of fingers.values()) g.brush = false;
   if (f.brush) strokeTo(f, e.clientX, e.clientY);
   (e.target as HTMLElement).setPointerCapture(e.pointerId);
 };
+const passing: Finger = { x: 0, y: 0, brush: true, fresh: true, was: new THREE.Vector3() };
 const move = (e: PointerEvent): void => {
   const f = fingers.get(e.pointerId);
   if (!f?.brush) {
@@ -176,7 +178,11 @@ const move = (e: PointerEvent): void => {
     spot.copy(FACE).project(camera);
     acting.watch(((e.clientX / innerWidth) * 2 - 1 - spot.x) * (innerWidth / innerHeight) * 1.2, (1 - (e.clientY / innerHeight) * 2 - spot.y) * 1.2);
   }
-  if (!f) return;
+  if (!f) {
+    // A mouse that only passes over it ruffles the tips.
+    if (e.pointerType === 'mouse') strokeTo(passing, e.clientX, e.clientY, 0.3, false);
+    return;
+  }
   const dx = e.clientX - f.x, dy = e.clientY - f.y;
   if (f.brush) strokeTo(f, e.clientX, e.clientY);
   else {
@@ -209,7 +215,7 @@ listen(renderer.domElement);
 const STROKES: readonly (readonly (readonly [number, number, number])[])[] = [
   [[0.0, 0.34, 0.12], [0.07, 0.28, 0.09], [0.14, 0.17, -0.03]], [[0.01, 0.55, 0.13], [0.03, 0.56, 0.05], [0.07, 0.47, -0.02]], [[0.09, 0.33, 0.02], [0.03, 0.24, 0.1], [-0.05, 0.2, 0.12]], [[0.16, 0.1, 0.12], [0.21, 0.11, 0.05], [0.24, 0.1, -0.02]],
 ];
-const ghost: Finger = { x: 0, y: 0, brush: true, fresh: true };
+const ghost: Finger = { x: 0, y: 0, brush: true, fresh: true, was: new THREE.Vector3() };
 const hand = document.createElement('div');
 hand.style.cssText = 'position:fixed;left:-26px;top:-26px;width:52px;height:52px;border-radius:50%;border:2px solid #ffffffc0;background:radial-gradient(circle,#ffffff40,#ffffff10 70%);box-shadow:0 0 14px #fff6;box-sizing:border-box;pointer-events:none;z-index:3;opacity:0;transition:opacity .35s;will-change:transform,opacity';
 document.body.append(hand);

@@ -61,7 +61,8 @@ export function growRoots(mesh: GroomedMesh, count: number, { seed = 1, tuft = 1
   const order = new Uint32Array(n);
   for (let i = 0; i < n; i++) order[i] = i;
   for (let i = n - 1; i > 0; i--) { const j = random.int(i + 1), t = order[i]; order[i] = order[j]; order[j] = t; }
-  const weight = new Map<number, number>(), snorm = (v: number): number => Math.round(Math.min(1, Math.max(-1, v)) * 127), unorm = (v: number): number => Math.round(Math.min(1, Math.max(0, v)) * 255);
+  // The bones of a triangle's three points, at most twelve, and what each counts for the strand.
+  const names = new Int32Array(12), shares = new Float64Array(12), snorm = (v: number): number => Math.round(Math.min(1, Math.max(-1, v)) * 127), unorm = (v: number): number => Math.round(Math.min(1, Math.max(0, v)) * 255);
   let f = 0;
   for (let i = 0; i < n; i++) {
     // One in each equal share of the area, so that they neither crowd nor leave holes.
@@ -78,13 +79,26 @@ export function growRoots(mesh: GroomedMesh, count: number, { seed = 1, tuft = 1
     roots.tone.set([unorm(blend(tone, 4, 0)), unorm(blend(tone, 4, 1)), unorm(blend(tone, 4, 3)), Math.max(1, unorm(blend(comb, 4, 3) / longest))], o * 8);
     roots.corner.set([a, b, c, Math.round(u * 255) | (Math.round(v * 255) << 8)], o * 4);
     if (skinIndex && skinWeight) {
-      weight.clear();
-      for (const [q, part] of [[a, w], [b, u], [c, v]] as const) for (let k = 0; k < 4; k++) {
-        const s = skinWeight[q * 4 + k] * part;
-        if (s > 0) weight.set(skinIndex[q * 4 + k], (weight.get(skinIndex[q * 4 + k]) ?? 0) + s);
+      let known = 0, all = 0;
+      for (let j = 0; j < 12; j++) {
+        const q = j < 4 ? a : j < 8 ? b : c, s = skinWeight[q * 4 + (j & 3)] * (j < 4 ? w : j < 8 ? u : v);
+        if (!(s > 0)) continue;
+        const name = skinIndex[q * 4 + (j & 3)];
+        let k = 0;
+        while (k < known && names[k] !== name) k++;
+        if (k === known) { names[known] = name; shares[known++] = 0; }
+        shares[k] += s;
       }
-      const four = [...weight].sort((x, y) => y[1] - x[1]).slice(0, 4), all = four.reduce((s, [, x]) => s + x, 0) || 1;
-      four.forEach(([b1, s], k) => { roots.bones[o * 4 + k] = b1; roots.tone[o * 8 + 4 + k] = unorm(s / all); });
+      // The four that count most, first.
+      const four = Math.min(4, known);
+      for (let k = 0; k < four; k++) {
+        let best = k;
+        for (let j = k + 1; j < known; j++) if (shares[j] > shares[best]) best = j;
+        const name = names[best], s = shares[best];
+        names[best] = names[k]; shares[best] = shares[k];
+        names[k] = name; all += shares[k] = s;
+      }
+      for (let k = 0; k < four; k++) { roots.bones[o * 4 + k] = names[k]; roots.tone[o * 8 + 4 + k] = unorm(shares[k] / all); }
     } else roots.tone[o * 8 + 4] = 255;
   }
   tufts(roots, Math.max(1, Math.round(n / tuft)));

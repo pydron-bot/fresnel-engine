@@ -51,7 +51,9 @@ export class SmoothShape {
         const qx = m[0] * px + m[1] * py + m[2] * pz, qy = m[3] * px + m[4] * py + m[5] * pz, qz = m[6] * px + m[7] * py + m[8] * pz;
         px = qx; py = qy; pz = qz;
       }
-      const k0 = Math.hypot(px / rx, py / ry, pz / rz), k1 = Math.hypot(px / (rx * rx), py / (ry * ry), pz / (rz * rz));
+      // (`Math.hypot` takes several times as long as the root, and this is asked millions of times.)
+      px /= rx; py /= ry; pz /= rz;
+      const k0 = Math.sqrt(px * px + py * py + pz * pz), qx = px / rx, qy = py / ry, qz = pz / rz, k1 = Math.sqrt(qx * qx + qy * qy + qz * qz);
       return k1 < 1e-9 ? -Math.min(rx, ry, rz) : (k0 * (k0 - 1)) / k1;
     }
     const [bx, by, bz] = p.b!, dx = bx - ax, dy = by - ay, dz = bz - az;
