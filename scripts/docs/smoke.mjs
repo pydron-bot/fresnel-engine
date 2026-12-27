@@ -154,7 +154,7 @@ try {
   assert.match(await (await search(phone, 'PhysicsWorld')).textContent(), /PhysicsWorld/);
   assert.match(await phone.locator('.found a').first().getAttribute('href'), /learn\/index\.html#experimental\/PhysicsWorld$/);
   // What people type who know another engine, ask a question or miss a letter.
-  for (const [asked, page] of [['raycast', 'rigid-bodies'], ['pathfinding', 'navigation'], ['how do I add a car', 'first-studio-game'], ['Joystick', 'hud-and-menus'], ['multipalyer', 'several-players'], ['animations', 'animation']])
+  for (const [asked, page] of [['raycast', 'rigid-bodies'], ['pathfinding', 'navigation'], ['how do I add a car', 'first-studio-game'], ['Joystick', 'hud-and-menus'], ['multipalyer', 'several-players'], ['animations', 'animation'], ['unity', 'from-unity-or-godot'], ['house', 'buildings']])
     assert.equal(await (await search(phone, asked)).getAttribute('href'), `./${page}.html`, asked);
   await phone.locator('#search input').fill('xyzzyq');
   await phone.locator('.count', { hasText: 'Nothing' }).waitFor();

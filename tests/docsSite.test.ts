@@ -154,11 +154,13 @@ describe('documentation: the checks themselves', () => {
       block('ts', "\nimport { EngineLoop } from '../src/core/loop';\nexport const loop = EngineLoop;"),
       block('ts with=scene', 'scene.add(new THREE.Group());\nscene.explode();'),
       block('ts nocheck: half a line', 'const = ;'),
+      block('ts file=examples/frame-lab/main.ts#loop', 'copiedFrom(aFile);'),
+      block('ts file=scripts/unread.ts', '1;'),
     ]);
     expect(found.some((line) => /^docs\/page\.md:11 .*NoSuchName/.test(line)), found.join('\n')).toBe(true);
     expect(found.some((line) => /^docs\/page\.md:11 imports \.\.\/src\/core\/loop/.test(line)), found.join('\n')).toBe(true);
     expect(found.some((line) => /^docs\/page\.md:11 .*explode/.test(line)), found.join('\n')).toBe(true);
-    expect(found.filter((line) => /page\.md:10 /.test(line))).toEqual([]);
+    expect(found.filter((line) => /page\.md:10 /.test(line))).toEqual(['docs/page.md:10 copies scripts/unread.ts, which npm run typecheck does not read']);
   }, 60_000);
 
   it('find a link, a heading, a picture and HTML that are wrong', () => {
@@ -185,6 +187,7 @@ describe('documentation: the checks themselves', () => {
     const synced = syncBlocks(page, 'page.md', (path: string) => files[path]);
     expect(synced).toBe('Text\n\n```ts file=game.ts#walk\nwalk(a);\n  run();\n```\n\nMore\n');
     expect(syncBlocks(synced, 'page.md', (path: string) => files[path])).toBe(synced);
+    expect(syncBlocks(page.replace('walk(1);\n', ''), 'page.md', (path: string) => files[path]), 'an empty block').toBe(synced);
     expect(() => excerpt('game.ts#swim', (path: string) => files[path])).toThrow(/#region swim/);
   });
 

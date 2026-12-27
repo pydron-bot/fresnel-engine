@@ -47,7 +47,7 @@
           "href": "https://github.com/pydron-bot/fresnel-engine/blob/main/CHANGELOG.md"
         },
         {
-          "title": "Licence",
+          "title": "License",
           "text": "MIT, for the engine and its tools",
           "href": "https://github.com/pydron-bot/fresnel-engine/blob/main/LICENSE"
         }
@@ -204,12 +204,81 @@
       "text": "You have the lifeboat at Skarv. It is dusk, and people are out in it.",
       "picture": "examples/docs/pictures/storm-rescue.jpg",
       "alt": "A lifeboat in a storm heads for a lighthouse"
+    },
+    "frame-lab": {
+      "path": "examples/frame-lab/index.html",
+      "title": "Steps and pictures",
+      "text": "Two marbles take the same steps. Change their number, draw fewer pictures, stop the time.",
+      "picture": "examples/docs/pictures/frame-lab.jpg",
+      "alt": "Two marbles roll side by side, with buttons for steps, pictures and time"
+    },
+    "courtyard": {
+      "path": "examples/courtyard/index.html",
+      "title": "The courtyard",
+      "text": "Walls to slide along, a plate that opens a door, and a searchlight to hide from.",
+      "picture": "examples/docs/pictures/courtyard.jpg",
+      "alt": "A courtyard from above, with a beam of light that ends at a pillar"
+    },
+    "from-three": {
+      "path": "examples/from-three/index.html",
+      "title": "From three.js in four steps",
+      "text": "One small scene: in plain three.js, then with the pipeline, the sky and the loop.",
+      "picture": "examples/docs/pictures/from-three.jpg",
+      "alt": "A golden knot under a cloudy sky, with a button for each step"
+    },
+    "planet": {
+      "feature": "planet",
+      "cost": "Not measured",
+      "picture": "examples/docs/pictures/planet.jpg",
+      "alt": "The edge of a blue planet with bright clouds, seen from orbit"
+    },
+    "scans": {
+      "feature": "scans",
+      "cost": "Most splats",
+      "picture": "examples/docs/pictures/scans.jpg",
+      "alt": "A cottage garden in soft light, with a small red car on the flagstones"
+    },
+    "flocks": {
+      "feature": "flocks",
+      "cost": "Animals",
+      "picture": "examples/docs/pictures/flocks.jpg",
+      "alt": "Thousands of starlings fold over a reed lake at dusk"
+    },
+    "fur": {
+      "feature": "fur",
+      "cost": "Strands",
+      "picture": "examples/docs/pictures/fur.jpg",
+      "alt": "A fox with long orange and white fur looks at you"
+    },
+    "open-water": {
+      "feature": "open-water",
+      "cost": "Phone",
+      "picture": "examples/docs/pictures/open-water.jpg",
+      "alt": "A fishing boat rides the swell off a rocky coast"
+    },
+    "ground-tracks": {
+      "feature": "ground-tracks",
+      "cost": "Map",
+      "picture": "examples/docs/pictures/ground-tracks.jpg",
+      "alt": "A small red car stands among deep tire tracks in the snow"
+    },
+    "lens-light": {
+      "feature": "lens-light",
+      "cost": "Flares",
+      "picture": "examples/docs/pictures/lens-light.jpg",
+      "alt": "A low sun shines past a lighthouse onto a harbor road"
+    },
+    "buildings": {
+      "feature": "buildings",
+      "cost": "Walls",
+      "picture": "examples/docs/pictures/buildings.jpg",
+      "alt": "Towers with lit windows behind a harbor town at dusk"
     }
   },
   "logs": [
-    "plan.md",
     "docs/GDC_FEATURE_IDEAS.md",
     "docs/SKY_CLOUDS_TODO.md",
+    "docs/roadmap/buildings-notes.md",
     "docs/roadmap/engine-status.md",
     "docs/roadmap/exogenesis-port-plan.md",
     "docs/roadmap/production-plan.md",
@@ -217,13 +286,14 @@
     "docs/roadmap/studio-first-hour.md",
     "docs/roadmap/studio-second-hour.md",
     "docs/roadmap/studio-status.md",
-    "docs/roadmap/tether-status.md"
+    "docs/roadmap/tether-status.md",
+    "plan.md"
   ],
   "words": [
     {
-      "ask": "physics raycast ray hit collide collision collider rigidbody gravity force trigger overlap capsule",
+      "ask": "physics raycast ray hit collide collision collider rigidbody gravity force trigger overlap capsule wall solid zone sensor sight door",
       "names": "PhysicsWorld createPhysicsWorld CollisionWorld",
-      "pages": "rigid-bodies"
+      "pages": "rigid-bodies walls-rays-triggers"
     },
     {
       "ask": "pathfinding navmesh ai npc enemy patrol chase sight bot",
@@ -283,12 +353,12 @@
     {
       "ask": "boat ship sail",
       "names": "BoatActor",
-      "pages": "storm-rescue"
+      "pages": "storm-rescue open-water"
     },
     {
       "ask": "water ocean sea wave swim float buoyancy",
-      "names": "WaterSurface",
-      "pages": "rigid-bodies"
+      "names": "WaterSurface OpenWaterPro",
+      "pages": "open-water rigid-bodies"
     },
     {
       "ask": "camera shake follow zoom orbit",
@@ -328,12 +398,12 @@
     {
       "ask": "fps performance slow lag quality profiler budget optimise optimize",
       "names": "QualityManager EngineProfiler GpuTimer",
-      "pages": "rendering-modules checks"
+      "pages": "rendering-modules frame checks"
     },
     {
-      "ask": "update fixedupdate loop tick frame pause",
+      "ask": "update fixedupdate loop tick frame pause slowmotion slowmo timescale deltatime interpolation jitter stutter freeze",
       "names": "EngineLoop",
-      "pages": "architecture"
+      "pages": "frame architecture"
     },
     {
       "ask": "scene level load switch",
@@ -371,9 +441,9 @@
       "pages": "first-studio-game gold-rush"
     },
     {
-      "ask": "unity godot unreal playcanvas babylon",
+      "ask": "unity godot unreal playcanvas babylon monobehaviour gdscript csharp switch",
       "names": "",
-      "pages": "architecture first-studio-game"
+      "pages": "from-unity-or-godot from-three first-studio-game"
     },
     {
       "ask": "iphone ios ipad safari android phone mobile browser",
@@ -384,6 +454,51 @@
       "ask": "map town level arena editor workshop",
       "names": "",
       "pages": "change-a-town make-an-arena which-editor curbside-places curbside-travel"
+    },
+    {
+      "ask": "entry subpath exports module package supported experimental deprecated",
+      "names": "",
+      "pages": "import-paths compatibility"
+    },
+    {
+      "ask": "threejs three webglrenderer effectcomposer orbitcontrols fiber",
+      "names": "GamePipeline toNodeMaterial",
+      "pages": "from-three"
+    },
+    {
+      "ask": "procedural house city town tower street shop cottage building skyline",
+      "names": "buildStreetHouse districtSteps buildCottage",
+      "pages": "buildings"
+    },
+    {
+      "ask": "gaussian splat splatting photogrammetry scan ply spz",
+      "names": "Splats readSplats",
+      "pages": "scans"
+    },
+    {
+      "ask": "boids flock birds fish shoal swarm starling",
+      "names": "Flock",
+      "pages": "flocks"
+    },
+    {
+      "ask": "globe earth space orbit atmosphere planet",
+      "names": "PlanetJourney",
+      "pages": "planet"
+    },
+    {
+      "ask": "hair fur groom strands",
+      "names": "FurCoat",
+      "pages": "fur"
+    },
+    {
+      "ask": "flare glare halo rainbow bloom lens",
+      "names": "LensFlares",
+      "pages": "lens-light"
+    },
+    {
+      "ask": "footprint tracks snow mud sand deform",
+      "names": "buildReactingGround",
+      "pages": "ground-tracks"
     },
     {
       "ask": "upgrade update version migrate breaking",
@@ -412,6 +527,35 @@
               "studio": "studio"
             }
           ]
+        },
+        {
+          "title": "If you know another engine",
+          "pages": [
+            {
+              "file": "docs/start/from-three.md",
+              "name": "from-three",
+              "title": "Coming from plain three.js",
+              "text": "What stays yours, what the engine takes over, and a small scene moved over in three changes.",
+              "kind": "how-to",
+              "reader": "code",
+              "live": [
+                "from-three"
+              ],
+              "status": "supported"
+            },
+            {
+              "file": "docs/start/from-unity-or-godot.md",
+              "name": "from-unity-or-godot",
+              "title": "Coming from Unity or Godot",
+              "text": "Your words and ours, five real differences, and what does not exist here.",
+              "kind": "explanation",
+              "reader": "code",
+              "live": [
+                "starter"
+              ],
+              "status": "supported"
+            }
+          ]
         }
       ]
     },
@@ -423,6 +567,18 @@
         {
           "title": "How it works",
           "pages": [
+            {
+              "file": "docs/guides/frame.md",
+              "name": "frame",
+              "title": "How a frame is made",
+              "text": "Steps and pictures, where your code belongs, pause and slow motion, and what makes a game stutter.",
+              "kind": "explanation",
+              "reader": "code",
+              "live": [
+                "frame-lab"
+              ],
+              "status": "supported"
+            },
             {
               "file": "docs/ARCHITECTURE.md",
               "name": "architecture",
@@ -440,13 +596,105 @@
           "title": "World",
           "pages": [
             {
-              "file": "docs/guides/open-water-pro.md",
-              "name": "open-water",
-              "title": "Open water",
-              "text": "Waves that break on a shore, and boats in them.",
+              "file": "docs/roadmap/buildings.md",
+              "name": "buildings",
+              "title": "Buildings from rules",
+              "text": "Shops, cottages, garages and towers from a few numbers, in one draw a street.",
               "kind": "how-to",
               "reader": "code",
-              "status": "waiting"
+              "live": [
+                "buildings"
+              ],
+              "status": "experimental"
+            },
+            {
+              "file": "docs/roadmap/open-water.md",
+              "name": "open-water",
+              "title": "Open water",
+              "text": "Swell, waves on a beach, a wake, and a camera that goes under.",
+              "kind": "how-to",
+              "reader": "code",
+              "live": [
+                "open-water"
+              ],
+              "status": "experimental"
+            },
+            {
+              "file": "docs/roadmap/ground-tracks.md",
+              "name": "ground-tracks",
+              "title": "Ground that remembers",
+              "text": "Tire tracks and footprints with depth, in snow, sand, mud and grass.",
+              "kind": "how-to",
+              "reader": "code",
+              "live": [
+                "ground-tracks"
+              ],
+              "status": "experimental"
+            },
+            {
+              "file": "docs/roadmap/flocks.md",
+              "name": "flocks",
+              "title": "Flocks",
+              "text": "Thousands of birds that turn as one, or a shoal of fish, and what they flee from.",
+              "kind": "how-to",
+              "reader": "code",
+              "live": [
+                "flocks"
+              ],
+              "status": "experimental"
+            },
+            {
+              "file": "docs/roadmap/scans.md",
+              "name": "scans",
+              "title": "Scans as places",
+              "text": "Open a scan made of splats, stand things in it and find its floor.",
+              "kind": "how-to",
+              "reader": "code",
+              "live": [
+                "scans"
+              ],
+              "status": "experimental"
+            },
+            {
+              "file": "docs/roadmap/planet.md",
+              "name": "planet",
+              "title": "From the street to space",
+              "text": "A whole planet to stand on and fly away from, from one set of formulas.",
+              "kind": "explanation",
+              "reader": "code",
+              "live": [
+                "planet"
+              ],
+              "status": "experimental"
+            }
+          ]
+        },
+        {
+          "title": "Light and looks",
+          "pages": [
+            {
+              "file": "docs/roadmap/lens-light.md",
+              "name": "lens-light",
+              "title": "Light in the lens",
+              "text": "Flares, glare, halos round lamps in mist, and a rainbow.",
+              "kind": "how-to",
+              "reader": "code",
+              "live": [
+                "lens-light"
+              ],
+              "status": "supported"
+            },
+            {
+              "file": "docs/roadmap/fur.md",
+              "name": "fur",
+              "title": "Fur",
+              "text": "A coat on a moving animal: comb it, brush it, wet it, and what it draws.",
+              "kind": "how-to",
+              "reader": "code",
+              "live": [
+                "fur"
+              ],
+              "status": "experimental"
             }
           ]
         },
@@ -470,6 +718,18 @@
         {
           "title": "Physics and AI",
           "pages": [
+            {
+              "file": "docs/guides/walls-rays-triggers.md",
+              "name": "walls-rays-triggers",
+              "title": "Walls, rays and triggers",
+              "text": "What stops you, what a ray hits, who is near, and a door that opens when you step on a plate.",
+              "kind": "how-to",
+              "reader": "code",
+              "live": [
+                "courtyard"
+              ],
+              "status": "supported"
+            },
             {
               "file": "docs/roadmap/physics-world.md",
               "name": "rigid-bodies",
@@ -885,6 +1145,15 @@
       "groups": [
         {
           "pages": [
+            {
+              "file": "docs/reference/import-paths.md",
+              "name": "import-paths",
+              "title": "Import paths and what is promised",
+              "text": "Where each name lives, and which of them will still be there in the next version.",
+              "kind": "reference",
+              "reader": "code",
+              "status": "supported"
+            },
             {
               "file": "docs/roadmap/support.md",
               "name": "checks",

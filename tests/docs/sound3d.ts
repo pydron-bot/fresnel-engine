@@ -19,7 +19,7 @@ export function snippetSound3d(context: AudioContext, output: AudioNode, city: C
     kit.step(context, output, dt); // null, null, 0 while paused or muted: everything fades out
     siren.x = car.x;
     siren.z = car.z;
-    siren.vx = car.vx; // its pitch falls as it passes
+    siren.vx = car.vx; // m/s; its pitch falls as it passes
     siren.vz = car.vz;
     kit.loop(car.id, 'siren', siren); // for as long as you call it
     coast.look(kit.ear, isSea, kit.options.walls ?? null);

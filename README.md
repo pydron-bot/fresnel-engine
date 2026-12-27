@@ -1,32 +1,33 @@
 # Fresnel Engine
 
-**[9.0.0-rc.50](CHANGELOG.md#900-rc50) · [Curbside Street Detail](https://deeek.org/fresnel-engine/curbside-city/index.html?detail=1&sport=1) · [Edit a world](https://deeek.org/fresnel-engine/studio/world.html?world=sample) · [Drive into a tornado](https://deeek.org/fresnel-engine/curbside-city/index.html?map=city&tornado=1)** · [Fly a storm front](https://deeek.org/fresnel-engine/cloud-lab/formations.html?storm=1) · [Explore Fresnel Bay](https://deeek.org/fresnel-engine/bay/index.html) · [Compare performance](https://deeek.org/fresnel-engine/bay/index.html?benchmark=1) · [Try the roadmap lab](https://deeek.org/fresnel-engine/features/roadmap/index.html) · [Open Studio](https://deeek.org/fresnel-engine/studio/home.html) · [Check showcase deployment](https://github.com/pydron-bot/fresnel-engine/actions/workflows/pages.yml)
+![A turquoise sports car on a neighborhood street in Curbside, a game made with the engine](examples/docs/pictures/readme.jpg)
 
-[Current plan](plan.md) · [Documentation index](docs/README.md) · [Release support](docs/roadmap/support.md) · [Scene gallery](https://deeek.org/fresnel-engine/#field-guide) · [Try the showcase milestones](https://deeek.org/fresnel-engine/#milestones) · [Bay walkthrough and code](docs/roadmap/bay.md) · [Studio and roadmap guide](docs/roadmap/README.md) · [Milestone archive](docs/archive/roadmap/ENGINE_ROADMAP_PROGRESS.md) · [DMS evaluation](docs/roadmap/workbench.md)
+Fresnel is a game engine for the browser, written in TypeScript on top of [three.js](https://threejs.org). It draws with WebGPU, or with WebGL 2 where there is none, and brings the loop, input, physics, people, traffic, sound and an editor that a game needs.
 
-A WebGPU-native game engine on Three.js (`0.186+`). Rendering uses `WebGPURenderer` and TSL node materials; on
+| | |
+| --- | --- |
+| **Write code** | [Documentation](https://deeek.org/fresnel-engine/docs/index.html): lessons, guides and examples you can run. [Night Round](https://deeek.org/fresnel-engine/get/first-game.zip) is a small game to unzip and change. |
+| **Use Studio** | [Open Studio](https://deeek.org/fresnel-engine/studio/home.html) in your browser and make a game without code. [Your first game](https://deeek.org/fresnel-engine/docs/first-studio-game.html) takes you through it. |
+| **Change a game** | Play [Curbside](https://deeek.org/fresnel-engine/curbside-city/index.html), then see how its [towns](https://deeek.org/fresnel-engine/docs/curbside-places.html) and [missions](https://deeek.org/fresnel-engine/docs/director.html) are made. |
+
+**Status.** This is a release candidate of version 9 ([what changed](CHANGELOG.md)). Most of it is supported, and what sits in `fresnel-engine/experimental` may change in any release: [what is promised](docs/reference/import-paths.md). The engine is not on npm. Its three.js is `0.186.1`. Speed on real phones and graphics cards is [measured only in part](docs/roadmap/support.md).
+
+**License.** The engine and its tools are under the [MIT License](LICENSE). The full games, their songs and what others made are [not](#license).
+
+[All demos](https://deeek.org/fresnel-engine/) · [Developer Guide](docs/GUIDE.md) · [API reference](https://deeek.org/fresnel-engine/learn/index.html)
+
+## What is in it
+
+Rendering uses `WebGPURenderer` and TSL node materials; on
 browsers without WebGPU, the same renderer falls back to its WebGL 2 backend automatically (add `?backend=webgl` to any
 demo to compare). Alongside the renderer it ships the runtime pieces games need: a fixed-step loop with render
 interpolation, ECS, scenes, input, cameras, collision and vehicle/character physics, traffic and crowd AI, procedural
 audio and music, and asset tooling.
 
-Live demos: <https://deeek.org/fresnel-engine/> · Version history: [CHANGELOG.md](CHANGELOG.md)
-
-## Quick start
-
-```sh
-npm install
-npm run dev          # demo hub at http://localhost:5181
-npm run typecheck    # engine + demos + tests
-npm test             # unit tests (Vitest)
-npm run build        # npm library -> dist/ (ESM: fresnel-engine, /webgpu and the five kits)
-npm run build:demo   # all demos -> dist-demo/
-npm run test:smoke   # after build:demo: drives every demo headlessly on WebGPU and WebGL 2
-npm run bench:ci     # after build:demo: short Curbside benchmark; fails if play compiles pipelines
-npm run verify       # typecheck + tests + both builds
-```
-
 ## Using it in a game
+
+The code uses `await` outside a function. Vite's default build target refuses that, so set `build: { target: 'es2022' }`
+in `vite.config.ts`.
 
 ```ts
 import * as THREE from 'three/webgpu';
@@ -40,11 +41,11 @@ const quality = new QualityManager({ initial: pipeline.tier, onChange: (t) => pi
 
 new EngineLoop({
   onFixedUpdate(dt) { /* simulation at a fixed 60 Hz */ },
-  onRender(dt, alpha) {
+  onRender(dt, alpha, frameMs) {
     /* actors: interpolate(alpha) */
     sky.update(camera.position, dt);
     pipeline.render(dt);
-    quality.sample(dt * 1000);
+    quality.sample(frameMs);
   },
 }).start();
 ```
@@ -57,13 +58,27 @@ kits: `fresnel-engine/urban`, `/vehicles`, `/characters`, `/combat` and `/styliz
 flash lights, wetness) are node materials (`MeshStandardNodeMaterial`, …); classic materials still render because three
 converts them. Effects stack through the `shaderfx` feature layer (`fx(material).add(…)`), not `onBeforeCompile`.
 
+## Work on the engine
+
+```sh
+npm ci
+npm run dev          # demo hub at http://localhost:5181
+npm run typecheck    # engine + demos + tests
+npm test             # unit tests (Vitest)
+npm run build        # npm library -> dist/ (ESM, all ten import paths)
+npm run build:demo   # all demos -> dist-demo/
+npm run test:smoke   # after build:demo: drives every demo headlessly on WebGPU and WebGL 2
+npm run bench:ci     # after build:demo: short Curbside benchmark; fails if play compiles pipelines
+npm run verify       # typecheck + tests + both builds
+```
+
 ## Demos (`examples/`)
 
 | Demo | What it exercises |
 | --- | --- |
 | `render-lab/` | Every Render Lab technique on the engine's WebGPU modules, each toggleable, presets Phone → Ultra (`?preset=`, `?diag`, `?bench`). |
 | `gpu-starter/` | The minimal game setup above, with adaptive quality. |
-| `curbside-city/` | Open-world city on 4 data-driven maps: GPU-skinned crowds, GLB traffic with right-of-way, police AI, day/night, rain, ocean (`?bench` runs its benchmark scenarios). |
+| `curbside-city/` | Open world on 7 data-driven maps: GPU-skinned crowds, GLB traffic with right-of-way, police AI, day/night, rain, ocean (`?bench` runs its benchmark scenarios). |
 | `tether-arena/` | First/third-person arena shooter: viewmodels, ballistics, 5v5 bots, floodlights, seeded RNG (`?seed=`). |
 | `signoff/` | 2.5D fighter: banded toon shading, skinned outlines, planar reflections, VHS/CRT broadcast post, TV-room mode. |
 | `exogenesis/` | Colony RTS: 3D-print construction shader, shield domes, flash lights, bioluminescence, adaptive music. |
@@ -98,7 +113,7 @@ arsenals, map styles) lives with each game in `examples/`. See [docs/ARCHITECTUR
 ## Testing
 
 - `npm run typecheck` covers the engine, every demo and the tests.
-- `npm test` runs the unit tests, including seeded golden-snapshot tests that pin simulation behaviour, CPU/GPU parity
+- `npm test` runs the unit tests, including seeded golden-snapshot tests that pin simulation behavior, CPU/GPU parity
   checks (Gerstner waves), and WGSL/GLSL compilation of node materials.
 - `npm run test:smoke` serves the built demos and drives each one with scripted input in headless Chromium, on
   WebGPU (SwiftShader) and on the WebGL 2 backend, failing on any console error, WebGPU validation error or failed
@@ -113,6 +128,10 @@ arsenals, map styles) lives with each game in `examples/`. See [docs/ARCHITECTUR
 - [WebGPU module map](docs/WEBGPU_MODULES.md)
 - [Porting guidelines](docs/PORTING_1TO1_GUIDELINES.md)
 - [Changelog](CHANGELOG.md)
+
+Showcases: **[Curbside Street Detail](https://deeek.org/fresnel-engine/curbside-city/index.html?detail=1&sport=1) · [Edit a world](https://deeek.org/fresnel-engine/studio/world.html?world=sample) · [Drive into a tornado](https://deeek.org/fresnel-engine/curbside-city/index.html?map=city&tornado=1)** · [Fly a storm front](https://deeek.org/fresnel-engine/cloud-lab/formations.html?storm=1) · [Explore Fresnel Bay](https://deeek.org/fresnel-engine/bay/index.html) · [Compare performance](https://deeek.org/fresnel-engine/bay/index.html?benchmark=1) · [Try the roadmap lab](https://deeek.org/fresnel-engine/features/roadmap/index.html) · [Open Studio](https://deeek.org/fresnel-engine/studio/home.html) · [Check showcase deployment](https://github.com/pydron-bot/fresnel-engine/actions/workflows/pages.yml)
+
+[Current plan](plan.md) · [Documentation index](docs/README.md) · [Release support](docs/roadmap/support.md) · [Scene gallery](https://deeek.org/fresnel-engine/#field-guide) · [Try the showcase milestones](https://deeek.org/fresnel-engine/#milestones) · [Bay walkthrough and code](docs/roadmap/bay.md) · [Studio and roadmap guide](docs/roadmap/README.md) · [Milestone archive](docs/archive/roadmap/ENGINE_ROADMAP_PROGRESS.md) · [DMS evaluation](docs/roadmap/workbench.md)
 
 Third-party asset credits for the Render Lab demo: `examples/public/assets/render-lab/CREDITS.md`.
 

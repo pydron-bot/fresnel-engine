@@ -696,7 +696,7 @@ export function collisionSample(px: number, pz: number, dirX: number, dirZ: numb
   if (hit3) console.info(hit3.y, hit3.collider.id);
 }
 
-export function actorsSample(scene: THREE.Scene, heightAt: (x: number, z: number) => number, water: WaterSurface, sky: GameSky, wind: WindField, collision: CollisionWorld, time: number, dt: number, cameraYaw: number): void {
+export function actorsSample(scene: THREE.Scene, heightAt: (x: number, z: number) => number, water: WaterSurface, sky: GameSky, wind: WindField, collision: CollisionWorld, time: number, dt: number, rig: GameCameraRig): void {
   const car = new VehicleActor(scene, heightAt, new THREE.Vector3(0, 0, 0), /* waterLevel */ 0);
   const boat = new BoatActor(scene, (x, z, t, w) => water.waveHeightAt(x, z, t, w), heightAt, new THREE.Vector3(30, 0, 30), 0);
   const hiker = new CharacterActor(scene, heightAt, new THREE.Vector3(4, 0, 4));
@@ -704,7 +704,7 @@ export function actorsSample(scene: THREE.Scene, heightAt: (x: number, z: number
   // Fixed step:
   const crashed = car.update(dt, { throttle: 1, steer: 0, handbrake: false, boost: false }, sky.sunDir, sky.sunColor, sky.night, [], collision);
   boat.update(dt, time, wind.strength, sky.night, { throttle: 0.6, steer: 0.1, boost: false });
-  hiker.update(dt, time, { moveX: 0, moveY: 1, cameraYaw, sprint: false, jump: false }, collision);
+  hiker.update(dt, time, { moveX: 0, moveY: 1, cameraYaw: rig.yaw, sprint: false, jump: false }, collision);
   if (crashed) hiker.triggerRagdoll(new THREE.Vector3(0, 0.7, 1), 9);
   car.setPaintMode('retro-rally white');
 }

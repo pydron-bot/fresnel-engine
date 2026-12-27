@@ -96,6 +96,9 @@ export default defineConfig({
       input: {
         bay: resolve(__dirname, "examples/bay/index.html"),
         firstGame: resolve(__dirname, 'examples/first-game/index.html'),
+        frameLab: resolve(__dirname, 'examples/frame-lab/index.html'),
+        courtyard: resolve(__dirname, 'examples/courtyard/index.html'),
+        fromThree: resolve(__dirname, 'examples/from-three/index.html'),
         streamLab: resolve(__dirname, 'examples/stream-lab/index.html'),
         replayLab: resolve(__dirname, 'examples/replay/index.html'),
         syncLab: resolve(__dirname, 'examples/sync-lab/index.html'),

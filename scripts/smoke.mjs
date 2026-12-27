@@ -128,6 +128,14 @@ async function flocksSmoke(page, _vp, errors) {
   if (sea.place !== 'sea' || !sea.hunting || sea.draws > 6 || sea.frames <= lake.frames + 3) errors.push(`under water: ${JSON.stringify(sea)}`);
 }
 
+/** The courtyard of the documentation: the keys have to move you, not only a tap. */
+async function courtyardSmoke(page, _vp, errors) {
+  await page.keyboard.down('KeyD');
+  await page.waitForFunction(() => globalThis.__fresnel.stats().you.x > -4.9, null, { timeout: 60_000, polling: 100 })
+    .catch(() => errors.push('the D key does not move you'));
+  await page.keyboard.up('KeyD');
+}
+
 /** Fur, on a phone's limits: a stroke over the fox leaves its mark and rises again, water darkens it and it shakes itself dry. */
 async function furSmoke(page, _vp, errors) {
   const stats = () => page.evaluate(() => globalThis.__fresnel.stats());
@@ -265,6 +273,11 @@ const PAGES = [
   { name: 'alpine-sandbox', path: 'alpine-sandbox/index.html', keys: ['KeyW', 'KeyE', 'KeyF', 'KeyG', 'KeyV'], vulkan: true, waitFrames: 2 },
   { name: 'collision-arena', path: 'collision-arena/index.html', keys: ['KeyW', 'KeyA'], vulkan: true, waitFrames: 2 },
   { name: 'first-game', path: 'first-game/index.html', query: 'tier=phone', keys: ['KeyW', 'KeyE'], vulkan: true, waitFrames: 2 },
+  // The small pages of the documentation: marbles, a courtyard, and a scene that leaves three.js in four steps.
+  { name: 'frame-lab', path: 'frame-lab/index.html', query: 'tier=phone', keys: [], vulkan: true, waitFrames: 3 },
+  { name: 'courtyard', path: 'courtyard/index.html', query: 'tier=phone', keys: ['KeyD:600'], vulkan: true, waitFrames: 3, after: courtyardSmoke },
+  { name: 'from-three-2', path: 'from-three/index.html', query: 'step=2&tier=phone', keys: [], vulkan: true, waitFrames: 3 },
+  { name: 'from-three', path: 'from-three/index.html', query: 'tier=phone', keys: [], vulkan: true, waitFrames: 3 },
   { name: 'gpu-starter', path: 'gpu-starter/index.html', query: 'tier=medium', keys: [], vulkan: true, waitFrames: 3 },
   { name: 'cloud-lab', path: 'cloud-lab/index.html', query: 'tier=medium&at=below', keys: ['KeyW', 'Space'], vulkan: true, waitFrames: 3 },
   // Explosions, fire and smoke (EffectsSystem in the late layer): the car explosion, the chain, the burning wreck and

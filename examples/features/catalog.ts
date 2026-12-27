@@ -328,7 +328,7 @@ wind.triggerGust(x, z);`,
   {
     slug: 'buildings',
     title: 'Buildings from rules',
-    summary: 'Nine kinds of building, from a thatched cottage to glass towers, each made from a handful of numbers. Fly past a whole harbour town at dusk, then roll another one.',
+    summary: 'Nine kinds of building, from a thatched cottage to glass towers, each made from a handful of numbers. Fly past a whole harbor town at dusk, then roll another one.',
     area: 'Weather & World', layer: 'experimental', icon: '🏙️', tint: 'linear-gradient(145deg,#1c2551,#c8705e)',
     about: [
       'A building is a few numbers: width, depth, floors, windows, a seed. The rules place doors, windows, balconies, signs and roofs, and the same numbers always give the same building.',
@@ -391,7 +391,7 @@ ground.update(dt, player.x, player.z, { wetness: 0, snowRate: 0.1, waveFrontZ: 0
   {
     slug: 'lens-light',
     title: 'Light in the lens',
-    summary: 'A harbour road from sunset to a rainbow: lens flares, a lighthouse beam, halos round lamps in mist, headlights in the rain.',
+    summary: 'A harbor road from sunset to a rainbow: lens flares, a lighthouse beam, halos round lamps in mist, headlights in the rain.',
     area: 'Lighting', layer: 'experimental', icon: '🌅', tint: 'linear-gradient(145deg,#1d2145,#e08a4e)',
     about: [
       'Bright light does things to a camera and to the air. Sun, lamps and headlights throw flares and reflections inside the lens, and hide behind whatever stands in front of them. In mist and rain every lamp gets a halo.',
@@ -702,10 +702,10 @@ world.pose(crate, mesh.position, mesh.quaternion);`,
       'The planet has half the radius of the Earth, so the horizon bends sooner. Mountains, clouds and air are as high as on the Earth.',
     ],
     cost: [
-      ['Draws', 'at most 21 a frame, all passes together'],
-      ['Triangles', 'at most 162,000 on a phone, about 665,000 on high'],
-      ['Sent to the GPU', 'up to 36 KB a frame on a phone, 46 KB on high; nothing for new ground'],
-      ['Memory', 'about 120 MB of pictures on a phone, 230 MB on high at 1440 x 900'],
+      ['Draws', 'at most 23 a frame on a phone, 25 on high, all passes together'],
+      ['Triangles', 'at most 130,000 on a phone, 577,000 on high'],
+      ['Sent to the GPU', 'up to 44 KB a frame on a phone, 61 KB on high; nothing for new ground'],
+      ['Memory', 'about 105 MB of pictures on a phone, 205 MB on high at 1440 x 900'],
       ['Not measured', 'frame rates on a real phone or computer: so far only a software renderer has drawn it'],
       ['Backends', 'WebGPU and WebGL 2 from the same code'],
     ],
@@ -896,6 +896,7 @@ if (hit) fur.brush(hit.point, moved, { radius: 0.03 });`,
 // every frame:
 Object.assign(kit.ear, { x, y, z, dirX, dirZ, vx, vz });
 kit.step(audioContext, output, dt);
+// car: a VehicleState. A VehicleActor has position, yaw and speed.
 kit.loop('siren-1', 'siren', { x: car.x, z: car.z, vx: car.vx, vz: car.vz });
 kit.space?.room(0.2 * kit.space.enclosed);`,
     docs: [{ label: 'Guide: 3D sound', href: GH + 'docs/GUIDE.md#3d-sound' }],
