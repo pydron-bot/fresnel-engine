@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { airTables } from '../src/experimental/planet/air';
 import { peopleAt, townNear } from '../src/experimental/planet/cities';
 import { direction, EYE, FAR_OUT, hourFor, latitude, localHour, longitude, PlanetJourney, sunAt, tangent } from '../src/experimental/planet/journey';
-import { boughPicture, boulder, spruce, SPRUCE, tuft } from '../src/experimental/planet/growth';
+import { berg, boughPicture, boulder, spruce, SPRUCE, tuft } from '../src/experimental/planet/growth';
 import { planetFor } from '../src/experimental/planet/planet';
 import { FIRST_LEVEL, sideOf, squareAt, SquarePicker, type Eye } from '../src/experimental/planet/quadtree';
 import { FREQUENCY, heightAt, landAt, latticeBases, LATTICES, newPlace, PLANET_RADIUS, smooth } from '../src/experimental/planet/shape';
@@ -225,7 +225,7 @@ describe('the towns', () => {
 });
 
 describe('what grows', () => {
-  const all = { near: spruce(0), middle: spruce(1), far: spruce(2), stone: boulder(0.8, 2), ice: boulder(1.7, 6), grass: tuft(40, 5) };
+  const all = { near: spruce(0), middle: spruce(1), far: spruce(2), stone: boulder(0.8, 2), ice: berg(6), grass: tuft(40, 5) };
 
   it('is made of whole numbers of triangles and unit normals, and little of it far off', () => {
     for (const g of Object.values(all)) {
@@ -281,7 +281,8 @@ describe('the budgets', () => {
               picker.planes.set([x * l, y * l, z * l, 0], i * 4);
             }
             picker.spread = 4.8 + (b.spread - 4.8) * smooth(200, 8000, height);
-            picker.pick({ x: j.place.x, y: j.place.y, z: j.place.z, altitude: j.altitude, ground: j.ground }, 1);
+            // The heights of new squares are looked up a few a frame: until then a few more are drawn than need be.
+            for (let i = 0; i < 40; i++) picker.pick({ x: j.place.x, y: j.place.y, z: j.place.z, altitude: j.altitude, ground: j.ground }, 1);
             const shown = picker.picked.slice(0, picker.count);
             expect(picker.count).toBeLessThanOrEqual(b.squares);
             // Each wears its own picture, and slides over into that of the square round it.

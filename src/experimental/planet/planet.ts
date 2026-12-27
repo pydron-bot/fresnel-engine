@@ -167,7 +167,7 @@ export class Planet {
     this.tables.sun(0, up, a);
     this.tables.sky(up, b);
     const light = 0.2 * ((a[1] * Math.max(up, 0.03)) / Math.PI + b[1]), near = Math.min(42, 1.33 / Math.max(1e-5, light) ** 0.393), k = smooth(5, 6.6, Math.log10(Math.max(altitude, 1)));
-    return Math.exp(Math.log(near) * (1 - k) + Math.log(5.4) * k);
+    return Math.exp(Math.log(near) * (1 - k) + Math.log(6.8) * k);
   }
 
   /** Draws the ground pictures still missing (all of them with `all`, behind a loading screen), then the planet. */

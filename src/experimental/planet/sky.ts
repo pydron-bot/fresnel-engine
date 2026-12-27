@@ -110,7 +110,7 @@ export class PlanetSky {
       const behind = dot(read(this.target.texture, skyUv(to, view)).rgb, vec3(0.3, 0.6, 0.1)).mul(view.exposure);
       const seen = smoothstep(0.075, 0.004, behind).mul(pow(max(starlight(air, view, to).y, 0), 0.6));
       const twinkle = mix(cos(view.time.mul(t.x.mul(13).add(7)).add(to.x.mul(900))).mul(0.22).add(1), 1, clamp(view.alt.div(30), 0, 1));
-      light.assign(t.xyz.mul(seen).mul(twinkle).mul(1.5).div(view.exposure));
+      light.assign(t.xyz.mul(seen).mul(twinkle).mul(2.3).div(view.exposure));
       return (select as N)(seen.lessThan(0.002), vec4(0, 0, 2, 1), vec4(c.xy.add(positionGeometry.xy.mul(radius).div(screenSize).mul(2).mul(c.w)), c.w, c.w));
     })();
     const across: N = varying(positionGeometry.xy, 'vStarAt');

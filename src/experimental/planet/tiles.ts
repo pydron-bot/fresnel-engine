@@ -118,8 +118,9 @@ export class GroundPictures {
       const rel = overBall(faces(int(mid.w.add(0.5))), mid.xy, st.mul(2).sub(1).mul(mid.z)).toVar();
       const unit = normalize(unit0.xyz.mul(PLANET_RADIUS).add(rel)).toVar();
       const texel = mid.z.mul((2 * PLANET_RADIUS) / (texels - 1)).toVar();
-      const seen = landNodes(rel, unit, texel, this.bases, i), inland = smoothstep(0.012, 0.03, seen.inland).mul(smoothstep(1200, 4000, texel));
-      // From far up a lake or a lone islet is about a texel: dark specks by the hundred, like dirt on the lens.
+      // From far up a lake or a lone islet is about a texel: dark specks by the hundred, like dirt on the lens. So relief
+      // that would come to one or two texels is left out there, and so are ponds inland and rocks at sea.
+      const seen = landNodes(rel, unit, texel.mul(smoothstep(1200, 4000, texel).mul(1.3).add(1)), this.bases, i), inland = smoothstep(0.012, 0.03, seen.inland).mul(smoothstep(1200, 4000, texel));
       const islets = smoothstep(-0.02, -0.06, seen.inland).mul(smoothstep(1200, 4000, texel)).mul(smoothstep(420, 120, seen.height));
       const land = { ...seen, height: mix(mix(seen.height, max(seen.height, 5), inland), min(seen.height, -40), islets).toVar() };
       const slope = land.slope.sub(unit.mul(dot(land.slope, unit))).toVar(), lean = sqrt(dot(slope, slope)).toVar();

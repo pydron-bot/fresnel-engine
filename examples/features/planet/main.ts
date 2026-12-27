@@ -30,15 +30,15 @@ const planet = await inSteps(planetSteps(planetFor(tier), !first.webgpu));
 const camera = new THREE.PerspectiveCamera(54, innerWidth / innerHeight, 0.05, 1000), journey = new PlanetJourney();
 const sun = new THREE.Vector3(), size = new THREE.Vector2();
 
-// ---- What the time is: the hour at longitude nought. It moves by itself on the way to a place that is best at its own hour.
-let hour = 12, hourGoal: number | null = null, tilt = 8;
+// ---- What the time is: the hour at longitude nought. On the way to a place the hour by the sun under the camera (`hourGoal`)
+// goes to the one that place is best at, by way of noon and never of midnight, or half the flight would be in the dark.
+let hour = 12, hourGoal: number | null = null, hourHere = 12, tilt = 8;
 let stop: Stop = PLACES.find((p) => p.id === query.get('place')) ?? PLACES[0];
 /** A number from the address, or nothing where there is none or it is no number. */
 const asked = (name: string): number | undefined => {
   const v = query.get(name)?.trim();
   return v && Number.isFinite(Number(v)) ? Number(v) : undefined;
 };
-const wrap = (h: number): number => ((((h + 12) % 24) + 24) % 24) - 12;
 /** A place as this screen shows it best. */
 const framed = (at: Stop): Stop => (at.upright !== undefined && innerWidth < innerHeight ? { ...at, heading: at.upright } : at);
 function stand(at: Stop, climb?: number): void {
@@ -50,7 +50,8 @@ function stand(at: Stop, climb?: number): void {
 function visit(at: Stop, seconds = 10): void {
   stop = at;
   journey.goTo(framed(at), seconds);
-  hourGoal = hourFor(at.hour, at.lon);
+  hourHere = localHour(hour, longitude(journey.place));
+  hourGoal = at.hour;
 }
 const climb0 = asked('climb');
 stand(stop, climb0 === undefined ? undefined : Math.min(1, Math.max(0, climb0)));
@@ -246,12 +247,13 @@ function step(dt: number): void {
     spin.y *= k;
   }
   if (auto && journey.climb > 0.9 && !journey.diving) journey.move(0, dt * 0.012);
+  journey.update(dt);
   if (hourGoal !== null) {
-    const off = wrap(hourGoal - hour);
-    hour += off * (1 - Math.exp(-dt * 0.55));
+    const off = hourGoal - hourHere;
+    hourHere += off * (1 - Math.exp(-dt * 0.55));
+    hour = hourFor(hourHere, longitude(journey.place));
     if (Math.abs(off) < 0.002) hourGoal = null;
   }
-  journey.update(dt);
 }
 async function warm(): Promise<void> {
   look(0);
@@ -259,6 +261,7 @@ async function warm(): Promise<void> {
 }
 function draw(dt: number, all = false): void {
   look(dt);
+  planet.picker.measures = all ? 1e4 : 20;
   planet.update(camera, frameOf);
   planet.render(renderer, camera, all);
 }

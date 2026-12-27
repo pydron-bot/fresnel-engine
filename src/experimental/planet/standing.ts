@@ -14,7 +14,7 @@ import { DesignedTree } from '../trees/grow';
 import { mesh } from '../trees/mesh';
 import { throughAir, type AirNodes } from './air';
 import { BLOCK, builtUp, peopleAt, townNear, type Town } from './cities';
-import { barkPicture, boughPicture, boulder, spruce, tuft } from './growth';
+import { barkPicture, boughPicture, berg, boulder, spruce, tuft } from './growth';
 import { FACES, squareAt, type Square } from './quadtree';
 import { fifth, read } from './read';
 import { landAt, newPlace, PLANET_RADIUS, smooth, type Place } from './shape';
@@ -322,7 +322,7 @@ export class PlanetStanding {
     }
     const bark = barkPicture(), bough = yield* boughPicture();
     const lod = [spruce(high ? 0 : 1), spruce(1), spruce(2)];
-    kinds.push({ lod, map: { wood: bark, leaves: bough } }, { lod: [boulder(0.8, 2)], map: { wood: bark, leaves: bough } }, { lod: [boulder(1.7, 6)], map: { wood: bark, leaves: bough }, ice: true });
+    kinds.push({ lod, map: { wood: bark, leaves: bough } }, { lod: [boulder(0.8, 2)], map: { wood: bark, leaves: bough } }, { lod: [berg(6)], map: { wood: bark, leaves: bough }, ice: true });
     return {
       kinds, grass: tuft(blades, Math.max(2, blades >> 3)),
       dispose() {
@@ -361,7 +361,7 @@ export class PlanetStanding {
     const { height, warmth, wet, dunes, slope } = spot, lean = Math.hypot(slope[0], slope[1], slope[2]), r4 = hash(ix, iy, 91);
     // Ice that has broken off drifts in cold water, a few large pieces and many small ones, in flocks.
     if (height < -3 && warmth < -2.5 && warmth > -14 && r4 < 0.2 * smooth(0.1, 0.8, Math.sin(ix * 0.071 + 2 * Math.sin(iy * 0.043)) * Math.sin(iy * 0.057 + ix * 0.021))) {
-      const size = 1.5 + 17 * hash(ix, iy, 17) ** 5;
+      const size = 1.5 + 25 * hash(ix, iy, 17) ** 3.5;
       this.stand(slot, BERG, r, r2, size, PLANET_RADIUS - size * 0.7);
       return;
     }
@@ -614,12 +614,12 @@ export class PlanetStanding {
       const far = length(vAt).toVar(), px = screenCoordinate.xy, grain = fract(fract(dot(px, vec2(0.06711056, 0.00583715))).mul(52.9829189)), shown = grain.lessThanEqual(vFade.x).and(grain.greaterThanEqual(vFade.y));
       mix(bark.a, leaf.a, f.x).lessThan(0.38).or((shown as N).not()).discard();
       // No two trees are quite as green as each other.
-      const own: N = (attribute('copyB', 'vec4') as N).z, hue = mix(vec3(1.22, 1.04, 0.74), vec3(0.78, 0.92, 1.08), own).mul(fract(own.mul(17)).mul(0.36).add(0.82)), stone = ice ? mix(vec3(0.42, 0.62, 0.74), vec3(0.8, 0.86, 0.9), bark.g.mul(1.6)) : bark.rgb;
+      const own: N = (attribute('copyB', 'vec4') as N).z, hue = mix(vec3(1.06, 1.03, 0.86), vec3(0.8, 0.95, 1.04), own).mul(fract(own.mul(17)).mul(0.36).add(0.82)), stone = ice ? mix(vec3(0.42, 0.62, 0.74), vec3(0.8, 0.86, 0.9), bark.g.mul(1.6)) : bark.rgb;
       const albedo = mix(stone, leaf.rgb.mul(vec3(0.5, 0.385, 0.4)).mul(hue), f.x).mul(tint).mul(0.8).toVar(), n = normalize(vN).toVar(), nl = dot(n, view.sun);
       const lit = this.sunMap.share(vAt, float(0.9));
       // Leaves let the sun through: brightest seen against it.
       const through = max(dot(normalize(vAt), view.sun), 0).pow(3).mul(0.5).add(0.1).mul(f.x), direct = mix(max(nl, 0), max(nl.mul(0.55).add(0.4), 0), f.x);
-      const light: N = vSun.mul(direct.div(Math.PI).add(through.mul(vec3(0.6, 0.52, 0.2)).mul(0.42))).mul(lit).add(vSky.mul(dot(n, view.up).mul(0.35).add(0.65)).mul(f.w.mul(0.7).add(0.45))).toVar();
+      const light: N = vSun.mul(direct.div(Math.PI).add(through.mul(vec3(0.6, 0.52, 0.2)).mul(0.42))).mul(lit).add(vSky.mul(dot(n, view.up).mul(0.35).add(0.65)).mul(f.w.mul(0.9).add(0.6))).toVar();
       light.addAssign(vec3(1, 0.62, 0.34).mul(view.town.mul(view.lamps).mul(0.12)));
       if (ice) light.addAssign(vec3(0.3, 0.62, 0.8).mul(vSun.mul(0.09).add(vSky.mul(0.4))));
       return vec4(albedo.mul(light).mul(vLeft).add(vLight).add(townHaze(view, far)), far.mul(0.001));

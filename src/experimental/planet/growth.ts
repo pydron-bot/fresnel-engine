@@ -63,7 +63,7 @@ export function spruce(fine: 0 | 1 | 2, seed = 5): THREE.BufferGeometry {
       const y = k * H * 0.99, r = k ? 0.03 : 0.23;
       for (let i = 0; i <= sides; i++) {
         const a = (i / sides) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a);
-        m.corner(c * r, k ? y : -0.5, s * r, c, 0.1, s, i / sides, k * 4, [0.55, 0.5, 0.46], [0, y / H, 0, 0.6]);
+        m.corner(c * r, k ? y : -0.5, s * r, c, 0.1, s, i / sides, k * 4, [0.36, 0.31, 0.27], [0, y / H, 0, 0.45]);
       }
     }
     for (let i = 0; i < sides; i++) m.face(i, i + sides + 1, i + 1, i + 1, i + sides + 1, i + sides + 2);
@@ -83,14 +83,14 @@ export function spruce(fine: 0 | 1 | 2, seed = 5): THREE.BufferGeometry {
     }
     return m.done();
   }
-  const whorls = fine ? 9 : 19, each = fine ? 5 : 6;
+  const whorls = fine ? 9 : 22, each = fine ? 5 : 6;
   let turn = 0;
   for (let w = 0; w < whorls; w++) {
     const part = w / (whorls - 1), y = H * (0.07 + 0.89 * Math.pow(part, 0.9)), n = w > whorls - 3 ? 4 : each;
     turn += 2.4;
     for (let i = 0; i < n; i++) {
       const a = turn + ((i + 0.55 * (rand() - 0.5)) / n) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a), r = reach(y) * (0.82 + 0.32 * rand());
-      const wide = Math.min(r * 0.62, 0.3 + r * 0.42) * (fine ? 1.5 : 1.1), hang = (w === whorls - 1 ? -1.1 : 0.05 + 0.45 * (1 - part)) * r, up = y + (rand() - 0.5) * 0.3, tone = 0.86 + 0.28 * rand();
+      const wide = Math.min(r * 0.6, 0.3 + r * 0.36) * (fine ? 1.5 : 1.05), hang = (w === whorls - 1 ? -1.1 : 0.05 + 0.45 * (1 - part)) * r, up = y + (rand() - 0.5) * 0.3, tone = 0.86 + 0.28 * rand();
       const steps = fine ? 1 : 2, o = m.count;
       for (let k = 0; k <= steps; k++) {
         // Out and down, and at the tip a little up again; the two halves hang from the stem like a roof.
@@ -134,12 +134,12 @@ export function* boughPicture(size = 256): Steps<THREE.DataTexture> {
       const t = i / n, x = x0 + (x1 - x0) * t, y = y0 + (y1 - y0) * t, tip = 0.55 + 0.45 * t;
       for (const side of [-1, 1]) {
         const b = a + side * (0.75 + 0.35 * rand()), l = long * (0.75 + 0.5 * rand()), light = 0.72 + 0.5 * rand() * tip;
-        stroke(x, y, x + Math.cos(b) * l, y + Math.sin(b) * l, 0.0042, 80 * light + 26 * t, 116 * light + 28 * t, 70 * light);
+        stroke(x, y, x + Math.cos(b) * l, y + Math.sin(b) * l, 0.0042, 60 * light + 26 * t, 104 * light + 26 * t, 70 * light + 6 * t);
       }
     }
   };
-  for (let i = 0; i < 20; i++) {
-    const v = 0.03 + 0.88 * (i / 19), long = Math.min(0.42, 0.12 + v * 1.1) * Math.pow(1 - v, 0.8) * (0.88 + 0.24 * rand()) + 0.03;
+  for (let i = 0; i < 15; i++) {
+    const v = 0.03 + 0.88 * (i / 14), long = Math.min(0.42, 0.12 + v * 1.1) * Math.pow(1 - v, 0.8) * (0.72 + 0.42 * rand()) + 0.03;
     for (const side of [-1, 1]) {
       const a = Math.PI / 2 - side * (1.02 - 0.32 * v + 0.12 * rand()), y = v + 0.012 * side, x1 = 0.5 + Math.cos(a) * long, y1 = Math.min(0.985, y + Math.sin(a) * long);
       stroke(0.5, y, x1, y1, 0.005, 74, 58, 40);
@@ -204,6 +204,36 @@ export function boulder(tall: number, seed: number): THREE.BufferGeometry {
     m.face(o, o + 1, o + 2);
   }
   ball.dispose();
+  return m.done();
+}
+
+/** An iceberg about 2 m across: three broken blocks with sheer sides and sloping tops, the tallest in the middle. */
+export function berg(seed: number): THREE.BufferGeometry {
+  const m = new Mesher(), rand = random(seed * 57 + 11), a = new THREE.Vector3(), b = new THREE.Vector3();
+  const flat = (p: number[][], tone: number, blue: number): void => {
+    const [p0, p1, p2] = p, n = a.set(p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2]).cross(b.set(p2[0] - p0[0], p2[1] - p0[1], p2[2] - p0[2])).normalize(), o = m.count;
+    for (const [x, y, z] of p) m.corner(x, y, z, n.x, n.y, n.z, x * 0.4 + z * 0.3, y * 0.5 + z * 0.2, [tone * (1 - 0.3 * blue), tone * (1 - 0.06 * blue), tone], [0, 0, 0, Math.min(1, 0.6 + 0.4 * y)]);
+    m.face(o, o + 1, o + 2);
+    if (p.length > 3) m.face(o, o + 2, o + 3);
+  };
+  for (const [cx, cz, r, tall] of [[0, 0, 0.6, 1.25], [0.55, 0.3, 0.5, 0.5], [-0.5, 0.42, 0.42, 0.72]]) {
+    const sides = 8, way = rand() * 7, tilt = 0.3 + 0.5 * rand(), foot: number[][] = [], waist: number[][] = [], top: number[][] = [];
+    let high = 0;
+    for (let i = 0; i < sides; i++) {
+      const t = ((i + 0.5 * rand()) / sides) * Math.PI * 2, s = r * (0.8 + 0.4 * rand()), x = Math.cos(t), z = Math.sin(t), y = tall * (1 + tilt * Math.cos(t - way) * 0.6 + 0.16 * (rand() - 0.5)), in0 = 0.72 + 0.2 * rand();
+      foot.push([cx + x * s * 1.1, -0.5, cz + z * s * 1.1]);
+      waist.push([cx + x * s * (0.86 + 0.16 * rand()), y * (0.35 + 0.2 * rand()), cz + z * s * (0.86 + 0.16 * rand())]);
+      top.push([cx + x * s * in0, y, cz + z * s * in0]);
+      high += y / sides;
+    }
+    const middle = [cx, high * (1.02 + 0.1 * rand()), cz];
+    for (let i = 0; i < sides; i++) {
+      const k = (i + 1) % sides, tone = 0.88 + 0.16 * rand();
+      flat([foot[i], waist[i], waist[k], foot[k]], tone * 0.86, 1);
+      flat([waist[i], top[i], top[k], waist[k]], tone, 0.55);
+      flat([top[i], middle, top[k]], 1.12, 0);
+    }
+  }
   return m.done();
 }
 

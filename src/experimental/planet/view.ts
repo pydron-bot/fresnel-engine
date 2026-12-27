@@ -7,7 +7,7 @@ import { GROUND_KM } from './air';
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
 /** Lamplight in the air of a town, over a stretch of so many metres. */
-export const townHaze = (view: PlanetView, far: N): N => vec3(1, 0.62, 0.42).mul(float(1).sub(exp(far.div(-6500)))).mul(view.town.mul(view.lamps).mul(0.05));
+export const townHaze = (view: PlanetView, far: N): N => vec3(1, 0.64, 0.46).mul(float(1).sub(exp(far.div(-6500)))).mul(view.town.mul(view.lamps).mul(0.032));
 
 export class PlanetView implements SkyView {
   /** The point under the camera (unit), and the camera's height above the sea, m and km. */

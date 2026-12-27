@@ -299,7 +299,7 @@ export class PlanetClouds {
         // Just over it, it would lie as a veil on all there is: thinner until one is well away.
         const veil = mix(0.35, 1, max(smoothstep(20, 60, alt), step(alt, ICE_CLOUDS)));
         const graze = min(float(1).div(max(abs(dot(dir, unit)), 0.12)), 4);
-        const a = exp(pow(clamp(w.z.mul(this.amount).mul(0.8).add(threads.sub(0.56).mul(2.6)).sub(0.1), 0, 1), 1.5).mul(-0.2).mul(veil).mul(graze)).oneMinus().mul(smoothstep(0, 2.5, abs(alt.sub(ICE_CLOUDS)))).toVar();
+        const a = exp(pow(clamp(w.z.mul(this.amount).mul(0.8).add(threads.sub(0.56).mul(2.6)).sub(0.1), 0, 1), 1.5).mul(clamp(threads.mul(2.4).sub(0.75), 0.25, 1.3)).mul(-0.2).mul(veil).mul(graze)).oneMinus().mul(smoothstep(0, 2.5, abs(alt.sub(ICE_CLOUDS)))).toVar();
         const sheet = lit(t, a.mul(phase.mul(0.9).add(0.08)).mul(Math.PI), a.mul(0.9), a).toVar();
         If(above, () => {
           light.assign(light.mul(a.oneMinus()).add(sheet));
@@ -316,10 +316,10 @@ export class PlanetClouds {
    * weights by which the odd and the even rows count alike: that takes the grain of the march out. */
   over(scene: N, sceneTexture: THREE.Texture, st: N): N {
     const { size } = this;
-    // A box two texels wide, or far out a curve through the three texels.
+    // A box two texels wide, or far out straight lines from texel to texel.
     const side = (f: N, i: number): N => {
       const x = f.sub(0.5), soft: N = i === 0 ? f.oneMinus().mul(0.5) : i === 1 ? float(0.5) : f.mul(0.5);
-      return mix(soft, i === 1 ? x.mul(x).oneMinus() : x.mul(i ? x.add(1) : x.sub(1)).mul(0.5), this.crisp);
+      return mix(soft, i === 1 ? abs(x).oneMinus() : max(i ? x : x.negate(), 0), this.crisp);
     };
     const at = st.mul(size).sub(1), base = floor(at), f = at.sub(base).toVar(), sum = vec4(0).toVar(), total = float(0).toVar(), here = scene.w;
     for (let i = 0; i < 9; i++) {

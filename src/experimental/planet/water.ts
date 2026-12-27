@@ -13,6 +13,8 @@ type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 export const WAVES = 15;
 /** The first few also move the mesh. */
 const SWELL = 5;
+/** How far the uneven sea bends the crests of one wave and the next, radians. */
+const BEND = [2.6, -3.4, 4.3, -1.7, -5.1] as const;
 
 export class PlanetWaves {
   private readonly phases = Array.from({ length: WAVES }, () => new THREE.Vector4());
@@ -41,12 +43,12 @@ export class PlanetWaves {
   }
 
   private wave(i: number, rel: N, uneven: N): { rise: N; run: N; k: N } {
-    const w = this.node.element(i), p = dot(w.xyz, rel).add(w.w).add(uneven.mul(i % 2 ? 2.6 : -2.2)), s = exp(sin(p).sub(1));
+    const w = this.node.element(i), p = dot(w.xyz, rel).add(w.w).add(uneven.mul(BEND[i % 5])), s = exp(sin(p).sub(1)), group = uneven.mul(3.3).add(i * 2.1).sin().mul(0.55).add(1);
     // Sharper at the crest than in the trough.
-    return { rise: s.sub(0.46), run: s.mul(p.cos()), k: w.xyz };
+    return { rise: s.sub(0.46).mul(group), run: s.mul(p.cos()).mul(group), k: w.xyz };
   }
 
-  /** `uneven`, a slow noise of about -1 to 1, bends the crests, so that they do not cross in a pattern.
+  /** `uneven`, a slow noise of about -1 to 1, bends the crests and gathers them in groups, so that they make no pattern.
    * Metres the swell lifts the sea at `rel`; `fine` is the way between two corners of the mesh there. */
   lift(rel: N, fine: N, uneven: N): N {
     let sum: N = float(0);

@@ -201,10 +201,12 @@ export class PlanetSurface {
         const green: N = smoothstep(0.02, 0.09, albedo.y.sub(albedo.z.mul(1.3))).mul(smoothstep(0.02, -0.02, albedo.x.sub(albedo.y))).toVar();
         // Further off the crowns of a wood, or the lie of a meadow: a grain of about ten metres where something grows.
         If(green.greaterThan(0.02).and(wide.lessThan(7)), () => {
-          const crowns = lattice('tide', vRel, 4).mul(smoothstep(7, 2, wide)).mul(green).toVar(), wood = smoothstep(0.105, 0.07, albedo.y).mul(smoothstep(40, 300, far)).toVar();
+          const crowns = lattice('tide', vRel, 4).mul(smoothstep(7, 2, wide)).mul(green).toVar(), trees = smoothstep(0.105, 0.085, albedo.y).toVar(), wood = trees.mul(smoothstep(40, 300, far)).toVar();
           n.subAssign(crowns.xyz.mul(wood.mul(0.5).add(0.04)));
           n.assign(normalize(n));
-          albedo.mulAssign(mix(vec3(1), vec3(1.25, 1.02, 0.7), clamp(crowns.w.mul(0.9), -0.8, 1)).mul(crowns.w.mul(wood.mul(0.6).add(0.16)).add(1)).max(0.2));
+          albedo.mulAssign(mix(vec3(1), vec3(1.25, 1.02, 0.7), clamp(crowns.w.mul(0.9), -0.8, 1)).mul(crowns.w.mul(wood.mul(0.95).add(0.16)).add(1)).max(0.2));
+          // Between the trees that stand here it is dim; further off the picture is of their crowns.
+          albedo.mulAssign(trees.mul(smoothstep(700, 250, far)).mul(-0.35).add(1));
         });
         If(far.lessThan(420), () => {
           const lean = dot(n, unit).oneMinus().toVar(), hard = mix(0.35, 1.3, smoothstep(0.03, 0.2, lean)).mul(wet.mul(0.85).oneMinus()).mul(snow.mul(0.6).oneMinus()).toVar();
