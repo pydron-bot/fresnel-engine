@@ -1934,6 +1934,12 @@ distance LOD):
   `model.boneMatrix(name, out)` says where a clip has a bone, to start from there. See
   [Hands and feet on things that move](#hands-and-feet-on-things-that-move).
 
+### 6.6 Flocks of birds and shoals of fish
+
+`Flock` (`fresnel-engine/experimental`) keeps up to a hundred thousand starlings in one draw, worked out on the graphics chip;
+with WebGL 2 it is up to 12,000 on the page. They part before what frightens them, come when called and settle where they can sit. See
+[Flocks](roadmap/flocks.md).
+
 ---
 
 ## 8. Audio

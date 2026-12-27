@@ -142,7 +142,9 @@ export class PageFlock {
       const o = Math.floor((i * count) / ASKED) * 4, dx = place[o] - m[0], dy = place[o + 1] - m[1], dz = place[o + 2] - m[2], w = Math.exp((dx * dx + dy * dy + dz * dz) * k) + 1e-4;
       x += dx * w; y += dy * w; z += dz * w; sum += w;
     }
-    [x, y, z].forEach((d, i) => { const by = (d / sum) * AFTER; m[i] += by; m[4 + i] = by / STEP; });
+    const by = AFTER / sum;
+    m[0] += x * by; m[1] += y * by; m[2] += z * by;
+    m[4] = (x * by) / STEP; m[5] = (y * by) / STEP; m[6] = (z * by) / STEP;
   }
 
   /** {@link STEP} seconds on. */
