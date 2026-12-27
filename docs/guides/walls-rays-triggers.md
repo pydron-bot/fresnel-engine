@@ -96,7 +96,7 @@ If the door shuts on someone, their next `walk` pushes them out beside it. To ta
 
 ## Triggers
 
-A trigger tells you that someone came in. There is no event for it: you ask who is there in each step, and remember the last answer.
+A trigger tells you that someone came in. There is no event for it: you ask who is there in each step, and remember the last answer. For a few round places a distance is enough: that is how [the beacons of Night Round](../start/first-game/3-goal.md#beacons) are lit.
 
 ```ts file=examples/courtyard/rules.ts#zones
 const inside = new Set<string>();
