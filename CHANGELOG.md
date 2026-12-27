@@ -1,5 +1,19 @@
 # Changelog
 
+## 9.0.0-rc.87
+
+### Tire tracks and footprints in Curbside 0.108.0
+
+**Engine**
+
+- New: a window of 60 m around the player that remembers what pressed into the ground, with sand, mud, snow, grass and gravel that differ in depth, rim and how long a mark lasts. It is part of the source (`src/webgpu/terrain/reactingGround.ts`) and not exported yet. It works on WebGPU and WebGL 2, builds nothing during play and rests when there is nothing to fade.
+- Only the marks of the current frame are sent to the graphics chip.
+
+**Limits**
+
+- Marks more than about 30 m behind you are forgotten, so they are gone when you come back.
+- Not measured on a real phone yet. Every town was tried on a Quadro P1000 ([report](docs/benchmarks/j86_curbside_tracks.md)).
+
 ## 9.0.0-rc.86
 
 ### Roads and young trees in Studio, small lights in Curbside 0.107.0
