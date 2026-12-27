@@ -7,8 +7,8 @@ One side decides (`ReplicationServer`), everybody else has a `ReplicationClient`
 ```ts
 import { GameWorld } from 'fresnel-engine';
 import {
-  component, field, interestByDistance, MemoryLink, replicated, ReplicationClient,
-  ReplicationServer,
+  component, field, interestByDistance, MemoryLink, replicated,
+  ReplicationClient, ReplicationServer,
 } from 'fresnel-engine/experimental';
 
 const Car = component('car', {
@@ -39,17 +39,21 @@ const components = [
     { rewinds: true },
   ),
 ];
-const input = replicated(Drive, { throttle: { step: 0.05 }, steer: { step: 0.05 } });
+const input = replicated(Drive, {
+  throttle: { step: 0.05 }, steer: { step: 0.05 },
+});
 
 // One tick of what a player does to their own entity. Both sides call it.
 type Input = { throttle: number; steer: number };
-function move(world: GameWorld, entity: number, { throttle, steer }: Input, dt: number) {
+function move(world: GameWorld, entity: number, input: Input, dt: number) {
+  const { throttle, steer } = input;
   const car = world.getComponent(entity, Car)!;
   car.speed += (throttle * 14 - car.speed * 0.6) * dt;
   car.yaw += steer * dt;
   const [x, y, z] = car.position;
   car.position = [
-    x + Math.sin(car.yaw) * car.speed * dt, y, z + Math.cos(car.yaw) * car.speed * dt,
+    x + Math.sin(car.yaw) * car.speed * dt, y,
+    z + Math.cos(car.yaw) * car.speed * dt,
   ];
 }
 
@@ -75,7 +79,9 @@ const server = new ReplicationServer({
 
 // ---- a player, here over a bad line in memory
 const link = new MemoryLink({ delay: 75, jitter: 20, loss: 0.05, seed: 1 });
-const client = new ReplicationClient({ world: new GameWorld(), components, input, move });
+const client = new ReplicationClient({
+  world: new GameWorld(), components, input, move,
+});
 const line = server.connect(link.to((bytes) => client.receive(bytes)));
 client.connect(link.to((bytes) => line.receive(bytes)));
 
@@ -86,7 +92,8 @@ for (let tick = 0; tick < 120; tick++) {
   server.update((dt) => { /* the rest of the game: crates, shots, bots */ });
 }
 // what to draw
-const mine = client.entity !== null ? client.view(client.entity, Car) : undefined;
+const mine =
+  client.entity !== null ? client.view(client.entity, Car) : undefined;
 ```
 
 What `move` gets has the type of `input`, so a wrong name doesn't compile. With a real connection, give `connect` a function that sends bytes, and `receive` the bytes that arrive. Messages may get lost, arrive twice or in another order, so an unreliable channel is best. Over a reliable one it works too, but one lost packet then holds up the rest.

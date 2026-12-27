@@ -25,8 +25,11 @@ export function headingsOf(source) {
   return found;
 }
 
-/** Code in a line, with places to break a long path: after a slash, a dot or an underscore in it. */
-const breaks = (text) => escape(text).replace(/(?<=\w)([/_]|\.(?=\w{3,}))(?=\w)/g, '$1<wbr>');
+/** Code in a line, with places to break a long path. Those inside a name count in a narrow table only (docs.css). */
+const breaks = (text) =>
+  escape(text)
+    .replace(/(?<=\w)\/(?=\w)/g, '/<wbr>')
+    .replace(/\w{17,}/g, (name) => name.replace(/(?<=[a-z])(?=[A-Z])|(?<=_)(?=\w)/g, '<wbr class="name">'));
 
 const firstSentence = (text) => {
   const sentence = /^.*?[.!?](?=\s|$)/s.exec(text.replace(/\s+/g, ' ').trim())?.[0] ?? text;

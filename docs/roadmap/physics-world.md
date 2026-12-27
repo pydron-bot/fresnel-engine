@@ -7,13 +7,16 @@ It is in `fresnel-engine/experimental`, so names may still change between releas
 ## Use it
 
 ```ts
-import { createPhysicsWorld, createPhysicsDebugView } from 'fresnel-engine/experimental';
+import {
+  createPhysicsWorld, createPhysicsDebugView,
+} from 'fresnel-engine/experimental';
 import { Mesh, Scene } from 'three/webgpu';
 
 const scene = new Scene(), mesh = new Mesh();
 const world = createPhysicsWorld();
 world.addBody({
-  kind: 'static', shape: { kind: 'box', size: [40, 1, 40] }, position: [0, -0.5, 0],
+  kind: 'static',
+  shape: { kind: 'box', size: [40, 1, 40] }, position: [0, -0.5, 0],
 });
 const crate = world.addBody({
   shape: { kind: 'box', size: [1, 1, 1] }, position: [0, 4, 0], density: 300,
@@ -21,14 +24,16 @@ const crate = world.addBody({
 
 // A door on a post, with a motor that closes it.
 const post = world.addBody({
-  kind: 'static', shape: { kind: 'box', size: [0.2, 2.4, 0.2] }, position: [5, 1.2, 0],
+  kind: 'static',
+  shape: { kind: 'box', size: [0.2, 2.4, 0.2] }, position: [5, 1.2, 0],
 });
 const door = world.addBody({
   shape: { kind: 'box', size: [1, 2, 0.1] }, position: [5.7, 1.1, 0],
 });
 world.addJoint({
   kind: 'hinge', a: post, b: door, anchor: [5.15, 1.1, 0], axis: [0, 1, 0],
-  limits: [-1.6, 1.6], motor: { target: 0, stiffness: 40, damping: 12, force: 60 },
+  limits: [-1.6, 1.6],
+  motor: { target: 0, stiffness: 40, damping: 12, force: 60 },
 });
 
 // Someone who walks, and a gate that notices.
@@ -38,7 +43,7 @@ const gate = world.addBody({
   position: [0, 1, 5],
 });
 world.on('enter', (e) => {
-  if (e.sensor === gate && e.other === walker.body) console.info('through the gate');
+  if (e.sensor === gate && e.other === walker.body) console.info('through');
 });
 
 const debug = createPhysicsDebugView(world);
@@ -47,7 +52,8 @@ scene.add(debug.object);
 export function frame(dt: number): void {
   walker.walk(0, 3);
   world.step(dt); // whole fixed steps; the rest waits for the next frame
-  world.pose(crate, mesh.position, mesh.quaternion); // between the last two steps, for drawing
+  // Where to draw it: between the last two steps.
+  world.pose(crate, mesh.position, mesh.quaternion);
   debug.update();
 }
 ```
@@ -61,8 +67,10 @@ npm install @dimforge/rapier3d-deterministic-compat@0.21
 ```ts
 import { createRapierWorld } from 'fresnel-engine/experimental';
 
-const world = await createRapierWorld(import('@dimforge/rapier3d-deterministic-compat'));
-world.dispose(); // its memory is outside JavaScript's: nothing frees it for you
+const rapier = import('@dimforge/rapier3d-deterministic-compat');
+const world = await createRapierWorld(rapier);
+// Its memory is outside JavaScript's: nothing frees it for you.
+world.dispose();
 ```
 
 | Need | Use |

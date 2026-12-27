@@ -72,6 +72,9 @@ const faults = (touch) => {
   if (twice.length) out.push(`the same id twice: ${twice}`);
   for (const image of document.images) if (image.complete && !image.naturalWidth) out.push(`picture missing: ${image.src}`);
   for (const cell of document.querySelectorAll('.wide td')) if (cell.childNodes.length !== 1) out.push(`a cell in pieces: ${cell.textContent.slice(0, 30)}`);
+  // A short name in a table stays in one piece.
+  for (const code of document.querySelectorAll('td code'))
+    if (/^[\w.]{1,16}$/.test(code.textContent) && code.getClientRects().length > 1) out.push(`a name broken in a table: ${code.textContent}`);
   if (touch)
     for (const control of document.querySelectorAll(
       '.top a, .where a, .links a, .card, .contents a, .contents summary, .uses a, .uses summary, .tools a, .steps a, .doors a, .list a, .code button',
@@ -210,7 +213,7 @@ try {
   // Offline: pages nobody has opened, and search.
   const away = await open('phone', 'light', { serviceWorkers: 'allow' });
   await away.goto(url);
-  await away.locator('#network', { hasText: /offline/i }).waitFor({ state: 'attached', timeout: 60_000 });
+  await away.locator('#network', { hasText: 'Saved offline' }).waitFor({ state: 'attached', timeout: 60_000 });
   await away.evaluate(() => navigator.serviceWorker.ready);
   await away.waitForFunction(async () => (await Promise.all((await caches.keys()).map(async (key) => (await (await caches.open(key)).keys()).length))).some((n) => n > 25), undefined, { timeout: 60_000 });
   await away.reload();

@@ -763,6 +763,9 @@ th {
 td code {
   overflow-wrap: break-word;
 }
+wbr.name {
+  display: none;
+}
 th:last-child,
 td:last-child {
   padding-right: 0;
@@ -1036,6 +1039,9 @@ mark {
     width: 84px;
     justify-content: flex-end;
   }
+  td wbr.name {
+    display: inline;
+  }
   /* Several rows about one thing: its name stands over them, across the table. */
   .sets tr {
     display: grid;
@@ -1098,7 +1104,8 @@ mark {
     font-weight: 620;
     font-size: 1.04em;
   }
-  .wide td:first-child::before {
+  .wide td:first-child::before,
+  .wide td:has(> div:empty) {
     display: none;
   }
 }
@@ -1153,6 +1160,10 @@ mark {
 
 /* --- A computer --- */
 @media (min-width: 901px) {
+  /* Eighty letters of code in the column. */
+  pre {
+    font-size: 0.88rem;
+  }
   :root {
     --bar: 60px;
   }
