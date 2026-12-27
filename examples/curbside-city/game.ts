@@ -21,7 +21,7 @@
  */
 import { uniformUploadMerge } from '../../src/webgpu/core/uniformUploads';
 import { buildReactingGround, type ReactingGround } from '../../src/webgpu/terrain/reactingGround';
-import { classifyCurbsideGroundKind, reactingGroundResolutionForTier } from './island/reactGroundHook';
+import { groundKindFor, reactingGroundResolutionForTier } from './island/reactGroundHook';
 import {
   TRACK_SLOT_BOAT_BASE,
   TRACK_SLOT_OFFICER_BASE,
@@ -1066,10 +1066,10 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     windowSize: 60,
     resolution: reactingGroundResolutionForTier(pipeline.tier),
     phone: pipeline.tier === 'phone' || pipeline.tier === 'low' || pipeline.tier === 'medium',
-    kindAt: () => classifyCurbsideGroundKind(currentMapId, weather.snowCover),
+    kindAt: () => groundKindFor(placeFor(currentMapId).ground.tracks, weather.snowCover),
     attachOverlay: false,
     fiveLane: false,
-    uniformKind: classifyCurbsideGroundKind(currentMapId, 0),
+    uniformKind: groundKindFor(placeFor(currentMapId).ground.tracks, 0),
     maxStamps: 256,
   });
   reactGround.mesh.name = 'curbside-react-ground';
@@ -10569,7 +10569,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
           if (lift && lift.height(x, z) - lift.ground(x, z) > 0.3) return false;
           return true;
         };
-        reactGround.setUniformKind(classifyCurbsideGroundKind(currentMapId, weather.snowCover));
+        reactGround.setUniformKind(groundKindFor(placeFor(currentMapId).ground.tracks, weather.snowCover));
 
         let polN = 0;
         for (let i = 0; i < policeUnits.length; i++) {
@@ -10656,8 +10656,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
 
         trackSnap.focusX = fx;
         trackSnap.focusZ = fz;
-        trackSnap.wetness = currentMapId === 'lowkey' || currentMapId === 'palmera' ? Math.max(0.25, weather.wetness) : weather.wetness;
-        trackSnap.snowRate = currentMapId === 'northpass' || currentMapId === 'northridge' ? Math.max(weather.snowIntensity * 0.35, 0) : 0;
+        trackSnap.wetness = Math.max(placeFor(currentMapId).ground.tracks?.damp ?? 0, weather.wetness);
+        trackSnap.snowRate = Math.max(weather.snowIntensity * 0.35, 0);
         if (playerCarOnGround) {
           trackPlayerCar.x = car.position.x; trackPlayerCar.z = car.position.z; trackPlayerCar.yaw = car.yaw;
           trackPlayerCar.slip = Math.min(1, Math.abs(lastDriveSteer) * 0.35);
