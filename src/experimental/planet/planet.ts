@@ -45,7 +45,7 @@ export interface PlanetBudget {
 /** What each tier is given. */
 export function planetFor(tier: QualityTier): PlanetBudget {
   const small = tier === 'phone' || tier === 'low';
-  if (small) return { grid: 16, squares: 420, spread: 4.8, texels: 96, across: 21, pictures: 2, airSteps: 7, skySteps: 20, stars: 5.2, samples: 4, clouds: { steps: 22, scale: 0.5, weather: 1536, looks: 1 }, standing: { trees: 170, reach: 260, near: 38, close: 10, houses: 700, town: 900, shadow: 512, cells: 40 } };
+  if (small) return { grid: 14, squares: 420, spread: 4.8, texels: 96, across: 21, pictures: 2, airSteps: 7, skySteps: 20, stars: 5.2, samples: 4, clouds: { steps: 22, scale: 0.5, weather: 1536, looks: 1 }, standing: { trees: 170, reach: 260, near: 38, close: 10, houses: 700, town: 900, shadow: 512, cells: 40 } };
   const ultra = tier === 'ultra';
   return { grid: 28, squares: 520, spread: ultra ? 8 : 6.5, texels: ultra ? 160 : 128, across: ultra ? 22 : 23, pictures: ultra ? 6 : 4, airSteps: 10, skySteps: 32, stars: 6.6, samples: 4, clouds: { steps: ultra ? 48 : 36, scale: 0.5, weather: 2048, looks: ultra ? 3 : 2 }, standing: { trees: 620, reach: 460, near: 75, close: 40, houses: 2400, town: 1700, shadow: 1024, cells: 90 } };
 }

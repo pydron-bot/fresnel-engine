@@ -5,7 +5,7 @@
  */
 import * as THREE from 'three/webgpu';
 import {
-  abs, asin, atan, clamp, cross, dot, exp, float, floor, Fn, fract, If, length, log2, Loop, max, min, mix, normalize, pow, screenCoordinate, select, smoothstep, sqrt, texture, texture3D, uniform, uniformArray, uv, vec2, vec3, vec4, Break,
+  abs, asin, atan, clamp, cross, dot, exp, float, floor, Fn, fract, If, length, log2, Loop, max, min, mix, normalize, pow, screenCoordinate, select, smoothstep, sqrt, step, texture, texture3D, uniform, uniformArray, uv, vec2, vec3, vec4, Break,
 } from 'three/tsl';
 import type { Steps } from '../../core/steps';
 import { GROUND_KM, throughAir, type AirNodes } from './air';
@@ -159,7 +159,7 @@ export class PlanetClouds {
   }
   /** How the cover there breaks up into flocks and patches, about -0.4 to 0.4; `coarse` is a pixel, km. */
   private broken(rel: N, coarse: N): N {
-    return mix(this.noise(rel, 0).x, 0.5, smoothstep(4, 15, coarse)).sub(0.5).mul(0.42).add(mix(this.noise(rel, 3).x, 0.5, smoothstep(18, 60, coarse)).sub(0.5).mul(0.5));
+    return mix(this.noise(rel, 0).x, 0.5, smoothstep(3, 11, coarse)).sub(0.5).mul(0.42).add(mix(this.noise(rel, 3).x, 0.5, smoothstep(10, 34, coarse)).sub(0.5).mul(0.5));
   }
   /** The weather there; `wide` is a pixel's width, km. */
   private sky(unit: N, wide: N): N {
@@ -228,7 +228,7 @@ export class PlanetClouds {
           const next = from.add(pow(float(i).add(1).div(steps), bend).mul(span)), dt = next.sub(before).toVar(), t = before.add(dt.mul(grain)).toVar();
           before.assign(next);
           const rel = dir.mul(t).add(view.up.mul(alt)).toVar(), c = c0.add(t.mul(t)).add(b.mul(t).mul(2)), high0 = c.div(sqrt(c.add(GROUND_KM * GROUND_KM)).add(GROUND_KM)).toVar();
-          const unit = normalize(view.up.mul(GROUND_KM).add(rel)).toVar(), coarse = max(t.mul(view.pixel).div(this.settings.scale), dt.mul(0.35)).toVar(), w = this.sky(unit, t.mul(view.pixel).div(this.settings.scale)).toVar();
+          const unit = normalize(view.up.mul(GROUND_KM).add(rel)).toVar(), coarse = max(t.mul(view.pixel).div(this.settings.scale), dt.mul(0.75)).toVar(), w = this.sky(unit, coarse).toVar();
           If(w.x.mul(this.amount).greaterThan(0.12), () => {
             const d = this.thick(rel, high0, w, coarse, true).toVar();
             If(d.greaterThan(0.004), () => {
@@ -241,7 +241,7 @@ export class PlanetClouds {
               }
               const side = normalize(view.sun.sub(unit.mul(sunUp)).add(1e-5)), ahead = this.sky(normalize(unit.add((side as N).mul(0.006))), coarse).x;
               above.addAssign(max(ahead.sub(w.x).mul(this.amount), 0).mul(2.4).mul(smoothstep(1.5, 8, coarse)));
-              const sigma = d.mul(9), step = exp(sigma.mul(dt).negate()).toVar(), od = above.mul(9);
+              const sigma = d.mul(mix(9, 2.2, smoothstep(3, 18, coarse))), step = exp(sigma.mul(dt).negate()).toVar(), od = above.mul(9);
               const reach = exp(od.negate()).mul(phase).add(exp(od.mul(-0.28)).mul(wide).mul(0.62)).add(exp(od.mul(-0.08)).mul(0.012)).mul(Math.PI);
               const took = left.mul(step.oneMinus()).toVar(), h = clamp(high0.sub(CLOUD_BASE).div(3), 0, 1);
               direct.addAssign(took.mul(reach).mul(exp(sigma.mul(-0.9)).oneMinus().mul(0.55).add(0.45)));
@@ -273,9 +273,11 @@ export class PlanetClouds {
           const way = normalize(east.add(across.mul(bent))).mul(step);
           return this.noise(rel.sub(way), size, times).w.add(this.noise(rel, size, times).w).add(this.noise(rel.add(way), size, times).w).div(3).sub(0.5);
         };
-        const threads = comb(0, 1, 26, 0.25).mul(0.62).add(comb(1, 1, 5.5, 0.4).mul(0.52).mul(smoothstep(5, 1, coarse))).add(comb(1, 4, 1.5, 0.3).mul(0.34).mul(smoothstep(1.4, 0.3, coarse))).add(comb(2, 2, 0.5, 0.35).mul(0.2).mul(smoothstep(0.4, 0.08, coarse))).add(0.5);
+        const threads = comb(0, 1, 26, 0.25).mul(0.62).mul(smoothstep(22, 7, coarse)).add(comb(1, 1, 5.5, 0.4).mul(0.52).mul(smoothstep(5, 1, coarse))).add(comb(1, 4, 1.5, 0.3).mul(0.34).mul(smoothstep(1.4, 0.3, coarse))).add(comb(2, 2, 0.5, 0.35).mul(0.2).mul(smoothstep(0.4, 0.08, coarse))).add(0.5);
+        // Just over it, it would lie as a veil on all there is: thinner until one is well away.
+        const veil = mix(0.35, 1, max(smoothstep(20, 60, alt), step(alt, ICE_CLOUDS)));
         const graze = min(float(1).div(max(abs(dot(dir, unit)), 0.12)), 4);
-        const a = exp(pow(clamp(w.z.mul(this.amount).mul(0.8).add(threads.sub(0.56).mul(2.6)).sub(0.1), 0, 1), 1.5).mul(-0.3).mul(graze)).oneMinus().mul(smoothstep(0, 2.5, abs(alt.sub(ICE_CLOUDS)))).toVar();
+        const a = exp(pow(clamp(w.z.mul(this.amount).mul(0.8).add(threads.sub(0.56).mul(2.6)).sub(0.1), 0, 1), 1.5).mul(-0.2).mul(veil).mul(graze)).oneMinus().mul(smoothstep(0, 2.5, abs(alt.sub(ICE_CLOUDS)))).toVar();
         const sheet = lit(t, a.mul(phase.mul(0.9).add(0.08)).mul(Math.PI), a.mul(0.9), a).toVar();
         If(above, () => {
           light.assign(light.mul(a.oneMinus()).add(sheet));
@@ -373,7 +375,7 @@ function weatherNode(): N {
       p.assign(normalize(p.add(cross(p, a.xyz).mul(0.0115)).add(cross(p, b.xyz).mul(0.0032)).add(zonal)));
     });
     const cover = float(0).toVar(), ice = float(0).toVar(), a = float(0.5).toVar(), q = p.mul(4.2).toVar(), q2 = p.mul(vec3(5, 9, 5)).add(31).toVar();
-    Loop(7, ({ i }: { i: N }) => {
+    Loop(6, ({ i }: { i: N }) => {
       const n = noise(q).w;
       cover.addAssign(n.mul(a));
       If(i.lessThan(5), () => { ice.addAssign(noise(q2).w.mul(a)); });

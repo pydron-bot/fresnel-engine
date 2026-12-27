@@ -1,7 +1,7 @@
 /** The planet's ground and sea, drawn in one go: every picked square is one copy of the same small grid. */
 import * as THREE from 'three/webgpu';
 import {
-  attribute, clamp, dot, exp, float, floor, Fn, fract, If, int, length, max, min, mix, normalize, positionGeometry, pow, reflect, smoothstep, sqrt, varying, varyingProperty, vec3, vec4,
+  attribute, clamp, dot, exp, float, floor, Fn, fract, If, int, length, max, min, mix, normalize, positionGeometry, pow, reflect, smoothstep, sqrt, step, varying, varyingProperty, vec3, vec4,
 } from 'three/tsl';
 import { skyUv, throughAir, type AirNodes } from './air';
 import type { Square, SquarePicker } from './quadtree';
@@ -143,10 +143,12 @@ export class PlanetSurface {
       // The swell, lower towards the beach, and the line of water that runs up it.
       const swell = parts.waves.lift(rel, dist.mul(2 / grid).div(view.spread), lattice('tide', rel).w).mul(smoothstep(-0.2, -7, land.height));
       const height = max(land.height, swell.add(run(rel, land.height, dist).level)).toVar();
-      // The outer corners reach a hair over the next square and under it: rounding must not leave a gap to see the sky through.
+      // The outer corners reach a hair on, along the slope, over the next square; on the side towards the camera under it.
+      // So rounding leaves no gap to see the sky through, from whichever side one looks.
       const middle = g.mul(2 / grid).sub(1), rim = max(middle.x.abs(), middle.y.abs()).greaterThan(0.999), cell = s0.w.mul(PLANET_RADIUS * 2 / grid);
-      const out = normalize(rel.sub(s0.xyz).add(vec3(0, 1e-6, 0))).sub(unit.mul(0.6)).mul(rim.select(cell.mul(0.025), 0));
-      const from = rel.add(unit.mul(height)).add(out).sub(up.mul(view.altitude)).toVar(), far = length(from).toVar();
+      const flat0 = rel.add(unit.mul(height)).sub(up.mul(view.altitude)).toVar(), out0 = normalize(rel.sub(s0.xyz).add(vec3(0, 1e-6, 0))).toVar();
+      const climbs = (dot(land.slope, out0) as N).mul(step(0.01, land.height)).sub(step(dot(out0, flat0), 0).mul(0.5));
+      const out = out0.add(unit.mul(climbs)).mul(rim.select(cell.mul(0.025), 0)), from = flat0.add(out).toVar(), far = length(from).toVar();
       vRel.assign(rel);
       vAt.assign(from);
       vUv.assign(at.div(grid));
@@ -215,9 +217,9 @@ export class PlanetSurface {
 
       If(sea.greaterThan(0), () => {
         const depth = max(level.sub(height), 0).toVar(), calm = smoothstep(0.1, 4, depth).mul(0.8).add(0.2);
-        const w = parts.waves.normal(vRel, unit, wide, calm, lattice('tide', vRel).w), n = w.normal.toVar();
-        // From high up: breezes roughen some of it and leave slicks between, so that the sun's path is no even sheet.
+        // From high up: breezes ruffle some of it and leave slicks between, so that the sun's path is no even sheet.
         const gust = lattice('hilly', vRel, 14).w.mul(0.5).add(lattice('cover', vRel).w.mul(0.6).mul(smoothstep(6000, 1500, wide))).add(lattice('dunes', vRel).w.mul(0.5).mul(smoothstep(500, 120, wide))).toVar();
+        const w = parts.waves.normal(vRel, unit, wide, calm.mul(mix(1, exp(gust.mul(1.1)), smoothstep(150, 1500, far))), lattice('tide', vRel).w), n = w.normal.toVar();
         const rough = w.rough.mul(exp(gust.mul(1.5).mul(smoothstep(300, 5000, far)))).toVar();
         // Ripples of a hand's width, blown over the waves.
         If(wide.lessThan(0.12), () => {
@@ -232,7 +234,7 @@ export class PlanetSurface {
         const lost = exp(vec3(0.42, 0.075, 0.06).mul(depth).mul(1.9).negate()).toVar();
         const light = sunlight.mul(max(sunUp, 0)).div(Math.PI).add(skylight).toVar();
         const under = albedo.mul(lost).add(vec3(0.0016, 0.0105, 0.0215).mul(lost.oneMinus())).mul(light);
-        const water = under.mul(fresnel.oneMinus()).add(mirror(n, smoothstep(20000, 200000, far)).mul(fresnel)).add(sunlight.mul(glint(n, rough.mul(1.7).add(0.001), 0.02))).toVar();
+        const water = under.mul(fresnel.oneMinus()).add(mirror(n, smoothstep(20000, 200000, far)).mul(fresnel)).add(sunlight.mul(glint(n, rough.mul(mix(1.7, 0.75, smoothstep(3, 60, view.alt))).add(0.001), 0.02))).toVar();
         // Froth: at the edge, along each crest as it breaks, and what it leaves behind. From afar a pale hem.
         If(depth.lessThan(3).and(far.lessThan(30000)), () => {
           const crest = tide.phase.sin().mul(0.5).add(0.5), breaking = pow(crest, 7).mul(smoothstep(1.7, 0.7, depth)).mul(smoothstep(0.05, 0.3, depth));
@@ -248,7 +250,9 @@ export class PlanetSurface {
       colour.addAssign(albedo.mul(vec3(1, 0.62, 0.34)).mul(view.town.mul(view.lamps).mul(0.12)));
       // Lamps come on as the sun goes: warm, some of them white.
       const lamps = paint.w.mul(paint.w).mul(smoothstep(0.06, -0.06, sunUp)).toVar(), tone = fract(paint.x.mul(37).add(paint.y.mul(91)));
-      colour.addAssign(mix(vec3(1, 0.52, 0.2), vec3(1, 0.8, 0.58), tone).mul(lamps).mul(view.lamps));
+      // Fainter from over the roofs than from the street; from orbit a whole town is one light.
+      const height0 = view.alt.sub(view.ground.mul(0.001)), strong = mix(1, 0.7, smoothstep(0.5, 4, height0)).mul(smoothstep(15, 300, height0).mul(17).add(1));
+      colour.addAssign(mix(vec3(1, 0.5, 0.19), vec3(1, 0.8, 0.58), tone).mul(lamps).mul(view.lamps).mul(strong));
       return vec4(colour.mul(vLeft).add(vLight).add(townHaze(view, far)), far.mul(0.001));
     })();
   }

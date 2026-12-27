@@ -7,8 +7,8 @@ export interface Stop extends PlanetPlace {
   hour: number;
 }
 export const PLACES: readonly Stop[] = [
-  { id: 'beach', name: 'Beach', lat: 16.9913, lon: -6.7252, heading: 98, hour: 6.5 },
-  { id: 'valley', name: 'Mountain valley', lat: -33.9902, lon: -116.3421, heading: 325, hour: 8.2, up: 24 },
+  { id: 'beach', name: 'Beach', lat: 16.9913, lon: -6.7252, heading: 98, hour: 6.35 },
+  { id: 'valley', name: 'Mountain valley', lat: 44.7108, lon: -138.5522, heading: 235, hour: 7.6, up: 20 },
   { id: 'desert', name: 'Desert', lat: 30.621, lon: -49.32, heading: 250, hour: 17.5, up: 9 },
   { id: 'isles', name: 'Islands', lat: 0.2654, lon: -107.4957, heading: 140, hour: 15.5, up: 90 },
   { id: 'ice', name: 'Ice shelf', lat: 83.7348, lon: 0.0951, heading: 160, hour: 12 },

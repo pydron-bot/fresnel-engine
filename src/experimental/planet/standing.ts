@@ -513,7 +513,7 @@ export class PlanetStanding {
       const f: N = attribute('aFoliage', 'vec4'), tint: N = attribute('color', 'vec3'), bark: N = texture(map.wood, uv()), leaf: N = texture(map.leaves, uv());
       const far = length(vAt).toVar(), px = screenCoordinate.xy, grain = fract(fract(dot(px, vec2(0.06711056, 0.00583715))).mul(52.9829189)), shown = near ? grain.greaterThan(vFade) : grain.lessThan(vFade);
       mix(bark.a, leaf.a, f.x).lessThan(0.38).or((shown as N).not()).discard();
-      const albedo = mix(bark.rgb, leaf.rgb.mul(vec3(0.66, 0.6, 0.52)), f.x).mul(tint).mul(0.8).toVar(), n = normalize(vN).toVar(), nl = dot(n, view.sun);
+      const albedo = mix(bark.rgb, leaf.rgb.mul(vec3(0.52, 0.54, 0.44)), f.x).mul(tint).mul(0.8).toVar(), n = normalize(vN).toVar(), nl = dot(n, view.sun);
       const lit = this.sunMap.share(vAt, float(0.9));
       // Leaves let the sun through: brightest seen against it.
       const through = max(dot(normalize(vAt), view.sun), 0).pow(3).mul(0.5).add(0.1).mul(f.x), direct = mix(max(nl, 0), max(nl.mul(0.55).add(0.4), 0), f.x);
