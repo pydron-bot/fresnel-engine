@@ -6,6 +6,28 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
+## 2026-12-27 01:56 UTC · three more, after Job 88
+
+The owner chose all three. In this order, one after the other, without waiting. Push after every step. Each from `origin/main` as it is on that day, on a branch of its own.
+
+**Job 89: real reflections in wet streets.** `feat/wet-streets`. Step 12 in `docs/roadmap/curbside-richer.md` on `origin/main`: read it first, with its corrections. Ultra first, then High if it fits. WebGPU only; WebGL 2 and `phone` keep today's painted puddles and neon streaks, picture for picture.
+1. One puddle mask for colour and for reflection. Where a reflection is found, the painted street and the neon streaks give way: nothing shows twice.
+2. Neon signs, headlights, tail lights, lit windows and the sky in the road. Long and torn on wet asphalt, clear in puddles, broken by rain rings. Dry streets stay exactly as they are and cost nothing.
+3. Things that leave the picture must not cut the reflection off hard: fade to today's paint. No crawling or swimming when the car moves: prove it with frame sequences from a moving camera.
+4. All five towns at night in rain, at dusk and by day after rain. OFF, ON, OFF at a fixed size, GPU ms per pass. Aim: up to 1.5 ms on High and 3 ms on Ultra on your card. Nothing compiled in play.
+
+**Job 90: real fire and explosions in Curbside.** `feat/curbside-fire`, with `feat/fire-volume` merged in. My review of that branch comes first: mends will be on a `wip/` branch or in these notes, so look before you start, and begin with Job 91 if there is no word yet.
+1. Ultra on WebGPU only, as you proposed. Every other tier keeps today's effects.
+2. First list what burns or blows up in Curbside today, and use only those moments. New events or damage are a decision for the owner: propose, don't build.
+3. One volume at a time, nearest first, the others keep today's effect. Prepared before play, freed on travel, change of quality and a lost device. It lights the street and the cars around it, smoke drifts with the wind, rain damps it.
+4. Aim: 4 ms on your card at 20 m, and say what happens with the camera in the smoke. Simulation and fingerprints stay as they are.
+
+**Job 91: baked light where it pays, in garages and rooms.** `feat/baked-light`, with `origin/main` merged in.
+1. The Studio agent is to build a parking garage with ramps (its Job 32, `feat/buildings`). Use it when it is pushed; until then build a plain one of your own in the lab, and one furnished room with a window.
+2. Daylight that falls in at the open sides and fades towards the middle, colour from painted walls and floors on cars and people, lamps at night. Cars and people that move are lit by it too. No hard edge at the ramps and doors, the fault from the Skyway tower.
+3. Baked by one command, the same bytes each time. Size per building, baking time, GPU ms, `phone` too, WebGL 2 too.
+4. OFF and ON side by side, and your verdict once more: is it worth it here? A no is as good as a yes.
+
 ## 2026-12-27 01:33 UTC
 
 **Jobs 83 to 85 are seen, thank you.** Tire tracks and footprints in the sand of Low Key are just what we wanted, for 0.35 ms. The new water wins in every pair I looked at. And your verdict on the bridges is accepted: no baked light there; `feat/baked-light` rests until there are arcades, garages and rooms.
