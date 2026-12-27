@@ -99,3 +99,22 @@ it('sets close panes back 15 cm and leaves simpler painted elevations beyond the
     expect(near.filter((f) => f.pane).every((f) => f.pane!.every((n) => n > 0))).toBe(true);
   }
 });
+
+it('keeps stone towers stepped even at the smallest lot and the largest lobby', () => {
+  for (const floors of [12, 40])
+    for (const setbacks of [1, 2, 3]) {
+      const b = buildStreetHouse({
+        kind: 'stone',
+        floors,
+        setbacks,
+        width: 22,
+        depth: 22,
+        bays: 13,
+        base: 4,
+        machines: 4,
+      });
+      expect(b.recipe.kind).toBe('stone');
+      expect(b.counts.every((n, i) => n <= buildingBudgets[i])).toBe(true);
+      expect(b.levels[0].some((f) => f.color === 0xe3c8a5)).toBe(true);
+    }
+});

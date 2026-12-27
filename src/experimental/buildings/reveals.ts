@@ -41,7 +41,7 @@ export function recess(face: Face, site: Parcel): Face[] {
     list.push(part);
   }
   const mill = wall.finish === 'works' || wall.finish === 'shed',
-    tower = r.kind === 'tower';
+    tower = r.kind === 'tower' || r.kind === 'stone';
   const pitch = wall.width / wall.bays;
   let start = b;
   // Taller forms spend the geometric detail on the street-facing floors.
@@ -61,7 +61,7 @@ export function recess(face: Face, site: Parcel): Face[] {
     } else if (tower) {
       lo = i * r.storey + 0.17;
       hi = i * r.storey + r.glass * r.storey - 0.1;
-      width = pitch - 0.34;
+      width = r.kind === 'stone' ? pitch * 0.54 : pitch - 0.34;
     }
     if (lo < b - 1e-5 || hi > d + 1e-5 || width < 0.22) continue;
     patch(a, start, c, lo);

@@ -55,7 +55,8 @@ function atlas(
     scratch.beginPath();
     scratch.rect(0, 0, w.width, w.height);
     scratch.clip();
-    if (site.recipe.kind === 'tower') towerGlass(scratch, site.recipe, w.width, w.height, hour);
+    if (site.recipe.kind === 'tower' || site.recipe.kind === 'stone')
+      towerGlass(scratch, site.recipe, w.width, w.height, hour);
     else if (site.recipe.kind === 'factory') millFront(scratch, site, w, hour);
     else if (w.finish) cityFront(scratch, site, w, hour);
     else streetFront(scratch, site, w, hour);

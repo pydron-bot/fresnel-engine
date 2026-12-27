@@ -20,7 +20,7 @@ const query = new URLSearchParams(location.search),
   residential = style === 'brick' || style === 'apartments',
   mixed = city || style === 'mixed';
 const skyline = style === 'skyline',
-  tower = skyline || style === 'tower';
+  tower = skyline || style === 'tower' || style === 'stone';
 let pavement = query.has('sidewalk');
 const family = el<HTMLSelectElement>('family');
 family.value = style;
@@ -50,7 +50,18 @@ orbit.minDistance = 1;
 orbit.maxDistance = 900;
 let district: Awaited<ReturnType<typeof create>> | undefined;
 let recipe = design({
-  kind: factory ? 'factory' : residential ? style : tower ? 'tower' : style === 'shop' ? 'shop' : 'keys',
+  kind:
+    style === 'stone'
+      ? 'stone'
+      : factory
+        ? 'factory'
+        : residential
+          ? style
+          : tower
+            ? 'tower'
+            : style === 'shop'
+              ? 'shop'
+              : 'keys',
   footprint: style === 'shop' ? 'corner' : 'straight',
 });
 let hour = query.has('evening') || skyline ? 19 : 13,
@@ -160,7 +171,7 @@ function fit() {
   } else if (tower && pavement) {
     orbit.target.set(0, 0.54 * recipe.floors * recipe.storey, z);
     camera.position.set(-recipe.width * 0.87, 1.65, 9);
-  } else if (recipe.kind === 'tower') {
+  } else if (tower) {
     const H = recipe.storey * recipe.floors;
     orbit.target.set(0, H * 0.31, z);
     camera.position.set(-0.82 * H, 0.38 * H, z + 1.93 * H);
@@ -392,7 +403,7 @@ function sync() {
       office: 'Move office',
     });
   if (residential) Object.assign(labels, { machines: 'Roof machines' });
-  if (recipe.kind === 'tower')
+  if (tower)
     Object.assign(labels, {
       base: 'Lobby floors',
       glass: 'Glass share',
@@ -400,7 +411,7 @@ function sync() {
       machines: 'Roof machines',
     });
   for (const key of Object.keys(labels) as (keyof Design)[]) {
-    if (recipe.kind === 'tower' && ['wear', 'footprint', 'sign', 'awning', 'palette'].includes(key)) continue;
+    if (tower && ['wear', 'footprint', 'sign', 'awning', 'palette'].includes(key)) continue;
     if (factory && ['wear', 'footprint', 'sign', 'awning', 'palette', 'floors'].includes(key)) continue;
     if (residential && ['footprint', 'wear', 'sign', 'awning'].includes(key)) continue;
     if ((mixed || skyline) && key !== 'seed') continue;

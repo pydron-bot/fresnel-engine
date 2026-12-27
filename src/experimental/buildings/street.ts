@@ -202,6 +202,6 @@ function street(m: Parts, site: Parcel) {
 export function buildStreetHouse(input: Partial<Design> = {}) {
   if (input.kind === 'factory') return factory(input);
   if (input.kind === 'brick' || input.kind === 'apartments') return apartment(input);
-  if (input.kind === 'tower') return buildTower(input);
+  if (input.kind === 'tower' || input.kind === 'stone') return buildTower(input);
   return parcel(design(input), street);
 }

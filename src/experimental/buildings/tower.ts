@@ -3,11 +3,12 @@ import { box, parcel, xyz, design, type Design } from './parcel';
 import { type Brush } from './fronts';
 
 export function buildTower(input: Partial<Design> = {}) {
-  return parcel(design({ ...input, kind: 'tower' }), (m, p) => {
+  return parcel(design({ ...input, kind: input.kind === 'stone' ? 'stone' : 'tower' }), (m, p) => {
     const r = p.recipe,
       H = r.storey * r.floors;
     const door = Math.min(4.6, r.base * r.storey - 0.15);
-    const cornice = 0x9cbbc5,
+    const stone = r.kind === 'stone',
+      cornice = stone ? 0xd7b993 : 0x9cbbc5,
       rail = 0x273742;
     const cuts = [
       0,
@@ -38,12 +39,16 @@ export function buildTower(input: Partial<Design> = {}) {
               p.walls.push(box(at(l, b, -0.22), at(u, t, 0)));
         }
         const wall = (l: number, b: number, u: number) =>
-          m.panel([0xffffff, 0xabc7df, 0xa3b4c2, 0x83a0bc][side], l, b, u, t, 0, side, [
-            (l + a) / (2 * a),
-            b / H,
-            (u + a) / (2 * a),
-            t / H,
-          ]);
+          m.panel(
+            (stone ? [0xffffff, 0xdec4ae, 0xc6b6a6, 0xc9b5a6] : [0xffffff, 0xabc7df, 0xa3b4c2, 0x83a0bc])[side],
+            l,
+            b,
+            u,
+            t,
+            0,
+            side,
+            [(l + a) / (2 * a), b / H, (u + a) / (2 * a), t / H],
+          );
         if (!k && !side && m.level < 2) {
           wall(-a, 0, -2);
           wall(2, 0, a);
@@ -54,12 +59,28 @@ export function buildTower(input: Partial<Design> = {}) {
         } else wall(-a, y, a);
         m.panel(cornice, -a, t - 0.25, a, t, 0.035);
         for (const sign of [-1, 1]) m.panel(cornice, sign * a - 0.13, y, sign * a + 0.13, t, 0.04);
+        if (stone && m.level < 2) {
+          m.block(0xe3c8a5, 0, t - 0.24, 0.23, 2 * a + 0.67, 0.44, 0.73);
+          if (!m.level)
+            for (let j = 0; j < r.bays; j++) {
+              const u = a * ((2 * j + 1) / r.bays - 1);
+              m.block(0xaa804f, u, t - 0.81, 0.14, 0.49, 0.68, 0.4);
+            }
+        }
         if (m.level < 2) {
           for (let j = 1; j < r.bays; j++) {
             const x = a * ((2 * j) / r.bays - 1);
             if (!k && !side && Math.abs(x) < 2.1) continue;
             if (!k || !m.level)
-              m.block(!k ? 0x859898 : cornice, x, (y + t) / 2, 0.05, k ? 0.084 : 0.32, t - y, k ? 0.12 : 0.72);
+              m.block(
+                stone ? 0xd1b18c : !k ? 0x859898 : cornice,
+                x,
+                (y + t) / 2,
+                0.05,
+                stone ? 0.39 : k ? 0.084 : 0.32,
+                t - y,
+                stone ? 0.42 : k ? 0.12 : 0.72,
+              );
             else m.panel(cornice, x - 0.054, y, x + 0.054, t, 0.04);
           }
           if (!m.level)
@@ -84,7 +105,15 @@ export function buildTower(input: Partial<Design> = {}) {
         m.block(0xffde8e, sign * 2.1, door / 2, z + 0.12, 0.15, door + 0.1, 0.22);
       }
     const half = r.width / 2 - span(cuts.length - 2) - 0.45;
-    m.block(rail, 0, H + 1.6, 0, half * 1.4, 3.2, 6);
+    m.block(stone ? 0xc39d72 : rail, 0, H + 1.6, 0, half * 1.4, 3.2, 6);
+    if (stone && m.level < 2) {
+      m.block(0x506f67, 0, H + 3.25, 0, half * 1.52, 0.46, 6.8);
+      for (const x of [-half, half])
+        for (const z of [-3, 3]) {
+          m.block(0xe3c8a5, x, H + 1.8, z, 0.91, 3.6, 0.91);
+          m.block(0x637469, x, H + 3.86, z, 0.57, 0.52, 0.57);
+        }
+    }
     for (let j = 0; j < r.machines; j++) {
       const x = (j - (r.machines - 1) / 2) * 2.3;
       m.block(0x718899, x, H + 4, 0, 2, 1.6, 3);
@@ -101,6 +130,27 @@ export function towerGlass(c: Brush, r: Design, w: number, h: number, hour: numb
   const night = hour >= 18 || hour < 7,
     s = r.storey,
     dx = w / r.bays;
+  if (r.kind === 'stone') {
+    c.fillStyle = night ? '#514a4a' : '#d3b99a';
+    c.fillRect(0, 0, w, h);
+    for (let j = 0; j < r.bays; j++)
+      for (let i = 0; i < r.floors; i++) {
+        const x = (j + 0.5) * dx,
+          y = (i + 1) * s,
+          top = y - s * r.glass,
+          lit = night && sample(r.seed + j, i * 71) < (hour < 7 ? 0.12 : Math.max(0.1, 0.83 - (hour - 18) * 0.11));
+        c.fillStyle = '#271d1e56';
+        c.fillRect(x - 0.32 * dx, top - 0.22, 0.64 * dx, y - top + 0.11);
+        c.fillStyle = lit ? '#ffd78e' : night ? '#151b2d' : '#324356';
+        c.fillRect(x - 0.27 * dx, top, 0.54 * dx, y - top - 0.17);
+        c.fillStyle = night ? '#927159' : '#f9e1bc';
+        c.fillRect(x - 0.34 * dx, y - 0.17, 0.68 * dx, 0.16);
+        c.fillStyle = '#9a825e';
+        c.fillRect(x - 0.05, top, 0.1, y - top);
+        c.fillRect(x - 0.27 * dx, top + 0.56, 0.54 * dx, 0.08);
+      }
+    return;
+  }
   const gradient = c.createLinearGradient(0, 0, w * 0.52, h);
   gradient.addColorStop(0, night ? '#48506d' : '#a4d9ea');
   gradient.addColorStop(0.59, night ? '#222c4e' : '#539cc0');

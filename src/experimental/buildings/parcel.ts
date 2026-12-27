@@ -2,7 +2,7 @@ import { sample, type Point, type BuildingBox } from './layout';
 import { buildingBudgets } from './surface';
 import { recess } from './reveals';
 
-export const kinds = ['keys', 'shop', 'tower', 'brick', 'apartments', 'factory'] as const;
+export const kinds = ['keys', 'shop', 'tower', 'brick', 'apartments', 'factory', 'stone'] as const;
 export type Kind = (typeof kinds)[number];
 export const footprints = ['straight', 'L', 'corner'] as const;
 export interface Design {
@@ -62,6 +62,16 @@ export function limits(kind: Kind): Record<keyof typeof ranges, readonly [number
     return { ...ranges, width: [11, 18, 0.5], depth: [9, 16, 0.5], floors: [3, 6, 1], bays: [4, 6, 1] };
   if (kind === 'apartments')
     return { ...ranges, width: [18, 28, 0.5], depth: [12, 18, 0.5], floors: [5, 12, 1], bays: [5, 9, 1] };
+  if (kind === 'stone')
+    return {
+      ...ranges,
+      width: [22, 36, 0.5],
+      depth: [22, 34, 0.5],
+      floors: [12, 40, 1],
+      bays: [8, 13, 1],
+      setbacks: [1, 3, 1],
+      glass: [0.35, 0.7, 0.05],
+    };
   if (kind === 'tower')
     return { ...ranges, width: [22, 40, 0.5], depth: [22, 40, 0.5], floors: [20, 60, 1], bays: [8, 16, 1] };
   return ranges;
@@ -94,6 +104,9 @@ export function design(input: Partial<Design> = {}): Design {
     office: 0,
     hall: 0,
     ...(input.kind === 'factory' ? { width: 36, depth: 24, bays: 5, pitch: 2.5 } : {}),
+    ...(input.kind === 'stone'
+      ? { floors: 23, width: 28, depth: 26, bays: 10, glass: 0.55, setbacks: 3, base: 3 }
+      : {}),
     ...(input.kind === 'tower' ? { floors: 42, width: 32, depth: 26, bays: 12 } : {}),
     ...(input.kind === 'brick' ? { floors: 5, width: 14, depth: 12, bays: 5 } : {}),
     ...(input.kind === 'apartments' ? { floors: 8, width: 24, depth: 16, bays: 7 } : {}),
