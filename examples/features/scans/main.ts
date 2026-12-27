@@ -155,6 +155,7 @@ function settle(): void {
   floorY.value = scan.pose.floor;
   splats.from.value.copy(mine ? splats.center : middle);
   splats.reach.value = mine ? splats.radius * 1.5 : 11;
+  if (mine) planRound();
   moveThings();
 }
 function moveThings(): void {
@@ -277,13 +278,31 @@ function hold(): void {
   Object.assign(controls, { enableDamping: true, dampingFactor: 0.07, minDistance: 0.25, maxDistance: 30, maxPolarAngle: 1.62, zoomSpeed: 0.7, rotateSpeed: 0.55 });
 }
 hold();
+/** The round through a scan of one's own: how far back to stand on each side, and the part of the circle with a good view. */
+const round = { back: new Float32Array(48), mid: 0, half: 4 };
+function planRound(): void {
+  const far = Math.max(0.6, splats.radius * scan.pose.scale * 0.95), raw = ground.standBack(middle.x, middle.y, middle.z, far, 0.32), n = raw.length, at = (i: number): number => raw[((i % n) + n) % n];
+  // A thing seen from all round has no walls to stay inside of.
+  if (raw.filter((v) => v === 0).length > n / 2) raw.fill(far);
+  const low = raw.map((_, i) => Math.min(at(i - 2), at(i - 1), at(i), at(i + 1), at(i + 2)));
+  let best = 0, from = 0;
+  const most = Math.max(...low);
+  for (let i = 0; i < n; i++) {
+    round.back[i] = Math.max(far * 0.25, (low[(i + n - 1) % n] + low[i] * 2 + low[(i + 1) % n]) / 4);
+    let long = 0;
+    while (long < n && low[(i + long) % n] > most * 0.72) long++;
+    if (long > best) { best = long; from = i; }
+  }
+  round.half = best >= n ? 4 : Math.max(0.2, ((best / 2 - 1) / n) * Math.PI * 2);
+  round.mid = ((from + (best - 1) / 2) / n) * Math.PI * 2;
+}
 function tourAt(t: number): void {
   if (!mine) {
     way.getPoint((t / LAP) % 1, wantEye);
     aim.getPoint((t / LAP) % 1, wantAim);
     return;
   }
-  const r = Math.max(0.6, splats.radius * scan.pose.scale * 0.95), a = t * 0.075 + 0.7;
+  const a = round.half < 3 ? round.mid + round.half * Math.sin((t * 0.075) / round.half) : t * 0.075 + 0.7, n = round.back.length, f = (((a / (Math.PI * 2)) % 1) + 1) % 1 * n, i = Math.floor(f) % n, r = round.back[i] + (round.back[(i + 1) % n] - round.back[i]) * (f - Math.floor(f));
   wantAim.copy(middle);
   wantEye.set(middle.x + Math.sin(a) * r, Math.max(middle.y + r * (0.32 + 0.1 * Math.sin(t * 0.11)), scan.pose.floor + 0.3), middle.z + Math.cos(a) * r);
 }
@@ -771,6 +790,12 @@ const recovery = restoreView('scans', document.body, async () => {
     /* It has already gone. */
   }
   await prepare();
+  if (opening) {
+    // Lost while a scan was being put up: what waited for the old device may wait for ever.
+    opening = false;
+    reveal = tour = 0;
+    say('', 0);
+  }
   ready = true;
   await renderer.setAnimationLoop(animate);
   return renderer;

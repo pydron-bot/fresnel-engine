@@ -49,7 +49,7 @@ Splats must be drawn from far to near. They are sorted by their distance from th
 
 ## The floor
 
-`findGround` fills a grid of blocks with how much the splats in them cover, starts at a free spot near the middle, and walks outwards over steps of up to 9 cm. It uses all splats of the file, also those that are thinned away afterwards. Stray splats in the air cover too little to count. `SplatGround` answers `heightAt`, `fits`, `nearestFit`, `hit` for a ray, and `lightFrom`, which says how much sun gets through the splats to a point.
+`findGround` fills a grid of blocks with how much the splats in them cover, starts at a free spot near the middle, and walks outwards over steps of up to 9 cm. It uses all splats of the file, also those that are thinned away afterwards. Stray splats in the air cover too little to count. `SplatGround` answers `heightAt`, `fits`, `nearestFit`, `hit` for a ray, and `lightFrom`, which says how much sun gets through the splats to a point. `standBack` says how far from a point a camera can stand on each side before a wall is in the way; the page's tour of your scan uses it to stay inside a room.
 
 `guessPose` looks for a large flat thing with most of the scan on one side of it and takes that for the floor. It is right for rooms, gardens and things on a table. A scan of a façade has no floor to find. Sizes between 0.9 and 60 m across are left as they are; others are scaled to about eight metres. The page has buttons to turn a scan and a slider for its size.
 

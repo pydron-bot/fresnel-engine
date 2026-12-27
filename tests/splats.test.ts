@@ -256,6 +256,14 @@ describe('opening', () => {
     expect(s.cloud.count).toBeLessThanOrEqual(3000);
     expect(s.packed.degree).toBe(1);
   });
+  it('says how far back one can stand before a wall is in the way', () => {
+    const c = room(), g = new SplatGround(findGround(c, guessPose(c), { reach: 4 })), back = g.standBack(0, 1, 0, 5, 0.1);
+    // The wall is at z = -3; the other sides are open.
+    expect(back[24]).toBeGreaterThan(1.8);
+    expect(back[24]).toBeLessThan(3.2);
+    expect(back[0]).toBe(5);
+    expect(back[36]).toBe(5);
+  });
   it('finds the same floor however few splats are kept', async () => {
     const few = new SplatGround((await openScan(writePly(room()), 'room.ply', { splats: 900, degree: 0, ground: { reach: 4 } })).ground);
     expect(few.fits(0, 0, 0.3)).toBe(true);

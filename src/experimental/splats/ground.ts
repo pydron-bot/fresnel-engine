@@ -267,6 +267,19 @@ export class SplatGround {
     }
     return left;
   }
+  /**
+   * How far back one can stand and still see (x, y, z), for `steps` directions round it: at most `far`, and 0 where
+   * something is in the way everywhere. `rise` is how much higher the eye is for each metre back. In a room that is just inside its walls.
+   */
+  standBack(x: number, y: number, z: number, far: number, rise = 0.3, steps = 48): Float32Array {
+    const out = new Float32Array(steps), k = Math.hypot(1, rise);
+    for (let i = 0; i < steps; i++) {
+      const a = (i / steps) * Math.PI * 2, s = Math.sin(a), c = Math.cos(a);
+      // Looked at from the near end outwards. Some of the way is left out: there stands what one looks at.
+      for (let q = far; q > far * 0.2 && !out[i]; q -= far * 0.04) if (this.lightFrom(x + s * q * 0.4, y + rise * q * 0.4, z + c * q * 0.4, s / k, rise / k, c / k, q * k * 0.6) > 0.6) out[i] = q === far ? far : q * 0.93;
+    }
+    return out;
+  }
   /** Where a ray meets the floor, or null. */
   hit(x: number, y: number, z: number, dx: number, dy: number, dz: number, far = 40): [number, number, number] | null {
     const s = this.data.cell * 0.5;

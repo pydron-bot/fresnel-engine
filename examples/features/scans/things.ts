@@ -311,7 +311,7 @@ export function windowLight(on: N, flicker: N): THREE.Mesh {
     const room: N = mix(vec3(0.34, 0.13, 0.035), vec3(1.5, 0.86, 0.36), glow), cloth: N = vec3(0.95, 0.5, 0.2).mul(fold.mul(0.2).add(0.6)).mul(glow.mul(0.8).add(0.25));
     // Behind the door: a plastered wall, lit from the upper right, over dark boards.
     const q: N = vec2(p.x.sub(4), p.y), light: N = exp(q.sub(vec2(0.66, 0.74)).mul(vec2(2.7, 2.35)).length().mul(-1.5)), board: N = smoothstep(0.02, 0.1, fract(q.x.mul(13))).mul(0.35).add(0.65);
-    const wall: N = mix(vec3(0.3, 0.135, 0.045).mul(board), vec3(1.35, 0.78, 0.33), smoothstep(0.385, 0.4, q.y)).mul(light.mul(1.05).add(0.09));
+    const wall: N = mix(vec3(0.3, 0.135, 0.045).mul(board), vec3(1.15, 0.64, 0.26), smoothstep(0.385, 0.4, q.y)).mul(light.mul(1.05).add(0.09));
     const inside: N = select(p.x.greaterThan(2), wall, mix(room, cloth, curtain.mul(0.85)));
     return vec4(displayColor(inside.mul(flicker)), 1);
   })();
