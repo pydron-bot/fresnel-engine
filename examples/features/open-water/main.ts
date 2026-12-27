@@ -375,7 +375,7 @@ function frame(dt: number, alpha: number): void {
   // Under it.
   lens.update(dt, water.sea.time, camera, movers.heightAt, 1 - night * 0.85);
   const down = lens.under > 0;
-  uBelow.value = lens.depth > 0 ? 1 : 0;
+  uBelow.value = lens.depth > 0 ? 1 / lens.kind.value.w : 0;
   uSun.value.copy(sky.lightDir);
   uSunLight.value.copy(key).multiplyScalar(0.8);
   uSkyLight.value.copy(sky.skyHorizon).lerp(sky.skyZenith, 0.5).multiplyScalar(0.9);

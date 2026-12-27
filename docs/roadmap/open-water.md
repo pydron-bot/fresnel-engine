@@ -69,7 +69,7 @@ export function frame(dt: number): void {
 
 ## Limits
 
-- Boats feel the swell, the wake and the beach waves. The short waves (a few centimetres) are only in the picture.
+- Boats feel the swell, the wake and the beach waves. The short waves (10 to 15 cm) are only in the picture.
 - Seen through the water is what the camera already sees: at the edge of the picture there is nothing to bend in.
 - The surface mirrors the sky, not the boats and hills on it.
 - The arms of the wake turn with the boat. In a tight turn they swing round with the hull instead of staying behind; the

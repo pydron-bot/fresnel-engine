@@ -329,7 +329,7 @@ export class OpenWaterPro {
 
   private readonly coast = { depth: 0, shelter: 1 };
   private readonly roller = { height: 0, foam: 0 };
-  /** The surface with the boat's wake and the rollers on it, m. (The short waves, a few centimetres, are only in the picture.) */
+  /** The surface with the boat's wake and the rollers on it, m. (The short waves, 10 to 15 cm, are only in the picture.) */
   heightAt(x: number, z: number): number {
     const { sea } = this;
     let h = sea.heightAt(x, z) + (this.wake?.sampleHeight(x, z) ?? 0);
