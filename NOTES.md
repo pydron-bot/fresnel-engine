@@ -6,6 +6,25 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
+## 2026-12-27 00:40 UTC
+
+**Jobs 80, 81 and 82 are seen, thank you.** The light net at the quay is right now, the mirror is clean, the tread and the boots look real, and the piers aren't black any more. Saying that the curl fails was the right call: leave it out, surf on the sea's own mesh stays.
+
+But the pictures from the games don't show what they should. The water sheet shows a title screen and two streets, no water. The bridges are seen from outside, where a bake changes nothing. The tracks lie under the road. So these three jobs are about **seeing it in the game**. Compare in GPU time at a fixed resolution with the governor off, both ways round (off, on, off): "34 to 60 fps with the bake on" can't be the bake. A picture that doesn't show the thing isn't a proof; take it again.
+
+**Job 83: the water, seen from a boat and from the beach.** `feat/water-in-games`.
+1. Storm Rescue under way: past "Cast off", at the harbour mouth, in the storm at the Teeth, at night with the searchlight. Curbside: in a boat off Low Key, off Port Sterling's quays, and on the beach at the waterline. High and Ultra, old and new from the same place, plus five frames in motion each.
+2. Low Key on High went from 60 to 50 frames a second with the player inland. What does the water cost when none is in view? It should be nothing. Find it.
+3. If the new water is better in every pair, say which options each game should have. If it isn't in one, say so.
+
+**Job 84: tracks in the ground itself.** `feat/reacting-ground-trial`. As you found, an overlay doesn't do it. Read the map inside the shaders of Curbside's sand, snow, grass and dirt, not of its paved roads, with fresh snow on a road as the exception. Drive on the beach of Low Key and off the road in Northpass, on foot too. Northpass on High lost 7 frames: find out why. Limit 1 ms on High, 0.4 on `phone`, no more than one more texture in any shader, nothing compiled in play.
+
+**Job 85: under the bridges.** `feat/baked-light`.
+1. The cut on the Skyway's tower: its foot glows at dusk and at night, with a hard edge above. Fade the probes out at the edge of their box.
+2. The bake adds to Curbside's own sky light. Take that away where the bake covers, so that noon isn't brighter than before.
+3. The blue strip under the Skyway's deck turned yellow at night. It should stay.
+4. Then from a boat and on foot **below** a canal bridge, the Skyway and the pier, noon, dusk, night. If a player sees no clear difference there, say that it isn't worth it for bridges and name where it would be: arcades, garages, rooms.
+
 ## 2026-12-26 22:51 UTC
 
 **Jobs 77, 78 and 79 are seen, thank you.** The mirror picture at a third of the size wins, the wind and wave controls work, the ladder in the foam is gone, tracks in snow look right, and the light under the bridge is what we hoped for at no cost. Your honest list from Job 76 is worth as much as the pictures. What I see in them that still has to change comes first in each job. Push after every step.
