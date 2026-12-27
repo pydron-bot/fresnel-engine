@@ -781,6 +781,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   }));
   timer.lap('renderer');
   const sky3d = new CurbsideSky3d(pipeline.renderer, pipeline.isWebGPU, pipeline.tier, !!host.pace);
+  host.ifLetGo?.(() => sky3d.dispose());
   headlights.setTier(pipeline.tier);
   /**
    * Real reflections in the wet streets: Ultra on WebGPU only (`?wetSsr=0`: off). They cost a Quadro P1000 1.5 to 2 ms a
@@ -2524,7 +2525,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
    * (its budget, its atlases: 128 px cells on phone, low and medium, 256 px on high and ultra), loaded and compiled
    * behind the loading screen (`prewarmCurbside`).
    */
-  let curbsideFx = new CurbsideFx(pipeline.tier);
+  let curbsideFx = new CurbsideFx(pipeline.tier, sky3d.letThrough);
   /** `?flares=`: the lens flares' strength, 0 for none. */
   const flareStrength = Math.max(0, Number(urlParams.get('flares') ?? 1) || 0);
   curbsideFx.flares.strength = flareStrength;
@@ -2550,7 +2551,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   function swapFxTier(t: QualityTier): void {
     if (curbsideFx.tier === t) return;
     curbsideFx.dispose();
-    curbsideFx = new CurbsideFx(t);
+    curbsideFx = new CurbsideFx(t, sky3d.letThrough);
     curbsideFx.flares.strength = flareStrength;
     carDamageDeps.fx = curbsideFx;
     pipeline.setLateLayer(curbsideFx.system);
@@ -4027,7 +4028,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         foam: phase6.wakes?.field ?? null,
         feet: causewayPlan.feet,
         lamps: seaLamps,
-        skyCloudSample: sky3d.cloudSample,
+        skyCloudSample: sky3d.mirroredClouds,
       }), rest)
     : null;
   // A lake among hills has no sea of its own, only its level: the whole map is worked out flat and lifted when drawn.
@@ -10532,7 +10533,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         sky3d.update({
           renderer: pipeline.renderer, camera, sky, islandSky, fog, stormSky, mapId: currentMapId,
           hour: clock.hour, rain: weather.rainIntensity, snow: weather.snowIntensity, mode: curbsideWeather.mode,
-          cityGlow: worldLight.cityGlow.value as number, simTime, dt: paused || ended ? 0 : dt, paused: paused || ended,
+          cityGlow: worldLight.cityGlow.value as number, light: ks.lightDir, dt: paused || ended ? 0 : dt, paused: paused || ended,
         });
         curbsideSea?.setSkyCloudWeight(sky3d.isActive ? 1 : 0);
         curbsideFx.flares.sun(ks.lightDir, sky.sunColor, sky.night, Math.max(skySun.hidden, eventFog));
@@ -11777,7 +11778,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
           await host.wait(curbsideAssetsReady);
           const pack = await host.wait(tilePack);
           // A clear coat and glass that mirror the street, on every tier (`src/assets/carFinish.ts`).
-          if (useCoachwork) finishCars(scene, sky3d.cloudSample ? { night: worldLight.night, skyTint: worldLight.skyTint, cloudSample: sky3d.cloudSample } : worldLight);
+          if (useCoachwork) finishCars(scene, { night: worldLight.night, skyTint: worldLight.skyTint, cloudSample: sky3d.mirroredClouds });
           await rest('finish cars');
           if (pack) finishes = applyStreetMaterials(scene, pack.tiles, { tier: pipeline.tier });
           untrackDownloads();
@@ -11815,7 +11816,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         sky.update(camera.position, 0);
         const skyFog = scene.fog as THREE.Fog;
         skyFog.color.setRGB(sky.skyState.fogColor[0], sky.skyState.fogColor[1], sky.skyState.fogColor[2], THREE.SRGBColorSpace);
-        await host.wait(sky3d.prepare(pipeline.tier, camera, sky, islandSky, skyFog, stormSky, currentMapId, clock.hour, weather.rainIntensity, weather.snowIntensity, curbsideWeather.mode, worldLight.cityGlow.value as number));
+        await host.wait(sky3d.prepare(pipeline.tier, camera, sky, islandSky, skyFog, stormSky, currentMapId, clock.hour, weather.rainIntensity, weather.snowIntensity, curbsideWeather.mode, worldLight.cityGlow.value as number, sky.skyState.lightDir, () => host.breathe()));
         curbsideSea?.setSkyCloudWeight(sky3d.isActive ? 1 : 0);
         if (firstPrewarm && sky3d.isActive) timer.lap('sky3d prepare');
         loadProgress.begin('shaders');

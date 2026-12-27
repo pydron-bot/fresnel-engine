@@ -14,6 +14,9 @@
  *    rotates to `(rtCurr, rtBuild, rtPrev)` and `blend` resets to `0`, making every transition C⁰ continuous.
  *  - Most rows go to the lowest 25° of sky where a driver looks, via the smooth rational warp
  *    `el(v) = (π/2) · v / (k − (k − 1)·v)` (default `k = 4.5` → ~63.3% of rows inside 0°–25°).
+ *  - Weather, another day's heaps and another town come in with the next pictures; after a jump (an hour set by hand,
+ *    another place) a few strips a frame are drawn until the new sky is there. No frame in play carries a whole picture.
+ *  - The clouds' shadows on the ground come from the same clouds at the time of the picture on screen (`updateShadow`).
  *  - Strip heights can be weighted (`balanceStrips = true`) so long horizon rays take fewer rows per frame and steep
  *    zenith rays take more, keeping worst-strip GPU time tight and predictable.
  */
@@ -23,8 +26,8 @@ import {
   normalize, positionLocal, pow, screenUV, select, sin, smoothstep, sqrt, texture, texture3DLevel as TSL_texture3DLevel, uniform, vec2, vec3, vec4,
 } from 'three/tsl';
 import {
-  cirrusDistance, CLOUD_R_EARTH, copyCloudUniforms, createCloudLayers, createCloudUniforms, hgPhase,
-  makeCloudFieldSamplers, raySphere, type CloudLayer, type CloudSystem,
+  cirrusDistance, CLOUD_R_EARTH, CLOUD_WIND_DIR, copyCloudUniforms, createCloudLayers, createCloudUniforms, hgPhase,
+  makeCloudFieldSamplers, raySphere, tslRemap, type CloudLayer, type CloudSystem, type CloudUniforms,
 } from './clouds';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -91,7 +94,7 @@ export interface CachedSkyDisplayedState {
   lagSimSeconds: number;
   /** Approximate horizontal cloud drift difference (m) between displayed sky and live `shadowRT`. */
   shadowDriftErrorMeters: number;
-  /** Whether the last frame triggered an instant full rebuild (teleport, preset change, first frame). */
+  /** Whether a whole picture was drawn in the last frame (the first one, or after `invalidate()`). */
   wasCut: boolean;
 }
 
@@ -398,6 +401,20 @@ export function buildStripRanges(
   return out;
 }
 
+/** The shadows' map: texels a side, and metres (from above, and on the way into fog, nothing past it is seen). */
+const SHADOW_RES = 256;
+const SHADOW_SPAN = 1800;
+/** It is drawn every so many frames. */
+const SHADOW_FRAMES = 10;
+/** Strips a frame after a jump. */
+const RUSH_STRIPS = 3;
+/** Frames a strip while heaps that lie elsewhere (another day, another town) fade in: three seconds at 60 a second. */
+const LAYOUT_FADE = 8;
+
+/** The discrete heaps' uniforms: their share against the continuous deck, how the map lies (`rot`: cos, sin), and the day's cover. */
+const heapUniforms = () => ({ mix: uniform(0), offset: uniform(new THREE.Vector2()), rot: uniform(new THREE.Vector2(1, 0)), dayCover: uniform(1) });
+type HeapUniforms = ReturnType<typeof heapUniforms>;
+
 const stripQuad = new THREE.QuadMesh(new THREE.NodeMaterial());
 let savedState = undefined as unknown as THREE.RendererUtils.RendererState;
 
@@ -412,7 +429,7 @@ export class CachedSkyClouds {
   readonly midSteps: number;
   readonly lightTaps: number;
   readonly stripRanges: readonly StripRange[];
-  /** Exact VRAM footprint of the three `RGBA16F` sky panorama targets (bytes). */
+  /** What it holds of the GPU's memory: three `RGBA16F` pictures, the shadow map and the heap map (bytes). */
   readonly memoryBytes: number;
 
   /** Elapsed ms of the initial shader compile / first full build (set on first render). */
@@ -421,7 +438,7 @@ export class CachedSkyClouds {
   completedPictures = 0;
   /** Wall seconds taken to complete the most recent full sky picture (0 until picture #2). */
   lastCycleSeconds = 0;
-  /** Last frame's cut flag (first frame, teleport, or abrupt sun/weather edit). */
+  /** Was a whole picture drawn in the last frame (the first one, or after {@link invalidate})? */
   lastWasCut = false;
 
   private readonly rts: [THREE.RenderTarget, THREE.RenderTarget, THREE.RenderTarget];
@@ -435,19 +452,17 @@ export class CachedSkyClouds {
   private readonly layers: readonly [CloudLayer, CloudLayer];
   private readonly heapCfg: Required<FairWeatherHeapOptions> | null;
   private readonly heapTex: THREE.DataTexture | null;
-  private readonly uHeapMix = uniform(0);
-  private readonly uHeapOffset = uniform(new THREE.Vector2(0, 0));
-  private readonly uHeapRot = uniform(new THREE.Vector2(1, 0)); // (cos, sin)
-  private readonly uHeapDayCover = uniform(1); // 0.25 nearly clear .. 1.0 full variety
+  /** The heaps as the picture under way has them, and as they are now (for the shadows on the ground). */
+  private readonly snapHeap = heapUniforms();
+  private readonly liveHeap = heapUniforms();
   private readonly uOvercastFast = uniform(0); // 1 in closed storm sky -> fewer march steps
-  private liveHeapMix = 0;
-  private liveHeapOffsetX = 0;
-  private liveHeapOffsetZ = 0;
-  private liveHeapAngle = 0;
-  private liveHeapDayCover = 1;
   private liveUpdateStride = 1;
   private liveOvercastFast = 0;
   private strideCounter = 0;
+  /** Pictures still to be drawn at {@link RUSH_STRIPS} a frame, after a jump. */
+  private rush = 0;
+  /** Frames a strip while a picture with its heaps elsewhere fades in: {@link LAYOUT_FADE}, else 1. */
+  private slowFade = 1;
   private readonly stripMat = new THREE.NodeMaterial();
   private readonly displayMat = new THREE.MeshBasicNodeMaterial();
   private readonly texPrevNode: N;
@@ -458,22 +473,27 @@ export class CachedSkyClouds {
   private initialized = false;
   private cycleStartMs = 0;
 
-  // Snapshot metadata for `prev`, `curr`, and `build` pictures (tracks shadow drift & cut detection).
+  // Snapshot metadata for `prev`, `curr`, and `build` pictures (what is on screen, and jumps).
   private readonly metaTime = [0, 0, 0];
-  private readonly metaWind = [1, 1, 1];
   private readonly metaCam = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
   private readonly metaSun = [new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 1, 0)];
-  private readonly metaCov = [0.5, 0.5, 0.5];
-  private readonly metaType = [0.7, 0.7, 0.7];
-  private readonly metaRain = [0, 0, 0];
   private readonly metaNight = [0, 0, 0];
-  private readonly metaTower = [0, 0, 0];
-  private readonly metaMidOn = [0, 0, 0];
-  private readonly metaLowOn = [1, 1, 1];
   private readonly metaHeapMix = [0, 0, 0];
   private readonly metaHeapKey = ['', '', ''];
   private readonly outCamPos = new THREE.Vector3();
   private readonly outSunDir = new THREE.Vector3(0, 1, 0);
+
+  // The clouds' shadows on the ground: the picture's own clouds, looked up along the light.
+  private readonly shadowRt: THREE.RenderTarget;
+  private readonly shadowMat = new THREE.NodeMaterial();
+  private readonly shadowU = createCloudUniforms();
+  private readonly shadowLight = uniform(new THREE.Vector3(0, 1, 0));
+  /** Its middle when it was drawn, and now: between two drawings the shadows drift on with the clouds. */
+  private readonly shadowDrawnAt = uniform(new THREE.Vector2());
+  private readonly shadowCentre = new THREE.Vector2();
+  /** The clouds' time in it (NaN: not drawn yet). */
+  private shadowTime = Number.NaN;
+  private shadowAge = 0;
 
   constructor(private clouds: CloudSystem, opts: CachedSkyOptions = {}) {
     const cfg = { ...DEFAULT_CACHED_SKY_OPTIONS, ...opts };
@@ -490,7 +510,7 @@ export class CachedSkyClouds {
       : null;
     this.heapTex = this.heapCfg ? bakeCumulusHeapMap(this.heapCfg) : null;
     this.stripRanges = buildStripRanges(this.height, this.stripCount, this.balanceStrips, this.warpK);
-    this.memoryBytes = 3 * this.width * this.height * 8 + (this.heapTex ? 256 * 256 * 4 : 0); // 3 × RGBA16F (+ optional 256² RGBA8)
+    this.memoryBytes = 3 * this.width * this.height * 8 + SHADOW_RES * SHADOW_RES * 4 + (this.heapTex ? 256 * 256 * 4 : 0);
 
     const makeRt = (name: string): THREE.RenderTarget => {
       const rt = new THREE.RenderTarget(this.width, this.height, {
@@ -510,11 +530,17 @@ export class CachedSkyClouds {
       makeRt('cachedSky: panorama B'),
       makeRt('cachedSky: panorama C'),
     ];
+    this.shadowRt = new THREE.RenderTarget(SHADOW_RES, SHADOW_RES, {
+      type: THREE.UnsignedByteType, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter,
+    });
+    this.shadowRt.texture.generateMipmaps = false;
+    this.shadowRt.texture.name = 'cachedSky: shadows on the ground';
     this.layers = createCloudLayers(this.snapU);
     this.texPrevNode = texture(this.rts[this.prevIdx].texture);
     this.texCurrNode = texture(this.rts[this.currIdx].texture);
 
     this.buildStripMaterial();
+    this.buildShadowMaterial();
     this.buildDisplayMaterial(cfg.radius);
     this.mesh = new THREE.Mesh(new THREE.SphereGeometry(cfg.radius, 48, 24), this.displayMat);
     this.mesh.name = 'cached-sky-clouds';
@@ -528,8 +554,9 @@ export class CachedSkyClouds {
   /** Current triple-buffered finished panorama pair and crossfade weight (for inline sky/water/paint/puddle compositing). */
   getPanoramaTextures(): { prev: THREE.Texture; curr: THREE.Texture; blend: number; warpK: number; width: number; height: number } {
     return {
-      prev: this.rts[this.prevIdx].texture,
-      curr: this.rts[this.currIdx].texture,
+      // (As the dome has them: right after a whole picture both are that one, and the ring's `prev` is still empty.)
+      prev: this.texPrevNode.value,
+      curr: this.texCurrNode.value,
       blend: this.uBlend.value,
       warpK: this.warpK,
       width: this.width,
@@ -542,7 +569,7 @@ export class CachedSkyClouds {
     this.clouds = clouds;
   }
 
-  /** Shift cached world camera coordinates by `(dx, dz)` during a seamless town crossing (avoids a hard rebuild/cut). */
+  /** Shift cached world camera coordinates by `(dx, dz)` during a seamless town crossing (or it looks like a jump). */
   shiftOrigin(dx: number, dz: number): void {
     for (let i = 0; i < 3; i++) {
       this.metaCam[i].x += dx;
@@ -550,47 +577,42 @@ export class CachedSkyClouds {
     }
     this.snapCamPos.value.x += dx;
     this.snapCamPos.value.z += dz;
+    this.shadowDrawnAt.value.x += dx;
+    this.shadowDrawnAt.value.y += dz;
   }
 
   /** Blend weight `[0, 1]` between `CloudSystem`'s continent weather map (`0`) and discrete fair-weather cumulus heaps (`1`). */
   setHeapMix(mix: number): void {
-    this.liveHeapMix = Math.max(0, Math.min(1, mix));
+    this.liveHeap.mix.value = Math.max(0, Math.min(1, mix));
   }
 
   /** Rotate and shift the discrete cumulus heap map (e.g. per town and per day so every town gets a distinct sky). */
   setHeapTransform(offsetX: number, offsetZ: number, angleRad: number): void {
-    this.liveHeapOffsetX = offsetX;
-    this.liveHeapOffsetZ = offsetZ;
-    this.liveHeapAngle = angleRad;
+    this.liveHeap.offset.value.set(offsetX, offsetZ);
+    this.liveHeap.rot.value.set(Math.cos(angleRad), Math.sin(angleRad));
   }
 
   /** Scale how many discrete heaps appear on a given day (`0.25` nearly clear .. `1.0` many heaps & scraps). */
   setHeapDayCover(cover: number): void {
-    this.liveHeapDayCover = Math.max(0.15, Math.min(1, cover));
+    this.liveHeap.dayCover.value = Math.max(0.15, Math.min(1, cover));
   }
 
   /**
-   * Pace strip renewals (`1` = every frame, `3` = one strip every 3 frames) and optionally enable the closed-sky
-   * fast march path (`overcastFast = true` caps low/mid steps and sun taps for brooding storm overcast).
+   * Pace strip renewals (`1` = every frame, `3` = one strip every 3 frames; more where the sky is only seen mirrored)
+   * and optionally enable the closed-sky fast march path (`overcastFast = true` caps low/mid steps and sun taps for
+   * brooding storm overcast).
    */
-  setStormPacing(stride: number, overcastFast: boolean): void {
+  setPacing(stride: number, overcastFast: boolean): void {
     this.liveUpdateStride = Math.max(1, Math.round(stride));
     this.liveOvercastFast = overcastFast ? 1 : 0;
   }
 
-  /** Build the frozen-snapshot panorama strip ray-march shader using `CloudSystem`'s exact noise/density/cirrus code. */
-  private buildStripMaterial(): void {
-    const u = this.snapU;
-    const { sampleLayerDensity: baseLayerDensity, sampleCirrus } = makeCloudFieldSamplers(
-      u, this.layers, this.clouds.shapeTex, this.clouds.detailTex, this.clouds.weatherTex, this.clouds.cirrusTex,
-    );
-    const [LOW, MID] = this.layers;
-    const heapCfg = this.heapCfg;
+  /** Density of either deck over the uniforms `u`: `CloudSystem`'s own field, with the heaps in the low deck. */
+  private cloudField(u: CloudUniforms, layers: readonly [CloudLayer, CloudLayer], heap: HeapUniforms): Pick<ReturnType<typeof makeCloudFieldSamplers>, 'sampleLayerDensity' | 'sampleCirrus'> {
+    const { shapeTex, detailTex, weatherTex, cirrusTex } = this.clouds;
+    const { sampleLayerDensity: baseLayerDensity, sampleCirrus } = makeCloudFieldSamplers(u, layers, shapeTex, detailTex, weatherTex, cirrusTex);
+    const { heapCfg } = this;
     const heapTexNode = this.heapTex ? texture(this.heapTex) : null;
-    const shapeTex = this.clouds.shapeTex;
-    const detailTex = this.clouds.detailTex;
-    const tslRemap = (v: N, lo: N, hi: N, nlo: N, nhi: N): N =>
-      nlo.add(clamp(v.sub(lo).div(max(hi.sub(lo), 1e-4)), 0, 1).mul(nhi.sub(nlo)));
 
     const sampleHeapDensity = (p: N, withDetail: boolean, dist: N | undefined, L: CloudLayer): N => {
       if (!heapCfg || !heapTexNode) return baseLayerDensity(p, withDetail, dist, L);
@@ -604,12 +626,12 @@ export class CachedSkyClouds {
         const windDir = vec2(0.82, 0.57);
         const skew = windDir.mul(min(h, float(1.0)).mul(260.0));
         const wPosRaw = p.xz.add(skew).sub(windDir.mul(drift));
-        const rx = wPosRaw.x.mul(this.uHeapRot.x).sub(wPosRaw.y.mul(this.uHeapRot.y));
-        const rz = wPosRaw.x.mul(this.uHeapRot.y).add(wPosRaw.y.mul(this.uHeapRot.x));
-        const wPos = vec2(rx, rz).add(this.uHeapOffset);
+        const rx = wPosRaw.x.mul(heap.rot.x).sub(wPosRaw.y.mul(heap.rot.y));
+        const rz = wPosRaw.x.mul(heap.rot.y).add(wPosRaw.y.mul(heap.rot.x));
+        const wPos = vec2(rx, rz).add(heap.offset);
         const wUv = wPos.div(heapCfg.weatherScale).add(vec2(0.5, 0.5));
         const hw = heapTexNode.sample(wUv).level(float(0)).toVar();
-        const dayCut = float(1.0).sub(this.uHeapDayCover).mul(0.86);
+        const dayCut = float(1.0).sub(heap.dayCover).mul(0.86);
         const dayGate = smoothstep(dayCut.sub(0.08), dayCut.add(0.14), hw.b);
         const heapCov = hw.r.mul(dayGate).toVar();
         const heapH = max(hw.g, float(0.18)).toVar();
@@ -694,16 +716,52 @@ export class CachedSkyClouds {
       if (!heapCfg || L.index !== 0) return baseLayerDensity(p, withDetail, dist, L);
       return Fn(() => {
         const res = float(0).toVar();
-        If(this.uHeapMix.greaterThanEqual(0.99), () => {
+        If(heap.mix.greaterThanEqual(0.99), () => {
           res.assign(sampleHeapDensity(p, withDetail, dist, L));
-        }).ElseIf(this.uHeapMix.lessThanEqual(0.01), () => {
+        }).ElseIf(heap.mix.lessThanEqual(0.01), () => {
           res.assign(baseLayerDensity(p, withDetail, dist, L));
         }).Else(() => {
-          res.assign(mix(baseLayerDensity(p, withDetail, dist, L), sampleHeapDensity(p, withDetail, dist, L), this.uHeapMix));
+          res.assign(mix(baseLayerDensity(p, withDetail, dist, L), sampleHeapDensity(p, withDetail, dist, L), heap.mix));
         });
         return res;
       })();
     };
+    return { sampleLayerDensity, sampleCirrus };
+  }
+
+  /** The share of the light that reaches the ground, seen from above: through both decks, along the light. */
+  private buildShadowMaterial(): void {
+    const u = this.shadowU;
+    const layers = createCloudLayers(u);
+    const { sampleLayerDensity } = this.cloudField(u, layers, this.liveHeap);
+    const [LOW, MID] = layers;
+    this.shadowMat.name = 'cached-sky-ground-shadow';
+    this.shadowMat.fragmentNode = Fn(() => {
+      const at: N = screenUV.sub(0.5).mul(SHADOW_SPAN).add(this.shadowDrawnAt).toVar();
+      const light: N = this.shadowLight;
+      const slant = float(1).div(max(light.y, 0.16)).toVar();
+      const deep = max(LOW.T, float(300)).toVar();
+      const depth = float(0).toVar();
+      const inDeck = (alt: N): N => vec3(at.x.add(light.x.mul(slant).mul(alt)), alt, at.y.add(light.z.mul(slant).mul(alt)));
+      If(u.lowOn.greaterThan(0.5), () => {
+        // (Where the heaps are thick: their flat bases and shoulders. The crowns only make a dark shadow darker.)
+        for (const [h, share] of [[0.05, 0.08], [0.13, 0.09], [0.24, 0.13], [0.4, 0.2]] as const)
+          depth.addAssign(sampleLayerDensity(inDeck(LOW.base.add(deep.mul(h))), false, undefined, LOW).mul(deep.mul(share).mul(slant)));
+      });
+      If(u.midOn.greaterThan(0.5), () => {
+        depth.addAssign(sampleLayerDensity(inDeck(u.midShadow.x), false, undefined, MID).mul(min(u.midShadow.y.mul(slant), float(1800))));
+      });
+      const through = exp(depth.mul(-0.42)).toVar();
+      return vec4(through, through, through, 1);
+    })();
+    this.shadowMat.needsUpdate = true;
+  }
+
+  /** Build the frozen-snapshot panorama strip ray-march shader using `CloudSystem`'s exact noise/density/cirrus code. */
+  private buildStripMaterial(): void {
+    const u = this.snapU;
+    const { sampleLayerDensity, sampleCirrus } = this.cloudField(u, this.layers, this.snapHeap);
+    const [LOW, MID] = this.layers;
     const sampleDensity = (p: N, withDetail: boolean, dist?: N): N => sampleLayerDensity(p, withDetail, dist, LOW);
     const k = float(this.warpK);
     const hVal = this.height;
@@ -841,14 +899,14 @@ export class CachedSkyClouds {
                 If(refinedDens.greaterThan(0.0004), () => {
                   const stepNow = baseStep.mul(select(camInside, float(0.65), float(0.95))).mul(lodMul).toVar();
                   const pNow = ro.add(rd.mul(t));
-                  const sunOD = sunCone(pNow, L).mul(mix(float(1.0), float(1.65), this.uHeapMix)).toVar();
+                  const sunOD = sunCone(pNow, L).mul(mix(float(1.0), float(1.65), this.snapHeap.mix)).toVar();
                   const hFrac = clamp(pNow.y.sub(L.base).div(profT), 0, 1).toVar();
                   // Smooth underside lighting across flat fair-weather heap bases (eliminates mottled grey smudges).
-                  const baseSmooth = float(1.0).sub(smoothstep(float(0.05), float(0.20), hFrac)).mul(this.uHeapMix);
+                  const baseSmooth = float(1.0).sub(smoothstep(float(0.05), float(0.20), hFrac)).mul(this.snapHeap.mix);
                   const sunODEff = mix(sunOD, float(4.2), baseSmooth.mul(0.55));
                   const oct0 = exp(sunODEff.negate().mul(1.22));
                   const oct1 = exp(sunODEff.negate().mul(0.42)).mul(0.56);
-                  const oct2 = exp(sunODEff.negate().mul(0.16)).mul(mix(float(0.28), float(0.10), this.uHeapMix));
+                  const oct2 = exp(sunODEff.negate().mul(0.16)).mul(mix(float(0.28), float(0.10), this.snapHeap.mix));
                   const powder = float(1.0).sub(exp(sunODEff.negate().mul(2.2))).mul(0.58).add(0.42);
                   const powderMix = mix(float(1), powder, float(0.55).mul(float(1).sub(hFrac.mul(0.5))));
                   const msSum = float(0).toVar();
@@ -887,8 +945,8 @@ export class CachedSkyClouds {
                     .mul(float(1).sub(earthShadow))
                     .mul(mix(float(1), float(0.55), smoothstep(0.85, 1.0, L.coverage).mul(float(1).sub(hFrac))));
 
-                  const vertAo = mix(mix(float(0.27), float(0.20), this.uHeapMix), float(1.0), smoothstep(0.0, 0.72, hFrac));
-                  const selfAo = mix(mix(float(0.38), float(0.30), this.uHeapMix), float(1.0), exp(sunODEff.negate().mul(0.26)));
+                  const vertAo = mix(mix(float(0.27), float(0.20), this.snapHeap.mix), float(1.0), smoothstep(0.0, 0.72, hFrac));
+                  const selfAo = mix(mix(float(0.38), float(0.30), this.snapHeap.mix), float(1.0), exp(sunODEff.negate().mul(0.26)));
                   const dayFill = smoothstep(-0.06, 0.12, u.sunDir.y);
                   const ambCol = mix(u.skyShadow, u.skyTop.mul(0.85).add(vec3(0.32, 0.36, 0.42).mul(dayFill)), smoothstep(0.08, 0.85, hFrac));
                   const groundBounce = u.skyHoriz.mul(0.14).mul(float(1.0).sub(smoothstep(0.0, 0.20, hFrac))).mul(sunUp);
@@ -1010,42 +1068,31 @@ export class CachedSkyClouds {
     this.snapU.lightMapOn.value = 0;
     this.snapU.sdfOn.value = 0;
     this.snapCamPos.value.copy(cameraPos);
-    this.uHeapMix.value = this.liveHeapMix;
-    this.uHeapOffset.value.set(this.liveHeapOffsetX, this.liveHeapOffsetZ);
-    this.uHeapRot.value.set(Math.cos(this.liveHeapAngle), Math.sin(this.liveHeapAngle));
-    this.uHeapDayCover.value = this.liveHeapDayCover;
+    const { mix, offset, rot, dayCover } = this.liveHeap;
+    this.snapHeap.mix.value = mix.value;
+    this.snapHeap.offset.value.copy(offset.value);
+    this.snapHeap.rot.value.copy(rot.value);
+    this.snapHeap.dayCover.value = dayCover.value;
     this.uOvercastFast.value = this.liveOvercastFast;
     this.metaTime[idx] = src.time.value;
-    this.metaWind[idx] = src.wind.value;
     this.metaCam[idx].copy(cameraPos);
     this.metaSun[idx].copy(src.sunDir.value);
-    this.metaCov[idx] = src.coverage.value;
-    this.metaType[idx] = src.type.value;
-    this.metaRain[idx] = src.rain.value;
     this.metaNight[idx] = src.night.value;
-    this.metaTower[idx] = src.towering.value;
-    this.metaMidOn[idx] = src.midOn.value;
-    this.metaLowOn[idx] = src.lowOn.value;
-    this.metaHeapMix[idx] = this.liveHeapMix;
-    this.metaHeapKey[idx] = `${this.liveHeapOffsetX.toFixed(0)}:${this.liveHeapOffsetZ.toFixed(0)}:${this.liveHeapAngle.toFixed(2)}:${this.liveHeapDayCover.toFixed(2)}`;
+    this.metaHeapMix[idx] = mix.value;
+    this.metaHeapKey[idx] = `${offset.value.x.toFixed(0)}:${offset.value.y.toFixed(0)}:${rot.value.x.toFixed(2)}:${rot.value.y.toFixed(2)}`;
   }
 
-  /** Detect abrupt jumps (teleport, hour jump, cloud preset swap) that should rebuild instantly instead of crossfading. */
-  private isCut(cameraPos: THREE.Vector3): boolean {
+  /**
+   * Has the sky been put somewhere else since the newest picture was begun: another hour set by hand, another place
+   * far from this one? Weather that comes or goes, another day's heaps and a place reached by road are none: they come
+   * in with the next pictures.
+   */
+  private jumped(cameraPos: THREE.Vector3): boolean {
     const src = this.clouds.uniforms;
-    const c = this.currIdx;
-    const curKey = `${this.liveHeapOffsetX.toFixed(0)}:${this.liveHeapOffsetZ.toFixed(0)}:${this.liveHeapAngle.toFixed(2)}:${this.liveHeapDayCover.toFixed(2)}`;
-    return cameraPos.distanceToSquared(this.metaCam[c]) > 250 * 250
-      || this.metaSun[c].angleTo(src.sunDir.value) > 0.08
-      || Math.abs(this.metaCov[c] - src.coverage.value) > 0.15
-      || Math.abs(this.metaType[c] - src.type.value) > 0.22
-      || Math.abs(this.metaRain[c] - src.rain.value) > 0.25
-      || Math.abs(this.metaNight[c] - src.night.value) > 0.2
-      || Math.abs(this.metaTower[c] - src.towering.value) > 0.25
-      || Math.abs(this.metaHeapMix[c] - this.liveHeapMix) > 0.30
-      || (this.liveHeapMix > 0.5 && this.metaHeapKey[c] !== curKey)
-      || this.metaMidOn[c] !== src.midOn.value
-      || this.metaLowOn[c] !== src.lowOn.value;
+    const newest = this.stripIdx > 0 ? this.buildIdx : this.currIdx;
+    return cameraPos.distanceToSquared(this.metaCam[newest]) > 400 * 400
+      || this.metaSun[newest].angleTo(src.sunDir.value) > 0.2
+      || Math.abs(this.metaNight[newest] - src.night.value) > 0.35;
   }
 
   /** Draw strip `s` into `this.rts[targetIdx]` using Three r186 render-target viewport + scissor. */
@@ -1072,29 +1119,34 @@ export class CachedSkyClouds {
     }
   }
 
-  /** Rebuild the entire sky picture immediately into `curr` (and copy into `prev` by rendering both? No: alias `prev = curr` after full fill). */
+  /** Draw a whole picture at once and show it alone: behind a loading screen, not in play. */
   buildFullNow(renderer: THREE.Renderer, cameraPos: THREE.Vector3): void {
+    for (const _ of this.buildSlowly(renderer, cameraPos)); // eslint-disable-line no-empty
+  }
+
+  /** The same strip by strip, for a sky got ready while something else is on screen: it can wait at each `yield`. */
+  *buildSlowly(renderer: THREE.Renderer, cameraPos: THREE.Vector3): Generator<void, void> {
     const t0 = performance.now();
-    this.captureSnapshot(this.currIdx, cameraPos);
-    for (let s = 0; s < this.stripCount; s++) this.drawStrip(renderer, this.currIdx, s);
-    // Keep `prev` equal to `curr` until the next cycle finishes so blend = 0..1 never crossfades stale clouds.
-    this.metaTime[this.prevIdx] = this.metaTime[this.currIdx];
-    this.metaWind[this.prevIdx] = this.metaWind[this.currIdx];
-    this.metaCam[this.prevIdx].copy(this.metaCam[this.currIdx]);
-    this.metaSun[this.prevIdx].copy(this.metaSun[this.currIdx]);
-    this.metaCov[this.prevIdx] = this.metaCov[this.currIdx];
-    this.metaType[this.prevIdx] = this.metaType[this.currIdx];
-    this.metaRain[this.prevIdx] = this.metaRain[this.currIdx];
-    this.metaNight[this.prevIdx] = this.metaNight[this.currIdx];
-    this.metaTower[this.prevIdx] = this.metaTower[this.currIdx];
-    this.metaMidOn[this.prevIdx] = this.metaMidOn[this.currIdx];
-    this.metaLowOn[this.prevIdx] = this.metaLowOn[this.currIdx];
-    this.metaHeapMix[this.prevIdx] = this.metaHeapMix[this.currIdx];
-    this.metaHeapKey[this.prevIdx] = this.metaHeapKey[this.currIdx];
-    this.texPrevNode.value = this.rts[this.currIdx].texture;
-    this.texCurrNode.value = this.rts[this.currIdx].texture;
+    const { prevIdx, currIdx } = this;
+    this.captureSnapshot(currIdx, cameraPos);
+    for (let s = 0; s < this.stripCount; s++) {
+      if (s) yield;
+      this.drawStrip(renderer, currIdx, s);
+    }
+    // (Shown as both, so that the next picture has nothing older to fade from.)
+    this.metaTime[prevIdx] = this.metaTime[currIdx];
+    this.metaCam[prevIdx].copy(this.metaCam[currIdx]);
+    this.metaSun[prevIdx].copy(this.metaSun[currIdx]);
+    this.metaNight[prevIdx] = this.metaNight[currIdx];
+    this.metaHeapMix[prevIdx] = this.metaHeapMix[currIdx];
+    this.metaHeapKey[prevIdx] = this.metaHeapKey[currIdx];
+    this.texPrevNode.value = this.rts[currIdx].texture;
+    this.texCurrNode.value = this.rts[currIdx].texture;
     this.uBlend.value = 1;
     this.stripIdx = 0;
+    this.strideCounter = 0;
+    this.rush = 0;
+    this.slowFade = 1;
     this.cycleStartMs = performance.now();
     if (!this.initialized) {
       this.initialized = true;
@@ -1103,46 +1155,86 @@ export class CachedSkyClouds {
     this.completedPictures++;
   }
 
-  /** Advance one strip per frame (or rebuild synchronously on first frame / hard cut) and centre the dome on `cameraPos`. */
+  /**
+   * One frame: a strip of the next picture, while the last one fades in, and the dome stays over `cameraPos`. After a
+   * jump a few strips a frame, so that the new sky is there in half a second and no frame carries a whole picture.
+   */
   update(renderer: THREE.Renderer, cameraPos: THREE.Vector3): void {
     this.mesh.position.copy(cameraPos);
-    if (!this.initialized || this.isCut(cameraPos)) {
-      this.lastWasCut = true;
+    this.lastWasCut = !this.initialized;
+    if (!this.initialized) {
       this.buildFullNow(renderer, cameraPos);
       return;
     }
-    this.lastWasCut = false;
-    // Slow strip pacing in closed overcast/storm skies keeps frame rate close to painted sky.
-    if (this.liveUpdateStride > 1) {
-      this.strideCounter = (this.strideCounter + 1) % this.liveUpdateStride;
-      if (this.strideCounter !== 0) {
-        this.uBlend.value = Math.min(1, (this.stripIdx + this.strideCounter / this.liveUpdateStride) / this.stripCount);
-        return;
-      }
-    } else {
-      this.strideCounter = 0;
+    // The picture under way is finished first (what is on screen fades into the one before it), then one of the new
+    // sky, then the one it fades in with.
+    if (this.jumped(cameraPos)) this.rush = Math.max(this.rush, this.stripIdx > 0 ? 3 : 2);
+    const stride = this.rush ? 1 : Math.max(this.liveUpdateStride, this.slowFade);
+    this.strideCounter = (this.strideCounter + 1) % stride;
+    if (this.strideCounter !== 0) {
+      this.uBlend.value = Math.min(1, (this.stripIdx + this.strideCounter / stride) / this.stripCount);
+      return;
     }
     if (this.stripIdx === 0) {
       this.captureSnapshot(this.buildIdx, cameraPos);
       this.cycleStartMs = performance.now();
     }
-    this.drawStrip(renderer, this.buildIdx, this.stripIdx);
-    this.stripIdx++;
-    if (this.stripIdx >= this.stripCount) {
-      // Rotate ring atomically: old `curr` becomes `prev`, finished `build` becomes `curr`, blend resets 1 → 0 (C⁰ continuous!).
-      const oldPrev = this.prevIdx;
-      this.prevIdx = this.currIdx;
-      this.currIdx = this.buildIdx;
-      this.buildIdx = oldPrev;
-      this.texPrevNode.value = this.rts[this.prevIdx].texture;
-      this.texCurrNode.value = this.rts[this.currIdx].texture;
-      this.uBlend.value = 0;
-      this.stripIdx = 0;
-      this.completedPictures++;
-      this.lastCycleSeconds = Math.max(0, (performance.now() - this.cycleStartMs) / 1000);
-    } else {
+    for (let n = this.rush ? RUSH_STRIPS : 1; n > 0 && this.stripIdx < this.stripCount; n--) this.drawStrip(renderer, this.buildIdx, this.stripIdx++);
+    if (this.stripIdx < this.stripCount) {
       this.uBlend.value = this.stripIdx / this.stripCount;
+      return;
     }
+    // The ring turns: what was fully shown is now faded from, the finished picture is faded to, from nothing.
+    const free = this.prevIdx;
+    this.prevIdx = this.currIdx;
+    this.currIdx = this.buildIdx;
+    this.buildIdx = free;
+    this.texPrevNode.value = this.rts[this.prevIdx].texture;
+    this.texCurrNode.value = this.rts[this.currIdx].texture;
+    this.uBlend.value = 0;
+    this.stripIdx = 0;
+    this.completedPictures++;
+    this.lastCycleSeconds = Math.max(0, (performance.now() - this.cycleStartMs) / 1000);
+    if (this.rush) this.rush--;
+    const heapsMoved = this.metaHeapKey[this.prevIdx] !== this.metaHeapKey[this.currIdx] && Math.max(this.metaHeapMix[this.prevIdx], this.metaHeapMix[this.currIdx]) > 0.05;
+    this.slowFade = heapsMoved ? LAYOUT_FADE : 1;
+  }
+
+  /**
+   * The shadows of the clouds on screen, on the ground round `cameraPos`; `light` points toward the light. Once a
+   * frame, after {@link update}: the map is drawn anew every {@link SHADOW_FRAMES}th frame and drifts with the clouds
+   * in between.
+   */
+  updateShadow(renderer: THREE.Renderer, cameraPos: THREE.Vector3, light: THREE.Vector3): void {
+    const { time } = this.getDisplayedState();
+    const speed = (this.clouds.uniforms.wind.value as number) * 16 + 5;
+    const at = this.shadowDrawnAt.value as THREE.Vector2;
+    const near = SHADOW_SPAN * 0.06;
+    const stale = !(Math.abs(time - this.shadowTime) * speed < near) || Math.abs(cameraPos.x - at.x) > near || Math.abs(cameraPos.z - at.y) > near;
+    if (stale || ++this.shadowAge >= SHADOW_FRAMES) {
+      this.shadowAge = 0;
+      copyCloudUniforms(this.shadowU, this.clouds.uniforms);
+      this.shadowU.time.value = this.shadowTime = time;
+      this.shadowU.lightMapOn.value = 0;
+      this.shadowU.sdfOn.value = 0;
+      this.shadowLight.value.copy(light).normalize();
+      at.set(cameraPos.x, cameraPos.z);
+      savedState = THREE.RendererUtils.resetRendererState(renderer, savedState);
+      try {
+        renderer.autoClear = false;
+        stripQuad.material = this.shadowMat;
+        renderer.setRenderTarget(this.shadowRt);
+        stripQuad.render(renderer);
+      } finally {
+        THREE.RendererUtils.restoreRendererState(renderer, savedState);
+      }
+    }
+    this.shadowCentre.copy(CLOUD_WIND_DIR).multiplyScalar((time - this.shadowTime) * speed).add(at);
+  }
+
+  /** The shadow map: red is the share of the light let through, over `span` metres each way round `centre` (x, z). */
+  getShadowMap(): { texture: THREE.Texture; centre: THREE.Vector2; span: number } {
+    return { texture: this.shadowRt.texture, centre: this.shadowCentre, span: SHADOW_SPAN };
   }
 
   /** Render one explicit strip `s` into `buildIdx` (diagnostics / per-strip GPU timing only). */
@@ -1180,6 +1272,8 @@ export class CachedSkyClouds {
     this.mesh.geometry.dispose();
     this.displayMat.dispose();
     this.stripMat.dispose();
+    this.shadowMat.dispose();
+    this.shadowRt.dispose();
     this.heapTex?.dispose();
     for (const rt of this.rts) rt.dispose();
   }

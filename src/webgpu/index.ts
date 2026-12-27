@@ -46,7 +46,7 @@ export * from './post/vrs';
 // ---- Sky: physical atmosphere, volumetric clouds, froxel fog, sky lighting
 export * from './sky/atmosphere';
 export { applyRainbow, RainbowChance, rainbowSunFactor, type RainbowChanceOptions, type RainbowStepInput } from './sky/rainbow';
-// (By name: `sky/cachedSkyClouds.ts` shares more of that file than is promised to anyone.)
+// (By name: the panorama of clouds shares more of that file than is promised to anyone.)
 export {
   buildCloudSystem, CLOUD_BASE, CLOUD_PRESETS, CLOUD_QUALITY_CLASSIC, CLOUD_QUALITY_DEFAULT, CLOUD_SKY_DEPTH, CLOUD_TOP, CLOUD_TYPES,
   compositeCloudLayers, SKY_PROBE_RES, SKY_PROBE_SPACING, VolumetricCloudsNode,

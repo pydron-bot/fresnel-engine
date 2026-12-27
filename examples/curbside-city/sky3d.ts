@@ -8,9 +8,8 @@
  *  - Composites the triple-buffered `1024×256` `RGBA16F` strip-renewed sky panorama inline inside `islandSky`
  *    (zero double sky, zero extra full-screen dome draw, preserving stars/moon/aurora/ridges/skyline/haze order).
  *  - Shares the exact same panorama texture pair with `StormSea`, car clear-coat/glass (`carFinish`), and wet-street
- *    puddles (`puddles.ts`), and syncs `CloudSystem.shadowRT` to `getDisplayedState().time` so ground shadows fit the
- *    displayed blended 3D clouds even when the clock runs fast.
- *  - Skips strip & shadow updates completely when `islandSky.mesh.visible === false` (overhead view = 0 ms).
+ *    puddles (`puddles.ts`); the shadows on the ground and what the sun's glare shines through are the same clouds.
+ *  - From above, where no sky is seen but in reflections, a strip is drawn every {@link OVERHEAD_STRIDE}th frame.
  */
 import * as THREE from 'three/webgpu';
 import * as TSL from 'three/tsl';
@@ -31,7 +30,10 @@ const { abs, asin, atan, clamp, float, max, mix, normalize, select, smoothstep, 
 
 const HALF_PI = Math.PI * 0.5;
 const TWO_PI = Math.PI * 2;
-const SHADOW_SPAN = 900.0;
+/** Frames a strip in the view from above: the sky is only in the cars, the puddles and the sea. */
+const OVERHEAD_STRIDE = 8;
+/** What is left of a surface's colour deep in a cloud's shadow (the painted clouds' shadows: 0.7). */
+const SHADE = 0.66;
 const PANORAMA_W = 1536;
 const PANORAMA_H = 384;
 const PANORAMA_WARP_K = 2.3;
@@ -54,9 +56,9 @@ export function isSky3dEligible(isWebGPU: boolean, tier: QualityTier): boolean {
   return isWebGPU && (tier === 'high' || tier === 'ultra');
 }
 
-/** Optional `painted-rich` cloud shading on WebGL 2 desktop tiers (enabled by default; `?richClouds=0` restores legacy painted). */
+/** `painted-rich` cloud shading on WebGL 2 desktop tiers, for comparison: only with `?richClouds=1`. */
 export function wantsRichPaintedClouds(isWebGPU: boolean, tier: QualityTier, param: string | null): boolean {
-  return !isWebGPU && (tier === 'high' || tier === 'ultra') && param !== '0';
+  return !isWebGPU && (tier === 'high' || tier === 'ultra') && param === '1';
 }
 
 export interface CurbsideCloudInput {
@@ -79,8 +81,11 @@ export interface MappedCloudState {
   depth: number;
   towering: number;
   heapMix: number;
+  /** Of the day's heaps, how many are there: far from a town's light they thin out at night, for the stars. */
+  heapShare: number;
   rain: number;
-  wind: number;
+  /** How fast the clouds go over, m/s. */
+  drift: number;
   mid: {
     coverage: number;
     altitude: number;
@@ -144,11 +149,7 @@ export function mapCurbsideCloudState(input: CurbsideCloudInput): MappedCloudSta
 
   // Clear skies use discrete cumulus heaps (`heapMix = 1`) separated by wide blue lanes — never thinned-out wisps.
   // Rain, snow and storm fronts smoothly fade `heapMix → 0` into the continuous overcast continent weather map.
-  const isLowKey = input.mapId === 'lowkey';
-  const isSterling = input.mapId === 'sterling';
-  const fairDayCov = isLowKey
-    ? Math.min(0.27, basePreset.cloudCoverage * 0.50)
-    : Math.min(0.34, basePreset.cloudCoverage * 0.56);
+  const fairDayCov = Math.min(0.34, basePreset.cloudCoverage * 0.56);
   const fairCov = hasAurora
     ? lerp(fairDayCov, 0.205, night)
     : fairDayCov * (1 - 0.12 * night);
@@ -158,7 +159,7 @@ export function mapCurbsideCloudState(input: CurbsideCloudInput): MappedCloudSta
   const coverage = lerp(baseCov, overcastCov, wetOvercast);
   const heapMix = lerp(hasAurora ? lerp(1, 0.35, night) : 1, 0, wetOvercast);
 
-  const fairType = isSterling ? 0.68 : Math.max(0.76, basePreset.cloudType);
+  const fairType = Math.max(0.76, basePreset.cloudType);
   const baseType = lerp(fairType, warmPreset.cloudType, sunset * (1 - night * 0.6));
   const weatherType = snowiness > storminess ? lerp(0.24, 0.16, snowiness) : lerp(0.72, 0.96, storminess);
   const type = lerp(baseType, weatherType, wetOvercast);
@@ -180,12 +181,12 @@ export function mapCurbsideCloudState(input: CurbsideCloudInput): MappedCloudSta
     wetOvercast,
   );
   const altitude = lerp(
-    lerp(isSterling ? 1620 : 1680, 1580, sunset),
+    lerp(1680, 1580, sunset),
     snowiness > storminess ? 980 : 1080,
     wetOvercast,
   );
   // Real fair-weather cumulus towers (~1460–1600 m deep over broad flat bases; distant heroes ~20–32% width, overhead < 25%).
-  const depth = lerp(isSterling ? 1460 : 1600, snowiness > storminess ? 1650 : 3200, wetOvercast);
+  const depth = lerp(1600, snowiness > storminess ? 1650 : 3200, wetOvercast);
   const towering = smooth01((Math.max(storm, rain) - 0.35) / 0.55) * (1 - snowiness * 0.85);
 
   const midCov = lerp(
@@ -208,8 +209,9 @@ export function mapCurbsideCloudState(input: CurbsideCloudInput): MappedCloudSta
     depth,
     towering,
     heapMix,
+    heapShare: skySpec.dark ? 1 - 0.6 * night : 1,
     rain: Math.max(rain, storm * 0.4, snow * 0.55),
-    wind: 0.55 + Math.max(rain, storm) * 0.85 + snow * 0.25,
+    drift: 13.8 + Math.max(rain, storm) * 13.6 + snow * 4,
     mid: {
       coverage: midCov,
       altitude: snowiness > storminess ? 2800 : 3500,
@@ -260,12 +262,22 @@ interface Sky3dSlot {
   uOn: N;
   shadowTexNode: N;
   uShadowCenter: N;
+  uShadowSpan: N;
   uShadowOn: N;
   emptyPano: THREE.DataTexture;
   emptyShadow: THREE.DataTexture;
+  /** The places being played or got ready that draw with it. The last one to go lets go of its memory. */
+  users: Set<CurbsideSky3d>;
+  /** Which day it is, and the hour it was: they go over to the next town. */
+  day: number;
+  prevHour: number;
   sampleCloud: (dir: N) => N;
+  /** The same for a mirror: one look at each picture instead of five. */
+  sampleMirrored: (dir: N) => N;
   sampleShadow: (xz: N) => N;
 }
+
+const queryParam = (name: string): string | null => (typeof location === 'undefined' ? null : new URLSearchParams(location.search).get(name));
 
 const SLOTS = new WeakMap<THREE.Renderer, Sky3dSlot>();
 
@@ -281,6 +293,7 @@ function getOrCreateSlot(renderer: THREE.Renderer): Sky3dSlot {
   const uOn = uniform(0);
   const shadowTexNode = texture(emptyShadow) as N;
   const uShadowCenter = uniform(new THREE.Vector2());
+  const uShadowSpan = uniform(1);
   const uShadowOn = uniform(0);
 
   const k = float(PANORAMA_WARP_K);
@@ -303,7 +316,8 @@ function getOrCreateSlot(renderer: THREE.Renderer): Sky3dSlot {
     return c0.mul(0.44).add(c1.add(c2).add(c3).add(c4).mul(0.14));
   };
 
-  const sampleCloud = (dir: N): N => {
+  const sampleOnce = (texNode: N, uv: N): N => texNode.sample(uv).level(float(0));
+  const sampler = (look: (texNode: N, uv: N) => N) => (dir: N): N => {
     const d = normalize(dir).toVar();
     const el = asin(clamp(d.y, 0, 1)).toVar();
     const uNorm = el.mul(invHalfPi);
@@ -311,8 +325,8 @@ function getOrCreateSlot(renderer: THREE.Renderer): Sky3dSlot {
     const v = vRaw.mul(vScale).add(vBias);
     const uCoord = atan(d.x, select(abs(d.x).add(abs(d.z)).lessThan(1e-5), float(-1), d.z.negate())).mul(invTwoPi).add(0.5);
     const uv = vec2(uCoord, v);
-    const p0: N = sampleRing(texPrevNode, uv);
-    const p1: N = sampleRing(texCurrNode, uv);
+    const p0: N = look(texPrevNode, uv);
+    const p1: N = look(texCurrNode, uv);
     const blended: N = mix(p0, p1, uBlend).toVar();
     // Soft HDR knee keeps backlit silver-lining rims luminous without clipping into blocky bloom squares.
     const pk: N = max(blended.r, max(blended.g, blended.b));
@@ -321,11 +335,11 @@ function getOrCreateSlot(renderer: THREE.Renderer): Sky3dSlot {
   };
 
   const sampleShadow = (xz: N): N => {
-    const suv = xz.sub(uShadowCenter).div(SHADOW_SPAN).add(0.5).toVar();
+    const suv = xz.sub(uShadowCenter).div(uShadowSpan).add(0.5).toVar();
     const edge = max(abs(suv.x.sub(0.5)), abs(suv.y.sub(0.5)));
     const inside = float(1).sub(smoothstep(0.45, 0.50, edge)).mul(uShadowOn);
     const tr = shadowTexNode.sample(clamp(suv, 0, 1)).level(float(0)).r;
-    return vec2(tr, inside);
+    return vec2(mix(float(SHADE), float(1), tr), inside);
   };
 
   const slot: Sky3dSlot = {
@@ -338,10 +352,15 @@ function getOrCreateSlot(renderer: THREE.Renderer): Sky3dSlot {
     uOn,
     shadowTexNode,
     uShadowCenter,
+    uShadowSpan,
     uShadowOn,
     emptyPano,
     emptyShadow,
-    sampleCloud,
+    users: new Set(),
+    day: Number(queryParam('day')) || 0,
+    prevHour: -1,
+    sampleCloud: sampler(sampleRing),
+    sampleMirrored: sampler(sampleOnce),
     sampleShadow,
   };
   SLOTS.set(renderer, slot);
@@ -353,8 +372,18 @@ export function shiftSky3dOrigin(renderer: THREE.Renderer, dx: number, dz: numbe
   const slot = SLOTS.get(renderer);
   if (!slot?.cached) return;
   slot.cached.shiftOrigin(dx, dz);
-  slot.uShadowCenter.value.x += dx;
-  slot.uShadowCenter.value.y += dz;
+}
+
+/** `user` draws with it no more. When nobody does, its memory is let go. */
+function leaveSlot(slot: Sky3dSlot, user: CurbsideSky3d): void {
+  slot.users.delete(user);
+  if (slot.owner === user) slot.owner = null;
+  if (slot.users.size || !slot.cached) return;
+  slot.texPrevNode.value = slot.texCurrNode.value = slot.emptyPano;
+  slot.shadowTexNode.value = slot.emptyShadow;
+  slot.uOn.value = slot.uShadowOn.value = 0;
+  slot.cached.dispose();
+  slot.cached = null;
 }
 
 export interface Sky3dStats {
@@ -387,7 +416,8 @@ export interface Sky3dUpdateArgs {
   snow: number;
   mode: CurbsideWeatherMode;
   cityGlow: number;
-  simTime: number;
+  /** Toward the light that throws the shadows. */
+  light: ArrayLike<number>;
   dt: number;
   paused: boolean;
 }
@@ -409,6 +439,7 @@ const snowTopDay = new THREE.Color(0.66, 0.74, 0.86);
 const snowShadowDay = new THREE.Color(0.40, 0.48, 0.60);
 const snowSunDay = new THREE.Color(0.78, 0.85, 0.96);
 const stormColTmp = new THREE.Color();
+const lightTmp = new THREE.Vector3();
 
 /** Per-session controller wrapping the page-owned `CachedSkyClouds` slot. */
 export class CurbsideSky3d {
@@ -419,12 +450,12 @@ export class CurbsideSky3d {
   private loaded = false;
   private loadMs = 0;
   private lastMapping: MappedCloudState | null = null;
-  private shadowTexBound: THREE.Texture | null = null;
   private cloudTime = 0;
   private cloudClockInit = false;
-  private dayIndex = typeof location !== 'undefined' ? (Number(new URLSearchParams(location.search).get('day')) || 0) : 0;
-  private prevHour = -1;
-  private stormShadowFrame = 0;
+  /** `?cloudCover=`: how many heaps there are, whatever day it is. */
+  private readonly coverParam = queryParam('cloudCover');
+  /** What the town's own cloud system had on before the 3D clouds took it over. */
+  private had: { lightMap: boolean; skyProbes?: boolean } | null = null;
 
   constructor(
     private readonly renderer: THREE.Renderer,
@@ -439,16 +470,27 @@ export class CurbsideSky3d {
       // Install additive surface hooks BEFORE Curbside builds paving/ground/building materials so
       // `phone`, `low`, `medium`, and WebGL 2 stay 100% pixel-for-pixel untouched!
       setCloudShadow3dHook(this.slot.sampleShadow);
-      setPuddleSkyHook(this.slot.sampleCloud);
+      setPuddleSkyHook(this.slot.sampleMirrored);
     } else {
       setCloudShadow3dHook(null);
       setPuddleSkyHook(null);
     }
   }
 
-  /** Sampler passed into `islandSky`, `CurbsideSea`, and `carFinish` on eligible WebGPU desktop sessions only. */
+  /** Sampler passed into `islandSky` on eligible WebGPU desktop sessions only. */
   get cloudSample(): ((dir: N) => N) | null {
     return this.eligibleAtBoot ? this.slot.sampleCloud : null;
+  }
+
+  /** The same for what mirrors the sky: the sea and the cars' paint and glass. */
+  get mirroredClouds(): ((dir: N) => N) | null {
+    return this.eligibleAtBoot ? this.slot.sampleMirrored : null;
+  }
+
+  /** What the clouds let through toward `to`, 0 … 1, for the sun's glare; `painted`: what the painted ones do, while those are drawn. */
+  get letThrough(): ((to: N, painted: N) => N) | null {
+    const { uOn, sampleMirrored } = this.slot;
+    return this.eligibleAtBoot ? (to, painted) => mix(painted, sampleMirrored(to).a, uOn) : null;
   }
 
   /** Active flag exposed to HUD/diagnostics. */
@@ -459,20 +501,21 @@ export class CurbsideSky3d {
   /** Promote a standby `NextPlace` session to live ownership after `takeOver`. */
   activate(sky: GameSky, islandSky: IslandSky): void {
     this.isStandby = false;
-    if (!this.active) return;
-    this.slot.owner = this;
-    const cs = sky.cloudSystem;
-    if (cs && this.slot.cached) {
-      this.slot.cached.setCloudSource(cs);
-      cs.quality.lightMap = false;
-      cs.quality.skyProbes = false;
-      sky.externalClouds = true;
-      sky.skipCloudUpdate = true;
-      this.shadowTexBound = cs.shadowTexture;
-      this.slot.shadowTexNode.value = cs.shadowTexture;
-      this.syncSlotTextures();
-    }
+    const { slot } = this;
+    if (!this.active || !slot.cached || !sky.cloudSystem) return;
+    slot.owner = this;
+    slot.cached.setCloudSource(sky.cloudSystem);
+    this.syncSlotTextures();
+    slot.uOn.value = 1;
     islandSky.setCloud3dActive?.(true);
+  }
+
+  /** The town's own cloud system only keeps the uniforms from here on: the pictures are drawn from them. */
+  private takeClouds(sky: GameSky): void {
+    const { quality } = sky.cloudSystem!;
+    this.had ??= { lightMap: quality.lightMap, skyProbes: quality.skyProbes };
+    quality.lightMap = quality.skyProbes = false;
+    sky.externalClouds = sky.skipCloudUpdate = true;
   }
 
   /** Lazily load `cachedSkyClouds`, compile, and render the initial sky BEFORE `pipeline.prewarm()` and `#cs-loader.done`. */
@@ -489,6 +532,9 @@ export class CurbsideSky3d {
     snow: number,
     mode: CurbsideWeatherMode,
     cityGlow: number,
+    light: ArrayLike<number>,
+    /** Between two pieces of work, for a town got ready while another is played. */
+    breathe: () => Promise<void>,
   ): Promise<void> {
     if (!isSky3dEligible(this.isWebGPU, tier)) {
       this.deactivate(sky, islandSky);
@@ -503,83 +549,69 @@ export class CurbsideSky3d {
     const cs = sky.cloudSystem;
     if (!cs) return;
 
-    cs.quality.lightMap = false;
-    cs.quality.skyProbes = false;
-    sky.externalClouds = true;
-    sky.skipCloudUpdate = true;
-
-    if (this.isStandby) {
-      // Standby place during a road crossing shares the live session's already-rendered panorama textures read-only.
-      this.active = true;
-      this.loaded = !!this.slot.cached;
-      this.slot.uOn.value = this.loaded ? 1 : 0;
-      this.syncSlotTextures();
-      islandSky.setCloud3dActive?.(this.loaded);
-      return;
-    }
-
-    const t0 = performance.now();
-    if (!this.slot.cached) {
-      const mod = await import('../../src/webgpu/sky/cachedSkyClouds');
-      this.slot.cached = new mod.CachedSkyClouds(cs, SKY3D_CONFIG);
+    this.takeClouds(sky);
+    const { slot } = this;
+    slot.users.add(this);
+    // (A town got ready while another is played draws with that one's pictures: they are drawn already.)
+    if (!this.isStandby || !slot.cached) {
+      const t0 = performance.now();
+      if (!slot.cached) {
+        const { CachedSkyClouds: Clouds } = await import('../../src/webgpu/sky/cachedSkyClouds');
+        slot.cached ??= new Clouds(cs, SKY3D_CONFIG);
+      }
+      const { cached } = slot;
+      cached.setCloudSource(cs);
       this.loadMs = performance.now() - t0;
-    } else {
-      this.slot.cached.setCloudSource(cs);
-      this.loadMs = 0;
+      this.syncCloudUniforms(camera, sky, fog, stormSky, mapId, hour, rain, snow, mode, cityGlow, 0, false);
+      if (!cached.completedPictures) {
+        if (this.isStandby) for (const _ of cached.buildSlowly(this.renderer, camera.position)) await breathe();
+        else cached.buildFullNow(this.renderer, camera.position);
+      }
+      // (At night too: or its shader would be made in play, at dawn.)
+      cached.updateShadow(this.renderer, camera.position, lightTmp.fromArray(light));
+      if (!this.isStandby) slot.owner = this;
+      this.syncSlotTextures();
+      slot.uOn.value = 1;
+      slot.uShadowOn.value = sky.night < 0.98 ? 1 : 0;
     }
-    this.slot.owner = this;
     this.loaded = true;
     this.active = true;
-
-    this.shadowTexBound = cs.shadowTexture;
-    this.slot.shadowTexNode.value = cs.shadowTexture;
-    this.syncCloudUniforms(camera, sky, fog, stormSky, mapId, hour, rain, snow, mode, cityGlow, 0, true);
-    if (!this.slot.cached.completedPictures) {
-      this.slot.cached.buildFullNow(this.renderer, camera.position);
-    }
-    this.syncSlotTextures();
-    this.slot.uOn.value = 1;
-    this.slot.uShadowOn.value = sky.night < 0.98 ? 1 : 0;
     islandSky.setCloud3dActive?.(true);
   }
 
   /** Disable 3D clouds cleanly (e.g. Settings switch `high -> phone`), leaving painted clouds active with no black sky. */
   deactivate(sky: GameSky, islandSky: IslandSky): void {
-    this.active = false;
+    this.active = this.loaded = false;
     this.pausedByOverhead = false;
-    if (!this.isStandby) {
-      this.slot.uOn.value = 0;
-      this.slot.uShadowOn.value = 0;
-    }
-    sky.externalClouds = false;
-    sky.skipCloudUpdate = false;
+    this.giveBack(sky);
+    if (!this.isStandby) this.slot.uOn.value = this.slot.uShadowOn.value = 0;
+    leaveSlot(this.slot, this);
     islandSky.setCloud3dActive?.(false);
   }
 
-  /** Per-frame update: skips ALL work when the sky dome is hidden (overhead view = 0.00 ms). */
+  private giveBack(sky: GameSky): void {
+    sky.externalClouds = sky.skipCloudUpdate = false;
+    if (this.had && sky.cloudSystem) Object.assign(sky.cloudSystem.quality, this.had);
+    this.had = null;
+  }
+
+  /** Once a frame: the next piece of the sky, and the shadows on the ground. */
   update(args: Sky3dUpdateArgs): void {
     if (!this.active || this.isStandby || this.slot.owner !== this) return;
-    const cached = this.slot.cached;
-    const cs = args.sky.cloudSystem;
-    if (!cached || !cs) return;
-
-    // From above (where no sky is seen), pause strip and shadow renewals completely (0.00 ms cost).
-    if (!args.islandSky.mesh.visible) {
-      this.pausedByOverhead = true;
-      return;
-    }
-    this.pausedByOverhead = false;
+    const { cached } = this.slot;
+    if (!cached || !args.sky.cloudSystem) return;
+    this.pausedByOverhead = !args.islandSky.mesh.visible;
 
     const dt = args.paused ? 0 : Math.min(args.dt, 0.25);
     this.syncCloudUniforms(
-      args.camera, args.sky, args.fog, args.stormSky, args.mapId, args.hour, args.rain, args.snow, args.mode, args.cityGlow, dt, false,
+      args.camera, args.sky, args.fog, args.stormSky, args.mapId, args.hour, args.rain, args.snow, args.mode, args.cityGlow, dt, this.pausedByOverhead,
     );
-    // Keep lightning instantaneous in `islandSky` instead of baking transient flashes into panorama strips.
-    cs.uniforms.lightning.value.w = 0;
     cached.update(this.renderer, args.camera.position);
+    const lit = args.sky.night < 0.98;
+    if (lit) cached.updateShadow(this.renderer, args.camera.position, lightTmp.fromArray(args.light));
     this.syncSlotTextures();
     this.slot.uOn.value = 1;
-    this.slot.uShadowOn.value = args.sky.night < 0.98 ? 1 : 0;
+    this.slot.uShadowOn.value = lit ? 1 : 0;
   }
 
   private syncCloudUniforms(
@@ -594,40 +626,35 @@ export class CurbsideSky3d {
     mode: CurbsideWeatherMode,
     cityGlow: number,
     dt: number,
-    forceShadow: boolean,
+    fromAbove: boolean,
   ): void {
     const cs = sky.cloudSystem!;
     const cached = this.slot.cached!;
     const mapped = mapCurbsideCloudState({ mapId, hour, night: sky.night, rain, snow, stormCloud: stormSky.cloud, mode });
     this.lastMapping = mapped;
 
+    // The clouds' own clock runs with the wind, at a wind of 1 for the shader: turning up the wind in there would move
+    // everything that has drifted by since the start, all at once.
     if (!this.cloudClockInit) {
       this.cloudClockInit = true;
-      const prevTime = cached.completedPictures > 0 ? cached.getDisplayedState().time : 0;
-      this.cloudTime = prevTime;
-    } else {
-      this.cloudTime += dt;
-    }
-    const disp = cached.completedPictures > 0 ? cached.getDisplayedState() : null;
-    const shadowTime = disp && !forceShadow ? disp.time : this.cloudTime;
-    const needShadows = sky.night < 0.98 && (mapped.heapMix > 0.25 || ((this.stormShadowFrame++ & 3) === 0));
+      this.cloudTime = cached.completedPictures > 0 ? cached.getDisplayedState().time : 0;
+    } else this.cloudTime += dt * (mapped.drift / 21);
     const closedStorm = mapped.heapMix < 0.20 && mapped.rain > 0.45;
-    cached.setStormPacing(closedStorm ? 4 : 1, closedStorm);
-    if (this.prevHour >= 0 && this.prevHour > 20 && hour < 4) this.dayIndex++;
-    this.prevHour = hour;
-    const xform = cloudHeapTransformFor(mapId, this.dayIndex);
+    cached.setPacing(Math.max(closedStorm ? 4 : 1, fromAbove ? OVERHEAD_STRIDE : 1), closedStorm);
+    const { slot } = this;
+    if (slot.prevHour > 20 && hour < 4) slot.day++;
+    slot.prevHour = hour;
+    const xform = cloudHeapTransformFor(mapId, slot.day);
     cached.setHeapTransform(xform.offsetX, xform.offsetZ, xform.angleRad);
-    const dayParam = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('cloudCover') : null;
-    cached.setHeapDayCover(dayParam !== null ? Number(dayParam) : xform.dayCover);
+    cached.setHeapDayCover(this.coverParam !== null ? Number(this.coverParam) : xform.dayCover * mapped.heapShare);
+    cached.setHeapMix(mapped.heapMix);
 
-    // 1. Update `shadowRT` at the DISPLAYED blended cloud time (zero lightMap/skyProbes wasted work).
-    cs.quality.lightMap = false;
-    cs.quality.skyProbes = false;
+    // 1. The town's cloud system takes the weather into its uniforms. It draws nothing of its own.
     cs.update(
       this.renderer as THREE.WebGPURenderer,
       camera,
-      shadowTime,
-      mapped.wind,
+      this.cloudTime,
+      1,
       mapped.rain,
       sky.sunDir,
       sky.sunColor,
@@ -645,19 +672,11 @@ export class CurbsideSky3d {
         mid: mapped.mid,
         phase: 'Horizon (Nubis)',
         noise: 'Alligator (Nubis³)',
-        shadows: needShadows,
+        shadows: false,
       },
     );
-    // 2. Drive the panorama strip's own clock and discrete fair-weather heap blend.
-    cs.uniforms.time.value = this.cloudTime;
-    cached.setHeapMix(mapped.heapMix);
-    this.slot.uShadowCenter.value.copy(cs.uniforms.shadowCenter.value);
-    if (this.shadowTexBound !== cs.shadowTexture) {
-      this.shadowTexBound = cs.shadowTexture;
-      this.slot.shadowTexNode.value = cs.shadowTexture;
-    }
 
-    // 3. Harmonize cloud lighting palette with Curbside's own keyframe sky, fog, cityGlow (blackout), snow, and storm.
+    // 2. Harmonize cloud lighting palette with Curbside's own keyframe sky, fog, cityGlow (blackout), snow, and storm.
     const night = clamp01(sky.night);
     const stormAmt = smooth01(Math.max(stormSky.cloud, rain * 0.85));
     const snowAmt = smooth01(snow * 1.15);
@@ -714,6 +733,7 @@ export class CurbsideSky3d {
     cs.uniforms.skyHoriz.value.copy(skyHorizTmp);
     cs.uniforms.sunCol.value.copy(sunTmp);
     cs.uniforms.cirrusCol.value.copy(cirrusTmp);
+    // Lightning is drawn at once in `islandSky`, not baked into the strips.
     cs.uniforms.lightning.value.w = 0;
   }
 
@@ -724,6 +744,10 @@ export class CurbsideSky3d {
     this.slot.texPrevNode.value = p.prev;
     this.slot.texCurrNode.value = p.curr;
     this.slot.uBlend.value = p.blend;
+    const shadow = cached.getShadowMap();
+    this.slot.shadowTexNode.value = shadow.texture;
+    this.slot.uShadowCenter.value.copy(shadow.centre);
+    this.slot.uShadowSpan.value = shadow.span;
   }
 
   stats(): Sky3dStats {
@@ -746,17 +770,10 @@ export class CurbsideSky3d {
     };
   }
 
-  /** Detach this session; only clears ownership if this session currently owns the page slot. */
+  /** Detach this session: the clouds stay for the one that took over, and go with the last one. */
   dispose(sky?: GameSky): void {
-    if (sky) {
-      sky.externalClouds = false;
-      sky.skipCloudUpdate = false;
-    }
-    if (this.slot.owner === this) {
-      this.slot.owner = null;
-      this.slot.uOn.value = 0;
-      this.slot.uShadowOn.value = 0;
-    }
+    if (sky) this.giveBack(sky);
+    leaveSlot(this.slot, this);
     this.active = false;
   }
 }
