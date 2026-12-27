@@ -1,0 +1,141 @@
+import { readFileSync, writeFileSync } from 'node:fs';
+import { isDeepStrictEqual as same } from 'node:util';
+const R = '/home/runner/work/fresnel-engine/fresnel-engine/';
+const { preview } = await import(R + 'node_modules/vite/dist/node/index.js');
+const { launchGpuBrowser } = await import(R + 'scripts/headless-gpu.mjs');
+const server = await preview({ preview: { host: '127.0.0.1', port: 0 } });
+const base = server.resolvedUrls.local[0];
+const browser = await launchGpuBrowser();
+let bad = 0;
+const ok = (what, v, more = '') => { if (!v) bad++; console.log(v ? 'ok  ' : 'BAD ', what, more); };
+const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, acceptDownloads: true });
+const page = await ctx.newPage();
+page.on('pageerror', (e) => ok('page error', false, e.message));
+let said = [], answer = true;
+page.on('dialog', (d) => { said.push(d.message()); return answer ? d.accept() : d.dismiss(); });
+const shipped = async (id) => (await page.request.get(base + 'assets/curbside/maps/' + id + '.json')).text();
+const known = JSON.parse(readFileSync(R + 'examples/curbside-city/districtPlanting.json', 'utf8'));
+const save = async (press) => { const [f] = await Promise.all([page.waitForEvent('download', { timeout: 20000 }), press()]); return { name: f.suggestedFilename(), text: readFileSync(await f.path(), 'utf8') }; };
+const exp = () => save(() => page.tap('#export'));
+const status = () => page.locator('#status').innerText();
+const open = async (id) => { await page.goto(base + 'studio/curbside.html?map=' + id); await page.waitForFunction(() => document.querySelector('#catalog button') && !document.querySelector('main').inert); };
+const insp = page.locator('#inspector').first();
+const pic = async (n, p = page) => writeFileSync('/tmp/scratch/pic-' + n + '.txt', (await p.screenshot({ type: 'jpeg', quality: 60 })).toString('base64').match(/.{1,1500}/g).join('\n') + '\n');
+const step = async (name, f) => { try { await f(); } catch (e) { ok(name, false, String(e).slice(0, 400)); } };
+const files = {};
+
+for (const id of ['city', 'lowkey', 'northridge', 'testlake', 'sterling', 'northpass', 'palmera']) await step('unedited ' + id, async () => {
+  await open(id);
+  const f = await exp(), was = await shipped(id);
+  const { planting, ...rest } = JSON.parse(f.text);
+  ok('unedited ' + id, same(rest, JSON.parse(was)) && same(planting ?? [], known[id] ?? []) && f.name === id + '.json', `same bytes ${f.text === was}, plants ${planting?.length ?? 'none'}`);
+});
+
+const inspectorText = () => page.evaluate(() => document.querySelector('.row')?.closest('section,div,aside')?.innerText ?? '');
+const field = async (label, v) => { const l = page.getByLabel(label, { exact: true }); await l.fill(String(v)); await l.dispatchEvent('change'); };
+const btn = (n) => page.getByRole('button', { name: n, exact: true });
+const draft = (id) => page.evaluate((k) => JSON.parse(localStorage.getItem('studio:curbside:1:' + k)), id);
+await step('city edits', async () => {
+  await open('city');
+  const S = JSON.parse(await shipped('city'));
+  await page.fill('#search', 'palm');
+  await page.locator('#catalog button').filter({ hasText: /^Palm\s*\d+/ }).first().tap();
+  await btn('‹').tap(); // the last palm: one of the street plants
+  await field('East · m', 0); await field('South · m', -78);
+  let d = await draft('city');
+  const moved = d.props.find((p) => p.x === 0 && p.z === -78);
+  ok('the last palm is a street plant and was moved', moved?.planted === true, JSON.stringify(moved));
+  await btn('‹').tap(); await btn('Remove').tap();
+  d = await draft('city');
+  ok('one removed', d.props.length === S.props.length + 131);
+  await page.fill('#search', 'palm');
+  await page.locator('#assets').tap();
+  await page.locator('#catalog button').filter({ hasText: /^Palm\s*\d+/ }).first().tap(); await btn('‹').tap(); await btn('‹').tap(); await btn('Duplicate').tap();
+  await page.tap('#undo'); await page.tap('#undo'); await page.tap('#undo');
+  ok('undone', (await draft('city')).props.length === S.props.length + 132);
+  await page.tap('#redo'); await page.tap('#redo'); await page.tap('#redo');
+  ok('redone', (await draft('city')).props.length === S.props.length + 132);
+  await page.tap('#fit');
+  const box = await page.locator('#map').boundingBox();
+  await page.tap('#spawn'); await page.touchscreen.tap(box.x + box.width * 0.5, box.y + box.height * 0.45);
+  await pic('studio-city');
+  said = [];
+  files.f1 = await exp();
+  const m = JSON.parse(files.f1.text);
+  console.log('start', JSON.stringify(m.places.spawn), 'planting', m.planting.length, 'asked', said.length, 'status', await status());
+  ok('props of the edited City as shipped', same(m.props, S.props));
+  ok('no marks in the file', !/"planted"|plantingUnsure/.test(files.f1.text));
+  ok('moved, removed and copied are in planting', m.planting.length === 132 && m.planting.some((p) => p.x === 0 && p.z === -78));
+  await page.reload(); await page.waitForFunction(() => document.querySelector('#catalog button') && !document.querySelector('main').inert);
+  ok('after a reload', (await status()) === 'Local draft restored' && (await exp()).text === files.f1.text);
+});
+await step('import', async () => {
+  answer = true; said = [];
+  await page.setInputFiles('#file', { name: 'city.json', mimeType: 'application/json', buffer: Buffer.from(files.f1.text) });
+  await page.waitForURL('**map=import');
+  ok('imported and exported again', (await exp()).text === files.f1.text, said.join('|'));
+  const plants = await page.locator('#counts').innerText();
+  console.log('counts', plants);
+});
+await step('home', async () => {
+  await page.goto(base + 'studio/home.html');
+  await page.locator('#curbside-projects button').first().waitFor();
+  const n = await page.locator('#curbside-projects button').count();
+  for (let i = 0; i < n; i++) { const f = await save(() => page.locator('#curbside-projects button').nth(i).tap()); ok('Studio home, Export ' + i, f.text === files.f1.text, f.name); }
+  await pic('home');
+});
+await step('old drafts', async () => {
+  const S = JSON.parse(await shipped('city'));
+  const old = { ...S, props: [...S.props, ...known.city] };
+  const put = (o) => page.evaluate((t) => localStorage.setItem('studio:curbside:1:city', t), JSON.stringify(o));
+  await put(old); await open('city'); said = [];
+  ok('old draft, untouched', same(JSON.parse((await exp()).text), { ...S, planting: known.city }) && !said.length);
+  // Every palm replaced in the old Studio.
+  const swap = { ...S, props: old.props.map((p) => (p.kind === 'palm' ? { ...p, kind: 'tree_round' } : p)) };
+  await put(swap); await open('city'); said = []; answer = false;
+  await page.tap('#export');
+  ok('asks, and Cancel exports nothing', said.length === 1 && (await status()) === 'Not exported', said[0]);
+  answer = true;
+  const f = JSON.parse((await exp()).text);
+  console.log('all palms replaced: props over the shipped', f.props.length - S.props.length, 'planting', f.planting.length);
+  await page.goto(base + 'studio/home.html'); await page.locator('#curbside-projects button').first().waitFor();
+  said = []; const h = await save(() => page.locator('#curbside-projects button').first().tap());
+  ok('home asks too', said.length === 1 && same(JSON.parse(h.text), f));
+  const none = { ...S }; await put(none); await open('city'); said = [];
+  ok('draft without plants', same(JSON.parse((await exp()).text), S), await status());
+  await page.tap('#reset');
+  ok('Original brings them back', JSON.parse((await exp()).text).planting?.length === 132);
+  await page.evaluate(() => localStorage.removeItem('studio:curbside:1:city'));
+});
+await step('director', async () => {
+  await page.goto(base + 'studio/director.html?map=import');
+  await page.waitForTimeout(1500);
+  await page.evaluate((t) => localStorage.setItem('studio:curbside:1:city', t), files.f1.text);
+  await page.goto(base + 'studio/director.html?map=city');
+  await page.waitForFunction(() => /Edited map/.test(document.querySelector('#status').innerText));
+  ok('Director opens an exported file as a draft', true, await status());
+});
+await step('test drive', async () => {
+  await open('import');
+  await page.setViewportSize({ width: 852, height: 390 });
+  await page.tap('#drive');
+  await page.waitForURL('**/curbside-city/index.html?map=custom**');
+  await page.waitForFunction(() => window.__fresnel?.stats?.().frames >= 2, undefined, { timeout: 400000 });
+  const want = JSON.parse(files.f1.text).places.spawn;
+  const at = await page.evaluate(() => ({ ...window.curbsideDemo.pose }));
+  ok('the test drive starts at the start', Math.hypot(at.x - want.x, at.z - want.z) < 3, JSON.stringify([at, want]));
+});
+for (const id of ['shipped', 'edited']) await step('game ' + id, async () => {
+  const p = await browser.newPage({ viewport: { width: 480, height: 270 } });
+  p.on('pageerror', (e) => ok('game error', false, e.message));
+  if (id === 'edited') await p.route('**/curbside/maps/city.json*', (r) => r.fulfill({ contentType: 'application/json', body: files.f1.text }));
+  await p.goto(base + 'curbside-city/index.html?map=city&tier=medium&play=1&fresneldev=1&backend=webgl');
+  await p.waitForFunction(() => window.__fresnel?.stats?.().frames >= 2, undefined, { timeout: 400000 });
+  console.log(id, JSON.stringify(await p.evaluate(() => ({ pose: window.curbsideDemo.pose, spawn: window.curbsideDemo.spawn }))));
+  await p.evaluate(() => { const g = window.curbsideDemo; g.setHeat(0); g.setWeather('clear'); g.setTime(14); g.setCameraMode('chase'); g.teleport(-4, -58, Math.PI); g.setLook(2 * Math.PI, 0.1); g.camRig.snap(); });
+  await p.waitForTimeout(45000);
+  await pic('game-' + id, p);
+  await p.close();
+});
+console.log('BAD', bad);
+await browser.close(); server.httpServer.close(); process.exit(bad ? 1 : 0);
