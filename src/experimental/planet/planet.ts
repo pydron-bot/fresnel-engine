@@ -140,6 +140,7 @@ export class Planet {
     view.set(eye, f.altitude, eye.ground, f.sun);
     view.time.value = (view.time.value + f.dt) % 3600;
     view.exposure.value = f.exposure ?? this.brightness(f.place, f.altitude, f.sun);
+    this.air.night.value = 0.042 / view.exposure.value;
     view.haze.value = 0.9 - 0.52 * smooth(1200, 16_000, f.altitude);
     // Lamps are to be seen beside a lit half of the planet, too.
     view.lamps.value = 2.1 / view.exposure.value;
@@ -168,7 +169,7 @@ export class Planet {
     this.tables.sun(0, up, a);
     this.tables.sky(up, b);
     const light = 0.2 * ((a[1] * Math.max(up, 0.03)) / Math.PI + b[1]), near = Math.min(42, 1.33 / Math.max(1e-5, light) ** 0.393), k = smooth(5, 6.6, Math.log10(Math.max(altitude, 1)));
-    return Math.exp(Math.log(near) * (1 - k) + Math.log(3) * k);
+    return Math.exp(Math.log(near) * (1 - k) + Math.log(4.2) * k);
   }
 
   /** Draws the ground pictures still missing (all of them with `all`, behind a loading screen), then the planet. */
@@ -177,7 +178,7 @@ export class Planet {
     renderer.toneMapping = THREE.NoToneMapping;
     renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
     renderer.autoClear = true;
-    if (picker.roots.some((r) => r.slot < 0)) pictures.drawFirst(renderer, picker.roots, this.frame);
+    if (pictures.bare(picker.roots)) pictures.drawFirst(renderer, picker.roots, this.frame);
     pictures.draw(renderer, all ? 1e4 : this.budget.pictures, this.frame, all);
     this.surface.fill(picker, eye.x, eye.y, eye.z);
     this.standing.update(this.view.up.value, eye.altitude, eye.altitude - eye.ground, picker.planes, picker.roots, all);

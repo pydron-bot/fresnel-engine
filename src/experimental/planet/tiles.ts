@@ -30,24 +30,26 @@ export function overBall(face: { f: N; a: N; b: N }, mid: N, off: N): N {
   return d.div(m).sub(c.mul(dot(c, d).mul(2).add(dot(d, d)).div(l.mul(m).mul(l.add(m))))).mul(PLANET_RADIUS);
 }
 
-/** Colour of the bare ground and what grows on it, linear; `lean` is how far it leans, metres a metre. */
-export function groundColour(land: LandNodes, lean: N): { colour: N; ice: N } {
+/** Colour of the bare ground and what grows on it, linear; `lean` is how far it leans, metres a metre, `texel` what one of the picture's holds, m. */
+export function groundColour(land: LandNodes, lean: N, texel: N): { colour: N; ice: N } {
   const { height, warmth, wet, patch, dunes, rugged, hilly } = land;
   const spots = clamp(patch.mul(0.55), -1, 1).toVar(), t = warmth.add(spots.mul(3)).toVar(), w = clamp(wet.add(spots.mul(0.12)).add(hilly.mul(0.12)), 0, 1).toVar();
   // Bare: pale sand to red rock, by the patches; grey where it is cold.
   const sand = mix(vec3(0.46, 0.31, 0.175), vec3(0.34, 0.185, 0.09), smoothstep(-0.25, 0.35, hilly.add(spots.mul(0.35))));
   const bare = mix(vec3(0.17, 0.145, 0.115), mix(sand, vec3(0.5, 0.35, 0.2), dunes), smoothstep(2, 16, t));
   const steppe = mix(vec3(0.19, 0.155, 0.07), vec3(0.075, 0.112, 0.03), smoothstep(0.24, 0.48, w));
-  const wood = mix(vec3(0.03, 0.052, 0.02), vec3(0.021, 0.052, 0.014), smoothstep(14, 24, t));
+  const wood = mix(vec3(0.034, 0.056, 0.022), vec3(0.027, 0.058, 0.017), smoothstep(14, 24, t));
   const colour = mix(bare, steppe, smoothstep(0.17, 0.33, w).mul(smoothstep(-3, 6, t))).toVar();
   colour.assign(mix(colour, wood, smoothstep(0.42, 0.62, w).mul(smoothstep(0, 7, t))));
+  // Clearings and grassland in the woods.
+  colour.assign(mix(colour, steppe.mul(vec3(0.8, 0.95, 0.9)), smoothstep(0.16, 0.5, spots.add(hilly.mul(0.25))).mul(smoothstep(0.98, 0.6, w)).mul(smoothstep(0.42, 0.6, w)).mul(0.75)));
   // Tundra, then rock where nothing holds on.
   colour.assign(mix(colour, vec3(0.12, 0.115, 0.058), smoothstep(-4, 2, t).mul(smoothstep(8, 2, t)).mul(0.8)));
   const rock = mix(vec3(0.15, 0.135, 0.12), vec3(0.24, 0.15, 0.09), smoothstep(0.35, 0.1, wet)).mul(spots.mul(0.35).add(1));
   colour.assign(mix(colour, rock, smoothstep(0.42, 0.85, lean.add(rugged.mul(0.1)))));
   colour.mulAssign(spots.mul(0.22).add(1));
   // Beach, wide where the ground is flat; under water the same sand, darker with depth.
-  const beach = smoothstep(5.5, 2.2, height.add(spots.mul(1.6))).mul(smoothstep(0.5, 0.2, lean));
+  const beach = smoothstep(5.5, 2.2, height.add(spots.mul(1.6))).mul(smoothstep(0.5, 0.2, lean)).mul(clamp(float(1500).div(texel), 0.12, 1));
   colour.assign(mix(colour, mix(vec3(0.56, 0.45, 0.31), vec3(0.24, 0.22, 0.2), smoothstep(10, 0, t)), beach));
   colour.assign(mix(colour, vec3(0.09, 0.1, 0.075), smoothstep(-6, -28, height)));
   // Snow lies where it is cold, not on cliffs; the sea freezes at the poles.
@@ -118,7 +120,7 @@ export class GroundPictures {
       const texel = mid.z.mul((2 * PLANET_RADIUS) / (texels - 1)).toVar();
       const land = landNodes(rel, unit, texel, this.bases, i);
       const slope = land.slope.sub(unit.mul(dot(land.slope, unit))).toVar(), lean = sqrt(dot(slope, slope)).toVar();
-      const { colour, ice } = groundColour(land, lean);
+      const { colour, ice } = groundColour(land, lean, texel);
       const height: N = mix(land.height, max(land.height, 0.6), ice), normal: N = normalize(unit.sub(slope.mul(ice.oneMinus())));
       const { lights, built } = townNodes(rel, unit, texel, land, lean, this.bases, i), root: N = sqrt(clamp(mix(colour, vec3(0.17, 0.16, 0.15), built.mul(0.8)), 0, 1));
       paint.assign(vec4(root, lights));
@@ -237,6 +239,11 @@ export class GroundPictures {
     return best;
   }
 
+  /** Whether one of these has no picture. */
+  bare(squares: readonly Square[]): boolean {
+    for (const s of squares) if (s.slot < 0) return true;
+    return false;
+  }
   /** The widest squares are always there, so that nothing is ever without a picture. */
   drawFirst(renderer: THREE.WebGPURenderer, roots: readonly Square[], frame: number): void {
     this.asking = 0;

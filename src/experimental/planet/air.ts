@@ -6,7 +6,7 @@
  */
 import * as THREE from 'three/webgpu';
 import {
-  abs, atan, clamp, cross, dot, exp, float, Fn, If, length, Loop, max, mix, select, smoothstep, sqrt, vec2, vec3,
+  abs, atan, clamp, cross, dot, exp, float, Fn, If, length, Loop, max, mix, select, smoothstep, sqrt, uniform, vec2, vec3,
 } from 'three/tsl';
 import type { Steps } from '../../core/steps';
 import { read } from './read';
@@ -184,6 +184,8 @@ const beta = (): N => vec3(...(RAYLEIGH as [number, number, number]));
 const betaO = (): N => vec3(...(OZONE as [number, number, number]));
 
 export class AirNodes {
+  /** Light of the night sky, before exposure. */
+  readonly night: N = uniform(0);
   constructor(private readonly tables: AirTables) {}
 
   /** Sunlight that reaches a height (km) with the sun at a cosine from straight up; dark once the ground is in the way. */
@@ -204,7 +206,8 @@ export class AirNodes {
   }
   /** What the whole sky sheds on level ground at a height, over pi. */
   sky(alt: N, mu: N): N {
-    return this.glow(alt, mu, 0.5);
+    // At night a little is left, as from a moon: blue, and less than one lamp.
+    return this.glow(alt, mu, 0.5).add(vec3(0.42, 0.62, 1).mul(this.night).mul(smoothstep(0.08, -0.16, mu)));
   }
 
   /**

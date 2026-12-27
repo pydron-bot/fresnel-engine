@@ -621,7 +621,7 @@ world.pose(crate, mesh.position, mesh.quaternion);`,
     ],
     snippet: `const planet = await inSteps(planetSteps(planetFor(tier), webgl));
 const journey = new PlanetJourney();
-journey.stand({ lat: 16.94, lon: 148.22, heading: 95 });
+journey.stand({ lat: 16.99, lon: -6.73, heading: 98 });
 
 function frame(dt) {
   journey.climb += dt / 15;      // 0 standing on it, 1 far out

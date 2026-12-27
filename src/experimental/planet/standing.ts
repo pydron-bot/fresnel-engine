@@ -513,11 +513,11 @@ export class PlanetStanding {
       const f: N = attribute('aFoliage', 'vec4'), tint: N = attribute('color', 'vec3'), bark: N = texture(map.wood, uv()), leaf: N = texture(map.leaves, uv());
       const far = length(vAt).toVar(), px = screenCoordinate.xy, grain = fract(fract(dot(px, vec2(0.06711056, 0.00583715))).mul(52.9829189)), shown = near ? grain.greaterThan(vFade) : grain.lessThan(vFade);
       mix(bark.a, leaf.a, f.x).lessThan(0.38).or((shown as N).not()).discard();
-      const albedo = mix(bark.rgb, leaf.rgb.mul(vec3(0.62, 0.6, 0.5)), f.x).mul(tint).mul(0.8).toVar(), n = normalize(vN).toVar(), nl = dot(n, view.sun);
+      const albedo = mix(bark.rgb, leaf.rgb.mul(vec3(0.66, 0.6, 0.52)), f.x).mul(tint).mul(0.8).toVar(), n = normalize(vN).toVar(), nl = dot(n, view.sun);
       const lit = this.sunMap.share(vAt, float(0.9));
       // Leaves let the sun through: brightest seen against it.
       const through = max(dot(normalize(vAt), view.sun), 0).pow(3).mul(0.5).add(0.1).mul(f.x), direct = mix(max(nl, 0), max(nl.mul(0.55).add(0.4), 0), f.x);
-      const light: N = vSun.mul(direct.div(Math.PI).add(through.mul(vec3(0.62, 0.5, 0.16)).mul(0.6))).mul(lit).add(vSky.mul(dot(n, view.up).mul(0.35).add(0.65)).mul(f.w.mul(0.7).add(0.3))).toVar();
+      const light: N = vSun.mul(direct.div(Math.PI).add(through.mul(vec3(0.6, 0.52, 0.2)).mul(0.42))).mul(lit).add(vSky.mul(dot(n, view.up).mul(0.35).add(0.65)).mul(f.w.mul(0.7).add(0.45))).toVar();
       light.addAssign(vec3(1, 0.62, 0.34).mul(view.town.mul(view.lamps).mul(0.12)));
       return vec4(albedo.mul(light).mul(vLeft).add(vLight).add(townHaze(view, far)), far.mul(0.001));
     })();

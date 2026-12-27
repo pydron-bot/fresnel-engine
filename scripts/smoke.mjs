@@ -235,6 +235,8 @@ const PAGES = [
   { name: 'feature-physics', path: 'features/physics/index.html', query: 'debug=1', keys: ['KeyW:600', 'KeyF:500', 'KeyB:900', 'KeyK', 'Digit4:700', 'KeyL', 'KeyG', 'KeyR:500', 'Digit7:400', 'KeyE:500'], vulkan: true, waitFrames: 2, after: rapierSmoke },
   // Things that break: everything, all put back, everything again; then single shots and a cut.
   { name: 'feature-fracture', path: 'features/fracture/index.html', query: 'tier=phone', keys: ['KeyB:1500', 'KeyR', 'KeyB:900'], vulkan: true, waitFrames: 2, after: fractureSmoke },
+  // A planet: up from the beach, down in the valley, up again.
+  { name: 'feature-planet', path: 'features/planet/index.html', query: 'tier=phone&auto=0', keys: ['KeyT:2500', 'Digit2:2500', 'KeyT:1500'], vulkan: true, waitFrames: 2 },
   // Animated people: walk to the car and get in, with the bones shown, then wave.
   { name: 'feature-animation', path: 'features/animation/index.html', query: 'bones=1', keys: ['KeyQ:300', 'KeyE:3500', 'KeyG', 'KeyQ:300'], vulkan: true, waitFrames: 2 },
   // 3D sound: walk, 3D and walls off and on, a horn, then a wall between you and the bar.

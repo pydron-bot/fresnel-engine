@@ -4,7 +4,7 @@
  * URL: `?place=city`, `?hour=17`, `?climb=0.5` (0 standing, 1 far out), `?auto=0`, `?tier=`, `?backend=webgl`.
  */
 import * as THREE from 'three/webgpu';
-import { planetFor, planetHour as hourFor, PlanetJourney, planetLatitude as latitude, planetLocalHour as localHour, planetLongitude as longitude, planetSteps, planetSun as sunAt, type PlanetPlace } from 'fresnel-engine/experimental';
+import { planetFor, planetHeight, planetHour as hourFor, PlanetJourney, planetLatitude as latitude, planetLocalHour as localHour, planetLongitude as longitude, planetSteps, planetSun as sunAt, type PlanetPlace } from 'fresnel-engine/experimental';
 import { backendFromUrl, bindViewportResize, gpu, inSteps, tierFromUrlOrDevice } from '../../../src/index';
 import { STAGE, startLoading } from '../loading';
 import { observeLoss, restoreView } from '../restoreView';
@@ -310,9 +310,14 @@ waited = 0;
 const stats = () => ({ backend: first.name, ...planet.stats, draws: renderer.info.render.drawCalls, all: renderer.info.render.triangles, climb: journey.climb, height: journey.height, altitude: journey.altitude, ground: journey.ground, exposure: planet.view.exposure.value, hour, auto });
 (globalThis as { __fresnel?: unknown }).__fresnel = {
   stats, journey, planet, visit: (id: string) => visit(PLACES.find((p) => p.id === id)!), takeOff, land,
-  lose: () => (renderer.backend as { device?: { destroy(): void } }).device?.destroy(),
+  lose: () => {
+    const { device, gl } = renderer.backend as { device?: { destroy(): void }; gl?: WebGL2RenderingContext };
+    if (device) device.destroy();
+    else gl?.getExtension('WEBGL_lose_context')?.loseContext();
+  },
   get renderer() { return renderer; },
   hold: (on: boolean) => { still = on; },
+  heightAt: planetHeight,
   /** One step of a journey, for series of pictures. */
   go: (dt: number, all = false) => {
     still = true;

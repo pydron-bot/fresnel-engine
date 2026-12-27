@@ -18,8 +18,8 @@ const planet = await inSteps(planetSteps(planetFor(tier), webgl));
 planet.setSize(1440, 900);
 
 const journey = new PlanetJourney(), sun = new Vector3();
-journey.stand({ lat: 16.94, lon: 148.22, heading: 95 });
-planetSun(planetHour(6.75, 148.22), 8, sun);
+journey.stand({ lat: 16.99, lon: -6.73, heading: 98 });
+planetSun(planetHour(6.5, -6.73), 8, sun);
 
 export function frame(dt: number): void {
   journey.climb = Math.min(1, journey.climb + dt / 15); // 0 standing, 1 far out

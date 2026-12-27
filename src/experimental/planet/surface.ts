@@ -111,9 +111,9 @@ export class PlanetSurface {
 
   private build(material: THREE.NodeMaterial): void {
     const { parts } = this, { view, air, pictures, sky, shade, steps } = parts, { grid, bases } = this;
-    const lattice = (name: LatticeName, rel: N): N => {
-      const i = latticeIndex(name), q = bases.parts.element(i).xyz.add(rel.mul(FREQUENCY[i * 3])).toVar(), whole = floor(q);
-      return noiseAt(bases.cells.element(i).xyz.add(whole), q.sub(whole));
+    const lattice = (name: LatticeName, rel: N, times = 1): N => {
+      const i = latticeIndex(name), q = bases.parts.element(i).xyz.add(rel.mul(vec3(FREQUENCY[i * 3], FREQUENCY[i * 3 + 1], FREQUENCY[i * 3 + 2]))).mul(times).toVar(), whole = floor(q);
+      return noiseAt(bases.cells.element(i).xyz.mul(times).add(whole), q.sub(whole));
     };
     /** How high the water stands on the beach just now, and where in its run that is; still water from a few hundred metres off. */
     const run = (rel: N, height: N, far: N): { level: N; phase: N; near: N } => {
@@ -216,6 +216,9 @@ export class PlanetSurface {
       If(sea.greaterThan(0), () => {
         const depth = max(level.sub(height), 0).toVar(), calm = smoothstep(0.1, 4, depth).mul(0.8).add(0.2);
         const w = parts.waves.normal(vRel, unit, wide, calm, lattice('tide', vRel).w), n = w.normal.toVar();
+        // From high up: breezes roughen some of it and leave slicks between, so that the sun's path is no even sheet.
+        const gust = lattice('hilly', vRel, 14).w.mul(0.5).add(lattice('cover', vRel).w.mul(0.6).mul(smoothstep(6000, 1500, wide))).add(lattice('dunes', vRel).w.mul(0.5).mul(smoothstep(500, 120, wide))).toVar();
+        const rough = w.rough.mul(exp(gust.mul(1.5).mul(smoothstep(300, 5000, far)))).toVar();
         // Ripples of a hand's width, blown over the waves.
         If(wide.lessThan(0.12), () => {
           const i = latticeIndex('froth'), q = bases.parts.element(i).xyz.add(vRel.mul(FREQUENCY[i * 3])), ripple = (k: number, x: number, y: number): N => {
@@ -224,12 +227,12 @@ export class PlanetSurface {
           };
           n.assign(normalize(n.add(ripple(1, 0.5, 0.3).mul(0.045).add(ripple(3, -0.7, 0.9).mul(0.04)).mul(smoothstep(0.12, 0.02, wide)).mul(calm))));
         });
-        const face = max(dot(dir, n).negate(), 0.02).toVar(), fresnel = float(0.02).add(pow(face.oneMinus(), 5).mul(0.98).div(w.rough.mul(55).add(1))).toVar();
+        const face = max(dot(dir, n).negate(), 0.02).toVar(), fresnel = float(0.02).add(pow(face.oneMinus(), 5).mul(0.98).div(rough.mul(55).add(1))).toVar();
         // The bottom seen through the water, and what the water itself sends back.
         const lost = exp(vec3(0.42, 0.075, 0.06).mul(depth).mul(1.9).negate()).toVar();
         const light = sunlight.mul(max(sunUp, 0)).div(Math.PI).add(skylight).toVar();
         const under = albedo.mul(lost).add(vec3(0.0016, 0.0105, 0.0215).mul(lost.oneMinus())).mul(light);
-        const water = under.mul(fresnel.oneMinus()).add(mirror(n, smoothstep(20000, 200000, far)).mul(fresnel)).add(sunlight.mul(glint(n, w.rough.mul(2).add(0.001), 0.02))).toVar();
+        const water = under.mul(fresnel.oneMinus()).add(mirror(n, smoothstep(20000, 200000, far)).mul(fresnel)).add(sunlight.mul(glint(n, rough.mul(1.7).add(0.001), 0.02))).toVar();
         // Froth: at the edge, along each crest as it breaks, and what it leaves behind. From afar a pale hem.
         If(depth.lessThan(3).and(far.lessThan(30000)), () => {
           const crest = tide.phase.sin().mul(0.5).add(0.5), breaking = pow(crest, 7).mul(smoothstep(1.7, 0.7, depth)).mul(smoothstep(0.05, 0.3, depth));
