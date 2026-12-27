@@ -65,7 +65,7 @@ Counted on the tour (up from the beach, a look at the ball, down into the mounta
 | Sent to the GPU in a frame | 36 KB | 46 KB |
 | Pipelines (WebGPU) or programs (WebGL 2) made after loading | 0 | 0 |
 
-The most triangles of any view we stood in on high was 650,000, in the mountain valley. WebGPU makes 20 pipelines while loading.
+The most triangles of any view we stood in on high was 665,000, in the mountain valley. WebGPU makes 20 pipelines while loading.
 
 **Memory**, worked out from the sizes: the ground pictures take 65 MB on a phone, 139 MB on high and 198 MB on ultra. The weather and the noise take 7 to 12 MB. The pictures of the screen's size (half floats, four samples) come on top: about 45 MB for an upright phone, 75 MB for 1440 x 900.
 
@@ -80,3 +80,4 @@ The most triangles of any view we stood in on high was 650,000, in the mountain 
 - There are no rivers. Lakes are where the land dips under the sea.
 - The clouds do not change shape, and the weather stands still.
 - One planet, one sun, no moon.
+- From a few hundred metres up the waves in the sun's path still look a little too regular, and small far clouds shimmer in a slow climb.

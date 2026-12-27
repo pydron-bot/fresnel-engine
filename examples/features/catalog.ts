@@ -613,7 +613,7 @@ world.pose(crate, mesh.position, mesh.quaternion);`,
     ],
     cost: [
       ['Draws', 'at most 21 a frame, all passes together'],
-      ['Triangles', 'at most 162,000 on a phone, about 650,000 on high'],
+      ['Triangles', 'at most 162,000 on a phone, about 665,000 on high'],
       ['Sent to the GPU', 'up to 36 KB a frame on a phone, 46 KB on high; nothing for new ground'],
       ['Memory', 'about 120 MB of pictures on a phone, 230 MB on high at 1440 x 900'],
       ['Not measured', 'frame rates on a real phone or computer: so far only a software renderer has drawn it'],
