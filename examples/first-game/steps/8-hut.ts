@@ -125,7 +125,7 @@ const car = new VehicleActor(scene, heightAt, new THREE.Vector3(12, 0, 75));
 car.yaw = -1.5;
 const headlights = new THREE.SpotLight(0xfff0d0, 0, 70, 0.5, 0.6);
 headlights.position.set(0, 1, 2);
-headlights.target.position.set(0, 0, 14); // they shine from the car to a place ahead of it
+headlights.target.position.set(0, 0, 20); // they shine from the car to a place ahead of it
 car.group.add(headlights, headlights.target);
 
 // The hut, with a wall round it that the car and the walker feel.
@@ -204,7 +204,7 @@ new EngineLoop({
     const hit = car.update(dt, playing && driving ? drive : null, sunDir, sunColor, night, [], walls);
     if (hit && Math.abs(car.speed) > 2) rig.addShake(0.5); // it ran into something
     const { x, y, z } = car.position;
-    if (car.speed > 5) fire.emitTireSmoke(x, y, z, 0, 0);
+    if (car.speed > 8 && Math.abs(moveX) > 0.5) fire.emitTireSmoke(x, y, z, 0, 0); // in a bend
     walker.poseClip = state === 'won' ? 'Cheer' : null;
 
     for (const beacon of beacons) {
@@ -240,7 +240,7 @@ new EngineLoop({
       chaseScale: driving ? 0.85 : 0.55,
     }, keys.lookX, keys.lookY, keys.zoomDelta);
     lantern.position.copy(who.renderPosition).y += 2;
-    headlights.intensity = driving ? 400 : 0;
+    headlights.intensity = driving ? 1200 : 0;
     const near = !driving && walker.position.distanceTo(car.position) < 6;
     element('hint').textContent = near && state === 'playing' ? 'E: get in the car' : '';
 

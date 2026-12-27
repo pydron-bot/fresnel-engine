@@ -188,7 +188,7 @@ new EngineLoop({
     // The empty list is for trees, but ours are in `walls`.
     car.update(dt, playing && driving ? drive : null, sunDir, sunColor, night, [], walls);
     const { x, y, z } = car.position;
-    if (car.speed > 5) fire.emitTireSmoke(x, y, z, 0, 0);
+    if (car.speed > 8 && Math.abs(moveX) > 0.5) fire.emitTireSmoke(x, y, z, 0, 0); // in a bend
     walker.poseClip = state === 'won' ? 'Cheer' : null;
 
     for (const beacon of beacons) {
