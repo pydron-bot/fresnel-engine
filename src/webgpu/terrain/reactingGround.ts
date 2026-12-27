@@ -336,12 +336,17 @@ export function buildReactingGround(
     noiseTex.needsUpdate = true;
   }
 
-  // The map the ground reads, and the one the fading pass reads: every sample refers to one of these two nodes, so a
-  // swap reaches all of them. Materials are built again in play (another quality level): a node made then with a map of
-  // its own read `rts[0]` whichever was current, and the fading pass could end up reading the map it was writing.
-  const deformMap = texture(rts[0].texture, vec2(0)) as N as { value: THREE.Texture };
-  const decaySrcMap = texture(rts[0].texture, vec2(0)) as N as { value: THREE.Texture };
-  const sampleTracked = (map: { value: THREE.Texture }, uvAt: N) => texture(map as N, uvAt).level(float(0));
+  // Tracked TextureNodes swapped between rts[0]/rts[1] without recompiling any pipeline.
+  const deformNodes: { value: THREE.Texture }[] = [];
+  const decaySrcNodes: { value: THREE.Texture }[] = [];
+  // Materials are built again in play too (another quality level): a new sample starts on the map that is current. On
+  // `rts[0]`, whichever was current, the fading pass could read the map it was writing.
+  const sampleTracked = (list: { value: THREE.Texture }[], uvAt: N) => {
+    const base = texture(rts[activeIdx].texture, uvAt);
+    const lvl = base.level(float(0));
+    list.push(base, lvl);
+    return lvl;
+  };
   const uWinSize = uniform(windowSize);
   const uOriginWorld = uniform(new THREE.Vector2(-windowSize * 0.5, -windowSize * 0.5));
   const uRgEnabled = uniform(1);
@@ -595,7 +600,7 @@ export function buildReactingGround(
   const vDecUv = varying(positionGeometry.xy.add(0.5));
   decayMat.vertexNode = uvToClip(vDecUv);
   decayMat.fragmentNode = Fn(() => {
-    const prev = sampleTracked(decaySrcMap, vDecUv).toVar();
+    const prev = sampleTracked(decaySrcNodes, vDecUv).toVar();
     if (!fiveLane) {
       const decayVec = uDecay0.mul(uUniformWeights.x)
         .add(uDecay1.mul(uUniformWeights.y))
@@ -645,7 +650,7 @@ export function buildReactingGround(
     material = new THREE.MeshStandardNodeMaterial({ color: 0xffffff, roughness: 0.9 });
     material.name = 'reactingGround';
 
-    const sampleDeformOverlay = (uvAt: N) => sampleTracked(deformMap, uvAt);
+    const sampleDeformOverlay = (uvAt: N) => sampleTracked(deformNodes, uvAt);
     const evalDepthRim = (worldXZ: N) => {
       const lw = buildLaneWeightsWarped(worldXZ, laneWidth);
       const dMax = uDepths.x.mul(lw.wSand).add(uDepths.y.mul(lw.wMud)).add(uDepths.z.mul(lw.wSnow)).add(uDepths.w.mul(lw.wGrass)).add(uDepthGravel.mul(lw.wGravel));
@@ -816,7 +821,7 @@ export function buildReactingGround(
   };
 
   const scrollScratch = new Float32Array(16);
-  const sampleDeform = (uvAt: N) => sampleTracked(deformMap, uvAt);
+  const sampleDeform = (uvAt: N) => sampleTracked(deformNodes, uvAt);
 
   const stats: ReactingGroundStats = {
     resolution,
@@ -926,7 +931,7 @@ export function buildReactingGround(
         () => {
           if (disposed) return undefined;
           const srcTex = rts[activeIdx].texture;
-          decaySrcMap.value = srcTex;
+          for (const n of decaySrcNodes) n.value = srcTex;
           return compilePass(r, decayScene, rts[activeIdx ^ 1]);
         },
       ];
@@ -947,8 +952,8 @@ export function buildReactingGround(
       rts[1] = makeRt();
       activeIdx = 0;
       const activeTex = rts[0].texture;
-      deformMap.value = activeTex;
-      decaySrcMap.value = activeTex;
+      for (const n of deformNodes) n.value = activeTex;
+      for (const n of decaySrcNodes) n.value = activeTex;
       queueLen = 0;
       dirtyTimeRemaining = 0;
       clearRt(rts[0]);
@@ -1121,12 +1126,12 @@ export function buildReactingGround(
       if (runDecay) {
         const nextIdx = activeIdx ^ 1;
         const srcTex = rts[activeIdx].texture;
-        decaySrcMap.value = srcTex;
+        for (const n of decaySrcNodes) n.value = srcTex;
         renderer.setRenderTarget(rts[nextIdx]);
         renderer.render(decayScene, decayCam);
         activeIdx = nextIdx;
         const activeTex = rts[activeIdx].texture;
-        deformMap.value = activeTex;
+        for (const n of deformNodes) n.value = activeTex;
         stats.activeRtIndex = activeIdx;
       }
 
