@@ -152,3 +152,21 @@ it('a walker and a car both wait and then continue after the player moves', () =
     s.dispose();
   }
 });
+
+it('holds a stop across slow input frames, then reverses if the brake is still down', () => {
+  const project = new RoadProject(townSource('flat'), [], emptyTown());
+  const p = { x: 0, z: 0, y: 0, dx: 0, dz: 1, paint: 0, s: 0, section: 'cut' as const };
+  const s = new TownPlay(project, new TownTraffic(project.layout, 0, 0, RoadGraph), [p]);
+  expect(s.start() && s.interact()).toBe(true);
+  s.controls.throttle = 1;
+  tick(s, 35);
+  s.controls.throttle = -1;
+  tick(s, 24);
+  const stop = s.player.z;
+  expect(s.driving!.vz).toBe(0);
+  tick(s, 12);
+  expect(s.player.z).toBe(stop);
+  tick(s, 35);
+  expect(s.player.z).toBeLessThan(stop);
+  s.dispose();
+});

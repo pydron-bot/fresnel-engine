@@ -105,6 +105,14 @@ try {
       if (phone) await touch();
       else await page.keyboard.up('s');
       await tap('#townDoor');
+      if ((await pos()).slot >= 0)
+        console.log(
+          'Exit requested',
+          await page.evaluate(() => {
+            const s = window.__roads.view.session;
+            return [s.driving?.vx, s.driving?.vz, document.querySelector('.townPad output')?.textContent];
+          }),
+        );
       await page.waitForFunction(() => window.__roads.view.session.slot < 0);
       const exit = await pos();
       if (phone) await touch(await point('#townStick', 0, -32));

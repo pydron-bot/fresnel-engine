@@ -6,6 +6,7 @@ import type { RoadGraph } from '../../src/ai/roadGraph';
 import {
   createVehicleState,
   driverDoorPosition,
+  forwardSpeed,
   makeBody,
   SEDAN,
   speed,
@@ -61,6 +62,7 @@ export class TownPlay {
   private readonly obstacles: Circle[] = [];
   private readonly hazards: Circle[] = [];
   private carry = 0;
+  private brakeHold = 0;
   active = false;
   heading = 0;
   stride = 0;
@@ -213,11 +215,21 @@ export class TownPlay {
   resetInput() {
     this.stick.forward = this.stick.right = this.controls.throttle = this.controls.steer = 0;
     this.controls.handbrake = false;
+    this.brakeHold = 0;
   }
   private drive(v: VehicleState) {
     const x = v.x,
       z = v.z,
       heading = v.heading;
+    // Give the driver time to release the brake after coming to rest, even
+    // when several fixed steps run between consecutive pointer events.
+    if (this.controls.throttle >= 0) this.brakeHold = 0;
+    else if (forwardSpeed(v) > 0.5) this.brakeHold = 30;
+    else if (this.brakeHold > 0) {
+      this.brakeHold--;
+      v.vx = v.vz = v.yawRate = 0;
+      return;
+    }
     stepVehicle(v, this.controls, tuning, 1 / 60);
     const dx = Math.sin(v.heading),
       dz = Math.cos(v.heading);
