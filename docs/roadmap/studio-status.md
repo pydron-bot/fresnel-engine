@@ -1,5 +1,11 @@
 # Studio work log
 
+## Job 42 · final checks · feat/curbside-maker at a2c98d7e
+
+All 28 Studio scripts and test:curbside:studio passed, including the seven shipped towns. Reviewed 48 first-hour frames and [the touch proof](https://github.com/pydron-bot/fresnel-engine/blob/feat/curbside-maker/docs/roadmap/curbside-maker.md). Eight unit shards, 5,708 passes, one skip. Typecheck, engine, package, Studio and site builds passed. Main at 5aeab923 still lacks a8353e1a, so this branch is based on wip/planted.
+
+Changelog — Draw a coastal town in Curbside Studio. Shape streets, bridges, land and districts. Place and paint buildings. Write a job, lay out a race, check the route and try it in the game. Return to the same view or launch a single hosted JSON map.
+
 ## Job 42 · touch proof · feat/curbside-maker at a2c98d7e
 
 [How to draw a town, with all 13 pictures](https://github.com/pydron-bot/fresnel-engine/blob/feat/curbside-maker/docs/roadmap/curbside-maker.md). The visible menu route passed. The script took 21 taps, four selections, one name and 1.78 s from New town through Export on a 390 × 780 viewport. Eight more taps and two holds on GAS in landscape. The job paid out. Pause → Story & Modes → Watch → Race finished in 1.8 game seconds. Back in Studio the race and checkpoint were selected. Software WebGPU, phone tier, 71 draws and 128,650 triangles peak, 0 new pipelines in play.
