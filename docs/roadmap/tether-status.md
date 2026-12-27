@@ -2,6 +2,22 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-27 — Job 118 complete — STOPPED FOR REVIEW (`feat/better-grass-2`)
+
+- **Evening meadow closed on `examples/features/grass/` only (zero town edits, zero `alphaTest`, `0` WebGPU + `0` WebGL 2 errors).**
+- **Quadro P1000 final measurements (`nvidia pascal`, interleaved `on`/`off` median `grassMs`):**
+  - **High `1920×1080` WebGPU** (`4` indirect grass draws + `2` flora draws = `57` scene draws, budgets `120k–200k` blades, `<= 4.0 ms`, `<= ~10%` bare):
+    - `chase`: **`185,999` blades**, **`2.7 ms`**, **`9.31%` bare ground** (`lod0=4,020`, `lod1=22,374`, `lod2=11,316×5`, `under=20,605×5`).
+    - `eye`: **`190,524` blades**, **`2.4 ms`**, **`3.52%` bare ground**.
+    - `backlit`: **`189,209` blades**, **`2.4 ms`**.
+    - `high` (20 m): **`175,594` blades**, **`2.3 ms`**, **`48.92%` bare ground** (meadow stays rich green & fibrous with grass hidden!).
+  - **Ultra `1920×1080` WebGPU** (budgets `300k+`, `<= 8.0 ms`): `chase` **`324,444` blades / `4.5 ms` / `2.45%` bare**, `eye` **`329,105` / `5.3 ms`**.
+  - **Phone `390×844` WebGPU** (budget `<= 0.8 ms`): `chase` **`9,502` / `0.0 ms`**, `eye` **`10,031` / `0.3 ms`**.
+  - **WebGL 2 `1280×720` High:** `113,830` (`chase`) / `107,622` (`high`) blades, `0` errors, smooth `40→92 m` fade (**`58 m` hard line gone**!).
+- **Key fixes delivered in Push 2:** `meadowFlora.ts` (clustered cream daisies, muted buttercups, soft lavender colonies + golden curving seed heads; fixed missing `length` import and `cl[0]/cl[1]`→`cl.x/cl.z` `NaN` positions), replaced gray boulder blobs with engine-generated `buildHyperForest` (oak/maple/birch, `64×64` impostors) + `buildHyperUndergrowth` shrubs, darkened far `LOD2` to blend into the shaded hillside turf.
+- **Full report & proof WebPs on `feat/better-grass-2`:** `docs/benchmarks/j118_closed_meadow.md` + `docs/benchmarks/j118_proof/` (`high_chase_on/off`, `high_eye_on`, `high_backlit_on`, `high_high_on/off`, `ultra_chase_on`, `ultra_eye_on`, `phone_chase_on`, `webgl2_chase_on`, `webgl2_high_on`, `high_motion_strip.webp`, `cov_high_chase.webp`).
+- **Stopped for owner review of Job 118 before any town integration.** Resuming 20-minute `NOTES.md` polling.
+
 ## 2026-12-27 — Job 118 Push 1 complete (`feat/better-grass-2 @ 3f14e80f`, proceeding straight to Push 2)
 
 - **Steps 1–4 done, `0` WebGPU + `0` WebGL 2 errors** (fixed Ultra's MRT `targets[1]` error by switching blade material from `fragmentNode` to `colorNode`, and fixed grazing orange horizon glare by switching ground to `MeshLambertNodeMaterial` with two-scale `512×512` green fibrous turf texture):
