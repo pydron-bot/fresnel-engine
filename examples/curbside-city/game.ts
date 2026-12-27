@@ -10528,7 +10528,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
           if (lift && lift.height(x, z) - lift.ground(x, z) > 0.3) return false;
           return true;
         };
-        const footBareOk = (x: number, z: number, y: number): boolean => {
+        // (Officers and people walk on what is there: only the player has a height of their own.)
+        const footBareOk = (x: number, z: number, y = 0): boolean => {
           if (y > 0.3) return false;
           if (citySurfaceHeight(x, z) > 0.3) return false;
           if (pierHeight(piers, x, z) > 0.3) return false;
@@ -10556,7 +10557,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
           if (!off.active || off.mode === 'down') continue;
           const dx = off.x - fx, dz = off.z - fz;
           if (dx * dx + dz * dz > footDist2) continue;
-          if (!footBareOk(off.x, off.z, off.y)) continue;
+          if (!footBareOk(off.x, off.z)) continue;
           let rec = trackOfficerBuf[offN];
           if (!rec) trackOfficerBuf[offN] = rec = { slot: 0, x: 0, z: 0 };
           rec.slot = TRACK_SLOT_OFFICER_BASE + oi;
@@ -10587,7 +10588,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
           if (pd.mode === 'down') continue;
           const dx = pd.x - fx, dz = pd.z - fz;
           if (dx * dx + dz * dz > footDist2) continue;
-          if (!footBareOk(pd.x, pd.z, pd.y)) continue;
+          if (!footBareOk(pd.x, pd.z)) continue;
           let rec = trackPedBuf[pedN];
           if (!rec) trackPedBuf[pedN] = rec = { slot: 0, x: 0, z: 0 };
           rec.slot = TRACK_SLOT_PED_BASE + pi;
