@@ -1,5 +1,13 @@
 # Studio work log
 
+## Job 35 · roads review fixes pushed · feat/studio-roads
+
+Merged rc.85 at 58a9f957. All seven review points are in. 14 road tests passed, including two thresholds of ±7.5 m with Bridge / tunnel at 8 m, 49 crossings across R1, both R3 approaches, a lane on a tunnel roof and clearance under a bridge. The browser drive passed on software WebGL 2 and WebGPU with touch and mouse. I checked all 28 frames. Escape in mid-stroke, undo by gesture, a stale tab and backup of unreadable data all passed. The two-tab test uses a shared browser context. The complete rc.85 regression run is still in progress.
+
+[How to try it and limits](studio-roads.md). Checking the stored value and listening for changes protect ordinary two-tab editing. Local storage cannot make two simultaneous writes atomic. Reloading discards any local edits since the pause.
+
+**Suggested release text** — Drive through open tunnel mouths, join hillside roads and undo a single drawing stroke. A second tab now warns before overwriting a road sketch.
+
 ## Job 30 · feat/studio-roads · Trail Valley
 
 [How to draw, change and drive roads](studio-roads.md). Branch starts from rc.84. Open `world.html?world=roads` or use the Worlds picker. Eight focused tests passed including exact seam copies, undo of a cross-border edit, the crossing, tunnel, grade separation, forward and reverse bridge sweeps, and continuous car height. Chromium WebGPU and WebGL 2 both passed on touch and mouse. Each ran all three routes, hit the barrier deliberately, came back to Edit and restored the sample after deleting everything. Peaks across sampled frames were 14 draws and 102,389 triangles, software only. [Bridge](studio-proof/roads-bridge.jpg) · [Tunnel](studio-proof/roads-tunnel.jpg) · [Junction](studio-proof/roads-junction.jpg). The first phone check found a status label intercepting taps, then a freehand stroke could swallow Finish. Both fixes are on this branch. Library, package, site and Studio builds passed. Shared regressions are still running.
