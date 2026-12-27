@@ -130,6 +130,28 @@ describe('per-tier drawing-buffer limits', () => {
     expect(done.slice(1)).toEqual(['resize 840×390', 'draw', 'decide', 'resize 840×390', 'draw', 'decide']);
   });
 
+  it('fades the reflections with the governor, and tells it nothing during a warm-up', () => {
+    const budget = { ssrScale: 1, motionBlurScale: 1, lodBias: 1, distantShadingBias: 0 };
+    const fake: any = Object.assign(Object.create(gpu.GamePipeline.prototype), {
+      settings: {}, dirty: false, frame: {}, overrides: { apply() {}, restore() {} }, instanceCuller: { begin() {}, end() {} },
+      inInternalRender: false, ssrStrength: 0.8, ssrShare: 1, post: { update() {}, render() {} }, governor: { enabled: true, budget, sample() {} },
+    });
+    const fed = (n: number) => Array.from({ length: n }, () => { fake.renderFrame(1 / 60); return fake.frame.ssrStrength as number; });
+    expect(fed(3)).toEqual([0.8, 0.8, 0.8]);
+    budget.ssrScale = 0;
+    const down = fed(16);
+    for (let i = 1; i < 15; i++) expect(down[i]).toBeLessThan(down[i - 1]);
+    expect(down[0]).toBeGreaterThan(0.7);
+    // All the way to 0: at anything above it the reflections would still be traced.
+    expect(down[15]).toBe(0);
+    fake.inInternalRender = true;
+    expect(fed(1)).toEqual([0.8]);
+    fake.inInternalRender = false;
+    budget.ssrScale = 1;
+    expect(fed(1)[0]).toBeLessThan(0.1);
+    expect(fed(15)[14]).toBe(0.8);
+  });
+
   it('rejects invalid caps before allocating a renderer', async () => {
     for (const phone of [NaN, Infinity, 0, -1]) {
       await expect(

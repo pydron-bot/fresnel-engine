@@ -55,6 +55,8 @@ import { linkLate, type LateLinks } from '../core/lateLinks';
 import { sendFilledRows } from '../core/filledRows';
 
 /** Render Lab preset name for each engine quality tier. */
+/** How fast the governor fades the reflections out or in: a quarter of a second for all of them. */
+const SSR_SHARE_PER_SEC = 4;
 /** Post inputs of `prewarm`'s real frames: the faded runtime effects at full strength. */
 const PREWARM_FRAME: Partial<PostFrame> = { ssrStrength: 1, motionBlurStrength: 1 };
 
@@ -424,6 +426,8 @@ export class GamePipeline {
   private readonly output: PostOutputOptions;
   private bloomThresholdValue = 0.9;
   private ssrStrength = 1;
+  /** The share of it the governor leaves, on its way to `budget.ssrScale`. */
+  private ssrShare = 1;
   private motionBlurStrength = 1;
   /** Scale on the god rays (1 = the engine's default); a uniform, never a rebuild. */
   godRaysStrength = 1;
@@ -1956,7 +1960,13 @@ export class GamePipeline {
     if (sunDir) f.sunDir.copy(sunDir);
     f.focus = this.dofFocus;
     const govOn = !!this.governor?.enabled && !this.inInternalRender;
-    f.ssrStrength = govOn ? this.ssrStrength * this.governor.budget.ssrScale : this.ssrStrength;
+    // The governor's steps take the reflections away, and give them back, within a quarter of a second: not in one frame.
+    // (That is over before it times the new step.)
+    if (!this.inInternalRender) {
+      const share = govOn ? this.governor.budget.ssrScale : 1, by = Math.max(0, dt) * SSR_SHARE_PER_SEC;
+      this.ssrShare += Math.max(-by, Math.min(by, share - this.ssrShare));
+    }
+    f.ssrStrength = govOn ? this.ssrStrength * this.ssrShare : this.ssrStrength;
     // (Without TAAU the canvas itself gets smaller, `resize`.)
     f.renderScale = govOn ? this.governor.budget.renderScale : undefined;
     f.motionBlurStrength = govOn ? this.motionBlurStrength * this.governor.budget.motionBlurScale : this.motionBlurStrength;
