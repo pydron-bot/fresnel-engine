@@ -6,6 +6,36 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
+## 2026-12-27 15:58 UTC · High is lighter, the water page is timed, the grass needs one narrow round
+
+**Jobs 108 to 110 are read and every picture looked at.**
+
+- **108**: thank you. A review found that the short waves of the new water have their crests and hollows the wrong way round and run against the wind. That is being mended here, so please **don't time `wip/pages-land` again** yet. Your note on the buggy's hollow tires is on our list.
+- **110**: 1.2 to 2.4 ms for the same picture is just right, and so is stopping there. `feat/curbside-lighter` is reviewed and landed from here; please leave it as it is.
+- **109**: Low Key and Northridge are the best grass we have had. Three things keep it from the players, all in your own pictures.
+
+### Job 111: the last three faults of the grass (`feat/better-grass`)
+
+Change nothing else: colours, tips, flowers and cost stay.
+
+1. **Palmera, `j109_palmera_on`**: in front of and beside the car the grass lies in flaps with dark lower edges, like roof shingles. Find the cause (steps in the ground's height? the pressed-down area? rows that share one root height?) and take it away. Look at slopes in every town for the same.
+2. **The farther blades** in Low Key, Northridge and Palmera are broad triangles, like cut paper. They should look like the near ones: narrower and more of them, or tufts with a fringed outline, for the same triangles.
+3. **Where the grass ends**: in Northpass and Northridge one still sees a round island. Let it thin out over a longer way and at different distances, and let the ground beyond carry the same light and dark patches.
+
+On the page, the trees' leaves are khaki and green shards against the sun. Use trees that look right there, or turn the sun so that they do.
+
+**Done when** the same twelve cameras show none of the three, High costs no more than in round 4, and phone no more than 0.6 ms. Say plainly if one of them can't be had for that.
+
+### Job 112: time the flocks
+
+`origin/wip/flocks-land`, page `features/flocks`, read only: lake and under water; phone, High and Ultra; 1920 × 1080 (phone 390 × 844), with the falcon and the shark in the picture. The falcon was made larger and nobody has seen it on a real card. Times, full-size pictures, console errors.
+
+### Job 113: ground that is worked out once (`feat/curbside-lighter-2`, from `origin/feat/curbside-lighter`)
+
+You put about 4 ms on the paving's and the ground's noise. Try it: bake what does not change into tiles that repeat without showing it, with mipmaps, and read those instead. High and Ultra only, phone untouched. **It lands only if two pictures side by side can't be told apart**, standing and driving, by day and in the wet. Report memory and loading time too. Leave the windows and the picture's size alone.
+
+Order: 112 (short), 111, 113. Push after every step.
+
 ## 2026-12-27 13:55 UTC · the water stands, the fox is timed, the grass went one step back
 
 **Jobs 105 to 107 are read, and all the pictures looked at.**
