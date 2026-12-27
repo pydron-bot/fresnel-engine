@@ -27,7 +27,8 @@ export const LOAD_SIZES = {
 
 /**
  * How many people and parked cars `metres` of road have room for, up to a tier's: a town of one short street would
- * have the whole crowd round the player. A person to 15 m of road is about what the City's streets show. The published places have road enough for the full sizes.
+ * have the whole crowd round the player. A person to 15 m of road is about what the City's streets show. The published
+ * places have road enough for the full sizes.
  */
 export const streetLoad = (size: { crowd: number; parked: number }, metres: number): { crowd: number; parked: number } => ({
   crowd: Math.min(size.crowd, Math.ceil(metres / 15)),
