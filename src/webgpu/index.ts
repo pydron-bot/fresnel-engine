@@ -101,6 +101,11 @@ export * from './lighting/advancedLights';
 export * from './lighting/clusteredLights';
 export * from './lighting/virtualShadowMaps';
 export * from './lighting/bakedLight';
+export {
+  type BakeBounds, type BakeBox, type BakedLightFile, type BakedProbeGridData, bakedFileGpuBytes, type BakeLamp, type BakeProbeGridSpec,
+  type BakeProbeRoom, bakeSceneHash, bakeSceneLight, type BakeSceneSpec, decodeFblt, encodeFblt, insetUvRect, isBakedLightStale,
+  probeGridReach, sampleProbeGrid,
+} from './lighting/lightBaker';
 
 // ---- Materials (Render Lab's BRDF/car/cloth/IK exhibits moved to examples/render-lab/exhibits/ in the 7.0 split)
 export * from './materials/opticalEffects';

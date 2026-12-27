@@ -16,6 +16,8 @@ export const EXPERIMENTAL_FILES = {
   'webgpu/foliage/hyperTrees.ts': 'New since 9.0.0-rc.50, its options still change with each species',
   'webgpu/foliage/hyperUndergrowth.ts': 'New in 9.0.0-rc.51',
   'webgpu/foliage/hyperBiomes.ts': 'New in 9.0.0-rc.51',
+  'webgpu/lighting/bakedLight.ts': 'New in 9.0.0-rc, only its own page draws with it',
+  'webgpu/lighting/lightBaker.ts': 'New in 9.0.0-rc, its file format may still change',
   'webgpu/lighting/virtualShadowMaps.ts': 'Only Render Lab draws with it',
   'webgpu/post/vrs.ts': 'Only Render Lab draws with it',
   'vfx/lampHalos.ts': 'New in 9.0.0-rc.86, only Curbside draws with it',

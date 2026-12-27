@@ -137,12 +137,12 @@
     }
   ],
   "lamps": [
-    { "id": "room_pendant", "pos": [-31.0, 3.3, 0.0], "color": [1.0, 0.80, 0.48], "intensity": 1.15, "radius": 9.5 },
-    { "id": "bridge_under_1", "pos": [0.0, 3.65, 0.0], "color": [1.0, 0.78, 0.46], "intensity": 0.95, "radius": 14.0 },
-    { "id": "bridge_under_2", "pos": [15.5, 3.65, 0.0], "color": [1.0, 0.78, 0.46], "intensity": 0.95, "radius": 14.0 },
-    { "id": "bridge_under_3", "pos": [31.0, 3.65, 0.0], "color": [1.0, 0.78, 0.46], "intensity": 0.95, "radius": 14.0 },
-    { "id": "bridge_top_1", "pos": [6.0, 8.6, 9.5], "color": [1.0, 0.84, 0.58], "intensity": 0.85, "radius": 16.0 },
-    { "id": "bridge_top_2", "pos": [25.0, 8.6, -9.5], "color": [1.0, 0.84, 0.58], "intensity": 0.85, "radius": 16.0 }
+    { "id": "room_pendant", "pos": [-31.0, 3.3, 0.0], "intensity": 1.15, "radius": 9.5 },
+    { "id": "bridge_under_1", "pos": [0.0, 3.65, 0.0], "intensity": 0.95, "radius": 14.0 },
+    { "id": "bridge_under_2", "pos": [15.5, 3.65, 0.0], "intensity": 0.95, "radius": 14.0 },
+    { "id": "bridge_under_3", "pos": [31.0, 3.65, 0.0], "intensity": 0.95, "radius": 14.0 },
+    { "id": "bridge_top_1", "pos": [6.0, 8.6, 9.5], "intensity": 0.85, "radius": 16.0 },
+    { "id": "bridge_top_2", "pos": [25.0, 8.6, -9.5], "intensity": 0.85, "radius": 16.0 }
   ],
   "probeGrids": [
     { "id": "room", "min": [-35.4, 0.8, -3.4], "max": [-26.6, 3.4, 3.4], "nx": 6, "ny": 3, "nz": 5 },

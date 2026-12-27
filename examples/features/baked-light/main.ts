@@ -1,21 +1,15 @@
 /**
- * Feature trial: Baked light in parking garages and furnished rooms (Job 91 — `feat/baked-light`).
- *
- * Loads the deterministically baked binary `j91_garage_room.fblt` alongside `garage-room-scene.json`:
- *  1. 3-floor open-sided parking garage with sloped central ramp matching Studio's `garage.ts` layout & palette
- *     (`0x26706c` teal, `0xbebcb3` concrete, `0xffb529` amber rails, `0xffe2ad` ceiling strip lamps, parked cars).
- *  2. Furnished room with west window catching dusk sun, south doorway, red rug, timber table, teal east wall & pendant lamp.
- *
- * Dynamic moving car drives up the central ramp & out onto the apron; walking person crosses the red rug & out the
- * south doorway — both lit by the 3D solid-masked probe grid with painted-wall RGB color bleed and smooth perimeter
- * fade (no hard cutoff at ramps or doors!). Zero extra draw calls for lightmapped slabs/walls.
+ * Baked light in a parking garage and a furnished room. `scene.json` holds their boxes and lamps, for the page and for
+ * the bake (`node scripts/bake-light.mjs examples/features/baked-light/scene.json examples/public/assets/baked/garage-room.fblt`).
+ * With baked light off, the same lamps are point lights and the sky light is flat. Walls and floors read the lightmap;
+ * the car, the people and everything small read the probes.
  */
 import * as THREE from 'three/webgpu';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { backendFromUrl, bindViewportResize, gpu, tierFromUrlOrDevice } from '../../../src/index';
 import { createLab } from '../shell';
 import { STAGE, startLoading } from '../loading';
-import sceneSpecRaw from './garage-room-scene.json';
+import sceneSpecRaw from './scene.json';
 
 type FaceKey = 'px' | 'nx' | 'py' | 'ny' | 'pz' | 'nz';
 const spec = sceneSpecRaw as unknown as gpu.BakeSceneSpec;
@@ -61,10 +55,12 @@ gpuTimer.onSample = (ms) => {
 };
 
 await load.step('assets');
-const fbltRes = await fetch('../../assets/baked/j91_garage_room.fblt');
-if (!fbltRes.ok) throw new Error(`Failed to fetch j91_garage_room.fblt (${fbltRes.status})`);
+const fbltRes = await fetch('../../assets/baked/garage-room.fblt');
+if (!fbltRes.ok) throw new Error(`Failed to fetch garage-room.fblt (${fbltRes.status})`);
 const fbltBytes = new Uint8Array(await fbltRes.arrayBuffer());
 const bakedData = gpu.decodeFblt(fbltBytes);
+const stale = gpu.isBakedLightStale(bakedData, spec);
+if (stale) console.warn('garage-room.fblt was baked from another scene.json: run scripts/bake-light.mjs again');
 const atlasTex = gpu.createBakedAtlasTexture(bakedData);
 const bakedUniforms = gpu.createBakedLightUniforms();
 const roomGrid = bakedData.probeGrids.find((g) => g.id === 'room')!;
@@ -79,7 +75,7 @@ const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
 controls.dampingFactor = 0.08;
 
-// ---- Dynamic sun + hemisphere (same directional light for BOTH baked OFF and ON!)
+// ---- Sun and sky. The sun is the same with baked light on and off
 const sun = new THREE.DirectionalLight(0xfff0d6, 3.0);
 sun.castShadow = true;
 const shRes = phone ? 1024 : 2048;
@@ -98,7 +94,7 @@ scene.add(sun.target);
 const hemi = new THREE.HemisphereLight(0x9ac0f0, 0x453b32, 0.65);
 scene.add(hemi);
 
-// ---- Build exact geometry from garage-room-scene.json with uv1 matching the baker rects
+// ---- The boxes of scene.json, with uv1 on the baker's rects
 function makeFacePlane(box: gpu.BakeBox, key: FaceKey, rect: [number, number, number, number]): THREE.BufferGeometry {
   const [x0, y0, z0] = box.min;
   const [x1, y1, z1] = box.max;
@@ -139,7 +135,7 @@ const garageGroup = new THREE.Group();
 scene.add(roomGroup);
 scene.add(garageGroup);
 
-// Outside surround plane (never baked; verifies smooth perimeter fade past ramps/doors!)
+// The ground outside, never baked
 const groundMat = new THREE.MeshStandardNodeMaterial({ color: 0x454c46, roughness: 0.94, metalness: 0.0 });
 const ground = new THREE.Mesh(new THREE.PlaneGeometry(240, 240).rotateX(-Math.PI / 2), groundMat);
 ground.position.y = -0.02;
@@ -157,7 +153,7 @@ for (const box of spec.boxes) {
   const isRoom = box.id.startsWith('room');
   const grid = isRoom ? roomGrid : garageGrid;
   const probeTex = isRoom ? roomProbeTex : garageProbeTex;
-  // Unbaked solid faces & parked cars read the 3D probe grid with smooth fadeMargin (no hard edges at ramps/doors!).
+  // Faces without a lightmap and parked cars read the probes.
   const baseMat = new THREE.MeshStandardNodeMaterial({ color: hex, roughness: 0.84, metalness: box.id.includes('park_car') ? 0.35 : 0.04 });
   gpu.applyBakedProbeLight(baseMat, probeTex, grid, bakedUniforms, hex, {
     normalOffset: isRoom ? 0.4 : 0.75,
@@ -165,6 +161,7 @@ for (const box of spec.boxes) {
     gain: isRoom ? 0.95 : 0.92,
     fadeMargin: isRoom ? 2.2 : 3.5,
     bleedStrength: 0.95,
+    outsideSky: 0.55,
   });
   const solidMesh = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), baseMat);
   solidMesh.position.set(cx, cy, cz);
@@ -193,7 +190,7 @@ for (const box of spec.boxes) {
   }
 }
 
-// ---- Sloped central ramps + amber guard rails matching Studio's `garage.ts` (lane = -4, half = 2.75, a = 8, h = 3.2)
+// ---- The ramps between the floors, with amber rails
 const rampLen = 16;
 const rampRise = 3.2;
 const rampAngle = Math.atan2(rampRise, rampLen);
@@ -253,24 +250,29 @@ for (let floor = 0; floor < 3; floor++) {
 }
 
 // ---- Ceiling strip lamps & room pendant (lit at dusk/night, off during blackout)
-const lampMeshes: { mat: THREE.MeshStandardNodeMaterial }[] = [];
+const lampMeshes: { mat: THREE.MeshStandardNodeMaterial; light: THREE.PointLight; power: number }[] = [];
 const stripGeo = new THREE.BoxGeometry(5.6, 0.12, 0.32);
 const bulbGeo = new THREE.SphereGeometry(0.24, 12, 10);
 for (const lm of spec.lamps) {
   const isRoom = lm.id.startsWith('room');
   const mat = new THREE.MeshStandardNodeMaterial({
     color: 0xfff2d0,
-    emissive: new THREE.Color(lm.color[0], lm.color[1], lm.color[2]),
+    emissive: 0xffcb7b,
     emissiveIntensity: 3.0,
     roughness: 0.2,
   });
   const m = new THREE.Mesh(isRoom ? bulbGeo : stripGeo, mat);
   m.position.set(lm.pos[0], lm.pos[1], lm.pos[2]);
   (isRoom ? roomGroup : garageGroup).add(m);
-  lampMeshes.push({ mat });
+  // The same lamp as a real light, for the picture without baked light: about as bright as the bake from 2 m on. It
+  // casts no shadow, as in most games, so it shines through walls.
+  const light = new THREE.PointLight(0xffcb7b, 0, lm.radius, 1);
+  light.position.copy(m.position);
+  scene.add(light);
+  lampMeshes.push({ mat, light, power: lm.intensity * 6.9 });
 }
 
-// ---- Dynamic moving white car (drives from exterior apron up the ramp onto floor 1 — tests color bleed + ramp fade!)
+// ---- A white car that drives in from outside and up the ramp
 const carBodyMat = makeGarageProbeMat(0xf0f2f4, 0.32, 0.25);
 const carCabinMat = makeGarageProbeMat(0x263848, 0.18, 0.72);
 const movingCar = new THREE.Group();
@@ -291,7 +293,7 @@ for (const sx of [-0.62, 0.62]) {
 garageGroup.add(movingCar);
 
 function placeMovingCar(t: number): void {
-  // t in [0..1]: z=22 (outside apron, smooth fade to 0!) -> z=8 (ramp foot) -> z=-8 (floor 1 landing!)
+  // t 0 to 1: z 22 (outside), 8 (foot of the ramp), -8 (first floor)
   const u = ((t % 1) + 1) % 1;
   const z = 22 - u * 30;
   let y = 0;
@@ -306,7 +308,7 @@ function placeMovingCar(t: number): void {
   movingCar.rotation.set(pitch, 0, 0);
 }
 
-// ---- Dynamic moving person (white shirt catches red rug / teal wall / warm lamp bounce & fades cleanly out the door!)
+// ---- A person who walks across the red rug and out of the door
 const personMat = new THREE.MeshStandardNodeMaterial({ color: 0xe8e4dc, roughness: 0.76 });
 gpu.applyBakedProbeLight(personMat, roomProbeTex, roomGrid, bakedUniforms, 0xe8e4dc, {
   normalOffset: 0.3, minSkyFloor: 0.10, fadeMargin: 2.2, bleedStrength: 1.0, outsideSky: 0.55,
@@ -325,7 +327,7 @@ pHead.position.y = 1.54;
 person.add(pHead);
 roomGroup.add(person);
 
-// Secondary white test person walking along garage level 0 beside the teal wall (shows teal bounce live!)
+// Another beside the garage's teal wall
 const gPersonMat = makeGarageProbeMat(0xeef0ee, 0.76);
 const gPerson = new THREE.Group();
 const gpBody = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.95, 0.3), gPersonMat);
@@ -420,6 +422,8 @@ function applyLighting(): void {
 
   for (const l of lampMeshes) {
     l.mat.emissiveIntensity = lampsLit ? (timeMode === 'night' ? 4.2 : timeMode === 'dusk' ? 2.8 : 0.8) : 0.0;
+    l.light.intensity = l.power * lampScale;
+    l.light.visible = !bakedOn && lampsLit;
   }
   probeGroup.visible = showProbes;
 }
@@ -430,11 +434,11 @@ function applyView(v: ViewMode): void {
     camera.position.set(-40.9, 1.95, 6.2);
     controls.target.set(-40.8, 1.85, -1.8);
   } else if (v === 'ramp') {
-    // Three-quarter entrance view watching the car drive off the apron and climb the central ramp (unobstructed!)
+    // Three-quarter entrance view watching the car drive off the apron and climb the central ramp 
     camera.position.set(3.5, 2.5, 25.0);
     controls.target.set(-3.2, 1.8, 2.0);
   } else {
-    // Inside level 0 looking across bays, teal wall bounce, parked cars, person, and open sides!
+    // On the ground floor, across the bays to the teal wall
     camera.position.set(-2.5, 1.95, 14.5);
     controls.target.set(5.5, 1.45, -2.5);
   }
@@ -449,7 +453,7 @@ const lab = createLab('baked-light', [
     buttons: [
       { id: 'garage', label: 'Garage Interior', onClick: () => applyView('garage') },
       { id: 'ramp', label: 'Garage Ramp', onClick: () => applyView('ramp') },
-      { id: 'room', label: 'Lab Room', onClick: () => applyView('room') },
+      { id: 'room', label: 'Room', onClick: () => applyView('room') },
     ],
   },
   { kind: 'section', label: 'Time & Blackout' },
@@ -461,9 +465,9 @@ const lab = createLab('baked-light', [
       { id: 'night', label: 'Night', onClick: () => { timeMode = 'night'; applyLighting(); } },
     ],
   },
-  { kind: 'toggle', id: 'baked', label: 'Baked GI (1 read, 0 draws)', value: bakedOn, onChange: (v) => { bakedOn = v; applyLighting(); } },
+  { kind: 'toggle', id: 'baked', label: 'Baked light (off: lamps as point lights)', value: bakedOn, onChange: (v) => { bakedOn = v; applyLighting(); } },
   { kind: 'toggle', id: 'blackout', label: 'Blackout (lamps off)', value: blackout, onChange: (v) => { blackout = v; applyLighting(); } },
-  { kind: 'toggle', id: 'probes', label: 'Show 3D probe tints', value: showProbes, onChange: (v) => { showProbes = v; applyLighting(); } },
+  { kind: 'toggle', id: 'probes', label: 'Show the probes', value: showProbes, onChange: (v) => { showProbes = v; applyLighting(); } },
 ], { tier });
 lab.setBackend(info.backendName);
 
@@ -510,6 +514,8 @@ Object.assign(window, {
   bl: {
     camera, controls, scene, renderer, bakedData,
     backend: info.backendName,
+    stale,
+    programs: () => renderer.info.memory.programs,
     get frameCount() { return frameCount; },
     get fbltBytes() { return fbltBytes.length; },
     get gpuSamples() { return [...gpuSamples]; },
