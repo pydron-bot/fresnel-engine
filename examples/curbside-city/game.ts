@@ -21,6 +21,7 @@
  */
 import { uniformUploadMerge } from '../../src/webgpu/core/uniformUploads';
 import { buildReactingGround, type ReactingGround } from '../../src/webgpu/terrain/reactingGround';
+import { setCurbsideReactGround } from './island/reactGroundHook';
 import * as THREE from 'three/webgpu';
 import { uv } from 'three/tsl';
 import { NightCircuit } from './nightCircuit';
@@ -1045,6 +1046,30 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   loadProgress.set('world', 0.35);
   await host.breathe();
   timer.lap('(paint)');
+  const reactGroundOn = new URLSearchParams(location.search).get('reactGround') === '1' && (currentMapId === 'lowkey' || currentMapId === 'northpass');
+  const reactGroundTrial: ReactingGround | null = reactGroundOn
+    ? buildReactingGround(pipeline.renderer, scene, {
+      windowSize: 60,
+      phone: pipeline.tier === 'phone' || pipeline.tier === 'low' || pipeline.tier === 'medium',
+      kindAt: () => (currentMapId === 'northpass' ? 'snow' : 'sand'),
+      attachOverlay: false,
+      maxStamps: 256,
+    })
+    : null;
+  if (reactGroundTrial) {
+    reactGroundTrial.mesh.name = 'j84-react-ground';
+    setCurbsideReactGround(reactGroundTrial);
+  }
+  const j84NoGov = urlParams.get('governor') === '0';
+  if (j84NoGov) pipeline.governor.enabled = false;
+  let j84CamLock: { x: number; y: number; z: number; tx: number; ty: number; tz: number } | null = null;
+  let j84RgActive = true;
+  let j84SnowOverride: number | null = null;
+  let rgFootPrev: [number, number] | undefined;
+  let rgFootDist = 0;
+  let rgFootSide = 1;
+  const rgPrevWheels: ([number, number] | undefined)[] = [];
+  let rgRolled = 0;
   const placeKit = place.kit ? await host.wait(place.kit()) : null;
   const visualParity = await inSteps(enhanceCurbsideVisualParity(scene, city, cityData, currentMapId, collision, cityNeon ? new Map(cityNeon.buildings.map((b, i) => [b.lot, { roof: cityNeon.looks[i].roof, colour: parseInt(roofColour(cityNeon.looks[i]).slice(1), 16) }])) : null, pipeline.tier, pipeline.isWebGPU ? 'webgpu' : 'webgl', !custom, placeKit, { graph: leftoverGraph, field: leftoverField, decks: laybyDecks(causewayPlan) }, rest), rest);
   /**
@@ -3940,18 +3965,6 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     const lx = farLamps[i], lz = farLamps[i + 1];
     seaLamps.push({ x: lx, y: citySurfaceHeight(lx, lz) + 6.2, z: lz });
   }
-  const reactGroundOn = new URLSearchParams(location.search).get('reactGround') === '1' && (currentMapId === 'lowkey' || currentMapId === 'northpass');
-  const reactGroundTrial: ReactingGround | null = reactGroundOn
-    ? buildReactingGround(pipeline.renderer, scene, {
-      windowSize: 60,
-      phone: pipeline.tier === 'phone' || pipeline.tier === 'low' || pipeline.tier === 'medium',
-      kindAt: () => (currentMapId === 'northpass' ? 'snow' : 'sand'),
-    })
-    : null;
-  if (reactGroundTrial) reactGroundTrial.mesh.name = 'j81-react-ground-trial';
-  const rgPrevWheels: ([number, number] | undefined)[] = [];
-  let rgRolled = 0;
-
   const curbsideSea: CurbsideSea | null = usesStormSea(currentMapId, cityData)
     ? await inSteps(CurbsideSea.build({
         mapId: currentMapId,
@@ -7335,7 +7348,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       if (!levelChange.current(turn)) return;
       curbsidePrewarmed = null;
       // A phone's picture has a pacing of its own (`phonePacing.ts`).
-      if (host.picture.adapts) pipeline.governor.enabled = t !== 'phone';
+      if (host.picture.adapts) pipeline.governor.enabled = !j84NoGov && t !== 'phone';
       // The pipeline's own badge takes over for its background apply.
       headlights.setTier(t);
       // (A town being left, as another was picked on the map meanwhile, only hands the level on to that one.)
@@ -10475,45 +10488,59 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         nightCity?.update(camera, pipeline.tier, isOverheadNow);
         distantLights?.update(paused || ended ? 0 : dt, camera, fog, sky.night, !isOverheadNow, pipeline.renderer.domElement.height);
       }
-      // Job 81 Step 3 throwaway trial: opt-in `?reactGround=1` overlay on Low Key beach & Northpass snow (zero handling change!)
+      // Job 84: shader-integrated reacting ground (sand/snow/grass/dirt + snow-covered roads ONLY, zero overlay mesh!)
       if (reactGroundTrial) {
+        if (j84SnowOverride !== null) {
+          islandEnv.snow.value = j84SnowOverride;
+          weather.snowCover = j84SnowOverride;
+        }
         const focus = onFoot ? player.position : car.position;
-        const gy = citySurfaceHeight(focus.x, focus.z);
-        reactGroundTrial.mesh.position.y = gy + 0.035;
-        if (!paused && !ended && !onFoot) {
-          const cy = Math.cos(car.yaw), sy = Math.sin(car.yaw);
-          const offs: [number, number][] = [[-0.86, 1.32], [0.86, 1.32], [-0.86, -1.32], [0.86, -1.32]];
-          offs.forEach(([ox, oz], i) => {
-            const wx = car.position.x + ox * cy + oz * sy;
-            const wz = car.position.z - ox * sy + oz * cy;
-            const prev = rgPrevWheels[i];
-            if (prev) {
-              const d = Math.hypot(wx - prev[0], wz - prev[1]);
-              if (d > 0.06 && d < 6) {
-                rgRolled += d * 0.25;
-                reactGroundTrial!.stamp({ shape: 'tire', ax: prev[0], az: prev[1], bx: wx, bz: wz, width: 0.16, depth: 0.9, rim: 0.95, expose: 0.65, phase: rgRolled });
+        if (j84RgActive) {
+          if (!paused && !ended && !onFoot) {
+            const cy = Math.cos(car.yaw), sy = Math.sin(car.yaw);
+            const offs: [number, number][] = [[-0.86, 1.32], [0.86, 1.32], [-0.86, -1.32], [0.86, -1.32]];
+            offs.forEach(([ox, oz], i) => {
+              const wx = car.position.x + ox * cy + oz * sy;
+              const wz = car.position.z - ox * sy + oz * cy;
+              const prev = rgPrevWheels[i];
+              if (prev) {
+                const d = Math.hypot(wx - prev[0], wz - prev[1]);
+                if (d > 0.06 && d < 6) {
+                  rgRolled += d * 0.25;
+                  reactGroundTrial!.stamp({ shape: 'tire', ax: prev[0], az: prev[1], bx: wx, bz: wz, width: 0.17, depth: 1.0, rim: 0.95, expose: 0.85, phase: rgRolled });
+                }
+              }
+              rgPrevWheels[i] = [wx, wz];
+            });
+          } else if (!paused && !ended && onFoot) {
+            if (rgFootPrev) {
+              const dx = player.position.x - rgFootPrev[0];
+              const dz = player.position.z - rgFootPrev[1];
+              const d = Math.hypot(dx, dz);
+              if (d > 0.02 && d < 4) {
+                rgFootDist += d;
+                if (rgFootDist >= 0.56) {
+                  rgFootDist = 0;
+                  rgFootSide = -rgFootSide;
+                  const nx = -dz / d, nz = dx / d;
+                  const fx = player.position.x + nx * 0.14 * rgFootSide;
+                  const fz = player.position.z + nz * 0.14 * rgFootSide;
+                  reactGroundTrial!.stamp({
+                    shape: 'foot', ax: fx, az: fz, bx: fx + (dx / d) * 0.12, bz: fz + (dz / d) * 0.12,
+                    width: 0.13, depth: 1.0, rim: 1.0, expose: 0.9, phase: rgFootSide,
+                  });
+                }
               }
             }
-            rgPrevWheels[i] = [wx, wz];
+            rgFootPrev = [player.position.x, player.position.z];
+          }
+          reactGroundTrial.update(paused || ended ? 0 : dt, focus.x, focus.z, {
+            wetness: currentMapId === 'lowkey' ? 0.35 : 0.08,
+            snowRate: currentMapId === 'northpass' ? 0.18 : 0,
+            waveFrontZ: 9999,
+            waveActive: false,
           });
         }
-        reactGroundTrial.update(paused || ended ? 0 : dt, focus.x, focus.z, {
-          wetness: currentMapId === 'lowkey' ? 0.35 : 0.05,
-          snowRate: currentMapId === 'northpass' ? 0.25 : 0,
-          waveFrontZ: 9999,
-          waveActive: false,
-        });
-        reactGroundTrial.mesh.position.y = gy + 0.035;
-        const wProbe = citySurfaceHeight(focus.x + 12, focus.z + 12);
-        (window as unknown as { __reactGroundTrial?: unknown }).__reactGroundTrial = {
-          map: currentMapId,
-          tier: pipeline.tier,
-          resolution: reactGroundTrial.resolution,
-          rtBytes: reactGroundTrial.stats.rtBytes,
-          groundY: +gy.toFixed(2),
-          slopeDelta12m: +Math.abs(wProbe - gy).toFixed(2),
-          stamps: reactGroundTrial.stats.stampsThisFrame,
-        };
       }
       crossing.update(paused ? 0 : dt);
       if (!paused && !ended) {
@@ -10583,6 +10610,12 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         snow: weather.snowCover, wetness: weather.wetness, still: settings.reduceMotion === true,
         windX: (localStorm?.sample.windX ?? 2.2) + (storm?.here.windX ?? 0), windZ: (localStorm?.sample.windZ ?? 0.8) + (storm?.here.windZ ?? 0),
       });
+      if (j84CamLock) {
+        camera.up.set(0, 1, 0);
+        camera.position.set(j84CamLock.x, j84CamLock.y, j84CamLock.z);
+        camera.lookAt(j84CamLock.tx, j84CamLock.ty, j84CamLock.tz);
+        camera.updateMatrixWorld();
+      }
       pipeline.render(dt, sky.sunDir);
       stopLift?.();
       restoreShot?.();
@@ -11678,11 +11711,84 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   // so 0 draws) would write over this one's report.
   if (!host.skipTitle) void curbsideBench.runFromUrl();
 
+  (window as unknown as Record<string, unknown>).__j84Rg = {
+    setCam(x: number, y: number, z: number, tx: number, ty: number, tz: number) {
+      j84CamLock = { x, y, z, tx, ty, tz };
+      observeMode = true;
+    },
+    clearCam() { j84CamLock = null; observeMode = false; },
+    setEnabled(on: boolean) { j84RgActive = on; reactGroundTrial?.setEnabled(on); },
+    setSkipRt(on: boolean) { if (reactGroundTrial) reactGroundTrial.skipRtPasses = on; },
+    setSnow(v: number | null) { j84SnowOverride = v; if (v !== null) { islandEnv.snow.value = v; weather.snowCover = v; } },
+    setHour(h: number) { clock.hour = h; sky.hour = h; },
+    groundY(x: number, z: number) { return citySurfaceHeight(x, z); },
+    stampTireTrail(x0: number, z0: number, x1: number, z1: number, steps = 22) {
+      if (!reactGroundTrial) return;
+      const dx = x1 - x0, dz = z1 - z0, len = Math.hypot(dx, dz) || 1;
+      const ux = dx / len, uz = dz / len, nx = -uz, nz = ux;
+      for (let i = 0; i < steps; i++) {
+        const t0 = i / steps, t1 = (i + 1) / steps;
+        const ax = x0 + dx * t0, az = z0 + dz * t0;
+        const bx = x0 + dx * t1, bz = z0 + dz * t1;
+        for (const side of [-0.86, 0.86]) {
+          reactGroundTrial.stamp({
+            shape: 'tire', ax: ax + nx * side, az: az + nz * side, bx: bx + nx * side, bz: bz + nz * side,
+            width: 0.21, depth: 1.0, rim: 1.0, expose: 0.92, phase: t0 * len * 0.6,
+          });
+        }
+      }
+      const gy = citySurfaceHeight(x1, z1);
+      car.position.set(x1, gy, z1);
+      car.yaw = Math.atan2(dx, dz);
+      reactGroundTrial.update(0.016, (x0 + x1) * 0.5, (z0 + z1) * 0.5, {
+        wetness: currentMapId === 'lowkey' ? 0.35 : 0.08,
+        snowRate: currentMapId === 'northpass' ? 0.12 : 0,
+        waveFrontZ: 9999,
+        waveActive: false,
+      });
+    },
+    stampFootTrail(x0: number, z0: number, x1: number, z1: number, steps = 14) {
+      if (!reactGroundTrial) return;
+      const dx = x1 - x0, dz = z1 - z0, len = Math.hypot(dx, dz) || 1;
+      const ux = dx / len, uz = dz / len, nx = -uz, nz = ux;
+      for (let i = 0; i < steps; i++) {
+        const t = i / steps;
+        const side = i % 2 === 0 ? -1 : 1;
+        const px = x0 + dx * t + nx * 0.16 * side;
+        const pz = z0 + dz * t + nz * 0.16 * side;
+        reactGroundTrial.stamp({
+          shape: 'foot', ax: px, az: pz, bx: px + ux * 0.15, bz: pz + uz * 0.15,
+          width: 0.14, depth: 1.0, rim: 1.0, expose: 0.95, phase: side,
+        });
+      }
+      reactGroundTrial.update(0.016, (x0 + x1) * 0.5, (z0 + z1) * 0.5, {
+        wetness: currentMapId === 'lowkey' ? 0.35 : 0.08,
+        snowRate: currentMapId === 'northpass' ? 0.12 : 0,
+        waveFrontZ: 9999,
+        waveActive: false,
+      });
+    },
+    stats() {
+      return {
+        map: currentMapId,
+        tier: pipeline.tier,
+        gov: pipeline.governor.enabled,
+        renderScale: pipeline.governor.budget.renderScale,
+        gpuMs: pipeline.gpuTimer?.total ?? 0,
+        wallMs: pipeline.perf.lastIntervalMs,
+        hasRg: !!reactGroundTrial,
+        resolution: reactGroundTrial?.resolution ?? 0,
+        rtBytes: reactGroundTrial?.stats.rtBytes ?? 0,
+        stamps: reactGroundTrial?.stats.stampsThisFrame ?? 0,
+        decayRan: reactGroundTrial?.stats.decayPassRan ?? false,
+      };
+    },
+  };
   throughBoot();
   return { loop, scene, halt: () => { halted = true; loop.stop(); }, levelSet: () => levelChange.atPipeline(), ready: prewarmCurbside(), gate: (from, d) => gateOf(crossing.roads, from, d), standAt, get settling() { return sky.bakingEnvironment; }, leaving, store, takeUpSave, carry: carryTo, carryOn, hush: () => audio.fadeOut(0.35), note: (kind, detail) => { const { x, z } = (onFoot ? player : car).position; debugDiag.session?.event(kind, `${detail} at (${Math.round(x)}, ${Math.round(z)})`); }, disposeDetail: (rest) => letGoOf([
     // The page's and the player's first, together; then what holds the GPU's memory, one by one.
     () => { releaseTierHold(); debugDiag.dispose(); resetSportCar(); worldLight.lampColor.value.copy(initialLampColor); },
-    () => reactGroundTrial?.dispose(),
+    () => { setCurbsideReactGround(null); reactGroundTrial?.dispose(); },
     () => localStorm?.dispose(), () => headlights.dispose(), () => playerBody?.dispose(), () => boats?.dispose(), () => causeways.dispose(),
     () => curbsideSea?.dispose(), () => events.dispose(), () => phase6.dispose(), () => foliage?.dispose(), () => roadSigns.dispose(),
     () => observeSandbox.dispose(), () => flourishes.dispose(), () => director?.dispose(), () => spentFilm?.dispose(), () => fracture?.dispose(),

@@ -123,6 +123,8 @@ export interface ReactingGroundOptions {
   phone?: boolean;
   /** Optional custom world->kind function on CPU (matches built-in 5-lane strip by default). */
   kindAt?: (x: number, z: number) => GroundKind;
+  /** Attach the standalone overlay mesh to `scene` (default true). Set false when terrain/road shaders sample the map directly. */
+  attachOverlay?: boolean;
 }
 
 export interface ReactingGroundStats {
@@ -168,6 +170,12 @@ export interface ReactingGround {
   setKindParams(kind: GroundKind, patch: Partial<GroundKindParams>): void;
   /** Free GPU resources. Idempotent. */
   dispose(): void;
+  /** Sample the single toroidal RGBA8 deformation texture directly inside external ground/road shaders (1 texture binding). */
+  sampleDeform(worldXZ: N): { deform: N; fade: N; enabled: N };
+  /** Toggle shader readout (`0` = off, `1` = on) with zero shader recompile. */
+  setEnabled(on: boolean): void;
+  /** Skip RT clear/decay/stamp passes (used to isolate shader sample cost vs RT pass cost). */
+  skipRtPasses: boolean;
 }
 
 /** Deterministic 5-lane layout across `x`: Sand | Mud | Snow | Grass | Gravel. */
@@ -323,6 +331,7 @@ export function buildReactingGround(
   const uYFlip = uniform(yFlip);
   const uWinSize = uniform(windowSize);
   const uOriginWorld = uniform(new THREE.Vector2(-windowSize * 0.5, -windowSize * 0.5));
+  const uRgEnabled = uniform(1);
   const uWetness = uniform(0.28);
   const uWaveFrontZ = uniform(30); // beach surf washes where worldZ > waveFrontZ on sand lane
   const uWaveActive = uniform(1);
@@ -741,7 +750,7 @@ export function buildReactingGround(
   mesh.frustumCulled = false;
   // Render the active reacting ground before distant background skirts so early-Z skips occluded ground pixels.
   mesh.renderOrder = -10;
-  scene.add(mesh);
+  if (opts.attachOverlay !== false) scene.add(mesh);
 
   // ---- CPU state: queue, scroll tracking, per-kind RGBA8 accumulators
   const queue: GroundStamp[] = [];
@@ -818,6 +827,7 @@ export function buildReactingGround(
   let prevWaveFront = 30;
   let lastDecayRun = 0;
   let waveTickAccum = 0;
+  let skipRtPasses = false;
 
   return {
     mesh,
@@ -825,6 +835,16 @@ export function buildReactingGround(
     resolution,
     windowSize,
     get activeTexture() { return rts[activeIdx].texture; },
+    get skipRtPasses() { return skipRtPasses; },
+    set skipRtPasses(v: boolean) { skipRtPasses = v; },
+    setEnabled(on: boolean) { uRgEnabled.value = on ? 1 : 0; },
+    sampleDeform(worldXZ: N) {
+      const center = uOriginWorld.add(uWinSize.mul(0.5));
+      const dist = max(abs(worldXZ.x.sub(center.x)), abs(worldXZ.y.sub(center.y)));
+      const fade = smoothstep(uWinSize.mul(0.5), uWinSize.mul(0.5).sub(4.5), dist);
+      const deform = sampleDeform(fract(worldXZ.div(uWinSize)));
+      return { deform, fade, enabled: uRgEnabled };
+    },
     stats,
     kindAt: kindFn,
     stamp(s) {
@@ -872,6 +892,16 @@ export function buildReactingGround(
         prevTx0 = tx0;
         prevTz0 = tz0;
         initialized = true;
+      }
+
+      if (skipRtPasses) {
+        queue.length = 0;
+        stats.stampsThisFrame = 0;
+        stats.scrollClearsThisFrame = 0;
+        stats.decayPassRan = false;
+        renderer.setRenderTarget(prevRt);
+        renderer.autoClear = prevAuto;
+        return;
       }
 
       // 1. Toroidal strip clearing on camera scroll (tiny 1–4 strip rects, zero full-RT copy!)

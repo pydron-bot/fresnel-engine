@@ -22,6 +22,7 @@ import type { RoadGraph } from './roadGraph';
 import { LOW_SUN, islandEnv, islandWake, seaHorizon, srgb, ubBand, ubCloudShade, ubFbm, ubGlint, ubMist, ubMistColour, ubNoise, type N } from './ubTsl';
 import { WAVE_PERIOD } from './waterline';
 import { placeFor } from '../places/index';
+import { applyReactGroundToTerrainColor, getCurbsideReactGround } from './reactGroundHook';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const { abs, cameraPosition, clamp, dot, exp, float, floor, fract, fwidth, If, ivec2, length, max, min, mix, normalize, pow, positionView, positionWorld, property, reflect, select, sin, smoothstep, step, texture, textureLoad, vec2, vec3, vec4 } = TSL as any;
@@ -499,6 +500,10 @@ export function* islandGroundSteps(map: CityMapFile, graph: RoadGraph, tier: str
       });
     }
     out.mulAssign(mix(ubCloudShade(w), 1, water.mul(0.5)));
+    if (getCurbsideReactGround()) {
+      const rgCol = applyReactGroundToTerrainColor(out, w, smoothstep(0.05, 0.4, islandEnv.snow));
+      out.assign(mix(rgCol, out, water));
+    }
     isSea.assign(water);
     return vec4(out, 1);
   });
@@ -537,6 +542,9 @@ export function* islandGroundSteps(map: CityMapFile, graph: RoadGraph, tier: str
       glow.addAssign(shine.mul(water));
     });
     out.mulAssign(ubCloudShade(w));
+    if (getCurbsideReactGround()) {
+      out.assign(applyReactGroundToTerrainColor(out, w, smoothstep(0.05, 0.4, islandEnv.snow)));
+    }
     return vec4(out, 1);
   }) : null;
   mat.colorNode = (mountainColour ?? colour)();

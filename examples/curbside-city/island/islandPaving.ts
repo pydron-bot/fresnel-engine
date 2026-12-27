@@ -28,6 +28,7 @@ import {
   puddleOverlayNode,
   type PuddleUniforms,
 } from '../../../src/index';
+import { applyReactGroundToRoadSnow, getCurbsideReactGround } from './reactGroundHook';
 import {
   addWorldLight,
   blastFlash,
@@ -1735,6 +1736,9 @@ function buildPavingMaterial(opts: PavingOptions, mode: 'all' | 'walks' | 'roads
           }).ElseIf(kind.greaterThan(4.5), () => {
             s.mulAssign(0.3);
           });
+        }
+        if (getCurbsideReactGround()) {
+          s.assign(applyReactGroundToRoadSnow(s, w, snowAmt));
         }
         out.assign(mix(out, snow, s));
       });
