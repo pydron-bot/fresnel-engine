@@ -101,8 +101,6 @@ const DOME_AT = 0.92;
  * Where the dome comes among the opaque things: after all that writes depth (buildings, cars, 0; the paving, 0.15; the
  * ground, 0.2), so the sky is worked out only where it shows, and before what lies on the ground and writes none (the
  * highway's verge, 0.5; painted paving, 1), which it would cover at the crest of a hill.
- * (On hills the land counts as a little farther than it is, `islandLook.ts`: its last hundredth before the far plane, deep
- * in the haze, comes out at the far plane itself and is sky.)
  */
 export const SKY_ORDER = 0.3;
 /** The original's far plane, m (`cameraRig.ts`): the low views see this far, at least. */
