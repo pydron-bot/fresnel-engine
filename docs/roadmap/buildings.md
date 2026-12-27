@@ -143,7 +143,7 @@ district.dispose(); // on leaving
 
 **What was specific to the cottage?** The old plan required one rectangle and four elevations. Its renderer inferred bounds from a pitched roof, identified the back wall by depth, looked for one front door and used a fixed set of pigments. A shop has no thatch. An L needs six exposed edges. The parcel builder instead collects faces, facade descriptions, floors and collision boxes. The timber cottage keeps its original rules and fingerprint. Both renderers share the same triangle limits. The street mixes the batches.
 
-The three detailed meshes share an atlas with eight projected views per lot. Each building contributes two triangles on the horizon. Surfaces nearer the camera use the same painted windows and progressively add three-dimensional shutters, posts and rails. The street places the shops in pairs, with blank end walls touching. The interiors of the two new styles are empty shells. Far details and angles switch discretely. The browser paints the atlas, so signs depend on installed fonts. Seeded geometry and collider data require no renderer. The 4096-square sheet for a district costs 64 MiB of RGBA pixels before browser copies. One to four lots use 1536 square.
+The three detailed meshes share an atlas with eight projected views per lot. Each building contributes two triangles on the horizon. The close model adds recessed glazing, parallax rooms, shutters, posts and rails. The street places the shops in pairs, with blank end walls touching. The interiors of the two new styles are empty shells. Far details and angles switch discretely. The browser paints the atlas, so signs depend on installed fonts. Seeded geometry and collider data require no renderer. The 4096-square sheet for a district costs 64 MiB of RGBA pixels before browser copies. One to four lots use 1536 square.
 
 ### Wall colour
 
@@ -175,17 +175,25 @@ Triangle counts for one default parcel, without scenery. The factory row include
 
 | Type | Close | Middle | Far | Horizon |
 | --- | ---: | ---: | ---: | ---: |
-| Key West | 3,986 | 654 | 86 | 2 |
-| Shop | 320 | 320 | 88 | 2 |
-| Glass tower | 2,880 | 1,256 | 232 | 2 |
-| Brick walk-up | 2,096 | 488 | 144 | 2 |
-| Apartments | 1,972 | 628 | 116 | 2 |
-| Factory site | 1,672 | 898 | 124 | 2 |
+| Key West | 4,294 | 654 | 86 | 2 |
+| Shop | 468 | 320 | 88 | 2 |
+| Glass tower | 4,024 | 1,256 | 232 | 2 |
+| Brick walk-up | 3,352 | 488 | 144 | 2 |
+| Apartments | 4,056 | 628 | 116 | 2 |
+| Factory site | 2,188 | 898 | 124 | 2 |
+| Stone tower | 6,982 | 1,566 | 266 | 2 |
+| Garage | 3,448 | 1,648 | 134 | 2 |
 
-The skyline uses four draws including the sky and waterfront. The five-style street walk hit eight draws and 50,795 triangles with no new pipelines. Both are software Chromium measurements. For each backend use an empty output directory.
+### Street detail
+
+Try the [stone tower](studio-proof/revised-stone.jpg) with its stepped crown [after dark](studio-proof/revised-stone-dusk.jpg) at `?style=stone`. In the [glass tower](studio-proof/revised-sidewalk.jpg), the generator samples the tone and roof height of a lot facing each elevation. The reflected horizon shifts with the viewer. It is an approximation, so moving cars and the background scenery do not appear in it. [Factory bays](studio-proof/revised-factory-dusk.jpg) now have whole panes. A brick course including its mortar is 75 mm. The pattern fades with screen resolution. Near windows are inset 15 cm and use the same room shader as the cottage within 28 m. On tall buildings this detail covers the low floors. The rooms are an optical effect.
+
+For [open decks](studio-proof/revised-garage.jpg), choose `?style=garage`. **Drive** follows the [ramp](studio-proof/revised-garage-up.jpg). **Brake** stops, **Reverse** backs down, and **Site** returns to the outside. The **↑** and **↓** keys work too. Starting with Reverse puts the car at the top. This is a guided test, with the front and rear axle heights setting the pitch. In code, use `garageTrack(recipe, metres)` for the route and `parkingHeight(recipe, floor, x, z)` in local coordinates for a floor or ramp height. A slot over empty space returns undefined.
+
+The skyline uses four draws including the sky and waterfront. The five-style street walk hit eight draws and 56,339 triangles with no new pipelines. Both are software Chromium measurements. For each backend use an empty output directory.
 
 ```sh
-export STYLES="brick apartments city tower skyline factory"
+export STYLES="brick apartments city tower skyline factory stone garage"
 ROADMAP_SHOTS="$(mktemp -d)" xvfb-run -a node scripts/district-smoke.mjs
 ROADMAP_SHOTS="$(mktemp -d)" xvfb-run -a node scripts/district-smoke.mjs --webgpu
 ```

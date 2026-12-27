@@ -80,7 +80,7 @@ it('lays out three factory buildings, with independent offsets and reconnected p
   expect(heavy.counts.every((n, i) => n <= buildingBudgets[i])).toBe(true);
 });
 it('records the reference submission for each parcel', () => {
-  for (const kind of ['keys', 'shop', 'tower', 'brick', 'apartments', 'factory'] as const) {
+  for (const kind of ['keys', 'shop', 'tower', 'brick', 'apartments', 'factory', 'stone', 'garage'] as const) {
     const costs = buildStreetHouse({ kind }).counts;
     console.log(kind, costs);
     expect(costs[3]).toBe(2);

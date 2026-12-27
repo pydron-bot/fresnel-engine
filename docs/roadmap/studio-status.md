@@ -1,5 +1,13 @@
 # Studio work log
 
+## Job 32 · feat/buildings · street detail
+
+[Views, controls and triangle counts](buildings.md#street-detail). [Climb the garage](studio-proof/revised-garage-up.jpg) · [Stone tower](studio-proof/revised-stone.jpg) · [Glass](studio-proof/revised-sidewalk.jpg). Nine street tests passed, including 15,000 height comparisons over three six-level garages. The WebGPU walk of 40 lots reached 8 draws, 56,339 triangles and no extra pipelines. Sixty towers at dusk took four draws with scenery. All rendering here uses software Chromium. The first garage drive found trees through the deck. The new WebGL 2 capture shows the cleared ramp. The glass uses a directional approximation, the rooms are visual and the garage route guides the steering.
+
+Jobs 29 and 31 passed typecheck, library, package, site and Studio builds. 5,527 unit tests passed across runs with one existing skip. Harbour and picking timed out under load, then passed. Sound needed a separate run with subprocess access. Studio browser regressions continue, including reruns for classic startup, model counts and an interrupted stories check.
+
+**Suggested release text** — See street-level rooms behind recessed windows, whole lit factory panes and a changing sky in the glass. Build a stepped stone tower or drive the ramps of an open garage.
+
 ## Job 31 · feat/buildings · views and costs
 
 [First tower](studio-proof/tower-first.jpg) pushed at bf89b644 before the code. [Sidewalk](studio-proof/city-sidewalk.jpg) · [60 at dusk](studio-proof/city-skyline.jpg) · [city block](studio-proof/lot-city.jpg) · [factory](studio-proof/lot-factory.jpg). [All views, triangle counts by distance and local checks](buildings.md#city-and-industry). From the Buildings page choose Edit house → Building. The 300 m button sets the orbit radius on the block, factory and tower.
