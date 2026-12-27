@@ -50,6 +50,9 @@ function parsed(text: string): Loose | null {
 }
 const nameOf = (v: unknown, fallback: string) => (isObject(v) && typeof v.name === 'string' && v.name.trim() ? v.name.slice(0, 60) : fallback);
 const count = (v: unknown) => (Array.isArray(v) ? v.length : 0);
+/** The game's folder and the map editor name a town's file by its id. A map without a usable one goes by its name. */
+const townFile = (map: Loose | null, name: string) =>
+  typeof map?.id === 'string' && /^[\w-]{1,64}$/.test(map.id) ? map.id + '.json' : fileName(name);
 const fileName = (name: string) => (name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'map') + '.json';
 
 /** Copies an editor kept of drafts it couldn't read (`keepOriginal`), so they can be exported. */
@@ -87,7 +90,7 @@ export function curbsideProjects(s: Reads): StudioProject[] {
       detail: map ? `${id === 'import' ? title : 'Edited ' + title} · ${count(map.props)} props` : 'Unreadable draft · export it to keep it',
       edit: './curbside.html?map=' + id,
       ...(map && { play: CURBSIDE_PLAY + id, handoff: [CUSTOM_MAP_KEY, text] as [string, string] }),
-      file: { name: fileName(name), text, forGame: () => fileForGame(text) },
+      file: { name: townFile(map, name), text, forGame: () => fileForGame(text) },
     });
   }
   for (let i = 1; i <= 3; i++) {
