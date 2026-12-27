@@ -1,3 +1,11 @@
+import {
+  modelSize,
+  placeModel,
+  deleteModel,
+  type TownModel,
+  type ModelTown,
+  type ModelPlacement,
+} from './townModels';
 import { checkTown } from './curbsideChecks';
 import { StreetPlan } from './curbsidePlan';
 import { testDriveFile } from './curbsideDrive';
@@ -25,7 +33,7 @@ listWorlds(world);
 world.value = 'sterling';
 const status = (message: string) => (el('status').textContent = message);
 type Kind = MapProp['kind'];
-type Selection = { group: 'props' | 'lots' | 'nodes'; index: number };
+type Selection = { group: 'props' | 'lots' | 'nodes' | 'townModels'; index: number };
 let doc: CurbsideDocument,
   selected: Selection | undefined,
   mode: Kind | 'lot' | 'copyLot' | 'spawn' | 'move' | 'extend' | undefined;
@@ -172,6 +180,25 @@ function draw() {
       ctx.fill();
     });
   }
+  for (const model of m.townModels ?? []) {
+    const source = m.modelSources!.find((a) => a.id === model.id)!;
+    const size = modelSize(source);
+    const screen = position(model);
+    const w = Math.max(9, size.w * model.scale * unit),
+      h = Math.max(9, size.d * model.scale * unit);
+    ctx.save();
+    ctx.translate(screen.x, screen.y);
+    ctx.rotate(-model.heading);
+    ctx.fillStyle = '#be92ff';
+    ctx.fillRect(-w / 2, -h / 2, w, h);
+    ctx.strokeStyle = '#321e50';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(0, -h / 2);
+    ctx.stroke();
+    ctx.restore();
+  }
   plan.draw(ctx);
   const spawn = position(m.places.spawn);
   ctx.fillStyle = '#65ffe0';
@@ -189,7 +216,7 @@ function draw() {
   }
 }
 function item(s: Selection) {
-  return (s.group === 'nodes' ? doc.map.roads.nodes : doc.map[s.group])[s.index];
+  return (s.group === 'nodes' ? doc.map.roads.nodes : (doc.map[s.group] ?? []))[s.index];
 }
 function tab(details: boolean) {
   closePlan();
@@ -339,12 +366,49 @@ function focus(s: Selection, center = false) {
   draw();
   status('Drag to pan · Tap another object to select');
 }
+function placeImported(asset: TownModel, copy?: ModelPlacement) {
+  action(undefined, 'Place ' + asset.name);
+  placement = (m, [x, z]) => {
+    const index = doc.map.townModels?.length ?? 0;
+    placeModel(m, asset, x, z, copy);
+    queueMicrotask(() => {
+      if (doc.map.townModels?.[index]?.id === asset.id) focus({ group: 'townModels', index });
+    });
+  };
+}
 function library() {
   const m = doc.map,
     grid = el('catalog');
   grid.replaceChildren();
   el('counts').textContent =
     m.props.length + ' props · ' + m.lots.length + ' buildings · ' + m.roads.nodes.length + ' junctions';
+  const input = document.createElement('input');
+  input.type = 'file';
+  input.accept = '.glb,.fworld';
+  input.hidden = true;
+  input.setAttribute('aria-label', 'GLB or Worlds file');
+  input.onchange = async () => {
+    const f = input.files?.[0];
+    input.value = '';
+    if (!f) return;
+    try {
+      status('Checking ' + f.name);
+      const { readTownModel } = await import('./townImport');
+      const asset = await readTownModel(f);
+      if (m !== doc.map) return;
+      if (asset) placeImported(asset);
+      else status('Import cancelled');
+    } catch (e) {
+      status(String(e));
+    }
+  };
+  button(grid, 'Import GLB or world', () => input.click()).className = 'accent';
+  grid.append(input);
+  for (const asset of m.modelSources ?? []) {
+    button(grid, asset.name, () =>
+      focus({ group: 'townModels', index: m.townModels!.findIndex((v) => v.id === asset.id) }, true),
+    );
+  }
   const count = new Map<Kind, number>();
   for (const p of m.props) count.set(p.kind, (count.get(p.kind) ?? 0) + 1);
   for (const k of [...STREET_PROP_KINDS].sort(
@@ -375,7 +439,8 @@ function inspect() {
   const { group, index: i } = selected,
     m = doc.map,
     p = item(selected);
-  line(inspector, 'kind' in p ? title(p.kind) : 'Junction ' + p.id, 'h2');
+  const file = group === 'townModels' ? m.modelSources!.find((a) => a.id === m.townModels![i].id) : undefined;
+  line(inspector, file ? file.name : 'kind' in p ? title(p.kind) : 'Junction ' + p.id, 'h2');
   const row = () => {
     const r = line(inspector, '', 'div');
     r.className = 'row';
@@ -387,6 +452,41 @@ function inspect() {
   const move = (x: number, z: number) => change((n) => moveItem(n, selected!, x, z));
   field('East · m', p.x, (v) => move(+v, p.z));
   field('South · m', p.z, (v) => move(p.x, +v));
+  if (file) {
+    const place = m.townModels![i];
+    const size = modelSize(file);
+    line(
+      inspector,
+      size.draws +
+        ' draws · ' +
+        size.triangles.toLocaleString() +
+        ' triangles · ' +
+        (size.h * place.scale).toFixed(1) +
+        ' m high',
+    );
+    const preview = line(inspector, 'Loading model…', 'div');
+    preview.className = 'preview';
+    void import('./propPreview')
+      .then(({ makeViewer }) => {
+        if (!preview.isConnected) return;
+        viewer ??= makeViewer();
+        return viewer(preview, file);
+      })
+      .catch((e) => (preview.textContent = String(e)));
+    const update = (fn: (p: ModelPlacement) => void) => change((n: ModelTown) => fn(n.townModels![i]));
+    field('Turn · degrees', (place.heading * 180) / Math.PI, (v) =>
+      update((p) => (p.heading = (+v * Math.PI) / 180)),
+    );
+    field('Scale', place.scale, (v) => update((p) => (p.scale = +v)));
+    button(inspector, place.solid ? 'Solid · on' : 'Solid · off', () => update((p) => (p.solid = !p.solid)));
+    const r = row();
+    button(r, 'Copy', () => placeImported(file, place));
+    button(r, 'Delete', () => {
+      selected = undefined;
+      change((n) => deleteModel(n, i));
+    });
+    return;
+  }
   if (group === 'props') {
     const prop = m.props[i],
       kind = prop.kind;
@@ -520,9 +620,9 @@ function inspect() {
     }
   }
 }
-function moveItem(m: MapFile, s: Selection, x: number, z: number) {
+function moveItem(m: ModelTown, s: Selection, x: number, z: number) {
   if (s.group === 'nodes') editRoad(m, 'move', m.roads.nodes[s.index], x, z);
-  else Object.assign(m[s.group][s.index], { x, z });
+  else Object.assign(m[s.group]![s.index], { x, z });
 }
 function tap(px: number, py: number) {
   const x = +(cx + (px - side / 2) / unit).toFixed(2),
@@ -563,8 +663,8 @@ function tap(px: number, py: number) {
   }
   let best: Selection | undefined,
     dist = 17;
-  for (const group of ['props', 'nodes', 'lots'] as const) {
-    const arr = group === 'nodes' ? m.roads.nodes : m[group];
+  for (const group of ['townModels', 'props', 'nodes', 'lots'] as const) {
+    const arr = group === 'nodes' ? m.roads.nodes : (m[group] ?? []);
     arr.forEach((p, index) => {
       const d = Math.hypot(p.x - x, p.z - z) * unit;
       if (d < dist) {
