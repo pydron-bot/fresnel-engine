@@ -714,6 +714,34 @@ person.write(model, bones);`,
     docs: [{ label: 'How to use it, what it costs, and its limits', href: GH + 'docs/roadmap/animation.md' }],
     keywords: ['animation', 'state machine', 'blend tree', 'root motion', 'motion warping', 'inertialization', 'ik', 'foot', 'retarget', 'bvh', 'skeleton', 'character', 'walk', 'car', 'ragdoll', 'dms'],
   },
+  {
+    slug: 'liquids',
+    title: 'Liquids to play with',
+    summary: 'Water, honey, slime, snow and sand from one MLS-MPM solver on the GPU — pour, stir, tilt and drop objects in.',
+    area: 'Water',
+    layer: 'experimental',
+    icon: '💧',
+    tint: 'linear-gradient(135deg,#0f4c5c,#d48c3b)',
+    about: [
+      'One unified MLS-MPM particle-and-grid solver runs in WebGPU compute for all five materials — switching between water, honey, slime, snow and sand updates uniforms with zero shader recompiles.',
+      'A bilateral screen-space surface pass reconstructs smooth curvature, Beer-Lambert colour absorption, background refraction, Fresnel sky/lamp reflections, foam crests and overhead caustics on the wooden table beneath. Snow and sand stay matte with grain and directional shadow.',
+      'On WebGL 2 the page falls back cleanly to a CPU solver running 2,000–3,400 particles, labeled honestly in the corner.',
+    ],
+    cost: [
+      ['Tiers', 'phone 16k · medium 33k · high 65.5k · ultra 164k particles (WebGPU)'],
+      ['WebGL 2 fallback', 'CPU MLS-MPM, 2,000–3,400 particles'],
+      ['Material switch', '0 pipelines compiled during play (single unified WGSL solver)'],
+      ['Readback', 'Non-blocking double-buffered async forces for floating bodies (1–2 frames late)'],
+    ],
+    snippet: `const liquids = new WebGpuLiquids(canvas, 'high');
+await liquids.init();
+liquids.setMaterial('water'); // or 'honey' | 'slime' | 'snow' | 'sand'
+liquids.dropFloater('duck');
+// every frame:
+liquids.stepAndRender(dt);`,
+    docs: [{ label: 'Production plan (Five to be wowed by)', href: GH + 'docs/roadmap/production-plan.md' }],
+    keywords: ['liquids', 'fluid', 'water', 'honey', 'slime', 'snow', 'sand', 'mpm', 'mls-mpm', 'webgpu', 'compute', 'caustics'],
+  },
 ];
 
 export function featureBySlug(slug: string): FeatureInfo {

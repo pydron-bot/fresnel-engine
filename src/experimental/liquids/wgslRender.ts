@@ -1,0 +1,521 @@
+/**
+ * Fresnel Engine — Liquids WebGPU Screen-Space Fluid Surface & Warm Studio Shaders
+ * (`src/experimental/liquids/wgslRender.ts`).
+ *
+ * Full pipeline:
+ *   1. Scene Opaque + Hardware Depth (`table` with wood grain + live refracted caustics & liquid shadow,
+ *      walnut/brass basin plinth, sunroom backdrop gradient, dynamic `ball`/`duck`/`crate`).
+ *   2. Top-Down Height/Thickness Map (`256×256` ortho) for real shadow & caustic light patterns below water/honey.
+ *   3. Instanced Particle Depth (`r32float`, curved sphere depth tested against `sceneDepth`!).
+ *   4. Instanced Additive Thickness + Foam (`rgba16float`, depth tested against `sceneDepth`).
+ *   5. Edge-preserving separable bilateral depth filter (erases every ball silhouette cleanly!).
+ *   6. Screen-space Surface Composite (Beer-Lambert colour, refraction, Fresnel sky/lamp, foam crests;
+ *      subsurface honey glow; cloudy slime scatter; matte powdery snow & granular sand with ZERO mirror).
+ *   7. Alpha-blended glass basin walls with clean thin-edge reflections.
+ */
+
+export const RENDER_WGSL = /* wgsl */ `
+struct FrameU {
+  viewProj     : mat4x4<f32>,
+  invProj      : mat4x4<f32>,
+  view         : mat4x4<f32>,
+  proj         : mat4x4<f32>,
+  camPos       : vec4<f32>, // xyz=pos, w=time
+  sunDir       : vec4<f32>, // xyz=dir (toward sun), w=pRadius
+  absorption   : vec4<f32>, // xyz=rgb, w=refract
+  scatter      : vec4<f32>, // xyz=rgb, w=glow
+  surfaceOpt   : vec4<f32>, // x=f0, y=roughness, z=grain, w=foam
+  matMeta      : vec4<f32>, // x=matKind, y=halfW, z=height, w=halfD
+  screenInfo   : vec4<f32>, // x=fullW, y=fullH, z=surfW, w=surfH
+  blurDir      : vec4<f32>, // x=dx, y=dy, z=radius, w=depthSigma
+};
+
+@group(0) @binding(0) var<uniform> F : FrameU;
+@group(0) @binding(1) var<storage, read> posBuf : array<vec4<f32>>;
+@group(0) @binding(2) var topTex : texture_2d<f32>;
+@group(0) @binding(3) var linearSamp : sampler;
+
+// ---- Shared procedural helpers ----
+fn hash21(p: vec2<f32>) -> f32 {
+  var q = fract(p * vec2<f32>(123.34, 456.21));
+  q = q + dot(q, q + 45.32);
+  return fract(q.x * q.y);
+}
+fn noise2(p: vec2<f32>) -> f32 {
+  let i = floor(p);
+  let f = fract(p);
+  let u = f * f * (3.0 - 2.0 * f);
+  return mix(
+    mix(hash21(i), hash21(i + vec2<f32>(1.0, 0.0)), u.x),
+    mix(hash21(i + vec2<f32>(0.0, 1.0)), hash21(i + vec2<f32>(1.0, 1.0)), u.x),
+    u.y
+  );
+}
+fn studioSky(dir: vec3<f32>) -> vec3<f32> {
+  let h = clamp(dir.y * 0.5 + 0.5, 0.0, 1.0);
+  let warmHoriz = vec3<f32>(1.05, 0.94, 0.78);
+  let upper = vec3<f32>(0.52, 0.69, 0.88);
+  let floorCol = vec3<f32>(0.36, 0.25, 0.16);
+  var col = mix(floorCol, warmHoriz, smoothstep(0.32, 0.54, h));
+  col = mix(col, upper, smoothstep(0.54, 0.92, h));
+  // Soft sunlit window panel reflection so water & honey gleam naturally!
+  let winA = smoothstep(0.68, 0.90, dot(normalize(dir), normalize(vec3<f32>(0.58, 0.62, 0.52))));
+  let winB = smoothstep(0.75, 0.93, dot(normalize(dir), normalize(vec3<f32>(-0.72, 0.45, 0.42))));
+  col = col + vec3<f32>(1.65, 1.48, 1.22) * winA + vec3<f32>(0.65, 0.78, 0.98) * winB;
+  return col;
+}
+
+// =========================================================================
+// 1. Top-Down Liquid Shadow & Caustics Map (256x256, additive height+thick)
+// =========================================================================
+struct TopOut {
+  @builtin(position) pos : vec4<f32>,
+  @location(0) uv : vec2<f32>,
+  @location(1) height : f32,
+};
+
+@vertex
+fn topVert(@builtin(vertex_index) vid: u32, @builtin(instance_index) iid: u32) -> TopOut {
+  var q = array<vec2<f32>, 6>(
+    vec2<f32>(-1.0, -1.0), vec2<f32>(1.0, -1.0), vec2<f32>(1.0, 1.0),
+    vec2<f32>(-1.0, -1.0), vec2<f32>(1.0, 1.0), vec2<f32>(-1.0, 1.0)
+  );
+  let p = posBuf[iid].xyz;
+  let r = F.sunDir.w * 2.2;
+  let corner = q[vid] * r;
+  // Project slightly along sun XZ so shadows & caustics fall cleanly opposite the sun!
+  let sx = p.x - p.y * (F.sunDir.x / max(0.35, F.sunDir.y)) * 0.45 + corner.x;
+  let sz = p.z - p.y * (F.sunDir.z / max(0.35, F.sunDir.y)) * 0.45 + corner.y;
+  var out : TopOut;
+  out.pos = vec4<f32>(sx / F.matMeta.y, -sz / F.matMeta.w, 0.5, 1.0);
+  out.uv = q[vid];
+  out.height = clamp(p.y / F.matMeta.z, 0.0, 1.0);
+  return out;
+}
+
+@fragment
+fn topFrag(in: TopOut) -> @location(0) vec4<f32> {
+  let d2 = dot(in.uv, in.uv);
+  if (d2 > 1.0) { discard; }
+  let w = exp(-d2 * 2.6);
+  // R = thickness density, G = height-weighted mass (for surface slope / caustic curvature!)
+  return vec4<f32>(w * 0.065, w * in.height * 0.095, w * 0.065 * (1.0 - d2), 1.0);
+}
+
+// =========================================================================
+// 2. Opaque Studio Scene (Table + Caustics, Basin Frame, Dynamic Floaters)
+// =========================================================================
+struct OpaqueIn {
+  @location(0) pos : vec3<f32>,
+  @location(1) nrm : vec3<f32>,
+  @location(2) col : vec3<f32>,
+  @location(3) uvKind : vec3<f32>, // xy=uv, z=kind (0=table, 1=woodPlinth, 2=floater, 3=backdrop)
+};
+struct OpaqueOut {
+  @builtin(position) pos : vec4<f32>,
+  @location(0) wPos : vec3<f32>,
+  @location(1) nrm : vec3<f32>,
+  @location(2) col : vec3<f32>,
+  @location(3) uvKind : vec3<f32>,
+  @location(4) linDepth : f32,
+};
+
+@vertex
+fn opaqueVert(in: OpaqueIn) -> OpaqueOut {
+  var out : OpaqueOut;
+  let vp = F.view * vec4<f32>(in.pos, 1.0);
+  out.pos = F.proj * vp;
+  out.wPos = in.pos;
+  out.nrm = normalize(in.nrm);
+  out.col = in.col;
+  out.uvKind = in.uvKind;
+  out.linDepth = -vp.z;
+  return out;
+}
+
+@fragment
+fn opaqueFrag(in: OpaqueOut) -> @location(0) vec4<f32> {
+  let kind = in.uvKind.z;
+  if (kind > 2.5) {
+    // Warm sunlit sunroom backdrop
+    let d = normalize(in.wPos - F.camPos.xyz);
+    return vec4<f32>(studioSky(d), 100.0);
+  }
+
+  var albedo = in.col;
+  let L = normalize(F.sunDir.xyz);
+  let V = normalize(F.camPos.xyz - in.wPos);
+  let N = normalize(in.nrm);
+  let ndl = max(dot(N, L), 0.0);
+
+  if (kind < 0.5) {
+    // Warm oak tabletop with subtle grain planks
+    let wx = in.wPos.x;
+    let wz = in.wPos.z;
+    let plank = floor((wz + 2.0) * 3.8);
+    let grain = noise2(vec2<f32>(wx * 2.2 + plank * 3.1, wz * 26.0)) * 0.55
+              + noise2(vec2<f32>(wx * 9.5, wz * 68.0)) * 0.45;
+    let seam = smoothstep(0.0, 0.035, abs(fract((wz + 2.0) * 3.8) - 0.5));
+    let woodA = vec3<f32>(0.56, 0.36, 0.19);
+    let woodB = vec3<f32>(0.42, 0.25, 0.12);
+    albedo = mix(woodB, woodA, grain) * (0.78 + 0.22 * seam) * (0.94 + 0.06 * sin(plank * 4.7));
+  } else if (kind < 1.5) {
+    // Dark walnut/brass rim plinth
+    let grain = noise2(vec2<f32>(in.wPos.x * 14.0, in.wPos.z * 14.0));
+    albedo = albedo * (0.86 + 0.22 * grain);
+  }
+
+  // Soft liquid shadow + live caustic light filaments on the wooden table underneath the basin!
+  var causticAdd = vec3<f32>(0.0);
+  var shadowMul = 1.0;
+  let insideX = abs(in.wPos.x) < F.matMeta.y + 0.12;
+  let insideZ = abs(in.wPos.z) < F.matMeta.w + 0.12;
+  if (kind < 0.5 && insideX && insideZ && in.wPos.y < 0.06) {
+    let tuv = vec2<f32>(in.wPos.x / (F.matMeta.y * 2.0) + 0.5, in.wPos.z / (F.matMeta.w * 2.0) + 0.5);
+    let eps = 0.014;
+    let tc = textureSampleLevel(topTex, linearSamp, clamp(tuv, vec2<f32>(0.01), vec2<f32>(0.99)), 0.0);
+    let txp = textureSampleLevel(topTex, linearSamp, clamp(tuv + vec2<f32>(eps, 0.0), vec2<f32>(0.01), vec2<f32>(0.99)), 0.0).g;
+    let txm = textureSampleLevel(topTex, linearSamp, clamp(tuv - vec2<f32>(eps, 0.0), vec2<f32>(0.01), vec2<f32>(0.99)), 0.0).g;
+    let tzp = textureSampleLevel(topTex, linearSamp, clamp(tuv + vec2<f32>(0.0, eps), vec2<f32>(0.01), vec2<f32>(0.99)), 0.0).g;
+    let tzm = textureSampleLevel(topTex, linearSamp, clamp(tuv - vec2<f32>(0.0, eps), vec2<f32>(0.01), vec2<f32>(0.99)), 0.0).g;
+    let lap = max(0.0, (txp + txm + tzp + tzm) - 4.0 * tc.g);
+    let thick = tc.r;
+    let edgeMask = smoothstep(0.02, 0.25, thick) * (1.0 - smoothstep(0.95, 1.0, max(abs(tuv.x * 2.0 - 1.0), abs(tuv.y * 2.0 - 1.0))));
+    let matK = F.matMeta.x;
+    if (matK < 0.5) {
+      // Crystal water: bright shimmering aqua-white caustic web + soft absorption tint
+      let waveC = sin(in.wPos.x * 22.0 + F.camPos.w * 2.6) * sin(in.wPos.z * 19.0 - F.camPos.w * 2.1) * 0.5 + 0.5;
+      let focus = pow(clamp(lap * 6.5 + 0.12 * waveC, 0.0, 1.5), 1.8);
+      causticAdd = vec3<f32>(0.65, 0.92, 1.0) * focus * edgeMask * 1.45;
+      shadowMul = 1.0 - clamp(thick * 0.22, 0.0, 0.26);
+    } else if (matK < 1.5) {
+      // Glowing amber honey caustics + rich golden pool shadow
+      let focus = pow(clamp(lap * 4.5 + 0.25, 0.0, 1.3), 1.5);
+      causticAdd = vec3<f32>(1.15, 0.62, 0.10) * focus * edgeMask * 0.95;
+      shadowMul = 1.0 - clamp(thick * 0.34, 0.0, 0.42);
+    } else {
+      // Slime / Snow / Sand cast crisp darker contact shadow beneath basin
+      shadowMul = 1.0 - clamp(thick * (select(0.72, 0.48, matK < 2.5)), 0.0, 0.72);
+    }
+    // Slight shadow around plinth border
+    let distEdge = max(abs(in.wPos.x) - F.matMeta.y, abs(in.wPos.z) - F.matMeta.w);
+    if (distEdge > -0.02) {
+      shadowMul = shadowMul * (0.76 + 0.24 * smoothstep(0.0, 0.14, distEdge));
+    }
+  }
+
+  let H = normalize(L + V);
+  let specPow = select(38.0, 18.0, kind < 0.5);
+  let spec = pow(max(dot(N, H), 0.0001), specPow) * select(0.32, 0.14, kind < 0.5);
+  let hemi = mix(vec3<f32>(0.24, 0.18, 0.14), vec3<f32>(0.42, 0.46, 0.54), clamp(N.y * 0.5 + 0.5, 0.0, 1.0));
+  let lit = albedo * (hemi + vec3<f32>(1.12, 1.00, 0.84) * ndl * shadowMul) + vec3<f32>(1.0, 0.94, 0.82) * spec * shadowMul + causticAdd;
+  return vec4<f32>(lit, in.linDepth);
+}
+
+// =========================================================================
+// 3. Instanced Particle Depth (r32float view depth) & Thickness/Foam
+// =========================================================================
+struct PartOut {
+  @builtin(position) pos : vec4<f32>,
+  @location(0) quadUv : vec2<f32>,
+  @location(1) viewPos : vec3<f32>,
+  @location(2) foam : f32,
+  @location(3) seed : f32,
+};
+
+@vertex
+fn partVert(@builtin(vertex_index) vid: u32, @builtin(instance_index) iid: u32) -> PartOut {
+  var q = array<vec2<f32>, 6>(
+    vec2<f32>(-1.0, -1.0), vec2<f32>(1.0, -1.0), vec2<f32>(1.0, 1.0),
+    vec2<f32>(-1.0, -1.0), vec2<f32>(1.0, 1.0), vec2<f32>(-1.0, 1.0)
+  );
+  let raw = posBuf[iid];
+  let uv = q[vid];
+  let r = F.sunDir.w * select(1.75, 1.48, F.matMeta.x > 2.5);
+  let vp = (F.view * vec4<f32>(raw.xyz, 1.0)).xyz;
+  let bill = vec3<f32>(vp.xy + uv * r, vp.z);
+  var out : PartOut;
+  out.pos = F.proj * vec4<f32>(bill, 1.0);
+  out.quadUv = uv;
+  out.viewPos = vp;
+  out.foam = raw.w;
+  out.seed = fract(f32(iid) * 0.6180339);
+  return out;
+}
+
+struct DepthFragOut {
+  @builtin(frag_depth) hwDepth : f32,
+  @location(0) linDepth : f32,
+};
+
+@fragment
+fn partDepthFrag(in: PartOut) -> DepthFragOut {
+  let d2 = dot(in.quadUv, in.quadUv);
+  if (d2 > 1.0) { discard; }
+  let r = F.sunDir.w * select(1.75, 1.48, F.matMeta.x > 2.5);
+  let dz = sqrt(max(0.0, 1.0 - d2)) * r;
+  // View space looks down -Z, so sphere front is closer (+dz).
+  let surfViewZ = in.viewPos.z + dz;
+  let clip = F.proj * vec4<f32>(in.viewPos.x, in.viewPos.y, surfViewZ, 1.0);
+  var out : DepthFragOut;
+  out.hwDepth = clamp(clip.z / clip.w, 0.0, 1.0);
+  out.linDepth = -surfViewZ;
+  return out;
+}
+
+@fragment
+fn partThickFrag(in: PartOut) -> @location(0) vec4<f32> {
+  let d2 = dot(in.quadUv, in.quadUv);
+  if (d2 > 1.0) { discard; }
+  let w = exp(-d2 * 2.2) * 0.042;
+  // Pack foam & grain seed into G/B for zero extra texture targets!
+  return vec4<f32>(w, w * in.foam * 2.1, w * in.seed, w);
+}
+
+// =========================================================================
+// 4. Fullscreen Quad Helpers + Separable Bilateral Depth Smoothing
+// =========================================================================
+@vertex
+fn fsVert(@builtin(vertex_index) vid: u32) -> @builtin(position) vec4<f32> {
+  var p = array<vec2<f32>, 3>(
+    vec2<f32>(-1.0, -1.0), vec2<f32>(3.0, -1.0), vec2<f32>(-1.0, 3.0)
+  );
+  return vec4<f32>(p[vid], 0.0, 1.0);
+}
+
+@group(0) @binding(0) var<uniform> FB : FrameU;
+@group(0) @binding(1) var depthIn : texture_2d<f32>;
+
+@fragment
+fn bilateralFrag(@builtin(position) pos: vec4<f32>) -> @location(0) f32 {
+  let coord = vec2<i32>(pos.xy);
+  let dims = vec2<i32>(textureDimensions(depthIn));
+  let center = textureLoad(depthIn, clamp(coord, vec2<i32>(0), dims - 1), 0).r;
+  if (center <= 0.001 || center > 90.0) { return center; }
+
+  let rad = i32(FB.blurDir.z);
+  let stepD = vec2<i32>(i32(FB.blurDir.x), i32(FB.blurDir.y));
+  let invR2 = 1.0 / max(1.0, f32(rad * rad) * 0.42);
+  let invZ2 = 1.0 / max(0.0002, FB.blurDir.w * FB.blurDir.w);
+
+  var sum = 0.0;
+  var wSum = 0.0;
+  for (var k = -rad; k <= rad; k = k + 1) {
+    let sc = clamp(coord + stepD * k, vec2<i32>(0), dims - 1);
+    let sd = textureLoad(depthIn, sc, 0).r;
+    if (sd <= 0.001 || sd > 90.0) { continue; }
+    let r2 = f32(k * k) * invR2;
+    let dz = sd - center;
+    let z2 = dz * dz * invZ2;
+    let w = exp(-0.5 * (r2 + z2));
+    sum = sum + sd * w;
+    wSum = wSum + w;
+  }
+  return select(center, sum / wSum, wSum > 0.0001);
+}
+
+// =========================================================================
+// ACES filmic tonemap + sRGB encoding (swapchain renders crisp HDR highlights!)
+// =========================================================================
+fn acesTonemap(x: vec3<f32>) -> vec3<f32> {
+  let a = 2.51;
+  let b = 0.03;
+  let c = 2.43;
+  let d = 0.59;
+  let e = 0.14;
+  return clamp((x * (a * x + b)) / (x * (c * x + d) + e), vec3<f32>(0.0), vec3<f32>(1.0));
+}
+fn linearToSrgb(c: vec3<f32>) -> vec3<f32> {
+  return pow(max(acesTonemap(c), vec3<f32>(0.0)), vec3<f32>(1.0 / 2.2));
+}
+
+// =========================================================================
+// 5. Screen-Space Liquid Surface Composite (All 5 Materials!)
+// =========================================================================
+@group(0) @binding(0) var<uniform> FC : FrameU;
+@group(0) @binding(1) var smoothDepthTex : texture_2d<f32>;
+@group(0) @binding(2) var thickTex : texture_2d<f32>;
+@group(0) @binding(3) var sceneTex : texture_2d<f32>;
+@group(0) @binding(4) var compSamp : sampler;
+
+fn viewPosFromDepth(uv: vec2<f32>, linDepth: f32) -> vec3<f32> {
+  let ndc = vec2<f32>(uv.x * 2.0 - 1.0, (1.0 - uv.y) * 2.0 - 1.0);
+  let ray = (FC.invProj * vec4<f32>(ndc, 1.0, 1.0)).xyz;
+  return ray * (linDepth / max(0.0001, -ray.z));
+}
+
+@fragment
+fn compositeFrag(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
+  let fullDims = vec2<f32>(FC.screenInfo.xy);
+  let iDims = vec2<i32>(textureDimensions(sceneTex));
+  let ic = clamp(vec2<i32>(pos.xy), vec2<i32>(0), iDims - 1);
+  let uv = pos.xy / fullDims;
+  let sceneSample = textureLoad(sceneTex, ic, 0);
+  let sceneCol = sceneSample.rgb;
+  let sceneDepth = sceneSample.a;
+
+  let sDims = vec2<i32>(textureDimensions(smoothDepthTex));
+  let sc = clamp(vec2<i32>(uv * vec2<f32>(sDims)), vec2<i32>(0), sDims - 1);
+  let d = textureLoad(smoothDepthTex, sc, 0).r;
+  // Early-out when sky/no liquid OR an opaque object (duck, ball, crate, post) is in front of the liquid!
+  if (d <= 0.001 || d > 90.0 || d > sceneDepth + 0.015) {
+    return vec4<f32>(linearToSrgb(sceneCol), 1.0);
+  }
+
+  // Min-diff view-space normal reconstruction (crisp silhouette edges, ZERO halo!)
+  let dL = textureLoad(smoothDepthTex, clamp(sc + vec2<i32>(-1, 0), vec2<i32>(0), sDims - 1), 0).r;
+  let dR = textureLoad(smoothDepthTex, clamp(sc + vec2<i32>(1, 0), vec2<i32>(0), sDims - 1), 0).r;
+  let dU = textureLoad(smoothDepthTex, clamp(sc + vec2<i32>(0, -1), vec2<i32>(0), sDims - 1), 0).r;
+  let dD = textureLoad(smoothDepthTex, clamp(sc + vec2<i32>(0, 1), vec2<i32>(0), sDims - 1), 0).r;
+
+  let pC = viewPosFromDepth(uv, d);
+  let epsUv = vec2<f32>(1.0) / vec2<f32>(sDims);
+  var ddx = vec3<f32>(0.0);
+  if (abs(dR - d) < abs(d - dL) && dR > 0.001 && dR < 90.0) {
+    ddx = viewPosFromDepth(uv + vec2<f32>(epsUv.x, 0.0), dR) - pC;
+  } else if (dL > 0.001 && dL < 90.0) {
+    ddx = pC - viewPosFromDepth(uv - vec2<f32>(epsUv.x, 0.0), dL);
+  }
+  var ddy = vec3<f32>(0.0);
+  if (abs(dD - d) < abs(d - dU) && dD > 0.001 && dD < 90.0) {
+    ddy = pC - viewPosFromDepth(uv + vec2<f32>(0.0, epsUv.y), dD);
+  } else if (dU > 0.001 && dU < 90.0) {
+    ddy = viewPosFromDepth(uv - vec2<f32>(0.0, epsUv.y), dU) - pC;
+  }
+  var vn = cross(ddx, ddy);
+  let vnl = length(vn);
+  vn = select(vec3<f32>(0.0, 1.0, 0.0), vn / vnl, vnl > 1e-6);
+
+  // Convert normal & view vector into world space (view is orthonormal rotation)
+  let N = normalize(vec3<f32>(
+    dot(vn, vec3<f32>(FC.view[0].x, FC.view[1].x, FC.view[2].x)),
+    dot(vn, vec3<f32>(FC.view[0].y, FC.view[1].y, FC.view[2].y)),
+    dot(vn, vec3<f32>(FC.view[0].z, FC.view[1].z, FC.view[2].z))
+  ));
+  let Vv = normalize(-pC);
+  let V = normalize(vec3<f32>(
+    dot(Vv, vec3<f32>(FC.view[0].x, FC.view[1].x, FC.view[2].x)),
+    dot(Vv, vec3<f32>(FC.view[0].y, FC.view[1].y, FC.view[2].y)),
+    dot(Vv, vec3<f32>(FC.view[0].z, FC.view[1].z, FC.view[2].z))
+  ));
+  let L = normalize(FC.sunDir.xyz);
+  let H = normalize(L + V);
+  let ndl = max(dot(N, L), 0.0);
+  let ndv = max(dot(N, V), 0.0);
+
+  // Sample thickness & packed foam/seed (capped against opaque scene depth so submerged ducks/table tint accurately!)
+  let tf = textureSampleLevel(thickTex, compSamp, uv, 0.0);
+  let rawThick = max(0.02, tf.r * 1.15);
+  let thick = min(rawThick, max(0.03, sceneDepth - d + 0.08));
+  let foamAmt = clamp(tf.g / max(0.002, tf.r), 0.0, 1.0);
+  let seedAvg = fract(tf.b / max(0.002, tf.r) * 7.3);
+
+  let matK = FC.matMeta.x;
+  let f0 = FC.surfaceOpt.x;
+  let rough = FC.surfaceOpt.y;
+  let grainAmt = FC.surfaceOpt.z;
+  let refractAmt = FC.absorption.w;
+  let glowAmt = FC.scatter.w;
+  let foamEnable = FC.surfaceOpt.w;
+
+  var outCol : vec3<f32>;
+
+  if (matK > 2.5) {
+    // ---- Matte Granular Solids: SNOW (3) & SAND (4) — ZERO mirror reflection! ----
+    let micro = noise2(uv * fullDims * 0.45 + vec2<f32>(seedAvg * 41.0, seedAvg * 17.0));
+    let fine = hash21(floor(uv * fullDims * 0.72) + vec2<f32>(floor(seedAvg * 97.0)));
+    let isSnow = matK < 3.5;
+    let grainMod = select(0.76 + 0.42 * micro + 0.16 * (fine - 0.5), 0.90 + 0.18 * micro, isSnow);
+    let shadowCol = select(vec3<f32>(0.34, 0.24, 0.13), vec3<f32>(0.48, 0.60, 0.78), isSnow);
+    let keyCol = select(vec3<f32>(1.18, 1.04, 0.84), vec3<f32>(1.14, 1.10, 1.02), isSnow);
+    let wrap = clamp((dot(N, L) + 0.35) / 1.35, 0.0, 1.0);
+    // Subtle sun-facing ice sparkle on snow / silica mica glint on sand (strictly non-mirror!)
+    let sparkle = select(
+      smoothstep(0.955, 0.995, fine) * ndl * 0.38,
+      smoothstep(0.92, 0.99, fine) * pow(max(dot(N, H), 0.0001), 16.0) * 0.95,
+      isSnow
+    ) * grainAmt;
+    let ao = mix(0.62, 1.0, smoothstep(0.05, 0.45, thick));
+    let sss = select(0.0, pow(max(dot(V, -L), 0.0001), 2.8) * 0.24, isSnow);
+    outCol = FC.scatter.rgb * grainMod * mix(shadowCol, keyCol, wrap) * ao
+           + vec3<f32>(1.0, 0.96, 0.88) * (sparkle + sss);
+  } else {
+    // ---- Translucent Fluids: WATER (0), HONEY (1), SLIME (2) ----
+    let refrOff = vn.xy * clamp(thick * 0.048, 0.004, 0.042) * refractAmt;
+    let refrUv = clamp(uv + refrOff, vec2<f32>(0.002), vec2<f32>(0.998));
+    let bg = textureSampleLevel(sceneTex, compSamp, refrUv, 0.0).rgb;
+
+    let trans = exp(-thick * FC.absorption.rgb);
+    let bodyScatter = FC.scatter.rgb * (0.35 + 0.65 * ndl);
+    let underGlow = FC.scatter.rgb * pow(max(dot(V, -L), 0.0001), 2.2) * glowAmt * exp(-thick * 0.55) * 1.35;
+
+    // Combine crystal background refraction (water/honey) vs cloudy milky scatter (slime)
+    let clearPart = bg * trans + bodyScatter * (vec3<f32>(1.0) - trans);
+    let cloudyPart = mix(clearPart, FC.scatter.rgb * (0.48 + 0.55 * ndl + 0.15 * exp(-thick * 0.8)), clamp(1.0 - refractAmt, 0.0, 0.78));
+    let bodyCol = cloudyPart + underGlow;
+
+    // Schlick Fresnel + crisp studio sky & lamp specular highlight
+    let fres = f0 + (1.0 - f0) * pow(max(1.0 - ndv, 0.0001), 5.0);
+    let R = reflect(-V, N);
+    let envRefl = studioSky(R);
+    let specExp = mix(190.0, 28.0, rough);
+    let spec = pow(max(dot(N, H), 0.0001), specExp) * mix(2.2, 0.55, rough);
+    var fluidCol = mix(bodyCol, envRefl, clamp(fres * mix(1.0, 0.72, rough), 0.0, 0.92)) + vec3<f32>(1.15, 1.05, 0.90) * spec;
+
+    // Aerated white foam crests (water only!)
+    if (foamEnable > 0.1) {
+      let edgeFoam = smoothstep(0.14, 0.03, thick) * 0.52;
+      let foamNoise = 0.65 + 0.35 * noise2(uv * fullDims * 0.14 + vec2<f32>(FC.camPos.w * 0.8, 0.0));
+      let fMask = clamp((foamAmt * 1.25 + edgeFoam) * foamNoise * foamEnable, 0.0, 0.92);
+      fluidCol = mix(fluidCol, vec3<f32>(0.93, 0.96, 0.99) * (0.68 + 0.35 * ndl), fMask);
+    }
+    outCol = fluidCol;
+  }
+
+  // Smooth thin-edge alpha feather so liquid borders never alias harshly
+  let alpha = smoothstep(0.015, 0.085, tf.r);
+  return vec4<f32>(linearToSrgb(mix(sceneCol, outCol, alpha)), 1.0);
+}
+
+// =========================================================================
+// 6. Front & Side Glass Basin Walls (Crisp Fresnel Pane + Specular Edges)
+// =========================================================================
+struct GlassIn {
+  @location(0) pos : vec3<f32>,
+  @location(1) nrm : vec3<f32>,
+};
+struct GlassOut {
+  @builtin(position) pos : vec4<f32>,
+  @location(0) wPos : vec3<f32>,
+  @location(1) nrm : vec3<f32>,
+};
+
+@vertex
+fn glassVert(in: GlassIn) -> GlassOut {
+  var out : GlassOut;
+  out.pos = F.viewProj * vec4<f32>(in.pos, 1.0);
+  out.wPos = in.pos;
+  out.nrm = normalize(in.nrm);
+  return out;
+}
+
+@fragment
+fn glassFrag(in: GlassOut) -> @location(0) vec4<f32> {
+  let N = normalize(in.nrm);
+  let V = normalize(F.camPos.xyz - in.wPos);
+  let L = normalize(F.sunDir.xyz);
+  let H = normalize(L + V);
+  let ndv = abs(dot(N, V));
+  let fres = 0.06 + 0.55 * pow(max(1.0 - ndv, 0.0001), 3.6);
+  let spec = pow(max(abs(dot(N, H)), 0.0001), 96.0) * 0.65;
+  // Crisp cyan glass bevel along top rim and vertical tank edges
+  let topRim = smoothstep(F.matMeta.z - 0.028, F.matMeta.z - 0.004, in.wPos.y);
+  let cornerX = smoothstep(F.matMeta.y - 0.028, F.matMeta.y - 0.004, abs(in.wPos.x));
+  let cornerZ = smoothstep(F.matMeta.w - 0.028, F.matMeta.w - 0.004, abs(in.wPos.z));
+  let edge = clamp(topRim + cornerX * cornerZ * 1.4, 0.0, 1.0);
+  let glassTint = vec3<f32>(0.76, 0.90, 0.94);
+  let col = mix(glassTint * 0.85, vec3<f32>(0.92, 0.98, 1.0), edge * 0.8) + vec3<f32>(1.0, 0.96, 0.90) * spec;
+  let alpha = clamp(fres * 0.28 + edge * 0.52 + spec * 0.25, 0.04, 0.72);
+  return vec4<f32>(linearToSrgb(col), alpha);
+}
+`;
