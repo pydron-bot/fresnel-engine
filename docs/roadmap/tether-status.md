@@ -2,6 +2,15 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-27 — Job 104 partial (`feat/flocks` @ `c012f317` measured; `wip/wow-*` pending)
+
+- Measured untouched `origin/feat/flocks` (`c012f317`) on Quadro P1000 (`1920×1080`, WebGPU, `ERRS []`):
+  - `high`: lake `60,000` birds `3.7 ms` (`p95 5.9`, `8` draws), hunt `3.3 ms` (`p95 6.6`, `9` draws), sea `36,000` fish `3.7 ms` (`p95 7.8`, `4` draws).
+  - `ultra`: lake `100,000` birds `5.6 ms` (`p95 7.2`, `8` draws), hunt `3.0 ms` (`p95 5.0`, `9` draws), sea `60,000` fish `5.3 ms` (`p95 34.0`, `4` draws).
+- Visually stunning on all 6 full-size frames (sweeping dusk murmuration reflected in the reed lake; shark parting silver sardine bait ball under godrays).
+- `wip/wow-splats` (`7c1e5707`), `wip/wow-planet` (`08aee5f2`), and `wip/wow-fur` (`35957ff8`) do not say `"ready to measure"` yet — will measure automatically on the next 20-minute cron tick once ready.
+- **Report & proofs:** `docs/benchmarks/j104_showcase_timings.md` + `j104_proof/j104_flocks_{high,ultra}_{lake,hunt,sea}.webp` on `feat/tether-aaa`.
+
 ## 2026-12-27 — Job 103 complete (`feat/curbside-fire` @ `d116f8b3`, Ultra WebGPU only)
 
 - Applied all three final touches: (a) kept crisp `0.4 s` ignition flash (`frameStart: 5, frameEnd: 43, fps: 95`), sparks, embers, and light pulse (`plume.burst`) so the volume rises out of them; (b) strengthened wind lean & widening (`windForce` `Math.min(9.5, speed * 1.15 + 0.9)`, `turbForce` `4.4 / 3.4`, `vorticity 8.6`, `buoyancy 5.2`, `dissipation 0.26`); (c) seamless handover to wind-drifted smoke sprites (`+4.4 → +12.0 s`) as active voxels fade to `0`. Kept strictly `ultra` WebGPU only.
