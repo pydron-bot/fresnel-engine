@@ -133,7 +133,8 @@ function view(dt: number): void {
   // (Sitting they are in reeds on both sides, and just up from there in no one place.)
   const where = flock.settling || (place === 'lake' && time < gathering) ? home : flock.where;
   // The eye goes after the thick of the flock, most of the way and without haste; on a narrow screen less, or the reeds stand in the middle.
-  const k = 1 - Math.exp(-dt * 0.9), yawTo = Math.atan2(-(where.x - c.x), -(where.z - c.z)), high = Math.atan2(where.y - c.y, Math.hypot(where.x - c.x, where.z - c.z)) - Math.atan2(home.y - c.y, Math.hypot(home.x - c.x, home.z - c.z));
+  // Not while a finger calls them: what it points at would slip away from under it.
+  const k = touched ? 0 : 1 - Math.exp(-dt * 0.9), yawTo = Math.atan2(-(where.x - c.x), -(where.z - c.z)), high = Math.atan2(where.y - c.y, Math.hypot(where.x - c.x, where.z - c.z)) - Math.atan2(home.y - c.y, Math.hypot(home.x - c.x, home.z - c.z));
   turn += (Math.min(0.5, Math.max(-0.5, yawTo * Math.min(0.75, 0.5 + aspect * 0.3))) - turn) * k;
   nod += (Math.min(0.15, Math.max(-0.1, high * 0.5)) - nod) * k;
   // Held upright one sees higher, not only less wide.

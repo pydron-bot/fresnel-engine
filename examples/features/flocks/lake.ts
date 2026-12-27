@@ -94,7 +94,8 @@ export function buildLake(noise: THREE.Texture, small: boolean, seats: number): 
     const wind: N = sin(time.mul(0.9).add(a.x.mul(0.35)).add(a.y.mul(0.2))).mul(0.09).add(sin(time.mul(2.3).add(m.z.mul(40))).mul(0.025)).toVar(), to: N = a.w.add(wind).mul(t2).mul(a.z).toVar();
     // A bulrush has its head near the top; a leaf narrows to a point.
     const leaf: N = float(1).sub(t2.mul(t)).toVar(), rush: N = mix(0.45, 3, smoothstep(0.8, 0.83, t).mul(float(1).sub(smoothstep(0.96, 0.999, t)))).toVar(), side: N = positionGeometry.x.mul(m.x).mul(mix(leaf, rush, m.y)).toVar();
-    const p: N = vec3(a.x.mul(narrow).add(side).add(to), t.mul(a.z).mul(float(1).sub(a.w.mul(a.w).mul(t2).mul(0.4))), a.y.add(to.mul(m.z.sub(0.5)))).toVar(), e: N = cameraPosition;
+    // (The front beds not as close as the others: they stand before the flock in the water.)
+    const p: N = vec3(a.x.mul(a.y.greaterThan(-15).select(max(narrow, 0.62), narrow)).add(side).add(to), t.mul(a.z).mul(float(1).sub(a.w.mul(a.w).mul(t2).mul(0.4))), a.y.add(to.mul(m.z.sub(0.5)))).toVar(), e: N = cameraPosition;
     high.assign(t);
     dim.assign(m.w);
     const under: N = vec3(p.x, p.y.negate(), p.z).toVar(), on: N = mix(e, under, e.y.div(max(1e-3, e.y.add(p.y)))).toVar();

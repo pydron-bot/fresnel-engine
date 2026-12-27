@@ -600,7 +600,7 @@ world.pose(crate, mesh.position, mesh.quaternion);`,
   {
     slug: 'flocks',
     title: 'Flocks',
-    summary: 'A hundred thousand starlings at dusk that turn as one and part before a falcon, and a shoal that does the same before a shark.',
+    summary: 'Up to a hundred thousand starlings at dusk that turn as one and part before a falcon, and a shoal that does the same before a shark.',
     area: 'Nature',
     layer: 'experimental',
     icon: '🐦',
