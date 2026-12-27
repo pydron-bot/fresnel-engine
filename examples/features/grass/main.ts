@@ -10,7 +10,8 @@ import { GamePipeline, GameSky } from '../../../src/webgpu';
 import { createLab } from '../shell';
 import { STAGE, startLoading } from '../loading';
 import { buildMeadowCar } from './car';
-import { buildMeadow, meadowHeight, MeadowTrail } from './meadow';
+import { meadowHeight, MeadowTrail } from './meadow';
+import { buildMeadowField } from './meadowField';
 import { buildBladeCloseupPatch } from './realBlade';
 
 type CamMode = 'chase' | 'eye' | 'backlit' | 'high' | 'closeup';
@@ -52,34 +53,34 @@ sky.envIntensity = 0.36;
 sky.hemiIntensity = 0.28;
 
 const trail = new MeadowTrail();
-const meadow = buildMeadow(scene, { phone: small, trail });
+const meadow = buildMeadowField(renderer, scene, { phone: small, trail });
 const car = buildMeadowCar(scene, small);
 
-// Distant woodland clusters resting softly into the ridge crest (> 118 m).
+// Distant woodland clusters seated deeply into the ridge crest (> 122 m, grounded dark trunks).
 {
-  const trunkMat = new THREE.MeshStandardNodeMaterial({ color: 0x1a1510, roughness: 0.96 });
-  const crownMat = new THREE.MeshStandardNodeMaterial({ color: 0x14200e, roughness: 0.96 });
+  const trunkMat = new THREE.MeshStandardNodeMaterial({ color: 0x16110d, roughness: 0.96 });
+  const crownMat = new THREE.MeshStandardNodeMaterial({ color: 0x162410, roughness: 0.96 });
   const nTrees = small ? 28 : 68;
-  const trunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.26, 0.44, 3.2, 6), trunkMat, nTrees);
+  const trunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.42, 0.72, 6.2, 6), trunkMat, nTrees);
   const puffGeo = new THREE.IcosahedronGeometry(1, 1);
   const crowns = new THREE.InstancedMesh(puffGeo, crownMat, nTrees * 4);
   const mat = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), s = new THREE.Vector3();
   let ci = 0;
   for (let i = 0; i < nTrees; i++) {
     const a = (i / nTrees) * Math.PI * 2 + Math.sin(i * 12.7) * 0.14;
-    const dist = 122 + Math.abs(Math.sin(i * 5.3)) * 55;
+    const dist = 124 + Math.abs(Math.sin(i * 5.3)) * 55;
     const x = Math.cos(a) * dist, z = Math.sin(a) * dist;
-    const y = meadowHeight(x, z) - 0.6;
-    const sc = 0.8 + Math.abs(Math.cos(i * 3.1)) * 0.72;
+    const y = meadowHeight(x, z);
+    const sc = 0.85 + Math.abs(Math.cos(i * 3.1)) * 0.75;
     q.setFromEuler(new THREE.Euler(0, i * 1.7, 0));
-    mat.compose(v.set(x, y + 1.4 * sc, z), q, s.set(sc, sc, sc));
+    mat.compose(v.set(x, y + 1.2 * sc, z), q, s.set(sc, sc, sc));
     trunks.setMatrixAt(i, mat);
     for (let k = 0; k < 4; k++) {
-      const ox = Math.sin(i * 7.1 + k * 2.1) * 2.5 * sc;
-      const oz = Math.cos(i * 4.7 + k * 2.3) * 2.1 * sc;
-      const oy = (2.8 + k * 0.78) * sc;
-      const sx = (3.4 + Math.abs(Math.sin(i + k * 1.9)) * 1.9) * sc;
-      const sy = (1.8 + Math.abs(Math.cos(i + k * 1.3)) * 0.95) * sc;
+      const ox = Math.sin(i * 7.1 + k * 2.1) * 2.6 * sc;
+      const oz = Math.cos(i * 4.7 + k * 2.3) * 2.2 * sc;
+      const oy = (1.6 + k * 0.72) * sc;
+      const sx = (3.8 + Math.abs(Math.sin(i + k * 1.9)) * 2.0) * sc;
+      const sy = (2.1 + Math.abs(Math.cos(i + k * 1.3)) * 1.0) * sc;
       mat.compose(v.set(x + ox, y + oy, z + oz), q, s.set(sx, sy, sx * 0.9));
       crowns.setMatrixAt(ci++, mat);
     }
@@ -191,7 +192,7 @@ function drawFrame(dt: number): void {
   const el = THREE.MathUtils.clamp(sky.sunDir.y, 0.05, 0.65);
   warmSun.setRGB(1.0, THREE.MathUtils.lerp(0.56, 0.90, el / 0.65), THREE.MathUtils.lerp(0.28, 0.76, el / 0.65)).multiplyScalar(1.38);
   duskSky.setRGB(0.26, 0.36, 0.56).multiplyScalar(THREE.MathUtils.lerp(0.75, 1.15, el / 0.65));
-  meadow.update(simTime, sky.sunDir, warmSun, duskSky, car.state.x, car.state.z, car.state.yaw);
+  meadow.update(renderer, camera, simTime, sky.sunDir, warmSun, duskSky, car.state.x, car.state.z, car.state.yaw);
   const pixelAngle = (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov * 0.5))) / Math.max(1, innerHeight);
   closeupPatch.update(simTime, sky.sunDir, warmSun, duskSky, pixelAngle);
   if (camMode === 'closeup') {
@@ -213,6 +214,7 @@ await pipeline.prewarm({ onProgress: load.prewarmProgress });
 lab.apply();
 
 let frames = 0;
+let lastBladeLabel = '';
 loop = new EngineLoop({
   probe: pipeline.perf,
   onFixedUpdate(dt) { if (autoDrive) stepSim(dt); },
@@ -220,7 +222,14 @@ loop = new EngineLoop({
     drawFrame(dt);
     if (frames++ % 20 === 0) {
       const s = pipeline.stats;
-      lab.setStats(`${(1000 / emaMs).toFixed(0)} fps · ${s.draws} draws · ${(s.triangles / 1000).toFixed(0)}k tris`);
+      const triTxt = Number.isFinite(s.triangles) ? `${(s.triangles / 1000).toFixed(0)}k tris` : (lastBladeLabel || 'indirect');
+      lab.setStats(`${(1000 / emaMs).toFixed(0)} fps · ${s.draws} draws · ${triTxt}`);
+      if (!Number.isFinite(s.triangles)) {
+        void meadow.readCounts(renderer).then((c) => {
+          const grassTris = c.lod0Drawn * 13 + c.lod1Drawn * 5 + c.lod2Drawn;
+          lastBladeLabel = `${((c.lod0Drawn + c.lod1Drawn + c.lod2Drawn) / 1000).toFixed(0)}k blades (${(grassTris / 1000).toFixed(0)}k tris)`;
+        });
+      }
     }
   },
 });
@@ -237,5 +246,6 @@ await load.done();
     drawFrame(1 / 30);
   },
   renderOnce() { drawFrame(0.016); },
-  stats: () => ({ backend: pipeline.backendName, tier, camMode, grassOn, frames, rings: meadow.ringStats, ...pipeline.stats }),
+  readCounts: () => meadow.readCounts(renderer),
+  stats: () => ({ backend: pipeline.backendName, tier, camMode, grassOn, frames, compute: meadow.isCompute, ...pipeline.stats }),
 };

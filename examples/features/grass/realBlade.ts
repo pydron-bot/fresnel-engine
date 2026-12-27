@@ -156,7 +156,7 @@ export function evalRealBladeVertex(inp: BladeEvalInput): BladeEvalOutput {
   // Never thinner than a pixel + widen blades seen edge-on in view space!
   const vXZ = normalize(vec2(viewDir.x, viewDir.z).add(vec2(1e-5, 0)));
   const faceAlign = abs(dot(vXZ, vec2(sy, cy))).toVar();
-  const edgeOn = smoothstep(0.45, 0.0, faceAlign).toVar();
+  const edgeOn = float(1).sub(smoothstep(0.0, 0.45, faceAlign)).toVar();
   const viewRight = normalize(cross(vec3(0, 1, 0), viewDir).add(vec3(1e-5, 0, 0))).toVar();
 
   // Smooth tapered ribbon profile (keeps real slender body before tapering to crisp point at t=1).
