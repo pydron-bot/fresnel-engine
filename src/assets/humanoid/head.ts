@@ -39,6 +39,12 @@ const FACE: readonly FaceRow[] = [
 
 /** The skull without the face at a height `v` (of the half-height): half-width, front, back and centre depth, smooth between the rows. */
 export function skullAt(v: number): { w: number; front: number; back: number; mid: number } {
+  // Over the last row it closes like a ball.
+  const last = FACE[FACE.length - 1][0];
+  if (v > last) {
+    const k = skullAt(last), r = Math.sqrt(Math.max(0, 1 - v * v) / (1 - last * last));
+    return { w: k.w * r, front: k.mid + (k.front - k.mid) * r, back: k.mid + (k.back - k.mid) * r, mid: k.mid };
+  }
   let i = 0;
   while (i < FACE.length - 2 && v > FACE[i + 1][0]) i++;
   const a = FACE[Math.max(0, i - 1)], b = FACE[i], c = FACE[i + 1], d = FACE[Math.min(FACE.length - 1, i + 2)];

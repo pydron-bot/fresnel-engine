@@ -34,8 +34,26 @@ export interface FaceLook {
   nose?: number;
   lips?: number;
   jaw?: number;
+  full?: number;
+  long?: number;
+  old?: number;
+  soft?: number;
   /** Its hair, as solid locks. Left out: none of its own, the body's stays. */
   hairStyle?: HairStyle;
+}
+
+const OWN = ['slim', 'nose', 'lips', 'jaw', 'full', 'long', 'old', 'soft'] as const;
+/** A face for somebody nobody described: always the same for the same number, and seldom like the next one's. */
+export function someFace(seed: number): Omit<FaceLook, 'skin' | 'hair' | 'hairStyle'> {
+  let state = Math.imul(seed | 0, 0x9e3779b1) ^ 0x2c1b3c6d;
+  const chance = (): number => { state = Math.imul(state ^ (state >>> 15), 0x2c1b3c6d) + 0x297a2d39 | 0; state ^= state >>> 12; return (state >>> 0) / 4294967296; };
+  chance();
+  // Round or narrow, young or old: one of each pair, and of most things a little.
+  const width = chance() * 2 - 1, age = chance(), jaw = chance() * 2 - 1;
+  return {
+    eyes: [0x5a3a22, 0x3a2516, 0x3c5a72, 0x4c6040, 0x6b5030][Math.floor(chance() * 5)], full: Math.max(0, width), slim: Math.max(0, -width), old: age > 0.62 ? (age - 0.62) / 0.38 : 0,
+    jaw: Math.max(0, jaw), soft: Math.max(0, -jaw), nose: chance(), lips: chance() ** 1.5, long: chance() ** 1.3, brows: 0.7 + 0.6 * chance(), lipColour: 0.28 + 0.3 * chance(),
+  };
 }
 
 const paintC = new THREE.Color();
@@ -75,7 +93,7 @@ export class LivelyFace {
     c.set(look.eyes ?? 0x5a3a22).toArray(this.paint, 8);
     this.paint[11] = look.lipColour ?? 0.35;
     this.setHair(look.hairStyle ?? null);
-    for (const s of ['slim', 'nose', 'lips', 'jaw'] as const) this.set(s, look[s] ?? 0);
+    for (const s of OWN) this.set(s, look[s] ?? 0);
   }
 
   /** Null: the scalp isn't painted either, for a body that brings its own hair. */

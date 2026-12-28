@@ -305,12 +305,15 @@ describe('lively faces in a crowd', () => {
     expect(who(lively.people.filter((m) => m.lively))).toEqual(who(nearest));
     // Faces take nothing from the game's chances, and nobody else's row is any different.
     expect(lively.drawn()).toBe(plain.drawn());
-    let different = 0;
+    // (Theirs: the still head put away, 64, and the still hair, as pick 7 that no part answers to.)
+    const different: number[] = [];
     for (const kind of KINDS) {
       const a = rowsOf(plain.bodies, kind), b = rowsOf(lively.bodies, kind);
-      for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) { different++; expect(b[i] - a[i]).toBe(64); }
+      for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) different.push(b[i] - a[i]);
     }
-    expect(different).toBe(4);
+    expect(different.filter((d) => d === 64)).toHaveLength(4);
+    expect(different.filter((d) => d !== 64)).toHaveLength(4);
+    expect(Math.max(...different.filter((d) => d !== 64))).toBeLessThanOrEqual(7);
   });
 
   it('takes the still head away under a lively face only, and leaves its glasses on', async () => {

@@ -17,10 +17,11 @@ export const FACE_HEAD = { ax: 0.088, ay: 0.118, az: 0.105 } as const;
  * `blinkL`/`blinkR`: the lids meet. `wide`: the eyes wide open. `squint`: the lower lids up. `open`: the jaw drops.
  * `smile`, `frown`: the corners of the mouth. `round`: the lips forward and together. `stretch`: the lips drawn wide and
  * apart. `browUp`; `browDown`: down and together; `browSad`: the inner ends up.
+ * Of the person: `full` round cheeks, `long` below the eyes, `old` with folds and hollow cheeks, `soft` in jaw and brow.
  */
 export const FACE_SHAPES = [
   'blinkL', 'blinkR', 'wide', 'squint', 'open', 'smile', 'frown', 'round', 'stretch', 'browUp', 'browDown', 'browSad',
-  'slim', 'nose', 'lips', 'jaw',
+  'slim', 'nose', 'lips', 'jaw', 'full', 'long', 'old', 'soft',
 ] as const;
 export type FaceShape = (typeof FACE_SHAPES)[number];
 /** How many of {@link FACE_SHAPES} move; the rest belong to the person. */
@@ -63,9 +64,12 @@ function relief(x: number, y: number, n: Required<FaceNumbers>): number {
   const u = Math.abs(x);
   let z = 0;
   // Brow, the hollow the eye lies in, cheekbone, cheek.
-  z += (4.2 - 2.2 * n.slim) * bell(u - 26, y - 35, 17, 7) + 1.5 * bell(x, y - 34, 8, 8);
-  z -= 9.5 * bell(u - 27, y - 14, 13, 9.5) + 3 * bell(u - 16, y - 13, 5, 8);
+  z += (3.7 - 1.8 * n.slim - 2.2 * n.soft + 0.8 * n.old) * bell(u - 26, y - 35, 17, 7) + 1.5 * bell(x, y - 34, 8, 8);
+  z -= (8.8 - 1.4 * n.soft + 1.6 * n.old) * bell(u - 27, y - 14, 13, 9.5) + 3 * bell(u - 16, y - 13, 5, 8);
   z += (4.6 + n.slim) * bell(u - 46, y + 10, 14, 11) + 2.5 * bell(u - 33, y + 27, 14, 14);
+  z += (3 + 6 * n.full - 5.5 * n.old - 2.5 * n.slim) * bell(u - 42, y + 38, 15, 17) + 3 * n.full * bell(u - 26, y + 88, 16, 12);
+  // Age: a fold from the nose to beside the mouth, bags under the eyes, the skin loose along the jaw.
+  z += n.old * (-3 * bell(u - 29 - (y + 45) * -0.22, y + 47, 2.8, 13) + 1.6 * bell(u - 30, y - 2, 11, 3) - 1.7 * bell(u - 31, y + 4, 12, 2.6) + 3.4 * bell(u - 42, y + 80, 9, 8));
   // The nose, narrow at the bridge, with its wings.
   const big = 1 + 0.28 * n.nose - 0.12 * n.slim, half = (y > -8 ? mix(6.6, 5.6, ramp(-8, 16, y)) : mix(8.2, 6.6, ramp(-28, -8, y))) * (1 + 0.16 * n.nose - 0.1 * n.slim);
   z += along(NOSE, y) * big * Math.exp(-0.5 * (u / half) ** 2.4);
@@ -74,8 +78,8 @@ function relief(x: number, y: number, n: Required<FaceNumbers>): number {
   z += 5 * bell(x, y + 58, 23, 17) - 1.3 * bell(x, y + 46, 2.6, 5);
   const along2 = Math.max(0, 1 - (u / 25) ** 2), full = 1 + 0.55 * n.lips;
   z += 3.2 * full * Math.sqrt(along2) * bell(0, y + 57, 1, 3.4) + 4.2 * full * Math.sqrt(along2) * bell(0, y + 67.5, 1, 4);
-  z -= 3 * bell(x, y + 77, 15, 4.5) + 1.8 * bell(u - 25, y + 62, 4, 6);
-  z += (6.5 + 2.5 * n.jaw - 1.5 * n.slim) * bell(x, y + 92, 15 + 4 * n.jaw - 3 * n.slim, 10);
+  z -= 3 * bell(x, y + 77, 15, 4.5) + 1 * bell(u - 25, y + 62, 4, 6);
+  z += (6.5 + 2.5 * n.jaw - 1.5 * n.slim - 2 * n.soft) * bell(x, y + 92, 15 + 4 * n.jaw - 3 * n.slim, 10);
   // A smile lifts the cheeks and cuts a fold beside the mouth.
   const lift = n.smile + 0.35 * n.squint;
   z += 4.6 * lift * bell(u - 39, y + 20, 11, 11) - 2 * n.smile * bell(u - 31, y + 50, 4, 10);
@@ -116,7 +120,7 @@ interface Spot { p: [number, number, number]; at: [number, number] }
 /** Where a spot of the face's surface is, mm: `low` says which edge of a slit it belongs to. */
 function place(col: number, side: number, row: number, n: Required<FaceNumbers>): Spot {
   const v = ROWS[row] / AY, a = COLS[col] * deg, s = skullAt(v), cos = Math.cos(a), low = row <= MOUTH_ROW;
-  const slim = 1 - (0.07 * n.slim - 0.05 * n.jaw) * bell(0, ROWS[row] + 85, 1, 34);
+  const slim = 1 - (0.07 * n.slim - 0.05 * n.jaw + 0.055 * n.soft - 0.07 * n.full) * bell(0, ROWS[row] + (n.full > 0 ? 68 : 85), 1, 34);
   let x = s.w * AX * Math.sin(a) * slim, y = ROWS[row];
   const at: [number, number] = [side * x, y], front = Math.max(0, cos);
   // The skull under a place that moved is the skull at the new place.
@@ -148,7 +152,7 @@ function place(col: number, side: number, row: number, n: Required<FaceNumbers>)
   if (front > 0) {
     const lip = near * ramp(2.1, 1, m);
     x += lip * m * (4.6 * n.smile + 5 * n.stretch - 1 * n.frown - 9 * n.round * ramp(0, 0.6, m) * ramp(1.7, 0.9, m));
-    y += near * corner * (7.4 * n.smile - 5.4 * n.frown - 1.8 * n.stretch);
+    y += near * corner * (1.3 - 1.8 * n.old + 7.4 * n.smile - 5.4 * n.frown - 1.8 * n.stretch);
     const lipsApart = bell(0, y - MOUTH.y, 1, 8) * between;
     y += low ? -lipsApart * (3.4 * n.stretch + 1.6 * n.round * n.open) : lipsApart * (2.8 * n.stretch + 1.4 * n.open);
   }
@@ -311,6 +315,8 @@ function build(numbers: FaceNumbers): Build {
       else b.index.push(a, a + round, c, c, a + round, c + round);
     }
   }
+  // A long face is longer below the eyes, with all that is in it.
+  if (n.long) for (let i = 0; i < b.pos.length; i += 3) b.pos[i + 1] -= 10 * n.long * ramp(-12, -95, b.pos[i + 1]) * ramp(-30, 25, b.pos[i + 2]);
   return b;
 }
 
@@ -354,17 +360,23 @@ export function faceGeometry(): FaceGeometry {
   return { geometry, count, shapes };
 }
 
+const HAIR_PART = /(^|_)(hair|hairback|ponytail|crop|afro|bun|longback)$/;
+/** Is this the hair of a near body, which a {@link HairStyle cut} of a lively face stands in for? */
+export function isHairPart(name: string): boolean {
+  return HAIR_PART.test(name);
+}
+
 const HEAD_PART = /(^|_)(head|ear[LR]|white[LR]|eye[LR]|lid[LR]|brow[LR]|mouth)$/;
 /** Is this one of the parts of a near body (by its mesh's name) that a lively face stands in for? */
 export function isHeadPart(name: string): boolean {
   return HEAD_PART.test(name);
 }
 
-/** Take away the still head, for a face that moves in its place (`LivelyFaces`). Returns how many parts went. */
-export function dropHeadParts(root: THREE.Object3D): number {
+/** Take away the still head, for a face that moves in its place (`LivelyFaces`). `hair`: its hair too, for a face with a `hairStyle`. Returns how many parts went. */
+export function dropHeadParts(root: THREE.Object3D, hair = false): number {
   const drop: THREE.Object3D[] = [];
   root.traverse((o) => {
-    if ((o as THREE.Mesh).isMesh && isHeadPart(o.name)) drop.push(o);
+    if ((o as THREE.Mesh).isMesh && (isHeadPart(o.name) || (hair && isHairPart(o.name)))) drop.push(o);
   });
   for (const o of drop) o.removeFromParent();
   return drop.length;
@@ -381,4 +393,53 @@ export function faceFitOf(head: THREE.Box3, out: THREE.Matrix4): THREE.Matrix4 {
   }
   const a = still.getSize(new THREE.Vector3()), b = head.getSize(new THREE.Vector3()).divide(a);
   return out.makeScale(b.x, b.y, b.z).setPosition(head.min.x - still.min.x * b.x, head.min.y - still.min.y * b.y, head.min.z - still.min.z * b.z);
+}
+
+/** A patch on a small, far head: which colour of the body it takes, how dark it is, its corners. */
+export interface FarPatch { readonly slot: 'skin' | 'hair' | 'badge' | 'lens'; readonly shade: number; readonly geometry: THREE.BufferGeometry }
+
+/**
+ * Eyes, brows and a mouth for the head of a far body, 22 triangles laid on its surface: shapes rather than a picture, so
+ * that they are smoothed like every other edge. `fit`: from the face's frame to the body's ({@link faceFitOf}).
+ */
+export function farFace(head: THREE.BufferGeometry, fit: THREE.Matrix4): FarPatch[] {
+  const pos = head.getAttribute('position'), index = head.index, corners = index ? index.count : pos.count, patches: FarPatch[] = [];
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), at = new THREE.Vector3();
+  const front = (x: number, y: number): number => {
+    let z = -Infinity;
+    for (let i = 0; i < corners; i += 3) {
+      [a, b, c].forEach((v, k) => v.fromBufferAttribute(pos, index ? index.getX(i + k) : i + k));
+      const area = (b.x - a.x) * (c.y - a.y) - (c.x - a.x) * (b.y - a.y);
+      if (Math.abs(area) < 1e-10) continue;
+      const u = ((x - a.x) * (c.y - a.y) - (c.x - a.x) * (y - a.y)) / area, v = ((b.x - a.x) * (y - a.y) - (x - a.x) * (b.y - a.y)) / area;
+      if (u >= -1e-6 && v >= -1e-6 && u + v <= 1 + 1e-6) z = Math.max(z, a.z + u * (b.z - a.z) + v * (c.z - a.z));
+    }
+    return z;
+  };
+  /** Millimetres of the face: left, right, and the lower and upper edge at both ends. */
+  const patch = (slot: FarPatch['slot'], shade: number, x0: number, x1: number, low0: number, up0: number, low1: number, up1: number): void => {
+    const p: number[] = [], n: number[] = [], middle = Math.sign(x0 + x1) * 0.25;
+    for (const [x, y] of [[x0, low0], [x1, low1], [x0, up0], [x1, up1]]) {
+      at.set(x / 1000, y / 1000, 0).applyMatrix4(fit);
+      p.push(at.x, at.y, front(at.x, at.y) + 0.004);
+      n.push(middle, 0, 0.97);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3));
+    g.setIndex([0, 1, 2, 1, 3, 2]);
+    patches.push({ slot, shade, geometry: g });
+  };
+  for (const s of [1, -1]) {
+    // From left to right, whichever side it is on.
+    const both = (slot: FarPatch['slot'], shade: number, x0: number, x1: number, low0: number, up0: number, low1: number, up1: number): void => (s > 0 ? patch(slot, shade, x0, x1, low0, up0, low1, up1) : patch(slot, shade, -x1, -x0, low1, up1, low0, up0));
+    const y = EYE.y;
+    both('badge', 0.82, 17, 25.5, y - 1, y + 1, y - 4.5, y + 5);
+    both('lens', 1, 25.5, 36.5, y - 5, y + 5.6, y - 5, y + 5.6);
+    both('badge', 0.82, 36.5, 46, y - 4, y + 5, y, y + 2);
+    both('skin', 0.3, 16, 47.5, y + 4, y + 7, y + 3.4, y + 6);
+    both('hair', 0.8, 12, 50, 32.5, 40.5, 34, 39.5);
+  }
+  patch('skin', 0.34, -24, 24, MOUTH.y - 4, MOUTH.y + 2.5, MOUTH.y - 4, MOUTH.y + 2.5);
+  return patches;
 }

@@ -28,8 +28,8 @@ const bell = (x: number, s: number): number => Math.exp(-0.5 * (x / s) ** 2);
 const way = (az: number, el: number): V3 => v3(Math.sin(az * DEG) * Math.cos(el * DEG), Math.sin(el * DEG), Math.cos(az * DEG) * Math.cos(el * DEG));
 /** The spot of the skull that way, and so many mm over it. */
 function over(d: V3, high: number): V3 {
-  const v = Math.min(0.999, d.y), k = skullAt(Math.min(v, 0.94)), c = Math.hypot(d.x, d.z) || 1e-6, wide = v <= 0.94 ? 1 : c / Math.sqrt(1 - 0.94 ** 2);
-  const x = ((k.w * d.x) / c) * wide, z = k.mid + ((d.z >= 0 ? k.front - k.mid : k.mid - k.back) * d.z * wide) / c;
+  const v = Math.min(0.999, d.y), k = skullAt(v), c = Math.hypot(d.x, d.z) || 1e-6;
+  const x = (k.w * d.x) / c, z = k.mid + ((d.z >= 0 ? k.front - k.mid : k.mid - k.back) * d.z) / c;
   const p = v3(x * AX, v * AY, z * AZ), out = v3(d.x / AX, d.y / AY, d.z / AZ).normalize();
   return p.addScaledVector(out, high);
 }
