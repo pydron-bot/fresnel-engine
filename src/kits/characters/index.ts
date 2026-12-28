@@ -385,3 +385,4 @@ export { AnimPhysics, HUMANOID_BODY, humanoidRetarget, humanoidSkeleton, type An
 export { LivelyFace, LivelyFaces, uGlint as livelyFaceGlint, type FaceLook } from '../../assets/livelyFaces';
 export { FaceMotion, FACE_MOODS, type FaceMood, type FaceTarget } from '../../assets/humanoid/faceMotion';
 export { dropHeadParts, FACE_SHAPES, type FaceShape } from '../../assets/humanoid/face';
+export { HAIR_STYLES, type HairStyle } from '../../assets/humanoid/hair';

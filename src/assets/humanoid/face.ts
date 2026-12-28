@@ -28,7 +28,7 @@ export const FACE_MOVES = 12;
 export type FaceNumbers = Partial<Record<FaceShape, number>>;
 
 /** What a vertex of the face is part of (attribute `aPart`). */
-export const FACE_PART = { SKIN: 0, EYE: 1, TEETH: 2, MOUTH: 3, LASH: 4, RIM: 5, EAR: 6 } as const;
+export const FACE_PART = { SKIN: 0, EYE: 1, TEETH: 2, MOUTH: 3, LASH: 4, RIM: 5, EAR: 6, HAIR: 7 } as const;
 
 /** Where things are, in millimetres from the head's centre. */
 export const FACE_AT = {
