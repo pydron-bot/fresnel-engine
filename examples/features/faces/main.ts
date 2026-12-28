@@ -5,7 +5,7 @@
  */
 import * as THREE from 'three/webgpu';
 import { backendFromUrl, bindViewportResize, gpu, tierFromUrlOrDevice } from '../../../src/index';
-import { FACE_MOODS, type FaceMood } from 'fresnel-engine/characters';
+import { FACE_MOODS, HAIR_STYLES, someFace, type FaceMood, type HairStyle } from 'fresnel-engine/characters';
 import { SpeechMeter, speechLike } from 'fresnel-engine/experimental';
 import { FormantVoice } from '../../../src/kits/stylized/index';
 import { STAGE, startLoading } from '../loading';
@@ -78,6 +78,20 @@ function loudness(dt: number): number {
 // A browser that waits for a touch before it lets a page sound, and a phone after a call: go on with the next touch.
 for (const kind of ['pointerup', 'keydown']) addEventListener(kind, () => { if (talking && sound && sound.ctx.state !== 'running') void sound.ctx.resume().catch(() => {}); });
 
+const LOOKS = { skins: [0xc08a66, 0xe0ac84, 0x6e452c, 0xeec09c, 0x4f3020, 0xb07a55], hairs: [0x2b1c14, 0x5a3a20, 0x17130f, 0x8c5a2c, 0x120e0c, 0x77706a] };
+let cut: HairStyle = 'parted', person = 0;
+function dress(): void {
+  one.face.setLook({ ...(person ? someFace(person) : { eyes: 0x5b3a20 }), skin: LOOKS.skins[person % 6], hair: LOOKS.hairs[(person * 5) % 6], hairStyle: cut });
+}
+function wear(style: HairStyle): void {
+  cut = style;
+  dress();
+}
+function another(): void {
+  person++;
+  wear(HAIR_STYLES[1 + ((person * 3) % 8)]);
+  lab.set('hair', cut);
+}
 const setView = (v: View): void => {
   view = v;
   [yaw, pitch, far] = v === 'face' ? [0.32, 0.02, 1.05] : [0.12, 0.07, 3.6];
@@ -86,10 +100,11 @@ setView(view);
 const lab = createLab('faces', [
   { kind: 'buttons', label: 'See', buttons: [{ id: 'one', label: 'One face', hotkey: 'KeyO', onClick: () => setView('face') }, { id: 'crowd', label: 'The crowd', hotkey: 'KeyC', onClick: () => setView('crowd') }] },
   { kind: 'select', id: 'mood', label: 'Mood', value: 'calm', options: FACE_MOODS.map((m) => ({ value: m, label: m[0].toUpperCase() + m.slice(1) })), onChange: (v) => { one.motion.mood = v as FaceMood; } },
+  { kind: 'select', id: 'hair', label: 'Hair', value: 'parted', options: HAIR_STYLES.map((s) => ({ value: s, label: s[0].toUpperCase() + s.slice(1) })), onChange: (v) => wear(v as HairStyle) },
   { kind: 'slider', id: 'strength', label: 'How much', min: 0, max: 1, step: 0.05, value: 1, onInput: (v) => { one.motion.strength = v; } },
   { kind: 'toggle', id: 'talk', label: 'Talk', value: false, hotkey: 'KeyT', onChange: talk },
   { kind: 'select', id: 'gaze', label: 'Looks at', value: gaze, options: [{ value: 'you', label: 'You' }, { value: 'finger', label: 'Your finger or mouse' }, { value: 'about', label: 'Nothing much' }], onChange: (v) => { gaze = v as Look; } },
-  { kind: 'buttons', label: 'Do something', buttons: [{ id: 'blink', label: 'Blink', hotkey: 'KeyB', onClick: () => one.motion.blink() }] },
+  { kind: 'buttons', label: 'Do something', buttons: [{ id: 'who', label: 'Somebody else', hotkey: 'KeyN', onClick: another }, { id: 'blink', label: 'Blink', hotkey: 'KeyB', onClick: () => one.motion.blink() }] },
   { kind: 'toggle', id: 'lively', label: 'Faces that move', value: true, hotkey: 'KeyL', onChange: (v) => { lively = v; } },
 ], { tier });
 lab.setBackend(info.backendName);
@@ -176,7 +191,7 @@ await load.done();
 
 (globalThis as { __fresnel?: unknown }).__fresnel = {
   stats: () => ({ backend: info.backendName, frames, draws: renderer.info.render.drawCalls, triangles: renderer.info.render.triangles, lively: crowd.lively(), shapes: Array.from(one.face.shapes), look: [one.face.lookX, one.face.lookY], mood: one.motion.mood, cost }),
-  one, crowd, lab, renderer, scene, camera, setView,
+  one, crowd, lab, renderer, scene, camera, setView, wear, another,
   view: (y: number, p: number, d: number) => { yaw = y; pitch = p; far = d; },
   set: (o: { mood?: FaceMood; gaze?: Look; talk?: boolean; lively?: boolean; pointer?: [number, number] }) => {
     if (o.mood) one.motion.mood = o.mood;
