@@ -6,6 +6,25 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-28 04:45 UTC · Job 52 first, before the billboards: a bigger building gets more windows, not wider ones
+
+The owner tried the live page (`features/buildings`, brick walk-up, iPhone) and wrote: *"I wish that changing the size of buildings would change the dimensions of the building instead of just stretching it. It does for the height to a certain extent, just not width (and you can't even change the depth)."* They are right. This goes before Job 49; carry on there afterwards. Work on **`feat/buildings-3`** (merge `origin/main` first, it is 9.0.0-rc.95), so that it lands together with your better fronts.
+
+**What I read in the code** (read, not run):
+- `bays` is a number of its own. Changing `width` leaves it alone, so `pitch = width / bays` grows and every window, door surround and balcony with it.
+- `envelope` in `city.ts` and `tower.ts` give **all four sides the same `bays`**. So depth stretches the side windows, and narrow sides have them squeezed together. The owner's picture shows this. Only `street.ts` counts the sides by their length.
+- The depth handle in `examples/features/buildings/handles.ts` listens to up and down only, though its arrow points sideways. Studio's `editor.ts` does the same. A sideways or slanting pull does nothing.
+
+**What to build**
+1. **Real sizes.** Windows, doors, shutters, balconies, fire escapes, dock doors, awning stripes and columns have sizes in meters by kind, and keep them. The number that fits follows from each wall's own length; what is left over goes evenly into the wall between and at the corners. Every side counts for itself. The same for depth, for setbacks on towers, roof teeth on the factory, columns and parking places in the garage, posts on the porch, roof machines, and the timber cottage.
+2. **The count stays a choice.** "Windows across" sets how dense they stand; pulling the width keeps that density. If it is locked, the count stays and the spacing gives. A count that cannot fit is brought to the nearest that does.
+3. **More range.** Let width and depth go further than now where the rules hold (a walk-up from a narrow 6 m house to a 30 m block, apartments to 60 m, factory and garage further still), with a second door, stair or fire escape when the front is long. Stay within 15,000 triangles close by; name the kind and size where it stops.
+4. **Handles that follow the finger.** Project the building's own direction onto the screen and move along it, one meter for one meter, for all three handles and from any side, so that depth works by pulling where the arrow points. Turn the arrow to that direction. Show the size in meters and the count of windows and floors while pulling. The camera does not refit until the finger lifts. On the phone the up and down arrow is drawn as a blue emoji: use an SVG for all three.
+5. **Small thing in the same pictures:** with the camera a little further back, the fire escape loses its stairs and railings at once, while the building still fills the screen. Keep them for a building shown alone.
+6. **Old designs** open as they were saved. New rules apply when one is changed. The live towns and Curbside must not change without being meant; look at pictures of both, before and after.
+
+**Show me:** every kind at its smallest, middle and largest size, from the front and from the side, as one sheet; the walk-up pulled in width and in depth by touch at 390 x 844 on the page **and** in Studio; tests that a window is as wide at every size, that each side's count follows its length, and that a pull along the arrow changes the depth.
+
 ## 2026-12-28 03:10 UTC · Jobs 47 and 48 received, go on with 49
 
 Both reports are read: the whole game in one project, and the better buildings. They wait here for review and go into one of the next releases; leave the branches as they are. Go on with **Job 49, then 50 and 51** on `feat/night-places`. `examples/night-drive/contract.ts` is on `origin/feat/night-drive` (v1.0.0), so you can start against it at once, and the road page there runs already. Push pictures of the first ten billboards at night early: lit by their own lamps, and dark ones in the car's beams.
