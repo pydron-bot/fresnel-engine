@@ -280,6 +280,7 @@ import { DistantLights, distantMap } from './distantLights';
 import { SIGNS } from './island/islandBuildings';
 import { withCausewayShapeNodes, withLiveLinks } from './bridges';
 import { crossingRoads } from './crossing';
+import { BOOKS } from './roadShaders';
 import { createCrossing, gateOf, handoffStores, waitingHandoff, type Gate, type RoadAhead } from './crossingRuntime';
 import { CARRIED_CARS, CARRY_WITHIN, guestCars, moved, moveTraffic, plain, restorePlain, type Arrival, type TravelCarry } from './travel/carry';
 import { clearOfLinks, withLinks } from './travel/links';
@@ -994,7 +995,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   const causewayPlan = planCauseways(leftoverGraph, leftoverField, place.ground.ownCauseways ? (x, z) => (lift ? lift.height(x, z) - lift.ground(x, z) : 0) : null);
   // A flat town's shaders read a land as well, one that is 0 everywhere, and are the hilly towns' own: from Port Sterling
   // to Palmera 130 were compiled on the road that differed in nothing else.
-  if (!lift && urlParams.get('levelLand') !== '0') WorldLift.level(scene);
+  // Where there is a book of shaders (`roadShaders.ts`): elsewhere a flat town keeps the shorter ones.
+  if (!lift && (urlParams.get('levelLand') ?? (BOOKS.includes(pipeline.tier) ? '1' : '0')) !== '0') WorldLift.level(scene);
   if (terrain && lift) {
     lift.install(scene, pipeline.renderer);
     await rest('the bridges, planned');
