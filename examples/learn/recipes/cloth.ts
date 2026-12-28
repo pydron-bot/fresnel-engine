@@ -1,5 +1,6 @@
 import { HemisphereLight, PerspectiveCamera, Scene, Vector3 } from 'three/webgpu';
 import { gpu } from 'fresnel-engine';
+import * as people from 'fresnel-engine/characters';
 import * as x from 'fresnel-engine/experimental';
 import body from 'fresnel-engine/human.body';
 
@@ -35,10 +36,10 @@ export async function flagAndSheet() {
 /** Somebody in a coat and a scarf turns in the wind. */
 export async function dressed() {
   const { renderer } = await gpu.createGpuRenderer({ antialias: false });
-  const scene = new Scene(), camera = new PerspectiveCamera(40, 1, 0.1, 30), person = new x.MeasuredPerson(new x.BodyModel(body.slice().buffer), { height: 1.8 }), shape = x.measureBody(person), fabric = new x.ClothesMaterial();
+  const scene = new Scene(), camera = new PerspectiveCamera(40, 1, 0.1, 30), person = new people.MeasuredPerson(new people.BodyModel(body.slice().buffer), { height: 1.8 }), shape = people.measureBody(person), fabric = new people.ClothesMaterial();
   camera.position.set(0, 1.2, 4);
-  const skin = new x.MeasuredSkin(person, shape, fabric, { clothes: [{ kind: 'bottom', colour: 0x2d3036 }, { kind: 'shoes', colour: 0x1b1a19 }, { kind: 'top', colour: 0x4b4335, thick: 0.016, sleeve: 1, hem: 0.03 }, { kind: 'belt', colour: 0x2a241b }] });
-  const cloths = new x.ClothSim({ capacity: 4, columns: 20, rows: 9 }), view = new x.ClothView(cloths), hung = new x.HungClothes(cloths, skin, shape), coat = hung.hang({ kind: 'coat', length: 0.6 });
+  const skin = new people.MeasuredSkin(person, shape, fabric, { clothes: [{ kind: 'bottom', colour: 0x2d3036 }, { kind: 'shoes', colour: 0x1b1a19 }, { kind: 'top', colour: 0x4b4335, thick: 0.016, sleeve: 1, hem: 0.03 }, { kind: 'belt', colour: 0x2a241b }] });
+  const cloths = new x.ClothSim({ capacity: 4, columns: 20, rows: 9 }), view = new x.ClothView(cloths), hung = new people.HungClothes(cloths, skin, shape), coat = hung.hang({ kind: 'coat', length: 0.6 });
   view.dress(coat, { colours: [0x4b4335] });
   view.dress(hung.hang({ kind: 'scarf' }));
   scene.add(skin.mesh, view.mesh, new HemisphereLight(0xffffff, 0x777777, 3));

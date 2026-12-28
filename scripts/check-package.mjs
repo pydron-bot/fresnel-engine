@@ -101,7 +101,7 @@ console.log('Every listed value is there, from', entries.length, 'entry points')
     `
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { BodyModel } from 'fresnel-engine/experimental';
+import { BodyModel } from 'fresnel-engine/characters';
 const file = fileURLToPath(import.meta.resolve('fresnel-engine/human.body'));
 if (new BodyModel(new Uint8Array(readFileSync(file)).buffer).joints.length !== 127) throw Error('The packaged body is not the body');
 if (!existsSync(file.replace('human.body', 'LICENSE-MHR.txt'))) throw Error('The packaged body has no licence');
