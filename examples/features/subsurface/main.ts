@@ -338,15 +338,17 @@ function stepFrame(dt: number): void {
   movers[1].rotation.y = t * 0.35;
   movers[4].rotation.z = Math.sin(t * 0.85) * 0.08;
 
-  const effDist = dist * Math.max(1, 1.55 / Math.max(0.45, camera.aspect));
+  const { left, right, top, bottom } = lab.insets();
+  const inset = left + right < innerWidth * 0.6 && top + bottom < innerHeight * 0.6;
+  const aspect = (innerWidth - (inset ? left + right : 0)) / innerHeight;
+  const effDist = dist * Math.max(1, (camera.aspect < 1 ? 1.55 : 1.34) / Math.max(0.35, aspect));
   camera.position.set(
     target.x + Math.sin(yaw) * Math.cos(pitch) * effDist,
     target.y + Math.sin(pitch) * effDist,
     target.z + Math.cos(yaw) * Math.cos(pitch) * effDist,
   );
   camera.lookAt(target);
-  const { left, right, top, bottom } = lab.insets();
-  if (left + right < innerWidth * 0.6 && top + bottom < innerHeight * 0.6) {
+  if (inset) {
     camera.setViewOffset(innerWidth, innerHeight, (right - left) * 0.5, (bottom - top) * 0.5, innerWidth, innerHeight);
   } else {
     camera.clearViewOffset();
