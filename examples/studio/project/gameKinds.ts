@@ -1,5 +1,4 @@
 /** The kinds of document the two games own. Without their places and models, so a worker or the command line can check them. */
-import {gameKind} from '../game/book';
 import type { ProjectDocumentKind } from '../../../src/experimental/projectKinds';
 import { readMap } from '../../curbside-city/workshop/roads';
 import { buildMap, upgradeDoc, type EditorDoc } from '../../tethered/src/editor/doc.ts';
@@ -7,7 +6,6 @@ import { parseMap } from '../../tethered/src/sim/mapio.ts';
 
 const many = (n: number, one: string, more = one + 's') => `${n} ${n === 1 ? one : more}`;
 export const gameKinds: ProjectDocumentKind[] = [
-  gameKind,
   {
     kind: 'curbside-map',
     label: 'map',

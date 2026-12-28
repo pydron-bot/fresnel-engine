@@ -197,6 +197,14 @@ it('keeps the original game project whole, then transports a HUD alongside all i
     walk = await park(edit, new Uint8Array(readFileSync('examples/public/studio-samples/park-bench.glb')).buffer);
   });
   const story = await addPass(p);
+  const town = Object.keys(p.manifest.documents).find((key) => p.manifest.documents[key].kind === 'curbside-map')!;
+  let game = '';
+  await p.commit('Connect the starting town', async (draft) => {
+    game = await draft.add('studio-game', 'Road trip', {
+      version: 1, family: 'curbside', title: 'Road trip', first: projectRef('curbside-map', town),
+      roads: [], props: [], weapons: {},
+    });
+  });
   const { blob } = await writeProjectArchive(p.contents());
   const other = workspaceStore(new MemoryProjectBackend());
   const saved = await other.add(await readProjectArchive(blob, { kinds: other.kinds }));
@@ -206,6 +214,7 @@ it('keeps the original game project whole, then transports a HUD alongside all i
   expect(await saved.read(id)).toEqual(doc);
   expect(await saved.read(shared)).toEqual(doc);
   expect(await saved.read(story)).toEqual(await p.read(story));
+  expect(await saved.read(game)).toEqual(await p.read(game));
   expect(saved.manifest.entry).toBe(projectRef('studio-story', story));
   expect(await saved.read(gate.script)).toEqual(await p.read(gate.script));
   expect(await new EntityEditor(saved, studioTypes).resolve(gate.scene)).toEqual(await fleet.resolve(gate.scene));
