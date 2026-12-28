@@ -2,13 +2,45 @@
 
 Newest first. For the lead; not part of the documentation. Jobs 1 and 2 are reported in this file on `feat/physics-world`.
 
-## Where I am (2026-12-28, 00:30)
+## Where I am (2026-12-28, 00:50)
 
-Jobs 26 and 25 stand on `feat/night-traffic`. Now 27 (sound), then 24, 28. For Job 26 the whole suite (6,161 tests), build and package test pass on my machine; for 25 they are running.
+Jobs 26, 25 and 27 stand on `feat/night-traffic` (e3d75a48). Now back to 24 (cloth), then 28. Job 26 passed the whole suite, build and package test. In the run for Job 25 6,172 tests passed and one failed, the list of exports (`apiSurface`): I had begun Job 27 in the same folder while it ran. A clean run with all three jobs is going; its result will stand here.
 
 **Job 24, cloth, is set aside half done** on `feat/cloth`: flags, washing, awnings, sails and a tarpaulin wave on the ropes' quay, in one draw, and can be taken hold of. Page `examples/features/cloth/`. Still missing: guide, recipe, smoke test, WebGL 2 looked at. 23 of 25 tests pass. The two that fail: the tarpaulin comes 25 cm further off its load than the test allows, and 30 frames a second give other numbers than 60. Not for review yet.
 
 `feat/lively-faces-2` stands one commit after the 73dcd381 you reviewed: 306428dc only renews the page of import paths (`npm run docs:sync`), without which `docsEntryPoints` fails.
+
+## Job 27: what the night sounds like, ready to listen to (2026-12-28, 00:50)
+
+**`feat/night-traffic`**, same page. Sound starts at the first key or touch; M turns it off, `[` and `]` tune the radio. **Nobody has listened to it yet, me included: I can only measure it.** Levels, beat and pitch are checked; whether it sounds good is for Derek's ears and yours.
+
+**What there is.** Tires on asphalt and concrete, the joints, wind, spray, rumble strip, grass, squeal; the engine at the real revs of the simulated one; the four to six loudest vehicles near, with Doppler, the push of air beside a truck, and the horns of the traffic; indicator, rain on roof and glass, wipers; knocks and crashes. Behind closed doors the outside is duller and quieter; on the motorcycle there are no doors. Seven invented stations have masts along the road and play the engine's songs (Curbside's); each comes in clear, starts to flutter behind the hills, and goes under in static, and at every place at least one is clear.
+
+General parts are in the engine, `fresnel-engine/vehicles`: `RoadSound`, `JointRhythm`, `CabinSound`, `PassingSound`, `reception`, `FollowedEngine`. No sound files.
+
+**Measured** on what comes out of the stage in an offline audio context:
+
+| | |
+|---|---|
+| Joints at 70 mph, slabs of 15 feet | a beat every 145 ms in the recording (5 ms steps); 146.1 is true |
+| The semi's at 65 mph | 155 ms; 157.3 is true. All five axles strike |
+| Rumble strip at 70 mph, grooves 12 inches apart | 101.5 Hz; 102.6 is true |
+| Sedan at 70, in the seat / from behind | -24 / -21 dB |
+| Concrete against asphalt, in the seat | 2.7 dB louder |
+| A truck overtaking the motorcycle at 28 mph more | 13 dB up on its side, 2 on the other |
+| A car's horn 15 m behind, sedan closed | 9 dB above the road |
+| A frame of it on the processor | 0.2 to 0.3 ms on average at both sizes; 5 to 7 ms in a few frames when a new song is made ready |
+
+Making the voices takes about 165 ms once, while the page loads. 13 tests in `tests/nightSound.test.ts`. Tried in the browser: keyboard, phone size with touch, WebGPU and (phone size) WebGL 2, all four vehicles, rain, tuning, a jump of 180 km. **Not tried:** a real phone, headphones, Safari.
+
+**For you:**
+- **Where the road is concrete is invented** (St. Louis County and about a quarter of the rest): the route's data doesn't say. The bridges and their steel joints are the real ones. The picture shows one surface everywhere; `sound/pavement.ts` has the stretches if you want to draw them.
+- The wipers are heard but do not move: they are part of the bodies.
+- The songs come from `examples/curbside-city/music/`, so the night drive now takes that folder along.
+- `main.ts` has 15 more lines of mine. The small sound box is mine too (`#soundbox`), until `ui/` has a dashboard for it.
+- The station names are made up; I have not looked up whether a real station has one.
+- TETHER and Storm Rescue: jobs 25 to 27 add new parts and change none they use, so nothing should be different there. I have not run either for it.
+- `npm run typecheck` needs 2.5 GB for the examples and Node gives it 2 on this machine: it stops with "out of memory", with or without this job. With `NODE_OPTIONS=--max-old-space-size=5000` it is clean.
 
 ## Job 25: the traffic of Interstate 44 at night, ready to look at (2026-12-28, 00:30)
 
