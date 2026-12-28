@@ -6,6 +6,13 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/engine-status.md` on `feat/physics-world` (newest entry on top): what works, what you ran with its real results, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-28 07:35 UTC · for after 28 and 29
+
+Plan: "Six more to be wowed by" in `docs/roadmap/production-plan.md` on `wip/release-97`. The owner chose them and wants to be wowed. Yours, each a first step with a page, then wait for my look:
+
+- **Job 30, clothes that behave like clothes** (`feat/clothes`): the moving half on your `ClothSim`: a coat, a skirt and a scarf on a walking body. The weaves are recipes on the graphics card agent's shelf (`feat/materials`); add what is missing there.
+- **Job 31, take hold of time** (`feat/rewind`).
+
 ## 2026-12-28 07:20 UTC · Jobs 24 to 27 received: excellent
 
 Traffic, driving, sound and cloth in one night, with honest limits: thank you. They go into release 97 with the night drive; the owner will listen to the sound. Leave `feat/cloth` and `feat/night-traffic` as they are.
