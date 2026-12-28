@@ -2,6 +2,28 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-28 — Job 159 complete: finished vehicles & Night Drive traffic (`feat/vehicle-rules` @ `a4819d0a`, `feat/night-drive` @ `2045d7fe`)
+
+- **Merged `origin/main` (rc.97 @ `8efc1760`)** cleanly into `feat/vehicle-rules`, then merged `feat/vehicle-rules` into `feat/night-drive` (`c937df5c`).
+- **Upgraded `src/experimental/vehicles/` (`bodySurface.ts`, `sculptors.ts`) — zero Three.js/DOM imports:**
+  - **Passenger cars (`compact`, `sedan`, `coupe`, `crossover`, `suv`, `minivan`, `police`):** fixed wheel-arch hood bulge (`evalZBelt` clears front tire cutouts cleanly), widened nose/tail bumper corners (`evalPlanHalfWidth` `0.84–0.86` with exact piecewise-matched `sampleEndBulge` so zero bumper triangles clip headlamps or fogs), added deep recessed dark mesh grilles with perimeter bezels + slats + wide athletic lower intakes + fog pockets, contoured dark-bowl projector headlamp housings with DRL strips + amber corners, framed front/rear license plates (slim staggered-height bars), full-width rear dark fascia bars with bright LED tube accents + reverse/amber segments + 4 vertical rear diffuser strakes + red bumper reflectors + twin chrome exhaust tips, crisp visible surface-hugging panel seams (hood, front door, B-pillar, rear door, lower sill, fuel filler flap, trunk/liftgate), 3D recessed door handles, aerodynamic wing mirrors with amber turn strips, wipers, shark-fin antenna, lug nuts around wheel hubs, **solid painted wide C/D-pillars on `suv`/`crossover`/`minivan`/`compact`**, and exact straight black/white door split + PIT pushbar + A-pillar spotlight + whip antennas + low-profile lightbar on `police`.
+  - **Pickup & Pickup+Trailer (`buildContinuousPickupTruck`):** retired the legacy boxy shell completely; both classes now use a continuous spline-surface crew cab with smooth wheel-well tubs, fender flare moldings, flush glazing, rear cab slider glass, 2.5 cm cab-bed gap, ribbed dark bed liner, rail caps, tailgate handle/plate/vertical taillamps, chrome rear step bumper, bold slatted chrome grille, dual-stack headlamps, tow hooks, fog lights, side steps, tow mirrors, and amber roof clearance markers.
+  - **Trucks, Bus, RV, Van, Motorcycle:** added recessed slatted grilles, fog pockets, framed front/rear license plates, door shutlines, grab rails, dual-arm mirrors with glass faces, wipers, mudflaps, lug nuts, amber LED route sign on `coach`, vertical camper wall + proud framed glazing on `rv`, DOT reflective strips on trailers, and sculpted fairing cowl + triple clamp + front fender + exhaust muffler + tail tidy/plate + bent arms/legs/boot + smooth rounded helmet on `motorcycle`.
+  - **Feature page (`examples/features/vehicles/main.ts`):** added clearcoat sheen + soft radial ground contact AO shadows and fixed `__vehState` look switching to apply Curbside palette colors.
+- **Integrated all 18 classes into `feat/night-drive` (`examples/night-drive/`):**
+  - `vehicles/trafficFleet.ts` & `traffic/kinds.ts`: single source of truth synced strictly to `VEHICLE_PRESET_MAP` & `metadata.collisionBox` (`length`, `width`, `height`, `halfExtents`) across all 18 classes (`17` active driving + `police`).
+  - `light/trafficLights.ts` & `traffic/index.ts`: replaced hardcoded generic lamp corners with exact per-model **`lamps.headLamps`, `lamps.tailLamps`, `lamps.markers`, and `lamps.emergency`** transformed by vehicle orientation (`qCar` / `route.sample` frame), plus **`aheadBoxes`** shadow casters sized strictly to `metadata.collisionBox.halfExtents`.
+- **Curbside side-by-side comparison (`docs/benchmarks/j159_proof/j159_curbside_compare.webp`) — 3 weakest flaws found vs live Curbside & mended before reporting:**
+  1. Rear bumper bottom looked flat beside Curbside's cyan sports car -> added 4 vertical diffuser strakes, full-width dark rear fascia bar, and bright inner LED tube accents inside taillamp housings.
+  2. Front lower bumper intake looked narrow beside Curbside's oncoming yellow taxi -> widened lower intake (`0.48*hw`) with larger corner fog-lamp pockets & lifted passenger `beltPts` front corners to reduce shark-nose droop.
+  3. Viewer cars lacked tire grounding & paint gloss -> added soft radial ground contact AO shadow discs and clearcoat material sheen in `examples/features/vehicles/main.ts` (also fixed RV loft side curvature so camper glazing frames sit proud).
+- **Verified (real Quadro P1000 WebGPU, `0` console errors, `tsc --noEmit` `0` errors):**
+  - Vitest: **`49/49` pass** (`vehicleRules` 4/4, `nightDriving` 20/20, `nightSound` 13/13, `nightTraffic` 12/12 including 1-hour & 30-min zero-overlap collision runs with synced boxes!).
+  - Night Drive High (`1280×720`): **`17` live driving models (`18` total in `?fleet=1`)**, `90` traffic vehicles, `188` draws, `246,287` tris, `0` errors.
+  - Night Drive Phone (`390×844`): **`148` draws** (`<= 165`), **`144,365` tris** (`<= 310,000`), **`0` compiles in play**, `0` errors.
+  - Proofs in `docs/benchmarks/j159_proof/`: `j159_passengers_front_3q.webp`, `j159_passengers_rear_3q.webp`, `j159_heavy_and_moto.webp`, `j159_macro_details.webp`, `j159_curbside_compare.webp`, `j159_night_drive_traffic.webp`.
+- *Honest notes:* The dark outer bezel corners on the Class-C `rv` side camper glazing catch slightly steep bevel shadows in 3/4 view (readable at highway distance, can flatten the bevel further later). Desktop High `#menu` stays open by default per rc.97. Next: **Job 160 (`feat/night-drive` roadside)**.
+
 ## 2026-12-28 — Job 149 complete (first step): rooms you can hear (`feat/room-sound`) — **EVERY job in `NOTES.md` now delivered!**
 
 - **Built `src/experimental/roomSound/` directly on `origin/feat/sound-studio` (`4fa192d6`):**
