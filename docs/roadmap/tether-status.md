@@ -2,6 +2,29 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-28 — Job 160 complete: distinct Missouri roadside, meadow edge, rock cuts, hills, creek bridge, barns & Exits 84/185 live-light/many-shadows (`feat/night-drive` @ `6a98b51c`)
+
+- **Fixed the flat orange verge & identical exit look (`examples/night-drive/`):**
+  - `main.ts` & `light/nightShader.ts`: cut `TOWN_GLOWS` peak (`0.042 -> 0.015`, rural `0.0022 -> 0.0012`) and `townGlow.mul(1.85 -> 0.62)` so verges return to cool moonlit Ozark night green-blue with multi-scale shoulder gravel/turf breakup instead of uniform orange wash. Tuned regional geology shifts (`dolomite buff -> Rolla red-ochre sandstone -> dark cherty shale -> Springfield karst limestone`).
+  - `light/trafficLights.ts`: **per-region distinct highway streetlamp colors** — St. Louis (`5000 K` cool white-blue LED), Rolla Exit 185 (`mercury-vapor cyan-white`), Lebanon Exit 130 (`high-pressure sodium amber`), Glimmerjack's Exit 84 (`warm vintage tungsten gold`).
+  - `world/roadsideInstancer.ts`:
+    - **Lush edge meadow grass & brush (both Phone & High!):** merged 6 offset `buildTallGrassGeometry()` / `buildGrassClumpGeometry()` clumps into 1 multi-tuft meadow strip draw lining both edges (`±9.0..±16.2 m`) alongside denser `buildShrubGeometry()` brush.
+    - **Missouri species mixes** via `buildHyperSpeciesGeometry` (`oak`, `hickory`/`maple`, `shortleaf pine`/`spruce`, `eastern red cedar`) + replaced flat round `arc()` wall puffs with sharp jagged Ozark conifer/oak skyline silhouettes.
+    - **Stratified Ozark rock cuts (`ozark-rock-cuts`, 1 draw)**, **distant soft rolling Ozark bluff domes (`ozark-hills`, 1 draw at `±250–325 m`)**, **Missouri red gambrel barns + silver cylindrical grain silos + glowing warm farmhouse windows far off (`missouri-barns`, 1 draw)**, and **real creek-bridge steel Warren truss side rails + dark creek water sheen (`creek-bridge-truss`, 1 draw)**.
+    - Split glowing fixtures into warm vs cool lamp pools (`exit-lamps`, `exit-lamps-cool` on desktop) and shrank lamp orbs `0.9 -> 0.55`.
+- **Wired Job 153 (`many-shadows`) + Job 152 (`live-light`) at Exit 84 & Rolla Exit 185 on High/Ultra only (`examples/night-drive/light/exitLiveRig.ts`):**
+  - Uses pure engine modules `src/experimental/manyShadows/` and `src/experimental/liveLight/` (strictly skipped on `phone`/`low`!).
+  - Renders crisp `CanvasTexture` retro highway signs (`"ROLLA · EXIT 185"`, `"GLIMMERJACK'S · EXIT 84"`) backed by GPU Radiance Cascades colored bounce onto wet shoulder aprons + a dedicated tiny `shadowScene` (pylons + bollards only — zero 250k-tri depth recompile!) casting cached soft PCSS lamp shadows.
+- **3 weakest things caught in capture & Curbside comparison (`docs/benchmarks/j160_proof/j160_curbside_compare.webp`) and mended before reporting:**
+  1. `ExitLiveRig` signs/bollards first spawned on the left median with blank flat rectangles -> fixed `makeBasis(-vRight, vUp, vFwd)` + right-shoulder offsets (`-14.6 m`), rotated `Math.PI` for readable text, added crisp `CanvasTexture` signs and wet bounce aprons.
+  2. Conical/oversized `ozark-hills` domes intruded near the highway shoulders -> replaced with soft rounded low-aspect bluff domes pushed out to `±250–325 m` with dark atmospheric horizon shading.
+  3. Bright tan rock outcrops and large lamp spheres popped artificially at night -> darkened `nd-rock-cut` (`[0.24, 0.21, 0.18]`), shrank lamp bulbs `0.9 -> 0.55`, and folded cool bulbs/distant hills off Phone to stay inside budget.
+- **Verified (real Quadro P1000 WebGPU, `0` console errors, `tsc --noEmit` `0` errors, `tests/{manyShadows,liveLight,vehicleRules}` `11/11` pass):**
+  - St. Louis: `183` draws, `291,551` tris · Rolla Exit 185 (`fx: "185"` live!): `199` draws, `268,941` tris · Lebanon Exit 130: `200` draws, `264,181` tris · Glimmerjack's Exit 84 (`fx: "84"` live!): `217` draws, `384,091` tris · Rural Ozark Creek Bridge (`s=203656`): steel Warren truss rails + hills.
+  - **Phone `390×844` (`start=84`):** **`165` draws** (`<= 165`), **`209,189` tris** (`<= 310,000`), **`0` compiles in play**, `0` errors.
+  - Proofs: `docs/benchmarks/j160_proof/j160_four_exits_and_bridge.webp`, `j160_curbside_compare.webp`.
+- *Honest notes:* Phone sits right at `165` draws at Exit 84 (`PlaceHost` + lot props); rural miles have headroom below `165`. Also noticed the cron `2026-12-28 12:45 UTC` Job 162 addendum (`MeasuredPerson` `shape`, 2 women + 2 men, brows/lashes/irises/lips, face-following hairlines). Next: **Job 161 (`feat/live-light` street)**.
+
 ## 2026-12-28 — Job 159 complete: finished vehicles & Night Drive traffic (`feat/vehicle-rules` @ `a4819d0a`, `feat/night-drive` @ `2045d7fe`)
 
 - **Merged `origin/main` (rc.97 @ `8efc1760`)** cleanly into `feat/vehicle-rules`, then merged `feat/vehicle-rules` into `feat/night-drive` (`c937df5c`).
