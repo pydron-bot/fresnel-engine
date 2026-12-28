@@ -7284,6 +7284,9 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   frontDoor.pause.setMap(() => {
     worldMap.show(controls.lastDevice !== 'touch');
   });
+  // A test drive from Studio (`studio/driveReturn.ts`): its way back is hidden while a menu is open.
+  const editTown = document.getElementById('edit-town');
+  if (editTown) frontDoor.pause.addCorner('Edit town', 'wrench', () => editTown.click());
   frontDoor.pause.addButton('World map', 'globe', () => frontDoor.openWorldMap());
   frontDoor.pause.addButton('Progress', 'medal', () => openProgressSheet());
   frontDoor.pause.addButton('Shop', 'bag', () => openShopSheet());

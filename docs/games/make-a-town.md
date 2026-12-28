@@ -57,7 +57,7 @@ Trees, benches and lamps are under **Assets**. A **+** means the town has none y
 2. On a phone, turn it sideways. Choose **▶ Test drive**.
 3. The phone beside your car rings at once. Read who calls and what it pays, and choose **TAKE THE JOB**.
 4. Drive to the marker in front of the shop, then on to the end of the street. The reward is yours.
-5. **‹ Edit town** at the left edge leads back to your map.
+5. **‹ Edit town**, beside the radar and in the pause menu, leads back to your map.
 
 ![The job in the game: your car at START beside a blue phone. The small map shows the way in yellow](../../examples/docs/pictures/make-town-drive.jpg)
 
