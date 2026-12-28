@@ -78,15 +78,19 @@ describe('Rewind', () => {
     let health = 100, clock = 0;
     const { world, ids } = yard(8), rewind = new Rewind<string>(world, { parts: [{ save: () => [health], load: ([h]) => { health = h; } }, { save: () => [clock, 1, 2], load: (n) => { clock = n[0]; } }] });
     world.on('hit', () => { health -= 10; rewind.mark('hit'); });
-    for (let i = 0; i < 90; i++) { clock++; rewind.update(1 / 60); if (i === 60) world.removeBody(ids[0]); }
+    const was = [100];
+    for (let i = 0; i < 90; i++) { clock++; rewind.update(1 / 60); was[world.tick] = health; if (i === 60) world.removeBody(ids[0]); }
     expect(health).toBeLessThan(100);
     expect(rewind.marks.length).toBeGreaterThan(0);
     expect(world.hasBody(ids[0])).toBe(false);
     rewind.show(0.2);
-    expect([health, world.hasBody(ids[0])]).toEqual([100, true]);
+    expect([health, world.hasBody(ids[0])]).toEqual([was[world.tick], true]);
+    expect(health).toBeGreaterThan(was[was.length - 1]);
     expect(clock).toBe(world.tick);
+    const marks = rewind.marks.length;
     rewind.go();
-    expect(rewind.marks).toEqual([]);
+    expect(rewind.marks.length).toBeLessThan(marks);
+    expect(rewind.marks.every((m) => m.time <= world.time + 1e-9)).toBe(true);
     rewind.dispose();
   });
 
