@@ -2,6 +2,27 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-28 — Job 143 complete: Night Drive ready for release 97 (`feat/night-drive`)
+
+- **Merged `origin/wip/release-96` (`a99494c2`) into `feat/night-drive` (`a5306e84` intact in history, zero edits to `exits/`, `ads/`, `traffic/`, or `sound/`):**
+  - Dropped legacy `examples/night-drive/touch.ts` (and duplicate `takeExit` / `createTouchDrive` in `main.ts`) in favor of Engine's `driving/controls.ts` touch UI.
+  - Kept ODbL map credit in panel (`Map data © OpenStreetMap contributors, Overture Maps Foundation · businesses are made up`), shorter-side auto-`phone` tier (`Math.min(innerWidth, innerHeight) <= 520`), and smoke hooks (`__nightDriveFrames`, `__nightDriveJump`, `__nightDriveEnterLot`, `__nightDriveTelemetry`, `__nightDriveResetStats`).
+  - **Full moon is now default ON** (`?moon=0` disables; rebound Moon hotkey `N` stays clean alongside Engine `M` mute).
+- **Fixed St. Louis WB (`MP 291.6`) terrain-over-road permanently in `world/roadWorker.ts`:**
+  - Root cause proved by exact vertex/triangle scan of `route.bin.gz`: `eb` (`s = 760`) `terrL` emitted a 22 m lateral quad from `eb.off = +34` (`y = wb.y - 0.65`) to `eb.off = +56` (`y = wb.y + 0.94`) bridging straight across `wb`'s center/right lane at `y = +0.24 m` (and `eb` `level=1` bridged `+40 -> +80` at `+0.71 m`). That same pattern occurred wherever `eb` ran within 75 m of `wb` (`674 / 686` stations).
+  - Fix: compute per-vertex signed lateral side relative to `other` and drop any `kind=7` terrain quad with a vertex on the far side of `other` (the opposite carriageway owns its own terrain strip; median vertices remain clamped safely under `other`). **Exact route scan across all 14 town starts (WB & EB, levels 0/1/2): `0` overlapping triangles.**
+- **Color, lighting, sound walls, concrete slabs, wipers, and phone HUD:**
+  - Rich orange sodium lamps (`SODIUM_TINT = (1.0, 0.44, 0.08)`) with `64 m` / `80 m` town pole pools, saturated green signs (`1.42`), concrete slab joints/tining where `sound/pavement.ts` specifies (`s < 46 km` or `hash(floor(s/9000)) < 0.25`, `4.572 m` slabs), multi-color lit architectural facade texture on `town-buildings` (`-1` draw call, pushed back `34–54 m`), ribbed precast concrete texture on `stl-sound-walls` (with Exit 84 Glimmerjack's kept open!), and `facadeTex`/`soundWallTex` properly disposed.
+  - Articulated rain-synced windshield wipers on `heroSedan.ts` (`setWiperAngle`, parked cleanly when dry).
+  - Moved `"D7 driving itself"` hint above touch controls via `driving/index.ts` (authorized exception) and tightened portrait `390×844` `#panel`/`#speedbox` spacing so `#panel`, Engine's Sound bar, and `#speedbox` never overlap.
+- **Verification (real Quadro P1000 WebGPU, `0` console errors, `pipeD = 0` everywhere, `docs/benchmarks/j143_proof/`):**
+  - `tests/nightDriving.test.ts` + `tests/nightSound.test.ts` + `tests/nightTraffic.test.ts`: **`44/44` pass**.
+  - **WB starts (`j143_town_starts_wb.webp`):** St. Louis `173d / 242,053t` (ground-over-road completely gone!), Kirkwood `188d / 235,967t` (ribbed sound wall), Union `188d / 229,993t` (lit facades + orange sodium), Rolla `186d / 223,107t`, Lebanon `187d / 228,161t`, Glimmerjack Exit 84 `203d / 349,655t` (open highway, High tier). All `Moon: Full (N)`, `pipeD = 0`.
+  - **EB starts (`j143_town_starts_eb.webp`):** St. Louis `164d / 229,917t`, Union `188d / 223,045t`, Rolla `185d / 218,927t` — all clear, `pipeD = 0`.
+  - **Rain + wipers (`j143_rain_wipers.webp`):** parked at `t0`, both wipers sweeping across windshield at `+550 ms` (`172d`, `pipeD = 0`).
+  - **Phone (`j143_phone_hint.webp`):** Portrait `390×844` `147d / 148,277t` (zero overlap on panel/sound/speed/hint!), Landscape `844×390` auto-`tier=phone` `144d / 137,329t` (`<< 165 / 310k`!), `pipeD = 0`.
+- **Next:** Job 144 (`feat/vehicle-rules`), then Job 145 (Curbside trial, zero edits to Curbside), then 146 → 149 → 147 → 150 → 148.
+
 ## 2026-12-28 — Merged `origin/feat/night-traffic` (`e3d75a48` Job 27 `NightSound`) into `feat/night-drive`
 
 - **Conflict-free merge of Engine's procedural audio (`examples/night-drive/sound/`, `src/audio/`) on top of `3a674b52` (zero edits to `driving/`, `traffic/`, `sound/`, `exits/`, or `ads/`):**

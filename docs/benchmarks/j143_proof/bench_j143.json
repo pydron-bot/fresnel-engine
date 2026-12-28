@@ -1,0 +1,55 @@
+{
+  "wb_292": {
+    "draws": 173,
+    "tris": 242053,
+    "pipeD": 0,
+    "moon": "Moon: Full (N)"
+  },
+  "wb_275": {
+    "draws": 188,
+    "tris": 235967,
+    "pipeD": 0,
+    "moon": "Moon: Full (N)"
+  },
+  "wb_247": {
+    "draws": 188,
+    "tris": 229993,
+    "pipeD": 0,
+    "moon": "Moon: Full (N)"
+  },
+  "wb_185": {
+    "draws": 186,
+    "tris": 223107,
+    "pipeD": 0,
+    "moon": "Moon: Full (N)"
+  },
+  "wb_130": {
+    "draws": 187,
+    "tris": 228161,
+    "pipeD": 0,
+    "moon": "Moon: Full (N)"
+  },
+  "wb_84": {
+    "draws": 203,
+    "tris": 349655,
+    "pipeD": 0,
+    "moon": "Moon: Full (N)"
+  },
+  "rain_eye": {
+    "pipeD": 0,
+    "draws": 172
+  },
+  "phone_landscape": {
+    "tier": "phone",
+    "draws": 144,
+    "tris": 137329,
+    "pipeD": 0
+  },
+  "phone_portrait": {
+    "tier": "phone",
+    "draws": 147,
+    "tris": 148277,
+    "pipeD": 0
+  },
+  "errors": []
+}
