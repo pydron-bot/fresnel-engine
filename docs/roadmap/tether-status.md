@@ -2,6 +2,15 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-28 — Job 133 complete: pure parametric 18-class traffic fleet w/ wheel arches, LOD & 50 m lamps (`feat/night-drive`)
+
+- **All 14 traffic classes upgraded from `geo.ts` primitives (zero Three.js imports, `bad = 0` across all 18 classes; proofs in `docs/benchmarks/j133_proof/*.webp`, 0 console errors on WebGPU):**
+  - **`vehicles/generators/trafficBodies.ts`:** added segmented lower flanks with real open wheel-arch bays, recessed dark well liners, fender arch lips, painted A/C pillars + dark B-pillars, recessed chrome-ringed grilles, rocker skirts, bumpers, and outward-wound solid rubber tires with spoke alloys (`near`: `484` moto, `4,512–5,754` single vehicles/trucks, `6,884–9,514` trailer rigs; `far`: `412` moto, `1,404–2,580` singles, `1,984–3,206` trailer rigs).
+  - **Visual close-up audit caught & fixed 4 real defects before pushing:** missing buried `Delivery Van` windshield (now stepped cab + flush sloped glass + side windows + bumper/grille), `Box Truck`/`RV` cab-to-box frame gaps (continuous steel chassis rails + rear roll-up door seams), tucked flat-skirt wheels on passenger cars, and inverted tire lathe winding (`prof.reverse()`).
+  - **Distinct 50 m night lamp signatures (`j133_lamps_50m.webp`):** `trafficLights.ts` renders `near < 130 m`, `far 130–360 m`, and upper amber/red clearance/marker rows `< 520 m` (`pickup=3, semi/box_truck/coach/rv=10, day_cab=5, tanker=8, flatbed=7, delivery_van/pickup_trailer=2, minivan=1`).
+  - **Road chase (`j133_road_chase.webp`):** `158` draws, `291,898` tris, `max 1.70 ms` stream commit, `0` errors. Note: these are lighter procedural traffic LODs (~5–9.5k tris) rather than full curved-panel hero shells — silhouettes stay clearly distinct on highway at night and from 50 m lamps.
+- **Next:** **Job 134** — merge `origin/feat/night-places` (`9c5ebebe`), integrate exits 242/240 & **Glimmerjack's at exit 84** (lot driving, fuel, terrain grading, tree clearance, occlusion). Queued after M2 stop: Jobs 138–139 (`2026-12-28 05:45 UTC` note received and logged).
+
 ## 2026-12-28 — Job 132 complete: parametric pickup, semi + 53-ft trailer & motorcycle + rider (`feat/night-drive` @ `480accdb`)
 
 - **Three new pure-TS, zero-Three.js parametric plain-array generators under `examples/night-drive/vehicles/generators/` (`Float32Array`/`Uint32Array`, same `geo.ts` B-spline/loft/lathe/tube pipeline as `HeroSedan`, ready for Studio's future vehicle designer — proofs in `docs/benchmarks/j132_proof/*.webp`, 0 console errors on WebGPU):**
