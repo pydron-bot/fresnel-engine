@@ -16,7 +16,7 @@ export function furnish(plan: ReturnType<typeof townBlocks>) {
   }
   for (const [i, { a, b }] of plan.spine.entries()) {
     for (const side of [-1, 1])
-      for (const t of [0.12, 0.54, 0.88]) {
+      for (const t of i === 0 ? [0.12, 0.88] : [0.12, 0.54, 0.88]) {
         const p = frame(4.52 * side, a.y + (b.y - a.y) * t, a.z + (b.z - a.z) * t, (-side * Math.PI) / 2);
         p(metal, 0, 2.64, 0, 0.106, 5.76, 0.106);
         p(metal, 0, 0.28, 0, 0.23, 0.86, 0.23);

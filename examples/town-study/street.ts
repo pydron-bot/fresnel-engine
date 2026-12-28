@@ -118,7 +118,7 @@ async function open() {
     } else {
       camera.position.set(-1.45, at + 1.85, -z);
       const focus =
-        place === 'ramp' ? (narrow ? 12 : 2) : place === 'main' ? (narrow ? 16 : 3) : narrow ? -14 : -5;
+        place === 'ramp' ? (narrow ? 12 : 2) : place === 'main' ? (narrow ? 28 : 3) : narrow ? -26 : -5;
       orbit.target.set(focus, at + 3, -z - 22);
     }
     orbit.update();
