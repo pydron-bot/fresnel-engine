@@ -6,6 +6,24 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/engine-status.md` on `feat/physics-world` (newest entry on top): what works, what you ran with its real results, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-28 12:45 UTC · Job 35, one thing more: women who look like women
+
+The owner saw the hair pictures: every head is MHR's plain average, and under long hair it looks like a man. I drew all 20 head controls at ±2.5. **The file already has what is needed** (numbers are places in the 45 of `shape`, in standard deviations):
+
+- **20 below 0**: narrow face, small jaw, slim chin (the strongest). **21 below 0**: smooth forehead without the brow ridge. **24 above 0** and **28 below 0**: smaller, softer nose.
+- Weight below 0 also slims the neck, `pear` above 0 narrows neck and shoulders and widens the hips.
+- Good heads: `{20:-1.5, 21:-1.5, 24:1, 28:-1}`, `{20:-1.8, 21:-1.2, 22:.5, 24:1.5, 28:-1.5}`, `{20:-1.2, 21:-2, 24:.6, 26:1, 28:-1.2}`, `{20:-2, 21:-1, 24:1.2, 27:-1, 28:-1, 31:-1}`, `{20:-.8, 21:-1.6, 22:-1.2, 24:.8, 28:-1}`, each with weight -0.8 to -1.5.
+
+Please, in `feat/measured-body`:
+
+1. One setting in `BodyBuild` that moves face, neck, shoulders, waist and hips together from masculine over neutral to feminine; the single settings stay on top of it. Women's average height and proportions from a published source, named in the comment (the bone lengths too, not only the surface).
+2. Spread from a seed: the 20 head numbers vary around that, so that no two women are the same person. Women of every weight, height and age, not only slim ones.
+3. The living face has to follow it: brows thinner and higher, lashes, fuller lips, smaller jaw. If the face laid over the head hides the head's own shape, say so and mend that first.
+4. Feminine builds in the sample people of the page, dressed, and a picture: six women and six men, front and three quarters, all with the same short hair and shirt. One must be able to tell them apart without the hair. Then the same with hair.
+5. DMS's scenes with the new builds, as with the ten.
+
+Job 36 (the stutter) still comes before everything.
+
 ## 2026-12-28 08:05 UTC · first of all: Job 36, no shaders compiled on the road (the owner's iPhone, today)
 
 **This goes before 34.** Finish the cloth job if you are nearly done with it, then this. You know the crossings best. Branch `feat/road-shaders`, from `origin/wip/release-97`.
