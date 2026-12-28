@@ -58,6 +58,21 @@ export {
   type Tyres,
   type CarBody,
 } from '../../physics/arcadeVehicle';
+export {
+  RoadVehicle,
+  ROAD_VEHICLE_STEP,
+  dryRoad,
+  torqueAt,
+  steerFor,
+  moveInPlane,
+  moveAlongRoad,
+  type RoadVehicleSpec,
+  type RoadTrailerSpec,
+  type RoadVehicleInput,
+  type RoadGround,
+  type PlanePose,
+  type RoadPose,
+} from '../../physics/roadVehicle';
 export { tuneSpec, NEUTRAL_HANDLING, HANDLING_GRIP_RANGE, type HandlingTuning } from '../../physics/handlingTuning';
 export {
   collideVehicleStatic,
