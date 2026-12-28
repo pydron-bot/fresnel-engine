@@ -2,6 +2,29 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-28 — Job 187 complete: Detailed skin, pore-to-roughness handover, vellus down & male stubble (`feat/face-close` @ `cc01b15e`)
+
+- **Branch & scope:** `feat/face-close` (branched from `3fb0f1b0`). Zero painted tables, zero Nobody measured data, zero DOM dependencies in the baker (`tests/faceClose.test.ts` `5/5` pass!).
+- **What's inside (`src/experimental/faceClose/skinDetail.ts` + `skinMaterial.ts` + `examples/features/face-close/main.ts`):**
+  - **One seeded RGBA8 detail map baked once per head while loading** (`1024×1024` = **4.0 MB** High, `512×512` = **1.0 MB** Phone — strictly `<= 2 MB`, **`+1` texture read** on Phone vs `<= +2` limit!):
+    - `R`: Dynamic/age wrinkle & fold height (crow's feet, upper/lower lid creases, under-eye bags & tear-trough hollow, continuous nasolabial fold + cheek mound, forehead lines, glabella "11", marionette lines, neck rings) — smoothed via two separable `[1, 2, 1]` Gaussian passes with signed min/mound stamping for staircase-free folds.
+    - `G`: Redness & vascular unevenness (mottling, thin branching temple veins, broken nostril capillaries, under-eye cool tint).
+    - `B`: Melanin freckles, 4–6 distinct beauty moles, and subtle uneven brown spots (`Math.tanh`-compressed so dark skin never clips into flat patches).
+    - `A`: Directional Langer cheek/jaw crosshatch, fine vertical lip lines (replacing 3D `mx_noise_float` `lipGrooves`), and macro skin-roughness grain.
+  - **Pore-to-roughness handover:** widened `detailFade` (`0.65 → 3.0 mm/px`), feeding unresolved pore variance + `activeStaticH`/`redShift` directly into GGX roughness (`0.28–0.86`) and clearcoat roughness so `1 m` portraits break up naturally instead of looking waxy. Recalibrated `cellDome` (`0.24`), `porePit` (`0.88`), `activeDynH` (`2.35`), `activeStaticH` (`0.28`), and `rawTilt` (`0.00038`) to avoid orange-peel at `30 cm`.
+  - **Backlit cheek/jaw vellus down** (strictly rim/backlit grazing term; zero haze from front light) and **male stubble shading** (`uStubble`, distance-faded organic follicle stipple with zero vertical moiré at `1 m`, zero strands).
+  - **Live controls & Job 188 hooks:** `age` (`20–75`) and `freckles` (`0–1`) sliders plus `setExpressionWrinkles(smile, browRaise)` (forehead lines react to brow raise; eye/nasolabial folds react to smile, zero extra texture reads).
+- **Verified on real Quadro P1000 WebGPU (`TOTAL_ERRS: 0`, `zoomCompiles: 0`):**
+  - **BEFORE (`3fb0f1b0`) High (`1280×720`):** `draws = 15`, `skinMs = 2.82`, `eyeMs = 0.28`, `hairMs = 0.97`, `totalMs = 6.47`, `vram = 20.37 MB`.
+  - **AFTER High Woman 1 (`detail ON`):** `draws = 14`, `triangles = 162,225`, **`skinMs = 3.17` (`+0.35 ms` <= `+0.7 ms` limit!)**, `eyeMs = 0.09`, `hairMs = 1.23`, `totalMs = 6.77`, `vram = 24.37 MB` (`detailBakeMs = 487 ms` once at load).
+  - **AFTER High Woman 1 (`detail OFF`):** `draws = 14`, `skinMs = 3.33` (within P1000 run-to-run jitter of `±0.25 ms` across `measureParts`), `eyeMs = 0.52`, `hairMs = 0.88`, `totalMs = 6.99`.
+  - **AFTER High Man (`stubble = 0.75`):** `draws = 14`, `skinMs = 2.73`, `eyeMs = 0.15`, `hairMs = 0.73`, `totalMs = 5.98`.
+  - **Phone (`390×844`):** `BEFORE totalMs = 2.79` (`skinMs = 0.05`, `vram = 7.75 MB`); `AFTER detail = 512² RGBA8 = 1.0 MB` (`bake = 188 ms`), `draws = 14`, `totalMs = 3.60` (`skinMs = 1.75`, earlier v2 run `0.43 ms` / `total 2.83 ms`, v3 `1.03 ms` / `2.40 ms` — `+1` texture read total, `zoomCompiles = 0`).
+  - `tsc --noEmit` `0` errs; `vitest run tests/faceClose.test.ts` **`5/5` pass**; Vite single-entry build `4.16 s`.
+- **Proofs:** `docs/benchmarks/j187_proof/{j187_before_after_full,j187_ages_tones,j187_30cm_matrix}.webp` (side-by-side full-res `1280×720` Before/After + full 2-women/man × light/dark × age 25/65 × 1 m/30 cm + detail-off + backlit down + Phone!).
+- **Note:** `feat/face-close` still shows the older `3fb0f1b0` hair cards on Woman 2 (`tied`) and Phone; the updated `fineHair.ts` lives on `feat/people-1` and merges together with Job 187's skin in **Job 188** next!
+- **Queue (`2026-12-28 20:20 UTC`):** `182` (done) → `183` (done) → `184` (done) → `187` (done) → **`188` (`feat/people-1`, NEXT!)** → `185` → `186`.
+
 ## 2026-12-28 — Job 184 complete: Whole measured people with close MHR heads & 6 m LOD switch (`feat/people-1` @ `0b4ee155`)
 
 - **Branch & scope:** Branched `feat/people-1` from `origin/main` (`6b02995e`), merged `origin/feat/clothes` (`5ef251be`) and `origin/feat/face-close` (`3fb0f1b0`). Added `examples/features/people-1/{index.html,main.ts}`, registered `people-1` in `examples/features/catalog.ts`, plus targeted updates in `src/experimental/faceClose/{fineHair,skinMaterial}.ts`.
