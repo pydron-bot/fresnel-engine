@@ -23,6 +23,7 @@ import { createHeroSedan, type HeroSedan, type SedanPaintId } from './vehicles/h
 import { createHeroMotorcycle, createHeroPickup, createHeroSemi } from './vehicles/drivableFleet';
 import { buildTrafficArchetype, VEHICLE_FLEET_SPECS } from './vehicles/trafficFleet';
 import { makeNightHighwayEnvironment, makeStudioEnvironment } from './vehicles/headstart/envAndTex';
+import { roadAds, signPainter } from './ads/index';
 
 const params = new URLSearchParams(location.search);
 const wantWebGL = params.get('backend') === 'webgl' || params.get('backend') === 'webgl2';
@@ -103,9 +104,9 @@ if (isFleet) {
     document.body.appendChild(el);
     labels.push({ el, pos: new THREE.Vector3(x, spec.height + 0.65, z) });
   }
-  camera.fov = 38;
-  camera.position.set(0, 26, 48);
-  camera.lookAt(0, 1.2, -2);
+  camera.fov = 40;
+  camera.position.set(0, 38, 72);
+  camera.lookAt(0, 1.0, 2);
   camera.updateProjectionMatrix();
   document.getElementById('hud')!.style.display = 'none';
   document.getElementById('speedbox')!.style.display = 'none';
@@ -176,7 +177,7 @@ if (isShowroom) {
       front34: [[9.5, 4.2, 10.5], [0, 2.0, -4.2], 44],
       rear34: [[-10.5, 4.0, -19.0], [0, 2.1, -6.5], 44],
       side: [[21.5, 2.8, -5.2], [0, 2.0, -5.2], 38],
-      interior_driver: [[0.56, 2.40, 0.24], [0.35, 1.98, 1.05], 64],
+      interior_driver: [[0.56, 2.34, 0.26], [0.42, 1.88, 0.88], 78],
       interior_dash: [[0.0, 2.32, -0.05], [0.26, 1.96, 0.95], 60],
     },
     motorcycle: {
@@ -253,7 +254,14 @@ const roadMat = makeRoadNightMaterial();
 const worldStream = new WorldStream(route, roadMat, phone);
 scene.add(worldStream.group);
 
-const roadside = new RoadsideInstancer(route, service, phone);
+const adPainter = signPainter(phone);
+const adBoards = roadAds(service, adPainter);
+scene.add(adBoards.group);
+
+const clearZones = adBoards.boards
+  .filter((b) => b.placement.place.s >= service.range[0] - 200 && b.placement.place.s <= service.range[1] + 200)
+  .map((b) => ({ s: b.placement.place.s, offset: b.placement.place.offset, radius: 34 }));
+const roadside = new RoadsideInstancer(route, service, phone, clearZones);
 scene.add(roadside.group);
 
 const highwaySigns = await HighwaySigns.create(service);
@@ -357,6 +365,8 @@ for (let i = 0; i < 6; i++) {
 }
 roadside.update(initialFrame.position, player.s);
 highwaySigns.update(initialFrame.position, player.s);
+adBoards.update(player.s, initialFrame.position, highBeam);
+await adBoards.ready();
 const savedVis: [THREE.Object3D, boolean, number | undefined][] = [];
 scene.traverse((obj) => {
   const im = obj as THREE.InstancedMesh;
@@ -426,6 +436,7 @@ function step(now: number): void {
   const streamMs = worldStream.update(player.s, 1, speed, origin, 2.0);
   roadside.update(origin, player.s);
   highwaySigns.update(origin, player.s);
+  adBoards.update(player.s, origin, highBeam);
 
   vFwd.set(f.forward[0], f.forward[1], f.forward[2]).normalize();
   vRight.set(f.right[0], f.right[1], f.right[2]).normalize();

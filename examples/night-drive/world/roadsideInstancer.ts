@@ -27,6 +27,12 @@ const hash = (a: number, b = 17.3): number => {
   return x - Math.floor(x);
 };
 
+export interface TreeClearZone {
+  readonly s: number;
+  readonly offset: number;
+  readonly radius: number;
+}
+
 export class RoadsideInstancer {
   readonly group = new THREE.Group();
   private readonly pools: { mesh: THREE.InstancedMesh; records: PropRecord[]; range: number }[] = [];
@@ -34,7 +40,7 @@ export class RoadsideInstancer {
   private readonly mats: THREE.Material[] = [];
   private readonly geos: THREE.BufferGeometry[] = [];
 
-  constructor(route: DecodedRoute, service: RouteService, phone: boolean) {
+  constructor(route: DecodedRoute, service: RouteService, phone: boolean, clearZones: readonly TreeClearZone[] = []) {
     this.group.name = 'night-drive-roadside';
     const [sMin, sMax] = service.range;
 
@@ -108,7 +114,18 @@ export class RoadsideInstancer {
         for (let t = 0; t < treesHere; t++) {
           const side = hash(s + t * 3.1, 1) > 0.45 ? 1 : -1;
           const dist = 19 + hash(s + t * 7.7, 2) * 56;
-          const gy = service.groundOffsetY('wb', s, side * dist);
+          const lat = side * dist;
+          // Keep trees clear of billboards & highway signs so faces stay unobstructed from I-44 W.
+          let blocked = false;
+          for (let c = 0; c < clearZones.length; c++) {
+            const z = clearZones[c];
+            if (Math.abs(s - z.s) < z.radius && Math.abs(lat - z.offset) < z.radius * 0.75) {
+              // Only clear forward sightline cone or direct spot around board.
+              if (s <= z.s + 14) { blocked = true; break; }
+            }
+          }
+          if (blocked) continue;
+          const gy = service.groundOffsetY('wb', s, lat);
           if (Math.abs(gy) > 22 || f.bridge) continue;
           const h = 7.5 + hash(s + t * 11.3, 3) * 9.5;
           const r = 2.6 + hash(s + t * 19.1, 4) * 3.1;

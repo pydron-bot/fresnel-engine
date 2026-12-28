@@ -116,11 +116,10 @@ function makePalette(showroom: boolean, paintHex: number) {
     const c = new THREE.Color(hex);
     return makeCabinMaterial(name, [c.r * 1.45, c.g * 1.45, c.b * 1.45], gloss, 26);
   };
-  const paint = showroom
-    ? new THREE.MeshPhysicalNodeMaterial({
-        color: paintHex, roughness: 0.24, metalness: 0.72, clearcoat: 1.0, clearcoatRoughness: 0.08, side: THREE.DoubleSide,
-      })
-    : mk('veh-paint', paintHex, 0.26, 0.80, 0.65);
+  const paint = new THREE.MeshPhysicalNodeMaterial({
+    color: paintHex, roughness: 0.24, metalness: 0.72, clearcoat: 1.0, clearcoatRoughness: 0.05,
+    envMapIntensity: showroom ? 1.35 : 0.85, side: THREE.DoubleSide,
+  });
   const trim = mk('veh-trim', 0x151921, 0.72, 0.24, 0.08);
   const well = mk('veh-well', 0x090b10, 0.96, 0.04, 0.0);
   const bedLiner = mk('veh-bed', 0x111318, 0.92, 0.06, 0.0);
@@ -139,10 +138,10 @@ function makePalette(showroom: boolean, paintHex: number) {
   const tail = new THREE.MeshBasicNodeMaterial();
   tail.colorNode = (showroom ? uTail : uTail.mul(uExposure)) as never;
   const accent = new THREE.MeshBasicNodeMaterial();
-  accent.colorNode = (showroom ? uniform(new THREE.Color(0.25, 1.35, 2.2)) : uniform(new THREE.Color(0.45, 1.85, 2.9)).mul(uExposure)) as never;
+  accent.colorNode = (showroom ? uniform(new THREE.Color(0.50, 0.68, 0.85)) : uniform(new THREE.Color(0.28, 0.42, 0.60)).mul(uExposure)) as never;
   const glass = new THREE.MeshPhysicalNodeMaterial({
-    color: 0x0b1626, roughness: 0.05, metalness: 0.05, transparent: true, opacity: showroom ? 0.30 : 0.14,
-    depthWrite: false, side: THREE.DoubleSide,
+    color: 0x101c28, roughness: 0.04, metalness: 0.08, clearcoat: 1.0, clearcoatRoughness: 0.02,
+    transparent: true, opacity: showroom ? 0.34 : 0.16, depthWrite: false, envMapIntensity: 1.4, side: THREE.DoubleSide,
   });
   return { paint, trim, well, bedLiner, dash, seat, alum, rotor, tire, skin, sleeve, drl, amber, tail, uTail, accent, glass };
 }
@@ -300,7 +299,7 @@ export function createHeroPickup(opts?: { showroom?: boolean }): HeroSedan {
   consoleBox.position.set(0, 0.96, 0.34); root.add(consoleBox);
   const dash = new THREE.Mesh(new RoundedBoxGeometry(1.70, 0.34, 0.44, 3, 0.04), p.dash);
   dash.position.set(0, 1.28, 0.96); root.add(dash);
-  const ambient = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.014, 0.018), p.accent);
+  const ambient = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.003, 0.010), p.accent);
   ambient.position.set(0, 1.31, 0.74); root.add(ambient);
   const clPlane = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.148), new THREE.MeshBasicNodeMaterial({ map: cluster.texture }));
   clPlane.position.set(0.46, 1.36, 0.73); clPlane.rotation.y = Math.PI; root.add(clPlane);
@@ -311,8 +310,6 @@ export function createHeroPickup(opts?: { showroom?: boolean }): HeroSedan {
   wheelGroup.position.set(0.46, 1.24, 0.46); wheelGroup.rotation.x = -0.34;
   wheelGroup.add(new THREE.Mesh(new THREE.TorusGeometry(0.188, 0.022, 14, 36), p.trim));
   wheelGroup.add(new THREE.Mesh(new RoundedBoxGeometry(0.13, 0.11, 0.05, 3, 0.02), p.trim));
-  const topMark = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.048, 0.048), p.tail);
-  topMark.position.set(0, 0.188, 0); wheelGroup.add(topMark);
   for (const sx of [-1, 1]) {
     const spoke = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.03, 0.025), p.alum);
     spoke.position.set(sx * 0.10, -0.02, 0); wheelGroup.add(spoke);
@@ -534,7 +531,7 @@ export function createHeroMotorcycle(opts?: { showroom?: boolean }): HeroSedan {
     mHead.position.set(sx * 0.39, 0.13, 0.08); wheelGroup.add(mHead);
   }
   const clPlane = new THREE.Mesh(new THREE.PlaneGeometry(0.22, 0.09), new THREE.MeshBasicNodeMaterial({ map: cluster.texture }));
-  clPlane.position.set(0, 0.08, 0.13); clPlane.rotation.y = Math.PI; clPlane.rotation.x = 0.42; wheelGroup.add(clPlane);
+  clPlane.position.set(0, 0.145, 0.11); clPlane.rotation.y = Math.PI; clPlane.rotation.x = 0.42; wheelGroup.add(clPlane);
   leanGroup.add(wheelGroup);
 
   // Rider torso + full-face helmet (placed neatly behind `eyeLocal` so first-person stays unobstructed!)
