@@ -425,6 +425,19 @@ The owner's words on 27 December: five advanced graphical features that make the
 
 Then the best of them go into the games: starlings over The City at dusk, the planet behind the title, fur on Curbside's dogs.
 
+### Six more to be wowed by
+
+Chosen by the owner on December 28, 2026, from a list of seven. The seventh, townsfolk who answer with a language model on the device, was turned down. As before: a page of its own that is good within ten seconds, a smaller form for the phone, `fresnel-engine/experimental` until reviewed, and a plain "it isn't worth it" is a good result of a first step.
+
+1. **Everything that glows lights the world.** Any surface that glows is a light: neon, a screen, a fire, headlights, a lit window. Soft shadows and bounces, live, with nothing baked. `src/webgpu/lighting/gi.ts` has probes and a screen-space part for sunlight; this gathers from many glowing surfaces instead of a list of lamps. *First step:* one room and one street at night on High and Ultra, two ways of gathering compared (cascades of radiance; sampled lights kept from picture to picture) for time, noise and lag when a lamp is shot out. Phones keep clustered lights and baked light. *Done when* the street runs within 4 ms more on High on the P1000 at 1280 x 720, and a lamp that goes out has left no light after 0.3 s.
+2. **Real hair.** Strands grown from the scalp, some hundred of them simulated and the rest led by them: they swing, lean on head and shoulders, blow, clump when wet and shine along their length. It takes the strands of `src/experimental/fur` and the cuts of `src/assets/humanoid/hair.ts`. Strands, then ribbons, then today's locks with distance; ribbons at most on a phone.
+3. **Clothes that behave like clothes.** *Cloth to look at:* denim, wool, silk, leather and rain gear with their weave close by and their sheen from afar, on the shelf of materials. *Cloth that moves:* coat, skirt, scarf and hood on `ClothSim`, held by the body, with creases at elbows and knees. Wet and dirt from the weather and the ground.
+4. **A living storm.** One field of wind that everything asks: trees, grass, flags, hair, clothes, rain, smoke, water and loose things. From a breeze to a tornado with its funnel, its dust and its debris; roofs come off by the piece and cars slide. The path comes from a seed, so that everybody in a game sees the same one. *First step:* the field alone, and one flag, tree, meadow and loose box that agree about the wind.
+5. **Buildings that really collapse.** A building from rules knows its walls, floors and pillars. `supportGraph.ts` says what holds what; pieces come from `fracture`; what stands on nothing falls, floor by floor, and lies there as rubble one can climb. *First step:* the walk-up and the garage, one pillar at a time, the same ruin from the same seed.
+6. **Take hold of time.** Pause, go back up to a minute, turn the camera round the moment, slow it down, play on from there; and a photo mode. The world is kept as states every so often and changes in between. *First step:* a car crash on a page, on the phone tier, within 60 MB a minute, and playing on from any moment without a jump.
+
+**Order:** 1; then 2 and 3 together, after the trial with a measured body, because they need its shoulders and arms; then 4, 5 and 6. Number 6 needs nothing of the others and can fill a gap. Light, storm and hair need a real graphics card; collapse and time do not.
+
 ### Better grass
 
 Today Curbside's grass is painted on the ground, and nothing stands up. The meadow in Render Lab has real blades, but no game uses them. One grass for the whole engine replaces both:
