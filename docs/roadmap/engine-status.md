@@ -2,13 +2,35 @@
 
 Newest first. For the lead; not part of the documentation. Jobs 1 and 2 are reported in this file on `feat/physics-world`.
 
-## Where I am (2026-12-28, 00:50)
+## Where I am (2026-12-28, 01:10)
 
-Jobs 26, 25 and 27 stand on `feat/night-traffic` (e3d75a48). Now back to 24 (cloth), then 28. Job 26 passed the whole suite, build and package test. In the run for Job 25 6,172 tests passed and one failed, the list of exports (`apiSurface`): I had begun Job 27 in the same folder while it ran. A clean run with all three jobs is going; its result will stand here.
+Jobs 26, 25 and 27 stand on `feat/night-traffic` (e3d75a48), Job 24 on `feat/cloth` (7591e39b); all four wait for your review. Now on 28, the trial with Meta's body, on `feat/dms-body`.
 
-**Job 24, cloth, is set aside half done** on `feat/cloth`: flags, washing, awnings, sails and a tarpaulin wave on the ropes' quay, in one draw, and can be taken hold of. Page `examples/features/cloth/`. Still missing: guide, recipe, smoke test, WebGL 2 looked at. 23 of 25 tests pass. The two that fail: the tarpaulin comes 25 cm further off its load than the test allows, and 30 frames a second give other numbers than 60. Not for review yet.
+The clean run with the three night drive jobs together: 6,186 tests passed, 1 skipped, none failed; build, types and package test are fine.
 
 `feat/lively-faces-2` stands one commit after the 73dcd381 you reviewed: 306428dc only renews the page of import paths (`npm run docs:sync`), without which `docsEntryPoints` fails.
+
+## Job 24: cloth, ready to look at (2026-12-28, 01:10)
+
+**`feat/cloth` at 7591e39b.** Page: `examples/features/cloth/`, guide: `docs/roadmap/cloth.md`, recipe `examples/learn/recipes/cloth.ts`. In `fresnel-engine/experimental`: `ClothSim`, `ClothView`.
+
+**What there is.** Flags, washing, awnings, sails and a tarpaulin on the ropes' quay. They wave in the wind, lean on posts, boxes and the ground, can be taken hold of, and sleep when they hang still in calm air. All in one draw and one for the shadow.
+
+**Measured on this machine:**
+
+| | |
+|---|---|
+| Phone tier, 6 cloths, all awake | 0.32 ms a frame |
+| Phone tier, first view of the page | 0.22 ms, 0.40 in the slowest twentieth |
+| High tier, 20 cloths of 24 by 16, 19 awake | 3.0 ms, plus 0.15 to hand them to the graphics card |
+| 30 against 60 frames a second | the same numbers |
+| Graphics device lost and made anew | the same picture, no pixel different |
+
+**The two tests that failed when I set it aside** showed real faults. The numbers depended on the frame rate because each cloth's place and size were taken once a frame, not once a step. The tarpaulin stood off its load because it was cut one percent too loose, and because a new cloth started at rest on a load that was already moving. Both are fixed; the tests ask for what they asked before.
+
+**Checked:** 27 tests, the recipe, the smoke test on WebGPU and WebGL 2, types, build, package. The whole suite: 6,314 passed, one failed, `docsSite`: my line in the list of pages was too long. I shortened it and that test passes now; I have not run the whole suite again for one line of text. **Not tried:** a real phone, a real finger.
+
+**For you:** 3 ms for 20 large cloths on High is a lot if a scene does other things too. Fewer awake at once, or coarser ones farther off, is the way down. TETHER and Storm Rescue use none of this, and I ran neither.
 
 ## Job 27: what the night sounds like, ready to listen to (2026-12-28, 00:50)
 
