@@ -11,7 +11,7 @@
  *   - Guardrails, median cable barrier posts, delineators, RRPM studs, bridge piers, exit lamps.
  */
 import * as THREE from 'three/webgpu';
-import { uniform } from 'three/tsl';
+import { texture, uniform, uv } from 'three/tsl';
 import type { RouteService, Vec3d } from '../contract';
 import type { DecodedRoute } from '../route/routeData';
 import { buildHyperTextureLibrary, type HyperTextureLibrary } from '../../../src/webgpu/foliage/hyperTextures';
@@ -37,6 +37,86 @@ export interface TreeClearZone {
   readonly s: number;
   readonly offset: number;
   readonly radius: number;
+}
+
+/** Paint precast acoustic sound-wall panels (vertical H-posts, recessed fluted slabs, grime base, coping cap). */
+function makeSoundWallTexture(): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 512; c.height = 256;
+  const g = c.getContext('2d')!;
+  g.fillStyle = '#8b8375'; g.fillRect(0, 0, 512, 256);
+  // Recessed horizontal acoustic ribs / precast courses
+  for (let row = 0; row < 6; row++) {
+    const ry = 18 + row * 38;
+    g.fillStyle = row % 2 === 0 ? '#7f776a' : '#857d70';
+    g.fillRect(0, ry, 512, 34);
+    g.fillStyle = 'rgba(255,250,240,0.10)'; g.fillRect(0, ry, 512, 2);
+    g.fillStyle = 'rgba(20,18,16,0.28)'; g.fillRect(0, ry + 32, 512, 4);
+  }
+  // Vertical H-beam posts every 128 px
+  for (let px = 0; px < 512; px += 128) {
+    g.fillStyle = '#5f5950'; g.fillRect(px, 0, 14, 256);
+    g.fillStyle = '#a0988a'; g.fillRect(px + 2, 0, 3, 256);
+    g.fillStyle = '#403c36'; g.fillRect(px + 12, 0, 3, 256);
+  }
+  // Concrete coping cap & road-splash weathering at bottom
+  g.fillStyle = '#aba396'; g.fillRect(0, 0, 512, 16);
+  const grime = g.createLinearGradient(0, 190, 0, 256);
+  grime.addColorStop(0, 'rgba(30,26,22,0)');
+  grime.addColorStop(1, 'rgba(22,19,16,0.48)');
+  g.fillStyle = grime; g.fillRect(0, 190, 512, 66);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping; tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.anisotropy = 4;
+  return tex;
+}
+
+/** Paint a crisp multi-story architectural facade with dark mullions and varied warm/cool lit office windows. */
+function makeTownFacadeTexture(): THREE.CanvasTexture {
+  const w = 512, h = 512;
+  const cv = document.createElement('canvas');
+  cv.width = w; cv.height = h;
+  const ctx = cv.getContext('2d')!;
+  ctx.fillStyle = '#181d26';
+  ctx.fillRect(0, 0, w, h);
+  const cols = 10, rows = 14;
+  const cw = w / cols, ch = h / rows;
+  const litPal = ['#ffd27f', '#ffe5b0', '#ffaa55', '#bfe0ff', '#a8f0e4', '#ffd0c4'];
+  let seed = 1337;
+  const rnd = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 0xffffffff; };
+  for (let r = 0; r < rows; r++) {
+    // Structural spandrel band every floor.
+    ctx.fillStyle = r % 4 === 0 ? '#232a36' : '#1b222e';
+    ctx.fillRect(0, r * ch, w, ch * 0.36);
+    for (let c = 0; c < cols; c++) {
+      const lit = rnd() < (r === rows - 1 ? 0.62 : 0.34);
+      const wx = c * cw + cw * 0.14;
+      const wy = r * ch + ch * 0.38;
+      const ww = cw * 0.72;
+      const wh = ch * 0.50;
+      if (lit) {
+        const col = litPal[Math.floor(rnd() * litPal.length)];
+        const alpha = 0.55 + rnd() * 0.42;
+        ctx.fillStyle = col;
+        ctx.globalAlpha = alpha;
+        ctx.fillRect(wx, wy, ww, wh);
+        // Subtle blind / interior silhouette division.
+        ctx.globalAlpha = 0.25;
+        ctx.fillStyle = '#111520';
+        if (rnd() < 0.4) ctx.fillRect(wx, wy, ww, wh * (0.28 + rnd() * 0.3));
+        ctx.globalAlpha = 1;
+      } else {
+        ctx.fillStyle = '#0d121a';
+        ctx.fillRect(wx, wy, ww, wh);
+      }
+    }
+  }
+  const tex = new THREE.CanvasTexture(cv);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  return tex;
 }
 
 /** Paint a crisp layered Ozark tree-line silhouette strip (overlapping oak/hickory/pine/cedar crowns). */
@@ -118,6 +198,8 @@ export class RoadsideInstancer {
   private readonly geos: THREE.BufferGeometry[] = [];
   private readonly texLib: HyperTextureLibrary;
   private readonly wallTex: THREE.CanvasTexture;
+  private readonly facadeTex: THREE.CanvasTexture;
+  private readonly soundWallTex: THREE.CanvasTexture;
 
   constructor(
     route: DecodedRoute,
@@ -133,6 +215,8 @@ export class RoadsideInstancer {
     // Compact shared engine botanical textures (~3 MB total VRAM, 1 texture atlas bind for all 4 species!).
     this.texLib = buildHyperTextureLibrary(128, 256);
     this.wallTex = makeForestWallTexture();
+    this.facadeTex = makeTownFacadeTexture();
+    this.soundWallTex = makeSoundWallTexture();
 
     const guardRails: PropRecord[] = [];
     const cablePosts: PropRecord[] = [];
@@ -150,7 +234,6 @@ export class RoadsideInstancer {
     const soundWalls: PropRecord[] = [];
     const lampPoles: PropRecord[] = [];
     const townBodies: PropRecord[] = [];
-    const townWins: PropRecord[] = [];
 
     // Real Missouri town corridors along I-44 `[sStart, sEnd, isMetro]`:
     //   St. Louis metro gets sound walls + tall sodium poles every 60 m + skyline blocks;
@@ -369,7 +452,8 @@ export class RoadsideInstancer {
       // Town architecture (St. Louis sound walls + cobrahead lamps every 60 m + lit commercial/office buildings!).
       const [inTown, isMetro] = inTownZone(s);
       if (inTown && !f.bridge) {
-        if (isMetro && s % 16 === 0) {
+        // Sound walls only along urban residential stretches (keep highway exits like Glimmerjack's Exit 84 open!).
+        if (isMetro && s < 28_000 && s % 16 === 0) {
           for (const side of [1, -1]) {
             const wLat = side * (rightEdge + 5.8);
             const wxW = f.position[0] + f.right[0] * wLat;
@@ -393,7 +477,7 @@ export class RoadsideInstancer {
         }
         if (s % (isMetro ? 48 : 64) === 0 && (!phone || s % 96 === 0)) {
           for (const side of [1, -1]) {
-            const bDist = (isMetro ? 24 : 26) + hash(s, side + 81) * 18;
+            const bDist = (isMetro ? 34 : 36) + hash(s, side + 81) * 20;
             const bLat = side * bDist;
             const bwx = f.position[0] + f.right[0] * bLat;
             const bwz = f.position[2] + f.right[2] * bLat;
@@ -401,22 +485,10 @@ export class RoadsideInstancer {
             const gy = service.groundOffsetY('wb', s, bLat);
             if (Math.abs(gy) > 20) continue;
             const bW = 14 + hash(s + 5, side) * 14;
-            const bD = 12 + hash(s + 9, side) * 12;
-            const bH = isMetro ? (14 + hash(s + 13, side) * 28) : (6 + hash(s + 13, side) * 8);
+            const bD = 12 + hash(s + 9, side) * 14;
+            const bH = isMetro ? (16 + hash(s + 13, side) * 32) : (6 + hash(s + 13, side) * 9);
             const by = f.position[1] + gy;
             townBodies.push({ wx: bwx, wy: by + bH * 0.5, wz: bwz, yaw, sx: bW, sy: bH, sz: bD, s });
-            // Warm glowing window band strips facing the highway.
-            const rows = isMetro ? 3 : 1;
-            for (let r = 0; r < rows; r++) {
-              const wyWin = by + (isMetro ? (4 + r * (bH - 6) / 3) : bH * 0.56);
-              const faceOff = -side * (bW * 0.5 + 0.08);
-              townWins.push({
-                wx: bwx + f.right[0] * faceOff,
-                wy: wyWin,
-                wz: bwz + f.right[2] * faceOff,
-                yaw, sx: 0.12, sy: isMetro ? 1.15 : 0.90, sz: bD * 0.56, s,
-              });
-            }
           }
         }
       }
@@ -534,19 +606,21 @@ export class RoadsideInstancer {
     );
     addPool('ozark-forest-wall', new THREE.PlaneGeometry(1, 1), wallMat, forestWalls, phone ? 22 : 48, phone ? 360 : 620);
 
-    // Town sound walls, cobrahead lamp poles, building shells & warm glowing window bands (`0` extra pipelines!).
-    addPool('stl-sound-walls', new THREE.BoxGeometry(1, 1, 1), makeNightLitMaterial('nd-soundwall', [0.28, 0.27, 0.25], 0.038), soundWalls, phone ? 28 : 56, phone ? 420 : 820);
+    // Town sound walls (precast ribbed panels), cobrahead lamp poles & multi-color lit-facade buildings (-1 draw!).
+    const soundWallMat = new THREE.MeshBasicNodeMaterial();
+    soundWallMat.name = 'nd-soundwall';
+    soundWallMat.colorNode = texture(this.soundWallTex, uv()).mul(uniform(new THREE.Color(0.28, 0.24, 0.19))).mul(uExposure) as never;
+    addPool('stl-sound-walls', new THREE.BoxGeometry(1, 1, 1), soundWallMat, soundWalls, phone ? 28 : 56, phone ? 420 : 820);
     addPool('town-lamp-poles', new THREE.BoxGeometry(1, 1, 1), makeNightLitMaterial('nd-lamp-pole', [0.40, 0.42, 0.45], 0.03), lampPoles, phone ? 16 : 36, phone ? 520 : 1200);
-    addPool('town-buildings', new THREE.BoxGeometry(1, 1, 1), makeNightLitMaterial('nd-town-bldg', [0.14, 0.14, 0.16], 0.024), townBodies, phone ? 20 : 64, phone ? 650 : 1400);
-    const winMat = new THREE.MeshBasicNodeMaterial();
-    winMat.name = 'nd-town-windows';
-    winMat.colorNode = uniform(new THREE.Color(SODIUM_TINT.x * 11, SODIUM_TINT.y * 8.5, SODIUM_TINT.z * 4.8)).mul(uExposure) as never;
-    addPool('town-windows', new THREE.BoxGeometry(1, 1, 1), winMat, townWins, phone ? 32 : 120, phone ? 650 : 1400);
+    const townMat = new THREE.MeshBasicNodeMaterial();
+    townMat.name = 'nd-town-facade';
+    townMat.colorNode = texture(this.facadeTex, uv()).mul(uniform(new THREE.Color(1.55, 1.42, 1.28))).mul(uExposure) as never;
+    addPool('town-buildings', new THREE.BoxGeometry(1, 1, 1), townMat, townBodies, phone ? 20 : 64, phone ? 650 : 1400);
 
     const lampMat = new THREE.MeshBasicNodeMaterial();
     lampMat.name = 'nd-exit-lamp-glow';
-    lampMat.colorNode = uniform(new THREE.Color(SODIUM_TINT.x * 190, SODIUM_TINT.y * 185, SODIUM_TINT.z * 170)).mul(uExposure) as never;
-    addPool('exit-lamps', new THREE.SphereGeometry(0.85, 8, 6), lampMat, exitLamps, phone ? 24 : 56, 2600);
+    lampMat.colorNode = uniform(new THREE.Color(SODIUM_TINT.x * 230, SODIUM_TINT.y * 170, SODIUM_TINT.z * 95)).mul(uExposure) as never;
+    addPool('exit-lamps', new THREE.SphereGeometry(0.9, 8, 6), lampMat, exitLamps, phone ? 24 : 56, 2600);
   }
 
   update(origin: Vec3d, playerS: number): void {
@@ -583,5 +657,7 @@ export class RoadsideInstancer {
     for (const m of this.mats) { if (!seen.has(m)) { seen.add(m); m.dispose(); } }
     this.texLib.dispose();
     this.wallTex.dispose();
+    this.facadeTex.dispose();
+    this.soundWallTex.dispose();
   }
 }

@@ -357,6 +357,27 @@ export class TrafficLights {
       void rvy;
     }
 
+    // Pour warm orange sodium light pools on the asphalt under town/metro highway poles (`64 m` spacing in St. Louis!).
+    const inTownLamp = (playerS < 28_000) || (playerS > 48_000 && playerS < 56_000) || (playerS > 70_000 && playerS < 75_000)
+      || (playerS > 81_000 && playerS < 86_000) || (playerS > 168_000 && playerS < 176_000)
+      || (playerS > 256_000 && playerS < 264_000) || (playerS > 322_000);
+    if (inTownLamp) {
+      const poleStep = playerS < 28_000 ? 64 : 80;
+      const baseS = Math.floor((playerS - 96) / poleStep) * poleStep;
+      for (let ps = baseS; ps <= playerS + 190; ps += poleStep) {
+        if (ps < sMin || ps > sMax) continue;
+        const fp = service.sample({ way: 'wb', s: ps, offset: 9.8 });
+        if (fp.bridge) continue;
+        const wx = fp.position[0] - ox, wy = fp.position[1] - oy + 10.6, wz = fp.position[2] - oz;
+        const d = Math.hypot(wx, wy, wz);
+        if (d < 165) {
+          nearLamps.push({ d, x: wx, y: wy, z: wz, cd: 6800, r: SODIUM_TINT.x, g: SODIUM_TINT.y, b: SODIUM_TINT.z });
+          this.vWorld.set(wx, wy, wz).sub(this.invCarPos).applyQuaternion(this.invCarQ);
+          cabinCands.push({ d, lx: this.vWorld.x, ly: this.vWorld.y, lz: this.vWorld.z, cd: 760, r: SODIUM_TINT.x, g: SODIUM_TINT.y, b: SODIUM_TINT.z });
+        }
+      }
+    }
+
     for (const ex of service.exitsInRange(playerS - 180, playerS + 260)) {
       if (ex.way !== 'wb') continue;
       const fe = service.sample({ way: 'wb', s: ex.s + 60, offset: 22 });

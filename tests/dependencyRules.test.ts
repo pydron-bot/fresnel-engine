@@ -113,6 +113,7 @@ const KIT_CHARACTERS = new Set([
   'assets/humanoid/face.ts',
   'assets/humanoid/faceMotion.ts',
   'assets/humanoid/glb.ts',
+  'assets/humanoid/hair.ts',
   'assets/humanoid/head.ts',
   'assets/humanoid/ik.ts',
   'assets/humanoid/index.ts',

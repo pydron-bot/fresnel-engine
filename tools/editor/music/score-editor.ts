@@ -280,9 +280,10 @@ export class ScoreEditor {
     this.place = this.sec = 0;
     this.tool = 'Draw';
     this.lane = 'melody';
-    this.scroll.scrollLeft = 0;
     this.scrolled = false;
     this.sync();
+    // A free mood hides the roll. It can only scroll back to bar one once the new score is visible.
+    this.scroll.scrollLeft = 0;
   }
   private lane: Lane = 'melody';
   private col = 24;

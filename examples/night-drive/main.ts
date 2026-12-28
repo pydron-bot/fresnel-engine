@@ -31,12 +31,13 @@ import { NightTraffic } from './traffic/index';
 
 const params = new URLSearchParams(location.search);
 const wantWebGL = params.get('backend') === 'webgl' || params.get('backend') === 'webgl2';
-const tierParam = (params.get('tier') ?? (innerWidth <= 520 ? 'phone' : 'high')) as QualityTier;
+const tierParam = (params.get('tier') ?? (Math.min(innerWidth, innerHeight) <= 520 ? 'phone' : 'high')) as QualityTier;
 const phone = tierParam === 'phone' || tierParam === 'low';
+const FINGERS = matchMedia('(pointer: coarse)').matches;
 let viewMode: 'eye' | 'chase' = params.get('view') === 'chase' ? 'chase' : 'eye';
 let autoDrive = params.get('auto') !== '0';
 let highBeam = params.get('beam') === 'high';
-let fullMoon = params.get('moon') === '1';
+let fullMoon = params.get('moon') !== '0';
 let rainOn = params.get('rain') === '1' || Number(params.get('rain') ?? 0) > 0.2;
 const cruiseSpeed = Number(params.get('speed') ?? 31.29); // 70 mph default
 const vehParam = params.get('veh') as DrivableModelId | null;
@@ -468,6 +469,18 @@ fillBtn.onpointerdown = () => { fillingHeld = true; };
 fillBtn.onpointerup = fillBtn.onpointerleave = () => { fillingHeld = false; };
 syncButtons();
 
+/** Off the highway at the exit that is near, or back onto it: the key E, or a tap on the line that says so. */
+const takeExit = () => {
+  if (driveMode === 'lot') {
+    returnToHighway();
+  } else {
+    const near = placeHost.nearbyExit(player.s);
+    if (near) void enterLot(near.exitId, false);
+  }
+};
+promptEl.onclick = takeExit;
+promptEl.style.pointerEvents = FINGERS ? 'auto' : 'none';
+
 addEventListener('keydown', (e) => {
   keys.add(e.code);
   if (e.code === 'KeyV') { viewMode = viewMode === 'eye' ? 'chase' : 'eye'; syncButtons(); }
@@ -476,14 +489,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyR') { rainOn = !rainOn; syncButtons(); }
   if (e.code === 'KeyX') { toggleDir(); }
   if (e.code === 'KeyT' && driveMode === 'highway') { autoDrive = !autoDrive; driving.setAuto(autoDrive); syncButtons(); }
-  if (e.code === 'KeyE') {
-    if (driveMode === 'lot') {
-      returnToHighway();
-    } else {
-      const near = placeHost.nearbyExit(player.s);
-      if (near) void enterLot(near.exitId, false);
-    }
-  }
+  if (e.code === 'KeyE') takeExit();
 });
 addEventListener('keyup', (e) => keys.delete(e.code));
 addEventListener('resize', () => {
@@ -710,11 +716,11 @@ function step(now: number): void {
         promptEl.textContent = fillingActive
           ? `Fueling… ${fuelLitres.toFixed(1)} / ${fuelCapLitres} L`
           : Math.abs(speed) < 0.2
-            ? 'Hold F to fill fuel · E to return to I-44'
+            ? (FINGERS ? 'Hold Fill for fuel · tap here to return to I-44' : 'Hold F to fill fuel · E to return to I-44')
             : 'Stop to fill fuel (F)';
       } else {
         promptEl.style.display = 'block';
-        promptEl.textContent = 'Press E to return to I-44 W';
+        promptEl.textContent = FINGERS ? 'Tap here to return to I-44' : 'Press E to return to I-44';
       }
     }
     origin = lotWorld;
@@ -740,7 +746,7 @@ function step(now: number): void {
     const nearPlaceExit = placeHost.nearbyExit(player.s);
     if (nearPlaceExit) {
       promptEl.style.display = 'block';
-      promptEl.textContent = `Exit ${nearPlaceExit.number} · ${nearPlaceExit.label} — press E to pull off`;
+      promptEl.textContent = `Exit ${nearPlaceExit.number} · ${nearPlaceExit.label} — ${FINGERS ? 'tap here' : 'press E'} to pull off`;
       // Also allow seamless manual pull-off past shoulder onto exit apron!
       if (!autoDrive && laneOffset > 4.95) void enterLot(nearPlaceExit.exitId, false);
     } else {
@@ -828,6 +834,13 @@ function step(now: number): void {
 
   if (rainOn) {
     const tSec = now * 0.001;
+    // Sync wipers to `sound/cabin.ts` stroke cadence: 0.58 s up, 0.58 s down + rest scaled by wetness.
+    const wet = Math.max(0.2, nightState.wetness.value);
+    const period = 1.16 + 0.9 * (1 - wet);
+    const ph = tSec % period;
+    const sweep = ph < 0.58 ? ph / 0.58 : ph < 1.16 ? 1 - (ph - 0.58) / 0.58 : 0;
+    const eased = sweep * sweep * (3 - 2 * sweep);
+    car.setWiperAngle?.(-0.08 - eased * 1.18);
     for (let i = 0; i < rainCount; i++) {
       const rx = rainSeeds[i * 3];
       const ry = ((rainSeeds[i * 3 + 1] - tSec * 15) % 7.5 + 7.5) % 7.5;
@@ -839,6 +852,8 @@ function step(now: number): void {
       rainMesh.setMatrixAt(i, rainTmp.matrix);
     }
     rainMesh.instanceMatrix.needsUpdate = true;
+  } else {
+    car.setWiperAngle?.(-0.08);
   }
 
   renderer.info.reset();

@@ -4,6 +4,8 @@ To make your first town, follow [Make a town of your own](../games/make-a-town.m
 
 Open [Curbside Studio](../../examples/studio/curbside.html) on the served site. Choose **New town**, give it a name and choose **Create town**. A new local draft starts with a coast, residential district, two junctions and a two-way street. The mint dot is the start. Duplicate town names get different file IDs.
 
+For custom scenery, timed calls and choosing a race, see [Bring a model and a story to Curbside](curbside-maker-2.md).
+
 ## Draw the plan
 
 - In **Build → Roads**, tap corners or trace a street. Touch an existing street with either end to make a junction. A road may leave a street and come back to it, for a block. The arrow points from the first end to the last. **Highlight** marks the side you choose. Drag dots or tap an existing line for another bend. The yellow deck stays at the height you set until you change it. Set zero to return to the ground. Leave enough room on both sides for the ramps. Use **Finish** to save the change.
@@ -15,7 +17,7 @@ Open [Curbside Studio](../../examples/studio/curbside.html) on the served site. 
 ## Give it a job and a race
 
 1. Choose **Activities → Add job** and tap its destination. If the town has no phone, Studio sets one beside the car so the job rings immediately. Choose the job's phone and reward. A phone rings with its own jobs in order, and in turn once all are done. Add steps in order by tapping their destinations. Pick a step to move it, change its instruction or replace it with an enter, delivery, survival or escape step.
-2. Select **Races → Add race**. Tap a finish at least 16 metres away. Studio puts the start at the town start and a gate halfway to the finish. Use **Move on map** to bring them onto the course. Select a gate and choose **Add checkpoint** to insert one after it.
+2. Select **Races → Add race**. Tap a finish at least 16 meters away. Studio puts the start at the town start and a gate halfway to the finish. Use **Move on map** to bring them onto the course. Select a gate and choose **Add checkpoint** to insert one after it.
 3. Add frenzies, phones or packages by choosing the category and tapping a place. Removing a phone redirects calls to the first remaining phone. If the last phone has callers, remove or reassign the jobs first.
 4. Use **Check** to find blocked starts, unreachable gates or tasks and crowded blocks. Tap a warning to see its location. In an edited town of the game only what your edits brought is listed. The check uses nearby roads, direction of travel, land and building footprints. It doesn't drive the route or predict rendering cost. The density hint starts above 150 objects in an 80 m square.
 5. **Test drive** opens the real game in the same tab. **‹ Edit town** returns to the saved draft, camera and selection. Finish sketches before leaving. Every Test drive starts the town from the beginning, with your settings kept. **Play** in Studio home keeps its own progress. The button is also there after **Play** and opens that town's draft.
@@ -40,4 +42,4 @@ On a 390 × 780 touch viewport the automation took 21 taps, four picker selectio
 
 ![Seafront sprint finish](curbside-maker/12-race-won.png)
 
-Software WebGPU on the phone tier peaked at 69 draws and 67,259 triangles. The probe recorded zero render or compute pipeline creations from frame two through the finish. These counts describe this short, straight sprint in a tiny town. They cannot predict hardware frame rates. The number of people and parked cars goes by the length of the roads, so the starter street has a small crowd. The pictures were made before that, and before the START label moved above its dot. The race command in the game currently cycles through races independently of which race is selected in the editor. The test serves the downloaded file at its public URL through Playwright, clears the previous handoff and compares the bytes handed to the game.
+Software WebGPU on the phone tier peaked at 69 draws and 67,259 triangles. The probe recorded zero render or compute pipeline creations from frame two through the finish. These counts describe this short, straight sprint in a tiny town. They cannot predict hardware frame rates. The number of people and parked cars goes by the length of the roads, so the starter street has a small crowd. The pictures were made before that, and before the START label moved above its dot. Test drive offers the selected race first. The test serves the downloaded file at its public URL through Playwright, clears the previous handoff and compares the bytes handed to the game.

@@ -1900,8 +1900,13 @@ with WebGL 2 it is up to 12,000 on the page. They part before what frightens the
 ### 6.7 Faces that move
 
 `faces: { count: 4 }` for `CharacterBodies` gives the nearest people eyes that blink and look, a mouth that opens with their
-speech, and a mood; `LivelyFace` and `FaceMotion` (`fresnel-engine/characters`, experimental) do it for a player. See
+speech, a mood and one of eight cuts of hair; `LivelyFace` and `FaceMotion` (`fresnel-engine/characters`, experimental) do it for a player. See
 [Lively faces](roadmap/faces.md).
+
+### 6.8 Ropes and cables
+
+`RopeSim` (`fresnel-engine/experimental`) hangs mooring lines, power lines and strings of lights between things that may move, and
+`RopeView` draws them all at once. `TowRope` pulls one physics body behind another. See [Ropes and cables](roadmap/ropes.md).
 
 ## 7. Assets and animation
 

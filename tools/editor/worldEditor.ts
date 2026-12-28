@@ -257,6 +257,7 @@ export async function startWorlds() {
   const modelErrors = new Map<string, string>();
   metrics.modelErrors = modelErrors.size;
   residency.subscribe((id, state) => {
+    invalidate();
     if (state === 'failed') {
       const why = residency.failed.get(id)!;
       modelErrors.set(id, why);
@@ -588,7 +589,7 @@ export async function startWorlds() {
   multi.onclick = () => multi.setAttribute('aria-pressed', String(!multiple()));
   function showSelection() {
     invalidate();
-    selection = selection.filter((id) => !!view.object(id) && !!doc.node(id));
+    if (!play) selection = selection.filter((id) => !!view.object(id) && !!doc.node(id));
     const n = selection.length;
     const active = tool === 'move' && n > 0 && !play;
     el('selection').hidden = !active;
@@ -1397,10 +1398,16 @@ export async function startWorlds() {
     el('tools').inert = true;
     showSelection();
     await sim.whenReady();
+    if (play?.sim !== sim) return;
+    view.suspendObjects(true);
+    residency.use('palette', []);
     metrics.playReadyMs = Math.round(performance.now() - play.t0);
   }
   function stopPlay() {
     if (!play) return;
+    // Reacquire shared models before dropping the Play view's last reference.
+    view.suspendObjects(false);
+    residency.use('palette', selectedModel ? [selectedModel] : []);
     play.sim.dispose();
     play.view.dispose();
     play.scene.clear();

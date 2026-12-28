@@ -99,7 +99,7 @@ export interface EGate extends Box {
 
 export type GameMode = 'tdm' | 'assault';
 
-export interface EditorDoc {
+export interface EditorDoc extends Pick<GameMap, 'look' | 'arsenal'> {
   id: string;
   name: string;
   teamSize: number;
@@ -226,7 +226,7 @@ export function buildMap(d: EditorDoc): Built {
     }
   }
   const teamSize = d.teamSize;
-  const map: GameMap = { id: d.id, name: d.name, boxes, spawns, pads, pickups, killY: d.killY, roamX: d.roamX, lamps, teamSize, scoreLimit: d.scoreLimit };
+  const map: GameMap = { ...(d.look && { look: d.look }), ...(d.arsenal && { arsenal: d.arsenal }), id: d.id, name: d.name, boxes, spawns, pads, pickups, killY: d.killY, roamX: d.roamX, lamps, teamSize, scoreLimit: d.scoreLimit };
   if (d.authored) {
     if (d.mode !== 'assault') {
       if (d.authored.relays) map.relays = d.authored.relays;
@@ -410,6 +410,8 @@ export function docFromMap(map: GameMap, detect = true): EditorDoc {
   }
   let uid = 1;
   const doc: EditorDoc = {
+    ...(map.look && { look: map.look }),
+    ...(map.arsenal && { arsenal: map.arsenal }),
     id: map.id,
     name: map.name,
     teamSize: map.teamSize,

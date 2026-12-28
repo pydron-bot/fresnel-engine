@@ -1,5 +1,15 @@
 # Curbside
 
+## [0.112.0] - 2026-12-27 — Real clouds, and jobs that wait for a race
+
+**Real clouds.** On High and Ultra the clouds have depth: they drift over the town, dim the sun, and their shadows cross the streets. In a storm they hang low and dark. (With WebGPU; phones keep the painted sky.)
+
+**Races and jobs.** You can race with a job open: the race keeps its gates, and the job waits with its marker and time as you left it.
+
+**Names on the roofs** in Northridge and Northpass are no longer sunk into them, and roof names are dark enough to read by day.
+
+**Your own towns.** Towns made in Studio can have your own models and every kind of job, with cast, talk and deadlines. **Not now** puts a call off.
+
 ## [0.111.1] - 2026-12-27 — Names on the roofs
 
 **Names on the roofs.** The boards on the roofs of Low Key, Northridge, Test Lake, Port Sterling and Northpass were upside down and carried another shop's name. Now each shows its own, the right way up.

@@ -1845,6 +1845,8 @@
       "CloudShape": "fresnel-engine/webgpu",
       "CloudSheet": "fresnel-engine/webgpu",
       "CloudSheetOptions": "fresnel-engine/webgpu",
+      "CloudSheetShading": "fresnel-engine/webgpu",
+      "CloudSheetWeather": "fresnel-engine/webgpu",
       "CloudSystem": "fresnel-engine/webgpu",
       "CloudTypeLook": "fresnel-engine/webgpu",
       "CloudUniforms": "fresnel-engine/webgpu",

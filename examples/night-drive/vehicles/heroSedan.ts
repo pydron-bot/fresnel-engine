@@ -59,6 +59,7 @@ export interface HeroSedan {
     leftTurn?: boolean,
     rightTurn?: boolean,
   ): void;
+  setWiperAngle?(rad: number): void;
   updateMirrors?(
     renderer: THREE.WebGPURenderer,
     scene: THREE.Scene,
@@ -583,8 +584,24 @@ export function createHeroSedan(opts?: {
     root.add(gaugeLight);
   }
 
+  // Animated windshield wipers synced with `sound/cabin.ts` rain strokes (visible from driver seat & chase!).
+  const wiperMat = new THREE.MeshStandardNodeMaterial({ color: 0x0b0d10, roughness: 0.65, metalness: 0.35 });
+  const wiperPivots: THREE.Group[] = [];
+  for (const wx of [0.58, -0.10]) {
+    const pv = new THREE.Group();
+    pv.position.set(wx, 0.96, 0.95);
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.014, 0.018), wiperMat);
+    arm.position.set(-0.23, 0.01, 0);
+    pv.add(arm);
+    const blade = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.018, 0.012), wiperMat);
+    blade.position.set(-0.34, 0.016, 0.012);
+    pv.add(blade);
+    root.add(pv);
+    wiperPivots.push(pv);
+  }
+
   // Batch static interior & exterior pieces by shared material to keep Phone well under 165 draws!
-  const dyn = new Set<THREE.Object3D>([wheelGroup, ...wheels, mirrorCenter]);
+  const dyn = new Set<THREE.Object3D>([wheelGroup, ...wheels, mirrorCenter, ...wiperPivots]);
   root.traverse((o) => {
     if (o.name === 'mirror_L' || o.name === 'mirror_R') dyn.add(o);
   });
@@ -622,6 +639,9 @@ export function createHeroSedan(opts?: {
         brake ? 0.5 : showroom ? 0.08 : 0.35,
         brake ? 0.25 : showroom ? 0.05 : 0.20,
       );
+    },
+    setWiperAngle(rad: number) {
+      for (const pv of wiperPivots) pv.rotation.z = rad;
     },
     updateMirrors(renderer, scene, carQuat, carPos, _vFwd, vUp, _vRight, nowMs) {
       if (!mCam || !mirrorTargets.length) return;

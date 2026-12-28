@@ -30,8 +30,8 @@ const tint = (r: number, g: number, b: number) => {
 export const LED_TINT = tint(1, 0.97, 0.90);
 export const RED_TINT = tint(1, 0.04, 0.02);
 export const MOON_TINT = tint(0.86, 0.93, 1.0);
-export const TOWN_TINT = tint(1.0, 0.74, 0.46);
-export const SODIUM_TINT = tint(1.0, 0.62, 0.25);
+export const TOWN_TINT = tint(1.0, 0.66, 0.30);
+export const SODIUM_TINT = tint(1.0, 0.44, 0.08);
 
 export const SHADOW_BOXES = 4;
 export const TRAFFIC_LIGHTS = 12;
@@ -220,6 +220,12 @@ export function makeRoadNightMaterial(): THREE.MeshBasicNodeMaterial {
       invStep(0.18, 0.45, abs(abs(u.add(1.83)).sub(0.82))),
     ).mul(isAsphalt);
     const joint = smoothstep(0.955, 0.995, fract(s.div(12.0))).mul(0.28);
+    // Match `sound/pavement.ts` exactly: concrete slabs in St. Louis County (s < 46 km), ~25% rural 9 km stretches!
+    const stretchIdx = s.div(9000.0).floor();
+    const stretchHash = fract(sin(stretchIdx.mul(91.7).add(47.3)).mul(43758.5453));
+    const isConcrete = max(invStep(45900.0, 46100.0, s), invStep(0.24, 0.26, stretchHash)).mul(isAsphalt);
+    const slabJoint = smoothstep(0.945, 0.992, fract(s.div(4.572))).mul(0.36);
+    const tining = sin(u.mul(36.0)).mul(0.032);
     const dashF = fract(s.div(12.2));
     const dashOn = smoothstep(0.22, 0.25, dashF).mul(invStep(0.47, 0.50, dashF));
     const centerDash = invStep(0.055, 0.088, abs(u)).mul(dashOn).mul(isAsphalt);
@@ -228,8 +234,10 @@ export function makeRoadNightMaterial(): THREE.MeshBasicNodeMaterial {
     const rumbleBand = max(invStep(0.12, 0.32, abs(u.sub(4.02))), invStep(0.12, 0.32, abs(u.add(4.02))));
     const rumble = rumbleBand.mul(sin(s.mul(20.5)).mul(0.5).add(0.5)).mul(isShoulder);
 
-    const wetDark = float(1.0).sub(wet.mul(0.32).mul(max(isAsphalt, isShoulder)));
-    const asphaltCol = vec3(0.052, 0.054, 0.060).mul(float(1.0).add(grain).sub(joint).sub(wheelTrack.mul(0.18)));
+    const wetDark = float(1.0).sub(wet.mul(0.34).mul(max(isAsphalt, isShoulder)));
+    const darkAsphalt = vec3(0.043, 0.046, 0.054).mul(float(1.0).add(grain).sub(joint).sub(wheelTrack.mul(0.20)));
+    const lightConcrete = vec3(0.088, 0.083, 0.075).mul(float(1.0).add(grain).add(tining).sub(slabJoint).sub(wheelTrack.mul(0.14)));
+    const asphaltCol = mix(darkAsphalt, lightConcrete, isConcrete);
     const shoulderCol = vec3(0.044, 0.046, 0.052).mul(float(1.0).add(grain).sub(rumble.mul(0.32)));
     const wallCol = nightState.wallTint.mul(float(1.0).sub(smoothstep(0.94, 0.99, fract(s.div(6.0))).mul(0.20)));
     const strata = sin(p.y.mul(3.8).add(sin(s.mul(0.18)).mul(1.4))).mul(0.24)
@@ -359,7 +367,7 @@ export function makeRetroSignMaterial(atlasTex: THREE.Texture): THREE.MeshBasicN
     const n = normalWorld.normalize().toVar();
     const tex = texture(atlasTex, uv()).rgb.toVar();
     const lum = dot(tex, vec3(0.2126, 0.7152, 0.0722));
-    const vivid = max(tex.sub(vec3(lum.mul(0.22))).mul(1.22), vec3(0.0));
+    const vivid = max(tex.sub(vec3(lum.mul(0.34))).mul(1.42), vec3(0.0));
     const right = nightState.lampRight;
     const ahead = nightState.lampFwd;
     const toEye = p.negate().toVar();

@@ -50,6 +50,7 @@ describe('Documentation code snippets (`tests/docs/*.ts`)', () => {
       'fracture',
       'flocks',
       'faces',
+      'ropes',
       'open-water',
       'liquids',
       'baked-light',

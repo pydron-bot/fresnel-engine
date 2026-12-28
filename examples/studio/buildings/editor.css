@@ -60,3 +60,16 @@
   font-size: inherit;
   line-height: inherit;
 }
+.buildShop .dimensions {
+  position: absolute;
+  pointer-events: none;
+  top: 4px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: #102f36ec;
+  color: white;
+  font-size: 13px;
+  padding: 5px 10px;
+  border-radius: 8px;
+  white-space: nowrap;
+}

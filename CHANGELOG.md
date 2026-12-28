@@ -1,5 +1,69 @@
 # Changelog
 
+## 9.0.0-rc.96
+
+### An early drive down a real highway at night, and buildings that grow instead of stretching
+
+**Night drive** (experimental, first test)
+
+- [I-44 from St. Louis to Springfield, 213 miles at true distance, both ways](https://deeek.org/fresnel-engine/night-drive/index.html) with no loading on the way. The road, exits and towns come from open map data; the advertisements and the big travel stop at the end are made up.
+- Sedan, pickup, semi and motorcycle, from the driver's seat or from behind. The other traffic has 14 kinds more. Exits 242, 240 and 84 can be driven off to, with pumps that fill the tank.
+- Drive with the arrow keys or with buttons on a touch screen. **Auto** drives by itself.
+- The way the cars drive and how traffic behaves are stand-ins, and there is no sound yet.
+
+**Buildings from rules** (experimental)
+
+- Width and depth change the building: a wider house gets more windows, a deeper one a longer side. Drag the handles sideways or towards you in Shape. All nine kinds have their real sizes in metres. Old designs stay as they are until you edit them.
+- [Better fronts](https://deeek.org/fresnel-engine/features/buildings/index.html) with stonework, balconies and shop windows.
+
+**Livelier faces** (experimental)
+
+- [Eight cuts of hair, faces that differ from each other, a kinder calm face](https://deeek.org/fresnel-engine/features/faces/index.html) and eyes, brows and a mouth on people farther off.
+
+**Evening meadow grass** (experimental)
+
+- [The meadow is closed](https://deeek.org/fresnel-engine/features/grass/index.html): no bare ground between the blades, wild flowers and straw, and darker trees. `HyperForestOptions.deepSummer` gives their darker summer leaves; other scenes keep theirs.
+
+**Limits**
+
+- The night drive took 24 to 29 ms a picture on High at 1920 × 1080 on a Quadro P1000, so about 35 to 42 pictures a second. The countryside beside the road is still too dark. No phone was timed.
+- The meadow costs 1.3 ms more on High and 1.6 ms on Ultra on the same card.
+
+## 9.0.0-rc.95
+
+### Real clouds over Curbside, ropes, a meadow, and every kind of job in Studio (Curbside 0.112.0)
+
+**Curbside Studio and TETHER's designer**
+
+- Bring your own GLB models into a town. Studio says how heavy they are for a phone and asks who made them.
+- Build every kind of job, with people and cars, talk, deadlines and ways to fail. A call can be put off with **Not now**.
+- **Check** says when a race gate stands where no car can drive, and takes you to it.
+- TETHER arenas are files. **Arena tools** sets vehicles, gates, relays, night, look and weapon values by touch, and a friend can join your arena in a private room.
+- [Every field of a job](https://deeek.org/fresnel-engine/docs/jobs-and-races.html) has its own page in the documentation.
+
+**Ropes** (experimental)
+
+- [Mooring lines, power lines, strings of lamps and tow ropes that pull](https://deeek.org/fresnel-engine/features/ropes/index.html), all drawn in one go and asleep while they hang still. With a guide.
+
+**Evening meadow grass** (experimental)
+
+- [A closed meadow of single curved blades](https://deeek.org/fresnel-engine/features/grass/index.html) with clumps, wind, seed heads and flowers, and a car that presses its tracks into it. About 190,000 blades on High. The code is part of the page, not of the engine yet.
+
+**Garden of splats** (experimental)
+
+- On Ultra it runs about three times as fast: about 16 instead of 51 ms a picture on a Quadro P1000. On WebGL 2 the car, the glass ball and the lantern throw their shadows again. `splats.sorter.busy` tells when an order is still on its way.
+
+**Curbside**
+
+- 3D clouds on High and Ultra with WebGPU: they pass over the town, dim the sun and throw their shadows on the ground.
+- A race with a job open keeps its gates, and the job waits. Names on the roofs can be read by day.
+
+**Limits**
+
+- The 3D clouds took at most 0.35 ms more a picture on High on a Quadro P1000 with the camera at rest. No phone was timed.
+- A long slack rope thrown in a heap can still whip and tremble.
+- Friends in a private TETHER room need the same version of the game.
+
 ## 9.0.0-rc.94
 
 ### Documentation to build with, and names on the roofs (Curbside 0.111.1)

@@ -1,6 +1,6 @@
 {
   "name": "fresnel-engine",
-  "version": "9.0.0-rc.94",
+  "version": "9.0.0-rc.96",
   "license": "MIT",
   "type": "module",
   "description": "Fresnel Engine — modular Three.js (WebGPU/TSL + WebGL 2) physically-based rendering and game-runtime engine.",
@@ -73,6 +73,7 @@
     "test:studio-authoring": "node tools/editor/world-authoring-smoke.mjs",
     "test:studio-models": "node tools/editor/world-models-smoke.mjs",
     "test:curbside:campaign": "node scripts/curbside-campaign.mjs",
+    "test:curbside:race": "node scripts/curbside-race.mjs",
     "test:curbside:wheels": "node scripts/curbside-wheels.mjs",
     "test:curbside:travel": "node scripts/travel-probe.mjs",
     "test:curbside:town": "node scripts/curbside-beach.mjs --map=sterling --town --profile --budget",

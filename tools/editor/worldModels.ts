@@ -96,6 +96,9 @@ export class ModelResidency {
       .then(async () => {
         if (this.disposed || !this.counts.has(id) || this.host.has(id)) return;
         const asset = await this.fetch(id);
+        // Even a cache hit must leave the mounting task before parsing a GLB and rebuilding
+        // its tiles. Let the stand-in render and cancel work if the user has moved on.
+        await new Promise<void>((resolve) => setTimeout(resolve, 0));
         if (this.disposed || !this.counts.has(id) || this.host.has(id)) return;
         await this.host.add(id, asset);
         this.stats.loads++;

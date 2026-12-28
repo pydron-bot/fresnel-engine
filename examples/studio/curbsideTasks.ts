@@ -5,9 +5,56 @@ import { uniqueId } from './curbsideMaker';
 
 export const sections = ['jobs', 'races', 'frenzies', 'payphones', 'packages'] as const;
 export type Group = (typeof sections)[number];
-export const stepTypes = ['goto', 'deliver', 'enter', 'loseHeat', 'survive'] as const;
-export function jobStep(kind: (typeof stepTypes)[number], [x, z]: Pt): MapJobStep {
+export const stepTypes = [
+  'goto',
+  'deliver',
+  'enter',
+  'loseHeat',
+  'survive',
+  'collect',
+  'pickup',
+  'destroy',
+  'knockOutAll',
+  'mayhem',
+  'race',
+  'knockOut',
+] as const;
+export function jobStep(kind: (typeof stepTypes)[number], [x, z]: Pt, taken: string[] = []): MapJobStep {
+  const tag = (id: string) =>
+    uniqueId(
+      taken.map((id) => ({ id })),
+      id,
+    );
   switch (kind) {
+    case 'collect':
+    case 'race':
+      return {
+        kind,
+        points: [[x, z]],
+        text: kind === 'collect' ? 'Collect the parcels' : 'Pass the gates in order',
+      };
+    case 'mayhem':
+      return { kind, points: 2500, text: 'Score 2,500 points', near: { x, z, r: 100 } };
+    case 'destroy': {
+      const id = tag('car');
+      return {
+        kind,
+        tags: [id],
+        text: 'Wreck the marked car',
+        start: [{ do: 'spawnCar', tag: id, x, z, heading: 0, archetype: 'sedan', paint: '#f58f40' }],
+      };
+    }
+    case 'pickup':
+    case 'knockOut':
+    case 'knockOutAll': {
+      const id = tag('person');
+      return {
+        kind,
+        text: kind === 'pickup' ? 'Meet the passenger' : 'Knock out the marked targets',
+        ...(kind === 'knockOutAll' ? { tags: [id] } : { tag: id }),
+        start: [{ do: 'spawnPed', tag: id, x, z }],
+      };
+    }
     case 'enter':
       return { kind, text: 'Get in a car' };
     case 'loseHeat':
@@ -20,7 +67,11 @@ export function jobStep(kind: (typeof stepTypes)[number], [x, z]: Pt): MapJobSte
       return { kind, x, z, text: 'Reach the marker', r: 7 };
   }
 }
+/** What the editor calls gate `k` of a race with `count` of them. */
+export const gateName = (k: number, count: number) =>
+  k === 0 ? 'Start' : k === count - 1 ? 'Finish' : 'Gate ' + k;
 export function stepPoint(c: MapContent, s: MapJobStep): Pt | undefined {
+  if (s.near) return stepPoint(c, { kind: 'goto', ...s.near });
   if (Array.isArray(s.at)) return s.at;
   const p = s.at ? c.places?.find((v) => v.id === s.at) : s;
   if (p?.x !== undefined && p.z !== undefined) return [p.x, p.z];

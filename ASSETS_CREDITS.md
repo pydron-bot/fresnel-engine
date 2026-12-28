@@ -189,6 +189,16 @@ SOFTWARE.
   (<https://github.com/brettonw/YaleBrightStarCatalog>, MIT, © 2016 Bretton Wade). It is packed into the engine
   source by scripts/build-stars.mjs; no file under examples/public/assets.
 
+### The road of the night drive (`examples/night-drive/route/data`)
+
+- The course, lanes, exits, signs and towns of I-44 are made from [Overture Maps](https://overturemaps.org) 2026-12-16.0:
+  **© OpenStreetMap contributors, Overture Maps Foundation**. These files are under the
+  [Open Database License 1.0](https://opendatacommons.org/licenses/odbl/1-0/), not under this repository's MIT license: who changes
+  and passes on the data does so under the same license, with this credit. The credit stands on the page as well.
+- The heights are lidar elevations of the U.S. Geological Survey, in the public domain.
+- Seven fonts of the billboards are under the SIL Open Font License, Yellowtail under Apache 2.0; each has its license beside it in
+  `examples/night-drive/ads/fonts/`. The businesses on the billboards are made up.
+
 ## Fresnel Bay 8.1
 
 The granite, cedar and asphalt base colors in `examples/bay/` were generated with Antigravity Helium for this project and encoded as WebP. Normal and roughness channels are procedural.

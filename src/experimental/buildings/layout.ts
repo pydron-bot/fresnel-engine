@@ -1,3 +1,4 @@
+import { countFor, measured, metricLimits } from './metric';
 import type { Steps } from '../../core/steps';
 
 export type Point = [number, number, number];
@@ -26,6 +27,7 @@ export interface HouseLayout {
   sides: { side: Elevation; length: number; bays: number; pitch: number }[];
 }
 export interface CottageRecipe {
+  spacing?: number;
   seed: number;
   width: number;
   depth: number;
@@ -66,19 +68,26 @@ const defaults: CottageRecipe = {
 export function cottageRecipe(input: Partial<CottageRecipe> = {}): CottageRecipe {
   const r = { ...defaults };
   for (const [key, v] of Object.entries(input)) {
+    if (key === 'spacing') {
+      if (typeof v !== 'number' || !Number.isFinite(v) || v <= 0) throw Error('Invalid spacing');
+      r.spacing = v;
+      continue;
+    }
     if (!Object.hasOwn(defaults, key)) throw Error('Unknown cottage setting ' + key);
     if (key === 'pattern') {
       if (!['braces', 'plain', 'cross'].includes(v as string)) throw Error('Invalid timber pattern');
     } else if (key === 'chimney') {
       if (typeof v !== 'boolean') throw Error('Invalid chimney');
     } else {
-      const [lo, hi, step] = cottageLimits[key as keyof typeof cottageLimits];
+      const [lo, hi, step] = (input.spacing ? { ...cottageLimits, ...metricLimits('cottage') } : cottageLimits)[
+        key as keyof typeof cottageLimits
+      ];
       if (typeof v !== 'number' || !Number.isFinite(v) || v < lo || v > hi || (step === 1 && !Number.isInteger(v)))
         throw Error('Invalid cottage ' + key);
     }
     Object.assign(r, { [key]: v });
   }
-  return r;
+  return r.spacing ? measured(r) : r;
 }
 // Counter-based variation keeps the shutters unchanged when the stack is removed.
 export function sample(seed: number, slot: number) {
@@ -117,7 +126,7 @@ export function* timberPlan(r: CottageRecipe): Steps<HouseLayout> {
   };
   for (const side of [0, 1, 2, 3] as const) {
     const length = side % 2 ? d : w,
-      bays = side % 2 ? Math.floor(d / 2) : r.bays,
+      bays = r.spacing ? (side % 2 ? countFor(r, length) : r.bays) : side % 2 ? Math.floor(d / 2) : r.bays,
       pitch = length / bays;
     layout.sides.push({ side, length, bays, pitch });
     const toWorld = frame(w, d, side);
@@ -133,7 +142,7 @@ export function* timberPlan(r: CottageRecipe): Steps<HouseLayout> {
       for (let bay = 0; bay < bays; bay++) {
         const door = !floor && !side && bay === Math.floor(bays / 2);
         const x = (bay + 0.5) * pitch - length / 2;
-        const half = door ? 0.48 : Math.min(0.53, (pitch - 0.34) * 0.29);
+        const half = door ? 0.48 : r.spacing ? 0.49 : Math.min(0.53, (pitch - 0.34) * 0.29);
         const bottom = floor * h + (door ? 0 : 0.87);
         const top = floor * h + (door ? 2.16 : Math.min(2.16, h - 0.52));
         layout.openings.push({ door, side, floor, bay, left: x - half, right: x + half, bottom, top });

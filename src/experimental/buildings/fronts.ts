@@ -1,3 +1,4 @@
+import { paneWidth } from './metric';
 import { sample } from './layout';
 import { paints } from './street';
 import type { Parcel, Wall } from './parcel';
@@ -47,16 +48,16 @@ export function streetFront(c: Brush, p: Parcel, w: Wall, hour: number) {
     for (let j = 0; j < n; j++) {
       const door = front && f === 0 && j === Math.floor(n / 2),
         b = (j + 0.5) * span;
-      const width = door ? 1.1 : shop ? span - 0.24 : span * 0.49;
+      const width = door ? 1.1 : r.spacing ? paneWidth(r, !f) : shop ? span - 0.24 : span * 0.49;
       const x = b - width / 2,
         d = door ? 2.23 : shop ? 1.84 : 1.52,
         t = y + s - d - (door ? 0 : shop ? 0.36 : 0.84);
       const lit = dark && sample(r.seed + f, j + 233) < (shop ? 0.98 : 0.64);
       if (!shop && !door && keys)
         for (const sx of [-1, 1]) {
-          const u = b + sx * span * 0.35 - span * 0.085;
-          rect(ink, u, t, span * 0.17, d);
-          for (let i = 0; i < 10; i++) rect('#ffffff26', u, t + 0.15 * i, span * 0.17, 0.03);
+          const u = b + sx * (r.spacing ? 0.91 : span * 0.35) - (r.spacing ? 0.215 : span * 0.085);
+          rect(ink, u, t, r.spacing ? 0.43 : span * 0.17, d);
+          for (let i = 0; i < 10; i++) rect('#ffffff26', u, t + 0.15 * i, r.spacing ? 0.43 : span * 0.17, 0.03);
         }
       rect('#32281d50', x - 0.05, t - 0.02, width + 0.23, d + 0.24);
       rect(light, x - 0.08, t - 0.086, width + 0.16, d + 0.18);

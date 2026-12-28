@@ -103,6 +103,19 @@ async function visit(phone) {
       await grown();
       assert.equal(await btn('Save building').isEnabled(), true);
       if (['cottage', 'factory', 'tower'].includes(key)) await shot(key);
+      if (key === 'tower') {
+        for (const view of ['eye', 'car', 'roof', 'fit']) {
+          await field('View').selectOption(view);
+          await page.waitForFunction(
+            (fit) => document.querySelector('.buildShop .handles').hidden === !fit,
+            view === 'fit',
+          );
+          await page.evaluate(
+            () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
+          );
+          if (view !== 'fit') await shot('tower-' + view);
+        }
+      }
     }
     const width = field('Width');
     const start = await width.inputValue();

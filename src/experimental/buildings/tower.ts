@@ -1,3 +1,4 @@
+import { countFor, paneWidth } from './metric';
 import { frame, sample, type Elevation } from './layout';
 import { box, parcel, xyz, design, type Design } from './parcel';
 import { type Brush } from './fronts';
@@ -27,8 +28,10 @@ export function buildTower(input: Partial<Design> = {}) {
         const at = frame(w, d, side);
         m.at = at;
         const a = (side % 2 ? d : w) / 2;
+        const bays = r.spacing ? countFor(r, a * 2) : r.bays;
+        if (!m.level && (!k || r.spacing))
+          p.facades.push({ width: a * 2, height: H, bays, party: false, front: !side });
         if (!k && !m.level) {
-          p.facades.push({ width: a * 2, height: H, bays: r.bays, party: false, front: !side });
           if (side) p.walls.push(box(at(-a, 0, -0.22), at(a, t, 0)));
           else
             for (const [l, b, u] of [
@@ -46,7 +49,7 @@ export function buildTower(input: Partial<Design> = {}) {
             u,
             t,
             0,
-            side,
+            r.spacing ? 4 * k + side : side,
             [(l + a) / (2 * a), b / H, (u + a) / (2 * a), t / H],
           );
         if (!k && !side && m.level < 2) {
@@ -62,14 +65,14 @@ export function buildTower(input: Partial<Design> = {}) {
         if (stone && m.level < 2) {
           m.block(0xe3c8a5, 0, t - 0.24, 0.23, 2 * a + 0.67, 0.44, 0.73);
           if (!m.level)
-            for (let j = 0; j < r.bays; j++) {
-              const u = a * ((2 * j + 1) / r.bays - 1);
+            for (let j = 0; j < bays; j++) {
+              const u = a * ((2 * j + 1) / bays - 1);
               m.block(0xaa804f, u, t - 0.81, 0.14, 0.49, 0.68, 0.4);
             }
         }
         if (m.level < 2) {
-          for (let j = 1; j < r.bays; j++) {
-            const x = a * ((2 * j) / r.bays - 1);
+          for (let j = 1; j < bays; j++) {
+            const x = a * ((2 * j) / bays - 1);
             if (!k && !side && Math.abs(x) < 2.1) continue;
             if (!k || !m.level)
               m.block(
@@ -116,7 +119,8 @@ export function buildTower(input: Partial<Design> = {}) {
     }
     for (let j = 0; j < r.machines; j++) {
       const x = (j - (r.machines - 1) / 2) * 2.3;
-      m.block(0x718899, x, H + 4, 0, 2, 1.6, 3);
+      if (r.spacing && m.level === 2) m.panel(0x718899, x - 1, H + 3.2, x + 1, H + 4.8, 1.5);
+      else m.block(0x718899, x, H + 4, 0, 2, 1.6, 3);
       if (m.level < 2) for (let i = 0; i < 6; i++) m.block(rail, x, H + 3.38 + i * 0.22, 1.52, 1.86, 0.083, 0.08);
     }
     for (const sign of [-1, 1]) {
@@ -129,13 +133,15 @@ export function buildTower(input: Partial<Design> = {}) {
 export function towerGlass(c: Brush, r: Design, w: number, h: number, hour: number) {
   const night = hour >= 18 || hour < 7,
     s = r.storey,
-    dx = w / r.bays;
+    count = r.spacing ? countFor(r, w) : r.bays,
+    step = w / count,
+    dx = r.spacing ? (r.kind === 'stone' ? paneWidth(r, false) / 0.54 : paneWidth(r, false) + 0.24) : step;
   if (r.kind === 'stone') {
     c.fillStyle = night ? '#514a4a' : '#d3b99a';
     c.fillRect(0, 0, w, h);
-    for (let j = 0; j < r.bays; j++)
+    for (let j = 0; j < count; j++)
       for (let i = 0; i < r.floors; i++) {
-        const x = (j + 0.5) * dx,
+        const x = (j + 0.5) * step,
           y = (i + 1) * s,
           top = y - s * r.glass,
           lit = night && sample(r.seed + j, i * 71) < (hour < 7 ? 0.12 : Math.max(0.1, 0.83 - (hour - 18) * 0.11));
@@ -157,8 +163,16 @@ export function towerGlass(c: Brush, r: Design, w: number, h: number, hour: numb
   gradient.addColorStop(1, night ? '#0d1730' : '#15364d');
   c.fillStyle = gradient;
   c.fillRect(0, 0, w, h);
-  for (let j = 0; j < r.bays; j++) {
-    const x = j * dx;
+  if (r.spacing) {
+    c.fillStyle = night ? '#131e2a' : '#385262';
+    c.fillRect(0, 0, w, h);
+  }
+  for (let j = 0; j < count; j++) {
+    const x = j * step + (step - dx) * 0.5;
+    if (r.spacing) {
+      c.fillStyle = gradient;
+      c.fillRect(x, 0, dx, h);
+    }
     const cutoff = 0.61 + sample(r.seed, j + 842) * 0.29;
     c.fillStyle = '#0f1d3d45';
     c.fillRect(x, h * cutoff, dx, h * (1 - cutoff));

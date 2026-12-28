@@ -1,5 +1,7 @@
 import { quickOrigin, validKey, validPilot, type Pilot } from './quick.ts';
 import release from '../../release.json' with { type: 'json' };
+import { arenaChecksum } from '../sim/arenaChecksum.ts';
+import { arsenalScope } from '../../../studio/arenas/rules.ts';
 import { MAPS } from '../sim/map.ts';
 import type { Match, MatchOptions } from '../sim/match.ts';
 import type { Input } from '../sim/world.ts';
@@ -36,6 +38,7 @@ export interface TetherRoomOptions {
  */
 export function connectTetherRoom(options: TetherRoomOptions) {
   const queue: RoomFrame[] = [];
+  let withArena = arsenalScope({});
   let socket: WebSocket | undefined;
   let closed = false,
     active = false;
@@ -86,9 +89,14 @@ export function connectTetherRoom(options: TetherRoomOptions) {
       !active &&
       message.type === 'start' &&
       (message.team === 0 || message.team === 1) &&
-      Object.hasOwn(MAPS, message.map) &&
+      typeof message.map === 'string' &&
       Number.isSafeInteger(message.seed)
     ) {
+      if (!Object.hasOwn(MAPS, message.map)) return fail('Arena missing. Import the host’s file in Studio and reload.');
+      const local = MAPS[message.map]();
+      if (arenaChecksum(local) !== message.arenaCheck)
+        return fail('Arena files differ. Import the host’s copy of ' + local.name + ' in Studio and reload.');
+      withArena = arsenalScope(local);
       team = message.team;
       active = true;
       options.status('Linked · ' + (team === 0 ? 'Local 9' : 'Cassius Ore'));
@@ -182,7 +190,7 @@ export function connectTetherRoom(options: TetherRoomOptions) {
 
       const frame = queue.shift();
       if (!frame) return false;
-      match.step(frame.inputs[team], frame.inputs[1 - team]);
+      withArena(() => match.step(frame.inputs[team], frame.inputs[1 - team]));
       tick = frame.tick;
       if ((tick % 60 === 0 || match.world.over || frame.check !== undefined) && roomCheck(match) !== frame.check) {
         fail('Simulation mismatch. Check versions and tuning.');

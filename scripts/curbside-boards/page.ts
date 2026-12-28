@@ -6,12 +6,13 @@ import * as THREE from 'three/webgpu';
 import { buildCityNeon } from '../../examples/curbside-city/cityNeon';
 import { SHOP_WORDS } from '../../examples/curbside-city/cityPlan';
 import { createIslandBuildings, planIslandBuildings, SIGNS } from '../../examples/curbside-city/island/islandBuildings';
-import type { CityMapFile } from '../../src/kits/urban/index';
+import { worldLight, type CityMapFile } from '../../src/kits/urban/index';
 
 /** A board as it hangs: its middle, its reader's right and up, its size (m), what it should say. */
 interface Board { at: THREE.Vector3; right: THREE.Vector3; up: THREE.Vector3; w: number; h: number; row: number }
 interface Sheet { mesh: THREE.Mesh; picture: HTMLCanvasElement; names: readonly string[]; boards: Board[] }
-export interface Reading { name: string; reads: string; way: Way; sure: number }
+/** `stands`: how much lighter the board is by day than its letters, or they than it (WCAG's contrast: 1 is none, 4.5 reads well). */
+export interface Reading { name: string; reads: string; way: Way; sure: number; stands: number }
 const WAYS = ['upright', 'turned over', 'mirrored', 'upside down'] as const;
 type Way = (typeof WAYS)[number];
 
@@ -78,12 +79,25 @@ function ink(draw: (c: CanvasRenderingContext2D) => void): Float32Array {
   const mean = sum / out.length, spread = Math.sqrt(sq / out.length - mean ** 2) || 1;
   return out.map((v) => (v - mean) / spread);
 }
+/** How far the letters stand out from the board they are on: its commonest light against that of the pixels farthest from it. */
+function contrast(from: HTMLCanvasElement): number {
+  const c = make('canvas');
+  c.width = W; c.height = H;
+  const ctx = c.getContext('2d', { willReadFrequently: true })!;
+  ctx.drawImage(from, 0, 0, W, H);
+  const px = ctx.getImageData(0, 0, W, H).data, linear = (v: number) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4);
+  const light = Array.from({ length: W * H }, (_, i) => 0.2126 * linear(px[i * 4]) + 0.7152 * linear(px[i * 4 + 1]) + 0.0722 * linear(px[i * 4 + 2])).sort((a, b) => a - b);
+  const ground = light[light.length >> 1], ratio = (v: number) => (Math.max(v, ground) + 0.05) / (Math.min(v, ground) + 0.05);
+  // (The fiftieth part of the picture: the strokes of the shortest name are more.)
+  return Math.max(ratio(light[Math.floor(light.length * 0.02)]), ratio(light[Math.floor(light.length * 0.98)]));
+}
 const alike = (a: Float32Array, b: Float32Array): number => a.reduce((n, v, i) => n + v * b[i], 0) / a.length;
 
 export async function read(town: string, map: CityMapFile, webgl: boolean): Promise<{ sheets: Record<string, Reading[]>; look: string; backend: string }> {
   const renderer = new THREE.WebGPURenderer({ forceWebGL: webgl, antialias: true });
   renderer.setSize(W, H);
   await renderer.init();
+  worldLight.night.value = 0;
   const out: Record<string, Reading[]> = {}, looks: HTMLCanvasElement[] = [];
   for (const [kind, sheet] of Object.entries({ roofs: town === 'city' ? null : roofs(map), awnings: town === 'city' ? awnings(map) : null })) {
     if (!sheet) continue;
@@ -113,9 +127,11 @@ export async function read(town: string, map: CityMapFile, webgl: boolean): Prom
       renderer.render(scene, camera);
       const got = ink((c) => c.drawImage(renderer.domElement, 0, 0, W, H));
       renderer.render(scene, camera);
+      const stands = Math.round(contrast(renderer.domElement) * 10) / 10;
+      renderer.render(scene, camera);
       show.drawImage(renderer.domElement, (i % across4) * (W + 6) + 3, Math.floor(i / across4) * (H + 6) + 3, W, H);
       const scores = want.map((w1) => alike(got, w1)), best = scores.indexOf(Math.max(...scores));
-      out[kind].push({ name: names[b.row], reads: names[best >> 2], way: WAYS[best & 3], sure: Math.round(scores[best] * 100) / 100 });
+      out[kind].push({ name: names[b.row], reads: names[best >> 2], way: WAYS[best & 3], sure: Math.round(scores[best] * 100) / 100, stands });
     }
     looks.push(look);
   }
