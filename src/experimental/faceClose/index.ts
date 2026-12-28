@@ -18,5 +18,6 @@ export {
   type CloseSkinMaterialOptions,
 } from './skinMaterial';
 export { createOpticalEyes, type EyeOpticsHandle } from './eyeOptics';
-export { createFineHair, type FineHairHandle, type FineHairOptions, type HairTier } from './fineHair';
+export { createFineHair, type FineHairHandle, type FineHairOptions, type HairStyle, type HairTier } from './fineHair';
 export { MhrHeadModel, loadMhrHeadModel, type MhrHeadBundle, type MhrHeadIdentity } from './mhrHead';
+export { buildPlainShirt, crewNeckY, type PlainShirtHandle, type PlainShirtOptions } from './plainShirt';

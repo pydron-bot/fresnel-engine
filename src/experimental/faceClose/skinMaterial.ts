@@ -328,8 +328,36 @@ export function createCloseSkinMaterials(opts: CloseSkinMaterialOptions = {}): C
   const lidCreaseAO = isMhr
     ? bell(ay.sub(float(6.5).sub(eNorm.mul(eNorm).mul(1.8))), 0, 1.5, 1.0).mul(fall(float(1.1), float(0.75), abs(eNorm))).mul(isFront).mul(0.24)
     : bell(ay.sub(float(19.6).sub(eNorm.mul(eNorm).mul(1.5))), 0, 1.3, 1.0).mul(fall(float(1.12), float(0.78), abs(eNorm))).mul(isFront).mul(0.22);
+  // Subtle analytical hair-mass & fringe shadow cast onto forehead, temples & upper cheeks (soft warm SSS penumbra!).
+  const uHairShadow = uniform(isMhr ? 1.0 : 0.0);
+  const shAz = abs(localMm.x).atan(max(localMm.z.add(zShift), float(-40.0))).mul(180 / Math.PI);
+  const lightSide = max(float(0.0), dot(normalize(normalWorld), normalize(uLightDir).negate()));
+  const lOffX = uLightDir.x.negate().mul(16.0);
+  const lOffY = uLightDir.y.negate().mul(14.0);
+  const shAzShift = abs(localMm.x.sub(lOffX)).atan(max(localMm.z.add(zShift), float(-40.0))).mul(180 / Math.PI);
+  const shLine = isMhr
+    ? mix(
+      mix(float(0.50), float(0.36), smoothstep(0.0, 50.0, shAzShift)),
+      mix(float(0.05), float(-0.48), smoothstep(86.0, 175.0, shAzShift)),
+      smoothstep(50.0, 86.0, shAzShift),
+    )
+    : lineH;
+  const shRelH = localMm.y.sub(15.0).add(lOffY).div(88.0);
+  const hairlineShadow = smoothstep(shLine.sub(0.16), shLine.add(0.05), shRelH)
+    .mul(float(1.0).sub(smoothstep(shLine.add(0.18), shLine.add(0.36), shRelH)))
+    .mul(float(0.28).add(lightSide.mul(0.20)))
+    .mul(smoothstep(0.0, 26.0, shAz.add(10.0)))
+    .mul(uHairShadow);
+  // Subtle drape shadow beneath ears & jaw-side hair when wearing long hair.
+  const templeShadow = smoothstep(54.0, 84.0, abs(localMm.x))
+    .mul(smoothstep(-85.0, 48.0, localMm.y))
+    .mul(float(1.0).sub(smoothstep(48.0, 75.0, localMm.y)))
+    .mul(0.18)
+    .mul(uHairShadow);
+  const hairFaceShade = clamp(hairlineShadow.add(templeShadow), 0.0, 0.44);
+
   const vertAO = isMhr ? float(1.0) : mix(float(1.0), partAttr.y.clamp(0.45, 1.0), 0.34);
-  const baseAO = vertAO.mul(float(1.0).sub(nostrilAO)).mul(float(1.0).sub(lipPartAO)).mul(float(1.0).sub(lidCreaseAO)).mul(float(1.0).sub(deepScalpAO));
+  const baseAO = vertAO.mul(float(1.0).sub(nostrilAO)).mul(float(1.0).sub(lipPartAO)).mul(float(1.0).sub(lidCreaseAO)).mul(float(1.0).sub(deepScalpAO)).mul(float(1.0).sub(hairFaceShade));
 
   // Real-mm triplanar sampling of baked seamless cellular Voronoi dome + pore tile (ZERO UV stretch, < 1 ms!).
   const tileMm = float(opts.useCellularWgsl === false ? 14.0 : 9.0);
@@ -371,10 +399,11 @@ export function createCloseSkinMaterials(opts: CloseSkinMaterialOptions = {}): C
   const cellHeight: N = cellDome.sub(porePit.mul(1.1)).add(lipGrooves.mul(detailFade)).mul(uReliefAmp).toVar();
   const cellPeak: N = cellMix.b;
 
-  // Spectral Kubelka-Munk color lookup + natural warm lip tint + subtle pore darkening.
+  // Spectral Kubelka-Munk color lookup + natural warm lip tint + subtle pore darkening + warm hairline penumbra.
   const kmSkinRaw = sampleKmLutTsl(res.lutTex, localMel, localBlood, localOxy);
   const kmSkin = mix(kmSkinRaw, kmSkinRaw.mul(vec3(0.96, 0.70, 0.66)), lipMask.mul(0.68));
-  const skinBase = kmSkin.mul(float(1.0).sub(porePit.mul(0.14))).mul(baseAO);
+  const penumbraTint = mix(vec3(1.0), vec3(1.04, 0.86, 0.78), hairFaceShade.mul(1.6));
+  const skinBase = kmSkin.mul(penumbraTint).mul(float(1.0).sub(porePit.mul(0.14))).mul(baseAO);
 
   const teethCol = vec3(0.76, 0.72, 0.64).mul(partAttr.y.clamp(0.4, 1.0));
   const mouthCol = vec3(0.16, 0.025, 0.028).mul(partAttr.y.clamp(0.2, 1.0));
@@ -452,7 +481,8 @@ export function createCloseSkinMaterials(opts: CloseSkinMaterialOptions = {}): C
   material.name = 'face-close-skin';
   material.colorNode = vec4(albedo, 1.0);
   if (isMhr) {
-    material.opacityNode = float(1.0).sub(smoothstep(float(218.0), float(224.0), localMm.y.negate().add(pow(abs(localMm.x).div(185.0), float(2.0)).mul(28.0))));
+    // Tuck raw bust bottom cleanly inside the plain crew-neck shirt (never exposes cut-off shoulders!).
+    material.opacityNode = float(1.0).sub(smoothstep(float(238.0), float(248.0), localMm.y.negate()));
     material.alphaTest = 0.5;
   }
   void bustKeep;

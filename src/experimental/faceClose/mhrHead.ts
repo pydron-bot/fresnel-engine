@@ -348,10 +348,9 @@ export class MhrHeadModel {
 
     // Cranium center in MHR head space (eye midpoint is y=0, back of head ~ z=-0.095, face ~ z=+0.125).
     const skullOrigin = new THREE.Vector3(0, 0.015, 0.016);
-    const azN = 48, elN = 24;
+    const azN = 64, elN = 32;
     const rGrid = new Float32Array(azN * elN);
     const tmpDir = new THREE.Vector3();
-    // Smoothly bounded cranium radius map (prevents any single ear/ray miss from spiking hair curves!).
     for (let ey = 0; ey < elN; ey++) {
       const el = ((ey / (elN - 1)) - 0.5) * Math.PI * 0.96;
       const ce = Math.cos(el), se = Math.sin(el);
@@ -359,23 +358,26 @@ export class MhrHeadModel {
         const az = (ax / azN) * Math.PI * 2;
         tmpDir.set(Math.sin(az) * ce, se, Math.cos(az) * ce);
         const t = raycastSkin(skullOrigin, tmpDir);
-        rGrid[ey * azN + ax] = t > 0.055 && t < 0.118 ? t : 0.088;
+        rGrid[ey * azN + ax] = t > 0.055 && t < 0.124 ? t : 0.092;
       }
     }
-    // One pass 3x3 box smooth over `rGrid` guarantees silk-smooth convex hair dome with ZERO boxy steps.
+    // Keep exact outer skull envelope (never shrink convex forehead/occiput inward below real triangles!).
     const rSmooth = new Float32Array(azN * elN);
     for (let ey = 0; ey < elN; ey++) {
       for (let ax = 0; ax < azN; ax++) {
-        let sum = 0, cnt = 0;
+        let sum = 0, cnt = 0, maxR = 0;
         for (let dy = -1; dy <= 1; dy++) {
           const ny = Math.max(0, Math.min(elN - 1, ey + dy));
           for (let dx = -1; dx <= 1; dx++) {
             const nx = (ax + dx + azN) % azN;
-            sum += rGrid[ny * azN + nx];
-            cnt++;
+            const rv = rGrid[ny * azN + nx];
+            sum += rv; cnt++;
+            if (Math.abs(dx) <= 1 && Math.abs(dy) <= 1 && rv > maxR) maxR = rv;
           }
         }
-        rSmooth[ey * azN + ax] = sum / cnt;
+        // Blend heavily toward local max so hair roots NEVER burrow beneath MHR skin triangles!
+        const avg = sum / cnt;
+        rSmooth[ey * azN + ax] = Math.max(rGrid[ey * azN + ax], avg * 0.65 + maxR * 0.35);
       }
     }
     rGrid.set(rSmooth);
@@ -413,16 +415,16 @@ export class MhrHeadModel {
       };
     };
 
-    // Sample anatomical eyebrow arches directly on the MHR supraorbital ridge (~21-24 mm above eye center)!
+    // Sample anatomical eyebrow arches with a natural ~1 eye-width glabella gap (~37 mm inner-corner separation).
     const buildBrowCurve = (side: 1 | -1): THREE.Vector3[] => {
       const eye = side > 0 ? centerL : centerR;
+      const fem = Math.max(0, id.feminine ?? 0);
       const pts: THREE.Vector3[] = [];
       for (let i = 0; i <= 10; i++) {
         const t = i / 10;
-        const x = eye.x + side * (-0.0175 + t * 0.0380);
-        const fem = Math.max(0, id.feminine ?? 0);
-        const arch = Math.sin(Math.min(1, t * 1.04) * Math.PI * 0.88) * (0.0028 + fem * 0.0014);
-        const y = eye.y + 0.0172 + fem * 0.0012 + arch - t * t * 0.0028;
+        const x = eye.x + side * (-0.0128 + t * 0.0365);
+        const arch = Math.sin(Math.min(1, t * 1.06) * Math.PI * 0.86) * (0.0020 + fem * 0.0024);
+        const y = eye.y + 0.0176 + fem * 0.0014 + arch - t * t * 0.0030;
         const origin = new THREE.Vector3(x, y, 0.19);
         const dir = new THREE.Vector3(-side * 0.08, 0, -1).normalize();
         let bestT = Infinity;

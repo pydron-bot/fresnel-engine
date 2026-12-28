@@ -21,8 +21,8 @@ import {
   feminineLook, measureBody, type BodyBuild, type Garment,
 } from '../../../src/experimental/people';
 import {
-  SKIN_TONE_PRESETS, createCloseSkinMaterials, createFineHair, createOpticalEyes,
-  getSharedSkinResources, loadMhrHeadModel, type HairTier, type MhrHeadIdentity, type SkinToneId,
+  SKIN_TONE_PRESETS, buildPlainShirt, createCloseSkinMaterials, createFineHair, createOpticalEyes,
+  getSharedSkinResources, loadMhrHeadModel, type HairStyle, type HairTier, type MhrHeadIdentity, type SkinToneId,
 } from '../../../src/experimental/faceClose';
 import { STAGE, startLoading } from '../loading';
 import { createLab } from '../shell';
@@ -35,13 +35,16 @@ const query = new URLSearchParams(location.search);
 const wantBackend = backendFromUrl();
 const rawTier = tierFromUrlOrDevice();
 const tier: HairTier = (query.get('tier') as HairTier) || (rawTier === 'phone' || rawTier === 'low' || wantBackend === 'webgl' ? 'phone' : rawTier === 'ultra' ? 'ultra' : 'high');
-const initialTone = ((query.get('tone') as SkinToneId) in SKIN_TONE_PRESETS ? query.get('tone') : 'brown') as SkinToneId;
+const initialTone = ((query.get('tone') as SkinToneId) in SKIN_TONE_PRESETS ? query.get('tone') : 'light') as SkinToneId;
 type Mode = 'compare' | 'after' | 'before';
-type View = 'portrait' | 'eye' | 'hairline' | 'profile';
-let mode: Mode = ((query.get('mode') as Mode) || 'compare');
-let view: View = ((query.get('view') as View) || 'portrait');
+type View = 'front' | 'threequarter' | 'back' | 'close' | 'portrait' | 'eye' | 'hairline' | 'profile';
+type PersonId = 'woman1' | 'woman2' | 'man';
+const rawPerson = query.get('person') ?? query.get('woman') ?? 'woman1';
+const personId: PersonId = rawPerson === 'woman2' || rawPerson === 'b' ? 'woman2' : rawPerson === 'man' || rawPerson === 'c' ? 'man' : 'woman1';
+let mode: Mode = ((query.get('mode') as Mode) || (query.has('person') || query.has('style') ? 'after' : 'after'));
+let view: View = ((query.get('view') as View) || 'front');
 let tone: SkinToneId = initialTone;
-const ultraHairs = Number(query.get('hairs') ?? 72000);
+const ultraHairs = Number(query.get('hairs') ?? 64000);
 
 const info = await gpu.createGpuRenderer({ forceWebGL: wantBackend === 'webgl', antialias: true, onFatal: load.fail });
 const renderer = info.renderer;
@@ -107,9 +110,10 @@ const hemi = new THREE.HemisphereLight(0xd9e1ec, 0x3f3730, 0.72);
 const keyLight = new THREE.DirectionalLight(keyColor, 2.65);
 keyLight.position.copy(keyDir).multiplyScalar(4.0);
 keyLight.castShadow = true;
-keyLight.shadow.mapSize.set(tier === 'phone' ? 1024 : 2048, tier === 'phone' ? 1024 : 2048);
+keyLight.shadow.mapSize.set(1024, 1024);
 Object.assign(keyLight.shadow.camera, { left: -0.9, right: 0.9, top: 2.0, bottom: 0.8, near: 1.0, far: 8.0 });
-keyLight.shadow.normalBias = 0.006;
+keyLight.shadow.normalBias = 0.0025;
+keyLight.shadow.bias = -0.0004;
 
 const rimLight = new THREE.DirectionalLight(0xffdfb8, 1.25);
 rimLight.position.set(1.3, 0.85, -1.6).normalize().multiplyScalar(3.5);
@@ -141,25 +145,58 @@ const beforeGroup = new THREE.Group();
 beforeGroup.add(beforeRig.root, beforeSkin.mesh);
 scene.add(beforeGroup, beforeFaces.mesh);
 
-// --- After figure (Meta MHR LOD 1 measured close-up head + neck + shoulders — single seamless mesh!)
-const womanId = query.get('woman') ?? 'b';
-const MHR_WOMEN: Readonly<Record<string, MhrHeadIdentity>> = {
-  a: { feminine: 1.0, weight: -0.45, expressions: { eyesClosed_L: 0.14, eyesClosed_R: 0.14, lipCornerPuller_L: 0.18, lipCornerPuller_R: 0.18, cheekRaiser_L: 0.05, cheekRaiser_R: 0.05 } },
-  b: { feminine: 1.15, weight: -0.55, shape: { 20: -0.35, 21: -0.30, 22: 0.45, 24: 0.35, 28: -0.30, 30: -0.35 }, expressions: { eyesClosed_L: 0.14, eyesClosed_R: 0.14, lipCornerPuller_L: 0.22, lipCornerPuller_R: 0.22, cheekRaiser_L: 0.06, cheekRaiser_R: 0.06 } },
-  c: { feminine: 1.0, weight: -0.75, shape: { 20: -0.55, 21: -0.25, 23: -0.45, 24: 0.25, 26: -0.35, 28: -0.45, 31: 0.30 }, expressions: { eyesClosed_L: 0.14, eyesClosed_R: 0.14, lipCornerPuller_L: 0.16, lipCornerPuller_R: 0.16 } },
+// --- After figure (Job 178: 2 women + 1 man on Meta MHR LOD 1, plain crew-neck shirt, 3 hair styles!)
+interface PersonSpec {
+  readonly identity: MhrHeadIdentity;
+  readonly defaultStyle: HairStyle;
+  readonly isMale: boolean;
+  readonly hairHex: number;
+  readonly shirtHex: number;
+  readonly partX: number;
+  readonly label: string;
+}
+const PEOPLE: Readonly<Record<PersonId, PersonSpec>> = {
+  woman1: {
+    label: 'Woman 1',
+    identity: { feminine: 1.05, weight: -0.45, expressions: { eyesClosed_L: 0.14, eyesClosed_R: 0.14, lipCornerPuller_L: 0.18, lipCornerPuller_R: 0.18, cheekRaiser_L: 0.05, cheekRaiser_R: 0.05 } },
+    defaultStyle: 'long',
+    isMale: false,
+    hairHex: 0x3b2214,
+    shirtHex: 0x4b5c69,
+    partX: 0.011,
+  },
+  woman2: {
+    label: 'Woman 2',
+    identity: { feminine: 1.15, weight: -0.55, shape: { 20: -0.35, 21: -0.30, 22: 0.45, 24: 0.35, 28: -0.30, 30: -0.35 }, expressions: { eyesClosed_L: 0.14, eyesClosed_R: 0.14, lipCornerPuller_L: 0.22, lipCornerPuller_R: 0.22, cheekRaiser_L: 0.06, cheekRaiser_R: 0.06 } },
+    defaultStyle: 'tied',
+    isMale: false,
+    hairHex: 0x1a110d,
+    shirtHex: 0xbcb3a6,
+    partX: 0.0,
+  },
+  man: {
+    label: 'Man',
+    identity: { feminine: -0.82, weight: 0.12, shape: { 20: 0.32, 21: 0.25, 24: -0.22, 28: 0.22 }, expressions: { eyesClosed_L: 0.10, eyesClosed_R: 0.10, lipCornerPuller_L: 0.06, lipCornerPuller_R: 0.06 } },
+    defaultStyle: 'short',
+    isMale: true,
+    hairHex: 0x221712,
+    shirtHex: 0x353b42,
+    partX: 0.018,
+  },
 };
-const activeWoman = MHR_WOMEN[womanId] ?? MHR_WOMEN.b;
+const activePerson = PEOPLE[personId];
+const activeStyle: HairStyle = ((query.get('style') as HairStyle) || activePerson.defaultStyle);
 const skinMats = createCloseSkinMaterials({
   tone,
   useCellularWgsl: isWebGpu && effectiveHairTier !== 'phone',
   useMhrRegions: true,
   lightDir: keyDir,
   lightColor: keyColor,
-  topColor: 0xd9d2c3,
+  topColor: activePerson.shirtHex,
 });
 const mhrModel = await loadMhrHeadModel(new URL('../../../src/experimental/faceClose/mhr-head.body', import.meta.url));
 const tHead0 = performance.now();
-const mhrBundle = mhrModel.buildHeadBundle(activeWoman);
+const mhrBundle = mhrModel.buildHeadBundle(activePerson.identity);
 const headData = mhrBundle.data;
 const headBuildMs = performance.now() - tHead0;
 
@@ -171,6 +208,10 @@ headSkinMesh.castShadow = true;
 headSkinMesh.receiveShadow = true;
 afterHeadMount.add(headSkinMesh);
 
+// Plain knitted cotton crew-neck shirt covering the cut-off MHR shoulders cleanly from all angles!
+const plainShirt = buildPlainShirt(headData.skinGeometry, { color: activePerson.shirtHex, isMale: activePerson.isMale });
+afterHeadMount.add(plainShirt.group);
+
 const eyeOptics = createOpticalEyes(headData.leftEye, headData.rightEye, initPreset.irisHex);
 eyeOptics.setLight(keyDir, keyColor);
 afterHeadMount.add(eyeOptics.group);
@@ -178,8 +219,12 @@ afterHeadMount.add(eyeOptics.group);
 const tHair0 = performance.now();
 const fineHair = createFineHair(headData, {
   tier: effectiveHairTier,
+  style: activeStyle,
+  isMale: activePerson.isMale,
+  partX: activePerson.partX,
+  browScale: 0.5,
   ultraScalpCount: ultraHairs,
-  hairHex: initPreset.hairHex,
+  hairHex: tone === 'dark' ? 0x130d0b : activePerson.hairHex,
   lightDir: keyDir,
   lightColor: keyColor,
   mhrMode: true,
@@ -234,28 +279,40 @@ const target = new THREE.Vector3();
 
 function applyViewPreset(v: View): void {
   view = v;
-  if (v === 'portrait') {
-    yaw = mode === 'compare' ? 0.0 : -0.14;
-    pitch = 0.03;
-    far = mode === 'compare' ? 0.98 : 0.62;
+  if (v === 'front' || v === 'portrait') {
+    yaw = mode === 'compare' ? 0.0 : -0.04;
+    pitch = 0.02;
+    far = mode === 'compare' ? 0.98 : 0.72;
+  } else if (v === 'threequarter') {
+    if (mode === 'compare') mode = 'after';
+    poseFigures(0);
+    yaw = 0.62;
+    pitch = 0.05;
+    far = 0.74;
+  } else if (v === 'back') {
+    if (mode === 'compare') mode = 'after';
+    poseFigures(0);
+    yaw = Math.PI - 0.16;
+    pitch = 0.08;
+    far = 0.78;
+  } else if (v === 'close' || v === 'hairline') {
+    if (mode === 'compare') mode = 'after';
+    poseFigures(0);
+    yaw = -0.18;
+    pitch = 0.16;
+    far = 0.30;
   } else if (v === 'eye') {
     if (mode === 'compare') mode = 'after';
     poseFigures(0);
     yaw = 0.14;
     pitch = 0.02;
     far = 0.145;
-  } else if (v === 'hairline') {
-    if (mode === 'compare') mode = 'after';
-    poseFigures(0);
-    yaw = -0.22;
-    pitch = 0.24;
-    far = 0.28;
   } else if (v === 'profile') {
     if (mode === 'compare') mode = 'after';
     poseFigures(0);
-    yaw = 1.28;
+    yaw = 1.38;
     pitch = 0.04;
-    far = 0.64;
+    far = 0.68;
   }
   updateCamera();
 }
@@ -264,9 +321,9 @@ function updateCamera(): void {
   poseFigures(0);
   refreshAnchors();
   if (view === 'eye') target.copy(leftEyeWorld);
-  else if (view === 'hairline') target.copy(hairlineWorld);
+  else if (view === 'hairline' || view === 'close') target.copy(hairlineWorld).add(new THREE.Vector3(0, -0.014, -0.008));
   else if (mode === 'compare') target.set(0, headWorldPos.y - 0.015, headWorldPos.z);
-  else target.copy(headWorldPos);
+  else target.copy(headWorldPos).add(new THREE.Vector3(0, view === 'back' ? -0.025 : -0.020, 0));
 
   const aspectBoost = Math.max(1, 1.35 / Math.min(1.35, innerWidth / innerHeight));
   const dist = far * aspectBoost;
@@ -285,7 +342,7 @@ function applyTone(next: SkinToneId): void {
   const p = SKIN_TONE_PRESETS[next];
   skinMats.setTone(next);
   eyeOptics.setIrisColor(p.irisHex);
-  fineHair.setHairColor(p.hairHex);
+  fineHair.setHairColor(next === 'dark' ? 0x130d0b : activePerson.hairHex);
   const showBefore = mode === 'compare' || mode === 'before';
   beforeFace.visible = showBefore;
   beforeFace.setLook({ ...beforeLook, skin: p.beforeHex, hair: p.hairHex, eyes: p.irisHex });
@@ -317,9 +374,9 @@ const lab = createLab('face-close', [
   {
     kind: 'buttons',
     label: 'View',
-    buttons: (['portrait', 'eye', 'hairline', 'profile'] as const).map((v) => ({
+    buttons: (['front', 'threequarter', 'back', 'close', 'eye'] as const).map((v) => ({
       id: v,
-      label: v[0].toUpperCase() + v.slice(1),
+      label: v === 'threequarter' ? '3/4' : v[0].toUpperCase() + v.slice(1),
       onClick: () => applyViewPreset(v),
     })),
   },
@@ -465,7 +522,8 @@ await load.done();
   stats: () => ({
     backend: info.backendName,
     tier: effectiveHairTier,
-    woman: womanId,
+    person: personId,
+    style: activeStyle,
     mode,
     view,
     tone,
@@ -476,6 +534,7 @@ await load.done();
     compilesAtReady,
     draws: renderer.info.render.drawCalls,
     triangles: renderer.info.render.triangles,
+    shirtTriangles: plainShirt.triangles,
     mhrVerts: mhrModel.vertexCount,
     mhrFaces: mhrModel.faceCount,
     mhrBytes: mhrModel.byteLength,
@@ -495,6 +554,7 @@ await load.done();
   dispose: () => {
     void getSharedSkinResources;
     fineHair.dispose();
+    plainShirt.dispose();
     eyeOptics.dispose();
     skinMats.dispose();
     headData.skinGeometry.dispose();
