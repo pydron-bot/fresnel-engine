@@ -263,6 +263,45 @@ export class EngineModel {
   }
 }
 
+/** What a real drivetrain reports: anything with these can be heard through {@link FollowedEngine}. */
+export interface EngineReadout {
+  readonly rpm: number;
+  readonly gear: number;
+  /** 0..1. */
+  readonly throttle: number;
+  /** Seconds left of a gear change. */
+  readonly shifting: number;
+}
+
+/** An engine that has its revs and gears from a simulated one (`RoadVehicle`) and models nothing of its own. */
+export class FollowedEngine extends EngineModel {
+  private pulled = false;
+
+  constructor(profile: EngineProfile, private readonly from: () => EngineReadout) {
+    super(profile, 1);
+  }
+
+  override get shifting(): boolean {
+    return this.from().shifting > 0;
+  }
+
+  /** It is already running. */
+  override start(): void {}
+  override warm(): void {}
+
+  override step(): void {
+    const e = this.from();
+    this.shifted = e.gear > this.gear ? 1 : e.gear < this.gear ? -1 : 0;
+    const load = e.shifting > 0 ? 0 : e.throttle;
+    if (load > 0.5) this.pulled = true;
+    this.overrun = this.pulled && e.throttle < 0.1 && this.rpmNorm > 0.5;
+    if (e.throttle < 0.1) this.pulled = false;
+    this.gear = e.gear;
+    this.rpm = e.rpm;
+    this.load = load;
+  }
+}
+
 /**
  * Exhaust pops for this step: the profile's `backfire` chance on an overrun, half of it on an upshift past 55% of
  * the redline (`roll` a uniform [0, 1)).
