@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type * as THREE from 'three/webgpu';
-import { bookOf, ShaderAhead, type NotedPipeline } from '../src/webgpu/core/shaderBook';
+import { bookOf, NO_FLOAT_FILTER, ShaderAhead, type NotedPipeline } from '../src/webgpu/core/shaderBook';
 import { sharedPipelinesOf, type PipelineDevice } from '../src/webgpu/core/sharedPipelines';
 import { nearestFirst, RoadShaders } from '../examples/curbside-city/roadShaders';
 
@@ -70,6 +70,17 @@ describe('the shader book', () => {
     await expect(again).rejects.toThrow('no');
   });
 
+  it('takes the pages written for a GPU like this one', async () => {
+    for (const filters of [true, false]) {
+      const { device, renderer, compiled, finish } = gpu();
+      Object.assign(device, { features: new Set(filters ? ['float32-filterable'] : []) });
+      const ahead = ShaderAhead.of(renderer, bookOf({ a: [noted('x')], [`a${NO_FLOAT_FILTER}`]: [noted('y')], b: [noted('z')] }))!;
+      void ahead.all(['a', 'b']);
+      await finish();
+      expect(compiled).toEqual([filters ? 'x' : 'y', 'z']);
+    }
+  });
+
   it('has nothing to do on WebGL 2', () => {
     expect(ShaderAhead.of({ backend: {} } as THREE.WebGPURenderer, bookOf({}))).toBeNull();
     expect(sharedPipelinesOf({ backend: {} } as THREE.WebGPURenderer)).toBeNull();
@@ -110,7 +121,7 @@ describe('RoadShaders', () => {
     expect(compiled).toHaveLength(3);
     await tick(1000);
     expect(compiled).toEqual(['c', 'l', 's', 'p']);
-    expect(road.told).toMatchObject({ loading: 3, idle: 1, fits: 1 });
+    expect(road.told).toMatchObject({ loading: 3, idle: 1, fits: 1, near: 0, left: 0 });
   });
 
   it('puts a book away that this town had no use for', async () => {

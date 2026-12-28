@@ -36,6 +36,9 @@
  * --hold=0.03 for a slower phone. The pipelines compiled on the way are listed, the longest first. With --cross and
  * --budget it fails if there are more than three, or any frame was held over 100 ms by one. --back drives home again.
  *
+ * --rest stands still first until the shaders of the towns next to this one are compiled (`roadShaders.ts`), as they are
+ * for somebody who has been at the title, on the map or at a kerb for a while; --rest=all until every town's are.
+ *
  * --after drives through these points first, and then to the road out from the junction at the last of them. Down the
  * main street and up it, another town is begun before they turn off to this one's bridge:
  *   --map=sterling --after='-300,-95;300,-95;0,-95' --cross=city (`npm run test:curbside:leave`)
@@ -165,6 +168,12 @@ try {
   await page.goto(`${base}?${params}`, { waitUntil: 'load', timeout: 120_000 });
   await page.waitForFunction(() => window.curbsideDemo?.loop?.isRunning && window.curbsidePage?.map, null, { timeout: 600_000, polling: 500 });
   await page.waitForTimeout(1500);
+  if (args.rest) {
+    const t = Date.now(), key = args.rest === 'all' ? 'left' : 'near';
+    await page.waitForFunction((key) => !window.curbsidePage.roadShaders || window.curbsidePage.roadShaders[key] === 0, key, { timeout: 600_000, polling: 250 });
+    const { told, size, n } = await page.evaluate(() => { const c = window.__beach.compiles.filter((x) => x.label.startsWith('from the shader book')).slice(-(window.curbsidePage.roadShaders?.idle ?? 0) || Infinity); return { told: window.curbsidePage.roadShaders, n: c.length, size: c.reduce((s, x) => s + x.vsLength + x.fsLength, 0) }; });
+    console.log(`stood still for ${((Date.now() - t) / 1000).toFixed(0)} s here: ${JSON.stringify(told)}; at an iPhone's pace about ${((size * HOLD) / 1000 + n * 0.4).toFixed(0)} s`);
+  }
   await page.evaluate(async (view) => { await window.__beach.hold(); window.curbsideDemo.setCameraMode(view); }, view);
   const cdp = await context.newCDPSession(page);
   await cdp.send('Performance.enable');

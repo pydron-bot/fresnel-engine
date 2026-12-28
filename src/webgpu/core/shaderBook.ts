@@ -15,6 +15,8 @@
 import type * as THREE from 'three/webgpu';
 import { sharedPipelinesOf, type PipelineDescriptor, type PipelineDevice, type SharedPipelines } from './sharedPipelines';
 
+export const NO_FLOAT_FILTER = '~no-float32-filterable';
+
 export interface ShaderBook {
   readonly version: 1;
   /** Every line of code once: the shaders of one game share most of theirs. */
@@ -25,7 +27,10 @@ export interface ShaderBook {
   readonly layouts: readonly string[];
   /** Vertex code, fragment code (-1: none), the layouts of its groups, and the rest of the descriptor as JSON. */
   readonly pipelines: readonly (readonly [vertex: number, fragment: number, groups: readonly number[], state: string])[];
-  /** Which pipelines each level needs, the longest shaders first. */
+  /**
+   * Which pipelines each level needs, the longest shaders first. A level's name with {@link NO_FLOAT_FILTER} behind it:
+   * the same for a GPU that can't filter 32-bit float textures (many phones), where three declares and reads them otherwise.
+   */
   readonly levels: Readonly<Record<string, readonly number[]>>;
 }
 
@@ -89,17 +94,23 @@ export class ShaderAhead {
     return this.shared.taken;
   }
 
+  /** The pages of `level` for this GPU. */
+  private pages(level: string): readonly number[] {
+    const { levels } = this.book;
+    return (this.device.features?.has('float32-filterable') === false ? levels[level + NO_FLOAT_FILTER] : undefined) ?? levels[level] ?? [];
+  }
+
   /** Pages of these levels that haven't been turned to yet. */
   left(levels: readonly string[]): number {
     let n = 0;
     const seen = new Set<number>();
-    for (const l of levels) for (const i of this.book.levels[l] ?? []) if (!this.done.has(i) && !seen.has(i)) { seen.add(i); n++; }
+    for (const l of levels) for (const i of this.pages(l)) if (!this.done.has(i) && !seen.has(i)) { seen.add(i); n++; }
     return n;
   }
 
   /** Begin on the next page of these levels that isn't there yet, the first level's before the next one's. Null: none is left. */
   next(levels: readonly string[]): Promise<void> | null {
-    for (const l of levels) for (const i of this.book.levels[l] ?? []) {
+    for (const l of levels) for (const i of this.pages(l)) {
       if (this.done.has(i)) continue;
       this.done.add(i);
       const p = this.compile(i);

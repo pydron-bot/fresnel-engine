@@ -9,6 +9,7 @@ export interface PipelineDescriptor {
   [k: string]: unknown;
 }
 export interface PipelineDevice {
+  readonly features?: { has(name: string): boolean };
   createShaderModule(d: { code: string; label?: string }): object;
   createBindGroupLayout(d: { entries: Iterable<object>; label?: string }): object;
   createPipelineLayout(d: { bindGroupLayouts: Iterable<object> }): object;

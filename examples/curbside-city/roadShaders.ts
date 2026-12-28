@@ -47,7 +47,7 @@ export class RoadShaders {
   private touched = 0;
   private own = 0;
   /** For the session report and the probes. */
-  readonly told = { loading: 0, idle: 0, level: '', fits: 1 };
+  readonly told = { loading: 0, idle: 0, level: '', fits: 1, near: -1, left: -1 };
 
   constructor(private readonly d: RoadShadersDeps) {}
 
@@ -103,13 +103,24 @@ export class RoadShaders {
       if (!this.ahead) return;
       if (at && still() && this.d.now() - this.touched >= QUIET_MS) {
         const p = ahead.next(nearestFirst(at));
-        if (!p) return this.close();
+        if (!p) {
+          this.count(ahead, at);
+          return this.close();
+        }
         await p;
         this.told.idle++;
+        this.count(ahead, at);
       }
       this.d.later(() => void look(), REST_MS);
     };
     this.d.later(() => void look(), REST_MS);
+  }
+
+  /** What is still to come: of the towns next to `map`, and in all. */
+  private count(ahead: ShaderAhead, map: string): void {
+    const all = nearestFirst(map);
+    this.told.near = ahead.left(all.slice(0, 1 + linksOf(map as WorldId).length));
+    this.told.left = ahead.left(all);
   }
 
   /** All of it is compiled, or of no use: its text can go. */

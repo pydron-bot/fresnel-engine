@@ -8,18 +8,20 @@
  *   npx vite build --config vite.curbside.config.ts --outDir DIR
  *   npx vite-node scripts/curbside-shader-book.mjs --dir=DIR [--tier=phone] [--maps=city,sterling,...] [--check]
  *
- * --without=float32-filterable,... writes the pages of a GPU that lacks these.
+ * Each town is noted twice: as a GPU that filters 32-bit float textures has it, and as one that doesn't (many phones).
  * --check writes nothing, and says how many of each town's shaders are in the book as it is; it fails below nine in ten.
  */
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { launchGpuBrowser } from './headless-gpu.mjs';
 import { serve } from './curbside-drive.mjs';
-import { bookOf } from '../src/webgpu/core/shaderBook.ts';
+import { bookOf, NO_FLOAT_FILTER } from '../src/webgpu/core/shaderBook.ts';
 
 const args = Object.fromEntries(process.argv.slice(2).filter((a) => a.startsWith('--')).map((a) => { const [k, ...v] = a.slice(2).split('='); return [k, v.join('=') || 'true']; }));
 const tier = args.tier ?? 'phone';
 const maps = (args.maps ?? 'city,sterling,palmera,lowkey,northridge,northpass').split(',');
+/** What the second GPU lacks: the first of these is what counts, the others go with it. */
+const WITHOUT = ['float32-filterable', 'float32-blendable', 'subgroups', 'texture-formats-tier1', 'texture-formats-tier2', 'texture-compression-bc', 'dual-source-blending'];
 const file = args.out ?? `examples/public/assets/curbside/shaders/${tier}.json`;
 
 /** In the page, before its scripts: notes what every render pipeline is made of. */
@@ -40,22 +42,23 @@ function note() {
 
 const { server, origin } = await serve(args.dir ?? 'dist-curbside');
 const levels = {};
-for (const map of maps) {
+for (const map of maps) for (const without of [[], WITHOUT]) {
+  const level = map + (without.length ? NO_FLOAT_FILTER : '');
   // (A browser each: nothing a town leaves behind is counted as the next one's, and its memory is given back.)
   const browser = await launchGpuBrowser('vulkan');
   try {
     const context = await browser.newContext({ viewport: { width: 844, height: 390 }, isMobile: true, hasTouch: true, deviceScaleFactor: 0.5 });
     const page = await context.newPage();
     await page.addInitScript(note);
-    if (args.without) await page.addInitScript((names) => {
+    if (without.length) await page.addInitScript((names) => {
       const proto = window.GPUAdapter?.prototype, { get } = Object.getOwnPropertyDescriptor(proto, 'features');
       Object.defineProperty(proto, 'features', { get() { return new Set([...get.call(this)].filter((f) => !names.includes(f))); } });
-    }, args.without.split(','));
+    }, without);
     await page.goto(`${origin}${args.page ?? '/index.html'}?map=${map}&play=1&tier=${tier}&hour=14&rain=0&shaderBook=0`, { waitUntil: 'load', timeout: 120_000 });
     await page.waitForFunction(() => window.curbsideDemo?.loop?.isRunning && window.curbsidePage?.map, null, { timeout: 600_000, polling: 500 });
     await page.waitForTimeout(3000);
-    levels[map] = await page.evaluate(() => window.__noted);
-    console.log(`${map}: ${levels[map].length} pipelines, ${Math.round(levels[map].reduce((s, p) => s + p.vertex.length + (p.fragment?.length ?? 0), 0) / 1000)}k of code`);
+    levels[level] = await page.evaluate(() => window.__noted);
+    console.log(`${level}: ${levels[level].length} pipelines, ${Math.round(levels[level].reduce((s, p) => s + p.vertex.length + (p.fragment?.length ?? 0), 0) / 1000)}k of code`);
   } finally {
     await browser.close().catch(() => {});
   }
@@ -66,7 +69,7 @@ if (args.check) {
   const old = JSON.parse(await readFile(file, 'utf8'));
   const pages = (b, map) => (b.levels[map] ?? []).map((i) => { const [v, f, g, s] = b.pipelines[i], code = (k) => (k < 0 ? '' : b.codes[k].map((l) => b.lines[l]).join('\n')); return JSON.stringify([code(v), code(f), g.map((k) => b.layouts[k]), s]); });
   let bad = false;
-  for (const map of maps) {
+  for (const map of Object.keys(levels)) {
     const had = new Set(pages(old, map)), want = pages(book, map), n = want.filter((p) => had.has(p)).length;
     console.log(`${map}: ${n} of ${want.length} are in the book`);
     bad ||= n < want.length * 0.9;
