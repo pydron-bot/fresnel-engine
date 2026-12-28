@@ -829,7 +829,7 @@ export class RoadsideInstancer {
 
     const shrubMat = makeNightForestMaterial(
       'nd-ozark-shrub', 'undergrowth', this.texLib.undergrowthAtlas.albedo, null,
-      { tint: [0.54, 0.84, 0.44], alphaCut: 0.14, backScale: 0.095 },
+      { tint: [0.34, 0.68, 0.24], alphaCut: 0.16, backScale: 0.068 },
     );
     addPool('ozark-shrubs', buildShrubGeometry(), shrubMat, shrubs, phone ? 24 : 68, phone ? 150 : 220);
 

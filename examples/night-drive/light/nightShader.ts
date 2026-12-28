@@ -335,19 +335,20 @@ export function makeNightForestMaterial(
     if (mode === 'tree') {
       const fol: N = attribute('aFoliage', 'vec4');
       const isLeaf = fol.x.greaterThan(0.5);
-      const ao = mix(float(0.30), float(1.0), clamp(fol.w, 0.0, 1.0));
+      // Lift underside AO so tree crowns never read pitch-black beneath moonlight/headlights!
+      const ao = mix(float(0.56), float(1.0), clamp(fol.w, 0.0, 1.0));
       const leafTex = texture(atlasTex!, uvCoord).rgb;
       const bTex = texture(barkTex!, uvCoord.mul(2.0)).rgb;
       const barkAlb = bTex.mul(vec3(0.68, 0.56, 0.42)).mul(ao);
-      const leafAlb = leafTex.mul(tCol).mul(vec3(0.86, 1.04, 0.78)).mul(ao);
+      const leafAlb = leafTex.mul(tCol).mul(vec3(0.76, 1.12, 0.64)).mul(ao);
       albedo = select(isLeaf, leafAlb, barkAlb).toVar();
-      back = select(isLeaf, vec3(backScale * 1.45), vec3(backScale * 1.15)).toVar();
+      back = select(isLeaf, vec3(backScale * 1.9), vec3(backScale * 1.15)).toVar();
     } else if (mode === 'undergrowth') {
       const uTex = texture(atlasTex!, uvCoord).rgb;
       const vc: N = attribute('color', 'vec3');
-      // Full lush green leafy tint under moonlight instead of dark grey desaturation
-      albedo = uTex.mul(tCol).mul(mix(vec3(0.75, 1.05, 0.70), vc, float(0.28))).mul(1.25).toVar();
-      back = vec3(backScale * 1.55).toVar();
+      // Rich deep chlorophyll green under moonlight (fixes pale sage-grey bushes!)
+      albedo = uTex.mul(tCol).mul(mix(vec3(0.45, 0.92, 0.36), vc.mul(vec3(0.65, 1.0, 0.52)), float(0.28))).mul(0.88).toVar();
+      back = vec3(backScale * 1.25).toVar();
     } else if (mode === 'grass') {
       const vc: N = attribute('color', 'vec3');
       albedo = vc.mul(tCol).toVar();
