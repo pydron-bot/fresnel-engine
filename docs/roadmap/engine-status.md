@@ -2,13 +2,92 @@
 
 Newest first. For the lead; not part of the documentation. Jobs 1 and 2 are reported in this file on `feat/physics-world`.
 
-## Where I am (2026-12-28, 04:00)
+## Job 36: nothing compiled on the road, if the player has rested first (2026-12-28, 07:20)
 
-**The sound studio's first push stands, and most of the second (Job 34), on `feat/sound-studio`: the Studio agent can build the desk on it.** What it needs is `SoundDesk` (the desk as plain JSON: `state`, `load`, `edit`, `go`), `EFFECTS` (every effect with its knobs, their ends and units), `SoundMeter` and `equalizerCurve`; the page `examples/features/sound-studio/` uses all of them. Its whole suite, build and package test are running now; I report with their results.
+**`feat/road-shaders` at c7f5ef48.** Phone tier, the game's own road at 33 m/s, before and after:
 
-**Job 36, on `feat/road-shaders`:** City to Port Sterling and back now compiles **nothing on the way** for somebody who stood still about ten seconds first (at an iPhone's pace; on the title, on the map or at a curb). It was 23 there and 41 back. The other four roads compiled two each, both from one race in the game that I have mended; I am driving them again. Somebody who drives off the moment the game starts still compiles on the way: the report will say how many.
+| Road, there and back | pipelines before | pipelines after | held before | held after |
+|---|---|---|---|---|
+| City, Port Sterling | 23 and 41 | **0 and 0** | 18.5 s and 35.6 s | **0 and 0** |
+| Port Sterling, Palmera | 2 | **0 and 0** | | **0 and 0** |
+| Low Key, Northridge | 2 | **0 and 0** | | **0 and 0** |
+| City to Sterling **without a rest**, and back | 23 and 41 | **13 and 0** | 18.5 s and 35.6 s | **11.4 s and 0** |
 
-Then 35, 30, 32, 33, 29 (parked at f944a126 on `feat/world-roads`), 31.
+"Held" is how long a town stood in the fog waiting for its shaders. The longest was 2,042 ms before.
+
+**What is not met, plainly:**
+
+- **Somebody who drives off at once still compiles 13 on the way**, not at most 3, and the longest is as long as before (2,023 ms). The rest that is needed, reckoned at an iPhone's pace: 20 s in the City, 53 s in Port Sterling, 81 s in Low Key. The title, the map and a curb all count.
+- **"No frame over 100 ms" is not shown.** These roads were driven on a software graphics card, where up to five frames in each stretch go over 100 ms, the longest 808 ms. None of them is a pipeline. I have not measured it on the P1000, nor on an iPhone. That needs your phone.
+- 38 shader modules are still made on the first way out, though their pipelines are there.
+
+**The rest of your list**
+
+| | before | after |
+|---|---|---|
+| First start, P1000, three runs | 18.7, 18.0, 18.5 s | 18.0, 18.0, 17.8 s |
+| Memory after ten crossings, heap and graphics card | 487 + 162 MB | 493 + 163 MB |
+| WebGL 2 | | 0 pipelines |
+
+- **Pictures:** six towns at 14 h and 22 h, old, old again, and new. By day new and old differ no more than two runs of the old. At night Port Sterling, Palmera and Low Key differ more (13 to 19% of the pixels), because the cars stood elsewhere; side by side I see no difference in the towns.
+- **The book of shaders has to be written again after a change to a shader**, and it is for the phone tier only.
+- **Checked:** build, package test, API. **The type check was killed for lack of memory** and runs again; the whole suite is running. **Not run:** the smoke test, TETHER and Storm Rescue. The change reaches them through the shared pipelines, the stormy sea and the plants.
+
+## Job 34: the sound studio, ready to listen to (2026-12-28, 07:20)
+
+**`feat/sound-studio`**, page `examples/features/sound-studio/`, two recipes in `examples/learn/recipes/sound.ts`.
+
+- **What was there sounds the same:** the old and the new `Mixer` give the same samples, bit for bit.
+- **Right:** the equalizer is within 0.0001 dB of its curve, the limiter's true peak is -0.999 dB with -1 asked for, and the largest jump at a switch is 0.04.
+- **32 channels with equalizer, eight effects and two reverbs take about 27% of one core of hive1**, added up from the single costs. The dearest are the reverb (3.5%), the phaser (3.1%) and three bands of compression (2.4%).
+- The browser's own compressor and ours differ by about 0.4 dB.
+- **Checked:** types, build, package test. The whole suite had five failures out of 6,390; I mended them and ran those files again, not the whole suite.
+- **Not done:** Curbside's radio, tunnel and pause menu don't use it yet. **Not checked:** Safari, Firefox, a phone, the page's smoke test, and nobody has listened.
+
+## Job 35: the measured body tuned, and women who look like women (2026-12-28, 07:20)
+
+**`feat/measured-body` at bfbbcb9d.** Pictures: `people-same-hair.jpg` (six women and six men, all with the same hair and shirt), `people-hair.jpg` (with their own hair).
+
+**My answer: yes, the measured weights should be the default, for measured bodies, with the tuning that comes with them.** Today's body stays as it is.
+
+| 200 seeds nobody tuned for (9001 to 9200) | measured, tuned |
+|---|---|
+| Shove, knockdown, shot, dropped, ledge | 99.5, 100, 100, 100, 100% |
+| Jitter at a shove | 0.063 |
+| Realism | 50% |
+| Outside help | 55.8 J/s |
+
+On the seeds used for choosing, today's body has 30% realism and 75.5 J/s, and the measured one 50% and 55.7. Of the other builds there, heavy, tall and short stay at 99% or above in every scene. **Lanky is the weakest:** 97% at a shove, 30% realism; untuned it had 78.5%. The unseen seeds for the other builds, and for the women and men, are running.
+
+**Women and men**
+
+- `feminine` in `BodyBuild` goes from masculine over neutral to feminine: face, neck, shoulders, waist, hips and bone lengths together, single settings on top.
+- Heights and proportions come from the US Army's ANSUR II survey (1,986 women, 4,082 men): 1.629 m and 1.756 m on average. **Those are soldiers**, so fitter and younger than a street.
+- Hips, thighs, calves and forearms differ as surveyed. **Neck, shoulders and chest get only part of the way.**
+- **You were right about the face:** the one laid over the head did hide the head's shape. It now follows it, for about 40 ms a person, once.
+- In the pictures I can tell the women from the men without the hair. Please look for yourself.
+- **Checked:** its 18 tests and those of the faces. The full checks are waiting for memory.
+
+## Job 30: clothes, first step, ready to look at (2026-12-28, 07:20)
+
+**`feat/clothes` at bd487f37**, with Job 35 merged in. Picture: `clothes-first.jpg`. Coat, skirt and scarf on walking people, two women and two men.
+
+- Six cloths took 4.1 ms and the skins 0.47 ms, on a machine others were using. **That is too much for a phone as it is**; the remedy of `feat/cloth-far` isn't in it yet.
+- **Seen and not mended:** a bit of calf comes through the long skirt at the back; hands and arms go through skirts. There is no hood.
+- The weaves are the page's own: nothing is on the shelf of `feat/materials` yet.
+- **Checked:** 23 tests, the page on WebGPU. **Not checked:** WebGL, the phone tier, smoke test, whole suite.
+
+## Job 32: a place that lives by ear, first step (2026-12-28, 07:20)
+
+**`feat/living-sound`**: a night and a morning by a pond, 24 hours in two minutes. Frogs and an owl at night, birds from five or six on, and it falls silent when somebody runs.
+
+- The script takes 0.02 to 0.08 ms a frame. The sound thread takes 2 to 5% of a core, and **10 to 11% in a storm with 13 to 15 voices**: more than your 1 ms a frame, on hive1 under load.
+- The storm clipped (3.65); I mended it and have not measured it again.
+- **Checked:** 10 tests, the page at night and in the morning. **Not checked:** the recipe, whole suite, a phone, and nobody has listened.
+
+## Job 33: a mix that listens, under way (2026-12-28, 07:20)
+
+**`feat/listening-mix`**: a street with 100 sounds and six things to notice, ears that ring after a blast, and the ring on the screen. It runs; I am balancing it by measuring. Then 29 (parked) and 31.
 
 ## The cloth remedy: coarser far off, and a cap (2026-12-28, 02:00)
 
