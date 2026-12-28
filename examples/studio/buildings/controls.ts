@@ -17,6 +17,7 @@ export const fields = {
   hotel: ['palette','wear'],
   row: ['palette','wear'],
   church: ['pitch','palette','wear'],
+  cabin: ['porch','pitch','palette','wear'],
   garage: [],
   factory: ['pitch', 'chimneys', 'docks', 'tanks', 'yard', 'shed', 'office', 'hall', 'wear'],
 } as const;

@@ -100,6 +100,7 @@ export function landmark(input: Design) {
     else if (p.recipe.kind === 'hotel') hotel(m, p);
     else if (p.recipe.kind === 'row') rowHouse(m, p);
     else if (p.recipe.kind === 'church') church(m, p);
+    else if (p.recipe.kind === 'cabin') cabin(m, p);
     else gallery(m, p);
   });
 }
@@ -127,7 +128,16 @@ export function landmarkFront(c: CanvasRenderingContext2D, p: Parcel, wall: Wall
     return;
   }
   const commercial = r.kind === 'fuel';
-  const base = r.kind === 'row' ? 0xb05e46 : r.kind === 'diner' ? 0xd9e4e5 : commercial ? 0xcad3d3 : ivory;
+  const base =
+    r.kind === 'cabin'
+      ? 0xb37b55
+      : r.kind === 'row'
+        ? 0xb05e46
+        : r.kind === 'diner'
+          ? 0xd9e4e5
+          : commercial
+            ? 0xcad3d3
+            : ivory;
   rect(base, 0, 0, w, h);
   for (let y = 0; y < h; y += 0.23) rect(tone(base, 0.84), 0, y, w, 0.016);
   if (r.kind === 'row')
@@ -461,4 +471,62 @@ function church(m: Parts, p: Parcel) {
     m.face(k % 2 ? trim : paint, [rose(0, 0), rose(a, 0.89), rose(a + Math.PI / 8, 0.89)]);
     m.face(steel, [rose(a, 0.89), rose(a, 1), rose(a + Math.PI / 8, 1), rose(a + Math.PI / 8, 0.89)]);
   }
+}
+
+function cabin(m: Parts, p: Parcel) {
+  const { width: w, depth: d, floors: n, storey: s, bays, porch: a, palette } = p.recipe;
+  const z = d / 2,
+    h = n * s,
+    x = ((Math.floor(bays / 2) + 0.5) * w) / bays - w / 2;
+  const [paint] = schemes[palette],
+    snow = 0xe4f5ff,
+    oak = 0x543526;
+  const peak = gable(m, p, true);
+  m.panel(oak, -0.74, h + 0.22, 0.74, h + 1.58, z + 0.05);
+  m.panel(0x72969e, -0.56, h + 0.36, 0.56, h + 1.45, z + 0.07);
+  m.block(ivory, 0, h + 0.91, z + 0.09, 0.06, 1.12, 0.06);
+  m.block(ivory, 0, h + 0.9, z + 0.09, 1.15, 0.06, 0.06);
+  m.block(0x786e66, w * 0.24, peak * 0.5, -d * 0.21, 1.05, peak, 1.05);
+  m.block(snow, w * 0.24, peak, -d * 0.21, 1.27, 0.23, 1.27);
+  m.block(steel, w * 0.24, peak + 0.3, -d * 0.21, 0.47, 0.63, 0.47);
+  m.block(oak, 0, -0.12, z + a / 2, w + 0.62, 0.24, a + 0.12);
+  m.block(oak, 0, 2.64, z + a / 2, w + 0.64, 0.29, a + 0.44);
+  m.block(snow, 0, 2.82, z + a / 2, w + 0.69, 0.16, a + 0.48);
+  for (const i of [-1, 1]) {
+    m.block(oak, (w / 2) * i, h - 0.12, 0, 0.29, 0.24, d + 0.45);
+    for (const u of [-1, 1]) m.block(oak, (w / 2) * i, h / 2, u * z, 0.37, h, 0.37);
+    m.block(0x5c3624, (w / 2) * i, 1.27, z + a, 0.22, 2.54, 0.22);
+    m.block(paint, i * 0.68, h + 1, z + 0.11, 0.15, 2, 0.14);
+  }
+  if (m.level === 2) return;
+  for (let j = 1; j < bays; j++) m.block(oak, w * (j / bays - 0.5), 1.32, z + a, 0.17, 2.6, 0.17);
+  for (const [l, r] of [
+    [-w / 2, x - 0.86],
+    [x + 0.86, w / 2],
+  ]) {
+    m.block(oak, (l + r) / 2, 1, z + a, r - l, 0.11, 0.18);
+    m.block(snow, (l + r) / 2, 1.09, z + a, r - l, 0.08, 0.2);
+    const span = Math.ceil((r - l) / 0.23);
+    for (let k = 0; k <= span; k++) m.block(paint, l + ((r - l) * k) / span, 0.5, z + a, 0.08, 1, 0.09);
+  }
+  if (m.level) return;
+  for (let k = 0; k < Math.floor(h / 0.24); k++) {
+    for (const i of [-1, 1])
+      for (const j of [-1, 1])
+        m.block(
+          k % 2 ? 0x986246 : 0x67402b,
+          (i * w) / 2,
+          k * 0.24 + 0.12,
+          j * z,
+          k % 2 ? 0.67 : 0.31,
+          0.21,
+          k % 2 ? 0.31 : 0.67,
+        );
+  }
+  for (let f = 1; f < n; f++)
+    for (let j = 0; j < bays; j++) {
+      const u = ((j + 0.5) * w) / bays - w / 2;
+      m.block(snow, u, s * f + 0.76, z + 0.09, 1.65, 0.13, 0.21);
+      for (const i of [-1, 1]) m.block(paint, u + i * 0.86, s * f + s * 0.5 + 0.17, z + 0.08, 0.26, s - 1.37, 0.1);
+    }
 }

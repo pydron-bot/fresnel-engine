@@ -41,7 +41,7 @@ export function lot(world: WorldProjectDocument, r: Recipe): Triple {
 export function footing(world: WorldProjectDocument, house: SceneNode, r: Recipe, id: string) {
   const [cx, , cz] = house.position;
   const width = r.width + (r.kind === 'factory' ? 38 : 0);
-  const front = r.kind === 'fuel' ? 13 : r.kind === 'keys' || r.kind === 'motel' ? r.porch : 0;
+  const front = r.kind === 'fuel' ? 13 : r.kind === 'keys' || r.kind === 'motel' || r.kind === 'cabin' ? r.porch : 0;
   const depth = r.depth + front + (r.kind === 'factory' ? 4 : 0);
   const step = tileSize / segments;
   let hi = house.position[1],

@@ -22,6 +22,7 @@ export const places = {
   hotel: 'Small hotel',
   row: 'Row house',
   church: 'Church',
+  cabin: 'Mountain cabin',
   garage: 'Parking garage',
   stone: 'Stone tower',
   tower: 'Glass tower',
