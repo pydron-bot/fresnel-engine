@@ -125,15 +125,15 @@ export class TrafficLights {
       };
     }
 
-    // Shared lit vertex-color night material (safe across WebGPU & WebGL 2, zero black silhouettes!)
+    // Shared lit vertex-color night material (safe across WebGPU & WebGL 2, readable sculpted faces/grilles/doors in headlights!)
     const vCol = attribute('color', 'vec3');
     const bodyMat = new THREE.MeshBasicNodeMaterial({ vertexColors: true });
     const nW = normalize(normalWorld);
-    const moonDiff = max(dot(nW, nightState.moonDir), 0.12);
+    const moonDiff = max(dot(nW, nightState.moonDir), 0.16);
     const headHit = max(dot(normalize(positionLocal.negate()), nightState.lampFwd), 0.0);
-    const skyAmb = vec3(0.06, 0.08, 0.13).add(nightState.townGlow.mul(1.8));
-    bodyMat.colorNode = vCol.mul(skyAmb.add(vec3(0.45, 0.50, 0.58).mul(moonDiff)).add(vec3(1.8, 1.72, 1.55).mul(headHit.mul(0.85))))
-      .mul(clamp(uExposure.mul(3.4), 0.35, 1.6)) as never;
+    const skyAmb = vec3(0.08, 0.10, 0.16).add(nightState.townGlow.mul(2.1));
+    bodyMat.colorNode = vCol.mul(skyAmb.add(vec3(0.50, 0.56, 0.64).mul(moonDiff)).add(vec3(2.1, 2.0, 1.82).mul(headHit.mul(0.95))))
+      .mul(clamp(uExposure.mul(3.8), 0.42, 1.75)) as never;
 
     const maxNearPerType = phone ? 3 : 6;
     const maxFarPerType = phone ? 0 : 8;
@@ -255,6 +255,13 @@ export class TrafficLights {
       const fx = f.forward[0], fy = f.forward[1], fz = f.forward[2];
       const rvx = f.right[0], rvy = f.right[1], rvz = f.right[2];
       const sp = c.spec;
+      const lamps = getTrafficLampSpec(sp);
+
+      this.vFwd.set(fx, fy, fz).normalize();
+      this.vRight.set(rvx, rvy, rvz).normalize();
+      this.vUp.crossVectors(this.vRight, this.vFwd).normalize();
+      this.mBasis.makeBasis(this.vRight.clone().negate(), this.vUp, this.vFwd);
+      this.qCar.setFromRotationMatrix(this.mBasis);
 
       // Near sculpted multi-part vehicle body (< 130 m) & far LOD (130..360 m on desktop; skipped duplicate pool on Phone!).
       if (dist < (this.farBodyMeshes.length ? 360 : 190)) {
@@ -262,11 +269,6 @@ export class TrafficLights {
         const pool = useNear ? this.bodyMeshes[c.specIdx] : this.farBodyMeshes[c.specIdx];
         const cntArr = useNear ? counts : farCounts;
         if (cntArr[c.specIdx] < pool.instanceMatrix.count) {
-          this.vFwd.set(fx, fy, fz).normalize();
-          this.vRight.set(rvx, rvy, rvz).normalize();
-          this.vUp.crossVectors(this.vRight, this.vFwd).normalize();
-          this.mBasis.makeBasis(this.vRight.clone().negate(), this.vUp, this.vFwd);
-          this.qCar.setFromRotationMatrix(this.mBasis);
           this.tmpObj.position.set(rx, ry, rz);
           this.tmpObj.quaternion.copy(this.qCar);
           this.tmpObj.scale.set(1, 1, 1);
@@ -275,7 +277,6 @@ export class TrafficLights {
 
           // Upper/lower clearance & marker lamps for recognizable 50–600 m silhouettes!
           if (dist < 520) {
-            const lamps = getTrafficLampSpec(sp);
             const mkScale = Math.min(1.4, 0.24 + dist * 0.0014);
             for (const [mx, my, mz, isRed] of lamps.markers) {
               const target = isRed ? this.markerRedMesh : this.markerAmberMesh;
@@ -293,19 +294,23 @@ export class TrafficLights {
         }
       }
 
-      // Shadow box for cars ahead on our carriageway (`wb`)
+      // Shadow box for cars ahead on our carriageway (`wb`) sized strictly to `metadata.collisionBox`!
       if (c.way === 'wb' && c.s > playerS && dist < 90) {
-        aheadBoxes.push({ d: dist, cx: rx, cy: ry + sp.height * 0.5, cz: rz, hx: sp.width * 0.52, hy: sp.height * 0.5, hz: sp.length * 0.52 });
+        const [hx, hy, hz] = lamps.collisionBox.halfExtents;
+        const [cx, cy, cz] = lamps.collisionBox.center;
+        this.vWorld.set(cx, cy, cz).applyQuaternion(this.qCar);
+        aheadBoxes.push({ d: dist, cx: rx + this.vWorld.x, cy: ry + this.vWorld.y, cz: rz + this.vWorld.z, hx, hy, hz });
       }
 
-      // Police flashing strobe bar (tighter realistic LED glare halo, no giant peach ball!).
+      // Police flashing strobe bar positioned from `lamps.emergency`!
       if (sp.hasEmergencyBar && dist < 1200) {
         const sScale = Math.min(2.2, 0.36 + dist * 0.0018);
         const target = flashRed ? this.strobeRedMesh : this.strobeBlueMesh;
-        const sideOff = flashRed ? -0.28 : 0.28;
         const idx = flashRed ? sRedN : sBlueN;
+        const emPos = lamps.emergency.find((e) => e[3] === !flashRed) ?? lamps.emergency[0] ?? [flashRed ? -0.28 : 0.28, sp.height + 0.14, 0, !flashRed];
         if (idx < target.instanceMatrix.count) {
-          this.tmpObj.position.set(rx + rvx * sideOff, ry + sp.height + 0.14, rz + rvz * sideOff);
+          this.vWorld.set(emPos[0], emPos[1], emPos[2]).applyQuaternion(this.qCar);
+          this.tmpObj.position.set(rx + this.vWorld.x, ry + this.vWorld.y, rz + this.vWorld.z);
           this.tmpObj.quaternion.setFromRotationMatrix(this.mBasis.lookAt(this.tmpObj.position, camPos, this.vUp.set(0, 1, 0)));
           this.tmpObj.scale.set(sScale, sScale * 0.75, 1);
           this.tmpObj.updateMatrix();
@@ -320,38 +325,51 @@ export class TrafficLights {
         }
       }
 
-      // Headlamp billboards (`eb`) & red taillamp billboards (`wb`)
+      // Exact per-model headlamp billboards (`eb`) & red taillamp billboards (`wb`) from `lamps.headLamps / tailLamps`!
       const spriteScale = Math.min(2.6, 0.36 + dist * 0.0022);
-      const sides = sp.id === 'motorcycle' ? [0] : [-sp.width * 0.36, sp.width * 0.36];
       if (c.way === 'eb') {
-        const hx = rx + fx * (sp.length * 0.49), hy = ry + sp.headY, hz = rz + fz * (sp.length * 0.49);
-        for (const side of sides) {
-          if (headN >= this.headSpriteMesh.instanceMatrix.count) break;
-          this.tmpObj.position.set(hx + rvx * side, hy, hz + rvz * side);
-          this.tmpObj.quaternion.setFromRotationMatrix(this.mBasis.lookAt(this.tmpObj.position, camPos, this.vUp.set(0, 1, 0)));
-          this.tmpObj.scale.set(spriteScale, spriteScale * 0.72, 1);
-          this.tmpObj.updateMatrix();
-          this.headSpriteMesh.setMatrixAt(headN++, this.tmpObj.matrix);
+        let hxAvg = rx, hyAvg = ry + sp.headY, hzAvg = rz;
+        if (lamps.headLamps.length > 0) {
+          hxAvg = 0; hyAvg = 0; hzAvg = 0;
+          for (const [lx, ly, lz] of lamps.headLamps) {
+            if (headN >= this.headSpriteMesh.instanceMatrix.count) break;
+            this.vWorld.set(lx, ly, lz + 0.08).applyQuaternion(this.qCar);
+            const wx = rx + this.vWorld.x, wy = ry + this.vWorld.y, wz = rz + this.vWorld.z;
+            hxAvg += wx; hyAvg += wy; hzAvg += wz;
+            this.tmpObj.position.set(wx, wy, wz);
+            this.tmpObj.quaternion.setFromRotationMatrix(this.mBasis.lookAt(this.tmpObj.position, camPos, this.vUp.set(0, 1, 0)));
+            this.tmpObj.scale.set(spriteScale, spriteScale * 0.72, 1);
+            this.tmpObj.updateMatrix();
+            this.headSpriteMesh.setMatrixAt(headN++, this.tmpObj.matrix);
+          }
+          hxAvg /= lamps.headLamps.length; hyAvg /= lamps.headLamps.length; hzAvg /= lamps.headLamps.length;
         }
         if (dist < 180) {
-          nearLamps.push({ d: dist, x: hx, y: hy + 0.15, z: hz, cd: 1600, r: LED_TINT.x, g: LED_TINT.y, b: LED_TINT.z });
-          this.vWorld.set(hx, hy, hz).sub(this.invCarPos).applyQuaternion(this.invCarQ);
+          nearLamps.push({ d: dist, x: hxAvg, y: hyAvg + 0.15, z: hzAvg, cd: 1600, r: LED_TINT.x, g: LED_TINT.y, b: LED_TINT.z });
+          this.vWorld.set(hxAvg, hyAvg, hzAvg).sub(this.invCarPos).applyQuaternion(this.invCarQ);
           cabinCands.push({ d: dist, lx: this.vWorld.x, ly: this.vWorld.y, lz: this.vWorld.z, cd: 260, r: LED_TINT.x, g: LED_TINT.y, b: LED_TINT.z });
           const att = Math.exp(-dist * AIR) / Math.max(dist * dist, 16);
           veilSum += 950 * att;
         }
       } else {
-        const tx = rx - fx * (sp.length * 0.49), ty = ry + sp.tailY, tz = rz - fz * (sp.length * 0.49);
-        for (const side of sides) {
-          if (tailN >= this.tailSpriteMesh.instanceMatrix.count) break;
-          this.tmpObj.position.set(tx + rvx * side, ty, tz + rvz * side);
-          this.tmpObj.quaternion.setFromRotationMatrix(this.mBasis.lookAt(this.tmpObj.position, camPos, this.vUp.set(0, 1, 0)));
-          this.tmpObj.scale.set(spriteScale * 0.9, spriteScale * 0.55, 1);
-          this.tmpObj.updateMatrix();
-          this.tailSpriteMesh.setMatrixAt(tailN++, this.tmpObj.matrix);
+        let txAvg = rx, tyAvg = ry + sp.tailY, tzAvg = rz;
+        if (lamps.tailLamps.length > 0) {
+          txAvg = 0; tyAvg = 0; tzAvg = 0;
+          for (const [lx, ly, lz] of lamps.tailLamps) {
+            if (tailN >= this.tailSpriteMesh.instanceMatrix.count) break;
+            this.vWorld.set(lx, ly, lz - 0.08).applyQuaternion(this.qCar);
+            const wx = rx + this.vWorld.x, wy = ry + this.vWorld.y, wz = rz + this.vWorld.z;
+            txAvg += wx; tyAvg += wy; tzAvg += wz;
+            this.tmpObj.position.set(wx, wy, wz);
+            this.tmpObj.quaternion.setFromRotationMatrix(this.mBasis.lookAt(this.tmpObj.position, camPos, this.vUp.set(0, 1, 0)));
+            this.tmpObj.scale.set(spriteScale * 0.9, spriteScale * 0.55, 1);
+            this.tmpObj.updateMatrix();
+            this.tailSpriteMesh.setMatrixAt(tailN++, this.tmpObj.matrix);
+          }
+          txAvg /= lamps.tailLamps.length; tyAvg /= lamps.tailLamps.length; tzAvg /= lamps.tailLamps.length;
         }
         if (dist < 110) {
-          nearLamps.push({ d: dist, x: tx, y: ty, z: tz, cd: 110, r: RED_TINT.x, g: RED_TINT.y, b: RED_TINT.z });
+          nearLamps.push({ d: dist, x: txAvg, y: tyAvg, z: tzAvg, cd: 110, r: RED_TINT.x, g: RED_TINT.y, b: RED_TINT.z });
         }
       }
       void rvy;
