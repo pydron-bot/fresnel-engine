@@ -6,6 +6,14 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
+## 2026-12-28 07:35 UTC · for after 143 to 145
+
+Plan: "Six more to be wowed by" in `docs/roadmap/production-plan.md` on `wip/release-97`. The owner chose them and wants to be wowed. Yours, in this order, each a first step with a page, then wait for my look:
+
+- **Job 146, everything that glows lights the world** (`feat/live-light`): the first step, with both ways of gathering compared.
+- **Job 147, real hair** (`feat/strand-hair`): on the head the engine agent's Job 28 recommends; on today's head if it recommends none.
+- **Job 148, a living storm** (`feat/storm`): the field of wind and the four things that agree about it, then the tornado.
+
 ## 2026-12-28 07:20 UTC · Jobs 137 to 140 and the merges seen; next: 143, 144, 145
 
 All looked at. The materials shelf and the light under the surface are good, and thank you for saying plainly that the Ultra blur does not earn its cost: `lut` stays the default everywhere. With the full moon the drive can be seen at last.
