@@ -681,6 +681,10 @@ function stepFrame(dt: number): void {
   }),
 };
 
+(globalThis as { __fresnel?: unknown }).__fresnel = {
+  stats: () => ({ frames, backend: pipeline.backendName, tier, draws: pipeline.stats.draws, triangles: pipeline.stats.triangles }),
+};
+
 loop = new EngineLoop({
   fixedStep: 1 / 60,
   onFixedUpdate: () => {},

@@ -2,7 +2,7 @@
 /**
  * Headless smoke test for every demo page (run after `npm run build:demo`).
  *
- *   node scripts/smoke.mjs [--backend=webgpu|webgl|both] [--seconds=10] [--shots=DIR] [--only=curbside] [--shard=1/2] [--viewport=640x360] [--port=4199]
+ *   node scripts/smoke.mjs [--backend=webgpu|webgl|both] [--seconds=10] [--shots=DIR] [--only=curbside] [--shard=1/2] [--viewport=640x360] [--phone] [--port=4199]
  *
  * Serves dist-demo/ with `vite preview`, opens each page in Chromium (WebGPU via SwiftShader when no
  * hardware adapter exists), drives a short scripted input sequence, and fails on any console error,
@@ -212,6 +212,35 @@ async function ropesSmoke(page, _vp, errors) {
   const cast = await after('cast', 12);
   if (cast.awake > 8) errors.push(`${cast.awake} of ${cast.ropes} ropes awake`);
   if (!(cast.free < 1.02)) errors.push(`the line cast off is stretched: ${cast.free}`);
+}
+
+async function materialsSmoke(page, _vp, errors) {
+  const result = await page.evaluate(() => {
+    const shelf = window.matLab;
+    const start = shelf.getStats().layers;
+    shelf.setLayers({ wear: 0.6, dust: 0.2, wetness: 0.7 });
+    shelf.renderOnce();
+    const { layers, calls, triangles } = shelf.getStats();
+    shelf.setLayers(start);
+    return { recipes: new Set(shelf.recipes.map((r) => r.id)).size, layers, calls, triangles };
+  });
+  const { layers, recipes, calls, triangles } = result;
+  if (recipes < 44 || layers.wear !== 0.6 || layers.dust !== 0.2 || layers.wetness !== 0.7 || !calls || !triangles)
+    errors.push('Material layers: ' + JSON.stringify(result));
+}
+
+async function subsurfaceSmoke(page, _vp, errors) {
+  const results = await page.evaluate(() => {
+    const lab = window.sssLab;
+    return [undefined, 'off', 'wrap', 'lut'].map((mode) => {
+      if (mode) lab.setMode(mode);
+      lab.renderOnce();
+      return lab.getStats();
+    });
+  });
+  if (results.map((s) => s.mode).join() !== 'lut,off,wrap,lut' ||
+      results.some((s) => s.usePostBlur || s.burleyEnabled || !s.draws || !s.triangles))
+    errors.push('Subsurface modes: ' + JSON.stringify(results));
 }
 
 /** Cloth: all are drawn, the truck drives with its tarpaulin, a finger takes hold of the flag, and in still air everything goes to sleep. */
@@ -469,6 +498,8 @@ const PAGES = [
   // Baked light in its garage and room, on and off, at three hours and in a blackout.
   { name: 'feature-baked-light', path: 'features/baked-light/index.html', query: 'tier=phone', keys: [], vulkan: true, waitFrames: 2, after: bakedLightSmoke },
   // The meadow: the grass off and on again, then through all its cameras.
+  { name: 'feature-materials', path: 'features/materials/index.html', keys: [], click: false, vulkan: true, waitFrames: 2, after: materialsSmoke },
+  { name: 'feature-subsurface', path: 'features/subsurface/index.html', keys: [], click: false, vulkan: true, waitFrames: 2, after: subsurfaceSmoke },
   { name: 'feature-grass', path: 'features/grass/index.html', query: 'tier=phone', keys: ['KeyG', 'KeyG'], vulkan: true, waitFrames: 2, after: grassSmoke },
   { name: 'feature-terrain', path: 'features/terrain/index.html', keys: ['Digit3', 'KeyF', 'KeyV', 'Digit2'], vulkan: true, waitFrames: 2 },
   // Shadows & GI: the before/after wipe on and off, then GI flipped off (a post-chain rebuild).
@@ -553,7 +584,10 @@ for (const backend of backends) {
   for (const pg of PAGES) {
     const b = await launch(pg.vulkan ? 'vulkan' : 'swiftshader');
     const vp = viewportOverride ?? (pg.vulkan ? { width: 960, height: 540 } : { width: 1280, height: 720 });
-    const ctx = await b.newContext({ viewport: vp });
+    const ctx = await b.newContext({
+      viewport: vp,
+      ...(args.phone === 'true' && { hasTouch: true, isMobile: true, deviceScaleFactor: 1 }),
+    });
     const page = await ctx.newPage();
     const errors = [];
     page.on('pageerror', (e) => errors.push(`pageerror: ${e.message.split('\n')[0]}`));
