@@ -62,8 +62,9 @@ export function readPages(site = readSite(), read = (path) => readFileSync(path,
     const example = exampleOf(site, id);
     const { title, text, cost, picture: file, alt } = example;
     const { src, width, height } = picture(file);
+    const scene = example.feature || ['starter','frame-lab','courtyard','from-three'].includes(id) || id.startsWith('night-round');
     return (
-      `<a class="card" href="${escape(addressOf(example))}"><img src="${src}" alt="${escape(alt)}" width="${width}" height="${height}" loading="lazy" decoding="async">` +
+      `<a class="card"${scene ? ' data-scene' : ''} href="${escape(addressOf(example))}"><img src="${src}" alt="${escape(alt)}" width="${width}" height="${height}" loading="lazy" decoding="async">` +
       `<span><b>${escape(title)}</b><span>${escape(text)}</span>${cost ? `<small>${escape(cost)}</small>` : ''}<i>Open live</i></span></a>\n`
     );
   };
