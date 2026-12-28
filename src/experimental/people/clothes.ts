@@ -20,7 +20,7 @@ export type HungPiece =
   | { kind: 'scarf'; length?: number; width?: number; over?: number; weight?: number; stiff?: number };
 
 /** The joint each part turns about. */
-const JOINT: Readonly<Record<number, string>> = { [B.PELVIS]: 'root', [B.SPINE]: 'c_spine1', [B.CHEST]: 'c_spine3', [B.THIGH_L]: 'l_upleg', [B.THIGH_R]: 'r_upleg', [B.SHIN_L]: 'l_lowleg', [B.SHIN_R]: 'r_lowleg' };
+const JOINT: Readonly<Record<number, string>> = { [B.PELVIS]: 'root', [B.SPINE]: 'c_spine1', [B.CHEST]: 'c_spine3', [B.THIGH_L]: 'l_upleg', [B.THIGH_R]: 'r_upleg', [B.SHIN_L]: 'l_lowleg', [B.SHIN_R]: 'r_lowleg', [B.HAND_L]: 'l_wrist', [B.HAND_R]: 'r_wrist' };
 /** How far cloth keeps from a post by itself. */
 const KEEPS = 0.018;
 
@@ -63,6 +63,8 @@ export class HungClothes {
         post(part, p, q, this.thick(part, p, q, calf ? 0.95 : 0.85));
       }
     }
+    // The hands push cloth aside.
+    for (const hand of [B.HAND_L, B.HAND_R]) { const { at } = this.parts.get(hand)!; post(hand, at, at.clone().setY(at.y - 0.11), 0.03 - this.clearance); }
     this.follow();
   }
 
@@ -134,8 +136,8 @@ export class HungClothes {
   /** The arm that hangs straight down, against how wide the cloth stands off at the height of its hand. */
   private makeWay(top: number, hem: number, long: number, y0: number): void {
     const [shoulder, elbow, wrist] = this.marks.arm[0], arm = shoulder.distanceTo(elbow) + elbow.distanceTo(wrist), at = Math.min(1, Math.max(0, (y0 - (shoulder.y - arm - 0.08)) / long));
-    // (Cloth hangs in folds: it stands off about half of what its width would allow.)
-    const s = this.slice(y0 - at * long, 0.03), half = Math.max(s.wide + 0.02, (top + (hem - top) * at * 0.55) / (2 * Math.PI)), need = half + 0.045 - Math.abs(shoulder.x);
+    // (Cloth hangs in folds: it stands off about a third of what its width would allow, and the hand, which lies against it, pushes the rest aside.)
+    const s = this.slice(y0 - at * long, 0.03), half = Math.max(s.wide + 0.02, (top + (hem - top) * at * 0.3) / (2 * Math.PI)), need = half - 0.015 - Math.abs(shoulder.x);
     this.armsOut = Math.max(this.armsOut, Math.min(0.42, Math.asin(Math.min(0.9, Math.max(0, need / (arm + 0.05))))));
   }
 
