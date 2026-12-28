@@ -2,6 +2,21 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-28 — Job 127 complete: full physically-based night lighting (`feat/night-drive`)
+
+- **Added across `light/nightShader.ts`, `light/cabinLighting.ts`, `light/trafficLights.ts`, `main.ts`:**
+  - Analytical ray-traced vehicle shadow boxes (`SHADOW_BOXES = 4`, zero extra shadow pass).
+  - Live `TRAFFIC_LIGHTS = 12` nearby vehicle & sodium exit lamps + **110 vehicles on desktop (`64` on phone)** rendered out to `2.2 km` as radial glare halos (`AdditiveBlending`, atmospheric extinction, red receding taillights + bright oncoming LEDs).
+  - `throughGlass` cabin lighting (`CABIN_LAMPS = 4`) sweeping oncoming headlights & warm exit sodium poles across dashboard, wheel, and interior trim + cool cluster bounce.
+  - Analytical eye adaptation (`exposureFor(adaptation(...))`) driven by beams, nearby town exit glow, and oncoming headlamp `veil`.
+  - Rain wetness toggle (`R` key / `?rain=1`): darkened wet asphalt, stretched specular red/white lamp streaks, silky falling rain streaks (`0.006` width, `0.16` opacity).
+  - Subtle screen-space hash dithering preventing 8-bit sky/fog banding.
+- **Verified on Quadro P1000 (`0` errors on WebGPU & WebGL 2):**
+  - **High `1920×1080` WebGPU:** `111` active vehicles, **`108–111` draws**, **`81k–85k` tris**, `0.00 ms` steady-state stream.
+  - **Phone `390×844` WebGPU (rain):** `65` active vehicles, **`80` draws** (`≤ 165`), **`34,785` tris** (`≤ 310,000`).
+  - **WebGL 2 High (rain):** `111` active vehicles, `111` draws, `85,051` tris, identical visual parity.
+- **Next:** **Job 128** — sculpted 2020s sedan **exterior + full interior first** (working gauges, center infotainment screen, stitched seats, doors, A/B/C pillars, headliner, live mirrors, hands on the steering wheel — pushing inside & outside pictures immediately!).
+
 ## 2026-12-28 — Job 126 complete: first 10 miles (Exit 247 → 239) highway details, Ozark forest & MUTCD signs (`feat/night-drive`)
 
 - **Real corridor details added (`world/roadWorker.ts`, `world/roadsideInstancer.ts`, `signs/highwaySigns.ts`, `light/nightShader.ts`):**
