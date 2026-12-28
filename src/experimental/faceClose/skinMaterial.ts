@@ -15,9 +15,10 @@ import * as THREE from 'three/webgpu';
 import {
   abs, attribute, cameraPosition, clamp, cross, dot, exp, float, fwidth, length, log, max, min, mix,
   mx_noise_float, normalView, normalWorld, normalize, positionView, positionWorld, pow, select,
-  sign, smoothstep, texture, uniform, varying, vec2, vec3, vec4,
+  sign, sin, smoothstep, texture, uniform, varying, vec2, vec3, vec4,
 } from 'three/tsl';
 import { FACE_AT, FACE_PART } from '../../assets/humanoid/face';
+import { DETAIL_MAP_SPEC } from './skinDetail';
 import { SKIN_LUT_SPEC, SKIN_TONE_PRESETS, bakeBurleySssLut, bakeSkinLut, type SkinToneId } from './skinLut';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -27,6 +28,7 @@ export interface SkinResources {
   readonly lutTex: THREE.DataTexture;
   readonly sssLutTex: THREE.DataTexture;
   readonly cellTex: THREE.DataTexture;
+  readonly neutralDetailTex: THREE.DataTexture;
   dispose(): void;
 }
 
@@ -148,15 +150,20 @@ export function getSharedSkinResources(): SkinResources {
   sssLutTex.needsUpdate = true;
 
   const cellTex = bakeCellularSkinTile(256);
+  const neutralDetailTex = new THREE.DataTexture(new Uint8Array([128, 128, 128, 128]), 1, 1, THREE.RGBAFormat);
+  neutralDetailTex.colorSpace = THREE.NoColorSpace;
+  neutralDetailTex.needsUpdate = true;
 
   cachedResources = {
     lutTex,
     sssLutTex,
     cellTex,
+    neutralDetailTex,
     dispose() {
       lutTex.dispose();
       sssLutTex.dispose();
       cellTex.dispose();
+      neutralDetailTex.dispose();
       cachedResources = null;
     },
   };
@@ -189,6 +196,11 @@ export interface CloseSkinMaterialHandle {
   setLight(dir: THREE.Vector3, color: THREE.ColorRepresentation): void;
   setReliefStrength(v: number): void;
   setOilStrength(v: number): void;
+  setAge(age: number): void;
+  setFreckles(v: number): void;
+  setStubble(v: number): void;
+  setDetailEnabled(on: boolean): void;
+  setExpressionWrinkles(smile: number, browRaise: number): void;
   dispose(): void;
 }
 
@@ -200,6 +212,16 @@ export interface CloseSkinMaterialOptions {
   readonly lightDir?: THREE.Vector3;
   readonly lightColor?: THREE.ColorRepresentation;
   readonly topColor?: THREE.ColorRepresentation;
+  /** Per-head baked RGBA8 skin detail texture (`skinDetail.ts`, 1024 High / 512 Phone). */
+  readonly detailTex?: THREE.Texture;
+  /** Age in years (`20..75`, default `28`). */
+  readonly age?: number;
+  /** Freckles strength (`0..1`, default `0.35`). */
+  readonly freckles?: number;
+  /** Male stubble shading (`0..1`, default `0`). */
+  readonly stubble?: number;
+  /** Toggle all Job 187 detail map/fuzz/stubble/handover features (`true` default). */
+  readonly detailOn?: boolean;
   /** Optional smooth alpha cut below eye midpoint (mm) to tuck the head cleanly into a full body's neck. */
   readonly neckCutMm?: number;
   /** Optional cylindrical neck clip radius in X (mm) used when `neckCutMm` is set to strip MHR shoulder wings. */
@@ -224,7 +246,14 @@ export function createCloseSkinMaterials(opts: CloseSkinMaterialOptions = {}): C
   const uLightColor: N = uniform(new THREE.Color(opts.lightColor ?? 0xfff5e8));
   const uReliefAmp = uniform(1.0);
   const uOilAmp = uniform(1.0);
+  const uAge = uniform(Math.max(20, Math.min(75, opts.age ?? 28)));
+  const uFreckles = uniform(Math.max(0, Math.min(1, opts.freckles ?? 0.35)));
+  const uStubble = uniform(Math.max(0, Math.min(1, opts.stubble ?? 0)));
+  const uDetailOn = uniform(opts.detailOn === false ? 0.0 : 1.0);
+  const uExprSmile = uniform(0.0);
+  const uExprBrowRaise = uniform(0.0);
   const uTopColor = uniform(new THREE.Color(opts.topColor ?? 0xd9d2c3));
+  const detailTex = opts.detailTex ?? res.neutralDetailTex;
 
   const atMm: N = varying(attribute('aAtMm', 'vec2'));
   const localMm: N = varying(attribute('aLocalMm', 'vec3'));
@@ -272,7 +301,29 @@ export function createCloseSkinMaterials(opts: CloseSkinMaterialOptions = {}): C
     ? clamp(mhrLipGeo.mul(0.78).add(regionAttr.x.mul(0.45).mul(mhrLipGeo)), 0.0, 1.0)
     : procLipMask;
 
-  // Subtle regional chromophore maps (cheeks, nose, ears, eyelids, faint organic skin mottle).
+  // Single combined RGBA8 detail map read (+1 texture read total on Phone, <= 2 budget!).
+  const dAng = localMm.x.atan(localMm.z.sub(DETAIL_MAP_SPEC.zPivotMm));
+  const dU = dAng.div(Math.PI * 2).add(0.5);
+  const dV = clamp(localMm.y.sub(DETAIL_MAP_SPEC.yMinMm).div(DETAIL_MAP_SPEC.yMaxMm - DETAIL_MAP_SPEC.yMinMm), 0.002, 0.998);
+  const detailTap = texture(detailTex, vec2(dU, dV));
+  const dynLine = detailTap.r.sub(0.5).mul(2.0);
+  const redShift = detailTap.g.sub(0.5).mul(2.0);
+  const melSpot = detailTap.b.sub(0.5).mul(2.0);
+  const staticRelief = detailTap.a.sub(0.5).mul(2.0);
+
+  const ageT = clamp(uAge.sub(20.0).div(55.0), 0.0, 1.0);
+  const isForeheadZone = smoothstep(14.0, 26.0, ay);
+  const isSmileZone = smoothstep(-90.0, -70.0, ay).mul(float(1.0).sub(smoothstep(10.0, 22.0, ay)));
+  const isNeckZone = float(1.0).sub(smoothstep(-115.0, -98.0, ay));
+  const lineWeight = float(0.12)
+    .add(ageT.mul(1.52))
+    .add(uExprBrowRaise.mul(isForeheadZone).mul(1.05))
+    .add(uExprSmile.mul(isSmileZone).mul(1.05))
+    .add(ageT.mul(isNeckZone).mul(0.36));
+  const activeDynH = dynLine.mul(lineWeight).mul(uDetailOn);
+  const activeStaticH = staticRelief.mul(uDetailOn);
+
+  // Subtle regional chromophore maps (cheeks, nose, ears, eyelids, freckles, veins, age mottling).
   const mottle: N = mx_noise_float(localMm.mul(0.075)).mul(0.55).add(mx_noise_float(localMm.mul(0.24)).mul(0.45));
   const cheekFlush = bell(u.sub(isMhr ? 39 : 36), ay.add(isMhr ? 28 : 16), 19, 14).mul(0.68);
   const noseFlush = isMhr
@@ -284,20 +335,27 @@ export function createCloseSkinMaterials(opts: CloseSkinMaterialOptions = {}): C
   const foreheadPale = bell(u, ay.sub(isMhr ? 56 : 66), 36, 22).mul(isFront);
   const lidTint = bell(u.sub(32), ay.sub(isMhr ? 2 : 16), 15, 7.0).mul(isFront);
 
+  // Distinct dark beauty moles stay subtly present even when freckles slider is low.
+  const isMole = smoothstep(0.62, 0.86, melSpot);
+  const freckleAmp = max(uFreckles.mul(1.32).add(ageT.mul(0.42)), isMole.mul(0.85)).mul(uDetailOn);
+  const detailRed = redShift.mul(float(0.42).add(ageT.mul(0.38))).mul(uDetailOn);
+  const detailMel = melSpot.mul(freckleAmp).mul(0.62).mul(float(1.0).sub(lipMask));
+  const veinMask = max(redShift.negate(), float(0.0)).mul(uDetailOn);
+
   const regionalBloodBoost = cheekFlush.add(noseFlush).add(chinFlush).add(browWarm).add(earK.mul(0.78)).add(rimK.mul(1.2)).sub(foreheadPale.mul(0.14));
   const localBlood = mix(
-    uBlood.mul(float(1.0).add(regionalBloodBoost.mul(0.65)).add(mottle.mul(0.13))).clamp(0.002, 0.145),
+    uBlood.mul(float(1.0).add(regionalBloodBoost.mul(0.65)).add(mottle.mul(0.13)).add(detailRed)).clamp(0.002, 0.145),
     uLipBlood,
     lipMask.mul(0.86),
   );
   const localMel = mix(
-    uMel.mul(float(1.0).add(mottle.mul(0.14)).add(lidTint.mul(0.16)).sub(foreheadPale.mul(0.05))).clamp(0.005, 0.148),
+    uMel.mul(float(1.0).add(mottle.mul(0.14)).add(lidTint.mul(0.16)).add(detailMel).sub(foreheadPale.mul(0.05))).clamp(0.005, 0.148),
     uMel.mul(uLipMelScale),
     lipMask.mul(0.82),
   );
   const localOxy = clamp(
-    uOxy.add(cheekFlush.mul(0.08)).add(noseFlush.mul(0.05)).sub(underEyeCool.mul(0.15)).add(lipMask.mul(0.08)),
-    0.34,
+    uOxy.add(cheekFlush.mul(0.08)).add(noseFlush.mul(0.05)).sub(underEyeCool.mul(0.15)).sub(veinMask.mul(0.26)).add(lipMask.mul(0.08)),
+    0.26,
     0.94,
   );
 
@@ -375,45 +433,73 @@ export function createCloseSkinMaterials(opts: CloseSkinMaterialOptions = {}): C
 
   const poreZone = isMhr
     ? clamp(
-      bell(u, ay.add(37), 15, 12).mul(0.95)
-        .add(bell(u.sub(26), ay.add(20), 19, 14).mul(0.68))
-        .add(bell(u, ay.add(92), 16, 10).mul(0.34))
-        .add(bell(u, ay.sub(48), 28, 16).mul(0.28))
+      bell(u, ay.add(37), 14, 11).mul(1.0)
+        .add(bell(u.sub(25), ay.add(22), 16, 12).mul(0.65))
+        .add(bell(u, ay.add(92), 15, 9).mul(0.30))
+        .add(bell(u, ay.sub(48), 24, 14).mul(0.24))
         .mul(isFront)
         .mul(float(1.0).sub(lipMask)),
-      0.08,
+      0.015,
       1.0,
     )
     : clamp(
       bell(u, ay.add(25), 14, 11).mul(0.95)
-        .add(bell(u.sub(24), ay.add(10), 17, 13).mul(0.68))
-        .add(bell(u, ay.add(85), 15, 9).mul(0.32))
-        .add(bell(u, ay.sub(58), 28, 16).mul(0.26))
+        .add(bell(u.sub(24), ay.add(10), 17, 13).mul(0.62))
+        .add(bell(u, ay.add(85), 15, 9).mul(0.28))
+        .add(bell(u, ay.sub(58), 26, 14).mul(0.22))
         .mul(isFront)
         .mul(float(1.0).sub(lipMask)),
-      0.08,
+      0.015,
       1.0,
     );
   const mmFootprint = fwidth(localMm.x).add(fwidth(localMm.y)).add(fwidth(localMm.z));
-  const detailFade = float(1.0).sub(smoothstep(0.45, 2.2, mmFootprint));
+  // Keep pores legible closer & wider, then HAND OVER unresolved variance into roughness (zero wax!).
+  const detailFade = float(1.0).sub(smoothstep(0.65, 3.0, mmFootprint));
+  const poreUnresolved = float(1.0).sub(detailFade);
 
-  const lipGrooves: N = mx_noise_float(vec3(ax.mul(1.8), ay.mul(0.24), 4.0)).mul(lipMask).mul(0.5);
+  // Male stubble mask (shading only, zero strands, zero 1 m aliasing moire!).
+  const mustache = bell(u, ay.add(52), 19, 6.5).mul(float(1.0).sub(lipMask));
+  const chinBeard = bell(u, ay.add(91), 24, 15).mul(float(1.0).sub(lipMask));
+  const jawBeard = smoothstep(14.0, 28.0, u)
+    .mul(float(1.0).sub(smoothstep(60.0, 74.0, u)))
+    .mul(smoothstep(-122.0, -96.0, ay))
+    .mul(float(1.0).sub(smoothstep(-38.0, -18.0, ay)));
+  const stubbleNeckFade = smoothstep(-132.0, -108.0, ay);
+  const stubbleZone = clamp(mustache.add(chinBeard).add(jawBeard.mul(0.92)), 0.0, 1.0)
+    .mul(stubbleNeckFade).mul(isFront).mul(uStubble).mul(uDetailOn);
+  // High-frequency organic follicle stipple fades cleanly into even shadow pigment beyond 0.45 mm/px!
+  const stubbleDetailFade = float(1.0).sub(smoothstep(0.32, 0.95, mmFootprint));
+  const stubbleDot = sin(localMm.x.mul(7.3).add(staticRelief.mul(6.8)).add(cellMix.r.mul(4.2)))
+    .mul(sin(localMm.y.mul(6.7).sub(staticRelief.mul(5.9)).add(cellMix.g.mul(3.5))))
+    .mul(0.5).add(0.5);
+  const stubbleFollicle = mix(float(0.38), smoothstep(0.28, 0.86, stubbleDot), stubbleDetailFade).mul(stubbleZone);
+
   const porePit: N = cellMix.g.mul(poreZone).mul(detailFade).toVar();
-  const cellDome: N = cellMix.r.sub(0.5).mul(0.55).mul(detailFade);
-  const cellHeight: N = cellDome.sub(porePit.mul(1.1)).add(lipGrooves.mul(detailFade)).mul(uReliefAmp).toVar();
+  const cellDome: N = cellMix.r.sub(0.5).mul(0.24).mul(detailFade);
+  // Detail map supplies wrinkles, under-eye bags/hollows, Langer cheek crosshatch, and vertical lip lines!
+  const cellHeight: N = cellDome
+    .sub(porePit.mul(0.88))
+    .add(activeDynH.mul(2.35))
+    .add(activeStaticH.mul(0.28))
+    .add(stubbleFollicle.mul(stubbleDetailFade).mul(0.24))
+    .mul(uReliefAmp).toVar();
   const cellPeak: N = cellMix.b;
 
-  // Spectral Kubelka-Munk color lookup + natural warm lip tint + subtle pore darkening + warm hairline penumbra.
+  // Spectral Kubelka-Munk color lookup + natural warm lip tint + wrinkle crease AO + cool vein shift + stubble!
   const kmSkinRaw = sampleKmLutTsl(res.lutTex, localMel, localBlood, localOxy);
   const kmSkin = mix(kmSkinRaw, kmSkinRaw.mul(vec3(0.96, 0.70, 0.66)), lipMask.mul(0.68));
   const penumbraTint = mix(vec3(1.0), vec3(1.04, 0.86, 0.78), hairFaceShade.mul(1.6));
-  const skinBase = kmSkin.mul(penumbraTint).mul(float(1.0).sub(porePit.mul(0.14))).mul(baseAO);
+  const lineAO = clamp(activeDynH.negate().mul(0.24), 0.0, 0.36);
+  const veinTint = mix(vec3(1.0), vec3(0.82, 0.88, 0.96), clamp(veinMask.mul(0.80), 0.0, 0.42));
+  const stubbleCol = kmSkin.mul(vec3(0.46, 0.44, 0.42)).add(vec3(0.015, 0.014, 0.014));
+  const preStubble = kmSkin.mul(penumbraTint).mul(veinTint).mul(float(1.0).sub(porePit.mul(0.18)).sub(lineAO)).mul(baseAO);
+  const skinBase = mix(preStubble, stubbleCol, clamp(stubbleZone.mul(0.18).add(stubbleFollicle.mul(0.46)), 0.0, 0.68));
 
   const teethCol = vec3(0.76, 0.72, 0.64).mul(partAttr.y.clamp(0.4, 1.0));
   const mouthCol = vec3(0.16, 0.025, 0.028).mul(partAttr.y.clamp(0.2, 1.0));
   const albedo = select(teethK.greaterThan(0.5), teethCol, select(mouthK.greaterThan(0.5), mouthCol, skinBase));
 
-  // Subtle forehead/nose/cheekbone sebum oil modulation (never waxy plastic!).
+  // Forehead/nose/cheekbone sebum oil modulation + pore-to-roughness handover (breaks 1 m highlights!).
   const oilZone = isMhr
     ? clamp(
       bell(u, ay.sub(48), 26, 15).mul(0.62)
@@ -436,16 +522,27 @@ export function createCloseSkinMaterials(opts: CloseSkinMaterialOptions = {}): C
       1.0,
     );
 
+  // Unresolved pores + macro relief + crease depth + stubble feed GGX roughness directly!
+  const handoverRough = poreUnresolved.mul(poreZone.mul(0.22).add(0.06)).mul(uDetailOn);
+  const macroRoughBreak = activeStaticH.mul(0.16).add(redShift.mul(0.08).mul(uDetailOn));
   const skinRough = clamp(
-    float(0.62).sub(oilZone.mul(0.18)).sub(lipMask.mul(0.18)).sub(cellPeak.mul(detailFade).mul(0.04)).add(porePit.mul(0.12)),
-    0.34,
-    0.76,
+    float(0.56)
+      .sub(oilZone.mul(0.22))
+      .sub(lipMask.mul(0.18))
+      .sub(cellPeak.mul(detailFade).mul(0.05))
+      .add(porePit.mul(0.14))
+      .add(handoverRough)
+      .add(macroRoughBreak)
+      .add(lineAO.mul(0.42))
+      .add(stubbleZone.mul(0.16)),
+    0.28,
+    0.86,
   );
   const roughness = select(teethK.greaterThan(0.5), float(0.28), select(mouthK.greaterThan(0.5), float(0.68), skinRough));
-  const clearcoat = clamp(oilZone.mul(0.14).add(lipMask.mul(0.13)).mul(isSkinAny), 0.0, 0.28);
-  const clearcoatRough = clamp(mix(0.44, 0.34, lipMask).sub(oilZone.mul(0.06)), 0.24, 0.52);
+  const clearcoat = clamp(oilZone.mul(0.20).add(lipMask.mul(0.14)).mul(float(1.0).sub(poreUnresolved.mul(0.32))).mul(isSkinAny), 0.0, 0.32);
+  const clearcoatRough = clamp(mix(0.40, 0.32, lipMask).sub(oilZone.mul(0.08)).add(handoverRough.mul(0.45)), 0.22, 0.62);
 
-  // Screen-space derivative normal perturbation (gentle, velvety — never burlap!).
+  // Screen-space derivative normal perturbation recalibrated for velvety real side-lit skin & crisp folds!
   const dx: N = positionView.dFdx();
   const dy: N = positionView.dFdy();
   const r1 = cross(dy, normalView);
@@ -453,9 +550,9 @@ export function createCloseSkinMaterials(opts: CloseSkinMaterialOptions = {}): C
   const det = dot(dx, r1).toVar();
   const slope = r1.mul(cellHeight.dFdx()).add(r2.mul(cellHeight.dFdy())).mul(sign(det));
   const most = abs(det).add(1e-10);
-  const rawTilt = slope.div(most).mul(0.00024).mul(isSkinAny);
+  const rawTilt = slope.div(most).mul(mix(float(0.00024), float(0.00038), uDetailOn)).mul(isSkinAny);
   const tiltLen = length(rawTilt);
-  const clampedTilt = rawTilt.div(max(tiltLen, float(1.0))).mul(min(tiltLen, float(0.35)));
+  const clampedTilt = rawTilt.div(max(tiltLen, float(1.0))).mul(min(tiltLen, float(0.40)));
   const bumpedNormal = normalize(normalView.sub(clampedTilt));
 
   // Subsurface scattering: pre-integrated Burley curvature LUT + subtle backlit thin-slab glow.
@@ -474,9 +571,20 @@ export function createCloseSkinMaterials(opts: CloseSkinMaterialOptions = {}): C
   const graze = pow(max(float(1.0).sub(ndv), float(0.0001)), 2.5);
   const wrapBack = smoothstep(-0.35, 0.85, ndl.negate());
   const transSss = mfpW.mul(pow(max(thinness, float(0.06)), 2.2)).mul(backDot.mul(1.15).add(graze.mul(0.14).mul(wrapBack))).mul(0.62);
-  // Very subtle peach-fuzz grazing lift along cheek/jaw silhouettes.
-  const fuzz = pow(max(float(1.0).sub(ndv), float(0.0001)), 4.8).mul(0.024).mul(isSkinAny).mul(kmSkin.add(vec3(0.04)));
-  const sssEmissive = clamp(uLightColor.mul(wrapSss.add(transSss)).mul(isSkinAny).add(fuzz), vec3(0.0), vec3(0.45));
+
+  // Vellus peach-fuzz down on cheeks & jawline — visible ONLY against the light!
+  const vellusZone = smoothstep(20.0, 38.0, u)
+    .mul(smoothstep(-104.0, -78.0, ay))
+    .mul(float(1.0).sub(smoothstep(10.0, 26.0, ay)))
+    .mul(isFront).mul(isSkinAny).mul(float(1.0).sub(lipMask))
+    .mul(float(1.0).sub(stubbleZone.mul(0.85)))
+    .mul(float(0.65).add(abs(staticRelief).mul(0.35)))
+    .mul(uDetailOn);
+  const backlitRim = pow(max(float(1.0).sub(ndv), float(0.0001)), 3.0)
+    .mul(pow(max(dot(V, L.negate()), float(0.0001)), 1.6))
+    .mul(smoothstep(-0.18, 0.68, ndl.negate()));
+  const fuzz = backlitRim.mul(vellusZone).mul(0.24).mul(uLightColor.mul(0.85).add(vec3(0.15)));
+  const sssEmissive = clamp(uLightColor.mul(wrapSss.add(transSss)).mul(isSkinAny).add(fuzz), vec3(0.0), vec3(0.55));
 
   // Smooth curved bust fade edge (eliminates jagged raw triangle teeth on MHR bust bottom/shoulders).
   const bustCut = float(-218.0).add(pow(abs(localMm.x).div(220.0), float(2.0)).mul(48.0)).add(localMm.z.mul(-0.08));
@@ -489,7 +597,7 @@ export function createCloseSkinMaterials(opts: CloseSkinMaterialOptions = {}): C
       // Keep the entire head/jaw/chin and solid neck column down into the shirt collar,
       // clipping only the wide horizontal shoulder wings below y = -118 mm!
       const cut = opts.neckCutMm;
-      const neckRx = opts.neckRadiusMm ?? 72.0;
+      const neckRx = opts.neckRadiusMm ?? 74.0;
       const dropY = localMm.y.negate();
       const belowJaw = smoothstep(float(114.0), float(134.0), dropY);
       const neckZCenter = mix(float(16.0), float(4.0), clamp(dropY.sub(114.0).div(60.0), 0.0, 1.0));
@@ -548,6 +656,22 @@ export function createCloseSkinMaterials(opts: CloseSkinMaterialOptions = {}): C
     },
     setOilStrength(v: number) {
       uOilAmp.value = v;
+    },
+    setAge(age: number) {
+      uAge.value = Math.max(20, Math.min(75, age));
+    },
+    setFreckles(v: number) {
+      uFreckles.value = Math.max(0, Math.min(1, v));
+    },
+    setStubble(v: number) {
+      uStubble.value = Math.max(0, Math.min(1, v));
+    },
+    setDetailEnabled(on: boolean) {
+      uDetailOn.value = on ? 1.0 : 0.0;
+    },
+    setExpressionWrinkles(smile: number, browRaise: number) {
+      uExprSmile.value = Math.max(0, Math.min(1, smile));
+      uExprBrowRaise.value = Math.max(0, Math.min(1, browRaise));
     },
     dispose() {
       material.dispose();
