@@ -1,5 +1,9 @@
 # Studio work log
 
+## Job 54 · ready for review · feat/buildings-4 at 609a0781
+
+All 30 Studio scripts passed locally. Home passed with the site built. Project, shell and shell files passed after browser crashes and missions after a checkpoint timeout, with the original checks unchanged. Reviewed all 24 phone and 24 desktop first-hour views. Typecheck, library, package, Studio and production site builds passed. Vitest ran 6,337 passes and one existing skip over eight shards. See [the day and evening comparison](https://github.com/pydron-bot/fresnel-engine/blob/feat/buildings-4/docs/roadmap/landmarks/day-evening.jpg) and [guide](https://github.com/pydron-bot/fresnel-engine/blob/feat/buildings-4/docs/roadmap/landmarks.md). No physical device measurements.
+
 ## Job 57 · audio reference and production checks
 
 The desk branch integrates 30008197. Typecheck, library, package, Studio and site builds passed after adding the sound page entry, API list and reference examples. The reference check executed 1,640 typed examples across 2,857 public entries. Both new Chromium examples ran against the built library. The 440 Hz cut measured −26 dB peak and all six racks had nonzero output. The phone production walkthrough exported the 26,592,344-byte song, changed the second channel peak from 3,570 to 7,945 with EQ and compression, and to 6,971 with Megaphone. Repeated long song exports exceeded 55 seconds under concurrent software rendering. The next desk push shows percentage per song and pauses scope drawing while busy. Rechecking, no timeout changes.
