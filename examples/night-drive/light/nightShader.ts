@@ -180,13 +180,13 @@ export function evalLights(p: N, n: N, albedo: N, back: N, prism: N | null, flat
     }
   }
 
-  // 3. Dark-adapted scotopic night vision + moonlight + town glow floor ("realistic is not black!").
+  // 3. Dark-adapted scotopic night vision + moonlight + restrained town glow floor (cool moonlit Ozark night, never flat orange wash!).
   const moonNdotL = max(dot(n, nightState.moonDir), 0.0);
-  const scotopic = vec3(0.76, 0.85, 1.0).mul(nightState.skyLx);
+  const scotopic = vec3(0.68, 0.82, 1.05).mul(nightState.skyLx);
   sum.addAssign(albedo.div(Math.PI).mul(
     vec3(MOON_TINT.x, MOON_TINT.y, MOON_TINT.z).mul(nightState.moonLx.mul(moonNdotL.add(0.32)))
     .add(scotopic)
-    .add(nightState.townGlow.mul(1.85)),
+    .add(nightState.townGlow.mul(0.62)),
   ));
 
   return sum;
@@ -244,8 +244,14 @@ export function makeRoadNightMaterial(): THREE.MeshBasicNodeMaterial {
       .add(sin(p.y.mul(11.3).add(s.mul(0.4))).mul(0.12));
     const seep = smoothstep(0.45, 0.85, sin(s.mul(0.27)).mul(0.5).add(0.5)).mul(0.32);
     const rockCol = nightState.rockTint.mul(float(1.0).add(strata).sub(seep));
-    const verge = sin(u.mul(0.55).add(s.mul(0.22))).mul(0.18).add(sin(u.mul(1.7).sub(s.mul(0.6))).mul(0.10));
-    const grassCol = mix(nightState.vergeTint, vec3(0.015, 0.022, 0.012), smoothstep(18.0, 56.0, abs(u))).mul(float(1.0).add(verge));
+    // Rich multi-scale verge turf breakup: dry roadside gravel/straw rim -> lush dark cool fescue grass -> deep woodland duff!
+    const turfMacro = sin(u.mul(0.42).add(s.mul(0.14))).mul(0.24).add(sin(u.mul(1.35).sub(s.mul(0.48))).mul(0.14));
+    const turfFine = sin(u.mul(6.4).add(s.mul(3.1))).mul(0.08).add(sin(u.mul(14.2).sub(s.mul(5.7))).mul(0.05));
+    const shoulderRim = invStep(8.2, 11.4, abs(u));
+    const deepWoods = smoothstep(20.0, 56.0, abs(u));
+    const rimColor = vec3(0.068, 0.064, 0.044);
+    const turfBase = mix(nightState.vergeTint, vec3(0.012, 0.022, 0.014), deepWoods);
+    const grassCol = mix(turfBase, rimColor, shoulderRim.mul(0.42)).mul(float(1.0).add(turfMacro).add(turfFine));
 
     const albedo: N = asphaltCol.mul(isAsphalt).add(shoulderCol.mul(isShoulder)).add(wallCol.mul(isBridgeWall)).add(rockCol.mul(isRock)).add(grassCol.mul(isGrass)).mul(wetDark).toVar();
     const back: N = vec3(0.014).add(vec3(wheelTrack.mul(0.018))).mul(isAsphalt)

@@ -375,13 +375,22 @@ export class TrafficLights {
       void rvy;
     }
 
-    // Pour warm orange sodium light pools on the asphalt under town/metro highway poles (`64 m` spacing in St. Louis!).
+    // Distinct streetlamp color per town corridor so every exit reads differently!
+    //   St. Louis: 5000 K cool LED white-blue · Rolla (Exit 185): mercury-vapor cyan-white ·
+    //   Lebanon (Exit 130): deep sodium amber · Glimmerjack's / Springfield (Exit 84): vintage tungsten gold!
+    const lampTintForS = (s: number): [number, number, number] => {
+      if (s < 28_000) return [0.84, 0.94, 1.0];       // St. Louis cool LED
+      if (s > 168_000 && s < 176_000) return [0.58, 0.98, 0.90]; // Rolla mercury cyan
+      if (s > 322_000) return [1.0, 0.74, 0.34];      // Exit 84 warm vintage tungsten
+      return [SODIUM_TINT.x, SODIUM_TINT.y, SODIUM_TINT.z]; // Lebanon & mid-corridor sodium amber
+    };
     const inTownLamp = (playerS < 28_000) || (playerS > 48_000 && playerS < 56_000) || (playerS > 70_000 && playerS < 75_000)
       || (playerS > 81_000 && playerS < 86_000) || (playerS > 168_000 && playerS < 176_000)
       || (playerS > 256_000 && playerS < 264_000) || (playerS > 322_000);
     if (inTownLamp) {
       const poleStep = playerS < 28_000 ? 64 : 80;
       const baseS = Math.floor((playerS - 96) / poleStep) * poleStep;
+      const [lr, lg, lb] = lampTintForS(playerS);
       for (let ps = baseS; ps <= playerS + 190; ps += poleStep) {
         if (ps < sMin || ps > sMax) continue;
         const fp = service.sample({ way: 'wb', s: ps, offset: 9.8 });
@@ -389,22 +398,23 @@ export class TrafficLights {
         const wx = fp.position[0] - ox, wy = fp.position[1] - oy + 10.6, wz = fp.position[2] - oz;
         const d = Math.hypot(wx, wy, wz);
         if (d < 165) {
-          nearLamps.push({ d, x: wx, y: wy, z: wz, cd: 6800, r: SODIUM_TINT.x, g: SODIUM_TINT.y, b: SODIUM_TINT.z });
+          nearLamps.push({ d, x: wx, y: wy, z: wz, cd: 3800, r: lr, g: lg, b: lb });
           this.vWorld.set(wx, wy, wz).sub(this.invCarPos).applyQuaternion(this.invCarQ);
-          cabinCands.push({ d, lx: this.vWorld.x, ly: this.vWorld.y, lz: this.vWorld.z, cd: 760, r: SODIUM_TINT.x, g: SODIUM_TINT.y, b: SODIUM_TINT.z });
+          cabinCands.push({ d, lx: this.vWorld.x, ly: this.vWorld.y, lz: this.vWorld.z, cd: 620, r: lr, g: lg, b: lb });
         }
       }
     }
 
     for (const ex of service.exitsInRange(playerS - 180, playerS + 260)) {
       if (ex.way !== 'wb') continue;
+      const [er, eg, eb] = lampTintForS(ex.s);
       const fe = service.sample({ way: 'wb', s: ex.s + 60, offset: 22 });
       const wx = fe.position[0] - ox, wy = fe.position[1] - oy + 9.5, wz = fe.position[2] - oz;
       const d = Math.hypot(wx, wy, wz);
       if (d < 220) {
-        nearLamps.push({ d, x: wx, y: wy, z: wz, cd: 4200, r: SODIUM_TINT.x, g: SODIUM_TINT.y, b: SODIUM_TINT.z });
+        nearLamps.push({ d, x: wx, y: wy, z: wz, cd: 3200, r: er, g: eg, b: eb });
         this.vWorld.set(wx, wy, wz).sub(this.invCarPos).applyQuaternion(this.invCarQ);
-        cabinCands.push({ d, lx: this.vWorld.x, ly: this.vWorld.y, lz: this.vWorld.z, cd: 680, r: SODIUM_TINT.x, g: SODIUM_TINT.y, b: SODIUM_TINT.z });
+        cabinCands.push({ d, lx: this.vWorld.x, ly: this.vWorld.y, lz: this.vWorld.z, cd: 540, r: er, g: eg, b: eb });
       }
     }
 

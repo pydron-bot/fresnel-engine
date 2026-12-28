@@ -15,6 +15,7 @@ import binUrl from './route/data/route.bin.gz?url';
 import rawExits from './route/data/exits.json';
 import { makeNightLitMaterial, makeRoadNightMaterial, MOON_TINT, nightState, TOWN_TINT } from './light/nightShader';
 import { TrafficLights } from './light/trafficLights';
+import { ExitLiveRig } from './light/exitLiveRig';
 import { adaptation, DARK_SKY, exposureFor, uExposure } from './light/units';
 import { WorldStream } from './world/worldStream';
 import { RoadsideInstancer } from './world/roadsideInstancer';
@@ -291,6 +292,10 @@ scene.add(highwaySigns.group);
 
 const trafficLights = new TrafficLights(service, phone);
 scene.add(trafficLights.group);
+
+// Job 160: High/Ultra localized Exit 84 & Exit 185 lighting (many-shadows + live-light), strictly off on Phone!
+const exitLiveRig = phone ? null : new ExitLiveRig(service);
+if (exitLiveRig) scene.add(exitLiveRig.group);
 // `traffic/` (Job 25): who else is on the road. `trafficLights` draws them.
 const traffic = new NightTraffic(service, {
   seed: Number(params.get('seed') ?? 44),
@@ -642,22 +647,22 @@ worldStream.stream.stats.maxCommitMs = 0;
 
 // Job 135: real 12-town I-44 light-dome catalog + 4 Ozark geology palettes interpolated smoothly by station `s`.
 const TOWN_GLOWS: [number, number, number][] = [
-  [0, 14_000, 0.042],      // St. Louis metro
-  [27_000, 10_000, 0.032], // Kirkwood / I-270
-  [52_000, 6_000, 0.020],  // Eureka / Pacific
-  [73_000, 5_500, 0.018],  // Union
-  [83_000, 5_500, 0.020],  // St. Clair
-  [107_000, 5_000, 0.016], // Sullivan
-  [135_000, 4_500, 0.015], // Cuba
-  [156_000, 4_500, 0.014], // St. James
-  [172_000, 7_500, 0.028], // Rolla
-  [214_000, 7_000, 0.024], // Waynesville / Ft. Leonard Wood
-  [261_000, 6_500, 0.022], // Lebanon
-  [308_000, 5_000, 0.016], // Marshfield
-  [334_000, 9_500, 0.036], // Springfield / Exit 84 Glimmerjack's
+  [0, 14_000, 0.015],      // St. Louis metro (restrained cool/warm sky bounce, never flat orange turf!)
+  [27_000, 10_000, 0.012], // Kirkwood / I-270
+  [52_000, 6_000, 0.008],  // Eureka / Pacific
+  [73_000, 5_500, 0.007],  // Union
+  [83_000, 5_500, 0.008],  // St. Clair
+  [107_000, 5_000, 0.006], // Sullivan
+  [135_000, 4_500, 0.006], // Cuba
+  [156_000, 4_500, 0.005], // St. James
+  [172_000, 7_500, 0.010], // Rolla
+  [214_000, 7_000, 0.009], // Waynesville / Ft. Leonard Wood
+  [261_000, 6_500, 0.008], // Lebanon
+  [308_000, 5_000, 0.006], // Marshfield
+  [334_000, 9_500, 0.012], // Springfield / Exit 84 Glimmerjack's
 ];
 function updateCorridorAtmosphere(s: number): void {
-  let g = 0.0022;
+  let g = 0.0012;
   for (const [ts, rad, amp] of TOWN_GLOWS) {
     const d = Math.abs(s - ts);
     if (d < rad) {
@@ -666,21 +671,21 @@ function updateCorridorAtmosphere(s: number): void {
     }
   }
   nightState.townGlow.value.set(g * TOWN_TINT.x, g * TOWN_TINT.y, g * TOWN_TINT.z);
-  // Smooth geology shift across Missouri: pale buff dolomite -> warm red-ochre sandstone -> dark cherty shale -> Springfield plateau.
+  // Distinct Missouri regional geology & cool moonlit night-green turf (zero uniform flat orange verges!).
   if (s < 115_000) {
     const t = Math.max(0, Math.min(1, (s - 85_000) / 30_000));
-    nightState.rockTint.value.set(0.24 + t * 0.055, 0.215 - t * 0.070, 0.175 - t * 0.088);
-    nightState.vergeTint.value.set(0.068 - t * 0.008, 0.086 - t * 0.016, 0.042 - t * 0.008);
+    nightState.rockTint.value.set(0.24 + t * 0.055, 0.22 - t * 0.075, 0.19 - t * 0.095);
+    nightState.vergeTint.value.set(0.032 - t * 0.004, 0.054 - t * 0.006, 0.030 - t * 0.002);
     nightState.wallTint.value.set(0.28, 0.27, 0.25);
   } else if (s < 235_000) {
     const t = Math.max(0, Math.min(1, (s - 180_000) / 45_000));
-    nightState.rockTint.value.set(0.295 - t * 0.155, 0.145 - t * 0.005, 0.087 + t * 0.073);
-    nightState.vergeTint.value.set(0.060 - t * 0.016, 0.070 - t * 0.006, 0.034 + t * 0.008);
+    nightState.rockTint.value.set(0.30 - t * 0.16, 0.135 - t * 0.005, 0.080 + t * 0.080);
+    nightState.vergeTint.value.set(0.026 + t * 0.004, 0.044 + t * 0.006, 0.028 + t * 0.004);
     nightState.wallTint.value.set(0.25 - t * 0.03, 0.24 - t * 0.02, 0.24);
   } else {
     const t = Math.max(0, Math.min(1, (s - 255_000) / 35_000));
-    nightState.rockTint.value.set(0.140 + t * 0.105, 0.140 + t * 0.095, 0.160 + t * 0.055);
-    nightState.vergeTint.value.set(0.044 + t * 0.042, 0.064 + t * 0.034, 0.042 + t * 0.010);
+    nightState.rockTint.value.set(0.16 + t * 0.10, 0.16 + t * 0.09, 0.17 + t * 0.06);
+    nightState.vergeTint.value.set(0.028 + t * 0.012, 0.048 + t * 0.016, 0.034 + t * 0.008);
     nightState.wallTint.value.set(0.22 + t * 0.07, 0.22 + t * 0.07, 0.24 + t * 0.05);
   }
 }
@@ -843,6 +848,13 @@ function step(now: number): void {
     wet: nightState.wetness.value, lot: driveMode === 'lot', lamp: (blinkL || blinkR || hazard) && now % 720 < 360,
   });
   trafficLights.update(dt, service, origin, player.s, car.root.quaternion, car.root.position, camera.position);
+  if (exitLiveRig && driveMode !== 'lot') {
+    exitLiveRig.update(renderer, scene, camera, service, origin, player.s);
+    (window as unknown as { __nightDriveExitFx?: unknown }).__nightDriveExitFx = {
+      activeExitId: exitLiveRig.activeExitId,
+      shadowTilesCached: exitLiveRig.shadowTilesCached,
+    };
+  }
   rearGlow.position.set(0, 0, 0).addScaledVector(vFwd, -3.1).addScaledVector(vUp, 0.95);
   frontBounce.position.set(0, 0, 0).addScaledVector(vFwd, 4.1).addScaledVector(vUp, 0.65);
   const targetExp = exposureFor(adaptation(highBeam ? 0.9 : 0.45, nearExit ? 0.8 : 0.0, trafficLights.veil)) * (fullMoon ? 1.48 : 1.0);
