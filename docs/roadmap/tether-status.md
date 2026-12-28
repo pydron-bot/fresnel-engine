@@ -2,6 +2,19 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-28 — Job 126 complete: first 10 miles (Exit 247 → 239) highway details, Ozark forest & MUTCD signs (`feat/night-drive`)
+
+- **Real corridor details added (`world/roadWorker.ts`, `world/roadsideInstancer.ts`, `signs/highwaySigns.ts`, `light/nightShader.ts`):**
+  - Smooth area-weighted vertex normals across road, embankments, rock cuts, and concrete bridge walls.
+  - Multi-frequency aggregate asphalt grain, polished wheel tracks, 12 m concrete slab expansion joints, milled shoulder rumble strips, glass-beaded retroreflective dashed/white/yellow striping, stratified Missouri dolomite rock cuts, and mottled verges fading into dark forest floor.
+  - Instanced W-beam steel guardrails (on fills), median cable barrier posts, white reflective delineators, cat's-eye RRPM lane studs, creek bridge piers, multi-depth Ozark forest (`trunks` + `crowns`), and exit 242/240 distant sodium lamp stand-ins.
+  - True-size MUTCD green retroreflective guide signs (`1 MILE`, `1/2 MILE`, `EXIT 247` tab, gore arrow), `SPEED LIMIT 70`, and `MILE 247..238` stakes using bundled `road-plain-C/D/E/EM.woff2` fonts packed into one shared `2048×1024` atlas (posts offset `0.20 m` behind face, zero poke-through).
+- **Verified on Quadro P1000 (`0` errors on WebGPU & WebGL 2):**
+  - **High `1920×1080` WebGPU:** **`104–109` draws**, **`75k–81k` tris**, steady-state stream `0.00 ms` (`max 1.5–2.9 ms` on spawn), `pipeD = 1` on initial frame (note: `0` during driving), clean 100 mph streaming.
+  - **Phone `390×844` WebGPU:** **`77` draws** (`≤ 165`), **`33,245` tris** (`≤ 310,000`), HUD `#speedbox` clear of wrapped controls & cluster.
+  - **WebGL 2 High:** **`105` draws**, **`81,221` tris**, `pipeD = 0`, identical sign retroreflection.
+- **Next:** **Job 127** (night light: vehicle shadow boxes, 60–150 oncoming/ahead vehicle light strips & distant points, glare, cabin lamp sweeps across dashboard & hands, mirrors, town glow, rain option), then **Job 128** (sculpted sedan interior & exterior FIRST!).
+
 ## 2026-12-28 — Job 125 complete: Night Drive 10-mile streaming skeleton running on WebGPU & WebGL 2 (`feat/night-drive`)
 
 - **`contract.ts` v1.0.0** pushed first at `9a2d734f`; **`docs/roadmap/night-drive.md`** pushed at `eaf0463b`.
