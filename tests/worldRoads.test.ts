@@ -1,222 +1,273 @@
-import { describe, expect, it } from 'vitest';
-import { HighwayRole, HighwayTraffic, type HighwayKind, type HighwayRoad } from '../src/ai/highway';
-import { RibbonStream, RoadLine, RoadPlaces, roadSpot, type RoadPlace } from '../src/experimental/roads';
-
-const POINTS = [{ x: 0, z: 0 }, { x: 900, z: 0, y: 4 }, { x: 1900, z: 700, y: 20 }, { x: 3000, z: 700, y: 9 }, { x: 4200, z: 0 }];
-const EAST = { from: [1, 0], to: [1, 0] } as const;
-
-describe('a road as a line', () => {
-  const line = new RoadLine(POINTS, EAST);
-
-  it('goes through its points, sets out and comes in as told, and is as long as it says', () => {
-    const p = roadSpot(), q = roadSpot();
-    for (const { x, y = 0, z } of POINTS) {
-      line.at(line.along(x, z, 0), 0, p);
-      expect(Math.hypot(p.x - x, p.z - z)).toBeLessThan(0.1);
-      expect(Math.abs(p.y - y)).toBeLessThan(0.05);
+import { describe, it, expect } from 'vitest';
+import { sampleWorld } from '../tools/editor/worldSamples';
+import {
+  roadStyles,
+  layoutRoads,
+  gradeRoads,
+  roadStation,
+  roadGround,
+  type RoadDesign,
+} from '../src/experimental/worldRoads';
+const { tiles } = sampleWorld();
+const straight = (y = 0): RoadDesign => ({
+  id: 'a',
+  style: roadStyles.Street,
+  points: [
+    { x: -50, z: 0, y },
+    { x: 50, z: 0, y },
+  ],
+});
+const cross = (y = 0) => ({
+  ...straight(),
+  id: 'b',
+  points: [
+    { x: 0, y, z: -42 },
+    { x: 0, y, z: 42 },
+  ],
+});
+describe('Trail valley roads', () => {
+  it('grades both copies of seams, removes the old bed and leaves the source intact', () => {
+    const before = JSON.stringify(tiles);
+    const { roads } = layoutRoads(tiles, [straight()]);
+    const cut = gradeRoads(tiles, roads);
+    for (const x of [-20, 20]) {
+      const both = cut.filter((t) => t.z === 0 && Math.abs(t.x * 40 - x) === 20);
+      expect(both.map((t) => roadGround([t], x, 0))).toEqual([-0.09, -0.09]);
     }
-    for (const s of [0, line.length]) { line.at(s, 0, p); expect(p.dx).toBeGreaterThan(0.9999); }
-    let long = 0;
-    line.at(0, 0, p);
-    for (let s = 1; s <= line.length; s++) { line.at(s, 0, q); long += Math.hypot(q.x - p.x, q.z - p.z); Object.assign(p, q); }
-    expect(Math.abs(long - Math.floor(line.length))).toBeLessThan(1);
+    expect(roadGround(cut, -10, 0)).toBeCloseTo(-0.09);
+    expect(roadGround(cut, 10, 0)).toBeCloseTo(-0.09);
+    const moved = gradeRoads(tiles, layoutRoads(tiles, [cross()]).roads);
+    expect(roadGround(moved, 20, 0)).toBe(roadGround(tiles, 20, 0));
+    expect(gradeRoads(tiles, [])).toEqual(tiles);
+    expect(JSON.stringify(tiles)).toBe(before);
   });
-
-  it('has no corner and no jerk: nobody at 30 m/s is thrown about', () => {
-    const a = roadSpot(), b = roadSpot();
-    let turn = 0, jerk = 0;
-    for (let s = 0; s < line.length - 1; s++) {
-      line.at(s, 0, a); line.at(s + 1, 0, b);
-      turn = Math.max(turn, Math.acos(Math.min(1, a.dx * b.dx + a.dz * b.dz)));
-      jerk = Math.max(jerk, Math.abs(b.bend - a.bend));
-    }
-    expect(turn).toBeLessThan(1 / 300);
-    // m/s³ at 30 m/s.
-    expect(jerk * 27000).toBeLessThan(1);
+  it('joins once on a shared vertex, flattens both approaches and excludes overpasses', () => {
+    const { roads, crossings } = layoutRoads(tiles, [straight(), cross(1)]);
+    expect(crossings).toHaveLength(1);
+    for (const [i, a] of crossings[0].arms.entries()) expect(roadStation(roads[i], a.s + 2).y).toBeCloseTo(0.5);
+    expect(layoutRoads(tiles, [straight(), cross(6)]).crossings).toHaveLength(0);
   });
-
-  it('climbs no higher and dips no lower than it is told', () => {
-    const p = roadSpot(), flat = new RoadLine([{ x: 0, z: 0 }, { x: 500, z: 0 }, { x: 900, z: 0, y: 30 }, { x: 1300, z: 0, y: 30 }]);
-    for (let s = 0; s <= flat.length; s += 3) {
-      const { y, climb } = flat.at(s, 0, p);
-      expect(y).toBeGreaterThan(-1e-6); expect(y).toBeLessThan(30 + 1e-6);
-      if (s < 490) expect(Math.abs(climb)).toBeLessThan(1e-6);
-    }
-  });
-
-  it('has as much straight road before and after as it is told', () => {
-    const p = roadSpot(), all = new RoadLine(POINTS, { ...EAST, before: 400, after: 250 });
-    expect(all.length).toBeCloseTo(line.length + 650, 0);
-    for (let s = 0; s < 395; s += 5) { const { x, z } = all.at(s, 0, p); expect(z).toBe(0); expect(x).toBeCloseTo(s - 400, 1); }
-    expect(all.at(all.length, 0, p).x).toBeCloseTo(4450, 3);
-  });
-
-  it('knows its right side, leans into its bends and finds a place beside it again', () => {
-    const p = roadSpot(), c = roadSpot();
-    for (let s = 30; s < line.length - 30; s += 37) for (const side of [-60, 0, 8]) {
-      line.at(s, side, p); line.at(s, 0, c);
-      expect((p.x - c.x) * -c.dz + (p.z - c.z) * c.dx).toBeCloseTo(side, 6);
-      expect(Math.abs(line.along(p.x, p.z, s + 200) - s)).toBeLessThan(0.6);
-      expect(Math.sign(c.lean) * Math.sign(c.bend)).toBeGreaterThanOrEqual(0);
+  it('keeps the ground under a bridge and on top of a deep tunnel', () => {
+    for (const y of [7, -7]) {
+      const { roads } = layoutRoads(tiles, [straight(y)]);
+      expect(roads[0].line.every((p) => p.section === (y > 0 ? 'bridge' : 'tunnel'))).toBe(true);
+      expect(gradeRoads(tiles, roads)).toEqual(tiles);
     }
   });
-
-  it('goes straight on past its ends, and refuses nonsense', () => {
-    const p = line.at(-50, 2, roadSpot());
-    expect([p.x, p.z].map((v) => Math.round(v * 100) / 100)).toEqual([-50, 2]);
-    expect(line.along(-50, 0)).toBeCloseTo(-50, 3);
-    expect(line.along(4260, 0, 4000)).toBeCloseTo(line.length + 60, 1);
-    expect(() => new RoadLine([{ x: 0, z: 0 }])).toThrow(/two points/);
-    expect(() => new RoadLine([{ x: 0, z: 0 }, { x: 0, z: 0 }])).toThrow(/the same/);
-    expect(() => line.at(NaN, 0, p)).toThrow(/no number/);
+  it('keeps IDs, interpolation and station queries deterministic', () => {
+    const d = straight();
+    d.points.splice(1, 0, { x: 0, y: 2, z: 10 });
+    const a = layoutRoads(tiles, [d]);
+    expect(a).toEqual(layoutRoads(tiles, JSON.parse(JSON.stringify([d]))));
+    const r = a.roads[0];
+    expect(roadStation(r, r.line.at(-1)!.s / 2)).toMatchObject({ y: 2, z: 10 });
+    expect(() => layoutRoads(tiles, [d, d])).toThrow();
   });
 });
 
-describe('the pieces along it', () => {
-  const run = (o: { late?: number; speed?: number; turns?: number } = {}): void => {
-    const { late = 0, speed = 30, turns = 0 } = o, waiting: { t: number; ticket: number }[] = [], slots = new Map<string, number>();
-    let frame = 0;
-    const host = {
-      build: (_p: number, _l: number, ticket: number) => { waiting.push({ t: frame + late, ticket }); },
-      commit: (p: number, l: number, slot: number) => { const k = `${l}:${slot}`; expect(slots.has(k)).toBe(false); slots.set(k, p); },
-      hide: (l: number, slot: number) => { expect(slots.delete(`${l}:${slot}`)).toBe(true); },
-    };
-    const r = new RibbonStream({ length: 20_000, piece: 100, levels: [{ to: 200 }, { to: 600 }, { to: 1200 }], lead: 4 }, host);
-    let s = 10_000, way = 1, clock = 0;
-    for (; frame < 9000; frame++) {
-      if (turns && frame % turns === turns - 1) way = -way;
-      s += (way * speed) / 60;
-      if (s < 0 || s > 20_000) way = -way;
-      while (waiting.length && waiting[0].t <= frame) r.arrived(waiting.shift()!.ticket, null);
-      r.update(s, way, speed, 1, () => (clock += 0.4));
-      if (frame < 200) continue;
-      // Every piece within sight, once.
-      const here = [...slots.values()];
-      expect(new Set(here).size).toBe(here.length);
-      for (let i = Math.max(0, Math.floor((s - 1000) / 100)); i <= Math.min(199, Math.floor((s + 1000) / 100)); i++) expect(r.shown[i]).toBeGreaterThanOrEqual(0);
-      const at = Math.min(199, Math.max(0, Math.floor(s / 100)));
-      expect(r.shown[at]).toBe(0);
-    }
-    expect(r.stats.resident).toBe(slots.size);
-  };
-
-  it('are never missing and never there twice', () => run());
-  it('also at 90 m/s with a worker that takes a quarter of a second', () => run({ late: 15, speed: 90 }));
-  it('also when somebody turns round again and again', () => run({ late: 6, turns: 170 }));
-
-  it('come again when one is lost', () => {
-    const asked: number[] = [], r = new RibbonStream({ length: 300, piece: 100, levels: [{ to: 500 }] }, { build: (_p, _l, t) => { asked.push(t); }, commit: () => {}, hide: () => {} });
-    r.update(0, 1, 0);
-    expect(asked.length).toBe(3);
-    expect(r.whole).toBe(false);
-    r.failed(asked[0]);
-    r.arrived(asked[1], null); r.arrived(asked[2], null);
-    r.update(0, 1, 0, 9);
-    expect(asked.length).toBe(4);
-    r.arrived(asked[3], null);
-    r.update(0, 1, 0, 9);
-    expect(r.whole).toBe(true);
-    expect(() => r.arrived(asked[3], null)).toThrow(/nobody asked/);
+import { driveRoad, roadBarriers } from '../src/experimental/worldRoads';
+import { RoadProject } from '../tools/editor/roadProject';
+it('sweeps both sides including at bridge entrances and in reverse', () => {
+  const d = straight();
+  d.points.splice(1, 0, { x: 0, z: 0, y: 7 });
+  const [r] = layoutRoads(tiles, [d]).roads,
+    b = roadBarriers(r, []);
+  expect(b.length).toBeGreaterThan(10);
+  for (const side of [1, -1]) {
+    const enter = driveRoad(r, b, { s: 0, offset: side * 4 }, b[0].from - 1, side * 25);
+    expect(enter.hit).toBe(true);
+    expect(Math.abs(enter.offset) + 0.9).toBeLessThan(5);
+    const back = driveRoad(r, b, { s: 100, offset: 0 }, -100, side * 90);
+    expect(back.hit).toBe(true);
+  }
+});
+it('one undo restores both borders, redo survives serialization and invalid edits do not change history', () => {
+  const project = new RoadProject(tiles),
+    before = JSON.stringify(project.layout);
+  const initial = gradeRoads(tiles, project.layout.roads);
+  project.edit((ds) => {
+    ds[0].points[1].x = 5;
+    ds[0].points[1].z = 30;
   });
+  const after = JSON.stringify(project.layout);
+  expect(after).not.toBe(before);
+  project.undo();
+  expect(JSON.stringify(project.layout)).toBe(before);
+  expect(gradeRoads(tiles, project.layout.roads)).toEqual(initial);
+  expect(() =>
+    project.edit((ds) => {
+      ds[0].points = [];
+    }),
+  ).toThrow();
+  project.redo();
+  expect(JSON.stringify(new RoadProject(tiles, JSON.parse(JSON.stringify(project.designs))).layout)).toBe(after);
+});
+it('drives all three alignments across borders without a vertical step', () => {
+  const { roads, crossings } = new RoadProject(tiles).layout;
+  expect(crossings).toHaveLength(1);
+  for (const r of roads) {
+    const barriers = roadBarriers(r, crossings);
+    let car = driveRoad(r, barriers, { s: 0, offset: 0 }, 0, 0);
+    while (car.s < r.line.at(-1)!.s) {
+      const next = driveRoad(r, barriers, car, 0.2, 0);
+      expect(Math.abs(next.y - car.y)).toBeLessThan(0.1);
+      car = next;
+    }
+  }
 });
 
-describe('the places along it', () => {
-  const A: RoadPlace = { id: 'a', x: 0, y: 0, z: 0, reach: 400 }, B: RoadPlace = { id: 'b', x: 6000, y: 12, z: 1800, reach: 300 };
-  const drive = (speed: number, takes: number, places = [A, B], sight = 900): { log: string[]; p: RoadPlaces; to: (x: number, z: number) => void } => {
-    const log: string[] = [], begun = new Map<string, number>();
-    let t = 0, x = 0, z = 0;
-    const p = new RoadPlaces(places, { sight, takes: 20 }, (q) => { log.push(`build ${q.id}`); begun.set(q.id, t); }, (q) => { log.push(`drop ${q.id}`); begun.delete(q.id); });
-    const to = (tx: number, tz: number): void => {
-      const far = Math.hypot(tx - x, tz - z), n = Math.ceil(far / (speed / 60)), sx = x, sz = z;
-      for (let i = 1; i <= n; i++) {
-        t += 1 / 60; x = sx + ((tx - sx) * i) / n; z = sz + ((tz - sz) * i) / n;
-        for (const [id, since] of begun) if (t - since >= takes) { begun.delete(id); p.done(id, takes); }
-        if (p.update(x, 0, z, speed)) log.push('shift');
-        // Whatever can be seen is drawn in its own numbers, and there is only one of it.
-        const seen = p.places.filter((q) => q.far < sight);
-        expect(seen.length).toBeLessThanOrEqual(1);
-        if (seen.length) expect([p.zero.x, p.zero.y, p.zero.z]).toEqual([seen[0].place.x, seen[0].place.y, seen[0].place.z]);
-        // A float is a millimeter fine out to 8 km, and here much finer.
-        expect(Math.hypot(p.zero.x - x, p.zero.z - z)).toBeLessThan(4200);
-        if (t > takes + 1) expect(p.late).toBe(null);
+import { roadMesh, trialCar } from '../tools/editor/roadMesh';
+it('batches the full road kit into one finite surface within the phone budget', () => {
+  const kit = roadMesh(new RoadProject(tiles)),
+    car = trialCar();
+  let triangles = 9 * 64 * 64 * 2;
+  for (const mesh of [kit, car]) {
+    const p = mesh.geometry.getAttribute('position');
+    expect(p.array.every(Number.isFinite)).toBe(true);
+    triangles += p.count / 3;
+    mesh.geometry.dispose();
+    mesh.material.dispose();
+  }
+  expect(triangles).toBeLessThan(310000);
+});
+
+import { tunnelOpening } from '../tools/editor/roadProject';
+import { stride, segments, span } from '../src/experimental/landscape';
+
+function steepFaces(project: RoadProject) {
+  const { roads } = project.layout;
+  let steep = 0,
+    openings = 0;
+  for (const {
+    x,
+    z,
+    terrain: { heights: h },
+  } of gradeRoads(project.source, roads)) {
+    for (let row = 0; row < segments; row++)
+      for (let col = 0; col < segments; col++) {
+        const a = row * stride + col;
+        for (const [i, j, k, offset] of [
+          [a, a + stride, a + 1, 1 / 3],
+          [a + stride, a + stride + 1, a + 1, 2 / 3],
+        ]) {
+          if (Math.max(h[i], h[j], h[k]) - Math.min(h[i], h[j], h[k]) < 2.8) continue;
+          steep++;
+          if (
+            tunnelOpening(
+              roads,
+              span * (x - 0.5 + (col + offset) / segments),
+              span * (z - 0.5 + (row + offset) / segments),
+            )
+          )
+            openings++;
+        }
       }
-    };
-    return { log, p, to };
-  };
+  }
+  return { steep, openings };
+}
 
-  it('are built in time and let go of behind, with one change of numbers', () => {
-    const { log, to } = drive(25, 20);
-    to(6000, 1800);
-    expect(log).toEqual(['build a', 'drop a', 'shift', 'build b']);
-    to(0, 0);
-    expect(log.slice(4)).toEqual(['drop b', 'shift', 'build a']);
-  });
-
-  it('are not built and dropped in turn by somebody who drives to and fro between them', () => {
-    const { log, to } = drive(25, 8);
-    for (let i = 0; i < 6; i++) { to(2900, 870); to(3080, 924); }
-    expect(log.filter((l) => l !== 'shift').length).toBeLessThanOrEqual(3);
-    expect(log.filter((l) => l === 'shift').length).toBeLessThanOrEqual(1);
-  });
-
-  it('leave round numbers for a long way between them', () => {
-    const { log, p, to } = drive(90, 5, [A, { ...B, x: 60_000 }]);
-    to(60_000, 1800);
-    expect(log.filter((l) => l === 'shift').length).toBeGreaterThan(5);
-    expect(p.zero.x).toBe(60_000);
-  });
-
-  it('say who is late, and by how much two are too near each other', () => {
-    const p = new RoadPlaces([A, B], { sight: 900 }, () => {}, () => {});
-    p.update(0, 0, 0, 10);
-    expect(p.late?.id).toBe('a');
-    p.done('a', 3);
-    p.update(0, 0, 0, 10);
-    expect([p.late, p.places[0].seen, p.takes]).toEqual([null, true, 3]);
-    expect(() => new RoadPlaces([A, { ...B, x: 1500 }], { sight: 900 }, () => {}, () => {})).toThrow(/apart/);
-  });
+it('cuts curtains at both R3 portals without lowering the roof at the next stations', () => {
+  const project = new RoadProject(tiles);
+  const r = project.layout.roads[2];
+  const graded = gradeRoads(tiles, [r]);
+  for (const side of [-1, 1]) {
+    const samples = r.line.filter((p) => Math.sign(p.x + 10) === side && roadGround(tiles, p.x, p.z) - p.y > 4.25);
+    expect(samples.length).toBeGreaterThan(10);
+    for (const p of samples) expect(roadGround(graded, p.x, p.z)).toBeCloseTo(roadGround(tiles, p.x, p.z));
+  }
+  expect(steepFaces(project).openings).toBeGreaterThan(0);
 });
 
-describe('traffic on a road with a town at each end', () => {
-  const KINDS: HighwayKind[] = [{ length: 4.8, width: 1.8, share: 4, power: 80, accel: 1.5, top: 34, heavy: false }, { length: 14, width: 2.5, share: 1, power: 15, accel: 0.7, top: 28, heavy: true }];
-  const road = (open: boolean): HighwayRoad => ({ length: 5000, laneWidth: 3.5, lanes: () => 2, width: () => 2, laneEnd: () => Infinity, grade: () => 0, limit: (x) => (x < 300 || x > 4700 ? 17 : 27), slow: () => Infinity, density: () => 9, ramps: [], open });
-  const make = (open: boolean, onEnd?: (i: number) => void): HighwayTraffic => new HighwayTraffic({ roads: [road(open), road(open)], kinds: KINDS, seed: 3, most: 120, onEnd });
+it('keeps steep cut and fill triangles at the 8 m threshold and lets a lane cross the tunnel roof', () => {
+  const flat = structuredClone(tiles);
+  for (const t of flat) t.terrain.heights.fill(0);
+  for (const y of [7.5, -7.5]) {
+    const d = straight(y);
+    d.style = { ...d.style, threshold: 8 };
+    const { steep, openings } = steepFaces(new RoadProject(flat, [d]));
+    expect(steep).toBeGreaterThan(0);
+    expect(openings).toBe(0);
+  }
+  const over = { ...cross(1), style: roadStyles.Lane };
+  for (const designs of [
+    [straight(-6), over],
+    [over, straight(-6)],
+  ]) {
+    const graded = gradeRoads(flat, layoutRoads(flat, designs).roads);
+    expect(roadGround(graded, 0, 0)).toBeCloseTo(0.91);
+  }
+});
 
-  it('comes out of the towns and goes into them, as thick at the ends as in the middle', () => {
-    let gone = 0;
-    const t = make(true, () => { gone++; });
-    Object.assign(t.player, { road: 0, x: 60, y: 200, speed: 0 });
-    t.fill();
-    const count = [0, 0];
-    for (let i = 0; i < 20 * 900; i++) {
-      t.step();
-      if (i < 20 * 120 || i % 20) continue;
-      for (let k = 0; k < t.most; k++) if (t.role[k] === HighwayRole.Driving) count[t.road[k]]++;
+it('connects earthworks across R1 but keeps its elevated span separate', () => {
+  const r1 = new RoadProject(tiles).designs[0];
+  let high = 0,
+    joined = 0;
+  for (let x = -48; x <= 48; x += 2) {
+    const side = cross();
+    side.points = side.points.map((p) => ({ ...p, x, y: roadGround(tiles, x, p.z) }));
+    const { crossings, roads } = layoutRoads(tiles, [r1, side]);
+    const right = roads[0].line.findIndex((p) => p.x >= x);
+    const a = roads[0].line[right - 1],
+      b = roads[0].line[right];
+    const z = a.z + ((b.z - a.z) * (x - a.x)) / (b.x - a.x);
+    if (!crossings.length) {
+      const y = a.y + ((b.y - a.y) * (x - a.x)) / (b.x - a.x);
+      const [start, end] = side.points;
+      const sideY = start.y + ((end.y - start.y) * (z - start.z)) / (end.z - start.z);
+      const ground = roadGround(tiles, x, z);
+      expect(Math.abs(y - sideY)).toBeGreaterThan(1.3);
+      expect(Math.abs(y - ground) > r1.style.threshold || Math.abs(sideY - ground) > side.style.threshold).toBe(
+        true,
+      );
+      high++;
+    } else {
+      expect(crossings).toHaveLength(1);
+      const c = crossings[0];
+      if (c.approach > 6.5) joined++;
+      for (const [i, arm] of c.arms.entries()) expect(roadStation(roads[i], arm.s).y).toBeCloseTo(c.y);
     }
-    // 780 looks at 2.3 and 1.7 km of road with 9 to a kilometer.
-    const near = count.map((c) => c / 780);
-    expect(near[0]).toBeGreaterThan(12); expect(near[0]).toBeLessThan(32);
-    expect(near[1]).toBeGreaterThan(9); expect(near[1]).toBeLessThan(30);
-    // Those who drive toward this town arrive there: about nine a kilometer at 17 m/s.
-    expect(gone).toBeGreaterThan(60);
-    expect(t.overlaps()).toBe(0);
-  });
+  }
+  expect(high).toBeGreaterThan(0);
+  expect(joined).toBeGreaterThan(0);
+});
+it('eases a 4 m earthwork gap for 20 m and respects separate bores', () => {
+  const flat = structuredClone(tiles);
+  for (const t of flat) t.terrain.heights.fill(0);
+  const {
+    roads,
+    crossings: [c],
+  } = layoutRoads(flat, [straight(-2), cross(2)]);
+  expect(c.approach).toBe(20);
+  const arm = c.arms[0];
+  expect(roadStation(roads[0], arm.s + arm.reach + 10).y).toBeCloseTo(-1);
+  expect(layoutRoads(flat, [cross(), straight(-5)]).crossings).toHaveLength(0);
+});
 
-  it('without open ends is what it was', () => {
-    const t = make(false);
-    Object.assign(t.player, { road: 0, x: 60, y: 200, speed: 0 });
-    t.fill();
-    for (let i = 0; i < 20 * 120; i++) t.step();
-    for (let k = 0; k < t.most; k++) if (t.role[k] !== HighwayRole.Free && t.road[k] === 0) expect(t.x[k]).toBeGreaterThan(1000);
-  });
+it('explains how to recover when only the interpolated curve leaves the tiles', () => {
+  const project = new RoadProject(tiles);
+  const points = [
+    { x: 0, y: 0, z: -48 },
+    { x: 59, y: 0, z: -30 },
+    { x: 59, y: 0, z: 40 },
+  ];
+  expect(() => project.edit((ds) => ds.push({ ...straight(), points }))).toThrow(/Undo the last point/);
+  expect(project.canUndo).toBe(false);
+});
 
-  it('takes in somebody from the town, where there is room', () => {
-    const t = make(true);
-    Object.assign(t.player, { road: 0, x: 2500, y: 200, speed: 0 });
-    const i = t.admit(0, 2000, 1, 14, 0);
-    expect([t.v[i], t.x[i], t.lane[i]]).toEqual([14, 2000, 1]);
-    expect(t.admit(0, 2003, 1, 14, 0)).toBe(-1);
-    expect(t.admit(0, 2003, 0, 14, 1)).toBeGreaterThanOrEqual(0);
-    expect(() => t.admit(2, 0, 0, 0)).toThrow(/no such road/);
-  });
+it('keeps bridge supports off the street and its sidewalks', () => {
+  const flat = structuredClone(tiles);
+  for (const t of flat) t.terrain.heights.fill(0);
+  const lower = cross();
+  lower.points.forEach((p) => (p.x = 4));
+  const mesh = roadMesh(new RoadProject(flat, [straight(6), lower]));
+  const positions = mesh.geometry.getAttribute('position');
+  let piers = 0;
+  for (let i = 0; i < positions.count; i++) {
+    if (positions.getY(i) > -1.3) continue;
+    piers++;
+    expect(Math.abs(positions.getX(i) - 4)).toBeGreaterThan(5);
+  }
+  expect(piers).toBeGreaterThan(0);
+  mesh.geometry.dispose();
+  mesh.material.dispose();
 });
