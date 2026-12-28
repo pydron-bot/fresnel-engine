@@ -8,6 +8,7 @@ import { ORDER_STEPS, orderSplats, SplatSorter } from '../src/experimental/splat
 import { half, packSplats } from '../src/experimental/splats/pack';
 import { solidSplats } from '../src/experimental/splats/solid';
 import { openScan, ScanOpener, serveScans, type WorkerScope } from '../src/experimental/splats/scan';
+import { SplatShadows } from '../src/experimental/splats/shadows';
 
 function dice(seed: number): () => number {
   return () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
@@ -278,6 +279,20 @@ describe('order', () => {
     } finally {
       globalThis.Worker = real;
     }
+  });
+});
+
+describe('shadows of solid things', () => {
+  it('are looked up in the same spot on WebGPU and WebGL', () => {
+    const on = (coordinateSystem: number): number[] => {
+      const shadows = new SplatShadows(64, 2), splats = { shadowMatrix: { value: new THREE.Matrix4() } };
+      shadows.render({ coordinateSystem, getRenderTarget: () => null, setRenderTarget() {}, render() {} } as never, new THREE.Vector3(1, 0, 2), splats as never);
+      // Half a meter up in the picture that the sun sees is fewer rows from its top.
+      return new THREE.Vector3(1, 0.5, 2).applyMatrix4(splats.shadowMatrix.value).toArray();
+    };
+    const gpu = on(THREE.WebGPUCoordinateSystem), gl = on(THREE.WebGLCoordinateSystem);
+    expect(gpu[1]).toBeLessThan(0.5);
+    gpu.forEach((v, i) => expect(gl[i]).toBeCloseTo(v, 6));
   });
 });
 

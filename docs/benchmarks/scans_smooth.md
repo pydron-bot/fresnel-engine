@@ -15,6 +15,8 @@ Nothing on High was made cheaper, so its 1.7 to 2.1 ms are how far two runs lie 
 
 The page gave its target four samples on Ultra. Many splats lie over each other in every pixel, and each was blended four times. The last pass smooths the edges of solid things already, on every tier, so the page now uses one sample everywhere.
 
+With and without the four samples the splats look the same: at 800 × 450 in three views, at most 0.22 % of the pixels differ by more than 16 of 255. Those are the rims of the car, the lantern and the glass ball, and single drifting motes. No halo appears. What is lost: from farther away the thin wire of the lantern's handle breaks into dots, as it always did on High.
+
 ## A brown smear on a quick move
 
 ![Left: the order of the old place, with the soil showing through the flagstones. Right: the order of the new place.](scans_smooth_proof/scans_stale_vs_after.webp)
