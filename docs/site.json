@@ -1413,6 +1413,56 @@
                 "studio-bench"
               ],
               "status": "supported"
+            },
+            {
+              "file": "docs/guides/phones.md",
+              "name": "phones",
+              "title": "Phones, speed and hitches",
+              "text": "Measure a repeatable route, find the expensive pass and keep first-use work out of play.",
+              "kind": "how-to",
+              "reader": "code",
+              "live": [
+                "starter",
+                "frame-lab"
+              ],
+              "status": "supported"
+            },
+            {
+              "file": "docs/guides/measure.md",
+              "name": "measure",
+              "title": "Debug and measure",
+              "text": "Read the frame counters, check a slow view and gather a reproducible report.",
+              "kind": "how-to",
+              "reader": "code",
+              "live": [
+                "frame-lab",
+                "render-lab"
+              ],
+              "status": "supported"
+            },
+            {
+              "file": "docs/guides/offline.md",
+              "name": "offline",
+              "title": "Install and play offline",
+              "text": "Prepare an installable build and prove that a fresh launch works without a connection.",
+              "kind": "how-to",
+              "reader": "code",
+              "live": [
+                "night-round-10"
+              ],
+              "status": "supported"
+            },
+            {
+              "file": "docs/guides/test-game.md",
+              "name": "test-game",
+              "title": "Test your game",
+              "text": "Separate a deterministic game check from a browser check and a real phone run.",
+              "kind": "how-to",
+              "reader": "code",
+              "live": [
+                "night-round-10"
+              ],
+              "status": "supported"
             }
           ]
         }
@@ -1810,6 +1860,14 @@
                 "render-lab"
               ],
               "status": "experimental"
+            },
+            {
+              "file": "docs/engine/write-a-guide.md",
+              "name": "write-a-guide",
+              "title": "Write a documentation page",
+              "text": "Publish one page with a live example, compiled code and a check for the phone layout.",
+              "kind": "reference",
+              "reader": "engine"
             }
           ]
         }
@@ -1866,6 +1924,14 @@
               "live": [
                 "starter"
               ]
+            },
+            {
+              "file": "docs/reference/release-candidates.md",
+              "name": "release-candidates",
+              "title": "Move between 9.0 release candidates",
+              "text": "Upgrade a copy, check the public imports and saves, and keep a way back.",
+              "kind": "reference",
+              "reader": "engine"
             }
           ]
         }
