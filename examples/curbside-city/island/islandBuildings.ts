@@ -751,6 +751,8 @@ function signMaterial(atlas: THREE.Texture, rows: number): THREE.MeshStandardNod
   const I = boxInputs();
   const extra = attribute('aExtra', 'vec4') as N;
   const neon = extra.yzw;
+  // A name's shape, and how many the sheet has: uniforms, so that every town's signs are one shader.
+  const sheet: N = uniform(new THREE.Vector2(ATLAS_W / rowHeight(rows), rows));
   const row = extra.x;
   const night = worldLight.night;
   const signText = TSL.Fn(() => {
@@ -759,10 +761,10 @@ function signMaterial(atlas: THREE.Texture, rows: number): THREE.MeshStandardNod
       const u = I.local.x.add(0.5);
       const v = float(0.5).sub(I.local.z);
       // The name keeps its shape: what is left of the board, beside it or above and below, is bare.
-      const wider = I.size.x.div(I.size.z).div(ATLAS_W / rowHeight(rows));
+      const wider = I.size.x.div(I.size.z).div(sheet.x);
       const uv = vec2(u.sub(0.5).mul(max(wider, 1)).add(0.5), v.sub(0.5).div(min(wider, 1)).add(0.5));
       const inside = uv.x.greaterThan(0).and(uv.x.lessThan(1)).and(uv.y.greaterThan(0)).and(uv.y.lessThan(1));
-      const a = texture(atlas, vec2(uv.x, sheetV(row, uv.y, rows))).a;
+      const a = texture(atlas, vec2(uv.x, sheetV(row, uv.y, sheet.y))).a;
       t.assign(select(inside, a, float(0)));
       const border = float(1).sub(step(0.12, min(min(u, float(1).sub(u)).mul(I.size.x), min(v, float(1).sub(v)).mul(I.size.z))));
       t.assign(max(t, border.mul(0.85)));

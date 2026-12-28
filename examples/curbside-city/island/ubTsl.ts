@@ -147,7 +147,7 @@ export const srgb = (r: number, g: number, b: number): N => vec3(r ** 2.2, g ** 
  * and on WebGPU, so v runs up the canvas and the first row ends at 1. Without that a sheet reads upside down, and from
  * its last row.
  */
-export const sheetV = (row: N, up: N, rows: number): N => row.add(1).sub(up).div(rows).oneMinus();
+export const sheetV = (row: N, up: N, rows: N): N => row.add(1).sub(up).div(rows).oneMinus();
 
 /** `ubHash`: a floored lattice point through one PCG round, 0..1. */
 export const ubHash = Fn(([p]: [N]) => {
