@@ -2,6 +2,24 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-28 — Job 183 complete: Exit 195 Town streamed into Night Drive (`feat/exit-town` @ `4c42fc7a`)
+
+- **Branch & scope:** Branched `feat/exit-town` from `feat/night-drive` (`77779cf8`) and merged `origin/feat/towns` (`4faa41a6`) cleanly. Zero edits to `exits/`, `ads/`, `examples/town-study/`, or Curbside. One tiny extraction in `src/experimental/buildings/district.ts` (`createDistrictMaterial`) so pre-warm reuses the exact `districtSteps` shader graph with `0` bytes atlas VRAM at boot.
+- **What's inside (`examples/night-drive/world/exitTownHost.ts`, wired into `main.ts`):**
+  - Exact surveyed registration of Exit `195-wb` (St. James, MO 68 / MO 8; `townBlocks(survey(exitLand(service)), 17)`, **49 buildings, 21 streets**). Driving uphill follows the real USGS grade (`heightAt` bilinear on the graded ground mesh + smooth `surfacePitch`), with building/barricade collision (`canDrive`) and seamless pull-off/return (`E` key, prompt tap, or driving back out past `tz < 12`).
+  - **By night:** `districtSteps(lots, 21, ...)` (`hour = 21` activates `fronts.ts` night palette: glowing golden shopfronts, 64% warm lit windows, dark reflective unlit panes, deep blue night wash, and 3D `interiorRoom` parallax inside `28 m`; cleared `f.party = false` on freestanding Main St `shop` lots so side elevations facing the car show lit windows instead of blank rowhouse walls). Night-calibrated ground canvas shaded by `evalLights`, unobstructed backlit **`PINEWOOD MOTEL`** and **`STARLIGHT DINER`** signs, **28 dark steel street lamps** (nearest 6 feed `trafficLights` dynamic sodium pools + cabin lighting), **53 warm amber porch sconces**, soft additive ground glow pools, **5 (Phone) / 8 (High) parked fleet cars** merged into `1` draw (`buildTrafficArchetype(spec, 'traffic')`), dark Ozark night trees (`IcosahedronGeometry(1, 0)`), and **4 Type III barricades** with amber flashers closing Main St past the last house and open side-street ends.
+- **Streaming timing, memory & zero-compile findings (first step toward load-free Curbside):**
+  - **Load trigger:** begins streaming incrementally when `|playerS - station| <= 2,800 m` (**`s = 153,377` m**, `station = 156,177` m; bounded `<= 4.5 ms` per frame slice across `49/49` `districtSteps` yields), unloads past `3,600 m`. Kept pinned while `driveMode === 'town'`.
+  - **Phone (`390×844` WebGPU):** `49/49` steps in **`1,297.6 ms`**, **`buildingAtlas = 9.00 MB`** (`1536²`), **`groundCanvas = 4.00 MB`** (`1024²`), **`signCanvases = 1.00 MB`**, **`geometry = 21.16 MB`** (`districtSteps` + ground + parked cars), JS `usedJSHeapSize` delta `151.12 MB` (un-GC'd transient canvas/parcel generation spike; `performance.memory` includes allocations awaiting GC).
+  - **High (`1280×720` WebGPU):** `49/49` steps in **`1,437.3 ms`**, **`buildingAtlas = 16.00 MB`** (`2048²`), **`groundCanvas = 16.00 MB`** (`2048²`), **`signCanvases = 1.00 MB`**, **`geometry = 21.88 MB`**, JS `usedJSHeapSize` delta `165.20 MB`.
+  - **Zero-compile fix discovered via WGSL diff:** Three.js WebGPU bakes `InstancedMesh` buffer capacity (`array<mat4x4<f32>, CAP>` with `NodeBuffer_<id>`) into the vertex shader and includes `geometry.index` in `getGeometryCacheKey()`. Keeping a fixed-capacity hidden `poolGroup` of persistent meshes (swapping heavy ground/sign/parked-car buffers and textures in/out on load/unload) eliminated **all 13–14 town shader compiles**.
+- **Verified on real Quadro P1000 WebGPU (`TOTAL_ERRS: 0`):**
+  - **Phone (`390×844`):** `maxDraws = 116` (`<= 165`!), `maxTris = 191,187` (`<= 310,000`!), **`maxPipesD = 0`** across approach, streaming, ramp (`112d / 191k / 0`), Main St (`113d / 191k / 0`), last house & barricade (`113d / 173k / 0`), back (`112d / 191k / 0`), and `KeyE` return to I-44 (`116d / 155k / 0`). Town itself = **`14` draws, `61,012–61,340` tris**.
+  - **High (`1280×720`):** `townDraws = 14`, `townTris = 103,984–104,312`, **`pipesD = 0`** across approach, ramp (`164d`), Main St (`163d`), last house (`163d`), and back (`164d`). **Honest leftover:** switching Chase → Eye view once (`KeyV`) compiled `4` pipelines (`pipesD: 0 → 4`) inside the mirror/cabin pass (since boot started in Chase view); High total reached `172d / 306,721t`.
+  - `tsc --noEmit` `0` errs; `vitest` (`townPlan`, `nightDriving`, `vehicleRules`, `nightTraffic`) **`4/4` files / `42/42` pass**; Vite build `5.71 s`.
+- **Proofs:** `docs/benchmarks/j183_proof/{j183_high,j183_phone}.webp` (on `feat/exit-town` & `feat/tether-aaa`).
+- **Queue (`2026-12-28 19:40 UTC`):** `182` (done) → `183` (done) → **`184` (`feat/people-1`, NEXT!)** → `185` → `186`.
+
 ## 2026-12-28 — Job 182 complete: Full 343 km Phone audit (`0` over budget) & rear brown glow fix (`feat/night-drive` @ `77779cf8`)
 
 - **Full-route Phone audit (`390×844`, WebGPU, every 500 m, `wb` + `eb` = `1,374` stations, `TOTAL_ERRS: 0`):**
