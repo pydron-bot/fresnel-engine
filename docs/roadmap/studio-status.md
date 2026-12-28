@@ -1,5 +1,11 @@
 # Studio work log
 
+## Job 53 · checks finished on feat/studio-materials through 6182ac98
+
+30 of 30 Studio scripts passed locally. The 256-tile repeat streamed 260 m with a peak of 12 resident tiles. The shell had ERR_INSUFFICIENT_RESOURCES once and passed unchanged on rerun. Reviewed the 48 first-hour images. Together with the earlier build, package, Vitest, site and shelf results this completes the local checks. No physical phone.
+
+Job 54 now has all 6,337 unit passes and one existing skip. Job 56 passes typecheck, build, package and Studio build. Remaining browser checks and Job 56 unit suite queued. Job 57 starting on the first sound push.
+
 ## Job 56 · feat/collapse at 9c937fa5 · feature pushed, broader checks pending
 
 **Changelog** — Choose Brick or Garage under Buildings from rules, then Collapse. Select a pier, cut it, orbit the falling floors and walk up the debris. Rebuild replays the same seed.
