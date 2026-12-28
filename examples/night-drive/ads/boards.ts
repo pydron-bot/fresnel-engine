@@ -49,7 +49,7 @@ const campaigns: Campaign[] = [
     'fire',
     225,
     [28, 'Grand finale by the case'],
-    [17, 'Small fuses. Big feelings.', 'poster'],
+    [17, 'Small fuses. Big feelings.', 'poster', false],
     [6, 'A sky full of summer', 'barn'],
     [1, 'Sparklers by the bucket'],
   ],
@@ -58,7 +58,7 @@ const campaigns: Campaign[] = [
     240,
     [21, 'Cut thick since 1964', 'barn'],
     [12, 'Steak after midnight'],
-    [4, 'Oak smoke & onion rings'],
+    [4, 'Oak smoke & onion rings', 'barn'],
     [0.7, 'The grill is still on'],
   ],
   [
@@ -159,7 +159,7 @@ const campaigns: Campaign[] = [
   ],
   ['chapel', 140, [9, 'A little quiet on a long road', 'barn'], [3, 'Sunday at ten', 'poster', false]],
   ['fuel', 242, [10, 'Diesel and hot rolls'], [3, 'Pull through lanes'], [0.9, 'Fuel all night']],
-  ['fuel', 240, [1.4, 'Fill up at the next right', 'poster']],
+  ['fuel', 240, [1.4, 'Fill up at the next right', 'poster', false]],
 ];
 
 export function billboards(route: Pick<RouteService, 'getExit'>): Board[] {
@@ -184,7 +184,7 @@ export function billboards(route: Pick<RouteService, 'getExit'>): Board[] {
         id: brand + '-' + exit + '-' + miles,
         placement: {
           kind: 'road',
-          place: { way: 'wb', s, offset: barn ? 32 : big ? 20 : 16 },
+          place: { way: 'wb', s, offset: barn ? 32 : big && !(brand === 'fuel' && miles === 3) ? 20 : 16 },
           heightY: barn ? 4.2 : big ? 4.55 : 3.95,
           yawOffset: 0.32,
           mount: barn ? 'wall' : big ? 'monopole' : 'post',

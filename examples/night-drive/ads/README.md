@@ -34,3 +34,19 @@ Run `node examples/night-drive/ads/proof.mjs` at repository root. The preview mo
 ![Motel](inn-240-6.jpg)
 
 Road data © OpenStreetMap contributors, Overture Maps Foundation. The fictional business names were checked with exact phrase searches as a creative screen. Check again before release.
+
+### More on the ten-mile stretch
+
+Unlit boards seen on high beams
+
+![Barn](steak-240-4.jpg)
+![Fireworks](fire-225-17.jpg)
+![Gas ahead](fuel-240-1.4.jpg)
+
+Floodlights on low beams
+
+![Fuel three miles](fuel-242-3.jpg)
+![Fuel under a mile](fuel-242-0.9.jpg)
+![Diner turn](dot-242-0.45.jpg)
+![Rooms in two miles](inn-240-2.jpg)
+![Steakhouse turn](steak-240-0.7.jpg)

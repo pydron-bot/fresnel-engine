@@ -7,7 +7,7 @@ const out = process.argv[2] ?? '/tmp/night-ads';
 mkdirSync(out, { recursive: true });
 const server = await createServer({
   configFile: false,
-  optimizeDeps:{entries:['examples/night-drive/index.html']},
+  optimizeDeps: { entries: ['examples/night-drive/index.html'] },
   server: { host: '127.0.0.1', port: 5305 },
   plugins: [
     {
@@ -75,9 +75,20 @@ try {
     ['bug-84-160', 36],
     ['dot-242-2', 41],
     ['inn-240-6', 30],
+    ['fuel-242-3', 40],
+    ['steak-240-4', 58],
+    ['fire-225-17', 46],
+    ['fuel-242-0.9', 40],
+    ['dot-242-0.45', 65],
+    ['inn-240-2', 38],
+    ['fuel-240-1.4', 40],
+    ['steak-240-0.7', 34],
   ]) {
+    if (process.argv.length > 3 && !process.argv.slice(3).includes(id)) continue;
     const s = list.find((item) => item[0] === id)[1] - d;
-    await page.goto(url + '&s=' + s);
+    await page.goto(
+      url + '&s=' + s + (['steak-240-4', 'fire-225-17', 'fuel-240-1.4'].includes(id) ? '&beam=high' : ''),
+    );
     await page.waitForFunction(() => window.__nightDriveFrames >= 6, null, { timeout: 90000 });
     await page.screenshot({ path: out + '/' + id + '.jpg', quality: 94 });
     console.log(id, s);
