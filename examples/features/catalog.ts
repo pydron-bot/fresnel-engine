@@ -789,6 +789,35 @@ people.flushAll(undefined, undefined, camera.position, undefined, dt);`,
     keywords: ['face', 'expression', 'emotion', 'mood', 'blink', 'eyes', 'gaze', 'speech', 'mouth', 'crowd', 'people'],
   },
   {
+    slug: 'ropes',
+    title: 'Ropes and cables',
+    summary: 'Mooring lines, power lines, lamps on a string and a tow rope that pulls, all in one draw and asleep while they hang still.',
+    area: 'Physics & Characters',
+    layer: 'experimental',
+    icon: '🪢',
+    tint: 'linear-gradient(135deg,#c8705e,#22304a)',
+    about: [
+      'A rope is a chain of points with length and weight. Its ends are tied to anything that moves: the boat rocks, and its lines dip, rise and lie on the stones.',
+      '<b>Tow</b>: the tractor takes up the slack, the rope comes taut, and then the crate starts. The rope pulls on both and never pushes.',
+      'Cables that hang still <b>sleep</b> and are not worked out at all. What you see of the wind in them is drawn by the graphics chip.',
+    ],
+    cost: [
+      ['Draws', '1 for every rope there is, 1 more for all their lamps'],
+      ['Processor', 'Nothing for one that sleeps, about 0.01 ms a frame for one that moves'],
+      ['Work', '60 steps a second; the same steps give the same rope on every machine'],
+      ['Backends', 'WebGPU and WebGL 2'],
+    ],
+    snippet: `const ropes = new RopeSim({ ground: (x, z) => 0 });
+const view = new RopeView(ropes);
+scene.add(view.object);
+ropes.add({ from: bollard, to: { on: boat, at: [4, 1.1, 0] }, length: 5 });
+ropes.add({ kind: 'lights', from: postA, to: postB, length: 9 });
+// every frame:
+ropes.update(dt);
+view.update(dt, camera, renderer.domElement.height);`,
+    keywords: ['rope', 'cable', 'line', 'mooring', 'power line', 'string lights', 'tow', 'wire', 'physics', 'harbour'],
+  },
+  {
     slug: 'flocks',
     title: 'Flocks',
     summary: 'Up to a hundred thousand starlings at dusk that turn as one and part before a falcon, and a shoal that does the same before a shark.',
