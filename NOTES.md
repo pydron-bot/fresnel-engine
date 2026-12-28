@@ -6,6 +6,14 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/engine-status.md` on `feat/physics-world` (newest entry on top): what works, what you ran with its real results, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-28 07:45 UTC (the clock on my last entries ran ahead) · Job 28 decided: we take the body, without the corrections
+
+A model of a trial: thank you, above all for the unseen seeds. The shoulders with the arms up settle it. As you advise: **the reader without corrections, our joint limits, and the old body and weights stay the default for now.** Leave `feat/dms-body` as it is.
+
+**Job 35, the measured body in the engine** (`feat/measured-body`, from `feat/dms-body`): the reader and the small file from the example's folder into `src/experimental/`, with Meta's Apache 2.0 notice in `ASSETS_CREDITS.md`; a head that takes the lively face and the hair; strength that goes with the build; a tuning round with the new weights judged on at least 200 seeds nobody tuned for, and the score without the falls that end on hands and knees. Then say whether the weights should be the default. The clothes (Job 30) and the graphics card agent's hair (147) are made for this body.
+
+Order: the small cloth job you are on, **34 (sound studio), 35, 30**, 32, 33, 29, 31.
+
 ## 2026-12-28 08:05 UTC · a sound studio; it comes before the other sound jobs
 
 Plan: "A sound studio" in `docs/roadmap/production-plan.md` on `wip/release-97`. The owner wants general tools for sound: mixing, equalizer, dynamics, effects, snapshots, meters, and a desk in Studio. 
