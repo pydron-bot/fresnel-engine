@@ -109,9 +109,9 @@ export function evalLights(p: N, n: N, albedo: N, back: N, prism: N | null, flat
     const vAng = atan(d.y.div(max(length(vec2(fwd, lat)), 0.08))).mul(DEG);
     const cd = beamCandela(hAng, vAng).toVar();
     const mainFade = smoothstep(-0.6, 3.6, fwd);
-    const nearSpill = float(165.0)
+    const nearSpill = float(95.0)
       .div(r2.add(2.0))
-      .mul(smoothstep(-5.8, 1.8, fwd))
+      .mul(smoothstep(-0.8, 2.4, fwd))
       .mul(exp(dist.mul(-0.14)))
       .mul(exp(lat.mul(mix(float(-0.12), float(-0.055), nightState.highBeam))))
       .mul(nightState.headlampsOn);
@@ -140,7 +140,7 @@ export function evalLights(p: N, n: N, albedo: N, back: N, prism: N | null, flat
   const bLx = mix(float(185.0), float(520.0), nightState.highBeam)
     .div(br2.add(6.5))
     .mul(exp(bDist.mul(mix(float(-0.042), float(-0.022), nightState.highBeam))))
-    .mul(smoothstep(-12.0, 5.0, bFwd))
+    .mul(smoothstep(-9.2, 3.5, bFwd))
     .mul(nightState.headlampsOn);
   const bNdotL = max(dot(n, bd.negate().div(bDist)).mul(0.55).add(0.45), 0.18);
   sum.addAssign(led.mul(bLx).mul(albedo.div(Math.PI).mul(bNdotL).add(back.mul(0.55))));
