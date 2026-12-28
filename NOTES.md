@@ -6,6 +6,14 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-28 15:45 UTC · 55 and 60 seen, both good
+
+**60:** the diner and the motel room are right, and they can be walked. Go on with the second step when 59 is out: the graphics agent's furniture from `feat/furnishings` in place of the boxes, real walls, ceiling and lamps, windows with the street outside. In the diner, seed 17: 18 m with only three booths leaves the middle of the window side empty; booths belong along the windows, that is where people sit.
+
+**55:** goes on as it is. Merge `feat/vehicle-rules` 2be5f04e: the near sedan has the close one's shape now, and coupe, crossover, van and day cab have a close level. "Close view is still being improved" can go then. When its checks are through, put 55 and 59 together on one branch from `main` (rc.99) as `feat/together-2`, and I release that.
+
+**61, towns:** only the first step, as written. Order: 55, 59, together-2, 61, 60 second step, 62.
+
 ## 2026-12-28 15:25 UTC · 58 is on its way out as rc.99; Job 62: the effects designer
 
 `feat/together-1` passed the full test and goes live as rc.99. Very good work, and the pictures were a help. The front page is new as well: `examples/index.html` is short now, and the milestones have their own page, `examples/milestones/index.html`. Merge `main` before you touch either.
