@@ -71,26 +71,31 @@ export function makeCabinMaterial(
       sum.addAssign(col.xyz.mul(lx).mul(base.div(Math.PI).mul(max(dot(n, l), 0.0).add(0.14)).add(shine)));
     }
 
-    // Instrument cluster & center infotainment bounce light (soft cool cyan-blue onto wheel, hands & dash!)
+    // Instrument cluster & center infotainment bounce light onto dash, wheel, hands, console & doors!
+    // (Cluster/screen face -Z into the cabin, so light flows toward -Z: dot(dirFromScreenToP, (0,0,-1)) = l.z.)
     for (const [cx, cy, cz, area, cr, cg, cb] of [
-      [0.36, 0.90, 0.42, 0.018, 0.65, 0.88, 1.25],
-      [0.0, 0.86, 0.46, 0.024, 0.72, 0.90, 1.20],
+      [0.36, 0.94, 0.44, 0.085, 0.58, 0.85, 1.30],
+      [-0.06, 0.95, 0.43, 0.110, 0.65, 0.88, 1.25],
+      [0.0, 0.81, 0.40, 0.040, 0.25, 0.95, 1.15], // cyan ambient dash piping bounce
     ] as const) {
       const d = vec3(cx, cy, cz).sub(p).toVar();
-      const r2 = max(dot(d, d), 0.025).toVar();
+      const r2 = max(dot(d, d), 0.06).toVar();
       const l = d.div(r2.sqrt()).toVar();
+      const facingCabin = max(l.z, 0.25);
+      const ndl = max(dot(n, l), 0.0).add(0.28);
       sum.addAssign(
         vec3(cr, cg, cb)
-          .mul(cabinLightState.dashCd.mul(area).mul(max(l.z, 0.08)).div(r2))
-          .mul(base.div(Math.PI).mul(max(dot(n, l), 0.0).add(0.15)).add(max(dot(seen, l), 0.0).pow(18).mul(gloss).mul(0.5))),
+          .mul(cabinLightState.dashCd.mul(area).mul(facingCabin).div(r2))
+          .mul(base.div(Math.PI).mul(ndl).add(max(dot(seen, l), 0.0).pow(22).mul(gloss).mul(0.65))),
       );
     }
 
-    // Faint moon/sky ambient so dark leather stitches & pillars always read subtly.
+    // Faint moon/sky ambient + subtle instrument glow floor so wheel, red marker, hands & stitching read at night!
     sum.addAssign(base.div(Math.PI).mul(
-      vec3(MOON_TINT.x, MOON_TINT.y, MOON_TINT.z).mul(nightState.moonLx.mul(0.14))
-      .add(nightState.skyLx.mul(0.8))
-      .add(nightState.townGlow.mul(0.45)),
+      vec3(MOON_TINT.x, MOON_TINT.y, MOON_TINT.z).mul(nightState.moonLx.mul(0.85))
+      .add(nightState.skyLx.mul(6.0))
+      .add(nightState.townGlow.mul(1.8))
+      .add(0.14),
     ));
     return ditherNight(clamp(sum.mul(uExposure), 0.0, HALF_MAX));
   })();

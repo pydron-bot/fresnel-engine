@@ -20,7 +20,7 @@ import { adaptation, DARK_SKY, exposureFor, uExposure } from './light/units';
 import { WorldStream } from './world/worldStream';
 import { RoadsideInstancer } from './world/roadsideInstancer';
 import { HighwaySigns } from './signs/highwaySigns';
-import { createStandinSedan } from './vehicles/standinSedan';
+import { createHeroSedan } from './vehicles/heroSedan';
 
 const params = new URLSearchParams(location.search);
 const wantWebGL = params.get('backend') === 'webgl' || params.get('backend') === 'webgl2';
@@ -117,8 +117,10 @@ rainMesh.visible = rainOn;
 scene.add(rainMesh);
 const rainTmp = new THREE.Object3D();
 
-const car = createStandinSedan();
+const isShowroom = params.get('showroom') === '1';
+const car = createHeroSedan({ phone, showroom: isShowroom });
 scene.add(car.root);
+console.info(`[night-drive] HeroSedan triangles: ${car.triangleCount}`);
 
 // Drive state along wb (exits 247 -> 239)
 const startId = params.get('start') ?? '247';
@@ -177,6 +179,57 @@ addEventListener('resize', () => {
 const statsEl = document.getElementById('stats')!;
 const mphEl = document.getElementById('mph')!;
 const exitEl = document.getElementById('exitline')!;
+
+if (isShowroom) {
+  // Crisp dark studio lighting for inspecting exterior clearcoat, alloys, stitched leather, cluster & infotainment!
+  worldStream.group.visible = false;
+  roadside.group.visible = false;
+  highwaySigns.group.visible = false;
+  trafficLights.group.visible = false;
+  rainMesh.visible = false;
+  skyDome.visible = false;
+  scene.background = new THREE.Color(0x0c111a);
+  const floorMat = new THREE.MeshStandardNodeMaterial({ color: 0x151b26, roughness: 0.35, metalness: 0.25 });
+  const floor = new THREE.Mesh(new THREE.CircleGeometry(14, 48), floorMat);
+  floor.rotation.x = -Math.PI / 2;
+  scene.add(floor);
+  scene.add(new THREE.HemisphereLight(0xdbeafe, 0x1e293b, 1.4));
+  const key = new THREE.DirectionalLight(0xfff4e0, 2.8);
+  key.position.set(5, 6, 5); scene.add(key);
+  const rim = new THREE.DirectionalLight(0x93c5fd, 1.6);
+  rim.position.set(-5, 4, -5); scene.add(rim);
+  const cabinFill = new THREE.PointLight(0xe0f2fe, 1.2, 4.5);
+  cabinFill.position.set(0.2, 1.25, 0.1); scene.add(cabinFill);
+  car.root.position.set(0, 0, 0);
+  car.setTelemetry(70, 2150, 0.12, true, false, '246.8', false, false);
+  const view = params.get('sview') ?? 'front34';
+  const shots: Record<string, [[number, number, number], [number, number, number], number]> = {
+    front34: [[3.4, 1.45, 4.1], [0, 0.72, 0.2], 42],
+    rear34: [[-3.3, 1.42, -4.0], [0, 0.76, -0.3], 42],
+    side: [[5.4, 1.05, 0], [0, 0.72, 0], 34],
+    interior_driver: [[0.36, 1.15, -0.22], [0.22, 0.90, 0.56], 62],
+    interior_dash: [[0.0, 1.10, -0.45], [0.16, 0.88, 0.46], 58],
+    interior_wide: [[-0.55, 1.16, -0.82], [0.18, 0.84, 0.42], 66],
+  };
+  const [cp, tg, fov] = shots[view] ?? shots.front34;
+  camera.fov = fov; camera.updateProjectionMatrix();
+  camera.position.set(...cp); camera.lookAt(...tg);
+  document.getElementById('hud')!.style.display = 'none';
+  document.getElementById('speedbox')!.style.display = 'none';
+  document.getElementById('loading')!.remove();
+  await renderer.compileAsync(scene, camera);
+  let srFrames = 0;
+  const drawSr = () => {
+    renderer.render(scene, camera);
+    srFrames++;
+    (window as unknown as { __nightDriveFrames: number; __heroTris: number }).__nightDriveFrames = srFrames;
+    (window as unknown as { __heroTris: number }).__heroTris = car.triangleCount;
+    requestAnimationFrame(drawSr);
+  };
+  requestAnimationFrame(drawSr);
+  // Skip road loop in showroom mode.
+  await new Promise(() => {});
+}
 
 // Pre-seed initial pieces around spawn and force every mesh/pool visible during compileAsync so 0 pipelines compile while driving!
 const initialFrame = service.sample(player);
@@ -254,17 +307,22 @@ function step(now: number): void {
   vUp.crossVectors(vRight, vFwd).normalize();
   // Right-handed basis: +X = left, +Y = up, +Z = forward (check: (-vRight) x vUp = vFwd).
   matCar.makeBasis(vRight.clone().negate(), vUp, vFwd);
-  car.root.position.set(0, 0.05, 0);
+  car.root.position.set(0, 0.0, 0);
   car.root.quaternion.setFromRotationMatrix(matCar);
-  car.wheel.rotation.z = -steer * 0.6;
-  car.setBrake(braking);
+  car.setTelemetry(
+    speed * 2.23694,
+    900 + speed * 58,
+    steer,
+    highBeam,
+    braking,
+    (292.0 - player.s / 1609.344).toFixed(1),
+    steer < -0.15,
+    steer > 0.15,
+  );
+  for (const w of car.wheels) w.rotation.x += (speed / 0.335) * dt;
 
   const mph = speed * 2.23694;
-  if (Math.abs(mph - lastClusterSpeed) > 0.7 || lastClusterBeam !== highBeam) {
-    car.setSpeed(mph, highBeam);
-    lastClusterSpeed = mph;
-    lastClusterBeam = highBeam;
-  }
+  void lastClusterSpeed; void lastClusterBeam;
 
   // Update headlamps, traffic light river, shadow boxes, passing cabin lamps, eye adaptation & rain!
   nightState.lampPos.value.copy(vFwd).multiplyScalar(2.15).addScaledVector(vUp, 0.68);
