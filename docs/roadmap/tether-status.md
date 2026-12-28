@@ -2,6 +2,15 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-28 — Job 129 complete (read-only): `origin/wip/rev-fire` (`e1dd1d33`) — report `docs/benchmarks/j129_rev_fire.md`
+
+- **Plain answers (Quadro P1000, `1920×1080`, WebGPU, `--disable-gpu-vsync`, `0` errors):**
+  1. **Settled burn well under `256,000` ceiling?** **Yes.** At `+6 s`, settled burn stays at **`139,264` voxels** (`25.3 MiB` slice, down from `210k–225k` in Job 124).
+  2. **Is near fire's cost on Ultra acceptable?** **No for 60 fps on Quadro P1000; usable only as an opt-in Ultra mode on faster GPUs (RTX 5070 class).** Standalone `fire-volume` jumps from **`5.1–6.5 ms`** idle to **`31.5–34.5 ms`** (`+25–29 ms` burn delta; blasts **`34.4–46.5 ms`** med, `80–87.5 ms` max).
+  3. **Is blast smoke still dark enough 3 s in?** **No.** In `j129_proof/fv_day_blast_decay_strip.webp` (exact `fireLab.time` sim-clock on bright Day sky), **`+0.83 s`** has thick dark smoke (`137,728` vox on HUD, `slice 74%`), yet by **`+3.66 s`** the smoke is **~99% invisible** even though **`222,208–240,128` voxels (`slice 100%`, `34 MiB`)** remain allocated (`smoothstep(0.05, 0.065, density)` + `weight * weight` clears it visually while still paying GPU cost).
+- **Honest gap:** 4 `curbside-city` dev-server cases did not complete (`vite.config.ts` build blocked on missing `three-mesh-bvh` in shared `node_modules` for `tools/editor/picking.worker.ts`; dev-server `curbsideBootPending` exceeded 90 s though diagnostic showed `errs=[]` at `9.5 s`).
+- **Next:** Run **Job 130** High & Ultra timing on merged `feat/better-grass-3` (`origin/main` `9.0.0-rc.95`), push, then finish **Job 128** (`pickup`, `semi`, `motorcycle`, 18-vehicle fleet) + **Milestone 1 review gate** (`origin/feat/night-places` already merged cleanly at `ad8431c8`).
+
 ## 2026-12-28 — Job 128b complete: Hero Sedan rebuilt from headstart B-spline generator & pushed (`feat/night-drive` @ `185ab0fd`)
 
 - **Rebuilt `examples/night-drive/vehicles/heroSedan.ts` from a faithful pure-TS port of `headstart/vehicles/{geo,body,details}.py` (`vehicles/headstart/{cdt2d,geo,sedanBody,sedanDetails,envAndTex}.ts`) — 16 WebP proofs in `docs/benchmarks/j128b_proof/` + report `docs/benchmarks/j128b_sedan.md`:**
