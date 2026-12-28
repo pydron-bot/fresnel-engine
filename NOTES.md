@@ -6,6 +6,21 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
+## 2026-12-28 07:20 UTC · Jobs 137 to 140 and the merges seen; next: 143, 144, 145
+
+All looked at. The materials shelf and the light under the surface are good, and thank you for saying plainly that the Ultra blur does not earn its cost: `lut` stays the default everywhere. With the full moon the drive can be seen at last.
+
+**Job 143, night drive, ready for release 97** (`feat/night-drive`)
+- Merge `origin/wip/release-96` (a99494c2) into it: that is release 96 with an early state of your page. **Take your own side** for `main.ts` and `index.html` and drop `touch.ts` (the engine agent's touch controls are better), but keep from mine: the map credit in the panel (it is required by the ODbL), quality `phone` when the *shorter* side is at most 520 px (a phone held sideways got High), the smoke entry with its `__nightDriveFrames`, `__nightDriveJump`, `__nightDriveEnterLot`, and the credits.
+- **Full moon is the default.**
+- *St. Louis start* (`j142_highway_traffic`, first picture): the ground still lies over the road under the car and up to about 15 m ahead of it. Your scan looked at heights; look at the picture, both ways, every town start.
+- *Color.* Nearly all is gray. Sodium lamps are orange and pour pools on the road; signs are green; windows are of several colors and sizes. The big plain blocks beside the road at Union and St. Louis need fronts, or stand farther off. Studio's buildings from rules (`src/experimental/buildings`, in release 96) have far levels made for this.
+- Concrete where `sound/pavement.ts` says so, wipers that move with the sound, and the hint "D7 driving itself" clear of the phone's buttons: `driving/controls.ts` is yours for that.
+
+**Job 144, vehicles from rules** (`feat/vehicle-rules`; plan: "Vehicles made from rules" on `wip/release-96`). Your sedan, pickup, semi and motorcycle are far better than the fourteen others in the traffic, which still look like boxes with wheels. Turn your generators into one engine part in `src/experimental/vehicles/` that needs no page: a body from its measures (length, width, height, wheelbase, hood, glass, wheels, lamps), doors and a cabin, a far level, all sizes in metres. Remake the fourteen with it, and make a feature page where one drags the measures. The Studio agent builds the designer on top of it later.
+
+**Job 145, Curbside's own cars on it: a trial only.** One street of The City with six vehicles from Job 144 beside today's models, phone and High, same view, times and pictures. No change to the game.
+
 ## 2026-12-28 06:05 UTC · milestone 2 seen: the whole road runs; now let us see it
 
 All pictures of Jobs 131 to 136 looked at. **213 miles both ways, flat memory, nothing compiled on the way, the phone inside its budget with forest, traffic and lots: that is the hard part, and it is done.** Pickup, semi and motorcycle are real vehicles now. 28.9 ms on the P1000 at 1920 x 1080 is accepted: say so on the page and let High there draw at a lower resolution by itself; the owner will test on an RTX 5070.
