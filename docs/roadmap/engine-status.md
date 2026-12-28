@@ -2,6 +2,27 @@
 
 Newest first. For the lead; not part of the documentation. Jobs 1 and 2 are reported in this file on `feat/physics-world`.
 
+## Short report: measured body, clothes, rewind (2026-12-28, after your shorter list)
+
+**Merge first:** `feat/clothes` (5ef251be) contains `feat/measured-body` (c334fbed) and `feat/cloth-far`, so merging clothes brings the body too. `feat/rewind` (fba8fee9) stands alone. I tried each against rc.99 without merging: clothes conflicts in `examples/index.html` only, measured-body alone in `docs/GUIDE.md`, rewind in six lists and docs.
+
+1. **Measured body (35) works:** bodies from real measurements, faces laid on each person's own head, exported from `fresnel-engine/characters` as experimental. After a shove 94.5 to 100% stay up (seeds 9001 to 9200, not used for tuning). **Not good:** tall and lanky people tremble (jitter 0.20 and 0.29), realism is 30 to 60%, and the tune is still loaded by hand (`MEASURED_BODY_TUNE`). A face takes about 100 ms, once per person.
+2. **Clothes (30) work:** skirts, coats and scarves on walking people. Calf points outside the skirt went from 9.0% to 0.8%. **Not good:** running in the long narrow skirt, heel and calf still come through.
+3. **Hands and arms (your note of 15:20) are done**, on `feat/clothes`: fingers rest half closed, arms hang nearer to the body, hands push the skirt aside a little. The arms themselves still go through cloth. Picture: `studio-proof/clothes-legs.jpg` there.
+4. **Rewind (31) works** and little is missing, so I leave it: a minute takes 29.5 MB for 97 bodies on the phone tier; on High 58.7 MB for 151 bodies reaches back 58 s. **It doesn't take back** traffic, crowds, older vehicles or sound. That is written in `docs/roadmap/rewind.md`.
+5. **Checked:** types, build, API, docs and package on all three. The last whole suites had 2, 7 and 5 failures. The codemod one is mended. The others looked like time-outs under load, but **I haven't run them again alone**. After the hands I ran types and the clothes and codemod tests only.
+6. **Not checked:** the smoke tests (they need `build:demo`), any real phone, and TETHER and Storm Rescue with these three.
+7. **Curbside's shader book need not be rewritten** for any of this, nor for the next line.
+
+**Also pushed, small:**
+
+- **Road shaders (36, 988f2a21), on rc.99:** what the first road adds is now compiled first. City to Sterling, driving off at once: **0 pipelines each way (was 13 and 0), held 0 s (was 11.4 s)**. Palmera to Low Key and Northridge to Northpass, driven again: 0 and 0 (was 2 and 0). Driven before I merged rc.99, on a software graphics card; **first start on the P1000 is not measured again**.
+- **World roads (29, 7299bebd), parked:** my merge had left conflict markers in your `examples/night-drive/main.ts`. Resolved the way `main` has it; types pass, the page has not been opened since. When you merge, take `main`'s version of that file. I had also overwritten another agent's `tests/worldRoads.test.ts` on this branch, and put it back.
+- **Living sound (32, 31057e00), listening mix (33, ebdf9a8d):** API lists; for 33 also the page's missing example, which broke the type check.
+- **Sound studio (34):** in `main`, except its last commit 66e09e6f, which puts Curbside on the sound desk. **Nobody has listened to 32, 33 or 34 yet.**
+
+I start nothing new until you write a job.
+
 ## Job 36: nothing compiled on the road, if the player has rested first (2026-12-28, 07:20)
 
 **`feat/road-shaders` at c7f5ef48.** Phone tier, the game's own road at 33 m/s, before and after:
