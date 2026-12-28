@@ -21,12 +21,18 @@ import { uniform } from 'three/tsl';
 import { uExposure } from '../light/units';
 import { makeCabinMaterial } from '../light/cabinLighting';
 import { makeClusterDrawer, makeInfotainmentTexture, makeStitchedLeatherTexture } from './heroTextures';
-import { MeshCollector, type V3 } from './headstart/geo';
-import { buildExterior, buildGreenhouse, FX, HUB, RX, TRACK } from './headstart/sedanBody';
-import {
-  addBrake, addHandles, addHeadlamps, addMirrors, addOpenings, addTaillamps, addTrims, addUnderside, addWheel,
-} from './headstart/sedanDetails';
+import type { RawMeshBucket, V3 } from './headstart/geo';
+import type { PartialVehicleBodySpec } from './headstart/sedanBody';
+import { buildSedanBody } from './headstart/sedanDetails';
 import { makeFlakeNormalTexture, makeGrainBumpTexture } from './headstart/envAndTex';
+
+function rawBucketToBufferGeometry(b: RawMeshBucket): THREE.BufferGeometry {
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(b.positions, 3));
+  geo.setAttribute('normal', new THREE.BufferAttribute(b.normals, 3));
+  geo.setIndex(new THREE.BufferAttribute(b.indices, 1));
+  return geo;
+}
 
 export type SedanPaintId = 'midnight' | 'silver' | 'pearl';
 
@@ -233,6 +239,7 @@ export function createHeroSedan(opts?: {
   showroom?: boolean;
   paint?: SedanPaintId;
   envMap?: THREE.Texture | null;
+  spec?: PartialVehicleBodySpec;
 }): HeroSedan {
   const phone = opts?.phone ?? false;
   const showroom = opts?.showroom ?? false;
@@ -329,23 +336,20 @@ export function createHeroSedan(opts?: {
   const leftMirrorMat = makeMirrorMat(rtLeft);
   const rightMirrorMat = makeMirrorMat(rtRight);
 
-  // ----- 1. HEADSTART SCULPTED EXTERIOR (bicubic B-spline trimmed sheet metal + glass + details!) -----
-  const M = new MeshCollector();
-  const D = phone ? 2.1 : 1.48;
-  const detail = phone ? 2 : 3;
-  const LL = buildExterior(M, D, !phone, detail);
-  const GG = buildGreenhouse(M, D, detail);
-  addHeadlamps(M, LL);
-  addTaillamps(M, LL);
-  addOpenings(M, LL, !phone);
-  addMirrors(M, detail);
-  addHandles(M, detail);
-  addTrims(M, GG, detail);
-  addUnderside(M, detail);
-  addWheel(M, 'wheel_L', detail);
-  addBrake(M, 'brake_L', detail, false);
+  // ----- 1. PARAMETRIC SCULPTED EXTERIOR (plain typed arrays -> Three.js BufferGeometry!) -----
+  const body = buildSedanBody(opts?.spec, {
+    D: phone ? 2.1 : 1.48,
+    gaps: !phone,
+    detail: phone ? 2 : 3,
+  });
 
-  const byPart = M.byPart();
+  const byPart = new Map<string, { mat: string; geo: THREE.BufferGeometry }[]>();
+  for (const b of body.buckets) {
+    const geo = rawBucketToBufferGeometry(b);
+    const list = byPart.get(b.part);
+    if (list) list.push({ mat: b.mat, geo }); else byPart.set(b.part, [{ mat: b.mat, geo }]);
+  }
+
   // Mirror static body & glass meshes cleanly onto root
   for (const [part, list] of byPart.entries()) {
     if (part.startsWith('wheel_') || part.startsWith('brake_')) continue;
@@ -362,26 +366,20 @@ export function createHeroSedan(opts?: {
     }
   }
 
-  // Instantiate spinning wheels + stationary brakes at exact headstart hub coordinates (`FX=1.52, RX=-1.31, TRACK=0.795, HUB=0.335`)
+  // Instantiate spinning wheels + stationary brakes at exact parametric wheel anchors from `body.wheels`.
   const wheels: THREE.Group[] = [];
-  const wheelDefs: [string, string, number, number][] = [
-    ['wheel_L', 'brake_L', TRACK, FX],
-    ['wheel_R', 'brake_R', -TRACK, FX],
-    ['wheel_L', 'brake_L', TRACK, RX],
-    ['wheel_R', 'brake_R', -TRACK, RX],
-  ];
-  for (const [wKey, bKey, wx, wz] of wheelDefs) {
+  for (const wd of body.wheels) {
     const wg = new THREE.Group();
-    wg.position.set(wx, HUB, wz);
-    for (const { mat, geo } of byPart.get(wKey) ?? []) {
+    wg.position.set(wd.position[0], wd.position[1], wd.position[2]);
+    for (const { mat, geo } of byPart.get(wd.partKey) ?? []) {
       wg.add(new THREE.Mesh(geo, mats[mat] ?? mats.tire));
     }
     root.add(wg);
     wheels.push(wg);
 
     const bg = new THREE.Group();
-    bg.position.set(wx, HUB, wz);
-    for (const { mat, geo } of byPart.get(bKey) ?? []) {
+    bg.position.set(wd.position[0], wd.position[1], wd.position[2]);
+    for (const { mat, geo } of byPart.get(wd.brakeKey) ?? []) {
       bg.add(new THREE.Mesh(geo, mats[mat] ?? mats.disc));
     }
     root.add(bg);
@@ -408,26 +406,33 @@ export function createHeroSedan(opts?: {
   const clusterMat = new THREE.MeshBasicNodeMaterial({ map: cluster.texture });
   const infoMat = new THREE.MeshBasicNodeMaterial({ map: infoTex });
 
+  // Cabin dimensions derived from parametric `body.spec` so shorter/taller/narrower/wider bodies never clip.
+  const bSpec = body.spec;
+  const wScale = bSpec.width / 1.830;
+  const hDelta = bSpec.height - 1.440;
+  const beltDelta = bSpec.roofLine.beltHeight - 0.903;
+  const wsZShift = (body.eyeLocal[2] - (-0.30));
+
   // Cabin tub floor, carpet, bulkhead, rear shelf, inner roof headliner
-  const floor = new THREE.Mesh(new RoundedBoxGeometry(1.48, 0.06, 2.35, 2, 0.02), headlinerMat);
-  floor.position.set(0, 0.28, -0.18); root.add(floor);
-  const bulkhead = new THREE.Mesh(new THREE.BoxGeometry(1.48, 0.66, 0.08), dashMat);
-  bulkhead.position.set(0, 0.62, 0.90); root.add(bulkhead);
-  const rearShelf = new THREE.Mesh(new THREE.BoxGeometry(1.32, 0.06, 0.55), headlinerMat);
-  rearShelf.position.set(0, 0.92, -1.25); root.add(rearShelf);
-  const headliner = new THREE.Mesh(new RoundedBoxGeometry(0.84, 0.025, 0.62, 2, 0.012), headlinerMat);
-  headliner.position.set(0, 1.345, -0.44); root.add(headliner);
+  const floor = new THREE.Mesh(new RoundedBoxGeometry(1.48 * wScale, 0.06, 2.35, 2, 0.02), headlinerMat);
+  floor.position.set(0, 0.28 + Math.max(-0.04, beltDelta * 0.3), -0.18 + wsZShift * 0.5); root.add(floor);
+  const bulkhead = new THREE.Mesh(new THREE.BoxGeometry(1.48 * wScale, 0.66, 0.08), dashMat);
+  bulkhead.position.set(0, 0.62 + beltDelta * 0.5, 0.90 + wsZShift * 0.5); root.add(bulkhead);
+  const rearShelf = new THREE.Mesh(new THREE.BoxGeometry(1.32 * wScale, 0.06, 0.55), headlinerMat);
+  rearShelf.position.set(0, 0.92 + beltDelta, -1.25 + wsZShift * 0.5); root.add(rearShelf);
+  const headliner = new THREE.Mesh(new RoundedBoxGeometry(0.84 * wScale, 0.025, 0.62, 2, 0.012), headlinerMat);
+  headliner.position.set(0, 1.345 + hDelta, -0.44 + wsZShift); root.add(headliner);
 
   // Rounded multi-tiered dash pad + recessed deep curved gauge cowl + satin inlay + hairline strip
-  const dashBody = new THREE.Mesh(new RoundedBoxGeometry(1.48, 0.26, 0.42, 5, 0.065), dashMat);
-  dashBody.position.set(0, 0.78, 0.74); root.add(dashBody);
-  const dashTopPad = new THREE.Mesh(new RoundedBoxGeometry(1.44, 0.085, 0.36, 5, 0.036), leatherMat);
-  dashTopPad.position.set(0, 0.905, 0.76); root.add(dashTopPad);
-  const dashInlay = new THREE.Mesh(new RoundedBoxGeometry(1.42, 0.026, 0.032, 3, 0.008), alumMat);
-  dashInlay.position.set(0, 0.805, 0.535); root.add(dashInlay);
+  const dashBody = new THREE.Mesh(new RoundedBoxGeometry(1.48 * wScale, 0.26, 0.42, 5, 0.065), dashMat);
+  dashBody.position.set(0, 0.78 + beltDelta, 0.74 + wsZShift * 0.5); root.add(dashBody);
+  const dashTopPad = new THREE.Mesh(new RoundedBoxGeometry(1.44 * wScale, 0.085, 0.36, 5, 0.036), leatherMat);
+  dashTopPad.position.set(0, 0.905 + beltDelta, 0.76 + wsZShift * 0.5); root.add(dashTopPad);
+  const dashInlay = new THREE.Mesh(new RoundedBoxGeometry(1.42 * wScale, 0.026, 0.032, 3, 0.008), alumMat);
+  dashInlay.position.set(0, 0.805 + beltDelta, 0.535 + wsZShift * 0.5); root.add(dashInlay);
   // Subtle 2.5 mm hairline ambient light tucked right underneath brushed metal inlay
-  const ambDash = new THREE.Mesh(new THREE.BoxGeometry(1.38, 0.0028, 0.008), ambientLineMat);
-  ambDash.position.set(0, 0.790, 0.525); root.add(ambDash);
+  const ambDash = new THREE.Mesh(new THREE.BoxGeometry(1.38 * wScale, 0.0028, 0.008), ambientLineMat);
+  ambDash.position.set(0, 0.790 + beltDelta, 0.525 + wsZShift * 0.5); root.add(ambDash);
 
   // Sculpted rounded cluster hood + working unobstructed high-res digital gauge cluster (`1024×360`)
   const clHood = new THREE.Mesh(new RoundedBoxGeometry(0.42, 0.06, 0.18, 4, 0.026), leatherMat);
@@ -482,13 +487,13 @@ export function createHeroSedan(opts?: {
   // Sculpted door cards with rounded armrests, brushed speaker rings & hairline ambient piping
   for (const sx of [-1, 1]) {
     const card = new THREE.Mesh(new RoundedBoxGeometry(0.085, 0.56, 1.48, 3, 0.026), dashMat);
-    card.position.set(sx * 0.74, 0.62, -0.10); root.add(card);
+    card.position.set(sx * 0.74 * wScale, 0.62 + beltDelta * 0.5, -0.10 + wsZShift * 0.5); root.add(card);
     const pull = new THREE.Mesh(new RoundedBoxGeometry(0.07, 0.045, 0.44, 3, 0.018), leatherMat);
-    pull.position.set(sx * 0.68, 0.68, 0.02); root.add(pull);
+    pull.position.set(sx * 0.68 * wScale, 0.68 + beltDelta * 0.5, 0.02 + wsZShift * 0.5); root.add(pull);
     const ambDoor = new THREE.Mesh(new THREE.BoxGeometry(0.003, 0.0028, 0.96), ambientLineMat);
-    ambDoor.position.set(sx * 0.695, 0.790, 0.06); root.add(ambDoor);
+    ambDoor.position.set(sx * 0.695 * wScale, 0.790 + beltDelta * 0.5, 0.06 + wsZShift * 0.5); root.add(ambDoor);
     const spk = new THREE.Mesh(new THREE.TorusGeometry(0.068, 0.005, 8, 22), alumMat);
-    spk.rotation.y = Math.PI / 2; spk.position.set(sx * 0.692, 0.48, 0.34); root.add(spk);
+    spk.rotation.y = Math.PI / 2; spk.position.set(sx * 0.692 * wScale, 0.48 + beltDelta * 0.5, 0.34 + wsZShift * 0.5); root.add(spk);
   }
 
   // Seats (2 diamond-stitched bolstered front seats + contoured rear bench!)
@@ -496,13 +501,13 @@ export function createHeroSedan(opts?: {
   const sR = makeSeat(stitchMat, leatherMat, alumMat, false, detailed); sR.position.set(-0.36, 0.33, -0.14); root.add(sR);
   const sRear = makeSeat(stitchMat, leatherMat, alumMat, true, detailed); sRear.position.set(0, 0.34, -0.84); root.add(sRear);
 
-  // Rounded frameless auto-dimming center rearview mirror on slim windshield stalk
-  const stalk = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.012, 0.14, 12), dashMat);
-  stalk.position.set(0, 1.27, 0.36); stalk.rotation.x = 0.45; root.add(stalk);
+  // Rounded frameless auto-dimming center rearview mirror on slim stalk anchored inside windshield header
+  const stalk = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.012, 0.085, 12), dashMat);
+  stalk.position.set(0, 1.258 + hDelta, 0.305 + wsZShift); stalk.rotation.x = -0.22; root.add(stalk);
   const mFrame = new THREE.Mesh(new RoundedBoxGeometry(0.245, 0.068, 0.022, 4, 0.016), dashMat);
-  mFrame.position.set(0, 1.21, 0.31); root.add(mFrame);
+  mFrame.position.set(0, 1.21 + hDelta, 0.31 + wsZShift); root.add(mFrame);
   const mirrorCenter = new THREE.Mesh(new THREE.PlaneGeometry(0.228, 0.056), centerMirrorMat);
-  mirrorCenter.position.set(0, 1.21, 0.296); mirrorCenter.rotation.y = Math.PI;
+  mirrorCenter.position.set(0, 1.21 + hDelta, 0.296 + wsZShift); mirrorCenter.rotation.y = Math.PI;
   root.add(mirrorCenter);
 
   // Steering column + turn/wiper stalks + REFINED steering wheel (NO red 12-o'clock mark!) + 5-finger hands!
@@ -576,10 +581,12 @@ export function createHeroSedan(opts?: {
   let lastMirrorMs = -999;
   const mirrorTargets: { rt: THREE.RenderTarget; offset: V3; look: V3; fov: number }[] = [];
   if (rtCenter && rtLeft && rtRight) {
+    const [lx, ly, lz] = body.mirrors.leftGlassCenter;
+    const [rx, ry, rz] = body.mirrors.rightGlassCenter;
     mirrorTargets.push(
       { rt: rtCenter, offset: [0, 1.21, 0.25], look: [0, 1.05, -25], fov: 36 },
-      { rt: rtLeft, offset: [1.02, 0.98, 0.54], look: [3.2, 0.85, -25], fov: 44 },
-      { rt: rtRight, offset: [-1.02, 0.98, 0.54], look: [-3.2, 0.85, -25], fov: 44 },
+      { rt: rtLeft, offset: [lx + 0.03, ly, lz - 0.01], look: [lx + 2.2, ly - 0.13, -25], fov: 44 },
+      { rt: rtRight, offset: [rx - 0.03, ry, rz - 0.01], look: [rx - 2.2, ry - 0.13, -25], fov: 44 },
     );
   }
   const tmpEye = new THREE.Vector3();
@@ -588,7 +595,7 @@ export function createHeroSedan(opts?: {
   return {
     root,
     // Tuned eye point so full gauge cluster sits cleanly ABOVE steering rim & 5-finger hands show clearly!
-    eyeLocal: new THREE.Vector3(0.36, 1.115, -0.30),
+    eyeLocal: new THREE.Vector3(body.eyeLocal[0], body.eyeLocal[1], body.eyeLocal[2]),
     wheelGroup,
     wheels,
     mirrorCenter,

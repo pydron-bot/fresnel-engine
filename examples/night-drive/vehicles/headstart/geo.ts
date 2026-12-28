@@ -6,8 +6,9 @@
  *
  * Working frame (matching headstart): `x` forward, `y` left, `z` up (meters).
  * Converted to Three.js car frame (`+Z` forward, `+X` left, `+Y` up) via even permutation `(y, z, x)`!
+ *
+ * Pure TypeScript, zero renderer/Three.js imports — safe in Node, Web Workers, and Studio designers.
  */
-import * as THREE from 'three/webgpu';
 import { constrainedDelaunay, earClip2D, type Pt2 } from './cdt2d';
 
 export type V3 = [number, number, number];
@@ -296,6 +297,15 @@ export function mergeG(parts: GeomData[]): GeomData {
   return { V, F, N };
 }
 
+/** Plain typed-array mesh bucket in Three.js car frame (`+X` left, `+Y` up, `+Z` forward). Zero Three.js dependency. */
+export interface RawMeshBucket {
+  part: string;
+  mat: string;
+  positions: Float32Array;
+  normals: Float32Array;
+  indices: Uint32Array;
+}
+
 export class MeshCollector {
   readonly d = new Map<string, GeomData[]>();
   add(part: string, mat: string, g: GeomData, mirror = false): void {
@@ -315,37 +325,31 @@ export class MeshCollector {
       if (ml) ml.push(mg); else this.d.set(mKey, [mg]);
     }
   }
-  /** Convert one `(part, mat)` bucket directly into a Three.js `BufferGeometry` in car frame `(y, z, x)`! */
-  toBufferGeometry(part: string, mat: string): THREE.BufferGeometry | null {
+  /** Convert one `(part, mat)` bucket directly into plain typed arrays in car frame `(y, z, x)`. */
+  toPlainBucket(part: string, mat: string): RawMeshBucket | null {
     const list = this.d.get(`${part}|${mat}`);
     if (!list || !list.length) return null;
     const g = mergeG(list);
-    const pos = new Float32Array(g.V.length * 3);
-    const norm = new Float32Array(g.V.length * 3);
+    const positions = new Float32Array(g.V.length * 3);
+    const normals = new Float32Array(g.V.length * 3);
     for (let i = 0; i < g.V.length; i++) {
       // Even permutation: headstart (x=fwd, y=left, z=up) -> Three.js (X=left, Y=up, Z=fwd).
-      pos[i * 3] = g.V[i][1]; pos[i * 3 + 1] = g.V[i][2]; pos[i * 3 + 2] = g.V[i][0];
-      norm[i * 3] = g.N[i][1]; norm[i * 3 + 1] = g.N[i][2]; norm[i * 3 + 2] = g.N[i][0];
+      positions[i * 3] = g.V[i][1]; positions[i * 3 + 1] = g.V[i][2]; positions[i * 3 + 2] = g.V[i][0];
+      normals[i * 3] = g.N[i][1]; normals[i * 3 + 1] = g.N[i][2]; normals[i * 3 + 2] = g.N[i][0];
     }
-    const idx = new Uint32Array(g.F.length * 3);
+    const indices = new Uint32Array(g.F.length * 3);
     for (let i = 0; i < g.F.length; i++) {
-      idx[i * 3] = g.F[i][0]; idx[i * 3 + 1] = g.F[i][1]; idx[i * 3 + 2] = g.F[i][2];
+      indices[i * 3] = g.F[i][0]; indices[i * 3 + 1] = g.F[i][1]; indices[i * 3 + 2] = g.F[i][2];
     }
-    const bg = new THREE.BufferGeometry();
-    bg.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    bg.setAttribute('normal', new THREE.BufferAttribute(norm, 3));
-    bg.setIndex(new THREE.BufferAttribute(idx, 1));
-    return bg;
+    return { part, mat, positions, normals, indices };
   }
-  /** Build all `(part, mat)` geometries grouped by part name. */
-  byPart(): Map<string, { mat: string; geo: THREE.BufferGeometry }[]> {
-    const out = new Map<string, { mat: string; geo: THREE.BufferGeometry }[]>();
+  /** Export all `(part, mat)` buckets as plain typed arrays (safe to return from a worker or Studio tool). */
+  toPlainArrays(): RawMeshBucket[] {
+    const out: RawMeshBucket[] = [];
     for (const k of this.d.keys()) {
       const [part, mat] = k.split('|');
-      const geo = this.toBufferGeometry(part, mat);
-      if (!geo) continue;
-      const list = out.get(part);
-      if (list) list.push({ mat, geo }); else out.set(part, [{ mat, geo }]);
+      const b = this.toPlainBucket(part, mat);
+      if (b) out.push(b);
     }
     return out;
   }

@@ -1,18 +1,20 @@
 /**
- * Faithful TypeScript port of `headstart/vehicles/details.py`:
- * Recessed headlamps (housing + lens + LED DRL + chrome brow + amber marker + 3 projector optics),
- * recessed taillamps (red lens + dual light guides + reflectors), grille & intake blades + satin
- * surround, side vents, plates, diffuser, dual exhaust tips, treaded tires + shoulder blocks +
- * split 5-spoke alloys + lug nuts + valve stem + vented discs & calipers, wing mirrors with amber
- * strips, pulled door handles + fuel door, DLO satin moldings, wipers, undertray & arch liners.
+ * Parametric sedan detail builder (pure TypeScript, zero Three.js imports).
+ *
+ * Adapted from `headstart/vehicles/details.py` so every exterior component and `buildSedanBody()`
+ * is a pure function of `VehicleBodySpec` returning plain typed arrays (`Float32Array`, `Uint32Array`).
+ * At `DEFAULT_SEDAN_SPEC`, geometry matches the sculpted Job 128b sedan identically.
  */
 import type { Pt2 } from './cdt2d';
 import {
-  add3, boundary, cross3, dot3, flat, gridF, interp1, lathe, loft, makeFrame, mergeG, mul3, panel,
-  place, plate, rbox, resample2, rotG, rrect, scaleG, shiftG, spline2, spline3, sub3, tube, unit3,
-  vnorm, type GeomData, type MeshCollector, type Tri3, type V3,
+  add3, boundary, cross3, dot3, flat, gridF, interp1, lathe, loft, makeFrame, mergeG, MeshCollector,
+  mul3, panel, place, plate, rbox, resample2, rotG, rrect, scaleG, shiftG, spline2, spline3, sub3,
+  tube, unit3, vnorm, type GeomData, type Tri3, type V3,
 } from './geo';
-import { ARCH, FX, G, HUB, L, RX, TR, TW, VG, VL, type GreenState, type LowerState } from './sedanBody';
+import {
+  BASE_SEDAN, buildExterior, buildGreenhouse, createBodyContext, scaleSV,
+  type BodyContext, type GreenState, type LowerState, type PartialVehicleBodySpec, type VehicleBodyArrays,
+} from './sedanBody';
 
 function loops(F: Tri3[]): number[][] {
   const e = new Map<number, number>();
@@ -37,6 +39,7 @@ function loops(F: Tri3[]): number[][] {
 }
 
 const eKey = (a: number, b: number) => (a < b ? `${a},${b}` : `${b},${a}`);
+const toCarXYZ = (p: V3): [number, number, number] => [p[1], p[2], p[0]];
 
 function insidePoly(poly: Pt2[], s: number, v: number): boolean {
   let r = false;
@@ -58,7 +61,7 @@ function outline(LL: LowerState, reg: string): Pt2[] {
 }
 
 function bucket(
-  M: MeshCollector, LL: LowerState, reg: string, d: V3, wall: string, floor: string,
+  M: MeshCollector, ctx: BodyContext, LL: LowerState, reg: string, d: V3, wall: string, floor: string,
   opts?: { part?: string; lens?: string; lensoff?: number; shrink?: number; edge?: number; inset?: number; floors?: boolean },
 ): void {
   const T = LL.reg.get(reg);
@@ -78,10 +81,10 @@ function bucket(
   const F: Tri3[] = T.map((t) => [m.get(t[0])!, m.get(t[1])!, m.get(t[2])!]);
   const P: V3[] = [], N: V3[] = [];
   for (const id of ids) {
-    const res = L.pn(LL.prm[id][0], LL.prm[id][1]);
+    const res = ctx.L.pn(LL.prm[id][0], LL.prm[id][1]);
     P.push(res.p); N.push(res.n);
   }
-  if (opts?.lens) panel(M, part, opts.lens, L, LL.prm, T, LL.lb, { off: lensoff, strips: false, gap: 0.001, r: 0.0005 });
+  if (opts?.lens) panel(M, part, opts.lens, ctx.L, LL.prm, T, LL.lb, { off: lensoff, strips: false, gap: 0.001, r: 0.0005 });
 
   const b = boundary(F).filter(([a, q]) => (LL.lb.get(eKey(ids[a], ids[q])) ?? 'edge') !== 'edge');
   const vsSet = new Set<number>();
@@ -106,18 +109,21 @@ function bucket(
   if (floors) M.add(part, floor, { V: P.map(back), F, N }, true);
 }
 
-function along(sv: Pt2[], off: number): { P: V3[]; N: V3[] } {
+function along(ctx: BodyContext, sv: Pt2[], off: number): { P: V3[]; N: V3[] } {
   const P: V3[] = [], N: V3[] = [];
   for (const [s, v] of sv) {
-    const res = L.pn(s, v, off);
+    const res = ctx.L.pn(s, v, off);
     P.push(res.p); N.push(res.n);
   }
   return { P, N };
 }
 
-function strip(M: MeshCollector, sv: Pt2[], off: number, w: number, t: number, mat: string, part = 'body', mirror = true, dome = true): void {
+function strip(
+  M: MeshCollector, ctx: BodyContext, sv: Pt2[], off: number, w: number, t: number, mat: string,
+  part = 'body', mirror = true, dome = true,
+): void {
   if (sv.length < 2) return;
-  const { P, N } = along(sv, off);
+  const { P, N } = along(ctx, sv, off);
   const q = rrect(1, 1, dome ? 0.45 : 0.2, 3);
   const secs: V3[][] = P.map((p, i) => {
     const prv = P[Math.max(0, i - 1)], nxt = P[Math.min(P.length - 1, i + 1)];
@@ -129,7 +135,7 @@ function strip(M: MeshCollector, sv: Pt2[], off: number, w: number, t: number, m
 }
 
 function blades(
-  M: MeshCollector, LL: LowerState, reg: string, vs: number[], off: number, h: number, t: number,
+  M: MeshCollector, ctx: BodyContext, LL: LowerState, reg: string, vs: number[], off: number, h: number, t: number,
   mat: string, ds = 0.12, vert?: number[],
 ): void {
   const o = outline(LL, reg);
@@ -144,7 +150,7 @@ function blades(
     if (hits.length < 2) return;
     const i0 = svs.indexOf(hits[0]), i1 = svs.indexOf(hits[hits.length - 1]);
     const seg = svs.slice(i0, i1 + 1);
-    const { P, N } = along(seg, off);
+    const { P, N } = along(ctx, seg, off);
     const q = rrect(1, 1, 0.3, 3);
     const secs: V3[][] = P.map((p, i) => {
       const prv = P[Math.max(0, i - 1)], nxt = P[Math.min(P.length - 1, i + 1)];
@@ -168,167 +174,262 @@ function blades(
   }
 }
 
-export function addHeadlamps(M: MeshCollector, LL: LowerState): void {
-  bucket(M, LL, 'hlamp', [-0.085, -0.035, 0.002], 'black', 'dark', { lens: 'lens', shrink: 0.86 });
-  strip(M, spline2([[2.0, 6.12], [1.78, 5.98], [1.85, 5.78], [2.2, 5.60], [2.9, 5.47], [3.8, 5.46], [4.55, 5.70], [5.1, 6.08]], 6), -0.020, 0.0085, 0.008, 'led');
-  strip(M, spline2([[2.35, 6.27], [3.0, 6.37], [3.8, 6.46], [4.6, 6.58], [5.2, 6.62]], 6), -0.026, 0.012, 0.010, 'chrome');
-  strip(M, spline2([[4.75, 5.98], [5.0, 6.14], [5.3, 6.40]], 6), -0.022, 0.013, 0.006, 'amber');
-  const lenses: Pt2[] = [[2.45, 5.98], [3.05, 5.94], [3.65, 5.95]];
+export function addHeadlamps(M: MeshCollector, ctx: BodyContext, LL: LowerState): [number, number, number][] {
+  const { spec } = ctx;
+  const hlS = spec.lamps.headlampWidthScale;
+  const hlV = spec.lamps.headlampHeightOffset * 2.5;
+  const hlMap = (pts: Pt2[]) => scaleSV(pts, 1.62, 5.98, hlS, 1.0, hlV);
+
+  bucket(M, ctx, LL, 'hlamp', [-0.085, -0.035, 0.002], 'black', 'dark', { lens: 'lens', shrink: 0.86 });
+  if (spec.lamps.drlEnabled) {
+    strip(M, ctx, spline2(hlMap([[2.0, 6.12], [1.78, 5.98], [1.85, 5.78], [2.2, 5.60], [2.9, 5.47], [3.8, 5.46], [4.55, 5.70], [5.1, 6.08]]), 6), -0.020, 0.0085, 0.008, 'led');
+  }
+  strip(M, ctx, spline2(hlMap([[2.35, 6.27], [3.0, 6.37], [3.8, 6.46], [4.6, 6.58], [5.2, 6.62]]), 6), -0.026, 0.012, 0.010, 'chrome');
+  strip(M, ctx, spline2(hlMap([[4.75, 5.98], [5.0, 6.14], [5.3, 6.40]]), 6), -0.022, 0.013, 0.006, 'amber');
+
+  const nProj = spec.lamps.projectorCount;
+  const baseLenses: Pt2[] = nProj === 1
+    ? [[3.05, 5.95]]
+    : nProj === 2
+      ? [[2.55, 5.97], [3.55, 5.95]]
+      : nProj === 4
+        ? [[2.30, 5.99], [2.80, 5.96], [3.30, 5.95], [3.80, 5.97]]
+        : [[2.45, 5.98], [3.05, 5.94], [3.65, 5.95]];
+  const lenses = hlMap(baseLenses);
+
   lenses.forEach(([s, v], i) => {
-    const p = L.pn(s, v).p;
+    const p = ctx.L.pn(s, v).p;
     const fr = { R: [[0, 1, 0], [0, 0, 1], [1, 0, 0]] as [V3, V3, V3], o: add3(p, [-0.036, -0.006, 0]) };
     M.add('body', 'black', place(rbox(0.056, 0.040, 0.030, 0.008, 4), fr), true);
     M.add('body', 'chrome', place(shiftG(plate(rrect(0.050, 0.034, 0.007, 4), 0.004, 0.002), [0, 0, 0.014]), fr), true);
     const u = lathe([[1e-5, 0.006], [0.006, 0.0055], [0.011, 0.003], [0.0135, 0]], 18, 'z');
     M.add('body', i === 0 ? 'lens' : 'lowbeam', place(shiftG(scaleG(u, [1.35, 0.95, 1.2]), [0, 0, 0.018]), fr), true);
   });
-  blades(M, LL, 'hlamp', [5.7, 5.85, 6.0, 6.15, 6.3], -0.070, 0.003, 0.010, 'trim');
+  blades(M, ctx, LL, 'hlamp', [5.7, 5.85, 6.0, 6.15, 6.3].map((v) => v + hlV), -0.070, 0.003, 0.010, 'trim');
+
+  const midProj = lenses[Math.min(1, lenses.length - 1)];
+  const pMid = ctx.L.pn(midProj[0], midProj[1]).p;
+  return [toCarXYZ(pMid), toCarXYZ([pMid[0], -pMid[1], pMid[2]])];
 }
 
-export function addTaillamps(M: MeshCollector, LL: LowerState): void {
-  bucket(M, LL, 'tlamp', [0.05, -0.02, 0], 'black', 'dark', { lens: 'lensred', shrink: 0.92 });
-  strip(M, spline2([[19, 5.77], [18.2, 5.77], [17.3, 5.74], [16.4, 5.66], [15.6, 5.66], [14.9, 5.83]], 8), -0.013, 0.010, 0.006, 'tail');
-  strip(M, spline2([[16.9, 5.55], [16.3, 5.38], [15.7, 5.36], [15.1, 5.60]], 8), -0.016, 0.006, 0.006, 'tail');
-  strip(M, spline2([[16.9, 5.98], [16.3, 6.05], [15.7, 6.06], [15.1, 5.98]], 8), -0.016, 0.006, 0.006, 'tail');
-  strip(M, spline2([[17.9, 5.88], [17.5, 5.88], [17.1, 5.88]], 4), -0.012, 0.016, 0.004, 'reflector');
+export function addTaillamps(M: MeshCollector, ctx: BodyContext, LL: LowerState): [number, number, number][] {
+  const { spec } = ctx;
+  const tlS = spec.lamps.taillampWidthScale;
+  const tlV = spec.lamps.taillampHeightOffset * 2.5;
+  const tlMap = (pts: Pt2[]) => scaleSV(pts, 19.0, 5.77, tlS, 1.0, tlV);
+
+  bucket(M, ctx, LL, 'tlamp', [0.05, -0.02, 0], 'black', 'dark', { lens: 'lensred', shrink: 0.92 });
+  strip(M, ctx, spline2(tlMap([[19, 5.77], [18.2, 5.77], [17.3, 5.74], [16.4, 5.66], [15.6, 5.66], [14.9, 5.83]]), 8), -0.013, 0.010, 0.006, 'tail');
+  if (spec.lamps.tailLightBars >= 2) {
+    strip(M, ctx, spline2(tlMap([[16.9, 5.55], [16.3, 5.38], [15.7, 5.36], [15.1, 5.60]]), 8), -0.016, 0.006, 0.006, 'tail');
+  }
+  if (spec.lamps.tailLightBars >= 3) {
+    strip(M, ctx, spline2(tlMap([[18.5, 5.60], [17.8, 5.55], [17.1, 5.56]]), 6), -0.015, 0.006, 0.006, 'tail');
+  }
+  strip(M, ctx, spline2(tlMap([[16.9, 5.98], [16.3, 6.05], [15.7, 6.06], [15.1, 5.98]]), 8), -0.016, 0.006, 0.006, 'tail');
+  strip(M, ctx, spline2(tlMap([[17.9, 5.88], [17.5, 5.88], [17.1, 5.88]]), 4), -0.012, 0.016, 0.004, 'reflector');
+
+  const pMid = ctx.L.pn(19 - 2.2 * tlS, 5.74 + tlV).p;
+  return [toCarXYZ(pMid), toCarXYZ([pMid[0], -pMid[1], pMid[2]])];
 }
 
-export function addOpenings(M: MeshCollector, LL: LowerState, hi = true): void {
-  bucket(M, LL, 'grille', [-0.055, 0, 0], 'black', 'dark', { shrink: 0.96 });
+export function addOpenings(M: MeshCollector, ctx: BodyContext, LL: LowerState, hi = true): void {
+  const { spec } = ctx;
+  const gScale = spec.nose.grilleScale;
+  const iScale = spec.nose.intakeScale;
+  const dScale = spec.tail.diffuserScale;
+
+  bucket(M, ctx, LL, 'grille', [-0.055, 0, 0], 'black', 'dark', { shrink: 0.96 });
   const gVs: number[] = [];
   for (let v = 4.42; v < 5.9; v += 0.185) gVs.push(v);
   const gVert: number[] = [];
-  for (let s = 0; s < 1.45; s += 0.115) gVert.push(s);
-  blades(M, LL, 'grille', gVs, -0.016, 0.0055, 0.018, 'black', 0.12, hi ? gVert : undefined);
+  for (let s = 0; s < 1.45 * gScale; s += 0.115) gVert.push(s);
+  blades(M, ctx, LL, 'grille', gVs, -0.016, 0.0055, 0.018, 'black', 0.12, hi ? gVert : undefined);
   const o = outline(LL, 'grille').filter(([s]) => s > 0.001)
     .sort((a, b) => Math.atan2(a[1] - 5.1, a[0] - 0.3) - Math.atan2(b[1] - 5.1, b[0] - 0.3));
-  if (o.length) strip(M, [[0, o[0][1]], ...o, [0, o[o.length - 1][1]]], -0.001, 0.010, 0.012, 'satin');
+  if (o.length) strip(M, ctx, [[0, o[0][1]], ...o, [0, o[o.length - 1][1]]], -0.001, 0.010, 0.012, 'satin');
 
-  bucket(M, LL, 'intake', [-0.10, 0, 0], 'trim', 'dark', { shrink: 0.95 });
+  bucket(M, ctx, LL, 'intake', [-0.10, 0, 0], 'trim', 'dark', { shrink: 0.95 });
   const iVert: number[] = [];
-  for (let s = 0; s < 2.2; s += 0.20) iVert.push(s);
-  blades(M, LL, 'intake', [2.05, 2.35, 2.65, 2.95], -0.022, 0.007, 0.020, 'trim', 0.12, hi ? iVert : undefined);
-  bucket(M, LL, 'vent', [-0.06, -0.02, 0], 'trim', 'dark', { shrink: 0.8 });
-  blades(M, LL, 'vent', [2.3, 2.7, 3.1], -0.018, 0.010, 0.012, 'trim');
-  bucket(M, LL, 'plate', [0.022, 0, 0], 'trim', 'trim', { shrink: 0.97 });
-  bucket(M, LL, 'diff', [0.05, 0, 0.01], 'trim', 'dark', { shrink: 0.97 });
-  blades(M, LL, 'diff', [], -0.004, 0.008, 0.03, 'trim', 0.12, [18.8, 18.2, 17.4]);
+  for (let s = 0; s < 2.2 * iScale; s += 0.20) iVert.push(s);
+  blades(M, ctx, LL, 'intake', [2.05, 2.35, 2.65, 2.95], -0.022, 0.007, 0.020, 'trim', 0.12, hi ? iVert : undefined);
+  bucket(M, ctx, LL, 'vent', [-0.06, -0.02, 0], 'trim', 'dark', { shrink: 0.8 });
+  blades(M, ctx, LL, 'vent', [2.3, 2.7, 3.1], -0.018, 0.010, 0.012, 'trim');
+  bucket(M, ctx, LL, 'plate', [0.022, 0, 0], 'trim', 'trim', { shrink: 0.97 });
+  bucket(M, ctx, LL, 'diff', [0.05, 0, 0.01], 'trim', 'dark', { shrink: 0.97 });
+  blades(M, ctx, LL, 'diff', [], -0.004, 0.008, 0.03, 'trim', 0.12, [19 - 0.2 * dScale, 19 - 0.8 * dScale, 19 - 1.6 * dScale]);
 
-  for (const [sx, x, z] of [[1, 2.452, 0.435], [-1, -2.405, 0.70]] as const) {
+  const frontPlateX = ctx.xFront + 0.002;
+  const frontPlateZ = ctx.mapZ(0.435, BASE_SEDAN.xFront);
+  const rearPlateX = ctx.xRear + 0.035;
+  const rearPlateZ = ctx.mapZ(0.70, BASE_SEDAN.xRear);
+  for (const [sx, x, z] of [[1, frontPlateX, frontPlateZ], [-1, rearPlateX, rearPlateZ]] as const) {
     const fr = { R: [[0, sx, 0], [0, 0, 1], [sx, 0, 0]] as [V3, V3, V3], o: [x, 0, z] as V3 };
     M.add('body', 'trim', place(plate(rrect(0.318, 0.165, 0.012, 4), 0.008, 0.002), fr));
     M.add('body', 'plate', place(shiftG(plate(rrect(0.305, 0.152, 0.010, 4), 0.003, 0.001), [0, 0, 0.008]), fr));
   }
-  for (const y of [0.045, -0.045]) M.add('body', 'lens', shiftG(rbox(0.03, 0.012, 0.010, 0.003), [-2.43, y, 0.795]));
+  for (const y of [0.045, -0.045]) M.add('body', 'lens', shiftG(rbox(0.03, 0.012, 0.010, 0.003), [ctx.xRear + 0.01, y, rearPlateZ + 0.095]));
   const tip = scaleG(lathe([[0.030, -0.10], [0.031, 0], [0.034, 0.002], [0.036, 0], [0.036, -0.10]], 24, 'x'), [-1, 1.45, 0.9]);
+  const exhY = Math.min(ctx.halfW * 0.62, spec.tail.exhaustSpread * ctx.scaleY);
+  // Sample the actual rear lower bumper surface at `y ≈ exhY` so tips always seat flush inside the diffuser.
+  let bestP = ctx.L.raw(17.5, 1.5);
+  let bestD = Infinity;
+  for (let s = 15.6; s <= 19.0; s += 0.1) {
+    const p = ctx.L.raw(s, 1.45);
+    const d = Math.abs(p[1] - exhY);
+    if (d < bestD) { bestD = d; bestP = p; }
+  }
+  const exhX = bestP[0] - 0.018;
+  const exhZ = bestP[2] - 0.032;
   M.add('body', 'chrome', {
-    V: tip.V.map((v) => add3(v, [-2.36, 0.56, 0.262])),
+    V: tip.V.map((v) => add3(v, [exhX, exhY, exhZ])),
     F: tip.F.map((f) => [f[0], f[2], f[1]]),
     N: tip.N,
   }, true);
 }
 
-export function addWheel(M: MeshCollector, part: string, detail = 3): void {
+export function addWheel(M: MeshCollector, ctx: BodyContext, part: string, detail = 3): void {
+  const { tr, tw, rimR: rr, spec } = ctx;
+  const rScale = tr / BASE_SEDAN.tr;
+  const wScale = tw / BASE_SEDAN.tw;
+  const hw = tw * 0.5;
   const n = detail === 3 ? 40 : detail === 2 ? 24 : 14;
-  const rr = 0.2355;
+
   let prof: Pt2[];
   if (detail === 3) {
     const pr: Pt2[] = [
-      [rr - 0.004, 0.092], [rr + 0.006, 0.104], [0.262, 0.1125], [0.285, 0.1135],
-      [0.2865, 0.1145], [0.2885, 0.1145], [0.290, 0.1135], [0.309, 0.110],
-      [0.322, 0.101], [0.3305, 0.088],
+      [rr - 0.004 * rScale, 0.092 * wScale],
+      [rr + 0.006 * rScale, 0.104 * wScale],
+      [rr + (0.262 - BASE_SEDAN.rimR) * rScale, hw],
+      [rr + (0.285 - BASE_SEDAN.rimR) * rScale, 0.1135 * wScale],
+      [rr + (0.2865 - BASE_SEDAN.rimR) * rScale, 0.1145 * wScale],
+      [rr + (0.2885 - BASE_SEDAN.rimR) * rScale, 0.1145 * wScale],
+      [rr + (0.290 - BASE_SEDAN.rimR) * rScale, 0.1135 * wScale],
+      [tr - 0.026 * rScale, 0.110 * wScale],
+      [tr - 0.013 * rScale, 0.101 * wScale],
+      [tr - 0.0045 * rScale, 0.088 * wScale],
     ];
-    const tr: Pt2[] = [[0.3335, 0.074]];
-    for (const g of [0.052, 0.018]) {
-      tr.push([TR - 0.0006, g + 0.0055], [TR - 0.0085, g + 0.0035], [TR - 0.0085, g - 0.0035], [TR, g - 0.0055]);
+    const trPts: Pt2[] = [[tr - 0.0015 * rScale, 0.074 * wScale]];
+    for (const g of [0.052 * wScale, 0.018 * wScale]) {
+      trPts.push(
+        [tr - 0.0006, g + 0.0055 * wScale],
+        [tr - 0.0085 * rScale, g + 0.0035 * wScale],
+        [tr - 0.0085 * rScale, g - 0.0035 * wScale],
+        [tr, g - 0.0055 * wScale],
+      );
     }
-    const half = [...pr, ...tr];
+    const half = [...pr, ...trPts];
     prof = [...half, ...half.slice().reverse().map(([r, y]): Pt2 => [r, -y])];
   } else {
     prof = [
-      [rr - 0.004, 0.092], [0.262, 0.1125], [0.309, 0.110], [0.3305, 0.088],
-      [TR, 0.06], [TR, -0.06], [0.3305, -0.088], [0.262, -0.1125], [rr, -0.09],
+      [rr - 0.004 * rScale, 0.092 * wScale],
+      [rr + (0.262 - BASE_SEDAN.rimR) * rScale, hw],
+      [tr - 0.026 * rScale, 0.110 * wScale],
+      [tr - 0.0045 * rScale, 0.088 * wScale],
+      [tr, 0.06 * wScale], [tr, -0.06 * wScale],
+      [tr - 0.0045 * rScale, -0.088 * wScale],
+      [rr + (0.262 - BASE_SEDAN.rimR) * rScale, -hw],
+      [rr, -0.09 * wScale],
     ];
   }
   M.add(part, 'tire', lathe(prof, n, 'y', 48), true);
 
   if (detail === 3) {
     const blocks: GeomData[] = [];
-    const nBlk = 44;
+    const nBlk = spec.wheels.treadBlocks;
     for (let i = 0; i < nBlk; i++) {
       for (const s of [1, -1]) {
-        const b = rbox(0.014, 0.010, 0.036, 0.002, 1, 1);
+        const b = rbox(0.014 * rScale, 0.010 * rScale, 0.036 * wScale, 0.002, 1, 1);
         const q: GeomData = {
-          V: b.V.map((v) => [v[0], v[2] + s * 0.090, v[1] + 0.3275]),
+          V: b.V.map((v) => [v[0], v[2] + s * 0.090 * wScale, v[1] + tr - 0.0075 * rScale]),
           F: b.F.map((f) => [f[0], f[2], f[1]]),
           N: b.N.map((nv) => [nv[0], nv[2], nv[1]]),
         };
-        const t1 = rotG(q, 'x', -s * 17, [0, s * 0.090, 0.3275]);
+        const t1 = rotG(q, 'x', -s * 17, [0, s * 0.090 * wScale, tr - 0.0075 * rScale]);
         blocks.push(rotG(t1, 'y', (360 / nBlk) * i + (s < 0 ? 180 / nBlk : 0)));
       }
     }
     M.add(part, 'tire', mergeG(blocks), true);
   }
 
+  const rimScale = rr / BASE_SEDAN.rimR;
   const barrelProf: Pt2[] = detail > 1
-    ? [[rr - 0.003, 0.090], [rr + 0.004, 0.0985], [rr + 0.002, 0.1015], [rr - 0.004, 0.1005],
-      [rr - 0.010, 0.094], [rr - 0.013, 0.080], [rr - 0.020, 0.066], [rr - 0.024, 0.02],
-      [rr - 0.030, -0.06], [rr - 0.008, -0.092], [rr + 0.004, -0.097]]
-    : [[rr, 0.098], [rr - 0.012, 0.09], [rr - 0.02, 0.05], [rr - 0.02, 0]];
+    ? [[rr - 0.003 * rimScale, 0.090 * wScale], [rr + 0.004 * rimScale, 0.0985 * wScale], [rr + 0.002 * rimScale, 0.1015 * wScale],
+      [rr - 0.004 * rimScale, 0.1005 * wScale], [rr - 0.010 * rimScale, 0.094 * wScale], [rr - 0.013 * rimScale, 0.080 * wScale],
+      [rr - 0.020 * rimScale, 0.066 * wScale], [rr - 0.024 * rimScale, 0.02 * wScale], [rr - 0.030 * rimScale, -0.06 * wScale],
+      [rr - 0.008 * rimScale, -0.092 * wScale], [rr + 0.004 * rimScale, -0.097 * wScale]]
+    : [[rr, 0.098 * wScale], [rr - 0.012 * rimScale, 0.09 * wScale], [rr - 0.02 * rimScale, 0.05 * wScale], [rr - 0.02 * rimScale, 0]];
   M.add(part, 'alloy', lathe(barrelProf, n, 'y', 60), true);
 
   if (detail === 1) {
-    M.add(part, 'alloy', lathe([[1e-4, 0.062], [0.06, 0.066], [0.12, 0.060], [rr - 0.015, 0.078]], n), true);
+    M.add(part, 'alloy', lathe([[1e-4, 0.062 * wScale], [0.06 * rimScale, 0.066 * wScale], [0.12 * rimScale, 0.060 * wScale], [rr - 0.015 * rimScale, 0.078 * wScale]], n), true);
     return;
   }
 
+  const spokePairs = spec.wheels.spokePairs;
+  const stepDeg = 360 / spokePairs;
   const spokes: GeomData[] = [];
   const segs = detail === 3 ? 6 : 3;
-  for (let i = 0; i < 5; i++) {
+  for (let i = 0; i < spokePairs; i++) {
     for (const s of [-1, 1]) {
       const secs: V3[][] = [];
       for (let k = 0; k < segs; k++) {
         const t = k / (segs - 1);
-        const r = 0.050 + (rr - 0.0145 - 0.050) * t;
+        const r = 0.050 * rimScale + (rr - 0.0145 * rimScale - 0.050 * rimScale) * t;
         const a = s * (0.030 + 0.155 * Math.pow(t, 1.15)) * (1 - 0.02 * t);
-        const y = 0.058 + 0.012 * Math.sin(t * 2.2) + 0.016 * t * t;
-        const wd = 0.0165 - 0.0045 * Math.sin(Math.PI * t) + (0.006 * Math.max(0, t - 0.85)) / 0.15;
-        const dp = 0.020 - 0.007 * t;
+        const y = (0.058 + 0.012 * Math.sin(t * 2.2) + 0.016 * t * t) * wScale;
+        const wd = (0.0165 - 0.0045 * Math.sin(Math.PI * t) + (0.006 * Math.max(0, t - 0.85)) / 0.15) * rimScale;
+        const dp = (0.020 - 0.007 * t) * wScale;
         const pr2: Pt2[] = [[-wd, -dp], [-wd * 0.92, -0.002], [-wd * 0.62, 0], [wd * 0.62, 0], [wd * 0.92, -0.002], [wd, -dp]];
         const c = Math.cos(a), q = Math.sin(a);
         secs.push(pr2.map(([u, v]): V3 => [r * q + u * c, y + v, r * c - u * q]));
       }
-      spokes.push(rotG(loft(secs, [false, false]), 'y', 72 * i));
+      spokes.push(rotG(loft(secs, [false, false]), 'y', stepDeg * i));
     }
   }
   M.add(part, 'alloy', mergeG(spokes), true);
-  M.add(part, 'alloy', lathe([[0.031, 0.070], [0.036, 0.069], [0.060, 0.061], [0.068, 0.050], [0.070, 0.030]], detail === 3 ? 28 : 14, 'y', 60), true);
-  M.add(part, 'black', lathe([[1e-4, 0.0705], [0.020, 0.070], [0.029, 0.068], [0.031, 0.063]], detail === 3 ? 22 : 10), true);
+  M.add(part, 'alloy', lathe([
+    [0.031 * rimScale, 0.070 * wScale], [0.036 * rimScale, 0.069 * wScale], [0.060 * rimScale, 0.061 * wScale],
+    [0.068 * rimScale, 0.050 * wScale], [0.070 * rimScale, 0.030 * wScale],
+  ], detail === 3 ? 28 : 14, 'y', 60), true);
+  M.add(part, 'black', lathe([
+    [1e-4, 0.0705 * wScale], [0.020 * rimScale, 0.070 * wScale], [0.029 * rimScale, 0.068 * wScale], [0.031 * rimScale, 0.063 * wScale],
+  ], detail === 3 ? 22 : 10), true);
   if (detail === 3) {
-    for (let i = 0; i < 5; i++) {
-      const u = lathe([[1e-4, 0.066], [0.0075, 0.066], [0.0095, 0.064], [0.0098, 0.050]], 6, 'y', 20);
-      M.add(part, 'chrome', rotG(shiftG(u, [0, 0, 0.0515]), 'y', 72 * i + 36), true);
+    for (let i = 0; i < spokePairs; i++) {
+      const u = lathe([[1e-4, 0.066 * wScale], [0.0075 * rimScale, 0.066 * wScale], [0.0095 * rimScale, 0.064 * wScale], [0.0098 * rimScale, 0.050 * wScale]], 6, 'y', 20);
+      M.add(part, 'chrome', rotG(shiftG(u, [0, 0, 0.0515 * rimScale]), 'y', stepDeg * i + stepDeg * 0.5), true);
     }
-    M.add(part, 'rubber', shiftG(lathe([[1e-4, 0.098], [0.003, 0.098], [0.0035, 0.080]], 8), [0, 0, -0.2125]), true);
+    M.add(part, 'rubber', shiftG(lathe([[1e-4, 0.098 * wScale], [0.003, 0.098 * wScale], [0.0035, 0.080 * wScale]], 8), [0, 0, -(rr - 0.023 * rimScale)]), true);
   }
-  void TW;
 }
 
-export function addBrake(M: MeshCollector, part: string, detail = 3, rear = false): void {
+export function addBrake(M: MeshCollector, ctx: BodyContext, part: string, detail = 3, rear = false): void {
+  const rimScale = ctx.rimR / BASE_SEDAN.rimR;
+  const wScale = ctx.tw / BASE_SEDAN.tw;
   const n = detail === 3 ? 32 : 16;
-  M.add(part, 'disc', lathe([[0.082, 0.030], [0.160, 0.030], [0.162, 0.028], [0.162, 0.006], [0.160, 0.004], [0.082, 0.004]], n), true);
-  M.add(part, 'alloydark', lathe([[1e-4, 0.046], [0.076, 0.046], [0.082, 0.042], [0.082, 0.020]], 18), true);
+  M.add(part, 'disc', lathe([
+    [0.082 * rimScale, 0.030 * wScale], [0.160 * rimScale, 0.030 * wScale], [0.162 * rimScale, 0.028 * wScale],
+    [0.162 * rimScale, 0.006 * wScale], [0.160 * rimScale, 0.004 * wScale], [0.082 * rimScale, 0.004 * wScale],
+  ], n), true);
+  M.add(part, 'alloydark', lathe([
+    [1e-4, 0.046 * wScale], [0.076 * rimScale, 0.046 * wScale], [0.082 * rimScale, 0.042 * wScale], [0.082 * rimScale, 0.020 * wScale],
+  ], 18), true);
   if (detail < 3) return;
   const angs = Array.from({ length: 7 }, (_, i) => ((-34 + (68 * i) / 6) * Math.PI) / 180);
-  const ry: Pt2[] = [[0.100, 0.040], [0.104, 0.050], [0.150, 0.052], [0.171, 0.044], [0.173, 0], [0.105, -0.004], [0.100, 0]];
+  const ry: Pt2[] = [
+    [0.100 * rimScale, 0.040 * wScale], [0.104 * rimScale, 0.050 * wScale], [0.150 * rimScale, 0.052 * wScale],
+    [0.171 * rimScale, 0.044 * wScale], [0.173 * rimScale, 0], [0.105 * rimScale, -0.004 * wScale], [0.100 * rimScale, 0],
+  ];
   const secs: V3[][] = angs.map((t) => ry.map(([r, y]): V3 => [r * Math.cos(t), y, r * Math.sin(t)]));
-  M.add(part, 'caliper', rotG(loft(secs), 'y', rear ? -20 : 200), true);
+  const deg = rear ? ctx.spec.wheels.caliperRearDeg : ctx.spec.wheels.caliperFrontDeg;
+  M.add(part, 'caliper', rotG(loft(secs), 'y', deg), true);
 }
 
-export function addMirrors(M: MeshCollector, detail = 3): { leftGlassCenter: V3 } {
+export function addMirrors(M: MeshCollector, ctx: BodyContext, detail = 3): { leftGlassCenter: [number, number, number]; rightGlassCenter: [number, number, number] } {
   const k = detail === 3 ? 14 : 7;
   const n = detail === 3 ? 24 : 12;
-  const c: V3 = [0.585, 0.985, 1.035];
+  const c: V3 = [ctx.mapGX(0.585), ctx.mapY(0.985), ctx.mapGZ(1.035, 0.585)];
   const secs: V3[][] = [];
   for (let i = 0; i < k; i++) {
     const t = i / (k - 1);
@@ -367,7 +468,7 @@ export function addMirrors(M: MeshCollector, detail = 3): { leftGlassCenter: V3 
   if (gCheck < 0) gM.F = gM.F.map((f) => [f[0], f[2], f[1]]);
   M.add('mirror_L', 'mirror', gM, true);
 
-  const stalks: [number, number, number][] = [[0.75, -0.040, 1.5], [0.80, -0.034, 1.3], [0.85, -0.018, 1.1], [0.92, 0.004, 1.0]];
+  const stalks: [number, number, number][] = [[0.75 * ctx.scaleY, -0.040, 1.5], [0.80 * ctx.scaleY, -0.034, 1.3], [0.85 * ctx.scaleY, -0.018, 1.1], [0.92 * ctx.scaleY, 0.004, 1.0]];
   const sSecs: V3[][] = stalks.map(([y, dz, w]) =>
     Array.from({ length: 12 }, (_, j) => {
       const a = (j * Math.PI * 2) / 12;
@@ -376,16 +477,19 @@ export function addMirrors(M: MeshCollector, detail = 3): { leftGlassCenter: V3 
   );
   M.add('body', 'black', loft(sSecs), true);
   if (detail === 3) {
-    M.add('body', 'amber', tube(spline3([[c[0] + 0.052, 0.90, c[2] - 0.004], [c[0] + 0.050, 1.0, c[2] - 0.006], [c[0] + 0.018, 1.085, c[2] - 0.010]], 8), 0.0045, 8), true);
+    M.add('body', 'amber', tube(spline3([[c[0] + 0.052, c[1] - 0.085, c[2] - 0.004], [c[0] + 0.050, c[1] + 0.015, c[2] - 0.006], [c[0] + 0.018, c[1] + 0.100, c[2] - 0.010]], 8), 0.0045, 8), true);
   }
-  return { leftGlassCenter: glassO };
+  return {
+    leftGlassCenter: toCarXYZ(glassO),
+    rightGlassCenter: toCarXYZ([glassO[0], -glassO[1], glassO[2]]),
+  };
 }
 
-export function addHandles(M: MeshCollector, detail = 3): void {
-  for (const x of [0.035, -0.795]) {
-    const z = 0.838 + (0.8 - x) * 0.012;
-    const q = VL([[x, z]])[0];
-    const { p: P, n: N } = L.pn(q[0], q[1]);
+export function addHandles(M: MeshCollector, ctx: BodyContext, detail = 3): void {
+  for (const x0 of [0.035, -0.795]) {
+    const z0 = 0.838 + (0.8 - x0) * 0.012;
+    const q = ctx.VL([[ctx.mapX(x0), ctx.mapZ(z0, x0)]])[0];
+    const { p: P, n: N } = ctx.L.pn(q[0], q[1]);
     const k = detail === 3 ? 15 : 7;
     const m = detail === 3 ? 12 : 6;
     const secs: V3[][] = [];
@@ -412,20 +516,22 @@ export function addHandles(M: MeshCollector, detail = 3): void {
   for (let i = 0; i < 40; i++) {
     const a = (i * Math.PI * 2) / 40;
     const ca = Math.cos(a), sa = Math.sin(a);
-    fuelPts.push([-1.66 + 0.078 * Math.sign(ca) * Math.pow(Math.abs(ca), 0.7), 0.800 + 0.070 * Math.sign(sa) * Math.pow(Math.abs(sa), 0.7)]);
+    const fx0 = -1.66 + 0.078 * Math.sign(ca) * Math.pow(Math.abs(ca), 0.7);
+    const fz0 = 0.800 + 0.070 * Math.sign(sa) * Math.pow(Math.abs(sa), 0.7);
+    fuelPts.push([ctx.mapX(fx0), ctx.mapZ(fz0, fx0)]);
   }
-  const fp = VL(fuelPts).map(([s, v]) => {
-    const p = L.pn(s, v, 0.0004).p;
+  const fp = ctx.VL(fuelPts).map(([s, v]) => {
+    const p = ctx.L.pn(s, v, 0.0004).p;
     return [p[0], -p[1], p[2]] as V3;
   });
   M.add('body', 'dark', tube(fp, 0.0016, 5, true, [0, 1, 0]));
 }
 
-export function addTrims(M: MeshCollector, GG: GreenState, detail = 3): void {
+export function addTrims(M: MeshCollector, ctx: BodyContext, GG: GreenState, detail = 3): void {
   const q = resample2(GG.dlo, detail === 3 ? 0.06 : 0.14, true);
   const P: V3[] = [], N: V3[] = [];
   for (const [s, v] of q) {
-    const r = G.pn(s, v, 0.001);
+    const r = ctx.G.pn(s, v, 0.001);
     P.push(r.p); N.push(r.n);
   }
   const sec = rrect(1, 1, 0.35, 3);
@@ -444,29 +550,30 @@ export function addTrims(M: MeshCollector, GG: GreenState, detail = 3): void {
   M.add('body', 'satin', { V, F, N: NN }, true);
 
   const xs = Array.from({ length: 24 }, (_, i) => 0.60 + ((-1.32 - 0.60) * i) / 23);
-  const stripSV = VG(xs.map((x) => [x, interp1(x, [-1.33, -1.1, -0.3, 0.625], [1.006, 0.981, 0.949, 0.941])]));
-  M.add('body', 'black', tube(stripSV.map(([s, v]) => G.pn(s, v, 0.004).p), 0.009, 6), true);
+  const stripSV = ctx.VG(xs.map((x0) => [ctx.mapGX(x0), ctx.mapGZ(interp1(x0, [-1.33, -1.1, -0.3, 0.625], [1.006, 0.981, 0.949, 0.941]), x0)]));
+  M.add('body', 'black', tube(stripSV.map(([s, v]) => ctx.G.pn(s, v, 0.004).p), 0.009, 6), true);
 
   const on = (y: number, a: number): V3 => {
-    const p = G.pn(a, interp1(Math.abs(y), [0, 0.19, 0.40, 0.57], [8, 7, 6, 5]), 0.016).p;
+    const p = ctx.G.pn(a, interp1(Math.abs(y), [0, 0.19, 0.40, 0.57], [8, 7, 6, 5]), 0.016).p;
     return [p[0], p[1] * (Math.sign(y) || 1), p[2]];
   };
-  for (const [base, s0, s1, ya, yb] of [
-    [[1.015, 0.42, 0.990] as V3, 0.32, 0.62, 0.36, -0.24],
-    [[1.03, -0.18, 0.990] as V3, 0.34, 0.60, -0.20, -0.60],
+  for (const [base0, s0, ya, yb] of [
+    [[1.015, 0.42, 0.990] as V3, 0.32, 0.36, -0.24],
+    [[1.03, -0.18, 0.990] as V3, 0.34, -0.20, -0.60],
   ] as const) {
-    const arm = spline3([base, add3(on(ya, 0.25), [0, 0, 0.012]), add3(on((ya + yb) * 0.5, s0 + 0.10), [0, 0, 0.012])], 6);
+    const base: V3 = [ctx.mapGX(base0[0]), ctx.mapY(base0[1]), ctx.mapGZ(base0[2], base0[0])];
+    const arm = spline3([base, add3(on(ya * ctx.scaleY, 0.25), [0, 0, 0.012]), add3(on((ya + yb) * 0.5 * ctx.scaleY, s0 + 0.10), [0, 0, 0.012])], 6);
     M.add('body', 'trim', tube(arm, arm.map((_, i) => 0.008 - (0.004 * i) / Math.max(1, arm.length - 1)), 6));
     const bl = Array.from({ length: 10 }, (_, i) => {
       const t = -0.05 + (1.05 * i) / 9;
-      return on(ya - (ya - yb) * t, 0.30 + 0.22 * t);
+      return on((ya - (ya - yb) * t) * ctx.scaleY, 0.30 + 0.22 * t);
     });
     M.add('body', 'rubber', tube(bl, 0.006, 5));
-    void s1;
   }
 }
 
-export function addUnderside(M: MeshCollector, detail = 3): void {
+export function addUnderside(M: MeshCollector, ctx: BodyContext, detail = 3): void {
+  const { L, fx, rx, arch, hub, scaleY } = ctx;
   const n = detail === 3 ? 60 : 20;
   const pts: V3[] = [];
   for (let i = 0; i < n; i++) pts.push(L.raw((19 * i) / (n - 1), 0));
@@ -480,7 +587,7 @@ export function addUnderside(M: MeshCollector, detail = 3): void {
   }
   F = F.filter((f) => {
     const mx = (V[f[0]][0] + V[f[1]][0] + V[f[2]][0]) / 3;
-    return Math.abs(mx - FX) >= ARCH + 0.02 && Math.abs(mx - RX) >= ARCH + 0.02;
+    return Math.abs(mx - fx) >= arch + 0.02 && Math.abs(mx - rx) >= arch + 0.02;
   });
   if (F.length) {
     const c = cross3(sub3(V[F[0][1]], V[F[0][0]]), sub3(V[F[0][2]], V[F[0][0]]));
@@ -488,29 +595,94 @@ export function addUnderside(M: MeshCollector, detail = 3): void {
     M.add('body', 'under', flat(V, F));
   }
 
-  for (const ax of [FX, RX]) {
+  for (const ax of [fx, rx]) {
     const na = detail === 3 ? 26 : 12;
-    const R = ARCH - 0.002;
+    const R = arch - 0.002;
     const angs = Array.from({ length: na }, (_, i) => ((-28 + (236 * i) / (na - 1)) * Math.PI) / 180);
     const wV: V3[] = [];
-    for (const y of [0.885, 0.60, 0.52]) {
-      const yy = y > 0.8 ? y - 0.03 : y;
-      for (const t of angs) wV.push([ax + R * Math.cos(t), yy, HUB + R * Math.sin(t)]);
+    for (const y0 of [0.885, 0.60, 0.52]) {
+      const yy = (y0 > 0.8 ? y0 - 0.03 : y0) * scaleY;
+      for (const t of angs) wV.push([ax + R * Math.cos(t), yy, hub + R * Math.sin(t)]);
     }
     let wF = gridF(3, na);
-    const wN = wV.map((v) => unit3([ax - v[0], 0, HUB - v[2]]));
+    const wN = wV.map((v) => unit3([ax - v[0], 0, hub - v[2]]));
     if (dot3(cross3(sub3(wV[wF[0][1]], wV[wF[0][0]]), sub3(wV[wF[0][2]], wV[wF[0][0]])), wN[0]) < 0) {
       wF = wF.map((f) => [f[0], f[2], f[1]]);
     }
     M.add('body', 'under', { V: wV, F: wF, N: wN }, true);
 
     const innerRing = wV.slice(2 * na);
-    const capV: V3[] = [...innerRing, [ax, 0.52, HUB]];
+    const capV: V3[] = [...innerRing, [ax, 0.52 * scaleY, hub]];
     let capF: Tri3[] = Array.from({ length: na - 1 }, (_, i) => [i, i + 1, na]);
     if (cross3(sub3(capV[capF[0][1]], capV[capF[0][0]]), sub3(capV[capF[0][2]], capV[capF[0][0]]))[1] < 0) {
       capF = capF.map((f) => [f[0], f[2], f[1]]);
     }
     M.add('body', 'under', flat(capV, capF), true);
-    M.add('body', 'under', rbox(0.12, 1.10, 0.10, 0.02, 3, 1, makeFrame([ax, 0, HUB - 0.02])));
+    M.add('body', 'under', rbox(0.12, 1.10 * scaleY, 0.10, 0.02, 3, 1, makeFrame([ax, 0, hub - 0.02])));
   }
+}
+
+export interface BuildSedanBodyOpts {
+  D?: number;
+  gaps?: boolean;
+  detail?: 1 | 2 | 3;
+}
+
+/**
+ * Pure parametric vehicle body generator: takes numeric dimensions (`VehicleBodySpec` or partial override)
+ * and returns plain typed arrays (`Float32Array`, `Uint32Array`) plus wheel, mirror, lamp, and eye anchors.
+ * Zero Three.js / DOM dependencies — safe in Web Workers, Node tests, and Studio's future vehicle designer.
+ */
+export function buildSedanBody(specInput?: PartialVehicleBodySpec, opts?: BuildSedanBodyOpts): VehicleBodyArrays {
+  const ctx = createBodyContext(specInput);
+  const detail = opts?.detail ?? 3;
+  const D = opts?.D ?? (detail === 3 ? 1.48 : 2.1);
+  const gaps = opts?.gaps ?? detail >= 3;
+
+  const M = new MeshCollector();
+  const LL = buildExterior(M, ctx, D, gaps, detail);
+  const GG = buildGreenhouse(M, ctx, D, detail);
+  const headlampOrigins = addHeadlamps(M, ctx, LL);
+  const taillampOrigins = addTaillamps(M, ctx, LL);
+  addOpenings(M, ctx, LL, detail >= 3);
+  const mirrors = addMirrors(M, ctx, detail);
+  addHandles(M, ctx, detail);
+  addTrims(M, ctx, GG, detail);
+  addUnderside(M, ctx, detail);
+  addWheel(M, ctx, 'wheel_L', detail);
+  addBrake(M, ctx, 'brake_L', detail, false);
+
+  const buckets = M.toPlainArrays();
+  let bodyTris = 0;
+  for (const b of buckets) {
+    if (b.part.startsWith('wheel_') || b.part.startsWith('brake_')) continue;
+    bodyTris += b.indices.length / 3;
+  }
+  let wheelTris = 0;
+  for (const b of buckets) {
+    if (b.part === 'wheel_L' || b.part === 'brake_L') wheelTris += b.indices.length / 3;
+  }
+  const triangleCount = Math.round(bodyTris + wheelTris * 4);
+
+  const wheels: VehicleBodyArrays['wheels'] = [
+    { id: 'FL', partKey: 'wheel_L', brakeKey: 'brake_L', position: [ctx.track, ctx.hub, ctx.fx], radius: ctx.tr, width: ctx.tw, rear: false },
+    { id: 'FR', partKey: 'wheel_R', brakeKey: 'brake_R', position: [-ctx.track, ctx.hub, ctx.fx], radius: ctx.tr, width: ctx.tw, rear: false },
+    { id: 'RL', partKey: 'wheel_L', brakeKey: 'brake_L', position: [ctx.track, ctx.hub, ctx.rx], radius: ctx.tr, width: ctx.tw, rear: true },
+    { id: 'RR', partKey: 'wheel_R', brakeKey: 'brake_R', position: [-ctx.track, ctx.hub, ctx.rx], radius: ctx.tr, width: ctx.tw, rear: true },
+  ];
+
+  // Driver eye tracks cabin beltline, roof peak, and width cleanly.
+  const eyeX = ctx.mapY(0.36);
+  const eyeY = ctx.mapGZ(1.115, -0.30);
+  const eyeZ = ctx.mapGX(-0.30);
+
+  return {
+    spec: ctx.spec,
+    buckets,
+    wheels,
+    mirrors,
+    lamps: { headlampOrigins, taillampOrigins },
+    eyeLocal: [eyeX, eyeY, eyeZ],
+    triangleCount,
+  };
 }
