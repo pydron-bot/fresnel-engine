@@ -118,6 +118,7 @@ export interface Menu {
   weapons: Record<string, number>;
 }
 export interface Exit {
+  road: number;
   x: number;
   z: number;
   heading: number;
@@ -156,7 +157,7 @@ export function campaign(project: GameProject, s: Setting) {
     const map = structuredClone(await project.read<ModelTown>(doc.id));
     readMap(JSON.stringify(map));
     const exits: Exit[] = [];
-    for (const pair of s.roads)
+    for (const [road, pair] of s.roads.entries())
       for (const [i, from] of pair.entries()) {
         if (from.town !== doc.ref) continue;
         const node = map.roads.nodes.find((p) => p.id === from.node);
@@ -170,6 +171,7 @@ export function campaign(project: GameProject, s: Setting) {
         const path = edge.via ?? [];
         const [x, z] = (edge.a === from.node ? path[0] : path.at(-1)) ?? [end.x, end.z];
         exits.push({
+          road,
           x: node.x,
           z: node.z,
           heading: Math.atan2(x - node.x, z - node.z),
