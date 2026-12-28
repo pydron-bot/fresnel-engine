@@ -1,0 +1,92 @@
+{
+  "errors": 0,
+  "errorList": [],
+  "gpuBench": {
+    "offMs": 12.477,
+    "cachedOnMs": 9.685,
+    "movingOnMs": 14.5,
+    "deltaCachedMs": -2.792,
+    "deltaMovingMs": 2.023,
+    "tier": "high"
+  },
+  "phoneBench": {
+    "offMs": 13.497,
+    "cachedOnMs": 10.05,
+    "movingOnMs": 9.344,
+    "deltaCachedMs": -3.447,
+    "deltaMovingMs": -4.153,
+    "tier": "phone"
+  },
+  "statsLog": {
+    "off": {
+      "activeLights": 50,
+      "shadowedLights": 50,
+      "maxSlots": 64,
+      "tilesBakedThisFrame": 2,
+      "tilesCached": 43,
+      "atlasPx": 1024,
+      "tilePx": 128,
+      "cpuMs": 0,
+      "shadowsOn": false,
+      "currentTier": "high",
+      "freezeTraffic": true,
+      "showAtlas": false
+    },
+    "cached_flip1": {
+      "activeLights": 50,
+      "shadowedLights": 50,
+      "maxSlots": 64,
+      "tilesBakedThisFrame": 0,
+      "tilesCached": 50,
+      "atlasPx": 1024,
+      "tilePx": 128,
+      "cpuMs": 0,
+      "shadowsOn": true,
+      "currentTier": "high",
+      "freezeTraffic": true,
+      "showAtlas": false
+    },
+    "cached_flip0": {
+      "activeLights": 50,
+      "shadowedLights": 50,
+      "maxSlots": 64,
+      "tilesBakedThisFrame": 0,
+      "tilesCached": 50,
+      "atlasPx": 1024,
+      "tilePx": 128,
+      "cpuMs": 0.1,
+      "shadowsOn": true,
+      "currentTier": "high",
+      "freezeTraffic": true,
+      "showAtlas": true
+    },
+    "live": {
+      "activeLights": 50,
+      "shadowedLights": 50,
+      "maxSlots": 64,
+      "tilesBakedThisFrame": 2,
+      "tilesCached": 20,
+      "atlasPx": 1024,
+      "tilePx": 128,
+      "cpuMs": 1,
+      "shadowsOn": true,
+      "currentTier": "high",
+      "freezeTraffic": false,
+      "showAtlas": true
+    },
+    "phone": {
+      "activeLights": 50,
+      "shadowedLights": 4,
+      "maxSlots": 4,
+      "tilesBakedThisFrame": 1,
+      "tilesCached": 2,
+      "atlasPx": 512,
+      "tilePx": 256,
+      "cpuMs": 1.7,
+      "shadowsOn": true,
+      "currentTier": "phone",
+      "freezeTraffic": true,
+      "showAtlas": true
+    }
+  }
+}

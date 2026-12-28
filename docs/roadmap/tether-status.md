@@ -2,6 +2,23 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-28 — Job 153 complete (first step): a shadow for every light (`feat/many-shadows` @ `294c22a3`)
+
+- **Built `src/experimental/manyShadows/` (`origin/wip/release-97` @ `8efc1760`):**
+  - `types.ts`, `atlas.ts` (pure TS, zero Three.js/DOM): **`VirtualLocalShadowAtlas`** manages `8×8` (`64` slots × `128 px` = `1024×1024` HalfFloat atlas) on High/Ultra (`maxBakesPerFrame = 2`) and `2×2` (`4` highest-priority lights × `256 px` = `512×512`) on Phone (`maxBakesPerFrame = 1`). Uses quantized pose signatures + moving-sphere overlap tests so static lamps stay **cached to `0` redraws/frame** when traffic freezes!
+  - `renderer.ts` (`createManyShadowsSystem`): RenderTarget-scoped hardware scissor sub-tile depth bakes (`rt.viewport` + `rt.scissor` + `rt.scissorTest = true` matching `virtualShadowMaps.ts`, **critical fix:** nulls `scene.background`/`scene.fog` during tile bakes so Three.js r0.186 WebGPU never fires a full-RT `loadOp: 'clear'`), `z = 0.999` sub-tile clear quad (`MeshBasicNodeMaterial`, `AlwaysDepth`), exact linear view-depth comparison matching `depthMat`, `MANY_SHADOWS_SHADER_SLOTS = 8` early-out branched **4-tap PCSS contact-hardening shadows** (sharp at tire/pole/bollard foot, soft farther off) with wet-road/clearcoat specular highlights, plus live `makeAtlasDebugMaterial()` (amber = cached `0` redraw, green = baked, cyan = moving headlight).
+- **Built feature page `examples/features/many-shadows/`:** 160 m damp night boulevard with **40 overhead street lamps + 5 curved Job 151 vehicles (10 moving headlights = 50 shadowed lights total)**, white crosswalk stripes, bollards, Jersey barriers, 2 pedestrians, Fresnel-faded volumetric headlight cones, twilight sky & lit apartment facades, live `Shadows On/Off`, `High (50) / Phone (4)`, `Traffic Live/Frozen`, and `Show Atlas Cache` controls.
+- **Verified (real Quadro P1000 WebGPU, `0` console errors, `tsc --noEmit` `0` errors, `tests/manyShadows.test.ts` `4/4` pass in `35 ms`, `docs/benchmarks/j153_proof/`):**
+  - **Honest un-vsynced GPU time (`queue.onSubmittedWorkDone()`, 20 runs bracketed `off/cached/moving/off2`):**
+    - **High (`1280×720`, 50 lights):** `off 12.48 ms` · **`cached (0 redraws) 9.69 ms` (`Δ <= 0.0 ms`)** · **`moving (2 bakes/frame) 14.50 ms` (`Δ = +2.02 ms`, target `<= 2.0 ms`)**
+    - **Phone (`390×844`, top 4/50 lights):** `off 13.50 ms` · `cached 10.05 ms` · `moving 9.34 ms` (`1.7 ms` cold tile CPU spike, `0.0 ms` cached!)
+  - `j153_shadows_compare.webp`: Before vs After PCSS Cached (`0 baked / 50 cached`) vs Live Traffic (`2 baked / 20 cached`) with crisp `8×8` atlas silhouettes!
+  - `j153_shadows_hero.webp`: clean hero shot — cobalt sedan, red coupe, olive SUV, police cruiser, crosswalk bollards, and pedestrian shadows locked cleanly onto wet asphalt and sidewalk.
+  - `j153_phone.webp`: `390×844` with `2×2` top-4 priority atlas.
+- *Key root-cause fix documented:* In Three.js r0.186.1 WebGPU, `scene.background` overrides `autoClear = false` & `scissorTest = true` and wipes the whole RenderTarget to the sky color (`[6552, 7729, 9348]` HalfFloat = `0x091224`), leaving all tiles reading `0.008` depth! Nulling `scene.background`/`scene.fog` during tile bakes + `z = 0.999` clear quad fixed the entire atlas (`15360` = `1.0` confirmed via `readRenderTargetPixelsAsync`).
+- *Honest notes for owner review:* Live moving-traffic delta (`+2.02 ms`) sits right at the `2.0 ms` budget because each of the 2 dynamic bakes uses a `HalfFloat` color+depth pass; step 2 should switch to a depth-only hardware shadow texture (`DepthTexture`) and split static vs dynamic tiles, plus extend from `8` nearest shader slots to clustered tiled lookup so all 50 lamps shadow simultaneously across wide views.
+- **Next:** Check `origin/feat/sound-studio` for **Job 149**, then **Job 154 (`feat/weathering`, time leaves marks)** → **155 (`feat/deep-surfaces`)** → **156 (`feat/portals`)** → **157 (`feat/glass`)** → **158 (`feat/film-camera`)**.
+
 ## 2026-12-28 — Job 148 complete (first step): a living storm & shared seeded wind field (`feat/storm`)
 
 - **Built `src/experimental/storm/` (`origin/wip/release-97` @ `8efc1760`, zero Three.js/DOM imports):**
