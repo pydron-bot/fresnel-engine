@@ -2,13 +2,75 @@
 
 Newest first. For the lead; not part of the documentation. Jobs 1 and 2 are reported in this file on `feat/physics-world`.
 
-## Where I am (2026-12-28, 01:10)
+## Where I am (2026-12-28, 01:40)
 
-Jobs 26, 25 and 27 stand on `feat/night-traffic` (e3d75a48), Job 24 on `feat/cloth` (7591e39b); all four wait for your review. Now on 28, the trial with Meta's body, on `feat/dms-body`.
+Job 28 is done as far as you asked, on `feat/dms-body`: my advice is below, the decision is yours and Derek's. Next the small cloth job, on a new branch **`feat/cloth-far`** from `feat/cloth`, because you want that one left as it is. Then Job 29 on `feat/world-roads`.
 
-The clean run with the three night drive jobs together: 6,186 tests passed, 1 skipped, none failed; build, types and package test are fine.
+## Job 28: Meta's body for DMS, the trial, for you to decide (2026-12-28, 01:40)
 
-`feat/lively-faces-2` stands one commit after the 73dcd381 you reviewed: 306428dc only renews the page of import paths (`npm run docs:sync`), without which `docsEntryPoints` fails.
+**`feat/dms-body` at f4eabdb7**, from `origin/main`. Page: `examples/features/measured-body/`. How to make the file: `scripts/mhr/README.md`. Pictures in `docs/roadmap/studio-proof/`: `body-scenes.jpg` (left today's body, middle the new one, right the same with corrections), `body-corrections.jpg`, `body-ten.jpg`.
+
+**In short**
+
+- **The corrections: not worth it.** At three meters I can't tell them from the plain blend of four bones, not even with all 3,000. That is the plan's reason to stop, for them.
+- **The body without them: worth a look.** Its shoulders, elbows and hips hold where today's break open, and one file of 135 KB gives any build. But it has no clothes, hair or skin.
+- **The weights: promising, not ready.** On seeds nobody tuned for, DMS with them scores better and needs a third less outside help. On the tuned seeds it scores worse. I would not make them the default before DMS is tuned again.
+- **The joint limits: leave ours.** Theirs are round numbers set by hand too, and with them DMS is no better.
+
+**Is it their body?** Our reader against MHR's own output, all 2,461 points of 20 random bodies in 20 random poses:
+
+| | largest difference | rms |
+|---|---|---|
+| Every number kept as it is, all corrections | 0.002 mm | 0.0003 mm |
+| The small file, neither with corrections | **0.80 mm** | 0.11 mm |
+| The small file with 32 corrections, MHR with all | 46 mm | 3.8 mm |
+| The small file with none, MHR with all | 51 mm | 5.5 mm |
+
+Those poses go to the ends of every joint. In the poses DMS reaches in 42 scenes, on seeds not used for choosing, 32 corrections leave 1.7 mm rms and none leave 3.3 mm; the worst point is about 50 mm off either way.
+
+**What they cost.** At this level of detail every point already has at most four bones, so nothing is lost there.
+
+| | file | gzipped | processor, one person |
+|---|---|---|---|
+| Without corrections | 416 KB | 135 KB | 0.05 ms |
+| With 32 | 506 KB | 210 KB | 0.08 ms, and 32 morph targets on the graphics card |
+
+A step of DMS takes 0.14 ms on either body. A person is one draw and 4,918 triangles.
+
+**Weights from the shape.** The inside is filled with small cubes, and each goes with the bones its skin goes with; densities are Dempster's. The average body has 79.1 liters and 83.1 kg, against DMS's 76.3 kg.
+
+| share of the weight | DMS | shape |
+|---|---|---|
+| Trunk with collarbones | 50% | 53% |
+| Thigh | 9.8% | 10.5% |
+| Shin | 4.5% | 4.4% |
+| Upper arm | 2.8% | 2.9% |
+| Head and neck | 8.3% | 5.7% |
+
+The big difference is inertia: DMS counts each part as a box, and its boxes are too small. The pelvis has up to three times as much, the thigh 1.7 times. (`articulatedBody.ts` names de Leva as the source of its weights; they are close to Dempster's shares, not de Leva's.)
+
+**DMS before and after, same seeds.** Success in percent for shove / knockdown / shot / dropped / ledge.
+
+| | seeds 1 to 24 | realism | seeds 1001 to 1048 | realism | outside help |
+|---|---|---|---|---|---|
+| DMS as it is | 100 / 100 / 100 / 100 / 100 | 60% | 100 / 100 / 100 / 100 / 100 | 30% | 77 J/s |
+| Only the weights, on DMS's bones, 76.3 kg | 92 / 100 / 100 / 100 / 100 | 40% | 98 / 100 / 100 / 100 / 100 | 50% | 54 J/s |
+| Bones of the shape | 100 / 100 / 100 / 100 / 100 | 40% | 100 / 100 / 100 / 100 / 100 | 30% | 75 J/s |
+| Bones and weights | 96 / 100 / 100 / 100 / 100 | 40% | 98 / 100 / 100 / 100 / 100 | 50% | 55 J/s |
+| Bones, weights, contact | 96 / 100 / 100 / 100 / 100 | 40% | 98 / 100 / 98 / 100 / 100 | 50% | 55 J/s |
+| DMS with MHR's limits | 100 / 100 / 100 / 100 / 100 | 40% | 98 / 100 / 100 / 100 / 100 | 30% | 76 J/s |
+
+- **The score of DMS itself falls from 60 to 30 percent on seeds it was not tuned on**, without any change of mine. So a step of 10 or 20 points on 24 runs says little. I would judge by the unseen seeds, and by more of them.
+- With the new weights a push that is called a fall mostly ends on hands and knees: only 2 of 16 brought the trunk to the ground (33 of 33 for DMS as it is). The score then writes the head's speed at impact as 0 and counts that as wrong. It should leave such falls out. Pushed hard, the new body does go all the way down.
+- After a shove it is less quiet at the end than before (jitter 0.09 to 0.12 against 0.02; 1 is thrashing).
+
+**Ten builds**, 59 to 120 kg, same settings: the short, stout, pear-shaped and light ones take every shove. The tall one manages 83 percent, **the lanky one only 67**. Strength is the same for all of them today; it would have to go with the build.
+
+**What I would do**, if you ask me: keep the reader without the corrections, give strength and tuning a round with the new weights, and only then decide on the default. For clothes, step 3 of the plan is the real work.
+
+**In the engine** I changed three files, a little: `ArticulatedHumanoid` takes measures as an optional third argument, and the batch and realism runs take a body. Without them everything is as before to the last digit (a test holds it, and both baselines pass). Everything else is in the example's folder, not in the engine.
+
+**Checked:** the whole suite, 6,326 passed, 1 skipped, none failed; types, build, package test; the smoke test of the page on WebGPU and WebGL 2; ten new tests. In the browser also at phone size, 60 fps. **Not tried:** a real phone, Safari. TETHER uses DMS for its ragdolls and gets exactly the old body; I have not run it or Storm Rescue for this.
 
 ## Job 24: cloth, ready to look at (2026-12-28, 01:10)
 
