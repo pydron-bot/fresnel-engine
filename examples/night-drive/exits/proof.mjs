@@ -97,7 +97,11 @@ try {
       camera.position.copy(car.eyeLocal).applyMatrix4(car.root.matrixWorld);
       camera.lookAt(tx, 1.55, tz);
       renderer.render(scene, camera);
-      const { calls, triangles } = renderer.info.render;
+      const { drawCalls: calls, triangles } = renderer.info.render;
+      check(
+        calls > 0 && calls <= 40 && triangles > 100 && triangles <= 70000,
+        'render budget ' + calls + ' ' + triangles,
+      );
       scene.add(car.root);
       renderer.render(scene, camera);
       return { calls, triangles };
@@ -110,11 +114,12 @@ try {
     };
     for (const id of builder.supportedExits)
       check(planFor(service, id, 'phone').origin.every(Number.isFinite), 'anchor ' + id);
-    for (const id of ['242', '240', '247', '230', '269', '264', '285']) {
+    for (const id of ['242', '240', '247', '230', '150', '269', '264', '285']) {
       const p = await builder.build(id, 'phone');
       const at = (x, z) => rotate([x, 0, z], p.lot.yaw).map((v, i) => v + p.origin[i]);
-      const tris = p.meshes.reduce((a, m) => a + m.indices.length / 3, 0),
-        calls = p.meshes.length + p.signs.length;
+      const tris =
+          p.lights.length * 4 + p.signs.length * 2 + p.meshes.reduce((a, m) => a + m.indices.length / 3, 0),
+        calls = p.meshes.length + p.signs.length + Number(p.lights.length > 0);
       stats[id] = [p.lot.kit, tris, calls, p.lot.pumps.length, p.windows.length, p.lights.length];
       check(tris <= 70000 && calls <= 40, 'budget ' + JSON.stringify(stats));
       for (const m of p.meshes) {

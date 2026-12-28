@@ -27,8 +27,8 @@ for (const exit of service.exitsInRange(0, service.length)) {
   const plan = planFor(service, exit.id, 'phone'),
     p = buildSite(plan);
   const at = (x, z) => rotate([x, 0, z], p.lot.yaw).map((v, i) => v + p.origin[i]);
-  const tris = p.meshes.reduce((a, m) => a + m.indices.length / 3, 0),
-    calls = p.meshes.length + p.signs.length;
+  const tris = p.lights.length * 4 + p.signs.length * 2 + p.meshes.reduce((a, m) => a + m.indices.length / 3, 0),
+    calls = p.meshes.length + p.signs.length + Number(p.lights.length > 0);
   assert.ok(tris <= 70000 && calls <= 40, exit.id + ' ' + tris + ' ' + calls);
   assert.ok(p.origin.every(Number.isFinite) && canDrive(p, at(0, 0)), exit.id);
   assert.ok(p.transferables.every((b) => b.byteLength));

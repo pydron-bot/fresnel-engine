@@ -76,7 +76,24 @@ export function pumps(s: Site, x: number, z: number, count: number, flagship = f
     s.box('concrete', 0xa9a7a2, u, 0.115, z, 1.15, 0.23, 4.75);
     s.box('metal', 0xc5c3b9, u, 2.7, z - 0.86, 0.51, 5.4, 0.51);
     s.box('metal', ink, u, 0.81, z + 0.46, 0.98, 1.2, 0.82);
-    s.box('metal', 0xdddcd3, u, 1.72, z + 0.46, 1.03, 0.72, 0.87);
+    if (!flagship || !s.phone) {
+      s.box('metal', 0x15181c, u, 1.71, z + 0.915, 0.82, 0.52, 0.052, 1);
+      s.box('glass_lit', 0xace4ea, u, 1.79, z + 0.96, 0.54, 0.21, 0.038, 7);
+      for (let c = 0; c < 3; c++)
+        s.box(
+          'metal',
+          [0xf4c955, 0x46c09b, 0xff9362][c],
+          u - 0.23 + c * 0.23,
+          1.55,
+          z + 0.96,
+          0.16,
+          0.08,
+          0.03,
+          4,
+        );
+      for (let c = 0; c < 6; c++) s.box('metal', 0x15181c, u, 0.44 + c * 0.047, z + 0.884, 0.61, 0.023, 0.034);
+    }
+    s.box('metal', 0x9b9f9f, u, 1.72, z + 0.46, 1.03, 0.72, 0.87);
     s.box('glass_lit', accent, u, 2.11, z + 0.46, 1.08, 0.13, 0.9, 11);
     for (const side of [-1, 1]) {
       s.box('glass_lit', 0xc7ffff, u + 0.52 * side, 1.76, z + 0.46, 0.023, 0.31, 0.46, 5);
@@ -122,6 +139,15 @@ export function shop(s: Site, x: number, z: number, brand: Brand, width = 24) {
     s.box('metal', 0x232633, u, door ? 1.41 : 1.8, z + 0.07, 3.56, door ? 2.82 : 2.26, 0.16);
     s.pane(u, door ? 1.41 : 1.8, z + 0.184, 3.25, door ? 2.63 : 2, true);
     s.box('metal', 0x5a4843, u, 1.52, z + 0.25, 0.112, 3, 0.084);
+    if (!door) {
+      for (const dx of [-0.78, 0.78]) {
+        s.box('metal', 0x503838, u + dx, 1.04, z + 0.244, 1.32, 0.45, 0.05, 1.2);
+        s.box('metal', 0xc57742, u + dx, 1.29, z + 0.253, 1.37, 0.065, 0.05, 3);
+        s.box('metal', 0x442c36, u + dx, 2.41, z + 0.255, 0.023, 0.86, 0.034, 1.5);
+        s.box('glass_lit', 0xffbe70, u + dx, 1.99, z + 0.282, 0.48, 0.16, 0.09, 28);
+        s.box('metal', 0x522d24, u + dx, 2.1, z + 0.281, 0.29, 0.09, 0.09, 3);
+      }
+    }
     if (door) {
       for (const dx of [-0.2, 0.2]) s.box('metal', 0xe5d7bb, u + dx, 1.31, z + 0.33, 0.055, 0.52, 0.07, 3);
     } else {
@@ -198,6 +224,15 @@ export function sleeper(s: Site, x: number, z: number, i: number) {
   s.box('metal', cab, x, 2.01, z - 2.98, 2.56, 3.27, 2.37);
   s.box('metal', cab, x, 1.14, z - 1.1, 2.46, 1.03, 2);
   s.box('glass_dark', 0x111e2d, x, 2.25, z - 1.78, 2.32, 0.92, 0.1);
+  s.box('metal', 0xbcb4b1, x, 0.58, z + 0.09, 2.55, 0.21, 0.19);
+  for (let k = 0; k < 8; k++) s.box('metal', 0xb2afb0, x, 0.74 + 0.1 * k, z + 0.04, 1.28, 0.034, 0.08);
+  for (const t of [-1, 1]) {
+    s.box('glass_lit', 0xb4c5da, x + t * 0.977, 1.03, z - 0.045, 0.4, 0.21, 0.15, 0.64);
+    s.box('metal', 0xb5a89e, x + t * 1.4, 2.23, z - 1.85, 0.26, 0.49, 0.19);
+    s.box('glass_dark', 0x213146, x + t * 1.29, 2.24, z - 2.5, 0.06, 0.93, 1.23);
+    for (let k = 0; k < 3; k++)
+      s.box('glass_lit', 0xff9b4f, x + t * (0.28 + k * 0.41), 3.51, z - 1.77, 0.097, 0.11, 0.13, 2.7);
+  }
   s.box('metal', 0x3a3638, x, 1.1, z - 0.06, 1.42, 0.96, 0.14);
   for (const sign of [-1, 1]) {
     s.box('metal', 0x969699, x + sign * 1.31, 2.44, z - 3.74, 0.16, 3, 0.17);

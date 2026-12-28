@@ -79,10 +79,77 @@ export async function placeView(p: Place, painter: ReturnType<typeof signPainter
       group.add(face.mesh);
       cleanup.push(face.dispose);
     }
+    if (p.lights.length) {
+      const glow = scatter(p);
+      group.add(glow.mesh);
+      cleanup.push(glow.dispose);
+    }
     return { group, dispose, update };
   } catch (e) {
     dispose();
     for (const result of painted) if (result.status === 'fulfilled') result.value.close();
     throw e;
   }
+}
+
+/** Night scatter for static fixtures, batched into a single, depth-tested draw. */
+function scatter(p: Place) {
+  const xyz: number[] = [],
+    rgb: number[] = [],
+    uv: number[] = [],
+    indices: number[] = [];
+  for (const {
+    position: [x, y, z],
+    kind,
+    color,
+  } of p.lights) {
+    const radius = kind === 'pole' ? 2.7 : kind === 'canopy' ? 3.4 : 1.3;
+    for (const angle of [0, Math.PI / 2]) {
+      const n = xyz.length / 3;
+      for (const [u, v] of [
+        [-1, -1],
+        [1, -1],
+        [1, 1],
+        [-1, 1],
+      ]) {
+        xyz.push(x + radius * u * Math.cos(angle), y + v * radius, z + radius * u * Math.sin(angle));
+        rgb.push(...color);
+        uv.push((u + 1) / 2, (v + 1) / 2);
+      }
+      indices.push(n, n + 1, n + 2, n, n + 2, n + 3);
+    }
+  }
+  const geometry = new T.BufferGeometry();
+  for (const [key, values] of [
+    ['position', xyz],
+    ['color', rgb],
+    ['uv', uv],
+  ] as const)
+    geometry.setAttribute(key, new T.Float32BufferAttribute(values, key === 'uv' ? 2 : 3));
+  geometry.setIndex(indices);
+  const data = new Uint8Array(64 * 64 * 4);
+  for (let i = 0; i < 4096; i++) {
+    const r = Math.hypot((i % 64) - 31.5, Math.floor(i / 64) - 31.5) / 32;
+    data.set([255, 255, 255, Math.round(87 * Math.max(0, 1 - r) ** 4)], i * 4);
+  }
+  const map = new T.DataTexture(data, 64, 64);
+  map.magFilter = T.LinearFilter;
+  map.needsUpdate = true;
+  const material = new T.MeshBasicMaterial({
+    map,
+    vertexColors: true,
+    side: T.DoubleSide,
+    transparent: true,
+    blending: T.AdditiveBlending,
+    depthWrite: false,
+  });
+  material.forceSinglePass = true;
+  return {
+    mesh: new T.Mesh(geometry, material),
+    dispose() {
+      geometry.dispose();
+      material.dispose();
+      map.dispose();
+    },
+  };
 }

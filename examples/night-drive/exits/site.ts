@@ -79,9 +79,9 @@ export class Site {
     this.lot.solid.push([x, z, w / 2, d / 2]);
   }
   pane(x: number, y: number, z: number, w: number, h: number, lit: boolean) {
-    this.box(lit ? 'glass_lit' : 'glass_dark', lit ? 0xffda96 : 0x253b51, x, y, z, w, h, 0.05, lit ? 9 : 0.12);
+    this.box(lit ? 'glass_lit' : 'glass_dark', lit ? 0xffda96 : 0x253b51, x, y, z, w, h, 0.05, lit ? 5 : 0.12);
     if (lit)
-      this.windows.push({ position: [x, y, z], normal: [0, 0, 1], size: [w, h], luminance: 9, color: warm });
+      this.windows.push({ position: [x, y, z], normal: [0, 0, 1], size: [w, h], luminance: 5, color: warm });
   }
   lamp(
     kind: PlaceLightSpec['kind'],
