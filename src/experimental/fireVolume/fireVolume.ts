@@ -21,6 +21,7 @@
  *  - No `GpuProfiler` / `device.createCommandEncoder` monkey-patching.
  */
 import { type GPUDevice } from './engine/gpuTypes';
+import { SMOKE_CUTOFF } from './engine/shaders/lighting';
 import * as THREE from 'three/webgpu';
 import type { FxLightSink, LateLayerExtra } from '../../vfx/effects';
 import type { FireFx, FireOptions } from '../../vfx/fire';
@@ -410,7 +411,7 @@ export class FireVolume {
       seed: 1,
       grid: {
         maxVoxels: this.maxVoxels,
-        cutoff: 0.05,
+        cutoff: SMOKE_CUTOFF,
         ground: true,
       },
       flame: {

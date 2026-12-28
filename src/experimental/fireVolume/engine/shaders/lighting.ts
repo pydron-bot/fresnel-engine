@@ -3,6 +3,9 @@
  * Copyright (c) 2026 Daniel Greenheck
  * Licensed under the MIT License (full text in ASSETS_CREDITS.md under "Code attributions").
  */
+/** Below this density smoke is not kept: the solver gives up a brick in which nothing is denser (`grid.cutoff`). */
+export const SMOKE_CUTOFF = 0.05;
+
 export const lightingWgsl = /* wgsl */ `// volume-common.wgsl supplies the shared uniform, field, sampler, bricks and optical model.
 @group(0) @binding(3) var lightOutput: texture_storage_3d<rgba16float, write>;
 @group(0) @binding(4) var occupancyOutput: texture_storage_3d<rg16float, write>;
@@ -69,7 +72,7 @@ fn listed(group: vec3u, result: ptr<function, ListedBrick>) -> bool {
 
 // The smoke as it is drawn at a cell of the smoke lattice. At its voxel ceiling the solver has no brick left for smoke
 // that spreads on: drawn as it is, it would end upright at a brick's face. So it fades out over the last brick before
-// one without a slot. (Where smoke ends by itself there is next to none in it.)
+// one without a slot.
 fn fadedSmoke(box: FireProBox, shift: u32, cell: vec3i, density: f32) -> f32 {
   let side = 1 << shift;
   let brick = cell >> vec3u(shift);
@@ -92,8 +95,12 @@ fn fadedSmoke(box: FireProBox, shift: u32, cell: vec3i, density: f32) -> f32 {
       weight *= above / reach;
     }
   }
+  // A brick in which nothing is denser than the cutoff is given up, and its smoke gone at once: what is drawn has faded by
+  // then, or the brick beside it, that still has some, would end upright. (Not from higher up: at three times the cutoff
+  // a blast has lost half its smoke after three seconds.)
+  let cutoff = ${SMOKE_CUTOFF};
   // (Squared: thick smoke still hides everything at a tenth of its density.)
-  return max(0.0, density) * weight * weight;
+  return max(0.0, density) * weight * weight * smoothstep(cutoff, 1.6 * cutoff, density);
 }
 
 // A rendering-only copy: smoke gets the separable [1,2,1]/4 filter in each axis;
