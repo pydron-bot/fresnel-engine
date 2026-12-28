@@ -1,5 +1,13 @@
 # Studio work log
 
+## Jobs 60–62 · checks before together-3
+
+**62, feat/studio-effects at 805005f8.** All 30 Studio scripts passed, with 6,491 unit passes and one existing skip. Repeated shard six after a timeout importing the guide example. Typecheck, package, library, Studio, site and the production campfire check passed. Reviewed the first-hour pictures.
+
+**60, feat/rooms at eba450d4.** All 30 Studio scripts have passed. The shell file check stalled twice on the second return from Project. Tracing the unchanged scenario showed Chromium refusing 151 module requests with ERR_INSUFFICIENT_RESOURCES. The rc.99 base includes the Home fix but predates the rest of 9dfa3039. I restored that development-only Vite change on rooms. The request count on return fell from 4,891 to 571 with zero refusals. The original script passed with no test changes, as did typecheck. The other 29 scripts, 6,492 unit passes, builds, production walks and first-hour pictures were from before the Vite change. I will recheck the Studio paths on the final configuration.
+
+**61, feat/towns at 4faa41a6.** All 6,489 unit tests passed with one existing skip. Studio scripts running. I will repeat portability after a timeout reopening a tab. No changes to streets or lots since the handoff. Waiting for your rc.101 base before starting together-3.
+
 ## Job 61 · production views · feat/towns at 4faa41a6
 
 [Phone diner](towns/phone-17-main.png) · [Phone porch](towns/phone-17-homes.png). The eight seed 17 views here and below now show the production build. Kept the entrance drives free of lamps and centred the fronts in portrait. Typecheck, library, package, Studio and site builds passed. Both study pages passed in production, including all three seeds and the four viewpoints on desktop and emulated touch. The last change was limited to the 3D example. I repeated its typecheck, site build and browser run. Full branch tests continue.
