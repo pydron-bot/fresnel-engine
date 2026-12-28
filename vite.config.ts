@@ -170,6 +170,7 @@ export default defineConfig({
         featLensLight: resolve(__dirname, 'examples/features/lens-light/index.html'),
         featSoundSpace: resolve(__dirname, 'examples/features/sound-space/index.html'),
         featAnimation: resolve(__dirname, 'examples/features/animation/index.html'),
+        nightDrive: resolve(__dirname, 'examples/night-drive/index.html'),
       },
     },
   },

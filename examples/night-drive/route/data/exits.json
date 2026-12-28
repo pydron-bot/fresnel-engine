@@ -1,0 +1,2812 @@
+[
+{
+"dir": "E",
+"mile": 74.7,
+"exit": 75,
+"kind": "exit",
+"routes": [
+"US 160 West",
+"US 160"
+],
+"to": [],
+"places": [
+"Willard",
+"West Bypass"
+],
+"streets": [],
+"number": "number from general knowledge, fits milepost 74.7",
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": []
+},
+{
+"dir": "E",
+"mile": 76.92,
+"exit": 77,
+"kind": "exit",
+"routes": [
+"MO 13 North",
+"MO 13 South",
+"MO 13"
+],
+"to": [],
+"places": [
+"Bolivar"
+],
+"streets": [
+"Kansas Expressway"
+],
+"number": "number from general knowledge, fits milepost 76.9",
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": []
+},
+{
+"dir": "E",
+"mile": 79.51,
+"exit": "80A-B",
+"kind": "exit",
+"routes": [
+"I 44 Business",
+"MO H"
+],
+"to": [],
+"places": [
+"Pleasant Hope"
+],
+"streets": [
+"Glenstone Avenue"
+],
+"number": "number confirmed by search",
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": []
+},
+{
+"dir": "E",
+"mile": 81.56,
+"exit": "82A",
+"kind": "exit",
+"routes": [
+"US 65 South"
+],
+"to": [],
+"places": [
+"Branson"
+],
+"streets": [],
+"number": "number from general knowledge, fits milepost 81.6",
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": []
+},
+{
+"dir": "E",
+"mile": 81.87,
+"exit": "82A",
+"kind": "exit",
+"routes": [
+"US 65 North"
+],
+"to": [],
+"places": [
+"Sedalia"
+],
+"streets": [],
+"number": "number from general knowledge, fits milepost 81.9",
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": []
+},
+{
+"dir": "E",
+"mile": 83.9,
+"exit": 84,
+"kind": "exit",
+"routes": [
+"MO 744"
+],
+"to": [],
+"places": [],
+"streets": [],
+"number": "number confirmed by search",
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": []
+},
+{
+"dir": "E",
+"mile": 88.06,
+"exit": 88,
+"kind": "exit",
+"routes": [
+"MO 125"
+],
+"to": [],
+"places": [
+"Fair Grove",
+"Strafford"
+],
+"streets": [],
+"number": "number confirmed by search",
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": []
+},
+{
+"dir": "E",
+"mile": 88.85,
+"exit": null,
+"kind": "trucks",
+"routes": [],
+"to": [],
+"places": [
+"Truck Parking"
+],
+"streets": [],
+"number": null,
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": []
+},
+{
+"dir": "E",
+"mile": 95.13,
+"exit": 96,
+"kind": "exit",
+"routes": [
+"MO B"
+],
+"to": [],
+"places": [
+"Northview"
+],
+"streets": [],
+"number": "number confirmed by search",
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": []
+},
+{
+"dir": "E",
+"mile": 100.08,
+"exit": 100,
+"kind": "exit",
+"routes": [
+"MO 38",
+"MO W"
+],
+"to": [],
+"places": [
+"Marshfield"
+],
+"streets": [],
+"number": "number confirmed by search",
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": []
+},
+{
+"dir": "E",
+"mile": 102.02,
+"exit": null,
+"kind": "exit",
+"routes": [],
+"to": [],
+"places": [],
+"streets": [],
+"number": null,
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": []
+},
+{
+"dir": "E",
+"mile": 106.6,
+"exit": 107,
+"kind": "exit",
+"routes": [],
+"to": [],
+"places": [],
+"streets": [
+"Sampson Road",
+"Sparkle Brook Road"
+],
+"number": "number confirmed by search",
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": []
+},
+{
+"dir": "E",
+"mile": 110.0,
+"exit": null,
+"kind": "rest",
+"routes": [],
+"to": [],
+"places": [
+"Rest Area"
+],
+"streets": [],
+"number": null,
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": []
+},
+{
+"dir": "E",
+"mile": 112.35,
+"exit": 113,
+"kind": "exit",
+"routes": [
+"MO J",
+"MO Y"
+],
+"to": [],
+"places": [
+"Conway"
+],
+"streets": [],
+"number": "number confirmed by search",
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": []
+},
+{
+"dir": "E",
+"mile": 117.24,
+"exit": 118,
+"kind": "exit",
+"routes": [
+"MO A",
+"MO C"
+],
+"to": [],
+"places": [
+"Phillipsburg"
+],
+"streets": [],
+"number": "number confirmed by search",
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": []
+},
+{
+"dir": "E",
+"mile": 122.17,
+"exit": 123,
+"kind": "exit",
+"routes": [],
+"to": [],
+"places": [
+"Rolla"
+],
+"streets": [
+"County Road"
+],
+"number": "number from general knowledge, fits milepost 122.2",
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": []
+},
+{
+"dir": "E",
+"mile": 126.35,
+"exit": 127,
+"kind": "exit",
+"routes": [
+"I 44 Business"
+],
+"to": [],
+"places": [
+"Rolla"
+],
+"streets": [
+"Elm Street",
+"Evergreen Parkway"
+],
+"number": "number from general knowledge, fits milepost 126.4",
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": []
+},
+{
+"dir": "E",
+"mile": 128.25,
+"exit": 129,
+"kind": "exit",
+"routes": [
+"MO 32 East",
+"MO 5 South",
+"MO 32 West",
+"MO 5 North",
+"MO 64 West",
+"MO 32",
+"MO 5",
+"MO 64"
+],
+"to": [],
+"places": [
+"Hartville",
+"Lebanon"
+],
+"streets": [
+"South Jefferson Avenue"
+],
+"number": "number from general knowledge, fits milepost 128.3",
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": []
+},
+{
+"dir": "E",
+"mile": 129.36,
+"exit": 129,
+"kind": "exit",
+"routes": [
+"I 44 Business West",
+"MO MM"
+],
+"to": [],
+"places": [
+"Rolla"
+],
+"streets": [
+"Elm Street"
+],
+"number": "number from general knowledge, fits milepost 129.4",
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": []
+},
+{
+"dir": "E",
+"mile": 134.46,
+"exit": 135,
+"kind": "exit",
+"routes": [
+"MO F"
+],
+"to": [],
+"places": [
+"Sleeper"
+],
+"streets": [],
+"number": "number confirmed by search",
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": []
+},
+{
+"dir": "E",
+"mile": 139.13,
+"exit": 140,
+"kind": "exit",
+"routes": [
+"MO N",
+"MO T"
+],
+"to": [],
+"places": [
+"Stoutland"
+],
+"streets": [],
+"number": "number from general knowledge, fits milepost 139.1",
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": []
+},
+{
+"dir": "E",
+"mile": 144.76,
+"exit": 145,
+"kind": "exit",
+"routes": [
+"MO 133",
+"MO AB"
+],
+"to": [],
+"places": [
+"Richland"
+],
+"streets": [],
+"number": "number from general knowledge, fits milepost 144.8",
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": []
+},
+{
+"dir": "E",
+"mile": 149.76,
+"exit": 150,
+"kind": "exit",
+"routes": [
+"MO 7",
+"MO P"
+],
+"to": [],
+"places": [
+"Laquey",
+"Richland"
+],
+"streets": [],
+"number": "number from general knowledge, fits milepost 149.8",
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": []
+},
+{
+"dir": "E",
+"mile": 152.48,
+"exit": 153,
+"kind": "exit",
+"routes": [
+"MO 17"
+],
+"to": [],
+"places": [
+"Buckhorn"
+],
+"streets": [],
+"number": "number from general knowledge, fits milepost 152.5",
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": []
+},
+{
+"dir": "E",
+"mile": 155.6,
+"exit": 156,
+"kind": "exit",
+"routes": [
+"I 44 Business",
+"MO H"
+],
+"to": [],
+"places": [
+"Waynesville",
+"Fort Leonard Wood"
+],
+"streets": [],
+"number": "number confirmed by search",
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": []
+},
+{
+"dir": "E",
+"mile": 159.03,
+"exit": 159,
+"kind": "exit",
+"routes": [
+"I 44 Business"
+],
+"to": [],
+"places": [
+"Fort Leonard Wood",
+"St. Robert"
+],
+"streets": [],
+"number": "number confirmed by search",
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": []
+},
+{
+"dir": "E",
+"mile": 160.33,
+"exit": 161,
+"kind": "exit",
+"routes": [
+"I 44 Business",
+"MO Y"
+],
+"to": [],
+"places": [
+"Fort Leonard Wood"
+],
+"streets": [],
+"number": "number confirmed by search",
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": []
+},
+{
+"dir": "E",
+"mile": 163.0,
+"exit": 163,
+"kind": "exit",
+"routes": [
+"MO 28"
+],
+"to": [],
+"places": [
+"Dixon"
+],
+"streets": [],
+"number": "number confirmed by search",
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": []
+},
+{
+"dir": "E",
+"mile": 168.26,
+"exit": 169,
+"kind": "exit",
+"routes": [
+"MO J"
+],
+"to": [],
+"places": [
+"Rolla"
+],
+"streets": [],
+"number": "number from general knowledge, fits milepost 168.3",
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": []
+},
+{
+"dir": "E",
+"mile": 171.72,
+"exit": 172,
+"kind": "exit",
+"routes": [
+"MO D"
+],
+"to": [],
+"places": [
+"Dixon",
+"Jerome"
+],
+"streets": [],
+"number": "number from general knowledge, fits milepost 171.7",
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": []
+},
+{
+"dir": "E",
+"mile": 175.68,
+"exit": 176,
+"kind": "exit",
+"routes": [],
+"to": [],
+"places": [
+"Rolla"
+],
+"streets": [
+"Sugar Tree Road"
+],
+"number": "number from general knowledge, fits milepost 175.7",
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": []
+},
+{
+"dir": "E",
+"mile": 177.15,
+"exit": null,
+"kind": "trucks",
+"routes": [],
+"to": [],
+"places": [
+"Truck Parking"
+],
+"streets": [],
+"number": null,
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": []
+},
+{
+"dir": "E",
+"mile": 178.54,
+"exit": 179,
+"kind": "exit",
+"routes": [
+"MO C",
+"MO T"
+],
+"to": [],
+"places": [
+"Doolittle",
+"Newburg"
+],
+"streets": [],
+"number": "number confirmed by search",
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": []
+},
+{
+"dir": "E",
+"mile": 183.63,
+"exit": 184,
+"kind": "exit",
+"routes": [
+"I 44 Business East",
+"US 63 South"
+],
+"to": [],
+"places": [
+"Rolla"
+],
+"streets": [],
+"number": "number from general knowledge, fits milepost 183.6",
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": []
+},
+{
+"dir": "E",
+"mile": 184.82,
+"exit": 185,
+"kind": "exit",
+"routes": [
+"MO E"
+],
+"to": [],
+"places": [],
+"streets": [],
+"number": "number from general knowledge, fits milepost 184.8",
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": []
+},
+{
+"dir": "E",
+"mile": 185.72,
+"exit": 186,
+"kind": "exit",
+"routes": [
+"MO 72",
+"US 63",
+"I 44 Business",
+"US 63 South",
+"US 63 North"
+],
+"to": [],
+"places": [
+"Jefferson City",
+"Rolla",
+"Cabool"
+],
+"streets": [
+"North Bishop Avenue",
+"North Walnut Street"
+],
+"number": "number from general knowledge, fits milepost 185.7",
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": []
+},
+{
+"dir": "E",
+"mile": 188.9,
+"exit": 189,
+"kind": "exit",
+"routes": [
+"MO V"
+],
+"to": [],
+"places": [
+"St. Louis"
+],
+"streets": [
+"Hy Point Industrial Park Drive"
+],
+"number": "number from general knowledge, fits milepost 188.9",
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": []
+},
+{
+"dir": "E",
+"mile": 194.77,
+"exit": 195,
+"kind": "exit",
+"routes": [
+"MO 68",
+"MO 8"
+],
+"to": [],
+"places": [
+"St. James"
+],
+"streets": [],
+"number": "number from general knowledge, fits milepost 194.8",
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": []
+},
+{
+"dir": "E",
+"mile": 202.41,
+"exit": 203,
+"kind": "exit",
+"routes": [
+"MO F",
+"MO ZZ"
+],
+"to": [],
+"places": [
+"St. Louis"
+],
+"streets": [],
+"number": "number from general knowledge, fits milepost 202.4",
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": []
+},
+{
+"dir": "E",
+"mile": 207.36,
+"exit": 208,
+"kind": "exit",
+"routes": [
+"MO 19"
+],
+"to": [],
+"places": [
+"Cuba",
+"Owensville"
+],
+"streets": [],
+"number": "number from general knowledge, fits milepost 207.4",
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": []
+},
+{
+"dir": "E",
+"mile": 209.77,
+"exit": 210,
+"kind": "exit",
+"routes": [
+"MO UU"
+],
+"to": [],
+"places": [
+"St. Louis"
+],
+"streets": [],
+"number": "number from general knowledge, fits milepost 209.8",
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": []
+},
+{
+"dir": "E",
+"mile": 213.24,
+"exit": 214,
+"kind": "exit",
+"routes": [
+"MO H"
+],
+"to": [],
+"places": [
+"Leasburg"
+],
+"streets": [],
+"number": "number from general knowledge, fits milepost 213.2",
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": []
+},
+{
+"dir": "E",
+"mile": 217.62,
+"exit": 218,
+"kind": "exit",
+"routes": [
+"MO C",
+"MO J",
+"MO N"
+],
+"to": [],
+"places": [
+"Bourbon"
+],
+"streets": [],
+"number": "number from general knowledge, fits milepost 217.6",
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": []
+},
+{
+"dir": "E",
+"mile": 223.66,
+"exit": 225,
+"kind": "exit",
+"routes": [
+"MO 185 North",
+"MO D"
+],
+"to": [],
+"places": [
+"Sullivan",
+"St. Clair"
+],
+"streets": [],
+"number": "number from general knowledge, fits milepost 223.7",
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": []
+},
+{
+"dir": "E",
+"mile": 224.93,
+"exit": 225,
+"kind": "exit",
+"routes": [
+"MO 185 South",
+"MO AF"
+],
+"to": [],
+"places": [
+"Potosi",
+"Sullivan"
+],
+"streets": [],
+"number": "number from general knowledge, fits milepost 224.9",
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": []
+},
+{
+"dir": "E",
+"mile": 229.37,
+"exit": 230,
+"kind": "exit",
+"routes": [
+"MO JJ",
+"MO W"
+],
+"to": [],
+"places": [
+"Stanton"
+],
+"streets": [],
+"number": "number from general knowledge, fits milepost 229.4",
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": []
+},
+{
+"dir": "E",
+"mile": 234.18,
+"exit": null,
+"kind": "rest",
+"routes": [],
+"to": [],
+"places": [
+"Rest Area"
+],
+"streets": [],
+"number": null,
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": []
+},
+{
+"dir": "E",
+"mile": 237.95,
+"exit": 239,
+"kind": "exit",
+"routes": [
+"MO 30",
+"MO AB",
+"MO WW"
+],
+"to": [],
+"places": [
+"St. Clair"
+],
+"streets": [],
+"number": "number from general knowledge, fits milepost 237.9",
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": []
+},
+{
+"dir": "E",
+"mile": 239.39,
+"exit": 239,
+"kind": "exit",
+"routes": [
+"MO 47"
+],
+"to": [],
+"places": [
+"St. Clair",
+"Union"
+],
+"streets": [],
+"number": "number from general knowledge, fits milepost 239.4",
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": []
+},
+{
+"dir": "E",
+"mile": 241.32,
+"exit": 242,
+"kind": "exit",
+"routes": [
+"MO AH"
+],
+"to": [],
+"places": [
+"St. Louis"
+],
+"streets": [],
+"number": "number from general knowledge, fits milepost 241.3",
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": []
+},
+{
+"dir": "E",
+"mile": 246.79,
+"exit": 247,
+"kind": "exit",
+"routes": [
+"MO AT",
+"MO O"
+],
+"to": [
+"US 50 West"
+],
+"places": [
+"Jefferson City",
+"Union"
+],
+"streets": [],
+"number": "number from general knowledge, fits milepost 246.8",
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": []
+},
+{
+"dir": "E",
+"mile": 250.54,
+"exit": 251,
+"kind": "exit",
+"routes": [
+"MO 100 West",
+"US 50 East"
+],
+"to": [],
+"places": [
+"Washington"
+],
+"streets": [],
+"number": "number confirmed by search",
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": []
+},
+{
+"dir": "E",
+"mile": 252.39,
+"exit": 253,
+"kind": "exit",
+"routes": [
+"I 44 Business",
+"MO 100 East",
+"MO 100 West"
+],
+"to": [],
+"places": [
+"Gray Summit"
+],
+"streets": [],
+"number": "number confirmed by search",
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": []
+},
+{
+"dir": "E",
+"mile": 255.24,
+"exit": null,
+"kind": "exit",
+"routes": [
+"I 44 Business"
+],
+"to": [],
+"places": [
+"Pacific"
+],
+"streets": [],
+"number": null,
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": []
+},
+{
+"dir": "E",
+"mile": 260.55,
+"exit": 261,
+"kind": "exit",
+"routes": [
+"I 44 Business"
+],
+"to": [],
+"places": [
+"Six Flags"
+],
+"streets": [
+"Six Flags Road"
+],
+"number": "number confirmed by search",
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": [
+"Six Flags"
+]
+},
+{
+"dir": "E",
+"mile": 263.5,
+"exit": 264,
+"kind": "exit",
+"routes": [
+"MO 109"
+],
+"to": [],
+"places": [
+"Eureka",
+"Wildwood"
+],
+"streets": [],
+"number": "number from general knowledge, fits milepost 263.5",
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": []
+},
+{
+"dir": "E",
+"mile": 264.44,
+"exit": 264,
+"kind": "exit",
+"routes": [
+"US 50 East"
+],
+"to": [],
+"places": [],
+"streets": [
+"Williams Road"
+],
+"number": "number from general knowledge, fits milepost 264.4",
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": []
+},
+{
+"dir": "E",
+"mile": 265.65,
+"exit": 265,
+"kind": "exit",
+"routes": [],
+"to": [],
+"places": [],
+"streets": [
+"Lewis Road"
+],
+"number": "number from general knowledge, fits milepost 265.6",
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": []
+},
+{
+"dir": "E",
+"mile": 268.11,
+"exit": 269,
+"kind": "exit",
+"routes": [
+"US 50 East"
+],
+"to": [],
+"places": [
+"Beaumont"
+],
+"streets": [
+"Antire Road"
+],
+"number": "number confirmed by search",
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": []
+},
+{
+"dir": "E",
+"mile": 271.46,
+"exit": 272,
+"kind": "exit",
+"routes": [
+"MO 141 South",
+"MO 141",
+"MO 141 North"
+],
+"to": [],
+"places": [
+"SSM Health St. Clare Hospital",
+"Fenton",
+"Valley Park"
+],
+"streets": [],
+"number": "number from general knowledge, fits milepost 271.5",
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": [
+"SSM Health Saint Clare Hospital"
+]
+},
+{
+"dir": "E",
+"mile": 272.8,
+"exit": 272,
+"kind": "exit",
+"routes": [],
+"to": [],
+"places": [],
+"streets": [
+"Bowles Avenue"
+],
+"number": "number from general knowledge, fits milepost 272.8",
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": []
+},
+{
+"dir": "E",
+"mile": 273.21,
+"exit": "274A",
+"kind": "exit",
+"routes": [],
+"to": [],
+"places": [],
+"streets": [
+"Mraz Lane"
+],
+"number": "number confirmed by search",
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": []
+},
+{
+"dir": "E",
+"mile": 275.12,
+"exit": 275,
+"kind": "exit",
+"routes": [
+"I 270 North",
+"I 270",
+"I 270 South"
+],
+"to": [],
+"places": [
+"Chicago",
+"Memphis"
+],
+"streets": [],
+"number": "number from general knowledge, fits milepost 275.1",
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": []
+},
+{
+"dir": "E",
+"mile": 275.37,
+"exit": 275,
+"kind": "exit",
+"routes": [
+"MO 366 East",
+"US 50 East"
+],
+"to": [],
+"places": [
+"Watson Road"
+],
+"streets": [
+"Watson Road"
+],
+"number": "number from general knowledge, fits milepost 275.4",
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": []
+},
+{
+"dir": "E",
+"mile": 276.69,
+"exit": "277B",
+"kind": "exit",
+"routes": [
+"US 50 East",
+"US 61",
+"US 67"
+],
+"to": [],
+"places": [
+"Lindbergh Boulevard",
+"Nature Center",
+"Sculpture Park",
+"Sunset Hills",
+"Kirkwood",
+"Magic House"
+],
+"streets": [],
+"number": "number from general knowledge, fits milepost 276.7",
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": [
+"Nature Center",
+"Sculpture Park",
+"Magic House"
+]
+},
+{
+"dir": "E",
+"mile": 277.73,
+"exit": 278,
+"kind": "exit",
+"routes": [],
+"to": [],
+"places": [
+"Big Bend Road"
+],
+"streets": [
+"Big Bend Road"
+],
+"number": "number from general knowledge, fits milepost 277.7",
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": []
+},
+{
+"dir": "E",
+"mile": 279.81,
+"exit": 280,
+"kind": "exit",
+"routes": [],
+"to": [],
+"places": [
+"Elm Avenue",
+"Rec Complex & Fields",
+"City Hall & Information",
+"Shop & Dine",
+"Universities & Theater",
+"Webster University"
+],
+"streets": [],
+"number": "number from general knowledge, fits milepost 279.8",
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": [
+"Webster University"
+]
+},
+{
+"dir": "E",
+"mile": 281.55,
+"exit": null,
+"kind": "exit",
+"routes": [],
+"to": [],
+"places": [
+"Laclede Station Road",
+"Murdoch Avenue",
+"MetroLink"
+],
+"streets": [],
+"number": null,
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": [
+"MetroLink"
+]
+},
+{
+"dir": "E",
+"mile": 283.2,
+"exit": 283,
+"kind": "exit",
+"routes": [],
+"to": [],
+"places": [
+"Jamieson Avenue"
+],
+"streets": [],
+"number": "number from general knowledge, fits milepost 283.2",
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": []
+},
+{
+"dir": "E",
+"mile": 284.63,
+"exit": "284B",
+"kind": "exit",
+"routes": [],
+"to": [],
+"places": [
+"Hampton Avenue",
+"Forest Park Museums",
+"Zoo"
+],
+"streets": [],
+"number": "number from general knowledge, fits milepost 284.6",
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": []
+},
+{
+"dir": "E",
+"mile": 285.8,
+"exit": 286,
+"kind": "exit",
+"routes": [],
+"to": [],
+"places": [
+"Kingshighway",
+"Kingshighway Boulevard South",
+"Shaw Boulevard East",
+"Kingshighway Boulevard"
+],
+"streets": [],
+"number": "number from general knowledge, fits milepost 285.8",
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": []
+},
+{
+"dir": "E",
+"mile": 286.12,
+"exit": 286,
+"kind": "exit",
+"routes": [],
+"to": [],
+"places": [
+"Vandeventer Avenue",
+"Missouri Botanical Garden"
+],
+"streets": [],
+"number": "number from general knowledge, fits milepost 286.1",
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": [
+"Missouri Botanical Garden"
+]
+},
+{
+"dir": "E",
+"mile": 287.28,
+"exit": 287,
+"kind": "exit",
+"routes": [],
+"to": [],
+"places": [
+"Grand Boulevard"
+],
+"streets": [],
+"number": "number from general knowledge, fits milepost 287.3",
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": []
+},
+{
+"dir": "E",
+"mile": 288.31,
+"exit": 288,
+"kind": "exit",
+"routes": [],
+"to": [],
+"places": [
+"Enterprise Center",
+"Jefferson Avenue",
+"Union Station"
+],
+"streets": [],
+"number": "number from general knowledge, fits milepost 288.3",
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": [
+"Enterprise Center",
+"Union Station"
+]
+},
+{
+"dir": "E",
+"mile": 288.78,
+"exit": 289,
+"kind": "exit",
+"routes": [],
+"to": [],
+"places": [
+"Lafayette Avenue"
+],
+"streets": [],
+"number": "number from general knowledge, fits milepost 288.8",
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": []
+},
+{
+"dir": "E",
+"mile": 288.84,
+"exit": 289,
+"kind": "exit",
+"routes": [
+"I 55 South"
+],
+"to": [],
+"places": [
+"Memphis"
+],
+"streets": [],
+"number": "number from general knowledge, fits milepost 288.8",
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": []
+},
+{
+"dir": "E",
+"mile": 289.66,
+"exit": "290A",
+"kind": "exit",
+"routes": [],
+"to": [],
+"places": [
+"7th Street",
+"Park Avenue"
+],
+"streets": [],
+"number": "number confirmed by search",
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": []
+},
+{
+"dir": "E",
+"mile": 290.46,
+"exit": "290A",
+"kind": "exit",
+"routes": [],
+"to": [],
+"places": [
+"Walnut Street",
+"Riverfront"
+],
+"streets": [],
+"number": "number confirmed by search",
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": []
+},
+{
+"dir": "E",
+"mile": 291.05,
+"exit": null,
+"kind": "exit",
+"routes": [],
+"to": [],
+"places": [
+"Eads Bridge",
+"Lumiere Place Boulevard",
+"Washington Avenue",
+"Pine Street"
+],
+"streets": [],
+"number": null,
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": [
+"Lumiere Place Boulevard"
+]
+},
+{
+"dir": "E",
+"mile": 292.12,
+"exit": null,
+"kind": "exit",
+"routes": [],
+"to": [],
+"places": [
+"Madison Street",
+"St. Louis Avenue"
+],
+"streets": [],
+"number": null,
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": []
+},
+{
+"dir": "W",
+"mile": 292.17,
+"exit": null,
+"kind": "exit",
+"routes": [],
+"to": [],
+"places": [],
+"streets": [
+"Broadway"
+],
+"number": null,
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": []
+},
+{
+"dir": "W",
+"mile": 291.69,
+"exit": null,
+"kind": "exit",
+"routes": [],
+"to": [],
+"places": [
+"Convention Plaza",
+"Laclede's Landing Boulevard",
+"Lumiere Place Boulevard",
+"Martin Luther King Bridge to Illinois"
+],
+"streets": [],
+"number": null,
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": [
+"Lumiere Place Boulevard"
+]
+},
+{
+"dir": "W",
+"mile": 290.26,
+"exit": "290A",
+"kind": "exit",
+"routes": [],
+"to": [],
+"places": [
+"7th Street",
+"Broadway",
+"Downtown",
+"Historic Soulard"
+],
+"streets": [],
+"number": "number confirmed by search",
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": []
+},
+{
+"dir": "W",
+"mile": 289.37,
+"exit": 289,
+"kind": "exit",
+"routes": [
+"MO 30"
+],
+"to": [],
+"places": [
+"12th Street",
+"Gravois Avenue"
+],
+"streets": [],
+"number": "number from general knowledge, fits milepost 289.4",
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": []
+},
+{
+"dir": "W",
+"mile": 288.8,
+"exit": 289,
+"kind": "exit",
+"routes": [],
+"to": [],
+"places": [
+"Jefferson Avenue"
+],
+"streets": [],
+"number": "number from general knowledge, fits milepost 288.8",
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": []
+},
+{
+"dir": "W",
+"mile": 288.01,
+"exit": 288,
+"kind": "exit",
+"routes": [],
+"to": [],
+"places": [
+"Grand Boulevard",
+"Lafayette Avenue",
+"St. Louis University",
+"School for the Blind",
+"Tower Grove Park"
+],
+"streets": [],
+"number": "number from general knowledge, fits milepost 288.0",
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": []
+},
+{
+"dir": "W",
+"mile": 286.67,
+"exit": 287,
+"kind": "exit",
+"routes": [],
+"to": [],
+"places": [
+"Kingshighway Boulevard",
+"Vandeventer Avenue",
+"Botanical Garden"
+],
+"streets": [],
+"number": "number from general knowledge, fits milepost 286.7",
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": [
+"Botanical Garden"
+]
+},
+{
+"dir": "W",
+"mile": 285.12,
+"exit": 285,
+"kind": "exit",
+"routes": [],
+"to": [],
+"places": [
+"Forest Park",
+"Hampton Avenue",
+"Museums",
+"Zoo"
+],
+"streets": [],
+"number": "number from general knowledge, fits milepost 285.1",
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": []
+},
+{
+"dir": "W",
+"mile": 284.38,
+"exit": "284B",
+"kind": "exit",
+"routes": [],
+"to": [],
+"places": [
+"Southwest Avenue"
+],
+"streets": [],
+"number": "number from general knowledge, fits milepost 284.4",
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": []
+},
+{
+"dir": "W",
+"mile": 283.91,
+"exit": "284B",
+"kind": "exit",
+"routes": [],
+"to": [],
+"places": [],
+"streets": [
+"Arsenal Street"
+],
+"number": "number from general knowledge, fits milepost 283.9",
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": []
+},
+{
+"dir": "W",
+"mile": 282.21,
+"exit": 283,
+"kind": "exit",
+"routes": [],
+"to": [],
+"places": [
+"MetroLink",
+"Shrewsbury Avenue"
+],
+"streets": [],
+"number": "number from general knowledge, fits milepost 282.2",
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": [
+"MetroLink"
+]
+},
+{
+"dir": "W",
+"mile": 280.3,
+"exit": 280,
+"kind": "exit",
+"routes": [],
+"to": [],
+"places": [
+"Elm Avenue",
+"Webster University"
+],
+"streets": [],
+"number": "number from general knowledge, fits milepost 280.3",
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": [
+"Webster University"
+]
+},
+{
+"dir": "W",
+"mile": 279.3,
+"exit": 279,
+"kind": "exit",
+"routes": [],
+"to": [],
+"places": [
+"Berry Road"
+],
+"streets": [],
+"number": "number from general knowledge, fits milepost 279.3",
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": []
+},
+{
+"dir": "W",
+"mile": 278.13,
+"exit": 278,
+"kind": "exit",
+"routes": [],
+"to": [],
+"places": [
+"Big Bend Road"
+],
+"streets": [],
+"number": "number from general knowledge, fits milepost 278.1",
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": []
+},
+{
+"dir": "W",
+"mile": 277.18,
+"exit": "277B",
+"kind": "exit",
+"routes": [
+"US 50 East",
+"US 61",
+"US 67"
+],
+"to": [],
+"places": [
+"Lindbergh Boulevard",
+"Nature Center",
+"Sculpture Park",
+"Sunset Hills"
+],
+"streets": [
+"Kirkwood",
+"Magic House"
+],
+"number": "number from general knowledge, fits milepost 277.2",
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": [
+"Nature Center",
+"Sculpture Park"
+]
+},
+{
+"dir": "W",
+"mile": 276.42,
+"exit": 276,
+"kind": "exit",
+"routes": [
+"I 270",
+"US 50 West"
+],
+"to": [],
+"places": [
+"Chicago",
+"Memphis"
+],
+"streets": [],
+"number": "number from general knowledge, fits milepost 276.4",
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": []
+},
+{
+"dir": "W",
+"mile": 275.65,
+"exit": 276,
+"kind": "exit",
+"routes": [
+"US 50 West"
+],
+"to": [],
+"places": [
+"North Highway Drive",
+"Soccer Park Road"
+],
+"streets": [],
+"number": "number from general knowledge, fits milepost 275.7",
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": []
+},
+{
+"dir": "W",
+"mile": 273.97,
+"exit": "274A",
+"kind": "exit",
+"routes": [],
+"to": [],
+"places": [],
+"streets": [
+"Bowles Avenue"
+],
+"number": "number confirmed by search",
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": []
+},
+{
+"dir": "W",
+"mile": 272.42,
+"exit": 272,
+"kind": "exit",
+"routes": [
+"MO 141"
+],
+"to": [],
+"places": [
+"Fenton",
+"Valley Park"
+],
+"streets": [],
+"number": "number from general knowledge, fits milepost 272.4",
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": []
+},
+{
+"dir": "W",
+"mile": 268.34,
+"exit": 269,
+"kind": "exit",
+"routes": [],
+"to": [],
+"places": [
+"Beaumont"
+],
+"streets": [
+"Antire Road"
+],
+"number": "number confirmed by search",
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": []
+},
+{
+"dir": "W",
+"mile": 266.07,
+"exit": 266,
+"kind": "exit",
+"routes": [],
+"to": [],
+"places": [],
+"streets": [
+"Lewis Road"
+],
+"number": "number from general knowledge, fits milepost 266.1",
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": []
+},
+{
+"dir": "W",
+"mile": 264.05,
+"exit": 264,
+"kind": "exit",
+"routes": [
+"MO 109"
+],
+"to": [],
+"places": [
+"Eureka",
+"Wildwood"
+],
+"streets": [],
+"number": "number from general knowledge, fits milepost 264.1",
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": []
+},
+{
+"dir": "W",
+"mile": 261.12,
+"exit": 261,
+"kind": "exit",
+"routes": [
+"I 44 Business"
+],
+"to": [],
+"places": [
+"Six Flags"
+],
+"streets": [
+"Six Flags Road"
+],
+"number": "number confirmed by search",
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": [
+"Six Flags"
+]
+},
+{
+"dir": "W",
+"mile": 256.35,
+"exit": 257,
+"kind": "exit",
+"routes": [
+"US 50 East",
+"I 44 Business"
+],
+"to": [],
+"places": [
+"Pacific"
+],
+"streets": [],
+"number": "number confirmed by search",
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": []
+},
+{
+"dir": "W",
+"mile": 252.93,
+"exit": 253,
+"kind": "exit",
+"routes": [
+"I 44 Business",
+"MO 100 East"
+],
+"to": [],
+"places": [
+"Gray Summit"
+],
+"streets": [],
+"number": "number confirmed by search",
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": []
+},
+{
+"dir": "W",
+"mile": 251.32,
+"exit": 251,
+"kind": "exit",
+"routes": [
+"MO 100 West"
+],
+"to": [],
+"places": [
+"Washington"
+],
+"streets": [],
+"number": "number confirmed by search",
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": []
+},
+{
+"dir": "W",
+"mile": 246.6,
+"exit": 247,
+"kind": "exit",
+"routes": [
+"US 50 West",
+"US 50 East"
+],
+"to": [],
+"places": [
+"St. Clair",
+"Jefferson City",
+"Union",
+"St. Louis"
+],
+"streets": [],
+"number": "number from general knowledge, fits milepost 246.6",
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": []
+},
+{
+"dir": "W",
+"mile": 241.74,
+"exit": 242,
+"kind": "exit",
+"routes": [
+"MO AH"
+],
+"to": [],
+"places": [
+"St. Clair"
+],
+"streets": [],
+"number": "number from general knowledge, fits milepost 241.7",
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": []
+},
+{
+"dir": "W",
+"mile": 240.01,
+"exit": 240,
+"kind": "exit",
+"routes": [
+"MO 47"
+],
+"to": [],
+"places": [
+"St. Clair",
+"Union"
+],
+"streets": [],
+"number": "number from general knowledge, fits milepost 240.0",
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": []
+},
+{
+"dir": "W",
+"mile": 238.45,
+"exit": 239,
+"kind": "exit",
+"routes": [
+"MO 30",
+"MO AB",
+"MO WW"
+],
+"to": [],
+"places": [
+"St. Clair"
+],
+"streets": [],
+"number": "number from general knowledge, fits milepost 238.5",
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": []
+},
+{
+"dir": "W",
+"mile": 234.88,
+"exit": null,
+"kind": "rest",
+"routes": [],
+"to": [],
+"places": [
+"Rest Area"
+],
+"streets": [],
+"number": null,
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": []
+},
+{
+"dir": "W",
+"mile": 229.88,
+"exit": 230,
+"kind": "exit",
+"routes": [
+"MO JJ",
+"MO W"
+],
+"to": [],
+"places": [
+"Stanton"
+],
+"streets": [],
+"number": "number from general knowledge, fits milepost 229.9",
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": []
+},
+{
+"dir": "W",
+"mile": 225.39,
+"exit": 225,
+"kind": "exit",
+"routes": [
+"MO 185 South",
+"MO AF"
+],
+"to": [],
+"places": [
+"Potosi",
+"Sullivan"
+],
+"streets": [],
+"number": "number from general knowledge, fits milepost 225.4",
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": []
+},
+{
+"dir": "W",
+"mile": 224.17,
+"exit": 225,
+"kind": "exit",
+"routes": [
+"MO 185 North",
+"MO D"
+],
+"to": [],
+"places": [
+"Cuba",
+"Sullivan"
+],
+"streets": [],
+"number": "number from general knowledge, fits milepost 224.2",
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": []
+},
+{
+"dir": "W",
+"mile": 218.17,
+"exit": 218,
+"kind": "exit",
+"routes": [
+"MO C",
+"MO J",
+"MO N"
+],
+"to": [],
+"places": [
+"Bourbon"
+],
+"streets": [],
+"number": "number from general knowledge, fits milepost 218.2",
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": []
+},
+{
+"dir": "W",
+"mile": 213.86,
+"exit": 214,
+"kind": "exit",
+"routes": [
+"MO H"
+],
+"to": [],
+"places": [
+"Leasburg"
+],
+"streets": [],
+"number": "number from general knowledge, fits milepost 213.9",
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": []
+},
+{
+"dir": "W",
+"mile": 210.39,
+"exit": 210,
+"kind": "exit",
+"routes": [
+"MO UU"
+],
+"to": [],
+"places": [
+"Rolla"
+],
+"streets": [],
+"number": "number from general knowledge, fits milepost 210.4",
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": []
+},
+{
+"dir": "W",
+"mile": 207.92,
+"exit": 208,
+"kind": "exit",
+"routes": [
+"MO 19"
+],
+"to": [],
+"places": [
+"Cuba",
+"Owensville"
+],
+"streets": [],
+"number": "number from general knowledge, fits milepost 207.9",
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": []
+},
+{
+"dir": "W",
+"mile": 203.1,
+"exit": 203,
+"kind": "exit",
+"routes": [
+"MO F",
+"MO ZZ"
+],
+"to": [],
+"places": [
+"Rolla"
+],
+"streets": [],
+"number": "number from general knowledge, fits milepost 203.1",
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": []
+},
+{
+"dir": "W",
+"mile": 195.18,
+"exit": 195,
+"kind": "exit",
+"routes": [
+"MO 68",
+"MO 8"
+],
+"to": [],
+"places": [
+"St. James"
+],
+"streets": [],
+"number": "number from general knowledge, fits milepost 195.2",
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": []
+},
+{
+"dir": "W",
+"mile": 189.38,
+"exit": 189,
+"kind": "exit",
+"routes": [
+"MO V"
+],
+"to": [],
+"places": [
+"Rolla"
+],
+"streets": [
+"Hy Point Industrial Park Drive"
+],
+"number": "number from general knowledge, fits milepost 189.4",
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": []
+},
+{
+"dir": "W",
+"mile": 186.28,
+"exit": 186,
+"kind": "exit",
+"routes": [
+"I 44 Business",
+"US 63 South",
+"US 63 North",
+"MO 72"
+],
+"to": [],
+"places": [
+"Jefferson City",
+"Rolla"
+],
+"streets": [
+"North Bishop Avenue"
+],
+"number": "number from general knowledge, fits milepost 186.3",
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": []
+},
+{
+"dir": "W",
+"mile": 185.22,
+"exit": 185,
+"kind": "exit",
+"routes": [
+"MO E"
+],
+"to": [],
+"places": [
+"Rolla"
+],
+"streets": [],
+"number": "number from general knowledge, fits milepost 185.2",
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": []
+},
+{
+"dir": "W",
+"mile": 184.23,
+"exit": 184,
+"kind": "exit",
+"routes": [
+"I 44 Business"
+],
+"to": [],
+"places": [
+"Rolla"
+],
+"streets": [],
+"number": "number from general knowledge, fits milepost 184.2",
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": []
+},
+{
+"dir": "W",
+"mile": 179.18,
+"exit": 179,
+"kind": "exit",
+"routes": [
+"MO C",
+"MO T"
+],
+"to": [],
+"places": [
+"Doolittle",
+"Newburg"
+],
+"streets": [],
+"number": "number confirmed by search",
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": []
+},
+{
+"dir": "W",
+"mile": 177.71,
+"exit": null,
+"kind": "trucks",
+"routes": [],
+"to": [],
+"places": [
+"Truck Parking"
+],
+"streets": [],
+"number": null,
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": []
+},
+{
+"dir": "W",
+"mile": 176.21,
+"exit": 176,
+"kind": "exit",
+"routes": [],
+"to": [],
+"places": [
+"Springfield"
+],
+"streets": [
+"Sugar Tree Road"
+],
+"number": "number from general knowledge, fits milepost 176.2",
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": []
+},
+{
+"dir": "W",
+"mile": 172.32,
+"exit": 172,
+"kind": "exit",
+"routes": [
+"MO D"
+],
+"to": [],
+"places": [
+"Dixon",
+"Jerome"
+],
+"streets": [],
+"number": "number from general knowledge, fits milepost 172.3",
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": []
+},
+{
+"dir": "W",
+"mile": 168.67,
+"exit": 169,
+"kind": "exit",
+"routes": [
+"MO J"
+],
+"to": [],
+"places": [
+"Springfield"
+],
+"streets": [],
+"number": "number from general knowledge, fits milepost 168.7",
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": []
+},
+{
+"dir": "W",
+"mile": 163.37,
+"exit": 163,
+"kind": "exit",
+"routes": [
+"MO 28"
+],
+"to": [],
+"places": [
+"Dixon"
+],
+"streets": [],
+"number": "number confirmed by search",
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": []
+},
+{
+"dir": "W",
+"mile": 160.78,
+"exit": 161,
+"kind": "exit",
+"routes": [
+"MO Y",
+"I 44 Business"
+],
+"to": [],
+"places": [
+"Fort Leonard Wood",
+"St. Robert"
+],
+"streets": [],
+"number": "number confirmed by search",
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": []
+},
+{
+"dir": "W",
+"mile": 159.31,
+"exit": 159,
+"kind": "exit",
+"routes": [
+"I 44 Business"
+],
+"to": [],
+"places": [
+"Waynesville"
+],
+"streets": [],
+"number": "number confirmed by search",
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": []
+},
+{
+"dir": "W",
+"mile": 156.01,
+"exit": 156,
+"kind": "exit",
+"routes": [
+"I 44 Business",
+"MO H"
+],
+"to": [],
+"places": [
+"Waynesville",
+"Fort Leonard Wood"
+],
+"streets": [
+"Ichord Avenue"
+],
+"number": "number confirmed by search",
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": []
+},
+{
+"dir": "W",
+"mile": 152.9,
+"exit": 153,
+"kind": "exit",
+"routes": [
+"MO 17"
+],
+"to": [],
+"places": [
+"Buckhorn"
+],
+"streets": [],
+"number": "number from general knowledge, fits milepost 152.9",
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": []
+},
+{
+"dir": "W",
+"mile": 150.22,
+"exit": 150,
+"kind": "exit",
+"routes": [
+"MO 7",
+"MO P"
+],
+"to": [],
+"places": [
+"Laquey",
+"Richard"
+],
+"streets": [],
+"number": "number from general knowledge, fits milepost 150.2",
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": []
+},
+{
+"dir": "W",
+"mile": 145.28,
+"exit": 145,
+"kind": "exit",
+"routes": [
+"MO 133",
+"MO AB"
+],
+"to": [],
+"places": [
+"Richland"
+],
+"streets": [],
+"number": "number from general knowledge, fits milepost 145.3",
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": []
+},
+{
+"dir": "W",
+"mile": 139.65,
+"exit": 140,
+"kind": "exit",
+"routes": [
+"MO N",
+"MO T"
+],
+"to": [],
+"places": [
+"Stoutland"
+],
+"streets": [],
+"number": "number from general knowledge, fits milepost 139.6",
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": []
+},
+{
+"dir": "W",
+"mile": 134.88,
+"exit": 135,
+"kind": "exit",
+"routes": [
+"MO F"
+],
+"to": [],
+"places": [
+"Sleeper"
+],
+"streets": [],
+"number": "number confirmed by search",
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": []
+},
+{
+"dir": "W",
+"mile": 129.76,
+"exit": 130,
+"kind": "exit",
+"routes": [
+"I 44 Business",
+"MO MM"
+],
+"to": [],
+"places": [
+"Lebanon"
+],
+"streets": [
+"Elm Street"
+],
+"number": "number confirmed by search",
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": []
+},
+{
+"dir": "W",
+"mile": 128.66,
+"exit": 129,
+"kind": "exit",
+"routes": [
+"MO 32",
+"MO 5",
+"MO 64",
+"MO 32 East",
+"MO 5 South",
+"MO 32 West",
+"MO 5 North",
+"MO 64 West"
+],
+"to": [],
+"places": [
+"Hartville",
+"Lebanon"
+],
+"streets": [
+"Jefferson Avenue"
+],
+"number": "number from general knowledge, fits milepost 128.7",
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": []
+},
+{
+"dir": "W",
+"mile": 126.94,
+"exit": 127,
+"kind": "exit",
+"routes": [
+"I 44 Business",
+"MO W"
+],
+"to": [],
+"places": [],
+"streets": [
+"Elm Street",
+"Evergreen Parkway"
+],
+"number": "number from general knowledge, fits milepost 126.9",
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": []
+},
+{
+"dir": "W",
+"mile": 122.61,
+"exit": 123,
+"kind": "exit",
+"routes": [],
+"to": [],
+"places": [
+"Springfield"
+],
+"streets": [
+"County Road"
+],
+"number": "number from general knowledge, fits milepost 122.6",
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": []
+},
+{
+"dir": "W",
+"mile": 117.56,
+"exit": 118,
+"kind": "exit",
+"routes": [
+"MO A",
+"MO C"
+],
+"to": [],
+"places": [
+"Phillipsburg"
+],
+"streets": [],
+"number": "number confirmed by search",
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": []
+},
+{
+"dir": "W",
+"mile": 112.83,
+"exit": 113,
+"kind": "exit",
+"routes": [
+"MO J",
+"MO Y"
+],
+"to": [],
+"places": [
+"Conway"
+],
+"streets": [],
+"number": "number confirmed by search",
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": []
+},
+{
+"dir": "W",
+"mile": 110.62,
+"exit": null,
+"kind": "rest",
+"routes": [],
+"to": [],
+"places": [
+"Rest Area"
+],
+"streets": [],
+"number": null,
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": []
+},
+{
+"dir": "W",
+"mile": 107.13,
+"exit": 107,
+"kind": "exit",
+"routes": [],
+"to": [],
+"places": [],
+"streets": [
+"Sampson Road",
+"Sparkle Brook Road"
+],
+"number": "number confirmed by search",
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": []
+},
+{
+"dir": "W",
+"mile": 102.56,
+"exit": null,
+"kind": "exit",
+"routes": [],
+"to": [],
+"places": [],
+"streets": [],
+"number": null,
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": []
+},
+{
+"dir": "W",
+"mile": 100.45,
+"exit": 100,
+"kind": "exit",
+"routes": [
+"MO 38",
+"MO W"
+],
+"to": [],
+"places": [
+"Marshfield"
+],
+"streets": [],
+"number": "number confirmed by search",
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": []
+},
+{
+"dir": "W",
+"mile": 95.67,
+"exit": 96,
+"kind": "exit",
+"routes": [
+"MO B"
+],
+"to": [],
+"places": [
+"Northview"
+],
+"streets": [],
+"number": "number confirmed by search",
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": []
+},
+{
+"dir": "W",
+"mile": 88.52,
+"exit": 88,
+"kind": "exit",
+"routes": [
+"MO 125"
+],
+"to": [],
+"places": [
+"Fair Grove",
+"Strafford"
+],
+"streets": [],
+"number": "number confirmed by search",
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": []
+},
+{
+"dir": "W",
+"mile": 84.39,
+"exit": 84,
+"kind": "exit",
+"routes": [
+"MO 744"
+],
+"to": [],
+"places": [],
+"streets": [],
+"number": "number confirmed by search",
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": []
+},
+{
+"dir": "W",
+"mile": 82.17,
+"exit": "82A",
+"kind": "exit",
+"routes": [
+"US 65 North"
+],
+"to": [],
+"places": [
+"Sedalia"
+],
+"streets": [],
+"number": "number from general knowledge, fits milepost 82.2",
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": []
+},
+{
+"dir": "W",
+"mile": 81.9,
+"exit": "82A",
+"kind": "exit",
+"routes": [
+"US 65 South"
+],
+"to": [],
+"places": [
+"Branson"
+],
+"streets": [],
+"number": "number from general knowledge, fits milepost 81.9",
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": []
+},
+{
+"dir": "W",
+"mile": 80.06,
+"exit": "80A-B",
+"kind": "exit",
+"routes": [
+"I 44 Business",
+"MO H"
+],
+"to": [],
+"places": [
+"Pleasant Hope"
+],
+"streets": [
+"Glenstone Avenue"
+],
+"number": "number confirmed by search",
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": []
+},
+{
+"dir": "W",
+"mile": 77.34,
+"exit": 77,
+"kind": "exit",
+"routes": [
+"MO 13"
+],
+"to": [],
+"places": [
+"Bolivar",
+"Fairgrounds",
+"West Norton Road",
+"Zoo"
+],
+"streets": [
+"Kansas Expressway"
+],
+"number": "number from general knowledge, fits milepost 77.3",
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": []
+},
+{
+"dir": "W",
+"mile": 75.19,
+"exit": 75,
+"kind": "exit",
+"routes": [
+"US 160 West",
+"US 160",
+"US 160 East"
+],
+"to": [],
+"places": [
+"Willard",
+"West Bypass"
+],
+"streets": [],
+"number": "number from general knowledge, fits milepost 75.2",
+"text": "sign text as mapped in OpenStreetMap",
+"avoid": []
+}
+]

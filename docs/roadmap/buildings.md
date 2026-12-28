@@ -35,6 +35,8 @@ One street takes up to 60 lots.
 
 ## Choose the numbers
 
+For individual buildings, see [Resize a building in metres](building-dimensions.md) for the width and depth ranges, touch controls, examples and pictures of every style. Streets and villages keep their original settings by default.
+
 | `kind` | What you get | Floors |
 | --- | --- | ---: |
 | `keys` | A wooden house with a porch, as in Key West | 2–3 |

@@ -177,7 +177,7 @@ Use repeatable scenes and side-by-side captures to judge quality, frame cost and
 | Lighting and materials | Dynamic shadows, [light baking](#baked-light), probes, stable indirect light, reflection fallbacks, visual PBR graphs and decals. |
 | Terrain and vegetation | Layer painting, triplanar materials, erosion, foliage tools, wind response and seasonal variation. |
 | Water and weather | [Ground that reacts](#ground-that-reacts), shorelines, wakes, underwater views, cloud shadows, temporal reconstruction, wetness, flooding and snow. |
-| Buildings and vehicles | [Buildings made from rules](#buildings-made-from-rules), modular interiors, breakable assemblies, suspension, deformation and authored damage states. |
+| Buildings and vehicles | [Buildings made from rules](#buildings-made-from-rules), [vehicles made from rules](#vehicles-made-from-rules), modular interiors, breakable assemblies, suspension, deformation and authored damage states. |
 | Characters | [Livelier people](#livelier-people): skin, clothing, hair, facial animation, motion matching, procedural aiming and physical recovery. |
 | Soft things | [Flags, awnings, ropes and tarps](#soft-things) that hang, swing and tear loose. |
 | Effects and cameras | Visual particle authoring, cinematic rigs, exposure, lens controls and camera collision. |
@@ -294,6 +294,85 @@ Chosen by the owner on December 26, 2026, once the first cottage stood. A second
 For city and industry also: floors up to 60, setbacks, share of glass, base height, roof machines, number of docks, tanks and chimneys, how busy the yard is.
 
 Every type keeps the cottage's limits: 15,000 triangles close by, 3,000, 300, and a picture on the horizon. A mixed street of 40 from at least five types stays within 165 draws and 310,000 triangles.
+
+### Vehicles made from rules
+
+Chosen by the owner on December 28, 2026, for later. A vehicle designer in Studio beside the ones for trees and buildings: pick a kind, pull it longer or lower, roll the dice, and drive it.
+
+It grows out of the night drive, which needs at least 15 vehicles from motorcycles to semis. Their bodies are to be written as functions of numbers from the start, so that the designer finds rules there and not 15 finished models.
+
+1. **The rules.** Numbers and a seed in, plain arrays out, with no scene, as for buildings: wheelbase, length, width, height, roof line, nose and tail, doors, wheels, lamps, grille, paint. The same seed gives the same vehicle in Studio, in a game and on the command line. Every setting in range gives a closed body, wheels that turn without touching it, and doors where the seats are.
+2. **Ready to drive.** With the shape come mass, axles, tire size, collision, seats, the driver's eye, lamp places, mirrors and glass, so that it runs in the engine's vehicle physics and in Curbside without more work.
+3. **Kinds.** Small car, sedan, coupe, crossover, SUV, minivan, pickup, van, box truck, bus, semi with trailers, motorcycle. Later tractors, construction machines and boats.
+4. **Two looks.** Realistic, and Curbside's painted style from the same numbers.
+5. **Inside.** A plain interior seen through the glass for all, a full one for a vehicle that is driven from the driver's seat, loaded when someone gets in.
+6. **Light by design.** Four distances from one recipe. As a start: 60,000 to 120,000 triangles for the driven one on a computer, 12,000 close by, 1,500 further off, then points of light, and a phone version within Curbside's budget.
+7. **Studio.** Handles on the vehicle itself, locks, dice, undo in one step, by mouse and by touch, wear and dirt, and a test drive from the designer. Every design is ours: no real makes, badges or copies of one model.
+
+**Done when** 12 vehicles of at least six kinds are made in Studio in ten minutes, each drives in a Curbside town, and a street of 20 different ones stays within 165 draws and 310,000 triangles on the phone tier with nothing compiled in play. First comes one sedan, seen beside the night drive's own. If it looks worse, stop and write down why.
+
+### A measured body for physical characters
+
+Asked for by the owner on December 28, 2026, to come after the night drive. [DMS](../DMS.md) moves a body by physics: 21 parts, 20 joints, muscles with limits. Its proportions, weights and joint limits come from published tables and by hand, and what you see is a separate model hung on it. Can [Meta's Momentum Human Rig](https://github.com/facebookresearch/MHR) (MHR) give it a better body?
+
+**What MHR is** (read in release 1.2.2). A human body as numbers: 45 for build, head and hands, 72 for the face, and one skeleton of 127 joints with their limits. It comes at seven levels of detail. The four we opened have 9,794, 4,918, 1,938 and 1,186 triangles. Learned corrections keep elbows, shoulders and hips from collapsing when they bend. Code and model files are both under Apache 2.0, so a game may ship with them if the notice stays.
+
+**What it is not.** It has no motion, balance or reactions, and no clothes, hair or skin pictures. It will not make DMS move better by itself. It runs in Python; nothing of it is made for a browser.
+
+| DMS today | With MHR |
+|---|---|
+| One set of proportions and weights | Lengths, volume, mass and inertia of each part worked out from the body's own shape, so that a heavy and a slim person fall and catch themselves differently |
+| Joint limits by hand | Compared with MHR's limits for the same joints |
+| Shoulders, elbows and hips pinch in a ragdoll | A few dozen of its 3,000 corrections, chosen for the poses DMS really reaches |
+| Capsules guess at the flesh | Collision shapes fitted to the surface: fewer hands in thighs, better contact with the ground |
+| The same person | Many builds and heads from one file, also for the crowd |
+
+**Python stays at home.** A script turns the model into one small file per level of detail; the engine reads only that. Before anything else, the script's result is held against MHR's own output, vertex by vertex.
+
+1. **Trial.** One body at 4,918 triangles, build from a few numbers, on the 21 parts of DMS. Four skin weights in place of eight, and no more than 32 corrections. Side by side with today's: a shove, a fall down steps, getting up, kneeling, arms overhead.
+2. **Physics from the shape.** Mass, inertia, limits and collision shapes from the body. The realism score and the batch runs of DMS decide, not the eye alone. The learned balance and get-up are trained again only if they fall more often than now.
+3. **Clothes and faces.** Fit our own clothes over the shape, and compare its face with the one we have. Ours stays if it holds up as well.
+4. **Use.** Active Ragdoll Lab first, then Curbside's people, then TETHER's.
+
+**Limits.** One file under 1.5 MB as sent for the body everyone downloads. DMS stays under 0.35 ms a character. Curbside on the phone stays within 165 draws and 310,000 triangles with nothing compiled in play.
+
+**Done when** ten people of different build are pushed down the same steps, each falls in a way that fits their body, no joint pinches in the close-up, and the realism score is no worse than before. **Stop** after the trial if the corrections can't be told apart at three meters, or the file can't be made small enough, and keep only the measured masses and limits.
+
+### Materials, and light that goes under the surface
+
+Asked for by the owner on December 28, 2026, to follow the night drive.
+
+**What is there.** Studio's materials know a color, how rough and how metallic a thing is, six patterns and a graph for those who build their own. Render Lab goes much further, with car paint, thin films, four ways to shade cloth, and a scanned head with four kinds of subsurface scattering. But that code belongs to its page: no game and no Studio project can use it. Leaves and water glow against the sun with formulas of their own.
+
+**A shelf of materials.** Name one and it looks right by day, at night, wet and worn:
+
+| Family | Members of the first release |
+|---|---|
+| Metal | Steel, brushed aluminum, chrome, copper with patina, painted and chipped, rust |
+| Stone and ground | Concrete, granite, marble, brick, asphalt, ceramic tile |
+| Wood | Raw, oiled, painted, old planks |
+| Fabric and leather | Cotton, denim, wool, velvet, silk, leather, canvas |
+| Plastic and rubber | Glossy, matte, soft touch, tire |
+| Glass and film | Clear, frosted, tinted, soap film, headlamp lens |
+| Paint | Plain, metallic, pearl, matte |
+| Living and soft | Skin, wax, jade, milk, fruit, leaves, ice, snow |
+
+Each is a short recipe: patterns worked out from numbers, at true size in meters, with fine grain close by and nothing that shimmers far off. Scratches, dust, dirt in the corners, wear on the edges, wetness and frost are layers that go on any of them. No downloaded picture is needed; own pictures can be used.
+
+**Light under the surface.** One setting says how far light travels in the thing, in millimeters for each color, so that skin glows red at the ears and wax at its rim.
+
+| Quality | How |
+|---|---|
+| Phone | Light that wraps softly, from a small table; a thin part lets the lamp behind it through. No extra pass |
+| High | The same table by curvature, and thickness worked out ahead of time for each model |
+| Ultra | A blur within the surface on the screen (Burley), only where such things are seen |
+
+1. **Page.** All materials on spheres and on one real object each, in sun, shade, lamplight and rain, with a slider for each layer, and a corner for light under the surface: head, candle that burns, hand before a lamp, jade, a glass of milk, leaves.
+2. **Engine.** The recipes move out of Render Lab into `fresnel-engine/experimental`, one shader per family so that a scene with 40 materials doesn't compile 40 times, and batching still works.
+3. **Studio.** A shelf with pictures, drag onto a thing or a part of it, layers with sliders, own ones saved with the project.
+4. **Use.** The lively faces first, then the night drive's cars and hands, Curbside's cars and clothes, and the building designer's walls.
+
+**Done when** 30 materials stand side by side with good photographs and hold up, a room with 40 of them compiles at most eight shaders for them, and Curbside with skin and car paint from the shelf stays at 165 draws and 310,000 triangles with nothing compiled in play. **Costs to hold:** under 0.5 ms on the phone tier and 1.5 ms on High for the whole picture. If the blur on Ultra costs more than 1.5 ms on the P1000, the table stays for Ultra too.
 
 ### Livelier people
 

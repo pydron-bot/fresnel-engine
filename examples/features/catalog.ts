@@ -763,7 +763,7 @@ car.position.y = ground.heightAt(car.position.x, car.position.z);`,
   {
     slug: 'faces',
     title: 'Lively faces',
-    summary: 'People who blink, look with their eyes before they turn their head, open their mouth when they speak, and have a mood.',
+    summary: 'People who blink, look with their eyes before they turn their head, open their mouth when they speak, have a mood and hair of their own.',
     area: 'Physics & Characters',
     layer: 'experimental',
     icon: '🙂',
@@ -772,22 +772,24 @@ car.position.y = ground.heightAt(car.position.x, car.position.z);`,
       'The head is one surface with real slits for the eyes and the mouth, worked out from numbers. Each thing it can do is the difference between two such heads, so any of them can be mixed.',
       'The <b>eyes</b> are there first, in a twentieth of a second; the head follows. The <b>mouth</b> opens with the loudness of what is heard. Lips are not read.',
       'In the <b>crowd</b> of 40, the four nearest have such a face. Walk along them and it goes over to whoever is nearest then.',
+      'Eight <b>cuts</b>, from shorn to long, made of solid locks. All have the same corners, so changing one costs nothing. Press <b>Somebody else</b> for another face.',
     ],
     cost: [
       ['Draws', '1 for all the faces of a game together, 1 more in the shadow map'],
-      ['Faces', 'The player and the four people nearest within 12 m; everybody else is drawn as before'],
-      ['Memory', 'One face for everybody: 5,000 triangles and 1.4 MB of shapes'],
+      ['Faces', 'The player and the four people nearest within 12 m; those farther off have a still one of 22 triangles'],
+      ['Memory', 'One face for everybody: 10,400 triangles with hair, 3 MB of shapes and cuts'],
       ['Backends', 'WebGPU and WebGL 2'],
     ],
     snippet: `const people = new CharacterBodies(scene, 'assets', {
   bodies: ['clerk', 'guard'], lod: { distance: 14, split: true },
   faces: { count: 4, distance: 12 },
 });
+guard.faceLook = { ...someFace(7), hairStyle: 'curly' };
 guard.face.mood = 'angry';
 guard.face.look(player.position);
 guard.face.loudness = meter.read();   // new SpeechMeter(voice)
 people.flushAll(undefined, undefined, camera.position, undefined, dt);`,
-    keywords: ['face', 'expression', 'emotion', 'mood', 'blink', 'eyes', 'gaze', 'speech', 'mouth', 'crowd', 'people'],
+    keywords: ['face', 'expression', 'emotion', 'mood', 'blink', 'eyes', 'gaze', 'speech', 'mouth', 'hair', 'crowd', 'people'],
   },
   {
     slug: 'ropes',

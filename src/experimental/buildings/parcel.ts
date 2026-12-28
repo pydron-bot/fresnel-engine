@@ -1,3 +1,4 @@
+import { measured, metricLimits, type Spacing } from './metric';
 import { sample, type Point, type BuildingBox } from './layout';
 import { buildingBudgets } from './surface';
 import { recess } from './reveals';
@@ -5,7 +6,7 @@ import { recess } from './reveals';
 export const kinds = ['keys', 'shop', 'tower', 'brick', 'apartments', 'factory', 'stone', 'garage'] as const;
 export type Kind = (typeof kinds)[number];
 export const footprints = ['straight', 'L', 'corner'] as const;
-export interface Design {
+export interface Design extends Spacing {
   kind: Kind;
   seed: number;
   footprint: (typeof footprints)[number];
@@ -78,6 +79,9 @@ export function limits(kind: Kind): Record<keyof typeof ranges, readonly [number
     return { ...ranges, width: [22, 40, 0.5], depth: [22, 40, 0.5], floors: [20, 60, 1], bays: [8, 16, 1] };
   return ranges;
 }
+export function authorLimits(kind: Kind): ReturnType<typeof limits> {
+  return { ...limits(kind), ...metricLimits(kind), machines: [0, 8, 1], docks: [1, 12, 1] };
+}
 export function design(input: Partial<Design> = {}): Design {
   const r: Design = {
     kind: 'keys',
@@ -123,12 +127,14 @@ export function design(input: Partial<Design> = {}): Design {
     r.sign.length > 24
   )
     throw Error('Invalid design');
-  for (const [name, [lo, hi, step]] of Object.entries(limits(r.kind))) {
+  for (const v of [r.spacing, r.dockSpacing, r.equipmentSpacing])
+    if (v !== undefined && (!Number.isFinite(v) || v <= 0)) throw Error('Invalid spacing');
+  for (const [name, [lo, hi, step]] of Object.entries(r.spacing ? authorLimits(r.kind) : limits(r.kind))) {
     const value = r[name as keyof typeof ranges];
     if (!Number.isFinite(value) || value < lo || value > hi || (step === 1 && !Number.isInteger(value)))
       throw Error('Invalid ' + name);
   }
-  return r;
+  return r.spacing ? measured(r) : r;
 }
 export function rollDesign(r: Design, locks: ReadonlySet<keyof Design>, dice: number) {
   const next = { ...r };
@@ -142,7 +148,11 @@ export function rollDesign(r: Design, locks: ReadonlySet<keyof Design>, dice: nu
     next.sign = ['SALT & PINE', 'HARBOR BOOKS', 'BAY COFFEE', 'LIMES', 'CORAL MARKET'][
       Math.floor(sample(dice, 998) * 5)
     ];
-  return design(next);
+  if (!r.spacing) return design(next);
+  // Dice choose fresh counts for all unlocked features, including the roof and loading docks.
+  delete next.equipmentSpacing;
+  delete next.dockSpacing;
+  return design(measured(next, locks, 'bays'));
 }
 export type Local = (x: number, y: number, z: number) => Point;
 export const xyz: Local = (x, y, z) => [x, y, z];

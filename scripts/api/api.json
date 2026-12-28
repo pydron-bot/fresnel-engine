@@ -3810,13 +3810,16 @@
     "FaceMotion": "class",
     "FaceShape": "type",
     "FaceTarget": "type",
+    "HAIR_STYLES": "value",
     "HUMANOID_BODY": "value",
+    "HairStyle": "type",
     "LivelyFace": "class",
     "LivelyFaces": "class",
     "dropHeadParts": "function",
     "humanoidRetarget": "function",
     "humanoidSkeleton": "function",
-    "livelyFaceGlint": "value"
+    "livelyFaceGlint": "value",
+    "someFace": "function"
    }
   },
   "fresnel-engine/combat": {

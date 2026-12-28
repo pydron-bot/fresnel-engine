@@ -1,0 +1,423 @@
+/**
+ * Job 127 + 128 — Real-scale I-44 night traffic river featuring ALL 18 unbadged vehicle classes
+ * (`VEHICLE_FLEET_SPECS` from `vehicles/trafficFleet.ts`):
+ *   - Near vehicles (< 220 m): sculpted vertex-colored multi-part archetypes (`InstancedMesh` per model,
+ *     only non-empty pools draw!) softly lit by moonlight, town glow & our oncoming headlamp beam.
+ *   - State Trooper (`police`): alternating red/blue strobe bar sprites visible down the interstate!
+ *   - All vehicles out to 2,200 m: headlamp & taillamp glare billboards (`AdditiveBlending`, 1 lamp on motorcycle).
+ *   - Feeds the 4 nearest ahead vehicle boxes into `nightState.shadowBoxes`, 12 nearest lamps into
+ *     `nightState.lampAt`/`lampCol`, 4 nearest passing lamps into `cabinLightState`, and oncoming `veil` glare!
+ */
+import * as THREE from 'three/webgpu';
+import { attribute, clamp, dot, exp, max, normalize, normalWorld, positionLocal, texture, uniform, uv, vec3 } from 'three/tsl';
+import type { RouteService, Vec3d } from '../contract';
+import { AIR, uExposure } from './units';
+import { cabinLightState, CABIN_LAMPS } from './cabinLighting';
+import { LED_TINT, nightState, RED_TINT, SHADOW_BOXES, SODIUM_TINT, TRAFFIC_LIGHTS } from './nightShader';
+import { buildTrafficArchetype, getTrafficLampSpec, VEHICLE_FLEET_SPECS, type TrafficBlueprint } from '../vehicles/trafficFleet';
+
+interface TrafficCar {
+  way: 'wb' | 'eb';
+  s: number;
+  offset: number;
+  speed: number;
+  specIdx: number;
+  spec: TrafficBlueprint;
+}
+
+const hash = (i: number, k = 1): number => {
+  const x = Math.sin(i * 91.7 + k * 41.3) * 43758.5453;
+  return x - Math.floor(x);
+};
+
+// Realistic I-44 night traffic mix weights across all 18 classes (index matches `VEHICLE_FLEET_SPECS`).
+const WEIGHTED_POOL: number[] = [
+  0, 0, 0, 0,       // sedan
+  1, 1, 1,          // pickup
+  2, 2, 2, 2,       // semi (heavy I-44 freight corridor!)
+  3,                // motorcycle
+  4, 4,             // compact
+  5,                // coupe
+  6, 6, 6,          // crossover
+  7, 7,             // suv
+  8,                // minivan
+  9,                // pickup_trailer
+  10,               // delivery_van
+  11,               // box_truck
+  12,               // coach
+  13,               // rv
+  14,               // day_cab
+  15, 15,           // tanker
+  16,               // flatbed
+  17,               // police
+];
+
+function makeGlowSpriteTex(): THREE.CanvasTexture {
+  const cv = document.createElement('canvas');
+  cv.width = 64; cv.height = 64;
+  const ctx = cv.getContext('2d')!;
+  const g = ctx.createRadialGradient(32, 32, 1, 32, 32, 32);
+  g.addColorStop(0.0, 'rgba(255,255,255,1.0)');
+  g.addColorStop(0.16, 'rgba(255,255,255,0.85)');
+  g.addColorStop(0.40, 'rgba(255,255,255,0.22)');
+  g.addColorStop(1.0, 'rgba(255,255,255,0.0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 64, 64);
+  const t = new THREE.CanvasTexture(cv);
+  t.needsUpdate = true;
+  return t;
+}
+
+export class TrafficLights {
+  readonly group = new THREE.Group();
+  private readonly cars: TrafficCar[] = [];
+  private readonly bodyMeshes: THREE.InstancedMesh[] = [];
+  private readonly farBodyMeshes: THREE.InstancedMesh[] = [];
+  private readonly headSpriteMesh: THREE.InstancedMesh;
+  private readonly tailSpriteMesh: THREE.InstancedMesh;
+  private readonly strobeRedMesh: THREE.InstancedMesh;
+  private readonly strobeBlueMesh: THREE.InstancedMesh;
+  private readonly markerAmberMesh: THREE.InstancedMesh;
+  private readonly markerRedMesh: THREE.InstancedMesh;
+  private readonly tmpObj = new THREE.Object3D();
+  private readonly qCar = new THREE.Quaternion();
+  private readonly mBasis = new THREE.Matrix4();
+  private readonly vFwd = new THREE.Vector3();
+  private readonly vRight = new THREE.Vector3();
+  private readonly vUp = new THREE.Vector3();
+  private readonly vWorld = new THREE.Vector3();
+  private readonly invCarQ = new THREE.Quaternion();
+  private readonly invCarPos = new THREE.Vector3();
+  private elapsed = 0;
+  /** Glare veil (cd/m2) hitting the driver's eye from oncoming headlamps — feeds `adaptation()`. */
+  veil = 0;
+
+  constructor(service: RouteService, phone: boolean) {
+    this.group.name = 'night-drive-traffic-lights';
+    const count = phone ? 64 : 110;
+    const winLo = -1800, winHi = 2600;
+    const baseS = 72_400;
+    for (let i = 0; i < count; i++) {
+      const way: 'wb' | 'eb' = i % 2 === 0 ? 'eb' : 'wb';
+      const s = baseS + winLo + ((i + hash(i, 2) * 0.7) / count) * (winHi - winLo);
+      const lane = hash(i, 3) > 0.45 ? 1 : 0;
+      const offset = way === 'wb' ? (lane === 0 ? -1.83 : 1.83) : (lane === 0 ? 1.83 : -1.83);
+      const specIdx = i === 1 ? 17 : i === 3 ? 15 : i === 5 ? 2 : WEIGHTED_POOL[Math.floor(hash(i, 7) * WEIGHTED_POOL.length) % WEIGHTED_POOL.length];
+      const spec = VEHICLE_FLEET_SPECS[specIdx];
+      const speed = (spec.isTrailerRig ? 26 : 29) + hash(i, 4) * 7;
+      this.cars.push({ way, s, offset, speed, specIdx, spec });
+    }
+    // Guarantee a rich mix right ahead of default Union Exit 247 spawn (`s = 72,400` m) so every view
+    // shows approaching & ahead traffic (25–120 m away in BOTH `wb` and `eb` lanes!).
+    const showcase: [number, 'wb' | 'eb', number, number][] = [
+      [72_435, 'wb', 1.83, 17],  // State Trooper 35 m ahead right lane (flashing bar!)
+      [72_458, 'eb', -1.83, 0],  // Oncoming sedan 58 m ahead
+      [72_470, 'wb', -1.83, 1],  // Pickup passing left 70 m ahead
+      [72_492, 'eb', 1.83, 2],   // Oncoming semi 92 m ahead
+      [72_510, 'wb', 1.83, 15],  // Chrome fuel tanker 110 m ahead
+      [72_528, 'eb', -1.83, 13], // Oncoming RV 128 m ahead
+      [72_555, 'wb', -1.83, 11], // Box truck ahead
+    ];
+    for (let j = 0; j < showcase.length && j < this.cars.length; j++) {
+      const [s, way, offset, specIdx] = showcase[j];
+      this.cars[j] = {
+        way, s, offset, speed: way === 'wb' ? 28.5 : 30.0, specIdx, spec: VEHICLE_FLEET_SPECS[specIdx],
+      };
+    }
+
+    // Shared lit vertex-color night material (safe across WebGPU & WebGL 2, zero black silhouettes!)
+    const vCol = attribute('color', 'vec3');
+    const bodyMat = new THREE.MeshBasicNodeMaterial({ vertexColors: true });
+    const nW = normalize(normalWorld);
+    const moonDiff = max(dot(nW, nightState.moonDir), 0.12);
+    const headHit = max(dot(normalize(positionLocal.negate()), nightState.lampFwd), 0.0);
+    const skyAmb = vec3(0.06, 0.08, 0.13).add(nightState.townGlow.mul(1.8));
+    bodyMat.colorNode = vCol.mul(skyAmb.add(vec3(0.45, 0.50, 0.58).mul(moonDiff)).add(vec3(1.8, 1.72, 1.55).mul(headHit.mul(0.85))))
+      .mul(clamp(uExposure.mul(3.4), 0.35, 1.6)) as never;
+
+    const maxNearPerType = phone ? 3 : 6;
+    const maxFarPerType = phone ? 0 : 8;
+    for (const spec of VEHICLE_FLEET_SPECS) {
+      const nearGeo = buildTrafficArchetype(spec, phone ? 'far' : 'near');
+      const im = new THREE.InstancedMesh(nearGeo, bodyMat, maxNearPerType);
+      im.count = 0; im.frustumCulled = false;
+      this.bodyMeshes.push(im);
+      this.group.add(im);
+
+      if (!phone) {
+        const farGeo = buildTrafficArchetype(spec, 'far');
+        const fim = new THREE.InstancedMesh(farGeo, bodyMat, maxFarPerType);
+        fim.count = 0; fim.frustumCulled = false;
+        this.farBodyMeshes.push(fim);
+        this.group.add(fim);
+      }
+    }
+
+    const glowTex = makeGlowSpriteTex();
+    const gTex = texture(glowTex, uv());
+
+    const headMat = new THREE.MeshBasicNodeMaterial({
+      blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, side: THREE.DoubleSide,
+    });
+    headMat.colorNode = uniform(new THREE.Color(LED_TINT.x * 320, LED_TINT.y * 320, LED_TINT.z * 320)).mul(gTex.r).mul(uExposure) as never;
+    headMat.opacityNode = gTex.a as never;
+    this.headSpriteMesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), headMat, count * 2);
+    this.headSpriteMesh.frustumCulled = false;
+
+    const tailMat = new THREE.MeshBasicNodeMaterial({
+      blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, side: THREE.DoubleSide,
+    });
+    tailMat.colorNode = uniform(new THREE.Color(RED_TINT.x * 68, RED_TINT.y * 68, RED_TINT.z * 68)).mul(gTex.r).mul(uExposure) as never;
+    tailMat.opacityNode = gTex.a as never;
+    this.tailSpriteMesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), tailMat, count * 2);
+    this.tailSpriteMesh.frustumCulled = false;
+
+    const strobeRedMat = new THREE.MeshBasicNodeMaterial({
+      blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, side: THREE.DoubleSide,
+    });
+    strobeRedMat.colorNode = uniform(new THREE.Color(260, 12, 12)).mul(gTex.r).mul(uExposure) as never;
+    strobeRedMat.opacityNode = gTex.a as never;
+    this.strobeRedMesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), strobeRedMat, 8);
+    this.strobeRedMesh.frustumCulled = false;
+
+    const strobeBlueMat = new THREE.MeshBasicNodeMaterial({
+      blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, side: THREE.DoubleSide,
+    });
+    strobeBlueMat.colorNode = uniform(new THREE.Color(18, 95, 310)).mul(gTex.r).mul(uExposure) as never;
+    strobeBlueMat.opacityNode = gTex.a as never;
+    this.strobeBlueMesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), strobeBlueMat, 8);
+    this.strobeBlueMesh.frustumCulled = false;
+
+    const mkAmberMat = new THREE.MeshBasicNodeMaterial({
+      blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, side: THREE.DoubleSide,
+    });
+    mkAmberMat.colorNode = uniform(new THREE.Color(190, 96, 12)).mul(gTex.r).mul(uExposure) as never;
+    mkAmberMat.opacityNode = gTex.a as never;
+    this.markerAmberMesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), mkAmberMat, 160);
+    this.markerAmberMesh.frustumCulled = false;
+
+    const mkRedMat = new THREE.MeshBasicNodeMaterial({
+      blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, side: THREE.DoubleSide,
+    });
+    mkRedMat.colorNode = uniform(new THREE.Color(150, 14, 14)).mul(gTex.r).mul(uExposure) as never;
+    mkRedMat.opacityNode = gTex.a as never;
+    this.markerRedMesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), mkRedMat, 160);
+    this.markerRedMesh.frustumCulled = false;
+
+    this.group.add(this.headSpriteMesh, this.tailSpriteMesh, this.strobeRedMesh, this.strobeBlueMesh, this.markerAmberMesh, this.markerRedMesh);
+    void exp;
+  }
+
+  get vehicleCount(): number {
+    return this.cars.length;
+  }
+
+  update(
+    dt: number,
+    service: RouteService,
+    origin: Vec3d,
+    playerS: number,
+    carQuat: THREE.Quaternion,
+    carPos: THREE.Vector3,
+    camPos: THREE.Vector3,
+  ): void {
+    this.elapsed += dt;
+    const [sMin, sMax] = service.range;
+    const ox = origin[0], oy = origin[1], oz = origin[2];
+    this.invCarQ.copy(carQuat).invert();
+    this.invCarPos.copy(carPos);
+
+    const aheadBoxes: { d: number; cx: number; cy: number; cz: number; hx: number; hy: number; hz: number }[] = [];
+    const nearLamps: { d: number; x: number; y: number; z: number; cd: number; r: number; g: number; b: number }[] = [];
+    const cabinCands: { d: number; lx: number; ly: number; lz: number; cd: number; r: number; g: number; b: number }[] = [];
+    const counts = new Uint16Array(this.bodyMeshes.length);
+    const farCounts = new Uint16Array(this.farBodyMeshes.length);
+    let headN = 0, tailN = 0, sRedN = 0, sBlueN = 0, mkAmberN = 0, mkRedN = 0;
+    let veilSum = 0;
+    const flashRed = Math.sin(this.elapsed * 14.0) > 0;
+
+    const winMin = Math.max(sMin, playerS - 1800);
+    const winMax = Math.min(sMax, playerS + 2600);
+    const span = Math.max(400, winMax - winMin);
+    for (const c of this.cars) {
+      c.s += (c.way === 'wb' ? 1 : -1) * c.speed * dt;
+      if (c.s > winMax) c.s = winMin + ((c.s - winMax) % span);
+      if (c.s < winMin) c.s = winMax - ((winMin - c.s) % span);
+      if (Math.abs(c.s - playerS) > 2200) continue;
+
+      const f = service.sample({ way: c.way, s: c.s, offset: c.offset });
+      const rx = f.position[0] - ox, ry = f.position[1] - oy, rz = f.position[2] - oz;
+      const dist = Math.hypot(rx, ry, rz);
+      if (dist > 2200 || dist < 5.5) continue;
+
+      const fx = f.forward[0], fy = f.forward[1], fz = f.forward[2];
+      const rvx = f.right[0], rvy = f.right[1], rvz = f.right[2];
+      const sp = c.spec;
+
+      // Near sculpted multi-part vehicle body (< 130 m) & far LOD (130..360 m on desktop; skipped duplicate pool on Phone!).
+      if (dist < (this.farBodyMeshes.length ? 360 : 190)) {
+        const useNear = !this.farBodyMeshes.length || (dist < 130 && counts[c.specIdx] < this.bodyMeshes[c.specIdx].instanceMatrix.count);
+        const pool = useNear ? this.bodyMeshes[c.specIdx] : this.farBodyMeshes[c.specIdx];
+        const cntArr = useNear ? counts : farCounts;
+        if (cntArr[c.specIdx] < pool.instanceMatrix.count) {
+          this.vFwd.set(fx, fy, fz).normalize();
+          this.vRight.set(rvx, rvy, rvz).normalize();
+          this.vUp.crossVectors(this.vRight, this.vFwd).normalize();
+          this.mBasis.makeBasis(this.vRight.clone().negate(), this.vUp, this.vFwd);
+          this.qCar.setFromRotationMatrix(this.mBasis);
+          this.tmpObj.position.set(rx, ry, rz);
+          this.tmpObj.quaternion.copy(this.qCar);
+          this.tmpObj.scale.set(1, 1, 1);
+          this.tmpObj.updateMatrix();
+          pool.setMatrixAt(cntArr[c.specIdx]++, this.tmpObj.matrix);
+
+          // Upper/lower clearance & marker lamps for recognizable 50–600 m silhouettes!
+          if (dist < 520) {
+            const lamps = getTrafficLampSpec(sp);
+            const mkScale = Math.min(1.4, 0.24 + dist * 0.0014);
+            for (const [mx, my, mz, isRed] of lamps.markers) {
+              const target = isRed ? this.markerRedMesh : this.markerAmberMesh;
+              const idx = isRed ? mkRedN : mkAmberN;
+              if (idx >= target.instanceMatrix.count) continue;
+              this.vWorld.set(mx, my, mz).applyQuaternion(this.qCar);
+              this.tmpObj.position.set(rx + this.vWorld.x, ry + this.vWorld.y, rz + this.vWorld.z);
+              this.tmpObj.quaternion.setFromRotationMatrix(this.mBasis.lookAt(this.tmpObj.position, camPos, this.vUp.set(0, 1, 0)));
+              this.tmpObj.scale.set(mkScale, mkScale * 0.85, 1);
+              this.tmpObj.updateMatrix();
+              target.setMatrixAt(idx, this.tmpObj.matrix);
+              if (isRed) mkRedN++; else mkAmberN++;
+            }
+          }
+        }
+      }
+
+      // Shadow box for cars ahead on our carriageway (`wb`)
+      if (c.way === 'wb' && c.s > playerS && dist < 90) {
+        aheadBoxes.push({ d: dist, cx: rx, cy: ry + sp.height * 0.5, cz: rz, hx: sp.width * 0.52, hy: sp.height * 0.5, hz: sp.length * 0.52 });
+      }
+
+      // Police flashing strobe bar (tighter realistic LED glare halo, no giant peach ball!).
+      if (sp.hasEmergencyBar && dist < 1200) {
+        const sScale = Math.min(2.2, 0.36 + dist * 0.0018);
+        const target = flashRed ? this.strobeRedMesh : this.strobeBlueMesh;
+        const sideOff = flashRed ? -0.28 : 0.28;
+        const idx = flashRed ? sRedN : sBlueN;
+        if (idx < target.instanceMatrix.count) {
+          this.tmpObj.position.set(rx + rvx * sideOff, ry + sp.height + 0.14, rz + rvz * sideOff);
+          this.tmpObj.quaternion.setFromRotationMatrix(this.mBasis.lookAt(this.tmpObj.position, camPos, this.vUp.set(0, 1, 0)));
+          this.tmpObj.scale.set(sScale, sScale * 0.75, 1);
+          this.tmpObj.updateMatrix();
+          target.setMatrixAt(idx, this.tmpObj.matrix);
+          if (flashRed) sRedN++; else sBlueN++;
+        }
+        if (dist < 140) {
+          nearLamps.push({
+            d: dist, x: rx, y: ry + sp.height + 0.2, z: rz, cd: 620,
+            r: flashRed ? 1.0 : 0.12, g: flashRed ? 0.08 : 0.35, b: flashRed ? 0.08 : 1.0,
+          });
+        }
+      }
+
+      // Headlamp billboards (`eb`) & red taillamp billboards (`wb`)
+      const spriteScale = Math.min(2.6, 0.36 + dist * 0.0022);
+      const sides = sp.id === 'motorcycle' ? [0] : [-sp.width * 0.36, sp.width * 0.36];
+      if (c.way === 'eb') {
+        const hx = rx + fx * (sp.length * 0.49), hy = ry + sp.headY, hz = rz + fz * (sp.length * 0.49);
+        for (const side of sides) {
+          if (headN >= this.headSpriteMesh.instanceMatrix.count) break;
+          this.tmpObj.position.set(hx + rvx * side, hy, hz + rvz * side);
+          this.tmpObj.quaternion.setFromRotationMatrix(this.mBasis.lookAt(this.tmpObj.position, camPos, this.vUp.set(0, 1, 0)));
+          this.tmpObj.scale.set(spriteScale, spriteScale * 0.72, 1);
+          this.tmpObj.updateMatrix();
+          this.headSpriteMesh.setMatrixAt(headN++, this.tmpObj.matrix);
+        }
+        if (dist < 180) {
+          nearLamps.push({ d: dist, x: hx, y: hy + 0.15, z: hz, cd: 1600, r: LED_TINT.x, g: LED_TINT.y, b: LED_TINT.z });
+          this.vWorld.set(hx, hy, hz).sub(this.invCarPos).applyQuaternion(this.invCarQ);
+          cabinCands.push({ d: dist, lx: this.vWorld.x, ly: this.vWorld.y, lz: this.vWorld.z, cd: 260, r: LED_TINT.x, g: LED_TINT.y, b: LED_TINT.z });
+          const att = Math.exp(-dist * AIR) / Math.max(dist * dist, 16);
+          veilSum += 950 * att;
+        }
+      } else {
+        const tx = rx - fx * (sp.length * 0.49), ty = ry + sp.tailY, tz = rz - fz * (sp.length * 0.49);
+        for (const side of sides) {
+          if (tailN >= this.tailSpriteMesh.instanceMatrix.count) break;
+          this.tmpObj.position.set(tx + rvx * side, ty, tz + rvz * side);
+          this.tmpObj.quaternion.setFromRotationMatrix(this.mBasis.lookAt(this.tmpObj.position, camPos, this.vUp.set(0, 1, 0)));
+          this.tmpObj.scale.set(spriteScale * 0.9, spriteScale * 0.55, 1);
+          this.tmpObj.updateMatrix();
+          this.tailSpriteMesh.setMatrixAt(tailN++, this.tmpObj.matrix);
+        }
+        if (dist < 110) {
+          nearLamps.push({ d: dist, x: tx, y: ty, z: tz, cd: 110, r: RED_TINT.x, g: RED_TINT.y, b: RED_TINT.z });
+        }
+      }
+      void rvy;
+    }
+
+    for (const ex of service.exitsInRange(playerS - 180, playerS + 260)) {
+      if (ex.way !== 'wb') continue;
+      const fe = service.sample({ way: 'wb', s: ex.s + 60, offset: 22 });
+      const wx = fe.position[0] - ox, wy = fe.position[1] - oy + 9.5, wz = fe.position[2] - oz;
+      const d = Math.hypot(wx, wy, wz);
+      if (d < 220) {
+        nearLamps.push({ d, x: wx, y: wy, z: wz, cd: 4200, r: SODIUM_TINT.x, g: SODIUM_TINT.y, b: SODIUM_TINT.z });
+        this.vWorld.set(wx, wy, wz).sub(this.invCarPos).applyQuaternion(this.invCarQ);
+        cabinCands.push({ d, lx: this.vWorld.x, ly: this.vWorld.y, lz: this.vWorld.z, cd: 680, r: SODIUM_TINT.x, g: SODIUM_TINT.y, b: SODIUM_TINT.z });
+      }
+    }
+
+    for (let i = 0; i < this.bodyMeshes.length; i++) {
+      this.bodyMeshes[i].count = counts[i];
+      if (counts[i] > 0) this.bodyMeshes[i].instanceMatrix.needsUpdate = true;
+      if (this.farBodyMeshes[i]) {
+        this.farBodyMeshes[i].count = farCounts[i];
+        if (farCounts[i] > 0) this.farBodyMeshes[i].instanceMatrix.needsUpdate = true;
+      }
+    }
+    this.headSpriteMesh.count = headN; this.headSpriteMesh.instanceMatrix.needsUpdate = true;
+    this.tailSpriteMesh.count = tailN; this.tailSpriteMesh.instanceMatrix.needsUpdate = true;
+    this.strobeRedMesh.count = sRedN; this.strobeRedMesh.instanceMatrix.needsUpdate = true;
+    this.strobeBlueMesh.count = sBlueN; this.strobeBlueMesh.instanceMatrix.needsUpdate = true;
+    this.markerAmberMesh.count = mkAmberN; this.markerAmberMesh.instanceMatrix.needsUpdate = true;
+    this.markerRedMesh.count = mkRedN; this.markerRedMesh.instanceMatrix.needsUpdate = true;
+
+    aheadBoxes.sort((a, b) => a.d - b.d);
+    for (let i = 0; i < SHADOW_BOXES; i++) {
+      const b = aheadBoxes[i];
+      if (b) {
+        nightState.shadowBoxes.array[i * 2].set(b.cx, b.cy, b.cz, 0);
+        nightState.shadowBoxes.array[i * 2 + 1].set(b.hx, b.hy, b.hz, 0);
+      } else {
+        nightState.shadowBoxes.array[i * 2].set(0, -999, 0, 0);
+        nightState.shadowBoxes.array[i * 2 + 1].set(0, 0, 0, 0);
+      }
+    }
+
+    nearLamps.sort((a, b) => a.d - b.d);
+    for (let i = 0; i < TRAFFIC_LIGHTS; i++) {
+      const l = nearLamps[i];
+      if (l) {
+        nightState.lampAt.array[i].set(l.x, l.y, l.z, l.cd);
+        nightState.lampCol.array[i].set(l.r, l.g, l.b, 1);
+      } else {
+        nightState.lampAt.array[i].set(0, -999, 0, 0);
+        nightState.lampCol.array[i].set(0, 0, 0, 0);
+      }
+    }
+
+    cabinCands.sort((a, b) => a.d - b.d);
+    for (let i = 0; i < CABIN_LAMPS; i++) {
+      const l = cabinCands[i];
+      if (l) {
+        cabinLightState.at.array[i].set(l.lx, l.ly, l.lz, l.cd);
+        cabinLightState.tint.array[i].set(l.r, l.g, l.b, 1);
+      } else {
+        cabinLightState.at.array[i].set(0, 6, 30, 0);
+        cabinLightState.tint.array[i].set(1, 1, 1, 0);
+      }
+    }
+
+    this.veil = Math.min(2.5, veilSum);
+  }
+}

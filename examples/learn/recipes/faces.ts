@@ -12,7 +12,7 @@ export async function twoFaces() {
   x.livelyFaceGlint.value = 0.9; // the sky in their eyes; 0 at night
   const moods: x.FaceMood[] = ['happy', 'afraid'];
   const people = moods.map((mood, i) => {
-    const face = faces.add(new x.LivelyFace({ skin: 0xc08a66, hair: 0x2b1c14, nose: i }, x.humanoidDims())), motion = new x.FaceMotion(i + 1);
+    const face = faces.add(new x.LivelyFace({ skin: 0xc08a66, hair: 0x2b1c14, ...x.someFace(i + 1), hairStyle: x.HAIR_STYLES[2 + i * 2] }, x.humanoidDims())), motion = new x.FaceMotion(i + 1);
     face.matrix.copy(face.fit);
     face.matrix.elements[12] = i * 0.4 - 0.2;
     motion.mood = mood;
@@ -26,7 +26,7 @@ export async function twoFaces() {
     renderer.render(scene, camera);
   }
   const amount = (i: number, shape: x.FaceShape) => people[i].face.shapes[x.FACE_SHAPES.indexOf(shape)];
-  const result = { drawn: faces.mesh.count, smile: amount(0, 'smile') > 0.4, fear: amount(1, 'browSad') > 0.6, moods: x.FACE_MOODS.length };
+  const result = { cuts: x.HAIR_STYLES.length, drawn: faces.mesh.count, smile: amount(0, 'smile') > 0.4, fear: amount(1, 'browSad') > 0.6, moods: x.FACE_MOODS.length };
   faces.dispose();
   renderer.dispose();
   return result;
@@ -40,7 +40,7 @@ export function headOff() {
     mesh.name = part.name;
     rig.bones[part.bone].add(mesh);
   }
-  return x.dropHeadParts(rig.root);
+  return x.dropHeadParts(rig.root, true);
 }
 
 /** How far the mouth should open, from what is heard. */

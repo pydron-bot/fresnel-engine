@@ -39,6 +39,22 @@ export function frame(dt: number): void {
 - Nobody near means no faces to draw, so a loading screen that compiles only what it sees leaves their shader for the first person who comes close. Name them to it: `pipeline.registerPrewarm(people.faces.mesh)` before `pipeline.prewarm()`.
 - The sky's reflection in the eyes goes away with `people.setLighting(night)`. `livelyFaceGlint.value` says how bright it is by day (0.9).
 
+### Hair, and who looks like whom
+
+```ts
+import { someFace, type CharacterModel } from 'fresnel-engine/characters';
+
+declare const clerk: CharacterModel, guest: CharacterModel;
+
+clerk.faceLook = { hairStyle: 'tied', old: 0.6, full: 0.4 };
+guest.faceLook = { ...someFace(12), hairStyle: 'curly' }; // the same face for the same number
+```
+
+- `hairStyle` is one of `HAIR_STYLES`: `none`, `buzz`, `parted`, `curly`, `long`, `tied`, `locs`, `shaved`, `thinning`. Solid locks, nothing see-through, in the same draw as the face.
+- Leave it out and a person wears the cut nearest to the hair they were given (`look`). Whatever else `faceLook` doesn't say comes from `someFace`, so nobody has the same face as the next one.
+- Under a hat the hair lies flat. What hangs below the hat stays.
+- `far: false` in `faces` leaves the small bodies in the distance without a face. Otherwise they have eyes, brows and a mouth: 22 triangles in the draw they are in anyway.
+
 ## For a player with bones of their own
 
 ```ts
@@ -48,11 +64,11 @@ import type { AnimCharacter } from 'fresnel-engine/experimental';
 
 declare const people: CharacterBodies, character: AnimCharacter, body: Group, head: Object3D, bones: Object3D[], door: Vector3;
 
-dropHeadParts(body); // before the parts are merged
+dropHeadParts(body, true); // before the parts are merged; true: the still hair too
 mergeRigidParts(body);
 body.updateMatrixWorld(true);
 const rest = head.matrixWorld.clone().invert();
-const face = people.faces!.add(new LivelyFace({ skin: 0xc08a66, hair: 0x2b1c14 }, humanoidDims()));
+const face = people.faces!.add(new LivelyFace({ skin: 0xc08a66, hair: 0x2b1c14, hairStyle: 'parted' }, humanoidDims()));
 const motion = new FaceMotion(1);
 motion.look(door);
 
@@ -70,15 +86,18 @@ Without a crowd, `new LivelyFaces()` draws them: add its `mesh` to the scene and
 
 ## How it works
 
-- One head for everybody, 5,000 triangles, worked out from numbers when it is first needed. The slits of the eyes and the mouth are real ones, so lids and lips close.
-- A shape is the difference between two such heads. There are 12 that move (lids, jaw, corners of the mouth, lips, brows) and 4 that make one person differ from the next (narrower, nose, lips, jaw). `FACE_SHAPES` lists them.
+- One head for everybody, 5,000 triangles and as many again for hair, worked out from numbers when it is first needed. The slits of the eyes and the mouth are real ones, so lids and lips close.
+- A shape is the difference between two such heads. There are 12 that move (lids, jaw, corners of the mouth, lips, brows) and 8 that make one person differ from the next (narrower, fuller, longer, older, softer, nose, lips, jaw). `FACE_SHAPES` lists them.
 - Iris, lips, brows and stubble are painted by where a spot is on the still face, so they are sharp however near you are, and eyes turn without moving a vertex.
+- Every cut has the same corners joined in the same way, a shell and 56 locks. So a cut is only a table of places, and changing it compiles nothing.
+- Each pixel works out only the part it shows. On a Quadro P1000 at 1280 x 720 four faces with hair close by cost 0.6 to 1.0 ms, depending on its clock, as much as four without hair did before.
 - All faces of a game are one draw, with one row of numbers each. In the crowd's own draw the still head of that person is put away by the same switch that hides hats.
 - `FaceMotion` has its own seed and its own clock. It never asks a game's random numbers, and nothing of it belongs in a save.
 
 ## Limits
 
 - Speech opens the mouth by its loudness. Lips are not read. Browsers give no sound before the first touch or key; until then, and while the sound is stopped, `SpeechMeter.read()` is 0. Call `resume()` on the `AudioContext` in a `pointerup` or `keydown` handler.
-- The far, small body has no face, as before. A lively face needs the near one.
+- The far, small body has a still face. A lively one needs the near body.
 - Bodies without the engine's own head parts (`<name>_head` and so on) keep the head they have.
-- Hair is the body's, a smooth cap: near by, it is now the plainest part of a head.
+- Hair is stiff: it doesn't swing, and long hair goes through a raised shoulder.
+- Only the faces that move have these cuts. Everybody else keeps the body's smooth hair, so somebody who comes near changes from one to the other at `distance`.

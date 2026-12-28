@@ -1,5 +1,34 @@
 # Changelog
 
+## 9.0.0-rc.96
+
+### An early drive down a real highway at night, and buildings that grow instead of stretching
+
+**Night drive** (experimental, first test)
+
+- [I-44 from St. Louis to Springfield, 213 miles at true distance, both ways](https://deeek.org/fresnel-engine/night-drive/index.html) with no loading on the way. The road, exits and towns come from open map data; the advertisements and the big travel stop at the end are made up.
+- Sedan, pickup, semi and motorcycle, from the driver's seat or from behind. The other traffic has 14 kinds more. Exits 242, 240 and 84 can be driven off to, with pumps that fill the tank.
+- Drive with the arrow keys or with buttons on a touch screen. **Auto** drives by itself.
+- The way the cars drive and how traffic behaves are stand-ins, and there is no sound yet.
+
+**Buildings from rules** (experimental)
+
+- Width and depth change the building: a wider house gets more windows, a deeper one a longer side. Drag the handles sideways or towards you in Shape. All nine kinds have their real sizes in metres. Old designs stay as they are until you edit them.
+- [Better fronts](https://deeek.org/fresnel-engine/features/buildings/index.html) with stonework, balconies and shop windows.
+
+**Livelier faces** (experimental)
+
+- [Eight cuts of hair, faces that differ from each other, a kinder calm face](https://deeek.org/fresnel-engine/features/faces/index.html) and eyes, brows and a mouth on people farther off.
+
+**Evening meadow grass** (experimental)
+
+- [The meadow is closed](https://deeek.org/fresnel-engine/features/grass/index.html): no bare ground between the blades, wild flowers and straw, and darker trees. `HyperForestOptions.deepSummer` gives their darker summer leaves; other scenes keep theirs.
+
+**Limits**
+
+- The night drive took 24 to 29 ms a picture on High at 1920 × 1080 on a Quadro P1000, so about 35 to 42 pictures a second. The countryside beside the road is still too dark. No phone was timed.
+- The meadow costs 1.3 ms more on High and 1.6 ms on Ultra on the same card.
+
 ## 9.0.0-rc.95
 
 ### Real clouds over Curbside, ropes, a meadow, and every kind of job in Studio (Curbside 0.112.0)

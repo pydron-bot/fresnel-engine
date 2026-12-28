@@ -1,7 +1,7 @@
 /** Who the page shows: one person with bones of their own, and a crowd drawn in a few calls. */
 import * as THREE from 'three/webgpu';
 import { float, fract, min, mix, mx_noise_float, positionWorld, smoothstep, vec3 } from 'three/tsl';
-import { buildHumanoid, buildHumanoidRig, CharacterBodies, dropHeadParts, FACE_MOODS, FaceMotion, HUMANOID_BODY, LivelyFace, mergeRigidParts, type CharacterModel, type HumanoidSlot, type LivelyFaces } from 'fresnel-engine/characters';
+import { buildHumanoid, buildHumanoidRig, CharacterBodies, dropHeadParts, FACE_MOODS, FaceMotion, HAIR_STYLES, HUMANOID_BODY, LivelyFace, mergeRigidParts, someFace, type CharacterModel, type HumanoidSlot, type LivelyFaces } from 'fresnel-engine/characters';
 import { AnimCharacter, Animator, speechLike } from 'fresnel-engine/experimental';
 import { GRAPH, makeLibrary } from '../animation/visit';
 
@@ -34,7 +34,7 @@ export class Somebody {
       mesh.name = part.name;
       rig.bones[part.bone].add(mesh);
     }
-    dropHeadParts(this.holder);
+    dropHeadParts(this.holder, true);
     for (const m of mergeRigidParts(this.holder)) m.castShadow = m.receiveShadow = true;
     const library = makeLibrary(asset.dims, asset.ground);
     this.character = new AnimCharacter(new Animator(library, GRAPH), { body: HUMANOID_BODY });
@@ -42,7 +42,7 @@ export class Somebody {
     this.head = rig.bones.head;
     this.holder.updateMatrixWorld(true);
     this.headRest = this.head.matrixWorld.clone().invert();
-    this.face = faces.add(new LivelyFace({ skin: CLOTHES.skin, hair: CLOTHES.hair, eyes: 0x5b3a20 }, asset.dims));
+    this.face = faces.add(new LivelyFace({ skin: CLOTHES.skin, hair: CLOTHES.hair, eyes: 0x5b3a20, hairStyle: 'parted' }, asset.dims));
     this.character.update(1 / 60);
     this.place();
   }
@@ -74,6 +74,7 @@ export class Somebody {
 const KINDS = ['player', 'player_f', 'ped_slim', 'ped_stocky', 'ped_coat'] as const;
 const SKINS = [0xe0ac84, 0xc68e66, 0x9a6644, 0x6e452c, 0xeec09c, 0xb07a55], HAIRS = [0x281c16, 0x5a3a20, 0x8c6a3c, 0x17130f, 0x77706a], SHIRTS = [0x3d6f8c, 0xa8483a, 0x6a7f4a, 0xd0b45a, 0x54506e, 0xb9b2a4, 0x2f3b4c];
 const EYES = [0x5a3a22, 0x3c5a72, 0x4c6040, 0x3a2516];
+const CUTS = HAIR_STYLES.slice(1);
 export const CROWD = 40;
 
 export class Crowd {
@@ -86,10 +87,11 @@ export class Crowd {
     const pick = <T>(list: readonly T[]): T => list[Math.floor(chance() * list.length)];
     this.bodies = new CharacterBodies(scene, assets, { bodies: KINDS, lod: { distance: 14, split: true, near: 10 }, faces: { count: 4, distance: 12 }, rng: chance, castShadows: true });
     for (let i = 0; i < CROWD; i++) {
-      const row = Math.floor(i / 6), model = this.bodies.create(KINDS[(i * 3 + row) % KINDS.length], { skin: pick(SKINS), hair: pick(HAIRS), shirt: pick(SHIRTS), look: { hair: Math.floor(chance() * 5), hat: 0, back: 0, pattern: Math.floor(chance() * 4) } });
+      const row = Math.floor(i / 6), model = this.bodies.create(KINDS[(i * 3 + row) % KINDS.length], { skin: pick(SKINS), hair: pick(HAIRS), shirt: pick(SHIRTS), look: { hair: Math.floor(chance() * 5), hat: chance() < 0.15 ? 1 + Math.floor(chance() * 6) : 0, back: 0, pattern: Math.floor(chance() * 4) } });
       model.root.position.set(((i % 6) - 2.5) * 1.15 + (row % 2) * 0.55 + (chance() - 0.5) * 0.5, 0, -1.6 - row * 1.5 - chance() * 0.7);
       model.root.rotation.y = (chance() - 0.5) * 0.7;
-      model.faceLook = { eyes: pick(EYES), slim: chance() ** 2, nose: chance(), lips: chance() ** 2, jaw: chance() ** 2, brows: 0.7 + chance() * 0.6, lipColour: 0.25 + chance() * 0.4, stubble: model.bodyKind === 'player_f' || model.bodyKind === 'ped_coat' ? 0 : chance() ** 3 };
+const woman = model.bodyKind === 'player_f' || model.bodyKind === 'ped_coat', cut = woman ? pick(['long', 'tied', 'curly', 'locs', 'shaved', 'parted'] as const) : pick(CUTS), own = someFace(i + 5);
+      model.faceLook = { ...own, eyes: pick(EYES), hairStyle: cut, soft: woman ? 1 : own.soft, jaw: woman ? 0 : own.jaw, stubble: woman ? 0 : chance() ** 3 };
       model.face.mood = FACE_MOODS[i % FACE_MOODS.length];
       scene.add(model.root);
       this.people.push({ model, talks: i % 3 === 0 ? i + 1 : 0 });

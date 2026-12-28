@@ -10,13 +10,13 @@ import { FACE_AT, FACE_MOVES, FACE_SHAPES, type FaceShape } from './face';
 export type FaceMood = 'calm' | 'happy' | 'angry' | 'afraid' | 'hurt';
 export const FACE_MOODS: readonly FaceMood[] = ['calm', 'happy', 'angry', 'afraid', 'hurt'];
 
-/** How much of each shape a mood is, how often it blinks (against calm) and how far its lids hang. */
-const MOODS: Readonly<Record<FaceMood, { readonly shapes: Partial<Record<FaceShape, number>>; readonly blinks: number; readonly lids: number }>> = {
-  calm: { shapes: { smile: 0.2, browUp: 0.08 }, blinks: 1, lids: 0 },
+/** How much of each shape a mood is, how often it blinks (against calm), how far its lids hang, and how hard it presses them shut now and then. */
+const MOODS: Readonly<Record<FaceMood, { readonly shapes: Partial<Record<FaceShape, number>>; readonly blinks: number; readonly lids: number; readonly press?: number }>> = {
+  calm: { shapes: { smile: 0.36, browUp: 0.2, wide: 0.2 }, blinks: 1, lids: 0 },
   happy: { shapes: { smile: 1, squint: 0.5, browUp: 0.25, stretch: 0.3 }, blinks: 1.1, lids: 0 },
   angry: { shapes: { browDown: 1, squint: 0.4, frown: 0.6 }, blinks: 0.6, lids: 0 },
   afraid: { shapes: { wide: 1, browUp: 0.55, browSad: 0.8, stretch: 0.42, open: 0.2 }, blinks: 1.5, lids: 0 },
-  hurt: { shapes: { squint: 0.95, browDown: 0.55, browSad: 0.75, stretch: 0.72, open: 0.1, frown: 0.3 }, blinks: 0.8, lids: 0.38 },
+  hurt: { shapes: { squint: 1, browDown: 1.2, browSad: 0.42, stretch: 1, frown: 0.25 }, blinks: 0.5, lids: 0.3, press: 1 },
 };
 
 const INDEX = Object.fromEntries(FACE_SHAPES.map((s, i) => [s, i])) as Record<FaceShape, number>;
@@ -62,6 +62,7 @@ export class FaceMotion {
   private blinkIn: number;
   private blinkAt = BLINK;
   private lids = 0;
+  private press = 0;
   private eyeX = 0;
   private eyeY = 0;
   private aimX = 0;
@@ -122,7 +123,7 @@ export class FaceMotion {
   reset(): void {
     this.mood = 'calm';
     this.strength = 1;
-    this.loudness = this.mouth = this.lids = this.lipRound = this.lipWide = 0;
+    this.loudness = this.mouth = this.lids = this.press = this.lipRound = this.lipWide = 0;
     this.target = this.forHead = null;
     this.since = this.wanderIn = 0;
     this.blinkAt = BLINK;
@@ -158,6 +159,7 @@ export class FaceMotion {
     const k = toward(dt, 0.16), n = this.now;
     for (let i = 0; i < FACE_MOVES; i++) n[i] += ((mood.shapes[FACE_SHAPES[i]] ?? 0) * strength - n[i]) * k;
     this.lids += (mood.lids * strength - this.lids) * k;
+    this.press += ((mood.press ?? 0) * strength * clamp(Math.sin(this.clock * 1.9) * 2.6 - 1.2, 0, 1) - this.press) * toward(dt, 0.09);
     const drift = 0.5 + 0.5 * Math.sin(this.clock * 0.7) * Math.sin(this.clock * 0.43 + 1);
 
     // ---- Speech: the jaw goes with the loudness, the lips take a new shape with every swell.
@@ -185,7 +187,7 @@ export class FaceMotion {
     // The upper lid goes with the eye: down with it, and up a little.
     const down = clamp(-this.eyeY / DOWN, 0, 1), lift = clamp(this.eyeY / UP, 0, 1);
     s[INDEX.wide] = Math.min(1.2, s[INDEX.wide] + 0.5 * lift);
-    const hang = 1 - (1 - this.lids) * (1 - 0.42 * down), lid = hang + (1 - hang) * shut;
+    const hang = 1 - (1 - this.lids) * (1 - this.press) * (1 - 0.42 * down), lid = hang + (1 - hang) * shut;
     s[INDEX.blinkL] = s[INDEX.blinkR] = lid;
     // Lids that meet have nothing left to squint or widen.
     s[INDEX.squint] *= 1 - lid;
