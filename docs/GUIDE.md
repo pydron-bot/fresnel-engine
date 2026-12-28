@@ -2093,6 +2093,63 @@ mixer.duck('music', 0.5, 2); // room for a two second line
 
 `measureLoudness`, `measureSpectrum` and `guessKeys` measure a rendered buffer (LUFS, true peak, balance, key).
 
+### A desk for sound
+
+**`Mixer`** is a mixing desk. Channels can gather in groups and groups in groups. Every one has a volume, a side, mute,
+solo and a rack for effects, and can send a part of itself to other groups. Try it on the page
+[Sound studio](https://deeek.org/fresnel-engine/features/sound-studio/index.html).
+
+```ts
+const mixer = new Mixer(context, context.destination, {
+  channels: { score: { into: 'music' }, radio: { into: 'music' }, engine: 1, rain: 0.6 },
+  groups: { music: 0.8 },
+});
+sound.connect(mixer.channel('engine'));
+
+// Less of what drones, and a band that steps back only while there is too much of it.
+mixer.rackOf('engine').add(new Equalizer(context, [
+  { kind: 'low cut', hz: 45, slope: 24 },
+  { kind: 'bell', hz: 320, gain: -5 },
+  { kind: 'bell', hz: 2400, follow: { above: -24, most: 6 } },
+]));
+// The music makes room for the engine, and comes back.
+mixer.rackOf('music').add(new Compressor(context, { threshold: -30, ratio: 4, release: 0.35, side: mixer.tap('engine') }));
+// The whole mix, louder but never over -1 dB.
+mixer.rack.add(new Limiter(context, { gain: 4, ceiling: -1 }));
+```
+
+| Effect | What for |
+| --- | --- |
+| `Equalizer` | Up to eight bands: `bell`, `low shelf`, `high shelf`, `low cut`, `high cut` (12, 24 or 48 dB an octave) and `notch`. `follow` makes a bell or a shelf step back by itself. |
+| `Compressor` | Evens out loud and quiet. `side` listens to another sound, `mix` leaves some of it as it was, `ahead` sees peaks coming. |
+| `Gate`, `Expander` | Hiss and rumble between the sounds: gone, or quieter. |
+| `Limiter` | Nothing gets over its ceiling, between the samples either. The sound comes about 4 ms later. |
+| `TransientShaper` | Sharper or softer strokes, longer or drier ones. |
+| `ThreeBands` | Low, middle and high compressed each by itself, for a whole mix. |
+
+A rack takes them in any order: `add(effect, place)`, `move`, `turn(effect, false)`, `remove`. What is off isn't in the
+chain and costs nothing. Every change is a short crossfade, and every knob (`equalizer.band(1, { gain: -3 })`,
+`compressor.set({ ratio: 6 })`) glides, so nothing clicks. Anything with an `input`, an `output` and `dispose()` fits in
+beside them.
+
+**`SoundMeter`** listens at one point. Call `read()` once a frame for level, peak, true peak, loudness (LUFS) and width,
+and `readSpectrum()` for a picture. `measureSoundCost((context) => new Limiter(context))` says what share of a processor
+core an effect takes on this device.
+
+**Recipe: a mix that isn't mud**
+
+1. Give each kind of sound a channel, and what belongs together a group.
+2. Cut the lows of everything that isn't a bass, a drum or an engine: `low cut` at 100 to 200 Hz.
+3. Where two sounds are in each other's way, take 3 to 5 dB off one of them there (often 200 to 500 Hz) rather than
+   turning the other up.
+4. Let the music step back for what matters now, with `side` or with `mixer.duck`.
+5. Watch `integrated` on a meter at `mixer.output` over a minute of play. About -16 LUFS suits a phone's loudspeaker,
+   about -23 a living room.
+
+`Gate`, `Expander`, `Limiter`, `TransientShaper` and a compressor with `side` or `ahead` run in an `AudioWorklet`, which
+browsers have only on `https` pages and `localhost`. Elsewhere, and until their code is loaded, sound goes past them
+unchanged; `await effect.ready` tells which. The other effects are the browser's own nodes.
+
 ### 3D sound
 
 *Experimental.* **`SoundKit`** plays recordings from a pack, and **`SoundSpace`** under it puts each one where it comes

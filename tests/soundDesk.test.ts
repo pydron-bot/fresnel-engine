@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { biquadGain, biquadOf } from '../src/audio/biquad';
 import { bandWorks, equalizerCurve, followCurve, type EqualizerBand } from '../src/audio/equalizer';
 import { dynamicsKernels } from '../src/audio/dynamicsKernels';
@@ -7,6 +7,9 @@ import { measureLoudness } from '../src/audio/loudness';
 import { RunningLoudness } from '../src/audio/soundMeter';
 import { Mixer } from '../src/audio/mixer';
 import { Rack, type SoundEffect } from '../src/audio/rack';
+import { effectKernels } from '../src/audio/effectKernels';
+import { roomImpulse } from '../src/audio/effects';
+import { betweenKnobs, EFFECTS, onCurve, SOUND_CHAINS, SoundDesk, type DeskEffect, type DeskState, type EffectKind, type KnobSettings } from '../src/audio/soundDesk';
 
 const RATE = 48000;
 const db = (x: number): number => 20 * Math.log10(Math.max(1e-9, x));
@@ -98,7 +101,11 @@ describe('the desk', () => {
 
   it('keeps what a side was given, and its sends, when the side comes later', () => {
     const m = desk();
+    // Whoever listened to it before goes on hearing it.
+    const listener = new Node() as unknown as AudioNode;
+    m.tap('piano').connect(listener);
     m.setSide('piano', 0.5);
+    expect(heard(m.channel('piano'), listener)).toBe(1);
     expect(m.side('piano')).toBe(0.5);
     expect(through(m, 'piano')).toBe(0.9);
     m.setSend('piano', 'all', 1);
@@ -263,6 +270,206 @@ describe('dynamics', () => {
     expect(compressorMakeup(-24, 0, 4)).toBeCloseTo(0.6 * 18, 6);
     expect(compressorMakeup(-24, 30, 12)).toBeGreaterThan(0);
     expect(compressorMakeup(-10, 6, 1)).toBe(0);
+  });
+});
+
+describe('effects on the samples', () => {
+  const kernel = (name: string, options: Record<string, number>, input: Float32Array): Float32Array => {
+    const k = effectKernels()[name](RATE, 2), out = [new Float32Array(input.length), new Float32Array(input.length)];
+    k.set(options);
+    for (let i = 0; i + 128 <= input.length; i += 128) k.process([input.subarray(i, i + 128)], out.map((d) => d.subarray(i, i + 128)), []);
+    return out[0];
+  };
+  /** Of a tone, by how often it passes zero upwards. */
+  const hzOf = (d: Float32Array): number => {
+    let n = 0, first = 0, last = 0;
+    for (let i = d.length >> 2; i < d.length; i++) if (d[i - 1] < 0 && d[i] >= 0) {
+      last = i - d[i] / (d[i] - d[i - 1]);
+      if (n++ === 0) first = last;
+    }
+    return ((n - 1) * RATE) / (last - first);
+  };
+  it('shift a tone by as many semitones as asked, evenly and as loud', () => {
+    for (const semitones of [-12, -5, 0, 4, 12]) {
+      const out = kernel('pitch', { semitones }, tone(330, 0.5, 2));
+      expect(hzOf(out) / 330).toBeCloseTo(2 ** (semitones / 12), 1);
+      const tail = out.subarray(RATE), level = Math.sqrt(tail.reduce((a, x) => a + x * x, 0) / tail.length);
+      expect(db(level / (0.5 * Math.SQRT1_2))).toBeGreaterThan(-1);
+      expect(end(out)).toBeLessThan(0.56);
+      // No step anywhere: no more than a tone of that pitch has.
+      let step = 0;
+      for (let i = RATE; i < out.length; i++) step = Math.max(step, Math.abs(out[i] - out[i - 1]));
+      expect(step).toBeLessThan((2 * Math.PI * 330 * 2 ** (semitones / 12) * 0.5 * 1.35) / RATE + 0.004);
+    }
+  });
+  it('crush to as many steps, held as long, as asked', () => {
+    const out = kernel('crush', { bits: 3, rate: RATE / 8 }, tone(100, 0.9));
+    const seen = new Set([...out.subarray(1000)].map((x) => +x.toFixed(6)));
+    expect(seen.size).toBeLessThanOrEqual(9);
+    for (let i = 1008; i < 2000; i += 8) expect(new Set(out.subarray(i - (i % 8), i - (i % 8) + 7)).size).toBeLessThanOrEqual(2);
+  });
+});
+
+describe('a room made in code', () => {
+  it('is gone when it should be, its highs before its lows, the two sides apart, no longer one louder', () => {
+    const a = roomImpulse(2, 5000, RATE, 0), b = roomImpulse(2, 5000, RATE, 1), short = roomImpulse(0.5, 5000, RATE);
+    const energy = (d: Float32Array, x = 0, y = 1): number => d.subarray(Math.floor(x * d.length), Math.floor(y * d.length)).reduce((s, v) => s + v * v, 0);
+    expect(energy(a)).toBeCloseTo(1, 3);
+    expect(energy(short)).toBeCloseTo(1, 3);
+    // 60 dB in two seconds: 30 a second, and more in the highs.
+    expect(10 * Math.log10(energy(a, 0.3, 0.35) / energy(a, 0.8, 0.85))).toBeGreaterThan(28);
+    let both = 0;
+    for (let i = 0; i < a.length; i++) both += a[i] * b[i];
+    expect(Math.abs(both)).toBeLessThan(0.1);
+    const high = (x: number): number => {
+      let s = 0;
+      for (let i = Math.floor(x * a.length); i < (x + 0.05) * a.length; i++) s += (a[i] - a[i - 1]) ** 2;
+      return s / energy(a, x, x + 0.05);
+    };
+    expect(high(0.1)).toBeGreaterThan(high(0.8) * 1.5);
+  });
+});
+
+describe('a desk as data', () => {
+  type Told = { kind: string; settings: KnobSettings; gone: boolean };
+  /** The desk with effects that only write down what they are told. */
+  const setup = (snapshots: Record<string, DeskState> = {}, base: DeskState = {}, quality: 'low' | 'high' = 'high') => {
+    const made: Told[] = [], were = new Map<EffectKind, unknown>();
+    for (const kind of Object.keys(EFFECTS) as EffectKind[]) {
+      const e = EFFECTS[kind] as { make: unknown };
+      were.set(kind, e.make);
+      e.make = (_c: unknown, settings: KnobSettings) => {
+        const n = new Node(), t: Told = { kind, settings, gone: false };
+        made.push(t);
+        return { input: n, output: n, set: (s: KnobSettings) => (t.settings = s), dispose: () => (t.gone = true) };
+      };
+    }
+    undo = () => were.forEach((m, kind) => ((EFFECTS[kind] as { make: unknown }).make = m));
+    const mixer = desk(), d = new SoundDesk(mixer, base, snapshots, quality);
+    return { d, mixer, made, run: (s: number) => { for (let t = 0; t < s - 1e-9; t += 0.05) d.step(0.05); } };
+  };
+  let undo = (): void => {};
+  afterEach(() => undo());
+  const tone_ = (hz: number): DeskEffect => ({ id: 'tone', effect: 'equalizer', settings: { bands: [{ kind: 'high cut', hz }] } });
+
+  it('is the mixer as it was, until something is changed', () => {
+    const { d, mixer } = setup();
+    expect(['drums', 'piano', 'cars'].map((n) => through(mixer, n))).toEqual([0.25, 0.9, 0.8]);
+    expect(d.state.strips!.piano).toMatchObject({ volume: 1, side: 0, sends: { hall: 0.4 } });
+    expect(JSON.parse(JSON.stringify(d.state))).toEqual(d.state);
+  });
+
+  it('goes to a snapshot softly and comes back to exactly what it was', () => {
+    const { d, mixer, made, run } = setup(
+      { tunnel: { strips: { cars: { volume: 0.4, sends: { hall: 1 }, rack: [tone_(1000)] } }, mix: [{ id: 'room', effect: 'reverb', settings: { mix: 0.5 } }] } },
+      { strips: { cars: { rack: [tone_(16000)] } } },
+    );
+    const before = d.state, cars = mixer.volume('cars');
+    expect(made.map((m) => m.kind)).toEqual(['equalizer']);
+    d.go('tunnel', 1);
+    run(0.5);
+    // Half the way: the volume in the middle, the pitch in the middle as an ear has it, half the room.
+    expect(mixer.volume('cars')).toBeCloseTo((cars + 0.4) / 2, 2);
+    expect(((made[0].settings.bands as KnobSettings[])[0].hz as number) / 4000).toBeCloseTo(1, 1);
+    expect(made[1].settings.mix).toBeCloseTo(0.25, 2);
+    run(0.6);
+    expect([mixer.volume('cars'), mixer.send('cars', 'hall'), made[1].settings.mix]).toEqual([0.4, 1, 0.5]);
+    expect(d.at).toBe('tunnel');
+    d.go('', 1);
+    run(0.5);
+    expect(made[1].gone).toBe(false);
+    run(0.6);
+    expect(made[1].gone).toBe(true);
+    expect(d.state).toEqual(before);
+    expect(mixer.volume('cars')).toBe(cars);
+  });
+
+  it('turns round halfway without a jump', () => {
+    const { d, mixer, run } = setup({ quiet: { strips: { cars: { volume: 0 } } } });
+    d.go('quiet', 1);
+    run(0.5);
+    const at = mixer.volume('cars');
+    d.go('', 1);
+    d.step(0.05);
+    expect(Math.abs(mixer.volume('cars') - at)).toBeLessThan(0.02);
+    run(1.1);
+    expect(mixer.volume('cars')).toBe(0.8);
+  });
+
+  it('lets a knob follow the game, on top of any snapshot, and gives it back', () => {
+    const { d, mixer, made, run } = setup({ quiet: { strips: { cars: { volume: 0.1 } } } }, { strips: { cars: { rack: [tone_(500)] } } });
+    let speed = 0;
+    const end_ = d.follow('cars/tone/bands.0.hz', () => speed, [[0, 500], [50, 9500]]);
+    const volume = d.follow('cars/volume', () => speed / 50);
+    speed = 25;
+    d.go('quiet', 0);
+    run(0.1);
+    expect((made[0].settings.bands as KnobSettings[])[0].hz).toBe(5000);
+    expect(mixer.volume('cars')).toBe(0.5);
+    volume();
+    end_();
+    run(0.1);
+    expect([(made[0].settings.bands as KnobSettings[])[0].hz, mixer.volume('cars')]).toEqual([500, 0.1]);
+    for (const wrong of ['cars/loud', 'boat/volume', 'cars/echo/mix', 'cars/send:none', 'mix/volume']) expect(() => d.follow(wrong, () => 1), wrong).toThrow(/no knob/);
+    expect(() => d.go('nowhere')).toThrow(/no snapshot/);
+  });
+
+  it('works only when something changed', () => {
+    const { d, mixer, run } = setup();
+    let calls = 0;
+    const set = mixer.setVolume.bind(mixer);
+    mixer.setVolume = (...a) => (calls++, set(...a));
+    run(2);
+    expect(calls).toBe(0);
+    d.edit({ strips: { cars: { volume: 0.3 } } });
+    run(1);
+    expect(calls).toBe(mixer.names.length);
+  });
+
+  it('edits, moves and takes out effects', () => {
+    const { d, made, run } = setup({}, { mix: [{ id: 'a', effect: 'drive' }, { id: 'b', effect: 'tape' }] });
+    const s = d.state;
+    d.edit({ mix: [{ id: 'a', effect: 'drive', settings: { drive: 20 } }] });
+    run(0.1);
+    expect(made[0].settings).toMatchObject({ drive: 20, hz: 9000, kind: 'warm' });
+    d.load({ ...s, mix: [s.mix![1], s.mix![0]] });
+    run(0.1);
+    expect(d.mixer.rack.effects.length).toBe(2);
+    expect(d.effect('mix', 'b')).toBe(d.mixer.rack.effects[0]);
+    expect(made[0].settings.drive).toBe(12);
+    d.load({ ...s, mix: [s.mix![1]] });
+    run(0.1);
+    expect(made.map((m) => m.gone)).toEqual([true, false]);
+  });
+
+  it('runs two rooms on a phone and no third', () => {
+    const room = (id: string): DeskEffect[] => [{ id, effect: 'reverb' }];
+    const base: DeskState = { strips: { drums: { rack: room('x') }, piano: { rack: room('y') } }, mix: room('z') };
+    const on = (q: 'low' | 'high'): number => {
+      const { mixer } = setup({}, base, q);
+      const n = mixer.rack.running + mixer.rackOf('drums').running + mixer.rackOf('piano').running;
+      undo();
+      return n;
+    };
+    expect([on('low'), on('high')]).toEqual([2, 3]);
+  });
+
+  it('has chains whose every knob is one', () => {
+    for (const [name, chain] of Object.entries(SOUND_CHAINS)) for (const e of chain as DeskEffect[]) {
+      const maker = EFFECTS[e.effect] as { knobs: { id: string; min: number; max: number }[]; choices?: Record<string, readonly string[]> };
+      for (const [id, v] of Object.entries(e.settings ?? {})) {
+        if (id === 'bands') continue;
+        const knob = maker.knobs.find((k) => k.id === id);
+        if (typeof v === 'string') expect(maker.choices?.[id], name).toContain(v);
+        else expect(knob && v >= knob.min && v <= knob.max, `${name}: ${e.id}.${id}`).toBe(true);
+      }
+    }
+  });
+
+  it('finds the middle of two pitches, and none between two kinds of band', () => {
+    expect(betweenKnobs({ hz: 100, mix: 0 }, { hz: 10000, mix: 1 }, 0.5)).toEqual({ hz: 1000, mix: 0.5 });
+    expect(betweenKnobs([{ kind: 'bell', gain: 0 }], [{ kind: 'notch', gain: 9 }], 0.5)).toEqual([{ kind: 'notch', gain: 9 }]);
+    expect([onCurve([[0, 1], [10, 3]], -5), onCurve([[0, 1], [10, 3]], 5), onCurve([[0, 1], [10, 3]], 50)]).toEqual([1, 2, 3]);
   });
 });
 
