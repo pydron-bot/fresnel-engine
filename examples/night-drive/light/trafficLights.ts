@@ -140,7 +140,7 @@ export class TrafficLights {
       .add(vec3(1.15, 1.08, 0.96).mul(headHit.mul(0.55)));
     bodyMat.colorNode = adaptedCol.mul(lit).mul(clamp(uExposure.mul(2.8), 0.55, 1.38)) as never;
 
-    const maxNearPerType = phone ? 3 : 6;
+    const maxNearPerType = phone ? 2 : 6;
     const maxFarPerType = phone ? 0 : 8;
     for (const spec of VEHICLE_FLEET_SPECS) {
       // Phone uses the curve-derived ~5k `traffic` LOD (zero old boxy bodies!), High uses close-derived `near`!
@@ -269,8 +269,8 @@ export class TrafficLights {
       this.mBasis.makeBasis(this.vRight.clone().negate(), this.vUp, this.vFwd);
       this.qCar.setFromRotationMatrix(this.mBasis);
 
-      // Near sculpted multi-part vehicle body (< 130 m) & far LOD (130..360 m on desktop; skipped duplicate pool on Phone!).
-      if (dist < (this.farBodyMeshes.length ? 360 : 190)) {
+      // Near sculpted multi-part vehicle body (< 130 m) & far LOD (130..360 m on desktop; 145 m on Phone to stay < 310k tris!).
+      if (dist < (this.farBodyMeshes.length ? 360 : 145)) {
         const useNear = !this.farBodyMeshes.length || (dist < 130 && counts[c.specIdx] < this.bodyMeshes[c.specIdx].instanceMatrix.count);
         const pool = useNear ? this.bodyMeshes[c.specIdx] : this.farBodyMeshes[c.specIdx];
         const cntArr = useNear ? counts : farCounts;
