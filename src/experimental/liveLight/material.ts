@@ -193,7 +193,7 @@ export function makeLiveLitMaterial(
     // Apply receiver albedo + indirect fill so bright colored walls bleed dramatically!
     outCol.addAssign(cascRes.mul(isCascades));
     outCol.addAssign(risAcc.mul(6.8).mul(isRestir));
-    return vec3(baseAlb).mul(outCol).mul(0.92);
+    return vec3(baseAlb.r, baseAlb.g, baseAlb.b).mul(outCol).mul(0.92);
   });
 
   // Keep references to TSL helpers clean
