@@ -350,7 +350,14 @@ export { KIT_DRUMS, COMP_TONES, KIT_RATE, renderKitDrum, renderComp, renderStrin
 export { SCALES, parseChord, parseKey, voiceChord, degreeMidi, midiNote, type ChordSymbol, type MusicKey, type ScaleName } from './audio/chords';
 export { song, songSeconds, parseBeat, type SongSheet, type SongPart } from './audio/songSheet';
 export { AdaptiveScore, TENSION_LEVELS, type AdaptiveScoreOptions, type ScoreHost, type TensionLevel, type ScoreLayer } from './audio/adaptiveScore';
-export { Mixer, ceilingCurve, type MixerOptions } from './audio/mixer';
+export { Mixer, ceilingCurve, type MixerOptions, type StripOptions } from './audio/mixer';
+export { Rack, glide, type SoundEffect } from './audio/rack';
+export { Equalizer, equalizerCurve, type EqualizerBand, type BandKind, type FollowBand } from './audio/equalizer';
+export {
+  Compressor, Gate, Expander, Limiter, TransientShaper, ThreeBands,
+  type CompressorOptions, type GateOptions, type ExpanderOptions, type LimiterOptions, type TransientOptions, type ThreeBandsOptions, type BandOptions,
+} from './audio/dynamics';
+export { SoundMeter, RunningLoudness, measureSoundCost, type SoundReading, type SoundMeterOptions } from './audio/soundMeter';
 export { measureLoudness, measureSpectrum, guessKeys, pulseClarity } from './audio/loudness';
 export {
   MUSIC_USES,
