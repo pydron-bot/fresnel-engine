@@ -2,6 +2,22 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-28 — Job 137 complete: blast smoke persists 4+ s, bricks reclaim to `0`, near-burn cost halved (`feat/fire-smoke`)
+
+- **Branched `feat/fire-smoke` from `origin/wip/rev-fire` (`e1dd1d33`), ran `npm ci` (bringing `three-mesh-bvh`), and fixed all three volumetric-fire issues (`docs/benchmarks/j137_proof/*.webp`, `0` console errors on WebGPU):**
+  - **Smoke stays dark & full for `4–5 s`, thins with zero straight brick edge (`lighting.ts` + `fireVolume.ts`):**
+    - Replaced `weight * weight` in `fadedSmoke()` with `smoothstep(0.0, 1.0, weight)` (keeps smooth zero taper at empty neighbor faces without erasing the billowing shell prematurely).
+    - Lowered `smoke.dissipation` `0.26 → 0.11`, lifted `baseSmokeDensity` `10.5 → 14.5`, `smoke.shadowDensity` `6.2 → 8.5`, `trigger()` `smoke` charge `0.95 → 1.45`, and extended `FIRE_VOLUME_BURST_SECONDS` `4 → 4.5 s`.
+  - **Immediate brick reclamation after `4.5 s`:** added `POST_BLAST_THINNING = 1.75 / s` once a burst ages past `4.5 s`, driving lingering sub-visible smoke below `SMOKE_CUTOFF = 0.05` so bricks return immediately instead of staying stuck at `222k–240k` voxels!
+    - Verified via exact `fireLab.time` sim-clock (`fv_day_blast_decay_strip.webp`): **`+0.83 s` (`58,368` vox, dark thick blast) → `+2.52 s` (`128,000` vox, dark full plume) → `+4.22 s` (`128,000` vox, soft unclipped tail) → `+5.62 s` (`0` vox, `drawn: false`, all bricks reclaimed!) → `+7.28 s` (`0` vox).**
+  - **Near-burn cost halved (`voxelSize: 0.12 → 0.16`, `maxVoxels: 256,000 → 128,000`, `raySteps: 28`, `halfResolution: true`):**
+    - `features/fire-volume` Day `15 m` Ultra (`1920×1080`, Quadro P1000, **`f16: f32`**): `18.6 ms` idle → `32.2 ms` burn (**`+13.6 ms` delta**, down from **`+27.6 ms`** in J129 — **`2.03×` cheaper delta**!). Night `15 m` Ultra: `17.4 ms` idle → `35.4 ms` burn (**`+18.0 ms` delta**, down from **`+29.4 ms`**!). Memory dropped `49 MiB → 43.4 MiB`.
+    - *Honest visual note:* `halfResolution: true` + `raySteps: 28` shows mild stipple/dither noise inside the bright orange flame core at close range (`fv_day_15m_burn.webp`), similar to J129.
+  - **Previously blocked `curbside-city` Ultra run (`npm ci` resolved `three-mesh-bvh`):** `curbside-city` Ultra WebGPU (`curbside_ultra_city.webp`) booted cleanly with **`0` console errors** at `dtMed = 29.0 ms` (`p95 = 72.3 ms`, `34 fps` on P1000).
+- **Plain RTX 5070 recommendation:** **YES — enable volumetric fire for Ultra only on RTX 5070 Laptop GPU** (keep off on Phone/Low/Medium/High; keep `FireFx` sprites as fallback). On P1000 (`f32` fallback, ~1.8 TFLOPS) near burn now adds `+13.6–18.0 ms`; on RTX 5070 (`~10×+` + native `shader-f16`) that projects to **`~1.5–2.5 ms`** with dark 4–5 s blast smoke and instant brick reclamation.
+- **Unit tests:** `fireVolume.test.ts` + `fireVolumeLayer.test.ts` **35/35 pass** (updated line 221 ratio test fixture to match `128_000` / `56_888` `1/scale²` default budget, same invariant).
+- **Milestone 2 stop acknowledged:** Jobs 131–137 are all complete and pushed (`feat/night-drive` @ `a5306e84`, `feat/fire-smoke`, `feat/tether-aaa`). Proceeding straight into **Job 138 (`feat/materials` from `origin/main`)** and **Job 139 (`feat/subsurface`)** per the `2026-12-28 05:45 UTC` note!
+
 ## 2026-12-28 — Job 136 complete (Night Drive Milestone 2 ready for review!): Phone ≤165/310k PASS w/ forest, traffic & lots (`feat/night-drive`)
 
 - **Every Phone `390×844` WebGPU budget PASSES WITH forest, traffic, AND real Studio exit lots (`docs/benchmarks/j136_proof/*.webp`, `0` console errors):**
