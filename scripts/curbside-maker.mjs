@@ -121,6 +121,7 @@ try {
   await tap(said);
   assert.equal(await gate.evaluate((s) => s.selectedIndex), 2);
   await shot('gate-found');
+  await gate.selectOption({ index: 0 });
   await tap('#fit');
   await tap('#undo');
   await tap('#check');
