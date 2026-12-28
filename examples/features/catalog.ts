@@ -848,6 +848,40 @@ view.update(dt, camera, renderer.domElement.height);`,
     keywords: ['rope', 'cable', 'line', 'mooring', 'power line', 'string lights', 'tow', 'wire', 'physics', 'harbour'],
   },
   {
+    slug: 'cloth',
+    title: 'Cloth',
+    summary: 'Flags, washing, awnings, sails and a tarpaulin that wave in the wind, lean on what they touch, and can be taken hold of. All in one draw.',
+    area: 'Physics & Characters',
+    layer: 'experimental',
+    icon: '⛵',
+    tint: 'linear-gradient(135deg,#b5342c,#f0e9da)',
+    about: [
+      'Each cloth is a net of points with weight, held at some of them. The wind presses on what stands across it, and eddies run along it. So a flag flaps, a sail fills and washing swings, all by the same rules.',
+      'The <b>truck</b> takes the air along with it as it comes by. Its tarpaulin lies on the load and beats between its hooks.',
+      '<b>Take hold</b> of any cloth with a finger or the mouse, and let go again.',
+    ],
+    cost: [
+      ['Draws', '1 for all the cloths together, 1 more in the shadow map'],
+      ['Processor', 'Out of sight, far away or in still air a cloth costs nothing'],
+      ['Quadro P1000, 720p', '0.3 ms on the processor for 6 cloths of 12 × 8 points, 3 ms for 20 of 24 × 16'],
+      ['Backends', 'WebGPU and WebGL 2'],
+    ],
+    snippet: `const cloths = new ClothSim({ capacity: 6 });
+const flag = cloths.add({
+  kind: 'flag', size: [3, 1.9], pins: 'left',
+  place: (u, v) => [0.1 + u * 3, 8 - v * 1.9, 0],
+});
+cloths.addBody({ kind: 'post', from: [0, 0, 0], to: [0, 8, 0], radius: 0.05 });
+const view = new ClothView(cloths);
+scene.add(view.mesh);
+// every frame
+cloths.setWind(6, 2);
+cloths.update(dt);
+view.update(dt, camera);`,
+    docs: [{ label: 'How to use it, what it costs, and its limits', href: GH + 'docs/roadmap/cloth.md' }],
+    keywords: ['cloth', 'flag', 'sail', 'awning', 'tarp', 'tarpaulin', 'washing', 'fabric', 'wind', 'soft'],
+  },
+  {
     slug: 'flocks',
     title: 'Flocks',
     summary: 'Up to a hundred thousand starlings at dusk that turn as one and part before a falcon, and a shoal that does the same before a shark.',

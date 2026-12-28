@@ -104,3 +104,4 @@ export { snowSparkle, type SnowSparkleInputs } from '../world/snowSparkle';
 export { SpeechMeter, speechLike } from '../audio/speechMeter';
 export * from './ropes';
 export * from './people';
+export * from './cloth';

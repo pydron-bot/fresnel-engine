@@ -1938,6 +1938,11 @@ one person in forty. Strength goes with the build: lean weight and long bones ad
 exactly the one it always was. The face is made to the head's size, and the old head makes room under it. Page:
 `examples/features/measured-body/`.
 
+### 6.10 Cloth
+
+`ClothSim` (`fresnel-engine/experimental`) lets flags, washing, awnings, sails and tarpaulins wave in the wind and lean on what they
+touch, and `ClothView` draws them all at once. See [Cloth](roadmap/cloth.md).
+
 ## 7. Assets and animation
 
 ### 7.1 `AssetLibrary`, animation, viewmodels
