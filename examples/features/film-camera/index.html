@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Fresnel · Film Camera (Plain / 35mm / News Helicopter)</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { width: 100%; height: 100%; overflow: hidden; background: #0a0e18; font-family: system-ui, -apple-system, sans-serif; color: #f8fafc; }
+    canvas { display: block; width: 100%; height: 100%; }
+    #panel {
+      position: fixed; top: 12px; left: 12px; z-index: 20;
+      width: 266px; max-width: calc(100vw - 24px);
+      background: rgba(9, 13, 22, 0.80); backdrop-filter: blur(10px);
+      border: 1px solid rgba(148, 163, 184, 0.25); border-radius: 10px;
+      padding: 10px 12px; font-size: 12px; line-height: 1.35;
+      transition: opacity 0.2s ease;
+    }
+    #panel h1 { font-size: 13px; font-weight: 700; margin-bottom: 2px; }
+    #panel .sub { font-size: 10.5px; color: #cbd5e1; margin-bottom: 7px; }
+    .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; margin-bottom: 6px; }
+    .grid4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin-bottom: 6px; }
+    button {
+      background: rgba(30, 41, 59, 0.88); color: #e2e8f0;
+      border: 1px solid rgba(148, 163, 184, 0.28); border-radius: 6px;
+      padding: 5px 5px; font-size: 10.5px; font-weight: 600; cursor: pointer;
+    }
+    button:hover { background: rgba(51, 65, 85, 0.95); }
+    button.on { background: rgba(245, 158, 11, 0.28); border-color: rgba(251, 191, 36, 0.85); color: #fef3c7; }
+    button.news { background: rgba(220, 38, 38, 0.28); border-color: rgba(248, 113, 113, 0.85); color: #fee2e2; }
+    #stats {
+      margin-top: 5px; padding-top: 5px; border-top: 1px solid rgba(148, 163, 184, 0.22);
+      font-family: ui-monospace, Menlo, monospace; font-size: 10px; color: #cbd5e1; white-space: pre-line;
+    }
+    /* Broadcast News Helicopter Overlay (shown ONLY in News mode!) */
+    #newsHud { display: none; position: fixed; inset: 0; z-index: 12; pointer-events: none; font-family: system-ui, sans-serif; }
+    #newsRec {
+      position: absolute; top: 14px; right: 16px;
+      background: rgba(0,0,0,0.72); border: 1px solid rgba(255,255,255,0.28);
+      padding: 4px 10px; border-radius: 4px; font-size: 12px; font-weight: 800; letter-spacing: 0.06em;
+      display: flex; align-items: center; gap: 7px;
+    }
+    #newsRec i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: #ef4444; }
+    #newsReticle {
+      position: absolute; left: 50%; top: 50%; width: 170px; height: 112px;
+      transform: translate(-50%, -50%);
+      border: 1px dashed rgba(255,255,255,0.45);
+    }
+    #newsReticle::before { content: '+'; position: absolute; left: 50%; top: 50%; transform: translate(-50%,-52%); color: rgba(255,255,255,0.75); font-size: 18px; }
+    #newsBar {
+      position: absolute; left: 16px; right: 16px; bottom: 18px;
+      display: flex; align-items: stretch; font-weight: 800; letter-spacing: 0.03em;
+      box-shadow: 0 6px 24px rgba(0,0,0,0.45);
+    }
+    #newsBar .live { background: #dc2626; color: #fff; padding: 8px 14px; font-size: 13px; }
+    #newsBar .main { background: rgba(15, 23, 42, 0.90); color: #f8fafc; padding: 8px 16px; flex: 1; font-size: 13px; }
+    #newsBar .tel { background: rgba(0, 0, 0, 0.78); color: #fde68a; padding: 8px 12px; font-family: ui-monospace, monospace; font-size: 11px; display: flex; align-items: center; }
+    /* Film Shot Indicator (subtle bottom-center above letterbox) */
+    #filmTag {
+      display: none; position: fixed; right: 18px; bottom: 18px; z-index: 15; pointer-events: none;
+      font-family: ui-monospace, Menlo, monospace; font-size: 11px; letter-spacing: 0.08em;
+      color: rgba(254, 243, 199, 0.86); text-shadow: 0 1px 4px rgba(0,0,0,0.9);
+    }
+    @media (max-width: 600px) {
+      #panel { top: 8px; left: 8px; width: 222px; padding: 8px 9px; }
+      #panel .sub { display: none; }
+      #newsBar .tel { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <div id="panel">
+    <h1>Film Camera · 3 Ways</h1>
+    <div class="sub">Same chase · eye adapt · rack focus · cameraOptics.ts</div>
+    <div class="grid3" id="presBtns">
+      <button data-pres="plain">Plain</button>
+      <button data-pres="film" class="on">Film 35mm</button>
+      <button data-pres="news">News Heli</button>
+    </div>
+    <div class="grid4" id="rigBtns">
+      <button data-rig="auto" class="on">Auto Cut</button>
+      <button data-rig="crane">Crane</button>
+      <button data-rig="drone">Drone</button>
+      <button data-rig="shoulder">Hand</button>
+    </div>
+    <div class="grid4" id="stockBtns">
+      <button data-stock="plain">Neutral</button>
+      <button data-stock="kodak_500t" class="on">500T</button>
+      <button data-stock="bleach_bypass">Bleach</button>
+      <button data-stock="news_eng">ENG</button>
+    </div>
+    <div id="stats">Loading WebGPU…</div>
+  </div>
+  <div id="newsHud">
+    <div id="newsRec"><i></i>LIVE · CHOPPER 7</div>
+    <div id="newsReticle"></div>
+    <div id="newsBar">
+      <div class="live">BREAKING</div>
+      <div class="main">HIGH-SPEED HIGHWAY PURSUIT · COASTAL INTERSTATE</div>
+      <div class="tel" id="newsTel">ALT 640 FT · 108 MPH · HDG 004°</div>
+    </div>
+  </div>
+  <div id="filmTag"></div>
+  <script type="module" src="./main.ts"></script>
+</body>
+</html>
