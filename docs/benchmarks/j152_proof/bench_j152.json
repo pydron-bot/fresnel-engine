@@ -1,0 +1,64 @@
+{
+  "errors": 0,
+  "bench": {
+    "gpu_street_high_off": {
+      "mode": "off",
+      "ms": 7.4,
+      "bakeOnlyMs": 0
+    },
+    "gpu_street_high_cascades": {
+      "mode": "cascades",
+      "ms": 7.24,
+      "bakeOnlyMs": 1.315
+    },
+    "gpu_street_high_restir": {
+      "mode": "restir",
+      "ms": 6.525,
+      "bakeOnlyMs": 0
+    },
+    "street_high_off": {
+      "med": 16.6,
+      "p95": 19.1,
+      "hud": "street · high · off · 10/10 emitters · LAMP ON · 16.9 ms"
+    },
+    "street_high_cascades": {
+      "med": 16.6,
+      "p95": 56.2,
+      "hud": "street · high · GPU cascades (28×112 RGBA16F) · 10/10 emitters · LAMP ON · 19.0 ms"
+    },
+    "street_high_restir": {
+      "med": 16.7,
+      "p95": 23.1,
+      "hud": "street · high · GPU RIS · 10/10 emitters · LAMP ON · 16.6 ms"
+    },
+    "street_high_cascades_shot": {
+      "med": 16.8,
+      "p95": 19.9,
+      "hud": "street · high · GPU cascades (28×112 RGBA16F) · 9/10 emitters · LAMP OUT · 16.6 ms"
+    },
+    "reststop_high_off": {
+      "med": 16.6,
+      "p95": 18.8
+    },
+    "reststop_high_cascades": {
+      "med": 16.7,
+      "p95": 21.5
+    },
+    "reststop_high_cascades_shot": {
+      "med": 16.2,
+      "p95": 19.3
+    },
+    "room_high_cascades": {
+      "med": 16.6,
+      "p95": 36.6
+    },
+    "street_phone": {
+      "med": 16.4,
+      "p95": 18.7
+    },
+    "street_ultra_cascades": {
+      "med": 16.7,
+      "p95": 20.2
+    }
+  }
+}

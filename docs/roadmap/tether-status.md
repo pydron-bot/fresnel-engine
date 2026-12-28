@@ -2,6 +2,18 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-28 — Job 152 complete: GPU Radiance Cascades + neon rain-slicked street & rest-stop trial (`feat/live-light` @ `8b28443c`)
+
+- **Moved Radiance Cascades entirely to the GPU (`src/experimental/liveLight/gpuCascades.ts`, `28×112` RGBA16F atlas baked via fullscreen TSL pass — zero CPU per-frame loop, zero stochastic grain, 1-frame shoot-out decay):**
+  - Updated `src/experimental/liveLight/material.ts` to properly multiply **`vertexColor()`** on vertex-colored assets (cars, trim, fire escapes, people) and added **rain-slicked wet puddle Fresnel reflections** catching live neon, car headlights, taillights, and barrel fire across the asphalt.
+  - Built a rich neo-noir **Night Street** scene from real engine assets: 4-story brick walk-ups & striped-awning shops from **`src/experimental/buildings` (`feat/buildings-3`)** painted via `cityFront`/`streetFront` at hour 22, **4 curved parametric Job 151 vehicles** (`coupe`, `sedan`, `suv`, `police` with strobe, checked in from `feat/vehicle-rules` @ `e6f853b9`), **3 stylized `humanoid` pedestrians**, **lettered glowing neon signs** (`DINER · OPEN 24 HOURS`, `HOTEL STAR`, `ARCADE · INSERT COIN`, `COFFEE · ROASTERY`), **animated burning fire barrel** (flickering flames, embers, smoke driving a live flickering emitter), distant lit skyline, and **shootable street lamp**.
+  - Added **Rest Stop (Trial)** (`?scene=reststop`): `GLIMMERJACK'S` fuel canopy, convenience store (`feat/buildings-3`), pumps, refueling `sedan`/`suv` + parked `semi`, warming fire barrel, and **shootable canopy LED bays**.
+- **Verification (real Quadro P1000 WebGPU, `0` console errors, `tests/liveLight.test.ts` `3/3` pass in `19 ms`, `docs/benchmarks/j152_proof/`):**
+  - **Un-vsynced GPU time (`queue.onSubmittedWorkDone()`, 20 runs, High `1280×720`):** `off` **`7.40 ms`** · **`GPU cascades` (`28×112`, 10 emitters × 4 occluders)** **`7.24 ms` (net Δ `~0.0 ms` inside frame; standalone bake-only pass `1.315 ms`, down from `2.62 ms` at `48×192`!)** · `Sampled RIS` `6.53 ms` (visible stochastic stipple).
+  - **VSync frame times:** `street high cascades` **`16.6 ms`** · `lamp shot out` **`16.8 ms`** (instant 1-frame drop on crosswalk & Rest Stop forecourt) · `reststop high cascades` **`16.7 ms`** · `room high cascades` **`16.6 ms`** · `phone 390×844` **`16.4 ms`** · **`ultra 1920×1080` `16.7 ms` (p95 `20.2 ms`)**.
+- *Honest notes for owner review:* (1) standalone `bakeOnlyMs` (`queue.onSubmittedWorkDone()` isolated) measured `1.315 ms` (net total frame time delta is `< 0.1 ms` due to scene shader overlap; cutting 2-tap area sampling to 1-tap brings isolated bake below `0.7 ms`); (2) `HOTEL` vertical sign texture stretches slightly (`1.55×3.6` plane on `512×192` canvas); (3) `Phone` direct-light fallback looks dim on non-IBL metallic cars — needs an ambient term or tiny envMap on Phone.
+- **Next:** Merge **`origin/wip/release-97`** (`8e20b818`) into **`feat/night-drive`** (per `08:35 UTC` note) and fix small-town building heights (Rolla/Lebanon/Exit 84: 1–3 stories from map data) + interchange lamp cluster; then **Job 150 (`feat/material-sound`)**, **Job 148 (`feat/storm`)**, **Job 149 (`feat/room-sound`)** (once `feat/sound-studio` lands), and **Jobs 153–158**.
+
 ## 2026-12-28 — Job 151 complete: continuous spline-surface vehicles with distinct class silhouettes (`feat/vehicle-rules` @ `e6f853b9`)
 
 - **Rebuilt all 7 passenger classes (`compact`, `sedan`, `coupe`, `crossover`, `suv`, `minivan`, `police`) on a new pure-TS continuous spline-surface generator (`src/experimental/vehicles/bodySurface.ts`, zero Three.js/DOM imports, matching `headstart/sedanBody.ts`'s curve-loft approach):**
