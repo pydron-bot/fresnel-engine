@@ -1,5 +1,18 @@
 # Studio work log
 
+## Job 58 · [phone and desktop pictures](together-1/README.md) · feat/together-1 at 4065bf7b
+
+Materials, Light under the surface, Cloth and Sound studio each passed both production page runs. Faces passed both too. The material grid now fits around the open panel and reflows in portrait. The spectrum passed direct canvas checks alongside the live level, bypass and processor assertions. All eight Vitest shards passed, 6,466 tests and one pre-existing skip. Repeated shards 2 and 6 outside concurrent software rendering with unchanged limits after timeouts. Checking the Studio flows next.
+
+**Suggested changelog**
+
+- Try 44 finishes, add wear, dust, rain or frost, and save a finish for another object.
+- Adjust how far light travels inside skin, wax and jade.
+- Pull a flag in the wind and see the cloth on a moving truck. Distant cloth uses fewer points.
+- Mix sound effects and songs, hear the difference an effect makes and save stereo WAVs of the mix or individual channels.
+- Size seven more kinds of building, see lights come on at dusk and keep distant buildings simple.
+- Cut the supports of a walk-up or garage, watch the floors fall and walk over the rubble.
+
 ## Job 57 · ready for review · feat/studio-desk at e925e98e
 
 All 30 Studio scripts passed, including the unchanged repeats of shell files after a save wait timed out and trees after Chromium crashed. Eight unit shards passed with 6,394 tests and one existing skip. The original archive still round-trips byte-for-byte with the old writer. The expanded archive check now includes a mix pointing to a song. Typecheck, library, package, reference, site, standalone and the production [desk walkthrough](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-desk/docs/roadmap/studio-sound-desk.md) passed as recorded below. Software Chromium only.
