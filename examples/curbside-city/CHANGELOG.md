@@ -1,5 +1,16 @@
 # Curbside
 
+## [0.113.2] - 2026-12-28 — A phone on High is still a phone
+
+**A phone set to High could be closed by the system on the road between two towns.** Near a road out, the next town is built while the last one still plays. On High the game took an iPhone for a computer and gave the two towns four times the memory it should.
+
+- How much memory two towns may take goes by the device now, not by the picture quality. Where there isn't enough, the towns come one after the other, with a loading screen.
+- If a phone or tablet closes the game in the middle of play on a level heavier than its own, the next start is on Automatic again and says why.
+- When a level you chose is too slow for your phone, the game says so once, and where to change it.
+- The report in Settings says which picture quality was chosen, and whether the last visit ended that way.
+- An iPhone counts as a phone also with a mouse or a controller.
+- Found in a report from an iPhone. The mend has not been tried on one yet.
+
 ## [0.113.1] - 2026-12-28 — Drive off at once
 
 **Drive off at once.** The first road out of the town you begin in is prepared first now, behind the loading screen. Setting off from the City to Port Sterling without a rest met 13 shaders on the way before, and held the car for 11 seconds in our test. Now it meets none, there and back.

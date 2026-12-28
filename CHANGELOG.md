@@ -15,6 +15,10 @@
 - On stronger computers the lamps at two exits cast shadows, and their light bounces.
 - No shader is prepared while driving, and a phone draws 148 to 154 times a frame at Exit 247.
 
+**Curbside 0.113.2**
+
+- A phone on the High picture quality no longer gets a computer's share of memory on the road between two towns, where iOS closed the game. If it is closed in play all the same, the next start is on Automatic and says why.
+
 **[Documentation](https://deeek.org/fresnel-engine/docs/index.html)**
 
 - Search the guides, and run a live example in the page.
@@ -24,6 +28,7 @@
 
 - `vehicleRules`: ten bodies with a close level, a new `traffic` level of 3,200 to 6,100 triangles, and a trim color of your own.
 - `createHyperTreeMaterial` for single trees outside a forest. The spruce is fuller and costs more: 1,152, 350 and 138 triangles instead of 756, 194 and 94.
+- `detectDevice` takes an iPhone for a phone also with a mouse or a controller.
 - Cloth over corners no longer shakes itself awake: the cause is gone, on top of the rule from release 100.
 
 **Limits**

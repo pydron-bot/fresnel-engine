@@ -3,12 +3,12 @@ import { parseGlb } from '../src/experimental/glb';
 import { VEHICLE_PRESETS } from '../src/experimental/vehicles';
 import { start, levels, vehicleGlb, readVehicle, roll, view } from '../examples/studio/vehicles/asset';
 describe('vehicle designer', () => {
-  it('offers close detail for the seven sculpted bodies', () => {
+  it('offers close detail for the ten sculpted bodies', () => {
     expect(
       VEHICLE_PRESETS.filter(({ kind }) => levels(kind).includes('close'))
         .map(({ kind }) => kind)
         .sort(),
-    ).toEqual(['coupe', 'crossover', 'day_cab', 'delivery_van', 'pickup', 'sedan', 'suv']);
+    ).toEqual(['compact', 'coupe', 'crossover', 'day_cab', 'delivery_van', 'minivan', 'pickup', 'police', 'sedan', 'suv']);
   });
   for (const { kind } of VEHICLE_PRESETS)
     it('round trips ' + kind + ' and lists only built levels', () => {

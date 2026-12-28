@@ -5393,6 +5393,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       ramps: curbsideRamps.length,
       glb: glbModelsLoaded,
       propsGlb: city.props?.glbKindsLoaded ?? 0,
+      picture: host.picture.report,
       homeScreen: homeScreenReport(),
     }),
     where: () => {
@@ -10190,6 +10191,10 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         pipeline.perf.lastIntervalMs, pipeline.tier, governor.enabled ? governor.budget.renderScale / Number(drawn.renderScale || 1) : 1,
         !(paused || ended || pacing.frameCap || firstFrame || levelChange.busy || pipeline.isApplying || pipeline.perf.lastPaused || document.hidden || frontDoor.inTitle),
       );
+      if (!pipeline.isWaiting && !paused && !ended && !frontDoor.inTitle) {
+        const news = host.picture.takeNews();
+        if (news) showToast(news);
+      }
       const previousBudget = phoneWeather?.current;
       const budget = phoneWeather?.update(
         pipeline.tier === 'phone' && !isOverheadNow,
@@ -11848,7 +11853,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     snapshot: () => (!arrivalDone ? arrival : titleAhead || frontDoor.inTitle ? null : crossing.snapshot()),
     save: () => flushStorySave(),
   };
-  onGpuLost = (why) => recoverFromGpuLoss(why, {
+  onGpuLost = (why) => (host.picture.lost(), recoverFromGpuLoss(why, {
     loop, pipeline, ...kept,
     cover: () => (document.querySelectorAll('.curbside-fatal').forEach((e) => e.remove()), loader.show('renderer')),
     reload: () => location.reload(),
@@ -11866,7 +11871,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         location.replace(url);
       });
     },
-  });
+  }));
   if (pipeline.failed) onGpuLost(pipeline.failed);
   // To the background in play (a call, another app, the lock screen): play waits at the pause menu, where coming back
   // used to drop the player straight into moving traffic. So does a countdown back into play (`openPause` stops it). A
