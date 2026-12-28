@@ -661,6 +661,56 @@
       "ask": "face blink eyes mouth lip sync speech emotion mood expression",
       "names": "CharacterBodies SpeechMeter",
       "pages": "faces"
+    },
+    {
+      "ask": "stutter hitch warmup profile slow frames",
+      "names": "FrameProbe QualityManager",
+      "pages": "phones measure quality"
+    },
+    {
+      "ask": "multitouch tap pointer click select raycast",
+      "names": "InputManager ActionInput",
+      "pages": "input pick"
+    },
+    {
+      "ask": "overlay score heads up display",
+      "names": "ScoreHudWidget",
+      "pages": "hud"
+    },
+    {
+      "ask": "store progress persist save load",
+      "names": "SaveStore",
+      "pages": "save"
+    },
+    {
+      "ask": "cloud rain precipitation seasons wind",
+      "names": "GameSky WeatherSystem",
+      "pages": "sky weather ground"
+    },
+    {
+      "ask": "speaker sound music audio mixer",
+      "names": "SoundKit MusicDirector",
+      "pages": "sound adaptive-music"
+    },
+    {
+      "ask": "model rig skin glb gltf imports",
+      "names": "AssetLibrary",
+      "pages": "models character"
+    },
+    {
+      "ask": "car traffic roads crossing pedestrians",
+      "names": "TrafficSystem",
+      "pages": "vehicles traffic"
+    },
+    {
+      "ask": "upgrade update candidate migrate",
+      "names": "",
+      "pages": "release-candidates"
+    },
+    {
+      "ask": "offline install cache worker",
+      "names": "installOffline",
+      "pages": "offline"
     }
   ],
   "sections": [
