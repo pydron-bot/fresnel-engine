@@ -1,5 +1,9 @@
 # Studio work log
 
+## Together 2 · merged at 0072b984 · verifying
+
+From rc.99 at 01090694, e6d13310 brings in 55 and 0072b984 adds 59. Both merges were clean. The reader keeps the Studio vehicle guide as well as the new documentation. API, docs sync and codemod map regenerated without changes. Running builds, unit and browser checks on the combined tree. No version or release edits.
+
 ## Job 59 · checks complete · feat/docs-2 at e8601c15
 
 All 30 Studio scripts passed, including export. Reviewed the 48 first-hour pictures. All 6,483 unit tests passed with one existing skip. Reader, packaging and production browser results are below. Combining with 55 on rc.99.
