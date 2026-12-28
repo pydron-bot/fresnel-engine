@@ -8,6 +8,7 @@
  *   npx vite build --config vite.curbside.config.ts --outDir DIR
  *   npx vite-node scripts/curbside-shader-book.mjs --dir=DIR [--tier=phone] [--maps=city,sterling,...] [--check]
  *
+ * --without=float32-filterable,... writes the pages of a GPU that lacks these.
  * --check writes nothing, and says how many of each town's shaders are in the book as it is; it fails below nine in ten.
  */
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
@@ -46,6 +47,10 @@ for (const map of maps) {
     const context = await browser.newContext({ viewport: { width: 844, height: 390 }, isMobile: true, hasTouch: true, deviceScaleFactor: 0.5 });
     const page = await context.newPage();
     await page.addInitScript(note);
+    if (args.without) await page.addInitScript((names) => {
+      const proto = window.GPUAdapter?.prototype, { get } = Object.getOwnPropertyDescriptor(proto, 'features');
+      Object.defineProperty(proto, 'features', { get() { return new Set([...get.call(this)].filter((f) => !names.includes(f))); } });
+    }, args.without.split(','));
     await page.goto(`${origin}${args.page ?? '/index.html'}?map=${map}&play=1&tier=${tier}&hour=14&rain=0&shaderBook=0`, { waitUntil: 'load', timeout: 120_000 });
     await page.waitForFunction(() => window.curbsideDemo?.loop?.isRunning && window.curbsidePage?.map, null, { timeout: 600_000, polling: 500 });
     await page.waitForTimeout(3000);
