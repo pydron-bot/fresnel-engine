@@ -16,7 +16,7 @@ export interface Counts {
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 /** `name`: page|city - near|30|80 - burn|blast|two. */
-export async function count(name: string, width: number, height: number, fps: number, map = false): Promise<Counts> {
+export async function count(name: string, width: number, height: number, fps: number, map = false, long = 0): Promise<Counts> {
   const [setup, far, what] = name.split('-');
   const out: Counts = { voxels: 0, endVoxels: 0, solverBytes: 0, endSolverBytes: 0, sliceBytes: 0, rays: 0, steps: 0, voxelSize: 0, denied: 0, deniedSteps: 0, volumetric: 0, blasts: 0, edge: 0, edgeAt: 0, hidden: 0, hiddenSeconds: 0, trace: [] };
   // Bricks the solver could not give a slot, from what it reads back after each step.
@@ -85,7 +85,7 @@ export async function count(name: string, width: number, height: number, fps: nu
   const inner = volume.sim as unknown as { fluid: { usedSlots: number; voxelSize: number }; surface: { sampling: { value: { x: number } }; lastSliceRectFraction: number } };
   const queue = (renderer.backend as unknown as { device: { queue: { onSubmittedWorkDone(): Promise<void> } } }).device.queue;
   // Two blasts: the second as soon as the volume takes one, or where it does not, two seconds later as sprites.
-  const seconds = what === 'two' ? 8 : 4;
+  const seconds = long || (what === 'two' ? 8 : 4);
   let second = what === 'two';
   if (what !== 'burn') blast(0);
   for (let i = 1; i <= seconds * fps; i++) {

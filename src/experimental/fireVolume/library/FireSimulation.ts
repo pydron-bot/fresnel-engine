@@ -105,8 +105,8 @@ const BOX_EDGES: [Vec3, Vec3][] = [
   ],
 ];
 
-/** Smoke that has to go ({@link FireSimulation.flush}) thins out by this much more a second. */
-const FLUSH_DISSIPATION = 3;
+/** Seconds in which the smoke follows {@link FireSimulation.thin}. */
+const THIN_SECONDS = 0.25;
 
 interface PendingExplosion {
   owner: Explosion;
@@ -168,7 +168,8 @@ export class FireSimulation extends Object3D {
   private disposed = false;
   private nextHandle = 1;
   private nextEvent = 1;
-  private flushing = false;
+  private thinWanted = 0;
+  private thinned = 0;
 
   constructor(options: SimulationOptions = {}, hooks?: { sceneDepthNode?: Node | null; timeMode?: 'realtime' | 'slow'; maxSubsteps?: number }) {
     super();
@@ -338,8 +339,12 @@ export class FireSimulation extends Object3D {
   }
   /** Room for `voxels` more at once, within `grid.maxVoxels`. */
   reserve(voxels: number): void { this.fluid?.reserve(voxels); }
-  /** Let the smoke go soon, however little of the voxels it takes: until called with false. */
-  flush(on: boolean): void { this.flushing = on; }
+  /** The share of `grid.maxVoxels` that computes. */
+  get load(): number {
+    return ((this.fluid?.activeBrickCount ?? 0) * this.options.brickSize ** 3) / this.options.grid.maxVoxels;
+  }
+  /** Let the smoke go sooner: it loses this much more of itself a second, until called with another. */
+  thin(dissipation: number): void { this.thinWanted = dissipation; }
   get hasActiveBricks(): boolean { return this.surface?.visible ?? false; }
   setExternalLighting(dir: Vec3, direct: Vec3, ambient: Vec3): void { this.surface?.setExternalLighting(dir, direct, ambient); }
   setFog(color: Vec3, density: number, startDistance = 0): void { this.surface?.setFog(color, density, startDistance); }
@@ -503,6 +508,7 @@ export class FireSimulation extends Object3D {
     const fluid = this.fluid!;
     const { cutoff, maxVoxels } = this.options.grid;
     fluid.voxelBudget = maxVoxels;
+    this.thinned += (this.thinWanted - this.thinned) * (1 - Math.exp(-dt / THIN_SECONDS));
     fluid.cutoff = cutoff;
     fluid.ground = this.options.grid.ground;
     const sources = [...this.emitters].flatMap((emitter) => {
@@ -541,7 +547,7 @@ export class FireSimulation extends Object3D {
         smokeWeight: motion.smokeWeight,
         velocityDamping: motion.damping,
         cooling: flame.cooling,
-        dissipation: this.options.smoke.dissipation + (this.flushing ? FLUSH_DISSIPATION : 0),
+        dissipation: this.options.smoke.dissipation + this.thinned,
         vorticity: motion.vorticity,
         seed: this.options.seed,
       },
@@ -568,7 +574,7 @@ export class FireSimulation extends Object3D {
     this.accumulator = 0;
     this.droppedTime = 0;
     this.nextEvent = 1;
-    this.flushing = false;
+    this.thinWanted = this.thinned = 0;
   }
   dispose(): void {
     if (this.disposed) return;

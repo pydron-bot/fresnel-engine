@@ -67,12 +67,26 @@ export function fireVoxelScale(distance: number): number {
   return VOXEL_LEVELS.find(([most]) => distance < most)![1];
 }
 
+/**
+ * How hard the voxel ceiling presses (0 to 1) on what burns on when `load` of its voxels compute. A car that burns on makes
+ * smoke for ever: left alone it fills every voxel there is and stands there as a box. Thinning out in time, it stays a
+ * plume that finds room.
+ */
+export function plumeStrain(load: number): number {
+  const t = Math.max(0, Math.min(1, (load - 0.25) / 0.6));
+  return t * t * (3 - 2 * t);
+}
+
 /** How long an explosion needs the voxels it filled, s. */
 export const FIRE_VOLUME_BURST_SECONDS = 4;
 /** Nothing burning for this long: the screen-sized memory is given back, s. */
 const TRIM_AFTER = 10;
 /** Seconds in which a fire goes over from the particles to the volume or back. */
 const SWAP_SECONDS = 0.8;
+/** Smoke that has to make room for finer voxels loses this much more of itself a second, and this many seconds long. */
+const FLUSH = 3;
+/** The smoke of what burns on loses up to this much more a second, the fuller the voxels are. */
+const PLUME_THINNING = 1.4;
 /** A blast spreads to about this many times its radius: room is made for it at once. */
 const BURST_SPREAD = 2.2;
 /** Largest burst the solver takes, m. */
@@ -772,6 +786,7 @@ export class FireVolume {
 
     // 2. Assign nearest `maxVolumetricFires` to GPU volume; overflow goes to `FireFx` fallback.
     const volSet = selectVolumetricFires(candidates, camPos, this.maxVolumetricFires, this.swapHysteresis, this.reach / this.zoom);
+    let flush = false;
     if (volSet.size) {
       let near = Infinity;
       for (const h of volSet) near = Math.min(near, this.distance(this.fires[h].x, this.fires[h].y, this.fires[h].z));
@@ -779,9 +794,11 @@ export class FireVolume {
       // A fire one came close to, in voxels made for further off: over to the particles, until the volume is empty and
       // starts again with finer ones. (A blast is let finish.)
       const coarse = this.coarseAt(near);
-      this.sim.flush(coarse && !this.blasting);
+      flush = coarse && !this.blasting;
       if (coarse) volSet.clear();
-    } else this.sim.flush(false);
+    }
+    // (A blast is over by itself, and keeps its smoke.)
+    this.sim.thin(flush ? FLUSH : this.blasting ? 0 : PLUME_THINNING * plumeStrain(this.sim.load));
     const swap = dt / SWAP_SECONDS;
     for (const c of candidates) {
       const f = this.fires[c.handle];

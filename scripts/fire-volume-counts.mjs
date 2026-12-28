@@ -5,7 +5,7 @@
  * and two blasts near the camera, 30 m and 80 m from it. Counts only: nothing here says how long a graphics card takes.
  *
  *   node scripts/fire-volume-counts.mjs [--only=page-near-blast,city-80-burn] [--size=1920x1080] [--json=file] [--fps=30]
- *     [--trace (every half second)] [--map (and the smoke as it stands, in tenths)]
+ *     [--seconds=4] [--trace (every half second)] [--map (and the smoke as it stands, in tenths)]
  *
  * voxels: the most that computed at once (and at the end). MiB: the most asked of the card for the solver, and for the
  * screen-sized slices. rays x steps: the half-resolution march's rays and the most samples one of them takes.
@@ -55,7 +55,7 @@ try {
     await page.goto(url);
     try {
       page.setDefaultTimeout(0);
-      const row = await page.evaluate(async ([module, ...how]) => (await import(module)).count(...how), [module, name, width, height, Number(args.fps ?? 30), !!args.map]);
+      const row = await page.evaluate(async ([module, ...how]) => (await import(module)).count(...how), [module, name, width, height, Number(args.fps ?? 30), !!args.map, Number(args.seconds ?? 0)]);
       rows.push({ name, ...row });
       const mib = (n) => (n / 1048576).toFixed(1);
       console.log(`${name.padEnd(16)} voxels ${String(row.voxels).padStart(7)} (end ${row.endVoxels})  solver ${mib(row.solverBytes)} MiB (end ${mib(row.endSolverBytes)})  slices ${mib(row.sliceBytes)} MiB  rays ${row.rays} x ${row.steps}  voxel ${row.voxelSize} m  denied ${row.denied} in ${row.deniedSteps} steps  edge ${row.edge.toFixed(0)}% at ${row.edgeAt.toFixed(1)} s  hides ${row.hidden.toFixed(0)} m2, ${row.hiddenSeconds.toFixed(0)} m2s  volume ${row.volumetric}/${row.blasts}  [${Math.round((Date.now() - start) / 1000)} s]`);
