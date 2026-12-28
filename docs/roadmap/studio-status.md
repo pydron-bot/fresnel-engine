@@ -1,5 +1,21 @@
 # Studio work log
 
+## Job 61 · streets and lots for review · feat/towns at 32f0ccdf
+
+[Three plans side by side](towns/desktop-towns.png) · [Phone](towns/phone-towns.png). Open `town-study/index.html` in the examples build. **Three more** rerolls the layouts on the same ground. **Original three** returns to these.
+
+| Seed | Lots | Steepest street | Largest sampled cut or fill |
+| --- | ---: | ---: | ---: |
+| 4 | 27 | 2.9% | 0.95 m |
+| 17 | 24 | 3.1% | 0.95 m |
+| 39 | 21 | 2.5% | 0.96 m |
+
+I chose the westbound off-ramp at 195. Main street starts at the Night Drive ramp tip. The land comes from the route's real 20 × 8 m USGS grid. This is a narrow roadside town because measurements stop 80 m from the highway. The drawing uses the road's curved coordinates. Contours are interpolated every half metre. Darker lots have over 80 cm of relief. The streets and lots are generated, not a reconstruction of local property lines.
+
+All three town tests passed, including 200 seeds covering access, connectivity, overlap, slope, earthwork and ramp clearance, plus an impassable approach. The page passed desktop and emulated touch checks, including change and reset. Full branch checks follow. Stopped here for review. No buildings, water crossings, playable roads or changes to the drive.
+
+Suggested changelog — Compare three street plans at a Night Drive exit and see how the land shapes each block.
+
 ## Job 60 · first step for review · feat/rooms at 338acf9b
 
 Open `room-study/index.html?seed=17` in the examples build. Switch buildings, roll a plan, or walk in. Drag to look. The arrows or WASD move and turn. Shaded spaces in front of the boxes are kept clear.
