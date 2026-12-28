@@ -1,0 +1,3 @@
+cd /tmp/scratch/liverc99 || exit 1
+(timeout 420 node look.mjs curbside; echo "exit $?") & (for p in docs/index.html docs/jobs-and-races.html "features/faces/index.html?tier=phone&backend=webgl"; do timeout 170 node look.mjs "$p"; echo "exit $?"; done; timeout 300 node look.mjs level; echo "exit $?") & (for p in night "features/grass/index.html?tier=phone&backend=webgl" "features/materials/index.html?tier=phone&backend=webgl" features/sound-studio/index.html milestones/index.html storm-rescue/ tethered/ studio/index.html; do timeout 200 node look.mjs "$p"; echo "exit $?"; done) & wait
+curl -s "https://deeek.org/fresnel-engine/?x=$RANDOM" | grep -c 'rc.99'
