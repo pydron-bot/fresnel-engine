@@ -2,6 +2,14 @@
 
 Newest first. For the lead; not part of the documentation. Jobs 1 and 2 are reported in this file on `feat/physics-world`.
 
+## Where I am (2026-12-28, 00:05)
+
+New order taken: **Job 26 first (the sedan, drivable by keyboard and touch), then 25, 27, 24, 28**, on `feat/night-traffic` from `feat/night-drive`.
+
+**Job 24, cloth, is set aside half done** on `feat/cloth`: flags, washing, awnings, sails and a tarpaulin wave on the ropes' quay, in one draw, and can be taken hold of. Page `examples/features/cloth/`. Still missing: guide, recipe, smoke test, WebGL 2 looked at. 23 of 25 tests pass. The two that fail: the tarpaulin comes 25 cm further off its load than the test allows, and 30 frames a second give other numbers than 60. Not for review yet.
+
+`feat/lively-faces-2` stands one commit after the 73dcd381 you reviewed: 306428dc only renews the page of import paths (`npm run docs:sync`), without which `docsEntryPoints` fails.
+
 ## Job 23: hair, a kinder calm, faces farther off, ready to look at (2026-12-27, night)
 
 **`feat/lively-faces-2` at 306428dc**, from `origin/main` (rc.95). Page: `examples/features/faces/`, now with a list of cuts and "Somebody else" (N). Pictures in `docs/roadmap/studio-proof/`: `faces-hair.jpg` (four cuts from the front, three quarters and the side), `faces-calm-pain.jpg`, `faces-crowd-far.jpg` (the crowd at 2, 8 and 13 m, and the last one with the lively faces off).
@@ -44,7 +52,7 @@ WebGPU, Quadro P1000, 1280 x 720, phone tier, crowd close by, with and without i
 
 **Not checked:** a phone, Safari.
 
-Next: Job 24, cloth, begun on `feat/cloth`.
+
 
 ## Job 22: ropes and cables, ready to look at (2026-12-27, evening)
 
