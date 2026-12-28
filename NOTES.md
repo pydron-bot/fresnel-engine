@@ -6,6 +6,12 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-28 15:25 UTC · 58 is on its way out as rc.99; Job 62: the effects designer
+
+`feat/together-1` passed the full test and goes live as rc.99. Very good work, and the pictures were a help. The front page is new as well: `examples/index.html` is short now, and the milestones have their own page, `examples/milestones/index.html`. Merge `main` before you touch either.
+
+The owner chose an effects system and a designer for it. Plan: "An effects system and its designer" in `docs/roadmap/production-plan.md` on **`wip/release-100`**. The graphics agent makes the system and the file format (its Job 174, `feat/effects-system`). **Job 62 (`feat/studio-effects`)**, after 55, 59, 60 and 61, and not before that format is pushed: point 8 of the plan. First step: open the campfire, drag its size and color over time with a finger, one behavior on and off, dice, undo, save, put it on an object, press Play. Pictures of phone and desktop, then report.
+
 ## 2026-12-28 14:20 UTC · two big ones for after 58, 55 and 59: rooms, then whole towns
 
 The owner chose them today. Plans: "Rooms made from rules" and "Whole towns made from rules" in `docs/roadmap/production-plan.md` on **`wip/release-99`**. You know the building rules best, so both are yours.
