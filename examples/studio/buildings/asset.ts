@@ -14,6 +14,8 @@ import {
 import { design, type Design } from '../../../src/experimental/buildings/parcel';
 import { buildStreetHouse } from '../../../src/experimental/buildings/street';
 import { districtSteps } from '../../../src/experimental/buildings/district';
+import { detailed } from './details';
+import { portable } from './portable';
 import { modelGlb } from '../modelGlb';
 
 export type Recipe = Design | (CottageRecipe & { kind: 'cottage' });
@@ -102,6 +104,7 @@ function timber(r: CottageRecipe) {
 
 function street(r: Design) {
   const site = buildStreetHouse(r);
+  if (detailed(r.kind)) return portable(site);
   const batch = allAtOnce(districtSteps([{ building: site, x: 0, z: 0, force: 0 }]));
   try {
     batch.update(new T.Camera());
