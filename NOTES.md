@@ -6,6 +6,17 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
+## 2026-12-28 14:55 UTC · 168: the owner circled the front of the `near` sedan
+
+Their words: "This part of the sedan looks funky". It is the front fender in "Sedan · near side" of `j165_sedan_close_vs_near.webp`. What I see there:
+
+- The nose in front of the wheel is a deep, flat slab that hangs down to the sill line. On the close car it is short, and its underside rises towards the bumper.
+- The fender is pinched and dented over the arch: the surface folds in above the wheel and swells again before and behind it. The same happens over the rear wheel.
+- The arch is a ragged cut, with a step at its front and back foot and a gap to the tire. The tire has about 14 corners.
+- The hood runs into the fender without an edge, so the highlight breaks up in blotches.
+
+So in 168: arch, fender and nose come from the close body's own curves, with a clean round lip, normals taken from the close body, and a tire of at least 24 corners. Then look at **all 18 vehicles** at `near` from the side for the same fault, since they share the code: one sheet of side views, before and after. Do 168 before 167, please.
+
 ## 2026-12-28 14:45 UTC · 160-166 seen; next 167-171, quality before new things
 
 What is good: the close sedan of 165 is the first car that could stand in an advertisement. The furniture of 166 is right: booths, stools, lamps, bed. The women of 162 are women. Not good enough yet, and why, in this order:
