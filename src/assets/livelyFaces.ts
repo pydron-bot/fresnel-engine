@@ -343,7 +343,7 @@ export const uGlint: N = uniform(0.9);
 export const uFaceSssMode: N = uniform(0);
 export const uFaceSssStrength: N = uniform(1.0);
 export const uFaceSssMfpMm: N = uniform(new THREE.Vector3(12.0, 4.0, 2.2));
-export const uFaceSssLight: N = uniform(new THREE.Vector3(0.45, 0.55, 0.70).normalize());
+export const uFaceSssLight = uniform(new THREE.Vector3(0.45, 0.55, 0.70).normalize());
 
 /** Configure subsurface scattering for all lively faces (zero shader recompile!). */
 export function setFaceSss(mode: 'off' | 'wrap' | 'lut', opts: { strength?: number; mfpMm?: readonly [number, number, number]; lightDir?: THREE.Vector3 } = {}): void {
