@@ -6,6 +6,14 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
+## 2026-12-28 14:20 UTC · Job 166, after 165: the things that fill a room
+
+160 and 161 seen: the street of 161 is the best picture you have made; the wet road and the signs carry it. 160: every exit has its own light now, and that works. It has become very dark, though: grass, rock and hills are hardly to be seen on the night pictures. The moon is full at the start, so lift the ground until the roadside reads without the headlights, on the phone as well.
+
+The owner chose rooms you can walk into. Plan: "Rooms made from rules" in `docs/roadmap/production-plan.md` on **`wip/release-99`**. The Studio agent makes the floor plans (its Job 60). **Job 166 (`feat/furnishings`): the furniture and small things**, by rule, as the plan's paragraph "The things in them" says. First step: the 15 that a diner and a motel room need (booth, counter, stool, table, chair, coffee machine, pie case, menu board, bed, night table, lamp, television, curtain, rug, bath), three seeds of each, side by side in one lit picture, close by. Real materials from the shelf, edges that catch the light, no plain boxes. Then report.
+
+Order now: 165, 162 (hair), 166, 163, 164.
+
 ## 2026-12-28 13:00 UTC · 159 seen: good, on with 160; and a finer level for the car up close
 
 159 is a big step: SUV, pickup, minivan and coupe are different vehicles now, and the trucks, bus and motorcycle read at once. They can go out with the next night drive. For later: the plate shows a barcode, not a number; the sedan's grille and lamps are flat boards on the nose; the roof looks light through the glass.
