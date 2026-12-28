@@ -211,6 +211,7 @@ function choose(id: Name): void {
 
 // ---- The picture: an equalizer over the live spectrum, and the strips under it.
 const canvas = document.createElement('canvas'), g = canvas.getContext('2d')!;
+canvas.id = 'sound-spectrum';
 canvas.style.touchAction = 'none';
 document.body.prepend(canvas);
 const box = { x: 0, y: 0, w: 1, h: 1, split: 0 };

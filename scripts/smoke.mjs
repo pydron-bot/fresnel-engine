@@ -492,7 +492,7 @@ const PAGES = [
   // 3D sound: walk, 3D and walls off and on, a horn, then a wall between you and the bar.
   { name: 'feature-sound-space', path: 'features/sound-space/index.html', keys: ['KeyA:500', 'KeyT', 'KeyT', 'KeyM', 'KeyM', 'KeyH', 'Digit5:400'], vulkan: true, waitFrames: 2, after: soundSpaceSmoke },
   // The desk for sound: touched, as it came, and touched again. It has no graphics to wait for.
-  { name: 'feature-sound-studio', path: 'features/sound-studio/index.html', keys: ['KeyB:400', 'KeyB:400', 'KeyS', 'KeyS'], vulkan: true, waitFrames: 2, after: soundStudioSmoke },
+  { name: 'feature-sound-studio', canvas2d: '#sound-spectrum', path: 'features/sound-studio/index.html', keys: ['KeyB:400', 'KeyB:400', 'KeyS', 'KeyS'], vulkan: true, waitFrames: 2, after: soundStudioSmoke },
   // Liquids on a phone's limits: all five, each with a crate dropped in.
   { name: 'feature-liquids', path: 'features/liquids/index.html', query: 'tier=phone', keys: [], vulkan: true, waitFrames: 4, after: liquidsSmoke },
   // Baked light in its garage and room, on and off, at three hours and in a blackout.
@@ -635,10 +635,10 @@ for (const backend of backends) {
       if (shots) await page.screenshot({ path: `${shots}/${pg.name}-${backend}.png`, timeout: 240_000 });
       // `--blank` puts the scene out, HUD and loop left running, to see this very check fail.
       if (blank) await page.addStyleTag({ content: 'canvas{filter:brightness(0)!important}' });
-      const scene = await checkScene(page);
+      const scene = await checkScene(page, pg.canvas2d);
       if (scene.state === 'lost') errors.push(`renderer lost: ${scene.why}`);
       if (scene.state === 'blank') errors.push(`blank scene: ${scene.colours} colours, spread ${scene.spread.toFixed(1)}`);
-      if (scene.state === 'none' && pg.vulkan) errors.push('no 3D canvas on the page');
+      if (scene.state === 'none' && pg.vulkan) errors.push(pg.canvas2d ? 'no spectrum canvas on the page' : 'no 3D canvas on the page');
       if (scene.state === 'drawn') console.log(`     scene: ${scene.colours} colours, spread ${scene.spread.toFixed(1)}`);
       const status = errors.length ? 'FAIL' : 'ok  ';
       console.log(`${status} [${backend}] ${pg.name} (${((Date.now() - t0) / 1000).toFixed(1)}s)${info ? ` ${JSON.stringify(info)}` : ''}`);
