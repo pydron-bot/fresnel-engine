@@ -983,6 +983,17 @@ kit.space?.room(0.2 * kit.space.enclosed);`,
       ['Voices', '26, on a phone 14; the others cost nothing but their place in the list'],
       ['Backends', 'Web Audio, no graphics involved but the ring, a canvas'],
     ],
+    snippet: `const ears = new Ears(context, context.destination);
+const space = new SoundSpace(context, ears.input, { voices: 12, loops: 12 });
+const mix = new ListeningMix(space, { voices: 10 });
+mix.onLoud = (level, at) => ears.hit(level, at);
+const phone = mix.add({ buffer: bell, x: 6, z: 4, loud: 60, loop: true });
+phone.matters = 0.9;
+// every frame:
+mix.step(dt);
+ears.step(dt);
+space.frame(dt);`,
+    keywords: ['sound', 'audio', 'mix', 'loudness', 'decibel', 'ears', 'ringing', 'blast', 'phone', 'headphones', 'priority', 'voices'],
   },
   {
     slug: 'sound-studio',

@@ -47,7 +47,7 @@ Counted from the [export list](../../scripts/api/api.json) that ships with the p
 | `fresnel-engine/stylized` | 36 | 0 |
 | `fresnel-engine/offline` | 21 | 0 |
 | `fresnel-engine/vite` | 7 | 0 |
-| `fresnel-engine/experimental` | 0 | 979 |
+| `fresnel-engine/experimental` | 0 | 995 |
 
 **Supported** means that the name stays. Before it goes, a release marks it deprecated and says what to use instead. It then keeps working until the next major version. A test fails when a supported name disappears without that notice.
 
