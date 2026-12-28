@@ -1,3 +1,4 @@
+import { checkModels } from './townModels';
 import { readMap } from '../curbside-city/workshop/roads';
 import type { MapProp } from '../curbside-city/workshop/mapFile';
 import { mapForGame, markPlants, type StudioMap } from './curbsidePlants';
@@ -17,6 +18,7 @@ export class CurbsideDocument {
   private check(text: string) {
     const parsed = readMap(text);
     const raw = JSON.parse(text);
+    checkModels(raw);
     raw.props ??= [];
     raw.lots ??= [];
     raw.places ??= {};

@@ -1,6 +1,15 @@
 import { newWarnings } from './curbsideChecks';
 import { clearTestDrive } from '../curbside-city/workshop/saves';
+import {
+  modelSize,
+  placeModel,
+  deleteModel,
+  type TownModel,
+  type ModelTown,
+  type ModelPlacement,
+} from './townModels';
 import { StreetPlan } from './curbsidePlan';
+import { testDriveFile } from './curbsideDrive';
 import { Activities } from './activities';
 import { keepOriginal } from '../../src/core/storage';
 import type { Pt } from '../curbside-city/workshop/mapFile';
@@ -25,7 +34,7 @@ listWorlds(world);
 world.value = 'sterling';
 const status = (message: string) => (el('status').textContent = message);
 type Kind = MapProp['kind'];
-type Selection = { group: 'props' | 'lots' | 'nodes'; index: number };
+type Selection = { group: 'props' | 'lots' | 'nodes' | 'townModels'; index: number };
 let doc: CurbsideDocument,
   selected: Selection | undefined,
   mode: Kind | 'lot' | 'copyLot' | 'spawn' | 'move' | 'extend' | undefined;
@@ -172,6 +181,25 @@ function draw() {
       ctx.fill();
     });
   }
+  for (const model of m.townModels ?? []) {
+    const source = m.modelSources!.find((a) => a.id === model.id)!;
+    const size = modelSize(source);
+    const screen = position(model);
+    const w = Math.max(9, size.w * model.scale * unit),
+      h = Math.max(9, size.d * model.scale * unit);
+    ctx.save();
+    ctx.translate(screen.x, screen.y);
+    ctx.rotate(-model.heading);
+    ctx.fillStyle = '#be92ff';
+    ctx.fillRect(-w / 2, -h / 2, w, h);
+    ctx.strokeStyle = '#321e50';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(0, -h / 2);
+    ctx.stroke();
+    ctx.restore();
+  }
   plan.draw(ctx);
   const spawn = position(m.places.spawn);
   ctx.fillStyle = '#65ffe0';
@@ -195,7 +223,7 @@ function draw() {
   }
 }
 function item(s: Selection) {
-  return (s.group === 'nodes' ? doc.map.roads.nodes : doc.map[s.group])[s.index];
+  return (s.group === 'nodes' ? doc.map.roads.nodes : (doc.map[s.group] ?? []))[s.index];
 }
 function tab(details: boolean) {
   closePlan();
@@ -382,18 +410,57 @@ function focus(s: Selection, center = false) {
   draw();
   status('Drag to pan · Tap another object to select');
 }
+function placeImported(asset: TownModel, copy?: ModelPlacement) {
+  action(undefined, 'Place ' + asset.name);
+  placement = (m, [x, z]) => {
+    const index = doc.map.townModels?.length ?? 0;
+    placeModel(m, asset, x, z, copy);
+    queueMicrotask(() => {
+      if (doc.map.townModels?.[index]?.id === asset.id) focus({ group: 'townModels', index });
+    });
+  };
+}
 function library() {
   const m = doc.map,
     grid = el('catalog');
   grid.replaceChildren();
   el('counts').textContent =
     m.props.length + ' props · ' + m.lots.length + ' buildings · ' + m.roads.nodes.length + ' junctions';
+  const input = document.createElement('input');
+  input.type = 'file';
+  input.accept = '.glb,.fworld';
+  input.hidden = true;
+  input.setAttribute('aria-label', 'GLB or Worlds file');
+  input.onchange = async () => {
+    const f = input.files?.[0];
+    input.value = '';
+    if (!f) return;
+    try {
+      status('Checking ' + f.name);
+      const { readTownModel } = await import('./townImport');
+      const asset = await readTownModel(f);
+      if (m !== doc.map) return;
+      if (asset) placeImported(asset);
+      else status('Import canceled');
+    } catch (e) {
+      status(String(e));
+    }
+  };
+  const filter = search.value.trim().toLowerCase();
+  if (!filter) button(grid, 'Import GLB or world', () => input.click()).className = 'accent';
+  grid.append(input);
+  for (const asset of m.modelSources ?? []) {
+    if (!asset.name.toLowerCase().includes(filter)) continue;
+    button(grid, asset.name, () =>
+      focus({ group: 'townModels', index: m.townModels!.findIndex((v) => v.id === asset.id) }, true),
+    );
+  }
   const count = new Map<Kind, number>();
   for (const p of m.props) count.set(p.kind, (count.get(p.kind) ?? 0) + 1);
   for (const k of [...STREET_PROP_KINDS].sort(
     (a, b) => (count.get(b) ?? 0) - (count.get(a) ?? 0) || a.localeCompare(b),
   )) {
-    if (!title(k).toLowerCase().includes(search.value.trim().toLowerCase())) continue;
+    if (!title(k).toLowerCase().includes(filter)) continue;
     const b = button(grid, title(k), () => {
       const i = m.props.findIndex((p) => p.kind === k);
       if (i < 0) action(k, 'Place ' + title(k));
@@ -418,7 +485,8 @@ function inspect() {
   const { group, index: i } = selected,
     m = doc.map,
     p = item(selected);
-  line(inspector, 'kind' in p ? title(p.kind) : 'Junction ' + p.id, 'h2');
+  const file = group === 'townModels' ? m.modelSources!.find((a) => a.id === m.townModels![i].id) : undefined;
+  line(inspector, file ? file.name : 'kind' in p ? title(p.kind) : 'Junction ' + p.id, 'h2');
   const row = () => {
     const r = line(inspector, '', 'div');
     r.className = 'row';
@@ -430,6 +498,55 @@ function inspect() {
   const move = (x: number, z: number) => change((n) => moveItem(n, selected!, x, z));
   field('East · m', p.x, (v) => move(+v, p.z));
   field('South · m', p.z, (v) => move(p.x, +v));
+  if (file) {
+    const place = m.townModels![i];
+    const size = modelSize(file);
+    line(
+      inspector,
+      size.draws +
+        ' draws · ' +
+        size.triangles.toLocaleString() +
+        ' triangles · ' +
+        (size.h * place.scale).toFixed(1) +
+        ' m high',
+    );
+    const credit = field(
+      'Made by · license',
+      file.credit ?? '',
+      (v) =>
+        change((n: ModelTown) => {
+          const source = n.modelSources!.find((a) => a.id === file.id)!;
+          if (v.trim()) source.credit = v.trim();
+          else delete source.credit;
+        }),
+      undefined,
+      'text',
+    ) as HTMLInputElement;
+    credit.maxLength = 160;
+    credit.placeholder = 'My own work, or a name and CC BY 4.0';
+    const preview = line(inspector, 'Loading model…', 'div');
+    preview.className = 'preview';
+    void import('./propPreview')
+      .then(({ makeViewer }) => {
+        if (!preview.isConnected) return;
+        viewer ??= makeViewer();
+        return viewer(preview, file);
+      })
+      .catch((e) => (preview.textContent = String(e)));
+    const update = (fn: (p: ModelPlacement) => void) => change((n: ModelTown) => fn(n.townModels![i]));
+    field('Turn · degrees', (place.heading * 180) / Math.PI, (v) =>
+      update((p) => (p.heading = (+v * Math.PI) / 180)),
+    );
+    field('Scale', place.scale, (v) => update((p) => (p.scale = +v)));
+    button(inspector, place.solid ? 'Solid · on' : 'Solid · off', () => update((p) => (p.solid = !p.solid)));
+    const r = row();
+    button(r, 'Copy', () => placeImported(file, place));
+    button(r, 'Delete', () => {
+      selected = undefined;
+      change((n) => deleteModel(n, i));
+    });
+    return;
+  }
   if (group === 'props') {
     const prop = m.props[i],
       kind = prop.kind;
@@ -564,9 +681,9 @@ function inspect() {
     }
   }
 }
-function moveItem(m: MapFile, s: Selection, x: number, z: number) {
+function moveItem(m: ModelTown, s: Selection, x: number, z: number) {
   if (s.group === 'nodes') editRoad(m, 'move', m.roads.nodes[s.index], x, z);
-  else Object.assign(m[s.group][s.index], { x, z });
+  else Object.assign(m[s.group]![s.index], { x, z });
 }
 function tap(px: number, py: number) {
   const x = +(cx + (px - side / 2) / unit).toFixed(2),
@@ -607,8 +724,8 @@ function tap(px: number, py: number) {
   }
   let best: Selection | undefined,
     dist = 17;
-  for (const group of ['props', 'nodes', 'lots'] as const) {
-    const arr = group === 'nodes' ? m.roads.nodes : m[group];
+  for (const group of ['townModels', 'props', 'nodes', 'lots'] as const) {
+    const arr = group === 'nodes' ? m.roads.nodes : (m[group] ?? []);
     arr.forEach((p, index) => {
       const d = Math.hypot(p.x - x, p.z - z) * unit;
       if (d < dist) {
@@ -767,7 +884,7 @@ window.onkeydown = (e) => {
     if (plan.open) tab(false);
     placement = undefined;
     mode = undefined;
-    status('Placement cancelled');
+    status('Placement canceled');
   }
 };
 for (const name of ['undo', 'redo'])
@@ -857,7 +974,13 @@ el('drive').onclick = () => review(true);
 function drive() {
   if (!doc || catchUp()) return;
   try {
-    sessionStorage.setItem(CUSTOM_MAP_KEY, doc.export());
+    const race =
+      !el('activities').hidden && activities.group === 'races'
+        ? doc.map.content?.races?.[activities.index]
+        : undefined;
+    const job = !el('activities').hidden && activities.group === 'jobs'
+      ? doc.map.content?.jobs?.[activities.index] : undefined;
+    sessionStorage.setItem(CUSTOM_MAP_KEY, testDriveFile(doc.export(), race ? activities.index : undefined));
     if (persist().startsWith('Storage full') && !confirm('Draft could not be saved. Continue to test drive?'))
       return;
     const { group, index, gate } = activities;
@@ -890,7 +1013,10 @@ function drive() {
     } catch {
       // Storage full or blocked: the last drive's progress stays.
     }
-    location.assign('../curbside-city/index.html?map=custom&play=1&view=chase&testdrive=1&studio=' + source);
+    location.assign(
+      '../curbside-city/index.html?map=custom&play=1&view=chase&testdrive=1&studio=' + source +
+        (race ? '&race=' + encodeURIComponent(race.id) : job ? '&job=' + encodeURIComponent(job.id) : ''),
+    );
   } catch (e) {
     status('Cannot store test map · ' + e);
   }

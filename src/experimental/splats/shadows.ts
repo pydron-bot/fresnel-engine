@@ -53,9 +53,9 @@ export class SplatShadows {
       for (let p = from.parent; p && to.visible; p = p.parent) if (!p.visible) to.visible = false;
       to.matrixWorld.copy(from.matrixWorld);
     }
-    // WebGPU counts rows from the top and depths from 0; WebGL rows from the bottom and depths from -1.
+    // Three's `textureLoad` counts the rows of a depth texture from the top on both; depths start at 0 on WebGPU, at -1 on WebGL.
     const gpu = renderer.coordinateSystem === THREE.WebGPUCoordinateSystem;
-    this.toTexture.set(0.5, 0, 0, 0.5, 0, gpu ? -0.5 : 0.5, 0, 0.5, 0, 0, gpu ? 1 : 0.5, gpu ? 0 : 0.5, 0, 0, 0, 1);
+    this.toTexture.set(0.5, 0, 0, 0.5, 0, -0.5, 0, 0.5, 0, 0, gpu ? 1 : 0.5, gpu ? 0 : 0.5, 0, 0, 0, 1);
     splats.shadowMatrix.value.multiplyMatrices(this.toTexture, c.projectionMatrix).multiply(c.matrixWorldInverse);
     const was = renderer.getRenderTarget();
     renderer.setRenderTarget(this.target);

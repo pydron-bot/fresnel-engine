@@ -244,6 +244,12 @@
       "picture": "examples/docs/pictures/flocks.jpg",
       "alt": "Thousands of starlings fold over a reed lake at dusk"
     },
+    "ropes": {
+      "feature": "ropes",
+      "cost": "Quadro P1000, 720p",
+      "picture": "examples/docs/pictures/ropes.jpg",
+      "alt": "A fishing boat tied to a quay at dusk, with lamps on a string and power lines behind it"
+    },
     "liquids": {
       "feature": "liquids",
       "cost": "Quadro P1000, 1080p",
@@ -536,6 +542,11 @@
       "pages": "make-a-town change-a-town make-an-arena which-editor curbside-places curbside-travel"
     },
     {
+      "ask": "job mission race frenzy deadline payphone reward checkpoint",
+      "names": "",
+      "pages": "jobs-and-races make-a-town director"
+    },
+    {
       "ask": "entry subpath exports module package supported experimental deprecated",
       "names": "",
       "pages": "import-paths compatibility"
@@ -564,6 +575,11 @@
       "ask": "liquid fluid honey slime sand particles mpm pour tank",
       "names": "WebGpuLiquids WebGlLiquids",
       "pages": "liquids"
+    },
+    {
+      "ask": "rope cable line chain string wire mooring tow winch hook lamps lights",
+      "names": "RopeSim RopeView TowRope",
+      "pages": "ropes"
     },
     {
       "ask": "globe earth space orbit atmosphere planet",
@@ -1029,6 +1045,18 @@
               "status": "experimental"
             },
             {
+              "file": "docs/roadmap/ropes.md",
+              "name": "ropes",
+              "title": "Ropes and cables",
+              "text": "Mooring lines, power lines and lamps on a string that hang, sway and sleep, and a rope that pulls.",
+              "kind": "how-to",
+              "reader": "code",
+              "live": [
+                "ropes"
+              ],
+              "status": "experimental"
+            },
+            {
               "file": "docs/roadmap/fracture.md",
               "name": "things-that-break",
               "title": "Things that break",
@@ -1294,8 +1322,20 @@
               "file": "docs/games/make-a-town.md",
               "name": "make-a-town",
               "title": "Make a town of your own",
-              "text": "From an empty sheet to a town with a job and a race that you drive yourself.",
+              "text": "From an empty sheet to a town with a job, a race and a model of your own.",
               "kind": "how-to",
+              "reader": "games",
+              "live": [
+                "curbside-studio"
+              ],
+              "studio": "curbside-studio"
+            },
+            {
+              "file": "docs/games/jobs-and-races.md",
+              "name": "jobs-and-races",
+              "title": "Jobs, races and frenzies: every field",
+              "text": "What each field in a town's Activities does: steps, cast, talk, deadlines and failures.",
+              "kind": "reference",
               "reader": "games",
               "live": [
                 "curbside-studio"
@@ -1318,7 +1358,7 @@
               "file": "docs/games/make-an-arena.md",
               "name": "make-an-arena",
               "title": "Make a TETHER arena",
-              "text": "Draw an arena, let bots play it, join in, and send it to a friend.",
+              "text": "Draw an arena, let bots play it, then play in it, alone or with a friend.",
               "kind": "how-to",
               "reader": "games",
               "live": [

@@ -222,6 +222,7 @@ jobs:
           - name: campaign and sound
             run: |
               npm run test:curbside:campaign
+              npm run test:curbside:race
               npm run test:curbside:sound
               npm run test:sound-space
           - name: touch

@@ -239,6 +239,22 @@ export function cloudColumn(xz: N, direction: N): N {
   return ubFbm(xz.add(ray.mul(plane.z)).add(plane.xy).mul(plane.w));
 }
 
+/** Optional additive WebGPU `high`/`ultra` hooks (remain `null` on `phone`/`low`/`medium`/WebGL 2 so those shaders never change). */
+let cloudShadow3dHook: ((xz: N) => N) | null = null;
+let puddleSkyHook: ((reflectDir: N) => N) | null = null;
+
+export function setCloudShadow3dHook(fn: ((xz: N) => N) | null): void {
+  cloudShadow3dHook = fn;
+}
+
+export function setPuddleSkyHook(fn: ((reflectDir: N) => N) | null): void {
+  puddleSkyHook = fn;
+}
+
+export function getPuddleSkyHook(): ((reflectDir: N) => N) | null {
+  return puddleSkyHook;
+}
+
 /** `ubCloudShade`: drifting cloud shadows by day, and a flyover's, a multiplier for a surface's base colour. */
 export function ubCloudShade(xz: N): N {
   return Fn(() => {
@@ -247,8 +263,12 @@ export function ubCloudShade(xz: N): N {
     If(day.greaterThanEqual(0.02), () => {
       const cover = islandEnv.cloudShape.x;
       const c = smoothstep(cover, cover.add(0.135), cloudColumn(xz, islandEnv.sunDir));
-      const shade = float(1).sub(float(0.30).mul(c).mul(day).mul(float(1).sub(islandEnv.wetness.mul(0.8))));
-      out.assign(shade);
+      const dry = day.mul(float(1).sub(islandEnv.wetness.mul(0.8))).toVar();
+      out.assign(float(1).sub(float(0.30).mul(c).mul(dry)));
+      if (cloudShadow3dHook) {
+        const s = cloudShadow3dHook(xz).toVar(); // (transmittance, insideWeight)
+        out.assign(mix(out, mix(float(1), s.x, dry), s.y));
+      }
       If(islandFlyer.w.greaterThan(0.5), () => {
         out.mulAssign(float(1).sub(float(0.46).mul(flyerShadow(xz)).mul(day)));
       });

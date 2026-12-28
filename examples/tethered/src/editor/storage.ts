@@ -24,9 +24,12 @@ const readRaw = (): Record<string, unknown> => parseRaw(localStorage.getItem(STO
 export function loadStoredMaps(): { maps: Record<string, GameMap>; bad: string[] } {
   const maps: Record<string, GameMap> = {};
   const bad: string[] = [];
-  for (const [id, raw] of Object.entries(readRaw())) {
+  const all = parseRaw(localStorage.getItem(STORAGE_KEY));
+  if (!all) return { maps, bad: ['Stored arenas are unreadable. Your original data is still in this browser.'] };
+  for (const [id, raw] of Object.entries(all)) {
     try {
-      maps[id] = { ...parseMap(raw), id };
+      if (!/^custom:[a-z0-9:_-]{1,57}$/.test(id)) throw Error('Expected a custom map id');
+      maps[id] = { ...parseMap(JSON.stringify(raw)), id };
     } catch (e) {
       bad.push(`${id}: ${(e as Error).message}`);
     }
@@ -60,9 +63,10 @@ export function deleteStoredMap(id: string): void {
  * Register every stored custom map with the sim's map registry (call before
  * setDefaultMap). Returns the ids registered. Never throws.
  */
-export function registerStoredMaps(): string[] {
+export function registerStoredMaps(report?: (problem: string) => void): string[] {
   try {
     const { maps, bad } = loadStoredMaps();
+    if (bad.length) report?.(bad[0]);
     for (const msg of bad) console.warn('Skipping stored map', msg);
     for (const [id, map] of Object.entries(maps)) registerMap(id, () => structuredClone(map));
     return Object.keys(maps);

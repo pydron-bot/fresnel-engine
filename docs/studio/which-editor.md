@@ -18,8 +18,9 @@ These are in [Curbside's map editor](../../examples/studio/curbside.html). You c
 | Land, beach, park, water | **Build**, then **Land** |
 | The style of a part of town | **Build**, then **Districts** |
 | A new building | **Build**, then **+ Building** |
+| A model of your own | **Assets**, then **Import GLB or world**. [What it takes](../games/make-a-town.md#bring-your-own-model) |
 | A junction and its lights, a speed | Tap the junction |
-| A job and its steps, a race, a frenzy, a phone, a package | **Activities** |
+| A job with its steps, cast, talk and deadlines, a race, a frenzy, a phone, a package | **Activities**. [Every field](../games/jobs-and-races.md) |
 
 These have a place of their own:
 
@@ -33,7 +34,7 @@ No editor changes these. Run `npm run dev` to see what you did:
 
 | To change | In the code |
 | --- | --- |
-| New talk in a job, a step that spawns people or cars | `content` in the town's file, under `examples/public/assets/curbside/maps/` |
+| The extras in a job's scenes, what a person looks like | `content` in the town's file, under `examples/public/assets/curbside/maps/` |
 | A town in the game's menu, with a sky and roads to the others | [Add a place](../curbside-places.md#add-a-place), nine steps |
 | A car | `examples/curbside-city/vehicles.ts` |
 | A weapon | `examples/curbside-city/weapons.ts` |
@@ -47,7 +48,7 @@ Curbside has a small road editor of its own. On the game's title screen choose *
 
 | | Studio's map editor | My maps in the game |
 | --- | --- | --- |
-| Land, buildings, props, activities | Yes | No |
+| Land, buildings, props, own models, activities | Yes | No |
 | Undo | 16 changes | 12 changes |
 | Keeps | One draft for each town | Three slots |
 | Its file | Fits the game's folder | Holds the roads to other towns as well. Keep it for yourself |
@@ -63,8 +64,11 @@ These are in [TETHER's map designer](../../examples/tethered/editor.html). You c
 | Walls, decks, spawns, pickups, jump pads, lamps | The buttons on the left, and **Inspector** |
 | Hills, vehicle pads, blast shutters, relay points | **Map** |
 | Attack/Defend stages and gates | **Stages** |
+| Vehicle pads, gates and relays by touch, also on a phone | **Arena tools**, then **Plan** |
+| Night, the look of the walls, lane markings, music and sound | **Arena tools**, then **Look** |
+| Damage, rate of fire, spread, reload and range of a weapon, in this arena only | **Arena tools**, then **Weapons** |
 
-For an arena everyone gets, also online, [copy it into the code](../games/make-an-arena.md#put-it-in-the-game).
+A friend can play in your arena with you, [in a private room](../games/make-an-arena.md#play-it-with-a-friend). For an arena everyone gets, also in quick play, [put its file in the game](../games/make-an-arena.md#put-it-in-the-game).
 
 The numbers of weapons, vehicles, roles, movement and bots are in the game itself. Press **F1** in a match against bots and open **Tuning**. A change works at once and stays in your browser until **Reset all**. Under **Presets**, **Export ↓** saves your numbers as a file, and **Copy as code** lists which number to change in which source file.
 
@@ -100,6 +104,6 @@ The project's page also lists the Curbside towns and TETHER arenas you keep in t
 
 ## Not possible yet
 
-- Use a building, tree or model of your own in Curbside or TETHER. A town takes only the game's own street props.
+- Use a model of your own in TETHER, or one that moves in Curbside.
 - Make a new car or weapon for either game without code.
-- Edit TETHER's arenas well on a phone. The designer is made for a mouse and keys.
+- Draw a whole TETHER arena on a phone. **Arena tools** works by touch, but walls, spawns and pickups want a mouse and keys.

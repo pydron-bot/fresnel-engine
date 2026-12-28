@@ -184,6 +184,17 @@ async function courtyardSmoke(page, _vp, errors) {
   await page.keyboard.up('KeyD');
 }
 
+/** Ropes: all in one draw, the still ones asleep; the tractor takes the crate along, and a line that is cast off falls. */
+async function ropesSmoke(page, _vp, errors) {
+  const after = (js, seconds) => page.evaluate(([o, s]) => { const f = globalThis.__fresnel; if (o === 'drive') { f.harbour.reset(); f.harbour.drive(true); } if (o === 'cast') f.harbour.castOff(true); f.run(s); return { ...f.stats(), free: f.harbour.ropes.tight(f.harbour.mooring[1]), all: f.ropeView.mesh.count }; }, [js, seconds]);
+  const start = await after('drive', 0.1), towed = await after('', 5);
+  if (start.all !== start.ropes || start.ropes < 14) errors.push(`${start.all} of ${start.ropes} ropes drawn`);
+  if (towed.crate < start.crate + 3) errors.push(`the crate went from ${start.crate} to ${towed.crate}`);
+  const cast = await after('cast', 12);
+  if (cast.awake > 8) errors.push(`${cast.awake} of ${cast.ropes} ropes awake`);
+  if (!(cast.free < 1.02)) errors.push(`the line cast off is stretched: ${cast.free}`);
+}
+
 /** Fur, on a phone's limits: a stroke over the fox leaves its mark and rises again, water darkens it and it shakes itself dry. */
 async function furSmoke(page, _vp, errors) {
   const stats = () => page.evaluate(() => globalThis.__fresnel.stats());
@@ -238,6 +249,21 @@ async function liquidsSmoke(page, _vp, errors) {
     if (s.material !== mat || s.floaters < 1) errors.push(`${mat}: ${JSON.stringify(s)}`);
     if (s.pipelinesCreatedOnSwitch) errors.push(`${mat}: ${s.pipelinesCreatedOnSwitch} pipelines made in play`);
   }
+}
+
+/** The meadow: blades are drawn, and no camera makes the page compile anything while someone watches. */
+async function grassSmoke(page, _vp, errors) {
+  const compiled = await page.evaluate(() => globalThis.__fresnel.pipeline.perf.compileSequence);
+  for (const cam of ['eye', 'backlit', 'high', 'closeup', 'chase']) {
+    const from = await page.evaluate((c) => { globalThis.__fresnel.lab.set('cam', c); return globalThis.__fresnel.stats().frames; }, cam);
+    await page.waitForFunction((n) => globalThis.__fresnel.stats().frames >= n, from + 3, { timeout: 120_000, polling: 250 }).catch(() => errors.push(`${cam}: no new pictures`));
+  }
+  const { blades, made } = await page.evaluate(async (n) => ({
+    blades: await globalThis.__fresnel.readCounts(),
+    made: globalThis.__fresnel.pipeline.perf.compileEventsSince(n).map((e) => `${e.kind}:${e.label}`),
+  }), compiled);
+  if (!(blades.lod0Drawn && blades.lod1Drawn && blades.lod2Tufts && blades.underTufts)) errors.push(`a layer without blades: ${JSON.stringify(blades)}`);
+  if (made.length) errors.push(`${made.length} compiled in play: ${made.slice(0, 4).join(', ')}`);
 }
 
 /** 3D sound: after a key it plays, a wall stands between you and the bar from outside, and none does inside. */
@@ -374,6 +400,8 @@ const PAGES = [
   { name: 'feature-flocks', path: 'features/flocks/index.html', query: 'tier=phone&warm=2', keys: ['KeyF:900', 'KeyB:500', 'KeyR:500'], vulkan: true, waitFrames: 2, after: flocksSmoke },
   // Faces: the crowd, a blink, speech, and back to one.
   { name: 'feature-faces', path: 'features/faces/index.html', query: 'tier=phone', keys: ['KeyC:600', 'KeyB:300', 'KeyT:600', 'KeyO'], vulkan: true, waitFrames: 2, after: facesSmoke },
+  // Ropes: tow, stern line off, the hook swings; then from the start again.
+  { name: 'feature-ropes', path: 'features/ropes/index.html', query: 'tier=phone', keys: ['KeyT:900', 'KeyC:500', 'KeyH:500', 'KeyR'], vulkan: true, waitFrames: 2, after: ropesSmoke },
   // Fur: every coat, wind, water, then a stroke, wet and dry again.
   { name: 'feature-fur', path: 'features/fur/index.html', query: 'tier=phone&coat=silky', keys: ['KeyW:600', 'KeyS:900', 'KeyR', 'KeyV'], vulkan: true, waitFrames: 2, after: furSmoke },
   // Animated people: walk to the car and get in, with the bones shown, then wave.
@@ -384,6 +412,8 @@ const PAGES = [
   { name: 'feature-liquids', path: 'features/liquids/index.html', query: 'tier=phone', keys: [], vulkan: true, waitFrames: 4, after: liquidsSmoke },
   // Baked light in its garage and room, on and off, at three hours and in a blackout.
   { name: 'feature-baked-light', path: 'features/baked-light/index.html', query: 'tier=phone', keys: [], vulkan: true, waitFrames: 2, after: bakedLightSmoke },
+  // The meadow: the grass off and on again, then through all its cameras.
+  { name: 'feature-grass', path: 'features/grass/index.html', query: 'tier=phone', keys: ['KeyG', 'KeyG'], vulkan: true, waitFrames: 2, after: grassSmoke },
   { name: 'feature-terrain', path: 'features/terrain/index.html', keys: ['Digit3', 'KeyF', 'KeyV', 'Digit2'], vulkan: true, waitFrames: 2 },
   // Shadows & GI: the before/after wipe on and off, then GI flipped off (a post-chain rebuild).
   { name: 'feature-shadows-gi', path: 'features/shadows-gi/index.html', query: 'tier=medium', keys: ['KeyB', 'KeyB', 'KeyG'], vulkan: true, waitFrames: 2 },

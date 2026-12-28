@@ -72,6 +72,8 @@ export function frame(): void {
 
 So a scan does not go through `GamePipeline`: it needs a renderer of its own, which `createGpuRenderer` makes.
 
+Leave `samples` of the target at 0. Dozens of splats lie over each other in every pixel, and multisampling blends each of them once more for every sample: four samples made a frame of the garden take 51 ms instead of 16 on a Quadro P1000. Splats have no hard edges to smooth. For the solid things, smooth the edges in the copy to the canvas, as the page does.
+
 Solid things are drawn first. Splats behind them fail the depth test; splats in front cover them by their opacity.
 
 - `splats.look` changes the light of the whole place: exposure, tint, separate factors for shade and light, saturation, haze.
@@ -90,7 +92,7 @@ In four views of the garden, 27 to 46 splats lie over each pixel, and 20 to 31 a
 
 Splats must be drawn from far to near. They are sorted by their distance from the eye, so turning the head never needs a new order, and nothing pops. A move of more than 1.2 cm asks for one.
 
-A worker does the sorting: 20 to 45 ms for 720,000 splats on a busy four-core test machine. While you move, the order is a few frames old. If a page does not allow a worker, the page's own thread sorts, with a hitch each time.
+A worker does the sorting: 20 to 45 ms for 720,000 splats on a busy four-core test machine. While you move, the order is a few frames old. The worker sorts one order at a time. If the eye moves on meanwhile, the newest place is kept and sorted next, so the last order is always the one for where the eye came to rest. After that the worker does nothing. In a hidden page nothing asks for an order. If a page does not allow a worker, the page's own thread sorts, with a hitch each time.
 
 ## The floor
 
@@ -122,10 +124,11 @@ npx vite-node scripts/splats/bake.ts --rays=32
 
 ## Open points
 
-- Frame times on real graphics cards and phones have not been measured.
+- The only graphics card timed so far is a Quadro P1000: the garden takes about 16 ms a frame at 1920 × 1080, on High and on Ultra ([report](../benchmarks/scans_smooth.md)). Nobody has timed it on a phone, or with a larger scan.
 - Baked shadows stay where they are. Another hour of the day changes colors and adds lamps; it does not move the sun.
 - Light from the lamps passes through walls: nothing in the splats blocks it.
 - See-through parts of solid things, such as the car's windshield, are drawn before the splats, so splats behind them cover them.
 - A phone's browser gives a page little memory. Very large files, above all text and `.spz`, may not open there. This has not been tried on a phone.
-- After a jump of the camera the first pictures still use the old order, and far splats then show through near ones. Call `splats.update(camera, -1)` and wait until `splats.sorter.sorts` has gone up before you show the new place. The page does so when it opens a scan.
+- After a jump of the camera the first pictures still use the old order, and far splats then show through near ones. Call `splats.update(camera, -1)` and wait until `splats.sorter.busy` is false before you show the new place. The page does so when it opens a scan.
+- A very quick move is many small jumps: until the worker catches up, parts of the ground can look smeared. This ends when the camera slows down.
 - There is no level of detail and no streaming. One scan is drawn as a whole.

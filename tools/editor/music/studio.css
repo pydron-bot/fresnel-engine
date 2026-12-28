@@ -1,5 +1,7 @@
 :root {
   color-scheme: dark;
+  /* Leave the sticky transport clear when focusing a bar or control. */
+  scroll-padding-top: 56px;
   --bg: #0d1119;
   --panel: #151c28;
   --panel2: #212e40;
@@ -328,6 +330,8 @@ html {
 .se-scroll {
   scroll-padding-left: 46px;
   max-height: clamp(270px, 40vh, 465px);
+  /* The piano keys stay pinned over the left edge of the scrollable grid. */
+  scroll-padding-inline-start: 46px;
 }
 @media (max-width: 720px) {
   .se-label {
