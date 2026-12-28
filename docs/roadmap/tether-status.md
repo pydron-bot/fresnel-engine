@@ -2,6 +2,26 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-28 — Job 136 complete (Night Drive Milestone 2 ready for review!): Phone ≤165/310k PASS w/ forest, traffic & lots (`feat/night-drive`)
+
+- **Every Phone `390×844` WebGPU budget PASSES WITH forest, traffic, AND real Studio exit lots (`docs/benchmarks/j136_proof/*.webp`, `0` console errors):**
+  - **`PHONE_HWY_EYE`:** **`143` draws** (`≤ 165`), **`137,421` tris** (`≤ 310,000`), `dtMed = 17.0 ms` (`p95 = 20.1 ms`), `pipeD = 0`.
+  - **`PHONE_LOT242` (St. Clair West):** **`163` draws** (`≤ 165`), **`166,641` tris** (`≤ 310,000`), `dtMed = 17.8 ms` (`p95 = 21.3 ms`), `pipeD = 0`.
+  - **`PHONE_LOT84_GLIMMER` (Glimmerjack's 100-pump plaza):** **`150` draws** (`≤ 165`), **`188,249` tris** (`≤ 310,000`), `dtMed = 17.3 ms` (`p95 = 47.3 ms`). *(Honest note: spawning directly into `84-wb` on Phone showed `pipeD = 4` vs `0` on `242-wb` and High.)*
+- **Optimizations landed on `feat/night-drive`:**
+  - `heroSedan.ts`: staggered live rear-facing mirrors to **1 RT / tick** (`~75 ms` round-robin instead of 3 RTs in one frame); road driving LOD `detail: 2, D: 2.38` (`2.85` Phone) cutting `heroTris` `193,227 → 125,826` (`109,120` Phone) while `showroom` keeps full `detail: 3` showcase.
+  - `world/placeHost.ts`: merged off/on-ramp strips into 1 mesh and batched all Type III barricades into 3 `InstancedMesh`es (`-22 draws` per exit).
+  - `signs/highwaySigns.ts`: batched all breakaway sign posts into 1 `InstancedMesh`.
+  - `light/trafficLights.ts`: skipped duplicate `farBodyMeshes` pool on Phone (`-18 draws`).
+  - `world/worldStream.ts`: tightened slot ranges (High `[350, 1050, 2400]`, Phone `[160, 380, 760]`, `behind: 0.35` Phone) cutting `res` from `67 → 44` High and `39 → 13` Phone.
+  - `light/nightShader.ts`: added `fastFoliage` path (skips 8× ray-AABB shadow-box loops & uses 3 nearest lamps on alpha-cutout trees/shrubs/grass/cards) and lowered road lamp loop `12 → 8` (keeps full crisp night lighting).
+- **Honest High `1920×1080` Quadro P1000 result (does NOT hit `16.7 ms` on Pascal P1000):**
+  - `HIGH_1080_EYE`: **`dtMed = 28.9 ms`** (`34.6 fps`, down from `32.9 ms`), `p95 = 37.3 ms`, `187` draws, `236,215` tris, `pipeD = 0`, `maxC = 1.9 ms`.
+  - `HIGH_1080_CHASE`: **`dtMed = 24.0 ms`** (`41.7 fps`, down from `27.2 ms`), `p95 = 32.7 ms`, `187` draws, `236,897` tris, `pipeD = 0`, `maxC = 1.3 ms`.
+  - `HIGH_1080_LOT242`: **`dtMed = 24.4 ms`** (`41.0 fps`), `p95 = 30.5 ms`, `207` draws, `267,695` tris, `pipeD = 0`.
+  - *Why:* `1920×1080` full-res `MeshPhysicalNodeMaterial` clearcoat+flake interior (`+4.9 ms` in `eye`), live mirror RT pass, and multi-layer `evalLights` road+foliage shading saturate Pascal (~1.8 TFLOPS FP32). Ready for RTX 5070 Laptop GPU verification (~10×+ throughput).
+- **Milestone 2 Night Drive gate summary (Jobs 131–136 complete, `origin/feat/night-traffic` still absent):** ready for review! Moving directly to **Job 137** (`feat/fire-smoke` from `origin/wip/rev-fire` `e1dd1d33`), then Jobs 138–139 (`feat/materials`, `feat/subsurface`) per `2026-12-28 05:45 UTC` note!
+
 ## 2026-12-28 — Job 135 complete: full 213-mile I-44 WB+EB, **`pipeD = 0`**, fixed `s=76,200` + EB trees, `night-drive` TS green (`feat/night-drive`)
 
 - **Full 343 km (213-mile) I-44 sweep verified end-to-end on Quadro P1000 (`0` console errors; proofs & JSON in `docs/benchmarks/j135_proof/`):**
