@@ -185,7 +185,7 @@ export function billboards(route: Pick<RouteService, 'getExit'>): Board[] {
         placement: {
           kind: 'road',
           place: { way: 'wb', s, offset: barn ? 32 : big ? 20 : 16 },
-          heightY: barn ? 4.2 : big ? 7 : 4.5,
+          heightY: barn ? 4.2 : big ? 4.55 : 3.95,
           yawOffset: 0.32,
           mount: barn ? 'wall' : big ? 'monopole' : 'post',
         },

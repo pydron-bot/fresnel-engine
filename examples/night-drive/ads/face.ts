@@ -7,7 +7,7 @@ export const brands = {
   cave: ['Bellowbell Caverns', 'rye', '#172733', '#f4d8a8', '#8ddbe1'],
   fire: ['Fizzlewick Fireworks', 'bangers', '#771934', '#fff2d9', '#ffca4a'],
   steak: ['Tumbledown Steakhouse', 'alfa-slab-one', '#471e16', '#ffe1a6', '#f39366'],
-  dot: ["Dot & Merle's", 'yellowtail', '#71d5c9', '#452135', '#fff6c6'],
+  dot: ["Dot & Merle's", 'yellowtail', '#71d5c9', '#452135', '#691834'],
   biscuits: ['Biscuit Parliament', 'alfa-slab-one', '#f9e0a1', '#552d1b', '#b33925'],
   pancakes: ['Flapjack Courthouse', 'rye', '#522325', '#fff6cf', '#ffc150'],
   fish: ['Catfish Caboose', 'bungee', '#803a25', '#ffeaba', '#b1f0eb'],
