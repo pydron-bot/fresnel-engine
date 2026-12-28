@@ -1,3 +1,4 @@
+import { measured } from '../../../src/experimental/buildings/metric';
 import * as T from 'three/webgpu';
 import { allAtOnce } from '../../../src/core/steps';
 import { parseGlb } from '../../../src/experimental/glb';
@@ -32,7 +33,7 @@ export const styles = {
   garage: 'Garage',
 };
 export function preset(kind: Recipe['kind']): Recipe {
-  return kind === 'cottage' ? { kind, ...cottageRecipe() } : design({ kind });
+  return kind === 'cottage' ? measured({ kind, ...cottageRecipe() }) : measured(design({ kind }));
 }
 export function readBuilding(bytes: ArrayBuffer): Plan {
   const { asset } = parseGlb(bytes).doc as {
