@@ -2,6 +2,27 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-28 — Job 172 complete (awaiting owner review): Close-up face trial (`feat/face-close` @ `02537b4b`)
+
+- **Trial scope:** One `feminine` woman from `origin/feat/clothes` (`434aae8d`, `LOOKS[1]`), head and shoulders, **Before vs After** in the exact same studio light (`examples/features/face-close/`), implemented strictly with Three.js r186 + TSL (`src/experimental/faceClose/`).
+- **Attribution & rules:** Kept MIT notice `"Copyright (c) 2026 Ediz Ege Mercan"` in `src/experimental/faceClose/LICENSE-nobody.txt` and source headers, plus published/nested credits (`omlc.org` Prahl hemoglobin, Jacques skin optics, Jarzynski & Olano `pcg3d` JCGT 2020, Inigo Quilez smooth-min Voronoi, Chiang et al. 2016 hair BSDF, Christensen & Burley 2015 diffusion profile). **Zero** measured face tables (`ogrenci.ts` etc.), zero portraits, zero of their 4 heads, zero LTC tables, zero builds copied.
+- **What was built:**
+  - **Skin (`skinLut.ts`, `skinMaterial.ts`):** 2-layer Kubelka-Munk 31-wavelength spectral reflectance LUT (`64×64×4`, `HalfFloatType` stacked `64×256` = `131 KB` GPU for WebGPU + WebGL 2 parity), regional anatomical chromophore rules (cheeks/nose/ears/eyelids/lips/mottle from pure face-mm math), Burley curvature SSS wrap + backlit ear/nostril thinness, seamless baked `256×256` soft-min Voronoi cellular dome + real-mm pore tile sampled via head-space triplanar `aLocalMm` (replaced initial `9.4 ms` 54-neighbor loop), subtle T-zone oil, and matching Kubelka-Munk neck/shoulder material (zero neck seam). Three tones (`light`, `brown`, `dark`) from the exact same physical table.
+  - **Eyes (`eyeOptics.ts`):** Fitted to `LivelyFace`'s `own`-deformed eye sockets; analytical cornea refraction (`IOR 1.336`) onto a recessed radial iris (stroma fibers, crypts, collarette, limbal ring, caustic crescent), subtle vascular sclera, soft translucent lower-lid tear meniscus, upper-lid shadow, studio catchlights.
+  - **Hair (`headMesh.ts`, `fineHair.ts`):** 1-pass boundary-preserving Loop subdivision on face/ears/rim; iterative cubic-Bezier crown clearance over `head.sampleRadius`; `24,000` (High) or `50,000–100,000` (Ultra, default `72,000`) individual instanced strands in **1 draw**, thinning naturally into forehead baby hairs at the hairline (**no painted hairline, no painted brow strokes, no painted lash line**). Brows (`1,269–1,683` hairs) raycast onto rendered subdivided `browTriangles`; curved eyelashes (`464–551` hairs) grow along exact upper/lower lid rims. Phone / WebGL 2 merges 150 curved hair cards into **1 draw**.
+- **Measured on real Quadro P1000 WebGPU (`0` console errors, `0` zoom compiles across all tiers):**
+  - **High (`1280×720`, `24,000` scalp + `1,269` brow + `464` lash, `255,673` tris, `10` draws):** `skinMs: 3.24`, `eyeMs: 0.08`, `hairMs: 3.52`, **`totalMs: 8.46 ms`**, `vramMb: 21.15 MB` (`<< 200 MB` ✓), `readyMs: 4.1 s` (`headBuildMs: 121 ms`, `hairBuildMs: 119 ms`, remainder `compileAsync`), `zoomCompiles: 0` ✓.
+  - **Ultra (`1280×720`):** `50k` = `10.92 ms` (`hairMs: 6.06`, `readyMs: 2.30 s`, `22.77 MB`); `72k` = `12.23 ms` (`hairMs: 7.97`, `readyMs: 2.33 s`, `24.11 MB`); `100k` = `14.24 ms` (`hairMs: 9.87`, `readyMs: 2.37 s`, `25.82 MB`).
+  - **Phone (`390×844`):** **`totalMs: 1.77 ms`**, `12` draws, `27,065` tris, `7.54 MB` VRAM, `skinMs: 0.0`, `eyeMs: 0.03`, `hairMs: 0.25`, `zoomCompiles: 0` ✓.
+- **Proofs:** `docs/benchmarks/j172_proof/j172_before_after.webp`, `j172_eye_closeup.webp`, `j172_hairline_closeup.webp`, `j172_tones_sheet.webp`, `j172_ultra_72k.webp`, `j172_phone.webp`.
+- **Plain statement of what still looks artificial (holding rollout until owner review):**
+  1. **Hair silhouette & crown corners:** iterative Bezier dome clamping leaves slight angular steps along the upper-outer crown silhouette, one small clump falls straight over her outer right eye, and bob tips end in a slightly flat horizontal chop.
+  2. **Hair self-shadowing:** single-pass `alphaTest` depth ribbons lack volumetric hair-on-hair / hair-on-face cast shadows and soft compute-sorted translucency, so sunlit crown hair reads a little bristly.
+  3. **Underlying procedural head shape:** even subdivided, the wide nose bridge, low recessed mouth corner, chin profile, squared neckline, and under-eye hollow come directly from `LivelyFace`/`headShape` — skin shaders and hairs alone cannot make that base geometry photographic.
+  4. **Phone hair cards:** 150 merged cards still show hard clipping near the center parting and a bright grey grazing streak.
+  5. **Budgets over target on High:** `totalMs: 8.46 ms` (target `<= 6 ms`; lowering High from `24k × 4` segs to `~18k × 3` segs would bring it under `6 ms`) and `readyMs: 4.1 s` (target `<= 2 s`; dominated by cold WebGPU `compileAsync`, while CPU head+hair build is only `240 ms`).
+- **Updated queue order** (per `NOTES.md 15:05 UTC`): `168` (done) → `172` (done, awaiting review) → **`167`** → **`173` (animals, `feat/animals`)** → **`170`** → **`171`** → **`163`**.
+
 ## 2026-12-28 — Job 168 complete: One car across `close`/`near`, zero-pinch arches, 28-corner wheels, 4 new `close` classes & Night Drive shoulder fix (`feat/vehicle-rules` @ `2be5f04e`, `feat/night-drive`)
 
 - **Fixed the circled `near` fender/nose/arch/hood faults (`src/experimental/vehicles/bodySurface.ts` & `sculptors.ts`):**
