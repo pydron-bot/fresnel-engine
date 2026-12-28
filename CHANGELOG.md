@@ -1,5 +1,42 @@
 # Changelog
 
+## 9.0.0-rc.99
+
+### Forty-four materials, light under the surface, cloth, a sound studio, and buildings that come down
+
+**New pages** (experimental)
+
+- **[Materials shelf](https://deeek.org/fresnel-engine/features/materials/index.html):** 44 finishes in eight families, from marble to rubber, with wear, dust, wetness and frost.
+- **[Light under the surface](https://deeek.org/fresnel-engine/features/subsurface/index.html):** how far light travels inside skin, wax and jade, in millimeters.
+- **[Cloth](https://deeek.org/fresnel-engine/features/cloth/index.html):** flags, washing, awnings, sails and the tarpaulin of a moving truck, in the wind. Cloth far away uses fewer points.
+- **[Sound studio](https://deeek.org/fresnel-engine/features/sound-studio/index.html):** groups, equalizer, compressors, gate, limiter, rooms and echoes, meters, and snapshots that change the whole mix softly.
+
+**Studio** (preview)
+
+- **Material shelf:** put any of the finishes on an object or on one of its parts, by mouse or by touch, and save your own.
+- **Sound desk:** mix sound effects and songs, hear before and after, and save the mix or one channel as a stereo WAV.
+- **Buildings:** seven more kinds that change their dimensions, lights that come on at dusk, and simple ones far away. Cut the supports of the walk-up or the garage, watch the floors fall, and walk over the rubble.
+
+**This site**
+
+- **[The front page](https://deeek.org/fresnel-engine/)** is about half as long on a phone: four games with one Play button each, nine features, Studio and the guides, then the other demos as a list. The milestones have [a page of their own](https://deeek.org/fresnel-engine/milestones/index.html).
+
+**Limits:** tried in a software browser only, on phone and desktop sizes. Collapse knows two kinds of building.
+
+## 9.0.0-rc.98
+
+### Curbside: no more waiting for shaders between towns, after a short rest
+
+**Curbside 0.113.0**
+
+- On a phone, the shaders of the towns nearby are prepared behind the loading screen and whenever nothing moves. City to Port Sterling and back met 23 and 41 of them on the road; after about 20 seconds on the title, the map or at a curb it is none.
+- **Limit:** somebody who drives off at once still meets 13 on the first way out. Not yet tried on an iPhone.
+
+**Engine**
+
+- Render pipelines stay when the last object drawn with them goes, up to 400, so that a place you come back to compiles nothing again. `?keepShaders=0` turns it off.
+- The same shader is written the same way in every world, so that more of them are shared.
+
 ## 9.0.0-rc.97
 
 ### Night drive: traffic to share the road with, cars that crash, a menu that folds away

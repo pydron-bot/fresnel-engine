@@ -1,3 +1,4 @@
+import { strip } from '../examples/studio/desk/document';
 import { addPass } from '../examples/studio/mission/pass';
 import { keyGate } from '../examples/studio/behavior/sample';
 import { park } from '../examples/studio/motion/sample';
@@ -197,6 +198,12 @@ it('keeps the original game project whole, then transports a HUD alongside all i
     walk = await park(edit, new Uint8Array(readFileSync('examples/public/studio-samples/park-bench.glb')).buffer);
   });
   const story = await addPass(p);
+  const song = Object.keys(p.manifest.documents).find((key) => p.manifest.documents[key].kind === 'music')!;
+  const mix = { version: 1, tracks: [strip(projectRef('music', song))] };
+  let mixId = '';
+  await p.commit('Add a mix', async (draft) => {
+    mixId = await draft.add('studio-mix', 'Radio', mix);
+  });
   const { blob } = await writeProjectArchive(p.contents());
   const other = workspaceStore(new MemoryProjectBackend());
   const saved = await other.add(await readProjectArchive(blob, { kinds: other.kinds }));
@@ -205,6 +212,7 @@ it('keeps the original game project whole, then transports a HUD alongside all i
   );
   expect(await saved.read(id)).toEqual(doc);
   expect(await saved.read(shared)).toEqual(doc);
+  expect(await saved.read(mixId)).toEqual(mix);
   expect(await saved.read(story)).toEqual(await p.read(story));
   expect(saved.manifest.entry).toBe(projectRef('studio-story', story));
   expect(await saved.read(gate.script)).toEqual(await p.read(gate.script));

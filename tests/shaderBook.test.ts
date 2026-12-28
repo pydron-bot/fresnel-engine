@@ -97,6 +97,12 @@ describe('the shader book', () => {
 });
 
 describe('RoadShaders', () => {
+  it('asks for a book only where one has been written', () => {
+    const asked: string[] = [];
+    for (const tier of ['low', 'medium', 'high', 'ultra', 'phone']) new RoadShaders({ fetch: async (url) => (asked.push(url), null), now: () => 0, later: () => {} }).open(tier);
+    expect(asked).toEqual(['shaders/phone.json']);
+  });
+
   it('goes to the towns by how many roads away they are', () => {
     expect(nearestFirst('city')).toEqual(['city', 'sterling', 'lowkey', 'palmera', 'northridge', 'northpass']);
     expect(nearestFirst('testlake')).toEqual(['testlake']);

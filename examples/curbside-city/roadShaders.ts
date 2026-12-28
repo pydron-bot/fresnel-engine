@@ -18,6 +18,8 @@ import { ShaderAhead, type ShaderBook } from '../../src/webgpu/core/shaderBook';
 import type { WorldId } from './crossing';
 import { linksOf } from './travel/links';
 
+/** The tiers a book has been written for. */
+export const BOOKS: readonly string[] = ['phone'];
 /** At once behind the loading screen, where nobody looks. */
 const TOGETHER = 6;
 /** Nobody has touched anything for this long, ms... */
@@ -60,6 +62,7 @@ export class RoadShaders {
 
   /** The page is opening: the download can begin before there is a GPU to compile with. */
   open(tier: string): void {
+    if (!BOOKS.includes(tier)) return;
     this.book ??= this.d.fetch(`shaders/${tier}.json`).catch(() => null);
   }
 
