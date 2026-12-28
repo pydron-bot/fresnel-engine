@@ -2,6 +2,21 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-28 — Job 131 complete: soft night light, real Ozark forest, dark A-pillar & rain sky (`feat/night-drive` @ `257f3aa3`)
+
+- **Fixed every Job 131 night-picture item (`docs/benchmarks/j131_proof/*.webp`, 0 console errors on WebGPU High, Phone 390×844 & WebGL 2 High):**
+  - **No knife-edge beam cutoff (`nightShader.ts`):** replaced `smoothstep(0.0, 0.5, fwd)` with soft `smoothstep(-0.6, 3.6, fwd)` main ramp + wide under-bumper/peripheral spill (`smoothstep(-5.8, 1.8, fwd)`) + forward road-bounce fill lifting the nose, bridge parapet walls, guardrails, verge grass & lower branches. Verified unobstructed on the Exit `247` bridge (`j131_bridge_chase.webp`: zero straight black line across parapet walls or asphalt, crisp green/white `EXIT 247` sign).
+  - **Real Ozark forest (`roadsideInstancer.ts`):** replaced icosahedron balls-on-sticks with Fresnel Engine's own `buildHyperSpeciesGeometry` + `buildHyperTextureLibrary(128, 256)` (**oak, hickory/maple v1, shortleaf pine/spruce v0, eastern red cedar/spruce v1**) + `buildShrubGeometry()` + `buildTallGrassGeometry()` + layered alpha-cutout Ozark forest-wall silhouette cards (`±46–66 m`), all shaded by the same `evalLights` `cd/m2` shader (1 shared tree material/pipeline).
+  - **Red pool behind car cut to ~1/3:** `tlx` lowered `3.2 → 0.95` with tighter decay `-0.32 → -0.58` and `rearGlow` `0.65 → 0.22` (`2.6 m`).
+  - **No stars while raining & mist:** `starPoints.visible = !rainOn`; `moonLx` drops `0.09 → 0.045`; `fogT` scales `1.35 → 2.8` with wetness (`j131_eye_rain.webp`).
+  - **Dark left A-pillar:** `paintMat` switched to `THREE.FrontSide` at night, interior A-pillar trim linings added with `makeCabinMaterial` (`0.032` ambient floor), `envMapIntensity` lowered (`0.24`), and `HemisphereLight`/`moonKey` lowered (`0.14`/`0.16`) so the pillar stays dark until passing lamps sweep over it (`j131_eye_high.webp`).
+- **Measured on Quadro P1000 (`0` errors):** High WebGPU `150–153` draws, `248,678–265,372` tris, `max 1.20–1.40 ms` commit; Phone `390×844` **`160` draws** (`≤ 165`), **`142,079` tris** (`≤ 310k`), `max 0.80 ms`; WebGL 2 High `200` draws, `274,858` tris, `max 1.60 ms`.
+- **Three honest differences vs real night dash-camera footage:**
+  1. No volumetric headlamp haze shafts or lens bloom halos around distant oncoming LEDs, exit poles, or trooper light bars (flat white exit-pole ovals in `j131_bridge_chase.webp`).
+  2. Sky above the treeline drops nearly to pure black outside stars instead of lifting into faint cool noisy slate-blue with soft glare tails on signs/LEDs.
+  3. Distant ridge forest still reads thinner/flatter than deep multi-row Ozark woods, and the `s = 76,200` crest shows terrain encroaching into the lane (queued to fix in Job 135).
+- **Next:** **Job 132** — parametric plain-array generators for `pickup`, `semi` + 53 ft trailer, and `motorcycle` + rider.
+
 ## 2026-12-28 — Job 128b addendum: parametric sedan body returning plain typed arrays (`feat/night-drive`)
 
 - **Refactored `examples/night-drive/vehicles/headstart/{geo,sedanBody,sedanDetails}.ts` into a pure parametric function returning plain arrays (`Float32Array`, `Uint32Array`) with ZERO Three.js/DOM imports** (ready for Studio's future vehicle designer — no designer UI or extra body kinds added yet; `pickup`/`semi`/`motorcycle` will adopt this pattern in Milestone 2):
