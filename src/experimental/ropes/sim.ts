@@ -500,7 +500,7 @@ export class RopeSim {
             p[k] -= sx * hold;
             p[k + 2] -= sz * hold;
           }
-          p[k + 1] = Math.max(p[k + 1], floor);
+          if (floor > p[k + 1]) p[k + 1] = floor;
         }
         for (let c = 0; c < 3; c++) v[k + c] = (p[k + c] - q[k + c]) / h;
         // The ground gives no speed: it goes on no faster than it came.

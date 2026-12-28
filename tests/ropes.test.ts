@@ -86,6 +86,13 @@ describe('ground with edges', () => {
     }
   });
 
+  it('falls on where a map ends and there is no ground', () => {
+    const sim = flat({ ground: (x) => (x > 2 ? NaN : 0) }), id = sim.add({ from: at(0, 1), to: at(4, 1), length: 6 });
+    run(sim, 3);
+    expect(sim.now.every(Number.isFinite)).toBe(true);
+    expect(Math.min(...spots(sim, id).map((p) => p.y))).toBeLessThan(-0.3);
+  });
+
   it('gives it no speed when the ground comes up under it', () => {
     let high = 0;
     const sim = flat({ ground: () => high }), id = sim.add({ from: at(0, 1), to: at(4, 1), length: 6 });
