@@ -1,5 +1,20 @@
 # Studio work log
 
+## Job 60 · first step for review · feat/rooms at 338acf9b
+
+Open `room-study/index.html?seed=17` in the examples build. Switch buildings, roll a plan, or walk in. Drag to look. The arrows or WASD move and turn. Shaded spaces in front of the boxes are kept clear.
+
+| Seed 17 | Desktop plan | Desktop at 1.58 m | Phone plan | Phone at 1.58 m |
+| --- | --- | --- | --- | --- |
+| Diner | [Above](rooms/desktop-diner-plan.png) | [Inside](rooms/desktop-diner-walk.png) | [Above](rooms/phone-diner-plan.png) | [Inside](rooms/phone-diner-walk.png) |
+| Motel | [Above](rooms/desktop-motel-plan.png) | [Inside](rooms/desktop-motel-walk.png) | [Above](rooms/phone-motel-plan.png) | [Inside](rooms/phone-motel-walk.png) |
+
+Five room tests passed. The independent 10 cm grid walk from the street with an 80 cm footprint reaches every room, door and furniture approach across 200 seeds of each building. Also checked the small and large limits. The first run caught a blocked toilet entrance and tight bedside access. The browser walk passed twice on desktop and emulated touch, including a final fix to the floor texture when changing buildings. No hardware measurements. Full branch checks follow.
+
+For Job 166 I used the names and sizes in `feat/furnishings` at 96749f32. The list in `src/experimental/buildings/rooms.ts` gives width, depth, height, wall side and clear space, in metres. +Z is the model front. The booth includes both benches and its table, with the aisle at the side. Allow space behind the stools. The TV volume sits on a low stand. Sink, stove and toilet are reserved boxes. No models integrated, no changes to Night Drive.
+
+Suggested changelog — Walk through a diner and a motel room and see how each layout leaves room to move.
+
 ## Job 55 · feat/studio-vehicles at c4bed3cd · verification continues
 
 Open a project, **Edit in Studio → New → Vehicle designer**. Six starter pictures and all 18 kinds. Drag the nose, roof and wheel. Check a size to lock it before rolling. Change proportions, lamps, paint, trim and dust. Hide the handles, switch detail and try a slalom. Save to project assets or transfer an editable GLB. **Edit vehicle** reopens it.
