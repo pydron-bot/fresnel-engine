@@ -2,6 +2,23 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-28 — Job 179 complete: 4 refined + all 8 new effects, 12 film strips (`feat/effects-system`)
+
+**`format.ts` is UNCHANGED (`fresnel-effect` v1 untouched; Studio Job 62 stays 100% compatible).** All 12 effects are authored strictly using the public format (`src/experimental/effects/{presets,presetsMore}.ts`).
+
+- **Refined 4 starter effects (`presets.ts` + `gpuRunner.ts`):**
+  - **`campfire`:** replaced 96 stacked additive ovals + giant `1.2 m` core glow (which saturated into a white ball hiding logs) with **28 slender flickering flame tongues** (`normal` blend, eroded wavy tips leaving dark gaps between tongues, charred logs & stones clearly visible), subtle `0.46 m` ember shimmer, crisp rising sparks, and **thin wispy wood smoke** (`opacity: 0.14` peak).
+  - **`waterfall_mist`:** replaced skinny flying drop strokes with a **wide turbulent falling water sheet** (`orientation: 'velocity'`, `smoke` noise erosion, `velocityStretch: 1.4`) breaking halfway down into frothy lower spray drops + rolling pool mist.
+  - **`fireworks`:** removed the giant foggy `flash_halo` (`3.8 m` glow); upgraded `mSpark` into a **slender tapered comet streak** with golden willow & cyan inner trails falling and fading cleanly against black sky (**zero glowing fog**).
+  - **`portal`:** fixed **two** `gpuRunner.ts` flat-orientation bugs: (1) inverted `pRef` cross-product `NaN` when `direction = [0, 0, 1]` (which had also wiped out `drone_word`), and (2) `smoothstep(1.5, 2.5, 2.0) === 0.5` mixing `flat` rings halfway with camera-facing orientation. Flat rings now align strictly perpendicular to `direction` (`|pRef · pN| < 0.9` everywhere), locking `portal` **dead flush** inside its vertical stone torus arch and `healing_spell` **100% flat** on the ground from every angle!
+- **All 8 remaining effects from `production-plan.md` (`presetsMore.ts`):**
+  - `grinder_sparks` (directional incandescent fan with floor bounce), `fireflies` (chartreuse-amber blinking motes), `sunbeam_dust` (diagonal golden light shaft + floating specks), `falling_leaves` (new rounded ovate `mLeaf` SDF tumbling on crosswind), `confetti` (warm/cool multi-color upward bursts), `grate_steam` (wispy street steam off a slotted iron grate), `healing_spell` (flat concentric emerald-gold ground rune rings + spiraling stars), and `drone_word` (270 LED drones spelling **`SKY`** using public `path` emitters — added `shape.kind === 'path'` to `gpuRunner.ts`).
+- **Verified (`TOTAL_ERRS: 0`):**
+  - `tsc --noEmit` `0` errors; `tests/effectsSystem.test.ts` **`4/4` pass** (all 12 presets JSON-round-trip, Phone & High budget compliant, deterministic, NaN-free across 120 steps, `format.ts` & `cpuRunner.ts` zero Three.js/DOM imports).
+  - Vite build `5.31 s`. Real Quadro P1000 WebGPU: all 12 effects rendered in **6-moment film strips** (`72` frames, `0` errors); Phone grid (`390×844`): `542` particles across all 4 starter effects simultaneously (`29` total draws incl. props, `12` effect draws).
+- **Proofs (`docs/benchmarks/j179_proof/` on `feat/effects-system`):** `j179_strip_starters.webp` (`campfire`, `waterfall_mist`, `fireworks`, `portal`), `j179_strip_world.webp` (`grinder_sparks`, `fireflies`, `sunbeam_dust`, `falling_leaves`), `j179_strip_more.webp` (`confetti`, `grate_steam`, `healing_spell`, `drone_word` `"SKY"`).
+- **Queue status (`2026-12-28 17:00 UTC`):** `176` (done) → `177` (done) → `178` (done) → `179` (done) → **`180` (`feat/animals`, step 2: smooth skin, real-proportion dogs, coat, horse, cow, cat, 3-deer roadside trial, NEXT!)**.
+
 ## 2026-12-28 — Job 178 complete: Hair, brows, and plain shirt for MHR head (`feat/face-close`)
 
 Built natural low-exit-angle hair, feathered hairline & parting, hair self-shadowing + forehead shadow penumbra, half-thickness eyebrows with clear glabella gap, 3 styles (`long`, `tied`, `short`), and a knitted crew-neck shirt covering the cut-off MHR shoulders across **2 women + 1 man × 2 skin tones** (`light`, `dark`).
