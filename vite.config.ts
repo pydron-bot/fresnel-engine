@@ -1,6 +1,6 @@
 import { tetherArenas } from './scripts/tether-arenas.ts';
 import { tetherRoomVersion } from './scripts/tether-room-version.ts';
-import { resolve } from 'node:path';
+import { dirname, relative, resolve } from 'node:path';
 import { readFileSync } from 'node:fs';
 import { defineConfig } from 'vite';
 import { townPlayer } from './scripts/town-player.mjs';
@@ -14,14 +14,14 @@ export default defineConfig({
   root: 'examples',
   base: './',
   plugins: [docsDev(), townPlayer(), tetherArenas(resolve(__dirname, 'examples/tethered')), {
-    // Home lists every editor's projects. In dev, following their re-exports
-    // individually can exhaust Chromium's network queue on a return visit.
-    // Bundle just this entry from source. Keep packages under Vite's resolver.
-    name: 'studio-home-dev',
+    // Studio visits three entries for each new project. Resolving the full engine
+    // one module at a time can exhaust Chromium's request queue on return.
+    // Bundle their static code from source. Vite still loads the tools on demand.
+    name: 'studio-entries-dev',
     apply: 'serve',
     enforce: 'pre',
     async load(id) {
-      if (id !== resolve(__dirname, 'examples/studio/home.ts')) return;
+      if (!['home', 'project/page', 'shell/main'].some(entry => id === resolve(__dirname, 'examples/studio', entry + '.ts'))) return;
       const { build } = await import('esbuild');
       const result = await build({
         absWorkingDir: __dirname,
@@ -30,6 +30,16 @@ export default defineConfig({
         target: 'es2022',
         format: 'esm',
         packages: 'external',
+        plugins: [{
+          name: 'defer-to-vite',
+          setup(builder) {
+            builder.onResolve({ filter: /^\./ }, args => {
+              if (args.kind !== 'dynamic-import' && !/\.css$/.test(args.path)) return;
+              const file = resolve(args.resolveDir, args.path);
+              return { path: './' + relative(dirname(id), file).split('\\').join('/'), external: true };
+            });
+          },
+        }],
         bundle: true,
         write: false,
         metafile: true,
