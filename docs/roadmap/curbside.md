@@ -344,6 +344,7 @@ Run from the engine root with Node 24. The browser checks use an isolated Chromi
 npx vitest run tests/curbsideCampaign.test.ts tests/curbsideMissionPoints.test.ts tests/pursuitClearance.test.ts
 npm run build:demo
 npm run test:curbside:campaign
+npm run test:curbside:race
 BACKEND=webgl npm run test:curbside:campaign
 ```
 
