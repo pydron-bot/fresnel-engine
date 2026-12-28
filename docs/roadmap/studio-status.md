@@ -1,5 +1,22 @@
 # Studio work log
 
+## Together 3 · production views · feat/together-3 at 84567fc6
+
+Typecheck, API, docs sync, codemod map, Learn build, library, package, Studio, site, documentation and learning checks passed. Ran 1,640 typed examples for 2,858 supported entries. The 98-page guide passed. The new catalog smoke opened both cards after searching for **diner**. All five production browser scripts passed, including both original links, the 3D town, the earlier plans and Campfire in Play. The unit shards and 30 Studio scripts are running.
+
+| Page | Desktop | Touch |
+| --- | --- | --- |
+| Features | [Catalog](together-3/desktop-catalog.png) | [Catalog](together-3/phone-catalog.png) |
+| `features/rooms/index.html` | [Diner](together-3/desktop-diner-windows.png) | [Booths](together-3/phone-diner-windows.png) |
+| `features/towns/index.html` | [Main Street](together-3/desktop-17-main.png) | [Diner](together-3/phone-17-main.png) |
+| Studio | [Campfire](together-3/desktop-campfire.png) | [Campfire](together-3/phone-campfire.png) |
+
+Suggested changelog
+
+- Walk around a furnished diner or motel room and roll a new floor plan.
+- See a town grow from a highway ramp on measured hills, from above and from the street.
+- In Studio, shape the color and size of a campfire, attach it to an object and try it in Play.
+
 ## Together 3 · merged on rc.101 · feat/together-3 at 31e76bea
 
 All 30 Studio scripts passed again on the final rooms and town branches, including the saved project and first-hour checks. I reviewed both sets of pictures. Starting from 7143ffe8, 1b1953e5 adds rooms, 79f25bd1 adds towns and 9ae311c7 adds the effects designer. Kept both the vehicle and room entries in the Vite conflict. No changes to the ten close vehicle bodies or their test. The town's 9291a8d3 is the same dev-only Vite change as rooms.
