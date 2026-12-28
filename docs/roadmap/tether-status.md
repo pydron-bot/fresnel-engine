@@ -2,6 +2,21 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-28 — Job 167 complete: Root-cause tree fix (`feat/storm` @ `faffe671`, `feat/night-drive` @ `facfe94d`, applied in `feat/film-camera` ready for Job 170)
+
+- **Root causes found (why Jobs 160, 163, and 164 showed coarse flat dark slabs):**
+  1. **`foliage[sp]` vs `foliageAtlas` UV mismatch:** `buildHyperSpeciesGeometry` remaps leaf-card UVs into quadrants of the shared 2×2 `texLib.foliageAtlas` (`oak=(0,0)`, `birch=(1,0)`, `spruce=(0,1)`, `maple=(1,1)`). Both `storm` (`163`) and `evening-street` (`164`) hand-rolled their own shader binding `texLib.foliage[sp].albedo` (a single `[0..1]` texture!), causing every leaf card to sample a tiny magnified solid interior patch with zero cutout, zero normal relief, and zero backlit SSS!
+  2. **Missing canonical helper & hardcoded `lod[1]`/`lod[2]`:** `hyperTrees.ts` had no exported standalone material helper matching `buildHyperForest`, so scenes bypassed `Discard` cutout, bent-lobe normals, lifted underside AO, and backlit chlorophyll transmission while hardcoding `lod[1]`/`lod[2]` close up.
+  3. **Sparse horizontal `spruce` (pine) whorls:** `spruce` `lod[1]` had only 8 horizontal whorls with zero vertical drooping skirt boughs, making pines read as bare horizontal shelves (`---|---`) across `160`, `163`, and `164`.
+- **Mended at the source (`src/webgpu/foliage/hyperTrees.ts`, `hyperTextures.ts`):**
+  - Exported **`createHyperTreeMaterial(species, texLib, opts)`**, which always binds `texLib.foliageAtlas.{albedo, normal, data}`, performs crisp `Discard` cutout, applies normal-mapped bark/vein relief, lifts underside AO (`aoFloor: 0.48`), and adds directional backlit chlorophyll transmission + underside bounce so canopies never crush black underneath.
+  - Added JSDoc warning on `HyperTextureLibrary.foliage` clarifying `foliageAtlas` must be bound with `buildHyperSpeciesGeometry`.
+  - Upgraded `spruce` whorls & angled drooping skirt boughs (`LOD0`: `15` whorls + skirts, `1,152` tris; `LOD1`: `11` whorls + skirts, `350` tris; `LOD2`: `9` whorls, fuller distant silhouette while staying monotonic `LOD0 > LOD1 > LOD2`).
+  - **`feat/night-drive` (`facfe94d`):** applied `hyperTrees.ts` fix, lifted tree underside AO (`0.30 → 0.56`) & leaf transmission, and deepened `ozark-shrubs` moonlight green (`tint: [0.34, 0.68, 0.24]`) so bushes read deep lush night-green instead of pale grey.
+- **Verified (`tests/hyperFoliage.test.ts` `11/11` pass, WebGPU `0` console errors):**
+  - Proofs: `docs/benchmarks/j167_proof/j167_before_after.webp` (Maple, Oak, Pine before vs after), `j167_matrix_noon.webp` (5 m `LOD0`, 20 m `LOD1`, 80 m `LOD2`, noon), `j167_matrix_dusk.webp` (backlit amber dusk).
+  - *Next:* **Job 173 (`feat/animals`)**, then **170** (evening street relight using `createHyperTreeMaterial`), **171** (30 furnishings), **163** (storm revisit with farmhouse + barn + fixed trees).
+
 ## 2026-12-28 — Job 172 complete (awaiting owner review): Close-up face trial (`feat/face-close` @ `02537b4b`)
 
 - **Trial scope:** One `feminine` woman from `origin/feat/clothes` (`434aae8d`, `LOOKS[1]`), head and shoulders, **Before vs After** in the exact same studio light (`examples/features/face-close/`), implemented strictly with Three.js r186 + TSL (`src/experimental/faceClose/`).
