@@ -24,7 +24,7 @@ export function handles<R extends Form>(
     active = !active;
     toggle.setAttribute('aria-pressed', String(active));
   };
-  const axes: Axis[] = ['factory', 'fuel'].includes(read().kind ?? '') ? ['width', 'depth'] : ['width', 'depth', 'floors'];
+  const axes: Axis[] = ['factory', 'fuel', 'diner'].includes(read().kind ?? '') ? ['width', 'depth'] : ['width', 'depth', 'floors'];
   const projections = new Map<Axis, ReturnType<typeof projectAxis>>();
   const readout = document.createElement('output');
   readout.className = 'dimensions';

@@ -96,6 +96,7 @@ export function landmark(input: Design) {
     const { width: w, depth: d, floors, storey, bays } = p.recipe;
     envelope(m, p, { x: 0, z: 0, w, d, h: storey * floors, bays, finish: 'landmark' });
     if (p.recipe.kind === 'fuel') station(m, p);
+    else if (p.recipe.kind === 'diner') diner(m, p);
     else gallery(m, p);
   });
 }
@@ -123,7 +124,7 @@ export function landmarkFront(c: CanvasRenderingContext2D, p: Parcel, wall: Wall
     return;
   }
   const commercial = r.kind === 'fuel';
-  const base = commercial ? 0xcad3d3 : ivory;
+  const base = r.kind === 'diner' ? 0xd9e4e5 : commercial ? 0xcad3d3 : ivory;
   rect(base, 0, 0, w, h);
   for (let y = 0; y < h; y += 0.23) rect(tone(base, 0.84), 0, y, w, 0.016);
   for (let i = 0; i < w * 6; i++) {
@@ -144,7 +145,12 @@ export function landmarkFront(c: CanvasRenderingContext2D, p: Parcel, wall: Wall
       rect(steel, x - 0.08, t - 0.08, a + 0.16, b + 0.16);
       rect(dark ? (rand > 0.38 ? 0xffcd80 : 0x213043) : 0x5387a4, x, t, a, b);
       rect(dark ? (rand > 0.38 ? 0xd48247 : steel) : 0x30415a, x, t + b * 0.51, a, b * 0.49);
-      if (commercial) {
+      if (r.kind === 'diner') {
+        rect(trim, x + 0.05, t + b * 0.72, a - 0.1, b * 0.28);
+        rect(ivory, x + 0.12, t + b * 0.73, a - 0.24, 0.04);
+        rect(steel, x + a * 0.5, t, 0.03, 0.34);
+        rect(0xffca72, x + a * 0.5 - 0.15, t + 0.32, 0.33, 0.15);
+      } else if (commercial) {
         for (let k = 1; k < 4; k++) {
           rect(zinc, x, t + (b * k) / 4, a, 0.045);
           for (let i = 0; i < 6; i++)
@@ -203,4 +209,62 @@ function station(m: Parts, p: Parcel) {
         );
     }
   }
+}
+
+function diner(m: Parts, p: Parcel) {
+  const r = p.recipe,
+    { width: w, depth: d, storey: h } = r,
+    z = d / 2;
+  const [stripe, neon] = schemes[r.palette];
+  const door = ((Math.floor(r.bays / 2) + 0.5) * w) / r.bays - w / 2;
+  m.block(stripe, 0, h + 0.08, 0, w + 0.95, 0.42, d + 0.95);
+  m.block(ivory, 0, h + 0.31, 0, w + 1, 0.12, d + 1);
+  m.block(neon, 0, h + 0.03, 0, w + 1.04, 0.09, d + 1.04);
+  // Barrel roof with raised standing seams, inset into a polished rim.
+  const sections = [16, 8, 4][m.level],
+    arc = (i: number, x: number): [number, number, number] => [
+      x,
+      h + 0.37 + Math.sin((i * Math.PI) / sections) * 1.24,
+      (d / 2 - 0.22) * Math.cos((i * Math.PI) / sections),
+    ];
+  for (let k = 0; k < sections; k++) {
+    const l = -w / 2 + 0.25,
+      b = -l;
+    m.face(tone(0xacbec5, 1 - 0.23 * Math.cos((k * Math.PI) / sections)), [
+      arc(k, l),
+      arc(k, b),
+      arc(k + 1, b),
+      arc(k + 1, l),
+    ]);
+    for (const x of [l, b]) m.face(stripe, [arc(k, x), arc(k + 1, x), [x, h + 0.37, 0]]);
+    if (!m.level)
+      for (let i = 1; i < w / 2; i++) {
+        const x = -w / 2 + i * 2;
+        if (x > b - 0.1) break;
+        const edge = (j: number, dx: number): [number, number, number] => {
+          const [a, y, z] = arc(j, x + dx);
+          return [a, y + 0.017, z];
+        };
+        m.face(steel, [edge(k, 0), edge(k, 0.038), edge(k + 1, 0.038), edge(k + 1, 0)]);
+      }
+  }
+  sign(m, p, door, h + 0.97, z + 0.29, 5.4, 1.34);
+  m.block(neon, door, 2.68, z + r.awning / 2, 3.05, 0.19, r.awning);
+  if (m.level === 2) return;
+  for (const side of [-1, 1]) {
+    const x = door + side * 1.32;
+    m.block(zinc, x, 1.33, z + r.awning - 0.09, 0.095, 2.66, 0.095);
+    m.block(stripe, x, 0.49, z + r.awning - 0.09, 0.2, 0.98, 0.2);
+    for (let i = 0; i < 5; i++)
+      m.block(i === 4 ? stripe : zinc, side * (w / 2 + 0.035), 0.31 + i * 0.09, 0, 0.095, 0.055, d + 0.1);
+  }
+  for (const [l, b] of [
+    [-w / 2, door - 0.78],
+    [door + 0.78, w / 2],
+  ])
+    for (let i = 0; i < 5; i++)
+      m.block(i === 4 ? stripe : zinc, (l + b) / 2, 0.31 + i * 0.09, z + 0.04, b - l, 0.055, 0.095);
+  for (const side of [-1, 1])
+    for (let i = 0; i < 3; i++)
+      m.block(neon, door + side * (2.8 + i * 0.28), h + 0.71, z + 0.27, 0.14, 1.43 - i * 0.31, 0.26);
 }

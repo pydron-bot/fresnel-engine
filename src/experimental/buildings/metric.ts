@@ -22,6 +22,7 @@ const sizes: Record<Style, readonly [number, number, number, number, number]> = 
   factory: [30, 84, 20, 54, 5],
   motel: [13, 54, 7, 19, 4.1],
   fuel: [10, 38, 6, 22, 2.65],
+  diner: [9, 32, 6, 16, 2.45],
   garage: [34, 72, 36, 64, 4.5],
 };
 export function metricLimits(style: Style) {
@@ -74,6 +75,7 @@ export function paneWidth(r: Design, ground: boolean, shed = false) {
   switch (r.kind) {
     case 'motel': return 1.62;
     case 'fuel': return 2.12;
+    case 'diner': return 1.96;
     case 'brick':
       return 1.36;
     case 'apartments':
