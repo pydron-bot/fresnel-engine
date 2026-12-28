@@ -24,6 +24,8 @@ Your pictures of Jobs 125 to 128 are looked at. **Keep:** the streaming, the roa
 
 Lay each picture next to the head start's and next to what a good 2020s driving game shows, and say yourself what still falls short. Push the pictures as soon as they hold; the owner is waiting for them. Then the rest of Job 128 as planned, then stop for the review of milestone 1.
 
+**One request for how you write it.** The owner wants a vehicle designer in Studio later, like the ones for trees and buildings. So write each body as a function of numbers (wheelbase, length, height, roof line, nose, tail, wheels, lamps) that returns plain arrays, not as one finished shape. No designer and no extra kinds now.
+
 **Two short ones, whenever the card is free (fit them in while something builds):**
 
 **Job 129, fire once more, read only.** `origin/wip/rev-fire` **e1dd1d33** (two commits after the one you timed). The same ten cases as Job 124. A car burning close by must settle well under the ceiling now. Say plainly: is the near fire's cost on Ultra acceptable or not, and is the smoke of a near blast still dark enough three seconds in (one picture).
