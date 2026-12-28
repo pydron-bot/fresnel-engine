@@ -1126,6 +1126,31 @@ meadow.update(pipeline.renderer, camera, time, sky.sunDir, sunColor, skyColor, c
     docs: [{ label: 'How it is made, and what was measured', href: GH + 'docs/benchmarks/j118_closed_meadow.md' }],
     keywords: ['grass', 'meadow', 'blades', 'wind', 'tracks', 'evening', 'flowers', 'seed heads', 'compute', 'indirect'],
   },
+  {
+    slug: 'strand-hair',
+    title: 'Real strand hair',
+    summary: '128 simulated guide strands lead 1,600 fine strands (or 240 phone ribbons / 64 far locks) draped over Meta’s measured body with wind, wet clumping, and Marschner hair shine.',
+    area: 'Physics & Characters',
+    layer: 'experimental',
+    icon: '💇',
+    tint: 'linear-gradient(135deg,#3d251e,#8c5230)',
+    about: [
+      'Grows roots directly out of the measured cranial scalp (`feat/dms-body`) and collides every strand against the head ellipsoid, neck, chest, and shoulders.',
+      'Combines pure TypeScript Position-Based Verlet guide simulation (gravity, head turn/nod inertia, gusty wind, wetness clumping) with the engine’s Kajiya-Kay + Marschner <code>FurLightingModel</code> for shifted white root highlights, hair-colored sheen, and backlit rim glow.',
+      'Switches live between <b>Strands</b> (1,600 tapered ribbons), <b>Ribbons</b> (240 phone-budget cards), and <b>Locks</b> (64 far-distance solid locks).',
+    ],
+    cost: [
+      ['Simulated guides', '128 strands × 8 segments (Verlet PBD, 3 passes)'],
+      ['Strands LOD (High/Ultra)', '1,600 strands (~19,200 tris)'],
+      ['Ribbons LOD (Phone max)', '240 ribbons (~2,400 tris)'],
+      ['Locks LOD (Far)', '64 locks (~512 tris)'],
+    ],
+    snippet: `import { StrandHairSim, StrandHairMesh } from 'fresnel-engine/experimental';
+
+const sim = new StrandHairSim(scalpRoots, { cut: 'long', guideCount: 128, segments: 8 });
+const hair = new StrandHairMesh(sim, 'strands', 'auburn');`,
+    keywords: ['hair', 'strands', 'marschner', 'fur', 'physics', 'wet', 'wind', 'measured body'],
+  },
 ];
 
 export function featureBySlug(slug: string): FeatureInfo {
