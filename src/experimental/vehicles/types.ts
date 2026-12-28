@@ -25,7 +25,36 @@ export type VehicleKind =
   | 'motorcycle';
 
 export type VehicleLook = 'realistic' | 'curbside';
-export type VehicleLod = 'near' | 'far';
+export type VehicleLod = 'close' | 'near' | 'far';
+
+/** Separate physical material roles emitted by the `'close'` bicubic B-spline vehicle builder (Job 165). */
+export type CloseMaterialRole =
+  | 'paint'
+  | 'secondary'
+  | 'trim'
+  | 'black'
+  | 'dark'
+  | 'under'
+  | 'satin'
+  | 'chrome'
+  | 'rubber'
+  | 'tire'
+  | 'alloy'
+  | 'alloydark'
+  | 'disc'
+  | 'caliper'
+  | 'glass'
+  | 'glassdark'
+  | 'lens'
+  | 'lensred'
+  | 'led'
+  | 'lowbeam'
+  | 'tail'
+  | 'amber'
+  | 'reflector'
+  | 'mirror'
+  | 'plate'
+  | 'interior';
 
 /** Parametric measurements (metres) that drive body loft, wheel arches, doors, cabin, lamps, and physics. */
 export interface VehicleMeasures {
@@ -140,6 +169,8 @@ export interface GeneratedVehicle {
   glass: VehicleMeshArrays;
   /** Combined single-buffer mesh (`body` + dark tinted `glass`) for 1-draw distant traffic. */
   combined: VehicleMeshArrays;
+  /** Optional per-material meshes emitted only on `'close'` LOD so viewers can apply clearcoat, trim & glass shaders directly. */
+  closeParts?: Partial<Record<CloseMaterialRole, VehicleMeshArrays>>;
   lamps: VehicleLampSpec;
   metadata: VehicleMetadata;
 }

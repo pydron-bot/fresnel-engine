@@ -11,6 +11,7 @@ import {
   type GeomData, type Pt2, type V3,
 } from './geometry';
 import { addHairlineSeam, addLicensePlate, buildContinuousPassengerVehicle, buildContinuousPickupTruck } from './bodySurface';
+import { buildCloseVehicle } from './closeSpline/closeVehicles';
 import { clampVehicleMeasures, getPreset, hexToLinear, stylizeCurbsideHex } from './presets';
 import type {
   GeneratedVehicle, VehicleAxleMeta, VehicleDoorMeta, VehicleKind, VehicleLampSpec,
@@ -145,7 +146,7 @@ function addWheel(
   B: MeshCollector, x: number, y: number, r: number, w: number,
   near: boolean, heavy: boolean, spokeCount: number, rimHex: number, tireHex: number, caliperHex: number,
 ): void {
-  const n = near ? (heavy ? 14 : 16) : 8;
+  const n = near ? 28 : 10;
   const hw = w * 0.5;
   const rr = r * (heavy ? 0.56 : 0.64);
   const prof: Pt2[] = ((near
@@ -494,6 +495,24 @@ export function buildVehicle(
   const near = lod === 'near';
   const preset = getPreset(kind);
   const m = clampVehicleMeasures(kind, partialMeasures, look);
+  // Job 165 & 168: showroom bicubic B-spline close LOD (7 classes) AND close-derived `near` LOD for
+  // sedan, coupe, crossover, suv & pickup so `near` IS the exact same car (zero dent, zero swap pop!).
+  const isClose7 =
+    kind === 'sedan' || kind === 'coupe' || kind === 'crossover' || kind === 'suv' || kind === 'pickup' ||
+    kind === 'delivery_van' || kind === 'day_cab';
+  const deriveNearFromClose =
+    lod === 'near' && (kind === 'sedan' || kind === 'coupe' || kind === 'crossover' || kind === 'suv' || kind === 'pickup');
+  if ((lod === 'close' && isClose7) || deriveNearFromClose) {
+    const closeBuilt = buildCloseVehicle(kind as 'sedan' | 'coupe' | 'crossover' | 'suv' | 'pickup' | 'delivery_van' | 'day_cab', m, look, lod === 'close' ? 'close' : 'near');
+    return {
+      kind,
+      look,
+      lod,
+      seed: m.seed,
+      measures: m,
+      ...closeBuilt,
+    };
+  }
   const rng = seededRng(m.seed ^ 0x51a7b);
 
   const paintHex = look === 'curbside' ? stylizeCurbsideHex(m.paintHex) : m.paintHex;

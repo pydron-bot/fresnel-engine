@@ -606,7 +606,7 @@ export function buildContinuousPassengerVehicle(
   const xMax = L * 0.5;
   const axF = xMax - L * sil.frontOverhangFrac;
   const axR = axF - wb;
-  const archR = wheelR + Math.min(0.044, Math.max(0.026, wheelR * 0.105));
+  const archR = wheelR + Math.min(0.032, Math.max(0.020, wheelR * 0.075));
 
   const baseHoodU = 1 - sil.uWindshieldBase;
   const hoodDelta = clamp((cfg.hoodRatio - baseHoodU) * 0.55, -0.05, 0.05);
@@ -629,8 +629,9 @@ export function buildContinuousPassengerVehicle(
       if (az > z) { z = az; inArch = true; }
     }
     const u = (x - xMin) / L;
-    if (u < 0.035) z = Math.max(z, gc + sm(0.035, 0, u) * 0.06);
-    if (u > 0.965) z = Math.max(z, gc + sm(0.965, 1, u) * 0.035);
+    // Sweep front & rear bumper lower valances smoothly UP like a sculpted modern car — ZERO hanging brick nose!
+    if (u < 0.13) z = Math.max(z, gc + Math.pow(sm(0.13, 0, u), 1.32) * (H * 0.105));
+    if (u > 0.86) z = Math.max(z, gc + Math.pow(sm(0.86, 1, u), 1.32) * (H * 0.115));
     return { z, inArch };
   };
 
@@ -665,7 +666,7 @@ export function buildContinuousPassengerVehicle(
     0.50, sil.uRoofFront, 0.65, wsBaseU, uDoorF,
     0.80, 0.89, 0.94, 0.975, 0.992, 1.00,
   ]);
-  const archSegs = near ? 10 : 6;
+  const archSegs = near ? 16 : 8;
   const maxTheta = Math.asin(clamp((gc - wheelR) / archR, -0.95, 0.0));
   for (const ax of [axR, axF]) {
     uSet.add(Number(clamp((ax - archSpanAtGc - 0.016 - xMin) / L, 0.02, 0.98).toFixed(4)));
@@ -683,28 +684,59 @@ export function buildContinuousPassengerVehicle(
   }
   if (us[us.length - 1] < 1) us.push(1);
 
-  // Lower body continuous side surface (`6` rows for silky curved sheet metal & crisp shoulder line!)
+  // Lower body continuous side surface sampled at FIXED global height fraction `fZ` so wheel arches
+  // NEVER pinch or dent the fender sheet metal above the tire!
   const bodyRows: V3[][] = [];
   const lowerMeta: { u: number; x: number; zBot: number; zBelt: number; hw: number; inArch: boolean }[] = [];
   const belly = 1.0 + (1 - sil.shoulderSharpness * 0.25) * 0.028;
+  const sideWidthAtFrac = (pw: number, fZ: number): number => {
+    // Smooth tumbled-in lower rocker (0.925), full fender belly (1.0+belly), crisp upper shoulder (0.915)
+    if (fZ < 0.20) return pw * lerp(0.925, 0.985, sm(0, 0.20, fZ));
+    if (fZ < 0.45) return pw * lerp(0.985, belly * 0.992, sm(0.20, 0.45, fZ));
+    if (fZ < 0.72) return pw * lerp(belly * 0.992, belly, sm(0.45, 0.72, fZ));
+    if (fZ < 0.90) return pw * lerp(belly, 0.976, sm(0.72, 0.90, fZ));
+    return pw * lerp(0.976, 0.915, sm(0.90, 1.0, fZ));
+  };
   for (const u of us) {
     const x = xMin + u * L;
     const { z: zBot, inArch } = evalZBot(x);
     const zBelt = Math.max(zBot + 0.06, evalZBelt(u));
     const pw = evalPlanHalfWidth(u, hw, sil);
     lowerMeta.push({ u, x, zBot, zBelt, hw: pw, inArch });
-    const tuck = inArch ? 0.985 : 0.930;
-    bodyRows.push([
-      [x, pw * tuck, zBot],
-      [x, pw * 0.982, lerp(zBot, zBelt, 0.20)],
-      [x, pw * (belly * 0.992), lerp(zBot, zBelt, 0.45)],
-      [x, pw * belly, lerp(zBot, zBelt, 0.70)],
-      [x, pw * 0.978, lerp(zBot, zBelt, 0.88)],
-      [x, pw * 0.915, zBelt],
-    ]);
+    const span = Math.max(0.18, zBelt - gc);
+    const row: V3[] = [];
+    const fracs = [0.0, 0.20, 0.45, 0.70, 0.88, 1.0];
+    for (let j = 0; j < fracs.length; j++) {
+      const z = j === 0 ? zBot : j === fracs.length - 1 ? zBelt : Math.max(zBot + 0.004 * j, lerp(zBot, zBelt, fracs[j]));
+      const fGlobal = clamp((z - gc) / span, 0, 1);
+      // Slight crisp flare directly at the wheel-arch opening lip, otherwise smooth un-cut side profile!
+      const lipBoost = j === 0 && inArch ? 0.012 : 0;
+      row.push([x, sideWidthAtFrac(pw, fGlobal) + lipBoost, z]);
+    }
+    bodyRows.push(row);
   }
 
+  // Compute smooth un-pinched side normals purely from the global side curvature (zero dent blotches!).
   const lowerGrid = makeGrid(bodyRows, () => [0, 1, 0]);
+  for (let i = 0; i < us.length; i++) {
+    const m = lowerMeta[i];
+    const span = Math.max(0.18, m.zBelt - gc);
+    const du = i === 0 ? 0.01 : i === us.length - 1 ? -0.01 : 0;
+    const pw0 = evalPlanHalfWidth(clamp(m.u - 0.012, 0, 1), hw, sil);
+    const pw1 = evalPlanHalfWidth(clamp(m.u + 0.012, 0, 1), hw, sil);
+    const dwdx = (pw1 - pw0) / Math.max(0.05, 0.024 * L);
+    for (let j = 0; j < 6; j++) {
+      const p = bodyRows[i][j];
+      const fG = clamp((p[2] - gc) / span, 0, 1);
+      const yA = sideWidthAtFrac(m.hw, clamp(fG - 0.04, 0, 1));
+      const yB = sideWidthAtFrac(m.hw, clamp(fG + 0.04, 0, 1));
+      const dydz = (yB - yA) / Math.max(0.01, 0.08 * span);
+      const nx = -dwdx * 0.85 + du * 0;
+      const ny = 1.0;
+      const nz = -dydz * (j === 5 ? 0.25 : 0.90);
+      lowerGrid.N[i * 6 + j] = unit3([nx, ny, nz]);
+    }
+  }
   const cols = bodyRows[0].length;
   const colBuckets = new Map<number, Tri3[]>();
   for (let i = 0; i < us.length - 1; i++) {
@@ -1168,6 +1200,9 @@ export function buildContinuousPickupTruck(
     let z = gc, inArch = false;
     if (dF < archSpanAtGc) { z = Math.max(z, wheelR + Math.sqrt(Math.max(0, archR * archR - dF * dF))); inArch = true; }
     if (dR < archSpanAtGc) { z = Math.max(z, wheelR + Math.sqrt(Math.max(0, archR * archR - dR * dR))); inArch = true; }
+    // Subtle chin lift at front & rear bumpers
+    if (x > xFront - 0.36) z = Math.max(z, gc + Math.pow(sm(xFront - 0.36, xFront, x), 1.3) * 0.11);
+    if (x < xMin + 0.32) z = Math.max(z, gc + Math.pow(sm(xMin + 0.32, xMin, x), 1.3) * 0.10);
     return { z, inArch };
   };
   const evalBeltAt = (x: number): number => {
@@ -1208,16 +1243,32 @@ export function buildContinuousPickupTruck(
       const { z: zBot, inArch } = evalZBot(x);
       const zB = evalBeltAt(x);
       const pw = evalHWAt(x);
-      const tuck = inArch ? 0.99 : 0.935;
-      rows.push([
-        [x, pw * tuck, zBot],
-        [x, pw * 0.99, lerp(zBot, zB, 0.22)],
-        [x, pw * 1.015, lerp(zBot, zB, 0.58)],
-        [x, pw * 0.985, lerp(zBot, zB, 0.88)],
-        [x, pw * 0.935, zB],
-      ]);
+      const span = Math.max(0.20, zB - gc);
+      const fracs = [0.0, 0.22, 0.58, 0.88, 1.0];
+      const r: V3[] = [];
+      for (let j = 0; j < fracs.length; j++) {
+        const z = j === 0 ? zBot : j === fracs.length - 1 ? zB : Math.max(zBot + 0.004 * j, lerp(zBot, zB, fracs[j]));
+        const fG = clamp((z - gc) / span, 0, 1);
+        const wMul = fG < 0.22 ? lerp(0.935, 0.99, sm(0, 0.22, fG))
+          : fG < 0.58 ? lerp(0.99, 1.015, sm(0.22, 0.58, fG))
+          : fG < 0.88 ? lerp(1.015, 0.985, sm(0.58, 0.88, fG))
+          : lerp(0.985, 0.935, sm(0.88, 1.0, fG));
+        r.push([x, pw * wMul + (j === 0 && inArch ? 0.012 : 0), z]);
+      }
+      rows.push(r);
     }
-    B.add(makeGrid(rows, () => [0, 1, 0]), cfg.paintHex, true);
+    const gSeg = makeGrid(rows, () => [0, 1, 0]);
+    for (let i = 0; i < xs.length; i++) {
+      const pw = evalHWAt(xs[i]);
+      const span = Math.max(0.20, evalBeltAt(xs[i]) - gc);
+      const dwdx = (evalHWAt(xs[i] + 0.05) - evalHWAt(xs[i] - 0.05)) / 0.10;
+      for (let j = 0; j < 5; j++) {
+        const fG = clamp((rows[i][j][2] - gc) / span, 0, 1);
+        const nz = fG > 0.72 ? 0.24 : fG < 0.22 ? -0.22 : 0.02;
+        gSeg.N[i * 5 + j] = unit3([-dwdx * 0.8, 1.0, nz]);
+      }
+    }
+    B.add(gSeg, cfg.paintHex, true);
     // Dark undertray closure
     const uRows: V3[][] = xs.map((x) => {
       const { z: zBot } = evalZBot(x);
