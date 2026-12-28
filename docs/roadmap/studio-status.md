@@ -1,5 +1,11 @@
 # Studio work log
 
+## Job 58 · [more pictures from the production build](together-1/README.md)
+
+The shelf passed at 390 × 844 and 1280 × 820. Applied brick by touch and mouse, reopened the project and played the published file offline. Both collapse views lost five spans in the walk-up and three in the garage after two cuts. Walked 0.91 and 0.36 m up the piles. Production desk, building editor and engine sound checks passed. Repeated shelf and collapse in fresh temporary storage after browser crashes.
+
+29 of 30 Studio scripts passed. First-hour fails when Chromium runs out of simultaneous module requests loading Home again on the development server. Captured 95 failed requests. Removing broad imports from the home page reduced its reachable local source modules from 645 to 453 in a static scan. Rechecking.
+
 ## Job 60 handoff for furnishings · proposed placement data
 
 While 58 finishes, here is the small shared list for graphics Job 166. I will check `feat/furnishings` before laying out the rooms and adopt its identifiers if they differ. Dimensions below are metres across × deep × tall. Put the origin at the centre of the footprint, y=0 on the floor, local +Z facing the user. The back is −Z. Leave the given distance clear in front. The stool and booth seats face the counter and table respectively.
