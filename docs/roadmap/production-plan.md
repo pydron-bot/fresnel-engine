@@ -180,7 +180,7 @@ Use repeatable scenes and side-by-side captures to judge quality, frame cost and
 | Buildings and vehicles | [Buildings made from rules](#buildings-made-from-rules), [vehicles made from rules](#vehicles-made-from-rules), modular interiors, breakable assemblies, suspension, deformation and authored damage states. |
 | Characters | [Livelier people](#livelier-people): skin, clothing, hair, facial animation, motion matching, procedural aiming and physical recovery. |
 | Soft things | [Flags, awnings, ropes and tarps](#soft-things) that hang, swing and tear loose. |
-| Effects and cameras | Visual particle authoring, cinematic rigs, exposure, lens controls and camera collision. |
+| Effects and cameras | [Effects and their designer](#an-effects-system-and-its-designer), cinematic rigs, exposure, lens controls and camera collision. |
 | Scale | Occlusion culling, hierarchical LOD, batching, streaming budgets and shader warm-up. |
 
 ### 3D sound
@@ -353,6 +353,25 @@ Chosen by the owner on December 28, 2026, the third of three. One system for a d
 No animal is hurt for show: a car that comes too near makes them leap away.
 
 **Done when** dog, deer, horse and cow each walk, trot and run over uneven ground with no foot sliding more than 2 cm, a slider turns one into the other and it still walks, and the owner recognizes each by its shadow alone. First step: a deer and a dog, side views and steps, before any coat.
+
+### An effects system and its designer
+
+Chosen by the owner on December 28, 2026. Today there are `ParticleSystem` (soft puffs and glows, hundreds, on the processor) and `EffectsSystem` (fire, smoke and explosions, fixed recipes). What is missing is the general one: any look, any motion, large numbers, and a place to make them.
+
+1. **An effect is data.** One file: emitters, each with how many, where from (point, line, disc, sphere, box, the surface of a mesh, a path), how long, and a stack of behaviors. Same file in a game, in Studio and on the command line. The same seed gives the same start.
+2. **The look.** Built-in shapes, your own picture, a flipbook with blending between its pictures, a small mesh, a ribbon behind each one. Facing the camera, the way it flies, or lying flat. Lit by sun, sky and nearby lamps, or glowing. Soft where it meets a wall, with refraction on strong machines.
+3. **Curves over a life**, for size, color, opacity, speed, spin and light, with a range to choose from by chance.
+4. **Behaviors.** Gravity, drag, wind (the world's own), turbulence without clumping, swirl, pull and push, following a path, limits, bouncing off the ground and the picture's depth, dying in water, leaving decals, setting off another effect at birth, on a hit or at the end. Fields can be shared by several effects.
+5. **On the graphics chip.** Simulated in compute with WebGPU, drawn indirectly, sorted where it must be; nothing read back. One shader per kind of look, numbers in buffers: a new effect compiles nothing in play. Without compute (WebGL 2, and phones if it is quicker) the same file runs on the processor with fewer.
+6. **Ordered by importance.** Budgets per quality tier and per screen, far effects slower and thinner, off-screen ones asleep but in the right state when seen again. An effect says what it costs.
+7. **It fits what is there.** Drawn in the late layer, after smoothing and before bloom; sounds and lights hang on the same time line. Fire and explosions move over only when they look at least as good and cost no more. `ParticleSystem` keeps working.
+8. **Studio: the effects designer.** Start from one of the ready effects or from nothing. The effect plays all the time, in a scene to choose: day, night, rain, on a car. Curves to drag with a finger, colors along a bar, behaviors as cards that go on, off and into another order, dice for one number or all, undo in one step, cost always in view. Save it, put it on any object, start it from a rule or a story.
+
+**Twelve to begin with:** campfire, sparks from a grinder, waterfall mist, fireflies, dust in a sunbeam, falling leaves, confetti, fireworks, steam from a grate, a portal, a healing spell, a swarm of drones that forms a word. Each made with the public format only, no private code.
+
+**Budget as a start:** phone 4,000 particles in at most 6 draws and 1 ms; High 100,000 in 1.5 ms; Ultra 500,000 in 3 ms on a strong laptop card; nothing compiled and nothing allocated in play.
+
+**Done when** all twelve look like a game one would pay for, somebody who has never seen it makes a good campfire on a phone in five minutes, and the same file looks the same in Studio and in Curbside. First step: the format, the compute and processor versions side by side, and four effects: campfire, waterfall mist, fireworks, portal.
 
 ### A measured body for physical characters
 
