@@ -161,6 +161,14 @@ export const testlake: CurbsidePlace = {
     cover: [
       { where: { on: ['land'] }, density: 0.4, patches: 0.5, mix: [['grass', 10], ['tallGrass', 1], ['flowers', 1]] },
     ],
+    bladeGrass: {
+      lawnHeight: [0.05, 0.08],
+      meadowHeight: [0.20, 0.40],
+      lawnMargin: 10.0,
+      inset: 0.45,
+      shoreInset: 2.2,
+      medianGrass: true,
+    },
   },
   board: { ground: '#3f5b4d', roof: 0xd7c591 },
   spawns: {
