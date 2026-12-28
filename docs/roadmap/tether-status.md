@@ -2,6 +2,32 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-28 — Job 175 complete (awaiting owner review): Close-up face on Meta MHR LOD 1 measured head (`feat/face-close`)
+
+- **Why:** In Job 172 the skin & optical eye shaders were a real step, but `LivelyFace`'s simplified head underneath broke the illusion (broad jaw, wide flat mouth, staring eyes, blunt hair with a lock over the eye). Job 175 replaces `LivelyFace` **for close-ups only** with Meta's Momentum Human Rig v1.2.2 **LOD 1** head-and-shoulders bust (Apache License 2.0, `LICENSE-MHR.txt` kept alongside the asset).
+- **Extraction (`scripts/mhr/export_head.py` → `src/experimental/faceClose/mhr-head.body`, FHED v1):**
+  - Never runs in any build; asset is fetched lazily only when a close-up opens (**never bundled into core engine**).
+  - Kept head, neck, collarbones, and upper shoulders: **`6,584` vertices / `13,020` triangles** (`y = [-28.99, +10.09] cm` relative to eye midpoint).
+  - Removed MHR's palpebral fissure bridging strips symmetrically (**exactly 26 bridging tris per eye**, forming two clean 28-vertex closed oval eyelid loops: `17` upper / `13` lower vertices each) so real upper & lower eyelid rims frame the optical eyeballs tightly.
+  - Rest eyeball centers taken directly from `rig.npz` `inverse_bind_pose` (`l_eye`/`r_eye`, `z = 10.533 cm`, `x = ±3.208 cm`), radius fitted tightly behind each eyelid rim (`~12.6–12.8 mm`).
+  - Packed sparsely: **`40` identity shapes (`0..39`)** + **all `72` FACS facial expressions** (`136,305` + `82,654` sparse `uint16 + int8` deltas, precision `< 0.08 mm`) + per-vertex region masks (`lip`, `ear`, `nostril`, `lid`).
+  - **File size & memory:** **`1,260,513` bytes (`1.20 MiB` raw, `678.2 KB` gzipped)**, **`1,339,521` bytes (`1.28 MiB`) decoded heap**.
+- **Bare clay gate passed first (`examples/features/face-close/clay.html` → `docs/benchmarks/j175_proof/j175_clay_sheet.webp`):**
+  - Three women (`A`: baseline `feminine=1.0, weight=-0.45`; `B`: softer jaw/cheek `feminine=1.15, weight=-0.55`; `C`: slim oval/nose `feminine=1.0, weight=-0.75`, all using `shape 20 < 0, 21 < 0, 24 > 0, 28 < 0`) and two men (`A`: `feminine=-1.0, weight=0.15`; `B`: lean angular `feminine=-1.05, weight=-0.35`) in plain matte clay × `FRONT`, `3/4`, `SIDE`.
+  - Rest lids gently cover the upper edge of the iris (`eyesClosed_L/R: 0.14`), relaxed subtle mouth corners (`lipCornerPuller_L/R: 0.05–0.10`), zero `LivelyFace` overlay. All three women read unmistakably as women, clearly distinct from both men.
+- **Skin, optical eyes & behind-shoulder hair (`src/experimental/faceClose/`):**
+  - `skinMaterial.ts`: Kubelka-Munk 31-wavelength LUT + Burley SSS + real-mm cellular pores aligned directly to MHR's exact anatomical landmarks (midline lip seam `-68.0 mm`, nostril cavity `-40.9 mm`, ears, curved smile AO, smooth curved bust fade bottom edge removing sawtooth cut teeth). Zero painted hairline/brows/lashes.
+  - `eyeOptics.ts`: `irisR = 0.425` (`~11–11.8 mm` adult iris) refracted behind curved cornea (`IOR 1.336`) under MHR's drooped upper lids; shortened/softened lower lashes; calmed lower tear-film meniscus (`opacity: 0.20`).
+  - `fineHair.ts`: longer simple style swept back behind the ears & shoulders (`mhrMode: true`, **no lock over the eye**, soft layered/tapered ends, `3×3`-smoothed cranium radius map with convex-hull-safe Bezier tangent arcs). Brows dropped onto MHR's real supraorbital ridge (`+21–24 mm`). Phone hair-card brows thickened `2.35×` for `390×844` legibility.
+- **Measured on real Quadro P1000 WebGPU (`0` console errors, `zoomCompiles: 0` across all tiers):**
+  - **High** (`1280×720`, `24,000` scalp + `1,269` brow + `464` lash, `317,388` tris compare / `9` draws solo): `skinMs: 2.70`, `eyeMs: 0.11`, `hairMs: 2.62`, **`totalMs: 7.46 ms`**, `21.03 MB` VRAM, `readyMs: 4.13 s`.
+  - **Ultra** (`1280×720`, `72,000` scalp, `624,378` tris, `9` draws): `skinMs: 2.73`, `eyeMs: 0.13`, `hairMs: 5.88`, **`totalMs: 10.62 ms`**, `23.99 MB` VRAM, `readyMs: 2.99 s`.
+  - **Phone** (`390×844`, `190` merged hair cards + `353` brow + `166` lash, `37,902` tris, `11` draws): **`totalMs: 2.08 ms`**, `7.80 MB` VRAM, `readyMs: 2.70 s`.
+- **Proofs (`docs/benchmarks/j175_proof/`):** `j175_clay_sheet.webp`, `j175_before_after.webp`, `j175_after_portrait.webp`, `j175_eye_closeup.webp`, `j175_hairline_closeup.webp`, `j175_profile.webp`, `j175_tones_sheet.webp`, `j175_ultra_72k.webp`, `j175_phone.webp`.
+- **Would I believe the person?** Yes up close in the eyes, skin, nose, lips, and side profile — she reads unmistakably as a real young woman rather than a stylized mannequin — though the narrow pale parting strip, slight crown frizz, lack of hair self-shadowing, and stepped forehead hair-card roots on Phone still give it away on a head-on hairline close-up.
+- **Remaining caveats:** High (`7.46 ms`) and Ultra (`10.62 ms`) remain above the `6 ms` portrait budget; Phone cards still step at the center forehead edge.
+- **Updated queue order** (per `NOTES.md 15:45 UTC`): `175` (done, awaiting owner review) → `173` (done) → **`174` (effects system, `feat/effects-system`, next!)** → **`170`** → **`171`** → **`163`**.
+
 ## 2026-12-28 — Job 173 complete (step 1): Parametric deer & dog, closed skinned mesh, Froude gaits & zero-slide feet (`feat/animals`)
 
 - **Scope:** First step of *"Animals made from rules"* (`wip/release-99`) — pure-TS `src/experimental/animals/{params,mesh,gait,index}.ts` (**zero Three.js / DOM imports**) + live showcase `examples/features/animals/` (branched cleanly from `origin/main` @ `01090694`). No coat/fur yet (step 2).
