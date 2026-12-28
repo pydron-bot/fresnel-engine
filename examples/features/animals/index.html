@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Animals From Rules — Fresnel Engine</title>
+    <title>Animals From Rules (SDF + Coat) — Fresnel Engine</title>
     <style>
       html, body { margin: 0; overflow: hidden; background: #edeae2; font-family: system-ui, sans-serif; }
       #ui {
@@ -13,16 +13,31 @@
       #ui label { display: flex; align-items: center; gap: 8px; justify-content: space-between; }
       #ui button { border: 0; border-radius: 6px; padding: 4px 10px; cursor: pointer; background: #3b4656; color: #fff; }
       #ui button.active { background: #2d7dd2; }
+      #ui select { background: #2a323e; color: #fff; border: 0; border-radius: 6px; padding: 3px 6px; }
     </style>
   </head>
   <body>
     <div id="ui">
-      <strong>Animals from rules (Job 173)</strong>
-      <label>Deer ↔ Dog <input id="morph" type="range" min="0" max="1" step="0.01" value="0" /></label>
-      <label>Speed <input id="speed" type="range" min="0" max="6" step="0.1" value="1.2" /></label>
+      <strong>Animals from rules (Job 180)</strong>
+      <label>Species
+        <select id="species">
+          <option value="deer">Deer</option>
+          <option value="shepherd">German Shepherd</option>
+          <option value="retriever">Golden Retriever</option>
+          <option value="small_dog">Small Dog (Beagle)</option>
+          <option value="horse">Horse</option>
+          <option value="cow">Cow (Holstein)</option>
+          <option value="cat">Cat (Tabby)</option>
+        </select>
+      </label>
       <div style="display:flex;gap:4px">
-        <button data-view="clay" class="active">Lit Clay</button>
+        <button data-view="clay">Clay</button>
         <button data-view="silhouette">Silhouette</button>
+        <button data-view="coat">Coat</button>
+      </div>
+      <div style="display:flex;gap:4px;font-size:11px">
+        <a style="color:#8ec5ff" href="?mode=lineup&view=coat">Lineup</a> ·
+        <a style="color:#8ec5ff" href="?mode=roadside&view=coat">Roadside Trial</a>
       </div>
       <div id="stats" style="font-family:monospace;font-size:11px;color:#b8c8dc">loading…</div>
     </div>

@@ -100,11 +100,15 @@ function rotXY(p: V3, pitch: number, yaw: number): V3 {
   return { x: p.x * cy + z1 * sy, y: y1, z: -p.x * sy + z1 * cy };
 }
 
+const REST_RIGHT_X: V3 = { x: 1, y: 0, z: 0 };
+
 /** Build a rigid 3D frame matrix mapping rest segment `(p0 -> p1)` onto posed `(q0 -> q1)`. */
 function writeSegmentSkin(out: Float32Array, bone: number, rest0: V3, rest1: V3, pose0: V3, pose1: V3, hintX: V3): void {
   const rAxis = vNorm(vSub(rest1, rest0));
   const pAxis = vNorm(vSub(pose1, pose0));
-  const rZ = vNorm(vCross(hintX, rAxis));
+  // Rest segment ALWAYS lives in canonical `yaw = 0` space (`+X` right)!
+  // Only `pZ` uses the posed `hintX` (rotated by `yaw` / `headYaw`).
+  const rZ = vNorm(vCross(REST_RIGHT_X, rAxis));
   const rX = vCross(rAxis, rZ);
   const pZ = vNorm(vCross(hintX, pAxis));
   const pX = vCross(pAxis, pZ);
@@ -152,12 +156,31 @@ export class AnimalWalker {
   x = 0;
   z = 0;
   yaw = 0;
+  /** Optional head/neck turn in local animal frame (`+` yaw turns left, `+` pitch looks up). */
+  headYaw = 0;
+  headPitch = 0;
   phase = 0;
   private bodyY = 0;
   private pitchRad = 0;
   readonly feet: FootState[];
   readonly skinMatrices = new Float32Array(ANIMAL_BONE.COUNT * 16);
   readonly boneWorldPos: V3[] = Array.from({ length: ANIMAL_BONE.COUNT }, () => ({ x: 0, y: 0, z: 0 }));
+
+  /** Aim neck & head smoothly toward a world point (clamped to realistic anatomical range). */
+  lookAt(target: V3): void {
+    const hb = this.boneWorldPos[ANIMAL_BONE.HEAD];
+    const dx = target.x - hb.x;
+    const dy = target.y - hb.y;
+    const dz = target.z - hb.z;
+    const horiz = Math.hypot(dx, dz) || 1e-4;
+    const worldYaw = Math.atan2(dx, dz);
+    let relYaw = worldYaw - this.yaw;
+    while (relYaw > Math.PI) relYaw -= Math.PI * 2;
+    while (relYaw < -Math.PI) relYaw += Math.PI * 2;
+    const relPitch = Math.atan2(dy, horiz);
+    this.headYaw = Math.max(-1.15, Math.min(1.15, relYaw));
+    this.headPitch = Math.max(-0.55, Math.min(0.68, relPitch));
+  }
 
   constructor(params: AnimalParams, readonly groundAt: (x: number, z: number) => number = () => 0) {
     this.params = params;
@@ -310,12 +333,16 @@ export class AnimalWalker {
       z: this.z - lx * sy + lz * cy,
     });
     const restFeet = [ANIMAL_BONE.FL_FOOT, ANIMAL_BONE.FR_FOOT, ANIMAL_BONE.RL_FOOT, ANIMAL_BONE.RR_FOOT];
-    const halfStride = gait === 'walk' ? legL * 0.25 : gait === 'trot' ? legL * 0.35 : legL * 0.44;
+    const halfStride = gait === 'stand' ? 0 : gait === 'walk' ? legL * 0.25 : gait === 'trot' ? legL * 0.35 : legL * 0.44;
     for (let i = 0; i < 4; i++) {
       const f = this.feet[i];
       const rf = this.skeleton.restPos[restFeet[i]];
       const lp = (this.phase + spec.offsets[i]) % 1;
-      if (lp < spec.duty) {
+      if (gait === 'stand') {
+        const w = toWorld(rf.x, rf.z);
+        f.x = f.plantedX = w.x; f.y = f.plantedY = w.y; f.z = f.plantedZ = w.z;
+        f.stance = true;
+      } else if (lp < spec.duty) {
         const s = lp / Math.max(0.01, spec.duty); // 0 front touch -> 1 rear lift
         const zOff = halfStride * (1 - 2 * s);
         const w = toWorld(rf.x, rf.z + zOff);
@@ -363,10 +390,15 @@ export class AnimalWalker {
     wp[ANIMAL_BONE.SPINE1] = placeBody(rp[ANIMAL_BONE.SPINE1], flex * 0.25);
     wp[ANIMAL_BONE.SPINE2] = placeBody(rp[ANIMAL_BONE.SPINE2], flex * 0.65);
 
-    // Neck follows thorax smoothly; HEAD counter-rotates (~85%) to stay level & steady!
-    wp[ANIMAL_BONE.NECK1] = placeBody(rp[ANIMAL_BONE.NECK1], flex * 0.45);
-    wp[ANIMAL_BONE.NECK2] = placeBody(rp[ANIMAL_BONE.NECK2], flex * 0.20 - bodyPitch * 0.35);
-    wp[ANIMAL_BONE.HEAD] = placeBody(rp[ANIMAL_BONE.HEAD], -bodyPitch * 0.85 - bob * 0.15);
+    // Neck follows thorax smoothly with optional head-turn look contribution; HEAD turns smoothly onto target!
+    const nYaw = this.headYaw * 0.42;
+    const nPitch = this.headPitch * 0.34;
+    const neckAnchor = placeBody(rp[ANIMAL_BONE.NECK1], flex * 0.45);
+    wp[ANIMAL_BONE.NECK1] = neckAnchor;
+    const neck2Off = rotXY(vSub(rp[ANIMAL_BONE.NECK2], rp[ANIMAL_BONE.NECK1]), bodyPitch + flex * 0.20 - bodyPitch * 0.35 - nPitch * 0.65, this.yaw + nYaw * 0.65);
+    wp[ANIMAL_BONE.NECK2] = vAdd(neckAnchor, neck2Off);
+    const headOff = rotXY(vSub(rp[ANIMAL_BONE.HEAD], rp[ANIMAL_BONE.NECK2]), bodyPitch - bodyPitch * 0.85 - bob * 0.15 - nPitch, this.yaw + nYaw);
+    wp[ANIMAL_BONE.HEAD] = vAdd(wp[ANIMAL_BONE.NECK2], headOff);
 
     // Tail swings lightly opposite stride cadence & arches dynamically on dog/deer run.
     const tWag = Math.sin(this.phase * Math.PI * 2) * 0.04;
@@ -383,8 +415,8 @@ export class AnimalWalker {
       const sock = placeBody(rp[bUpper], isHind ? -flex * 0.45 : flex * 0.55);
       wp[bUpper] = sock;
       const footTip = { x: f.x, y: f.y + p.footLength * 0.14, z: f.z };
-      // Ankle/wrist sits slightly behind & above ground pad (`pastern/cannon` angle).
-      const ankleOff = isHind ? -0.045 : -0.028;
+      // Ankle/wrist sits cleanly above the ground pad (`pastern/cannon` angle).
+      const ankleOff = isHind ? -p.hockBackOffset * 0.55 : -p.footLength * 0.12;
       const ankle = {
         x: footTip.x + fwdAxis.x * ankleOff,
         y: footTip.y + l3 * (isHind ? 0.90 : 0.88),
@@ -413,12 +445,14 @@ export class AnimalWalker {
     writeSegmentSkin(this.skinMatrices, ANIMAL_BONE.PELVIS, rp[0], rp[1], wp[0], wp[1], rightHint);
     writeSegmentSkin(this.skinMatrices, ANIMAL_BONE.SPINE1, rp[1], rp[2], wp[1], wp[2], rightHint);
     writeSegmentSkin(this.skinMatrices, ANIMAL_BONE.SPINE2, rp[2], rp[3], wp[2], wp[3], rightHint);
-    writeSegmentSkin(this.skinMatrices, ANIMAL_BONE.NECK1, rp[3], rp[4], wp[3], wp[4], rightHint);
-    writeSegmentSkin(this.skinMatrices, ANIMAL_BONE.NECK2, rp[4], rp[5], wp[4], wp[5], rightHint);
-    // Stabilized head stays calm & horizontal even over bumpy hills / gallop!
+    const neckHint = vNorm(rotXY({ x: 1, y: 0, z: 0 }, 0, this.yaw + nYaw * 0.65));
+    const headHint = vNorm(rotXY({ x: 1, y: 0, z: 0 }, 0, this.yaw + this.headYaw));
+    writeSegmentSkin(this.skinMatrices, ANIMAL_BONE.NECK1, rp[3], rp[4], wp[3], wp[4], neckHint);
+    writeSegmentSkin(this.skinMatrices, ANIMAL_BONE.NECK2, rp[4], rp[5], wp[4], wp[5], neckHint);
+    // Stabilized head stays calm & horizontal, adding optional lookAt yaw/pitch (`+` pitch looks UP)!
     const headFwdRest = { x: 0, y: -0.02, z: 0.16 };
-    const headFwdWorld = rotXY(headFwdRest, -this.pitchRad * 0.15, this.yaw);
-    writeSegmentSkin(this.skinMatrices, ANIMAL_BONE.HEAD, rp[5], vAdd(rp[5], headFwdRest), wp[5], vAdd(wp[5], headFwdWorld), rightHint);
+    const headFwdWorld = rotXY(headFwdRest, -this.pitchRad * 0.15 - this.headPitch, this.yaw + this.headYaw);
+    writeSegmentSkin(this.skinMatrices, ANIMAL_BONE.HEAD, rp[5], vAdd(rp[5], headFwdRest), wp[5], vAdd(wp[5], headFwdWorld), headHint);
     writeSegmentSkin(this.skinMatrices, ANIMAL_BONE.TAIL1, rp[6], rp[7], wp[6], wp[7], rightHint);
     writeSegmentSkin(this.skinMatrices, ANIMAL_BONE.TAIL2, rp[7], rp[8], wp[7], wp[8], rightHint);
     writeSegmentSkin(this.skinMatrices, ANIMAL_BONE.TAIL3, rp[8], vAdd(rp[8], vSub(rp[8], rp[7])), wp[8], vAdd(wp[8], vSub(wp[8], wp[7])), rightHint);
