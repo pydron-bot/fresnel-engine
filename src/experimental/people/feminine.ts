@@ -53,5 +53,5 @@ export function someBody(seed: number, feminine?: number): BodyBuild {
 /** The face that goes with a build: brows, lips and lashes. Give it to a `LivelyFace` over what `someFace` says. */
 export function feminineLook(feminine = 0, look: Partial<FaceLook> = {}): Partial<FaceLook> {
   const f = Math.max(-1, Math.min(1, feminine)), w = Math.max(0, f), up = (v: number | undefined, to: number): number => (v ?? 0) + (Math.max(v ?? 0, to) - (v ?? 0)) * w;
-  return { ...look, brows: (look.brows ?? 1) * (1 - 0.34 * f + 0.05 * f * f), lips: up(look.lips, 0.55 + 0.45 * (look.lips ?? 0.4)), lipColour: up(look.lipColour, 0.5), soft: up(look.soft, 0.75), jaw: (look.jaw ?? 0) * (1 - w), nose: (look.nose ?? 0) * (1 - 0.6 * w), old: (look.old ?? 0) * (1 - 0.35 * w) };
+  return { ...look, brows: (look.brows ?? 1) * (1 - 0.34 * f + 0.05 * f * f), lips: up(look.lips, 0.55 + 0.45 * (look.lips ?? 0.4)), lipColour: up(look.lipColour, 0.62), lids: look.lids ?? 0.2, lashes: up(look.lashes, 1), soft: up(look.soft, 0.75), jaw: (look.jaw ?? 0) * (1 - w), nose: (look.nose ?? 0) * (1 - 0.6 * w), old: (look.old ?? 0) * (1 - 0.35 * w) };
 }

@@ -27,6 +27,10 @@ export interface FaceLook {
   lipColour?: number;
   /** 0 to 1. */
   stubble?: number;
+  /** How far the lids hang at rest, 0 to 1: 0.2 covers the top of the iris, as most people's do. {@link FaceMotion} keeps it. */
+  lids?: number;
+  /** 0 to 1: a dark line along the upper lid, for a head with a shape of its own ({@link LivelyFace.own}). */
+  lashes?: number;
   /** Thickness of the brows, 1 is usual. */
   brows?: number;
   /** 0 to 1 each. */
@@ -72,6 +76,9 @@ export class LivelyFace {
   visible = true;
   /** Set it when the face goes over to somebody else: for that frame it has not moved (motion blur, temporal anti-aliasing). */
   fresh = true;
+  /** How far the lids hang at rest, 0 to 1. */
+  lids = 0;
+  lashes = 0;
   readonly matrix = new THREE.Matrix4();
   readonly paint = new Float32Array(12);
   /** Which cut, how flat a hat presses it, how bare the crown and which side is shorn; the hairline; how thick the painted hair is. */
@@ -97,6 +104,8 @@ export class LivelyFace {
     this.paint[7] = look.brows ?? 1;
     c.set(look.eyes ?? 0x5a3a22).toArray(this.paint, 8);
     this.paint[11] = look.lipColour ?? 0.35;
+    this.lids = look.lids ?? 0;
+    this.lashes = look.lashes ?? 0;
     this.setHair(look.hairStyle ?? null);
     for (const s of OWN) this.set(s, look[s] ?? 0);
   }
@@ -277,11 +286,15 @@ function faceNodes(rows: N, shapes: N, cuts: N, count: number, owns: N = null, l
     If(beard.mul(skinIn.a).greaterThan(0.004), () => { face.assign(mix(face, mix(hairIn.rgb, skin, 0.45), beard.mul(skinIn.a).mul(mx_noise_float(vec3(at.mul(1.3), 9)).mul(0.25).add(0.6)))); });
     const lipColour = mix(skin.mul(vec3(0.93, 0.62, 0.58)), vec3(0.5, 0.075, 0.085).mul(skin.g.add(0.5)), eyeIn.a.sub(0.35).max(0).mul(1.3));
     face.assign(mix(face, lipColour.mul(select(dy.greaterThan(0), 0.84, 1)), lip.mul(eyeIn.a.mul(0.6).add(0.45).min(1))));
-    face.assign(face.mul(float(1).sub(fall(1.3, 0, abs(dy)).mul(fall(1.1, 0.98, m)).mul(0.5))));
+    // (A mouth at rest isn't pressed shut: on a head of its own the line between the lips is softer, and the lips have more color.)
+    if (owns) face.assign(mix(face, mix(skin.mul(vec3(1.02, 0.6, 0.56)), vec3(0.62, 0.13, 0.13).mul(skin.g.mul(1.5).add(0.24)), eyeIn.a.sub(0.45).max(0).mul(2.6).min(1)).mul(select(dy.greaterThan(0), 0.86, 1)), lip.mul(eyeIn.a.sub(0.2).max(0).mul(0.9).add(0.22).min(0.7))));
+    face.assign(face.mul(float(1).sub(fall(1.3, 0, abs(dy)).mul(fall(1.1, 0.98, m)).mul(owns ? 0.34 : 0.5))));
     // Nostrils and the crease over the lid.
     face.assign(face.mul(float(1).sub(fall(1.15, 0.6, length(vec2(u.sub(6.6).div(3.6), y.add(36.4).div(2.2)))).mul(0.8))));
     const e = u.sub(FACE_AT.eye.x).div(FACE_AT.eye.half);
     face.assign(face.mul(float(1).sub(bell(y.sub(float(17.6).sub(e.mul(e).mul(1.4))), 0, 0.7, 1).mul(fall(1.15, 0.8, abs(e))).mul(0.34))));
+    // Lashes seen from the front: a dark line on the edge of the upper lid, stronger toward the outer corner.
+    if (owns) face.assign(face.mul(float(1).sub(bell(y.sub(float(15.6).sub(e.mul(e).mul(0.5))), 0, 0.8, 1).mul(fall(1.2, 0.95, abs(e))).mul(smoothstep(-1.1, 0.6, e).mul(0.5).add(0.4)).mul(own(FRESH).w).mul(0.85))));
     // Brows: strokes that lean outward, thin at the ends.
     If(abs(y.sub(34)).lessThan(16).and(u.lessThan(56)), () => {
       const b = u.sub(30).div(21), bow = b.sub(0.3), middle = float(37.8).sub(bow.mul(bow).mul(select(bow.greaterThan(0), 9, 1)));
@@ -423,6 +436,7 @@ export class LivelyFaces {
       d.set(f.hair, o + HAIR * 4);
       d[o + FRESH * 4 + 1] = f.hair[8];
       d[o + FRESH * 4 + 2] = this.shapeOf(f);
+      d[o + FRESH * 4 + 3] = f.lashes;
       d[o + FRESH * 4] = f.fresh || this.rows[row] !== f ? 1 : 0;
       f.fresh = false;
       this.rows[row] = f;

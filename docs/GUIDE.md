@@ -1948,6 +1948,10 @@ const someone = new MeasuredPerson(model, build), faces = new LivelyFaces(8, 'st
 const face = faces.add(new LivelyFace({ skin: 0xc08a66, hair: 0x2b1c14, hairStyle: 'tied', ...feminineLook(build.feminine, someFace(12)) }));
 ```
 
+The face lies on that person's own head: eyes, nose, mouth and chin where the head has them. `feminineLook` also gives the lids
+their usual rest (`lids: 0.2` covers the top of the iris) and a woman lashes, more color on the lips and arched brows; whatever you
+set yourself wins. Making one takes about 0.1 s on a small PC, once a person.
+
 Heights and proportions are the means of 1,986 women and 4,082 men (ANSUR II, 2012). `scripts/mhr/women.ts` works the shape out from them.
 
 ## 7. Assets and animation
