@@ -102,4 +102,5 @@ export { districtSteps, type Lot as BuildingLot } from './buildings/district';
 export { buildReactingGround, DEFAULT_GROUND_PARAMS, GROUND_KINDS, type GroundKind, type GroundKindParams, type GroundStamp, type ReactingGround, type ReactingGroundOptions, type ReactingGroundStats, type StampShape } from '../webgpu/terrain/reactingGround';
 export { snowSparkle, type SnowSparkleInputs } from '../world/snowSparkle';
 export { SpeechMeter, speechLike } from '../audio/speechMeter';
+export * from './rewind';
 export * from './ropes';
