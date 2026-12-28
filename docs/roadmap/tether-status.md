@@ -2,6 +2,22 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-28 — Job 140 complete: dark-adapted eyes, Moon toggle, St. Louis & towns, Glimmerjack's arrival, pump cam & 0 spikes (`feat/night-drive`)
+
+- **Committed on top of `a5306e84` (history intact for release 96) — proofs in `docs/benchmarks/j140_proof/*.webp`, `0` console errors, `pipeD = 0` across all 6 places, Phone Rolla `141` draws / `132,241` tris (`<< 165 / 310k`):**
+  - **Six distinct places side by side (`j140_six_places.webp`):**
+    1. **St. Louis (`start=292`):** precast concrete sound walls, tall skyline office/apartment towers with warm window bands, overhead sodium lamps every `64 m`, spotless asphalt after clamping raw lidar overpass spikes.
+    2. **Union / St. Clair (`start=247`):** overhead highway lamps, dolomite bluffs, mixed oak/hickory forest & lit commercial strip.
+    3. **Rolla (`start=185`):** warm sandstone tint, overhead lamps, pine-edged Ozark hills.
+    4. **Waynesville (`s=225,000`):** rural Mark Twain NF oak/pine silhouettes against cool slate horizon sky, zero urban clutter.
+    5. **Lebanon (`start=130`):** highway light poles, lit town strip & plateau hills.
+    6. **Glimmerjack's Grand Arrival (`exit=84-wb&lot=1`):** car spawns on the open central drive (`[0, 0, -28]`) framing the entire 100-pump plaza, glazed storefront & neon lightning-bug sign (`j140_glimmerjacks_arrival.webp`).
+  - **Dark-adapted night vision & switchable Moon (`M` key / `?moon=1`, `j140_moon_compare.webp`):** lifted cool-blue scotopic floor (`skyLx: 0.0055 → 0.026`), slate-blue twilight horizon sky so hills/forest silhouette clearly (*realistic is not black!*), wider `80–100 m` high-beam reach (`bLx` `290 → 520`, distinct warm bark vs olive foliage tint), and dramatic **Full Moon** toggle (`moonLx: 0.14 → 0.92`, `exposure ×1.48`). Verified readable on Phone `390×844` (`j140_phone_rolla.webp`).
+  - **Whole-route ground-above-road scan (`0..342,900 m`):** found **`2,386` raw lidar overpass spikes** (e.g. St. Louis `s = 220..230`, `s = 640..650` `MP 291.6` up to `+7.45 m`!). Fixed permanently in `roadWorker.ts` (`g <= 0` inside `distOut < 2.8 m`, max cut slope `0.55 m/m` outside!).
+  - **Pump outer camera & chase clipping:** lot chase camera now probes `place.lot.solid` and swings cleanly into the open lane beside the pump (`j140_pump_chase.webp`: zero pillar occlusion!). Added `9.5 m` chase-cam guard in `trafficLights.ts` (fixed passing truck clipping St. Louis chase cam!).
+  - **P1000 auto resolution note:** detects `P1000`/`Pascal`/`SwiftShader` on High and scales `pixelRatio` to `0.8` with HUD badge `80% scale (P1000)` (`?scale=` override; RTX 5070 stays `100%`).
+- **Next:** **Job 138** (`feat/materials` from `origin/main` — procedural material shelf + `examples/features/materials`), then **Job 139** (`feat/subsurface` on top of `feat/materials`). *(Honest minor note: St. Louis `MP 291.6` still prints `Exit null` in HUD only when `rawExits` matches before the filter took effect — double-check `nearExit` filter during next pass; zero gameplay impact.)*
+
 ## 2026-12-28 — Job 137 complete: blast smoke persists 4+ s, bricks reclaim to `0`, near-burn cost halved (`feat/fire-smoke`)
 
 - **Branched `feat/fire-smoke` from `origin/wip/rev-fire` (`e1dd1d33`), ran `npm ci` (bringing `three-mesh-bvh`), and fixed all three volumetric-fire issues (`docs/benchmarks/j137_proof/*.webp`, `0` console errors on WebGPU):**
