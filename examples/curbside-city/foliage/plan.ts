@@ -103,6 +103,8 @@ export interface BladeGrassSpec {
   shoreInset?: number;
   /** Whether boulevard grass medians also get mown blades. Default true. */
   medianGrass?: boolean;
+  /** Optional wildflower cover multiplier when blade grass replaces card grass (keeps `?grass=old` unchanged). */
+  flowerBoost?: number;
 }
 
 export interface PlaceFoliage {

@@ -14,7 +14,9 @@ import * as TSL from 'three/tsl';
 import type { QualityTier } from '../../../src/index';
 import type { ReactingGround } from '../../../src/webgpu/terrain/reactingGround';
 import { worldLight } from '../../../src/kits/urban/index';
-import { LOW_SUN, seaHorizon, srgb, ubCloudShade, ubFbm, ubNoise } from '../island/ubTsl';
+import { bladeGrassGround, curbsideUnifiedGrass } from '../island/grassTsl';
+import { Y_PAVE } from '../island/islandPaving';
+import { srgb, ubCloudShade, ubFbm, ubNoise } from '../island/ubTsl';
 import type { BladeGrassMask } from './bladeGrassMask';
 import type { BladeGrassSpec } from './plan';
 import { createBladeRibbonGeometry, createOpaqueTuftGeometry, evalRealBladeVertex, flipBladeNormal } from './realBlade';
@@ -23,11 +25,9 @@ import { createBladeRibbonGeometry, createOpaqueTuftGeometry, evalRealBladeVerte
 type N = any;
 const {
   abs, atomicAdd, atomicStore, attribute, cameraPosition, clamp, cos, dot, float, floor, Fn, fract,
-  If, instanceIndex, length, max, min, mix, normalize, positionView, pow, select, sin, smoothstep,
+  If, instanceIndex, length, max, min, mix, normalize, pow, select, sin, smoothstep,
   storage, texture, uint, uniform, varyingProperty, vec2, vec3, vec4,
 } = TSL as N;
-
-const INV_PI = 1 / Math.PI;
 const hash2 = (p: N): N => fract(sin(dot(p, vec2(127.1, 311.7))).mul(43758.5453));
 
 export interface BladeGrassFrame {
@@ -76,6 +76,7 @@ interface SharedUniforms {
   uPixelAngle: N;
   uMaskOrigin: N;
   uMaskInvSpan: N;
+  uCoverage: N;
 }
 
 function buildMaskNoiseTexture(): THREE.DataTexture {
@@ -144,20 +145,9 @@ function voronoiClump(xz: N, cellSize: number): { center: N; lean: N; heightBias
   };
 }
 
-/** Matches Curbside's brighter painted `islandGrass(w, -100)` palette & frequencies verbatim (level-0 safe). */
-function sampleCurbsideGrassAlbedo(xz: N): { col: N; dryness: N; clover: N } {
-  const patchy = ubFbm(xz.mul(0.045));
-  const hue = ubNoise(xz.mul(0.021).add(3));
-  const lush = mix(srgb(0.27, 0.53, 0.19), srgb(0.24, 0.5, 0.26), hue);
-  const grass = mix(lush, srgb(0.47, 0.6, 0.25), smoothstep(0.4, 0.78, patchy)).toVar();
-  const dry = smoothstep(0.62, 0.8, ubFbm(xz.mul(0.11).add(31))).toVar();
-  grass.assign(mix(grass, srgb(0.64, 0.6, 0.36), dry.mul(0.48)));
-  const tuft = ubNoise(xz.mul(2.1).add(5)).mul(0.6).add(ubNoise(xz.mul(4.7).add(9)).mul(0.4));
-  grass.mulAssign(tuft.mul(0.26).add(0.84));
-  const weedy = smoothstep(0.58, 0.72, ubFbm(xz.mul(0.18).add(13)));
-  const clover = smoothstep(0.45, 0.6, ubNoise(xz.mul(6.5).add(2))).mul(weedy);
-  grass.assign(mix(grass, srgb(0.17, 0.4, 0.2), clover.mul(0.52)));
-  return { col: grass, dryness: dry, clover };
+/** Brighter painted Curbside grass color shared verbatim with `islandGrass` ground floor! */
+function sampleCurbsideGrassAlbedo(xz: N, lawn: N): { col: N; dryness: N } {
+  return curbsideUnifiedGrass(xz, lawn);
 }
 
 function makeGrassLayerMaterial(
@@ -165,15 +155,17 @@ function makeGrassLayerMaterial(
   mask: BladeGrassMask,
   noiseTex: THREE.DataTexture,
   reactGround: ReactingGround | null | undefined,
+  _envMap: THREE.Texture | null | undefined,
   u: SharedUniforms,
-  phone: boolean,
   opts: { isTuft: boolean; isUndergrowth: boolean; isFar: boolean; maxDist: number },
   getBlade: () => { rootPos: N; height: N; width: N; yaw: N; lean: N; meta: N },
-): THREE.MeshBasicNodeMaterial {
-  const mat = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide });
+): THREE.MeshLambertNodeMaterial {
+  // Pure Lambertian diffuse shares `islandGround`'s exact sun/hemi/ambient/fog/AgX lighting
+  // without GGX specular, grazing blue Fresnel sheen, or PMREM cost per overlapping blade!
+  const mat = new THREE.MeshLambertNodeMaterial({ side: THREE.DoubleSide });
   mat.name = name;
-  mat.fog = false;
   mat.userData.noWorldLight = true;
+  mat.userData.worldSkylight = true;
 
   const vCol: N = varyingProperty('vec3', 'vGCol');
   const vN: N = varyingProperty('vec3', 'vGN');
@@ -184,7 +176,7 @@ function makeGrassLayerMaterial(
   const vSunMod: N = varyingProperty('float', 'vGSun');
   const vSnowM: N = varyingProperty('float', 'vGSnow');
   const vLawn: N = varyingProperty('float', 'vGLawn');
-  const vViewZ: N = varyingProperty('float', 'vGVZ');
+  const vCovMask: N = varyingProperty('float', 'vGCov');
 
   const aUv: N = attribute('bladeUv', 'vec2');
   const aTuft: N = opts.isTuft ? attribute('tuftMeta', 'vec4') : null;
@@ -209,7 +201,7 @@ function makeGrassLayerMaterial(
       const wz = baseRoot.z.add(rz.mul(spreadMul));
       // Per-blade mask check guarantees ZERO tuft blades ever poke across kerbs, sidewalks, walls, or floors!
       const mUv = vec2(wx, wz).sub(u.uMaskOrigin).mul(u.uMaskInvSpan);
-      const mOk = smoothstep(0.32, 0.56, texture(mask.texture, clamp(mUv, 0.001, 0.999)).level(0).r);
+      const mOk = smoothstep(0.06, 0.42, texture(mask.texture, clamp(mUv, 0.001, 0.999)).level(0).r);
       rootPos.assign(vec3(wx, baseRoot.y, wz));
       yaw0.addAssign(aTuft.z);
       // Keep mown lawn tufts strictly within 5–8 cm even with per-blade height jitter.
@@ -273,36 +265,44 @@ function makeGrassLayerMaterial(
       bendNormalBlendEnd: opts.isFar ? 24.0 : 30.0,
     });
 
-    // Curbside's brighter painted grass colors, blended smoothly across root -> tip & lawn vs meadow!
-    const g = sampleCurbsideGrassAlbedo(clumpXZ);
+    // Exact shared Curbside grass color at the blade foot (`t = 0` matches the ground directly underneath!).
+    const g = sampleCurbsideGrassAlbedo(clumpXZ, lawn);
     const t = aUv.x;
     const dist = ev.dist;
     const farMix = smoothstep(18.0, opts.maxDist * 0.85, dist);
-    const rootShade = opts.isUndergrowth ? float(0.68) : mix(mix(float(0.56), float(0.76), lawn), float(0.96), farMix);
-    const tipShade = opts.isUndergrowth ? float(0.96) : mix(mix(float(1.18), float(1.08), lawn), float(1.00), farMix);
-    const shadeT = mix(rootShade, tipShade, pow(t, 0.80));
-    // Meadow/verge gets richer olive + warm painted tips + ~5% scattered straw-dead blades; mown lawns stay tidier & greener.
-    const coolHue = vec3(0.84, 1.02, 0.90);
-    const warmHue = vec3(1.16, 1.05, 0.68);
-    const paintedTip = srgb(0.70, 0.78, 0.45);
+    // Start EXACTLY at ground brightness (1.0!) at t = 0 so lawns never show dark dots on a pale floor!
+    const rootShade = mix(float(1.08), float(1.0), lawn);
+    const tipShade = opts.isUndergrowth ? float(1.03) : mix(mix(float(1.20), float(1.08), lawn), float(1.02), farMix);
+    const shadeT = mix(rootShade, tipShade, pow(t, 0.9));
+    // Meadow/verge gets Job 120 olive + warm painted tips; mown lawns stay smooth, fresh & uniform!
+    const coolHue = vec3(0.97, 1.02, 0.86);
+    const warmHue = vec3(1.18, 1.06, 0.64);
+    const paintedTip = srgb(0.70, 0.78, 0.40);
+    const hueAmt = mix(float(0.46), float(0.08), lawn).mul(float(1).sub(farMix.mul(0.7)));
     const clumpHue = mix(coolHue, warmHue, tint.mul(0.65).add(g.dryness.mul(0.35)));
-    let albedo: N = g.col.mul(shadeT).mul(mix(vec3(1, 1, 1), clumpHue, t.mul(mix(float(0.58), float(0.22), farMix)))).toVar();
-    albedo.assign(mix(albedo, mix(albedo.mul(1.22), paintedTip, 0.28), smoothstep(0.55, 1.0, t).mul(mix(float(0.32), float(0.14), lawn)).mul(float(1).sub(farMix.mul(0.7)))));
+    let albedo: N = g.col.mul(shadeT).mul(mix(vec3(1, 1, 1), clumpHue, t.mul(hueAmt))).toVar();
+    albedo.assign(mix(albedo, mix(albedo.mul(1.14), paintedTip, 0.24), smoothstep(0.55, 1.0, t).mul(mix(float(0.36), float(0.10), lawn)).mul(float(1).sub(farMix.mul(0.7)))));
 
-    // Subtle dead golden blades (6% in meadow/verges, ~1.5% on mown house lawns).
+    // Soft golden straw blades ONLY in open meadow/verge (~6% — zero dead stubble on tended medians/lawns!).
     const deadSeed = hash2(clumpXZ.mul(1.73).add(vec2(19.1, -37.7)));
-    const deadCut = mix(mix(float(0.94), float(0.88), g.dryness), float(0.985), lawn);
-    const isDead = smoothstep(deadCut, deadCut.add(0.025), deadSeed).mul(float(1.0).sub(farMix.mul(0.75)));
-    const deadCol = srgb(0.62, 0.54, 0.30).mul(mix(float(0.62), float(1.12), t));
-    albedo.assign(mix(albedo, deadCol, isDead));
+    const deadCut = mix(float(0.94), float(0.89), g.dryness);
+    const isStraw = smoothstep(deadCut, deadCut.add(0.025), deadSeed)
+      .mul(float(1.0).sub(lawn))
+      .mul(smoothstep(0.20, 0.75, t))
+      .mul(float(1.0).sub(farMix.mul(0.75)));
+    const strawCol = srgb(0.68, 0.63, 0.36).mul(mix(float(0.90), float(1.14), t));
+    albedo.assign(mix(albedo, strawCol, isStraw));
 
     // Crushed soil tint under tires and feet.
-    albedo.assign(mix(albedo, albedo.mul(vec3(0.52, 0.46, 0.34)), max(expose.mul(0.55), press.mul(0.30))));
+    albedo.assign(mix(albedo, albedo.mul(vec3(0.55, 0.49, 0.36)), max(expose.mul(0.52), press.mul(0.26))));
 
     // Patchy snow accumulation (builds on tips first, covers blades thickly under heavy snow).
     const snowNoise = ubFbm(clumpXZ.mul(0.09).add(9)).mul(0.45).add(0.75);
     const snowMask = clamp(snowNoise.mul(u.uSnow).mul(1.35).sub(0.10), 0, 1).mul(smoothstep(0.02, 0.14, u.uSnow)).toVar();
     const tipSnow = clamp(snowMask.mul(mix(float(0.78), float(1.18), t)), 0, 0.98);
+
+    // Coverage mask: 1 within 15 m of camera (for Job 123 bare-ground check!).
+    const covIn = float(1).sub(smoothstep(14.9, 15.1, dist));
 
     vCol.assign(albedo);
     vN.assign(ev.normal);
@@ -310,81 +310,52 @@ function makeGrassLayerMaterial(
     vDist.assign(dist);
     vW.assign(ev.worldPos);
     vPress.assign(press);
-    vSunMod.assign(gust.mul(0.24).add(0.78));
+    vSunMod.assign(gust.mul(mix(float(0.14), float(0.06), lawn)).add(mix(float(0.96), float(0.98), lawn)));
     vSnowM.assign(tipSnow);
     vLawn.assign(lawn);
-    vViewZ.assign(positionView.z.negate());
+    vCovMask.assign(covIn);
 
     return (TSL.cameraProjectionMatrix as N).mul((TSL.cameraViewMatrix as N).mul(vec4(ev.worldPos, 1)));
   })();
 
-  // colorNode ONLY (never fragmentNode) -> Ultra MRT velocity target compiles with 0 WebGPU errors!
+  // Blend normals toward world-up (0,1,0) so sunlit meadow & mown lawn match the floor without dark/cool vertical cast!
+  mat.normalNode = Fn(() => {
+    const nRaw = flipBladeNormal(vN);
+    return normalize(mix(nRaw, vec3(0, 1, 0), mix(float(0.84), float(0.96), vLawn)));
+  })();
+
+  // Identical albedo & cloud-shade path as `islandGround.ts` (zero hand-tuned RGB drift!).
   mat.colorNode = Fn(() => {
-    const n = flipBladeNormal(vN).toVar();
-    const viewDir = normalize(cameraPosition.sub(vW)).toVar();
-    const ndl = max(dot(n, u.uSunDir), 0.0).toVar();
-    const farBlend = smoothstep(26.0, opts.maxDist * 0.92, vDist);
-
-    // Wetness darkens grass slightly and sharpens specular sheen; snow turns dusted blades crisp frosty white
-    // (real snow scatters strongly through the blade pack, so lift wrap & sky fill to avoid grey-brown speckles).
     const wetDark = float(1.0).sub(u.uWet.mul(0.24));
-    const snowCol = srgb(0.95, 0.97, 1.0).mul(ubNoise(vW.xz.mul(1.7)).mul(0.05).add(0.97));
-    const baseAlb = mix(vCol.mul(wetDark), snowCol, vSnowM).toVar();
-
-    // Lambertian 1/PI lighting matching Curbside's MeshStandardNodeMaterial ground!
-    const wrap = clamp(ndl.mul(0.78).add(0.28), 0.14, 1.0);
-    const snowWrap = clamp(ndl.mul(0.55).add(0.55), 0.42, 1.0);
-    const directAmt = mix(mix(wrap, clamp(ndl.mul(0.90).add(0.14), 0.12, 1.0), farBlend), snowWrap, vSnowM);
+    const snowCol = srgb(0.92, 0.94, 0.98).mul(ubNoise(vW.xz.mul(1.7)).mul(0.05).add(0.97));
     const cloudShade = ubCloudShade(vW.xz);
-    const bladeAO = mix(mix(mix(float(0.56), float(0.76), vLawn), float(1.04), smoothstep(0.0, 0.82, vT)), float(1.0), vSnowM.mul(0.85));
-    const direct = u.uSunRad.mul(directAmt).mul(cloudShade).mul(bladeAO).mul(mix(vSunMod, float(0.98), max(farBlend, vSnowM)));
+    const baseAlb = mix(vCol.mul(wetDark), snowCol, vSnowM).mul(cloudShade).mul(mix(vSunMod, float(1.0), vLawn));
+    return select(u.uCoverage.greaterThan(0.5), vec3(0, 0, 0), vec4(baseAlb, 1)).rgb;
+  })();
 
-    const hemiT = n.y.mul(0.5).add(0.5);
-    const hemi = mix(u.uGroundRad, u.uSkyRad, hemiT).mul(mix(float(0.68), float(1.0), vT)).mul(mix(float(1.0), float(1.85), vSnowM));
-    const ambient = u.uAmbRad.mul(mix(float(0.75), float(1.0), vT)).mul(mix(float(1.0), float(2.2), vSnowM));
-
-    // Specular: calm dry blade sheen, noticeably sharper glossy glint when rain-wet!
-    const halfV = normalize(u.uSunDir.add(viewDir));
-    const specExp = mix(float(18.0), float(46.0), u.uWet);
-    const specGain = mix(opts.isUndergrowth ? float(0.02) : opts.isFar ? float(0.03) : float(0.065), float(0.36), u.uWet);
-    const spec = pow(max(dot(n, halfV), 0.0), specExp)
-      .mul(smoothstep(0.18, 0.92, vT))
-      .mul(mix(1.0, 0.18, vPress))
-      .mul(float(1).sub(farBlend.mul(0.8)))
-      .mul(float(1).sub(vSnowM.mul(0.7)))
-      .mul(specGain)
-      .mul(cloudShade);
-
-    // Warm backlit translucency at low sun (dusk/morning), fading out far away & under snow/night.
+  // Matches `islandGround`'s dielectric envMap sky sheen (achromatic F0=0.04 lift, NOT albedo-multiplied!)
+  // via live sky + sun radiance so blades match ground RGB across day, dusk, rain & snow at zero PMREM cost.
+  mat.emissiveNode = Fn(() => {
+    const viewDir = normalize(cameraPosition.sub(vW));
     const back = pow(clamp(dot(viewDir.negate(), u.uSunDir), 0, 1), 2.8);
-    const trans = back.mul(pow(vT, 1.4)).mul(mix(1.0, 0.2, vPress)).mul(cloudShade)
-      .mul(opts.isUndergrowth ? 0.08 : mix(0.62, 0.0, smoothstep(22, 74, vDist)))
-      .mul(mix(1.0, 0.45, vLawn))
-      .mul(float(1).sub(vSnowM.mul(0.85)))
+    const cloudShade = ubCloudShade(vW.xz);
+    const sunLift = clamp(u.uSunDir.y.mul(2.2), 0.22, 1.0);
+    const envSheen = u.uSkyRad.mul(0.072).add(u.uSunRad.mul(0.0062)).add(u.uAmbRad.mul(0.11))
+      .mul(sunLift)
+      .mul(mix(float(1.0), cloudShade, 0.35))
+      .mul(float(1.0).sub(vSnowM.mul(0.8)));
+    const trans = back.mul(pow(vT, 1.5)).mul(mix(1.0, 0.2, vPress)).mul(cloudShade)
+      .mul(opts.isUndergrowth ? 0.04 : mix(0.28, 0.0, smoothstep(22, 74, vDist)))
+      .mul(mix(1.0, 0.14, vLawn))
+      .mul(float(1).sub(vSnowM.mul(0.9)))
       .mul(float(1).sub(u.uNight));
-
-    let lit: N = baseAlb.mul(direct.mul(INV_PI).add(hemi.mul(INV_PI)).add(ambient.mul(INV_PI)))
-      .add(u.uSunRad.mul(INV_PI).mul(baseAlb.mul(1.85).add(vec3(0.02, 0.04, 0.01))).mul(trans))
-      .add(u.uSunRad.mul(INV_PI).mul(spec));
-
-    // Cool wet sky Fresnel sheen on rain-soaked blades.
-    const wetFres = pow(float(1).sub(max(dot(n, viewDir), 0)), 4.0).mul(u.uWet).mul(0.34).mul(float(1).sub(vSnowM));
-    lit = lit.add(u.uSkyRad.mul(INV_PI).mul(wetFres).mul(smoothstep(0.15, 0.9, vT)));
-
-    // Exact Curbside seaHorizon fog (matches islandGround.ts setupFog with zero horizon seam!).
-    const fogT = smoothstep(seaHorizon.near, seaHorizon.reach, vViewZ).mul(stepPos(seaHorizon.reach));
-    const to = normalize(vW.xz.sub(cameraPosition.xz));
-    const sunAlign = max(dot(to, seaHorizon.sun), 0);
-    const landFog = phone ? seaHorizon.land : mix(seaHorizon.land, vec3(...LOW_SUN), seaHorizon.low.mul(sunAlign.mul(sunAlign).mul(0.65).add(0.35)));
-    lit = mix(lit, landFog, fogT);
-
-    return lit;
+    const transCol = u.uSunRad.mul(vCol.mul(0.32)).mul(trans).add(envSheen);
+    const covCol = select(vCovMask.greaterThan(0.5), vec3(0, 1, 0), vec3(0, 0, 0));
+    return select(u.uCoverage.greaterThan(0.5), covCol, transCol);
   })();
 
   return mat;
 }
-
-const stepPos = (x: N): N => select(x.greaterThan(0.5), float(1.0), float(0.0));
 
 export class CurbsideBladeGrass {
   readonly group = new THREE.Group();
@@ -426,6 +397,7 @@ export class CurbsideBladeGrass {
     private tier: QualityTier,
     private readonly renderer: THREE.WebGPURenderer | null,
     private readonly reactGround: ReactingGround | null | undefined,
+    private readonly envMap: THREE.Texture | null | undefined = null,
   ) {
     this.group.name = 'curbside-blade-grass';
     this.builtTier = tier;
@@ -446,6 +418,7 @@ export class CurbsideBladeGrass {
       uPixelAngle: uniform(0.0008),
       uMaskOrigin: uniform(new THREE.Vector2(mask.minX, mask.minZ)),
       uMaskInvSpan: uniform(new THREE.Vector2(1 / mask.spanX, 1 / mask.spanZ)),
+      uCoverage: uniform(0),
     };
     this.statsObj = {
       mode: this.isWebGPU ? 'webgpu-indirect' : 'webgl2-tiled',
@@ -486,32 +459,32 @@ export class CurbsideBladeGrass {
       // Grid half-size invariant: rMax + warpMax <= grid * spacing * 0.5
       const layers = phone
         ? [
-            // Phone: tight compute grids (79k total threads, <= 35k tris worst case, <= 0.5 ms grass!)
-            { grid: 76, spacing: 0.105, rMin: 0.0, rMax: 3.3, fadeIn: 0.0, fadeOut: 0.9, cap: 320, idxCount: 39, wScale: 1.0, bladesPer: 1, under: false, far: false },
-            { grid: 132, spacing: 0.18, rMin: 2.4, rMax: 9.8, fadeIn: 1.0, fadeOut: 2.4, cap: 1_100, idxCount: 15, wScale: 1.8, bladesPer: 1, under: false, far: false },
-            { grid: 192, spacing: 0.44, rMin: 7.2, rMax: 36.0, fadeIn: 3.5, fadeOut: 18.0, cap: 2_600, idxCount: 15, wScale: 3.9, bladesPer: 5, under: false, far: true },
-            { grid: 176, spacing: 0.19, rMin: 0.0, rMax: 14.2, fadeIn: 0.0, fadeOut: 5.2, cap: 2_000, idxCount: 15, wScale: 3.1, bladesPer: 5, under: true, far: false },
+            // Phone: raised to ~30k–60k blades, <= 91k worst-case grass tris (total scene ~160k–190k << 310k!).
+            { grid: 96, spacing: 0.088, rMin: 0.0, rMax: 3.6, fadeIn: 0.0, fadeOut: 0.9, cap: 650, idxCount: 39, wScale: 1.0, bladesPer: 1, under: false, far: false },
+            { grid: 196, spacing: 0.125, rMin: 2.5, rMax: 11.2, fadeIn: 1.0, fadeOut: 2.8, cap: 2_800, idxCount: 15, wScale: 1.8, bladesPer: 1, under: false, far: false },
+            { grid: 276, spacing: 0.28, rMin: 8.0, rMax: 37.0, fadeIn: 3.5, fadeOut: 19.0, cap: 6_500, idxCount: 15, wScale: 3.9, bladesPer: 5, under: false, far: true },
+            { grid: 272, spacing: 0.125, rMin: 0.0, rMax: 16.5, fadeIn: 0.0, fadeOut: 5.5, cap: 6_000, idxCount: 18, wScale: 3.2, bladesPer: 6, under: true, far: false },
           ]
         : medium
         ? [
-            { grid: 164, spacing: 0.062, rMin: 0.0, rMax: 4.0, fadeIn: 0.0, fadeOut: 1.0, cap: 4_500, idxCount: 39, wScale: 1.0, bladesPer: 1, under: false, far: false },
-            { grid: 320, spacing: 0.102, rMin: 2.8, rMax: 13.5, fadeIn: 1.2, fadeOut: 3.2, cap: 18_000, idxCount: 15, wScale: 1.8, bladesPer: 1, under: false, far: false },
-            { grid: 320, spacing: 0.50, rMin: 10.0, rMax: 68.0, fadeIn: 4.5, fadeOut: 34.0, cap: 22_000, idxCount: 15, wScale: 4.4, bladesPer: 5, under: false, far: true },
-            { grid: 300, spacing: 0.155, rMin: 0.0, rMax: 20.0, fadeIn: 0.0, fadeOut: 7.0, cap: 20_000, idxCount: 15, wScale: 3.3, bladesPer: 5, under: true, far: false },
+            { grid: 172, spacing: 0.058, rMin: 0.0, rMax: 4.1, fadeIn: 0.0, fadeOut: 1.0, cap: 6_000, idxCount: 27, wScale: 1.0, bladesPer: 1, under: false, far: false },
+            { grid: 344, spacing: 0.095, rMin: 2.8, rMax: 14.0, fadeIn: 1.2, fadeOut: 3.4, cap: 24_000, idxCount: 15, wScale: 1.8, bladesPer: 1, under: false, far: false },
+            { grid: 328, spacing: 0.48, rMin: 10.0, rMax: 68.0, fadeIn: 4.5, fadeOut: 34.0, cap: 24_000, idxCount: 15, wScale: 4.4, bladesPer: 5, under: false, far: true },
+            { grid: 344, spacing: 0.125, rMin: 0.0, rMax: 20.5, fadeIn: 0.0, fadeOut: 7.0, cap: 30_000, idxCount: 18, wScale: 3.3, bladesPer: 6, under: true, far: false },
           ]
         : ultra
         ? [
-            { grid: 272, spacing: 0.039, rMin: 0.0, rMax: 4.5, fadeIn: 0.0, fadeOut: 1.1, cap: 22_000, idxCount: 39, wScale: 1.0, bladesPer: 1, under: false, far: false },
-            { grid: 560, spacing: 0.066, rMin: 3.0, rMax: 16.0, fadeIn: 1.5, fadeOut: 3.6, cap: 86_000, idxCount: 15, wScale: 1.85, bladesPer: 1, under: false, far: false },
-            { grid: 520, spacing: 0.43, rMin: 11.0, rMax: 102.0, fadeIn: 5.0, fadeOut: 60.0, cap: 80_000, idxCount: 15, wScale: 4.6, bladesPer: 5, under: false, far: true },
-            { grid: 500, spacing: 0.118, rMin: 0.0, rMax: 27.0, fadeIn: 0.0, fadeOut: 8.5, cap: 76_000, idxCount: 15, wScale: 3.4, bladesPer: 5, under: true, far: false },
+            { grid: 296, spacing: 0.036, rMin: 0.0, rMax: 4.6, fadeIn: 0.0, fadeOut: 1.1, cap: 28_000, idxCount: 27, wScale: 1.0, bladesPer: 1, under: false, far: false },
+            { grid: 600, spacing: 0.060, rMin: 3.0, rMax: 16.0, fadeIn: 1.5, fadeOut: 3.6, cap: 104_000, idxCount: 15, wScale: 1.8, bladesPer: 1, under: false, far: false },
+            { grid: 528, spacing: 0.42, rMin: 11.0, rMax: 102.0, fadeIn: 5.0, fadeOut: 60.0, cap: 84_000, idxCount: 15, wScale: 4.6, bladesPer: 5, under: false, far: true },
+            { grid: 560, spacing: 0.092, rMin: 0.0, rMax: 25.0, fadeIn: 0.0, fadeOut: 8.0, cap: 108_000, idxCount: 18, wScale: 3.4, bladesPer: 6, under: true, far: false },
           ]
         : [
-            // High: dense closed lawns & verges, 100% masked off roads/paths/walls/lake, <= 4 ms at 1920×1080!
-            { grid: 244, spacing: 0.044, rMin: 0.0, rMax: 4.5, fadeIn: 0.0, fadeOut: 1.0, cap: 15_000, idxCount: 39, wScale: 1.0, bladesPer: 1, under: false, far: false },
-            { grid: 452, spacing: 0.082, rMin: 3.0, rMax: 15.5, fadeIn: 1.4, fadeOut: 3.4, cap: 54_000, idxCount: 15, wScale: 1.9, bladesPer: 1, under: false, far: false },
-            { grid: 416, spacing: 0.56, rMin: 11.0, rMax: 98.0, fadeIn: 5.0, fadeOut: 58.0, cap: 48_000, idxCount: 15, wScale: 4.9, bladesPer: 5, under: false, far: true },
-            { grid: 416, spacing: 0.135, rMin: 0.0, rMax: 25.0, fadeIn: 0.0, fadeOut: 8.0, cap: 50_000, idxCount: 15, wScale: 3.7, bladesPer: 5, under: true, far: false },
+            // High: dense closed mown lawns (<= 15% bare within 15 m on p1 AND narrow p2!) & tall meadow, <= 4.0 ms!
+            { grid: 232, spacing: 0.044, rMin: 0.0, rMax: 3.9, fadeIn: 0.0, fadeOut: 1.0, cap: 14_000, idxCount: 27, wScale: 1.0, bladesPer: 1, under: false, far: false },
+            { grid: 440, spacing: 0.075, rMin: 2.6, rMax: 15.2, fadeIn: 1.3, fadeOut: 3.4, cap: 54_000, idxCount: 15, wScale: 1.92, bladesPer: 1, under: false, far: false },
+            { grid: 336, spacing: 0.62, rMin: 11.0, rMax: 88.0, fadeIn: 5.0, fadeOut: 52.0, cap: 26_000, idxCount: 15, wScale: 5.2, bladesPer: 5, under: false, far: true },
+            { grid: 392, spacing: 0.114, rMin: 0.0, rMax: 18.0, fadeIn: 0.0, fadeOut: 6.5, cap: 44_000, idxCount: 18, wScale: 4.1, bladesPer: 6, under: true, far: false },
           ];
 
       this.layerSpecs = layers.map((l) => ({ cap: l.cap, bladesPer: l.bladesPer }));
@@ -559,14 +532,18 @@ export class CurbsideBladeGrass {
             const h4 = hash2(cell.add(vec2(63.4, -29.2 + li * 5.7))).toVar();
 
             const rawXZ = cell.add(vec2(h1, h2).mul(0.92).add(0.04)).mul(float(l.spacing)).toVar();
+            // Peek lawn flag early so mown lawns spread smoothly with almost zero Voronoi clumping!
+            const rawUv = rawXZ.sub(this.u.uMaskOrigin).mul(this.u.uMaskInvSpan);
+            const rawLawn = texture(this.mask.texture, clamp(rawUv, 0.001, 0.999)).level(0).g;
             const vc = voronoiClump(rawXZ, l.under ? 0.62 : 0.52);
-            const rootXZ = mix(rawXZ, vc.center, l.far ? 0.06 : l.under ? 0.08 : li === 0 ? 0.22 : 0.14).toVar();
+            const basePull = l.far ? 0.06 : l.under ? 0.06 : li === 0 ? 0.22 : 0.14;
+            const rootXZ = mix(rawXZ, vc.center, float(basePull).mul(float(1.0).sub(rawLawn.mul(0.92)))).toVar();
 
-            // Strict world-space mask lookup: rejects roads, sidewalks, junctions, decks, walls, floors, sand & lake!
+            // Strict world-space mask lookup: sharp at built edges, organic 1.8–2.2 m thinning fade into sand!
             const mUv = rootXZ.sub(this.u.uMaskOrigin).mul(this.u.uMaskInvSpan).toVar();
             const inBounds = mUv.x.greaterThan(0.0).and(mUv.y.greaterThan(0.0)).and(mUv.x.lessThan(1.0)).and(mUv.y.lessThan(1.0));
             const mk = texture(this.mask.texture, clamp(mUv, 0.001, 0.999)).level(0).toVar();
-            const cutThresh = l.bladesPer > 1 ? float(0.46) : float(0.28);
+            const shoreProb = smoothstep(float(0.04), float(0.90), mk.r);
 
             const dist = length(rootXZ.sub(this.uCamPos.xz)).toVar();
             const warpTex = texture(this.noiseTex, rootXZ.mul(0.022)).level(0);
@@ -574,10 +551,13 @@ export class CurbsideBladeGrass {
             const dW = dist.add(warp).toVar();
             const fadeIn = l.fadeIn <= 0 ? float(1.0) : smoothstep(float(l.rMin), float(l.rMin + l.fadeIn), dW);
             const fadeOut = float(1.0).sub(smoothstep(float(l.rMax - l.fadeOut), float(l.rMax), dW));
-            const keepProb = fadeIn.mul(fadeOut).toVar();
+            const keepProb = fadeIn.mul(fadeOut).mul(shoreProb).toVar();
 
-            If(inBounds.and(mk.r.greaterThan(cutThresh)).and(h3.lessThan(keepProb)).and(dist.lessThan(float(l.rMax + 2.0))), () => {
-              const elevY = mk.b.mul(0.16).toVar();
+            If(inBounds.and(mk.r.greaterThan(float(0.04))).and(h3.lessThan(keepProb)).and(dist.lessThan(float(l.rMax + 2.0))), () => {
+              // Unpack B: >= 0.5 encodes raised median Y_PAVE = 0.07; < 0.5 encodes shoreBand (0..1) near beach sand!
+              const isMed = mk.b.greaterThan(float(0.5));
+              const elevY = select(isMed, float(Y_PAVE), float(0.0)).toVar();
+              const shoreBand = select(isMed, float(0.0), clamp(mk.b.div(float(0.45)), 0.0, 1.0)).toVar();
               const midW = vec3(rootXZ.x, elevY.add(l.under ? 0.06 : 0.18), rootXZ.y);
               const clip = this.uViewProj.mul(vec4(midW, 1.0)).toVar();
               const inZ = clip.w.greaterThan(float(-0.7));
@@ -588,11 +568,13 @@ export class CurbsideBladeGrass {
                 If(slot.lessThan(uint(l.cap)), () => {
                   const lawn = mk.g;
                   const edgeScale = mk.a;
-                  // Height: mown house lawns strictly 5–8 cm; verges & lake meadow strictly 20–40 cm!
-                  const hMeadow = clamp(mix(float(medLo), float(medHi), h1).mul(vc.heightBias), medLo, medHi);
-                  const hLawn = clamp(mix(float(lawnLo), float(lawnHi), h1).mul(mix(0.94, 1.06, vc.heightBias)), lawnLo, lawnHi);
+                  // Occasional taller coastal tufts & reeds in organic clusters toward the sand!
+                  const reedPatch = smoothstep(float(0.58), float(0.82), warpTex.r.mul(0.6).add(h4.mul(0.4))).mul(shoreBand);
+                  const hMeadowBase = clamp(mix(float(medLo), float(medHi), h1).mul(vc.heightBias), medLo, medHi);
+                  const hMeadow = mix(hMeadowBase, mix(float(0.42), float(0.72), h1), reedPatch.mul(0.85));
+                  const hLawn = clamp(mix(float(lawnLo), float(lawnHi), h1).mul(mix(0.95, 1.05, vc.heightBias)), lawnLo, lawnHi);
                   const hBase = l.under
-                    ? mix(mix(float(0.075), float(0.125), h1), mix(float(0.028), float(0.048), h1), lawn)
+                    ? mix(mix(float(0.085), float(0.145), h1), mix(float(0.036), float(0.056), h1), lawn)
                     : mix(hMeadow, hLawn, lawn);
 
                   const outerShrink = l.far
@@ -600,24 +582,25 @@ export class CurbsideBladeGrass {
                     : l.under
                       ? float(1.0).sub(smoothstep(float(l.rMax - 8.0), float(l.rMax), dW))
                       : float(1.0);
-                  const height = hBase.mul(edgeScale).mul(l.far ? outerShrink : l.under ? mix(float(0.24), float(1.0), outerShrink) : float(1.0));
+                  const height = hBase.mul(edgeScale).mul(l.far ? outerShrink : l.under ? mix(float(0.28), float(1.0), outerShrink) : float(1.0));
 
                   const baseW = l.under
-                    ? mix(float(0.018), float(0.026), h4).mul(mix(float(1.0), float(0.76), lawn))
-                    : mix(float(0.0055), float(0.0115), h4).mul(mix(float(1.0), float(0.76), lawn));
+                    ? mix(float(0.036), float(0.048), h4).mul(mix(float(1.0), float(1.18), lawn))
+                    : mix(float(0.0068), float(0.0125), h4).mul(mix(float(1.0), float(1.12), lawn));
                   const rampW = l.far
                     ? mix(float(2.4), float(l.wScale * 1.42), smoothstep(float(l.rMin), float(l.rMax), dist))
                     : l.under
-                      ? mix(float(1.5), float(l.wScale), smoothstep(float(0.0), float(l.rMax), dist))
+                      ? mix(float(1.65), float(l.wScale), smoothstep(float(0.0), float(l.rMax), dist))
                       : li === 1
-                        ? mix(float(1.22), float(l.wScale), smoothstep(float(l.rMin), float(l.rMax), dist))
+                        ? mix(float(1.24), float(l.wScale), smoothstep(float(l.rMin), float(l.rMax), dist))
                         : float(1.0);
 
-                  const yaw = mix(vc.yawBias, h2.mul(6.283185), 0.55);
+                  const yaw = mix(vc.yawBias, h2.mul(6.283185), mix(float(0.55), float(0.96), lawn));
+                  // Natural oblique lean on mown lawns closes the floor with short thin blades (no upright dots!).
                   const lean = l.under
-                    ? mix(float(0.28), float(0.58), h4)
-                    : mix(clamp(mix(vc.lean, mix(float(0.14), float(0.58), h4), 0.45), 0.14, 0.62), mix(float(0.08), float(0.24), h4), lawn);
-                  const tint = clamp(mix(vc.tint, h3, 0.4), 0.0, 0.99);
+                    ? mix(float(0.36), float(0.68), h4)
+                    : mix(clamp(mix(vc.lean, mix(float(0.14), float(0.58), h4), 0.45), 0.14, 0.62), mix(float(0.26), float(0.54), h4), lawn);
+                  const tint = clamp(mix(vc.tint, h3, mix(float(0.4), float(0.8), lawn)), 0.0, 0.99);
                   const meta = floor(lawn.mul(255.0).add(0.5)).add(tint.mul(0.99));
 
                   out0W[li].element(slot).assign(vec4(rootXZ.x, elevY, rootXZ.y, height));
@@ -634,8 +617,8 @@ export class CurbsideBladeGrass {
       for (let i = 0; i < 4; i++) {
         const l = layers[i];
         const geo = l.bladesPer > 1
-          ? createOpaqueTuftGeometry(l.bladesPer, l.under ? 0.19 : 0.28, 400 + i * 97)
-          : createBladeRibbonGeometry(i === 0 ? 7 : 3);
+          ? createOpaqueTuftGeometry(l.bladesPer, l.under ? 0.21 : 0.28, 400 + i * 97)
+          : createBladeRibbonGeometry(i === 0 ? (phone ? 7 : 5) : 3);
         // Never leave InstancedBufferGeometry.instanceCount at Infinity (breaks renderer.info triangles & phone budget!).
         geo.instanceCount = phone ? l.cap : Math.max(1, Math.round(l.cap * 0.45));
         geo.setIndirect(argsAttr, i * 5 * 4);
@@ -643,7 +626,7 @@ export class CurbsideBladeGrass {
 
         const mat = makeGrassLayerMaterial(
           `curbside-blade-grass-gpu-${i}`,
-          this.mask, this.noiseTex, this.reactGround, this.u, phone,
+          this.mask, this.noiseTex, this.reactGround, this.envMap, this.u,
           { isTuft: l.bladesPer > 1, isUndergrowth: l.under, isFar: l.far, maxDist: l.rMax },
           () => {
             const p = out0R[i].element(instanceIndex);
@@ -705,7 +688,7 @@ export class CurbsideBladeGrass {
       const am: N = attribute('aMeta', 'float');
       const mat = makeGrassLayerMaterial(
         `curbside-blade-grass-gl-${i}`,
-        this.mask, this.noiseTex, this.reactGround, this.u, phone,
+        this.mask, this.noiseTex, this.reactGround, this.envMap, this.u,
         { isTuft: cfg.bladesPer > 1, isUndergrowth: cfg.under, isFar: cfg.far, maxDist: cfg.rMax },
         () => ({ rootPos: ap.xyz, height: ap.w, width: as.x, yaw: as.y, lean: as.z, meta: am }),
       );
@@ -723,6 +706,12 @@ export class CurbsideBladeGrass {
 
   setTier(tier: QualityTier): void {
     this.tier = tier;
+  }
+
+  /** Toggle flat-color coverage mode (pure green blades vs magenta floor within 15 m). */
+  setCoverageMode(on: boolean): void {
+    this.u.uCoverage.value = on ? 1 : 0;
+    bladeGrassGround.coverage.value = on ? 1 : 0;
   }
 
   /** Compiles GPU compute culling pipelines behind the loading screen so zero pipelines compile during play. */

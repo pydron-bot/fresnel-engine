@@ -3,11 +3,13 @@
  *
  * Channels (RGBA8 DataTexture, LinearFilter, ClampToEdgeWrapping):
  * - R (`grow`):      0 strictly outside valid grass (roads, sidewalks, junctions, bridge decks/parapets,
- *                    lots/walls/floors, pads, parking, trails, sand, water, `own.stands`, `own.paved`);
- *                    ramps 0..255 across `[inset, inset + 0.55 m]` for crisp, stair-step-free curved boundaries.
+ *                    lots/walls/floors, pads, parking, trails, water, `own.stands`, `own.paved`);
+ *                    sharp 0..255 ramp across `[inset, inset + 0.55 m]` at built edges,
+ *                    organic domain-warped 1.8–2.2 m thinning fade into beach sand!
  * - G (`lawn`):      255 on mown lawns round house lots & boulevard medians (short height, e.g. 5–8 cm),
  *                    0 on verges and open meadows (tall height, e.g. 20–40 cm), soft 1.8 m blend.
- * - B (`elev`):      elevation bias encoded as `y / 0.16 * 255` (0 on ground y = 0, ~112 on Y_PAVE = 0.07 medians).
+ * - B (`elev/shore`): on land (`B < 0.5`), encodes `shoreBand * 0.45` (1.0 near beach sand for coastal tall tufts/reeds);
+ *                     on raised boulevard medians (`B >= 0.5`), `1.0` encodes `Y_PAVE = 0.07` m.
  * - A (`edgeScale`): height taper near boundaries (0.38 at edge -> 1.0 at inset + 0.75 m) so edges never form hard walls.
  */
 import * as THREE from 'three/webgpu';
@@ -325,7 +327,6 @@ export function* bakeBladeGrassMask(
   const dxStep = spanX / size;
   const dzStep = spanZ / size;
   const pavedFn = site.own?.paved;
-  const medElevByte = Math.round((Y_PAVE / ELEV_MAX) * 255);
 
   for (let row = 0; row < size; row++) {
     if (row > 0 && row % 64 === 0) yield 'grass: mapping lawns & verges';
@@ -337,11 +338,20 @@ export function* bakeBladeGrassMask(
       const bc = Math.min(gxN - 1, Math.max(0, Math.floor((wx - minX) / CELL)));
       const bi = br * gxN + bc;
 
-      // Signed clearance against shore / sand (keep well clear of beach noise perturbation).
-      let clearDist = Math.min(
-        coastDistance(f, wx, wz) - shoreInset,
-        -sandDistance(f, wx, wz) - shoreInset,
-      );
+      // Built-edge clearance (sharp razor cutoff at roads, sidewalks, walls, decks, trails, parking).
+      let clearDist = 100;
+      const sandD = sandDistance(f, wx, wz);
+      const coastD = coastDistance(f, wx, wz);
+      // Organic 1.8–2.2 m shoreline thinning feather into beach sand (NOT a straight hard line!).
+      const wobble = Math.sin(wx * 0.17 + wz * 0.13) * 0.48
+        + Math.cos(wx * 0.31 - wz * 0.27) * 0.28
+        + Math.sin(wx * 0.67 + wz * 0.53) * 0.16;
+      const sandClear = -sandD + wobble; // >0 on land, 0 at sand edge, <0 on beach
+      const waterClear = coastD - 1.4;
+      const shoreFade = smooth01(-0.25, Math.max(1.4, shoreInset), Math.min(sandClear, waterClear));
+      const shoreBand = sandD > -14 ? clamp01(1 - smooth01(0.4, 5.5, sandClear)) * (waterClear > 0 ? 1 : 0) : 0;
+
+      if (shoreFade <= 0) clearDist = -5;
       if (f.urban) {
         const uc = Math.floor((wx - f.minX) / f.cell);
         const ur = Math.floor((wz - f.minZ) / f.cell);
@@ -384,10 +394,11 @@ export function* bakeBladeGrassMask(
         }
       }
 
-      let grow = smooth01(inset, inset + 0.55, clearDist);
-      let edge = 0.38 + 0.62 * smooth01(inset, inset + 0.78, clearDist);
+      const hardGrow = smooth01(inset, inset + 0.50, clearDist);
+      let grow = Math.min(hardGrow, shoreFade);
+      let edge = Math.min(0.45 + 0.55 * smooth01(inset, inset + 0.72, clearDist), 0.35 + 0.65 * shoreFade);
       let lawn = 0;
-      let elevByte = 0;
+      let bByte = Math.round(shoreBand * 0.45 * 255);
 
       // Boulevard median lawn strip (sits at Y_PAVE = 0.07, clear of crosswalks & junction discs).
       if (grow <= 0 && hasMedian) {
@@ -410,10 +421,10 @@ export function* bakeBladeGrassMask(
           if (dMed > bestMed) bestMed = dMed;
         }
         if (bestMed > 0) {
-          grow = smooth01(0.0, 0.35, bestMed);
-          edge = 0.55 + 0.45 * smooth01(0.0, 0.45, bestMed);
+          grow = smooth01(0.0, 0.32, bestMed);
+          edge = 0.65 + 0.35 * smooth01(0.0, 0.42, bestMed);
           lawn = 1;
-          elevByte = medElevByte;
+          bByte = 255; // >= 128 encodes median Y_PAVE = 0.07 m (shoreBand = 0)
         }
       }
 
@@ -433,7 +444,7 @@ export function* bakeBladeGrassMask(
       const o = rowOff + col * 4;
       data[o] = Math.round(grow * 255);
       data[o + 1] = Math.round(lawn * 255);
-      data[o + 2] = elevByte;
+      data[o + 2] = bByte;
       data[o + 3] = Math.round(edge * 255);
     }
   }
@@ -464,7 +475,7 @@ export function* bakeBladeGrassMask(
     return {
       grow: lerp(0),
       lawn: lerp(1),
-      elev: lerp(2) * ELEV_MAX,
+      elev: lerp(2) >= 0.5 ? Y_PAVE : 0,
       edge: lerp(3),
     };
   };

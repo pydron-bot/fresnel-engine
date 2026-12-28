@@ -3920,7 +3920,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
 
   await rest('solids');
   // What grows here (`foliage/`): the map's plants and woods, and what the place plants besides.
-  const foliage = place.foliage ? await inSteps(CurbsideFoliage.plant(custom ? editedFoliage(place.foliage) : place.foliage, { map: cityData, props: cityBuildData.props, graph: visualParity.island.graph, field: visualParity.island.field, forest: visualParity.island.forest, land: lift, own: visualParity.own }, pipeline.tier, { renderer: pipeline.renderer, reactGround }), rest) : null;
+  const foliage = place.foliage ? await inSteps(CurbsideFoliage.plant(custom ? editedFoliage(place.foliage) : place.foliage, { map: cityData, props: cityBuildData.props, graph: visualParity.island.graph, field: visualParity.island.field, forest: visualParity.island.forest, land: lift, own: visualParity.own }, pipeline.tier, { renderer: pipeline.renderer, reactGround, envMap: scene.environment }), rest) : null;
   if (foliage && lift) {
     // Past where trees are drawn as trees: plain crowns, the hills' own colour, and the lake's picture of them.
     visualParity.island.canopy?.paint(foliage.plants, place.foliage!.season);

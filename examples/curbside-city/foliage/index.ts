@@ -11,6 +11,7 @@ import { allAtOnce, type QualityTier, type Steps } from '../../../src/index';
 import type { ForestSolid } from '../island/forest';
 import { CurbsideBladeGrass, type BladeGrassStats } from './bladeGrass';
 import { bakeBladeGrassMask } from './bladeGrassMask';
+import { clearBladeGrassGround, setBladeGrassGround } from '../island/grassTsl';
 import { foliagePlanSteps, type FoliagePlan, type FoliageSite, type PlaceFoliage } from './plan';
 
 export * from './plan';
@@ -44,6 +45,7 @@ export interface FoliageFrame {
 export interface FoliagePlantOptions {
   renderer?: THREE.WebGPURenderer | null;
   reactGround?: ReactingGround | null;
+  envMap?: THREE.Texture | null;
 }
 
 /** The game's budgets: its streets, cars and people have the rest of each tier's triangles. */
@@ -64,16 +66,17 @@ function useOldGrass(): boolean {
   return typeof location !== 'undefined' && new URLSearchParams(location.search).get('grass') === 'old';
 }
 
-/** Removes `'grass'` and `'tallGrass'` cover cards when blade grass replaces them, preserving other species' densities. */
+/** Removes `'grass'` and `'tallGrass'` cover cards when blade grass replaces them, preserving/boosting flower groups. */
 function withoutGrassCover(spec: PlaceFoliage): PlaceFoliage {
   if (!spec.cover?.length) return spec;
+  const fBoost = spec.bladeGrass?.flowerBoost ?? 1;
   const cover = spec.cover
     .map((c) => {
       const total = c.mix.reduce((s, [, w]) => s + w, 0);
       const mix = c.mix.filter(([k]) => k !== 'grass' && k !== 'tallGrass');
       if (!mix.length || total <= 0) return null;
       const kept = mix.reduce((s, [, w]) => s + w, 0);
-      return { ...c, mix, density: (c.density * kept) / total };
+      return { ...c, mix, density: (c.density * kept * fBoost) / total, patches: fBoost > 1 ? Math.max(c.patches ?? 0, 0.72) : c.patches };
     })
     .filter((c): c is NonNullable<typeof c> => c !== null);
   return { ...spec, cover };
@@ -105,8 +108,11 @@ export class CurbsideFoliage {
     yield* foliage.grow();
     if (useBlades && spec.bladeGrass) {
       const mask = yield* bakeBladeGrassMask(site, spec.bladeGrass, 1024);
-      foliage.bladeGrass = new CurbsideBladeGrass(spec.bladeGrass, mask, tier, opts.renderer ?? null, opts.reactGround ?? null);
+      setBladeGrassGround(mask.texture, mask.minX, mask.minZ, mask.spanX, mask.spanZ);
+      foliage.bladeGrass = new CurbsideBladeGrass(spec.bladeGrass, mask, tier, opts.renderer ?? null, opts.reactGround ?? null, opts.envMap ?? null);
       foliage.group.add(foliage.bladeGrass.group);
+    } else {
+      clearBladeGrassGround();
     }
     return foliage;
   }
@@ -116,6 +122,14 @@ export class CurbsideFoliage {
   /** Optional blade-grass diagnostics (for benchmarks). */
   readBladeStats(renderer: THREE.WebGPURenderer): Promise<BladeGrassStats> | null {
     return this.bladeGrass ? this.bladeGrass.readCounts(renderer) : null;
+  }
+  /** Toggle blade-grass visibility (for ground vs blades color-match diagnostics). */
+  setGrassVisible(on: boolean): void {
+    if (this.bladeGrass) this.bladeGrass.group.visible = on;
+  }
+  /** Toggle flat-color coverage mode (green blades vs magenta floor) for bare-ground % verification. */
+  setGrassCoverageMode(on: boolean): void {
+    this.bladeGrass?.setCoverageMode(on);
   }
   /** Refresh blade culling immediately when an external camera jump occurs before render. */
   refreshGrassCamera(camera: THREE.Camera): void {
@@ -193,6 +207,7 @@ export class CurbsideFoliage {
 
   dispose(): void {
     this.group.removeFromParent();
+    if (this.bladeGrass) clearBladeGrassGround();
     this.bladeGrass?.dispose();
     this.field.dispose();
     this.wind.dispose();
