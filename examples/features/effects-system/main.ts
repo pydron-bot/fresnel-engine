@@ -317,7 +317,6 @@ if (mode === 'grid') {
     frameLight(_x, _y, _z, _c, intensity) {
       lLeft.intensity = intensity * 1.9;
     },
-    pulse() {},
   }, 4);
   legacyFire.start(-1.85, 0.08, 0, { size: 0.95, intensity: 1.0 });
   scene.add(legacyBatch.mesh);
