@@ -2,13 +2,40 @@
 
 Newest first. For the lead; not part of the documentation. Jobs 1 and 2 are reported in this file on `feat/physics-world`.
 
-## Where I am (2026-12-28, 00:15)
+## Where I am (2026-12-28, 00:30)
 
-Job 26 stands and can be driven. Now 25 (traffic), then 27, 24, 28. The full checks for 26 are running and follow here.
+Jobs 26 and 25 stand on `feat/night-traffic`. Now 27 (sound), then 24, 28. For Job 26 the whole suite (6,161 tests), build and package test pass on my machine; for 25 they are running.
 
 **Job 24, cloth, is set aside half done** on `feat/cloth`: flags, washing, awnings, sails and a tarpaulin wave on the ropes' quay, in one draw, and can be taken hold of. Page `examples/features/cloth/`. Still missing: guide, recipe, smoke test, WebGL 2 looked at. 23 of 25 tests pass. The two that fail: the tarpaulin comes 25 cm further off its load than the test allows, and 30 frames a second give other numbers than 60. Not for review yet.
 
 `feat/lively-faces-2` stands one commit after the 73dcd381 you reviewed: 306428dc only renews the page of import paths (`npm run docs:sync`), without which `docsEntryPoints` fails.
+
+## Job 25: the traffic of Interstate 44 at night, ready to look at (2026-12-28, 00:30)
+
+**`feat/night-traffic`**, same page. The engine part is `HighwayTraffic` (`src/ai/highway.ts`, in `fresnel-engine/urban`); the night drive's side is in `examples/night-drive/traffic/` with a README.
+
+**What they do.** Keep their distance, change lanes when it pays and the one behind can live with it, keep right except to pass, indicate first, make room for whoever must merge. Trucks lose speed uphill by their weight and power and like each other's company. High beams go down for others, brake lights run back through a queue. About every 30 miles there is a crawl, about every five a breakdown or a patrol car. They make room for the player's indicator, pull aside when it comes too close, honk when it dawdles. The self-drive and the cruise now keep their distance too.
+
+**Measured without a picture, on the real hills:**
+
+| | |
+|---|---|
+| Collisions between traffic, 10 simulated hours, two seeds | **0** (and 0 in 15 more hours on six seeds) |
+| Vehicles at once | 48 to 150, on average 76 to 96. Below your 60 now and then, just after a thin stretch |
+| Cars / trucks, average | 65 / 60 mph |
+| Flow past a point, one way | 1,800 an hour near St. Louis, 1,200 in the country, 40 percent trucks |
+| Time between vehicles in a lane | 3.6 s in the middle, 1.25 s for the closest hundredth |
+| One step with 150 vehicles | 0.05 to 0.12 ms (20 steps a second), about 0.2 KB of garbage |
+
+The player among them: an hour of self-drive each in the sedan and the semi, no touch. Eight minutes parked in the right lane: passed and honked at, not hit. Driven like a fool it crashes and is put back on the shoulder, and no picture has one vehicle inside another. 12 tests in `tests/nightTraffic.test.ts`.
+
+**Seen:** WebGPU and WebGL 2 on High, a queue at mile 286 with its brake lights. 0 pipelines compiled in play. **Not seen:** a real phone (there it is 90 vehicles).
+
+**For you:**
+- `light/trafficLights.ts` still draws them. I fill its private list from outside instead of editing your file, and lay brake lamps, indicators and high beams on top (3 draws). A public way in would be better, with the vehicle's angle in it: while they change lanes they slide a little sideways now.
+- People come in and leave only at Exits 242, 240 and 84, the ones with ramps built.
+- The route adds a lane for 100 m at many junctions, and all lanes then jump half a lane sideways. The traffic ignores lanes shorter than 600 m and drives straight on, so there it runs over the paint.
+- A semi's trailer in the traffic does not bend yet.
 
 ## Job 26: how the night drive drives, ready to try (2026-12-28, 00:15)
 
@@ -29,8 +56,7 @@ A lane change overshoots less than 15 cm in each. Each drives itself about 15 mi
 
 **Tried in a browser** (WebGPU, High and phone size): keyboard, touch, the lot at Exit 242, trailer and lean. **Not tried:** a real gamepad, a real steering wheel, a real phone, WebGL 2. The wheel's axes are a guess for the common makes; `?wheel=0,1,2` sets others.
 
-**For you:** the semi comes as one mesh, so `driving/rig.ts` cuts the trailer free by where its triangles are. A `trailer` node in the model would be cleaner. The stand-in traffic still drives through the player; that is Job 25, next.
-
+**For you:** the semi comes as one mesh, so `driving/rig.ts` cuts the trailer free by where its triangles are. A `trailer` node in the model would be cleaner. 
 ## Job 23: hair, a kinder calm, faces farther off, ready to look at (2026-12-27, night)
 
 **`feat/lively-faces-2` at 306428dc**, from `origin/main` (rc.95). Page: `examples/features/faces/`, now with a list of cuts and "Somebody else" (N). Pictures in `docs/roadmap/studio-proof/`: `faces-hair.jpg` (four cuts from the front, three quarters and the side), `faces-calm-pain.jpg`, `faces-crowd-far.jpg` (the crowd at 2, 8 and 13 m, and the last one with the lively faces off).
