@@ -245,6 +245,12 @@ describe('order', () => {
       expect(s.busy).toBe(false);
       for (let i = 0; i < 100; i++) expect(s.look(5, 0, 0, 0.01)).toBe(false);
       expect([sent.length, orders, s.sorts]).toEqual([2, 2, 2]);
+      // There and back again while it sorts: the order on its way is the right one.
+      s.look(7, 0, 0, 0.01);
+      s.look(8, 0, 0, 0.01);
+      s.look(7, 0, 0, 0.01);
+      answer();
+      expect([s.busy, sent.at(-1)!.x, sent.length]).toEqual([false, 7, 3]);
       // Asked for at any rate, as before a jump is shown, even while another one is on its way.
       s.look(9, 0, 0, 0.01);
       s.look(9, 0, 0, -1);
@@ -252,7 +258,7 @@ describe('order', () => {
       expect(s.busy).toBe(true);
       s.look(20, 0, 0, 0.01);
       s.dispose();
-      expect([worker.onmessage, s.busy, sent.length]).toEqual([null, false, 4]);
+      expect([worker.onmessage, s.busy, sent.length]).toEqual([null, false, 5]);
     } finally {
       globalThis.Worker = real;
     }

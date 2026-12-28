@@ -110,7 +110,11 @@ export class SplatSorter {
    * Returns whether it began one. While the worker is busy it keeps the newest place and sorts for that one next.
    */
   look(x: number, y: number, z: number, moved: number): boolean {
-    if (Math.hypot(x - this.at[0], y - this.at[1], z - this.at[2]) <= moved) return false;
+    if (Math.hypot(x - this.at[0], y - this.at[1], z - this.at[2]) <= moved) {
+      // Back where the order on its way is for: no other is needed.
+      this.waiting = false;
+      return false;
+    }
     if (this.sorting) {
       const n = this.next;
       n[0] = x;
