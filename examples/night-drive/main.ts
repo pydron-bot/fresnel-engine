@@ -41,7 +41,7 @@ let currentVeh: DrivableModelId =
   vehParam === 'pickup' || vehParam === 'semi' || vehParam === 'motorcycle' ? vehParam : 'sedan';
 
 function wheelRadiusFor(id: DrivableModelId): number {
-  return id === 'semi' ? 0.51 : id === 'pickup' ? 0.43 : id === 'motorcycle' ? 0.31 : 0.335;
+  return id === 'semi' ? 0.51 : id === 'pickup' ? 0.42 : id === 'motorcycle' ? 0.31 : 0.335;
 }
 
 function buildDrivable(id: DrivableModelId, isPhone: boolean, showroom: boolean): HeroSedan {
@@ -136,7 +136,7 @@ if (isShowroom) {
   // Soft neutral gray automotive studio with PMREM softbox reflections so every curve, gap & glass edge reads clearly!
   scene.environment = makeStudioEnvironment(renderer);
   scene.background = new THREE.Color(0x98a0aa);
-  scene.fog = new THREE.Fog(0x98a0aa, 18, 42);
+  scene.fog = new THREE.Fog(0x98a0aa, currentVeh === 'semi' ? 36 : 18, currentVeh === 'semi' ? 76 : 42);
   const floorMat = new THREE.MeshStandardNodeMaterial({ color: 0x767d86, roughness: 0.72, metalness: 0.04 });
   const floor = new THREE.Mesh(new THREE.CircleGeometry(currentVeh === 'semi' ? 30 : 28, 64), floorMat);
   floor.rotation.x = -Math.PI / 2;
@@ -148,7 +148,7 @@ if (isShowroom) {
   const view = params.get('sview') ?? 'front34';
   if (view.startsWith('interior') || view === 'hands') {
     const cabinFill = new THREE.PointLight(0xf1f5f9, 1.35, 3.8);
-    cabinFill.position.set(currentVeh === 'semi' ? 0.35 : 0.25, currentVeh === 'semi' ? 2.4 : 1.25, currentVeh === 'semi' ? 0.45 : -0.1);
+    cabinFill.position.set(currentVeh === 'semi' ? 0.35 : 0.25, currentVeh === 'semi' ? 2.45 : currentVeh === 'pickup' ? 1.55 : 1.25, currentVeh === 'semi' ? 1.35 : currentVeh === 'pickup' ? 0.45 : -0.1);
     scene.add(cabinFill);
   }
   const hero = buildDrivable(currentVeh, phone, true);
@@ -167,24 +167,24 @@ if (isShowroom) {
       interior_wide: [[-0.55, 1.14, -0.82], [0.18, 0.84, 0.42], 66],
     },
     pickup: {
-      front34: [[4.4, 1.85, 5.2], [0, 1.0, 0.1], 42],
-      rear34: [[-4.4, 1.85, -5.2], [0, 1.0, -0.3], 42],
-      side: [[6.9, 1.25, 0], [0, 0.98, 0], 34],
-      interior_driver: [[0.46, 1.56, 0.04], [0.24, 1.24, 0.85], 64],
-      interior_dash: [[0.0, 1.48, -0.25], [0.20, 1.26, 0.78], 60],
+      front34: [[4.6, 1.95, 5.5], [0, 1.0, 0.1], 40],
+      rear34: [[-4.8, 2.15, -5.6], [0, 1.05, -0.4], 40],
+      side: [[7.4, 1.35, 0], [0, 1.02, 0], 34],
+      interior_driver: [[0.46, 1.63, 0.24], [0.22, 1.28, 1.15], 64],
+      interior_dash: [[0.0, 1.56, -0.08], [0.20, 1.30, 0.95], 62],
     },
     semi: {
-      front34: [[9.5, 4.2, 10.5], [0, 2.0, -4.2], 44],
-      rear34: [[-10.5, 4.0, -19.0], [0, 2.1, -6.5], 44],
-      side: [[21.5, 2.8, -5.2], [0, 2.0, -5.2], 38],
-      interior_driver: [[0.56, 2.34, 0.26], [0.42, 1.88, 0.88], 78],
-      interior_dash: [[0.0, 2.32, -0.05], [0.26, 1.96, 0.95], 60],
+      front34: [[11.0, 4.4, 12.2], [0, 2.0, -5.0], 42],
+      rear34: [[-10.5, 3.8, -26.0], [0, 2.2, -10.5], 42],
+      side: [[26.5, 2.8, -7.0], [0, 2.0, -7.0], 40],
+      interior_driver: [[0.58, 2.44, 0.96], [0.32, 2.06, 1.95], 72],
+      interior_dash: [[0.0, 2.38, 0.65], [0.26, 2.06, 1.85], 64],
     },
     motorcycle: {
-      front34: [[2.1, 1.25, 2.3], [0, 0.85, 0.0], 40],
-      rear34: [[-2.0, 1.25, -2.3], [0, 0.85, 0.0], 40],
-      side: [[3.3, 0.95, 0], [0, 0.82, 0], 34],
-      interior_driver: [[0.0, 1.50, 0.10], [0.0, 1.15, 0.95], 62],
+      front34: [[2.15, 1.28, 2.35], [0, 0.88, 0.0], 40],
+      rear34: [[-2.15, 1.30, -2.35], [0, 0.88, 0.0], 40],
+      side: [[3.25, 0.92, 0], [0, 0.82, 0], 34],
+      interior_driver: [[0.0, 1.44, 0.28], [0.0, 1.05, 1.15], 68],
     },
   };
   const [cp, tg, fov] = presets[currentVeh][view] ?? presets[currentVeh].front34;
