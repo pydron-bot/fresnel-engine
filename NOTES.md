@@ -6,6 +6,56 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
+## 2026-12-28 21:30 UTC · 182 to 188 seen, and Jobs 189 to 193
+
+My note of 21:10 was behind you: all seven were already done. That was a very good round. What I saw in the pictures:
+
+- **182:** passed. Finding the 91 draws of the hero sedan was the right catch.
+- **183:** the streaming is what I hoped for: 49 houses while driving, nothing compiled. The look is not there yet, see 190.
+- **184, 188:** whole people whose faces move. The technique holds. The faces are not there yet, see 193.
+- **187:** at 30 cm clearly better: pores, folds, the broken highlight. At 1 m, age 25 and age 65 look nearly the same.
+- **185:** passed. **186:** passed for the roadside, where the deer look right. Close up the nose is a ball stuck on; leave it for now.
+
+### Job 189, first: Curbside, coming into Port Sterling on a phone (`feat/arrive-smooth`, from `main` 7143ffe8)
+
+The owner plays on an iPhone. Their newest report, phone level, driving from the City to Port Sterling: no pipelines compiled and nothing over 250 ms, but around x -32, z -416, 21 of 69 frames took over 40 ms, the worst 190 ms. The report blames script time and "built behind".
+
+1. Make it visible: phone level, processor slowed 4 times or more, drive the same crossing three times, and write down for every frame over 40 ms what was running.
+2. Cut the biggest pieces of that work into slices with a time limit per frame, or do them earlier on the way, or on another thread. Uploads to the graphics card count too.
+3. Both directions, and one other crossing, so that it does not only move.
+
+**Goal:** the worst frame of the crossing at most half of what it is on `main` in the same test, and fewer than 5 of 100 frames over 40 ms. No later arrival, no missing houses. Nothing outside `examples/curbside-city/places/` may ask which town it is. All `tests/curbside*.test.ts` pass.
+
+### Job 190: the town at Exit 195 by night (`feat/exit-town`)
+
+1. **Sharp houses.** The shop fronts nearest to the road are blurred while the car and the lamps are sharp: the picture sheet has too few pixels for 49 houses. More pixels for the fronts along the main street, fewer for the backs and far houses, within the same memory.
+2. **Night colors.** Pink, mint and lilac walls glow as if by day. At night a wall is as bright as the lamps that reach it: dark between lamps, warm beneath them.
+3. **Gray slabs** stand on the roofs at the last house. Find out what they are and take them away, or finish them.
+4. **Lines on the road:** the orange stripes are far too wide. Use real widths, 10 to 15 cm.
+5. Signs one can read, and the four pipelines at the first change to the eye view prepared beforehand.
+
+### Job 191: one branch to go out (`feat/night-2`, from `main`)
+
+`feat/night-drive` 7d3c9632 with 190, the animals and the effects system with your twelve effects. Card in the features catalog for animals and effects, smoke entries, credits, and for new supported exports a runnable example and a types entry in `scripts/learning/examples.mjs`. Then typecheck, the whole test suite, `build`, `build:learn`, `test:package`, `node scripts/learning/check.mjs`. When merging the car files keep all ten close bodies and the Studio's vehicle designer. The Studio agent works on `feat/together-3` (rooms, town, effects designer) at the same time and brings the same effects format: tell each other in the status files which commit you took.
+
+### Job 192: Curbside starts sooner on a phone (`feat/quick-start`, after 189)
+
+The owner says that loading takes very long. Measure the first start and the second start on the phone level with a slowed processor, and list what the time goes to until one can drive. Then: drive as soon as the streets, the houses around the car and the car itself are there, and bring the rest while driving, as you did with the town. **Goal:** a third less time until one can drive, at both starts; nothing compiled in play afterwards, and no worse frames in the first minute than on `main`.
+
+### Job 193: faces one likes to look at (`feat/people-1`)
+
+The owner asked twice for this: women who look like women, and skin with detail.
+
+1. **Shape:** the women's faces are wide with a broad nose and a high, bare forehead, and all look related. Choose from the shape file four clearly different, pleasant women and four men; show them side by side without hair and with hair.
+2. **Skin at 1 m:** age and freckles have to be readable at portrait distance, not only at 30 cm.
+3. **Hair:** a natural hairline instead of a cap edge, no single straight threads in front of the cheek, "tied" with visible strands going back.
+4. **Eyes:** less white around the iris, a soft shadow from the upper lid.
+5. **Expressions:** the smile reaches the eyes and leaves the brows alone; at the moment it looks like surprise. And your own leftovers: the shoulder flares, the throat crease, hair that never comes to rest.
+
+Limits as in 184, 187 and 188. No voices, no talking.
+
+Order: **189, 190, 191, 192, 193.** Honest numbers as always, also where a goal is missed.
+
 ## 2026-12-28 21:10 UTC · rc.101 is on `main`
 
 `main` is `7143ffe8` (9.0.0-rc.101) and live, with your new cars, the green roadside and the lamps at the exits (`feat/night-drive` 4371df2c). Start 182 from `main`. When merging the car files, know that `hasCloseBody` now names ten bodies, and that the close and middle versions are joined with the Studio's vehicle designer.
