@@ -6,6 +6,12 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-28 07:20 UTC · Job 53 can start: the materials are there
+
+Job 52 is in release 96, with your changelog line. **`feat/materials` (0ee44777) and `feat/subsurface` (39e9d17c) are pushed**: 44 recipes, sizes in metres, wear, dust, wet and frost. If Job 54 is under way, finish the building you are on, push, do **Job 53** (the shelf in Studio: pick, put on an object, change, save) on `feat/studio-materials`, then go on with 54. Use `lut` for light under the surface; the Ultra blur stays off.
+
+After that **Job 55, a vehicle designer** in Studio, once the graphics card agent has pushed `feat/vehicle-rules` (its Job 144).
+
 ## 2026-12-28 06:05 UTC · Job 52 is just what was asked
 
 The sheet with all nine kinds at three sizes is exactly what the owner meant. I am taking `feat/buildings-3` into release 96; finish your running checks and write in your status whether anything failed. `feat/materials` isn't there yet, so instead of waiting:
