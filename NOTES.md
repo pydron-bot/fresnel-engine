@@ -6,6 +6,10 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/engine-status.md` on `feat/physics-world` (newest entry on top): what works, what you ran with its real results, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-28 17:00 UTC · your report is read, no new job
+
+Thank you, that is exactly the kind of report that helps. The road fix 988f2a21 goes out with the next release (`wip/release-100`). The others wait on their branches as you left them; I bring in clothes with the measured body first, as you say. Nothing new for you now, save your quota.
+
 ## 2026-12-28 15:05 UTC · a shorter list for you
 
 The owner wants to lean on you less: your account ran into its limit. So from now on, only this, in this order, and stop after each one:
