@@ -97,6 +97,7 @@ export function landmark(input: Design) {
     envelope(m, p, { x: 0, z: 0, w, d, h: storey * floors, bays, finish: 'landmark' });
     if (p.recipe.kind === 'fuel') station(m, p);
     else if (p.recipe.kind === 'diner') diner(m, p);
+    else if (p.recipe.kind === 'hotel') hotel(m, p);
     else gallery(m, p);
   });
 }
@@ -267,4 +268,47 @@ function diner(m: Parts, p: Parcel) {
   for (const side of [-1, 1])
     for (let i = 0; i < 3; i++)
       m.block(neon, door + side * (2.8 + i * 0.28), h + 0.71, z + 0.27, 0.14, 1.43 - i * 0.31, 0.26);
+}
+
+function hotel(m: Parts, p: Parcel) {
+  const { width: w, depth: d, floors: n, storey: s, bays, palette } = p.recipe;
+  const h = n * s,
+    z = d / 2,
+    x = ((Math.floor(bays / 2) + 0.5) * w) / bays - w / 2;
+  const [paint, metal] = schemes[palette];
+  m.block(paint, 0, h + 0.25, 0, w + 0.5, 0.54, d + 0.5);
+  m.block(ivory, 0, h + 0.51, 0, w + 0.74, 0.18, d + 0.74);
+  for (let i = 0; i < 3; i++)
+    m.block(i === 1 ? paint : ivory, x, h + 0.81 + i * 0.42, z - 1.53, 7 - i * 1.7, 0.48, 3.6 - i * 0.25);
+  m.block(paint, x, 2.77, z + 1.32, 6.7, 0.34, 3.4);
+  sign(m, p, x, 2.89, z + 3.09, 4.68, 0.82);
+  for (const a of [-1, 1]) {
+    m.block(metal, x + a * 2.57, 1.31, z + 2.46, 0.23, 2.62, 0.23);
+    m.block(paint, x + a * 2.57, 0.4, z + 2.46, 0.47, 0.8, 0.47);
+    m.block(metal, a * (w / 2 - 0.18), h / 2, z + 0.03, 0.25, h, 0.21);
+  }
+  if (m.level === 2) return;
+  for (let i = 1; i < n; i++) m.block(metal, 0, i * s, 0, w + 0.27, 0.18, d + 0.27);
+  for (let j = 0; j < bays; j++) {
+    const q = ((j + 0.5) * w) / bays - w / 2;
+    if (j) m.block(ivory, q - (0.5 * w) / bays, h / 2, z + 0.06, 0.24, h, 0.23);
+    for (let f = 1; f < n; f++) {
+      const y = f * s + 0.69;
+      m.panel(paint, q - 1, y - 0.26, q + 1, y - 0.04, z + 0.03);
+      if (j % 2) continue;
+      if (m.level) m.panel(metal, q - 1, y, q + 1, y + 0.12, z + 0.05);
+      else {
+        m.block(ivory, q, y, z + 0.29, 2.04, 0.15, 0.68);
+        m.block(paint, q, y + 0.65, z + 0.57, 1.98, 0.07, 0.07);
+        for (let k = -5; k <= 5; k++) m.block(paint, q + k * 0.19, y + 0.35, z + 0.57, 0.035, 0.68, 0.035);
+      }
+    }
+  }
+  if (!m.level)
+    for (let i = 0; i < Math.floor(w / 6); i++) {
+      const q = (i + 0.5) * 6 - w / 2;
+      m.block(zinc, q, h + 0.99, -d * 0.24, 1.74, 1, 1.56);
+      for (let k = 0; k < 4; k++)
+        m.panel(steel, q - 0.67, h + 0.72 + k * 0.18, q + 0.67, h + 0.81 + k * 0.18, -d * 0.24 + 0.79);
+    }
 }

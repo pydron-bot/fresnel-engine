@@ -105,7 +105,7 @@ let strength: (dark: boolean) => void = () => {};
 makeGlow();
 
 let recipe = design({
-  kind: (['motel', 'fuel', 'diner', 'tower', 'stone', 'garage', 'factory', 'brick', 'apartments', 'shop'].includes(style)
+  kind: (['motel', 'fuel', 'diner', 'hotel', 'tower', 'stone', 'garage', 'factory', 'brick', 'apartments', 'shop'].includes(style)
     ? style
     : skyline
       ? 'tower'
@@ -610,6 +610,7 @@ function settings() {
   else drop('porch', 'pitch');
   if(recipe.kind==='diner') drop('footprint','floors');
   if(recipe.kind==='fuel') drop('footprint','awning','floors');
+  if(recipe.kind==='hotel') drop('footprint','awning');
   if(recipe.kind==='motel') {
     drop('footprint','awning');
     labels.porch = 'Gallery depth, m';
