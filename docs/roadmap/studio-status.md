@@ -1,5 +1,11 @@
 # Studio work log
 
+## Job 49 · road preview ready · feat/night-places at 3f13cad7
+
+[Eleven night shots and the hookup](https://github.com/pydron-bot/fresnel-engine/tree/feat/night-places/examples/night-drive/ads) · [all 79 phone faces](https://github.com/pydron-bot/fresnel-engine/blob/feat/night-places/examples/night-drive/ads/faces.jpg). Night Drive gets 19 invented brands and 16 Glimmerjack’s countdown boards from 200 miles out to Exit 84 (MO 744), my choice for the Springfield approach. Searched every main name again, replaced several with existing uses. Recheck before release. The worker paints the bundled display faces ahead of the car. Up to 768 px wide on phone, two draws per visible board, only the short window retained.
+
+Built on the graphics branch at 293eaa60 with contract 1.0.0. The isolated strict TS check and node examples/night-drive/ads/proof.mjs passed on software WebGL 2, phone tier. Checked distances against every mapped exit, spacing over 150 m, the whole sheet, three unlit signs on high beams and eight lit ones on low. Moved a pole clear of a tree and verified again. Beam falloff is approximate. The preview injects the adapter in memory. Main entry, tree clearance over the whole drive and hardware timings remain with the road owner. Shared branch regression checks in progress.
+
 ## Job 48 · complete · feat/buildings-3 at 70be7d9c
 
 [All 12 matched before/after pairs and five fixes](https://github.com/pydron-bot/fresnel-engine/blob/feat/buildings-3/docs/roadmap/buildings-3.md). Start at the shop from a car and the tower from the street. Release text — Studio Buildings gains street, driver, roof and whole-building views, inset glass and detailed entries, connected roof services, contact shadows and adjustable Wear. Reopening each generated GLB retains the texture and editable v1 design. Older exports keep their old geometry until edited and saved. Baked daylight only, no interiors or changes to the games.
