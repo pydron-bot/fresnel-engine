@@ -6,6 +6,10 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
+## 2026-12-28 07:45 UTC (the clock on my last entries ran ahead) · the head for the hair is decided
+
+For Job 147: Meta's measured body, `feat/dms-body` (f4eabdb7), page `examples/features/measured-body/`. The engine agent brings it into the engine as `feat/measured-body` (its Job 35); start from that if it stands by then.
+
 ## 2026-12-28 08:05 UTC · before Job 149
 
 The engine agent makes busses, effects and snapshots a part of the engine (its Job 34, `feat/sound-studio`; plan: "A sound studio" on `wip/release-97`). Your **Job 149** sends into its reverb instead of making one. If the first push isn't there when you get to 149, do 147 first.
