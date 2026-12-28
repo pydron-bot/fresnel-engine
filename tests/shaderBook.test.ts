@@ -81,6 +81,15 @@ describe('the shader book', () => {
     }
   });
 
+  it('can leave out what another level needs as well', async () => {
+    const { renderer, compiled, finish } = gpu(), ahead = ShaderAhead.of(renderer, bookOf({ a: [noted('x'), noted('y')], b: [noted('y'), noted('z')] }))!;
+    void ahead.next(['b'], 'a');
+    expect(ahead.next(['b'], 'a')).toBeNull();
+    await finish();
+    expect(compiled).toEqual(['z']);
+    expect(ahead.left(['b'])).toBe(1);
+  });
+
   it('has nothing to do on WebGL 2', () => {
     expect(ShaderAhead.of({ backend: {} } as THREE.WebGPURenderer, bookOf({}))).toBeNull();
     expect(sharedPipelinesOf({ backend: {} } as THREE.WebGPURenderer)).toBeNull();
@@ -95,7 +104,7 @@ describe('RoadShaders', () => {
   });
 
   it('goes to the towns by how many roads away they are', () => {
-    expect(nearestFirst('city')).toEqual(['city', 'lowkey', 'sterling', 'northridge', 'palmera', 'northpass']);
+    expect(nearestFirst('city')).toEqual(['city', 'sterling', 'lowkey', 'palmera', 'northridge', 'northpass']);
     expect(nearestFirst('testlake')).toEqual(['testlake']);
   });
 
@@ -116,7 +125,8 @@ describe('RoadShaders', () => {
     const { road, begun, compiled, finish, tick } = await started(true);
     await finish();
     await begun;
-    expect(compiled).toEqual(['c', 'l', 's']);
+    // What the first road adds comes before the town's own: they may drive off at once.
+    expect(compiled).toEqual(['s', 'c', 'l']);
     let still = false;
     road.idle(() => 'city', () => still);
     await tick(5000);
@@ -126,7 +136,7 @@ describe('RoadShaders', () => {
     await tick(1000);
     expect(compiled).toHaveLength(3);
     await tick(1000);
-    expect(compiled).toEqual(['c', 'l', 's', 'p']);
+    expect(compiled).toEqual(['s', 'c', 'l', 'p']);
     expect(road.told).toMatchObject({ loading: 3, idle: 1, fits: 1, near: 0, left: 0 });
   });
 

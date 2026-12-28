@@ -4,8 +4,9 @@
  * (`examples/public/assets/curbside/shaders/<tier>.json`, written by `scripts/curbside-shader-book.mjs`), which is
  * compiled without any town being there (`src/webgpu/core/shaderBook.ts`):
  *
- *  1. behind the loading screen: this town's own, from the moment there is a GPU, while the town is still being
- *     downloaded and built; then those of the towns its roads lead to, for as long as it is still loading anyway;
+ *  1. behind the loading screen, from the moment there is a GPU, while the town is still being downloaded and built: the
+ *     few the first road's other end adds, for those who drive off at once; then this town's own; then those of the other
+ *     towns its roads lead to, for as long as it is still loading anyway;
  *  2. what is left of those, and then the towns behind them, one at a time while nothing moves: the title, the pause
  *     menu, the map, a car or a player standing still, and nobody touching the screen.
  *
@@ -28,11 +29,17 @@ const REST_MS = 400;
 /** Of this town's own pages at least this share must have been asked for by the town: else the book is an old one. */
 const FITS = 0.6;
 
-/** `map`, then the towns its roads lead to, then those behind them. */
+/** `map`, then the towns its roads lead to (the first road's before the others), then those behind them. */
 export function nearestFirst(map: string): string[] {
-  const out = [map];
+  const out = [map], first = firstRoad(map);
+  if (first) out.push(first);
   for (let i = 0; i < out.length; i++) for (const { to } of linksOf(out[i] as WorldId)) if (!out.includes(to)) out.push(to);
   return out;
+}
+
+/** Where the first road leads for somebody who has just begun: the City's missions go to Port Sterling. Elsewhere the first of its roads. */
+export function firstRoad(map: string): string | undefined {
+  return map === 'city' ? 'sterling' : linksOf(map as WorldId)[0]?.to;
 }
 
 export interface RoadShadersDeps {
@@ -59,21 +66,20 @@ export class RoadShaders {
     this.book ??= this.d.fetch(`shaders/${tier}.json`).catch(() => null);
   }
 
-  /** There is a GPU: this town's shaders, and while it goes on loading its neighbours'. */
+  /** There is a GPU: what the first road adds, this town's shaders, and while it goes on loading its other neighbours'. */
   async begin(renderer: THREE.WebGPURenderer, map: string): Promise<void> {
     const book = await this.book;
     if (!book || !(map in book.levels)) return;
     const ahead = (this.ahead = ShaderAhead.of(renderer, book));
     if (!ahead) return;
     this.told.level = map;
-    await ahead.all([map], TOGETHER);
-    this.own = ahead.made;
-    const near = nearestFirst(map).slice(0, 1 + linksOf(map as WorldId).length);
+    const first = firstRoad(map), near = nearestFirst(map).slice(0, 1 + linksOf(map as WorldId).length);
     const row = async (): Promise<void> => {
       while (this.loading) {
-        const p = ahead.next(near);
+        const road = first ? ahead.next([first], map) : null, own = road ? null : ahead.next([map]), p = road ?? own ?? ahead.next(near);
         if (!p) return;
         await p;
+        if (own) this.own++;
       }
     };
     await Promise.all(Array.from({ length: TOGETHER }, row));
