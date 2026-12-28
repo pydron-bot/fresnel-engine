@@ -1,5 +1,9 @@
 # Studio work log
 
+## Job 59 · checks complete · feat/docs-2 at e8601c15
+
+All 30 Studio scripts passed, including export. Reviewed the 48 first-hour pictures. All 6,483 unit tests passed with one existing skip. Reader, packaging and production browser results are below. Combining with 55 on rc.99.
+
 ## Job 55 · checks complete · feat/studio-vehicles at cbd774ce
 
 All 30 Studio scripts passed, including six editors, both games, recovery, first hour and offline export. I reviewed all 48 first-hour images. The export check restarted after an interrupted process and ran through to the final empty-project replay. The 6,492 unit passes and production views above are from the seven-body update. Studio recovery and portability began before that merge. The docs branch is now on its Studio checks.
