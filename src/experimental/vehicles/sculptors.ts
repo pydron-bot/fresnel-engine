@@ -10,7 +10,7 @@ import {
   clamp, lerp, lathe, loft, makeFrame, rbox, rotG, scaleG, seededRng, shiftG, stationRing, tube,
   type GeomData, type Pt2, type V3,
 } from './geometry';
-import { buildContinuousPassengerVehicle } from './bodySurface';
+import { addHairlineSeam, addLicensePlate, buildContinuousPassengerVehicle, buildContinuousPickupTruck } from './bodySurface';
 import { clampVehicleMeasures, getPreset, hexToLinear, stylizeCurbsideHex } from './presets';
 import type {
   GeneratedVehicle, VehicleAxleMeta, VehicleDoorMeta, VehicleKind, VehicleLampSpec,
@@ -163,6 +163,12 @@ function addWheel(
       B.add(shiftG(rotG(rbox(rr * 1.48, 0.024, heavy ? 0.046 : 0.036, 0.006, 1, 1, makeFrame([0, hw * 0.68, 0])), 'y', a), [x, y, r]), rimHex, true);
     }
     B.add(shiftG(lathe([[1e-4, hw * 0.82], [r * 0.14, hw * 0.79], [r * 0.16, hw * 0.52]], 6), [x, y, r]), 0x262a31, true);
+    // Lug-nut ring dots around hub cap
+    for (let i = 0; i < (heavy ? 8 : 5); i++) {
+      const a = (i / (heavy ? 8 : 5)) * Math.PI * 2;
+      const lr = r * 0.21;
+      B.add(rbox(0.018, 0.024, 0.018, 0.004, 1, 1, makeFrame([x + Math.cos(a) * lr, y + hw * 0.77, r + Math.sin(a) * lr])), 0xc8d0da, true);
+    }
   }
 }
 
@@ -396,15 +402,28 @@ function addTractorFront(
   // Sculpted front wheel fenders arching over steer axle
   B.add(rbox(1.55, hw * 1.98, 0.24, 0.08, near ? 2 : 1, 1, makeFrame([xBumper - 1.05, 0, wheelR * 2 + 0.16])), paintHex);
   addWheelArch(B, xBumper - 0.90, hw - 0.02, wheelR, 0.30, trimHex, darkHex, near);
-  // Chrome grille surround + vertical slats + swept steel bumper
+  // Chrome grille surround + vertical slats + lower intake + fog pockets + front plate + swept steel bumper
   B.add(rbox(0.14, 1.24, 1.02, 0.05, near ? 2 : 1, 1, makeFrame([xBumper - 0.08, 0, 1.50])), chromeHex);
   B.add(rbox(0.08, 1.08, 0.88, 0.03, 1, 1, makeFrame([xBumper - 0.02, 0, 1.50])), darkHex);
   if (near) {
-    for (let i = -3; i <= 3; i++) {
-      B.add(rbox(0.05, 0.035, 0.84, 0.008, 1, 1, makeFrame([xBumper + 0.01, i * 0.14, 1.50])), chromeHex);
+    for (let i = -4; i <= 4; i++) {
+      B.add(rbox(0.05, 0.028, 0.84, 0.006, 1, 1, makeFrame([xBumper + 0.01, i * 0.115, 1.50])), chromeHex);
     }
+    B.add(rbox(0.04, 1.06, 0.024, 0.005, 1, 1, makeFrame([xBumper + 0.012, 0, 1.50])), chromeHex);
+    // Tow hooks & fog-lamp pockets inside bumper
+    B.add(rbox(0.08, 0.08, 0.06, 0.012, 1, 1, makeFrame([xBumper + 0.12, 0.48, Math.max(gc + 0.24, 0.64)])), darkHex, true);
+    B.add(rbox(0.05, 0.16, 0.09, 0.012, 1, 1, makeFrame([xBumper + 0.11, hw * 0.78, Math.max(gc + 0.26, 0.66)])), darkHex, true);
+    B.add(rbox(0.03, 0.10, 0.055, 0.008, 1, 1, makeFrame([xBumper + 0.125, hw * 0.78, Math.max(gc + 0.26, 0.66)])), ledHex, true);
+    // Cab door shutlines, grab rail, door handles & wipers
+    addHairlineSeam(B, [[xCabF - 0.14, hw * 0.94, 1.12], [xCabF - 0.14, hw * 0.94, 2.82]], [[0, 1, 0], [0, 1, 0]], 0.008, 0.012, darkHex, true);
+    addHairlineSeam(B, [[xCabF - 1.24, hw * 0.94, 1.12], [xCabF - 1.24, hw * 0.94, 2.82]], [[0, 1, 0], [0, 1, 0]], 0.008, 0.012, darkHex, true);
+    B.add(rbox(0.18, 0.04, 0.036, 0.01, 1, 1, makeFrame([xCabF - 1.06, hw * 0.96, 1.82])), chromeHex, true);
+    B.add(rbox(0.03, 0.03, 0.62, 0.008, 1, 1, makeFrame([xCabF - 1.32, hw * 0.98, 1.72])), chromeHex, true);
+    B.add(rbox(0.025, 0.56, 0.02, 0.004, 1, 1, makeFrame([xCabF + 0.11, 0.34, 2.24])), darkHex);
+    B.add(rbox(0.025, 0.56, 0.02, 0.004, 1, 1, makeFrame([xCabF + 0.11, -0.34, 2.24])), darkHex);
   }
   B.add(rbox(0.28, hw * 1.98, 0.38, 0.05, near ? 2 : 1, 1, makeFrame([xBumper - 0.02, 0, Math.max(gc + 0.26, 0.66)])), chromeHex);
+  addLicensePlate(B, xBumper + 0.125, 0, Math.max(gc + 0.26, 0.66), 1, 0.30, 0.15, darkHex, 0xdce3ec, 0x2f4b78);
 
   // Sculpted tractor cab loft + aero roof fairing
   const cabSecs: V3[][] = [
@@ -432,18 +451,26 @@ function addTractorFront(
     B.add(rbox(0.05, 0.09 * lampScale, 0.04 * lampScale, 0.008, 1, 1, makeFrame([xCabF + 0.06, my, cabTop - 0.02])), amberHex);
     markers.push([my, cabTop - 0.02, xCabF + 0.06, false]);
   }
-  // Headlamps inside fender housings
-  const lw = 0.28 * lampScale, lh = 0.13 * lampScale;
-  B.add(rbox(0.06, lw + 0.06, lh + 0.04, 0.016, near ? 2 : 1, 1, makeFrame([xBumper - 0.02, hw * 0.78, 1.06])), darkHex, true);
-  B.add(rbox(0.03, lw, lh, 0.012, 1, 1, makeFrame([xBumper + 0.01, hw * 0.78, 1.06])), ledHex, true);
+  // Headlamps inside sculpted dark fender housings (dual projectors + amber turn corner!)
+  const lw = 0.29 * lampScale, lh = 0.14 * lampScale;
+  B.add(rbox(0.06, lw + 0.07, lh + 0.05, 0.016, near ? 2 : 1, 1, makeFrame([xBumper - 0.02, hw * 0.78, 1.06])), darkHex, true);
+  B.add(rbox(0.03, lw * 0.44, lh * 0.68, 0.010, 1, 1, makeFrame([xBumper + 0.012, hw * 0.78 - lw * 0.20, 1.06])), ledHex, true);
+  B.add(rbox(0.03, lw * 0.34, lh * 0.62, 0.010, 1, 1, makeFrame([xBumper + 0.012, hw * 0.78 + lw * 0.18, 1.06])), ledHex, true);
+  B.add(rbox(0.03, lw * 0.16, lh * 0.74, 0.008, 1, 1, makeFrame([xBumper + 0.010, hw * 0.78 + lw * 0.44, 1.06])), amberHex, true);
   headLamps.push([hw * 0.78, 1.06, xBumper + 0.02], [-hw * 0.78, 1.06, xBumper + 0.02]);
 
   if (near) {
-    // Dual vertical chrome exhaust stacks, cylindrical fuel tanks, cab steps & wide tow mirrors
+    // Dual vertical chrome exhaust stacks, cylindrical fuel tanks + mounting straps, cab steps & dual-arm tow mirrors
     B.add(tube([[xCabR + 0.12, hw * 1.00, 1.15], [xCabR + 0.12, hw * 1.00, Math.min(H - 0.06, 3.68)]], 0.068, 10), chromeHex, true);
     B.add(shiftG(lathe([[1e-4, -0.78], [0.31, -0.74], [0.31, 0.74], [1e-4, 0.78]], 14, 'x'), [xCabF - 1.10, hw * 0.85, 0.84]), chromeHex, true);
+    for (const sx of [-0.42, 0.42]) {
+      B.add(shiftG(lathe([[0.325, -0.028], [0.325, 0.028]], 12, 'x'), [xCabF - 1.10 + sx, hw * 0.85, 0.84]), darkHex, true);
+    }
     B.add(rbox(0.55, 0.24, 0.06, 0.01, 1, 1, makeFrame([xCabF - 0.65, hw * 0.98, 0.72])), chromeHex, true);
-    B.add(rbox(0.08, 0.17, 0.44, 0.02, 1, 1, makeFrame([xCabF - 0.18, hw + 0.24, 2.46])), chromeHex, true);
+    B.add(rbox(0.08, 0.17, 0.46, 0.02, 1, 1, makeFrame([xCabF - 0.18, hw + 0.24, 2.46])), chromeHex, true);
+    B.add(rbox(0.02, 0.13, 0.40, 0.01, 1, 1, makeFrame([xCabF - 0.225, hw + 0.24, 2.46])), glassHex, true);
+    B.add(tube([[xCabF - 0.18, hw * 0.92, 2.68], [xCabF - 0.18, hw + 0.24, 2.68]], 0.016, 6), chromeHex, true);
+    B.add(tube([[xCabF - 0.18, hw * 0.92, 2.24], [xCabF - 0.18, hw + 0.24, 2.24]], 0.016, 6), chromeHex, true);
   }
   seats.push(
     { id: 'driver', role: 'driver', position: [hw * 0.46, 2.02, xCabF - 0.85] },
@@ -504,14 +531,18 @@ export function buildVehicle(
 
   const addHeadPair = (x: number, y: number, z: number, w = 0.25, h = 0.085) => {
     const sw = w * lampScale, sh = h * lampScale;
-    B.add(rbox(0.06, sw + 0.05, sh + 0.035, 0.015, near ? 2 : 1, 1, makeFrame([x - 0.02, y, z])), darkHex, true);
-    B.add(rbox(0.03, sw, sh, 0.012, 1, 1, makeFrame([x + 0.01, y, z])), ledHex, true);
+    B.add(rbox(0.06, sw + 0.06, sh + 0.045, 0.015, near ? 2 : 1, 1, makeFrame([x - 0.02, y, z])), darkHex, true);
+    B.add(rbox(0.03, sw * 0.76, sh * 0.54, 0.010, 1, 1, makeFrame([x + 0.012, y - sw * 0.08, z + sh * 0.10])), ledHex, true);
+    B.add(rbox(0.03, sw * 0.90, sh * 0.22, 0.006, 1, 1, makeFrame([x + 0.013, y, z - sh * 0.30])), ledHex, true);
+    B.add(rbox(0.03, sw * 0.18, sh * 0.74, 0.006, 1, 1, makeFrame([x + 0.011, y + sw * 0.40, z])), amberHex, true);
     headLamps.push([y, z, x + 0.02], [-y, z, x + 0.02]);
   };
   const addTailPair = (x: number, y: number, z: number, w = 0.28, h = 0.08) => {
     const sw = w * lampScale, sh = h * lampScale;
-    B.add(rbox(0.05, sw + 0.04, sh + 0.03, 0.012, 1, 1, makeFrame([x + 0.015, y, z])), darkHex, true);
-    B.add(rbox(0.03, sw, sh, 0.010, 1, 1, makeFrame([x - 0.015, y, z])), redHex, true);
+    B.add(rbox(0.05, sw + 0.05, sh + 0.04, 0.012, 1, 1, makeFrame([x + 0.015, y, z])), darkHex, true);
+    B.add(rbox(0.03, sw, sh * 0.68, 0.010, 1, 1, makeFrame([x - 0.016, y, z + sh * 0.12])), redHex, true);
+    B.add(rbox(0.03, sw * 0.44, sh * 0.26, 0.006, 1, 1, makeFrame([x - 0.018, y - sw * 0.24, z - sh * 0.28])), 0xeef3f8, true);
+    B.add(rbox(0.03, sw * 0.44, sh * 0.26, 0.006, 1, 1, makeFrame([x - 0.018, y + sw * 0.24, z - sh * 0.28])), amberHex, true);
     tailLamps.push([y, z, x - 0.02], [-y, z, x - 0.02]);
   };
   const addMarkerRow = (x: number, z: number, ys: number[], isRed: boolean) => {
@@ -550,38 +581,22 @@ export function buildVehicle(
     case 'pickup_trailer': {
       const tr = kind === 'pickup_trailer';
       const cabLen = tr ? 5.65 : L;
-      const zo = tr ? xMax - cabLen * 0.5 : 0;
-      const beltZ = GC + (H - GC) * (1 - glassRatio);
-      const hoodZ = beltZ - 0.06;
-      const xCabMax = zo + cabLen * 0.5;
-      const xCabMin = zo - cabLen * 0.5;
-      const axF = xCabMax - 0.96;
-      const axR = xCabMin + 1.08;
-      const xCabF = xCabMax - cabLen * (tr ? 0.24 : hoodRatio);
-      const xRoofF = xCabF - 0.62;
-      const xBedSplit = zo - cabLen * 0.14;
-      // Crew cab sculpted loft
-      addSculptedPassengerShell(B, G, {
-        L: cabLen * 0.64, W, H, gc: GC, beltZ, hoodZ,
-        xOff: xCabMax - cabLen * 0.32, xCabF, xRoofF, xRoofR: xBedSplit + 0.14, xCabR: xBedSplit + 0.02,
-        axF, axR: axF - 2.6, wheelR: WR, paintHex, roofHex: paintHex,
-        trimHex, darkHex, chromeHex, glassHex, interiorHex, near, seats, doors, mirrors,
+      const pickupW = tr ? Math.min(W, 2.04) : W;
+      const pickupH = tr ? Math.min(H, 1.94) : H;
+      const { axF, axR, xRear: xCabMin } = buildContinuousPickupTruck(B, G, {
+        xFront: xMax, cabLength: cabLen, W: pickupW, H: pickupH, gc: GC, wheelR: WR, lampScale,
+        paintHex, trimHex, darkHex, chromeHex, glassHex, interiorHex, ledHex, redHex, amberHex, near,
+        addPlainInterior: (xDash, xFrontSeat, xRearSeat, seatBaseZ, cabHalfW, cabTopZ) =>
+          addPlainInterior(B, xDash, xFrontSeat, xRearSeat, seatBaseZ, cabHalfW, cabTopZ, interiorHex, trimHex, near),
+        seats, doors, mirrors, headLamps, tailLamps, markers,
       });
-      // Sculpted cargo bed sidewalls, ribbed bed liner, tailgate & rear wheel wells
-      const bedLen = Math.max(1.5, xBedSplit - xCabMin);
-      const bedCx = (xBedSplit + xCabMin) * 0.5;
-      B.add(rbox(bedLen, W * 0.98, Math.max(0.45, beltZ - GC - 0.18), near ? 0.08 : 0.04, near ? 2 : 1, 1, makeFrame([bedCx, 0, GC + 0.18 + (beltZ - GC - 0.18) * 0.5])), paintHex);
-      B.add(rbox(bedLen - 0.16, W * 0.84, 0.10, 0.02, 1, 1, makeFrame([bedCx, 0, beltZ - 0.02])), trimHex); // bed liner
-      addWheelArch(B, axR, hw - 0.015, WR, 0.28, trimHex, darkHex, near);
-      B.add(rbox(0.18, W * 0.96, 0.20, 0.04, 2, 1, makeFrame([xCabMax + 0.02, 0, GC + 0.28])), chromeHex);
-      pushAxle(axF, hw - WW * 0.56, WR, WW, true, true, false);
-      pushAxle(axR, hw - WW * 0.56, WR, WW, false, true, false);
-      addHeadPair(xCabMax + 0.01, hw * 0.76, hoodZ - 0.20, 0.26, 0.16);
+      pushAxle(axF, pickupW * 0.5 - WW * 0.56, WR, WW, true, true, false);
+      pushAxle(axR, pickupW * 0.5 - WW * 0.56, WR, WW, false, true, false);
       if (tr) {
         const trLen = Math.max(3.6, xCabMin - xMin - 1.25);
         const trCx = xMin + trLen * 0.5;
         B.add(rbox(1.55, 0.16, 0.12, 0.02, 1, 1, makeFrame([xCabMin - 0.62, 0, GC + 0.30])), trimHex);
-        // Sculpted chamfered enclosed trailer loft!
+        // Sculpted chamfered enclosed trailer loft with trim corner caps, door seams, license plate & DOT stripe!
         const trSecs: V3[][] = [
           stationRing(xMin + trLen, W * 0.46, W * 0.44, GC + 0.44, H - 0.08, 0.08, 0.14, 0.04, 0.50),
           stationRing(xMin + trLen - 0.45, hw * 0.99, hw * 0.96, GC + 0.42, H, 0.08, 0.16, 0.05, 0.50),
@@ -589,13 +604,16 @@ export function buildVehicle(
         ];
         B.add(loft(trSecs, [true, true], true), secondaryHex);
         B.add(rbox(trLen - 0.15, W * 0.90, 0.14, 0.02, 1, 1, makeFrame([trCx, 0, GC + 0.42])), trimHex);
+        B.add(rbox(trLen - 0.25, W + 0.015, 0.055, 0.008, 1, 1, makeFrame([trCx, 0, GC + 0.56])), redHex);
+        if (near) {
+          addHairlineSeam(B, [[xMin - 0.015, 0, GC + 0.50], [xMin - 0.015, 0, H - 0.10]], [[-1, 0, 0], [-1, 0, 0]], 0.012, 0.008, darkHex);
+          B.add(rbox(0.05, 0.036, H - GC - 0.72, 0.008, 1, 1, makeFrame([xMin - 0.03, hw * 0.36, (H + GC + 0.52) * 0.5])), chromeHex, true);
+        }
+        addLicensePlate(B, xMin - 0.022, 0, GC + 0.72, -1, 0.30, 0.15, darkHex, 0xdce3ec, 0x2f4b78);
         pushAxle(trCx + 0.54, hw - 0.15, WR * 0.88, 0.22, false, false, false, true);
         pushAxle(trCx - 0.54, hw - 0.15, WR * 0.88, 0.22, false, false, false, true);
         addTailPair(xMin + 0.01, hw * 0.80, GC + 0.72, 0.28, 0.12);
         addMarkerRow(xMin + 0.02, H - 0.06, [-hw * 0.88, hw * 0.88], true);
-      } else {
-        addTailPair(xCabMin + 0.01, hw * 0.84, beltZ - 0.18, 0.13, 0.36);
-        addMarkerRow(xBedSplit + 0.08, H + 0.02, [-0.46, 0, 0.46], false);
       }
       break;
     }
@@ -628,14 +646,26 @@ export function buildVehicle(
       addPlainInterior(B, xWsBase - 0.25, xRoofF - 0.32, null, GC + 0.72, hw * 0.78, H, interiorHex, trimHex, near);
       B.add(rbox(0.12, W * 0.54, 0.40, 0.03, 1, 1, makeFrame([xMax - 0.01, 0, GC + 0.58])), darkHex);
       if (near) {
-        // Horizontal grille slats, sliding door track, rear swing door seam + step bumper + side mirrors
+        // Horizontal grille slats, front door shutlines + handles, sliding door track, rear swing door seam + handle + mirrors + wipers + mudflaps
         for (const gz of [0.46, 0.58, 0.70]) B.add(rbox(0.04, W * 0.50, 0.022, 0.005, 1, 1, makeFrame([xMax + 0.04, 0, GC + gz])), satinHex);
+        B.add(rbox(0.04, W * 0.18, 0.08, 0.01, 1, 1, makeFrame([xMax + 0.03, hw * 0.68, GC + 0.38])), darkHex, true);
+        B.add(rbox(0.02, W * 0.11, 0.045, 0.008, 1, 1, makeFrame([xMax + 0.046, hw * 0.68, GC + 0.38])), ledHex, true);
+        addHairlineSeam(B, [[xRoofF + 0.08, hw * 0.99, GC + 0.24], [xRoofF + 0.08, hw * 0.99, GC + 1.12]], [[0, 1, 0], [0, 1, 0]], 0.007, 0.012, darkHex, true);
+        addHairlineSeam(B, [[xRoofF - 0.85, hw * 0.99, GC + 0.24], [xRoofF - 0.85, hw * 0.99, H - 0.22]], [[0, 1, 0], [0, 1, 0]], 0.007, 0.012, darkHex, true);
+        B.add(rbox(0.15, 0.036, 0.03, 0.008, 1, 1, makeFrame([xRoofF - 0.68, hw + 0.014, GC + 1.02])), trimHex, true);
         B.add(rbox(2.1, 0.035, 0.045, 0.008, 1, 1, makeFrame([-0.35, hw + 0.008, lerp(GC, H, 0.48)])), darkHex, true);
         B.add(rbox(0.04, 0.025, H - GC - 0.35, 0.005, 1, 1, makeFrame([xMin - 0.01, 0, lerp(GC + 0.25, H - 0.1, 0.5)])), darkHex);
+        B.add(rbox(0.04, 0.03, 0.18, 0.008, 1, 1, makeFrame([xMin - 0.025, 0.14, GC + 1.08])), trimHex);
         B.add(rbox(0.16, 0.20, 0.32, 0.025, 1, 1, makeFrame([xRoofF - 0.05, hw + 0.11, GC + 1.38])), trimHex, true);
+        B.add(rbox(0.02, 0.14, 0.26, 0.01, 1, 1, makeFrame([xRoofF - 0.135, hw + 0.11, GC + 1.38])), glassHex, true);
+        B.add(rbox(0.025, 0.48, 0.018, 0.004, 1, 1, makeFrame([xWsBase + 0.02, 0.28, GC + 1.18])), darkHex);
+        B.add(rbox(0.025, 0.48, 0.018, 0.004, 1, 1, makeFrame([xWsBase + 0.02, -0.28, GC + 1.18])), darkHex);
+        B.add(rbox(0.02, 0.28, 0.28, 0.005, 1, 1, makeFrame([axR - WR - 0.08, hw * 0.80, GC + 0.08])), darkHex, true);
       }
       B.add(rbox(0.20, W * 0.94, 0.20, 0.04, 2, 1, makeFrame([xMax + 0.01, 0, GC + 0.22])), trimHex);
       B.add(rbox(0.22, W * 0.94, 0.18, 0.03, 1, 1, makeFrame([xMin - 0.04, 0, GC + 0.22])), trimHex);
+      addLicensePlate(B, xMax + 0.115, 0, GC + 0.22, 1, 0.30, 0.148, darkHex, 0xdce3ec, 0x2f4b78);
+      addLicensePlate(B, xMin - 0.022, -0.34, GC + 0.82, -1, 0.30, 0.148, darkHex, 0xdce3ec, 0x2f4b78);
       pushAxle(axF, hw - WW * 0.36, WR, WW, true, true, false);
       pushAxle(axR, hw - WW * 0.36, WR, WW, false, true, false);
       addHeadPair(xMax + 0.01, hw * 0.74, GC + 0.68, 0.24, 0.14);
@@ -699,8 +729,22 @@ export function buildVehicle(
       G.add(rbox(0.84, W * 0.90, 0.56, 0.02, 1, 1, makeFrame([xBoxF + 0.62, 0, cabTop - 0.54])), glassHex);
       addPlainInterior(B, xMax - 0.72, xBoxF + 0.58, null, cabTop - 1.05, hw * 0.76, cabTop, interiorHex, trimHex, near);
       B.add(rbox(0.16, W * 0.48, 0.54, 0.03, 1, 1, makeFrame([xMax - 0.02, 0, GC + 0.88])), darkHex);
+      if (near) {
+        for (const gz of [0.70, 0.86, 1.02]) B.add(rbox(0.04, W * 0.44, 0.026, 0.006, 1, 1, makeFrame([xMax + 0.055, 0, GC + gz])), chromeHex);
+        addHairlineSeam(B, [[xBoxF + 0.18, hw * 0.89, GC + 0.45], [xBoxF + 0.18, hw * 0.89, cabTop - 0.22]], [[0, 1, 0], [0, 1, 0]], 0.008, 0.012, darkHex, true);
+        B.add(rbox(0.16, 0.04, 0.032, 0.008, 1, 1, makeFrame([xBoxF + 0.34, hw * 0.91, GC + 1.18])), trimHex, true);
+        B.add(rbox(0.025, 0.54, 0.02, 0.004, 1, 1, makeFrame([xMax - 0.10, 0.30, cabTop - 0.88])), darkHex);
+        B.add(rbox(0.025, 0.54, 0.02, 0.004, 1, 1, makeFrame([xMax - 0.10, -0.30, cabTop - 0.88])), darkHex);
+        B.add(rbox(0.08, 0.14, 0.38, 0.02, 1, 1, makeFrame([xMax - 0.52, hw + 0.16, cabTop - 0.48])), trimHex, true);
+        B.add(rbox(0.02, 0.11, 0.32, 0.01, 1, 1, makeFrame([xMax - 0.565, hw + 0.16, cabTop - 0.48])), glassHex, true);
+        B.add(rbox(0.02, 0.32, 0.36, 0.006, 1, 1, makeFrame([axR - WR - 0.08, hw * 0.82, GC + 0.16])), darkHex, true);
+        B.add(rbox(0.05, 0.22, 0.04, 0.008, 1, 1, makeFrame([xMin - 0.05, 0, GC + 0.82])), chromeHex);
+      }
       B.add(rbox(0.24, W * 0.90, 0.26, 0.04, 2, 1, makeFrame([xMax + 0.02, 0, GC + 0.34])), chromeHex);
       B.add(rbox(0.18, W * 0.96, 0.14, 0.02, 1, 1, makeFrame([xMin + 0.02, 0, GC + 0.44])), trimHex);
+      B.add(rbox(0.04, W * 0.90, 0.06, 0.006, 1, 1, makeFrame([xMin - 0.025, 0, GC + 0.56])), redHex);
+      addLicensePlate(B, xMax + 0.145, 0, GC + 0.34, 1, 0.30, 0.15, darkHex, 0xdce3ec, 0x2f4b78);
+      addLicensePlate(B, xMin - 0.028, -0.36, GC + 0.68, -1, 0.30, 0.15, darkHex, 0xdce3ec, 0x2f4b78);
       addWheelArch(B, axF, hw - 0.08, WR, 0.24, trimHex, darkHex, near);
       addWheelArch(B, axR, hw - 0.01, WR, 0.26, trimHex, darkHex, near);
       pushAxle(axF, hw - 0.20, WR, WW, true, false, true);
@@ -733,27 +777,46 @@ export function buildVehicle(
         stationRing(xMin, hw * 0.92, hw * 0.88, GC + 0.16, H - 0.14, 0.16, 0.20, 0.05, 0.52),
       ];
       B.add(loft(busSecs, [true, true], true), paintHex);
-      // Lower accent band & luggage bay seams
-      B.add(rbox(L - 0.85, W + 0.015, 0.62, 0.04, 1, 1, makeFrame([0, 0, GC + 0.72])), secondaryHex);
+      // Lower accent band & luggage bay seams (slightly proud of camper/coach loft!)
+      B.add(rbox(L - 0.85, W + 0.04, 0.62, 0.04, 1, 1, makeFrame([0, 0, GC + 0.72])), secondaryHex);
       if (near) {
         for (let x = xMin + 4.4; x < xMax - 3.6; x += 2.0) {
-          B.add(rbox(0.03, W + 0.02, 0.88, 0.006, 1, 1, makeFrame([x, 0, GC + 0.72])), darkHex);
+          B.add(rbox(0.03, W + 0.055, 0.88, 0.006, 1, 1, makeFrame([x, 0, GC + 0.72])), darkHex);
+          B.add(rbox(0.09, W + 0.065, 0.04, 0.006, 1, 1, makeFrame([x + 1.0, 0, GC + 0.56])), chromeHex);
         }
         B.add(rbox(3.4, W * 0.70, 0.24, 0.08, 2, 1, makeFrame([-0.9, 0, H + 0.10])), whiteHex);
         B.add(rbox(1.8, W * 0.62, 0.18, 0.06, 1, 1, makeFrame([2.8, 0, H + 0.08])), whiteHex);
       }
-      // Panoramic tinted glass band + vertical mullions
+      // Panoramic tinted glass band + crisp aluminum glazing frames & vertical mullions
       const gTop = H - 0.34, gBot = GC + (H - GC) * (1 - glassRatio - 0.08);
-      G.add(rbox(L - 1.75, W + 0.025, gTop - gBot, 0.05, 1, 1, makeFrame([-0.20, 0, (gTop + gBot) * 0.5])), glassHex);
+      B.add(rbox(L - 1.65, W + 0.045, gTop - gBot + 0.06, 0.05, 1, 1, makeFrame([-0.20, 0, (gTop + gBot) * 0.5])), darkHex);
+      G.add(rbox(L - 1.75, W + 0.058, gTop - gBot, 0.05, 1, 1, makeFrame([-0.20, 0, (gTop + gBot) * 0.5])), glassHex);
       G.add(rbox(0.18, W * 0.90, (gTop - gBot) + 0.34, 0.05, 1, 1, makeFrame([xMax - 0.04, 0, (gTop + gBot) * 0.5 - 0.12])), glassHex);
       if (near) {
+        B.add(rbox(L - 1.65, W + 0.068, 0.032, 0.006, 1, 1, makeFrame([-0.20, 0, gBot - 0.02])), satinHex);
         for (let x = xMin + 1.4; x < xMax - 1.0; x += 1.65) {
-          B.add(rbox(0.06, W + 0.035, gTop - gBot + 0.02, 0.008, 1, 1, makeFrame([x, 0, (gTop + gBot) * 0.5])), trimHex);
+          B.add(rbox(0.06, W + 0.068, gTop - gBot + 0.02, 0.008, 1, 1, makeFrame([x, 0, (gTop + gBot) * 0.5])), satinHex);
         }
       }
-      // Lower bumper + intake + wheel arches
+      // Lower bumper + slatted intake + route sign + wipers + twin-arm mirrors + rear engine louvers & license plates
       B.add(rbox(0.24, W * 0.96, 0.34, 0.06, 2, 1, makeFrame([xMax - 0.04, 0, GC + 0.36])), trimHex);
       B.add(rbox(0.12, W * 0.62, 0.34, 0.03, 1, 1, makeFrame([xMax + 0.01, 0, GC + 0.86])), darkHex);
+      if (near) {
+        for (const gz of [0.76, 0.86, 0.96]) B.add(rbox(0.04, W * 0.58, 0.02, 0.005, 1, 1, makeFrame([xMax + 0.065, 0, GC + gz])), satinHex);
+        // Amber LED route sign box clearly visible above panoramic windshield brow
+        B.add(rbox(0.08, W * 0.56, 0.16, 0.016, 1, 1, makeFrame([xMax - 0.01, 0, H - 0.44])), darkHex);
+        B.add(rbox(0.03, W * 0.44, 0.08, 0.008, 1, 1, makeFrame([xMax + 0.04, 0, H - 0.44])), 0xffb338);
+        // Dual panoramic bus wipers & twin-arm forward mirrors
+        B.add(rbox(0.03, 0.72, 0.024, 0.005, 1, 1, makeFrame([xMax + 0.06, 0.42, gBot - 0.10])), darkHex);
+        B.add(rbox(0.03, 0.72, 0.024, 0.005, 1, 1, makeFrame([xMax + 0.06, -0.42, gBot - 0.10])), darkHex);
+        B.add(rbox(0.10, 0.15, 0.40, 0.025, 1, 1, makeFrame([xMax + 0.10, hw + 0.20, GC + 1.85])), trimHex, true);
+        B.add(rbox(0.02, 0.11, 0.34, 0.01, 1, 1, makeFrame([xMax + 0.05, hw + 0.20, GC + 1.85])), glassHex, true);
+        B.add(tube([[xMax - 0.16, hw * 0.90, GC + 1.98], [xMax + 0.10, hw + 0.20, GC + 1.98]], 0.018, 6), trimHex, true);
+        // Rear engine bay vent louvers
+        for (const lz of [0.58, 0.68, 0.78, 0.88]) B.add(rbox(0.04, W * 0.56, 0.026, 0.006, 1, 1, makeFrame([xMin - 0.02, 0, GC + lz])), darkHex);
+      }
+      addLicensePlate(B, xMax + 0.085, 0, GC + 0.36, 1, 0.32, 0.16, darkHex, 0xdce3ec, 0x2f4b78);
+      addLicensePlate(B, xMin - 0.025, 0, GC + 0.44, -1, 0.32, 0.16, darkHex, 0xdce3ec, 0x2f4b78);
       addWheelArch(B, axF, hw - 0.01, WR, 0.28, trimHex, darkHex, near);
       addWheelArch(B, axR1, hw - 0.01, WR, 0.28, trimHex, darkHex, near);
       addWheelArch(B, axR2, hw - 0.01, WR, 0.28, trimHex, darkHex, near);
@@ -785,24 +848,25 @@ export function buildVehicle(
         stationRing(xCabJoin, hw * 0.90, hw * 0.84, GC + 0.14, 2.40, 0.10, 0.14, 0.04, 0.50),
       ];
       B.add(loft(cabSecs, [true, true], true), whiteHex);
-      // Main camper body loft + swept bunk fairing over the cab!
+      // Main camper body loft (vertical flat walls so glazing frames sit dead flush!) + swept bunk fairing over the cab!
       const bodySecs: V3[][] = [
-        stationRing(xCabJoin, hw * 0.99, hw * 0.96, GC + 0.52, H, 0.10, 0.16, 0.04, 0.50),
-        stationRing(xMin, hw * 0.99, hw * 0.96, GC + 0.52, H, 0.10, 0.16, 0.04, 0.50),
+        stationRing(xCabJoin, hw * 0.99, hw * 0.99, GC + 0.52, H, 0.08, 0.14, 0.005, 0.50),
+        stationRing(xMin, hw * 0.99, hw * 0.99, GC + 0.52, H, 0.08, 0.14, 0.005, 0.50),
       ];
       B.add(loft(bodySecs, [true, true], true), paintHex);
       const bunkSecs: V3[][] = [
-        stationRing(xCabJoin + 1.55, hw * 0.86, hw * 0.80, 2.44, H - 0.34, 0.16, 0.18, 0.05, 0.50),
-        stationRing(xCabJoin, hw * 0.99, hw * 0.96, 2.40, H, 0.12, 0.16, 0.04, 0.50),
+        stationRing(xCabJoin + 1.55, hw * 0.86, hw * 0.80, 2.44, H - 0.34, 0.16, 0.18, 0.04, 0.50),
+        stationRing(xCabJoin, hw * 0.99, hw * 0.99, 2.40, H, 0.10, 0.14, 0.005, 0.50),
       ];
       B.add(loft(bunkSecs, [true, true], true), paintHex);
-      // Dual-tone accent stripe + flush proud cab windshield + side camper windows + awning + AC pod!
-      B.add(rbox(camperLen - 0.3, W + 0.015, 0.24, 0.02, 1, 1, makeFrame([camperCx, 0, GC + 1.32])), secondaryHex);
+      // Dual-tone accent stripe + flush proud cab windshield + side camper glazing + awning + AC pod!
+      B.add(rbox(camperLen - 0.3, W + 0.045, 0.24, 0.02, 1, 1, makeFrame([camperCx, 0, GC + 1.32])), secondaryHex);
       B.add(shiftG(rotG(rbox(0.10, W * 0.80, 0.68, 0.03, 1, 1), 'y', -22), [xMax - 0.34, 0, 1.88]), trimHex);
       G.add(shiftG(rotG(rbox(0.10, W * 0.75, 0.60, 0.025, 1, 1), 'y', -22), [xMax - 0.29, 0, 1.88]), glassHex);
       G.add(rbox(0.84, W * 0.90, 0.56, 0.02, 1, 1, makeFrame([xCabJoin + 0.55, 0, 1.92])), glassHex);
       for (const wx of [camperCx + 1.5, camperCx - 1.2]) {
-        G.add(rbox(1.18, W + 0.025, 0.58, 0.04, 1, 1, makeFrame([wx, 0, GC + 1.96])), glassHex);
+        B.add(rbox(1.26, W + 0.075, 0.64, 0.04, 1, 1, makeFrame([wx, 0, GC + 1.96])), darkHex);
+        G.add(rbox(1.16, W + 0.095, 0.54, 0.03, 1, 1, makeFrame([wx, 0, GC + 1.96])), glassHex);
       }
       if (near) {
         B.add(rbox(camperLen * 0.55, 0.12, 0.12, 0.04, 1, 1, makeFrame([camperCx + 0.2, -hw - 0.04, H - 0.34])), trimHex); // awning
@@ -811,6 +875,22 @@ export function buildVehicle(
       }
       B.add(rbox(0.16, W * 0.50, 0.50, 0.03, 1, 1, makeFrame([xMax - 0.02, 0, GC + 0.80])), darkHex);
       B.add(rbox(0.24, W * 0.88, 0.24, 0.04, 2, 1, makeFrame([xMax + 0.02, 0, GC + 0.32])), chromeHex);
+      if (near) {
+        for (const gz of [0.64, 0.78, 0.92]) B.add(rbox(0.04, W * 0.46, 0.024, 0.005, 1, 1, makeFrame([xMax + 0.055, 0, GC + gz])), chromeHex);
+        addHairlineSeam(B, [[xCabJoin + 0.10, hw * 0.90, GC + 0.42], [xCabJoin + 0.10, hw * 0.90, 2.18]], [[0, 1, 0], [0, 1, 0]], 0.008, 0.012, darkHex, true);
+        B.add(rbox(0.04, 0.72, 1.56, 0.015, 1, 1, makeFrame([camperCx - 0.14, -hw - 0.012, GC + 1.32])), darkHex); // camper door outline
+        B.add(rbox(0.04, 0.66, 1.50, 0.012, 1, 1, makeFrame([camperCx - 0.14, -hw - 0.016, GC + 1.32])), paintHex);
+        B.add(rbox(0.08, 0.03, 0.08, 0.008, 1, 1, makeFrame([camperCx - 0.34, -hw - 0.028, GC + 1.30])), trimHex);
+        B.add(rbox(0.08, 0.16, 0.34, 0.02, 1, 1, makeFrame([xMax - 0.62, hw + 0.16, 1.92])), trimHex, true);
+        B.add(rbox(0.02, 0.12, 0.28, 0.01, 1, 1, makeFrame([xMax - 0.665, hw + 0.16, 1.92])), glassHex, true);
+        B.add(rbox(0.025, 0.50, 0.018, 0.004, 1, 1, makeFrame([xMax - 0.14, 0.28, 1.52])), darkHex);
+        B.add(rbox(0.025, 0.50, 0.018, 0.004, 1, 1, makeFrame([xMax - 0.14, -0.28, 1.52])), darkHex);
+        for (let z = GC + 0.95; z < H - 0.25; z += 0.42) {
+          B.add(rbox(0.025, 0.36, 0.022, 0.005, 1, 1, makeFrame([xMin - 0.06, -hw * 0.56, z])), chromeHex);
+        }
+      }
+      addLicensePlate(B, xMax + 0.142, 0, GC + 0.32, 1, 0.30, 0.15, darkHex, 0xdce3ec, 0x2f4b78);
+      addLicensePlate(B, xMin - 0.025, 0, GC + 0.72, -1, 0.30, 0.15, darkHex, 0xdce3ec, 0x2f4b78);
       addWheelArch(B, axF, hw - 0.08, WR, 0.24, trimHex, darkHex, near);
       addWheelArch(B, axR, hw - 0.01, WR, 0.26, trimHex, darkHex, near);
       pushAxle(axF, hw - 0.20, WR, WW, true, false, true);
@@ -865,6 +945,7 @@ export function buildVehicle(
           B.add(rbox(0.06, 0.04, H - 1.46, 0.01, 1, 1, makeFrame([xMin - 0.02, hw * 0.44, (H + 1.30) * 0.5])), chromeHex, true);
         }
         B.add(rbox(0.14, W * 0.92, 0.12, 0.02, 1, 1, makeFrame([xMin + 0.04, 0, 0.68])), redHex);
+        addLicensePlate(B, xMin - 0.024, 0, 0.92, -1, 0.30, 0.15, darkHex, 0xdce3ec, 0x2f4b78);
         addMarkerRow(xMin - 0.02, H - 0.05, [-hw * 0.88, -0.24, 0, 0.24, hw * 0.88], true);
       } else if (kind === 'tanker') {
         const tankHalf = trLen * 0.48;
@@ -906,31 +987,55 @@ export function buildVehicle(
     }
 
     case 'motorcycle': {
-      // Sculpted sport motorcycle: teardrop tank loft, fairing + windscreen, twin forks, exhaust, alloy wheels + rider silhouette!
+      // Sculpted sport motorcycle: full aero front fairing cowl, twin projector headlamps, triple-clamp forks, disc brakes, exhaust muffler, rear fender + plate + rider posture!
       const axF = WB * 0.5;
       const axR = -WB * 0.5;
       const tankSecs: V3[][] = [
-        stationRing(0.54, 0.14, 0.12, 0.62, 0.98, 0.06, 0.08, 0.04, 0.50),
-        stationRing(0.18, 0.19, 0.17, 0.58, 0.96, 0.06, 0.08, 0.05, 0.50),
+        stationRing(0.62, 0.16, 0.12, 0.62, 1.00, 0.06, 0.08, 0.04, 0.50),
+        stationRing(0.24, 0.20, 0.18, 0.58, 0.98, 0.06, 0.08, 0.05, 0.50),
         stationRing(-0.22, 0.15, 0.13, 0.60, 0.80, 0.05, 0.06, 0.02, 0.50),
-        stationRing(-0.78, 0.10, 0.08, 0.74, 0.88, 0.03, 0.04, 0.02, 0.50),
+        stationRing(-0.80, 0.11, 0.08, 0.76, 0.90, 0.03, 0.04, 0.02, 0.50),
       ];
       B.add(loft(tankSecs, [true, true], true), paintHex);
+      B.add(rbox(0.46, 0.34, 0.44, 0.07, 1, 1, makeFrame([0.32, 0, 0.54])), paintHex); // lower side fairing
       B.add(rbox(0.52, 0.28, 0.28, 0.06, 1, 1, makeFrame([0.08, 0, 0.52])), trimHex); // engine block
-      B.add(tube([[0.18, 0.16, 0.42], [-0.72, 0.18, 0.56]], 0.048, 8), chromeHex); // exhaust
-      B.add(tube([[axF, 0.10, WR], [0.42, 0.10, 0.92]], 0.026, 8), chromeHex, true); // twin forks
-      B.add(tube([[0.36, -0.36, 0.98], [0.36, 0.36, 0.98]], 0.018, 8), trimHex); // handlebars
-      G.add(shiftG(rotG(rbox(0.32, 0.28, 0.04, 0.015, 1, 1), 'y', -52), [0.52, 0, 1.06]), glassHex);
-      // Stylized rider torso + helmet
-      B.add(rbox(0.42, 0.34, 0.48, 0.12, 2, 1, makeFrame([-0.14, 0, 1.18])), secondaryHex);
-      B.add(shiftG(scaleG(lathe([[1e-4, 0.14], [0.12, 0.06], [0.12, -0.06], [1e-4, -0.14]], 12, 'z'), [1.15, 0.95, 1.0]), [-0.02, 0, Math.min(H - 0.06, 1.50)]), whiteHex);
-      G.add(rbox(0.08, 0.16, 0.08, 0.02, 1, 1, makeFrame([0.10, 0, Math.min(H - 0.06, 1.50)])), glassHex);
+      B.add(tube([[0.18, 0.16, 0.40], [-0.70, 0.19, 0.54]], 0.050, 10), chromeHex); // exhaust pipe
+      B.add(rbox(0.32, 0.11, 0.11, 0.035, 1, 1, makeFrame([-0.74, 0.19, 0.56])), darkHex); // carbon tip muffler
+      B.add(tube([[axF, 0.10, WR], [0.44, 0.10, 0.94]], 0.027, 8), chromeHex, true); // twin USD forks
+      B.add(rbox(0.10, 0.26, 0.04, 0.01, 1, 1, makeFrame([0.44, 0, 0.94])), satinHex); // triple clamp
+      B.add(rbox(0.28, 0.18, 0.08, 0.03, 1, 1, makeFrame([axF, 0, WR * 2 + 0.03])), paintHex); // front fender
+      B.add(tube([[0.38, -0.36, 0.98], [0.38, 0.36, 0.98]], 0.018, 8), trimHex); // clip-on bars
+      B.add(tube([[axR, 0.11, WR], [0.06, 0.11, 0.40]], 0.026, 6), satinHex, true); // swingarm
+      B.add(rbox(0.20, 0.06, 0.22, 0.015, 1, 1, makeFrame([xMin + 0.14, 0, 0.72])), darkHex); // rear fender tail tidy
+      addLicensePlate(B, xMin + 0.03, 0, 0.68, -1, 0.18, 0.10, darkHex, 0xdce3ec, 0x2f4b78);
+      // Aerodynamic windscreen + dark cowl
+      B.add(rbox(0.22, 0.32, 0.24, 0.05, 1, 1, makeFrame([0.64, 0, 0.94])), paintHex);
+      G.add(shiftG(rotG(rbox(0.34, 0.28, 0.035, 0.015, 1, 1), 'y', -48), [0.54, 0, 1.12]), glassHex);
+      // Stylized rider torso, arms to bars, bent legs & smooth rounded helmet + dark visor
+      B.add(shiftG(rotG(rbox(0.38, 0.36, 0.48, 0.14, 2, 1), 'y', 26), [-0.10, 0, 1.18]), secondaryHex);
+      B.add(shiftG(rotG(rbox(0.18, 0.16, 0.14, 0.05, 1, 1), 'y', 24), [0.02, 0, 1.36]), darkHex); // collar
+      B.add(tube([[-0.02, 0.18, 1.30], [0.16, 0.25, 1.14], [0.35, 0.32, 0.99]], 0.048, 8), secondaryHex, true);
+      B.add(tube([[-0.18, 0.15, 0.90], [0.02, 0.19, 0.68], [-0.10, 0.16, 0.44]], 0.060, 8), trimHex, true);
+      B.add(rbox(0.16, 0.08, 0.07, 0.02, 1, 1, makeFrame([-0.08, 0.17, 0.40])), darkHex, true); // boot
+      const hProf: Pt2[] = [];
+      for (let i = 0; i <= 8; i++) {
+        const a = lerp(-Math.PI * 0.48, Math.PI * 0.48, i / 8);
+        hProf.push([Math.max(1e-4, Math.cos(a) * 0.135), Math.sin(a) * 0.145]);
+      }
+      B.add(shiftG(scaleG(lathe(hProf, 14, 'z'), [1.14, 0.96, 1.0]), [0.07, 0, Math.min(H - 0.06, 1.48)]), whiteHex);
+      G.add(rbox(0.08, 0.18, 0.075, 0.02, 1, 1, makeFrame([0.19, 0, Math.min(H - 0.06, 1.48)])), glassHex);
       pushAxle(axF, 0, WR, WW * 0.80, true, false, false);
       pushAxle(axR, 0, WR, WW, false, true, false);
-      B.add(rbox(0.06, 0.18 * lampScale, 0.10 * lampScale, 0.02, 1, 1, makeFrame([axF + 0.04, 0, 0.92])), ledHex);
-      headLamps.push([0, 0.92, axF + 0.06]);
-      B.add(rbox(0.05, 0.16 * lampScale, 0.05 * lampScale, 0.015, 1, 1, makeFrame([xMin + 0.15, 0, 0.88])), redHex);
-      tailLamps.push([0, 0.88, xMin + 0.13]);
+      // Twin-optic headlamp housing + amber turn stalks
+      B.add(rbox(0.08, 0.24 * lampScale, 0.12 * lampScale, 0.02, 1, 1, makeFrame([0.74, 0, 0.94])), darkHex);
+      B.add(rbox(0.03, 0.08 * lampScale, 0.07 * lampScale, 0.015, 1, 1, makeFrame([0.78, 0.06, 0.94])), ledHex, true);
+      B.add(rbox(0.04, 0.04, 0.025, 0.008, 1, 1, makeFrame([0.66, 0.22, 0.86])), amberHex, true);
+      headLamps.push([0, 0.94, 0.80]);
+      // Crisp LED tail bar + amber rear turn stalks
+      B.add(rbox(0.06, 0.18 * lampScale, 0.055 * lampScale, 0.015, 1, 1, makeFrame([xMin + 0.14, 0, 0.88])), darkHex);
+      B.add(rbox(0.03, 0.14 * lampScale, 0.036 * lampScale, 0.010, 1, 1, makeFrame([xMin + 0.115, 0, 0.88])), redHex);
+      B.add(rbox(0.04, 0.04, 0.025, 0.008, 1, 1, makeFrame([xMin + 0.12, 0.15, 0.78])), amberHex, true);
+      tailLamps.push([0, 0.88, xMin + 0.11]);
       seats.push({ id: 'rider', role: 'driver', position: [0, 0.82, -0.14] });
       break;
     }

@@ -26,6 +26,8 @@ import type { Parcel } from '../../../src/experimental/buildings/parcel';
 import { buildVehicle, type VehicleKind } from '../../../src/experimental/vehicles';
 import { buildHumanoidBody } from '../../../src/assets/humanoid/body';
 import { humanoidDims } from '../../../src/assets/humanoid/rig';
+import { buildHyperTextureLibrary } from '../../../src/webgpu/foliage/hyperTextures';
+import { buildHyperSpeciesGeometry } from '../../../src/webgpu/foliage/hyperTrees';
 
 const params = new URLSearchParams(location.search);
 let currentScene: LiveLightSceneKind =
@@ -59,7 +61,7 @@ controls.dampingFactor = 0.08;
 controls.maxPolarAngle = Math.PI * 0.495;
 
 // Subtle dim night sky bounce only (keeps silhouette shapes readable when GI = Off, never steals emissive bounce!)
-const hemi = new THREE.HemisphereLight(0x3a4d78, 0x0c0e16, 0.36);
+const hemi = new THREE.HemisphereLight(0x6e85ba, 0x262c3a, 1.05);
 scene.add(hemi);
 // Phone fallback clustered/direct lights (strictly disabled on High/Ultra where GPU Cascades handle ALL lights!)
 const phoneLightL = new THREE.PointLight(0xff4c92, 0, 22, 1.6);
@@ -279,7 +281,7 @@ function addParametricVehicle(
     g.setIndex(new THREE.BufferAttribute(arr.indices, 1));
     return track(g);
   };
-  const bodyMat = track(makeLiveLitMaterial(pack, { color: 0xffffff, vertexColors: true, roughness: 0.24, metalness: 0.62, gain: 1.45, name: `veh-${kind}` }));
+  const bodyMat = track(makeLiveLitMaterial(pack, { color: 0xffffff, vertexColors: true, roughness: 0.24, metalness: 0.52, gain: 2.35, name: `veh-${kind}` }));
   const glassMat = track(new THREE.MeshPhysicalMaterial({ color: 0x0b1624, roughness: 0.05, metalness: 0.35, transparent: true, opacity: 0.68, depthWrite: false, side: THREE.DoubleSide }));
   grp.add(new THREE.Mesh(mkGeo(gen.body), bodyMat));
   if (gen.glass.triangleCount > 0) grp.add(new THREE.Mesh(mkGeo(gen.glass), glassMat));
@@ -420,17 +422,24 @@ function addNeonSign(
 }
 
 function addStreetLamp(pos: [number, number, number], armDirX: number): { mesh: THREE.Mesh; tip: [number, number, number] } {
-  const poleMat = track(makeLiveLitMaterial(pack, { color: 0x26303d, roughness: 0.55, metalness: 0.65, gain: 3.5 }));
-  const pole = new THREE.Mesh(track(new THREE.CylinderGeometry(0.08, 0.13, 6.2, 8)), poleMat);
+  const poleMat = track(makeLiveLitMaterial(pack, { color: 0x2c3645, roughness: 0.48, metalness: 0.72, gain: 3.5 }));
+  const base = new THREE.Mesh(track(new THREE.CylinderGeometry(0.18, 0.22, 0.85, 10)), poleMat);
+  base.position.set(pos[0], 0.425, pos[2]);
+  worldGroup.add(base);
+  const pole = new THREE.Mesh(track(new THREE.CylinderGeometry(0.08, 0.13, 6.2, 10)), poleMat);
   pole.position.set(pos[0], 3.1, pos[2]);
   worldGroup.add(pole);
-  const arm = new THREE.Mesh(track(new THREE.BoxGeometry(2.1, 0.09, 0.12)), poleMat);
-  arm.position.set(pos[0] + armDirX * 1.0, 6.05, pos[2]);
+  const arm = new THREE.Mesh(track(new THREE.BoxGeometry(2.05, 0.09, 0.12)), poleMat);
+  arm.position.set(pos[0] + armDirX * 1.0, 6.08, pos[2]);
   worldGroup.add(arm);
-  const tip: [number, number, number] = [pos[0] + armDirX * 1.9, 5.92, pos[2]];
+  // Dark sculpted cast-aluminum cobrahead hood framing the recessed warm lens (zero bare glowing floating panel!)
+  const hood = new THREE.Mesh(track(new THREE.BoxGeometry(0.92, 0.18, 0.48)), poleMat);
+  hood.position.set(pos[0] + armDirX * 1.9, 6.02, pos[2]);
+  worldGroup.add(hood);
+  const tip: [number, number, number] = [pos[0] + armDirX * 1.9, 5.91, pos[2]];
   const bulb = new THREE.Mesh(
-    track(new THREE.BoxGeometry(0.85, 0.14, 0.42)),
-    track(new THREE.MeshBasicMaterial({ color: new THREE.Color(4.2, 3.3, 2.0) })),
+    track(new THREE.BoxGeometry(0.68, 0.06, 0.30)),
+    track(new THREE.MeshBasicMaterial({ color: new THREE.Color(4.5, 3.4, 1.9) })),
   );
   bulb.position.set(tip[0], tip[1], tip[2]);
   worldGroup.add(bulb);
@@ -438,115 +447,270 @@ function addStreetLamp(pos: [number, number, number], armDirX: number): { mesh: 
   return { mesh: bulb, tip };
 }
 
-function buildNightStreet(): void {
-  bounds = { minX: -15, maxX: 15, minZ: -18, maxZ: 18, sliceHeights: [0.55, 2.5] };
-  scene.background = new THREE.Color(0x0b1326);
-  scene.fog = new THREE.FogExp2(0x0b1326, 0.019);
+/** Paint a rich rain-slicked `1024×1024` urban asphalt road texture (aggregate, wheel sheen, tar cracks, gutters, double yellow & worn zebra crosswalk). */
+function makeWetAsphaltTexture(): THREE.CanvasTexture {
+  const w = 1024, h = 1024;
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const g = c.getContext('2d')!;
+  g.fillStyle = '#58606e'; g.fillRect(0, 0, w, h);
 
-  // Distant indigo skyline towers + subtle horizon haze (zero lonely dots!)
-  const cityBgColors = [0x0f182c, 0x131d34, 0x0c1426];
-  for (let i = -3; i <= 3; i++) {
-    const h = 15 + ((i * 19 + 40) % 16);
-    const tower = new THREE.Mesh(
-      track(new THREE.BoxGeometry(8.8, h, 6)),
-      track(new THREE.MeshBasicMaterial({ color: cityBgColors[Math.abs(i) % 3] })),
-    );
-    tower.position.set(i * 7.6, h * 0.5, -34 - (Math.abs(i) % 2) * 4);
-    worldGroup.add(tower);
-    const dotGeo = track(new THREE.PlaneGeometry(0.65, 0.38));
-    const dotMat = track(new THREE.MeshBasicMaterial({ color: 0xdcb46c, transparent: true, opacity: 0.72 }));
-    for (let r = 0; r < 6; r++) {
-      for (let c = -2; c <= 2; c++) {
-        if (((i * 7 + r * 5 + c * 3) & 3) !== 0) continue;
-        const d = new THREE.Mesh(dotGeo, dotMat);
-        d.position.set(i * 7.6 + c * 1.45, 3.2 + r * 2.1, -30.95 - (Math.abs(i) % 2) * 4);
-        worldGroup.add(d);
-      }
+  // Subtle aggregate grain speckle across entire asphalt deck
+  let sd = 9001;
+  const rnd = () => { sd = (Math.imul(sd, 1664525) + 1013904223) >>> 0; return sd / 0xffffffff; };
+  for (let i = 0; i < 42000; i++) {
+    const x = rnd() * w, y = rnd() * h;
+    const v = 68 + Math.floor(rnd() * 48);
+    g.fillStyle = `rgba(${v},${v + 3},${v + 9},0.55)`;
+    g.fillRect(x, y, 2, 2);
+  }
+  // Darker damp curb gutters + polished wheel tracks catching neon glow
+  const gutterL = g.createLinearGradient(0, 0, 120, 0);
+  gutterL.addColorStop(0, 'rgba(20,24,34,0.62)'); gutterL.addColorStop(1, 'rgba(20,24,34,0)');
+  g.fillStyle = gutterL; g.fillRect(0, 0, 120, h);
+  const gutterR = g.createLinearGradient(w, 0, w - 120, 0);
+  gutterR.addColorStop(0, 'rgba(20,24,34,0.62)'); gutterR.addColorStop(1, 'rgba(20,24,34,0)');
+  g.fillStyle = gutterR; g.fillRect(w - 120, 0, 120, h);
+  for (const tx of [240, 390, 634, 784]) {
+    const tr = g.createLinearGradient(tx - 48, 0, tx + 48, 0);
+    tr.addColorStop(0, 'rgba(26,30,42,0)'); tr.addColorStop(0.5, 'rgba(24,28,40,0.48)'); tr.addColorStop(1, 'rgba(26,30,42,0)');
+    g.fillStyle = tr; g.fillRect(tx - 48, 0, 96, h);
+  }
+  // Subtle meandering tarred crack lines
+  g.strokeStyle = 'rgba(14,16,22,0.55)'; g.lineWidth = 2.5;
+  for (let k = 0; k < 6; k++) {
+    let cx = 140 + k * 140, cy = 0;
+    g.beginPath(); g.moveTo(cx, cy);
+    while (cy < h) { cy += 48 + rnd() * 44; cx += (rnd() - 0.5) * 32; g.lineTo(cx, cy); }
+    g.stroke();
+  }
+  // Puddle sheen blotches
+  for (let i = 0; i < 20; i++) {
+    const px = 120 + rnd() * (w - 240), py = rnd() * h;
+    const rx = 50 + rnd() * 90, ry = 80 + rnd() * 140;
+    const pg = g.createRadialGradient(px, py, 8, px, py, ry);
+    pg.addColorStop(0, 'rgba(65,78,102,0.34)'); pg.addColorStop(1, 'rgba(40,48,64,0)');
+    g.save(); g.translate(px, py); g.scale(rx / ry, 1); g.fillStyle = pg; g.beginPath(); g.arc(0, 0, ry, 0, Math.PI * 2); g.fill(); g.restore();
+  }
+  // Crisp worn double yellow center line & white shoulder lane lines
+  g.fillStyle = '#cf9e36';
+  g.fillRect(w * 0.5 - 16, 0, 10, h);
+  g.fillRect(w * 0.5 + 6, 0, 10, h);
+  g.fillStyle = 'rgba(220,226,236,0.78)';
+  g.fillRect(58, 0, 10, h);
+  g.fillRect(w - 68, 0, 10, h);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.ClampToEdgeWrapping; tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(1, 3); tex.anisotropy = 4;
+  return track(tex);
+}
+
+/** Paint realistic concrete sidewalk slabs with expansion joints, aggregate grain & damp sheen patches. */
+function makeSidewalkTexture(): THREE.CanvasTexture {
+  const c = document.createElement('canvas'); c.width = 512; c.height = 512;
+  const g = c.getContext('2d')!;
+  g.fillStyle = '#5a606d'; g.fillRect(0, 0, 512, 512);
+  let sd = 2026;
+  const rnd = () => { sd = (Math.imul(sd, 1664525) + 1013904223) >>> 0; return sd / 0xffffffff; };
+  for (let r = 0; r < 4; r++) {
+    for (let col = 0; col < 2; col++) {
+      const sh = 82 + Math.floor(rnd() * 18);
+      g.fillStyle = `rgb(${sh},${sh + 4},${sh + 11})`;
+      g.fillRect(col * 256 + 3, r * 128 + 3, 250, 122);
+    }
+  }
+  for (let i = 0; i < 16000; i++) {
+    const v = 64 + Math.floor(rnd() * 52);
+    g.fillStyle = `rgba(${v},${v + 2},${v + 6},0.35)`;
+    g.fillRect(rnd() * 512, rnd() * 512, 2, 2);
+  }
+  g.strokeStyle = 'rgba(22,25,32,0.72)'; g.lineWidth = 4;
+  for (let r = 0; r <= 4; r++) { g.beginPath(); g.moveTo(0, r * 128); g.lineTo(512, r * 128); g.stroke(); }
+  g.beginPath(); g.moveTo(256, 0); g.lineTo(256, 512); g.stroke();
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping; tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(1.5, 10); tex.anisotropy = 4;
+  return track(tex);
+}
+
+/** Paint a deep twilight-to-midnight urban sky dome texture with soft horizon city glow & faint clouds. */
+function makeNightSkyTexture(): THREE.CanvasTexture {
+  const c = document.createElement('canvas'); c.width = 512; c.height = 256;
+  const g = c.getContext('2d')!;
+  const grad = g.createLinearGradient(0, 0, 0, 256);
+  grad.addColorStop(0.0, '#101a38');
+  grad.addColorStop(0.26, '#23325c');
+  grad.addColorStop(0.40, '#44325e');
+  grad.addColorStop(0.52, '#5e3b5c');
+  grad.addColorStop(0.68, '#2b2442');
+  grad.addColorStop(1.0, '#121826');
+  g.fillStyle = grad; g.fillRect(0, 0, 512, 256);
+  // Subtle twinkling night stars in upper zenith & city-lit wispy clouds above rooflines!
+  for (let i = 0; i < 65; i++) {
+    const sx = (i * 193) % 512, sy = (i * 41) % 86;
+    g.fillStyle = `rgba(220,232,255,${0.32 + (i % 4) * 0.16})`;
+    g.fillRect(sx, sy, (i % 5 === 0) ? 2 : 1, (i % 5 === 0) ? 2 : 1);
+  }
+  for (let i = 0; i < 22; i++) {
+    const cx = (i * 89) % 512, cy = 72 + ((i * 29) % 56);
+    const rx = 56 + (i % 5) * 28, ry = 10 + (i % 3) * 7;
+    const cg = g.createRadialGradient(cx, cy, 4, cx, cy, rx);
+    cg.addColorStop(0, 'rgba(138,104,162,0.34)'); cg.addColorStop(1, 'rgba(56,46,92,0)');
+    g.save(); g.translate(cx, cy); g.scale(1, ry / rx); g.fillStyle = cg; g.beginPath(); g.arc(0, 0, rx, 0, Math.PI * 2); g.fill(); g.restore();
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return track(tex);
+}
+
+function buildNightStreet(): void {
+  bounds = { minX: -15, maxX: 15, minZ: -26, maxZ: 18, sliceHeights: [0.55, 2.5] };
+  scene.background = new THREE.Color(0x161f38);
+  scene.fog = new THREE.FogExp2(0x181f36, 0.015);
+
+  // Real twilight-midnight urban sky dome (crisp roofline silhouettes, zero pitch-black void!)
+  const skyDome = new THREE.Mesh(
+    track(new THREE.SphereGeometry(95, 24, 14)),
+    track(new THREE.MeshBasicMaterial({ map: makeNightSkyTexture(), side: THREE.BackSide, depthWrite: false })),
+  );
+  worldGroup.add(skyDome);
+
+  // Textured rain-slicked asphalt avenue (`1024×1024`), chamfered raised concrete curbs, tiled wet sidewalks!
+  const asphaltTex = makeWetAsphaltTexture();
+  const roadMat = track(makeLiveLitMaterial(pack, { color: 0xe6ebf5, map: asphaltTex, roughness: 0.62, metalness: 0.02, wetness: 0.88, gain: 1.55, name: 'wet-asphalt' }));
+  const road = new THREE.Mesh(track(new THREE.PlaneGeometry(12.2, 68)), roadMat);
+  road.rotation.x = -Math.PI / 2;
+  road.position.set(0, 0, -10);
+  worldGroup.add(road);
+
+  // Painted worn crosswalk zebra stripes + stop bars directly beneath the street lamp (`z = -0.4`)!
+  const cwMat = track(makeLiveLitMaterial(pack, { color: 0xd8dee8, roughness: 0.44, wetness: 0.55, gain: 1.95 }));
+  for (let x = -4.9; x <= 4.9; x += 1.4) {
+    const bar = new THREE.Mesh(track(new THREE.PlaneGeometry(0.66, 2.6)), cwMat);
+    bar.rotation.x = -Math.PI / 2;
+    bar.position.set(x, 0.015, -0.4);
+    worldGroup.add(bar);
+  }
+  const stopBar = new THREE.Mesh(track(new THREE.PlaneGeometry(5.1, 0.42)), cwMat);
+  stopBar.rotation.x = -Math.PI / 2;
+  stopBar.position.set(-2.9, 0.015, 2.2);
+  worldGroup.add(stopBar);
+
+  // Raised concrete curbs + textured concrete sidewalks + storm drain grates!
+  const walkTex = makeSidewalkTexture();
+  const walkMat = track(makeLiveLitMaterial(pack, { color: 0xc2c8d4, map: walkTex, roughness: 0.58, wetness: 0.48, gain: 1.65, name: 'wet-sidewalk' }));
+  const curbMat = track(makeLiveLitMaterial(pack, { color: 0x7e8592, roughness: 0.64, gain: 1.75 }));
+  const grateMat = track(makeLiveLitMaterial(pack, { color: 0x222730, roughness: 0.52, metalness: 0.68, gain: 1.4 }));
+  for (const side of [-1, 1]) {
+    const walk = new THREE.Mesh(track(new THREE.BoxGeometry(7.2, 0.18, 68)), walkMat);
+    walk.position.set(side * 9.7, 0.09, -10);
+    worldGroup.add(walk);
+    const curb = new THREE.Mesh(track(new THREE.BoxGeometry(0.28, 0.21, 68)), curbMat);
+    curb.position.set(side * 6.12, 0.105, -10);
+    worldGroup.add(curb);
+    for (const gz of [-10, 4]) {
+      const grate = new THREE.Mesh(track(new THREE.BoxGeometry(0.55, 0.025, 1.1)), grateMat);
+      grate.position.set(side * 5.75, 0.01, gz);
+      worldGroup.add(grate);
     }
   }
 
-  // Rain-slicked wet asphalt avenue + elevated concrete sidewalks + curbs!
-  const roadMat = track(makeLiveLitMaterial(pack, { color: 0x222733, roughness: 0.36, metalness: 0.18, wetness: 0.96, gain: 0.95, name: 'wet-asphalt' }));
-  const road = new THREE.Mesh(track(new THREE.PlaneGeometry(16, 48)), roadMat);
-  road.rotation.x = -Math.PI / 2;
-  worldGroup.add(road);
-
-  // Subtle dashed yellow center road markings + wet crosswalk bars right under shootable lamp!
-  const lineMat = track(makeLiveLitMaterial(pack, { color: 0xba8d34, roughness: 0.50, gain: 1.4 }));
-  for (let z = -18; z <= 18; z += 4.5) {
-    if (Math.abs(z + 0.4) < 2.2) continue;
-    const dash = new THREE.Mesh(track(new THREE.PlaneGeometry(0.16, 2.1)), lineMat);
-    dash.rotation.x = -Math.PI / 2;
-    dash.position.set(0, 0.015, z);
-    worldGroup.add(dash);
-  }
-  const cwMat = track(makeLiveLitMaterial(pack, { color: 0xc2c8d2, roughness: 0.48, wetness: 0.72, gain: 1.4 }));
-  for (let x = -5.5; x <= 5.5; x += 1.8) {
-    const bar = new THREE.Mesh(track(new THREE.PlaneGeometry(0.68, 2.4)), cwMat);
-    bar.rotation.x = -Math.PI / 2;
-    bar.position.set(x, 0.016, -0.4);
-    worldGroup.add(bar);
-  }
-  const walkMat = track(makeLiveLitMaterial(pack, { color: 0x3b404c, roughness: 0.62, wetness: 0.55, gain: 1.25, name: 'wet-sidewalk' }));
-  for (const side of [-1, 1]) {
-    const walk = new THREE.Mesh(track(new THREE.BoxGeometry(7.5, 0.18, 48)), walkMat);
-    walk.position.set(side * 9.5, 0.09, 0);
-    worldGroup.add(walk);
-  }
-
-  // Real buildings from `feat/buildings-3` (`src/experimental/buildings/`)!
-  const walkupL = buildStreetHouse({ kind: 'brick', width: 12.5, depth: 9.5, floors: 4, bays: 5, palette: 0, seed: 14 });
+  // Real `feat/buildings-4` fronts ALL the way down both sides of the street + closing T-junction building at end!
+  // (Zero floating windows in the sky!)
+  const walkupL1 = buildStreetHouse({ kind: 'brick', width: 12.5, depth: 9.5, floors: 4, bays: 5, palette: 0, seed: 14 });
   const dinerL = buildStreetHouse({ kind: 'shop', width: 10.5, depth: 8.5, floors: 2, bays: 3, palette: 1, seed: 27 });
+  const farL = buildStreetHouse({ kind: 'brick', width: 13.0, depth: 9.5, floors: 4, bays: 5, palette: 3, seed: 61 });
   const shopR = buildStreetHouse({ kind: 'shop', width: 11.0, depth: 8.5, floors: 3, bays: 4, palette: 2, seed: 41 });
   const walkupR = buildStreetHouse({ kind: 'brick', width: 12.0, depth: 9.5, floors: 4, bays: 5, palette: 4, seed: 53 });
+  const farR = buildStreetHouse({ kind: 'brick', width: 13.0, depth: 9.5, floors: 4, bays: 5, palette: 1, seed: 73 });
+  const endCenter = buildStreetHouse({ kind: 'brick', width: 18.0, depth: 9.5, floors: 4, bays: 6, palette: 2, seed: 91 });
+  const endL = buildStreetHouse({ kind: 'shop', width: 11.5, depth: 9.0, floors: 3, bays: 4, palette: 0, seed: 95 });
+  const endR = buildStreetHouse({ kind: 'brick', width: 11.5, depth: 9.0, floors: 4, bays: 4, palette: 4, seed: 99 });
 
-  addBuildingParcel(walkupL, 'city', [-13.0, 0.18, -5.8], Math.PI / 2);
-  addBuildingParcel(dinerL, 'street', [-12.5, 0.18, 5.8], Math.PI / 2);
-  addBuildingParcel(shopR, 'street', [12.5, 0.18, -4.5], -Math.PI / 2);
-  addBuildingParcel(walkupR, 'city', [13.0, 0.18, 6.8], -Math.PI / 2);
+  addBuildingParcel(dinerL, 'street', [-12.2, 0.18, 6.2], Math.PI / 2);
+  addBuildingParcel(walkupL1, 'city', [-12.7, 0.18, -5.8], Math.PI / 2);
+  addBuildingParcel(farL, 'city', [-12.7, 0.18, -18.5], Math.PI / 2);
+  addBuildingParcel(shopR, 'street', [12.2, 0.18, -4.5], -Math.PI / 2);
+  addBuildingParcel(walkupR, 'city', [12.7, 0.18, 7.2], -Math.PI / 2);
+  addBuildingParcel(farR, 'city', [12.7, 0.18, -17.0], -Math.PI / 2);
+  addBuildingParcel(endCenter, 'city', [0, 0.18, -32.0], 0);
+  addBuildingParcel(endL, 'street', [-14.0, 0.18, -31.5], 0);
+  addBuildingParcel(endR, 'city', [14.0, 0.18, -31.5], 0);
 
-  // Real glowing NEON SIGNS WITH LETTERS (shifted clear of fire escapes for crisp readability!)
-  addNeonSign([-7.4, 4.35, 4.6], Math.PI / 2, [4.2, 1.45], 'DINER', 'OPEN 24 HOURS', '#ff2d78', '#38bdf8');
-  addNeonSign([-5.8, 7.1, -3.8], 0, [1.55, 3.6], 'HOTEL', 'STAR', '#22d3ee', '#ff5ea8');
-  addNeonSign([7.5, 4.25, -4.4], -Math.PI / 2, [4.0, 1.4], 'ARCADE', 'INSERT COIN', '#a855f7', '#22d3ee');
-  addNeonSign([6.2, 4.5, 3.4], -Math.PI / 2, [3.2, 1.2], 'COFFEE', 'ROASTERY', '#fbbf24', '#38bdf8');
+  // Real street-planter oak trees from `hyperTrees` (no stand-ins!)
+  const texLib = buildHyperTextureLibrary(128, 256);
+  const oakSpec = buildHyperSpeciesGeometry('oak', 0);
+  const treeMat = track(new THREE.MeshStandardMaterial({
+    map: texLib.foliageAtlas.albedo, alphaTest: 0.35, side: THREE.DoubleSide, roughness: 0.82,
+    emissive: new THREE.Color(0x0b1610), emissiveIntensity: 0.65,
+  }));
+  const treeGeo = track(oakSpec.lod[currentTier === 'phone' ? 2 : 1]);
+  oakSpec.lod.forEach((g, i) => { if (g !== treeGeo) g.dispose(); });
+  for (const [tx, tz, sc] of [[-7.0, -14.2, 0.56], [7.0, -13.6, 0.52]] as [number, number, number][]) {
+    const planter = new THREE.Mesh(track(new THREE.BoxGeometry(1.6, 0.28, 1.6)), curbMat);
+    planter.position.set(tx, 0.24, tz);
+    worldGroup.add(planter);
+    const tMesh = new THREE.Mesh(treeGeo, treeMat);
+    tMesh.position.set(tx, 0.34, tz);
+    tMesh.scale.setScalar(sc);
+    worldGroup.add(tMesh);
+  }
+  disposables.push(texLib);
 
-  // Real Job 151 curved parametric cars along the wet curbs!
-  addParametricVehicle('coupe', 0x9e2219, [-4.3, 0.0, 4.5], Math.PI);
-  addParametricVehicle('police', 0x161d29, [4.2, 0.0, -3.5], 0, true);
-  addParametricVehicle('sedan', 0x2a4668, [-4.3, 0.0, -6.5], Math.PI);
-  addParametricVehicle('suv', 0x24303e, [4.4, 0.0, 7.6], 0);
+  // Real glowing NEON SIGNS cleanly mounted on piers/brackets — 100% clear sightline past streetlamp & fire escapes!
+  addNeonSign([-7.75, 4.35, 5.2], Math.PI / 2, [3.8, 1.3], 'DINER', 'OPEN 24 HOURS', '#ff2d78', '#38bdf8');
+  addNeonSign([-7.55, 8.65, -6.2], Math.PI * 0.14, [1.5, 3.4], 'HOTEL', 'STAR', '#22d3ee', '#ff5ea8');
+  addNeonSign([7.75, 4.35, -4.4], -Math.PI / 2, [3.8, 1.3], 'ARCADE', 'INSERT COIN', '#a855f7', '#22d3ee');
+  addNeonSign([7.6, 4.4, 5.2], -Math.PI / 2, [3.0, 1.1], 'COFFEE', 'ROASTERY', '#fbbf24', '#38bdf8');
+
+  // Real Job 159 curved parametric vehicles along the wet curbs (with full grilles, plates, seams & lamps!)
+  addParametricVehicle('coupe', 0x9e2219, [-4.05, 0.0, 5.0], Math.PI);
+  addParametricVehicle('police', 0x161d29, [3.95, 0.0, -4.5], 0, true);
+  addParametricVehicle('sedan', 0x2a4668, [-4.05, 0.0, -8.5], Math.PI);
+  addParametricVehicle('suv', 0x24303e, [4.05, 0.0, 7.8], 0);
+
+  // Street furniture: steel sidewalk bollards & trash bin
+  const bollardGeo = track(new THREE.CylinderGeometry(0.08, 0.09, 0.92, 8));
+  for (const bx of [-6.5, 6.5]) {
+    for (const bz of [-2.4, 1.6]) {
+      const bl = new THREE.Mesh(bollardGeo, grateMat);
+      bl.position.set(bx, 0.64, bz);
+      worldGroup.add(bl);
+    }
+  }
 
   // Real stylized humanoids standing beneath neon & beside burning barrel fire!
-  addPedestrian([-6.7, 0.18, 4.6], 1.15, 0x2d4a6e, 0x1e2430);
-  addPedestrian([-6.8, 0.18, 3.5], 2.15, 0x823448, 0x242830);
-  addPedestrian([6.1, 0.18, 1.6], -1.65, 0x3f5440, 0x1c2026);
+  addPedestrian([-7.0, 0.18, 4.8], 1.15, 0x2d4a6e, 0x1e2430);
+  addPedestrian([-7.1, 0.18, 3.6], 2.15, 0x823448, 0x242830);
+  addPedestrian([6.9, 0.18, 1.6], -1.65, 0x3f5440, 0x1c2026);
 
-  // Crackling animated fire barrel moved cleanly out into open right sidewalk corner!
-  addFireBarrel([5.5, 0.18, 1.0]);
+  // Crackling animated fire barrel on right sidewalk corner
+  addFireBarrel([6.7, 0.18, 1.0]);
 
-  // Shootable vintage street lamp towering over the wet crosswalk!
-  const lamp = addStreetLamp([-5.8, 0, -0.4], 1);
+  // Sculpted cobrahead street lamps (near crosswalk + further down the block for true avenue depth!)
+  const lamp = addStreetLamp([-6.3, 0, -0.4], 1);
+  addStreetLamp([6.3, 0, -16.5], -1);
 
   occluders = [
-    { id: 'coupe', center: [-4.3, 0.72, 4.5], halfExtents: [0.95, 0.65, 2.3], albedo: [0.5, 0.1, 0.1] },
-    { id: 'police', center: [4.2, 0.78, -3.5], halfExtents: [0.95, 0.75, 2.5], albedo: [0.3, 0.3, 0.3] },
-    { id: 'suv', center: [4.4, 0.95, 7.6], halfExtents: [1.0, 0.9, 2.6], albedo: [0.2, 0.2, 0.2] },
+    { id: 'coupe', center: [-4.05, 0.72, 5.0], halfExtents: [0.95, 0.65, 2.3], albedo: [0.5, 0.1, 0.1] },
+    { id: 'police', center: [3.95, 0.78, -4.5], halfExtents: [0.95, 0.75, 2.5], albedo: [0.3, 0.3, 0.3] },
+    { id: 'suv', center: [4.05, 0.95, 7.8], halfExtents: [1.0, 0.9, 2.6], albedo: [0.2, 0.2, 0.2] },
   ];
   emitters = [
-    { id: 'diner-neon', center: [-7.8, 4.35, 4.6], halfExtents: [0.15, 0.72, 2.1], normal: [1, -0.1, 0], radiance: [2.8, 0.36, 1.32], power: 1.0, label: 'DINER neon' },
-    { id: 'hotel-neon', center: [-7.7, 6.8, -3.2], halfExtents: [0.75, 1.8, 0.18], normal: [0.5, -0.1, 0.8], radiance: [0.30, 2.0, 2.7], power: 1.0, label: 'HOTEL neon' },
-    { id: 'arcade-neon', center: [7.8, 4.25, -4.0], halfExtents: [0.15, 0.7, 2.0], normal: [-1, -0.1, 0], radiance: [1.75, 0.38, 2.85], power: 1.0, label: 'ARCADE neon' },
-    { id: 'coffee-neon', center: [7.7, 4.2, 4.2], halfExtents: [0.15, 0.6, 1.6], normal: [-1, -0.1, 0], radiance: [2.4, 1.55, 0.45], power: 0.95, label: 'COFFEE neon' },
-    { id: 'fire-barrel', center: [5.5, 1.32, 1.0], halfExtents: [0.32, 0.45, 0.32], normal: [0, 0, 0], radiance: [3.2, 1.25, 0.24], power: 1.0, label: 'Barrel fire' },
-    { id: 'coupe-hl', center: [-4.3, 0.68, 2.1], halfExtents: [0.78, 0.18, 0.18], normal: [0, -0.15, -1], radiance: [2.4, 2.1, 1.6], power: 0.85, label: 'Coupe headlights' },
-    { id: 'police-hl', center: [4.2, 0.72, -1.0], halfExtents: [0.78, 0.18, 0.18], normal: [0, -0.15, 1], radiance: [2.4, 2.2, 1.9], power: 0.85, label: 'Cruiser headlights' },
-    { id: 'police-bar', center: [4.2, 1.68, -3.4], halfExtents: [0.55, 0.08, 0.12], normal: [0, 0, 0], radiance: [2.2, 0.35, 2.4], power: 0.8, label: 'Cruiser bar' },
-    { id: 'coupe-tl', center: [-4.3, 0.72, 6.8], halfExtents: [0.75, 0.10, 0.10], normal: [0, 0, 1], radiance: [2.4, 0.16, 0.10], power: 0.75, label: 'Coupe taillights' },
-    { id: 'street-lamp', center: lamp.tip, halfExtents: [0.42, 0.08, 0.22], normal: [0, -1, 0], radiance: [4.2, 2.8, 1.35], power: lampShot ? 0 : 1.55, shootable: true, label: 'Street lamp' },
+    { id: 'diner-neon', center: [-7.7, 4.35, 5.2], halfExtents: [0.15, 0.65, 1.9], normal: [1, -0.1, 0], radiance: [3.0, 0.38, 1.4], power: 1.0, label: 'DINER neon' },
+    { id: 'hotel-neon', center: [-7.55, 8.65, -6.2], halfExtents: [0.75, 1.7, 0.18], normal: [0.6, -0.1, 0.8], radiance: [0.32, 2.1, 2.8], power: 1.0, label: 'HOTEL neon' },
+    { id: 'arcade-neon', center: [7.7, 4.35, -4.4], halfExtents: [0.15, 0.65, 1.9], normal: [-1, -0.1, 0], radiance: [1.85, 0.42, 3.0], power: 1.0, label: 'ARCADE neon' },
+    { id: 'coffee-neon', center: [7.6, 4.4, 5.2], halfExtents: [0.15, 0.55, 1.5], normal: [-1, -0.1, 0], radiance: [2.5, 1.6, 0.48], power: 0.95, label: 'COFFEE neon' },
+    { id: 'fire-barrel', center: [6.7, 1.32, 1.0], halfExtents: [0.32, 0.45, 0.32], normal: [0, 0, 0], radiance: [3.4, 1.3, 0.25], power: 1.0, label: 'Barrel fire' },
+    { id: 'coupe-hl', center: [-4.05, 0.68, 2.6], halfExtents: [0.78, 0.18, 0.18], normal: [0, -0.15, -1], radiance: [2.6, 2.2, 1.7], power: 0.9, label: 'Coupe headlights' },
+    { id: 'police-hl', center: [3.95, 0.72, -2.0], halfExtents: [0.78, 0.18, 0.18], normal: [0, -0.15, 1], radiance: [2.6, 2.3, 2.0], power: 0.9, label: 'Cruiser headlights' },
+    { id: 'police-bar', center: [3.95, 1.68, -4.4], halfExtents: [0.55, 0.08, 0.12], normal: [0, 0, 0], radiance: [2.2, 0.35, 2.4], power: 0.85, label: 'Cruiser bar' },
+    { id: 'coupe-tl', center: [-4.05, 0.72, 7.3], halfExtents: [0.75, 0.10, 0.10], normal: [0, 0, 1], radiance: [2.5, 0.18, 0.10], power: 0.8, label: 'Coupe taillights' },
+    { id: 'street-lamp', center: lamp.tip, halfExtents: [0.42, 0.08, 0.22], normal: [0, -1, 0], radiance: [4.5, 3.0, 1.5], power: lampShot ? 0 : 1.65, shootable: true, label: 'Street lamp' },
   ];
-  camera.position.set(0.8, 2.75, 16.5);
-  controls.target.set(-0.2, 2.7, -2.5);
+  camera.position.set(0.6, 2.65, 16.2);
+  controls.target.set(-0.2, 2.75, -5.0);
   controls.update();
 }
 
