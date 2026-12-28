@@ -325,6 +325,7 @@ function drawActions() {
   el('actions').replaceChildren(
     button('Edit in Studio', () => location.assign('./shell.html?id=' + project.id), '', 'primary'),
     ...(start && first && playable.includes(first.kind) ? [button('Play', () => play(start.id), `Play ${first.name}`, 'primary')] : []),
+    button('Whole game', () => act(async () => (await import('../game/panel')).openGame(project, checkOut))),
     button('Publish game', publishGame, '', 'publish'),
     button('Export ZIP', () => act(async () => `Exported as ${await exportFile(project)}.`), 'Export'),
     button('Missions', () => missions()),

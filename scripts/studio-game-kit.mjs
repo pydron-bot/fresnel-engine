@@ -23,6 +23,8 @@ export async function gameKit(family) {
       __VERSION__: JSON.stringify(version),
       __BUILD__: '"Studio"',
       __TETHER_RULES__: '"offline"',
+      'window.localStorage': 'studioLocal',
+      'window.sessionStorage': 'studioSession',
       localStorage: 'studioLocal',
       sessionStorage: 'studioSession',
     },

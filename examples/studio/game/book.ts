@@ -107,7 +107,8 @@ export const gameKind: ProjectDocumentKind = {
 export function mapsOf(p: GameProject, f: Family) {
   return Object.entries(p.manifest.documents)
     .filter(([, d]) => d.kind === mapKind(f))
-    .map(([id, d]) => ({ ref: projectRef(d.kind, id), name: d.name, id }));
+    .map(([id, d]) => ({ ref: projectRef(d.kind, id), name: d.name, id }))
+    .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
 }
 export interface Menu {
   title: string;
