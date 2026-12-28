@@ -713,9 +713,16 @@ export class ClothSim {
         const a = o + c.held * 3, k = 0.3;
         for (let r = 0; r < 3; r++) p[a + r] += (c.hand[r] - p[a + r]) * k;
       }
+      const back = s % 2 === 1, line = nx * 3;
+      // Over two squares it only keeps from folding. Done before `threads` on every pass, scaled by `1 / passes`
+      // so bending never alternates on/off against stretched corners and never grows stronger with more passes.
+      const bend = fold / passes;
+      if (bend > 0) for (let j = 0; j < ny; j++) for (let i = 0, k = j * nx, a = o + k * 3; i < nx; i++, k++, a += 3) {
+        if (i + 2 < nx) stay(p, a, a + 6, right[k] + right[k + 1], bend);
+        if (j + 2 < ny) stay(p, a, a + line * 2, down[k] + down[k + nx], bend);
+      }
       // Threads keep their length. Neighbours are done apart, so that none has to wait for the one before it: in one pass
       // from the top with one slant, in the next from the bottom with the other.
-      const back = s % 2 === 1, line = nx * 3;
       for (let r = 0; r < ny; r++) {
         const j = back ? ny - 1 - r : r, k0 = j * nx, a0 = o + k0 * 3;
         threads(p, a0, 3, 6, right, k0, 2, nx >> 1, 1);
@@ -726,11 +733,6 @@ export class ClothSim {
         threads(p, a1, line, 3, down, k1, 1, nx, 1);
         if (back) threads(p, a1 + 3, line - 3, 3, slope, k1, 1, nx - 1, skew);
         else threads(p, a1, line + 3, 3, slant, k1, 1, nx - 1, skew);
-      }
-      // Over two squares it only keeps from folding.
-      if (back) for (let j = 0; j < ny; j++) for (let i = 0, k = j * nx, a = o + k * 3; i < nx; i++, k++, a += 3) {
-        if (i + 2 < nx) stay(p, a, a + 6, right[k] + right[k + 1], fold);
-        if (j + 2 < ny) stay(p, a, a + line * 2, down[k] + down[k + nx], fold);
       }
       for (let i = 0; i < pins.length; i++) this.out(f, fo, pinAt, i * 3, p, o + pins[i] * 3);
       // No spot is further from its pin than there is cloth between.

@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three/webgpu';
 import { CLOTH_STEP, ClothSim, ClothView, type ClothSimOptions, type ClothSpec } from '../src/experimental/index';
-import { CARGO, Waving } from '../examples/features/cloth/scene';
+import { CAB, CARGO, Waving } from '../examples/features/cloth/scene';
 
 type P = [number, number, number];
 const tableOf = (view: ClothView): THREE.DataTexture => (view as unknown as { table: THREE.DataTexture }).table;
@@ -469,4 +469,68 @@ describe('the picture', () => {
     expect(view.mesh.geometry.getAttribute('position').array.length).toBeGreaterThan(0);
     view.dispose();
   });
+});
+
+describe('parked tarpaulin always comes to rest', () => {
+  it('sleeps after braking in still air for the k=108 and k=129 Waving sequences', () => {
+    for (const k of [108, 129]) {
+      const w = new Waving(false);
+      w.wind = 7;
+      w.cloths.settle(3);
+      run(w, 0.5 + 0.137 * k);
+      w.pass();
+      run(w, 0.6 + 0.11 * (k % 7));
+      w.driving = false;
+      run(w, 0.3 + 0.09 * (k % 5));
+      w.driving = true;
+      run(w, 1.9);
+      const flag = w.flags[0], pt = w.cloths.columns * 3 - 1;
+      for (let i = 0; i < 60; i++) { w.cloths.hold(flag, pt, -9, 6, 0); w.update(CLOTH_STEP); }
+      w.cloths.letGo(flag);
+      w.wind = 0;
+      w.driving = false;
+      run(w, 15);
+      expect(w.cloths.asleep(w.tarp)).toBe(true);
+    }
+  });
+
+  it('sleeps in still air across 300 varied tarpaulin starts', () => {
+    const [cx, cy] = CARGO.at, [long, high, wide] = CARGO.size, rail = 1.02, top = cy + high / 2 + 0.03, side = wide / 2 + 0.05;
+    const over = [[-side - 0.04, rail], [-side, top], [side, top], [side + 0.04, rail]] as const;
+    const segs = over.slice(1).map((q, i) => Math.hypot(q[0] - over[i][0], q[1] - over[i][1]));
+    const whole = segs.reduce((a, b) => a + b, 0);
+    const along = (t: number): [number, number] => {
+      let left = t * whole, i = 0;
+      while (i < segs.length - 1 && left > segs[i]) left -= segs[i++];
+      const s = left / segs[i];
+      return [over[i][0] + (over[i + 1][0] - over[i][0]) * s, over[i][1] + (over[i + 1][1] - over[i][1]) * s];
+    };
+    const truck = { position: { x: 0, y: 1.2, z: -7.4 }, quaternion: { x: 0, y: 0, z: 0, w: 1 } };
+    const turn = new THREE.Euler();
+    const awake: number[] = [];
+    for (let k = 0; k < 300; k++) {
+      const s = new ClothSim({ capacity: 1, columns: 12, rows: 8, ground: () => 1.2 });
+      s.addBody({ kind: 'box', on: truck, at: CARGO.at, size: CARGO.size });
+      s.addBody({ kind: 'box', on: truck, at: CAB.at, size: CAB.size });
+      const tarp = s.add({
+        kind: 'tarp', on: truck, size: [long + 0.3, whole * 1.003],
+        place: (u, v) => { const [z, y] = along(v); return [cx + (u - 0.5) * (long + 0.3), y, z]; },
+        pins: (u, v) => (v === 0 || v === 1) && [1, 4, 7, 10].some((p) => Math.abs(u - p / 11) <= 0.5 / 11 - 1e-9 || Math.abs(u - p / 11) < 1e-9),
+      });
+      // Kick with varied wind gusts + truck rocking/braking phases, then park in still air.
+      s.setWind(6 + (k % 5) * 1.2, -2.5 + (k % 7) * 0.8);
+      const q = new THREE.Quaternion();
+      run(s, 0.35 + (k % 11) * 0.08, (t) => {
+        const px = -12 + t * 9;
+        truck.position.x = px;
+        truck.position.y = 1.2 + 0.012 * Math.sin(px * 2.1 + k * 0.37);
+        q.setFromEuler(turn.set(0.008 * Math.sin(px * 1.3 + k * 0.21), 0, 0.006 * Math.sin(px * 1.9 + k * 0.17)));
+        truck.quaternion.x = q.x; truck.quaternion.y = q.y; truck.quaternion.z = q.z; truck.quaternion.w = q.w;
+      });
+      s.setWind(0, 0);
+      run(s, 15);
+      if (!s.asleep(tarp)) awake.push(k);
+    }
+    expect(awake).toEqual([]);
+  }, 60000);
 });
