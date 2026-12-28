@@ -35,6 +35,22 @@ describe('a road as a line', () => {
     expect(jerk * 27000).toBeLessThan(1);
   });
 
+  it('climbs no higher and dips no lower than it is told', () => {
+    const p = roadSpot(), flat = new RoadLine([{ x: 0, z: 0 }, { x: 500, z: 0 }, { x: 900, z: 0, y: 30 }, { x: 1300, z: 0, y: 30 }]);
+    for (let s = 0; s <= flat.length; s += 3) {
+      const { y, climb } = flat.at(s, 0, p);
+      expect(y).toBeGreaterThan(-1e-6); expect(y).toBeLessThan(30 + 1e-6);
+      if (s < 490) expect(Math.abs(climb)).toBeLessThan(1e-6);
+    }
+  });
+
+  it('has as much straight road before and after as it is told', () => {
+    const p = roadSpot(), all = new RoadLine(POINTS, { ...EAST, before: 400, after: 250 });
+    expect(all.length).toBeCloseTo(line.length + 650, 0);
+    for (let s = 0; s < 395; s += 5) { const { x, z } = all.at(s, 0, p); expect(z).toBe(0); expect(x).toBeCloseTo(s - 400, 1); }
+    expect(all.at(all.length, 0, p).x).toBeCloseTo(4450, 3);
+  });
+
   it('knows its right side, leans into its bends and finds a place beside it again', () => {
     const p = roadSpot(), c = roadSpot();
     for (let s = 30; s < line.length - 30; s += 37) for (const side of [-60, 0, 8]) {

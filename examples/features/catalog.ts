@@ -470,6 +470,32 @@ forest.update(camera, {
     keywords: ['hyper', 'trees', 'grass', 'shrub', 'hedge', 'flowers', 'clover', 'oak', 'birch', 'spruce', 'maple', 'lod', 'impostor', 'sss', 'budget', 'curbside', 'foliage'],
   },
   {
+    slug: 'world-roads',
+    title: 'A road between two towns',
+    summary: 'Drive five kilometers from one of Curbside’s towns into another, through traffic, with no loading screen and no fog bank.',
+    area: 'Weather & World',
+    layer: 'experimental',
+    icon: '🛣️',
+    tint: 'linear-gradient(145deg,#33576b,#b8a05c)',
+    about: [
+      'The road is one smooth line. A hundred meters of it at a time are written into buffers that are there from the start, finer the nearer they are. So nothing is allocated while you drive.',
+      'The next town is begun early enough for your speed and built in small pieces between the frames. The one behind you is let go of. Halfway, where neither can be seen, the scene changes over to the next town’s numbers, and nothing jumps.',
+      '<b>W</b> and <b>S</b> go faster and slower, <b>A</b> and <b>D</b> steer, <b>T</b> turns you round.',
+    ],
+    cost: [
+      ['Draws', 'One for each piece of road, about 20, and two for each kind of vehicle in sight'],
+      ['Backends', 'WebGPU and WebGL 2'],
+    ],
+    snippet: `const line = new RoadLine(points, { from: [1, 0], to: [1, 0] });
+const places = new RoadPlaces(towns, { sight: 900 }, build, letGo);
+// every frame
+const { x, y, z } = line.at(s, 0, spot);
+if (places.update(x, y, z, speed)) moveEverything(places.shift);
+ribbon.update(s, way, speed);`,
+    docs: [{ label: 'How it works, and what Curbside would need', href: GH + 'docs/roadmap/world-roads.md' }],
+    keywords: ['road', 'highway', 'streaming', 'town', 'loading', 'travel', 'curbside', 'traffic', 'floating origin'],
+  },
+  {
     slug: 'terrain',
     title: 'Terrain',
     summary: 'A 1.4 km landscape in one instanced draw: quadtree level of detail, a streamed virtual texture and layered PBR ground blended by biome.',

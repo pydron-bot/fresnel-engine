@@ -2,12 +2,15 @@
  * A road between two places as numbers (`src/experimental/roads/line.ts`): one smooth line through a few points, asked
  * by the meters along it. All of it in doubles, so that it is as exact after three hundred kilometers as after three.
  */
-export interface RoadPoint { readonly x: number; readonly z: number; readonly y?: number }
+export interface RoadLinePoint { readonly x: number; readonly z: number; readonly y?: number }
 
 export interface RoadLineOptions {
   /** Which way it sets out and comes in, as x and z. Left out: the way to the next point. */
   from?: readonly [number, number];
   to?: readonly [number, number];
+  /** m of quite straight and level road before the first point and after the last, such as a town's own street (default 0). */
+  before?: number;
+  after?: number;
   /** m between the places it keeps (default 5). */
   step?: number;
   /** The most it leans into a bend, m a metre (default 0.06), and how much lean a bend of 1/m gets (default 40). */
@@ -43,6 +46,15 @@ function slopes(t: readonly number[], v: readonly number[], first: number, last:
   return m;
 }
 
+/** The same for heights, which never go past those given: no dip before a hill, and level at both ends. */
+function heights(t: readonly number[], v: readonly number[]): number[] {
+  return v.map((_, i) => {
+    if (i === 0 || i === v.length - 1) return 0;
+    const a = (v[i] - v[i - 1]) / (t[i] - t[i - 1]), b = (v[i + 1] - v[i]) / (t[i + 1] - t[i]);
+    return a * b > 0 ? (2 * a * b) / (a + b) : 0;
+  });
+}
+
 export class RoadLine {
   readonly length: number;
   readonly step: number;
@@ -56,7 +68,7 @@ export class RoadLine {
   private readonly leans: number;
   private readonly ends: readonly [readonly [number, number], readonly [number, number]];
 
-  constructor(points: readonly RoadPoint[], options: RoadLineOptions = {}) {
+  constructor(points: readonly RoadLinePoint[], options: RoadLineOptions = {}) {
     if (points.length < 2) throw new Error('RoadLine: a road needs two points or more');
     if (!points.every((p) => Number.isFinite(p.x + p.z + (p.y ?? 0)))) throw new RangeError('RoadLine: a point is nowhere');
     this.most = options.lean ?? 0.06;
@@ -69,12 +81,15 @@ export class RoadLine {
     }
     const unit = (d: readonly [number, number]): readonly [number, number] => { const l = Math.hypot(d[0], d[1]); if (!(l > 0)) throw new Error('RoadLine: a direction has no length'); return [d[0] / l, d[1] / l]; };
     const a = unit(options.from ?? way(0, 1)), b = unit(options.to ?? way(n - 2, n - 1)), xs = points.map((p) => p.x), ys = points.map((p) => p.y ?? 0), zs = points.map((p) => p.z);
-    const mx = slopes(t, xs, a[0], b[0]), mz = slopes(t, zs, a[1], b[1]), my = slopes(t, ys, 0, 0);
+    const mx = slopes(t, xs, a[0], b[0]), mz = slopes(t, zs, a[1], b[1]), my = heights(t, ys);
     this.ends = [a, b];
     const curve = (v: readonly number[], m: readonly number[], i: number, u: number): number => { const h = t[i + 1] - t[i], u2 = u * u, u3 = u2 * u; return v[i] * (2 * u3 - 3 * u2 + 1) + m[i] * h * (u3 - 2 * u2 + u) + v[i + 1] * (3 * u2 - 2 * u3) + m[i + 1] * h * (u3 - u2); };
     // Laid out finely, measured, and then marked off in equal steps.
-    const fine: number[] = [], long: number[] = [0];
+    const fine: number[] = [], long: number[] = [0], { before = 0, after = 0 } = options, end = points[n - 1];
+    if (!(before >= 0 && after >= 0)) throw new RangeError('RoadLine: `before` and `after` are lengths');
+    for (let k = Math.ceil(before); k > 0; k--) fine.push(xs[0] - (a[0] * before * k) / Math.ceil(before), ys[0], zs[0] - (a[1] * before * k) / Math.ceil(before));
     for (let i = 0; i < n - 1; i++) { const cuts = Math.max(8, Math.ceil(t[i + 1] - t[i])); for (let k = i ? 1 : 0; k <= cuts; k++) fine.push(curve(xs, mx, i, k / cuts), curve(ys, my, i, k / cuts), curve(zs, mz, i, k / cuts)); }
+    for (let k = 1; k <= Math.ceil(after); k++) fine.push(end.x + (b[0] * after * k) / Math.ceil(after), ys[n - 1], end.z + (b[1] * after * k) / Math.ceil(after));
     for (let k = 3; k < fine.length; k += 3) long.push(long[long.length - 1] + Math.hypot(fine[k] - fine[k - 3], fine[k + 2] - fine[k - 1]));
     this.length = long[long.length - 1];
     this.count = Math.max(2, Math.round(this.length / (options.step ?? 5))) + 1;
