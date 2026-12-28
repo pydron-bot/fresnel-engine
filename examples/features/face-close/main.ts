@@ -21,8 +21,9 @@ import {
   feminineLook, measureBody, type BodyBuild, type Garment,
 } from '../../../src/experimental/people';
 import {
-  SKIN_TONE_PRESETS, buildPlainShirt, createCloseSkinMaterials, createFineHair, createOpticalEyes,
-  getSharedSkinResources, loadMhrHeadModel, type HairStyle, type HairTier, type MhrHeadIdentity, type SkinToneId,
+  SKIN_TONE_PRESETS, bakeSkinDetailTexture, buildPlainShirt, createCloseSkinMaterials, createFineHair,
+  createOpticalEyes, getSharedSkinResources, loadMhrHeadModel,
+  type HairStyle, type HairTier, type MhrHeadIdentity, type SkinToneId,
 } from '../../../src/experimental/faceClose';
 import { STAGE, startLoading } from '../loading';
 import { createLab } from '../shell';
@@ -44,7 +45,11 @@ const personId: PersonId = rawPerson === 'woman2' || rawPerson === 'b' ? 'woman2
 let mode: Mode = ((query.get('mode') as Mode) || (query.has('person') || query.has('style') ? 'after' : 'after'));
 let view: View = ((query.get('view') as View) || 'front');
 let tone: SkinToneId = initialTone;
-const ultraHairs = Number(query.get('hairs') ?? 64000);
+let ageYears = Math.max(20, Math.min(75, Number(query.get('age') ?? 28)));
+let frecklesAmt = Math.max(0, Math.min(1, Number(query.get('freckles') ?? 0.35)));
+let detailEnabled = query.get('detail') !== '0';
+const lightPreset = (query.get('light') || 'front') as 'front' | 'side' | 'back';
+const stubbleParam = query.has('stubble') ? Number(query.get('stubble')) : (personId === 'man' ? 0.72 : 0.0);
 
 const info = await gpu.createGpuRenderer({ forceWebGL: wantBackend === 'webgl', antialias: true, onFatal: load.fail });
 const renderer = info.renderer;
@@ -103,11 +108,15 @@ scene.environment = envRT.texture;
 scene.environmentIntensity = 0.85;
 pmrem.dispose();
 
-// Studio lights — identical for Before and After!
-const keyDir = new THREE.Vector3(-1.45, 1.18, 1.72).normalize();
+// Studio lights — configurable front / grazing side / strong backlight (for vellus down!).
+const keyDir = (
+  lightPreset === 'side' ? new THREE.Vector3(-0.96, 0.22, 0.16)
+    : lightPreset === 'back' ? new THREE.Vector3(-0.62, 0.24, -0.74)
+      : new THREE.Vector3(-0.55, 0.42, 0.72)
+).normalize();
 const keyColor = 0xfff3e2;
-const hemi = new THREE.HemisphereLight(0xd9e1ec, 0x3f3730, 0.72);
-const keyLight = new THREE.DirectionalLight(keyColor, 2.65);
+const hemi = new THREE.HemisphereLight(0xd9e1ec, 0x3f3730, lightPreset === 'side' ? 0.36 : lightPreset === 'back' ? 0.28 : 0.72);
+const keyLight = new THREE.DirectionalLight(keyColor, lightPreset === 'side' ? 3.2 : lightPreset === 'back' ? 3.6 : 2.65);
 keyLight.position.copy(keyDir).multiplyScalar(4.0);
 keyLight.castShadow = true;
 keyLight.shadow.mapSize.set(1024, 1024);
@@ -115,9 +124,9 @@ Object.assign(keyLight.shadow.camera, { left: -0.9, right: 0.9, top: 2.0, bottom
 keyLight.shadow.normalBias = 0.0025;
 keyLight.shadow.bias = -0.0004;
 
-const rimLight = new THREE.DirectionalLight(0xffdfb8, 1.25);
+const rimLight = new THREE.DirectionalLight(0xffdfb8, lightPreset === 'back' ? 2.2 : 1.15);
 rimLight.position.set(1.3, 0.85, -1.6).normalize().multiplyScalar(3.5);
-const fillLight = new THREE.DirectionalLight(0xc9dcf5, 0.65);
+const fillLight = new THREE.DirectionalLight(0xc9dcf5, lightPreset === 'side' ? 0.24 : 0.62);
 fillLight.position.set(2.2, 0.6, 1.6);
 scene.add(hemi, keyLight, rimLight, fillLight);
 
@@ -186,6 +195,12 @@ const PEOPLE: Readonly<Record<PersonId, PersonSpec>> = {
 };
 const activePerson = PEOPLE[personId];
 const activeStyle: HairStyle = ((query.get('style') as HairStyle) || activePerson.defaultStyle);
+const ultraHairs = Number(query.get('hairs') ?? 64000);
+const detailBaked = bakeSkinDetailTexture({
+  size: effectiveHairTier === 'phone' ? 512 : 1024,
+  seed: personId === 'woman1' ? 1701 : personId === 'woman2' ? 2029 : 3037,
+  isMale: activePerson.isMale,
+});
 const skinMats = createCloseSkinMaterials({
   tone,
   useCellularWgsl: isWebGpu && effectiveHairTier !== 'phone',
@@ -193,6 +208,11 @@ const skinMats = createCloseSkinMaterials({
   lightDir: keyDir,
   lightColor: keyColor,
   topColor: activePerson.shirtHex,
+  detailTex: detailBaked.texture,
+  age: ageYears,
+  freckles: frecklesAmt,
+  stubble: stubbleParam,
+  detailOn: detailEnabled,
 });
 const mhrModel = await loadMhrHeadModel(new URL('../../../src/experimental/faceClose/mhr-head.body', import.meta.url));
 const tHead0 = performance.now();
@@ -389,6 +409,27 @@ const lab = createLab('face-close', [
       onClick: () => applyTone(t),
     })),
   },
+  {
+    kind: 'slider',
+    id: 'age',
+    label: 'Age',
+    min: 20,
+    max: 75,
+    step: 1,
+    value: ageYears,
+    unit: ' y',
+    onInput: (v) => { ageYears = v; skinMats.setAge(v); renderer.render(scene, camera); },
+  },
+  {
+    kind: 'slider',
+    id: 'freckles',
+    label: 'Freckles',
+    min: 0,
+    max: 1,
+    step: 0.05,
+    value: frecklesAmt,
+    onInput: (v) => { frecklesAmt = v; skinMats.setFreckles(v); renderer.render(scene, camera); },
+  },
 ], { tier: effectiveHairTier });
 lab.setBackend(info.backendName);
 
@@ -423,8 +464,9 @@ const headGeoBytes = (
   (headData.skinGeometry.index?.array.byteLength ?? 0)
 );
 const lutBytes = 64 * 256 * 4 * 2 + 128 * 64 * 4;
+const detailBytes = detailBaked.byteLength;
 const envShadowBytes = (tier === 'phone' ? 1024 : 2048) ** 2 * 4 + 256 * 256 * 6 * 8;
-const vramBytes = headGeoBytes + lutBytes + fineHair.vramBytes + envShadowBytes;
+const vramBytes = headGeoBytes + lutBytes + detailBytes + fineHair.vramBytes + envShadowBytes;
 
 // Measure isolated GPU frame cost per part cleanly via synchronous draw timings.
 async function measureParts(): Promise<{ skinMs: number; eyeMs: number; hairMs: number; totalMs: number; zoomCompiles: number }> {
@@ -543,16 +585,26 @@ await load.done();
     browHairs: fineHair.browCount,
     lashHairs: fineHair.lashCount,
     hairTriangles: fineHair.totalTriangles,
+    detailSize: detailBaked.size,
+    detailMb: +(detailBytes / (1024 * 1024)).toFixed(2),
+    detailBakeMs: detailBaked.bakeMs,
+    age: ageYears,
+    freckles: frecklesAmt,
+    detailOn: detailEnabled,
     vramMb: +(vramBytes / (1024 * 1024)).toFixed(2),
   }),
   measureParts,
   setMode: (m: Mode) => { mode = m; applyViewPreset(view); renderer.info.reset(); renderer.render(scene, camera); },
   setView: (v: View) => { applyViewPreset(v); renderer.info.reset(); renderer.render(scene, camera); },
   setTone: (t: SkinToneId) => { applyTone(t); renderer.info.reset(); renderer.render(scene, camera); },
+  setAge: (a: number) => { ageYears = a; skinMats.setAge(a); renderer.info.reset(); renderer.render(scene, camera); },
+  setFreckles: (f: number) => { frecklesAmt = f; skinMats.setFreckles(f); renderer.info.reset(); renderer.render(scene, camera); },
+  setDetail: (on: boolean) => { detailEnabled = on; skinMats.setDetailEnabled(on); renderer.info.reset(); renderer.render(scene, camera); },
   look: (y: number, p: number, d: number) => { yaw = y; pitch = p; far = d; updateCamera(); renderer.info.reset(); renderer.render(scene, camera); },
   renderOnce: () => { renderer.info.reset(); renderer.render(scene, camera); },
   dispose: () => {
     void getSharedSkinResources;
+    detailBaked.texture.dispose();
     fineHair.dispose();
     plainShirt.dispose();
     eyeOptics.dispose();
