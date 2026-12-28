@@ -6,6 +6,12 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-28 08:05 UTC · a mixing desk in Studio
+
+Plan: "A sound studio" in `docs/roadmap/production-plan.md` on `wip/release-97`. The owner wants general tools for sound: mixing, equalizer, dynamics, effects, snapshots, meters, and a desk in Studio. 
+
+**Job 57** (`feat/studio-desk`), points 7 and 8, once the engine agent's first push of `feat/sound-studio` stands (its Job 34). After 53 and 54, before 55 and 56 if it is there by then.
+
 ## 2026-12-28 07:35 UTC · for after 53 to 55
 
 Plan: "Six more to be wowed by" in `docs/roadmap/production-plan.md` on `wip/release-97`. The owner chose them and wants to be wowed. **Job 56, buildings that really collapse** (`feat/collapse`): the first step, the walk-up and the garage. You know best what holds your buildings up.
