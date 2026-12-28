@@ -99,8 +99,10 @@ fn fadedSmoke(box: FireProBox, shift: u32, cell: vec3i, density: f32) -> f32 {
   // then, or the brick beside it, that still has some, would end upright. (Not from higher up: at three times the cutoff
   // a blast has lost half its smoke after three seconds.)
   let cutoff = ${SMOKE_CUTOFF};
-  // (Squared: thick smoke still hides everything at a tenth of its density.)
-  return max(0.0, density) * weight * weight * smoothstep(cutoff, 1.3 * cutoff, density);
+  // Smooth brick-boundary fade prevents straight brick walls without erasing the
+  // billowing outer shell too early, while tapering smoothly to zero right at the reclamation cutoff.
+  let edgeFade = smoothstep(0.0, 1.0, weight);
+  return max(0.0, density) * edgeFade * smoothstep(cutoff, 1.35 * cutoff, density);
 }
 
 // A rendering-only copy: smoke gets the separable [1,2,1]/4 filter in each axis;

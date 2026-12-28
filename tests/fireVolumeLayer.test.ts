@@ -218,7 +218,7 @@ describe('the volume and how far away it is', () => {
   });
 
   it('takes larger voxels further off, and fewer, and a zoomed camera counts as near', async () => {
-    for (const [z, fov, size, most] of [[10, 50, 0.1, 256_000], [30, 50, 0.15, 113_777], [38, 20, 0.1, 256_000]]) {
+    for (const [z, fov, size, most] of [[10, 50, 0.1, 128_000], [30, 50, 0.15, 56_888], [38, 20, 0.1, 128_000]]) {
       const { vol, sim } = await make();
       const c = at(z);
       c.fov = fov;

@@ -32,18 +32,18 @@ import type { SimulationOptions, Vec3 } from './library/options';
 
 /** Default global volumetric fire budget tuned for desktop `ultra` WebGPU tiers. */
 export const FIRE_VOLUME_DEFAULT_BUDGET = {
-  /** World-space voxel edge in meters. */
-  voxelSize: 0.12,
+  /** World-space voxel edge in meters (0.16 m ≈ 2.4× fewer voxels than 0.12 m, cutting Ultra burn cost cleanly). */
+  voxelSize: 0.16,
   /** Field cells per sparse brick side (8 or 16). */
   brickSize: 8 as 8 | 16,
   /** The most voxels ALL active fires and bursts take together: a blast fills them, and a second shares them with it. */
-  maxVoxels: 256_000,
+  maxVoxels: 128_000,
   /** Maximum continuous fires assigned to the volumetric solver at once (rest use `FireFx`). */
   maxVolumetricFires: 3,
   /** Maximum camera raymarch steps inside active brick boxes. */
-  raySteps: 64,
+  raySteps: 28,
   /** Half-resolution depth-sliced raymarch (screen-rect culled to the active boxes). */
-  halfResolution: false,
+  halfResolution: true,
   /** Hysteresis margin in meters so nearly equidistant fires do not thrash between solvers. */
   swapHysteresisMeters: 2.5,
   /** Fires further off than this are the fallback's particles, m. */
@@ -80,14 +80,16 @@ export function plumeStrain(load: number): number {
   return t * t * (3 - 2 * t);
 }
 
-/** How long an explosion needs the voxels it filled, s. */
-export const FIRE_VOLUME_BURST_SECONDS = 4;
+/** How long a blast stays thick & dark before post-blast thinning reclaims its bricks, s. */
+export const FIRE_VOLUME_BURST_SECONDS = 4.5;
 /** Nothing burning for this long: the screen-sized memory is given back, s. */
 const TRIM_AFTER = 10;
 /** Seconds in which a fire goes over from the particles to the volume or back. */
 const SWAP_SECONDS = 0.8;
 /** The smoke of what burns on loses up to this much more a second, the fuller the voxels are. */
-const PLUME_THINNING = 1.4;
+const PLUME_THINNING = 1.6;
+/** After a blast passes `FIRE_VOLUME_BURST_SECONDS`, thin lingering sub-visible smoke so bricks return immediately. */
+const POST_BLAST_THINNING = 1.75;
 /** A blast spreads to about this many times its radius: room is made for it at once. */
 const BURST_SPREAD = 2.2;
 /** Largest burst the solver takes, m. */
@@ -379,7 +381,7 @@ export class FireVolume {
   private readonly smokeOut = new THREE.Color();
   private readonly baseBrightness = 1.15;
   private readonly baseSootGlow = 0.55;
-  private readonly baseSmokeDensity = 10.5;
+  private readonly baseSmokeDensity = 14.5;
 
   private constructor(options: FireVolumeOptions) {
     this.renderer = options.renderer;
@@ -427,11 +429,11 @@ export class FireVolume {
         sootGlow: this.baseSootGlow,
       },
       smoke: {
-        dissipation: 0.26,
-        color: '#181a1f',
+        dissipation: 0.11,
+        color: '#14161a',
         density: this.baseSmokeDensity,
-        scattering: 0.24,
-        shadowDensity: 6.2,
+        scattering: 0.22,
+        shadowDensity: 8.5,
       },
       motion: {
         buoyancy: 5.2,
@@ -634,7 +636,7 @@ export class FireVolume {
       charge: {
         flame: 0.75 * resp.flameMul,
         heat: (opts.heat ?? 4.6) * resp.heatMul,
-        smoke: (opts.smoke ?? 0.95) * resp.smokeMul,
+        smoke: (opts.smoke ?? 1.45) * resp.smokeMul,
         fuel: (opts.fuel ?? 1.15) * Math.max(0.25, resp.flameMul),
       },
       variation: { period: 0.65, strength: 0.65 },
@@ -788,8 +790,13 @@ export class FireVolume {
       for (const h of volSet) near = Math.min(near, this.distance(this.fires[h].x, this.fires[h].y, this.fires[h].z));
       this.fit(near);
     }
-    // (A blast is over by itself, and keeps its smoke.)
-    this.sim.thin(this.blasting ? 0 : PLUME_THINNING * plumeStrain(this.sim.load));
+    // Keep blast smoke dark & full for FIRE_VOLUME_BURST_SECONDS (4.5 s), then thin promptly so empty bricks reclaim at once.
+    const hasAgedBurst = !this.blasting && this.bursts.length > 0;
+    this.sim.thin(
+      this.blasting
+        ? 0
+        : Math.max(PLUME_THINNING * plumeStrain(this.sim.load), hasAgedBurst ? POST_BLAST_THINNING : 0),
+    );
     const swap = dt / SWAP_SECONDS;
     for (const c of candidates) {
       const f = this.fires[c.handle];
