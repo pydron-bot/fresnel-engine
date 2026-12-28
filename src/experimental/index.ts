@@ -103,3 +103,6 @@ export { buildReactingGround, DEFAULT_GROUND_PARAMS, GROUND_KINDS, type GroundKi
 export { snowSparkle, type SnowSparkleInputs } from '../world/snowSparkle';
 export { SpeechMeter, speechLike } from '../audio/speechMeter';
 export * from './ropes';
+
+// Which of a hundred sounds are heard, ears that can be hurt, and a ring that shows where a sound comes from
+export * from '../audio/listening';
