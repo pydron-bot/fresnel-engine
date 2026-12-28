@@ -1908,6 +1908,11 @@ speech, a mood and one of eight cuts of hair; `LivelyFace` and `FaceMotion` (`fr
 `RopeSim` (`fresnel-engine/experimental`) hangs mooring lines, power lines and strings of lights between things that may move, and
 `RopeView` draws them all at once. `TowRope` pulls one physics body behind another. See [Ropes and cables](roadmap/ropes.md).
 
+### 6.9 Take hold of time
+
+`Rewind` (`fresnel-engine/experimental`) keeps the last minute of a physics world: pause, go back, look around, play on from there. See
+[Take hold of time](roadmap/rewind.md).
+
 ## 7. Assets and animation
 
 ### 7.1 `AssetLibrary`, animation, viewmodels

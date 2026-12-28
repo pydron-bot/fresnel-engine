@@ -421,6 +421,7 @@ const PAGES = [
   { name: 'feature-faces', path: 'features/faces/index.html', query: 'tier=phone', keys: ['KeyC:600', 'KeyB:300', 'KeyT:600', 'KeyO'], vulkan: true, waitFrames: 2, after: facesSmoke },
   // Ropes: tow, stern line off, the hook swings; then from the start again.
   { name: 'night-drive', path: 'night-drive/index.html', query: 'tier=phone&view=chase', keys: [], vulkan: true, click: false, after: nightDriveSmoke },
+  { name: 'feature-rewind', path: 'features/rewind/index.html', query: 'tier=phone', keys: ['Space', 'ArrowLeft:500', 'KeyC:300', 'KeyB:900', 'KeyR'], vulkan: true, waitFrames: 2 },
   { name: 'feature-ropes', path: 'features/ropes/index.html', query: 'tier=phone', keys: ['KeyT:900', 'KeyC:500', 'KeyH:500', 'KeyR'], vulkan: true, waitFrames: 2, after: ropesSmoke },
   // Fur: every coat, wind, water, then a stroke, wet and dry again.
   { name: 'feature-fur', path: 'features/fur/index.html', query: 'tier=phone&coat=silky', keys: ['KeyW:600', 'KeyS:900', 'KeyR', 'KeyV'], vulkan: true, waitFrames: 2, after: furSmoke },

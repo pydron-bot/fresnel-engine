@@ -792,6 +792,36 @@ people.flushAll(undefined, undefined, camera.position, undefined, dt);`,
     keywords: ['face', 'expression', 'emotion', 'mood', 'blink', 'eyes', 'gaze', 'speech', 'mouth', 'hair', 'crowd', 'people'],
   },
   {
+    slug: 'rewind',
+    title: 'Take hold of time',
+    summary: 'Two cars crash. Hold time, go back up to a minute, turn round the moment, and play on from anywhere: brake this time.',
+    area: 'Physics & Characters',
+    layer: 'experimental',
+    icon: '⏪',
+    tint: 'linear-gradient(135deg,#8f2d1c,#d99a5b)',
+    about: [
+      'The world of physics is kept at every one of its 60 steps a second: whole twice a second, and in between only what is different. A minute stays within 60 MB.',
+      '<b>Drag the bar</b> to any moment, also between two steps. <b>Play on</b> from there, and what came after hasn\'t happened: hold <b>Brake</b>, and the cars miss each other.',
+      'It goes back to the bit. Leave the brake alone, and the same crash happens again, down to the last brick.',
+      'Sparks, glass, dust and dents aren\'t kept at all. They are drawn from how long ago the blow was, so they run backward too.',
+    ],
+    cost: [
+      ['Memory', '60 MB at most, or as much as you say; what sleeps costs almost nothing'],
+      ['Processor', '0.2 to 1 ms a step to keep 150 bodies (on a small PC; not measured on a phone)'],
+      ['Backends', 'WebGPU and WebGL 2'],
+    ],
+    snippet: `const time = new Rewind(world, { seconds: 60, parts: [{ save: () => [health], load: ([h]) => { health = h; } }] });
+// every frame, in place of world.step(dt):
+time.update(dt);
+
+time.hold();
+time.show(time.last - 3); // three seconds back, also between two steps
+time.go();                // and on from there
+time.rate = 0.1;          // slowly`,
+    docs: [{ label: 'How it works, what it costs, and its limits', href: GH + 'docs/roadmap/rewind.md' }],
+    keywords: ['rewind', 'replay', 'time', 'pause', 'slow motion', 'photo mode', 'kill cam', 'undo', 'crash', 'snapshot'],
+  },
+  {
     slug: 'ropes',
     title: 'Ropes and cables',
     summary: 'Mooring lines, power lines, lamps on a string and a tow rope that pulls, all in one draw and asleep while they hang still.',

@@ -162,6 +162,7 @@ export default defineConfig({
         featPhysics: resolve(__dirname, 'examples/features/physics/index.html'),
         featPlanet: resolve(__dirname, 'examples/features/planet/index.html'),
         featFaces: resolve(__dirname, 'examples/features/faces/index.html'),
+        featRewind: resolve(__dirname, 'examples/features/rewind/index.html'),
         featRopes: resolve(__dirname, 'examples/features/ropes/index.html'),
         featFlocks: resolve(__dirname, 'examples/features/flocks/index.html'),
         featFracture: resolve(__dirname, 'examples/features/fracture/index.html'),
