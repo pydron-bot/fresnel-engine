@@ -501,7 +501,15 @@ export async function drive({ first, pts, cross, tour, doings = [], from: before
     await B.each?.(f);
   }
   if (crossed?.how === 'on the road') {
-    for (let k = 0; k < 240; k++) await B.frame(null, true);
+    // The first four seconds over there: the longest of their frames, and how many the page was held for.
+    crossed.tail = { most: 0, over50: 0, over100: 0, held: 0 };
+    for (let k = 0; k < 240; k++) {
+      const r = await B.frame(null, true), ms = r.frame + r.after;
+      crossed.tail.most = Math.max(crossed.tail.most, ms);
+      crossed.tail.held = Math.max(crossed.tail.held, r.held);
+      if (ms > 50) crossed.tail.over50++;
+      if (ms > 100) crossed.tail.over100++;
+    }
     crossed.report = listed();
   }
   const work = page?.next?.work ?? {};

@@ -31,6 +31,11 @@
  * Then it reads the Performance report over there: with --budget it fails if a place in it was never on screen (0 draws),
  * if the town they left is gone from it, or if it tells of a session before this one that never was.
  *
+ * --hold makes every pipeline hold the picture for as long as the owner's iPhone took over one of its size (nothing is
+ * shown there while one compiles, however it was asked for): `HOLD` ms a character of shader code, one pipeline a frame;
+ * --hold=0.03 for a slower phone. The pipelines compiled on the way are listed, the longest first. With --cross and
+ * --budget it fails if there are more than three, or any frame was held over 100 ms by one. --back drives home again.
+ *
  * --after drives through these points first, and then to the road out from the junction at the last of them. Down the
  * main street and up it, another town is begun before they turn off to this one's bridge:
  *   --map=sterling --after='-300,-95;300,-95;0,-95' --cross=city (`npm run test:curbside:leave`)
@@ -62,6 +67,9 @@ const SLOW = Number(args.slow ?? 16);
 const LIST = Number(args.list ?? 12);
 /** With --town --budget: at most this share of the frames may be over 50 ms (0.102.2 had 2.5 % in Port Sterling). */
 const LONG_SHARE = 0.005;
+/** The owner's nine (28 December 2026): 11.7 s for 573,000 characters, between 10 and 41 ms a thousand. */
+const HOLD = 0.0204;
+const hold = args.hold ? (args.hold === 'true' ? HOLD : Number(args.hold)) : 0;
 
 const { server, origin } = await serve(args.dir ?? 'dist-demo');
 const base = `${origin}${args.page ?? '/curbside-city/index.html'}`;
@@ -150,6 +158,7 @@ try {
   page.on('pageerror', (e) => { failed++; console.log(`pageerror: ${(e.stack ?? e.message).slice(0, 400)}`); });
   if (args.verbose) page.on('console', (m) => console.log(`[console] ${m.text().slice(0, 300)}`));
   await page.addInitScript(takeOver);
+  if (hold) await page.addInitScript(`window.__hold = ${hold};`);
   // Safari doesn't say how much memory there is.
   if (args.town) await page.addInitScript(() => Object.defineProperty(Navigator.prototype, 'deviceMemory', { get: () => undefined }));
   const params = new URLSearchParams({ map: args.map ?? 'city', play: '1', tier, hour: args.night ? '22' : '14', rain: args.rain ? '1' : '0', view, ...(backend === 'webgl' ? { backend: 'webgl' } : {}), ...Object.fromEntries(new URLSearchParams(args.query ?? '')) });
@@ -159,10 +168,11 @@ try {
   await page.evaluate(async (view) => { await window.__beach.hold(); window.curbsideDemo.setCameraMode(view); }, view);
   const cdp = await context.newCDPSession(page);
   await cdp.send('Performance.enable');
-  for (const name of args.cross ? [`to ${args.cross}`] : args.town ? [`in ${args.map ?? 'city'}`] : (args.routes ?? 'beach,inland').split(',')) {
-    const route = args.cross ? { cross: args.cross, from: Number(args.from ?? 750), first: args.after?.split(';').map((p) => p.split(',').map(Number)) } : args.town ? { tour: TOURS[args.map ?? 'city'], doings: args.still ? [] : DOINGS, seconds: 150 } : ROUTES[name];
+  for (const name of args.cross ? [`to ${args.cross}`, ...(args.back ? [`to ${args.map ?? 'city'}`] : [])] : args.town ? [`in ${args.map ?? 'city'}`] : (args.routes ?? 'beach,inland').split(',')) {
+    const route = args.cross ? { cross: name.slice(3), from: Number(args.from ?? 750), first: name.slice(3) !== args.cross ? undefined : args.after?.split(';').map((p) => p.split(',').map(Number)) } : args.town ? { tour: TOURS[args.map ?? 'city'], doings: args.still ? [] : DOINGS, seconds: 150 } : ROUTES[name];
     // Between routes: nothing left over from the last one.
     await page.evaluate(() => window.curbsidePage.letGo?.());
+    const asked = await page.evaluate(() => window.__beach.compiles.length);
     const metrics = async () => Object.fromEntries((await cdp.send('Performance.getMetrics')).metrics.map((m) => [m.name, m.value]));
     const before = await metrics();
     let offset = 0;
@@ -200,15 +210,21 @@ try {
     console.log(`  garbage: ${(frames.reduce((s, f) => s + Math.max(0, f.heap), 0) / frames.length / 1024).toFixed(0)} KB a frame, collected ${frames.filter((f) => f.heap < -262144).length} times; layouts ${after.LayoutCount - before.LayoutCount}, styles ${after.RecalcStyleCount - before.RecalcStyleCount}; GPU memory ${r.mb} MB; resolution ${JSON.stringify(r.resolution)}`);
     if (r.crossed) {
       const { began, cut, over, how } = r.crossed, s = (x) => (x === null ? 'never' : `${x.toFixed(1)} s`);
-      console.log(`  CROSSING ${args.map ?? 'city'} to ${args.cross} at ${speed} m/s: begun at ${s(began)}, past the cut at ${s(cut)}, over there at ${s(over)} ${how}: ${over && cut ? `${Math.max(0, over - cut).toFixed(1)} s in the fog` : 'NOT OVER'}`);
+      console.log(`  CROSSING to ${route.cross} at ${speed} m/s: begun at ${s(began)}, past the cut at ${s(cut)}, over there at ${s(over)} ${how}: ${over && cut ? `${Math.max(0, over - cut).toFixed(1)} s in the fog` : 'NOT OVER'}`);
       const at = cut === null ? Infinity : cut * 1000;
       for (const [part, some] of [['before the cut', (f) => f.at < at], ['past the cut', (f) => f.at >= at]]) {
         const w = frames.filter(some).map((f) => f.frame + f.after);
         console.log(`    ${part}: ${w.length} frames, over 33: ${w.filter((x) => x > 33).length}; over 50: ${w.filter((x) => x > 50).length}; over 100: ${w.filter((x) => x > 100).length}; most ${ms(Math.max(0, ...w))}`);
       }
+      if (r.crossed.tail) console.log(`    the first 4 s over there: over 50: ${r.crossed.tail.over50}; over 100: ${r.crossed.tail.over100}; most ${ms(r.crossed.tail.most)}, held at most ${r.crossed.tail.held}`);
       for (const l of r.crossed.line) console.log(`    ${l}`);
       for (const p of r.crossed.report?.spots ?? []) console.log(`    the report: ${p.map} ${p.x},${p.z}: ${p.slow} of ${p.frames} frames slow, up to ${p.draws} draws`);
       for (const e of r.crossed.report?.events ?? []) console.log(`    the report: ${e}`);
+    }
+    const compiled = (await page.evaluate((n) => window.__beach.compiles.slice(n), asked)).sort((a, b) => b.vsLength + b.fsLength - a.vsLength - a.fsLength);
+    if (args.cross) {
+      console.log(`  compiled on the way: ${compiled.length} pipelines, ${Math.round(compiled.reduce((t, c) => t + c.vsLength + c.fsLength, 0) / 1000)}k characters${hold ? `, the picture held for ${ms(compiled.reduce((t, c) => t + c.ms, 0) / 1000)} s, at most ${Math.round(Math.max(0, ...frames.map((f) => f.held)))} ms at once` : ''}`);
+      for (const c of compiled.slice(0, LIST)) console.log(`    ${String(c.ms || '').padStart(6)}${c.ms ? ' ms' : ''} ${Math.round((c.vsLength + c.fsLength) / 1000)}k ${c.label}${c.async ? '' : ' (not async)'}`);
     }
     const getting = frames.filter((f) => f.next.endsWith('preparing'));
     const wg = getting.map((f) => f.frame + f.after), wo = frames.filter((f) => !f.next.endsWith('preparing')).map((f) => f.frame + f.after);
@@ -255,11 +271,16 @@ try {
     }
     if (args.budget) {
       const wrong = [];
+      if (hold && args.cross) {
+        const most = Math.max(0, ...frames.map((f) => f.held));
+        if (compiled.length > 3) wrong.push(`${compiled.length} pipelines compiled on the road`);
+        if (most > 100) wrong.push(`the picture was held for ${Math.round(most)} ms`);
+      }
       if (r.inPlay) wrong.push(`${r.inPlay} pipelines compiled in play`);
       if (tier === 'phone' && peak('draws').draws > 165) wrong.push(`${peak('draws').draws} draws`);
       if (tier === 'phone' && peak('tris').tris > 310_000) wrong.push(`${peak('tris').tris} triangles`);
       // Gone over to is not thrown away. After a drive about the town (--after) the one begun there may go, once.
-      const gone = r.places.filter((p) => p.from), there = !!r.crossed?.over && gone.at(-1)?.from === args.cross;
+      const gone = r.places.filter((p) => p.from), there = !!r.crossed?.over && gone.at(-1)?.from === route.cross;
       const thrown = gone.length - (there ? 1 : 0);
       if (thrown > (args.after ? 1 : 0)) wrong.push(`${thrown} times a place being got ready was thrown away`);
       if (r.crossed && !r.crossed.over) wrong.push('never got there');
