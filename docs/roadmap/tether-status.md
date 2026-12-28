@@ -2,6 +2,22 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-28 — Job 144 complete: rule-based vehicles engine module + 14 remade traffic classes + feature page (`feat/vehicle-rules`)
+
+- **Built `src/experimental/vehicles/` (zero Three.js, zero DOM — safe in Node, Web Workers, Studio, and runtime traffic; re-exported via `src/experimental/index.ts` as `vehicleRules`):**
+  - `geometry.ts`, `types.ts`, `presets.ts`, `sculptors.ts`, `index.ts`.
+  - Pure function of physical measures in metres (`length`, `width`, `height`, `wheelbase`, `hoodRatio`, `glassRatio`, `wheelRadius`, `wheelWidth`, `groundClearance`, `lampScale`, `paintHex`, `secondaryHex`, `seed`) → plain typed arrays for `body`, separate translucent `glass`, and 1-draw `combined` buffer, plus `lamps` (`head`, `tail`, `markers`, `emergency`) and ready-to-drive `metadata` (`massKg`, `axles[]`, `collisionBox`, `seats[]`, `driverEye`, aligned `doors[]`, `mirrors[]`, `glassBounds`, `wheelClearanceOk`).
+  - Supports all **18 unbadged classes**, **2 looks** (`realistic` and `curbside` painted style from identical geometry & measures), and **2 LODs** (`near` `5.4k–11.0k` tris with plain dashboard/steering-wheel/seat interior visible through glass; `far` ~`1.8k` tris on SUV, interior omitted).
+- **Remade all 14 Night Drive traffic classes** by routing `examples/night-drive/vehicles/trafficFleet.ts` directly through `src/experimental/vehicles/`. Zero boxes with wheels.
+- **Built standalone feature page `examples/features/vehicles/`** (+ catalog entry): live drag sliders for all measures in metres, kind selector (all 18), deterministic seed dice, `Realistic`/`Curbside` look switch, `Near`/`Far` LOD switch, `Clear`/`Solid` glass toggle, `Lineup 14`, and `50 m Night Lamps` signature view.
+- **Verification (real Quadro P1000 WebGPU, `0` console errors, `docs/benchmarks/j144_proof/`):**
+  - `tests/vehicleRules.test.ts`: **`4/4` pass** (`924 ms`; zero Three.js/DOM imports, all 18 classes finite/bounded/cleared, `far < near`, deterministic seed, slider responsiveness, distinct Curbside vs Realistic palettes).
+  - `tsc --noEmit`: **`0` errors**; both `features/vehicles/` and `night-drive` build cleanly (`4.4 s` / `8.1 s`).
+  - Near tris (`j144_closeups_a.webp`, `j144_closeups_b.webp`): `compact 7,175`, `coupe 7,095`, `crossover 6,975`, `suv 6,935` (`far 1,839`), `minivan 7,055`, `pickup_trailer 11,035`, `delivery_van 5,971`, `box_truck 6,531`, `coach 7,343`, `rv 5,411`, `day_cab 7,167`, `tanker 10,063`, `flatbed 10,031`, `police 7,295`.
+  - All 14 classes clearly separated and distinguishable by lamps alone in `j144_night_and_lineup.webp` (`50 m Night Lamps` + `Curbside Look`).
+  - *Honest note for review/Studio:* hero drivable vehicles (`heroSedan.ts`, `pickupBody.ts`, `semiBody.ts`, `motorcycleBody.ts`) remain unchanged (60–120k hero tier); the rule-based passenger shell covers the traffic tier cleanly, and its front bumper corner/pillar blending is still slightly sharper than the bicubic `Surf` hero sedan — a straightforward next polish once the owner reviews the Studio handles.
+- **Next:** Job 145 (trial only: 6 vehicles from Job 144 beside Curbside's own `coachwork.glb` on a street of The City, Phone & High, zero changes to Curbside).
+
 ## 2026-12-28 — Job 143 complete: Night Drive ready for release 97 (`feat/night-drive`)
 
 - **Merged `origin/wip/release-96` (`a99494c2`) into `feat/night-drive` (`a5306e84` intact in history, zero edits to `exits/`, `ads/`, `traffic/`, or `sound/`):**

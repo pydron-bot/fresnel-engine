@@ -1,0 +1,89 @@
+{
+  "statsTable": {
+    "compact": {
+      "tris": 7175,
+      "kind": "compact",
+      "look": "realistic",
+      "lod": "near"
+    },
+    "coupe": {
+      "tris": 7095,
+      "kind": "coupe",
+      "look": "realistic",
+      "lod": "near"
+    },
+    "crossover": {
+      "tris": 6975,
+      "kind": "crossover",
+      "look": "realistic",
+      "lod": "near"
+    },
+    "suv": {
+      "tris": 6935,
+      "kind": "suv",
+      "look": "realistic",
+      "lod": "near"
+    },
+    "minivan": {
+      "tris": 7055,
+      "kind": "minivan",
+      "look": "realistic",
+      "lod": "near"
+    },
+    "pickup_trailer": {
+      "tris": 11035,
+      "kind": "pickup_trailer",
+      "look": "realistic",
+      "lod": "near"
+    },
+    "delivery_van": {
+      "tris": 5971,
+      "kind": "delivery_van",
+      "look": "realistic",
+      "lod": "near"
+    },
+    "box_truck": {
+      "tris": 6531,
+      "kind": "box_truck",
+      "look": "realistic",
+      "lod": "near"
+    },
+    "coach": {
+      "tris": 7343,
+      "kind": "coach",
+      "look": "realistic",
+      "lod": "near"
+    },
+    "rv": {
+      "tris": 5411,
+      "kind": "rv",
+      "look": "realistic",
+      "lod": "near"
+    },
+    "day_cab": {
+      "tris": 7167,
+      "kind": "day_cab",
+      "look": "realistic",
+      "lod": "near"
+    },
+    "tanker": {
+      "tris": 10063,
+      "kind": "tanker",
+      "look": "realistic",
+      "lod": "near"
+    },
+    "flatbed": {
+      "tris": 10031,
+      "kind": "flatbed",
+      "look": "realistic",
+      "lod": "near"
+    },
+    "police": {
+      "tris": 7295,
+      "kind": "police",
+      "look": "realistic",
+      "lod": "near"
+    }
+  },
+  "errors": []
+}
