@@ -327,27 +327,50 @@ function buildParticleMaterial(
   const vSeed: N = varying(seed01);
   const vAge: N = varying(ageN);
 
-  // Procedural SDF shapes (zero external images needed!).
+  // Procedural SDF shapes (zero external images needed — only 2 tileable noise fetches!).
   const p = vUv.sub(0.5).mul(2.0); // [-1, +1]
   const r = length(p);
-  const nUv1 = vUv.mul(vec2(1.4, 1.05)).add(vec2(vSeed.mul(3.1), uTime.mul(uLook2.y).mul(-0.42)));
-  const nUv2 = vUv.mul(vec2(2.6, 1.9)).add(vec2(uTime.mul(uLook2.y).mul(0.22), vSeed.mul(5.7).sub(uTime.mul(uLook2.y).mul(0.68))));
-  const n1 = texture(noiseTex, nUv1).r;
-  const n2 = texture(noiseTex, nUv2).g;
-  const fbm = n1.mul(0.62).add(n2.mul(0.38));
+  const tFlow = uTime.mul(uLook2.y);
+
+  // Domain-warped coordinates: coarse swirl (n1) bends fine detail (n2) for organic flames, curling steam, & lacy water.
+  const nUv1 = vUv.mul(vec2(1.25, 0.92)).add(vec2(vSeed.mul(3.17), tFlow.mul(-0.34)));
+  const n1Sample = texture(noiseTex, nUv1);
+  const warp = vec2(n1Sample.r.sub(0.5), n1Sample.g.sub(0.5)).mul(0.32);
+  const nUv2 = vUv.mul(vec2(2.35, 1.55)).add(warp).add(vec2(tFlow.mul(0.14).add(vSeed.mul(5.73)), tFlow.mul(-0.56)));
+  const n2Sample = texture(noiseTex, nUv2);
+  const n1 = n1Sample.r;
+  const n2 = n2Sample.g;
+  const nFine = n2Sample.b;
+  const fbm = n1.mul(0.56).add(n2.mul(0.30)).add(nFine.mul(0.14));
 
   // Smooth circular edge clamp guarantees EXACT 0.000 alpha before quad border (zero square corners even at HDR!).
   const edgeFade = smoothstep(1.0, 0.72, r);
   const mSoft = smoothstep(1.0, 0.14, r).pow(1.85).mul(edgeFade);
-  // Sharp licking wood-fire flame tongue with wavy dark gaps & eroded upper wisps (never a fat white ball!).
-  const sway = sin(p.y.mul(3.4).add(vSeed.mul(12.0)).sub(uTime.mul(4.5))).mul(p.y.mul(0.22).add(0.10));
-  const fx = p.x.add(sway).mul(mix(float(1.65), float(3.4), smoothstep(-0.75, 0.92, p.y)));
-  const fy = p.y.add(0.18).mul(0.86);
-  const flameDist = length(vec2(fx, fy)).add(fbm.sub(0.52).mul(uLook2.z).mul(0.95));
-  const flameCut = smoothstep(0.30, 0.72, n2.mul(0.7).add(smoothstep(0.6, -0.5, p.y).mul(0.62)));
-  const mFlame = smoothstep(0.82, 0.24, flameDist).mul(smoothstep(-0.98, -0.45, p.y)).mul(flameCut).mul(edgeFade);
-  const mSmoke = smoothstep(0.94, 0.26, r.add(fbm.sub(0.48).mul(uLook2.z).mul(0.72))).mul(0.82).mul(edgeFade);
-  // Slender tapered comet streak: bright head at +Y fading cleanly down a long tail toward -Y!
+
+  // 1) Organic wood-fire flame tongue: slender sinuous licking spires with crisp dark gaps & fiery gold->orange->crimson core!
+  const flameH = clamp(p.y.mul(0.5).add(0.5), 0.0, 1.0); // 0 = base, 1 = tip
+  const flameWave = sin(flameH.mul(5.4).add(vSeed.mul(12.56)).sub(uTime.mul(4.8)))
+    .mul(flameH.mul(0.28).add(0.03))
+    .add(n1.sub(0.5).mul(flameH.mul(0.52)));
+  const flameHalfW = mix(float(0.46), float(0.06), pow(max(flameH, float(0.0001)), float(0.72)))
+    .mul(smoothstep(0.0, 0.24, flameH).mul(0.72).add(0.28));
+  const fxNorm = abs(p.x.add(flameWave)).div(max(flameHalfW, float(0.03)));
+  const flameEdgeWarp = (n2.sub(0.5)).mul(0.36).mul(smoothstep(0.14, 0.78, flameH)).mul(uLook2.z);
+  const flameBody = smoothstep(0.98, 0.28, fxNorm.add(flameEdgeWarp));
+  const flameVert = smoothstep(0.02, 0.20, flameH).mul(smoothstep(0.98, 0.30, flameH.add(fbm.sub(0.5).mul(0.28).mul(flameH))));
+  const mFlame = flameBody.mul(flameVert).mul(edgeFade);
+  // Fiery saturated thermal gradient: incandescent golden-yellow base core -> rich orange belly -> deep crimson tip (never chalky peach!).
+  const flameCore = smoothstep(0.68, 0.04, fxNorm).mul(smoothstep(0.68, 0.08, flameH));
+  const flameHeatTint = mix(vec3(1.18, 0.34, 0.04), vec3(2.35, 1.52, 0.42), flameCore);
+
+  // 2) Silky wispy vapor/smoke: domain-warped erosion shreds puffs into curling tendrils (no cotton balls, no harsh grain!).
+  const erodeProg = clamp(uLook2.z.mul(mix(float(0.62), float(1.06), vAge)), 0.0, 1.0);
+  const smokeBody = smoothstep(0.96, 0.14, r.add(warp.x.mul(0.65)).add(warp.y.mul(0.42)));
+  const wispField = n1.mul(0.58).add(n2.mul(0.32)).add(nFine.mul(0.10));
+  const smokeWisps = smoothstep(erodeProg.mul(0.46), erodeProg.mul(0.46).add(0.48), wispField);
+  const mSmoke = smokeBody.mul(smokeWisps).mul(mix(float(0.96), float(0.58), vAge)).mul(edgeFade);
+
+  // 3) Slender tapered comet spark streak: bright head at +Y fading cleanly down a long tail toward -Y!
   const tailFade = smoothstep(-1.0, 0.55, p.y).pow(1.65).mul(smoothstep(1.0, 0.62, p.y));
   const mSpark = exp(p.x.mul(p.x).mul(mix(float(28.0), float(14.0), smoothstep(-0.6, 0.6, p.y))).negate()).mul(tailFade).mul(smoothstep(1.0, 0.70, abs(p.y)));
   const mRing = exp(r.sub(0.80).add(fbm.sub(0.5).mul(uLook2.z).mul(0.08)).div(0.055).pow2().negate()).mul(smoothstep(0.99, 0.88, r));
@@ -359,8 +382,26 @@ function buildParticleMaterial(
   const leafBell = pow(max(sin(tLeaf.mul(Math.PI)), float(0.0001)), float(0.72)).mul(mix(float(1.12), float(0.68), tLeaf));
   const leafW = leafBell.mul(0.64);
   const mLeaf = smoothstep(leafW, leafW.mul(0.55), abs(p.x)).mul(smoothstep(-0.96, -0.82, p.y)).mul(smoothstep(0.96, 0.80, p.y));
-  // Soft breaking waterfall drop / mist wisp (never a razor-hard needle!).
-  const mDrop = smoothstep(0.92, 0.14, length(vec2(p.x.mul(1.25), p.y.mul(0.92))).add(fbm.sub(0.5).mul(0.42))).mul(edgeFade);
+
+  // 9) Domain-warped tumbling waterfall curtain & lacy foam tufts (NO uniform comb stripes, NO solid white wall!).
+  //    Horizontal turbulence bends the vertical flow so aerated white foam ribbons swell, tear apart, and reveal dark rock!
+  const dropScroll = tFlow.mul(0.58);
+  const wUv0 = vec2(vUv.x.mul(1.45).add(vSeed.mul(4.91)), vUv.y.mul(0.72).sub(dropScroll.mul(0.72)));
+  const wWarp = texture(noiseTex, wUv0);
+  const wUv1 = vec2(
+    vUv.x.mul(1.85).add(wWarp.r.sub(0.5).mul(0.58)).add(vSeed.mul(3.13)),
+    vUv.y.mul(0.92).sub(dropScroll.mul(1.08)).add(wWarp.g.sub(0.5).mul(0.22)),
+  );
+  const wS1 = texture(noiseTex, wUv1);
+  const waterBody = wWarp.r.mul(0.46).add(wS1.g.mul(0.36)).add(wS1.a.mul(0.18));
+  // Low noiseErosion -> organic flowing translucent curtain; high noiseErosion (>0.72) -> torn frothy spray droplets.
+  const dropCut = mix(float(0.36), float(0.56), clamp(uLook2.z, 0.0, 1.0));
+  const curtainMask = smoothstep(dropCut, dropCut.add(0.40), waterBody);
+  const dropEnvX = smoothstep(0.98, 0.20, abs(p.x).add(wWarp.g.sub(0.5).mul(0.24)));
+  const dropEnvY = smoothstep(1.0, 0.30, abs(p.y));
+  const mDrop = curtainMask.mul(dropEnvX).mul(dropEnvY).mul(edgeFade);
+  // Thin laminar water reads cool translucent slate-teal; frothy ridges break bright white!
+  const waterFoamShade = mix(float(0.42), float(1.42), smoothstep(0.46, 0.84, waterBody));
 
   const isEq = (id: number): N => float(1.0).sub(smoothstep(0.3, 0.6, abs(shapeId.sub(id))));
   const alphaShape = mSoft.mul(isEq(0))
@@ -374,9 +415,11 @@ function buildParticleMaterial(
     .add(smoothstep(0.92, 0.78, max(abs(p.x).mul(1.25), abs(p.y).mul(2.1))).mul(isEq(8)))
     .add(mDrop.mul(isEq(9)));
 
-  // Soft hemispherical sun/sky shading when `shading === 'lit'` (smoke, mist, drops).
-  const litShade = mix(float(0.62), float(1.22), clamp(vUv.y.mul(0.8).add(fbm.mul(0.45)), 0.0, 1.0));
-  const rgbBase = vCol.rgb.mul(mix(float(1.0), litShade, isLit));
+  // Soft hemispherical sun/sky shading when `shading === 'lit'` (smoke, mist, drops), foam ridges brighter than thin sheet.
+  const litShadeBase = mix(float(0.62), float(1.24), clamp(vUv.y.mul(0.75).add(wispField.mul(0.50)), 0.0, 1.0));
+  const litShade = mix(litShadeBase, waterFoamShade, isEq(9));
+  const flameColored = vCol.rgb.mul(mix(vec3(1.0), flameHeatTint, isEq(1)));
+  const rgbBase = flameColored.mul(mix(float(1.0), litShade, isLit));
   // Soft ground fade eliminates hard flat intersections against the floor plane even without a scene-depth pass.
   const floorFade = smoothstep(-0.04, 0.28, positionWorld.y).mul(0.92).add(0.08);
   const alphaRaw = clamp(alphaShape.mul(vCol.a).mul(mix(float(1.0), floorFade, isLit)), 0.0, 1.0);
@@ -391,6 +434,7 @@ function buildParticleMaterial(
   material.colorNode = vec4(outRgb, outA);
   material.opacityNode = float(1.0);
   material.transparent = true;
+  material.fog = false;
   material.depthWrite = false;
   material.side = THREE.DoubleSide;
   material.blending = THREE.CustomBlending;

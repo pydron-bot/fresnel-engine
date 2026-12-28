@@ -24,7 +24,7 @@ import {
 } from '../../../src/experimental/effects';
 
 const query = new URLSearchParams(location.search);
-type Mode = 'grid' | 'parity' | 'firecompare' | 'single' | 'bench';
+type Mode = 'grid' | 'parity' | 'firecompare' | 'single' | 'all12' | 'bench';
 const mode = (query.get('mode') ?? 'grid') as Mode;
 const effectKey = query.get('effect') ?? 'campfire';
 const tier = ((query.get('tier') as EffectTier) || (tierFromUrlOrDevice() === 'phone' ? 'phone' : 'high')) as EffectTier;
@@ -118,14 +118,20 @@ function addCampfirePit(x: number, z: number): THREE.PointLight {
 function addGrate(x: number, z: number): void {
   const g = new THREE.Group();
   g.position.set(x, 0.01, z);
-  const iron = new THREE.MeshStandardMaterial({ color: 0x22262c, roughness: 0.65, metalness: 0.72 });
+  const slab = new THREE.Mesh(
+    new THREE.BoxGeometry(2.55, 0.03, 1.55),
+    new THREE.MeshStandardMaterial({ color: 0x454a52, roughness: 0.90, metalness: 0.05 }),
+  );
+  slab.position.y = -0.005;
+  g.add(slab);
+  const iron = new THREE.MeshStandardMaterial({ color: 0x525a64, roughness: 0.52, metalness: 0.72 });
   const rim = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.04, 0.92), iron);
   g.add(rim);
   const slot = new THREE.Mesh(new THREE.PlaneGeometry(1.72, 0.74), new THREE.MeshBasicMaterial({ color: 0x05070a }));
   slot.rotation.x = -Math.PI / 2; slot.position.y = 0.022; g.add(slot);
   for (let i = -5; i <= 5; i++) {
-    const bar = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.04, 0.74), iron);
-    bar.position.set(i * 0.145, 0.012, 0); g.add(bar);
+    const bar = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.045, 0.74), iron);
+    bar.position.set(i * 0.145, 0.016, 0); g.add(bar);
   }
   scene.add(g);
 }
@@ -141,16 +147,42 @@ function addGrinderPost(x: number, z: number): void {
   scene.add(g);
 }
 
+function makeCliffTexture(): THREE.CanvasTexture {
+  const cv = document.createElement('canvas');
+  cv.width = 256; cv.height = 256;
+  const ctx = cv.getContext('2d')!;
+  ctx.fillStyle = '#2c3138';
+  ctx.fillRect(0, 0, 256, 256);
+  let s = 913;
+  const rnd = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
+  // Irregular diagonal/vertical wet basalt rock facets & subtle moss patches (no tiled grid lines!).
+  for (let i = 0; i < 140; i++) {
+    const cx = rnd() * 256, cy = rnd() * 256, rw = 12 + rnd() * 38, rh = 20 + rnd() * 68;
+    const tone = Math.floor(24 + rnd() * 48);
+    ctx.fillStyle = `rgba(${tone},${tone + 5},${tone + 9},${0.22 + rnd() * 0.30})`;
+    ctx.beginPath();
+    ctx.moveTo(cx - rw * 0.5, cy - rh * (0.3 + rnd() * 0.4));
+    ctx.lineTo(cx + rw * (0.2 + rnd() * 0.5), cy - rh * 0.5);
+    ctx.lineTo(cx + rw * 0.6, cy + rh * (0.2 + rnd() * 0.5));
+    ctx.lineTo(cx - rw * (0.2 + rnd() * 0.4), cy + rh * 0.5);
+    ctx.closePath();
+    ctx.fill();
+  }
+  const tex = new THREE.CanvasTexture(cv);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
 function addWaterfallCliff(x: number, z: number): void {
   const g = new THREE.Group();
   g.position.set(x, 0, z);
-  const rock = new THREE.MeshStandardMaterial({ color: 0x2d3238, roughness: 0.9 });
+  const rock = new THREE.MeshStandardMaterial({ map: makeCliffTexture(), roughness: 0.72, metalness: 0.08 });
   const cliff = new THREE.Mesh(new THREE.BoxGeometry(3.4, 3.0, 1.3), rock);
   cliff.position.set(0, 1.5, -1.05);
   g.add(cliff);
   const pool = new THREE.Mesh(
     new THREE.CircleGeometry(2.4, 24),
-    new THREE.MeshStandardMaterial({ color: 0x163644, roughness: 0.14, metalness: 0.2 }),
+    new THREE.MeshStandardMaterial({ color: 0x163a4a, roughness: 0.14, metalness: 0.22 }),
   );
   pool.rotation.x = -Math.PI / 2;
   pool.position.set(0, 0.02, 0.55);
@@ -242,6 +274,29 @@ if (mode === 'grid') {
     camera.position.set(0.4, 1.65, 5.6); camera.lookAt(0, 1.25, 0);
   }
   mountEffect(fx, 0, 0, { mode: runMode });
+} else if (mode === 'all12') {
+  const runMode: EffectRunnerMode = isWebGpu && tier !== 'phone' ? 'gpu' : 'cpu';
+  const layout: readonly [string, number, number][] = [
+    ['campfire', -6.0, 4.2], ['waterfall_mist', -2.0, 4.2], ['fireworks', 2.0, 4.2], ['portal', 6.0, 4.2],
+    ['grinder_sparks', -6.0, 0.0], ['fireflies', -2.0, 0.0], ['sunbeam_dust', 2.0, 0.0], ['falling_leaves', 6.0, 0.0],
+    ['confetti', -6.0, -4.4], ['grate_steam', -2.0, -4.4], ['healing_spell', 2.0, -4.4], ['drone_word', 6.0, -4.4],
+  ];
+  for (const [k, x, z] of layout) {
+    if (k === 'campfire') fireLights.push(addCampfirePit(x, z));
+    else if (k === 'waterfall_mist') addWaterfallCliff(x, z - 0.5);
+    else if (k === 'portal') addPortalArch(x, z);
+    else if (k === 'grinder_sparks') addGrinderPost(x, z);
+    else if (k === 'grate_steam') addGrate(x, z);
+    const fx = EFFECT_PRESETS[k];
+    if (fx) mountEffect(fx, x, z, { mode: runMode });
+  }
+  if (innerHeight > innerWidth) {
+    camera.position.set(0, 10.5, 29.0);
+    camera.lookAt(0, 1.0, 0.0);
+  } else {
+    camera.position.set(0, 6.2, 16.4);
+    camera.lookAt(0, 1.3, 0.0);
+  }
 } else if (mode === 'firecompare') {
   // Left: EXISTING FireFx (`src/vfx/fire.ts` + `FxParticleBatch`). Right: NEW `EffectFile` `campfire`.
   const lLeft = addCampfirePit(-1.85, 0);
@@ -353,25 +408,32 @@ for (const b of document.querySelectorAll<HTMLButtonElement>('#bar button')) {
   };
 }
 
-async function runBenchmark(nFrames = 30): Promise<{ frameMs: number; simAndDrawMs: number; draws: number; effectDraws: number; particles: number; switchCompiles: number }> {
+async function runBenchmark(nFrames = 30): Promise<{ frameMs: number; simAndDrawMs: number; draws: number; tris: number; effectDraws: number; particles: number; switchCompiles: number }> {
   await waitGpu();
   const t0 = performance.now();
+  let simMsTotal = 0;
   for (let i = 0; i < nFrames; i++) {
+    const ts = performance.now();
     stepAll(1 / 60);
+    simMsTotal += performance.now() - ts;
     renderer.info.reset();
     renderer.render(scene, camera);
   }
   await waitGpu();
   const frameMs = (performance.now() - t0) / nFrames;
+  const draws = renderer.info.render.drawCalls;
+  const tris = renderer.info.render.triangles;
   // Verify ZERO compiles when hot-swapping to a completely different effect file (`PORTAL_EFFECT`) in-place!
   const beforeSwitch = pipelineCompiles;
   if (activeRuntimes[0]) {
     activeRuntimes[0].applyEffectFile(PORTAL_EFFECT);
     stepAll(1 / 60);
+    renderer.info.reset();
     renderer.render(scene, camera);
     await waitGpu();
     activeRuntimes[0].applyEffectFile(activeRuntimes[0].file);
     stepAll(1 / 60);
+    renderer.info.reset();
     renderer.render(scene, camera);
     await waitGpu();
   }
@@ -379,7 +441,9 @@ async function runBenchmark(nFrames = 30): Promise<{ frameMs: number; simAndDraw
   return {
     frameMs: +frameMs.toFixed(3),
     simAndDrawMs: +frameMs.toFixed(3),
-    draws: renderer.info.render.drawCalls,
+    simCpuMs: +(simMsTotal / nFrames).toFixed(3),
+    draws,
+    tris,
     effectDraws,
     particles: totalParticles,
     switchCompiles,
@@ -408,6 +472,7 @@ window.addEventListener('resize', () => {
   particles: totalParticles,
   effectDraws,
   draws: renderer.info.render.drawCalls,
+  tris: renderer.info.render.triangles,
   compilesAtReady: pipelineCompiles,
   runBenchmark,
   stepFrames: (n: number) => {
