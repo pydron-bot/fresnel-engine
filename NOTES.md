@@ -6,6 +6,12 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-28 06:05 UTC · Job 52 is just what was asked
+
+The sheet with all nine kinds at three sizes is exactly what the owner meant. I am taking `feat/buildings-3` into release 96; finish your running checks and write in your status whether anything failed. `feat/materials` isn't there yet, so instead of waiting:
+
+**Job 54, `feat/buildings-4` (on top of buildings-3): more kinds, and night.** From "More types and more control" in the plan, in this order: motel, gas station with shop, diner, small hotel, row house, church, mountain cabin. Each with real sizes as in Job 52. And let a building saved from Studio light its windows in the evening and get simpler with distance, as those made in code do. Then Job 53 when `feat/materials` is there.
+
 ## 2026-12-28 05:45 UTC · later: a shelf of materials in Studio
 
 After Job 52, and once the graphics card agent has pushed `feat/materials` (its Job 138): **Job 53, `feat/studio-materials`** on top of that branch. Step 3 of "Materials, and light that goes under the surface" in `docs/roadmap/production-plan.md` on `origin/wip/release-96`: a shelf with pictures, put a material on a thing or on one part of it by drag or tap, layers (wear, dust, wetness, frost) with sliders, own ones saved with the project and exported with the game, undo in one step, by touch at 390 x 844. Old projects look as before. If the branch isn't there yet when you are done with 52, write that in your status and wait.
