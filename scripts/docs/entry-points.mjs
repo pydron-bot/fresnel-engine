@@ -59,8 +59,9 @@ const list = (names) => names.map((name) => `\`${name}\``).join(', ');
 
 /** The page's text. Throws when a path of the package has no sentence, or a sentence has no path. */
 export function entryPointsPage(manifest, api, purposes = PURPOSES) {
+  // A path to a file of data (the measured body) has nothing to import by name.
   const paths = Object.keys(manifest.exports)
-    .filter((path) => path !== './package.json')
+    .filter((path) => path !== './package.json' && !/\.body$/.test(path))
     .map((path) => manifest.name + path.slice(1));
   for (const path of paths) if (!purposes[path]) throw new Error(`${path} has no sentence in scripts/docs/entry-points.mjs`);
   for (const [path, { names }] of Object.entries(purposes)) {

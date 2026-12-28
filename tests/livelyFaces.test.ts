@@ -395,6 +395,15 @@ describe('lively faces in a crowd', () => {
     expect([m.lively, m.face.mood, m.face.loudness, m.face.forHead, m.faceLook.stubble]).toEqual([false, 'calm', 0, null, 1]);
   });
 
+  it('keeps the lids where the look has them at rest, and still shuts them', () => {
+    const at = (lids: number): number[] => { const m = new FaceMotion(4), f = new LivelyFace({ skin: 0, hair: 0, lids }), lid = FACE_SHAPES.indexOf('blinkL'), out: number[] = []; for (let i = 0; i < 1200; i++) { m.update(1 / 60, f); out.push(f.shapes[lid]); } return out; };
+    const open = at(0), hung = at(0.2);
+    expect(Math.min(...open)).toBeLessThan(0.01);
+    expect(Math.min(...hung)).toBeGreaterThan(0.19);
+    expect(Math.max(...hung)).toBeGreaterThan(0.95);
+    expect(Math.max(...hung)).toBeLessThanOrEqual(1);
+  });
+
   it('makes no new things while it runs', async () => {
     const { bodies, people } = await crowd(true), f = bodies.faces!, before = [f.mesh.geometry, f.mesh.material, f.mesh.instanceMatrix];
     for (let i = 0; i < 40; i++) {

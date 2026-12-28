@@ -1,7 +1,7 @@
 /** The measured body from Meta's human rig: the reader against MHR's own output, the weights, and DMS on a measured body. */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { MeshBasicMaterial, Vector3 } from 'three/webgpu';
+import { MeshBasicMaterial, Triangle, Vector3 } from 'three/webgpu';
 import { describe, expect, it } from 'vitest';
 import { ARTICULATED_BODY as B, ArticulatedHumanoid, DmsSupervisor, LivelyFace, runDmsBatch, runDmsPushProbe, runDmsScenario } from '../src/kits/characters/index';
 import { BodyModel, MEASURED_BODY_TUNE, MeasuredPerson, MeasuredSkin, bodyMeasures, bodyStrength, feminineLook, measureBody, someBody, type BodyBuild } from '../src/experimental/people';
@@ -178,11 +178,27 @@ describe('from masculine to feminine', () => {
     expect(new MeasuredPerson(model, { feminine: 0 }).surface).toEqual(new MeasuredPerson(model).surface);
   });
   it('gives the face over the head its shape: a narrower jaw, and lids that stay on the eye', () => {
-    const own = (build: BodyBuild): Float32Array => { const { person, of } = make(build), face = new LivelyFace({ skin: 0, hair: 0, hairStyle: 'long' }); new MeasuredSkin(person, of, new MeshBasicMaterial(), { face }).dispose(); return face.own!; };
-    const none = own({}), hers = own({ feminine: 1 }), { count, points, part } = livelyFacePoints('long');
-    expect(Math.max(...none.map(Math.abs))).toBeLessThan(1e-5);
+    const wear = (build: BodyBuild) => { const { person, of } = make(build), face = new LivelyFace({ skin: 0, hair: 0, hairStyle: 'long' }); new MeasuredSkin(person, of, new MeshBasicMaterial(), { face }).dispose(); return { of, face, own: face.own! }; };
+    const usual = wear({}), her = wear({ feminine: 1 }), none = usual.own, hers = her.own, { count, points, part } = livelyFacePoints('long');
+    // The skin of cheeks, chin, nose and forehead lies on this person's own head, whoever they are.
+    const v = new Vector3(), near = new Vector3(), tri = new Triangle();
+    for (const { of, face, own } of [usual, her]) {
+      const heads: Vector3[][] = [];
+      for (let i = 0; i < model.faces.length; i += 3) { const ids = [...model.faces.subarray(i, i + 3)]; if (ids.every((p) => of.owner[p] === B.HEAD)) heads.push(ids.map((p) => new Vector3().fromArray(of.skin, p * 3))); }
+      let sum = 0, all = 0;
+      for (let i = 0; i < count; i++) {
+        const [x, y, z] = [points[i * 3], points[i * 3 + 1], points[i * 3 + 2]];
+        if (part[i * 2] !== 0 || z < 0.03 || y > 0.04 || y < -0.1 || Math.hypot((Math.abs(x) - 0.031) / 1.25, y - 0.015) < 0.027 || Math.hypot(x / 1.6, y + 0.0615) < 0.02) continue;
+        v.set(x + own[i * 3], y + own[i * 3 + 1], z + own[i * 3 + 2]).applyMatrix4(face.fit);
+        let least = Infinity;
+        for (const [a, b, c] of heads) { tri.set(a, b, c).closestPointToPoint(v, near); least = Math.min(least, near.distanceTo(v)); }
+        sum += least; all++;
+      }
+      expect(all).toBeGreaterThan(200);
+      expect(sum / all).toBeLessThan(0.002);
+    }
     let jaw = 0, n = 0;
-    for (let i = 0; i < count; i++) if (part[i * 2] === 0 && points[i * 3] > 0.045 && points[i * 3 + 1] < -0.06 && points[i * 3 + 1] > -0.1) { jaw += hers[i * 3]; n++; }
+    for (let i = 0; i < count; i++) if (part[i * 2] === 0 && points[i * 3] > 0.045 && points[i * 3 + 1] < -0.06 && points[i * 3 + 1] > -0.1) { jaw += hers[i * 3] - none[i * 3]; n++; }
     expect(jaw / n).toBeLessThan(-0.002);
     // An eyeball goes as one.
     const ball = [...Array(count).keys()].filter((i) => part[i * 2] === 1 && points[i * 3] > 0);
