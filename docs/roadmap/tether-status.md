@@ -2,6 +2,16 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-28 — Job 134 complete: merged `origin/feat/night-places` (`9c5ebebe`), Exits 242/240 & Glimmerjack's Exit 84 live (`feat/night-drive`)
+
+- **Clean conflict-free merge of Studio's `origin/feat/night-places` (`9c5ebebe`, zero edits to `exits/` or `ads/`; proofs in `docs/benchmarks/j134_proof/*.webp`, `0` console errors on WebGPU, `pipeD = 0` on all 7 shots):**
+  - **Host controller (`world/placeHost.ts`):** streams `242-wb` (St. Clair West), `240-wb` (St. Clair), and **`84-wb` (Glimmerjack's Travel Center)** asynchronously via Studio's `createPlaceBuilder` + `placeView` sharing `adPainter` (`84-wb` preloads `3.4 km` ahead so its approach beacon glows > 1 mile downrange — verified in `j134_84_approach.webp`). Adds asphalt off/on-ramp connectors and Type III yellow/black closed side-road barricades.
+  - **Terrain shaping & tree clearance:** passed exact rotated `flattenPads` to `roadWorker.ts` (smoothly flattens terrain to `origin.y - 0.14` under every lot pad so ground never clips asphalt!) and `clearPads` + ramp clearance to `roadsideInstancer.ts` (zero trees/shrubs/grass/guardrails inside lots; skipped stand-in `exitLamps` at `242`/`240`/`84`). Bucketed `roadsideInstancer` into `1 km` cells and opened `service.range` to the full **343 km (213-mile)** route with rolling `[playerS - 1800, playerS + 2600]` traffic window (`trafficLights.ts`).
+  - **Seamless highway ↔ lot ↔ fuel ↔ return (`main.ts`):** zero-pause `E` exit pull-off/return (plus shoulder steer-off), `canDrive` chassis-spine collision clamping, working `F` / button refuel (`+0.7 L/s` while stopped at pumps). Verified live on P1000: **`40.00 → 41.82 L` (`+1.82 L` in `2.6 s`)** at Exit 242 and clean return to I-44 W at `s = 81,673 m` (`16 m/s`).
+  - **Honest notes for Jobs 135–136:** `draws` rose to `228–257` on High (`buildApronAndBarricades` adds unbatched barricade meshes + `exits/` adds `14–20` draws), and `maxC` spiked to `23.2 ms` on `84_glimmerjacks_chase` initial stream — both queued to optimize in Jobs 135 & 136! Fixed the `atPump` chase heading to face straight down the pump aisle instead of clipping the pump pillar (`j134_242_lot_pump.webp` / `j134_84_glimmerjacks.webp`).
+- **Checks:** `origin/feat/night-traffic` still absent on origin.
+- **Next:** **Job 135** — full 213-mile I-44 corridor polish (varied rock/bridges/forest, town glow, fix `s = 76,200` terrain crest, 10-mile high-speed sweep proof, `pipeD = 0`, remove `examples/night-drive/headstart`, full `npm run typecheck` green).
+
 ## 2026-12-28 — Job 133 complete: pure parametric 18-class traffic fleet w/ wheel arches, LOD & 50 m lamps (`feat/night-drive`)
 
 - **All 14 traffic classes upgraded from `geo.ts` primitives (zero Three.js imports, `bad = 0` across all 18 classes; proofs in `docs/benchmarks/j133_proof/*.webp`, 0 console errors on WebGPU):**
