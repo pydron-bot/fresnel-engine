@@ -25,6 +25,7 @@ import { createHeroMotorcycle, createHeroPickup, createHeroSemi } from './vehicl
 import { buildTrafficArchetype, VEHICLE_FLEET_SPECS } from './vehicles/trafficFleet';
 import { makeNightHighwayEnvironment, makeStudioEnvironment } from './vehicles/headstart/envAndTex';
 import { roadAds, signPainter } from './ads/index';
+import { NightDriving } from './driving/index';
 
 const params = new URLSearchParams(location.search);
 const wantWebGL = params.get('backend') === 'webgl' || params.get('backend') === 'webgl2';
@@ -309,6 +310,18 @@ let speed = startInLot ? 0 : autoDrive ? cruiseSpeed : 0;
 let laneOffset = player.offset;
 let steer = 0;
 const keys = new Set<string>();
+// `driving/` (Job 26): engine, gears, tires, keyboard, gamepad, wheel and touch.
+const driving = new NightDriving(service, {
+  model: currentVeh,
+  place: player,
+  speed,
+  auto: autoDrive,
+  autoSpeed: cruiseSpeed,
+  touch: params.get('touch') === '1' || (phone && matchMedia('(pointer: coarse)').matches),
+  wheelAxes: params.get('wheel')?.split(',').map(Number),
+});
+(window as unknown as { __nightDriving: NightDriving }).__nightDriving = driving;
+const travelLane = (way: 'wb' | 'eb'): number => (way === 'wb' ? 1.83 : -1.83);
 
 // Job 134: seamless highway <-> off-ramp/lot state + working fuel tank (`canDrive` / `refuel`).
 let driveMode: 'highway' | 'lot' = 'highway';
@@ -340,6 +353,7 @@ const enterLot = async (exitId: string, atPump = false): Promise<boolean> => {
   lotWorld = lotToWorld(place.origin, place.lot.yaw, localStart);
   // Local -Z points straight down the pump aisles into the lot -> align car cleanly along the lane.
   lotYaw = Math.atan2(-Math.sin(place.lot.yaw), -Math.cos(place.lot.yaw));
+  driving.enterLot(lotWorld, lotYaw, speed);
   syncButtons();
   return true;
 };
@@ -354,6 +368,7 @@ const returnToHighway = (): void => {
   activeExitId = null;
   speed = Math.max(speed, 16);
   steer = 0;
+  driving.put(player, speed);
   syncButtons();
 };
 
@@ -365,6 +380,7 @@ startSel.onchange = () => {
   activeExitId = null;
   player = { ...p.place };
   laneOffset = p.place.offset;
+  driving.put(player, speed);
   worldStream.stream.reset();
   syncButtons();
 };
@@ -378,6 +394,7 @@ vehSel.onchange = () => {
   currentVeh = next;
   car = buildDrivable(currentVeh, phone, false);
   scene.add(car.root);
+  driving.driver.setModel(currentVeh);
 };
 
 const camBtn = document.getElementById('camBtn')!;
@@ -393,7 +410,7 @@ const syncButtons = () => {
   camBtn.textContent = `View: ${viewMode === 'eye' ? 'Eye' : 'Chase'} (V)`;
   beamBtn.textContent = `Beam: ${highBeam ? 'High' : 'Low'} (H)`;
   rainBtn.textContent = `Rain: ${rainOn ? 'On' : 'Off'} (R)`;
-  autoBtn.textContent = `Auto: ${autoDrive ? 'On' : 'Off'} (A)`;
+  autoBtn.textContent = `Auto: ${autoDrive ? 'On' : 'Off'} (T)`;
   dirBtn.textContent = `Dir: ${travelWay === 'wb' ? 'WB' : 'EB'} (X)`;
   fillBtn.style.display = driveMode === 'lot' ? 'inline-block' : 'none';
   nightState.highBeam.value = highBeam ? 1 : 0;
@@ -404,13 +421,15 @@ const syncButtons = () => {
 };
 const toggleDir = () => {
   travelWay = travelWay === 'wb' ? 'eb' : 'wb';
-  player = { way: travelWay, s: player.s, offset: laneOffset, lane: laneOffset < 0 ? 0 : 1 };
+  laneOffset = travelLane(travelWay);
+  player = { way: travelWay, s: player.s, offset: laneOffset, lane: 1 };
+  driving.put(player, speed);
   syncButtons();
 };
 camBtn.onclick = () => { viewMode = viewMode === 'eye' ? 'chase' : 'eye'; syncButtons(); };
 beamBtn.onclick = () => { highBeam = !highBeam; syncButtons(); };
 rainBtn.onclick = () => { rainOn = !rainOn; syncButtons(); };
-autoBtn.onclick = () => { autoDrive = !autoDrive; syncButtons(); };
+autoBtn.onclick = () => { autoDrive = !autoDrive; driving.setAuto(autoDrive); syncButtons(); };
 dirBtn.onclick = toggleDir;
 fillBtn.onpointerdown = () => { fillingHeld = true; };
 fillBtn.onpointerup = fillBtn.onpointerleave = () => { fillingHeld = false; };
@@ -422,7 +441,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyH') { highBeam = !highBeam; syncButtons(); }
   if (e.code === 'KeyR') { rainOn = !rainOn; syncButtons(); }
   if (e.code === 'KeyX') { toggleDir(); }
-  if (e.code === 'KeyA' && !keys.has('ShiftLeft') && driveMode === 'highway') { autoDrive = !autoDrive; syncButtons(); }
+  if (e.code === 'KeyT' && driveMode === 'highway') { autoDrive = !autoDrive; driving.setAuto(autoDrive); syncButtons(); }
   if (e.code === 'KeyE') {
     if (driveMode === 'lot') {
       returnToHighway();
@@ -637,28 +656,12 @@ function step(now: number): void {
 
   if (driveMode === 'lot' && activeExitId) {
     const place = placeHost.getPlace(activeExitId);
-    if (keys.has('KeyW') || keys.has('ArrowUp')) speed = Math.min(18, speed + 7.0 * dt);
-    else if (keys.has('KeyS') || keys.has('ArrowDown')) { speed = Math.max(-6, speed - 10.0 * dt); braking = true; }
-    else speed *= Math.max(0, 1 - 1.8 * dt);
-    if (Math.abs(speed) < 0.08) speed = 0;
-
-    if (keys.has('KeyA') || keys.has('ArrowLeft')) steer = Math.max(-1, steer - 3.6 * dt);
-    else if (keys.has('KeyD') || keys.has('ArrowRight')) steer = Math.min(1, steer + 3.6 * dt);
-    else steer *= 0.85;
-
-    if (Math.abs(speed) > 0.05) {
-      lotYaw -= steer * (speed >= 0 ? 1 : -1) * Math.min(1, Math.abs(speed) * 0.25) * 1.45 * dt;
-    }
-    const cand: Vec3d = [
-      lotWorld[0] + Math.sin(lotYaw) * speed * dt,
-      place ? place.origin[1] : lotWorld[1],
-      lotWorld[2] + Math.cos(lotYaw) * speed * dt,
-    ];
-    if (!place || placeHost.canDriveLot(place, cand, lotYaw, vehicleHalfLen(currentVeh))) {
-      lotWorld = cand;
-    } else {
-      speed = 0;
-    }
+    driving.updateLot(dt, now, nightState.wetness.value, highBeam, place ? place.origin[1] : lotWorld[1],
+      (at, yaw) => !place || placeHost.canDriveLot(place, at, yaw, vehicleHalfLen(currentVeh)));
+    speed = driving.state.speed;
+    braking = driving.state.lights.brake;
+    lotWorld = driving.origin;
+    lotYaw = driving.driver.plane.heading;
 
     if (place) {
       const wantFill = keys.has('KeyF') || fillingHeld;
@@ -681,27 +684,24 @@ function step(now: number): void {
       }
     }
     origin = lotWorld;
-    vFwd.set(Math.sin(lotYaw), 0, Math.cos(lotYaw)).normalize();
-    vUp.set(0, 1, 0);
-    vRight.crossVectors(vFwd, vUp).normalize();
+    vFwd.copy(driving.forward);
+    vRight.copy(driving.right);
+    vUp.copy(driving.up);
     matCar.makeBasis(vRight.clone().negate(), vUp, vFwd);
   } else {
-    if (autoDrive) {
-      speed += (cruiseSpeed - speed) * Math.min(1, dt * 1.5);
-      steer *= 0.85;
-    } else {
-      if (keys.has('KeyW') || keys.has('ArrowUp')) speed = Math.min(48, speed + 8.5 * dt);
-      if (keys.has('KeyS') || keys.has('ArrowDown')) { speed = Math.max(0, speed - 14.0 * dt); braking = true; }
-      if (keys.has('KeyA') || keys.has('ArrowLeft')) steer = Math.max(-1, steer - 3.5 * dt);
-      else if (keys.has('KeyD') || keys.has('ArrowRight')) steer = Math.min(1, steer + 3.5 * dt);
-      else steer *= 0.88;
-      laneOffset = Math.max(-3.8, Math.min(5.2, laneOffset + steer * 3.2 * dt));
+    driving.update(dt, now, nightState.wetness.value, highBeam);
+    if (autoDrive !== driving.auto) { autoDrive = driving.auto; syncButtons(); }
+    speed = driving.state.speed;
+    braking = driving.state.lights.brake;
+    player = driving.state.place;
+    laneOffset = player.offset;
+    fuelLitres = Math.max(0, fuelLitres - (Math.abs(speed) * dt) / 14_500);
+    // The far end of the route joins its beginning.
+    const atEnd = travelWay === 'wb' ? player.s >= service.range[1] - 1 : player.s <= service.range[0] + 1;
+    if (atEnd) {
+      player = { ...player, s: travelWay === 'wb' ? service.range[0] + 2 : service.range[1] - 2 };
+      driving.put(player, speed);
     }
-    fuelLitres = Math.max(0, fuelLitres - (speed * dt) / 14_500);
-    let nextS = player.s + (travelWay === 'wb' ? 1 : -1) * speed * dt;
-    if (nextS > service.range[1]) nextS = service.range[0];
-    if (nextS < service.range[0]) nextS = service.range[1];
-    player = { way: travelWay, s: nextS, offset: laneOffset, lane: laneOffset < 0 ? 0 : 1 };
 
     const nearPlaceExit = placeHost.nearbyExit(player.s);
     if (nearPlaceExit) {
@@ -713,11 +713,10 @@ function step(now: number): void {
       promptEl.style.display = 'none';
     }
 
-    const f = service.sample(player);
-    origin = f.position;
-    vFwd.set(f.forward[0], f.forward[1], f.forward[2]).normalize();
-    vRight.set(f.right[0], f.right[1], f.right[2]).normalize();
-    vUp.crossVectors(vRight, vFwd).normalize();
+    origin = driving.origin;
+    vFwd.copy(driving.forward);
+    vRight.copy(driving.right);
+    vUp.copy(driving.up);
     matCar.makeBasis(vRight.clone().negate(), vUp, vFwd);
   }
 
@@ -728,16 +727,18 @@ function step(now: number): void {
   placeHost.update(player.s, origin);
 
   car.root.position.set(0, 0, 0);
-  car.root.quaternion.setFromRotationMatrix(matCar);
+  car.root.quaternion.setFromRotationMatrix(matCar).multiply(driving.body);
+  steer = driving.driver.car.steer * (currentVeh === 'motorcycle' ? 1.5 : 4);
+  const { left: blinkL, right: blinkR, hazard } = driving.state.lights;
   car.setTelemetry(
     Math.abs(speed) * 2.23694,
-    900 + Math.abs(speed) * 58,
+    driving.driver.car.rpm,
     steer,
     highBeam,
     braking,
     (292.0 - player.s / 1609.344).toFixed(1),
-    steer < -0.15,
-    steer > 0.15,
+    blinkL || hazard,
+    blinkR || hazard,
   );
   const wr = wheelRadiusFor(currentVeh);
   for (const w of car.wheels) w.rotation.x += (speed / wr) * dt;
@@ -848,7 +849,9 @@ function step(now: number): void {
   (window as unknown as { __nightDriveSetFill: (on: boolean) => void }).__nightDriveSetFill = (on: boolean) => { fillingHeld = on; };
   (window as unknown as { __nightDriveJump: (s: number, way?: 'wb' | 'eb') => void }).__nightDriveJump = (s: number, way: 'wb' | 'eb' = 'wb') => {
     driveMode = 'highway'; activeExitId = null; travelWay = way;
-    player = { way, s: Math.max(service.range[0], Math.min(service.range[1], s)), offset: laneOffset, lane: laneOffset < 0 ? 0 : 1 };
+    laneOffset = travelLane(way);
+    player = { way, s: Math.max(service.range[0], Math.min(service.range[1], s)), offset: laneOffset, lane: 1 };
+    driving.put(player, speed);
     worldStream.stream.reset();
     syncButtons();
   };
