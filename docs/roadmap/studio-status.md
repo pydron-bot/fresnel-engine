@@ -1,5 +1,13 @@
 # Studio work log
 
+## Job 57 · feat/studio-desk through 013e5f30 · feature pushed, broader checks pending
+
+**Changelog** — Project files → Sound desk. Drop in recordings, mix Music editor songs, drag EQ points over the live spectrum, arrange processors, audition Before and After, undo, save the mix and download stereo WAVs of the mix or the selected channel.
+
+[Guide and touch views](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-desk/docs/roadmap/studio-sound-desk.md). Includes the engine agent's sound branch through 2a4561b0. Uses SoundDesk and Mixer for listening and rendering. A zero-time update once left effects silent. The smoke now checks the actual samples. Four focused tests passed. Development Chromium passed at 390 × 844 touch and 1250 × 940 mouse. Astral Drift rendered a 26,592,344-byte WAV. The test tone peaked at 3,570 dry, 7,945 with EQ and compression on touch and 6,971 through Megaphone. Solo and channel energy agreed to within 0.1%. The test also saves, reloads and verifies undo and redo.
+
+Limits include one stem per download, starts aligned at zero, five-minute sources, finite tails and memory for decoded clips. No automated in-game integration, snapshot editor or custom impulse import. Physical phone, cross-browser listening and sustained 32-channel performance unverified. The longer check queue was interrupted and has resumed.
+
 ## Job 53 · checks finished on feat/studio-materials through 6182ac98
 
 30 of 30 Studio scripts passed locally. The 256-tile repeat streamed 260 m with a peak of 12 resident tiles. The shell had ERR_INSUFFICIENT_RESOURCES once and passed unchanged on rerun. Reviewed the 48 first-hour images. Together with the earlier build, package, Vitest, site and shelf results this completes the local checks. No physical phone.
