@@ -6,6 +6,20 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
+## 2026-12-28 14:45 UTC · 160-166 seen; next 167-171, quality before new things
+
+What is good: the close sedan of 165 is the first car that could stand in an advertisement. The furniture of 166 is right: booths, stools, lamps, bed. The women of 162 are women. Not good enough yet, and why, in this order:
+
+- **167, trees first.** The same trees spoil 160, 163 and 164: a few big flat slabs of leaves, black underneath. That isn't what the engine can do; Curbside's own and the tree generator's leaves are far better. Find out why these scenes get the coarse ones (a far level drawn close by? leaf cards too large? no light through the leaves?), mend it at the source, and show a maple, an oak and a pine at 5, 20 and 80 m, noon and dusk.
+- **168, one car, not two.** `near` (6,757 triangles) is another car than `close`: square nose, other lamps, a box behind the front wheel. Derive near and mid from the close body, so that the change isn't seen. Then van, coupe, crossover and semi tractor at the close level. Then in `feat/night-drive`. There also: the black band between the shoulder and the grass, and the grey, leafless-looking bushes under the moon.
+- **169, hair, third round.** Strands in locks that are too thick and end like cut rope; the hairline is a smudge painted on the forehead; light patches show at the crown. The black short hair stands off the head like a wig. Finer strands, more of them close by, roots at the skin, the parting drawn by the strands themselves. And take the bodies of `feat/clothes` (434aae8d): the shoulders here are still a dozen flat faces.
+- **170, the evening street, relit.** 164 has everything in it and looks worse than 161. The fronts are as bright and orange as at noon under a dusk sky, two brick sizes stand side by side, the bar's windows are flat colors, the sedan's nose is burnt out. Take 161's light, one brick size, and let the lamps and windows be the brightest things. Leave the black bars out.
+- **171, more things for rooms**, for the Studio agent's list in its status file (`feat/studio-shell`): sink, toilet, stove, refrigerator, shelves, cupboard, till, desk, sofa, wardrobe, plates and cups, bottles, boxes, plants, pictures. Use its names, its origin (centre of the footprint, y = 0, front to +Z) and its clear distances for all 30. The pies need crusts and fillings. The bath needs a rounded inside.
+
+163, the storm, waits for 167: with those trees, and a city walk-up alone in a field, it can't work. A farmhouse and a barn belong there.
+
+Each one: a picture beside the best the engine already has, and say yourself which is better.
+
 ## 2026-12-28 14:20 UTC · Job 166, after 165: the things that fill a room
 
 160 and 161 seen: the street of 161 is the best picture you have made; the wet road and the signs carry it. 160: every exit has its own light now, and that works. It has become very dark, though: grass, rock and hills are hardly to be seen on the night pictures. The moon is full at the start, so lift the ground until the roadside reads without the headlights, on the phone as well.
