@@ -156,6 +156,35 @@ export function takeOver() {
       try { return f.apply(this, a); } finally { const ms = now() - t; if (ms > 1) waited += ms; }
     };
   }
+  // Every pipeline the page asks for: when, by what name, how much shader code is in it, and which code (`__dump`: all of it).
+  // `__hold`: each holds the page up for as long as an iPhone's took, one a frame, whichever way it was asked for (`holdMs`).
+  const codes = new Map(), modules = new WeakMap(), owed = [];
+  const compiles = [];
+  const device = window.GPUDevice?.prototype;
+  if (device) {
+    const { createShaderModule } = device;
+    device.createShaderModule = function (d) {
+      const m = createShaderModule.call(this, d);
+      let c = codes.get(d.code);
+      if (!c) codes.set(d.code, (c = { id: codes.size, length: d.code.length, code: window.__dump ? d.code : '' }));
+      modules.set(m, c);
+      return m;
+    };
+    for (const name of ['createRenderPipeline', 'createRenderPipelineAsync']) {
+      const make = device[name];
+      device[name] = function (d) {
+        const vs = modules.get(d.vertex.module), fs = d.fragment && modules.get(d.fragment.module), size = (vs?.length ?? 0) + (fs?.length ?? 0);
+        const c = { label: d.label ?? '', at: Math.round(performance.now()), held, async: name.endsWith('Async'), vs: vs?.id, fs: fs?.id, vsLength: vs?.length ?? 0, fsLength: fs?.length ?? 0, ms: Math.round(size * (window.__hold ?? 0)) };
+        if (window.__dump) c.state = JSON.stringify({ ...d, layout: 0, vertex: { ...d.vertex, module: 0 }, fragment: d.fragment && { ...d.fragment, module: 0 } });
+        compiles.push(c);
+        const made = make.call(this, d);
+        if (!held || !c.ms) return made;
+        if (!c.async) { owed.push({ ms: c.ms }); return made; }
+        const paid = new Promise((r) => owed.push({ ms: c.ms, done: r }));
+        return Promise.all([made, paid]).then(([p]) => p);
+      };
+    }
+  }
   // (`__paint`: these frames are to be looked at.)
   const drop = (proto, names) => { for (const k of names) if (proto?.[k]) { const f = proto[k]; proto[k] = function (...a) { if (!held || window.__paint) f.apply(this, a); }; } };
   drop(window.WebGL2RenderingContext?.prototype, ['drawArrays', 'drawElements', 'drawArraysInstanced', 'drawElementsInstanced', 'drawRangeElements']);
@@ -163,6 +192,7 @@ export function takeOver() {
   window.__beach = {
     big,
     n, now,
+    codes, compiles,
     /**
      * From here on the probe has the frames: once the one the game had already asked the browser for has come over.
      * `always60`: every frame lasts a 60th of a second by the page's clock, however long the work in it takes.
@@ -191,13 +221,19 @@ export function takeOver() {
       // Twice round: a task the frame asked for, and one that task asked for.
       await new Promise((r) => post(r));
       await new Promise((r) => post(r));
+      const hold = owed.shift();
+      if (hold) {
+        // Nothing is shown until it is done: the page's clock goes on by that much.
+        waited -= hold.ms;
+        hold.done?.();
+      }
       const after = now() - began - waited - mid;
       if (real) {
         const t = now();
         while (now() - start < 1000 / 60) await new Promise((r) => later(r, 1));
         waited += now() - t;
       }
-      return { frame: mid, after, waited };
+      return { frame: mid, after, waited, held: hold?.ms ?? 0 };
     },
   };
 }
@@ -434,7 +470,7 @@ export async function drive({ first, pts, cross, tour, doings = [], from: before
     const t0 = B.now();
     const r = await B.frame(() => { p = step(false); }, !!cross || !!tour);
     const n = B.n, h = performance.memory?.usedJSHeapSize ?? 0, st = demo.pipeline.stats, next = page?.next ?? null;
-    const f = { i: i++, at: Math.round(clock - from), real: t0, end: B.now(), s: Math.round(s), x: Math.round(p.x), z: Math.round(p.z), gap: performance.now() - clock, frame: r.frame, after: r.after, waited: r.waited, draws: st.draws, tris: Math.round(st.triangles), heap: h - heap, next: next ? `${next.map} ${next.state}` : '', doing: act?.what ?? (off ? 'hit' : '') };
+    const f = { i: i++, at: Math.round(clock - from), real: t0, end: B.now(), s: Math.round(s), x: Math.round(p.x), z: Math.round(p.z), gap: performance.now() - clock, frame: r.frame, after: r.after, held: r.held, waited: r.waited, draws: st.draws, tris: Math.round(st.triangles), heap: h - heap, next: next ? `${next.map} ${next.state}` : '', doing: act?.what ?? (off ? 'hit' : '') };
     for (const k in n) f[k] = n[k] - mark[k];
     f.steps = next?.stats.steps ?? 0;
     if (crossed) {

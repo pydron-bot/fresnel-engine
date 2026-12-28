@@ -28,6 +28,7 @@ import { FirstDraws } from '../core/firstDraws';
 import { gpuIdle } from '../core/gpuIdle';
 import { dropSpareCanvas, holdCanvas } from '../core/holdCanvas';
 import { installShadowCuts } from '../core/shadowCut';
+import { keepPipelines } from '../core/keptPipelines';
 import { sharePipelines } from '../core/sharedPipelines';
 import { shareInstanceBuilds, twinDifferences } from '../core/instanceTwins';
 import { lightingHealth, type LightingHealth } from '../../core/lightingHealth';
@@ -745,6 +746,8 @@ export class GamePipeline {
       this.slot = WorldSlot.supported(info.renderer) ? WorldSlot.open(info.renderer) : null;
     } else {
       this.sharedPipelines = sharePipelines(info.renderer);
+      // `?keepShaders=0`: they go with the last object drawn with them, as three has it.
+      if (typeof location === 'undefined' || new URLSearchParams(location.search).get('keepShaders') !== '0') keepPipelines(info.renderer);
       // `?buildPieces=0`: a waiting world's shaders built each in one go; `=check`: in pieces, and compared with that.
       const pieces = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('buildPieces') : null;
       this.pieces = pieces === '0' ? null : new BuildPieces(info.renderer, pieces === 'check' ? checkPieces(info.renderer) : undefined);
