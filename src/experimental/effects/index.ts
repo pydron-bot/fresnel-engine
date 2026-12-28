@@ -45,6 +45,17 @@ export {
   WATERFALL_MIST_EFFECT,
 } from './presets';
 export {
+  CONFETTI_EFFECT,
+  DRONE_WORD_EFFECT,
+  EXTRA_EFFECT_PRESETS,
+  FALLING_LEAVES_EFFECT,
+  FIREFLIES_EFFECT,
+  GRATE_STEAM_EFFECT,
+  GRINDER_SPARKS_EFFECT,
+  HEALING_SPELL_EFFECT,
+  SUNBEAM_DUST_EFFECT,
+} from './presetsMore';
+export {
   CpuEffectRunner,
   type ActiveLightCue,
   type EmittedEvent,

@@ -24,10 +24,13 @@ describe('fresnel-effect v1 format and CPU runner', () => {
     }
   });
 
-  it('validates and JSON-round-trips all four starter effects within phone and high budgets', () => {
-    const all = [CAMPFIRE_EFFECT, WATERFALL_MIST_EFFECT, FIREWORKS_EFFECT, PORTAL_EFFECT];
-    expect(Object.keys(EFFECT_PRESETS).sort()).toEqual(['campfire', 'fireworks', 'portal', 'waterfall_mist']);
-    for (const fx of all) {
+  it('validates and JSON-round-trips all twelve effects within phone and high budgets', () => {
+    const expected = [
+      'campfire', 'confetti', 'drone_word', 'falling_leaves', 'fireflies', 'fireworks',
+      'grate_steam', 'grinder_sparks', 'healing_spell', 'portal', 'sunbeam_dust', 'waterfall_mist',
+    ];
+    expect(Object.keys(EFFECT_PRESETS).sort()).toEqual(expected);
+    for (const fx of Object.values(EFFECT_PRESETS)) {
       const v = validateEffectFile(fx);
       expect(v.ok, `${fx.id}: ${v.errors.join(', ')}`).toBe(true);
       const reparsed = parseEffectFile(serializeEffectFile(fx));
