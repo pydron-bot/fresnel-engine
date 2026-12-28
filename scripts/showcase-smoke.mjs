@@ -25,7 +25,14 @@ try {
   assert.ok((await page.locator('.rel-ver').first().textContent()).includes(version));
   const cards = page.locator('#filmstrip button');
   assert.equal(await cards.count(), 7);
-  const links = await page.locator('.milestones a').evaluateAll((els) => els.map((a) => a.href));
+  // The front page's own links, and those of the milestones, which have a page to themselves.
+  const history = await browser.newPage({ viewport: { width: 320, height: 844 } });
+  await history.goto(new URL('milestones/index.html', page.url()).href);
+  assert.ok(await history.evaluate(() => document.body.scrollWidth <= document.documentElement.clientWidth), 'milestones: overflow at 320');
+  const milestones = await history.locator('.milestones a').evaluateAll((els) => els.map((a) => a.href));
+  assert.ok(milestones.length > 100);
+  await history.close();
+  const links = [...milestones, ...(await page.locator('.wrap a').evaluateAll((els) => els.map((a) => a.href)))].map((url) => url.replace(/#.*$/, ''));
   const href = () => page.locator('#field-open').evaluate((a) => a.href);
   const first = await href();
   for (const width of [320, 390, 685, 852, 1152]) {
@@ -38,7 +45,7 @@ try {
       await page.screenshot({ path: process.env.ROADMAP_SHOTS + '/gallery-' + width + '.png' });
   }
   const games = page.locator('#games article');
-  assert.equal(await games.count(), 2);
+  assert.equal(await games.count(), 4);
   const city = games.filter({ hasText: 'Curbside' });
   assert.equal(await city.locator('a:has(img)').getAttribute('href'), await city.locator('.btn.primary').getAttribute('href'));
   assert.equal(new URL(await city.locator('.btn.primary').evaluate(a => a.href)).searchParams.get('vehicle'), 'sports');
