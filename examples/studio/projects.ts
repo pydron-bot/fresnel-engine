@@ -167,7 +167,7 @@ export function readGameMap(text: string): { game: Game; name: string; store: (s
   }
   if (Array.isArray(raw.boxes)) {
     const map = readArena(text);
-    const id = map.id.startsWith('custom:') ? map.id : 'custom:' + map.id;
+    const id = map.id.startsWith('custom:') ? map.id : ('custom:' + map.id).slice(0, 64); // As long as the game reads.
     const all = (s: Reads) => {
       const stored = s.getItem(TETHER_MAPS);
       const maps = stored ? parsed(stored) : {};

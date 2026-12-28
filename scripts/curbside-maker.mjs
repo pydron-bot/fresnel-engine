@@ -218,7 +218,7 @@ try {
   console.log('people', people);
   assert(people > 0 && people <= 24, 'people in a small town ' + people);
   const cdp = await context.newCDPSession(page);
-  const gas = async (condition, label) => {
+  const gas = async (condition, label, arg = null) => {
     const r = await page.locator('.pedal-gas').boundingBox();
     assert(r, 'Gas pedal');
     await cdp.send('Input.dispatchTouchEvent', {
@@ -226,7 +226,7 @@ try {
       touchPoints: [{ x: r.x + r.width / 2, y: r.y + r.height / 2 }],
     });
     try {
-      await page.waitForFunction(condition, null, { timeout: 180000 });
+      await page.waitForFunction(condition, arg, { timeout: 180000 });
     } finally {
       await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
       console.log(label, await report());
@@ -288,6 +288,15 @@ try {
   await page.locator('#drive').tap();
   await page.waitForURL('**/curbside-city/index.html?map=custom**');
   assert(!(await saves()).some(([, v]) => v.includes('job1')));
+  // The call can wait, and a race started with a job open keeps its gates and gets to its finish.
+  await tap('.dlg-later');
+  assert.equal(await page.evaluate(() => window.curbsideDemo.getActiveJob()), null);
+  await shot('turned-down');
+  await page.evaluate(() => window.curbsideDemo.triggerPayphoneJob('job1'));
+  await tap('.dlg-ok');
+  await page.waitForFunction(() => window.curbsideDemo.getActiveJob()?.job.id === 'job1');
+  await tap(text(models ? 'Start Breakwater run' : 'Start Seafront sprint'));
+  await gas((id) => window.curbsideDemo.storySave.raceTimes[id] > 0, 'race-with-job', models ? 'race2' : 'race1');
   // The way back finds the town after the game loaded itself again, and after Play in Studio home.
   await edit.waitFor();
   await page.evaluate(() => location.replace(location.href + '&tier=phone&backend=webgl'));
