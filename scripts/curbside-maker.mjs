@@ -293,6 +293,8 @@ try {
   await tap('.dlg-later');
   assert.equal(await page.evaluate(() => window.curbsideDemo.getActiveJob()), null);
   await shot('turned-down');
+  // The finger that turned the call down has not started the race under the card.
+  assert.equal(await text(models ? 'Start Breakwater run' : 'Start Seafront sprint').count(), 1);
   await page.evaluate(() => window.curbsideDemo.triggerPayphoneJob('job1'));
   await tap('.dlg-ok');
   await page.waitForFunction(() => window.curbsideDemo.getActiveJob()?.job.id === 'job1');

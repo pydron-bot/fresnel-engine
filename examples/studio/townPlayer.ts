@@ -52,7 +52,11 @@ export function startTown(query: URLSearchParams) {
       b.textContent = 'Start ' + race.name;
       b.style.cssText =
         'position:fixed;top:calc(46% + 48px);left:env(safe-area-inset-left,0);z-index:30;min-height:44px;max-width:35vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;touch-action:manipulation;background:#152736;color:#ffcb55;border:1px solid #ffcb55;border-radius:0 10px 10px 0;padding:0 10px;font:600 14px system-ui';
-      b.onclick = () => {
+      // A card closes as the finger lifts, and the browser then gives the click to what lies under it.
+      let pressed = false;
+      b.onpointerdown = () => (pressed = true);
+      b.onclick = (e) => {
+        if (e.detail && !pressed) return;
         game.startRace(0);
         b.remove();
       };
