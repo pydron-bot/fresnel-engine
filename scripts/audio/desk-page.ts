@@ -2,8 +2,9 @@
 import { ceilingCurve, Mixer } from '../../src/audio/mixer';
 import { Equalizer, equalizerCurve, type EqualizerBand } from '../../src/audio/equalizer';
 import { Compressor, compressorMakeup, Expander, Gate, Limiter, ThreeBands, TransientShaper } from '../../src/audio/dynamics';
+import { EFFECTS, SOUND_CHAINS, SoundDesk, type DeskEffect, type EffectKind, type KnobSettings } from '../../src/audio/soundDesk';
 import { Rack, type SoundEffect } from '../../src/audio/rack';
-import { measureLoudness } from '../../src/audio/loudness';
+import { measureLoudness, measureSpectrum } from '../../src/audio/loudness';
 import { measureSoundCost, SoundMeter } from '../../src/audio/soundMeter';
 
 const RATE = 48000;
@@ -71,6 +72,55 @@ function oldMixer(c: BaseAudioContext, to: AudioNode, channels: Record<string, n
 }
 
 const report: Record<string, unknown> = {};
+
+/** A bit of everything a game plays: a chord, a beat and some air. */
+const music: Fill = (t, side, i) => [110, 220, 277.2, 329.6].reduce((a, hz, h) => a + 0.09 * Math.sin(2 * Math.PI * hz * t + h + side * 0.4), 0) + 0.35 * Math.sin(2 * Math.PI * 55 * t) * Math.exp(-((t % 0.5) * 14)) + noise(0.03)(t, side, i) * (1 + 2 * Math.exp(-((t % 0.25) * 60)));
+const makeOf = (kind: EffectKind, settings: KnobSettings = {}) => (c: BaseAudioContext): SoundEffect & { set(s: KnobSettings): void } => {
+  const e = EFFECTS[kind] as unknown as { knobs: { id: string; value: number }[]; make(c: BaseAudioContext, s: KnobSettings, side: null, q: string): SoundEffect & { set(s: KnobSettings): void } };
+  return e.make(c, { ...Object.fromEntries(e.knobs.map((k) => [k.id, k.value])), ...settings }, null, 'high');
+};
+
+async function effects(): Promise<void> {
+  const plain = await render(4, music, (c, s) => void s.connect(c.destination));
+  const out: Record<string, unknown> = {};
+  for (const kind of Object.keys(EFFECTS) as EffectKind[]) {
+    const settings = kind === 'equalizer' ? { bands: [{ kind: 'bell', hz: 400, gain: 6 }] } : {};
+    const d = await render(4, music, through(makeOf(kind, settings)));
+    const dry = kind !== 'equalizer' && (EFFECTS[kind].knobs as { id: string }[]).some((k) => k.id === 'mix') ? await render(4, music, through(makeOf(kind, { mix: 0 }))) : null;
+    // At its loudest and its longest nothing may run away.
+    const wild = Object.fromEntries((EFFECTS[kind].knobs as { id: string; max: number }[]).map((k) => [k.id, k.id === 'gain' || k.id === 'drive' ? 0 : k.max]));
+    const far = await render(6, music, through(makeOf(kind, { ...settings, ...wild })));
+    out[kind] = { level: +db(rms(d[0]) / rms(plain[0])).toFixed(2), peak: +db(peak(d[0])).toFixed(1), atMost: +db(peak(far[0]) / peak(plain[0])).toFixed(1), whole: d.every((x) => x.every(Number.isFinite)) && far.every((x) => x.every(Number.isFinite)), ...(dry && { dryOff: most(dry[0], plain[0]) }) };
+  }
+  report.effects = out;
+  const tail = await render(4, (t, side, i) => (t < 0.05 ? noise(0.5)(t, side, i) : 0), through(makeOf('reverb', { seconds: 2, mix: 1 })));
+  const at = (a: number): number => db(rms(tail[0].slice(a * RATE, (a + 0.1) * RATE), 0, 1));
+  report.room = { at02: at(0.2), at12: at(1.2), at22: at(2.2) };
+  const clap = await render(2, (t) => (t < 0.002 ? 0.8 : 0), through(makeOf('delay', { beats: 0.5, bpm: 120, again: 0.5, mix: 0.5, hz: 16000 })));
+  report.echoes = [0, 0.25, 0.5, 0.75, 1].map((a) => +peak(clap[0].slice(a * RATE, (a + 0.01) * RATE)).toFixed(3));
+  const wide = (w: number) => render(1, (t, side) => 0.2 * Math.sin(2 * Math.PI * 1000 * t) + (side ? -0.1 : 0.1) * Math.sin(2 * Math.PI * 700 * t), through(makeOf('width', { width: w })));
+  const side = (d: Float32Array[]): number => +rms(d[0].map((x, i) => (x - d[1][i]) / 2)).toFixed(4);
+  report.width = [side(await wide(0)), side(await wide(1)), side(await wide(2))];
+}
+
+/** Whole desks: ready chains, and the way from one snapshot to another while it plays. */
+async function chains(): Promise<void> {
+  const plain = await render(3, music, (c, s) => void s.connect(new Mixer(c, c.destination, { channels: { a: 1 } }).channel('a')));
+  const out: Record<string, unknown> = {};
+  for (const [name, rack] of Object.entries(SOUND_CHAINS)) {
+    const d = await render(3, music, async (c, s) => {
+      const m = new Mixer(c, c.destination, { channels: { a: 1 } });
+      new SoundDesk(m, { strips: { a: { rack: rack } } });
+      s.connect(m.channel('a'));
+      await new Promise((r) => setTimeout(r, 60));
+    });
+    const spectrum = measureSpectrum(d, RATE).bands.map((b) => Math.round(b));
+    out[name] = { level: +db(rms(d[0]) / rms(plain[0])).toFixed(1), peak: +db(peak(d[0])).toFixed(1), bands: spectrum.join(' ') };
+  }
+  out.plain = measureSpectrum(plain, RATE).bands.map((b) => Math.round(b)).join(' ');
+  report.chains = out;
+}
+
 
 async function desk(): Promise<void> {
   const loud = noise(0.9);
@@ -237,6 +287,18 @@ async function clicks(): Promise<void> {
     }),
     compressorComes: await worst((f, t) => { const r = new Rack(c, f, t), e = r.add(new Compressor(c)); return [() => r.turn(e, false), () => r.turn(e, true)]; }),
     compressorChanges: await worst((f, t) => { const e = new Compressor(c, { threshold: -30 }); f.connect(e.input); e.output.connect(t); return [() => e.set({ threshold: -10 }), () => e.set({ ahead: 0.004 }), () => e.set({ threshold: -30, ahead: 0 })]; }),
+    ...Object.fromEntries(await (async () => {
+      const all: [string, number][] = [];
+      for (const [kind, a, b] of [['reverb', { mix: 0.9 }, { seconds: 0.5 }], ['delay', { seconds: 0.2 }, { seconds: 0.4, again: 0.7 }], ['chorus', { depth: 1 }, { hz: 0.3 }], ['flanger', { depth: 0.2 }, { again: 0.2 }], ['phaser', { depth: 0.2 }, { again: 0 }], ['drive', { drive: 24 }, { drive: 3 }], ['tape', { worn: 1 }, { worn: 0 }], ['pitch', { semitones: 5 }, { semitones: -5 }], ['width', { width: 0 }, { width: 2 }], ['sweep', { hz: 400 }, { hz: 6000 }]] as const) {
+        all.push([`${kind} knobs`, await worst((f, t) => { const e = makeOf(kind)(c); f.connect(e.input); e.output.connect(t); return [() => e.set(a), () => e.set(b)]; })]);
+      }
+      return all;
+    })()),
+    snapshots: await worst((f, t) => {
+      const m = mixer(f, t), d = new SoundDesk(m, {}, { tunnel: { strips: { a: { volume: 0.6, rack: SOUND_CHAINS.tunnel } } }, water: { mix: SOUND_CHAINS.underWater as DeskEffect[] } });
+      setInterval(() => d.step(0.016), 16);
+      return [() => d.go('tunnel', 0.2), () => d.go('water', 0.2), () => d.go('', 0.2)];
+    }),
     gateLoads: await worst((f, t) => { const r = new Rack(c, f, t); return [() => void r.add(new Limiter(c, { ceiling: -12 })), () => r.remove(r.effects[0])]; }),
   };
   // A meter, against the numbers for a file: a tone of -20 dBFS on both sides is -20 + 3.01 - 0.691 at 1 kHz... in LUFS.
@@ -263,13 +325,13 @@ async function cost(): Promise<void> {
   const all: Record<string, (c: OfflineAudioContext) => SoundEffect> = {
     'equalizer, 4 bands': (c) => new Equalizer(c, eight.slice(0, 4)), 'equalizer, 8 bands': (c) => new Equalizer(c, eight), 'a band that follows': (c) => new Equalizer(c, [{ kind: 'bell', hz: 1000, follow: { above: -30 } }]),
     'compressor (node)': (c) => new Compressor(c), 'compressor (looks ahead)': (c) => new Compressor(c, { ahead: 0.005 }), gate: (c) => new Gate(c), limiter: (c) => new Limiter(c), 'limiter, not between': (c) => new Limiter(c, { between: false }),
-    'transient shaper': (c) => new TransientShaper(c), 'three bands': (c) => new ThreeBands(c),
+    'transient shaper': (c) => new TransientShaper(c), 'three bands': (c) => new ThreeBands(c), ...Object.fromEntries((['reverb', 'delay', 'chorus', 'flanger', 'phaser', 'tremolo', 'drive', 'tape', 'crusher', 'pitch', 'width', 'sweep'] as const).map((k) => [k, makeOf(k)])),
   };
   for (const [name, make] of Object.entries(all)) out[name] = +(100 * (await measureSoundCost(make, 8))).toFixed(2);
   report.cost = out;
 }
 
-const parts: Record<string, () => Promise<void>> = { desk, equalizer, dynamics, clicks, cost };
+const parts: Record<string, () => Promise<void>> = { desk, effects, chains, equalizer, dynamics, clicks, cost };
 (window as unknown as { measure: unknown }).measure = async (which: string[]) => {
   for (const p of which) await parts[p]();
   return report;

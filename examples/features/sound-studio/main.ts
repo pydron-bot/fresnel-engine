@@ -2,11 +2,12 @@
  * Feature page: the engine's desk for sound (`Mixer`, `Rack`, `Equalizer`, the dynamics and `SoundMeter`). Five sounds
  * made in code play over and over: a small band, a car and rain. Tap one below, pull the points of its equalizer over
  * the live spectrum, and switch everything off and on again to hear the difference.
- * URL: `?strip=drums`, `?touched=0`, and every control by its id.
+ * Then go into a tunnel, under water or into the menu: the same desk, softly, as another one.
+ * URL: `?strip=drums`, `?at=tunnel`, `?touched=0`, and every control by its id.
  */
 import {
-  Compressor, Equalizer, Gate, Limiter, Mixer, SoundMeter, ThreeBands, TransientShaper, KIT_RATE, equalizerCurve, renderComp, renderKitDrum, renderStringBass, suspendWhenHidden,
-  type EqualizerBand, type KitDrum,
+  Mixer, SOUND_CHAINS, SoundDesk, SoundMeter, KIT_RATE, equalizerCurve, renderComp, renderKitDrum, renderStringBass, suspendWhenHidden,
+  type Compressor, type DeskEffect, type DeskState, type EqualizerBand, type KitDrum, type KnobSettings,
 } from '../../../src/index';
 import { STAGE, startLoading } from '../loading';
 import { createLab } from '../shell';
@@ -90,16 +91,37 @@ const mutes = new Set<Name>(), solos = new Set<Name>();
 let chosen: Name = 'drums', touched = true;
 
 // ---- The desk. It is made at the first touch, as browsers want it.
+const switches = { gate: true, glue: true, duck: true, three: true, limiter: true };
+const numbers = { attack: 0, sustain: 0, push: 8 };
+/** The desk as the page says, as data. */
+function state(): DeskState {
+  const effect = (id: string, kind: DeskEffect['effect'], on: boolean, settings: KnobSettings = {}): DeskEffect => ({ id, effect: kind, on: touched && on, settings });
+  const eq = (id: Name): DeskEffect => effect('tone', 'equalizer', true, { bands: bands[id] as unknown as KnobSettings[] });
+  const racks: Partial<Record<Name, DeskEffect[]>> = {
+    drums: [effect('gate', 'gate', switches.gate, { threshold: -34, release: 0.08, ahead: 0.002 }), eq('drums'), effect('strokes', 'transients', numbers.attack !== 0 || numbers.sustain !== 0, { attack: numbers.attack, sustain: numbers.sustain })],
+    music: [
+      eq('music'), effect('glue', 'compressor', switches.glue, { threshold: -20, ratio: 3, attack: 0.015, release: 0.15, gain: 2 }),
+      effect('duck', 'compressor', switches.duck, { threshold: -30, ratio: 4, attack: 0.03, release: 0.35, side: 'car' }),
+    ],
+  };
+  return {
+    strips: Object.fromEntries(STRIPS.filter(({ id }) => id !== 'mix').map(({ id }) => [id, { volume: volumes[id], side: sides[id] ?? 0, mute: mutes.has(id), rack: racks[id] ?? [eq(id)] }])),
+    mix: [eq('mix'), effect('three', 'threeBands', switches.three), effect('limit', 'limiter', switches.limiter, { gain: numbers.push })],
+  };
+}
+/** Other places the same desk can be in. What they don't say stays. */
+const PLACES: Record<string, DeskState> = {
+  menu: { strips: { music: { volume: 0.55, rack: SOUND_CHAINS.nextRoom }, car: { volume: 0 }, rain: { volume: 0.12 } } },
+  tunnel: { strips: { car: { volume: 0.5, rack: SOUND_CHAINS.tunnel }, rain: { volume: 0 }, music: { volume: 0.8 } } },
+  water: { mix: SOUND_CHAINS.underWater },
+  slow: { strips: { car: { rack: [{ id: 'slow', effect: 'pitch', settings: { semitones: -9 } }] }, drums: { rack: [{ id: 'slow', effect: 'pitch', settings: { semitones: -7 } }] }, music: { rack: [{ id: 'far', effect: 'sweep', settings: { hz: 900, q: 3 } }] } }, mix: [{ id: 'space', effect: 'reverb', settings: { seconds: 3.5, mix: 0.35 } }] },
+  phone: { strips: { music: { rack: SOUND_CHAINS.telephone }, rain: { volume: 0.1 }, car: { volume: 0.1 } } },
+};
+
 interface Desk {
   context: AudioContext;
   mixer: Mixer;
-  equalizers: Record<Name, Equalizer>;
-  gate: Gate;
-  shaper: TransientShaper;
-  duck: Compressor;
-  glue: Compressor;
-  three: ThreeBands;
-  limiter: Limiter;
+  desk: SoundDesk;
   meters: Record<Name, SoundMeter>;
 }
 let desk: Desk | null = null;
@@ -110,17 +132,9 @@ function begin(): void {
     channels: { drums: { into: 'music' }, bass: { into: 'music' }, keys: { into: 'music' }, car: 1, rain: 1 },
     groups: { music: 1 },
   });
-  const rackOf = (id: Name) => (id === 'mix' ? mixer.rack : mixer.rackOf(id));
-  const equalizers = {} as Desk['equalizers'], meters = {} as Desk['meters'];
-  const gate = mixer.rackOf('drums').add(new Gate(context, { threshold: -34, release: 0.08, ahead: 0.002 }));
-  for (const { id } of STRIPS) equalizers[id] = rackOf(id).add(new Equalizer(context, bands[id]));
-  const shaper = mixer.rackOf('drums').add(new TransientShaper(context));
-  const glue = mixer.rackOf('music').add(new Compressor(context, { threshold: -20, ratio: 3, attack: 0.015, release: 0.15, gain: 2 }));
-  const duck = mixer.rackOf('music').add(new Compressor(context, { threshold: -30, ratio: 4, attack: 0.03, release: 0.35, side: mixer.tap('car') }));
-  const three = mixer.rack.add(new ThreeBands(context));
-  const limiter = mixer.rack.add(new Limiter(context, { ceiling: -1, gain: 8 }));
+  const meters = {} as Desk['meters'];
   for (const { id } of STRIPS) meters[id] = new SoundMeter(context, id === 'mix' ? mixer.output : mixer.tap(id), { size: id === 'mix' ? 4096 : 2048 });
-  desk = { context, mixer, equalizers, gate, shaper, duck, glue, three, limiter, meters };
+  desk = { context, mixer, desk: new SoundDesk(mixer, state(), PLACES, matchMedia('(pointer: coarse)').matches ? 'low' : 'high'), meters };
   const at = context.currentTime + 0.1;
   for (const [name, d] of Object.entries(SOUNDS)) {
     const buffer = context.createBuffer(1, d.length, KIT_RATE);
@@ -133,39 +147,36 @@ function begin(): void {
   }
   suspendWhenHidden(context);
   void context.resume().catch(() => {});
-  apply();
+  go(place);
 }
 for (const type of ['pointerup', 'keydown', 'touchend'] as const) addEventListener(type, begin, { capture: true, once: true });
 
-const switches = { gate: true, shaper: false, glue: true, duck: true, three: true, limiter: true };
+let place = '';
+/** To another place, softly. */
+function go(to: string): void {
+  place = to;
+  lab?.setActiveButton(to || 'here');
+  desk?.desk.go(to, 0.8);
+}
 /** Everything as the page says. What is off is out of the chain. */
 function apply(): void {
-  if (!desk) return;
-  const { mixer, equalizers, meters: _, ...d } = desk;
-  for (const { id } of STRIPS) {
-    equalizers[id].set(bands[id]);
-    (id === 'mix' ? mixer.rack : mixer.rackOf(id)).turn(equalizers[id], touched);
-    if (id === 'mix') continue;
-    mixer.setVolume(id, volumes[id]);
-    mixer.setSide(id, sides[id] ?? 0);
-    mixer.mute(id, mutes.has(id));
-    mixer.solo(id, solos.has(id));
-  }
-  const at = { gate: mixer.rackOf('drums'), shaper: mixer.rackOf('drums'), glue: mixer.rackOf('music'), duck: mixer.rackOf('music'), three: mixer.rack, limiter: mixer.rack };
-  for (const k of Object.keys(at) as (keyof typeof at)[]) at[k].turn(d[k], touched && switches[k]);
+  desk?.desk.load(state());
+  if (desk) for (const { id } of STRIPS) if (id !== 'mix') desk.mixer.solo(id, solos.has(id));
 }
 
-const strip = { volume: 0, side: 0 };
-const lab = createLab('sound-studio', [
+let lab: ReturnType<typeof createLab> | null = null;
+const made = createLab('sound-studio', [
   { kind: 'toggle', id: 'touched', label: 'As mixed (off: as it came)', value: true, hotkey: 'KeyB', onChange: (v) => ((touched = v), apply()) },
+  { kind: 'buttons', label: 'Where you are', buttons: [
+    { id: 'here', label: 'Here', hotkey: 'Digit1', onClick: () => go('') }, { id: 'menu', label: 'In the menu', hotkey: 'Digit2', onClick: () => go('menu') }, { id: 'tunnel', label: 'In a tunnel', hotkey: 'Digit3', onClick: () => go('tunnel') },
+    { id: 'water', label: 'Under water', hotkey: 'Digit4', onClick: () => go('water') }, { id: 'slow', label: 'Slow motion', hotkey: 'Digit5', onClick: () => go('slow') }, { id: 'phone', label: 'On the phone', hotkey: 'Digit6', onClick: () => go('phone') },
+  ] },
   { kind: 'section', label: 'The one you tapped' },
   { kind: 'slider', id: 'volume', label: 'Volume', min: 0, max: 1.5, step: 0.01, value: START.drums, onInput: (v) => {
-    strip.volume = v;
     if (chosen !== 'mix') volumes[chosen] = v;
     apply();
   } },
   { kind: 'slider', id: 'side', label: 'Left and right', min: -1, max: 1, step: 0.05, value: 0, onInput: (v) => {
-    strip.side = v;
     if (chosen !== 'mix') sides[chosen] = v;
     apply();
   } },
@@ -175,23 +186,18 @@ const lab = createLab('sound-studio', [
   ] },
   { kind: 'section', label: 'Drums' },
   { kind: 'toggle', id: 'gate', label: 'Gate: no hiss between the strokes', value: true, onChange: (v) => ((switches.gate = v), apply()) },
-  { kind: 'slider', id: 'attack', label: 'Strokes, softer or sharper', min: -12, max: 12, step: 0.5, value: 0, unit: ' dB', onInput: (attack) => shape({ attack }) },
-  { kind: 'slider', id: 'sustain', label: 'What rings on', min: -12, max: 12, step: 0.5, value: 0, unit: ' dB', onInput: (sustain) => shape({ sustain }) },
+  { kind: 'slider', id: 'attack', label: 'Strokes, softer or sharper', min: -12, max: 12, step: 0.5, value: 0, unit: ' dB', onInput: (v) => ((numbers.attack = v), apply()) },
+  { kind: 'slider', id: 'sustain', label: 'What rings on', min: -12, max: 12, step: 0.5, value: 0, unit: ' dB', onInput: (v) => ((numbers.sustain = v), apply()) },
   { kind: 'section', label: 'Music' },
   { kind: 'toggle', id: 'glue', label: 'Compressor: the band holds together', value: true, onChange: (v) => ((switches.glue = v), apply()) },
   { kind: 'toggle', id: 'duck', label: 'Steps back for the car', value: true, onChange: (v) => ((switches.duck = v), apply()) },
   { kind: 'section', label: 'Whole mix' },
   { kind: 'toggle', id: 'three', label: 'Compressor in three bands', value: true, onChange: (v) => ((switches.three = v), apply()) },
   { kind: 'toggle', id: 'limiter', label: 'Limiter that looks ahead', value: true, onChange: (v) => ((switches.limiter = v), apply()) },
-  { kind: 'slider', id: 'push', label: 'Louder, into the limiter', min: 0, max: 16, step: 0.5, value: 8, unit: ' dB', onInput: (gain) => desk?.limiter.set({ gain }) },
+  { kind: 'slider', id: 'push', label: 'Louder, into the limiter', min: 0, max: 16, step: 0.5, value: 8, unit: ' dB', onInput: (v) => ((numbers.push = v), apply()) },
 ]);
-const shaped = { attack: 0, sustain: 0 };
-function shape(change: Partial<typeof shaped>): void {
-  Object.assign(shaped, change);
-  switches.shaper = shaped.attack !== 0 || shaped.sustain !== 0;
-  desk?.shaper.set(shaped);
-  apply();
-}
+lab = made;
+const duck = (): number => (desk?.desk.effect('music', 'duck') as Compressor | null)?.reduction ?? 0;
 function flip(set: Set<Name>): void {
   if (chosen === 'mix') return;
   if (!set.delete(chosen)) set.add(chosen);
@@ -199,8 +205,8 @@ function flip(set: Set<Name>): void {
 }
 function choose(id: Name): void {
   chosen = id;
-  lab.set('volume', volumes[id]);
-  lab.set('side', sides[id] ?? 0);
+  made.set('volume', volumes[id]);
+  made.set('side', sides[id] ?? 0);
 }
 
 // ---- The picture: an equalizer over the live spectrum, and the strips under it.
@@ -253,7 +259,7 @@ const text = (s: string, x: number, y: number, color = '#93a6bd', align: CanvasT
   g.fillText(s, x, y);
 };
 function draw(): void {
-  const { top, left, right, bottom } = lab.insets(), ratio = Math.min(2, devicePixelRatio || 1);
+  const { top, left, right, bottom } = made.insets(), ratio = Math.min(2, devicePixelRatio || 1);
   if (canvas.width !== Math.round(innerWidth * ratio) || canvas.height !== Math.round(innerHeight * ratio)) {
     canvas.width = Math.round(innerWidth * ratio);
     canvas.height = Math.round(innerHeight * ratio);
@@ -345,28 +351,32 @@ function draw(): void {
       g.fillStyle = '#eef4fc';
       g.fillRect(mx - 6, y - 1.5, 28, 3);
     }
-    const mark = mutes.has(id) ? 'muted' : solos.has(id) ? 'solo' : id === 'music' && d && touched && switches.duck && d.duck.reduction < -1 ? `${d.duck.reduction.toFixed(0)} dB` : '';
+    const mark = mutes.has(id) ? 'muted' : solos.has(id) ? 'solo' : id === 'music' && d && touched && switches.duck && duck() < -1 ? `${duck().toFixed(0)} dB` : '';
     if (mark) text(mark, x + w / 2, end - 5, '#cfe0f4', 'center', 10);
   }
 }
 
-let frames = 0, told = 0;
+let frames = 0, told = 0, last = performance.now();
 function frame(now: number): void {
   requestAnimationFrame(frame);
   frames++;
+  desk?.desk.step(Math.min(0.1, (now - last) / 1000));
+  last = now;
   draw();
   if (now - told < 250) return;
   told = now;
   const r = desk?.meters.mix.reading;
   const n = (x: number): string => (x < -99 ? '–' : x.toFixed(1));
-  lab.setStats(r ? `${n(r.shortTerm)} LUFS · true peak ${n(r.truePeak)} dB · width ${(r.width * 100).toFixed(0)} %` : 'Tap or press a key to hear it');
+  made.setStats(r ? `${n(r.shortTerm)} LUFS · true peak ${n(r.truePeak)} dB · width ${(r.width * 100).toFixed(0)} %` : 'Tap or press a key to hear it');
 }
-lab.apply();
+made.apply();
 choose((STRIPS.find((s) => s.id === new URLSearchParams(location.search).get('strip')) ?? STRIPS[0]).id);
+const first = new URLSearchParams(location.search).get('at') ?? '';
+go(first in PLACES ? first : '');
 requestAnimationFrame(frame);
 await load.done();
 
 (globalThis as { __fresnel?: unknown }).__fresnel = {
-  stats: () => ({ backend: 'none', frames, sound: desk?.context.state ?? 'none', reading: desk?.meters.mix.reading, running: desk ? [desk.mixer.rackOf('drums').running, desk.mixer.rackOf('music').running, desk.mixer.rack.running] : [], ducked: desk?.duck.reduction }),
-  lab, choose, desk: () => desk,
+  stats: () => ({ backend: 'none', frames, sound: desk?.context.state ?? 'none', reading: desk?.meters.mix.reading, running: desk ? [desk.mixer.rackOf('drums').running, desk.mixer.rackOf('music').running, desk.mixer.rack.running] : [], ducked: duck(), at: desk?.desk.at }),
+  lab: made, choose, go, desk: () => desk,
 };

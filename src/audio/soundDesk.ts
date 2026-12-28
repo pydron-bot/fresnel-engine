@@ -106,7 +106,7 @@ function threeBandsAsSettings(it: ThreeBands): SoundEffect & { set(change: { low
 }
 
 /** Ready chains to put in a rack. */
-export const SOUND_CHAINS = {
+export const SOUND_CHAINS: Record<'telephone' | 'radio' | 'megaphone' | 'underWater' | 'tunnel' | 'nextRoom', DeskEffect[]> = {
   telephone: [
     { id: 'line', effect: 'equalizer', settings: { bands: [{ kind: 'low cut', hz: 320, slope: 24 }, { kind: 'bell', hz: 1700, gain: 7, q: 1.2 }, { kind: 'high cut', hz: 3300, slope: 48 }] } },
     { id: 'press', effect: 'compressor', settings: { threshold: -28, ratio: 8, gain: 8 } }, { id: 'dirt', effect: 'drive', settings: { drive: 9, hz: 4000 } },
@@ -127,7 +127,7 @@ export const SOUND_CHAINS = {
     { id: 'tube', effect: 'reverb', settings: { seconds: 2.6, wait: 0.01, hz: 3000, low: 180, mix: 0.4 } }, { id: 'slap', effect: 'delay', settings: { seconds: 0.09, again: 0.45, hz: 2200, mix: 0.25 } },
   ],
   nextRoom: [{ id: 'wall', effect: 'equalizer', settings: { bands: [{ kind: 'low cut', hz: 60 }, { kind: 'high cut', hz: 420, slope: 24 }] } }],
-} satisfies Record<string, DeskEffect[]>;
+};
 
 /** Knobs whose steps are factors: halfway from 100 to 10000 Hz is 1000, not 5050. */
 const FACTORS = new Set(['hz', 'low', 'high', 'seconds', 'attack', 'release', 'hold', 'rate', 'ratio', 'q']);

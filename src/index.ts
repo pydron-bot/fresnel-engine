@@ -357,6 +357,15 @@ export {
   Compressor, Gate, Expander, Limiter, TransientShaper, ThreeBands,
   type CompressorOptions, type GateOptions, type ExpanderOptions, type LimiterOptions, type TransientOptions, type ThreeBandsOptions, type BandOptions,
 } from './audio/dynamics';
+export {
+  Reverb, Delay, Chorus, Flanger, Phaser, Tremolo, Drive, Tape, Crusher, PitchShift, StereoWidth, Sweep, roomImpulse,
+  type SoundQuality, type ReverbOptions, type ReverbSettings, type DelaySettings, type ChorusSettings, type FlangerSettings, type TremoloSettings, type DriveSettings, type DriveKind,
+  type TapeSettings, type CrusherSettings, type PitchShiftSettings, type StereoWidthSettings, type SweepSettings,
+} from './audio/effects';
+export {
+  SoundDesk, EFFECTS, SOUND_CHAINS, onCurve,
+  type DeskState, type DeskStrip, type DeskEffect, type EffectKind, type Knob, type KnobCurve, type KnobSettings, type KnobValue,
+} from './audio/soundDesk';
 export { SoundMeter, RunningLoudness, measureSoundCost, type SoundReading, type SoundMeterOptions } from './audio/soundMeter';
 export { measureLoudness, measureSpectrum, guessKeys, pulseClarity } from './audio/loudness';
 export {

@@ -1,6 +1,6 @@
 /**
  * What a sound can be sent through besides equalizer and dynamics: rooms, echoes, everything that sways, dirt, pitch
- * and width. All but the crusher and the pitch shifter are the browser's own nodes. Each has plain settings, `set` to
+ * and width. All but the flanger, the crusher and the pitch shifter are the browser's own nodes. Each has plain settings, `set` to
  * change some of them without a click, and a `mix` from 0, the sound as it was, to 1.
  */
 import { effectKernels } from './effectKernels';
@@ -210,34 +210,57 @@ export interface DelaySettings {
   mix: number;
 }
 
-/** Echoes, in time with the music if told its beat. */
-export class Delay extends Mixed<DelaySettings> {
-  private readonly a: DelayNode;
-  private readonly b: DelayNode;
+/** Two lines that feed each other, so that every second echo can stand on the other side. */
+class EchoLine implements SoundEffect {
+  readonly input: GainNode;
+  readonly output: GainNode;
+  private readonly nodes: AudioNode[];
+  constructor(private readonly context: BaseAudioContext, readonly time: number, o: DelaySettings) {
+    const c = context;
+    this.input = twoSided(c);
+    this.output = c.createGain();
+    const a = c.createDelay(4), b = c.createDelay(4);
+    a.delayTime.value = b.delayTime.value = time;
+    this.tone = c.createBiquadFilter();
+    this.tone.Q.value = -3;
+    this.back = c.createGain();
+    this.half = c.createGain();
+    this.left = c.createStereoPanner();
+    this.right = c.createStereoPanner();
+    this.input.connect(a).connect(this.tone).connect(this.back).connect(b).connect(this.half).connect(a);
+    a.connect(this.left).connect(this.output);
+    b.connect(this.right).connect(this.output);
+    this.nodes = [this.input, this.output, a, b, this.tone, this.back, this.half, this.left, this.right];
+    this.set(o, true);
+  }
   private readonly tone: BiquadFilterNode;
   private readonly back: GainNode;
+  private readonly half: GainNode;
   private readonly left: StereoPannerNode;
   private readonly right: StereoPannerNode;
 
+  set({ again, hz, sides }: DelaySettings, now = false): void {
+    const back = Math.min(0.95, Math.max(0, again));
+    for (const [p, v] of [[this.back.gain, back], [this.half.gain, back], [this.tone.frequency, nyquist(this.context, hz)], [this.left.pan, -sides], [this.right.pan, sides]] as const) {
+      if (now) p.value = v;
+      else glide(p, v, this.context, 0.05);
+    }
+  }
+  dispose(): void {
+    for (const n of this.nodes) n.disconnect();
+  }
+}
+
+/** Echoes, in time with the music if told its beat. */
+export class Delay extends Mixed<DelaySettings> {
+  private readonly rack: Rack;
+  private line: EchoLine | null = null;
+
   constructor(context: BaseAudioContext, o: Partial<DelaySettings> = {}) {
     super(context, { seconds: 0.35, beats: 0, bpm: 120, again: 0.4, hz: 4500, sides: 0, mix: 0.3, ...o });
-    this.a = this.delay(4);
-    this.b = this.delay(4);
-    this.tone = this.filter('lowpass', 4500, -3);
-    this.back = this.gain(0);
-    const half = this.gain(0);
-    this.half = half;
-    this.left = this.own(context.createStereoPanner());
-    this.right = this.own(context.createStereoPanner());
-    // Every second echo by the second line, so that the two can stand on two sides.
-    this.input.connect(this.a);
-    this.a.connect(this.tone).connect(this.back).connect(this.b);
-    this.b.connect(half).connect(this.a);
-    this.a.connect(this.left).connect(this.wet);
-    this.b.connect(this.right).connect(this.wet);
+    this.rack = new Rack(context, this.input, this.wet);
     this.begin();
   }
-  private readonly half: GainNode;
 
   /** Between two echoes now, s. */
   get time(): number {
@@ -245,17 +268,20 @@ export class Delay extends Mixed<DelaySettings> {
     return Math.min(4, Math.max(0.005, beats > 0 ? (beats * 60) / Math.max(20, bpm) : seconds));
   }
   protected tune(): void {
-    const { again, hz, sides } = this.all, back = Math.min(0.95, Math.max(0, again));
-    for (const d of [this.a, this.b]) this.put(d.delayTime, this.time, 0.3);
-    this.put(this.back.gain, back);
-    this.put(this.half.gain, back);
-    this.put(this.tone.frequency, nyquist(this.context, hz));
-    this.put(this.left.pan, -sides);
-    this.put(this.right.pan, sides);
+    // Another time is another line, and a crossfade: one that is stretched while it feeds itself crackles in Chromium,
+    // which moves it only once a block.
+    if (!this.line || Math.abs(this.line.time - this.time) > 0.0005) {
+      if (this.line) this.rack.remove(this.line);
+      this.line = this.rack.add(new EchoLine(this.context, this.time, this.all));
+    } else this.line.set(this.all);
   }
   protected override dryFor(mix: number): number {
     // The sound itself stays; only from half on it steps back.
     return Math.min(1, 2 - 2 * mix);
+  }
+  override dispose(): void {
+    this.rack.dispose();
+    super.dispose();
   }
 }
 
@@ -295,29 +321,19 @@ export interface FlangerSettings extends ChorusSettings {
   /** How sharp its comb is, −0.95 … 0.95. Default 0.6. */
   again: number;
 }
-/** A jet passing over: a copy that sweeps up to the sound and away, fed back into itself. */
-export class Flanger extends Mixed<FlangerSettings> {
-  private readonly line: DelayNode;
-  private readonly back: GainNode;
-  private readonly by: ReturnType<Flanger['sway']>;
+/**
+ * A jet passing over: a copy that sweeps up to the sound and away, fed back into itself. Worked out on the samples: a
+ * browser's delay in a loop can't be shorter than 3 ms, and moves only once a block.
+ */
+export class Flanger extends WorkletEffect {
+  readonly settings: FlangerSettings;
   constructor(context: BaseAudioContext, o: Partial<FlangerSettings> = {}) {
-    super(context, { hz: 0.2, depth: 0.7, again: 0.6, mix: 0.5, ...o });
-    this.line = this.delay(0.03);
-    this.back = this.gain(0);
-    this.by = this.sway();
-    this.by.depth.connect(this.line.delayTime);
-    this.input.connect(this.line).connect(this.wet);
-    this.line.connect(this.back).connect(this.line);
-    this.begin();
+    const all = { hz: 0.2, depth: 0.7, again: 0.6, mix: 0.5, ...o };
+    super(context, MODULE, effectKernels, 'flange', all);
+    this.settings = all;
   }
-  protected tune(): void {
-    const { hz, depth, again } = this.all;
-    // A line that feeds itself can't be shorter than one block of the browser's.
-    const least = 128 / this.context.sampleRate + 0.0003, reach = 0.0035 * Math.min(1, Math.max(0, depth));
-    this.put(this.line.delayTime, least + reach);
-    this.put(this.by.hz, hz);
-    this.put(this.by.depth.gain, reach);
-    this.put(this.back.gain, Math.min(0.95, Math.max(-0.95, again)));
+  set(change: Partial<FlangerSettings>): void {
+    this.tellKernel({ ...Object.assign(this.settings, change) });
   }
 }
 
