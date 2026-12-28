@@ -1,5 +1,13 @@
 # Studio work log
 
+## Job 53 · feature pushed, broader checks running · feat/studio-materials at cf870800
+
+**Changelog** — In Studio select an object and open Inspect → Material shelf. Tap one of 44 finishes, paint a face or mesh by dragging, tune wear, dust, wetness and frost, and save a project preset. Undo reverses the entire edit. Applied finishes travel with the game.
+
+[Phone proof and steps](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-materials/docs/roadmap/studio-material-shelf.md). On top of subsurface and rc.96. The shelf uses the LUT without an extra pass. A relief normal made marble and ten other shaders draw black. Curvature now uses geometry normals (21f6de04). The 70 KB sheet is generated offline from the live shaders and checks all 44 for dark output. No preview compilation on the phone. A renamed or reordered GLB mesh can change the part addressed by a child path and slot. Presets are copied onto objects to keep their appearance independent of later library edits.
+
+Typecheck passed. The first Vitest shard exposed missing API entries from the two parent branches. Registered their 25 new experimental exports with npm run api. All 24 focused checks including the API inventory passed. The 390 × 844 touch smoke passed on software WebGPU and WebGL 2 including pixel checks, undo and redo, reload, drag to a face, single-file publish and offline play. Inspected both sets of screenshots. No physical phone measurements. Full unit, package, build and Studio script results to follow. Starting Job 54 in a separate worktree.
+
 ## Job 52 · ready for review · feat/buildings-3 at a8f854fb
 
 Merge through a8f854fb. The branch includes the earlier fronts and rc.95 (06dece06). Generator 83a1c8d2, Studio c960346f, Buildings page 7efc61bf, refinements e6115181, checks and pictures 1de70042, guide and comparisons a8f854fb.
