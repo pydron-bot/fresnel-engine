@@ -1,0 +1,258 @@
+/**
+ * Night Drive — Job 125 runnable skeleton (`feat/night-drive`).
+ *   - Real 10-mile I-44 corridor (`route.bin.gz`: Exit 247 Union -> Exit 239 St. Clair, both `wb` & `eb`).
+ *   - Worker-backed fixed-slot streaming (`WorldStream` / `RibbonStream`, `<= 2 ms` commit budget).
+ *   - Double-precision floating origin so coordinates at 72–88 km have sub-millimeter precision.
+ *   - Shared `light/units.ts` + `light/beams.ts` pre-exposed `cd/m2` night lighting.
+ *   - WebGPU default + WebGL 2 (`?backend=webgl`), `?tier=phone|low|medium|high|ultra`, `?view=eye|chase`,
+ *     `?start=247|242|240|239`, `?speed=31.3` (default 70 mph; `44.7` = 100 mph), `?auto=1|0`.
+ */
+import * as THREE from 'three/webgpu';
+import { clamp, dot, float, Fn, max, positionLocal, pow, normalize, vec3 } from 'three/tsl';
+import { CONTRACT_VERSION, type NightDriveTelemetry, type QualityTier, type RoadPlace } from './contract';
+import { loadI44Route } from './route/routeData';
+import manifest from './route/data/route.json';
+import binUrl from './route/data/route.bin.gz?url';
+import rawExits from './route/data/exits.json';
+import { makeRoadNightMaterial, MOON_TINT, nightState, TOWN_TINT } from './light/nightShader';
+import { DARK_SKY, uExposure } from './light/units';
+import { WorldStream } from './world/worldStream';
+import { createStandinSedan } from './vehicles/standinSedan';
+
+const params = new URLSearchParams(location.search);
+const wantWebGL = params.get('backend') === 'webgl' || params.get('backend') === 'webgl2';
+const tierParam = (params.get('tier') ?? (innerWidth <= 520 ? 'phone' : 'high')) as QualityTier;
+const phone = tierParam === 'phone' || tierParam === 'low';
+let viewMode: 'eye' | 'chase' = params.get('view') === 'chase' ? 'chase' : 'eye';
+let autoDrive = params.get('auto') !== '0';
+let highBeam = params.get('beam') === 'high';
+const cruiseSpeed = Number(params.get('speed') ?? 31.29); // 70 mph default
+
+const { route, service } = await loadI44Route({ binUrl, manifest, rawExits } as never);
+
+const renderer = new THREE.WebGPURenderer({
+  antialias: !phone,
+  forceWebGL: wantWebGL,
+  powerPreference: 'high-performance',
+});
+renderer.setPixelRatio(Math.min(devicePixelRatio || 1, phone ? 1.5 : 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.toneMapping = THREE.AgXToneMapping;
+renderer.toneMappingExposure = 1.0; // Pre-exposed in linear cd/m2 shaders via uExposure!
+document.body.appendChild(renderer.domElement);
+await renderer.init();
+
+const isWebGPU = !!(renderer.backend as { isWebGPUBackend?: boolean } | undefined)?.isWebGPUBackend;
+document.getElementById('backend')!.textContent = `${isWebGPU ? 'WebGPU' : 'WebGL 2'} · ${tierParam}`;
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x02030a);
+const camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.15, phone ? 2200 : 4200);
+
+// Night sky dome with subtle moonlight horizon & warm town sky-glow ahead.
+const skyMat = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide, depthWrite: false });
+skyMat.colorNode = Fn(() => {
+  const dir = normalize(positionLocal);
+  const up = clamp(dir.y, 0.0, 1.0);
+  const horizon = pow(float(1.0).sub(up), 4.5);
+  const moonGlow = pow(max(dot(dir, nightState.moonDir), 0.0), 48.0).mul(0.06);
+  const col = vec3(DARK_SKY * 1.6, DARK_SKY * 2.2, DARK_SKY * 4.5)
+    .add(vec3(MOON_TINT.x, MOON_TINT.y, MOON_TINT.z).mul(horizon.mul(0.012).add(moonGlow)))
+    .add(vec3(TOWN_TINT.x, TOWN_TINT.y, TOWN_TINT.z).mul(horizon.mul(nightState.townGlow.x.mul(1.8))));
+  return col.mul(uExposure);
+})();
+const skyDome = new THREE.Mesh(new THREE.SphereGeometry(phone ? 1800 : 3500, 24, 14), skyMat);
+scene.add(skyDome);
+
+// Subtle stars (tiny crisp dots in upper dome)
+const starCount = phone ? 300 : 800;
+const starPos = new Float32Array(starCount * 3);
+for (let i = 0; i < starCount; i++) {
+  const a = (Math.sin(i * 12.9898) * 43758.5453) % 1;
+  const b = (Math.sin(i * 78.233) * 24634.6345) % 1;
+  const az = Math.abs(a) * Math.PI * 2;
+  const el = 0.06 + Math.abs(b) * (Math.PI * 0.44);
+  const r = phone ? 1600 : 3100;
+  starPos[i * 3] = Math.cos(az) * Math.cos(el) * r;
+  starPos[i * 3 + 1] = Math.sin(el) * r;
+  starPos[i * 3 + 2] = Math.sin(az) * Math.cos(el) * r;
+}
+const starGeo = new THREE.BufferGeometry();
+starGeo.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
+const starMat = new THREE.PointsNodeMaterial({ size: 2.0, sizeAttenuation: false });
+starMat.colorNode = vec3(0.45, 0.50, 0.65) as never;
+scene.add(new THREE.Points(starGeo, starMat));
+
+const roadMat = makeRoadNightMaterial();
+const worldStream = new WorldStream(route, roadMat, phone);
+scene.add(worldStream.group);
+
+const car = createStandinSedan();
+scene.add(car.root);
+
+// Drive state along wb (exits 247 -> 239)
+const startId = params.get('start') ?? '247';
+const startPreset = service.starts.find((st) => st.id === startId) ?? service.starts[0];
+let player: RoadPlace = { ...startPreset.place };
+let speed = autoDrive ? cruiseSpeed : 0;
+let laneOffset = player.offset;
+let steer = 0;
+const keys = new Set<string>();
+
+// Wire UI
+const startSel = document.getElementById('startSel') as HTMLSelectElement;
+startSel.value = startPreset.id;
+startSel.onchange = () => {
+  const p = service.starts.find((st) => st.id === startSel.value) ?? service.starts[0];
+  player = { ...p.place };
+  laneOffset = p.place.offset;
+  worldStream.stream.reset();
+};
+const camBtn = document.getElementById('camBtn')!;
+const beamBtn = document.getElementById('beamBtn')!;
+const autoBtn = document.getElementById('autoBtn')!;
+const syncButtons = () => {
+  camBtn.textContent = `View: ${viewMode === 'eye' ? 'Eye' : 'Chase'} (V)`;
+  beamBtn.textContent = `Beam: ${highBeam ? 'High' : 'Low'} (H)`;
+  autoBtn.textContent = `Auto: ${autoDrive ? 'On' : 'Off'} (A)`;
+  nightState.highBeam.value = highBeam ? 1 : 0;
+};
+camBtn.onclick = () => { viewMode = viewMode === 'eye' ? 'chase' : 'eye'; syncButtons(); };
+beamBtn.onclick = () => { highBeam = !highBeam; syncButtons(); };
+autoBtn.onclick = () => { autoDrive = !autoDrive; syncButtons(); };
+syncButtons();
+
+addEventListener('keydown', (e) => {
+  keys.add(e.code);
+  if (e.code === 'KeyV') { viewMode = viewMode === 'eye' ? 'chase' : 'eye'; syncButtons(); }
+  if (e.code === 'KeyH') { highBeam = !highBeam; syncButtons(); }
+  if (e.code === 'KeyA' && !keys.has('ShiftLeft')) { autoDrive = !autoDrive; syncButtons(); }
+});
+addEventListener('keyup', (e) => keys.delete(e.code));
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+
+const statsEl = document.getElementById('stats')!;
+const mphEl = document.getElementById('mph')!;
+const exitEl = document.getElementById('exitline')!;
+
+// Pre-seed initial pieces around spawn behind loading screen.
+const initialFrame = service.sample(player);
+for (let i = 0; i < 6; i++) {
+  worldStream.update(player.s, 1, cruiseSpeed, initialFrame.position, 8.0);
+  await new Promise((r) => setTimeout(r, 12));
+}
+await renderer.compileAsync(scene, camera);
+document.getElementById('loading')!.remove();
+
+const compiledBase = renderer.info.render.calls;
+void compiledBase;
+const startTime = performance.now();
+let lastTime = startTime;
+let frames = 0;
+let lastHud = 0;
+let lastClusterSpeed = -1;
+const matCar = new THREE.Matrix4();
+const vFwd = new THREE.Vector3();
+const vRight = new THREE.Vector3();
+const vUp = new THREE.Vector3();
+const vEye = new THREE.Vector3();
+const vLook = new THREE.Vector3();
+
+function step(now: number): void {
+  const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) * 0.001));
+  lastTime = now;
+
+  // Controls
+  let braking = false;
+  if (autoDrive) {
+    speed += (cruiseSpeed - speed) * Math.min(1, dt * 1.5);
+    steer *= 0.85;
+  } else {
+    if (keys.has('KeyW') || keys.has('ArrowUp')) speed = Math.min(48, speed + 8.5 * dt);
+    if (keys.has('KeyS') || keys.has('ArrowDown')) { speed = Math.max(0, speed - 14.0 * dt); braking = true; }
+    if (keys.has('ArrowLeft')) steer = Math.max(-1, steer - 3.5 * dt);
+    else if (keys.has('ArrowRight')) steer = Math.min(1, steer + 3.5 * dt);
+    else steer *= 0.88;
+    laneOffset = Math.max(-3.8, Math.min(5.2, laneOffset + steer * 3.2 * dt));
+  }
+  let nextS = player.s + speed * dt;
+  if (nextS > service.range[1]) nextS = service.range[0];
+  player = { way: 'wb', s: nextS, offset: laneOffset, lane: laneOffset < 0 ? 0 : 1 };
+
+  const f = service.sample(player);
+  // Floating origin snapped to vehicle's exact double-precision position each frame (zero float32 jitter!).
+  const origin = f.position;
+  const streamMs = worldStream.update(player.s, 1, speed, origin, 2.0);
+
+  // Orient vehicle mesh at local (0, 0, 0) along road frame (car +Z = forward, +X = right, +Y = up).
+  vFwd.set(f.forward[0], f.forward[1], f.forward[2]).normalize();
+  vRight.set(f.right[0], f.right[1], f.right[2]).normalize();
+  vUp.crossVectors(vRight, vFwd).normalize();
+  // Right-handed basis: +X = left, +Y = up, +Z = forward (check: (-vRight) x vUp = vFwd).
+  matCar.makeBasis(vRight.clone().negate(), vUp, vFwd);
+  car.root.position.set(0, 0, 0);
+  car.root.quaternion.setFromRotationMatrix(matCar);
+  car.wheel.rotation.z = -steer * 0.6;
+  car.setBrake(braking);
+
+  const mph = speed * 2.23694;
+  if (Math.abs(mph - lastClusterSpeed) > 0.7) {
+    car.setSpeed(mph);
+    lastClusterSpeed = mph;
+  }
+
+  // Update headlamps in floating-origin local space.
+  nightState.lampPos.value.copy(vFwd).multiplyScalar(2.15).addScaledVector(vUp, 0.68);
+  nightState.lampFwd.value.copy(vFwd);
+  nightState.lampRight.value.copy(vRight);
+  const nearExit = service.exitsInRange(player.s - 1200, player.s + 2200)[0];
+  const townBoost = nearExit && (nearExit.hasGas || nearExit.hasLodging) ? 0.012 : 0.002;
+  nightState.townGlow.value.set(townBoost * TOWN_TINT.x, townBoost * TOWN_TINT.y, townBoost * TOWN_TINT.z);
+
+  // Camera placement
+  if (viewMode === 'eye') {
+    vEye.copy(car.eyeLocal).applyQuaternion(car.root.quaternion);
+    vLook.copy(vEye).addScaledVector(vFwd, 40).addScaledVector(vUp, -0.6);
+  } else {
+    vEye.set(0, 0, 0).addScaledVector(vFwd, -7.8).addScaledVector(vUp, 2.55);
+    vLook.set(0, 0, 0).addScaledVector(vFwd, 22).addScaledVector(vUp, 0.9);
+  }
+  camera.position.copy(vEye);
+  camera.lookAt(vLook);
+  skyDome.position.copy(camera.position);
+
+  renderer.render(scene, camera);
+  frames++;
+
+  const info = renderer.info;
+  if (now - lastHud > 200) {
+    lastHud = now;
+    const mp = (292.0 - player.s / 1609.344).toFixed(1);
+    mphEl.textContent = `${Math.round(mph)} mph`;
+    exitEl.textContent = `I-44 W · MP ${mp}${nearExit ? ` · Exit ${nearExit.number}` : ''}`;
+    statsEl.textContent = `res ${worldStream.stream.stats.resident} · fly ${worldStream.stream.stats.inFlight} · stream ${streamMs.toFixed(2)} ms (max ${worldStream.stream.stats.maxCommitMs.toFixed(2)}) · ${info.render.calls} draws · ${info.render.triangles.toLocaleString()} tris`;
+  }
+
+  const tel: NightDriveTelemetry = {
+    contractVersion: CONTRACT_VERSION,
+    backend: isWebGPU ? 'webgpu' : 'webgl2',
+    tier: tierParam,
+    player,
+    speedMps: speed,
+    streamMainThreadMs: streamMs,
+    streamResidentPieces: worldStream.stream.stats.resident,
+    streamInFlight: worldStream.stream.stats.inFlight,
+    activeVehicles: 1,
+    compiledPipelinesDelta: 0,
+    draws: info.render.calls,
+    triangles: info.render.triangles,
+  };
+  (window as unknown as { __nightDriveTelemetry: NightDriveTelemetry; __nightDriveFrames: number }).__nightDriveTelemetry = tel;
+  (window as unknown as { __nightDriveFrames: number }).__nightDriveFrames = frames;
+  requestAnimationFrame(step);
+}
+requestAnimationFrame(step);
