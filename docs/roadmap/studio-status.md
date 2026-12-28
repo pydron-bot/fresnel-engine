@@ -1,5 +1,15 @@
 # Studio work log
 
+## Job 59 · reader and guide checks · feat/docs-2 at e8601c15
+
+The reader now has 97 pages. All 83 guide headings remain in GUIDE.md for old links, with short routes to the new pages and 34 detailed companion files. The quality reference is generated from the game overrides. Added troubleshooting and ten search questions. On a wide screen, **Run on this page** opens a scene on demand. Stop it or shrink the window to release it. Phones keep the ordinary link.
+
+I took the plan's defaults where it asked for a choice. Night Round is the first game. Keep the package tarball inside the starter ZIP until npm publication. Record Three 0.186.1 as tested and leave the existing peer range alone. Point readers to repository issues for questions and reports where available.
+
+Docs sync and test:docs passed after the split, including phone, desktop, print, offline and JavaScript off. Packed search is 23,379 bytes. Types, library, package, Studio and site builds passed. The production browser check started Frame Lab, stopped it, restarted it and removed it on resize. A separate screenshot run timed out on capture. All unit shards and Studio scripts are still being checked. The first shard needs a repeat after timeouts.
+
+Suggested changelog — Find a working example from the old guide headings, search by a question or run a scene beside the instructions on a large screen.
+
 ## Job 61 · streets and lots for review · feat/towns at 32f0ccdf
 
 [Three plans side by side](towns/desktop-towns.png) · [Phone](towns/phone-towns.png). Open `town-study/index.html` in the examples build. **Three more** rerolls the layouts on the same ground. **Original three** returns to these.
