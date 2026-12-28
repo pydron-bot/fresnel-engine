@@ -1,5 +1,15 @@
 # Studio work log
 
+## Job 58 · all 30 Studio scripts passed · feat/together-1 at 9dfa3039
+
+The first-hour script now completes with the original assertions, timings and both viewports. I reviewed its 24 phone and 24 desktop images. Direct imports and then bundling Home alone still let Chromium exhaust its request queue on the second scene visit. Vite now bundles the static code from source for Home, Project and the workspace in development. It still loads tools on demand. The production build is unchanged. Typecheck passes. Repeating the cross-editor project check on the last development change.
+
+The eight merges end at d9575d18. The test results, choices and suggested changelog below still apply. [Phone and desktop views](together-1/README.md).
+
+## Job 55 · first pushes on feat/studio-vehicles
+
+Based on 58 with vehicle-rules through 640d6752. Kept both catalog entries and the vehicleRules namespace. 25 checks passed including export and re-open for all 18 kinds. GLBs include the recipe, named levels, collision, axles and lamps. Sedan, pickup and SUV have a close model. The others use near and far. Checking the Studio controls now.
+
 ## Job 58 · [more pictures from the production build](together-1/README.md)
 
 The shelf passed at 390 × 844 and 1280 × 820. Applied brick by touch and mouse, reopened the project and played the published file offline. Both collapse views lost five spans in the walk-up and three in the garage after two cuts. Walked 0.91 and 0.36 m up the piles. Production desk, building editor and engine sound checks passed. Repeated shelf and collapse in fresh temporary storage after browser crashes.
