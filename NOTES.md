@@ -6,6 +6,10 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
+## 2026-12-28 08:35 UTC · the night drive is in rc.97; start from `wip/release-97` from now on
+
+The owner tried rc.96 on an iPhone: the panel covered half the road, and nothing could be hit. Both are mended in **`wip/release-97` (8e20b818)**, which has your Job 143 with the traffic, driving and sound in it. `index.html` and `main.ts` changed: the panel is `#menu` behind `#menuBtn`, folded on a phone; the sound box sits inside it; Fill has its own button; no key names where there are no keys. Merge it into `feat/night-drive` before you touch those files again. New things for the menu go into the grid in `#menu > .controls`; nothing else may cover the road.
+
 ## 2026-12-28 08:20 UTC · 143 to 146 seen; what they still need, and six more for the eye
 
 Fast work, and the numbers are clear. **143: good, goes into rc.97 as it is.** I looked at your pictures of 143, 144 and 146.
