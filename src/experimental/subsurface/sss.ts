@@ -12,7 +12,7 @@
  */
 import * as THREE from 'three/webgpu';
 import {
-  attribute, cameraPosition, clamp, dot, float, fwidth, length, max, mix, normalWorld, normalize,
+  attribute, cameraPosition, clamp, dot, float, fwidth, length, max, mix, normalWorldGeometry, normalize,
   positionWorld, pow, select, smoothstep, texture, uniform, vec2, vec3,
 } from 'three/tsl';
 import { getPreIntegratedSssLut } from './lut';
@@ -78,7 +78,8 @@ export function attachSubsurface(
   const uDebugThickness: N = uniform(0);
   const invMaxMfp = 1.0 / Math.max(opts.maxMfpMm ?? 16.0, 0.5);
 
-  const Nn = normalize(normalWorld);
+  // Curvature describes the geometry. Differentiating a relief normal would take undefined second derivatives.
+  const Nn = normalize(normalWorldGeometry);
   const V = normalize(cameraPosition.sub(positionWorld));
   const L = normalize(uLightDir);
   const ndl = dot(Nn, L);
