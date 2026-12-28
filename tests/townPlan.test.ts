@@ -1,3 +1,5 @@
+import { buildStreetHouse } from '../src/experimental/buildings/street';
+import { townBlocks } from '../src/experimental/townBlocks';
 import { survey } from '../examples/town-study/survey';
 import { readFileSync } from 'node:fs';
 import { beforeAll, expect, it } from 'vitest';
@@ -92,4 +94,64 @@ it('registers the larger Exit 195 survey to the measured ground in the route', (
   expect(errors[Math.floor(errors.length / 2)]).toBeLessThan(0.25);
   expect(errors[Math.floor(errors.length * 0.9)]).toBeLessThan(0.6);
   expect(() => height(0, 2000)).toThrow(/survey/);
+});
+
+it('leads uphill past fuel and lodging to connected shops and homes on buildable lots', () => {
+  const site = survey(land);
+  for (let seed = 0; seed < 200; seed++) {
+    const { spine, streets, lots } = townBlocks(site, seed);
+    expect(spine[0].a).toEqual(site.entry);
+    expect(spine.at(-1)!.b.z).toBeGreaterThan(420);
+    expect(lots.length).toBeGreaterThan(40);
+    expect(lots.slice(0, 2).map((l) => l.recipe.kind)).toEqual(['fuel', 'motel']);
+    const reached = new Set([site.entry]);
+    for (const s of streets) {
+      if (!reached.has(s.a) || s.grade > 0.075 || s.cut > 1.25) throw Error('Bad link ' + seed);
+      reached.add(s.b);
+    }
+    for (const l of lots) {
+      if (!streets.includes(l.street)) throw Error('Missing driveway');
+      const dx = l.access.x - l.x,
+        dz = l.access.z - l.z;
+      if (
+        Math.abs(Math.atan2(dx, -dz) - l.turn) > 1e-6 &&
+        Math.abs(Math.atan2(dx, -dz) + Math.PI * 2 - l.turn) > 1e-6
+      )
+        throw Error('Backwards house');
+      if (
+        lots.some(
+          (m) => l !== m && Math.abs(m.x - l.x) < m.halfX + l.halfX && Math.abs(m.z - l.z) < m.halfZ + l.halfZ,
+        )
+      )
+        throw Error('Overlapping lots');
+      for (const { a, b, width } of streets) {
+        if (
+          Math.min(a.x, b.x) - width / 2 < l.x + l.halfX &&
+          Math.max(a.x, b.x) + width / 2 > l.x - l.halfX &&
+          Math.min(a.z, b.z) - width / 2 < l.z + l.halfZ &&
+          Math.max(a.z, b.z) + width / 2 > l.z - l.halfZ
+        )
+          throw Error('Road through ' + l.recipe.kind + ' ' + seed);
+      }
+    }
+  }
+});
+
+it('fits the actual buildings including fuel pumps and porches in the three study layouts', () => {
+  const site = survey(land);
+  for (const seed of [4, 17, 39]) {
+    const plan = townBlocks(site, seed);
+    expect(plan).toEqual(townBlocks(site, seed));
+    console.log(seed, plan.streets.length, plan.lots.length);
+    for (const lot of plan.lots) {
+      const parcel = buildStreetHouse(lot.recipe);
+      for (const face of parcel.levels[0])
+        for (const [x, , z] of face.p) {
+          const dx = Math.abs(x * Math.cos(lot.turn) + z * Math.sin(lot.turn));
+          const dz = Math.abs(z * Math.cos(lot.turn) - x * Math.sin(lot.turn));
+          if (dx > lot.halfX || dz > lot.halfZ)
+            throw Error([seed, lot.recipe.kind, dx, dz, lot.halfX, lot.halfZ].join(' '));
+        }
+    }
+  }
 });

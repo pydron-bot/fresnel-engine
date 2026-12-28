@@ -19,7 +19,7 @@ export interface TownPlan {
 export function along(a: Corner, b: Corner, t: number): Corner {
   return { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t };
 }
-function segment(g: Ground, a: Junction, b: Junction, main: boolean): Street {
+export function segment(g: Pick<Ground, 'height' | 'project'>, a: Junction, b: Junction, main: boolean): Street {
   const [x, z] = g.project(a.x, a.z),
     [u, v] = g.project(b.x, b.z);
   const distance = Math.hypot(u - x, v - z);
