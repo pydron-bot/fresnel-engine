@@ -214,6 +214,27 @@ async function ropesSmoke(page, _vp, errors) {
   if (!(cast.free < 1.02)) errors.push(`the line cast off is stretched: ${cast.free}`);
 }
 
+/** Cloth: all are drawn, the truck drives with its tarpaulin, a finger takes hold of the flag, and in still air everything goes to sleep. */
+async function clothSmoke(page, _vp, errors) {
+  const after = (js, seconds) => page.evaluate(([o, s]) => {
+    const f = globalThis.__fresnel, c = f.waving.cloths, id = f.waving.flags[0];
+    if (o === 'quay') { f.go('quay'); f.waving.wind = 7; f.waving.driving = true; }
+    if (o === 'hold') c.hold(id, c.columns * 3 - 1, -9, 6, 0);
+    if (o === 'calm') { c.letGo(id); f.waving.wind = 0; f.waving.driving = false; f.go('quay'); }
+    f.run(s);
+    const k = (id * c.columns * c.rows + c.columns * 3 - 1) * 3;
+    return { ...f.stats(), all: f.clothView.mesh.count, z: c.now[k + 2], whole: c.now.every(Number.isFinite) };
+  }, [js, seconds]);
+  const start = await after('quay', 0.5), driven = await after('', 1);
+  if (start.all < 3 || start.awake < 2) errors.push(`${start.all} cloths drawn, ${start.awake} awake`);
+  if (Math.abs(driven.truck - start.truck) < 3) errors.push(`the truck went from ${start.truck} to ${driven.truck}`);
+  const held = await after('hold', 1);
+  if (!(held.z > -2)) errors.push(`the flag taken hold of is at ${held.z}`);
+  const calm = await after('calm', 15);
+  // The boat rocks on, and its sail with it.
+  if (calm.awake > 1 || !calm.whole) errors.push(`in still air ${calm.awake} of ${calm.cloths} are awake`);
+}
+
 /** Fur, on a phone's limits: a stroke over the fox leaves its mark and rises again, water darkens it and it shakes itself dry. */
 async function furSmoke(page, _vp, errors) {
   const stats = () => page.evaluate(() => globalThis.__fresnel.stats());
@@ -422,6 +443,8 @@ const PAGES = [
   // Ropes: tow, stern line off, the hook swings; then from the start again.
   { name: 'night-drive', path: 'night-drive/index.html', query: 'tier=phone&view=chase', keys: [], vulkan: true, click: false, after: nightDriveSmoke },
   { name: 'feature-ropes', path: 'features/ropes/index.html', query: 'tier=phone', keys: ['KeyT:900', 'KeyC:500', 'KeyH:500', 'KeyR'], vulkan: true, waitFrames: 2, after: ropesSmoke },
+  // Cloth: through its views, the truck past, then held, and at rest in still air.
+  { name: 'feature-cloth', path: 'features/cloth/index.html', query: 'tier=phone', keys: ['Digit2:300', 'Digit3:300', 'Digit4:300', 'Digit5:600', 'KeyB:300', 'KeyB'], vulkan: true, waitFrames: 2, after: clothSmoke },
   // Fur: every coat, wind, water, then a stroke, wet and dry again.
   { name: 'feature-fur', path: 'features/fur/index.html', query: 'tier=phone&coat=silky', keys: ['KeyW:600', 'KeyS:900', 'KeyR', 'KeyV'], vulkan: true, waitFrames: 2, after: furSmoke },
   // Animated people: walk to the car and get in, with the bones shown, then wave.

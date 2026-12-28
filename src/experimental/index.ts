@@ -105,3 +105,4 @@ export { SpeechMeter, speechLike } from '../audio/speechMeter';
 export * from './ropes';
 export * from './materialsShelf';
 export * from './subsurface';
+export * from './cloth';
