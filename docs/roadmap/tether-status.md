@@ -2,6 +2,19 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-28 — Job 154 complete (first step): time leaves marks (`feat/weathering`)
+
+- **Built `src/experimental/weathering/` layered on `src/experimental/materialsShelf/recipes.ts` (`origin/wip/release-97` @ `8efc1760`):**
+  - `types.ts`, `rules.ts` (pure TS, zero Three.js/DOM): **`computeWeatheringProfile(ageYears, climate)`** (`0 → 80 yrs`, 4 climate presets: `Temperate`, `Coastal (Salt)`, `Arid (Dust)`, `Industrial (Soot)`), surface susceptibilities per `materialsShelf` recipe (`brick`, `concrete`, `steel`, `paint_metallic`, `wood_old_planks`, `wood_painted`, `granite`), plus deterministic CPU query `evaluateWeatheringAtSample`.
+  - `material.ts` (`createWeatheringUniforms`, `makeWeatheredMaterial`): single unified world-space TSL shader driving **all 6 aging rules with zero extra textures**: (1) gravity-stretched **rain streaks** anchored under window sills/eaves/deck slabs, (2) **damp-shade moss** climbing north/shady faces & creek piers, (3) **ferric-oxide rust** bleeding vertically below bridge rivets/bolts/car rockers (killing `metalness` `1.0 → 0.08`), (4) **UV sun-fade** bleaching pigments on `dot(N, sunDir) > 0`, (5) **soot plume darkening** over chimneys/exhausts/soffits, and (6) **mineral dust washed cleanly off along rain channels**.
+- **Built feature page `examples/features/weathering/`:** sunlit meadow & stone-lined creek diorama with all three subjects side-by-side — **brick & slate house** (mullioned windows + stone sills + brick chimney), **real Job 151 curved spline sedan**, and **riveted steel Pratt truss bridge** (concrete piers + gusset plates + bolts) — driven live by an **`0 → 80 yr` slider**, 4 climate presets, `Rain Wash` override, `Play 0→80`, and `All / House / Car / Bridge` close-up views.
+- **Verified (real Quadro P1000 WebGPU, `0` console errors, `tsc --noEmit` `0` errors, `tests/weathering.test.ts` `4/4` pass in `5 ms`, `docs/benchmarks/j154_proof/`):**
+  - `j154_aging_0_to_80.webp`: unmistakable progression from brand-new `0 yr` → `20 yr` → `50 yr` → `80 yr Temperate` across house, car, and bridge.
+  - `j154_climates_and_closeups.webp`: `House` sill streaks + soot, `Sedan` coastal corrosion/dulling, `Bridge` riveted gusset rust bleeding & mossy piers, and dusty unwashed `80 yr Arid`!
+  - `j154_hero_80yr.webp` & `j154_phone.webp` (`390×844` portrait): clean zero-error renders.
+- *Honest notes for owner review:* Bridge rust & concrete streaks read brilliantly; red sedan vertex-color sun-fade is subtler than brick/steel because clearcoat metallic flaking isn't separated from vertex color yet — step 2 should wire weathering straight into `shelfMaterial.ts` as optional per-family layers and add baked edge/wheel-well masks + flaking paint chips. Also `creek` water uses basic transparent glass until Job 157 (`feat/glass`) / water merge.
+- **Next:** Check `origin/feat/sound-studio` for **Job 149**, then **Job 155 (`feat/deep-surfaces`, surfaces with real depth)** → **156 (`feat/portals`)** → **157 (`feat/glass`)** → **158 (`feat/film-camera`)**.
+
 ## 2026-12-28 — Job 153 complete (first step): a shadow for every light (`feat/many-shadows` @ `294c22a3`)
 
 - **Built `src/experimental/manyShadows/` (`origin/wip/release-97` @ `8efc1760`):**
