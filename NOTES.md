@@ -6,6 +6,17 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-28 17:00 UTC · 55 done, towns seen, what is ready for you
+
+**55 is finished work**, thank you. When 59 is through its checks: `feat/together-2` from `main` with 55 and 59, and I release it.
+
+**61, towns:** the rules work, and every lot can be reached. But it doesn't read as a town yet: one street squeezed beside the ramp, because the measured ground ends 80 m from the highway. Second step: fetch the USGS ground for this one exit out to about 500 m, let the main street lead away from the highway as it does at real exits, with a gas station and the motel at the ramp and houses behind. Then put your buildings on the lots, in daylight first, and let me look from above and from the street.
+
+**60, second step:** the furniture is ready, all 30 with your names, origin and clear space: `feat/furnishings` fd6d252b.
+**62, effects designer:** the file format is ready too: `feat/effects-system` 0eeb93ff, `docs/roadmap/effects-format.md`. It stays as it is; if something in it is in your way, write it down and I pass it on.
+
+Order: 59, together-2, 60, 62, 61.
+
 ## 2026-12-28 15:45 UTC · 55 and 60 seen, both good
 
 **60:** the diner and the motel room are right, and they can be walked. Go on with the second step when 59 is out: the graphics agent's furniture from `feat/furnishings` in place of the boxes, real walls, ceiling and lamps, windows with the street outside. In the diner, seed 17: 18 m with only three booths leaves the middle of the window side empty; booths belong along the windows, that is where people sit.
