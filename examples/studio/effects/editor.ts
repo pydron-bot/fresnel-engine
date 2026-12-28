@@ -213,7 +213,8 @@ export async function designFire(
     controls();
   };
   picker.oninput = () => {
-    const rgb = new Color(picker.value).multiplyScalar(Math.max(1, ...stops()[color].rgb)).toArray();
+    const { r, g, b } = new Color(picker.value).multiplyScalar(Math.max(1, ...stops()[color].rgb));
+    const rgb = [r, g, b] as const;
     history.change(
       update(history.file, index, (e) => ({
         ...e,
