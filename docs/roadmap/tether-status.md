@@ -2,6 +2,17 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-28 — Night Drive started: `contract.ts` v1.0.0 pushed FIRST (`feat/night-drive` @ `9a2d734f`)
+
+- **`origin/feat/night-drive`** created from `origin/wip/night-drive` (`b9821525`).
+- **`examples/night-drive/contract.ts` (`v1.0.0`, strict-typechecked, zero dependencies)** is pushed at **`9a2d734f`** so `feat/night-traffic` (`driving/`, `traffic/`, `sound/`) and `feat/night-places` (`exits/`, `ads/`) can start immediately against locked interfaces:
+  - `RoadPlace`, `RoadFrame`, `RampDef`, `ExitDef`, `RouteService` (doubles `Vec3d`, floating-origin subtraction `toLocal`).
+  - `VehicleState`, `VehicleModelSpec`, `VehicleLampSpec`, `VehicleNeedleSpec`, `VehicleMirrorSpec`, `VehicleWheelSpec`, `VehicleLodBudgets` (4 drivable + 14 traffic model IDs = 18 total).
+  - `PlaceBuilder` / `BuiltPlace` (`build(exitId, tier)` worker-safe geometry chunks + transferables + `LitWindowSpec` + `PlaceLightSpec` + `PlaceSignSpec` + `dispose()`).
+  - `AdSpec` / `AdDrawCommand` (procedural made-up brand sign drawing instructions, `lit`, `luminance` in cd/m², placement).
+  - `NightDriveTelemetry` for automated frame/streaming/pipeline checks.
+- **Next:** `docs/roadmap/night-drive.md` + Job 125 running skeleton (ten real miles exits 247–239, worker-backed streaming ribbon, floating origin, driver's eye & chase view, WebGPU + WebGL 2).
+
 ## 2026-12-28 — Job 124 complete (`origin/wip/rev-fire` @ `6c01a511`, read-only)
 
 - **Tested the newest commit (`6c01a511`, after fetching 6 new commits past `71a4db81`) on Quadro P1000 (`1920×1080`, WebGPU, `0` errors, `0` in-play compiles across all 10 configs):**
