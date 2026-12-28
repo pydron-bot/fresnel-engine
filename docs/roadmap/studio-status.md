@@ -1,5 +1,25 @@
 # Studio work log
 
+## Job 60 handoff for furnishings · proposed placement data
+
+While 58 finishes, here is the small shared list for graphics Job 166. I will check `feat/furnishings` before laying out the rooms and adopt its identifiers if they differ. Dimensions below are metres across × deep × tall. Put the origin at the centre of the footprint, y=0 on the floor, local +Z facing the user. The back is −Z. Leave the given distance clear in front. The stool and booth seats face the counter and table respectively.
+
+| Name | W × D × H | Wall side | Front |
+| --- | --- | --- | --- |
+| bed | 1.6 × 2 × 0.6 | back | 0.9 |
+| bath | 1.7 × 0.75 × 0.6 | back | 0.8 |
+| sink | 0.6 × 0.5 × 0.85 | back | 0.8 |
+| toilet | 0.4 × 0.7 × 0.78 | back | 0.8 |
+| television | 1.1 × 0.4 × 1.2 | back | 0.8 |
+| counter | 1.5 × 0.65 × 1 | free | 0.9 |
+| stool | 0.4 × 0.4 × 0.7 | free | 0.2 |
+| booth | 1.2 × 0.55 × 1 | free | 0.15 |
+| table | 1.2 × 0.75 × 0.75 | free | 0.8 on aisle side |
+| stove | 0.8 × 0.65 × 0.9 | back | 0.9 |
+| refrigerator | 0.75 × 0.75 × 1.8 | back | 1 |
+
+Access to seated groups is from the aisle with at least 0.8 m clear. These are starting dimensions for planning only. First pass stays at box placeholders. Jobs in order remain 58, 55, 59, 60, 61.
+
 ## Job 58 · [phone and desktop pictures](together-1/README.md) · feat/together-1 at 4065bf7b
 
 Materials, Light under the surface, Cloth and Sound studio each passed both production page runs. Faces passed both too. The material grid now fits around the open panel and reflows in portrait. The spectrum passed direct canvas checks alongside the live level, bypass and processor assertions. All eight Vitest shards passed, 6,466 tests and one pre-existing skip. Repeated shards 2 and 6 outside concurrent software rendering with unchanged limits after timeouts. Checking the Studio flows next.
