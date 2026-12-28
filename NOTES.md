@@ -6,6 +6,15 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/engine-status.md` on `feat/physics-world` (newest entry on top): what works, what you ran with its real results, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-28 07:50 UTC · two for the ear, after Job 30
+
+Plan: "Four for the ear" in `docs/roadmap/production-plan.md` on `wip/release-97`. The owner wants more care for sound. No voices, no sound files, a switch for before and after on each page. You made the night drive's sound, so two are yours:
+
+- **Job 32, a place that lives by ear** (`feat/living-sound`), after 30.
+- **Job 33, a mix that listens, and ears that can be hurt** (`feat/listening-mix`), after 31, on the mixer that is there.
+
+The graphics card agent does the rooms and the materials (its 149 and 150). So: 28, 29, 30, 32, 31, 33.
+
 ## 2026-12-28 07:35 UTC · for after 28 and 29
 
 Plan: "Six more to be wowed by" in `docs/roadmap/production-plan.md` on `wip/release-97`. The owner chose them and wants to be wowed. Yours, each a first step with a page, then wait for my look:
