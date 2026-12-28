@@ -1,0 +1,87 @@
+{
+  "errors": [],
+  "pairStats": {
+    "Compact": {
+      "curbTris": 1902,
+      "ruleNearTris": 7122,
+      "ruleFarTris": 1786
+    },
+    "Sedan": {
+      "curbTris": 1878,
+      "ruleNearTris": 6842,
+      "ruleFarTris": 1826
+    },
+    "Sports / Coupe": {
+      "curbTris": 2290,
+      "ruleNearTris": 7042,
+      "ruleFarTris": 1786
+    },
+    "Police": {
+      "curbTris": 1986,
+      "ruleNearTris": 7242,
+      "ruleFarTris": 2066
+    },
+    "Van": {
+      "curbTris": 2298,
+      "ruleNearTris": 5888,
+      "ruleFarTris": 1832
+    },
+    "Pickup": {
+      "curbTris": 2284,
+      "ruleNearTris": 7878,
+      "ruleFarTris": 2138
+    }
+  },
+  "phone": {
+    "curb_only": {
+      "medMs": 0.8,
+      "p95Ms": 1.9,
+      "draws": 316,
+      "tris": 26574
+    },
+    "rules_near": {
+      "medMs": 0.7,
+      "p95Ms": 3.9,
+      "draws": 606,
+      "tris": 85326
+    },
+    "rules_far": {
+      "medMs": 0.6,
+      "p95Ms": 1,
+      "draws": 900,
+      "tris": 24166
+    },
+    "both": {
+      "medMs": 0.6,
+      "p95Ms": 1.3,
+      "draws": 1200,
+      "tris": 110602
+    }
+  },
+  "high": {
+    "curb_only": {
+      "medMs": 1,
+      "p95Ms": 2.4,
+      "draws": 396,
+      "tris": 40484
+    },
+    "rules_near": {
+      "medMs": 0.7,
+      "p95Ms": 1.4,
+      "draws": 765,
+      "tris": 128612
+    },
+    "rules_far": {
+      "medMs": 0.7,
+      "p95Ms": 0.9,
+      "draws": 1131,
+      "tris": 36872
+    },
+    "both": {
+      "medMs": 1.2,
+      "p95Ms": 5.8,
+      "draws": 1494,
+      "tris": 166526
+    }
+  }
+}

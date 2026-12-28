@@ -2,6 +2,29 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-28 — Job 145 complete (trial only, zero Curbside edits): 6 Job 144 cars beside Curbside `coachwork.glb`
+
+- **Setup (standalone non-committed trial mounting real `/assets/curbside/coachwork.glb` + `vehicle_decals.png` via `VehicleGlbLibrary.createBatchMaterial()` beside `src/experimental/vehicles/` `look: 'curbside'` on a boulevard street matching The City — zero edits to `examples/curbside-city/`):**
+  - Left lane: `compact`, `sedan`, `sports`, `police`, `van`, `pickup` from `coachwork.glb`.
+  - Right lane: `compact`, `sedan`, `coupe`, `police`, `delivery_van`, `pickup` from Job 144 (`look: 'curbside'`).
+  - Measured on real Quadro P1000 WebGPU (`60` warmed frames/mode, `0` console errors, `docs/benchmarks/j145_proof/`).
+- **Triangle comparison (6 vehicles total, 1 draw per archetype for both):**
+  - `Compact`: GLB **`1,902`** vs Rule Near `7,122` / Rule Far **`1,786`**
+  - `Sedan`: GLB **`1,878`** vs Rule Near `6,842` / Rule Far **`1,826`**
+  - `Sports / Coupe`: GLB **`2,290`** vs Rule Near `7,042` / Rule Far **`1,786`**
+  - `Police`: GLB **`1,986`** vs Rule Near `7,242` / Rule Far **`2,066`**
+  - `Van`: GLB **`2,298`** vs Rule Near `5,888` / Rule Far **`1,832`**
+  - `Pickup`: GLB **`2,284`** vs Rule Near `7,878` / Rule Far **`2,138`**
+  - **Total (6 cars):** GLB **`12,638`** vs Rule Near **`42,014`** (`3.3×` heavier) vs Rule Far **`11,434`** (`10%` lighter than GLB!).
+- **Frame times (`median` / `p95` ms, real Quadro P1000 WebGPU):**
+  - **Phone `390×844`:** GLB `0.8 / 1.9 ms` (`26,574` scene tris) · Rule Near `0.7 / 3.9 ms` (`85,326` tris) · Rule Far **`0.6 / 1.0 ms`** (`24,166` tris) · Both `0.6 / 1.3 ms`.
+  - **High `1280×720`:** GLB `1.0 / 2.4 ms` (`40,484` scene tris) · Rule Near `0.7 / 1.4 ms` (`128,612` tris) · Rule Far **`0.7 / 0.9 ms`** (`36,872` tris) · Both `1.2 / 5.8 ms`.
+  - *(Note: raw `renderer.info.render.calls` wasn't reset between passes inside this trial script; actual draw count is identical — `1` draw per archetype for both pipelines. Also `rules_near` frame tris doubled vs raw mesh sum because of the directional shadow pass on High.)*
+- **Honest verdict (`j145_street_phone_high.webp`, `j145_pair_closeups.webp`):**
+  - **Keep Curbside's `coachwork.glb` for now.** On `van`, `sedan`, and `compact`, the artist-built Blender `coachwork.glb` has sharper roof racks, decal detail, and cleaner nose/A-pillar proportions at **~2,000 tris** (`3.3×` fewer triangles than Job 144 `near`).
+  - **Where Job 144 wins:** Police cruiser livery (`white doors + lightbar`) reads far better than the dark GLB, zero GLB download, live parametric resizing + seeds + ready physics metadata (`mass`, `axles`, `seats`, `doors`, `driverEye`), and `far` (`11.4k` tris) matches/beats `coachwork.glb`'s triangle count and frame time. Ready to iterate before replacing Curbside traffic: add UVs/decals + roof-rack/trim rules and bring passenger `near` down to `~2.5k–4k` tris with softer `Surf`-like pillar/nose curves.
+- **Next:** Job 146 (`feat/live-light` — everything that glows lights the world, radiance cascades vs temporal sampled lights compared on a room and night street).
+
 ## 2026-12-28 — Job 144 complete: rule-based vehicles engine module + 14 remade traffic classes + feature page (`feat/vehicle-rules`)
 
 - **Built `src/experimental/vehicles/` (zero Three.js, zero DOM — safe in Node, Web Workers, Studio, and runtime traffic; re-exported via `src/experimental/index.ts` as `vehicleRules`):**
