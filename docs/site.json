@@ -1125,6 +1125,31 @@
                 "faces"
               ],
               "status": "experimental"
+            },
+            {
+              "file": "docs/guides/character.md",
+              "name": "character",
+              "title": "Bring in your character",
+              "text": "Load a rigged character, check its clips and give each copy its own skeleton.",
+              "kind": "how-to",
+              "reader": "code",
+              "live": [
+                "animation"
+              ],
+              "status": "supported"
+            },
+            {
+              "file": "docs/guides/vehicles.md",
+              "name": "vehicles",
+              "title": "Which vehicle to use",
+              "text": "Compare a quick driving model, a suspended road vehicle and a traffic car.",
+              "kind": "explanation",
+              "reader": "code",
+              "live": [
+                "night-round-6",
+                "curbside"
+              ],
+              "status": "supported"
             }
           ]
         },
@@ -1202,6 +1227,18 @@
                 "studio-guards"
               ],
               "status": "experimental"
+            },
+            {
+              "file": "docs/guides/traffic.md",
+              "name": "traffic",
+              "title": "Traffic and crowds",
+              "text": "Build a road graph, check a route and make drivers yield to a crossing.",
+              "kind": "how-to",
+              "reader": "code",
+              "live": [
+                "curbside"
+              ],
+              "status": "supported"
             }
           ]
         },
@@ -1328,6 +1365,52 @@
               "reader": "code",
               "live": [
                 "frame-lab"
+              ],
+              "status": "supported"
+            }
+          ]
+        },
+        {
+          "title": "Sound",
+          "pages": [
+            {
+              "file": "docs/guides/sound.md",
+              "name": "sound",
+              "title": "Effects and 3D sound",
+              "text": "Start audio from a tap, position a source and check the listener as the camera turns.",
+              "kind": "how-to",
+              "reader": "code",
+              "live": [
+                "storm-rescue"
+              ],
+              "status": "supported"
+            },
+            {
+              "file": "docs/guides/adaptive-music.md",
+              "name": "adaptive-music",
+              "title": "Music that follows the game",
+              "text": "Connect a score to daylight and danger and hand control back after a scene.",
+              "kind": "how-to",
+              "reader": "code",
+              "live": [
+                "music-editor"
+              ],
+              "status": "supported"
+            }
+          ]
+        },
+        {
+          "title": "Finish it",
+          "pages": [
+            {
+              "file": "docs/guides/models.md",
+              "name": "models",
+              "title": "Load your own model",
+              "text": "Load a binary glTF file, make independent copies and clean up shared resources.",
+              "kind": "how-to",
+              "reader": "code",
+              "live": [
+                "studio-bench"
               ],
               "status": "supported"
             }
