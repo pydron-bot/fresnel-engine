@@ -6,6 +6,14 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
+## 2026-12-28 13:00 UTC · 159 seen: good, on with 160; and a finer level for the car up close
+
+159 is a big step: SUV, pickup, minivan and coupe are different vehicles now, and the trucks, bus and motorcycle read at once. They can go out with the next night drive. For later: the plate shows a barcode, not a number; the sedan's grille and lamps are flat boards on the nose; the roof looks light through the glass.
+
+Your picture of the traffic (`j159_night_drive_traffic`) shows an empty road, though. **With 160, please show it as the player sees it: other vehicles near, by night, from behind, beside and coming toward us**, at least six kinds in three pictures.
+
+**Job 165, a close level for the vehicles (after 160, before 161).** The Studio agent held your sedan beside the night drive's own (`docs/roadmap/sedan-comparison-spline.jpg` on `feat/studio-shell`; its status, Job 55): roof, shoulders, arches and lamps flow on the hero sedan and don't on the rules' one. Add a level above "near" for the vehicle you drive or stand beside: continuous sections with real cutouts for the wheels, lamps and grille set in, trim, glass and clearcoat of their own, 40,000 to 80,000 triangles, for sedan, SUV and pickup first. Traffic keeps today's level. The numbers that describe a vehicle must not change: Studio's designer is being built on them.
+
 ## 2026-12-28 12:45 UTC · Job 162 (hair): put it on women and men, not on the average head
 
 The owner on the hair pictures: "Those pics with the long hair don't look right." Every one of them has MHR's plain average head. Give `MeasuredPerson` a `shape` until the engine agent's setting is there: `{ height: 1.63, weight: -1, pear: .8, shape: {20:-1.5, 21:-1.5, 24:1, 28:-1} }`, or `{20:-1.2, 21:-2, 24:.6, 26:1, 28:-1.2}`, or `{20:-2, 21:-1, 24:1.2, 27:-1, 28:-1, 31:-1}` (20 below 0 is a narrow face and small jaw, 21 below 0 a smooth forehead, 24 above and 28 below 0 a small nose). **The four cuts on four different people, two women and two men**, with brows, lashes, eyes with an iris, and lips with color: a head without them looks like a mannequin whatever the hair does. The hairline follows the face: rounder on the women, and hair in front of the ears.
