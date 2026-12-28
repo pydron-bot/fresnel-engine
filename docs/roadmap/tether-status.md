@@ -2,6 +2,22 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-28 — Job 168 complete: One car across `close`/`near`, zero-pinch arches, 28-corner wheels, 4 new `close` classes & Night Drive shoulder fix (`feat/vehicle-rules` @ `2be5f04e`, `feat/night-drive`)
+
+- **Fixed the circled `near` fender/nose/arch/hood faults (`src/experimental/vehicles/bodySurface.ts` & `sculptors.ts`):**
+  - Replaced vertical-fraction loft sampling over wheel cutouts with **fixed global height sampling `fZ`** + analytical smooth side normals so wheel arches **never pinch or dent the fender** above either axle (on both passenger bodies and `pickup_trailer`).
+  - Swept front & rear lower bumper valances smoothly upward (`H × 0.115` / `0.105`) instead of hanging down like a flat vertical slab.
+  - Tightened wheel-arch clearance (`archSegs: 16`) and raised **`near` tire segments from `14/16 → 28` corners (`>= 24`)** across **all 18 vehicle classes**.
+- **Derived `near` directly from the `close` B-spline body (`src/experimental/vehicles/closeSpline/closeVehicles.ts`):**
+  - **`sedan`, `coupe`, `crossover`, `suv`, `pickup`** now emit `near` directly from the same `close` spline curves, arches, lamps, and smooth normals (with `n = 28` round wheels and stripped micro-bolts/tread blocks) so `near` and `close` are literally **the same car** with zero swap pop!
+  - Added 4 new `close` bicubic B-spline / sculpted showroom classes: **`coupe` (`55,284` tris)**, **`crossover` (`42,791` tris — sleeker sloped D-pillar vs tall SUV)**, **`delivery_van` (`~40k` tris — flush cab glazing, sliding track, amber markers)**, and **`day_cab` semi tractor (`50,045` tris — chrome bumper, slatted radiator grille, dual exhaust stacks, stainless saddle tanks, chrome steps, visor brow, fifth wheel, tandem dual axles)**.
+- **Night Drive follow-up (`feat/night-drive`):**
+  - Root-caused the **black band between shoulder and grass**: `roadWorker.ts` linearly interpolated vertex `kind` from `1` (shoulder) to `7` (grass) across the seam quad, leaving `kind ∈ [1.5, 4.5]` with `albedo = vec3(0,0,0)`! Fixed in `examples/night-drive/light/nightShader.ts` with normalized weights + seamless shoulder-to-grass fill (`sum === 1.0`, zero black band, zero false concrete stripe).
+  - Lowered `ozark-shrubs` `alphaCut` (`0.34 → 0.14`) and replaced desaturated grey `vc` multiply with greener moonlight foliage tint; pulled all Job 168 vehicles into `feat/night-drive`.
+- **Verified (`tsc --noEmit` 0 errors, `tests/vehicleRules.test.ts` `5/5` pass in `4.92 s`, WebGPU `0` errors):**
+  - Proofs: `docs/benchmarks/j168_proof/j168_all18_before.webp`, `j168_all18_after.webp`, `j168_close_vs_near_all7.webp`, plus updated `docs/benchmarks/j160_proof/j160_moon_lift.webp`.
+- *Honest note:* `near` for `sedan`/`coupe` is `19.4k–19.6k` tris (from `close` spline body; `crossover`/`suv`/`pickup` are `13.1k–13.5k` tris), higher than the earlier `6.8k`-tri boxy mesh; `delivery_van · close` is still slightly simpler than `sedan`/`suv`. Next: **Job 172 (`feat/face-close`)**, then **167**, **170**, **171**, **163**.
+
 ## 2026-12-28 — Job 166 complete: Rule-based 15 diner & motel furnishings (`feat/furnishings` @ `96749f32`) + Night Drive full-moon lift (`feat/night-drive` @ `3ecf03a7`)
 
 - **Job 160 follow-up — Night Drive full-moon ground lift (`feat/night-drive` @ `3ecf03a7`):**
