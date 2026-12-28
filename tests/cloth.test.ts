@@ -275,6 +275,101 @@ describe('a cloth that need not move', () => {
   });
 });
 
+describe('many cloths', () => {
+  /** A row of flags 4 m apart, from the eye away; `eye` is where it stands on that line. */
+  const row = (many: number, options: ClothSimOptions = {}): { s: ClothSim; ids: number[]; eye: { x: number } } => {
+    const s = new ClothSim({ capacity: many, columns: 24, rows: 16, ...options }), eye = { x: 0 }, ids = Array.from({ length: many }, (_, i) => s.add({ ...FLAG, place: (u, v) => [i * 4 + u * 2.4, 6 - v * 1.5, 0] }));
+    s.setWind(6, 2);
+    s.seen = (x) => { const far = Math.abs(x - eye.x); return far > 200 ? 0 : far > 18 ? 18 / far : 2 - far / 18; };
+    return { s, ids, eye };
+  };
+  const ALL = 24 * 16;
+
+  it('have all their points near by, few far off, and only so many move', () => {
+    const { s, ids, eye } = row(12, { full: 3, most: 8 });
+    run(s, 0.5);
+    let now = ids.map((id) => s.moving(id));
+    expect(now.slice(0, 3)).toEqual([ALL, ALL, ALL]);
+    for (const n of now.slice(3, 8)) { expect(n).toBeGreaterThan(60); expect(n).toBeLessThan(ALL * 0.36); }
+    expect(now.slice(8)).toEqual([0, 0, 0, 0]);
+    // The eye goes to the other end, and they follow.
+    eye.x = 46;
+    run(s, 0.5);
+    now = ids.map((id) => s.moving(id));
+    expect(now.slice(9)).toEqual([ALL, ALL, ALL]);
+    expect(now.slice(0, 4)).toEqual([0, 0, 0, 0]);
+    s.seen = null;
+    run(s, 0.1);
+    expect(ids.map((id) => s.moving(id))).toEqual(ids.map(() => ALL));
+  });
+
+  it('do not change places in every frame when the eye sways between two', () => {
+    const { s, ids, eye } = row(8, { full: 3 });
+    run(s, 1);
+    let turns = 0, was = ids.map((id) => s.moving(id)).join();
+    for (let i = 0; i < 240; i++) {
+      eye.x = 0.3 * Math.sin(i * 0.4);
+      s.update(CLOTH_STEP);
+      const now = ids.map((id) => s.moving(id)).join();
+      if (now !== was) turns++;
+      was = now;
+    }
+    expect(turns).toBeLessThanOrEqual(1);
+  });
+
+  it('go from many points to few and back without a jump, held where they were', () => {
+    const s = new ClothSim({ columns: 24, rows: 16 }), id = s.add(FLAG), a = new Float32Array(ALL * 3), b = new Float32Array(ALL * 3);
+    let close = 2;
+    s.seen = () => close;
+    s.setWind(7, 2);
+    run(s, 3);
+    for (const next of [0.6, 2]) {
+      s.drawn(id, a);
+      close = next;
+      s.update(CLOTH_STEP);
+      s.drawn(id, b);
+      let far = 0;
+      for (let k = 0; k < ALL * 3; k += 3) far = Math.max(far, Math.hypot(a[k] - b[k], a[k + 1] - b[k + 1], a[k + 2] - b[k + 2]));
+      // In one step it flies some centimetres anyway.
+      expect(far).toBeLessThan(0.15);
+      run(s, 2);
+      expect(s.moving(id)).toBe(next === 2 ? ALL : 13 * 9);
+      s.drawn(id, b);
+      for (let j = 0; j < 16; j++) expect(Math.hypot(b[j * 72] - 0.06, b[j * 72 + 1] - (6 - (j / 15) * 1.5), b[j * 72 + 2])).toBeLessThan(1e-3);
+    }
+  });
+
+  it('with few points stand as they do with all, and are as long', () => {
+    const middle = (close: number): number[] => {
+      const s = new ClothSim({ columns: 24, rows: 16 }), id = s.add(FLAG), p = new Float32Array(ALL * 3), sum = [0, 0, 0];
+      s.seen = () => close;
+      s.setWind(6, 0);
+      run(s, 2);
+      for (let i = 0; i < 240; i++) { s.update(CLOTH_STEP); s.drawn(id, p); for (let k = 0; k < p.length; k++) sum[k % 3] += p[k] / ALL / 240; }
+      return sum;
+    }, all = middle(2), few = middle(0.9);
+    for (let r = 0; r < 3; r++) expect(Math.abs(all[r] - few[r])).toBeLessThan(0.12);
+  });
+
+  it('are saved and let go of with few points too, and a finger gives one all of them', () => {
+    const make = (): [ClothSim, number] => { const s = new ClothSim({ columns: 24, rows: 16 }), id = s.add(FLAG); s.seen = () => 0.5; s.setWind(6, 1); return [s, id]; }, [a, id] = make(), [b] = make();
+    run(a, 2);
+    b.restore(JSON.parse(JSON.stringify(a.save())));
+    run(a, 1); run(b, 1);
+    const p = new Float64Array(ALL * 3), q = new Float64Array(ALL * 3);
+    a.drawn(id, p); b.drawn(id, q);
+    expect(Array.from(q)).toEqual(Array.from(p));
+    const hit = a.pick({ x: p[600], y: p[601], z: 5 }, { x: 0, y: 0, z: -1 })!;
+    expect(hit.point).toBeLessThan(ALL);
+    a.hold(id, hit.point, 1, 5, 1);
+    expect(a.moving(id)).toBe(ALL);
+    b.loose(id);
+    run(b, 2);
+    b.drawn(id, q);
+    expect(q[1]).toBeLessThan(3);
+  });
+});
+
 describe('the same steps', () => {
   const world = (options: ClothSimOptions = {}): [ClothSim, number] => { const s = new ClothSim(options), id = s.add(FLAG); s.add(SHEET); s.addBody({ kind: 'post', from: [0, 0, 0], to: [0, 6.3, 0], radius: 0.04 }); s.setWind(7, 3); return [s, id]; };
 

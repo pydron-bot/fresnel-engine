@@ -97,6 +97,7 @@ export function release(): void {
 | `loose(id, where)` | Takes pins out: all, or those `where` names. A sheet falls off its line |
 | `wake(id)` | After the ground or something else changed under one that sleeps |
 | `asleep(id)`, `awake` | Whether one is still, and how many are not |
+| `moving(id)` | How many of its points move now: all, about a third, or none |
 | `save()`, `restore(save)` | Where each point is and how fast. The same cloths must be there. Which pins were let go of is not in it |
 | `remove(id)`, `removeBody(id)` | Takes it away. The view follows by itself |
 | `view.dress(id, look)` | Colours, a pattern of bands, bars, checks or a cross, a piece of a picture, and how much light comes through |
@@ -110,6 +111,7 @@ export function release(): void {
 - No spot gets further from its nearest pin than there is cloth between, so nothing stretches like rubber in a storm.
 - Against a pole the threads are kept out, not only the knots. Against a box the middles of the squares are too.
 - One that hangs still for 0.4 s sleeps. A gust, somebody close by, a hand or a move of what it hangs on wakes it. What is behind the camera is not worked out, and beyond 60 m only the graphics chip lets it ripple.
+- With a view, only the three nearest cloths move with all their points (`full`). The others, and any beyond 18 m (`near`), move about a third of them with half the passes. The points between lie on a smooth curve, and what holds the cloth stays where it is. At most 24 move at the same time (`most`). Nets with fewer than 16 columns or rows keep all of them that way.
 - What is put somewhere else at once, such as a truck back at its start, takes its cloth along at the pace it had.
 - All cloths are one draw. The points go to the graphics chip as a small table. After a lost device a new renderer draws the same picture, because everything is kept on the page.
 
@@ -121,7 +123,8 @@ Measured on the page, on a desktop with a Quadro P1000.
 | --- | --- |
 | Processor, 6 cloths of 12 × 8 points, all awake | 0.32 ms a frame |
 | The same in the page's first view, 3 of them in sight | 0.22 ms a frame |
-| Processor, 20 cloths of 24 × 16 points, 19 awake | 3.0 ms a frame |
+| Processor, 20 cloths of 24 × 16 points, 19 awake | 1.4 ms a frame, and 0.27 ms to hand them to the graphics chip |
+| The same with all points for all of them (`full: 20`, `near: 500`) | 3.0 ms a frame, and 0.15 ms |
 | Draws | 1, and 1 more in the shadow map |
 
 A net of 24 × 16 is four times as many points as 12 × 8, and costs about three times as much for each cloth. Use it where somebody stands beside it.

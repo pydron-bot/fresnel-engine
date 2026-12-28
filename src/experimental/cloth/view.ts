@@ -32,7 +32,7 @@ export interface ClothViewOptions {
   pieces?: number;
   /** Further away than this it isn't simulated, m (default 60). */
   distance?: number;
-  /** Up to here with all its passes, further off with half of them, m (default 18). */
+  /** Up to here with all its points and passes, further off with about a third of the one and half of the other, m (default 18). */
   near?: number;
   /** One picture for all of them, for flags that carry one. */
   picture?: THREE.Texture;
@@ -79,7 +79,7 @@ export class ClothView {
   private readonly data: Float32Array;
   private readonly table: THREE.DataTexture;
   private readonly row: number;
-  private readonly looks = new Map<number, { made: number; look: ClothLook; numbers: number[]; ripple: number }>();
+  private readonly looks = new Map<number, { made: number; look: ClothLook; numbers: number[]; ripple: number; at: number; free: Float64Array | null }>();
   private rows = 0;
   private seen = -1;
   private alpha = -1;
@@ -171,7 +171,7 @@ export class ClothView {
       // A little more than is seen: a shadow may still fall into the picture.
       this.ball.radius = r + 2;
       const far = this.ball.center.distanceTo(this.eye) - r;
-      return far > this.distance || !this.planes.intersectsSphere(this.ball) ? 0 : far > this.near ? 1 : 2;
+      return far > this.distance || !this.planes.intersectsSphere(this.ball) ? 0 : far > this.near ? this.near / far : 2 - Math.max(0, far) / this.near;
     };
   }
 
@@ -180,7 +180,7 @@ export class ClothView {
     const info = this.sim.info(id), base = LOOKS[info.kind], colours = (look.colours ?? base.colours).map((c) => new THREE.Color(c)), pattern = look.pattern ?? (look.colours && !look.count ? 'plain' : base.pattern), of = (i: number): THREE.Color => colours[i % colours.length];
     if (!colours.length) throw new Error('ClothView: a cloth needs a colour');
     const cut = pattern === 'picture' ? (look.picture ?? [0, 0, 1, 1]) : [0, 0, -Math.min(3, colours.length), id * 3.7];
-    this.looks.set(id, { made: info.made, look, ripple: 0, numbers: [...of(0).toArray(), PATTERNS.indexOf(pattern), ...of(1).toArray(), look.count ?? base.count, ...of(2).toArray(), look.thin ?? base.thin, ...cut] });
+    this.looks.set(id, { made: info.made, look, ripple: 0, at: -1, free: null, numbers: [...of(0).toArray(), PATTERNS.indexOf(pattern), ...of(1).toArray(), look.count ?? base.count, ...of(2).toArray(), look.thin ?? base.thin, ...cut] });
     this.seen = -1;
   }
 
@@ -211,6 +211,9 @@ export class ClothView {
       data[o + 19] = size[1];
       sim.drawn(id, data, o + HEAD * 4, 4);
       const free = sim.free(id);
+      if (own.at === o && own.free === free) continue;
+      own.at = o;
+      own.free = free;
       for (let k = 0; k < n; k++) data[o + (HEAD + k) * 4 + 3] = free[k];
     }
     if (row !== this.rows) wrote = true;

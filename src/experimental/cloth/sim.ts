@@ -44,6 +44,10 @@ export interface ClothSimOptions {
   rows?: number;
   /** Passes in each step of 1/60 s (default 4). More is stiffer, and dearer. */
   passes?: number;
+  /** So many of those that move, the nearest, have all their points; the others about a third of them (default 3). */
+  full?: number;
+  /** So many move at the same time, the nearest; the others stay as they are (default 24). */
+  most?: number;
   /** Height of the ground, m. Left out, there is none. */
   ground?: (x: number, z: number) => number;
   /** The wind at a place, m/s, asked once an update for each cloth. Left out, it is the same everywhere: `setWind`. */
@@ -82,6 +86,32 @@ const EDDY = ((): Float64Array => {
 /** One eddy for each 1 of `x`. */
 const eddy = (x: number): number => { const y = x * 4, f = Math.floor(y), i = f & 255; return EDDY[i] + (EDDY[i + 1] - EDDY[i]) * (y - f); };
 
+/** The points that move, and what holds them together. */
+interface Net {
+  readonly nx: number;
+  readonly ny: number;
+  /** Which columns and rows of all the points these are. */
+  readonly cols: readonly number[];
+  readonly lines: readonly number[];
+  /** Its own points that are held, and where, in the frame. */
+  pins: Int32Array;
+  pinAt: Float64Array;
+  /** Rest lengths: to the right, down, and both ways across a square. */
+  readonly right: Float64Array;
+  readonly down: Float64Array;
+  readonly slant: Float64Array;
+  readonly slope: Float64Array;
+  /** The pin nearest to each point, and how far the cloth lets it go from there. */
+  readonly knot: Int32Array;
+  reach: Float64Array;
+  /** Its longest piece, m. */
+  piece: number;
+  /** For all the points between these: which four they lie among and how much of each, across and down. */
+  readonly across: Spread | null;
+  readonly along: Spread | null;
+}
+interface Spread { readonly from: Int32Array; readonly part: Float64Array }
+
 interface Cloth {
   readonly slot: number;
   readonly made: number;
@@ -91,19 +121,12 @@ interface Cloth {
   readonly open: number;
   readonly on: ClothFrame | null;
   readonly size: readonly [number, number];
-  /** Its own points that are held, and where, in the frame. */
-  pins: Int32Array;
-  pinAt: Float64Array;
-  /** Rest lengths: to the right, down, both ways across a square, and over one to the right and down. */
-  readonly right: Float64Array;
-  readonly down: Float64Array;
-  readonly slant: Float64Array;
-  readonly slope: Float64Array;
-  /** The pin nearest to each point, and how far the cloth lets it go from there. */
-  readonly knot: Int32Array;
-  readonly reach: Float64Array;
-  /** Its longest piece, m. */
-  piece: number;
+  /** All its points, the few it has far off, and which of the two moves now. */
+  readonly fine: Net;
+  readonly loose: Net | null;
+  net: Net;
+  /** How closely it is looked at, by `seen`. */
+  care: number;
   awake: boolean;
   still: number;
   /** Not simulated, for nobody sees it. */
@@ -130,7 +153,7 @@ interface Body {
   reach: number;
 }
 
-export interface ClothSave { readonly version: 1; readonly left: number; readonly clock: number; readonly wind: readonly [number, number, number]; readonly cloths: readonly { slot: number; awake: boolean; still: number; felt: number[]; numbers: number[] }[] }
+export interface ClothSave { readonly version: 1; readonly left: number; readonly clock: number; readonly wind: readonly [number, number, number]; readonly cloths: readonly { slot: number; awake: boolean; still: number; felt: number[]; numbers: number[]; /** With few points: the first of `numbers` are theirs. */ few?: boolean }[] }
 export interface ClothHit { readonly id: number; /** Which of its points is nearest. */ readonly point: number; /** m along the ray. */ readonly far: number }
 
 const real = (what: string, ...v: number[]): void => { if (!v.every(Number.isFinite)) throw new RangeError(`ClothSim: ${what} is no number`); };
@@ -140,7 +163,12 @@ export class ClothSim {
   readonly columns: number;
   readonly rows: number;
   readonly passes: number;
-  /** x, y, z of every point of every slot, row by row: after the last step, and one step before. */
+  readonly full: number;
+  readonly most: number;
+  /**
+   * x, y, z of every point of every slot, row by row: after the last step, and one step before. One that moves with few
+   * points has those first in its slot: {@link drawn} gives all of them, always.
+   */
   readonly now: Float64Array;
   readonly before: Float64Array;
   /** How far between the two the picture is, 0 to 1. */
@@ -149,10 +177,11 @@ export class ClothSim {
   changes = 0;
   ground: ((x: number, z: number) => number) | null;
   /**
-   * Asked for each cloth's middle and radius: 0 leaves it as it is, for nobody sees it, 1 moves it with half the passes,
-   * 2 with all. Null: all, always. A `ClothView` sets it.
+   * Asked for each cloth's middle and radius how closely it is looked at, 0 to 2: 0 leaves it as it is, for nobody sees
+   * it; up to 1 moves few of its points, with half the passes; above that all of both, as long as fewer than `full` are
+   * looked at more closely. Null: all points of all of them, always. A `ClothView` sets it.
    */
-  seen: ((x: number, y: number, z: number, radius: number) => 0 | 1 | 2) | null = null;
+  seen: ((x: number, y: number, z: number, radius: number) => number) | null = null;
   private readonly wind: ClothSimOptions['wind'];
   private readonly speed: Float64Array;
   private readonly old: Float64Array;
@@ -167,6 +196,9 @@ export class ClothSim {
   private readonly cloths: (Cloth | null)[];
   private readonly bodies = new Map<number, Body>();
   private near: Body[] = [];
+  private readonly rank: Cloth[] = [];
+  private readonly some: Float64Array;
+  private readonly half: Float64Array;
   private left = 0;
   private made = 0;
   private clock = 0;
@@ -181,6 +213,9 @@ export class ClothSim {
     this.columns = options.columns ?? 12;
     this.rows = options.rows ?? 8;
     this.passes = options.passes ?? 4;
+    this.full = options.full ?? 3;
+    this.most = options.most ?? 24;
+    if (!(this.full >= 0 && this.most >= 0)) throw new RangeError('ClothSim: `full` and `most` are numbers of cloths');
     if (this.columns < 3 || this.rows < 3) throw new Error('ClothSim: a cloth needs 3 points or more each way');
     this.ground = options.ground ?? null;
     this.wind = options.wind;
@@ -191,6 +226,8 @@ export class ClothSim {
     this.old = new Float64Array(n * 3);
     this.push = new Float64Array(n * 3);
     this.close = new Uint8Array(n);
+    this.some = new Float64Array(n * 3);
+    this.half = new Float64Array(n * 3);
     [this.frame, this.was, this.goal, this.aim, this.past] = Array.from({ length: 5 }, () => new Float64Array(this.capacity * 7));
     this.cloths = Array.from({ length: this.capacity }, () => null);
   }
@@ -212,24 +249,19 @@ export class ClothSim {
       if (lists.some((p) => (typeof p === 'function' ? p(u, v) : p === 'top' ? T : p === 'bottom' ? B : p === 'left' ? L : p === 'right' ? R : p === 'edges' ? L || R || T || B : (L || R) && (T || B)))) pins.push(k);
     }
     real('a place', ...flat, ...at);
-    const way = (a: number, b: number): number => Math.sqrt((flat[a * 2] - flat[b * 2]) ** 2 + (flat[a * 2 + 1] - flat[b * 2 + 1]) ** 2), edge = (di: number, dj: number, si = 0): Float64Array => Float64Array.from({ length: n }, (_, k) => { const i = (k % nx) + si, j = Math.floor(k / nx); return i < nx && i + di < nx && i + di >= 0 && j + dj < ny ? way(k + si, k + si + di + dj * nx) : 0; });
+    const every = (many: number): number[] => Array.from({ length: many }, (_, i) => i), fine = net(every(nx), every(ny), nx, flat, at, pins), cols = fewer(nx, (i) => pins.filter((k) => k % nx === i).map((k) => Math.floor(k / nx)).join()), lines = fewer(ny, (j) => pins.filter((k) => Math.floor(k / nx) === j).map((k) => k % nx).join());
     const c: Cloth = {
-      slot, made: this.made++, kind, weight, stiff, open, on: spec.on ?? null, size: [Math.max(...flat.filter((_, i) => i % 2 === 0)) - Math.min(...flat.filter((_, i) => i % 2 === 0)), Math.max(...flat.filter((_, i) => i % 2 === 1)) - Math.min(...flat.filter((_, i) => i % 2 === 1))], pins: Int32Array.from(pins), pinAt: Float64Array.from(pins.flatMap((k) => [at[k * 3], at[k * 3 + 1], at[k * 3 + 2]])),
-      right: edge(1, 0), down: edge(0, 1), slant: edge(1, 1), slope: edge(-1, 1, 1), knot: new Int32Array(n).fill(-1), reach: new Float64Array(n), piece: 0,
+      slot, made: this.made++, kind, weight, stiff, open, on: spec.on ?? null, size: [Math.max(...flat.filter((_, i) => i % 2 === 0)) - Math.min(...flat.filter((_, i) => i % 2 === 0)), Math.max(...flat.filter((_, i) => i % 2 === 1)) - Math.min(...flat.filter((_, i) => i % 2 === 1))],
+      fine, loose: cols.length * lines.length <= n * 0.6 ? net(cols, lines, nx, flat, at, pins) : null, net: fine, care: 2,
       awake: true, still: 0, away: false, fresh: true, pace: new Float64Array(3), round: new Float64Array(4), held: -1, hand: new Float64Array(3), felt: new Float64Array(3),
     };
-    for (let k = 0; k < n; k++) {
-      c.piece = Math.max(c.piece, c.right[k], c.down[k]);
-      let best = Infinity;
-      for (const p of pins) { const d = way(k, p); if (d < best) { best = d; c.knot[k] = p; c.reach[k] = d * 1.004 + 1e-6; } }
-    }
     this.cloths[slot] = c;
     this.read(c);
     for (const f of [this.frame, this.was, this.aim, this.past]) f.set(this.goal.subarray(slot * 7, slot * 7 + 7), slot * 7);
     const o = slot * n * 3;
     for (let k = 0; k < n; k++) this.out(this.goal, slot * 7, at, k * 3, this.now, o + k * 3);
     // Hung up quite flat it would stand like a board: a breath out of true, and it falls into folds.
-    for (let k = 0; k < n; k++) if (c.knot[k] !== k) for (let r = 0; r < 3; r++) this.now[o + k * 3 + r] += 0.004 * eddy(k * 0.37 + r * 21.3 + slot);
+    for (let k = 0; k < n; k++) if (fine.knot[k] !== k) for (let r = 0; r < 3; r++) this.now[o + k * 3 + r] += 0.004 * eddy(k * 0.37 + r * 21.3 + slot);
     this.before.set(this.now.subarray(o, o + n * 3), o);
     this.speed.fill(0, o, o + n * 3);
     this.measure(c);
@@ -262,9 +294,9 @@ export class ClothSim {
     return this.get(id).size;
   }
 
-  /** How far each point is from its pin, m: 0 where it is held. */
+  /** How far each point is from its pin, m: 0 where it is held. Another array once a pin is let go of. */
   free(id: number): Float64Array {
-    return this.get(id).reach;
+    return this.get(id).fine.reach;
   }
 
   /** Is there wind enough about it to wave? */
@@ -298,13 +330,18 @@ export class ClothSim {
 
   /** Let go of what holds it: a pin torn out, a sheet taken off the line. `where` as for `pins`; left out, all of them. */
   loose(id: number, where?: (across: number, down: number) => boolean): void {
-    const c = this.get(id), nx = this.columns, ny = this.rows, stay = Array.from(c.pins.keys()).filter((i) => where && !where((c.pins[i] % nx) / (nx - 1), Math.floor(c.pins[i] / nx) / (ny - 1)));
-    if (stay.length === c.pins.length) return;
-    c.pinAt = Float64Array.from(stay.flatMap((i) => Array.from(c.pinAt.subarray(i * 3, i * 3 + 3))));
-    c.pins = Int32Array.from(stay, (i) => c.pins[i]);
-    // Points whose pin is gone are kept by what is sewn to them alone.
-    const left = new Set(c.pins);
-    for (let k = 0; k < c.knot.length; k++) if (!left.has(c.knot[k])) { c.knot[k] = -1; c.reach[k] = Math.max(c.reach[k], c.piece); }
+    const c = this.get(id);
+    for (const m of [c.fine, c.loose]) {
+      if (!m) continue;
+      const stay = Array.from(m.pins.keys()).filter((i) => where && !where(m.cols[m.pins[i] % m.nx] / (this.columns - 1), m.lines[Math.floor(m.pins[i] / m.nx)] / (this.rows - 1)));
+      if (stay.length === m.pins.length) continue;
+      m.pinAt = Float64Array.from(stay.flatMap((i) => Array.from(m.pinAt.subarray(i * 3, i * 3 + 3))));
+      m.pins = Int32Array.from(stay, (i) => m.pins[i]);
+      // Points whose pin is gone are kept by what is sewn to them alone.
+      const left = new Set(m.pins);
+      m.reach = m.reach.slice();
+      for (let k = 0; k < m.knot.length; k++) if (!left.has(m.knot[k])) { m.knot[k] = -1; m.reach[k] = Math.max(m.reach[k], m.piece); }
+    }
     this.stir(c);
   }
 
@@ -314,13 +351,13 @@ export class ClothSim {
     let found: ClothHit | null = null, best = Infinity;
     for (const c of this.cloths) {
       if (!c || c.away) continue;
-      const wide = c.piece * 0.75;
-      for (let k = 0, o = c.slot * n * 3; k < n; k++, o += 3) {
+      const m = c.net, wide = m.piece * 0.75;
+      for (let k = 0, o = c.slot * n * 3; k < m.nx * m.ny; k++, o += 3) {
         const dx = p[o] - from.x, dy = p[o + 1] - from.y, dz = p[o + 2] - from.z, far = dx * way.x + dy * way.y + dz * way.z;
         if (far <= 0 || far > (found ? Math.min(most, found.far + wide) : most)) continue;
         const off = dx * dx + dy * dy + dz * dz - far * far;
         // Of the points close to the ray the closest, unless another cloth is well before it.
-        if (off < wide * wide && (!found || far < found.far - wide || off < best)) { found = { id: c.slot, point: k, far }; best = off; }
+        if (off < wide * wide && (!found || far < found.far - wide || off < best)) { found = { id: c.slot, point: m.lines[Math.floor(k / m.nx)] * this.columns + m.cols[k % m.nx], far }; best = off; }
       }
     }
     return found;
@@ -331,6 +368,7 @@ export class ClothSim {
     real('the hand', x, y, z);
     const c = this.get(id);
     if (!Number.isInteger(point) || point < 0 || point >= this.columns * this.rows) throw new RangeError('ClothSim: no such point');
+    this.take(c, c.fine);
     c.held = point;
     c.hand[0] = x;
     c.hand[1] = y;
@@ -354,6 +392,12 @@ export class ClothSim {
   asleep(id: number): boolean {
     const c = this.get(id);
     return c.away || !c.awake;
+  }
+
+  /** How many of its points move now: all, about a third, or none. */
+  moving(id: number): number {
+    const c = this.get(id);
+    return c.away || !c.awake ? 0 : c.net.nx * c.net.ny;
   }
 
   get awake(): number {
@@ -437,7 +481,7 @@ export class ClothSim {
   }
 
   private measure(c: Cloth): void {
-    const n = this.columns * this.rows * 3, o = c.slot * n, p = this.now, f = this.frame, g = c.slot * 7;
+    const n = c.net.nx * c.net.ny * 3, o = c.slot * this.columns * this.rows * 3, p = this.now, f = this.frame, g = c.slot * 7;
     let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;
     for (let k = o; k < o + n; k += 3) {
       const x = p[k], y = p[k + 1], z = p[k + 2];
@@ -496,8 +540,16 @@ export class ClothSim {
         c.away = true;
       } else if (dt > 0) for (let r = 0; r < 3; r++) c.pace[r] = (g[o + r] - this.was[o + r]) / dt;
       if (c.away && way > 0) this.changes++;
-      const care = this.seen && c.held < 0 ? this.seen(x, y, z, r) : 2;
-      if (!care) { c.away = true; continue; }
+      c.care = this.seen ? (c.held < 0 ? this.seen(x, y, z, r) : 3) : 2;
+      real('how closely it is looked at', c.care);
+    }
+    this.share();
+    for (const c of this.cloths) {
+      if (!c) continue;
+      const o = c.slot * 7, { care } = c;
+      if (!(care > 0)) { c.away = true; continue; }
+      this.out(g, o, c.round, 0, spot, 0);
+      const x = spot[0], y = spot[1], z = spot[2], r = c.round[3];
       if (c.away || c.fresh) this.back(c);
       c.fresh = false;
       // The air here.
@@ -510,6 +562,11 @@ export class ClothSim {
       for (const b of this.bodies.values()) {
         const dx = (b.a1[0] + b.a1[3]) / 2 - x, dy = (b.a1[1] + b.a1[4]) / 2 - y, dz = (b.a1[2] + b.a1[5]) / 2 - z, fast = Math.abs(b.move[0]) + Math.abs(b.move[1]) + Math.abs(b.move[2]), d = r + b.reach * (fast > 0.3 ? 2.2 : 1) + 0.4;
         if (dx * dx + dy * dy + dz * dz > d * d) continue;
+        // A tall post reaches far up and down, not to the side.
+        if (b.spec.kind === 'post' && fast <= 0.02) {
+          const ax = b.a1[3] - b.a1[0], ay = b.a1[4] - b.a1[1], az = b.a1[5] - b.a1[2], px = x - b.a1[0], py = y - b.a1[1], pz = z - b.a1[2], l = ax * ax + ay * ay + az * az, t = l > 0 ? Math.min(1, Math.max(0, (px * ax + py * ay + pz * az) / l)) : 0, e = r + b.spec.radius + 0.4;
+          if ((px - ax * t) ** 2 + (py - ay * t) ** 2 + (pz - az * t) ** 2 > e * e) continue;
+        }
         this.near.push(b);
         if (fast > 0.02 && b.spec.on !== c.on) this.stir(c);
       }
@@ -521,7 +578,7 @@ export class ClothSim {
       }
       any = true;
       // In still air with all passes, also far off: with half of them it trembles and never goes to sleep.
-      const calm = (c.felt[0] - c.pace[0]) ** 2 + (c.felt[1] - c.pace[1]) ** 2 + (c.felt[2] - c.pace[2]) ** 2 < CALM * CALM, passes = care === 2 || calm ? this.passes : Math.max(2, this.passes >> 1);
+      const calm = (c.felt[0] - c.pace[0]) ** 2 + (c.felt[1] - c.pace[1]) ** 2 + (c.felt[2] - c.pace[2]) ** 2 < CALM * CALM, passes = (care > 1 && c.net === c.fine) || calm ? this.passes : Math.max(2, this.passes >> 1);
       for (let s = 1; s <= steps; s++) {
         const t = dt > 0 ? Math.min(1, Math.max(0, (((s * all) / steps) * CLOTH_STEP - late) / dt)) : 1;
         this.between(this.was, g, o, t, this.aim);
@@ -531,7 +588,7 @@ export class ClothSim {
       }
       if (c.still >= REST && c.held < 0) {
         c.awake = false;
-        const n = this.columns * this.rows * 3, a = c.slot * n;
+        const n = c.net.nx * c.net.ny * 3, a = c.slot * this.columns * this.rows * 3;
         this.speed.fill(0, a, a + n);
         this.before.set(this.now.subarray(a, a + n), a);
         this.past.set(f.subarray(o, o + 7), o);
@@ -542,9 +599,63 @@ export class ClothSim {
     if (any) this.changes++;
   }
 
+  /** Who moves, and with how many points: the ones looked at most closely first. What sleeps costs nothing and isn't counted. */
+  private share(): void {
+    const list = this.rank;
+    list.length = 0;
+    for (const c of this.cloths) if (c && c.care > 0 && (c.awake || c.away || (c.net !== c.fine && c.care > 1))) list.push(c);
+    if (!this.seen) { for (const c of list) this.take(c, c.fine); return; }
+    // Who has it keeps it, unless another is clearly nearer: or two would change places in every frame.
+    const worth = (c: Cloth): number => c.care + (c.net === c.fine ? KEEP : 0) + (c.away ? 0 : KEEP);
+    list.sort((a, b) => worth(b) - worth(a) || a.slot - b.slot);
+    let full = 0;
+    list.forEach((c, i) => {
+      if (i >= this.most && c.held < 0) { c.care = 0; return; }
+      const all = !c.loose || c.held >= 0 || (full < this.full && c.care > (c.net === c.fine && !c.away ? 1 - KEEP : 1));
+      if (all) full++;
+      this.take(c, all ? c.fine : c.loose!);
+    });
+  }
+
+  /** From many points to few, or back: those between lie on a smooth curve through the few. */
+  private take(c: Cloth, to: Net): void {
+    const from = c.net;
+    if (from === to) return;
+    const nx = this.columns, n = nx * this.rows * 3, o = c.slot * n;
+    for (const a of [this.now, this.before, this.speed]) {
+      if (to === c.fine) { this.some.set(a.subarray(o, o + from.nx * from.ny * 3)); this.spread(from, this.some, a, o, 3); }
+      // Forwards, and each comes from further on than it goes to.
+      else for (let j = 0, k = o; j < to.ny; j++) for (let i = 0; i < to.nx; i++) for (let r = 0; r < 3; r++) a[k++] = a[o + (to.lines[j] * nx + to.cols[i]) * 3 + r];
+    }
+    c.net = to;
+    this.pin(c);
+    this.changes++;
+  }
+
+  /** All the points from the few of `m`. */
+  private spread(m: Net, few: Float64Array, out: Float32Array | Float64Array, o: number, stride: number): void {
+    const { half } = this, nx = this.columns, { from: ia, part: pa } = m.across!, { from: jb, part: pb } = m.along!, wide = nx * 3;
+    for (let i = 0; i < nx; i++) {
+      const w = i * 4, a = ia[w] * 3, b = ia[w + 1] * 3, c = ia[w + 2] * 3, d = ia[w + 3] * 3, A = pa[w], B = pa[w + 1], C = pa[w + 2], D = pa[w + 3];
+      for (let j = 0, k = i * 3, f = 0; j < m.ny; j++, k += wide, f += m.nx * 3) {
+        half[k] = few[f + a] * A + few[f + b] * B + few[f + c] * C + few[f + d] * D;
+        half[k + 1] = few[f + a + 1] * A + few[f + b + 1] * B + few[f + c + 1] * C + few[f + d + 1] * D;
+        half[k + 2] = few[f + a + 2] * A + few[f + b + 2] * B + few[f + c + 2] * C + few[f + d + 2] * D;
+      }
+    }
+    for (let j = 0, t = o; j < this.rows; j++) {
+      const w = j * 4, a = jb[w] * wide, b = jb[w + 1] * wide, c = jb[w + 2] * wide, d = jb[w + 3] * wide, A = pb[w], B = pb[w + 1], C = pb[w + 2], D = pb[w + 3];
+      for (let k = 0; k < wide; k += 3, t += stride) {
+        out[t] = half[a + k] * A + half[b + k] * B + half[c + k] * C + half[d + k] * D;
+        out[t + 1] = half[a + k + 1] * A + half[b + k + 1] * B + half[c + k + 1] * C + half[d + k + 1] * D;
+        out[t + 2] = half[a + k + 2] * A + half[b + k + 2] * B + half[c + k + 2] * C + half[d + k + 2] * D;
+      }
+    }
+  }
+
   /** Just hung up, or somebody looks again: it goes on as it was, at the place and the pace of what it is fastened to. */
   private back(c: Cloth): void {
-    const n = this.columns * this.rows * 3, a = c.slot * n, o = c.slot * 7;
+    const n = c.net.nx * c.net.ny * 3, a = c.slot * this.columns * this.rows * 3, o = c.slot * 7;
     c.away = false;
     this.changes++;
     if (!c.on) return;
@@ -559,11 +670,11 @@ export class ClothSim {
   }
 
   private step(c: Cloth, passes: number, calm: boolean, clock: number, from: number, share: number): void {
-    const { columns: nx, rows: ny, now: p, speed: v, old: q, push } = this, n = nx * ny, o = c.slot * n * 3, f = this.frame, fo = c.slot * 7, h = CLOTH_STEP / passes;
+    const { now: p, speed: v, old: q, push } = this, { nx, ny, right, down, slant, slope, knot, reach, pins, pinAt } = c.net, n = nx * ny, o = c.slot * this.columns * this.rows * 3, f = this.frame, fo = c.slot * 7, h = CLOTH_STEP / passes;
     this.before.set(p.subarray(o, o + n * 3), o);
     for (let k = fo; k < fo + 7; k++) this.past[k] = f[k];
     this.blow(c, clock);
-    const { right, down, slant, slope, knot, reach, pins, pinAt } = c, fold = c.stiff, skew = 0.12 + 0.5 * c.stiff;
+    const fold = c.stiff, skew = 0.12 + 0.5 * c.stiff;
     // So fast that nothing thin is jumped over in one go.
     const most = this.near.length ? 0.05 / h : 60;
     // In still air folds rub on each other until it hangs: slower than 0.1 m/s it is held back at once.
@@ -583,6 +694,7 @@ export class ClothSim {
       // The pins are where they are held.
       this.between(this.past, this.aim, fo, (s + 1) / passes, f);
       for (let i = 0; i < pins.length; i++) this.out(f, fo, pinAt, i * 3, p, o + pins[i] * 3);
+      // By a hand: then it has all its points.
       if (c.held >= 0) {
         const a = o + c.held * 3, k = 0.3;
         for (let r = 0; r < 3; r++) p[a + r] += (c.hand[r] - p[a + r]) * k;
@@ -634,7 +746,7 @@ export class ClothSim {
 
   /** What the air does to each point in this step, m/s². It presses on what stands across it and slides along the rest. */
   private blow(c: Cloth, clock: number): void {
-    const { columns: nx, rows: ny, now: p, speed: v, push } = this, o = c.slot * nx * ny * 3, wx = c.felt[0], wy = c.felt[1], wz = c.felt[2], calm = Math.sqrt(wx * wx + wy * wy + wz * wz), lively = calm > CALM ? calm : 0;
+    const { now: p, speed: v, push } = this, { nx, ny } = c.net, o = c.slot * this.columns * this.rows * 3, wx = c.felt[0], wy = c.felt[1], wz = c.felt[2], calm = Math.sqrt(wx * wx + wy * wy + wz * wz), lively = calm > CALM ? calm : 0;
     // Eddies come down the wind, one about as long as the cloth, and a gust now and then.
     const t = clock * CLOTH_STEP, long = 1 / (0.5 + c.round[3] * 0.9), dx = calm > 0 ? wx / calm : 1, dz = calm > 0 ? wz / calm : 0, turn = c.slot * 7.31, swell = lively ? 1 + 0.3 * eddy(t * 0.4 + turn) + 0.12 * eddy(t * 1.3 + turn) : 1, ride = t * lively * 0.7 * long;
     for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
@@ -666,12 +778,12 @@ export class ClothSim {
 
   /** Out of posts and boxes. `t`: how far through the update. */
   private touch(c: Cloth, t: number, h: number): void {
-    const { columns: nx, rows: ny, now: p, close } = this, n = nx * ny, o = c.slot * n * 3;
+    const { now: p, close } = this, { nx, ny, piece } = c.net, n = nx * ny, o = c.slot * this.columns * this.rows * 3;
     for (const b of this.near) {
       const { spec, a0, a1 } = b, ax = a0[0] + (a1[0] - a0[0]) * t, ay = a0[1] + (a1[1] - a0[1]) * t, az = a0[2] + (a1[2] - a0[2]) * t;
       if (spec.kind === 'post') {
         // The net is wider than a post: its threads are kept out, not only its knots.
-        const bx = a0[3] + (a1[3] - a0[3]) * t - ax, by = a0[4] + (a1[4] - a0[4]) * t - ay, bz = a0[5] + (a1[5] - a0[5]) * t - az, bb = bx * bx + by * by + bz * bz, r = spec.radius + SKIN, near = r + c.piece * 0.6;
+        const bx = a0[3] + (a1[3] - a0[3]) * t - ax, by = a0[4] + (a1[4] - a0[4]) * t - ay, bz = a0[5] + (a1[5] - a0[5]) * t - az, bb = bx * bx + by * by + bz * bz, r = spec.radius + SKIN, near = r + piece * 0.6;
         let any = false;
         for (let k = 0; k < n; k++) {
           const a = o + k * 3, x = p[a] - ax, y = p[a + 1] - ay, z = p[a + 2] - az, s = bb > 0 ? Math.min(1, Math.max(0, (x * bx + y * by + z * bz) / bb)) : 0, dx = x - bx * s, dy = y - by * s, dz = z - bz * s;
@@ -692,11 +804,11 @@ export class ClothSim {
 
   /** Out of a box: each knot, the middle of each thread and of each square, so that no corner comes through between. */
   private lie(b: Body, c: Cloth, ax: number, ay: number, az: number, h: number): void {
-    const { columns: nx, rows: ny } = this, n = nx * ny, o = c.slot * n * 3, m = this.box, size = (b.spec as { size: readonly number[] }).size;
+    const { nx, ny, piece } = c.net, n = nx * ny, o = c.slot * this.columns * this.rows * 3, m = this.box, size = (b.spec as { size: readonly number[] }).size;
     m[0] = ax; m[1] = ay; m[2] = az;
     for (let k = 0; k < 4; k++) m[3 + k] = b.turn[k];
     for (let k = 0; k < 3; k++) { m[7 + k] = size[k] / 2; m[10 + k] = b.move[k] * h; }
-    m[13] = (b.reach + c.piece) ** 2;
+    m[13] = (b.reach + piece) ** 2;
     const down = nx * 3;
     for (let k = 0, a = o; k < n; k++, a += 3) {
       const right = k % nx < nx - 1, low = k + nx < n;
@@ -748,7 +860,8 @@ export class ClothSim {
 
   private pin(c: Cloth): void {
     const o = c.slot * this.columns * this.rows * 3;
-    for (let i = 0; i < c.pins.length; i++) this.out(this.frame, c.slot * 7, c.pinAt, i * 3, this.now, o + c.pins[i] * 3);
+    const { pins, pinAt } = c.net;
+    for (let i = 0; i < pins.length; i++) this.out(this.frame, c.slot * 7, pinAt, i * 3, this.now, o + pins[i] * 3);
   }
 
   /** One thread against a post: where the two are closest, the thread goes aside. */
@@ -766,18 +879,19 @@ export class ClothSim {
 
   /** Every point as it is drawn now, x, y, z, row by row, from `out[o]` on and `stride` numbers apart. */
   drawn(id: number, out: Float32Array | Float64Array, o = 0, stride = 3): void {
-    const c = this.get(id), n = this.columns * this.rows, k = id * n * 3, a = c.away || !c.awake ? 1 : this.alpha, { now, before } = this;
+    const c = this.get(id), few = c.net !== c.fine, n = c.net.nx * c.net.ny, k = id * this.columns * this.rows * 3, a = c.away || !c.awake ? 1 : this.alpha, { now, before } = this, to = few ? this.some : out, at = few ? 0 : o, wide = few ? 3 : stride;
     if (!c.on) {
-      for (let i = 0; i < n; i++) for (let r = 0; r < 3; r++) { const j = k + i * 3 + r; out[o + i * stride + r] = before[j] + (now[j] - before[j]) * a; }
-      return;
+      for (let i = 0; i < n; i++) for (let r = 0; r < 3; r++) { const j = k + i * 3 + r; to[at + i * wide + r] = before[j] + (now[j] - before[j]) * a; }
+    } else {
+      // The picture is up to a step behind, but what it is fastened to is drawn where it is: the cloth goes along.
+      this.between(this.past, this.frame, id * 7, c.away ? 1 : a, this.aim);
+      const m = this.carry(this.aim, this.goal, id * 7);
+      for (let i = 0; i < n; i++) {
+        const j = k + i * 3, x = before[j] + (now[j] - before[j]) * a, y = before[j + 1] + (now[j + 1] - before[j + 1]) * a, z = before[j + 2] + (now[j + 2] - before[j + 2]) * a;
+        for (let r = 0; r < 3; r++) to[at + i * wide + r] = m[r * 3] * x + m[r * 3 + 1] * y + m[r * 3 + 2] * z + m[9 + r];
+      }
     }
-    // The picture is up to a step behind, but what it is fastened to is drawn where it is: the cloth goes along.
-    this.between(this.past, this.frame, id * 7, c.away ? 1 : a, this.aim);
-    const m = this.carry(this.aim, this.goal, id * 7);
-    for (let i = 0; i < n; i++) {
-      const j = k + i * 3, x = before[j] + (now[j] - before[j]) * a, y = before[j + 1] + (now[j + 1] - before[j + 1]) * a, z = before[j + 2] + (now[j + 2] - before[j + 2]) * a;
-      for (let r = 0; r < 3; r++) out[o + i * stride + r] = m[r * 3] * x + m[r * 3 + 1] * y + m[r * 3 + 2] * z + m[9 + r];
-    }
+    if (few) this.spread(c.net, this.some, out, o, stride);
   }
 
   /** Everything needed to go on from here with the same cloths. Which pins were let go of is not in it. */
@@ -785,21 +899,21 @@ export class ClothSim {
     const n = this.columns * this.rows * 3;
     return {
       version: 1, left: this.left, clock: this.clock, wind: [this.breeze.x, this.breeze.y, this.breeze.z],
-      cloths: this.cloths.flatMap((c) => (c ? [{ slot: c.slot, awake: c.awake, still: c.still, felt: Array.from(c.felt), numbers: [this.now, this.before, this.speed].flatMap((a) => Array.from(a.subarray(c.slot * n, (c.slot + 1) * n))).concat([this.frame, this.past, this.goal].flatMap((a) => Array.from(a.subarray(c.slot * 7, c.slot * 7 + 7)))) }] : [])),
+      cloths: this.cloths.flatMap((c) => (c ? [{ ...(c.net !== c.fine && { few: true }), slot: c.slot, awake: c.awake, still: c.still, felt: Array.from(c.felt), numbers: [this.now, this.before, this.speed].flatMap((a) => Array.from(a.subarray(c.slot * n, (c.slot + 1) * n))).concat([this.frame, this.past, this.goal].flatMap((a) => Array.from(a.subarray(c.slot * 7, c.slot * 7 + 7)))) }] : [])),
     };
   }
 
   /** Back to a {@link save}. The same cloths must be there, added in the same order. */
   restore(save: ClothSave): void {
     const n = this.columns * this.rows * 3, there = this.cloths.flatMap((c) => (c ? [c.slot] : []));
-    if (save.version !== 1 || save.cloths.length !== there.length || save.cloths.some((c, i) => c.slot !== there[i] || c.numbers.length !== n * 3 + 21)) throw new Error('ClothSim: this save is of other cloths');
+    if (save.version !== 1 || save.cloths.length !== there.length || save.cloths.some((c, i) => c.slot !== there[i] || c.numbers.length !== n * 3 + 21 || (c.few && !this.cloths[c.slot]!.loose))) throw new Error('ClothSim: this save is of other cloths');
     this.left = save.left;
     this.clock = save.clock;
     this.alpha = save.left / CLOTH_STEP;
     [this.breeze.x, this.breeze.y, this.breeze.z] = save.wind;
     for (const s of save.cloths) {
       const c = this.cloths[s.slot]!;
-      Object.assign(c, { awake: s.awake, still: s.still, away: false, fresh: false, held: -1 });
+      Object.assign(c, { awake: s.awake, still: s.still, away: false, fresh: false, held: -1, net: s.few ? c.loose : c.fine });
       c.felt.set(s.felt);
       [this.now, this.before, this.speed].forEach((a, i) => a.set(s.numbers.slice(i * n, (i + 1) * n), s.slot * n));
       [this.frame, this.past, this.goal].forEach((a, i) => a.set(s.numbers.slice(n * 3 + i * 7, n * 3 + i * 7 + 7), s.slot * 7));
@@ -807,6 +921,43 @@ export class ClothSim {
     }
     this.changes++;
   }
+}
+
+/** Who already has its points or its steps counts for so much more. */
+const KEEP = 0.08;
+
+/** Every second of `many`, both ends, and each at which other points are held than at those beside it. */
+function fewer(many: number, held: (i: number) => string): number[] {
+  const all = Array.from({ length: many }, (_, i) => i), sets = all.map(held), out = [0];
+  for (let i = 1; i < many; i++) if (i === many - 1 || i - out[out.length - 1] === 2 || (sets[i] !== sets[i - 1] && sets[i] !== sets[i + 1])) out.push(i);
+  // With so few points as a phone has there is nothing to leave out.
+  return many < 16 ? all : out;
+}
+
+/** The net of some columns and rows: `nx` columns there are in all. */
+function net(cols: readonly number[], lines: readonly number[], nx: number, flat: Float64Array, at: Float64Array, held: readonly number[]): Net {
+  const mx = cols.length, my = lines.length, n = mx * my, whole = lines.flatMap((j) => cols.map((i) => j * nx + i)), pins = whole.flatMap((k, i) => (held.includes(k) ? [i] : []));
+  const way = (a: number, b: number): number => Math.sqrt((flat[whole[a] * 2] - flat[whole[b] * 2]) ** 2 + (flat[whole[a] * 2 + 1] - flat[whole[b] * 2 + 1]) ** 2), edge = (di: number, dj: number, si = 0): Float64Array => Float64Array.from({ length: n }, (_, k) => { const i = (k % mx) + si, j = Math.floor(k / mx); return i < mx && i + di < mx && i + di >= 0 && j + dj < my ? way(k + si, k + si + di + dj * mx) : 0; });
+  const all = nx * Math.round(flat.length / 2 / nx) === n;
+  const m: Net = { nx: mx, ny: my, cols, lines, pins: Int32Array.from(pins), pinAt: Float64Array.from(pins.flatMap((k) => [0, 1, 2].map((r) => at[whole[k] * 3 + r]))), right: edge(1, 0), down: edge(0, 1), slant: edge(1, 1), slope: edge(-1, 1, 1), knot: new Int32Array(n).fill(-1), reach: new Float64Array(n), piece: 0, across: all ? null : curves(cols), along: all ? null : curves(lines) };
+  for (let k = 0; k < n; k++) {
+    m.piece = Math.max(m.piece, m.right[k], m.down[k]);
+    let best = Infinity;
+    for (const p of pins) { const d = way(k, p); if (d < best) { best = d; m.knot[k] = p; m.reach[k] = d * 1.004 + 1e-6; } }
+  }
+  return m;
+}
+
+/** For each place from the first of `at` to its last: the four about it, and their parts in a smooth curve through them. */
+function curves(at: readonly number[]): Spread {
+  const last = at.length - 1, many = at[last] + 1, from = new Int32Array(many * 4), part = new Float64Array(many * 4);
+  for (let x = 0, i = 0; x < many; x++) {
+    while (i < last - 1 && x >= at[i + 1]) i++;
+    const w = x * 4, long = at[i + 1] - at[i], t = (x - at[i]) / long, l = Math.max(0, i - 1), r = Math.min(last, i + 2), a = ((t * t * t - 2 * t * t + t) * long) / (at[i + 1] - at[l]), b = ((t * t * t - t * t) * long) / (at[r] - at[i]), s = t * t * (3 - 2 * t);
+    from.set([l, i, i + 1, r], w);
+    part.set([-a, 1 - s - b, s + a, b], w);
+  }
+  return { from, part };
 }
 
 const ZERO = [0, 0, 0] as const, scratch = new Float64Array(7), spot = new Float64Array(3);
