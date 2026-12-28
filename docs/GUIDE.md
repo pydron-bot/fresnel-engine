@@ -1910,14 +1910,15 @@ speech, a mood and one of eight cuts of hair; `LivelyFace` and `FaceMotion` (`fr
 
 ### 6.9 A body measured from a real shape
 
-`BodyModel` (`fresnel-engine/experimental`) reads one file of 416 KB (135 KB gzipped), Meta's Momentum Human Rig made small, and gives a
+`BodyModel` (`fresnel-engine/characters`, experimental) reads one file of 416 KB (135 KB gzipped), Meta's Momentum Human Rig made small, and gives a
 body of any build. `MeasuredPerson` takes the build in a few numbers and hangs it on the 21 parts of DMS; `measureBody` works out what each
 part weighs from the shape, 0.1 to 0.2 s the first time, so make the people while the game loads.
 
 ```ts
 import bodyUrl from 'fresnel-engine/human.body?url'; // Vite; elsewhere copy the file and fetch it
-import { ArticulatedHumanoid, DmsSupervisor, LivelyFace, LivelyFaces } from 'fresnel-engine/characters';
-import { BodyModel, bodyMeasures, MEASURED_BODY_TUNE, MeasuredPerson, MeasuredSkin, measureBody } from 'fresnel-engine/experimental';
+import {
+  ArticulatedHumanoid, BodyModel, bodyMeasures, DmsSupervisor, LivelyFace, LivelyFaces, MEASURED_BODY_TUNE, MeasuredPerson, MeasuredSkin, measureBody,
+} from 'fresnel-engine/characters';
 
 const model = new BodyModel(await (await fetch(bodyUrl)).arrayBuffer()); // one for everybody
 const person = new MeasuredPerson(model, { height: 1.86, weight: 0.8, muscle: 1 }), shape = measureBody(person);

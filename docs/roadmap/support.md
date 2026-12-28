@@ -95,6 +95,7 @@ A failure leaves the approved picture, the new one and the difference side by si
 |---|---|---|
 | `fresnel-engine`, `/webgpu`, `/urban`, `/vehicles`, `/characters`, `/combat`, `/stylized` | Supported, but for the few early names marked experimental in the [export list](../../scripts/api/api.json) | Checked: `npm run test:package` installs the packed library, imports every name as a value and as a type under NodeNext and Bundler, then bundles all entry points and runs the bundle in Node. The packed `fresnel` command publishes a game there, and Pit Kit builds. |
 | `fresnel-engine/offline`, `/vite` | Supported. New in the 9.0 release candidates. Offline play and updates, and the Vite plugin for them (Node only). | Same check, and `npm run test:external` |
+| `fresnel-engine/human.body` | Experimental. A file, not code: the measured body for `BodyModel`, with its license beside it (Meta's Momentum Human Rig, Apache 2.0). | Same check. |
 | `fresnel-engine/experimental` | Experimental: worlds, projects, Director, replication, weather, relays. Changes without notice. | Same check. |
 
 A [unit test](../../tests/apiSurface.test.ts) fails when a supported export goes or changes kind without the [deprecation](compatibility.md#deprecating-an-export) it was promised. Changed parameters and members are not checked. Building a whole browser game outside this repository is [its own check](external-game.md).
