@@ -1,5 +1,13 @@
 # Studio work log
 
+## Job 64 · pictures from the built site · feat/studio-effects at b43e7553
+
+Both production browser passes completed on desktop and touch emulation (SwiftShader default and forced WebGL 2). Checked all the views. Typecheck, library, package check, Studio and site builds passed.
+
+- [Night portal](studio-effects/desktop-portal.png) · [Leaves by day](studio-effects/desktop-falling_leaves.png) · [Drone lettering in rain](studio-effects/phone-drone_word.png)
+- [Hit rule on phone](studio-effects/phone-trigger.png) · [Tap in Trail valley](studio-effects/phone-impact.png) · [Click on desktop](studio-effects/desktop-impact.png)
+- [Daylight waterfall for the graphics follow-up](studio-effects/desktop-waterfall_mist.png)
+
 ## Job 64 · ready to look at · feat/studio-effects at b43e7553
 
 Merged the assigned 487550d3 recipes into the reviewed together-3 base. All twelve now have size and color editing, behavior toggles, dice, Undo across starter changes, and Day, Night and Rain previews. [Try the Trail valley marker](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-effects/docs/roadmap/studio-effects.md). Select **When near** to follow player distance or **When hit** for a timed burst from tapping the visible object or walking into its collider. A held contact fires once. The placement keeps its own rule outside the v1 file. No projectile or vehicle hit events, story cues, standalone player or component support in this step.
