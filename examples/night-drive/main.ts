@@ -26,6 +26,7 @@ import { buildTrafficArchetype, VEHICLE_FLEET_SPECS } from './vehicles/trafficFl
 import { makeNightHighwayEnvironment, makeStudioEnvironment } from './vehicles/headstart/envAndTex';
 import { roadAds, signPainter } from './ads/index';
 import { NightDriving } from './driving/index';
+import { NightSound } from './sound/index';
 import { NightTraffic } from './traffic/index';
 
 const params = new URLSearchParams(location.search);
@@ -342,6 +343,14 @@ const driving = new NightDriving(service, {
 });
 (window as unknown as { __nightDriving: NightDriving }).__nightDriving = driving;
 driving.drives(car.root, car.wheels, currentVeh);
+// `sound/` (Job 27): tires, wind, engine, the others going by, rain, and the radio. Starts with the first key or touch.
+const sound = new NightSound(service, {
+  phone,
+  touch: params.get('touch') === '1' || (phone && matchMedia('(pointer: coarse)').matches),
+  on: params.get('sound') === '0' ? false : undefined,
+});
+driving.onEvent = (e) => sound.onEvent(e);
+(window as unknown as { __nightSound: NightSound }).__nightSound = sound;
 const travelLane = (way: 'wb' | 'eb'): number => (way === 'wb' ? 1.83 : -1.83);
 
 // Job 134: seamless highway <-> off-ramp/lot state + working fuel tank (`canDrive` / `refuel`).
@@ -430,7 +439,7 @@ let travelWay: 'wb' | 'eb' = params.get('dir') === 'eb' ? 'eb' : 'wb';
 const syncButtons = () => {
   camBtn.textContent = `View: ${viewMode === 'eye' ? 'Eye' : 'Chase'} (V)`;
   beamBtn.textContent = `Beam: ${highBeam ? 'High' : 'Low'} (H)`;
-  moonBtn.textContent = `Moon: ${fullMoon ? 'Full' : 'Dim'} (M)`;
+  moonBtn.textContent = `Moon: ${fullMoon ? 'Full' : 'Dim'} (N)`;
   rainBtn.textContent = `Rain: ${rainOn ? 'On' : 'Off'} (R)`;
   autoBtn.textContent = `Auto: ${autoDrive ? 'On' : 'Off'} (T)`;
   dirBtn.textContent = `Dir: ${travelWay === 'wb' ? 'WB' : 'EB'} (X)`;
@@ -463,7 +472,7 @@ addEventListener('keydown', (e) => {
   keys.add(e.code);
   if (e.code === 'KeyV') { viewMode = viewMode === 'eye' ? 'chase' : 'eye'; syncButtons(); }
   if (e.code === 'KeyH') { highBeam = !highBeam; syncButtons(); }
-  if (e.code === 'KeyM') { fullMoon = !fullMoon; syncButtons(); }
+  if (e.code === 'KeyN') { fullMoon = !fullMoon; syncButtons(); }
   if (e.code === 'KeyR') { rainOn = !rainOn; syncButtons(); }
   if (e.code === 'KeyX') { toggleDir(); }
   if (e.code === 'KeyT' && driveMode === 'highway') { autoDrive = !autoDrive; driving.setAuto(autoDrive); syncButtons(); }
@@ -802,6 +811,11 @@ function step(now: number): void {
 
   traffic.update(dt, driving.driver, nightState.wetness.value, driveMode === 'lot');
   traffic.draw(origin, player.s, camera);
+  sound.update(dt, now, {
+    driver: driving.driver, state: driving.state, origin, forward: vFwd, right: vRight,
+    traffic: traffic.vehicles, count: traffic.count, behind: viewMode === 'eye' ? 0 : currentVeh === 'semi' ? 20.5 : 8,
+    wet: nightState.wetness.value, lot: driveMode === 'lot', lamp: (blinkL || blinkR || hazard) && now % 720 < 360,
+  });
   trafficLights.update(dt, service, origin, player.s, car.root.quaternion, car.root.position, camera.position);
   rearGlow.position.set(0, 0, 0).addScaledVector(vFwd, -3.1).addScaledVector(vUp, 0.95);
   frontBounce.position.set(0, 0, 0).addScaledVector(vFwd, 4.1).addScaledVector(vUp, 0.65);
