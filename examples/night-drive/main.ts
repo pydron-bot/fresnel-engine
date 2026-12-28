@@ -8,14 +8,15 @@
  *     `?start=247|242|240|239`, `?speed=31.3` (default 70 mph; `44.7` = 100 mph), `?auto=1|0`.
  */
 import * as THREE from 'three/webgpu';
-import { clamp, dot, float, Fn, max, positionLocal, pow, normalize, vec3 } from 'three/tsl';
+import { clamp, dot, float, Fn, max, positionLocal, pow, normalize, uniform, vec3 } from 'three/tsl';
 import { CONTRACT_VERSION, type NightDriveTelemetry, type QualityTier, type RoadPlace } from './contract';
 import { loadI44Route } from './route/routeData';
 import manifest from './route/data/route.json';
 import binUrl from './route/data/route.bin.gz?url';
 import rawExits from './route/data/exits.json';
 import { makeRoadNightMaterial, MOON_TINT, nightState, TOWN_TINT } from './light/nightShader';
-import { DARK_SKY, uExposure } from './light/units';
+import { TrafficLights } from './light/trafficLights';
+import { adaptation, DARK_SKY, exposureFor, uExposure } from './light/units';
 import { WorldStream } from './world/worldStream';
 import { RoadsideInstancer } from './world/roadsideInstancer';
 import { HighwaySigns } from './signs/highwaySigns';
@@ -28,6 +29,7 @@ const phone = tierParam === 'phone' || tierParam === 'low';
 let viewMode: 'eye' | 'chase' = params.get('view') === 'chase' ? 'chase' : 'eye';
 let autoDrive = params.get('auto') !== '0';
 let highBeam = params.get('beam') === 'high';
+let rainOn = params.get('rain') === '1' || Number(params.get('rain') ?? 0) > 0.2;
 const cruiseSpeed = Number(params.get('speed') ?? 31.29); // 70 mph default
 
 const { route, service } = await loadI44Route({ binUrl, manifest, rawExits } as never);
@@ -95,6 +97,26 @@ scene.add(roadside.group);
 const highwaySigns = await HighwaySigns.create(service);
 scene.add(highwaySigns.group);
 
+const trafficLights = new TrafficLights(service, phone);
+scene.add(trafficLights.group);
+
+// Subtle falling rain streaks around the vehicle when rain is active (`R` key or `?rain=1`).
+const rainCount = phone ? 120 : 280;
+const rainSeeds = new Float32Array(rainCount * 3);
+for (let i = 0; i < rainCount; i++) {
+  rainSeeds[i * 3] = (Math.random() - 0.5) * 18;
+  rainSeeds[i * 3 + 1] = Math.random() * 7.5;
+  rainSeeds[i * 3 + 2] = 2 + Math.random() * 24;
+}
+const rainGeo = new THREE.BoxGeometry(0.006, 0.42, 0.006);
+const rainMat = new THREE.MeshBasicNodeMaterial({ transparent: true, opacity: 0.16, depthWrite: false });
+rainMat.colorNode = uniform(new THREE.Color(0.55, 0.62, 0.78)).mul(uExposure).mul(2.8) as never;
+const rainMesh = new THREE.InstancedMesh(rainGeo, rainMat, rainCount);
+rainMesh.frustumCulled = false;
+rainMesh.visible = rainOn;
+scene.add(rainMesh);
+const rainTmp = new THREE.Object3D();
+
 const car = createStandinSedan();
 scene.add(car.root);
 
@@ -121,15 +143,20 @@ startSel.onchange = () => {
 };
 const camBtn = document.getElementById('camBtn')!;
 const beamBtn = document.getElementById('beamBtn')!;
+const rainBtn = document.getElementById('rainBtn')!;
 const autoBtn = document.getElementById('autoBtn')!;
 const syncButtons = () => {
   camBtn.textContent = `View: ${viewMode === 'eye' ? 'Eye' : 'Chase'} (V)`;
   beamBtn.textContent = `Beam: ${highBeam ? 'High' : 'Low'} (H)`;
+  rainBtn.textContent = `Rain: ${rainOn ? 'On' : 'Off'} (R)`;
   autoBtn.textContent = `Auto: ${autoDrive ? 'On' : 'Off'} (A)`;
   nightState.highBeam.value = highBeam ? 1 : 0;
+  nightState.wetness.value = rainOn ? 0.92 : 0.0;
+  rainMesh.visible = rainOn;
 };
 camBtn.onclick = () => { viewMode = viewMode === 'eye' ? 'chase' : 'eye'; syncButtons(); };
 beamBtn.onclick = () => { highBeam = !highBeam; syncButtons(); };
+rainBtn.onclick = () => { rainOn = !rainOn; syncButtons(); };
 autoBtn.onclick = () => { autoDrive = !autoDrive; syncButtons(); };
 syncButtons();
 
@@ -137,6 +164,7 @@ addEventListener('keydown', (e) => {
   keys.add(e.code);
   if (e.code === 'KeyV') { viewMode = viewMode === 'eye' ? 'chase' : 'eye'; syncButtons(); }
   if (e.code === 'KeyH') { highBeam = !highBeam; syncButtons(); }
+  if (e.code === 'KeyR') { rainOn = !rainOn; syncButtons(); }
   if (e.code === 'KeyA' && !keys.has('ShiftLeft')) { autoDrive = !autoDrive; syncButtons(); }
 });
 addEventListener('keyup', (e) => keys.delete(e.code));
@@ -238,17 +266,17 @@ function step(now: number): void {
     lastClusterBeam = highBeam;
   }
 
-  // Update headlamps in floating-origin local space.
+  // Update headlamps, traffic light river, shadow boxes, passing cabin lamps, eye adaptation & rain!
   nightState.lampPos.value.copy(vFwd).multiplyScalar(2.15).addScaledVector(vUp, 0.68);
   nightState.lampFwd.value.copy(vFwd);
   nightState.lampRight.value.copy(vRight);
   const nearExit = service.exitsInRange(player.s - 1200, player.s + 2200)[0];
-  const townBoost = nearExit && (nearExit.hasGas || nearExit.hasLodging) ? 0.012 : 0.002;
+  const townBoost = nearExit && (nearExit.hasGas || nearExit.hasLodging) ? 0.016 : 0.0025;
   nightState.townGlow.value.set(townBoost * TOWN_TINT.x, townBoost * TOWN_TINT.y, townBoost * TOWN_TINT.z);
 
   // Camera placement
   if (viewMode === 'eye') {
-    vEye.copy(car.eyeLocal).applyQuaternion(car.root.quaternion);
+    vEye.copy(car.eyeLocal).applyQuaternion(car.root.quaternion).add(car.root.position);
     vLook.copy(vEye).addScaledVector(vFwd, 40).addScaledVector(vUp, -0.6);
   } else {
     vEye.set(0, 0, 0).addScaledVector(vFwd, -7.8).addScaledVector(vUp, 2.55);
@@ -257,6 +285,28 @@ function step(now: number): void {
   camera.position.copy(vEye);
   camera.lookAt(vLook);
   skyDome.position.copy(camera.position);
+
+  trafficLights.update(dt, service, origin, player.s, car.root.quaternion, car.root.position, camera.position);
+  const targetExp = exposureFor(adaptation(highBeam ? 0.9 : 0.45, nearExit ? 0.8 : 0.0, trafficLights.veil));
+  uExposure.value += (targetExp - uExposure.value) * Math.min(1, dt * 2.4);
+
+  if (rainOn) {
+    const tSec = now * 0.001;
+    for (let i = 0; i < rainCount; i++) {
+      const rx = rainSeeds[i * 3];
+      const ry = ((rainSeeds[i * 3 + 1] - tSec * 15) % 7.5 + 7.5) % 7.5;
+      const rz = ((rainSeeds[i * 3 + 2] - tSec * Math.max(8, speed * 0.8)) % 24 + 24) % 24 + 1.8;
+      rainTmp.position.set(0, 0, 0)
+        .addScaledVector(vRight, rx)
+        .addScaledVector(vUp, ry - 0.5)
+        .addScaledVector(vFwd, rz);
+      rainTmp.quaternion.copy(car.root.quaternion);
+      rainTmp.rotation.x += 0.35;
+      rainTmp.updateMatrix();
+      rainMesh.setMatrixAt(i, rainTmp.matrix);
+    }
+    rainMesh.instanceMatrix.needsUpdate = true;
+  }
 
   renderer.info.reset();
   renderer.render(scene, camera);
@@ -288,7 +338,7 @@ function step(now: number): void {
     streamMainThreadMs: streamMs,
     streamResidentPieces: worldStream.stream.stats.resident,
     streamInFlight: worldStream.stream.stats.inFlight,
-    activeVehicles: 1,
+    activeVehicles: 1 + (phone ? 64 : 110),
     compiledPipelinesDelta: pipeHooks ? (pipeHooks.render + pipeHooks.compute) - basePipes : 0,
     draws: frameDraws,
     triangles: info.render.triangles,

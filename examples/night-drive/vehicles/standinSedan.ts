@@ -4,6 +4,7 @@
  */
 import * as THREE from 'three/webgpu';
 import { uExposure } from '../light/units';
+import { makeCabinMaterial } from '../light/cabinLighting';
 import { uniform } from 'three/tsl';
 
 export interface StandinSedan {
@@ -18,9 +19,9 @@ export function createStandinSedan(): StandinSedan {
   const root = new THREE.Group();
   root.name = 'standin-sedan';
 
-  const bodyMat = new THREE.MeshBasicNodeMaterial({ color: 0x161b24 });
-  const trimMat = new THREE.MeshBasicNodeMaterial({ color: 0x0b0d12 });
-  const dashMat = new THREE.MeshBasicNodeMaterial({ color: 0x0f1218 });
+  const bodyMat = makeCabinMaterial('standin-body', [0.025, 0.032, 0.048], 0.45, 36);
+  const trimMat = makeCabinMaterial('standin-trim', [0.018, 0.020, 0.026], 0.30, 26);
+  const dashMat = makeCabinMaterial('standin-dash', [0.024, 0.026, 0.032], 0.28, 24);
   const headMat = new THREE.MeshBasicNodeMaterial({ color: 0xffffff });
   headMat.colorNode = uniform(new THREE.Color(12, 11.4, 10.2)).mul(uExposure) as never;
   const tailMat = new THREE.MeshBasicNodeMaterial({ color: 0xff1111 });
