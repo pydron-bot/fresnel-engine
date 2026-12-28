@@ -449,6 +449,23 @@ Chosen on December 28, 2026: the owner wants more care for sound. All four stand
 
 **Order:** 1, 3, 2, 4. First into the games: rooms into Curbside's garage and tunnels, the living place into Test Lake and the night drive's rest stops. Levels and spectra can be measured here; whether it sounds good is for the owner's ears.
 
+### A sound studio
+
+Asked for by the owner on December 28, 2026: general tools for sound. Today `Mixer` has channels with a volume, ducking and a limiter; reverb, delay and chorus are built into the music engine, and echo into `SoundSpace`, where nothing else can use them. Now they become parts of the engine that any sound can go through, and a desk in Studio to work them.
+
+1. **Busses and sends.** Channels gather in groups (music, engines, weather, people, buttons), groups in groups, and each can send a part of itself to a shared effect. Mute, solo, volume, side. Games that use `Mixer` today go on unchanged and sound the same, measured.
+2. **Equalizer.** Up to eight bands: bell, shelf, low and high cut, notch; and one that follows the sound (a band that steps back only when it gets too loud).
+3. **Dynamics.** Compressor with a side input, gate, expander, limiter that looks ahead, a transient shaper, and three bands of compression for the whole mix.
+4. **Effects.** Reverb (made in code, and from an impulse of your own), delay in time with the music, chorus, flanger, phaser, tremolo, drive and tape, bit crusher, pitch shift, stereo width, filter that sweeps, and an old telephone, radio and megaphone as ready chains.
+5. **Changes over time.** Curves for any knob, and *snapshots*: the whole desk as it is in a menu, in a tunnel, under water, in slow motion, with a soft way from one to the next. Any knob can follow a value of the game, such as speed, health or rain.
+6. **Meters.** Level, true peak, loudness (the measure in `loudness.ts`), spectrum, how wide the sound is, and what each effect costs.
+7. **The desk in Studio.** Faders, an equalizer to pull with a finger over the live spectrum, a rack of effects in any order, presets, before and after, undo, save in the project. Drop in a sound of your own or a song from the music editor and hear it at once. It works on a phone held upright.
+8. **Out as a file.** The mix, or each channel by itself, as WAV.
+
+Nodes of the browser come first. An `AudioWorklet` only for what they cannot do (look-ahead, gate, pitch, crusher), loaded when it is used. An effect that is switched off is taken out of the chain and costs nothing. Three levels of quality; a phone keeps to two reverbs for everything.
+
+**Done when** the same mix sounds alike in Chromium, Safari and Firefox (within 1 dB per band where it can be measured), nothing clicks when a knob is turned, an effect comes or a snapshot changes, 32 channels with an equalizer each, eight effects and two reverbs run without a dropout on a phone, and Curbside's radio, tunnel and pause menu use it. **Order:** 1, 2, 3 and 6; then 4 and 5; then 7 and 8. [Rooms you can hear and the mix that listens](#four-for-the-ear) stand on 1 to 5.
+
 ### Better grass
 
 Today Curbside's grass is painted on the ground, and nothing stands up. The meadow in Render Lab has real blades, but no game uses them. One grass for the whole engine replaces both:
