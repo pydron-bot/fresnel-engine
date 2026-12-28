@@ -1,5 +1,11 @@
 # Studio work log
 
+## Job 61 · the two repeats passed · feat/towns at 9291a8d3
+
+The same second return from Project stalled here. Applied the same development-only Vite fix as rooms. Typecheck and both original scripts now pass, including the Music round trip, undo, vehicle Play, two tabs and portability. All 30 scripts have passed across the two runs. Repeating the rest on the final configuration while waiting for the rc.101 note.
+
+For the Night Drive handoff, the only change from 4faa41a6 is in vite.config.ts. Roads, lots, buildings and survey are identical.
+
 ## Jobs 60–62 · checks before together-3
 
 **62, feat/studio-effects at 805005f8.** All 30 Studio scripts passed, with 6,491 unit passes and one existing skip. Repeated shard six after a timeout importing the guide example. Typecheck, package, library, Studio, site and the production campfire check passed. Reviewed the first-hour pictures.
