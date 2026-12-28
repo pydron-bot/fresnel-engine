@@ -1,0 +1,37 @@
+{
+  "errors": 0,
+  "stats": {
+    "compact": {
+      "tris": 4709,
+      "stats": "Compact Hatch · realistic · near · 4,706 tris (body 4,594 + glass 112)"
+    },
+    "sedan": {
+      "tris": 4365,
+      "stats": "Midsize Sedan · realistic · near · 4,362 tris (body 4,250 + glass 112)"
+    },
+    "coupe": {
+      "tris": 4413,
+      "stats": "Sport Coupe · realistic · near · 4,410 tris (body 4,306 + glass 104)"
+    },
+    "crossover": {
+      "tris": 4501,
+      "stats": "Crossover · realistic · near · 4,498 tris (body 4,386 + glass 112)"
+    },
+    "suv": {
+      "tris": 4517,
+      "stats": "Full-Size SUV · realistic · near · 4,514 tris (body 4,402 + glass 112)"
+    },
+    "minivan": {
+      "tris": 4393,
+      "stats": "Minivan · realistic · near · 4,390 tris (body 4,270 + glass 120)"
+    },
+    "police": {
+      "tris": 4513,
+      "stats": "State Trooper · realistic · near · 4,510 tris (body 4,398 + glass 112)"
+    },
+    "pickup": {
+      "tris": 5757,
+      "stats": "Crew Pickup · realistic · near · 5,754 tris (body 5,704 + glass 50)"
+    }
+  }
+}

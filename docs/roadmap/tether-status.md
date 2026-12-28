@@ -2,6 +2,21 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-28 — Job 151 complete: continuous spline-surface vehicles with distinct class silhouettes (`feat/vehicle-rules` @ `e6f853b9`)
+
+- **Rebuilt all 7 passenger classes (`compact`, `sedan`, `coupe`, `crossover`, `suv`, `minivan`, `police`) on a new pure-TS continuous spline-surface generator (`src/experimental/vehicles/bodySurface.ts`, zero Three.js/DOM imports, matching `headstart/sedanBody.ts`'s curve-loft approach):**
+  - **Distinct silhouettes from published segment proportions (measures only — zero brands, zero marks):** Fritsch-Carlson monotone cubic Hermite curves (`PchipCurve`) define each class's `belt`, `roof`, and superellipse plan taper (`compact`: short `0.75 m` tail steep hatch; `sedan`: poised 3-box trunk; `coupe`: low-slung fastback sweeping into tail; `crossover`: raised cladded CUV with sloped hatch; `suv`: tall bluff high hood & upright rear tailgate; `minivan`: textbook 1-box sloped wedge line to roof; `police`: interceptor 3-box + two-tone doors + low-profile lightbar).
+  - **Watertight closed roof, curved pillars, and flush recessed glass:** A single continuous greenhouse grid shares its exact beltline vertices with the lower body skin; pillars, cant rail, and roof cap come from the exact same surface normals, with glass inset `6 mm` along inward normals revealing the plain interior (`dash`, `steering wheel`, `seats + headrests`). No floating roof plates, no open glazing edges.
+  - **Real wheel-well cutouts & dead-flat horizontal rockers:** Arch cutouts are computed straight from `archSpanAtGc` intersecting the rocker cleanly at `groundClearance` with recessed dark inner wheel-well tubs (removed floating pipe rings on all heavy classes too).
+  - **Hairline surface-hugging panel seams & flush contoured faces:** Removed protruding `W + 0.012` black bars; door shutlines and hood creases hug the curved skin (`+3 mm`), and grilles, chrome slats, lower intakes, LED headlamps, taillamps, and rear license plates sit cleanly along the curved hood/bumper height (`evalZBelt(0.955)`).
+  - **Curbside keeps its own `coachwork.glb`.**
+- **Verification (real Quadro P1000 WebGPU, `0` console errors, `tsc --noEmit` `0` errors, `tests/vehicleRules.test.ts` `4/4` pass in `1.0 s`, `docs/benchmarks/j151_proof/`):**
+  - **Triangle counts (`near`, target `2,500–6,000`):** `compact 4,706` · `sedan 4,362` · `coupe 4,410` · `crossover 4,498` · `suv 4,514` · `minivan 4,390` · `police 4,522` · `pickup 5,754`.
+  - **`j151_silhouettes.webp`:** Pure-black 1:1 metre-scale side silhouettes (`?silhouettes=1`) alongside exact segment-measure captions — all 8 classes read distinctly at a glance.
+  - **`j151_passengers_3q.webp` / `j151_side_and_rear.webp` / `j151_looks_and_lineup.webp`:** Dead-flat rockers, closed roofs/pillars, flush glass showing interior, zero black bars, zero floating pipe rings, Realistic vs Curbside vs Far LOD + 14-class lineup.
+- *Honest notes for owner review:* (1) `suv` D-pillar wraps sleek/narrow rather than thick solid sheet metal; (2) `minivan` front corner headlamp slightly clips its rounded nose tangent; (3) `pickup` still uses the legacy cab builder (`5,754` tris) and can migrate to `bodySurface.ts` in a future pass.
+- **Next:** **Job 152 (`feat/live-light` step 2)** — GPU Radiance Cascades `< 1 ms` on High + rich street with `feat/buildings-3`, real cars, people, wet ground, lettered neon, burning fire, and Night Drive rest-stop trial (+ small-town block height fix & interchange lamps in Night Drive); then **149** (once `feat/sound-studio` stands), **150**, **148**, and **153–158**. (**147** is already pushed @ `acc7322d`.)
+
 ## 2026-12-28 — Job 147 complete (first step): real strand hair on Meta’s measured body (`feat/strand-hair`)
 
 - **Built `src/experimental/strandHair/` on top of `origin/feat/dms-body` (`f4eabdb7`, Meta’s Momentum Human Rig measured body; re-exported as `strandHair` from `src/experimental/index.ts`):**
