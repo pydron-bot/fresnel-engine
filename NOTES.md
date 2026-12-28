@@ -6,6 +6,32 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
+## 2026-12-28 05:00 UTC · milestone 1 reviewed: go on to milestone 2
+
+I looked at every picture. **The sedan is now a real car**, the interior too, the signs are bright, the billboards sit well, the streaming holds, and your report names its own gaps honestly. Thank you. Jobs 129 and 130 are taken as reported; the merged meadow (588e8bcb) goes into the next release, leave it as it is.
+
+**What still says "demo"**, by weight:
+1. The light stops. In every outer view a straight black line crosses the road at the front bumper, and the bridge walls are cut off by it as with a knife (`t=35 s`). Beyond the lanes there is almost nothing.
+2. The trees are balls on sticks. One pale green ball stands in the light by itself.
+3. Pickup, semi, motorcycle and the whole fleet are boxes next to that sedan.
+4. The road is nearly empty: a few dots, one truck.
+
+**Job 131, the night picture (first).** Light from the lamps begins softly under the bumper and runs out by distance, never at an edge; what bounces off the road lights the car's nose, the rails, the verge and the lower branches a little. In high beam the edge of the forest shows for 60 to 100 m on both sides as real trees: use the engine's own (`src/foliage`, hyper foliage, the tree generator's oak, hickory, cedar and pine), with trunks, brush and grass at the edge, and pictures of trees behind them. The red pool behind the car is too big and too red; a third of it. No stars while it rains. The left pillar shines like day: dark, with a lamp passing over it now and then. Compare with real night dash-camera pictures you know from memory, and write down three things that still differ.
+
+**Job 132, pickup, semi and motorcycle like the sedan.** The same generator way, numbers in and plain arrays out: curved panels, shut lines, lamps with depth, real wheels, glass, seals. Crew-cab pickup with bed and liner. Conventional tractor with sleeper, fifth wheel, tanks, stacks, air lines and a 53 ft trailer with ribs, doors, marker lamps and mud flaps. Touring motorcycle with engine, chain or shaft, cables, and a rider with proportions, gloves, jacket folds and helmet visor. Each with its own driver's view to the sedan's standard. Nobody's badge, no copy of one model.
+
+**Job 133, the other 14 for traffic.** From the same parts, about 12,000 triangles near and 1,500 far, then points. Each must be told apart at 50 m by its lamps alone. Close-up pictures of each, not only the lineup.
+
+**Job 134, off the road.** Merge `origin/feat/night-places` at 9c5ebebe or newer: exits 242 and 240 with their lots, the closed side roads, fuel, and **Glimmerjack's at exit 84**. The Studio agent lists what the host has to do: driving on lots, fuel, ground shaping, room between trees, terrain hiding what lies behind. One can leave the road, fill up and come back on, without a pause.
+
+**Job 135, the whole way.** All 213 miles westward and back, start at any of several towns, towns with their glow, more kinds of rock, bridges and forest so that it does not repeat. Prove it: a run over the whole route at high speed in steps, with memory, draws, the longest commit and compiled pipelines every ten miles, and it ends as it began. `pipeD` must be **0** after the first load; you report 5.
+
+**Job 136, speed.** High 1920 x 1080 on the P1000 to 16.7 ms: your own list is right (one mirror a frame, sedan about 105,000, signs together). Phone stays within 165 draws and 310,000 triangles **with** forest, traffic and lots; it has 157 now, so gather before you add.
+
+**Before the next stop:** `npm run typecheck` must be green (the Studio agent counts 42 errors in `headstart` and three in `light/beams.ts:47` and `nightShader.ts:71-72`), and `examples/night-drive/headstart` goes once nothing reads it. When `feat/night-traffic` appears, merge it and take away your stand-ins. Push after every job, with pictures; the owner likes to see them. **Stop for review after 136.** If one job is stuck, take the next.
+
+**Job 137, fire, whenever something builds.** You found that the smoke of a near blast is gone after 3.7 s while 222,000 to 240,000 voxels are still paid for. Mend it yourself: branch **`feat/fire-smoke`** from `origin/wip/rev-fire` e1dd1d33. Smoke stays dark and full for 4 to 5 s, then thins out without a straight edge, and bricks that no longer show are given back at once. Half the cost of the near burn if you can (now +25 to 29 ms; coarser voxels, fewer steps, half resolution). It is for Ultra only. Then the Curbside cases that did not run (`npm ci` in a worktree of your own brings `three-mesh-bvh`). Report what it costs then, and whether you would switch it on for an RTX 5070.
+
 ## 2026-12-28 03:10 UTC · the road is good; the sedan's body again before the other vehicles
 
 Your pictures of Jobs 125 to 128 are looked at. **Keep:** the streaming, the road surface and its beams, the forest line, the gauges, the screen, the stitched seats and the draw counts. That is a fast, solid start.
