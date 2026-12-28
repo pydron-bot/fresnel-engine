@@ -2,6 +2,20 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-28 — Merged `origin/feat/night-traffic` (`d0ce9102`) into `feat/night-drive` (`a5306e84` intact!)
+
+- **Conflict-free merge of Engine's `RoadVehicle` physics (`src/physics/roadVehicle.ts`) and `examples/night-drive/driving/` on top of `7d38a5dc` (zero edits to `driving/`, `traffic/`, `sound/`, `exits/`, or `ads/`):**
+  - Removed our duplicate prewarm `if (driveMode === 'lot')` narrowing branch in `examples/night-drive/main.ts` so `examples/night-drive/` stays `0` TS errors while preserving live lot obstacle-avoidance chase camera, `Moon` toggle (`M`), `80% scale (P1000)`, `canDrive`/`refuel`, and Glimmerjack's grand arrival (`84-wb`).
+  - `tests/nightDriving.test.ts`: **`19/19` pass** (`0–60`, `70–0` dry/wet, loaded semi `4%` grade, trailer swing, leaning motorcycle, 15-mile self-drive both ways across all 4 vehicles).
+- **Real Quadro P1000 WebGPU verification (`docs/benchmarks/j141_merge_proof/`, `0` console errors, `pipeD = 0` everywhere):**
+  - **Sedan (`D7`):** `70 mph` (`31.23 m/s`), `2,019 rpm`, `184` draws, `214,859` tris, `pipeD = 0`.
+  - **Pickup (`D9`):** `70 mph` (`31.18 m/s`), `1,737 rpm`, `173` draws, `136,807` tris, `pipeD = 0`.
+  - **Semi + 53 ft trailer (`D12`):** `71 mph` (`31.52 m/s`), `1,558 rpm`, `202` draws, `148,433` tris, `pipeD = 0`.
+  - **Motorcycle (`D5`, leaning left on `KeyA`):** `67 mph` (`29.96 m/s`), `4,175 rpm`, `129` draws, `101,349` tris, `pipeD = 0`.
+  - **Glimmerjack's Exit 84 (`D2`):** `11 mph`, `199` draws, `312,243` tris, `pipeD = 0`.
+  - **Phone `390×844` w/ `?touch=1` (`j141_phone_touch.webp`):** **`140` draws / `132,075` tris (`<< 165 / 310k`!)**, `65` active vehicles, **`pipeD = 0`**, `70 mph`.
+  - *Honest note for Engine (`driving/controls.ts`):* on `390×844` portrait phone (`j141_phone_touch.webp`), the hint label `"D7 driving itself: take the wheel any time"` overlaps the steering thumb slider and `BRAKE` button; left untouched per ownership boundary.
+
 ## 2026-12-28 — Job 139 complete: general mm SSS, baked thickness, LUT & Ultra Burley blur (`feat/subsurface` on top of `feat/materials`)
 
 - **Built `src/experimental/subsurface/` (zero Render Lab edits!) — millimeter-parameterized subsurface scattering attachable to ANY `MeshStandardNodeMaterial`, `MeshPhysicalNodeMaterial`, or `MeshLambertNodeMaterial` (static, moving, instanced, or skinned):**

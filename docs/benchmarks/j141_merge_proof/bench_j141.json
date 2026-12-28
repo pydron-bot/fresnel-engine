@@ -1,0 +1,45 @@
+{
+  "sedan": {
+    "speedMps": 31.23,
+    "rpm": 2019,
+    "steer": 0.004,
+    "pipeD": 0,
+    "draws": 184,
+    "tris": 214859,
+    "backend": "webgpu"
+  },
+  "pickup": {
+    "speedMps": 31.18,
+    "rpm": 1737,
+    "steer": 0.005,
+    "pipeD": 0,
+    "draws": 173,
+    "tris": 136807,
+    "backend": "webgpu"
+  },
+  "semi": {
+    "speedMps": 31.52,
+    "rpm": 1558,
+    "steer": -0.001,
+    "pipeD": 0,
+    "draws": 202,
+    "tris": 148433,
+    "backend": "webgpu"
+  },
+  "motorcycle": {
+    "speedMps": 29.96,
+    "rpm": 4175,
+    "steer": 0,
+    "pipeD": 0,
+    "draws": 129,
+    "tris": 101349,
+    "backend": "webgpu"
+  },
+  "glimmer": {
+    "pipeD": 0,
+    "draws": 199,
+    "tris": 312243
+  },
+  "phone": {},
+  "errors": []
+}
