@@ -49,7 +49,8 @@ import { tileFbm } from '../core/tex';
 /** TSL node graphs here mix many node types; typed loosely, checked by building them (both backends). */
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
-const R_EARTH = 6371000.0;
+export const CLOUD_R_EARTH = 6371000.0;
+const R_EARTH = CLOUD_R_EARTH;
 export const CLOUD_BASE = 1350.0;
 export const CLOUD_TOP = 4000.0;
 /**
@@ -59,10 +60,12 @@ export const CLOUD_TOP = 4000.0;
  * plane from 2 to 40 m with a 60 km far plane, and is still ~160 steps of a 24-bit depth buffer away from 1.
  */
 export const CLOUD_SKY_DEPTH = 0.99999;
-const CIRRUS_ALT = 7600.0;
+export const CLOUD_CIRRUS_ALT = 7600.0;
+const CIRRUS_ALT = CLOUD_CIRRUS_ALT;
 const SHADOW_SPAN = 900.0; // ±450 m around plaza/lake
 /** Wind direction (xz) shared by the density field, the light map and the drift (must match everywhere). */
-const WIND_DIR = new THREE.Vector2(0.82, 0.57);
+export const CLOUD_WIND_DIR = new THREE.Vector2(0.82, 0.57);
+const WIND_DIR = CLOUD_WIND_DIR;
 /** Sun light map (6.12): texels per side, span (m, in wind-drifted space), the sun's minimum elevation it assumes. */
 const LM_RES = 512;
 const LM_SPAN = 32000.0;
@@ -394,7 +397,7 @@ const COVERAGE_OFFSETS = [
   -1.25, -0.9675, -0.8448, -0.7511, -0.6712, -0.6000, -0.5343, -0.4731, -0.4147, -0.3581,
   -0.3027, -0.2483, -0.1905, -0.1316, -0.0683, 0.0005, 0.0770, 0.1664, 0.2788, 0.4438, 1,
 ];
-function coverageOffset(coverage: number): number {
+export function coverageOffset(coverage: number): number {
   const f = clamp01(coverage) * (COVERAGE_OFFSETS.length - 1);
   const i = Math.min(Math.floor(f), COVERAGE_OFFSETS.length - 2);
   return THREE.MathUtils.lerp(COVERAGE_OFFSETS[i], COVERAGE_OFFSETS[i + 1], f - i);
@@ -440,11 +443,11 @@ function bakeCirrusMapUncached(): THREE.DataTexture {
 
 // ---------------------------------------------------------------- shared TSL helpers
 
-const tslRemap = (v: N, lo: N, hi: N, nlo: N, nhi: N): N =>
+export const tslRemap = (v: N, lo: N, hi: N, nlo: N, nhi: N): N =>
   nlo.add(clamp(v.sub(lo).div(max(hi.sub(lo), 1e-4)), 0, 1).mul(nhi.sub(nlo)));
 
 /** Henyey-Greenstein phase function (normalised to 1/(4π)). */
-const hgPhase = (cosTheta: N, g: N): N => {
+export const hgPhase = (cosTheta: N, g: N): N => {
   const g2 = g.mul(g);
   return float(1).sub(g2).div(pow(max(float(1).add(g2).sub(g.mul(2).mul(cosTheta)), 1e-4), 1.5).mul(12.56637));
 };
@@ -467,7 +470,7 @@ export function compositeCloudLayers(background: N, deck: N, deckInvKm: N, local
 }
 
 /** Ray intersection distances (tNear, tFar) against a sphere of radius `R` centred at `(0, -R_EARTH, 0)`. */
-const raySphere = (ro: N, rd: N, radius: N): N => {
+export const raySphere = (ro: N, rd: N, radius: N): N => {
   const oc = vec3(ro.x, ro.y.add(R_EARTH), ro.z);
   const b = dot(oc, rd);
   const c = dot(oc, oc).sub(radius.mul(radius));
@@ -479,7 +482,7 @@ const raySphere = (ro: N, rd: N, radius: N): N => {
 
 // Exit above the camera when inside the shell, enter below it when outside. For downward
 // rays inside the shell the entry is negative: never sample the exit across the planet.
-function cirrusDistance(ro: N, rd: N): N {
+export function cirrusDistance(ro: N, rd: N): N {
   const hit = raySphere(ro, rd, float(R_EARTH + CIRRUS_ALT)).toVar();
   return select(rd.y.greaterThan(0), hit.y, hit.x);
 }
@@ -783,16 +786,9 @@ const CLOUD_TINT = {
   CIRRUS_NIGHT: new THREE.Color(0.14, 0.19, 0.32),
 } as const;
 
-/** Build the shared cloud volumes, shadow map, reflection dome, and TSL density sampler. */
-export function buildCloudSystem(scene: THREE.Scene): CloudSystem {
-  const shapeTex = bakeShapeVolume();
-  const detailTex = bakeDetailVolume();
-  const weatherTex = bakeWeatherMap();
-  const cirrusTex = bakeCirrusMap();
-  const weatherNode = texture(weatherTex);
-  const cirrusNode = texture(cirrusTex);
-
-  const u: CloudUniforms = {
+/** Allocate a standalone `CloudUniforms` block (shared by `buildCloudSystem` and snapshot-isolated consumers). */
+export function createCloudUniforms(): CloudUniforms {
+  return {
     time: uniform(0),
     wind: uniform(1),
     coverage: uniform(0.48),
@@ -840,6 +836,10 @@ export function buildCloudSystem(scene: THREE.Scene): CloudSystem {
     sdfOn: uniform(0),
     cloudbow: uniform(1),
   };
+}
+
+/** Construct the `[LOW, MID]` deck descriptors referencing `u`. */
+export function createCloudLayers(u: CloudUniforms): readonly [CloudLayer, CloudLayer] {
   const LOW: CloudLayer = {
     index: 0, base: u.baseAlt, top: u.topAlt, coverage: u.coverage, type: u.type, density: u.density,
     T: u.lowT, scale: u.lowScale, detail: u.lowDetail, towering: u.towering, weatherScale: 14500, weatherOffset: [0, 0],
@@ -848,12 +848,87 @@ export function buildCloudSystem(scene: THREE.Scene): CloudSystem {
     index: 1, base: u.midBase, top: u.midTop, coverage: u.midCoverage, type: u.midType, density: u.midDensity,
     T: u.midT, scale: u.midScale, detail: u.midDetail, towering: null, weatherScale: 9000, weatherOffset: [0.37, 0.61],
   };
-  const quality: CloudQuality = { ...CLOUD_QUALITY_DEFAULT };
+  return [LOW, MID] as const;
+}
+
+/**
+ * Copy all scalar/vector fields of `src` into `dst` (e.g. freezing a snapshot of `CloudSystem.uniforms` for a
+ * strip-renewed sky panorama so concurrent live updates cannot race or tear strips across a command buffer).
+ */
+export function copyCloudUniforms(dst: CloudUniforms, src: CloudUniforms): void {
+  dst.time.value = src.time.value;
+  dst.wind.value = src.wind.value;
+  dst.coverage.value = src.coverage.value;
+  dst.coverageBias.value.copy(src.coverageBias.value);
+  dst.midShadow.value.copy(src.midShadow.value);
+  dst.type.value = src.type.value;
+  dst.density.value = src.density.value;
+  dst.silver.value = src.silver.value;
+  dst.cirrus.value = src.cirrus.value;
+  dst.baseAlt.value = src.baseAlt.value;
+  dst.topAlt.value = src.topAlt.value;
+  dst.phaseMode.value = src.phaseMode.value;
+  dst.noiseMode.value = src.noiseMode.value;
+  dst.rain.value = src.rain.value;
+  dst.night.value = src.night.value;
+  dst.sunDir.value.copy(src.sunDir.value);
+  dst.sunCol.value.copy(src.sunCol.value);
+  dst.skyTop.value.copy(src.skyTop.value);
+  dst.skyShadow.value.copy(src.skyShadow.value);
+  dst.skyHoriz.value.copy(src.skyHoriz.value);
+  dst.cirrusCol.value.copy(src.cirrusCol.value);
+  dst.lightning.value.copy(src.lightning.value);
+  dst.shadowsOn.value = src.shadowsOn.value;
+  dst.shadowCenter.value.copy(src.shadowCenter.value);
+  dst.enabled.value = src.enabled.value;
+  dst.lightMapOn.value = src.lightMapOn.value;
+  dst.lightMapCenter.value.copy(src.lightMapCenter.value);
+  dst.lodOn.value = src.lodOn.value;
+  dst.lowOn.value = src.lowOn.value;
+  dst.lowT.value = src.lowT.value;
+  dst.lowScale.value = src.lowScale.value;
+  dst.lowDetail.value = src.lowDetail.value;
+  dst.towering.value = src.towering.value;
+  dst.midOn.value = src.midOn.value;
+  dst.midBase.value = src.midBase.value;
+  dst.midTop.value = src.midTop.value;
+  dst.midCoverage.value = src.midCoverage.value;
+  dst.midType.value = src.midType.value;
+  dst.midDensity.value = src.midDensity.value;
+  dst.midT.value = src.midT.value;
+  dst.midScale.value = src.midScale.value;
+  dst.midDetail.value = src.midDetail.value;
+  dst.cirrocumulus.value = src.cirrocumulus.value;
+  dst.cirrostratus.value = src.cirrostratus.value;
+  dst.sdfOn.value = src.sdfOn.value;
+  dst.cloudbow.value = src.cloudbow.value;
+}
+
+/**
+ * Build the shared TSL density & cirrus evaluators over a caller-supplied `CloudUniforms` block and the baked
+ * `shapeTex` / `detailTex` / `weatherTex` / `cirrusTex` textures (single source of truth across live volumetric march
+ * and snapshot-isolated consumers such as `CachedSkyClouds`).
+ */
+export function makeCloudFieldSamplers(
+  u: CloudUniforms,
+  layers: readonly [CloudLayer, CloudLayer],
+  shapeTex: THREE.Data3DTexture,
+  detailTex: THREE.Data3DTexture,
+  weatherTex: THREE.DataTexture,
+  cirrusTex: THREE.DataTexture,
+): {
+  sampleLayerDensity: (p: N, withDetail: boolean, dist: N | undefined, L: CloudLayer) => N;
+  sampleDensity: (p: N, withDetail: boolean, dist?: N) => N;
+  sampleCirrus: (ro: N, rd: N, distance?: N) => N;
+} {
+  const weatherNode = texture(weatherTex);
+  const cirrusNode = texture(cirrusTex);
+  const [LOW] = layers;
 
   /**
    * Horizon 2017 + Nubis³ density evaluator at world position `p`:
    * Uses flat condensation base (LCL), tall rounded cauliflower towers, and 2-stage Worley/Alligator detail
-   * erosion (`760 m` medium billows + `280 m` micro-cauliflower edges) so sunlit edges look crisp & photographic.
+   * erosion (`760 m` medium billows + `280 m` micro-cauliflower edge sculpting).
    */
   const sampleLayerDensity = (p: N, withDetail: boolean, dist: N | undefined, L: CloudLayer): N => Fn(() => {
     const radial = length(vec3(p.x, p.y.add(R_EARTH), p.z)).sub(R_EARTH);
@@ -1065,6 +1140,22 @@ export function buildCloudSystem(scene: THREE.Scene): CloudSystem {
     });
     return res;
   })();
+
+  return { sampleLayerDensity, sampleDensity, sampleCirrus };
+}
+
+/** Build the shared cloud volumes, shadow map, reflection dome, and TSL density sampler. */
+export function buildCloudSystem(scene: THREE.Scene): CloudSystem {
+  const shapeTex = bakeShapeVolume();
+  const detailTex = bakeDetailVolume();
+  const weatherTex = bakeWeatherMap();
+  const cirrusTex = bakeCirrusMap();
+
+  const u = createCloudUniforms();
+  const layers = createCloudLayers(u);
+  const [LOW, MID] = layers;
+  const quality: CloudQuality = { ...CLOUD_QUALITY_DEFAULT };
+  const { sampleLayerDensity, sampleDensity, sampleCirrus } = makeCloudFieldSamplers(u, layers, shapeTex, detailTex, weatherTex, cirrusTex);
 
   // ---- 6.12: sun light map. Opacity-shadow-map style: for a point at height fraction h, follow the sun ray down to
   // the deck base (`q`, the map plane); every point on one sun ray shares `q`, so the optical depth from any height

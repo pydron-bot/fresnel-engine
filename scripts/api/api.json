@@ -1904,6 +1904,8 @@
     "CloudShape": "type",
     "CloudSheet": "class",
     "CloudSheetOptions": "type",
+    "CloudSheetShading": "type",
+    "CloudSheetWeather": "type",
     "CloudSystem": "type",
     "CloudTypeLook": "type",
     "CloudUniforms": "type",

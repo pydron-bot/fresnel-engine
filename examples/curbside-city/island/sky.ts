@@ -32,6 +32,7 @@ import { starlight } from './stars';
 import { LOW_SUN, cloudColumn, islandEnv, seaHorizon, ubHash, ubNoise, type N } from './ubTsl';
 import { harbourSky } from '../afterHoursSky';
 import { placeFor, type CurbsideMapId } from '../places/index';
+import { cloudSheetTexture } from '../../../src/webgpu/sky/cloudSheet';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const { clamp, dot, exp, float, floor, If, max, mix, modelViewProjection, normalize, pow, positionLocal, sin, smoothstep, step, texture3D, uniform, vec2, vec3, vec4 } = TSL as any;
@@ -119,7 +120,16 @@ export interface IslandSky {
   update(camera: THREE.PerspectiveCamera, fog: THREE.Fog, lightDir: ArrayLike<number>, tier?: QualityTier, storm?: StormSky, sun?: { dir: THREE.Vector3; hidden: number }, rainbow?: number): void;
   /** Give the light that falls from the sky (linear) the aurora's colour, as bright as the aurora is now. */
   lightGround(hemi: THREE.Color): void;
+  /** Toggle inline 3D cloud panorama composite (only meaningful when `createIslandSky` was given `cloud3d`). */
+  setCloud3dActive?(on: boolean): void;
   dispose(): void;
+}
+
+export interface IslandSkyExtras {
+  /** Optional 3D cloud panorama sampler (`dir -> vec4(inScatterRgb, transmittance)`) for WebGPU `high`/`ultra`. */
+  cloud3d?: ((dir: N) => N) | null;
+  /** Optional enhanced painted clouds (for WebGL 2 `high` comparison; never enabled on `phone`). */
+  richClouds?: boolean;
 }
 
 /** The storm the sky paints: cloud overhead, a bank of it to one side, lightning in it (each 0 … 1). */
@@ -222,13 +232,19 @@ function gradeInverseLut(tuning: Partial<AgxGradeTuning>): THREE.Data3DTexture {
 }
 
 /** `grade`: the frame's grade (its tuning and the exposure uniform), for the raw sky on the handheld tiers. */
-export function createIslandSky(grade: { tuning: Partial<AgxGradeTuning>; uniforms: AgxGradeUniforms } | null = null, harbour?: THREE.Texture, region?: CurbsideMapId): IslandSky {
+export function createIslandSky(
+  grade: { tuning: Partial<AgxGradeTuning>; uniforms: AgxGradeUniforms } | null = null,
+  harbour?: THREE.Texture,
+  region?: CurbsideMapId,
+  extras?: IslandSkyExtras,
+): IslandSky {
   const lut = grade ? gradeInverseLut(grade.tuning) : null;
   const own = region ? placeFor(region).look.sky : null;
   const strip = !harbour && region && own?.skyline ? skylineStrip(region) : null;
   const aurora = own?.show === 'aurora' ? createAurora() : null;
   let auroraGlow = 0;
   const uRaw = uniform(0);
+  const uCloud3dOn = uniform(0);
   const uClarity = uniform(1);
   const uHorizon = uniform(new THREE.Color(0xaec4dd));
   const ungrade = grade ? gradeInverse(grade.tuning) : null;
@@ -308,38 +324,97 @@ export function createIslandSky(grade: { tuning: Partial<AgxGradeTuning>; unifor
       const mask = smoothstep(0, 0.08, x).mul(smoothstep(0, 0.1, up));
       c.addAssign(vec3(0.5, 0.85, 1).mul(streak).mul(mask).mul(night).mul(3));
     }
-    // Clouds on a plane overhead, drifting.
-    const profile = islandEnv.cloudShape;
-    const puff = cloudColumn(TSL.cameraPosition.xz, d).toVar();
-    const density = smoothstep(profile.x, profile.x.add(0.23), puff).toVar();
-    const cloud = density.mul(smoothstep(0.025, 0.15, d.y)).toVar();
-    if (own?.dark) cloud.mulAssign(float(1).sub(night.mul(0.72).mul(float(1).sub(uStorm.w))));
-    const cloudCol = mix(vec3(0.96, 0.95, 0.94), vec3(0.18, 0.18, 0.28), night).toVar();
-    // It is the city that lights them from below.
-    cloudCol.mulAssign(mix(float(1), mix(float(0.22), float(1), worldLight.cityGlow), night));
-    cloudCol.assign(mix(cloudCol, vec3(0.55, 0.3, 0.45), uLow.y.mul(0.8)));
-    cloudCol.assign(mix(cloudCol, vec3(1, 0.6, 0.3), uLow.y.mul(toward).mul(band).mul(1.2)));
-    // Broad blue undersides, warm rim where the low sun catches thin edges.
-    const edge = density.mul(float(1).sub(density)).mul(4).mul(profile.z);
-    const core = density.mul(profile.y).mul(profile.w.mul(.19).add(.2));
-    cloudCol.mulAssign(vec3(1).sub(vec3(1,.85,.62).mul(core)));
-    cloudCol.addAssign(disc.mul(edge).mul(sd.mul(sd).mul(.42).add(.06)).mul(float(1).sub(night)));
-    // At night thicker, or the stars behind shine through.
-    c.assign(mix(c, cloudCol, cloud.mul(night.mul(.07).add(.9))));
-    if (own?.night !== undefined) c.mulAssign(mix(float(1), mix(float(own.night), 1, uRaw), night));
-    if (harbour) c.assign(harbourSky(d, cloud, c, harbour));
-    else {
-      // A storm: grey from the same noise overhead, and a dark bank standing on the horizon it comes from.
-      const lump = mix(float(0.5), puff, smoothstep(0, 0.18, d.y)).toVar();
+    // A storm: grey from the clouds' own noise (`lump`) overhead, and a dark bank standing on the horizon it comes from.
+    const bank = (lump: N): N => {
       const side = smoothstep(0.05, 0.8, dot(normalize(d.xz.add(vec2(1e-5, 0))), uStorm.xy));
-      const wall = side.mul(float(1).sub(smoothstep(0.16, 0.5, up.add(lump.mul(0.3)).sub(0.15)))).mul(uStorm.z);
-      const cover = clamp(max(uStorm.w.mul(lump.mul(0.5).add(0.72)), wall.mul(0.92)), 0, 0.96).toVar();
+      return side.mul(float(1).sub(smoothstep(0.16, 0.5, up.add(lump.mul(0.3)).sub(0.15)))).mul(uStorm.z);
+    };
+    const stormGrey = (lump: N): N => {
       const grey = mix(vec3(...STORM_CLOUD.day), vec3(...STORM_CLOUD.night), night).mul(lump.mul(0.9).add(0.55)).toVar();
       grey.addAssign(vec3(...FLASH_LIGHT).mul(uFlash).mul(lump));
       // (The horizon has the flash in it already: `hazeUnder`.)
-      grey.assign(mix(grey, uHorizon.mul(0.75), exp(up.mul(-14)).mul(0.6)));
-      c.assign(mix(c, grey, cover));
-    }
+      return mix(grey, uHorizon.mul(0.75), exp(up.mul(-14)).mul(0.6));
+    };
+    const paint = (): void => {
+      // Clouds on a plane overhead, drifting.
+      const profile = islandEnv.cloudShape;
+      const puff = cloudColumn(TSL.cameraPosition.xz, d).toVar();
+      const density = smoothstep(profile.x, profile.x.add(0.23), puff).toVar();
+      const cloud = density.mul(smoothstep(0.025, 0.15, d.y)).toVar();
+      if (own?.dark) cloud.mulAssign(float(1).sub(night.mul(0.72).mul(float(1).sub(uStorm.w))));
+      const cloudCol = mix(vec3(0.96, 0.95, 0.94), vec3(0.18, 0.18, 0.28), night).toVar();
+      // It is the city that lights them from below.
+      cloudCol.mulAssign(mix(float(1), mix(float(0.22), float(1), worldLight.cityGlow), night));
+      cloudCol.assign(mix(cloudCol, vec3(0.55, 0.3, 0.45), uLow.y.mul(0.8)));
+      cloudCol.assign(mix(cloudCol, vec3(1, 0.6, 0.3), uLow.y.mul(toward).mul(band).mul(1.2)));
+      // Broad blue undersides, warm rim where the low sun catches thin edges.
+      const edge = density.mul(float(1).sub(density)).mul(4).mul(profile.z);
+      const core = density.mul(profile.y).mul(profile.w.mul(.19).add(.2));
+      cloudCol.mulAssign(vec3(1).sub(vec3(1,.85,.62).mul(core)));
+      cloudCol.addAssign(disc.mul(edge).mul(sd.mul(sd).mul(.42).add(.06)).mul(float(1).sub(night)));
+      if (extras?.richClouds) {
+        // Enhanced painted clouds for WebGL 2 high comparison (curved shell, domain warp, 3-tap sun OD, cirrus).
+        const sheetTex = (TSL.texture as N)(cloudSheetTexture(), vec2(0));
+        const detailFade = smoothstep(0.015, 0.24, d.y).toVar();
+        const proj = float(1).div(TSL.sqrt(up.mul(up).add(0.075)).add(0.115)).toVar();
+        const drift = islandEnv.cloudPlane.xy.mul(0.00055);
+        const at = d.xz.mul(proj).mul(0.105).add(drift).toVar();
+        const warpS = sheetTex.sample(at.mul(0.55).add(vec2(0.17, 0.41))).rg;
+        const pR = at.add(warpS.sub(0.5).mul(0.055).mul(detailFade)).toVar();
+        const bankR = sheetTex.sample(pR).r.toVar();
+        const lumpsR = sheetTex.sample(pR.mul(2.35).add(drift.mul(1.45))).g.toVar();
+        const microR = sheetTex.sample(pR.mul(5.1).sub(drift.mul(1.9))).g;
+        const bodyR = mix(bankR, bankR.mul(0.68).add(lumpsR.mul(0.24)).add(microR.mul(0.08)), detailFade).toVar();
+        const cov3 = clamp(float(0.87).sub(profile.x).div(0.62), 0.1, 0.96).toVar();
+        const edgeR = mix(float(0.74), float(0.16), cov3).toVar();
+        const coverR = smoothstep(edgeR, edgeR.add(0.15), bodyR).toVar();
+        const sunStep = sun.xz.mul(0.022);
+        const od = sheetTex.sample(pR.add(sunStep)).r.mul(0.55).add(sheetTex.sample(pR.add(sunStep.mul(2.3))).r.mul(0.30)).add(sheetTex.sample(pR.add(sunStep.mul(4.1))).g.mul(0.15));
+        const beer = exp(od.negate().mul(2.1).mul(cov3.mul(0.6).add(0.5)));
+        const powder = float(1).sub(exp(od.negate().mul(3.4))).mul(0.55).add(0.45);
+        const hgF = float(1 - 0.65 * 0.65).div(pow(max(float(1 + 0.65 * 0.65).sub(float(1.3).mul(sd)), float(1e-4)), 1.5).mul(12.56637));
+        const litR = mix(cloudCol.mul(0.46), cloudCol.mul(1.22).add(disc.mul(clamp(hgF, 0, 2.2).mul(0.18).mul(float(1).sub(night)))), beer.mul(powder)).toVar();
+        const cirrusUV = d.xz.mul(float(1).div(max(up, 0.08).add(0.22))).mul(0.045).add(drift.mul(0.35));
+        const cir = smoothstep(0.60, 0.88, sheetTex.sample(cirrusUV).g).mul(smoothstep(0.06, 0.25, d.y)).mul(float(0.28).mul(float(1).sub(uStorm.w)));
+        const richAlpha = clamp(coverR.mul(smoothstep(0.02, 0.14, d.y)).add(cir), 0, 0.96).toVar();
+        const richCol = mix(litR, mix(vec3(0.95, 0.92, 0.90), vec3(0.95, 0.62, 0.42), low).mul(float(1).sub(night.mul(0.8))), cir.mul(float(1).sub(coverR)));
+        c.assign(mix(c, richCol, richAlpha));
+        if (own?.night !== undefined) c.mulAssign(mix(float(1), mix(float(own.night), 1, uRaw), night));
+        if (harbour) c.assign(harbourSky(d, richAlpha, c, harbour));
+        else {
+          const lump = mix(float(0.5), bodyR, smoothstep(0, 0.18, d.y)).toVar();
+          const cover = clamp(max(uStorm.w.mul(lump.mul(0.5).add(0.72)), bank(lump).mul(0.92)), 0, 0.96).toVar();
+          c.assign(mix(c, stormGrey(lump), cover));
+        }
+        return;
+      }
+      // At night thicker, or the stars behind shine through.
+      c.assign(mix(c, cloudCol, cloud.mul(night.mul(.07).add(.9))));
+      if (own?.night !== undefined) c.mulAssign(mix(float(1), mix(float(own.night), 1, uRaw), night));
+      if (harbour) c.assign(harbourSky(d, cloud, c, harbour));
+      else {
+        const lump = mix(float(0.5), puff, smoothstep(0, 0.18, d.y)).toVar();
+        const cover = clamp(max(uStorm.w.mul(lump.mul(0.5).add(0.72)), bank(lump).mul(0.92)), 0, 0.96).toVar();
+        c.assign(mix(c, stormGrey(lump), cover));
+      }
+    };
+    // Or the 3D ones (WebGPU, high and ultra), out of their panorama.
+    const { cloud3d } = extras ?? {};
+    if (cloud3d) If(uCloud3dOn.greaterThan(0.5), () => {
+      const seen = cloud3d(d).toVar(), rise = smoothstep(-0.015, 0.032, d.y).toVar();
+      const clear = mix(float(1), seen.a, rise).toVar();
+      // (The lightning lights them as it strikes: it is not in the panorama.)
+      const lit = vec3(...FLASH_LIGHT).mul(uFlash).mul(float(1).sub(clear)).mul(0.95);
+      c.assign(c.mul(clear).add(seen.rgb.mul(rise)).add(lit));
+      if (own?.night !== undefined) c.mulAssign(mix(float(1), mix(float(own.night), 1, uRaw), night));
+      if (harbour) c.assign(harbourSky(d, float(1).sub(clear), c, harbour));
+      // The storm on its way still stands on the horizon it comes from: a dark bank, its top as ragged as the painted one's.
+      else If(uStorm.z.greaterThan(0.001), () => {
+        const lump = mix(float(0.5), cloudColumn(TSL.cameraPosition.xz, d), smoothstep(0, 0.18, d.y)).toVar();
+        c.assign(mix(c, stormGrey(lump), bank(lump).mul(0.92)));
+      });
+    }).Else(paint);
+    else paint();
     // Optional clearing double rainbow opposite a low sun (skipped when uRainbow <= 0.002).
     applyRainbow(c, d, normalize(uRainbowSun), uRainbow);
     // At night the horizon keeps a glow, so whatever stands before it (hills, roofs, the far shore) reads dark on it.
@@ -460,6 +535,9 @@ export function createIslandSky(grade: { tuning: Partial<AgxGradeTuning>; unifor
       hemi.r *= 1 - 0.2 * auroraGlow;
       hemi.g *= 1 + 0.3 * auroraGlow;
     },
+    setCloud3dActive(on) {
+      uCloud3dOn.value = extras?.cloud3d && on ? 1 : 0;
+    },
     dispose() {
       mesh.removeFromParent();
       geo.dispose();
@@ -475,9 +553,16 @@ export function createIslandSky(grade: { tuning: Partial<AgxGradeTuning>; unifor
 const NEVER_DRAWN = 30;
 
 /** The original's sky in `scene`, in place of `engineSkyDome` (the engine `GameSky`'s `atmosphere.skyMesh`). */
-export function createCurbsideSky(scene: THREE.Scene, engineSkyDome: THREE.Object3D, grade: { tuning: Partial<AgxGradeTuning>; uniforms: AgxGradeUniforms } | null = null, harbour?: THREE.Texture, region?: CurbsideMapId): IslandSky {
+export function createCurbsideSky(
+  scene: THREE.Scene,
+  engineSkyDome: THREE.Object3D,
+  grade: { tuning: Partial<AgxGradeTuning>; uniforms: AgxGradeUniforms } | null = null,
+  harbour?: THREE.Texture,
+  region?: CurbsideMapId,
+  extras?: IslandSkyExtras,
+): IslandSky {
   engineSkyDome.layers.set(NEVER_DRAWN);
-  const sky = createIslandSky(grade, harbour, region);
+  const sky = createIslandSky(grade, harbour, region, extras);
   scene.add(sky.mesh);
   return sky;
 }
