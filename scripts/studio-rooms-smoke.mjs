@@ -37,6 +37,8 @@ try {
           });
       };
       await act(kind);
+      await page.locator('#plan').waitFor({ state: 'visible' });
+      assert.equal(await page.locator('#' + kind).getAttribute('aria-pressed'), 'true');
       await shot('plan');
       await act('walk');
       const room = page.locator('#status');
@@ -55,19 +57,43 @@ try {
         release = () => page.keyboard.up('w');
       }
       await room.filter({ hasText: name }).waitFor();
-      await page.waitForTimeout(790);
+      if (kind === 'diner')
+        await page.waitForFunction(() => Number(document.querySelector('#status').dataset.depth) >= 1.92);
+      else await page.waitForTimeout(600);
       await release();
       assert.equal(await room.innerText(), name);
-      if (kind === 'diner') {
+      const pan = async (dx, dy) => {
         const { width, height } = page.viewportSize();
-        await page.mouse.move(width / 2 + 100, height / 2);
-        await page.mouse.down();
-        await page.mouse.move(width / 2 - 100, height / 2 + 16, { steps: 5 });
-        await page.mouse.up();
-        await page.waitForTimeout(150);
-      }
+        const y = height / 2;
+        if (phone) {
+          const c = await page.context().newCDPSession(page);
+          await c.send('Input.dispatchTouchEvent', {
+            type: 'touchStart',
+            touchPoints: [{ x: width / 2 - dx / 2, y }],
+          });
+          await c.send('Input.dispatchTouchEvent', {
+            type: 'touchMove',
+            touchPoints: [{ x: width / 2 + dx / 2, y: y + dy }],
+          });
+          await c.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+          await c.detach();
+        } else {
+          await page.mouse.move(width / 2 - dx / 2, y);
+          await page.mouse.down();
+          await page.mouse.move(width / 2 + dx / 2, y + dy, { steps: 4 });
+          await page.mouse.up();
+        }
+        await page.waitForTimeout(200);
+      };
+      if (kind === 'diner') await pan(-248, 6);
+      else await pan(102, 20);
       await shot('walk');
+      if (kind === 'diner') {
+        await pan(-176, 18);
+        await shot('windows');
+      }
       await act('walk');
+      await page.locator('#plan').waitFor({ state: 'visible' });
     }
     await act('next');
     assert.match(await page.locator('#next').innerText(), /18/);

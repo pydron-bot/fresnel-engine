@@ -120,6 +120,23 @@ const scene = new T.Scene(),
   camera = new T.PerspectiveCamera(72, 1, 0.025, 120);
 const renderer = new T.WebGPURenderer({ antialias: true, forceWebGL: params.has('webgl') });
 scene.background = new T.Color(0xc6e4ed);
+// A small strip of soft window reflections keeps chrome legible on both backends.
+const sky = document.createElement('canvas');
+sky.width = 256;
+sky.height = 128;
+const env = sky.getContext('2d')!;
+env.fillStyle = '#544236';
+env.fillRect(0, 0, 256, 128);
+env.fillStyle = '#cab8a2';
+env.fillRect(0, 0, 256, 48);
+env.fillStyle = '#f8f9eb';
+for (let i = 0; i < 7; i++) env.fillRect(i * 17, 38, 14, 30);
+env.fillRect(158, 22, 80, 11);
+const windows = new T.CanvasTexture(sky);
+windows.colorSpace = T.SRGBColorSpace;
+windows.mapping = T.EquirectangularReflectionMapping;
+scene.environment = windows;
+scene.environmentIntensity = 0.46;
 scene.add(new T.HemisphereLight(0xfff9ef, 0xdbc5ad, 1.85));
 const light = new T.DirectionalLight(0xffedd6, 1.45);
 light.position.set(-5, 7, 4);
@@ -169,7 +186,15 @@ function floorShadows() {
   for (let i = 0; i < floor.height; i += 32) c.fillRect(0, i, floor.width, 1);
   c.shadowColor = '#21160788';
   c.shadowBlur = 13;
-  for (const a of [...p.items, ...p.walls]) fill(a, '#543e323c');
+  for (const a of p.walls) fill(a, '#543e3270');
+  for (const a of p.items) {
+    if (a.kind === 'stool') {
+      c.fillStyle = '#1d151177';
+      c.beginPath();
+      c.ellipse(a.x * scale, (p.depth - a.z) * scale, 13, 12, 0, 0, Math.PI * 2);
+      c.fill();
+    } else fill(a, '#35231589');
+  }
   surface.scale.set(p.width, p.depth, 1);
   surface.position.set(p.width / 2, 0, -p.depth / 2);
   map.needsUpdate = true;
@@ -231,7 +256,7 @@ const held = new Set<string>();
 function reset() {
   x = p.entry.x;
   z = p.entry.z;
-  yaw = p.entry.x > p.width / 2 ? 0.17 : -0.17;
+  yaw = kind === 'diner' ? 0 : p.entry.x > p.width / 2 ? 0.17 : -0.17;
   pitch = -0.16;
   dirty = true;
 }
@@ -287,6 +312,7 @@ function step(dt: number) {
   camera.rotation.set(pitch, yaw, 0, 'YXZ');
   const room = p.rooms.find(({ bounds: b }) => Math.abs(x - b.x) < b.w / 2 && Math.abs(z - b.z) < b.d / 2);
   status.textContent = room?.name ?? 'Entrance';
+  status.dataset.depth = z.toFixed(2);
   renderer.render(scene, camera);
 }
 async function init() {
@@ -316,6 +342,30 @@ async function init() {
   window.onkeydown = (e) => held.add(e.key.toLowerCase());
   window.onkeyup = (e) => held.delete(e.key.toLowerCase());
   window.onblur = () => held.clear();
+  // A pan may suppress the next synthesized click on a touch browser.
+  // Handle a single stationary finger directly, leaving mouse and keyboard clicks native.
+  for (const button of document.querySelectorAll<HTMLButtonElement>('header button')) {
+    let tap: Touch | undefined;
+    button.addEventListener(
+      'touchstart',
+      (e) => {
+        tap = e.touches.length === 1 ? e.touches[0] : undefined;
+      },
+      { passive: true },
+    );
+    button.addEventListener(
+      'touchend',
+      (e) => {
+        const end = e.changedTouches[0];
+        if (tap && end.identifier === tap.identifier && e.cancelable) {
+          e.preventDefault();
+          if (Math.hypot(end.clientX - tap.clientX, end.clientY - tap.clientY) < 12) button.click();
+        }
+        tap = undefined;
+      },
+      { passive: false },
+    );
+  }
   one('#next').onclick = () => change(kind, (seed + 1) >>> 0);
   for (const k of ['diner', 'motel'] as const) one('#' + k).onclick = () => change(k, seed);
   one('#walk').onclick = () => {

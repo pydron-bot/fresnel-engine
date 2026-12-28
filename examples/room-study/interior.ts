@@ -17,6 +17,33 @@ const oak = 0x70452e,
 /** A single generation owns its buffers, lamps and textures. Merge repeated finishes before upload. */
 export function interior(p: FloorPlan, phone: boolean) {
   const group = new T.Group();
+  const signs: T.CanvasTexture[] = [];
+  function sign(x: number, z: number, y: number, width: number, title: string, line: string) {
+    const canvas = document.createElement('canvas');
+    canvas.width = 768;
+    canvas.height = 208;
+    const c = canvas.getContext('2d')!;
+    c.fillStyle = '#143732';
+    c.fillRect(0, 0, 768, 208);
+    c.strokeStyle = '#d69755';
+    c.lineWidth = 6;
+    c.strokeRect(10, 10, 748, 188);
+    c.textAlign = 'center';
+    c.fillStyle = '#ffdf8b';
+    c.shadowColor = '#ef8d47';
+    c.shadowBlur = 14;
+    c.font = 'italic 900 94px Georgia,serif';
+    c.fillText(title, 384, 111, 710);
+    c.shadowBlur = 0;
+    c.fillStyle = '#cfedda';
+    c.font = 'bold 32px system-ui';
+    c.fillText(line, 384, 165, 708);
+    const map = new T.CanvasTexture(canvas);
+    map.colorSpace = T.SRGBColorSpace;
+    signs.push(map);
+    const mat = finish(title, { map, emissiveMap: map, emissive: 0xffffff, emissiveIntensity: 0.48 });
+    add(new T.PlaneGeometry(width, (width * 208) / 768), mat, x, y, z);
+  }
   const batches = new Map<T.Material, T.BufferGeometry[]>();
   const materials = new Map<string, T.MeshStandardMaterial>();
   const diner = p.kind === 'diner';
@@ -99,7 +126,7 @@ export function interior(p: FloorPlan, phone: boolean) {
     item(a.kind, a.x, a.z, a.kind === 'television' ? 0.68 : 0, a.facing);
     if (a.kind === 'night_table') {
       item('lamp', a.x, a.z, a.h);
-      light(a.x, 1.08, a.z, 2.1, 3.4);
+      light(a.x, 1.08, a.z, 1.12, 3.4);
     }
     if (a.kind === 'bed') {
       const side = a.facing === 'x' ? 1 : -1;
@@ -125,10 +152,23 @@ export function interior(p: FloorPlan, phone: boolean) {
       box(a.x, 2.81, a.z, 1.82, 0.08, 0.24, brass);
       add(new T.BoxGeometry(1.76, 0.035, 0.18), glow, a.x, 2.755, a.z);
     }
-    for (const a of [first, frontCounters.at(-1)!]) light(a.x, 2.52, a.z - 0.5, 5, 4.6);
+    for (const a of [first, frontCounters.at(-1)!]) light(a.x, 2.4, a.z - 0.5, 3, 4.6);
     const left = p.entry.x < p.width / 2;
     const signX = left ? 2.45 : p.width - 2.45;
     item('menu_board', signX, back - 0.115, 1.2);
+    // The span between kitchen and first restroom stays solid even on the narrow plan.
+    const doors = p.doors.slice(1);
+    const centre = (doors[0].x + doors[1].x) / 2;
+    sign(centre, back - 0.09, 1.94, 3.45, 'Daybreak', 'C O F F E E    ·    P I E    ·    G R I L L');
+    for (const d of doors)
+      sign(
+        d.x,
+        back - 0.1,
+        2.49,
+        1.16,
+        d.into === 'Kitchen' ? 'Kitchen' : 'Restroom',
+        d.into === 'Kitchen' ? 'S T A F F' : 'G U E S T S',
+      );
     item('pictures', left ? p.width - 0.1 : 0.1, back * 0.61, 1.22, left ? '-x' : 'x');
   } else {
     const pane = p.windows[0];
@@ -183,6 +223,7 @@ export function interior(p: FloorPlan, phone: boolean) {
         }
         if (obj instanceof T.PointLight) obj.dispose();
       }
+      for (const map of signs) map.dispose();
       for (const m of materials.values()) m.dispose();
       group.removeFromParent();
     },
