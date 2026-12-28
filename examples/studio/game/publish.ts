@@ -63,13 +63,17 @@ export async function preview(game: Game) {
   frame.title = game.menu.title;
   dialog.style.cssText =
     'width:100%;height:100dvh;max-width:none;max-height:none;border:none;padding:0;background:#101921;overflow:hidden';
-  frame.style.cssText = 'width:100%;height:100%;border:none';
+  frame.style.cssText = 'width:100%;height:calc(100% - 48px);border:none;display:block';
   const close = button('End play', () => dialog.close());
-  close.style.cssText =
-    'position:absolute;right:env(safe-area-inset-right,0);top:41%;min-height:44px;padding:6px;font-size:13px;opacity:.9';
+  close.style.cssText = 'min-height:44px;padding:6px 14px;font-size:14px;margin-left:auto';
+  const bar = make('div');
+  bar.style.cssText = 'display:flex;gap:12px;align-items:center;padding:0 10px;height:48px;color:white';
+  const title = make('strong', game.menu.title);
+  title.style.cssText = 'white-space:nowrap;overflow:hidden;text-overflow:ellipsis';
+  bar.append(title, close);
   Object.assign(window, { studioPreview: game });
   frame.src = '../' + start(game.menu, game.menu.first) + '&preview=1';
-  dialog.append(frame, close);
+  dialog.append(bar, frame);
   document.body.append(dialog);
   dialog.showModal();
   await new Promise<void>((done) => (dialog.onclose = () => done()));

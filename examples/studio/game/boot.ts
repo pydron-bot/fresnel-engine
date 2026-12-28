@@ -116,6 +116,12 @@ export async function boot(family: Family) {
     if (!preview) button('Title screen', () => location.replace('../index.html'));
     const picker = button('☰ ' + menu.names[n], () => box.showModal(), true);
     picker.id = 'game-levels';
+    if (family === 'curbside') {
+      const style = document.createElement('style');
+      style.textContent =
+        'body:has(#dialogue:not([hidden])) :is(#game-road,#game-levels){visibility:hidden} #game-road,#game-levels{z-index:28!important}';
+      document.head.append(style);
+    }
     if (position && level.exits.length) {
       let nearest: Exit | undefined;
       const b = button(

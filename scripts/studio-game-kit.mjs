@@ -9,6 +9,7 @@ export async function gameKit(family) {
   const driving = family === 'curbside';
   const root = resolve('examples', driving ? 'curbside-city' : 'tethered');
   const version = JSON.parse(readFileSync(resolve(root, 'release.json'), 'utf8')).version;
+  const engine = JSON.parse(readFileSync('package.json', 'utf8')).version;
   const result = await build({
     ...settings,
     outdir: 'players',
@@ -19,7 +20,7 @@ export async function gameKit(family) {
     entryPoints: ['examples/studio/game/' + family + '.ts'],
     define: {
       'import.meta.url': 'location.href',
-      'import.meta.env': JSON.stringify({ PROD: true, VITE_APP_VERSION: version }),
+      'import.meta.env': JSON.stringify({ PROD: true, VITE_APP_VERSION: engine }),
       __VERSION__: JSON.stringify(version),
       __BUILD__: '"Studio"',
       __TETHER_RULES__: '"offline"',
@@ -49,6 +50,7 @@ export async function gameKit(family) {
     result.outputFiles[0].text +
     '\n})().catch(e=>{console.error(e);const p=document.createElement("p");p.textContent="Could not start. "+e.message;p.style="position:fixed;top:20%;background:#221c2b;color:white;padding:20px;z-index:99999";document.body.append(p)})';
   const html = readFileSync(resolve(root, 'index.html'), 'utf8')
+    .replaceAll('%VITE_APP_VERSION%', engine)
     .replace(/<link rel="stylesheet" href="\.\/ui\/([a-z]+\.css)" \/>/g, (_, file) => {
       if (file === 'tokens.css') return '';
       const css = readFileSync(resolve(root, 'ui', file), 'utf8').replace(
