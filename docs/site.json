@@ -1210,6 +1210,18 @@
               ]
             },
             {
+              "file": "docs/roadmap/studio-vehicles.md",
+              "name": "studio-vehicles",
+              "title": "Make a vehicle",
+              "text": "Shape a vehicle, drive a slalom and keep the model with its lamps and collision box.",
+              "kind": "how-to",
+              "reader": "studio",
+              "live": [
+                "studio"
+              ],
+              "status": "experimental"
+            },
+            {
               "file": "docs/roadmap/studio-trees.md",
               "name": "trees",
               "title": "Trees",
