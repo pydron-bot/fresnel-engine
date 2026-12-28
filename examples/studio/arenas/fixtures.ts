@@ -64,7 +64,7 @@ export function writeFixture(d: EditorDoc, ref: Ref, f: Footprint) {
   }
 }
 export const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n));
-/** Collision boxes are axis aligned. Turn those in quarter turns and keep their centre fixed. */
+/** Collision boxes are axis aligned. Turn those in quarter turns and keep their center fixed. */
 export function transform(f: Fixture, action: 'move' | 'size' | 'turn', from: Point, to: Point): Footprint {
   const out = { ...f };
   const dx = to.x - from.x,

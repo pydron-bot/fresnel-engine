@@ -57,7 +57,17 @@ try {
   }
   await swipe('move', 0.25, 0.65, 0.28, 0.67);
   await swipe('turn', 0.28, 0.57, 0.38, 0.67);
-  await swipe('size', 0.33, 0.67, 0.36, 0.67);
+  // A vehicle stands on a point: nothing in a match would use a size for its pad.
+  assert.equal(await page.locator('[data-mode=size]').isDisabled(), true);
+  await page.getByLabel('Plan item').selectOption({ label: 'Relay 1' });
+  assert.equal(await page.locator('[data-mode=turn]').isDisabled(), true);
+  await page.getByLabel('Plan item').selectOption({ label: 'Breakable gate 1' });
+  await tap('.ap-scale button:last-child');
+  const gate = () => page.evaluate(() => structuredClone(window.__editor.st.doc.authored.shutters[0].box));
+  const width = (b) => b.max.x - b.min.x;
+  const wide = width(await gate());
+  await swipe('size', 0.41, 0.38, 0.45, 0.38);
+  assert.ok(width(await gate()) > wide);
   await shot('02-plan');
   await tap('[data-tab=look]');
   await page.locator('[data-look=night]').selectOption('true');
@@ -80,7 +90,8 @@ try {
   assert.equal(raw.arsenal.carbine.damage, 31);
   assert.equal(raw.relays.length, 1);
   assert.equal(raw.shutters.length, 2);
-  assert.ok(raw.vehicles[0].radius > 3 && Math.abs(raw.vehicles[0].yaw) > 1);
+  assert.ok(Math.abs(raw.vehicles[0].yaw) > 1);
+  assert.ok(width(raw.shutters[0].box) > wide);
   await tap('[data-new]');
   await page.locator('#arena-panel input[type=file]').setInputFiles(path);
   await page.waitForFunction(() => window.__editor.st.doc.name === 'Slipway');
@@ -117,6 +128,24 @@ try {
   assert.deepEqual(result.look, raw.look);
   assert.deepEqual(result.arsenal, raw.arsenal);
   assert.deepEqual(result.vehicles, raw.vehicles);
+  // The look and the weapon values of the file hold in a match on this device, and only while it takes a step.
+  const feel = await game.evaluate(async () => {
+    const t = window.__tether;
+    const real = t.match.step;
+    const damage = () => t.tuning.getValue('carbine.damage');
+    const inside = await new Promise((done) => {
+      t.match.step = function (...a) {
+        t.match.step = real;
+        done(damage());
+        return real.apply(this, a);
+      };
+    });
+    return { night: t.renderer.isNightMap(), inside, outside: damage() };
+  });
+  console.log(feel);
+  assert.equal(feel.night, true);
+  assert.equal(feel.inside, 31);
+  assert.notEqual(feel.outside, 31);
   await shot('06-match', game);
   await game.evaluate(() => {
     const maps = JSON.parse(localStorage['tethered.maps']);

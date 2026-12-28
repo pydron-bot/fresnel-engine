@@ -7,7 +7,7 @@ export function weaponTable(root: HTMLElement, read: () => ArenaRules, save: (ar
  <div class="ap-range"><div class="ap-tools"><select aria-label="Range weapon"></select><select aria-label="Target distance"><option value="2">2 m</option><option value="10" selected>10 m</option><option value="25">25 m</option><option value="50">50 m</option></select>
  <button data-try>Try it</button><button data-reset>Reset row</button></div>
  <canvas aria-label="Shot timing and damage events over four seconds" width="780" height="90"></canvas><output></output>
- <p>Four seconds of primary fire at a stationary target. Damage is per projectile before armour, range falloff and headshots. Reload means magazine time for the pistol, load time for the launcher and charge time for the rifle. Dashes mark mechanics the weapon doesn't use.</p></div>`;
+ <p>Four seconds of primary fire at a stationary target. Damage is per projectile before armor, range falloff and headshots. Reload means magazine time for the pistol, load time for the launcher and charge time for the rifle. Dashes mark mechanics the weapon doesn't use. The values hold in matches on this device and in private rooms that host this file, and nowhere else.</p></div>`;
   const [weapon, distance] = root.querySelectorAll('select'),
     output = root.querySelector('output')!;
   const canvas = root.querySelector('canvas')!,

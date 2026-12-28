@@ -131,3 +131,27 @@ it('keeps extension fields when a designer document becomes a native map file', 
   expect(copy.relays).toEqual(a.relays);
   expect(copy.vehicles).toEqual(a.vehicles);
 });
+
+import { ShutterField, riftLanes } from '../../examples/tethered/src/client/shutters';
+import { World } from '../../examples/tethered/src/sim/world';
+it('gives the shipped arenas the look they had by name', () => {
+  const look = (id: string) => MAPS[id]().look!;
+  const having = (key: 'night' | 'lanes' | 'darkScore' | 'openAir') => Object.keys(MAPS).filter((id) => look(id)[key]);
+  expect(having('night')).toEqual(['nightfall']);
+  expect(Object.keys(MAPS).filter((id) => look(id).dressing === 'array')).toEqual(['nightfall']);
+  expect(having('lanes')).toEqual(['rift']);
+  expect(having('darkScore').sort()).toEqual(['deepcut', 'nightfall', 'smelter']);
+  // The basin's ground is open air by its terrain as well.
+  expect(having('openAir').sort()).toEqual(['basin', 'railhead', 'rift']);
+});
+it('paints lanes in an arena of any making, and none where no gate stands on the line of a relay', () => {
+  const st = new EditorState(docFromMap(blankMap('custom:lanes', 'Lanes'), false));
+  st.change((d) => addFixture(d, 'shutter', { x: 6, y: 0, z: 0 }));
+  const lanes = () => riftLanes(new World(buildMap(st.doc).map, { seed: 1 })).count;
+  expect(lanes()).toBe(0);
+  st.change((d) => addFixture(d, 'relay', { x: 0, y: 0, z: 9 }));
+  expect(lanes()).toBe(0);
+  st.change((d) => addFixture(d, 'relay', { x: 0, y: 0, z: 0 }));
+  expect(lanes()).toBeGreaterThan(0);
+  expect(new ShutterField(new World(buildMap(st.doc).map, { seed: 1 })).group).toBeDefined();
+});

@@ -13,7 +13,10 @@ import type { EditorState } from '../../tethered/src/editor/state.ts';
 import type { VehicleKind } from '../../tethered/src/sim/vehicles.ts';
 import type { PlanView } from '../../tethered/src/editor/plan.ts';
 import { clamp } from './fixtures.ts';
-const colours = { relay: '#6af4d7', vehicle: '#ffc775', gate: '#ef9b87', shutter: '#ef9b87' };
+const colors = { relay: '#6af4d7', vehicle: '#ffc775', gate: '#ef9b87', shutter: '#ef9b87' };
+/** Only what the match uses can be changed: a vehicle stands on a point, and every relay is held from 7 m around. */
+const can = (f: Ref | undefined, mode: 'move' | 'turn' | 'size') =>
+  !f || mode === 'move' || (mode === 'turn' ? f.kind !== 'relay' : f.kind === 'gate' || f.kind === 'shutter');
 export function arenaPlan(root: HTMLElement, st: EditorState, plan: PlanView, say: (s: string) => void) {
   root.innerHTML = `<div class="ap-surface"><canvas aria-label="Arena plan"></canvas><div class="ap-scale"><button aria-label="Zoom in">+</button><button aria-label="Zoom out">−</button><button>Fit</button></div></div>
  <aside>
@@ -23,7 +26,7 @@ export function arenaPlan(root: HTMLElement, st: EditorState, plan: PlanView, sa
  <h3>Selection</h3><select aria-label="Plan item"></select>
  <div class="ap-tools"><button data-mode="move">Move</button><button data-mode="turn">Turn</button><button data-mode="size">Size</button></div>
  <output></output><div class="ap-tools"><button data-edit="undo">Undo</button><button data-edit="redo">Redo</button><button data-edit="delete">Remove</button></div>
- <p>Pick an item and drag. Turn around its centre or drag away to grow. Gates turn by 90°. Drag empty space to pan.</p></aside>`;
+ <p>Pick an item and drag. A pad can turn, a gate can turn by 90° and change its size. A relay is always held from 7 m around. Drag empty space to pan.</p></aside>`;
   const canvas = root.querySelector('canvas')!,
     ctx = canvas.getContext('2d')!;
   const [model, items] = root.querySelectorAll('select');
@@ -32,7 +35,7 @@ export function arenaPlan(root: HTMLElement, st: EditorState, plan: PlanView, sa
   let mode: 'move' | 'turn' | 'size' = 'move',
     placing: FixtureKind | undefined,
     selected: Ref | undefined;
-  let centre: Point = { x: 0, z: 0 },
+  let center: Point = { x: 0, z: 0 },
     zoom = 1,
     scale = 1,
     w = 1,
@@ -42,14 +45,14 @@ export function arenaPlan(root: HTMLElement, st: EditorState, plan: PlanView, sa
     const boxes = st.built.map.boxes;
     const min = (axis: 'x' | 'z') => Math.min(...boxes.map((b) => b.min[axis]), 0);
     const max = (axis: 'x' | 'z') => Math.max(...boxes.map((b) => b.max[axis]), 0);
-    centre = { x: (min('x') + max('x')) / 2, z: (min('z') + max('z')) / 2 };
+    center = { x: (min('x') + max('x')) / 2, z: (min('z') + max('z')) / 2 };
     zoom = 1;
     paint();
   }
-  const screen = (p: Point) => ({ x: (p.x - centre.x) * scale + w / 2, z: (p.z - centre.z) * scale + h / 2 });
+  const screen = (p: Point) => ({ x: (p.x - center.x) * scale + w / 2, z: (p.z - center.z) * scale + h / 2 });
   const at = (e: PointerEvent) => ({
-    x: (e.offsetX - w / 2) / scale + centre.x,
-    z: (e.offsetY - h / 2) / scale + centre.z,
+    x: (e.offsetX - w / 2) / scale + center.x,
+    z: (e.offsetY - h / 2) / scale + center.z,
   });
   function active(f: Ref) {
     return f.kind === selected?.kind && f.index === selected?.index;
@@ -106,8 +109,8 @@ export function arenaPlan(root: HTMLElement, st: EditorState, plan: PlanView, sa
       ctx.save();
       ctx.translate(x, z);
       ctx.rotate(-f.yaw);
-      ctx.fillStyle = colours[f.kind] + '55';
-      ctx.strokeStyle = colours[f.kind];
+      ctx.fillStyle = colors[f.kind] + '55';
+      ctx.strokeStyle = colors[f.kind];
       ctx.lineWidth = 2;
       ctx.beginPath();
       if (f.kind === 'relay' || f.kind === 'vehicle') ctx.arc(0, 0, r, 0, 2 * Math.PI);
@@ -129,7 +132,11 @@ export function arenaPlan(root: HTMLElement, st: EditorState, plan: PlanView, sa
         ctx.arc(0, 0, Math.max(18, r + 5), 0, Math.PI * 2);
         ctx.stroke();
         label.textContent =
-          f.width.toFixed(1) + ' × ' + f.depth.toFixed(1) + ' m · ' + Math.round((f.yaw * 180) / Math.PI) + '°';
+          f.kind === 'vehicle'
+            ? 'Faces ' + Math.round((f.yaw * 180) / Math.PI) + '°'
+            : f.kind === 'relay'
+              ? 'Held from 7 m around'
+              : f.width.toFixed(1) + ' × ' + f.depth.toFixed(1) + ' m';
       }
       ctx.fillStyle = '#fff';
       ctx.font = 'bold 12px system-ui';
@@ -155,8 +162,11 @@ export function arenaPlan(root: HTMLElement, st: EditorState, plan: PlanView, sa
       b.disabled =
         b.dataset.add === 'relay' && (st.doc.mode === 'assault' || (st.doc.authored?.relays?.length ?? 0) >= 3);
     }
-    for (const b of all('[data-mode]'))
+    if (!can(selected, mode)) mode = 'move';
+    for (const b of all('[data-mode]')) {
+      b.disabled = !can(selected, b.dataset.mode as typeof mode);
       b.setAttribute('aria-pressed', String(!placing && b.dataset.mode === mode));
+    }
     all('[data-edit=delete]')[0].disabled = !selected;
     paint();
   }
@@ -165,7 +175,7 @@ export function arenaPlan(root: HTMLElement, st: EditorState, plan: PlanView, sa
     placing = undefined;
     if (selected) {
       const f = selected as Fixture;
-      centre = { x: f.x, z: f.z };
+      center = { x: f.x, z: f.z };
     }
     sync();
   };
@@ -228,7 +238,7 @@ export function arenaPlan(root: HTMLElement, st: EditorState, plan: PlanView, sa
       const kind = placing === 'shutter' && st.doc.mode === 'assault' ? 'gate' : placing;
       const x = Math.round(p.x),
         z = Math.round(p.z);
-      if (Math.max(Math.abs(x), Math.abs(z)) > 395) return say('Place it closer to the centre.');
+      if (Math.max(Math.abs(x), Math.abs(z)) > 395) return say('Place it closer to the center.');
       st.change((d) => addFixture(d, kind, { x, z, y: plan.groundAt(x, z) }, model.value as VehicleKind));
       selected = { kind, index: list.filter((f) => f.kind === kind).length };
       mode = 'move';
@@ -254,8 +264,8 @@ export function arenaPlan(root: HTMLElement, st: EditorState, plan: PlanView, sa
     const t = drag.target;
     if (t) drag.next = { ...t, ...transform(t, mode, drag.start, at(e)) };
     else {
-      centre.x -= (e.clientX - drag.cx) / scale;
-      centre.z -= (e.clientY - drag.cz) / scale;
+      center.x -= (e.clientX - drag.cx) / scale;
+      center.z -= (e.clientY - drag.cz) / scale;
       drag.cx = e.clientX;
       drag.cz = e.clientY;
     }

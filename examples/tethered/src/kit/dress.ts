@@ -475,24 +475,27 @@ export function dressMap(map: GameMap, kit: Kit, opts: DressOptions = {}): THREE
   const cache = new Map<string, SurfaceMaterial>();
   const buckets = new Map<string, { mat: THREE.Material; cast: boolean; parts: THREE.BufferGeometry[] }>();
   let crateI = 0;
+  const array = map.look?.dressing === 'array';
+  // The shading under things needs a fine grid on the floor: for a few floors, not for a few hundred.
+  const shaded = array && map.boxes.filter((b) => b.kind === 'floor').length <= 4;
 
   for (const b of map.boxes) {
     if (opts.skip?.(b) || b.kind === 'slag') continue;
     const L = LOOKS[b.kind];
     let side = L.side;
-    if (map.id === 'nightfall' && b.kind === 'wall' && b.max.y < 10) {
+    if (array && b.kind === 'wall' && b.max.y < 10) {
       side = {surface:'plate', tint: b.team === 0 ? 0x548aca : b.team === 1 ? 0xd4754a : 0xadbcca};
     }
     if (b.kind === 'crate') side = { surface: 'corrugated', tint: CRATE_TINTS[crateI++ % CRATE_TINTS.length] };
     if (b.team >= 0 && (b.kind === 'deck' || b.kind === 'step' || b.kind === 'catwalk')) side = { surface: 'plate', tint: TEAM_TINT[opts.teamOf ? opts.teamOf(b.team) : b.team] };
     // BoxGeometry face order: +x, -x, +y, -y, +z, -z.
     const faceLooks: Look[] = [side, side, L.top ?? side, L.bottom ?? side, side, side];
-    const raw = boxGeo(b, map.id === 'nightfall' ? map : undefined);
+    const raw = boxGeo(b, shaded ? map : undefined);
     const g = raw.toNonIndexed();
     raw.dispose();
-    const cast = b.kind !== 'floor' && (b.kind !== 'wall' || (map.id === 'nightfall' && b.max.y < 10));
+    const cast = b.kind !== 'floor' && (b.kind !== 'wall' || (array && b.max.y < 10));
     for (const grp of g.groups) {
-      if (map.id === 'nightfall' && b.kind === 'floor' && grp.materialIndex === 3) continue;
+      if (array && b.kind === 'floor' && grp.materialIndex === 3) continue;
       const look = faceLooks[grp.materialIndex ?? 0];
       const mat = surfaceMaterial(kit, look.surface, cache, !!opts.detailed, opts.clustered, !!opts.mergeCast);
       const part = new THREE.BufferGeometry();

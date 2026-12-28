@@ -186,8 +186,7 @@ export class Audio {
 
   private musicT = 0;
   private combatAt = -1;
-  updateMusic(simTime: number, active: boolean, tensionLevel: number, mapId = ''): void {
-    const dark = mapId === 'nightfall' || mapId === 'deepcut' || mapId === 'smelter';
+  updateMusic(simTime: number, active: boolean, tensionLevel: number, dark = false): void {
     // A new match counts from 0: without this the last one's fight would play on until its time came round again.
     if (simTime < this.musicT) {
       this.music.resetCombat();
@@ -1180,7 +1179,7 @@ export class Audio {
       gain.connect(this.ambBus ?? this.master);
       this.amb = { gain, slagGain, humOsc, windSrc, slagSrc };
     }
-    const open = !!world.map.terrain || world.map.id === 'rift' || world.map.id === 'railhead';
+    const open = !!world.map.terrain || !!world.map.look?.openAir;
     this.space?.room(open ? 0.24 : 0.14);
     const hasSlag = world.map.boxes.some((b) => b.kind === 'slag');
     this.amb.gain.gain.setTargetAtTime(active ? 0.11 : 0, ctx.currentTime, 0.35);

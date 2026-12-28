@@ -343,7 +343,7 @@ export class Renderer {
     scene.add(camera);
     const bay = new URLSearchParams(location.search).get('bay') === '1';
     const mood = parseSceneMood();
-    const isNight = world.map.id === 'nightfall';
+    const isNight = !!world.map.look?.night;
     const gradeUniforms = createAgxGradeUniforms(isNight ? (mood === 'storm' ? NIGHT_STORM_GRADE : NIGHT_GRADE) : MOOD_GRADE[mood]);
     const pipeline = await GamePipeline.create(scene, camera, {
       renderer: { rendererParams: { canvas, antialias: false } },
@@ -937,7 +937,10 @@ export class Renderer {
     this.padGlows = [];
     this.shutters = this.world.shutters.length ? new ShutterField(this.world) : undefined;
     if (this.shutters) this.addLevel(this.shutters.group);
-    if (this.world.map.id === 'rift') this.addLevel(riftLanes(this.world));
+    if (this.world.map.look?.lanes) {
+      const lanes = riftLanes(this.world);
+      if (lanes.count) this.addLevel(lanes);
+    }
     this.buildMap();
     this.buildDressing();
     this.buildPickups();
@@ -1562,7 +1565,7 @@ export class Renderer {
   // ------------------------------------------------------------- static scene
 
   private isNightMap(): boolean {
-    return this.world.map.id === 'nightfall';
+    return !!this.world.map.look?.night;
   }
 
   private activeEnv() {
@@ -1649,6 +1652,7 @@ export class Renderer {
 
   private buildMap(): void {
     this.tug = undefined;
+    // Its own set pieces, at fixed places.
     if (this.world.map.id === 'nightfall') {
       this.addLevel(gantries(this.world.map,this.currentQuality === 'high'));
       this.addLevel(servicePlates(this.world.map));

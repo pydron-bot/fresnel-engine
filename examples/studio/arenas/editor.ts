@@ -43,7 +43,7 @@ export function mount({ st, plan, preview }: Host) {
  <label>Lane markings<input data-look="lanes" type="checkbox"></label>
  <label>Dark score<input data-look="darkScore" type="checkbox"></label>
  <label>Open-air sound<input data-look="openAir" type="checkbox"></label>
- <p>Stored with this arena. Return to the main designer to change walls, spawn points and lights.</p></section>
+ <p>Lane markings paint signs and arrows at each breakable gate that stands on the line of a relay. Open-air sound makes shots ring longer. Return to the main designer to change walls, spawn points and lights.</p></section>
  <section class="ap-weapons" hidden></section>
  <footer><output role="status"></output><div class="ap-tools"><button data-new>New</button><button data-import>Import</button><input type="file" accept=".json,application/json" hidden>
  <button data-save>Save</button><button data-export>Export</button><button data-watch>Watch bots</button><button data-play>Play</button></div></footer>`;
