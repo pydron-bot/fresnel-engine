@@ -2,6 +2,23 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-28 — Job 182 complete: Full 343 km Phone audit (`0` over budget) & rear brown glow fix (`feat/night-drive` @ `77779cf8`)
+
+- **Full-route Phone audit (`390×844`, WebGPU, every 500 m, `wb` + `eb` = `1,374` stations, `TOTAL_ERRS: 0`):**
+  - **Before (`4371df2c`):** `wb` peaked at **`195` draws** (`s = 82.5 km`, `11` stations `> 165`) and **`349,277` tris** (`s = 342.5 km`, `1` station `> 310k`); `eb` peaked at **`197` draws** (`s = 82.5 km`, `17` stations `> 165`, `maxTris = 261,781`).
+  - Per-group breakdown at `s = 82.5 km`: **`hero-sedan` alone consumed `91` draws** (steering wheel, 2 articulated 5-finger hands, 4 wheels, and 2 wipers were excluded from `batchStaticGroup` inside `dynamicRoots`), while both `242-wb` + `240-wb` lots were resident (`46` draws combined). At `s = 342.5 km`, `night-drive-traffic-lights` hit `16` near meshes (`349,277` tris).
+- **Fixes applied (`heroSedan.ts`, `trafficLights.ts`, `nightShader.ts`):**
+  - **`heroSedan.ts`:** Fixed `batchStaticGroup` to multiply by `invRoot * matrixWorld` so dynamic child groups batch cleanly in local space, then batched `wheelGroup`, each of the 4 `wheels`, and both `wiperPivots` — **zero visual or animation change**, cutting `hero-sedan` by **~42–45 draws** across the entire road!
+  - **`trafficLights.ts`:** Tightened Phone near-body cap (`maxNearPerType = 2`, visible body distance `190 → 145 m`; lamp billboards still out to `2,200 m`).
+  - **Brown glow behind rear bumper (`nightShader.ts`):** Exact cause was `nearSpill` (`smoothstep(-5.8, 1.8, fwd)`, `165.0` intensity — extending `1.4 m` behind the rear bumper!) plus road-bounce fill `bLx` (`smoothstep(-12.0, 5.0, bFwd)` from `+10.5 m` ahead). Moved both cutoffs cleanly forward of the bumper (`nearSpill: 95.0, smoothstep(-0.8, 2.4, fwd)`; `bLx: smoothstep(-9.2, 3.5, bFwd)`), eliminating the sharp horizontal brown band behind the car in `Behind` and `Menu`.
+- **After (`77779cf8`) — full `1,374`-station Phone re-audit (`TOTAL_ERRS: 0`, `pipes = 0`):**
+  - **`wb`:** `maxDraws = 154` @ `s = 82.5 km` (`over165 = 0`!), `maxTris = 287,581` @ `s = 342.5 km` (`over310k = 0`!)
+  - **`eb`:** `maxDraws = 156` @ `s = 82.5 km` (`over165 = 0`!), `maxTris = 247,277` @ `s = 342.5 km` (`over310k = 0`!)
+  - Spot captures: `high_behind` `164d` (was `203`), `high_inside` `164d`, `phone_behind` `110d / 176k`, `phone_82500` `158d / 205k`, `phone_inside` `111d / 177k`.
+- **Verified:** `tsc --noEmit` `0` errors; Vite build `5.27 s`; `vitest` (`nightDriving`, `vehicleRules`, `nightTraffic`) **`3/3` files / `36/36` pass**; WebGPU `TOTAL_ERRS: 0`.
+- **Proof:** `docs/benchmarks/j182_proof/j182_proof.webp` (on `feat/night-drive` & `feat/tether-aaa`).
+- **Queue (`2026-12-28 19:40 UTC`):** `182` (done) → **`183` (`feat/exit-town`, NEXT!)** → `184` → `185` → `186`.
+
 ## 2026-12-28 — Job 181 complete: Parked tarpaulin always comes to rest (`feat/cloth-rest` @ `f712995d`)
 
 - **Branched from `origin/main` (`01090694`)** into `feat/cloth-rest`. `STILL`, `REST`, `calm` damping, and all existing checks are **unchanged**.
