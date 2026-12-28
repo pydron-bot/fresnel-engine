@@ -1,0 +1,262 @@
+{
+  "sss": {
+    "ultra_off": {
+      "medMs": 8,
+      "p95Ms": 12.2,
+      "stats": {
+        "backend": "WebGPU",
+        "tier": "ultra",
+        "mode": "off",
+        "usePostBlur": true,
+        "burleyEnabled": false,
+        "burleyTargets": 6,
+        "draws": 129,
+        "triangles": 41772,
+        "smoothedMs": 15.998895837004607
+      }
+    },
+    "ultra_wrap": {
+      "medMs": 12.5,
+      "p95Ms": 23.2,
+      "stats": {
+        "backend": "WebGPU",
+        "tier": "ultra",
+        "mode": "wrap",
+        "usePostBlur": true,
+        "burleyEnabled": false,
+        "burleyTargets": 6,
+        "draws": 129,
+        "triangles": 41772,
+        "smoothedMs": 15.999994878452917
+      }
+    },
+    "ultra_lut": {
+      "medMs": 9.4,
+      "p95Ms": 20.6,
+      "stats": {
+        "backend": "WebGPU",
+        "tier": "ultra",
+        "mode": "lut",
+        "usePostBlur": true,
+        "burleyEnabled": false,
+        "burleyTargets": 6,
+        "draws": 129,
+        "triangles": 41772,
+        "smoothedMs": 15.999999976244226
+      }
+    },
+    "ultra_burley": {
+      "medMs": 8.7,
+      "p95Ms": 11.4,
+      "stats": {
+        "backend": "WebGPU",
+        "tier": "ultra",
+        "mode": "burley",
+        "usePostBlur": true,
+        "burleyEnabled": true,
+        "burleyTargets": 6,
+        "draws": 129,
+        "triangles": 41772,
+        "smoothedMs": 15.999999999889809
+      }
+    },
+    "phone_wg_off": {
+      "medMs": 4.3,
+      "p95Ms": 7.1,
+      "stats": {
+        "backend": "WebGPU",
+        "tier": "phone",
+        "mode": "off",
+        "usePostBlur": false,
+        "burleyEnabled": false,
+        "burleyTargets": 6,
+        "draws": 65,
+        "triangles": 26289,
+        "smoothedMs": 15.998336767133521
+      }
+    },
+    "phone_wg_lut": {
+      "medMs": 4.8,
+      "p95Ms": 8.3,
+      "stats": {
+        "backend": "WebGPU",
+        "tier": "phone",
+        "mode": "lut",
+        "usePostBlur": false,
+        "burleyEnabled": false,
+        "burleyTargets": 6,
+        "draws": 65,
+        "triangles": 26289,
+        "smoothedMs": 15.999992285264518
+      }
+    },
+    "high_wg_off": {
+      "medMs": 6.8,
+      "p95Ms": 11.6,
+      "stats": {
+        "backend": "WebGPU",
+        "tier": "high",
+        "mode": "off",
+        "usePostBlur": false,
+        "burleyEnabled": false,
+        "burleyTargets": 6,
+        "draws": 121,
+        "triangles": 41764,
+        "smoothedMs": 15.998236933227972
+      }
+    },
+    "high_wg_lut": {
+      "medMs": 6.8,
+      "p95Ms": 13,
+      "stats": {
+        "backend": "WebGPU",
+        "tier": "high",
+        "mode": "lut",
+        "usePostBlur": false,
+        "burleyEnabled": false,
+        "burleyTargets": 6,
+        "draws": 121,
+        "triangles": 41764,
+        "smoothedMs": 15.999991822195163
+      }
+    },
+    "high_gl_off": {
+      "medMs": 6.6,
+      "p95Ms": 12.4,
+      "stats": {
+        "backend": "WebGL 2",
+        "tier": "high",
+        "mode": "off",
+        "usePostBlur": false,
+        "burleyEnabled": false,
+        "burleyTargets": 6,
+        "draws": 121,
+        "triangles": 41764,
+        "smoothedMs": 15.998436601039073
+      }
+    },
+    "high_gl_lut": {
+      "medMs": 7,
+      "p95Ms": 11.6,
+      "stats": {
+        "backend": "WebGL 2",
+        "tier": "high",
+        "mode": "lut",
+        "usePostBlur": false,
+        "burleyEnabled": false,
+        "burleyTargets": 6,
+        "draws": 121,
+        "triangles": 41764,
+        "smoothedMs": 15.999992748333876
+      }
+    }
+  },
+  "faces": {
+    "high_off": {
+      "medMs": 4.2,
+      "p95Ms": 7.4,
+      "stats": {
+        "backend": "WebGPU",
+        "frames": 0,
+        "draws": 28,
+        "triangles": 211313,
+        "lively": 5,
+        "shapes": [
+          0.1043233722448349,
+          0.1043233722448349,
+          0,
+          0,
+          0,
+          0.19959580898284912,
+          0,
+          0,
+          0,
+          0.13518975675106049,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "look": [
+          0.010328993910794103,
+          -0.1092911538959002
+        ],
+        "mood": "calm",
+        "cost": 1.2134397395724572
+      }
+    },
+    "high_wrap": {
+      "medMs": 4,
+      "p95Ms": 8.5,
+      "stats": {
+        "backend": "WebGPU",
+        "frames": 0,
+        "draws": 28,
+        "triangles": 211313,
+        "lively": 5,
+        "shapes": [
+          0.7266133427619934,
+          0.7266133427619934,
+          0,
+          0,
+          0,
+          0.19999797642230988,
+          0,
+          0,
+          0,
+          0.11888091266155243,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "look": [
+          -0.013227718762132091,
+          -0.10778709114907403
+        ],
+        "mood": "calm",
+        "cost": 1.340986954319088
+      }
+    },
+    "high_lut": {
+      "medMs": 4.1,
+      "p95Ms": 8.1,
+      "stats": {
+        "backend": "WebGPU",
+        "frames": 0,
+        "draws": 28,
+        "triangles": 211313,
+        "lively": 5,
+        "shapes": [
+          0.10926085710525513,
+          0.10926085710525513,
+          0,
+          0,
+          0,
+          0.19999992847442627,
+          0,
+          0,
+          0,
+          0.11697632074356079,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "look": [
+          -0.01560346614949038,
+          -0.11446375148245136
+        ],
+        "mood": "calm",
+        "cost": 1.1688654345158436
+      }
+    }
+  },
+  "errors": []
+}

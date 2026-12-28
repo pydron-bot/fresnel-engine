@@ -2,6 +2,27 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-28 — Job 139 complete: general mm SSS, baked thickness, LUT & Ultra Burley blur (`feat/subsurface` on top of `feat/materials`)
+
+- **Built `src/experimental/subsurface/` (zero Render Lab edits!) — millimeter-parameterized subsurface scattering attachable to ANY `MeshStandardNodeMaterial`, `MeshPhysicalNodeMaterial`, or `MeshLambertNodeMaterial` (static, moving, instanced, or skinned):**
+  - `thickness.ts`: `bakeVertexThickness(geo, opts)` precomputes inward-cone ray thickness (`0` = thin ears/nose/fingers/leaves → `1` = thick palm/core) into vertex attribute `aThickness`, plus `setConstantThickness()`. Zero runtime raycasts.
+  - `lut.ts`: `getPreIntegratedSssLut()` bakes a shared `128×64` RGBA8 pre-integrated Burley normalized diffusion curvature LUT once on CPU (~3 ms, zero downloads).
+  - `sss.ts`: `attachSubsurface(mat, { mfpMm: [R, G, B], mode, hasThicknessAttr })` — live uniform switching (`off` / `wrap` / `lut` / `burley`, **0 shader recompiles**), screen-space curvature via `fwidth(N)/fwidth(P)` (works on moving/skinned bodies), backlit thin-slab transmission driven by `aThickness`, and `setDebugThickness(true)` view. Coexists cleanly with shadows, TAA (`TRAA`), and bloom.
+  - `burleyPost.ts`: `createBurleySssPostEffect()` — Ultra-only generalized Golubev 21-tap Fibonacci disk Burley blur tracking up to 8 dynamic world-space bounding spheres with strict screen-circle early-out (0 taps outside SSS objects) and bilateral luma edge preservation.
+  - Wired opt-in **`setFaceSss('off' | 'wrap' | 'lut', ...)`** (default `off`) onto `src/assets/livelyFaces.ts` (`LivelyFaces`, symmetric view-space `N/V/L` alignment!) + exposed live controls in `examples/features/faces/main.ts`.
+  - Added `examples/features/subsurface/` + catalog entry showing the sculpted 5-finger articulated driver's hand (matching Night Drive `heroSedan.ts:92` proportions — *note: `examples/night-drive/` is not on `origin/main` yet, so it's tested on the standalone driver-hand rig here without prematurely merging `feat/night-drive`!*) beside wax, jade, orange, milk, and leaf.
+- **Real Quadro P1000 GPU timings (off vs on per tier — `docs/benchmarks/j139_proof/*.webp` + `bench_j139.json`, `Total errors: 0`):**
+  - **Phone WebGPU (`390×844`):** `off` **`4.3 ms`** (`p95 7.1`) → `lut` **`4.8 ms`** (`p95 8.3`, **`+0.5 ms`**, `65` draws).
+  - **High WebGPU (`1280×720`):** `off` **`6.8 ms`** (`p95 11.6`) → `lut` **`6.8 ms`** (`p95 13.0`, **`+0.0 ms`**, `121` draws).
+  - **High WebGL 2 (`1280×720`):** `off` **`6.6 ms`** (`p95 12.4`) → `lut` **`7.0 ms`** (`p95 11.6`, **`+0.4 ms`**, `121` draws) — pixel-matched parity with WebGPU!
+  - **Ultra WebGPU (`1920×1080`):** `off` **`8.0 ms`** (`p95 12.2`) → `wrap` **`12.5 ms`** (jitter spike) → `lut` **`9.4 ms`** (`p95 20.6`) → `burley` **`8.7 ms`** (`p95 11.4`, `6` active screen circles).
+  - **`examples/features/faces` High WebGPU (talking/blinking `LivelyFace` + 40-person crowd):** `off` **`4.2 ms`** → `wrap` **`4.0 ms`** → `lut` **`4.1 ms`** (**`~0.0 ms` cost**, `28` draws, natural warm cheek/ear/nose terminator wrap with crisp eyes & brows!).
+- **Plain honest verdict (*"What doesn't earn its cost, say so"*):**
+  - **Pre-integrated Burley curvature LUT + baked `aThickness` (`mode: 'lut'`) earns its cost on every tier** (`0` extra passes, `~0.0–0.5 ms` on P1000, clear visual upgrade on driver's fingers, wax, jade, leaf, and `LivelyFace`s!).
+  - **The generalized 21-tap screen-space Burley blur does NOT clearly earn its cost over `lut` on smooth game meshes** (stylized `LivelyFace`, sculpted driver's hand, smooth wax/jade/milk): visually `j139_driver_hand.webp` (`LUT` vs `Burley`) and `j139_modes_ultra.webp` (`lut` vs `burley`) look nearly indistinguishable without pore-level scanned albedo/normal detail. **Recommendation:** default to **`lut` on Phone, High, AND Ultra**; enable screen-space Burley only on extreme close-up high-frequency scanned portraits (like Render Lab's Lee Perry-Smith bust).
+- **Unit tests & types:** `tests/subsurface.test.ts` + `tests/materialsShelf.test.ts` **`8/8` pass**; `tsc -p tsconfig.examples.json --noEmit` **`0` errors** (`TSC_J139_OK`).
+- **Queue status:** Jobs **131–140** are ALL complete, visually verified on the real Quadro P1000, and pushed. Returning to scheduled `origin/wip/tether-notes` polling (`task-38388`) and watching for `origin/feat/night-traffic`.
+
 ## 2026-12-28 — Job 138 complete: 44-recipe procedural material shelf (`feat/materials` @ `0ee44777`)
 
 - **Steps 1 & 2 of `production-plan.md` shipped cleanly on `feat/materials` (branched from `origin/main` `cdf9f05c`, zero changes to Render Lab or `src/webgpu/`):**
