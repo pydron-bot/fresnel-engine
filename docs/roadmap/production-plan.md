@@ -177,7 +177,7 @@ Use repeatable scenes and side-by-side captures to judge quality, frame cost and
 | Lighting and materials | Dynamic shadows, [light baking](#baked-light), probes, stable indirect light, reflection fallbacks, visual PBR graphs and decals. |
 | Terrain and vegetation | Layer painting, triplanar materials, erosion, foliage tools, wind response and seasonal variation. |
 | Water and weather | [Ground that reacts](#ground-that-reacts), shorelines, wakes, underwater views, cloud shadows, temporal reconstruction, wetness, flooding and snow. |
-| Buildings and vehicles | [Buildings made from rules](#buildings-made-from-rules), modular interiors, breakable assemblies, suspension, deformation and authored damage states. |
+| Buildings and vehicles | [Buildings made from rules](#buildings-made-from-rules), [vehicles made from rules](#vehicles-made-from-rules), modular interiors, breakable assemblies, suspension, deformation and authored damage states. |
 | Characters | [Livelier people](#livelier-people): skin, clothing, hair, facial animation, motion matching, procedural aiming and physical recovery. |
 | Soft things | [Flags, awnings, ropes and tarps](#soft-things) that hang, swing and tear loose. |
 | Effects and cameras | Visual particle authoring, cinematic rigs, exposure, lens controls and camera collision. |
@@ -294,6 +294,22 @@ Chosen by the owner on December 26, 2026, once the first cottage stood. A second
 For city and industry also: floors up to 60, setbacks, share of glass, base height, roof machines, number of docks, tanks and chimneys, how busy the yard is.
 
 Every type keeps the cottage's limits: 15,000 triangles close by, 3,000, 300, and a picture on the horizon. A mixed street of 40 from at least five types stays within 165 draws and 310,000 triangles.
+
+### Vehicles made from rules
+
+Chosen by the owner on December 28, 2026, for later. A vehicle designer in Studio beside the ones for trees and buildings: pick a kind, pull it longer or lower, roll the dice, and drive it.
+
+It grows out of the night drive, which needs at least 15 vehicles from motorcycles to semis. Their bodies are to be written as functions of numbers from the start, so that the designer finds rules there and not 15 finished models.
+
+1. **The rules.** Numbers and a seed in, plain arrays out, with no scene, as for buildings: wheelbase, length, width, height, roof line, nose and tail, doors, wheels, lamps, grille, paint. The same seed gives the same vehicle in Studio, in a game and on the command line. Every setting in range gives a closed body, wheels that turn without touching it, and doors where the seats are.
+2. **Ready to drive.** With the shape come mass, axles, tire size, collision, seats, the driver's eye, lamp places, mirrors and glass, so that it runs in the engine's vehicle physics and in Curbside without more work.
+3. **Kinds.** Small car, sedan, coupe, crossover, SUV, minivan, pickup, van, box truck, bus, semi with trailers, motorcycle. Later tractors, construction machines and boats.
+4. **Two looks.** Realistic, and Curbside's painted style from the same numbers.
+5. **Inside.** A plain interior seen through the glass for all, a full one for a vehicle that is driven from the driver's seat, loaded when someone gets in.
+6. **Light by design.** Four distances from one recipe. As a start: 60,000 to 120,000 triangles for the driven one on a computer, 12,000 close by, 1,500 further off, then points of light, and a phone version within Curbside's budget.
+7. **Studio.** Handles on the vehicle itself, locks, dice, undo in one step, by mouse and by touch, wear and dirt, and a test drive from the designer. Every design is ours: no real makes, badges or copies of one model.
+
+**Done when** 12 vehicles of at least six kinds are made in Studio in ten minutes, each drives in a Curbside town, and a street of 20 different ones stays within 165 draws and 310,000 triangles on the phone tier with nothing compiled in play. First comes one sedan, seen beside the night drive's own. If it looks worse, stop and write down why.
 
 ### Livelier people
 
