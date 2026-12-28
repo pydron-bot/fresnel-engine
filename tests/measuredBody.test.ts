@@ -14,6 +14,13 @@ const truth = JSON.parse(readFileSync(join(__dirname, 'fixtures/mhr-truth.json')
 const measuresOf = (build: BodyBuild): ReturnType<typeof bodyMeasures> => { const p = new MeasuredPerson(model, build); return bodyMeasures(p, measureBody(p, 2)); }, average = measuresOf({});
 const rigOf = (build?: BodyBuild): ArticulatedHumanoid => new ArticulatedHumanoid(undefined, undefined, build ? measuresOf(build) : average);
 
+/** Where the skin's points are now, as the graphics chip works it out. */
+const skinned = (skin: MeasuredSkin): Float32Array => {
+  const g = skin.mesh.geometry, from = g.getAttribute('position').array, joint = g.getAttribute('skinIndex').array, weight = g.getAttribute('skinWeight').array, m = skin.mesh.skeleton.boneMatrices!, to = new Float32Array(from.length);
+  for (let i = 0; i < from.length / 3; i++) for (let k = 0; k < 4; k++) for (let r = 0; r < 3; r++) { const o = joint[i * 4 + k] * 16; to[i * 3 + r] += weight[i * 4 + k] * (m[o + r] * from[i * 3] + m[o + 4 + r] * from[i * 3 + 1] + m[o + 8 + r] * from[i * 3 + 2] + m[o + 12 + r]); }
+  return to;
+};
+
 describe('the body file', () => {
   it('gives the skin MHR gives, to a millimeter, for other builds and poses', () => {
     for (const b of truth.bodies) {
@@ -96,8 +103,8 @@ describe('its strength and its head', () => {
       skin.pose(up, ...p.offsets.hips);
       expect(top().y, name).toBeCloseTo(crown, 2);
       // What of the old head is still drawn lies inside the new one, or is neck.
-      const now = p.model.skin(p.states, skin.mesh.geometry.getAttribute('position').array), into = face.matrix.clone().invert(), v = new Vector3();
-      for (const i of skin.mesh.geometry.index!.array) if (of.owner[i] === B.HEAD) { v.fromArray(now, i * 3).applyMatrix4(into); if (v.y > -0.02) expect(Math.hypot(v.x / FACE_HEAD.ax, v.z / FACE_HEAD.az), name).toBeLessThan(0.95); }
+      const into = face.matrix.clone().invert(), v = new Vector3(), at = skinned(skin), joint = skin.mesh.geometry.getAttribute('skinIndex').array, weight = skin.mesh.geometry.getAttribute('skinWeight').array;
+      for (const i of new Set(skin.mesh.geometry.index!.array)) if ([0, 1, 2, 3].reduce((w, k) => w + (p.part[joint[i * 4 + k]] === B.HEAD ? weight[i * 4 + k] : 0), 0) > 0.6) { v.fromArray(at, i * 3).applyMatrix4(into); if (v.y > -0.02) expect(Math.hypot(v.x / FACE_HEAD.ax, v.z / FACE_HEAD.az), name).toBeLessThan(0.95); }
       // It goes where the body goes, and where its mesh is put.
       const before = top();
       skin.mesh.position.set(3, 0, 0);

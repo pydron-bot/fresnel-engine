@@ -7,7 +7,7 @@ export interface ClothPoint { readonly x: number; readonly y: number; readonly z
 export interface ClothTurn extends ClothPoint { readonly w: number }
 /** Something that moves and turns: read every update. */
 export interface ClothFrame { readonly position: ClothPoint; readonly quaternion: ClothTurn }
-export type ClothKind = 'flag' | 'washing' | 'awning' | 'sail' | 'tarp';
+export type ClothKind = 'flag' | 'washing' | 'awning' | 'sail' | 'tarp' | 'skirt' | 'coat' | 'scarf';
 /** Where it is held: whole edges, corners, or a question asked of each point (0 to 1 across, 0 to 1 down). */
 export type ClothPins = 'top' | 'bottom' | 'left' | 'right' | 'corners' | 'edges' | ((across: number, down: number) => boolean);
 
@@ -29,6 +29,8 @@ export interface ClothSpec {
   stiff?: number;
   /** How freely the wind gets at it, 0 to 1: under a tarpaulin that lies on something there is hardly any. */
   open?: number;
+  /** Sewn into a tube, its left edge to its right: a skirt, a sleeve. `place` puts the two in the same spot. */
+  closed?: boolean;
 }
 
 /** What cloth lies on or is pushed by. With `on` it moves along with that, and drags the air about it. */
@@ -60,12 +62,17 @@ export const CLOTH_KINDS: Readonly<Record<ClothKind, { readonly weight: number; 
   awning: { weight: 0.5, stiff: 0.2, open: 0.5 },
   sail: { weight: 0.35, stiff: 0.25, open: 1 },
   tarp: { weight: 0.6, stiff: 0.05, open: 0.12 },
+  skirt: { weight: 0.3, stiff: 0.06, open: 0.5 },
+  coat: { weight: 0.6, stiff: 0.16, open: 0.5 },
+  scarf: { weight: 0.35, stiff: 0.05, open: 0.8 },
 };
 
 export const CLOTH_STEP = 1 / 60;
 const MOST_STEPS = 3, GRAVITY = 9.81;
 /** How far from things it keeps, m. */
 const SKIN = 0.018;
+/** What was further in a post than this came there at once, m. */
+const DEEP = 0.025;
 /** Slower than this for so long, and it sleeps: m/s, s. */
 const STILL = 0.02, REST = 0.4;
 /** What it is fastened to moved so far, m; a wind that changed so much, m/s. Below `CALM` the air has no eddies. */
@@ -119,6 +126,7 @@ interface Cloth {
   readonly weight: number;
   readonly stiff: number;
   readonly open: number;
+  readonly closed: boolean;
   readonly on: ClothFrame | null;
   readonly size: readonly [number, number];
   /** All its points, the few it has far off, and which of the two moves now. */
@@ -250,8 +258,12 @@ export class ClothSim {
     }
     real('a place', ...flat, ...at);
     const every = (many: number): number[] => Array.from({ length: many }, (_, i) => i), fine = net(every(nx), every(ny), nx, flat, at, pins), cols = fewer(nx, (i) => pins.filter((k) => k % nx === i).map((k) => Math.floor(k / nx)).join()), lines = fewer(ny, (j) => pins.filter((k) => Math.floor(k / nx) === j).map((k) => k % nx).join());
+    const closed = spec.closed ?? false;
+    if (closed) for (let j = 0; j < ny; j++) for (let r = 0; r < 3; r++) if (Math.abs(at[j * nx * 3 + r] - at[(j * nx + nx - 1) * 3 + r]) > 1e-6) throw new Error('ClothSim: the edges of a closed cloth have to meet');
+    // A tube is cut in the round: what counts is how far it is about it and along it.
+    const mean = (many: number, a: (i: number) => number, b: (i: number) => number): number => Array.from({ length: many }, (_, i) => Math.sqrt((flat[a(i) * 2] - flat[b(i) * 2]) ** 2 + (flat[a(i) * 2 + 1] - flat[b(i) * 2 + 1]) ** 2)).reduce((x, y) => x + y, 0);
     const c: Cloth = {
-      slot, made: this.made++, kind, weight, stiff, open, on: spec.on ?? null, size: [Math.max(...flat.filter((_, i) => i % 2 === 0)) - Math.min(...flat.filter((_, i) => i % 2 === 0)), Math.max(...flat.filter((_, i) => i % 2 === 1)) - Math.min(...flat.filter((_, i) => i % 2 === 1))],
+      slot, made: this.made++, kind, weight, stiff, open, closed, on: spec.on ?? null, size: closed ? [mean((nx - 1) * ny, (i) => i + Math.floor(i / (nx - 1)), (i) => i + Math.floor(i / (nx - 1)) + 1) / ny, mean(nx * (ny - 1), (i) => i, (i) => i + nx) / nx] : [Math.max(...flat.filter((_, i) => i % 2 === 0)) - Math.min(...flat.filter((_, i) => i % 2 === 0)), Math.max(...flat.filter((_, i) => i % 2 === 1)) - Math.min(...flat.filter((_, i) => i % 2 === 1))],
       fine, loose: cols.length * lines.length <= n * 0.6 ? net(cols, lines, nx, flat, at, pins) : null, net: fine, care: 2,
       awake: true, still: 0, away: false, fresh: true, pace: new Float64Array(3), round: new Float64Array(4), held: -1, hand: new Float64Array(3), felt: new Float64Array(3),
     };
@@ -285,7 +297,7 @@ export class ClothSim {
     return c;
   }
 
-  info(id: number): { readonly made: number; readonly kind: ClothKind; readonly weight: number; readonly away: boolean; readonly awake: boolean } {
+  info(id: number): { readonly made: number; readonly kind: ClothKind; readonly weight: number; readonly away: boolean; readonly awake: boolean; readonly closed: boolean } {
     return this.get(id);
   }
 
@@ -686,8 +698,8 @@ export class ClothSim {
         let x = (v[a] - gx + push[k] * h) * drag, y = (v[a + 1] - gy + (push[k + 1] - GRAVITY) * h) * drag, z = (v[a + 2] - gz + push[k + 2] * h) * drag;
         const fast = x * x + y * y + z * z;
         if (calm && fast < 0.01) { x *= 0.86; y *= 0.86; z *= 0.86; }
+        if (fast > most * most) { const l = most / Math.sqrt(fast); x *= l; y *= l; z *= l; }
         x += gx; y += gy; z += gz;
-        if (fast > most * most && !c.on) { const l = most / Math.sqrt(fast); x *= l; y *= l; z *= l; }
         q[k] = p[a]; q[k + 1] = p[a + 1]; q[k + 2] = p[a + 2];
         p[a] += x * h; p[a + 1] += y * h; p[a + 2] += z * h;
       }
@@ -713,10 +725,12 @@ export class ClothSim {
         if (back) threads(p, a1 + 3, line - 3, 3, slope, k1, 1, nx - 1, skew);
         else threads(p, a1, line + 3, 3, slant, k1, 1, nx - 1, skew);
       }
+      if (c.closed) this.seam(c);
       // Over two squares it only keeps from folding.
       if (back) for (let j = 0; j < ny; j++) for (let i = 0, k = j * nx, a = o + k * 3; i < nx; i++, k++, a += 3) {
         if (i + 2 < nx) stay(p, a, a + 6, right[k] + right[k + 1], fold);
         if (j + 2 < ny) stay(p, a, a + line * 2, down[k] + down[k + nx], fold);
+        if (c.closed && i === nx - 2) stay(p, a, a - (nx - 3) * 3, right[k] + right[j * nx], fold);
       }
       for (let i = 0; i < pins.length; i++) this.out(f, fo, pinAt, i * 3, p, o + pins[i] * 3);
       // No spot is further from its pin than there is cloth between.
@@ -735,6 +749,7 @@ export class ClothSim {
         const sx = p[a] - q[k], sz = p[a + 2] - q[k + 2], slid = Math.sqrt(sx * sx + sz * sz), hold = slid > 0 ? Math.min(1, (0.8 * deep + 2e-5) / slid) : 0;
         p[a] -= sx * hold; p[a + 1] += deep; p[a + 2] -= sz * hold;
       }
+      if (c.closed) this.seam(c);
       for (let k = 0; k < n * 3; k++) v[o + k] = (p[o + k] - q[k]) / h;
     }
     let fastest = 0, all = 0;
@@ -744,13 +759,19 @@ export class ClothSim {
     c.still = all / n < rest && fastest < rest * 16 ? c.still + CLOTH_STEP : 0;
   }
 
+  /** Where a tube is sewn, both edges go to the middle between them. */
+  private seam(c: Cloth): void {
+    const p = this.now, { nx, ny } = c.net, o = c.slot * this.columns * this.rows * 3;
+    for (let j = 0; j < ny; j++) for (let r = 0, a = o + j * nx * 3, b = a + (nx - 1) * 3; r < 3; r++) p[a + r] = p[b + r] = (p[a + r] + p[b + r]) / 2;
+  }
+
   /** What the air does to each point in this step, m/s². It presses on what stands across it and slides along the rest. */
   private blow(c: Cloth, clock: number): void {
     const { now: p, speed: v, push } = this, { nx, ny } = c.net, o = c.slot * this.columns * this.rows * 3, wx = c.felt[0], wy = c.felt[1], wz = c.felt[2], calm = Math.sqrt(wx * wx + wy * wy + wz * wz), lively = calm > CALM ? calm : 0;
     // Eddies come down the wind, one about as long as the cloth, and a gust now and then.
     const t = clock * CLOTH_STEP, long = 1 / (0.5 + c.round[3] * 0.9), dx = calm > 0 ? wx / calm : 1, dz = calm > 0 ? wz / calm : 0, turn = c.slot * 7.31, swell = lively ? 1 + 0.3 * eddy(t * 0.4 + turn) + 0.12 * eddy(t * 1.3 + turn) : 1, ride = t * lively * 0.7 * long;
     for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
-      const k = j * nx + i, a = o + k * 3, l = i > 0 ? a - 3 : a, r = i + 1 < nx ? a + 3 : a, u = j > 0 ? a - nx * 3 : a, d = j + 1 < ny ? a + nx * 3 : a;
+      const k = j * nx + i, a = o + k * 3, l = i > 0 ? a - 3 : c.closed ? a + (nx - 2) * 3 : a, r = i + 1 < nx ? a + 3 : c.closed ? a - (nx - 2) * 3 : a, u = j > 0 ? a - nx * 3 : a, d = j + 1 < ny ? a + nx * 3 : a;
       const ax = p[r] - p[l], ay = p[r + 1] - p[l + 1], az = p[r + 2] - p[l + 2], bx = p[d] - p[u], by = p[d + 1] - p[u + 1], bz = p[d + 2] - p[u + 2];
       const cx = ay * bz - az * by, cy = az * bx - ax * bz, cz = ax * by - ay * bx, cl = Math.sqrt(cx * cx + cy * cy + cz * cz) || 1, X = cx / cl, Y = cy / cl, Z = cz / cl;
       let sx = wx * swell, sy = wy * swell, sz = wz * swell;
@@ -792,8 +813,8 @@ export class ClothSim {
         }
         if (any) for (let k = 0; k < n; k++) {
           const i = k % nx;
-          if (i + 1 < nx && (close[k] || close[k + 1])) this.bar(o + k * 3, o + k * 3 + 3, ax, ay, az, bx, by, bz, bb, r);
-          if (k + nx < n && (close[k] || close[k + nx])) this.bar(o + k * 3, o + (k + nx) * 3, ax, ay, az, bx, by, bz, bb, r);
+          if (i + 1 < nx && (close[k] || close[k + 1])) this.bar(o, o + k * 3, o + k * 3 + 3, ax, ay, az, bx, by, bz, bb, r);
+          if (k + nx < n && (close[k] || close[k + nx])) this.bar(o, o + k * 3, o + (k + nx) * 3, ax, ay, az, bx, by, bz, bb, r);
         }
         continue;
       }
@@ -865,7 +886,7 @@ export class ClothSim {
   }
 
   /** One thread against a post: where the two are closest, the thread goes aside. */
-  private bar(a: number, b: number, x: number, y: number, z: number, bx: number, by: number, bz: number, bb: number, r: number): void {
+  private bar(o: number, a: number, b: number, x: number, y: number, z: number, bx: number, by: number, bz: number, bb: number, r: number): void {
     const p = this.now, dx = p[b] - p[a], dy = p[b + 1] - p[a + 1], dz = p[b + 2] - p[a + 2], rx = p[a] - x, ry = p[a + 1] - y, rz = p[a + 2] - z;
     const dd = dx * dx + dy * dy + dz * dz, db = dx * bx + dy * by + dz * bz, dr = dx * rx + dy * ry + dz * rz, br = bx * rx + by * ry + bz * rz, m = dd * bb - db * db;
     let s = m > 1e-9 ? Math.min(1, Math.max(0, (db * br - dr * bb) / m)) : 0.5, t = bb > 0 ? (br + db * s) / bb : 0;
@@ -875,6 +896,12 @@ export class ClothSim {
     const l = Math.sqrt(e) || 1e-6, wa = 1 - s, wb = s, k = (r - l) / (l * (wa * wa + wb * wb));
     p[a] += ex * k * wa; p[a + 1] += ey * k * wa; p[a + 2] += ez * k * wa;
     p[b] += ex * k * wb; p[b + 1] += ey * k * wb; p[b + 2] += ez * k * wb;
+    // Deeper in than anything comes in one pass: it is set beside it, not shot out.
+    const deep = r - l - DEEP;
+    if (deep <= 0) return;
+    const q = this.old, i = a - o, j = b - o, f = (k * deep) / (r - l);
+    q[i] += ex * f * wa; q[i + 1] += ey * f * wa; q[i + 2] += ez * f * wa;
+    q[j] += ex * f * wb; q[j + 1] += ey * f * wb; q[j + 2] += ez * f * wb;
   }
 
   /** Every point as it is drawn now, x, y, z, row by row, from `out[o]` on and `stride` numbers apart. */

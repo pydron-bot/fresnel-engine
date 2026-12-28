@@ -611,6 +611,33 @@ pipeline.render(dt, undefined, { fogMul: 1.2, splitWipe: false });`,
     keywords: ['ssr', 'reflections', 'god rays', 'light shafts', 'volumetric', 'depth of field', 'bokeh', 'dof', 'lens', 'vignette', 'chromatic aberration', 'grain', 'bloom', 'hi-z', 'lens flare', 'glare', 'sun', 'headlights'],
   },
   {
+    slug: 'clothes',
+    title: 'Clothes',
+    summary: 'Coats, skirts and scarves on people who walk and run: what lies on the body bends and creases with it, what hangs is cloth in the wind. Rain and mud included.',
+    area: 'Physics & Characters',
+    layer: 'experimental',
+    icon: '🧥',
+    tint: 'linear-gradient(135deg,#4b4335,#7a2f42)',
+    about: [
+      'A shirt, trousers, shoes and the upper half of a coat are the skin of a <a href="../measured-body/index.html">measured body</a>, lifted off it and cut along their hems. They cost no draw of their own, and what they cover isn\'t drawn.',
+      'Skirts, coat tails and scarves are <a href="../cloth/index.html">cloth</a>, pinned at the waist or about the neck. Posts measured off the body keep them out of its legs and trunk.',
+      'Creases come at the elbows and knees as they bend. Wet cloth is darker, mud climbs from the ground.',
+    ],
+    cost: [
+      ['Four people, six cloths', 'One draw a body, one for all cloths, one for all faces'],
+      ['On a phone', 'A coarser net and no creases'],
+      ['Backends', 'WebGPU and WebGL 2'],
+    ],
+    snippet: `const skin = new MeasuredSkin(person, of, new ClothesMaterial(), { clothes: [
+  { kind: 'bottom', colour: 0x2d3036 }, { kind: 'top', colour: 0x4b4335, thick: 0.016, sleeve: 1, hem: 0.03 }] });
+const hung = new HungClothes(sim, skin, of); // sim: a ClothSim
+view.dress(hung.hang({ kind: 'coat', length: 0.6 }), { colours: [0x4b4335] });
+// each frame
+skin.follow(rig); hung.follow(); sim.update(dt); view.update(dt, camera);`,
+    docs: [{ label: 'Guide: clothes', href: GH + 'docs/GUIDE.md' }],
+    keywords: ['clothes', 'coat', 'skirt', 'scarf', 'cloth', 'shirt', 'garment', 'wet', 'mud', 'creases', 'people'],
+  },
+  {
     slug: 'measured-body',
     title: 'A measured body',
     summary: 'One file, any build: bones, skin, weight and strength of a real shape, with a face that moves and hair. Beside today\'s body in the same fall, and ten builds pushed alike.',

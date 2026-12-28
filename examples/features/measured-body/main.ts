@@ -152,7 +152,7 @@ function play(name: Name): void {
       group = t.root;
       show = (alpha) => rig.poseHumanoidRig(t.rig.bones, alpha);
     } else {
-      const { person, of } = bodyOf(ten ? l.name : 'average', l.build), face = faces.add(new LivelyFace({ skin: TONES[i % TONES.length], hair: HAIRS[i % HAIRS.length], ...someFace(i + 3), hairStyle: HAIR_STYLES[(i * 3 + 1) % HAIR_STYLES.length] })), skin = new MeasuredSkin(person, of, fabric, { skin: TONES[i % TONES.length], shirt: SHIRTS[i % SHIRTS.length], face });
+      const { person, of } = bodyOf(ten ? l.name : 'average', l.build), face = faces.add(new LivelyFace({ skin: TONES[i % TONES.length], hair: HAIRS[i % HAIRS.length], ...someFace(i + 3), hairStyle: HAIR_STYLES[(i * 3 + 1) % HAIR_STYLES.length] })), skin = new MeasuredSkin(person, of, fabric, { skin: TONES[i % TONES.length], clothes: [{ kind: 'bottom', colour: 0x3b4048 }, { kind: 'top', colour: SHIRTS[i % SHIRTS.length], sleeve: [0.4, 1, 0.35][i % 3] }, { kind: 'shoes', colour: 0x22242a }], face });
       skins.push(skin);
       motions.push(new FaceMotion(i + 1));
       group = new THREE.Group();

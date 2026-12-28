@@ -445,6 +445,8 @@ const PAGES = [
   { name: 'feature-ropes', path: 'features/ropes/index.html', query: 'tier=phone', keys: ['KeyT:900', 'KeyC:500', 'KeyH:500', 'KeyR'], vulkan: true, waitFrames: 2, after: ropesSmoke },
   // Cloth: through its views, the truck past, then held, and at rest in still air.
   { name: 'feature-cloth', path: 'features/cloth/index.html', query: 'tier=phone', keys: ['Digit2:300', 'Digit3:300', 'Digit4:300', 'Digit5:600', 'KeyB:300', 'KeyB'], vulkan: true, waitFrames: 2, after: clothSmoke },
+  // Clothes: run, stand, along with the coat and the skirt.
+  { name: 'feature-clothes', path: 'features/clothes/index.html', query: 'tier=phone', keys: ['Digit3:900', 'KeyC:500', 'KeyS:500', 'Digit1:900', 'KeyA'], vulkan: true, waitFrames: 2 },
   // Fur: every coat, wind, water, then a stroke, wet and dry again.
   { name: 'feature-fur', path: 'features/fur/index.html', query: 'tier=phone&coat=silky', keys: ['KeyW:600', 'KeyS:900', 'KeyR', 'KeyV'], vulkan: true, waitFrames: 2, after: furSmoke },
   // Animated people: walk to the car and get in, with the bones shown, then wave.

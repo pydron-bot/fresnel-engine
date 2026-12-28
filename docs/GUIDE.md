@@ -1917,7 +1917,7 @@ part weighs from the shape, 0.1 to 0.2 s the first time, so make the people whil
 ```ts
 import bodyUrl from 'fresnel-engine/human.body?url'; // Vite; elsewhere copy the file and fetch it
 import { ArticulatedHumanoid, DmsSupervisor, LivelyFace, LivelyFaces } from 'fresnel-engine/characters';
-import { BodyModel, bodyMeasures, MeasuredPerson, MeasuredSkin, measureBody } from 'fresnel-engine/experimental';
+import { BodyModel, bodyMeasures, ClothesMaterial, MeasuredPerson, MeasuredSkin, measureBody } from 'fresnel-engine/experimental';
 
 const model = new BodyModel(await (await fetch(bodyUrl)).arrayBuffer()); // one for everybody
 const person = new MeasuredPerson(model, { height: 1.86, weight: 0.8, muscle: 1 }), shape = measureBody(person);
@@ -1925,7 +1925,7 @@ const rig = new ArticulatedHumanoid(undefined, undefined, bodyMeasures(person, s
 
 const faces = new LivelyFaces(8, 'standard'); // one draw for all the heads
 const face = faces.add(new LivelyFace({ skin: 0xc08a66, hair: 0x2b1c14, hairStyle: 'parted' }));
-const skin = new MeasuredSkin(person, shape, new MeshStandardNodeMaterial({ vertexColors: true }), { skin: 0xc08a66, face });
+const skin = new MeasuredSkin(person, shape, new ClothesMaterial(), { skin: 0xc08a66, face });
 scene.add(skin.mesh, faces.mesh);
 
 dms.step(1 / 60, ground); // each step
@@ -1942,6 +1942,36 @@ exactly the one it always was. The face is made to the head's size, and the old 
 
 `ClothSim` (`fresnel-engine/experimental`) lets flags, washing, awnings, sails and tarpaulins wave in the wind and lean on what they
 touch, and `ClothView` draws them all at once. See [Cloth](roadmap/cloth.md).
+
+### 6.11 Clothes
+
+What lies on a measured body (6.9) is a list of garments, from the skin outward: `top`, `bottom`, `shoes`, `gloves`, `collar` and `belt`.
+Each is the body's own skin, lifted off and cut along its hems, so it bends with the body and needs no draw of its own. What hangs is
+cloth: `HungClothes` measures posts off the body, pins a `skirt` or a `coat`'s tails at the waist or a `scarf` about the neck, and one
+`ClothView` draws all there are.
+
+```ts
+import { ClothesMaterial, ClothSim, ClothView, HungClothes, MeasuredSkin } from 'fresnel-engine/experimental';
+
+const fabric = new ClothesMaterial(); // one for everybody
+const skin = new MeasuredSkin(person, shape, fabric, { clothes: [
+  { kind: 'bottom', colour: 0x2d3036 }, { kind: 'shoes', colour: 0x1b1a19 },
+  { kind: 'top', colour: 0x4b4335, thick: 0.016, sleeve: 1, hem: 0.03, neck: 0.5 }, { kind: 'belt', colour: 0x2a241b }] });
+const cloths = new ClothSim({ capacity: 8, columns: 28, rows: 12, ground: () => 0 }), view = new ClothView(cloths);
+const hung = new HungClothes(cloths, skin, shape);
+view.dress(hung.hang({ kind: 'coat', length: 0.62 }), { colours: [0x4b4335] });
+view.dress(hung.hang({ kind: 'scarf' }), { colours: [0xa8432f, 0xe3d6b8] });
+
+skin.follow(rig, alpha); // each frame, or skin.take(bones) for the engine's clips
+hung.follow();
+cloths.setWind(3, 1);
+cloths.update(dt);
+view.update(dt, camera);
+fabric.wet = view.wet = rain; // 0 to 1; fabric.dirt is mud from the ground up
+```
+
+The elbows and knees crease as they bend. For the engine's own clips build the rig with `measuredDims(person)`. A skirt keeps clear of the
+trunk, thighs and shins of its own body and of other people; hands and arms go through it. Page: `examples/features/clothes/`.
 
 ## 7. Assets and animation
 

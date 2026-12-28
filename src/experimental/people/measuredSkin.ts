@@ -3,11 +3,14 @@ import * as THREE from 'three/webgpu';
 import { ARTICULATED_BODY as B, type ArticulatedHumanoid } from '../../physics/articulatedBody';
 import { FACE_HEAD } from '../../assets/humanoid/face';
 import { skullAt } from '../../assets/humanoid/head';
+import { humanoidDims, type HumanoidBone, type HumanoidDims } from '../../assets/humanoid/rig';
 import type { LivelyFace } from '../../assets/livelyFaces';
 import type { MeasuredBody } from './bodyWeights';
+import { dress, type Garment } from './garments';
 import type { MeasuredPerson } from './measuredPerson';
 
 /** Bones that are written here and not by objects in the scene. */
+const upright = Float64Array.from({ length: B.COUNT * 4 }, (_, i) => (i % 4 === 3 ? 1 : 0));
 class DrivenSkeleton extends THREE.Skeleton {
   override update(): void {
     if (this.boneTexture) this.boneTexture.needsUpdate = true;
@@ -16,9 +19,8 @@ class DrivenSkeleton extends THREE.Skeleton {
 
 export interface MeasuredSkinLook {
   skin?: THREE.ColorRepresentation;
-  shirt?: THREE.ColorRepresentation;
-  trousers?: THREE.ColorRepresentation;
-  shoes?: THREE.ColorRepresentation;
+  /** What it wears, from the skin outward: {@link PLAIN_CLOTHES} unless given. */
+  clothes?: readonly Garment[];
   /**
    * A face that moves, with its hair, in place of the still head: made to this head's size and carried along by `pose`
    * and `follow`. Add it to a `LivelyFaces` too, which draws it (`'standard'` is lit as this skin is).
@@ -26,34 +28,47 @@ export interface MeasuredSkinLook {
   face?: LivelyFace;
 }
 
-const LOWER: readonly number[] = [B.PELVIS, B.THIGH_L, B.THIGH_R, B.SHIN_L, B.SHIN_R], FEET: readonly number[] = [B.FOOT_L, B.FOOT_R, B.TOE_L, B.TOE_R];
-const BARE: readonly number[] = [B.HEAD, B.NECK, B.HAND_L, B.HAND_R, B.LOWER_ARM_L, B.LOWER_ARM_R];
+/** Which of the engine's bones each of the 21 parts goes with. */
+const BONE: readonly HumanoidBone[] = Object.keys(B).filter((k) => k !== 'COUNT').sort((a, b) => B[a as keyof typeof B] - B[b as keyof typeof B]).map((k) => {
+  const [what, side = ''] = k.replace('UPPER_ARM', 'upperArm').replace('LOWER_ARM', 'lowerArm').split('_'), name = { PELVIS: 'hips', CLAVICLE: 'chest', TOE: 'foot' }[what] ?? (what === what.toUpperCase() ? what.toLowerCase() : what);
+  return (what === 'CLAVICLE' ? name : name + side) as HumanoidBone;
+});
+
+/** The measures the engine's clips are made by, for this build: `buildHumanoidRig(dims)`, `buildHumanoidClips(dims, [])`. */
+export function measuredDims(person: MeasuredPerson): HumanoidDims {
+  const usual = humanoidDims(), offsets = Object.fromEntries(Object.entries(person.offsets).map(([k, v]) => [k, new THREE.Vector3(...v)])) as unknown as Record<HumanoidBone, THREE.Vector3>, long = (n: HumanoidBone): number => offsets[n].length();
+  const thigh = long('shinL'), shin = long('footL');
+  return { ...usual, h: offsets.hips.y / usual.hipY, hipY: offsets.hips.y, offsets, thigh, shin, ankle: offsets.hips.y + offsets.thighL.y - thigh - shin, upperArm: long('lowerArmL'), lowerArm: long('handL') };
+}
+
+/** A T-shirt, trousers and shoes. */
+export const PLAIN_CLOTHES: readonly Garment[] = [{ kind: 'top', colour: 0x3a6f96 }, { kind: 'bottom', colour: 0x3b4048 }, { kind: 'shoes', colour: 0x22242a }];
 
 export class MeasuredSkin {
   readonly mesh: THREE.SkinnedMesh;
   readonly face: LivelyFace | null;
-  private readonly parts = new Float64Array(B.COUNT * 4);
+  readonly clothes: readonly Garment[];
+  /** How far the elbows and knees are bent, radians: left and right elbow, left and right knee. `ClothesMaterial` folds by it. */
+  readonly bend = new THREE.Vector4();
+  private readonly parts = Float64Array.from(upright);
   private readonly place = new THREE.Vector3();
   private readonly turn = new THREE.Quaternion();
+  private readonly unturn = new THREE.Quaternion();
   private readonly inverse: Float64Array;
   /** The head's joint, and its rest undone. */
   private readonly head: number;
   private readonly headRest = new THREE.Matrix4();
   private readonly headNow = new THREE.Matrix4();
 
-  /** `material`: any that takes `vertexColors`; it stays yours to dispose of. */
+  /** `material`: a `ClothesMaterial`, or any that takes `vertexColors`; it stays yours to dispose of. */
   constructor(readonly person: MeasuredPerson, of: MeasuredBody, material: THREE.Material, look: MeasuredSkinLook = {}) {
-    const m = person.model, geometry = new THREE.BufferGeometry(), position = Float32Array.from(person.surface), colour = new Float32Array(m.points * 3);
-    const [skin, shirt, trousers, shoes] = [look.skin ?? 0xc9977c, look.shirt ?? 0x3a6f96, look.trousers ?? 0x3b4048, look.shoes ?? 0x22242a].map((c) => new THREE.Color(c));
-    for (let p = 0; p < m.points; p++) {
-      const b = of.owner[p];
-      (BARE.includes(b) ? skin : FEET.includes(b) ? shoes : LOWER.includes(b) ? trousers : shirt).toArray(colour, p * 3);
-    }
+    const m = person.model, position = Float32Array.from(person.surface);
     // Inverse of the rig's rest, as three columns and a place, by joint.
     this.inverse = new Float64Array(m.joints.length * 12);
     for (let j = 0; j < m.joints.length; j++) matrix(m.inverseBind, j * 8, this.inverse, j * 12);
     this.head = m.joint('c_head');
     this.face = look.face ?? null;
+    this.clothes = look.clothes ?? PLAIN_CLOTHES;
     let faces = m.faces;
     if (this.face) {
       stand(person);
@@ -61,19 +76,31 @@ export class MeasuredSkin {
       headFit(of, this.face.fit);
       faces = this.makeRoom(of, position);
     }
-    geometry.setAttribute('position', new THREE.BufferAttribute(position, 3));
-    geometry.setAttribute('color', new THREE.BufferAttribute(colour, 3));
-    geometry.setAttribute('skinIndex', new THREE.BufferAttribute(new Uint16Array(m.skinJoint), 4));
-    geometry.setAttribute('skinWeight', new THREE.BufferAttribute(m.skinWeight, 4));
-    geometry.setIndex(new THREE.BufferAttribute(m.faces, 1));
-    geometry.computeVertexNormals();
-    geometry.setIndex(new THREE.BufferAttribute(faces, 1));
+    const bare = new THREE.BufferGeometry();
+    bare.setAttribute('position', new THREE.BufferAttribute(position, 3));
+    bare.setIndex(new THREE.BufferAttribute(m.faces, 1));
+    bare.computeVertexNormals();
+    const worn = dress(person, of, position, bare.getAttribute('normal').array, faces, new THREE.Color(look.skin ?? 0xc9977c), this.clothes), geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.BufferAttribute(worn.position, 3));
+    geometry.setAttribute('normal', new THREE.BufferAttribute(worn.normal, 3));
+    geometry.setAttribute('color', new THREE.BufferAttribute(worn.colour, 3));
+    geometry.setAttribute('skinIndex', new THREE.BufferAttribute(worn.joint, 4));
+    geometry.setAttribute('skinWeight', new THREE.BufferAttribute(worn.weight, 4));
+    geometry.setAttribute('rest', new THREE.BufferAttribute(worn.rest, 4));
+    geometry.setAttribute('fold', new THREE.BufferAttribute(worn.fold, 3));
+    geometry.setIndex(new THREE.BufferAttribute(worn.index, 1));
     this.mesh = new THREE.SkinnedMesh(geometry, material);
     this.mesh.name = 'measured-body';
+    this.mesh.userData.bend = this.bend;
     this.mesh.bindMode = THREE.DetachedBindMode;
     this.mesh.bind(new DrivenSkeleton(m.joints.map(() => new THREE.Bone())), new THREE.Matrix4());
     this.mesh.castShadow = this.mesh.receiveShadow = true;
     this.mesh.frustumCulled = false;
+  }
+
+  /** How one of the 21 parts is turned now, against how it stands. */
+  turnOf(part: number, out: THREE.Quaternion): THREE.Quaternion {
+    return out.fromArray(this.parts, part * 4);
   }
 
   /** Take the pose of a DMS body, `alpha` of the way through its last step. */
@@ -84,10 +111,21 @@ export class MeasuredSkin {
     this.pose(this.parts, o.x, o.y, o.z);
   }
 
+  /** Take the pose of the engine's own 18 bones, which a clip moves: build them with {@link measuredDims}. */
+  take(bones: Readonly<Record<HumanoidBone, THREE.Object3D>>): void {
+    this.mesh.updateWorldMatrix(true, false);
+    const back = this.unturn.setFromRotationMatrix(this.mesh.matrixWorld).invert();
+    BONE.forEach((name, b) => { bones[name].getWorldQuaternion(this.turn).premultiply(back).toArray(this.parts, b * 4); });
+    const o = this.mesh.worldToLocal(bones.hips.getWorldPosition(this.place));
+    this.pose(this.parts, o.x, o.y, o.z);
+  }
+
   /** The turns of the 21 parts, and where the hips are. */
   pose(parts: ArrayLike<number>, x: number, y: number, z: number): void {
+    if (parts !== this.parts) this.parts.set(parts);
     const p = this.person, to = this.mesh.skeleton.boneMatrices!, a = this.inverse, n = p.model.joints.length;
     p.pose(parts, x, y, z);
+    HINGES.forEach(([a, b], i) => this.bend.setComponent(i, 2 * Math.acos(Math.min(1, Math.abs(parts[a * 4] * parts[b * 4] + parts[a * 4 + 1] * parts[b * 4 + 1] + parts[a * 4 + 2] * parts[b * 4 + 2] + parts[a * 4 + 3] * parts[b * 4 + 3])))));
     for (let j = 0; j < n; j++) {
       matrix(p.states, j * 8, now, 0);
       const i = j * 12, o = j * 16;
@@ -164,10 +202,10 @@ function headFit(of: MeasuredBody, out: THREE.Matrix4): void {
   out.makeScale(ax / FACE_HEAD.ax, ay / FACE_HEAD.ay, az / FACE_HEAD.az).setPosition(0, crown - ay, front - s.front * az);
 }
 
-const now = new Float64Array(12), origin = new THREE.Vector3(), upright = new Float64Array(B.COUNT * 4);
-for (let b = 0; b < B.COUNT; b++) upright[b * 4 + 3] = 1;
+const HINGES = [[B.UPPER_ARM_L, B.LOWER_ARM_L], [B.UPPER_ARM_R, B.LOWER_ARM_R], [B.THIGH_L, B.SHIN_L], [B.THIGH_R, B.SHIN_R]] as const;
+const now = new Float64Array(12), origin = new THREE.Vector3();
 
-function stand(person: MeasuredPerson): void {
+export function stand(person: MeasuredPerson): void {
   person.pose(upright, ...person.offsets.hips);
 }
 
