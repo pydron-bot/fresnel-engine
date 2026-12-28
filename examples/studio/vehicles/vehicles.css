@@ -1,0 +1,261 @@
+dialog.vehicleStudio {
+  --mint: #73efd2;
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: min(1200px, 100vw);
+  height: min(850px, 100dvh);
+  max-width: 100vw;
+  max-height: 100dvh;
+  color: #eef6f9;
+  background: #101b26;
+  border: 1px solid #40505f;
+  padding: 0;
+  overflow: hidden;
+  grid-template-columns: minmax(0, 1fr) 350px;
+  grid-template-rows: auto 1fr auto;
+  font:
+    14px/1.35 system-ui,
+    sans-serif;
+  color-scheme: dark;
+}
+dialog.vehicleStudio[open] {
+  display: grid;
+}
+.vehicleStudio :is(header, footer) {
+  position: static;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px;
+  grid-column: 1/-1;
+  background: #121f2c;
+  height: auto;
+  flex-wrap: nowrap;
+}
+.vehicleStudio strong {
+  margin-right: auto;
+  font-size: 18px;
+}
+.vehicleStudio :is(button, input, select) {
+  font: inherit;
+  color: inherit;
+  touch-action: manipulation;
+  min-width: 0;
+  margin: 0;
+  accent-color: var(--mint);
+}
+.vehicleStudio :is(button, select),
+.vehicleStudio input[type='text'] {
+  white-space: nowrap;
+  border: 1px solid #455767;
+  padding: 8px 10px;
+  background: #1d3040;
+  border-radius: 9px;
+  min-height: 44px;
+}
+.vehicleStudio button:disabled {
+  opacity: 0.45;
+}
+.vehicleStudio button:active,
+.vehicleStudio [data-save],
+.vehicleStudio .drivePad [value='gas'] {
+  background: var(--mint);
+  color: #111f23;
+}
+.vehicleStudio .bay {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+.vehicleStudio .bay canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+}
+.vehicleStudio button[data-handle] {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  touch-action: none;
+  font-weight: 800;
+  border-radius: 50%;
+  border: 2px solid var(--mint);
+  background: #0d263da8;
+  min-height: 32px;
+  width: 32px;
+  height: 32px;
+  font-size: 15px;
+  padding: 0;
+  box-shadow: 0 3px 14px #0116;
+  cursor: grab;
+}
+.vehicleStudio .tools {
+  position: absolute;
+  top: 9px;
+  left: 9px;
+  display: flex;
+  gap: 6px;
+}
+.vehicleStudio small,
+.vehicleStudio output {
+  position: absolute;
+  bottom: 6px;
+  left: 10px;
+  border-radius: 6px;
+  padding: 4px 8px;
+  background: #09151cca;
+  pointer-events: none;
+}
+.vehicleStudio output {
+  top: 12px;
+  bottom: auto;
+  font: bold 20px monospace;
+}
+.vehicleStudio aside {
+  position: static;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  overflow-y: auto;
+  padding: 12px;
+  background: #172635;
+  width: auto;
+  min-height: 0;
+}
+.vehicleStudio aside > * {
+  flex: none;
+}
+.vehicleStudio .starts {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 5px;
+}
+.vehicleStudio .starts canvas {
+  display: block;
+  margin: auto;
+  width: 74px;
+  height: 30px;
+}
+.vehicleStudio button[data-handle]::before {
+  content: '';
+  position: absolute;
+  inset: -7px;
+}
+.vehicleStudio.noHandles [data-handle] {
+  display: none;
+}
+.vehicleStudio .starts button {
+  border-top: 4px solid var(--paint);
+}
+.vehicleStudio :is(label, .pair, .paints, .sliders > div) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.vehicleStudio label {
+  margin: 0;
+  color: #dbe9ee;
+  font-size: 14px;
+}
+.vehicleStudio :is(.pair, .paints) > *,
+.vehicleStudio label input,
+.vehicleStudio .sliders label {
+  flex: 1;
+}
+.vehicleStudio [type='color'] {
+  width: 36px;
+  min-width: 30px;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+.vehicleStudio input[type='range'] {
+  width: 48px;
+  min-height: 42px;
+}
+.vehicleStudio input[type='checkbox'] {
+  width: 22px;
+  height: 22px;
+}
+.vehicleStudio .sliders span {
+  font-variant-numeric: tabular-nums;
+  min-width: 53px;
+  text-align: right;
+  color: var(--mint);
+}
+.vehicleStudio p,
+.vehicleStudio [role='status'] {
+  color: #b6cbd9;
+  margin: 0;
+  font-size: 13px;
+}
+.vehicleStudio [role='status'] {
+  margin-right: auto;
+}
+.vehicleStudio.driving :is(aside, small, .tools, header, [data-download], [data-save]) {
+  display: none;
+}
+.vehicleStudio.driving .bay {
+  grid-column: 1/-1;
+  grid-row: 1/3;
+}
+.vehicleStudio .drivePad:not([hidden]) {
+  position: absolute;
+  display: flex;
+  align-items: end;
+  bottom: 14px;
+  left: 10px;
+  right: 10px;
+  gap: 8px;
+  background: none;
+}
+.vehicleStudio .drivePad button {
+  height: 66px;
+  min-width: 56px;
+  touch-action: none;
+  font-size: 17px;
+}
+.vehicleStudio [value='brake'] {
+  margin-left: auto;
+}
+@media (max-width: 750px) and (orientation: portrait) {
+  dialog.vehicleStudio {
+    grid-template-columns: 100%;
+    grid-template-rows: auto minmax(180px, 40%) 1fr auto;
+  }
+  .vehicleStudio.driving .bay {
+    grid-row: 1/4;
+  }
+  .vehicleStudio footer {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+  }
+  .vehicleStudio [role='status'] {
+    grid-column: 1/-1;
+  }
+  .vehicleStudio.driving footer {
+    display: flex;
+  }
+  .vehicleStudio :is(button, select) {
+    padding: 6px;
+  }
+  .vehicleStudio strong {
+    font-size: 16px;
+  }
+}
+@media (orientation: landscape) and (max-height: 530px) {
+  dialog.vehicleStudio {
+    grid-template-columns: minmax(0, 1fr) min(44vw, 330px);
+  }
+  .vehicleStudio :is(header, footer) {
+    padding: 3px 8px;
+  }
+  .vehicleStudio :is(button, select) {
+    padding: 5px;
+    font-size: 13px;
+  }
+}

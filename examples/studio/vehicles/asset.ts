@@ -124,7 +124,7 @@ export function vehicleGlb(d: Design) {
   const fresnelVehicle = { version: 1, ...d, levels: all.map((v) => v.lod), ...metadata, lamps };
   return packGlb(
     {
-      asset: { version: '2.0', generator: 'Fresnel Studio', extras: { fresnelVehicle } },
+      asset: { version: '2.0', generator: 'Fresnel Vehicles', extras: { fresnelVehicle } },
       extensionsUsed: ['MSFT_lod'],
       scene: 0,
       scenes: [{ nodes: [0] }],
