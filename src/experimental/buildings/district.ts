@@ -28,9 +28,112 @@ import type { Point } from './layout';
 import type { Distance } from './surface';
 import type { Steps } from '../../core/steps';
 
-export type Lot = { building: Parcel; x: number; z: number; y?: number; turn?: number; force?: Distance };
+export type Lot = { building: Parcel; x: number; z: number; y?: number; turn?: number; force?: Distance; priority?: number };
 type Rect = [number, number, number, number];
 const views = 8;
+
+function paintFacade(
+  c: CanvasRenderingContext2D,
+  site: Parcel,
+  w: Parcel['facades'][number],
+  rect: Rect,
+  hour: number,
+) {
+  const [a, b, width, height] = rect;
+  c.save();
+  c.translate(a, b);
+  c.scale(width / w.width, height / w.height);
+  c.beginPath();
+  c.rect(0, 0, w.width, w.height);
+  c.clip();
+  if (site.recipe.kind === 'tower' || site.recipe.kind === 'stone')
+    towerGlass(c, site.recipe, w.width, w.height, hour);
+  else if (site.recipe.kind === 'factory') millFront(c, site, w, hour);
+  else if (w.finish === 'landmark' || w.finish === 'sign') landmarkFront(c, site, w, hour);
+  else if (w.finish) cityFront(c, site, w, hour);
+  else streetFront(c, site, w, hour);
+  c.restore();
+}
+
+function paintPortrait(
+  c: CanvasRenderingContext2D,
+  atlasCanvas: HTMLCanvasElement,
+  site: Parcel,
+  walls: Rect[],
+  rect: Rect,
+  viewIdx: number,
+  hour: number,
+) {
+  const [a, b, w, h] = rect,
+    angle = (viewIdx * 2 * Math.PI) / views,
+    sn = Math.sin(angle),
+    cs = Math.cos(angle);
+  const depth = (f: Face) => f.p.reduce((n, [x, , z]) => n + x * sn + z * cs, 0) / f.p.length;
+  const proj = ([x, y, z]: Point) => [
+    a + w * (0.5 + (x * cs - z * sn) / site.width),
+    b + h * (1 - y / site.height),
+  ];
+  c.save();
+  c.beginPath();
+  c.rect(a, b, w, h);
+  c.clip();
+  for (const face of site.levels[2].slice().sort((x, y) => depth(x) - depth(y))) {
+    const pts = face.p.map(proj);
+    if (face.tile !== undefined) {
+      const [[l, bottom], [r], [, top]] = pts;
+      const [u, v, sw, sh] = walls[face.tile];
+      if (r > l) c.drawImage(atlasCanvas, u, v, sw, sh, l, top, r - l, bottom - top);
+    } else {
+      c.fillStyle = hex(hour >= 18 || hour < 7 ? tone(face.color, 0.54) : face.color);
+      c.beginPath();
+      pts.forEach(([u, v]) => c.lineTo(u, v));
+      c.closePath();
+      c.fill();
+    }
+  }
+  c.restore();
+}
+
+/** Shelf-pack weighted rectangles into `[0, maxW] x [0, maxH]` with uniform scale binary search. */
+function packWeightedSlots(
+  items: { w: number; h: number }[],
+  maxW: number,
+  maxH: number,
+  pad = 2,
+): Rect[] {
+  const tryPack = (scale: number): Rect[] | null => {
+    const order = items.map((it, idx) => ({ idx, rw: Math.max(4, Math.floor(it.w * scale)), rh: Math.max(4, Math.floor(it.h * scale)) }));
+    order.sort((a, b) => b.rh - a.rh || b.rw - a.rw);
+    const out = new Array<Rect>(items.length);
+    let x = pad, y = pad, rowH = 0;
+    for (const o of order) {
+      if (o.rw + pad * 2 > maxW) return null;
+      if (x + o.rw + pad > maxW) {
+        x = pad;
+        y += rowH + pad;
+        rowH = 0;
+      }
+      if (y + o.rh + pad > maxH) return null;
+      out[o.idx] = [x, y, o.rw, o.rh];
+      x += o.rw + pad;
+      if (o.rh > rowH) rowH = o.rh;
+    }
+    return out;
+  };
+  let lo = 0.05, hi = 30;
+  let best = tryPack(lo);
+  for (let it = 0; it < 18; it++) {
+    const mid = (lo + hi) * 0.5;
+    const packed = tryPack(mid);
+    if (packed) {
+      best = packed;
+      lo = mid;
+    } else {
+      hi = mid;
+    }
+  }
+  return best ?? items.map(() => [0, 0, 4, 4]);
+}
 // Two rows of elevations and eight views around each plot. No extra
 // material or render target is needed when a plot becomes a billboard.
 function atlas(
@@ -110,6 +213,15 @@ export interface DistrictOptions {
   night?: T.Node<'float'>;
   /** Multiplies the painted colour: a shadow term, for example. The paint already carries the light of each side. */
   shade?: T.Node<'vec3'> | T.Node<'float'>;
+  /**
+   * Shelf-pack main-street front facades with higher texel density and far/back facades smaller
+   * within the same `atlasSide` memory budget.
+   */
+  prioritizeFronts?: boolean;
+  /** Optional physical wall shader receiving `(surfaceTint, emissiveMask)` for true lamp-driven night shading. */
+  wallShade?: (surface: T.Node<'vec3'>, emissive: T.Node<'float'>) => T.Node<'vec3'>;
+  /** Anisotropy on the district facade sheet texture. */
+  anisotropy?: number;
 }
 export function* districtSteps(
   sites: Lot[],
@@ -138,15 +250,55 @@ export function* districtSteps(
     indices: number[] = [];
   const ink = new T.Color(),
     dusk = hour >= 18 || hour < 7;
+  let packedWalls: Rect[][] | null = null;
+  let packedPortraits: Rect[][] | null = null;
+  if (options.prioritizeFronts) {
+    const items: { w: number; h: number }[] = [];
+    const wallMap: number[][] = [];
+    const portMap: number[][] = [];
+    for (const { building: p, priority = 1 } of sites) {
+      const wm: number[] = [];
+      for (const [fi, f] of p.facades.entries()) {
+        const aspect = Math.max(0.45, Math.min(3.5, f.width / Math.max(1, f.height)));
+        const isSign = f.finish === 'sign';
+        const weight = isSign
+          ? 2.2
+          : priority >= 3
+            ? (f.front ? 3.2 : fi === 2 ? 0.40 : 2.15)
+            : priority >= 2
+              ? (f.front ? 1.50 : fi === 2 ? 0.38 : 0.72)
+              : (f.front ? 0.56 : 0.32);
+        const h = weight * (f.height > 7 ? 1.0 : 0.85);
+        wm.push(items.push({ w: h * aspect, h }) - 1);
+      }
+      wallMap.push(wm);
+      const pm: number[] = [];
+      const pWeight = priority >= 3 ? 0.28 : 0.20;
+      for (let v = 0; v < views; v++) pm.push(items.push({ w: pWeight, h: pWeight * 0.78 }) - 1);
+      portMap.push(pm);
+    }
+    const slots = packWeightedSlots(items, side - 12, side - 12, 2);
+    packedWalls = wallMap.map((row) => row.map((idx) => slots[idx]));
+    packedPortraits = portMap.map((row) => row.map((idx) => slots[idx]));
+  }
   const data = [];
   for (const [i, { x, y = 0, z, turn = 0, building: p }] of sites.entries()) {
-    const { walls, pictures } = atlas(
-      c,
-      scratch,
-      p,
-      [(i % across) * size, Math.floor(i / across) * size, size, size],
-      hour,
-    );
+    let walls: Rect[];
+    let pictures: Rect[];
+    if (packedWalls && packedPortraits) {
+      walls = packedWalls[i];
+      for (const [fi, f] of p.facades.entries()) paintFacade(c, p, f, walls[fi], hour);
+      pictures = packedPortraits[i];
+      for (let v = 0; v < views; v++) paintPortrait(c, canvas, p, walls, pictures[v], v, hour);
+    } else {
+      ({ walls, pictures } = atlas(
+        c,
+        scratch,
+        p,
+        [(i % across) * size, Math.floor(i / across) * size, size, size],
+        hour,
+      ));
+    }
     // Each dusk tower gets a strip in the atlas gutter, one texel per
     // floor. Average in linear light so the skyline keeps its brightness.
     const strip = i * 60;
@@ -277,32 +429,19 @@ export function* districtSteps(
     new Uint32Array(indices),
     options.shade,
     options.night,
+    options.wallShade,
+    options.anisotropy,
   );
 }
-function finish(
-  sites: Lot[],
-  canvas: HTMLCanvasElement,
-  data: {
-    ranges: { start: number; end: number; first: number; limit: number }[];
-    pictures: Rect[];
-    vertex: number;
-  }[],
-  positions: number[],
-  colors: number[],
-  uv: number[],
-  masonry: number[],
-  panes: number[],
+export function createDistrictMaterial(
+  sheet: T.Texture,
+  atlasWidth: number,
+  atlasHeight: number,
   dusk: boolean,
-  all: Uint32Array,
-  shade: DistrictOptions['shade'],
-  night: DistrictOptions['night'],
+  shade?: DistrictOptions['shade'],
+  night?: DistrictOptions['night'],
+  wallShade?: DistrictOptions['wallShade'],
 ) {
-  const sheet = new T.CanvasTexture(canvas);
-  sheet.colorSpace = T.SRGBColorSpace;
-  // Filter subpixel glazing at oblique angles. Keep the existing 64 MiB
-  // ceiling for full streets. Their smaller atlas slots already prefilter.
-  sheet.generateMipmaps = canvas.width < 4096;
-  sheet.minFilter = sheet.generateMipmaps ? T.LinearMipmapLinearFilter : T.LinearFilter;
   const mat = new T.MeshBasicNodeMaterial({ side: T.DoubleSide, alphaTest: 0.35 });
   const paint = texture(sheet);
   const phase = attribute<'float'>('transition', 'float'),
@@ -325,8 +464,8 @@ function finish(
     const joint = smoothstep(0.04, 0.09, row.fract().sub(0.5).abs().oneMinus().sub(0.5)).mul(
       smoothstep(0.01, 0.035, col.fract().sub(0.5).abs().oneMinus().sub(0.5)),
     );
-    const shade = row.floor().mul(13).add(col.floor().mul(7)).mod(11).mul(0.018).add(0.89);
-    const pigment = mix(paint.rgb.mul(0.68).add(vec3(0.13, 0.12, 0.105)), paint.rgb.mul(shade), joint);
+    const shadeVal = row.floor().mul(13).add(col.floor().mul(7)).mod(11).mul(0.018).add(0.89);
+    const pigment = mix(paint.rgb.mul(0.68).add(vec3(0.13, 0.12, 0.105)), paint.rgb.mul(shadeVal), joint);
     const surface = mix(paint.rgb, pigment, resolved.max(0).mul(clay)).toVar();
     const pane = attribute<'vec4'>('pane', 'vec4');
     const delta = positionWorld.sub(cameraPosition);
@@ -385,7 +524,7 @@ function finish(
         // floor strip vertically too, including on the non-mipmapped atlas.
         const small = smoothstep(0.25, 0.5, span.x.max(span.y));
         const x = wall.z.negate().sub(2).add(wall.y.max(0.5).min(59.5));
-        const mean = texture(sheet, vec2(x.div(canvas.width), 1.5 / canvas.height)).level(float(0));
+        const mean = texture(sheet, vec2(x.div(atlasWidth), 1.5 / atlasHeight)).level(float(0));
         // Retain some mullions and reflected colour even on a narrow face.
         result.assign(mix(result, mean.rgb, small.mul(0.72)));
       }
@@ -397,9 +536,51 @@ function finish(
       const lit = face.add(vec3(0.88, 0.44, 0.14).mul(warm));
       result.assign(mix(result, select(window, lit, face), night));
     }
-    if (shade) result.mulAssign(shade);
+    if (wallShade) {
+      // Separate glowing warm windows/storefronts & backlit shop signs from painted pastel walls.
+      const warmGlass = smoothstep(0.70, 0.88, paint.r)
+        .mul(smoothstep(0.45, 0.62, paint.g))
+        .mul(smoothstep(0.24, 0.38, paint.r.sub(paint.b)))
+        .mul(smoothstep(0.68, 0.50, paint.b));
+      const signCream = smoothstep(0.78, 0.92, paint.r)
+        .mul(smoothstep(0.72, 0.88, paint.g))
+        .mul(smoothstep(0.18, 0.32, paint.r.sub(paint.b)));
+      const isWindow = wall.z.add(1).abs().lessThan(0.5);
+      const emissive = select(isWindow, warmGlass.max(smoothstep(0.32, 0.65, paint.r)), warmGlass.max(signCream));
+      result.assign(wallShade(result, emissive));
+    } else if (shade) result.mulAssign(shade);
     return result;
   })();
+  return mat;
+}
+function finish(
+  sites: Lot[],
+  canvas: HTMLCanvasElement,
+  data: {
+    ranges: { start: number; end: number; first: number; limit: number }[];
+    pictures: Rect[];
+    vertex: number;
+  }[],
+  positions: number[],
+  colors: number[],
+  uv: number[],
+  masonry: number[],
+  panes: number[],
+  dusk: boolean,
+  all: Uint32Array,
+  shade: DistrictOptions['shade'],
+  night: DistrictOptions['night'],
+  wallShade?: DistrictOptions['wallShade'],
+  anisotropy?: number,
+) {
+  const sheet = new T.CanvasTexture(canvas);
+  sheet.colorSpace = T.SRGBColorSpace;
+  // Filter subpixel glazing at oblique angles. Keep the existing 64 MiB
+  // ceiling for full streets. Their smaller atlas slots already prefilter.
+  sheet.generateMipmaps = canvas.width < 4096;
+  sheet.minFilter = sheet.generateMipmaps ? T.LinearMipmapLinearFilter : T.LinearFilter;
+  if (anisotropy) sheet.anisotropy = anisotropy;
+  const mat = createDistrictMaterial(sheet, canvas.width, canvas.height, dusk, shade, night, wallShade);
   const g = new T.BufferGeometry();
   const pos = new T.Float32BufferAttribute(positions, 3),
     tex = new T.Float32BufferAttribute(uv, 2),
@@ -471,7 +652,7 @@ function finish(
           ? 0
           : d < radius + (p.recipe.kind === 'factory' ? 108 : 52)
             ? 1
-            : d < Math.max(140, p.height * 6)
+            : d < Math.max(185, p.height * 6)
               ? 2
               : 3);
       const blend = force === undefined && Math.abs(d - radius - 21) < 4;
