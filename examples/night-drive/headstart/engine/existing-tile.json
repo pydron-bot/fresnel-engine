@@ -1,0 +1,59 @@
+{
+ "TileStream 1-D 256 m ±8 load 200 ms": {
+  "frames": 421438,
+  "km": 314,
+  "ms": {
+   "mean": 0.0016,
+   "p50": 0.0014,
+   "p95": 0.0017,
+   "p99": 0.0054,
+   "p999": 0.051,
+   "max": 4.17
+  },
+  "garbagePerFrameKB": 3.306,
+  "garbageMBPerMinute": 12.19,
+  "gcs": 481,
+  "gcMs": 44,
+  "gcLongestMs": 1.4,
+  "resident": 17,
+  "framesWithAnEmptyPieceNearerThanTheEdge": 0
+ },
+ "TileStream 1-D 256 m ±8 load 1000 ms": {
+  "frames": 80529,
+  "km": 60,
+  "ms": {
+   "mean": 0.0016,
+   "p50": 0.0014,
+   "p95": 0.0017,
+   "p99": 0.0045,
+   "p999": 0.02,
+   "max": 0.23
+  },
+  "garbagePerFrameKB": 3.462,
+  "garbageMBPerMinute": 12.76,
+  "gcs": 74,
+  "gcMs": 11,
+  "gcLongestMs": 0.2,
+  "resident": 17,
+  "framesWithAnEmptyPieceNearerThanTheEdge": 0
+ },
+ "TileStream 1-D 256 m ±8 load 200 ms, list made each frame": {
+  "frames": 80529,
+  "km": 60,
+  "ms": {
+   "mean": 0.0021,
+   "p50": 0.0018,
+   "p95": 0.0027,
+   "p99": 0.0056,
+   "p999": 0.022,
+   "max": 0.26
+  },
+  "garbagePerFrameKB": 4.315,
+  "garbageMBPerMinute": 15.91,
+  "gcs": 45,
+  "gcMs": 6,
+  "gcLongestMs": 0.3,
+  "resident": 17,
+  "framesWithAnEmptyPieceNearerThanTheEdge": 0
+ }
+}
