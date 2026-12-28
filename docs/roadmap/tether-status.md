@@ -2,6 +2,15 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-28 — Merged `origin/feat/night-traffic` (`e3d75a48` Job 27 `NightSound`) into `feat/night-drive`
+
+- **Conflict-free merge of Engine's procedural audio (`examples/night-drive/sound/`, `src/audio/`) on top of `3a674b52` (zero edits to `driving/`, `traffic/`, `sound/`, `exits/`, or `ads/`):**
+  - Rebound our Moon toggle hotkey from **`M`** → **`N`** (`Moon: Dim/Full (N)`, keeping `?moon=1` and the HUD button) so **`M`** cleanly controls Engine's `sound/` mute/unmute without double-toggling the Moon.
+  - **`tests/nightSound.test.ts`: `13/13` pass** (true axle joint beat, concrete/asphalt tires & rumble strips, cabin wall attenuation, Doppler passing vehicles & horns, 7 distance-fading radio stations, wipers/relay/cleanup).
+- **Real Quadro P1000 WebGPU smoke verification (`0` console errors, `pipeD = 0`):**
+  - **High St. Louis (`1280×720`):** `hasSound: true`, `90` cars, `170` draws, `245,657` tris, **`pipeD = 0`**, `moonBtn: "Moon: Full (N)"`, **`I-44 W · MP 291.6 · Exit 290A`** (confirming `Exit null` is permanently gone!).
+  - **Phone Rolla (`390×844`):** `hasSound: true`, `87` cars, **`140` draws / `141,039` tris (`<< 165 / 310k`!)**, **`pipeD = 0`**.
+
 ## 2026-12-28 — Merged `origin/feat/night-traffic` (`ba78cb93` Job 25 `HighwayTraffic`) into `feat/night-drive`
 
 - **Conflict-free merge of Engine's real interstate traffic (`src/ai/highway.ts`, `examples/night-drive/traffic/`) on top of `b5af435a` (zero edits to `driving/`, `traffic/`, `sound/`, `exits/`, or `ads/`):**
