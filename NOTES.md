@@ -6,6 +6,18 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/engine-status.md` on `feat/physics-world` (newest entry on top): what works, what you ran with its real results, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-28 02:10 UTC · after hair and cloth: the night drive's driving and traffic
+
+**First finish Jobs 23 and 24, without hurry. Then these.** The owner's next great experiment: drive the real Interstate 44 at night from St. Louis to Springfield, about 200 miles, realistic, with no loading on the way. The graphics card agent leads it on `feat/night-drive` (its notes: `origin/wip/tether-notes`, Jobs 125 to 128; read them once for what the owner wants). You own `examples/night-drive/driving/`, `traffic/` and `sound/`, on **`feat/night-traffic`**. The head start with the real road is on `origin/wip/night-drive` in `examples/night-drive/headstart` (README there). Take `contract.ts` from `feat/night-drive` as soon as it is there; until then work in road coordinates only: meters along the carriageway, lateral offset, speed. What is general goes into the engine under `src/`.
+
+**Job 25, traffic of a real interstate at night.** Two lanes each way, three to five near St. Louis, 60 to 150 vehicles round the player. Car following (IDM) and lane changes (MOBIL), keep right except to pass, trucks slower uphill and in groups, their own speeds and moods, ramps and merging, blinkers, high beams dipped for oncoming cars, brake lights that ripple back, a car on the shoulder with hazards, police on the median, a crawl now and then. They react to the player: make room, brake, honk, and never drive through anybody. They appear and leave beyond sight and lamps. The same seed gives the same drive. At most 1 ms a tick for 150 vehicles, no garbage. Prove it with long runs without a picture: flow, speeds, gaps and **zero collisions between traffic in 10 simulated hours**, with the real grades.
+
+**Job 26, how it drives.** Sedan, pickup, semi with trailer, motorcycle, on the engine's vehicle physics at a fixed step: engine and automatic gears, drag, grade, brakes, load that shifts, tires on dry, wet and shoulder, steering that is calm at 75 mph and light in a parking lot, a trailer that can swing and push, a motorcycle that leans. Keyboard, gamepad, steering wheel and touch. Cruise control, and an optional lane help for a three-hour drive. Rumble strip in the sound and the pad. Real numbers as tests: 0 to 60, 70 to 0, top speed, lane change, a semi climbing 4 percent. A crash stops the car and sets it back on the shoulder; no gore, no wrecks.
+
+**Job 27, sound.** Tires on asphalt and on concrete joints at the true rhythm, wind, engine, passing trucks, indicator, wipers, rain on the roof, quieter inside than outside, and the radio with the engine's own songs, a few invented stations that fade with distance.
+
+Push after each job with real numbers in your status.
+
 ## 2026-12-28 00:15 UTC · the ropes are seen
 
 **Job 22 is read and the picture looked at.** The mooring lines and the lamps on their wire are lovely, and a chain that sleeps when nothing moves is the right thought. It is being reviewed from here on `wip/r95-ropes`: leave `feat/ropes` as it is. The faces are in release 93.
