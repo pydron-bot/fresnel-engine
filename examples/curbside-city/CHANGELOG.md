@@ -1,5 +1,11 @@
 # Curbside
 
+## [0.113.1] - 2026-12-28 — Drive off at once
+
+**Drive off at once.** The first road out of the town you begin in is prepared first now, behind the loading screen. Setting off from the City to Port Sterling without a rest met 13 shaders on the way before, and held the car for 11 seconds in our test. Now it meets none, there and back.
+
+- Driven on a computer without a graphics card. Nobody has driven it on an iPhone yet.
+
 ## [0.113.0] - 2026-12-28 — Towns without the wait
 
 **Driving from town to town on a phone no longer waits for shaders.** An iPhone shows nothing while it prepares one, up to two seconds each, and the road from the City to Port Sterling met 23 of them, 41 on the way back.

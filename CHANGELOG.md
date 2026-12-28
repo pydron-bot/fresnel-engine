@@ -1,5 +1,19 @@
 # Changelog
 
+## 9.0.0-rc.100
+
+### Curbside: drive off at once, without the wait
+
+**Curbside 0.113.1**
+
+- On a phone, what the first road out of town needs is prepared before the rest, behind the loading screen. Setting off at once from the City to Port Sterling met 13 shaders on the road; now it is none in either direction.
+- **Limit:** driven in a software browser. Not yet tried on an iPhone.
+
+**Engine**
+
+- `ShaderAhead.next` can leave out what another level needs as well, for games that prepare a road before a whole town.
+- Plan: an effects system with a designer in Studio.
+
 ## 9.0.0-rc.99
 
 ### Forty-four materials, light under the surface, cloth, a sound studio, and buildings that come down
