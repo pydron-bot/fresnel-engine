@@ -94,7 +94,7 @@ export class TrafficLights {
 
   constructor(service: RouteService, phone: boolean) {
     this.group.name = 'night-drive-traffic-lights';
-    const count = phone ? 64 : 110;
+    const count = phone ? 90 : 110;
     const winLo = -1800, winHi = 2600;
     const baseS = 72_400;
     for (let i = 0; i < count; i++) {
@@ -143,7 +143,8 @@ export class TrafficLights {
     const maxNearPerType = phone ? 3 : 6;
     const maxFarPerType = phone ? 0 : 8;
     for (const spec of VEHICLE_FLEET_SPECS) {
-      const nearGeo = buildTrafficArchetype(spec, phone ? 'far' : 'near');
+      // Phone uses the curve-derived ~5k `traffic` LOD (zero old boxy bodies!), High uses close-derived `near`!
+      const nearGeo = buildTrafficArchetype(spec, phone ? 'traffic' : 'near');
       const im = new THREE.InstancedMesh(nearGeo, bodyMat, maxNearPerType);
       im.count = 0; im.frustumCulled = false;
       this.bodyMeshes.push(im);

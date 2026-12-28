@@ -330,32 +330,34 @@ export function makeNightForestMaterial(
     const uvCoord = uv();
     const tCol = vec3(tintRgb[0], tintRgb[1], tintRgb[2]);
     let albedo: N;
-    let back: N = vec3(backScale);
+    let back: N;
 
     if (mode === 'tree') {
       const fol: N = attribute('aFoliage', 'vec4');
       const isLeaf = fol.x.greaterThan(0.5);
-      // Lift underside AO so tree crowns never read pitch-black beneath moonlight/headlights!
-      const ao = mix(float(0.56), float(1.0), clamp(fol.w, 0.0, 1.0));
+      // Lift underside AO gently so crowns hold depth without turning pitch-black or chalky grey.
+      const ao = mix(float(0.52), float(1.0), clamp(fol.w, 0.0, 1.0));
       const leafTex = texture(atlasTex!, uvCoord).rgb;
       const bTex = texture(barkTex!, uvCoord.mul(2.0)).rgb;
-      const barkAlb = bTex.mul(vec3(0.68, 0.56, 0.42)).mul(ao);
-      const leafAlb = leafTex.mul(tCol).mul(vec3(0.76, 1.12, 0.64)).mul(ao);
+      const barkAlb = bTex.mul(vec3(0.66, 0.54, 0.40)).mul(ao);
+      const leafAlb = leafTex.mul(tCol).mul(vec3(0.72, 1.15, 0.58)).mul(ao);
       albedo = select(isLeaf, leafAlb, barkAlb).toVar();
-      back = select(isLeaf, vec3(backScale * 1.9), vec3(backScale * 1.15)).toVar();
+      // Tint backscatter by albedo so headlights light leaves deep green, never chalky grey-white!
+      back = select(isLeaf, leafAlb.mul(backScale * 1.4), barkAlb.mul(backScale * 0.65)).toVar();
     } else if (mode === 'undergrowth') {
       const uTex = texture(atlasTex!, uvCoord).rgb;
       const vc: N = attribute('color', 'vec3');
-      // Rich deep chlorophyll green under moonlight (fixes pale sage-grey bushes!)
-      albedo = uTex.mul(tCol).mul(mix(vec3(0.45, 0.92, 0.36), vc.mul(vec3(0.65, 1.0, 0.52)), float(0.28))).mul(0.88).toVar();
-      back = vec3(backScale * 1.25).toVar();
+      // Rich deep chlorophyll green under moonlight and headlights (fixes pale dusty grey bushes!).
+      albedo = uTex.mul(tCol).mul(mix(vec3(0.42, 0.90, 0.34), vc.mul(vec3(0.58, 0.98, 0.46)), float(0.28))).mul(0.84).toVar();
+      back = albedo.mul(backScale).toVar();
     } else if (mode === 'grass') {
       const vc: N = attribute('color', 'vec3');
       albedo = vc.mul(tCol).toVar();
+      back = albedo.mul(backScale).toVar();
     } else {
       const cTex = texture(atlasTex!, uvCoord).rgb;
       albedo = cTex.mul(tCol).toVar();
-      back = vec3(backScale * 0.35);
+      back = albedo.mul(backScale * 0.55).toVar();
     }
 
     const sum = evalLights(p, n, albedo, back, null, false, true);

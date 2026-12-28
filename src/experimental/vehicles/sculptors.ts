@@ -492,18 +492,19 @@ export function buildVehicle(
 ): GeneratedVehicle {
   const look: VehicleLook = options.look ?? 'realistic';
   const lod: VehicleLod = options.lod ?? 'near';
-  const near = lod === 'near';
   const preset = getPreset(kind);
   const m = clampVehicleMeasures(kind, partialMeasures, look);
-  // Job 165 & 168: showroom bicubic B-spline close LOD (7 classes) AND close-derived `near` LOD for
-  // sedan, coupe, crossover, suv & pickup so `near` IS the exact same car (zero dent, zero swap pop!).
-  const isClose7 =
-    kind === 'sedan' || kind === 'coupe' || kind === 'crossover' || kind === 'suv' || kind === 'pickup' ||
+  // Job 165, 168 & 177: showroom bicubic B-spline close LOD (10 classes!) AND close-derived `near` & ~5k `traffic` LODs
+  // so sedan, coupe, police, compact, crossover, suv, minivan, pickup, delivery_van & day_cab are ALWAYS the exact same vehicle!
+  const isClose10 =
+    kind === 'sedan' || kind === 'coupe' || kind === 'police' || kind === 'compact' ||
+    kind === 'crossover' || kind === 'suv' || kind === 'minivan' || kind === 'pickup' ||
     kind === 'delivery_van' || kind === 'day_cab';
-  const deriveNearFromClose =
-    lod === 'near' && (kind === 'sedan' || kind === 'coupe' || kind === 'crossover' || kind === 'suv' || kind === 'pickup');
-  if ((lod === 'close' && isClose7) || deriveNearFromClose) {
-    const closeBuilt = buildCloseVehicle(kind as 'sedan' | 'coupe' | 'crossover' | 'suv' | 'pickup' | 'delivery_van' | 'day_cab', m, look, lod === 'close' ? 'close' : 'near');
+  if ((lod === 'close' || lod === 'near' || lod === 'traffic') && isClose10) {
+    const closeBuilt = buildCloseVehicle(
+      kind as 'sedan' | 'coupe' | 'police' | 'compact' | 'crossover' | 'suv' | 'minivan' | 'pickup' | 'delivery_van' | 'day_cab',
+      m, look, lod,
+    );
     return {
       kind,
       look,
@@ -513,6 +514,7 @@ export function buildVehicle(
       ...closeBuilt,
     };
   }
+  const near = lod === 'near' || lod === 'traffic';
   const rng = seededRng(m.seed ^ 0x51a7b);
 
   const paintHex = look === 'curbside' ? stylizeCurbsideHex(m.paintHex) : m.paintHex;

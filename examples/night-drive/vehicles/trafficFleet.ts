@@ -99,7 +99,7 @@ export interface TrafficLampSpec extends Pick<VehicleLampSpec, 'id' | 'headLamps
 const LAMP_CACHE = new Map<VehicleModelId, TrafficLampSpec>();
 
 /** Build one crisp sculpted vertex-colored `BufferGeometry` from the engine's rule-based generator (`src/experimental/vehicles/`). */
-export function buildTrafficArchetype(spec: TrafficBlueprint, lod: 'near' | 'far' = 'near'): THREE.BufferGeometry {
+export function buildTrafficArchetype(spec: TrafficBlueprint, lod: 'near' | 'traffic' | 'far' = 'near'): THREE.BufferGeometry {
   const gen = buildVehicle(spec.id, { paintHex: spec.paintHex }, { look: 'realistic', lod });
   const mesh = gen.combined;
   if (lod === 'near' || !LAMP_CACHE.has(spec.id)) {

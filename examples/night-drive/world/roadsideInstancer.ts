@@ -803,7 +803,7 @@ export class RoadsideInstancer {
     // One shared night botanical shader material across all 4 species (1 pipeline compile!).
     const treeMat = makeNightForestMaterial(
       'nd-ozark-tree', 'tree', this.texLib.foliageAtlas.albedo, this.texLib.bark.oak.albedo,
-      { tint: [0.68, 0.80, 0.54], alphaCut: 0.32, backScale: 0.095 },
+      { tint: [0.62, 0.84, 0.46], alphaCut: 0.34, backScale: 0.14 },
     );
     const oakSpec = buildHyperSpeciesGeometry('oak', 0);
     const hickSpec = buildHyperSpeciesGeometry('maple', 1);
@@ -829,19 +829,19 @@ export class RoadsideInstancer {
 
     const shrubMat = makeNightForestMaterial(
       'nd-ozark-shrub', 'undergrowth', this.texLib.undergrowthAtlas.albedo, null,
-      { tint: [0.34, 0.68, 0.24], alphaCut: 0.16, backScale: 0.068 },
+      { tint: [0.28, 0.66, 0.20], alphaCut: 0.38, backScale: 0.12 },
     );
     addPool('ozark-shrubs', buildShrubGeometry(), shrubMat, shrubs, phone ? 24 : 68, phone ? 150 : 220);
 
     const grassMat = makeNightForestMaterial(
       'nd-verge-grass', 'grass', null, null,
-      { tint: [0.44, 0.56, 0.30], backScale: 0.088 },
+      { tint: [0.30, 0.48, 0.18], backScale: 0.10 },
     );
     addPool('verge-grass', makeMeadowPatchGeometry(), grassMat, grassClumps, phone ? 44 : 112, phone ? 135 : 195);
 
     const wallMat = makeNightForestMaterial(
       'nd-forest-wall', 'card', this.wallTex, null,
-      { tint: [0.78, 0.84, 0.66], alphaCut: 0.42, backScale: 0.026 },
+      { tint: [0.72, 0.84, 0.60], alphaCut: 0.42, backScale: 0.08 },
     );
     addPool('ozark-forest-wall', new THREE.PlaneGeometry(1, 1), wallMat, forestWalls, phone ? 22 : 48, phone ? 360 : 620);
 
