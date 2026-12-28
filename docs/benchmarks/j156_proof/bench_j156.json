@@ -1,0 +1,116 @@
+{
+  "errors": 0,
+  "errorList": [],
+  "log": {
+    "doorSnow": {
+      "totalViews": 8,
+      "visibleViews": 5,
+      "drawnThisFrame": 3,
+      "maxDrawsPerFrame": 3,
+      "totalPixelsDrawn": 180224,
+      "maxPixelsPerFrame": 393216,
+      "resolutions": {
+        "door": 384,
+        "cctv1": 128,
+        "cctv2": 128,
+        "cctv3": 128,
+        "cctv4": 128,
+        "mirror0": 64,
+        "mirror1": 64,
+        "mirror2": 64
+      },
+      "currentWorld": "snow",
+      "currentView": "door",
+      "tier": "high",
+      "liveMode": true
+    },
+    "doorBeach": {
+      "totalViews": 8,
+      "visibleViews": 1,
+      "drawnThisFrame": 1,
+      "maxDrawsPerFrame": 3,
+      "totalPixelsDrawn": 147456,
+      "maxPixelsPerFrame": 393216,
+      "resolutions": {
+        "door": 384,
+        "cctv1": 128,
+        "cctv2": 128,
+        "cctv3": 128,
+        "cctv4": 128,
+        "mirror0": 64,
+        "mirror1": 64,
+        "mirror2": 64
+      },
+      "currentWorld": "beach",
+      "currentView": "door",
+      "tier": "high",
+      "liveMode": true
+    },
+    "mirrors": {
+      "totalViews": 8,
+      "visibleViews": 3,
+      "drawnThisFrame": 3,
+      "maxDrawsPerFrame": 3,
+      "totalPixelsDrawn": 110592,
+      "maxPixelsPerFrame": 393216,
+      "resolutions": {
+        "door": 384,
+        "cctv1": 128,
+        "cctv2": 128,
+        "cctv3": 128,
+        "cctv4": 128,
+        "mirror0": 192,
+        "mirror1": 192,
+        "mirror2": 192
+      },
+      "currentWorld": "snow",
+      "currentView": "mirrors",
+      "tier": "high",
+      "liveMode": true
+    },
+    "cctv": {
+      "totalViews": 8,
+      "visibleViews": 5,
+      "drawnThisFrame": 3,
+      "maxDrawsPerFrame": 3,
+      "totalPixelsDrawn": 167936,
+      "maxPixelsPerFrame": 393216,
+      "resolutions": {
+        "door": 192,
+        "cctv1": 256,
+        "cctv2": 256,
+        "cctv3": 256,
+        "cctv4": 256,
+        "mirror0": 192,
+        "mirror1": 192,
+        "mirror2": 192
+      },
+      "currentWorld": "snow",
+      "currentView": "cctv",
+      "tier": "high",
+      "liveMode": true
+    },
+    "phone": {
+      "totalViews": 8,
+      "visibleViews": 5,
+      "drawnThisFrame": 1,
+      "maxDrawsPerFrame": 1,
+      "totalPixelsDrawn": 36864,
+      "maxPixelsPerFrame": 65536,
+      "resolutions": {
+        "door": 192,
+        "cctv1": 128,
+        "cctv2": 128,
+        "cctv3": 128,
+        "cctv4": 128,
+        "mirror0": 192,
+        "mirror1": 192,
+        "mirror2": 192
+      },
+      "currentWorld": "snow",
+      "currentView": "door",
+      "tier": "phone",
+      "liveMode": true
+    }
+  }
+}

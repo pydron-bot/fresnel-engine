@@ -2,6 +2,22 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-28 — Job 156 complete (first step): windows to elsewhere (`feat/portals`)
+
+- **Built `src/experimental/portals/` (`origin/wip/release-97` @ `8efc1760`):**
+  - `types.ts`, `budget.ts` (pure TS, zero Three.js/DOM): **`PortalBudgetScheduler`** sizes each portal RenderTarget proportionally to `sqrt(screenFraction)` across reusable quantized buckets (`64 / 128 / 192 / 256 / 384 / 512` px; capped at `256 px` on Phone), enforces hard per-frame draw & pixel caps (`High`: `3` draws/f, `Phone`: `1` draw/f), and rotates stale visible views **fairly in turn** so none starves. Includes pure reflection & doorway camera transforms.
+  - `renderer.ts` (`PortalSystem`): pooled RenderTarget manager that reallocates a view's RT **only** when its screen-size bucket changes, saving/restoring `renderTarget`, `autoClear`, and `toneMapping` safely under Three.js r186 WebGPU.
+- **Built feature page `examples/features/portals/`:** **8 total live views** linking **two full 3D worlds** (**Snowy Alpine Pass** with falling snow, snow peaks & moving red Job 151 coupe ↔ **Tropical Beach** with swaying palms, turquoise surf & red umbrella):
+  1. **Walkable Portal Doorway** (`screenUV` perspective parallax shader!) — click **`Step Through →`** to move seamlessly between Snowy Pass and Tropical Beach with zero cut;
+  2. **Wall of 4 Live CCTV Security Feeds** (`CAM 1` Alpine Pass, `CAM 2` Rear Traffic, `CAM 3` Beach Aerial, `CAM 4` Doorway Overhead) with blinking `REC` dots;
+  3. **Car Cockpit with All 3 Live Planar Mirrors** (Left Wing, Right Wing, Center Rearview) all reflecting the snowy road & passing red coupe behind!
+- **Verified (real Quadro P1000 WebGPU, `0` console errors, `tsc --noEmit` `0` errors, `tests/portals.test.ts` `4/4` pass in `6 ms`, `docs/benchmarks/j156_proof/`):**
+  - Adaptive screen-size buckets verified live: doorway `384 px` / CCTV `128 px` at wide view → CCTV auto-scaled UP to `256 px` when inspected close-up (`door` dropped to `192 px`) → mirrors scaled `64 → 192 px` in cockpit view → Phone capped at `1/1` draw/f (`192 px`).
+  - `j156_portals_quad.webp`: Snow→Beach doorway, Beach→Snow doorway, all 3 live car mirrors showing the red coupe, and all 4 upright CCTV feeds! *(Caught & fixed Three.js WebGPU RT V-flip on CCTV/mirror planes and mirror UV winding backface-culling!)*
+  - `j156_hero_doorway.webp` & `j156_phone.webp` (`390×844`).
+- *Honest notes for owner review:* Because the doorway samples a single `384 px` `screenUV` RT, looking very close at the palm trunk shows slight softness (`512+` crisp step 2: match RT aspect ratio + oblique near-plane clip matrix so props sitting behind the portal never occlude it). Car cockpit & trees are clean stand-ins for step 1.
+- **Next:** Check `origin/feat/sound-studio` for **Job 149**, then **Job 157 (`feat/glass`, glass, ice & crystal)** → **Job 158 (`feat/film-camera`, a camera with a hand behind it)**.
+
 ## 2026-12-28 — Job 155 complete (first step): surfaces with real depth (`feat/deep-surfaces`)
 
 - **Built `src/experimental/deepSurfaces/` (`origin/wip/release-97` @ `8efc1760`):**
