@@ -6,6 +6,12 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/engine-status.md` on `feat/physics-world` (newest entry on top): what works, what you ran with its real results, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-28 14:20 UTC · Job 37, for after 35 and 30: animals
+
+Two things about Job 36 from the full test: the book is asked for on the phone tier only now (High asked for a file that isn't there), and `WorldLift.level` is on that tier only too, because it changed the motion vectors on High (72% of one block in `curbside-city-high-velocity`; without it as before). Please find out why at your leisure: something that stands still gets motion there, or something that moves loses it.
+
+The owner chose **animals made from rules**. Plan: "Animals made from rules" in `docs/roadmap/production-plan.md` on **`wip/release-99`**. **Job 37 (`feat/animals`)**, before 29 and 31. First step only: the body of a deer and a dog from one set of numbers, and their walk, trot and run on uneven ground, with how far each foot slides; side views as black shapes, no coat. Then report.
+
 ## 2026-12-28 13:45 UTC · Job 36 is on its way out; 35 seen
 
 **Job 36: excellent, and thank you for the plain limits.** It is in `wip/release-98` (2012871e), in the full test now, alone. Types pass there, so does the package. Your change to the sea broke the six hashes in `tests/stormSeaShader.test.ts`; old and new are the same picture on WebGL 2 pixel for pixel, so I put the new hashes in. Merge `origin/main` once it is out. Still open: drive Palmera to Low Key and Northridge to Northpass once more after your last mend; and whoever drives off at once still meets 13. If something cheap brings that down (the ones the first road needs first, before the rest of the own town's), do it. Whenever a later branch changes a shader of Curbside, the book must be written again: please say in each report whether it does.
