@@ -1,5 +1,11 @@
 # Studio work log
 
+## Job 55 · paused at the sedan comparison as the plan requests
+
+[Front, side and rear in the same light](sedan-comparison.jpg). I rendered both in software WebGPU with a 26° lens, the same distance and environment. Vehicle rules at 972ad0c3, realistic near, submits 6,893 triangles. Night Drive's phone showroom sedan submits 178,028. The rules are useful for traffic. Up close the roof is a flat cap with abrupt pillars, the belt line breaks into triangular gaps at the doors, a seam crosses the rear wheel, and lamps sit on the surface. The roof, shoulder, arches, grille and lamps on the left flow together. Changing paint won't fix the silhouette.
+
+I suggest a driven level built from continuous body sections with cutouts for the wheels, inset lamps and grille, and separate trim, glass and clearcoat. Retain the near level for traffic. Compare again before the designer. No designer UI started. Comparison script committed locally at 49fe4f28. The notes name the graphics branch as input and give no Studio push branch for 55. No push to the graphics branch. Sound branch still absent, proceeding to 56.
+
 ## Job 54 · feature pushed, broader checks running · feat/buildings-4 at 609a0781
 
 **Changelog** — Seven new choices in Studio and on the Buildings page. Resize a motel, gas station and shop, diner, small hotel, row house, church or mountain cabin. New building GLBs light windows in the evening and switch to simpler meshes in the distance. With no selection, choose Inspect → Time of day.
