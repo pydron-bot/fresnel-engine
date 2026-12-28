@@ -2,6 +2,22 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-28 — Job 149 complete (first step): rooms you can hear (`feat/room-sound`) — **EVERY job in `NOTES.md` now delivered!**
+
+- **Built `src/experimental/roomSound/` directly on `origin/feat/sound-studio` (`4fa192d6`):**
+  - `types.ts`, `acoustics.ts` (pure TS, zero Three.js/DOM/Web Audio): deterministic 20-ray acoustic probe (`estimateRoomAcoustics`) against `AcousticBox` materials (concrete `0.04`, tile `0.02`, plaster `0.10`, wood `0.16`, rug `0.45`, foliage `0.58`, snow `0.78`, open sky `1.0`), enclosed non-sky Sabine **`RT60`** estimator, directional early echoes (`L ←→ R`), parallel-wall **flutter-echo detector** (`flutterMs`), and line-of-sight **doorway occlusion (`testLineOcclusion`)**.
+  - `synth.ts` (`RoomReverbEffect` + `RoomSoundEngine`): mounts straight inside **`Mixer`'s `groups: { roomBus }` via `mixer.rackOf('roomBus').add(roomFx)`** and sends the `'ball'` strip dynamically through `mixer.setSend('ball', 'roomBus', ...)` with click-free `glide()` transitions from `src/audio/rack.ts`! **0 audio files, 0 voices.** Includes `Before (Dry) / After (Room Rays)` and `Headphones / Phone Speaker` switches.
+- **Built feature page `examples/features/room-sound/`:** 4 connected spaces along X linked by open doorways — **Concrete Garage**, **Highway Tunnel**, **Pine Forest**, and **Small Room** — with a bouncing red ball, live 20-ray color-coded probe lines, `Walk All 4` / `WASD`, `Ball: Open Door / Behind Wall` occlusion test, and live echo-tap decay graph.
+- **Verified (real Quadro P1000 WebGPU, `0` console errors, `tsc --noEmit` `0` errors, `tests/roomSound.test.ts` `3/3` pass in `15 ms`, `docs/benchmarks/j149_proof/`):**
+  - **Concrete Garage:** `0%` sky · **`RT60 2.80 s`** · `LP 1850 Hz` (boomy) · late/early energy **`2.005`**
+  - **Highway Tunnel:** `0%` sky · **`RT60 2.80 s`** · **`FLUTTER 31.5 ms`** · `LP 4200 Hz` (bright metallic ring) · late/early **`1.816`**
+  - **Small Room:** `0%` sky · **`RT60 1.37 s`** · `LP 2850 Hz` (warm wood/rug) · late/early **`0.794`**
+  - **Pine Forest:** **`40%` sky** · **`RT60 0.24 s`** · `LP 1400 Hz` (dead outdoor) · late/early **`0.010`**
+  - **Wall occlusion:** Open doorway = `18,000 Hz`; behind concrete wall = **`560 Hz` occluded**!
+  - `j149_four_rooms.webp` & `j149_phone.webp` (`390×844`).
+- *Honest notes for owner review:* Step 1 ships the ray probe + `Mixer`/`Rack` procedural convolver reverb + doorway occlusion (`roomBus` sends). Per-ear blind-listening validation awaits your listen; step 2 can add corner-diffraction pathfinding around open doorways & replace `ConvolverNode` IR rebuilds with a zero-alloc FDN reverb bank for ultra-smooth sliding RT60 on mobile.
+- **Full queue status:** **ALL jobs in `NOTES.md` (143–158, including 149 unblocked by `feat/sound-studio`) are complete and pushed.** Polling `origin/wip/tether-notes` every 20 minutes via cron.
+
 ## 2026-12-28 — Job 158 complete (first step): a camera with a hand behind it (`feat/film-camera`) — **all 6 "Six more for the eye" jobs delivered!**
 
 - **Built `src/experimental/filmCamera/` (`origin/wip/release-97` @ `8efc1760`):**

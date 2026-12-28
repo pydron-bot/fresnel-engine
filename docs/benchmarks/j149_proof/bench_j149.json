@@ -1,0 +1,42 @@
+{
+  "errors": 0,
+  "errorList": [],
+  "zoneMetrics": {
+    "garage": {
+      "rt60Sec": 2.8,
+      "skyPct": 0,
+      "flutterMs": 0,
+      "tailLpHz": 1850,
+      "tailEnergyRatio": 2.005,
+      "peakHz": 1850
+    },
+    "tunnel": {
+      "rt60Sec": 2.8,
+      "skyPct": 0,
+      "flutterMs": 31.5,
+      "tailLpHz": 4200,
+      "tailEnergyRatio": 1.816,
+      "peakHz": 4200
+    },
+    "forest": {
+      "rt60Sec": 0.24,
+      "skyPct": 40,
+      "flutterMs": 0,
+      "tailLpHz": 1400,
+      "tailEnergyRatio": 0.01,
+      "peakHz": 1400
+    },
+    "small_room": {
+      "rt60Sec": 1.37,
+      "skyPct": 0,
+      "flutterMs": 0,
+      "tailLpHz": 2850,
+      "tailEnergyRatio": 0.794,
+      "peakHz": 2850
+    }
+  },
+  "occludedCheck": {
+    "occluded": true,
+    "occlusionHz": 560
+  }
+}
