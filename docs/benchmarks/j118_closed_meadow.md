@@ -65,4 +65,5 @@ The timings and pictures above were made before these changes. They were not mea
 - **Motion on Ultra:** blades, seed heads, flowers and the close-up set `positionNode` instead of `vertexNode` and say where they stood in the last picture, so temporal anti-aliasing follows the camera and the wind. Before, every blade had the motion of one point in the middle of the map.
 - **Close-up on Ultra:** its material uses `colorNode` too. Before, WebGPU refused its pipeline and threw the picture away.
 - **Blades that popped:** a blade now grows over the last 15% of its fade instead of coming and going at full height. On WebGL 2 the shader works this out in every picture, between two lists.
+- **WebGL 2 lists:** places out of view are passed over before their random numbers are worked out: the same blades in half the time on the processor.
 - **Page:** the wind goes on while the car stands, the car moves with the screen's own rate, nothing is compiled when a camera is chosen, and a lost graphics device starts the page again once and then asks.

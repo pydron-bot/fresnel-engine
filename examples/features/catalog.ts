@@ -1050,7 +1050,7 @@ light.uLampColor.value.set(0xffcb7b).multiplyScalar(night);`,
       'Choose <b>Close-up</b> to see single blades, or switch the grass off to see the ground alone. Experimental: the code is part of this page (<code>examples/features/grass/</code>) and not yet of the engine.',
     ],
     cost: [
-      ['Blades in view', 'about 190,000 on High, 330,000 on Ultra, 10,000 on a phone'],
+      ['Blades in view', 'about 190,000 on High, 330,000 on Ultra, 10,000 to 30,000 on a phone'],
       ['Graphics time, High', '2.7 ms for the grass at 1920×1080 (chase camera), measured on a Quadro P1000'],
       ['Graphics time, Ultra', '4.5 ms at 1920×1080, on the same card'],
       ['Draw calls', '4 for the blades, 2 for seed heads and flowers'],

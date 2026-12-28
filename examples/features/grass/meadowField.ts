@@ -443,10 +443,7 @@ export function buildMeadowField(
 
   if (isWebGPU) {
     // 4 dedicated GPU compute layers -> 4 indirect draws (zero alphaTest, zero square edges):
-    // Layer 0: LOD0 7-seg single blade (0..4.8 m)
-    // Layer 1: LOD1 3-seg single blade (3.4..16.0 m)
-    // Layer 2: LOD2 4-blade opaque tuft of single tris (11.5..80.0 m)
-    // Layer 3: Undergrowth 4-blade dense dark 6-12 cm tuft (0..26.0 m)
+    // single blades of 7 and of 3 segments, far tufts, undergrowth (see the head of this file).
     const layers = phone
       ? [
           { grid: 96, spacing: 0.088, rMin: 0.0, rMax: 3.5, fadeIn: 0.0, fadeOut: 1.0, cap: 4_000, idxCount: 39, wScale: 1.0, bladesPer: 1, under: false, far: false },
@@ -767,11 +764,15 @@ export function buildMeadowField(
         for (let dz = -radCells; dz <= radCells && cnt < max; dz++) {
           for (let dx = -radCells; dx <= radCells && cnt < max; dx++) {
             const cx = cX + dx, cz = cZ + dz;
+            // Most places are too far or beside the picture: told by the middle of the place, before the dear hashes.
+            const mx = (cx + 0.5) * spacing - camera.position.x, mz = (cz + 0.5) * spacing - camera.position.z;
+            const md = Math.sqrt(mx * mx + mz * mz);
+            if (md > reach + spacing || (md > 2.2 + spacing && mx * ux + mz * uz < 0.44 * md - 1.1 * spacing)) continue;
             const h1 = hashCpu(cx + li * 13.7, cz), h2 = hashCpu(cx + 31.7, cz + 83.1);
             const wx = (cx + 0.06 + h1 * 0.88) * spacing;
             const wz = (cz + 0.06 + h2 * 0.88) * spacing;
             const rx = wx - camera.position.x, rz = wz - camera.position.z;
-            const d = Math.hypot(rx, rz);
+            const d = Math.sqrt(rx * rx + rz * rz);
             if (d > reach) continue;
             if (d > 2.2 && (rx * ux + rz * uz) / d < 0.44) continue;
             // Smooth 40->80 m domain-warped density fade & height shrink on WebGL 2 too (NO hard edge at 58 m!).
