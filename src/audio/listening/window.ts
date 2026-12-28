@@ -40,8 +40,11 @@ export interface Weighed {
 
 /** From this on it is something to notice, and others make room. */
 export const NOTICE = 0.6;
-/** What matters most is lifted by so much, and stands so far over all the rest together, dB; and the rest goes down by at most this. */
-const LIFT = 12, CLEAR = 5, ROOM = 24;
+/**
+ * What matters most is lifted by so much, and stands so far over all the rest together, dB. What is missing to that is shared: half
+ * of it, and at most `RISE`, it comes up, the other half the rest goes down, and by at most `ROOM`: more would sound like a hole.
+ */
+const LIFT = 12, CLEAR = 5, RISE = 11, ROOM = 15;
 /** What one no longer listens to is so much quieter, dB, after about so many seconds. */
 const USED = 5, USED_AFTER = 7;
 const loud = (power: number): number => 10 * Math.log10(Math.max(1e-12, power));
@@ -51,6 +54,8 @@ export class LoudnessWindow {
   top: number;
   /** How far the rest steps back for what matters, dB. */
   room = 0;
+  /** How far what matters comes up on top of its lift, dB. */
+  rise = 0;
   private braced = -Infinity;
   private bracedUntil = 0;
   private time = 0;
@@ -85,11 +90,13 @@ export class LoudnessWindow {
         rest2 += 10 ** (s.out / 10);
       }
     }
-    const room = clear > -Infinity ? Math.min(ROOM, Math.max(0, loud(rest2) - (clear - CLEAR))) : 0;
-    this.room += (room - this.room) * (1 - Math.exp(-dt / (room > this.room ? 0.07 : 0.5)));
+    const missing = clear > -Infinity ? Math.max(0, loud(rest2) - (clear - CLEAR)) : 0, rise = Math.min(RISE, missing / 2, Math.max(0, -clear)), room = Math.min(ROOM, missing - rise);
+    const soon = 1 - Math.exp(-dt / 0.07), late = 1 - Math.exp(-dt / 0.5);
+    this.room += (room - this.room) * (room > this.room ? soon : late);
+    this.rise += (rise - this.rise) * (rise > this.rise ? soon : late);
     for (let i = 0; i < count; i++) {
       const s = sounds[i];
-      if (s.matters < NOTICE) s.out -= this.room;
+      if (s.matters < NOTICE) s.out -= this.room; else s.out = Math.min(0, s.out + this.rise);
       if (s.out < -deep * keep) s.out = -Infinity;
     }
   }
