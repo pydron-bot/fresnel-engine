@@ -1,4 +1,4 @@
-import { envelope } from './city';
+import { envelope, type RoomFront } from './city';
 import { sample } from './layout';
 import { countFor, measured, paneWidth } from './metric';
 import { parcel, tone, type Design, type Parts, type Parcel, type Wall } from './parcel';
@@ -91,12 +91,12 @@ function gallery(m: Parts, p: Parcel) {
     }
   }
 }
-export function landmark(input: Design) {
+export function landmark(input: Design, room?: RoomFront) {
   return parcel(measured(input), (m, p) => {
     const { width: w, depth: d, floors, storey, bays } = p.recipe;
-    envelope(m, p, { x: 0, z: 0, w, d, h: storey * floors, bays, finish: 'landmark' });
+    envelope(m, p, { x: 0, z: 0, w, d, h: storey * floors, bays, finish: 'landmark', room });
     if (p.recipe.kind === 'fuel') station(m, p);
-    else if (p.recipe.kind === 'diner') diner(m, p);
+    else if (p.recipe.kind === 'diner') diner(m, p, room);
     else if (p.recipe.kind === 'hotel') hotel(m, p);
     else if (p.recipe.kind === 'row') rowHouse(m, p);
     else if (p.recipe.kind === 'church') church(m, p);
@@ -234,12 +234,12 @@ function station(m: Parts, p: Parcel) {
   }
 }
 
-function diner(m: Parts, p: Parcel) {
+function diner(m: Parts, p: Parcel, room?: RoomFront) {
   const r = p.recipe,
     { width: w, depth: d, storey: h } = r,
     z = d / 2;
   const [stripe, neon] = schemes[r.palette];
-  const door = ((Math.floor(r.bays / 2) + 0.5) * w) / r.bays - w / 2;
+  const door = room?.door ?? ((Math.floor(r.bays / 2) + 0.5) * w) / r.bays - w / 2;
   m.block(stripe, 0, h + 0.08, 0, w + 0.95, 0.42, d + 0.95);
   m.block(ivory, 0, h + 0.31, 0, w + 1, 0.12, d + 1);
   m.block(neon, 0, h + 0.03, 0, w + 1.04, 0.09, d + 1.04);

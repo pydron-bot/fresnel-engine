@@ -5,7 +5,10 @@ import type { Brush } from './fronts';
 
 const steel = 0x25303b,
   concrete = 0xd5c9b4;
+/** A fitted interior supplies this part of the street wall, including its glass and door. */
+export type RoomFront = { left: number; width: number; height: number; door: number };
 export type Volume = {
+  room?: RoomFront;
   x: number;
   z: number;
   w: number;
@@ -15,7 +18,7 @@ export type Volume = {
   bays: number;
 };
 // Each wing owns its own walls and walkable surface, in the plot's frame.
-export function envelope(m: Parts, p: Parcel, { x, z, w, d, h, finish, bays: frontBays }: Volume, first = 0) {
+export function envelope(m: Parts, p: Parcel, { x, z, w, d, h, finish, bays: frontBays, room }: Volume, first = 0) {
   if (!m.level) p.floors.push(box([x - w / 2, -0.15, z - d / 2], [x + w / 2, 0, z + d / 2]));
   m.at = xyz;
   m.face(0x8c8278, [
@@ -46,6 +49,18 @@ export function envelope(m: Parts, p: Parcel, { x, z, w, d, h, finish, bays: fro
       mid = side ? 0 : finish === 'works' ? -a + pitch / 2 : -a + (Math.floor(bays / 2) + 0.5) * pitch;
     if (!m.level) {
       p.facades.push({ width: 2 * a, height: h, bays, front: !side, party: p.recipe.kind === 'row' && !!(side % 2), finish });
+    }
+    if (!side && room) {
+      const { left, width, height } = room;
+      const right = left + width;
+      for (const [l, b, r] of [[-a, 0, left], [right, 0, a], [left, height, right]]) {
+        if (r - l < 1e-5) continue;
+        if (!m.level) p.walls.push(box(at(l, b, -0.16), at(r, h, 0)));
+        m.panel(0xffffff, l, b, r, h, 0, first, [l / w + 0.5, b / h, r / w + 0.5, 1]);
+      }
+      continue;
+    }
+    if (!m.level) {
       for (const [l, b, r] of side
         ? [[-a, 0, a]]
         : [

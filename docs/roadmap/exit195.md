@@ -1,10 +1,26 @@
 # Exit 195 in daylight
 
-Run the examples with `npm run dev` and open `town-study/street.html?seed=17`.
+Run the examples with `npm run dev` and open `features/towns/index.html?seed=17`.
 Use **Above** to see the exit, follow the road uphill past **Ramp** and **Main St**, then visit **Homes**.
 Drag to turn the view. Pinch or scroll to change the distance. Tap a view again to reset it.
 Select 4, 17 or 39 to compare the same viewpoint in another layout. Copy the address to share a seed and viewpoint.
 **Plans** opens the earlier three-way study of what could fit inside the original 80 m strip.
+
+## Walk in
+
+Choose **Walk to → Diner** or **Motel**. You start on the pavement, facing an open door.
+Hold the up arrow to walk forward and down to back up. The curved arrows turn. Drag to look around.
+On a keyboard use W/S to walk, A/D to turn, or the arrow keys. Escape returns to Main St.
+Share a starting point with `?seed=17&view=diner` or `?seed=17&view=motel`.
+
+The two starting points are shortcuts on one continuous walk. To visit both places on foot, return to the
+pavement and follow Main Street towards the other building. You can cross the road at any point between them.
+Walking is limited to this stretch of road and the two properties. An open motel room occupies one ground-floor
+bay. Other rooms and houses keep their painted windows.
+
+Each entrance uses the actual floor plan's width, door, furnishings and window openings. The same room is
+visible through the glass and through the doorway. Both rooms are built before the first view. Changing
+between the buildings, walking across a threshold and turning to see the street need no extra requests.
 
 ## Real terrain, imagined town
 
@@ -38,6 +54,7 @@ ramp and the viewer does not route traffic or write Studio projects.
 npm test -- tests/townPlan.test.ts
 node scripts/studio-towns-smoke.mjs
 node scripts/studio-street-smoke.mjs
+node scripts/studio-walk-in-smoke.mjs
 ```
 
 Use `--preview` after `npm run build:site` to check the production pages. With `ROADMAP_SHOTS` set to an
