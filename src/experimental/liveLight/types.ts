@@ -6,7 +6,7 @@
 
 export type LiveLightMode = 'off' | 'cascades' | 'restir';
 export type LiveLightTier = 'phone' | 'high' | 'ultra';
-export type LiveLightSceneKind = 'room' | 'street';
+export type LiveLightSceneKind = 'room' | 'street' | 'reststop';
 
 /** Axis-aligned glowing surface emitter discovered from the scene. */
 export interface EmissiveSurface {

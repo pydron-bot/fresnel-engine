@@ -5,3 +5,4 @@
 export * from './types';
 export * from './solver';
 export * from './material';
+export * from './gpuCascades';
