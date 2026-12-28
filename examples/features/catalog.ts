@@ -815,6 +815,7 @@ ropes.add({ kind: 'lights', from: postA, to: postB, length: 9 });
 // every frame:
 ropes.update(dt);
 view.update(dt, camera, renderer.domElement.height);`,
+    docs: [{ label: 'How to use it, what it costs, and its limits', href: GH + 'docs/roadmap/ropes.md' }],
     keywords: ['rope', 'cable', 'line', 'mooring', 'power line', 'string lights', 'tow', 'wire', 'physics', 'harbour'],
   },
   {

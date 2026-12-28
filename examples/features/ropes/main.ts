@@ -44,13 +44,17 @@ type Spot = 'quay' | 'lines' | 'tow' | 'lamps';
 const SPOTS: Record<Spot, { at: [number, number, number]; yaw: number; pitch: number; far: number }> = {
   quay: { at: [-1.5, 2.4, -3], yaw: 0.42, pitch: 0.16, far: 19 }, lines: { at: [1.7, 1.2, 0.6], yaw: 0.75, pitch: 0.24, far: 6 }, tow: { at: [-8, 1.7, -7.4], yaw: 0.35, pitch: 0.2, far: 8.5 }, lamps: { at: [0, 4, -4.2], yaw: 0.5, pitch: -0.06, far: 6 },
 };
-let spot: Spot = 'quay', { yaw, pitch, far } = SPOTS.quay, cost = 0, time = 0;
-const centre = new THREE.Vector3(...SPOTS.quay.at), goal = new THREE.Vector3();
+/** On a phone held upright: the whole boat with the crate behind it, and the tow rope from one end to the other. */
+const TALL: Partial<typeof SPOTS> = { quay: { at: [-5.5, 4.2, -4], yaw: 0.3, pitch: 0.13, far: 23 }, tow: { at: [-11, 1.7, -7.4], yaw: 0.9, pitch: 0.5, far: 9.5 } };
+let spot: Spot = 'quay', yaw = 0, pitch = 0, far = 10, cost = 0, time = 0;
+const centre = new THREE.Vector3(), goal = new THREE.Vector3();
 const go = (s: Spot): void => {
+  const view = (innerWidth < innerHeight * 0.7 && TALL[s]) || SPOTS[s];
   spot = s;
-  ({ yaw, pitch, far } = SPOTS[s]);
-  centre.set(...SPOTS[s].at);
+  ({ yaw, pitch, far } = view);
+  centre.set(...view.at);
 };
+go('quay');
 const lab = createLab('ropes', [
   { kind: 'buttons', label: 'See', buttons: [{ id: 'quay', label: 'The quay', hotkey: 'Digit1', onClick: () => go('quay') }, { id: 'lines', label: 'Mooring lines', hotkey: 'Digit2', onClick: () => go('lines') }, { id: 'towing', label: 'Tow rope', hotkey: 'Digit3', onClick: () => go('tow') }, { id: 'lamps', label: 'Lamps', hotkey: 'Digit4', onClick: () => go('lamps') }] },
   { kind: 'slider', id: 'wind', label: 'Wind', min: 0, max: 16, step: 0.5, value: WIND, unit: ' m/s', onInput: (v) => { harbour.wind = v; } },
