@@ -11,6 +11,7 @@ import {
   type GeomData, type Pt2, type V3,
 } from './geometry';
 import { addHairlineSeam, addLicensePlate, buildContinuousPassengerVehicle, buildContinuousPickupTruck } from './bodySurface';
+import { buildCloseVehicle } from './closeSpline/closeVehicles';
 import { clampVehicleMeasures, getPreset, hexToLinear, stylizeCurbsideHex } from './presets';
 import type {
   GeneratedVehicle, VehicleAxleMeta, VehicleDoorMeta, VehicleKind, VehicleLampSpec,
@@ -494,6 +495,18 @@ export function buildVehicle(
   const near = lod === 'near';
   const preset = getPreset(kind);
   const m = clampVehicleMeasures(kind, partialMeasures, look);
+  // Job 165: showroom bicubic B-spline close LOD (40k–80k tris, real cutouts, separate clearcoat/trim/glass materials).
+  if (lod === 'close' && (kind === 'sedan' || kind === 'suv' || kind === 'pickup')) {
+    const closeBuilt = buildCloseVehicle(kind, m, look);
+    return {
+      kind,
+      look,
+      lod: 'close',
+      seed: m.seed,
+      measures: m,
+      ...closeBuilt,
+    };
+  }
   const rng = seededRng(m.seed ^ 0x51a7b);
 
   const paintHex = look === 'curbside' ? stylizeCurbsideHex(m.paintHex) : m.paintHex;

@@ -14,14 +14,19 @@ const TRAFFIC_14: VehicleKind[] = [
 ];
 
 describe('src/experimental/vehicles (Job 144: rule-based parametric vehicles)', () => {
-  it('contains zero Three.js or DOM imports', () => {
-    const dir = resolve(process.cwd(), 'src/experimental/vehicles');
-    for (const f of readdirSync(dir)) {
-      if (!f.endsWith('.ts')) continue;
-      const src = readFileSync(resolve(dir, f), 'utf8');
-      expect(src, f).not.toMatch(/from\s+['"]three/);
-      expect(src, f).not.toMatch(/\b(document|window|HTMLElement|CanvasRenderingContext2D)\b/);
-    }
+  it('contains zero Three.js or DOM imports (including closeSpline/)', () => {
+    const scanDir = (dir: string) => {
+      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        const full = resolve(dir, entry.name);
+        if (entry.isDirectory()) scanDir(full);
+        else if (entry.name.endsWith('.ts')) {
+          const src = readFileSync(full, 'utf8');
+          expect(src, full).not.toMatch(/from\s+['"]three/);
+          expect(src, full).not.toMatch(/\b(document|window|HTMLElement|CanvasRenderingContext2D)\b/);
+        }
+      }
+    };
+    scanDir(resolve(process.cwd(), 'src/experimental/vehicles'));
   });
 
   it('builds all 18 classes cleanly with valid bounds, normals, metadata, lamps, and far < near tris', () => {
@@ -70,6 +75,25 @@ describe('src/experimental/vehicles (Job 144: rule-based parametric vehicles)', 
     expect(longV.metadata.collisionBox.halfExtents[2]).toBeGreaterThan(shortV.metadata.collisionBox.halfExtents[2]);
     expect(longV.metadata.axles[0].radius).toBeGreaterThan(shortV.metadata.axles[0].radius);
     expect(longV.metadata.massKg).toBeGreaterThan(shortV.metadata.massKg);
+  });
+
+  it('builds close bicubic B-spline LOD for sedan, suv, and pickup in 40k–80k tris with separate clearcoat, trim & glass', () => {
+    for (const kind of ['sedan', 'suv', 'pickup'] as VehicleKind[]) {
+      const near = buildVehicle(kind, {}, { look: 'realistic', lod: 'near' });
+      const close = buildVehicle(kind, {}, { look: 'realistic', lod: 'close' });
+      expect(close.combined.triangleCount, `${kind} close tris >= 40000`).toBeGreaterThanOrEqual(40_000);
+      expect(close.combined.triangleCount, `${kind} close tris <= 80000`).toBeLessThanOrEqual(80_000);
+      expect(close.measures).toEqual(near.measures);
+      expect(close.metadata.collisionBox).toEqual(near.metadata.collisionBox);
+      expect(close.closeParts?.paint?.triangleCount ?? 0, `${kind} paint`).toBeGreaterThan(2000);
+      expect(close.closeParts?.trim?.triangleCount ?? 0, `${kind} trim`).toBeGreaterThan(100);
+      expect(close.closeParts?.glass?.triangleCount ?? 0, `${kind} glass`).toBeGreaterThan(100);
+      let nonFinite = 0;
+      for (const arr of [close.combined.positions, close.combined.normals, close.combined.colors]) {
+        for (let i = 0; i < arr.length; i++) if (!Number.isFinite(arr[i])) nonFinite++;
+      }
+      expect(nonFinite, `${kind} close finite`).toBe(0);
+    }
   });
 
   it('keeps Curbside palette distinct from Realistic while sharing identical dimensions and axles', () => {

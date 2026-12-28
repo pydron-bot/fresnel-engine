@@ -8,7 +8,7 @@ import * as THREE from 'three/webgpu';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import {
   buildVehicle, getPreset, rollVehicleMeasures, VEHICLE_PRESETS,
-  type VehicleKind, type VehicleLod, type VehicleLook, type VehicleMeasures,
+  type CloseMaterialRole, type VehicleKind, type VehicleLod, type VehicleLook, type VehicleMeasures,
 } from '../../../src/experimental/vehicles';
 
 const TRAFFIC_14: readonly VehicleKind[] = [
@@ -20,7 +20,7 @@ const params = new URLSearchParams(location.search);
 let currentKind: VehicleKind = (params.get('kind') as VehicleKind) || 'crossover';
 if (!VEHICLE_PRESETS.some((p) => p.kind === currentKind)) currentKind = 'crossover';
 let currentLook: VehicleLook = params.get('look') === 'curbside' ? 'curbside' : 'realistic';
-let currentLod: VehicleLod = params.get('lod') === 'far' ? 'far' : 'near';
+let currentLod: VehicleLod = params.get('lod') === 'far' ? 'far' : params.get('lod') === 'close' ? 'close' : 'near';
 let nightMode = params.get('night') === '1';
 let clearGlass = true;
 let lineupMode = params.get('lineup') === '1';
@@ -53,6 +53,21 @@ const isWebGPU = !(renderer.backend as { isWebGLBackend?: boolean })?.isWebGLBac
 backendEl.textContent = isWebGPU ? 'WebGPU' : 'WebGL2';
 
 const scene = new THREE.Scene();
+// Soft gray studio PMREM environment so clearcoat metallic paint, chrome & glass catch smooth studio reflections!
+const pmrem = new THREE.PMREMGenerator(renderer);
+const envScene = new THREE.Scene();
+envScene.background = new THREE.Color(0x6e7885);
+const stripTop = new THREE.Mesh(new THREE.PlaneGeometry(18, 6), new THREE.MeshBasicMaterial({ color: 0xf4f7fb, side: THREE.DoubleSide }));
+stripTop.position.set(0, 7.5, 0); stripTop.rotation.x = Math.PI / 2;
+const stripSideA = new THREE.Mesh(new THREE.PlaneGeometry(16, 4), new THREE.MeshBasicMaterial({ color: 0xdbe5f0, side: THREE.DoubleSide }));
+stripSideA.position.set(9, 2.5, 0); stripSideA.rotation.y = -Math.PI / 2;
+const stripSideB = new THREE.Mesh(new THREE.PlaneGeometry(16, 4), new THREE.MeshBasicMaterial({ color: 0x9fb0c4, side: THREE.DoubleSide }));
+stripSideB.position.set(-9, 2.5, 0); stripSideB.rotation.y = Math.PI / 2;
+const envFloor = new THREE.Mesh(new THREE.PlaneGeometry(24, 24), new THREE.MeshBasicMaterial({ color: 0x333a44, side: THREE.DoubleSide }));
+envFloor.position.set(0, -1, 0); envFloor.rotation.x = -Math.PI / 2;
+envScene.add(stripTop, stripSideA, stripSideB, envFloor);
+scene.environment = pmrem.fromScene(envScene, 0.04).texture;
+pmrem.dispose();
 const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 400);
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
@@ -184,6 +199,59 @@ function applyLighting(): void {
   }
 }
 
+// Dedicated physical materials for `'close'` LOD (clearcoat metallic paint, satin trim, chrome, rubber, glass, lamps).
+const CLOSE_MATS: Record<CloseMaterialRole, THREE.Material> = {
+  paint: new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.24, metalness: 0.62, clearcoat: 1.0, clearcoatRoughness: 0.08 }),
+  secondary: new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.28, metalness: 0.45, clearcoat: 0.85, clearcoatRoughness: 0.12 }),
+  trim: new THREE.MeshStandardMaterial({ color: 0x1e242d, roughness: 0.52, metalness: 0.16 }),
+  black: new THREE.MeshStandardMaterial({ color: 0x11141a, roughness: 0.62, metalness: 0.08 }),
+  dark: new THREE.MeshStandardMaterial({ color: 0x090b0f, roughness: 0.88, metalness: 0.04 }),
+  under: new THREE.MeshStandardMaterial({ color: 0x12151b, roughness: 0.92, metalness: 0.05 }),
+  satin: new THREE.MeshStandardMaterial({ color: 0x9aa4b2, roughness: 0.36, metalness: 0.65 }),
+  chrome: new THREE.MeshStandardMaterial({ color: 0xe6edf4, roughness: 0.14, metalness: 0.95 }),
+  rubber: new THREE.MeshStandardMaterial({ color: 0x15181d, roughness: 0.88, metalness: 0.02 }),
+  tire: new THREE.MeshStandardMaterial({ color: 0x171a20, roughness: 0.90, metalness: 0.02 }),
+  alloy: new THREE.MeshStandardMaterial({ color: 0xd0d8e2, roughness: 0.22, metalness: 0.88 }),
+  alloydark: new THREE.MeshStandardMaterial({ color: 0x3b424d, roughness: 0.42, metalness: 0.68 }),
+  disc: new THREE.MeshStandardMaterial({ color: 0x9aa2ad, roughness: 0.36, metalness: 0.82 }),
+  caliper: new THREE.MeshStandardMaterial({ color: 0xc22e25, roughness: 0.34, metalness: 0.38 }),
+  glass: new THREE.MeshPhysicalMaterial({ color: 0x1d3145, transparent: true, opacity: 0.58, roughness: 0.06, metalness: 0.18, envMapIntensity: 1.4, depthWrite: false, side: THREE.DoubleSide }),
+  glassdark: new THREE.MeshPhysicalMaterial({ color: 0x0e1925, transparent: true, opacity: 0.78, roughness: 0.06, metalness: 0.22, envMapIntensity: 1.3, depthWrite: false, side: THREE.DoubleSide }),
+  lens: new THREE.MeshPhysicalMaterial({ color: 0xeef5fc, transparent: true, opacity: 0.35, roughness: 0.05, metalness: 0.1, depthWrite: false }),
+  lensred: new THREE.MeshPhysicalMaterial({ color: 0x9f1d1d, transparent: true, opacity: 0.45, roughness: 0.08, metalness: 0.1, depthWrite: false }),
+  led: new THREE.MeshStandardMaterial({ color: 0xfffaf0, emissive: 0xfff5de, emissiveIntensity: 1.8, roughness: 0.18 }),
+  lowbeam: new THREE.MeshStandardMaterial({ color: 0xf4f8ff, emissive: 0xe4efff, emissiveIntensity: 1.6, roughness: 0.15 }),
+  tail: new THREE.MeshStandardMaterial({ color: 0xff2828, emissive: 0xdd1818, emissiveIntensity: 1.7, roughness: 0.2 }),
+  amber: new THREE.MeshStandardMaterial({ color: 0xff9b1e, emissive: 0xe67e00, emissiveIntensity: 1.1, roughness: 0.25 }),
+  reflector: new THREE.MeshStandardMaterial({ color: 0xd92525, roughness: 0.24, metalness: 0.4 }),
+  mirror: new THREE.MeshStandardMaterial({ color: 0xc8d4e2, roughness: 0.06, metalness: 0.98 }),
+  plate: new THREE.MeshStandardMaterial({ color: 0xeef2f6, roughness: 0.45, metalness: 0.05 }),
+  interior: new THREE.MeshStandardMaterial({ color: 0x2d323a, roughness: 0.76, metalness: 0.04 }),
+};
+
+function addVehicleMeshes(target: THREE.Group, gen: ReturnType<typeof buildVehicle>, bMat: THREE.Material, gMat: THREE.Material): void {
+  if (gen.closeParts && !silhouetteMode) {
+    // Render opaque materials first, then translucent glass/lenses last for clean blending
+    const entries = Object.entries(gen.closeParts) as [CloseMaterialRole, NonNullable<typeof gen.closeParts>[CloseMaterialRole]][];
+    const translucent = new Set<CloseMaterialRole>(['glass', 'glassdark', 'lens', 'lensred']);
+    for (const [role, arr] of entries) {
+      if (!arr || translucent.has(role)) continue;
+      const mat = role === 'paint' && currentLook === 'curbside' ? bodyMatCurb : CLOSE_MATS[role];
+      target.add(new THREE.Mesh(makeGeo(arr), mat));
+    }
+    for (const [role, arr] of entries) {
+      if (!arr || !translucent.has(role)) continue;
+      const mat = !clearGlass && (role === 'glass' || role === 'glassdark') ? glassMatSolid : CLOSE_MATS[role];
+      const mesh = new THREE.Mesh(makeGeo(arr), mat);
+      mesh.renderOrder = 2;
+      target.add(mesh);
+    }
+    return;
+  }
+  target.add(new THREE.Mesh(makeGeo(gen.body), bMat));
+  if (gen.glass.triangleCount > 0) target.add(new THREE.Mesh(makeGeo(gen.glass), gMat));
+}
+
 function rebuild(): void {
   clearSceneGroup();
   applyLighting();
@@ -246,8 +314,7 @@ function rebuild(): void {
   const gen = buildVehicle(currentKind, currentMeasures, { look: currentLook, lod: currentLod });
   currentMeasures = gen.measures;
   const grp = new THREE.Group();
-  grp.add(new THREE.Mesh(makeGeo(gen.body), bMat));
-  if (gen.glass.triangleCount > 0) grp.add(new THREE.Mesh(makeGeo(gen.glass), gMat));
+  addVehicleMeshes(grp, gen, bMat, gMat);
   addGroundShadow(grp, gen.measures.width, gen.measures.length);
   addLampMeshes(grp, gen, nightMode ? 1.2 : 0.85);
   rootGroup.add(grp);
@@ -341,7 +408,7 @@ const diceBtn = document.getElementById('diceBtn')!;
 
 const syncButtons = () => {
   lookBtn.textContent = currentLook === 'curbside' ? 'Look: Curbside' : 'Look: Realistic';
-  lodBtn.textContent = currentLod === 'far' ? 'LOD: Far' : 'LOD: Near';
+  lodBtn.textContent = currentLod === 'close' ? 'LOD: Close' : currentLod === 'far' ? 'LOD: Far' : 'LOD: Near';
   sceneBtn.textContent = nightMode ? '50 m Night' : 'Studio Day';
   sceneBtn.classList.toggle('active', nightMode);
   glassBtn.textContent = clearGlass ? 'Glass: Clear' : 'Glass: Solid';
@@ -371,7 +438,10 @@ lookBtn.onclick = () => {
   syncButtons();
   rebuild();
 };
-lodBtn.onclick = () => { currentLod = currentLod === 'near' ? 'far' : 'near'; syncButtons(); rebuild(); };
+lodBtn.onclick = () => {
+  currentLod = currentLod === 'near' ? 'close' : currentLod === 'close' ? 'far' : 'near';
+  syncButtons(); rebuild();
+};
 sceneBtn.onclick = () => { nightMode = !nightMode; syncButtons(); rebuild(); frameCamera(); };
 glassBtn.onclick = () => { clearGlass = !clearGlass; syncButtons(); rebuild(); };
 lineupBtn.onclick = () => { lineupMode = !lineupMode; syncButtons(); rebuild(); frameCamera(); };
