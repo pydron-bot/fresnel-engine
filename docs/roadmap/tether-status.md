@@ -2,6 +2,22 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-28 — Job 157 complete (first step): glass, ice and crystal (`feat/glass`)
+
+- **Built `src/experimental/glass/` (`origin/wip/release-97` @ `8efc1760`):**
+  - `types.ts`, `optics.ts` (pure TS, zero Three.js/DOM): 6 physical glass/ice presets (`clear_soda`, `amber_bottle`, `crystal_prism`, `frosted`, `glacial_ice`, `ruby_stained`), exact **Beer-Lambert transmittance** (`clear_soda` turns thick glass emerald-green), **Snell RGB chromatic dispersion**, **Schlick Fresnel**, **sequential double-pane attenuation** (proving both panes count), **distance-scaled frost blur radius**, and **ray-plane stained-glass caustic projection**.
+  - `material.ts`:
+    - `makeOpticalGlassMaterial`: grazing Beer-Lambert thickness, rainbow crystal edge dispersion, specular sky/key glint, milky frost scattering, and stack-friendly `depthWrite: false` double-pane compositing.
+    - `makeStainedCausticFloorMaterial`: analytical floor ray intersection toward `uSunDir` projecting vivid ruby, amber, sapphire, turquoise, and emerald caustics live across checkered nave stone.
+    - `makeFrozenLakeMaterial`: deep glacial blue Beer-Lambert ice with **dual-depth parallax stress fractures, trapped white air bubbles, misty banks, and sharp sun glint**.
+- **Built feature page `examples/features/glass/`** with all 3 requested scenes (`Bar Shelf`, `Stained Glass`, `Frozen Lake`), `Optical / Plain Alpha` toggle, `Sun Angle (-55° → +55°)` slider, `Sweep Sun`, and `Thickness` slider (`0.4× → 2.4×`).
+- **Verified (real Quadro P1000 WebGPU, `0` console errors, `tsc --noEmit` `0` errors, `tests/glass.test.ts` `4/4` pass in `5 ms`, `docs/benchmarks/j157_proof/`):**
+  - `j157_glass_quad.webp`: night-and-day `Before (Plain Alpha)` vs `Optical` bar shelf, moving `+28°` stained-glass floor caustics, and glacial frozen lake.
+  - `j157_hero_bar.webp`: thick green soda bottle, amber decanter, rainbow crystal prism, ruby goblet, frosted tumbler, **overlapping double-pane dividers**, and colored walnut countertop caustics.
+  - `j157_hero_stained.webp` & `j157_phone.webp` (`390×844` portrait frozen lake).
+- *Honest notes for owner review:* Step 1 avoids a heavy screen-space refraction mip copy pass so it stays ultra-fast everywhere; step 2 should capture the opaque scene into a blurred mip chain (`HalfFloat` RT) for true Snell-bent refraction & real distance-dependent frost blur through the pane, and tilt the stained-glass sun slightly steeper (`elev ~32°`) so the upper rose medallion projects onto the nave floor alongside the 3 lancets.
+- **Next:** Check `origin/feat/sound-studio` for **Job 149**, then execute the final job in the queue: **Job 158 (`feat/film-camera`, a camera with a hand behind it — car chase plain / film / news helicopter, reusing `cameraOptics.ts` + `director.ts`)**.
+
 ## 2026-12-28 — Job 156 complete (first step): windows to elsewhere (`feat/portals`)
 
 - **Built `src/experimental/portals/` (`origin/wip/release-97` @ `8efc1760`):**
