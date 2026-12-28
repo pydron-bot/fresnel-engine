@@ -383,6 +383,17 @@ kbd.pad {
   border-radius: var(--r-md);
   color: var(--ink);
   background: var(--road-2);
+  box-shadow: inset 0 0 0 1px var(--line);
+  cursor: pointer;
+}
+
+.pause-chip {
+  padding-inline: var(--s-3);
+}
+
+.pause-chip b {
+  font: 800 var(--t-lg) / 1 var(--display-font);
+  white-space: nowrap;
 }
 
 .pause-chip svg,

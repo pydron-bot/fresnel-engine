@@ -44,6 +44,7 @@ import { nightBrief } from './nightBrief';
 import { CUSTOM_MAP_KEY, readMap } from './workshop/roads';
 import { CustomJobs } from './customJobs';
 import { MissionCast } from './missionCast';
+import { StreetRace } from './streetRace';
 import { carryClassicProgress } from './workshop/upgrade';
 import { profileStore, exportProfile, importProfile, showcaseSaves } from './workshop/profile';
 import { customSaves } from './workshop/saves';
@@ -2759,10 +2760,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   let phoneCooldown = 0;
 
   // ---- 6 Exact Street Races from city.json!
-  const raceDefs = cityData.content?.races ?? [];
-  let activeRaceIdx = -1;
-  let activeRaceStep = 0;
-  let raceStartTime = 0;
+  const streetRace = new StreetRace(cityData.content?.races ?? [], missionEngine);
   const raceRing = new THREE.Mesh(
     new THREE.TorusGeometry(4.8, 0.24, 10, 28, Math.PI),
     new THREE.MeshStandardMaterial({ color: 0x38e8ff, emissive: 0x38e8ff, emissiveIntensity: 5.2 }),
@@ -2770,30 +2768,44 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   raceRing.visible = false;
   scene.add(raceRing);
 
-  const countRacesWon = (): number => raceDefs.filter((r) => storySave.raceTimes[r.id] !== undefined).length;
+  const countRacesWon = (): number => streetRace.list.filter((r) => storySave.raceTimes[r.id] !== undefined).length;
 
   function startRace(idx: number): void {
+    if (ended) return;
     if(nightRun?.active)leaveNight();
-    if (raceDefs.length === 0) return;
-    activeRaceIdx = ((idx % raceDefs.length) + raceDefs.length) % raceDefs.length;
-    activeRaceStep = 0;
-    raceStartTime = simTime;
-    const r = raceDefs[activeRaceIdx];
-    const [sx, sz] = r.points[0];
-    const [nx, nz] = r.points[1 % r.points.length];
-    car.position.set(sx, 0, sz);
-    car.yaw = Math.atan2(nx - sx, nz - sz);
+    const line = streetRace.start(idx, simTime, eventRoute ? routeWas : objectivePos);
+    if (!line) return;
+    const r = streetRace.race!;
+    // Beside their own car, or they would get into whichever stands next to them.
+    if (onFoot) player.position.set(car.position.x, car.position.y, car.position.z);
+    warpTo(line.from.x, line.from.z);
+    car.yaw = playerPhys.heading = Math.atan2(line.to.x - line.from.x, line.to.z - line.from.z);
     car.speed = 0;
     camRig.yaw = car.yaw + Math.PI;
-    if (onFoot) toggleOnFoot();
-    objectivePos.set(nx, 0, nz);
-    beaconGroup.position.set(nx, 0, nz);
-    raceRing.position.set(nx, 0.2, nz);
-    raceRing.rotation.y = car.yaw;
+    raceGate(line.from);
     raceRing.visible = true;
-    routeTimer = 0;
     radioAudio.playSting('go');
-    showToast(`Street race: ${r.name} · ${r.points.length} gates`);
+    showToast(`Street race: ${r.name} · ${r.points.length} gates${missionEngine.activeJob ? ' · Your job waits for you' : ''}`);
+  }
+  /** The marker and the arch to the next gate, seen from `from`. */
+  function raceGate(from: { x: number; z: number }): void {
+    const to = streetRace.next!;
+    showMarker(to);
+    raceRing.position.set(to.x, 0.2, to.z);
+    raceRing.rotation.y = Math.atan2(to.x - from.x, to.z - from.z);
+  }
+  /** The race is over, won or not: the job that waited goes on, and so does the way to it. */
+  function endRace(): void {
+    if (!streetRace.active) return;
+    raceRing.visible = false;
+    routeBack(streetRace.end());
+  }
+  /** The marker goes where it belongs: the job's place, the fare's or the call's, else the next delivery's. */
+  function routeBack(before = { x: objectivePos.x, z: objectivePos.z }): void {
+    const to = streetRace.whereTo(sideJobs, before);
+    if (to) showMarker(to);
+    else pickNextObjective();
+    routeTimer = 0;
   }
 
   // Player GT Coupe & 17-Joint IK/Ragdoll Explorer at exact Curbside spawn (Glass Heights!)
@@ -4541,7 +4553,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       parkedCar.pan = (dx * e[0] + dz * e[2]) / Math.max(4, parkedCar.distance);
     }
     const job = missionEngine.activeJob;
-    m.race = activeRaceIdx >= 0 || chaosRun.active || frenzyEngine.active !== null;
+    m.race = streetRace.active || chaosRun.active || frenzyEngine.active !== null;
     m.job = job ? missionEngine.stepIdx / Math.max(1, job.steps.length) : null;
     m.event = events.intensity;
     m.afterHours = nightRun?.active === true;
@@ -4767,8 +4779,11 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   host.whenLive(() => (markerColour = tokenColours()));
   let routeTimer = 0;
 
+  /** To a place of a job, a fare or a call. A race on the way keeps the marker: `routeBack` finds this again after it. */
   function routeMission(target: { x: number; z: number } | null): void {
-    if (!target) return;
+    if (target && !streetRace.active) showMarker(target);
+  }
+  function showMarker(target: { x: number; z: number }): void {
     objectivePos.set(target.x, 0, target.z);
     beaconGroup.position.copy(objectivePos);
     routeTimer = 0;
@@ -4936,7 +4951,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     if (midnight.passed(clock.hour)) save.save({ day: ++citizenRoster.day });
   };
   /** At a job, a race or side work other than Lights Out. */
-  const elsewhereOnDuty = (): boolean => missionEngine.activeJob !== null || activeRaceIdx >= 0 || sideJobs.taxiActive || sideJobs.serviceRole !== 'none' || chaosRun.active || frenzyEngine.active !== null;
+  const elsewhereOnDuty = (): boolean => missionEngine.activeJob !== null || streetRace.active || sideJobs.taxiActive || sideJobs.serviceRole !== 'none' || chaosRun.active || frenzyEngine.active !== null;
   const onDuty = (): boolean => lightsOut?.active === true || elsewhereOnDuty();
   const eventAreaAt = (x: number, z: number): string => areaTitle(city.areaMap.lookup(x, z).name || currentMapMeta.name);
   /** Animals an event has now. */
@@ -5124,7 +5139,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         showToast('Rain at dusk');
       } else if (id === 'race') {
         leaveObserve();
-        startRace(activeRaceIdx + 1);
+        startRace(streetRace.index + 1);
       }
     },
     events: () => events.list,
@@ -5216,7 +5231,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     if (boats?.race) out.push({ kind: 'race', ...boats.race.start, name: 'BUOY RACE' });
     if (boats?.rescue) out.push({ kind: 'trouble', ...boats.rescue.start, name: 'PEOPLE IN THE WATER' });
     for (const p of payphoneDefs) out.push({ kind: 'phone', x: p.x, z: p.z });
-    for (const r of raceDefs) if (r.points[0]) out.push({ kind: 'race', x: r.points[0][0], z: r.points[0][1], name: r.name });
+    for (const r of streetRace.list) if (r.points[0]) out.push({ kind: 'race', x: r.points[0][0], z: r.points[0][1], name: r.name });
     packageDefs.forEach((p, i) => {
       if (!foundPkgSet.has(i)) out.push({ kind: 'package', x: p.x, z: p.z });
     });
@@ -5263,11 +5278,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
           cutFromBlack();
           showToast(`You are in ${properName(city.getDistrictAt(tx, tz).name)}`);
         } else {
-          activeRaceIdx = -1;
-          raceRing.visible = false;
-          objectivePos.set(tx, 0, tz);
-          beaconGroup.position.set(tx, 0, tz);
-          routeTimer = 0;
+          endRace();
+          showMarker({ x: tx, z: tz });
           showToast(`Route set to ${properName(city.getDistrictAt(tx, tz).name)}`);
         }
       },
@@ -5978,14 +5990,14 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   /** The marker goes to the job. A race keeps its gate until it is over. */
   function routeJob(): void {
     const to = missionEngine.getSnapshot()?.targetPos;
-    if (!to || activeRaceIdx >= 0) return;
+    if (!to || streetRace.active) return;
     jobMark.x = to.x;
     jobMark.z = to.z;
     routeMission(to);
   }
   /** A person or car on the move takes the marker along. */
   function followJob(): void {
-    if (eventRoute || activeRaceIdx >= 0) return;
+    if (eventRoute || streetRace.active) return;
     const to = missionEngine.getSnapshot()?.targetPos;
     if (!to || Math.hypot(to.x - jobMark.x, to.z - jobMark.z) < 1) return;
     const far = Math.hypot(objectivePos.x - to.x, objectivePos.z - to.z) > 12;
@@ -5996,6 +6008,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   function startStoryJobById(jobId: string): boolean {
     const job = missionEngine.allJobs.find((j) => j.id === jobId);
     if (!job) return false;
+    endRace();
     missionEngine.startJob(job);
     routeJob();
     return true;
@@ -6054,6 +6067,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       controls.lastDevice !== 'touch',
       () => {
         frontDoor.closePanel(dialogueCard);
+        endRace();
         missionEngine.startJob(job);
         routeJob();
         phoneCooldown = 25;
@@ -6210,7 +6224,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   let lightsOutFromUrl = lightsOut !== null && urlParams.get('mission') === 'lightsout';
   /** The marker goes back to the deliveries. */
   function lightsOutEnded(): void {
-    if (missionEngine.activeJob || activeRaceIdx >= 0) return;
+    if (missionEngine.activeJob || streetRace.active) return;
     pickNextObjective();
     routeTimer = 0;
   }
@@ -6282,7 +6296,10 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
    */
   function failActivities(): void {
     const job = missionEngine.activeJob;
-    if (job && job.id !== CURBSIDE_OPENING_JOB_ID) {
+    // What they were doing was the race: a job that waited behind it is still theirs, but one that had them lose the police.
+    const race = streetRace.race;
+    if (race && job && job.steps[missionEngine.stepIdx]?.kind !== 'loseHeat') showToast(`${race.name} is lost. ${sentence(job.title)} is still open`);
+    else if (job && job.id !== CURBSIDE_OPENING_JOB_ID) {
       missionEngine.cancel();
       showToast(`${sentence(job.title)} failed. Answer a payphone to try again`);
     }
@@ -6290,13 +6307,10 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       lightsOut.cleanup(endKind === 'BUSTED' ? 'arrested' : 'wasted');
       showToast('Lights Out failed. Answer a payphone at night to try again');
     }
-    if (activeRaceIdx >= 0) {
-      activeRaceIdx = -1;
-      raceRing.visible = false;
-    }
     sideJobs.endTaxi();
     sideJobs.endService();
-    if (!missionEngine.activeJob) pickNextObjective();
+    if (race) endRace();
+    else if (!missionEngine.activeJob) pickNextObjective();
     routeTimer = 0;
   }
 
@@ -6709,7 +6723,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     audio.playChime(3);
     showToast('All weapons refilled');
   });
-  mkBtn('Street race', () => startRace(activeRaceIdx + 1));
+  mkBtn('Street race', () => startRace(streetRace.index + 1));
   const switchBeams = (): void => showToast(headlights.toggle() ? 'High beams' : 'Low beams');
   mkBtn('High beams', switchBeams);
   mkBtn('Story & Modes', () => parityModal.open('modes'));
@@ -6794,6 +6808,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       controls.resetAll();
     },
     onStartJob: (job: MapJobDef) => {
+      endRace();
       const snap = missionEngine.startJob(job);
       routeJob();
       if (snap.dialogue.length > 0) showDialogue(snap.dialogue[0].who, snap.dialogue[0].text, 6.0);
@@ -6819,6 +6834,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       showToast('Two minutes. 15,000 for bronze, 40,000 for silver, 80,000 for gold');
     },
     onStartTaxi: () => {
+      endRace();
       applyArchetypeVehicle('taxi');
       if (onFoot) toggleOnFoot();
       const n = realRoadNodes[Math.floor(Math.random() * realRoadNodes.length)];
@@ -6828,6 +6844,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       showToast('Taxi: follow the route to drop off your fare');
     },
     onStartService: (role) => {
+      endRace();
       applyArchetypeVehicle(SERVICE_VEHICLES[role]);
       if (onFoot) toggleOnFoot();
       sideJobs.serviceRole = role;
@@ -7365,6 +7382,9 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   frontDoor.pause.setMap(() => {
     worldMap.show(controls.lastDevice !== 'touch');
   });
+  // A test drive from Studio (`studio/driveReturn.ts`): its way back is hidden while a menu is open.
+  const editTown = document.getElementById('edit-town');
+  if (editTown) frontDoor.pause.addCorner('Edit town', 'wrench', () => editTown.click());
   frontDoor.pause.addButton('World map', 'globe', () => frontDoor.openWorldMap());
   frontDoor.pause.addButton('Progress', 'medal', () => openProgressSheet());
   frontDoor.pause.addButton('Shop', 'bag', () => openShopSheet());
@@ -7606,8 +7626,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     raceRing.material.color.setHex(0x38e8ff);
     raceRing.material.emissive.setHex(0x38e8ff);
     beaconGroup.visible=true;
-    pickNextObjective();
-    routeTimer=0;
+    routeBack();
     controls.resetAll();
   }
   function nightGate(run:NightCircuit){
@@ -7650,11 +7669,12 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   function stepNight(dt:number){
     if(!nightRun||nightRun.phase!=='drive')return;
     if (autoDemo) { leaveNight();return; }
-    if(activeRaceIdx>=0||missionEngine.getSnapshot()||sideJobs.taxiActive||sideJobs.serviceRole!=='none'||chaosRun.active||frenzyEngine.active){
+    if(streetRace.active||missionEngine.getSnapshot()||sideJobs.taxiActive||sideJobs.serviceRole!=='none'||chaosRun.active||frenzyEngine.active){
       nightRun.phase='off';
       raceRing.scale.setScalar(1);
-      raceRing.visible=activeRaceIdx>=0;
+      raceRing.visible=streetRace.active;
       beaconGroup.visible=true;
+      routeBack();
       return;
     }
     const [gx,gz]=nightRun.target;
@@ -9340,7 +9360,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       // 4 Ringing Payphones -> 1:1 story job briefing (`CurbsideDialogueCard`)!
       phoneCooldown = Math.max(0, phoneCooldown - dt);
       if (selectedCall && !ended && !elsewhereOnDuty() && openPayphoneBriefing(selectedCall)) selectedCall = undefined;
-      if (!nightRun?.active && !lightsOut?.active && phoneCooldown <= 0 && activeRaceIdx < 0 && !missionEngine.getSnapshot() && !dialogueCard.isOpen && coldOpen.phase !== 'waiting' && coldOpen.phase !== 'chasing') {
+      if (!nightRun?.active && !lightsOut?.active && phoneCooldown <= 0 && !streetRace.active && !missionEngine.getSnapshot() && !dialogueCard.isOpen && coldOpen.phase !== 'waiting' && coldOpen.phase !== 'chasing') {
         for (let i = 0; i < payphoneDefs.length; i++) {
           const ph = payphoneDefs[i];
           if (Math.hypot(activePos.x - ph.x, activePos.z - ph.z) < 4.5) {
@@ -9359,13 +9379,13 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       stepNight(dt);
       // Delivery Drop-Off Beacon OR Active Street Race Gate completion!
       if (!nightRun?.active && !eventRoute && Math.hypot(activePos.x - objectivePos.x, activePos.z - objectivePos.z) < 6.4) {
-        if (activeRaceIdx >= 0) {
-          const r = raceDefs[activeRaceIdx];
-          activeRaceStep++;
-          audio.playChime(activeRaceStep);
-          particles.burst({ x: objectivePos.x, y: 1.8, z: objectivePos.z, count: 30, speedMax: 10, colorStart: 0x38e8ff, colorEnd: 0xff4fd8, additive: true });
-          if (activeRaceStep >= r.points.length) {
-            const elapsed = simTime - raceStartTime;
+        if (streetRace.active) {
+          const r = streetRace.race!;
+          const gate = streetRace.next!;
+          const elapsed = streetRace.seconds(simTime);
+          audio.playChime(streetRace.gate);
+          particles.burst({ x: gate.x, y: 1.8, z: gate.z, count: 30, speedMax: 10, colorStart: 0x38e8ff, colorEnd: 0xff4fd8, additive: true });
+          if (streetRace.pass()) {
             const prize = Math.round(750 * credMultiplier());
             cred += prize;
             // Best time per race (ms): what PROGRESS counts as won.
@@ -9373,22 +9393,17 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
             save.save({ bestCred: Math.max(save.data.bestCred, cred) });
             flushStorySave();
             syncScoreHud();
-            showToast(`${r.name} finished in ${elapsed.toFixed(1)} s · +${prize} cred`);
-            activeRaceIdx = -1;
-            raceRing.visible = false;
-            pickNextObjective();
-            routeJob();
+            showToast(`${r.name} finished in ${elapsed.toFixed(1)} s · +${prize} cred${missionEngine.activeJob ? ' · Back to the job' : ''}`);
+            endRace();
           } else {
-            const [gx, gz] = r.points[activeRaceStep];
-            const [px, pz] = r.points[activeRaceStep - 1];
-            objectivePos.set(gx, 0, gz);
-            beaconGroup.position.set(gx, 0, gz);
-            raceRing.position.set(gx, 0.2, gz);
-            raceRing.rotation.y = Math.atan2(gx - px, gz - pz);
-            showToast(`Gate ${activeRaceStep} of ${r.points.length} · ${(simTime - raceStartTime).toFixed(1)} s`);
+            raceGate(gate);
+            showToast(`Gate ${streetRace.gate} of ${r.points.length} · ${elapsed.toFixed(1)} s`);
           }
-          routeTimer = 0;
-        } else if (!missionEngine.activeJob && !lightsOut?.active) {
+        } else if (missionEngine.activeJob) {
+          // There, at a place they had picked on the map: on with the job.
+          const to = missionEngine.getSnapshot()?.targetPos;
+          if (to && Math.hypot(to.x - objectivePos.x, to.z - objectivePos.z) > 1) routeBack();
+        } else if (!lightsOut?.active) {
           deliveries++;
           const earned = Math.round(((phoneCooldown > 0 ? 400 : 150) + Math.floor(heat) * 60) * credMultiplier());
           cred += earned;
@@ -9499,13 +9514,13 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         radioAudio.playSting('fail');
         selectedCall = mRes.failed.id;
         phoneCooldown = 25;
-        if (activeRaceIdx < 0 && !sideJobs.taxiActive && sideJobs.serviceRole === 'none') {
+        if (!streetRace.active && !sideJobs.taxiActive && sideJobs.serviceRole === 'none') {
           pickNextObjective();
           routeTimer = 0;
         }
       }
       if (mRes.completed) {
-        if (!nightRun?.active && activeRaceIdx < 0 && !sideJobs.taxiActive && sideJobs.serviceRole === 'none') {
+        if (!nightRun?.active && !streetRace.active && !sideJobs.taxiActive && sideJobs.serviceRole === 'none') {
           pickNextObjective();
           routeTimer = 0;
         }
@@ -9613,7 +9628,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       if (sideJobs.serviceRole !== 'none' && (onFoot || currentCarArch !== SERVICE_VEHICLES[sideJobs.serviceRole])) {
         showToast(`${SERVICE_NAMES[sideJobs.serviceRole]} over`);
         sideJobs.endService();
-        if (!missionEngine.activeJob && activeRaceIdx < 0) pickNextObjective();
+        if (!missionEngine.activeJob && !streetRace.active) pickNextObjective();
         routeTimer = 0;
       }
       if (sideJobs.serviceRole !== 'none' && sideJobs.serviceTarget) {
@@ -10245,7 +10260,12 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       }
       {
         const mSnap = missionEngine.getSnapshot();
-        if (mSnap) {
+        if (streetRace.active) {
+          const { name, points } = streetRace.race!;
+          progressHud?.activity(name);
+          progressHud?.timer(streetRace.seconds(simTime));
+          progressHud?.goal(`Gate ${streetRace.gate} of ${points.length}`);
+        } else if (mSnap) {
           progressHud?.activity(mSnap.job.arc === 'night' ? 'Night Shift' : sentence(mSnap.job.title));
           progressHud?.timer(null);
           progressHud?.goal(mSnap.goalText);
@@ -11319,6 +11339,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       gatherDamageCars,
       vehicleBlast,
       startRace,
+      streetRace,
+      get marker() { return { x: objectivePos.x, z: objectivePos.z }; },
       worldMap,
       frontDoor,
       titleCamera,
@@ -11733,7 +11755,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     }),
     night: () => sky.night,
     playing: () => !paused && !ended && !observeMode && !parityModal.isOpen && !worldMap.open && playerHealth.alive && !life.inCustody,
-    busy: () => lightsOut?.active === true || !!missionEngine.getSnapshot() || !!frenzyEngine.active || chaosRun.active || sideJobs.taxiActive || sideJobs.serviceRole !== 'none' || activeRaceIdx >= 0,
+    busy: () => lightsOut?.active === true || !!missionEngine.getSnapshot() || !!frenzyEngine.active || chaosRun.active || sideJobs.taxiActive || sideJobs.serviceRole !== 'none' || streetRace.active,
     place: placePlayer,
     takeCar: (c) => {
       if (!c) {

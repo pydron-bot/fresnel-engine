@@ -186,6 +186,8 @@ export class MissionEngine {
   stepIdx = 0;
   stepProgress = 0;
   stepTimer = 0;
+  /** A street race is on: the job waits as it is. No step, no second and no wreck counts until it is over. */
+  held = false;
   readonly passedIds: Set<string>;
   private readonly actors = new Map<string, StartAction & { tag:string; x:number; z:number }>();
   private changedTarget = false;
@@ -307,7 +309,7 @@ export class MissionEngine {
   }
 
   recordEvent(ev: MissionProgressEvent): void {
-    if (!this.activeJob) return;
+    if (!this.activeJob || this.held) return;
     const step = this.activeJob.steps[this.stepIdx];
     if (!step) return;
     if (step.kind === 'mayhem' && ev.type === 'mayhem' && (!this.script || this.script.scores(step))) this.stepProgress += ev.amount ?? 100;
@@ -330,7 +332,7 @@ export class MissionEngine {
     carArchetype: string,
     stars: number,
   ): { failed?: { id: string; reason: string }; stepAdvanced: boolean; objectiveAdvanced?: boolean; completed?: { job: MapJobDef; reward: number; firstClear: boolean } } {
-    if (!this.activeJob) return { stepAdvanced: false };
+    if (!this.activeJob || this.held) return { stepAdvanced: false };
     const step = this.activeJob.steps[this.stepIdx];
     if (!step) return { stepAdvanced: false };
 

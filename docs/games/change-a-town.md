@@ -25,9 +25,9 @@ You can do much more to a town: draw and bend roads, reshape the coast, put up b
 
 ## Drive it
 
-**Check** looks for what your changes broke: a start inside a building, a job nobody can drive to. Tap a line to see the place.
+**Check** looks for what your changes broke: a start inside a building, a job nobody can drive to, a race gate off the road. Tap a line to see the place.
 
-**▶ Test drive** makes the same check, then starts the game with your draft, with your car at START. **‹ Edit town** at the left edge leads back to the editor.
+**▶ Test drive** makes the same check, then starts the game with your draft, with your car at START. **‹ Edit town**, beside the radar and in the pause menu, leads back to the editor.
 
 A test drive leaves some things out, because they stand at fixed places in the game's code and could block a road you moved. In Port Sterling these are the shop fronts, the dock and its cranes. The roads to other towns are missing too. So a test drive is right for roads, heights and distances, and looks plainer than the game. It has a progress of its own, and begins from nothing every time.
 

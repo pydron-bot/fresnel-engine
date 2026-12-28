@@ -31,6 +31,11 @@ const SIZES = {
   phone: [852, 393, 'touch', 59, 21],
   small: [640, 360, 'touch', 0, 0],
   home: [852, 393, 'touch', 59, 21, true],
+  // The sizes at which the way back to Studio lay on the menu: for its own screens (`drive-`).
+  'drive-se': [667, 331, 'touch', 0, 0],
+  'drive-mid': [740, 360, 'touch', 0, 0],
+  'drive-wide': [844, 390, 'touch', 0, 0],
+  'drive-desk': [1280, 720, 'keyboard', 0, 0],
   tablet: [1024, 768, 'touch', 0, 20],
   desk: [1920, 1080, 'keyboard', 0, 0],
   ultra: [3840, 1600, 'keyboard', 0, 0],
@@ -59,7 +64,7 @@ function faults(touch) {
   };
   const hit = (a, b, by = 1) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > by && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > by;
   const top = [...document.querySelectorAll('.ui-overlay, .title-screen, #parity-modal.open, #world-map, #town-map, dialog[open]')].filter(shown).at(-1);
-  const controls = [...document.querySelectorAll('button, a[href], [role=button], input, .nav-item')].filter((el) => shown(el) && !el.closest('#engine-bar, #hud') && (!top || top.contains(el)));
+  const controls = [...document.querySelectorAll('button, a[href], [role=button], input, .nav-item')].filter((el) => shown(el) && !el.closest('#engine-bar, #hud') && (!top || top.contains(el) || el.id === 'edit-town'));
   const boxes = controls.map((el) => ({ el, r: rect(el), s: seen(el) })).filter(({ s }) => s.right - s.left > 2 && s.bottom - s.top > 2);
   if (touch)
     for (const { el, r } of boxes)
@@ -124,6 +129,7 @@ try {
           if (screen === 'rotate' && size !== 'portrait') continue;
           // The narrowest there is, for Settings: the game itself is played on its side.
           if (size === 'narrow' && screen !== 'settings') continue;
+          if (size.startsWith('drive-') && !screen.startsWith('drive-')) continue;
           await page.setViewportSize({ width, height });
           await page.evaluate(([side, foot, home]) => {
             document.documentElement.toggleAttribute('data-home-screen', !!home);
