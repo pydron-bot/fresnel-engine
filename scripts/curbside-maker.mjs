@@ -289,6 +289,7 @@ try {
   await page.waitForURL('**/curbside-city/index.html?map=custom**');
   assert(!(await saves()).some(([, v]) => v.includes('job1')));
   // The call can wait, and a race started with a job open keeps its gates and gets to its finish.
+  await page.waitForFunction(() => window.__fresnel?.stats?.().frames >= 3, null, { timeout: 240000 });
   await tap('.dlg-later');
   assert.equal(await page.evaluate(() => window.curbsideDemo.getActiveJob()), null);
   await shot('turned-down');
