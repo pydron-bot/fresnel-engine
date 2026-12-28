@@ -2,6 +2,19 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-28 — Night Drive Milestone 1 COMPLETE — stopped for review (`feat/night-drive`)
+
+- **Complete package pushed to `origin/feat/night-drive` (report `docs/benchmarks/m1_night_drive.md`, proofs in `docs/benchmarks/m1_proof/` + `j128b_proof/`):**
+  - **Jobs 125–128b + `pickup`/`semi`/`motorcycle` + 18-class fleet lineup (`?fleet=1`)** all verified with **`0` console errors** on WebGPU and WebGL 2.
+  - **Merged `origin/feat/night-places` @ `3f13cad7`** (Studio's 79 westbound billboards + 16 Glimmerjack's countdown boards rendered in a Web Worker, zero edits to `ads/`), wired `signPainter` + `roadAds`, added tree sightline clear-zones in `roadsideInstancer.ts`. (`origin/feat/night-traffic` not yet pushed.)
+  - **60-second drive filmstrip (`drive_60s_filmstrip.webp`):** 12 frames × 5 s (`s = 72,400 → 74,121 m`) showing bridge parapet, Exit `247` sign, semi in lane, State Trooper, curves & lit motel billboard (`t = 50 s`).
+  - **Real Quadro P1000 timings:**
+    - **High `1920×1080` WebGPU (live `5 Hz` mirrors + `193k` sedan + merged `ads/`):** `dtMed = 22.1 ms` (`45.2 fps`, `p95 = 30.7 ms` — `5.4 ms` over `16.7 ms` target; staggered 1-mirror/frame + `~105k` sedan + batched signs identified as path to 60 fps), `194` draws, `259,062` tris, `pipeD = 5`, **`maxCommitMs = 1.30 ms`**.
+    - **Phone `390×844` WebGPU:** **`dtMed = 11.1 ms`** (`p95 = 16.4 ms`), **`157` draws** (`≤ 165`), **`143,591` tris** (`≤ 310,000`), **`maxCommitMs = 0.80 ms`** — **PASS**.
+    - **WebGL 2 High (with merged `ads/`):** `193` draws, `263,538` tris, `maxCommitMs = 1.40 ms`, `0` errors.
+  - **Honest gaps flagged:** `pickup`/`semi`/`motorcycle` are playable prototypes pending B-spline upgrades matching `HeroSedan`; chase cam briefly clips a steep right cut at `t=15s` (`s = 72,869 m`); full 343 km route, `feat/night-traffic` physics/audio, RTX 5070 & physical iPhone testing remain for Milestone 2.
+- **Status:** **Stopped at Milestone 1 review gate** per `NOTES.md`. Resuming 20-minute `NOTES.md` polling (`task-38388`).
+
 ## 2026-12-28 — Job 130 complete: merged `origin/main` (`9.0.0-rc.95`) into `feat/better-grass-3` @ **`588e8bcb`**
 
 - **Normal merge** keeping both the `rc.95` review mends (`SUN_HEIGHT = 12`, `windTime`, `treeSun = warmSun * 0.38`, `GROW` height ramp, TAA `positionPrevious` motion vectors) **and** Job 120 flora/straw/olive/dead blades/`42–108 m` far edge. Resolved 3 clean conflicts in `examples/features/grass/{main.ts,meadowField.ts,meadowFlora.ts}`; **`tests/grassPage.test.ts` passed 4/4** (`wgsl` + `glsl` motion vectors, WebGL 2 live density, catalog check).
