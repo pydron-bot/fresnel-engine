@@ -2,6 +2,21 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-28 — Job 128b complete: Hero Sedan rebuilt from headstart B-spline generator & pushed (`feat/night-drive` @ `185ab0fd`)
+
+- **Rebuilt `examples/night-drive/vehicles/heroSedan.ts` from a faithful pure-TS port of `headstart/vehicles/{geo,body,details}.py` (`vehicles/headstart/{cdt2d,geo,sedanBody,sedanDetails,envAndTex}.ts`) — 16 WebP proofs in `docs/benchmarks/j128b_proof/` + report `docs/benchmarks/j128b_sedan.md`:**
+  - **Exterior:** exact `lower_net` + `sculpt` + `green_net` bicubic B-spline patches, curve-trimmed sheet-metal panels with rolled shut lines & dark gap floors, recessed headlamps (clear lens, dark bucket, LED DRL, chrome brow, amber marker, 3 projectors), recessed taillamps (red lens, dual light-guide bars, reflectors), grille & intake blades with satin surround, brake vents, plates, diffuser, dual exhaust tips, treaded tires (`44×2` shoulder blocks), split 5-spoke alloys, lug nuts, valve stem, vented discs, calipers, wing mirrors with amber strips, pulled handles, fuel door, satin DLO trim, wipers, undertray & arched wheel-well liners. Fixed missing `wheel_R`/`brake_R` mirror copy and tucked headliner fully inside roof curve.
+  - **Glass & clearcoat paint:** tinted reflective windshield/backlite/side glass with frit borders; `MeshPhysicalNodeMaterial` clearcoat `1.0` over procedural micro-flake normal map reflecting `PMREMGenerator` studio/night environment maps. Added `?paint=midnight|silver|pearl` in soft neutral gray studio (`sedan_compare_headstart.webp` compares live WebGPU side-by-side with `headstart/pictures/sedan-front.jpg`).
+  - **Interior:** rounded dash, brushed aluminum inlay, **hairline `2.5 mm` dim ambient strip**, **removed red 12-o'clock wheel mark**, rounded airbag hub with seam ring, thumb button pods, scroll wheels, paddle shifters, stalks, stitched shift boot & rounded shifter, frameless center mirror, and **5-finger hands + thumbs + wrists + shirt cuffs + sleeves** joined on a single forearm axis.
+  - **Live mirrors (`~5 Hz` on High, pre-warmed behind load):** rear-facing `RenderTarget`s (`256×128` center, `192×128` left/right) showing real lane lines, reflections & approaching lights; sky-tint stand-in on Phone.
+  - **Road eye, chase, signs, traffic & rain wedge:** gauges clear the wheel rim on desktop and phone; soft cool cluster light illuminates hands at night; pale left wet-rain wedge eliminated (`aheadFade` + `nDotL` + `0.45` cap); subtle red tail-lamp wash (`tlx = 3.2`) + gentle hero bounce lights eliminate the black cut-out car in chase view; vivid Type XI MUTCD green/white retroreflective signs verified at Exit `242` `1/2 MILE` in high beam; dedicated two-way traffic view (`sedan_traffic_both_ways.webp`) shows State Trooper strobe bar, pickup, tanker & box truck 30–150 m ahead.
+  - **Quadro P1000 results (`0` errors across all 14 shots, WebGPU & WebGL 2):**
+    - High `1280×720` WebGPU I-44 W: `193,227` hero tris, `263,922–283,976` total tris, `190–195` draws, `pipeD = 5–7` (down from `44`), `maxCommitMs = 1.40–2.70 ms`.
+    - Phone `390×844` WebGPU: `113,030` hero tris, **`143,663` total tris** (`≤ 310k`), **`155` draws** (`≤ 165`), `maxCommitMs = 0.80 ms`.
+    - WebGL 2 High rain chase: `195` draws, `283,976` total tris, **`pipeD = 0`**, `0` errors.
+  - **Honest gaps noted in `j128b_sedan.md`:** desktop hero tris `193k` vs `60–120k` nominal target, stylized capsule fingers vs scanned hands, `pipeD = 5–7` WebGPU lazy variants, `2.70 ms` rain-chase burst commit, phone column shroud covering lower half of center gauge label.
+- **Next:** Knock out **Job 129** (`origin/wip/rev-fire` @ `e1dd1d33`, read-only) & **Job 130** (merge `origin/main` `9.0.0-rc.95` into `feat/better-grass-3`, time High & Ultra, push), then finish **Job 128** (`pickup`, `semi`, `motorcycle` built cleanly + `18`-vehicle lineup) & **Milestone 1 review gate** (`60 s` filmstrip + P1000 High `1920×1080` & Phone timings + sibling merge check).
+
 ## 2026-12-28 — Job 128 part 1 complete: Hero Sedan inside & out pushed (`feat/night-drive`)
 
 - **Unbadged 2020s midsize fastback sedan (`vehicles/heroSedan.ts` + `vehicles/heroTextures.ts`) built & pushed with 10 WebP proofs in `docs/benchmarks/j128_proof/`:**
