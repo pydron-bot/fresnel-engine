@@ -2,6 +2,21 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-28 — Job 121 complete — stopped for review (`feat/grass-testlake` @ `80e489e0`)
+
+- **Test Lake curved-blade grass implemented & verified on Quadro P1000 (`0` WebGPU + `0` WebGL 2 errors, `0` in-play pipeline compiles):**
+  - **Clean opt-in (zero town checks outside `places/`):** added `BladeGrassSpec` / `bladeGrass?: BladeGrassSpec` on `PlaceFoliage` (`examples/curbside-city/foliage/plan.ts`); enabled **only** in `examples/curbside-city/places/testlake.ts` (`lawnHeight: [0.05, 0.08]`, `meadowHeight: [0.20, 0.40]`, `lawnMargin: 10.0`, `inset: 0.45`, `shoreInset: 2.2`, `medianGrass: true`).
+  - **`?grass=old` switch** in `examples/curbside-city/foliage/index.ts` restores legacy `FoliageField` `'grass'`/`'tallGrass'` cards; when active, strips grass cards and preserves `'flowers'` density proportionally.
+  - **Reusable modules:** `bladeGrassMask.ts` (`1024×1024` SDF mask keeping blades cleanly off roads, sidewalks, junction convex hulls, bridge decks/parapets, walls/lots/floors, pads, parking, trails, sand & water; mown lawns + boulevard medians vs taller verges/meadow), `realBlade.ts` (opaque 7/3/1-tri cubic Bezier blades, ±38° curved normals, zero `alphaTest`), `bladeGrass.ts` (WebGPU 5-pass compute → 4 indirect draws + WebGL 2 4-draw CPU-tiled fallback, `colorNode` only for Ultra MRT, painted `islandGrass` palette, live Lambertian `1/PI` sky lighting + `ubCloudShade` + `seaHorizon` fog, `ReactingGround` tire/foot flattening & splay, weather wind, rain wet sheen, crisp frosty white snow).
+  - **WebGL 2 bug caught & fixed:** `?backend=webgl2` silently fell back to WebGPU; re-testing `?backend=webgl` caught `glLayers is not defined` in stats update (`this.glMeshes[i].cfg.bladesPer`). Fixed and re-verified (`48 fps`, `4` grass draws, `29,293` blades, `0` errors).
+  - **Indirect `tris=Infinity` fixed:** finite `geo.instanceCount` initialized (`l.cap` on phone, `0.45*cap` desktop) and synced via guarded async readback.
+- **Timings (paired `new` vs `?grass=old`, Quadro P1000, `nvidia pascal`):**
+  - **High `1920×1080` WebGPU (6 places):** Day Δ `+0.39` to `+3.17 ms` (mean `+1.45 ms`, `28k–166k` blades), Dusk Δ `-0.23` to `+2.96 ms` (mean `+1.40 ms`), Rain Δ `+0.50` to `+3.38 ms` (mean `+1.67 ms`) — all 18 views `<= 4.0 ms`.
+  - **Ultra `1920×1080` WebGPU:** `p1` `+2.60 ms` (`194k` blades), `p3` `+3.07 ms` (`76k`), `p6` `+0.80 ms` (`97k`) — all `<= 8.0 ms`, `0` MRT errors.
+  - **Phone `390×844` WebGPU:** **`43–78` draws** (`<= 165`), **`65,871–96,038` tris** (`<= 310,000`), **`0` in-play compiles**; `p1–p4` `-0.02` to `-0.63 ms` (faster than old); `p5`/`p6` hit `+1.58/+1.48 ms` (likely P1000 clock dip — `p6` only drew `1,180` blades).
+- **Report & proofs:** `docs/benchmarks/j121_testlake_grass.md` + 15 WebPs in `docs/benchmarks/j121_proof/` on `feat/grass-testlake` (`day` 6× SBS, `dusk` 6× SBS, `rain` 6× SBS, `tracks_tires`, `snow_pair`, `wind_compare`, `phone_p3`/`p6`, `ultra_p3`, `webgl2_high_p3`).
+- **Status:** **Stopped for review of Job 121** (`feat/better-grass-2` remains untouched). Continuing 20-minute `NOTES.md` checks.
+
 ## 2026-12-28 — Job 120 complete (`feat/better-grass-3`, `feat/better-grass-2` untouched)
 
 - **All 6 meadow polish items delivered & verified on Quadro P1000 (`0` WebGPU + `0` WebGL 2 errors):**
