@@ -1179,7 +1179,7 @@ interface InternalSpot extends HyperTreeSpot {
 
 const SEASON_CFG: Record<Season, { tint: number; autumn: number; leafPresence: number; snowBoost: number }> = {
   Spring: { tint: 0xb6cf92, autumn: 0.0, leafPresence: 0.94, snowBoost: 0.0 },
-  Summer: { tint: 0xdddcc8, autumn: 0.0, leafPresence: 1.0, snowBoost: 0.0 },
+  Summer: { tint: 0xd2ded0, autumn: 0.0, leafPresence: 1.0, snowBoost: 0.0 },
   Autumn: { tint: 0xe6cfa8, autumn: 1.0, leafPresence: 0.90, snowBoost: 0.0 },
   Winter: { tint: 0xafc0c8, autumn: 0.0, leafPresence: 0.0, snowBoost: 0.55 },
 };
@@ -1341,13 +1341,13 @@ export function buildHyperForest(
               : sg.species === 'oak'
                 ? mix(vec3(0.46, 0.24, 0.08), vec3(0.64, 0.36, 0.11), aMeta.w)
                 : vec3(0.76, 0.82, 0.72);
-          const sage = mix(lSmp.rgb, vec3(dot(lSmp.rgb, vec3(0.30, 0.59, 0.11))).mul(vec3(0.92, 0.96, 0.78)), float(0.28));
+          const sage = mix(lSmp.rgb, vec3(dot(lSmp.rgb, vec3(0.30, 0.59, 0.11))).mul(vec3(0.84, 0.96, 0.85)), float(0.28));
           // Per-instance + world-space macro grove color drift breaks uniform copy-paste!
           const wetLeaf = mix(float(1.0), float(0.72), uWetness);
           const groveDrift = sin(aMeta.y.mul(0.045)).mul(cos(aMeta.z.mul(0.041))).mul(0.5).add(0.5);
-          const instMul = mix(float(1.0), mix(float(0.84), float(1.16), aMeta.w), uVarOn);
-          const microClimate = mix(vec3(1.0), mix(vec3(0.92, 0.96, 1.04), vec3(1.08, 1.01, 0.88), groveDrift), uVarOn);
-          const summerCol = prev.rgb.mul(sage).mul(shared.uSeasonTint.rgb).mul(1.16).mul(wetLeaf).mul(instMul).mul(microClimate);
+          const instMul = mix(float(1.0), mix(float(0.84), float(1.14), aMeta.w), uVarOn);
+          const microClimate = mix(vec3(1.0), mix(vec3(0.92, 0.96, 1.04), vec3(1.06, 1.01, 0.90), groveDrift), uVarOn);
+          const summerCol = prev.rgb.mul(sage).mul(shared.uSeasonTint.rgb).mul(0.86).mul(wetLeaf).mul(instMul).mul(microClimate);
           const autumnLeaf = prev.rgb.mul(autCol).mul(luma).mul(0.94).mul(wetLeaf).mul(instMul).mul(microClimate);
           const leafCol = mix(summerCol, autumnLeaf, sg.deciduous ? uAutumn : float(0));
 
@@ -1404,7 +1404,7 @@ export function buildHyperForest(
               : sg.species === 'oak'
                 ? mix(vec3(0.18, 0.34, 0.06), vec3(0.54, 0.22, 0.04), uAutumn)
                 : vec3(0.12, 0.26, 0.06);
-          const sssAdd = clamp(glowTint.mul(uSunCol).mul(fwdScatter.add(rim.mul(fwdScatter))).mul(mask).mul(sunUp).mul(uSssStrength).mul(0.34), 0.0, 0.32);
+          const sssAdd = clamp(glowTint.mul(uSunCol).mul(fwdScatter.add(rim.mul(fwdScatter))).mul(mask).mul(sunUp).mul(uSssStrength).mul(0.24), 0.0, 0.22);
           return prev.add(sssAdd);
         })(),
       },
