@@ -34,3 +34,23 @@ describe.each(['brick', 'garage'] as const)('%s structural spans', (kind) => {
       expect(f.posts.some((p) => p.id === 'post:0:2:1')).toBe(false);
     });
 });
+
+import { fallAt, rubbleFor } from '../src/experimental/buildings/rubble';
+
+it('delays each floor and breaks it into the same pieces for the same seed', () => {
+  const f = collapseFrame(design({ kind: 'brick', floors: 4 }));
+  const top = f.members.get('bay:3:0')!,
+    low = f.members.get('bay:0:0')!;
+  expect(fallAt(low, 0.2).broken).toBe(true);
+  expect(fallAt(top, 0.2).age).toBe(0);
+  expect(fallAt(top, 1).distance).toBeGreaterThan(0);
+  expect(fallAt(top, 3).broken).toBe(true);
+  const a = rubbleFor(17, true)(top);
+  expect(a.length).toBeGreaterThan(12);
+  expect(a).toEqual(rubbleFor(17, true)(top));
+  expect(a[0].center).not.toEqual(rubbleFor(18, true)(top)[0].center);
+  for (const shard of a) {
+    expect(shard.points.length % 9).toBe(0);
+    for (let k = 1; k < shard.points.length; k += 3) expect(shard.points[k]).toBeGreaterThanOrEqual(0);
+  }
+});
