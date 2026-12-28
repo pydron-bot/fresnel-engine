@@ -2,6 +2,21 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-28 — Job 181 complete: Parked tarpaulin always comes to rest (`feat/cloth-rest` @ `f712995d`)
+
+- **Branched from `origin/main` (`01090694`)** into `feat/cloth-rest`. `STILL`, `REST`, `calm` damping, and all existing checks are **unchanged**.
+- **Root cause reproduced & isolated (`src/experimental/cloth/sim.ts`):**
+  1. Repro `k = 108` from `NOTES.md` reproduced immediately (`truck.x = 10.350`, `tarpAsleep = false`, `rms` oscillating `0.018–0.066 m/s` at ~2.5–3 Hz forever; `k = 129` slept). Ablation confirmed `stay()` (two-square bending unfold) drove the motion even with zero bodies (`rms = 0.158 m/s` without bodies; setting `stiff = 0` put it straight to sleep!).
+  2. `stay()` ran *after* `threads()` and only on odd substeps (`if (back)`), creating an on/off parametric pump across the stretched 90° box corners.
+  3. On a tautly pinned corner stress case (`k = 133`, `pt 84` pinned at `reach = 0.310328` to hook `85` while `pt 60` sat `0.606 m` away vs `rest = 1.238 m`), full per-pass `stay()` (`2 * fold` total per step at `passes = 4`) also kicked `pt 84` by `+5.7 mm` in one `4.17 ms` substep (over `20 G` on `stiff = 0.05`) against `threads()` (`-4.9 mm`) and `reach()`, ejecting it at `0.20 m/s` past the `0.10 m/s` `calm` damping cutoff.
+- **Minimal fix (`sim.ts`, 8 lines moved + `/ passes`):** Move `stay()` *before* `threads()`, run it on *every* substep, and scale its weight by `fold / passes` so bending never alternates on/off against stretched corners or grows stronger with more passes.
+- **Verified:**
+  - Exact 300-start `Waving(false)` incremental sweep (`k = 0..299`, `fold * 0.5` intermediate check): **`0 / 300` awake**.
+  - Added two regression tests in `tests/cloth.test.ts`: (1) exact `k = 108` and `k = 129` `Waving(false)` sequences (`1.87 s`), and (2) 300 varied parked-tarpaulin starts with `CARGO` + `CAB` boxes (`11.51 s`, **`0 / 300` awake**).
+  - `tsc --noEmit` `0` errors; `vitest run tests/cloth.test.ts` **`34 / 34` pass** (`23.26 s` total).
+- **Note:** Only `src/experimental/cloth/sim.ts` and `tests/cloth.test.ts` changed. Note `origin/wip/tether-notes` (`2026-12-28 18:00 UTC`) queue (`176`–`181`) is now **100% complete and pushed**.
+- **Next:** Polling `origin/wip/tether-notes:NOTES.md` every 20 min via active cron (stop after 8 hours without new notes).
+
 ## 2026-12-28 — Job 180 complete: Single-skin SDF quadrupeds, 3 dogs, horse/cow/cat, coat & roadside deer trial (`feat/animals` @ `cdba04d8`)
 
 **All 5 jobs in the `2026-12-28 17:00 UTC` queue (`176`–`180`) are now COMPLETE and pushed.**
