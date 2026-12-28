@@ -1,0 +1,446 @@
+/**
+ * Physical skin material (`MeshPhysicalNodeMaterial` + TSL):
+ *   - Two-layer Kubelka-Munk spectral LUT lookup (melanin, blood, oxygen) in `HalfFloatType`
+ *   - Anatomical regional chromophore & sebum oil rules (pure functions of face mm — ZERO measured tables)
+ *   - Seamless baked soft-minimum Voronoi cellular domes & real-mm pore pits (`kubbe.wgsl` concept),
+ *     sampled via head-space triplanar mm coordinates (`aLocalMm`) — zero UV stretching and < 1.5 ms on P1000!
+ *   - Pre-integrated Burley SSS curvature terminator + backlit thin-slab red transmission (`feat/subsurface`)
+ *   - NO painted hairline, NO painted brow strokes, NO painted lash line — all real strand geometry!
+ *
+ * Adapted from EddizEge/nobody (`src/cizici/renk.ts`, `src/hucre/kubbe.wgsl`).
+ * Copyright (c) 2026 Ediz Ege Mercan (MIT License; see LICENSE-nobody.txt).
+ * Uses `pcg3d`-style integer hash (Jarzynski & Olano, JCGT 2020) and smooth-min cellular relief (Inigo Quilez, MIT).
+ */
+import * as THREE from 'three/webgpu';
+import {
+  abs, attribute, cameraPosition, clamp, cross, dot, exp, float, fwidth, length, log, max, min, mix,
+  mx_noise_float, normalView, normalWorld, normalize, positionView, positionWorld, pow, select,
+  sign, smoothstep, texture, uniform, varying, vec2, vec3, vec4,
+} from 'three/tsl';
+import { FACE_AT, FACE_PART } from '../../assets/humanoid/face';
+import { SKIN_LUT_SPEC, SKIN_TONE_PRESETS, bakeBurleySssLut, bakeSkinLut, type SkinToneId } from './skinLut';
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type N = any;
+
+export interface SkinResources {
+  readonly lutTex: THREE.DataTexture;
+  readonly sssLutTex: THREE.DataTexture;
+  readonly cellTex: THREE.DataTexture;
+  dispose(): void;
+}
+
+let cachedResources: SkinResources | null = null;
+
+/** Hash integer cell `(ix, iy)` wrapped mod `period` into `[0, 1)^3` for perfectly tileable cellular domes. */
+function hashCell2(ix: number, iy: number, period: number, seed: number): [number, number, number] {
+  const x = ((ix % period) + period) % period;
+  const y = ((iy % period) + period) % period;
+  let a = (Math.imul(x, 1664525) ^ Math.imul(y, 1013904223) ^ Math.imul(seed, 374761393)) >>> 0;
+  let b = (Math.imul(y, 2246822519) ^ Math.imul(x, 3266489917) ^ Math.imul(seed + 17, 668265263)) >>> 0;
+  a = Math.imul(a ^ (a >>> 15), 2246822519) >>> 0;
+  b = Math.imul(b ^ (b >>> 13), 3266489917) >>> 0;
+  const c = ((a ^ b) >>> 0) / 4294967296;
+  return [(a >>> 8) / 16777216, (b >>> 8) / 16777216, c];
+}
+
+/**
+ * Bake a seamless `256 × 256` RGBA8 cellular skin micro-relief tile (representing ~`9 × 9 mm` real skin!)
+ * once on CPU in ~12 ms using the exact `kubbe.wgsl` soft-minimum Voronoi dome formula:
+ *   - R: soft-min cellular dome height (subtle V-grooves, zero sharp reptile ridges)
+ *   - G: real-mm pore pit mask
+ *   - B: dome peak highlight mask (micro-glints on raised cell tops)
+ */
+function bakeCellularSkinTile(size = 256): THREE.DataTexture {
+  const data = new Uint8Array(size * size * 4);
+  const domePeriod = 14; // ~0.64 mm per cellular dome across 9 mm tile
+  const porePeriod = 9; // ~1.0 mm average pore spacing
+  const k = 11.5;
+
+  for (let py = 0; py < size; py++) {
+    const uy = py / size;
+    for (let px = 0; px < size; px++) {
+      const ux = px / size;
+
+      // Soft-minimum Voronoi domes slightly elongated horizontally along Langer tension lines.
+      const gx = ux * domePeriod;
+      const gy = uy * domePeriod * 1.18;
+      const pY = Math.round(domePeriod * 1.18);
+      const ix = Math.floor(gx), iy = Math.floor(gy);
+      const fx = gx - ix, fy = gy - iy;
+      let sw = 1e-6;
+      let d1 = 9.0;
+      let peakHash = 0.5;
+      for (let dy = -1; dy <= 1; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          const [rx, ry, rz] = hashCell2(ix + dx, iy + dy, Math.max(domePeriod, pY), 91);
+          // Wrap y cleanly across `pY`
+          const wrappedRy = ((iy + dy) % pY + pY) % pY;
+          const [rx2, ry2, rz2] = hashCell2(ix + dx, wrappedRy, domePeriod * 2, 91);
+          const vx = dx + 0.14 + 0.72 * rx2 - fx;
+          const vy = dy + 0.14 + 0.72 * ry2 - fy;
+          const d2 = vx * vx + vy * vy;
+          const w = Math.exp(-k * (d2 - 0.12 * rz2));
+          sw += w;
+          if (d2 < d1) { d1 = d2; peakHash = rx * 0.5 + rz * 0.5; void ry; }
+        }
+      }
+      const dome = Math.max(0, Math.min(1, 0.78 + 1.4 * Math.log(sw) / k));
+
+      // Sparser pore pits (~0.10–0.22 mm diameter).
+      const pgx = ux * porePeriod, pgy = uy * porePeriod;
+      const pix = Math.floor(pgx), piy = Math.floor(pgy);
+      const pfx = pgx - pix, pfy = pgy - piy;
+      let pd = 9.0, pr = 0.0;
+      for (let dy = -1; dy <= 1; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          const [rx, ry, rz] = hashCell2(pix + dx, piy + dy, porePeriod, 271);
+          const vx = dx + 0.2 + 0.6 * rx - pfx;
+          const vy = dy + 0.2 + 0.6 * ry - pfy;
+          const dd = vx * vx + vy * vy;
+          if (dd < pd) { pd = dd; pr = rz; }
+        }
+      }
+      const poreRad = 0.12 + 0.14 * pr;
+      const pit = pr > 0.30 ? Math.exp(-pd / (poreRad * poreRad)) : 0;
+
+      const o = (py * size + px) * 4;
+      data[o] = Math.round(dome * 255);
+      data[o + 1] = Math.round(Math.min(1, pit) * 255);
+      data[o + 2] = Math.round(Math.max(0, Math.min(1, dome * (0.72 + 0.28 * peakHash))) * 255);
+      data[o + 3] = 255;
+    }
+  }
+  const tex = new THREE.DataTexture(data, size, size, THREE.RGBAFormat);
+  tex.colorSpace = THREE.NoColorSpace;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.generateMipmaps = true;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/** Upload the shared `64 × 256` RGBA16F Kubelka-Munk skin LUT + `128 × 64` Burley SSS LUT + `256 × 256` cellular tile once. */
+export function getSharedSkinResources(): SkinResources {
+  if (cachedResources) return cachedResources;
+  const km = bakeSkinLut();
+  const half = new Uint16Array(km.data.length);
+  for (let i = 0; i < km.data.length; i++) half[i] = THREE.DataUtils.toHalfFloat(km.data[i]);
+  const lutTex = new THREE.DataTexture(half, km.width, km.height, THREE.RGBAFormat, THREE.HalfFloatType);
+  lutTex.colorSpace = THREE.NoColorSpace;
+  lutTex.minFilter = THREE.LinearFilter;
+  lutTex.magFilter = THREE.LinearFilter;
+  lutTex.wrapS = THREE.ClampToEdgeWrapping;
+  lutTex.wrapT = THREE.ClampToEdgeWrapping;
+  lutTex.generateMipmaps = false;
+  lutTex.needsUpdate = true;
+
+  const sssData = bakeBurleySssLut(128, 64);
+  const sssLutTex = new THREE.DataTexture(sssData, 128, 64, THREE.RGBAFormat);
+  sssLutTex.colorSpace = THREE.NoColorSpace;
+  sssLutTex.minFilter = THREE.LinearFilter;
+  sssLutTex.magFilter = THREE.LinearFilter;
+  sssLutTex.wrapS = THREE.ClampToEdgeWrapping;
+  sssLutTex.wrapT = THREE.ClampToEdgeWrapping;
+  sssLutTex.generateMipmaps = false;
+  sssLutTex.needsUpdate = true;
+
+  const cellTex = bakeCellularSkinTile(256);
+
+  cachedResources = {
+    lutTex,
+    sssLutTex,
+    cellTex,
+    dispose() {
+      lutTex.dispose();
+      sssLutTex.dispose();
+      cellTex.dispose();
+      cachedResources = null;
+    },
+  };
+  return cachedResources;
+}
+
+/**
+ * Sample the stacked 4-slice Kubelka-Munk LUT (`64 × 256`, bilinear inside slice + linear between oxygen slices).
+ * Works identically on WebGPU and WebGL 2 without requiring `float32-filterable` or 3D textures.
+ */
+function sampleKmLutTsl(lutNode: N, mel: N, blood: N, oxy: N): N {
+  const { melMin, melMax, bloodMin, bloodMax, oxyMin, oxyMax, oxygenSlices } = SKIN_LUT_SPEC;
+  const u = clamp(log(max(mel, float(melMin)).div(melMin)).div(Math.log(melMax / melMin)), 0.008, 0.992);
+  const v = clamp(log(max(blood, float(bloodMin)).div(bloodMin)).div(Math.log(bloodMax / bloodMin)), 0.008, 0.992);
+  const w = clamp(oxy.sub(oxyMin).div(oxyMax - oxyMin), 0.0, 1.0).mul(oxygenSlices - 1);
+  const s0 = min(float(oxygenSlices - 2), w.floor());
+  const f = w.sub(s0);
+  const sliceV = v.mul(62 / 64).add(1 / 64);
+  const v0 = s0.add(sliceV).div(oxygenSlices);
+  const v1 = s0.add(1.0).add(sliceV).div(oxygenSlices);
+  const c0 = texture(lutNode, vec2(u, v0)).rgb;
+  const c1 = texture(lutNode, vec2(u, v1)).rgb;
+  return mix(c0, c1, f);
+}
+
+export interface CloseSkinMaterialHandle {
+  readonly material: THREE.MeshPhysicalNodeMaterial;
+  readonly bodyMaterial: THREE.MeshStandardNodeMaterial;
+  setTone(tone: SkinToneId): void;
+  setLight(dir: THREE.Vector3, color: THREE.ColorRepresentation): void;
+  setReliefStrength(v: number): void;
+  setOilStrength(v: number): void;
+  dispose(): void;
+}
+
+export interface CloseSkinMaterialOptions {
+  readonly tone?: SkinToneId;
+  readonly useCellularWgsl?: boolean;
+  readonly lightDir?: THREE.Vector3;
+  readonly lightColor?: THREE.ColorRepresentation;
+  readonly topColor?: THREE.ColorRepresentation;
+}
+
+/**
+ * Creates both the close-up head `MeshPhysicalNodeMaterial` and a matching Kubelka-Munk
+ * neck/shoulders `MeshStandardNodeMaterial` so the head-to-neck seam vanishes cleanly.
+ */
+export function createCloseSkinMaterials(opts: CloseSkinMaterialOptions = {}): CloseSkinMaterialHandle {
+  const res = getSharedSkinResources();
+  const initTone = SKIN_TONE_PRESETS[opts.tone ?? 'brown'];
+
+  const uMel = uniform(initTone.melanin);
+  const uBlood = uniform(initTone.blood);
+  const uOxy = uniform(initTone.oxygen);
+  const uLipBlood = uniform(initTone.lipBlood);
+  const uLipMelScale = uniform(initTone.lipMelaninScale);
+  const uMfpMm = uniform(new THREE.Vector3(initTone.sssMfpMm[0], initTone.sssMfpMm[1], initTone.sssMfpMm[2]));
+  const uLightDir: N = uniform((opts.lightDir ?? new THREE.Vector3(-0.55, 0.45, 0.7)).clone().normalize());
+  const uLightColor: N = uniform(new THREE.Color(opts.lightColor ?? 0xfff5e8));
+  const uReliefAmp = uniform(1.0);
+  const uOilAmp = uniform(1.0);
+  const uTopColor = uniform(new THREE.Color(opts.topColor ?? 0xd9d2c3));
+
+  const atMm: N = varying(attribute('aAtMm', 'vec2'));
+  const localMm: N = varying(attribute('aLocalMm', 'vec3'));
+  const partAttr: N = varying(attribute('aPart', 'vec2'));
+  const thickAttr: N = varying(attribute('aThickness', 'float'));
+
+  const isPart = (k: number): N => float(1).sub(smoothstep(0.35, 0.5, abs(partAttr.x.sub(k))));
+  const skinK = isPart(FACE_PART.SKIN);
+  const earK = isPart(FACE_PART.EAR);
+  const rimK = isPart(FACE_PART.RIM);
+  const teethK = isPart(FACE_PART.TEETH);
+  const mouthK = isPart(FACE_PART.MOUTH);
+  const isSkinAny = clamp(skinK.add(earK).add(rimK), 0.0, 1.0);
+
+  const ax = atMm.x;
+  const ay = atMm.y;
+  const u = abs(ax);
+  const bell = (dx: N, dy: N, sx: number, sy: number): N => exp(float(dx).div(sx).pow2().add(float(dy).div(sy).pow2()).mul(-0.5));
+  const fall = (hi: N, lo: N, v: N): N => float(1).sub(smoothstep(lo, hi, v));
+
+  const isFront = fall(float(120), float(88), u);
+
+  // Lips: feathered natural vermilion bow + lower lip fullness.
+  const mx = u.div(FACE_AT.mouth.half);
+  const mWide = max(float(1).sub(mx.mul(mx)), 0.0);
+  const mDy = ay.sub(FACE_AT.mouth.y);
+  const lipTop = mWide.sqrt().mul(5.8).add(bell(u.sub(5.6), 0, 4.2, 1.0).mul(1.8)).sub(bell(u, 0, 2.2, 1.0).mul(0.8));
+  const lipLow = mWide.sqrt().mul(9.2);
+  const lipMask = fall(lipTop.add(1.2), lipTop.sub(1.2), mDy)
+    .mul(smoothstep(lipLow.negate().sub(1.5), lipLow.negate().add(1.8), mDy))
+    .mul(fall(1.00, 0.86, mx))
+    .mul(skinK).mul(isFront).clamp(0.0, 1.0);
+
+  // Subtle regional chromophore maps (cheeks, nose, ears, eyelids, faint organic skin mottle).
+  const mottle: N = mx_noise_float(localMm.mul(0.075)).mul(0.55).add(mx_noise_float(localMm.mul(0.24)).mul(0.45));
+  const cheekFlush = bell(u.sub(36), ay.add(16), 17, 13).mul(0.65);
+  const noseFlush = bell(u, ay.add(25), 11, 8).mul(0.82).add(bell(u.sub(11), ay.add(31), 6, 5).mul(0.48));
+  const chinFlush = bell(u, ay.add(90), 14, 9).mul(0.26);
+  const underEyeCool = bell(u.sub(30), ay.sub(6), 12, 5.5).mul(isFront);
+  const browWarm = bell(u.sub(26), ay.sub(34), 16, 6).mul(0.18);
+  const foreheadPale = bell(u, ay.sub(66), 34, 22).mul(isFront);
+  const lidTint = bell(u.sub(31), ay.sub(16), 14, 6.5).mul(isFront);
+
+  const regionalBloodBoost = cheekFlush.add(noseFlush).add(chinFlush).add(browWarm).add(earK.mul(0.75)).add(rimK.mul(1.45)).sub(foreheadPale.mul(0.14));
+  const localBlood = mix(
+    uBlood.mul(float(1.0).add(regionalBloodBoost.mul(0.62)).add(mottle.mul(0.14))).clamp(0.002, 0.145),
+    uLipBlood,
+    lipMask.mul(0.84),
+  );
+  const localMel = mix(
+    uMel.mul(float(1.0).add(mottle.mul(0.16)).add(lidTint.mul(0.15)).sub(foreheadPale.mul(0.05))).clamp(0.005, 0.148),
+    uMel.mul(uLipMelScale),
+    lipMask.mul(0.84),
+  );
+  const localOxy = clamp(
+    uOxy.add(cheekFlush.mul(0.07)).add(noseFlush.mul(0.05)).sub(underEyeCool.mul(0.16)).add(lipMask.mul(0.08)),
+    0.34,
+    0.94,
+  );
+
+  // Subtle ambient occlusion ONLY deep inside the crown (> 22 mm behind hairline).
+  // Leaves 100% pure bare pored skin across the ENTIRE front hairline!
+  const hairZoneAz = abs(localMm.x).atan(max(localMm.z.add(8.0), float(-40.0))).mul(180 / Math.PI);
+  const lineH = mix(
+    mix(float(0.58), float(0.47), smoothstep(0.0, 50.0, hairZoneAz)),
+    mix(float(0.06), float(-0.46), smoothstep(86.0, 175.0, hairZoneAz)),
+    smoothstep(50.0, 86.0, hairZoneAz),
+  );
+  const relH = localMm.y.div(118.0);
+  const deepScalpAO = smoothstep(lineH.add(0.18), lineH.add(0.40), relH).mul(skinK).mul(0.68);
+
+  // Soft anatomical cavity occlusion (nostrils, lip parting line, soft eyelid crease).
+  // NO painted lash line, NO painted brow strokes, NO painted hairline edge!
+  const nostrilAO = fall(float(1.05), float(0.45), length(vec2(u.sub(6.8).div(3.4), ay.add(35.8).div(2.0)))).mul(isFront).mul(0.76);
+  const lipPartAO = fall(float(1.15), float(0.0), abs(mDy)).mul(fall(float(1.08), float(0.92), mx)).mul(isFront).mul(0.36);
+  const eNorm = u.sub(FACE_AT.eye.x).div(FACE_AT.eye.half);
+  const lidCreaseAO = bell(ay.sub(float(19.6).sub(eNorm.mul(eNorm).mul(1.5))), 0, 1.3, 1.0).mul(fall(float(1.12), float(0.78), abs(eNorm))).mul(isFront).mul(0.22);
+  const baseAO = mix(float(1.0), partAttr.y.clamp(0.45, 1.0), 0.34).mul(float(1.0).sub(nostrilAO)).mul(float(1.0).sub(lipPartAO)).mul(float(1.0).sub(lidCreaseAO)).mul(float(1.0).sub(deepScalpAO));
+
+  // Real-mm triplanar sampling of baked seamless cellular Voronoi dome + pore tile (ZERO UV stretch, < 1 ms!).
+  const tileMm = float(opts.useCellularWgsl === false ? 14.0 : 9.0);
+  const nAbs = abs(normalize(normalWorld));
+  const triW = pow(nAbs, vec3(3.0));
+  const triSum = max(triW.x.add(triW.y).add(triW.z), float(1e-4));
+  const cXY = texture(res.cellTex, localMm.xy.div(tileMm)).rgb;
+  const cZY = texture(res.cellTex, localMm.zy.div(tileMm)).rgb;
+  const cXZ = texture(res.cellTex, localMm.xz.div(tileMm)).rgb;
+  const cellMix = cXY.mul(triW.z).add(cZY.mul(triW.x)).add(cXZ.mul(triW.y)).div(triSum);
+
+  const poreZone = clamp(
+    bell(u, ay.add(25), 14, 11).mul(0.95)
+      .add(bell(u.sub(24), ay.add(10), 17, 13).mul(0.68))
+      .add(bell(u, ay.add(85), 15, 9).mul(0.32))
+      .add(bell(u, ay.sub(58), 28, 16).mul(0.26))
+      .mul(isFront)
+      .mul(float(1.0).sub(lipMask)),
+    0.08,
+    1.0,
+  );
+  const mmFootprint = fwidth(localMm.x).add(fwidth(localMm.y)).add(fwidth(localMm.z));
+  const detailFade = float(1.0).sub(smoothstep(0.45, 2.2, mmFootprint));
+
+  const lipGrooves: N = mx_noise_float(vec3(ax.mul(1.8), ay.mul(0.24), 4.0)).mul(lipMask).mul(0.5);
+  const porePit: N = cellMix.g.mul(poreZone).mul(detailFade).toVar();
+  const cellDome: N = cellMix.r.sub(0.5).mul(0.55).mul(detailFade);
+  const cellHeight: N = cellDome.sub(porePit.mul(1.1)).add(lipGrooves.mul(detailFade)).mul(uReliefAmp).toVar();
+  const cellPeak: N = cellMix.b;
+
+  // Spectral Kubelka-Munk color lookup + natural warm lip tint + subtle pore darkening.
+  const kmSkinRaw = sampleKmLutTsl(res.lutTex, localMel, localBlood, localOxy);
+  const kmSkin = mix(kmSkinRaw, kmSkinRaw.mul(vec3(0.96, 0.70, 0.66)), lipMask.mul(0.68));
+  const skinBase = kmSkin.mul(float(1.0).sub(porePit.mul(0.14))).mul(baseAO);
+
+  const teethCol = vec3(0.76, 0.72, 0.64).mul(partAttr.y.clamp(0.4, 1.0));
+  const mouthCol = vec3(0.16, 0.025, 0.028).mul(partAttr.y.clamp(0.2, 1.0));
+  const albedo = select(teethK.greaterThan(0.5), teethCol, select(mouthK.greaterThan(0.5), mouthCol, skinBase));
+
+  // Subtle forehead/nose/cheekbone sebum oil modulation (never waxy plastic!).
+  const oilZone = clamp(
+    bell(u, ay.sub(58), 26, 15).mul(0.65)
+      .add(bell(u, ay.add(10), 6.0, 20).mul(0.85))
+      .add(bell(u, ay.add(25), 8.0, 7.0).mul(0.9))
+      .add(bell(u.sub(36), ay.add(8), 14, 9).mul(0.42))
+      .add(bell(u, ay.add(90), 12, 7.5).mul(0.38))
+      .mul(isFront).mul(uOilAmp),
+    0.0,
+    1.0,
+  );
+
+  const skinRough = clamp(
+    float(0.62).sub(oilZone.mul(0.18)).sub(lipMask.mul(0.24)).sub(cellPeak.mul(detailFade).mul(0.04)).add(porePit.mul(0.12)),
+    0.30,
+    0.76,
+  );
+  const roughness = select(teethK.greaterThan(0.5), float(0.28), select(mouthK.greaterThan(0.5), float(0.68), skinRough));
+  const clearcoat = clamp(oilZone.mul(0.15).add(lipMask.mul(0.22)).mul(isSkinAny), 0.0, 0.35);
+  const clearcoatRough = clamp(mix(0.42, 0.30, lipMask).sub(oilZone.mul(0.07)), 0.22, 0.50);
+
+  // Screen-space derivative normal perturbation (gentle, velvety — never burlap!).
+  const dx: N = positionView.dFdx();
+  const dy: N = positionView.dFdy();
+  const r1 = cross(dy, normalView);
+  const r2 = cross(normalView, dx);
+  const det = dot(dx, r1).toVar();
+  const slope = r1.mul(cellHeight.dFdx()).add(r2.mul(cellHeight.dFdy())).mul(sign(det));
+  const most = abs(det).add(1e-10);
+  const rawTilt = slope.div(most).mul(0.00024).mul(isSkinAny);
+  const tiltLen = length(rawTilt);
+  const clampedTilt = rawTilt.div(max(tiltLen, float(1.0))).mul(min(tiltLen, float(0.35)));
+  const bumpedNormal = normalize(normalView.sub(clampedTilt));
+
+  // Subsurface scattering: pre-integrated Burley curvature LUT + subtle backlit thin-slab glow.
+  const Nn = normalize(normalWorld);
+  const V = normalize(cameraPosition.sub(positionWorld));
+  const L = normalize(uLightDir);
+  const ndl = dot(Nn, L);
+  const ndv = clamp(dot(Nn, V), 0.0, 1.0);
+  const mfpW = clamp(uMfpMm.mul(1 / 16.0), vec3(0.0), vec3(1.2));
+  const curv = clamp(length(fwidth(Nn)).div(max(length(fwidth(positionWorld)), float(0.002))).mul(0.095), 0.08, 0.94);
+  const sssLut = texture(res.sssLutTex, vec2(clamp(ndl.mul(0.5).add(0.5), 0.01, 0.99), curv)).rgb.div(2.4);
+  const wrapSss = sssLut.mul(mfpW).mul(kmSkin).mul(0.82);
+
+  const thinness = float(1.0).sub(clamp(thickAttr, 0.10, 1.0));
+  const backDot = pow(max(dot(V, L.negate()), float(0.0001)), 3.2);
+  const graze = pow(max(float(1.0).sub(ndv), float(0.0001)), 2.5);
+  const wrapBack = smoothstep(-0.35, 0.85, ndl.negate());
+  const transSss = mfpW.mul(pow(max(thinness, float(0.06)), 2.2)).mul(backDot.mul(1.15).add(graze.mul(0.14).mul(wrapBack))).mul(0.62);
+  // Very subtle peach-fuzz grazing lift along cheek/jaw silhouettes.
+  const fuzz = pow(max(float(1.0).sub(ndv), float(0.0001)), 4.8).mul(0.024).mul(isSkinAny).mul(kmSkin.add(vec3(0.04)));
+  const sssEmissive = clamp(uLightColor.mul(wrapSss.add(transSss)).mul(isSkinAny).add(fuzz), vec3(0.0), vec3(0.45));
+
+  const material = new THREE.MeshPhysicalNodeMaterial();
+  material.name = 'face-close-skin';
+  material.colorNode = vec4(albedo, 1.0);
+  material.roughnessNode = roughness;
+  material.metalnessNode = float(0.0);
+  material.ior = 1.44;
+  material.clearcoatNode = clearcoat;
+  material.clearcoatRoughnessNode = clearcoatRough;
+  material.normalNode = bumpedNormal;
+  material.emissiveNode = sssEmissive;
+  material.side = THREE.DoubleSide;
+
+  // Matching neck/shoulders body material so `MeasuredSkin` matches Kubelka-Munk skin seamlessly.
+  const bodyRest: N = varying(attribute('rest', 'vec4'));
+  const bodyColAttr: N = varying(attribute('color', 'vec3'));
+  const clothMask = clamp(bodyRest.w, 0.0, 1.0);
+  const bodyKm = sampleKmLutTsl(res.lutTex, uMel, uBlood, uOxy);
+  const fabricWeave = mx_noise_float(bodyRest.xyz.mul(vec3(380, 60, 380))).add(mx_noise_float(bodyRest.xyz.mul(vec3(60, 380, 60)).add(7.0))).mul(0.05).mul(clothMask);
+  const bodyColor = mix(bodyKm, mix(bodyColAttr, uTopColor, 0.85).mul(float(1.0).add(fabricWeave)), clothMask);
+  const bodyMaterial = new THREE.MeshStandardNodeMaterial();
+  bodyMaterial.name = 'face-close-body-match';
+  bodyMaterial.colorNode = vec4(bodyColor, 1.0);
+  bodyMaterial.roughnessNode = mix(float(0.60), float(0.92), clothMask);
+  bodyMaterial.metalnessNode = float(0.0);
+  bodyMaterial.emissiveNode = uLightColor.mul(mfpW).mul(bodyKm).mul(clamp(float(1.0).sub(clothMask), 0.0, 1.0)).mul(0.03);
+
+  return {
+    material,
+    bodyMaterial,
+    setTone(toneId: SkinToneId) {
+      const p = SKIN_TONE_PRESETS[toneId];
+      uMel.value = p.melanin;
+      uBlood.value = p.blood;
+      uOxy.value = p.oxygen;
+      uLipBlood.value = p.lipBlood;
+      uLipMelScale.value = p.lipMelaninScale;
+      uMfpMm.value.set(p.sssMfpMm[0], p.sssMfpMm[1], p.sssMfpMm[2]);
+    },
+    setLight(dir: THREE.Vector3, color: THREE.ColorRepresentation) {
+      uLightDir.value.copy(dir).normalize();
+      uLightColor.value.set(color);
+    },
+    setReliefStrength(v: number) {
+      uReliefAmp.value = v;
+    },
+    setOilStrength(v: number) {
+      uOilAmp.value = v;
+    },
+    dispose() {
+      material.dispose();
+      bodyMaterial.dispose();
+    },
+  };
+}

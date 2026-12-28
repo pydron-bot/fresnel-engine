@@ -1,0 +1,47 @@
+MIT License — adapted algorithms & published optical constants for src/experimental/faceClose/
+
+Portions of the skin color model, cellular micro-relief concept, analytical eye refraction model,
+and dual-lobe hair fiber shading concept are adapted from EddizEge/nobody (https://github.com/EddizEge/nobody):
+
+Copyright (c) 2026 Ediz Ege Mercan
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+---
+
+Additional published data and algorithmic references used (no measured face tables,
+portraits, LTC tables, or prebuilt artifacts from EddizEge/nobody are included):
+
+1. Hemoglobin extinction spectra (HbO2 / Hb, cm^-1/M, 400-700 nm):
+   Scott Prahl, Oregon Medical Laser Center — https://omlc.org/spectra/hemoglobin/
+2. Melanin absorption, baseline skin absorption, and dermal scattering:
+   Steven L. Jacques, Oregon Medical Laser Center — https://omlc.org/news/jan98/skinoptics.html
+3. Standard illuminant D65 and CIE 1931 2-degree color matching functions.
+4. pcg3d integer hash function:
+   Mark Jarzynski and Marc Olano, "Hash Functions for GPU Rendering",
+   Journal of Computer Graphics Techniques (JCGT), Vol. 9, No. 3, 2020.
+5. Smooth-minimum cellular Voronoi & procedural noise idioms:
+   Inigo Quilez (MIT License, https://iquilezles.org/articles/smoothvoronoi/).
+6. Practical hair fiber shading (dual-lobe longitudinal M / azimuthal N concept):
+   Matt Jen-Yuan Chiang, Benedikt Bitterli, Chuck Tappan, Brent Burley,
+   "A Practical and Controllable Hair and Fur Model for Production Path Tracing",
+   Computer Graphics Forum (EGSR), 2016.
+7. Normalized diffusion subsurface profile (Burley pre-integrated curvature LUT):
+   Per H. Christensen and Brent Burley, "Approximate Reflectance Profiles for
+   Efficient Subsurface Scattering", Pixar Technical Memo 15-04, 2015.
