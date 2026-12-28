@@ -1101,6 +1101,33 @@ meadow.update(pipeline.renderer, camera, time, sky.sunDir, sunColor, skyColor, c
     docs: [{ label: 'How it is made, and what was measured', href: GH + 'docs/benchmarks/j118_closed_meadow.md' }],
     keywords: ['grass', 'meadow', 'blades', 'wind', 'tracks', 'evening', 'flowers', 'seed heads', 'compute', 'indirect'],
   },
+  {
+    slug: 'materials',
+    title: 'Materials shelf',
+    summary: 'Forty-four procedural PBR materials across eight families — metal, stone, wood, fabric, plastic, glass, paint and living tissue — in true meters with one shared shader per family.',
+    area: 'Lighting',
+    layer: 'experimental',
+    icon: '🧱',
+    tint: 'linear-gradient(135deg,#4f3b2b,#2c545c)',
+    about: [
+      'Every material comes from a compact, Three.js-free recipe (<code>MATERIAL_RECIPES</code>) in <code>src/experimental/materialsShelf/</code>. Patterns sample world space at their true repeat size in meters (<code>tileMeters</code>) so a brick wall or ceramic tile matches reality on any object.',
+      'All recipes in a family share one TSL shader graph (at most eight programs total across all forty-four materials). Distance-faded micro-bump normals and Kaplanyan curvature specular anti-aliasing eliminate shimmer when the camera moves.',
+      'Every material exposes live <b>Wear</b>, <b>Dust</b>, <b>Wetness</b> and <b>Frost</b> layer uniforms, plus a per-channel <code>sssMm</code> subsurface mean-free-path setting in millimeters.',
+    ],
+    cost: [
+      ['Shaders', 'at most 8 family programs for all 44 materials'],
+      ['Textures', '0 downloaded maps (pure procedural world-space TSL)'],
+      ['Layers', 'live uniform updates (wear, dust, wetness, frost); zero recompiles'],
+      ['Backends', 'WebGPU and WebGL 2'],
+    ],
+    snippet: `import { createShelfMaterial, HERO_TWELVE_IDS } from 'fresnel-engine/experimental';
+
+const brick = createShelfMaterial('brick', { wetness: 0.25, dust: 0.1 });
+wall.material = brick.material;
+// Live layer change — zero shader recompile:
+brick.setLayers({ frost: 0.6 });`,
+    keywords: ['materials', 'pbr', 'metal', 'stone', 'wood', 'fabric', 'velvet', 'glass', 'paint', 'sss', 'wear', 'dust', 'wetness', 'frost', 'procedural'],
+  },
 ];
 
 export function featureBySlug(slug: string): FeatureInfo {
