@@ -2,6 +2,25 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-28 — Job 158 complete (first step): a camera with a hand behind it (`feat/film-camera`) — **all 6 "Six more for the eye" jobs delivered!**
+
+- **Built `src/experimental/filmCamera/` (`origin/wip/release-97` @ `8efc1760`):**
+  - `types.ts`, `rigs.ts` (pure TS, zero Three.js/DOM):
+    - **4 Film Stocks (`FILM_STOCKS`):** `plain` (6500 K neutral Rec.709), `kodak_500t` (5200 K tungsten teal/amber cinema stock, `2.39:1` letterbox, grain, vignette), `bleach_bypass` (high-contrast silver-retention thriller), and `news_eng` (7600 K crisp broadcast camera).
+    - **5 Physical Camera Rigs (`sampleCameraRig`):** `locked`, `crane` (rising boom arc), `drone` (banking FPV sweep), `shoulder` (dual-frequency handheld breathing + micro-bob), and `helicopter` (high orbiting `22°` telephoto with subtle rotor jitter).
+    - **Asymmetric Eye Adaptation (`adaptExposure`)** (clamps fast into glare, opens slowly inside dark tunnel), **smooth Rack Focus + Lens Breathing (`updateRackFocus`)**, and **moment-driven Director Cuts (`pickChaseDirectorShot`)**.
+- **Built feature page `examples/features/film-camera/` — directly reuses `kelvinWhiteBalanceGain` & `applyColourSpaceAndWb` from `src/webgpu/post/cameraOptics.ts` (zero duplication!):**
+  - Continuous golden-dusk highway chase with 4 real Job 151 curved spline vehicles (`coupe`, flashing `police`, `sedan`, `suv`) weaving into a shadowed concrete tunnel and skyline.
+  - One-press switch between **`Plain`**, **`Film 35mm`** (director auto-cuts across crane/drone/shoulder + `2.39:1` letterbox + eye adaptation + rack focus + 35 mm grain), and **`News Helicopter`** (`22°` orbiting chopper + `LIVE · CHOPPER 7` + reticle + `BREAKING` ticker).
+- **Verified (real Quadro P1000 WebGPU, `0` console errors, `tsc --noEmit` `0` errors, `tests/filmCamera.test.ts` `4/4` pass in `6 ms`, `docs/benchmarks/j158_proof/`):**
+  - `j158_chase_three_ways.webp`: exact same pursuit framed **Plain**, **Film 35mm Crane**, **News Helicopter**, and **Shoulder Handheld Bleach Bypass** inside the concrete tunnel!
+  - `j158_hero_film.webp`: clean low banking drone shot in `35mm 500T` (`2.39:1`).
+  - `j158_phone.webp`: `390×844` portrait News Helicopter view.
+- *Honest notes for owner review:* Step 1 reuses `cameraOptics.ts` white-balance & color-space nodes cleanly; step 2 should also attach `CinematicDofNode` (physical bokeh aperture tied to `focusDist`) and wire `director.ts` sequence keyframes directly so game cutscenes export straight from Studio!
+- **Queue summary as of 2026-12-28:**
+  - **Done & pushed:** `143` (rc.97), `144`, `145`, `146`, `147`, `151`, `152`, Night Drive rc.97 merge/towns/lamps, `150`, `148`, **`153` (`feat/many-shadows`)**, **`154` (`feat/weathering`)**, **`155` (`feat/deep-surfaces`)**, **`156` (`feat/portals`)**, **`157` (`feat/glass`)**, **`158` (`feat/film-camera`)**.
+  - **Still blocked externally:** **`149` (`feat/room-sound`)** awaits `origin/feat/sound-studio` (still absent on remote). Polling `wip/tether-notes` & `feat/sound-studio` every 20 minutes via cron.
+
 ## 2026-12-28 — Job 157 complete (first step): glass, ice and crystal (`feat/glass`)
 
 - **Built `src/experimental/glass/` (`origin/wip/release-97` @ `8efc1760`):**
