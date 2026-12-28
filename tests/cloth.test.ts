@@ -150,7 +150,7 @@ describe('a cloth against things', () => {
       const drawn = new Float32Array(w.cloths.columns * w.cloths.rows * 3);
       w.cloths.drawn(w.tarp, drawn);
       back.copy(w.truck.quaternion).invert();
-      let worst = 0;
+      let worst = -Infinity;
       for (let k = 0; k < drawn.length; k += 3) { box.fromArray(drawn, k).sub(w.truck.position).applyQuaternion(back); worst = Math.max(worst, Math.abs(box.x - CARGO.at[0]) - CARGO.size[0] / 2 - 0.45, Math.abs(box.z) - CARGO.size[2] / 2 - 0.6, box.y - 2.75); }
       return worst;
     };
@@ -158,6 +158,17 @@ describe('a cloth against things', () => {
     // Longer than it needs from one end of the quay to the other: it is put back to the start once.
     run(w, 14, () => { worst = Math.max(worst, out()); });
     expect(worst).toBeLessThan(0);
+  });
+
+  it('starts at the pace of what it hangs on, and keeps it when that is put elsewhere at once', () => {
+    // Where no air gets at it, only a jerk would swing it.
+    const car = { position: { x: 0, y: 0, z: 0 }, quaternion: { x: 0, y: 0, z: 0, w: 1 } }, s = new ClothSim(), id = s.add({ ...SHEET, on: car, open: 0 });
+    let off = 0;
+    const drive = (seconds: number): void => { for (let i = 0; i < seconds * 60; i++) { car.position.x += 20 / 60; s.update(CLOTH_STEP); all(s, id).forEach((q, k) => { off = Math.max(off, Math.abs(car.position.x + ((k % 12) / 11) * 1.8 - q[0])); }); } };
+    drive(2);
+    car.position.x -= 300;
+    drive(2);
+    expect(off).toBeLessThan(0.05);
   });
 
   it('can be taken hold of, drawn away and let go', () => {

@@ -84,12 +84,13 @@ export class Waving {
         this.banners.push(c.add({ kind: 'flag', weight: 0.2, size: [1.45, 0.62], pins: (u, v) => u === 0 || (u > 0.99 && v < 0.01) || (u > 0.99 && v > 0.99), place: (u, v) => [x + 0.13 + v * 0.62, QUAY + 3.3 - u * 1.43, BANNER_Z] }));
       }
     }
-    // A tarpaulin over what the truck carries, hooked to the rails.
+    // A tarpaulin over what the truck carries, drawn tight and hooked to the rails: with a hundredth more cloth the wind of
+    // the drive pushes its middle back by a foot.
     const [cx, cy] = CARGO.at, [long, high, wide] = CARGO.size, rail = 1.02, top = cy + high / 2 + 0.03, side = wide / 2 + 0.05, over = [[-side - 0.04, rail], [-side, top], [side, top], [side + 0.04, rail]] as const, whole = 2 * Math.hypot(top - rail, 0.04) + 2 * side;
     c.addBody({ kind: 'box', on: truck, at: CARGO.at, size: CARGO.size });
     c.addBody({ kind: 'box', on: truck, at: CAB.at, size: CAB.size });
     this.tarp = c.add({
-      kind: 'tarp', on: truck, size: [long + 0.3, whole * 1.01], place: (u, v) => { const [z, y] = along(over, v); return [cx + (u - 0.5) * (long + 0.3), y, z]; },
+      kind: 'tarp', on: truck, size: [long + 0.3, whole * 1.003], place: (u, v) => { const [z, y] = along(over, v); return [cx + (u - 0.5) * (long + 0.3), y, z]; },
       pins: (u, v) => (v === 0 || v === 1) && [1, 4, 7, 10].some((k) => Math.abs(u - k / 11) <= 0.5 / (c.columns - 1) - 1e-9 || Math.abs(u - k / 11) < 1e-9),
     });
   }

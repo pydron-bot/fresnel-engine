@@ -108,6 +108,10 @@ interface Cloth {
   still: number;
   /** Not simulated, for nobody sees it. */
   away: boolean;
+  /** Not moved yet: it starts at the pace of what it is fastened to. */
+  fresh: boolean;
+  /** How fast what it is fastened to goes, m/s. */
+  readonly pace: Float64Array;
   /** About its middle: x, y, z, radius. In the frame, if it has one. */
   readonly round: Float64Array;
   /** Held by a finger: which point, and where to. */
@@ -212,7 +216,7 @@ export class ClothSim {
     const c: Cloth = {
       slot, made: this.made++, kind, weight, stiff, open, on: spec.on ?? null, size: [Math.max(...flat.filter((_, i) => i % 2 === 0)) - Math.min(...flat.filter((_, i) => i % 2 === 0)), Math.max(...flat.filter((_, i) => i % 2 === 1)) - Math.min(...flat.filter((_, i) => i % 2 === 1))], pins: Int32Array.from(pins), pinAt: Float64Array.from(pins.flatMap((k) => [at[k * 3], at[k * 3 + 1], at[k * 3 + 2]])),
       right: edge(1, 0), down: edge(0, 1), slant: edge(1, 1), slope: edge(-1, 1, 1), knot: new Int32Array(n).fill(-1), reach: new Float64Array(n), piece: 0,
-      awake: true, still: 0, away: false, round: new Float64Array(4), held: -1, hand: new Float64Array(3), felt: new Float64Array(3),
+      awake: true, still: 0, away: false, fresh: true, pace: new Float64Array(3), round: new Float64Array(4), held: -1, hand: new Float64Array(3), felt: new Float64Array(3),
     };
     for (let k = 0; k < n; k++) {
       c.piece = Math.max(c.piece, c.right[k], c.down[k]);
@@ -487,13 +491,15 @@ export class ClothSim {
       this.out(g, o, c.round, 0, spot, 0);
       const x = spot[0], y = spot[1], z = spot[2], r = c.round[3], way = Math.max(Math.abs(g[o] - this.was[o]), Math.abs(g[o + 1] - this.was[o + 1]), Math.abs(g[o + 2] - this.was[o + 2]));
       if (way > JUMP + FASTEST * dt) {
-        for (let k = o; k < o + 7; k++) this.was[k] = g[k];
+        // Put somewhere else at once: it came there at the pace it had.
+        for (let k = 0; k < 7; k++) this.was[o + k] = g[o + k] - (k < 3 ? c.pace[k] * dt : 0);
         c.away = true;
-      }
+      } else if (dt > 0) for (let r = 0; r < 3; r++) c.pace[r] = (g[o + r] - this.was[o + r]) / dt;
       if (c.away && way > 0) this.changes++;
       const care = this.seen && c.held < 0 ? this.seen(x, y, z, r) : 2, passes = care === 2 ? this.passes : Math.max(2, this.passes >> 1);
       if (!care) { c.away = true; continue; }
-      if (c.away) this.back(c, dt);
+      if (c.away || c.fresh) this.back(c);
+      c.fresh = false;
       // The air here.
       const air = this.wind ? this.gust : this.breeze;
       if (this.wind) this.wind(x, y, z, this.gust);
@@ -518,8 +524,9 @@ export class ClothSim {
         const t = dt > 0 ? Math.min(1, Math.max(0, (((s * all) / steps) * CLOTH_STEP - late) / dt)) : 1;
         this.between(this.was, g, o, t, this.aim);
         this.step(c, passes, this.clock + s, (s - 1) / steps, 1 / steps);
+        // After each, not after the last: the eddies are as long as the cloth, however many steps a frame has.
+        this.measure(c);
       }
-      if (steps) this.measure(c);
       if (c.still >= REST && c.held < 0) {
         c.awake = false;
         const n = this.columns * this.rows * 3, a = c.slot * n;
@@ -533,8 +540,8 @@ export class ClothSim {
     if (any) this.changes++;
   }
 
-  /** Somebody looks again: it goes on as it was, at the place and the pace of what it is fastened to. */
-  private back(c: Cloth, dt: number): void {
+  /** Just hung up, or somebody looks again: it goes on as it was, at the place and the pace of what it is fastened to. */
+  private back(c: Cloth): void {
     const n = this.columns * this.rows * 3, a = c.slot * n, o = c.slot * 7;
     c.away = false;
     this.changes++;
@@ -542,7 +549,7 @@ export class ClothSim {
     const m = this.carry(this.frame, this.was, o), p = this.now, v = this.speed;
     for (let k = a; k < a + n; k += 3) {
       const x = p[k], y = p[k + 1], z = p[k + 2];
-      for (let r = 0; r < 3; r++) { p[k + r] = m[r * 3] * x + m[r * 3 + 1] * y + m[r * 3 + 2] * z + m[9 + r]; v[k + r] = dt > 0 ? (this.goal[o + r] - this.was[o + r]) / dt : 0; }
+      for (let r = 0; r < 3; r++) { p[k + r] = m[r * 3] * x + m[r * 3 + 1] * y + m[r * 3 + 2] * z + m[9 + r]; v[k + r] = c.pace[r]; }
     }
     this.before.set(p.subarray(a, a + n), a);
     for (const f of [this.frame, this.past]) f.set(this.was.subarray(o, o + 7), o);
@@ -558,13 +565,15 @@ export class ClothSim {
     // So fast that nothing thin is jumped over in one go.
     const most = this.near.length ? 0.05 / h : 60;
     // In still air folds rub on each other until it hangs: slower than 0.1 m/s it is held back at once.
-    const calm = c.felt[0] ** 2 + c.felt[1] ** 2 + c.felt[2] ** 2 < CALM * CALM, drag = 1 - (calm ? 1.2 : 0.25) * h;
+    // On something that drives, that is against what it hangs on, and there is no still air.
+    const gx = c.pace[0], gy = c.pace[1], gz = c.pace[2], calm = (c.felt[0] - gx) ** 2 + (c.felt[1] - gy) ** 2 + (c.felt[2] - gz) ** 2 < CALM * CALM, drag = 1 - (calm ? 1.2 : 0.25) * h;
     for (let s = 0; s < passes; s++) {
       for (let k = 0; k < n * 3; k += 3) {
         const a = o + k;
-        let x = (v[a] + push[k] * h) * drag, y = (v[a + 1] + (push[k + 1] - GRAVITY) * h) * drag, z = (v[a + 2] + push[k + 2] * h) * drag;
+        let x = (v[a] - gx + push[k] * h) * drag, y = (v[a + 1] - gy + (push[k + 1] - GRAVITY) * h) * drag, z = (v[a + 2] - gz + push[k + 2] * h) * drag;
         const fast = x * x + y * y + z * z;
         if (calm && fast < 0.01) { x *= 0.86; y *= 0.86; z *= 0.86; }
+        x += gx; y += gy; z += gz;
         if (fast > most * most && !c.on) { const l = most / Math.sqrt(fast); x *= l; y *= l; z *= l; }
         q[k] = p[a]; q[k + 1] = p[a + 1]; q[k + 2] = p[a + 2];
         p[a] += x * h; p[a + 1] += y * h; p[a + 2] += z * h;
@@ -788,7 +797,7 @@ export class ClothSim {
     [this.breeze.x, this.breeze.y, this.breeze.z] = save.wind;
     for (const s of save.cloths) {
       const c = this.cloths[s.slot]!;
-      Object.assign(c, { awake: s.awake, still: s.still, away: false, held: -1 });
+      Object.assign(c, { awake: s.awake, still: s.still, away: false, fresh: false, held: -1 });
       c.felt.set(s.felt);
       [this.now, this.before, this.speed].forEach((a, i) => a.set(s.numbers.slice(i * n, (i + 1) * n), s.slot * n));
       [this.frame, this.past, this.goal].forEach((a, i) => a.set(s.numbers.slice(n * 3 + i * 7, n * 3 + i * 7 + 7), s.slot * 7));
