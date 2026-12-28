@@ -263,6 +263,8 @@ export async function viewport(
   canvas.addEventListener(
     'pointerdown',
     (e) => {
+      if (activeScene !== scene && fires && !paused && e.isPrimary && e.button === 0)
+        fires.hit(aimAt(ray, canvas, activeCamera, e));
       if (activeScene !== scene || brushing || e.button !== 0) return;
       if (!e.isPrimary) {
         cancel();
@@ -506,6 +508,7 @@ export async function viewport(
     fires?.dispose();
     fires = undefined;
     delete canvas.dataset.campfires;
+    delete canvas.dataset.effects;
     trees?.dispose();
     trees=undefined;
     planting=false;
@@ -681,7 +684,12 @@ export async function viewport(
     if (activeScene === scene) editWeather?.update(activeCamera, 0);
     else playWeather?.update(activeCamera, weatherTime);
     trees?.update(activeCamera,paused?0:windDt);
-    if (fires && !paused) canvas.dataset.campfires = String(fires.update(renderer, activeCamera, windDt));
+    if (fires && !paused) {
+      const runtime = walk ?? play?.sim;
+      const player = drive?.state ?? actors?.body ?? runtime?.player ?? activeCamera.position;
+      const count = fires.update(renderer, activeCamera, windDt, player, drive ? undefined : runtime?.collision, runtime?.radius);
+      canvas.dataset.effects = canvas.dataset.campfires = String(count);
+    }
     renderer.render(activeScene, activeCamera);
   }
   await renderer.setAnimationLoop(render);

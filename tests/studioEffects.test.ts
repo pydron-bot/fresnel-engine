@@ -1,7 +1,18 @@
 import { it, expect } from 'vitest';
-import { campfire, ceiling, move, readFire, roll, History, update } from '../examples/studio/effects/model';
+import {
+  originalCampfire,
+  starters,
+  campfire,
+  ceiling,
+  move,
+  readFire,
+  roll,
+  History,
+  update,
+} from '../examples/studio/effects/model';
 import { box, encodeScene, decodeScene } from '../src/experimental/scene';
-import { serializeEffectFile, parseEffectFile } from '../src/experimental/effects/format';
+import { fitEffects, readRule, Trigger } from '../examples/studio/effects/rules';
+import { estimateEffectCost, serializeEffectFile, parseEffectFile } from '../src/experimental/effects/format';
 import { CAMPFIRE_EFFECT } from '../src/experimental/effects/presets';
 
 it('pins endpoints, keeps stops ordered and undoes a whole finger stroke', () => {
@@ -10,7 +21,10 @@ it('pins endpoints, keeps stops ordered and undoes a whole finger stroke', () =>
   history.commit();
   expect(history.file.emitters[0].size.keys[1]).toEqual({ t: 0.98, v: ceiling(0) });
   history.change(move(history.file, 0, 'color', 1, 1, 0));
-  expect(history.file.emitters[0].color.stops[1].t).toBeCloseTo(0.66);
+  // The revised flame's next stop is 0.72. Old files keep their original 0.68 stop.
+  expect(history.file.emitters[0].color.stops[1].t).toBeCloseTo(0.7);
+  const legacy = readFire(parseEffectFile(serializeEffectFile(originalCampfire)));
+  expect(move(legacy, 0, 'color', 1, 1, 0).emitters[0].color.stops[1].t).toBeCloseTo(0.66);
   history.cancel();
   history.undo();
   expect(history.canUndo).toBe(false);
@@ -48,4 +62,50 @@ it('refuses changed capacity, corrupt keys and unsupported effects before alloca
     expect(() => readFire(update(campfire(), 0, (e) => ({ ...e, ...patch }) as typeof e))).toThrow();
   }
   expect(() => readFire({ ...campfire(), id: 'other' })).toThrow();
+});
+
+it('round trips all twelve starters, each rolled emitter and original Campfire edits', () => {
+  expect(starters.length).toBe(12);
+  for (const file of [...starters, originalCampfire]) {
+    expect(readFire(file)).toEqual(file);
+    for (let i = 0; i < file.emitters.length; i++) {
+      const edited = roll(file, i, i + 1);
+      expect(readFire(parseEffectFile(serializeEffectFile(edited)))).toEqual(edited);
+      expect(() => readFire(update(file, i, (e) => ({ ...e, maxParticles: 1e9 })))).toThrow();
+    }
+  }
+});
+
+it('uses a horizontal radius, keeps the boundary active and leaves old attachments on', () => {
+  const gate = new Trigger(readRule({ when: 'near', radius: 3 }));
+  expect(gate.step(0.01, 10, true)).toBe('stop');
+  expect(gate.step(0.01, 9, false)).toBe('play');
+  expect(gate.step(0.01, 0, false)).toBe('play');
+  expect(gate.step(0.01, 10, false)).toBe('stop');
+  expect(new Trigger().step(0.01, 1e6, false)).toBe('play');
+  expect(() => readRule({ when: 'near', radius: Infinity })).toThrow();
+  expect(() => readRule({ when: 'hit', seconds: -1 })).toThrow();
+});
+it('restarts on distinct hits only, expires during a held contact and clears on unload', () => {
+  const gate = new Trigger(readRule({ when: 'hit', seconds: 1 }));
+  expect(gate.step(0.05, 0, false)).toBe('stop');
+  expect(gate.step(0.05, 0, true)).toBe('restart');
+  expect(gate.step(0.5, 0, true)).toBe('play');
+  expect(gate.step(0.5, 0, true)).toBe('stop');
+  expect(gate.step(0.05, 0, false)).toBe('stop');
+  expect(gate.step(0.05, 0, true)).toBe('restart');
+  gate.hit();
+  expect(gate.step(0.95, 0, false)).toBe('restart');
+  expect(gate.step(0.75, 0, false)).toBe('play');
+  gate.reset();
+  expect(gate.step(0.01, 0, false)).toBe('stop');
+});
+it('fits mixed recipes by actual draw, particle and time estimates, in nearest order', () => {
+  const costs = starters.map((f) => ({ cost: estimateEffectCost(f, 'phone') }));
+  for (const recipe of costs) expect(fitEffects([recipe], 'phone')).toEqual([recipe]);
+  const large = costs.find((f) => f.cost.drawCalls === 4)!;
+  const small = costs.find((f) => f.cost.drawCalls === 1)!;
+  expect(fitEffects([large, large, small, small, small], 'phone')).toEqual([large, small, small]);
+  expect(fitEffects([{ cost: { ...small.cost, peakParticles: 4000 } }, small], 'phone')).toHaveLength(1);
+  expect(fitEffects([{ cost: { ...small.cost, estimatedMs: 1 } }, small], 'phone')).toHaveLength(1);
 });

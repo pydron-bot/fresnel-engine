@@ -23,7 +23,7 @@
 
 **Studio** (preview)
 
-- A first effects designer.
+- **Effects designer:** start from one of the twelve effects, change its size, colors and behavior, throw the dice, and look at it by day, by night and in rain. In a world it can start when somebody comes near, or when it is tapped or walked into.
 
 ## 9.0.0-rc.101
 

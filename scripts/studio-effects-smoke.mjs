@@ -116,6 +116,31 @@ async function visit(phone) {
     };
     await open();
     await shot('campfire');
+    const starter = field('Starting effect');
+    const ids = await starter.locator('option').evaluateAll((options) => options.map((o) => o.value));
+    assert.equal(new Set(ids).size, 12);
+    for (const [i, id] of ids.entries()) {
+      const sky = ['night', 'day', 'rain'][i % 3];
+      await starter.selectOption(id);
+      await action(sky[0].toUpperCase() + sky.slice(1));
+      await modal.locator('canvas[data-preset="' + id + '"][data-sky="' + sky + '"]').waitFor();
+      await page.waitForTimeout(230);
+      if (i) await shot(id);
+      for (const emitter of await field('Emitter')
+        .locator('option')
+        .evaluateAll((options) => options.map((o) => o.value))) {
+        await field('Emitter').selectOption(emitter);
+        const value = await modal.locator('[data-size]').innerText();
+        await action('Roll dice');
+        await action('Undo');
+        assert.equal(await modal.locator('[data-size]').innerText(), value);
+      }
+    }
+    await action('Undo');
+    assert.equal(await starter.inputValue(), ids.at(-2));
+    await starter.selectOption('campfire');
+    await action('Night');
+    await modal.locator('canvas[data-preset=campfire][data-sky=night]').waitFor();
     const size = modal.locator('[data-size]'),
       time = modal.locator('[data-time]');
     const before = await size.innerText();
@@ -170,6 +195,98 @@ async function visit(phone) {
     await ready();
     assert.deepEqual(errors, []);
     console.log(device, 'campfire drag, dice, undo, file, attach, reopen and Play passed');
+    await act('#new');
+    await choice('Trail valley');
+    await act(btn('Create'));
+    await ready();
+    const marker = async () => {
+      if (phone && !(await page.locator('#tree.open').count())) await act('[data-for=tree]');
+      await page.fill('#search', 'Marker post');
+      await act(btn('Marker post'));
+      await inspect();
+    };
+    const inspect = async () => {
+      if (phone && !(await page.locator('#inspector.open').count())) await act('[data-for=inspector]');
+    };
+    const set = async (title, value) => {
+      const input = field(title);
+      await input.fill(value);
+      await input.press('Enter');
+      await ready();
+      assert.equal(await input.inputValue(), value);
+    };
+    await marker();
+    await set('Position X', '0');
+    await set('Position Y', '0.85');
+    await open();
+    await starter.selectOption('grinder_sparks');
+    await modal.locator('canvas[data-preset=grinder_sparks]').waitFor();
+    await action('Attach & save');
+    await close();
+    await inspect();
+    const mode = field('Start effect');
+    await mode.selectOption('near');
+    await ready();
+    await set('Radius (m)', '2.5');
+    await page.reload();
+    await ready();
+    await marker();
+    assert.equal(await mode.inputValue(), 'near');
+    assert.equal(await field('Radius (m)').inputValue(), '2.5');
+    const count = (n) => page.locator('#canvas[data-effects="' + n + '"]').waitFor();
+    const begin = async () => {
+      await act('#play');
+      await page.locator('#telemetry', { hasText: '9 tiles' }).waitFor({ state: 'attached' });
+      await count(0);
+      await page.locator('#canvas').focus();
+    };
+    const walk = async (key, n) => {
+      await page.keyboard.down(key);
+      try {
+        await count(n);
+      } finally {
+        await page.keyboard.up(key);
+      }
+    };
+    await begin();
+    await walk('w', 1);
+    await page.waitForTimeout(500);
+    await shot('near');
+    await walk('s', 0);
+    await act('#play');
+    await ready();
+    await inspect();
+    await mode.selectOption('hit');
+    await ready();
+    await set('Duration (s)', '1.5');
+    await mode.scrollIntoViewIfNeeded();
+    await shot('trigger');
+    await begin();
+    const b = await page.locator('#canvas').boundingBox();
+    const x = b.x + b.width * 0.5,
+      y = b.y + b.height * 0.63;
+    const hit = async () => {
+      if (phone) await page.touchscreen.tap(x, y);
+      else await page.mouse.click(x, y);
+    };
+    await hit();
+    await count(1);
+    await page.waitForTimeout(460);
+    await shot('impact');
+    await count(0);
+    await page.locator('#canvas').focus();
+    await walk('w', 1);
+    await count(0);
+    await act('#play');
+    await ready();
+    await inspect();
+    await act(btn('Edit grinder sparks'));
+    await modal.locator('canvas[data-preset=grinder_sparks]').waitFor();
+    await action('Remove');
+    await close();
+    assert.equal(await mode.count(), 0);
+    assert.deepEqual(errors, []);
+    console.log(device, '12 starters, weather, world radius, hit, collision, expiry and removal passed');
   } catch (error) {
     console.error(
       await page

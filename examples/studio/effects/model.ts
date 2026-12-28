@@ -1,10 +1,20 @@
-import { CAMPFIRE_EFFECT } from '../../../src/experimental/effects/presets';
+import saved from './campfire-v1.json';
+import { CAMPFIRE_EFFECT, EFFECT_PRESETS } from '../../../src/experimental/effects/presets';
 import { validateEffectFile, type EffectFile, type EmitterSpec } from '../../../src/experimental/effects/format';
 import { SeededRandom } from '../../../src/core/random';
 
 export const campfire = () => structuredClone(CAMPFIRE_EFFECT);
-export const ceiling = (index: number) =>
-  Math.max(...CAMPFIRE_EFFECT.emitters[index].size.keys.map((k) => k.v)) * 2;
+// Keep the original Job 62 recipe available for saved scenes and JSON files.
+export const originalCampfire = saved as unknown as EffectFile;
+export const starters = Object.values(EFFECT_PRESETS);
+export function template(f: EffectFile) {
+  if (f.id === 'campfire' && f.description === originalCampfire.description) return originalCampfire;
+  const preset = starters.find((s) => s.id === f.id);
+  if (!preset) throw Error('Unknown effect preset');
+  return preset;
+}
+export const ceiling = (index: number, file: EffectFile = CAMPFIRE_EFFECT) =>
+  Math.max(...template(file).emitters[index].size.keys.map((k) => k.v)) * 2;
 export const clamp = (x: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, x));
 const bounded = (x: number, max: number) => Number.isFinite(x) && x >= 0 && x <= max;
 export type Track = 'size' | 'color';
@@ -21,19 +31,21 @@ function shapeEqual(a: unknown, b: unknown): boolean {
   );
 }
 
-/** Stage one accepts the shared campfire and changes to its controls only. Never let
+/** Accept the shipped starters and changes to their controls only. Never let
  * an imported scene substitute unbounded particle counts, spawn graphs or force fields. */
 export function readFire(raw: unknown): EffectFile {
   const fail = () => {
-    throw Error('Open a Campfire file saved by this designer.');
+    throw Error('Open a preset or effect saved by this designer.');
   };
   if (!validateEffectFile(raw).ok) fail();
   const file = raw as EffectFile;
-  if (file.emitters.length !== CAMPFIRE_EFFECT.emitters.length) fail();
+  const starter = template(file);
+  if (file.emitters.length !== starter.emitters.length) fail();
   const expected: EffectFile = {
-    ...CAMPFIRE_EFFECT,
-    emitters: CAMPFIRE_EFFECT.emitters.map((base, i) => {
+    ...starter,
+    emitters: starter.emitters.map((base, i) => {
       const e = file.emitters[i];
+      if (e.behaviors.length !== base.behaviors.length) fail();
       const check = (list: readonly { t: number }[], n: number) => {
         if (
           !Array.isArray(list) ||
@@ -51,7 +63,7 @@ export function readFire(raw: unknown): EffectFile {
         size: {
           ...base.size,
           keys: e.size.keys.map(({ t, v }) => {
-            if (!bounded(v, ceiling(i))) fail();
+            if (!bounded(v, ceiling(i, file))) fail();
             return { t, v };
           }),
         },
@@ -85,7 +97,7 @@ export function move(file: EffectFile, index: number, track: Track, j: number, t
           ...e,
           size: {
             ...e.size,
-            keys: e.size.keys.map((k, i) => (i === j ? { t: time, v: clamp(v, 0, ceiling(index)) } : k)),
+            keys: e.size.keys.map((k, i) => (i === j ? { t: time, v: clamp(v, 0, ceiling(index, file)) } : k)),
           },
         }
       : { ...e, color: { ...e.color, stops: e.color.stops.map((k, i) => (i === j ? { ...k, t: time } : k)) } };
@@ -99,15 +111,18 @@ export function roll(file: EffectFile, index: number, seed: number) {
       ...e.size,
       keys: e.size.keys.map((k, j) => ({
         ...k,
-        v: CAMPFIRE_EFFECT.emitters[index].size.keys[j].v * rng.range(0.4, 1.85),
+        v: template(file).emitters[index].size.keys[j].v * rng.range(0.4, 1.85),
       })),
     },
     color: {
       ...e.color,
       stops: e.color.stops.map((k, j) => {
-        const [r, g, b] = CAMPFIRE_EFFECT.emitters[index].color.stops[j].rgb;
+        const [r, g, b] = template(file).emitters[index].color.stops[j].rgb;
         const tint = rng.range(0.15, 1);
-        return { ...k, rgb: [r * tint, g * rng.range(0.6, 1.4), b + r * (1 - tint)] as const };
+        return {
+          ...k,
+          rgb: [r * tint, Math.min(8, g * rng.range(0.6, 1.4)), Math.min(8, b + r * (1 - tint))] as const,
+        };
       }),
     },
   }));
