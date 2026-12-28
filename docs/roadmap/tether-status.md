@@ -2,6 +2,26 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-28 — Job 192 complete (honest gap on −33% goal): Phone Curbside quicker start & title/touch freeze fixes (`feat/quick-start` @ `974dc9d4`)
+
+- **Branch:** `feat/quick-start` @ `974dc9d4` (from `feat/arrive-smooth` `e2a2400c`, pushed). **4 code files, +139 / −73 lines** + proof `docs/benchmarks/j192_proof/j192_city_phone.webp`.
+- **Changes implemented (zero new in-play compiles, zero town-ID checks):**
+  1. **Skipped unused volumetric cloud 3D noise CPU bake on Phone/Low/Medium/WebGL (`examples/curbside-city/game.ts`):** `GameSky.build(...)` previously defaulted `clouds` to `true`, baking `64³ + 32³` Perlin-Worley/Alligator 3D textures (`~5.0–5.5 s`, an **`8,240 ms` unbroken task** on `4×` CPU) even though `sky3d.ts` only uses `sky.cloudSystem` on WebGPU `high`/`ultra`. Passed `clouds: isSky3dEligible(pipeline.isWebGPU, pipeline.tier)`.
+  2. **Stopped `23.7 s` title-screen freeze (`21:45 UTC` iPhone note `d36365e2`):** exposed `session.onTitle` and paused `roadShaders.idle()` while on the title screen (`examples/curbside-city/main.ts`). Verified `roadShaders.idle === 0` after `4.5 s` on the title screen.
+  3. **Moved heavy audio setup off the first-touch handler (`21:45 UTC` iPhone note `d36365e2`, `examples/curbside-city/radioAudio.ts`):** first touch now only constructs `Mixer` + a lightweight `staticGain` node; the `2 s` (`96,000`-sample) blackout static noise buffer is allocated lazily only if blackout is active (or immediately in `ensureStarted()` if blackout started beforehand), and `AdaptiveScore` × 2, `CarRadio`, and oscillators boot in `setTimeout(0)`. Verified `afterTap.ltsCount === 0` on the title screen.
+  4. **Overlapped assets & tightened prewarm (`examples/curbside-city/{game,cityNeon}.ts`):** started `loadFleet` (`vehicles.glb`) + `loadFxAtlases()` + `<link rel="preload">` GLB fetches right after `renderer` initializes; kept `ownPieces.pieces.mesh` registered for prewarm (`0` in-play compiles) while deferring `ownPieces.prepare()` (9 Voronoi fractures) until `150 ms` after start; switched `prewarm` to `batches: 1`, `frames: 1`; replaced 2 `mx_noise_float` calls in `cityNeon.ts` (`curbside-city-roofs`, previously #1 slowest shader at `124.3 ms`) with `ubNoise` (dropped off top-12 slowest shaders).
+- **Honest measured results (`4×` CPU throttle, Quadro P1000 WebGPU, Phone):**
+  - **Portrait `390×844` `4×` (`base` vs `opt3`):**
+    - Cold: `47,109 ms → 36,232 ms` (**−10.9 s / −23.1%**; `over40=42/483 → 6/570`, `p95=50 → 33.4 ms`).
+    - Warm: `45,613 ms → 34,937 ms` (**−10.7 s / −23.4%**; `over40=30/512 → 18/571`, `p95=49.9 → 33.4 ms`).
+  - **Landscape `844×390` `4×` solo uncontended (active driving, `base` vs `opt3`):**
+    - Cold: `41,243 ms → 35,888 ms` (**−5.4 s / −13.0%**; `world: sky 5,005 → 1,974 ms`, `wait for assets 3,699 → 1,883 ms`, `prewarm 18,151 → 17,175 ms`; `p50=66.7, p95=100 → 116.7, max=150 → 200 ms`).
+    - Warm: `40,640 ms → 35,478 ms` (**−5.2 s / −12.7%**; `world: sky 5,071 → 1,964 ms`, `wait for assets 3,559 → 2,548 ms`, `fx atlases 2,297 → 1,623 ms`; `p50=66.7, p95=116.6 → 116.7, max=166.7 → 166.7 ms`).
+  - **In-play compiles & errors:** `realPlayPipes: []` (**0** non-shader-book pipeline compiles during landscape drive), `errs: []`, `fits: 0.984`. (The 12 calls seen in portrait-paused were all `'from the shader book'` via `roadShaders.idle()`.)
+  - **Why the `−33%` goal was NOT reached without cheating:** **`prewarm` (`17.2 s` = `48%` of boot)** is pure single-threaded JS `NodeBuilder.build()` generating `171–176` unique WebGPU pipelines (`150` unique materials in `ShaderWarmupCache`, only `3–5 ms` GPU compile wait!). `SharedPipelines` caches only GPU pipelines (not JS `NodeBuilder` output), so `start2_warm` pays the exact same `17.3 s` JS build cost. Deferring hidden shaders (`weapons`, `fracture`, `event-flood`, `causeways`, `boats`) would trigger `inPlay` compiles. Reaching `−33%` to `−60%` next requires either a persistent JS `NodeBuilder` / WGSL-binding cache or worker-side asset parsing (`props.glb`, `characters`, `storefronts`).
+  - **Tests:** `tsc --noEmit` `0` errors; `tests/curbsideMusic.test.ts` **`27/27`** pass (caught & fixed immediate `staticGain` creation for blackout before sound test); full `tests/curbside*.test.ts` sweep `93/95` (`1,394/1,396` before the `curbsideMusic` fix — only remaining failure is pre-existing Node 20 `ReferenceError: navigator is not defined` in `tests/curbsideTravel.test.ts`).
+- **Queue (`2026-12-28 21:30 + 21:45 UTC`):** `189` (done) → `190` (done) → `191` (done) → `192` (done, −13% landscape / −23% portrait; honest gap vs −33%) → **`193` (`feat/people-1`, starting)**.
+
 ## 2026-12-28 — Job 191 complete: Release integration branch (`feat/night-2` @ `34123b4a`)
 
 - **Branch:** `feat/night-2` @ `34123b4a` (from `origin/main` `7143ffe8`, pushed).
