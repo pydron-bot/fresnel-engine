@@ -2,6 +2,19 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-28 — Job 120 complete (`feat/better-grass-3`, `feat/better-grass-2` untouched)
+
+- **All 6 meadow polish items delivered & verified on Quadro P1000 (`0` WebGPU + `0` WebGL 2 errors):**
+  1. **Seed heads:** crossed visible stalk + **12 spirally staggered 3D spikelet grains (`<= 0.9 cm` thick)**, smoothly hidden inside `1.45–2.15 m` of camera.
+  2. **Wildflowers:** 2 curved basal leaves, steeply cupped **6-petal 3D blossoms**, raised yellow center dome, randomized head tilts.
+  3. **Color:** olive clumps varying in hue + height, straw tips, and `~8%` dead golden-brown blades (`16%` in drier drifts).
+  4. **Far edge:** `42→108 m` fade shrinking to `0.0` height (`farSettle 1.0→0.88`) from eye and `3 m` up.
+  5. **Trees (`src/webgpu/foliage/hyperTrees.ts`):** fixed warm-yellow tint/over-brightening (`Summer.tint 0xdddcc8→0xd2ded0`, `sage (0.84,0.96,0.85)`, `mul 1.16→0.86`, SSS `0.34→0.24` max `0.22`) + unified `sky.sunIntensity=1.38` with meadow sun. Before/after in `hf_before_after.webp`.
+  6. **Phone (`390×844`):** **`28,557` (`chase`) / `30,202` (`eye`) blades**, **`0.0 ms`** (`<= 0.8`), **`41.3k / 52.2k` ALL scene tris (`< 60,000`)**.
+- **High `1920×1080` WebGPU:** `chase` **`193,749` blades / `2.3 ms` / `9.41%` bare**, `eye` **`198,119` / `2.4 ms` / `3.53%` bare**, `three` (3 m) **`187,684` / `2.6 ms`**, `backlit` **`197,224` / `2.6 ms`**, `high` **`182,894` / `2.1 ms`**. **Ultra:** `chase` **`346,004` / `4.9 ms` / `2.41%` bare**, `eye` **`350,945` / `5.5 ms`**. WebGL 2 High: `441 fps`, `0` errors.
+- **Report & proofs:** `docs/benchmarks/j120_meadow_polish.md` + 11 WebPs in `docs/benchmarks/j120_proof/` on `feat/better-grass-3`.
+- **Starting Job 121 next** (`feat/grass-testlake` — Test Lake in Curbside).
+
 ## 2026-12-28 — Job 119 Part B complete (`origin/wip/rev-clouds` @ `e0540d0f`, read-only)
 
 - **Curbside 3D clouds vs `?clouds3d=0` (`1920×1080` WebGPU, 20 s live driving, `0` errors across all 20 runs):**
