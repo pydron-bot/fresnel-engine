@@ -320,7 +320,13 @@ summary {
   border-top: 1px solid var(--line);
   padding-top: 12px;
 }
+/* Keep the bar ruler reachable when scrolling a field or a bar into view.
+   The transport and the 46px piano keys stay pinned over the scroll area. */
+html {
+  scroll-padding-top: 54px;
+}
 .se-scroll {
+  scroll-padding-left: 46px;
   max-height: clamp(270px, 40vh, 465px);
 }
 @media (max-width: 720px) {
