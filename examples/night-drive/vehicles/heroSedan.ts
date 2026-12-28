@@ -337,10 +337,11 @@ export function createHeroSedan(opts?: {
   const rightMirrorMat = makeMirrorMat(rtRight);
 
   // ----- 1. PARAMETRIC SCULPTED EXTERIOR (plain typed arrays -> Three.js BufferGeometry!) -----
+  // Showroom keeps full 193k showcase detail; live road driving uses ~105k (High) / ~75k (Phone) for steady 60 fps!
   const body = buildSedanBody(opts?.spec, {
-    D: phone ? 2.1 : 1.48,
+    D: showroom ? 1.48 : phone ? 2.85 : 2.38,
     gaps: !phone,
-    detail: phone ? 2 : 3,
+    detail: showroom ? 3 : 2,
   });
 
   const byPart = new Map<string, { mat: string; geo: THREE.BufferGeometry }[]>();
@@ -589,8 +590,9 @@ export function createHeroSedan(opts?: {
   });
   const tris = batchStaticGroup(root, dyn);
 
-  // Mirror camera update state (~5 Hz on High, skips showroom & Phone)
+  // Staggered live mirrors on High: 1 mirror RenderTarget per update (~80 ms round-robin, eliminates 3-RT frame spike!).
   let lastMirrorMs = -999;
+  let mirrorIdx = 0;
   const mirrorTargets: { rt: THREE.RenderTarget; offset: V3; look: V3; fov: number }[] = [];
   if (rtCenter && rtLeft && rtRight) {
     const [lx, ly, lz] = body.mirrors.leftGlassCenter;
@@ -623,13 +625,17 @@ export function createHeroSedan(opts?: {
     },
     updateMirrors(renderer, scene, carQuat, carPos, _vFwd, vUp, _vRight, nowMs) {
       if (!mCam || !mirrorTargets.length) return;
-      if (nowMs - lastMirrorMs < 200) return; // ~5 Hz — crisp live view without hurting GPU budget!
+      const forceAll = nowMs === 999; // Startup warm-up compiles all 3 RTs behind #loading.
+      if (!forceAll && nowMs - lastMirrorMs < 75) return;
       lastMirrorMs = nowMs;
       const prevTarget = renderer.getRenderTarget();
       const prevVis = root.visible;
       root.visible = false; // Don't render own cabin bulkhead into rear-facing mirror!
       mCam.up.copy(vUp);
-      for (const mt of mirrorTargets) {
+      const startI = forceAll ? 0 : mirrorIdx;
+      const endI = forceAll ? mirrorTargets.length : startI + 1;
+      for (let i = startI; i < endI; i++) {
+        const mt = mirrorTargets[i];
         tmpEye.set(mt.offset[0], mt.offset[1], mt.offset[2]).applyQuaternion(carQuat).add(carPos);
         tmpLook.set(mt.look[0], mt.look[1], mt.look[2]).applyQuaternion(carQuat).add(carPos);
         mCam.fov = mt.fov;
@@ -639,6 +645,7 @@ export function createHeroSedan(opts?: {
         renderer.setRenderTarget(mt.rt);
         renderer.render(scene, mCam);
       }
+      mirrorIdx = (mirrorIdx + 1) % mirrorTargets.length;
       root.visible = prevVis;
       renderer.setRenderTarget(prevTarget);
     },

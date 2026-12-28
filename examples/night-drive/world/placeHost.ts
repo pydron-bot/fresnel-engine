@@ -91,65 +91,81 @@ function buildApronAndBarricades(
   flashMat.colorNode = uniform(new THREE.Color(SODIUM_TINT.x * 120, SODIUM_TINT.y * 85, SODIUM_TINT.z * 12)).mul(uExposure) as never;
   disposables.push(asphaltMat, yellowMat, blackMat, flashMat);
 
-  // Off-ramp and on-ramp asphalt strips linking highway right edge into X = 0 and X = -60 openings.
+  // Off-ramp and on-ramp asphalt strips merged into ONE mesh (`1 draw`, not 2!).
   if (exit) {
+    const rPos: number[] = [];
+    const rNrm: number[] = [];
+    const rIdx: number[] = [];
     for (const rId of exit.ramps) {
       const ramp = service.getRamp(rId);
       if (!ramp) continue;
+      const baseV = rPos.length / 3;
       const segs = 28;
-      const pos = new Float32Array((segs + 1) * 2 * 3);
-      const nrm = new Float32Array((segs + 1) * 2 * 3);
-      const idx = new Uint16Array(segs * 6);
       for (let i = 0; i <= segs; i++) {
         const sR = (i / segs) * ramp.length;
         const f = service.sample({ way: ramp.id, s: sR, offset: 0 });
         const hw = 4.2;
-        const lx = f.position[0] - place.origin[0] - f.right[0] * hw;
         const ly = f.position[1] - place.origin[1] - 0.03;
-        const lz = f.position[2] - place.origin[2] - f.right[2] * hw;
-        const rx = f.position[0] - place.origin[0] + f.right[0] * hw;
-        const rz = f.position[2] - place.origin[2] + f.right[2] * hw;
-        const o = i * 6;
-        pos[o] = lx; pos[o + 1] = ly; pos[o + 2] = lz;
-        pos[o + 3] = rx; pos[o + 4] = ly; pos[o + 5] = rz;
-        nrm[o] = 0; nrm[o + 1] = 1; nrm[o + 2] = 0;
-        nrm[o + 3] = 0; nrm[o + 4] = 1; nrm[o + 5] = 0;
+        rPos.push(
+          f.position[0] - place.origin[0] - f.right[0] * hw, ly, f.position[2] - place.origin[2] - f.right[2] * hw,
+          f.position[0] - place.origin[0] + f.right[0] * hw, ly, f.position[2] - place.origin[2] + f.right[2] * hw,
+        );
+        rNrm.push(0, 1, 0, 0, 1, 0);
         if (i < segs) {
-          const a = i * 2, b = a + 1, c = a + 2, d = a + 3;
-          idx[i * 6] = a; idx[i * 6 + 1] = c; idx[i * 6 + 2] = b;
-          idx[i * 6 + 3] = b; idx[i * 6 + 4] = c; idx[i * 6 + 5] = d;
+          const a = baseV + i * 2, b = a + 1, c = a + 2, d = a + 3;
+          rIdx.push(a, c, b, b, c, d);
         }
       }
+    }
+    if (rIdx.length) {
       const geo = new THREE.BufferGeometry();
-      geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-      geo.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
-      geo.setIndex(new THREE.BufferAttribute(idx, 1));
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(rPos, 3));
+      geo.setAttribute('normal', new THREE.Float32BufferAttribute(rNrm, 3));
+      geo.setIndex(rIdx);
       disposables.push(geo);
       group.add(new THREE.Mesh(geo, asphaltMat));
     }
   }
 
-  // Type III closed side-road barricade row behind the crossroad edge (`z = back + 2.5`).
+  // Batched Type III closed side-road barricades (`3 draws` total instead of 24!).
   const [, cz, , hd] = place.lot.boundary;
   const backZ = cz - hd + 1.8;
-  const railGeo = new THREE.BoxGeometry(2.6, 0.22, 0.14);
-  const postGeo = new THREE.BoxGeometry(0.12, 1.35, 0.12);
+  const unitBox = new THREE.BoxGeometry(1, 1, 1);
   const lampGeo = new THREE.SphereGeometry(0.09, 6, 4);
-  disposables.push(railGeo, postGeo, lampGeo);
-  for (const bx of [-18, -10, -2, 6]) {
-    const rPos = rotate([bx, 0, backZ], place.lot.yaw);
-    const bar = new THREE.Group();
-    bar.position.set(rPos[0], rPos[1], rPos[2]);
-    bar.rotation.y = place.lot.yaw;
-    const r1 = new THREE.Mesh(railGeo, yellowMat); r1.position.y = 0.45;
-    const r2 = new THREE.Mesh(railGeo, blackMat); r2.position.y = 0.78;
-    const r3 = new THREE.Mesh(railGeo, yellowMat); r3.position.y = 1.12;
-    const pL = new THREE.Mesh(postGeo, blackMat); pL.position.set(-1.1, 0.67, 0);
-    const pR = new THREE.Mesh(postGeo, blackMat); pR.position.set(1.1, 0.67, 0);
-    const lM = new THREE.Mesh(lampGeo, flashMat); lM.position.set(0, 1.38, 0);
-    bar.add(r1, r2, r3, pL, pR, lM);
-    group.add(bar);
+  const xs = [-18, -10, -2, 6];
+  const yellowIM = new THREE.InstancedMesh(unitBox, yellowMat, xs.length * 2);
+  const blackIM = new THREE.InstancedMesh(unitBox, blackMat, xs.length * 3);
+  const flashIM = new THREE.InstancedMesh(lampGeo, flashMat, xs.length);
+  const tmp = new THREE.Object3D();
+  const qYaw = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), place.lot.yaw);
+  let yi = 0, bi = 0, fi = 0;
+  for (const bx of xs) {
+    for (const ry of [0.45, 1.12]) {
+      const p = rotate([bx, ry, backZ], place.lot.yaw);
+      tmp.position.set(p[0], p[1], p[2]); tmp.quaternion.copy(qYaw); tmp.scale.set(2.6, 0.22, 0.14); tmp.updateMatrix();
+      yellowIM.setMatrixAt(yi++, tmp.matrix);
+    }
+    {
+      const p = rotate([bx, 0.78, backZ], place.lot.yaw);
+      tmp.position.set(p[0], p[1], p[2]); tmp.quaternion.copy(qYaw); tmp.scale.set(2.6, 0.22, 0.14); tmp.updateMatrix();
+      blackIM.setMatrixAt(bi++, tmp.matrix);
+    }
+    for (const px of [-1.1, 1.1]) {
+      const p = rotate([bx + px, 0.67, backZ], place.lot.yaw);
+      tmp.position.set(p[0], p[1], p[2]); tmp.quaternion.copy(qYaw); tmp.scale.set(0.12, 1.35, 0.12); tmp.updateMatrix();
+      blackIM.setMatrixAt(bi++, tmp.matrix);
+    }
+    {
+      const p = rotate([bx, 1.38, backZ], place.lot.yaw);
+      tmp.position.set(p[0], p[1], p[2]); tmp.quaternion.copy(qYaw); tmp.scale.set(1, 1, 1); tmp.updateMatrix();
+      flashIM.setMatrixAt(fi++, tmp.matrix);
+    }
   }
+  yellowIM.instanceMatrix.needsUpdate = true;
+  blackIM.instanceMatrix.needsUpdate = true;
+  flashIM.instanceMatrix.needsUpdate = true;
+  disposables.push(unitBox, lampGeo);
+  group.add(yellowIM, blackIM, flashIM);
 
   return {
     group,

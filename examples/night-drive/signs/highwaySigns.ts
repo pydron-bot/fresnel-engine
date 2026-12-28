@@ -29,7 +29,7 @@ interface PlacedSign {
   readonly h: number;
   readonly centerY: number;
   readonly mesh: THREE.Mesh;
-  readonly posts: THREE.Mesh[];
+  readonly posts: { offX: number; postH: number; sx: number; sz: number }[];
   readonly s: number;
 }
 
@@ -180,6 +180,9 @@ export class HighwaySigns {
   private readonly tex: THREE.CanvasTexture;
   private readonly signMat: THREE.MeshBasicNodeMaterial;
   private readonly postMat: THREE.MeshBasicNodeMaterial;
+  private readonly postGeo: THREE.BoxGeometry;
+  private readonly postIM: THREE.InstancedMesh;
+  private readonly tmpObj = new THREE.Object3D();
 
   private constructor(tex: THREE.CanvasTexture, signMat: THREE.MeshBasicNodeMaterial, postMat: THREE.MeshBasicNodeMaterial, signs: PlacedSign[]) {
     this.group.name = 'night-drive-highway-signs';
@@ -187,10 +190,12 @@ export class HighwaySigns {
     this.signMat = signMat;
     this.postMat = postMat;
     this.signs = signs;
-    for (const s of signs) {
-      this.group.add(s.mesh);
-      for (const p of s.posts) this.group.add(p);
-    }
+    this.postGeo = new THREE.BoxGeometry(1, 1, 1);
+    this.postIM = new THREE.InstancedMesh(this.postGeo, postMat, 64);
+    this.postIM.count = 0;
+    this.postIM.frustumCulled = false;
+    this.group.add(this.postIM);
+    for (const s of signs) this.group.add(s.mesh);
   }
 
   static async create(service: RouteService): Promise<HighwaySigns> {
@@ -270,18 +275,13 @@ export class HighwaySigns {
       mesh.rotation.y = yaw;
       mesh.frustumCulled = false;
 
-      const posts: THREE.Mesh[] = [];
+      const posts: { offX: number; postH: number; sx: number; sz: number }[] = [];
       const postH = bottomY + slot.h * 0.85;
-      const postGeo = new THREE.BoxGeometry(postCount === 1 ? 0.09 : 0.14, postH, postCount === 1 ? 0.09 : 0.18);
+      const sx = postCount === 1 ? 0.09 : 0.14;
+      const sz = postCount === 1 ? 0.09 : 0.18;
       for (let p = 0; p < postCount; p++) {
-        const pm = new THREE.Mesh(postGeo, postMat);
         const offX = postCount === 1 ? 0 : (p === 0 ? -slot.w * 0.30 : slot.w * 0.30);
-        pm.position.set(f.right[0] * offX, postH * 0.5, f.right[2] * offX);
-        pm.rotation.y = yaw;
-        pm.userData.offX = offX;
-        pm.userData.postH = postH;
-        pm.frustumCulled = false;
-        posts.push(pm);
+        posts.push({ offX, postH, sx, sz });
       }
 
       placed.push({
@@ -307,10 +307,12 @@ export class HighwaySigns {
   /** Shift every sign cleanly relative to the floating origin (`doubles -> float32`) & hide beyond 1,600 m. */
   update(origin: Vec3d, playerS: number): void {
     const ox = origin[0], oy = origin[1], oz = origin[2];
+    let pCount = 0;
+    const obj = this.tmpObj;
+    const maxP = this.postIM.instanceMatrix.count;
     for (const sg of this.signs) {
       const show = Math.abs(sg.s - playerS) < 1600;
       sg.mesh.visible = show;
-      for (const p of sg.posts) p.visible = show;
       if (!show) continue;
       const rx = sg.wx - ox, ry = sg.wy - oy, rz = sg.wz - oz;
       sg.mesh.position.set(rx, ry + sg.centerY, rz);
@@ -320,20 +322,25 @@ export class HighwaySigns {
       const backX = -Math.sin(sg.yaw) * 0.20;
       const backZ = -Math.cos(sg.yaw) * 0.20;
       for (const p of sg.posts) {
-        const d = (p.userData.offX as number) ?? 0;
-        const h = (p.userData.postH as number) ?? 2;
-        p.position.set(rx + rightX * d + backX, ry + h * 0.5, rz + rightZ * d + backZ);
+        if (pCount >= maxP) break;
+        obj.position.set(rx + rightX * p.offX + backX, ry + p.postH * 0.5, rz + rightZ * p.offX + backZ);
+        obj.rotation.set(0, sg.yaw, 0);
+        obj.scale.set(p.sx, p.postH, p.sz);
+        obj.updateMatrix();
+        this.postIM.setMatrixAt(pCount++, obj.matrix);
       }
     }
+    this.postIM.count = pCount;
+    this.postIM.instanceMatrix.needsUpdate = true;
   }
 
   dispose(): void {
     this.tex.dispose();
     this.signMat.dispose();
     this.postMat.dispose();
+    this.postGeo.dispose();
     for (const s of this.signs) {
       s.mesh.geometry.dispose();
-      for (const p of s.posts) p.geometry.dispose();
     }
   }
 }

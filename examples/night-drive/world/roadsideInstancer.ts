@@ -417,8 +417,8 @@ export class RoadsideInstancer {
     const cedarSpec = buildHyperSpeciesGeometry('spruce', 1);
     const treeLod = phone ? 2 : 1;
 
-    addPool('ozark-oaks', oakSpec.lod[treeLod], treeMat, oaks, phone ? 24 : 52, phone ? 180 : 280);
-    addPool('ozark-pines', pineSpec.lod[treeLod], treeMat, pines, phone ? 24 : 44, phone ? 180 : 280);
+    addPool('ozark-oaks', oakSpec.lod[treeLod], treeMat, oaks, phone ? 20 : 52, phone ? 165 : 280);
+    addPool('ozark-pines', pineSpec.lod[treeLod], treeMat, pines, phone ? 20 : 44, phone ? 165 : 280);
     if (!phone) {
       addPool('ozark-hickories', hickSpec.lod[1], treeMat, hickories, 42, 260);
       addPool('ozark-cedars', cedarSpec.lod[2], treeMat, cedars, 34, 240);
@@ -451,7 +451,7 @@ export class RoadsideInstancer {
       'nd-forest-wall', 'card', this.wallTex, null,
       { tint: [0.68, 0.72, 0.56], alphaCut: 0.42, backScale: 0.010 },
     );
-    addPool('ozark-forest-wall', new THREE.PlaneGeometry(1, 1), wallMat, forestWalls, phone ? 30 : 48, phone ? 420 : 620);
+    addPool('ozark-forest-wall', new THREE.PlaneGeometry(1, 1), wallMat, forestWalls, phone ? 22 : 48, phone ? 360 : 620);
 
     const lampMat = new THREE.MeshBasicNodeMaterial();
     lampMat.name = 'nd-exit-lamp-glow';

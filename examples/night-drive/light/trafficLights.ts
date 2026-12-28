@@ -136,7 +136,7 @@ export class TrafficLights {
       .mul(clamp(uExposure.mul(3.4), 0.35, 1.6)) as never;
 
     const maxNearPerType = phone ? 3 : 6;
-    const maxFarPerType = phone ? 4 : 8;
+    const maxFarPerType = phone ? 0 : 8;
     for (const spec of VEHICLE_FLEET_SPECS) {
       const nearGeo = buildTrafficArchetype(spec, phone ? 'far' : 'near');
       const im = new THREE.InstancedMesh(nearGeo, bodyMat, maxNearPerType);
@@ -144,11 +144,13 @@ export class TrafficLights {
       this.bodyMeshes.push(im);
       this.group.add(im);
 
-      const farGeo = buildTrafficArchetype(spec, 'far');
-      const fim = new THREE.InstancedMesh(farGeo, bodyMat, maxFarPerType);
-      fim.count = 0; fim.frustumCulled = false;
-      this.farBodyMeshes.push(fim);
-      this.group.add(fim);
+      if (!phone) {
+        const farGeo = buildTrafficArchetype(spec, 'far');
+        const fim = new THREE.InstancedMesh(farGeo, bodyMat, maxFarPerType);
+        fim.count = 0; fim.frustumCulled = false;
+        this.farBodyMeshes.push(fim);
+        this.group.add(fim);
+      }
     }
 
     const glowTex = makeGlowSpriteTex();
@@ -252,9 +254,9 @@ export class TrafficLights {
       const rvx = f.right[0], rvy = f.right[1], rvz = f.right[2];
       const sp = c.spec;
 
-      // Near sculpted multi-part vehicle body (< 130 m) & far LOD (130..360 m) — points beyond 360 m!
-      if (dist < 360) {
-        const useNear = dist < 130 && counts[c.specIdx] < this.bodyMeshes[c.specIdx].instanceMatrix.count;
+      // Near sculpted multi-part vehicle body (< 130 m) & far LOD (130..360 m on desktop; skipped duplicate pool on Phone!).
+      if (dist < (this.farBodyMeshes.length ? 360 : 190)) {
+        const useNear = !this.farBodyMeshes.length || (dist < 130 && counts[c.specIdx] < this.bodyMeshes[c.specIdx].instanceMatrix.count);
         const pool = useNear ? this.bodyMeshes[c.specIdx] : this.farBodyMeshes[c.specIdx];
         const cntArr = useNear ? counts : farCounts;
         if (cntArr[c.specIdx] < pool.instanceMatrix.count) {
@@ -368,8 +370,10 @@ export class TrafficLights {
     for (let i = 0; i < this.bodyMeshes.length; i++) {
       this.bodyMeshes[i].count = counts[i];
       if (counts[i] > 0) this.bodyMeshes[i].instanceMatrix.needsUpdate = true;
-      this.farBodyMeshes[i].count = farCounts[i];
-      if (farCounts[i] > 0) this.farBodyMeshes[i].instanceMatrix.needsUpdate = true;
+      if (this.farBodyMeshes[i]) {
+        this.farBodyMeshes[i].count = farCounts[i];
+        if (farCounts[i] > 0) this.farBodyMeshes[i].instanceMatrix.needsUpdate = true;
+      }
     }
     this.headSpriteMesh.count = headN; this.headSpriteMesh.instanceMatrix.needsUpdate = true;
     this.tailSpriteMesh.count = tailN; this.tailSpriteMesh.instanceMatrix.needsUpdate = true;

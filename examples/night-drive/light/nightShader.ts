@@ -85,7 +85,7 @@ const reachesLamp = (p: N, lamp: N): N => {
   return open;
 };
 
-export function evalLights(p: N, n: N, albedo: N, back: N, prism: N | null, flatRoad: boolean): N {
+export function evalLights(p: N, n: N, albedo: N, back: N, prism: N | null, flatRoad: boolean, fastFoliage = false): N {
   const sum = vec3(0).toVar();
   const right = nightState.lampRight;
   const ahead = nightState.lampFwd;
@@ -119,7 +119,7 @@ export function evalLights(p: N, n: N, albedo: N, back: N, prism: N | null, flat
       .div(r2)
       .mul(mainFade)
       .mul(nightState.headlampsOn)
-      .mul(reachesLamp(p, lp))
+      .mul(fastFoliage ? float(1.0) : reachesLamp(p, lp))
       .mul(exp(dist.mul(-AIR)))
       .add(nearSpill);
     const nDotL = max(dot(n, lToP.negate()), 0.07);
@@ -147,7 +147,7 @@ export function evalLights(p: N, n: N, albedo: N, back: N, prism: N | null, flat
   sum.addAssign(led.mul(bLx).mul(albedo.div(Math.PI).mul(bNdotL).add(back.mul(0.35))));
 
   // 2. Nearby traffic headlamps, taillamps & exit sodium poles (with wet road specular streaks!).
-  Loop(TRAFFIC_LIGHTS, ({ i }: { i: N }) => {
+  Loop(fastFoliage ? 3 : 8, ({ i }: { i: N }) => {
     const at = nightState.lampAt.element(i);
     const col = nightState.lampCol.element(i);
     const d = at.xyz.sub(p).toVar();
@@ -335,7 +335,7 @@ export function makeNightForestMaterial(
       back = vec3(backScale * 0.35);
     }
 
-    const sum = evalLights(p, n, albedo, back, null, false);
+    const sum = evalLights(p, n, albedo, back, null, false, true);
     const fogT = float(1.0).sub(exp(length(p).mul(-AIR).mul(mix(float(1.30), float(2.8), nightState.wetness))));
     const horizonCol = vec3(MOON_TINT.x, MOON_TINT.y, MOON_TINT.z).mul(0.0024).add(nightState.townGlow.mul(0.6));
     return ditherNight(clamp(mix(sum, horizonCol, clamp(fogT, 0.0, 0.88)).mul(uExposure), 0.0, HALF_MAX));

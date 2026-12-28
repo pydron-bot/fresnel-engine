@@ -47,14 +47,14 @@ export class WorldStream {
     this.group.name = 'night-drive-world-stream';
     this.levels = phone
       ? [
-          { to: 350, bytes: 96 * 1024 },
-          { to: 900, bytes: 48 * 1024 },
-          { to: 1800, bytes: 32 * 1024 },
+          { to: 160, bytes: 96 * 1024 },
+          { to: 380, bytes: 48 * 1024 },
+          { to: 760, bytes: 32 * 1024 },
         ]
       : [
-          { to: 450, bytes: 128 * 1024 },
-          { to: 1400, bytes: 64 * 1024 },
-          { to: 3200, bytes: 40 * 1024 },
+          { to: 350, bytes: 128 * 1024 },
+          { to: 1050, bytes: 64 * 1024 },
+          { to: 2400, bytes: 40 * 1024 },
         ];
 
     this.worker = new Worker(new URL('./roadWorker.ts', import.meta.url), { type: 'module' });
@@ -94,7 +94,7 @@ export class WorldStream {
     });
 
     this.stream = new RibbonStream(
-      { length: route.wb.length, piece: PIECE_M, levels: this.levels, behind: 1.0, concurrency: phone ? 2 : 4, lead: 4.5 },
+      { length: route.wb.length, piece: PIECE_M, levels: this.levels, behind: phone ? 0.35 : 0.75, concurrency: phone ? 2 : 4, lead: 4.5 },
       {
         build: (piece, level, ticket) => this.dispatchBuild(piece, level, ticket),
         commit: (piece, level, slot, data) => this.commitSlot(piece, level, slot, data),
