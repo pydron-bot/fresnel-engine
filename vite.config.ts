@@ -200,6 +200,7 @@ export default defineConfig({
         featSoundStudio: resolve(__dirname, 'examples/features/sound-studio/index.html'),
         featSoundSpace: resolve(__dirname, 'examples/features/sound-space/index.html'),
         featAnimation: resolve(__dirname, 'examples/features/animation/index.html'),
+        townStudy: resolve(__dirname, 'examples/town-study/index.html'),
         nightDrive: resolve(__dirname, 'examples/night-drive/index.html'),
       },
     },
