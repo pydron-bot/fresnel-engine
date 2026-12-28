@@ -1,0 +1,253 @@
+/**
+ * Job 155 demo: Surfaces with real depth (`examples/features/deep-surfaces/`).
+ *
+ * Low golden-hour street corner demonstrating ALL 6 deep procedural surfaces at ZERO extra triangles:
+ *   - Hero Wall (12 tris): `brick` (swappable to all 6!), broken silhouette edge & low-sun self-shadowing
+ *   - Street (2 tris): domed granite `cobbles` + crushed `gravel` verge
+ *   - Oak Tree Trunk (64 tris): furrowed `bark` + leafy crown
+ *   - Slanted Awning / Roof (`roof_tiles`) + carved plinth (`carved_stone`)
+ * Compares `Flat (Before)` vs `Phone (Shade only)` vs `High (10-step POM + Self-Shadow + Silhouette Clip)`.
+ */
+import * as THREE from 'three/webgpu';
+import { float, Fn, positionWorld, pow, vec3, vec4 } from 'three/tsl';
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import {
+  createDeepSurfaceTextures,
+  createDeepSurfaceUniforms,
+  makeDeepSurfaceMaterial,
+  type DeepSurfaceKind,
+  type DeepSurfaceMode,
+  type DeepSurfacePack,
+} from '../../../src/experimental/deepSurfaces';
+
+const params = new URLSearchParams(location.search);
+let currentMode: DeepSurfaceMode =
+  params.get('mode') === 'flat' ? 'flat' : params.get('mode') === 'shade' ? 'shade' : 'pom';
+const isPhone = params.get('tier') === 'phone';
+if (isPhone && !params.get('mode')) currentMode = 'shade';
+let currentWall: DeepSurfaceKind = 'brick';
+let sunElevDeg = 16;
+let depthScale = 0.085;
+
+const renderer = new THREE.WebGPURenderer({ antialias: !isPhone, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isPhone ? 1.5 : 1.75));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+document.body.appendChild(renderer.domElement);
+await renderer.init();
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0xcfa078);
+scene.fog = new THREE.FogExp2(0xd6a982, 0.022);
+
+const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.15, 180);
+camera.position.set(1.6, 1.95, 7.2);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.dampingFactor = 0.06;
+controls.target.set(0.2, 1.15, -0.5);
+controls.maxPolarAngle = Math.PI * 0.495;
+controls.minDistance = 1.8;
+controls.maxDistance = 24;
+controls.update();
+
+// Golden low-sunset sky dome
+const skyMat = new THREE.MeshBasicNodeMaterial();
+skyMat.side = THREE.BackSide;
+skyMat.depthWrite = false;
+skyMat.lights = false;
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+(skyMat as any).colorNode = Fn(() => {
+  const h = positionWorld.y.div(55.0).clamp(0.0, 1.0);
+  const hor = vec3(0.96, 0.64, 0.36);
+  const zen = vec3(0.20, 0.36, 0.68);
+  return vec4(hor.mix(zen, pow(h, float(0.55))), 1.0);
+})();
+scene.add(new THREE.Mesh(new THREE.SphereGeometry(95, 24, 14), skyMat));
+
+// Build all 6 procedural height/albedo/normal packs once (`256×256` crisp tileable!)
+const KINDS: DeepSurfaceKind[] = ['brick', 'cobbles', 'bark', 'roof_tiles', 'gravel', 'carved_stone'];
+const packs: Record<DeepSurfaceKind, DeepSurfacePack> = {} as Record<DeepSurfaceKind, DeepSurfacePack>;
+for (const k of KINDS) packs[k] = createDeepSurfaceTextures(k, isPhone ? 128 : 256);
+
+const u = createDeepSurfaceUniforms(currentMode, depthScale);
+function updateSun(): void {
+  const el = (sunElevDeg * Math.PI) / 180;
+  const az = 0.68; // dramatic grazing side-light across wall, cobbles & bark!
+  u.uSunDir.value.set(Math.cos(el) * Math.sin(az), Math.sin(el), Math.cos(el) * Math.cos(az)).normalize();
+}
+updateSun();
+
+// ── 1. Hero Wall (12 triangles!) — Silhouette edge clipping enabled! ──
+const wallMaterials: Record<DeepSurfaceKind, THREE.MeshBasicNodeMaterial> = {} as Record<DeepSurfaceKind, THREE.MeshBasicNodeMaterial>;
+for (const k of KINDS) {
+  wallMaterials[k] = makeDeepSurfaceMaterial(packs[k], u, {
+    repeat: k === 'bark' ? [2.2, 1.4] : [2.8, 1.7],
+    clipSilhouette: true,
+    ambient: [0.22, 0.24, 0.32],
+  });
+}
+const wallGeo = new THREE.BoxGeometry(4.4, 2.75, 0.38);
+const wall = new THREE.Mesh(wallGeo, wallMaterials[currentWall]);
+wall.position.set(-1.35, 1.375, -1.2);
+wall.rotation.y = 0.36;
+scene.add(wall);
+
+// Slanted terracotta roof-tile coping cap right on top of the brick wall (local YXZ order seats flush!)
+const roofTileMat = makeDeepSurfaceMaterial(packs.roof_tiles, u, { repeat: [3.2, 1.1], ambient: [0.24, 0.25, 0.34] });
+const coping = new THREE.Mesh(new THREE.BoxGeometry(4.65, 0.16, 0.92), roofTileMat);
+coping.position.set(-1.35, 2.74, -1.16);
+coping.rotation.order = 'YXZ';
+coping.rotation.y = 0.36;
+coping.rotation.x = 0.22;
+scene.add(coping);
+
+// Carved stone bollard/plinth right beside the wall corner!
+const carvedMat = makeDeepSurfaceMaterial(packs.carved_stone, u, { repeat: [1.0, 1.0], ambient: [0.24, 0.26, 0.34] });
+const plinth = new THREE.Mesh(new THREE.BoxGeometry(0.92, 1.25, 0.92), carvedMat);
+plinth.position.set(-3.75, 0.625, -0.2);
+plinth.rotation.y = 0.25;
+scene.add(plinth);
+
+// ── 2. Cobblestone Street (2 triangles!) + Crushed Gravel Verge (2 triangles!) ──
+const cobbleMat = makeDeepSurfaceMaterial(packs.cobbles, u, { repeat: [7.5, 7.5], depthScale: 0.048, ambient: [0.22, 0.25, 0.34] });
+const street = new THREE.Mesh(new THREE.PlaneGeometry(18, 18), cobbleMat);
+street.rotation.x = -Math.PI / 2;
+scene.add(street);
+
+const gravelMat = makeDeepSurfaceMaterial(packs.gravel, u, { repeat: [4.2, 4.2], depthScale: 0.042, ambient: [0.24, 0.26, 0.32] });
+const verge = new THREE.Mesh(new THREE.PlaneGeometry(18, 4.2), gravelMat);
+verge.rotation.x = -Math.PI / 2;
+verge.position.set(0, 0.008, -3.5);
+scene.add(verge);
+
+// ── 3. Oak Tree Trunk (single cylinder!) with Deep Furrowed Bark + Foliage Crown ──
+const barkMat = makeDeepSurfaceMaterial(packs.bark, u, { repeat: [2.2, 2.4], ambient: [0.20, 0.21, 0.26] });
+const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.48, 3.6, 16, 1), barkMat);
+trunk.position.set(2.35, 1.8, -0.85);
+scene.add(trunk);
+
+const leafMat = new THREE.MeshStandardMaterial({ color: 0x3b582c, roughness: 0.88 });
+const sunLeaf = new THREE.DirectionalLight(0xffcb88, 1.8);
+sunLeaf.position.set(12, 5, 10);
+scene.add(sunLeaf);
+scene.add(new THREE.HemisphereLight(0x9fb8e0, 0x334022, 0.7));
+for (const [lx, ly, lz, r] of [
+  [2.35, 4.25, -0.85, 1.38], [1.55, 3.85, -0.55, 0.92], [3.05, 3.9, -1.05, 1.02], [2.2, 4.65, -0.15, 0.85],
+]) {
+  const puff = new THREE.Mesh(new THREE.DodecahedronGeometry(r, 1), leafMat);
+  puff.position.set(lx, ly, lz);
+  scene.add(puff);
+}
+
+// ── Controls & Verification Hooks ──
+const sunSlider = document.getElementById('sunSlider') as HTMLInputElement;
+const sunLbl = document.getElementById('sunLbl') as HTMLSpanElement;
+const depSlider = document.getElementById('depSlider') as HTMLInputElement;
+const depLbl = document.getElementById('depLbl') as HTMLSpanElement;
+const statsEl = document.getElementById('stats') as HTMLDivElement;
+
+const trisWall = (wallGeo.index?.count ?? 0) / 3;
+const trisStreet = (street.geometry.index?.count ?? 0) / 3;
+const trisTrunk = (trunk.geometry.index?.count ?? 0) / 3;
+
+function syncUI(): void {
+  document.querySelectorAll('[data-mode]').forEach((el) => el.classList.toggle('on', (el as HTMLElement).dataset.mode === currentMode));
+  document.querySelectorAll('[data-wall]').forEach((el) => el.classList.toggle('on', (el as HTMLElement).dataset.wall === currentWall));
+  sunSlider.value = String(sunElevDeg); sunLbl.textContent = `${sunElevDeg}°`;
+  depSlider.value = String(depthScale); depLbl.textContent = depthScale.toFixed(3);
+  const modeDesc = currentMode === 'flat' ? 'Flat (0 relief)' : currentMode === 'shade' ? 'Phone (normal + AO)' : 'High (10-step POM + SH)';
+  statsEl.textContent =
+    `mode  : ${modeDesc}\n` +
+    `tris  : wall ${trisWall} · street ${trisStreet} · trunk ${trisTrunk}\n` +
+    `added : 0 extra triangles`;
+}
+document.querySelectorAll('[data-mode]').forEach((el) => {
+  (el as HTMLButtonElement).onclick = () => { currentMode = (el as HTMLElement).dataset.mode as DeepSurfaceMode; u.setMode(currentMode); syncUI(); };
+});
+document.querySelectorAll('[data-wall]').forEach((el) => {
+  (el as HTMLButtonElement).onclick = () => {
+    currentWall = (el as HTMLElement).dataset.wall as DeepSurfaceKind;
+    wall.material = wallMaterials[currentWall];
+    syncUI();
+  };
+});
+sunSlider.oninput = () => { sunElevDeg = Number(sunSlider.value); updateSun(); syncUI(); };
+depSlider.oninput = () => { depthScale = Number(depSlider.value); u.uDepthScale.value = depthScale; syncUI(); };
+
+const CAMS: Record<string, { p: [number, number, number]; t: [number, number, number] }> = {
+  overview: { p: [1.6, 1.95, 7.2], t: [0.2, 1.15, -0.5] },
+  wall: { p: [-3.4, 1.75, 1.9], t: [-1.1, 1.45, -1.2] },
+  street: { p: [0.4, 0.85, 4.4], t: [-0.2, 0.15, -0.6] },
+};
+function setCam(id: string): void {
+  const c = CAMS[id] ?? CAMS.overview;
+  camera.position.set(...c.p);
+  controls.target.set(...c.t);
+  controls.update();
+  document.querySelectorAll('[data-cam]').forEach((el) => el.classList.toggle('on', (el as HTMLElement).dataset.cam === id));
+}
+document.querySelectorAll('[data-cam]').forEach((el) => {
+  (el as HTMLButtonElement).onclick = () => setCam((el as HTMLElement).dataset.cam || 'overview');
+});
+syncUI();
+
+let frames = 0;
+function tick(): void {
+  controls.update();
+  renderer.render(scene, camera);
+  frames++;
+  (window as unknown as Record<string, unknown>).__dsFrames = frames;
+  requestAnimationFrame(tick);
+}
+
+window.addEventListener('resize', () => {
+  const w = window.innerWidth, h = window.innerHeight;
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+  renderer.setSize(w, h);
+});
+
+const win = window as unknown as Record<string, unknown>;
+win.__dsSet = (opts: Partial<{ mode: DeepSurfaceMode; wall: DeepSurfaceKind; sunElev: number; depth: number; cam: string }>) => {
+  if (opts.mode) { currentMode = opts.mode; u.setMode(currentMode); }
+  if (opts.wall) { currentWall = opts.wall; wall.material = wallMaterials[currentWall]; }
+  if (opts.sunElev !== undefined) { sunElevDeg = opts.sunElev; updateSun(); }
+  if (opts.depth !== undefined) { depthScale = opts.depth; u.uDepthScale.value = depthScale; }
+  if (opts.cam) setCam(opts.cam);
+  syncUI();
+};
+win.__dsBench = async (runs = 30) => {
+  // Honest un-vsynced GPU timing (`queue.onSubmittedWorkDone()`, bracketed flat/shade/pom/flat2!)
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const dev: GPUDevice | undefined = (renderer as any).backend?.device;
+  const runMode = async (m: DeepSurfaceMode) => {
+    u.setMode(m);
+    for (let w = 0; w < 6; w++) renderer.render(scene, camera);
+    if (dev) await dev.queue.onSubmittedWorkDone();
+    const t0 = performance.now();
+    for (let i = 0; i < runs; i++) {
+      renderer.render(scene, camera);
+      if (dev) await dev.queue.onSubmittedWorkDone();
+    }
+    return Number(((performance.now() - t0) / runs).toFixed(3));
+  };
+  await runMode('pom');
+  const flat1 = await runMode('flat');
+  const shade = await runMode('shade');
+  const pom = await runMode('pom');
+  const flat2 = await runMode('flat');
+  u.setMode(currentMode);
+  const flatAvg = Number(((flat1 + flat2) * 0.5).toFixed(3));
+  return {
+    flatMs: flatAvg,
+    shadeMs: shade,
+    pomMs: pom,
+    deltaShadeMs: Number((shade - flatAvg).toFixed(3)),
+    deltaPomMs: Number((pom - flatAvg).toFixed(3)),
+  };
+};
+win.__dsReady = true;
+requestAnimationFrame(tick);

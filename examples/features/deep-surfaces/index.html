@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Fresnel · Deep Surfaces (POM + Self-Shadow + Silhouette)</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { width: 100%; height: 100%; overflow: hidden; background: #1e2736; font-family: system-ui, -apple-system, sans-serif; color: #f8fafc; }
+    canvas { display: block; width: 100%; height: 100%; }
+    #panel {
+      position: fixed; top: 12px; left: 12px; z-index: 10;
+      width: 262px; max-width: calc(100vw - 24px);
+      background: rgba(12, 16, 26, 0.80); backdrop-filter: blur(10px);
+      border: 1px solid rgba(226, 232, 240, 0.22); border-radius: 10px;
+      padding: 11px 12px; font-size: 12px; line-height: 1.35;
+      transition: opacity 0.2s ease;
+    }
+    #panel h1 { font-size: 13px; font-weight: 700; margin-bottom: 2px; }
+    #panel .sub { font-size: 11px; color: #cbd5e1; margin-bottom: 8px; }
+    .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; margin-bottom: 7px; }
+    .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin-bottom: 7px; }
+    .lblRow { display: flex; justify-content: space-between; font-size: 11px; margin-bottom: 2px; color: #e2e8f0; }
+    input[type="range"] { width: 100%; accent-color: #f59e0b; margin-bottom: 7px; cursor: pointer; }
+    button {
+      background: rgba(30, 41, 59, 0.88); color: #e2e8f0;
+      border: 1px solid rgba(148, 163, 184, 0.28); border-radius: 6px;
+      padding: 5px 6px; font-size: 11px; font-weight: 600; cursor: pointer;
+    }
+    button:hover { background: rgba(51, 65, 85, 0.95); }
+    button.on { background: rgba(245, 158, 11, 0.26); border-color: rgba(251, 191, 36, 0.82); color: #fef3c7; }
+    #stats {
+      margin-top: 6px; padding-top: 6px; border-top: 1px solid rgba(148, 163, 184, 0.22);
+      font-family: ui-monospace, Menlo, monospace; font-size: 10px; color: #cbd5e1; white-space: pre-line;
+    }
+    @media (max-width: 600px) {
+      #panel { top: 8px; left: 8px; width: 220px; padding: 8px 9px; }
+      #panel .sub { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <div id="panel">
+    <h1>Deep Surfaces · Real Depth</h1>
+    <div class="sub">POM + grazing self-shadow + silhouette clip · 0 extra tris</div>
+    <div class="grid3" id="modeBtns">
+      <button data-mode="flat">Flat</button>
+      <button data-mode="shade">Phone</button>
+      <button data-mode="pom" class="on">High POM</button>
+    </div>
+    <div class="grid3" id="wallBtns">
+      <button data-wall="brick" class="on">Brick</button>
+      <button data-wall="cobbles">Cobbles</button>
+      <button data-wall="bark">Bark</button>
+      <button data-wall="roof_tiles">Roof Tiles</button>
+      <button data-wall="gravel">Gravel</button>
+      <button data-wall="carved_stone">Carved</button>
+    </div>
+    <div class="lblRow"><span>Sun Elevation</span><span id="sunLbl">16°</span></div>
+    <input id="sunSlider" type="range" min="8" max="58" step="1" value="16" />
+    <div class="lblRow"><span>Relief Depth</span><span id="depLbl">0.085</span></div>
+    <input id="depSlider" type="range" min="0" max="0.14" step="0.005" value="0.085" />
+    <div class="grid3">
+      <button data-cam="overview" class="on">Scene</button>
+      <button data-cam="wall">Wall Edge</button>
+      <button data-cam="street">Street</button>
+    </div>
+    <div id="stats">Loading WebGPU…</div>
+  </div>
+  <script type="module" src="./main.ts"></script>
+</body>
+</html>
