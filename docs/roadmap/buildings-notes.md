@@ -214,6 +214,8 @@ ROADMAP_SHOTS="$(mktemp -d)" xvfb-run -a node scripts/district-smoke.mjs --webgp
 
 [Key West](studio-proof/build-desktop-start.jpg) · [Phone tower](studio-proof/build-phone-tower.jpg) · [Two seeds](studio-proof/build-desktop-lots.jpg) · [Offline](studio-proof/build-phone-published.jpg)
 
+[Resizing, count locks and the full range of sizes](building-dimensions.md) work in Studio and on the Buildings page.
+
 Open Studio, create or open a project, and choose **Edit in Studio**. Use **New → Trail valley** for a world with a path. Then choose **New → Building designer**.
 
 1. Swipe the style row to choose a cottage, Key West house, corner shop, walk-up, factory yard, stone tower, apartment building, glass tower or garage.
