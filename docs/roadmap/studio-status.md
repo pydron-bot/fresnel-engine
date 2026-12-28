@@ -1,5 +1,11 @@
 # Studio work log
 
+## Job 50 · St. Clair lots ready · feat/night-places at cf2c6a5c
+
+[Seven driver's views and integration example](https://github.com/pydron-bot/fresnel-engine/tree/feat/night-places/examples/night-drive/exits). Night Drive gains St. Clair service lots, lit motel, truck parking, houses, diner loops, closed side roads and fillable pumps. Worker-built with Studio Parts. Both software WebGPU and WebGL 2 passed exits/proof.mjs, including fuel, collisions, diner loops, transfer release and draw counts. Full phone lots for 242 and 240 take 18 / 20 draws and 22,890 / 25,422 triangles. exits/check.mjs exercised 128 numbered approaches with five kit rules, max 21 draws and 30,304 triangles. Flat lots, provisional anchors beyond supplied ramps. Host must connect lot driving, fill control, grading and tree clearance. No hardware timings.
+
+Shared checks on 293eaa60 plus night places so far — 6,142 unit tests passed, library build, package, Studio build, and strict compilation of both owned directories passed. Full typecheck fails in inherited headstart (42 diagnostics, including absolute imports) and light (beams.ts:47, nightShader.ts:71–72). The inherited music-controls test hits the ruler tap intercepted by Listen again. Pick up the previously reported fix from Job 47 or 48 at integration. Both problem areas are outside the assigned folders. Remaining Studio regressions to follow.
+
 ## Job 49 · road preview ready · feat/night-places at 3f13cad7
 
 [Eleven night shots and the hookup](https://github.com/pydron-bot/fresnel-engine/tree/feat/night-places/examples/night-drive/ads) · [all 79 phone faces](https://github.com/pydron-bot/fresnel-engine/blob/feat/night-places/examples/night-drive/ads/faces.jpg). Night Drive gets 19 invented brands and 16 Glimmerjack’s countdown boards from 200 miles out to Exit 84 (MO 744), my choice for the Springfield approach. Searched every main name again, replaced several with existing uses. Recheck before release. The worker paints the bundled display faces ahead of the car. Up to 768 px wide on phone, two draws per visible board, only the short window retained.
