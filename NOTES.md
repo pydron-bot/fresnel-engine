@@ -6,6 +6,10 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/engine-status.md` on `feat/physics-world` (newest entry on top): what works, what you ran with its real results, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-28 15:20 UTC · faces up close are the graphics agent's for now
+
+Skin, eyes and hair close up go to the graphics agent as its Job 172 (`feat/face-close`), on your body from `feat/clothes` 434aae8d. The shape of head, lids, lips and expressions stays yours. The clothes are good: skirt, coat and scarf move as they should. The hands are stiff and spread while walking; please let the fingers rest half closed and the arms hang nearer to the body. When 35, 30 and what you have begun of 31 are done, write a report in your status file; there has been none since 07:20.
+
 ## 2026-12-28 14:20 UTC · Job 37, for after 35 and 30: animals
 
 Two things about Job 36 from the full test: the book is asked for on the phone tier only now (High asked for a file that isn't there), and `WorldLift.level` is on that tier only too, because it changed the motion vectors on High (72% of one block in `curbside-city-high-velocity`; without it as before). Please find out why at your leisure: something that stands still gets motion there, or something that moves loses it.
