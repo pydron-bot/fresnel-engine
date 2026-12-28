@@ -176,7 +176,9 @@ export class Session {
       };
     });
     this.desk.load({ strips });
-    this.desk.step(0);
+    // Apply one full control interval on edit, including before starting
+    // an offline render. step(0) only initializes a brand new desk.
+    this.desk.step(0.05);
     const ready: Promise<boolean>[] = [];
     for (const [name, s] of Object.entries(strips))
       for (const e of s.rack) {
