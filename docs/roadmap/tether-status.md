@@ -2,6 +2,19 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-28 — Job 128 part 1 complete: Hero Sedan inside & out pushed (`feat/night-drive`)
+
+- **Unbadged 2020s midsize fastback sedan (`vehicles/heroSedan.ts` + `vehicles/heroTextures.ts`) built & pushed with 10 WebP proofs in `docs/benchmarks/j128_proof/`:**
+  - **Exterior (`73,938` tris desktop, inside `60k–120k` hero budget):** `ExtrudeGeometry` sculpted side panels with true semi-circular wheel-arch cutouts + recessed liners, `LatheGeometry` round tires + 5-twin-spoke machined alloys + rotors + red brake calipers, lofted power-dome hood & fastback roof dome, seamless `CatmullRomCurve3` A/B/C pillars, recessed honeycomb grilles, swept LED blade DRLs & dual projectors, full-width crimson LED rear light bar, dual chrome exhaust tips, wing mirrors, flush door handles.
+  - **Interior:** two-tier rounded dash with brushed aluminum vents & cyan ambient LED light piping, **unobstructed `1024×360` working digital gauge cluster** (speed/RPM dials, needles, gear `D7`, `MP`, `HIGH/LOW BEAM`, turn arrows, fuel/temp), **`12.3"` floating infotainment screen** (`1024×512` I-44 W nav map, `Exit 242`, `Glimmerjack's Travel Ctr`, climate, audio), center console (piano top, climate knobs, shifter, cupholders, stitched armrest), diamond-stitched bolstered front & rear seats with headrests, sculpted door cards + speaker grilles, center rearview mirror, flat-bottom 3-spoke leather steering wheel with red 12-o'clock marker, stalks, and **driver hands gripping 9-and-3**.
+  - **Static material batching (`mergeGeometries`):** slashed `road_eye` from `303 → 137` draws and `phone_eye` from `274 → 108` draws!
+  - **Verified on Quadro P1000 (`0` errors on WebGPU & WebGL 2):**
+    - Showroom (`?showroom=1&sview=front34|rear34|side|interior_driver|interior_dash|interior_wide`): `73,938` tris, `0` errors.
+    - High `1920×1080` WebGPU I-44 W: **`137` draws**, **`148,265` tris**, `0.00 ms` steady-state stream.
+    - Phone `390×844` WebGPU: **`108` draws** (`≤ 165`), **`68,705` tris** (`≤ 310,000`).
+    - WebGL 2 High: **`140` draws**, **`158,311` tris**, `0` errors.
+- **Next:** Drivable `pickup`, `semi` (with articulated trailer), and `motorcycle` (with rider) + 14 traffic classes (`vehicleFleet.ts`), live `60 s` drive filmstrip & P1000 High/Phone timings, merge check for `feat/night-traffic` & `feat/night-places` -> **Milestone 1 review stop**.
+
 ## 2026-12-28 — Job 127 complete: full physically-based night lighting (`feat/night-drive`)
 
 - **Added across `light/nightShader.ts`, `light/cabinLighting.ts`, `light/trafficLights.ts`, `main.ts`:**
