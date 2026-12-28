@@ -2,6 +2,32 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-28 — Job 170 complete: Evening street relit (`feat/film-camera`)
+
+- **What changed on `feat/film-camera`:**
+  - **Lighting (`examples/features/evening-street/main.ts`):** Adopted Job 161's cool deep-indigo dusk sky dome (`hor: [0.16, 0.14, 0.24]`, `mid: [0.045, 0.070, 0.14]`, `zen: [0.015, 0.022, 0.048]`), cool skylight fill (`hemi 0x5c739e @ 0.68`, `keyMoon 0x8fa6cc @ 0.38`), and warm sodium streetlamps (`0xffa642 @ 46/38`) + `HARBOR BAR` interior lights (`28/20`) + soft porch spill (`8`). Added merged radial warm amber streetlamp & headlight light pools on the damp slate granite setts (`cobbles`).
+  - **Unified brick scale & tone (`225 × 75 mm`, matching `district.ts`):** Switched `contextDist` (`feat/buildings-4`) to **`hour = 21`** with `shade: vec3(0.60, 0.62, 0.72)` so distant apartments use real night masonry and warm lit windows instead of bright noon orange. Added `makeBoxWorldUv()` so `upperWall`, `barSideN/S`, `barBackWall`, `shopWall`, `pilaster`, and `pier` all share exact `1.80 × 1.20 m` (`8 × 16`) courses with zero stretched bricks. Added backwards-compatible optional `sunColor`, `tint`, `aoStrength`, `specGain`, and `selfShadowStrength` to `src/experimental/deepSurfaces/material.ts` so the POM brick pilaster and granite street setts match the evening scene light instead of hardcoded golden-hour sunlight.
+  - **Trees (`hyperTrees`):** Replaced the hand-rolled foliage shader with canonical Job 167 `createHyperTreeMaterial` (`lod[0]` High/Ultra, `lod[1]` Medium, `lod[2]` Phone, `sssStrength: 0.85, aoFloor: 0.65`) plus `hyperTrees.ts` / `hyperTextures.ts` atlas fix.
+  - **`HARBOR BAR` glass & interior:** Replaced the glowing flat beige slab with a dark walnut paneled bar-back, 3 shelves with thin warm amber under-shelf strips, 21 emerald/amber Beer-Lambert bottles standing on the shelves, stools, and pendant lamps behind real screen-space refracting leaded plate glass (`refractRT`, `refractStrength: 0.0042`). Added optional `dispersionGain` to `src/experimental/glass/material.ts` (`0.10` for flat pub panes) to remove the grazing magenta wash.
+  - **Gilded mirror & coastal terrace doorway (`portals`):** Hidden backing `shopWall` / `shopSign` / `mFrame` / `doorMesh` during the mirror pass so `reflectCam` sees cleanly across the street to `HARBOR BAR`, the upstairs lit windows, oak tree, and sedan. Corrected WebGPU `RenderTarget` Y-orientation (`flipPlaneUv(true, true)` on mirror, `flipPlaneUv(false, true)` on doorway) and removed the center lantern post blocking the sunset.
+  - **Sedan nose, film pass & HUD:** Calmed `CLOSE_MATS` (`led: 0x444c58`, `chrome: 0x5c6470`, `plate: 0x76746c`, `lowbeam: 0xb8965c`), removed black letterbox bars (`vec4(withGrain.mul(vig), 1.0)`), fixed boot active tier button sync, added collapsible HUD (`?still=1` / Phone auto-collapsed), merged static boxes, skipped `refractRT` double pass on Phone, and switched telemetry from lifetime-cumulative `renderer.info.render.calls` to true per-frame `renderer.info.render.drawCalls`.
+- **Benchmarks on real Quadro P1000 WebGPU (`TOTAL_ERRS: 0`):**
+  | Tier / View | Viewport | Per-frame `drawCalls` | Triangles | Frame ms (EMA) | `refractRT` | Portals |
+  |---|---:|---:|---:|---:|---:|---:|
+  | **High** (`street`) | `1280×720` | `154` | `169,559` | `18.9 ms` | `640px` | `2` |
+  | **High** (`bar`) | `1280×720` | `106` | `140,627` | `16.6 ms` | `640px` | `2` |
+  | **High** (`brick`) | `1280×720` | `80` | `41,655` | `16.6 ms` | `640px` | `2` |
+  | **High** (`mirror`) | `1280×720` | `99` | `102,089` | `16.7 ms` | `640px` | `2` |
+  | **Medium** (`street`) | `1280×720` | `108` | `67,699` | `18.4 ms` | `512px` | `2` |
+  | **Ultra** (`street`) | `1280×720` | `154` | `169,559` | `18.4 ms` | `1024px` | `2` |
+  | **Phone** (`street`) | `390×844` | **`28`** (`<= 165` ✓) | **`25,307`** | `18.0 ms` | off | `1` |
+- **Side-by-side vs Job 161 (`docs/benchmarks/j170_proof/j170_vs_j161.webp`) — which is better?**
+  - **Job 170 wins on** material and architectural realism: unified `225×75 mm` brick with POM relief, damp granite setts instead of flat painted road, lush `hyperTrees` catching streetlamp light, real screen-space refracting `HARBOR BAR` interior, and live gilded mirror + coastal terrace doorway.
+  - **Job 161 still wins on** downtown storefront energy and signage pop (multiple illuminated neon signs `DINER / COFFEE / HOTEL / ARCADE`, striped awnings, bright oncoming headlight cones). Also note: the right-side `MIRROR & CO.` brick wall reads slightly warmer orange under its nearby streetlamp than the burgundy `buildings-4` apartments.
+- **Verified:** `tsc --noEmit` 0 errors, Vitest `6/6` files / `30/30` tests pass (`hyperFoliage`, `deepSurfaces`, `glass`, `filmCamera`, `portals`, `weathering`), WebGPU `TOTAL_ERRS: 0`.
+- **Proofs (`docs/benchmarks/j170_proof/`):** `j170_vs_j161.webp`, `j170_details_grid.webp`, `j170_phone.webp`.
+- **Remaining queue order:** `175` (done) → `173` (done) → `174` (done) → `170` (done) → **`171` (15 more furnishings, `feat/furnishings`, NEXT!)** → **`163` (storm revisit, `feat/storm`)**.
+
 ## 2026-12-28 — Job 174 complete (step 1): Effects system format, WebGPU compute & CPU runners, 4 public-format effects (`feat/effects-system`)
 
 - **Format pushed early for Studio Job 62 (`9c96cb0c`):**
