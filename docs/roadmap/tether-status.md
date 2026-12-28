@@ -2,6 +2,18 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-28 — Job 173 complete (step 1): Parametric deer & dog, closed skinned mesh, Froude gaits & zero-slide feet (`feat/animals`)
+
+- **Scope:** First step of *"Animals made from rules"* (`wip/release-99`) — pure-TS `src/experimental/animals/{params,mesh,gait,index}.ts` (**zero Three.js / DOM imports**) + live showcase `examples/features/animals/` (branched cleanly from `origin/main` @ `01090694`). No coat/fur yet (step 2).
+- **One set of numbers (`params.ts`):** `DEER_PARAMS` (white-tailed stag: tall slender unguligrade cannon bones, long upright neck, alert ears, branched antlers, short tail, hooves) and `DOG_PARAMS` (athletic shepherd/pointer: deep barrel chest, waist tuck, shorter forward neck, crisp forehead stop + boxy muzzle, sweeping curved tail, muscular digitigrade limbs, paws), continuously morphed via `blendAnimals(DEER, DOG, t)`.
+- **Closed skinned mesh (`mesh.ts`):** Single closed `25`-bone `SkinnedMesh` (`deer: 1,338 verts / 2,604 tris`, `dog: 1,098 verts / 2,156 tris`, `0.5 blend: 2,604 tris`) with continuous limbs lofted directly from recessed shoulder/haunch into hoof/paw (zero floating feet!), normalized 4-bone weights summing strictly to `1.0`, zero `NaN`s.
+- **Locomotion & ground locking (`gait.ts`):** Alexander Froude gait selection ($Fr = v^2 / (g \cdot L)$) automatically transitions `stand → walk → trot → run` (4-beat lateral walk, 2-beat diagonal trot, asymmetric gallop with spine flexion/extension and ~85% head pitch stabilization). Stance feet lock to exact world `(x, groundY(x, z), z)` coordinates with analytical 2-bone limb IK (`elbow` back, `stifle` forward).
+- **Verified (`tsc --noEmit` 0 errors, `tests/animals.test.ts` `4/4` pass, real Quadro P1000 WebGPU `0` console errors):**
+  - **Measured stance foot slide over rolling uneven terrain:** **`0.00 mm`** (`<= 20 mm` budget ✓) across `walk`, `trot`, and `run` for `deer`, `dog`, AND `0.5 hybrid`!
+  - **Proofs:** `docs/benchmarks/j173_proof/j173_sil_deer.webp`, `j173_sil_dog.webp`, `j173_sil_hybrid.webp` (pure black side silhouettes at 4 cycle moments `t=0, 0.25, 0.5, 0.75` for walk/trot/run — antlers, ears, hooves/paws, stop, and tails fully inside frame and unmistakably distinct!), `j173_clay_blend.webp` (3/4 lit clay on uneven grid showing `0.0 → 0.5 → 1.0`).
+- *Honest note for step 2:* Because limbs blend into the trunk via lofted tubes rather than an SDF smooth-union surface, minor shoulder/haunch facet seams remain visible in the 3/4 clay view (and `run t=0.50` hind flexion is slightly acute). Step 2 (coat/fur + SDF shoulder blending) can smooth those while bringing 40 low-LOD animals well under `60,000` tris.
+- **Updated queue order** (per `NOTES.md 15:25 UTC`): `168` → `172` → `167` → `173` (done) → **`174` (effects system, `feat/effects-system`)** → **`170`** → **`171`** → **`163`**.
+
 ## 2026-12-28 — Job 167 complete: Root-cause tree fix (`feat/storm` @ `faffe671`, `feat/night-drive` @ `facfe94d`, applied in `feat/film-camera` ready for Job 170)
 
 - **Root causes found (why Jobs 160, 163, and 164 showed coarse flat dark slabs):**
