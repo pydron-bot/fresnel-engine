@@ -176,10 +176,10 @@ export class StrandHairMesh {
     const u0: N = s0.add(0.5).div(fS);
     const u1: N = s1.add(0.5).div(fS);
 
-    const pA0: N = texture(this.guideTex, vec2(u0, g0v)).level(0).xyz;
-    const pA1: N = texture(this.guideTex, vec2(u1, g0v)).level(0).xyz;
-    const pB0: N = texture(this.guideTex, vec2(u0, g1v)).level(0).xyz;
-    const pB1: N = texture(this.guideTex, vec2(u1, g1v)).level(0).xyz;
+    const pA0: N = texture(this.guideTex, vec2(u0, g0v)).level(float(0)).xyz;
+    const pA1: N = texture(this.guideTex, vec2(u1, g0v)).level(float(0)).xyz;
+    const pB0: N = texture(this.guideTex, vec2(u0, g1v)).level(float(0)).xyz;
+    const pB1: N = texture(this.guideTex, vec2(u1, g1v)).level(float(0)).xyz;
 
     const p0: N = mix(pA0, pA1, ft);
     const p1: N = mix(pB0, pB1, ft);
