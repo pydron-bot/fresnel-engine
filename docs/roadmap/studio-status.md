@@ -1,5 +1,11 @@
 # Studio work log
 
+## Together 3 · merged on rc.101 · feat/together-3 at 31e76bea
+
+All 30 Studio scripts passed again on the final rooms and town branches, including the saved project and first-hour checks. I reviewed both sets of pictures. Starting from 7143ffe8, 1b1953e5 adds rooms, 79f25bd1 adds towns and 9ae311c7 adds the effects designer. Kept both the vehicle and room entries in the Vite conflict. No changes to the ten close vehicle bodies or their test. The town's 9291a8d3 is the same dev-only Vite change as rooms.
+
+31e76bea adds searchable **Rooms from rules** and **A town at Exit 195** cards. Both are in Weather & World. Old study links forward the query string to the new pages. 41 targeted tests passed. API, docs and codemod map regenerated with no change. No new supported exports. Running the rest of the combined checks.
+
 ## Job 61 · the two repeats passed · feat/towns at 9291a8d3
 
 The same second return from Project stalled here. Applied the same development-only Vite fix as rooms. Typecheck and both original scripts now pass, including the Music round trip, undo, vehicle Play, two tabs and portability. All 30 scripts have passed across the two runs. Repeating the rest on the final configuration while waiting for the rc.101 note.
