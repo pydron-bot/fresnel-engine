@@ -2,6 +2,26 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-28 — Job 166 complete: Rule-based 15 diner & motel furnishings (`feat/furnishings` @ `96749f32`) + Night Drive full-moon lift (`feat/night-drive` @ `3ecf03a7`)
+
+- **Job 160 follow-up — Night Drive full-moon ground lift (`feat/night-drive` @ `3ecf03a7`):**
+  - Lifted full-moon irradiance (`moonLx: 0.92 → 1.95` dry, `0.34 → 0.72` rain; `skyLx: 0.095 → 0.22`), regional `vergeTint` (~2.5×), `rockTint` (~1.4×), `wallTint` (~1.3×), `deepWoods` minimum, horizon bluff silhouette, and `roadsideInstancer` tree/grass `backScale`.
+  - Roadside grass, rock cuts, trees, houses & rolling Ozark hills now read clearly under the full moon **without headlights** on **both High and Phone (`390×844`)** with `0` errors. Proof: `docs/benchmarks/j160_proof/j160_moon_lift.webp`.
+- **Job 166 — Rule-based diner & motel furnishings (`feat/furnishings` @ `96749f32`):**
+  - Added pure-TS `src/experimental/furnishings/{types,geo,diner,motel,index}.ts` (**zero Three.js / DOM imports**) aligned with *"Rooms made from rules"* (`wip/release-99`).
+  - Smooth beveled/lathed/sculpted geometry helpers (`roundedBox`, `lathe`, `torus`, `rod`, `pillow`, `pleatedPanel` — **zero plain un-beveled boxes!**), deterministic seeds, `collisionBox`, `weightKg`, `soundMaterial`, `anchors` (`sit`, `sleep`, `serve`, `place_top`, `mount_wall`), and 3-tier LOD triangle estimates.
+  - All **15 required diner & motel items** wired to real `src/experimental/materialsShelf/recipes.ts` recipes (`wood_oiled`, `wood_raw`, `wood_painted`, `leather`, `marble`, `chrome`, `brushed_aluminum`, `copper_patina`, `ceramic_tile`, `cotton`, `wool`, `velvet`, `canvas`, `plastic_glossy`, `plastic_matte`, `glass_clear`, `glass_tinted`, `wax`, `fruit`):
+    - **Diner (8):** `booth`, `counter`, `stool`, `table`, `chair`, `coffee_machine`, `pie_case`, `menu_board`.
+    - **Motel (7):** `bed`, `night_table`, `lamp`, `television`, `curtain`, `rug`, `bath`.
+  - Gallery & showcase viewer: `examples/features/furnishings/` with `PMREMGenerator` studio softboxes, procedural micro-bump maps, 3 seeds side by side per kind, plus an 18-piece diner + motel rooms vignette (**`59,933` tris** total across all 18 `close` pieces — right under the `60,000`-tri room target!).
+- **Weakest items caught in first capture & mended before reporting:**
+  1. Single-drawer `night_table` variant left a floating gap beneath its top slab -> locked carcass flush below top slab & extended splayed legs cleanly to carcass underside.
+  2. All 3 TV seeds (`11, 29, 53`) rolled CRT due to `mod 18` collision -> adjusted seed hash so `11, 29` show retro wood CRT (with rotary dials & rabbit ears) beside `53` sleek motel flatscreen.
+  3. Cropped `curtain` brass rod/finials, low `rug` angle, flat `bath` rim angle, missing `resize` handler on `1280×720` rooms vignette, and TV facing backward in rooms vignette -> adjusted camera presets, added `resize` listener + geometry disposal, and rotated room TV toward the bed.
+- **Verified (`tsc --noEmit` 0 errors, `tests/furnishings.test.ts` 2/2 pass in `146 ms`, real Quadro P1000 WebGPU `0` console errors):**
+  - Proofs: `docs/benchmarks/j166_proof/j166_furnishings_all15.webp` (all 15 kinds × 3 seeds = 45 pieces in one lit picture, close by), `docs/benchmarks/j166_proof/j166_rooms_vignette.webp` (18-piece diner + motel suite).
+- **Queue status:** Jobs **159, 160 (+ 3 live traffic photos + full-moon lift), 165, 161, 162, 166, 163, and 164** are ALL complete, verified, and pushed. Continuing 20-min polling of `origin/wip/tether-notes:NOTES.md`.
+
 ## 2026-12-28 — Job 164 complete: Combined walkable evening street (Jobs 154–158 together) (`feat/film-camera` @ `34b4e1a0`)
 
 - **Merged `origin/main` (rc.97 @ `8efc1760`)** and integrated `src/experimental/{weathering,materialsShelf,deepSurfaces,portals,glass,buildings,vehicles}` from their latest branches into ONE walkable evening city block at `examples/features/evening-street/` (`WASD`/arrows walk, mouse drag look, view bookmarks, tier switcher, film-stock toggle, weathering age slider).
