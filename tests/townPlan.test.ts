@@ -1,3 +1,4 @@
+import { survey } from '../examples/town-study/survey';
 import { readFileSync } from 'node:fs';
 import { beforeAll, expect, it } from 'vitest';
 import { loadI44Route } from '../examples/night-drive/route/routeData';
@@ -72,4 +73,23 @@ it('keeps every street climbable, connected to the exit and clear of both ramps'
 });
 it('refuses an impassable approach', () => {
   expect(() => townPlan({ ...g, height: () => g.entry.y + 30 }, 2)).toThrow(/climbable/);
+});
+
+it('registers the larger Exit 195 survey to the measured ground in the route', () => {
+  const { height, local } = survey(land);
+  const errors: number[] = [];
+  for (let x = -320; x <= 320; x += 20)
+    for (let z = -80; z <= 80; z += 8) {
+      const p = local(land.road(x, z).position);
+      errors.push(Math.abs(height(p.x, p.z) - g.height(x, z)));
+    }
+  errors.sort((a, b) => a - b);
+  console.log(
+    'registration median, p90',
+    errors[Math.floor(errors.length / 2)],
+    errors[Math.floor(errors.length * 0.9)],
+  );
+  expect(errors[Math.floor(errors.length / 2)]).toBeLessThan(0.25);
+  expect(errors[Math.floor(errors.length * 0.9)]).toBeLessThan(0.6);
+  expect(() => height(0, 2000)).toThrow(/survey/);
 });
