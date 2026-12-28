@@ -275,6 +275,8 @@ describe('the volume and how far away it is', () => {
     vol.start(0, 0, 0, {});
     run(vol, at(38), 1);
     expect(sim.voxelSize).toBeCloseTo(0.15);
+    sim.limited = true; // The fire has filled them.
+    expect(vol.trigger(0, 0, 2)).toBe(-1); // Far away, no room.
     expect(vol.trigger(0, 0, 30)).toBeGreaterThan(0);
     expect(sim.voxelSize).toBeCloseTo(0.1);
     run(vol, at(38), 0.1);

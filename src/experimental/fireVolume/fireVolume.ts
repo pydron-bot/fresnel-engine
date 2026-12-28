@@ -615,13 +615,14 @@ export class FireVolume {
    */
   trigger(x: number, y: number, z: number, opts: FireVolumeExplosionOptions = {}): number {
     const distance = this.distance(x, y, z);
-    if (!this.canTrigger || !this.explosionHandle || distance > this.blastReach) return -1;
+    if (this.disposed || !this.initialized || !this.explosionHandle || distance > this.blastReach) return -1;
     // A blast close by doesn't put up with a distant fire's coarse voxels: that fire is lit again in its fine ones. (The
-    // smoke of an earlier blast would vanish at once with them, so that is left, and this one is coarse.)
+    // smoke of an earlier blast would vanish at once with them, so that is left, and this one is coarse.) So there is
+    // room, too, however full that fire made them.
     if (this.coarseAt(distance) && !this.bursts.length) {
       for (const f of this.fires) this.unlight(f);
       this.sim.reset();
-    }
+    } else if (!this.canTrigger) return -1;
     this.fit(distance);
     const scale = Math.max(0.25, opts.scale ?? 1);
     const radius = Math.min(MAX_BURST_RADIUS, Math.max(0.2, (opts.radius ?? 1.55) * scale));
