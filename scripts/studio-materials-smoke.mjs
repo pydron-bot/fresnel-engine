@@ -53,6 +53,13 @@ async function visit(phone) {
   };
   /** One finger, or several, from one place to another in steps. */
   const swipe = async (from, to, steps = 8) => {
+    if (!phone) {
+      await page.mouse.move(from[0].x, from[0].y);
+      await page.mouse.down();
+      await page.mouse.move(to[0].x, to[0].y, { steps });
+      await page.mouse.up();
+      return;
+    }
     const cdp = await context.newCDPSession(page);
     const send = (type, touchPoints) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints });
     await send('touchStart', from);
@@ -201,7 +208,7 @@ async function visit(phone) {
 try {
   if (!prod) await host.listen();
   browser = await launchGpuBrowser();
-  for (const phone of [true]) await visit(phone);
+  for (const phone of [true, false]) await visit(phone);
 } finally {
   await browser?.close();
   if (prod) host.httpServer.close();
