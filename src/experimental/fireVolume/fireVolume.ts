@@ -107,8 +107,8 @@ export interface FireVolumeOptions {
   /** Fine cells per sparse brick side (`8`, `16`, or `32`; default `8`). */
   brickSize?: 8 | 16 | 32;
   /**
-   * The most voxels all active fires and explosions take together (default `256_000`). From 60% of it on the smoke thins
-   * out a little sooner, and it fades where no voxel is left for it.
+   * The most voxels all active fires and explosions take together (default `256_000`). Smoke fades where no voxel is left
+   * for it.
    */
   maxVoxels?: number;
   /** Maximum continuous fires simulated volumetrically at once (default `3`). */
@@ -336,6 +336,7 @@ export class FireVolume {
   private readonly blastReach: number;
   private readonly voxelSize: number;
   private readonly maxVoxels: number;
+  private readonly raySteps: number;
   /** The camera, once it is known, and how much nearer its zoom brings things. */
   private readonly eye = new THREE.Vector3();
   private zoom = 0;
@@ -377,6 +378,7 @@ export class FireVolume {
     this.blastReach = options.blastReach ?? FIRE_VOLUME_DEFAULT_BUDGET.blastReach;
     this.voxelSize = options.voxelSize ?? FIRE_VOLUME_DEFAULT_BUDGET.voxelSize;
     this.maxVoxels = options.maxVoxels ?? FIRE_VOLUME_DEFAULT_BUDGET.maxVoxels;
+    this.raySteps = options.raySteps ?? FIRE_VOLUME_DEFAULT_BUDGET.raySteps;
     this.onDeviceLost = options.onDeviceLost;
     this.maxBursts = Math.max(1, Math.round(options.maxBursts ?? 1));
     this.layer = options.lateLayer ?? null;
@@ -437,7 +439,7 @@ export class FireVolume {
       rendering: {
         lightingDivisor: 4,
         filter: 'quadratic',
-        raySteps: options.raySteps ?? FIRE_VOLUME_DEFAULT_BUDGET.raySteps,
+        raySteps: this.raySteps,
         halfResolution: options.halfResolution ?? FIRE_VOLUME_DEFAULT_BUDGET.halfResolution,
       },
     };
@@ -551,7 +553,13 @@ export class FireVolume {
     return !!this.fires[h]?.volumetric;
   }
 
-  /** How far away (x, y, z) looks, m: nearer through a zoomed camera. 0 before the first update. */
+  private see(camera: THREE.Camera): void {
+    camera.getWorldPosition(this.eye);
+    const lens = camera as THREE.PerspectiveCamera;
+    this.zoom = lens.isPerspectiveCamera ? Math.tan((lens.getEffectiveFOV() * Math.PI) / 360) / VIEW_HALF_HEIGHT : 1;
+  }
+
+  /** How far away (x, y, z) looks, m: nearer through a zoomed camera. 0 before the camera is known. */
   private distance(x: number, y: number, z: number): number {
     return Math.hypot(x - this.eye.x, y - this.eye.y, z - this.eye.z) * this.zoom;
   }
@@ -561,11 +569,14 @@ export class FireVolume {
     return this.bursts.some((b) => b.maxLife - b.lifeLeft < FIRE_VOLUME_BURST_SECONDS);
   }
 
-  /** The voxels' size for what burns next `distance` away, and as many as go with its part of the screen: if nothing burns now. */
+  /**
+   * The voxels' size for what burns next `distance` away, and as many as go with its part of the screen: if nothing burns
+   * now. A ray takes a step for as many voxels as near by.
+   */
   private fit(distance: number): void {
     if (!this.sim.vacant || this.blasting) return;
     const scale = fireVoxelScale(distance);
-    this.sim.resize(this.voxelSize * scale, Math.max(4096, Math.floor(this.maxVoxels / scale ** 2)));
+    this.sim.resize(this.voxelSize * scale, Math.max(4096, Math.floor(this.maxVoxels / scale ** 2)), Math.max(8, Math.round(this.raySteps / scale)));
   }
 
   /** The voxels were made for something much further off than `distance`. */
@@ -719,7 +730,9 @@ export class FireVolume {
 
   /** Pre-bind dummy textures for `LateLayer` prewarm passes before the first active fire. */
   ensurePrewarmBindings(camera: THREE.Camera): void {
-    if (this.initialized && !this.disposed) this.sim.ensurePrewarmBindings(camera);
+    if (!this.initialized || this.disposed) return;
+    this.see(camera); // (A blast before the first update has its place as well.)
+    this.sim.ensurePrewarmBindings(camera);
   }
 
   /** Make the volume drawable for a prewarm frame (`LateLayer.forPrewarm`); returns the undo. */
@@ -734,9 +747,7 @@ export class FireVolume {
   update(dt: number, camera: THREE.Camera): void {
     if (this.disposed || !this.initialized) return;
     this.time += dt;
-    camera.getWorldPosition(this.eye);
-    const lens = camera as THREE.PerspectiveCamera;
-    this.zoom = lens.isPerspectiveCamera ? Math.tan((lens.getEffectiveFOV() * Math.PI) / 360) / VIEW_HALF_HEIGHT : 1;
+    this.see(camera);
     const camPos: Vec3 = [this.eye.x, this.eye.y, this.eye.z];
     const resp = fireRainResponse(this.rain);
 

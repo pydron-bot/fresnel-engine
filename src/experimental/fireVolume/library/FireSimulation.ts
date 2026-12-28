@@ -105,22 +105,8 @@ const BOX_EDGES: [Vec3, Vec3][] = [
   ],
 ];
 
-/** The share of the voxels from which the ceiling is felt. */
-const STRAIN_FROM = 0.6;
-/** Seconds the smoke takes to follow. */
-const STRAIN_SECONDS = 0.25;
-/** At the ceiling smoke thins out by this much more a second. */
-const STRAIN_DISSIPATION = 0.15;
+/** Smoke that has to go ({@link FireSimulation.flush}) thins out by this much more a second. */
 const FLUSH_DISSIPATION = 3;
-
-/**
- * How hard the voxel ceiling presses (0 to 1) when `load` of its voxels compute. At the ceiling itself the solver has no
- * brick for what spreads on: so the smoke thins out a little sooner, and fewer are missing.
- */
-export function smokeStrain(load: number): number {
-  const t = Math.max(0, Math.min(1, (load - STRAIN_FROM) / (0.95 - STRAIN_FROM)));
-  return t * t * (3 - 2 * t);
-}
 
 interface PendingExplosion {
   owner: Explosion;
@@ -182,8 +168,6 @@ export class FireSimulation extends Object3D {
   private disposed = false;
   private nextHandle = 1;
   private nextEvent = 1;
-  /** 0 to 1: how hard the voxel ceiling presses. Smoke thins out sooner. */
-  private strain = 0;
   private flushing = false;
 
   constructor(options: SimulationOptions = {}, hooks?: { sceneDepthNode?: Node | null; timeMode?: 'realtime' | 'slow'; maxSubsteps?: number }) {
@@ -338,11 +322,16 @@ export class FireSimulation extends Object3D {
   }
   /** Meters a voxel is wide. */
   get voxelSize(): number { return this.options.voxelSize; }
-  /** Change the voxels' size, and how many there may be, for what burns next: only while `vacant`, for it starts empty. */
-  resize(voxelSize: number, maxVoxels: number): void {
+  /** Change the voxels' size, how many there may be and the ray's steps for what burns next: only while `vacant`, for it starts empty. */
+  resize(voxelSize: number, maxVoxels: number, raySteps: number): void {
     this.assertReady();
     if (voxelSize === this.options.voxelSize) return;
-    this.options = { ...this.options, voxelSize, grid: { ...this.options.grid, maxVoxels } };
+    this.options = {
+      ...this.options,
+      voxelSize,
+      grid: { ...this.options.grid, maxVoxels },
+      rendering: { ...this.options.rendering, raySteps },
+    };
     this.fluid!.voxelBudget = maxVoxels;
     this.fluid!.resize(voxelSize);
     this.reset();
@@ -514,10 +503,6 @@ export class FireSimulation extends Object3D {
     const fluid = this.fluid!;
     const { cutoff, maxVoxels } = this.options.grid;
     fluid.voxelBudget = maxVoxels;
-    const pressed = this.flushing
-      ? 1
-      : smokeStrain((fluid.activeBrickCount * this.options.brickSize ** 3) / maxVoxels);
-    this.strain += (pressed - this.strain) * (1 - Math.exp(-dt / STRAIN_SECONDS));
     fluid.cutoff = cutoff;
     fluid.ground = this.options.grid.ground;
     const sources = [...this.emitters].flatMap((emitter) => {
@@ -556,9 +541,7 @@ export class FireSimulation extends Object3D {
         smokeWeight: motion.smokeWeight,
         velocityDamping: motion.damping,
         cooling: flame.cooling,
-        dissipation:
-          this.options.smoke.dissipation +
-          this.strain * (this.flushing ? FLUSH_DISSIPATION : STRAIN_DISSIPATION),
+        dissipation: this.options.smoke.dissipation + (this.flushing ? FLUSH_DISSIPATION : 0),
         vorticity: motion.vorticity,
         seed: this.options.seed,
       },
@@ -585,7 +568,6 @@ export class FireSimulation extends Object3D {
     this.accumulator = 0;
     this.droppedTime = 0;
     this.nextEvent = 1;
-    this.strain = 0;
     this.flushing = false;
   }
   dispose(): void {
