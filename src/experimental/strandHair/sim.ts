@@ -72,30 +72,44 @@ export interface GuideStrandMeta {
   curlPhase: number;
 }
 
-/** Hairline height cutoff per cut — clean real cranial hairline stopping above the brow & curving behind ears! */
-export function isOnScalpForCut(az: number, el: number, cut: HairCutKind): boolean {
+/**
+ * Face-following hairline height cutoff per cut and face style (`round` feminine arch with ear wisps vs
+ * `square` masculine temples + full top coverage so zero balding forehead/crown gaps!).
+ */
+export function isOnScalpForCut(az: number, el: number, cut: HairCutKind, feminine = true): boolean {
   const absAz = Math.abs(az);
-  // Real hairline sits strictly behind the front face cone (`absAz < 1.25` only on top/crown)!
-  if (absAz < 1.20) return el >= (cut === 'parted' ? 1.12 : 1.06);
-  if (absAz < 1.70) {
-    const t = (absAz - 1.20) / 0.50;
-    const hi = cut === 'parted' ? 1.12 : 1.06;
-    const lo = cut === 'parted' ? 0.08 : -0.06;
+  // Real natural human hairline sits right above the forehead (~0.56–0.66 rad), NOT back past the crown!
+  const frontEl = cut === 'parted' ? 0.62 : feminine ? 0.56 : 0.64;
+  if (absAz < 0.72) {
+    const curve = feminine ? 0.09 * (1 - (absAz / 0.72) ** 2) : -0.04 * (absAz / 0.72) ** 2;
+    return el >= frontEl - curve;
+  }
+  if (absAz < 1.32) {
+    const t = (absAz - 0.72) / 0.60;
+    const hi = feminine ? frontEl : frontEl + 0.04;
+    const lo = cut === 'parted' ? 0.08 : -0.18;
     return el >= hi + (lo - hi) * t;
   }
-  return el >= (cut === 'parted' ? -0.32 : -0.44);
+  if (absAz < 1.66) {
+    // Wispy sideburns curving softly in front of both ears
+    return el >= (cut === 'parted' ? -0.22 : -0.40);
+  }
+  return el >= (cut === 'parted' ? -0.44 : -0.56);
 }
 
 /** Strand physical length per cut (metres). */
 export function cutLength(cut: HairCutKind, az: number, el: number, rng: () => number): number {
   const jitter = 0.90 + rng() * 0.20;
-  const crownBonus = Math.max(0, el) * 0.10;
-  const backBias = Math.abs(az) > 1.3 ? 1.12 : 0.95;
+  const crownBonus = Math.max(0, el) * 0.11;
+  const absAz = Math.abs(az);
+  const backBias = absAz > 1.3 ? 1.12 : 0.96;
+  const isSideburn = absAz > 1.25 && absAz < 1.66 && el < 0.1;
   switch (cut) {
-    case 'long': return (0.36 + crownBonus) * backBias * jitter;
-    case 'bob': return (0.21 + crownBonus * 0.6) * (Math.abs(az) > 1.2 ? 0.95 : 1.04) * jitter;
-    case 'parted': return (0.065 + Math.max(0, el) * 0.045) * (Math.abs(az) < 1.1 ? 1.15 : 0.85) * jitter;
-    case 'curly': return (0.22 + crownBonus * 0.7) * backBias * jitter;
+    case 'long': return (isSideburn ? 0.26 : 0.36 + crownBonus) * backBias * jitter;
+    case 'bob': return (isSideburn ? 0.17 : 0.22 + crownBonus * 0.55) * (absAz > 1.2 ? 0.96 : 1.02) * jitter;
+    // Close, neat tapered short cut covering full crown & forehead naturally!
+    case 'parted': return (isSideburn ? 0.025 : 0.038 + Math.max(0, el) * 0.044) * (absAz < 1.1 ? 1.14 : 0.76) * jitter;
+    case 'curly': return (isSideburn ? 0.19 : 0.25 + crownBonus * 0.72) * backBias * jitter;
   }
 }
 
@@ -116,10 +130,12 @@ export class StrandHairSim {
   private readonly tmpR: V3 = [0, 0, 0];
   private cut: HairCutKind;
   private seed: number;
+  private feminine: boolean;
 
-  constructor(scalpRoots: readonly ScalpRoot[], config: HairSimConfig) {
+  constructor(scalpRoots: readonly ScalpRoot[], config: HairSimConfig & { feminine?: boolean }) {
     this.cut = config.cut;
     this.seed = config.seed ?? 1337;
+    this.feminine = config.feminine ?? (config.cut === 'long' || config.cut === 'curly');
     this.guideCount = Math.min(config.guideCount ?? 128, Math.max(16, scalpRoots.length));
     this.segments = config.segments ?? 8;
     this.pos = new Float32Array(this.guideCount * this.segments * 3);
@@ -130,7 +146,7 @@ export class StrandHairSim {
 
   private initGuides(allRoots: readonly ScalpRoot[]): void {
     const rng = seededRng(this.seed);
-    const eligible = allRoots.filter((r) => isOnScalpForCut(r.az, r.el, this.cut));
+    const eligible = allRoots.filter((r) => isOnScalpForCut(r.az, r.el, this.cut, this.feminine));
     const pool = eligible.length >= 16 ? eligible : allRoots;
 
     // Even stratified selection strictly from eligible cranial scalp roots (NEVER fall back to face vertices!)
@@ -139,39 +155,39 @@ export class StrandHairSim {
       const root = pool[idx];
       const len = cutLength(this.cut, root.az, root.el, rng);
       const segLen = len / (this.segments - 1);
-      const curlAmp = this.cut === 'curly' ? 0.018 : this.cut === 'long' ? 0.004 : 0.002;
+      // True 3D helical curl radius applied right in the GPU vertex shader!
+      const curlAmp = this.cut === 'curly' ? (0.015 + rng() * 0.008) : this.cut === 'long' ? 0.0045 : this.cut === 'bob' ? 0.003 : 0.0;
       const sideBucket = root.pos[0] >= 0 ? 0 : 9;
       const azBucket = Math.min(8, Math.floor((Math.abs(root.az) / Math.PI) * 9));
       const clumpIdx = sideBucket + azBucket;
       this.guides.push({ root, length: len, segLen, clumpIdx, curlAmp, curlPhase: rng() * Math.PI * 2 });
 
-      // Part hair gracefully sideways & back off the face so Meta's eyes, nose & mouth stay fully visible!
-      const isLeftSide = root.pos[0] >= (this.cut === 'parted' ? 0.022 : 0.0);
+      // Part hair gracefully sideways & back off the face so eyes, brows, nose & lips stay clear!
+      const isLeftSide = root.pos[0] >= (this.cut === 'parted' ? 0.025 : 0.0);
       const sideSign = isLeftSide ? 1 : -1;
-      const frontMask = Math.max(0, Math.cos(root.az)); // 1 on forehead, 0 on ears/back
+      const frontMask = Math.max(0, Math.cos(root.az));
 
       for (let s = 0; s < this.segments; s++) {
         const t = s / (this.segments - 1);
         const o = (i * this.segments + s) * 3;
         if (this.cut === 'parted') {
-          // Sleek short side-part combing close across the crown and tucking down behind ears/nape.
-          const arch = 0.009 + Math.sin(t * Math.PI) * 0.008;
-          const sweepX = sideSign * (0.045 * t + frontMask * 0.035 * t);
-          const sweepZ = -0.055 * t * (0.4 + frontMask * 0.8);
-          const drop = len * t * (0.42 + (1 - Math.max(0, root.el)) * 0.35);
+          // Close neat short cut combing sideways & slightly back off the brow (never hanging into eyes!).
+          const arch = 0.006 + Math.sin(t * Math.PI) * 0.006;
+          const sweepX = sideSign * (0.024 * t + frontMask * 0.034 * t);
+          const sweepZ = frontMask > 0.35 ? (-0.014 * t) : -0.020 * t;
+          const drop = len * t * (frontMask > 0.35 ? 0.12 : (0.34 + (1 - Math.max(0, root.el)) * 0.40));
           this.restLocal[o] = root.pos[0] + root.normal[0] * arch + sweepX;
           this.restLocal[o + 1] = root.pos[1] + root.normal[1] * arch - drop;
           this.restLocal[o + 2] = root.pos[2] + root.normal[2] * arch + sweepZ;
         } else {
-          // Lush waterfall curving gracefully off the crown, framing the cheeks behind the temples & clearing the face!
-          const crownLift = Math.max(0, root.el) * 0.020;
-          const outRad = 0.012 + crownLift * (1 - t * 0.5) + t * 0.024;
-          const sidePartPush = sideSign * frontMask * (0.065 * Math.pow(t, 0.8));
-          const backSweep = -frontMask * (0.14 * Math.pow(t, 0.85)) - (root.normal[2] < -0.1 ? 0.03 * t : 0);
-          const curl = this.cut === 'curly' ? Math.sin(t * Math.PI * 4.5 + i * 0.9) * curlAmp : 0;
+          // Full lush crown parting cleanly to frame cheeks & temples — NEVER covering eyes, nose, or lips!
+          const crownLift = Math.max(0, root.el) * (this.cut === 'curly' ? 0.026 : 0.016);
+          const outRad = (this.cut === 'curly' ? 0.014 : 0.009) + crownLift * (1 - t * 0.40) + t * (this.cut === 'curly' ? 0.030 : 0.022);
+          const sidePartPush = sideSign * frontMask * (this.cut === 'bob' ? 0.088 : 0.098) * Math.pow(t, 0.72);
+          const backSweep = -frontMask * (0.115 * Math.pow(t, 0.80)) - (root.normal[2] < -0.1 ? 0.028 * t : 0);
           const drop = len * Math.pow(t, 1.05);
-          this.restLocal[o] = root.pos[0] + root.normal[0] * outRad + sidePartPush + curl;
-          this.restLocal[o + 1] = root.pos[1] + root.normal[1] * (0.014 + crownLift * 0.4) - drop;
+          this.restLocal[o] = root.pos[0] + root.normal[0] * outRad + sidePartPush;
+          this.restLocal[o + 1] = root.pos[1] + root.normal[1] * (0.010 + crownLift * 0.32) - drop;
           this.restLocal[o + 2] = root.pos[2] + root.normal[2] * outRad + backSweep;
         }
       }
@@ -280,7 +296,7 @@ export class StrandHairSim {
     const ch = colliders.chest;
     // Also push any particle inside the front cylinder cleanly OUTWARD to the side AND slightly back (`-Z`)
     // so the face opening stays pristine and no strands bunch across the brow!
-    for (let it = 0; it < 3; it++) {
+    for (let it = 0; it < 2; it++) {
       for (let i = 0; i < G; i++) {
         const segLen = this.guides[i].segLen;
         for (let s = 0; s < S - 1; s++) {
@@ -304,10 +320,18 @@ export class StrandHairSim {
             this.pos[b + 2] -= dz * diff * 0.55;
           }
         }
-        // Collide free particles smoothly against head ellipsoid, neck, chest & both shoulders (zero teleports!).
+        // Collide free particles smoothly against head ellipsoid, neck, chest, shoulders & front face keep-out!
         for (let s = 1; s < S; s++) {
           const o = (i * S + s) * 3;
           pushOutEllipsoid(this.pos, o, hd.center[0], hd.center[1], hd.center[2], hd.radii[0], hd.radii[1], hd.radii[2], 0.008);
+          // Push strands gently sideways out of the open face rectangle (eyes/nose/lips stay 100% unobstructed!)
+          const lx = this.pos[o] - hd.center[0];
+          const ly = this.pos[o + 1] - hd.center[1];
+          const lz = this.pos[o + 2] - hd.center[2];
+          if (lz > 0.032 && ly > -0.105 && ly < 0.036 && Math.abs(lx) < 0.064) {
+            const side = lx >= 0 ? 1 : -1;
+            this.pos[o] = hd.center[0] + side * 0.066;
+          }
           pushOutCapsule(this.pos, o, nk.a[0], nk.a[1], nk.a[2], nk.b[0], nk.b[1], nk.b[2], nk.radius);
           pushOutCapsule(this.pos, o, ch.a[0], ch.a[1], ch.a[2], ch.b[0], ch.b[1], ch.b[2], ch.radius);
           for (let ci = 0; ci < colliders.shoulders.length; ci++) {

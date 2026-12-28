@@ -18,7 +18,7 @@ export interface HairColorPalette {
 }
 
 export const HAIR_PALETTES: Readonly<Record<HairColorKind, HairColorPalette>> = {
-  black: { rootHex: 0x0e0e11, tipHex: 0x222026, shine: 1.15, glow: 0.45 },
+  black: { rootHex: 0x09090b, tipHex: 0x16161a, shine: 0.34, glow: 0.22 },
   dark_brown: { rootHex: 0x22150e, tipHex: 0x4c2f1d, shine: 1.05, glow: 0.65 },
   auburn: { rootHex: 0x42180c, tipHex: 0x8f3a1c, shine: 1.10, glow: 0.95 },
   blonde: { rootHex: 0x7a5c32, tipHex: 0xd6b672, shine: 1.25, glow: 1.20 },
@@ -60,4 +60,6 @@ export interface HairSimConfig {
   guideCount?: number;
   segments?: number;
   seed?: number;
+  /** Optional hairline shape hint (rounder lower arch on women, squarer temples on men). */
+  feminine?: boolean;
 }
