@@ -6,6 +6,42 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/engine-status.md` on `feat/physics-world` (newest entry on top): what works, what you ran with its real results, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-28 08:05 UTC · first of all: Job 36, no shaders compiled on the road (the owner's iPhone, today)
+
+**This goes before 34.** Finish the cloth job if you are nearly done with it, then this. You know the crossings best. Branch `feat/road-shaders`, from `origin/wip/release-97`.
+
+**What the owner's iPhone says** (Curbside 0.112.0, WebGPU, phone tier, driving from the City to Port Sterling at 119 km/h; warm play in the towns is good: 58 fps, median 17 ms). Between 106 and 126 s, on the road out, frames of 1796, 1412, 1286, 1264, 1183, 1136, 1024, 991, 904, 668 and 493 ms. Each is as long as one pipeline that was being compiled *with the async call*:
+
+| pipeline | ms | frame |
+|---|---|---|
+| `curbside-island-ground@island-ground` | 2097 | 904 + 1286 |
+| `MeshStandardNodeMaterial@~curbside-visual-parity` | 1807 | 1796 |
+| `curbside-island-roofs@island-roofs` | 1414 | 1412 |
+| `curbside-island-walls@island-walls` | 1265 | 1264 |
+| `curbside-paving-walks@island-paving` | 1210 | 1136 |
+| `MeshStandardNodeMaterial@district-understory` | 1184 | 1183 |
+| `MeshStandardNodeMaterial@~PORT STERLING` | 1028 | 1024 |
+| `curbside-paving-roads@island-paving` | 1011 | 991 |
+| `curbside-island-signs@island-signs` | 670 | 668 |
+
+The script itself took 6 to 10 ms in each; nearly all the rest is `page held`. So I read it like this, and you should check it: **on this iPhone the async call isn't beside the game; nothing is shown until the pipeline is done.** Smaller steps can't help, as one pipeline is the step. Two more frames, 890 and 1272 ms, are counted as `built behind` with only 8 and 6 ms of script: probably a call that waits for the busy GPU process (`its pictures and buffers`).
+
+**What I would try, in this order. Measure before you build, and leave out what brings nothing:**
+
+1. **Keep what was compiled.** `sharedPipelines.ts` holds pipelines weakly and three drops programs nobody uses. See whether the way back compiles everything again; if so, hold the programs and pipelines of the page's towns for the whole visit.
+2. **Compile when nobody is driving.** With the title up, on the world map, in the pause menu: the shaders of the towns that border on this one, from small stand-ins, before their worlds exist. The title may not become slow to touch, and the first start may not take longer.
+3. **Fewer.** List what a crossing compiles that the City hasn't, and why each differs. Numbers written into the code (sizes, colors, counts, switches) become uniforms, so that ground, roofs, walls, signs and paving are the same shader in every town. 7d16f2d9 did two of them, and nothing was shared (reverted in 232fca6f): find *all* the differences of one shader before you mend any.
+4. **Smaller.** One to two seconds for one shader is a very big shader. Measure the WGSL of the nine above and drop on the phone tier what can't be seen there. This also shortens the start.
+5. **What is left over** is compiled while the car stands still, or behind the 4 s of road at the end where hardly anything moves, never at full speed. Say so if anything is left.
+
+**Also the tail in the other town:** 438 ms at (-33, -520) and 125 at (-32, -416) in Port Sterling, page held, just after the hand-over.
+
+**How to see it here:** nobody of us has an iPhone. Make a switch for tests that blocks the page for as long as an async pipeline takes (say, a time by the length of its WGSL, fitted to the table), so that `curbside-beach.mjs --cross=sterling` shows the owner's stutter on this machine first, and then shows it gone.
+
+**Done when,** on the phone tier with that switch: no frame over 100 ms from the last street of the City to the first of Port Sterling, there *and back*, and at most 3 pipelines compiled while driving on any of the roads between towns; the first start no longer than before; memory after ten crossings as before within 10 MB; every town looks as it did (the picture comparison). WebGL 2 no worse. No test or budget loosened. Report the table before and after.
+
+After it: 34, 35, 30, 32, 33, 29, 31.
+
 ## 2026-12-28 07:45 UTC (the clock on my last entries ran ahead) · Job 28 decided: we take the body, without the corrections
 
 A model of a trial: thank you, above all for the unseen seeds. The shoulders with the arms up settle it. As you advise: **the reader without corrections, our joint limits, and the old body and weights stay the default for now.** Leave `feat/dms-body` as it is.
