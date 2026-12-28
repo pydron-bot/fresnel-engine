@@ -1,6 +1,6 @@
 import { AssetLibrary } from '../../src/assets/gltfLibrary';
 import { decodeAsset } from '../../src/experimental/worldAssets';
-import type { TownModel } from './townModels';
+import { dropLights, type TownModel } from './townModels';
 import * as T from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
@@ -67,6 +67,7 @@ export function makeViewer() {
     const original =
       typeof kind === 'string' ? await find(kind) : (await loader.parseAsync(decodeAsset(kind.data), '')).scene;
     const loaded = typeof kind === 'string' ? undefined : new AssetLibrary();
+    if (loaded) dropLights<T.Object3D>(original);
     loaded?.register('preview', original);
     if (!host.isConnected) {
       loaded?.dispose();

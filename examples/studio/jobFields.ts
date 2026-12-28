@@ -173,5 +173,33 @@ export function timingIssues(job: MapJobDef, k: number): string[] {
   }
   const minimum = s.kind === 'survive' ? s.seconds : s.kind === 'loseHeat' ? 1.5 : 0;
   if (s.timer && minimum && s.timer <= minimum) issues.add('Allow more than ' + minimum + ' seconds to finish');
+  if (s.kind === 'mayhem' && Number(s.points) > 1e5) issues.add('Over 100,000 points take very long');
+  if (s.kind === 'survive' && (s.seconds ?? 0) > 1800) issues.add('Over half an hour is very long');
   return [...issues];
+}
+/** Faster than any car in the game, m/s: a deadline that asks for more cannot be met. */
+const fastest = 50;
+/** A deadline that is over before anybody could be there, driving straight from the place before. */
+export function tooShort(c: MapContent, job: MapJobDef, k: number, spawn: Pt): string[] {
+  const s = job.steps[k];
+  if (!s.timer) return [];
+  const phone = c.payphones?.find((p) => p.id === (job.phone ?? c.arcs?.find((a) => a.id === (job.arc ?? 'main'))?.phone));
+  let from: Pt | undefined = phone && !job.direct ? [phone.x, phone.z] : spawn;
+  for (let i = 0; i < k; i++) {
+    const before = job.steps[i];
+    const at = destinations(c, job, i).at(-1);
+    // Where a chase, a fight or a rampage ends is anybody's guess.
+    if (at && ['goto', 'deliver', 'pickup', 'enter', 'race'].includes(before.kind)) from = at;
+    else if (at || before.kind === 'loseHeat' || before.kind === 'survive' || before.kind === 'mayhem') from = undefined;
+  }
+  if (!from || !['goto', 'deliver', 'pickup', 'enter', 'race', 'collect'].includes(s.kind)) return [];
+  const reach = s.kind === 'collect' ? (s.r ?? 3.5) : Math.max(7, s.r ?? 10);
+  const way = destinations(c, job, k);
+  const far = (p: Pt, q: Pt) => Math.max(0, Math.hypot(p[0] - q[0], p[1] - q[1]) - 2 * reach);
+  const meters =
+    s.kind === 'race'
+      ? way.reduce((sum, p, i) => sum + far(i ? way[i - 1] : from, p), 0)
+      : Math.max(0, ...way.map((p) => far(from, p)));
+  const least = Math.ceil(meters / fastest);
+  return s.timer < meters / fastest ? ['The way takes at least ' + least + ' seconds'] : [];
 }

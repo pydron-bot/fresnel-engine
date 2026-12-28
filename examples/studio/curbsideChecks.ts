@@ -1,7 +1,7 @@
-import { modelCost, type ModelTown } from './townModels';
+import { modelCost, modelSize, type ModelPlacement, type ModelTown } from './townModels';
 import { pointInPolygon } from '../../src/world/cityMap';
 import { centreLine, closest, xy, type Point } from './curbsideMaker';
-import { timingIssues } from './jobFields';
+import { destinations, timingIssues, tooShort } from './jobFields';
 import { stepPoint, type Group } from './curbsideTasks';
 
 export interface MapWarning {
@@ -32,6 +32,34 @@ export function checkTown(m: ModelTown): MapWarning[] {
         ' triangles. Use fewer copies or simpler models.',
       point: m.townModels![0],
     });
+  if (models.pictures > 96e6)
+    warnings.push({
+      text:
+        'Heavy for a phone · the pictures in the models need ' +
+        Math.round(models.pictures / 1e6) +
+        ' MB of memory. Use smaller ones.',
+      point: m.townModels![0],
+    });
+  for (const source of m.modelSources ?? [])
+    if (!source.credit?.trim())
+      warnings.push({
+        text: source.name + ' · say who made it, and under which license',
+        point: m.townModels!.find((p) => p.id === source.id) ?? spawn,
+      });
+  /** Whether the point is inside the solid box the game puts around a model. */
+  const solid = (m.townModels ?? [])
+    .filter((p) => p.solid)
+    .map((p) => ({ p, source: m.modelSources!.find((a) => a.id === p.id)! }))
+    .map(({ p, source }) => ({ p, name: source.name, size: modelSize(source) }));
+  const inModel = (q: Point, { p, size }: { p: ModelPlacement; size: { w: number; d: number } }) => {
+    const dx = q.x - p.x,
+      dz = q.z - p.z,
+      c = Math.cos(p.heading),
+      s = Math.sin(p.heading);
+    return (
+      Math.abs(dx * c - dz * s) < (size.w * p.scale) / 2 && Math.abs(dx * s + dz * c) < (size.d * p.scale) / 2
+    );
+  };
   const roads = m.roads.edges
     .filter((e) => !e.access || String(e.access) === 'open')
     .map((e) => ({ e, line: centreLine(m, e) }));
@@ -74,6 +102,7 @@ export function checkTown(m: ModelTown): MapWarning[] {
         s = Math.sin(l.rot);
       if (Math.abs(dx * c - dz * s) < l.w / 2 && Math.abs(dx * s + dz * c) < l.d / 2) return 'inside a building';
     }
+    if (solid.some((box) => inModel(p, box))) return 'inside a solid model';
     const { road, distance } = nearest(p);
     if (!road) return 'no open road';
     if (!(road.e.deck && distance <= 0)) {
@@ -87,6 +116,20 @@ export function checkTown(m: ModelTown): MapWarning[] {
   }
   const first = blocked(spawn);
   if (first) warnings.push({ text: 'Start · ' + first, point: spawn });
+  for (const box of solid) {
+    const road = roads.find(({ line }) =>
+      line.some((b, i) => {
+        const a = line[i - 1] ?? b,
+          n = Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 3);
+        for (let k = 0; k <= n; k++) {
+          const t = n && k / n;
+          if (inModel({ x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t }, box)) return true;
+        }
+        return false;
+      }),
+    );
+    if (road) warnings.push({ text: box.name + ' · solid, and blocks ' + road.e.id, point: box.p });
+  }
   const c = m.content;
   function target(group: Group, index: number, gate: number, name: string, p: Point) {
     const why = blocked(p);
@@ -95,15 +138,13 @@ export function checkTown(m: ModelTown): MapWarning[] {
   c?.jobs?.forEach((j, i) =>
     j.steps.forEach((s, k) => {
       const p = stepPoint(c, s);
-      for (const issue of timingIssues(j, k))
+      for (const issue of [...timingIssues(j, k), ...tooShort(c, j, k, [spawn.x, spawn.z])])
         warnings.push({
           text: j.title + ' step ' + (k + 1) + ' · ' + issue,
           point: p ? xy(p) : spawn,
           activity: { group: 'jobs', index: i, gate: k },
         });
-      if (p) target('jobs', i, k, j.title + ' step ' + (k + 1), xy(p));
-      if (Array.isArray(s.points))
-        for (const pt of s.points) target('jobs', i, k, j.title + ' step ' + (k + 1), xy(pt));
+      for (const pt of destinations(c, j, k)) target('jobs', i, k, j.title + ' step ' + (k + 1), xy(pt));
     }),
   );
   c?.races?.forEach((r, i) =>

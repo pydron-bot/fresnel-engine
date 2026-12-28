@@ -510,6 +510,20 @@ function inspect() {
         (size.h * place.scale).toFixed(1) +
         ' m high',
     );
+    const credit = field(
+      'Made by · license',
+      file.credit ?? '',
+      (v) =>
+        change((n: ModelTown) => {
+          const source = n.modelSources!.find((a) => a.id === file.id)!;
+          if (v.trim()) source.credit = v.trim();
+          else delete source.credit;
+        }),
+      undefined,
+      'text',
+    ) as HTMLInputElement;
+    credit.maxLength = 160;
+    credit.placeholder = 'My own work, or a name and CC BY 4.0';
     const preview = line(inspector, 'Loading model…', 'div');
     preview.className = 'preview';
     void import('./propPreview')

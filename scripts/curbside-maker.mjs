@@ -109,12 +109,14 @@ try {
     await plan(-49, 14);
     await fill('Turn · degrees', '30');
     await fill('Scale', '2');
+    await fill('Made by · license', 'Studio sample');
     await shot('model');
     await tap(text('Copy'));
     await plan(-24, 14);
     await tap(text('Solid · on'));
     const map = await data();
     assert.equal(map.modelSources.length, 1);
+    assert.equal(map.modelSources[0].credit, 'Studio sample');
     assert.deepEqual(
       map.townModels.map((m) => m.solid),
       [true, false],

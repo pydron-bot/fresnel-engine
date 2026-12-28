@@ -18,8 +18,16 @@ export function startTown(query: URLSearchParams) {
   const host = window as unknown as { curbsideDemo?: TownPlayer; __fresnel?: { stats(): { frames: number } } };
   const raw = JSON.parse(text);
   if (raw.townModels?.length) {
+    const lost: string[] = [];
+    const tell = (text: string) => {
+      const alert = document.createElement('button');
+      alert.textContent = text;
+      alert.style.cssText = 'position:fixed;z-index:10001;bottom:20%;left:10%;max-width:80%;padding:12px';
+      alert.onclick = () => alert.remove();
+      document.body.append(alert);
+    };
     void import('./townScenery')
-      .then(({ scenery }) => scenery(raw))
+      .then(({ scenery }) => scenery(raw, (name) => lost.push(name.slice(0, 70))))
       .then((attach) => {
         let tries = 0;
         function mount() {
@@ -27,14 +35,9 @@ export function startTown(query: URLSearchParams) {
           else if (++tries < 3600) requestAnimationFrame(mount);
         }
         mount();
+        if (lost.length) tell('Cannot show ' + lost.join(', '));
       })
-      .catch((e) => {
-        const alert = document.createElement('button');
-        alert.textContent = 'Model unavailable · ' + String(e);
-        alert.style.cssText = 'position:fixed;z-index:10001;bottom:20%;left:10%;max-width:80%;padding:12px';
-        alert.onclick = () => alert.remove();
-        document.body.append(alert);
-      });
+      .catch((e) => tell('Models unavailable · ' + String(e)));
   }
   let attempts = 0;
   const wait = () => {
