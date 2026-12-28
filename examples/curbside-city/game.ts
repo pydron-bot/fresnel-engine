@@ -614,6 +614,11 @@ export interface CurbsideSession {
   standAt(arrival: Arrival | null): () => void;
   /** Its sky's light is still being baked, a step each frame. */
   readonly settling: boolean;
+  /**
+   * Nothing moves that a held picture would spoil: a menu, the map or the title is up, or the player stands where they
+   * stood when this was last asked, with nobody after them.
+   */
+  readonly resting: boolean;
   /** This place, its hour and its weather, for the next one to get ready for. */
   leaving(): Arrival;
   /** All that goes over to the next place with the player, (dx, dz) away. Saves the game. */
@@ -12004,6 +12009,14 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   }
   void prewarmCurbside();
 
+  const stood = { x: Infinity, z: Infinity };
+  function resting(): boolean {
+    const { x, z } = (onFoot ? player : car).position, still = Math.hypot(x - stood.x, z - stood.z) < 0.05;
+    stood.x = x;
+    stood.z = z;
+    return frontDoor.inTitle || paused || worldMap.open || (still && wantedDirector.stars === 0);
+  }
+
   // Benchmark mode (`?bench`, `?bench=drive,combat`, `&benchTiers=phone,medium,high`, `&benchQuick`): see ./bench.ts.
   const curbsideBench = createCurbsideBench(pipeline, (window as unknown as { curbsideDemo: Parameters<typeof createCurbsideBench>[1] }).curbsideDemo, {
     ready: () => curbsideAssetsReady,
@@ -12017,7 +12030,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   if (!host.skipTitle) void curbsideBench.runFromUrl();
 
   throughBoot();
-  return { loop, scene, halt: () => { halted = true; loop.stop(); }, levelSet: () => levelChange.atPipeline(), ready: prewarmCurbside(), gate: (from, d) => gateOf(crossing.roads, from, d), standAt, get settling() { return sky.bakingEnvironment; }, leaving, store, takeUpSave, carry: carryTo, carryOn, hush: () => audio.fadeOut(0.35), note: (kind, detail) => { const { x, z } = (onFoot ? player : car).position; debugDiag.session?.event(kind, `${detail} at (${Math.round(x)}, ${Math.round(z)})`); }, disposeDetail: (rest) => letGoOf([
+  return { loop, scene, halt: () => { halted = true; loop.stop(); }, levelSet: () => levelChange.atPipeline(), ready: prewarmCurbside(), gate: (from, d) => gateOf(crossing.roads, from, d), standAt, get settling() { return sky.bakingEnvironment; }, get resting() { return resting(); }, leaving, store, takeUpSave, carry: carryTo, carryOn, hush: () => audio.fadeOut(0.35), note: (kind, detail) => { const { x, z } = (onFoot ? player : car).position; debugDiag.session?.event(kind, `${detail} at (${Math.round(x)}, ${Math.round(z)})`); }, disposeDetail: (rest) => letGoOf([
     // The page's and the player's first, together; then what holds the GPU's memory, one by one.
     () => { releaseTierHold(); debugDiag.dispose(); resetSportCar(); worldLight.lampColor.value.copy(initialLampColor); trackEmitter.reset(); reactGround.dispose(); },
     () => sky3d.dispose(sky), () => localStorm?.dispose(), () => headlights.dispose(), () => playerBody?.dispose(), () => boats?.dispose(), () => causeways.dispose(),

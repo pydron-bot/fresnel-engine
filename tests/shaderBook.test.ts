@@ -1,0 +1,125 @@
+import { describe, expect, it } from 'vitest';
+import type * as THREE from 'three/webgpu';
+import { bookOf, ShaderAhead, type NotedPipeline } from '../src/webgpu/core/shaderBook';
+import { sharePipelines, type PipelineDevice } from '../src/webgpu/core/sharedPipelines';
+import { nearestFirst, RoadShaders } from '../examples/curbside-city/roadShaders';
+
+/** A GPU that notes what it compiles, and is done with it when told. */
+function gpu(refuse = '') {
+  const compiled: string[] = [];
+  const waiting: (() => void)[] = [];
+  const device = {
+    createShaderModule: (d: { code: string }) => ({ code: d.code }),
+    createBindGroupLayout: (d: { entries: Iterable<object> }) => ({ entries: [...d.entries] }),
+    createPipelineLayout: (d: { bindGroupLayouts: Iterable<object> }) => ({ groups: [...d.bindGroupLayouts] }),
+    createRenderPipeline: (d: { vertex: { module: object } }) => { compiled.push((d.vertex.module as { code: string }).code); return {}; },
+    createRenderPipelineAsync: (d: { vertex: { module: object } }) => new Promise<object>((resolve, reject) => {
+      const { code } = d.vertex.module as { code: string };
+      compiled.push(code);
+      waiting.push(() => (code === refuse ? reject(new Error('no')) : resolve({ code })));
+    }),
+  } as unknown as PipelineDevice;
+  const renderer = { backend: { device } } as unknown as THREE.WebGPURenderer;
+  const finish = async () => { for (let n = 0; n < 20; n++) { waiting.splice(0).forEach((f) => f()); await new Promise((r) => setTimeout(r)); } };
+  return { device, renderer, compiled, finish };
+}
+const entry = { binding: 0, visibility: 2, buffer: {} };
+const noted = (vertex: string, format = 'rgba16float'): NotedPipeline => ({ vertex, fragment: `lit\n${vertex}`, groups: [[entry]], state: { layout: 0, vertex: { module: 0, entryPoint: 'main' }, fragment: { module: 0, targets: [{ format }] } } });
+/** As three asks for it: modules and layouts of its own. */
+const ask = (device: PipelineDevice, vertex: string, format = 'rgba16float') => device.createRenderPipelineAsync({
+  label: 'a material', layout: device.createPipelineLayout({ bindGroupLayouts: [device.createBindGroupLayout({ entries: [entry] })] }),
+  vertex: { module: device.createShaderModule({ code: vertex }), entryPoint: 'main' }, fragment: { module: device.createShaderModule({ code: `lit\n${vertex}` }), targets: [{ format }] },
+});
+
+describe('the shader book', () => {
+  it('writes every line and every pipeline once, the longest shader first', () => {
+    const book = bookOf({ a: [noted('x'), noted('long\nx')], b: [noted('x'), noted('x', 'rgba8unorm')] });
+    expect(book.lines).toEqual(['x', 'lit', 'long']);
+    expect(book.pipelines).toHaveLength(3);
+    expect(book.levels).toEqual({ a: [1, 0], b: [0, 2] });
+  });
+
+  it('compiles a page once, and gives it to whoever writes the same shader later', async () => {
+    const { device, renderer, compiled, finish } = gpu();
+    const ahead = ShaderAhead.of(renderer, JSON.parse(JSON.stringify(bookOf({ a: [noted('x')], b: [noted('x'), noted('y')] }))))!;
+    const all = ahead.all(['a', 'b']);
+    // Asked for while it is still being compiled, and after.
+    const early = ask(device, 'x');
+    await finish();
+    await all;
+    expect(await ask(device, 'x')).toBe(await early);
+    expect(compiled).toEqual(['x', 'y']);
+    expect(ahead).toMatchObject({ made: 2, failed: 0, taken: 1, busy: 0 });
+    // Another state is another pipeline.
+    void ask(device, 'x', 'rgba8unorm');
+    expect(compiled).toEqual(['x', 'y', 'x']);
+    expect(ahead.next(['a', 'b'])).toBeNull();
+  });
+
+  it('passes over a page the device does not take', async () => {
+    const { device, renderer, finish } = gpu('x');
+    const ahead = ShaderAhead.of(renderer, bookOf({ a: [noted('x'), noted('y')] }))!;
+    const all = ahead.all(['a']);
+    await finish();
+    await all;
+    expect(ahead).toMatchObject({ made: 1, failed: 1 });
+    // The material that needs it asks anew.
+    const again = ask(device, 'x');
+    again.catch(() => {});
+    await finish();
+    await expect(again).rejects.toThrow('no');
+  });
+
+  it('has nothing to do on WebGL 2', () => {
+    expect(ShaderAhead.of({ backend: {} } as THREE.WebGPURenderer, bookOf({}))).toBeNull();
+    expect(sharePipelines({ backend: {} } as THREE.WebGPURenderer)).toBeNull();
+  });
+});
+
+describe('RoadShaders', () => {
+  it('goes to the towns by how many roads away they are', () => {
+    expect(nearestFirst('city')).toEqual(['city', 'lowkey', 'sterling', 'northridge', 'palmera', 'northpass']);
+    expect(nearestFirst('testlake')).toEqual(['testlake']);
+  });
+
+  async function started(use: boolean) {
+    const g = gpu(), timers: (() => void)[] = [];
+    let now = 0;
+    const book = bookOf({ city: [noted('c')], sterling: [noted('s')], lowkey: [noted('l')], palmera: [noted('p')] });
+    const road = new RoadShaders({ fetch: async () => book, now: () => now, later: (fn) => void timers.push(fn) });
+    road.open('phone');
+    const begun = road.begin(g.renderer, 'city');
+    await new Promise((r) => setTimeout(r));
+    if (use) void ask(g.device, 'c');
+    const tick = async (ms: number) => { now += ms; timers.splice(0).forEach((f) => f()); await g.finish(); };
+    return { ...g, road, begun, tick, timers };
+  }
+
+  it('compiles this town and its neighbours while loading, and the rest only while nothing moves or is touched', async () => {
+    const { road, begun, compiled, finish, tick } = await started(true);
+    await finish();
+    await begun;
+    expect(compiled).toEqual(['c', 'l', 's']);
+    let still = false;
+    road.idle(() => 'city', () => still);
+    await tick(5000);
+    expect(compiled).toHaveLength(3);
+    still = true;
+    road.touch();
+    await tick(1000);
+    expect(compiled).toHaveLength(3);
+    await tick(1000);
+    expect(compiled).toEqual(['c', 'l', 's', 'p']);
+    expect(road.told).toMatchObject({ loading: 3, idle: 1, fits: 1 });
+  });
+
+  it('puts a book away that this town had no use for', async () => {
+    const { road, begun, compiled, finish, tick, timers } = await started(false);
+    await finish();
+    await begun;
+    road.idle(() => 'city', () => true);
+    await tick(5000);
+    expect(compiled).toHaveLength(3);
+    expect(timers).toHaveLength(0);
+  });
+});

@@ -745,7 +745,8 @@ export class GamePipeline {
       this.waiting = true;
       this.slot = WorldSlot.supported(info.renderer) ? WorldSlot.open(info.renderer) : null;
     } else {
-      this.sharedPipelines = sharePipelines(info.renderer);
+      const shared = sharePipelines(info.renderer);
+      this.sharedPipelines = () => shared?.shared ?? 0;
       // `?keepShaders=0`: they go with the last object drawn with them, as three has it.
       if (typeof location === 'undefined' || new URLSearchParams(location.search).get('keepShaders') !== '0') keepPipelines(info.renderer);
       // `?buildPieces=0`: a waiting world's shaders built each in one go; `=check`: in pieces, and compared with that.
