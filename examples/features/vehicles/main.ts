@@ -83,8 +83,28 @@ scene.add(grid);
 const rootGroup = new THREE.Group();
 scene.add(rootGroup);
 
-const bodyMatReal = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.34, metalness: 0.28 });
-const bodyMatCurb = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, metalness: 0.04 });
+const bodyMatReal = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.30, metalness: 0.32, clearcoat: 0.65, clearcoatRoughness: 0.14 });
+const bodyMatCurb = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.06 });
+// Soft radial contact AO shadow texture grounding tires cleanly on studio floor
+const aoCv = document.createElement('canvas');
+aoCv.width = 128; aoCv.height = 128;
+const aoCtx = aoCv.getContext('2d')!;
+const aoG = aoCtx.createRadialGradient(64, 64, 10, 64, 64, 62);
+aoG.addColorStop(0.0, 'rgba(6,10,16,0.68)');
+aoG.addColorStop(0.55, 'rgba(6,10,16,0.42)');
+aoG.addColorStop(1.0, 'rgba(6,10,16,0.0)');
+aoCtx.fillStyle = aoG; aoCtx.fillRect(0, 0, 128, 128);
+const aoTex = new THREE.CanvasTexture(aoCv);
+const aoMat = new THREE.MeshBasicMaterial({ map: aoTex, transparent: true, depthWrite: false });
+const aoGeo = new THREE.PlaneGeometry(1, 1);
+function addGroundShadow(target: THREE.Group, w: number, l: number): void {
+  if (nightMode || silhouetteMode) return;
+  const sh = new THREE.Mesh(aoGeo, aoMat);
+  sh.rotation.x = -Math.PI / 2;
+  sh.position.y = 0.012;
+  sh.scale.set(w * 1.48, l * 1.18, 1);
+  target.add(sh);
+}
 const glassMatClear = new THREE.MeshPhysicalMaterial({
   vertexColors: true, transparent: true, opacity: 0.56, roughness: 0.06, metalness: 0.22,
   emissive: 0x16283b, emissiveIntensity: 0.65, depthWrite: false, side: THREE.DoubleSide,
@@ -206,6 +226,7 @@ function rebuild(): void {
       grp.rotation.y = nightMode ? Math.PI : -0.35;
       grp.add(new THREE.Mesh(makeGeo(gen.body), bMat));
       if (gen.glass.triangleCount > 0) grp.add(new THREE.Mesh(makeGeo(gen.glass), gMat));
+      addGroundShadow(grp, gen.measures.width, gen.measures.length);
       addLampMeshes(grp, gen, nightMode ? 1.2 : 0.85);
       rootGroup.add(grp);
       if (!nightMode) {
@@ -227,6 +248,7 @@ function rebuild(): void {
   const grp = new THREE.Group();
   grp.add(new THREE.Mesh(makeGeo(gen.body), bMat));
   if (gen.glass.triangleCount > 0) grp.add(new THREE.Mesh(makeGeo(gen.glass), gMat));
+  addGroundShadow(grp, gen.measures.width, gen.measures.length);
   addLampMeshes(grp, gen, nightMode ? 1.2 : 0.85);
   rootGroup.add(grp);
 
@@ -390,7 +412,12 @@ function loop(): void {
   });
   (window as unknown as { __vehState: (cfg: Record<string, unknown>) => void }).__vehState = (cfg) => {
     if (typeof cfg.kind === 'string') { currentKind = cfg.kind as VehicleKind; kindSel.value = currentKind; currentMeasures = { ...getPreset(currentKind).measures }; renderSliders(); }
-    if (typeof cfg.look === 'string') currentLook = cfg.look as VehicleLook;
+    if (typeof cfg.look === 'string') {
+      currentLook = cfg.look as VehicleLook;
+      const p = getPreset(currentKind);
+      currentMeasures.paintHex = currentLook === 'curbside' ? p.curbsidePaintHex : p.measures.paintHex;
+      currentMeasures.secondaryHex = currentLook === 'curbside' ? p.curbsideSecondaryHex : p.measures.secondaryHex;
+    }
     if (typeof cfg.lod === 'string') currentLod = cfg.lod as VehicleLod;
     if (typeof cfg.night === 'boolean') nightMode = cfg.night;
     if (typeof cfg.lineup === 'boolean') lineupMode = cfg.lineup;
