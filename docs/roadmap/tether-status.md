@@ -2,6 +2,22 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-28 — Job 123 complete — stopped for review (`feat/grass-testlake` @ `ae1a8e64`)
+
+- **All 6 round-2 items delivered & verified on Quadro P1000 (`0` WebGPU + `0` WebGL 2 errors, `0` in-play compiles):**
+  - **Unified ground/blade color (`island/grassTsl.ts` + `foliage/bladeGrass.ts`):** live `bladeGrassGround` TSL uniforms + `curbsideUnifiedGrass(w, lawn)` shared by floor and blades (`active = 0` outside Test Lake); pure Lambertian `MeshLambertNodeMaterial` + sun-elevation-attenuated achromatic sky/sun sheen (zero PMREM/GGX cost, zero dusk lavender washout).
+  - **Color match (`OFF` ground vs `ON` blades, High Day `13:00`):**
+    - `p1_house_lawn`: `OFF (143.0, 197.3, 96.9)` vs `ON (140.3, 185.8, 97.9)` (`Δ −2.7, −11.5, +1.0`).
+    - `p2_boulevard_median`: `OFF (135.4, 192.8, 100.9)` vs `ON (133.5, 182.0, 100.7)` (`Δ −1.9, −10.8, −0.2`).
+    - `p3_lake_meadow`: `OFF (137.4, 189.1, 107.3)` vs `ON (122.9, 162.4, 93.8)` (`Δ −14.5, −26.7, −13.5`).
+  - **Closed lawns (`bare15m ≤ 15%`):** `p1` **`0.39%`**, `p2` **`5.91%`**, `p3` **`0.08%`** (minimal clumpiness on lawns, wider tucked-under undergrowth tufts beneath fine thin short blades, no brown median patch).
+  - **Lake meadow & shore:** lifted toward painted green with Job 120 olive/straw, `flowerBoost: 2.8`, taller coastal tufts/reeds toward the sand, organic `1.8–2.2 m` sand feather (`shoreBand` packed into `B < 0.5`).
+  - **High `1920×1080` WebGPU Δ vs `?grass=old`:** Day **`+0.53` to `+3.79 ms`** (`p1 +2.34, p2 +0.96, p3 +3.60, p4 +0.53, p5 +3.79, p6 +0.73`), Rain `−0.01` to `+3.81 ms`, Dusk `+1.42` to `+3.52 ms` (`p5 +4.97 ms` single pass).
+  - **Phone `390×844` WebGPU:** `43–77` draws (`≤ 165`), `68k–107k` tris (`≤ 310k`), `19.6k` (`p1`) / `16.8k` (`p3`) / `35.4k` (`p5`) blades; **5-pair interleaved medians:** `p5` `1.08 → 1.55 ms` (**`+0.47 ms`**), `p6` `1.46 → 1.52 ms` (**`+0.06 ms`**).
+  - **WebGL 2 High (`?backend=webgl`):** `p3` `14.85 ms`, `239` draws, `861k` tris, `38,750` blades, `0` errors.
+- **Full tables & 8 WebP proofs:** `docs/benchmarks/j123_testlake_round2.md` on `feat/grass-testlake` (`ae1a8e64`). Leaving `feat/better-grass-2` and `feat/better-grass-3` untouched.
+- **Next:** Job 124 (read-only volumetric fire on `origin/wip/rev-fire` @ `71a4db81`), then **Night Drive** (Jobs 125–128 on `feat/night-drive`, pushing `contract.ts` first).
+
 ## 2026-12-28 — Job 122 complete (`origin/wip/rev-clouds` @ `e0540d0f`, read-only)
 
 - **Static camera, 5 interleaved pairs (`0, 1, 0, 1, ...`), `1920×1080` WebGPU High, Quadro P1000 (`0` errors across all 40 runs):**
