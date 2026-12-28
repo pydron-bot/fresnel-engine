@@ -319,6 +319,17 @@ async function soundSpaceSmoke(page, _vp, errors) {
   await at('wall', true);
 }
 
+/** The sound studio: something is heard, its effects are at work, and switched off none of them is left in the chain. */
+async function soundStudioSmoke(page, _vp, errors) {
+  const wait = (what, on) => page.waitForFunction((want) => {
+    const s = globalThis.__fresnel.stats(), n = s.running.reduce((a, b) => a + b, 0);
+    return s.sound === 'running' && s.reading.momentary > -50 && !s.reading.over && (want ? n >= 7 : n === 0);
+  }, on, { timeout: 60_000, polling: 250 }).catch(async () => errors.push(`${what}: ${JSON.stringify(await page.evaluate(() => globalThis.__fresnel.stats()))}`));
+  await wait('as mixed', true);
+  await page.evaluate(() => globalThis.__fresnel.lab.set('touched', false));
+  await wait('as it came', false);
+}
+
 /**
  * Active-ragdoll lab: open the Fine Motor Inspector, take the XPBD rig over from a running DMS preset,
  * drag a limb with the Drag tool, show the rotate gizmo, drag a Verlet actor, then Reset. Fails if the
@@ -451,6 +462,8 @@ const PAGES = [
   { name: 'feature-animation', path: 'features/animation/index.html', query: 'bones=1', keys: ['KeyQ:300', 'KeyE:3500', 'KeyG', 'KeyQ:300'], vulkan: true, waitFrames: 2 },
   // 3D sound: walk, 3D and walls off and on, a horn, then a wall between you and the bar.
   { name: 'feature-sound-space', path: 'features/sound-space/index.html', keys: ['KeyA:500', 'KeyT', 'KeyT', 'KeyM', 'KeyM', 'KeyH', 'Digit5:400'], vulkan: true, waitFrames: 2, after: soundSpaceSmoke },
+  // The desk for sound: touched, as it came, and touched again. It has no graphics to wait for.
+  { name: 'feature-sound-studio', path: 'features/sound-studio/index.html', keys: ['KeyB:400', 'KeyB:400', 'KeyS', 'KeyS'], vulkan: true, waitFrames: 2, after: soundStudioSmoke },
   // Liquids on a phone's limits: all five, each with a crate dropped in.
   { name: 'feature-liquids', path: 'features/liquids/index.html', query: 'tier=phone', keys: [], vulkan: true, waitFrames: 4, after: liquidsSmoke },
   // Baked light in its garage and room, on and off, at three hours and in a blackout.
