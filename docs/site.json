@@ -1071,7 +1071,7 @@
               "file": "docs/roadmap/cloth.md",
               "name": "cloth",
               "title": "Cloth",
-              "text": "Flags, washing, awnings, sails and tarpaulins that wave in the wind, lean on what they touch and can be taken hold of.",
+              "text": "Flags, washing, awnings and sails that wave in the wind, lean on what they touch and can be held.",
               "kind": "how-to",
               "reader": "code",
               "live": [
