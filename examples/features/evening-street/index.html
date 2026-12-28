@@ -13,10 +13,13 @@
       width: 268px; max-width: calc(100vw - 24px);
       background: rgba(14, 15, 19, 0.86); backdrop-filter: blur(8px);
       border: 1px solid rgba(255,255,255,0.14); border-radius: 10px;
-      padding: 12px; font-size: 12px; line-height: 1.4;
+      padding: 10px 12px; font-size: 12px; line-height: 1.4;
     }
-    h1 { font-size: 13px; font-weight: 700; margin-bottom: 4px; color: #f6e0b5; }
-    .sub { color: #b8bec8; font-size: 11px; margin-bottom: 8px; }
+    #panel.collapsed .body { display: none; }
+    #panelHdr { display: flex; justify-content: space-between; align-items: center; gap: 8px; cursor: pointer; }
+    #panelToggle { padding: 2px 7px; font-size: 10px; }
+    h1 { font-size: 13px; font-weight: 700; margin: 0; color: #f6e0b5; }
+    .sub { color: #b8bec8; font-size: 11px; margin: 4px 0 8px; }
     .row { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 7px; }
     button {
       background: rgba(255,255,255,0.09); color: #f1f3f5;
@@ -35,27 +38,32 @@
 </head>
 <body>
   <div id="panel">
-    <h1>Evening Street Showcase</h1>
-    <div class="sub">WASD / Arrows walk · Drag look · Jobs 154–158 combined</div>
-    <div class="row" id="views">
-      <button data-view="street" class="active">Street</button>
-      <button data-view="bar">Bar Glass</button>
-      <button data-view="brick">Brick &amp; Setts</button>
-      <button data-view="mirror">Mirror &amp; Door</button>
+    <div id="panelHdr">
+      <h1>Evening Street Showcase</h1>
+      <button id="panelToggle" type="button">Hide</button>
     </div>
-    <div class="row" id="stocks">
-      <button data-stock="kodak_500t" class="active">35mm 500T</button>
-      <button data-stock="plain">Film Off</button>
-      <button data-stock="news_eng">News ENG</button>
+    <div class="body">
+      <div class="sub">WASD / Arrows walk · Drag look · Jobs 154–158 combined</div>
+      <div class="row" id="views">
+        <button data-view="street" class="active">Street</button>
+        <button data-view="bar">Bar Glass</button>
+        <button data-view="brick">Brick &amp; Setts</button>
+        <button data-view="mirror">Mirror &amp; Door</button>
+      </div>
+      <div class="row" id="stocks">
+        <button data-stock="kodak_500t" class="active">35mm 500T</button>
+        <button data-stock="plain">Film Off</button>
+        <button data-stock="news_eng">News ENG</button>
+      </div>
+      <div class="row" id="tiers">
+        <button data-tier="phone">Phone</button>
+        <button data-tier="medium">Medium</button>
+        <button data-tier="high" class="active">High</button>
+        <button data-tier="ultra">Ultra</button>
+      </div>
+      <label><span>Weathering Age</span><span id="ageVal">38 yr</span></label>
+      <input id="ageSlider" type="range" min="0" max="80" step="1" value="38" />
     </div>
-    <div class="row" id="tiers">
-      <button data-tier="phone">Phone</button>
-      <button data-tier="medium">Medium</button>
-      <button data-tier="high" class="active">High</button>
-      <button data-tier="ultra">Ultra</button>
-    </div>
-    <label><span>Weathering Age</span><span id="ageVal">38 yr</span></label>
-    <input id="ageSlider" type="range" min="0" max="80" step="1" value="38" />
     <div id="stats">Loading evening street…</div>
   </div>
   <script type="module" src="./main.ts"></script>

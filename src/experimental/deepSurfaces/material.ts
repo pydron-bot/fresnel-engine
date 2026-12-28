@@ -84,7 +84,17 @@ export function createDeepSurfaceUniforms(initialMode: DeepSurfaceMode = 'pom', 
 export function makeDeepSurfaceMaterial(
   pack: DeepSurfacePack,
   u: DeepSurfaceUniforms,
-  opts?: { repeat?: [number, number]; clipSilhouette?: boolean; depthScale?: number; ambient?: [number, number, number] },
+  opts?: {
+    repeat?: [number, number];
+    clipSilhouette?: boolean;
+    depthScale?: number;
+    ambient?: [number, number, number];
+    sunColor?: [number, number, number];
+    tint?: [number, number, number];
+    aoStrength?: number;
+    specGain?: number;
+    selfShadowStrength?: number;
+  },
 ): THREE.MeshBasicNodeMaterial {
   const preset = DEEP_SURFACE_PRESETS[pack.kind];
   const mat = new THREE.MeshBasicNodeMaterial();
@@ -95,6 +105,11 @@ export function makeDeepSurfaceMaterial(
   const rep = vec2(...(opts?.repeat ?? [1, 1]));
   const depthGain = float(opts?.depthScale ?? preset.depthScale).mul(u.uDepthScale.div(0.08));
   const amb = vec3(...(opts?.ambient ?? [0.16, 0.19, 0.26]));
+  const sunCol = vec3(...(opts?.sunColor ?? [1.18, 0.96, 0.72]));
+  const tintCol = vec3(...(opts?.tint ?? [1.0, 1.0, 1.0]));
+  const aoStr = float(opts?.aoStrength ?? 0.68);
+  const specG = float(opts?.specGain ?? 0.45);
+  const shStr = float(opts?.selfShadowStrength ?? 0.92);
 
   // Single-pass fragment evaluation (ZERO duplicate raymarch loops!)
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -156,12 +171,12 @@ export function makeDeepSurfaceMaterial(
       }
     });
 
-    const alb = texture(pack.albedoTex, pUv).rgb.toVar();
+    const alb = texture(pack.albedoTex, pUv).rgb.mul(tintCol).toVar();
     const rawH = texture(pack.heightTex, pUv).r;
     const tn = texture(pack.normalTex, pUv).rgb.mul(2.0).sub(1.0).toVar();
 
     // Soft crevice ambient occlusion deep inside joints/fissures
-    const ao = mix(float(1.0), smoothstep(float(0.0), float(0.68), rawH).mul(0.68).add(0.32), smoothstep(float(0.5), float(1.0), u.uMode));
+    const ao = mix(float(1.0), smoothstep(float(0.0), float(0.68), rawH).mul(aoStr).add(float(1.0).sub(aoStr)), smoothstep(float(0.5), float(1.0), u.uMode));
 
     // Surface normal: flat geometric normal (`mode = 0`) vs tangent-perturbed normal (`mode >= 1`)
     const surfN = mix(wn, T.mul(tn.x).add(B.mul(tn.y)).add(wn.mul(tn.z)).normalize(), smoothstep(float(0.5), float(1.0), u.uMode)).normalize();
@@ -180,16 +195,15 @@ export function makeDeepSurfaceMaterial(
         const sampleD = float(1.0).sub(texture(pack.heightTex, sUv).level(float(0)).r);
         occ.assign(max(occ, clamp(curZ.sub(sampleD).mul(3.4), float(0.0), float(1.0)).mul(float(1.0).sub(float(s).mul(0.14)))));
       }
-      selfSh.assign(clamp(float(1.0).sub(occ.mul(0.92)), float(0.10), float(1.0)));
+      selfSh.assign(clamp(float(1.0).sub(occ.mul(shStr)), float(0.18), float(1.0)));
     });
 
     // Subtle specular glint on raised wet cobbles / carved stone
     const hVec = u.uSunDir.add(vWorld).normalize();
     const rough = mix(float(preset.creviceRoughness), float(preset.roughness), rawH);
     const shin = float(1.0).sub(rough).mul(64.0).add(4.0);
-    const spec = pow(max(float(0.0), dot(surfN, hVec)), shin).mul(float(1.0).sub(rough)).mul(0.45).mul(selfSh);
+    const spec = pow(max(float(0.0), dot(surfN, hVec)), shin).mul(float(1.0).sub(rough)).mul(specG).mul(selfSh);
 
-    const sunCol = vec3(1.18, 0.96, 0.72); // crisp low golden-hour sunset!
     const lit = alb.mul(amb.mul(ao).add(sunCol.mul(nDotL).mul(selfSh).mul(ao))).add(sunCol.mul(spec));
     return vec4(lit, alpha);
   })();

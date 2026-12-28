@@ -49,6 +49,8 @@ export function makeOpticalGlassMaterial(
     refractStrength?: number;
     /** Chromatic RGB refraction spread (e.g. `0.004`). */
     refractChroma?: number;
+    /** Scale grazing rainbow dispersion (default `1.0`; lower for flat architectural window panes). */
+    dispersionGain?: number;
   },
 ): THREE.MeshBasicNodeMaterial {
   const p = GLASS_PRESETS[presetId];
@@ -61,7 +63,7 @@ export function makeOpticalGlassMaterial(
   const baseThick = float(opts?.thickness ?? 1.0);
   const f0 = float(Math.pow((1 - p.ior) / (1 + p.ior), 2));
   const sigma = vec3(...p.sigmaRgb);
-  const disp = float(p.dispersion);
+  const disp = float(p.dispersion * (opts?.dispersionGain ?? 1.0));
   const frostAmt = float(p.frost);
   const extraOp = float(opts?.extraOpacity ?? 0.0);
   const rStrength = float(opts?.refractStrength ?? 0.028);
