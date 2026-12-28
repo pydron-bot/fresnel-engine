@@ -502,6 +502,8 @@ async function boot() {
       fields.append(
         make('strong', p.manifest.documents[current].name),
         make('p', 'Select an object in the tree or view.'),
+        choice('Time of day', [['day', 'Day'], ['evening', 'Evening']], layout.evening === true ? 'evening' : 'day',
+          value => edit('Set time of day', d => { if (value === 'evening') d.evening = true; else delete d.evening; })),
       );
       if ('tiles' in layout) {
         fields.append(
