@@ -98,7 +98,11 @@ describe('the desk', () => {
 
   it('keeps what a side was given, and its sends, when the side comes later', () => {
     const m = desk();
+    // Whoever listened to it before goes on hearing it.
+    const listener = new Node() as unknown as AudioNode;
+    m.tap('piano').connect(listener);
     m.setSide('piano', 0.5);
+    expect(heard(m.channel('piano'), listener)).toBe(1);
     expect(m.side('piano')).toBe(0.5);
     expect(through(m, 'piano')).toBe(0.9);
     m.setSend('piano', 'all', 1);

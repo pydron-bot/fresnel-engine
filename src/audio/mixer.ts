@@ -46,6 +46,8 @@ interface Channel {
   fader: GainNode;
   rack: Rack | null;
   pan: StereoPannerNode | null;
+  /** After all of these, whatever comes and goes between them: from here it is sent on and listened to. */
+  end: GainNode;
   side: number;
   volume: number;
   mute: boolean;
@@ -113,14 +115,14 @@ export class Mixer {
   private strip(name: string, o: StripOptions): void {
     if (this.channels.has(name)) throw new Error(`Mixer has two strips called "${name}"`);
     const c = this.context, volume = Math.max(0, o.volume ?? 1);
-    const input = c.createGain(), fader = c.createGain(), room = c.createGain(), gain = c.createGain();
+    const input = c.createGain(), fader = c.createGain(), room = c.createGain(), end = c.createGain(), gain = c.createGain();
     fader.gain.value = o.mute ? 0 : volume;
-    input.connect(room).connect(fader).connect(gain);
+    input.connect(room).connect(fader).connect(end).connect(gain);
     this.channels.set(name, {
-      name, input, room, fader, volume, rack: null, pan: null, side: 0, mute: o.mute ?? false, solo: false,
+      name, input, room, fader, end, volume, rack: null, pan: null, side: 0, mute: o.mute ?? false, solo: false,
       out: { to: null, gain, amount: 1, open: true }, sends: new Map(), depth: 0, until: 0, held: new Map(),
     });
-    this.nodes.push(input, fader, room, gain);
+    this.nodes.push(input, room, fader, end, gain);
   }
 
   private of(name: string): Channel {
@@ -141,8 +143,7 @@ export class Mixer {
 
   /** What this strip sounds like, after its effects, volume and side: for a meter, a recording, another's side input. */
   tap(name: string): AudioNode {
-    const ch = this.of(name);
-    return ch.pan ?? ch.fader;
+    return this.of(name).end;
   }
 
   /** The effects of a strip, before its volume. */
@@ -213,9 +214,8 @@ export class Mixer {
       // Else a mono sound loses 3 dB in the middle.
       pan.channelCount = 2;
       pan.channelCountMode = 'explicit';
-      ch.fader.disconnect();
-      ch.fader.connect(pan);
-      for (const p of [ch.out, ...ch.sends.values()]) pan.connect(p.gain);
+      ch.fader.disconnect(ch.end);
+      ch.fader.connect(pan).connect(ch.end);
       this.nodes.push(pan);
     }
     glide(ch.pan.pan, v, this.context, time);

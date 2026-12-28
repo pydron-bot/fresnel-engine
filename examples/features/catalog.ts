@@ -965,6 +965,42 @@ kit.space?.room(0.2 * kit.space.enclosed);`,
     keywords: ['sound', 'audio', '3d', 'spatial', 'panning', 'doppler', 'occlusion', 'walls', 'echo', 'reverb', 'hrtf', 'headphones', 'voices', 'siren'],
   },
   {
+    slug: 'sound-studio',
+    title: 'Sound studio',
+    summary: 'A desk for every sound of a game: groups, an equalizer to pull with a finger, compressors, a gate, a limiter that looks ahead, and meters.',
+    area: 'Sound',
+    layer: 'core',
+    icon: '🎚️',
+    tint: 'linear-gradient(135deg,#1d3a5f,#5b2a6e)',
+    about: [
+      'Tap once so that the browser lets sound play. A small band, a car and rain, all made in code, play over and over. Tap a strip at the bottom, then pull the points of its equalizer. The wheel makes a bell narrower or wider.',
+      'Turn <b>As mixed</b> off to hear it all as it came: the bass and the keys in each other\'s way, hiss between the strokes, and the car on top of the music. On, the music steps back while the car pulls away.',
+      'Whatever is off isn\'t in the chain, and costs nothing. Whatever comes, goes or changes places does so in a crossfade, so nothing clicks.',
+      'Games made with <code>Mixer</code> before sound as they did, to the last bit.',
+    ],
+    cost: [
+      ['Equalizer, 4 bands', '0.4 % of one core'],
+      ['Compressor', '0.6 %; 1.1 % when it looks ahead or listens to another sound'],
+      ['Gate · limiter', '1.7 % · 2.1 %, or 0.9 % when it only minds the samples'],
+      ['Three bands', '2.5 %'],
+      ['Measured', 'on a server (an i5-8500T), not on a phone: <code>measureSoundCost</code> tells for yours'],
+      ['Backends', 'Web Audio, no graphics involved'],
+    ],
+    snippet: `const mixer = new Mixer(context, context.destination, {
+  channels: { score: { into: 'music' }, radio: { into: 'music' }, engine: 1, rain: 0.6 },
+  groups: { music: 0.8 },
+});
+mixer.rackOf('engine').add(new Equalizer(context, [
+  { kind: 'low cut', hz: 45, slope: 24 },
+  { kind: 'bell', hz: 320, gain: -5, follow: { above: -24 } },
+]));
+// The music makes room for the engine.
+mixer.rackOf('music').add(new Compressor(context, { side: mixer.tap('engine') }));
+mixer.rack.add(new Limiter(context, { ceiling: -1 }));`,
+    docs: [{ label: 'Guide: A desk for sound', href: GH + 'docs/GUIDE.md#a-desk-for-sound' }],
+    keywords: ['sound', 'audio', 'mixer', 'equalizer', 'eq', 'compressor', 'limiter', 'gate', 'expander', 'sidechain', 'ducking', 'loudness', 'lufs', 'meter', 'spectrum', 'studio', 'mastering'],
+  },
+  {
     slug: 'animation',
     title: 'Animated people',
     summary: 'State machines, blends, IK and motions that end on a spot, with a handover to the DMS body and back that never jumps.',
