@@ -32,6 +32,7 @@ import { buildSedanBody } from './sedanDetails';
 
 const toCarXYZ = (p: V3): [number, number, number] => [p[1], p[2], p[0]];
 const clamp = (v: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, v));
+const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
 const linspace = (a: number, b: number, n: number): number[] =>
   n <= 1 ? [a] : Array.from({ length: n }, (_, i) => a + ((b - a) * i) / (n - 1));
 
@@ -246,6 +247,31 @@ function makeWheelAndBrake(
   return M.toPlainArrays();
 }
 
+/** Lightweight round `n = 28`-corner wheel & brake for `near` LOD derived directly from `close` body (zero tread blocks!). */
+function makeWheelNear(tr: number, tw: number, rimRatio: number, spokeCount: number): RawMeshBucket[] {
+  const M = new MeshCollector();
+  const rr = tr * rimRatio;
+  const hw = tw * 0.5;
+  const n = 28; // >= 24 smooth round tire corners!
+  const prof: Pt2[] = [
+    [rr, hw * 0.85], [tr - 0.032, hw], [tr, hw * 0.72], [tr, -hw * 0.72], [tr - 0.032, -hw], [rr, -hw * 0.85],
+  ];
+  M.add('wheel_L', 'tire', lathe(prof, n, 'y', 48), true);
+  M.add('wheel_L', 'alloy', lathe([
+    [rr - 0.006, hw * 0.78], [rr + 0.004, hw * 0.84], [rr - 0.015, hw * 0.35], [rr - 0.018, -hw * 0.55],
+  ], n, 'y', 48), true);
+  M.add('wheel_L', 'alloy', lathe([[1e-4, hw * 0.65], [rr * 0.25, hw * 0.62], [rr * 0.28, hw * 0.20]], 12, 'y', 48), true);
+  for (let i = 0; i < spokeCount; i++) {
+    const a = (360 / spokeCount) * i;
+    const sp = rbox(rr * 0.095, hw * 0.16, rr * 0.78, 0.006, 1, 1, makeFrame([0, hw * 0.58, rr * 0.52]));
+    M.add('wheel_L', 'alloy', rotG(sp, 'y', a), true);
+  }
+  M.add('brake_L', 'disc', lathe([
+    [rr * 0.32, hw * 0.22], [rr * 0.74, hw * 0.22], [rr * 0.74, hw * 0.06], [rr * 0.32, hw * 0.06],
+  ], 16), true);
+  return M.toPlainArrays();
+}
+
 /** Add a recessed bucket cavity on a trimmed surface region (real inset lamp housing / grille opening). */
 function addBucket(
   M: MeshCollector, surf: Surf, prm: Pt2[], T: Tri3[], lb: Map<string, string>,
@@ -405,7 +431,7 @@ function addCloseHandles(M: MeshCollector, surf: Surf, VL: (pts: Pt2[]) => Pt2[]
 }
 
 /** Build the sculpted bicubic B-spline Full-Size SUV (`close` LOD, ~48k–68k tris). */
-function buildCloseSuvRaw(m: VehicleMeasures): {
+function buildCloseSuvRaw(m: VehicleMeasures, nearMode = false, isCrossover = false): {
   buckets: RawMeshBucket[];
   wheels: { position: [number, number, number]; radius: number; width: number; rear: boolean }[];
   mirrors: [number, number, number][];
@@ -483,9 +509,9 @@ function buildCloseSuvRaw(m: VehicleMeasures): {
   const gX = linspace(cowlX + 0.05, tailX + 0.04, 13);
   const gNet: V3[][] = gX.map((xc, idx) => {
     const tFront = sm(cowlX + 0.05, wsTopX, xc);
-    const tBack = sm(tailX + 0.02, tailX + 0.28, xc);
-    const roofZ = beltZ + (H - beltZ) * Math.min(1, 0.08 + 0.92 * tFront) * (0.95 + 0.05 * tBack);
-    const yp = roofHalfW * (0.96 + 0.04 * Math.sin((idx / 12) * Math.PI));
+    const tBack = sm(tailX + 0.02, tailX + (isCrossover ? 0.56 : 0.28), xc);
+    const roofZ = beltZ + (H - beltZ) * Math.min(1, 0.08 + 0.92 * tFront) * ((isCrossover ? 0.88 : 0.95) + (isCrossover ? 0.12 : 0.05) * tBack);
+    const yp = roofHalfW * ((isCrossover ? 0.91 : 0.96) + 0.04 * Math.sin((idx / 12) * Math.PI));
     const yb = hw * 0.95;
     const dx = yp - yb;
     const zb = beltZ - 0.01;
@@ -501,8 +527,8 @@ function buildCloseSuvRaw(m: VehicleMeasures): {
   const GS = new Surf(gNet, { vsym1: true });
 
   const M = new MeshCollector();
-  const af = VL(linspace(-26, 206, 26).map((a) => [fx + arch * Math.cos((a * Math.PI) / 180), hub + arch * Math.sin((a * Math.PI) / 180)]));
-  const ar = VL(linspace(-26, 206, 26).map((a) => [rx + arch * Math.cos((a * Math.PI) / 180), hub + arch * Math.sin((a * Math.PI) / 180)]));
+  const af = VL(linspace(-26, 206, nearMode ? 14 : 26).map((a) => [fx + arch * Math.cos((a * Math.PI) / 180), hub + arch * Math.sin((a * Math.PI) / 180)]));
+  const ar = VL(linspace(-26, 206, nearMode ? 14 : 26).map((a) => [rx + arch * Math.cos((a * Math.PI) / 180), hub + arch * Math.sin((a * Math.PI) / 180)]));
   af[0][1] = af[af.length - 1][1] = ar[0][1] = ar[ar.length - 1][1] = 0;
 
   // Keep continuous body surface unsplit at doors so clearcoat reflections stay silky smooth (zero vertical creases!).
@@ -521,7 +547,7 @@ function buildCloseSuvRaw(m: VehicleMeasures): {
     ['wellF', 6.1, 1.4], ['wellR', 13.0, 1.4],
   ];
   const [suL, svL] = surfArcs(LS);
-  const td = trimmed(LS, cl, seeds, linspace(0, 19, 44), linspace(0, 8, 22), suL, svL);
+  const td = trimmed(LS, cl, seeds, linspace(0, 19, nearMode ? 26 : 44), linspace(0, 8, nearMode ? 14 : 22), suL, svL);
   const bodyT = td.reg.get('body');
   if (bodyT) panel(M, 'body', 'paint', LS, td.prm, bodyT, td.lb, { strips: false, gap: 0, r: 0 });
   const hoodT = td.reg.get('hood');
@@ -634,7 +660,7 @@ function buildCloseSuvRaw(m: VehicleMeasures): {
 }
 
 /** Build the sculpted bicubic B-spline Crew-Cab Pickup (`close` LOD, ~50k–72k tris). */
-function buildClosePickupRaw(m: VehicleMeasures): {
+function buildClosePickupRaw(m: VehicleMeasures, nearMode = false): {
   buckets: RawMeshBucket[];
   wheels: { position: [number, number, number]; radius: number; width: number; rear: boolean }[];
   mirrors: [number, number, number][];
@@ -697,7 +723,7 @@ function buildClosePickupRaw(m: VehicleMeasures): {
     },
   });
   const VC = (pts: Pt2[]) => cSurf.inv(pts, [0, 2], (p) => p[1] > hw * 0.65);
-  const af = VC(linspace(-26, 206, 26).map((a) => [fx + arch * Math.cos((a * Math.PI) / 180), hub + arch * Math.sin((a * Math.PI) / 180)]));
+  const af = VC(linspace(-26, 206, nearMode ? 14 : 26).map((a) => [fx + arch * Math.cos((a * Math.PI) / 180), hub + arch * Math.sin((a * Math.PI) / 180)]));
   af[0][1] = af[af.length - 1][1] = 0;
   // Keep cab body continuous & silky smooth across doors (flush hairline shutlines, zero crease pinching!).
   const cabCL: [string, Pt2[], boolean][] = [
@@ -710,7 +736,7 @@ function buildClosePickupRaw(m: VehicleMeasures): {
     ['body', 8.4, 3.6], ['hlamp', 3.8, 4.0], ['grille', 0.8, 3.4], ['intake', 0.8, 1.2], ['wellF', 6.1, 1.4],
   ];
   const [suC, svC] = surfArcs(cSurf);
-  const ctd = trimmed(cSurf, cabCL, cabSeeds, linspace(0, 11, 28), linspace(0, 7, 20), suC, svC);
+  const ctd = trimmed(cSurf, cabCL, cabSeeds, linspace(0, 11, nearMode ? 20 : 28), linspace(0, 7, nearMode ? 12 : 20), suC, svC);
   const cBodyT = ctd.reg.get('body');
   if (cBodyT) panel(M, 'body', 'paint', cSurf, ctd.prm, cBodyT, ctd.lb, { strips: false, gap: 0, r: 0 });
   for (const s of [6.9, 9.2]) addSurfaceStrip(M, cSurf, [[s, 0.25], [s, 2.5], [s, 4.9]], 0.002, 0.004, 0.0025, 'dark');
@@ -945,36 +971,302 @@ function packBuckets(
   };
 }
 
+function buildCloseVanRaw(m: VehicleMeasures, nearMode = false): {
+  buckets: RawMeshBucket[];
+  wheels: { position: [number, number, number]; radius: number; width: number; rear: boolean }[];
+  mirrors: [number, number, number][];
+  headLamps: [number, number, number][];
+  tailLamps: [number, number, number][];
+  markers: [number, number, number, boolean][];
+} {
+  const { length: L, width: W, height: H, wheelbase: WB, groundClearance: GC, wheelRadius: WR, wheelWidth: WW } = m;
+  const hw = W * 0.5;
+  const xFront = L * 0.5;
+  const xRear = -L * 0.5;
+  const fx = xFront - clamp(L * 0.165, 0.85, 1.15);
+  const rx = fx - WB;
+  const hub = WR;
+  const arch = WR + 0.056;
+  const sillZ = Math.max(GC + 0.04, 0.24);
+  const beltZ = clamp(sillZ + 1.02, 1.18, 1.42);
+  const roofH = H;
+  const wsBaseX = xFront - 0.58;
+  const wsTopX = xFront - 1.32;
+  const M = new MeshCollector();
+
+  // Continuous sculpted cargo van hull (`xRear .. xFront`) with swept aerodynamic nose & rounded roof crown!
+  const xs = linspace(xRear + 0.08, xFront - 0.42, 10).reverse();
+  const net: V3[][] = Array.from({ length: xs.length + 5 }, () => new Array<V3>(8));
+  const fxW = [0, 0.012, 0.04, 0.10, 0.24];
+  const fyW = [0, 0.30, 0.62, 0.86, 0.96];
+  const profs: [number, number, number][] = [
+    [sillZ + 0.12, sillZ, hw * 0.92],
+    [sillZ + 0.28, sillZ + 0.16, hw * 0.99],
+    [sillZ + 0.58, sillZ + 0.54, hw],
+    [beltZ - 0.16, beltZ - 0.12, hw * 0.995],
+    [beltZ, beltZ, hw * 0.97],
+    [beltZ + (roofH - beltZ) * 0.48, beltZ + (roofH - beltZ) * 0.52, hw * 0.945],
+    [roofH - 0.18, roofH - 0.12, hw * 0.89],
+    [roofH - 0.04, roofH, hw * 0.78],
+  ];
+  for (let k = 0; k < 8; k++) {
+    const [zf, zs, Y] = profs[k];
+    const xNose = k <= 4 ? xFront - (k === 4 ? 0.18 : 0.04 * Math.abs(2 - k)) : lerp(wsBaseX, wsTopX, (k - 4) / 3);
+    for (let i = 0; i < 5; i++) net[i][k] = [xNose - fxW[i], fyW[i] * Y, zf + (zs - zf) * (i / 4)];
+    for (let i = 0; i < xs.length; i++) {
+      const xr = xs[i];
+      const topPull = k >= 5 && xr > wsTopX ? wsTopX : xr;
+      net[5 + i][k] = [topPull, Y, zs];
+    }
+  }
+  const surf = new Surf(net, {
+    sym0: true,
+    post: (p: V3): V3 => {
+      let [x, y, z] = p;
+      const side = sm(hw * 0.72, hw * 0.90, y);
+      for (const ax of [fx, rx]) {
+        const r = Math.hypot(x - ax, z - hub);
+        const t = (r - arch - 0.01) / 0.055;
+        y += side * 0.022 * Math.exp(-t * t) * sm(beltZ + 0.05, beltZ - 0.10, z);
+      }
+      return [x, y, z];
+    },
+  });
+  const VL = (pts: Pt2[]) => surf.inv(pts, [0, 2], (p) => p[1] > hw * 0.65);
+  const na = nearMode ? 14 : 26;
+  const af = VL(linspace(-22, 202, na).map((a) => [fx + arch * Math.cos((a * Math.PI) / 180), hub + arch * Math.sin((a * Math.PI) / 180)]));
+  const ar = VL(linspace(-22, 202, na).map((a) => [rx + arch * Math.cos((a * Math.PI) / 180), hub + arch * Math.sin((a * Math.PI) / 180)]));
+  af[0][1] = af[af.length - 1][1] = ar[0][1] = ar[ar.length - 1][1] = 0;
+  const CL: [string, Pt2[], boolean][] = [
+    ['arch', af, false], ['arch', ar, false],
+    ['hole', [[0, 2.0], [2.4, 2.0], [2.4, 3.6], [0, 3.6]], false],
+    ['lamp', [[2.7, 2.6], [4.8, 2.6], [4.8, 3.8], [2.7, 3.8]], true],
+  ];
+  const seeds: [string, number, number][] = [
+    ['body', 8.0, 5.2], ['grille', 1.2, 2.8], ['hlamp', 3.7, 3.2], ['wellF', 6.0, 1.0], ['wellR', 11.5, 1.0],
+  ];
+  const [suV, svV] = surfArcs(surf);
+  const tr = trimmed(surf, CL, seeds, linspace(0, surf.ns - 1, nearMode ? 26 : 38), linspace(0, surf.nv - 1, nearMode ? 14 : 20), suV, svV);
+  const bodyT = tr.reg.get('body') ?? [];
+  panel(M, 'body', 'paint', surf, tr.prm, bodyT, tr.lb, { off: 0, strips: false, r: 0.002 });
+  // Roof cap closing cargo box smoothly
+  const makePatch = (xsA: number[], ysA: number[], fn: (x: number, y: number) => V3, flip = false): GeomData => {
+    const V: V3[] = [];
+    const F: Tri3[] = [];
+    const nx = xsA.length, ny = ysA.length;
+    for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) V.push(fn(xsA[i], ysA[j]));
+    for (let i = 0; i < nx - 1; i++) for (let j = 0; j < ny - 1; j++) {
+      const a = i * ny + j, b = (i + 1) * ny + j, c = (i + 1) * ny + j + 1, d = i * ny + j + 1;
+      if (flip) F.push([a, c, b], [a, d, c]); else F.push([a, b, c], [a, c, d]);
+    }
+    return flat(V, F);
+  };
+  // Flush dark-framed front cab side windows (recessed cleanly inside curved flank!) + sliding rail + door handles
+  const rCap = makePatch(linspace(xRear + 0.08, wsTopX, 8), linspace(0, hw * 0.78, 5), (x, y) => [x, y, roofH + 0.065 * (1 - Math.pow(y / (hw * 0.78), 2))]);
+  M.add('body', 'paint', rCap, true);
+  // Sloped windshield + dark rubber surround + wipers
+  M.add('body', 'black', makePatch(linspace(wsTopX - 0.02, wsBaseX + 0.02, 4), linspace(0, hw * 0.90, 5), (x, y) => {
+    const t = (x - wsTopX) / Math.max(0.1, wsBaseX - wsTopX);
+    return [x + 0.008, y, lerp(roofH - 0.14, beltZ + 0.01, t) + 0.02 * (1 - y / hw)];
+  }), true);
+  M.add('glass', 'glass', makePatch(linspace(wsTopX + 0.04, wsBaseX - 0.04, 4), linspace(0, hw * 0.84, 5), (x, y) => {
+    const t = (x - wsTopX) / Math.max(0.1, wsBaseX - wsTopX);
+    return [x + 0.022, y, lerp(roofH - 0.16, beltZ + 0.04, t) + 0.02 * (1 - y / hw)];
+  }), true);
+  for (const s of [1, -1]) {
+    // Sleek A/B pillar trim framing side cab door glass cleanly flush!
+    M.add('body', 'black', rbox(1.12, 0.024, roofH - beltZ - 0.56, 0.01, 1, 1, makeFrame([wsTopX - 0.28, s * (hw * 0.945), lerp(beltZ + 0.08, roofH - 0.22, 0.44)])), false);
+    M.add('glass', 'glassdark', rbox(1.02, 0.028, roofH - beltZ - 0.64, 0.008, 1, 1, makeFrame([wsTopX - 0.28, s * (hw * 0.947), lerp(beltZ + 0.08, roofH - 0.22, 0.44)])), false);
+    // Sliding cargo door seam & lower body protective cladding strip + door handle
+    M.add('body', 'trim', rbox(L - 0.55, 0.028, 0.12, 0.01, 1, 1, makeFrame([0.05, s * (hw + 0.004), sillZ + 0.36])), false);
+    M.add('body', 'dark', rbox(1.26, 0.018, 0.022, 0.004, 1, 1, makeFrame([-0.38, s * (hw + 0.004), beltZ + 0.08])), false);
+    M.add('body', 'dark', rbox(0.018, 0.018, roofH - beltZ + 0.25, 0.004, 1, 1, makeFrame([0.24, s * (hw + 0.004), (sillZ + roofH) * 0.5])), false);
+    M.add('body', 'trim', rbox(0.14, 0.032, 0.042, 0.008, 1, 1, makeFrame([0.92, s * (hw + 0.008), beltZ - 0.08])), false);
+    // Vertical rear taillights
+    M.add('body', 'lensred', rbox(0.06, 0.14, 0.72, 0.015, 1, 1, makeFrame([xRear + 0.08, s * (hw * 0.86), beltZ - 0.08])), false);
+    M.add('body', 'tail', rbox(0.03, 0.09, 0.62, 0.01, 1, 1, makeFrame([xRear + 0.055, s * (hw * 0.86), beltZ - 0.08])), false);
+  }
+  // Rear cargo doors airtight back wall + center double-door seam + step bumper
+  M.add('body', 'paint', rbox(0.14, W * 0.96, roofH - sillZ, 0.04, 2, 1, makeFrame([xRear + 0.12, 0, (roofH + sillZ) * 0.5])));
+  M.add('body', 'trim', rbox(0.03, 0.025, roofH - sillZ - 0.14, 0.005, 1, 1, makeFrame([xRear + 0.05, 0, (roofH + sillZ) * 0.5])));
+  M.add('body', 'trim', rbox(0.24, W * 0.98, 0.18, 0.03, 1, 1, makeFrame([xRear + 0.04, 0, sillZ + 0.08])));
+  // Front slatted grille, chrome bumper trim, headlights & license plate
+  M.add('body', 'dark', rbox(0.12, hw * 1.12, 0.38, 0.02, 1, 1, makeFrame([xFront - 0.04, 0, sillZ + 0.54])));
+  for (const gz of [0.42, 0.54, 0.66]) {
+    M.add('body', 'chrome', rbox(0.04, hw * 1.06, 0.024, 0.006, 1, 1, makeFrame([xFront + 0.02, 0, sillZ + gz])), false);
+  }
+  for (const s of [1, -1]) {
+    M.add('body', 'dark', rbox(0.10, 0.32, 0.18, 0.018, 1, 1, makeFrame([xFront - 0.06, s * (hw * 0.72), sillZ + 0.62])));
+    M.add('body', 'lowbeam', rbox(0.04, 0.24, 0.11, 0.012, 1, 1, makeFrame([xFront + 0.005, s * (hw * 0.72), sillZ + 0.62])));
+    M.add('body', 'amber', rbox(0.03, 0.06, 0.12, 0.008, 1, 1, makeFrame([xFront - 0.01, s * (hw * 0.87), sillZ + 0.62])));
+  }
+  addClosePlate(M, 1, xFront + 0.025, sillZ + 0.26);
+  addClosePlate(M, -1, xRear - 0.01, sillZ + 0.52);
+  // Roof amber clearance markers (van commercial silhouette!)
+  const markers: [number, number, number, boolean][] = [];
+  for (const my of [-0.62, -0.30, 0, 0.30, 0.62]) {
+    M.add('body', 'amber', rbox(0.05, 0.075, 0.035, 0.008, 1, 1, makeFrame([wsTopX + 0.04, my, roofH - 0.02])));
+    const mc = toCarXYZ([wsTopX + 0.04, my, roofH - 0.02]);
+    markers.push([mc[0], mc[1], mc[2], false]);
+  }
+  M.add('body', 'under', rbox(L - 0.3, hw * 1.72, 0.06, 0.01, 1, 1, makeFrame([0, 0, sillZ + 0.03])));
+  addWellLiner(M, fx, arch, hub, hw, 0.38);
+  addWellLiner(M, rx, arch, hub, hw, 0.38);
+  const mL = addCloseMirror(M, wsBaseX - 0.12, hw * 0.96, beltZ + 0.04, true);
+  const mR: [number, number, number] = [-mL[0], mL[1], mL[2]];
+  const wheelBuckets = nearMode ? makeWheelNear(WR, WW, 0.62, 5) : makeWheelAndBrake(WR, WW, 0.62, 8, 60, 200, W / 2.05);
+  const track = hw - WW * 0.52;
+  return {
+    buckets: [...M.toPlainArrays(), ...wheelBuckets],
+    wheels: [
+      { position: [track, hub, fx], radius: WR, width: WW, rear: false },
+      { position: [-track, hub, fx], radius: WR, width: WW, rear: false },
+      { position: [track, hub, rx], radius: WR, width: WW, rear: true },
+      { position: [-track, hub, rx], radius: WR, width: WW, rear: true },
+    ],
+    mirrors: [mL, mR],
+    headLamps: [toCarXYZ([xFront + 0.01, hw * 0.72, sillZ + 0.62]), toCarXYZ([xFront + 0.01, -hw * 0.72, sillZ + 0.62])],
+    tailLamps: [toCarXYZ([xRear + 0.05, hw * 0.86, beltZ - 0.08]), toCarXYZ([xRear + 0.05, -hw * 0.86, beltZ - 0.08])],
+    markers: markers.map((mk) => [mk[0], mk[1], mk[2], false] as [number, number, number, boolean]),
+  };
+}
+
+function buildCloseDayCabRaw(m: VehicleMeasures, nearMode = false): {
+  buckets: RawMeshBucket[];
+  wheels: { position: [number, number, number]; radius: number; width: number; rear: boolean }[];
+  mirrors: [number, number, number][];
+  headLamps: [number, number, number][];
+  tailLamps: [number, number, number][];
+  markers: [number, number, number, boolean][];
+} {
+  const { length: L, width: W, height: H, wheelbase: WB, wheelRadius: WR, wheelWidth: WW } = m;
+  const hw = W * 0.5;
+  const xFront = L * 0.5;
+  const xRear = -L * 0.5;
+  const fx = xFront - 0.78;
+  const rxRear = fx - WB;
+  const rxMid = rxRear + 1.32;
+  const hub = WR;
+  const frameZ = WR + 0.34;
+  const hoodX0 = xFront - 1.72;
+  const cabX0 = hoodX0 - 1.76;
+  const hoodH = frameZ + 1.05;
+  const M = new MeshCollector();
+
+  // Heavy steel ladder frame rails & fifth-wheel hitch plate
+  for (const s of [1, -1]) {
+    M.add('body', 'under', rbox(L - 0.65, 0.14, 0.24, 0.02, 1, 1, makeFrame([-0.15, s * 0.44, frameZ])));
+    // Cylindrical polished stainless saddle fuel tanks!
+    M.add('body', 'chrome', shiftG(lathe([[0.30, -0.78], [0.32, -0.72], [0.32, 0.72], [0.30, 0.78]], nearMode ? 16 : 28, 'x'), [cabX0 + 0.85, s * (hw - 0.32), frameZ - 0.04]));
+    // Dual vertical chrome exhaust stacks behind day cab!
+    M.add('body', 'chrome', tube([[cabX0 - 0.12, s * (hw * 0.88), frameZ + 0.05], [cabX0 - 0.12, s * (hw * 0.88), H + 0.18], [cabX0 - 0.22, s * (hw * 0.88), H + 0.34]], 0.068, nearMode ? 10 : 16));
+    // Sculpted flared front fenders hugging steer wheels
+    M.add('body', 'paint', rbox(1.38, 0.46, 0.56, 0.16, 2, 1, makeFrame([fx, s * (hw - 0.23), WR + 0.46])));
+    M.add('body', 'dark', rbox(1.18, 0.38, 0.42, 0.12, 1, 1, makeFrame([fx, s * (hw - 0.26), WR + 0.34])));
+    // Rear mud flaps & tandem fender skirts
+    M.add('body', 'rubber', rbox(0.04, 0.58, 0.56, 0.01, 1, 1, makeFrame([rxRear - 0.62, s * (hw - 0.32), 0.38])));
+    // Amber chrome bumper & quad headlamps
+    M.add('body', 'dark', rbox(0.14, 0.42, 0.20, 0.02, 1, 1, makeFrame([xFront - 0.10, s * (hw - 0.30), frameZ + 0.26])));
+    M.add('body', 'lowbeam', rbox(0.05, 0.30, 0.12, 0.012, 1, 1, makeFrame([xFront - 0.02, s * (hw - 0.30), frameZ + 0.26])));
+  }
+  // Bold chrome front bumper & slatted semi radiator grille!
+  M.add('body', 'chrome', rbox(0.28, W * 0.98, 0.38, 0.045, 2, 1, makeFrame([xFront - 0.04, 0, frameZ - 0.08])));
+  M.add('body', 'paint', rbox(1.68, hw * 1.18, 0.96, 0.12, 2, 1, makeFrame([xFront - 0.90, 0, hoodH - 0.46])));
+  M.add('body', 'chrome', rbox(0.08, hw * 0.98, 0.92, 0.04, 2, 1, makeFrame([xFront - 0.08, 0, hoodH - 0.44])));
+  M.add('body', 'dark', rbox(0.05, hw * 0.86, 0.80, 0.02, 1, 1, makeFrame([xFront - 0.05, 0, hoodH - 0.44])));
+  for (let i = -4; i <= 4; i++) {
+    M.add('body', 'chrome', rbox(0.04, 0.028, 0.78, 0.008, 1, 1, makeFrame([xFront - 0.025, i * (hw * 0.095), hoodH - 0.44])));
+  }
+  // Sculpted day cab shell with aerodynamic rounded hood slope, side cab windows, chrome entry steps & door seams!
+  const cabZMid = frameZ + (H - frameZ) * 0.50;
+  M.add('body', 'paint', rbox(1.78, hw * 1.78, H - frameZ - 0.08, 0.16, 2, 1, makeFrame([cabX0 + 0.88, 0, cabZMid])));
+  M.add('body', 'black', rbox(0.09, hw * 1.62, 0.78, 0.03, 1, 1, makeFrame([hoodX0 + 0.01, 0, H - 0.58])));
+  M.add('glass', 'glass', rbox(0.08, hw * 1.50, 0.66, 0.02, 1, 1, makeFrame([hoodX0 + 0.03, 0, H - 0.58])));
+  M.add('body', 'paint', rbox(0.95, hw * 1.58, 0.24, 0.09, 2, 1, makeFrame([cabX0 + 0.65, 0, H + 0.04])));
+  M.add('body', 'trim', rbox(0.45, hw * 1.56, 0.06, 0.02, 1, 1, makeFrame([hoodX0 - 0.02, 0, H - 0.10]))); // sun visor brow!
+  for (const s of [1, -1]) {
+    // Side door glazing, bezel, chrome door handle & dual chrome entry steps!
+    M.add('body', 'black', rbox(1.06, 0.03, 0.66, 0.015, 1, 1, makeFrame([cabX0 + 1.02, s * (hw * 0.89), H - 0.58])));
+    M.add('glass', 'glassdark', rbox(0.96, 0.032, 0.56, 0.01, 1, 1, makeFrame([cabX0 + 1.02, s * (hw * 0.895), H - 0.58])));
+    M.add('body', 'chrome', rbox(0.14, 0.035, 0.038, 0.008, 1, 1, makeFrame([cabX0 + 0.62, s * (hw * 0.90), frameZ + 0.62])));
+    M.add('body', 'chrome', rbox(0.84, 0.22, 0.04, 0.01, 1, 1, makeFrame([cabX0 + 1.12, s * (hw * 0.86), WR + 0.16])));
+    M.add('body', 'chrome', rbox(0.84, 0.20, 0.04, 0.01, 1, 1, makeFrame([cabX0 + 1.12, s * (hw * 0.82), WR + 0.42])));
+  }
+  // Fifth-wheel coupling turntable over rear tandem axles
+  M.add('body', 'under', shiftG(lathe([[0.46, 0], [0.46, 0.08], [0.36, 0.14]], 18, 'z'), [(rxMid + rxRear) * 0.5, 0, frameZ + 0.18]), false);
+  M.add('body', 'under', rbox(0.95, 0.92, 0.10, 0.02, 1, 1, makeFrame([(rxMid + rxRear) * 0.5, 0, frameZ + 0.20])));
+  // 5 amber clearance marker lights on cab roof brow
+  const markers: [number, number, number, boolean][] = [];
+  for (const my of [-0.66, -0.33, 0, 0.33, 0.66]) {
+    M.add('body', 'amber', rbox(0.06, 0.08, 0.04, 0.01, 1, 1, makeFrame([hoodX0 - 0.02, my, H - 0.06])));
+    markers.push([my, H - 0.06, hoodX0 - 0.02, false]);
+  }
+  addClosePlate(M, 1, xFront + 0.11, frameZ - 0.08);
+  const mL = addCloseMirror(M, hoodX0 - 0.28, hw * 0.94, H - 0.62, true);
+  const mR: [number, number, number] = [-mL[0], mL[1], mL[2]];
+  const wheelBuckets = nearMode ? makeWheelNear(WR, WW, 0.56, 6) : makeWheelAndBrake(WR, WW, 0.56, 8, 48, 200, W / 2.45);
+  const track = hw - WW * 0.52;
+  return {
+    buckets: [...M.toPlainArrays(), ...wheelBuckets],
+    wheels: [
+      { position: [track, hub, fx], radius: WR, width: WW, rear: false },
+      { position: [-track, hub, fx], radius: WR, width: WW, rear: false },
+      { position: [track, hub, rxMid], radius: WR, width: WW, rear: true },
+      { position: [-track, hub, rxMid], radius: WR, width: WW, rear: true },
+      { position: [track, hub, rxRear], radius: WR, width: WW, rear: true },
+      { position: [-track, hub, rxRear], radius: WR, width: WW, rear: true },
+    ],
+    mirrors: [mL, mR],
+    headLamps: [toCarXYZ([xFront, hw - 0.30, frameZ + 0.26]), toCarXYZ([xFront, -(hw - 0.30), frameZ + 0.26])],
+    tailLamps: [toCarXYZ([xRear + 0.25, 0.44, frameZ]), toCarXYZ([xRear + 0.25, -0.44, frameZ])],
+    markers,
+  };
+}
+
 export function buildCloseVehicle(
-  kind: 'sedan' | 'suv' | 'pickup',
+  kind: 'sedan' | 'coupe' | 'crossover' | 'suv' | 'pickup' | 'delivery_van' | 'day_cab',
   m: VehicleMeasures,
   look: VehicleLook,
+  lod: 'close' | 'near' = 'close',
 ): {
   body: VehicleMeshArrays;
   glass: VehicleMeshArrays;
   combined: VehicleMeshArrays;
-  closeParts: Partial<Record<CloseMaterialRole, VehicleMeshArrays>>;
+  closeParts?: Partial<Record<CloseMaterialRole, VehicleMeshArrays>>;
   lamps: VehicleLampSpec;
   metadata: VehicleMetadata;
 } {
   const paintHex = look === 'curbside' ? stylizeCurbsideHex(m.paintHex) : m.paintHex;
   const secondaryHex = look === 'curbside' ? stylizeCurbsideHex(m.secondaryHex) : m.secondaryHex;
+  const nearMode = lod === 'near';
 
-  if (kind === 'sedan') {
+  if (kind === 'sedan' || kind === 'coupe') {
+    const isCoupe = kind === 'coupe';
     const spec: PartialVehicleBodySpec = {
       length: m.length,
       width: m.width,
       height: m.height,
       wheelbase: m.wheelbase,
-      nose: { overhang: clamp(m.length * 0.19, 0.72, 1.15) },
-      wheels: { radius: m.wheelRadius, width: m.wheelWidth, trackHalf: m.width * 0.5 - m.wheelWidth * 0.52, treadBlocks: 22, spokePairs: 5 },
+      nose: { overhang: clamp(m.length * (isCoupe ? 0.185 : 0.19), 0.72, 1.15) },
+      wheels: {
+        radius: m.wheelRadius,
+        width: m.wheelWidth,
+        trackHalf: m.width * 0.5 - m.wheelWidth * 0.52,
+        treadBlocks: nearMode ? 0 : (isCoupe ? 26 : 22),
+        spokePairs: isCoupe ? 7 : 5,
+      },
       lamps: { headlampWidthScale: clamp(m.lampScale, 0.7, 1.25), taillampWidthScale: clamp(m.lampScale, 0.7, 1.25) },
     };
-    // D = 2.0, detail = 2 gives crisp B-spline sheet metal, recessed buckets, panel gaps & spoked alloys right in ~50k–72k tris!
-    const sb = buildSedanBody(spec, { D: 2.0, gaps: true, detail: 2 });
+    const sb = buildSedanBody(spec, { D: nearMode ? 5.2 : 2.0, gaps: !nearMode, detail: nearMode ? 1 : 2 });
     const M = new MeshCollector();
-    addPlainCabin(M, { xFront: sb.spec.wheelbase * 0.34, xRear: -sb.spec.wheelbase * 0.50, width: m.width, floorZ: Math.max(0.20, m.groundClearance + 0.08), beltZ: sb.spec.roofLine.beltHeight, roofZ: m.height });
-    const allBuckets = [...sb.buckets, ...M.toPlainArrays()];
+    addPlainCabin(M, { xFront: sb.spec.wheelbase * 0.34, xRear: -sb.spec.wheelbase * 0.48, width: m.width, floorZ: Math.max(0.20, m.groundClearance + 0.08), beltZ: sb.spec.roofLine.beltHeight, roofZ: m.height, twoRow: !isCoupe });
+    // On `near` mode derived from `close`, swap high-poly treaded wheel buckets for round `n = 28`-corner `makeWheelNear`
+    // and drop repetitive tiny `satin` trim bolts so total stays fast & crisp while keeping EXACT same body, arches & lamps!
+    const filteredBody = nearMode
+      ? sb.buckets.filter((b) => !b.part.startsWith('wheel_') && !b.part.startsWith('brake_') && !(b.mat === 'satin' && b.indices.length > 600) && !(b.mat === 'trim' && b.indices.length > 2400))
+      : sb.buckets;
+    const wheelsArr = nearMode ? makeWheelNear(m.wheelRadius, m.wheelWidth, 0.64, isCoupe ? 6 : 5) : [];
+    const allBuckets = [...filteredBody, ...M.toPlainArrays(), ...wheelsArr];
     const packed = packBuckets(allBuckets, sb.wheels, paintHex, secondaryHex, look);
     const hw = m.width * 0.5;
     const axles = [
@@ -983,16 +1275,18 @@ export function buildCloseVehicle(
     ];
     return {
       ...packed,
-      lamps: { id: 'sedan', headLamps: sb.lamps.headlampOrigins, tailLamps: sb.lamps.taillampOrigins, markers: [], emergency: [] },
+      lamps: { id: kind, headLamps: sb.lamps.headlampOrigins, tailLamps: sb.lamps.taillampOrigins, markers: [], emergency: [] },
       metadata: {
-        massKg: Math.round(1540 * (m.length / 4.86) * (m.width / 1.85)),
+        massKg: Math.round((isCoupe ? 1470 : 1540) * (m.length / 4.86) * (m.width / 1.85)),
         axles,
         collisionBox: { center: [0, m.height * 0.5, 0], halfExtents: [hw, m.height * 0.5, m.length * 0.5] },
         seats: [
           { id: 'driver', role: 'driver', position: [hw * 0.42, m.groundClearance + 0.42, 0.16] },
           { id: 'passenger', role: 'passenger', position: [-hw * 0.42, m.groundClearance + 0.42, 0.16] },
-          { id: 'rear_l', role: 'rear', position: [hw * 0.40, m.groundClearance + 0.42, -0.78] },
-          { id: 'rear_r', role: 'rear', position: [-hw * 0.40, m.groundClearance + 0.42, -0.78] },
+          ...(isCoupe ? [] : [
+            { id: 'rear_l', role: 'rear' as const, position: [hw * 0.40, m.groundClearance + 0.42, -0.78] as [number, number, number] },
+            { id: 'rear_r', role: 'rear' as const, position: [-hw * 0.40, m.groundClearance + 0.42, -0.78] as [number, number, number] },
+          ]),
         ],
         driverEye: sb.eyeLocal,
         doors: [],
@@ -1003,25 +1297,39 @@ export function buildCloseVehicle(
     };
   }
 
-  const raw = kind === 'suv' ? buildCloseSuvRaw(m) : buildClosePickupRaw(m);
-  const packed = packBuckets(raw.buckets, raw.wheels, paintHex, secondaryHex, look);
+  const raw =
+    kind === 'suv' || kind === 'crossover' ? buildCloseSuvRaw(m, nearMode, kind === 'crossover')
+      : kind === 'pickup' ? buildClosePickupRaw(m, nearMode)
+        : kind === 'delivery_van' ? buildCloseVanRaw(m, nearMode)
+          : buildCloseDayCabRaw(m, nearMode);
+  const rawBuckets = nearMode && (kind === 'suv' || kind === 'crossover' || kind === 'pickup')
+    ? [...raw.buckets.filter((b) => !b.part.startsWith('wheel_') && !b.part.startsWith('brake_')), ...makeWheelNear(m.wheelRadius, m.wheelWidth, 0.64, 5)]
+    : raw.buckets;
+  const packed = packBuckets(rawBuckets, raw.wheels, paintHex, secondaryHex, look);
   const hw = m.width * 0.5;
-  const axles = [
-    { z: raw.wheels[0].position[2], halfTrack: Math.abs(raw.wheels[0].position[0]), radius: m.wheelRadius, width: m.wheelWidth, steerable: true, driven: true, isTrailerAxle: false },
-    { z: raw.wheels[2].position[2], halfTrack: Math.abs(raw.wheels[2].position[0]), radius: m.wheelRadius, width: m.wheelWidth, steerable: false, driven: true, isTrailerAxle: false },
-  ];
+  const axles = raw.wheels.filter((_, idx) => idx % 2 === 0).map((w, idx) => ({
+    z: w.position[2],
+    halfTrack: Math.abs(w.position[0]),
+    radius: m.wheelRadius,
+    width: m.wheelWidth,
+    steerable: idx === 0,
+    driven: true,
+    isTrailerAxle: false,
+  }));
   return {
     ...packed,
     lamps: { id: kind, headLamps: raw.headLamps, tailLamps: raw.tailLamps, markers: raw.markers, emergency: [] },
     metadata: {
-      massKg: Math.round((kind === 'suv' ? 2420 : 2320) * (m.length / (kind === 'suv' ? 5.20 : 5.75)) * (m.width / 2.02)),
+      massKg: Math.round(
+        (kind === 'day_cab' ? 7600 : kind === 'delivery_van' ? 2950 : kind === 'suv' ? 2420 : kind === 'crossover' ? 1710 : 2320)
+        * (m.length / (kind === 'day_cab' ? 6.45 : kind === 'delivery_van' ? 5.95 : kind === 'suv' ? 5.20 : kind === 'crossover' ? 4.58 : 5.75))
+        * (m.width / 2.02),
+      ),
       axles,
       collisionBox: { center: [0, m.height * 0.5, 0], halfExtents: [hw, m.height * 0.5, m.length * 0.5] },
       seats: [
         { id: 'driver', role: 'driver', position: [hw * 0.44, m.groundClearance + 0.56, 0.25] },
         { id: 'passenger', role: 'passenger', position: [-hw * 0.44, m.groundClearance + 0.56, 0.25] },
-        { id: 'rear_l', role: 'rear', position: [hw * 0.42, m.groundClearance + 0.56, -0.78] },
-        { id: 'rear_r', role: 'rear', position: [-hw * 0.42, m.groundClearance + 0.56, -0.78] },
       ],
       driverEye: [hw * 0.44, m.height - 0.34, 0.22],
       doors: [],
