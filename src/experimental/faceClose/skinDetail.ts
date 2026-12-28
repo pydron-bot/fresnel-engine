@@ -113,7 +113,7 @@ function stampCurve(
   const spanY = yMaxMm - yMinMm;
   const twoPi = Math.PI * 2;
   const pxPerMmY = size / spanY;
-  const stepMm = Math.max(0.24, halfWidthMm * 0.25);
+  const stepMm = Math.max(0.45, halfWidthMm * 0.48);
 
   // Measure polyline segments and paint soft Gaussian dabs along the curve.
   const totalSegs = pts.length - 1;
@@ -140,8 +140,8 @@ function stampCurve(
 
       const cx = u * size;
       const cy = v * size;
-      const rxPx = Math.max(1.5, (w * 2.45) * (size / (twoPi * arcRadiusMm)));
-      const ryPx = Math.max(1.5, (w * 2.45) * pxPerMmY);
+      const rxPx = Math.max(1.2, (w * 2.1) * (size / (twoPi * arcRadiusMm)));
+      const ryPx = Math.max(1.2, (w * 2.1) * pxPerMmY);
       const ix0 = Math.floor(cx - rxPx);
       const ix1 = Math.ceil(cx + rxPx);
       const iy0 = Math.max(0, Math.floor(cy - ryPx));
@@ -184,8 +184,8 @@ function stampSpot(
   const twoPi = Math.PI * 2;
   const cx = ((xMm / arcRadiusMm) / twoPi + 0.5) * size;
   const cy = ((yMm - yMinMm) / spanY) * size;
-  const rxPx = Math.max(0.85, rxMm * 1.9 * (size / (twoPi * arcRadiusMm)));
-  const ryPx = Math.max(0.85, ryMm * 1.9 * (size / spanY));
+  const rxPx = Math.max(0.85, rxMm * 1.65 * (size / (twoPi * arcRadiusMm)));
+  const ryPx = Math.max(0.85, ryMm * 1.65 * (size / spanY));
   const ix0 = Math.floor(cx - rxPx);
   const ix1 = Math.ceil(cx + rxPx);
   const iy0 = Math.max(0, Math.floor(cy - ryPx));
@@ -238,8 +238,8 @@ export function bakeSkinDetailData(opts: SkinDetailOptions = {}): SkinDetailData
       const wave = Math.sin(t * 7.2 + i * 1.9) * 0.8 + (rng() - 0.5) * 0.4;
       pts.push([t * halfSpan, baseY + arch + wave]);
     }
-    const str = -(0.52 + rng() * 0.24) * maleBoost * (i === 4 ? 0.65 : 1.0);
-    stampCurve(dynH, size, pts, 0.95 + rng() * 0.35, str, seed + i * 31, true, 0.45);
+    const str = -(0.68 + rng() * 0.26) * maleBoost * (i === 4 ? 0.72 : 1.0);
+    stampCurve(dynH, size, pts, 1.45 + rng() * 0.45, str, seed + i * 31, true, 0.45);
   }
 
   // --- 2. Glabella "11" vertical frown lines ---
@@ -248,7 +248,7 @@ export function bakeSkinDetailData(opts: SkinDetailOptions = {}): SkinDetailData
     stampCurve(
       dynH, size,
       [[gx, 11.5], [gx + s * 0.6, 17.5], [gx + s * 1.2, 24.5]],
-      0.85, -(0.46 + rng() * 0.16) * maleBoost, seed + (s > 0 ? 301 : 307), true, 0.28,
+      1.25, -(0.62 + rng() * 0.18) * maleBoost, seed + (s > 0 ? 301 : 307), true, 0.28,
     );
   }
 
@@ -259,13 +259,13 @@ export function bakeSkinDetailData(opts: SkinDetailOptions = {}): SkinDetailData
     const angles = [-0.58, -0.26, 0.04, 0.36, 0.72];
     for (let i = 0; i < angles.length; i++) {
       const ang = angles[i] + (rng() - 0.5) * 0.08;
-      const len = 14 + (i === 1 || i === 2 ? 9 : 4) + rng() * 6;
+      const len = 16 + (i === 1 || i === 2 ? 11 : 5) + rng() * 6;
       const pts: [number, number][] = [
         [cx + s * 1.2, cy + Math.sin(ang) * 2.2],
         [cx + s * Math.cos(ang) * len * 0.52, cy + Math.sin(ang) * len * 0.55 + (i > 2 ? -1.4 : 0.8)],
         [cx + s * Math.cos(ang) * len, cy + Math.sin(ang) * len * 1.05 + (i > 2 ? -2.2 : 1.2)],
       ];
-      stampCurve(dynH, size, pts, 0.68 + rng() * 0.22, -(0.56 + rng() * 0.22), seed + 400 + i * 17 + (s > 0 ? 9 : 0), true, 0.32);
+      stampCurve(dynH, size, pts, 1.05 + rng() * 0.30, -(0.72 + rng() * 0.22), seed + 400 + i * 17 + (s > 0 ? 9 : 0), true, 0.32);
     }
 
     // Upper & lower eyelid creases hugging real MHR eye centers (±32.1, 0).
@@ -273,23 +273,23 @@ export function bakeSkinDetailData(opts: SkinDetailOptions = {}): SkinDetailData
     stampCurve(
       dynH, size,
       [[ex - s * 13, 4.2], [ex - s * 4, 8.8], [ex + s * 6, 9.1], [ex + s * 14, 5.2]],
-      0.72, -0.46, seed + 501 + s, true, 0.16,
+      0.95, -0.58, seed + 501 + s, true, 0.16,
     );
     stampCurve(
       dynH, size,
       [[ex - s * 12, -5.8], [ex - s * 2, -8.8], [ex + s * 7, -8.5], [ex + s * 14, -5.2]],
-      0.65, -0.34, seed + 521 + s, true, 0.16,
+      0.90, -0.46, seed + 521 + s, true, 0.16,
     );
 
     // Soft under-eye bag puff (positive height) right above diagonal tear-trough hollow (negative height).
-    stampSpot(dynH, size, ex + s * 1.5, -13.2, 12.0, 4.2, +0.36, 1.8);
+    stampSpot(dynH, size, ex + s * 1.5, -13.2, 13.5, 4.8, +0.48, 1.7);
     stampCurve(
       dynH, size,
       [[ex - s * 14, -10.2], [ex - s * 4, -18.5], [ex + s * 9, -21.2], [ex + s * 18, -17.5]],
-      2.6, -0.52, seed + 561 + s, true, 0.30,
+      3.4, -0.74, seed + 561 + s, true, 0.30,
     );
     // Subtle cool under-eye vascular darkening/red-blue tint.
-    stampSpot(redC, size, ex - s * 1.0, -14.0, 14.5, 6.2, -0.42, 1.8);
+    stampSpot(redC, size, ex - s * 1.0, -14.0, 15.5, 7.0, -0.56, 1.7);
 
     // --- 4. Nasolabial fold (wing of nose sweeping gracefully outside mouth corner) ---
     stampCurve(
@@ -300,17 +300,17 @@ export function bakeSkinDetailData(opts: SkinDetailOptions = {}): SkinDetailData
         [s * (31.5 + rng() * 2.0), -64.5],
         [s * (34.0 + rng() * 2.2), -79.0],
       ],
-      1.85, -(0.72 + rng() * 0.16) * maleBoost, seed + 610 + s, true, 0.35,
+      2.75, -(0.88 + rng() * 0.12) * maleBoost, seed + 610 + s, true, 0.35,
     );
     // Slight convex cheek mound directly outside the nasolabial crease catches side light realistically!
     stampCurve(
       dynH, size,
       [
-        [s * 18.5, -35.0],
-        [s * 28.0, -49.5],
-        [s * 36.2, -64.0],
+        [s * 19.5, -35.0],
+        [s * 29.0, -49.5],
+        [s * 37.2, -64.0],
       ],
-      2.9, +0.26, seed + 640 + s, true, 0.25,
+      3.8, +0.36, seed + 640 + s, true, 0.25,
     );
 
     // Marionette line below mouth corner.
@@ -321,7 +321,7 @@ export function bakeSkinDetailData(opts: SkinDetailOptions = {}): SkinDetailData
         [s * 29.0, -83.5],
         [s * 31.5, -94.0],
       ],
-      1.35, -(0.38 + rng() * 0.12), seed + 670 + s, true, 0.28,
+      2.15, -(0.62 + rng() * 0.14), seed + 670 + s, true, 0.28,
     );
 
     // --- 5. Fine branching temple veins & broken nostril capillaries (G channel) ---
@@ -337,45 +337,45 @@ export function bakeSkinDetailData(opts: SkinDetailOptions = {}): SkinDetailData
     }
   }
 
-  // --- 6. Neck rings (3 graceful horizontal throat creases) ---
+  // --- 6. Neck rings (soft horizontal creases kept lower so they never read as a sharp throat cut!) ---
   for (let r = 0; r < 3; r++) {
-    const ny = -114 - r * 20 + (rng() - 0.5) * 3.5;
+    const ny = -126 - r * 18 + (rng() - 0.5) * 3.0;
     const pts: [number, number][] = [];
     for (let k = -6; k <= 6; k++) {
       const t = k / 6;
-      pts.push([t * 78, ny - Math.cos(t * Math.PI * 0.5) * 6.0 + Math.sin(t * 5.0 + r * 2.1) * 1.4]);
+      pts.push([t * 68, ny - Math.cos(t * Math.PI * 0.5) * 5.0 + Math.sin(t * 5.0 + r * 2.1) * 1.2]);
     }
-    stampCurve(dynH, size, pts, 1.35 + r * 0.15, -(0.46 + r * 0.08), seed + 820 + r * 19, true, 0.5);
+    stampCurve(dynH, size, pts, 2.2 + r * 0.25, -(0.18 + r * 0.05), seed + 820 + r * 19, true, 0.5);
   }
 
-  // --- 7. Freckles, distinct beauty moles & small uneven spots (B channel) ---
-  const freckleCount = isMale ? 240 : 380;
+  // --- 7. Freckles, distinct beauty moles & sun/age spots (sized to survive mipmaps at 1 m!) ---
+  const freckleCount = isMale ? 300 : 460;
   for (let i = 0; i < freckleCount; i++) {
     // Cluster naturally over nose bridge & upper cheekbones with soft scatter onto forehead/temples.
     const band = rng();
     let fx: number, fy: number;
-    if (band < 0.24) {
+    if (band < 0.26) {
       fx = (rng() * 2 - 1) * 15;
-      fy = -34 + (rng() * 2 - 1) * 18;
-    } else if (band < 0.80) {
+      fy = -32 + (rng() * 2 - 1) * 18;
+    } else if (band < 0.82) {
       const s = rng() < 0.5 ? -1 : 1;
       fx = s * (16 + rng() ** 0.72 * 44);
-      fy = -30 + (rng() * 2 - 1) * 26;
+      fy = -28 + (rng() * 2 - 1) * 26;
     } else {
       fx = (rng() * 2 - 1) * 58;
-      fy = 18 + rng() * 44;
+      fy = 20 + rng() * 42;
     }
-    const rad = 0.42 + rng() * 0.98;
-    stampSpot(melC, size, fx, fy, rad, rad * (0.8 + rng() * 0.4), 0.36 + rng() * 0.48, 2.8);
+    const rad = 0.72 + rng() * 1.38;
+    stampSpot(melC, size, fx, fy, rad, rad * (0.8 + rng() * 0.4), 0.52 + rng() * 0.52, 2.3);
   }
-  // 4 distinct dark beauty moles (stored at stronger amplitude so visible even with moderate freckles!).
-  const moleCount = 4 + Math.floor(rng() * 3);
+  // 5 distinct dark beauty moles (stored at stronger amplitude so visible even with moderate freckles!).
+  const moleCount = 5 + Math.floor(rng() * 3);
   for (let m = 0; m < moleCount; m++) {
     const s = m % 2 === 0 ? 1 : -1;
     const mx = s * (22 + rng() * 42);
     const my = -82 + rng() * 112;
-    const mr = 1.05 + rng() * 0.75;
-    stampSpot(melC, size, mx, my, mr, mr * (0.85 + rng() * 0.3), 0.95, 3.6);
+    const mr = 1.25 + rng() * 0.85;
+    stampSpot(melC, size, mx, my, mr, mr * (0.85 + rng() * 0.3), 1.0, 3.2);
   }
 
   // Smooth `dynH` with a fast separable Gaussian `[1, 2, 1]` pass (twice) to eliminate

@@ -101,18 +101,18 @@ const PONYTAIL_TIE = new THREE.Vector3(0.0, -0.018, -0.106);
 function hairlineBaseAt(azDegAbs: number, jitter: number, mhr = false, isMale = false): number {
   let h = 0;
   if (mhr) {
-    // Anatomical Rule-of-Thirds forehead hairline (~46–54 mm above brows, softly curving around temples).
+    // Anatomical Rule-of-Thirds forehead hairline (~32–36 mm above brows, feathered softly with baby hairs).
     if (isMale) {
       if (azDegAbs < 52) {
         const t = smooth(0, 52, azDegAbs);
-        const cornerRecede = Math.exp(-(((azDegAbs - 40) / 14) ** 2)) * 0.055;
-        h = lerp(0.41, 0.34, t) + cornerRecede;
+        const cornerRecede = Math.exp(-(((azDegAbs - 40) / 14) ** 2)) * 0.048;
+        h = lerp(0.33, 0.27, t) + cornerRecede;
       } else if (azDegAbs < 74) {
-        h = lerp(0.36, 0.02, smooth(52, 74, azDegAbs));
+        h = lerp(0.28, 0.00, smooth(52, 74, azDegAbs));
       } else if (azDegAbs < 94) {
         // Crisp tapered male sideburns extending down just in front of the ear.
         const burnPeak = Math.sin(((azDegAbs - 74) / 20) * Math.PI);
-        h = lerp(0.02, -0.18, smooth(74, 94, azDegAbs)) - burnPeak * 0.34;
+        h = lerp(0.00, -0.18, smooth(74, 94, azDegAbs)) - burnPeak * 0.34;
       } else if (azDegAbs < 118) {
         const earArch = Math.sin(((azDegAbs - 94) / 24) * Math.PI);
         h = lerp(-0.18, -0.72, smooth(94, 118, azDegAbs)) + earArch * 0.42;
@@ -121,17 +121,18 @@ function hairlineBaseAt(azDegAbs: number, jitter: number, mhr = false, isMale = 
         h = lerp(-0.72, -0.84, smooth(118, 180, azDegAbs));
       }
     } else {
-      if (azDegAbs < 54) {
-        const t = smooth(0, 54, azDegAbs);
-        const peak = Math.exp(-((azDegAbs / 15) ** 2)) * 0.022;
-        h = lerp(0.41, 0.26, t ** 1.18) - peak;
-      } else if (azDegAbs < 86) {
-        h = lerp(0.26, 0.00, smooth(54, 86, azDegAbs));
-      } else if (azDegAbs < 120) {
-        const earArch = Math.sin(((azDegAbs - 86) / 34) * Math.PI);
-        h = lerp(0.00, -0.34, smooth(86, 120, azDegAbs)) + earArch * 0.22;
+      if (azDegAbs < 48) {
+        const t = smooth(0, 48, azDegAbs);
+        const peak = Math.exp(-((azDegAbs / 14) ** 2)) * 0.024;
+        h = lerp(0.28, 0.16, t ** 1.12) - peak;
+      } else if (azDegAbs < 88) {
+        // Continuous smooth curve down across temples into ear (eliminates bare notch above ear on 'tied'!).
+        h = lerp(0.16, -0.18, smooth(48, 88, azDegAbs));
+      } else if (azDegAbs < 122) {
+        const earArch = Math.sin(((azDegAbs - 88) / 34) * Math.PI);
+        h = lerp(-0.18, -0.38, smooth(88, 122, azDegAbs)) + earArch * 0.16;
       } else {
-        h = lerp(-0.34, -0.48, smooth(120, 180, azDegAbs));
+        h = lerp(-0.38, -0.52, smooth(122, 180, azDegAbs));
       }
     }
     return h + jitter;
@@ -224,41 +225,41 @@ function buildStyleStrand(
   const crossOver = style !== 'tied' && distFromPart < 0.0055 && root.y > 0.048 && rng() < 0.16;
   if (crossOver) side *= -1;
 
-  // Thin short vellus / baby hairs feathering the forehead & temple edges cleanly into bare skin.
-  const isBaby = edgeDist < 0.66 && azAbs < 1.55 && rng() < (0.86 - edgeDist * 0.72);
+  // Thin short vellus / baby hairs feathering the forehead & temple edges smoothly back off the cheeks.
+  const isBaby = edgeDist < 0.72 && azAbs < 1.50 && rng() < (0.88 - edgeDist * 0.74);
   if (isBaby) {
-    const len = lerp(0.008, 0.030, rng()) * lerp(0.55, 1.0, clamp01(edgeDist + 0.35));
+    const len = lerp(0.010, 0.028, rng()) * lerp(0.55, 1.0, clamp01(edgeDist + 0.35));
     const sweep = style === 'tied'
-      ? new THREE.Vector3(side * 0.42, 0.05, -0.90)
+      ? new THREE.Vector3(side * 0.30, 0.08, -0.95)
       : style === 'short'
-        ? new THREE.Vector3(side * 0.68, -0.18, 0.25)
-        : new THREE.Vector3(side * 0.88, -0.24 - rng() * 0.20, -0.35);
+        ? new THREE.Vector3(side * 0.76, -0.10, -0.18)
+        : new THREE.Vector3(side * 0.80, -0.06, -0.58);
     sweep.addScaledVector(nRoot, -sweep.dot(nRoot)).normalize();
-    const c1 = stepAlongScalp(head, origin, root, sweep, len * 0.35, 0.00055);
-    const c2 = stepAlongScalp(head, origin, c1, sweep, len * 0.35, 0.00080);
-    const c3 = stepAlongScalp(head, origin, c2, sweep, len * 0.32, 0.00095);
+    const c1 = stepAlongScalp(head, origin, root, sweep, len * 0.35, 0.0006);
+    const c2 = stepAlongScalp(head, origin, c1, sweep, len * 0.35, 0.0009);
+    const c3 = stepAlongScalp(head, origin, c2, sweep, len * 0.32, 0.0010);
     return { c1, c2, c3, isBaby: true, lenScale: lerp(0.45, 0.78, rng()) };
   }
 
-  // --- Style 2: Tied back (sleek low-angle swept ponytail + elastic ring!) ---
+  // --- Style 2: Tied back (sleek flat swept-back ponytail + elastic ring!) ---
   if (style === 'tied') {
     const toTie = PONYTAIL_TIE.clone().sub(root).normalize();
     const tan1 = toTie.clone().addScaledVector(nRoot, -toTie.dot(nRoot)).normalize();
     const distToTie = root.distanceTo(PONYTAIL_TIE);
-    // Hug the skull sleekly & smoothly OUTSIDE the recessed cap (zero spikes, zero swim cap!).
-    const lift1 = lerp(0.0028, 0.0038, smooth(0.02, 0.14, distToTie));
-    const c1 = stepAlongScalp(head, origin, root, tan1, Math.min(0.030, distToTie * 0.28), lift1);
+    // Sleek flat curve hugging just outside the skull envelope (zero upright spikes, zero buried scalp!).
+    const lift1 = lerp(0.0034, 0.0044, smooth(0.02, 0.14, distToTie));
+    const c1 = stepAlongScalp(head, origin, root, tan1, Math.min(0.032, distToTie * 0.28), lift1);
     const n1 = c1.clone().sub(origin).normalize();
     const toTie2 = PONYTAIL_TIE.clone().sub(c1).normalize();
     const tan2 = toTie2.clone().addScaledVector(n1, -toTie2.dot(n1)).normalize();
-    const c2 = stepAlongScalp(head, origin, c1, tan2, Math.min(0.042, distToTie * 0.34), 0.0044);
+    const c2 = stepAlongScalp(head, origin, c1, tan2, Math.min(0.044, distToTie * 0.34), 0.0048);
     const gather = PONYTAIL_TIE.clone().add(new THREE.Vector3((rng() - 0.5) * 0.009, (rng() - 0.5) * 0.009, (rng() - 0.5) * 0.006));
-    const pull = smooth(0.0, 0.075, distToTie);
-    const mid = c2.lerp(gather, pull * 0.55);
+    const pull = smooth(0.0, 0.085, distToTie);
+    const mid = c2.lerp(gather, pull * 0.45);
     pushOutsideShoulders(mid);
-    // Gently keep Bezier curve outside skull surface without lifting hair upright like spikes.
+    // Keep swept-back curves cleanly outside skull without lifting hair upright like crew-cut fuzz!
     const tmpP = new THREE.Vector3(), tmpD = new THREE.Vector3();
-    for (const ct of [0.22, 0.42, 0.62]) {
+    for (const ct of [0.16, 0.30, 0.44, 0.58, 0.72]) {
       const omt = 1 - ct;
       const w0 = omt * omt * omt, w1 = 3 * omt * omt * ct, w2 = 3 * omt * ct * ct, w3 = ct * ct * ct;
       tmpP.set(
@@ -266,16 +267,16 @@ function buildStyleStrand(
         root.y * w0 + c1.y * w1 + mid.y * w2 + gather.y * w3,
         root.z * w0 + c1.z * w1 + mid.z * w2 + gather.z * w3,
       );
-      if (tmpP.y < -0.040) continue;
+      if (tmpP.y < -0.042) continue;
       tmpD.copy(tmpP).sub(origin);
       const d = tmpD.length();
       if (d < 1e-4) continue;
       tmpD.divideScalar(d);
-      const minR = head.sampleRadius(tmpD) + 0.0032;
+      const minR = head.sampleRadius(tmpD) + 0.0040;
       if (d < minR) {
-        const push = Math.min(0.0055, minR - d);
-        if (ct <= 0.45) c1.addScaledVector(tmpD, push * 0.85);
-        if (ct >= 0.35) mid.addScaledVector(tmpD, push * 0.85);
+        const push = (minR - d) * 0.95;
+        if (ct <= 0.46) c1.addScaledVector(tmpD, push * 0.80);
+        if (ct >= 0.28) mid.addScaledVector(tmpD, push * 0.95);
       }
     }
     return { c1, c2: mid, c3: gather, isBaby: false, lenScale: 1.0 };
@@ -347,12 +348,12 @@ function buildStyleStrand(
   if (tangentDir.lengthSq() < 1e-4) tangentDir.set(side * 0.40, -0.55, -0.72);
   tangentDir.normalize();
 
-  // Gentle part-edge lift (~0.6 mm) so crown stays silky oval without popping bumps!
+  // Gentle part-edge lift (~0.8 mm) so crown stays silky oval and hides bright scalp triangles!
   const nearPart = Math.exp(-((distFromPart / 0.012) ** 2)) * smooth(0.035, 0.070, root.y) * inPartZone;
-  const exitLift = lerp(0.0022, 0.0036, smooth(0.01, 0.085, root.y)) + nearPart * 0.0005;
+  const exitLift = lerp(0.0038, 0.0052, smooth(0.01, 0.085, root.y)) + nearPart * 0.0008;
 
   // Step 1: low-angle scalp hug strictly outside the rendered skull envelope!
-  const c1 = stepAlongScalp(head, origin, root, tangentDir, lerp(0.030, 0.042, frontFactor), exitLift);
+  const c1 = stepAlongScalp(head, origin, root, tangentDir, lerp(0.028, 0.040, frontFactor), exitLift);
 
   // Step 2: sweep smoothly around temple/ear/nape curve and fall under gravity!
   const n1 = c1.clone().sub(origin).normalize();
@@ -362,7 +363,7 @@ function buildStyleStrand(
     -lerp(0.14, 0.46, frontFactor) * (0.4 + 0.6 * inPartZone),
   ).normalize();
   gravDir.addScaledVector(n1, -gravDir.dot(n1)).normalize();
-  const c2 = stepAlongScalp(head, origin, c1, gravDir, lerp(0.052, 0.072, frontFactor), 0.0058);
+  const c2 = stepAlongScalp(head, origin, c1, gravDir, lerp(0.050, 0.068, frontFactor), 0.0072);
 
   // Smooth flowing U/V layered cut across the back (longest center back `-0.315`, curving gracefully up to `-0.162` at shoulders):
   const wavePhase = rng() * Math.PI * 2;
@@ -375,19 +376,23 @@ function buildStyleStrand(
   const tipWorldY = uCurveTipY + layerLift + wispClump + (rng() - 0.5) * 0.028;
   const frontShortY = lerp(-0.145, -0.235, backMix);
 
-  // Clear ear softly without flaring wide like a bell tent.
-  if (c2.y > -0.090 && c2.y < 0.032 && c2.z > -0.028) {
-    const minX = 0.086;
-    if (Math.abs(c2.x) < minX) c2.x = side * minX;
+  // Clear ear & cheekbone cleanly so ZERO single straight threads dangle in front of the cheeks!
+  if (c2.y > -0.095 && c2.y < 0.045) {
+    if (c2.z > 0.018 && Math.abs(c2.x) < 0.088) {
+      c2.x = side * Math.max(Math.abs(c2.x), 0.086);
+      c2.z = Math.min(c2.z, 0.022);
+    } else if (c2.z > -0.028 && Math.abs(c2.x) < 0.088) {
+      c2.x = side * 0.088;
+    }
   }
   pushOutsideShoulders(c2);
 
   // Feathered S-wave layered tips tapering cleanly over shoulders & center back!
   const targetY = Math.min(root.y - 0.095, lerp(frontShortY + layerLift * 0.55, tipWorldY, backMix));
   const c3 = new THREE.Vector3(
-    inPartZone > 0.3 ? c2.x * lerp(0.84, 1.04, rng()) + Math.sin(wavePhase) * 0.012 : root.x * lerp(0.82, 1.08, rng()) + Math.sin(wavePhase) * 0.016,
+    inPartZone > 0.3 ? c2.x * lerp(0.86, 1.04, rng()) + Math.sin(wavePhase) * 0.012 : root.x * lerp(0.82, 1.08, rng()) + Math.sin(wavePhase) * 0.016,
     targetY,
-    c2.z - lerp(0.010, 0.048, backMix) + Math.cos(wavePhase * 1.3) * 0.016,
+    Math.min(0.026, c2.z - lerp(0.018, 0.052, backMix)) + Math.cos(wavePhase * 1.3) * 0.014,
   );
   if (c3.y < -0.145) {
     c3.x *= 0.94;
@@ -410,7 +415,7 @@ function buildStyleStrand(
     const d = tmpD.length();
     if (d < 1e-4) continue;
     tmpD.divideScalar(d);
-    const minR = head.sampleRadius(tmpD) + 0.0036;
+    const minR = head.sampleRadius(tmpD) + 0.0056;
     if (d < minR) {
       const push = (minR - d) * 0.95;
       if (ct <= 0.38) c1.addScaledVector(tmpD, push);
@@ -476,7 +481,8 @@ function buildScalpStrands(
 ): PackedStrands {
   const origin = mhr ? MHR_SKULL_ORIGIN : SKULL_ORIGIN;
   const rng = makeRng(seed);
-  const scalpN = style === 'tied' ? Math.round(count * 0.66) : count;
+  // Keep 78% of strands on the scalp for 'tied' so swept-back flow lines read clearly from forehead to tie!
+  const scalpN = style === 'tied' ? Math.round(count * 0.78) : count;
   const p0 = new Float32Array(scalpN * 3);
   const p1 = new Float32Array(scalpN * 3);
   const p2 = new Float32Array(scalpN * 3);
@@ -485,8 +491,8 @@ function buildScalpStrands(
   const tmpDir = new THREE.Vector3();
   const root = new THREE.Vector3();
 
-  // Calibrated strand width: lush silky coverage without bulky rope locks!
-  const thickBoost = count < 28000 ? 2.75 : count < 55000 ? 1.85 : 1.32;
+  // Calibrated strand width: lush silky coverage without bright scalp speckles!
+  const thickBoost = count < 28000 ? 3.25 : count < 55000 ? 2.10 : 1.48;
 
   let out = 0;
   let attempts = 0;
@@ -495,24 +501,24 @@ function buildScalpStrands(
     attempts++;
     const az = (rng() * 2 - 1) * Math.PI;
     const azDeg = Math.abs(az) * (180 / Math.PI);
-    const lineJitter = Math.sin(az * 7.3) * 0.012 + Math.sin(az * 19.1 + 1.2) * 0.007 + Math.sin(az * 37.0) * 0.004;
+    const lineJitter = Math.sin(az * 7.3) * 0.015 + Math.sin(az * 19.1 + 1.2) * 0.010 + Math.sin(az * 37.0) * 0.006;
     const minH = hairlineBaseAt(azDeg, lineJitter, mhr, isMale);
-    const transBand = 0.145;
+    const transBand = 0.095;
     // Uniform spherical cap coverage so crown NEVER goes thin or bald!
-    const v = lerp(minH - transBand * 0.36, 1.0, rng() ** 0.90);
+    const v = lerp(minH - transBand * 0.42, 1.0, rng() ** 0.90);
     if (v > 0.9999 || v < (style === 'short' ? -0.90 : -0.58)) continue;
     const edgeDist = (v - minH) / transBand;
     // Smooth nape taper on `short` male cuts: dense behind the ears, tapering smoothly to bare nape skin!
     const shortNapeThin = style === 'short' ? smooth(-0.84, -0.26, v) : 1.0;
-    const keepProb = smooth(-0.34, 0.88, edgeDist) * (style === 'short' ? lerp(0.16, 1.0, shortNapeThin) : 1.0);
+    const keepProb = smooth(-0.40, 0.78, edgeDist) * (style === 'short' ? lerp(0.16, 1.0, shortNapeThin) : 1.0);
     if (rng() > keepProb) continue;
 
     const el = Math.asin(Math.max(-0.98, Math.min(0.999, v)));
     tmpDir.set(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el));
-      // Snap roots slightly outside the skin envelope so strands NEVER vanish underneath forehead triangles!
-      head.snapToSkin(tmpDir, root);
-      const rn = root.clone().sub(origin).normalize();
-      root.addScaledVector(rn, 0.0014);
+    // Snap roots slightly outside the skin envelope so strands NEVER vanish underneath forehead triangles!
+    head.snapToSkin(tmpDir, root);
+    const rn = root.clone().sub(origin).normalize();
+    root.addScaledVector(rn, 0.0014);
 
     // Zero bald runway stripe at the parting! Strands pack right up to the fine zig-zagged line.
     const { c1, c2, c3, isBaby, lenScale } = buildStyleStrand(head, root, az, partX, style, isMale, edgeDist, rng, origin);
@@ -522,9 +528,11 @@ function buildScalpStrands(
     p2[o3] = c2.x; p2[o3 + 1] = c2.y; p2[o3 + 2] = c2.z;
     p3[o3] = c3.x; p3[o3 + 1] = c3.y; p3[o3 + 2] = c3.z;
     // Hairline thinning: baby/edge hairs and low-fade nape strands are finer than interior crown strands!
-    const edgeThin = lerp(0.48, 1.0, smooth(-0.2, 0.9, edgeDist)) * (style === 'short' ? lerp(0.42, 1.0, shortNapeThin) : 1.0);
-    meta[o4] = (isBaby ? lerp(0.040, 0.068, rng()) : lerp(0.072, 0.118, rng())) * thickBoost * edgeThin;
-    meta[o4 + 1] = lerp(0.64, 1.16, rng()) * lenScale;
+    const edgeThin = lerp(0.46, 1.0, smooth(-0.25, 0.85, edgeDist)) * (style === 'short' ? lerp(0.42, 1.0, shortNapeThin) : 1.0);
+    const tiedThick = style === 'tied' ? 1.06 : 1.0;
+    meta[o4] = (isBaby ? lerp(0.042, 0.072, rng()) : lerp(0.074, 0.122, rng())) * thickBoost * edgeThin * tiedThick;
+    // Richer tonal separation for 'tied' so individual swept-back flow lines read clearly!
+    meta[o4 + 1] = (style === 'tied' ? lerp(0.62, 1.38, rng()) : lerp(0.64, 1.18, rng())) * lenScale;
     meta[o4 + 2] = rng();
     meta[o4 + 3] = isBaby ? 1 : 0;
     out++;
@@ -748,9 +756,9 @@ function buildHairShadowCap(
       const r = head.sampleRadius(vDir) + (fadeBottom ? 0.0009 : 0.0008);
       pt.copy(origin).addScaledVector(vDir, r);
       pos.push(pt.x, pt.y, pt.z);
-      // Soft dithered vertical taper on `short` male cuts (eliminates hard bowl-cut rim at the nape!).
-      const jitter = Math.sin(az * 13.0) * 0.08 + Math.sin(az * 29.0 + 1.4) * 0.04;
-      capFade.push(fadeBottom ? smooth(0.02, 0.56, f + jitter * (1 - f)) : 1.0);
+      // Soft dithered vertical taper along front hairline & nape (eliminates hard razor cap edge!).
+      const jitter = Math.sin(az * 13.0) * 0.07 + Math.sin(az * 29.0 + 1.4) * 0.04;
+      capFade.push(smooth(0.0, fadeBottom ? 0.54 : 0.20, f + jitter * (1 - f)));
     }
   }
   for (let ey = 0; ey < elN; ey++) {
@@ -769,15 +777,13 @@ function buildHairShadowCap(
   geo.computeVertexNormals();
   const mat = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide });
   mat.name = 'face-close-hair-cap';
-  // Deep darkened inner-root tone (casts shadows cleanly + masks bright scalp gaps without plastic gleam!).
-  const ndl = clamp(dot(normalize(positionWorld.sub(vec3(origin.x, origin.y, origin.z))), normalize(uLightDir)).mul(0.5).add(0.5), 0.15, 1.0);
-  mat.colorNode = vec4(uHairColor.mul(0.42).mul(ndl), 1.0);
-  if (fadeBottom) {
-    const vFade: N = varying(attribute('aCapFade', 'float'));
-    const ign = fract(sin(dot(positionWorld.xy.mul(912.3).add(positionWorld.z.mul(417.1)), vec2(12.9898, 78.233))).mul(43758.5453));
-    mat.opacityNode = vFade.sub(ign.mul(0.36));
-    mat.alphaTest = 0.25;
-  }
+  // Softly shaded inner-root tone with a feathered dithered edge across the ENTIRE hairline (zero swim-cap rim!).
+  const ndl = clamp(dot(normalize(positionWorld.sub(vec3(origin.x, origin.y, origin.z))), normalize(uLightDir)).mul(0.5).add(0.5), 0.22, 1.0);
+  mat.colorNode = vec4(uHairColor.mul(0.44).mul(ndl), 1.0);
+  const vFade: N = varying(attribute('aCapFade', 'float'));
+  const ign = fract(sin(dot(positionWorld.xy.mul(912.3).add(positionWorld.z.mul(417.1)), vec2(12.9898, 78.233))).mul(43758.5453));
+  mat.opacityNode = vFade.sub(ign.mul(fadeBottom ? 0.36 : 0.10));
+  mat.alphaTest = 0.24;
   const mesh = new THREE.Mesh(geo, mat);
   mesh.name = 'hair-shadow-cap';
   mesh.castShadow = !fadeBottom;
@@ -869,13 +875,13 @@ export function createFineHair(head: HeadSurfaceData, opts: FineHairOptions): Fi
     const tmpDir = new THREE.Vector3();
     let tris = 0;
 
-    const cardCount = style === 'tied' ? 130 : 185;
+    const cardCount = style === 'tied' ? 160 : 220;
     const segs = 6;
     for (let i = 0; i < cardCount; i++) {
       const az = ((i * 2.3999632) % (Math.PI * 2)) - Math.PI;
       const azDeg = Math.abs(az) * (180 / Math.PI);
       const minH = hairlineBaseAt(azDeg, 0.0, mhr, isMale);
-      const v = lerp(minH, 0.996, (i / cardCount) ** 0.90);
+      const v = lerp(minH, 0.996, (i / cardCount) ** 0.85);
       const el = Math.asin(Math.max(-0.98, Math.min(0.995, v)));
       tmpDir.set(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el));
       const root = head.snapToSkin(tmpDir);
@@ -888,7 +894,7 @@ export function createFineHair(head: HeadSurfaceData, opts: FineHairOptions): Fi
         const tan = curve.getTangent(t).normalize();
         const outV = p.clone().sub(origin).normalize();
         const right = new THREE.Vector3().crossVectors(tan, outV).normalize();
-        const w = lerp(0.018, 0.028, Math.sin(t * Math.PI)) * (1 - 0.36 * t);
+        const w = lerp(0.026, 0.040, Math.sin(t * Math.PI)) * (1 - 0.30 * t);
         pos.push(p.x - right.x * w, p.y - right.y * w, p.z - right.z * w);
         pos.push(p.x + right.x * w, p.y + right.y * w, p.z + right.z * w);
         uvs.push(0, t, 1, t);
@@ -906,7 +912,9 @@ export function createFineHair(head: HeadSurfaceData, opts: FineHairOptions): Fi
     mergedCardsGeo.computeVertexNormals();
     const cardsMesh = new THREE.Mesh(mergedCardsGeo, mat);
     cardsMesh.castShadow = true;
-    group.add(cardsMesh);
+    const phoneCap = buildHairShadowCap(head, origin, isMale, uHairColor, uLightDir, style === 'tied' ? 0.14 : 0.08, false);
+    group.add(phoneCap.mesh, cardsMesh);
+    tris += phoneCap.tris;
 
     const brows = buildBrowStrands(head, isMale ? 190 : 140, browScale, isMale);
     for (let i = 0; i < brows.count; i++) brows.meta[i * 4] *= 1.9;
@@ -930,7 +938,7 @@ export function createFineHair(head: HeadSurfaceData, opts: FineHairOptions): Fi
       setLight(dir, color) { uLightDir.value.copy(dir).normalize(); uLightColor.value.set(color); },
       setPixelScale(fovRad, vh) { uPixelScale.value = (2 * Math.tan(fovRad * 0.5)) / Math.max(1, vh); },
       dispose() {
-        mergedCardsGeo.dispose(); mat.dispose(); cardTex.dispose(); fineMesh.dispose();
+        mergedCardsGeo.dispose(); mat.dispose(); cardTex.dispose(); fineMesh.dispose(); phoneCap.dispose();
         if (tieMesh) { tieMesh.geometry.dispose(); (tieMesh.material as THREE.Material).dispose(); }
       },
     };
@@ -957,7 +965,7 @@ export function createFineHair(head: HeadSurfaceData, opts: FineHairOptions): Fi
     isMale,
     uHairColor,
     uLightDir,
-    style === 'tied' ? 0.12 : style === 'short' ? 0.04 : 0.14,
+    style === 'tied' ? 0.022 : style === 'short' ? 0.025 : 0.045,
     style === 'short',
   );
   group.add(cap.mesh, built.mesh);
@@ -1191,7 +1199,7 @@ function makeStrandMesh(
   material.name = 'face-close-hair-strands';
   material.positionNode = centerLocal.add(offsetLocal);
   material.colorNode = vec4(strandColor, 1.0);
-  material.opacityNode = alphaVal.sub(ign.mul(mix(0.12, 0.02, isBrow)));
+  material.opacityNode = alphaVal.sub(ign.mul(mix(0.04, 0.015, isBrow)));
   material.alphaTest = 0.28;
   material.depthWrite = true;
   material.side = THREE.DoubleSide;

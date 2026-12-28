@@ -95,9 +95,9 @@ export function createOpticalEyes(leftEye: EyeSocketInfo, rightEye: EyeSocketInf
   const v0 = dot(eyeDir, upAx);
   const rho = length(vec2(u0, v0));
 
-  // Iris angular radius matches human ~11.2-11.8 mm diameter on the socket ball.
-  const irisR = float(0.425);
-  const insideCornea = float(1.0).sub(smoothstep(irisR.sub(0.025), irisR.add(0.02), rho));
+  // Iris angular radius sized to fill ~78-84% of the open aperture (less exposed white sclera).
+  const irisR = float(0.505);
+  const insideCornea = float(1.0).sub(smoothstep(irisR.sub(0.025), irisR.add(0.018), rho));
 
   // Refract incoming view ray through curved cornea dome (`IOR = 1.336` aqueous humor).
   const Vworld = normalize(cameraPosition.sub(positionWorld));
@@ -135,7 +135,7 @@ export function createOpticalEyes(leftEye: EyeSocketInfo, rightEye: EyeSocketInf
   const causticGlow = pow(causticSide, 2.2).mul(smoothstep(pupilR, 0.56, rIris)).mul(float(1.0).sub(limbal)).mul(0.55);
   const irisLit = irisBase.mul(float(1.0).add(uLightColor.mul(causticGlow)));
   // Deep dark limbal ring + glossy black pupil.
-  const irisFinal = mix(irisLit.mul(mix(1.0, 0.20, limbal)), vec3(0.008, 0.008, 0.010), pupilMask);
+  const irisFinal = mix(irisLit.mul(mix(1.0, 0.16, limbal)), vec3(0.007, 0.007, 0.009), pupilMask);
 
   // Sclera: warm ivory with subtle vascular corner blush + fine branching capillary veins.
   const distLimbus = max(rho.sub(irisR), 0.0);
@@ -147,10 +147,10 @@ export function createOpticalEyes(leftEye: EyeSocketInfo, rightEye: EyeSocketInf
     .mul(mix(vec3(1.0), vec3(0.68, 0.24, 0.24), veinThin.mul(0.35)))
     .mul(mix(0.84, 1.0, smoothstep(0.0, 0.09, distLimbus)));
 
-  // Soft upper-eyelid shadow & AO cast onto the eyeball (bright, lively iris!).
-  const lidY = eyeDir.y.sub(eyeDir.x.pow2().mul(0.08));
-  const upperShadow = mix(float(0.42), float(1.0), float(1.0).sub(smoothstep(0.06, 0.34, lidY)));
-  const lowerAO = mix(float(0.76), float(1.0), smoothstep(-0.36, -0.14, lidY));
+  // Soft upper-eyelid shadow & AO draping gently over the top third of the iris and sclera.
+  const lidY = eyeDir.y.sub(eyeDir.x.pow2().mul(0.10));
+  const upperShadow = mix(float(0.26), float(1.0), float(1.0).sub(smoothstep(-0.04, 0.28, lidY)));
+  const lowerAO = mix(float(0.72), float(1.0), smoothstep(-0.34, -0.10, lidY));
   const eyeCol = mix(scleraBase, irisFinal, insideCornea).mul(upperShadow).mul(lowerAO);
 
   // Subtle wet studio catchlight directly reflected off the curved cornea dome.

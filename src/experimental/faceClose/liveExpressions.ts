@@ -28,13 +28,16 @@ export type LiveExpressionMood = 'neutral' | 'smile' | 'surprise' | 'worry' | 's
  */
 export const LIVE_EXPRESSION_PRESETS: Readonly<Record<LiveExpressionMood, Readonly<Record<string, number>>>> = {
   neutral: {},
+  // Warm Duchenne smile: reaches the eyes via cheekRaiser + lidTightener, brows strictly untouched (0).
   smile: {
-    lipCornerPuller_L: 0.78,
-    lipCornerPuller_R: 0.64,
-    cheekRaiser_L: 0.58,
-    cheekRaiser_R: 0.46,
-    nasolabialFurrow_L: 0.52,
-    nasolabialFurrow_R: 0.42,
+    lipCornerPuller_L: 0.80,
+    lipCornerPuller_R: 0.68,
+    cheekRaiser_L: 0.64,
+    cheekRaiser_R: 0.54,
+    lidTightener_L: 0.42,
+    lidTightener_R: 0.34,
+    nasolabialFurrow_L: 0.38,
+    nasolabialFurrow_R: 0.30,
   },
   surprise: {
     innerBrowRaiser_L: 0.90,
@@ -54,12 +57,12 @@ export const LIVE_EXPRESSION_PRESETS: Readonly<Record<LiveExpressionMood, Readon
     lipCornerDepressor_R: 0.54,
   },
   squint: {
-    lidTightener_L: 0.84,
-    lidTightener_R: 0.72,
-    cheekRaiser_L: 0.62,
-    cheekRaiser_R: 0.50,
-    browLowerer_L: 0.64,
-    browLowerer_R: 0.54,
+    lidTightener_L: 0.66,
+    lidTightener_R: 0.56,
+    cheekRaiser_L: 0.54,
+    cheekRaiser_R: 0.44,
+    browLowerer_L: 0.62,
+    browLowerer_R: 0.52,
   },
 };
 
@@ -232,14 +235,13 @@ export function createGpuExpressionBank(model: MhrHeadModel, restPositions: Floa
   }
 
   function applyWeights(weights: Readonly<Record<string, number>>): void {
-    // Keep up to 8 strongest nonzero expressions active on GPU.
+    // Keep up to 8 strongest nonzero expressions active on GPU, zeroing stale slots cleanly.
     const active = Object.entries(weights)
       .filter(([, w]) => w > 0.001)
       .sort((a, b) => b[1] - a[1])
       .slice(0, EXPR_MAX_SLOTS);
     const want = new Map(active);
 
-    // Clear weight on slots whose expression is no longer active.
     for (let s = 0; s < EXPR_MAX_SLOTS; s++) {
       const name = slotNames[s];
       if (name && want.has(name)) {
@@ -249,7 +251,6 @@ export function createGpuExpressionBank(model: MhrHeadModel, restPositions: Floa
         slotWeights[s] = 0;
       }
     }
-    // Load any newly entered expression into an idle slot (weight === 0).
     for (const [name, w] of want) {
       let free = slotNames.indexOf(null);
       if (free < 0) free = slotWeights.findIndex((sw) => sw === 0);
@@ -383,12 +384,12 @@ export class LiveFaceController {
     }
     const wantEyeYaw = Math.max(-0.42, Math.min(0.42, targetYaw + this.sacYaw));
     const wantEyePitch = Math.max(-0.26, Math.min(0.26, targetPitch + this.sacPitch));
-    const kEye = safeDt === 0 ? 1 : Math.min(1, safeDt * 18); // rapid saccade snap
+    const kEye = safeDt === 0 ? 0 : Math.min(1, safeDt * 18); // rapid saccade snap (hold still when dt=0)
     this.eyeYaw += (wantEyeYaw - this.eyeYaw) * kEye;
     this.eyePitch += (wantEyePitch - this.eyePitch) * kEye;
 
-    // 3. Head follows gaze target slightly later (`tau ≈ 0.28 s` exponential lag!).
-    const kHead = safeDt === 0 ? 1 : Math.min(1, safeDt * 3.6);
+    // 3. Head follows gaze target slightly later (`tau ≈ 0.28 s` exponential lag; hold still when dt=0!).
+    const kHead = safeDt === 0 ? 0 : Math.min(1, safeDt * 3.6);
     this.headYaw += (targetYaw - this.headYaw) * kHead;
     this.headPitch += (targetPitch - this.headPitch) * kHead;
 
@@ -407,6 +408,15 @@ export class LiveFaceController {
     const targetMap = new Map<string, number>();
     for (const [k, v] of Object.entries(preset)) {
       targetMap.set(k, Math.max(0, Math.min(1, v * scale)));
+    }
+    // During a smile, keep eyes warm and relaxed without triggering wide-eyed upperLidRaiser.
+    if (this.mood === 'smile') {
+      targetMap.delete('innerBrowRaiser_L');
+      targetMap.delete('innerBrowRaiser_R');
+      targetMap.delete('outerBrowRaiser_L');
+      targetMap.delete('outerBrowRaiser_R');
+      targetMap.delete('upperLidRaiser_L');
+      targetMap.delete('upperLidRaiser_R');
     }
     if (this.mood !== 'surprise') {
       targetMap.set('eyesClosed_L', Math.max(targetMap.get('eyesClosed_L') ?? 0, Math.min(1, blinkL + lidDown * 0.65)));

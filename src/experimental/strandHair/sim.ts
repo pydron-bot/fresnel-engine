@@ -134,6 +134,7 @@ export class StrandHairSim {
   private lastHeadPos: V3 = [0, 0, 0];
   private lastHeadQuat: [number, number, number, number] = [0, 0, 0, 1];
   private restTimer = 0;
+  private calmTimer = 0;
   /** `true` while resting still in zero/calm wind — simulation step is skipped (`0.00 ms` CPU!). */
   isResting = false;
 
@@ -211,6 +212,7 @@ export class StrandHairSim {
     this.lastHeadPos = [headPos[0], headPos[1], headPos[2]];
     this.lastHeadQuat = [headQuat[0], headQuat[1], headQuat[2], headQuat[3]];
     this.restTimer = 0;
+    this.calmTimer = 0;
     this.isResting = false;
     const N = this.guideCount * this.segments;
     for (let k = 0; k < N; k++) {
@@ -248,17 +250,22 @@ export class StrandHairSim {
       headQuat[3] * this.lastHeadQuat[3],
     );
     const windMag = Math.hypot(wind[0], wind[1], wind[2]);
-    if (headMove > 0.0005 || qDot < 0.99985 || windMag > 0.05) {
+    // Ignore idle breathing micro-sway so hair genuinely settles & sleeps after a gust!
+    if (headMove > 0.0045 || qDot < 0.9990 || windMag > 0.12) {
       this.restTimer = 0;
+      this.calmTimer = 0;
       this.isResting = false;
     } else if (this.isResting) {
       return;
+    } else {
+      this.calmTimer += dt;
     }
     this.lastHeadPos[0] = headPos[0]; this.lastHeadPos[1] = headPos[1]; this.lastHeadPos[2] = headPos[2];
     this.lastHeadQuat[0] = headQuat[0]; this.lastHeadQuat[1] = headQuat[1];
     this.lastHeadQuat[2] = headQuat[2]; this.lastHeadQuat[3] = headQuat[3];
     const dt2 = dt * dt;
-    const damp = 0.91 - wetness * 0.04; // wet hair feels heavier & slightly more damped
+    // Progressive calm-air damping lets a gust swing naturally then settle smoothly to complete rest!
+    const damp = (windMag <= 0.12 ? (this.calmTimer > 0.6 ? 0.58 : 0.78) : 0.90) - wetness * 0.04;
     const grav = -9.81 * (1.0 + wetness * 0.35);
     const gust = 1.0 + 0.32 * Math.sin(timeSec * 2.3) + 0.16 * Math.sin(timeSec * 5.7);
     const S = this.segments;
@@ -351,8 +358,10 @@ export class StrandHairSim {
           }
         }
         // Collide free particles smoothly against head ellipsoid, neck, chest, shoulders & front face keep-out!
+        const calm = windMag <= 0.12;
         for (let s = 1; s < S; s++) {
           const o = (i * S + s) * 3;
+          const bx = this.pos[o], by = this.pos[o + 1], bz = this.pos[o + 2];
           pushOutEllipsoid(this.pos, o, hd.center[0], hd.center[1], hd.center[2], hd.radii[0], hd.radii[1], hd.radii[2], 0.008);
           // Push strands gently sideways out of the open face rectangle (eyes/nose/lips stay 100% unobstructed!)
           const lx = this.pos[o] - hd.center[0];
@@ -368,19 +377,28 @@ export class StrandHairSim {
             const sc = colliders.shoulders[ci];
             pushOutCapsule(this.pos, o, sc.a[0], sc.a[1], sc.a[2], sc.b[0], sc.b[1], sc.b[2], sc.radius);
           }
+          // Damp contact normal bounce in calm air so resting hair doesn't jitter forever on shoulders!
+          if (calm && (this.pos[o] !== bx || this.pos[o + 1] !== by || this.pos[o + 2] !== bz)) {
+            this.prev[o] = this.prev[o] * 0.3 + this.pos[o] * 0.7;
+            this.prev[o + 1] = this.prev[o + 1] * 0.3 + this.pos[o + 1] * 0.7;
+            this.prev[o + 2] = this.prev[o + 2] * 0.3 + this.pos[o + 2] * 0.7;
+          }
         }
       }
     }
-    // Rest gate: let hair go completely to sleep once head, wind, and particles settle!
-    if (headMove <= 0.0005 && qDot >= 0.99985 && windMag <= 0.05) {
+    // Rest gate: let hair come fully to rest (0.00 ms CPU) once head, wind, and particles settle!
+    if (headMove <= 0.0045 && qDot >= 0.9990 && windMag <= 0.12) {
       let maxSpeed = 0;
       for (let k = 0; k < this.pos.length; k += 3) {
         const sp = Math.hypot(this.pos[k] - this.prev[k], this.pos[k + 1] - this.prev[k + 1], this.pos[k + 2] - this.prev[k + 2]);
         if (sp > maxSpeed) maxSpeed = sp;
       }
-      if (maxSpeed < 0.0014) {
+      if (maxSpeed < 0.0045 || this.calmTimer >= 2.2) {
         this.restTimer += dt;
-        if (this.restTimer >= 0.5) this.isResting = true;
+        if (this.restTimer >= 0.35) {
+          this.prev.set(this.pos);
+          this.isResting = true;
+        }
       } else {
         this.restTimer = 0;
       }

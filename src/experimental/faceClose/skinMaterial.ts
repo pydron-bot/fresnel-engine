@@ -318,13 +318,14 @@ export function createCloseSkinMaterials(opts: CloseSkinMaterialOptions = {}): C
   const ageT = clamp(uAge.sub(20.0).div(55.0), 0.0, 1.0);
   const isForeheadZone = smoothstep(14.0, 26.0, ay);
   const isSmileZone = smoothstep(-90.0, -70.0, ay).mul(float(1.0).sub(smoothstep(10.0, 22.0, ay)));
-  const isNeckZone = float(1.0).sub(smoothstep(-115.0, -98.0, ay));
-  const creaseMask = smoothstep(float(0.06), float(0.28), abs(dynLine));
-  const lineWeight = float(0.12)
-    .add(ageT.mul(1.38))
+  const isNeckZone = float(1.0).sub(smoothstep(-122.0, -104.0, ay));
+  const creaseMask = smoothstep(float(0.05), float(0.24), abs(dynLine));
+  // Clearly legible age progression even at 1 m portrait distance (balanced, natural)!
+  const lineWeight = float(0.08)
+    .add(ageT.mul(1.58))
     .add(uExprBrowRaise.mul(isForeheadZone).mul(0.62).mul(creaseMask))
-    .add(uExprSmile.mul(isSmileZone).mul(0.62).mul(creaseMask))
-    .add(ageT.mul(isNeckZone).mul(0.32));
+    .add(uExprSmile.mul(isSmileZone).mul(0.68).mul(creaseMask))
+    .add(ageT.mul(isNeckZone).mul(0.24));
   const activeDynH = dynLine.mul(lineWeight).mul(uDetailOn);
   const activeStaticH = staticRelief.mul(uDetailOn);
 
@@ -340,11 +341,12 @@ export function createCloseSkinMaterials(opts: CloseSkinMaterialOptions = {}): C
   const foreheadPale = bell(u, ay.sub(isMhr ? 56 : 66), 36, 22).mul(isFront);
   const lidTint = bell(u.sub(32), ay.sub(isMhr ? 2 : 16), 15, 7.0).mul(isFront);
 
-  // Distinct dark beauty moles stay subtly present even when freckles slider is low.
+  // Additive melanin freckles so fair skin shows crisp sun-freckles at 1 m while brown skin stays clean!
   const isMole = smoothstep(0.62, 0.86, melSpot);
-  const freckleAmp = max(uFreckles.mul(1.32).add(ageT.mul(0.42)), isMole.mul(0.85)).mul(uDetailOn);
-  const detailRed = redShift.mul(float(0.42).add(ageT.mul(0.38))).mul(uDetailOn);
-  const detailMel = melSpot.mul(freckleAmp).mul(0.62).mul(float(1.0).sub(lipMask));
+  const frecklePos = max(melSpot, float(0.0));
+  const freckleAmp = max(uFreckles.mul(1.65).add(ageT.mul(0.32)), isMole.mul(0.95)).mul(uDetailOn);
+  const detailRed = redShift.mul(float(0.38).add(ageT.mul(0.54))).mul(uDetailOn);
+  const detailMelAdd = frecklePos.mul(freckleAmp).mul(0.036).mul(float(1.0).sub(lipMask));
   const veinMask = max(redShift.negate(), float(0.0)).mul(uDetailOn);
 
   const regionalBloodBoost = cheekFlush.add(noseFlush).add(chinFlush).add(browWarm).add(earK.mul(0.78)).add(rimK.mul(1.2)).sub(foreheadPale.mul(0.14));
@@ -354,7 +356,7 @@ export function createCloseSkinMaterials(opts: CloseSkinMaterialOptions = {}): C
     lipMask.mul(0.86),
   );
   const localMel = mix(
-    uMel.mul(float(1.0).add(mottle.mul(0.14)).add(lidTint.mul(0.16)).add(detailMel).sub(foreheadPale.mul(0.05))).clamp(0.005, 0.148),
+    uMel.mul(float(1.0).add(mottle.mul(0.14)).add(lidTint.mul(0.16)).sub(foreheadPale.mul(0.05))).add(detailMelAdd).clamp(0.005, 0.148),
     uMel.mul(uLipMelScale),
     lipMask.mul(0.82),
   );
@@ -494,10 +496,11 @@ export function createCloseSkinMaterials(opts: CloseSkinMaterialOptions = {}): C
   const kmSkinRaw = sampleKmLutTsl(res.lutTex, localMel, localBlood, localOxy);
   const kmSkin = mix(kmSkinRaw, kmSkinRaw.mul(vec3(0.96, 0.70, 0.66)), lipMask.mul(0.68));
   const penumbraTint = mix(vec3(1.0), vec3(1.04, 0.86, 0.78), hairFaceShade.mul(1.6));
-  const lineAO = clamp(activeDynH.negate().mul(0.24), 0.0, 0.36);
-  const veinTint = mix(vec3(1.0), vec3(0.82, 0.88, 0.96), clamp(veinMask.mul(0.80), 0.0, 0.42));
+  const lineAO = clamp(activeDynH.negate().mul(float(0.24).add(ageT.mul(0.18))), 0.0, 0.44);
+  const veinTint = mix(vec3(1.0), vec3(0.80, 0.86, 0.96), clamp(veinMask.mul(float(0.75).add(ageT.mul(0.35))), 0.0, 0.48));
+  const ageToneShift = mix(vec3(1.0), vec3(0.94, 0.91, 0.86), ageT.mul(0.65));
   const stubbleCol = kmSkin.mul(vec3(0.46, 0.44, 0.42)).add(vec3(0.015, 0.014, 0.014));
-  const preStubble = kmSkin.mul(penumbraTint).mul(veinTint).mul(float(1.0).sub(porePit.mul(0.18)).sub(lineAO)).mul(baseAO);
+  const preStubble = kmSkin.mul(ageToneShift).mul(penumbraTint).mul(veinTint).mul(float(1.0).sub(porePit.mul(0.18)).sub(lineAO)).mul(baseAO);
   const skinBase = mix(preStubble, stubbleCol, clamp(stubbleZone.mul(0.18).add(stubbleFollicle.mul(0.46)), 0.0, 0.68));
 
   const teethCol = vec3(0.76, 0.72, 0.64).mul(partAttr.y.clamp(0.4, 1.0));
@@ -613,16 +616,18 @@ export function createCloseSkinMaterials(opts: CloseSkinMaterialOptions = {}): C
   material.colorNode = vec4(albedo, 1.0);
   if (isMhr) {
     if (opts.neckCutMm !== undefined) {
-      // Keep the entire head/jaw/chin and solid neck column down into the shirt collar,
-      // clipping wide shoulder wings and stopping cleanly inside the crew collar!
+      // Keep the entire head/jaw/chin intact while stripping wide trapezius shoulder wings
+      // above the crew collar (start lateral clip at 112..126 mm, preserving front chin!).
       const cut = opts.neckCutMm;
-      const neckRx = opts.neckRadiusMm ?? 74.0;
+      const neckRx = opts.neckRadiusMm ?? 64.0;
       const dropY = localMm.y.negate();
-      const belowJaw = smoothstep(float(134.0), float(154.0), dropY);
-      const neckZCenter = mix(float(12.0), float(-4.0), clamp(dropY.sub(114.0).div(55.0), 0.0, 1.0));
-      const neckDist = length(vec2(localMm.x.div(neckRx), localMm.z.sub(neckZCenter).div(96.0)));
-      const radialKeep = mix(float(1.0), float(1.0).sub(smoothstep(0.90, 1.03, neckDist)), belowJaw);
-      const bottomKeep = float(1.0).sub(smoothstep(float(cut - 8), float(cut + 4), dropY));
+      const belowChin = smoothstep(float(108.0), float(124.0), dropY);
+      const isRearOrSide = smoothstep(float(68.0), float(42.0), localMm.z);
+      const belowJaw = belowChin.mul(isRearOrSide);
+      const neckZCenter = mix(float(14.0), float(-4.0), clamp(dropY.sub(108.0).div(50.0), 0.0, 1.0));
+      const neckDist = length(vec2(localMm.x.div(neckRx), localMm.z.sub(neckZCenter).div(74.0)));
+      const radialKeep = mix(float(1.0), float(1.0).sub(smoothstep(0.90, 1.02, neckDist)), belowJaw);
+      const bottomKeep = float(1.0).sub(smoothstep(float(cut - 8), float(cut + 2), dropY));
       material.opacityNode = bottomKeep.mul(radialKeep);
     } else {
       // Tuck raw bust bottom cleanly inside the plain crew-neck shirt (never exposes cut-off shoulders!).

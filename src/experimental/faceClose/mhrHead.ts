@@ -443,9 +443,9 @@ export class MhrHeadModel {
       const pts: THREE.Vector3[] = [];
       for (let i = 0; i <= 10; i++) {
         const t = i / 10;
-        const x = eye.x + side * (-0.0128 + t * 0.0365);
-        const arch = Math.sin(Math.min(1, t * 1.06) * Math.PI * 0.86) * (0.0020 + fem * 0.0024);
-        const y = eye.y + 0.0176 + fem * 0.0014 + arch - t * t * 0.0030;
+        const x = eye.x + side * (-0.0124 + t * 0.0360);
+        const arch = Math.sin(Math.min(1, t * 1.06) * Math.PI * 0.86) * (0.0014 + fem * 0.0012);
+        const y = eye.y + 0.0146 + fem * 0.0005 + arch - t * t * 0.0026;
         const origin = new THREE.Vector3(x, y, 0.19);
         const dir = new THREE.Vector3(-side * 0.08, 0, -1).normalize();
         let bestT = Infinity;

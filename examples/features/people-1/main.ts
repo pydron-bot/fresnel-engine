@@ -200,6 +200,7 @@ interface PersonSpec {
   hairStyle: HairStyle;
   farHairStyle: 'long' | 'tied' | 'parted' | 'thinning';
   hairHex: number;
+  irisHex: number;
   partX?: number;
   isMale: boolean;
   age: number;
@@ -210,80 +211,113 @@ interface PersonSpec {
   hung: (HungPiece & { look: ClothLook })[];
 }
 
-// Keep all shirts at snug crew-neck (`neck: 0.45..0.52`) so MHR's cylindrical neck seals cleanly with ZERO sky slits!
+// 4 distinct refined MHR identities for the full-body scene; tight crew-necks seal MHR neck column cleanly.
 const SPECS: PersonSpec[] = [
   {
     id: 'woman1',
-    label: 'Woman 1 (long layered + sway)',
+    label: 'Claire (oval, long layered + sway)',
     xStand: -1.65,
     build: { feminine: 1.0, height: 1.68 },
     tone: 'light',
     hairStyle: 'long',
     farHairStyle: 'long',
-    hairHex: 0x3b2214,
+    hairHex: 0x4a2616,
+    irisHex: 0x566448,
     partX: 0.011,
     isMale: false,
-    age: 32,
-    freckles: 0.42,
+    age: 28,
+    freckles: 0.55,
     stubble: 0,
-    identity: { feminine: 1.05, weight: -0.45 },
-    on: [{ kind: 'top', colour: 0xd9d3c6, sleeve: 0.38, neck: 0.46 }, { kind: 'shoes', colour: 0x4e2b22, hem: 0.12 }],
+    identity: { feminine: 1.0, weight: -0.45, shape: { 20: -0.35, 21: 0.65, 22: 0.45, 23: 0.45, 24: -1.15, 28: 0.35, 29: -0.55, 32: -0.55 } },
+    on: [{ kind: 'top', colour: 0xd9d3c6, sleeve: 0.38, neck: 0.44 }, { kind: 'shoes', colour: 0x4e2b22, hem: 0.12 }],
     hung: [{ kind: 'skirt', length: 0.60, wide: 1.9, look: { colours: [0x763042] } }],
   },
   {
     id: 'woman2',
-    label: 'Woman 2 (tied back)',
+    label: 'Nadia (heart, tied back)',
     xStand: -0.55,
     build: { feminine: 1.0, height: 1.71, weight: -0.5 },
     tone: 'brown',
     hairStyle: 'tied',
     farHairStyle: 'tied',
-    hairHex: 0x1a110d,
+    hairHex: 0x221610,
+    irisHex: 0x2e1a0e,
     partX: 0.0,
     isMale: false,
-    age: 29,
-    freckles: 0.28,
+    age: 32,
+    freckles: 0.30,
     stubble: 0,
-    identity: { feminine: 1.12, weight: -0.55, shape: { 20: -0.32, 22: 0.42, 24: 0.30 } },
-    on: [{ kind: 'top', colour: 0x3c4b3f, sleeve: 0.92, thick: 0.009, neck: 0.46 }, { kind: 'shoes', colour: 0x201f1d, hem: 0.24 }],
+    identity: { feminine: 1.05, weight: -0.40, shape: { 20: -0.35, 21: 0.72, 22: -1.1, 23: 2.35, 24: -1.25, 26: -0.8, 28: 0.52, 30: 1.3, 34: -0.6, 38: 1.4 } },
+    on: [{ kind: 'top', colour: 0x3c4b3f, sleeve: 0.92, thick: 0.009, neck: 0.44 }, { kind: 'shoes', colour: 0x201f1d, hem: 0.24 }],
     hung: [{ kind: 'skirt', length: 0.68, wide: 1.45, look: { colours: [0x6b5a40, 0x3d4839], pattern: 'checks', count: 12 } }, { kind: 'scarf', length: 1.65, look: { colours: [0xc69e42], pattern: 'plain' } }],
   },
   {
     id: 'man1',
-    label: 'Man 1 (side-part fade)',
+    label: 'Daniel (square jaw, side-part fade)',
     xStand: 0.55,
     build: { feminine: -0.9, height: 1.81 },
     tone: 'light',
     hairStyle: 'short',
     farHairStyle: 'parted',
-    hairHex: 0x261a12,
+    hairHex: 0x2e1f15,
+    irisHex: 0x466078,
     partX: -0.028,
     isMale: true,
-    age: 39,
+    age: 34,
     freckles: 0.22,
     stubble: 0.72,
-    identity: { feminine: -0.82, weight: 0.10, shape: { 20: 0.30, 21: 0.24, 24: -0.20, 28: 0.20 } },
-    on: [{ kind: 'bottom', colour: 0x4d463b }, { kind: 'shoes', colour: 0x1e1b18, hem: 0.12 }, { kind: 'top', colour: 0x3f4c3d, thick: 0.015, sleeve: 1, hem: 0.03, neck: 0.52 }, { kind: 'belt', colour: 0x2a231a }],
+    identity: { feminine: -0.85, weight: -0.15, shape: { 20: 0.15, 21: 0.8, 22: 0.4, 23: 0.6, 24: -1.1, 29: -0.5, 32: -0.4, 34: 0.8 } },
+    on: [{ kind: 'bottom', colour: 0x4d463b }, { kind: 'shoes', colour: 0x1e1b18, hem: 0.12 }, { kind: 'top', colour: 0x3f4c3d, thick: 0.008, sleeve: 1, hem: 0.03, neck: 0.56 }, { kind: 'belt', colour: 0x2a231a }],
     hung: [{ kind: 'coat', length: 0.60, look: { colours: [0x3f4c3d] } }],
   },
   {
     id: 'man2',
-    label: 'Man 2 (tapered fade)',
+    label: 'Marcus (broad jaw, tapered fade)',
     xStand: 1.65,
     build: { feminine: -0.85, height: 1.78, weight: 0.45 },
     tone: 'dark',
     hairStyle: 'short',
     farHairStyle: 'parted',
-    hairHex: 0x130e0c,
+    hairHex: 0x15100d,
+    irisHex: 0x24160e,
     partX: -0.026,
     isMale: true,
-    age: 44,
-    freckles: 0.15,
+    age: 38,
+    freckles: 0.12,
     stubble: 0.65,
-    identity: { feminine: -0.88, weight: 0.38, shape: { 20: 0.36, 21: 0.22, 24: -0.15, 28: 0.28 } },
-    on: [{ kind: 'bottom', colour: 0x262930 }, { kind: 'shoes', colour: 0x18181a, hem: 0.12 }, { kind: 'top', colour: 0x27324a, thick: 0.016, sleeve: 1, hem: 0.03, neck: 0.52 }, { kind: 'belt', colour: 0x181a20 }],
+    identity: { feminine: -0.95, weight: 0.25, shape: { 20: 0.75, 21: -0.8, 22: -1.0, 23: -0.9, 24: 1.1, 26: 0.8, 29: 0.8, 32: 0.9 } },
+    on: [{ kind: 'bottom', colour: 0x262930 }, { kind: 'shoes', colour: 0x18181a, hem: 0.12 }, { kind: 'top', colour: 0x27324a, thick: 0.008, sleeve: 1, hem: 0.03, neck: 0.56 }, { kind: 'belt', colour: 0x181a20 }],
     hung: [{ kind: 'coat', length: 0.72, wide: 1.35, look: { colours: [0x27324a] } }, { kind: 'scarf', look: { colours: [0x9e3e30, 0xd8cdb2] } }],
   },
+];
+
+interface CastSpec {
+  id: string;
+  label: string;
+  row: 0 | 1;
+  col: number;
+  tone: SkinToneId;
+  hairStyle: HairStyle;
+  hairHex: number;
+  irisHex: number;
+  partX: number;
+  isMale: boolean;
+  age: number;
+  freckles: number;
+  stubble: number;
+  identity: MhrHeadIdentity;
+}
+
+// 4 distinct, pleasant women + 4 distinct men from MHR's 40 identity shapes (`?cast=8`).
+const CAST8_SPECS: CastSpec[] = [
+  { id: 'w1', label: 'Claire (oval, 28)', row: 0, col: 0, tone: 'light', hairStyle: 'long', hairHex: 0x4a2616, irisHex: 0x566448, partX: 0.011, isMale: false, age: 28, freckles: 0.58, stubble: 0, identity: SPECS[0].identity },
+  { id: 'w2', label: 'Nadia (heart, 32)', row: 0, col: 1, tone: 'brown', hairStyle: 'tied', hairHex: 0x221610, irisHex: 0x2e1a0e, partX: 0.0, isMale: false, age: 32, freckles: 0.25, stubble: 0, identity: SPECS[1].identity },
+  { id: 'w3', label: 'Hannah (soft round, 25)', row: 0, col: 2, tone: 'light', hairStyle: 'long', hairHex: 0x7b5c34, irisHex: 0x4b6a82, partX: -0.012, isMale: false, age: 25, freckles: 0.72, stubble: 0, identity: { feminine: 0.95, weight: -0.15, shape: { 20: -0.1, 21: 1.0, 22: 0.7, 23: -0.85, 24: -1.4, 25: 0.6, 28: 0.35, 29: -0.6, 32: -0.5, 36: 0.8 } } },
+  { id: 'w4', label: 'Elena (diamond, 58)', row: 0, col: 3, tone: 'brown', hairStyle: 'tied', hairHex: 0x3b2c22, irisHex: 0x563922, partX: 0.008, isMale: false, age: 58, freckles: 0.35, stubble: 0, identity: { feminine: 1.0, weight: -0.30, shape: { 20: -0.15, 21: 0.95, 22: 0.2, 23: 0.15, 24: -1.15, 27: 0.85, 30: 0.9, 32: -0.65, 34: 0.45 } } },
+  { id: 'm1', label: 'Daniel (square jaw, 34)', row: 1, col: 0, tone: 'light', hairStyle: 'short', hairHex: 0x2e1f15, irisHex: 0x466078, partX: -0.028, isMale: true, age: 34, freckles: 0.20, stubble: 0.72, identity: SPECS[2].identity },
+  { id: 'm2', label: 'Marcus (broad, 38)', row: 1, col: 1, tone: 'dark', hairStyle: 'short', hairHex: 0x15100d, irisHex: 0x24160e, partX: -0.026, isMale: true, age: 38, freckles: 0.12, stubble: 0.65, identity: SPECS[3].identity },
+  { id: 'm3', label: 'Leo (angular lean, 26)', row: 1, col: 2, tone: 'brown', hairStyle: 'short', hairHex: 0x241812, irisHex: 0x5b4a2e, partX: 0.024, isMale: true, age: 26, freckles: 0.18, stubble: 0.42, identity: { feminine: -0.75, weight: -0.85, shape: { 20: -0.75, 21: 1.4, 22: 0.8, 23: 1.7, 24: -1.6, 30: 1.6, 34: 1.4, 38: 1.1 } } },
+  { id: 'm4', label: 'Arthur (weathered, 65)', row: 1, col: 3, tone: 'light', hairStyle: 'short', hairHex: 0x6f6e6b, irisHex: 0x4c6272, partX: -0.024, isMale: true, age: 65, freckles: 0.35, stubble: 0.58, identity: { feminine: -0.90, weight: 0.45, shape: { 20: 0.95, 21: 0.3, 22: 0.5, 23: -1.1, 24: -0.6, 25: -0.8, 28: 0.9, 32: 0.6, 36: -1.2 } } },
 ];
 
 interface HairSwayBundle {
@@ -372,7 +406,10 @@ const tmpEuler = new THREE.Euler(0, 0, 0, 'YXZ');
 const ahead = new THREE.Vector3(0, 0, 1);
 const sideways = new THREE.Quaternion();
 
-const people: PersonRuntime[] = SPECS.map((sp, i) => {
+const castMode = query.get('cast') === '8' ? '8' : '4';
+let castHairOn = query.get('hair') !== '0';
+
+const people: PersonRuntime[] = castMode === '8' ? [] : SPECS.map((sp, i) => {
   const preset = SKIN_TONE_PRESETS[sp.tone];
   const kmRgb = sampleSkinLutCpu(kmLut, preset.melanin, preset.blood, preset.oxygen);
   const kmColor = new THREE.Color().setRGB(kmRgb[0], kmRgb[1], kmRgb[2], THREE.LinearSRGBColorSpace);
@@ -398,7 +435,8 @@ const people: PersonRuntime[] = SPECS.map((sp, i) => {
     hairStyle: sp.farHairStyle,
   }));
   const neckHeight = person.offsets.hips[1] + person.offsets.spine[1] + person.offsets.chest[1] + person.offsets.neck[1];
-  const { mat: bodyMat, uCloseHeadOn } = makeMatchedBodyMaterial(kmRgb, !small, neckHeight - 0.012);
+  // Hide bare body neck strictly below the snug shirt collar (eliminates sky gaps & throat cut line!).
+  const { mat: bodyMat, uCloseHeadOn } = makeMatchedBodyMaterial(kmRgb, !small, neckHeight - 0.018);
   const skin = new MeasuredSkin(person, of, bodyMat, {
     skin: kmHex,
     clothes: sp.on,
@@ -416,6 +454,7 @@ const people: PersonRuntime[] = SPECS.map((sp, i) => {
     seed: 1701 + i * 331,
     isMale: sp.isMale,
   });
+  const isMan1 = sp.id === 'man1';
   const closeSkinMats = createCloseSkinMaterials({
     tone: sp.tone,
     useCellularWgsl: isWebGpu && !small,
@@ -427,8 +466,8 @@ const people: PersonRuntime[] = SPECS.map((sp, i) => {
     freckles: sp.freckles,
     stubble: sp.stubble,
     exprBank,
-    neckCutMm: sp.isMale ? 202 : 194,
-    neckRadiusMm: sp.id === 'man2' ? 86 : sp.isMale ? 82 : 76,
+    neckCutMm: sp.id === 'man2' ? 190 : isMan1 ? 186 : 182,
+    neckRadiusMm: sp.id === 'man2' ? 70 : isMan1 ? 66 : 62,
   });
 
   // Long hair sway ONLY on High/Ultra (`!small`) — Phone disables hair simulation!
@@ -441,7 +480,7 @@ const people: PersonRuntime[] = SPECS.map((sp, i) => {
   headMesh.castShadow = true;
   headMesh.receiveShadow = true;
   headMesh.frustumCulled = false; // animated GPU expression verts
-  const closeEyes = createOpticalEyes(headData.leftEye, headData.rightEye, preset.irisHex);
+  const closeEyes = createOpticalEyes(headData.leftEye, headData.rightEye, sp.irisHex);
   closeEyes.setLight(keyDir, keyColor);
   const closeHair = createFineHair(headData, {
     tier: hairTier,
@@ -531,12 +570,71 @@ const people: PersonRuntime[] = SPECS.map((sp, i) => {
   };
 });
 
+interface CastBustRuntime {
+  spec: CastSpec;
+  group: THREE.Group;
+  hair: ReturnType<typeof createFineHair>;
+  eyes: ReturnType<typeof createOpticalEyes>;
+  skinMats: ReturnType<typeof createCloseSkinMaterials>;
+}
+
+const castBusts: CastBustRuntime[] = castMode !== '8' ? [] : CAST8_SPECS.map((sp, i) => {
+  const mhrBundle = mhrModel.buildHeadBundle(sp.identity);
+  const headData = mhrBundle.data;
+  const detailBaked = bakeSkinDetailTexture({
+    size: small ? 512 : 1024,
+    seed: 2101 + i * 257,
+    isMale: sp.isMale,
+  });
+  const skinMats = createCloseSkinMaterials({
+    tone: sp.tone,
+    useCellularWgsl: isWebGpu && !small,
+    useMhrRegions: true,
+    lightDir: keyDir,
+    lightColor: keyColor,
+    detailTex: detailBaked.texture,
+    age: sp.age,
+    freckles: sp.freckles,
+    stubble: sp.stubble,
+    neckCutMm: 162,
+    neckRadiusMm: sp.isMale ? 70 : 62,
+  });
+  const group = new THREE.Group();
+  group.name = `cast-${sp.id}`;
+  group.position.set((sp.col - 1.5) * 0.34, sp.row === 0 ? 1.82 : 0.98, 0);
+  const headMesh = new THREE.Mesh(headData.skinGeometry, skinMats.material);
+  headMesh.castShadow = true;
+  headMesh.receiveShadow = true;
+  const eyes = createOpticalEyes(headData.leftEye, headData.rightEye, sp.irisHex);
+  eyes.setLight(keyDir, keyColor);
+  const hair = createFineHair(headData, {
+    tier: hairTier,
+    style: sp.hairStyle,
+    isMale: sp.isMale,
+    partX: sp.partX,
+    browScale: 0.5,
+    hairHex: sp.hairHex,
+    lightDir: keyDir,
+    lightColor: keyColor,
+    mhrMode: true,
+  });
+  hair.group.visible = castHairOn;
+  group.add(headMesh, eyes.group, hair.group);
+  scene.add(group);
+  return { spec: sp, group, hair, eyes, skinMats };
+});
+if (castMode === '8') {
+  floor.visible = false;
+  clothView.mesh.visible = false;
+  farFaces.mesh.visible = false;
+}
+
 type Pace = 'stand' | 'walk';
 type LodMode = 'auto' | 'near' | 'far';
 let pace: Pace = query.get('pace') === 'walk' ? 'walk' : 'stand';
 let lodMode: LodMode = query.get('lod') === 'near' ? 'near' : query.get('lod') === 'far' ? 'far' : 'auto';
 let speed = pace === 'walk' ? WALK : 0;
-let wind = Number(query.get('wind') ?? 0.6);
+let wind = Number(query.get('wind') ?? 0.0);
 let yaw = 0.0;
 let pitch = 0.04;
 let far = Number(query.get('dist') ?? 3.6);
@@ -550,6 +648,14 @@ const target = new THREE.Vector3(0, 1.15, 0);
 const camera = new THREE.PerspectiveCamera(small ? 48 : 34, innerWidth / innerHeight, 0.05, 80);
 
 function setViewPreset(name: string): void {
+  if (castMode === '8') {
+    focusIdx = -1;
+    yaw = 0.0; pitch = 0.0;
+    if (name === 'cast_women') { far = 1.24; target.set(0, 1.80, 0.08); }
+    else if (name === 'cast_men') { far = 1.24; target.set(0, 0.96, 0.08); }
+    else { far = 2.05; target.set(0, 1.38, 0.08); }
+    return;
+  }
   if (name === 'lineup') {
     focusIdx = -1; pace = 'stand'; lodMode = 'auto';
     yaw = 0.0; pitch = 0.04; far = small ? 8.4 : 4.2;
@@ -562,6 +668,22 @@ function setViewPreset(name: string): void {
     focusIdx = 0; pace = 'stand'; lodMode = 'near';
     yaw = 0.0; pitch = 0.02; far = 0.64;
     target.set(people[0].group.position.x, 1.54, people[0].group.position.z);
+  } else if (name === 'woman1_1m') {
+    focusIdx = 0; pace = 'stand'; lodMode = 'near';
+    yaw = 0.08; pitch = 0.02; far = 1.00;
+    target.set(people[0].group.position.x, 1.53, people[0].group.position.z);
+  } else if (name === 'woman1_eyes') {
+    focusIdx = 0; pace = 'stand'; lodMode = 'near';
+    yaw = 0.0; pitch = 0.01; far = 0.34;
+    target.set(people[0].group.position.x, 1.56, people[0].group.position.z);
+  } else if (name === 'woman2_front') {
+    focusIdx = 1; pace = 'stand'; lodMode = 'near';
+    yaw = 0.08; pitch = 0.04; far = 0.64;
+    target.set(people[1].group.position.x, 1.57, people[1].group.position.z);
+  } else if (name === 'woman2_3quarter') {
+    focusIdx = 1; pace = 'stand'; lodMode = 'near';
+    yaw = 0.92; pitch = 0.04; far = 0.72;
+    target.set(people[1].group.position.x, 1.56, people[1].group.position.z);
   } else if (name === 'woman1_3quarter') {
     focusIdx = 0; pace = 'stand'; lodMode = 'near';
     yaw = 0.42; pitch = 0.03; far = 0.72;
@@ -606,6 +728,10 @@ function updateCamera(): void {
 }
 
 function stepPeople(dt: number, forceSnap = false): void {
+  if (castMode === '8') {
+    for (const c of castBusts) c.hair.setPixelScale(THREE.MathUtils.degToRad(camera.fov), innerHeight);
+    return;
+  }
   simTime += dt;
   const want = pace === 'walk' ? WALK : 0;
   speed = forceSnap ? want : speed + Math.min(2.6 * dt, Math.max(-2.6 * dt, want - speed));
@@ -712,8 +838,18 @@ function stepPeople(dt: number, forceSnap = false): void {
       if (forceSnap && p.hairSway.sim.guides.length > 0 && simTime < 0.05) {
         p.hairSway.sim.reset(hp, hq);
       }
+      // Convert colliders to head-world space so hair rests softly against head, neck & shoulders!
+      const worldColliders: HairColliders = {
+        head: { center: [hp[0], hp[1] + 0.015, hp[2] + 0.016], radii: p.hairSway.colliders.head.radii },
+        neck: { a: [hp[0], hp[1] - 0.075, hp[2]], b: [hp[0], hp[1] - 0.18, hp[2] - 0.005], radius: p.hairSway.colliders.neck.radius },
+        chest: { a: [hp[0], hp[1] - 0.22, hp[2] - 0.01], b: [hp[0], hp[1] - 0.36, hp[2] - 0.01], radius: p.hairSway.colliders.chest.radius },
+        shoulders: [
+          { a: [hp[0] - 0.07, hp[1] - 0.18, hp[2] - 0.01], b: [hp[0] - 0.20, hp[1] - 0.22, hp[2] - 0.01], radius: 0.068 },
+          { a: [hp[0] + 0.07, hp[1] - 0.18, hp[2] - 0.01], b: [hp[0] + 0.20, hp[1] - 0.22, hp[2] - 0.01], radius: 0.068 },
+        ],
+      };
       const windVec: [number, number, number] = [wind * 0.72, 0, wind * 0.25];
-      p.hairSway.sim.step(Math.max(0.001, dt), hp, hq, p.hairSway.colliders, windVec, 0, simTime);
+      p.hairSway.sim.step(Math.max(0.001, dt), hp, hq, worldColliders, windVec, 0, simTime);
       if (!p.hairSway.sim.isResting) {
         tmpHeadInvQuat.copy(tmpHeadWorldQuat).invert();
         const S = p.hairSway.sim.segments;
@@ -759,12 +895,25 @@ const applyMoodAll = (m: LiveExpressionMood) => {
 };
 
 const lab = createLab('people-1', [
-  { kind: 'buttons', label: 'Mood', buttons: (['neutral', 'smile', 'surprise', 'worry', 'squint'] as const).map((m) => ({
-    id: m, label: m[0].toUpperCase() + m.slice(1), onClick: () => applyMoodAll(m),
-  })) },
-  { kind: 'buttons', label: 'Pace', buttons: [{ id: 'stand', label: 'Stand', onClick: () => { pace = 'stand'; } }, { id: 'walk', label: 'Walk', onClick: () => { pace = 'walk'; } }] },
-  { kind: 'slider', id: 'age', label: 'Age', min: 20, max: 75, step: 1, value: 32, unit: ' y', onInput: (v) => { for (const p of people) p.closeSkinMats.setAge(v); } },
-  { kind: 'slider', id: 'freckles', label: 'Freckles', min: 0, max: 1, step: 0.05, value: 0.35, onInput: (v) => { for (const p of people) p.closeSkinMats.setFreckles(v); } },
+  ...(castMode === '8'
+    ? [{ kind: 'buttons' as const, label: 'Hair', buttons: [
+      { id: 'with', label: 'With hair', onClick: () => { castHairOn = true; for (const c of castBusts) c.hair.group.visible = true; } },
+      { id: 'bare', label: 'Bare', onClick: () => { castHairOn = false; for (const c of castBusts) c.hair.group.visible = false; } },
+    ] }]
+    : [
+      { kind: 'buttons' as const, label: 'Mood', buttons: (['neutral', 'smile', 'surprise', 'worry', 'squint'] as const).map((m) => ({
+        id: m, label: m[0].toUpperCase() + m.slice(1), onClick: () => applyMoodAll(m),
+      })) },
+      { kind: 'buttons' as const, label: 'Pace', buttons: [{ id: 'stand', label: 'Stand', onClick: () => { pace = 'stand'; } }, { id: 'walk', label: 'Walk', onClick: () => { pace = 'walk'; } }] },
+    ]),
+  { kind: 'slider', id: 'age', label: 'Age', min: 20, max: 75, step: 1, value: 32, unit: ' y', onInput: (v) => {
+    for (const p of people) p.closeSkinMats.setAge(v);
+    for (const c of castBusts) c.skinMats.setAge(v);
+  } },
+  { kind: 'slider', id: 'freckles', label: 'Freckles', min: 0, max: 1, step: 0.05, value: 0.35, onInput: (v) => {
+    for (const p of people) p.closeSkinMats.setFreckles(v);
+    for (const c of castBusts) c.skinMats.setFreckles(v);
+  } },
   { kind: 'slider', id: 'wind', label: 'Wind', min: 0, max: 12, step: 0.5, value: wind, unit: ' m/s', onInput: (v) => { wind = v; } },
 ], { tier: rawTier });
 lab.setBackend(info.backendName);
@@ -782,9 +931,11 @@ canvas.addEventListener('wheel', (e) => { e.preventDefault(); far = Math.min(16,
 
 await load.step('shaders');
 for (const p of people) { p.closeMount.visible = true; p.skin.face!.visible = true; }
+for (const c of castBusts) { c.hair.group.visible = true; }
 farFaces.update();
 await renderer.compileAsync(scene, camera);
 renderer.render(scene, camera);
+for (const c of castBusts) { c.hair.group.visible = castHairOn; }
 const basePipes = pipeCompiles;
 stepPeople(0, true);
 
@@ -825,10 +976,23 @@ function countSceneDrawsTris() {
   updateCamera();
   stepPeople(0, true);
 };
+(window as unknown as Record<string, unknown>).__people1SetCastHair = (on: boolean) => {
+  castHairOn = on;
+  for (const c of castBusts) c.hair.group.visible = on;
+  renderer.info.reset();
+  renderer.render(scene, camera);
+};
+(window as unknown as Record<string, unknown>).__people1SetSkin = (ageVal: number, freckleVal: number) => {
+  for (const p of people) { p.closeSkinMats.setAge(ageVal); p.closeSkinMats.setFreckles(freckleVal); }
+  for (const c of castBusts) { c.skinMats.setAge(ageVal); c.skinMats.setFreckles(freckleVal); }
+  renderer.info.reset();
+  renderer.render(scene, camera);
+};
 (window as unknown as Record<string, unknown>).__people1SetMood = (mood: LiveExpressionMood, strength: number | null, blink = -1) => {
+  if (!people[0]) return;
   explicitBlink = blink;
   people[0].faceCtrl.setMood(mood, strength);
-  for (let s = 0; s < 12; s++) stepPeople(1 / 30, false);
+  for (let s = 0; s < 14; s++) stepPeople(1 / 30, false);
   renderer.info.reset();
   renderer.render(scene, camera);
 };
@@ -846,10 +1010,12 @@ function countSceneDrawsTris() {
 };
 (window as unknown as Record<string, unknown>).__people1Stats = () => {
   const dt = countSceneDrawsTris();
+  const p0 = people[0];
   return {
     backend: info.backendName,
     tier: rawTier,
     hairTier,
+    castMode,
     pace,
     lodMode,
     draws: dt.draws,
@@ -860,9 +1026,9 @@ function countSceneDrawsTris() {
     exprCpuMs: +lastExprCpuMs.toFixed(3),
     hairSimCpuMs: +lastHairSimCpuMs.toFixed(3),
     totalCpuMs: +(lastExprCpuMs + lastHairSimCpuMs).toFixed(3),
-    hairResting: people[0].hairSway ? people[0].hairSway.sim.isResting : true,
-    activeSlotsW1: people[0].exprBank.slotNames.filter(Boolean).length,
-    exprVramKb: Math.round(people[0].exprBank.vramBytes / 1024),
+    hairResting: p0?.hairSway ? p0.hairSway.sim.isResting : true,
+    activeSlotsW1: p0 ? p0.exprBank.slotNames.filter(Boolean).length : 0,
+    exprVramKb: p0 ? Math.round(p0.exprBank.vramBytes / 1024) : 0,
   };
 };
 
