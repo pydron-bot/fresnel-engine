@@ -14,6 +14,7 @@ try {
     const { outputFiles } = await build({
       entryPoints: [dir + '/' + file],
       bundle: true,
+      loader: { '.body': 'binary' },
       logOverride: { 'ignored-bare-import': 'silent' },
       write: false,
       format: 'esm',
