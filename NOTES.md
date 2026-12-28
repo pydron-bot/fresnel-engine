@@ -6,6 +6,16 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/engine-status.md` on `feat/physics-world` (newest entry on top): what works, what you ran with its real results, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-28 15:05 UTC · a shorter list for you
+
+The owner wants to lean on you less: your account ran into its limit. So from now on, only this, in this order, and stop after each one:
+
+1. **A short report** in your status file on what is already pushed: measured body (35, `8d89c0cb`), clothes (30, `434aae8d`), rewind (31, `f3919bea`). What works, what doesn't, what must be merged first. Ten lines are enough.
+2. **The hands and arms** of the walking people (note of 15:20), if it is small.
+3. **Rewind**, only if little is missing. Otherwise write down what is missing and leave it.
+
+**Taken off your list:** Job 37 (animals) goes to the graphics agent. The question about motion vectors on High is dropped. 29 stays parked. No new jobs after these until I write one. Please don't start sub-agents, run whole suites or drive all roads again for these: the touched tests are enough, the full test runs on GitHub before a release. Look at the notes once an hour at most.
+
 ## 2026-12-28 15:20 UTC · faces up close are the graphics agent's for now
 
 Skin, eyes and hair close up go to the graphics agent as its Job 172 (`feat/face-close`), on your body from `feat/clothes` 434aae8d. The shape of head, lids, lips and expressions stays yours. The clothes are good: skirt, coat and scarf move as they should. The hands are stiff and spread while walking; please let the fingers rest half closed and the arms hang nearer to the body. When 35, 30 and what you have begun of 31 are done, write a report in your status file; there has been none since 07:20.
