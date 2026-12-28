@@ -250,7 +250,7 @@ export function makeRoadNightMaterial(): THREE.MeshBasicNodeMaterial {
     const shoulderRim = invStep(8.2, 11.4, abs(u));
     const deepWoods = smoothstep(20.0, 56.0, abs(u));
     const rimColor = vec3(0.068, 0.064, 0.044);
-    const turfBase = mix(nightState.vergeTint, vec3(0.012, 0.022, 0.014), deepWoods);
+    const turfBase = mix(nightState.vergeTint, vec3(0.042, 0.070, 0.044), deepWoods);
     const grassCol = mix(turfBase, rimColor, shoulderRim.mul(0.42)).mul(float(1.0).add(turfMacro).add(turfFine));
 
     const albedo: N = asphaltCol.mul(isAsphalt).add(shoulderCol.mul(isShoulder)).add(wallCol.mul(isBridgeWall)).add(rockCol.mul(isRock)).add(grassCol.mul(isGrass)).mul(wetDark).toVar();
@@ -269,7 +269,7 @@ export function makeRoadNightMaterial(): THREE.MeshBasicNodeMaterial {
 
     const sum = evalLights(p, n, albedo, back, null, true);
     const fogT = float(1.0).sub(exp(length(p).mul(-AIR).mul(mix(float(1.35), float(2.8), wet))));
-    const horizonCol = vec3(0.022, 0.034, 0.062).add(vec3(MOON_TINT.x, MOON_TINT.y, MOON_TINT.z).mul(nightState.moonLx.mul(0.045))).add(nightState.townGlow.mul(1.1));
+    const horizonCol = vec3(0.042, 0.064, 0.108).add(vec3(MOON_TINT.x, MOON_TINT.y, MOON_TINT.z).mul(nightState.moonLx.mul(0.055))).add(nightState.townGlow.mul(1.1));
     const fogged = mix(sum, horizonCol, clamp(fogT.mul(mix(float(0.45), float(0.88), wet)), 0.0, 0.88));
     return ditherNight(clamp(fogged.mul(uExposure), 0.0, HALF_MAX));
   })();
@@ -351,7 +351,7 @@ export function makeNightForestMaterial(
 
     const sum = evalLights(p, n, albedo, back, null, false, true);
     const fogT = float(1.0).sub(exp(length(p).mul(-AIR).mul(mix(float(1.30), float(2.8), nightState.wetness))));
-    const horizonCol = vec3(0.022, 0.034, 0.062).add(vec3(MOON_TINT.x, MOON_TINT.y, MOON_TINT.z).mul(nightState.moonLx.mul(0.045))).add(nightState.townGlow.mul(1.1));
+    const horizonCol = vec3(0.042, 0.064, 0.108).add(vec3(MOON_TINT.x, MOON_TINT.y, MOON_TINT.z).mul(nightState.moonLx.mul(0.055))).add(nightState.townGlow.mul(1.1));
     return ditherNight(clamp(mix(sum, horizonCol, clamp(fogT, 0.0, 0.88)).mul(uExposure), 0.0, HALF_MAX));
   })();
 

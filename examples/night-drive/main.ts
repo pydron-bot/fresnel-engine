@@ -458,8 +458,8 @@ const syncButtons = () => {
   fillBtn.style.display = driveMode === 'lot' ? 'inline-block' : 'none';
   nightState.highBeam.value = highBeam ? 1 : 0;
   nightState.wetness.value = rainOn ? 0.92 : 0.0;
-  nightState.moonLx.value = fullMoon ? (rainOn ? 0.34 : 0.92) : (rainOn ? 0.06 : 0.14);
-  nightState.skyLx.value = fullMoon ? 0.095 : 0.026;
+  nightState.moonLx.value = fullMoon ? (rainOn ? 0.72 : 1.95) : (rainOn ? 0.08 : 0.22);
+  nightState.skyLx.value = fullMoon ? 0.22 : 0.045;
   rainMesh.visible = rainOn;
   starPoints.visible = !rainOn;
 };
@@ -676,22 +676,22 @@ function updateCorridorAtmosphere(s: number): void {
     }
   }
   nightState.townGlow.value.set(g * TOWN_TINT.x, g * TOWN_TINT.y, g * TOWN_TINT.z);
-  // Distinct Missouri regional geology & cool moonlit night-green turf (zero uniform flat orange verges!).
+  // Distinct Missouri regional geology & clearly readable full-moon night turf/rock/hills (even without headlights!).
   if (s < 115_000) {
     const t = Math.max(0, Math.min(1, (s - 85_000) / 30_000));
-    nightState.rockTint.value.set(0.24 + t * 0.055, 0.22 - t * 0.075, 0.19 - t * 0.095);
-    nightState.vergeTint.value.set(0.032 - t * 0.004, 0.054 - t * 0.006, 0.030 - t * 0.002);
-    nightState.wallTint.value.set(0.28, 0.27, 0.25);
+    nightState.rockTint.value.set(0.32 + t * 0.065, 0.29 - t * 0.085, 0.25 - t * 0.105);
+    nightState.vergeTint.value.set(0.082 - t * 0.008, 0.132 - t * 0.012, 0.076 - t * 0.006);
+    nightState.wallTint.value.set(0.36, 0.35, 0.32);
   } else if (s < 235_000) {
     const t = Math.max(0, Math.min(1, (s - 180_000) / 45_000));
-    nightState.rockTint.value.set(0.30 - t * 0.16, 0.135 - t * 0.005, 0.080 + t * 0.080);
-    nightState.vergeTint.value.set(0.026 + t * 0.004, 0.044 + t * 0.006, 0.028 + t * 0.004);
-    nightState.wallTint.value.set(0.25 - t * 0.03, 0.24 - t * 0.02, 0.24);
+    nightState.rockTint.value.set(0.39 - t * 0.18, 0.195 - t * 0.005, 0.125 + t * 0.095);
+    nightState.vergeTint.value.set(0.070 + t * 0.010, 0.118 + t * 0.016, 0.072 + t * 0.010);
+    nightState.wallTint.value.set(0.33 - t * 0.03, 0.32 - t * 0.02, 0.32);
   } else {
     const t = Math.max(0, Math.min(1, (s - 255_000) / 35_000));
-    nightState.rockTint.value.set(0.16 + t * 0.10, 0.16 + t * 0.09, 0.17 + t * 0.06);
-    nightState.vergeTint.value.set(0.028 + t * 0.012, 0.048 + t * 0.016, 0.034 + t * 0.008);
-    nightState.wallTint.value.set(0.22 + t * 0.07, 0.22 + t * 0.07, 0.24 + t * 0.05);
+    nightState.rockTint.value.set(0.24 + t * 0.12, 0.24 + t * 0.11, 0.26 + t * 0.07);
+    nightState.vergeTint.value.set(0.076 + t * 0.022, 0.126 + t * 0.032, 0.084 + t * 0.018);
+    nightState.wallTint.value.set(0.30 + t * 0.08, 0.30 + t * 0.08, 0.32 + t * 0.06);
   }
 }
 

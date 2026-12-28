@@ -318,7 +318,7 @@ function makeOzarkHillGeometry(): THREE.BufferGeometry {
   parts.push(paintPropGeo(h1, 0x0b121b, 0, -2, 0, 0, 0.12, 0));
   const h2 = new THREE.SphereGeometry(40, 12, 7, 0, Math.PI * 2, 0, Math.PI * 0.55);
   h2.scale(1.05, 0.28, 2.1);
-  parts.push(paintPropGeo(h2, 0x080e16, -8, -2, 42, 0, -0.22, 0));
+  parts.push(paintPropGeo(h2, 0x243448, -8, -2, 42, 0, -0.22, 0));
   // Subtle distant ridge-top farmhouse window pinpoints
   parts.push(paintPropGeo(new THREE.BoxGeometry(1.4, 1.0, 1.4), 0xffc86e, -32, 9.5, 8));
   parts.push(paintPropGeo(new THREE.BoxGeometry(1.1, 0.8, 1.1), 0xffb250, -28, 7.6, 40));
@@ -803,7 +803,7 @@ export class RoadsideInstancer {
     // One shared night botanical shader material across all 4 species (1 pipeline compile!).
     const treeMat = makeNightForestMaterial(
       'nd-ozark-tree', 'tree', this.texLib.foliageAtlas.albedo, this.texLib.bark.oak.albedo,
-      { tint: [0.58, 0.70, 0.44], alphaCut: 0.32, backScale: 0.048 },
+      { tint: [0.68, 0.80, 0.54], alphaCut: 0.32, backScale: 0.095 },
     );
     const oakSpec = buildHyperSpeciesGeometry('oak', 0);
     const hickSpec = buildHyperSpeciesGeometry('maple', 1);
@@ -829,13 +829,13 @@ export class RoadsideInstancer {
 
     const shrubMat = makeNightForestMaterial(
       'nd-ozark-shrub', 'undergrowth', this.texLib.undergrowthAtlas.albedo, null,
-      { tint: [0.46, 0.56, 0.34], alphaCut: 0.34, backScale: 0.044 },
+      { tint: [0.58, 0.68, 0.44], alphaCut: 0.34, backScale: 0.088 },
     );
     addPool('ozark-shrubs', buildShrubGeometry(), shrubMat, shrubs, phone ? 24 : 68, phone ? 150 : 220);
 
     const grassMat = makeNightForestMaterial(
       'nd-verge-grass', 'grass', null, null,
-      { tint: [0.34, 0.44, 0.22], backScale: 0.044 },
+      { tint: [0.44, 0.56, 0.30], backScale: 0.088 },
     );
     addPool('verge-grass', makeMeadowPatchGeometry(), grassMat, grassClumps, phone ? 44 : 112, phone ? 135 : 195);
 
