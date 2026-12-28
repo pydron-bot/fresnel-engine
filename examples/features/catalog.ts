@@ -611,6 +611,29 @@ pipeline.render(dt, undefined, { fogMul: 1.2, splitWipe: false });`,
     keywords: ['ssr', 'reflections', 'god rays', 'light shafts', 'volumetric', 'depth of field', 'bokeh', 'dof', 'lens', 'vignette', 'chromatic aberration', 'grain', 'bloom', 'hi-z', 'lens flare', 'glare', 'sun', 'headlights'],
   },
   {
+    slug: 'measured-body',
+    title: 'A measured body (trial)',
+    summary: 'The same fall on three bodies: today\'s, and one from Meta\'s Momentum Human Rig without and with its corrections. And ten builds pushed alike.',
+    area: 'Physics & Characters',
+    layer: 'kit:characters',
+    icon: '🧍',
+    tint: 'linear-gradient(135deg,#3a4c5e,#6b4a36)',
+    about: [
+      'A trial, not a part of the engine yet. One file gives a skeleton of 127 joints, a closed skin of 2,461 points and 45 numbers for build, head and hands. The page hangs it on the 21 parts of <a href="../active-ragdoll/index.html">DMS</a>.',
+      'Weights, inertia and thickness of each part come from the shape itself: the inside is filled with small cubes and each goes with the bones its skin goes with. So a heavy and a slim person fall differently.',
+      'Where a joint bends, the plain blend of bones loses flesh. The 32 corrections that matter most in the poses DMS reaches put it back.',
+    ],
+    cost: [
+      ['One person', '1 draw, 4,918 triangles, 127 bones, 32 morph targets'],
+      ['Backends', 'WebGPU and WebGL 2'],
+    ],
+    snippet: `const model = new BodyModel(await (await fetch('human.body')).arrayBuffer());
+const person = new MeasuredPerson(model, { height: 1.9, weight: -1 });
+const rig = new ArticulatedHumanoid(undefined, undefined, measuresFor(person, measure(person)));`,
+    docs: [{ label: 'The plan', href: GH + 'docs/roadmap/production-plan.md' }],
+    keywords: ['body', 'dms', 'ragdoll', 'mhr', 'momentum', 'human', 'build', 'skinning', 'corrective', 'blend shapes'],
+  },
+  {
     slug: 'active-ragdoll',
     title: 'Active ragdolls & DMS',
     summary: 'Verlet active ragdolls with tier-capped crowd pools plus a 15-body XPBD Dynamic Motion Synthesis stack: SIMBICON balance, stumbling, wound-reach, ledge grabs, taser/fire and physical get-up.',
