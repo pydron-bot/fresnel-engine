@@ -338,6 +338,42 @@ Asked for by the owner on December 28, 2026, to come after the night drive. [DMS
 
 **Done when** ten people of different build are pushed down the same steps, each falls in a way that fits their body, no joint pinches in the close-up, and the realism score is no worse than before. **Stop** after the trial if the corrections can't be told apart at three meters, or the file can't be made small enough, and keep only the measured masses and limits.
 
+### Materials, and light that goes under the surface
+
+Asked for by the owner on December 28, 2026, to follow the night drive.
+
+**What is there.** Studio's materials know a color, how rough and how metallic a thing is, six patterns and a graph for those who build their own. Render Lab goes much further, with car paint, thin films, four ways to shade cloth, and a scanned head with four kinds of subsurface scattering. But that code belongs to its page: no game and no Studio project can use it. Leaves and water glow against the sun with formulas of their own.
+
+**A shelf of materials.** Name one and it looks right by day, at night, wet and worn:
+
+| Family | Members of the first release |
+|---|---|
+| Metal | Steel, brushed aluminum, chrome, copper with patina, painted and chipped, rust |
+| Stone and ground | Concrete, granite, marble, brick, asphalt, ceramic tile |
+| Wood | Raw, oiled, painted, old planks |
+| Fabric and leather | Cotton, denim, wool, velvet, silk, leather, canvas |
+| Plastic and rubber | Glossy, matte, soft touch, tire |
+| Glass and film | Clear, frosted, tinted, soap film, headlamp lens |
+| Paint | Plain, metallic, pearl, matte |
+| Living and soft | Skin, wax, jade, milk, fruit, leaves, ice, snow |
+
+Each is a short recipe: patterns worked out from numbers, at true size in meters, with fine grain close by and nothing that shimmers far off. Scratches, dust, dirt in the corners, wear on the edges, wetness and frost are layers that go on any of them. No downloaded picture is needed; own pictures can be used.
+
+**Light under the surface.** One setting says how far light travels in the thing, in millimeters for each color, so that skin glows red at the ears and wax at its rim.
+
+| Quality | How |
+|---|---|
+| Phone | Light that wraps softly, from a small table; a thin part lets the lamp behind it through. No extra pass |
+| High | The same table by curvature, and thickness worked out ahead of time for each model |
+| Ultra | A blur within the surface on the screen (Burley), only where such things are seen |
+
+1. **Page.** All materials on spheres and on one real object each, in sun, shade, lamplight and rain, with a slider for each layer, and a corner for light under the surface: head, candle that burns, hand before a lamp, jade, a glass of milk, leaves.
+2. **Engine.** The recipes move out of Render Lab into `fresnel-engine/experimental`, one shader per family so that a scene with 40 materials doesn't compile 40 times, and batching still works.
+3. **Studio.** A shelf with pictures, drag onto a thing or a part of it, layers with sliders, own ones saved with the project.
+4. **Use.** The lively faces first, then the night drive's cars and hands, Curbside's cars and clothes, and the building designer's walls.
+
+**Done when** 30 materials stand side by side with good photographs and hold up, a room with 40 of them compiles at most eight shaders for them, and Curbside with skin and car paint from the shelf stays at 165 draws and 310,000 triangles with nothing compiled in play. **Costs to hold:** under 0.5 ms on the phone tier and 1.5 ms on High for the whole picture. If the blur on Ultra costs more than 1.5 ms on the P1000, the table stays for Ultra too.
+
 ### Livelier people
 
 Chosen by the owner on December 26, 2026. People are on the screen all the time in Curbside, and they are its plainest part. The engine has modelled faces, fingers, a state machine, IK, feet that stay put and eyes on somebody by turning the head. It has no eyelids that close, no mouth that moves, and clothes are stiff surfaces on the bones.
