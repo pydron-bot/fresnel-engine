@@ -190,10 +190,15 @@ async function courtyardSmoke(page, _vp, errors) {
 async function nightDriveSmoke(page, _vp, errors) {
   const frames = (more) => page.waitForFunction((n) => (globalThis.__nightDriveFrames ?? 0) >= n, more, { timeout: 180_000, polling: 500 });
   await frames(3).catch(() => errors.push('night drive: no pictures'));
+  // On a phone the menu starts folded, opens at its button and folds away again.
+  const menu = await page.evaluate(() => { const m = document.getElementById('menu'), b = document.getElementById('menuBtn'), seen = [m.hidden]; for (let i = 0; i < 2; i++) { b.click(); seen.push(m.hidden); } return seen.join(); });
+  if (menu !== 'true,false,true') errors.push(`night drive: the menu is folded ${menu}`);
   const from = await page.evaluate(() => { globalThis.__nightDriveJump(300_000); return globalThis.__nightDriveFrames; });
   await frames(from + 3).catch(() => errors.push('night drive: stands still after a jump down the road'));
   if (!(await page.evaluate(() => globalThis.__nightDriveEnterLot('84-wb', true)))) errors.push('night drive: no way into the travel stop at exit 84');
-  await frames(from + 6).catch(() => errors.push('night drive: stands still at the pump'));
+  // (Counted from here: pictures went by while the stop was being made ready.)
+  const there = await page.evaluate(() => globalThis.__nightDriveFrames);
+  await frames(there + 3).catch(() => errors.push('night drive: stands still at the pump'));
   const mode = await page.evaluate(() => globalThis.__nightDriveMode);
   if (mode !== 'lot') errors.push(`night drive: ${mode} instead of the lot`);
 }

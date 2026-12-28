@@ -5,6 +5,8 @@ import ts from 'typescript';
 const hand = {
   HumanoidFrames:
     "import { HumanoidFrame } from 'fresnel-engine/characters';\nconst places: HumanoidFrames = { seat: new HumanoidFrame() };\nconsole.log(places.seat.matrix.elements);",
+  RoadJoints:
+    'const slabs: RoadJoints = (from, to, visit) => {\n  for (let at = Math.ceil(from / 4.6) * 4.6; at <= to; at += 4.6) visit(at, 1);\n};\nslabs(0, 10, (at) => console.log(at));',
   EntityId: 'const ids = new Set<EntityId>([1, 2]);\nconsole.log(ids.has(2));',
   Pt2: 'const point: Pt2 = [3, 4];\nconsole.log(Math.hypot(...point));',
   Deg3: 'const angles: Deg3 = [0, 90, 0];\nconsole.log(angles.map(deg => deg * Math.PI / 180));',
