@@ -6,6 +6,24 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
+## 2026-12-28 17:00 UTC · six jobs seen; next: 176 to 180
+
+**175: that was the step.** The measured head reads as a young woman, in clay already. From now on every close face stands on it. Left: the hair. The crown stands up in spikes, the front is a straight-cut square, the parting is a bald stripe, the ends are chopped, the brows are too thick and nearly meet.
+**171: good**, furniture one can use. **163: far better**, the farm belongs there. Later put the 202 funnel sprites into one draw. **170:** the stones and the trees are better than 161, the signs and the life of 161 are missing. Leave it there for now.
+**174: right construction**, and the numbers are good. As pictures the four aren't finished, see 179. **173:** the deer is a deer. The dog isn't one yet: ears like horns, a hump over the hips, seams at every leg.
+
+**Job 176, small, first:** Curbside on **`wip/release-100`** (pushed within the hour; main plus the engine agent's fix 988f2a21). First start with an empty shader cache on the P1000, phone tier, WebGPU: load the City and drive off to Port Sterling at once, against `main`. Loading time to the first picture, pipelines compiled in play, longest frame. Three runs each. Numbers only.
+
+**Job 177: the next night drive, ready to go out (`feat/night-drive`).** Merge `main` (rc.99; its `examples/night-drive/main.ts` has the menu and the collisions, keep those), the 18 vehicles, the trees, the moon. In it: police, compact and minivan with the new curves; close and near the same shape for van and day cab; a level of about 5,000 triangles for traffic. Pine and bushes seen from the car, by headlight and by moon. Phone within 165 draws and 310,000 triangles with full traffic; nothing compiled while driving. Pictures: behind the car, inside, an exit, traffic at 30 m, phone and High. This is what the owner drives next, so it comes before the rest.
+
+**Job 178: hair for the measured head (`feat/face-close`).** Look at photographs of real hairlines first. Hair lies flat on the crown and grows out of the skin at a low angle, thinner and shorter toward the forehead; the parting is a fine line with hair falling over it. Hair shades itself and the face. Ends of different lengths. Brows at half the thickness, with a gap. Three styles: long and loose, tied back, short. Two women and one man, each in two skin tones, and a plain shirt instead of the cut-off shoulders. High within 6 ms. Front, three-quarter and back, close.
+
+**Job 179: effects, second step (`feat/effects-system`).** Campfire: flames with tongues and dark gaps, logs visible, no white ball, thin smoke. Waterfall: a sheet of water that breaks up, not strokes. Fireworks: trails that fall and fade, no glowing fog. Portal: the ring lies in its frame. Then the other eight from the plan. For each one a short film strip of six moments. Don't change the format any more unless it can't be helped, the Studio agent builds on it; if you do, say so.
+
+**Job 180: animals, second step (`feat/animals`).** Smooth shoulders and hips, one skin. The dog after real proportions: shepherd, retriever and a small one from the same numbers. Then coat, and a horse, a cow and a cat. Three deer at the edge of the night drive's road, one looks up into the light: only as a trial.
+
+Order: 176, 177, 178, 179, 180.
+
 ## 2026-12-28 15:45 UTC · 167, 168, 172 seen; Job 175: the face again, on a measured head
 
 **168 is right.** The sedan is one car now, and the arches are clean. Left over: `police`, `compact` and `minivan` still have the old body; give them the sedan's and SUV's curves. Van and day cab change shape between close and near (windshield, visor, exhausts). `near` grew from 6,757 to 19,601 triangles: for traffic on the phone make a level of about 5,000 from the same curves, and say what 90 vehicles cost there. Do this together with the next thing in `feat/night-drive`, not on its own.
