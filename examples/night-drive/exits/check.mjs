@@ -33,6 +33,8 @@ for (const exit of service.exitsInRange(0, service.length)) {
   assert.ok(tris <= 70000 && calls <= 40, exit.id + ' ' + tris + ' ' + calls);
   assert.ok(p.origin.every(Number.isFinite) && canDrive(p, at(0, 0)), exit.id);
   assert.ok(p.transferables.every((b) => b.byteLength));
+  for (const m of p.meshes)
+    assert.ok(m.positions.every(Number.isFinite) && m.colors.every(Number.isFinite), exit.id);
   for (const [x, z] of p.lot.pumps) {
     const pos = at(x + 2.25, z);
     assert.equal(refuel(p, pos, 0, 0, 40, 5), 3.5, exit.id);

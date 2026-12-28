@@ -90,6 +90,41 @@ function bike(s: Site, x: number, z: number, i: number) {
   s.solid(x, z, 0.93, 2.1);
 }
 
+// The roadside lantern has paired mint wings and an amber tail, readable
+// as a point of light before the lettering resolves.
+function lantern(s: Site) {
+  const oval = (z: number, y: number, w: number, h: number, tilt: number, color: number, x: number) => {
+    const point = (angle: number): Point => {
+      const a = Math.cos(angle) * w,
+        b = Math.sin(angle) * h;
+      return [
+        85 + x,
+        y + a * Math.sin(tilt) + b * Math.cos(tilt),
+        -6 + z + a * Math.cos(tilt) - b * Math.sin(tilt),
+      ];
+    };
+    for (let i = 0; i < 20; i += 2)
+      s.quad(
+        'glass_lit',
+        color,
+        [
+          [85 + x, y, -6 + z],
+          point((i * Math.PI) / 10),
+          point(((i + 1) * Math.PI) / 10),
+          point(((i + 2) * Math.PI) / 10),
+        ],
+        62,
+      );
+  };
+  s.box('metal', navy, 85, 48, -6, 1, 13, 1);
+  for (const side of [-1, 1]) {
+    oval(side * 6, 53, 5.7, 2.25, side * 0.42, mint, 0.3);
+    oval(side * 5.6, 49.6, 4.3, 1.22, side * -0.27, 0xfff9d8, 0.35);
+  }
+  oval(0, 47.5, 2, 3, 0, honey, 0.65);
+  oval(0, 54.4, 3.2, 2.86, 0, mint, 0.75);
+  for (const t of [-1, 1]) oval(t * 1.2, 54.7, 0.61, 1.15, 0, navy, 0.8);
+}
 function market(s: Site) {
   const z = -168;
   s.solid(0, z - 9, 96, 18);
@@ -144,20 +179,24 @@ function market(s: Site) {
         for (let l = 0; l < 9; l++) {
           const px = x - 1.52 + l * 0.38,
             y = 0.38 + 0.4 * k,
-            h = 0.24 + 0.045 * ((l + k) % 3);
+            h = 0.2 + 0.048 * ((l + k) % 3);
           s.quad(
             'metal',
-            [0xcf3a2a, 0xffb83c, 0x55867b, 0xffe9be, 0x9a4728][(Math.abs(i) + k + Math.floor(l / 3) + j) % 5],
+            [0x9c2617, 0xbd7621, 0x336141, 0xad9e8b, 0x733115][(Math.abs(i) + k + Math.floor(l / 3) + j) % 5],
             [
-              [px - 0.17, y, a + 0.38],
-              [px + 0.17, y, a + 0.38],
-              [px + 0.17, y + h, a + 0.38],
-              [px - 0.17, y + h, a + 0.38],
+              [px - 0.155, y, a + 0.38],
+              [px + 0.155, y, a + 0.38],
+              [px + 0.155, y + h, a + 0.38],
+              [px - 0.155, y + h, a + 0.38],
             ],
           );
         }
       }
     }
+  }
+  for (let i = -4; i <= 4; i++) {
+    s.box('metal', navy, i * 8, 3.44, z - 2.4, 3.66, 0.95, 0.12, 2);
+    s.box('glass_lit', i % 2 ? mint : honey, i * 8, 3.12, z - 2.31, 3.65, 0.09, 0.055, 8);
   }
   for (let i = 0; i < 11; i++) guest(s, -34 + i * 6.4, z - 1.2 - (i % 3) * 0.61, i);
   for (const t of [-1, 1])
@@ -168,7 +207,16 @@ export function arrival(plan: Plan) {
   const s = new Site(plan, [-2, -94, 120, 102]);
   pavement(s, s.phone ? 2.5 : 1.5);
   for (const t of [-1, 1]) {
-    for (let i = 0; i < 5; i++) pumps(s, 48 * t, -17 - i * 19, 10, true);
+    for (let i = 0; i < 5; i++) {
+      const z = -17 - i * 19;
+      pumps(s, 48 * t, z, 10, true);
+      for (let k = 0; k < 10; k++) {
+        const x = t * (14.25 + k * 7.5);
+        s.box('metal', navy, x, 1.71, z + 0.91, 0.81, 0.56, 0.045, 1.2);
+        s.box('glass_lit', 0xa3d6db, x, 1.76, z + 0.957, 0.52, 0.239, 0.046, 5.5);
+        for (const d of [-1, 1]) s.box('metal', honey, x, 0.65, z + d * 1.98, 0.176, 1.29, 0.18);
+      }
+    }
     for (let i = 0; i < 4; i++) pole(s, t * 94, -26 - i * 37);
     for (let i = 0; i < 3; i++) sleeper(s, t * (100 + i * 5), -30, i);
     stripes(s, t === 1 ? 15 : -76.2, -137, 18);
@@ -187,6 +235,17 @@ export function arrival(plan: Plan) {
   s.solid(85, -6, 3, 3);
   s.box('canopy', honey, 85, 39, -6, 1.4, 9, 34, 19);
   for (const t of [-1, 1]) s.board('bug', 85 + t * 0.74, 39, -6, 33, (t * Math.PI) / 2);
+  lantern(s);
+  for (let i = -9; i <= 9; i++) s.box('concrete', 0xe8d8bb, i * 0.86, 0.023, -152, 0.43, 0.026, 5.6);
+  for (const t of [-1, 1])
+    for (let i = 0; i < 3; i++) {
+      const x = t * (8 + i * 15);
+      s.solid(x + 0.75 * t, -148 - i * 2, 2.1, 0.7);
+    }
+  for (let i = 0; i < 11; i++) {
+    const z = -6 - i * 9;
+    for (const t of [-1, 1]) s.box('concrete', honey, t * 6, 0.016, z, 0.166, 0.02, 5);
+  }
   market(s);
   return s.finish();
 }

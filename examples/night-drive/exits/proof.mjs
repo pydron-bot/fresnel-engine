@@ -80,7 +80,7 @@ try {
       view = null;
       current = null;
     }
-    window.show = async (id, x, z, tx, tz) => {
+    window.show = async (id, x, z, tx, tz, ty = 1.55) => {
       if (id !== current?.exitId) {
         clear();
         current = await builder.build(id, 'phone');
@@ -95,7 +95,7 @@ try {
       car.root.position.set(x, 0, z);
       car.root.updateMatrixWorld();
       camera.position.copy(car.eyeLocal).applyMatrix4(car.root.matrixWorld);
-      camera.lookAt(tx, 1.55, tz);
+      camera.lookAt(tx, ty, tz);
       renderer.render(scene, camera);
       const { drawCalls: calls, triangles } = renderer.info.render;
       check(
@@ -176,8 +176,9 @@ try {
     ['pumps', '84-wb', -2, -39, -68, -75],
     ['plaza', '84-wb', 0, -111, 0, -167],
     ['windows', '84-wb', -20, -155, -19, -168],
-    ['families', '84-wb', -10, -139, -14, -167],
-    ['bikes', '84-wb', 0, -124, 17, -139],
+    ['families', '84-wb', -3, -141, -8, -149],
+    ['bikes', '84-wb', 11, -127, 13, -137],
+    ['lantern', '84-wb', 235, 15, 85, -6, 32],
     ['mile', '84-wb', 1694, 45, 85, -6],
   ]) {
     const count = await page.evaluate((p) => window.show(...p), pose);
