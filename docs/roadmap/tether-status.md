@@ -2,6 +2,25 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-28 — Job 191 complete: Release integration branch (`feat/night-2` @ `34123b4a`)
+
+- **Branch:** `feat/night-2` @ `34123b4a` (from `origin/main` `7143ffe8`, pushed).
+- **Combined:** `feat/night-drive` (`7d3c9632`), `feat/animals` (`c0aa3929`), `feat/effects-system` (`1a8c063a`, 12 presets), and `feat/exit-town` (`e11de6f4`, Job 190). Only 1 import conflict (`examples/night-drive/main.ts`), resolved keeping both `ForestEdgeDeerHost` and `ExitTownHost` and passing `allClearPads` to deer placement.
+- **Note for Studio (`feat/together-3` @ `84567fc6`):** we took `feat/effects-system` @ **`1a8c063a`**. Verified `src/experimental/effects/format.ts` matches `origin/feat/together-3` byte-for-byte (SHA-256 `508ff80046b1272e30dfbc4aaebabcfda440cb1808ae269bace7d607da7efae9`).
+- **Vehicles preserved:** zero conflicts in `src/experimental/vehicles/`; all 10 `hasCloseBody` close bodies and Studio's vehicle designer (`examples/studio/vehicles/asset.ts`) intact alongside Job 182's hero-sedan draw batching.
+- **Added on `feat/night-2`:**
+  - `src/experimental/index.ts` exports `animals` and `effects` namespaces (`npm run api` -> `1,024` experimental entries, zero new supported exports / zero broken promises).
+  - `examples/features/catalog.ts` cards for `animals` and `effects-system`; `vite.config.ts` entries `featAnimals` and `featEffectsSystem`; `examples/features/animals/main.ts` honors `?backend=webgl`.
+  - `scripts/smoke.mjs` entries for `feature-animals` and `feature-effects-system`.
+  - `ASSETS_CREDITS.md` entries for procedural animals, effects, and Exit 195 town.
+  - `npm run docs:sync` updated `docs/reference/import-paths.md`.
+- **Fixed 5 example type errors caught by `tsc -p tsconfig.examples.json`:** `FxLightSink.pulse` and `simCpuMs` return type in `examples/features/effects-system/main.ts`; rotated `FlattenPad` bounds check (previously checked `p.radius`, which was `undefined`!) and `chosenS: number` in `examples/night-drive/world/deerHost.ts`; `TextureNode` cast in `examples/night-drive/world/exitTownHost.ts`.
+- **Verified:**
+  - `npm run api`, `npm run docs:sync`, `npm run typecheck` (`tsc --noEmit && tsc -p tsconfig.examples.json && tsc -p tools/editor`), `npm run build`, `vite build` (full site, 4 GiB heap), `npm run build:learn`, `npm run test:package` (**4,051** names, NodeNext + Bundler + packaged publish), `node scripts/learning/check.mjs` (**1,640** typed examples, **2,858** supported entries): **all passed**.
+  - `scripts/smoke.mjs`: **6/6 clean** — `feature-animals` (`webgpu` 27.5s, `webgl` 29.5s), `feature-effects-system` (`webgpu` 26.8s, `webgl` 14.2s), `night-drive` phone (`webgpu` 84.3s, `webgl` 81.3s).
+  - **Vitest:** **603 / 606 files passed** (6,543 / 6,546 tests, 2 skipped; 10 timeout files from concurrent smoke load + `docsEntryPoints` all passed on rerun/serial). Honest Node `v20.20.2` leftovers (pre-existing on this machine): `npm run build:docs` & `tests/tethered/landing.test.ts` (lack of native Node 20 `.ts` import) and `tests/curbsideTravel.test.ts` + `tests/sessionReport.test.ts` (`ReferenceError: navigator is not defined`).
+- **Queue (`2026-12-28 21:30 + 21:45 UTC`):** `189` (done) → `190` (done) → `191` (done) → **`192` (`feat/quick-start`, starting)** → `193`.
+
 ## 2026-12-28 — Job 190 complete: Exit 195 night town polish (`feat/exit-town` @ `e11de6f4`)
 
 - **Branch:** `feat/exit-town` @ `e11de6f4` (base `4c42fc7a`, pushed). **5 code files, +359 / −88 lines** + proof sheets (`docs/benchmarks/j190_proof/{j190_high,j190_phone}.webp`).
