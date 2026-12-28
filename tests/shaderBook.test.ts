@@ -106,6 +106,7 @@ describe('RoadShaders', () => {
   it('goes to the towns by how many roads away they are', () => {
     expect(nearestFirst('city')).toEqual(['city', 'sterling', 'lowkey', 'palmera', 'northridge', 'northpass']);
     expect(nearestFirst('testlake')).toEqual(['testlake']);
+    expect(nearestFirst('made-in-studio')).toEqual(['made-in-studio']);
   });
 
   async function started(use: boolean) {

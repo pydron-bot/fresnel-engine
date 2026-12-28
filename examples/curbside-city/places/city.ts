@@ -7,6 +7,7 @@ import type { CurbsidePlace } from './types';
 export const city: CurbsidePlace = {
   id: 'city',
   names: { short: 'City', full: 'The City' },
+  firstRoadTo: 'sterling',
   meta: {
     name: 'THE CITY',
     tagline: '5 districts · 1,405 buildings · KEEP IT LOUD (12) + Night Shift (13)',

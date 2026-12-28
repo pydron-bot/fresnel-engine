@@ -16,6 +16,7 @@
 import type * as THREE from 'three/webgpu';
 import { ShaderAhead, type ShaderBook } from '../../src/webgpu/core/shaderBook';
 import type { WorldId } from './crossing';
+import { placeFor } from './places';
 import { linksOf } from './travel/links';
 
 /** The tiers a book has been written for. */
@@ -37,9 +38,10 @@ export function nearestFirst(map: string): string[] {
   return out;
 }
 
-/** Where the first road leads for somebody who has just begun: the City's missions go to Port Sterling. Elsewhere the first of its roads. */
+/** Where the first road leads for somebody who has just begun: where the place says its first jobs go, else the first of its roads. */
 export function firstRoad(map: string): string | undefined {
-  return map === 'city' ? 'sterling' : linksOf(map as WorldId)[0]?.to;
+  const place = placeFor(map); // a town nobody knows goes by the City's ways, but has none of its roads
+  return (place.id === map ? place.firstRoadTo : undefined) ?? linksOf(map as WorldId)[0]?.to;
 }
 
 export interface RoadShadersDeps {
