@@ -25,7 +25,7 @@ export type VehicleKind =
   | 'motorcycle';
 
 export type VehicleLook = 'realistic' | 'curbside';
-export type VehicleLod = 'close' | 'near' | 'far';
+export type VehicleLod = 'close' | 'near' | 'traffic' | 'far';
 
 /** Separate physical material roles emitted by the `'close'` bicubic B-spline vehicle builder (Job 165). */
 export type CloseMaterialRole =

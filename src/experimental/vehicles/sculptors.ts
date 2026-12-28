@@ -492,11 +492,10 @@ export function buildVehicle(
 ): GeneratedVehicle {
   const look: VehicleLook = options.look ?? 'realistic';
   const lod: VehicleLod = options.lod ?? 'near';
-  const near = lod === 'near';
   const preset = getPreset(kind);
   const m = clampVehicleMeasures(kind, partialMeasures, look);
-  // The five passenger bodies share their shape across near and close levels.
-  if (hasCloseBody(kind) && (lod === 'close' || (lod === 'near' && kind !== 'delivery_van' && kind !== 'day_cab'))) {
+  // These ten bodies are one and the same vehicle at every level but the farthest.
+  if (lod !== 'far' && hasCloseBody(kind)) {
     const closeBuilt = buildCloseVehicle(kind, m, look, lod, options.trimHex);
     return {
       kind,
@@ -507,6 +506,7 @@ export function buildVehicle(
       ...closeBuilt,
     };
   }
+  const near = lod === 'near' || lod === 'traffic';
   const rng = seededRng(m.seed ^ 0x51a7b);
 
   const paintHex = look === 'curbside' ? stylizeCurbsideHex(m.paintHex) : m.paintHex;

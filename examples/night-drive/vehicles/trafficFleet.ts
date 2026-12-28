@@ -25,25 +25,31 @@ export interface TrafficBlueprint {
   readonly tailY: number;
 }
 
+import { buildVehicle, VEHICLE_PRESET_MAP, type VehicleLampSpec } from '../../../src/experimental/vehicles';
+
+const pLen = (id: VehicleModelId, fallback: number): number => VEHICLE_PRESET_MAP.get(id)?.measures.length ?? fallback;
+const pWid = (id: VehicleModelId, fallback: number): number => VEHICLE_PRESET_MAP.get(id)?.measures.width ?? fallback;
+const pHgt = (id: VehicleModelId, fallback: number): number => VEHICLE_PRESET_MAP.get(id)?.measures.height ?? fallback;
+
 export const VEHICLE_FLEET_SPECS: readonly TrafficBlueprint[] = [
-  { id: 'sedan', label: 'Sedan (Drivable)', length: 4.82, width: 1.82, height: 1.44, paintHex: 0x334e70, headY: 0.70, tailY: 0.80 },
-  { id: 'pickup', label: 'Pickup (Drivable)', length: 5.75, width: 2.02, height: 1.92, paintHex: 0x455866, headY: 1.00, tailY: 1.08 },
-  { id: 'semi', label: 'Semi + 53ft (Drivable)', length: 19.2, width: 2.55, height: 4.02, isTrailerRig: true, paintHex: 0x7b292e, headY: 1.02, tailY: 1.24 },
-  { id: 'motorcycle', label: 'Motorcycle (Drivable)', length: 2.15, width: 0.78, height: 1.52, paintHex: 0xb91c1c, headY: 0.94, tailY: 0.90 },
-  { id: 'compact', label: 'Compact Hatch', length: 4.18, width: 1.74, height: 1.46, paintHex: 0x62738a, headY: 0.68, tailY: 0.82 },
-  { id: 'coupe', label: 'Sport Coupe', length: 4.56, width: 1.86, height: 1.31, paintHex: 0x9a3412, headY: 0.62, tailY: 0.74 },
-  { id: 'crossover', label: 'Crossover', length: 4.65, width: 1.86, height: 1.66, paintHex: 0x475569, headY: 0.82, tailY: 0.94 },
-  { id: 'suv', label: 'Full-Size SUV', length: 5.18, width: 2.02, height: 1.88, paintHex: 0x263242, headY: 0.96, tailY: 1.04 },
-  { id: 'minivan', label: 'Minivan', length: 5.15, width: 1.98, height: 1.78, paintHex: 0x73849c, headY: 0.82, tailY: 0.98 },
-  { id: 'pickup_trailer', label: 'Pickup + Trailer', length: 11.4, width: 2.12, height: 2.25, isTrailerRig: true, paintHex: 0x3b4d5f, headY: 0.98, tailY: 1.04 },
-  { id: 'delivery_van', label: 'Delivery Van', length: 5.95, width: 2.10, height: 2.55, paintHex: 0xd9e1ea, headY: 0.88, tailY: 1.06 },
-  { id: 'box_truck', label: 'Box Truck', length: 7.90, width: 2.40, height: 3.35, paintHex: 0xe2e8f0, headY: 0.94, tailY: 1.12 },
-  { id: 'coach', label: 'Highway Coach', length: 13.7, width: 2.55, height: 3.65, paintHex: 0x394b63, headY: 0.98, tailY: 1.24 },
-  { id: 'rv', label: 'Class-C RV', length: 9.80, width: 2.48, height: 3.30, paintHex: 0xd6cfc2, headY: 0.92, tailY: 1.12 },
-  { id: 'day_cab', label: 'Day Cab Tractor', length: 6.45, width: 2.50, height: 3.05, paintHex: 0x4f6177, headY: 1.02, tailY: 0.94 },
-  { id: 'tanker', label: 'Fuel Tanker Rig', length: 18.8, width: 2.55, height: 3.65, isTrailerRig: true, paintHex: 0xbac4d0, headY: 1.02, tailY: 1.18 },
-  { id: 'flatbed', label: 'Flatbed Lumber Rig', length: 18.6, width: 2.55, height: 2.85, isTrailerRig: true, paintHex: 0x526070, headY: 1.02, tailY: 1.02 },
-  { id: 'police', label: 'State Trooper', length: 5.05, width: 1.94, height: 1.56, hasEmergencyBar: true, paintHex: 0x1e2530, headY: 0.72, tailY: 0.84 },
+  { id: 'sedan', label: 'Sedan (Drivable)', length: pLen('sedan', 4.86), width: pWid('sedan', 1.85), height: pHgt('sedan', 1.44), paintHex: 0x334e70, headY: 0.70, tailY: 0.80 },
+  { id: 'pickup', label: 'Pickup (Drivable)', length: pLen('pickup', 5.75), width: pWid('pickup', 2.02), height: pHgt('pickup', 1.92), paintHex: 0x455866, headY: 1.00, tailY: 1.08 },
+  { id: 'semi', label: 'Semi + 53ft (Drivable)', length: pLen('semi', 19.2), width: pWid('semi', 2.56), height: pHgt('semi', 4.02), isTrailerRig: true, paintHex: 0x7b292e, headY: 1.02, tailY: 1.24 },
+  { id: 'motorcycle', label: 'Motorcycle (Drivable)', length: pLen('motorcycle', 2.15), width: pWid('motorcycle', 0.78), height: pHgt('motorcycle', 1.52), paintHex: 0xb91c1c, headY: 0.94, tailY: 0.90 },
+  { id: 'compact', label: 'Compact Hatch', length: pLen('compact', 4.22), width: pWid('compact', 1.79), height: pHgt('compact', 1.45), paintHex: 0x62738a, headY: 0.68, tailY: 0.82 },
+  { id: 'coupe', label: 'Sport Coupe', length: pLen('coupe', 4.60), width: pWid('coupe', 1.91), height: pHgt('coupe', 1.30), paintHex: 0x9a3412, headY: 0.62, tailY: 0.74 },
+  { id: 'crossover', label: 'Crossover', length: pLen('crossover', 4.58), width: pWid('crossover', 1.86), height: pHgt('crossover', 1.64), paintHex: 0x475569, headY: 0.82, tailY: 0.94 },
+  { id: 'suv', label: 'Full-Size SUV', length: pLen('suv', 5.20), width: pWid('suv', 2.02), height: pHgt('suv', 1.89), paintHex: 0x263242, headY: 0.96, tailY: 1.04 },
+  { id: 'minivan', label: 'Minivan', length: pLen('minivan', 5.16), width: pWid('minivan', 1.99), height: pHgt('minivan', 1.77), paintHex: 0x73849c, headY: 0.82, tailY: 0.98 },
+  { id: 'pickup_trailer', label: 'Pickup + Trailer', length: pLen('pickup_trailer', 11.4), width: pWid('pickup_trailer', 2.12), height: pHgt('pickup_trailer', 2.38), isTrailerRig: true, paintHex: 0x3b4d5f, headY: 0.98, tailY: 1.04 },
+  { id: 'delivery_van', label: 'Delivery Van', length: pLen('delivery_van', 5.95), width: pWid('delivery_van', 2.10), height: pHgt('delivery_van', 2.58), paintHex: 0xd9e1ea, headY: 0.88, tailY: 1.06 },
+  { id: 'box_truck', label: 'Box Truck', length: pLen('box_truck', 7.90), width: pWid('box_truck', 2.40), height: pHgt('box_truck', 3.38), paintHex: 0xe2e8f0, headY: 0.94, tailY: 1.12 },
+  { id: 'coach', label: 'Highway Coach', length: pLen('coach', 13.7), width: pWid('coach', 2.56), height: pHgt('coach', 3.66), paintHex: 0x394b63, headY: 0.98, tailY: 1.24 },
+  { id: 'rv', label: 'Class-C RV', length: pLen('rv', 9.80), width: pWid('rv', 2.48), height: pHgt('rv', 3.30), paintHex: 0xd6cfc2, headY: 0.92, tailY: 1.12 },
+  { id: 'day_cab', label: 'Day Cab Tractor', length: pLen('day_cab', 6.45), width: pWid('day_cab', 2.50), height: pHgt('day_cab', 3.15), paintHex: 0x4f6177, headY: 1.02, tailY: 0.94 },
+  { id: 'tanker', label: 'Fuel Tanker Rig', length: pLen('tanker', 18.8), width: pWid('tanker', 2.56), height: pHgt('tanker', 3.66), isTrailerRig: true, paintHex: 0xbac4d0, headY: 1.02, tailY: 1.18 },
+  { id: 'flatbed', label: 'Flatbed Lumber Rig', length: pLen('flatbed', 18.6), width: pWid('flatbed', 2.56), height: pHgt('flatbed', 3.15), isTrailerRig: true, paintHex: 0x526070, headY: 1.02, tailY: 1.02 },
+  { id: 'police', label: 'State Trooper', length: pLen('police', 5.06), width: pWid('police', 1.93), height: pHgt('police', 1.55), hasEmergencyBar: true, paintHex: 0x1e2530, headY: 0.72, tailY: 0.84 },
 ];
 
 export const FLEET_BY_ID = new Map<VehicleModelId, TrafficBlueprint>(
@@ -86,22 +92,24 @@ const addWheels = (parts: THREE.BufferGeometry[], xOff: number, zList: number[],
   }
 };
 
-import { buildVehicle, type VehicleLampSpec } from '../../../src/experimental/vehicles';
-
-export type TrafficLampSpec = Pick<VehicleLampSpec, 'id' | 'headLamps' | 'tailLamps' | 'markers'>;
+export interface TrafficLampSpec extends Pick<VehicleLampSpec, 'id' | 'headLamps' | 'tailLamps' | 'markers' | 'emergency'> {
+  collisionBox: { center: [number, number, number]; halfExtents: [number, number, number] };
+}
 
 const LAMP_CACHE = new Map<VehicleModelId, TrafficLampSpec>();
 
 /** Build one crisp sculpted vertex-colored `BufferGeometry` from the engine's rule-based generator (`src/experimental/vehicles/`). */
-export function buildTrafficArchetype(spec: TrafficBlueprint, lod: 'near' | 'far' = 'near'): THREE.BufferGeometry {
+export function buildTrafficArchetype(spec: TrafficBlueprint, lod: 'near' | 'traffic' | 'far' = 'near'): THREE.BufferGeometry {
   const gen = buildVehicle(spec.id, { paintHex: spec.paintHex }, { look: 'realistic', lod });
   const mesh = gen.combined;
-  if (lod === 'near') {
+  if (lod === 'near' || !LAMP_CACHE.has(spec.id)) {
     LAMP_CACHE.set(spec.id, {
       id: gen.lamps.id,
       headLamps: gen.lamps.headLamps,
       tailLamps: gen.lamps.tailLamps,
       markers: gen.lamps.markers,
+      emergency: gen.lamps.emergency,
+      collisionBox: gen.metadata.collisionBox,
     });
   }
   const geo = new THREE.BufferGeometry();
@@ -121,6 +129,8 @@ export function getTrafficLampSpec(spec: TrafficBlueprint): TrafficLampSpec {
       headLamps: gen.lamps.headLamps,
       tailLamps: gen.lamps.tailLamps,
       markers: gen.lamps.markers,
+      emergency: gen.lamps.emergency,
+      collisionBox: gen.metadata.collisionBox,
     };
     LAMP_CACHE.set(spec.id, cached);
   }

@@ -632,7 +632,7 @@ export function addUnderside(M: MeshCollector, ctx: BodyContext, detail = 3): vo
 export interface BuildSedanBodyOpts {
   D?: number;
   gaps?: boolean;
-  detail?: 1 | 2 | 3;
+  detail?: 0 | 1 | 2 | 3;
 }
 
 /**
@@ -643,21 +643,43 @@ export interface BuildSedanBodyOpts {
 export function buildSedanBody(specInput?: PartialVehicleBodySpec, opts?: BuildSedanBodyOpts): VehicleBodyArrays {
   const ctx = createBodyContext(specInput);
   const detail = opts?.detail ?? 3;
-  const D = opts?.D ?? (detail === 3 ? 1.48 : 2.1);
+  const D = opts?.D ?? (detail === 3 ? 1.48 : detail === 0 ? 9.5 : 2.1);
   const gaps = opts?.gaps ?? detail >= 3;
 
   const M = new MeshCollector();
-  const LL = buildExterior(M, ctx, D, gaps, detail);
-  const GG = buildGreenhouse(M, ctx, D, detail);
-  const headlampOrigins = addHeadlamps(M, ctx, LL);
-  const taillampOrigins = addTaillamps(M, ctx, LL);
-  addOpenings(M, ctx, LL, detail >= 3);
-  const mirrors = addMirrors(M, ctx, detail);
-  addHandles(M, ctx, detail);
-  addTrims(M, ctx, GG, detail);
-  addUnderside(M, ctx, detail);
-  addWheel(M, ctx, 'wheel_L', detail);
-  addBrake(M, ctx, 'brake_L', detail, false);
+  const LL = buildExterior(M, ctx, D, gaps, Math.max(1, detail) as 1 | 2 | 3);
+  const GG = buildGreenhouse(M, ctx, D, Math.max(1, detail) as 1 | 2 | 3);
+  let headlampOrigins: [number, number, number][];
+  let taillampOrigins: [number, number, number][];
+  if (detail === 0) {
+    // Low-poly traffic LOD: keep outer lamp cavities & glowing lenses from the exact body curves, skip fine projector barrels!
+    const hlS = ctx.spec.lamps.headlampWidthScale;
+    const hlV = ctx.spec.lamps.headlampHeightOffset * 2.5;
+    const pMidH = ctx.L.pn(3.05, 5.95 + hlV).p;
+    const tlS = ctx.spec.lamps.taillampWidthScale;
+    const tlV = ctx.spec.lamps.taillampHeightOffset * 2.5;
+    const pMidT = ctx.L.pn(19 - 2.2 * tlS, 5.74 + tlV).p;
+    if (LL.reg.get('hlamp')?.length) panel(M, 'body', 'lowbeam', ctx.L, LL.prm, LL.reg.get('hlamp')!, LL.lb, { off: -0.002, strips: false, gap: 0.001, r: 0.0005 });
+    if (LL.reg.get('tlamp')?.length) panel(M, 'body', 'tail', ctx.L, LL.prm, LL.reg.get('tlamp')!, LL.lb, { off: -0.002, strips: false, gap: 0.001, r: 0.0005 });
+    if (LL.reg.get('grille')?.length) panel(M, 'body', 'black', ctx.L, LL.prm, LL.reg.get('grille')!, LL.lb, { off: -0.002, strips: false, gap: 0.001, r: 0.0005 });
+    if (LL.reg.get('intake')?.length) panel(M, 'body', 'trim', ctx.L, LL.prm, LL.reg.get('intake')!, LL.lb, { off: -0.002, strips: false, gap: 0.001, r: 0.0005 });
+    if (LL.reg.get('diff')?.length) panel(M, 'body', 'trim', ctx.L, LL.prm, LL.reg.get('diff')!, LL.lb, { off: -0.002, strips: false, gap: 0.001, r: 0.0005 });
+    headlampOrigins = [toCarXYZ(pMidH), toCarXYZ([pMidH[0], -pMidH[1], pMidH[2]])];
+    taillampOrigins = [toCarXYZ(pMidT), toCarXYZ([pMidT[0], -pMidT[1], pMidT[2]])];
+    void hlS;
+  } else {
+    headlampOrigins = addHeadlamps(M, ctx, LL);
+    taillampOrigins = addTaillamps(M, ctx, LL);
+    addOpenings(M, ctx, LL, detail >= 3);
+  }
+  const mirrors = addMirrors(M, ctx, Math.max(1, detail) as 1 | 2 | 3);
+  if (detail > 0) {
+    addHandles(M, ctx, detail);
+    addTrims(M, ctx, GG, detail);
+    addUnderside(M, ctx, detail);
+    addWheel(M, ctx, 'wheel_L', detail);
+    addBrake(M, ctx, 'brake_L', detail, false);
+  }
 
   const buckets = M.toPlainArrays();
   const bodyTris = buckets

@@ -15,6 +15,7 @@ import binUrl from './route/data/route.bin.gz?url';
 import rawExits from './route/data/exits.json';
 import { makeNightLitMaterial, makeRoadNightMaterial, MOON_TINT, nightState, TOWN_TINT } from './light/nightShader';
 import { TrafficLights } from './light/trafficLights';
+import { ExitLiveRig } from './light/exitLiveRig';
 import { adaptation, DARK_SKY, exposureFor, uExposure } from './light/units';
 import { WorldStream } from './world/worldStream';
 import { RoadsideInstancer } from './world/roadsideInstancer';
@@ -291,6 +292,10 @@ scene.add(highwaySigns.group);
 
 const trafficLights = new TrafficLights(service, phone);
 scene.add(trafficLights.group);
+
+// Job 160: High/Ultra localized Exit 84 & Exit 185 lighting (many-shadows + live-light), strictly off on Phone!
+const exitLiveRig = phone ? null : new ExitLiveRig(service);
+if (exitLiveRig) scene.add(exitLiveRig.group);
 // `traffic/` (Job 25): who else is on the road. `trafficLights` draws them.
 const traffic = new NightTraffic(service, {
   seed: Number(params.get('seed') ?? 44),
@@ -453,8 +458,8 @@ const syncButtons = () => {
   fillBtn.style.display = driveMode === 'lot' ? 'inline-block' : 'none';
   nightState.highBeam.value = highBeam ? 1 : 0;
   nightState.wetness.value = rainOn ? 0.92 : 0.0;
-  nightState.moonLx.value = fullMoon ? (rainOn ? 0.34 : 0.92) : (rainOn ? 0.06 : 0.14);
-  nightState.skyLx.value = fullMoon ? 0.095 : 0.026;
+  nightState.moonLx.value = fullMoon ? (rainOn ? 0.72 : 1.95) : (rainOn ? 0.08 : 0.22);
+  nightState.skyLx.value = fullMoon ? 0.22 : 0.045;
   rainMesh.visible = rainOn;
   starPoints.visible = !rainOn;
 };
@@ -617,6 +622,11 @@ const vLook = new THREE.Vector3();
   }
   camera.position.copy(vEye);
   camera.lookAt(vLook);
+  const camOvr = (window as unknown as { __nightDriveCamOverride?: { eye: [number, number, number]; look: [number, number, number] } | null }).__nightDriveCamOverride;
+  if (camOvr) {
+    camera.position.set(camOvr.eye[0], camOvr.eye[1], camOvr.eye[2]);
+    camera.lookAt(camOvr.look[0], camOvr.look[1], camOvr.look[2]);
+  }
   skyDome.position.copy(camera.position);
   trafficLights.update(0.016, service, initOrigin, player.s, car.root.quaternion, car.root.position, camera.position);
 }
@@ -642,22 +652,22 @@ worldStream.stream.stats.maxCommitMs = 0;
 
 // Job 135: real 12-town I-44 light-dome catalog + 4 Ozark geology palettes interpolated smoothly by station `s`.
 const TOWN_GLOWS: [number, number, number][] = [
-  [0, 14_000, 0.042],      // St. Louis metro
-  [27_000, 10_000, 0.032], // Kirkwood / I-270
-  [52_000, 6_000, 0.020],  // Eureka / Pacific
-  [73_000, 5_500, 0.018],  // Union
-  [83_000, 5_500, 0.020],  // St. Clair
-  [107_000, 5_000, 0.016], // Sullivan
-  [135_000, 4_500, 0.015], // Cuba
-  [156_000, 4_500, 0.014], // St. James
-  [172_000, 7_500, 0.028], // Rolla
-  [214_000, 7_000, 0.024], // Waynesville / Ft. Leonard Wood
-  [261_000, 6_500, 0.022], // Lebanon
-  [308_000, 5_000, 0.016], // Marshfield
-  [334_000, 9_500, 0.036], // Springfield / Exit 84 Glimmerjack's
+  [0, 14_000, 0.015],      // St. Louis metro (restrained cool/warm sky bounce, never flat orange turf!)
+  [27_000, 10_000, 0.012], // Kirkwood / I-270
+  [52_000, 6_000, 0.008],  // Eureka / Pacific
+  [73_000, 5_500, 0.007],  // Union
+  [83_000, 5_500, 0.008],  // St. Clair
+  [107_000, 5_000, 0.006], // Sullivan
+  [135_000, 4_500, 0.006], // Cuba
+  [156_000, 4_500, 0.005], // St. James
+  [172_000, 7_500, 0.010], // Rolla
+  [214_000, 7_000, 0.009], // Waynesville / Ft. Leonard Wood
+  [261_000, 6_500, 0.008], // Lebanon
+  [308_000, 5_000, 0.006], // Marshfield
+  [334_000, 9_500, 0.012], // Springfield / Exit 84 Glimmerjack's
 ];
 function updateCorridorAtmosphere(s: number): void {
-  let g = 0.0022;
+  let g = 0.0012;
   for (const [ts, rad, amp] of TOWN_GLOWS) {
     const d = Math.abs(s - ts);
     if (d < rad) {
@@ -666,22 +676,22 @@ function updateCorridorAtmosphere(s: number): void {
     }
   }
   nightState.townGlow.value.set(g * TOWN_TINT.x, g * TOWN_TINT.y, g * TOWN_TINT.z);
-  // Smooth geology shift across Missouri: pale buff dolomite -> warm red-ochre sandstone -> dark cherty shale -> Springfield plateau.
+  // Distinct Missouri regional geology & clearly readable full-moon night turf/rock/hills (even without headlights!).
   if (s < 115_000) {
     const t = Math.max(0, Math.min(1, (s - 85_000) / 30_000));
-    nightState.rockTint.value.set(0.24 + t * 0.055, 0.215 - t * 0.070, 0.175 - t * 0.088);
-    nightState.vergeTint.value.set(0.068 - t * 0.008, 0.086 - t * 0.016, 0.042 - t * 0.008);
-    nightState.wallTint.value.set(0.28, 0.27, 0.25);
+    nightState.rockTint.value.set(0.32 + t * 0.065, 0.29 - t * 0.085, 0.25 - t * 0.105);
+    nightState.vergeTint.value.set(0.082 - t * 0.008, 0.132 - t * 0.012, 0.076 - t * 0.006);
+    nightState.wallTint.value.set(0.36, 0.35, 0.32);
   } else if (s < 235_000) {
     const t = Math.max(0, Math.min(1, (s - 180_000) / 45_000));
-    nightState.rockTint.value.set(0.295 - t * 0.155, 0.145 - t * 0.005, 0.087 + t * 0.073);
-    nightState.vergeTint.value.set(0.060 - t * 0.016, 0.070 - t * 0.006, 0.034 + t * 0.008);
-    nightState.wallTint.value.set(0.25 - t * 0.03, 0.24 - t * 0.02, 0.24);
+    nightState.rockTint.value.set(0.39 - t * 0.18, 0.195 - t * 0.005, 0.125 + t * 0.095);
+    nightState.vergeTint.value.set(0.070 + t * 0.010, 0.118 + t * 0.016, 0.072 + t * 0.010);
+    nightState.wallTint.value.set(0.33 - t * 0.03, 0.32 - t * 0.02, 0.32);
   } else {
     const t = Math.max(0, Math.min(1, (s - 255_000) / 35_000));
-    nightState.rockTint.value.set(0.140 + t * 0.105, 0.140 + t * 0.095, 0.160 + t * 0.055);
-    nightState.vergeTint.value.set(0.044 + t * 0.042, 0.064 + t * 0.034, 0.042 + t * 0.010);
-    nightState.wallTint.value.set(0.22 + t * 0.07, 0.22 + t * 0.07, 0.24 + t * 0.05);
+    nightState.rockTint.value.set(0.24 + t * 0.12, 0.24 + t * 0.11, 0.26 + t * 0.07);
+    nightState.vergeTint.value.set(0.076 + t * 0.022, 0.126 + t * 0.032, 0.084 + t * 0.018);
+    nightState.wallTint.value.set(0.30 + t * 0.08, 0.30 + t * 0.08, 0.32 + t * 0.06);
   }
 }
 
@@ -833,6 +843,11 @@ function step(now: number): void {
   }
   camera.position.copy(vEye);
   camera.lookAt(vLook);
+  const camOvr = (window as unknown as { __nightDriveCamOverride?: { eye: [number, number, number]; look: [number, number, number] } | null }).__nightDriveCamOverride;
+  if (camOvr) {
+    camera.position.set(camOvr.eye[0], camOvr.eye[1], camOvr.eye[2]);
+    camera.lookAt(camOvr.look[0], camOvr.look[1], camOvr.look[2]);
+  }
   skyDome.position.copy(camera.position);
 
   traffic.update(dt, driving.driver, nightState.wetness.value, driveMode === 'lot');
@@ -843,6 +858,13 @@ function step(now: number): void {
     wet: nightState.wetness.value, lot: driveMode === 'lot', lamp: (blinkL || blinkR || hazard) && now % 720 < 360,
   });
   trafficLights.update(dt, service, origin, player.s, car.root.quaternion, car.root.position, camera.position);
+  if (exitLiveRig && driveMode !== 'lot') {
+    exitLiveRig.update(renderer, scene, camera, service, origin, player.s);
+    (window as unknown as { __nightDriveExitFx?: unknown }).__nightDriveExitFx = {
+      activeExitId: exitLiveRig.activeExitId,
+      shadowTilesCached: exitLiveRig.shadowTilesCached,
+    };
+  }
   rearGlow.position.set(0, 0, 0).addScaledVector(vFwd, -3.1).addScaledVector(vUp, 0.95);
   frontBounce.position.set(0, 0, 0).addScaledVector(vFwd, 4.1).addScaledVector(vUp, 0.65);
   const targetExp = exposureFor(adaptation(highBeam ? 0.9 : 0.45, nearExit ? 0.8 : 0.0, trafficLights.veil)) * (fullMoon ? 1.48 : 1.0);
@@ -946,6 +968,32 @@ function step(now: number): void {
   };
   (window as unknown as { __nightDriveResetStats: () => void }).__nightDriveResetStats = () => {
     worldStream.stream.stats.maxCommitMs = 0;
+  };
+  (window as unknown as { __nightDriveTrafficNear?: () => { model: string; way: string; ds: number; dx: number; dy: number; dz: number; fx: number; fy: number; fz: number; rx: number; rz: number; offset: number; speed: number; count: number; playerS: number }[] }).__nightDriveTrafficNear = () => {
+    const out: { model: string; way: string; ds: number; dx: number; dy: number; dz: number; fx: number; fy: number; fz: number; rx: number; rz: number; offset: number; speed: number; count: number; playerS: number }[] = [];
+    for (let i = 0; i < traffic.count; i++) {
+      const v = traffic.vehicles[i];
+      const ds = v.place.s - player.s;
+      if (Math.abs(ds) > 280) continue;
+      const wp = service.sample(v.place);
+      out.push({
+        model: v.model, way: v.place.way, ds: +ds.toFixed(1),
+        dx: +(wp.position[0] - origin[0]).toFixed(2),
+        dy: +(wp.position[1] - origin[1]).toFixed(2),
+        dz: +(wp.position[2] - origin[2]).toFixed(2),
+        fx: +wp.forward[0].toFixed(4),
+        fy: +wp.forward[1].toFixed(4),
+        fz: +wp.forward[2].toFixed(4),
+        rx: +wp.right[0].toFixed(4),
+        rz: +wp.right[2].toFixed(4),
+        offset: +v.place.offset.toFixed(2),
+        speed: +v.speed.toFixed(1),
+        count: traffic.count,
+        playerS: Math.round(player.s),
+      });
+    }
+    out.sort((a, b) => Math.hypot(a.dx, a.dz) - Math.hypot(b.dx, b.dz));
+    return out;
   };
   requestAnimationFrame(step);
 }

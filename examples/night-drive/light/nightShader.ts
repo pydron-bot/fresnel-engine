@@ -180,13 +180,13 @@ export function evalLights(p: N, n: N, albedo: N, back: N, prism: N | null, flat
     }
   }
 
-  // 3. Dark-adapted scotopic night vision + moonlight + town glow floor ("realistic is not black!").
+  // 3. Dark-adapted scotopic night vision + moonlight + restrained town glow floor (cool moonlit Ozark night, never flat orange wash!).
   const moonNdotL = max(dot(n, nightState.moonDir), 0.0);
-  const scotopic = vec3(0.76, 0.85, 1.0).mul(nightState.skyLx);
+  const scotopic = vec3(0.68, 0.82, 1.05).mul(nightState.skyLx);
   sum.addAssign(albedo.div(Math.PI).mul(
     vec3(MOON_TINT.x, MOON_TINT.y, MOON_TINT.z).mul(nightState.moonLx.mul(moonNdotL.add(0.32)))
     .add(scotopic)
-    .add(nightState.townGlow.mul(1.85)),
+    .add(nightState.townGlow.mul(0.62)),
   ));
 
   return sum;
@@ -206,11 +206,16 @@ export function makeRoadNightMaterial(): THREE.MeshBasicNodeMaterial {
     const kind = aMeta.z;
     const wet = nightState.wetness;
 
-    const isAsphalt = invStep(0.0, 0.5, abs(kind));
-    const isShoulder = invStep(0.0, 0.5, abs(kind.sub(1.0)));
-    const isBridgeWall = invStep(0.0, 0.5, abs(kind.sub(5.0)));
-    const isRock = invStep(0.0, 0.5, abs(kind.sub(6.0)));
-    const isGrass = invStep(0.0, 0.5, abs(kind.sub(7.0)));
+    // Never let linearly-interpolated `kind` (1 -> 7 across shoulder-to-grass quad!) fall to zero albedo or flash concrete!
+    const isAsphalt = invStep(0.0, 0.45, abs(kind));
+    const rawShoulder = invStep(0.0, 0.45, abs(kind.sub(1.0)));
+    const isBridgeWall = invStep(0.0, 0.18, abs(kind.sub(5.0))).mul(invStep(9.0, 12.5, abs(u)));
+    const isRock = invStep(0.0, 0.28, abs(kind.sub(6.0))).mul(smoothstep(10.0, 12.5, abs(u)));
+    // Shoulder->grass transition quad seamlessly fades from shoulder edge into fescue grass (ZERO black band!).
+    const isShoulder = max(rawShoulder, invStep(0.0, 0.55, abs(kind.sub(2.0))).mul(invStep(6.8, 8.6, abs(u))));
+    const baseGrass = float(1.0).sub(clamp(isAsphalt.add(isShoulder).add(isBridgeWall).add(isRock), 0.0, 1.0));
+    const isGrass = max(invStep(0.0, 0.45, abs(kind.sub(7.0))), baseGrass);
+    const wNorm = max(float(0.001), isAsphalt.add(isShoulder).add(isBridgeWall).add(isRock).add(isGrass));
 
     const grain = sin(u.mul(19.3).add(s.mul(2.3))).mul(0.035)
       .add(sin(u.mul(47.1).sub(s.mul(6.7))).mul(0.025))
@@ -244,15 +249,22 @@ export function makeRoadNightMaterial(): THREE.MeshBasicNodeMaterial {
       .add(sin(p.y.mul(11.3).add(s.mul(0.4))).mul(0.12));
     const seep = smoothstep(0.45, 0.85, sin(s.mul(0.27)).mul(0.5).add(0.5)).mul(0.32);
     const rockCol = nightState.rockTint.mul(float(1.0).add(strata).sub(seep));
-    const verge = sin(u.mul(0.55).add(s.mul(0.22))).mul(0.18).add(sin(u.mul(1.7).sub(s.mul(0.6))).mul(0.10));
-    const grassCol = mix(nightState.vergeTint, vec3(0.015, 0.022, 0.012), smoothstep(18.0, 56.0, abs(u))).mul(float(1.0).add(verge));
+    // Rich multi-scale verge turf breakup: dry roadside gravel/straw rim -> lush dark cool fescue grass -> deep woodland duff!
+    const turfMacro = sin(u.mul(0.42).add(s.mul(0.14))).mul(0.24).add(sin(u.mul(1.35).sub(s.mul(0.48))).mul(0.14));
+    const turfFine = sin(u.mul(6.4).add(s.mul(3.1))).mul(0.08).add(sin(u.mul(14.2).sub(s.mul(5.7))).mul(0.05));
+    const shoulderRim = invStep(8.2, 11.4, abs(u));
+    const deepWoods = smoothstep(20.0, 56.0, abs(u));
+    const rimColor = vec3(0.068, 0.064, 0.044);
+    const turfBase = mix(nightState.vergeTint, vec3(0.042, 0.070, 0.044), deepWoods);
+    const grassCol = mix(turfBase, rimColor, shoulderRim.mul(0.42)).mul(float(1.0).add(turfMacro).add(turfFine));
 
-    const albedo: N = asphaltCol.mul(isAsphalt).add(shoulderCol.mul(isShoulder)).add(wallCol.mul(isBridgeWall)).add(rockCol.mul(isRock)).add(grassCol.mul(isGrass)).mul(wetDark).toVar();
+    const albedo: N = asphaltCol.mul(isAsphalt).add(shoulderCol.mul(isShoulder)).add(wallCol.mul(isBridgeWall)).add(rockCol.mul(isRock)).add(grassCol.mul(isGrass)).div(wNorm).mul(wetDark).toVar();
     const back: N = vec3(0.014).add(vec3(wheelTrack.mul(0.018))).mul(isAsphalt)
       .add(vec3(0.011).add(vec3(rumble.mul(0.014))).mul(isShoulder))
       .add(vec3(0.032).mul(isBridgeWall))
       .add(vec3(0.042).mul(isRock))
-      .add(vec3(0.018).mul(isGrass))
+      .add(vec3(0.024).mul(isGrass))
+      .div(wNorm)
       .toVar();
 
     const whitePaint = max(centerDash, rightWhite);
@@ -263,7 +275,7 @@ export function makeRoadNightMaterial(): THREE.MeshBasicNodeMaterial {
 
     const sum = evalLights(p, n, albedo, back, null, true);
     const fogT = float(1.0).sub(exp(length(p).mul(-AIR).mul(mix(float(1.35), float(2.8), wet))));
-    const horizonCol = vec3(0.022, 0.034, 0.062).add(vec3(MOON_TINT.x, MOON_TINT.y, MOON_TINT.z).mul(nightState.moonLx.mul(0.045))).add(nightState.townGlow.mul(1.1));
+    const horizonCol = vec3(0.042, 0.064, 0.108).add(vec3(MOON_TINT.x, MOON_TINT.y, MOON_TINT.z).mul(nightState.moonLx.mul(0.055))).add(nightState.townGlow.mul(1.1));
     const fogged = mix(sum, horizonCol, clamp(fogT.mul(mix(float(0.45), float(0.88), wet)), 0.0, 0.88));
     return ditherNight(clamp(fogged.mul(uExposure), 0.0, HALF_MAX));
   })();
@@ -318,34 +330,39 @@ export function makeNightForestMaterial(
     const uvCoord = uv();
     const tCol = vec3(tintRgb[0], tintRgb[1], tintRgb[2]);
     let albedo: N;
-    let back: N = vec3(backScale);
+    let back: N;
 
     if (mode === 'tree') {
       const fol: N = attribute('aFoliage', 'vec4');
       const isLeaf = fol.x.greaterThan(0.5);
-      const ao = mix(float(0.30), float(1.0), clamp(fol.w, 0.0, 1.0));
+      // Lift underside AO gently so crowns hold depth without turning pitch-black or chalky grey.
+      const ao = mix(float(0.52), float(1.0), clamp(fol.w, 0.0, 1.0));
       const leafTex = texture(atlasTex!, uvCoord).rgb;
       const bTex = texture(barkTex!, uvCoord.mul(2.0)).rgb;
-      const barkAlb = bTex.mul(vec3(0.68, 0.56, 0.42)).mul(ao);
-      const leafAlb = leafTex.mul(tCol).mul(vec3(0.86, 1.04, 0.78)).mul(ao);
+      const barkAlb = bTex.mul(vec3(0.66, 0.54, 0.40)).mul(ao);
+      const leafAlb = leafTex.mul(tCol).mul(vec3(0.72, 1.15, 0.58)).mul(ao);
       albedo = select(isLeaf, leafAlb, barkAlb).toVar();
-      back = select(isLeaf, vec3(backScale * 1.45), vec3(backScale * 1.15)).toVar();
+      // Tint backscatter by albedo so headlights light leaves deep green, never chalky grey-white!
+      back = select(isLeaf, leafAlb.mul(backScale * 1.4), barkAlb.mul(backScale * 0.65)).toVar();
     } else if (mode === 'undergrowth') {
       const uTex = texture(atlasTex!, uvCoord).rgb;
       const vc: N = attribute('color', 'vec3');
-      albedo = uTex.mul(tCol).mul(vc).mul(0.68).toVar();
+      // Rich deep chlorophyll green under moonlight and headlights (fixes pale dusty grey bushes!).
+      albedo = uTex.mul(tCol).mul(mix(vec3(0.42, 0.90, 0.34), vc.mul(vec3(0.58, 0.98, 0.46)), float(0.28))).mul(0.84).toVar();
+      back = albedo.mul(backScale).toVar();
     } else if (mode === 'grass') {
       const vc: N = attribute('color', 'vec3');
       albedo = vc.mul(tCol).toVar();
+      back = albedo.mul(backScale).toVar();
     } else {
       const cTex = texture(atlasTex!, uvCoord).rgb;
       albedo = cTex.mul(tCol).toVar();
-      back = vec3(backScale * 0.35);
+      back = albedo.mul(backScale * 0.55).toVar();
     }
 
     const sum = evalLights(p, n, albedo, back, null, false, true);
     const fogT = float(1.0).sub(exp(length(p).mul(-AIR).mul(mix(float(1.30), float(2.8), nightState.wetness))));
-    const horizonCol = vec3(0.022, 0.034, 0.062).add(vec3(MOON_TINT.x, MOON_TINT.y, MOON_TINT.z).mul(nightState.moonLx.mul(0.045))).add(nightState.townGlow.mul(1.1));
+    const horizonCol = vec3(0.042, 0.064, 0.108).add(vec3(MOON_TINT.x, MOON_TINT.y, MOON_TINT.z).mul(nightState.moonLx.mul(0.055))).add(nightState.townGlow.mul(1.1));
     return ditherNight(clamp(mix(sum, horizonCol, clamp(fogT, 0.0, 0.88)).mul(uExposure), 0.0, HALF_MAX));
   })();
 
