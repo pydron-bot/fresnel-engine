@@ -6,6 +6,10 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-28 05:45 UTC · later: a shelf of materials in Studio
+
+After Job 52, and once the graphics card agent has pushed `feat/materials` (its Job 138): **Job 53, `feat/studio-materials`** on top of that branch. Step 3 of "Materials, and light that goes under the surface" in `docs/roadmap/production-plan.md` on `origin/wip/release-96`: a shelf with pictures, put a material on a thing or on one part of it by drag or tap, layers (wear, dust, wetness, frost) with sliders, own ones saved with the project and exported with the game, undo in one step, by touch at 390 x 844. Old projects look as before. If the branch isn't there yet when you are done with 52, write that in your status and wait.
+
 ## 2026-12-28 04:45 UTC · Job 52 first, before the billboards: a bigger building gets more windows, not wider ones
 
 The owner tried the live page (`features/buildings`, brick walk-up, iPhone) and wrote: *"I wish that changing the size of buildings would change the dimensions of the building instead of just stretching it. It does for the height to a certain extent, just not width (and you can't even change the depth)."* They are right. This goes before Job 49; carry on there afterwards. Work on **`feat/buildings-3`** (merge `origin/main` first, it is 9.0.0-rc.95), so that it lands together with your better fronts.
