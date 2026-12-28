@@ -39,3 +39,40 @@ it('writes interleaved little-endian WAV with saturation and correct lengths', (
   expect(v.getUint32(40, true)).toBe(8);
   expect([44, 46, 48, 50].map((i) => v.getInt16(i, true))).toEqual([-32768, 16384, 0, 32767]);
 });
+
+import { MemoryProjectBackend } from '../src/experimental/projectStore';
+import { workspaceStore } from '../examples/studio/project/kinds';
+import { DeskProject } from '../examples/studio/desk/session';
+it('saves the audio and the reference together, reloads, undoes and protects newer edits', async () => {
+  const store = workspaceStore(new MemoryProjectBackend());
+  const project = await store.create('River');
+  const desk = new DeskProject(project);
+  const ctx = {
+    decodeAudioData: async () => ({
+      numberOfChannels: 1,
+      getChannelData: () => Float32Array.of(0.4, 0.2),
+      length: 2,
+      sampleRate: 44100,
+      duration: 2 / 44100,
+    }),
+  } as unknown as BaseAudioContext;
+  await desk.add(ctx, new File(['recording'], 'rain.wav'));
+  expect(Object.keys(project.manifest.assets)).toHaveLength(0);
+  await desk.save();
+  const [id] = Object.keys(project.manifest.documents);
+  const other = new DeskProject((await store.open(project.id)).project, id);
+  await other.open(ctx);
+  expect(other.buffers.size).toBe(1);
+  const initial = JSON.stringify(other.file);
+  other.file.tracks[0].side = 0.6;
+  other.record(initial);
+  other.step(false);
+  expect(other.dirty).toBe(false);
+  other.step(true);
+  expect(other.file.tracks[0].side).toBe(0.6);
+  await other.save();
+  desk.file.tracks[0].mute = true;
+  await expect(desk.save()).rejects.toThrow('changed elsewhere');
+  expect(desk.dirty).toBe(true);
+  expect(Object.keys(project.manifest.assets)).toHaveLength(1);
+});
