@@ -96,6 +96,7 @@ interface SharedEmitterGpuBuffers {
   readonly uAttractPar: N; // [radius, falloff, bounceY, restitution]
   readonly uLook: N; // [shapeId, orientId, isLit, isAdditive]
   readonly uLook2: N; // [velStretch, noiseSpeed, noiseErosion, burstPeriod]
+  readonly uPlaneNormal: N;
   readonly uColLut: N; // 16 vec4
   readonly uSizeSpin: N; // 16 vec4 [size, spin, speedMul, 0]
   dispose(): void;
@@ -225,6 +226,14 @@ function buildInitialBuffers(spec: EmitterSpec, count: number, seed: number): {
       rx = (rng() * 2 - 1) * sh.halfExtents[0];
       ry = (rng() * 2 - 1) * sh.halfExtents[1];
       rz = (rng() * 2 - 1) * sh.halfExtents[2];
+    } else if (sh.kind === 'path' && sh.points.length >= 2) {
+      const segIdx = i % (sh.points.length - 1);
+      const u = (Math.floor(i / (sh.points.length - 1)) + 0.5) / Math.max(1, Math.ceil(count / (sh.points.length - 1)));
+      const p0 = sh.points[segIdx], p1 = sh.points[segIdx + 1];
+      const rad = sh.radius ?? 0;
+      rx = p0[0] + (p1[0] - p0[0]) * u + (rng() - 0.5) * rad * 2;
+      ry = p0[1] + (p1[1] - p0[1]) * u + (rng() - 0.5) * rad * 2;
+      rz = p0[2] + (p1[2] - p0[2]) * u + (rng() - 0.5) * rad * 2;
     }
 
     const spd = spec.speed[0] + (spec.speed[1] - spec.speed[0]) * rng();
@@ -264,6 +273,7 @@ function buildParticleMaterial(
   uTime: N,
   uLook: N,
   uLook2: N,
+  uPlaneNormal: N,
   uColLut: N,
   uSizeSpin: N,
   sizeRotNode: N | null,
@@ -301,10 +311,15 @@ function buildParticleMaterial(
 
   const camOff: N = camRight.mul(rQuad.x.mul(sizeVal)).add(camUp.mul(rQuad.y.mul(sizeVal)));
   const velOff: N = velSide.mul(quad.x.mul(sizeVal)).add(velDir.mul(quad.y.mul(sizeVal).mul(stretch)));
-  const flatOff: N = vec3(rQuad.x.mul(sizeVal), float(0.0), rQuad.y.mul(sizeVal));
+  // Flat orientation aligns strictly perpendicular to `uPlaneNormal` (`|pRef·pN| < 0.9` everywhere on sphere -> NEVER NaN!).
+  const pN: N = normalize(uPlaneNormal.add(vec3(0, 1e-6, 0)));
+  const pRef: N = normalize(mix(vec3(0, 1, 0), vec3(0, 0, 1), smoothstep(0.72, 0.88, abs(pN.y))));
+  const flatRight: N = normalize(cross(pRef, pN));
+  const flatUp: N = normalize(cross(pN, flatRight));
+  const flatOff: N = flatRight.mul(rQuad.x.mul(sizeVal)).add(flatUp.mul(rQuad.y.mul(sizeVal)));
 
-  const offset = mix(camOff, velOff, smoothstep(0.5, 1.5, orientId).mul(float(1.0).sub(smoothstep(1.5, 2.5, orientId))));
-  const finalOff = mix(offset, flatOff, smoothstep(1.5, 2.5, orientId));
+  const offset = mix(camOff, velOff, smoothstep(0.5, 0.9, orientId));
+  const finalOff = mix(offset, flatOff, smoothstep(1.5, 1.9, orientId));
   const worldPos = mix(vec3(0, -9999, 0), pWorldCenter.add(finalOff), aliveMask.toFloat());
 
   const vUv: N = varying(uv());
@@ -315,24 +330,37 @@ function buildParticleMaterial(
   // Procedural SDF shapes (zero external images needed!).
   const p = vUv.sub(0.5).mul(2.0); // [-1, +1]
   const r = length(p);
-  const nUv1 = vUv.mul(1.25).add(vec2(vSeed.mul(3.1), uTime.mul(uLook2.y).mul(-0.35)));
-  const nUv2 = vUv.mul(2.15).add(vec2(uTime.mul(uLook2.y).mul(0.18), vSeed.mul(5.7).sub(uTime.mul(uLook2.y).mul(0.55))));
+  const nUv1 = vUv.mul(vec2(1.4, 1.05)).add(vec2(vSeed.mul(3.1), uTime.mul(uLook2.y).mul(-0.42)));
+  const nUv2 = vUv.mul(vec2(2.6, 1.9)).add(vec2(uTime.mul(uLook2.y).mul(0.22), vSeed.mul(5.7).sub(uTime.mul(uLook2.y).mul(0.68))));
   const n1 = texture(noiseTex, nUv1).r;
   const n2 = texture(noiseTex, nUv2).g;
-  const fbm = n1.mul(0.65).add(n2.mul(0.35));
+  const fbm = n1.mul(0.62).add(n2.mul(0.38));
 
   // Smooth circular edge clamp guarantees EXACT 0.000 alpha before quad border (zero square corners even at HDR!).
   const edgeFade = smoothstep(1.0, 0.72, r);
-  const mSoft = smoothstep(1.0, 0.12, r).pow(1.7).mul(edgeFade);
-  const flameDist = length(vec2(p.x.mul(p.y.mul(0.45).add(1.35)), p.y.add(0.15).mul(0.95)));
-  const mFlame = smoothstep(0.92, 0.22, flameDist.add(fbm.sub(0.48).mul(uLook2.z).mul(0.95))).mul(smoothstep(-1.0, -0.35, p.y)).mul(edgeFade);
-  const mSmoke = smoothstep(0.96, 0.24, r.add(fbm.sub(0.48).mul(uLook2.z).mul(0.65))).mul(0.86).mul(edgeFade);
-  const mSpark = exp(p.x.mul(p.x).mul(16.0).add(p.y.mul(p.y).mul(3.4)).negate()).mul(smoothstep(1.0, 0.55, r));
-  const mRing = exp(r.sub(0.76).add(fbm.sub(0.5).mul(uLook2.z).mul(0.14)).div(0.085).pow2().negate()).mul(smoothstep(0.98, 0.84, r));
-  const mGlow = exp(r.mul(r).mul(6.5).negate()).mul(edgeFade);
-  const starArm = exp(abs(p.x).mul(18.0).add(abs(p.y).mul(2.8)).negate()).add(exp(abs(p.y).mul(18.0).add(abs(p.x).mul(2.8)).negate()));
-  const mStar = clamp(exp(r.mul(r).mul(12.0).negate()).mul(0.9).add(starArm.mul(0.75)), 0.0, 1.0).mul(edgeFade);
-  const mDrop = smoothstep(0.90, 0.16, length(vec2(p.x.mul(1.85), p.y.mul(0.95)))).mul(edgeFade);
+  const mSoft = smoothstep(1.0, 0.14, r).pow(1.85).mul(edgeFade);
+  // Sharp licking wood-fire flame tongue with wavy dark gaps & eroded upper wisps (never a fat white ball!).
+  const sway = sin(p.y.mul(3.4).add(vSeed.mul(12.0)).sub(uTime.mul(4.5))).mul(p.y.mul(0.22).add(0.10));
+  const fx = p.x.add(sway).mul(mix(float(1.65), float(3.4), smoothstep(-0.75, 0.92, p.y)));
+  const fy = p.y.add(0.18).mul(0.86);
+  const flameDist = length(vec2(fx, fy)).add(fbm.sub(0.52).mul(uLook2.z).mul(0.95));
+  const flameCut = smoothstep(0.30, 0.72, n2.mul(0.7).add(smoothstep(0.6, -0.5, p.y).mul(0.62)));
+  const mFlame = smoothstep(0.82, 0.24, flameDist).mul(smoothstep(-0.98, -0.45, p.y)).mul(flameCut).mul(edgeFade);
+  const mSmoke = smoothstep(0.94, 0.26, r.add(fbm.sub(0.48).mul(uLook2.z).mul(0.72))).mul(0.82).mul(edgeFade);
+  // Slender tapered comet streak: bright head at +Y fading cleanly down a long tail toward -Y!
+  const tailFade = smoothstep(-1.0, 0.55, p.y).pow(1.65).mul(smoothstep(1.0, 0.62, p.y));
+  const mSpark = exp(p.x.mul(p.x).mul(mix(float(28.0), float(14.0), smoothstep(-0.6, 0.6, p.y))).negate()).mul(tailFade).mul(smoothstep(1.0, 0.70, abs(p.y)));
+  const mRing = exp(r.sub(0.80).add(fbm.sub(0.5).mul(uLook2.z).mul(0.08)).div(0.055).pow2().negate()).mul(smoothstep(0.99, 0.88, r));
+  const mGlow = exp(r.mul(r).mul(7.5).negate()).mul(edgeFade);
+  const starArm = exp(abs(p.x).mul(20.0).add(abs(p.y).mul(3.2)).negate()).add(exp(abs(p.y).mul(20.0).add(abs(p.x).mul(3.2)).negate()));
+  const mStar = clamp(exp(r.mul(r).mul(14.0).negate()).mul(0.9).add(starArm.mul(0.72)), 0.0, 1.0).mul(edgeFade);
+  // Crisp rounded botanical leaf silhouette (ovate belly + pointed tip & petiole taper).
+  const tLeaf = clamp(p.y.mul(0.5).add(0.5), 0.0, 1.0);
+  const leafBell = pow(max(sin(tLeaf.mul(Math.PI)), float(0.0001)), float(0.72)).mul(mix(float(1.12), float(0.68), tLeaf));
+  const leafW = leafBell.mul(0.64);
+  const mLeaf = smoothstep(leafW, leafW.mul(0.55), abs(p.x)).mul(smoothstep(-0.96, -0.82, p.y)).mul(smoothstep(0.96, 0.80, p.y));
+  // Soft breaking waterfall drop / mist wisp (never a razor-hard needle!).
+  const mDrop = smoothstep(0.92, 0.14, length(vec2(p.x.mul(1.25), p.y.mul(0.92))).add(fbm.sub(0.5).mul(0.42))).mul(edgeFade);
 
   const isEq = (id: number): N => float(1.0).sub(smoothstep(0.3, 0.6, abs(shapeId.sub(id))));
   const alphaShape = mSoft.mul(isEq(0))
@@ -342,8 +370,8 @@ function buildParticleMaterial(
     .add(mRing.mul(isEq(4)))
     .add(mGlow.mul(isEq(5)))
     .add(mStar.mul(isEq(6)))
-    .add(mSoft.mul(isEq(7)))
-    .add(smoothstep(0.95, 0.85, max(abs(p.x), abs(p.y))).mul(isEq(8)))
+    .add(mLeaf.mul(isEq(7)))
+    .add(smoothstep(0.92, 0.78, max(abs(p.x).mul(1.25), abs(p.y).mul(2.1))).mul(isEq(8)))
     .add(mDrop.mul(isEq(9)));
 
   // Soft hemispherical sun/sky shading when `shading === 'lit'` (smoke, mist, drops).
@@ -398,6 +426,7 @@ function createGpuEmitter(spec: EmitterSpec, count: number, seed: number, wind: 
   const orientId = ORIENT_MAP[spec.look.orientation];
   const uLook: N = uniform(new THREE.Vector4(lookId, orientId, spec.look.shading === 'lit' ? 1 : 0, spec.look.blend === 'additive' ? 1 : 0));
   const uLook2: N = uniform(new THREE.Vector4(spec.look.velocityStretch ?? 1.5, spec.look.noiseSpeed ?? 1.0, spec.look.noiseErosion ?? 0.5, spec.duration > 0 ? spec.duration : 0));
+  const uPlaneNormal: N = uniform(new THREE.Vector3(spec.direction[0], spec.direction[1], spec.direction[2]).normalize());
 
   const colLutRaw = bakeColorOpacityLut(spec.color, spec.opacity, 16);
   const colVecs = Array.from({ length: 16 }, (_, i) => new THREE.Vector4(colLutRaw[i * 4], colLutRaw[i * 4 + 1], colLutRaw[i * 4 + 2], colLutRaw[i * 4 + 3]));
@@ -497,6 +526,7 @@ function createGpuEmitter(spec: EmitterSpec, count: number, seed: number, wind: 
     uTime,
     uLook,
     uLook2,
+    uPlaneNormal,
     uColLut,
     uSizeSpin,
     null,
@@ -516,7 +546,7 @@ function createGpuEmitter(spec: EmitterSpec, count: number, seed: number, wind: 
     computeNode,
     mesh,
     material,
-    uTime, uDt, uOrigin, uGravity, uWind, uTurb, uSwirl, uSwirlAxis, uSwirlCenter, uAttractPos, uAttractPar, uLook, uLook2, uColLut, uSizeSpin,
+    uTime, uDt, uOrigin, uGravity, uWind, uTurb, uSwirl, uSwirlAxis, uSwirlCenter, uAttractPos, uAttractPar, uLook, uLook2, uPlaneNormal, uColLut, uSizeSpin,
     dispose() {
       material.dispose();
     },
@@ -625,6 +655,7 @@ export function createEffectRuntime(file: EffectFile, opts: EffectRuntimeOptions
             spec.look.blend === 'additive' ? 1 : 0,
           );
           em.uLook2.value.set(spec.look.velocityStretch ?? 1.5, spec.look.noiseSpeed ?? 1.0, spec.look.noiseErosion ?? 0.5, spec.duration > 0 ? spec.duration : 0);
+          em.uPlaneNormal.value.set(spec.direction[0], spec.direction[1], spec.direction[2]).normalize();
           const colRaw = bakeColorOpacityLut(spec.color, spec.opacity, 16);
           const colArr = em.uColLut.array as THREE.Vector4[];
           for (let k = 0; k < 16; k++) colArr[k].set(colRaw[k * 4], colRaw[k * 4 + 1], colRaw[k * 4 + 2], colRaw[k * 4 + 3]);
@@ -669,6 +700,7 @@ export function createEffectRuntime(file: EffectFile, opts: EffectRuntimeOptions
     const uTime: N = uniform(0);
     const uLook: N = uniform(new THREE.Vector4(SHAPE_ID_MAP[spec.look.shape ?? 'soft'], ORIENT_MAP[spec.look.orientation], spec.look.shading === 'lit' ? 1 : 0, spec.look.blend === 'additive' ? 1 : 0));
     const uLook2: N = uniform(new THREE.Vector4(spec.look.velocityStretch ?? 1.5, spec.look.noiseSpeed ?? 1.0, spec.look.noiseErosion ?? 0.5, 0));
+    const uPlaneNormal: N = uniform(new THREE.Vector3(spec.direction[0], spec.direction[1], spec.direction[2]).normalize());
     const uDummy = uniformArray(Array.from({ length: 16 }, () => new THREE.Vector4(1, 1, 1, 1)) as never, 'vec4');
 
     const material = buildParticleMaterial(
@@ -677,6 +709,7 @@ export function createEffectRuntime(file: EffectFile, opts: EffectRuntimeOptions
       uTime,
       uLook,
       uLook2,
+      uPlaneNormal,
       uDummy,
       uDummy,
       attribute('aSr', 'vec4'),

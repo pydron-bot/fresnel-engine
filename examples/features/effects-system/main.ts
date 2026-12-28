@@ -24,7 +24,7 @@ import {
 } from '../../../src/experimental/effects';
 
 const query = new URLSearchParams(location.search);
-type Mode = 'grid' | 'parity' | 'firecompare' | 'bench';
+type Mode = 'grid' | 'parity' | 'firecompare' | 'single' | 'bench';
 const mode = (query.get('mode') ?? 'grid') as Mode;
 const effectKey = query.get('effect') ?? 'campfire';
 const tier = ((query.get('tier') as EffectTier) || (tierFromUrlOrDevice() === 'phone' ? 'phone' : 'high')) as EffectTier;
@@ -93,26 +93,52 @@ function addCampfirePit(x: number, z: number): THREE.PointLight {
     st.rotation.y = a * 2;
     g.add(st);
   }
-  const logMat = new THREE.MeshStandardMaterial({ color: 0x2c1b10, roughness: 0.96 });
+  const logMat = new THREE.MeshStandardMaterial({ color: 0x3b2414, roughness: 0.96 });
   for (let i = 0; i < 4; i++) {
-    const log = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.085, 0.92, 8), logMat);
+    const log = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.090, 0.96, 8), logMat);
     log.position.set(0, 0.14, 0);
-    log.rotation.z = Math.PI * 0.36;
+    log.rotation.z = Math.PI * 0.38;
     log.rotation.y = (i / 4) * Math.PI * 2 + 0.35;
     g.add(log);
   }
   const bed = new THREE.Mesh(
     new THREE.CircleGeometry(0.45, 16),
-    new THREE.MeshBasicMaterial({ color: 0x6b2205 }),
+    new THREE.MeshBasicMaterial({ color: 0x5c1a04 }),
   );
   bed.rotation.x = -Math.PI / 2;
   bed.position.y = 0.012;
   g.add(bed);
-  const light = new THREE.PointLight(0xff7d2b, 6.5, 12, 2);
-  light.position.set(0, 0.55, 0);
+  const light = new THREE.PointLight(0xff7d2b, 5.2, 12, 2);
+  light.position.set(0, 0.52, 0);
   g.add(light);
   scene.add(g);
   return light;
+}
+
+function addGrate(x: number, z: number): void {
+  const g = new THREE.Group();
+  g.position.set(x, 0.01, z);
+  const iron = new THREE.MeshStandardMaterial({ color: 0x22262c, roughness: 0.65, metalness: 0.72 });
+  const rim = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.04, 0.92), iron);
+  g.add(rim);
+  const slot = new THREE.Mesh(new THREE.PlaneGeometry(1.72, 0.74), new THREE.MeshBasicMaterial({ color: 0x05070a }));
+  slot.rotation.x = -Math.PI / 2; slot.position.y = 0.022; g.add(slot);
+  for (let i = -5; i <= 5; i++) {
+    const bar = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.04, 0.74), iron);
+    bar.position.set(i * 0.145, 0.012, 0); g.add(bar);
+  }
+  scene.add(g);
+}
+
+function addGrinderPost(x: number, z: number): void {
+  const g = new THREE.Group();
+  g.position.set(x - 0.85, 0, z);
+  const metal = new THREE.MeshStandardMaterial({ color: 0x3b414c, roughness: 0.55, metalness: 0.7 });
+  const post = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.09, 1.15, 12), metal);
+  post.position.y = 0.575; g.add(post);
+  const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.06, 20), new THREE.MeshStandardMaterial({ color: 0x625a52, roughness: 0.9 }));
+  wheel.rotation.x = Math.PI / 2; wheel.position.set(0.08, 1.15, 0); g.add(wheel);
+  scene.add(g);
 }
 
 function addWaterfallCliff(x: number, z: number): void {
@@ -185,6 +211,37 @@ if (mode === 'grid') {
   mountEffect(fx, 2.2, 0, { mode: 'cpu' });
   camera.position.set(0, 1.85, 6.2);
   camera.lookAt(0, 1.15, 0);
+} else if (mode === 'single') {
+  const fx = EFFECT_PRESETS[effectKey] ?? CAMPFIRE_EFFECT;
+  const runMode: EffectRunnerMode = isWebGpu && tier !== 'phone' ? 'gpu' : 'cpu';
+  if (fx.id === 'campfire') {
+    fireLights.push(addCampfirePit(0, 0));
+    camera.position.set(0.55, 1.35, 3.65); camera.lookAt(0, 0.65, 0);
+  } else if (fx.id === 'waterfall_mist') {
+    addWaterfallCliff(0, -0.5);
+    camera.position.set(1.2, 1.9, 5.4); camera.lookAt(0, 1.35, -0.2);
+  } else if (fx.id === 'fireworks') {
+    camera.position.set(0, 2.2, 8.6); camera.lookAt(0, 2.2, 0);
+  } else if (fx.id === 'portal') {
+    addPortalArch(0, 0);
+    // Slight 3/4 angle PROVES the flat portal ring sits dead flush inside the stone torus frame!
+    camera.position.set(1.85, 1.65, 4.35); camera.lookAt(0, 1.45, 0);
+  } else if (fx.id === 'grinder_sparks') {
+    addGrinderPost(0, 0);
+    camera.position.set(0.8, 1.35, 5.1); camera.lookAt(0.6, 0.85, 0);
+  } else if (fx.id === 'grate_steam') {
+    addGrate(0, 0);
+    camera.position.set(0.9, 1.5, 4.6); camera.lookAt(0, 1.15, 0);
+  } else if (fx.id === 'healing_spell') {
+    camera.position.set(1.4, 2.35, 4.8); camera.lookAt(0, 1.0, 0);
+  } else if (fx.id === 'drone_word') {
+    camera.position.set(0, 2.25, 7.6); camera.lookAt(0, 2.15, 0);
+  } else if (fx.id === 'falling_leaves' || fx.id === 'confetti') {
+    camera.position.set(0.6, 2.0, 6.2); camera.lookAt(0, 1.6, 0);
+  } else {
+    camera.position.set(0.4, 1.65, 5.6); camera.lookAt(0, 1.25, 0);
+  }
+  mountEffect(fx, 0, 0, { mode: runMode });
 } else if (mode === 'firecompare') {
   // Left: EXISTING FireFx (`src/vfx/fire.ts` + `FxParticleBatch`). Right: NEW `EffectFile` `campfire`.
   const lLeft = addCampfirePit(-1.85, 0);
