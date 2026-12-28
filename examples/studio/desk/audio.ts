@@ -8,18 +8,43 @@ import type { Strip, Slot, DeskFile, SoundRef } from './document';
 import { wave, effectIds } from './document';
 
 const rate = 44100;
-export async function songBuffer(song: MusicDef) {
+export function songSource(song: MusicDef) {
+  const seconds = songSeconds(song) || 16;
+  if (seconds > 300) throw Error('Choose a song of five minutes or less.');
+  return { song, duration: seconds + 0.5 };
+}
+async function songBuffer(song: MusicDef) {
   const seconds = songSeconds(song) || 16;
   if (seconds > 300) throw Error('Choose a song of five minutes or less.');
   const c = new OfflineAudioContext(2, Math.ceil((seconds + 0.5) * rate), rate);
+  const chunked = typeof c.suspend === 'function' && typeof c.resume === 'function';
   const engine = new ProceduralMusicEngine(c, c.destination, () => song, 1, 0.01, false, {
     once: true,
-    startAt: 0.01,
-    lookahead: seconds + 0.5,
+    startAt: 0.12,
+    lookahead: chunked ? 4.5 : seconds + 0.5,
     frozen: true,
   });
   try {
-    return await c.startRendering();
+    // The instruments schedule attacks slightly before the first beat.
+    // Remove that scheduling lead so songs and recordings start together.
+    // Schedule in short windows. Otherwise the browser processes thousands of
+    // silent future voices for every audio block of a long score.
+    let pause = chunked && seconds > 4 ? c.suspend(4) : undefined;
+    const rendering = c.startRendering();
+    for (let at = 4; pause; at += 4) {
+      await pause;
+      engine.tick();
+      pause = at + 4 < seconds ? c.suspend(at + 4) : undefined;
+      await c.resume();
+    }
+    const rendered = await rendering;
+    for (let i = 0; i < rendered.numberOfChannels; i++) {
+      const data = rendered.getChannelData(i),
+        lead = Math.round(0.12 * rate);
+      data.copyWithin(0, lead);
+      data.fill(0, data.length - lead);
+    }
+    return rendered;
   } finally {
     engine.dispose();
   }
@@ -38,12 +63,13 @@ function tail(t: Strip) {
     }
   return Math.min(20, seconds);
 }
-export type Sources = Map<SoundRef, AudioBuffer>;
+export type Sources = Map<SoundRef, AudioBuffer | ReturnType<typeof songSource>>;
 /** Use the same graph and start frame for listening and for files. */
 export class Session {
   readonly mixer: Mixer;
   readonly ready: Promise<void>;
-  readonly sources: AudioBufferSourceNode[] = [];
+  private songs: ProceduralMusicEngine[] = [];
+  private sources: AudioBufferSourceNode[] = [];
   private desk: SoundDesk;
   private ids = new WeakMap<Slot, string>();
   private sequence = 0;
@@ -72,11 +98,21 @@ export class Session {
       if (stem !== -1 && stem !== i) return;
       const buffer = buffers.get(t.source);
       if (!buffer) throw Error('A channel is missing its source.');
+      if (stem < 0 && t.solo) this.mixer.solo(String(i), true);
+      if ('song' in buffer) {
+        this.songs.push(
+          new ProceduralMusicEngine(ctx, this.mixer.channel(String(i)), () => buffer.song, 1, 0.01, true, {
+            wait: true,
+            frozen: true,
+            once: true,
+          }),
+        );
+        return;
+      }
       const source = ctx.createBufferSource();
       source.buffer = buffer;
       source.connect(this.mixer.channel(String(i)));
       this.sources.push(source);
-      if (stem < 0 && t.solo) this.mixer.solo(String(i), true);
     });
     this.duration = Math.max(
       ...doc.tracks.map((t, i) => (stem < 0 || stem === i ? buffers.get(t.source)!.duration + tail(t) : 0)),
@@ -89,8 +125,13 @@ export class Session {
   }
   play() {
     if (this.closed) return;
-    const at = this.ctx.currentTime + (this.ctx instanceof AudioContext ? 0.04 : 0);
+    const at = this.ctx.currentTime + (this.ctx instanceof AudioContext ? 0.12 : 0);
     for (const s of this.sources) s.start(at);
+    for (const song of this.songs) {
+      song.begin(at);
+      song.tick();
+    }
+    return at + this.duration;
   }
   listen(i: number) {
     const node = i < 0 ? this.mixer.output : this.mixer.tap(String(i));
@@ -157,6 +198,7 @@ export class Session {
   dispose() {
     if (this.closed) return;
     this.closed = true;
+    for (const song of this.songs) song.dispose();
     this.meter?.dispose();
     for (const s of this.sources) {
       s.onended = null;
@@ -171,6 +213,12 @@ export class Session {
   }
 }
 export async function renderWave(doc: DeskFile, buffers: Sources, stem = -1) {
+  for (const [i, t] of doc.tracks.entries()) {
+    if (stem >= 0 && stem !== i) continue;
+    const source = buffers.get(t.source);
+    if (!source) throw Error('Restore the missing audio before exporting.');
+    if ('song' in source) buffers.set(t.source, await songBuffer(source.song));
+  }
   const seconds = Math.max(
     ...doc.tracks.map((t, i) => (stem < 0 || i === stem ? (buffers.get(t.source)?.duration ?? 0) + tail(t) : 0)),
   );

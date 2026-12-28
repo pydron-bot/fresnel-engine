@@ -2,7 +2,7 @@ import { newProjectId, parseProjectRef, projectRef } from '../../../src/experime
 import type { GameProject } from '../../../src/experimental/projectStore';
 import type { MusicDef } from '../../../src/audio/musicTypes';
 import { deskKind, strip, wave, type DeskFile, type SoundRef } from './document';
-import { songBuffer, type Sources } from './audio';
+import { songSource, type Sources } from './audio';
 
 /** Keep dropped audio out of undo records. Only an explicit Save commits
  * the recordings still in use, in the same transaction as the mix. */
@@ -68,7 +68,7 @@ export class DeskProject {
     const from = parseProjectRef(ref)!;
     const audio =
       from.kind === 'music'
-        ? await songBuffer(await this.project.read<MusicDef>(from.id))
+        ? songSource(await this.project.read<MusicDef>(from.id))
         : await c.decodeAudioData((await this.project.asset(from.id)).slice(0));
     this.buffers.set(ref, audio);
   }

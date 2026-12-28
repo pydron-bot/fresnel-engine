@@ -15,6 +15,41 @@ function button(text: string, run: () => void, title = text) {
   const b = node('button', text);
   b.setAttribute('aria-label', title);
   b.onclick = run;
+  // Chromium can suppress the synthetic click immediately after moving a
+  // point on the scope. Claim only a stationary, completed single tap.
+  let start: Touch | undefined;
+  b.ontouchstart = (e) => {
+    start = e.touches.length === 1 ? e.touches[0] : undefined;
+  };
+  b.ontouchcancel = () => {
+    start = undefined;
+  };
+  b.ontouchmove = (e) => {
+    const p = e.touches[0];
+    if (start && (e.touches.length !== 1 || Math.hypot(p.clientX - start.clientX, p.clientY - start.clientY) > 9))
+      start = undefined;
+  };
+  b.addEventListener(
+    'touchend',
+    (e) => {
+      const from = start,
+        p = e.changedTouches[0];
+      start = undefined;
+      if (
+        !from ||
+        !p ||
+        !e.cancelable ||
+        e.touches.length ||
+        p.identifier !== from.identifier ||
+        Math.hypot(p.clientX - from.clientX, p.clientY - from.clientY) > 9
+      )
+        return;
+      if (!b.contains(document.elementFromPoint(p.clientX, p.clientY))) return;
+      e.preventDefault();
+      b.click();
+    },
+    { passive: false },
+  );
   return b;
 }
 function toggle(text: string, on: boolean, run: () => void) {
@@ -49,6 +84,7 @@ export async function soundDesk(project: GameProject, id?: string) {
     dry = false,
     pending = false,
     master = false;
+  let until = Infinity;
   let active: Session | undefined,
     frame = 0,
     scope: ReturnType<typeof spectrum> | undefined;
@@ -108,6 +144,7 @@ export async function soundDesk(project: GameProject, id?: string) {
     play.textContent = active ? '■ Stop' : '▶ Play';
     before.setAttribute('aria-pressed', String(dry));
     before.textContent = dry ? 'After' : 'Before';
+    before.setAttribute('aria-label', before.textContent);
     before.title = dry ? 'Hear the effects again' : 'Bypass all effects';
     undo.disabled = !desk.undoable;
     redo.disabled = !desk.redoable;
@@ -144,17 +181,7 @@ export async function soundDesk(project: GameProject, id?: string) {
     try {
       await session.ready;
       if (dry) session.rack(true);
-      let left = session.sources.length;
-      for (const source of session.sources)
-        source.onended = () => {
-          if (!--left && active === session) {
-            const remain = session.duration - Math.max(...session.sources.map((s) => s.buffer!.duration));
-            setTimeout(() => {
-              if (active === session) stop();
-            }, remain * 1000);
-          }
-        };
-      session.play();
+      until = session.play() ?? Infinity;
       report(dry ? 'Before · effects bypassed' : 'Playing the mix');
     } catch (e) {
       stop();
@@ -371,7 +398,10 @@ export async function soundDesk(project: GameProject, id?: string) {
           t.bands = JSON.parse(gesture).tracks[track].bands;
           tune();
         } else desk.record(gesture);
-        draw();
+        // Keep the capture target until the browser delivers touchend.
+        requestAnimationFrame(() => {
+          if (dialog.open) draw();
+        });
       },
     );
     const selected = t.bands[band];
@@ -541,6 +571,7 @@ export async function soundDesk(project: GameProject, id?: string) {
     frame = requestAnimationFrame(tick);
     if (now - last < 40) return;
     last = now;
+    if (active && c.currentTime >= until) stop();
     const m = active?.listen(master ? -1 : track);
     if (m) {
       const r = m.read();
