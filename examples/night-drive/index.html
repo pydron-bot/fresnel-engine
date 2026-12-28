@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover" />
   <title>Night Drive — I-44</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -32,6 +32,7 @@
       #speedbox { bottom: auto; top: 184px; right: 12px; padding: 5px 10px; }
       #mph { font-size: 20px; }
     }
+    .credit, .credit a { font-size: 10px; color: #8391a7; }
     #mph { font-size: 28px; font-weight: 700; color: #f8fafc; line-height: 1; }
     #exitline { font-size: 11px; color: #94a3b8; margin-top: 4px; }
     #prompt {
@@ -40,6 +41,21 @@
       border-radius: 999px; padding: 7px 18px; font-size: 13px; font-weight: 600;
       color: #f8fafc; z-index: 25; pointer-events: none; display: none;
     }
+    /* Fingers: the buttons of touch.ts, with the speed out of their way and the exit's line to tap. */
+    .touchpads { position: fixed; bottom: calc(18px + env(safe-area-inset-bottom)); display: flex; gap: 12px; z-index: 30; }
+    .touchpads.left { left: calc(18px + env(safe-area-inset-left)); }
+    .touchpads.right { right: calc(18px + env(safe-area-inset-right)); }
+    .touchpads button {
+      width: 76px; height: 76px; border-radius: 50%; font-size: 14px; font-weight: 700; letter-spacing: 0.04em;
+      background: rgba(5, 8, 18, 0.5); touch-action: none; user-select: none; -webkit-user-select: none;
+      -webkit-touch-callout: none;
+    }
+    .touchpads button.held { background: rgba(56, 189, 248, 0.45); }
+    .touch canvas { touch-action: none; }
+    .touch #speedbox { top: auto; bottom: calc(108px + env(safe-area-inset-bottom)); right: calc(18px + env(safe-area-inset-right)); padding: 5px 10px; }
+    .touch #prompt { pointer-events: auto; bottom: calc(108px + env(safe-area-inset-bottom)); }
+    @media (orientation: portrait) { .touch #prompt { bottom: calc(190px + env(safe-area-inset-bottom)); white-space: nowrap; } }
+    .touch .controls button, .touch .controls select { min-height: 36px; }
     #loading {
       position: fixed; inset: 0; background: #02030a; display: flex; align-items: center; justify-content: center;
       color: #cbd5e1; font-size: 14px; z-index: 50; letter-spacing: 0.04em;
@@ -58,6 +74,7 @@
     <div class="panel">
       <div><strong>NIGHT DRIVE · I-44</strong> <span id="backend" style="color:#38bdf8"></span></div>
       <div id="stats" style="color:#94a3b8;margin-top:2px;">initializing…</div>
+      <div class="credit">Map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>, <a href="https://overturemaps.org" target="_blank" rel="noopener">Overture Maps Foundation</a> · businesses are made up</div>
       <div class="controls">
         <select id="startSel" title="Jump to exit">
           <option value="292">St. Louis · Start (MP 292)</option>
@@ -85,7 +102,7 @@
         <button id="camBtn">View: Eye (V)</button>
         <button id="beamBtn">Beam: Low (H)</button>
         <button id="rainBtn">Rain: Off (R)</button>
-        <button id="autoBtn">Auto: On (A)</button>
+        <button id="autoBtn">Auto: On (C)</button>
         <button id="fillBtn" style="display:none">Fill (F)</button>
       </div>
     </div>

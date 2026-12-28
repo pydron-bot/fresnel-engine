@@ -25,11 +25,13 @@ import { createHeroMotorcycle, createHeroPickup, createHeroSemi } from './vehicl
 import { buildTrafficArchetype, VEHICLE_FLEET_SPECS } from './vehicles/trafficFleet';
 import { makeNightHighwayEnvironment, makeStudioEnvironment } from './vehicles/headstart/envAndTex';
 import { roadAds, signPainter } from './ads/index';
+import { createTouchDrive } from './touch';
 
 const params = new URLSearchParams(location.search);
 const wantWebGL = params.get('backend') === 'webgl' || params.get('backend') === 'webgl2';
-const tierParam = (params.get('tier') ?? (innerWidth <= 520 ? 'phone' : 'high')) as QualityTier;
+const tierParam = (params.get('tier') ?? (Math.min(innerWidth, innerHeight) <= 520 ? 'phone' : 'high')) as QualityTier;
 const phone = tierParam === 'phone' || tierParam === 'low';
+const FINGERS = matchMedia('(pointer: coarse)').matches;
 let viewMode: 'eye' | 'chase' = params.get('view') === 'chase' ? 'chase' : 'eye';
 let autoDrive = params.get('auto') !== '0';
 let highBeam = params.get('beam') === 'high';
@@ -393,7 +395,7 @@ const syncButtons = () => {
   camBtn.textContent = `View: ${viewMode === 'eye' ? 'Eye' : 'Chase'} (V)`;
   beamBtn.textContent = `Beam: ${highBeam ? 'High' : 'Low'} (H)`;
   rainBtn.textContent = `Rain: ${rainOn ? 'On' : 'Off'} (R)`;
-  autoBtn.textContent = `Auto: ${autoDrive ? 'On' : 'Off'} (A)`;
+  autoBtn.textContent = `Auto: ${autoDrive ? 'On' : 'Off'} (C)`;
   dirBtn.textContent = `Dir: ${travelWay === 'wb' ? 'WB' : 'EB'} (X)`;
   fillBtn.style.display = driveMode === 'lot' ? 'inline-block' : 'none';
   nightState.highBeam.value = highBeam ? 1 : 0;
@@ -416,21 +418,28 @@ fillBtn.onpointerdown = () => { fillingHeld = true; };
 fillBtn.onpointerup = fillBtn.onpointerleave = () => { fillingHeld = false; };
 syncButtons();
 
+/** Off the highway at the exit that is near, or back onto it: the key E, or a tap on the line that says so. */
+const takeExit = () => {
+  if (driveMode === 'lot') {
+    returnToHighway();
+  } else {
+    const near = placeHost.nearbyExit(player.s);
+    if (near) void enterLot(near.exitId, false);
+  }
+};
+promptEl.onclick = takeExit;
+createTouchDrive(keys, () => {
+  if (autoDrive) { autoDrive = false; syncButtons(); }
+});
+
 addEventListener('keydown', (e) => {
   keys.add(e.code);
   if (e.code === 'KeyV') { viewMode = viewMode === 'eye' ? 'chase' : 'eye'; syncButtons(); }
   if (e.code === 'KeyH') { highBeam = !highBeam; syncButtons(); }
   if (e.code === 'KeyR') { rainOn = !rainOn; syncButtons(); }
   if (e.code === 'KeyX') { toggleDir(); }
-  if (e.code === 'KeyA' && !keys.has('ShiftLeft') && driveMode === 'highway') { autoDrive = !autoDrive; syncButtons(); }
-  if (e.code === 'KeyE') {
-    if (driveMode === 'lot') {
-      returnToHighway();
-    } else {
-      const near = placeHost.nearbyExit(player.s);
-      if (near) void enterLot(near.exitId, false);
-    }
-  }
+  if (e.code === 'KeyC' && driveMode === 'highway') { autoDrive = !autoDrive; syncButtons(); }
+  if (e.code === 'KeyE') takeExit();
 });
 addEventListener('keyup', (e) => keys.delete(e.code));
 addEventListener('resize', () => {
@@ -673,11 +682,11 @@ function step(now: number): void {
         promptEl.textContent = fillingActive
           ? `Fueling… ${fuelLitres.toFixed(1)} / ${fuelCapLitres} L`
           : Math.abs(speed) < 0.2
-            ? 'Hold F to fill fuel · E to return to I-44'
+            ? (FINGERS ? 'Hold Fill for fuel · tap here to return to I-44' : 'Hold F to fill fuel · E to return to I-44')
             : 'Stop to fill fuel (F)';
       } else {
         promptEl.style.display = 'block';
-        promptEl.textContent = 'Press E to return to I-44 W';
+        promptEl.textContent = FINGERS ? 'Tap here to return to I-44' : 'Press E to return to I-44';
       }
     }
     origin = lotWorld;
@@ -706,7 +715,7 @@ function step(now: number): void {
     const nearPlaceExit = placeHost.nearbyExit(player.s);
     if (nearPlaceExit) {
       promptEl.style.display = 'block';
-      promptEl.textContent = `Exit ${nearPlaceExit.number} · ${nearPlaceExit.label} — press E to pull off`;
+      promptEl.textContent = `Exit ${nearPlaceExit.number} · ${nearPlaceExit.label} — ${FINGERS ? 'tap here' : 'press E'} to pull off`;
       // Also allow seamless manual pull-off past shoulder onto exit apron!
       if (!autoDrive && laneOffset > 4.95) void enterLot(nearPlaceExit.exitId, false);
     } else {

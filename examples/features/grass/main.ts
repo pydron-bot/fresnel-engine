@@ -256,7 +256,7 @@ function drawFrame(dt: number): void {
     season: 'Summer', sunDir: sky.sunDir, sunColor: treeSun, windAnim: true,
     lodBias: 1.85, forceLod: -1, smoothLod: true, impostors: true, culling: true,
     debugMode: 'off', snow: 0, wetness: 0, sssStrength: 0.22, gameBudget: false,
-    crossFadeMode: 'ign', variability: true,
+    crossFadeMode: 'ign', variability: true, deepSummer: true,
   });
   hyperShrubs.update({
     season: 'Summer', sunDir: sky.sunDir, sunColor: treeSun, windAnim: true,

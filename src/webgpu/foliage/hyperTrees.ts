@@ -1148,6 +1148,8 @@ export interface HyperForestOptions {
   crossFadeMode?: HyperCrossFadeMode;
   /** Enable multi-variant skeletons, GPU posture bow/lean & grove tint variability (default true). */
   variability?: boolean;
+  /** Summer leaves a third darker and less yellow, for a scene lit brightly by a low sun (default false). */
+  deepSummer?: boolean;
 }
 
 export interface HyperForestStats {
@@ -1179,7 +1181,7 @@ interface InternalSpot extends HyperTreeSpot {
 
 const SEASON_CFG: Record<Season, { tint: number; autumn: number; leafPresence: number; snowBoost: number }> = {
   Spring: { tint: 0xb6cf92, autumn: 0.0, leafPresence: 0.94, snowBoost: 0.0 },
-  Summer: { tint: 0xd2ded0, autumn: 0.0, leafPresence: 1.0, snowBoost: 0.0 },
+  Summer: { tint: 0xdddcc8, autumn: 0.0, leafPresence: 1.0, snowBoost: 0.0 },
   Autumn: { tint: 0xe6cfa8, autumn: 1.0, leafPresence: 0.90, snowBoost: 0.0 },
   Winter: { tint: 0xafc0c8, autumn: 0.0, leafPresence: 0.0, snowBoost: 0.55 },
 };
@@ -1228,6 +1230,7 @@ export function buildHyperForest(
   const uSunCol = uniform(new THREE.Color(1, 0.9, 0.75));
   const uWindOn = uniform(1);
   const uSeasonTint = uniform(new THREE.Color(1, 1, 1));
+  const uDeep = uniform(0); // 1: `deepSummer`
   const uAutumn = uniform(0);
   const uLeafPresence = uniform(1);
   const uDebugMode = uniform(0);
@@ -1341,13 +1344,13 @@ export function buildHyperForest(
               : sg.species === 'oak'
                 ? mix(vec3(0.46, 0.24, 0.08), vec3(0.64, 0.36, 0.11), aMeta.w)
                 : vec3(0.76, 0.82, 0.72);
-          const sage = mix(lSmp.rgb, vec3(dot(lSmp.rgb, vec3(0.30, 0.59, 0.11))).mul(vec3(0.84, 0.96, 0.85)), float(0.28));
+          const sage = mix(lSmp.rgb, vec3(dot(lSmp.rgb, vec3(0.30, 0.59, 0.11))).mul(mix(vec3(0.92, 0.96, 0.78), vec3(0.84, 0.96, 0.85), uDeep)), float(0.28));
           // Per-instance + world-space macro grove color drift breaks uniform copy-paste!
           const wetLeaf = mix(float(1.0), float(0.72), uWetness);
           const groveDrift = sin(aMeta.y.mul(0.045)).mul(cos(aMeta.z.mul(0.041))).mul(0.5).add(0.5);
-          const instMul = mix(float(1.0), mix(float(0.84), float(1.14), aMeta.w), uVarOn);
-          const microClimate = mix(vec3(1.0), mix(vec3(0.92, 0.96, 1.04), vec3(1.06, 1.01, 0.90), groveDrift), uVarOn);
-          const summerCol = prev.rgb.mul(sage).mul(shared.uSeasonTint.rgb).mul(0.86).mul(wetLeaf).mul(instMul).mul(microClimate);
+          const instMul = mix(float(1.0), mix(float(0.84), mix(float(1.16), float(1.14), uDeep), aMeta.w), uVarOn);
+          const microClimate = mix(vec3(1.0), mix(vec3(0.92, 0.96, 1.04), mix(vec3(1.08, 1.01, 0.88), vec3(1.06, 1.01, 0.90), uDeep), groveDrift), uVarOn);
+          const summerCol = prev.rgb.mul(sage).mul(shared.uSeasonTint.rgb).mul(mix(float(1.16), float(0.86), uDeep)).mul(wetLeaf).mul(instMul).mul(microClimate);
           const autumnLeaf = prev.rgb.mul(autCol).mul(luma).mul(0.94).mul(wetLeaf).mul(instMul).mul(microClimate);
           const leafCol = mix(summerCol, autumnLeaf, sg.deciduous ? uAutumn : float(0));
 
@@ -1404,7 +1407,7 @@ export function buildHyperForest(
               : sg.species === 'oak'
                 ? mix(vec3(0.18, 0.34, 0.06), vec3(0.54, 0.22, 0.04), uAutumn)
                 : vec3(0.12, 0.26, 0.06);
-          const sssAdd = clamp(glowTint.mul(uSunCol).mul(fwdScatter.add(rim.mul(fwdScatter))).mul(mask).mul(sunUp).mul(uSssStrength).mul(0.24), 0.0, 0.22);
+          const sssAdd = clamp(glowTint.mul(uSunCol).mul(fwdScatter.add(rim.mul(fwdScatter))).mul(mask).mul(sunUp).mul(uSssStrength).mul(mix(float(0.34), float(0.24), uDeep)), 0.0, mix(float(0.32), float(0.22), uDeep));
           return prev.add(sssAdd);
         })(),
       },
@@ -1542,7 +1545,9 @@ export function buildHyperForest(
       uSunCol.value.copy(opts.sunColor);
       uWindOn.value = opts.windAnim ? 1 : 0;
       const sc = SEASON_CFG[opts.season] ?? SEASON_CFG.Summer;
-      uSeasonTint.value.setHex(sc.tint);
+      const deep = !!opts.deepSummer && opts.season === 'Summer';
+      uDeep.value = deep ? 1 : 0;
+      uSeasonTint.value.setHex(deep ? 0xd2ded0 : sc.tint);
       uAutumn.value = sc.autumn;
       uLeafPresence.value = sc.leafPresence;
       uDebugMode.value = DEBUG_CODE[opts.debugMode] ?? 0;
