@@ -1,0 +1,11 @@
+{
+  "errors": 0,
+  "errorList": [],
+  "gpuBench": {
+    "flatMs": 6.402,
+    "shadeMs": 6.42,
+    "pomMs": 6.323,
+    "deltaShadeMs": 0.018,
+    "deltaPomMs": -0.079
+  }
+}

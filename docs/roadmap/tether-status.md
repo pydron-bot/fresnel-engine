@@ -2,6 +2,20 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-28 — Job 155 complete (first step): surfaces with real depth (`feat/deep-surfaces`)
+
+- **Built `src/experimental/deepSurfaces/` (`origin/wip/release-97` @ `8efc1760`):**
+  - `types.ts`, `heights.ts` (pure TS, zero Three.js/DOM): tileable procedural `height` / `albedo` / `normal` map generators for **all 6 named surfaces** — **`brick`**, **`cobbles`**, **`bark`**, **`roof_tiles`**, **`gravel`**, **`carved_stone`** — plus CPU reference `raymarchHeightField()` proving grazing UV offset & silhouette edge clipping. *(Caught & fixed a reversed-edge `smooth(a, b, x)` bug where `b < a` collapsed cobbles/gravel/carved-stone domes into step cliffs!)*
+  - `material.ts` (`createDeepSurfaceTextures`, `createDeepSurfaceUniforms`, `makeDeepSurfaceMaterial`): single-pass cotangent-frame (`dFdx`/`dFdy`) TSL shader with zero extra triangles across 3 modes: **`flat` (Before)**, **`shade` (Phone — normal + crevice AO, `0` raymarch loops)**, and **`pom` (High — 10-step linear POM + linear interpolation refine + 4-step grazing low-sun self-shadowing + `Discard()` silhouette edge break)**.
+- **Built feature page `examples/features/deep-surfaces/`:** low golden-sunset scene with a **12-tri brick wall** (swappable across all 6 surfaces!), flush **terracotta roof-tile coping**, **carved stone plinth**, **2-tri cobblestone street**, **crushed gravel verge**, and **64-tri furrowed oak bark tree trunk**, plus `Flat / Phone / High POM` toggle, 6-surface gallery chips, `Sun Elevation (8°–58°)` & `Relief Depth` sliders, and honest bracketed `window.__dsBench(30)` hook.
+- **Verified (real Quadro P1000 WebGPU, `0` console errors, `tsc --noEmit` `0` errors, `tests/deepSurfaces.test.ts` `3/3` pass in `95 ms`, `docs/benchmarks/j155_proof/`):**
+  - **Honest un-vsynced GPU time (`queue.onSubmittedWorkDone()`, 30 runs bracketed `flat/shade/pom/flat2`):** `flat 6.402 ms` · `shade (Phone) 6.420 ms (Δ +0.018 ms)` · **`pom (High) 6.323 ms (Δ <= 0.0 ms, target < 1.0 ms!)`**.
+  - `j155_modes_compare.webp`: unmistakable progression from `Flat` → `Phone (Normal + AO)` → `High (POM + Self-Shadow)` → dramatic grazing `12°` close-up!
+  - `j155_six_surfaces.webp`: all 6 procedural surfaces (`Brick`, `Cobbles`, `Oak Bark`, `Terracotta Roof Tiles`, `Crushed Gravel`, `Carved Stone Ashlar`) popping cleanly out of flat low-poly quads!
+  - `j155_hero.webp` & `j155_phone.webp` (`390×844` shade-only).
+- *Honest notes for owner review:* Step 1 uses a simple low-poly oak canopy puff & unlit sky dome to frame the relief; step 2 should swap in `hyperTrees` foliage, add cylindrical-silhouette grazing clipping along the bark cylinder profile, and add `materialsShelf` integration so every brick/cobble/roof building gets free POM on High.
+- **Next:** Check `origin/feat/sound-studio` for **Job 149**, then **Job 156 (`feat/portals`, windows to elsewhere)** → **157 (`feat/glass`)** → **158 (`feat/film-camera`)**.
+
 ## 2026-12-28 — Job 154 complete (first step): time leaves marks (`feat/weathering`)
 
 - **Built `src/experimental/weathering/` layered on `src/experimental/materialsShelf/recipes.ts` (`origin/wip/release-97` @ `8efc1760`):**
