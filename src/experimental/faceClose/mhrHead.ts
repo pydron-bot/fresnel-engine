@@ -134,6 +134,24 @@ export class MhrHeadModel {
     return this.byteLength + this.baseCm.byteLength;
   }
 
+  /** Triangle index buffer (`faceCount * 3`) for live sparse normal-delta computation. */
+  getFaces(): Uint16Array {
+    return this.faces;
+  }
+
+  /** Sparse vertex deltas (meters) for one named FACS expression (`0..71`). */
+  getExpressionDeltaMeters(name: string): { indices: Uint16Array; deltas: Float32Array } | null {
+    const idx = this.exprLookup.get(name);
+    if (idx === undefined) return null;
+    const idxs = this.exIdx[idx];
+    const vals = this.exVal[idx];
+    if (!idxs || !vals) return null;
+    const sc = this.header.expressionShapes[idx].scale * 0.01; // cm -> meters
+    const deltas = new Float32Array(idxs.length * 3);
+    for (let i = 0; i < vals.length; i++) deltas[i] = vals[i] * sc;
+    return { indices: idxs, deltas };
+  }
+
   /** Evaluate vertex positions (meters, origin at rest eye midpoint) for an identity + expression. */
   evaluatePositionsMeters(id: MhrHeadIdentity = {}): Float32Array {
     const pos = this.baseCm.slice();
@@ -198,6 +216,7 @@ export class MhrHeadModel {
     const atArr = new Float32Array(vn * 2);
     const localMmArr = new Float32Array(vn * 3);
     const partArr = new Float32Array(vn * 2);
+    const vertIdxArr = new Float32Array(vn);
 
     // Derive eye shift by tracking centroid shift of the eyelid corners from rest pose!
     const eyeShift = (upper: number[], lower: number[], restCenterCm: [number, number, number]): THREE.Vector3 => {
@@ -253,6 +272,7 @@ export class MhrHeadModel {
       localMmArr[i * 3] = xMm;
       localMmArr[i * 3 + 1] = yMm;
       localMmArr[i * 3 + 2] = zMm;
+      vertIdxArr[i] = i;
 
       // Face UV coordinates in mm for anatomical shader zones (lip crease, cheek blush, nose tip, T-zone).
       // Sentinels push back of skull out of front feature bells.
@@ -273,6 +293,7 @@ export class MhrHeadModel {
       skinGeometry.setAttribute('aPart', new THREE.BufferAttribute(partArr, 2));
       skinGeometry.setAttribute('aRegion', new THREE.BufferAttribute(regionsF, 4));
       skinGeometry.setAttribute('aThickness', new THREE.BufferAttribute(thickArr, 1));
+      skinGeometry.setAttribute('aVertIdx', new THREE.BufferAttribute(vertIdxArr, 1));
     }
     skinGeometry.setIndex(new THREE.BufferAttribute(this.faces, 1));
     skinGeometry.computeVertexNormals();

@@ -27,4 +27,16 @@ export {
   type SkinDetailData,
   type SkinDetailOptions,
 } from './skinDetail';
+export {
+  EXPR_MAX_SLOTS,
+  EXPR_SLOT_H,
+  EXPR_TEX_H,
+  EXPR_TEX_W,
+  LIVE_EXPRESSION_PRESETS,
+  LiveFaceController,
+  createGpuExpressionBank,
+  type GpuExpressionBankHandle,
+  type LiveExpressionMood,
+  type LiveFaceFrame,
+} from './liveExpressions';
 export { buildPlainShirt, crewNeckY, type PlainShirtHandle, type PlainShirtOptions } from './plainShirt';

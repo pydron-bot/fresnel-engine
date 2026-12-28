@@ -23,6 +23,7 @@ import {
   varying, vec2, vec3, vec4,
 } from 'three/tsl';
 import type { EyeSocketInfo, HeadSurfaceData } from './headMesh';
+import type { GpuExpressionBankHandle } from './liveExpressions';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
@@ -47,6 +48,12 @@ export interface FineHairOptions {
   readonly partX?: number;
   /** Eyebrow thickness multiplier (default `0.50` = half thickness!). */
   readonly browScale?: number;
+  /** Optional GPU expression bank so brows, lashes & hair roots stay glued to moving skin (Job 188). */
+  readonly exprBank?: GpuExpressionBankHandle;
+  /** Optional 128×1 RGBA16F guide-strand sway delta texture (head-local tip offsets, High `long` only!). */
+  readonly swayTex?: THREE.DataTexture;
+  /** Optional rest root coordinates of the 128 guide strands (`length = 128 * 3`) matching `swayTex`. */
+  readonly guideRoots?: Float32Array;
 }
 
 export interface FineHairHandle {
@@ -905,7 +912,10 @@ export function createFineHair(head: HeadSurfaceData, opts: FineHairOptions): Fi
     for (let i = 0; i < brows.count; i++) brows.meta[i * 4] *= 1.9;
     const lashes = buildEyelashStrands(head.leftEye, head.rightEye, 52, 24, isMale);
     const phoneFine = concatStrands([brows, lashes]);
-    const fineMesh = makeStrandMesh(phoneFine, 2, uHairColor, uLightDir, uLightColor, uPixelScale, origin);
+    const fineMesh = makeStrandMesh(phoneFine, 2, uHairColor, uLightDir, uLightColor, uPixelScale, origin, {
+      headPos: opts.exprBank ? (head.skinGeometry.getAttribute('position') as THREE.BufferAttribute).array as Float32Array : undefined,
+      exprBank: opts.exprBank,
+    });
     group.add(fineMesh.mesh);
     tris += fineMesh.tris;
 
@@ -935,7 +945,12 @@ export function createFineHair(head: HeadSurfaceData, opts: FineHairOptions): Fi
   const lashes = buildEyelashStrands(head.leftEye, head.rightEye, opts.tier === 'ultra' ? 165 : 130, opts.tier === 'ultra' ? 78 : 62, isMale);
 
   const merged = concatStrands([scalp, brows, lashes]);
-  const built = makeStrandMesh(merged, opts.tier === 'ultra' || style === 'long' ? 4 : 3, uHairColor, uLightDir, uLightColor, uPixelScale, origin);
+  const built = makeStrandMesh(merged, opts.tier === 'ultra' || style === 'long' ? 4 : 3, uHairColor, uLightDir, uLightColor, uPixelScale, origin, {
+    headPos: opts.exprBank ? (head.skinGeometry.getAttribute('position') as THREE.BufferAttribute).array as Float32Array : undefined,
+    exprBank: opts.exprBank,
+    swayTex: style === 'long' ? opts.swayTex : undefined,
+    guideRoots: style === 'long' ? opts.guideRoots : undefined,
+  });
   const cap = buildHairShadowCap(
     head,
     origin,
@@ -967,6 +982,46 @@ export function createFineHair(head: HeadSurfaceData, opts: FineHairOptions): Fi
   };
 }
 
+/** Fast nearest-point index lookup for binding strand roots to moving skin vertices (once at load). */
+function bindNearestVertices(p0: Float32Array, refPos: Float32Array, count: number): Float32Array {
+  const out = new Float32Array(count);
+  const rv = refPos.length / 3;
+  // Spatial cell size `12 mm` makes 15,000 queries run in ~4 ms!
+  const invCell = 1 / 0.012;
+  const cells = new Map<number, number[]>();
+  const key = (cx: number, cy: number, cz: number) => ((cx + 32) & 63) | (((cy + 32) & 63) << 6) | (((cz + 32) & 63) << 12);
+  for (let i = 0; i < rv; i++) {
+    const cx = Math.floor(refPos[i * 3] * invCell);
+    const cy = Math.floor(refPos[i * 3 + 1] * invCell);
+    const cz = Math.floor(refPos[i * 3 + 2] * invCell);
+    const k = key(cx, cy, cz);
+    let arr = cells.get(k);
+    if (!arr) { arr = []; cells.set(k, arr); }
+    arr.push(i);
+  }
+  for (let s = 0; s < count; s++) {
+    const sx = p0[s * 3], sy = p0[s * 3 + 1], sz = p0[s * 3 + 2];
+    const cx = Math.floor(sx * invCell), cy = Math.floor(sy * invCell), cz = Math.floor(sz * invCell);
+    let bestD = Infinity, bestI = 0;
+    for (let dz = -1; dz <= 1; dz++) {
+      for (let dy = -1; dy <= 1; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          const arr = cells.get(key(cx + dx, cy + dy, cz + dz));
+          if (!arr) continue;
+          for (let j = 0; j < arr.length; j++) {
+            const vi = arr[j];
+            const ddx = sx - refPos[vi * 3], ddy = sy - refPos[vi * 3 + 1], ddz = sz - refPos[vi * 3 + 2];
+            const d2 = ddx * ddx + ddy * ddy + ddz * ddz;
+            if (d2 < bestD) { bestD = d2; bestI = vi; }
+          }
+        }
+      }
+    }
+    out[s] = bestI;
+  }
+  return out;
+}
+
 /**
  * Single instanced GPU draw evaluating cubic Bezier hair curves + camera-facing ribbon width
  * + subpixel coverage taper + calmed Chiang (2016) dual-lobe R/TT/TRT hair shading + self-shadowing!
@@ -979,6 +1034,12 @@ function makeStrandMesh(
   uLightColor: N,
   uPixelScale: N,
   skullOrigin: THREE.Vector3,
+  anim?: {
+    headPos?: Float32Array;
+    exprBank?: GpuExpressionBankHandle;
+    swayTex?: THREE.DataTexture;
+    guideRoots?: Float32Array;
+  },
 ): { mesh: THREE.Mesh; tris: number; dispose(): void } {
   const geo = new THREE.InstancedBufferGeometry();
   const basePos: number[] = [];
@@ -1001,6 +1062,27 @@ function makeStrandMesh(
   geo.setAttribute('aP2', new THREE.InstancedBufferAttribute(strands.p2, 3));
   geo.setAttribute('aP3', new THREE.InstancedBufferAttribute(strands.p3, 3));
   geo.setAttribute('aMeta', new THREE.InstancedBufferAttribute(strands.meta, 4));
+  const useExprBind = Boolean(anim?.exprBank && anim?.headPos);
+  if (useExprBind) {
+    geo.setAttribute('aVertIdx', new THREE.InstancedBufferAttribute(bindNearestVertices(strands.p0, anim!.headPos!, strands.count), 1));
+  }
+  const useGuideSway = Boolean(anim?.swayTex && anim?.guideRoots && anim.guideRoots.length >= 3);
+  if (useGuideSway) {
+    const gr = anim!.guideRoots!;
+    const gc = gr.length / 3;
+    const gIdx = new Float32Array(strands.count);
+    for (let s = 0; s < strands.count; s++) {
+      const sx = strands.p0[s * 3], sy = strands.p0[s * 3 + 1], sz = strands.p0[s * 3 + 2];
+      let bestD = Infinity, bestG = 0;
+      for (let g = 0; g < gc; g++) {
+        const dx = sx - gr[g * 3], dy = sy - gr[g * 3 + 1], dz = sz - gr[g * 3 + 2];
+        const d2 = dx * dx + dy * dy + dz * dz;
+        if (d2 < bestD) { bestD = d2; bestG = g; }
+      }
+      gIdx[s] = bestG;
+    }
+    geo.setAttribute('aGuideIdx', new THREE.InstancedBufferAttribute(gIdx, 1));
+  }
   geo.instanceCount = strands.count;
   geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, -0.05, 0), 0.42);
 
@@ -1018,7 +1100,19 @@ function makeStrandMesh(
   const w1 = omt.mul(omt).mul(t).mul(3.0);
   const w2 = omt.mul(t).mul(t).mul(3.0);
   const w3 = t.mul(t).mul(t);
-  const centerLocal = p0.mul(w0).add(p1.mul(w1)).add(p2.mul(w2)).add(p3.mul(w3));
+  let centerLocal: N = p0.mul(w0).add(p1.mul(w1)).add(p2.mul(w2)).add(p3.mul(w3));
+  // Keep brows, eyelashes & hair roots locked to moving skin vertices on GPU (Job 188)!
+  if (useExprBind) {
+    const dSkin = anim!.exprBank!.sampleAtVertex(attribute('aVertIdx', 'float')).dPos;
+    centerLocal = centerLocal.add(dSkin);
+  }
+  // Sway long hair smoothly using the 128 simulated guide strands (`0` at scalp root -> `1` at tips)!
+  if (useGuideSway) {
+    const isLongStrand = float(1.0).sub(smoothstep(-0.1, 0.4, meta.w));
+    const guideU = attribute('aGuideIdx', 'float').add(0.5).div(float(anim!.guideRoots!.length / 3));
+    const swayOffset = texture(anim!.swayTex!, vec2(guideU, float(0.5))).xyz;
+    centerLocal = centerLocal.add(swayOffset.mul(t.mul(t)).mul(isLongStrand));
+  }
 
   const d0 = p1.sub(p0).mul(omt.mul(omt).mul(3.0));
   const d1 = p2.sub(p1).mul(omt.mul(t).mul(6.0));

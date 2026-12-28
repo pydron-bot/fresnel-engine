@@ -14,11 +14,13 @@
 import * as THREE from 'three/webgpu';
 import {
   abs, attribute, cameraPosition, clamp, cross, dot, exp, float, fwidth, length, log, max, min, mix,
-  mx_noise_float, normalView, normalWorld, normalize, positionView, positionWorld, pow, select,
+  modelViewMatrix, modelWorldMatrix, mx_noise_float, normalLocal, normalView, normalWorld, normalize,
+  positionLocal, positionView, positionWorld, pow, select,
   sign, sin, smoothstep, texture, uniform, varying, vec2, vec3, vec4,
 } from 'three/tsl';
 import { FACE_AT, FACE_PART } from '../../assets/humanoid/face';
 import { DETAIL_MAP_SPEC } from './skinDetail';
+import type { GpuExpressionBankHandle } from './liveExpressions';
 import { SKIN_LUT_SPEC, SKIN_TONE_PRESETS, bakeBurleySssLut, bakeSkinLut, type SkinToneId } from './skinLut';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -226,6 +228,8 @@ export interface CloseSkinMaterialOptions {
   readonly neckCutMm?: number;
   /** Optional cylindrical neck clip radius in X (mm) used when `neckCutMm` is set to strip MHR shoulder wings. */
   readonly neckRadiusMm?: number;
+  /** Optional GPU 8-slot live FACS expression bank (`liveExpressions.ts`, Job 188). */
+  readonly exprBank?: GpuExpressionBankHandle;
 }
 
 /**
@@ -315,11 +319,12 @@ export function createCloseSkinMaterials(opts: CloseSkinMaterialOptions = {}): C
   const isForeheadZone = smoothstep(14.0, 26.0, ay);
   const isSmileZone = smoothstep(-90.0, -70.0, ay).mul(float(1.0).sub(smoothstep(10.0, 22.0, ay)));
   const isNeckZone = float(1.0).sub(smoothstep(-115.0, -98.0, ay));
+  const creaseMask = smoothstep(float(0.06), float(0.28), abs(dynLine));
   const lineWeight = float(0.12)
-    .add(ageT.mul(1.52))
-    .add(uExprBrowRaise.mul(isForeheadZone).mul(1.05))
-    .add(uExprSmile.mul(isSmileZone).mul(1.05))
-    .add(ageT.mul(isNeckZone).mul(0.36));
+    .add(ageT.mul(1.38))
+    .add(uExprBrowRaise.mul(isForeheadZone).mul(0.62).mul(creaseMask))
+    .add(uExprSmile.mul(isSmileZone).mul(0.62).mul(creaseMask))
+    .add(ageT.mul(isNeckZone).mul(0.32));
   const activeDynH = dynLine.mul(lineWeight).mul(uDetailOn);
   const activeStaticH = staticRelief.mul(uDetailOn);
 
@@ -479,7 +484,7 @@ export function createCloseSkinMaterials(opts: CloseSkinMaterialOptions = {}): C
   // Detail map supplies wrinkles, under-eye bags/hollows, Langer cheek crosshatch, and vertical lip lines!
   const cellHeight: N = cellDome
     .sub(porePit.mul(0.88))
-    .add(activeDynH.mul(2.35))
+    .add(activeDynH.mul(1.55))
     .add(activeStaticH.mul(0.28))
     .add(stubbleFollicle.mul(stubbleDetailFade).mul(0.24))
     .mul(uReliefAmp).toVar();
@@ -542,21 +547,32 @@ export function createCloseSkinMaterials(opts: CloseSkinMaterialOptions = {}): C
   const clearcoat = clamp(oilZone.mul(0.20).add(lipMask.mul(0.14)).mul(float(1.0).sub(poreUnresolved.mul(0.32))).mul(isSkinAny), 0.0, 0.32);
   const clearcoatRough = clamp(mix(0.40, 0.32, lipMask).sub(oilZone.mul(0.08)).add(handoverRough.mul(0.45)), 0.22, 0.62);
 
+  // Optional GPU live FACS expression displacement & smooth deformed vertex normals (Job 188).
+  // Evaluate strictly PER VERTEX via `varying()` (never interpolate `aVertIdx` across triangles!).
+  const exprRes = isMhr && opts.exprBank ? opts.exprBank.sampleAtVertex(attribute('aVertIdx', 'float')) : null;
+  const vExprLocalN: N = exprRes ? varying(normalize(normalLocal.add(exprRes.dNorm))) : null;
+  const defViewN: N = vExprLocalN
+    ? normalize(modelViewMatrix.mul(vec4(vExprLocalN, 0.0)).xyz)
+    : normalView;
+  const defWorldN: N = vExprLocalN
+    ? normalize(modelWorldMatrix.mul(vec4(vExprLocalN, 0.0)).xyz)
+    : normalWorld;
+
   // Screen-space derivative normal perturbation recalibrated for velvety real side-lit skin & crisp folds!
   const dx: N = positionView.dFdx();
   const dy: N = positionView.dFdy();
-  const r1 = cross(dy, normalView);
-  const r2 = cross(normalView, dx);
+  const r1 = cross(dy, defViewN);
+  const r2 = cross(defViewN, dx);
   const det = dot(dx, r1).toVar();
   const slope = r1.mul(cellHeight.dFdx()).add(r2.mul(cellHeight.dFdy())).mul(sign(det));
   const most = abs(det).add(1e-10);
   const rawTilt = slope.div(most).mul(mix(float(0.00024), float(0.00038), uDetailOn)).mul(isSkinAny);
   const tiltLen = length(rawTilt);
   const clampedTilt = rawTilt.div(max(tiltLen, float(1.0))).mul(min(tiltLen, float(0.40)));
-  const bumpedNormal = normalize(normalView.sub(clampedTilt));
+  const bumpedNormal = normalize(defViewN.sub(clampedTilt));
 
   // Subsurface scattering: pre-integrated Burley curvature LUT + subtle backlit thin-slab glow.
-  const Nn = normalize(normalWorld);
+  const Nn = normalize(defWorldN);
   const V = normalize(cameraPosition.sub(positionWorld));
   const L = normalize(uLightDir);
   const ndl = dot(Nn, L);
@@ -591,17 +607,20 @@ export function createCloseSkinMaterials(opts: CloseSkinMaterialOptions = {}): C
   const bustKeep = isMhr ? float(1.0).sub(smoothstep(bustCut.sub(2.0), bustCut.add(1.0), localMm.y.negate())) : float(1.0);
   const material = new THREE.MeshPhysicalNodeMaterial();
   material.name = 'face-close-skin';
+  if (exprRes) {
+    material.positionNode = positionLocal.add(exprRes.dPos);
+  }
   material.colorNode = vec4(albedo, 1.0);
   if (isMhr) {
     if (opts.neckCutMm !== undefined) {
       // Keep the entire head/jaw/chin and solid neck column down into the shirt collar,
-      // clipping only the wide horizontal shoulder wings below y = -118 mm!
+      // clipping wide shoulder wings and stopping cleanly inside the crew collar!
       const cut = opts.neckCutMm;
       const neckRx = opts.neckRadiusMm ?? 74.0;
       const dropY = localMm.y.negate();
-      const belowJaw = smoothstep(float(114.0), float(134.0), dropY);
-      const neckZCenter = mix(float(16.0), float(4.0), clamp(dropY.sub(114.0).div(60.0), 0.0, 1.0));
-      const neckDist = length(vec2(localMm.x.div(neckRx), localMm.z.sub(neckZCenter).div(98.0)));
+      const belowJaw = smoothstep(float(134.0), float(154.0), dropY);
+      const neckZCenter = mix(float(12.0), float(-4.0), clamp(dropY.sub(114.0).div(55.0), 0.0, 1.0));
+      const neckDist = length(vec2(localMm.x.div(neckRx), localMm.z.sub(neckZCenter).div(96.0)));
       const radialKeep = mix(float(1.0), float(1.0).sub(smoothstep(0.90, 1.03, neckDist)), belowJaw);
       const bottomKeep = float(1.0).sub(smoothstep(float(cut - 8), float(cut + 4), dropY));
       material.opacityNode = bottomKeep.mul(radialKeep);
