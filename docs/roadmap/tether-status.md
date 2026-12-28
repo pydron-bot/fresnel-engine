@@ -2,6 +2,35 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-28 — Job 164 complete: Combined walkable evening street (Jobs 154–158 together) (`feat/film-camera` @ `34b4e1a0`)
+
+- **Merged `origin/main` (rc.97 @ `8efc1760`)** and integrated `src/experimental/{weathering,materialsShelf,deepSurfaces,portals,glass,buildings,vehicles}` from their latest branches into ONE walkable evening city block at `examples/features/evening-street/` (`WASD`/arrows walk, mouse drag look, view bookmarks, tier switcher, film-stock toggle, weathering age slider).
+- **Fixed all 4 defects noted in `NOTES.md 12:25 UTC` directly in the shared modules:**
+  1. **154 Weathering (brick scale):** realistic running-bond kiln bricks (`24×12` per tile on walls, `16×8` in `deepSurfaces/heights.ts`) layered with `materialsShelf` recipes (`brick`, `granite`, `steel`, `wood_painted`) for rain streaks, damp moss, iron-cornice rust, and dust.
+  2. **155 Deep Surfaces (granite paving):** replaced hemispherical Voronoi ball domes in `src/experimental/deepSurfaces/heights.ts` (`kind === 'cobbles'`) with **staggered flat-topped rectangular granite street setts** featuring crisp chamfered edges & narrow damp sandy joints (zero ball heap!).
+  3. **157 Glass (`HARBOR BAR` room + refraction):** built an enclosed warm pub interior (oak plank floor, brick back wall, walnut counter, brass footrail, red leather bar stools, green-shaded amber pendant lamps, backlit shelf with 12 Beer-Lambert `clear_soda`/`amber_bottle` glass bottles). Added optional `refractTex` screen-space refraction with chromatic RGB spread to `makeOpticalGlassMaterial()` (`src/experimental/glass/material.ts`), driven by a live `refractRT` backdrop capture so interior bricks, pendant cords, and bottles visibly bend behind the emerald-tinted leaded plate glass.
+  4. **158 Film Camera (grain & shadows):** retuned `FILM_STOCKS` in `src/experimental/filmCamera/rigs.ts` — `kodak_500t` grain dropped **`0.042 → 0.009`** (`bleach_bypass` `0.068 → 0.016`, `news_eng` `0.018 → 0.005`), and shadows switched from blue-teal to **neutral warm-charcoal (`[0.004, 0.002, -0.002]`)** via `cameraOptics` post pass.
+  5. **156 Portals & Mirrors:** live `PortalSystem` gilded street mirror reflecting the brick street & `HARBOR BAR` across the setts, plus live twilight coastal terrace doorway portal.
+- **3 weakest things caught in captures & mended before reporting:**
+  1. Mirror & portal planes sat `0.01 m` behind their solid backing frames -> pushed planes forward (`x = 9.41`, frames `x = 9.49`) revealing live reflections & doorway portal immediately.
+  2. Distant T-junction white apartment block glared bright daylight & hero `close` sedan paint looked black -> switched T-junction to moody evening-tinted brick `buildings-4`, sealed south side seam behind `HARBOR BAR`, and added a twilight `PMREMGenerator` environment map so the sedan gleams cleanly.
+  3. Heavy glass wobble (`0.024`) softened to crisp leaded-pane bending (`0.011`) and aimed `Brick & Setts` view squarely at the `16×8` POM brick pilaster beside the bar door.
+- **Combined cost on real Quadro P1000 WebGPU (`tsc --noEmit` 0 errors, `19/19` Vitest pass across all 5 suites, `0` console errors):**
+
+| Tier | Resolution | Frame time (EMA) | Draws (total incl. RT/portals/post) | Triangles | `refractRT` | Portals | Notes |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | --- |
+| **Phone** | `390×844` | `32.49 ms` | **`137`** (`<= 165`) | **`48,953`** (`<= 310,000`) | `256 px` | `1` | `POM: shade` (0 raymarch loops), `near` cars |
+| **Medium** | `1280×720` | `37.12 ms` | `204` | `64,741` | `512 px` | `2` | `POM: on`, `near` cars |
+| **High** | `1280×720` | `24.85 ms` (`~40 fps`) | `334` | `161,057` | `640 px` | `2` | `POM: on`, shadows on, **`close` sedan (`55.8k` tris)** |
+| **Ultra** | `1280×720` | `17.20 ms` (`~58 fps`) | `464` | `166,601` | `1024 px` | `2` | `POM: on`, shadows on, `close` sedan + `hyperTrees lod[0]` |
+
+- **3 weakest remaining items vs Curbside (`docs/benchmarks/j164_proof/j164_curbside_compare.webp`):**
+  1. The coastal portal doorway's twilight sky shader shows the warm horizon band in its lower half beneath a dark sea stripe (upside-down reflection feel).
+  2. The right-sidewalk `hyperTrees` maple (`7.2, -9.2`) falls slightly dark in shadow between streetlamps.
+  3. On `j164_street_hero.webp` the foreground left oak partially clips the `HARBOR` side of the `HARBOR BAR` sign (clear when walking past or clicking `Bar Glass`).
+- **Proofs:** `docs/benchmarks/j164_proof/j164_street_hero.webp`, `j164_details_sheet.webp`, `j164_curbside_compare.webp`, `j164_phone.webp`.
+- **Queue status:** Jobs **159, 160 (+ 3 live traffic photos), 165, 161, 162, 163, and 164** are all completed, verified on real WebGPU (`0` errors), and pushed. Waiting on human listening feedback before step 2 of **149** & **150**, and polling `origin/wip/tether-notes` every 20 min.
+
 ## 2026-12-28 — Job 163 complete: Supercell storm over real brick farmstead collapse, volumetric funnel & meadow (`feat/storm` @ `7ed8662e`)
 
 - **Merged `origin/main` (rc.97 @ `8efc1760`)** and pulled `src/experimental/buildings` from `origin/feat/collapse` (`9c937fa5`) so `feat/storm` builds standalone with real structural collapse.
