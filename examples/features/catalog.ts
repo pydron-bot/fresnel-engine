@@ -326,6 +326,33 @@ wind.triggerGust(x, z);`,
     keywords: ['grass', 'trees', 'forest', 'impostor', 'octahedral', 'wind', 'gust', 'lod', 'season', 'instancing', 'foliage'],
   },
   {
+    slug: 'rooms',
+    title: 'Rooms from rules',
+    summary: 'Start with a floor plan, then walk into a diner or motel room. Roll a new layout and check the view from the window.',
+    area: 'Weather & World', layer: 'experimental', icon: '🛎️', tint: 'linear-gradient(145deg,#163934,#bf6740)',
+    about: [
+      'The plan and the walk use the same walls, doors and furniture. Clear spaces in front of the furniture let you reach each seat and fixture.',
+    ],
+    cost: [['Furniture designs', '30 in the collection'], ['Diner footprint', '18 × 8 m']],
+    snippet: `const room = floorPlan('diner', 17);
+console.log(room.windows.length, room.items.length);`,
+    keywords: ['interior', 'walk', 'furniture', 'diner', 'booths', 'motel', 'floor plan', 'buildings'],
+  },
+  {
+    slug: 'towns',
+    title: 'A town at Exit 195',
+    summary: 'See how a town grows uphill from a highway ramp. Compare three layouts from above, then look around Main Street at eye level.',
+    area: 'Weather & World', layer: 'experimental', icon: '🛣️', tint: 'linear-gradient(145deg,#163b45,#779958)',
+    about: [
+      'The road and survey come from Night Drive and USGS terrain. The town is fictional. Lots face a street and the buildings share one mesh.',
+    ],
+    cost: [['Seed 17', '49 buildings'], ['Street grade limit', '7.5%']],
+    snippet: `const town = townBlocks(survey(exitLand(service)), 17);
+console.log(town.streets.length, town.lots.length);`,
+    docs: [{ label: 'The Exit 195 study', href: GH + 'docs/roadmap/exit195.md' }],
+    keywords: ['streets', 'night drive', 'town', 'terrain', 'lots', 'roads', 'buildings', 'diner', 'motel'],
+  },
+  {
     slug: 'buildings',
     title: 'Buildings from rules',
     summary: 'Nine kinds of building, from a thatched cottage to glass towers, each made from a handful of numbers. Fly past a whole harbor town at dusk, then roll another one.',

@@ -1,6 +1,6 @@
 # Exit 195 in daylight
 
-Run the examples with `npm run dev` and open `town-study/street.html?seed=17`.
+Run the examples with `npm run dev` and open `features/towns/index.html?seed=17`.
 Use **Above** to see the exit, follow the road uphill past **Ramp** and **Main St**, then visit **Homes**.
 Drag to turn the view. Pinch or scroll to change the distance. Tap a view again to reset it.
 Select 4, 17 or 39 to compare the same viewpoint in another layout. Copy the address to share a seed and viewpoint.
