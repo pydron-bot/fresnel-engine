@@ -1,5 +1,35 @@
 # Changelog
 
+## 9.0.0-rc.101
+
+### Design a vehicle in Studio, a better looking night drive, and guides you can try on the page
+
+**Studio** (preview)
+
+- **Vehicle designer:** pick one of 18 kinds, pull its length, roof and wheels, choose paint and trim, drive it through a slalom, put it into your scene or save it as a GLB with its collision box, lamps and levels of detail.
+
+**[Night drive](https://deeek.org/fresnel-engine/night-drive/index.html)** (experimental)
+
+- The other vehicles are the shaped ones now, near and far: sedans, coupes, police, compacts, crossovers, SUVs, minivans, pickups, vans and trucks. The dents over the wheels are gone.
+- The roadside has Missouri's meadows, rock cuts, barns, a creek and wooded hills. Trees, bushes and grass are green in the headlights instead of gray. The black band beside the shoulder is gone.
+- On stronger computers the lamps at two exits cast shadows, and their light bounces.
+- No shader is prepared while driving, and a phone draws 148 to 154 times a frame at Exit 247.
+
+**[Documentation](https://deeek.org/fresnel-engine/docs/index.html)**
+
+- Search the guides, and run a live example in the page.
+- New chapters on input, picking, cameras, panels, damage, saving, rendering, weather, terrain, effects, rigged models, traffic, road physics, music that adapts, measuring, offline builds, testing and upgrades.
+
+**Engine** (experimental)
+
+- `vehicleRules`: ten bodies with a close level, a new `traffic` level of 3,200 to 6,100 triangles, and a trim color of your own.
+- `createHyperTreeMaterial` for single trees outside a forest. The spruce is fuller and costs more: 1,152, 350 and 138 triangles instead of 756, 194 and 94.
+- Cloth over corners no longer shakes itself awake: the cause is gone, on top of the rule from release 100.
+
+**Limits**
+
+- Timed on a Quadro P1000, not on a phone. Around the big interchanges of the night drive a phone was once seen at 195 draws, over the limit of 165.
+
 ## 9.0.0-rc.100
 
 ### Curbside: drive off at once, without the wait
