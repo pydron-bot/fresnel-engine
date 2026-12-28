@@ -1,3 +1,4 @@
+import { interior } from './interior';
 import * as T from 'three/webgpu';
 import {
   approach,
@@ -150,12 +151,25 @@ function floorShadows() {
   };
   for (const a of p.rooms)
     fill(a.bounds, a.name.startsWith('Restroom') || a.name === 'Bathroom' ? '#b7c9c3' : '#d4bd99');
-  c.fillStyle = '#765d4024';
+  if (p.kind === 'diner') {
+    for (let x = 0; x < floor.width; x += 24)
+      for (let y = 0; y < floor.height; y += 24) {
+        c.fillStyle = (x + y) % 48 ? '#e3d4b5' : '#92ada4';
+        c.fillRect(x, y, 23.5, 23.5);
+      }
+    const shine = c.createLinearGradient(0, floor.height, 0, floor.height - 160);
+    shine.addColorStop(0, '#fff5c6b0');
+    shine.addColorStop(1, '#fff1c000');
+    c.fillStyle = shine;
+    for (const a of p.windows.filter((a) => a.z === 0))
+      c.fillRect((a.x - a.width * 0.5) * scale, floor.height - 160, a.width * scale, 160);
+  }
+  c.fillStyle = p.kind === 'diner' ? 'transparent' : '#765d4024';
   for (let i = 0; i < floor.width; i += 32) c.fillRect(i, 0, 1, floor.height);
   for (let i = 0; i < floor.height; i += 32) c.fillRect(0, i, floor.width, 1);
   c.shadowColor = '#21160788';
   c.shadowBlur = 13;
-  for (const a of [...p.items, ...p.walls]) fill(a, '#543e32');
+  for (const a of [...p.items, ...p.walls]) fill(a, '#543e323c');
   surface.scale.set(p.width, p.depth, 1);
   surface.position.set(p.width / 2, 0, -p.depth / 2);
   map.needsUpdate = true;
@@ -168,13 +182,17 @@ function box(r: Rectangle, base: number, h: number, color: string) {
   mesh.scale.set(r.w, h, r.d);
   boxes.add(mesh);
 }
+let contents: ReturnType<typeof interior> | undefined;
 function build() {
+  contents?.dispose();
+  contents = interior(p, matchMedia('(pointer: coarse)').matches || stage.clientWidth < 600);
+  scene.add(contents.group);
   boxes.traverse((o) => {
     if (o instanceof T.Mesh) o.dispatchEvent({ type: 'dispose' } as never);
   });
   boxes.clear();
   floorShadows();
-  box({ x: p.width / 2, z: p.depth / 2, w: p.width + 18, d: p.depth + 18 }, -0.1, 0.09, '#839684');
+  box({ x: p.width / 2, z: p.depth / 2, w: 95, d: p.depth + 64 }, -0.36, 0.12, '#839684');
   for (const r of p.rooms) {
     box(r.bounds, p.height, 0.1, '#f6ecda');
   }
@@ -202,21 +220,6 @@ function build() {
     box({ ...a, w: a.width + 0.14, d: 0.18 }, 2.15, 0.08, '#315954');
     for (const sign of [-1, 1])
       box({ ...a, x: a.x + sign * (a.width / 2 + 0.035), w: 0.07, d: 0.16 }, 0, 2.18, '#315954');
-  }
-  for (const a of p.items) {
-    const tv = a.kind === 'television';
-    if (a.kind === 'bed') {
-      box(a, 0, 0.62, colors.bed);
-      box(
-        { ...a, w: 0.1, x: a.x + ((a.facing === 'x' ? -1 : 1) * (a.w - 0.1)) / 2 },
-        0.62,
-        a.h - 0.62,
-        colors.bed,
-      );
-      continue;
-    }
-    if (tv) box(a, 0, 0.72, '#ae7745');
-    box(a, tv ? 0.72 : 0, a.h, colors[a.kind]);
   }
 }
 let x = 0,
@@ -320,6 +323,9 @@ async function init() {
     if (walking) {
       reset();
       build();
+    } else {
+      contents?.dispose();
+      contents = undefined;
     }
     show();
   };
