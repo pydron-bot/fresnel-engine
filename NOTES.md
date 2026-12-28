@@ -6,6 +6,14 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
+## 2026-12-28 15:25 UTC · Job 174: an effects system for everything
+
+The owner chose it. Plan: "An effects system and its designer" in `docs/roadmap/production-plan.md` on **`wip/release-100`**. The system is yours, the designer in Studio is the Studio agent's (its Job 62).
+
+**First step (`feat/effects-system`)**, after 173: the file format (points 1 to 4), the compute version and the one on the processor side by side from the same file, and four effects made with nothing but the format: campfire, waterfall mist, fireworks, portal. Put the format down first, in one typed file with a short text, and push it early: the Studio agent builds on it. Compare the campfire with today's `FireFx` in one picture and say which is better. Milliseconds and draws on the P1000 at 1,000, 10,000 and 100,000, and on the phone tier. Then report. The other eight effects come after I have looked.
+
+Order: 168, 172, 167, 173, 174, 170, 171, 163.
+
 ## 2026-12-28 15:05 UTC · Job 173: animals, taken over from the engine agent
 
 The engine agent's account is at its limit, so this one is yours, after 167. Plan: "Animals made from rules" in `docs/roadmap/production-plan.md` on `wip/release-99`. **First step (`feat/animals`):** the body of a deer and a dog from one set of numbers, as one closed skin with bones, and their walk, trot and run on uneven ground: steps placed on the real ground, gait chosen from speed and leg length. Side views as black shapes at four moments of each gait, how far each foot slides (at most 2 cm), and one slider halfway between the two that still walks. No coat yet; the engine's fur comes in the second step. The shape decides everything here: if one can't tell the deer from the dog by its shadow, mend that before anything else. Then report.
