@@ -6,9 +6,10 @@
 import * as THREE from 'three/webgpu';
 import {
   abs, acos, attribute, cameraViewMatrix, clamp, dot, exp, float, Fn, If, instanceIndex, int, ivec2, length, max, mix, modelWorldMatrix, mx_noise_float, normalize, normalLocal, normalView, positionGeometry, normalGeometry,
-  positionLocal, positionPrevious, positionViewDirection, reflect, select, sin, smoothstep, sqrt, texture, uniform, varying, vec2, vec3, vec4, vertexIndex,
+  positionLocal, positionPrevious, positionViewDirection, pow, reflect, select, sin, smoothstep, sqrt, texture, uniform, varying, vec2, vec3, vec4, vertexIndex,
 } from 'three/tsl';
 import { NO_CUT, setShadowCut } from '../webgpu/core/shadowCut';
+import { getPreIntegratedSssLut } from '../experimental/subsurface/lut';
 import { characterSharedUniforms, crowdRim } from './crowdLight';
 import { FACE_AT, FACE_HEAD, FACE_PART, FACE_SHAPES, faceGeometry, type FaceShape } from './humanoid/face';
 import { humanoidHead } from './humanoid/body';
@@ -211,12 +212,44 @@ function faceNodes(rows: N, shapes: N): { position: N; previous: N; normal: N; c
   // The sky in a wet eye, wherever the light is.
   const up = cameraViewMatrix.transformDirection(vec3(0, 1, 0)), bounce = reflect(positionViewDirection.negate(), normalView);
   const glint = smoothstep(0.972, 0.985, dot(bounce, normalize(up.mul(0.62).add(vec3(-0.34, 0, 0.72))))).mul(eyeK).mul(uGlint).mul(float(1).sub(characterSharedUniforms.uNight));
-  const emissive = vec3(gaze.z).add(glint), worldNormal = varying(normalize(modelWorldMatrix.mul(vec4(normal, 0)).xyz));
+  const worldNormal = varying(normalize(modelWorldMatrix.mul(vec4(normal, 0)).xyz));
+  const skinMask = float(1).sub(eyeK).sub(teethK).sub(insideK).sub(is(FACE_PART.LASH)).max(0);
+  // Optional millimeter-parameterized subsurface scattering (default `uFaceSssMode = 0` -> off!).
+  // Keep N, V, and L consistently in view space so shadow terminator & ear glow stay symmetric!
+  const lView = normalize(cameraViewMatrix.transformDirection(normalize(uFaceSssLight)));
+  const nView = normalize(normalView);
+  const vView = normalize(positionViewDirection);
+  const ndl = dot(nView, lView);
+  const ndv = clamp(dot(nView, vView), 0.0, 1.0);
+  const mfpW = clamp(uFaceSssMfpMm.div(16.0), vec3(0.0), vec3(1.5));
+  const wrapBand = clamp(clamp(ndl.add(0.42).div(1.42), 0.0, 1.0).sub(max(ndl, 0.0)), 0.0, 1.0);
+  const wrapSss = mfpW.mul(wrapBand).mul(0.28);
+  const curv = clamp(is(FACE_PART.EAR).mul(0.45).add(0.32).add(bell(u, y.add(27), 12, 8).mul(0.28)), 0.14, 0.92);
+  const lutCol = texture(getPreIntegratedSssLut(), vec2(clamp(ndl.mul(0.5).add(0.5), 0.01, 0.99), curv)).rgb.div(2.4);
+  const earNoseThin = clamp(is(FACE_PART.EAR).mul(0.85).add(bell(u, y.add(27), 13, 9).mul(0.42)).add(float(1).sub(shade).mul(0.10)), 0.04, 1.0);
+  const backDot = pow(max(dot(vView, lView.negate()), float(0.0001)), 2.6);
+  const lutSss = lutCol.mul(mfpW).mul(0.58).add(mfpW.mul(earNoseThin).mul(backDot.mul(0.75).add(pow(max(float(1).sub(ndv), float(0.0001)), 2.8).mul(0.12))));
+  const faceSss = select(uFaceSssMode.lessThan(0.5), vec3(0.0), select(uFaceSssMode.lessThan(1.5), wrapSss, lutSss));
+  const sssEmissive = clamp(faceSss.mul(uFaceSssStrength).mul(skinMask), vec3(0.0), vec3(0.45)).mul(float(1).sub(characterSharedUniforms.uNight.mul(0.75)));
+  const emissive = vec3(gaze.z).add(glint).add(sssEmissive);
   return { position, previous, normal, color, roughness, emissive, rim: crowdRim(worldNormal).mul(float(1).sub(eyeK).sub(teethK).sub(insideK).max(0)) };
 }
 
 /** How bright the sky's reflection in the eyes is by day; the crowd's `setLighting` takes it away at night. */
 export const uGlint: N = uniform(0.9);
+/** Live SSS controls for all `LivelyFaces` (0=off [default], 1=wrap, 2=pre-integrated Burley LUT). */
+export const uFaceSssMode: N = uniform(0);
+export const uFaceSssStrength: N = uniform(1.0);
+export const uFaceSssMfpMm: N = uniform(new THREE.Vector3(12.0, 4.0, 2.2));
+export const uFaceSssLight: N = uniform(new THREE.Vector3(0.45, 0.55, 0.70).normalize());
+
+/** Configure subsurface scattering for all lively faces (zero shader recompile!). */
+export function setFaceSss(mode: 'off' | 'wrap' | 'lut', opts: { strength?: number; mfpMm?: readonly [number, number, number]; lightDir?: THREE.Vector3 } = {}): void {
+  uFaceSssMode.value = mode === 'off' ? 0 : mode === 'wrap' ? 1 : 2;
+  if (opts.strength !== undefined) uFaceSssStrength.value = opts.strength;
+  if (opts.mfpMm) uFaceSssMfpMm.value.set(opts.mfpMm[0], opts.mfpMm[1], opts.mfpMm[2]);
+  if (opts.lightDir) uFaceSssLight.value.copy(opts.lightDir).normalize();
+}
 
 /** Every lively face of a game: add `mesh` to the scene once, `update()` after the heads have their places. */
 export class LivelyFaces {

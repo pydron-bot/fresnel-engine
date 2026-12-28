@@ -1128,6 +1128,31 @@ wall.material = brick.material;
 brick.setLayers({ frost: 0.6 });`,
     keywords: ['materials', 'pbr', 'metal', 'stone', 'wood', 'fabric', 'velvet', 'glass', 'paint', 'sss', 'wear', 'dust', 'wetness', 'frost', 'procedural'],
   },
+  {
+    slug: 'subsurface',
+    title: 'Light under the surface (SSS)',
+    summary: 'General millimeter-parameterized subsurface scattering on any material: precomputed vertex thickness, pre-integrated Burley LUT for Phone/High, and masked 21-tap Burley blur for Ultra.',
+    area: 'Lighting',
+    layer: 'experimental',
+    icon: '🕯️',
+    tint: 'linear-gradient(135deg,#6e2820,#1c4d40)',
+    about: [
+      'Extends Render Lab’s bust-bound <code>SssMode</code> into a reusable property (<code>attachSubsurface</code>) driven by mean free path in millimeters per RGB channel (e.g. human skin <code>[12, 4, 2.2]</code>, candle wax <code>[16, 10.5, 4.5]</code>, imperial jade <code>[3, 11, 6.2]</code>).',
+      '<b>Phone &amp; High</b> use a shared 128×64 pre-integrated Burley curvature LUT plus backlit thin-slab transmission driven by precomputed per-vertex thickness (<code>bakeVertexThickness</code>). <b>Ultra</b> adds a generalized 21-tap Fibonacci disk Burley screen-space blur masked strictly to visible SSS objects.',
+      'Shown here on a sculpted 5-finger articulated sedan driver’s hand gripping a steering wheel rim (backlit by warm oncoming light), alongside skin, wax, jade, milk, orange peel and a waxy leaf.',
+    ],
+    cost: [
+      ['Phone / High', '1 shared 128×64 LUT read per SSS pixel, 0 extra render passes'],
+      ['Ultra', 'adds masked 21-tap Burley blur only over visible SSS bounding circles'],
+      ['Thickness', 'baked once into vertex attribute aThickness (0 extra raycasts per frame)'],
+      ['Backends', 'WebGPU and WebGL 2'],
+    ],
+    snippet: `import { attachSubsurface, bakeVertexThickness } from 'fresnel-engine/experimental';
+
+bakeVertexThickness(handGeo);
+const sss = attachSubsurface(skinMat, { mfpMm: [12, 4, 2.2], mode: 'lut', hasThicknessAttr: true });`,
+    keywords: ['sss', 'subsurface', 'burley', 'skin', 'wax', 'jade', 'hand', 'thickness', 'lut', 'translucency'],
+  },
 ];
 
 export function featureBySlug(slug: string): FeatureInfo {
