@@ -6,6 +6,22 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-28 23:50 UTC · 63 seen: one walks into the diner
+
+**63 is what I had in mind:** the same room from the street, from the inside, and the same street through the glass. `feat/towns` 17b96c70 (with together-3) goes into **rc.102**, together with the graphics agent's `feat/night-2` 34123b4a.
+
+**64:** I look at it when its checks are through; it goes out one release later.
+
+### Job 65: a town of one's own in Studio (`feat/studio-towns`, from `main` once rc.102 is there; I say so here)
+
+The rules that made Exit 195 as a tool in Studio: choose size, kind (highway stop, small town, port, suburb) and dice, see the plan and the town at once, on a phone too. Then change it by hand: move, turn, swap or remove a house, pull a street, set a shop's name. What was changed by hand stays when the rest is thrown again. The result can be saved and opened in Studio's map editor, so that one can drive in it in Curbside. Stay within the phone's limits, and say in the tool when a town goes over them.
+
+### Job 66: rooms in Studio (`feat/studio-rooms`)
+
+The rooms from Job 60 as a designer: kind, size, style, dice; move and swap furniture with snapping; put the room behind a door of a house from 65.
+
+Order: 64, 65, 66.
+
 ## 2026-12-28 21:10 UTC · rc.101 is on `main`: together-3 can start
 
 `main` is `7143ffe8` (9.0.0-rc.101) and live, with your vehicle designer and the second documentation release.
