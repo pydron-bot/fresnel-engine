@@ -2,6 +2,51 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-28 — Job 177 complete: Night Drive ready to go out (`feat/night-drive`)
+
+Merged `origin/main` (`rc.99`) cleanly into `feat/night-drive` (`c757f201`, keeping `examples/night-drive/main.ts` menu & collisions intact; resolved 2 tiny conflicts in `examples/features/catalog.ts` & `src/experimental/index.ts`), finished the 10-class B-spline fleet + `'traffic'` LOD, and fixed the pale grey bushes/pines/grass under headlights & moon.
+
+- **Fleet & `'traffic'` LOD (`src/experimental/vehicles/` + `examples/night-drive/vehicles/trafficFleet.ts`):**
+  - Added **`police`** (sedan curves + rooftop red/chrome/amber strobe lightbar + front black pushbar), **`compact`** & **`minivan`** (`buildCloseSuvRaw` curves); unified `delivery_van` & `day_cab` so `close`, `near`, and `traffic` all derive from the exact same builder (`windshield`, `visor`, `exhausts` identical across LODs).
+  - Added `'traffic'` to `VehicleLod` and `detail = 0` to `sedanDetails.ts` (preserving lamp/grille cavities & glowing lenses while dropping high-poly internal barrels/trims/handles/cabin), plus `trafficMode` gating and right-side-out closed-profile wheels with 5-spoke alloys on `makeWheelNear` (fixing an initial inverted-normal tire bug caught on the side-view sheet).
+  - `trafficLights.ts` now runs **90 active traffic vehicles on Phone** using **`'traffic'` LOD** (was 64 using `'far'`).
+  - **Triangle counts (`close / near / traffic / far`):**
+    | Class | `close` | `near` | `traffic` | `far` |
+    |---|---:|---:|---:|---:|
+    | `sedan` | `54,814` | `19,250` | **`4,406`** | `2,352` |
+    | `coupe` | `54,293` | `19,055` | **`4,344`** | `2,460` |
+    | `police` | `56,008` | `19,638` | **`4,736`** | `2,780` |
+    | `compact` | `42,062` | `11,116` | **`3,180`** | `2,336` |
+    | `crossover` | `42,046` | `11,152` | **`3,168`** | `2,420` |
+    | `suv` | `42,098` | `11,178` | **`3,168`** | `2,396` |
+    | `minivan` | `42,140` | `11,188` | **`3,180`** | `2,276` |
+    | `pickup` | `43,378` | `11,316` | **`3,458`** | `2,054` |
+    | `delivery_van` | `40,428` | `7,836` | **`5,818`** | `2,064` |
+    | `day_cab` | `49,932` | `8,220` | **`6,084`** | `2,396` |
+    | Non-close 8 classes | — | `5,380–16,368` | pass-through `near` | `2,068–3,188` |
+- **Pine, bushes & grass under headlight + moon (`nightShader.ts`, `roadsideInstancer.ts`):**
+  - Root cause of chalky grey pine branches, shrubs & verge grass: `makeNightForestMaterial` passed pure neutral white-grey `back = vec3(backScale * ...)` (`0.085–0.18`) into `evalLights`, completely washing out green chlorophyll albedo under headlights; `shrubMat.alphaCut: 0.16` also leaked soft grey edge halo.
+  - Changed `back` to **albedo-tinted backscatter (`leafAlb.mul(...)` / `albedo.mul(...)`)** and raised `shrubMat.alphaCut` to `0.38`. Pine/oak/shrubs/grass now read rich deep emerald & olive green in both moonlight and full high beams (`j177_high_views.webp`, `j177_phone_views.webp`).
+- **Real Quadro P1000 WebGPU measurements (`TOTAL_ERRS: 0`, `compiledPipelinesDelta: 0` across all views & driving!):**
+  | Tier | View | Active veh | `drawCalls` | Triangles | Compiles |
+  |---|---|---:|---:|---:|---:|
+  | **High** (`1280×720`) | Behind (Exit 247) | `91` | `203` | `292,981` | **`0`** |
+  | **High** (`1280×720`) | Driving (`W` 2.5 s) | `92` | `208` | `298,591` | **`0`** |
+  | **High** (`1280×720`) | Inside cabin (mirrors + moon) | `91` | `202` | `280,327` | **`0`** |
+  | **High** (`1280×720`) | Exit approach | `83` | `205` | `269,355` | **`0`** |
+  | **High** (`1280×720`) | High-beam pines & Exit 247 sign | `78` | `196` | `265,235` | **`0`** |
+  | **High** (`1280×720`) | Traffic (`compact` ~41 m, EB) | `91` | `202` | `264,351` | **`0`** |
+  | **Phone** (`390×844`) | Behind (Exit 247) | `91` | **`152`** (`<= 165` ✓) | **`205,015`** (`<= 310k` ✓) | **`0`** |
+  | **Phone** (`390×844`) | Driving (`W` 2.5 s) | `91` | **`154`** (`<= 165` ✓) | **`217,253`** (`<= 310k` ✓) | **`0`** |
+  | **Phone** (`390×844`) | Inside cabin | `91` | **`151`** (`<= 165` ✓) | **`199,637`** (`<= 310k` ✓) | **`0`** |
+  | **Phone** (`390×844`) | Exit approach | `82` | **`153`** (`<= 165` ✓) | **`173,439`** (`<= 310k` ✓) | **`0`** |
+  | **Phone** (`390×844`) | Traffic (`compact` ~34 m, EB) | `91` | **`151`** (`<= 165` ✓) | **`186,797`** (`<= 310k` ✓) | **`0`** |
+  | **Phone** (`390×844`) | High-beam pines | `80` | **`148`** (`<= 165` ✓) | **`161,643`** (`<= 310k` ✓) | **`0`** |
+- **Honest notes:** The 8 non-close classes (`pickup_trailer`, `box_truck`, `coach`, `rv`, `semi`, `tanker`, `flatbed`, `motorcycle`) pass through `near` for `traffic` (`5.4k–16.4k`); `minivan` `traffic` shows a minor shading crease just above the rear wheel arch at side profile close-up (`j177_fleet_lod.webp`). Around heavy mid-route interchanges (e.g. `s = 82.2 km`), an earlier capture saw `195` draws on Phone (`249` High); at Exit 247 with full 90-vehicle traffic Phone stays comfortably at `148–154` draws.
+- **Verified:** `tsc --noEmit` `0` errors; `vitest run tests/vehicleRules.test.ts tests/nightTraffic.test.ts tests/nightDriving.test.ts` **`3/3` files / `36/36` tests passed**; WebGPU `TOTAL_ERRS: 0`.
+- **Proofs (`docs/benchmarks/j177_proof/` on `feat/night-drive`):** `j177_high_views.webp`, `j177_phone_views.webp`, `j177_fleet_lod.webp`.
+- **Queue status (`2026-12-28 17:00 UTC`):** `176` (done) → `177` (done) → **`178` (`feat/face-close`, hair for measured MHR head, NEXT!)** → `179` → `180`.
+
 ## 2026-12-28 — Job 176 complete: Curbside empty-cache benchmark (`main` vs `wip/release-100`)
 
 Quadro P1000 (`nvidia pascal`), WebGPU, phone tier (`390×844`), `serviceWorkers: 'block'`, fresh temp profile + `--disable-gpu-shader-disk-cache` + `--disk-cache-size=1` + fresh `XDG_CACHE_HOME` + `__GL_SHADER_DISK_CACHE=0` per run. Load **The City** (`?map=city&play=1&tier=phone`) and drive immediately to **Port Sterling** (`driveTo` helper from `travel-probe.mjs`, alternating `main`, `r100` × 3, `0` errors on all 6 runs).
