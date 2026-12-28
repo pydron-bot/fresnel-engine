@@ -122,14 +122,29 @@ function evalLights(p: N, n: N, albedo: N, back: N, prism: N | null, flatRoad: b
     const nDotL = max(dot(n, l), 0.0);
     const term = albedo.div(Math.PI).mul(nDotL).toVar();
     if (flatRoad) {
-      // Wet asphalt throws dramatic elongated specular mirror streaks of oncoming headlights & red brake lamps!
+      // Wet asphalt throws elongated specular streaks of lamps *ahead* of the road patch (never hard white wedge behind car!).
       const refl = reflect(vDir.negate(), n);
-      const specPow = mix(float(32.0), float(180.0), wet);
-      const specGain = mix(float(0.05), float(0.68), wet);
-      term.addAssign(vec3(pow(max(dot(refl, l), 0.0), specPow).mul(specGain)));
+      const specPow = mix(float(40.0), float(140.0), wet);
+      const specGain = mix(float(0.03), float(0.28), wet);
+      const aheadFade = smoothstep(2.0, 22.0, dist);
+      term.addAssign(vec3(min(pow(max(dot(refl, l), 0.0), specPow).mul(specGain).mul(aheadFade).mul(smoothstep(0.02, 0.25, nDotL)), float(0.45))));
     }
     sum.addAssign(col.xyz.mul(lx).mul(term));
   });
+
+  // 2b. Our own car's red rear tail-lamps lighting the wet asphalt softly right behind the bumper!
+  if (flatRoad) {
+    for (const side of [-0.68, 0.68]) {
+      const tp = nightState.lampPos.sub(ahead.mul(4.35)).add(right.mul(side)).add(vec3(0, 0.08, 0)).toVar();
+      const td = p.sub(tp).toVar();
+      const r2 = max(dot(td, td), 0.75).toVar();
+      const dist = r2.sqrt().toVar();
+      const backMask = smoothstep(-0.55, 0.45, dot(td.negate(), ahead));
+      const tlx = float(3.2).div(r2).mul(exp(dist.mul(-0.32))).mul(backMask);
+      const tnDotL = max(dot(n, td.negate().div(dist)), 0.05);
+      sum.addAssign(vec3(RED_TINT.x, RED_TINT.y, RED_TINT.z).mul(tlx).mul(albedo.div(Math.PI).mul(tnDotL).add(vec3(wet.mul(0.035)))));
+    }
+  }
 
   // 3. Moonlight + dark sky + town glow floor.
   const moonNdotL = max(dot(n, nightState.moonDir), 0.0);
@@ -242,11 +257,36 @@ export function makeRetroSignMaterial(atlasTex: THREE.Texture): THREE.MeshBasicN
     const n = normalWorld.normalize().toVar();
     const tex = texture(atlasTex, uv()).rgb.toVar();
     const lum = dot(tex, vec3(0.2126, 0.7152, 0.0722));
-    const prism = tex.mul(mix(float(0.65), float(3.8), smoothstep(0.18, 0.65, lum)));
-    const sum = evalLights(p, n, tex, vec3(0.01), prism, false);
-    const fogT = float(1.0).sub(exp(length(p).mul(-AIR * 1.2)));
-    const horizonCol = vec3(MOON_TINT.x, MOON_TINT.y, MOON_TINT.z).mul(0.0024).add(nightState.townGlow.mul(0.6));
-    return ditherNight(clamp(mix(sum, horizonCol, clamp(fogT, 0.0, 0.85)).mul(uExposure), 0.0, HALF_MAX));
+    // Boost saturated Type XI diamond-grade retroreflective sheeting so green stays rich MUTCD green
+    // and white lettering pops crisply at highway distance in both low and high beams!
+    const vivid = max(tex.sub(vec3(lum.mul(0.22))).mul(1.22), vec3(0.0));
+    const right = nightState.lampRight;
+    const ahead = nightState.lampFwd;
+    const toEye = p.negate().toVar();
+    const eyeD = max(length(toEye), 0.5).toVar();
+    const vDir = toEye.div(eyeD).toVar();
+    const sum = vec3(0).toVar();
+    for (const side of [-0.76, 0.76]) {
+      const lp = nightState.lampPos.add(right.mul(side)).toVar();
+      const d = p.sub(lp).toVar();
+      const r2 = max(dot(d, d), 2.0).toVar();
+      const dist = r2.sqrt().toVar();
+      const lToP = d.div(dist).toVar();
+      const fwd = dot(d, ahead).toVar();
+      const hAng = atan(dot(d, right).div(max(fwd, 0.1))).mul(DEG);
+      const vAng = atan(d.y.div(max(length(vec2(fwd, dot(d, right))), 0.1))).mul(DEG);
+      const cd = beamCandela(hAng, vAng).toVar();
+      const lx = mix(cd.x, cd.y, nightState.highBeam)
+        .div(r2).mul(smoothstep(0.0, 0.6, fwd)).mul(nightState.headlampsOn).mul(exp(dist.mul(-AIR * 0.7)));
+      const retro = pow(max(dot(vDir, lToP.negate()), 0.0), 3.0).mul(max(dot(n, lToP.negate()), 0.25));
+      const gain = mix(float(3.4), float(12.5), smoothstep(0.16, 0.62, lum));
+      sum.addAssign(vec3(LED_TINT.x, LED_TINT.y, LED_TINT.z).mul(lx).mul(vivid.mul(gain.mul(retro).add(0.18))));
+    }
+    // Slight ambient moonlight floor so unlit back-edge never crushes out completely
+    sum.addAssign(vivid.mul(nightState.moonLx.mul(0.35).add(0.014)));
+    const fogT = float(1.0).sub(exp(eyeD.mul(-AIR * 0.75)));
+    const horizonCol = vec3(MOON_TINT.x, MOON_TINT.y, MOON_TINT.z).mul(0.0024).add(nightState.townGlow.mul(0.5));
+    return ditherNight(clamp(mix(sum, horizonCol, clamp(fogT, 0.0, 0.68)).mul(uExposure), 0.0, HALF_MAX));
   })();
   return mat;
 }

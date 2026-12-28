@@ -1,15 +1,14 @@
 /**
- * Night Drive — Job 125 runnable skeleton (`feat/night-drive`).
+ * Night Drive — Milestone 1 (`feat/night-drive`, Jobs 125–128):
  *   - Real 10-mile I-44 corridor (`route.bin.gz`: Exit 247 Union -> Exit 239 St. Clair, both `wb` & `eb`).
  *   - Worker-backed fixed-slot streaming (`WorldStream` / `RibbonStream`, `<= 2 ms` commit budget).
- *   - Double-precision floating origin so coordinates at 72–88 km have sub-millimeter precision.
- *   - Shared `light/units.ts` + `light/beams.ts` pre-exposed `cd/m2` night lighting.
- *   - WebGPU default + WebGL 2 (`?backend=webgl`), `?tier=phone|low|medium|high|ultra`, `?view=eye|chase`,
- *     `?start=247|242|240|239`, `?speed=31.3` (default 70 mph; `44.7` = 100 mph), `?auto=1|0`.
+ *   - Double-precision floating origin, shared `cd/m2` night lighting, rain, shadow boxes & glare.
+ *   - 4 drivable hero vehicles (`?veh=sedan|pickup|semi|motorcycle`) + 18 traffic classes on I-44.
+ *   - Showroom (`?showroom=1&veh=...&sview=...`) and full 18-vehicle lineup (`?fleet=1`).
  */
 import * as THREE from 'three/webgpu';
 import { clamp, dot, float, Fn, max, positionLocal, pow, normalize, uniform, vec3 } from 'three/tsl';
-import { CONTRACT_VERSION, type NightDriveTelemetry, type QualityTier, type RoadPlace } from './contract';
+import { CONTRACT_VERSION, type DrivableModelId, type NightDriveTelemetry, type QualityTier, type RoadPlace } from './contract';
 import { loadI44Route } from './route/routeData';
 import manifest from './route/data/route.json';
 import binUrl from './route/data/route.bin.gz?url';
@@ -20,7 +19,10 @@ import { adaptation, DARK_SKY, exposureFor, uExposure } from './light/units';
 import { WorldStream } from './world/worldStream';
 import { RoadsideInstancer } from './world/roadsideInstancer';
 import { HighwaySigns } from './signs/highwaySigns';
-import { createHeroSedan } from './vehicles/heroSedan';
+import { createHeroSedan, type HeroSedan, type SedanPaintId } from './vehicles/heroSedan';
+import { createHeroMotorcycle, createHeroPickup, createHeroSemi } from './vehicles/drivableFleet';
+import { buildTrafficArchetype, VEHICLE_FLEET_SPECS } from './vehicles/trafficFleet';
+import { makeNightHighwayEnvironment, makeStudioEnvironment } from './vehicles/headstart/envAndTex';
 
 const params = new URLSearchParams(location.search);
 const wantWebGL = params.get('backend') === 'webgl' || params.get('backend') === 'webgl2';
@@ -31,8 +33,22 @@ let autoDrive = params.get('auto') !== '0';
 let highBeam = params.get('beam') === 'high';
 let rainOn = params.get('rain') === '1' || Number(params.get('rain') ?? 0) > 0.2;
 const cruiseSpeed = Number(params.get('speed') ?? 31.29); // 70 mph default
+const vehParam = params.get('veh') as DrivableModelId | null;
+const paintParam = params.get('paint') as SedanPaintId | null;
+const paintId: SedanPaintId = paintParam === 'silver' || paintParam === 'pearl' ? paintParam : 'midnight';
+let currentVeh: DrivableModelId =
+  vehParam === 'pickup' || vehParam === 'semi' || vehParam === 'motorcycle' ? vehParam : 'sedan';
 
-const { route, service } = await loadI44Route({ binUrl, manifest, rawExits } as never);
+function wheelRadiusFor(id: DrivableModelId): number {
+  return id === 'semi' ? 0.51 : id === 'pickup' ? 0.43 : id === 'motorcycle' ? 0.31 : 0.335;
+}
+
+function buildDrivable(id: DrivableModelId, isPhone: boolean, showroom: boolean): HeroSedan {
+  if (id === 'pickup') return createHeroPickup({ showroom });
+  if (id === 'semi') return createHeroSemi({ showroom });
+  if (id === 'motorcycle') return createHeroMotorcycle({ showroom });
+  return createHeroSedan({ phone: isPhone, showroom, paint: paintId });
+}
 
 const renderer = new THREE.WebGPURenderer({
   antialias: !phone,
@@ -53,7 +69,154 @@ const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x02030a);
 const camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.15, phone ? 2200 : 4200);
 
-// Night sky dome with subtle moonlight horizon & warm town sky-glow ahead.
+const isShowroom = params.get('showroom') === '1';
+const isFleet = params.get('fleet') === '1';
+
+// 18-Vehicle Unbadged Fleet Lineup Studio (`?fleet=1`)
+if (isFleet) {
+  scene.background = new THREE.Color(0x0d1320);
+  const floorMat = new THREE.MeshStandardNodeMaterial({ color: 0x161d2b, roughness: 0.42, metalness: 0.22 });
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(140, 120), floorMat);
+  floor.rotation.x = -Math.PI / 2;
+  scene.add(floor);
+  scene.add(new THREE.HemisphereLight(0xe2e8f0, 0x1e293b, 1.8));
+  const key = new THREE.DirectionalLight(0xfff5e0, 2.5); key.position.set(22, 34, 24); scene.add(key);
+  const rim = new THREE.DirectionalLight(0x93c5fd, 1.4); rim.position.set(-22, 18, -24); scene.add(rim);
+  const vMat = new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.36, metalness: 0.22 });
+  const cols = 6;
+  const colSpacing = 8.4;
+  const rowSpacing = 22.0;
+  const labels: { el: HTMLDivElement; pos: THREE.Vector3 }[] = [];
+  for (let i = 0; i < VEHICLE_FLEET_SPECS.length; i++) {
+    const spec = VEHICLE_FLEET_SPECS[i];
+    const row = Math.floor(i / cols);
+    const col = i % cols;
+    const x = (col - (cols - 1) * 0.5) * colSpacing;
+    const z = (1 - row) * rowSpacing;
+    const mesh = new THREE.Mesh(buildTrafficArchetype(spec), vMat);
+    mesh.position.set(x, 0, z);
+    mesh.rotation.y = Math.PI * 0.14;
+    scene.add(mesh);
+    const el = document.createElement('div');
+    el.className = 'fleet-lbl';
+    el.textContent = spec.label;
+    document.body.appendChild(el);
+    labels.push({ el, pos: new THREE.Vector3(x, spec.height + 0.65, z) });
+  }
+  camera.fov = 38;
+  camera.position.set(0, 26, 48);
+  camera.lookAt(0, 1.2, -2);
+  camera.updateProjectionMatrix();
+  document.getElementById('hud')!.style.display = 'none';
+  document.getElementById('speedbox')!.style.display = 'none';
+  // Log exact Exit 242/240/247 sign positions for reproducible sign checks
+  document.getElementById('loading')!.remove();
+  await renderer.compileAsync(scene, camera);
+  let fCount = 0;
+  const tmpV = new THREE.Vector3();
+  const drawFleet = () => {
+    renderer.render(scene, camera);
+    for (const l of labels) {
+      tmpV.copy(l.pos).project(camera);
+      l.el.style.left = `${(tmpV.x * 0.5 + 0.5) * innerWidth}px`;
+      l.el.style.top = `${(-tmpV.y * 0.5 + 0.5) * innerHeight - 16}px`;
+    }
+    fCount++;
+    (window as unknown as { __nightDriveFrames: number; __fleetCount: number }).__nightDriveFrames = fCount;
+    (window as unknown as { __fleetCount: number }).__fleetCount = VEHICLE_FLEET_SPECS.length;
+    requestAnimationFrame(drawFleet);
+  };
+  requestAnimationFrame(drawFleet);
+  await new Promise(() => {});
+}
+
+// Single Hero Vehicle Studio (`?showroom=1&veh=sedan|pickup|semi|motorcycle&paint=midnight|silver|pearl&sview=...`)
+if (isShowroom) {
+  // Soft neutral gray automotive studio with PMREM softbox reflections so every curve, gap & glass edge reads clearly!
+  scene.environment = makeStudioEnvironment(renderer);
+  scene.background = new THREE.Color(0x98a0aa);
+  scene.fog = new THREE.Fog(0x98a0aa, 18, 42);
+  const floorMat = new THREE.MeshStandardNodeMaterial({ color: 0x767d86, roughness: 0.72, metalness: 0.04 });
+  const floor = new THREE.Mesh(new THREE.CircleGeometry(currentVeh === 'semi' ? 30 : 28, 64), floorMat);
+  floor.rotation.x = -Math.PI / 2;
+  scene.add(floor);
+  scene.add(new THREE.HemisphereLight(0xf1f5f9, 0x525861, 1.35));
+  const key = new THREE.DirectionalLight(0xfffaf0, 2.2); key.position.set(5, 7, 5); scene.add(key);
+  const fill = new THREE.DirectionalLight(0xdce8f8, 1.25); fill.position.set(-6, 4.5, 4); scene.add(fill);
+  const rim = new THREE.DirectionalLight(0xe2edff, 1.15); rim.position.set(-4, 5, -6); scene.add(rim);
+  const view = params.get('sview') ?? 'front34';
+  if (view.startsWith('interior') || view === 'hands') {
+    const cabinFill = new THREE.PointLight(0xf1f5f9, 1.35, 3.8);
+    cabinFill.position.set(currentVeh === 'semi' ? 0.35 : 0.25, currentVeh === 'semi' ? 2.4 : 1.25, currentVeh === 'semi' ? 0.45 : -0.1);
+    scene.add(cabinFill);
+  }
+  const hero = buildDrivable(currentVeh, phone, true);
+  scene.add(hero.root);
+  hero.setTelemetry(70, 2150, 0.04, true, false, '246.8', false, false);
+  type CamShot = [[number, number, number], [number, number, number], number];
+  const presets: Record<DrivableModelId, Record<string, CamShot>> = {
+    sedan: {
+      front34: [[3.15, 1.32, 3.85], [0, 0.68, 0.15], 38],
+      rear34: [[-3.15, 1.30, -3.85], [0, 0.70, -0.20], 38],
+      side: [[5.65, 0.96, 0.0], [0, 0.68, 0.0], 32],
+      headlamp: [[1.32, 0.76, 2.86], [0.58, 0.62, 2.08], 34],
+      hands: [[0.36, 0.97, -0.14], [0.36, 0.78, 0.33], 52],
+      interior_driver: [[0.36, 1.115, -0.30], [0.22, 0.87, 0.56], 62],
+      interior_dash: [[0.0, 1.08, -0.46], [0.16, 0.88, 0.48], 58],
+      interior_wide: [[-0.55, 1.14, -0.82], [0.18, 0.84, 0.42], 66],
+    },
+    pickup: {
+      front34: [[4.4, 1.85, 5.2], [0, 1.0, 0.1], 42],
+      rear34: [[-4.4, 1.85, -5.2], [0, 1.0, -0.3], 42],
+      side: [[6.9, 1.25, 0], [0, 0.98, 0], 34],
+      interior_driver: [[0.46, 1.56, 0.04], [0.24, 1.24, 0.85], 64],
+      interior_dash: [[0.0, 1.48, -0.25], [0.20, 1.26, 0.78], 60],
+    },
+    semi: {
+      front34: [[9.5, 4.2, 10.5], [0, 2.0, -4.2], 44],
+      rear34: [[-10.5, 4.0, -19.0], [0, 2.1, -6.5], 44],
+      side: [[21.5, 2.8, -5.2], [0, 2.0, -5.2], 38],
+      interior_driver: [[0.56, 2.40, 0.24], [0.35, 1.98, 1.05], 64],
+      interior_dash: [[0.0, 2.32, -0.05], [0.26, 1.96, 0.95], 60],
+    },
+    motorcycle: {
+      front34: [[2.1, 1.25, 2.3], [0, 0.85, 0.0], 40],
+      rear34: [[-2.0, 1.25, -2.3], [0, 0.85, 0.0], 40],
+      side: [[3.3, 0.95, 0], [0, 0.82, 0], 34],
+      interior_driver: [[0.0, 1.50, 0.10], [0.0, 1.15, 0.95], 62],
+    },
+  };
+  const [cp, tg, fov] = presets[currentVeh][view] ?? presets[currentVeh].front34;
+  camera.fov = fov; camera.updateProjectionMatrix();
+  camera.position.set(...cp); camera.lookAt(...tg);
+  document.getElementById('hud')!.style.display = 'none';
+  document.getElementById('speedbox')!.style.display = 'none';
+  document.getElementById('loading')!.remove();
+  await renderer.compileAsync(scene, camera);
+  let srFrames = 0;
+  const drawSr = () => {
+    renderer.render(scene, camera);
+    srFrames++;
+    (window as unknown as { __nightDriveFrames: number; __heroTris: number }).__nightDriveFrames = srFrames;
+    (window as unknown as { __heroTris: number }).__heroTris = hero.triangleCount;
+    requestAnimationFrame(drawSr);
+  };
+  requestAnimationFrame(drawSr);
+  await new Promise(() => {});
+}
+
+// ----- LIVE I-44 DRIVE -----
+const { route, service } = await loadI44Route({ binUrl, manifest, rawExits } as never);
+scene.environment = makeNightHighwayEnvironment(renderer);
+// Subtle moonlight hemisphere + rear red tail-lamp bounce + front beam bounce so hero car never reads as a black cut-out!
+scene.add(new THREE.HemisphereLight(0x8faed8, 0x262934, 0.55));
+const moonKey = new THREE.DirectionalLight(0xc8dcf5, 0.42);
+moonKey.position.set(12, 18, -10);
+scene.add(moonKey);
+const rearGlow = new THREE.PointLight(0xff2818, 0.65, 4.2, 1.8);
+const frontBounce = new THREE.PointLight(0xf6f0e4, 1.2, 7.5, 1.6);
+scene.add(rearGlow, frontBounce);
+
 const skyMat = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide, depthWrite: false });
 skyMat.colorNode = Fn(() => {
   const dir = normalize(positionLocal);
@@ -68,7 +231,6 @@ skyMat.colorNode = Fn(() => {
 const skyDome = new THREE.Mesh(new THREE.SphereGeometry(phone ? 1800 : 3500, 24, 14), skyMat);
 scene.add(skyDome);
 
-// Subtle stars (tiny crisp dots in upper dome)
 const starCount = phone ? 300 : 800;
 const starPos = new Float32Array(starCount * 3);
 for (let i = 0; i < starCount; i++) {
@@ -100,7 +262,6 @@ scene.add(highwaySigns.group);
 const trafficLights = new TrafficLights(service, phone);
 scene.add(trafficLights.group);
 
-// Subtle falling rain streaks around the vehicle when rain is active (`R` key or `?rain=1`).
 const rainCount = phone ? 120 : 280;
 const rainSeeds = new Float32Array(rainCount * 3);
 for (let i = 0; i < rainCount; i++) {
@@ -117,12 +278,9 @@ rainMesh.visible = rainOn;
 scene.add(rainMesh);
 const rainTmp = new THREE.Object3D();
 
-const isShowroom = params.get('showroom') === '1';
-const car = createHeroSedan({ phone, showroom: isShowroom });
+let car = buildDrivable(currentVeh, phone, false);
 scene.add(car.root);
-console.info(`[night-drive] HeroSedan triangles: ${car.triangleCount}`);
 
-// Drive state along wb (exits 247 -> 239)
 const startId = params.get('start') ?? '247';
 const startPreset = service.starts.find((st) => st.id === startId) ?? service.starts[0];
 const sOverride = params.has('s') ? Number(params.get('s')) : NaN;
@@ -134,7 +292,6 @@ let laneOffset = player.offset;
 let steer = 0;
 const keys = new Set<string>();
 
-// Wire UI
 const startSel = document.getElementById('startSel') as HTMLSelectElement;
 startSel.value = startPreset.id;
 startSel.onchange = () => {
@@ -143,6 +300,18 @@ startSel.onchange = () => {
   laneOffset = p.place.offset;
   worldStream.stream.reset();
 };
+const vehSel = document.getElementById('vehSel') as HTMLSelectElement;
+vehSel.value = currentVeh;
+vehSel.onchange = () => {
+  const next = vehSel.value as DrivableModelId;
+  if (next === currentVeh) return;
+  scene.remove(car.root);
+  car.dispose();
+  currentVeh = next;
+  car = buildDrivable(currentVeh, phone, false);
+  scene.add(car.root);
+};
+
 const camBtn = document.getElementById('camBtn')!;
 const beamBtn = document.getElementById('beamBtn')!;
 const rainBtn = document.getElementById('rainBtn')!;
@@ -180,58 +349,7 @@ const statsEl = document.getElementById('stats')!;
 const mphEl = document.getElementById('mph')!;
 const exitEl = document.getElementById('exitline')!;
 
-if (isShowroom) {
-  // Crisp dark studio lighting for inspecting exterior clearcoat, alloys, stitched leather, cluster & infotainment!
-  worldStream.group.visible = false;
-  roadside.group.visible = false;
-  highwaySigns.group.visible = false;
-  trafficLights.group.visible = false;
-  rainMesh.visible = false;
-  skyDome.visible = false;
-  scene.background = new THREE.Color(0x0c111a);
-  const floorMat = new THREE.MeshStandardNodeMaterial({ color: 0x151b26, roughness: 0.35, metalness: 0.25 });
-  const floor = new THREE.Mesh(new THREE.CircleGeometry(14, 48), floorMat);
-  floor.rotation.x = -Math.PI / 2;
-  scene.add(floor);
-  scene.add(new THREE.HemisphereLight(0xdbeafe, 0x1e293b, 1.4));
-  const key = new THREE.DirectionalLight(0xfff4e0, 2.8);
-  key.position.set(5, 6, 5); scene.add(key);
-  const rim = new THREE.DirectionalLight(0x93c5fd, 1.6);
-  rim.position.set(-5, 4, -5); scene.add(rim);
-  const cabinFill = new THREE.PointLight(0xe0f2fe, 1.2, 4.5);
-  cabinFill.position.set(0.2, 1.25, 0.1); scene.add(cabinFill);
-  car.root.position.set(0, 0, 0);
-  car.setTelemetry(70, 2150, 0.12, true, false, '246.8', false, false);
-  const view = params.get('sview') ?? 'front34';
-  const shots: Record<string, [[number, number, number], [number, number, number], number]> = {
-    front34: [[3.4, 1.45, 4.1], [0, 0.72, 0.2], 42],
-    rear34: [[-3.3, 1.42, -4.0], [0, 0.76, -0.3], 42],
-    side: [[5.4, 1.05, 0], [0, 0.72, 0], 34],
-    interior_driver: [[0.36, 1.15, -0.22], [0.22, 0.90, 0.56], 62],
-    interior_dash: [[0.0, 1.10, -0.45], [0.16, 0.88, 0.46], 58],
-    interior_wide: [[-0.55, 1.16, -0.82], [0.18, 0.84, 0.42], 66],
-  };
-  const [cp, tg, fov] = shots[view] ?? shots.front34;
-  camera.fov = fov; camera.updateProjectionMatrix();
-  camera.position.set(...cp); camera.lookAt(...tg);
-  document.getElementById('hud')!.style.display = 'none';
-  document.getElementById('speedbox')!.style.display = 'none';
-  document.getElementById('loading')!.remove();
-  await renderer.compileAsync(scene, camera);
-  let srFrames = 0;
-  const drawSr = () => {
-    renderer.render(scene, camera);
-    srFrames++;
-    (window as unknown as { __nightDriveFrames: number; __heroTris: number }).__nightDriveFrames = srFrames;
-    (window as unknown as { __heroTris: number }).__heroTris = car.triangleCount;
-    requestAnimationFrame(drawSr);
-  };
-  requestAnimationFrame(drawSr);
-  // Skip road loop in showroom mode.
-  await new Promise(() => {});
-}
-
-// Pre-seed initial pieces around spawn and force every mesh/pool visible during compileAsync so 0 pipelines compile while driving!
+// Pre-seed initial pieces and force every pool visible during compileAsync so 0 pipelines compile while driving!
 const initialFrame = service.sample(player);
 for (let i = 0; i < 6; i++) {
   worldStream.update(player.s, 1, cruiseSpeed, initialFrame.position, 8.0);
@@ -247,25 +365,6 @@ scene.traverse((obj) => {
   if (im.isInstancedMesh && im.count === 0) im.count = 1;
 });
 await renderer.compileAsync(scene, camera);
-// Warm two throwaway render frames (wait for async pipelines!) to lock every pipeline before driving starts.
-renderer.render(scene, camera);
-await new Promise((r) => setTimeout(r, 80));
-renderer.render(scene, camera);
-for (const [obj, vis, cnt] of savedVis) {
-  obj.visible = vis;
-  if (cnt !== undefined) (obj as THREE.InstancedMesh).count = cnt;
-}
-document.getElementById('loading')!.remove();
-
-// Track any pipeline compiled strictly after loading screen completes (target: 0!).
-const pipeHooks = (globalThis as unknown as { __ndPipes?: { render: number; compute: number } }).__ndPipes;
-const basePipes = pipeHooks ? pipeHooks.render + pipeHooks.compute : 0;
-const startTime = performance.now();
-let lastTime = startTime;
-let frames = 0;
-let lastHud = 0;
-let lastClusterSpeed = -1;
-let lastClusterBeam = highBeam;
 const matCar = new THREE.Matrix4();
 const vFwd = new THREE.Vector3();
 const vRight = new THREE.Vector3();
@@ -273,11 +372,39 @@ const vUp = new THREE.Vector3();
 const vEye = new THREE.Vector3();
 const vLook = new THREE.Vector3();
 
+// Warm two throwaway frames + one mirror pass (behind startup loader!) so 0 pipelines compile while driving!
+renderer.render(scene, camera);
+if (car.updateMirrors) {
+  const f0 = service.sample(player);
+  vFwd.set(f0.forward[0], f0.forward[1], f0.forward[2]).normalize();
+  vRight.set(f0.right[0], f0.right[1], f0.right[2]).normalize();
+  vUp.crossVectors(vRight, vFwd).normalize();
+  car.updateMirrors(renderer, scene, car.root.quaternion, car.root.position, vFwd, vUp, vRight, 999);
+}
+await new Promise((r) => setTimeout(r, 80));
+renderer.render(scene, camera);
+for (const [obj, vis, cnt] of savedVis) {
+  obj.visible = vis;
+  if (cnt !== undefined) (obj as THREE.InstancedMesh).count = cnt;
+}
+document.getElementById('loading')!.remove();
+// Expose exact exit stations for automated sign verification.
+(window as unknown as { __nightDriveExits?: unknown }).__nightDriveExits = service
+  .exitsInRange(service.range[0], service.range[1])
+  .filter((e) => e.way === 'wb')
+  .map((e) => ({ id: e.id, number: e.number, s: Math.round(e.s) }));
+
+const pipeHooks = (globalThis as unknown as { __ndPipes?: { render: number; compute: number } }).__ndPipes;
+const basePipes = pipeHooks ? pipeHooks.render + pipeHooks.compute : 0;
+let lastTime = performance.now();
+let frames = 0;
+let lastHud = 0;
+
 function step(now: number): void {
-  const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) * 0.001));
+  const rawDt = now - lastTime;
+  const dt = Math.min(0.05, Math.max(0.001, rawDt * 0.001));
   lastTime = now;
 
-  // Controls
   let braking = false;
   if (autoDrive) {
     speed += (cruiseSpeed - speed) * Math.min(1, dt * 1.5);
@@ -295,19 +422,16 @@ function step(now: number): void {
   player = { way: 'wb', s: nextS, offset: laneOffset, lane: laneOffset < 0 ? 0 : 1 };
 
   const f = service.sample(player);
-  // Floating origin snapped to vehicle's exact double-precision position each frame (zero float32 jitter!).
   const origin = f.position;
   const streamMs = worldStream.update(player.s, 1, speed, origin, 2.0);
   roadside.update(origin, player.s);
   highwaySigns.update(origin, player.s);
 
-  // Orient vehicle mesh at local (0, 0, 0) along road frame (car +Z = forward, +X = right, +Y = up).
   vFwd.set(f.forward[0], f.forward[1], f.forward[2]).normalize();
   vRight.set(f.right[0], f.right[1], f.right[2]).normalize();
   vUp.crossVectors(vRight, vFwd).normalize();
-  // Right-handed basis: +X = left, +Y = up, +Z = forward (check: (-vRight) x vUp = vFwd).
   matCar.makeBasis(vRight.clone().negate(), vUp, vFwd);
-  car.root.position.set(0, 0.0, 0);
+  car.root.position.set(0, 0, 0);
   car.root.quaternion.setFromRotationMatrix(matCar);
   car.setTelemetry(
     speed * 2.23694,
@@ -319,34 +443,39 @@ function step(now: number): void {
     steer < -0.15,
     steer > 0.15,
   );
-  for (const w of car.wheels) w.rotation.x += (speed / 0.335) * dt;
+  const wr = wheelRadiusFor(currentVeh);
+  for (const w of car.wheels) w.rotation.x += (speed / wr) * dt;
 
   const mph = speed * 2.23694;
-  void lastClusterSpeed; void lastClusterBeam;
-
-  // Update headlamps, traffic light river, shadow boxes, passing cabin lamps, eye adaptation & rain!
-  nightState.lampPos.value.copy(vFwd).multiplyScalar(2.15).addScaledVector(vUp, 0.68);
+  nightState.lampPos.value.copy(vFwd).multiplyScalar(currentVeh === 'semi' ? 3.5 : currentVeh === 'pickup' ? 2.7 : 2.15).addScaledVector(vUp, currentVeh === 'semi' ? 1.0 : currentVeh === 'pickup' ? 0.92 : 0.68);
   nightState.lampFwd.value.copy(vFwd);
   nightState.lampRight.value.copy(vRight);
   const nearExit = service.exitsInRange(player.s - 1200, player.s + 2200)[0];
   const townBoost = nearExit && (nearExit.hasGas || nearExit.hasLodging) ? 0.016 : 0.0025;
   nightState.townGlow.value.set(townBoost * TOWN_TINT.x, townBoost * TOWN_TINT.y, townBoost * TOWN_TINT.z);
 
-  // Camera placement
   if (viewMode === 'eye') {
     vEye.copy(car.eyeLocal).applyQuaternion(car.root.quaternion).add(car.root.position);
     vLook.copy(vEye).addScaledVector(vFwd, 40).addScaledVector(vUp, -0.6);
   } else {
-    vEye.set(0, 0, 0).addScaledVector(vFwd, -7.8).addScaledVector(vUp, 2.55);
-    vLook.set(0, 0, 0).addScaledVector(vFwd, 22).addScaledVector(vUp, 0.9);
+    const back = currentVeh === 'semi' ? -20.5 : currentVeh === 'motorcycle' ? -5.0 : currentVeh === 'pickup' ? -9.2 : -7.8;
+    const up = currentVeh === 'semi' ? 5.2 : currentVeh === 'motorcycle' ? 2.1 : currentVeh === 'pickup' ? 3.1 : 2.55;
+    vEye.set(0, 0, 0).addScaledVector(vFwd, back).addScaledVector(vUp, up);
+    vLook.set(0, 0, 0).addScaledVector(vFwd, 22).addScaledVector(vUp, currentVeh === 'semi' ? 1.8 : 0.9);
   }
   camera.position.copy(vEye);
   camera.lookAt(vLook);
   skyDome.position.copy(camera.position);
 
   trafficLights.update(dt, service, origin, player.s, car.root.quaternion, car.root.position, camera.position);
+  rearGlow.position.set(0, 0, 0).addScaledVector(vFwd, -3.1).addScaledVector(vUp, 0.95);
+  frontBounce.position.set(0, 0, 0).addScaledVector(vFwd, 3.2).addScaledVector(vUp, 0.85);
   const targetExp = exposureFor(adaptation(highBeam ? 0.9 : 0.45, nearExit ? 0.8 : 0.0, trafficLights.veil));
   uExposure.value += (targetExp - uExposure.value) * Math.min(1, dt * 2.4);
+
+  if (viewMode === 'eye' && car.updateMirrors) {
+    car.updateMirrors(renderer, scene, car.root.quaternion, car.root.position, vFwd, vUp, vRight, now);
+  }
 
   if (rainOn) {
     const tSec = now * 0.001;
@@ -354,10 +483,7 @@ function step(now: number): void {
       const rx = rainSeeds[i * 3];
       const ry = ((rainSeeds[i * 3 + 1] - tSec * 15) % 7.5 + 7.5) % 7.5;
       const rz = ((rainSeeds[i * 3 + 2] - tSec * Math.max(8, speed * 0.8)) % 24 + 24) % 24 + 1.8;
-      rainTmp.position.set(0, 0, 0)
-        .addScaledVector(vRight, rx)
-        .addScaledVector(vUp, ry - 0.5)
-        .addScaledVector(vFwd, rz);
+      rainTmp.position.set(0, 0, 0).addScaledVector(vRight, rx).addScaledVector(vUp, ry - 0.5).addScaledVector(vFwd, rz);
       rainTmp.quaternion.copy(car.root.quaternion);
       rainTmp.rotation.x += 0.35;
       rainTmp.updateMatrix();
@@ -371,7 +497,6 @@ function step(now: number): void {
   frames++;
 
   const info = renderer.info;
-  // Count true per-frame visible draw objects (r182 WebGPU info.render.calls accumulates across renders).
   let frameDraws = 0;
   scene.traverse((o) => {
     const m = o as THREE.Mesh & THREE.InstancedMesh;
@@ -396,13 +521,20 @@ function step(now: number): void {
     streamMainThreadMs: streamMs,
     streamResidentPieces: worldStream.stream.stats.resident,
     streamInFlight: worldStream.stream.stats.inFlight,
-    activeVehicles: 1 + (phone ? 64 : 110),
+    activeVehicles: 1 + trafficLights.vehicleCount,
     compiledPipelinesDelta: pipeHooks ? (pipeHooks.render + pipeHooks.compute) - basePipes : 0,
     draws: frameDraws,
     triangles: info.render.triangles,
   };
-  (window as unknown as { __nightDriveTelemetry: NightDriveTelemetry; __nightDriveFrames: number }).__nightDriveTelemetry = tel;
+  (window as unknown as {
+    __nightDriveTelemetry: NightDriveTelemetry;
+    __nightDriveFrames: number;
+    __nightDriveMaxCommitMs: number;
+    __nightDriveHeroTris: number;
+  }).__nightDriveTelemetry = tel;
   (window as unknown as { __nightDriveFrames: number }).__nightDriveFrames = frames;
+  (window as unknown as { __nightDriveMaxCommitMs: number }).__nightDriveMaxCommitMs = worldStream.stream.stats.maxCommitMs;
+  (window as unknown as { __nightDriveHeroTris: number }).__nightDriveHeroTris = car.triangleCount;
   requestAnimationFrame(step);
 }
 requestAnimationFrame(step);
