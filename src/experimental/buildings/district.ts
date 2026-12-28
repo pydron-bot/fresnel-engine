@@ -279,30 +279,14 @@ export function* districtSteps(
     options.night,
   );
 }
-function finish(
-  sites: Lot[],
-  canvas: HTMLCanvasElement,
-  data: {
-    ranges: { start: number; end: number; first: number; limit: number }[];
-    pictures: Rect[];
-    vertex: number;
-  }[],
-  positions: number[],
-  colors: number[],
-  uv: number[],
-  masonry: number[],
-  panes: number[],
+export function createDistrictMaterial(
+  sheet: T.Texture,
+  atlasWidth: number,
+  atlasHeight: number,
   dusk: boolean,
-  all: Uint32Array,
-  shade: DistrictOptions['shade'],
-  night: DistrictOptions['night'],
+  shade?: DistrictOptions['shade'],
+  night?: DistrictOptions['night'],
 ) {
-  const sheet = new T.CanvasTexture(canvas);
-  sheet.colorSpace = T.SRGBColorSpace;
-  // Filter subpixel glazing at oblique angles. Keep the existing 64 MiB
-  // ceiling for full streets. Their smaller atlas slots already prefilter.
-  sheet.generateMipmaps = canvas.width < 4096;
-  sheet.minFilter = sheet.generateMipmaps ? T.LinearMipmapLinearFilter : T.LinearFilter;
   const mat = new T.MeshBasicNodeMaterial({ side: T.DoubleSide, alphaTest: 0.35 });
   const paint = texture(sheet);
   const phase = attribute<'float'>('transition', 'float'),
@@ -325,8 +309,8 @@ function finish(
     const joint = smoothstep(0.04, 0.09, row.fract().sub(0.5).abs().oneMinus().sub(0.5)).mul(
       smoothstep(0.01, 0.035, col.fract().sub(0.5).abs().oneMinus().sub(0.5)),
     );
-    const shade = row.floor().mul(13).add(col.floor().mul(7)).mod(11).mul(0.018).add(0.89);
-    const pigment = mix(paint.rgb.mul(0.68).add(vec3(0.13, 0.12, 0.105)), paint.rgb.mul(shade), joint);
+    const shadeVal = row.floor().mul(13).add(col.floor().mul(7)).mod(11).mul(0.018).add(0.89);
+    const pigment = mix(paint.rgb.mul(0.68).add(vec3(0.13, 0.12, 0.105)), paint.rgb.mul(shadeVal), joint);
     const surface = mix(paint.rgb, pigment, resolved.max(0).mul(clay)).toVar();
     const pane = attribute<'vec4'>('pane', 'vec4');
     const delta = positionWorld.sub(cameraPosition);
@@ -385,7 +369,7 @@ function finish(
         // floor strip vertically too, including on the non-mipmapped atlas.
         const small = smoothstep(0.25, 0.5, span.x.max(span.y));
         const x = wall.z.negate().sub(2).add(wall.y.max(0.5).min(59.5));
-        const mean = texture(sheet, vec2(x.div(canvas.width), 1.5 / canvas.height)).level(float(0));
+        const mean = texture(sheet, vec2(x.div(atlasWidth), 1.5 / atlasHeight)).level(float(0));
         // Retain some mullions and reflected colour even on a narrow face.
         result.assign(mix(result, mean.rgb, small.mul(0.72)));
       }
@@ -400,6 +384,33 @@ function finish(
     if (shade) result.mulAssign(shade);
     return result;
   })();
+  return mat;
+}
+function finish(
+  sites: Lot[],
+  canvas: HTMLCanvasElement,
+  data: {
+    ranges: { start: number; end: number; first: number; limit: number }[];
+    pictures: Rect[];
+    vertex: number;
+  }[],
+  positions: number[],
+  colors: number[],
+  uv: number[],
+  masonry: number[],
+  panes: number[],
+  dusk: boolean,
+  all: Uint32Array,
+  shade: DistrictOptions['shade'],
+  night: DistrictOptions['night'],
+) {
+  const sheet = new T.CanvasTexture(canvas);
+  sheet.colorSpace = T.SRGBColorSpace;
+  // Filter subpixel glazing at oblique angles. Keep the existing 64 MiB
+  // ceiling for full streets. Their smaller atlas slots already prefilter.
+  sheet.generateMipmaps = canvas.width < 4096;
+  sheet.minFilter = sheet.generateMipmaps ? T.LinearMipmapLinearFilter : T.LinearFilter;
+  const mat = createDistrictMaterial(sheet, canvas.width, canvas.height, dusk, shade, night);
   const g = new T.BufferGeometry();
   const pos = new T.Float32BufferAttribute(positions, 3),
     tex = new T.Float32BufferAttribute(uv, 2),
