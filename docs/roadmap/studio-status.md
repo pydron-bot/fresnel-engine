@@ -1,5 +1,13 @@
 # Studio work log
 
+## Job 54 · feature pushed, broader checks running · feat/buildings-4 at 609a0781
+
+**Changelog** — Seven new choices in Studio and on the Buildings page. Resize a motel, gas station and shop, diner, small hotel, row house, church or mountain cabin. New building GLBs light windows in the evening and switch to simpler meshes in the distance. With no selection, choose Inspect → Time of day.
+
+[All 16 GLBs at both times of day](https://github.com/pydron-bot/fresnel-engine/blob/feat/buildings-4/docs/roadmap/landmarks/day-evening.jpg) · [guide and reproduction](https://github.com/pydron-bot/fresnel-engine/blob/feat/buildings-4/docs/roadmap/landmarks.md). The branch starts at rc.96 with buildings-3. Each new kind has its own commit. 8195165d adds the GLB detail and lighting. Inspected all seven at three sizes, both sides, and the day and evening sheet. Both software WebGPU and WebGL 2 saved, reloaded and switched every design near → far → near. 53 focused tests and all 3,358 size cases passed. The small hotel drops from 3,488 triangles to 170. Two mesh levels stay resident. The windows are emissive. The open garage has no rooms to light. Older GLBs retain their original appearance until edited and saved again. Upper floors are visual. Physical phone untested. Full checks still running.
+
+**Job 53 update** — take through 6182ac98. Fixed the two missing feature page build entries and synced the import reference. Site build and production shelf smoke passed. Eight Vitest shards covered 6,328 passes and one skip after fixes and reruns. Repeated shard eight for a worker timeout. The CPU budget case passed in the isolated 21-test physics file. Studio stress browser crashed during concurrent builds. A separate repeat and remaining scripts are pending.
+
 ## Job 53 · feature pushed, broader checks running · feat/studio-materials at cf870800
 
 **Changelog** — In Studio select an object and open Inspect → Material shelf. Tap one of 44 finishes, paint a face or mesh by dragging, tune wear, dust, wetness and frost, and save a project preset. Undo reverses the entire edit. Applied finishes travel with the game.
