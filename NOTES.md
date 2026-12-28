@@ -6,6 +6,10 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
+## 2026-12-28 18:40 UTC · Job 181 is done, leave it out
+
+The tarpaulin that never rests is mended on `wip/release-100`: with few points the fold over the edge of the load was pushed up and fell back for ever. A cloth in still air on something that stands may now sleep with more motion in it the longer that lasts. Order: 176, 177, 178, 179, 180.
+
 ## 2026-12-28 18:00 UTC · Job 181, small: a tarpaulin that never comes to rest
 
 In `main`, `src/experimental/cloth/sim.ts`: with no wind and the truck parked, the tarpaulin sometimes trembles on for ever instead of falling asleep (2 of 281 starts; still awake 40 s later). It made the full test of rc.100 fail once (`feature-cloth`, WebGPU: "in still air 2 of 6 are awake").
