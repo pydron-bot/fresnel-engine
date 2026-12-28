@@ -2,11 +2,13 @@
 import * as THREE from 'three/webgpu';
 import { ARTICULATED_BODY as B, type ArticulatedHumanoid } from '../../physics/articulatedBody';
 import { FACE_HEAD } from '../../assets/humanoid/face';
+import { HAIR_STYLES } from '../../assets/humanoid/hair';
 import { skullAt } from '../../assets/humanoid/head';
 import { humanoidDims, type HumanoidBone, type HumanoidDims } from '../../assets/humanoid/rig';
 import type { LivelyFace } from '../../assets/livelyFaces';
 import type { MeasuredBody } from './bodyWeights';
 import { dress, type Garment } from './garments';
+import { headShape } from './headShape';
 import type { MeasuredPerson } from './measuredPerson';
 
 /** Bones that are written here and not by objects in the scene. */
@@ -23,7 +25,8 @@ export interface MeasuredSkinLook {
   clothes?: readonly Garment[];
   /**
    * A face that moves, with its hair, in place of the still head: made to this head's size and carried along by `pose`
-   * and `follow`. Add it to a `LivelyFaces` too, which draws it (`'standard'` is lit as this skin is).
+   * and `follow`. Its jaw, chin, nose, brow and cheeks become this head's. Add it to a `LivelyFaces` too, which draws
+   * it: `new LivelyFaces(8, 'standard', true)` is lit as this skin is and shows a head's own shape.
    */
   face?: LivelyFace;
 }
@@ -73,7 +76,8 @@ export class MeasuredSkin {
     if (this.face) {
       stand(person);
       jointMatrix(person.states, this.head, this.headRest).invert();
-      headFit(of, this.face.fit);
+      headFit(of.skin, of.owner, this.face.fit);
+      this.face.own = headShape(person, of.skin, of.owner, this.face.fit, (skin, out) => headFit(skin, of.owner, out), HAIR_STYLES[this.face.hair[0]] ?? null, Math.max(0, person.build.feminine ?? 0));
       faces = this.makeRoom(of, position);
     }
     const bare = new THREE.BufferGeometry();
@@ -191,9 +195,9 @@ export class MeasuredSkin {
 }
 
 /** From a lively face's frame to this body's head, standing: read off its crown, chin, temples, forehead and back. */
-function headFit(of: MeasuredBody, out: THREE.Matrix4): void {
+function headFit(skin: ArrayLike<number>, owner: Uint8Array, out: THREE.Matrix4): void {
   const points: [number, number, number][] = [];
-  for (let p = 0; p < of.owner.length; p++) if (of.owner[p] === B.HEAD) points.push([of.skin[p * 3], of.skin[p * 3 + 1], of.skin[p * 3 + 2]]);
+  for (let p = 0; p < owner.length; p++) if (owner[p] === B.HEAD) points.push([skin[p * 3], skin[p * 3 + 1], skin[p * 3 + 2]]);
   const most = (list: typeof points, k: number, sign = 1): number => list.reduce((a, q) => Math.max(a, sign * q[k]), -Infinity) * sign;
   const crown = most(points, 1), back = most(points, 2, -1), nose = most(points, 2), chin = most(points.filter((q) => q[2] > nose - (nose - back) * 0.3), 1, -1), ay = (crown - chin) / 2.02;
   // A band above the ears and the brow, where there is only skull.

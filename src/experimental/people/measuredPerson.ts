@@ -8,9 +8,15 @@
 import { ARTICULATED_BODY as B } from '../../physics/articulatedBody';
 import { humanoidDims, type HumanoidBone } from '../../assets/humanoid/rig';
 import { carry, multiply, type BodyModel } from './bodyModel';
+import { FEMININE_BONES, FEMININE_NECK, feminineShape, usualHeight } from './feminine';
 
 /** A person in a few numbers. Each but the height counts in standard deviations: 0 average, 2 is one in forty. */
 export interface BodyBuild {
+  /**
+   * -1 masculine, 0 neither, 1 feminine: face, neck, shoulders, waist, hips and bones together, and the height unless
+   * that is given. All the others count on top of it. {@link someBody} makes people of it.
+   */
+  feminine?: number;
   /** Meters, without shoes. */
   height?: number;
   weight?: number;
@@ -93,29 +99,35 @@ export class MeasuredPerson {
   private readonly rolls: { joint: number; next: number }[] = [];
   private readonly half: { joint: number; a: number; b: number }[] = [];
 
+  /** Meters, without shoes. */
+  readonly height: number;
+
   constructor(readonly model: BodyModel, readonly build: BodyBuild = {}) {
+    this.height = build.height ?? usualHeight(build.feminine);
     const m = model, n = m.joints.length;
     this.parameters = new Float64Array(m.parameters.length);
     const set = (name: string, cm: number): void => { const l = m.limits.get(name)!; this.parameters[m.parameters.indexOf(name)] = Math.min(l[1], Math.max(l[0], cm / 10)); };
     // The average person of the rig is 172.5 cm. More height goes where people have it: just over half into the legs.
-    const more = (build.height ?? 1.725) * 100 - 172.5, legs = (build.legs ?? 0) * 1.6;
+    const more = this.height * 100 - 172.5, legs = (build.legs ?? 0) * 1.6, fem = build.feminine ?? 0, own = FEMININE_BONES;
     set('scale_uplegs', more * 0.26 + legs / 2);
     set('scale_lowlegs', more * 0.26 + legs / 2);
-    set('scale_spine_length', (more * 0.42 - legs));
-    set('scale_neck_length', more * 0.06);
+    set('scale_spine_length', more * 0.42 - legs + fem * own.spine);
+    set('scale_neck_length', more * 0.06 + fem * own.neck);
     set('scale_uparms', more * 0.19 + legs / 4);
-    set('scale_lowarms', more * 0.16 + legs / 4);
-    set('scale_shoulder_width', more * 0.03 - (build.pear ?? 0) * 0.4);
-    set('scale_hip_width', more * 0.02 + (build.pear ?? 0) * 0.25);
+    set('scale_lowarms', more * 0.16 + legs / 4 + fem * own.lowerArms);
+    set('scale_shoulder_width', more * 0.03 - (build.pear ?? 0) * 0.4 + fem * own.shoulders);
+    set('scale_hip_width', more * 0.02 + (build.pear ?? 0) * 0.25 + fem * own.hips);
     const shape = new Float64Array(45);
     shape[0] = build.weight ?? 0;
     shape[1] = build.pear ?? 0;
     shape[2] = -(build.muscle ?? 0);
+    if (fem) feminineShape(fem, shape);
     for (const [k, v] of Object.entries(build.shape ?? {})) shape[+k] += v;
     this.surface = m.build(shape);
     this.bind = m.skeleton(m.jointNumbers(this.parameters));
 
     this.part = Uint8Array.from(m.joints, (name) => PART.find(([r]) => r.test(name))![1]);
+    if (fem) this.thinNeck(1 - FEMININE_NECK * fem);
     const at = (name: string): V3 => { const o = m.joint(name) * 8; return [this.bind[o], this.bind[o + 1], this.bind[o + 2]]; };
     const axis = (name: string, k: number): V3 => { const o = m.joint(name) * 8, v: V3 = [0, 0, 0]; carry([0, 0, 0, ...this.bind.slice(o + 3, o + 7), 1], 0, +(k === 0), +(k === 1), +(k === 2), v, 0); return v; };
     const dims = humanoidDims().offsets, along = (b: HumanoidBone): V3 => dims[b].toArray() as V3;
@@ -213,6 +225,19 @@ export class MeasuredPerson {
       put[3] = s[p + 3]; put[4] = s[p + 4]; put[5] = s[p + 5]; put[6] = s[p + 6];
       carry(put, 0, place[0], place[1], place[2], place, 0);
       s[o] = s[p] + place[0]; s[o + 1] = s[p + 1] + place[1]; s[o + 2] = s[p + 2] + place[2];
+    }
+  }
+
+  /** Draw the skin of the neck toward its middle, as far as it goes with the neck. */
+  private thinNeck(by: number): void {
+    const m = this.model, s = this.surface, low = m.joint('c_neck') * 8, high = m.joint('c_head') * 8, b = m.skeleton(m.jointNumbers(new Float64Array(m.parameters.length))), lean = (b[high + 2] - b[low + 2]) / (b[high + 1] - b[low + 1]);
+    for (let p = 0; p < m.points; p++) {
+      let w = 0;
+      for (let k = p * 4; k < p * 4 + 4; k++) if (this.part[m.skinJoint[k]] === B.NECK) w += m.skinWeight[k];
+      if (!w) continue;
+      const k = 1 + (by - 1) * w, z = b[low + 2] + lean * (s[p * 3 + 1] - b[low + 1]);
+      s[p * 3] *= k;
+      s[p * 3 + 2] = z + (s[p * 3 + 2] - z) * k;
     }
   }
 

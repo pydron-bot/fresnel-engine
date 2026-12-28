@@ -2,7 +2,7 @@
  * Feature page: a body measured from a real shape (`fresnel-engine/experimental`), with a face that moves and hair. The
  * same motion on today's body and on it, or ten builds from one file, each with its own bones, weights and strength,
  * pushed alike.
- * URL: `?scene=stand|shove|steps|up|kneel|overhead|bend|ten|face`, `?tier=`, `?backend=webgl`, `?still=1`.
+ * URL: `?scene=stand|shove|steps|up|kneel|overhead|bend|ten|face|people|heads`, `?same=1` (one hair, one shirt), `?tier=`, `?backend=webgl`, `?still=1`.
  */
 import * as THREE from 'three/webgpu';
 import { backendFromUrl, bindViewportResize, gpu, tierFromUrlOrDevice } from '../../../src/index';
@@ -11,8 +11,8 @@ import { buildHumanoid, mergeRigidParts } from '../../../src/assets/humanoid';
 import { buildHumanoidRig } from '../../../src/assets/humanoid/rig';
 import { STAGE, startLoading } from '../loading';
 import { createLab } from '../shell';
-import { BodyModel, bodyMeasures, MEASURED_BODY_TUNE, MeasuredPerson, MeasuredSkin, measureBody, type BodyBuild, type MeasuredBody } from '../../../src/experimental/people';
-import { TEN } from './builds';
+import { BodyModel, bodyMeasures, feminineLook, MEASURED_BODY_TUNE, MeasuredPerson, MeasuredSkin, measureBody, type BodyBuild, type MeasuredBody } from '../../../src/experimental/people';
+import { TEN, TWELVE } from './builds';
 
 const load = startLoading('measured-body', [STAGE.renderer, STAGE.scene, STAGE.shaders]);
 await load.step('renderer');
@@ -79,7 +79,7 @@ function todays(): { root: THREE.Object3D; rig: ReturnType<typeof buildHumanoidR
 }
 const fabric = new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.72 });
 // ---- One draw for all the faces.
-const faces = new LivelyFaces(10, 'standard'), motions: FaceMotion[] = [];
+const faces = new LivelyFaces(12, 'standard', true), motions: FaceMotion[] = [];
 scene.add(faces.mesh);
 const TONES = [0xc9977c, 0xc08a66, 0x8a5a3c, 0xe0b090, 0x6a4430], HAIRS = [0x2b1c14, 0x4a3020, 0x120d0a, 0x8a6a40, 0x5a5550], SHIRTS = [0x3a6f96, 0x7c4a3a, 0x4c6b4a, 0x6b5a80, 0xa08a4a];
 
@@ -93,9 +93,9 @@ const bodyOf = (name: string, build: BodyBuild): { person: MeasuredPerson; of: M
 const newRig = (name: string, build: BodyBuild): ArticulatedHumanoid => { const { person, of } = bodyOf(name, build); return new ArticulatedHumanoid(undefined, undefined, bodyMeasures(person, of)); };
 
 let actors: Actor[] = [], skins: MeasuredSkin[] = [];
-type Name = 'stand' | 'shove' | 'steps' | 'up' | 'kneel' | 'overhead' | 'bend' | 'ten' | 'face';
-const NAMES: Record<Name, string> = { stand: 'Stand', shove: 'Shove', steps: 'Fall down steps', up: 'Get up', kneel: 'Kneel', overhead: 'Arms overhead', bend: 'Everything bent', ten: 'Ten builds', face: 'Their faces' };
-let playing: Name = 'stand', clock = 0, script: ((f: number) => void) | null = null, frame = 0, cost = 0;
+type Name = 'stand' | 'shove' | 'steps' | 'up' | 'kneel' | 'overhead' | 'bend' | 'ten' | 'face' | 'people' | 'heads';
+const NAMES: Record<Name, string> = { stand: 'Stand', shove: 'Shove', steps: 'Fall down steps', up: 'Get up', kneel: 'Kneel', overhead: 'Arms overhead', bend: 'Everything bent', ten: 'Ten builds', face: 'Their faces', people: 'Women and men', heads: 'Women and men, faces' };
+let same = query.has('same'), playing: Name = 'stand', clock = 0, script: ((f: number) => void) | null = null, frame = 0, cost = 0;
 /** Held poses: turns by part, in the frame of the part before it. About X a hanging limb goes back, below 0 to the front. */
 type Turns = Partial<Record<keyof typeof B, [number, number, number]>>;
 const HELD: Partial<Record<Name, Turns>> = {
@@ -137,12 +137,12 @@ function play(name: Name): void {
   actors = [];
   skins = [];
   stairs.clear();
-  const ten = name === 'ten' || name === 'face', list: { name: string; build: BodyBuild; kind: 'today' | 'measured' }[] = ten
-    ? TEN.map((t) => ({ ...t, kind: 'measured' as const }))
+  const twelve = name === 'people' || name === 'heads', ten = twelve || name === 'ten' || name === 'face', list: { name: string; build: BodyBuild; kind: 'today' | 'measured' }[] = ten
+    ? (twelve ? TWELVE : TEN).map((t) => ({ ...t, kind: 'measured' as const }))
     : [{ name: 'today', build: {}, kind: 'today' }, { name: 'average', build: {}, kind: 'measured' }];
   let lead: Actor | null = null;
   list.forEach((l, i) => {
-    const x = (i - (list.length - 1) / 2) * (name === 'face' ? 0.75 : ten ? 1.15 : SPREAD), boxes = name === 'steps' ? flight(0) : [], env: ArticulatedEnvironment = { heightAt: () => 0, boxes };
+    const row = name === 'heads' ? +(i > 5) : 0, x = name === 'heads' ? ((i % 6) - 2.5) * 0.46 : (i - (list.length - 1) / 2) * (name === 'face' ? 0.75 : twelve ? 0.95 : ten ? 1.15 : SPREAD), boxes = name === 'steps' ? flight(0) : [], env: ArticulatedEnvironment = { heightAt: () => 0, boxes };
     // The two bodies share one motion, worked out once, so that only the skin differs.
     const own = ten || !lead, rig = own ? newRig(ten ? l.name : 'average', l.build) : lead!.rig, dms = own ? new DmsSupervisor(rig) : lead!.dms;
     if (own) dms.tunables.load(MEASURED_BODY_TUNE);
@@ -153,7 +153,7 @@ function play(name: Name): void {
       group = t.root;
       show = (alpha) => rig.poseHumanoidRig(t.rig.bones, alpha);
     } else {
-      const { person, of } = bodyOf(ten ? l.name : 'average', l.build), face = faces.add(new LivelyFace({ skin: TONES[i % TONES.length], hair: HAIRS[i % HAIRS.length], ...someFace(i + 3), hairStyle: HAIR_STYLES[(i * 3 + 1) % HAIR_STYLES.length] })), skin = new MeasuredSkin(person, of, fabric, { skin: TONES[i % TONES.length], clothes: [{ kind: 'bottom', colour: 0x3b4048 }, { kind: 'top', colour: SHIRTS[i % SHIRTS.length], sleeve: [0.4, 1, 0.35][i % 3] }, { kind: 'shoes', colour: 0x22242a }], face });
+      const { person, of } = bodyOf(ten ? l.name : 'average', l.build), plain = same && twelve, tone = TONES[(plain ? 0 : i) % TONES.length], face = faces.add(new LivelyFace({ ...someFace(i + 3), ...feminineLook(l.build.feminine, someFace(i + 3)), skin: tone, hair: HAIRS[(plain ? 0 : i) % HAIRS.length], hairStyle: plain ? 'parted' : twelve ? (l.build.feminine! > 0 ? (['long', 'tied', 'curly', 'long', 'locs', 'tied'] as const)[i % 6] : (['parted', 'buzz', 'curly', 'thinning', 'shaved', 'parted'] as const)[i % 6]) : HAIR_STYLES[(i * 3 + 1) % HAIR_STYLES.length] })), skin = new MeasuredSkin(person, of, fabric, { skin: tone, clothes: [{ kind: 'bottom', colour: 0x3b4048 }, { kind: 'top', colour: SHIRTS[(plain ? 0 : i) % SHIRTS.length], sleeve: plain ? 0.4 : [0.4, 1, 0.35][i % 3] }, { kind: 'shoes', colour: 0x22242a }], face });
       skins.push(skin);
       motions.push(new FaceMotion(i + 1));
       group = new THREE.Group();
@@ -161,6 +161,8 @@ function play(name: Name): void {
       show = (alpha) => skin.follow(rig, alpha);
     }
     group.position.x = x;
+    // Heads side by side at one height.
+    if (name === 'heads') { group.position.y = 1.62 - bodyOf(l.name, l.build).person.height * 0.94 + (row ? -0.52 : 0); group.position.z = row ? 0 : -0.7; }
     scene.add(group);
     if (name === 'steps') for (const b of flight(x)) { const mesh = new THREE.Mesh(new THREE.BoxGeometry(b.hx * 2, b.hy * 2, b.hz * 2), stone); mesh.position.set(b.cx, b.cy, b.cz); mesh.castShadow = mesh.receiveShadow = true; stairs.add(mesh); }
     const a: Actor = { rig, dms, env, group, show, name: l.name };
@@ -180,12 +182,17 @@ function play(name: Name): void {
 let yaw = 0, pitch = 0, far = 6;
 const centre = new THREE.Vector3();
 function eye(name: Name): void {
-  const [y, p, d, ...c] = ({ stand: [0.25, 0.06, 7.2, 0, 0.92, 0], shove: [0.5, 0.1, 8, 0, 0.9, -0.3], steps: [1.0, 0.16, 10.5, 0, 0.9, 1.2], up: [0.6, 0.18, 8.6, 0, 0.6, -0.7], kneel: [0.7, 0.08, 7, 0, 0.6, 0], overhead: [0.2, 0.04, 8.2, 0, 1.1, 0], bend: [0.6, 0.05, 7.4, 0, 0.9, 0], ten: [0.12, 0.1, 15.5, 0, 0.9, 0], face: [0.35, 0.02, 3.2, 0.4, 1.58, 0] } as Record<Name, number[]>)[name];
+  const [y, p, d, ...c] = ({ stand: [0.25, 0.06, 7.2, 0, 0.92, 0], shove: [0.5, 0.1, 8, 0, 0.9, -0.3], steps: [1.0, 0.16, 10.5, 0, 0.9, 1.2], up: [0.6, 0.18, 8.6, 0, 0.6, -0.7], kneel: [0.7, 0.08, 7, 0, 0.6, 0], overhead: [0.2, 0.04, 8.2, 0, 1.1, 0], bend: [0.6, 0.05, 7.4, 0, 0.9, 0], ten: [0.12, 0.1, 15.5, 0, 0.9, 0], face: [0.35, 0.02, 3.2, 0.4, 1.58, 0], people: [0.12, 0.08, 15.5, 0, 0.9, 0], heads: [0, 0, 3.2, 0, 1.36, -0.35] } as Record<Name, number[]>)[name];
   yaw = y; pitch = p; far = d;
+  // Faces near by want a finer shadow.
+  const wide = name === 'heads' ? 2 : name === 'face' ? 4 : 7;
+  Object.assign(sun.shadow.camera, { left: -wide, right: wide, top: wide * 0.8, bottom: -wide * 0.8 });
+  sun.shadow.camera.updateProjectionMatrix();
   centre.set(c[0], c[1], c[2]);
 }
 const lab = createLab('measured-body', [
-  { kind: 'buttons', label: 'The same motion, two bodies', buttons: (Object.keys(NAMES) as Name[]).map((n, i) => ({ id: n, label: NAMES[n], hotkey: `Digit${i + 1}`, onClick: () => play(n) })) },
+  { kind: 'buttons', label: 'The same motion, two bodies', buttons: (Object.keys(NAMES) as Name[]).map((n, i) => ({ id: n, label: NAMES[n], hotkey: `Digit${(i + 1) % 10}`, onClick: () => play(n) })) },
+  { kind: 'toggle', id: 'same', label: 'Women and men: one hair, one shirt', value: same, onChange: (v: boolean) => { same = v; play(playing); } },
 ], { tier });
 lab.setBackend(info.backendName);
 

@@ -5,12 +5,12 @@
  */
 import * as THREE from 'three/webgpu';
 import { backendFromUrl, bindViewportResize, gpu, tierFromUrlOrDevice } from '../../../src/index';
-import { FaceMotion, HAIR_STYLES, LivelyFace, LivelyFaces, someFace } from '../../../src/kits/characters/index';
+import { FaceMotion, LivelyFace, LivelyFaces, someFace } from '../../../src/kits/characters/index';
 import { buildHumanoidRig } from '../../../src/assets/humanoid/rig';
 import { buildHumanoidClips } from '../../../src/assets/humanoid/clips';
 import { STAGE, startLoading } from '../loading';
 import { createLab } from '../shell';
-import { BodyModel, ClothesMaterial, HungClothes, measuredDims, MeasuredPerson, MeasuredSkin, measureBody, type BodyBuild, type Garment, type HungPiece } from '../../../src/experimental/people';
+import { BodyModel, ClothesMaterial, HungClothes, measuredDims, MeasuredPerson, MeasuredSkin, measureBody, type BodyBuild, type Garment, type HungPiece, feminineLook } from '../../../src/experimental/people';
 import { ClothSim, ClothView, type ClothLook } from '../../../src/experimental/cloth';
 
 const load = startLoading('clothes', [STAGE.renderer, STAGE.scene, STAGE.shaders]);
@@ -44,22 +44,22 @@ scene.add(sun, floor);
 
 const WALK = 1.35, RUN = 3.4, ROUND = 2.3;
 let wind = Number(query.get('wind') ?? 3);
-const sim = new ClothSim({ capacity: 8, columns: small ? 16 : 28, rows: small ? 8 : 12, full: small ? 2 : 6, passes: 4, ground: () => 0 }), view = new ClothView(sim, { near: 12 }), fabric = new ClothesMaterial({ creases: tier !== 'phone' }), faces = new LivelyFaces(4, 'standard');
+const sim = new ClothSim({ capacity: 8, columns: small ? 16 : 28, rows: small ? 8 : 12, full: small ? 2 : 6, passes: 4, ground: () => 0 }), view = new ClothView(sim, { near: 12 }), fabric = new ClothesMaterial({ creases: tier !== 'phone' }), faces = new LivelyFaces(4, 'standard', true);
 scene.add(view.mesh, faces.mesh);
 
 interface Look { name: string; build: BodyBuild; skin: number; hair: number; on: Garment[]; hung: (HungPiece & { look: ClothLook })[] }
 const COAT = 0x4b4335, NAVY = 0x27304a;
 const LOOKS: Look[] = [
-  { name: 'coat', build: { height: 1.82 }, skin: 0xc9977c, hair: 0x2b1c14, on: [{ kind: 'bottom', colour: 0x2d3036 }, { kind: 'shoes', colour: 0x1b1a19, hem: 0.13 }, { kind: 'top', colour: COAT, thick: 0.016, sleeve: 1, hem: 0.03, neck: 0.5 }, { kind: 'belt', colour: 0x2a241b }], hung: [{ kind: 'coat', length: 0.62, look: { colours: [COAT] } }, { kind: 'scarf', look: { colours: [0xa8432f, 0xe3d6b8] } }] },
-  { name: 'skirt', build: { height: 1.68, pear: 0.9 }, skin: 0x8a5a3c, hair: 0x120d0a, on: [{ kind: 'top', colour: 0xd9d2c3, sleeve: 0.4 }, { kind: 'shoes', colour: 0x5a2d22, hem: 0.12 }], hung: [{ kind: 'skirt', length: 0.6, wide: 2.1, look: { colours: [0x7a2f42] } }] },
-  { name: 'long', build: { height: 1.74, weight: 1.2 }, skin: 0xe0b090, hair: 0x8a6a40, on: [{ kind: 'bottom', colour: 0x54483a }, { kind: 'shoes', colour: 0x2a211a, hem: 0.1 }, { kind: 'top', colour: NAVY, thick: 0.016, sleeve: 1, hem: 0.03, neck: 0.5 }, { kind: 'belt', colour: 0x151a29 }], hung: [{ kind: 'coat', length: 0.85, wide: 1.4, look: { colours: [NAVY] } }] },
-  { name: 'checks', build: { height: 1.76, weight: -0.8 }, skin: 0xc08a66, hair: 0x5a5550, on: [{ kind: 'top', colour: 0x39463c, sleeve: 1, thick: 0.009, neck: 0.4 }, { kind: 'shoes', colour: 0x1d1c1b, hem: 0.28 }], hung: [{ kind: 'skirt', length: 0.72, wide: 1.45, look: { colours: [0x6a5a3e, 0x3c4636], pattern: 'checks', count: 12 } }, { kind: 'scarf', length: 1.7, look: { colours: [0xc9a13f], pattern: 'plain' } }] },
+  { name: 'coat', build: { feminine: -0.9, height: 1.82 }, skin: 0xc9977c, hair: 0x2b1c14, on: [{ kind: 'bottom', colour: 0x2d3036 }, { kind: 'shoes', colour: 0x1b1a19, hem: 0.13 }, { kind: 'top', colour: COAT, thick: 0.016, sleeve: 1, hem: 0.03, neck: 0.5 }, { kind: 'belt', colour: 0x2a241b }], hung: [{ kind: 'coat', length: 0.62, look: { colours: [COAT] } }, { kind: 'scarf', look: { colours: [0xa8432f, 0xe3d6b8] } }] },
+  { name: 'skirt', build: { feminine: 1, height: 1.68 }, skin: 0x8a5a3c, hair: 0x120d0a, on: [{ kind: 'top', colour: 0xd9d2c3, sleeve: 0.4 }, { kind: 'shoes', colour: 0x5a2d22, hem: 0.12 }], hung: [{ kind: 'skirt', length: 0.6, wide: 2.1, look: { colours: [0x7a2f42] } }] },
+  { name: 'long', build: { feminine: -0.8, height: 1.74, weight: 0.9 }, skin: 0xe0b090, hair: 0x8a6a40, on: [{ kind: 'bottom', colour: 0x54483a }, { kind: 'shoes', colour: 0x2a211a, hem: 0.1 }, { kind: 'top', colour: NAVY, thick: 0.016, sleeve: 1, hem: 0.03, neck: 0.5 }, { kind: 'belt', colour: 0x151a29 }], hung: [{ kind: 'coat', length: 0.85, wide: 1.4, look: { colours: [NAVY] } }] },
+  { name: 'checks', build: { feminine: 1, height: 1.72, weight: -0.8 }, skin: 0xc08a66, hair: 0x5a5550, on: [{ kind: 'top', colour: 0x39463c, sleeve: 1, thick: 0.009, neck: 0.4 }, { kind: 'shoes', colour: 0x1d1c1b, hem: 0.28 }], hung: [{ kind: 'skirt', length: 0.72, wide: 1.45, look: { colours: [0x6a5a3e, 0x3c4636], pattern: 'checks', count: 12 } }, { kind: 'scarf', length: 1.7, look: { colours: [0xc9a13f], pattern: 'plain' } }] },
 ];
 
 const people = LOOKS.map((l, i) => {
   const person = new MeasuredPerson(model, l.build), of = measureBody(person, 2), dims = measuredDims(person), rig = buildHumanoidRig(dims), clips = buildHumanoidClips(dims, [], { walkSpeed: WALK, runSpeed: RUN }), mixer = new THREE.AnimationMixer(rig.root);
   const play = (name: string): THREE.AnimationAction => { const a = mixer.clipAction(clips.find((c) => c.name === name)!); a.play(); a.time = (i * 0.37) % a.getClip().duration; return a; };
-  const face = faces.add(new LivelyFace({ ...someFace(i + 5), skin: l.skin, hair: l.hair, hairStyle: HAIR_STYLES[(i * 3 + 1) % HAIR_STYLES.length] })), skin = new MeasuredSkin(person, of, fabric, { skin: l.skin, clothes: l.on, face }), group = new THREE.Group();
+  const face = faces.add(new LivelyFace({ ...feminineLook(l.build.feminine, someFace(i + 5)), skin: l.skin, hair: l.hair, hairStyle: (['parted', 'tied', 'thinning', 'long'] as const)[i % 4] })), skin = new MeasuredSkin(person, of, fabric, { skin: l.skin, clothes: l.on, face }), group = new THREE.Group();
   group.add(rig.root, skin.mesh);
   scene.add(group);
   return { name: l.name, group, rig, skin, mixer, acts: { stand: play('Idle'), walk: play('Walk'), run: play('Run') }, clothes: null as HungClothes | null, of, look: l, at: (i / LOOKS.length) * Math.PI * 2, motion: new FaceMotion(i + 1) };

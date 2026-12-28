@@ -78,6 +78,11 @@ export class LivelyFace {
   readonly hair = new Float32Array(12);
   /** From the face's own frame to the body's. */
   readonly fit = new THREE.Matrix4();
+  /**
+   * Its own shape on top of the numbers: how far each point of {@link livelyFacePoints} is moved, metres, then how the
+   * normals of the face change. Drawn by `LivelyFaces` made with `shaped`. Set a new array to change it.
+   */
+  own: Float32Array | null = null;
 
   constructor(look: FaceLook, dims?: HumanoidDims) {
     this.setLook(look);
@@ -126,7 +131,7 @@ const PER_LINE = 64, STEP = FACE_SHAPES.length * 2;
 
 const HAIR_LINES = Math.ceil(HAIR_COUNT / PER_LINE);
 
-interface Shared { geometry: THREE.BufferGeometry; count: number; shapes: THREE.DataTexture; hair: THREE.DataTexture }
+interface Shared { geometry: THREE.BufferGeometry; count: number; shapes: THREE.DataTexture; hair: THREE.DataTexture; tables: readonly Float32Array[]; index: Uint32Array }
 let shared: Shared | null = null;
 function sharedFace(): Shared {
   if (shared) return shared;
@@ -159,9 +164,29 @@ function sharedFace(): Shared {
   grow('normal', 3, (i) => Array.from(tables[0].subarray(i * 12 + 4, i * 12 + 7)));
   grow('aAt', 2, () => [0, 0]);
   grow('aPart', 2, () => [FACE_PART.HAIR, 1]);
-  geometry.setIndex([...Array.from(geometry.index!.array), ...index.map((i) => i + count)]);
-  return (shared = { geometry, count, shapes: tex, hair });
+  const own = Uint32Array.from(geometry.index!.array);
+  geometry.setIndex([...own, ...index.map((i) => i + count)]);
+  return (shared = { geometry, count, shapes: tex, hair, tables, index: own });
 }
+
+/** What {@link LivelyFace.own} moves: the face at rest and, after its `count` points, the hair of a cut. Metres, in the face's own frame. */
+export interface LivelyFacePoints {
+  readonly count: number;
+  /** x y z of the face's points, then of the hair's. */
+  readonly points: Float32Array;
+  readonly normals: Float32Array;
+  /** Of each point of the face: {@link FACE_PART} and shade. */
+  readonly part: ArrayLike<number>;
+  /** The face's triangles. */
+  readonly index: Uint32Array;
+}
+export function livelyFacePoints(style: HairStyle | null = null): LivelyFacePoints {
+  const { geometry, count, tables, index } = sharedFace(), points = Float32Array.from(geometry.getAttribute('position').array), cut = tables[Math.max(0, HAIR_STYLES.indexOf(style ?? 'none') - 1)];
+  for (let i = 0; i < HAIR_COUNT; i++) for (let c = 0; c < 3; c++) points[(count + i) * 3 + c] = cut[i * 12 + c];
+  return { count, points, normals: Float32Array.from(geometry.getAttribute('normal').array).subarray(0, count * 3), part: geometry.getAttribute('aPart').array, index };
+}
+/** Lines and width of one head's own shape in its texture. */
+const OWN_WIDE = 1024;
 
 type Built = THREE.MeshStandardNodeMaterial & { faceNormal: N; facePrevious: N };
 /** The normals of a face are the shapes' too, and so is where it was a frame ago. */
@@ -179,7 +204,7 @@ const withNormals = <T extends new (...args: N[]) => THREE.NodeMaterial>(Base: T
 /** 1 below `low`, 0 above `high`: a smoothstep whose edges are the wrong way round means nothing in WGSL. */
 const fall = (high: N, low: N, v: N): N => float(1).sub(smoothstep(low, high, v));
 
-function faceNodes(rows: N, shapes: N, cuts: N, count: number): { position: N; previous: N; normal: N; color: N; roughness: N; emissive: N; rim: N } {
+function faceNodes(rows: N, shapes: N, cuts: N, count: number, owns: N = null, lines = 0): { position: N; previous: N; normal: N; color: N; roughness: N; emissive: N; rim: N } {
   const row = int(instanceIndex), texel = (i: number): N => rows.load(ivec2(int(i), row));
   const at0 = ivec2(int(vertexIndex).mod(int(PER_LINE)).mul(int(STEP)), int(vertexIndex).div(int(PER_LINE)));
   // Most of a face's numbers are 0 most of the time: those cost no more than a look.
@@ -194,6 +219,7 @@ function faceNodes(rows: N, shapes: N, cuts: N, count: number): { position: N; p
   };
   const isHair = int(vertexIndex).greaterThanEqual(int(count)), strand: N = select(isHair, int(vertexIndex).sub(int(count)), int(0)), worn: N = texel(HAIR);
   const cutAt = ivec2(strand.mod(int(PER_LINE)).mul(int(3)), strand.div(int(PER_LINE)).add(int(max(worn.x.sub(0.5), 0)).mul(int(HAIR_LINES)))), cut = (i: number): N => cuts.load(cutAt.add(ivec2(i, 0)));
+  const mineAt = (from: N): N => { const i: N = from; return ivec2(i.mod(int(OWN_WIDE)), i.div(int(OWN_WIDE)).add(int(texel(FRESH).z.add(0.5)).sub(1).mul(int(lines)))); }, shaped: N = owns && texel(FRESH).z.greaterThan(0.5);
   const moved: N = Fn(() => {
     const p: N = positionGeometry.toVar();
     If(isHair, () => {
@@ -204,11 +230,15 @@ function faceNodes(rows: N, shapes: N, cuts: N, count: number): { position: N; p
       q.mulAssign(mix(1, min(float(1), out.sub(1).max(0).mul(0.18).add(1.012).div(out)), flat));
       p.assign(select(worn.x.lessThan(0.5), vec3(0), q));
     }).Else(() => add(p, 0));
+    if (owns) If(shaped, () => { p.addAssign(owns.load(mineAt(int(vertexIndex))).xyz); });
     return p;
   })();
   const turned: N = Fn(() => {
     const n: N = normalGeometry.toVar();
-    If(isHair, () => { n.assign(cut(1).xyz); }).Else(() => add(n, 1));
+    If(isHair, () => { n.assign(cut(1).xyz); }).Else(() => {
+      add(n, 1);
+      if (owns) If(shaped, () => { n.addAssign(owns.load(mineAt(int(vertexIndex).add(int(count + HAIR_COUNT)))).xyz); });
+    });
     return normalize(n);
   })();
   const m0 = texel(0), m1 = texel(1), m2 = texel(2), v4 = vec4(moved, 1);
@@ -328,16 +358,28 @@ export class LivelyFaces {
   private readonly rows: LivelyFace[] = [];
   private readonly data: Float32Array;
   private readonly table: THREE.DataTexture;
+  /** Whose own shape each place holds. */
+  private readonly owns: (Float32Array | null)[] = [];
+  private readonly ownTable: THREE.DataTexture | null = null;
 
-  /** `like`: shaded as a `CharacterBatch` is (the default), or as a body with a standard material. */
-  constructor(readonly capacity = 8, like: 'crowd' | 'standard' = 'crowd') {
-    const { geometry, shapes, hair, count } = sharedFace();
+  /**
+   * `like`: shaded as a `CharacterBatch` is (the default), or as a body with a standard material. `shaped`: heads may have
+   * a shape of their own ({@link LivelyFace.own}), for 0.1 MB a head.
+   */
+  constructor(readonly capacity = 8, like: 'crowd' | 'standard' = 'crowd', shaped = false) {
+    const { geometry, shapes, hair, count } = sharedFace(), lines = Math.ceil((count * 2 + HAIR_COUNT) / OWN_WIDE);
+    if (shaped) {
+      this.ownTable = new THREE.DataTexture(new Uint16Array(OWN_WIDE * lines * capacity * 4), OWN_WIDE, lines * capacity, THREE.RGBAFormat, THREE.HalfFloatType);
+      this.ownTable.minFilter = this.ownTable.magFilter = THREE.NearestFilter;
+      this.ownTable.generateMipmaps = false;
+      this.ownTable.needsUpdate = true;
+    }
     this.data = new Float32Array(ROW * capacity * 4);
     this.table = new THREE.DataTexture(this.data, ROW, capacity, THREE.RGBAFormat, THREE.FloatType);
     this.table.minFilter = this.table.magFilter = THREE.NearestFilter;
     this.table.generateMipmaps = false;
     this.table.needsUpdate = true;
-    const nodes = faceNodes(texture(this.table), texture(shapes), texture(hair), count), material: Built = new (withNormals<N>(like === 'crowd' ? THREE.MeshLambertNodeMaterial : THREE.MeshStandardNodeMaterial))();
+    const nodes = faceNodes(texture(this.table), texture(shapes), texture(hair), count, this.ownTable && texture(this.ownTable), lines), material: Built = new (withNormals<N>(like === 'crowd' ? THREE.MeshLambertNodeMaterial : THREE.MeshStandardNodeMaterial))();
     material.name = 'lively-faces';
     material.positionNode = nodes.position;
     material.faceNormal = nodes.normal;
@@ -380,6 +422,7 @@ export class LivelyFaces {
       d.set(f.shapes, o + SHAPES * 4);
       d.set(f.hair, o + HAIR * 4);
       d[o + FRESH * 4 + 1] = f.hair[8];
+      d[o + FRESH * 4 + 2] = this.shapeOf(f);
       d[o + FRESH * 4] = f.fresh || this.rows[row] !== f ? 1 : 0;
       f.fresh = false;
       this.rows[row] = f;
@@ -393,7 +436,23 @@ export class LivelyFaces {
     this.table.needsUpdate = true;
   }
 
+  /** Where a head's own shape lies, from 1; 0: it has none. */
+  private shapeOf(f: LivelyFace): number {
+    const own = f.own, t = this.ownTable;
+    if (!own || !t) return 0;
+    const has = this.owns.indexOf(own);
+    if (has >= 0) return has + 1;
+    let at = 0;
+    while (at < this.capacity && this.owns[at] && this.faces.some((g) => g.own === this.owns[at])) at++;
+    this.owns[at] = own;
+    const from = at * (t.image.data!.length / this.capacity), to = t.image.data as Uint16Array;
+    for (let i = 0; i < own.length / 3; i++) for (let c = 0; c < 3; c++) to[from + i * 4 + c] = THREE.DataUtils.toHalfFloat(own[i * 3 + c]);
+    t.needsUpdate = true;
+    return at + 1;
+  }
+
   dispose(): void {
+    this.ownTable?.dispose();
     this.mesh.removeFromParent();
     (this.mesh.material as THREE.Material).dispose();
     this.table.dispose();

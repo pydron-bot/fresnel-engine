@@ -4,9 +4,10 @@ import { join } from 'node:path';
 import { MeshBasicMaterial, Vector3 } from 'three/webgpu';
 import { describe, expect, it } from 'vitest';
 import { ARTICULATED_BODY as B, ArticulatedHumanoid, DmsSupervisor, LivelyFace, runDmsBatch, runDmsPushProbe, runDmsScenario } from '../src/kits/characters/index';
-import { BodyModel, MEASURED_BODY_TUNE, MeasuredPerson, MeasuredSkin, bodyMeasures, bodyStrength, measureBody, type BodyBuild } from '../src/experimental/people';
+import { BodyModel, MEASURED_BODY_TUNE, MeasuredPerson, MeasuredSkin, bodyMeasures, bodyStrength, feminineLook, measureBody, someBody, type BodyBuild } from '../src/experimental/people';
 import { TEN } from '../examples/features/measured-body/builds';
 import { FACE_HEAD } from '../src/assets/humanoid/face';
+import { livelyFacePoints } from '../src/assets/livelyFaces';
 
 const bytes = (path: string): ArrayBuffer => new Uint8Array(readFileSync(join(__dirname, '..', path))).buffer;
 const model = new BodyModel(bytes('src/experimental/people/human.body'));
@@ -156,4 +157,49 @@ describe('DMS on it', () => {
     expect(of(MEASURED_BODY_TUNE)).toBeGreaterThan(of() + 0.05);
     expect(of(MEASURED_BODY_TUNE)).toBeGreaterThan(0.95);
   }, 30000);
+});
+
+describe('from masculine to feminine', () => {
+  const make = (build: BodyBuild): { person: MeasuredPerson; of: ReturnType<typeof measureBody> } => { const person = new MeasuredPerson(model, build); return { person, of: measureBody(person, 3) }; };
+  /** Half the width of some parts between two heights, as shares of the height. */
+  const wide = ({ person, of }: ReturnType<typeof make>, from: number, to: number, parts: readonly number[]): number => { let w = 0; for (let p = 0; p < of.owner.length; p++) { const y = of.skin[p * 3 + 1] / person.height; if (y > from && y < to && parts.includes(of.owner[p])) w = Math.max(w, of.skin[p * 3]); } return w / person.height; };
+  const woman = make({ feminine: 1 }), man = make({ feminine: -1 }), trunk = [B.PELVIS, B.SPINE, B.CHEST, B.CLAVICLE_L, B.THIGH_L];
+
+  it('has the height, the shoulders, the hips and the neck of women and of men', () => {
+    expect(woman.person.height).toBeCloseTo(1.6285, 4);
+    expect(man.person.height).toBeCloseTo(1.7562, 4);
+    expect(new MeasuredPerson(model, { feminine: 1, height: 1.8 }).height).toBe(1.8);
+    expect(wide(woman, 0.47, 0.53, trunk)).toBeGreaterThan(wide(man, 0.47, 0.53, trunk) * 1.05);
+    expect(wide(woman, 0.7, 0.82, [...trunk, B.UPPER_ARM_L])).toBeLessThan(wide(man, 0.7, 0.82, [...trunk, B.UPPER_ARM_L]) * 0.99);
+    expect(wide(woman, 0.83, 0.87, [B.NECK])).toBeLessThan(wide(man, 0.83, 0.87, [B.NECK]) * 0.93);
+    expect(woman.of.mass).toBeLessThan(man.of.mass - 12);
+  });
+  it('without it nothing changes', () => {
+    expect(new MeasuredPerson(model, { feminine: 0 }).surface).toEqual(new MeasuredPerson(model).surface);
+  });
+  it('gives the face over the head its shape: a narrower jaw, and lids that stay on the eye', () => {
+    const own = (build: BodyBuild): Float32Array => { const { person, of } = make(build), face = new LivelyFace({ skin: 0, hair: 0, hairStyle: 'long' }); new MeasuredSkin(person, of, new MeshBasicMaterial(), { face }).dispose(); return face.own!; };
+    const none = own({}), hers = own({ feminine: 1 }), { count, points, part } = livelyFacePoints('long');
+    expect(Math.max(...none.map(Math.abs))).toBeLessThan(1e-5);
+    let jaw = 0, n = 0;
+    for (let i = 0; i < count; i++) if (part[i * 2] === 0 && points[i * 3] > 0.045 && points[i * 3 + 1] < -0.06 && points[i * 3 + 1] > -0.1) { jaw += hers[i * 3]; n++; }
+    expect(jaw / n).toBeLessThan(-0.002);
+    // An eyeball goes as one.
+    const ball = [...Array(count).keys()].filter((i) => part[i * 2] === 1 && points[i * 3] > 0);
+    for (const i of ball) for (let c = 0; c < 3; c++) expect(hers[i * 3 + c]).toBeCloseTo(hers[ball[0] * 3 + c], 6);
+    expect(hers.every(Number.isFinite)).toBe(true);
+  }, 30_000);
+  it('makes people from a number: always the same, never two alike, of every size', () => {
+    const women = Array.from({ length: 60 }, (_, i) => someBody(i, 1));
+    expect(someBody(7, 1)).toEqual(women[7]);
+    expect(new Set(women.map((w) => JSON.stringify(w.shape))).size).toBe(60);
+    const heights = women.map((w) => w.height!), weights = women.map((w) => w.weight!);
+    expect(Math.min(...heights)).toBeLessThan(1.56);
+    expect(Math.max(...heights)).toBeGreaterThan(1.7);
+    expect(Math.min(...weights)).toBeLessThan(-1.2);
+    expect(Math.max(...weights)).toBeGreaterThan(1.2);
+    const she = feminineLook(1, { brows: 1, lips: 0.2 }), he = feminineLook(-1, { brows: 1, lips: 0.2 });
+    expect(she.brows!).toBeLessThan(he.brows! - 0.4);
+    expect(she.lips!).toBeGreaterThan(he.lips!);
+  });
 });

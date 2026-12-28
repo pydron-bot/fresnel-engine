@@ -1939,6 +1939,17 @@ one person in forty. Strength goes with the build: lean weight and long bones ad
 exactly the one it always was. The face is made to the head's size, and the old head makes room under it. Page:
 `examples/features/measured-body/`.
 
+`feminine`, from -1 (masculine) over 0 to 1, moves face, neck, shoulders, waist, hips and bones together, and the height unless you give one;
+everything else counts on top. `someBody(seed)` makes people nobody described, each with a head of their own:
+
+```ts
+const build = someBody(12, 1); // a woman; without the second number, anybody
+const someone = new MeasuredPerson(model, build), faces = new LivelyFaces(8, 'standard', true); // true: heads keep their own jaw, nose and brow
+const face = faces.add(new LivelyFace({ skin: 0xc08a66, hair: 0x2b1c14, hairStyle: 'tied', ...feminineLook(build.feminine, someFace(12)) }));
+```
+
+Heights and proportions are the means of 1,986 women and 4,082 men (ANSUR II, 2012). `scripts/mhr/women.ts` works the shape out from them.
+
 ### 6.10 Cloth
 
 `ClothSim` (`fresnel-engine/experimental`) lets flags, washing, awnings, sails and tarpaulins wave in the wind and lean on what they
