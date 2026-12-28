@@ -133,6 +133,49 @@ export function drawnPictures(scene: THREE.Object3D): THREE.Texture[] {
   return [...found];
 }
 
+/** Every uploadable texture drawn by visible materials in `scene`, including textures inside TSL nodes and canvas/data maps. */
+export function prewarmTextures(scene: THREE.Object3D): THREE.Texture[] {
+  const found = new Set<THREE.Texture>(drawnPictures(scene));
+  const seenMat = new Set<THREE.Material>();
+  const seenObj = new Set<object>();
+  const isUploadable = (t: THREE.Texture): boolean => {
+    if (!t.version || !t.image) return false;
+    const k = t as { isRenderTargetTexture?: boolean; isDepthTexture?: boolean; isFramebufferTexture?: boolean; isVideoTexture?: boolean; isStorageTexture?: boolean };
+    return !(k.isRenderTargetTexture || k.isDepthTexture || k.isFramebufferTexture || k.isVideoTexture || k.isStorageTexture);
+  };
+  const scan = (v: unknown, depth: number): void => {
+    if (!v || typeof v !== 'object' || seenObj.has(v)) return;
+    seenObj.add(v);
+    const o = v as { isTexture?: boolean; isNode?: boolean; isMaterial?: boolean };
+    if (o.isTexture) {
+      if (isUploadable(v as THREE.Texture)) found.add(v as THREE.Texture);
+      return;
+    }
+    if (depth > 6 || !(o.isNode || o.isMaterial || Array.isArray(v))) return;
+    for (const k of Object.keys(v)) {
+      if (k === 'parent' || k === 'children' || k.startsWith('_')) continue;
+      scan((v as Record<string, unknown>)[k], depth + 1);
+    }
+  };
+  scene.traverseVisible((o) => {
+    const own = (o as THREE.Mesh).material;
+    for (const m of Array.isArray(own) ? own : own ? [own] : []) {
+      if (seenMat.has(m)) continue;
+      seenMat.add(m);
+      const at = m as unknown as Record<string, unknown>;
+      for (const [key] of PICTURES) {
+        const t = at[key] as THREE.Texture | null | undefined;
+        if (t?.isTexture && isUploadable(t)) found.add(t);
+      }
+      for (const k of Object.keys(at)) {
+        const v = at[k];
+        if (v && typeof v === 'object' && (v as { isNode?: boolean }).isNode) scan(v, 0);
+      }
+    }
+  });
+  return [...found];
+}
+
 /**
  * 6.10.1: the main-thread budget of one prewarm record slice, ms. A record frame past it skips the rest of its objects
  * and records again after a yield (`recordFrame`), so no single task builds more than about this much: the page keeps
@@ -386,7 +429,7 @@ export interface GamePipelineOptions {
 export type ForkOptions = Pick<GamePipelineOptions, 'settings' | 'exposure' | 'bloomStrength' | 'toneMapNode' | 'skyDither' | 'bloomThreshold' | 'deferredLightNode' | 'movers' | 'waterline' | 'waterKind' | 'world' | 'deps' | 'onFatal' | 'onLost' | 'onApplyingChange' | 'maxPixelRatioByTier'>;
 
 /** The pictures of a waiting world go to the GPU so many bytes a turn, while another is played. */
-const PICTURE_BYTES_AT_ONCE = 1024 * 1024;
+const PICTURE_BYTES_AT_ONCE = 256 * 1024;
 /** One turn of {@link GamePipeline.retireSlowly}, ms. */
 const RETIRE_SLICE_MS = 2;
 /** For a renderer that holds one world only. */
@@ -452,6 +495,12 @@ export class GamePipeline {
     if (fraction === this.phoneFraction) return;
     this.phoneFraction = fraction;
     if (this._tier === 'phone' && this.sizeW && this.sizeH) this.resize(this.sizeW, this.sizeH);
+  }
+
+  /** Update the phone DPR scale without triggering a resize (used right before handover's single resize). */
+  syncPhoneResolution(fraction: number): void {
+    if (!Number.isFinite(fraction) || fraction < 0.5 || fraction > 1) throw new RangeError('Invalid phone resolution fraction');
+    this.phoneFraction = fraction;
   }
 
   private sizeW = 0;
@@ -601,9 +650,20 @@ export class GamePipeline {
     };
   }
 
+  /** Detach viewport resize handling when handing the canvas to a forked world before retiring this one. */
+  deactivate(): void {
+    this.unbindResize();
+    this.unbindResize = () => {};
+    if (this.shared.live === this) this.shared.live = null;
+  }
+
   /** Put a forked world on screen: from the next {@link render}, the canvas is this pipeline's. */
   activate(): void {
     if (!this.waiting || this.disposed) return;
+    if (this.shared.live && this.shared.live !== this) {
+      this.phoneFraction = this.shared.live.phoneFraction;
+      this.shared.live.deactivate();
+    }
     this.waiting = false;
     dropSpareCanvas(this.renderer);
     this.slot?.adopt();
@@ -1297,14 +1357,23 @@ export class GamePipeline {
         }
         const restore = this.forcePrewarmState(!!opts.includeHidden);
         let maps: THREE.Texture[];
-        try { maps = drawnPictures(this.scene); } finally { restore(); }
+        try { maps = prewarmTextures(this.scene); } finally { restore(); }
         let since = performanceNow(), bytes = 0;
+        const paced = !!opts.pace && !this.alone;
         for (const map of maps) {
           if (this.disposed) break;
+          const nextBytes = bytesOfPicture(map as { image?: unknown });
+          if (paced && bytes > 0 && bytes + nextBytes > PICTURE_BYTES_AT_ONCE) {
+            await yieldNow('its pictures, to the GPU');
+            since = performanceNow();
+            bytes = 0;
+          }
           // (In this world: noted as the other's too, they would stay on the GPU when this one is dropped.)
+          const tu = performanceNow();
           try { this.inWorld(() => this.renderer.initTexture?.(map)); } catch { /* It goes up when it is first drawn. */ }
-          bytes += bytesOfPicture(map as { image?: unknown });
-          if (performanceNow() - since < sliceMs && (!opts.pace || this.alone || bytes < PICTURE_BYTES_AT_ONCE)) continue;
+          const took = performanceNow() - tu;
+          bytes += nextBytes;
+          if (performanceNow() - since < sliceMs && (!paced || (bytes < PICTURE_BYTES_AT_ONCE && took < 3))) continue;
           await yieldNow('its pictures, to the GPU');
           since = performanceNow();
           bytes = 0;
@@ -1720,6 +1789,7 @@ export class GamePipeline {
       this.longestBuild = current.name;
     };
     const more = (): boolean => performanceNow() < deadline;
+    const remaining = (): number => deadline - performanceNow();
     const record: Handle = function (this: R, object, material, scene, camera, lightsNode, group, clippingContext, passId) {
       if (skipped || (completed > 0 && performanceNow() > deadline)) {
         skipped = true;
@@ -1734,7 +1804,7 @@ export class GamePipeline {
       try {
         ro.drawRange = (object as THREE.Mesh).geometry.drawRange;
         ro.group = group;
-        if (pieces && !pieces.build(ro, more)) {
+        if (pieces && !pieces.build(ro, more, remaining)) {
           skipped = true;
           recorded.left++;
           return;
@@ -1746,6 +1816,11 @@ export class GamePipeline {
         }
         this._nodes.updateBefore(ro);
         if (skipped) return;
+        if (pieces && completed > 0 && performanceNow() > deadline) {
+          skipped = true;
+          recorded.left++;
+          return;
+        }
         // What it reads goes up to the GPU here.
         spend();
         current = { name: `${name}: its pictures and buffers`, ms: 0 };
