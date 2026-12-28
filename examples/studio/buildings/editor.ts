@@ -43,6 +43,7 @@ export async function editBuilding(p: GameProject, id: string | undefined, commi
  <div class="treePane"><div class="handles"></div></div>
  <div class="settings">
  <label>Building name<input data-name maxlength="60"></label>
+ <label>View<select aria-label="View" data-view><option value="fit">Whole building</option><option value="eye">Street · eye height</option><option value="car">From a car</option><option value="roof">Above the roof</option></select></label>
  <div class="twigRow"><button data-roll>⚄ Vary design</button><button data-dice>Roll seed</button></div>
  <small>Drag a handle to shape the building. Lock settings to keep them when varying the design.</small>
  <div class="params"></div></div>
@@ -70,6 +71,11 @@ export async function editBuilding(p: GameProject, id: string | undefined, commi
     frame = 0,
     fit = true,
     dirty = true;
+  const view = find<HTMLSelectElement>('[data-view]');
+  view.onchange = () => {
+    fit = true;
+    draw();
+  };
   const grips = new Map<string, HTMLButtonElement>();
   function render() {
     frame = 0;
@@ -99,6 +105,25 @@ export async function editBuilding(p: GameProject, id: string | undefined, commi
       camera.position.copy(center).addScaledVector(new T.Vector3(0.48, 0.34, 1).normalize(), distance);
       orbit.minDistance = distance * 0.19;
       orbit.maxDistance = distance * 3;
+      const r = plan.recipe;
+      const street = view.value === 'eye',
+        car = view.value === 'car';
+      camera.fov = view.value === 'fit' ? 36 : 51;
+      if (street || car) {
+        const front = r.depth / 2 + (r.kind === 'factory' ? r.hall : 0);
+        const back = street ? 10 : Math.max(11, r.width * 0.65);
+        const aim = Math.min(size.y * 0.47, street ? 4.35 : r.kind === 'factory' ? 5 : 8);
+        orbit.target.set(0, aim, front - (car ? 2 : 0));
+        camera.position.set(street ? -5 : Math.min(12, r.width * 0.54), street ? 1.65 : 1.18, front + back);
+        orbit.minDistance = 2;
+      } else if (view.value === 'roof') {
+        const span = Math.max(r.width, r.depth) / Math.min(1, camera.aspect);
+        orbit.target.set(0, bounds.max.y - Math.min(size.y * 0.27, 8), 0);
+        camera.position.set(span * 0.62, bounds.max.y + span * 0.62, span * 0.71);
+        orbit.minDistance = 2;
+      }
+      camera.updateProjectionMatrix();
+      find<HTMLElement>('.handles').hidden = view.value !== 'fit';
       orbit.update();
     }
     renderer.render(scene, camera);
@@ -174,6 +199,7 @@ export async function editBuilding(p: GameProject, id: string | undefined, commi
       fit = true;
       settings();
     } else plan = next;
+    if (view.value !== 'fit') fit = true;
     dirty = true;
     dialog.setAttribute('aria-busy', 'true');
     sync();
@@ -199,7 +225,8 @@ export async function editBuilding(p: GameProject, id: string | undefined, commi
   find('[data-redo]').onclick = () => travel(redo, undo);
   dialog.addEventListener('keydown', (e) => {
     // A name being typed has its own undo.
-    if (saving || !(e.ctrlKey || e.metaKey) || (e.target instanceof HTMLInputElement && !e.target.dataset.key)) return;
+    if (saving || !(e.ctrlKey || e.metaKey) || (e.target instanceof HTMLInputElement && !e.target.dataset.key))
+      return;
     const key = e.key.toLowerCase();
     if (key !== 'z' && key !== 'y') return;
     e.preventDefault();

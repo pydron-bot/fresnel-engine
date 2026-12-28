@@ -5,7 +5,7 @@ import type { BufferGeometry } from 'three/webgpu';
 export function modelGlb(
   g: BufferGeometry,
   uv: Float32Array,
-  png: Uint8Array,
+  texture: Uint8Array,
   generator: string,
   extras: object,
   name: string,
@@ -69,7 +69,12 @@ export function modelGlb(
         pbrMetallicRoughness: { metallicFactor: 0, roughnessFactor: 0.94, baseColorTexture: { index: 0 } },
       },
     ],
-    images: [{ bufferView: view(png), mimeType: 'image/png' }],
+    images: [
+      {
+        bufferView: view(texture),
+        mimeType: texture[0] === 0xff && texture[1] === 0xd8 ? 'image/jpeg' : 'image/png',
+      },
+    ],
     textures: [{ source: 0 }],
     bufferViews: views,
     buffers: [{ byteLength: size }],

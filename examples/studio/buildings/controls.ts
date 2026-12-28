@@ -6,12 +6,12 @@ export const fields = {
   cottage: ['rise', 'overhang', 'wear'],
   keys: ['pitch', 'porch', 'palette', 'wear'],
   shop: ['awning', 'palette', 'wear'],
-  tower: ['glass', 'setbacks', 'base', 'machines'],
+  tower: ['glass', 'setbacks', 'base', 'machines', 'wear'],
   stone: ['glass', 'setbacks', 'base', 'machines'],
   brick: ['palette', 'machines'],
-  apartments: ['palette', 'machines'],
+  apartments: ['palette', 'machines', 'wear'],
   garage: [],
-  factory: ['pitch', 'chimneys', 'docks', 'tanks', 'yard', 'shed', 'office', 'hall'],
+  factory: ['pitch', 'chimneys', 'docks', 'tanks', 'yard', 'shed', 'office', 'hall', 'wear'],
 } as const;
 
 export function controls(r: Recipe) {

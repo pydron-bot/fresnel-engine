@@ -170,7 +170,12 @@ export async function buildingGlb(plan: Plan) {
   const obj = model(plan);
   try {
     const blob = await new Promise<Blob>((resolve, reject) =>
-      obj.canvas.toBlob((b) => (b ? resolve(b) : reject(Error('Could not pack building textures.')))),
+      // These four atlases are opaque. Keep PNG on styles with alpha.
+      obj.canvas.toBlob(
+        (b) => (b ? resolve(b) : reject(Error('Could not pack building textures.'))),
+        detailed(plan.recipe.kind) ? 'image/jpeg' : 'image/png',
+        0.94,
+      ),
     );
     const g = obj.mesh.geometry;
     return modelGlb(

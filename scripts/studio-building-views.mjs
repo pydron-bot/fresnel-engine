@@ -27,9 +27,10 @@ const host = await createServer({
       load(id) {
         if (id === '/review.js')
           return `import * as T from 'three/webgpu';
+ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
  import {model,preset,buildingGlb,readBuilding} from '/studio/buildings/asset.ts';
  import {plot} from '/studio/buildings/plot.ts';
- export {T,model,preset,plot,buildingGlb,readBuilding}`;
+ export {GLTFLoader,T,model,preset,plot,buildingGlb,readBuilding}`;
       },
     },
   ],
@@ -46,7 +47,7 @@ try {
   });
   await page.goto(host.resolvedUrls.local[0] + 'review.html');
   await page.evaluate(async () => {
-    const { T, model, preset, plot, buildingGlb, readBuilding } = await import('/review.js');
+    const { GLTFLoader, T, model, preset, plot, buildingGlb, readBuilding } = await import('/review.js');
     const renderer = new T.WebGPURenderer({ antialias: true, forceWebGL: true });
     renderer.setSize(960, 600);
     document.body.append(renderer.domElement);
@@ -73,6 +74,16 @@ try {
       const plan = { recipe: preset(kind), finish: '#ffffff' };
       const bytes = await buildingGlb(plan);
       if (JSON.stringify(readBuilding(bytes)) !== JSON.stringify(plan)) throw Error('GLB recipe changed');
+      const { scene: reload } = await new GLTFLoader().parseAsync(bytes, '');
+      const meshes = [];
+      reload.traverse((o) => {
+        if (o.isMesh) meshes.push(o);
+      });
+      if (meshes.length !== 1 || !meshes[0].material.map?.image?.width)
+        throw Error('Missing single textured mesh');
+      meshes[0].material.map.dispose();
+      meshes[0].material.dispose();
+      meshes[0].geometry.dispose();
       for (const { mesh, canvas } of items) {
         if (mesh.geometry.index.count / 3 > 15000 || canvas.width * canvas.height > 1536 * 922)
           throw Error('Model budget exceeded');
