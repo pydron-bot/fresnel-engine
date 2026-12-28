@@ -621,7 +621,8 @@ pipeline.render(dt, undefined, { fogMul: 1.2, splitWipe: false });`,
     about: [
       'The file is Meta\'s Momentum Human Rig, made small: 127 joints, a closed skin of 2,461 points and 45 numbers for build, head and hands. <code>MeasuredPerson</code> hangs it on the 21 parts of <a href="../active-ragdoll/index.html">DMS</a>.',
       'Weights, inertia and thickness of each part come from the shape itself: the inside is filled with small cubes and each goes with the bones its skin goes with. Strength goes with the build. So a heavy and a slim person fall differently.',
-      'The head makes room for a <a href="../faces/index.html">face that moves</a>, with its hair. All faces of a page are one draw.',
+      'The head makes room for a <a href="../faces/index.html">face that moves</a>, with its hair, and gives it its own jaw, nose and brow. All faces of a page are one draw.',
+      'One setting goes from masculine to feminine, with the proportions of a survey of 6,068 people. The twelve women and men are a number each: <code>someBody(seed)</code>. Give them one hair and one shirt and tell them apart.',
     ],
     cost: [
       ['One person', '1 draw, under 5,000 triangles, 127 bones'],

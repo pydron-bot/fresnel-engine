@@ -153,7 +153,7 @@ const TUNED_KG = 76.3, TUNED_M = 1.725, AVERAGE_KG = 83.1;
  * (Forbes 1987). A `muscle` of 1 adds an eighth.
  */
 export function bodyStrength(person: MeasuredPerson, of: MeasuredBody): number {
-  const tall = (person.build.height ?? TUNED_M) / TUNED_M, usual = AVERAGE_KG * tall;
+  const tall = person.height / TUNED_M, usual = AVERAGE_KG * tall;
   return Math.max(0.4, ((usual + 0.3 * (of.mass - usual)) / TUNED_KG) * tall * (1 + 0.125 * (person.build.muscle ?? 0)));
 }
 

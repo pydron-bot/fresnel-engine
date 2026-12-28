@@ -1,5 +1,5 @@
-/** Ten people from the same file. */
-import type { BodyBuild } from '../../../src/experimental/people';
+/** Ten people from the same file, and six women and six men. */
+import { someBody, type BodyBuild } from '../../../src/experimental/people';
 
 export const TEN: readonly { name: string; build: BodyBuild }[] = [
   { name: 'average', build: {} },
@@ -13,3 +13,6 @@ export const TEN: readonly { name: string; build: BodyBuild }[] = [
   { name: 'stout', build: { height: 1.62, weight: 1.4, muscle: 0.6 } },
   { name: 'light', build: { height: 1.6, weight: -1.2, pear: 0.9 } },
 ];
+
+/** Nobody described these: each is a number. */
+export const TWELVE: readonly { name: string; build: BodyBuild }[] = [2, 5, 9, 14, 21, 30].flatMap((seed) => [-1, 1].map((sex) => ({ name: `${sex > 0 ? 'woman' : 'man'} ${seed}`, build: someBody(seed * 2 + +(sex > 0), sex) }))).sort((a, b) => b.name.length - a.name.length);
