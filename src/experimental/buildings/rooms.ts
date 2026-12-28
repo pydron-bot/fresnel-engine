@@ -1,25 +1,14 @@
 import { SeededRandom } from '../../core/random';
 
-/** Width along the back, depth, height, wall contact and clear approach, in metres.
- * +Z faces forward in a local model. The booth includes its table and both benches.
- * Bath fixtures without a matching item are reserved volumes only. */
-export const footprints = {
-  booth: [1.32, 1.88, 1.08, 'side', 0.95],
-  counter: [2.4, 0.74, 1.08, 'free', 0.95],
-  stool: [0.46, 0.46, 1.06, 'free', 0.9],
-  bed: [1.56, 2.04, 1.16, 'back', 1.05],
-  night_table: [0.52, 0.42, 0.62, 'back', 0.9],
-  television: [0.92, 0.42, 0.58, 'back', 1],
-  bath: [1.62, 0.76, 0.6, 'back', 0.95],
-  sink: [0.58, 0.48, 0.84, 'back', 0.9],
-  toilet: [0.46, 0.72, 0.8, 'back', 0.9],
-  stove: [0.82, 0.68, 0.92, 'back', 0.9],
-} as const;
+import { FURNISHING_LAYOUT_SPECS } from '../furnishings/types';
+
+type FloorItem =
+  'booth' | 'counter' | 'stool' | 'bed' | 'night_table' | 'television' | 'bath' | 'sink' | 'toilet' | 'stove';
 export type Interior = 'diner' | 'motel';
 export type Point = { x: number; z: number };
 export type Rectangle = Point & { w: number; d: number };
 type Facing = 'x' | '-x' | 'z' | '-z';
-export type Item = Rectangle & { kind: keyof typeof footprints; h: number; facing: Facing; access: Facing };
+export type Item = Rectangle & { kind: FloorItem; h: number; facing: Facing; access: Facing };
 /** A clear standing point inside the room and its full footprint. */
 export type Room = Point & { name: string; bounds: Rectangle };
 export type Opening = { x: number; z: number; width: number; into: string };
@@ -60,7 +49,7 @@ export function floorPlan(kind: Interior, seed: number, size?: { width: number; 
     doors: Opening[] = [],
     items: Item[] = [];
   function place(kind: Item['kind'], x: number, z: number, facing: Facing, access = facing) {
-    const [width, depth, h] = footprints[kind],
+    const [width, depth, h] = FURNISHING_LAYOUT_SPECS[kind].footprint,
       side = facing.endsWith('x');
     items.push({ kind, x, z, facing, access, h, w: side ? depth : width, d: side ? width : depth });
   }
@@ -82,7 +71,7 @@ export function floorPlan(kind: Interior, seed: number, size?: { width: number; 
   const entry = { x: diner ? w * 0.29 : rng.range(1.12, 1.42), z: -0.9 };
   const front = diner ? 'Dining room' : 'Bedroom';
   cross(0, -half, w + half, entry.x, front);
-  const back = diner ? d - rng.range(2.9, 3.35) : d - rng.range(2.65, 3);
+  const back = diner ? d - rng.range(2.9, 3.05) : d - rng.range(2.65, 3);
   rooms.push({
     name: front,
     x: diner ? entry.x : w * 0.62,
@@ -107,23 +96,31 @@ export function floorPlan(kind: Interior, seed: number, size?: { width: number; 
         place('sink', x - 0.49, d - half - 0.24, '-z');
       }
     }
-    for (const x of [w * 0.12, w * 0.44, w * 0.64, w * 0.86]) pane(x, 0, w * 0.14);
+
     pane(kitchen * 0.36, d, 1.45);
     place('stove', kitchen * 0.75, d - half - 0.34, '-z');
     place('sink', kitchen * 0.36, d - half - 0.24, '-z');
     place('counter', 1.65, d - half - 0.37, '-z');
-    const pairs = Math.floor((back - 0.15) / 2.1);
-    for (let i = 0; i < pairs; i++) {
-      const z = ((i + 0.5) * back) / pairs;
-      place('booth', half + 0.66, z, 'z', 'x');
-      if (z + 0.94 < back - 1.1) place('booth', w - half - 0.66, z, 'z', '-x');
+    // One window per table. Turn the booth so its open side faces the aisle.
+    for (const [lo, hi] of [
+      [half, entry.x - gap / 2 - 0.15],
+      [entry.x + gap / 2 + 0.15, w - half],
+    ]) {
+      const count = Math.floor((hi - lo) / 1.93);
+      const step = (hi - lo) / count;
+      for (let i = 0; i < count; i++) {
+        const x = lo + step * (i + 0.5);
+        place('booth', x, half + 0.7, 'x', 'z');
+        pane(x, 0, step - 0.2);
+      }
     }
     const sections = w >= 17 && rng.next() > 0.4 ? 3 : 2;
-    const center = w * 0.56 + rng.range(-0.25, 0.25);
+    const center = w * 0.61 + rng.range(-0.25, 0.25);
+    const counterZ = 3.43 + (back - 4.95) * 0.55;
     for (let i = 0; i < sections; i++) {
       const x = center + (i - (sections - 1) * 0.5) * 2.4;
-      place('counter', x, 2.46, 'z');
-      for (const dx of [-0.76, 0, 0.76]) place('stool', x + dx, 1.36, 'z', '-z');
+      place('counter', x, counterZ, 'z');
+      for (const dx of [-0.76, 0, 0.76]) place('stool', x + dx, counterZ - 0.79, 'z', '-z');
     }
   } else {
     rooms.push({
@@ -167,7 +164,7 @@ export function floorPlan(kind: Interior, seed: number, size?: { width: number; 
 }
 
 export function approach(a: Item): Rectangle {
-  const distance = footprints[a.kind][4];
+  const distance = FURNISHING_LAYOUT_SPECS[a.kind].clearanceFrontM;
   const x = a.access.endsWith('x'),
     sign = a.access.startsWith('-') ? -1 : 1;
   return {

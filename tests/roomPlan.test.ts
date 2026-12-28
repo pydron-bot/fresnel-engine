@@ -79,6 +79,17 @@ describe('one floor, a clear 80 cm route', () => {
       }
       expect(variety.size).toBe(200);
     });
+  it('seats the front row at windows on both sides of the entrance', () => {
+    const p = floorPlan('diner', 17);
+    const booths = p.items.filter((a) => a.kind === 'booth');
+    expect(booths.length).toBeGreaterThanOrEqual(7);
+    for (const booth of booths) {
+      expect(booth.access).toBe('z');
+      expect(p.windows.some((w) => w.z === 0 && w.x === booth.x)).toBe(true);
+    }
+    expect(booths.some((b) => b.x < p.entry.x)).toBe(true);
+    expect(booths.some((b) => b.x > p.entry.x)).toBe(true);
+  });
   it('rebuilds the identical plan and refuses an impossible shell', () => {
     expect(floorPlan('diner', 92)).toEqual(floorPlan('diner', 92));
     expect(() => floorPlan('diner', 3, { width: 4, depth: 7 })).toThrow();
