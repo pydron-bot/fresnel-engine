@@ -47,10 +47,11 @@ export function startTown(query: URLSearchParams) {
       return;
     }
     if (race && query.get('testdrive') === '1' && query.get('race') === race.id) {
+      // Over the driving controls, under the game's cards and menus: it lay on the answers to a call.
       const b = document.createElement('button');
       b.textContent = 'Start ' + race.name;
       b.style.cssText =
-        'position:fixed;top:calc(46% + 48px);left:env(safe-area-inset-left,0);z-index:10000;min-height:44px;max-width:35vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;touch-action:manipulation;background:#152736;color:#ffcb55;border:1px solid #ffcb55;border-radius:0 10px 10px 0;padding:0 10px;font:600 14px system-ui';
+        'position:fixed;top:calc(46% + 48px);left:env(safe-area-inset-left,0);z-index:30;min-height:44px;max-width:35vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;touch-action:manipulation;background:#152736;color:#ffcb55;border:1px solid #ffcb55;border-radius:0 10px 10px 0;padding:0 10px;font:600 14px system-ui';
       b.onclick = () => {
         game.startRace(0);
         b.remove();
