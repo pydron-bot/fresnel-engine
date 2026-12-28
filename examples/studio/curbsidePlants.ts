@@ -8,7 +8,7 @@ import { isPlaceId, type CurbsideMapId } from '../curbside-city/places/ids';
 import type { MapFile, MapProp } from '../curbside-city/workshop/mapFile';
 
 /** A map in Studio. `plantingUnsure`: how many of the town's plants an older draft no longer had where Studio put them. */
-export type StudioMap = MapFile & { plantingUnsure?: number };
+export type StudioMap = import('./townModels').ModelTown & { plantingUnsure?: number };
 
 const mark = (p: MapProp): MapProp => ({ ...p, planted: true });
 /** How many street plants the game adds to this map's town. */

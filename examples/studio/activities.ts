@@ -1,8 +1,12 @@
 import type { MapContent } from '../curbside-city/workshop/mapContent';
 import type { MapFile, Pt } from '../curbside-city/workshop/mapFile';
 
+import { destinations, objectiveFields, positive, switchKind } from './jobFields';
+import { actionFields, failureFields } from './jobActions';
+import { storyFields } from './curbsideStory';
 import { sections, addActivity, removeActivity, stepPoint, jobStep, stepTypes, type Group } from './curbsideTasks';
-import { emptyContent } from '../curbside-city/workshop/mapContent';
+import { explain } from './activityHelp';
+import { emptyContent, WEAPON_KINDS } from '../curbside-city/workshop/mapContent';
 const singular = { jobs: 'job', races: 'race', frenzies: 'frenzy', payphones: 'payphone', packages: 'package' };
 interface Host {
   edit(update: (m: MapFile) => void): void;
@@ -19,13 +23,42 @@ export class Activities {
     if (this.group === 'jobs') {
       const s = c.jobs?.[this.index]?.steps[this.gate];
       if (!s) return [];
-      const p = stepPoint(c, s);
-      return p ? [p] : Array.isArray(s.points) ? s.points : [];
+      return destinations(c, c.jobs[this.index], this.gate);
     }
     const p = c[this.group]?.[this.index];
     return p ? [[p.x, p.z]] : [];
   }
+  private help = false;
   render(root: HTMLElement, raw: MapContent | undefined, host: Host) {
+    this.build(root, raw, host);
+    const help = document.createElement('button');
+    help.textContent = 'Field help';
+    help.setAttribute('aria-pressed', String(this.help));
+    root.classList.toggle('help', this.help);
+    help.onclick = () => {
+      this.help = !this.help;
+      root.classList.toggle('help', this.help);
+      help.setAttribute('aria-pressed', String(this.help));
+    };
+    root.prepend(help);
+    root.querySelectorAll<HTMLElement>('select,input,textarea').forEach((input, n) => {
+      const name = input.getAttribute('aria-label')!;
+      let label = input.closest('label');
+      if (!label) {
+        label = document.createElement('label');
+        label.textContent = name;
+        input.replaceWith(label);
+        label.append(input);
+        label.classList.add('stack');
+      }
+      const hint = document.createElement('small');
+      hint.id = 'activity-hint-' + n;
+      hint.textContent = explain(name, this.group);
+      input.setAttribute('aria-describedby', hint.id);
+      label.append(hint);
+    });
+  }
+  private build(root: HTMLElement, raw: MapContent | undefined, host: Host) {
     root.replaceChildren();
     const groups = sections,
       c = { ...emptyContent(), ...raw };
@@ -48,6 +81,10 @@ export class Activities {
       s.onchange = () => {
         set(s.selectedIndex);
         if (!s.isConnected) return;
+        if (label.startsWith('Add ')) {
+          s.selectedIndex = 0;
+          return;
+        }
         this.render(root, raw, host);
         locate();
       };
@@ -64,10 +101,14 @@ export class Activities {
       const input = document.createElement('input');
       input.type = typeof value === 'number' ? 'number' : 'text';
       input.setAttribute('aria-label', name);
+      if (input.type === 'text') input.maxLength = 160;
+      else input.step = 'any';
       input.value = String(value);
       input.onchange = () => {
         if (!input.value.trim()) {
-          input.value = String(value);
+          host.edit(() => {
+            throw Error('Enter a value for ' + name + '.');
+          });
           return;
         }
         host.edit((m) => set(m.content, input.value.trim()));
@@ -113,7 +154,10 @@ export class Activities {
     if (g === 'jobs') {
       const job = c.jobs[i];
       field('Title', job.title, (d, v) => (d.jobs[i].title = v));
-      field('Reward', job.reward, (d, v) => (d.jobs[i].reward = +v));
+      field('Reward', job.reward, (d, v) => {
+        if (+v < 0) throw Error('Reward cannot be negative.');
+        d.jobs[i].reward = +v;
+      });
       if (!job.direct && c.payphones.length)
         picker(
           'Phone',
@@ -141,42 +185,70 @@ export class Activities {
       picker('Step type', types, types.indexOf(step.kind), (j) =>
         host.edit((m) => {
           const p = m.places.spawn;
-          m.content.jobs[i].steps[k] = jobStep(stepTypes[j], point ?? [p.x, p.z]);
+          switchKind(m.content.jobs[i], k, stepTypes[j], this.getPoints(c)[0] ?? [p.x, p.z]);
         }),
       );
       field('Instruction', step.text ?? '', (d, v) => (d.jobs[i].steps[k].text = v));
-      if (step.seconds !== undefined) field('Seconds', step.seconds, (d, v) => (d.jobs[i].steps[k].seconds = +v));
+      if (step.seconds !== undefined)
+        field('Seconds', step.seconds, (d, v) => (d.jobs[i].steps[k].seconds = positive(v, 'Seconds')));
       if (point) {
+        if (step.kind === 'goto' || step.kind === 'deliver') {
+          for (const [key, idx] of [
+            ['x', 0],
+            ['z', 1],
+          ] as const)
+            field('Destination ' + key, point[idx], (d, v) => {
+              const next = d.jobs[i].steps[k];
+              delete next.at;
+              Reflect.deleteProperty(next, 'off');
+              Reflect.deleteProperty(next, 'snap');
+              Object.assign(next, { x: point[0], z: point[1], [key]: +v });
+            });
+        }
         button('Locate', locate);
         button('Move on map', () =>
           host.place((m, [x, z]) => {
             const s = m.content.jobs[i].steps[k];
+            if (s.near) {
+              s.near = { x, z, r: s.near.r ?? 100 };
+              return;
+            }
             delete s.at;
+            Reflect.deleteProperty(s, 'snap');
             Reflect.deleteProperty(s, 'off');
             Object.assign(s, { x, z });
           }),
         );
       }
+      const controls = { button, picker, field };
+      objectiveFields(
+        c,
+        i,
+        k,
+        (fn) => host.edit((m) => fn(m.content.jobs[i].steps[k])),
+        (fn, hint) => host.place((m, p) => fn(m.content.jobs[i].steps[k], p), hint),
+        host.locate,
+        controls,
+      );
       button('Add step', () =>
         host.place((m, p) => {
           m.content.jobs[i].steps.splice(k + 1, 0, jobStep('goto', p));
           this.gate = k + 1;
         }),
-      );
+      ).disabled = steps.length >= 40;
       button('Delete step', () => host.edit((m) => m.content.jobs[i].steps.splice(k, 1))).disabled =
         steps.length === 1;
-      for (const phase of ['intro', 'outro'] as const)
-        job[phase]?.forEach((line, j) => {
-          const who = document.createElement('p');
-          who.textContent = phase + ' · ' + line.who;
-          root.append(who);
-          const script = document.createElement('textarea');
-          script.rows = 3;
-          script.setAttribute('aria-label', phase + ' ' + (j + 1));
-          script.value = line.text;
-          script.onchange = () => host.edit((m) => (m.content.jobs[i][phase]![j].text = script.value.trim()));
-          root.append(script);
-        });
+      const tools: Parameters<typeof failureFields>[3] = {
+        root,
+        ...controls,
+        update: (fn) => host.edit((m) => fn(m.content.jobs[i].steps[k])),
+        place: (fn, hint) => host.place((m, p) => fn(m.content.jobs[i].steps[k], p), hint),
+        locate: host.locate,
+      };
+      storyFields(root, c, i, k, (fn) => host.edit(fn), controls);
+      failureFields(c, i, k, tools);
+      actionFields(c, i, k, 'start', tools);
+      actionFields(c, i, k, 'done', tools);
       return;
     }
     if (g === 'races') {
@@ -195,7 +267,7 @@ export class Activities {
           m.content.races[i].points.splice(k + 1, 0, p);
           this.gate = k + 1;
         }),
-      );
+      ).disabled = race.points.length >= 40;
       button('Delete checkpoint', () => host.edit((m) => m.content.races[i].points.splice(k, 1))).disabled =
         race.points.length <= 3;
     }
@@ -204,8 +276,21 @@ export class Activities {
       picker('Goal', goals, goals.indexOf(c.frenzies[i].goal), (j) =>
         host.edit((m) => (m.content.frenzies[i].goal = goals[j])),
       );
-      field('Target', c.frenzies[i].target, (d, v) => (d.frenzies[i].target = +v));
-      field('Seconds', c.frenzies[i].seconds, (d, v) => (d.frenzies[i].seconds = +v));
+      field('Target', c.frenzies[i].target, (d, v) => {
+        if (!Number.isInteger(+v) || +v < 1) throw Error('Enter a whole target of at least one.');
+        d.frenzies[i].target = +v;
+      });
+      const gift = c.frenzies[i].gift;
+      picker('Gift', ['No gift', ...WEAPON_KINDS], gift ? WEAPON_KINDS.indexOf(gift) + 1 : 0, (n) =>
+        host.edit((m) => {
+          if (n) m.content.frenzies[i].gift = WEAPON_KINDS[n - 1];
+          else delete m.content.frenzies[i].gift;
+        }),
+      );
+      field('Seconds', c.frenzies[i].seconds, (d, v) => {
+        if (+v < 5 || +v > 600) throw Error('Use 5 to 600 seconds.');
+        d.frenzies[i].seconds = +v;
+      });
     }
     const focus = document.createElement('button');
     focus.textContent = 'Locate';

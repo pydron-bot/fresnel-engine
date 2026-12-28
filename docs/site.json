@@ -542,6 +542,11 @@
       "pages": "make-a-town change-a-town make-an-arena which-editor curbside-places curbside-travel"
     },
     {
+      "ask": "job mission race frenzy deadline payphone reward checkpoint",
+      "names": "",
+      "pages": "jobs-and-races make-a-town director"
+    },
+    {
       "ask": "entry subpath exports module package supported experimental deprecated",
       "names": "",
       "pages": "import-paths compatibility"
@@ -1317,8 +1322,20 @@
               "file": "docs/games/make-a-town.md",
               "name": "make-a-town",
               "title": "Make a town of your own",
-              "text": "From an empty sheet to a town with a job and a race that you drive yourself.",
+              "text": "From an empty sheet to a town with a job, a race and a model of your own.",
               "kind": "how-to",
+              "reader": "games",
+              "live": [
+                "curbside-studio"
+              ],
+              "studio": "curbside-studio"
+            },
+            {
+              "file": "docs/games/jobs-and-races.md",
+              "name": "jobs-and-races",
+              "title": "Jobs, races and frenzies: every field",
+              "text": "What each field in a town's Activities does: steps, cast, talk, deadlines and failures.",
+              "kind": "reference",
               "reader": "games",
               "live": [
                 "curbside-studio"
@@ -1341,7 +1358,7 @@
               "file": "docs/games/make-an-arena.md",
               "name": "make-an-arena",
               "title": "Make a TETHER arena",
-              "text": "Draw an arena, let bots play it, join in, and send it to a friend.",
+              "text": "Draw an arena, let bots play it, then play in it, alone or with a friend.",
               "kind": "how-to",
               "reader": "games",
               "live": [

@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { buildId, standalonePwa } from './scripts/standalone-pwa';
 import { defineConfig, type Plugin } from 'vite';
+import { tetherArenas } from './scripts/tether-arenas.ts';
 import { tetherRoomVersion } from './scripts/tether-room-version.ts';
 
 const root = resolve(__dirname, 'examples/tethered');
@@ -32,7 +33,7 @@ export default defineConfig({
   base: './',
   publicDir: resolve(__dirname, 'examples/public/assets/tethered'),
   appType: 'mpa',
-  plugins: [standalone(), standalonePwa(root, 'tether', release.version)],
+  plugins: [tetherArenas(root), standalone(), standalonePwa(root, 'tether', release.version)],
   define: {
     __VERSION__: JSON.stringify(release.version),
     __TETHER_RULES__: JSON.stringify(tetherRoomVersion()),

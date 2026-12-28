@@ -173,7 +173,8 @@ export function riftLanes(w: World) {
     const x = (gate.min.x + gate.max.x) / 2;
     const z = (gate.min.z + gate.max.z) / 2;
     const side = Math.sign(x);
-    const lane = w.map.relays!.findIndex((point) => point.z === z);
+    const lane = (w.map.relays ?? []).findIndex((point) => point.z === z);
+    if (lane < 0) continue;
     const color = [0xffba45, 0x4fd5e8, 0xe997f7][lane];
     // Stencil-style A, B and C with contrasting wings on the crossbeam.
     for (const face of [-1, 1]) {

@@ -21,7 +21,7 @@ To change a town and drive it, you need only [the editor](../../examples/studio/
 
 Each change is saved in this browser at once: the corner says **Draft saved on this device**. ↶ and ↷ go back and forward through the last 16 changes. **Original** throws the draft away for good, after a question.
 
-You can do much more to a town: draw and bend roads, reshape the coast, put up buildings, add jobs and races. [Make a town of your own](make-a-town.md) goes through all of it, and the same buttons work here.
+You can do much more to a town: draw and bend roads, reshape the coast, put up buildings, bring in models of your own, write jobs and races. [Make a town of your own](make-a-town.md) goes through all of it, and the same buttons work here. [Every field](jobs-and-races.md) of a job is explained too.
 
 ## Drive it
 
@@ -87,8 +87,7 @@ Your draft is still in the browser, and the editor goes on opening it. Choose **
 ## What this editor cannot do
 
 - Move what stands at fixed places in the game's code: shop fronts, docks, cranes and the roads to other towns. Keep the streets beside them where they are.
-- Give people new lines. **Activities** changes the talk a job has, and cannot add any.
-- Make a step that spawns people or cars. If you change the type of such a step, they are gone. ↶ brings them back.
+- Direct the extras of a job's scenes, or say what a person looks like. Both stay in the file as they are.
 - Write any name on a building. **Sign** is a list of the names the game can paint, `SIGNS` in `examples/curbside-city/island/islandBuildings.ts`. Write another name into the file, and the board disappears. Only Palmera shows any name.
 - Turn the start. Change `heading` under `places.spawn` in the file. It is in radians.
 

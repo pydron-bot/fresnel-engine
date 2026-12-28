@@ -7,7 +7,13 @@ import { checkTown } from '../examples/studio/curbsideChecks';
 import { CurbsideDocument } from '../examples/studio/curbsideDocument';
 import { applyStreet, newCurbsideTown, placeLot, setLotKind } from '../examples/studio/curbsideMaker';
 import { addActivity, jobStep } from '../examples/studio/curbsideTasks';
-import { mapToTS } from '../examples/tethered/src/editor/codegen';
+import { call, timeLimit } from '../examples/studio/curbsideStory';
+import { publishedArena } from '../examples/studio/arenas/publish';
+import { activityHelp } from '../examples/studio/activityHelp';
+import { stepTypes } from '../examples/studio/curbsideTasks';
+import { switchKind } from '../examples/studio/jobFields';
+import { modelLimit, modelsPerTown } from '../examples/studio/townModels';
+import { pictureLimit } from '../examples/studio/modelPictures';
 import { blankMap, buildMap, docFromMap, KIND_HEIGHTS, PICKUP_RESPAWN, setMirror, setMode, type EBox, type EPickup } from '../examples/tethered/src/editor/doc';
 import { runPlaytest } from '../examples/tethered/src/editor/playtest';
 import { validateMap as validate } from '../examples/tethered/src/editor/validate';
@@ -73,6 +79,43 @@ describe('docs/games/make-a-town.md', () => {
     expect(town.content.payphones, 'the page says the phone comes by itself').toHaveLength(1);
     expect(town.content.jobs[0].steps).toHaveLength(2);
     expect(checkTown(town)).toEqual([]);
+
+    // The talk and the deadline of the page.
+    doc.edit((m) => {
+      const job = m.content.jobs[0];
+      (job.intro ??= []).push({ who: 'Dispatch', text: 'Ready for the next stop?' });
+      call(job.steps[1], 0, { who: 'Dispatch', text: 'Keep moving.' });
+      timeLimit(job.steps[1], 60);
+      job.steps[1].timeout = 'Missed the ferry';
+    });
+    const told = readMap(doc.exportForGame());
+    expect(told.content.jobs[0].steps[1]).toMatchObject({ timer: 60, timeout: 'Missed the ferry' });
+    expect(checkTown(told)).toEqual([]);
+  });
+
+  it('gives the limits for models that Studio holds to', () => {
+    expect(page).toContain(`${modelLimit / 1e6} MB`);
+    expect(page).toContain(`${pictureLimit.toLocaleString('en-US')} pixels`);
+    expect(page).toContain(`${modelsPerTown} different ones`);
+    expect(page).toContain(`There are ${['ten', 'eleven', 'twelve', 'thirteen'][stepTypes.length - 10]} kinds`);
+  });
+});
+
+describe('docs/games/jobs-and-races.md', () => {
+  const page = readFileSync('docs/games/jobs-and-races.md', 'utf8');
+  const rows = (after: string) =>
+    page.split(after)[1].split('\n\n')[1].split('\n').slice(2).map((row) => row.split('|').slice(1, -1).map((cell) => cell.trim()));
+
+  it('explains every field with the words of the panel', () => {
+    const guide = Object.fromEntries(page.split('| Field | How to use it |')[1].split('\n\n')[0].split('\n').slice(2).map((row) => row.split('|').slice(1, -1).map((cell) => cell.trim())));
+    expect(guide).toEqual(activityHelp);
+  });
+
+  it('explains every kind of step, and a new kind keeps the rest of the step', () => {
+    expect(rows('**Step type** says').map(([kind]) => kind).sort()).toEqual([...stepTypes].sort());
+    const job = { id: 'a', title: 'A', reward: 1, steps: [{ kind: 'goto' as const, text: '', x: 0, z: 0, timer: 9, start: [{ do: 'say' as const, lines: [] }], fail: [{ reason: 'Lost' }] }] };
+    switchKind(job as unknown as Parameters<typeof switchKind>[0], 0, 'mayhem', [0, 0]);
+    expect(job.steps[0]).toMatchObject({ kind: 'mayhem', timer: 9, start: [{ do: 'say' }], fail: [{ reason: 'Lost' }] });
   });
 });
 
@@ -108,12 +151,27 @@ describe('docs/games/make-an-arena.md', () => {
     expect(validateMap(parseMap(JSON.parse(text)))).toEqual([]);
   });
 
-  it('names the copied arena as the page does in MAPS', () => {
-    const copied = mapToTS(parseMap(JSON.parse(text)));
-    const [, key, make] = /`'([\w-]+)': (\w+)` to `MAPS`/.exec(page)!;
-    expect(copied).toContain(`export function ${make}(): GameMap`);
-    expect(copied).toContain(`return { id: '${key}'`);
+  it('puts the file in the game where the page says, under one name everywhere', () => {
+    const [, from, key] = /change the `id` from `([\w:-]+)` to `([\w-]+)`/.exec(page)!;
+    expect(JSON.parse(text).id).toBe(from);
+    expect(/^[a-z][a-z0-9-]*$/.test(key)).toBe(true);
+    const [, make, file] = /`import (\w+) from '\.\/maps\/([\w-]+)\.json' with \{ type: 'json' \};`/.exec(page)!;
+    expect(file).toBe(key);
+    expect(page).toContain(`\`'${key}': ${make}\` to \`layouts\``);
+    expect(page).toContain(`\`'${key}': { name: '${JSON.parse(text).name}' }\` to \`MAP_META\``);
     expect(page).toContain(`?map=${key}\``);
+    // The places the page names are where they were.
+    expect(readFileSync('examples/studio/arenas/stock.ts', 'utf8')).toMatch(/import yard from '\.\/maps\/yard\.json' with \{ type: 'json' \};[^]*const layouts = \{/);
+    expect(readFileSync('examples/tethered/src/sim/map.ts', 'utf8')).toContain('export const MAP_META');
+    expect(readFileSync('tests/tethered/navExact.test.ts', 'utf8')).toContain('const GOLDEN');
+  });
+
+  it('lets a private room take the arena, with the look and the weapons the page sets', () => {
+    const map = parseMap(JSON.parse(text));
+    const look = { night: true, dressing: 'array', lanes: false, darkScore: true, openAir: false } as const;
+    const hosted = publishedArena(mapToJSON({ ...map, look, arsenal: { carbine: { damage: 31 } } }));
+    expect(hosted).toMatchObject({ id: 'custom:twin-decks', look, arsenal: { carbine: { damage: 31 } } });
+    expect(page).toContain('Set the damage of the Pulse Carbine to 31');
   });
 
   it('makes a stage of every generator and console, from the left, with every spawn', () => {

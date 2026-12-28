@@ -1,6 +1,6 @@
 // Private LAN rooms by default. --database runs a separate quick-play endpoint.
 // Both modes advance the same seeded Node 24 simulation as their clients.
-import { createReadStream, readdirSync } from 'node:fs';
+import { createReadStream, readdirSync, readFileSync, statSync } from 'node:fs';
 import { extname, join as joinPath } from 'node:path';
 import { isIPv4 } from 'node:net';
 import { createServer } from 'node:http';
@@ -8,7 +8,11 @@ import { randomInt } from 'node:crypto';
 import { parseArgs } from 'node:util';
 import { WebSocketServer, WebSocket } from 'ws';
 import { Match } from '../examples/tethered/src/sim/match.ts';
-import { MAPS } from '../examples/tethered/src/sim/map.ts';
+import { arenaChecksum } from '../examples/tethered/src/sim/arenaChecksum.ts';
+import { publishedArena } from '../examples/studio/arenas/publish.ts';
+import { arenaBytes } from '../examples/studio/arenas/file.ts';
+import { arsenalScope } from '../examples/studio/arenas/rules.ts';
+import { MAPS, registerMap } from '../examples/tethered/src/sim/map.ts';
 import {
   ROOM_LEAD,
   ROOM_PROTOCOL,
@@ -22,6 +26,7 @@ import release from '../examples/tethered/release.json' with { type: 'json' };
 
 const { values } = parseArgs({
   options: {
+    arena: { type: 'string', multiple: true },
     lan: { type: 'boolean' },
     origin: { type: 'string' },
     port: { type: 'string' },
@@ -30,6 +35,16 @@ const { values } = parseArgs({
     bind: { type: 'string' },
   },
 });
+const hosted = new Map();
+if (values.database !== undefined && values.arena) throw Error('Arena files are for private rooms.');
+for (const path of values.arena ?? []) {
+  const stat = statSync(path);
+  if (!stat.isFile() || stat.size > arenaBytes) throw Error('Choose an arena file under 2 MiB.');
+  const arena = publishedArena(readFileSync(path, 'utf8'));
+  if (Object.hasOwn(MAPS, arena.id)) throw Error('Duplicate arena id ' + arena.id);
+  hosted.set(arena.id, arena);
+  registerMap(arena.id, () => structuredClone(arena));
+}
 const port = Number(values.port ?? 8789);
 if (!Number.isInteger(port) || port < 0 || port > 65535) throw Error('Invalid room port');
 if (values.database !== undefined && (!values.database || !values.origin))
@@ -183,10 +198,15 @@ function join(client, name, map, id) {
     peer.seq++;
   });
   if (room.peers.length === 1) return send(peer.socket, { type: 'waiting' });
-  room.match = new Match(roomOptions(0, room.map, room.seed));
+  const arena = hosted.get(room.map);
+  room.withRules = arsenalScope(arena ?? {});
+  room.match = room.withRules(() => new Match(roomOptions(0, room.map, room.seed)));
   room.progress = performance.now();
   room.next = room.progress;
-  room.peers.forEach((p, team) => send(p.socket, { type: 'start', team, map: room.map, seed: room.seed }));
+  const arenaCheck = arenaChecksum(room.match.world.map);
+  room.peers.forEach((p, team) =>
+    send(p.socket, { type: 'start', team, map: room.map, arenaCheck, seed: room.seed, arena }),
+  );
 }
 
 function findPilot(client, map) {
@@ -299,7 +319,7 @@ setInterval(() => {
     room.next = Math.max(now, room.next + tickMs);
     room.progress = now;
     const inputs = room.peers.map((p) => p.inputs.shift());
-    room.match.step(inputs[0], inputs[1]);
+    room.withRules(() => room.match.step(inputs[0], inputs[1]));
     const tick = ++room.tick;
     const frame = { type: 'frame', tick, inputs };
     if (tick % 60 === 0 || room.match.world.over) frame.check = roomCheck(room.match);

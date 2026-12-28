@@ -1,6 +1,6 @@
 # Make a town of your own
 
-You begin with one street by the sea. You add a road, a park, a shop and a job, and then you drive that job in Curbside. All of it happens in the browser, on a computer or a phone. You need no copy of the repository, and you write no code.
+You begin with one street by the sea. You add a road, a park, a shop and a job, and then you drive that job in Curbside. Later sections add talk, a deadline, a model of your own and a race. All of it happens in the browser, on a computer or a phone. You need no copy of the repository, and you write no code.
 
 ![The finished town in the editor: the street with START, a second road around a park, a shop above it, and a yellow dot where the job ends](../../examples/docs/pictures/make-town-plan.jpg)
 
@@ -47,15 +47,15 @@ Trees, benches and lamps are under **Assets**. A **+** means the town has none y
 1. Choose **Activities**. The list at the top says **Jobs**. On a phone, scroll the panel below the map to see all of it.
 2. Choose **Add job**, then tap the road in front of the shop. That is where the job sends you first. A town without a phone gets one beside START.
 3. Write a **Title** and a **Reward**. Write in **Instruction** what the player should do.
-4. Choose **Add step**, then tap the right end of the street. One list now says **2 · goto**: the second step, a place to drive to. The list below it changes what the step is: **deliver** (bring the car), **enter** (get into a car), **loseHeat** (lose the police) or **survive** (stay alive for some seconds).
+4. Choose **Add step**, then tap the right end of the street. One list now says **2 · goto**: the second step, a place to drive to. **Step type**, the list below it, changes what the step is. There are twelve kinds: bring a car, pick somebody up, collect parcels, lose the police, wreck a car and more. [Every field](jobs-and-races.md) explains them, and **Field help** in the panel does too.
 
 ![Activities on a phone: the list with one job, Add job, and the job's title and reward](../../examples/docs/pictures/make-town-job.jpg)
 
 ## Drive it
 
-1. Choose **Check**. It looks for a road that leads nowhere, a start inside a building, or a place no car can reach. Tap a line to see where it is. **No route or density warnings** means that it found nothing.
+1. Choose **Check**. It looks for a road that leads nowhere, a start inside a building, a place no car can reach, or a deadline no car can meet. Tap a line to see where it is. **No route or density warnings** means that it found nothing.
 2. On a phone, turn it sideways. Choose **▶ Test drive**.
-3. The phone beside your car rings at once. Read who calls and what it pays, and choose **TAKE THE JOB**.
+3. The phone beside your car rings at once. Read who calls and what it pays, and choose **TAKE THE JOB**. **Not now** puts the job off, and you can drive around first.
 4. Drive to the marker in front of the shop, then on to the end of the street. The reward is yours.
 5. **‹ Edit town** at the left edge leads back to your map.
 
@@ -63,13 +63,45 @@ Trees, benches and lamps are under **Assets**. A **+** means the town has none y
 
 A test drive begins from nothing every time. To keep your progress and money, open [Studio home](../../examples/studio/home.html) and choose **Play** at your town.
 
+## Write the talk, and set a deadline
+
+Go back to **Activities** and pick a step of your job. Everything below belongs to that step, except the opening and the ending: these belong to the whole job.
+
+1. Choose **Add intro line**. Write who speaks, and what they say when the phone is answered. **Add outro line** does the same for the end of the job.
+2. Choose **Add call line** for something the player hears while driving, at the beginning of this step.
+3. Write 60 in **Time limit**. In **Out of time**, write what went wrong, for example "Missed the ferry". Zero takes the deadline away.
+4. **Add start action** puts a person or a car on the map, sends the police after the player, or hands out a weapon. **Add failure** ends the job when a car is wrecked or somebody gets hurt.
+
+After a failure the caller offers the job again, from its first step.
+
+## Bring your own model
+
+You can put up a building, a tree or anything else that is one GLB file. Take a still model, without a skeleton, with its pictures inside the file.
+
+1. Choose **Assets**, then **Import GLB or world**, and pick the file. From a world made in Studio's **Worlds** you choose one model in a list.
+2. Tap the map to place it. **Turn** and **Scale** are in **Inspector**.
+3. **Solid · on** stops cars at a box around the whole model. Tap it for an arch or a gate that you want to drive through.
+4. Write who made it, and under which license, in **Made by · license**. Whoever gets the town can read it there. **Check** reminds you while it is empty.
+
+The game cannot read every GLB. Studio refuses these, and says why:
+
+| | At most |
+| --- | --- |
+| One file | 1.49 MB |
+| A picture in it | 2,048 pixels on a side, as PNG, JPEG, WebP or AVIF |
+| Compression | None: no Draco, Meshopt or KTX2 |
+| Models in a town | 64 different ones, in 256 places |
+| The whole town file | 2 million characters. A model takes a third more room in it than on the disk |
+
+A lamp or a camera inside the file is left out, and an animation stands still. **Check** warns when your models ask a lot of a phone.
+
 ## Add a race
 
 1. In **Activities**, set the list at the top to **Races** and choose **Add race**.
 2. Tap the finish on a road, at least 16 meters from START. Studio puts one gate halfway, in a straight line.
 3. If that gate is not on a road, pick **Gate 1** in the list below the name. The map comes closer. Choose **Move on map** and tap the road. **Add checkpoint** puts one more gate after the one you picked.
 
-In a test drive, finish the job first: while it is open, its markers can take the place of the race's gates. Then open **Pause**, **Story & Modes**, **Watch** and choose **Race**.
+While that race is still picked in the list, choose **▶ Test drive** and turn down the call with **Not now**. A yellow button at the left edge says **Start** and the name of the race. In **Play**, races are under **Pause**, **Story & Modes**, **Watch**, **Race**.
 
 ## Keep it, and give it away
 
@@ -85,10 +117,10 @@ Do you have [a copy of the repository](../start/get-the-engine.md#work-in-the-re
 
 ## What it cannot do yet
 
-- **Your own models.** A town uses the game's houses, props and signs. You cannot bring in a model.
+- **Models that move.** Yours stand still. You cannot bring in a car or a person.
 - **A place in the game's menu.** Your town is not on Curbside's world map, and no road leads to the other towns. [Add a place](../curbside-places.md#add-a-place) shows how a town becomes part of the game. That takes code.
-- **Talk.** The caller of a new job says one line that the game makes from its title. You cannot write a conversation in the editor.
+- **Voices and scenes.** Talk is written, not spoken. Extras who only stand around, and what a person looks like, stay in the file: the editor has no field for them.
 - **Turn the start.** The car always points to the right at first. Put START on a road that runs that way, or [write another heading](change-a-town.md#what-this-editor-cannot-do) into the exported file.
 - **Know what is too much.** **Check** warns of a very crowded block, but it does not measure the speed of your phone. Drive the town on the slowest device you care about.
 
-[Every control, and how it is tested](../roadmap/curbside-maker.md) has the details. To change a town that is already in the game, see [Change a Curbside town](change-a-town.md).
+[Jobs, races and frenzies: every field](jobs-and-races.md) lists what a job can do. [Every control, and how it is tested](../roadmap/curbside-maker.md) has the details of the map. To change a town that is already in the game, see [Change a Curbside town](change-a-town.md).
