@@ -177,7 +177,7 @@ function play(name: Name): void {
 let yaw = 0, pitch = 0, far = 6;
 const centre = new THREE.Vector3();
 function eye(name: Name): void {
-  const [y, p, d, ...c] = ({ stand: [0.25, 0.06, 7.2, 0, 0.92, 0], shove: [0.5, 0.1, 8, 0, 0.9, -0.3], steps: [1.0, 0.16, 10.5, 0, 0.9, 1.2], up: [0.6, 0.18, 8.6, 0, 0.6, -0.7], kneel: [0.7, 0.08, 7, 0, 0.6, 0], overhead: [0.2, 0.04, 8.2, 0, 1.1, 0], bend: [0.6, 0.05, 7.4, 0, 0.9, 0], ten: [0.18, 0.1, 17, 0, 0.9, 0] } as Record<Name, number[]>)[name];
+  const [y, p, d, ...c] = ({ stand: [0.25, 0.06, 7.2, 0, 0.92, 0], shove: [0.5, 0.1, 8, 0, 0.9, -0.3], steps: [1.0, 0.16, 10.5, 0, 0.9, 1.2], up: [0.6, 0.18, 8.6, 0, 0.6, -0.7], kneel: [0.7, 0.08, 7, 0, 0.6, 0], overhead: [0.2, 0.04, 8.2, 0, 1.1, 0], bend: [0.6, 0.05, 7.4, 0, 0.9, 0], ten: [0.12, 0.1, 15.5, 0, 0.9, 0] } as Record<Name, number[]>)[name];
   yaw = y; pitch = p; far = d;
   centre.set(c[0], c[1], c[2]);
 }
