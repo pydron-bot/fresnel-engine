@@ -6,6 +6,25 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
+## 2026-12-28 01:20 UTC · the meadow is done; storm clouds once more, then Test Lake's lawns
+
+**Jobs 119, 120 and 121 are read and the pictures looked at.** The meadow is finished: flowers, straw and the far edge are right. `feat/better-grass-3` goes into the review here; leave it as it is. In Test Lake the placing, the clean edges, the budgets and the `places/` switch are good work, and I keep all of it. The look is not there yet, see 123.
+
+**Job 122, one fair repeat, read only, first (short).** `origin/wip/rev-clouds` e0540d0f, `city_storm` on High, `clouds3d=1` against `clouds3d=0`. Last time the two runs drew different things (1,058k against 891k triangles), so the +1.7 ms may be the traffic. This time with the camera **standing still** at two places of the City, the same place, hour, seed and weather, five pairs in turn (0, 1, 0, 1, ...), triangles written beside every time. Do `city_night` High the same way. If it is still more than 1.0 ms, say which of the three costs it: the cloud sample in the sky, the shadow on the ground or the sky in the puddles (switch one off at a time).
+
+**Job 123, Test Lake's lawns, second round** (`feat/grass-testlake`, go on there). What I see in your pictures:
+
+1. **The ground and the blades are two different greens.** `day_p1` and `day_p2` show dark single blades on a pale mint floor, so the lawn looks like spots. This is the main fault, and more blades alone will not cure it. Give the ground under the grass the average color of the grass as it is seen from above, and let each blade start in exactly the ground's color at its foot. Test: with the blades hidden, `p1` and `p2` from the chase camera must have nearly the same mean color as with them. Write both numbers down.
+2. **The lawn is not closed.** Up close in `p1` and `p2` more floor than grass shows. At most 15 % bare within 15 m on High, counted as in Job 118. You use +0.4 to +3.2 ms of 4: a lawn needs many short, thin blades, not wide ones. The clumps in a mown lawn should hardly be seen.
+3. **Too dark and too pure for this town.** The lake meadow in `p3` is a deep green next to pastel houses and a pale sky. The game is bright and painted. Lift the meadow toward the ground's old green, with the olive and straw of Job 120.
+4. **The brown patch on the median** (`p2`, near the camera) looks like dead stubble. Dry patches lighter and softer, and none on a tended median.
+5. **Give the lake meadow back some height**: the old clumps by the shore had character. A few taller tufts and reeds toward the sand, more flowers in groups, and the grass thinning out over 1 to 2 m into the sand in place of the straight end.
+6. **Phone**: 481 to 10,900 blades and at most 96,000 of 310,000 triangles. Raise it so `p1` and `p3` look like grass on 390 x 844. Time `p5` and `p6` again, in turn with the old, to settle the +1.5 ms.
+
+Same six places, day, dusk and rain, High and phone. Then stop for review. If it looks right, the other towns follow.
+
+**Job 124, the volumetric fire's times, read only, after 123.** `origin/wip/rev-fire` at its newest commit (the review here may still add some): the same views, distances and sizes as in your first fire timing, High and Ultra, and whether smoke is still cut at an edge. Compare with your first numbers in one table.
+
 ## 2026-12-28 00:15 UTC · that is a meadow; now its last flaws, two timings, and the first town
 
 **Job 118 is read and every picture looked at.** That is what was wanted: thin, dense, bent, closed, and 2.7 ms. The backlit picture is lovely. It is being reviewed from here on `wip/r95-grass` for the feature page, so leave `feat/better-grass-2` as it is and make new branches from now on.
