@@ -58,6 +58,21 @@ export {
   type Tyres,
   type CarBody,
 } from '../../physics/arcadeVehicle';
+export {
+  RoadVehicle,
+  ROAD_VEHICLE_STEP,
+  dryRoad,
+  torqueAt,
+  steerFor,
+  moveInPlane,
+  moveAlongRoad,
+  type RoadVehicleSpec,
+  type RoadTrailerSpec,
+  type RoadVehicleInput,
+  type RoadGround,
+  type PlanePose,
+  type RoadPose,
+} from '../../physics/roadVehicle';
 export { tuneSpec, NEUTRAL_HANDLING, HANDLING_GRIP_RANGE, type HandlingTuning } from '../../physics/handlingTuning';
 export {
   collideVehicleStatic,
@@ -371,6 +386,7 @@ export {
 export { GroundRibbons, RIBBON, RIBBON_QUADS, type RibbonKind, type RibbonSink } from '../../vfx/groundRibbons';
 export {
   EngineModel,
+  FollowedEngine,
   CarEngineAudio,
   CarNoiseBank,
   createCarSound,
@@ -399,5 +415,12 @@ export {
   type CarSound,
   type CarSoundSim,
   type EngineProfile,
+  type EngineReadout,
 } from '../../audio/carSound';
+export {
+  RoadSound, JointRhythm, CabinSound, tireLevel, airLevel, ROAD_SOUND_SPEED, RUMBLE_SPACING, TINE_SPACING,
+  type RoadSoundState, type RoadSoundOptions, type RoadJoints, type CabinWalls,
+} from '../../audio/roadSound';
+export { PassingSound, PASSING_CAR, PASSING_TRUCK, PASSING_MOTORCYCLE, dopplerOf, type PassingKind } from '../../audio/passingSound';
+export { reception, clearest, type Transmitter } from '../../audio/broadcast';
 export * from './vehicleReplay';

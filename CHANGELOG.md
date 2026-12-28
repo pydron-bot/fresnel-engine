@@ -1,5 +1,26 @@
 # Changelog
 
+## 9.0.0-rc.97
+
+### Night drive: traffic to share the road with, cars that crash, a menu that folds away
+
+**[Night drive](https://deeek.org/fresnel-engine/night-drive/index.html)** (experimental)
+
+- **Menu** opens and folds away behind one button (Escape on a keyboard). On a phone it starts folded. Radio and sound are in it.
+- **You can hit things.** Guard rails, bridge rails, cables in the median, other vehicles and the walls and pumps of a travel stop hold you. A light touch scrapes; a hard one ends on the shoulder, and you go on from there. The ones you hit pull over.
+- **Traffic:** up to 150 vehicles that keep their distance, change lanes, brake and sound the horn; 90 on a phone.
+- **Driving** of its own for sedan, pickup, semi with trailer and motorcycle: weight, brakes, gears and tires, cruise control and lane help. Keys, touch, gamepad or a steering wheel.
+- **Sound:** tires on concrete and asphalt, joints, wind, engines, vehicles passing by, rain and wipers, and seven made-up radio stations that come and go along the way. No sound files.
+- **Look:** a full moon to begin with, ground that no longer lies over the road at St. Louis, warmer color, wipers in the rain.
+
+**Vehicles** (experimental, `fresnel-engine/vehicles`)
+
+- `RoadVehicle`, highway traffic, and the sounds of the road and of passing vehicles, for games of your own.
+
+**Limits**
+
+- Nobody has timed it on a phone. Tall blocks stand in some small towns where they don't belong, and the other cars are still simple up close.
+
 ## 9.0.0-rc.96
 
 ### An early drive down a real highway at night, and buildings that grow instead of stretching
