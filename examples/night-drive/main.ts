@@ -25,7 +25,9 @@ import { createHeroMotorcycle, createHeroPickup, createHeroSemi } from './vehicl
 import { buildTrafficArchetype, VEHICLE_FLEET_SPECS } from './vehicles/trafficFleet';
 import { makeNightHighwayEnvironment, makeStudioEnvironment } from './vehicles/headstart/envAndTex';
 import { roadAds, signPainter } from './ads/index';
-import { createTouchDrive } from './touch';
+import { NightDriving } from './driving/index';
+import { NightSound } from './sound/index';
+import { NightTraffic } from './traffic/index';
 
 const params = new URLSearchParams(location.search);
 const wantWebGL = params.get('backend') === 'webgl' || params.get('backend') === 'webgl2';
@@ -35,6 +37,7 @@ const FINGERS = matchMedia('(pointer: coarse)').matches;
 let viewMode: 'eye' | 'chase' = params.get('view') === 'chase' ? 'chase' : 'eye';
 let autoDrive = params.get('auto') !== '0';
 let highBeam = params.get('beam') === 'high';
+let fullMoon = params.get('moon') !== '0';
 let rainOn = params.get('rain') === '1' || Number(params.get('rain') ?? 0) > 0.2;
 const cruiseSpeed = Number(params.get('speed') ?? 31.29); // 70 mph default
 const vehParam = params.get('veh') as DrivableModelId | null;
@@ -42,10 +45,6 @@ const paintParam = params.get('paint') as SedanPaintId | null;
 const paintId: SedanPaintId = paintParam === 'silver' || paintParam === 'pearl' ? paintParam : 'midnight';
 let currentVeh: DrivableModelId =
   vehParam === 'pickup' || vehParam === 'semi' || vehParam === 'motorcycle' ? vehParam : 'sedan';
-
-function wheelRadiusFor(id: DrivableModelId): number {
-  return id === 'semi' ? 0.51 : id === 'pickup' ? 0.42 : id === 'motorcycle' ? 0.31 : 0.335;
-}
 
 function buildDrivable(id: DrivableModelId, isPhone: boolean, showroom: boolean): HeroSedan {
   if (id === 'pickup') return createHeroPickup({ showroom });
@@ -59,15 +58,27 @@ const renderer = new THREE.WebGPURenderer({
   forceWebGL: wantWebGL,
   powerPreference: 'high-performance',
 });
-renderer.setPixelRatio(Math.min(devicePixelRatio || 1, phone ? 1.5 : 2));
+const scaleParam = params.has('scale') ? Math.max(0.5, Math.min(2, Number(params.get('scale')))) : NaN;
+renderer.setPixelRatio(Number.isFinite(scaleParam) ? scaleParam : Math.min(devicePixelRatio || 1, phone ? 1.5 : 2));
 renderer.setSize(innerWidth, innerHeight);
 renderer.toneMapping = THREE.AgXToneMapping;
 renderer.toneMappingExposure = 1.0; // Pre-exposed in linear cd/m2 shaders via uExposure!
 document.body.appendChild(renderer.domElement);
 await renderer.init();
 
+// Auto lower-res scale on High for P1000-class GPUs (28.9 ms at full 1080p accepted; RTX 5070 stays 100%).
+let resNote = '';
+if (!phone && !Number.isFinite(scaleParam)) {
+  const info = (renderer.backend as { device?: { adapterInfo?: { description?: string; architecture?: string } } } | undefined)?.device?.adapterInfo;
+  const gpuTag = `${info?.description ?? ''} ${info?.architecture ?? ''}`.toLowerCase();
+  if (gpuTag.includes('p1000') || gpuTag.includes('pascal') || gpuTag.includes('swiftshader')) {
+    renderer.setPixelRatio(0.8);
+    resNote = ' · 80% scale (P1000)';
+  }
+}
+
 const isWebGPU = !!(renderer.backend as { isWebGPUBackend?: boolean } | undefined)?.isWebGPUBackend;
-document.getElementById('backend')!.textContent = `${isWebGPU ? 'WebGPU' : 'WebGL 2'} · ${tierParam}`;
+document.getElementById('backend')!.textContent = `${isWebGPU ? 'WebGPU' : 'WebGL 2'} · ${tierParam}${resNote}`;
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x02030a);
@@ -227,9 +238,10 @@ skyMat.colorNode = Fn(() => {
   const up = clamp(dir.y, 0.0, 1.0);
   const horizon = pow(float(1.0).sub(up), 4.5);
   const moonGlow = pow(max(dot(dir, nightState.moonDir), 0.0), 48.0).mul(0.06).mul(float(1.0).sub(nightState.wetness.mul(0.85)));
-  const col = vec3(DARK_SKY * 1.6, DARK_SKY * 2.2, DARK_SKY * 4.5)
-    .add(vec3(MOON_TINT.x, MOON_TINT.y, MOON_TINT.z).mul(horizon.mul(0.012).add(moonGlow)))
-    .add(vec3(TOWN_TINT.x, TOWN_TINT.y, TOWN_TINT.z).mul(horizon.mul(nightState.townGlow.x.mul(1.8))));
+  const col = vec3(DARK_SKY * 4.5, DARK_SKY * 7.2, DARK_SKY * 15.0)
+    .add(vec3(0.018, 0.028, 0.056).mul(horizon))
+    .add(vec3(MOON_TINT.x, MOON_TINT.y, MOON_TINT.z).mul(nightState.moonLx.mul(0.08).mul(horizon.add(0.25)).add(moonGlow)))
+    .add(vec3(TOWN_TINT.x, TOWN_TINT.y, TOWN_TINT.z).mul(horizon.mul(nightState.townGlow.x.mul(3.2))));
   return col.mul(uExposure);
 })();
 const skyDome = new THREE.Mesh(new THREE.SphereGeometry(phone ? 1800 : 3500, 24, 14), skyMat);
@@ -276,6 +288,15 @@ scene.add(highwaySigns.group);
 
 const trafficLights = new TrafficLights(service, phone);
 scene.add(trafficLights.group);
+// `traffic/` (Job 25): who else is on the road. `trafficLights` draws them.
+const traffic = new NightTraffic(service, {
+  seed: Number(params.get('seed') ?? 44),
+  most: phone ? 90 : 150,
+  exits: INTEGRATED_EXITS,
+});
+traffic.drawWith(trafficLights);
+scene.add(traffic.lamps.group);
+(window as unknown as { __nightTraffic: NightTraffic }).__nightTraffic = traffic;
 
 const rainCount = phone ? 120 : 280;
 const rainSeeds = new Float32Array(rainCount * 3);
@@ -311,6 +332,27 @@ let speed = startInLot ? 0 : autoDrive ? cruiseSpeed : 0;
 let laneOffset = player.offset;
 let steer = 0;
 const keys = new Set<string>();
+// `driving/` (Job 26): engine, gears, tires, keyboard, gamepad, wheel and touch.
+const driving = new NightDriving(service, {
+  model: currentVeh,
+  place: player,
+  speed,
+  auto: autoDrive,
+  autoSpeed: cruiseSpeed,
+  touch: params.get('touch') === '1' || (phone && matchMedia('(pointer: coarse)').matches),
+  wheelAxes: params.get('wheel')?.split(',').map(Number),
+});
+(window as unknown as { __nightDriving: NightDriving }).__nightDriving = driving;
+driving.drives(car.root, car.wheels, currentVeh);
+// `sound/` (Job 27): tires, wind, engine, the others going by, rain, and the radio. Starts with the first key or touch.
+const sound = new NightSound(service, {
+  phone,
+  touch: params.get('touch') === '1' || (phone && matchMedia('(pointer: coarse)').matches),
+  on: params.get('sound') === '0' ? false : undefined,
+});
+driving.onEvent = (e) => sound.onEvent(e);
+(window as unknown as { __nightSound: NightSound }).__nightSound = sound;
+const travelLane = (way: 'wb' | 'eb'): number => (way === 'wb' ? 1.83 : -1.83);
 
 // Job 134: seamless highway <-> off-ramp/lot state + working fuel tank (`canDrive` / `refuel`).
 let driveMode: 'highway' | 'lot' = 'highway';
@@ -331,17 +373,17 @@ const enterLot = async (exitId: string, atPump = false): Promise<boolean> => {
   autoDrive = false;
   speed = atPump ? 0 : Math.min(11, Math.max(5.5, speed * 0.45));
   steer = 0;
-  // Spawn either right beside the first pump island (zero-walk pump test) or entering X = 0 gap looking along -Z into the lot.
-  let localStart: [number, number, number] = [0, 0, -5];
+  // Spawn either right beside a pump (`atPump`), on Glimmerjack's grand central drive framing the whole front & sign,
+  // or entering the X = 0 gap looking straight down the aisle into the lot.
+  let localStart: [number, number, number] = exitId === '84-wb' ? [0, 0, -28] : [0, 0, -5];
   if (atPump && place.lot.pumps.length > 0) {
     const pm = place.lot.pumps[0];
-    // Park in the clear lane alongside the pump (`pm[0] ± 2.2`).
-    const cand: [number, number, number] = [pm[0] + 2.3, 0, pm[1]];
-    localStart = cand;
+    localStart = [pm[0] + 2.3, 0, pm[1]];
   }
   lotWorld = lotToWorld(place.origin, place.lot.yaw, localStart);
   // Local -Z points straight down the pump aisles into the lot -> align car cleanly along the lane.
   lotYaw = Math.atan2(-Math.sin(place.lot.yaw), -Math.cos(place.lot.yaw));
+  driving.enterLot(lotWorld, lotYaw, speed);
   syncButtons();
   return true;
 };
@@ -356,6 +398,7 @@ const returnToHighway = (): void => {
   activeExitId = null;
   speed = Math.max(speed, 16);
   steer = 0;
+  driving.put(player, speed);
   syncButtons();
 };
 
@@ -367,6 +410,7 @@ startSel.onchange = () => {
   activeExitId = null;
   player = { ...p.place };
   laneOffset = p.place.offset;
+  driving.put(player, speed);
   worldStream.stream.reset();
   syncButtons();
 };
@@ -380,10 +424,12 @@ vehSel.onchange = () => {
   currentVeh = next;
   car = buildDrivable(currentVeh, phone, false);
   scene.add(car.root);
+  driving.drives(car.root, car.wheels, currentVeh);
 };
 
 const camBtn = document.getElementById('camBtn')!;
 const beamBtn = document.getElementById('beamBtn')!;
+const moonBtn = document.getElementById('moonBtn')!;
 const rainBtn = document.getElementById('rainBtn')!;
 const autoBtn = document.getElementById('autoBtn')!;
 const dirBtn = document.getElementById('dirBtn')!;
@@ -394,25 +440,30 @@ let travelWay: 'wb' | 'eb' = params.get('dir') === 'eb' ? 'eb' : 'wb';
 const syncButtons = () => {
   camBtn.textContent = `View: ${viewMode === 'eye' ? 'Eye' : 'Chase'} (V)`;
   beamBtn.textContent = `Beam: ${highBeam ? 'High' : 'Low'} (H)`;
+  moonBtn.textContent = `Moon: ${fullMoon ? 'Full' : 'Dim'} (N)`;
   rainBtn.textContent = `Rain: ${rainOn ? 'On' : 'Off'} (R)`;
-  autoBtn.textContent = `Auto: ${autoDrive ? 'On' : 'Off'} (C)`;
+  autoBtn.textContent = `Auto: ${autoDrive ? 'On' : 'Off'} (T)`;
   dirBtn.textContent = `Dir: ${travelWay === 'wb' ? 'WB' : 'EB'} (X)`;
   fillBtn.style.display = driveMode === 'lot' ? 'inline-block' : 'none';
   nightState.highBeam.value = highBeam ? 1 : 0;
   nightState.wetness.value = rainOn ? 0.92 : 0.0;
-  nightState.moonLx.value = rainOn ? 0.045 : 0.09;
+  nightState.moonLx.value = fullMoon ? (rainOn ? 0.34 : 0.92) : (rainOn ? 0.06 : 0.14);
+  nightState.skyLx.value = fullMoon ? 0.095 : 0.026;
   rainMesh.visible = rainOn;
   starPoints.visible = !rainOn;
 };
 const toggleDir = () => {
   travelWay = travelWay === 'wb' ? 'eb' : 'wb';
-  player = { way: travelWay, s: player.s, offset: laneOffset, lane: laneOffset < 0 ? 0 : 1 };
+  laneOffset = travelLane(travelWay);
+  player = { way: travelWay, s: player.s, offset: laneOffset, lane: 1 };
+  driving.put(player, speed);
   syncButtons();
 };
 camBtn.onclick = () => { viewMode = viewMode === 'eye' ? 'chase' : 'eye'; syncButtons(); };
 beamBtn.onclick = () => { highBeam = !highBeam; syncButtons(); };
+moonBtn.onclick = () => { fullMoon = !fullMoon; syncButtons(); };
 rainBtn.onclick = () => { rainOn = !rainOn; syncButtons(); };
-autoBtn.onclick = () => { autoDrive = !autoDrive; syncButtons(); };
+autoBtn.onclick = () => { autoDrive = !autoDrive; driving.setAuto(autoDrive); syncButtons(); };
 dirBtn.onclick = toggleDir;
 fillBtn.onpointerdown = () => { fillingHeld = true; };
 fillBtn.onpointerup = fillBtn.onpointerleave = () => { fillingHeld = false; };
@@ -428,17 +479,16 @@ const takeExit = () => {
   }
 };
 promptEl.onclick = takeExit;
-createTouchDrive(keys, () => {
-  if (autoDrive) { autoDrive = false; syncButtons(); }
-});
+promptEl.style.pointerEvents = FINGERS ? 'auto' : 'none';
 
 addEventListener('keydown', (e) => {
   keys.add(e.code);
   if (e.code === 'KeyV') { viewMode = viewMode === 'eye' ? 'chase' : 'eye'; syncButtons(); }
   if (e.code === 'KeyH') { highBeam = !highBeam; syncButtons(); }
+  if (e.code === 'KeyN') { fullMoon = !fullMoon; syncButtons(); }
   if (e.code === 'KeyR') { rainOn = !rainOn; syncButtons(); }
   if (e.code === 'KeyX') { toggleDir(); }
-  if (e.code === 'KeyC' && driveMode === 'highway') { autoDrive = !autoDrive; syncButtons(); }
+  if (e.code === 'KeyT' && driveMode === 'highway') { autoDrive = !autoDrive; driving.setAuto(autoDrive); syncButtons(); }
   if (e.code === 'KeyE') takeExit();
 });
 addEventListener('keyup', (e) => keys.delete(e.code));
@@ -596,22 +646,22 @@ function updateCorridorAtmosphere(s: number): void {
     }
   }
   nightState.townGlow.value.set(g * TOWN_TINT.x, g * TOWN_TINT.y, g * TOWN_TINT.z);
-  // Smooth geology shift across Missouri: dolomite limestone -> red sandstone -> dark shale -> Springfield plateau.
+  // Smooth geology shift across Missouri: pale buff dolomite -> warm red-ochre sandstone -> dark cherty shale -> Springfield plateau.
   if (s < 115_000) {
     const t = Math.max(0, Math.min(1, (s - 85_000) / 30_000));
-    nightState.rockTint.value.set(0.165 + t * 0.032, 0.148 - t * 0.022, 0.122 - t * 0.030);
-    nightState.vergeTint.value.set(0.045 - t * 0.008, 0.058 - t * 0.012, 0.028 - t * 0.005);
-    nightState.wallTint.value.set(0.24, 0.23, 0.21);
+    nightState.rockTint.value.set(0.24 + t * 0.055, 0.215 - t * 0.070, 0.175 - t * 0.088);
+    nightState.vergeTint.value.set(0.068 - t * 0.008, 0.086 - t * 0.016, 0.042 - t * 0.008);
+    nightState.wallTint.value.set(0.28, 0.27, 0.25);
   } else if (s < 235_000) {
     const t = Math.max(0, Math.min(1, (s - 180_000) / 45_000));
-    nightState.rockTint.value.set(0.197 - t * 0.085, 0.126 - t * 0.024, 0.092 + t * 0.010);
-    nightState.vergeTint.value.set(0.037 - t * 0.006, 0.046 - t * 0.004, 0.023 + t * 0.002);
-    nightState.wallTint.value.set(0.22 - t * 0.03, 0.21 - t * 0.02, 0.20);
+    nightState.rockTint.value.set(0.295 - t * 0.155, 0.145 - t * 0.005, 0.087 + t * 0.073);
+    nightState.vergeTint.value.set(0.060 - t * 0.016, 0.070 - t * 0.006, 0.034 + t * 0.008);
+    nightState.wallTint.value.set(0.25 - t * 0.03, 0.24 - t * 0.02, 0.24);
   } else {
     const t = Math.max(0, Math.min(1, (s - 255_000) / 35_000));
-    nightState.rockTint.value.set(0.112 + t * 0.068, 0.102 + t * 0.064, 0.102 + t * 0.052);
-    nightState.vergeTint.value.set(0.031 + t * 0.024, 0.042 + t * 0.022, 0.025 + t * 0.008);
-    nightState.wallTint.value.set(0.19 + t * 0.06, 0.19 + t * 0.06, 0.20 + t * 0.05);
+    nightState.rockTint.value.set(0.140 + t * 0.105, 0.140 + t * 0.095, 0.160 + t * 0.055);
+    nightState.vergeTint.value.set(0.044 + t * 0.042, 0.064 + t * 0.034, 0.042 + t * 0.010);
+    nightState.wallTint.value.set(0.22 + t * 0.07, 0.22 + t * 0.07, 0.24 + t * 0.05);
   }
 }
 
@@ -641,33 +691,17 @@ function step(now: number): void {
 
   let braking = false;
   let origin: Vec3d;
-  let nearExit = service.exitsInRange(player.s - 1200, player.s + 2200).find((e) => !!e.number);
+  let nearExit = service.exitsInRange(player.s - 1200, player.s + 2200).find((e) => e.number != null && String(e.number) !== 'null' && String(e.number).length > 0);
   let fillingActive = false;
 
   if (driveMode === 'lot' && activeExitId) {
     const place = placeHost.getPlace(activeExitId);
-    if (keys.has('KeyW') || keys.has('ArrowUp')) speed = Math.min(18, speed + 7.0 * dt);
-    else if (keys.has('KeyS') || keys.has('ArrowDown')) { speed = Math.max(-6, speed - 10.0 * dt); braking = true; }
-    else speed *= Math.max(0, 1 - 1.8 * dt);
-    if (Math.abs(speed) < 0.08) speed = 0;
-
-    if (keys.has('KeyA') || keys.has('ArrowLeft')) steer = Math.max(-1, steer - 3.6 * dt);
-    else if (keys.has('KeyD') || keys.has('ArrowRight')) steer = Math.min(1, steer + 3.6 * dt);
-    else steer *= 0.85;
-
-    if (Math.abs(speed) > 0.05) {
-      lotYaw -= steer * (speed >= 0 ? 1 : -1) * Math.min(1, Math.abs(speed) * 0.25) * 1.45 * dt;
-    }
-    const cand: Vec3d = [
-      lotWorld[0] + Math.sin(lotYaw) * speed * dt,
-      place ? place.origin[1] : lotWorld[1],
-      lotWorld[2] + Math.cos(lotYaw) * speed * dt,
-    ];
-    if (!place || placeHost.canDriveLot(place, cand, lotYaw, vehicleHalfLen(currentVeh))) {
-      lotWorld = cand;
-    } else {
-      speed = 0;
-    }
+    driving.updateLot(dt, now, nightState.wetness.value, highBeam, place ? place.origin[1] : lotWorld[1],
+      (at, yaw) => !place || placeHost.canDriveLot(place, at, yaw, vehicleHalfLen(currentVeh)));
+    speed = driving.state.speed;
+    braking = driving.state.lights.brake;
+    lotWorld = driving.origin;
+    lotYaw = driving.driver.plane.heading;
 
     if (place) {
       const wantFill = keys.has('KeyF') || fillingHeld;
@@ -690,27 +724,24 @@ function step(now: number): void {
       }
     }
     origin = lotWorld;
-    vFwd.set(Math.sin(lotYaw), 0, Math.cos(lotYaw)).normalize();
-    vUp.set(0, 1, 0);
-    vRight.crossVectors(vFwd, vUp).normalize();
+    vFwd.copy(driving.forward);
+    vRight.copy(driving.right);
+    vUp.copy(driving.up);
     matCar.makeBasis(vRight.clone().negate(), vUp, vFwd);
   } else {
-    if (autoDrive) {
-      speed += (cruiseSpeed - speed) * Math.min(1, dt * 1.5);
-      steer *= 0.85;
-    } else {
-      if (keys.has('KeyW') || keys.has('ArrowUp')) speed = Math.min(48, speed + 8.5 * dt);
-      if (keys.has('KeyS') || keys.has('ArrowDown')) { speed = Math.max(0, speed - 14.0 * dt); braking = true; }
-      if (keys.has('KeyA') || keys.has('ArrowLeft')) steer = Math.max(-1, steer - 3.5 * dt);
-      else if (keys.has('KeyD') || keys.has('ArrowRight')) steer = Math.min(1, steer + 3.5 * dt);
-      else steer *= 0.88;
-      laneOffset = Math.max(-3.8, Math.min(5.2, laneOffset + steer * 3.2 * dt));
+    driving.update(dt, now, nightState.wetness.value, highBeam);
+    if (autoDrive !== driving.auto) { autoDrive = driving.auto; syncButtons(); }
+    speed = driving.state.speed;
+    braking = driving.state.lights.brake;
+    player = driving.state.place;
+    laneOffset = player.offset;
+    fuelLitres = Math.max(0, fuelLitres - (Math.abs(speed) * dt) / 14_500);
+    // The far end of the route joins its beginning.
+    const atEnd = travelWay === 'wb' ? player.s >= service.range[1] - 1 : player.s <= service.range[0] + 1;
+    if (atEnd) {
+      player = { ...player, s: travelWay === 'wb' ? service.range[0] + 2 : service.range[1] - 2 };
+      driving.put(player, speed);
     }
-    fuelLitres = Math.max(0, fuelLitres - (speed * dt) / 14_500);
-    let nextS = player.s + (travelWay === 'wb' ? 1 : -1) * speed * dt;
-    if (nextS > service.range[1]) nextS = service.range[0];
-    if (nextS < service.range[0]) nextS = service.range[1];
-    player = { way: travelWay, s: nextS, offset: laneOffset, lane: laneOffset < 0 ? 0 : 1 };
 
     const nearPlaceExit = placeHost.nearbyExit(player.s);
     if (nearPlaceExit) {
@@ -722,11 +753,10 @@ function step(now: number): void {
       promptEl.style.display = 'none';
     }
 
-    const f = service.sample(player);
-    origin = f.position;
-    vFwd.set(f.forward[0], f.forward[1], f.forward[2]).normalize();
-    vRight.set(f.right[0], f.right[1], f.right[2]).normalize();
-    vUp.crossVectors(vRight, vFwd).normalize();
+    origin = driving.origin;
+    vFwd.copy(driving.forward);
+    vRight.copy(driving.right);
+    vUp.copy(driving.up);
     matCar.makeBasis(vRight.clone().negate(), vUp, vFwd);
   }
 
@@ -737,19 +767,19 @@ function step(now: number): void {
   placeHost.update(player.s, origin);
 
   car.root.position.set(0, 0, 0);
-  car.root.quaternion.setFromRotationMatrix(matCar);
+  car.root.quaternion.setFromRotationMatrix(matCar).multiply(driving.body);
+  steer = driving.driver.car.steer * (currentVeh === 'motorcycle' ? 1.5 : 4);
+  const { left: blinkL, right: blinkR, hazard } = driving.state.lights;
   car.setTelemetry(
     Math.abs(speed) * 2.23694,
-    900 + Math.abs(speed) * 58,
+    driving.driver.car.rpm,
     steer,
     highBeam,
     braking,
     (292.0 - player.s / 1609.344).toFixed(1),
-    steer < -0.15,
-    steer > 0.15,
+    blinkL || hazard,
+    blinkR || hazard,
   );
-  const wr = wheelRadiusFor(currentVeh);
-  for (const w of car.wheels) w.rotation.x += (speed / wr) * dt;
 
   const mph = Math.abs(speed) * 2.23694;
   nightState.lampPos.value.copy(vFwd).multiplyScalar(currentVeh === 'semi' ? 3.5 : currentVeh === 'pickup' ? 2.7 : 2.15).addScaledVector(vUp, currentVeh === 'semi' ? 1.0 : currentVeh === 'pickup' ? 0.92 : 0.68);
@@ -764,16 +794,38 @@ function step(now: number): void {
     const back = currentVeh === 'semi' ? -20.5 : currentVeh === 'motorcycle' ? -5.0 : currentVeh === 'pickup' ? -9.2 : -7.8;
     const up = currentVeh === 'semi' ? 5.2 : currentVeh === 'motorcycle' ? 2.1 : currentVeh === 'pickup' ? 3.1 : 2.55;
     vEye.set(0, 0, 0).addScaledVector(vFwd, back).addScaledVector(vUp, up);
+    // Job 140: inside exit lots, keep outer chase camera from hiding behind pumps or pillars!
+    if (driveMode === 'lot' && activeExitId) {
+      const place = placeHost.getPlace(activeExitId);
+      if (place) {
+        const probePos: Vec3d = [lotWorld[0] + vEye.x, lotWorld[1], lotWorld[2] + vEye.z];
+        if (!placeHost.canDriveLot(place, probePos, lotYaw, 0.2, 0.65)) {
+          // Swing camera sideways/higher right over the clear lane beside the car.
+          vEye.set(0, 0, 0).addScaledVector(vFwd, back * 0.62).addScaledVector(vRight, 2.35).addScaledVector(vUp, up * 1.15);
+          const probe2: Vec3d = [lotWorld[0] + vEye.x, lotWorld[1], lotWorld[2] + vEye.z];
+          if (!placeHost.canDriveLot(place, probe2, lotYaw, 0.2, 0.5)) {
+            vEye.set(0, 0, 0).addScaledVector(vFwd, back * 0.58).addScaledVector(vRight, -2.35).addScaledVector(vUp, up * 1.15);
+          }
+        }
+      }
+    }
     vLook.set(0, 0, 0).addScaledVector(vFwd, 22).addScaledVector(vUp, currentVeh === 'semi' ? 1.8 : 0.9);
   }
   camera.position.copy(vEye);
   camera.lookAt(vLook);
   skyDome.position.copy(camera.position);
 
+  traffic.update(dt, driving.driver, nightState.wetness.value, driveMode === 'lot');
+  traffic.draw(origin, player.s, camera);
+  sound.update(dt, now, {
+    driver: driving.driver, state: driving.state, origin, forward: vFwd, right: vRight,
+    traffic: traffic.vehicles, count: traffic.count, behind: viewMode === 'eye' ? 0 : currentVeh === 'semi' ? 20.5 : 8,
+    wet: nightState.wetness.value, lot: driveMode === 'lot', lamp: (blinkL || blinkR || hazard) && now % 720 < 360,
+  });
   trafficLights.update(dt, service, origin, player.s, car.root.quaternion, car.root.position, camera.position);
   rearGlow.position.set(0, 0, 0).addScaledVector(vFwd, -3.1).addScaledVector(vUp, 0.95);
   frontBounce.position.set(0, 0, 0).addScaledVector(vFwd, 4.1).addScaledVector(vUp, 0.65);
-  const targetExp = exposureFor(adaptation(highBeam ? 0.9 : 0.45, nearExit ? 0.8 : 0.0, trafficLights.veil));
+  const targetExp = exposureFor(adaptation(highBeam ? 0.9 : 0.45, nearExit ? 0.8 : 0.0, trafficLights.veil)) * (fullMoon ? 1.48 : 1.0);
   uExposure.value += (targetExp - uExposure.value) * Math.min(1, dt * 2.4);
 
   if (viewMode === 'eye' && car.updateMirrors) {
@@ -782,6 +834,13 @@ function step(now: number): void {
 
   if (rainOn) {
     const tSec = now * 0.001;
+    // Sync wipers to `sound/cabin.ts` stroke cadence: 0.58 s up, 0.58 s down + rest scaled by wetness.
+    const wet = Math.max(0.2, nightState.wetness.value);
+    const period = 1.16 + 0.9 * (1 - wet);
+    const ph = tSec % period;
+    const sweep = ph < 0.58 ? ph / 0.58 : ph < 1.16 ? 1 - (ph - 0.58) / 0.58 : 0;
+    const eased = sweep * sweep * (3 - 2 * sweep);
+    car.setWiperAngle?.(-0.08 - eased * 1.18);
     for (let i = 0; i < rainCount; i++) {
       const rx = rainSeeds[i * 3];
       const ry = ((rainSeeds[i * 3 + 1] - tSec * 15) % 7.5 + 7.5) % 7.5;
@@ -793,6 +852,8 @@ function step(now: number): void {
       rainMesh.setMatrixAt(i, rainTmp.matrix);
     }
     rainMesh.instanceMatrix.needsUpdate = true;
+  } else {
+    car.setWiperAngle?.(-0.08);
   }
 
   renderer.info.reset();
@@ -827,7 +888,7 @@ function step(now: number): void {
     streamMainThreadMs: streamMs,
     streamResidentPieces: worldStream.stream.stats.resident,
     streamInFlight: worldStream.stream.stats.inFlight,
-    activeVehicles: 1 + trafficLights.vehicleCount,
+    activeVehicles: 1 + traffic.count,
     compiledPipelinesDelta: pipeHooks ? (pipeHooks.render + pipeHooks.compute) - basePipes : 0,
     draws: frameDraws,
     triangles: info.render.triangles,
@@ -857,7 +918,9 @@ function step(now: number): void {
   (window as unknown as { __nightDriveSetFill: (on: boolean) => void }).__nightDriveSetFill = (on: boolean) => { fillingHeld = on; };
   (window as unknown as { __nightDriveJump: (s: number, way?: 'wb' | 'eb') => void }).__nightDriveJump = (s: number, way: 'wb' | 'eb' = 'wb') => {
     driveMode = 'highway'; activeExitId = null; travelWay = way;
-    player = { way, s: Math.max(service.range[0], Math.min(service.range[1], s)), offset: laneOffset, lane: laneOffset < 0 ? 0 : 1 };
+    laneOffset = travelLane(way);
+    player = { way, s: Math.max(service.range[0], Math.min(service.range[1], s)), offset: laneOffset, lane: 1 };
+    driving.put(player, speed);
     worldStream.stream.reset();
     syncButtons();
   };

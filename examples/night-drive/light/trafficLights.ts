@@ -248,7 +248,9 @@ export class TrafficLights {
       const f = service.sample({ way: c.way, s: c.s, offset: c.offset });
       const rx = f.position[0] - ox, ry = f.position[1] - oy, rz = f.position[2] - oz;
       const dist = Math.hypot(rx, ry, rz);
-      if (dist > 2200 || dist < 5.5) continue;
+      if (dist > 2200 || dist < 6.0) continue;
+      // Never allow an overtaking box truck / semi / coach to clip directly through the chase camera!
+      if (Math.hypot(rx - camPos.x, ry + 1.5 - camPos.y, rz - camPos.z) < 9.5) continue;
 
       const fx = f.forward[0], fy = f.forward[1], fz = f.forward[2];
       const rvx = f.right[0], rvy = f.right[1], rvz = f.right[2];
@@ -353,6 +355,27 @@ export class TrafficLights {
         }
       }
       void rvy;
+    }
+
+    // Pour warm orange sodium light pools on the asphalt under town/metro highway poles (`64 m` spacing in St. Louis!).
+    const inTownLamp = (playerS < 28_000) || (playerS > 48_000 && playerS < 56_000) || (playerS > 70_000 && playerS < 75_000)
+      || (playerS > 81_000 && playerS < 86_000) || (playerS > 168_000 && playerS < 176_000)
+      || (playerS > 256_000 && playerS < 264_000) || (playerS > 322_000);
+    if (inTownLamp) {
+      const poleStep = playerS < 28_000 ? 64 : 80;
+      const baseS = Math.floor((playerS - 96) / poleStep) * poleStep;
+      for (let ps = baseS; ps <= playerS + 190; ps += poleStep) {
+        if (ps < sMin || ps > sMax) continue;
+        const fp = service.sample({ way: 'wb', s: ps, offset: 9.8 });
+        if (fp.bridge) continue;
+        const wx = fp.position[0] - ox, wy = fp.position[1] - oy + 10.6, wz = fp.position[2] - oz;
+        const d = Math.hypot(wx, wy, wz);
+        if (d < 165) {
+          nearLamps.push({ d, x: wx, y: wy, z: wz, cd: 6800, r: SODIUM_TINT.x, g: SODIUM_TINT.y, b: SODIUM_TINT.z });
+          this.vWorld.set(wx, wy, wz).sub(this.invCarPos).applyQuaternion(this.invCarQ);
+          cabinCands.push({ d, lx: this.vWorld.x, ly: this.vWorld.y, lz: this.vWorld.z, cd: 760, r: SODIUM_TINT.x, g: SODIUM_TINT.y, b: SODIUM_TINT.z });
+        }
+      }
     }
 
     for (const ex of service.exitsInRange(playerS - 180, playerS + 260)) {
