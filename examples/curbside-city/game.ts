@@ -612,7 +612,7 @@ export interface CurbsideSession {
    * Before anyone sees this place: time stands still, with the player where they will come in, at that hour and in
    * that weather (null: where and when they are). The returned function undoes it.
    */
-  standAt(arrival: Arrival | null): () => void;
+  standAt(arrival: Arrival | null): (keepEnvironment?: boolean) => void;
   /** Its sky's light is still being baked, a step each frame. */
   readonly settling: boolean;
   /**
@@ -10181,10 +10181,10 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       const isOverheadNow = settings.cameraStyle === 'overhead' && !firstPerson && !observeMode && !titleView;
       const fraction = pacing.update(
         pipeline.tier === 'phone' && !pipeline.governor.enabled,
-        paused || ended || pipeline.perf.lastPaused || document.hidden || frontDoor.inTitle,
+        paused || ended || pipeline.isWaiting || Boolean(host.road.building?.()) || pipeline.perf.lastPaused || document.hidden || frontDoor.inTitle,
         pipeline.perf.lastIntervalMs,
       );
-      pipeline.setPhoneResolution(fraction);
+      if (!pipeline.isWaiting) pipeline.setPhoneResolution(fraction);
       const { governor, settings: drawn } = pipeline;
       // (A place got ready behind the one being played steps too: those are no frames of play.)
       if (!pipeline.isWaiting) host.picture.frame(
@@ -11622,7 +11622,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     midnight.set(clock.hour);
     if (!stormMode) curbsideWeather.restore(weather);
   }
-  function standAt(arrival: Arrival | null): () => void {
+  function standAt(arrival: Arrival | null): (keepEnvironment?: boolean) => void {
     const scale = loop.timeScale;
     loop.timeScale = 0;
     const at = arrival && gateOf(crossing.roads, arrival.from as CurbsideMapId, COME_IN_AT);
@@ -11638,10 +11638,10 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       crossing.goOn(arrival!.from as CurbsideMapId);
       setHourAndWeather(arrival!.hour, arrival!.weather);
     }
-    return () => {
+    return (keepEnvironment = false) => {
       if (at) {
         stand(x, z, heading);
-        setHourAndWeather(was.hour, was.weather);
+        if (!keepEnvironment) setHourAndWeather(was.hour, was.weather);
       }
       loop.timeScale = scale;
     };
@@ -11681,6 +11681,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       settings: { ...settings },
       traffic: moved(cars, p.x, p.z, dx, dz, CARRIED_CARS),
       police: moved(policeForce.pursuing(), p.x, p.z, dx, dz),
+      pacing: pacing.carry(),
     };
   }
   function takeUpSave(carried?: CurbsideSettings): void {
@@ -11740,6 +11741,10 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     playerHealth.armour = h.armour;
     nitro.charge = h.nitro;
     setHourAndWeather(h.hour, c.weather);
+    if (c.pacing) {
+      pacing.carryOn(c.pacing);
+      pipeline.syncPhoneResolution(pacing.resolution);
+    }
     weapons.carryOn(c.arms);
     restorePlain(wantedDirector, c.wanted.numbers);
     wantedDirector.state = c.wanted.state as typeof wantedDirector.state;

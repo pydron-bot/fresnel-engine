@@ -111,6 +111,20 @@ export class MobileDetailBudget<T> {
     return this.index;
   }
 
+  /** Capture adaptation level and hysteresis state across an in-page world handover. */
+  snapshot(): { index: number; patience: number; restoredFor: number | null; cooldown: number } {
+    return { index: this.index, patience: this.patience, restoredFor: this.restoredFor, cooldown: this.cooldown };
+  }
+
+  /** Restore adaptation state captured by {@link snapshot}. Clamps level to this instance's profiles. */
+  restore(s: { index: number; patience: number; restoredFor: number | null; cooldown: number }): void {
+    this.index = Math.max(0, Math.min(this.profiles.length - 1, Math.round(s.index)));
+    this.patience = Math.max(1, Math.min(MOST_PATIENCE, s.patience));
+    this.restoredFor = s.restoredFor;
+    this.cooldown = Math.max(0, s.cooldown);
+    this.smoothed = this.pressure = this.recovery = 0;
+  }
+
   /** Interrupt a streak on a hidden tab, menu or paused frame. Keep cooldown, detail and history (with `relapseMs`, the wait too). */
   pause(): void {
     this.smoothed = this.pressure = 0;

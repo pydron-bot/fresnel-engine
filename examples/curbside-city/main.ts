@@ -108,6 +108,7 @@ const services: PageServices = {
   radio: scope.keep(new CurbsideAudioController()),
   road: {
     begun: () => ahead.place?.map ?? null,
+    building: () => !!ahead.place && ahead.place.state === 'preparing' && !ahead.place.pacer.holding,
     prepare: (to, need) => !switching && ahead.prepare(to, need),
     rest: () => !switching && ahead.rest(),
     forget: (far) => !switching && (far ? ahead.away() : ahead.letGo()),
@@ -173,11 +174,12 @@ function takeOver(place: NextPlace, how: 'crossing' | 'switch', move: { dx: numb
   const keep = passage.element ? [passage.element] : [];
   scope.goLive(canvas, keep, KEEP_ATTRS);
   setUrl(place.map);
+  old.pipeline.deactivate();
   place.pipeline!.activate();
   if (move) shiftSky3dOrigin(place.pipeline!.renderer, move.dx, move.dz);
   now = { map: place.map, session: place.session!, pipeline: place.pipeline! };
   ahead.taken();
-  place.standDown();
+  place.standDown(!!carry);
   now.session.takeUpSave(carry?.settings);
   if (carry) now.session.carryOn(carry);
   // By road the song goes on; put down somewhere else, a dial nobody has turned is on the local station.
