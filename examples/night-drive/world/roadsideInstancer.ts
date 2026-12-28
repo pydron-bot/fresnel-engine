@@ -147,6 +147,32 @@ export class RoadsideInstancer {
     const grassClumps: PropRecord[] = [];
     const forestWalls: PropRecord[] = [];
     const exitLamps: PropRecord[] = [];
+    const soundWalls: PropRecord[] = [];
+    const lampPoles: PropRecord[] = [];
+    const townBodies: PropRecord[] = [];
+    const townWins: PropRecord[] = [];
+
+    // Real Missouri town corridors along I-44 `[sStart, sEnd, isMetro]`:
+    //   St. Louis metro gets sound walls + tall sodium poles every 60 m + skyline blocks;
+    //   Rolla, Waynesville, Lebanon, Springfield & highway towns get street lamps + lit buildings on both sides!
+    const TOWN_ZONES: [number, number, boolean][] = [
+      [0, 28_000, true],       // St. Louis -> Kirkwood / I-270
+      [48_000, 56_000, false], // Eureka / Pacific
+      [71_000, 74_500, false], // Union
+      [81_000, 86_000, false], // St. Clair
+      [105_500, 109_500, false], // Sullivan
+      [133_500, 137_500, false], // Cuba
+      [154_500, 158_000, false], // St. James
+      [169_500, 176_000, false], // Rolla
+      [212_000, 217_500, false], // Waynesville / Ft. Leonard Wood
+      [258_500, 265_000, false], // Lebanon
+      [306_500, 310_500, false], // Marshfield
+      [330_500, 342_500, true],  // Strafford / Springfield / Exit 84
+    ];
+    const inTownZone = (s: number): [boolean, boolean] => {
+      for (const [a, b, metro] of TOWN_ZONES) if (s >= a && s <= b) return [true, metro];
+      return [false, false];
+    };
 
     const isInPad = (s: number, wx: number, wz: number): boolean => {
       for (let pi = 0; pi < clearPads.length; pi++) {
@@ -340,6 +366,61 @@ export class RoadsideInstancer {
         }
       }
 
+      // Town architecture (St. Louis sound walls + cobrahead lamps every 60 m + lit commercial/office buildings!).
+      const [inTown, isMetro] = inTownZone(s);
+      if (inTown && !f.bridge) {
+        if (isMetro && s % 16 === 0) {
+          for (const side of [1, -1]) {
+            const wLat = side * (rightEdge + 5.8);
+            const wxW = f.position[0] + f.right[0] * wLat;
+            const wzW = f.position[2] + f.right[2] * wLat;
+            if (!isBlocked(s, wLat, wxW, wzW)) {
+              soundWalls.push({
+                wx: wxW, wy: f.position[1] + 2.4, wz: wzW,
+                yaw, sx: 0.35, sy: 4.8, sz: 16.2, s,
+              });
+            }
+          }
+        }
+        if (s % (isMetro ? 64 : 80) === 0) {
+          const lLat = rightEdge + 1.8;
+          const lwx = f.position[0] + f.right[0] * lLat;
+          const lwz = f.position[2] + f.right[2] * lLat;
+          if (!isBlocked(s, lLat, lwx, lwz)) {
+            lampPoles.push({ wx: lwx, wy: f.position[1] + 5.5, wz: lwz, yaw, sx: 0.22, sy: 11.0, sz: 0.22, s });
+            exitLamps.push({ wx: lwx - f.right[0] * 1.4, wy: f.position[1] + 10.9, wz: lwz - f.right[2] * 1.4, yaw: 0, sx: 0.9, sy: 0.32, sz: 0.9, s });
+          }
+        }
+        if (s % (isMetro ? 48 : 64) === 0 && (!phone || s % 96 === 0)) {
+          for (const side of [1, -1]) {
+            const bDist = (isMetro ? 24 : 26) + hash(s, side + 81) * 18;
+            const bLat = side * bDist;
+            const bwx = f.position[0] + f.right[0] * bLat;
+            const bwz = f.position[2] + f.right[2] * bLat;
+            if (isBlocked(s, bLat, bwx, bwz)) continue;
+            const gy = service.groundOffsetY('wb', s, bLat);
+            if (Math.abs(gy) > 20) continue;
+            const bW = 14 + hash(s + 5, side) * 14;
+            const bD = 12 + hash(s + 9, side) * 12;
+            const bH = isMetro ? (14 + hash(s + 13, side) * 28) : (6 + hash(s + 13, side) * 8);
+            const by = f.position[1] + gy;
+            townBodies.push({ wx: bwx, wy: by + bH * 0.5, wz: bwz, yaw, sx: bW, sy: bH, sz: bD, s });
+            // Warm glowing window band strips facing the highway.
+            const rows = isMetro ? 3 : 1;
+            for (let r = 0; r < rows; r++) {
+              const wyWin = by + (isMetro ? (4 + r * (bH - 6) / 3) : bH * 0.56);
+              const faceOff = -side * (bW * 0.5 + 0.08);
+              townWins.push({
+                wx: bwx + f.right[0] * faceOff,
+                wy: wyWin,
+                wz: bwz + f.right[2] * faceOff,
+                yaw, sx: 0.12, sy: isMetro ? 1.15 : 0.90, sz: bD * 0.56, s,
+              });
+            }
+          }
+        }
+      }
+
       // Layered Ozark forest-wall silhouette cards behind the 3D trees (zero lonely trees in void!).
       if (s % 40 === 0) {
         for (const side of [1, -1]) {
@@ -409,7 +490,7 @@ export class RoadsideInstancer {
     // One shared night botanical shader material across all 4 species (1 pipeline compile!).
     const treeMat = makeNightForestMaterial(
       'nd-ozark-tree', 'tree', this.texLib.foliageAtlas.albedo, this.texLib.bark.oak.albedo,
-      { tint: [0.46, 0.56, 0.34], alphaCut: 0.32, backScale: 0.024 },
+      { tint: [0.58, 0.70, 0.44], alphaCut: 0.32, backScale: 0.048 },
     );
     const oakSpec = buildHyperSpeciesGeometry('oak', 0);
     const hickSpec = buildHyperSpeciesGeometry('maple', 1);
@@ -435,28 +516,37 @@ export class RoadsideInstancer {
 
     const shrubMat = makeNightForestMaterial(
       'nd-ozark-shrub', 'undergrowth', this.texLib.undergrowthAtlas.albedo, null,
-      { tint: [0.36, 0.44, 0.25], alphaCut: 0.34, backScale: 0.020 },
+      { tint: [0.46, 0.56, 0.34], alphaCut: 0.34, backScale: 0.044 },
     );
     addPool('ozark-shrubs', buildShrubGeometry(), shrubMat, shrubs, phone ? 24 : 68, phone ? 150 : 220);
 
     if (!phone) {
       const grassMat = makeNightForestMaterial(
         'nd-verge-grass', 'grass', null, null,
-        { tint: [0.22, 0.25, 0.12], backScale: 0.020 },
+        { tint: [0.30, 0.36, 0.18], backScale: 0.036 },
       );
       addPool('verge-grass', buildTallGrassGeometry(), grassMat, grassClumps, 90, 180);
     }
 
     const wallMat = makeNightForestMaterial(
       'nd-forest-wall', 'card', this.wallTex, null,
-      { tint: [0.68, 0.72, 0.56], alphaCut: 0.42, backScale: 0.010 },
+      { tint: [0.78, 0.84, 0.66], alphaCut: 0.42, backScale: 0.026 },
     );
     addPool('ozark-forest-wall', new THREE.PlaneGeometry(1, 1), wallMat, forestWalls, phone ? 22 : 48, phone ? 360 : 620);
 
+    // Town sound walls, cobrahead lamp poles, building shells & warm glowing window bands (`0` extra pipelines!).
+    addPool('stl-sound-walls', new THREE.BoxGeometry(1, 1, 1), makeNightLitMaterial('nd-soundwall', [0.28, 0.27, 0.25], 0.038), soundWalls, phone ? 28 : 56, phone ? 420 : 820);
+    addPool('town-lamp-poles', new THREE.BoxGeometry(1, 1, 1), makeNightLitMaterial('nd-lamp-pole', [0.40, 0.42, 0.45], 0.03), lampPoles, phone ? 16 : 36, phone ? 520 : 1200);
+    addPool('town-buildings', new THREE.BoxGeometry(1, 1, 1), makeNightLitMaterial('nd-town-bldg', [0.14, 0.14, 0.16], 0.024), townBodies, phone ? 20 : 64, phone ? 650 : 1400);
+    const winMat = new THREE.MeshBasicNodeMaterial();
+    winMat.name = 'nd-town-windows';
+    winMat.colorNode = uniform(new THREE.Color(SODIUM_TINT.x * 11, SODIUM_TINT.y * 8.5, SODIUM_TINT.z * 4.8)).mul(uExposure) as never;
+    addPool('town-windows', new THREE.BoxGeometry(1, 1, 1), winMat, townWins, phone ? 32 : 120, phone ? 650 : 1400);
+
     const lampMat = new THREE.MeshBasicNodeMaterial();
     lampMat.name = 'nd-exit-lamp-glow';
-    lampMat.colorNode = uniform(new THREE.Color(SODIUM_TINT.x * 160, SODIUM_TINT.y * 160, SODIUM_TINT.z * 160)).mul(uExposure) as never;
-    addPool('exit-lamps', new THREE.SphereGeometry(0.85, 8, 6), lampMat, exitLamps, 40, 2600);
+    lampMat.colorNode = uniform(new THREE.Color(SODIUM_TINT.x * 190, SODIUM_TINT.y * 185, SODIUM_TINT.z * 170)).mul(uExposure) as never;
+    addPool('exit-lamps', new THREE.SphereGeometry(0.85, 8, 6), lampMat, exitLamps, phone ? 24 : 56, 2600);
   }
 
   update(origin: Vec3d, playerS: number): void {
