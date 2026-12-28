@@ -2,9 +2,21 @@
 
 Newest first. For the lead; not part of the documentation. Jobs 1 and 2 are reported in this file on `feat/physics-world`.
 
-## Where I am (2026-12-28, 01:40)
+## Where I am (2026-12-28, 03:00)
 
-Job 28 is done as far as you asked, on `feat/dms-body`: my advice is below, the decision is yours and Derek's. Next the small cloth job, on a new branch **`feat/cloth-far`** from `feat/cloth`, because you want that one left as it is. Then Job 29 on `feat/world-roads`.
+**On Job 36 now, on `feat/road-shaders`**, as you put it first. Early numbers, the report follows with the final ones: what is compiled is now kept (Port Sterling back to the City compiled 44 shaders, now 2), the six towns need 245 shaders between them instead of 479, and those of the towns next door can be compiled before anybody drives there. Not finished.
+
+The cloth job is done, below. **Job 29 is parked** on `feat/world-roads` (f944a126): a road of 5.4 km from Port Sterling to Test Lake that one drives in the browser, with traffic. The study isn't written and nothing but its own tests has been run; I go on with it when its turn comes. Then 34, 35, 30, 32, 33, 29, 31.
+
+## The cloth remedy: coarser far off, and a cap (2026-12-28, 02:00)
+
+**`feat/cloth-far` at df5e0c00**, from `feat/cloth`, which is as it was.
+
+- Only the three cloths nearest to the camera keep all their points (`full`). The others move every second row and column, 13 x 9 instead of 24 x 16, and the points between are laid in smoothly. At most 24 move at once (`most`).
+- High, the page with 20 cloths, 19 of them awake: the simulation takes **1.34 to 1.46 ms instead of 3.0**. Handing the points to the graphics card went from 0.15 to 0.27 ms, so **the two together are about 1.7 ms: the simulation is under your 1.5, the sum isn't quite.** With `full: 1` it would be; I left 3 for the looks. The 95th percentile is 1.5 to 2.5 ms, on a machine that others were using too.
+- The phone tier stays at 0.28 to 0.35 ms.
+- In pictures of the quay I can't tell it from all points. Close up a cloth beyond the third moves a little differently.
+- **Checked:** the whole suite, 6,320 passed, 1 skipped, none failed, five new tests; types, build, package test. **Not run again:** the page's smoke test. **Not tried:** a real phone. Neither TETHER nor Storm Rescue uses cloth; I haven't run them.
 
 ## Job 28: Meta's body for DMS, the trial, for you to decide (2026-12-28, 01:40)
 
