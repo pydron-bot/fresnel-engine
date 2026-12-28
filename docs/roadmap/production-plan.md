@@ -438,6 +438,19 @@ Chosen by the owner on December 28, 2026. Townsfolk who answer with a language m
 
 **Order:** 1; then 2 and 3 together, after the trial with a measured body, because they need its shoulders and arms; then 4, 5 and 6. Number 6 needs nothing of the others and can fill a gap. Light, storm and hair need a real graphics card; collapse and time do not.
 
+### Six more for the eye
+
+Queued on December 28, 2026, at the owner's wish, so that there is always graphics work ready. A page each, the phone's smaller form, before and after, `fresnel-engine/experimental` until reviewed.
+
+1. **Time leaves marks.** Any object, building or vehicle grows old by rule: rain streaks under the sills, moss where it stays damp and shady, rust from bolts and scratches, faded paint on the sunny side, soot over a fire, dust that the rain washes off. It asks the shape and the weather, not a painted picture, and lies as layers on the shelf of materials. *First step:* a house, a car and a bridge with a slider from new to eighty years. This is what takes the plastic look from everything made by rules.
+2. **Surfaces with real depth.** Brick, cobbles, bark, roof tiles, gravel and carved stone that stand out, shade themselves and break the outline at the edge, at no more triangles. *First step:* a wall, a street and a tree in low sun; under 1 ms on High with a third of the picture covered; the phone gets the shade of it without the depth.
+3. **Glass, ice and crystal.** Light bends through it and splits, thick glass turns green, frosted glass blurs with distance, two panes behind each other both count, and what falls through it colors the floor. *First step:* a bar shelf, a stained-glass window with the sun moving behind it, and a frozen lake. Built on `opticalEffects.ts` and the liquids.
+4. **A shadow for every light.** Fifty lamps and headlights with soft shadows of their own, only redrawn where something moved, sharp at the foot and soft farther off. `clusteredLights.ts` and `virtualShadowMaps.ts` are there; this joins them. *First step:* the night drive's oncoming traffic and a street of lamps, at most 2 ms on High more than without; on the phone the four that matter most.
+5. **Windows to elsewhere.** Mirrors that show what is really there, screens and security cameras with a live picture, and doors one looks and walks through into another world without a cut. Budgeted: each is drawn as large as it is seen, in turn if there are many. *First step:* a car's three mirrors, a wall of screens, and one door between a snowy pass and a beach.
+6. **A camera with a hand behind it.** Eyes that get used to the dark, a lens with its breath and its blur, film stocks, focus that finds what matters, a crane, a drone and a shoulder, and cuts chosen for the moment (`director.ts`). *First step:* the same car chase three ways, at the press of a button: plain, as a film, as the news from the air. The lens parts of `cameraOptics.ts` are used, not made again.
+
+**Order:** 4, 1, 2, 5, 3, 6. The night drive gains first from 4 and 5, all that is made by rules from 1 and 2.
+
 ### Four for the ear
 
 Chosen on December 28, 2026: the owner wants more care for sound. All four stand on `SoundSpace`, `WideSound` and the mixer, make their sounds in code instead of loading them, and keep to one budget: at most 1 ms of processor time a frame together on a phone. No voices: the owner did not like the ones in Storm Rescue. Every page has a switch for before and after, and one for headphones or speaker.
