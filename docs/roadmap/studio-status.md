@@ -1,5 +1,11 @@
 # Studio work log
 
+## Job 55 · refreshed comparison on e6f853b9 · still paused at the visual checkpoint
+
+[Updated front, side and rear](sedan-comparison-spline.jpg) alongside [the first run](sedan-comparison.jpg). Same camera, phone showroom model, lighting and software WebGPU. The new sedan uses 4,475 triangles at realistic near, down from 6,893. The continuous panels close the large gaps at the doors. The lit strips still stand proud of the corners, the wheel openings are angular, the cabin rises steeply with a short roof and there are no mirrors. The wheels lose spoke contrast in the light. Good progress on traffic. I would still hold the designer until the close view meets the Night Drive reference as the plan asks. No graphics branch edits.
+
+Job 57 now includes sound-studio through 30008197, the public export list and a Vite input for the sound demo. At dd09d989 the desk restores omitted controls on open so partial echo settings cannot spoil export duration. 37 focused checks passed and the four desk tests passed again with this case. Rechecking the full build and package.
+
 ## Job 57 · feat/studio-desk through 013e5f30 · feature pushed, broader checks pending
 
 **Changelog** — Project files → Sound desk. Drop in recordings, mix Music editor songs, drag EQ points over the live spectrum, arrange processors, audition Before and After, undo, save the mix and download stereo WAVs of the mix or the selected channel.
