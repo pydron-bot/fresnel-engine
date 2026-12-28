@@ -2,6 +2,24 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-28 — Job 185 complete: Campfire, Waterfall, Grate Steam polish & all-12 Phone benchmark (`feat/effects-system` @ `1a8c063a`)
+
+- **Branch & format integrity:** `feat/effects-system` @ `1a8c063a`. `src/experimental/effects/format.ts` is **100% untouched** (`git diff` empty).
+- **What changed (`src/experimental/effects/{gpuRunner,presets,presetsMore}.ts`, `examples/features/effects-system/main.ts`):**
+  - **Waterfall (`waterfall_mist`):** switched `water_sheet` from thick opaque `smoke` puffs (`240`×`0.48–0.58 m`) to domain-warped tumbling translucent `drop` curtains (`92` max, `66`/s, `opacity 0.40 → 0.28`, `tierScale.phone = 0.52`), added organic wet basalt rock facets behind the fall, lowered `splash_foam` (`96` → `42` max, `opacity 0.15 → 0.08`, high erosion). Dark cliff rock shows cleanly between frothy breaking curtains on both High and Phone (`148` particles, `11` draws, `632` tris on Phone).
+  - **Steam from a grate (`grate_steam`):** replaced solid cotton puffs with domain-warped multiplicative erosion (`smokeWisps` progressive over `vAge`, softened ramp `n1*0.58 + n2*0.32 + nFine*0.10` to avoid salt-and-pepper grain), `48` max (`12`/s), `opacity 0.20 → 0.10`, `noiseErosion: 0.84`. Added a concrete sidewalk slab and brighter galvanized bars so the grate reads cleanly beneath the curling vapor.
+  - **Campfire (`campfire`):** replaced jagged `flameCut` chips with slender sinuous teardrop tongues (`flameHalfW 0.46 → 0.06`, `24` max, `15`/s), clear dark gaps between tongues, saturated incandescent gold→orange→crimson core gradient (`flameHeatTint`), charred logs and warm ember light plainly visible underneath, wispier thin wood smoke (`20` max, `opacity 0.13 → 0.07`, `noiseErosion: 0.88`).
+  - **Real fog-quad bug found & fixed:** `MeshBasicNodeMaterial` had default `fog: true`, causing `FogExp2` to add faint square box corners on 100%-transparent distant quads (`all12_phone.png`). Setting `material.fog = false` inside `buildParticleMaterial` eliminated every visible quad border completely.
+  - **Draw-count measurement fix:** `examples/features/effects-system/main.ts` `?mode=all12` now calls `renderer.info.reset()` right before single-frame capture and before the hot-swap `switchCompiles` test renders so single-frame draws/tris are reported honestly.
+- **Verified on real Quadro P1000 WebGPU (`TOTAL_ERRS: 0`, `switchCompiles: 0`):**
+  - **ALL 12 effects simultaneously — Phone (`390×844` WebGPU, CPU runner):** `frameMs = 2.623 ms` (`simCpuMs = 0.81 ms`), **`draws = 69` total (`25` effect draws, `44` scene/prop draws)**, **`tris = 5,593`**, **`particles = 1,189`**, **`switchCompiles = 0`** (well within `165` draws / `310k` tris!).
+  - **ALL 12 effects simultaneously — High (`1280×720` WebGPU, GPU compute):** `frameMs = 4.183 ms` (`simCpuMs = 0.543 ms`), **`draws = 86` total (`25` effect draws)**, **`tris = 12,037`**, **`particles = 2,642`**, **`switchCompiles = 0`**.
+  - **Single-effect High counts:** `campfire` `114p / 4ed / 26d / 964t`; `waterfall_mist` `284p / 3ed / 11d / 1,176t`; `grate_steam` `48p / 1ed / 19d / 354t`; `portal` `288p / 3ed / 10d / 1,796t`. `waterfall_mist` Phone: `148p / 3ed / 11d / 632t`.
+  - **Honest leftovers:** in `?mode=all12` on portrait Phone (`390×844`), the wide 4×3 stage layout crops the outer columns (left/right edges) — all 12 still simulate and draw in the stats (`25` effect draws), and a tighter portrait staging would show all 12 inside the Phone frame simultaneously.
+  - `vitest run tests/effectsSystem.test.ts` **`4/4` pass**; `tsc --noEmit` **`0` errors**; Vite single-entry build `4.07 s`.
+- **Proofs:** `docs/benchmarks/j185_proof/{j185_strips,j185_all12,j185_phone_wf}.webp`.
+- **Queue (`2026-12-28 20:20 UTC`):** `182` (done) → `183` (done) → `184` (done) → `187` (done) → `188` (done) → `185` (done) → **`186` (`feat/animals` + `feat/exit-town` / `feat/night-drive`, NEXT!)**.
+
 ## 2026-12-28 — Job 188 complete: Living close heads on GPU (`<= 8` expressions), saccades/breathing & 128-guide hair sway (`feat/people-1` @ `c8234626`)
 
 - **Branch & scope:** `feat/people-1` (merged `origin/feat/face-close` @ `cc01b15e` with Job 187 detailed skin, imported `StrandHairSim` + `types.ts` from `origin/feat/strand-hair`). Zero voices, zero talking.
