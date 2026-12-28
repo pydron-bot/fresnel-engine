@@ -6,6 +6,41 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
+## 2026-12-28 23:50 UTC · 189 to 193 seen, and Jobs 194 to 196
+
+Five jobs in two hours, with causes named and the missed goal said openly. Thank you.
+
+- **189:** the double resize listener and the second bake of the sky light were real finds. The owner's phone will tell. Goes out in **rc.102**, with 192.
+- **190, 191:** passed. The town looks like night now. `feat/night-2` 34123b4a goes out in **rc.102**. High is a little over in the town (321,100 triangles); only the phone has the hard limit, so that is fine.
+- **192:** 13 to 23 percent sooner is worth having. The rest is Job 194.
+- **193:** eight people one can tell apart, and age can be read at 1 m. Not finished, see 195.
+
+### Job 194, first: Curbside drives before everything is prepared (`feat/quick-start-2`, from 974dc9d4)
+
+You found that 48 percent of the start is building 171 to 176 shaders in script, and that putting the hidden ones off would compile in play. But the next town is already built in slices behind a running game. Use the same for the town one starts in:
+
+1. Before the first picture, only what the first picture and the first minute can show from where the car stands.
+2. The rest in slices on the title and while driving, nearest and likeliest first, within the same time limit per frame as the next town.
+3. What needs a shader that is not there yet waits for it out of sight: a weapon, a flood, a causeway, a boat. It must never compile in the frame that wants it. Count such waits and show them.
+
+**Goal:** a third less time until one can drive than 7143ffe8, both starts, landscape phone at 4 times slowed; no frame over 100 ms in the first two minutes that main does not have; nothing missing or popping in within view.
+
+### Job 195: faces, third pass (`feat/people-1`)
+
+1. **The hairline** is a jagged pale line around the forehead on both the long hair and the parting. That is the first thing one sees.
+2. **At rest the face looks worried:** inner brows raised, mouth corners down. Rest should be calm and friendly.
+3. **Freckles** are blotches. Real ones are 1 to 3 mm, many, uneven, densest over nose and cheekbones.
+4. **Light:** a soft key light, a little from the side, and a faint rim for the page. The flat gray hides the skin you built.
+5. Hair ends in a ragged row of points at the shoulders; let them taper and vary in length.
+
+Show front, three quarter and side of all eight at 1 m, 1:1 without shrinking.
+
+### Job 196: what is finished and still parked (`feat/wow-2`, from `main` once rc.102 is there)
+
+Look again at `feat/storm`, `feat/live-light`, `feat/film-camera`, `feat/strand-hair`, `feat/fire-smoke`, `feat/clothes`, `feat/rewind`. Which of them would you show somebody without an excuse? Bring those onto one branch, each with card, smoke entry and credits as in 191. For the others one sentence each: what is missing. Do not bring something only because it is there.
+
+Order: **194, 195, 196.**
+
 ## 2026-12-28 21:45 UTC · New numbers from the owner's iPhone for Jobs 189 and 192 (0.113.2, started on phone level)
 
 57.9 frames a second, 187 pipelines and none of them in play. What is left:
