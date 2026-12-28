@@ -2,12 +2,12 @@ import * as T from 'three/webgpu';
 import { createEffectRuntime } from '../../../src/experimental/effects/gpuRunner';
 import type { CollisionWorld } from '../../../src/physics/collision';
 import { Trigger, fitEffects, readRule } from './rules';
-import { estimateEffectCost, type EffectFile } from '../../../src/experimental/effects/format';
+import { estimateEffectCost, type EffectFile, type EffectTier } from '../../../src/experimental/effects/format';
 import type { Item } from '../shell/document';
 import { SeededRandom } from '../../../src/core/random';
 import { readFire, template } from './model';
 
-const tier = () => (matchMedia('(pointer:coarse)').matches ? 'phone' : 'high');
+const tier = (): EffectTier => (matchMedia('(pointer:coarse)').matches ? 'phone' : 'high');
 /** Use the same CPU simulation in the designer and Play. It reads the live curves
  * every step. Rendering uses the shared instanced particle material on either backend. */
 function fire(scene: T.Scene, file: EffectFile, quality = tier()) {
