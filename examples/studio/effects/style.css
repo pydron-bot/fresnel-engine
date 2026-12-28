@@ -54,11 +54,11 @@ dialog.fireDesigner {
   padding: 10px 16px;
   background: #182b37;
 }
-.fireDesigner strong {
+.fireDesigner .fxHead select {
   font-size: 18px;
   letter-spacing: -0.02em;
 }
-.fireDesigner strong,
+.fireDesigner .fxHead select,
 .fireDesigner .fxFoot span {
   margin-right: auto;
   overflow: hidden;
@@ -70,6 +70,26 @@ dialog.fireDesigner {
   background: #ffae68;
   font-weight: 700;
   white-space: nowrap;
+}
+.fireDesigner .fxHead button {
+  flex: none;
+}
+.fireDesigner .fxWeather {
+  display: flex;
+  position: absolute;
+  top: 8px;
+  right: 10px;
+  border-radius: 12px;
+  background: #0d161fd9;
+}
+.fireDesigner .fxWeather button {
+  background: none;
+  border-color: transparent;
+}
+.fireDesigner .fxWeather [aria-pressed='true'] {
+  background: #24504e;
+  color: #c7fbec;
+  border-color: #579f96;
 }
 .fireDesigner .fxStage {
   min-height: 0;
@@ -225,8 +245,9 @@ dialog.fireDesigner {
   .fireDesigner .fxPlot {
     height: 85px;
   }
-  .fireDesigner strong {
-    font-size: 16px;
+  .fireDesigner .fxHead select {
+    font-size: 14px;
+    padding: 0 3px;
   }
 }
 @media (max-width: 820px) and (orientation: landscape) {

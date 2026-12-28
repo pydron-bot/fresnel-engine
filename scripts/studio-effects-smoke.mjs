@@ -116,6 +116,31 @@ async function visit(phone) {
     };
     await open();
     await shot('campfire');
+    const starter = field('Starting effect');
+    const ids = await starter.locator('option').evaluateAll((options) => options.map((o) => o.value));
+    assert.equal(new Set(ids).size, 12);
+    for (const [i, id] of ids.entries()) {
+      const sky = ['night', 'day', 'rain'][i % 3];
+      await starter.selectOption(id);
+      await action(sky[0].toUpperCase() + sky.slice(1));
+      await modal.locator('canvas[data-preset="' + id + '"][data-sky="' + sky + '"]').waitFor();
+      await page.waitForTimeout(230);
+      if (i) await shot(id);
+      for (const emitter of await field('Emitter')
+        .locator('option')
+        .evaluateAll((options) => options.map((o) => o.value))) {
+        await field('Emitter').selectOption(emitter);
+        const value = await modal.locator('[data-size]').innerText();
+        await action('Roll dice');
+        await action('Undo');
+        assert.equal(await modal.locator('[data-size]').innerText(), value);
+      }
+    }
+    await action('Undo');
+    assert.equal(await starter.inputValue(), ids.at(-2));
+    await starter.selectOption('campfire');
+    await action('Night');
+    await modal.locator('canvas[data-preset=campfire][data-sky=night]').waitFor();
     const size = modal.locator('[data-size]'),
       time = modal.locator('[data-time]');
     const before = await size.innerText();

@@ -2,7 +2,8 @@ import * as T from 'three/webgpu';
 import { createEffectRuntime } from '../../../src/experimental/effects/gpuRunner';
 import { EFFECT_TIER_BUDGETS, type EffectFile } from '../../../src/experimental/effects/format';
 import type { Item } from '../shell/document';
-import { readFire } from './model';
+import { SeededRandom } from '../../../src/core/random';
+import { readFire, template } from './model';
 
 const tier = () => (matchMedia('(pointer:coarse)').matches ? 'phone' : 'high');
 /** Use the same CPU simulation in the designer and Play. It reads the live curves
@@ -113,7 +114,7 @@ export async function preview(canvas: HTMLCanvasElement, file: EffectFile) {
   scene.background = new T.Color(0x0c141e);
   scene.fog = new T.FogExp2(0x0c141e, 0.16);
   const base = new T.Vector3(0, 0.08, 0);
-  const fx = fire(scene, file);
+  let fx = fire(scene, file);
   const pit = new T.Group();
   const rock = new T.DodecahedronGeometry(0.148),
     stone = new T.MeshStandardMaterial({ color: 0x6f797c });
@@ -136,10 +137,51 @@ export async function preview(canvas: HTMLCanvasElement, file: EffectFile) {
   }
   const ground = new T.Mesh(new T.PlaneGeometry(30, 30), new T.MeshStandardMaterial({ color: 0x293a46 }));
   ground.rotation.x = -Math.PI / 2;
-  pit.add(ground);
+  scene.add(ground);
   const moon = new T.DirectionalLight(0x9cbdf6, 1.75);
   moon.position.set(-3, 6, -2);
-  scene.add(pit, new T.HemisphereLight(0xbad1ff, 0x455060, 0.83), moon);
+  const sky = new T.HemisphereLight(0xbad1ff, 0x455060, 0.83);
+  const rng = new SeededRandom(871);
+  const drops: number[] = [];
+  for (let i = 0; i < 560; i++) {
+    const x = rng.range(-6, 6),
+      y = rng.range(0, 10),
+      z = rng.range(-6, 4);
+    drops.push(x, y, z, x - 0.035, y + 0.19, z);
+  }
+  const lines = new T.BufferGeometry();
+  lines.setAttribute('position', new T.Float32BufferAttribute(drops, 3));
+  const rain = new T.LineSegments(
+    lines,
+    new T.LineBasicMaterial({ color: 0xbce3ff, transparent: true, opacity: 0.43, depthWrite: false }),
+  );
+  const ledge = new T.Mesh(new T.BoxGeometry(2.45, 2.72, 1), stone);
+  ledge.position.set(0, 1.36, -0.94);
+  scene.add(pit, ledge, sky, moon, rain);
+  let condition = 'night';
+  function conditions(next: 'day' | 'night' | 'rain') {
+    condition = next;
+    const day = next === 'day',
+      wet = next === 'rain';
+    rain.visible = wet;
+    const haze = day ? 0xadd8ed : wet ? 0x516e80 : 0x0c141e;
+    scene.background = new T.Color(haze);
+    scene.fog = new T.FogExp2(haze, wet ? 0.128 : 0.075);
+    ground.material.roughness = wet ? 0.23 : 0.92;
+    ground.material.color.set(day ? 0x758574 : wet ? 0x324754 : 0x293a46);
+    sky.intensity = day ? 2.45 : wet ? 1.6 : 0.83;
+    moon.color.set(day ? 0xffe4b5 : 0x9cbdf6);
+    moon.intensity = day ? 3 : wet ? 0.62 : 1.75;
+    moon.position.set(-3, 6, day ? 3 : -2);
+  }
+  conditions('night');
+  function start() {
+    pit.visible = file.id === 'campfire';
+    ledge.visible = file.id === 'waterfall_mist';
+    const warm = file.emitters[0].bursts ? 6 : file.id === 'falling_leaves' ? 34 : 18;
+    for (let i = 0; i < warm; i++) fx.step(renderer, 0.05, base);
+  }
+  start();
   let frame = 0,
     last = performance.now(),
     width = 0,
@@ -154,25 +196,54 @@ export async function preview(canvas: HTMLCanvasElement, file: EffectFile) {
         renderer.setSize(w, h, false);
         camera.aspect = w / h;
         camera.updateProjectionMatrix();
-        camera.position.set(0.3, 1.29, Math.max(2.6, 2.35 / camera.aspect));
-        camera.lookAt(0, 0.82, 0);
+        const wide = file.id === 'drone_word' || file.id === 'fireworks';
+        const center = pit.visible ? 0.82 : wide ? 2.25 : 1.48;
+        const distance = pit.visible ? 2.9 : wide ? 7.3 : 5.4;
+        camera.position.set(0.3, center + 0.6, Math.max(distance, (wide ? 7.5 : distance * 0.84) / camera.aspect));
+        camera.lookAt(0, center, 0);
       }
+      rain.position.y = -((now * 0.007) % 5);
       fx.step(renderer, (now - last) / 1000, base);
       renderer.render(scene, camera);
       canvas.dataset.ready = 'true';
+      canvas.dataset.preset = file.id;
+      canvas.dataset.sky = condition;
     }
     last = now;
     frame = requestAnimationFrame(loop);
   };
   frame = requestAnimationFrame(loop);
   return {
-    apply: fx.apply,
-    particles: fx.runner.totalParticles,
-    draws: fx.runner.drawCalls,
+    conditions,
+    apply(next: EffectFile) {
+      if (template(next) === template(file)) return fx.apply(next);
+      fx.dispose();
+      file = next;
+      fx = fire(scene, file);
+      width = 0;
+      start();
+    },
+    get particles() {
+      return fx.runner.totalParticles;
+    },
+    get draws() {
+      return fx.runner.drawCalls;
+    },
     dispose() {
       cancelAnimationFrame(frame);
       fx.dispose();
-      for (const r of [rock, stone, log, bark, ground.geometry, ground.material]) r.dispose();
+      for (const r of [
+        rock,
+        stone,
+        log,
+        bark,
+        ledge.geometry,
+        lines,
+        rain.material,
+        ground.geometry,
+        ground.material,
+      ])
+        r.dispose();
       renderer.dispose();
     },
   };

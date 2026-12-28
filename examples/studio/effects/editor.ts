@@ -1,6 +1,18 @@
 import { Color } from 'three/webgpu';
 import { serializeEffectFile, parseEffectFile, type EffectFile } from '../../../src/experimental/effects/format';
-import { History, campfire, ceiling, move, readFire, roll, update, type Track } from './model';
+import {
+  History,
+  originalCampfire,
+  starters,
+  template,
+  campfire,
+  ceiling,
+  move,
+  readFire,
+  roll,
+  update,
+  type Track,
+} from './model';
 import { preview } from './fire';
 import './style.css';
 
@@ -12,8 +24,11 @@ export async function designFire(
   modal.className = 'fireDesigner';
   modal.setAttribute('aria-label', 'Effects designer');
   modal.innerHTML = `
- <div class="fxHead"><strong>Campfire</strong><button data-undo>Undo</button><button data-roll>Roll dice</button><button data-exit>Cancel</button></div>
- <div class="fxStage"><canvas aria-label="Live campfire"></canvas><output data-cost>Lighting…</output></div>
+ <div class="fxHead"><select aria-label="Starting effect"></select><button data-undo>Undo</button><button data-roll>Roll dice</button><button data-exit>Cancel</button></div>
+ <div class="fxStage"><canvas aria-label="Live effect"></canvas>
+ <div class="fxWeather" role="group" aria-label="Preview conditions">
+ <button data-sky="day">Day</button><button data-sky="night" aria-pressed="true">Night</button><button data-sky="rain">Rain</button>
+ </div><output data-cost>Lighting…</output></div>
  <div class="fxTools">
  <label class="fxRow">Emitter<select aria-label="Emitter"></select></label>
  <div class="fxRow">Size over life<output data-size></output></div>
@@ -39,10 +54,29 @@ export async function designFire(
       text.textContent = 'Unsupported effect. Attach to replace with Campfire, or Cancel to keep it.';
     }
   }
-  const choice = get<HTMLSelectElement>('select'),
+  const preset = get<HTMLSelectElement>('select[aria-label="Starting effect"]'),
+    choice = get<HTMLSelectElement>('select[aria-label="Emitter"]'),
     picker = get<HTMLInputElement>('input[type=color]');
   const upload = get<HTMLInputElement>('input[type=file]');
-  history.file.emitters.forEach((e, i) => choice.add(new Option(e.name ?? e.id, String(i))));
+  starters.forEach((f) => preset.add(new Option(f.name, f.id)));
+  let current: EffectFile;
+  function sync() {
+    const base = template(history.file);
+    if (current === base) return draw();
+    current = base;
+    if (!starters.includes(base) && !preset.querySelector('[value=original]'))
+      preset.add(new Option('Campfire (original)', 'original'));
+    preset.value = starters.includes(base) ? base.id : 'original';
+    choice.replaceChildren();
+    history.file.emitters.forEach((e, i) => choice.add(new Option(e.name ?? e.id, String(i))));
+    index = 0;
+    key = color = 1;
+    controls();
+  }
+  preset.onchange = () => {
+    text.textContent = '';
+    apply(structuredClone(starters[preset.selectedIndex] ?? originalCampfire));
+  };
   let index = 0,
     color = 1,
     key = 1;
@@ -64,7 +98,7 @@ export async function designFire(
     const url = URL.createObjectURL(new Blob([serializeEffectFile(history.file)], { type: 'application/json' }));
     const a = document.createElement('a');
     a.href = url;
-    a.download = 'Campfire.json';
+    a.download = history.file.name + '.json';
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 2000);
   };
@@ -78,9 +112,9 @@ export async function designFire(
       const data = readFire(parseEffectFile(await file.text()));
       if (!modal.open) return;
       apply(data);
-      text.textContent = 'Opened Campfire.';
+      text.textContent = 'Opened ' + data.name + '.';
     } catch {
-      text.textContent = 'Choose a Campfire JSON file from this designer.';
+      text.textContent = 'Choose an effect JSON file from this designer.';
     }
   };
   const emitter = () => history.file.emitters[index];
@@ -94,7 +128,7 @@ export async function designFire(
     band = get('[data-track=color]');
   const switches = get('.fxSwitches');
   function draw() {
-    const top = ceiling(index);
+    const top = ceiling(index, history.file);
     const list = keys();
     size
       .querySelector('polyline')!
@@ -120,12 +154,15 @@ export async function designFire(
       switches.children[i].setAttribute('aria-pressed', String(b.enabled !== false)),
     );
     get('[data-undo]').disabled = !history.canUndo;
-    live?.apply(history.file);
+    if (live) {
+      live.apply(history.file);
+      get('[data-cost]').textContent = live.particles + ' particles max · ' + live.draws + ' draws';
+    }
   }
   function apply(f: EffectFile) {
     history.change(f);
     history.commit();
-    draw();
+    sync();
   }
   function knobs(track: Track) {
     const scalar = track === 'size';
@@ -154,7 +191,7 @@ export async function designFire(
             track,
             i,
             t,
-            scalar ? keys()[i].v + 0.025 * ceiling(index) * offset('ArrowUp', 'ArrowDown') : 0,
+            scalar ? keys()[i].v + 0.025 * ceiling(index, history.file) * offset('ArrowUp', 'ArrowDown') : 0,
           ),
         );
       };
@@ -170,7 +207,7 @@ export async function designFire(
         b.onpointermove = (m) => {
           if (m.pointerId !== e.pointerId) return;
           const t = start + (m.clientX - e.clientX) / bounds.width;
-          const v = initial - ((m.clientY - e.clientY) / bounds.height) * ceiling(index);
+          const v = initial - ((m.clientY - e.clientY) / bounds.height) * ceiling(index, history.file);
           history.change(move(history.file, index, track, i, t, v));
           draw();
         };
@@ -229,15 +266,20 @@ export async function designFire(
   };
   get('[data-undo]').onclick = () => {
     history.undo();
-    draw();
+    sync();
   };
   get('[data-roll]').onclick = () =>
     apply(roll(history.file, index, crypto.getRandomValues(new Uint32Array(1))[0]));
   try {
-    controls();
+    sync();
     live = await preview(get<HTMLCanvasElement>('canvas'), history.file);
-    live.apply(history.file);
-    get('[data-cost]').textContent = live.particles + ' particles max · ' + live.draws + ' draws';
+    draw();
+    const sky = modal.querySelectorAll<HTMLButtonElement>('[data-sky]');
+    for (const b of sky)
+      b.onclick = () => {
+        live?.conditions(b.dataset.sky as 'day' | 'night' | 'rain');
+        for (const c of sky) c.setAttribute('aria-pressed', String(c === b));
+      };
     await closed;
     return result;
   } finally {
