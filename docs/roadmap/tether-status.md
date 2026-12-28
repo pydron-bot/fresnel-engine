@@ -2,6 +2,25 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-28 — Job 171 complete: 30 rule-based furnishings, Studio origins/clearances, upgraded `pie_case` & `bath` (`feat/furnishings`)
+
+- **15 new items added (`src/experimental/furnishings/{fixtures,roomsExtra}.ts` — 30 total):**
+  - Fixtures (`fixtures.ts`): `sink` (pedestal porcelain or shaker vanity with oval basin + gooseneck faucet), `toilet` (two-piece tank, flush lever, smooth oval bowl & horizontal seat/lid), `stove` (4-burner gas range with horizontal cast-iron grates, viewing glass, towel bar & knobs), `refrigerator` (rounded 50s retro & brushed steel twin-door).
+  - Storage / furniture / small props (`roomsExtra.ts`): `shelves` (5-tier with X-brace & books), `cupboard` (shaker double-door with cornice), `till` (brass diner register / electronic POS with 3×4 protruding keys & display turret), `desk` (drawer writing desk), `sofa` (3-seat plush with separate cushions & throw pillows), `wardrobe` (twin-door armoire with lower drawer), `plates_and_cups` (stacked plates, saucer & coffee mugs with vertical handles), `bottles` (4 mixed emerald/amber labeled glass bottles), `boxes` (stacked taped shipping boxes), `plants` (terracotta/glazed pot with sculpted arching broadleaf rosette), `pictures` (framed mat landscape print).
+- **Studio alignment (`FURNISHING_LAYOUT_SPECS` in `types.ts`):** Matches `origin/feat/rooms:src/experimental/buildings/rooms.ts` and `studio-status.md` handoff — all **30 items** share origin at centre of footprint, **`y = 0` base** (including wall-mounted `menu_board` shifted to `0..h` and `pictures` at `0..h`), front facing **`+Z`**, back at `-Z`, with `clearanceFrontM` & `wallContact` exported directly on every generated item and table.
+- **Upgrades to existing items:**
+  - **`pie_case` (`diner.ts`):** 3 **distinct pies** with fluted crimped crusts & distinct fillings — bottom **Cherry Lattice** (crimson filling + woven pastry strips), middle **Pumpkin Custard** (whipped cream rosette ring), top **Key Lime or Dark Chocolate Cream** (center dollop & swirls) inside a stainless-trimmed glass cylinder with door handle.
+  - **`bath` (`motel.ts`):** Replaced the 4 rectangular walls with a **smooth stadium-oval loft (`ovalBasin`)** — thick rolled rim, deeply curved rounded interior basin, sloped reclining backrest end (`+X`), flat chrome drain + overflow plate, clawfoot or soaking base & gooseneck faucet.
+- **Visual inspection caught & fixed before push:** horizontal `torus()` orientation on `toilet` seat, `stove` burner grates & `bath` drain (`rotX = 0`), vertical `plates_and_cups` mug handles (`rotX = Math.PI / 2`), protruding `till` keypad keys, brighter studio PMREM env for `refrigerator`, table clearance lift for `plates_and_cups`, and wall height for `pictures` in the rooms vignette.
+- **Honest notes:** Seeds `11, 29, 53` happened to pick teal for all three `stove` renders and dark charcoal (`0x2a2e34`) for two `refrigerator` renders; `stove` / `refrigerator` color pools include cream, brushed silver, crimson, and slate on other seeds. On `pie_case`, all 3 seeds render distinct pies per shelf (`j171_upgrades_and_fixtures.webp`).
+- **Benchmarks & checks (`TOTAL_ERRS: 0`):**
+  - `tests/furnishings.test.ts` **`3/3` pass** (`194 ms`, verifying zero Three.js/DOM imports, all 30 kinds × 3 seeds, `y >= -0.04` floor origin, `clearanceFrontM`/`wallContact`, valid `materialsShelf` recipe IDs, `pie_case` parts & `bath` curved basin triangle count).
+  - `tsc --noEmit` `0` errors; Vite build `2.25 s`.
+  - Desktop `rooms` vignette (all 30 kinds, 33 pieces): `205` draws (incl. shadow pass), `115,213` tris.
+  - Phone `rooms` (`390×844`): **`35` draws (`<= 165` ✓), `17,725` tris**, `0` console errors.
+- **Proofs (`docs/benchmarks/j171_proof/`):** `j171_upgrades_and_fixtures.webp`, `j171_furniture_new.webp`, `j171_small_props.webp`, `j171_phone.webp`.
+- **Remaining queue order:** `175` (done) → `173` (done) → `174` (done) → `170` (done) → `171` (done) → **`163` (storm revisit: farmhouse + barn + `createHyperTreeMaterial`, `feat/storm`, NEXT!)**.
+
 ## 2026-12-28 — Job 170 complete: Evening street relit (`feat/film-camera`)
 
 - **What changed on `feat/film-camera`:**
