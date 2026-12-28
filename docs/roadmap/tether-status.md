@@ -2,6 +2,14 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-28 — Job 130 complete: merged `origin/main` (`9.0.0-rc.95`) into `feat/better-grass-3` @ **`588e8bcb`**
+
+- **Normal merge** keeping both the `rc.95` review mends (`SUN_HEIGHT = 12`, `windTime`, `treeSun = warmSun * 0.38`, `GROW` height ramp, TAA `positionPrevious` motion vectors) **and** Job 120 flora/straw/olive/dead blades/`42–108 m` far edge. Resolved 3 clean conflicts in `examples/features/grass/{main.ts,meadowField.ts,meadowFlora.ts}`; **`tests/grassPage.test.ts` passed 4/4** (`wgsl` + `glsl` motion vectors, WebGL 2 live density, catalog check).
+- **Quadro P1000 timings (`1920×1080`, WebGPU, `--disable-gpu-vsync`, `0` errors; proofs in `docs/benchmarks/j130_proof/`):**
+  - **High:** `grass=0` `12.10 ms` (p95 `15.40 ms`) → `grass=1` **`13.40 ms`** (p95 `16.60 ms`, **`+1.30 ms`**, budget `≤ 4.0 ms`), `194,738` blades, `4` indirect draws.
+  - **Ultra:** `grass=0` `16.90 ms` (p95 `33.10 ms`) → `grass=1` **`18.50 ms`** (p95 `35.60 ms`, **`+1.60 ms`**, budget `≤ 8.0 ms`), `347,766` blades, `4` indirect draws.
+- **Visual check:** cupped daisy/buttercup/lavender wildflowers, olive/straw variety, smooth hill edge with zero dark seam, balanced oak/maple/birch lighting. Head pushed to `origin/feat/better-grass-3` at **`588e8bcb`**.
+
 ## 2026-12-28 — Job 129 complete (read-only): `origin/wip/rev-fire` (`e1dd1d33`) — report `docs/benchmarks/j129_rev_fire.md`
 
 - **Plain answers (Quadro P1000, `1920×1080`, WebGPU, `--disable-gpu-vsync`, `0` errors):**
