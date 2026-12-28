@@ -222,7 +222,11 @@ export function* districtSteps(
           const brick = facade?.finish === 'brick' || facade?.finish === 'works';
           if (reflected) {
             panes.push(reflected.nx, reflected.nz, (reflected.height - h - y) / reflected.reach, p.recipe.glass);
-            masonry.push((k === 0 || k === 3 ? l : r) * p.recipe.bays, h / p.recipe.storey, -2 - strip);
+            masonry.push(
+              (k === 0 || k === 3 ? l : r) * (p.recipe.spacing && facade ? facade.bays : p.recipe.bays),
+              h / p.recipe.storey,
+              -2 - strip,
+            );
           } else if (f.pane) {
             const [w, height] = f.pane;
             const tx = (f.p[1][0] - f.p[0][0]) / w,

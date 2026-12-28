@@ -1,3 +1,4 @@
+import { paneWidth } from './metric';
 import type { Face, Parcel } from './parcel';
 import type { Point } from './layout';
 
@@ -7,7 +8,8 @@ export function recess(face: Face, site: Parcel): Face[] {
   if (face.tile === undefined) return [face];
   const wall = site.facades[face.tile],
     r = site.recipe;
-  if (!wall || wall.party) return [face];
+  if (!wall || wall.party || (r.spacing && (r.kind === 'tower' || r.kind === 'stone') && face.tile >= 4))
+    return [face];
   const [u0, v0, u1, v1] = face.uv ?? [0, 0, 1, 1];
   const [orig, right] = face.p;
   const a = u0 * wall.width,
@@ -63,6 +65,7 @@ export function recess(face: Face, site: Parcel): Face[] {
       hi = i * r.storey + r.glass * r.storey - 0.1;
       width = r.kind === 'stone' ? pitch * 0.54 : pitch - 0.34;
     }
+    if (r.spacing) width = paneWidth(r, !i, wall.finish === 'shed');
     if (lo < b - 1e-5 || hi > d + 1e-5 || width < 0.22) continue;
     patch(a, start, c, lo);
     let left = a;

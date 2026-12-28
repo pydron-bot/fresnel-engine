@@ -1,3 +1,4 @@
+import { countFor, paneWidth } from './metric';
 import { garage } from './garage';
 import { factory } from './works';
 import { apartment } from './city';
@@ -73,10 +74,10 @@ function veranda(m: Parts, r: Design, w: number, n: number) {
 function canopy(m: Parts, r: Design, w: number) {
   const d = r.awning,
     h = r.storey - 0.75,
-    stripes = m.level === 2 ? 1 : Math.ceil(w * 1.8) | 1;
+    stripes = m.level === 2 ? 1 : r.spacing ? Math.ceil(w / 0.52) : Math.ceil(w * 1.8) | 1;
   for (let j = 0; j < stripes; j++) {
-    const l = w * (j / stripes - 0.5),
-      t = l + w / stripes,
+    const l = r.spacing && m.level < 2 ? j * 0.52 - w / 2 : w * (j / stripes - 0.5),
+      t = r.spacing && m.level < 2 ? Math.min(w / 2, l + 0.52) : l + w / stripes,
       c = j % 2 ? white : paints[r.palette][2];
     m.face(c, [
       [l, h, 0],
@@ -120,9 +121,11 @@ function street(m: Parts, site: Parcel) {
       dz = (v - z) / length;
     const front = i === 0,
       party = !keys && dz !== 0 && Math.abs(x) === r.width / 2;
-    const n = front
-      ? Math.min(r.bays, Math.floor(length / 1.56))
-      : Math.max(1, Math.round(length / (r.width / r.bays)));
+    const n = r.spacing
+      ? countFor(r, length)
+      : front
+        ? Math.min(r.bays, Math.floor(length / 1.56))
+        : Math.max(1, Math.round(length / (r.width / r.bays)));
     const left = -length / 2,
       right = length / 2,
       pitch = length / n,
@@ -160,18 +163,26 @@ function street(m: Parts, site: Parcel) {
         const mid = left + (k + 0.5) * pitch;
         for (let j = front && !keys ? 1 : 0; j < r.floors; j++) {
           if (front && !j && k === Math.floor(n / 2)) continue;
-          const w = pitch * 0.49,
+          const w = r.spacing ? paneWidth(r, false) : pitch * 0.49,
             y = j * r.storey + 0.84;
           m.block(white, mid, y - 0.04, 0.07, w + 0.14, 0.08, 0.16);
           if (!m.level && keys)
             for (const s of [-1, 1]) {
-              m.block(trim, mid + s * 0.348 * pitch, y + 0.75, 0.047, pitch * 0.17, 1.55, 0.085);
+              m.block(
+                trim,
+                mid + s * (r.spacing ? 0.91 : 0.348 * pitch),
+                y + 0.75,
+                0.047,
+                r.spacing ? 0.43 : pitch * 0.17,
+                1.55,
+                0.085,
+              );
               for (let l = 1; l < 10; l++)
                 m.panel(
                   tone(trim, 1.35),
-                  mid + s * 0.348 * pitch - pitch * 0.072,
+                  mid + s * (r.spacing ? 0.91 : 0.348 * pitch) - (r.spacing ? 0.18 : pitch * 0.072),
                   y + l * 0.15,
-                  mid + s * 0.348 * pitch + pitch * 0.072,
+                  mid + s * (r.spacing ? 0.91 : 0.348 * pitch) + (r.spacing ? 0.18 : pitch * 0.072),
                   y + l * 0.15 + 0.032,
                   0.094,
                 );

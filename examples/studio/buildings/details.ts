@@ -86,7 +86,15 @@ export function closeFaces(p: Parcel) {
       for (let i = 0; i < r.bays; i++) {
         const a = w / r.bays,
           b = -w / 2 + a * i;
-        m.block(0x263a40, b + 0.83 * a, roof + r.pitch + 0.035, r.hall, 0.19, 0.105, d + 0.24);
+        m.block(
+          0x263a40,
+          b + (r.spacing ? a * 0.5 + 1.65 : 0.83 * a),
+          roof + r.pitch + 0.035,
+          r.hall,
+          0.19,
+          0.105,
+          d + 0.24,
+        );
         m.block(0x374957, b + 0.12, roof + 0.035, r.hall, 0.21, 0.08, d);
       }
       for (let i = 1; i <= r.docks; i++) {

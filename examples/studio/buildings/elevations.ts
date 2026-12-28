@@ -1,3 +1,4 @@
+import { paneWidth } from '../../../src/experimental/buildings/metric';
 import { sample } from '../../../src/experimental/buildings/layout';
 import type { Parcel, Wall } from '../../../src/experimental/buildings/parcel';
 import { streetFront, type Brush } from '../../../src/experimental/buildings/fronts';
@@ -58,15 +59,17 @@ export function elevation(c: Brush, p: Parcel, wall: Wall, side: number) {
           : tower
             ? r.glass * r.storey - 0.27
             : r.storey - 1.36;
-      const width = mill
-        ? pitch - 0.92
-        : shop
-          ? display
-            ? pitch - 0.24
-            : pitch * 0.49
-          : tower
-            ? pitch - 0.34
-            : pitch * 0.78;
+      const width = r.spacing
+        ? paneWidth(r, ground, wall.finish === 'shed')
+        : mill
+          ? pitch - 0.92
+          : shop
+            ? display
+              ? pitch - 0.24
+              : pitch * 0.49
+            : tower
+              ? pitch - 0.34
+              : pitch * 0.78;
       for (let j = 0; j < bays; j++) {
         const center = (j + 0.5) * pitch,
           x = center - width / 2;
@@ -154,7 +157,7 @@ export function elevation(c: Brush, p: Parcel, wall: Wall, side: number) {
         box('#10192064', x, y, 0.088, height);
         box('#bfe3ea8c', x + width - 0.048, y, 0.045, height);
         {
-          const panes = mill ? Math.max(2, Math.round((pitch - 0.88) / 1.18)) : 2;
+          const panes = mill ? Math.max(2, Math.round((width + 0.04) / 1.18)) : 2;
           for (let k = 1; k < panes; k++)
             box(mill ? '#273843' : '#b9c1bb', x + (width * k) / panes - 0.03, y, 0.06, height);
           box(mill ? '#273843' : '#c1c4b4', x, y + height * (shop ? 0.41 : 0.44), width, 0.06);
