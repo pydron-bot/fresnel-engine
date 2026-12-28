@@ -69,7 +69,11 @@ export function measureBody(person: MeasuredPerson, cube = 1.5): MeasuredBody {
   const n = m.joints.length, move = new Float64Array(n * 8), posed = new Float64Array(points * 3);
   const rest = new Float64Array(B.COUNT * 4);
   for (let b = 0; b < B.COUNT; b++) rest[b * 4 + 3] = 1;
+  // With the fingers stretched, however they are held now: a body weighs the same either way.
+  const { fingers } = person;
+  person.close(0);
   person.pose(rest, ...person.offsets.hips);
+  person.close(fingers);
   for (let j = 0; j < n; j++) {
     // now · bind⁻¹
     const s = person.bind, o = j * 8, q = [-s[o + 3], -s[o + 4], -s[o + 5], s[o + 6]], size = 1 / s[o + 7], from = [0, 0, 0, ...q, size], v = [0, 0, 0];

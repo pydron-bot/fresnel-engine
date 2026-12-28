@@ -20,6 +20,8 @@ class DrivenSkeleton extends THREE.Skeleton {
 }
 
 export interface MeasuredSkinLook {
+  /** How far the hands are closed, 0 to 1 (0.4: at rest). `person.close` changes it later. */
+  fingers?: number;
   skin?: THREE.ColorRepresentation;
   /** What it wears, from the skin outward: {@link PLAIN_CLOTHES} unless given. */
   clothes?: readonly Garment[];
@@ -72,6 +74,7 @@ export class MeasuredSkin {
     this.inverse = new Float64Array(m.joints.length * 12);
     for (let j = 0; j < m.joints.length; j++) matrix(m.inverseBind, j * 8, this.inverse, j * 12);
     this.head = m.joint('c_head');
+    person.close(look.fingers ?? 0.4);
     this.face = look.face ?? null;
     this.clothes = look.clothes ?? PLAIN_CLOTHES;
     let faces = m.faces;
