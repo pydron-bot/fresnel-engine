@@ -26,6 +26,7 @@ import { buildTrafficArchetype, VEHICLE_FLEET_SPECS } from './vehicles/trafficFl
 import { makeNightHighwayEnvironment, makeStudioEnvironment } from './vehicles/headstart/envAndTex';
 import { roadAds, signPainter } from './ads/index';
 import { NightDriving } from './driving/index';
+import { NightTraffic } from './traffic/index';
 
 const params = new URLSearchParams(location.search);
 const wantWebGL = params.get('backend') === 'webgl' || params.get('backend') === 'webgl2';
@@ -285,6 +286,15 @@ scene.add(highwaySigns.group);
 
 const trafficLights = new TrafficLights(service, phone);
 scene.add(trafficLights.group);
+// `traffic/` (Job 25): who else is on the road. `trafficLights` draws them.
+const traffic = new NightTraffic(service, {
+  seed: Number(params.get('seed') ?? 44),
+  most: phone ? 90 : 150,
+  exits: INTEGRATED_EXITS,
+});
+traffic.drawWith(trafficLights);
+scene.add(traffic.lamps.group);
+(window as unknown as { __nightTraffic: NightTraffic }).__nightTraffic = traffic;
 
 const rainCount = phone ? 120 : 280;
 const rainSeeds = new Float32Array(rainCount * 3);
@@ -666,7 +676,7 @@ function step(now: number): void {
 
   let braking = false;
   let origin: Vec3d;
-  let nearExit = service.exitsInRange(player.s - 1200, player.s + 2200).find((e) => !!e.number);
+  let nearExit = service.exitsInRange(player.s - 1200, player.s + 2200).find((e) => e.number != null && String(e.number) !== 'null' && String(e.number).length > 0);
   let fillingActive = false;
 
   if (driveMode === 'lot' && activeExitId) {
@@ -790,6 +800,8 @@ function step(now: number): void {
   camera.lookAt(vLook);
   skyDome.position.copy(camera.position);
 
+  traffic.update(dt, driving.driver, nightState.wetness.value, driveMode === 'lot');
+  traffic.draw(origin, player.s, camera);
   trafficLights.update(dt, service, origin, player.s, car.root.quaternion, car.root.position, camera.position);
   rearGlow.position.set(0, 0, 0).addScaledVector(vFwd, -3.1).addScaledVector(vUp, 0.95);
   frontBounce.position.set(0, 0, 0).addScaledVector(vFwd, 4.1).addScaledVector(vUp, 0.65);
@@ -847,7 +859,7 @@ function step(now: number): void {
     streamMainThreadMs: streamMs,
     streamResidentPieces: worldStream.stream.stats.resident,
     streamInFlight: worldStream.stream.stats.inFlight,
-    activeVehicles: 1 + trafficLights.vehicleCount,
+    activeVehicles: 1 + traffic.count,
     compiledPipelinesDelta: pipeHooks ? (pipeHooks.render + pipeHooks.compute) - basePipes : 0,
     draws: frameDraws,
     triangles: info.render.triangles,
