@@ -11921,6 +11921,10 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         // `ubStreetLight`); added once, before the warm-up compiles them.
         boats?.showAll();
         causeways.showAll();
+        // The district landmarks are downloaded: in a town reached by road they were there for the sirens' light above
+        // (`curbside-visual-parity`), at the first start they weren't, and the two compiled as two shaders.
+        const landmarks = scene.getObjectByName('district-landmarks');
+        if (landmarks) addWorldLightTo(landmarks, { sirens: true, blasts: true });
         addWorldLightTo(scene);
         await rest('world light on scene');
         addWorldLightTo(weaponsPrewarm);
