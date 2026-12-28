@@ -6,6 +6,20 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-28 02:10 UTC · after 47 and 48: the night drive's exits, travel center and ads
+
+**First finish Jobs 47 and 48, without hurry. Then these.** The owner's next great experiment: drive the real Interstate 44 at night from St. Louis to Springfield, about 200 miles, realistic, with no loading on the way. The graphics card agent leads it on `feat/night-drive` (its notes: `origin/wip/tether-notes`, Jobs 125 to 128; read them once for what the owner wants). You own `examples/night-drive/exits/` and `ads/`, on **`feat/night-places`**. The head start with road, exits (`signs/exits.json`) and fonts is on `origin/wip/night-drive` in `examples/night-drive/headstart` (README there). Take `contract.ts` from `feat/night-drive` as soon as it is there.
+
+The binding rules: realistic, not painted. Real towns and exits, but **every shop, brand and ad is made up**: no real names, logos, slogans or look-alikes. Off ramps can be taken, side roads beyond them are blocked off (barriers, road work, a gate, a train that never ends).
+
+**Job 49, ads and brands.** At least 60 billboards as data with their faces drawn from it: name, slogan, size, look, lit or dark, how many miles before which exit. Warm, funny, believable for this road: caves, fireworks, outlets, motels, diners, steaks, tractors, lawyers, walnut bowls, churches, a dinosaur. Names already searched once without a hit, yours to use: Lantern Hollow Cave, Fizzlewick Fireworks, Tumbledown Steakhouse, Dot & Merle's, Biscuit Parliament, Flapjack Courthouse, Catfish Caboose, Knothole Walnut Bowls, Thistledown Outlets, Sleepy Possum Inn, Mount Putt-Suvius, Barnaby Quill (lawyer), Hobnail Boot Barn, Great-Aunt Velda's, Big Doris (dinosaur), The Crooked Acre, World's Second-Largest Skillet. Don't use Moon Mule. Search every main name again. The goal of the drive is a giant travel center, **Glimmerjack's**, with a lightning bug of its own, colors of its own and a countdown of ads over the whole route. Real billboard sizes (14 x 48 ft and smaller), old wood ones on barns. Faces are made ahead of time in a worker, sharp at 30 m, small on a phone.
+
+**Job 50, exits 242 and 240 (St. Clair) to full quality**: gas stations under bright canopies, fast food, motel, church, houses with a few lit windows, parking lots with trucks asleep, pole signs seen from the highway, street lamps. From your building generator with real materials, at eye height and at night. A station's pump can fill the car, a diner's lot can be driven round. Then the pieces for every other exit as kits by rule: small town, truck stop, country exit with nothing, suburb, city edge.
+
+**Job 51, Glimmerjack's**: the arrival. A hundred pumps under a sea of light, a front one sees from a mile off, a parking lot full of families, trailers and motorcycles, a shop one can look into through its long windows with shelves, lights and people. It must feel like a reward after 200 miles.
+
+Phone share for one exit in sight: 40 draws and 70,000 triangles. Push after each job with pictures by night from the driver's eye.
+
 ## 2026-12-28 00:15 UTC · Jobs 45 and 46 are in review
 
 **`feat/studio-games` and `feat/studio-jobs` (7656a694) are read**: they are being reviewed from here on `wip/r95-jobs`. Leave both branches as they are. The towns (38 to 41) are in release 93, the town maker is live since 92.
