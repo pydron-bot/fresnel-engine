@@ -2,6 +2,50 @@
 
 Newest first. For the lead; not part of the documentation. Jobs 1 and 2 are reported in this file on `feat/physics-world`.
 
+## Job 23: hair, a kinder calm, faces farther off, ready to look at (2026-12-27, night)
+
+**`feat/lively-faces-2` at 306428dc**, from `origin/main` (rc.95). Page: `examples/features/faces/`, now with a list of cuts and "Somebody else" (N). Pictures in `docs/roadmap/studio-proof/`: `faces-hair.jpg` (four cuts from the front, three quarters and the side), `faces-calm-pain.jpg`, `faces-crowd-far.jpg` (the crowd at 2, 8 and 13 m, and the last one with the lively faces off).
+
+### What it does
+
+- **Eight cuts:** buzz, parted, curly, long, tied back, locs, one side shaved, thinning; and bald. A shell and up to 56 solid locks, a soft streak, a hairline of painted strokes instead of an edge. Nothing see-through. Caps, brimmed hats, visors and glasses fit: under a hat the hair lies flat.
+- **Calm is kinder:** lids and mouth corners up, fuller cheeks. Heads differ in eight ways instead of four, and `someFace(seed)` gives anybody a face of their own.
+- **Pain:** teeth together, brows down and together, eyes pressed shut now and then.
+- **People farther off** have eyes, brows and a mouth: 22 triangles, in the draw they are in anyway. `faces: { far: false }` turns that off.
+
+### Measured
+
+WebGPU, Quadro P1000, 1280 x 720, phone tier, crowd close by, with and without in quick turns:
+
+| | main | now |
+|---|---|---|
+| Graphics chip, four faces and the one in front | x 1.22 of the frame without them (0.72 ms) | x 1.20 to 1.30 (0.57 to 1.04 ms, as the chip changes its clock) |
+| Draws, with and without | 28 / 28 | 28 / 28 |
+| Triangles in the frame, shadows included | 211,313 | 266,993 |
+| Compiled in play, changing hair included | nothing | nothing |
+| A crowd without the option | | the same to the pixel |
+
+**My 0.3 ms in Job 21 was too low.** Measured the same way as today, those faces cost about 0.7 ms close by. The hair adds 0.2 to 0.3 ms; I got that back by letting each pixel work out only the part it shows.
+
+### Found on the way
+
+- **A fault of mine that is in main:** brows, nostrils and lips were also painted on the back of the head, where the smooth hair mostly hid them. Gone here.
+- WebGPU allows 16 values between the two halves of a shader; the faces had come to 18. What a head has once is now read per pixel, which leaves room for a game's fog and shadows.
+
+### Its limits
+
+- **Hair is stiff.** It doesn't swing, and long hair goes through a raised shoulder.
+- Only faces that move have these cuts. Somebody who comes near changes from the body's smooth hair to a cut at 12 m. I have looked at stills of that, not at the moment itself in motion.
+- 10,400 triangles a head with hair, twice as many as before.
+
+**Checks:** `typecheck`, `build`, `test:package`, the API list, the recipe and the smoke test on both backends pass. Whole suite: 6,276 passed, 3 tests and one file failed. Two were time limits under load (`branchBuilds`, `liquids`), one was the page of import paths, which I had not renewed, and `docsSite` lacked a package on this machine. All four pass now, run without the rest.
+
+**For the games:** no game uses the faces yet, so nothing changes for Curbside, TETHER or Storm Rescue until one turns them on.
+
+**Not checked:** a phone, Safari.
+
+Next: Job 24, cloth, begun on `feat/cloth`.
+
 ## Job 22: ropes and cables, ready to look at (2026-12-27, evening)
 
 **`feat/ropes` at 17ff4e80**, from `origin/main` (rc.90). Step 1 of "Soft things" only: no flags, awnings or tarps. Page: `examples/features/ropes/`, a quay in the evening. Pictures: `docs/roadmap/studio-proof/ropes-quay.jpg`. Text: `docs/roadmap/ropes.md`.
