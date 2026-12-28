@@ -8,6 +8,7 @@ import {
   ROAD_VEHICLE_STEP, RoadVehicle, dryRoad, moveAlongRoad, moveInPlane, steerFor,
   type PlanePose, type RoadPose, type RoadVehicleInput,
 } from '../../../src/physics/roadVehicle';
+import { followAccel, type HighwayRoad } from '../../../src/ai/highway';
 import type { DrivableModelId, MainWayId, RoadFrame, RoadPlace, RouteService, VehicleState } from '../contract';
 import { BODY, DRIVABLE } from './specs';
 
@@ -60,6 +61,8 @@ export class RoadDriver {
   /** Cruise control's speed, m/s; 0: off. */
   cruise = 0;
   laneHelp = false;
+  /** Who is in front, from the traffic: cruise control keeps its distance. */
+  ahead: { gap: number; speed: number } | null = null;
   /** Presses of the indicator: -1 left, 1 right. */
   signal: -1 | 0 | 1 = 0;
   hazard = false;
@@ -116,17 +119,43 @@ export class RoadDriver {
     this.look();
   }
 
+  /** Where the lanes are, if somebody knows better than the road frame (`traffic/` does: no slip lanes, no jumps). */
+  lanes: Pick<HighwayRoad, 'lanes' | 'width'> | null = null;
+
+  /** The right edge of the lanes, m right of the middle, and how many there are. */
+  private edge(): number {
+    const { frame, lanes } = this;
+    return ((lanes ? lanes.width(this.way === 'wb' ? this.s : this.route.length - this.s) : frame.lanes) / 2) * frame.laneWidth;
+  }
+  private laneCount(): number {
+    return this.lanes ? this.lanes.lanes(this.way === 'wb' ? this.s : this.route.length - this.s) : this.frame.lanes;
+  }
+
+  /** The lane nearest to `offset`, counted from the right, and where a lane's middle is. */
+  laneIndex(offset: number): number {
+    return Math.max(0, Math.min(this.laneCount() - 1, Math.round((this.edge() - offset) / this.frame.laneWidth - 0.5)));
+  }
+  laneMiddle(index: number): number {
+    return this.edge() - (Math.min(index, this.laneCount() - 1) + 0.5) * this.frame.laneWidth;
+  }
   /** The middle of the lane nearest to `offset`. */
   laneAt(offset: number): number {
-    const { lanes, laneWidth } = this.frame;
-    const i = Math.max(0, Math.min(lanes - 1, Math.round(offset / laneWidth + lanes / 2 - 0.5)));
-    return (i + 0.5 - lanes / 2) * laneWidth;
+    return this.laneMiddle(this.laneIndex(offset));
   }
 
   setCruise(on: boolean, speed = this.car.forward): void {
     this.cruise = on && speed > 8 ? speed : 0;
     this.cruiseSum = Math.max(0.2, this.car.throttle);
   }
+
+  private knock(strength: number): void {
+    // One knock is felt at a time: a scrape is many of them.
+    if (this.clockAll < this.nextKnock) return;
+    this.nextKnock = this.clockAll + 0.25;
+    this.events.push({ kind: 'bump', strength: Math.min(1, strength) });
+  }
+  private clockAll = 0;
+  private nextKnock = 0;
 
   /** Another vehicle or a wall: a change of speed forward and to the right, m/s, and a turn, rad/s. */
   strike(forward: number, right: number, turn = 0): void {
@@ -142,7 +171,7 @@ export class RoadDriver {
       this.hazard = true;
       this.events.push({ kind: 'crash', strength: Math.min(1, hard / 25) });
     } else {
-      this.events.push({ kind: 'bump', strength: Math.min(1, hard / CRASH_SPEED) });
+      this.knock(hard / CRASH_SPEED);
     }
   }
 
@@ -160,7 +189,7 @@ export class RoadDriver {
     else if (turn < -Math.PI) turn += Math.PI * 2;
     this.bend = -turn / 20;
     // The road gained or lost a lane: find the lane again.
-    if (this.frame.lanes !== lanes) this.laneTo = null;
+    if (!this.lanes && this.frame.lanes !== lanes) this.laneTo = null;
   }
 
   private under(wet: number): void {
@@ -220,7 +249,7 @@ export class RoadDriver {
     c.yawRate = -over * Math.min(0.35, into * 0.06);
     c.trailerYawRate = c.yawRate;
     if (into > CRASH_SPEED) this.strike(-left0 * 0.45, 0);
-    else if (into > 0.25) this.events.push({ kind: 'bump', strength: Math.min(1, into / CRASH_SPEED) });
+    else if (into > 0.25) this.knock(into / CRASH_SPEED);
   }
 
   /** Turns a wish into pedals and a road wheel angle. */
@@ -252,6 +281,16 @@ export class RoadDriver {
         this.cruiseSum = Math.max(0, Math.min(1, this.cruiseSum + e * 0.09 * dt));
         throttle = Math.max(throttle, Math.min(1, Math.max(0, this.cruiseSum + e * 0.3)));
         if (e < -1.2 && wish.throttle < 0.05) brake = Math.min(0.25, (-e - 1.2) * 0.08);
+        if (this.ahead && wish.throttle < 0.05) {
+          const semi = this.model === 'semi';
+          const a = followAccel(v, semi ? 0.6 : 1.4, 2, semi ? 2.2 : 1.6, 4, this.ahead.gap, this.ahead.speed);
+          if (a < 0.4) {
+            throttle *= Math.max(0, Math.min(1, (a + 0.4) / 0.8));
+            brake = Math.max(brake, Math.min(1, (-a - 0.35) / (G * c.spec.brakes)));
+            // It must not press harder and harder while it is held back.
+            this.cruiseSum = Math.min(this.cruiseSum, 0.35);
+          }
+        }
       }
     }
     i.throttle = throttle;
@@ -272,8 +311,8 @@ export class RoadDriver {
         // Hands off: the vehicle settles along the road. With lane help, in the middle of its lane.
         let back = -2 * quick * aside;
         if (this.laneHelp) {
-          this.laneTo ??= this.laneAt(this.pose.offset + aside * 0.6);
-          back -= quick * quick * (this.pose.offset - this.laneTo);
+          this.laneTo ??= this.laneIndex(this.pose.offset + aside * 0.6);
+          back -= quick * quick * (this.pose.offset - this.laneMiddle(this.laneTo));
         }
         const most = this.model === 'semi' ? 1.1 : 1.6;
         lateral += Math.max(-most, Math.min(most, back));
@@ -285,17 +324,17 @@ export class RoadDriver {
   /** The indicator goes off by itself after the change of lane; with lane help on it also makes the change. */
   indicate(side: -1 | 0 | 1): void {
     this.signal = this.signal === side ? 0 : side;
-    this.signalFrom = this.laneAt(this.pose.offset);
+    this.signalFrom = this.laneIndex(this.pose.offset);
     if (this.signal && this.laneHelp) {
-      const to = this.laneAt(this.signalFrom + this.signal * this.frame.laneWidth);
-      if (to !== this.signalFrom) this.laneTo = to;
+      const to = this.signalFrom - this.signal;
+      if (to >= 0 && to < this.laneCount()) this.laneTo = to;
     }
   }
 
   private lights(): void {
     if (!this.signal) return;
-    const now = this.laneAt(this.pose.offset);
-    if ((now - this.signalFrom) * this.signal > 1 && Math.abs(this.pose.offset - now) < 0.7) this.signal = 0;
+    const now = this.laneIndex(this.pose.offset);
+    if (now !== this.signalFrom && Math.abs(this.pose.offset - this.laneMiddle(now)) < 0.7) this.signal = 0;
   }
 
   private afterCrash(dt: number): boolean {
@@ -331,6 +370,7 @@ export class RoadDriver {
     this.clock += Math.min(0.25, dt);
     while (this.clock >= ROAD_VEHICLE_STEP) {
       this.clock -= ROAD_VEHICLE_STEP;
+      this.clockAll += ROAD_VEHICLE_STEP;
       steps++;
       this.under(wet);
       if (!this.afterCrash(ROAD_VEHICLE_STEP)) {
@@ -363,6 +403,7 @@ export class RoadDriver {
     this.cruise = 0;
     while (this.clock >= ROAD_VEHICLE_STEP) {
       this.clock -= ROAD_VEHICLE_STEP;
+      this.clockAll += ROAD_VEHICLE_STEP;
       this.hands(wish, false, ROAD_VEHICLE_STEP);
       const c = this.car;
       c.step(this.input, g);
@@ -373,7 +414,7 @@ export class RoadDriver {
         this.plane.z = z;
         this.plane.heading = heading;
         const hard = Math.abs(c.forward);
-        if (hard > 0.6) this.events.push({ kind: 'bump', strength: Math.min(1, hard / 8) });
+        if (hard > 0.6) this.knock(hard / 8);
         c.forward *= -0.15;
         c.sideways = c.yawRate = 0;
       }
