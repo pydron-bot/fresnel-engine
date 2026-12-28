@@ -28,3 +28,14 @@ Choose **Export** inside **Whole game** while connected to Studio, then **Downlo
 ## Repeat the checks
 
 Run `npm test -- tests/studioGameBook.test.ts`, then `node scripts/studio-whole-game.mjs --shots=/tmp/game`. Add `--preview` after building the site to use its production output. The browser check uses Python's standard ZIP reader, authors both games by touch at 390 × 780, reloads the project and plays it. A fresh offline browser opens each extracted folder. The check watches which levels are requested, accepts the phone job, drives the link, looks for the placed windmill and checks the arena IDs and live carbine value.
+
+## Production check
+
+| Export | Title HTML | Settings | Player HTML and script | Two level files | Compressed folder |
+|---|---:|---:|---:|---:|---:|
+| Coast Road | 1,343 B | 2,598 B | 5,721,503 B | 1,298 B and 30,911 B | 30,003,548 B |
+| Orbit Cup | 1,343 B | 3,026 B | 3,596,099 B | 12,877 B and 23,759 B | 5,563,426 B |
+
+With Chromium offline, the first Bay frame sequence requested 17.15 MB of local files including the title page. Ridge requested 22.12 MB after the road change. The two arenas requested about 9.24 MB each. These are sums of distinct file sizes through capture, including shared resources. They vary with the frame and exclude later requests. Each load requested exactly one level file. The measurements use software graphics on an emulated phone.
+
+[Project](studio-project-game/curbside-project.png) · [Title page](studio-project-game/curbside-title.png) · [Job in Bay](studio-project-game/bay-job.png) · [Arrival in Ridge](studio-project-game/curbside-1.png) · [Weapons](studio-project-game/tether-project.png) · [Comet](studio-project-game/tether-0.png)
