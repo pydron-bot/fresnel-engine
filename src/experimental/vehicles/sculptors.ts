@@ -488,7 +488,7 @@ function addTractorFront(
 export function buildVehicle(
   kind: VehicleKind,
   partialMeasures: Partial<VehicleMeasures> = {},
-  options: { look?: VehicleLook; lod?: VehicleLod } = {},
+  options: { look?: VehicleLook; lod?: VehicleLod; trimHex?: number } = {},
 ): GeneratedVehicle {
   const look: VehicleLook = options.look ?? 'realistic';
   const lod: VehicleLod = options.lod ?? 'near';
@@ -497,7 +497,7 @@ export function buildVehicle(
   const m = clampVehicleMeasures(kind, partialMeasures, look);
   // Job 165: showroom bicubic B-spline close LOD (40k–80k tris, real cutouts, separate clearcoat/trim/glass materials).
   if (lod === 'close' && (kind === 'sedan' || kind === 'suv' || kind === 'pickup')) {
-    const closeBuilt = buildCloseVehicle(kind, m, look);
+    const closeBuilt = buildCloseVehicle(kind, m, look, options.trimHex);
     return {
       kind,
       look,
@@ -512,7 +512,7 @@ export function buildVehicle(
   const paintHex = look === 'curbside' ? stylizeCurbsideHex(m.paintHex) : m.paintHex;
   const secondaryHex = look === 'curbside' ? stylizeCurbsideHex(m.secondaryHex) : m.secondaryHex;
   const glassHex = look === 'curbside' ? 0x1d354f : 0x142232;
-  const trimHex = look === 'curbside' ? 0x22262e : 0x1a1e24;
+  const trimHex = options.trimHex ?? (look === 'curbside' ? 0x22262e : 0x1a1e24);
   const darkHex = 0x0a0d12;
   const tireHex = 0x15181c;
   const chromeHex = look === 'curbside' ? 0xd2d8e0 : 0xcfd7e1;

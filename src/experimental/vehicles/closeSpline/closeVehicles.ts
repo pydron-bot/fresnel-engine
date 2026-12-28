@@ -60,11 +60,11 @@ function surfArcs(surf: Surf): [number[], number[]] {
 
 const GLASS_ROLES = new Set<string>(['glass', 'glassdark', 'lens', 'lensred']);
 
-function roleHex(role: string, paintHex: number, secondaryHex: number, look: VehicleLook): number {
+function roleHex(role: string, paintHex: number, secondaryHex: number, look: VehicleLook, trimHex?: number): number {
   switch (role) {
     case 'paint': return paintHex;
     case 'secondary': return secondaryHex;
-    case 'trim': return look === 'curbside' ? 0x262c36 : 0x1b2028;
+    case 'trim': return trimHex ?? (look === 'curbside' ? 0x262c36 : 0x1b2028);
     case 'black': return 0x0f1217;
     case 'dark': return 0x090c10;
     case 'under': return 0x12151a;
@@ -873,6 +873,7 @@ function packBuckets(
   paintHex: number,
   secondaryHex: number,
   look: VehicleLook,
+  trimHex?: number,
 ): {
   body: VehicleMeshArrays;
   glass: VehicleMeshArrays;
@@ -908,7 +909,7 @@ function packBuckets(
   for (const b of buckets) {
     if (b.part.startsWith('wheel_') || b.part.startsWith('brake_')) continue;
     const role = b.mat;
-    const rgb = hexToLinear(roleHex(role, paintHex, secondaryHex, look));
+    const rgb = hexToLinear(roleHex(role, paintHex, secondaryHex, look, trimHex));
     pushBucket(getAcc(role), b, [0, 0, 0], false, rgb);
     pushBucket(GLASS_ROLES.has(role) ? glassAcc : bodyAcc, b, [0, 0, 0], false, rgb);
     pushBucket(combAcc, b, [0, 0, 0], false, rgb);
@@ -918,7 +919,7 @@ function packBuckets(
   for (const w of wheels) {
     const flipX = w.position[0] < 0;
     for (const b of wheelTemplates) {
-      const rgb = hexToLinear(roleHex(b.mat, paintHex, secondaryHex, look));
+      const rgb = hexToLinear(roleHex(b.mat, paintHex, secondaryHex, look, trimHex));
       pushBucket(getAcc(b.mat), b, w.position, flipX, rgb);
       pushBucket(bodyAcc, b, w.position, flipX, rgb);
       pushBucket(combAcc, b, w.position, flipX, rgb);
@@ -949,6 +950,7 @@ export function buildCloseVehicle(
   kind: 'sedan' | 'suv' | 'pickup',
   m: VehicleMeasures,
   look: VehicleLook,
+  trimHex?: number,
 ): {
   body: VehicleMeshArrays;
   glass: VehicleMeshArrays;
@@ -975,7 +977,7 @@ export function buildCloseVehicle(
     const M = new MeshCollector();
     addPlainCabin(M, { xFront: sb.spec.wheelbase * 0.34, xRear: -sb.spec.wheelbase * 0.50, width: m.width, floorZ: Math.max(0.20, m.groundClearance + 0.08), beltZ: sb.spec.roofLine.beltHeight, roofZ: m.height });
     const allBuckets = [...sb.buckets, ...M.toPlainArrays()];
-    const packed = packBuckets(allBuckets, sb.wheels, paintHex, secondaryHex, look);
+    const packed = packBuckets(allBuckets, sb.wheels, paintHex, secondaryHex, look, trimHex);
     const hw = m.width * 0.5;
     const axles = [
       { z: sb.wheels[0].position[2], halfTrack: Math.abs(sb.wheels[0].position[0]), radius: m.wheelRadius, width: m.wheelWidth, steerable: true, driven: true, isTrailerAxle: false },
@@ -1004,7 +1006,7 @@ export function buildCloseVehicle(
   }
 
   const raw = kind === 'suv' ? buildCloseSuvRaw(m) : buildClosePickupRaw(m);
-  const packed = packBuckets(raw.buckets, raw.wheels, paintHex, secondaryHex, look);
+  const packed = packBuckets(raw.buckets, raw.wheels, paintHex, secondaryHex, look, trimHex);
   const hw = m.width * 0.5;
   const axles = [
     { z: raw.wheels[0].position[2], halfTrack: Math.abs(raw.wheels[0].position[0]), radius: m.wheelRadius, width: m.wheelWidth, steerable: true, driven: true, isTrailerAxle: false },

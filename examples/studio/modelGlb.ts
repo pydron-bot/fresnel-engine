@@ -119,6 +119,10 @@ export function modelGlb(
     Object.assign(json.asset.extras, { fresnelBuildingLod: 1 });
     json.buffers[0].byteLength = size;
   }
+  return packGlb(json, parts, views, size);
+}
+
+export function packGlb(json: object, parts: Uint8Array[], views: { byteOffset: number }[], size: number) {
   const text = new TextEncoder().encode(JSON.stringify(json));
   const len = (text.length + 3) & ~3;
   const buf = new ArrayBuffer(28 + len + size);
