@@ -98,6 +98,7 @@ export function landmark(input: Design) {
     if (p.recipe.kind === 'fuel') station(m, p);
     else if (p.recipe.kind === 'diner') diner(m, p);
     else if (p.recipe.kind === 'hotel') hotel(m, p);
+    else if (p.recipe.kind === 'row') rowHouse(m, p);
     else gallery(m, p);
   });
 }
@@ -125,9 +126,13 @@ export function landmarkFront(c: CanvasRenderingContext2D, p: Parcel, wall: Wall
     return;
   }
   const commercial = r.kind === 'fuel';
-  const base = r.kind === 'diner' ? 0xd9e4e5 : commercial ? 0xcad3d3 : ivory;
+  const base = r.kind === 'row' ? 0xb05e46 : r.kind === 'diner' ? 0xd9e4e5 : commercial ? 0xcad3d3 : ivory;
   rect(base, 0, 0, w, h);
   for (let y = 0; y < h; y += 0.23) rect(tone(base, 0.84), 0, y, w, 0.016);
+  if (r.kind === 'row')
+    for (let k = 0; k < h / 0.23; k++)
+      for (let i = 0; i < w / 0.51; i++) rect(0x965442, i * 0.51 + (k % 2) * 0.25, k * 0.23, 0.02, 0.23);
+  if (wall.party) return;
   for (let i = 0; i < w * 6; i++) {
     const rand = sample(r.seed, i);
     rect(tone(base, 1 - r.wear * rand * 0.24), sample(r.seed, i + 317) * w, 0, rand * 0.11, h * rand);
@@ -311,4 +316,46 @@ function hotel(m: Parts, p: Parcel) {
       for (let k = 0; k < 4; k++)
         m.panel(steel, q - 0.67, h + 0.72 + k * 0.18, q + 0.67, h + 0.81 + k * 0.18, -d * 0.24 + 0.79);
     }
+}
+
+function rowHouse(m: Parts, p: Parcel) {
+  const { width: w, depth: d, floors: n, storey: s, bays, palette } = p.recipe;
+  const z = d / 2,
+    h = n * s,
+    x = ((Math.floor(bays / 2) + 0.5) * w) / bays - w / 2;
+  const [paint, metal] = schemes[palette];
+  m.block(steel, 0, h + 0.08, 0, w, 0.34, d);
+  m.block(ivory, 0, h + 0.19, z + 0.15, w, 0.32, 0.54);
+  m.block(paint, 0, h - 0.17, z + 0.09, w, 0.33, 0.26);
+  m.block(0x864338, -w / 2 + 0.46, h + 0.63, -z + 0.78, 0.81, 1.32, 0.8);
+  for (let k = 0; k < 2; k++) m.block(steel, -w / 2 + 0.25 + 0.4 * k, h + 1.53, -z + 0.78, 0.23, 0.57, 0.28);
+  m.block(ivory, x, 2.54, z + 0.28, 1.95, 0.26, 0.73);
+  for (const side of [-1, 1]) m.block(ivory, x + side * 0.79, 1.24, z + 0.17, 0.22, 2.47, 0.38);
+  if (m.level === 2) return;
+  for (let i = 0; i < w / 0.32; i++) m.block(ivory, -w / 2 + 0.12 + i * 0.32, h - 0.1, z + 0.25, 0.1, 0.31, 0.26);
+  for (let j = 0; j < bays; j++) {
+    const q = ((j + 0.5) * w) / bays - w / 2;
+    for (let f = 0; f < n; f++) {
+      if (!f && j === Math.floor(bays / 2)) continue;
+      m.block(ivory, q, f * s + 0.76, z + 0.08, 1.53, 0.13, 0.26);
+      m.block(ivory, q, (f + 1) * s - 0.43, z + 0.06, 1.41, 0.14, 0.16);
+      if (!m.level) {
+        m.block(metal, q, (f + 1) * s - 0.39, z + 0.14, 0.22, 0.23, 0.09);
+        for (const a of [-1, 1]) m.block(paint, q + a * 0.79, f * s + s / 2 + 0.15, z + 0.05, 0.26, s - 1.4, 0.14);
+        if (!f) {
+          m.block(paint, q, 0.62, z + 0.23, 1.4, 0.33, 0.42);
+          for (let k = -2; k <= 2; k++)
+            m.block(
+              k % 2 ? 0x576841 : 0x759551,
+              q + k * 0.24,
+              0.83,
+              z + 0.26,
+              0.28,
+              0.16 + 0.1 * sample(j, k),
+              0.34,
+            );
+        }
+      }
+    }
+  }
 }

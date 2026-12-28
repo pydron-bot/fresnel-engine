@@ -34,6 +34,7 @@ export const styles = {
   fuel: 'Gas station',
   diner: 'Diner',
   hotel: 'Small hotel',
+  row: 'Row house',
   garage: 'Garage',
 };
 export function preset(kind: Recipe['kind']): Recipe {

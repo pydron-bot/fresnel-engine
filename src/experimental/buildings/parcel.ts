@@ -3,7 +3,7 @@ import { sample, type Point, type BuildingBox } from './layout';
 import { buildingBudgets } from './surface';
 import { recess } from './reveals';
 
-export const kinds = ['keys', 'shop', 'tower', 'brick', 'apartments', 'factory', 'stone', 'motel', 'fuel', 'diner', 'hotel', 'garage'] as const;
+export const kinds = ['keys', 'shop', 'tower', 'brick', 'apartments', 'factory', 'stone', 'motel', 'fuel', 'diner', 'hotel', 'row', 'garage'] as const;
 export type Kind = (typeof kinds)[number];
 export const footprints = ['straight', 'L', 'corner'] as const;
 export interface Design extends Spacing {
@@ -62,6 +62,7 @@ export function limits(kind: Kind): Record<keyof typeof ranges, readonly [number
   if (kind === 'fuel') return { ...ranges, ...metricLimits(kind), floors: [1, 1, 1] };
   if (kind === 'diner') return { ...ranges, ...metricLimits(kind), floors: [1, 1, 1] };
   if (kind === 'hotel') return { ...ranges, ...metricLimits(kind), floors: [3, 6, 1] };
+  if (kind === 'row') return { ...ranges, ...metricLimits(kind), floors: [2, 4, 1] };
   if (kind === 'garage')
     return { ...ranges, width: [34, 44, 0.5], depth: [36, 48, 0.5], floors: [2, 6, 1], bays: [5, 9, 1] };
   if (kind === 'factory') return { ...ranges, width: [30, 46, 0.5], depth: [20, 32, 0.5], bays: [3, 6, 1] };
@@ -117,6 +118,7 @@ export function design(input: Partial<Design> = {}): Design {
     ...(input.kind === 'fuel' ? { width: 18, depth: 10, bays: 6, floors: 1, sign: 'FUEL + MARKET', palette: 2 } : {}),
     ...(input.kind === 'diner' ? { width: 18, depth: 8, bays: 7, floors: 1, sign: 'DINER', palette: 0 } : {}),
     ...(input.kind === 'hotel' ? { width: 21, depth: 15, bays: 7, floors: 4, sign: 'HOTEL', palette: 3 } : {}),
+    ...(input.kind === 'row' ? { width: 6.5, depth: 12, bays: 3, floors: 3, palette: 4 } : {}),
     ...(input.kind === 'garage' ? { width: 36, depth: 40, floors: 4, bays: 6 } : {}),
     ...(input.kind === 'factory' ? { width: 36, depth: 24, bays: 5, pitch: 2.5 } : {}),
     ...(input.kind === 'stone'
