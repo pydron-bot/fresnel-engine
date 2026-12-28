@@ -13,7 +13,7 @@ export function songSource(song: MusicDef) {
   if (seconds > 300) throw Error('Choose a song of five minutes or less.');
   return { song, duration: seconds + 0.5 };
 }
-async function songBuffer(song: MusicDef) {
+async function songBuffer(song: MusicDef, progress: (percent: number) => void) {
   const seconds = songSeconds(song) || 16;
   if (seconds > 300) throw Error('Choose a song of five minutes or less.');
   const c = new OfflineAudioContext(2, Math.ceil((seconds + 0.5) * rate), rate);
@@ -21,7 +21,7 @@ async function songBuffer(song: MusicDef) {
   const engine = new ProceduralMusicEngine(c, c.destination, () => song, 1, 0.01, false, {
     once: true,
     startAt: 0.12,
-    lookahead: chunked ? 4.5 : seconds + 0.5,
+    lookahead: chunked ? 1.5 : seconds + 0.5,
     frozen: true,
   });
   try {
@@ -29,12 +29,13 @@ async function songBuffer(song: MusicDef) {
     // Remove that scheduling lead so songs and recordings start together.
     // Schedule in short windows. Otherwise the browser processes thousands of
     // silent future voices for every audio block of a long score.
-    let pause = chunked && seconds > 4 ? c.suspend(4) : undefined;
+    let pause = chunked && seconds > 1 ? c.suspend(1) : undefined;
     const rendering = c.startRendering();
-    for (let at = 4; pause; at += 4) {
+    for (let at = 1; pause; at++) {
       await pause;
       engine.tick();
-      pause = at + 4 < seconds ? c.suspend(at + 4) : undefined;
+      progress(Math.floor((100 * at) / seconds));
+      pause = at + 1 < seconds ? c.suspend(at + 1) : undefined;
       await c.resume();
     }
     const rendered = await rendering;
@@ -214,17 +215,22 @@ export class Session {
     this.mixer.dispose();
   }
 }
-export async function renderWave(doc: DeskFile, buffers: Sources, stem = -1) {
+export async function renderWave(doc: DeskFile, buffers: Sources, stem = -1, report?: (message: string) => void) {
   for (const [i, t] of doc.tracks.entries()) {
     if (stem >= 0 && stem !== i) continue;
     const source = buffers.get(t.source);
     if (!source) throw Error('Restore the missing audio before exporting.');
-    if ('song' in source) buffers.set(t.source, await songBuffer(source.song));
+    if ('song' in source) {
+      const progress = (value: number) => report?.('Rendering song · channel ' + (i + 1) + ' · ' + value + '%');
+      progress(0);
+      buffers.set(t.source, await songBuffer(source.song, progress));
+    }
   }
   const seconds = Math.max(
     ...doc.tracks.map((t, i) => (stem < 0 || i === stem ? (buffers.get(t.source)?.duration ?? 0) + tail(t) : 0)),
   );
   if (!seconds) throw Error('Choose a sound first.');
+  report?.('Rendering WAV…');
   // Preserve processing latency and the release after the last sample.
   const ctx = new OfflineAudioContext(2, Math.ceil(seconds * rate), rate);
   const session = new Session(ctx, doc, buffers, stem);

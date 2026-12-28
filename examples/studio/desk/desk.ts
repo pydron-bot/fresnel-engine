@@ -213,7 +213,7 @@ export async function soundDesk(project: GameProject, id?: string) {
   function bounce(i: number) {
     void run('Rendering WAV…', async () => {
       stop();
-      const wav = await renderWave(desk.file, desk.buffers, i);
+      const wav = await renderWave(desk.file, desk.buffers, i, report);
       const link = node('a');
       link.download = i < 0 ? 'Mix.wav' : 'Channel-' + (i + 1) + '.wav';
       link.href = URL.createObjectURL(new Blob([wav], { type: 'audio/wav' }));
@@ -569,7 +569,7 @@ export async function soundDesk(project: GameProject, id?: string) {
   let last = -100;
   function tick(now: number) {
     frame = requestAnimationFrame(tick);
-    if (now - last < 40) return;
+    if (pending || now - last < 40) return;
     last = now;
     if (active && c.currentTime >= until) stop();
     const m = active?.listen(master ? -1 : track);

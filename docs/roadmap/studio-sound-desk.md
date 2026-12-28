@@ -17,7 +17,7 @@ Open **Project files → Sound desk** to create a mix. To open an existing mix, 
 - **Mix WAV** includes the whole mix as set by the faders, mute and solo.
 - **Channel WAV** isolates the selected channel regardless of mute and solo. Select each tab in turn to download individual stems. All channels start at zero. A shorter source produces a shorter file.
 - Both use the enabled effects, pan, volume and the engine's master limiter. Summing the separate WAVs may differ from the mastered mix. **Before** is for monitoring only.
-- Files are stereo, 44.1 kHz, 16-bit PCM. The render includes a release allowance and up to 20 seconds for echo and reverb tails. Songs render in short scheduling windows on browsers that support offline suspension. The first export may take a while. The song buffer is reused until the desk closes.
+- Files are stereo, 44.1 kHz, 16-bit PCM. The render includes a release allowance and up to 20 seconds for echo and reverb tails. Songs render in short scheduling windows on browsers that support offline suspension. The first export may take a while. Watch the channel number and percentage as each song renders. The song buffer is reused until the desk closes.
 
 ## Limits
 
