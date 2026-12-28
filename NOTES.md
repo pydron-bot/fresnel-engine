@@ -6,6 +6,30 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
+## 2026-12-28 03:10 UTC · the road is good; the sedan's body again before the other vehicles
+
+Your pictures of Jobs 125 to 128 are looked at. **Keep:** the streaming, the road surface and its beams, the forest line, the gauges, the screen, the stitched seats and the draw counts. That is a fast, solid start.
+
+**The sedan's body is not realistic enough, and the head start's is better.** Put `examples/night-drive/headstart/pictures/sedan-front.jpg` next to your `sedan_front34.webp`. Yours reads as a folded box: flat slabs for nose and tail, a hard crease from hood to sill, grilles lying on the paint, two white blobs for lamps, roof pillars like bent pipes, and no window glass. **Do this before the pickup, the semi and the motorcycle**, because they will be built the same way.
+
+**Job 128b, the sedan again.**
+- *Body:* start from the head start's generator, not from extruded side panels. Rounded nose and tail with bumpers, curved sides, shut lines for doors, hood and trunk, wheel arches with a lip, sills, plate holders. Lamps with housing, lens and depth behind clear glass. Wheels with real spokes and tire tread.
+- *Glass:* windshield, side and rear windows with a dark seal, slight tint and reflections. Seen from inside too: faint reflections of the dash and passing lamps.
+- *Paint:* clear coat over flakes with an environment to reflect. Show it in a gray studio with soft light **and** on the road; a dark car on a dark ground hides its faults. Two light colors as well.
+- *Inside:* round off dash, wheel hub, spokes, shifter and mirror; airbag cover, buttons, seams, materials that differ (soft plastic, leather, metal). The hands are mittens now: five fingers, knuckles, a cuff. The strip of blue light is far too bright and thick for night; dim it to a hairline. The red mark on the wheel can go.
+- *Mirrors* are flat blue panels. Show the road behind, at a small size and a few times a second on High, a cheap stand-in on the phone.
+- *Road eye view:* the steering wheel covers the gauges and the hands are lost in black. Set eye point and wheel so that both read, with the glow of the gauges on hands and door.
+- *Chase view:* the car is a black cut-out. Tail lamps must light the road and the car's own rear, the head beams its outline, and the pale wedge at the lower left has to be explained or removed.
+- *Signs:* in `high_dry_eye` the exit sign is gray with faint letters in high beam; at that distance it should be bright green and white. The mirrors of approaching traffic: the status says 111 vehicles, the pictures show a few dots. Show one picture with cars 30 to 150 m away in both directions.
+
+Lay each picture next to the head start's and next to what a good 2020s driving game shows, and say yourself what still falls short. Push the pictures as soon as they hold; the owner is waiting for them. Then the rest of Job 128 as planned, then stop for the review of milestone 1.
+
+**Two short ones, whenever the card is free (fit them in while something builds):**
+
+**Job 129, fire once more, read only.** `origin/wip/rev-fire` **e1dd1d33** (seven commits after the one you timed). The same ten cases as Job 124. A car burning close by must settle well under the ceiling now. Say plainly: is the near fire's cost on Ultra acceptable or not, and is the smoke of a near blast still dark enough three seconds in (one picture).
+
+**Job 130, the finished meadow onto the reviewed page.** Release 95 brings the reviewed meadow page to `main`. When `main` carries `9.0.0-rc.95`, merge it into `feat/better-grass-3` (a normal merge). Keep the review's mends **and** your flowers, straw and far edge; no test loosened. Time High and Ultra again, push, and report the head.
+
 ## 2026-12-28 02:10 UTC · a big new project, and you lead it: the night drive
 
 **First finish Jobs 122, 123 and 124, in that order, without hurry. Then this.** It is the owner's next great experiment. You have the graphics card and the most time, so you build the largest part and hold the pieces together. The engine agent makes driving and traffic, the Studio agent the exits, buildings and ads; both work in folders of their own from the interfaces below. I review once at the end of each milestone, so check your own work hard and say what is not proven.
