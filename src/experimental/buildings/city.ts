@@ -45,7 +45,7 @@ export function envelope(m: Parts, p: Parcel, { x, z, w, d, h, finish, bays: fro
     const pitch = (2 * a) / bays,
       mid = side ? 0 : finish === 'works' ? -a + pitch / 2 : -a + (Math.floor(bays / 2) + 0.5) * pitch;
     if (!m.level) {
-      p.facades.push({ width: 2 * a, height: h, bays, front: !side, party: false, finish });
+      p.facades.push({ width: 2 * a, height: h, bays, front: !side, party: p.recipe.kind === 'row' && !!(side % 2), finish });
       for (const [l, b, r] of side
         ? [[-a, 0, a]]
         : [

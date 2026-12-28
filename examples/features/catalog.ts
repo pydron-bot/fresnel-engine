@@ -822,6 +822,40 @@ view.update(dt, camera, renderer.domElement.height);`,
     keywords: ['rope', 'cable', 'line', 'mooring', 'power line', 'string lights', 'tow', 'wire', 'physics', 'harbour'],
   },
   {
+    slug: 'cloth',
+    title: 'Cloth',
+    summary: 'Flags, washing, awnings, sails and a tarpaulin that wave in the wind, lean on what they touch, and can be taken hold of. All in one draw.',
+    area: 'Physics & Characters',
+    layer: 'experimental',
+    icon: '⛵',
+    tint: 'linear-gradient(135deg,#b5342c,#f0e9da)',
+    about: [
+      'Each cloth is a net of points with weight, held at some of them. The wind presses on what stands across it, and eddies run along it. So a flag flaps, a sail fills and washing swings, all by the same rules.',
+      'The <b>truck</b> takes the air along with it as it comes by. Its tarpaulin lies on the load and beats between its hooks.',
+      '<b>Take hold</b> of any cloth with a finger or the mouse, and let go again.',
+    ],
+    cost: [
+      ['Draws', '1 for all the cloths together, 1 more in the shadow map'],
+      ['Processor', 'Out of sight, far away or in still air a cloth costs nothing'],
+      ['Quadro P1000, 720p', '0.3 ms on the processor for 6 cloths of 12 × 8 points, 3 ms for 20 of 24 × 16'],
+      ['Backends', 'WebGPU and WebGL 2'],
+    ],
+    snippet: `const cloths = new ClothSim({ capacity: 6 });
+const flag = cloths.add({
+  kind: 'flag', size: [3, 1.9], pins: 'left',
+  place: (u, v) => [0.1 + u * 3, 8 - v * 1.9, 0],
+});
+cloths.addBody({ kind: 'post', from: [0, 0, 0], to: [0, 8, 0], radius: 0.05 });
+const view = new ClothView(cloths);
+scene.add(view.mesh);
+// every frame
+cloths.setWind(6, 2);
+cloths.update(dt);
+view.update(dt, camera);`,
+    docs: [{ label: 'How to use it, what it costs, and its limits', href: GH + 'docs/roadmap/cloth.md' }],
+    keywords: ['cloth', 'flag', 'sail', 'awning', 'tarp', 'tarpaulin', 'washing', 'fabric', 'wind', 'soft'],
+  },
+  {
     slug: 'flocks',
     title: 'Flocks',
     summary: 'Up to a hundred thousand starlings at dusk that turn as one and part before a falcon, and a shoal that does the same before a shark.',
@@ -963,6 +997,47 @@ kit.loop('siren-1', 'siren', { x: car.x, z: car.z, vx: car.vx, vz: car.vz });
 kit.space?.room(0.2 * kit.space.enclosed);`,
     docs: [{ label: 'Guide: 3D sound', href: GH + 'docs/GUIDE.md#3d-sound' }],
     keywords: ['sound', 'audio', '3d', 'spatial', 'panning', 'doppler', 'occlusion', 'walls', 'echo', 'reverb', 'hrtf', 'headphones', 'voices', 'siren'],
+  },
+  {
+    slug: 'sound-studio',
+    title: 'Sound studio',
+    summary: 'A desk for every sound of a game: groups, an equalizer to pull with a finger, compressors, a gate, a limiter that looks ahead, rooms, echoes and dirt, meters, and snapshots that change it all softly.',
+    area: 'Sound',
+    layer: 'core',
+    icon: '🎚️',
+    tint: 'linear-gradient(135deg,#1d3a5f,#5b2a6e)',
+    about: [
+      'Tap once so that the browser lets sound play. A small band, a car and rain, all made in code, play over and over. Tap a strip at the bottom, then pull the points of its equalizer. The wheel makes a bell narrower or wider.',
+      'Turn <b>As mixed</b> off to hear it all as it came: the bass and the keys in each other\'s way, hiss between the strokes, and the car on top of the music. On, the music steps back while the car pulls away.',
+      'Go <b>in a tunnel</b>, <b>under water</b>, into <b>slow motion</b> or put the band <b>on the phone</b>: each is the same desk with a few things changed, and the way there is soft.',
+      'Whatever is off isn\'t in the chain, and costs nothing. Whatever comes, goes or changes places does so in a crossfade, so nothing clicks.',
+      'Games made with <code>Mixer</code> before sound as they did, to the last bit.',
+    ],
+    cost: [
+      ['Equalizer, 4 bands', '0.4 % of one core'],
+      ['Compressor', '0.6 %; 1.0 % when it looks ahead or listens to another sound'],
+      ['Gate · limiter', '1.5 % · 1.7 %, or 0.8 % when it only minds the samples'],
+      ['Three bands · reverb · echo', '2.4 % · 3.5 % · 0.6 %'],
+      ['Other effects', '0.2 % (width) to 3.1 % (phaser)'],
+      ['Measured', 'on a server (an i5-8500T), not on a phone: <code>measureSoundCost</code> tells for yours'],
+      ['Backends', 'Web Audio, no graphics involved'],
+    ],
+    snippet: `const mixer = new Mixer(context, context.destination, {
+  channels: { score: { into: 'music' }, radio: { into: 'music' }, engine: 1, rain: 0.6 },
+  groups: { music: 0.8 },
+});
+mixer.rackOf('engine').add(new Equalizer(context, [
+  { kind: 'low cut', hz: 45, slope: 24 },
+  { kind: 'bell', hz: 320, gain: -5, follow: { above: -24 } },
+]));
+// The music makes room for the engine.
+mixer.rackOf('music').add(new Compressor(context, { side: mixer.tap('engine') }));
+mixer.rack.add(new Limiter(context, { ceiling: -1 }));
+// The whole desk as data, and other desks to go to softly.
+const desk = new SoundDesk(mixer, {}, { tunnel: { strips: { engine: { rack: SOUND_CHAINS.tunnel } } } });
+desk.go('tunnel', 0.8); // and desk.step(dt) every frame`,
+    docs: [{ label: 'Guide: A desk for sound', href: GH + 'docs/GUIDE.md#a-desk-for-sound' }],
+    keywords: ['sound', 'audio', 'mixer', 'equalizer', 'eq', 'compressor', 'limiter', 'gate', 'expander', 'sidechain', 'ducking', 'loudness', 'lufs', 'meter', 'spectrum', 'studio', 'mastering'],
   },
   {
     slug: 'animation',
@@ -1129,6 +1204,57 @@ const measures = rollVehicleMeasures('suv', 4242, 'realistic');
 const vehicle = buildVehicle('suv', { ...measures, length: 5.2 }, { look: 'curbside', lod: 'near' });
 // vehicle.body, vehicle.glass, vehicle.combined, vehicle.lamps, vehicle.metadata`,
     keywords: ['vehicles', 'procedural', 'rules', 'cars', 'trucks', 'semi', 'traffic', 'lod', 'curbside'],
+  },
+  {
+    slug: 'materials',
+    title: 'Materials shelf',
+    summary: 'Forty-four procedural PBR materials across eight families — metal, stone, wood, fabric, plastic, glass, paint and living tissue — in true meters with one shared shader per family.',
+    area: 'Lighting',
+    layer: 'experimental',
+    icon: '🧱',
+    tint: 'linear-gradient(135deg,#4f3b2b,#2c545c)',
+    about: [
+      'Every material comes from a compact, Three.js-free recipe (<code>MATERIAL_RECIPES</code>) in <code>src/experimental/materialsShelf/</code>. Patterns sample world space at their true repeat size in meters (<code>tileMeters</code>) so a brick wall or ceramic tile matches reality on any object.',
+      'All recipes in a family share one TSL shader graph (at most eight programs total across all forty-four materials). Distance-faded micro-bump normals and Kaplanyan curvature specular anti-aliasing eliminate shimmer when the camera moves.',
+      'Every material exposes live <b>Wear</b>, <b>Dust</b>, <b>Wetness</b> and <b>Frost</b> layer uniforms, plus a per-channel <code>sssMm</code> subsurface mean-free-path setting in millimeters.',
+    ],
+    cost: [
+      ['Shaders', 'at most 8 family programs for all 44 materials'],
+      ['Textures', '0 downloaded maps (pure procedural world-space TSL)'],
+      ['Layers', 'live uniform updates (wear, dust, wetness, frost); zero recompiles'],
+      ['Backends', 'WebGPU and WebGL 2'],
+    ],
+    snippet: `import { createShelfMaterial, HERO_TWELVE_IDS } from 'fresnel-engine/experimental';
+
+const brick = createShelfMaterial('brick', { wetness: 0.25, dust: 0.1 });
+wall.material = brick.material;
+// Live layer change — zero shader recompile:
+brick.setLayers({ frost: 0.6 });`,
+    keywords: ['materials', 'pbr', 'metal', 'stone', 'wood', 'fabric', 'velvet', 'glass', 'paint', 'sss', 'wear', 'dust', 'wetness', 'frost', 'procedural'],
+  },
+  {
+    slug: 'subsurface',
+    title: 'Light under the surface (SSS)',
+    summary: 'See how light travels through skin, wax and jade. Change the scattering distance in millimeters.',
+    area: 'Lighting',
+    layer: 'experimental',
+    icon: '🕯️',
+    tint: 'linear-gradient(135deg,#6e2820,#1c4d40)',
+    about: [
+      'Extends Render Lab’s bust-bound <code>SssMode</code> into a reusable property (<code>attachSubsurface</code>) driven by mean free path in millimeters per RGB channel (e.g. human skin <code>[12, 4, 2.2]</code>, candle wax <code>[16, 10.5, 4.5]</code>, imperial jade <code>[3, 11, 6.2]</code>).',
+      'Every tier uses a shared 128×64 lookup table. Baked thickness lets light shine through thin surfaces without an extra render pass.',
+      'Shown here on a sculpted 5-finger articulated sedan driver’s hand gripping a steering wheel rim (backlit by warm oncoming light), alongside skin, wax, jade, milk, orange peel and a waxy leaf.',
+    ],
+    cost: [
+      ['All tiers', '1 shared 128×64 LUT read per SSS pixel, 0 extra render passes'],
+      ['Thickness', 'baked once into vertex attribute aThickness (0 extra raycasts per frame)'],
+      ['Backends', 'WebGPU and WebGL 2'],
+    ],
+    snippet: `import { attachSubsurface, bakeVertexThickness } from 'fresnel-engine/experimental';
+
+bakeVertexThickness(handGeo);
+const sss = attachSubsurface(skinMat, { mfpMm: [12, 4, 2.2], mode: 'lut', hasThicknessAttr: true });`,
+    keywords: ['sss', 'subsurface', 'burley', 'skin', 'wax', 'jade', 'hand', 'thickness', 'lut', 'translucency'],
   },
 ];
 

@@ -32,9 +32,11 @@ export class PlaySession {
       captureContacts: true,
       onRule: (id, action) => {
         const mesh = this.instances.get(id) as T.Mesh<T.BoxGeometry, T.MeshStandardMaterial>;
-        if (action.do === 'open') mesh.material.visible = false;
-        else if (action.do === 'glow') mesh.material.emissive.set(action.color);
-        else mesh.material.color.set(action.color);
+        for (const material of new Set(Array.isArray(mesh.material) ? mesh.material : [mesh.material])) {
+          if (action.do === 'open') material.visible = false;
+          else if (action.do === 'glow') material.emissive.set(action.color);
+          else material.color.set(action.color);
+        }
       },
       walkable: bay ? onLand : undefined,
     });

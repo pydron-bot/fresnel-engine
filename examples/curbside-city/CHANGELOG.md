@@ -1,5 +1,14 @@
 # Curbside
 
+## [0.113.0] - 2026-12-28 — Towns without the wait
+
+**Driving from town to town on a phone no longer waits for shaders.** An iPhone shows nothing while it prepares one, up to two seconds each, and the road from the City to Port Sterling met 23 of them, 41 on the way back.
+
+- They are prepared behind the loading screen now, and then whenever nothing moves: on the title, in the pause menu, on the map, or standing still. What was prepared once stays for as long as the game is open.
+- After such a rest there are none left between the City, Port Sterling, Palmera, Low Key and Northridge (two were met on the way from Palmera to Low Key and into Northpass, before the last mend).
+- **Limit:** whoever drives off at once still meets 13 on the first way out. By our reckoning a phone needs about 20 seconds of rest if you begin in the City, 50 in Port Sterling and 80 in Low Key, all at once or in pieces.
+- Measured on a desktop at a phone's pace. Nobody has driven it on an iPhone yet.
+
 ## [0.112.0] - 2026-12-27 — Real clouds, and jobs that wait for a race
 
 **Real clouds.** On High and Ultra the clouds have depth: they drift over the town, dim the sun, and their shadows cross the streets. In a storm they hang low and dark. (With WebGPU; phones keep the painted sky.)

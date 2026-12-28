@@ -183,7 +183,7 @@ export async function viewport(
     if (selection.visible) selection.box.expandByScalar(0.06);
     invalidate();
   }
-  function focus(opening = false) {
+  function focus(opening = false, detail = false) {
     const center = new T.Vector3(...([doc.spawn?.[0] ?? 0, 0, doc.spawn?.[1] ?? 0] as const));
     let r = 'tiles' in doc ? 24 : 9;
     if (opening && 'tiles' in doc && doc.sea === true) {
@@ -199,7 +199,7 @@ export async function viewport(
       }
       box.getCenter(center);
       const diagonal = box.getSize(new T.Vector3()).length();
-      r = Math.max(6, diagonal * 1.55);
+      r = detail ? Math.max(0.8, diagonal * 1.14) : Math.max(6, diagonal * 1.55);
       const aspect = canvas.clientWidth / Math.max(canvas.clientHeight, 1);
       if (aspect > 0 && aspect < 1) {
         const halfFov = Math.atan(Math.tan(camera.fov * Math.PI / 360) * aspect);
@@ -220,6 +220,7 @@ export async function viewport(
   let editWeather: ReturnType<typeof weather>, playWeather: ReturnType<typeof weather>, weatherTime = 0;
   function show(data: Layout, ids: Set<string>, reset: boolean, opening = false) {
     editWeather?.dispose();
+    models.setEvening(data.evening === true);
     editWeather = weather(scene, data);
     doc = data;
     selected = ids;
@@ -391,6 +392,7 @@ export async function viewport(
     }
     const cars = nodes(copy).filter((n) => n.drive && n.parent === null);
     driver = cars.find((n) => selected.has(n.id)) ?? cars[0];
+    models.setEvening(copy.evening === true);
     if ('tiles' in copy) {
       activeScene = sky();
       weatherTime = 0;
@@ -420,6 +422,7 @@ export async function viewport(
       play = new PlaySession(copy, models, canvas);
       begin = { ...play.sim.player };
       activeScene = play.scene;
+      playWeather = weather(activeScene, copy);
       activeCamera = play.camera;
       guards = watch(nodes(copy), play, canvas, !game, selected.values().next().value);
       if(stand)for(const id of stand.ids){
@@ -671,7 +674,7 @@ export async function viewport(
   }
   await renderer.setAnimationLoop(render);
   return {
-    drawPatrol, endPatrol,
+    drawPatrol, endPatrol, invalidate,
     surface: {
       canvas,
       camera,

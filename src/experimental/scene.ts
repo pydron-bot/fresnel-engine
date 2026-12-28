@@ -6,6 +6,7 @@ import { validateLandscape, type Landscape } from './landscape';
 import { surfacesEqual, validateSurface, type TextureRef } from './materials';
 import type { SurfaceGraph } from './shaderGraph';
 export interface Surface {
+  coats?: import('./materialsShelf/coats').Coat[];
   shader?: SurfaceGraph;
   color: string;
   metalness: number;

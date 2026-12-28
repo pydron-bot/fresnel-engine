@@ -14,6 +14,31 @@ export default defineConfig({
   root: 'examples',
   base: './',
   plugins: [docsDev(), townPlayer(), tetherArenas(resolve(__dirname, 'examples/tethered')), {
+    // Home lists every editor's projects. In dev, following their re-exports
+    // individually can exhaust Chromium's network queue on a return visit.
+    // Bundle just this entry from source. Keep packages under Vite's resolver.
+    name: 'studio-home-dev',
+    apply: 'serve',
+    enforce: 'pre',
+    async load(id) {
+      if (id !== resolve(__dirname, 'examples/studio/home.ts')) return;
+      const { build } = await import('esbuild');
+      const result = await build({
+        absWorkingDir: __dirname,
+        entryPoints: [id],
+        tsconfig: 'tsconfig.examples.json',
+        target: 'es2022',
+        format: 'esm',
+        packages: 'external',
+        bundle: true,
+        write: false,
+        metafile: true,
+        sourcemap: 'inline',
+      });
+      for (const source of Object.keys(result.metafile.inputs)) this.addWatchFile(resolve(__dirname, source));
+      return result.outputFiles[0].text;
+    },
+  }, {
     name: 'reference-dev',
     configureServer(server) {
       let pages: Map<string, string> | undefined;
@@ -115,6 +140,7 @@ export default defineConfig({
         studio: resolve(__dirname, 'examples/studio/index.html'),
         roadmap: resolve(__dirname, 'examples/features/roadmap/index.html'),
         hub: resolve(__dirname, 'examples/index.html'),
+        milestones: resolve(__dirname, 'examples/milestones/index.html'),
         tether: resolve(__dirname, 'examples/tether-arena/index.html'),
         tethered: resolve(__dirname, 'examples/tethered/index.html'),
         tetheredEditor: resolve(__dirname, 'examples/tethered/editor.html'),
@@ -139,6 +165,8 @@ export default defineConfig({
         sfxlab: resolve(__dirname, 'examples/vfx-sfxlab/index.html'),
         clusteredLighting: resolve(__dirname, 'examples/clustered-lighting/index.html'),
         features: resolve(__dirname, 'examples/features/index.html'),
+        featMaterials: resolve(__dirname, 'examples/features/materials/index.html'),
+        featSubsurface: resolve(__dirname, 'examples/features/subsurface/index.html'),
         featBuildings: resolve(__dirname, 'examples/features/buildings/index.html'),
         featTrees: resolve(__dirname, 'examples/features/tree-designer/index.html'),
         featClustered: resolve(__dirname, 'examples/features/clustered-lighting/index.html'),
@@ -163,11 +191,13 @@ export default defineConfig({
         featPlanet: resolve(__dirname, 'examples/features/planet/index.html'),
         featFaces: resolve(__dirname, 'examples/features/faces/index.html'),
         featRopes: resolve(__dirname, 'examples/features/ropes/index.html'),
+        featCloth: resolve(__dirname, 'examples/features/cloth/index.html'),
         featFlocks: resolve(__dirname, 'examples/features/flocks/index.html'),
         featFracture: resolve(__dirname, 'examples/features/fracture/index.html'),
         featScans: resolve(__dirname, 'examples/features/scans/index.html'),
         featGroundTracks: resolve(__dirname, 'examples/features/ground-tracks/index.html'),
         featLensLight: resolve(__dirname, 'examples/features/lens-light/index.html'),
+        featSoundStudio: resolve(__dirname, 'examples/features/sound-studio/index.html'),
         featSoundSpace: resolve(__dirname, 'examples/features/sound-space/index.html'),
         featAnimation: resolve(__dirname, 'examples/features/animation/index.html'),
         nightDrive: resolve(__dirname, 'examples/night-drive/index.html'),
