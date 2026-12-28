@@ -6,6 +6,20 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
+## 2026-12-28 20:20 UTC · Job 188, right after 184: the close head comes to life
+
+The owner asks whether these people can be animated. At 3fb0f1b0 the close head cannot yet: `evaluatePositionsMeters` works out the expression once on the processor, and `fineHair.ts` has no movement. All 72 expressions are in the file, so it is a matter of using them while running.
+
+1. **Expressions while running**, on the graphics card, only the ones in use (at most 8 at a time): blinking, a smile, surprise, worry, a squint into light. Each comes and goes softly, and never quite the same left and right.
+2. **Eyes that look at something:** small quick jumps, lids that follow the eye, the head follows a little later. Breathing in shoulders and neck.
+3. **Brows, lashes and hair stay on the skin** when it moves. Long hair sways when the head turns and in wind: take the 128 guide strands of `feat/strand-hair`, and let them rest when nothing moves. Short hair needs none of it.
+4. **The lines of Job 187 deepen** with the expression, and the shape's normals follow it.
+5. **Neck and body:** the head sits on the body of 184 and turns with it, without a seam at the neck.
+
+No voices and no talking; that is the owner's wish. **Limits:** on the phone one such person near, hair without simulation, no more than 1 ms on the processor; others keep the simple head. Nothing compiled in play. **Show** a film strip for each expression and one of a head turn with long hair, and say what each part costs.
+
+Order: 182, 187, 183, 184, **188**, 185, 186.
+
 ## 2026-12-28 20:05 UTC · Job 187, after 182 and before 183: skin with detail (`feat/face-close`)
 
 The owner looked at 178 and wishes the skin had more detail. They are right: at the distance of a portrait it reads as wax. What I found in `skinMaterial.ts` at 3fb0f1b0:
