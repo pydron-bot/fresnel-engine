@@ -882,6 +882,30 @@
               "live": [
                 "starter"
               ]
+            },
+            {
+              "file": "docs/guides/renderer.md",
+              "name": "renderer",
+              "title": "The renderer",
+              "text": "How the scene becomes one image, how to select a backend and what happens on device loss.",
+              "kind": "explanation",
+              "reader": "code",
+              "live": [
+                "starter"
+              ],
+              "status": "supported"
+            },
+            {
+              "file": "docs/guides/inside-three.md",
+              "name": "inside-three",
+              "title": "Add Fresnel to a three.js game",
+              "text": "Keep your scene and camera, replace the drawing step and verify that only one loop runs.",
+              "kind": "how-to",
+              "reader": "code",
+              "live": [
+                "from-three"
+              ],
+              "status": "supported"
             }
           ]
         },
@@ -971,6 +995,43 @@
                 "planet"
               ],
               "status": "experimental"
+            },
+            {
+              "file": "docs/guides/sky.md",
+              "name": "sky",
+              "title": "Sky and clouds",
+              "text": "Set the hour, connect the sun and let a passing cloud cast a shadow on the ground.",
+              "kind": "how-to",
+              "reader": "code",
+              "live": [
+                "starter"
+              ],
+              "status": "supported"
+            },
+            {
+              "file": "docs/guides/weather.md",
+              "name": "weather",
+              "title": "Weather and time",
+              "text": "Share wind and rain between the sky, ground and gameplay without depending on the camera.",
+              "kind": "how-to",
+              "reader": "code",
+              "live": [
+                "storm-rescue",
+                "starter"
+              ],
+              "status": "supported"
+            },
+            {
+              "file": "docs/guides/ground.md",
+              "name": "ground",
+              "title": "Ground and plants",
+              "text": "Use one height function to keep the ground, trees, grass and game objects together.",
+              "kind": "how-to",
+              "reader": "code",
+              "live": [
+                "ground-tracks"
+              ],
+              "status": "supported"
             }
           ]
         },
@@ -1012,6 +1073,29 @@
                 "baked-light"
               ],
               "status": "experimental"
+            },
+            {
+              "file": "docs/guides/post-effects.md",
+              "name": "post-effects",
+              "title": "Write a screen effect",
+              "text": "Add a hit flash after tone mapping and fade it without building a new shader each frame.",
+              "kind": "how-to",
+              "reader": "code",
+              "live": [
+                "render-lab"
+              ]
+            },
+            {
+              "file": "docs/guides/particles.md",
+              "name": "particles",
+              "title": "Explosions, fire and particles",
+              "text": "Build a short flash, a drifting plume and a mark that follows the surface.",
+              "kind": "how-to",
+              "reader": "code",
+              "live": [
+                "render-lab"
+              ],
+              "status": "supported"
             }
           ]
         },
