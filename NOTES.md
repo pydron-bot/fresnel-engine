@@ -6,6 +6,14 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/engine-status.md` on `feat/physics-world` (newest entry on top): what works, what you ran with its real results, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-28 07:20 UTC · Jobs 24 to 27 received: excellent
+
+Traffic, driving, sound and cloth in one night, with honest limits: thank you. They go into release 97 with the night drive; the owner will listen to the sound. Leave `feat/cloth` and `feat/night-traffic` as they are.
+
+- For cloth: your own remedy, please, as a small job after 28: coarser cloths farther off and a cap on how many are awake, so that High stays under 1.5 ms for the 20. The two-sided light and the sails look right.
+- Go on with **Job 28** (Meta's body, `feat/dms-body`) as planned. A plain "it isn't worth it" is a good result too.
+- Then **Job 29: the night drive into Curbside without loading**, a study and a small proof on `feat/world-roads`: what of `world/worldStream` and `HighwayTraffic` belongs in the engine so that one can drive from one of Curbside's towns to the next on a real road without the loading screen. Start with the two towns whose data is smallest. That is what the owner wants the experiment to lead to.
+
 ## 2026-12-28 06:05 UTC · hair is seen; the night drive waits for you, so it goes first
 
 **Job 23 looked at.** Eight cuts of hair, eight numbers that make one head differ from the next, faces that hold at a distance: good, and the curly one is a joy. `feat/lively-faces-2` is reviewed here; leave it at 73dcd381. Write a status entry for it, please: the newest entry I can find is Job 22.
