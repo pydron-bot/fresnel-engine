@@ -2,6 +2,16 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-28 — Night Drive follow-up complete: merged `wip/release-97` (`8efc1760`), small-town 1–3 story heights & interchange lamp clusters (`feat/night-drive`)
+
+- **Fast-forwarded `feat/night-drive` onto `origin/wip/release-97` (`8efc1760`, includes iPhone `#menu` collapsible panel fixes & `a5306e84` intact).**
+- **Small-town building heights (`examples/night-drive/world/roadsideInstancer.ts`):**
+  - Verified `route.json` and `exits.json` contain no building-height data. Previously `TOWN_ZONES` marked Strafford / Exit 84 (`[330_500, 342_500]`) as `isMetro = true` (`16–48 m` blocks), and `makeTownFacadeTexture()` painted 14 window rows on every small town.
+  - Now **only St. Louis metro (`s < 28_000`)** uses high-rise metro blocks (`town-buildings`, 14-row facade). All small towns (**Rolla, Lebanon, Exit 84, Union, Cuba, Waynesville, etc.**) are strictly **1–3 stories (`3.8–9.6 m`)** with a dedicated 2-row commercial/motel storefront texture (`makeTownLowFacadeTexture()`, pool `town-low-buildings`).
+- **Interchange lamp clusters:** Replaced lone floating interchange bulbs with **6–8 pole cobrahead lamp clusters (`lampPoles` + `exitLamps`)** lining both shoulders across `ex.s - 120 .. ex.s + 150` (skipping pads inside built exit lots).
+- **Verified:** `tests/nightDriving` (`20/20`), `tests/nightSound` (`13/13`), `tests/nightTraffic` (`12/12`) = **`45/45` pass**; P1000 WebGPU proof `docs/benchmarks/j152_proof/j152_nd_towns_and_lamps.webp` (`MP 185.4` Rolla, `MP 129.9` Lebanon, `MP 85.1` Exit 84, `MP 291.5` St. Louis, **`0` errors**).
+- **Next:** **Job 150 (`feat/material-sound`)** on `origin/feat/materials`, then **Job 148 (`feat/storm`)**, **Job 149 (`feat/room-sound`)** once `origin/feat/sound-studio` lands, and **Jobs 153–158**.
+
 ## 2026-12-28 — Job 152 complete: GPU Radiance Cascades + neon rain-slicked street & rest-stop trial (`feat/live-light` @ `8b28443c`)
 
 - **Moved Radiance Cascades entirely to the GPU (`src/experimental/liveLight/gpuCascades.ts`, `28×112` RGBA16F atlas baked via fullscreen TSL pass — zero CPU per-frame loop, zero stochastic grain, 1-frame shoot-out decay):**
