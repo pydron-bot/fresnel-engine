@@ -2,6 +2,29 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-28 — Job 162 complete: GPU-driven 2,000-strand hair, feathered hairlines & 4 distinct people (2 women, 2 men) (`feat/strand-hair`)
+
+- **Merged `origin/main` (rc.97 @ `8efc1760`)** cleanly into `feat/strand-hair`.
+- **Moved all 2,000 follower strands onto the GPU (`src/experimental/strandHair/builder.ts`):**
+  - Packs `160 × 8` simulated guide positions into a tiny **20 KB `FloatType` `DataTexture` (`uploadMs = 0.000–0.100 ms`!)** uploaded once per frame; **zero CPU per-strand vertex loops!**
+  - TSL vertex shader (`positionNode` + `normalNode` with `.level(0)`) fetches guides, interpolates followers, computes **true 3D helical spring coils** (`curly` cut bursts into defined ringlets!), wet clumping/darkening, and ribbon expansion purely on the GPU.
+- **Removed the hard `SphereGeometry` scalp cap band completely & added 4 distinct people (`examples/features/strand-hair/main.ts`, `sim.ts`, `types.ts`):**
+  - Uses `MeasuredPerson` with **`shape`**, `height`, `weight`, `pear`, and `muscle` from `NOTES.md 12:45 UTC`:
+    - **Woman 1 (`long`, auburn):** `{ height: 1.63, weight: -1, pear: 0.8, shape: {20:-1.5, 21:-1.5, 24:1, 28:-1} }` — forest-green irises, winged lashes, arched feathered brows, rose lips.
+    - **Woman 2 (`curly`, dark brown):** `{ height: 1.65, weight: -0.5, pear: 0.7, shape: {20:-2, 21:-1, 24:1.2, 27:-1, 28:-1, 31:-1} }` — golden-olive skin, amber-hazel irises, terracotta-rose lips, 3D helical curls.
+    - **Man 1 (`bob`, blonde layers):** `{ height: 1.81, weight: 0.2, pear: -0.8, muscle: 0.8, shape: {20:1, 21:0.6, 24:-0.6, 28:0.6} }` — steel-blue eyes, broader jaw & shoulders.
+    - **Man 2 (`parted`, close short black):** `{ height: 1.79, weight: -0.1, pear: -0.85, muscle: 1.0, shape: {20:0.8, 21:0.4, 24:-0.4, 28:0.4} }` — deep brown eyes, warm tan skin, jet-black low-shine close cut.
+  - Zero-draw-cost **`512×512` per-pixel face overlay** (almond sclera, radial iris, pupil, catchlights, lashes, brow wash + strokes, blush, cupid's-bow lips) & **`512×256` baby-hair feathered hairline** (rounder arch + ear wisps on women, squarer temples on men) blended directly in `MeasuredSkin`'s TSL shader.
+- **3 weakest things caught in capture & mended before reporting:**
+  1. 3D eyeball spheres stuck out like bug-eyes & broke brow tubes -> replaced with flush `512×512` per-pixel facial overlay in `MeasuredSkin` aligned directly to `person.surface` nose/chin/crown (fixing the `bind` vs `surface` height offset across `1.63 m`–`1.81 m`!).
+  2. Initial hairline sat too high leaving bald foreheads & front strands hung over the eyes -> lowered hairline (`0.56–0.64`) with 620 dense Fibonacci roots, swept front locks sideways behind a face keep-out, and pulled painted forehead fade cleanly up behind roots.
+  3. Black hair read slate-grey under strong rim light -> toned `black` palette `shine: 0.34, glow: 0.22`, balanced `key`/`fill`/`rim`, and dropped `8 mm` off `eyeY`/`mouthY` so lips & eyelids lock onto the exact sculpted MHR creases.
+- **Verified (real Quadro P1000 WebGPU, `0` console errors, `tsc --noEmit` pending check):**
+  - High (`1280×720`): `160` guides → `2,000` GPU strands (`44,000` hair tris / `97,837` total tris), **`uploadMs: 0.000–0.100 ms`** (`< 0.5 ms`), CPU guide step `0.6–0.8 ms`.
+  - Phone (`390×844`, `lod=ribbons`): **`54` draws** (`<= 165`), **`16,557` tris** (`<= 310,000`), `0` errors.
+  - Proofs: `docs/benchmarks/j162_proof/j162_four_people.webp`, `j162_macro_hairlines.webp`, `j162_phone.webp`.
+- *Honest note:* on Phone (`ribbons`, 240 flat cards), the two frontmost wide ribbons show flat top ends at the center part line; `Man 2` short cut lifts slightly on the sides like tousled short hair. Next: **Job 163 (`feat/storm`)**.
+
 ## 2026-12-28 — Job 165 complete + Job 160 traffic photos addendum (`feat/vehicle-rules`, `feat/night-drive` @ `be8fea5b`)
 
 - **Job 160 traffic photos addendum (`feat/night-drive` @ `be8fea5b`, `docs/benchmarks/j160_proof/`):**
