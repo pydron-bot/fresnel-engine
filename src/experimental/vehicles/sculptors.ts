@@ -11,7 +11,7 @@ import {
   type GeomData, type Pt2, type V3,
 } from './geometry';
 import { addHairlineSeam, addLicensePlate, buildContinuousPassengerVehicle, buildContinuousPickupTruck } from './bodySurface';
-import { buildCloseVehicle } from './closeSpline/closeVehicles';
+import { buildCloseVehicle, hasCloseBody } from './closeSpline/closeVehicles';
 import { clampVehicleMeasures, getPreset, hexToLinear, stylizeCurbsideHex } from './presets';
 import type {
   GeneratedVehicle, VehicleAxleMeta, VehicleDoorMeta, VehicleKind, VehicleLampSpec,
@@ -146,7 +146,7 @@ function addWheel(
   B: MeshCollector, x: number, y: number, r: number, w: number,
   near: boolean, heavy: boolean, spokeCount: number, rimHex: number, tireHex: number, caliperHex: number,
 ): void {
-  const n = near ? (heavy ? 14 : 16) : 8;
+  const n = near ? 28 : 10;
   const hw = w * 0.5;
   const rr = r * (heavy ? 0.56 : 0.64);
   const prof: Pt2[] = ((near
@@ -495,13 +495,13 @@ export function buildVehicle(
   const near = lod === 'near';
   const preset = getPreset(kind);
   const m = clampVehicleMeasures(kind, partialMeasures, look);
-  // Job 165: showroom bicubic B-spline close LOD (40k–80k tris, real cutouts, separate clearcoat/trim/glass materials).
-  if (lod === 'close' && (kind === 'sedan' || kind === 'suv' || kind === 'pickup')) {
-    const closeBuilt = buildCloseVehicle(kind, m, look, options.trimHex);
+  // The five passenger bodies share their shape across near and close levels.
+  if (hasCloseBody(kind) && (lod === 'close' || (lod === 'near' && kind !== 'delivery_van' && kind !== 'day_cab'))) {
+    const closeBuilt = buildCloseVehicle(kind, m, look, lod, options.trimHex);
     return {
       kind,
       look,
-      lod: 'close',
+      lod,
       seed: m.seed,
       measures: m,
       ...closeBuilt,
