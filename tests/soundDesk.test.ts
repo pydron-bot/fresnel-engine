@@ -461,7 +461,7 @@ describe('a desk as data', () => {
         if (id === 'bands') continue;
         const knob = maker.knobs.find((k) => k.id === id);
         if (typeof v === 'string') expect(maker.choices?.[id], name).toContain(v);
-        else expect(knob && v >= knob.min && v <= knob.max, `${name}: ${e.id}.${id}`).toBe(true);
+        else expect(knob && (v as number) >= knob.min && (v as number) <= knob.max, `${name}: ${e.id}.${id}`).toBe(true);
       }
     }
   });

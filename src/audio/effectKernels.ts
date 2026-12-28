@@ -107,5 +107,41 @@ export const effectKernels: Kernels = () => {
       latency: () => Math.round(behind[heard]),
     };
   };
-  return { crush, pitch };
+  /** A copy that sweeps between 0.3 and 6 ms behind the sound, and is fed back. */
+  const flange = (rate: number, channels: number): Kernel => {
+    const o: Record<string, number> = { hz: 0.2, depth: 0.7, again: 0.6, mix: 0.5 }, now = { ...o };
+    const size = 1024 * Math.ceil(rate / 48000), lines = Array.from({ length: channels }, () => new Float32Array(size));
+    let at = 0, phase = 0, first = true;
+    return {
+      set(n) {
+        Object.assign(o, n);
+        if (first) Object.assign(now, o);
+        first = false;
+      },
+      process(input, output) {
+        for (let i = 0; i < output[0].length; i++) {
+          now.depth += (o.depth - now.depth) * 0.0005;
+          now.again += (o.again - now.again) * 0.001;
+          now.mix += (o.mix - now.mix) * 0.002;
+          phase += o.hz / rate;
+          if (phase >= 1) phase -= 1;
+          for (let c = 0; c < output.length; c++) {
+            // The right side is a quarter behind, which makes it wide.
+            const turn = 0.5 - 0.5 * Math.cos(2 * Math.PI * (phase + c * 0.25));
+            const by = (0.0003 + 0.0057 * Math.min(1, now.depth) * turn) * rate;
+            const p = at - by, k = Math.floor(p), f = p - k, line = lines[c];
+            const a = line[(k - 1 + size) % size], b = line[(k + size) % size], d = line[(k + 1 + size) % size], e = line[(k + 2 + size) % size];
+            const late = b + 0.5 * f * (d - a + f * (2 * a - 5 * b + 4 * d - e + f * (3 * (b - d) + e - a)));
+            const x = (input[c] ?? input[0])[i];
+            line[at] = x + late * Math.min(0.95, Math.max(-0.95, now.again));
+            output[c][i] = x * (1 - now.mix) + late * now.mix;
+          }
+          at = at + 1 === size ? 0 : at + 1;
+        }
+      },
+      reduction: () => 0,
+      latency: () => 0,
+    };
+  };
+  return { crush, pitch, flange };
 };

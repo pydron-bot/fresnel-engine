@@ -176,10 +176,15 @@ export class Rack {
       g.gain.setValueAtTime(a, t + LEAD);
       g.gain.linearRampToValueAtTime(b, t + LEAD + FADE);
     }
+    // What it is fed swells too: a room or an echo would repeat the start of a sound cut in the middle as a click.
+    const feed = comes ? context.createGain() : null;
     before.connect(past).connect(after);
-    if (comes) {
+    if (feed) {
+      feed.gain.value = 0;
+      feed.gain.setValueAtTime(0, t + 0.2 * LEAD);
+      feed.gain.linearRampToValueAtTime(1, t + 0.8 * LEAD);
       before.disconnect(after);
-      before.connect(input);
+      before.connect(feed).connect(input);
     } else output.disconnect(after);
     output.connect(through).connect(after);
     this.busy = true;
@@ -190,8 +195,12 @@ export class Rack {
         setTimeout(end, 15);
         return;
       }
-      if (comes) output.connect(after);
-      else {
+      if (feed) {
+        output.connect(after);
+        before.connect(input);
+        before.disconnect(feed);
+        feed.disconnect();
+      } else {
         before.connect(after);
         before.disconnect(input);
       }

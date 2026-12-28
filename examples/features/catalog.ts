@@ -967,7 +967,7 @@ kit.space?.room(0.2 * kit.space.enclosed);`,
   {
     slug: 'sound-studio',
     title: 'Sound studio',
-    summary: 'A desk for every sound of a game: groups, an equalizer to pull with a finger, compressors, a gate, a limiter that looks ahead, and meters.',
+    summary: 'A desk for every sound of a game: groups, an equalizer to pull with a finger, compressors, a gate, a limiter that looks ahead, rooms, echoes and dirt, meters, and snapshots that change it all softly.',
     area: 'Sound',
     layer: 'core',
     icon: '🎚️',
@@ -975,14 +975,16 @@ kit.space?.room(0.2 * kit.space.enclosed);`,
     about: [
       'Tap once so that the browser lets sound play. A small band, a car and rain, all made in code, play over and over. Tap a strip at the bottom, then pull the points of its equalizer. The wheel makes a bell narrower or wider.',
       'Turn <b>As mixed</b> off to hear it all as it came: the bass and the keys in each other\'s way, hiss between the strokes, and the car on top of the music. On, the music steps back while the car pulls away.',
+      'Go <b>in a tunnel</b>, <b>under water</b>, into <b>slow motion</b> or put the band <b>on the phone</b>: each is the same desk with a few things changed, and the way there is soft.',
       'Whatever is off isn\'t in the chain, and costs nothing. Whatever comes, goes or changes places does so in a crossfade, so nothing clicks.',
       'Games made with <code>Mixer</code> before sound as they did, to the last bit.',
     ],
     cost: [
       ['Equalizer, 4 bands', '0.4 % of one core'],
-      ['Compressor', '0.6 %; 1.1 % when it looks ahead or listens to another sound'],
-      ['Gate · limiter', '1.7 % · 2.1 %, or 0.9 % when it only minds the samples'],
-      ['Three bands', '2.5 %'],
+      ['Compressor', '0.6 %; 1.0 % when it looks ahead or listens to another sound'],
+      ['Gate · limiter', '1.5 % · 1.7 %, or 0.8 % when it only minds the samples'],
+      ['Three bands · reverb · echo', '2.4 % · 3.5 % · 0.6 %'],
+      ['Other effects', '0.2 % (width) to 3.1 % (phaser)'],
       ['Measured', 'on a server (an i5-8500T), not on a phone: <code>measureSoundCost</code> tells for yours'],
       ['Backends', 'Web Audio, no graphics involved'],
     ],
@@ -996,7 +998,10 @@ mixer.rackOf('engine').add(new Equalizer(context, [
 ]));
 // The music makes room for the engine.
 mixer.rackOf('music').add(new Compressor(context, { side: mixer.tap('engine') }));
-mixer.rack.add(new Limiter(context, { ceiling: -1 }));`,
+mixer.rack.add(new Limiter(context, { ceiling: -1 }));
+// The whole desk as data, and other desks to go to softly.
+const desk = new SoundDesk(mixer, {}, { tunnel: { strips: { engine: { rack: SOUND_CHAINS.tunnel } } } });
+desk.go('tunnel', 0.8); // and desk.step(dt) every frame`,
     docs: [{ label: 'Guide: A desk for sound', href: GH + 'docs/GUIDE.md#a-desk-for-sound' }],
     keywords: ['sound', 'audio', 'mixer', 'equalizer', 'eq', 'compressor', 'limiter', 'gate', 'expander', 'sidechain', 'ducking', 'loudness', 'lufs', 'meter', 'spectrum', 'studio', 'mastering'],
   },

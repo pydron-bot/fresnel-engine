@@ -2127,10 +2127,43 @@ mixer.rack.add(new Limiter(context, { gain: 4, ceiling: -1 }));
 | `TransientShaper` | Sharper or softer strokes, longer or drier ones. |
 | `ThreeBands` | Low, middle and high compressed each by itself, for a whole mix. |
 
+| `Reverb` | A room: made in code from its length and brightness, or from a recording (`impulse`). |
+| `Delay` | Echoes, by seconds or in `beats` of the music's `bpm`, on one side or from side to side. |
+| `Chorus`, `Flanger`, `Phaser`, `Tremolo` | What sways: thicker, a jet passing over, wandering notches, louder and quieter or from side to side. |
+| `Drive`, `Tape`, `Crusher` | Dirt: warm to broken, a worn tape machine, an old game. |
+| `PitchShift` | Higher or lower at the same speed, up to two octaves. |
+| `StereoWidth`, `Sweep` | Narrower or wider with the lows in the middle; a filter that moves. |
+
 A rack takes them in any order: `add(effect, place)`, `move`, `turn(effect, false)`, `remove`. What is off isn't in the
 chain and costs nothing. Every change is a short crossfade, and every knob (`equalizer.band(1, { gain: -3 })`,
 `compressor.set({ ratio: 6 })`) glides, so nothing clicks. Anything with an `input`, an `output` and `dispose()` fits in
 beside them.
+
+For a room that many sounds share, give a group a `Reverb` with `mix: 1` and send to it:
+`mixer.setSend('engine', 'hall', 0.3)`. That costs one reverb, not one a sound.
+
+**`SoundDesk`** has the whole desk as data (`desk.state` is plain JSON) and moves it while the game runs:
+
+```ts
+const desk = new SoundDesk(mixer, {
+  strips: { engine: { rack: [{ id: 'tone', effect: 'sweep', settings: { hz: 4000 } }] } },
+}, {
+  // Snapshots say only what is different. What they leave out stays.
+  menu: { strips: { music: { volume: 0.5, rack: SOUND_CHAINS.nextRoom }, engine: { volume: 0 } } },
+  tunnel: { strips: { engine: { rack: SOUND_CHAINS.tunnel }, rain: { volume: 0 } } },
+}, phone ? 'low' : 'high');
+
+desk.go('tunnel', 0.8); // softly, in 0.8 s; desk.go('') comes back
+desk.follow('engine/tone/hz', () => car.speed, [[0, 900], [50, 9000]]); // m/s to Hz
+desk.play('music/volume', [[0, 0.8], [2, 0.2], [6, 0.8]]); // a curve over time
+function eachFrame(dt: number) {
+  desk.step(dt);
+}
+```
+
+`SOUND_CHAINS` has `telephone`, `radio`, `megaphone`, `underWater`, `tunnel` and `nextRoom` ready. `EFFECTS` lists every
+effect with its knobs, their ends and units, for an editor. On `'low'` no more than two reverbs run at once, whatever the
+desk asks for, and rooms are shorter.
 
 **`SoundMeter`** listens at one point. Call `read()` once a frame for level, peak, true peak, loudness (LUFS) and width,
 and `readSpectrum()` for a picture. `measureSoundCost((context) => new Limiter(context))` says what share of a processor
@@ -2146,7 +2179,7 @@ core an effect takes on this device.
 5. Watch `integrated` on a meter at `mixer.output` over a minute of play. About -16 LUFS suits a phone's loudspeaker,
    about -23 a living room.
 
-`Gate`, `Expander`, `Limiter`, `TransientShaper` and a compressor with `side` or `ahead` run in an `AudioWorklet`, which
+`Gate`, `Expander`, `Limiter`, `TransientShaper`, `Flanger`, `Crusher`, `PitchShift` and a compressor with `side` or `ahead` run in an `AudioWorklet`, which
 browsers have only on `https` pages and `localhost`. Elsewhere, and until their code is loaded, sound goes past them
 unchanged; `await effect.ready` tells which. The other effects are the browser's own nodes.
 
