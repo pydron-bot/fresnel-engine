@@ -5,7 +5,7 @@
 import { CUSTOM_MAP_KEY, readMap } from '../curbside-city/workshop/roads';
 import { placeFor, placeList } from '../curbside-city/places/index';
 import { fileForGame } from './curbsidePlants';
-import { mapToData, parseMap } from '../tethered/src/sim/mapio.ts';
+import { readArena } from './arenas/file.ts';
 
 export type Game = 'curbside' | 'tether';
 export interface StudioProject {
@@ -166,7 +166,7 @@ export function readGameMap(text: string): { game: Game; name: string; store: (s
     };
   }
   if (Array.isArray(raw.boxes)) {
-    const map = parseMap(raw);
+    const map = readArena(text);
     const id = map.id.startsWith('custom:') ? map.id : 'custom:' + map.id;
     const all = (s: Reads) => {
       const stored = s.getItem(TETHER_MAPS);
@@ -179,7 +179,7 @@ export function readGameMap(text: string): { game: Game; name: string; store: (s
       name: map.name,
       replaces: (s) => (Object.hasOwn(all(s), id) ? nameOf(all(s)[id], id) : null),
       store(s) {
-        s.setItem(TETHER_MAPS, JSON.stringify({ ...all(s), [id]: mapToData({ ...map, id }) }));
+        s.setItem(TETHER_MAPS, JSON.stringify({ ...all(s), [id]: { ...map, id } }));
         return '../tethered/editor.html?map=' + encodeURIComponent(id);
       },
     };

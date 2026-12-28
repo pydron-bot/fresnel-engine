@@ -1,6 +1,7 @@
+import { modelCost, type ModelTown } from './townModels';
 import { pointInPolygon } from '../../src/world/cityMap';
-import type { MapFile } from '../curbside-city/workshop/mapFile';
 import { centreLine, closest, xy, type Point } from './curbsideMaker';
+import { timingIssues } from './jobFields';
 import { stepPoint, type Group } from './curbsideTasks';
 
 export interface MapWarning {
@@ -10,15 +11,27 @@ export interface MapWarning {
   activity?: { group: Group; index: number; gate: number };
 }
 /** What an edit brought: warnings the map had before it, as it ships, are nobody's to mend. */
-export function newWarnings(m: MapFile, before?: MapFile): MapWarning[] {
+export function newWarnings(m: ModelTown, before?: ModelTown): MapWarning[] {
   const id = (w: MapWarning) => [w.text, w.point.x, w.point.z].join();
   const known = new Set(before && checkTown(before).map(id));
   return checkTown(m).filter((w) => !known.has(id(w)));
 }
 /** Advice about the actual directed graph. A dead end with room to turn back is legal. */
-export function checkTown(m: MapFile): MapWarning[] {
+export function checkTown(m: ModelTown): MapWarning[] {
   const warnings: MapWarning[] = [];
   const spawn = m.places.spawn;
+  const models = modelCost(m);
+  // Allow for the rest of the scene. This is a conservative estimate with every placement visible.
+  if (models.draws > 60 || models.triangles > 150000)
+    warnings.push({
+      text:
+        'Heavy for a phone · models alone add ' +
+        models.draws +
+        ' draws and ' +
+        models.triangles.toLocaleString() +
+        ' triangles. Use fewer copies or simpler models.',
+      point: m.townModels![0],
+    });
   const roads = m.roads.edges
     .filter((e) => !e.access || String(e.access) === 'open')
     .map((e) => ({ e, line: centreLine(m, e) }));
@@ -82,6 +95,12 @@ export function checkTown(m: MapFile): MapWarning[] {
   c?.jobs?.forEach((j, i) =>
     j.steps.forEach((s, k) => {
       const p = stepPoint(c, s);
+      for (const issue of timingIssues(j, k))
+        warnings.push({
+          text: j.title + ' step ' + (k + 1) + ' · ' + issue,
+          point: p ? xy(p) : spawn,
+          activity: { group: 'jobs', index: i, gate: k },
+        });
       if (p) target('jobs', i, k, j.title + ' step ' + (k + 1), xy(p));
       if (Array.isArray(s.points))
         for (const pt of s.points) target('jobs', i, k, j.title + ' step ' + (k + 1), xy(pt));

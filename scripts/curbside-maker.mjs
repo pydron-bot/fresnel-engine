@@ -3,6 +3,8 @@ import { readFileSync, mkdirSync } from 'node:fs';
 import { preview } from 'vite';
 import { launchGpuBrowser } from './headless-gpu.mjs';
 
+const models = process.argv.includes('--models');
+let host;
 const server = await preview({ preview: { host: '127.0.0.1', port: 0 } });
 const base = server.resolvedUrls.local[0];
 const browser = await launchGpuBrowser();
@@ -95,13 +97,66 @@ try {
   await page.locator('#inspector select[aria-label="Wall"]').selectOption('1', { timeout: 12000 });
   await page.locator('#inspector select[aria-label="Roof"]').selectOption('2', { timeout: 12000 });
   await shot('house');
+  const fill = async (label, value) => {
+    const field = page.getByLabel(label, { exact: true }).filter({ visible: true });
+    await field.fill(value);
+    await field.blur();
+  };
+  if (models) {
+    await tap('#assets');
+    await page.getByLabel('GLB or Worlds file').setInputFiles('examples/public/studio-samples/trail-windmill.glb');
+    await page.waitForFunction(() => document.querySelector('#status').textContent.includes('Place trail'));
+    await plan(-49, 14);
+    await fill('Turn · degrees', '30');
+    await fill('Scale', '2');
+    await shot('model');
+    await tap(text('Copy'));
+    await plan(-24, 14);
+    await tap(text('Solid · on'));
+    const map = await data();
+    assert.equal(map.modelSources.length, 1);
+    assert.deepEqual(
+      map.townModels.map((m) => m.solid),
+      [true, false],
+    );
+    for (const m of map.townModels) assert(Math.abs(m.heading - Math.PI / 6) < 0.001);
+    assert.deepEqual(
+      map.townModels.map((m) => m.scale),
+      [2, 2],
+    );
+    await shot('copy');
+  }
   await tap('#jobs');
   await tap(text('Add job'));
   await plan(-56, 5);
+  if (models) {
+    await fill('Time limit · s (0 off)', '5');
+    await fill('Out of time', 'Missed the ferry');
+    await tap(text('Add outro line'));
+    await fill('outro 1', 'Delivery confirmed.');
+    for (const x of [-48, -39, -30, -21]) {
+      await tap(text('Add step'));
+      await plan(x, 5);
+      if (x === -39) {
+        await fill('Time limit · s (0 off)', '60');
+        await tap(text('Add call line'));
+        await shot('phone');
+      }
+    }
+    const steps = (await data()).content.jobs[0].steps;
+    assert.equal(steps.length, 5);
+    assert.equal(steps[2].timer, 60);
+    assert(steps[2].start.some((a) => a.do === 'say'));
+  }
   await shot('job');
   await page.getByLabel('Category').selectOption({ label: 'Races · 0' });
   await tap(text('Add race'));
   await plan(-33, 5);
+  if (models) {
+    await tap(text('Add race'));
+    await plan(-15, 5);
+    await fill('Name', 'Breakwater run');
+  }
   await shot('race');
   await tap('#check');
   console.log('checks', await page.innerText('#status'), await page.innerText('#findings'));
@@ -115,7 +170,7 @@ try {
   console.log(
     'made',
     taps,
-    'taps, 4 picker selections and one name',
+    models ? 'taps plus fields and file selection' : 'taps, 4 picker selections and one name',
     ((performance.now() - started) / 1000).toFixed(2),
     's',
   );
@@ -133,6 +188,28 @@ try {
       text: document.body.innerText.slice(-640),
     }));
   console.log(await report());
+  const checkScene = async () => {
+    await page.waitForFunction(
+      () => window.curbsideDemo?.scene.getObjectByName('Studio town models')?.children.length === 2,
+    );
+    const info = await page.evaluate(() => {
+      const g = window.curbsideDemo;
+      return {
+        traffic: g.traffic.density,
+        crowd: g.crowd.density,
+        solid: [0, 1].map((i) => !!g.collision.get('town-model-' + i)),
+        turn: g.scene.getObjectByName('town-model-1').rotation.y,
+      };
+    });
+    console.log(info);
+    assert.deepEqual(info.solid, [true, false]);
+    assert(Math.abs(info.turn - Math.PI / 6) < 0.001);
+    // The reviewed streetLoad uses both directions of the game's road graph.
+    assert.equal(info.traffic.parked, Math.ceil(262 / 15));
+    assert.equal(info.crowd, Math.ceil(262 / 15));
+    assert.equal(await page.locator('#town-call').count(), 1);
+  };
+  if (models) await checkScene();
   await shot('start');
   // 262 m of road: a person to 15 m, and the few a scene may hold on to.
   const people = await page.evaluate(() => window.curbsideDemo.crowd.density);
@@ -156,15 +233,34 @@ try {
   };
   await tap('.dlg-ok');
   await page.waitForFunction(() => window.curbsideDemo.getActiveJob()?.job.id === 'job1');
+  if (models) {
+    await page.waitForFunction(() => document.querySelector('#town-call')?.textContent.includes(' s'));
+    await page.evaluate(() => {
+      const call = document.querySelector('#town-call');
+      new MutationObserver(() => {
+        if (call.textContent.includes('Ready for the next stop?')) window.dispatchSeen = true;
+      }).observe(call, { childList: true, subtree: true });
+    });
+  }
   await shot('destination');
   await gas(() => window.curbsideDemo.storySave.missions.includes('job1'), 'job-done');
+  if (models) {
+    assert(await page.evaluate(() => window.dispatchSeen), 'The mid-job call appeared');
+    assert.match(await page.innerText('body'), /Delivery confirmed/);
+  }
   await tap('.dlg-ok');
-  await tap('.hud-pause');
-  await tap(text('Story & Modes').filter({ visible: true }));
-  await tap(page.locator('button.pm-btn').filter({ hasText: /^Watch$/ }));
-  await tap(page.locator('button.obs-chip').filter({ hasText: /^Race$/ }));
+  if (models) await tap(text('Start Breakwater run'));
+  else {
+    await tap('.hud-pause');
+    await tap(text('Story & Modes').filter({ visible: true }));
+    await tap(page.locator('button.pm-btn').filter({ hasText: /^Watch$/ }));
+    await tap(page.locator('button.obs-chip').filter({ hasText: /^Race$/ }));
+  }
   await shot('race-start');
-  await gas(() => window.curbsideDemo.storySave.raceTimes.race1 > 0, 'race-won');
+  if (models) {
+    await gas(() => window.curbsideDemo.storySave.raceTimes.race2 > 0, 'race-won');
+    assert(!(await page.evaluate(() => window.curbsideDemo.storySave.raceTimes.race1)));
+  } else await gas(() => window.curbsideDemo.storySave.raceTimes.race1 > 0, 'race-won');
   const result = await report();
   assert.equal(result.stats.tier, 'phone');
   assert.equal(result.stats.backend, 'WebGPU');
@@ -176,7 +272,10 @@ try {
   await page.waitForSelector('#activities select');
   assert.equal(await page.getByLabel('Category').inputValue(), '1');
   assert.equal(await page.getByLabel('Checkpoint').inputValue(), '0');
-  assert.equal(await page.getByLabel('Name', { exact: true }).inputValue(), 'Seafront sprint');
+  assert.equal(
+    await page.locator('#activities').getByLabel('Name', { exact: true }).inputValue(),
+    models ? 'Breakwater run' : 'Seafront sprint',
+  );
   await shot('return');
   // The drive kept its progress apart, and the next one starts from the beginning.
   const saves = () =>
@@ -233,14 +332,49 @@ try {
   });
   assert(rows >= 5, 'gap between rows ' + rows);
   await shot('rows');
+  // The two-tab editing check above uses portrait. Return to landscape for driving.
+  await page.setViewportSize({ width: 852, height: 393 });
   // Serve the actual download without putting a test town in the public tree.
-  await page.route('**/assets/curbside/maps/town-quay.json', (route) =>
-    route.fulfill({ contentType: 'application/json', body: bytes }),
-  );
+  if (models) {
+    host = await preview({
+      preview: { host: '127.0.0.1', port: 0 },
+      plugins: [
+        {
+          name: 'test-town-download',
+          configurePreviewServer(s) {
+            s.middlewares.use((req, res, next) => {
+              if (!req.url?.endsWith('/assets/curbside/maps/town-quay.json')) return next();
+              res.setHeader('Content-Type', 'application/json');
+              res.end(bytes);
+            });
+          },
+        },
+      ],
+    });
+    assert.notEqual(new URL(host.resolvedUrls.local[0]).origin, new URL(base).origin);
+  } else
+    await page.route('**/assets/curbside/maps/town-quay.json', (route) =>
+      route.fulfill({ contentType: 'application/json', body: bytes }),
+    );
   await page.evaluate(() => sessionStorage.removeItem('fresnel-curbside-custom-map'));
-  await page.goto(base + 'studio/curbside.html?play=town-quay');
+  await page.goto((host?.resolvedUrls.local[0] ?? base) + 'studio/curbside.html?play=town-quay');
   await page.waitForURL('**/curbside-city/index.html?map=custom**');
   assert.equal(await page.evaluate(() => sessionStorage.getItem('fresnel-curbside-custom-map')), bytes);
+  if (models) {
+    await page.waitForFunction(() => window.__fresnel?.stats?.().frames >= 3, null, { timeout: 240000 });
+    await checkScene();
+    await tap('.dlg-ok');
+    await page.waitForFunction(
+      () => document.querySelector('#town-call')?.textContent.includes('Missed the ferry'),
+      null,
+      { timeout: 180000 },
+    );
+    assert(!(await page.evaluate(() => window.curbsideDemo.storySave.missions.includes('job1'))));
+    await shot('second-server');
+    await tap('.dlg-ok');
+    await page.waitForFunction(() => window.curbsideDemo.getActiveJob()?.timer < 5);
+    await shot('retry');
+  }
   assert.deepEqual(errors, []);
 } catch (e) {
   await shot('error');
@@ -249,4 +383,5 @@ try {
 } finally {
   await browser.close();
   server.httpServer.close();
+  host?.httpServer.close();
 }

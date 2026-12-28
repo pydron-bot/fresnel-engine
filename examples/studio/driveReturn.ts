@@ -16,3 +16,5 @@ if (query.get('map') === 'custom' && (isPlaceId(draft) || draft === 'import' || 
   };
   document.body.append(button);
 }
+
+if (query.get('map') === 'custom') void import('./townPlayer').then(({ startTown }) => startTown(query));

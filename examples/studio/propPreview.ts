@@ -1,3 +1,6 @@
+import { AssetLibrary } from '../../src/assets/gltfLibrary';
+import { decodeAsset } from '../../src/experimental/worldAssets';
+import type { TownModel } from './townModels';
 import * as T from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
@@ -59,9 +62,18 @@ export function makeViewer() {
   });
   observer.observe(view);
   let model: T.Object3D | undefined;
-  return async (host: HTMLElement, kind: string) => {
-    const original = await find(kind);
-    if (!host.isConnected) return;
+  let owned: AssetLibrary | undefined;
+  return async (host: HTMLElement, kind: string | TownModel) => {
+    const original =
+      typeof kind === 'string' ? await find(kind) : (await loader.parseAsync(decodeAsset(kind.data), '')).scene;
+    const loaded = typeof kind === 'string' ? undefined : new AssetLibrary();
+    loaded?.register('preview', original);
+    if (!host.isConnected) {
+      loaded?.dispose();
+      return;
+    }
+    owned?.dispose();
+    owned = loaded;
     if (model) scene.remove(model);
     model = original.clone();
     model.position.set(0, 0, 0);

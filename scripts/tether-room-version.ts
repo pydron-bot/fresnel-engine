@@ -11,5 +11,17 @@ export function tetherRoomVersion() {
     .sort()) {
     digest.update(file).update(readFileSync(new URL(file, sim), 'utf8').replaceAll('\r\n', '\n'));
   }
+  const arena = new URL('../examples/studio/arenas/', import.meta.url);
+  for (const file of [
+    'file.ts',
+    'rules.ts',
+    'stock.ts',
+    ...readdirSync(new URL('maps/', arena))
+      .filter((f) => f.endsWith('.json'))
+      .sort()
+      .map((f) => 'maps/' + f),
+  ]) {
+    digest.update(file).update(readFileSync(new URL(file, arena), 'utf8').replaceAll('\r\n', '\n'));
+  }
   return digest.digest('hex').slice(0, 16);
 }

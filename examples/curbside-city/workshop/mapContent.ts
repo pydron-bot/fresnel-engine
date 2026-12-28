@@ -29,7 +29,7 @@ const FRENZY_GOALS = [
   'combo',
 ] as const;
 type FrenzyGoal = (typeof FRENZY_GOALS)[number];
-const WEAPON_KINDS = [
+export const WEAPON_KINDS = [
   'pistol',
   'smg',
   'shotgun',
