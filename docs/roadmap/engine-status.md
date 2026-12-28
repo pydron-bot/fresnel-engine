@@ -9,11 +9,13 @@ Newest first. For the lead; not part of the documentation. Jobs 1 and 2 are repo
 | Road, there and back | pipelines before | pipelines after | held before | held after |
 |---|---|---|---|---|
 | City, Port Sterling | 23 and 41 | **0 and 0** | 18.5 s and 35.6 s | **0 and 0** |
-| Port Sterling, Palmera | 2 | **0 and 0** | | **0 and 0** |
-| Low Key, Northridge | 2 | **0 and 0** | | **0 and 0** |
+| Port Sterling, Palmera | not driven | **0 and 0** | | **0 and 0** |
+| Low Key, Northridge | not driven | **0 and 0** | | **0 and 0** |
+| Palmera, Low Key | not driven | 2 and 0 | | 1.9 s and 0 |
+| Northridge, Northpass | not driven | 2 and 0 | | 1.9 s and 0 |
 | City to Sterling **without a rest**, and back | 23 and 41 | **13 and 0** | 18.5 s and 35.6 s | **11.4 s and 0** |
 
-"Held" is how long a town stood in the fog waiting for its shaders. The longest was 2,042 ms before.
+"Held" is how long a town stood in the fog waiting for its shaders. The longest was 2,042 ms before. Only the first road was driven on the old code. The two roads with 2 were driven before my last mend, which was for those two pipelines; I haven't driven them again since.
 
 **What is not met, plainly:**
 
