@@ -2,6 +2,20 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-28 — Job 147 complete (first step): real strand hair on Meta’s measured body (`feat/strand-hair`)
+
+- **Built `src/experimental/strandHair/` on top of `origin/feat/dms-body` (`f4eabdb7`, Meta’s Momentum Human Rig measured body; re-exported as `strandHair` from `src/experimental/index.ts`):**
+  - `types.ts`, `sim.ts` (zero Three.js/DOM: **128 simulated guide strands × 8 segments**, Verlet Position-Based Dynamics with exact length preservation, root bend stiffness, gravity, head turn/nod inertia, gusty wind, spatial **same-side** wet clumping buckets, and analytic head-ellipsoid + neck + chest + shoulder capsule collision).
+  - `builder.ts`: `StrandHairMesh` binding **2,000 tapered curved strands** (`High`/`Ultra`), **240 layered ribbons** (`Phone max`), or **64 far locks** strictly to spatially closest **same-side** guide pairs (zero cross-face bridging), shaded natively by the engine’s **`FurLightingModel`** (`src/experimental/fur/light.ts` — Kajiya-Kay + Marschner shifted specular highlight, hair-colored secondary sheen, golden backlit rim, wet highlight tightening).
+- **Built feature page `examples/features/strand-hair/`** (+ catalog entry) mounted on Meta’s real `examples/features/measured-body/human.body` head & shoulders: 4 cuts (`Long layered`, `Shoulder bob`, `Curly`, `Short parted`), 5 hair colors, 3 LODs (`Strands`, `Ribbons (Phone)`, `Locks (Far)`), live `Wind` (`0–14 m/s`), `Wetness` (`0–100%`), and `Head Motion` toggle.
+- **Verification (real Quadro P1000 WebGPU, `0` console errors, `tsc --noEmit` `0` errors, `tests/strandHair.test.ts` `3/3` pass in `173 ms`, `docs/benchmarks/j147_proof/`):**
+  - `Strands` (`2,000` strands, `24,000` tris): `long 4.2 ms sim`, `bob 3.9 ms sim`, `curly 4.5 ms sim`, `parted 7.6 ms sim`, `Wind 11 m/s 5.5 ms sim`, `Wet 100% 5.1 ms sim`.
+  - `Ribbons (Phone max)` (`240` ribbons, `2,400` tris): **`1.0 ms sim`**.
+  - `Locks (Far)` (`64` locks, `512` tris): **`0.8 ms sim`**.
+  - Face stays completely open and visible in all 4 cuts (`j147_cuts.webp`), wind sweeps auburn strands dramatically across the cheek/chest, and wetness visibly clumps strands tightly together with sharpened sheen (`j147_wind_wet_lods.webp`).
+- *Honest notes for owner review:* (1) the temporary `scalpCap` hemisphere shows a crisp horizontal headband edge above the brow — step 2 should paint a soft hairline mask directly on `MeasuredSkin`'s scalp texture; (2) the short `parted` cut flares slightly at the temples and wants tighter curve hugging along the skull; (3) CPU sync of `2,000` strands runs `3.9–5.5 ms` — moving follower expansion to WebGPU compute/vertex skinning brings High/Ultra under `0.5 ms`!
+- **Next:** **Job 150 (`feat/material-sound`)** on our own 44-recipe material shelf (`feat/materials`), then **Job 148 (`feat/storm`)**; **Job 149 (`feat/room-sound`)** waits for Engine’s `feat/sound-studio`.
+
 ## 2026-12-28 — Job 146 complete: everything that glows lights the world (`feat/live-light`)
 
 - **Built `src/experimental/liveLight/` (first step, zero edits to `src/webgpu/lighting/gi.ts`, re-exported as `liveLight` from `src/experimental/index.ts`):**

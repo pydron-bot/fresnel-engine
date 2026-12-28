@@ -1,0 +1,37 @@
+{
+  "stats": {
+    "long": {
+      "tris": 24000,
+      "simMs": 4.2
+    },
+    "bob": {
+      "tris": 24000,
+      "simMs": 3.9
+    },
+    "curly": {
+      "tris": 24000,
+      "simMs": 4.5
+    },
+    "parted": {
+      "tris": 24000,
+      "simMs": 7.6
+    },
+    "Wind 11 m/s · Long Strands": {
+      "tris": 24000,
+      "simMs": 5.5
+    },
+    "Wet 100% Clumped + Sharp Shine": {
+      "tris": 24000,
+      "simMs": 5.1
+    },
+    "Ribbons LOD (Phone max)": {
+      "tris": 2400,
+      "simMs": 1
+    },
+    "Locks LOD (Far distance)": {
+      "tris": 512,
+      "simMs": 0.8
+    }
+  },
+  "errors": []
+}
