@@ -110,6 +110,8 @@ try {
   const gate = page.locator('#activities').getByLabel('Checkpoint');
   await gate.selectOption({ index: 2 });
   await tap(page.locator('#activities').getByText('Move on map', { exact: true }));
+  // (Picking a gate went up close to it.)
+  await tap('#fit');
   await plan(40, -45);
   await gate.selectOption({ index: 0 });
   await tap('#check');
@@ -119,6 +121,7 @@ try {
   await tap(said);
   assert.equal(await gate.evaluate((s) => s.selectedIndex), 2);
   await shot('gate-found');
+  await tap('#fit');
   await tap('#undo');
   await tap('#check');
   assert.equal(await page.locator('#issues').isVisible(), false);
