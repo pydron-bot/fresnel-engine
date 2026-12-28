@@ -8,7 +8,7 @@ Drag the arrow on the nose sideways for length, the roof arrow vertically for he
 
 **Undo** takes back one whole drag. Try the sliders for smaller changes. Length can limit axle spacing. Height can limit tire radius. Check a setting before **Roll dice** to keep it. Choose **Realistic** or **Curbside**, then adjust the paint, accent and trim. Some bodies have no accent panel.
 
-**Near** is the working view. **Far** shows the model used at a distance. **Close** is available for the sedan, SUV and pickup. It is still being refined. While dragging, Studio uses Near so the close body only has to be built when you let go.
+**Near** is the working view. **Far** shows the model used at a distance. **Close** is available for the sedan, coupe, crossover, SUV, pickup, delivery van and day cab. The first five share the same body shape in Near and Close. While dragging, Studio uses Near. Release the handle to see the selected detail again.
 
 ## Try the slalom
 
