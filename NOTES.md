@@ -6,6 +6,24 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
+## 2026-12-28 15:20 UTC · Job 172, a face up close (takes the place of 169; right after 168)
+
+The owner found https://github.com/EddizEge/nobody and chose a trial: a man's head in plain WebGPU, no three.js, MIT. Read its README, `docs/*.jpg`, then the files named below. The comments are Turkish. It is one head with no body, needs about 4 GB to open and a strong card, so nothing is dropped in: **we take methods, for our own people.**
+
+**The trial (`feat/face-close`):** one woman of the measured body (`feat/clothes` 434aae8d, `feminine`), head and shoulders, before and after, in the same light. On High and Ultra:
+
+1. **Skin.** Color from melanin, blood and oxygen (`src/cizici/renk.ts`: worked out once into a small table, not per pixel), spread under the surface (ours from `feat/subsurface` first, theirs if better), pores and fine lines made in real millimetres (`src/doku/uret.wgsl`, `src/hucre/kubbe.wgsl`), a little oil on forehead and nose. Three skin tones from the same numbers: light, brown, dark.
+2. **Eyes.** The cornea bends the view onto a real iris, wet edge of the lid, a shadow of the lid on the eyeball, separate lashes (`src/goz`).
+3. **Hair.** What 169 asked: single fine hairs from the skin, thinning at the hairline, brows and lashes the same way. Theirs draws about 197,000 without triangles in compute (`src/kil`). Try 50,000 to 100,000 on Ultra, and say what each step costs. No painted hairline.
+
+**Rules.** The engine stays three.js r186 and TSL (`wgslFn` where it must be). MIT: keep "Copyright (c) 2026 Ediz Ege Mercan" with whatever is taken, in the file and in the third-party notices, and the notices of others inside it (LTC code, pcg3d, Quilez). **Do not take** the measured tables of the face (`src/doku/ogrenci.ts` and its like), the four heads or the portraits' numbers: creases and spots come from our own rules. No build of theirs in our repository.
+
+**Budget:** face filling the screen at most 6 ms on the P1000 at 1280×720 on High; memory at most 200 MB; ready within 2 s, no pipeline compiled when the camera comes near. WebGL 2 and phones: skin color, eye and hair cards only, within today's cost.
+
+**Report:** before and after side by side at portrait distance, one eye close up, the hairline, the three tones, phone; milliseconds of each part. Write plainly what still looks artificial. I look before anything goes further. Aging comes later, if this one is good.
+
+Order: 168, 172, 167, 170, 171, 163.
+
 ## 2026-12-28 14:55 UTC · 168: the owner circled the front of the `near` sedan
 
 Their words: "This part of the sedan looks funky". It is the front fender in "Sedan · near side" of `j165_sedan_close_vs_near.webp`. What I see there:
