@@ -1,5 +1,20 @@
 # Studio work log
 
+## Job 60 · furnished rooms for review · feat/rooms at 0a16c78c
+
+Open `room-study/index.html?seed=17`, choose **Walk in**, walk forward and turn left for the booths. **Motel** switches to the bedroom. The entrance, windows, fixtures and walls come from the same plan on screen and in the walk.
+
+| Seed 17 | Desktop | Phone |
+| --- | --- | --- |
+| Diner | [Layout](furnished/desktop-diner-plan.png) · [Counter](furnished/desktop-diner-walk.png) · [Booths](furnished/desktop-diner-windows.png) | [Layout](furnished/phone-diner-plan.png) · [Counter](furnished/phone-diner-walk.png) · [Booths](furnished/phone-diner-windows.png) |
+| Motel | [Layout](furnished/desktop-motel-plan.png) · [Bedroom](furnished/desktop-motel-walk.png) | [Layout](furnished/phone-motel-plan.png) · [Bedroom](furnished/phone-motel-walk.png) |
+
+Merged fd6d252b, sharing the furniture dimensions and approach distances. Seed 17 now has eight booths, one at each front window. There are panelled walls, trim, glass, ceiling beams, table settings, a till and a pie case. Lamps use two local lights on touch screens and one additional light on desktop. The street is a short static view built for these rooms. Doors are open passages. This has not changed the playable drive.
+
+Six room and three furnishing tests passed, including the 400 walks. Desktop and emulated WebGL 2 touch walks passed. A missed tap after a fast pan led to a touch fix and checks that the plan actually returns between visits. Both builds and full branch checks in progress. No physical phone test.
+
+Suggested changelog — Sit the diner booths beside the windows and walk around a furnished motel room with working lamps.
+
 ## Together 2 · 6,509 unit passes and one existing skip
 
 All eight shards passed. Types, Learn build and check, library, package, Studio and site builds passed. The 98-page docs check passed with a 23,567 byte search index. The production vehicle and inline Frame Lab checks passed. Seven of the 30 Studio scripts passed so far. No changes after 0072b984.
