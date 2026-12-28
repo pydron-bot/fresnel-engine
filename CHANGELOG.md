@@ -11,6 +11,7 @@
 
 **Engine**
 
+- Cloth comes to rest in still air wherever what it hangs on stops. The tarpaulin of a parked truck could tremble for ever and keep the page busy.
 - `ShaderAhead.next` can leave out what another level needs as well, for games that prepare a road before a whole town.
 - Plan: an effects system with a designer in Studio.
 

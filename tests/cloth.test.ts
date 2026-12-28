@@ -222,6 +222,23 @@ describe('a cloth that need not move', () => {
     expect(s.awake).toBe(2);
   });
 
+  // Few points over the edge of a load: at the third of these moments the fold went up and down for ever.
+  it.each([14.0436, 15.2607, 17.8866, 17.1633, 2.5])('comes to rest over a load, wherever the truck stops (%d s)', (at) => {
+    const w = new Waving(false), c = w.cloths;
+    c.settle(1);
+    for (const id of [...w.flags, ...w.washing, ...w.awnings, ...w.sails]) c.remove(id);
+    w.pass();
+    run(w, at);
+    w.wind = 0;
+    w.driving = false;
+    // The truck rolls out first, and wakes it once or twice.
+    run(w, 13);
+    expect(c.awake).toBe(0);
+    const lying = c.now.slice();
+    run(w, 2);
+    expect(c.now).toEqual(lying);
+  });
+
   it('also goes to sleep far off, where it is worked out more coarsely', () => {
     const w = new Waving(true), { cloths } = w, still = [...w.flags, ...w.washing, ...w.awnings, ...w.banners];
     cloths.seen = () => 1;

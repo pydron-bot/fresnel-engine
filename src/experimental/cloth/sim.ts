@@ -68,6 +68,12 @@ const MOST_STEPS = 3, GRAVITY = 9.81;
 const SKIN = 0.018;
 /** Slower than this for so long, and it sleeps: m/s, s. */
 const STILL = 0.02, REST = 0.4;
+/**
+ * A wide net drawn over an edge can be pushed up by it and fall back for ever, a few centimetres, however much of its pace
+ * is taken. So once the air is still and what it hangs on stands (slower than `STANDS`, m/s) for `PATIENCE`, s, it may
+ * sleep with more in it: by as much again in every `SOFTER`, s.
+ */
+const STANDS = 0.006, PATIENCE = 4, SOFTER = 0.5;
 /** What it is fastened to moved so far, m; a wind that changed so much, m/s. Below `CALM` the air has no eddies. */
 const NUDGE = 0.0006, GUST = 0.5, CALM = 0.7;
 /** Faster than this and this far in one update it was not driven there but put there, m/s, m. */
@@ -129,6 +135,8 @@ interface Cloth {
   care: number;
   awake: boolean;
   still: number;
+  /** For so long the air has been still, and nothing it hangs on or lies against has moved, s. */
+  quiet: number;
   /** Not simulated, for nobody sees it. */
   away: boolean;
   /** Not moved yet: it starts at the pace of what it is fastened to. */
@@ -153,7 +161,7 @@ interface Body {
   reach: number;
 }
 
-export interface ClothSave { readonly version: 1; readonly left: number; readonly clock: number; readonly wind: readonly [number, number, number]; readonly cloths: readonly { slot: number; awake: boolean; still: number; felt: number[]; numbers: number[]; /** With few points: the first of `numbers` are theirs. */ few?: boolean }[] }
+export interface ClothSave { readonly version: 1; readonly left: number; readonly clock: number; readonly wind: readonly [number, number, number]; readonly cloths: readonly { slot: number; awake: boolean; still: number; quiet?: number; felt: number[]; numbers: number[]; /** With few points: the first of `numbers` are theirs. */ few?: boolean }[] }
 export interface ClothHit { readonly id: number; /** Which of its points is nearest. */ readonly point: number; /** m along the ray. */ readonly far: number }
 
 const real = (what: string, ...v: number[]): void => { if (!v.every(Number.isFinite)) throw new RangeError(`ClothSim: ${what} is no number`); };
@@ -253,7 +261,7 @@ export class ClothSim {
     const c: Cloth = {
       slot, made: this.made++, kind, weight, stiff, open, on: spec.on ?? null, size: [Math.max(...flat.filter((_, i) => i % 2 === 0)) - Math.min(...flat.filter((_, i) => i % 2 === 0)), Math.max(...flat.filter((_, i) => i % 2 === 1)) - Math.min(...flat.filter((_, i) => i % 2 === 1))],
       fine, loose: cols.length * lines.length <= n * 0.6 ? net(cols, lines, nx, flat, at, pins) : null, net: fine, care: 2,
-      awake: true, still: 0, away: false, fresh: true, pace: new Float64Array(3), round: new Float64Array(4), held: -1, hand: new Float64Array(3), felt: new Float64Array(3),
+      awake: true, still: 0, quiet: 0, away: false, fresh: true, pace: new Float64Array(3), round: new Float64Array(4), held: -1, hand: new Float64Array(3), felt: new Float64Array(3),
     };
     this.cloths[slot] = c;
     this.read(c);
@@ -415,6 +423,7 @@ export class ClothSim {
   private stir(c: Cloth): void {
     c.awake = true;
     c.still = 0;
+    c.quiet = 0;
   }
 
   // ---- Frames: 3 numbers of place and 4 of turn.
@@ -579,9 +588,14 @@ export class ClothSim {
       any = true;
       // In still air with all passes, also far off: with half of them it trembles and never goes to sleep.
       const calm = (c.felt[0] - c.pace[0]) ** 2 + (c.felt[1] - c.pace[1]) ** 2 + (c.felt[2] - c.pace[2]) ** 2 < CALM * CALM, passes = (care > 1 && c.net === c.fine) || calm ? this.passes : Math.max(2, this.passes >> 1);
+      let moved = 0;
+      for (let k = 0; k < 7; k++) moved = Math.max(moved, Math.abs(g[o + k] - this.was[o + k]));
+      const stands = calm && c.held < 0 && moved <= STANDS * dt;
+      if (!stands) c.quiet = 0;
       for (let s = 1; s <= steps; s++) {
         const t = dt > 0 ? Math.min(1, Math.max(0, (((s * all) / steps) * CLOTH_STEP - late) / dt)) : 1;
         this.between(this.was, g, o, t, this.aim);
+        if (stands) c.quiet += CLOTH_STEP;
         this.step(c, passes, calm, this.clock + s, (s - 1) / steps, 1 / steps);
         // After each, not after the last: the eddies are as long as the cloth, however many steps a frame has.
         this.measure(c);
@@ -740,7 +754,7 @@ export class ClothSim {
     let fastest = 0, all = 0;
     for (let k = o; k < o + n * 3; k += 3) { const w = (p[k] - this.before[k]) ** 2 + (p[k + 1] - this.before[k + 1]) ** 2 + (p[k + 2] - this.before[k + 2]) ** 2; all += w; if (w > fastest) fastest = w; }
     // At rest: hardly anything moves, and nothing by much.
-    const rest = (STILL * CLOTH_STEP) ** 2;
+    const rest = (STILL * (1 + Math.max(0, c.quiet - PATIENCE) / SOFTER) * CLOTH_STEP) ** 2;
     c.still = all / n < rest && fastest < rest * 16 ? c.still + CLOTH_STEP : 0;
   }
 
@@ -899,7 +913,7 @@ export class ClothSim {
     const n = this.columns * this.rows * 3;
     return {
       version: 1, left: this.left, clock: this.clock, wind: [this.breeze.x, this.breeze.y, this.breeze.z],
-      cloths: this.cloths.flatMap((c) => (c ? [{ ...(c.net !== c.fine && { few: true }), slot: c.slot, awake: c.awake, still: c.still, felt: Array.from(c.felt), numbers: [this.now, this.before, this.speed].flatMap((a) => Array.from(a.subarray(c.slot * n, (c.slot + 1) * n))).concat([this.frame, this.past, this.goal].flatMap((a) => Array.from(a.subarray(c.slot * 7, c.slot * 7 + 7)))) }] : [])),
+      cloths: this.cloths.flatMap((c) => (c ? [{ ...(c.net !== c.fine && { few: true }), slot: c.slot, awake: c.awake, still: c.still, quiet: c.quiet, felt: Array.from(c.felt), numbers: [this.now, this.before, this.speed].flatMap((a) => Array.from(a.subarray(c.slot * n, (c.slot + 1) * n))).concat([this.frame, this.past, this.goal].flatMap((a) => Array.from(a.subarray(c.slot * 7, c.slot * 7 + 7)))) }] : [])),
     };
   }
 
@@ -913,7 +927,7 @@ export class ClothSim {
     [this.breeze.x, this.breeze.y, this.breeze.z] = save.wind;
     for (const s of save.cloths) {
       const c = this.cloths[s.slot]!;
-      Object.assign(c, { awake: s.awake, still: s.still, away: false, fresh: false, held: -1, net: s.few ? c.loose : c.fine });
+      Object.assign(c, { awake: s.awake, still: s.still, quiet: s.quiet ?? 0, away: false, fresh: false, held: -1, net: s.few ? c.loose : c.fine });
       c.felt.set(s.felt);
       [this.now, this.before, this.speed].forEach((a, i) => a.set(s.numbers.slice(i * n, (i + 1) * n), s.slot * n));
       [this.frame, this.past, this.goal].forEach((a, i) => a.set(s.numbers.slice(n * 3 + i * 7, n * 3 + i * 7 + 7), s.slot * 7));
