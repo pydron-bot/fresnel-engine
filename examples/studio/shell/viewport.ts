@@ -381,6 +381,8 @@ export async function viewport(
     acc = 0;
     last = performance.now();
     const copy = structuredClone(doc);
+    const effects = nodes(copy).filter(n => n.effect);
+    const loadFire = effects.length ? (await import('../effects/fire')).playEffects : undefined;
     const stand=trees=plant?.(nodes(copy),models,'tiles' in copy&&copy.storm===true,(text)=>log(text,undefined,'warning'));
     if (stand) {
       growing = document.createElement('div');
@@ -433,6 +435,11 @@ export async function viewport(
         behaviors = playBehaviors(nodes(copy), (id) => play!.object(id), play.sim.collision,
           (message, id, level) => log(message, id, level, 'behavior'));
       if(cast) actors=cast.play(nodes(copy),id=>play!.object(id),activeScene,activeCamera,play.sim.collision);
+    }
+    if (loadFire) {
+      fires = loadFire(activeScene, effects,
+        id => play?.object(id) ?? mounted?.instances.get(id) ?? worldView?.object(id),
+        text => log(text, undefined, 'warning'));
     }
     if (driver) {
       body = play?.object(driver.id) ?? mounted!.instances.get(driver.id)!;
@@ -496,6 +503,9 @@ export async function viewport(
     log((auto ? 'Testing the bend · ' : 'Driving · ') + label(driver), driver.id);
   }
   function stop() {
+    fires?.dispose();
+    fires = undefined;
+    delete canvas.dataset.campfires;
     trees?.dispose();
     trees=undefined;
     planting=false;
@@ -578,6 +588,7 @@ export async function viewport(
     actors?.step(keys);
     if (fired && before !== fired.size) for (const id of [...fired].slice(before)) log('Rule triggered · ' + id, id);
   }
+  let fires: ReturnType<typeof import('../effects/fire').playEffects> | undefined;
   let windTime=0;
   function render(time: number) {
     if(planting)return;
@@ -670,6 +681,7 @@ export async function viewport(
     if (activeScene === scene) editWeather?.update(activeCamera, 0);
     else playWeather?.update(activeCamera, weatherTime);
     trees?.update(activeCamera,paused?0:windDt);
+    if (fires && !paused) canvas.dataset.campfires = String(fires.update(renderer, activeCamera, windDt));
     renderer.render(activeScene, activeCamera);
   }
   await renderer.setAnimationLoop(render);
