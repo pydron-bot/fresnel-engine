@@ -40,7 +40,7 @@ orbit.maxDistance = 260;
 orbit.minDistance = 3;
 const sky = 0xc0dbeb;
 scene.background = new T.Color(sky);
-scene.fog = new T.Fog(sky, 145, 280);
+scene.fog = new T.Fog(sky, 210, 330);
 const sun = new T.DirectionalLight(0xffedd3, 2.35);
 sun.position.set(-28, 46, 31);
 sun.castShadow = true;
@@ -176,7 +176,7 @@ function reset() {
 function home() {
   walking = false;
   orbit.enabled = true;
-  const radius = Math.hypot(r.width, r.depth) * (brick ? 0.5 : 0.54);
+  const radius = Math.hypot(r.width, r.depth) * (brick ? 0.5 : 0.42);
   const distance =
     radius + Math.max((radius * 1.25) / camera.aspect, r.floors * r.storey * 0.72) / Math.tan(Math.PI / 8);
   orbit.target.set(0, r.floors * r.storey * 0.4, 0);
