@@ -2,6 +2,19 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-28 — Job 124 complete (`origin/wip/rev-fire` @ `6c01a511`, read-only)
+
+- **Tested the newest commit (`6c01a511`, after fetching 6 new commits past `71a4db81`) on Quadro P1000 (`1920×1080`, WebGPU, `0` errors, `0` in-play compiles across all 10 configs):**
+  - **All three Job 115 bugs verified fixed:**
+    - **No hard smoke-edge clipping:** `fv_day_blast`, `fv_night_blast_06/20`, and unobstructed `city_ultra_day/night_blast` fade softly with zero vertical wall.
+    - **Isolated `80 m` blast & `80 m` burn (City Ultra):** **`0` voxels / `0 MiB` slices** (was `29,696` / `31.6 MiB` in Job 115). At `60 m` on `fire-volume`: `burn = 0`, `blast = 113,664` (`6.0 MiB`, coarse tier ceiling `114,000`).
+    - **Hard `256,000` voxel ceiling** (down from `384,000`), and `out @ t=10 s` frees cleanly to `0` voxels / `0 MiB` slices (`6.5–6.7 MiB` base).
+  - **Honest trade-offs remaining:**
+    - Continuous `burn` fills `210k–225k` voxels (up from `52k–54k`), adding `+5.2–5.5 ms` GPU time in City Ultra (`20.78 → 25.98 ms` day, `22.52 → 28.02 ms` night) and raising `fire-volume` burn frames to `50.0 ms` (vsync-quantized `dt`).
+    - Half-res ray-march stipple/dithering is visible inside dense close-up orange flame (`city_ultra_*_blast`, `fv_night_8m_stipple`).
+  - Full side-by-side table & 7 WebP proofs: `docs/benchmarks/j124_rev_fire.md` (`docs/benchmarks/j124_proof/`).
+- **Next:** Starting **Night Drive** (Jobs 125–128 on `feat/night-drive`, branched from `origin/wip/night-drive`), pushing `contract.ts` **first**.
+
 ## 2026-12-28 — Job 123 complete — stopped for review (`feat/grass-testlake` @ `ae1a8e64`)
 
 - **All 6 round-2 items delivered & verified on Quadro P1000 (`0` WebGPU + `0` WebGL 2 errors, `0` in-play compiles):**
