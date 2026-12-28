@@ -1,5 +1,29 @@
 # Studio work log
 
+## Job 55 · feat/studio-vehicles at c4bed3cd · verification continues
+
+Open a project, **Edit in Studio → New → Vehicle designer**. Six starter pictures and all 18 kinds. Drag the nose, roof and wheel. Check a size to lock it before rolling. Change proportions, lamps, paint, trim and dust. Hide the handles, switch detail and try a slalom. Save to project assets or transfer an editable GLB. **Edit vehicle** reopens it.
+
+| View | Touch 360 × 740 | Desktop 1280 × 820 |
+| --- | --- | --- |
+| Start | [Phone](studio-vehicles/phone-start.png) | [Desktop](studio-vehicles/desktop-start.png) |
+| Close pickup | [Phone](studio-vehicles/phone-close.png) | [Desktop](studio-vehicles/desktop-close.png) |
+| Test drive | [Phone](studio-vehicles/phone-drive.png) | [Desktop](studio-vehicles/desktop-drive.png) |
+
+Both the development and production browser checks passed on both sizes. I checked all three drags and undo, a locked length, driving, downloading a pickup, opening that file and reopening the asset. The pictures are from the final development run after giving the top controls more room. Types, API inventory, docs sync, codemod map, Learn, library, package, Studio and site builds passed. Four of eight unit shards complete. Studio regression scripts follow.
+
+The track uses the engine's arcade model with mass and wheelbase. A rig turns as a unit. The cones are markers, the wheels are static and a placed mesh is scenery. Close is available on sedan, SUV and pickup. No claim about real phone speed or Curbside play.
+
+Suggested changelog: Make a vehicle with three drag handles, drive it round cones and save it with its detail levels, lights and collision box.
+
+## Job 58 · additional check
+
+The release-99 branch I fetched includes cfd160d8. The later development-server change 9dfa3039 fixed the return to a second workspace in the first-hour check. The project smoke passed at cfd160d8. Repeats on 9dfa3039 loaded all six editors and Chromium then crashed on the game launch at line 243 while local memory was low. Keeping this repeat open for an isolated check.
+
+## Job 59 · feat/docs-2 in progress
+
+Based on wip/release-99 at 01090694, since it has the buildings and cloth pages. New reader pages and a desktop button to start and stop a scene in place. 32 docs, compiled snippets and Storm Rescue checks passed before splitting the long guide. Rechecking after the move.
+
 ## Job 58 · all 30 Studio scripts passed · feat/together-1 at 9dfa3039
 
 The first-hour script now completes with the original assertions, timings and both viewports. I reviewed its 24 phone and 24 desktop images. Direct imports and then bundling Home alone still let Chromium exhaust its request queue on the second scene visit. Vite now bundles the static code from source for Home, Project and the workspace in development. It still loads tools on demand. The production build is unchanged. Typecheck passes. Repeating the cross-editor project check on the last development change.
