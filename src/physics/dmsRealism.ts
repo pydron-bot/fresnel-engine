@@ -143,6 +143,8 @@ export interface DmsRealismOptions {
   readonly seed?: number;
   readonly tune?: Record<string, number>;
   readonly config?: Partial<DmsSupervisorConfig>;
+  /** Makes the body of each run. Default: the average adult. */
+  readonly body?: () => ArticulatedHumanoid;
 }
 
 interface Probe {
@@ -152,7 +154,7 @@ interface Probe {
 }
 
 function makeProbe(opts: DmsRealismOptions, config?: Partial<DmsSupervisorConfig>): Probe {
-  const rig = new ArticulatedHumanoid();
+  const rig = opts.body?.() ?? new ArticulatedHumanoid();
   rig.resetStanding(0, 0, 0, 0);
   const dms = new DmsSupervisor(rig, { ...config, ...opts.config });
   if (opts.tune) {
@@ -176,7 +178,7 @@ export interface DmsPushSample {
   readonly firstStepLength: number | null;
   /** Push start to first trunk contact after a falling reaction started (s), when it fell. */
   readonly fallDuration: number | null;
-  /** Head speed at its first ground contact (m/s); 0 if the head never touched. Only when it fell. */
+  /** Head speed at its first ground contact (m/s); 0 if the head never touched. Only when it went down: null when it was caught on hands and knees. */
   readonly headImpactSpeed: number | null;
 }
 
@@ -211,6 +213,11 @@ class FallTracker {
     const down = rig.bodies[B.HEAD].inContact;
     if (down && !this.headWasDown) this.headSpeed = Math.max(this.headSpeed ?? 0, this.prevHeadVel.length());
     this.headWasDown = down;
+  }
+
+  /** The head's speed at impact. A fall caught on hands and knees brought neither trunk nor head down: it has none. */
+  get impact(): number | null {
+    return this.trunkAt >= 0 || (this.headSpeed ?? 0) > 0 ? this.headSpeed : null;
   }
 
   get duration(): number | null {
@@ -276,7 +283,7 @@ export function runDmsPushProbe(seed: number, opts: DmsRealismOptions = {}): Dms
     stepOnset: stepped ? (liftFrame - PUSH_AT) * DT : null,
     firstStepLength: stepped ? stepLength : null,
     fallDuration: fall.duration,
-    headImpactSpeed: fell ? fall.headSpeed : null,
+    headImpactSpeed: fell ? fall.impact : null,
     assistWork: rig.assistStats.work,
     assistImpulse: rig.assistStats.linearImpulse,
     assistAngularImpulse: rig.assistStats.angularImpulse,
@@ -492,7 +499,7 @@ export function runDmsRealism(opts: DmsRealismOptions = {}): DmsRealismReport {
   };
   // No fall within the probed pushes: the threshold is above the probe's top, which is in range if the range
   // reaches past it.
-  const topDv = PUSH_MAX / new ArticulatedHumanoid().totalMass;
+  const topDv = PUSH_MAX / (opts.body?.() ?? new ArticulatedHumanoid()).totalMass;
 
   const metrics: DmsRealismMetric[] = (Object.keys(DMS_REALISM_REFERENCES) as DmsRealismMetricId[]).map((id) => {
     const ref = DMS_REALISM_REFERENCES[id];

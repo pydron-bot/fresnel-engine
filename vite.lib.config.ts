@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { defineConfig } from 'vite';
 
@@ -9,6 +10,16 @@ import { defineConfig } from 'vite';
  */
 export default defineConfig({
   publicDir: false,
+  plugins: [
+    {
+      // The measured body is data, not code: it ships beside its reader with its licence, as `fresnel-engine/human.body`.
+      name: 'human-body',
+      generateBundle() {
+        for (const name of ['human.body', 'LICENSE-MHR.txt'])
+          this.emitFile({ type: 'asset', fileName: `experimental/people/${name}`, source: readFileSync(resolve(__dirname, 'src/experimental/people', name)) });
+      },
+    },
+  ],
   build: {
     target: 'es2022',
     outDir: 'dist',

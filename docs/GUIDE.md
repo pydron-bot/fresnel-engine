@@ -1908,10 +1908,90 @@ speech, a mood and one of eight cuts of hair; `LivelyFace` and `FaceMotion` (`fr
 `RopeSim` (`fresnel-engine/experimental`) hangs mooring lines, power lines and strings of lights between things that may move, and
 `RopeView` draws them all at once. `TowRope` pulls one physics body behind another. See [Ropes and cables](roadmap/ropes.md).
 
-### 6.9 Cloth
+### 6.9 A body measured from a real shape
+
+`BodyModel` (`fresnel-engine/characters`, experimental) reads one file of 416 KB (135 KB gzipped), Meta's Momentum Human Rig made small, and gives a
+body of any build. `MeasuredPerson` takes the build in a few numbers and hangs it on the 21 parts of DMS; `measureBody` works out what each
+part weighs from the shape, 0.1 to 0.2 s the first time, so make the people while the game loads.
+
+```ts
+import bodyUrl from 'fresnel-engine/human.body?url'; // Vite; elsewhere copy the file and fetch it
+import {
+  ArticulatedHumanoid, BodyModel, bodyMeasures, ClothesMaterial, DmsSupervisor, LivelyFace, LivelyFaces, MEASURED_BODY_TUNE, MeasuredPerson, MeasuredSkin, measureBody,
+} from 'fresnel-engine/characters';
+
+const model = new BodyModel(await (await fetch(bodyUrl)).arrayBuffer()); // one for everybody
+const person = new MeasuredPerson(model, { height: 1.86, weight: 0.8, muscle: 1 }), shape = measureBody(person);
+const rig = new ArticulatedHumanoid(undefined, undefined, bodyMeasures(person, shape)), dms = new DmsSupervisor(rig);
+dms.tunables.load(MEASURED_BODY_TUNE); // DMS's own settings are for its old weights
+
+const faces = new LivelyFaces(8, 'standard'); // one draw for all the heads
+const face = faces.add(new LivelyFace({ skin: 0xc08a66, hair: 0x2b1c14, hairStyle: 'parted' }));
+const skin = new MeasuredSkin(person, shape, new ClothesMaterial(), { skin: 0xc08a66, face });
+scene.add(skin.mesh, faces.mesh);
+
+dms.step(1 / 60, ground); // each step
+skin.follow(rig, alpha); // each frame
+faces.update();
+```
+
+`height` is in meters. `weight`, `pear` (broad shoulders or broad hips), `muscle` and `legs` count in standard deviations: 0 is average, 2 is
+one person in forty. Strength goes with the build: lean weight and long bones add to it, fat hardly does. A body made without measures is
+exactly the one it always was. The face is made to the head's size, and the old head makes room under it. Page:
+`examples/features/measured-body/`.
+
+`feminine`, from -1 (masculine) over 0 to 1, moves face, neck, shoulders, waist, hips and bones together, and the height unless you give one;
+everything else counts on top. `someBody(seed)` makes people nobody described, each with a head of their own:
+
+```ts
+const build = someBody(12, 1); // a woman; without the second number, anybody
+const someone = new MeasuredPerson(model, build), faces = new LivelyFaces(8, 'standard', true); // true: heads keep their own jaw, nose and brow
+const face = faces.add(new LivelyFace({ skin: 0xc08a66, hair: 0x2b1c14, hairStyle: 'tied', ...feminineLook(build.feminine, someFace(12)) }));
+```
+
+The face lies on that person's own head: eyes, nose, mouth and chin where the head has them. `feminineLook` also gives the lids
+their usual rest (`lids: 0.2` covers the top of the iris) and a woman lashes, more color on the lips and arched brows; whatever you
+set yourself wins. Making one takes about 0.1 s on a small PC, once a person.
+
+Heights and proportions are the means of 1,986 women and 4,082 men (ANSUR II, 2012). `scripts/mhr/women.ts` works the shape out from them.
+
+### 6.10 Cloth
 
 `ClothSim` (`fresnel-engine/experimental`) lets flags, washing, awnings, sails and tarpaulins wave in the wind and lean on what they
 touch, and `ClothView` draws them all at once. See [Cloth](roadmap/cloth.md).
+
+### 6.11 Clothes
+
+What lies on a measured body (6.9) is a list of garments, from the skin outward: `top`, `bottom`, `shoes`, `gloves`, `collar` and `belt`.
+Each is the body's own skin, lifted off and cut along its hems, so it bends with the body and needs no draw of its own. What hangs is
+cloth: `HungClothes` measures posts off the body, pins a `skirt` or a `coat`'s tails at the waist or a `scarf` about the neck, and one
+`ClothView` draws all there are.
+
+```ts
+import { ClothesMaterial, HungClothes, MeasuredSkin } from 'fresnel-engine/characters';
+import { ClothSim, ClothView } from 'fresnel-engine/experimental';
+
+const fabric = new ClothesMaterial(); // one for everybody
+const skin = new MeasuredSkin(person, shape, fabric, { clothes: [
+  { kind: 'bottom', colour: 0x2d3036 }, { kind: 'shoes', colour: 0x1b1a19 },
+  { kind: 'top', colour: 0x4b4335, thick: 0.016, sleeve: 1, hem: 0.03, neck: 0.5 }, { kind: 'belt', colour: 0x2a241b }] });
+const cloths = new ClothSim({ capacity: 8, columns: 28, rows: 12, ground: () => 0 }), view = new ClothView(cloths);
+const hung = new HungClothes(cloths, skin, shape);
+view.dress(hung.hang({ kind: 'coat', length: 0.62 }), { colours: [0x4b4335] });
+view.dress(hung.hang({ kind: 'scarf' }), { colours: [0xa8432f, 0xe3d6b8] });
+
+skin.follow(rig, alpha); // each frame, or skin.take(bones) for the engine's clips
+hung.follow();
+cloths.setWind(3, 1);
+cloths.update(dt);
+view.update(dt, camera);
+fabric.wet = view.wet = rain; // 0 to 1; fabric.dirt is mud from the ground up
+```
+
+The elbows and knees crease as they bend. For the engine's own clips build the rig with `measuredDims(person)`. With a skirt,
+give the skin `under: 0.24`, so that the hips aren't drawn beneath it, and turn both upper arms outward by `hung.armsOut` on top of
+the motion: the hands then swing past it. Running in a long, narrow skirt still lets a heel through now and then. A skirt keeps clear of the
+trunk, thighs and shins of its own body and of other people; its hands push it aside a little, its arms go through it. Page: `examples/features/clothes/`.
 
 ## 7. Assets and animation
 

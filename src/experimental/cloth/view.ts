@@ -44,6 +44,9 @@ const LOOKS: Readonly<Record<ClothKind, { colours: readonly number[]; pattern: C
   awning: { colours: [0xb5342c, 0xf0e9da], pattern: 'bars', count: 11, thin: 0.3 },
   sail: { colours: [0x9c3b22], pattern: 'plain', count: 1, thin: 0.4 },
   tarp: { colours: [0x2d5f4c], pattern: 'plain', count: 1, thin: 0.06 },
+  skirt: { colours: [0x7a3b4c], pattern: 'plain', count: 1, thin: 0.2 },
+  coat: { colours: [0x4a4438], pattern: 'plain', count: 1, thin: 0.03 },
+  scarf: { colours: [0xa8432f, 0xe8dcc0], pattern: 'bars', count: 24, thin: 0.15 },
 };
 
 /** Light on cloth: what falls on the other side comes through, in its colour, and where it only grazes the threads scatter some. */
@@ -76,6 +79,7 @@ export class ClothView {
   distance: number;
   near: number;
   private readonly time = uniform(0);
+  private readonly damp = uniform(0);
   private readonly data: Float32Array;
   private readonly table: THREE.DataTexture;
   private readonly row: number;
@@ -114,7 +118,12 @@ export class ClothView {
 
     const rows: N = texture(this.table), texel = (i: N): N => rows.load(ivec2(int(i), int(instanceIndex)));
     const u: N = positionGeometry.x, v: N = positionGeometry.y, fx = u.mul(nx - 1), fy = v.mul(ny - 1), i = min(floor(fx), nx - 2), j = min(floor(fy), ny - 2), s = fx.sub(i), t = fy.sub(j);
-    const p = (di: number, dj: number): N => texel(clamp(j.add(dj), 0, ny - 1).mul(nx).add(clamp(i.add(di), 0, nx - 1)).add(HEAD));
+    // A tube goes on round where it is sewn: the last column is the first.
+    const wave: N = texel(4), tube = wave.y.lessThan(0), round = nx - 1;
+    const p = (di: number, dj: number): N => {
+      const c = i.add(di);
+      return texel(clamp(j.add(dj), 0, ny - 1).mul(nx).add(select(tube, di < 0 ? select(c.lessThan(0), c.add(round), c) : select(c.greaterThan(round), c.sub(round), c), clamp(c, 0, nx - 1))).add(HEAD));
+    };
     /** A smooth curve through four, and the way it runs. Past an edge it goes on as it came. */
     const curve = (a0: N, b: N, c: N, d0: N, first: N, last: N, w: N): { at: N; way: N } => {
       const a = select(first, b.mul(2).sub(c), a0), d = select(last, c.mul(2).sub(b), d0), m0 = c.sub(a).mul(0.5), m1 = d.sub(b).mul(0.5), w2 = w.mul(w), w3 = w2.mul(w);
@@ -123,18 +132,20 @@ export class ClothView {
         way: b.sub(c).mul(w2.sub(w).mul(6)).add(m0.mul(w2.mul(3).sub(w.mul(4)).add(1))).add(m1.mul(w2.mul(3).sub(w.mul(2)))),
       };
     };
-    const L = i.lessThan(0.5), R = i.greaterThan(nx - 2.5), T = j.lessThan(0.5), B = j.greaterThan(ny - 2.5);
+    const L = i.lessThan(0.5).and(tube.not()), R = i.greaterThan(nx - 2.5).and(tube.not()), T = j.lessThan(0.5), B = j.greaterThan(ny - 2.5);
     const lines = [-1, 0, 1, 2].map((dj) => curve(p(-1, dj), p(0, dj), p(1, dj), p(2, dj), L, R, s));
     const spot = curve(lines[0].at, lines[1].at, lines[2].at, lines[3].at, T, B, t), acrossWay = curve(lines[0].way, lines[1].way, lines[2].way, lines[3].way, T, B, t).at;
-    const out = normalize(cross(spot.way.xyz, acrossWay.xyz).add(vec3(0, 0, 1e-9))), wave: N = texel(4), free: N = max(spot.at.w, 0);
+    const out = normalize(cross(spot.way.xyz, acrossWay.xyz).add(vec3(0, 0, 1e-9))), free: N = max(spot.at.w, 0);
     // Far away: a ripple that runs from where it is held to where it is loose.
     const beat = free.mul(4.2).sub(this.time.mul(7)).add(wave.y), lift = wave.x.mul(min(free, 1.5)).mul(0.07), ripple = sin(beat).add(sin(beat.mul(1.7).add(v.mul(3))).mul(0.5)).mul(lift);
     const cloth = new ClothMaterial({ roughness: 0.92, side: THREE.DoubleSide });
     cloth.positionNode = spot.at.xyz.add(out.mul(ripple));
     cloth.posedNormal = normalize(out.add(normalize(acrossWay.xyz.add(vec3(1e-6, 0, 0))).mul(cos(beat).mul(wave.x).mul(-0.3))));
 
-    const at: N = varying(vec2(u, v)), c0: N = varying(texel(0)), c1: N = varying(texel(1)), c2: N = varying(texel(2)), cut: N = varying(texel(3)), size: N = varying(wave.zw), picture: N = options.picture ? texture(options.picture, cut.xy.add(cut.zw.mul(at))) : null;
+    const at: N = varying(vec2(u, v)), c0: N = varying(texel(0)), c1: N = varying(texel(1)), c2: N = varying(texel(2)), cut: N = varying(texel(3)), size: N = varying(wave.zw), sewn: N = varying(select(tube, 1, 0)), picture: N = options.picture ? texture(options.picture, cut.xy.add(cut.zw.mul(at))) : null;
     cloth.thin = c2.w;
+    // Wet cloth is darker and shines a little.
+    cloth.roughnessNode = float(0.92).sub(this.damp.mul(0.45));
     cloth.colorNode = Fn(() => {
       const m: N = at.mul(size), kind = c0.w, count = max(c1.w, 1), soft = (x: N): N => x.fwidth().max(1e-4), c: N = c0.xyz.toVar();
       /** Which of the colours the `n`-th stripe has, with a soft edge. */
@@ -155,9 +166,9 @@ export class ClothView {
       });
       if (picture) If(kind.greaterThan(4.5), () => { c.assign(picture.rgb); });
       // Hem and thread, as long as they are wider than a pixel.
-      const edge = min(min(m.x, size.x.sub(m.x)), min(m.y, size.y.sub(m.y))), w = soft(edge), near = float(1).sub(smoothstep(0.004, 0.02, w));
+      const edge = min(min(m.x, size.x.sub(m.x)).add(sewn.mul(1000)), min(m.y, size.y.sub(m.y))), w = soft(edge), near = float(1).sub(smoothstep(0.004, 0.02, w));
       const seam = smoothstep(0.003, w.add(0.005), abs(edge.sub(0.03))).oneMinus().mul(near), weave = mx_noise_float(vec3(m.mul(vec2(260, 34)), 1)).add(mx_noise_float(vec3(m.mul(vec2(34, 260)), 7))).mul(0.045).mul(near), worn = mx_noise_float(vec3(m.mul(2.3), cut.w)).mul(0.05);
-      return c.mul(float(1).add(weave).add(worn)).mul(float(1).sub(seam.mul(0.3)));
+      return c.mul(float(1).add(weave).add(worn)).mul(float(1).sub(seam.mul(0.3))).mul(float(1).sub(this.damp.mul(0.45)));
     })();
     this.mesh = new THREE.InstancedMesh(sheet, cloth, sim.capacity);
     this.mesh.name = 'cloths';
@@ -174,6 +185,10 @@ export class ClothView {
       return far > this.distance || !this.planes.intersectsSphere(this.ball) ? 0 : far > this.near ? this.near / far : 2 - Math.max(0, far) / this.near;
     };
   }
+
+  /** How wet they all are, 0 to 1. */
+  get wet(): number { return this.damp.value; }
+  set wet(v: number) { this.damp.value = Math.min(1, Math.max(0, v)); }
 
   /** How a cloth looks, besides what its kind says. */
   dress(id: number, look: ClothLook = {}): void {
@@ -205,7 +220,7 @@ export class ClothView {
       wrote = true;
       data.set(own.numbers, o);
       data[o + 16] = own.ripple;
-      data[o + 17] = id * 2.4;
+      data[o + 17] = info.closed ? -1 - id * 2.4 : id * 2.4;
       const size = sim.size(id);
       data[o + 18] = size[0];
       data[o + 19] = size[1];

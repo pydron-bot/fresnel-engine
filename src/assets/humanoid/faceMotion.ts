@@ -36,6 +36,8 @@ export interface FaceTarget {
   lookY: number;
   /** How far each eye turns in, radians: on something close. */
   cross: number;
+  /** How far the lids hang at rest, 0 to 1 (0 if left out). */
+  readonly lids?: number;
 }
 
 const clamp = (v: number, a: number, b: number): number => Math.min(b, Math.max(a, v));
@@ -187,7 +189,7 @@ export class FaceMotion {
     // The upper lid goes with the eye: down with it, and up a little.
     const down = clamp(-this.eyeY / DOWN, 0, 1), lift = clamp(this.eyeY / UP, 0, 1);
     s[INDEX.wide] = Math.min(1.2, s[INDEX.wide] + 0.5 * lift);
-    const hang = 1 - (1 - this.lids) * (1 - this.press) * (1 - 0.42 * down), lid = hang + (1 - hang) * shut;
+    const hang = 1 - (1 - (out.lids ?? 0)) * (1 - this.lids) * (1 - this.press) * (1 - 0.42 * down), lid = hang + (1 - hang) * shut;
     s[INDEX.blinkL] = s[INDEX.blinkR] = lid;
     // Lids that meet have nothing left to squint or widen.
     s[INDEX.squint] *= 1 - lid;

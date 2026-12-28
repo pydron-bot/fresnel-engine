@@ -1,6 +1,8 @@
-import { PerspectiveCamera, Scene, Vector3 } from 'three/webgpu';
+import { HemisphereLight, PerspectiveCamera, Scene, Vector3 } from 'three/webgpu';
 import { gpu } from 'fresnel-engine';
+import * as people from 'fresnel-engine/characters';
 import * as x from 'fresnel-engine/experimental';
+import body from 'fresnel-engine/human.body';
 
 /** A flag on its pole, and a sheet that somebody walks through and that then hangs still: one draw for both. */
 export async function flagAndSheet() {
@@ -27,6 +29,32 @@ export async function flagAndSheet() {
   }
   const result = { drawn: view.mesh.count, flies: !cloths.asleep(flag), pushed, still: cloths.asleep(sheet) };
   view.dispose();
+  renderer.dispose();
+  return result;
+}
+
+/** Somebody in a coat and a scarf turns in the wind. */
+export async function dressed() {
+  const { renderer } = await gpu.createGpuRenderer({ antialias: false });
+  const scene = new Scene(), camera = new PerspectiveCamera(40, 1, 0.1, 30), person = new people.MeasuredPerson(new people.BodyModel(body.slice().buffer), { height: 1.8 }), shape = people.measureBody(person), fabric = new people.ClothesMaterial();
+  camera.position.set(0, 1.2, 4);
+  const skin = new people.MeasuredSkin(person, shape, fabric, { clothes: [{ kind: 'bottom', colour: 0x2d3036 }, { kind: 'shoes', colour: 0x1b1a19 }, { kind: 'top', colour: 0x4b4335, thick: 0.016, sleeve: 1, hem: 0.03 }, { kind: 'belt', colour: 0x2a241b }] });
+  const cloths = new x.ClothSim({ capacity: 4, columns: 20, rows: 9 }), view = new x.ClothView(cloths), hung = new people.HungClothes(cloths, skin, shape), coat = hung.hang({ kind: 'coat', length: 0.6 });
+  view.dress(coat, { colours: [0x4b4335] });
+  view.dress(hung.hang({ kind: 'scarf' }));
+  scene.add(skin.mesh, view.mesh, new HemisphereLight(0xffffff, 0x777777, 3));
+  cloths.setWind(3, 0);
+  for (let i = 0; i < 120; i++) {
+    skin.mesh.rotation.y = i / 60;
+    hung.follow();
+    cloths.update(1 / 60);
+    view.update(1 / 60, camera);
+  }
+  renderer.render(scene, camera);
+  const result = { cloths: view.mesh.count, waves: !cloths.asleep(coat) };
+  hung.dispose();
+  view.dispose();
+  skin.dispose();
   renderer.dispose();
   return result;
 }

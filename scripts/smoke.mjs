@@ -485,6 +485,8 @@ const PAGES = [
   { name: 'feature-ropes', path: 'features/ropes/index.html', query: 'tier=phone', keys: ['KeyT:900', 'KeyC:500', 'KeyH:500', 'KeyR'], vulkan: true, waitFrames: 2, after: ropesSmoke },
   // Cloth: through its views, the truck past, then held, and at rest in still air.
   { name: 'feature-cloth', path: 'features/cloth/index.html', query: 'tier=phone', keys: ['Digit2:300', 'Digit3:300', 'Digit4:300', 'Digit5:600', 'KeyB:300', 'KeyB'], vulkan: true, waitFrames: 2, after: clothSmoke },
+  // Clothes: run, stand, along with the coat and the skirt.
+  { name: 'feature-clothes', path: 'features/clothes/index.html', query: 'tier=phone', keys: ['Digit3:900', 'KeyC:500', 'KeyS:500', 'Digit1:900', 'KeyA'], vulkan: true, waitFrames: 2 },
   // Fur: every coat, wind, water, then a stroke, wet and dry again.
   { name: 'feature-fur', path: 'features/fur/index.html', query: 'tier=phone&coat=silky', keys: ['KeyW:600', 'KeyS:900', 'KeyR', 'KeyV'], vulkan: true, waitFrames: 2, after: furSmoke },
   // Animated people: walk to the car and get in, with the bones shown, then wave.
@@ -506,6 +508,8 @@ const PAGES = [
   { name: 'feature-shadows-gi', path: 'features/shadows-gi/index.html', query: 'tier=medium', keys: ['KeyB', 'KeyB', 'KeyG'], vulkan: true, waitFrames: 2 },
   { name: 'feature-post-optics', path: 'features/post-optics/index.html', keys: [], vulkan: true, waitFrames: 2 },
   { name: 'fresnel-bay', path: 'bay/index.html', query: 'tier=phone', keys: [], vulkan: true, waitFrames: 4, click: false },
+  // The measured body: a fall down the steps beside today's body, arms overhead, the ten builds, their faces.
+  { name: 'feature-measured-body', path: 'features/measured-body/index.html', query: 'tier=medium', keys: ['Digit3:900', 'Digit6:400', 'Digit8:700', 'Digit9:400'], vulkan: true, waitFrames: 2 },
   { name: 'feature-active-ragdoll', path: 'features/active-ragdoll/index.html', query: 'tier=medium', keys: ['Digit1:700', 'Digit2:900', 'Digit3:700', 'Digit5:600', 'Digit6:800', 'Digit7:800', 'Digit9:800'], vulkan: true, waitFrames: 2, after: fineMotorInspectorSmoke },
   // WebGPU-native Render Lab port. `vulkan`: SwiftShader WebGPU only presents to a canvas with ANGLE on Vulkan
   // (with --use-angle=swiftshader the device is destroyed after the first frame). `waitFrames`: the scene takes

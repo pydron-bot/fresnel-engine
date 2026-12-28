@@ -302,6 +302,29 @@ export const DEFAULT_ARTICULATED_CONFIG: ArticulatedConfig = {
   muscleModel: true,
 };
 
+/** One part of a measured body; what is left out stays as the proportions give it. */
+export interface ArticulatedPartMeasures {
+  /** kg. */
+  mass?: number;
+  /** Center of mass standing at rest, facing +Z, feet at 0, m. */
+  com?: readonly [number, number, number];
+  /** Principal inertia about it along the axes at rest, kg m². Default: a box of `halfSize`. */
+  inertia?: readonly [number, number, number];
+  halfSize?: readonly [number, number, number];
+  /** Where a contact ball belongs that would lie at x y z (standing at rest, m) with radius r. */
+  ball?(x: number, y: number, z: number, r: number): readonly [number, number, number, number];
+}
+
+/** A body measured from a real shape in place of the table of an average adult, see `ArticulatedHumanoid`. */
+export interface ArticulatedMeasures {
+  /** Each bone's offset from its parent at rest, m. Arms hang, legs are straight, as in `humanoidDims`. */
+  readonly offsets: Readonly<Record<HumanoidBone, readonly [number, number, number]>>;
+  /** By `ARTICULATED_BODY`. */
+  readonly parts: readonly ArticulatedPartMeasures[];
+  /** How strong its muscles are against the average adult's: every motor's most torque and its stiffness. Default 1. */
+  readonly strength?: number;
+}
+
 const B = ARTICULATED_BODY;
 /** Number of world pin slots (see `ArticulatedHumanoid.pins`). */
 export const ARTICULATED_PIN_SLOTS = 10;
@@ -345,6 +368,29 @@ function boxInertia(m: number, hx: number, hy: number, hz: number): THREE.Vector
   );
 }
 
+/** The dimensions of a body whose bones have been measured. */
+function measuredDims(d: HumanoidDims, at: ArticulatedMeasures['offsets']): HumanoidDims {
+  const offsets = Object.fromEntries(HUMANOID_BONES.map((b) => [b, new THREE.Vector3(...at[b])])) as Record<HumanoidBone, THREE.Vector3>;
+  const thigh = offsets.shinL.length(), shin = offsets.footL.length();
+  return {
+    ...d, offsets, hipY: offsets.hips.y, upperArm: offsets.lowerArmL.length(), lowerArm: offsets.handL.length(), thigh, shin,
+    ankle: offsets.hips.y + offsets.thighL.y + offsets.shinL.y + offsets.footL.y,
+  };
+}
+
+/** Put what was measured of a part in place of what the proportions gave. Contact balls stay where they are in the world. */
+function wear(def: { mass: number; comWorld: THREE.Vector3; halfSize: THREE.Vector3; probes: readonly (readonly [number, number, number, number])[] }, m: ArticulatedPartMeasures): void {
+  const { x, y, z } = def.comWorld;
+  if (m.mass !== undefined) def.mass = m.mass;
+  if (m.com) def.comWorld.set(...m.com);
+  if (m.halfSize) def.halfSize.set(...m.halfSize);
+  const c = def.comWorld;
+  def.probes = def.probes.map(([px, py, pz, r]) => {
+    const at = m.ball?.(x + px, y + py, z + pz, r) ?? [x + px, y + py, z + pz, r];
+    return [at[0] - c.x, at[1] - c.y, at[2] - c.z, at[3]] as const;
+  });
+}
+
 /**
  * Pure-TypeScript, zero-allocation 15-body XPBD Articulated Humanoid Ragdoll.
  * Provides rigid-body inertia, soft swing-twist & hinge limits, force-limited internal
@@ -372,6 +418,8 @@ export class ArticulatedHumanoid {
   /** Cumulative work (J) and impulse (N·s / N·m·s) injected by external assists since the last reset. */
   readonly assistStats: ArticulatedAssistStats = { work: 0, linearImpulse: 0, angularImpulse: 0 };
   totalMass: number;
+  /** Muscles against the average adult's, 1 without measures. What a behavior asks of a motor is multiplied by it. */
+  readonly strength: number;
 
   // Scratch math objects (zero per-step allocations)
   private readonly v1 = new THREE.Vector3();
@@ -436,9 +484,14 @@ export class ArticulatedHumanoid {
     maxHoriz: 0,
   };
 
-  constructor(proportions?: HumanoidProportions, config?: Partial<ArticulatedConfig>) {
-    this.dims = humanoidDims(proportions);
+  /** Height of the pelvis' center above the feet at rest, m. */
+  private readonly pelvisRestY: number;
+
+  /** `measures` puts lengths, weights and thickness measured from a shape in place of those the proportions give. */
+  constructor(proportions?: HumanoidProportions, config?: Partial<ArticulatedConfig>, measures?: ArticulatedMeasures) {
+    this.dims = measures ? measuredDims(humanoidDims(proportions), measures.offsets) : humanoidDims(proportions);
     this.config = { ...DEFAULT_ARTICULATED_CONFIG, ...config };
+    this.strength = measures?.strength ?? 1;
 
     const d = this.dims;
     const h = d.h;
@@ -646,11 +699,15 @@ export class ArticulatedHumanoid {
       },
     ];
 
+    if (measures) for (const def of defs) wear(def, measures.parts[def.index]);
+    this.pelvisRestY = measures ? defs[B.PELVIS].comWorld.y : d.hipY + d.offsets.spine.y * 0.45;
+
     let sumMass = 0;
     const bodies: ArticulatedBodyLink[] = [];
     for (const def of defs) {
       sumMass += def.mass;
-      const inertia = boxInertia(def.mass, def.halfSize.x, def.halfSize.y, def.halfSize.z);
+      const measured = measures?.parts[def.index].inertia;
+      const inertia = measured ? new THREE.Vector3(...measured) : boxInertia(def.mass, def.halfSize.x, def.halfSize.y, def.halfSize.z);
       const boneWorld = def.bone ? restJoint.get(def.bone)! : def.comWorld;
       bodies.push({
         index: def.index,
@@ -813,10 +870,7 @@ export class ArticulatedHumanoid {
   /** Reset all 15 rigid bodies to an upright standing pose at `(x, groundY, z)` facing `yaw`. */
   resetStanding(x = 0, groundY = 0, z = 0, yaw = 0, initialVel?: THREE.Vector3): void {
     const qYaw = this.q1.setFromAxisAngle(this.v1.set(0, 1, 0), yaw);
-    const d = this.dims;
-
-    // Reconstruct rest COM positions from humanoid dims
-    const pelvisRestY = d.hipY + d.offsets.spine.y * 0.45;
+    const pelvisRestY = this.pelvisRestY;
     // Place pelvis first, then traverse parent-child via exact joint anchors
     const p0 = this.bodies[B.PELVIS];
     p0.pos.set(x, groundY + pelvisRestY, z);
@@ -2055,11 +2109,11 @@ export class ArticulatedHumanoid {
     const co = Math.max(0, m.coContraction);
     const drive = this.drive;
     const tauD = (m.damping + co * 0.5) * this.config.dampingScale * MOTOR_DAMPING_TAU;
-    const effStrength = Math.max(1e-3, (m.strength + co) * this.config.motorScale);
+    const effStrength = Math.max(1e-3, (m.strength + co) * this.config.motorScale * this.strength);
     drive.tauD = tauD;
     drive.compliance = j.motorCompliance / effStrength;
     // Force-limited velocity/torque cap: max positional-level angular impulse = tau_max * h^2
-    drive.cap = m.maxTorque * this.h * this.h;
+    drive.cap = m.maxTorque * this.strength * this.h * this.h;
 
     if (m.worldSpace && m.driveParentWorld) {
       // Drive parent `a` toward world `targetQuat`, reacting equally and oppositely against child `b`

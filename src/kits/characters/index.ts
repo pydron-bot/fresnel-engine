@@ -386,3 +386,6 @@ export { LivelyFace, LivelyFaces, someFace, uGlint as livelyFaceGlint, type Face
 export { FaceMotion, FACE_MOODS, type FaceMood, type FaceTarget } from '../../assets/humanoid/faceMotion';
 export { dropHeadParts, FACE_SHAPES, type FaceShape } from '../../assets/humanoid/face';
 export { HAIR_STYLES, type HairStyle } from '../../assets/humanoid/hair';
+
+// A body measured from a real shape: one file, any build (docs/GUIDE.md 6.9)
+export * from '../../experimental/people';

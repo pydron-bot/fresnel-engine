@@ -611,6 +611,60 @@ pipeline.render(dt, undefined, { fogMul: 1.2, splitWipe: false });`,
     keywords: ['ssr', 'reflections', 'god rays', 'light shafts', 'volumetric', 'depth of field', 'bokeh', 'dof', 'lens', 'vignette', 'chromatic aberration', 'grain', 'bloom', 'hi-z', 'lens flare', 'glare', 'sun', 'headlights'],
   },
   {
+    slug: 'clothes',
+    title: 'Clothes',
+    summary: 'Coats, skirts and scarves on people who walk and run: what lies on the body bends and creases with it, what hangs is cloth in the wind. Rain and mud included.',
+    area: 'Physics & Characters',
+    layer: 'experimental',
+    icon: '🧥',
+    tint: 'linear-gradient(135deg,#4b4335,#7a2f42)',
+    about: [
+      'A shirt, trousers, shoes and the upper half of a coat are the skin of a <a href="../measured-body/index.html">measured body</a>, lifted off it and cut along their hems. They cost no draw of their own, and what they cover isn\'t drawn.',
+      'Skirts, coat tails and scarves are <a href="../cloth/index.html">cloth</a>, pinned at the waist or about the neck. Posts measured off the body keep them out of its legs and trunk.',
+      'Creases come at the elbows and knees as they bend. Wet cloth is darker, mud climbs from the ground.',
+    ],
+    cost: [
+      ['Four people, six cloths', 'One draw a body, one for all cloths, one for all faces'],
+      ['On a phone', 'A coarser net and no creases'],
+      ['Backends', 'WebGPU and WebGL 2'],
+    ],
+    snippet: `const skin = new MeasuredSkin(person, of, new ClothesMaterial(), { clothes: [
+  { kind: 'bottom', colour: 0x2d3036 }, { kind: 'top', colour: 0x4b4335, thick: 0.016, sleeve: 1, hem: 0.03 }] });
+const hung = new HungClothes(sim, skin, of); // sim: a ClothSim
+view.dress(hung.hang({ kind: 'coat', length: 0.6 }), { colours: [0x4b4335] });
+// each frame
+skin.follow(rig); hung.follow(); sim.update(dt); view.update(dt, camera);`,
+    docs: [{ label: 'Guide: clothes', href: GH + 'docs/GUIDE.md' }],
+    keywords: ['clothes', 'coat', 'skirt', 'scarf', 'cloth', 'shirt', 'garment', 'wet', 'mud', 'creases', 'people'],
+  },
+  {
+    slug: 'measured-body',
+    title: 'A measured body',
+    summary: 'One file, any build: bones, skin, weight and strength of a real shape, with a face that moves and hair. Beside today\'s body in the same fall, and ten builds pushed alike.',
+    area: 'Physics & Characters',
+    layer: 'experimental',
+    icon: '🧍',
+    tint: 'linear-gradient(135deg,#3a4c5e,#6b4a36)',
+    about: [
+      'The file is Meta\'s Momentum Human Rig, made small: 127 joints, a closed skin of 2,461 points and 45 numbers for build, head and hands. <code>MeasuredPerson</code> hangs it on the 21 parts of <a href="../active-ragdoll/index.html">DMS</a>.',
+      'Weights, inertia and thickness of each part come from the shape itself: the inside is filled with small cubes and each goes with the bones its skin goes with. Strength goes with the build. So a heavy and a slim person fall differently.',
+      'The head makes room for a <a href="../faces/index.html">face that moves</a>, with its hair, and gives it its own jaw, nose and brow. All faces of a page are one draw.',
+      'One setting goes from masculine to feminine, with the proportions of a survey of 6,068 people. The twelve women and men are a number each: <code>someBody(seed)</code>. Give them one hair and one shirt and tell them apart.',
+    ],
+    cost: [
+      ['One person', '1 draw, under 5,000 triangles, 127 bones'],
+      ['The file', '416 KB, 135 KB gzipped, for every build'],
+      ['Backends', 'WebGPU and WebGL 2'],
+    ],
+    snippet: `const model = new BodyModel(await (await fetch(bodyUrl)).arrayBuffer()); // import bodyUrl from 'fresnel-engine/human.body?url'
+const person = new MeasuredPerson(model, { height: 1.9, weight: -1, muscle: 1 }), of = measureBody(person);
+const rig = new ArticulatedHumanoid(undefined, undefined, bodyMeasures(person, of));
+const skin = new MeasuredSkin(person, of, material, { face: faces.add(new LivelyFace(look)) });
+skin.follow(rig); // each frame, then faces.update()`,
+    docs: [{ label: 'How it was made', href: GH + 'scripts/mhr/README.md' }],
+    keywords: ['body', 'dms', 'ragdoll', 'mhr', 'momentum', 'human', 'build', 'skinning', 'face', 'hair', 'weight', 'strength'],
+  },
+  {
     slug: 'active-ragdoll',
     title: 'Active ragdolls & DMS',
     summary: 'Verlet active ragdolls with tier-capped crowd pools plus a 15-body XPBD Dynamic Motion Synthesis stack: SIMBICON balance, stumbling, wound-reach, ledge grabs, taser/fire and physical get-up.',

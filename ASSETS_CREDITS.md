@@ -30,6 +30,14 @@ Original meshes generated in Blender 5.2.3. The source scripts in `scripts/blend
   `render-lab/textures-ktx2/*`, `render-lab/basis/*` (the Lee Perry-Smith head scan, CC BY 3.0, Infinite-Realities;
   Render Lab's own procedural textures; three.js's Basis Universal transcoder, Apache 2.0). See that file.
 
+### Meta — Momentum Human Rig (MHR)
+
+- Author: Meta Platforms, Inc. and affiliates (<https://github.com/facebookresearch/MHR>), release v1.2.2,
+  `mhr-assets-v1-common.zip` and `mhr-assets-v1-lod4.zip`
+- Licence: Apache 2.0, shipped verbatim as `src/experimental/people/LICENSE-MHR.txt`, and in the package beside the file
+- `src/experimental/people/human.body` (`fresnel-engine/human.body`): **changed** by `scripts/mhr/convert.py`. Numbers
+  rounded, the shapes of the face and the corrections for bent joints left out. Read by `BodyModel`
+
 ### octopus7 — SFX Lab (`rustlab/sfxlab`)
 
 - Author: octopus7 (<https://github.com/octopus7/rustlab>)
