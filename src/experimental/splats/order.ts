@@ -12,11 +12,12 @@ export const ORDER_STEPS = 65536;
  * It must not use anything from outside: its source text is what runs in the worker.
  */
 export function orderSplats(position: Float32Array, count: number, x: number, y: number, z: number, near: number, out: Uint32Array, step: Uint16Array, starts: Uint32Array): void {
-  const last = 65535;
+  const last = 65535, near2 = near * near;
   starts.fill(0);
   for (let i = 0, p = 0; i < count; i++, p += 3) {
-    const a = position[p] - x, b = position[p + 1] - y, c = position[p + 2] - z, d = Math.sqrt(a * a + b * b + c * c);
-    const s = last - ((last * d) / (d + near)) | 0;
+    const a = position[p] - x, b = position[p + 1] - y, c = position[p + 2] - z, d2 = a * a + b * b + c * c;
+    // Squared radial distance is monotonic with distance and skips sqrt across hundreds of thousands of splats.
+    const s = last - ((last * d2) / (d2 + near2)) | 0;
     step[i] = s;
     starts[s]++;
   }
@@ -62,6 +63,8 @@ export class SplatSorter {
   private starts = new Uint32Array(0);
   private at = [Infinity, Infinity, Infinity];
   private busy = false;
+  /** Latest camera request received while the worker was busy, run immediately once it returns so fast turns never stay stale. */
+  private pending: [number, number, number, number] | null = null;
   private readonly message: Asked = { id: 0, x: 0, y: 0, z: 0, out: null! };
 
   /** `done` is given the order; it must copy it before it returns. */
@@ -76,6 +79,11 @@ export class SplatSorter {
       this.sorts++;
       this.spare = data.out;
       this.done(data.out);
+      const next = this.pending;
+      if (next) {
+        this.pending = null;
+        this.look(next[0], next[1], next[2], next[3]);
+      }
     };
     // Rules of the page may forbid workers of this kind, and that only shows now: go on without.
     this.worker.onerror = (e) => {
@@ -84,6 +92,7 @@ export class SplatSorter {
       this.worker = null;
       this.spare = new Uint32Array(this.count);
       this.busy = false;
+      this.pending = null;
       this.at.fill(Infinity);
     };
     this.worker.postMessage({ position, near });
@@ -98,7 +107,11 @@ export class SplatSorter {
    * Returns whether it did.
    */
   look(x: number, y: number, z: number, moved: number): boolean {
-    if (this.busy || Math.hypot(x - this.at[0], y - this.at[1], z - this.at[2]) <= moved) return false;
+    if (this.busy) {
+      if (Math.hypot(x - this.at[0], y - this.at[1], z - this.at[2]) > moved) this.pending = [x, y, z, moved];
+      return false;
+    }
+    if (Math.hypot(x - this.at[0], y - this.at[1], z - this.at[2]) <= moved) return false;
     this.at[0] = x;
     this.at[1] = y;
     this.at[2] = z;
