@@ -831,6 +831,22 @@
               "text": "A dark page, no sound, a blurry picture, two copies of three.js: what it is and what helps.",
               "kind": "reference",
               "reader": "code"
+            },
+            {
+              "file": "docs/start/limits.md",
+              "name": "limits",
+              "title": "What Fresnel does not do",
+              "text": "Where the browser, renderer, asset tools and game code set the limits.",
+              "kind": "explanation",
+              "reader": "code"
+            },
+            {
+              "file": "docs/start/help.md",
+              "name": "help",
+              "title": "Help, bugs and the licence",
+              "text": "What to collect before reporting a problem and where to check reuse terms.",
+              "kind": "reference",
+              "reader": "code"
             }
           ]
         }
@@ -1561,6 +1577,17 @@
               "kind": "reference",
               "reader": "code",
               "status": "supported"
+            },
+            {
+              "file": "docs/reference/quality.md",
+              "name": "quality",
+              "title": "Quality settings",
+              "text": "The initial game settings for each tier, including the changes applied over Render Lab.",
+              "kind": "reference",
+              "reader": "engine",
+              "live": [
+                "starter"
+              ]
             }
           ]
         }
