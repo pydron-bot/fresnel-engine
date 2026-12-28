@@ -2,6 +2,28 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-28 — Job 188 complete: Living close heads on GPU (`<= 8` expressions), saccades/breathing & 128-guide hair sway (`feat/people-1` @ `c8234626`)
+
+- **Branch & scope:** `feat/people-1` (merged `origin/feat/face-close` @ `cc01b15e` with Job 187 detailed skin, imported `StrandHairSim` + `types.ts` from `origin/feat/strand-hair`). Zero voices, zero talking.
+- **What's inside (`src/experimental/faceClose/liveExpressions.ts` + `mhrHead.ts` + `skinMaterial.ts` + `fineHair.ts` + `strandHair/sim.ts` + `examples/features/people-1/main.ts`):**
+  - **GPU 8-slot FACS deformation (`createGpuExpressionBank`):** packs up to **8** active expressions from all 72 MHR shapes into two `128×416` RGBA16F `DataTexture`s (`posTex` + `normTex`, **`832 KB` total VRAM**, zero shader compiles ever). Sparse vertex-to-face adjacency updates smooth normal deltas strictly when a slot enters/leaves; runtime weights are just 2 `vec4` uniforms (`uW0`/`uW1`).
+  - **Per-vertex normal fix:** `vExprLocalN` is computed strictly per vertex via `varying()` (never interpolating `aVertIdx` across triangles!), fixing random normal-lookup contour cracks and cutting fragment `normTex` reads to `0`.
+  - **5 asymmetric living expressions (`LiveFaceController`):** spontaneous blinking (asymmetric L/R timing), smile, surprise (softened `jawDrop: 0.24`), worry, and squint into light — all deepening Job 187's wrinkles live (gated by `creaseMask` so smooth skin stays clean!).
+  - **Eye gaze & body life:** rapid tiny saccades (`±1.8°/±1.1°`), lids follow vertical gaze, delayed head lag (`tau ≈ 0.28 s`), and resting chest/neck breathing (`0.26 Hz`, base bone quats cached cleanly to eliminate drift).
+  - **Skin-glued brows, lashes & hair + 128-guide sway:** `bindNearestVertices` attaches `aVertIdx` to every brow, lash, and scalp root so eyelashes close cleanly with eyelids and eyebrows lift with surprise. High `long` hair adds `StrandHairSim` (128 guide strands × 6 segments, `512 B` `128×1` RGBA16F `swayTex`, head/neck/chest/shoulder capsules, sleeps when calm); short hair and Phone skip simulation.
+  - **Collar/neck tuck:** snug crew-necks (`neck: 0.46–0.52`) across all 4 people, hiding body bare skin above `neckHeight - 0.012`, `neckCutMm = 194/202`, `neckRadiusMm = 76/82/86`.
+- **Verified on real Quadro P1000 WebGPU (`TOTAL_ERRS: 0`, `pipesDelta: 0` everywhere):**
+  - **Per-part CPU costs:**
+    - **High (`1280×720`, 4 live close heads + 128-guide hair sim):** `exprCpuMs = 0.0–0.2 ms`, `hairSimCpuMs = 0.3–0.7 ms`, `totalCpuMs = 0.3–0.8 ms`, `draws = 35`, `tris = 498,440`, `pipesDelta = 0`, `activeSlotsW1 = 2` (blink) / `8` (smile, surprise, worry, squint), `exprVram = 832 KB`.
+    - **Phone (`390×844`):** `lineup` `7d / 64,568t` (`[F,F,F,F]`, `0.2 ms` CPU); `phone_near` **`usingClose: [T,F,F,F]` (strictly 1 close head near!)**, `14d / 75,384t`, **`exprCpuMs = 0.0 ms` (`<= 1 ms`!), `hairSimCpuMs = 0.0 ms` (no hair sim!), `pipesDelta = 0`**, `activeSlotsW1 = 8`.
+  - **Honest leftovers:**
+    - `hairResting` stayed `false` in `SWAY_5` (`1.5 s` after `5.5 m/s` gust) — needs slightly calmer damping/longer settle window or detaching idle chest breathing from the hair-sim rest delta check.
+    - Woman 1's collar tuck is clean in front; Man 1 still shows two small `~6 mm` shoulder-edge flares (`high_man1_back.png`) and a thin front throat crease (`high_man1_front.png`).
+    - On Phone, `3fb0f1b0`-era hair card coverage leaves a small forehead V-parting gap on `phone_phone_near.png` (`185` hair cards).
+  - `tsc --noEmit` `0` errs; `vitest run tests/faceClose.test.ts` **`5/5` pass**; Vite single-entry build `4.92 s`.
+- **Proofs:** `docs/benchmarks/j188_proof/{j188_expressions_1,j188_expressions_2,j188_body_phone}.webp` (6-frame film strips for blink, smile, surprise, worry, squint, and head-turn + long-hair sway + body/Phone checks).
+- **Queue (`2026-12-28 20:20 UTC`):** `182` (done) → `183` (done) → `184` (done) → `187` (done) → `188` (done) → **`185` (`feat/effects-system`, NEXT!)** → `186`.
+
 ## 2026-12-28 — Job 187 complete: Detailed skin, pore-to-roughness handover, vellus down & male stubble (`feat/face-close` @ `cc01b15e`)
 
 - **Branch & scope:** `feat/face-close` (branched from `3fb0f1b0`). Zero painted tables, zero Nobody measured data, zero DOM dependencies in the baker (`tests/faceClose.test.ts` `5/5` pass!).
