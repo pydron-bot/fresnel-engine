@@ -1,5 +1,9 @@
 # Studio work log
 
+## Job 55 · checks complete · feat/studio-vehicles at cbd774ce
+
+All 30 Studio scripts passed, including six editors, both games, recovery, first hour and offline export. I reviewed all 48 first-hour images. The export check restarted after an interrupted process and ran through to the final empty-project replay. The 6,492 unit passes and production views above are from the seven-body update. Studio recovery and portability began before that merge. The docs branch is now on its Studio checks.
+
 ## Jobs 55 and 59 · production views and full unit results
 
 [Near sedan on phone](studio-vehicles/phone-start.png) · [Close pickup](studio-vehicles/desktop-close.png) · [Drive](studio-vehicles/phone-drive.png) · [Frame Lab in the guide](studio-docs-in-page.png). The six vehicle images linked below now show the production build at cbd774ce. The vehicle smoke passed on desktop and touch. The docs smoke with screenshot also passed on repeat.
