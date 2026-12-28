@@ -56,7 +56,12 @@ export class HungClothes {
     for (const s of [0, 1]) { const out = arm[s][0], x = Math.sign(out.x); post(B.CHEST, new THREE.Vector3(x * rn * 0.6, out.y + 0.01, zn), new THREE.Vector3(out.x * 0.95, out.y - 0.015, out.z), 0.058); }
     for (const [thigh, shin, foot] of [[B.THIGH_L, B.SHIN_L, 'l_foot'], [B.THIGH_R, B.SHIN_R, 'r_foot']] as const) {
       const hip = this.parts.get(thigh)!.at, knee = this.parts.get(shin)!.at, ankle = new THREE.Vector3().fromArray(person.states, person.model.joint(foot) * 8);
-      for (const [part, a, b, from, to] of [[thigh, hip, knee, 0.03, 0.5], [thigh, hip, knee, 0.6, 1], [shin, knee, ankle, 0.1, 0.8]] as const) { const p = a.clone().lerp(b, from), q = a.clone().lerp(b, to); post(part, p, q, this.thick(part, p, q)); }
+      for (const [part, a, b, from, to] of [[thigh, hip, knee, 0.03, 0.5], [thigh, hip, knee, 0.6, 1], [shin, knee, ankle, 0.05, 0.5], [shin, knee, ankle, 0.5, 0.95]] as const) {
+        // Through the middle of the flesh: a calf lies well behind the line between its joints.
+        const calf = part === shin, p = a.clone().lerp(b, from), q = a.clone().lerp(b, to);
+        if (calf) { p.copy(this.middle(part, p)); q.copy(this.middle(part, q)); }
+        post(part, p, q, this.thick(part, p, q, calf ? 0.95 : 0.85));
+      }
     }
     this.follow();
   }
@@ -72,12 +77,19 @@ export class HungClothes {
     return s;
   }
 
+  /** The middle of a limb at the height of `at`, by its own points. */
+  private middle(part: number, at: THREE.Vector3): THREE.Vector3 {
+    const { owner, skin } = this.of, low = new THREE.Vector3(Infinity, 0, Infinity), high = new THREE.Vector3(-Infinity, 0, -Infinity), q = new THREE.Vector3();
+    for (let p = 0; p < owner.length; p++) if (owner[p] === part && Math.abs(skin[p * 3 + 1] - at.y) < 0.045) { q.fromArray(skin, p * 3); low.min(q); high.max(q); }
+    return Number.isFinite(low.x) ? new THREE.Vector3((low.x + high.x) / 2, at.y, (low.z + high.z) / 2) : at;
+  }
+
   /** How thick a limb is about a line, by its own points: most of them lie within. */
-  private thick(part: number, a: THREE.Vector3, b: THREE.Vector3): number {
+  private thick(part: number, a: THREE.Vector3, b: THREE.Vector3, most: number): number {
     const line = new THREE.Line3(a, b), q = new THREE.Vector3(), near = new THREE.Vector3(), far: number[] = [];
     for (let p = 0; p < this.of.owner.length; p++) if (this.of.owner[p] === part) { q.fromArray(this.of.skin, p * 3); const t = line.closestPointToPointParameter(q, false); if (t > 0 && t < 1) far.push(line.at(t, near).distanceTo(q)); }
     far.sort((x, y) => x - y);
-    return far[Math.floor(far.length * 0.85)] ?? 0.06;
+    return far[Math.floor(far.length * most)] ?? 0.06;
   }
 
   /** A line about the trunk at a height, `out` from the skin, from the front round by its left: a place for each 0 to 1. */
@@ -113,6 +125,20 @@ export class HungClothes {
     };
   }
 
+  /**
+   * How far the arms have to be held out so that the hands swing past the clothes and not through them, radians: turn both
+   * upper arms outward by it, on top of the motion. 0 without a skirt or a coat.
+   */
+  armsOut = 0;
+
+  /** The arm that hangs straight down, against how wide the cloth stands off at the height of its hand. */
+  private makeWay(top: number, hem: number, long: number, y0: number): void {
+    const [shoulder, elbow, wrist] = this.marks.arm[0], arm = shoulder.distanceTo(elbow) + elbow.distanceTo(wrist), at = Math.min(1, Math.max(0, (y0 - (shoulder.y - arm - 0.08)) / long));
+    // (Cloth hangs in folds: it stands off about half of what its width would allow.)
+    const s = this.slice(y0 - at * long, 0.03), half = Math.max(s.wide + 0.02, (top + (hem - top) * at * 0.55) / (2 * Math.PI)), need = half + 0.045 - Math.abs(shoulder.x);
+    this.armsOut = Math.max(this.armsOut, Math.min(0.42, Math.asin(Math.min(0.9, Math.max(0, need / (arm + 0.05))))));
+  }
+
   /** Hang one on. Returns its number in the sim, for `ClothView.dress`. */
   hang(piece: HungPiece): number {
     const id = piece.kind === 'scarf' ? this.scarf(piece) : this.waisted(piece);
@@ -121,12 +147,13 @@ export class HungClothes {
   }
 
   private waisted(piece: Extract<HungPiece, { kind: 'skirt' | 'coat' }>): number {
-    const coat = piece.kind === 'coat', { frame, at } = this.parts.get(B.PELVIS)!, y0 = this.marks.waist - 0.015, ring = this.ring(y0, coat ? 0.02 : 0.012), long = piece.length ?? (coat ? 0.55 : 0.5);
+    const coat = piece.kind === 'coat', { frame, at } = this.parts.get(B.PELVIS)!, y0 = this.marks.waist - 0.015, ring = this.ring(y0, coat ? 0.02 : this.clearance + 0.006), long = piece.length ?? (coat ? 0.55 : 0.5);
     // Wide enough for the hips, wherever they are widest.
     let hips = 0;
     for (let y = this.marks.crotch; y < y0; y += 0.03) { const s = this.slice(y, 0.02), a = s.wide + 0.02, b = (s.front - s.back) / 2 + 0.02; hips = Math.max(hips, Math.PI * (3 * (a + b) - Math.sqrt((3 * a + b) * (a + 3 * b)))); }
     // The coat laps over in front by a hand.
     const lap = coat ? 0.06 : 0, top = ring.long + lap, hem = Math.min(top + long * 5.5, Math.max(top * 1.02, hips * (piece.wide ?? (coat ? 1.25 : 1.7)))), r0 = (top * long) / (hem - top), angle = top / r0;
+    this.makeWay(top, hem, long, y0);
     return this.sim.add({
       kind: piece.kind, size: [top, long], pins: 'top', on: frame, closed: !coat, weight: piece.weight, stiff: piece.stiff,
       cut: (u, v) => { const r = r0 + v * long, a = u * angle; return [r * Math.sin(a), r * Math.cos(a)]; },

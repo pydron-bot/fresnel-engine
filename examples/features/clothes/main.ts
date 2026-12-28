@@ -59,7 +59,7 @@ const LOOKS: Look[] = [
 const people = LOOKS.map((l, i) => {
   const person = new MeasuredPerson(model, l.build), of = measureBody(person, 2), dims = measuredDims(person), rig = buildHumanoidRig(dims), clips = buildHumanoidClips(dims, [], { walkSpeed: WALK, runSpeed: RUN }), mixer = new THREE.AnimationMixer(rig.root);
   const play = (name: string): THREE.AnimationAction => { const a = mixer.clipAction(clips.find((c) => c.name === name)!); a.play(); a.time = (i * 0.37) % a.getClip().duration; return a; };
-  const face = faces.add(new LivelyFace({ ...feminineLook(l.build.feminine, someFace(i + 5)), skin: l.skin, hair: l.hair, hairStyle: (['parted', 'tied', 'thinning', 'long'] as const)[i % 4] })), skin = new MeasuredSkin(person, of, fabric, { skin: l.skin, clothes: l.on, face }), group = new THREE.Group();
+  const face = faces.add(new LivelyFace({ ...feminineLook(l.build.feminine, someFace(i + 5)), skin: l.skin, hair: l.hair, hairStyle: (['parted', 'tied', 'thinning', 'long'] as const)[i % 4] })), skin = new MeasuredSkin(person, of, fabric, { skin: l.skin, clothes: l.on, under: l.hung.some((h) => h.kind === 'skirt') ? 0.24 : 0, face }), group = new THREE.Group();
   group.add(rig.root, skin.mesh);
   scene.add(group);
   return { name: l.name, group, rig, skin, mixer, acts: { stand: play('Idle'), walk: play('Walk'), run: play('Run') }, clothes: null as HungClothes | null, of, look: l, at: (i / LOOKS.length) * Math.PI * 2, motion: new FaceMotion(i + 1) };
@@ -68,6 +68,7 @@ type Pace = 'stand' | 'walk' | 'run';
 const PACES: Record<Pace, string> = { stand: 'Stand', walk: 'Walk', run: 'Run' };
 let pace: Pace = (query.get('pace') as Pace) in PACES ? (query.get('pace') as Pace) : 'walk', costSkin = 0, costCloth = 0, speed = pace === 'stand' ? 0 : pace === 'walk' ? WALK : RUN;
 
+const ahead = new THREE.Vector3(0, 0, 1), sideways = new THREE.Quaternion();
 function move(dt: number): void {
   const want = pace === 'stand' ? 0 : pace === 'walk' ? WALK : RUN;
   speed += Math.min(2.5 * dt, Math.max(-2.5 * dt, want - speed));
@@ -80,6 +81,10 @@ function move(dt: number): void {
     p.acts.walk.setEffectiveWeight(walk).setEffectiveTimeScale(Math.min(1, speed / WALK + 0.05));
     p.acts.run.setEffectiveWeight(run);
     p.mixer.update(dt);
+    // The hands swing past the skirt, not through it.
+    const out = p.clothes?.armsOut ?? 0;
+    p.rig.bones.upperArmL.quaternion.premultiply(sideways.setFromAxisAngle(ahead, out));
+    p.rig.bones.upperArmR.quaternion.premultiply(sideways.setFromAxisAngle(ahead, -out));
     p.group.updateMatrixWorld(true);
     p.skin.take(p.rig.bones);
   }

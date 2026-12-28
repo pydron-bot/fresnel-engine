@@ -1986,7 +1986,9 @@ view.update(dt, camera);
 fabric.wet = view.wet = rain; // 0 to 1; fabric.dirt is mud from the ground up
 ```
 
-The elbows and knees crease as they bend. For the engine's own clips build the rig with `measuredDims(person)`. A skirt keeps clear of the
+The elbows and knees crease as they bend. For the engine's own clips build the rig with `measuredDims(person)`. With a skirt,
+give the skin `under: 0.24`, so that the hips aren't drawn beneath it, and turn both upper arms outward by `hung.armsOut` on top of
+the motion: the hands then swing past it. Running in a long, narrow skirt still lets a heel through now and then. A skirt keeps clear of the
 trunk, thighs and shins of its own body and of other people; hands and arms go through it. Page: `examples/features/clothes/`.
 
 ## 7. Assets and animation

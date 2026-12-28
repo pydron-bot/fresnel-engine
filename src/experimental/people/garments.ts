@@ -95,11 +95,14 @@ const LIMB: Readonly<Record<number, number>> = { [B.UPPER_ARM_L]: 0, [B.LOWER_AR
 
 /**
  * The body's faces with the clothes over them. `position` and `normal` are the skin at rest, centimeters. Skin that lies
- * well under a garment is left out: nothing pokes through, and nobody pays for it.
+ * well under a garment is left out: nothing pokes through, and nobody pays for it. `under`: so far below the waist hangs a
+ * skirt, and nothing under it is drawn.
  */
-export function dress(person: MeasuredPerson, of: MeasuredBody, position: ArrayLike<number>, normal: ArrayLike<number>, faces: ArrayLike<number>, skin: THREE.Color, garments: readonly Garment[]): DressedGeometry {
+export function dress(person: MeasuredPerson, of: MeasuredBody, position: ArrayLike<number>, normal: ArrayLike<number>, faces: ArrayLike<number>, skin: THREE.Color, garments: readonly Garment[], under = 0): DressedGeometry {
   const m = person.model, marks = bodyMarks(person, of), n = m.points, spot = new THREE.Vector3(), out: Corner[] = [], index: number[] = [];
   const depth = garments.map((g) => Float32Array.from({ length: n }, (_, p) => cover(g, marks, of.owner[p], spot.fromArray(of.skin, p * 3)))), bare = Uint8Array.from({ length: n }, (_, p) => (depth.some((d) => d[p] > 0.018) ? 0 : 1));
+  // What a skirt hides, from just below its band.
+  const hidden = Uint8Array.from({ length: n }, (_, p) => { const y = of.skin[p * 3 + 1]; return +(under > 0 && ARMS[of.owner[p]] === undefined && y < marks.waist - 0.03 && y > marks.waist - under); }), gone = (i: number): boolean => !!(hidden[faces[i]] && hidden[faces[i + 1]] && hidden[faces[i + 2]]);
   const o = person.offsets, knees = (['L', 'R'] as const).map((s) => [0, 1, 2].map((r) => o.hips[r] + o[`thigh${s}`][r] + o[`shin${s}`][r])), bends = [marks.arm[0][1].toArray(), marks.arm[1][1].toArray(), ...knees];
   // An elbow closes to the front, a knee to the back.
   const fold = (p: number): number[] => { const k = LIMB[of.owner[p]]; if (k === undefined) return [0, 0, -1]; const x = of.skin[p * 3] - bends[k][0], z = of.skin[p * 3 + 2] - bends[k][2]; return [of.skin[p * 3 + 1] - bends[k][1], ((k < 2 ? 1 : -1) * z) / (Math.hypot(x, z) || 1), k]; };
@@ -107,7 +110,7 @@ export function dress(person: MeasuredPerson, of: MeasuredBody, position: ArrayL
   const add = (c: Corner): number => out.push(c) - 1;
 
   const plain = new Map<number, number>(), own = (p: number): number => { let i = plain.get(p); if (i === undefined) plain.set(p, (i = add(corner(p, 0, skin)))); return i; };
-  for (let i = 0; i < faces.length; i += 3) if (bare[faces[i]] || bare[faces[i + 1]] || bare[faces[i + 2]]) index.push(own(faces[i]), own(faces[i + 1]), own(faces[i + 2]));
+  for (let i = 0; i < faces.length; i += 3) if (!gone(i) && (bare[faces[i]] || bare[faces[i + 1]] || bare[faces[i + 2]])) index.push(own(faces[i]), own(faces[i + 1]), own(faces[i + 2]));
 
   garments.forEach((g, which) => {
     const d = depth[which], colour = new THREE.Color(g.colour), dark = colour.clone().multiplyScalar(0.55);
@@ -131,7 +134,7 @@ export function dress(person: MeasuredPerson, of: MeasuredBody, position: ArrayL
     };
     for (let i = 0; i < faces.length; i += 3) {
       const t = [faces[i], faces[i + 1], faces[i + 2]], inside = t.map((p) => d[p] > 0), many = +inside[0] + +inside[1] + +inside[2];
-      if (!many) continue;
+      if (!many || gone(i)) continue;
       if (many === 3) { index.push(whole(t[0]), whole(t[1]), whole(t[2])); continue; }
       // Turned so that the odd one out is first.
       const k = inside.indexOf(many === 1), [a, b, c] = [t[k], t[(k + 1) % 3], t[(k + 2) % 3]], ab = cut(a, b), ac = cut(a, c), ib = cut(a, b, true), ic = cut(a, c, true);

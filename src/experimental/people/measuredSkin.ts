@@ -23,6 +23,8 @@ export interface MeasuredSkinLook {
   skin?: THREE.ColorRepresentation;
   /** What it wears, from the skin outward: {@link PLAIN_CLOTHES} unless given. */
   clothes?: readonly Garment[];
+  /** Under a skirt (`HungClothes`): the body isn't drawn from the waist down to this far below it, m, so that it can't come through. About 0.24. */
+  under?: number;
   /**
    * A face that moves, with its hair, in place of the still head: made to this head's size and carried along by `pose`
    * and `follow`. Its jaw, chin, nose, brow and cheeks become this head's. Add it to a `LivelyFaces` too, which draws
@@ -84,7 +86,7 @@ export class MeasuredSkin {
     bare.setAttribute('position', new THREE.BufferAttribute(position, 3));
     bare.setIndex(new THREE.BufferAttribute(m.faces, 1));
     bare.computeVertexNormals();
-    const worn = dress(person, of, position, bare.getAttribute('normal').array, faces, new THREE.Color(look.skin ?? 0xc9977c), this.clothes), geometry = new THREE.BufferGeometry();
+    const worn = dress(person, of, position, bare.getAttribute('normal').array, faces, new THREE.Color(look.skin ?? 0xc9977c), this.clothes, look.under), geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', new THREE.BufferAttribute(worn.position, 3));
     geometry.setAttribute('normal', new THREE.BufferAttribute(worn.normal, 3));
     geometry.setAttribute('color', new THREE.BufferAttribute(worn.colour, 3));

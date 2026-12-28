@@ -7,6 +7,7 @@ import { ClothSim } from '../src/experimental/cloth';
 import { BodyModel, HungClothes, MeasuredPerson, MeasuredSkin, bodyMarks, measureBody, measuredDims, type BodyBuild, type Garment, type HungPiece } from '../src/experimental/people';
 import { buildHumanoidClips } from '../src/assets/humanoid/clips';
 import { buildHumanoidRig } from '../src/assets/humanoid/rig';
+import { ARTICULATED_BODY as B } from '../src/physics/articulatedBody';
 
 const model = new BodyModel(new Uint8Array(readFileSync(join(__dirname, '../src/experimental/people/human.body'))).buffer), material = new MeshBasicMaterial();
 const COLUMNS = 24, ROWS = 10;
@@ -69,6 +70,43 @@ describe('what hangs', () => {
       expect(most).toBeLessThan(1e-9);
       expect(out / frames, clip).toBeLessThan(0.03);
     }
+  });
+  it('a calf stays under a long narrow skirt, and what the skirt hides is not drawn', () => {
+    const build = { feminine: 1, height: 1.72, weight: -0.8 }, { person, of } = one(build), { model } = person, line: [number, number][] = [];
+    let out = 0, all = 0;
+    walk(build, { kind: 'skirt', length: 0.72, wide: 1.45 }, 'Walk', (at, _sim, _id, skin) => {
+      const now = model.skin(skin.person.states, skin.person.surface);
+      for (let p = 0; p < model.points; p += 3) {
+        if (of.owner[p] !== B.SHIN_L && of.owner[p] !== B.SHIN_R) continue;
+        const [x, y, z] = [now[p * 3], now[p * 3 + 1], now[p * 3 + 2]];
+        // The cloth's outline at this height: where each thread down it crosses.
+        line.length = 0;
+        for (let i = 0; i + 1 < COLUMNS; i++) for (let j = 0; j + 1 < ROWS; j++) {
+          const a = (j * COLUMNS + i) * 3, b = a + COLUMNS * 3;
+          if (at[a + 1] < y || at[b + 1] >= y) continue;
+          const t = (at[a + 1] - y) / (at[a + 1] - at[b + 1]);
+          line.push([at[a] + (at[b] - at[a]) * t, at[a + 2] + (at[b + 2] - at[a + 2]) * t]);
+          break;
+        }
+        if (line.length < COLUMNS - 1) continue;
+        let inside = false;
+        for (let i = 0, j = line.length - 1; i < line.length; j = i++) if (line[i][1] > z !== line[j][1] > z && x < ((line[j][0] - line[i][0]) * (z - line[i][1])) / (line[j][1] - line[i][1]) + line[i][0]) inside = !inside;
+        all++;
+        if (!inside) out++;
+      }
+    });
+    expect(all).toBeGreaterThan(500);
+    expect(out / all).toBeLessThan(0.02);
+    const drawn = (under: number): number => new MeasuredSkin(person, of, material, { under }).mesh.geometry.index!.count;
+    expect(drawn(0.24)).toBeLessThan(drawn(0));
+  });
+  it('says how far out the arms have to be for the hands to swing past a skirt', () => {
+    const out = (piece?: HungPiece): number => { const { person, of } = one({ feminine: 1, height: 1.68 }), hung = new HungClothes(new ClothSim({ columns: COLUMNS, rows: ROWS }), new MeasuredSkin(person, of, material), of); if (piece) hung.hang(piece); const { armsOut } = hung; hung.dispose(); return armsOut; };
+    expect(out()).toBe(0);
+    expect(out({ kind: 'scarf' })).toBe(0);
+    const narrow = out({ kind: 'skirt', wide: 1.3 }), wide = out({ kind: 'skirt', wide: 2.8 });
+    expect(wide).toBeGreaterThan(narrow);
+    expect(wide).toBeLessThan(0.45);
   });
   it('a coat and a scarf stay on, no longer than they are', () => {
     for (const piece of [{ kind: 'coat', length: 0.62 }, { kind: 'scarf', length: 1.5 }] as const) walk({}, piece, 'Walk', (at) => {
