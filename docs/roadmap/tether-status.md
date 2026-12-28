@@ -2,6 +2,23 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-28 — Job 176 complete: Curbside empty-cache benchmark (`main` vs `wip/release-100`)
+
+Quadro P1000 (`nvidia pascal`), WebGPU, phone tier (`390×844`), `serviceWorkers: 'block'`, fresh temp profile + `--disable-gpu-shader-disk-cache` + `--disk-cache-size=1` + fresh `XDG_CACHE_HOME` + `__GL_SHADER_DISK_CACHE=0` per run. Load **The City** (`?map=city&play=1&tier=phone`) and drive immediately to **Port Sterling** (`driveTo` helper from `travel-probe.mjs`, alternating `main`, `r100` × 3, `0` errors on all 6 runs).
+
+| Branch (commit) | Run | First picture (`city`) | Arrived (`sterling`) | Pipelines in play | Longest frame | Where |
+|---|---:|---:|---:|---:|---:|---|
+| `main` (`01090694`) | 1 | `16,092 ms` | `33,241 ms` | `0` | `317 ms` | `city` |
+| `main` (`01090694`) | 2 | `12,688 ms` | `31,453 ms` | `0` | `167 ms` | `city` |
+| `main` (`01090694`) | 3 | `12,479 ms` | `28,528 ms` | `0` | `200 ms` | `city` |
+| `main` median | — | **`12,688 ms`** | **`31,453 ms`** | **`0`** | **`200 ms`** | — |
+| `wip/release-100` (`a25073b6`) | 1 | `15,470 ms` | `32,136 ms` | `0` | `117 ms` | `city` |
+| `wip/release-100` (`a25073b6`) | 2 | `16,451 ms` | `32,967 ms` | `0` | `100 ms` | `city` |
+| `wip/release-100` (`a25073b6`) | 3 | `12,690 ms` | `28,157 ms` | `0` | `100 ms` | `city` |
+| `wip/release-100` median | — | **`15,470 ms`** | **`32,136 ms`** | **`0`** | **`100 ms`** | — |
+
+- **Queue status (`2026-12-28 17:00 UTC`):** `176` (done) → **`177` (night drive ready to go out, `feat/night-drive`, NEXT!)** → `178` → `179` → `180`.
+
 ## 2026-12-28 — Job 163 revisit complete: Farmhouse, red barn & `createHyperTreeMaterial` (`feat/storm`)
 
 - **What changed (`examples/features/storm/main.ts`):**
