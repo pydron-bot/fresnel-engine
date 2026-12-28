@@ -3,6 +3,10 @@ import ts from 'typescript';
 // Type-only exports disappear at runtime. Use actual literals or a checked property list
 // (e.g. columns for an inspector). Only the latter is a partial view of a record.
 const hand = {
+  KnobValue:
+    "const controls: Record<string, KnobValue> = { hz: 440, kind: 'bell', on: true };\nconsole.log(controls.hz);",
+  KnobSettings:
+    "const settings: KnobSettings = { bands: [{ kind: 'bell', hz: 440, gain: -6, q: 1 }] };\nconsole.log(settings.bands);",
   HumanoidFrames:
     "import { HumanoidFrame } from 'fresnel-engine/characters';\nconst places: HumanoidFrames = { seat: new HumanoidFrame() };\nconsole.log(places.seat.matrix.elements);",
   RoadJoints:
