@@ -20,6 +20,7 @@ import { adaptation, DARK_SKY, exposureFor, uExposure } from './light/units';
 import { WorldStream } from './world/worldStream';
 import { RoadsideInstancer } from './world/roadsideInstancer';
 import { INTEGRATED_EXITS, lotToWorld, PlaceHost } from './world/placeHost';
+import { ForestEdgeDeerHost } from './world/deerHost';
 import { HighwaySigns } from './signs/highwaySigns';
 import { createHeroSedan, type HeroSedan, type SedanPaintId } from './vehicles/heroSedan';
 import { createHeroMotorcycle, createHeroPickup, createHeroSemi } from './vehicles/drivableFleet';
@@ -287,6 +288,10 @@ const clearZones = adBoards.boards
 const roadside = new RoadsideInstancer(route, service, phone, clearZones, placeHost.pads, realExitNums);
 scene.add(roadside.group);
 
+const forestDeer = new ForestEdgeDeerHost(service, clearZones, placeHost.pads);
+scene.add(forestDeer.group);
+(window as unknown as { __nightDriveDeerSites?: unknown }).__nightDriveDeerSites = forestDeer.sites;
+
 const highwaySigns = await HighwaySigns.create(service);
 scene.add(highwaySigns.group);
 
@@ -543,6 +548,7 @@ for (let i = 0; i < 6; i++) {
   await new Promise((r) => setTimeout(r, 12));
 }
 roadside.update(initOrigin, player.s);
+forestDeer.update(initOrigin, player.s);
 highwaySigns.update(initOrigin, player.s);
 adBoards.update(player.s, initOrigin, highBeam);
 placeHost.update(player.s, initOrigin);
@@ -578,6 +584,8 @@ const pwSpecs: [THREE.BufferGeometry, THREE.Material][] = [
   [pwPlane, makeNightLitMaterial('pw-ramp', [0.055, 0.055, 0.06], 0.04, 0.0)],
   [pwPlane, makeNightLitMaterial('pw-bar-y', [0.92, 0.68, 0.08], 0.14, 1.8)],
   [pwPlane, makeNightLitMaterial('pw-bar-b', [0.06, 0.06, 0.07], 0.06, 0.0)],
+  [pwNoUv, forestDeer.bodyMat],
+  [pwNoUv, forestDeer.eyeMat],
 ];
 for (const [g, pm] of pwSpecs) {
   const m = new THREE.Mesh(g, pm);
@@ -792,6 +800,7 @@ function step(now: number): void {
 
   const streamMs = worldStream.update(player.s, travelWay === 'wb' ? 1 : -1, driveMode === 'lot' ? 0 : speed, origin, 2.0);
   roadside.update(origin, player.s);
+  forestDeer.update(origin, player.s);
   highwaySigns.update(origin, player.s);
   adBoards.update(player.s, origin, highBeam);
   placeHost.update(player.s, origin);
