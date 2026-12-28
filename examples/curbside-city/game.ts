@@ -5950,6 +5950,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       showToast(w.label + ' · +' + w.pickupAmmo);
     },
     message: townMessage,
+    mend: () => { if (!ownCar.wrecked) mendOwnCar(); },
     applyArchetypeVehicle: id => {
       if (id !== currentCarArch) applyArchetypeVehicle(id as VehicleArchetype);
     },
@@ -5960,7 +5961,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       heat = wantedDirector.heat;
       syncScoreHud();
     },
-  }) : undefined;
+  }, graph) : undefined;
   if (call && customJobs) {
     call.id = 'town-call';
     call.style.cssText = 'position:fixed;top:26%;left:50%;transform:translateX(-50%);width:max-content;max-width:62vw;pointer-events:none;padding:6px 12px;border-radius:10px;color:#ffdf90;background:#0f1b29ef;font:600 14px/1.4 system-ui;text-align:center;z-index:10001';
@@ -5972,11 +5973,31 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   let selectedCall = customJobs && urlParams.get('testdrive') === '1'
     ? missionEngine.allJobs.find(j => j.id === urlParams.get('job'))?.id : undefined;
 
+  /** Where the marker of the open job stands. */
+  const jobMark = { x: NaN, z: NaN };
+  /** The marker goes to the job. A race keeps its gate until it is over. */
+  function routeJob(): void {
+    const to = missionEngine.getSnapshot()?.targetPos;
+    if (!to || activeRaceIdx >= 0) return;
+    jobMark.x = to.x;
+    jobMark.z = to.z;
+    routeMission(to);
+  }
+  /** A person or car on the move takes the marker along. */
+  function followJob(): void {
+    if (eventRoute || activeRaceIdx >= 0) return;
+    const to = missionEngine.getSnapshot()?.targetPos;
+    if (!to || Math.hypot(to.x - jobMark.x, to.z - jobMark.z) < 1) return;
+    const far = Math.hypot(objectivePos.x - to.x, objectivePos.z - to.z) > 12;
+    if (far) routeJob();
+    else beaconGroup.position.set((jobMark.x = to.x), 0, (jobMark.z = to.z));
+  }
+
   function startStoryJobById(jobId: string): boolean {
     const job = missionEngine.allJobs.find((j) => j.id === jobId);
     if (!job) return false;
-    const snap = missionEngine.startJob(job);
-    routeMission(snap.targetPos);
+    missionEngine.startJob(job);
+    routeJob();
     return true;
   }
 
@@ -6033,11 +6054,17 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       controls.lastDevice !== 'touch',
       () => {
         frontDoor.closePanel(dialogueCard);
-        const snap = missionEngine.startJob(job);
-        routeMission(snap.targetPos);
+        missionEngine.startJob(job);
+        routeJob();
         phoneCooldown = 25;
         showToast(`${sentence(job.title)}: follow the route`);
       },
+      customJobs ? () => {
+        frontDoor.closePanel(dialogueCard);
+        townMessage('');
+        phoneCooldown = 25;
+        showToast('Answer a payphone when you want the job');
+      } : null,
     );
     return true;
   }
@@ -6768,7 +6795,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     },
     onStartJob: (job: MapJobDef) => {
       const snap = missionEngine.startJob(job);
-      routeMission(snap.targetPos);
+      routeJob();
       if (snap.dialogue.length > 0) showDialogue(snap.dialogue[0].who, snap.dialogue[0].text, 6.0);
       radioAudio.playSting('go');
       showToast(`${sentence(job.title)}: ${snap.stepText}`);
@@ -9312,7 +9339,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
 
       // 4 Ringing Payphones -> 1:1 story job briefing (`CurbsideDialogueCard`)!
       phoneCooldown = Math.max(0, phoneCooldown - dt);
-      if (selectedCall && !missionEngine.activeJob && openPayphoneBriefing(selectedCall)) selectedCall = undefined;
+      if (selectedCall && !ended && !elsewhereOnDuty() && openPayphoneBriefing(selectedCall)) selectedCall = undefined;
       if (!nightRun?.active && !lightsOut?.active && phoneCooldown <= 0 && activeRaceIdx < 0 && !missionEngine.getSnapshot() && !dialogueCard.isOpen && coldOpen.phase !== 'waiting' && coldOpen.phase !== 'chasing') {
         for (let i = 0; i < payphoneDefs.length; i++) {
           const ph = payphoneDefs[i];
@@ -9350,6 +9377,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
             activeRaceIdx = -1;
             raceRing.visible = false;
             pickNextObjective();
+            routeJob();
           } else {
             const [gx, gz] = r.points[activeRaceStep];
             const [px, pz] = r.points[activeRaceStep - 1];
@@ -9471,6 +9499,10 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         radioAudio.playSting('fail');
         selectedCall = mRes.failed.id;
         phoneCooldown = 25;
+        if (activeRaceIdx < 0 && !sideJobs.taxiActive && sideJobs.serviceRole === 'none') {
+          pickNextObjective();
+          routeTimer = 0;
+        }
       }
       if (mRes.completed) {
         if (!nightRun?.active && activeRaceIdx < 0 && !sideJobs.taxiActive && sideJobs.serviceRole === 'none') {
@@ -9504,10 +9536,10 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         }
       } else if (mRes.stepAdvanced || mRes.objectiveAdvanced) {
         const snap = missionEngine.getSnapshot();
-        routeMission(snap?.targetPos ?? null);
+        routeJob();
         if (mRes.objectiveAdvanced) audio.playChime(snap?.progress ?? 1);
         if (mRes.stepAdvanced && snap?.dialogue?.[0]) showDialogue(snap.dialogue[0].who, snap.dialogue[0].text, 5.0);
-      }
+      } else if (customJobs) followJob();
 
       // 4. Frenzies, Chaos Run, Taxi Fares, Borrowed Blues & Hot-Car Exports Docks Bay
       const fzStep = frenzyEngine.step(dt);

@@ -78,32 +78,47 @@ it('authors every action and failure with references the map importer can resolv
   expect(imported.start![8]).toMatchObject({ tag: 'car1', truck: 'car2' });
 });
 
-import { MissionEngine, type MapJobStep } from '../examples/curbside-city/missions';
+import { MissionEngine, type MapContent, type MapJobStep } from '../examples/curbside-city/missions';
 import { CustomJobs } from '../examples/curbside-city/customJobs';
 import { MissionCast } from '../examples/curbside-city/missionCast';
-function play(steps: MapJobStep[]) {
+import { RoadGraph } from '../src/kits/urban/index';
+import { readFileSync } from 'node:fs';
+function play(
+  steps: MapJobStep[],
+  agents: unknown[] = [],
+  roads?: RoadGraph,
+  content: MapContent = {},
+  pedestrians: unknown[] = [],
+) {
   const job = { id: 'test', title: 'Run', reward: 75, steps },
-    map = { jobs: [job] };
+    map = { ...content, jobs: [job] };
   const engine = new MissionEngine(map);
   const car = { x: 0, z: 0, health: 1, yaw: 0, archetype: 'sedan', driving: true };
   const log: string[] = [];
-  const cast = new MissionCast({ agents: [] } as never, { pedestrians: [] } as never);
+  const traffic = {
+    agents,
+    mend: (a: { hp: number; wrecked: boolean }) => Object.assign(a, { hp: 100, wrecked: false }),
+    takeAgent() {},
+    updateAgentPaint() {},
+  };
+  const cast = new MissionCast(traffic as never, { pedestrians, recycleFarFrom() {} } as never);
   const script = new CustomJobs(engine, cast, map, {
     position: () => car,
     vehicle: () => car,
     applyArchetypeVehicle: (id) => (car.archetype = id),
-    district: () => 'arts',
+    district: () => engine.activeJob!.steps[engine.stepIdx].near?.district ?? 'arts',
     message: (s) => {
       if (s) log.push(s);
     },
     give: (w) => log.push(w),
+    mend: () => (car.health = 1),
     setHeat: (s) => log.push('clear ' + s),
     simulateCrossingWanted: (s) => log.push('wanted ' + s),
-  });
+  }, roads);
   engine.script = script;
   engine.startJob(job);
   const tick = (dt = 1 / 60) => engine.update(dt, car.x, car.z, car.driving, car.archetype, 0);
-  return { tick, car, log, engine, script, job };
+  return { tick, car, log, engine, script, job, cast };
 }
 it('runs each cue once on simulation boundaries even when all steps fit one rendered frame', () => {
   const { log, tick, script } = play([
@@ -289,3 +304,155 @@ it('keeps named targets across steps and ignores events for unrelated or repeate
   engine.recordEvent({ type: 'knockdown', tag: 'last' });
   expect(tick().completed?.reward).toBe(75);
 });
+
+const agent = () => ({
+  x: 90, z: 90, yaw: 0, paintHex: 0, archetype: 'limo', hp: 100, maxHp: 100, wrecked: false,
+  sceneLocked: false, damage: {}, sim: {},
+});
+const cityJob = (id: string): MapJobStep[] =>
+  JSON.parse(readFileSync('examples/public/assets/curbside/maps/city.json', 'utf8')).content.jobs.find(
+    (j: { id: string }) => j.id === id,
+  ).steps;
+it('LOUDEST CITY can be finished after the limo went up too early', () => {
+  const cars = [agent(), agent(), agent(), agent(), agent()];
+  const { engine, tick, cast, script } = play(cityJob('s12-loudest'), cars);
+  tick();
+  const limo = cast.actor('lulllimo') as ReturnType<typeof agent>;
+  limo.wrecked = true;
+  engine.recordEvent({ type: 'wreck', tag: 'lulllimo' });
+  tick();
+  engine.recordEvent({ type: 'mayhem', amount: 6000 });
+  expect(tick().stepAdvanced).toBe(true);
+  for (let i = 0; i < 60; i++) tick();
+  const again = cast.actor('lulllimo') as ReturnType<typeof agent>;
+  expect(again).not.toBe(limo);
+  expect(again.wrecked).toBe(false);
+  // Near the place it began at, on its way again.
+  expect(Math.abs(script.target('lulllimo')!.x + 94)).toBeLessThan(15);
+  again.wrecked = true;
+  engine.recordEvent({ type: 'wreck', tag: 'lulllimo' });
+  expect(tick().completed?.reward).toBe(75);
+});
+it('a target that burns out without the player comes back, and one that still burns counts when it blows up', () => {
+  const { engine, tick, cast } = play(
+    [{ kind: 'destroy', tags: ['a'], start: [{ do: 'spawnCar', tag: 'a', x: 40, z: 0 }] }],
+    [agent(), agent()],
+  );
+  tick();
+  const first = cast.actor('a') as ReturnType<typeof agent>;
+  first.wrecked = true;
+  tick();
+  tick();
+  const second = cast.actor('a') as ReturnType<typeof agent>;
+  expect(second).not.toBe(first);
+  second.hp = 0;
+  tick();
+  expect(cast.actor('a')).toBe(second);
+  second.wrecked = true;
+  engine.recordEvent({ type: 'wreck', tag: cast.tag(second as never) });
+  expect(tick().completed?.reward).toBe(75);
+});
+it('a marked car counts when it blows up under the player', () => {
+  const { car, script, tick } = play([
+    { kind: 'destroy', tags: ['a'], start: [{ do: 'spawnCar', tag: 'a', x: 0, z: 0 }] },
+  ]);
+  tick();
+  script.take('a');
+  car.health = 0;
+  expect(tick().completed?.reward).toBe(75);
+});
+it('says so when the delivery car is gone, and puts back a car nobody has taken yet', () => {
+  const start: MapJobStep['start'] = [{ do: 'spawnCar', tag: 'van', x: 40, z: 0 }];
+  const waiting = play([{ kind: 'enter', tag: 'van', start }]);
+  waiting.tick();
+  waiting.script.target('van')!.health = 0;
+  waiting.tick();
+  expect(waiting.script.target('van')!.health).toBe(1);
+  const { car, script, tick } = play([
+    { kind: 'enter', tag: 'van', start },
+    { kind: 'deliver', tag: 'van', x: 90, z: 0 },
+  ]);
+  tick();
+  script.take('van');
+  expect(tick().stepAdvanced).toBe(true);
+  car.health = 0;
+  expect(tick().failed?.reason).toContain('wrecked');
+});
+it('a call taken again does not begin with a car too damaged to deliver', () => {
+  const { car, job, engine, tick } = play([{ kind: 'deliver', x: 50, z: 0, minHealth: 0.8 }]);
+  car.health = 0.7;
+  expect(tick().failed?.reason).toContain('damaged');
+  engine.startJob(job);
+  expect(tick().failed).toBeUndefined();
+  car.x = 50;
+  expect(tick().completed?.reward).toBe(75);
+});
+it('a car without a route of its own keeps to the streets', () => {
+  const roads = RoadGraph.fromNetwork(
+    [
+      { id: 'a', x: 0, z: 0 },
+      { id: 'b', x: 100, z: 0 },
+      { id: 'c', x: 100, z: 100 },
+    ],
+    [
+      { a: 'a', b: 'b' },
+      { a: 'b', b: 'c' },
+    ],
+  );
+  const { tick, script } = play(
+    [
+      {
+        kind: 'survive',
+        seconds: 1e4,
+        start: [{ do: 'spawnCar', tag: 'a', x: 10, z: 3, heading: Math.PI / 2, drive: true, cruise: 10 }],
+      },
+    ],
+    [],
+    roads,
+  );
+  let far = 0,
+    turned = false;
+  for (let i = 0; i < 3600; i++) {
+    tick();
+    const { x, z } = script.target('a')!;
+    far = Math.max(far, Math.min(Math.abs(z), Math.abs(x - 100)));
+    turned ||= z > 80;
+    expect(Math.max(x, z)).toBeLessThan(106);
+  }
+  expect(turned).toBe(true);
+  expect(far).toBeLessThan(5);
+});
+it.each(['city', 'lowkey', 'northridge', 'northpass', 'palmera', 'sterling', 'testlake'])(
+  'a good player finishes every job of %s played as an own map',
+  (id) => {
+    const map = JSON.parse(readFileSync(`examples/public/assets/curbside/maps/${id}.json`, 'utf8'));
+    for (const job of map.content?.jobs ?? []) {
+      const people = Array.from({ length: 40 }, () => ({
+        x: 900, z: 900, hp: 100, ko: false, mode: 'walk', sceneLocked: false,
+      }));
+      const { engine, tick, cast, script, car } = play(
+        job.steps, Array.from({ length: 12 }, agent), undefined, map.content, people,
+      );
+      let paid = 0;
+      for (let i = 0; i < 60 * 400 && !paid; i++) {
+        const step = engine.activeJob!.steps[engine.stepIdx];
+        const to = engine.getSnapshot()!.targetPos;
+        if (to) Object.assign(car, { x: to.x, z: to.z });
+        if (step.kind === 'enter' && step.tag) script.take(step.tag);
+        if (step.kind === 'mayhem') engine.recordEvent({ type: 'mayhem', amount: 100 });
+        const foes = step.kind === 'survive' ? (step.fail ?? []).flatMap((f) => f.by ?? []) : [];
+        for (const tag of [...engine.remainingActors().map((a) => a.tag), ...foes]) {
+          const body = cast.actor(tag);
+          if (!body) continue;
+          if ('wrecked' in body) body.wrecked = true;
+          else body.ko = true;
+          engine.recordEvent({ type: 'wrecked' in body ? 'wreck' : 'knockdown', tag });
+        }
+        const now = tick();
+        if (now.failed) throw Error(`${job.id} step ${engine.stepIdx + 1}: ${now.failed.reason}`);
+        paid = now.completed?.reward ?? 0;
+      }
+      expect(paid, job.id + ' step ' + (engine.stepIdx + 1)).toBeGreaterThan(0);
+    }
+  },
+);

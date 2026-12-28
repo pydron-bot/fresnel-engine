@@ -9,13 +9,32 @@ import {
   type DialogueLine,
 } from './missions';
 import type { MissionCast } from './missionCast';
+import type { RoadEdge, RoadGraph } from '../../src/kits/urban/index';
 
 interface Driver extends Pick<TownDispatch, 'applyArchetypeVehicle' | 'setHeat' | 'simulateCrossingWanted'> {
   position(): { x: number; z: number };
   vehicle(): { x: number; z: number; yaw: number; health: number; driving: boolean; archetype: string };
+  /** The player's own car back to full health, unless it is a wreck. */
+  mend(): void;
   give(weapon: string): void;
   message(text: string): void;
   district(): string;
+}
+type Roads = Pick<RoadGraph, 'nearestLane' | 'reverseOf' | 'outgoing' | 'lanePosition'>;
+/** The road ahead of a car that heads along (`dx`, `dz`): the one it is on, or the straightest one from the end of it. */
+export function roadAhead(roads: Roads, x: number, z: number, dx: number, dz: number, last?: RoadEdge) {
+  if (!last) {
+    const near = roads.nearestLane(x, z)?.edge;
+    const other = near && roads.reverseOf(near);
+    return other && other.dx * dx + other.dz * dz > near.dx * dx + near.dz * dz ? other : near;
+  }
+  let best: RoadEdge | undefined;
+  for (const e of roads.outgoing.get(last.to) ?? [])
+    if (!best || turn(e) > turn(best)) best = e;
+  return best;
+  function turn(e: RoadEdge) {
+    return e.to === last!.from ? -2 : e.dx * last!.dx + e.dz * last!.dz;
+  }
 }
 interface Actor extends StartAction {
   tag: string;
@@ -26,6 +45,10 @@ interface Actor extends StartAction {
   health: number;
   aboard?: boolean;
   nearby?: boolean;
+  /** Where it was placed, to stand there again. */
+  home: { x: number; z: number; heading?: number };
+  /** The road it drives along, without a route of its own. */
+  road?: RoadEdge;
 }
 const gap = (p: { x: number; z: number }, q: { x: number; z: number }) => Math.hypot(p.x - q.x, p.z - q.z);
 
@@ -44,6 +67,7 @@ export class CustomJobs implements MissionScript {
     private cast: MissionCast,
     private map: MapContent,
     private driver: Driver,
+    private roads?: Roads,
   ) {
     this.cues = dispatcher({
       ...driver,
@@ -75,11 +99,14 @@ export class CustomJobs implements MissionScript {
     if (!a.tag) return;
     if (a.do === 'spawnPed' || a.do === 'spawnCar') {
       const p = resolveContentPlace(a.at, this.map, { x: a.x ?? 0, z: a.z ?? 0 });
+      const x = p.x + (a.off?.[0] ?? 0),
+        z = p.z + (a.off?.[1] ?? 0);
       this.actors.set(a.tag, {
         ...a,
         tag: a.tag,
-        x: p.x + (a.off?.[0] ?? 0),
-        z: p.z + (a.off?.[1] ?? 0),
+        x,
+        z,
+        home: { x, z, heading: a.heading },
         age: 0,
         gate: 0,
         health: 1,
@@ -95,6 +122,7 @@ export class CustomJobs implements MissionScript {
         age: 0,
         wait: 0,
         gate: 0,
+        road: undefined,
         route: a.route ?? v.route,
         cruise: a.cruise ?? v.cruise,
       });
@@ -108,9 +136,11 @@ export class CustomJobs implements MissionScript {
       this.dirty = true;
     }
   }
-  start() {
+  start(step: MapJobStep) {
     this.running = true;
     this.driver.message(this.cues());
+    // A call taken again begins with the car as the last try left it: too damaged to be delivered, it could never be.
+    if (step.minHealth && !step.tag && this.driver.vehicle().health < step.minHealth) this.driver.mend();
     this.sync(0);
   }
   done(step: MapJobStep) {
@@ -124,6 +154,33 @@ export class CustomJobs implements MissionScript {
       this.cast.clear();
       this.driver.message('');
     }
+  }
+  /**
+   * Whom the running step needs is down or wrecked, and it was not the player's doing: they stand where they were
+   * placed again, as in the campaign, or the step would wait for good. False for a delivery whose car is gone.
+   */
+  private putBack(step: MapJobStep) {
+    const deliver = step.kind === 'deliver';
+    const needed =
+      step.kind === 'enter' || step.kind === 'pickup' || deliver
+        ? step.tag ? [step.tag] : []
+        : this.jobs.remainingActors().map((a) => a.tag);
+    for (const tag of needed) {
+      const a = this.actors.get(tag);
+      if (!a || a.health > 0) continue;
+      if (deliver) return false;
+      if (tag === this.taken) {
+        this.taken = undefined;
+        // The marked car, blown up with the player at its wheel.
+        if (step.kind === 'destroy') {
+          this.jobs.recordEvent({ type: 'wreck', tag });
+          continue;
+        }
+      }
+      Object.assign(a, a.home, { health: 1, age: 0, gate: 0, aboard: false, road: undefined });
+      this.dirty = true;
+    }
+    return true;
   }
   private sync(dt: number) {
     const p = this.driver.position();
@@ -147,7 +204,11 @@ export class CustomJobs implements MissionScript {
     }
     const body = this.cast.actor(a.tag);
     if (body)
-      a.health = 'wrecked' in body ? (body.wrecked ? 0 : body.hp / body.maxHp) : body.ko ? 0 : body.hp / 100;
+      // (Out of health a car still burns for a moment. It is gone, and counts, when it blows up.)
+      a.health =
+        'wrecked' in body
+          ? body.wrecked ? 0 : Math.max(1e-6, body.hp / body.maxHp)
+          : body.ko ? 0 : body.hp / 100;
     if (a.health <= 0) {
       this.dirty = true;
       return;
@@ -165,7 +226,7 @@ export class CustomJobs implements MissionScript {
         a.heading = Math.atan2(pt[0] - a.x, pt[1] - a.z);
         speed = Math.min(d / Math.max(dt, 1e-6), a.cruise ?? 10);
         if (d <= speed * dt + 1e-6) a.gate++;
-      } else if (!a.route) speed = a.cruise ?? 10;
+      } else if (!a.route) speed = this.cruise(a, dt);
     } else if (a.walkTo && a.age >= (a.delay ?? 0)) {
       const to = this.target(a.walkTo);
       if (to && gap(a, to) > 0.6) {
@@ -186,6 +247,18 @@ export class CustomJobs implements MissionScript {
       body.sim.heading = body.yaw;
       body.hazards = !speed;
     }
+  }
+  /** Along the streets, from one junction to the next. */
+  private cruise(a: Actor, dt: number) {
+    const cruise = a.cruise ?? 10,
+      yaw = a.heading ?? 0;
+    a.road ??= this.roads && roadAhead(this.roads, a.x, a.z, Math.sin(yaw), Math.cos(yaw));
+    if (!a.road) return this.roads ? 0 : cruise;
+    const to = this.roads!.lanePosition(a.road, 1),
+      left = gap(a, to);
+    a.heading = Math.atan2(to.x - a.x, to.z - a.z);
+    if (left <= cruise * dt + 0.5) a.road = roadAhead(this.roads!, a.x, a.z, 0, 0, a.road);
+    return Math.min(cruise, left / Math.max(dt, 1e-6));
   }
   tick(step: MapJobStep, dt: number) {
     const text = this.cues();
@@ -217,6 +290,7 @@ export class CustomJobs implements MissionScript {
       )
         return f.reason;
     }
+    if (!this.putBack(step)) return 'The delivery car is wrecked';
   }
   accepts(step: MapJobStep) {
     const car = this.driver.vehicle();
@@ -231,8 +305,8 @@ export class CustomJobs implements MissionScript {
     const n = step.near;
     if (!n) return true;
     if (n.district && !n.r) return this.driver.district() === n.district;
-    const centre =
+    const center =
       (n.tag && this.target(n.tag)) || resolveContentPlace(n.at, this.map, { x: n.x ?? 0, z: n.z ?? 0 });
-    return gap(this.driver.position(), centre) <= (n.r ?? 100);
+    return gap(this.driver.position(), center) <= (n.r ?? 100);
   }
 }
