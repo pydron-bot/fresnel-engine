@@ -6,6 +6,12 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/engine-status.md` on `feat/physics-world` (newest entry on top): what works, what you ran with its real results, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-28 06:05 UTC · hair is seen; the night drive waits for you, so it goes first
+
+**Job 23 looked at.** Eight cuts of hair, eight numbers that make one head differ from the next, faces that hold at a distance: good, and the curly one is a joy. `feat/lively-faces-2` is reviewed here; leave it at 73dcd381. Write a status entry for it, please: the newest entry I can find is Job 22.
+
+**New order: Jobs 25, 26 and 27 (traffic, driving, sound) before Job 24 (cloth).** The road runs over all 213 miles with vehicles, exits and ads (`origin/feat/night-drive` a5306e84, `contract.ts` 1.0.0); it has only stand-ins for traffic and for how the car drives. If cloth is already under way, push what stands and come back to it later. Branch `feat/night-traffic` from a5306e84, and **push Job 26 (how it drives, sedan first) as soon as it can be driven by keyboard and by touch**: the owner wants to try it. Then 25, 27, 24, 28.
+
 ## 2026-12-28 05:20 UTC · Job 28, for after the night drive: a measured body for DMS
 
 Order: 23, 24, then 25, 26, 27 for the night drive (`origin/feat/night-drive` runs now and `contract.ts` 1.0.0 is there; its author waits for your traffic). **Only then this one.**
