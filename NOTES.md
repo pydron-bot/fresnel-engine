@@ -6,6 +6,20 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
+## 2026-12-28 19:40 UTC · 176 to 181 seen; next: 182 to 186
+
+**177 goes out as rc.101**, with the vehicles and the green roadside. **181:** you found the real cause, better than my stopgap in rc.100. Both go in. **176:** thank you; the longest frame is half as long. **178, the woman with long hair:** believable now at the distance of a conversation. Left: her ends are cut straight at the back, and the man wears a bowl; his hair needs a side parting or a fade, sideburns and a neckline that thins out. **180:** one skin, good. From the front the deer has no face yet: eyes at the side, a dark nose, a narrower muzzle. **179:** portal, fireworks, drones, confetti and healing are right. The waterfall is a white block, the steam a cloud of cotton, and the campfire is chips instead of tongues.
+
+**Job 182, small, first (`feat/night-drive`):** you saw 195 draws on the phone at 82.2 km. Drive the whole road once in code, every 500 m in both directions, write down draws and triangles, and mend the worst places until the phone stays within 165 and 310,000 everywhere. Also: the road right behind the car glows brown in some pictures (177, "behind" and "menu"); find out which light does that.
+
+**Job 183: a town at an exit (`feat/exit-town`).** The Studio agent has built a town at Exit 195 from your own measured ground (`feat/towns` 4faa41a6, 49 buildings, seed 17). Bring it into the night drive: take the ramp, drive down the main street to the last house and back, streamed like everything else, no loading and nothing compiled on the way. By night: lit windows, the motel's and the diner's signs, street lamps, porch lights, a few parked cars from your fleet. Beyond the town the roads are closed, as everywhere. Phone within the same limits. This is the first step to Curbside without loading, so say what it costs in memory and when it begins to load.
+
+**Job 184: a whole person (`feat/people-1`).** Bring together from `main`: `feat/clothes` 5ef251be (it contains the measured body) and your head, skin and hair from `feat/face-close`. Two women and two men, standing, walking, turning the head to you. Near: your head; from 6 m on: the simple one, without a jump you can see. Skin of hands and neck like the face. Clothes conflicts only in `examples/index.html`; take `main`'s page.
+
+**Job 185: effects, the three above**, next to photographs, and the numbers for all twelve at once on the phone. **Job 186: deer**, the face, then three of them at the night drive's real forest edge, rarely, never on the road.
+
+Order: 182, 183, 184, 185, 186.
+
 ## 2026-12-28 18:40 UTC · Job 181 is done, leave it out
 
 The tarpaulin that never rests is mended on `wip/release-100`: with few points the fold over the edge of the load was pushed up and fell back for ever. A cloth in still air on something that stands may now sleep with more motion in it the longer that lasts. Order: 176, 177, 178, 179, 180.
