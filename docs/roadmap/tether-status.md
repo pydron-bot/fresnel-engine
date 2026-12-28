@@ -2,6 +2,22 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-28 — Job 148 complete (first step): a living storm & shared seeded wind field (`feat/storm`)
+
+- **Built `src/experimental/storm/` (`origin/wip/release-97` @ `8efc1760`, zero Three.js/DOM imports):**
+  - `types.ts`, `windField.ts` (**`WindField`**): single deterministic source of truth keyed solely by `seed` so every client sees the same gust waves, turbulence, and tornado track. Models Beaufort Breeze (`2 m/s`) → Gale (`18 m/s`) → Severe Storm (`31 m/s`) → **EF3 Rankine-vortex Tornado (`68 m/s` peak tangential + cyclonic inflow suction + `26 m/s` central updraft)** with zero-allocation `sample(x, y, z, t, out)`.
+- **Built feature page `examples/features/storm/`** where **all four systems + rain query the exact same `WindField` every frame** (with 4 floating cyan vector arrows proving visual agreement):
+  1. **Cloth Flag** (`18×8` subdivided waving pennant pinned to steel mast, downwind yaw + gust ripples)
+  2. **Prairie Oak Tree** (trunk + layered crown bending & trembling downwind)
+  3. **Meadow Grass Field** (`1,100` instanced curved blades rippling with coherent gust ridges & vortex swirl)
+  4. **Loose Wooden Crate** (slides when drag overcomes friction, tumbles & lofts in vortex updraft)
+  - Plus **twisting streaked tornado funnel + inner core**, **24 soft orbiting ground dust-puff sprites**, **supercell wall cloud**, **72 spiraling wooden planks/debris**, and **480 slanting rain streaks** (`Phone 390×844` lighter mode included).
+- **Verified (real Quadro P1000 WebGPU, `0` console errors, `tsc --noEmit` `0` errors, `tests/storm.test.ts` `3/3` pass in `9 ms`, `docs/benchmarks/j148_proof/`):**
+  - `j148_storm_stages.webp` shows exact side-by-side transition: Breeze `4.8 m/s` → Gale `20.5 m/s` → Severe Storm `20.7 m/s` (rain + developing funnel) → EF3 Tornado (`64 m/s` vortex, dust skirt, lofted planks, leaning tree, rippling grass, agreeing arrows!).
+  - `j148_tornado_hero.webp`: clean full-frame tornado proof.
+- *Honest notes for owner review:* Step 1 focuses on the deterministic `WindField` and 4-element agreement; step 2 should swap the stylized oak tree for `hyperTrees` oak, upgrade the funnel to volumetric/raymarched condensation cloud + lightning, and add breakable roof panels & sliding vehicles.
+- **Next:** Check `origin/feat/sound-studio` for **Job 149 (`feat/room-sound`)**; otherwise begin **"Six more for the eye"** in exact `NOTES.md` order: **Job 153 (`feat/many-shadows`, a shadow for every light)** → **154 (`feat/weathering`)** → **155 (`feat/deep-surfaces`)** → **156 (`feat/portals`)** → **157 (`feat/glass`)** → **158 (`feat/film-camera`)**.
+
 ## 2026-12-28 — Job 150 complete (first step): things that sound like what they are (`feat/material-sound`)
 
 - **Built `src/experimental/materialSound/` directly on our 44-recipe `src/experimental/materialsShelf/` (`origin/feat/materials` @ `0ee44777`):**

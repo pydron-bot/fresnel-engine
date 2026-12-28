@@ -1,0 +1,9 @@
+{
+  "errors": 0,
+  "lbls": [
+    "Breeze (~4 m/s) — sunny prairie, all 4 agree | seed=44 · wind 4.8 m/s (12°) · BREEZE · box y=0.0m",
+    "Gale (~18 m/s) — flag, tree, meadow & box bend together | seed=44 · wind 20.5 m/s (15°) · GALE · box y=0.0m",
+    "Severe Storm (~30 m/s) — rain & developing funnel | seed=44 · wind 20.6 m/s (18°) · TORNADO peak 11 m/s · box y=0.0m",
+    "EF3 Tornado (68 m/s vortex!) — dust skirt & lofted debris | seed=44 · wind 23.8 m/s (16°) · TORNADO peak 64 m/s · box y=0.0m"
+  ]
+}
