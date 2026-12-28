@@ -146,9 +146,17 @@ export function landscape(
     rect(b.x, b.z, 8, 7, '#616164');
     for (let j = -3; j <= 3; j++) rect(j, b.z - 5, 0.55, 2, '#efeee4');
   }
+  // Joint lines along the walks, breaks for the crossings and wheel wear in the lanes.
+  for (const { a, b } of plan.spine) {
+    for (const side of [-1, 1]) {
+      for (let z = a.z + 5; z < b.z - 5; z += 2.5) rect(5 * side, z, 2, 0.15, '#938d7d');
+      for (const x of [1.25, 2.7]) rect(x * side, (a.z + b.z) / 2, 0.66, b.z - a.z - 9, '#292a3230');
+      rect(3.77 * side, (a.z + b.z) / 2, 0.17, b.z - a.z - 9, '#ede8ca');
+    }
+  }
   const map = new T.CanvasTexture(canvas);
   map.colorSpace = T.SRGBColorSpace;
-  map.anisotropy = 4;
+  map.anisotropy = 8;
   const mat = new T.MeshBasicNodeMaterial();
   mat.colorNode = texture(map).rgb.mul(shade);
   const ground = new T.Mesh(grid, mat);

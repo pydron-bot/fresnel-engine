@@ -1,3 +1,4 @@
+import { furnish } from './furnish';
 import * as T from 'three/webgpu';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { inSteps } from '../../src/core/steps';
@@ -65,7 +66,7 @@ async function open() {
     },
   );
   block.mesh.castShadow = block.mesh.receiveShadow = true;
-  scene.add(block.mesh);
+  scene.add(block.mesh, furnish(plan));
   document.querySelector('#summary')!.textContent =
     plan.lots.length + ' lots · ' + plan.streets.length + ' streets';
   const buttons = Array.from(document.querySelectorAll<HTMLButtonElement>('button[data-place]'));
@@ -92,7 +93,7 @@ async function open() {
     const high = place === 'above',
       narrow = innerWidth < innerHeight;
     const [, a, , c] = plan.spine;
-    const z = place === 'ramp' ? 45 : place === 'main' ? a.a.z + 2 : c.a.z + 4;
+    const z = place === 'ramp' ? 45 : place === 'main' ? a.a.z + (narrow ? 7 : 2) : c.a.z + (narrow ? 9 : 4);
     const y = plan.spine.find((s) => s.a.z <= z && z <= s.b.z)!;
     const at = y.a.y - datum + ((y.b.y - y.a.y) * (z - y.a.z)) / (y.b.z - y.a.z);
     camera.aspect = innerWidth / innerHeight;
@@ -105,22 +106,31 @@ async function open() {
     orbit.minPolarAngle = high ? 0.01 : 0.6;
     orbit.maxPolarAngle = high ? 1.35 : Math.PI / 2 + 0.06;
     if (high) {
-      const span = Math.max(600, 315 / camera.aspect);
-      camera.position.set(narrow ? 0 : 80, span * 0.91, span * 0.58 - 200);
-      orbit.target.set(0, 3, -205);
+      if (camera.aspect < 1.28) {
+        const span = Math.max(560, 315 / camera.aspect);
+        camera.position.set(0, span * 0.91, span * 0.58 - 200);
+        orbit.target.set(0, 3, -205);
+      } else {
+        const span = Math.max(455, 760 / camera.aspect);
+        camera.position.set(span * 0.67, span * 0.72, span * 0.24 - 200);
+        orbit.target.set(0, 3, -210);
+      }
     } else {
       camera.position.set(-1.45, at + 1.85, -z);
-      orbit.target.set(place === 'ramp' ? 4 : place === 'main' ? 3 : -5, at + 3, -z - 22);
+      const focus =
+        place === 'ramp' ? (narrow ? 12 : 2) : place === 'main' ? (narrow ? 16 : 3) : narrow ? -14 : -5;
+      orbit.target.set(focus, at + 3, -z - 22);
     }
     orbit.update();
-    sky.set(13, high ? 0.00052 : 0.0029);
+    sky.set(13, high ? 0.00026 : 0.0029);
     sky.aim(0, high ? -240 : -z - 42, high ? 300 : 108, 42);
     for (const button of buttons) button.setAttribute('aria-pressed', String(button.dataset.place === place));
     query.set('view', place);
     history.replaceState(null, '', '?' + query);
     for (const link of links) {
       const n = Number(new URL(link.href).searchParams.get('seed'));
-      link.toggleAttribute('aria-current', n === seed);
+      if (n === seed) link.setAttribute('aria-current', 'page');
+      else link.removeAttribute('aria-current');
       const q = new URLSearchParams(query);
       q.set('seed', String(n));
       link.href = '?' + q;
