@@ -2,6 +2,28 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-28 — Job 165 complete + Job 160 traffic photos addendum (`feat/vehicle-rules`, `feat/night-drive` @ `be8fea5b`)
+
+- **Job 160 traffic photos addendum (`feat/night-drive` @ `be8fea5b`, `docs/benchmarks/j160_proof/`):**
+  - Captured 3 live highway night traffic photos (`j160_traffic_behind.webp`, `j160_traffic_beside.webp`, `j160_traffic_oncoming.webp`) showing **`9` distinct vehicle kinds near** (`tanker, pickup_trailer, suv, crossover, sedan, box_truck, compact, semi, flatbed`) at night — from behind, beside, and oncoming (`tanker` close-up with 5 amber clearance lamps, slatted chrome grille, headlight cone & trailing semi/pickup+trailer!).
+  - Fixes caught by inspecting the live traffic captures:
+    1. Dark-painted traffic bodies (navy SUV/sedan) previously collapsed to black silhouettes -> lifted dark linear albedo slightly with zenith sheen & tamed harsh bright white trailers (`examples/night-drive/light/trafficLights.ts`).
+    2. Taillight glow billboards were oversized pink ovals -> shrunk scale (`0.9 -> 0.50`) and softened intensity (`68 -> 36`).
+    3. Far forest-wall skyline cards looked like thin stretched needles -> widened conifer/oak crowns and softened heights (`examples/night-drive/world/roadsideInstancer.ts`).
+- **Job 165 — `close` bicubic B-spline vehicle LOD (`feat/vehicle-rules`, `src/experimental/vehicles/closeSpline/`):**
+  - Added `VehicleLod = 'close' | 'near' | 'far'` and optional `closeParts?: Partial<Record<CloseMaterialRole, VehicleMeshArrays>>` without changing a single number or range in `VehicleMeasures`, `VehiclePreset`, `axles`, `collisionBox`, or existing `'near'`/`'far'` traffic meshes (zero Three.js/DOM imports verified recursively across `src/experimental/vehicles/` including `closeSpline/`!).
+  - Continuous bicubic B-spline sheet metal, CDT2D circular wheel-arch cutouts, recessed lamp buckets & slatted grilles, flush glazing, cabin interiors, and separate physical materials (`paint` clearcoat, `trim`, `satin`, `chrome`, `rubber`, `tire`, `alloy`, `disc`, `caliper`, `glass`, `glassdark`, `lens`, `lensred`, `led`, `lowbeam`, `tail`, `amber`, `mirror`, `plate`, `interior`):
+    - **Sedan (`close`):** **`55,837` tris** (beside `6,757`-tri `near` traffic sedan in `j165_sedan_close_vs_near.webp`).
+    - **Full-Size SUV (`close`):** **`42,843` tris** — upright squared fascia, long flat painted roof, roof rails, solid wide painted D-pillar, 3 side windows, airtight rear liftgate bezel, wide rear lightbar.
+    - **Crew-Cab Pickup (`close`):** **`43,727` tris** — bold slatted chrome grille, tow hooks, amber roof clearance markers, dual-arm tow mirrors, real cab-to-bed gap, continuous trimmed cargo bed sides, ribbed dark bed liner, upright tailgate, vertical LED taillamps, chrome rear step bumper.
+  - **3 weakest things caught in capture & mended before reporting:**
+    1. Ghost 5th wheel at `[0,0,0]` across all 3 `close` builds -> skipped mirrored `wheel_R`/`brake_R` template buckets in `packBuckets()`.
+    2. Missing/transparent roof & vertical door creases on `SUV` & `Pickup` -> fixed collinear boundary curve overlap on `trimmed()`, replaced pinching door gap cuts with flush hairline shutlines, and sealed SUV's rear liftgate corner bezel.
+    3. Floating diagonal wiper bar on `sedan` -> lowered cowl-parked wipers flush onto windshield glass (`off = 0.004`).
+  - **Verified (real Quadro P1000 WebGPU, `0` console errors, `tests/vehicleRules.test.ts` `5/5` pass in `4.28 s`):**
+    - Proofs: `docs/benchmarks/j165_proof/j165_sedan_close_vs_near.webp`, `j165_suv_pickup_close.webp`, `j165_suv_pickup_sides.webp`.
+    - *Honest notes:* `SUV` rear glass is slightly inset relative to the outer vertical D-pillar bevel; `sedan` license plate is crisp white with dark top header + amber badge (no barcode!). Next: **Job 162 (`feat/strand-hair`)**.
+
 ## 2026-12-28 — Job 161 complete: `live-light` wet city street, `buildings-4` fronts, twilight sky & Job 159 cars (`feat/live-light` @ `ee5f770e`)
 
 - **Merged `origin/main` (rc.97 @ `8efc1760`)** cleanly and pulled `origin/feat/buildings-4` (`609a0781`) + `origin/feat/vehicle-rules` (`a4819d0a`) into `src/experimental/`.
