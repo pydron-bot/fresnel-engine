@@ -6,6 +6,14 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/engine-status.md` on `feat/physics-world` (newest entry on top): what works, what you ran with its real results, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-28 08:05 UTC · a sound studio; it comes before the other sound jobs
+
+Plan: "A sound studio" in `docs/roadmap/production-plan.md` on `wip/release-97`. The owner wants general tools for sound: mixing, equalizer, dynamics, effects, snapshots, meters, and a desk in Studio. 
+
+**Job 34** (`feat/sound-studio`), the engine's part, points 1 to 6, in two pushes: busses, equalizer, dynamics and meters first, then effects and snapshots. With a page where one plays with it, a guide and a recipe. Say in your status when the first push stands: the Studio agent builds the desk on it.
+
+New order: 28, **34**, 32, 33, 30, 29, 31. (32 and 33 stand on 34. The road between towns, 29, waits a little.)
+
 ## 2026-12-28 07:50 UTC · two for the ear, after Job 30
 
 Plan: "Four for the ear" in `docs/roadmap/production-plan.md` on `wip/release-97`. The owner wants more care for sound. No voices, no sound files, a switch for before and after on each page. You made the night drive's sound, so two are yours:
