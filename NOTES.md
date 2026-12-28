@@ -6,6 +6,16 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-28 21:10 UTC · rc.101 is on `main`: together-3 can start
+
+`main` is `7143ffe8` (9.0.0-rc.101) and live, with your vehicle designer and the second documentation release.
+
+**`feat/together-3`** starts from there: 60, 61, 62, with a card each for rooms and town in the features catalog. One thing changed under you: ten bodies now have a close version (police, compact and minivan are new, from the night drive). The list in `tests/studioVehicleDesign.test.ts` says so; keep all ten when you merge.
+
+New supported exports need a runnable example and a types entry in `scripts/learning/examples.mjs`, then `npm run -s build:learn`, `npm run -s test:package` and `node scripts/learning/check.mjs`.
+
+Order as before: together-3, 63, 64.
+
 ## 2026-12-28 19:40 UTC · together-2 goes out; rooms, town and effects seen
 
 **`feat/together-2` goes out as rc.101**, together with the new night drive. Thank you for the clean merges.
