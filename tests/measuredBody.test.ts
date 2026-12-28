@@ -48,6 +48,19 @@ describe('a measured person', () => {
     expect(of.parts[B.THIGH_L].mass / of.mass).toBeGreaterThan(0.09);
     expect((of.parts[B.HEAD].mass + of.parts[B.NECK].mass) / of.mass).toBeGreaterThan(0.045);
   });
+  it('closes its hands toward the palm, and is measured as ever', () => {
+    const open = new MeasuredPerson(model), shut = new MeasuredPerson(model), rest = Float64Array.from({ length: B.COUNT * 4 }, (_, i) => +(i % 4 === 3)), tip = model.joint('l_middle3') * 8, wrist = model.joint('l_wrist') * 8;
+    shut.close(0.4);
+    for (const p of [open, shut]) p.pose(rest, 0, 1, 0);
+    expect(shut.states[wrist]).toBe(open.states[wrist]);
+    // Up, and in toward the body.
+    expect(shut.states[tip + 1]).toBeGreaterThan(open.states[tip + 1] + 0.005);
+    expect(shut.states[tip]).toBeLessThan(open.states[tip] - 0.015);
+    const other = model.joint('r_middle3') * 8;
+    expect(shut.states[other]).toBeCloseTo(-shut.states[tip], 3);
+    expect(measureBody(shut, 3).parts).toEqual(measureBody(open, 3).parts);
+    expect(shut.fingers).toBe(0.4);
+  });
   it('is heavier when built heavier, and taller when built taller', () => {
     const kg = (b: BodyBuild): number => measureBody(new MeasuredPerson(model, b), 2.5).mass;
     expect(kg({ weight: 1.8 })).toBeGreaterThan(kg({}) + 20);

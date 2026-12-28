@@ -101,6 +101,9 @@ export class MeasuredPerson {
 
   /** Meters, without shoes. */
   readonly height: number;
+  /** How far the fingers are closed: 0 stretched, 0.4 a hand at rest, 1 a fist. Set by {@link close}. */
+  fingers = 0;
+  private readonly knuckles: { joint: number; right: boolean; thumb: boolean; bend: number; flat: Float64Array }[] = [];
 
   constructor(readonly model: BodyModel, readonly build: BodyBuild = {}) {
     this.height = build.height ?? usualHeight(build.feminine);
@@ -148,6 +151,12 @@ export class MeasuredPerson {
     this.stand = new Float64Array(n * 4);
     for (let j = 0; j < n; j++) multiply(turn[this.part[j]], 0, this.bind, j * 8 + 3, this.stand, j * 4);
 
+    for (const [s, right] of [['l', false], ['r', true]] as const) for (const [finger, much] of [['index', 0.85], ['middle', 1], ['ring', 1.08], ['pinky', 1.15], ['thumb', 1]] as const) for (let k = 0; k < 3; k++) {
+      const joint = m.joint(`${s}_${finger}${k + 1}`), thumb = finger === 'thumb';
+      // Each goes along with the one before it.
+      this.knuckles.push({ joint, right, thumb, bend: (thumb ? [0.3, 0.65, 1][k] : much * [1.4, 3.05, 4.2][k]), flat: this.stand.slice(joint * 4, joint * 4 + 4) });
+    }
+
     // Twist joints take a share of the turn about the bone's own length, by the rig's numbers.
     const shares: [string, string, (k: number) => number, number, number][] = [
       ['uparm', 'uparm', (k) => -(1 - k / 4), 0, 4], ['upleg', 'upleg', (k) => -(1 - k / 4), 0, 4],
@@ -181,6 +190,15 @@ export class MeasuredPerson {
     let low = Infinity;
     for (let p = 1; p < skin.length; p += 3) low = Math.min(low, skin[p]);
     this.offsets.hips = [0, -low, 0];
+  }
+
+  /** Close the fingers, 0 to 1: toward the palm, the thumb across it. From the next `pose` on. */
+  close(fingers: number): void {
+    this.fingers = fingers;
+    for (const { joint, right, thumb, bend, flat } of this.knuckles) {
+      const a = ((right ? 1 : -1) * bend * fingers) / 2;
+      multiply([0, thumb ? Math.sin(a) : 0, thumb ? 0 : Math.sin(a), Math.cos(a)], 0, flat, 0, this.stand, joint * 4);
+    }
   }
 
   /**
