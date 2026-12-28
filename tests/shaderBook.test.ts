@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type * as THREE from 'three/webgpu';
 import { bookOf, ShaderAhead, type NotedPipeline } from '../src/webgpu/core/shaderBook';
-import { sharePipelines, type PipelineDevice } from '../src/webgpu/core/sharedPipelines';
+import { sharedPipelinesOf, type PipelineDevice } from '../src/webgpu/core/sharedPipelines';
 import { nearestFirst, RoadShaders } from '../examples/curbside-city/roadShaders';
 
 /** A GPU that notes what it compiles, and is done with it when told. */
@@ -72,7 +72,7 @@ describe('the shader book', () => {
 
   it('has nothing to do on WebGL 2', () => {
     expect(ShaderAhead.of({ backend: {} } as THREE.WebGPURenderer, bookOf({}))).toBeNull();
-    expect(sharePipelines({ backend: {} } as THREE.WebGPURenderer)).toBeNull();
+    expect(sharedPipelinesOf({ backend: {} } as THREE.WebGPURenderer)).toBeNull();
   });
 });
 

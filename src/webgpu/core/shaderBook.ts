@@ -13,7 +13,7 @@
  * only: on WebGL 2 {@link ShaderAhead.of} gives null.
  */
 import type * as THREE from 'three/webgpu';
-import { sharePipelines, type PipelineDescriptor, type PipelineDevice, type SharedPipelines } from './sharedPipelines';
+import { sharedPipelinesOf, type PipelineDescriptor, type PipelineDevice, type SharedPipelines } from './sharedPipelines';
 
 export interface ShaderBook {
   readonly version: 1;
@@ -69,7 +69,7 @@ export class ShaderAhead {
   /** For `renderer`, once it is initialised; null where there is nothing to compile ahead (WebGL 2). */
   static of(renderer: THREE.WebGPURenderer, book: ShaderBook): ShaderAhead | null {
     const device = (renderer.backend as unknown as { device?: PipelineDevice }).device;
-    const shared = sharePipelines(renderer);
+    const shared = sharedPipelinesOf(renderer);
     return device && shared && book.version === 1 ? new ShaderAhead(device, shared, book) : null;
   }
 

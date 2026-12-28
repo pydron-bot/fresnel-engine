@@ -60,15 +60,24 @@ const spelled = (d: PipelineDescriptor): string => {
  * Same shader code, same layouts, same state: the same `GPURenderPipeline`, whoever made its modules and layouts (a
  * pipeline fits every bind group whose layout has the same entries). So one can be made before there is a material for
  * it ({@link SharedPipelines.ahead}, `shaderBook.ts`). (WebGL 2's have no such state in them: there three makes one
- * program for the same code.) Null on a renderer without them. Call it any number of times: it is installed once.
+ * program for the same code.) Returns the number shared so far.
  */
-export function sharePipelines(renderer: THREE.WebGPURenderer): SharedPipelines | null {
+export function sharePipelines(renderer: THREE.WebGPURenderer): () => number {
+  const pipelines = sharedPipelinesOf(renderer);
+  return () => pipelines?.shared ?? 0;
+}
+
+/** What {@link sharePipelines} installs, once per renderer; null where there is nothing to share (WebGL 2). */
+export function sharedPipelinesOf(renderer: THREE.WebGPURenderer): SharedPipelines | null {
   const device = (renderer.backend as unknown as { device?: PipelineDevice }).device;
   if (!device?.createRenderPipelineAsync) return null;
   const had = known.get(device);
   if (had) return had;
   let shared = 0;
+  /** By its text; one made before this was installed, by itself. */
   const marks = new WeakMap<object, string>();
+  let others = 0;
+  const markOf = (o: object): string => marks.get(o) ?? (marks.set(o, `#${++others}`), marks.get(o)!);
   /** Weak: a pipeline three has let go of can be collected. */
   const made = new Map<string, WeakRef<object>>();
   const pending = new Map<string, Promise<object>>();
@@ -78,8 +87,8 @@ export function sharePipelines(renderer: THREE.WebGPURenderer): SharedPipelines 
   const { createShaderModule, createBindGroupLayout, createPipelineLayout, createRenderPipeline, createRenderPipelineAsync } = device;
 
   const key = (d: PipelineDescriptor): string | null => {
-    const layout = marks.get(d.layout), vertex = marks.get(d.vertex.module), fragment = d.fragment ? marks.get(d.fragment.module) : '';
-    return layout === undefined || vertex === undefined || fragment === undefined ? null : `${layout}|${vertex}|${fragment}|${spelled(d)}`;
+    const layout = marks.get(d.layout);
+    return layout === undefined ? null : `${layout}|${markOf(d.vertex.module)}|${d.fragment ? markOf(d.fragment.module) : ''}|${spelled(d)}`;
   };
   const keep = (k: string | null, pipeline: object): object => {
     if (k !== null) made.set(k, new WeakRef(pipeline));
@@ -125,8 +134,7 @@ export function sharePipelines(renderer: THREE.WebGPURenderer): SharedPipelines 
   device.createPipelineLayout = function (d) {
     const groups = [...d.bindGroupLayouts];
     const layout = createPipelineLayout.call(device, { ...d, bindGroupLayouts: groups });
-    const of = groups.map((g) => marks.get(g));
-    if (!of.includes(undefined)) marks.set(layout, of.join());
+    marks.set(layout, groups.map(markOf).join());
     return layout;
   };
   device.createRenderPipeline = function (d) {
