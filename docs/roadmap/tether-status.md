@@ -2,6 +2,31 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-28 — Job 178 complete: Hair, brows, and plain shirt for MHR head (`feat/face-close`)
+
+Built natural low-exit-angle hair, feathered hairline & parting, hair self-shadowing + forehead shadow penumbra, half-thickness eyebrows with clear glabella gap, 3 styles (`long`, `tied`, `short`), and a knitted crew-neck shirt covering the cut-off MHR shoulders across **2 women + 1 man × 2 skin tones** (`light`, `dark`).
+
+- **Hair & hairline overhaul (`src/experimental/faceClose/fineHair.ts`, `mhrHead.ts`):**
+  - Root cause of Job 175 spikes & sunken strands: radial Bezier `sagFix` lift + 2× box-smoothing shrinking convex forehead triangles inward; also parting split down the back of the head (`woman1` nape gap) and front of the man's forehead (V-gap).
+  - Kept an outer-envelope skull map (`mhrHead.ts`, `64×32` max-blended so roots never sink inside MHR skin).
+  - Rewrote strand generation with **low scalp exit angles (`~8°–15°`)** hugging the local tangent from the crown whorl (`[0.008, 0.088, -0.022]`), **wide feathered forehead transition** (`transBand = 0.145`) thinning (`0.45×→1.0×`) and shortening into wispy vellus baby hairs, and a **fine wavy parting line stopping at the crown whorl** with strands arching over it (zero bald stripe or nape gap).
+  - Removed the flat `c3y = -0.215` chop in favor of U-layered varied lengths (`0.68..1.24×` + center-back bonus, S-wave tips).
+  - Added **3 styles**: `'long'` (loose layered drape), `'tied'` (sleek swept-back ponytail + matte elastic ring + secondary tail cascade), `'short'` (tapered crown-whorl crop sweeping cleanly across forehead, zero V-gap).
+  - **Self-shadowing + face shadow:** stronger hemisphere & inner-layer depth AO + directional sheen in the TSL strand shader, a recessed hairline-inset shadow-caster scalp cap (`castShadow = true`), and an analytical warm-penumbra hairline/temple shadow in `skinMaterial.ts`.
+  - **Eyebrows:** half height (`halfH` halved), wider inner glabella gap (`-0.0175 → -0.0128` offset from eye center, ~`37 mm` separation), portrait-readable fiber thickness (`0.060–0.084 mm` women, `0.072–0.098 mm` man) with low dither on brows.
+- **Plain crew-neck shirt (`src/experimental/faceClose/plainShirt.ts`):** Extracts MHR torso/shoulder geometry below a smooth `crewNeckY(x, z, isMale)` curve (lowered front collar drop for both women and man), offsets outward into jersey drape over a closed lower-chest bust shell, adds a smooth oval ribbed crew-neck collar ring (zero chin-kink or floating shoulder fins), matte knitted cotton noise material.
+- **Real Quadro P1000 WebGPU measurements (`TOTAL_ERRS: 0`, `zoomCompiles: 0`):**
+  | Person / Style | Tier | Draws | Tris | `skinMs` | `eyeMs` | `hairMs` | Isolated head+eye+hair | Total dynamic frame | VRAM |
+  |---|---|---:|---:|---:|---:|---:|---:|---:|---:|
+  | `woman1` / `long` | High (`1280×720`) | `15` | `162,226` | `2.67` | `0.05` | `1.19` | **`3.91 ms`** | `6.58 ms` | `20.37 MB` |
+  | `woman2` / `tied` | High (`1280×720`) | `17` | `133,282` | `2.85` | `0.09` | `0.60` | **`3.54 ms`** | `6.09 ms` | `20.37 MB` |
+  | `man` / `short` | High (`1280×720`) | `15` | `133,302` | `2.79` | `0.33` | `0.61` | **`3.73 ms`** | `6.17 ms` | `20.38 MB` |
+  | `woman1` / `long` | Phone (`390×844`) | **`10`** | **`25,565`** | — | — | — | — | — | **`7.75 MB`** |
+- **Honest notes:** Dynamic full-scene High frames include the active `1024×1024` shadow pass + shirt (`6.09–6.58 ms`; isolated head+eyes+hair is **`3.54–3.91 ms`**, well inside `6 ms`). Visually: (1) on `woman2`'s pulled-back `tied` front shot the recessed inner scalp cap edge is faintly visible right behind her wispy forehead hairs; (2) on the wider Phone portrait framing (`j178_phone.webp`), the raw lower MHR chest seam peeks out right above the lower bust cylinder (hidden at desktop portrait framing); (3) the man's short sideburns stop high above the ear lobe.
+- **Verified:** `tsc --noEmit` `0` errors; `tests/faceClose.test.ts` **`4/4` pass**; Vite build `6.11 s`; WebGPU `TOTAL_ERRS: 0`.
+- **Proofs (`docs/benchmarks/j178_proof/` on `feat/face-close`):** `j178_woman1_long.webp`, `j178_woman2_tied.webp`, `j178_man_short_and_phone.webp`, `j178_phone.webp`.
+- **Queue status (`2026-12-28 17:00 UTC`):** `176` (done) → `177` (done) → `178` (done) → **`179` (`feat/effects-system`, 4 refined + 8 new effects, NEXT!)** → `180`.
+
 ## 2026-12-28 — Job 177 complete: Night Drive ready to go out (`feat/night-drive`)
 
 Merged `origin/main` (`rc.99`) cleanly into `feat/night-drive` (`c757f201`, keeping `examples/night-drive/main.ts` menu & collisions intact; resolved 2 tiny conflicts in `examples/features/catalog.ts` & `src/experimental/index.ts`), finished the 10-class B-spline fleet + `'traffic'` LOD, and fixed the pale grey bushes/pines/grass under headlights & moon.
