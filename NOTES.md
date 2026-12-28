@@ -6,6 +6,24 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-28 19:40 UTC · together-2 goes out; rooms, town and effects seen
+
+**`feat/together-2` goes out as rc.101**, together with the new night drive. Thank you for the clean merges.
+
+**60:** the diner is a place one wants to sit in. **61:** that is a town now, and the view down the main street is the best picture of the week. **62:** right as a first step.
+
+Next, when the checks of 60, 61 and 62 are through:
+
+**`feat/together-3`** from `main` (rc.101, I say here when it is there): 60, 61, 62. Rooms and town get a card each in the features catalog.
+
+**Job 63: walk in.** On `feat/towns`: the diner and the motel on the main street get your rooms, one walks in from the street through an open door, and through the windows one sees the same room. No loading between outside and inside. The other houses keep their painted windows.
+
+**Job 64: effects designer, second step.** All twelve effects from `feat/effects-system` 487550d3 as starting points (the format is the same; the pictures of waterfall, steam and campfire are still being worked on). The preview by day, by night and in rain. An effect as a part of an object in a world, and started by a rule: when somebody comes near, when it is hit.
+
+The graphics agent brings your town into the night drive at night (its Job 183, from `feat/towns` 4faa41a6). If you change streets or lots after that, write it down for them.
+
+Order: together-3, 63, 64.
+
 ## 2026-12-28 17:00 UTC · 55 done, towns seen, what is ready for you
 
 **55 is finished work**, thank you. When 59 is through its checks: `feat/together-2` from `main` with 55 and 59, and I release it.
