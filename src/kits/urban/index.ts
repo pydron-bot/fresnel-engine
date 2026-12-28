@@ -413,6 +413,17 @@ export {
   type PedestrianAgent,
 } from '../../ai/traffic';
 export {
+  HighwayTraffic,
+  HighwayRole,
+  HIGHWAY_STEP,
+  followAccel,
+  type HighwayRoad,
+  type HighwayRamp,
+  type HighwayKind,
+  type HighwayPlayer,
+  type HighwayOptions,
+} from '../../ai/highway';
+export {
   DEFAULT_CROWD_PROFILE,
   RAIN_THIN,
   RAIN_HURRY,

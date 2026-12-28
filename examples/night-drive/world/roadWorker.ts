@@ -98,7 +98,7 @@ function sampleGround(w: WorkerWaySlice, s: number, off: number, groundStep: num
 function matchOppositeS(src: WorkerWaySlice, dst: WorkerWaySlice, sSrc: number, step: number): number {
   const i = Math.max(0, Math.min(src.count - 1, Math.round(sSrc / step)));
   const tx = src.x[i], tz = src.z[i];
-  const lo = Math.max(0, i - 60), hi = Math.min(dst.count - 1, i + 60);
+  const lo = Math.max(0, i - 160), hi = Math.min(dst.count - 1, i + 160);
   let best = i, bestD2 = Infinity;
   for (let j = lo; j <= hi; j++) {
     const dx = dst.x[j] - tx, dz = dst.z[j] - tz;
@@ -163,10 +163,29 @@ function buildPiece(msg: RoadWorkerBuildMsg): ArrayBuffer {
     const cols = prof.length;
     const rowStart = vc;
     const gridPos = new Float32Array((steps + 1) * cols * 3);
+    const gridSide = new Float32Array((steps + 1) * cols);
+    const gridDOther = new Float32Array((steps + 1) * cols);
+    const gridWaySide = new Float32Array(steps + 1);
+    const otherBaseIdx = Math.round(matchOppositeS(way, other, (wS0 + wS1) * 0.5, d.step) / d.step);
 
     for (let k = 0; k <= steps; k++) {
       const s = wS0 + (wS1 - wS0) * (k / steps);
       const st = sampleWay(way, s, d.step);
+      const iOtherCenter = Math.max(0, Math.min(other.count - 1, otherBaseIdx + Math.round((s - (wS0 + wS1) * 0.5) / d.step)));
+      // Signed lateral side of `way`'s centerline relative to `other` (used to cull spanning terrain quads!).
+      let wBestD2 = Infinity, wBestJ = iOtherCenter;
+      const wLo = Math.max(0, iOtherCenter - 80), wHi = Math.min(other.count - 1, iOtherCenter + 80);
+      for (let j = wLo; j <= wHi; j++) {
+        const dx = other.x[j] - st.x, dz = other.z[j] - st.z;
+        const d2 = dx * dx + dz * dz;
+        if (d2 < wBestD2) { wBestD2 = d2; wBestJ = j; }
+      }
+      const wj1 = Math.min(other.count - 1, wBestJ + 1), wj0 = Math.max(0, wj1 - 1);
+      const wOdx = other.x[wj1] - other.x[wj0], wOdz = other.z[wj1] - other.z[wj0];
+      const wOhl = Math.hypot(wOdx, wOdz) || 1;
+      const waySigned = (st.x - other.x[wBestJ]) * (-wOdz / wOhl) + (st.z - other.z[wBestJ]) * (wOdx / wOhl);
+      gridWaySide[k] = waySigned;
+
       for (let p = 0; p < cols; p++) {
         const [off, kind, u] = prof[p];
         let y = st.y - Math.tan(st.bank) * off;
@@ -177,36 +196,44 @@ function buildPiece(msg: RoadWorkerBuildMsg): ArrayBuffer {
           const edge = halfW + (off > 0 ? SH_R : SH_L);
           const distOut = Math.max(0, absO - edge);
           const blend = Math.min(1, distOut / 10);
-          y = st.bridge ? st.y + g - 1.2 : st.y + g * blend;
-          // Slight terraced bench on real Ozark rock cuts (g > 2.8 m near shoulder)
-          if (!st.bridge && g > 2.8 && distOut > 1.2 && distOut < 30) {
+          // Job 140: clamp raw lidar overpass/bridge spikes (`2,386` stations across 343 km, e.g. St. Louis MP 291.6!)
+          // so terrain never rises above the road inside the paved/ditch envelope and cuts rise smoothly outside.
+          const gClamped = distOut < 2.8 ? Math.min(0, g) : Math.min(g, (distOut - 2.2) * 0.55);
+          y = st.bridge ? st.y + Math.min(g, -0.8) - 0.8 : st.y + gClamped * blend;
+          // Stratified Ozark rock cut bench outside the drainage ditch.
+          if (!st.bridge && gClamped > 2.4 && distOut > 3.5 && distOut < 34) {
             kOut = 6;
             const bench = Math.sin(s * 0.14 + off * 0.25) * 0.35;
-            y += bench * Math.min(1, distOut / 8);
+            y += bench * Math.min(1, (distOut - 3.0) / 8);
           }
         }
         const px = st.x + st.rx * off;
         const pz = st.z + st.rz * off;
-        // Job 135: prevent opposite carriageway's 80 m terrain skirt from encroaching onto our lanes
-        // (permanently eliminates all 1,389 overlap points across the 213-mile route, including s=76,200!).
+        let dOther = 9999;
+        let vSide = waySigned;
+        // Job 135 + 143: prevent opposite carriageway's 80 m terrain skirt from encroaching onto or spanning over
+        // our lanes (permanently fixes St. Louis WB MP 291.6 where eb's +34..+56 quad bridged across wb at y=+0.24 m!).
         if (kind === 7) {
-          const iOther = Math.max(0, Math.min(other.count - 1, Math.round(s / d.step)));
-          const lo = Math.max(0, iOther - 24), hi = Math.min(other.count - 1, iOther + 24);
-          let bestD2 = Infinity, bestJ = iOther;
+          const lo = Math.max(0, iOtherCenter - 80), hi = Math.min(other.count - 1, iOtherCenter + 80);
+          let bestD2 = Infinity, bestJ = iOtherCenter;
           for (let j = lo; j <= hi; j++) {
             const dx = other.x[j] - px, dz = other.z[j] - pz;
             const d2 = dx * dx + dz * dz;
             if (d2 < bestD2) { bestD2 = d2; bestJ = j; }
           }
-          const dOther = Math.sqrt(bestD2);
+          dOther = Math.sqrt(bestD2);
+          const j1 = Math.min(other.count - 1, bestJ + 1), j0 = Math.max(0, j1 - 1);
+          const odx = other.x[j1] - other.x[j0], odz = other.z[j1] - other.z[j0];
+          const ohl = Math.hypot(odx, odz) || 1;
+          vSide = (px - other.x[bestJ]) * (-odz / ohl) + (pz - other.z[bestJ]) * (odx / ohl);
           const otherY = other.y[bestJ];
-          const otherEdge = other.lanes[bestJ] * LANE_W * 0.5 + SH_R + 1.4;
+          const otherEdge = other.lanes[bestJ] * LANE_W * 0.5 + Math.max(SH_R, SH_L) + 2.6;
           if (dOther < otherEdge) {
-            y = Math.min(y, otherY - 0.55);
+            y = Math.min(y, otherY - 0.65);
             kOut = 7;
-          } else if (dOther < otherEdge + 6.0) {
-            const blendO = (dOther - otherEdge) / 6.0;
-            const safeMax = Math.min(st.y, otherY) - 0.14;
+          } else if (dOther < otherEdge + 12.0) {
+            const blendO = (dOther - otherEdge) / 12.0;
+            const safeMax = Math.min(st.y, otherY) - 0.20;
             y = Math.min(y, safeMax * (1 - blendO) + y * blendO);
           }
         }
@@ -231,8 +258,11 @@ function buildPiece(msg: RoadWorkerBuildMsg): ArrayBuffer {
             }
           }
         }
-        const gi = (k * cols + p) * 3;
+        const vIdx = k * cols + p;
+        const gi = vIdx * 3;
         gridPos[gi] = px; gridPos[gi + 1] = y; gridPos[gi + 2] = pz;
+        gridSide[vIdx] = vSide;
+        gridDOther[vIdx] = dOther;
         pushV(px, y, pz, 0, 1, 0, u, s, kOut);
       }
     }
@@ -253,11 +283,23 @@ function buildPiece(msg: RoadWorkerBuildMsg): ArrayBuffer {
     };
 
     for (let k = 0; k < steps; k++) {
+      const ws0 = gridWaySide[k], ws1 = gridWaySide[k + 1];
       for (let p = 0; p < cols - 1; p++) {
         const a = k * cols + p;
         const b = a + 1;
         const c = (k + 1) * cols + p;
         const e = c + 1;
+        // Skip any terrain quad that crosses onto the far side of the opposite carriageway (the opposite strip owns it).
+        if (prof[p][1] === 7 && prof[p + 1][1] === 7) {
+          const minD = Math.min(gridDOther[a], gridDOther[b], gridDOther[c], gridDOther[e]);
+          if (minD < 95) {
+            const farA = gridSide[a] * ws0 < 0;
+            const farB = gridSide[b] * ws0 < 0;
+            const farC = gridSide[c] * ws1 < 0;
+            const farE = gridSide[e] * ws1 < 0;
+            if (farA || farB || farC || farE) continue;
+          }
+        }
         addTriN(a, b, c);
         addTriN(b, e, c);
         pushQuad(rowStart + a, rowStart + b, rowStart + c, rowStart + e);
