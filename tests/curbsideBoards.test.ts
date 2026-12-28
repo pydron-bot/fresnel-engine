@@ -160,6 +160,27 @@ describe('names on boards', () => {
       expect(Math.min(...seen)).toBeGreaterThan(20);
       neon.dispose();
     });
+
+    it(`the shade under a ledge goes by the ledge's own height, not by how high up the house it is (${backend})`, () => {
+      const neon = buildCityNeon(load('city'))!;
+      neon.update(0, 0, 150);
+      const mesh = neon.group.getObjectByName('curbside-building-trim') as THREE.InstancedMesh, scene = new THREE.Scene();
+      scene.add(mesh);
+      const { vertex, fragment } = buildNodeMaterial(mesh, scene, new THREE.PerspectiveCamera(), backend);
+      const [, height] = /mix\( 0\.62, 1\.0, max\( smoothstep\( 0\.0, 0\.35, (\w+)\.y/.exec(fragment)!;
+      // What the vertex shader leaves in it last. (`positionLocal` is given the ledge's place in the town after that.)
+      expect([...vertex.matchAll(new RegExp(`\\b${height} = (.+);`, 'g'))].at(-1)![1]).toBe('position');
+      // The fins between a tower's windows stand in the light: no shade at their feet.
+      const facts = mesh.geometry.getAttribute('aNeon'), m = new THREE.Matrix4(), kinds = [0, 0];
+      for (let i = 0; i < mesh.count; i++) {
+        mesh.getMatrixAt(i, m);
+        const tall = new THREE.Vector3().setFromMatrixScale(m).y > 1;
+        expect(facts.getZ(i)).toBe(+tall);
+        kinds[+tall]++;
+      }
+      expect(Math.min(...kinds)).toBeGreaterThan(100);
+      neon.dispose();
+    });
   }
 
   it('every board on a pitched roof lies on its slope, clear of the roof and not above it', () => {

@@ -649,7 +649,7 @@ function addTrim(b: PlanBuilding, h: number, pitched: boolean, out: Item[]): voi
       const at = i * bay - (alongX ? w : d) / 2;
       const x = alongX ? cx + at : cx + ox * (w / 2 + 0.08);
       const z = alongX ? cz + oz * (d / 2 + 0.08) : cz + at;
-      out.push({ m: box(x, GROUND_FLOOR + 0.14, z, alongX ? 0.12 : 0.16, h - GROUND_FLOOR - 0.44, alongX ? 0.16 : 0.12), rgb: pale, neon: [ox, oz, 0, 0], cx, cz });
+      out.push({ m: box(x, GROUND_FLOOR + 0.14, z, alongX ? 0.12 : 0.16, h - GROUND_FLOOR - 0.44, alongX ? 0.16 : 0.12), rgb: pale, neon: [ox, oz, 1, 0], cx, cz });
     }
   }
 }
@@ -677,11 +677,13 @@ function contactMaterial(): THREE.MeshBasicNodeMaterial {
 function trimMaterial(): THREE.MeshStandardNodeMaterial {
   const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.8, metalness: 0 });
   m.name = 'curbside-building-trim';
-  // Undersides are in the shade of the ledge itself.
-  m.colorNode = Fn(() => vec4((attribute('aTint', 'vec3') as N).mul(mix(float(0.62), float(1), smoothstep(0, 0.35, positionLocal.y as N))), 1))();
+  const wall = attribute('aNeon', 'vec4') as N;
+  // A ledge is in its own shade below. (Its own height, not `positionLocal`: that has its place in the town in it.) A
+  // fin stands in the light from top to bottom.
+  const lit = max(smoothstep(0, 0.35, positionGeometry.y as N), wall.z);
+  m.colorNode = Fn(() => vec4((attribute('aTint', 'vec3') as N).mul(mix(float(0.62), float(1), lit)), 1))();
   // A ledge straddles the edge of its own wall's shadow, a texel or two wide: look the shadow up clear of the wall on
   // its sunny side and inside the building on its shaded side, or the edge shows as a row of dots.
-  const wall = attribute('aNeon', 'vec4') as N;
   const out = vec3(wall.x, 0, wall.y);
   m.receivedShadowPositionNode = (positionWorld as N).add(out.mul(select(dot(out, islandEnv.sunDir as N).greaterThan(0), float(0.3), float(-0.45)))) as N;
   return m;
