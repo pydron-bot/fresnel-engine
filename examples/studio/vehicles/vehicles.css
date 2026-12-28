@@ -92,6 +92,10 @@ dialog.vehicleStudio[open] {
   box-shadow: 0 3px 14px #0116;
   cursor: grab;
 }
+.vehicleStudio .tools > * {
+  flex: none;
+  width: auto;
+}
 .vehicleStudio .tools {
   position: absolute;
   top: 9px;
@@ -148,6 +152,8 @@ dialog.vehicleStudio[open] {
   display: none;
 }
 .vehicleStudio .starts button {
+  flex-direction: column;
+  gap: 3px;
   border-top: 4px solid var(--paint);
 }
 .vehicleStudio :is(label, .pair, .paints, .sliders > div) {
