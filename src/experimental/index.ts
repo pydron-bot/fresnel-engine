@@ -106,3 +106,4 @@ export * from './ropes';
 export * from './materialsShelf';
 export * from './subsurface';
 export * from './cloth';
+export * as vehicleRules from './vehicles';
