@@ -49,6 +49,24 @@ It is ready then; what is out of view gets its first triangle in the time left b
 
 **From the menu** nothing is played once the picture of the road covers the old town, so the next one gets ready as behind a loading screen (`NextPlace.alone`): one step after the other, a frame for the picture ten times a second, and every shader at once. The line under the name follows the steps, the shaders and the first draws. `node scripts/travel-probe.mjs --menu --route=city,palmera,lowkey,sterling --first=1 --bar=0.25` (`--backend=webgl` for the other renderer) says where the time of each went, and fails when a town took longer than the game's first start or the line stood still for a quarter of the wait.
 
+**No shader on the road.** On an iPhone nothing is shown while a pipeline compiles, however it was asked for: each is a frame of half a second to two, and no smaller step helps. So they are compiled at other times:
+
+- *Kept.* A pipeline nobody draws with any more is put aside, not thrown away ([`keptPipelines.ts`](../../src/webgpu/core/keptPipelines.ts), at most 400; both renderers). The way back finds them.
+- *Fewer.* What differed between towns only in numbers is one shader now: the grid of the land, the surf, the sheet of shop signs, the tables of the woods. And a flat town's shaders read a land as well, which is 0 everywhere (`WorldLift.level`), so they are the hilly towns' own.
+- *Before anybody drives.* Every town's pipelines are written down in a book, `examples/public/assets/curbside/shaders/phone.json`, which needs no town to be compiled ([`shaderBook.ts`](../../src/webgpu/core/shaderBook.ts), [`roadShaders.ts`](../../examples/curbside-city/roadShaders.ts)). This town's own go first, while it is still being downloaded and built. The neighbours' follow, and then those behind them, one at a time while nothing moves: the title, the menu, the map, a car standing at a kerb with nobody after it, and nobody touching the screen.
+
+Who drives off at once still compiles on the road what hasn't been reached by then. There is a book for the `phone` tier only.
+
+**After a change to a shader write the book again**, or what has changed is compiled on the road (it does no other harm: where fewer than six in ten of its pages fit the first town, it is put away):
+
+```bash
+npx vite build --config vite.curbside.config.ts --outDir /tmp/curbside
+npx vite-node scripts/curbside-shader-book.mjs --dir=/tmp/curbside            # writes it, about ten minutes
+npx vite-node scripts/curbside-shader-book.mjs --dir=/tmp/curbside --check    # says how much of it still fits
+```
+
+`node scripts/curbside-beach.mjs --map=city --cross=sterling --back --hold --rest --budget` shows an iPhone's stutter on any machine: `--hold` stops the picture for each pipeline as long as the owner's iPhone took over one of its size, `--rest` first stands still until the neighbours' are compiled. It fails with more than three compiled on the road, or a frame held over 100 ms. `?shaderBook=0`, `?keepShaders=0` and `?levelLand=0` turn the three off.
+
 **In small pieces.** Everything a map is made of (its city, ground, woods, plants, traffic, lights) is a generator that yields the name of each piece it has done ([`core/steps.ts`](../../src/core/steps.ts)). On a normal load it runs in one go. Behind a running map there is a rest wherever the frame's time is used up. Models and pictures that arrive wait their turn too. The boot's record keeps the longest pieces by name (`curbsideBootTimings` in the console, `longest pieces`). A new builder follows the same rule: no piece longer than a few milliseconds, and nothing another build could see half done. [A test](../../tests/curbsideBuildSteps.test.ts) builds two maps turn about and compares each with the same map built in one go, byte for byte.
 
 **Watching it.** `npm run test:curbside:seafront` (after `npm run build:demo`) drives along the City's seafront and an inland stretch, and says for every long frame where its time went and what was being built behind it; it fails when a place is thrown away on the way, or still built once nobody is on the way to it. `node scripts/curbside-beach.mjs --map=city --cross=sterling` drives out of town and says how long the fog past the cut lasted. In a session report such a frame has the cause `built behind`, and the `next place` events say when a town was begun, put aside, ready or let go, and where. The report is one for all the towns of a drive: a town counts from the moment it is on screen, and the town left behind stays in it. `--cross` with `--budget` checks that too.
