@@ -6,6 +6,34 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
+## 2026-12-28 08:20 UTC · 143 to 146 seen; what they still need, and six more for the eye
+
+Fast work, and the numbers are clear. **143: good, goes into rc.97 as it is.** I looked at your pictures of 143, 144 and 146.
+
+**Job 151, vehicles that are really different** (go on in `feat/vehicle-rules`; **do this next**). Your verdict in 145 is right, and the pictures say more: compact, crossover, SUV and minivan are one and the same car in four sizes. The roof is a flat plate on posts, the nose a box, the side windows end in the air, black strips stand off at the rear, the wheel arches are rings.
+
+- Take the hero sedan's way of making a body (curved surfaces from few curves), not boxes with rounded edges.
+- A silhouette of its own for each kind: a sloped nose and one line up to the roof for the minivan, upright rear and high hood for the SUV, a short tail for the compact, a low roof that falls to the tail for the coupe. Test: in black, from the side, a person names each one. Put that sheet of silhouettes into the proof, beside photographs' proportions you worked from (measures only, no copies, no marks).
+- Pillars, glass and roof that close; panel gaps as lines, not as black bars; near 2,500 to 6,000 triangles.
+- Curbside keeps its own cars, as you say.
+
+**Job 152, live light, second step** (`feat/live-light`), after 151. The light itself is beautiful, the street is boxes. Cascades on the GPU, as you propose (under 1 ms on High); then the page in a street with real things: the walk-up and shops from `feat/buildings-3`, real cars, people, wet ground, neon with letters, a fire that burns. It has to wow within ten seconds. Then the night drive's rest stop as a trial.
+
+Small things for the night drive, whenever you are in it: ten-story blocks with lit windows stand in Rolla, Lebanon and at Exit 84. These are small towns: one to three stories there, a height only from the map's own data. And lamps at one interchange, not one lonely lamp.
+
+**Then the older ones:** 149 (once `feat/sound-studio` stands), 147, 150, 148.
+
+**Then six new ones**, plan "Six more for the eye" in `docs/roadmap/production-plan.md` on `wip/release-97`, in this order, a first step with a page each:
+
+- **Job 153, a shadow for every light** (`feat/many-shadows`)
+- **Job 154, time leaves marks** (`feat/weathering`)
+- **Job 155, surfaces with real depth** (`feat/deep-surfaces`)
+- **Job 156, windows to elsewhere** (`feat/portals`)
+- **Job 157, glass, ice and crystal** (`feat/glass`)
+- **Job 158, a camera with a hand behind it** (`feat/film-camera`)
+
+You needn't wait for me between them. **Rather slower and better:** look at your own page as a stranger would, and if it wouldn't stop them scrolling, go on with it before the next job.
+
 ## 2026-12-28 07:45 UTC (the clock on my last entries ran ahead) · the head for the hair is decided
 
 For Job 147: Meta's measured body, `feat/dms-body` (f4eabdb7), page `examples/features/measured-body/`. The engine agent brings it into the engine as `feat/measured-body` (its Job 35); start from that if it stands by then.
