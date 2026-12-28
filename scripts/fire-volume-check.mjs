@@ -3,7 +3,7 @@
  * Does the volumetric fire burn? The GPU half of `tests/fireVolumeLayer.test.ts`: the solver and its shaders run in
  * headless Chromium on SwiftShader, on the feature page.
  *
- *   node scripts/fire-volume-check.mjs [--size=480x270] [--shots=dir] [--only=burn,blast,smoke,out,far]
+ *   node scripts/fire-volume-check.mjs [--size=480x270] [--shots=dir] [--only=burn,blast,smoke,out,far,mid,close,end]
  *
  * SwiftShader has no `texture-formats-tier1` (storage textures with 16-bit floats), so the page is given 32-bit ones in
  * their place, and an explosion is evenly hot: its noise, eight times inlined, is more than SwiftShader's compiler can
@@ -51,6 +51,7 @@ export function wideStorage() {
   });
   patch(P, 'createRenderPipeline', (was) => function (d) { count.pipelines++; count.sync++; return was.call(this, d); });
   patch(P, 'createRenderPipelineAsync', (was) => function (d) { count.pipelines++; return was.call(this, d); });
+  patch(P, 'createComputePipeline', (was) => function (d) { count.compute++; count.sync++; return was.call(this, d); });
   patch(P, 'createComputePipelineAsync', (was) => function (d) { count.compute++; return was.call(this, d); });
 }
 
@@ -82,7 +83,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     must(!before.drawn, 'the late pass is off while nothing burns');
     await shot('0-idle');
     let last = before;
-    for (const [name, seconds] of [['burn', 2], ['blast', 0.6], ['smoke', 2], ['out', 12], ['far', 1.5]]) {
+    for (const [name, seconds] of [['burn', 2], ['blast', 0.6], ['smoke', 2], ['out', 12], ['far', 1.5], ['mid', 2], ['close', 4], ['end', 22]]) {
       if (args.only && !args.only.split(',').includes(name)) continue;
       await page.evaluate((n) => globalThis.fireLab.play(n), name);
       const from = await page.evaluate(() => globalThis.fireLab.time);
@@ -95,9 +96,16 @@ if (import.meta.url === `file://${process.argv[1]}`) {
         must(last.slices === 0, 'the screen-sized memory is given back');
       } else if (name === 'far') {
         must(last.drawn && last.voxels === 0 && last.slices === 0, 'a fire 80 m away burns, and takes no voxels and no screen-sized memory');
+      } else if (name === 'end') {
+        must(!last.drawn && last.slices === 0 && last.memory < before.memory * 1.1, `the memory is back where it was, of itself (${before.memory} -> ${last.memory})`);
+      } else if (name === 'mid') {
+        must(last.burning === 1 && last.voxels > 0 && last.voxelSize > 0.25, `35 m away it burns in large voxels (${last.voxelSize.toFixed(2)} m)`);
+      } else if (name === 'close') {
+        must(last.burning === 1 && last.voxels > 0 && last.voxelSize < 0.13, `and close by in fine ones again (${last.voxelSize.toFixed(2)} m)`);
       } else must(last.drawn && last.voxels > 0, `${name}: voxels burn, and the late pass draws them`);
     }
-    must(last.made.pipelines === before.made.pipelines, `no pipeline is compiled in play (${last.made.pipelines - before.made.pipelines})`);
+    const made = last.made.pipelines + last.made.compute - before.made.pipelines - before.made.compute;
+    must(made === 0, `no pipeline is compiled in play (${made})`);
     must(errors.length === 0, `no errors${errors.length ? `: ${errors.slice(0, 6).join(' | ').slice(0, 1500)}` : ''}`);
   } catch (e) {
     must(false, String(e?.stack ?? e));
