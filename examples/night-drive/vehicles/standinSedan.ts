@@ -10,7 +10,7 @@ export interface StandinSedan {
   readonly root: THREE.Group;
   readonly eyeLocal: THREE.Vector3;
   readonly wheel: THREE.Object3D;
-  setSpeed(mph: number): void;
+  setSpeed(mph: number, highBeam?: boolean): void;
   setBrake(on: boolean): void;
 }
 
@@ -76,10 +76,10 @@ export function createStandinSedan(): StandinSedan {
   const ctx = cv.getContext('2d')!;
   const clusterTex = new THREE.CanvasTexture(cv);
   clusterTex.colorSpace = THREE.SRGBColorSpace;
-  const drawCluster = (mph: number) => {
+  const drawCluster = (mph: number, highBeam = false) => {
     ctx.fillStyle = '#040812';
     ctx.fillRect(0, 0, 512, 160);
-    ctx.strokeStyle = '#60a5fa';
+    ctx.strokeStyle = highBeam ? '#38bdf8' : '#60a5fa';
     ctx.lineWidth = 4;
     ctx.beginPath(); ctx.arc(140, 88, 56, Math.PI * 0.75, Math.PI * 2.25); ctx.stroke();
     ctx.beginPath(); ctx.arc(372, 88, 56, Math.PI * 0.75, Math.PI * 2.25); ctx.stroke();
@@ -90,18 +90,18 @@ export function createStandinSedan(): StandinSedan {
     ctx.fillText('MPH', 140, 122);
     ctx.font = 'bold 26px sans-serif'; ctx.fillStyle = '#e0f2fe';
     ctx.fillText('I-44 W', 256, 86);
-    ctx.font = '14px sans-serif'; ctx.fillStyle = '#38bdf8';
-    ctx.fillText('D · LOW BEAM', 256, 114);
+    ctx.font = '14px sans-serif'; ctx.fillStyle = highBeam ? '#38bdf8' : '#93c5fd';
+    ctx.fillText(highBeam ? 'D · HIGH BEAM' : 'D · LOW BEAM', 256, 114);
     ctx.fillStyle = '#cbd5e1'; ctx.font = '24px sans-serif';
     ctx.fillText(((mph / 35) + 1.1).toFixed(1), 372, 96);
     ctx.font = '12px sans-serif'; ctx.fillStyle = '#93c5fd';
     ctx.fillText('kRPM', 372, 118);
     clusterTex.needsUpdate = true;
   };
-  drawCluster(70);
+  drawCluster(70, false);
   const clusterMat = new THREE.MeshBasicNodeMaterial({ map: clusterTex });
   clusterMat.colorNode = uniform(new THREE.Color(1, 1, 1)).mul(0.85) as never;
-  const cluster = new THREE.Mesh(new THREE.PlaneGeometry(0.46, 0.145), new THREE.MeshBasicMaterial({ map: clusterTex }));
+  const cluster = new THREE.Mesh(new THREE.PlaneGeometry(0.46, 0.145), new THREE.MeshBasicNodeMaterial({ map: clusterTex }));
   cluster.position.set(0.36, 0.90, 0.40);
   cluster.rotation.y = Math.PI;
   root.add(cluster);
@@ -116,7 +116,7 @@ export function createStandinSedan(): StandinSedan {
     root,
     eyeLocal: new THREE.Vector3(0.36, 1.16, -0.18),
     wheel,
-    setSpeed: (mph: number) => drawCluster(mph),
+    setSpeed: (mph: number, highBeam = false) => drawCluster(mph, highBeam),
     setBrake: (on: boolean) => { uTail.value.setRGB(on ? 28 : 2.4, on ? 0.4 : 0.05, on ? 0.2 : 0.03); },
   };
 }

@@ -1,14 +1,14 @@
 /**
  * Web Worker building 100 m pieces of I-44 (both `wb` and `eb` carriageways + real lidar embankment/rock cuts)
- * in double precision, subtracted against a shared floating chunk origin `(ox, oy, oz)` stored in the packet header.
+ * with **true geometric surface normals** computed from adjacent stations & cross-slope bank/terrain gradients,
+ * subtracted against a double-precision chunk origin stored in the packet header.
  *
- * Packet layout (Float32Array):
- *   [0..3]: originX, originY, originZ (Float64 packed via header Float64Array view at offset 0..24!)
- *   [6..7]: vertexCount (uint32), indexCount (uint32)
- *   Followed by tightly packed interleaved vertices: px, py, pz, nx, ny, nz, u, v, kind (9 floats/vert)
- *     kind: 0 = asphalt, 1 = shoulder, 2 = dashed lane line, 3 = white edge line, 4 = yellow edge line,
- *           5 = bridge parapet / concrete, 6 = rock cut, 7 = grass verge / terrain
- *   Followed by Uint32Array indices.
+ * Packet layout:
+ *   Bytes [0..23]:  Float64[3] chunk origin (ox, oy, oz)
+ *   Bytes [24..31]: Uint32[2]  (vertexCount, indexCount)
+ *   Verts (9 floats each): px, py, pz, nx, ny, nz, u, v, kind
+ *     kind: 0 = asphalt, 1 = shoulder, 5 = bridge parapet / concrete, 6 = rock cut, 7 = grass verge / terrain
+ *   Indices: Uint32Array
  */
 
 export interface WorkerWaySlice {
@@ -47,7 +47,7 @@ const GND_MIN = -80;
 const GND_STEP = 8;
 const GND_COLS = 21;
 const FLOATS_PER_VERT = 9;
-export const HEADER_BYTES = 32; // [0..23]: Float64[3] origin, [24..27]: vertCount, [28..31]: idxCount
+export const HEADER_BYTES = 32;
 
 let initData: RoadWorkerInitMsg | null = null;
 
@@ -125,65 +125,97 @@ function buildPiece(msg: RoadWorkerBuildMsg): ArrayBuffer {
   };
 
   const emitStrip = (way: WorkerWaySlice, wS0: number, wS1: number, isWb: boolean) => {
-    const stripRows: number[][] = [];
-    // Cross-section offsets: [offset, kind, u]
-    // Westbound travels +s (right shoulder at +offset); Eastbound travels -s (right shoulder at -offset).
     const stRef = sampleWay(way, wS0, d.step);
     const halfW = stRef.lanes * LANE_W * 0.5;
-    const prof: [number, number, number][] = [];
     const lat = (off: number) => (isWb ? off : -off);
+    const prof: [number, number, number][] = [];
 
-    // Terrain slopes out beyond shoulders (detailed on L0/L1, coarse on L2).
-    const terrOffs = msg.level === 0
-      ? [-80, -56, -32, -16, -(halfW + SH_L + 4), -(halfW + SH_L)]
+    const terrL = msg.level === 0
+      ? [-80, -56, -34, -20, -(halfW + SH_L + 5.5), -(halfW + SH_L + 1.5), -(halfW + SH_L)]
       : [-80, -40, -(halfW + SH_L)];
-    for (const o of terrOffs) prof.push([lat(o), 7, o]);
-    // Paved left shoulder, travel lanes, paved right shoulder.
+    for (const o of terrL) prof.push([lat(o), 7, o]);
     prof.push([lat(-(halfW + SH_L)), 1, -(halfW + SH_L)]);
     prof.push([lat(-halfW), 0, -halfW]);
     if (msg.level <= 1) {
-      for (let ln = 1; ln < stRef.lanes; ln++) {
-        prof.push([lat(-halfW + ln * LANE_W), 0, -halfW + ln * LANE_W]);
-      }
+      for (let ln = 1; ln < stRef.lanes; ln++) prof.push([lat(-halfW + ln * LANE_W), 0, -halfW + ln * LANE_W]);
     }
     prof.push([lat(halfW), 0, halfW]);
     prof.push([lat(halfW + SH_R), 1, halfW + SH_R]);
     const terrR = msg.level === 0
-      ? [halfW + SH_R, halfW + SH_R + 4, 16, 32, 56, 80]
+      ? [halfW + SH_R, halfW + SH_R + 1.5, halfW + SH_R + 5.5, 20, 34, 56, 80]
       : [halfW + SH_R, 40, 80];
     for (const o of terrR) prof.push([lat(o), 7, o]);
-
-    // Ensure profile ordered from negative -> positive along local `right`.
     prof.sort((a, b) => a[0] - b[0]);
 
+    const cols = prof.length;
+    const rowStart = vc;
+    const gridPos = new Float32Array((steps + 1) * cols * 3);
+
     for (let k = 0; k <= steps; k++) {
-      const f = k / steps;
-      const s = wS0 + (wS1 - wS0) * f;
+      const s = wS0 + (wS1 - wS0) * (k / steps);
       const st = sampleWay(way, s, d.step);
-      const row: number[] = [];
-      for (let p = 0; p < prof.length; p++) {
+      for (let p = 0; p < cols; p++) {
         const [off, kind, u] = prof[p];
         let y = st.y - Math.tan(st.bank) * off;
         let kOut = kind;
         if (kind === 7) {
           const g = sampleGround(way, s, off, d.groundStep);
-          const distOut = Math.max(0, Math.abs(off) - (halfW + SH_R));
-          const blend = Math.min(1, distOut / 12);
-          y = st.bridge ? st.y + g - 0.5 : st.y + g * blend;
-          if (!st.bridge && g > 3.2 && distOut > 2 && distOut < 28) kOut = 6; // rock cut!
+          const absO = Math.abs(off);
+          const edge = halfW + (off > 0 ? SH_R : SH_L);
+          const distOut = Math.max(0, absO - edge);
+          const blend = Math.min(1, distOut / 10);
+          y = st.bridge ? st.y + g - 1.2 : st.y + g * blend;
+          // Slight terraced bench on real Ozark rock cuts (g > 2.8 m near shoulder)
+          if (!st.bridge && g > 2.8 && distOut > 1.2 && distOut < 30) {
+            kOut = 6;
+            const bench = Math.sin(s * 0.14 + off * 0.25) * 0.35;
+            y += bench * Math.min(1, distOut / 8);
+          }
         }
-        row.push(pushV(st.x + st.rx * off, y, st.z + st.rz * off, 0, 1, 0, u, s, kOut));
-      }
-      stripRows.push(row);
-    }
-    for (let k = 0; k < steps; k++) {
-      const r0 = stripRows[k], r1 = stripRows[k + 1];
-      for (let p = 0; p < prof.length - 1; p++) {
-        pushQuad(r0[p], r0[p + 1], r1[p], r1[p + 1]);
+        const px = st.x + st.rx * off;
+        const pz = st.z + st.rz * off;
+        const gi = (k * cols + p) * 3;
+        gridPos[gi] = px; gridPos[gi + 1] = y; gridPos[gi + 2] = pz;
+        pushV(px, y, pz, 0, 1, 0, u, s, kOut);
       }
     }
 
-    // Bridge concrete parapets on bridge spans (L0/L1).
+    // Compute smooth area-weighted vertex normals from grid positions (gives crisp headlamp shading on rock cuts!).
+    const normAcc = new Float32Array((steps + 1) * cols * 3);
+    const addTriN = (ia: number, ib: number, ic: number) => {
+      const a = ia * 3, b = ib * 3, c = ic * 3;
+      const e1x = gridPos[b] - gridPos[a], e1y = gridPos[b + 1] - gridPos[a + 1], e1z = gridPos[b + 2] - gridPos[a + 2];
+      const e2x = gridPos[c] - gridPos[a], e2y = gridPos[c + 1] - gridPos[a + 1], e2z = gridPos[c + 2] - gridPos[a + 2];
+      let nx = e1y * e2z - e1z * e2y;
+      let ny = e1z * e2x - e1x * e2z;
+      let nz = e1x * e2y - e1y * e2x;
+      if (ny < 0) { nx = -nx; ny = -ny; nz = -nz; }
+      normAcc[a] += nx; normAcc[a + 1] += ny; normAcc[a + 2] += nz;
+      normAcc[b] += nx; normAcc[b + 1] += ny; normAcc[b + 2] += nz;
+      normAcc[c] += nx; normAcc[c + 1] += ny; normAcc[c + 2] += nz;
+    };
+
+    for (let k = 0; k < steps; k++) {
+      for (let p = 0; p < cols - 1; p++) {
+        const a = k * cols + p;
+        const b = a + 1;
+        const c = (k + 1) * cols + p;
+        const e = c + 1;
+        addTriN(a, b, c);
+        addTriN(b, e, c);
+        pushQuad(rowStart + a, rowStart + b, rowStart + c, rowStart + e);
+      }
+    }
+    for (let i = 0; i < (steps + 1) * cols; i++) {
+      const o = (rowStart + i) * FLOATS_PER_VERT;
+      const nx = normAcc[i * 3], ny = normAcc[i * 3 + 1], nz = normAcc[i * 3 + 2];
+      const nl = Math.hypot(nx, ny, nz) || 1;
+      verts[o + 3] = nx / nl;
+      verts[o + 4] = ny / nl;
+      verts[o + 5] = nz / nl;
+    }
+
+    // Bridge concrete parapets (Jersey barrier profile) + underside apron.
     if (msg.level <= 1) {
       for (let k = 0; k < steps; k++) {
         const sA = wS0 + (wS1 - wS0) * (k / steps);
@@ -193,10 +225,13 @@ function buildPiece(msg: RoadWorkerBuildMsg): ArrayBuffer {
         const stB = sampleWay(way, sB, d.step);
         for (const side of [-(halfW + SH_L), halfW + SH_R]) {
           const o = lat(side);
-          const a = pushV(stA.x + stA.rx * o, stA.y, stA.z + stA.rz * o, side < 0 ? 1 : -1, 0.2, 0, 0, sA, 5);
-          const b = pushV(stA.x + stA.rx * o, stA.y + 1.05, stA.z + stA.rz * o, side < 0 ? 1 : -1, 0.2, 0, 1, sA, 5);
-          const c = pushV(stB.x + stB.rx * o, stB.y, stB.z + stB.rz * o, side < 0 ? 1 : -1, 0.2, 0, 0, sB, 5);
-          const e = pushV(stB.x + stB.rx * o, stB.y + 1.05, stB.z + stB.rz * o, side < 0 ? 1 : -1, 0.2, 0, 1, sB, 5);
+          const signIn = side < 0 ? 1 : -1;
+          const nX = stA.rx * signIn * (isWb ? 1 : -1);
+          const nZ = stA.rz * signIn * (isWb ? 1 : -1);
+          const a = pushV(stA.x + stA.rx * o, stA.y - 0.8, stA.z + stA.rz * o, nX, 0.15, nZ, 0, sA, 5);
+          const b = pushV(stA.x + stA.rx * o, stA.y + 1.05, stA.z + stA.rz * o, nX, 0.15, nZ, 1, sA, 5);
+          const c = pushV(stB.x + stB.rx * o, stB.y - 0.8, stB.z + stB.rz * o, nX, 0.15, nZ, 0, sB, 5);
+          const e = pushV(stB.x + stB.rx * o, stB.y + 1.05, stB.z + stB.rz * o, nX, 0.15, nZ, 1, sB, 5);
           pushQuad(a, b, c, e);
         }
       }
@@ -208,9 +243,7 @@ function buildPiece(msg: RoadWorkerBuildMsg): ArrayBuffer {
   const eb1 = matchOppositeS(d.wb, d.eb, s1, d.step);
   if (Math.abs(eb1 - eb0) > 5) emitStrip(d.eb, Math.min(eb0, eb1), Math.max(eb0, eb1), false);
 
-  // Write header
-  const originF64 = new Float64Array(buf, 0, 3);
-  originF64[0] = ox; originF64[1] = oy; originF64[2] = oz;
+  new Float64Array(buf, 0, 3).set([ox, oy, oz]);
   const counts = new Uint32Array(buf, 24, 2);
   counts[0] = vc; counts[1] = ic;
   return buf;

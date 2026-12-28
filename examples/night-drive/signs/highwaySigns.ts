@@ -1,0 +1,339 @@
+/**
+ * True-size MUTCD Interstate guide signs, exit gore signs, speed-limit plaques, and reference markers
+ * for I-44 Exits 247 (Union / US 50), 242 (MO AH), 240 (St. Clair / MO 47), and 239 (St. Clair / MO 30).
+ *
+ * Uses the real bundled federal highway sign fonts (`road-plain-C/D/E/EM.woff2`) and packs every sign
+ * face into ONE `2048×1024` CanvasTexture atlas behind the startup loader (zero in-drive compiles!).
+ * Signs mount on galvanized breakaway I-beam posts (roadside) or steel overhead trusses.
+ */
+import * as THREE from 'three/webgpu';
+import type { ExitDef, RouteService, Vec3d } from '../contract';
+import { makeNightLitMaterial, makeRetroSignMaterial } from '../light/nightShader';
+import fontEUrl from './fonts/road-plain-E.woff2?url';
+import fontEMUrl from './fonts/road-plain-EM.woff2?url';
+import fontDUrl from './fonts/road-plain-D.woff2?url';
+import fontCUrl from './fonts/road-plain-C.woff2?url';
+
+interface SignSlot {
+  readonly uv: [number, number, number, number]; // u0, v0, u1, v1
+  readonly w: number;
+  readonly h: number;
+}
+
+interface PlacedSign {
+  readonly wx: number;
+  readonly wy: number;
+  readonly wz: number;
+  readonly yaw: number;
+  readonly w: number;
+  readonly h: number;
+  readonly centerY: number;
+  readonly mesh: THREE.Mesh;
+  readonly posts: THREE.Mesh[];
+  readonly s: number;
+}
+
+async function loadRoadFonts(): Promise<void> {
+  const defs: [string, string][] = [
+    ['RoadPlainE', fontEUrl],
+    ['RoadPlainEM', fontEMUrl],
+    ['RoadPlainD', fontDUrl],
+    ['RoadPlainC', fontCUrl],
+  ];
+  await Promise.all(defs.map(async ([family, url]) => {
+    try {
+      const f = new FontFace(family, `url(${url})`);
+      await f.load();
+      document.fonts.add(f);
+    } catch {
+      // Fallback cleanly to sans-serif if font blocked.
+    }
+  }));
+}
+
+function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number): void {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.lineTo(x + w - r, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+  ctx.lineTo(x + w, y + h - r);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  ctx.lineTo(x + r, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+  ctx.lineTo(x, y + r);
+  ctx.quadraticCurveTo(x, y, x + r, y);
+  ctx.closePath();
+}
+
+function drawGuideSign(
+  ctx: CanvasRenderingContext2D,
+  x: number, y: number, w: number, h: number,
+  exitNum: string, lines: string[], foot: string, hasTab: boolean,
+): void {
+  // MUTCD Interstate Green #006B54
+  ctx.fillStyle = '#006b54';
+  roundRect(ctx, x, y, w, h, 14);
+  ctx.fill();
+  ctx.strokeStyle = '#f8fafc';
+  ctx.lineWidth = 7;
+  roundRect(ctx, x + 8, y + 8, w - 16, h - 16, 10);
+  ctx.stroke();
+
+  if (hasTab) {
+    const tw = Math.min(w * 0.38, 170), th = 40;
+    const tx = x + w - tw - 18, ty = y + 14;
+    ctx.fillStyle = '#005642';
+    roundRect(ctx, tx, ty, tw, th, 7);
+    ctx.fill();
+    ctx.strokeStyle = '#f8fafc';
+    ctx.lineWidth = 4;
+    roundRect(ctx, tx + 3, ty + 3, tw - 6, th - 6, 5);
+    ctx.stroke();
+    ctx.fillStyle = '#f8fafc';
+    ctx.font = 'bold 24px "RoadPlainE", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(`EXIT ${exitNum}`, tx + tw * 0.5, ty + th * 0.52);
+  }
+
+  ctx.fillStyle = '#f8fafc';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  const startY = y + h * (hasTab ? 0.42 : 0.34);
+  const stepY = h * 0.22;
+  ctx.font = 'bold 40px "RoadPlainD", sans-serif';
+  lines.forEach((ln, i) => ctx.fillText(ln, x + w * 0.5, startY + i * stepY, w - 46));
+  ctx.font = 'bold 30px "RoadPlainD", sans-serif';
+  ctx.fillText(foot, x + w * 0.5, y + h - 34, w - 46);
+}
+
+function drawGoreSign(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, exitNum: string): void {
+  ctx.fillStyle = '#006b54';
+  roundRect(ctx, x, y, w, h, 10);
+  ctx.fill();
+  ctx.strokeStyle = '#f8fafc';
+  ctx.lineWidth = 6;
+  roundRect(ctx, x + 7, y + 7, w - 14, h - 14, 7);
+  ctx.stroke();
+  ctx.fillStyle = '#f8fafc';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = 'bold 28px "RoadPlainD", sans-serif';
+  ctx.fillText('EXIT', x + w * 0.38, y + h * 0.34);
+  ctx.font = 'bold 48px "RoadPlainD", sans-serif';
+  ctx.fillText(exitNum, x + w * 0.38, y + h * 0.70);
+  // Up-right gore arrow
+  ctx.strokeStyle = '#f8fafc';
+  ctx.lineWidth = 12;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(x + w * 0.70, y + h * 0.75);
+  ctx.lineTo(x + w * 0.84, y + h * 0.34);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(x + w * 0.73, y + h * 0.37);
+  ctx.lineTo(x + w * 0.84, y + h * 0.34);
+  ctx.lineTo(x + w * 0.88, y + h * 0.45);
+  ctx.stroke();
+}
+
+function drawSpeedSign(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, mph: string): void {
+  ctx.fillStyle = '#f1f5f9';
+  roundRect(ctx, x, y, w, h, 10);
+  ctx.fill();
+  ctx.strokeStyle = '#0f172a';
+  ctx.lineWidth = 8;
+  roundRect(ctx, x + 8, y + 8, w - 16, h - 16, 7);
+  ctx.stroke();
+  ctx.fillStyle = '#0f172a';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = 'bold 26px "RoadPlainD", sans-serif';
+  ctx.fillText('SPEED', x + w * 0.5, y + h * 0.19);
+  ctx.fillText('LIMIT', x + w * 0.5, y + h * 0.36);
+  ctx.font = 'bold 80px "RoadPlainD", sans-serif';
+  ctx.fillText(mph, x + w * 0.5, y + h * 0.72);
+}
+
+function drawMileMarker(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, mp: string): void {
+  ctx.fillStyle = '#006b54';
+  roundRect(ctx, x, y, w, h, 8);
+  ctx.fill();
+  ctx.strokeStyle = '#f8fafc';
+  ctx.lineWidth = 5;
+  roundRect(ctx, x + 5, y + 5, w - 10, h - 10, 5);
+  ctx.stroke();
+  ctx.fillStyle = '#f8fafc';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = 'bold 26px "RoadPlainC", sans-serif';
+  ctx.fillText('MILE', x + w * 0.5, y + h * 0.20);
+  ctx.font = 'bold 54px "RoadPlainC", sans-serif';
+  for (let i = 0; i < mp.length; i++) {
+    ctx.fillText(mp[i], x + w * 0.5, y + h * (0.40 + i * 0.22));
+  }
+}
+
+export class HighwaySigns {
+  readonly group = new THREE.Group();
+  private readonly signs: PlacedSign[] = [];
+  private readonly tex: THREE.CanvasTexture;
+  private readonly signMat: THREE.MeshBasicNodeMaterial;
+  private readonly postMat: THREE.MeshBasicNodeMaterial;
+
+  private constructor(tex: THREE.CanvasTexture, signMat: THREE.MeshBasicNodeMaterial, postMat: THREE.MeshBasicNodeMaterial, signs: PlacedSign[]) {
+    this.group.name = 'night-drive-highway-signs';
+    this.tex = tex;
+    this.signMat = signMat;
+    this.postMat = postMat;
+    this.signs = signs;
+    for (const s of signs) {
+      this.group.add(s.mesh);
+      for (const p of s.posts) this.group.add(p);
+    }
+  }
+
+  static async create(service: RouteService): Promise<HighwaySigns> {
+    await loadRoadFonts();
+
+    const cv = document.createElement('canvas');
+    cv.width = 2048;
+    cv.height = 1024;
+    const ctx = cv.getContext('2d')!;
+    ctx.fillStyle = '#006b54';
+    ctx.fillRect(0, 0, cv.width, cv.height);
+
+    const atlasSlots = new Map<string, SignSlot>();
+    const uvOf = (px: number, py: number, pw: number, ph: number): [number, number, number, number] => [
+      px / cv.width,
+      1 - (py + ph) / cv.height,
+      (px + pw) / cv.width,
+      1 - py / cv.height,
+    ];
+
+    const m1Exits: ExitDef[] = service.exitsInRange(service.range[0] - 800, service.range[1] + 800)
+      .filter((e) => e.way === 'wb' && ['247', '242', '240', '239'].includes(e.number));
+
+    // Reserve atlas rows cleanly for 4 exits (guide 1mi, guide 1/2mi, gore) + speed limit + mileposts
+    m1Exits.forEach((ex, i) => {
+      const col = i * 500 + 20;
+      const lines = [ex.routes.slice(0, 2).join(' / ') || `EXIT ${ex.number}`, ex.destinations[0] ?? 'St. Clair'];
+      drawGuideSign(ctx, col, 48, 460, 240, ex.number, lines, '1 MILE', true);
+      atlasSlots.set(`${ex.id}:1mi`, { uv: uvOf(col, 48, 460, 240), w: 5.5, h: 2.85 });
+
+      drawGuideSign(ctx, col, 340, 460, 240, ex.number, lines, '1/2 MILE', true);
+      atlasSlots.set(`${ex.id}:half`, { uv: uvOf(col, 340, 460, 240), w: 5.5, h: 2.85 });
+
+      drawGoreSign(ctx, col + 60, 620, 260, 175, ex.number);
+      atlasSlots.set(`${ex.id}:gore`, { uv: uvOf(col + 60, 620, 260, 175), w: 2.4, h: 1.65 });
+    });
+
+    drawSpeedSign(ctx, 20, 825, 160, 190, '70');
+    atlasSlots.set('speed70', { uv: uvOf(20, 825, 160, 190), w: 1.25, h: 1.5 });
+
+    // Mileposts 247..238
+    for (let i = 0; i < 10; i++) {
+      const mp = String(247 - i);
+      const mx = 220 + i * 110;
+      drawMileMarker(ctx, mx, 830, 88, 175, mp);
+      atlasSlots.set(`mp:${mp}`, { uv: uvOf(mx, 830, 88, 175), w: 0.36, h: 0.72 });
+    }
+
+    const tex = new THREE.CanvasTexture(cv);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 4;
+    tex.needsUpdate = true;
+
+    const signMat = makeRetroSignMaterial(tex);
+    const postMat = makeNightLitMaterial('night-drive-sign-post', [0.32, 0.34, 0.36], 0.025);
+    const placed: PlacedSign[] = [];
+
+    const addSign = (slotKey: string, s: number, latRight: number, bottomY: number, postCount: number) => {
+      const slot = atlasSlots.get(slotKey);
+      if (!slot) return;
+      const f = service.sample({ way: 'wb', s, offset: latRight });
+      const geo = new THREE.PlaneGeometry(slot.w, slot.h);
+      const uvs = geo.attributes.uv as THREE.BufferAttribute;
+      const [u0, v0, u1, v1] = slot.uv;
+      uvs.setXY(0, u0, v1);
+      uvs.setXY(1, u1, v1);
+      uvs.setXY(2, u0, v0);
+      uvs.setXY(3, u1, v0);
+      uvs.needsUpdate = true;
+
+      // Sign face looks straight back toward oncoming WB traffic (-forward!).
+      const yaw = Math.atan2(-f.forward[0], -f.forward[2]);
+      const mesh = new THREE.Mesh(geo, signMat);
+      mesh.rotation.y = yaw;
+      mesh.frustumCulled = false;
+
+      const posts: THREE.Mesh[] = [];
+      const postH = bottomY + slot.h * 0.85;
+      const postGeo = new THREE.BoxGeometry(postCount === 1 ? 0.09 : 0.14, postH, postCount === 1 ? 0.09 : 0.18);
+      for (let p = 0; p < postCount; p++) {
+        const pm = new THREE.Mesh(postGeo, postMat);
+        const offX = postCount === 1 ? 0 : (p === 0 ? -slot.w * 0.30 : slot.w * 0.30);
+        pm.position.set(f.right[0] * offX, postH * 0.5, f.right[2] * offX);
+        pm.rotation.y = yaw;
+        pm.userData.offX = offX;
+        pm.userData.postH = postH;
+        pm.frustumCulled = false;
+        posts.push(pm);
+      }
+
+      placed.push({
+        wx: f.position[0], wy: f.position[1], wz: f.position[2],
+        yaw, w: slot.w, h: slot.h, centerY: bottomY + slot.h * 0.5,
+        mesh, posts, s,
+      });
+    };
+
+    for (const ex of m1Exits) {
+      addSign(`${ex.id}:1mi`, ex.s - 1609, 10.2, 2.2, 2);
+      addSign(`${ex.id}:half`, ex.s - 804, 10.2, 2.2, 2);
+      addSign(`${ex.id}:gore`, ex.s + 20, 7.6, 1.5, 2);
+      // Speed limit sign shortly after each interchange
+      addSign('speed70', ex.s + 280, 7.8, 2.1, 1);
+    }
+    // Mileposts every true interstate mile from MP 247 -> 238
+    for (let mp = 247; mp >= 238; mp--) {
+      const sMp = (292.0 - mp) * 1609.344;
+      addSign(`mp:${mp}`, sMp, 7.2, 1.1, 1);
+    }
+
+    return new HighwaySigns(tex, signMat, postMat, placed);
+  }
+
+  /** Shift every sign cleanly relative to the floating origin (`doubles -> float32`) & hide beyond 1,600 m. */
+  update(origin: Vec3d, playerS: number): void {
+    const ox = origin[0], oy = origin[1], oz = origin[2];
+    for (const sg of this.signs) {
+      const show = Math.abs(sg.s - playerS) < 1600;
+      sg.mesh.visible = show;
+      for (const p of sg.posts) p.visible = show;
+      if (!show) continue;
+      const rx = sg.wx - ox, ry = sg.wy - oy, rz = sg.wz - oz;
+      sg.mesh.position.set(rx, ry + sg.centerY, rz);
+      const rightX = -Math.cos(sg.yaw);
+      const rightZ = Math.sin(sg.yaw);
+      // Place breakaway posts 0.20 m behind the sign's front face (-normal) so they never poke through retroreflective sheeting.
+      const backX = -Math.sin(sg.yaw) * 0.20;
+      const backZ = -Math.cos(sg.yaw) * 0.20;
+      for (const p of sg.posts) {
+        const d = (p.userData.offX as number) ?? 0;
+        const h = (p.userData.postH as number) ?? 2;
+        p.position.set(rx + rightX * d + backX, ry + h * 0.5, rz + rightZ * d + backZ);
+      }
+    }
+  }
+
+  dispose(): void {
+    this.tex.dispose();
+    this.signMat.dispose();
+    this.postMat.dispose();
+    for (const s of this.signs) {
+      s.mesh.geometry.dispose();
+      for (const p of s.posts) p.geometry.dispose();
+    }
+  }
+}

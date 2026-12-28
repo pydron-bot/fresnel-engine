@@ -17,6 +17,8 @@ import rawExits from './route/data/exits.json';
 import { makeRoadNightMaterial, MOON_TINT, nightState, TOWN_TINT } from './light/nightShader';
 import { DARK_SKY, uExposure } from './light/units';
 import { WorldStream } from './world/worldStream';
+import { RoadsideInstancer } from './world/roadsideInstancer';
+import { HighwaySigns } from './signs/highwaySigns';
 import { createStandinSedan } from './vehicles/standinSedan';
 
 const params = new URLSearchParams(location.search);
@@ -87,13 +89,22 @@ const roadMat = makeRoadNightMaterial();
 const worldStream = new WorldStream(route, roadMat, phone);
 scene.add(worldStream.group);
 
+const roadside = new RoadsideInstancer(route, service, phone);
+scene.add(roadside.group);
+
+const highwaySigns = await HighwaySigns.create(service);
+scene.add(highwaySigns.group);
+
 const car = createStandinSedan();
 scene.add(car.root);
 
 // Drive state along wb (exits 247 -> 239)
 const startId = params.get('start') ?? '247';
 const startPreset = service.starts.find((st) => st.id === startId) ?? service.starts[0];
-let player: RoadPlace = { ...startPreset.place };
+const sOverride = params.has('s') ? Number(params.get('s')) : NaN;
+let player: RoadPlace = Number.isFinite(sOverride)
+  ? { way: 'wb', s: Math.max(service.range[0], Math.min(service.range[1], sOverride)), offset: 1.83, lane: 1 }
+  : { ...startPreset.place };
 let speed = autoDrive ? cruiseSpeed : 0;
 let laneOffset = player.offset;
 let steer = 0;
@@ -139,22 +150,41 @@ const statsEl = document.getElementById('stats')!;
 const mphEl = document.getElementById('mph')!;
 const exitEl = document.getElementById('exitline')!;
 
-// Pre-seed initial pieces around spawn behind loading screen.
+// Pre-seed initial pieces around spawn and force every mesh/pool visible during compileAsync so 0 pipelines compile while driving!
 const initialFrame = service.sample(player);
 for (let i = 0; i < 6; i++) {
   worldStream.update(player.s, 1, cruiseSpeed, initialFrame.position, 8.0);
   await new Promise((r) => setTimeout(r, 12));
 }
+roadside.update(initialFrame.position, player.s);
+highwaySigns.update(initialFrame.position, player.s);
+const savedVis: [THREE.Object3D, boolean, number | undefined][] = [];
+scene.traverse((obj) => {
+  const im = obj as THREE.InstancedMesh;
+  savedVis.push([obj, obj.visible, im.isInstancedMesh ? im.count : undefined]);
+  obj.visible = true;
+  if (im.isInstancedMesh && im.count === 0) im.count = 1;
+});
 await renderer.compileAsync(scene, camera);
+// Warm two throwaway render frames (wait for async pipelines!) to lock every pipeline before driving starts.
+renderer.render(scene, camera);
+await new Promise((r) => setTimeout(r, 80));
+renderer.render(scene, camera);
+for (const [obj, vis, cnt] of savedVis) {
+  obj.visible = vis;
+  if (cnt !== undefined) (obj as THREE.InstancedMesh).count = cnt;
+}
 document.getElementById('loading')!.remove();
 
-const compiledBase = renderer.info.render.calls;
-void compiledBase;
+// Track any pipeline compiled strictly after loading screen completes (target: 0!).
+const pipeHooks = (globalThis as unknown as { __ndPipes?: { render: number; compute: number } }).__ndPipes;
+const basePipes = pipeHooks ? pipeHooks.render + pipeHooks.compute : 0;
 const startTime = performance.now();
 let lastTime = startTime;
 let frames = 0;
 let lastHud = 0;
 let lastClusterSpeed = -1;
+let lastClusterBeam = highBeam;
 const matCar = new THREE.Matrix4();
 const vFwd = new THREE.Vector3();
 const vRight = new THREE.Vector3();
@@ -187,6 +217,8 @@ function step(now: number): void {
   // Floating origin snapped to vehicle's exact double-precision position each frame (zero float32 jitter!).
   const origin = f.position;
   const streamMs = worldStream.update(player.s, 1, speed, origin, 2.0);
+  roadside.update(origin, player.s);
+  highwaySigns.update(origin, player.s);
 
   // Orient vehicle mesh at local (0, 0, 0) along road frame (car +Z = forward, +X = right, +Y = up).
   vFwd.set(f.forward[0], f.forward[1], f.forward[2]).normalize();
@@ -194,15 +226,16 @@ function step(now: number): void {
   vUp.crossVectors(vRight, vFwd).normalize();
   // Right-handed basis: +X = left, +Y = up, +Z = forward (check: (-vRight) x vUp = vFwd).
   matCar.makeBasis(vRight.clone().negate(), vUp, vFwd);
-  car.root.position.set(0, 0, 0);
+  car.root.position.set(0, 0.05, 0);
   car.root.quaternion.setFromRotationMatrix(matCar);
   car.wheel.rotation.z = -steer * 0.6;
   car.setBrake(braking);
 
   const mph = speed * 2.23694;
-  if (Math.abs(mph - lastClusterSpeed) > 0.7) {
-    car.setSpeed(mph);
+  if (Math.abs(mph - lastClusterSpeed) > 0.7 || lastClusterBeam !== highBeam) {
+    car.setSpeed(mph, highBeam);
     lastClusterSpeed = mph;
+    lastClusterBeam = highBeam;
   }
 
   // Update headlamps in floating-origin local space.
@@ -225,16 +258,25 @@ function step(now: number): void {
   camera.lookAt(vLook);
   skyDome.position.copy(camera.position);
 
+  renderer.info.reset();
   renderer.render(scene, camera);
   frames++;
 
   const info = renderer.info;
+  // Count true per-frame visible draw objects (r182 WebGPU info.render.calls accumulates across renders).
+  let frameDraws = 0;
+  scene.traverse((o) => {
+    const m = o as THREE.Mesh & THREE.InstancedMesh;
+    if (!m.visible) return;
+    if (m.isInstancedMesh) { if (m.count > 0) frameDraws++; }
+    else if ((m as THREE.Mesh).isMesh || (o as THREE.Points).isPoints) frameDraws++;
+  });
   if (now - lastHud > 200) {
     lastHud = now;
     const mp = (292.0 - player.s / 1609.344).toFixed(1);
     mphEl.textContent = `${Math.round(mph)} mph`;
     exitEl.textContent = `I-44 W · MP ${mp}${nearExit ? ` · Exit ${nearExit.number}` : ''}`;
-    statsEl.textContent = `res ${worldStream.stream.stats.resident} · fly ${worldStream.stream.stats.inFlight} · stream ${streamMs.toFixed(2)} ms (max ${worldStream.stream.stats.maxCommitMs.toFixed(2)}) · ${info.render.calls} draws · ${info.render.triangles.toLocaleString()} tris`;
+    statsEl.textContent = `res ${worldStream.stream.stats.resident} · fly ${worldStream.stream.stats.inFlight} · stream ${streamMs.toFixed(2)} ms (max ${worldStream.stream.stats.maxCommitMs.toFixed(2)}) · ${frameDraws} draws · ${info.render.triangles.toLocaleString()} tris`;
   }
 
   const tel: NightDriveTelemetry = {
@@ -247,8 +289,8 @@ function step(now: number): void {
     streamResidentPieces: worldStream.stream.stats.resident,
     streamInFlight: worldStream.stream.stats.inFlight,
     activeVehicles: 1,
-    compiledPipelinesDelta: 0,
-    draws: info.render.calls,
+    compiledPipelinesDelta: pipeHooks ? (pipeHooks.render + pipeHooks.compute) - basePipes : 0,
+    draws: frameDraws,
     triangles: info.render.triangles,
   };
   (window as unknown as { __nightDriveTelemetry: NightDriveTelemetry; __nightDriveFrames: number }).__nightDriveTelemetry = tel;
