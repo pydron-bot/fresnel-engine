@@ -207,3 +207,9 @@ The granite, cedar and asphalt base colors in `examples/bay/` were generated wit
 ## TETHER deployment
 
 `examples/tethered/src/orbit.webp` is original generated key art for this release, created with OpenAI image generation. The in-game ringed planet, atmosphere and orbit effects use the real-time renderer.
+
+## Procedural animals, effects & Exit 195 town (`feat/night-2`)
+
+- **Animals from rules** (`src/experimental/animals/`, `examples/features/animals/`, `examples/night-drive/world/deerHost.ts`): original procedural SDF meshes, fur profiles and gait solvers written for this repository; no external models or textures.
+- **Effects system v1** (`src/experimental/effects/`, `examples/features/effects-system/`): original `EffectFile` schema, WebGPU compute / CPU runners and twelve procedural presets written for this repository; no external flipbooks or textures. Format commit `1a8c063a` matches Studio's `feat/together-3`.
+- **Exit 195 town (`St. James, MO`)** (`examples/town-study/`, `examples/night-drive/world/exitTownHost.ts`, `src/experimental/town{Plan,Blocks}.ts`): road alignment and elevation derived from the existing Overture Maps / OpenStreetMap (`ODbL 1.0`) and USGS lidar route data credited above; building layouts, shop names and signs are procedurally generated and fictional.

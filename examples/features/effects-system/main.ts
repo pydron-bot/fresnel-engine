@@ -317,6 +317,7 @@ if (mode === 'grid') {
     frameLight(_x, _y, _z, _c, intensity) {
       lLeft.intensity = intensity * 1.9;
     },
+    pulse() {},
   }, 4);
   legacyFire.start(-1.85, 0.08, 0, { size: 0.95, intensity: 1.0 });
   scene.add(legacyBatch.mesh);
@@ -408,7 +409,7 @@ for (const b of document.querySelectorAll<HTMLButtonElement>('#bar button')) {
   };
 }
 
-async function runBenchmark(nFrames = 30): Promise<{ frameMs: number; simAndDrawMs: number; draws: number; tris: number; effectDraws: number; particles: number; switchCompiles: number }> {
+async function runBenchmark(nFrames = 30): Promise<{ frameMs: number; simAndDrawMs: number; simCpuMs: number; draws: number; tris: number; effectDraws: number; particles: number; switchCompiles: number }> {
   await waitGpu();
   const t0 = performance.now();
   let simMsTotal = 0;

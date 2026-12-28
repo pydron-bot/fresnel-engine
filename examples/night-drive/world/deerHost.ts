@@ -259,7 +259,13 @@ export class ForestEdgeDeerHost {
 
     const isBlocked = (s: number, lat: number, wx: number, wz: number): boolean => {
       for (const p of pads) {
-        if (Math.hypot(wx - p.cx, wz - p.cz) < p.radius + 32) return true;
+        const dx = wx - p.ox;
+        const dz = wz - p.oz;
+        const c = Math.cos(p.yaw);
+        const sn = Math.sin(p.yaw);
+        const lx = dx * c - dz * sn;
+        const lz = dx * sn + dz * c;
+        if (Math.abs(lx - p.cx) < p.hx + p.fade + 20 && Math.abs(lz - p.cz) < p.hz + p.fade + 20) return true;
       }
       for (const z of clearZones) {
         if (Math.abs(s - z.s) < z.radius + 12 && Math.abs(lat - z.offset) < z.radius + 8) return true;
@@ -281,7 +287,7 @@ export class ForestEdgeDeerHost {
 
     RARE_TARGET_STATIONS.forEach((targetS, idx) => {
       // Snap cleanly to a level non-bridge rural forest-edge verge (NEVER on road/shoulder/fill guardrail!).
-      let chosenS = targetS;
+      let chosenS: number = targetS;
       let chosenLat = 10.2;
       let found = false;
       for (let off = 0; off <= 1200; off += 16) {

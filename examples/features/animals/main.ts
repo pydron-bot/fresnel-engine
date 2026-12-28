@@ -51,7 +51,7 @@ const groundAt = (x: number, z: number): number => {
   return Math.sin(x * 0.42) * 0.12 + Math.cos(z * 0.52) * 0.16 + Math.sin((x + z) * 0.85) * 0.04;
 };
 
-const renderer = new THREE.WebGPURenderer({ antialias: true });
+const renderer = new THREE.WebGPURenderer({ antialias: true, forceWebGL: q.get('backend') === 'webgl' });
 renderer.setSize(innerWidth, innerHeight);
 renderer.setPixelRatio(Math.min(devicePixelRatio || 1, tier === 'phone' ? 2 : 1.5));
 renderer.toneMapping = THREE.AgXToneMapping;

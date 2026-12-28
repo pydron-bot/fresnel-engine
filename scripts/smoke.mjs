@@ -243,6 +243,26 @@ async function subsurfaceSmoke(page, _vp, errors) {
     errors.push('Subsurface modes: ' + JSON.stringify(results));
 }
 
+async function animalsSmoke(page, _vp, errors) {
+  await page.waitForFunction(() => Boolean(globalThis.__animals), null, { timeout: 90_000, polling: 200 }).catch(() => {
+    errors.push('animals: __animals never initialized');
+  });
+  const s = await page.evaluate(() => globalThis.__animals?.stats?.());
+  if (!s?.animals?.length || !s.animals[0].tris) errors.push('animals: empty mesh stats ' + JSON.stringify(s));
+}
+
+async function effectsSystemSmoke(page, _vp, errors) {
+  await page.waitForFunction(() => Boolean(globalThis.__fxReady), null, { timeout: 90_000, polling: 200 }).catch(() => {
+    errors.push('effects-system: __fxReady never initialized');
+  });
+  const s = await page.evaluate(() => {
+    const r = globalThis.__fxReady;
+    r?.stepFrames?.(4);
+    return r ? { backend: r.backend, particles: r.particles, draws: r.draws, compilesAtReady: r.compilesAtReady } : null;
+  });
+  if (!s || !s.particles) errors.push('effects-system: invalid stats ' + JSON.stringify(s));
+}
+
 /** Cloth: all are drawn, the truck drives with its tarpaulin, a finger takes hold of the flag, and in still air everything goes to sleep. */
 async function clothSmoke(page, _vp, errors) {
   const after = (js, seconds) => page.evaluate(([o, s]) => {
@@ -513,6 +533,10 @@ const PAGES = [
   { name: 'render-lab', path: 'render-lab/index.html', query: 'preset=Low', keys: ['KeyG', 'KeyD'], vulkan: true, waitFrames: 2 },
   // The orchard: 30 kinds grown and their distance pictures taken while it loads.
   { name: 'feature-tree-designer', path: 'features/tree-designer/index.html', query: 'tier=phone', keys: [], vulkan: true, waitFrames: 2 },
+  // Animals from rules: continuous SDF quadruped skin, projected eyes/nose, Froude gait and coat.
+  { name: 'feature-animals', path: 'features/animals/index.html', query: 'tier=phone&species=deer&view=coat', keys: [], click: false, vulkan: true, after: animalsSmoke },
+  // Effects system v1: validated EffectFile presets on WebGPU compute or CPU fallback.
+  { name: 'feature-effects-system', path: 'features/effects-system/index.html', query: 'tier=phone&mode=all12', keys: [], click: false, vulkan: true, after: effectsSystemSmoke },
 ]
   .filter((p) => !args.only || p.name.includes(args.only))
   .filter((_, idx) => !shardArg || (idx % shardArg[1]) === (shardArg[0] - 1));

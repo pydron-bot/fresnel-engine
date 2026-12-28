@@ -226,6 +226,7 @@ export class TrafficLights {
     carQuat: THREE.Quaternion,
     carPos: THREE.Vector3,
     camPos: THREE.Vector3,
+    extraLamps?: readonly { x: number; y: number; z: number; cd: number; r: number; g: number; b: number }[],
   ): void {
     this.elapsed += dt;
     const [sMin, sMax] = service.range;
@@ -421,6 +422,17 @@ export class TrafficLights {
         nearLamps.push({ d, x: wx, y: wy, z: wz, cd: 3200, r: er, g: eg, b: eb });
         this.vWorld.set(wx, wy, wz).sub(this.invCarPos).applyQuaternion(this.invCarQ);
         cabinCands.push({ d, lx: this.vWorld.x, ly: this.vWorld.y, lz: this.vWorld.z, cd: 540, r: er, g: eg, b: eb });
+      }
+    }
+
+    if (extraLamps) {
+      for (const el of extraLamps) {
+        const d = Math.hypot(el.x, el.y, el.z);
+        if (d < 220) {
+          nearLamps.push({ d, x: el.x, y: el.y, z: el.z, cd: el.cd, r: el.r, g: el.g, b: el.b });
+          this.vWorld.set(el.x, el.y, el.z).sub(this.invCarPos).applyQuaternion(this.invCarQ);
+          cabinCands.push({ d, lx: this.vWorld.x, ly: this.vWorld.y, lz: this.vWorld.z, cd: el.cd * 0.16, r: el.r, g: el.g, b: el.b });
+        }
       }
     }
 
