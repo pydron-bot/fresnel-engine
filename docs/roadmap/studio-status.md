@@ -1,5 +1,18 @@
 # Studio work log
 
+## Together 2 · ready for release · feat/together-2 at 0072b984
+
+Both clean merges on rc.99 are through the checks. All 30 Studio scripts passed, including project, guards, stories and offline export. I reviewed the 24 desktop and 24 touch first-hour screenshots. The guards process was interrupted and passed again from the start. No tests or limits changed.
+
+6,509 unit tests passed across all eight shards with one existing skip. Typecheck, API, docs sync, codemod map, Learn build and check, library, package, Studio and site builds, the 98-page docs check and production vehicle and embedded example runs passed. [Phone sedan](studio-vehicles/phone-start.png) · [Desktop pickup](studio-vehicles/desktop-close.png) · [Frame Lab in the guide](studio-docs-in-page.png).
+
+Suggested changelog
+
+- Design and drive a vehicle in Studio, then export its model. Seven body styles now have a close view.
+- Search the guides and try a live example directly in the page.
+
+Jobs 60 and 62 passed their production desktop and touch checks. Job 60 also passed 6,492 unit tests with one existing skip. Full checks on those branches continue. Job 61 has a first daylight viewer at 17148fc7 on feat/towns. I am refining the portrait camera before sending the views.
+
 ## Job 62 · Campfire for review · feat/studio-effects at 805005f8
 
 Start in **Edit in Studio → New → Blank scene → Add object → Box → Effects designer**. Drag a size key, move a color stop and tap the color chip, switch Wind off, roll and undo, save a file or attach it. Play the scene. Stop and reopen **Edit campfire**. See `docs/roadmap/studio-effects.md`.
