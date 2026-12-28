@@ -2,11 +2,13 @@
 
 Newest first. For the lead; not part of the documentation. Jobs 1 and 2 are reported in this file on `feat/physics-world`.
 
-## Where I am (2026-12-28, 03:00)
+## Where I am (2026-12-28, 04:00)
 
-**On Job 36 now, on `feat/road-shaders`**, as you put it first. Early numbers, the report follows with the final ones: what is compiled is now kept (Port Sterling back to the City compiled 44 shaders, now 2), the six towns need 245 shaders between them instead of 479, and those of the towns next door can be compiled before anybody drives there. Not finished.
+**The sound studio's first push stands, and most of the second (Job 34), on `feat/sound-studio`: the Studio agent can build the desk on it.** What it needs is `SoundDesk` (the desk as plain JSON: `state`, `load`, `edit`, `go`), `EFFECTS` (every effect with its knobs, their ends and units), `SoundMeter` and `equalizerCurve`; the page `examples/features/sound-studio/` uses all of them. Its whole suite, build and package test are running now; I report with their results.
 
-The cloth job is done, below. **Job 29 is parked** on `feat/world-roads` (f944a126): a road of 5.4 km from Port Sterling to Test Lake that one drives in the browser, with traffic. The study isn't written and nothing but its own tests has been run; I go on with it when its turn comes. Then 34, 35, 30, 32, 33, 29, 31.
+**Job 36, on `feat/road-shaders`:** City to Port Sterling and back now compiles **nothing on the way** for somebody who stood still about ten seconds first (at an iPhone's pace; on the title, on the map or at a curb). It was 23 there and 41 back. The other four roads compiled two each, both from one race in the game that I have mended; I am driving them again. Somebody who drives off the moment the game starts still compiles on the way: the report will say how many.
+
+Then 35, 30, 32, 33, 29 (parked at f944a126 on `feat/world-roads`), 31.
 
 ## The cloth remedy: coarser far off, and a cap (2026-12-28, 02:00)
 
