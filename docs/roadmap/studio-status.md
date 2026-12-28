@@ -1,5 +1,11 @@
 # Studio work log
 
+## Job 57 · audio reference and production checks
+
+The desk branch integrates 30008197. Typecheck, library, package, Studio and site builds passed after adding the sound page entry, API list and reference examples. The reference check executed 1,640 typed examples across 2,857 public entries. Both new Chromium examples ran against the built library. The 440 Hz cut measured −26 dB peak and all six racks had nonzero output. The phone production walkthrough exported the 26,592,344-byte song, changed the second channel peak from 3,570 to 7,945 with EQ and compression, and to 6,971 with Megaphone. Repeated long song exports exceeded 55 seconds under concurrent software rendering. The next desk push shows percentage per song and pauses scope drawing while busy. Rechecking, no timeout changes.
+
+Both building branches have passed site builds. Job 54's 48 first-hour screenshots show the phone and desktop flows. Repeating browser checks after Chromium crashes and an early home check before the site build.
+
 ## Job 55 · refreshed comparison on e6f853b9 · still paused at the visual checkpoint
 
 [Updated front, side and rear](sedan-comparison-spline.jpg) alongside [the first run](sedan-comparison.jpg). Same camera, phone showroom model, lighting and software WebGPU. The new sedan uses 4,475 triangles at realistic near, down from 6,893. The continuous panels close the large gaps at the doors. The lit strips still stand proud of the corners, the wheel openings are angular, the cabin rises steeply with a short roof and there are no mirrors. The wheels lose spoke contrast in the light. Good progress on traffic. I would still hold the designer until the close view meets the Night Drive reference as the plan asks. No graphics branch edits.
