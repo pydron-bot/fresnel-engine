@@ -133,8 +133,8 @@ export function evaluateAnimalGroom(
 
   // Length tapers nicely on muzzle, lower legs, ears; thickens on neck ruff/tail!
   let len = profile.bodyFurM;
-  if (onHead) len *= 0.42;
-  if (onMuzzle) len *= 0.55;
+  if (onHead) len *= (p.coat === 'deer' ? 0.30 : 0.42);
+  if (onMuzzle) len *= (p.coat === 'deer' ? 0.48 : 0.55);
   if (onEar) len *= 0.45;
   if (lowLeg > 0.2) len *= 1 - lowLeg * 0.55;
   if (onTail) len *= 1.0 + p.tailFluff * 0.95;
@@ -148,6 +148,15 @@ export function evaluateAnimalGroom(
     len *= 1.0 + ruff * 0.38;
   }
 
+  const dEyeL = Math.hypot(px - sk.eyeLeft.x, py - sk.eyeLeft.y, pz - sk.eyeLeft.z);
+  const dEyeR = Math.hypot(px - sk.eyeRight.x, py - sk.eyeRight.y, pz - sk.eyeRight.z);
+  const dEye = Math.min(dEyeL, dEyeR);
+  const dNose = Math.hypot(px - sk.noseTip.x, py - sk.noseTip.y, pz - sk.noseTip.z);
+  if (p.coat === 'deer') {
+    if (dEye < sk.eyeRadius * 1.50) len *= 0.14;
+    if (dNose < p.headWidth * 0.36) len *= 0.12;
+  }
+
   let light = 0;
   let dark = 0;
   let open = onEar ? 1.8 : 1.0;
@@ -155,14 +164,18 @@ export function evaluateAnimalGroom(
   // Species-specific iconic coat markings!
   switch (p.coat) {
     case 'deer': {
-      // Cream white throat, belly, inner thighs, rump flag underside!
+      // Cream white throat, belly, inner thighs, rump flag underside, delicate eye ring & white chin/lip bib!
       const throat = smooth(sk.frontSocketZ, sk.frontSocketZ + p.chestDepth * 0.35, pz) * smooth(0.0, -0.55, ny) * smooth(sc * 0.4, sc * 0.9, py);
       const rumpFlag = (pz < sk.hindSocketZ - p.rumpDepth * 0.14) ? smooth(0.35, -0.25, ny) : 0;
-      light = clamp01(Math.max(onBelly * 0.95, throat * 0.85, rumpFlag * 1.0, onEar ? 0.35 : 0));
-      // Subtle dark forehead/nasal bridge, upper tail stripe & dark lower ankles!
-      const forehead = onHead ? smooth(hPos.y + p.headHeight * 0.1, hPos.y + p.headHeight * 0.55, py) * 0.42 : 0;
+      const eyeRing = (1 - smooth(sk.eyeRadius * 1.05, sk.eyeRadius * 1.65, dEye)) * 0.58;
+      const chinWhite = onHead ? smooth(sk.noseTip.z - 0.048, sk.noseTip.z - 0.008, pz) * smooth(0.05, -0.45, ny) * 0.92 : 0;
+      light = clamp01(Math.max(onBelly * 0.95, throat * 0.85, rumpFlag * 1.0, onEar ? 0.32 : 0, eyeRing, chinWhite));
+      // Sleek dark forehead/nasal bridge stripe, crisp dark nose-muzzle rim, dark lid line, upper tail & ankles!
+      const forehead = onHead ? smooth(hPos.y + p.headHeight * 0.06, hPos.y + p.headHeight * 0.44, py) * (1 - smooth(0.010, 0.042, ax)) * 0.68 : 0;
+      const noseBorder = (1 - smooth(p.headWidth * 0.24, p.headWidth * 0.46, dNose)) * 0.92;
+      const lidDark = (1 - smooth(sk.eyeRadius * 0.85, sk.eyeRadius * 1.24, dEye)) * 0.96;
       const tailTop = onTail ? smooth(-0.1, 0.7, ny) * 0.78 : 0;
-      dark = clamp01(Math.max(forehead, onMuzzle ? 0.45 : 0, tailTop, lowLeg * 0.42, onEar ? 0.35 : 0));
+      dark = clamp01(Math.max(forehead, noseBorder, lidDark, tailTop, lowLeg * 0.42, onEar ? 0.32 : 0));
       break;
     }
     case 'shepherd': {

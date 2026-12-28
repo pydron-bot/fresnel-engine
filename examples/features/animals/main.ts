@@ -387,6 +387,24 @@ function positionCamera(): void {
     camera.updateProjectionMatrix();
     camera.position.set(h * 4.4 + 0.5, cy, zMid);
     controls.target.set(0, cy, zMid);
+  } else if (angle === 'headfront') {
+    const hb = rig.walker.boneWorldPos[5] ?? { x: 0, y: cy + h * 0.34, z: h * 0.78 };
+    camera.fov = 26;
+    camera.updateProjectionMatrix();
+    camera.position.set(hb.x, hb.y + 0.02, hb.z + 0.78);
+    controls.target.set(hb.x, hb.y - 0.02, hb.z + 0.06);
+  } else if (angle === 'head34') {
+    const hb = rig.walker.boneWorldPos[5] ?? { x: 0, y: cy + h * 0.34, z: h * 0.78 };
+    camera.fov = 26;
+    camera.updateProjectionMatrix();
+    camera.position.set(hb.x + 0.46, hb.y + 0.04, hb.z + 0.62);
+    controls.target.set(hb.x, hb.y - 0.02, hb.z + 0.08);
+  } else if (angle === 'headside') {
+    const hb = rig.walker.boneWorldPos[5] ?? { x: 0, y: cy + h * 0.34, z: h * 0.78 };
+    camera.fov = 26;
+    camera.updateProjectionMatrix();
+    camera.position.set(hb.x + 0.78, hb.y + 0.02, hb.z + 0.12);
+    controls.target.set(hb.x, hb.y - 0.02, hb.z + 0.10);
   } else if (angle === 'front') {
     camera.fov = 34;
     camera.updateProjectionMatrix();

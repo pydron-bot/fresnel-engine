@@ -182,15 +182,19 @@ export function buildAnimalRestSkeleton(p: AnimalParams): AnimalRestSkeleton {
   const hL1 = len3(sub3(restPos[ANIMAL_BONE.RL_LOWER], restPos[ANIMAL_BONE.RL_UPPER]));
   const hL2 = len3(sub3(restPos[ANIMAL_BONE.RL_CANNON], restPos[ANIMAL_BONE.RL_LOWER]));
 
-  const eyeRadius = Math.max(0.0055, p.headHeight * 0.115);
-  const eyeZ = p.headLength * 0.24;
-  const eyeY = p.headHeight * 0.18;
-  const eyeX = p.headWidth * 0.72;
+  const isDeer = p.coat === 'deer';
+  const eyeRadius = Math.max(isDeer ? 0.016 : 0.0055, p.headHeight * (isDeer ? 0.145 : 0.115));
+  const eyeZ = p.headLength * (isDeer ? 0.22 : 0.24);
+  const eyeY = p.headHeight * (isDeer ? 0.16 : 0.18);
+  const eyeX = p.headWidth * (isDeer ? 0.90 : 0.72);
   const eyeLeft = add3(headBase, add3(scale3(headForward, eyeZ), v3(eyeX, eyeY, 0)));
   const eyeRight = add3(headBase, add3(scale3(headForward, eyeZ), v3(-eyeX, eyeY, 0)));
   const noseTip = add3(
     headBase,
-    add3(scale3(headForward, p.headLength * 0.44 + p.snoutLength * 0.98), v3(0, -p.foreheadStop * 0.80 - p.headHeight * 0.04, 0)),
+    add3(
+      scale3(headForward, p.headLength * (isDeer ? 0.42 : 0.44) + p.snoutLength * (isDeer ? 0.98 : 0.98)),
+      v3(0, -p.foreheadStop * 0.80 - p.headHeight * (isDeer ? 0.08 : 0.04), 0),
+    ),
   );
 
   return {
@@ -363,20 +367,22 @@ function buildAnimalSdf(p: AnimalParams, sk: AnimalRestSkeleton, minRadFloor: nu
   ));
 
   // ---- 2. Seamless neck + crest arch + optional dewlap ----
+  const isDeerHead = p.coat === 'deer';
   const nb = rp[ANIMAL_BONE.NECK1];
   const nm = rp[ANIMAL_BONE.NECK2];
   const hb = rp[ANIMAL_BONE.HEAD];
   const neckStart = v3(0, nb.y - p.neckBaseR * 0.48, nb.z - p.neckBaseR * 0.72);
   caps.push(makeCap(neckStart, nm, p.neckBaseR * 1.04, lerp(p.neckBaseR, p.neckTipR, 0.52), sc * 0.125, 0.84));
-  caps.push(makeCap(nm, hb, lerp(p.neckBaseR, p.neckTipR, 0.52), p.neckTipR * 1.02, sc * 0.095, 0.84));
+  // Keep deer upper-neck -> skull junction sleek & sculpted so smin never bloats cheeks over the eyes!
+  caps.push(makeCap(nm, hb, lerp(p.neckBaseR, p.neckTipR, 0.52), p.neckTipR * (isDeerHead ? 0.82 : 1.02), sc * (isDeerHead ? 0.042 : 0.095), isDeerHead ? 0.78 : 0.84));
 
   // Dorsal neck arch crest (prominent on horse & stag deer)
   if (p.neckArch > 0.05) {
     const c0 = add3(neckStart, v3(0, p.neckBaseR * 0.52, -p.neckBaseR * 0.18));
     const c1 = add3(nm, v3(0, p.neckBaseR * (0.28 + p.neckArch * 0.34), -p.neckBaseR * 0.20));
-    const c2 = add3(hb, v3(0, p.neckTipR * 0.58, -p.neckTipR * 0.52));
+    const c2 = add3(hb, v3(0, p.neckTipR * (isDeerHead ? 0.36 : 0.58), -p.neckTipR * (isDeerHead ? 0.65 : 0.52)));
     caps.push(makeCap(c0, c1, p.neckBaseR * 0.54, p.neckTipR * 0.62, sc * 0.085, 0.62));
-    caps.push(makeCap(c1, c2, p.neckTipR * 0.62, p.neckTipR * 0.44, sc * 0.068, 0.58));
+    caps.push(makeCap(c1, c2, p.neckTipR * 0.62, p.neckTipR * (isDeerHead ? 0.34 : 0.44), sc * (isDeerHead ? 0.036 : 0.068), 0.58));
   }
 
   // Ventral throat/brisket dewlap fold (cattle!)
@@ -391,22 +397,22 @@ function buildAnimalSdf(p: AnimalParams, sk: AnimalRestSkeleton, minRadFloor: nu
   // ---- 3. Cranium, cheekbones/jowls, stop, muzzle & lower jaw ----
   const hf = sk.headForward;
   const hR = p.headWidth;
-  // Cranium dome
+  // Cranium dome (sleeker & smaller smin on deer so cheeks, brows & eyes sculpt crisply!)
   ellips.push(makeEllip(
-    add3(hb, v3(0, p.headHeight * 0.12, -p.headLength * 0.04)),
-    hR * 0.94,
-    p.headHeight * 0.62,
-    p.headLength * 0.56,
-    sc * 0.072,
+    add3(hb, v3(0, p.headHeight * (isDeerHead ? 0.14 : 0.12), -p.headLength * (isDeerHead ? 0.06 : 0.04))),
+    hR * (isDeerHead ? 0.82 : 0.94),
+    p.headHeight * (isDeerHead ? 0.52 : 0.62),
+    p.headLength * (isDeerHead ? 0.48 : 0.56),
+    sc * (isDeerHead ? 0.032 : 0.072),
     HEAD_PITCH_RAD,
   ));
   // Occipital blend into upper neck
   ellips.push(makeEllip(
-    add3(hb, v3(0, -p.headHeight * 0.10, -p.headLength * 0.24)),
-    hR * 0.78,
-    p.headHeight * 0.52,
-    p.headLength * 0.36,
-    sc * 0.068,
+    add3(hb, v3(0, -p.headHeight * 0.08, -p.headLength * (isDeerHead ? 0.28 : 0.24))),
+    hR * (isDeerHead ? 0.64 : 0.78),
+    p.headHeight * (isDeerHead ? 0.44 : 0.52),
+    p.headLength * 0.34,
+    sc * (isDeerHead ? 0.034 : 0.068),
   ));
   // Cheekbone / masseter jowl pads (horse, dog, cat!)
   if (p.cheekJowl > 0.05) {
@@ -418,25 +424,35 @@ function buildAnimalSdf(p: AnimalParams, sk: AnimalRestSkeleton, minRadFloor: nu
       sc * 0.042,
     ));
   }
-  // Upper nasal bridge & muzzle (distinct forehead stop drops bridge smoothly for dogs!)
-  const mStart = add3(hb, add3(scale3(hf, p.headLength * 0.30), v3(0, p.headHeight * 0.02 - p.foreheadStop * 0.72, 0)));
-  const mEnd = add3(hb, add3(scale3(hf, p.headLength * 0.42 + p.snoutLength * 0.92), v3(0, -p.foreheadStop * 0.85 - p.headHeight * 0.04, 0)));
-  const mR0 = lerp(hR * 0.54, hR * 0.74, p.muzzleBoxy);
-  const mR1 = lerp(hR * 0.34, hR * 0.62, p.snoutTaper * 0.7 + p.muzzleBoxy * 0.3);
-  caps.push(makeCap(mStart, mEnd, mr(mR0), mr(mR1), sc * 0.028, lerp(0.92, 1.15, p.muzzleBoxy)));
+  // Upper nasal bridge & muzzle: graceful continuous tapering wedge on deer (never a skinny pipe or fat dog nose!)
+  const isDeer = p.coat === 'deer';
+  const mStart = add3(hb, add3(scale3(hf, p.headLength * (isDeer ? 0.18 : 0.30)), v3(0, p.headHeight * (isDeer ? 0.12 : 0.02) - p.foreheadStop * 0.72, 0)));
+  const mEnd = add3(hb, add3(scale3(hf, p.headLength * (isDeer ? 0.42 : 0.42) + p.snoutLength * (isDeer ? 0.94 : 0.92)), v3(0, -p.foreheadStop * 0.85 - p.headHeight * (isDeer ? 0.08 : 0.04), 0)));
+  const mR0 = isDeer ? hR * 0.66 : lerp(hR * 0.54, hR * 0.74, p.muzzleBoxy);
+  const mR1 = isDeer ? Math.max(minRadFloor * 0.78, hR * 0.30) : lerp(hR * 0.34, hR * 0.62, p.snoutTaper * 0.7 + p.muzzleBoxy * 0.3);
+  caps.push(makeCap(mStart, mEnd, isDeer ? Math.max(minRadFloor * 0.88, mR0) : mr(mR0), isDeer ? mR1 : mr(mR1), sc * (isDeer ? 0.024 : 0.028), isDeer ? 0.78 : lerp(0.92, 1.15, p.muzzleBoxy)));
 
-  // Lower jaw (mandible) tucked cleanly beneath muzzle!
-  const jStart = add3(hb, add3(scale3(hf, p.headLength * 0.14), v3(0, -p.headHeight * 0.34, 0)));
-  const jEnd = add3(mEnd, v3(0, -mR1 * 0.42, -p.snoutLength * 0.08));
-  caps.push(makeCap(jStart, jEnd, mr(mR0 * 0.76), mr(mR1 * 0.72), sc * 0.032, 0.96));
+  // Lower jaw (mandible) tapering smoothly from throat under the wedge muzzle!
+  const jStart = add3(hb, add3(scale3(hf, p.headLength * 0.06), v3(0, -p.headHeight * (isDeer ? 0.28 : 0.34), 0)));
+  const jEnd = add3(mEnd, v3(0, -mR1 * (isDeer ? 0.55 : 0.42), -p.snoutLength * (isDeer ? 0.10 : 0.08)));
+  caps.push(makeCap(jStart, jEnd, isDeer ? Math.max(minRadFloor * 0.78, mR0 * 0.80) : mr(mR0 * 0.76), isDeer ? Math.max(minRadFloor * 0.68, mR1 * 0.72) : mr(mR1 * 0.72), sc * 0.024, isDeer ? 0.80 : 0.96));
 
-  // Subtle eye socket orbital hollows so glossy eyeballs sit inside real sculpted lids!
+  // Subtle supraorbital brow ridge & eye socket orbital hollows so glossy eyeballs read inside real sculpted lids!
+  if (isDeer) {
+    ellips.push(makeEllip(
+      add3(sk.eyeLeft, v3(-sk.eyeRadius * 0.12, sk.eyeRadius * 0.92, -sk.eyeRadius * 0.10)),
+      sk.eyeRadius * 0.78,
+      sk.eyeRadius * 0.36,
+      sk.eyeRadius * 1.12,
+      sc * 0.014,
+    ));
+  }
   ellips.push(makeEllip(
-    add3(sk.eyeLeft, scale3(hf, sk.eyeRadius * 0.2)),
-    sk.eyeRadius * 1.15,
-    sk.eyeRadius * 0.92,
-    sk.eyeRadius * 1.05,
-    sc * 0.012,
+    add3(sk.eyeLeft, scale3(hf, sk.eyeRadius * (isDeer ? 0.28 : 0.2))),
+    sk.eyeRadius * (isDeer ? 0.90 : 1.15),
+    sk.eyeRadius * (isDeer ? 0.80 : 0.92),
+    sk.eyeRadius * (isDeer ? 0.92 : 1.05),
+    sc * 0.010,
     0,
     true,
   ));
@@ -1004,7 +1020,7 @@ function finalizeAux(buf: AuxBuf): AnimalFeatureMesh {
 export function buildAnimalMesh(p: AnimalParams, detail: 'full' | 'low' = 'full'): AnimalSkinMesh {
   const sk = buildAnimalRestSkeleton(p);
   const maxSpan = Math.max(p.trunkLength * 1.6 + p.neckLength, p.shoulderHeight * 1.4);
-  const targetCells = detail === 'low' ? 42 : 62;
+  const targetCells = detail === 'low' ? 44 : 76;
   const cellSize = maxSpan / targetCells;
   const minRadFloor = cellSize * 0.88; // guarantees zero topological breaks on cat/dog thin limbs & tails!
 
@@ -1033,12 +1049,60 @@ export function buildAnimalMesh(p: AnimalParams, detail: 'full' | 'low' = 'full'
 
   // ---- Eyes & wet nose pad ----
   const eyes: AuxBuf = { pos: [], nrm: [], idx: [], bi: [], bw: [] };
-  addSphere(eyes, sk.eyeLeft, sk.eyeRadius, sk.eyeRadius, sk.eyeRadius, ANIMAL_BONE.HEAD, 8, 10);
-  addSphere(eyes, sk.eyeRight, sk.eyeRadius, sk.eyeRadius, sk.eyeRadius, ANIMAL_BONE.HEAD, 8, 10);
+  if (p.coat === 'deer') {
+    // Ray-project along outer lateral-forward gaze so deer eyeballs sit snugly inside the orbital rim (`full` & `low`)!
+    const hbEye = sk.restPos[ANIMAL_BONE.HEAD];
+    const rayY = hbEye.y + p.headHeight * 0.14;
+    const rayZ = hbEye.z + p.headLength * 0.24;
+    const rayDir = norm3(v3(0.86, 0.04, 0.50));
+    let surfDist = p.headWidth * 0.90;
+    for (let d = p.headWidth * 0.40; d < p.headWidth * 1.95; d += 0.002) {
+      if (sdf.eval(rayDir.x * d, rayY + rayDir.y * d, rayZ + rayDir.z * d) >= 0) {
+        surfDist = d;
+        break;
+      }
+    }
+    const embed = surfDist - sk.eyeRadius * 0.54;
+    const placeEye = (side: 1 | -1): V3 => v3(
+      side * rayDir.x * embed,
+      rayY + rayDir.y * embed,
+      rayZ + rayDir.z * embed,
+    );
+    const eL = placeEye(1);
+    const eR = placeEye(-1);
+    // Update exposed skeleton eye coords so `coats.ts` fur clearance & dark lid ring align identically!
+    (sk as { eyeLeft: V3; eyeRight: V3 }).eyeLeft = eL;
+    (sk as { eyeRight: V3 }).eyeRight = eR;
+    addSphere(eyes, eL, sk.eyeRadius * 0.96, sk.eyeRadius * 0.92, sk.eyeRadius * 1.06, ANIMAL_BONE.HEAD, 8, 12);
+    addSphere(eyes, eR, sk.eyeRadius * 0.96, sk.eyeRadius * 0.92, sk.eyeRadius * 1.06, ANIMAL_BONE.HEAD, 8, 12);
+  } else {
+    addSphere(eyes, sk.eyeLeft, sk.eyeRadius, sk.eyeRadius, sk.eyeRadius, ANIMAL_BONE.HEAD, 8, 10);
+    addSphere(eyes, sk.eyeRight, sk.eyeRadius, sk.eyeRadius, sk.eyeRadius, ANIMAL_BONE.HEAD, 8, 10);
+  }
 
   const nose: AuxBuf = { pos: [], nrm: [], idx: [], bi: [], bw: [] };
-  const nR = Math.max(0.008, p.headWidth * lerp(0.18, 0.42, p.muzzleBoxy * 0.7 + p.snoutTaper * 0.3));
-  addSphere(nose, sk.noseTip, nR * 1.12, nR * 0.78, nR * 0.68, ANIMAL_BONE.HEAD, 7, 10);
+  if (p.coat === 'deer') {
+    // Ray-project along muzzle axis so the smooth glossy dark nose wraps cleanly over BOTH `full` AND `low` tips (zero clipping/burial!).
+    const hfN = sk.headForward;
+    const rayStart = add3(sk.restPos[ANIMAL_BONE.HEAD], scale3(hfN, p.headLength * 0.42 + p.snoutLength * 0.45));
+    const nRayY = rayStart.y - p.foreheadStop * 0.80 - p.headHeight * 0.08;
+    let nDist = p.snoutLength * 0.55;
+    for (let d = 0.0; d < p.snoutLength * 1.05; d += 0.002) {
+      if (sdf.eval(0, nRayY + hfN.y * d, rayStart.z + hfN.z * d) >= 0) {
+        nDist = d;
+        break;
+      }
+    }
+    const nR = Math.max(0.013, p.headWidth * 0.28);
+    const nEmbed = nDist - nR * 0.34;
+    const nAnchor = v3(0, nRayY + hfN.y * nEmbed, rayStart.z + hfN.z * nEmbed);
+    // Clean dark slightly wide deer rhinarium (single sculpted smooth leather pad, zero tan wedge splits!).
+    addSphere(nose, nAnchor, nR * 1.24, nR * 0.90, nR * 0.98, ANIMAL_BONE.HEAD, 8, 12);
+    (sk as { noseTip: V3 }).noseTip = nAnchor;
+  } else {
+    const nR = Math.max(0.008, p.headWidth * lerp(0.18, 0.42, p.muzzleBoxy * 0.7 + p.snoutTaper * 0.3));
+    addSphere(nose, sk.noseTip, nR * 1.12, nR * 0.78, nR * 0.68, ANIMAL_BONE.HEAD, 7, 10);
+  }
 
   // ---- Hard keratin parts: stag antlers, cow horns, ungulate hoof caps ----
   const hard: AuxBuf = { pos: [], nrm: [], idx: [], bi: [], bw: [] };
