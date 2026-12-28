@@ -1,7 +1,7 @@
 import type { MapContent } from '../curbside-city/workshop/mapContent';
 import type { MapFile, Pt } from '../curbside-city/workshop/mapFile';
 
-import { sections, addActivity, removeActivity, stepPoint, jobStep, stepTypes, type Group } from './curbsideTasks';
+import { sections, addActivity, gateName, removeActivity, stepPoint, jobStep, stepTypes, type Group } from './curbsideTasks';
 import { emptyContent } from '../curbside-city/workshop/mapContent';
 const singular = { jobs: 'job', races: 'race', frenzies: 'frenzy', payphones: 'payphone', packages: 'package' };
 interface Host {
@@ -185,7 +185,7 @@ export class Activities {
       this.gate = Math.min(this.gate, race.points.length - 1);
       picker(
         'Checkpoint',
-        race.points.map((_, k) => (k === 0 ? 'Start' : k === race.points.length - 1 ? 'Finish' : 'Gate ' + k)),
+        race.points.map((_, k) => gateName(k, race.points.length)),
         this.gate,
         (n) => (this.gate = n),
       );

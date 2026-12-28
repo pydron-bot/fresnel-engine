@@ -25,7 +25,7 @@ You can do much more to a town: draw and bend roads, reshape the coast, put up b
 
 ## Drive it
 
-**Check** looks for what your changes broke: a start inside a building, a job nobody can drive to. Tap a line to see the place.
+**Check** looks for what your changes broke: a start inside a building, a job nobody can drive to, a race gate off the road. Tap a line to see the place.
 
 **▶ Test drive** makes the same check, then starts the game with your draft, with your car at START. **‹ Edit town** at the left edge leads back to the editor.
 

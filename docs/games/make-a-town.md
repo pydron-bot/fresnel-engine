@@ -53,7 +53,7 @@ Trees, benches and lamps are under **Assets**. A **+** means the town has none y
 
 ## Drive it
 
-1. Choose **Check**. It looks for a road that leads nowhere, a start inside a building, or a place no car can reach. Tap a line to see where it is. **No route or density warnings** means that it found nothing.
+1. Choose **Check**. It looks for a road that leads nowhere, a start inside a building, or a place no car can reach. A race gate has to stand on a road, or no more than 3 m beside it. Tap a line to see where it is. **No route or density warnings** means that it found nothing.
 2. On a phone, turn it sideways. Choose **▶ Test drive**.
 3. The phone beside your car rings at once. Read who calls and what it pays, and choose **TAKE THE JOB**.
 4. Drive to the marker in front of the shop, then on to the end of the street. The reward is yours.

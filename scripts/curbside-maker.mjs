@@ -106,6 +106,22 @@ try {
   await tap('#check');
   console.log('checks', await page.innerText('#status'), await page.innerText('#findings'));
   assert.equal(await page.locator('#issues').isVisible(), false);
+  // The finish into the park: Check says so in words and leads to that gate, from wherever one was.
+  const gate = page.locator('#activities').getByLabel('Checkpoint');
+  await gate.selectOption({ index: 2 });
+  await tap(page.locator('#activities').getByText('Move on map', { exact: true }));
+  await plan(40, -45);
+  await gate.selectOption({ index: 0 });
+  await tap('#check');
+  const said = page.locator('#findings button');
+  assert.deepEqual(await said.allInnerTexts(), ['Seafront sprint finish · off the road, where no car can drive ↗']);
+  await shot('gate-off-road');
+  await tap(said);
+  assert.equal(await gate.evaluate((s) => s.selectedIndex), 2);
+  await shot('gate-found');
+  await tap('#undo');
+  await tap('#check');
+  assert.equal(await page.locator('#issues').isVisible(), false);
   const download = page.waitForEvent('download');
   await tap('#export');
   const file = await download;

@@ -20,6 +20,9 @@ export function jobStep(kind: (typeof stepTypes)[number], [x, z]: Pt): MapJobSte
       return { kind, x, z, text: 'Reach the marker', r: 7 };
   }
 }
+/** What the editor calls gate `k` of a race with `count` of them. */
+export const gateName = (k: number, count: number) =>
+  k === 0 ? 'Start' : k === count - 1 ? 'Finish' : 'Gate ' + k;
 export function stepPoint(c: MapContent, s: MapJobStep): Pt | undefined {
   if (Array.isArray(s.at)) return s.at;
   const p = s.at ? c.places?.find((v) => v.id === s.at) : s;

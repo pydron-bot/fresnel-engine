@@ -245,3 +245,31 @@ it('fills a short street with a few people, and the published places as before',
     for (const { crowd, parked } of [LOAD_SIZES.full, LOAD_SIZES.phone])
       expect(streetLoad({ crowd, parked }, metres(m)), m.id).toEqual({ crowd, parked });
 });
+
+it('says of every race gate that no car can reach where it stands, and leads to it', () => {
+  for (const m of shipped)
+    expect(checkTown(m).filter((w) => w.activity?.group === 'races' || w.text.includes('race')), m.id).toEqual([]);
+  const m = fresh().map;
+  // A road of its own, joined to nothing, and a park right beside the street.
+  const e = structuredClone(m.roads.edges[0]);
+  m.roads.nodes.push({ x: 45, z: 48, id: 'a' }, { x: 95, z: 48, id: 'b' });
+  m.roads.edges.push({ ...e, id: 'spur', a: 'a', b: 'b' });
+  m.surfaces.push({ ...m.surfaces[0], id: 'green', kind: 'park', poly: [[-60, 14], [-20, 14], [-20, 40], [-60, 40]] });
+  m.surfaces.push({ ...m.surfaces[0], id: 'pond', kind: 'water', poly: [[0, 14], [20, 14], [20, 40], [0, 40]] });
+  placeLot(m, { x: -75, z: 20 });
+  const { x, z } = m.lots.at(-1)!;
+  const { x: sx, z: sz } = m.places.spawn;
+  addActivity(m, 'races', [sx + 20, sz]);
+  const gates: [number, number][] = [[sx, sz], [0, 0], [0, 10.5], [-40, 20], [10, 20], [x, z], [70, 48], [9000, 0]];
+  m.content!.races![0].points = gates;
+  const said = checkTown(m).filter((w) => w.activity?.group === 'races');
+  expect(said.map((w) => [w.activity!.gate, w.text.split(' · ')[1].split(',')[0]])).toEqual([
+    [3, 'off the road'],
+    [4, 'in the water'],
+    [5, 'inside a building'],
+    [6, 'on a road that is not joined to the start'],
+    [7, 'off the land'],
+  ]);
+  expect(said.map((w) => w.text.split(' · ')[0]).slice(-2)).toEqual(['Seafront sprint gate 6', 'Seafront sprint finish']);
+  for (const w of said) expect(w.point).toEqual(xy(gates[w.activity!.gate]));
+});
