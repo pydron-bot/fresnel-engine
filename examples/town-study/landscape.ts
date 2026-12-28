@@ -161,5 +161,21 @@ export function landscape(
   mat.colorNode = texture(map).rgb.mul(shade);
   const ground = new T.Mesh(grid, mat);
   ground.receiveShadow = true;
-  return ground;
+  // The walk follows the actual triangles, including the grade into each forecourt.
+  function elevation(x: number, z: number) {
+    const u = (x - left) / step,
+      v = (near + depth - z) / step;
+    const i = Math.floor(u),
+      j = Math.floor(v),
+      col = u - i,
+      row = v - j;
+    const stride = width / step + 1,
+      k = j * stride + i;
+    const a = position.getY(k),
+      b = position.getY(k + stride),
+      c = position.getY(k + 1),
+      d = position.getY(k + stride + 1);
+    return col + row <= 1 ? a + (c - a) * col + (b - a) * row : d + (b - d) * (1 - col) + (c - d) * (1 - row);
+  }
+  return { ground, elevation };
 }
