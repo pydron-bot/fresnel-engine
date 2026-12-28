@@ -3,8 +3,8 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { MeshBasicMaterial, Vector3 } from 'three/webgpu';
 import { describe, expect, it } from 'vitest';
-import { ARTICULATED_BODY as B, ArticulatedHumanoid, DmsSupervisor, LivelyFace, runDmsPushProbe, runDmsScenario } from '../src/kits/characters/index';
-import { BodyModel, MeasuredPerson, MeasuredSkin, bodyMeasures, bodyStrength, measureBody, type BodyBuild } from '../src/experimental/people';
+import { ARTICULATED_BODY as B, ArticulatedHumanoid, DmsSupervisor, LivelyFace, runDmsBatch, runDmsPushProbe, runDmsScenario } from '../src/kits/characters/index';
+import { BodyModel, MEASURED_BODY_TUNE, MeasuredPerson, MeasuredSkin, bodyMeasures, bodyStrength, measureBody, type BodyBuild } from '../src/experimental/people';
 import { TEN } from '../examples/features/measured-body/builds';
 import { FACE_HEAD } from '../src/assets/humanoid/face';
 
@@ -142,4 +142,11 @@ describe('DMS on it', () => {
     const run = (body?: () => ArticulatedHumanoid): unknown => runDmsScenario('shove', 5, { seconds: 3, body });
     expect(run(() => new ArticulatedHumanoid())).toEqual(run());
   });
+  it('with its own settings a tall person keeps their footing where DMS\'s own lose it', () => {
+    const tall = { height: 1.93, weight: -0.2, legs: 0.6 }, measures = measuresOf(tall), body = (): ArticulatedHumanoid => new ArticulatedHumanoid(undefined, undefined, measures);
+    const of = (tune?: Readonly<Record<string, number>>): number => runDmsBatch({ scenario: 'shove', runs: 24, seed: 9001, body, tune }).summary.successRate;
+    expect(new DmsSupervisor(body()).tunables.load(MEASURED_BODY_TUNE)).toMatchObject({ unknown: [] });
+    expect(of(MEASURED_BODY_TUNE)).toBeGreaterThan(of() + 0.05);
+    expect(of(MEASURED_BODY_TUNE)).toBeGreaterThan(0.95);
+  }, 30000);
 });

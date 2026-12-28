@@ -1917,11 +1917,12 @@ part weighs from the shape, 0.1 to 0.2 s the first time, so make the people whil
 ```ts
 import bodyUrl from 'fresnel-engine/human.body?url'; // Vite; elsewhere copy the file and fetch it
 import { ArticulatedHumanoid, DmsSupervisor, LivelyFace, LivelyFaces } from 'fresnel-engine/characters';
-import { BodyModel, bodyMeasures, MeasuredPerson, MeasuredSkin, measureBody } from 'fresnel-engine/experimental';
+import { BodyModel, bodyMeasures, MEASURED_BODY_TUNE, MeasuredPerson, MeasuredSkin, measureBody } from 'fresnel-engine/experimental';
 
 const model = new BodyModel(await (await fetch(bodyUrl)).arrayBuffer()); // one for everybody
 const person = new MeasuredPerson(model, { height: 1.86, weight: 0.8, muscle: 1 }), shape = measureBody(person);
 const rig = new ArticulatedHumanoid(undefined, undefined, bodyMeasures(person, shape)), dms = new DmsSupervisor(rig);
+dms.tunables.load(MEASURED_BODY_TUNE); // DMS's own settings are for its old weights
 
 const faces = new LivelyFaces(8, 'standard'); // one draw for all the heads
 const face = faces.add(new LivelyFace({ skin: 0xc08a66, hair: 0x2b1c14, hairStyle: 'parted' }));
