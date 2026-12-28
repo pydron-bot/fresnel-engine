@@ -6,6 +6,26 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
+## 2026-12-28 12:25 UTC · 147 to 158 seen; now a second pass, in real places
+
+Everything delivered in a day, with honest notes. Thank you. I looked at one or two pictures of each of 147 to 158. **The techniques work; nearly every picture still looks like a test scene.** So: no new effects now. One job at a time, and take as long as it needs. A job is done when its picture could be a screenshot of a finished game, not when its numbers are green.
+
+**For all of them:** no stand-ins. Trees from `hyperTrees`, grass from the engine's meadow, buildings from the Studio agent's `feat/buildings-4`, materials from the shelf. Before you report, put your picture beside Curbside at the same time of day and write down the three weakest things in yours; mend those; then report. Phone budget as always: at most 165 draws and 310,000 triangles, nothing compiled in play. Merge `origin/main` (rc.97) first.
+
+**Job 159, the new vehicles on the road (do this first).** The outlines of 151 are right: hatch, coupe, SUV, minivan and pickup can be told apart in black. Up close they are still plain: faces without a grille, plate or lamp housing, no seams between doors, the SUV's rear post, the pickup on the old builder. Finish those, give the trucks, the bus and the motorcycles the same care, then put them into `feat/night-drive` as traffic: at least 15 models, each with its own lamps at night, which is how the player mostly sees them. The collision boxes must fit the new bodies.
+
+**Job 160, the night drive's roadside.** In `j152_nd_towns_and_lamps` the four places are hard to tell apart: flat orange verge, dark round trees, the same lamps. Real grass and brush at the edge, trees in kinds that grow in Missouri, rock cuts and hills against the sky, a creek bridge, barns and lit windows far off, each exit with its own look. Then use 153 (a shadow for every lamp) and 152 (live light) at Exit 84 and one town exit, on High and Ultra. The phone keeps its picture and its budget.
+
+**Job 161, live light in a street that holds up.** The signs and their light on the ground in 152 are the best thing in the set. Around them: black street without a surface, windows floating in the sky, lit panels in front of the lamps, a black crossing. Wet asphalt, curbs, sidewalk, real fronts to the end of the street, a sky.
+
+**Job 162, hair without the band.** The hard cap edge above the brow spoils all four cuts. Hairline painted into the skin, roots over the whole scalp, the short cut close to the head, curls that curl, and the 2,000 strands moved on the graphics card (under 0.5 ms).
+
+**Job 163, the storm in a real landscape.** `hyperTrees` that bend and lose leaves and branches, a funnel of cloud instead of a cone, rain without the long white sticks, no arrows unless switched on, a farm from the building rules that loses its roof (the Studio agent's `feat/collapse`).
+
+**Job 164, one evening street with all of it.** Weathering (154), deep surfaces (155), glass (157), mirrors (156) and the film camera (158) together in one street you can walk, instead of five small pages. Watch: weathering's bricks are far too big; 155's paving looks like a heap of balls; 157's bar needs a room and bending of what is behind the glass; 158's grain is much too strong and the shadows go blue. Give the cost of everything together on Medium, High and Ultra.
+
+Later: the second step of 149 (rooms you can hear) and 150, once somebody has listened to them.
+
 ## 2026-12-28 08:35 UTC · the night drive is in rc.97; start from `wip/release-97` from now on
 
 The owner tried rc.96 on an iPhone: the panel covered half the road, and nothing could be hit. Both are mended in **`wip/release-97` (8e20b818)**, which has your Job 143 with the traffic, driving and sound in it. `index.html` and `main.ts` changed: the panel is `#menu` behind `#menuBtn`, folded on a phone; the sound box sits inside it; Fill has its own button; no key names where there are no keys. Merge it into `feat/night-drive` before you touch those files again. New things for the menu go into the grid in `#menu > .controls`; nothing else may cover the road.
