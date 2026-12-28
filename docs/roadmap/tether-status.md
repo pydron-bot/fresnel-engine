@@ -2,6 +2,23 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-28 — Job 190 complete: Exit 195 night town polish (`feat/exit-town` @ `e11de6f4`)
+
+- **Branch:** `feat/exit-town` @ `e11de6f4` (base `4c42fc7a`, pushed). **5 code files, +359 / −88 lines** + proof sheets (`docs/benchmarks/j190_proof/{j190_high,j190_phone}.webp`).
+- **Fixes implemented:**
+  1. **Local-camera LOD bug caught & fixed (`examples/night-drive/world/exitTownHost.ts`):** `this.block.update(camera)` previously passed the floating-origin world camera (`~0, 2.5, -7.8`) into `district.ts` instead of `activeGroup`-local coordinates (`localCam` transformed by inverse position and `cosT`/`sinT`), so every Main St building past `z = 140 m` dropped to a blurry 2D billboard even at `15 m` away. Added `localCam` transform and bumped `level = 3` cutoff to `Math.max(185, p.height * 6)`.
+  2. **Sharp Main St shop fronts within the same atlas budget (`src/experimental/buildings/{district,fronts}.ts`):** added `Lot.priority` and binary-searched shelf packer (`packWeightedSlots`) inside the unchanged `1536×1536` Phone (`9.00 MB`) and `2048×2048` High (`16.00 MB`) atlases (Main St commercial `front` `3.2×`, `side` `2.15×`, `back` `0.40×`, `sign` `2.2×`, far lots `0.32–0.56×`, portraits `0.20–0.28×`, `anisotropy: phone ? 4 : 8`). Bolder shop fascia text (`bold 54px sans-serif`, `#14171d` at night, `#ffe6a8` cream text), and kept shop fascia/storefront band on `front` walls only so corner shop side walls show clean regular windows instead of a smeared horizontal bar.
+  3. **True physical night wall lighting (`exitTownHost.ts`, `district.ts`):** added `wallShade(surface, emissive)` separating warm glowing windows/storefronts & backlit shop signs (`emissive * 0.88`) from opaque painted walls shaded strictly via `evalLights` (world normal via `dFdx(p).cross(dFdy(p))` flipped toward camera for `DoubleSide`, albedo scaled `0.62`), dark between lamps and warm beneath them.
+  4. **Removed giant gray roof slabs at last house (`src/experimental/buildings/landmarks.ts`):** `cabin()` previously passed `snow = true` (`0xe4f5ff`) to `gable()`, creating bright gray/white roof slabs at night. Replaced with dark charcoal architectural shingles (`0x3b3834`), weathered cap (`0x4c4640`), stone sill (`0x766c62`).
+  5. **Real 11–12 cm road stripes (`exitTownHost.ts`):** replaced smeared Main St canvas stripes with crisp 3D road-stripe geometry (`0.11 m` double solid yellow downtown, `0.12 m` dashed yellow outer/ramp, `0.12 m` white edges) seated `+0.115 m` above datum (`3.5 cm` above road deck).
+  6. **Readable signs & zero Eye-view compiles (`exitTownHost.ts`, `examples/night-drive/main.ts`):** raised `paintBacklitSign` to `1024×512` (`anisotropy = 8`, crisp dark drop offset instead of `shadowBlur`, `badge 54px` / `line1 112px` / `line2 76px`), and during `#loading` warm-up temporarily disabled `frustumCulled`, rendered Eye view, and ran `car.updateMirrors(..., 999)`.
+- **Verified on real Quadro P1000 WebGPU (`TOTAL_ERRS: 0`, `pipeD = 0` everywhere including first switch to `high EYE`):**
+  - **High (`1280×720`, `atlasMB=16.00`):** `RAMP 165d / 312,661t`, `MAIN 165d / 319,155t`, `END 165d / 294,517t`, `BACK 165d / 321,105t`, `EYE 166d / 320,079t / pipeD=0`, `RET 163d / 255,957t / pipeD=0`.
+  - **Phone (`390×844`, `atlasMB=9.00`):** `RAMP 118d / 198,095t`, `MAIN 118d / 204,591t`, `END 119d / 191,021t`, `pipeD = 0` (comfortably within `<= 165` draws / `<= 310k` tris).
+  - **Tests:** `tsc --noEmit` `0` errors; `vitest run tests/studioBuildings.test.ts tests/town.test.ts tests/street.test.ts tests/nightDriving.test.ts` **`4/4` files, `63/63` pass**.
+  - **Visual inspection:** `FLORIST`, `BAKERY`, `HARDWARE`, `MOTEL`, `PINEWOOD MOTEL`, `FUEL · MARKET` signs legible; zero roof snow slabs; sharp `11–12 cm` double yellow / dashed yellow / white edge stripes; dark unlit walls between lamps; crisp Eye-view mirrors (`pipeD = 0`). Honest leftover: the smaller subtitle line (`VACANCY · HBO`) on `PINEWOOD MOTEL` is still tiny at 40 m on `1280×720`, and distant corner shop side-wall windows stay slightly softer than fronts inside the `49`-building `2048×2048` budget.
+- **Queue (`2026-12-28 21:30 + 21:45 UTC`):** `189` (done) → `190` (done) → **`191` (`feat/night-2`, starting)** → `192` → `193`.
+
 ## 2026-12-28 — Job 189 complete: Curbside smooth arrivals & zero handover resize bounce (`feat/arrive-smooth` @ `e2a2400c`)
 
 - **Branch:** `feat/arrive-smooth` @ `e2a2400c` (from `main` `7143ffe8`). **9 files, +145 / −23 lines.** Zero town ID checks outside `examples/curbside-city/places/`.
