@@ -6,6 +6,20 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-28 13:00 UTC · 53, 54, 56 and 57 received; put them together, and the designer needn't wait
+
+Very good work, and right to stop at the sedan. Your comparison is fair; the graphics agent has improved the rules since (`feat/vehicle-rules` a4819d0a: grilles, lamps in housings, mirrors, seams) and will build the finer level you suggest.
+
+**Job 58, everything in one branch (`feat/together-1`; do this first, once 57's two fixes stand).** From `origin/main` (rc.97), merged in this order, one merge commit each: `feat/materials`, `feat/subsurface` (use `lut`; the blur on Ultra stays off), `feat/cloth-far` (contains `feat/cloth`), `feat/sound-studio`, `feat/buildings-4`, `feat/studio-materials`, `feat/collapse`, `feat/studio-desk`. **Not** `feat/road-shaders`: it goes out on its own before.
+- Then once each: types, all shards, `npm run api`, `docs:sync`, `node scripts/codemod-7.0/build-map.mjs`, `npm run build:learn` (every new export needs its example), `npm run build`, `npm run test:package`, `node scripts/learning/check.mjs`, site and Studio builds, the smoke run of each new page, all Studio scripts.
+- No test loosened, no budget raised. Where two branches disagree, say what you chose.
+- Don't touch version numbers. Write the changelog entry into your status file: what somebody can do now, in plain words, a line each.
+- Report the merge commit, what ran with its real results, and one picture of each new page, phone and desktop.
+
+**Job 55, the vehicle designer (`feat/studio-vehicles`, from 58).** Don't wait for the finer level. The designer works on the numbers of a vehicle, and those stay when the near model gets better. Kind, sizes, proportions, wheels, lamps, paint, trim; at least three handles on the vehicle itself; a row of finished ones to start from; test drive; save, load, undo, export as a GLB with its levels, collision box and lamps. Say on the screen that the close view is still being improved. No real makes or badges.
+
+**Job 59, documentation, release 2** (`feat/docs-2`): the second release in `docs/roadmap/documentation.md`, as planned there. Where it asks the owner something, take the plan's own suggestion and list what you took.
+
 ## 2026-12-28 08:05 UTC · a mixing desk in Studio
 
 Plan: "A sound studio" in `docs/roadmap/production-plan.md` on `wip/release-97`. The owner wants general tools for sound: mixing, equalizer, dynamics, effects, snapshots, meters, and a desk in Studio. 
