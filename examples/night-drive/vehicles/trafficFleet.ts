@@ -86,16 +86,24 @@ const addWheels = (parts: THREE.BufferGeometry[], xOff: number, zList: number[],
   }
 };
 
-import { buildTrafficBody, type TrafficLampSpec } from './generators/trafficBodies';
+import { buildVehicle, type VehicleLampSpec } from '../../../src/experimental/vehicles';
 
-export type { TrafficLampSpec };
+export type TrafficLampSpec = Pick<VehicleLampSpec, 'id' | 'headLamps' | 'tailLamps' | 'markers'>;
 
 const LAMP_CACHE = new Map<VehicleModelId, TrafficLampSpec>();
 
-/** Build one crisp sculpted vertex-colored `BufferGeometry` (`near` ~4–12k tris, `far` ~600–1,800 tris). */
+/** Build one crisp sculpted vertex-colored `BufferGeometry` from the engine's rule-based generator (`src/experimental/vehicles/`). */
 export function buildTrafficArchetype(spec: TrafficBlueprint, lod: 'near' | 'far' = 'near'): THREE.BufferGeometry {
-  const { mesh, lamps } = buildTrafficBody(spec.id, spec.paintHex, lod);
-  if (lod === 'near') LAMP_CACHE.set(spec.id, lamps);
+  const gen = buildVehicle(spec.id, { paintHex: spec.paintHex }, { look: 'realistic', lod });
+  const mesh = gen.combined;
+  if (lod === 'near') {
+    LAMP_CACHE.set(spec.id, {
+      id: gen.lamps.id,
+      headLamps: gen.lamps.headLamps,
+      tailLamps: gen.lamps.tailLamps,
+      markers: gen.lamps.markers,
+    });
+  }
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(mesh.positions, 3));
   geo.setAttribute('normal', new THREE.BufferAttribute(mesh.normals, 3));
@@ -107,7 +115,13 @@ export function buildTrafficArchetype(spec: TrafficBlueprint, lod: 'near' | 'far
 export function getTrafficLampSpec(spec: TrafficBlueprint): TrafficLampSpec {
   let cached = LAMP_CACHE.get(spec.id);
   if (!cached) {
-    cached = buildTrafficBody(spec.id, spec.paintHex, 'far').lamps;
+    const gen = buildVehicle(spec.id, { paintHex: spec.paintHex }, { look: 'realistic', lod: 'far' });
+    cached = {
+      id: gen.lamps.id,
+      headLamps: gen.lamps.headLamps,
+      tailLamps: gen.lamps.tailLamps,
+      markers: gen.lamps.markers,
+    };
     LAMP_CACHE.set(spec.id, cached);
   }
   return cached;

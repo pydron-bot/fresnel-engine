@@ -661,6 +661,56 @@
       "ask": "face blink eyes mouth lip sync speech emotion mood expression",
       "names": "CharacterBodies SpeechMeter",
       "pages": "faces"
+    },
+    {
+      "ask": "stutter hitch warmup profile slow frames",
+      "names": "FrameProbe QualityManager",
+      "pages": "phones measure quality"
+    },
+    {
+      "ask": "multitouch tap pointer click select raycast",
+      "names": "InputManager ActionInput",
+      "pages": "input pick"
+    },
+    {
+      "ask": "overlay score heads up display",
+      "names": "ScoreHudWidget",
+      "pages": "hud"
+    },
+    {
+      "ask": "store progress persist save load",
+      "names": "SaveStore",
+      "pages": "save"
+    },
+    {
+      "ask": "cloud rain precipitation seasons wind",
+      "names": "GameSky WeatherSystem",
+      "pages": "sky weather ground"
+    },
+    {
+      "ask": "speaker sound music audio mixer",
+      "names": "SoundKit MusicDirector",
+      "pages": "sound adaptive-music"
+    },
+    {
+      "ask": "model rig skin glb gltf imports",
+      "names": "AssetLibrary",
+      "pages": "models character"
+    },
+    {
+      "ask": "car traffic roads crossing pedestrians",
+      "names": "TrafficSystem",
+      "pages": "vehicles traffic"
+    },
+    {
+      "ask": "upgrade update candidate migrate",
+      "names": "",
+      "pages": "release-candidates"
+    },
+    {
+      "ask": "offline install cache worker",
+      "names": "installOffline",
+      "pages": "offline"
     }
   ],
   "sections": [
@@ -831,6 +881,22 @@
               "text": "A dark page, no sound, a blurry picture, two copies of three.js: what it is and what helps.",
               "kind": "reference",
               "reader": "code"
+            },
+            {
+              "file": "docs/start/limits.md",
+              "name": "limits",
+              "title": "What Fresnel does not do",
+              "text": "Where the browser, renderer, asset tools and game code set the limits.",
+              "kind": "explanation",
+              "reader": "code"
+            },
+            {
+              "file": "docs/start/help.md",
+              "name": "help",
+              "title": "Help, bugs and the licence",
+              "text": "What to collect before reporting a problem and where to check reuse terms.",
+              "kind": "reference",
+              "reader": "code"
             }
           ]
         }
@@ -866,6 +932,30 @@
               "live": [
                 "starter"
               ]
+            },
+            {
+              "file": "docs/guides/renderer.md",
+              "name": "renderer",
+              "title": "The renderer",
+              "text": "How the scene becomes one image, how to select a backend and what happens on device loss.",
+              "kind": "explanation",
+              "reader": "code",
+              "live": [
+                "starter"
+              ],
+              "status": "supported"
+            },
+            {
+              "file": "docs/guides/inside-three.md",
+              "name": "inside-three",
+              "title": "Add Fresnel to a three.js game",
+              "text": "Keep your scene and camera, replace the drawing step and verify that only one loop runs.",
+              "kind": "how-to",
+              "reader": "code",
+              "live": [
+                "from-three"
+              ],
+              "status": "supported"
             }
           ]
         },
@@ -955,6 +1045,43 @@
                 "planet"
               ],
               "status": "experimental"
+            },
+            {
+              "file": "docs/guides/sky.md",
+              "name": "sky",
+              "title": "Sky and clouds",
+              "text": "Set the hour, connect the sun and let a passing cloud cast a shadow on the ground.",
+              "kind": "how-to",
+              "reader": "code",
+              "live": [
+                "starter"
+              ],
+              "status": "supported"
+            },
+            {
+              "file": "docs/guides/weather.md",
+              "name": "weather",
+              "title": "Weather and time",
+              "text": "Share wind and rain between the sky, ground and gameplay without depending on the camera.",
+              "kind": "how-to",
+              "reader": "code",
+              "live": [
+                "storm-rescue",
+                "starter"
+              ],
+              "status": "supported"
+            },
+            {
+              "file": "docs/guides/ground.md",
+              "name": "ground",
+              "title": "Ground and plants",
+              "text": "Use one height function to keep the ground, trees, grass and game objects together.",
+              "kind": "how-to",
+              "reader": "code",
+              "live": [
+                "ground-tracks"
+              ],
+              "status": "supported"
             }
           ]
         },
@@ -996,6 +1123,29 @@
                 "baked-light"
               ],
               "status": "experimental"
+            },
+            {
+              "file": "docs/guides/post-effects.md",
+              "name": "post-effects",
+              "title": "Write a screen effect",
+              "text": "Add a hit flash after tone mapping and fade it without building a new shader each frame.",
+              "kind": "how-to",
+              "reader": "code",
+              "live": [
+                "render-lab"
+              ]
+            },
+            {
+              "file": "docs/guides/particles.md",
+              "name": "particles",
+              "title": "Explosions, fire and particles",
+              "text": "Build a short flash, a drifting plume and a mark that follows the surface.",
+              "kind": "how-to",
+              "reader": "code",
+              "live": [
+                "render-lab"
+              ],
+              "status": "supported"
             }
           ]
         },
@@ -1025,6 +1175,31 @@
                 "faces"
               ],
               "status": "experimental"
+            },
+            {
+              "file": "docs/guides/character.md",
+              "name": "character",
+              "title": "Bring in your character",
+              "text": "Load a rigged character, check its clips and give each copy its own skeleton.",
+              "kind": "how-to",
+              "reader": "code",
+              "live": [
+                "animation"
+              ],
+              "status": "supported"
+            },
+            {
+              "file": "docs/guides/vehicles.md",
+              "name": "vehicles",
+              "title": "Which vehicle to use",
+              "text": "Compare a quick driving model, a suspended road vehicle and a traffic car.",
+              "kind": "explanation",
+              "reader": "code",
+              "live": [
+                "night-round-6",
+                "curbside"
+              ],
+              "status": "supported"
             }
           ]
         },
@@ -1102,6 +1277,18 @@
                 "studio-guards"
               ],
               "status": "experimental"
+            },
+            {
+              "file": "docs/guides/traffic.md",
+              "name": "traffic",
+              "title": "Traffic and crowds",
+              "text": "Build a road graph, check a route and make drivers yield to a crossing.",
+              "kind": "how-to",
+              "reader": "code",
+              "live": [
+                "curbside"
+              ],
+              "status": "supported"
             }
           ]
         },
@@ -1119,6 +1306,213 @@
                 "sync-lab"
               ],
               "status": "experimental"
+            }
+          ]
+        },
+        {
+          "title": "Playing",
+          "pages": [
+            {
+              "file": "docs/guides/input.md",
+              "name": "input",
+              "title": "Input and touch",
+              "text": "Read a held control and a single press once, then use the same actions on a phone.",
+              "kind": "how-to",
+              "reader": "code",
+              "live": [
+                "night-round-9"
+              ],
+              "status": "supported"
+            },
+            {
+              "file": "docs/guides/pick.md",
+              "name": "pick",
+              "title": "Tap a 3D object",
+              "text": "Convert a touch to a ray using the canvas bounds, even inside a smaller panel.",
+              "kind": "how-to",
+              "reader": "code",
+              "live": [
+                "from-three"
+              ]
+            },
+            {
+              "file": "docs/guides/move.md",
+              "name": "move",
+              "title": "Move something over time",
+              "text": "Slide a door over a known duration and keep it in place when the simulation pauses.",
+              "kind": "how-to",
+              "reader": "code",
+              "live": [
+                "frame-lab"
+              ]
+            },
+            {
+              "file": "docs/guides/cameras.md",
+              "name": "cameras",
+              "title": "Follow a character with a camera",
+              "text": "Frame the interpolated pose, clear the ground and avoid a long pan on respawn.",
+              "kind": "how-to",
+              "reader": "code",
+              "live": [
+                "night-round-6"
+              ],
+              "status": "supported"
+            },
+            {
+              "file": "docs/guides/menus.md",
+              "name": "menus",
+              "title": "Menus and settings",
+              "text": "Open a pause panel and keep only checked settings between visits.",
+              "kind": "how-to",
+              "reader": "code",
+              "live": [
+                "curbside"
+              ],
+              "status": "supported"
+            },
+            {
+              "file": "docs/guides/hud.md",
+              "name": "hud",
+              "title": "Put a score on the screen",
+              "text": "Display a score and a short message while keeping touch controls reachable.",
+              "kind": "how-to",
+              "reader": "code",
+              "live": [
+                "studio-hud"
+              ],
+              "status": "supported"
+            },
+            {
+              "file": "docs/guides/combat.md",
+              "name": "combat",
+              "title": "Weapons and health",
+              "text": "Choose where a hit goes and apply armour, damage and recovery once per hit.",
+              "kind": "how-to",
+              "reader": "code",
+              "live": [
+                "tether"
+              ],
+              "status": "supported"
+            },
+            {
+              "file": "docs/guides/save.md",
+              "name": "save",
+              "title": "Save and reopen progress",
+              "text": "Add a field, read an older save and tell the player if a write fails.",
+              "kind": "how-to",
+              "reader": "code",
+              "live": [
+                "night-round"
+              ],
+              "status": "supported"
+            },
+            {
+              "file": "docs/guides/components-code.md",
+              "name": "components-code",
+              "title": "Components in code",
+              "text": "Give entities typed data and run a system only on the entities it can handle.",
+              "kind": "how-to",
+              "reader": "code",
+              "live": [
+                "frame-lab"
+              ],
+              "status": "supported"
+            }
+          ]
+        },
+        {
+          "title": "Sound",
+          "pages": [
+            {
+              "file": "docs/guides/sound.md",
+              "name": "sound",
+              "title": "Effects and 3D sound",
+              "text": "Start audio from a tap, position a source and check the listener as the camera turns.",
+              "kind": "how-to",
+              "reader": "code",
+              "live": [
+                "storm-rescue"
+              ],
+              "status": "supported"
+            },
+            {
+              "file": "docs/guides/adaptive-music.md",
+              "name": "adaptive-music",
+              "title": "Music that follows the game",
+              "text": "Connect a score to daylight and danger and hand control back after a scene.",
+              "kind": "how-to",
+              "reader": "code",
+              "live": [
+                "music-editor"
+              ],
+              "status": "supported"
+            }
+          ]
+        },
+        {
+          "title": "Finish it",
+          "pages": [
+            {
+              "file": "docs/guides/models.md",
+              "name": "models",
+              "title": "Load your own model",
+              "text": "Load a binary glTF file, make independent copies and clean up shared resources.",
+              "kind": "how-to",
+              "reader": "code",
+              "live": [
+                "studio-bench"
+              ],
+              "status": "supported"
+            },
+            {
+              "file": "docs/guides/phones.md",
+              "name": "phones",
+              "title": "Phones, speed and hitches",
+              "text": "Measure a repeatable route, find the expensive pass and keep first-use work out of play.",
+              "kind": "how-to",
+              "reader": "code",
+              "live": [
+                "starter",
+                "frame-lab"
+              ],
+              "status": "supported"
+            },
+            {
+              "file": "docs/guides/measure.md",
+              "name": "measure",
+              "title": "Debug and measure",
+              "text": "Read the frame counters, check a slow view and gather a reproducible report.",
+              "kind": "how-to",
+              "reader": "code",
+              "live": [
+                "frame-lab",
+                "render-lab"
+              ],
+              "status": "supported"
+            },
+            {
+              "file": "docs/guides/offline.md",
+              "name": "offline",
+              "title": "Install and play offline",
+              "text": "Prepare an installable build and prove that a fresh launch works without a connection.",
+              "kind": "how-to",
+              "reader": "code",
+              "live": [
+                "night-round-10"
+              ],
+              "status": "supported"
+            },
+            {
+              "file": "docs/guides/test-game.md",
+              "name": "test-game",
+              "title": "Test your game",
+              "text": "Separate a deterministic game check from a browser check and a real phone run.",
+              "kind": "how-to",
+              "reader": "code",
+              "live": [
+                "night-round-10"
+              ],
+              "status": "supported"
             }
           ]
         }
@@ -1208,6 +1602,18 @@
               "live": [
                 "studio"
               ]
+            },
+            {
+              "file": "docs/roadmap/studio-vehicles.md",
+              "name": "studio-vehicles",
+              "title": "Make a vehicle",
+              "text": "Shape a vehicle, drive a slalom and keep the model with its lamps and collision box.",
+              "kind": "how-to",
+              "reader": "studio",
+              "live": [
+                "studio"
+              ],
+              "status": "experimental"
             },
             {
               "file": "docs/roadmap/studio-trees.md",
@@ -1516,6 +1922,14 @@
                 "render-lab"
               ],
               "status": "experimental"
+            },
+            {
+              "file": "docs/engine/write-a-guide.md",
+              "name": "write-a-guide",
+              "title": "Write a documentation page",
+              "text": "Publish one page with a live example, compiled code and a check for the phone layout.",
+              "kind": "reference",
+              "reader": "engine"
             }
           ]
         }
@@ -1561,6 +1975,25 @@
               "kind": "reference",
               "reader": "code",
               "status": "supported"
+            },
+            {
+              "file": "docs/reference/quality.md",
+              "name": "quality",
+              "title": "Quality settings",
+              "text": "The initial game settings for each tier, including the changes applied over Render Lab.",
+              "kind": "reference",
+              "reader": "engine",
+              "live": [
+                "starter"
+              ]
+            },
+            {
+              "file": "docs/reference/release-candidates.md",
+              "name": "release-candidates",
+              "title": "Move between 9.0 release candidates",
+              "text": "Upgrade a copy, check the public imports and saves, and keep a way back.",
+              "kind": "reference",
+              "reader": "engine"
             }
           ]
         }

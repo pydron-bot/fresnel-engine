@@ -1943,6 +1943,7 @@
     "validateTile": "function",
     "validateVisualRule": "function",
     "vegetationForTile": "function",
+    "vehicleRules": "namespace",
     "verifyAsset": "function",
     "villageSteps": "function",
     "voiceToWav": "function",
