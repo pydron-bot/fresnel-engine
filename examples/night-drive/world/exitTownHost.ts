@@ -17,8 +17,8 @@
  */
 import * as THREE from 'three/webgpu';
 import {
-  attribute, clamp, dot, exp, float, Fn, length, max, mix, normalWorld, positionWorld,
-  smoothstep, texture, uniform, uv, vec3,
+  attribute, cameraPosition, clamp, cross, dFdx, dFdy, dot, exp, float, Fn, length, max, mix,
+  normalWorld, positionWorld, select, smoothstep, texture, uniform, vec3,
 } from 'three/tsl';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { SeededRandom } from '../../../src/core/random';
@@ -109,41 +109,42 @@ function paintBacklitSign(
   glow2: string,
 ): THREE.CanvasTexture {
   const cv = document.createElement('canvas');
-  cv.width = 512;
-  cv.height = 256;
+  cv.width = 1024;
+  cv.height = 512;
   const g = cv.getContext('2d')!;
-  const grad = g.createLinearGradient(0, 0, 0, 256);
+  const grad = g.createLinearGradient(0, 0, 0, 512);
   grad.addColorStop(0, bgTop);
   grad.addColorStop(1, bgBot);
   g.fillStyle = grad;
-  g.fillRect(0, 0, 512, 256);
+  g.fillRect(0, 0, 1024, 512);
   g.strokeStyle = border;
-  g.lineWidth = 14;
-  g.strokeRect(10, 10, 492, 236);
-  g.strokeStyle = 'rgba(255,255,255,0.45)';
-  g.lineWidth = 3;
-  g.strokeRect(24, 24, 464, 208);
+  g.lineWidth = 22;
+  g.strokeRect(18, 18, 988, 476);
+  g.strokeStyle = 'rgba(255,255,255,0.5)';
+  g.lineWidth = 5;
+  g.strokeRect(42, 42, 940, 428);
 
   g.textAlign = 'center';
   g.textBaseline = 'middle';
-  g.fillStyle = glow2;
-  g.font = '700 26px system-ui, -apple-system, sans-serif';
-  g.fillText(badge, 256, 58);
-  g.shadowColor = glow1;
-  g.shadowBlur = 16;
-  g.fillStyle = glow1;
-  g.font = '900 54px system-ui, -apple-system, sans-serif';
-  g.fillText(line1, 256, 128);
-  g.shadowColor = glow2;
-  g.shadowBlur = 10;
-  g.fillStyle = glow2;
-  g.font = '800 34px system-ui, -apple-system, sans-serif';
-  g.fillText(line2, 256, 192);
+  g.shadowColor = 'rgba(0,0,0,0.85)';
   g.shadowBlur = 0;
+  g.shadowOffsetX = 3;
+  g.shadowOffsetY = 3;
+  g.fillStyle = glow2;
+  g.font = '800 54px system-ui, -apple-system, sans-serif';
+  g.fillText(badge, 512, 108, 900);
+  g.fillStyle = glow1;
+  g.font = '900 112px system-ui, -apple-system, sans-serif';
+  g.fillText(line1, 512, 258, 920);
+  g.fillStyle = glow2;
+  g.font = '800 76px system-ui, -apple-system, sans-serif';
+  g.fillText(line2, 512, 392, 900);
+  g.shadowOffsetX = 0;
+  g.shadowOffsetY = 0;
 
   const tex = new THREE.CanvasTexture(cv);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 4;
+  tex.anisotropy = 8;
   return tex;
 }
 
@@ -164,17 +165,27 @@ function makeGlowDecalTex(): THREE.CanvasTexture {
   return tex;
 }
 
-function makeTownDistrictShade() {
-  const dToLamp = positionWorld.sub(nightState.lampPos);
-  const headBoost = float(1.0).add(
-    float(28.0)
-      .div(dot(dToLamp, dToLamp).add(22.0))
-      .mul(smoothstep(-2.0, 14.0, dot(dToLamp, nightState.lampFwd)))
-      .mul(mix(float(0.5), float(1.25), nightState.highBeam)),
-  );
-  const fogT = float(1.0).sub(exp(length(positionWorld).mul(-AIR).mul(mix(float(1.35), float(2.8), nightState.wetness))));
-  // Calibrated for `hour = 21` (night-lit facades & warm amber windows, cool moonlit walls).
-  return clamp(uExposure.mul(1.85), 0.28, 0.92).mul(headBoost).mul(float(1.0).sub(fogT.mul(0.76)));
+/**
+ * Physical night wall shader: opaque walls receive only moonlight, street lamps, and headlights
+ * (dark cool shadow between lamps, warm sodium glow directly underneath), while glowing windows,
+ * storefronts, and backlit shop fascia signs stay warmly emissive.
+ */
+function makeTownWallShade() {
+  return (surface: THREE.Node<'vec3'>, emissive: THREE.Node<'float'>) => {
+    const p = positionWorld.toVar();
+    const rawN = cross(dFdx(p), dFdy(p));
+    const nLen = max(length(rawN), 1e-5);
+    const geomN = rawN.div(nLen);
+    const toCam = cameraPosition.sub(p);
+    const n = select(dot(geomN, toCam).greaterThan(0), geomN, geomN.negate()).toVar();
+    // Darken painted albedo so night lamps & headlights drive wall value truthfully (dark between lamps, warm underneath).
+    const lit = evalLights(p, n, surface.mul(0.62), vec3(0.0015), null, false, true);
+    const glow = surface.mul(emissive.mul(0.88));
+    const combined = lit.add(glow);
+    const fogT = float(1.0).sub(exp(length(p).mul(-AIR).mul(mix(float(1.35), float(2.8), nightState.wetness))));
+    const horizonCol = vec3(MOON_TINT.x, MOON_TINT.y, MOON_TINT.z).mul(0.0024).add(nightState.townGlow.mul(0.65));
+    return ditherNight(clamp(mix(combined, horizonCol, clamp(fogT, 0.0, 0.86)).mul(uExposure), 0.0, HALF_MAX));
+  };
 }
 
 function makeTownSolidLitMat(name: string, rgb: [number, number, number], backScale = 0.008) {
@@ -205,7 +216,7 @@ export class ExitTownHost {
   private readonly atlasSide: 1536 | 2048;
   private readonly groundStep: number;
   private readonly groundSide: number;
-  private readonly shadeNode = makeTownDistrictShade();
+  private readonly wallShade = makeTownWallShade();
   private readonly extraLampsOut: ExtraLamp[] = [];
 
   // Shared, pre-warmed material & texture-node pool (guaranteed `compiledPipelinesDelta === 0`!)
@@ -227,6 +238,7 @@ export class ExitTownHost {
   private readonly sharedBarYMat: THREE.MeshBasicNodeMaterial;
   private readonly sharedBarBMat: THREE.MeshBasicNodeMaterial;
   private readonly sharedBarFlashMat: THREE.MeshBasicNodeMaterial;
+  private readonly sharedStripeMat: THREE.MeshBasicNodeMaterial;
   private readonly sharedDistrictPwMat: THREE.MeshBasicNodeMaterial;
   private decalTex: THREE.CanvasTexture | null = null;
   private groundTex: THREE.CanvasTexture | null = null;
@@ -254,7 +266,9 @@ export class ExitTownHost {
   private readonly barYIM: THREE.InstancedMesh;
   private readonly barBIM: THREE.InstancedMesh;
   private readonly barFlashIM: THREE.InstancedMesh;
+  private readonly stripesMesh: THREE.Mesh;
   private readonly poolGroup = new THREE.Group();
+  private readonly localCam = new THREE.PerspectiveCamera();
 
   private activeGroup: THREE.Group | null = null;
   private block: { mesh: THREE.Mesh; sheet: THREE.Texture; update: (c: THREE.Camera, only?: 0 | 1 | 2 | 3) => number; dispose: () => void } | null = null;
@@ -329,8 +343,8 @@ export class ExitTownHost {
       mat.colorNode = node.rgb.mul(gain).mul(float(1.0).sub(fogT.mul(0.65))).mul(clamp(uExposure.mul(2.1), 0.42, 1.15)) as never;
       return mat;
     };
-    this.sharedMotelSignMat = mkSignMat(this.motelSignTexNode, 'nd-exit-town-motel-sign', 1.18);
-    this.sharedDinerSignMat = mkSignMat(this.dinerSignTexNode, 'nd-exit-town-diner-sign', 1.24);
+    this.sharedMotelSignMat = mkSignMat(this.motelSignTexNode, 'nd-exit-town-motel-sign', 0.84);
+    this.sharedDinerSignMat = mkSignMat(this.dinerSignTexNode, 'nd-exit-town-diner-sign', 0.88);
 
     this.sharedPoleMat = makeTownSolidLitMat('nd-town-pole', [0.055, 0.06, 0.068], 0.006);
     this.sharedLensMat = new THREE.MeshBasicNodeMaterial();
@@ -386,8 +400,21 @@ export class ExitTownHost {
     this.sharedBarFlashMat.name = 'nd-town-bar-flash';
     this.sharedBarFlashMat.colorNode = uniform(new THREE.Color(SODIUM_TINT.x * 84, SODIUM_TINT.y * 52, SODIUM_TINT.z * 10)).mul(uExposure) as never;
 
-    // Exact match to `districtSteps(lots, 21, { atlasSide, shade: this.shadeNode })` (`dusk = true`, `night = undefined`).
-    this.sharedDistrictPwMat = createDistrictMaterial(this.dummyTex, this.atlasSide, this.atlasSide, true, this.shadeNode, undefined);
+    // Retroreflective 12 cm Main St stripes (vertex-colored yellow center + white edges, lit by headlights & lamps).
+    const sCol = attribute('color', 'vec3');
+    this.sharedStripeMat = new THREE.MeshBasicNodeMaterial({ vertexColors: true, side: THREE.FrontSide });
+    this.sharedStripeMat.name = 'nd-exit-town-stripes';
+    this.sharedStripeMat.colorNode = Fn(() => {
+      const p = positionWorld.toVar();
+      const n = vec3(0, 1, 0);
+      const sum = evalLights(p, n, sCol, vec3(0.015), sCol.mul(2.4), true, true);
+      const fogT = float(1.0).sub(exp(length(p).mul(-AIR).mul(mix(float(1.35), float(2.8), nightState.wetness))));
+      const horizonCol = vec3(MOON_TINT.x, MOON_TINT.y, MOON_TINT.z).mul(0.0024).add(nightState.townGlow.mul(0.6));
+      return ditherNight(clamp(mix(sum, horizonCol, clamp(fogT, 0.0, 0.86)).mul(uExposure), 0.0, HALF_MAX));
+    })();
+
+    // Exact match to `districtSteps(lots, 21, { atlasSide, prioritizeFronts: true, wallShade: this.wallShade })`.
+    this.sharedDistrictPwMat = createDistrictMaterial(this.dummyTex, this.atlasSide, this.atlasSide, true, undefined, undefined, this.wallShade);
 
     // Clearing-only pad (`noFlatten: true` so roadWorker keeps the real sloped hillside!).
     this.clearPad = {
@@ -440,12 +467,14 @@ export class ExitTownHost {
     this.barYIM = new THREE.InstancedMesh(this.unitBox, this.sharedBarYMat, maxBarricades * 6);
     this.barBIM = new THREE.InstancedMesh(this.unitBox, this.sharedBarBMat, maxBarricades * 9);
     this.barFlashIM = new THREE.InstancedMesh(this.barLampGeo, this.sharedBarFlashMat, maxBarricades * 3);
+    this.stripesMesh = new THREE.Mesh(this.tinyTriCol, this.sharedStripeMat);
+    this.stripesMesh.name = 'exit-town-road-stripes';
     for (const im of [this.polesIM, this.lensIM, this.porchIM, this.decalIM, this.trunksIM, this.leavesIM, this.barYIM, this.barBIM, this.barFlashIM]) {
       im.count = 0;
       im.frustumCulled = false;
     }
     this.poolGroup.add(
-      this.groundMesh, this.motelSignMesh, this.dinerSignMesh, this.parkedMesh,
+      this.groundMesh, this.stripesMesh, this.motelSignMesh, this.dinerSignMesh, this.parkedMesh,
       this.polesIM, this.lensIM, this.porchIM, this.decalIM,
       this.trunksIM, this.leavesIM, this.barYIM, this.barBIM, this.barFlashIM,
     );
@@ -665,13 +694,17 @@ export class ExitTownHost {
       if (recipe.kind === 'shop') {
         for (const f of building.facades) f.party = false;
       }
-      return { x, y: y - TOWN_DATUM + 0.02, z: -z, turn, building };
+      const nearMain = Math.abs(x) < 32;
+      const isCommercial = ['shop', 'motel', 'diner', 'fuel', 'brick'].includes(recipe.kind);
+      const priority = nearMain ? (isCommercial ? 3 : 2) : 1;
+      return { x, y: y - TOWN_DATUM + 0.02, z: -z, turn, building, priority };
     });
-    // `hour = 21`: genuine night lighting (`fronts.ts` `dark = true`: glowing golden storefronts,
-    // 64% warm lit windows, dark reflective unlit glass, deep blue night wash + 3D `interiorRoom`!).
+    // `hour = 21`: genuine night lighting with sharp prioritized Main St shop fronts & lamp-driven walls.
     this.buildGen = districtSteps(lots, 21, {
       atlasSide: this.atlasSide,
-      shade: this.shadeNode,
+      prioritizeFronts: true,
+      anisotropy: this.phone ? 4 : 8,
+      wallShade: this.wallShade,
     });
   }
 
@@ -808,7 +841,7 @@ export class ExitTownHost {
       if (commercial) {
         rect(0, (d - reach) / 2, w * 2 - 2, d + reach, '#2c2e34');
         if (recipe.kind !== 'fuel') {
-          for (let i = -4; i <= 4; i++) rect(i * 2.9, -recipe.depth / 2 - 5, 0.22, 4.8, '#c8c0a6');
+          for (let i = -4; i <= 4; i++) rect(i * 2.9, -recipe.depth / 2 - 5, 0.12, 4.8, '#c8c0a6');
         }
       } else {
         rect(0, -reach / 2, recipe.kind === 'shop' ? w * 2 : 2.4, reach, '#4e4b45');
@@ -831,20 +864,70 @@ export class ExitTownHost {
     for (const r of roads) stroke(r, r.width + (r.style === 'main' ? 4 : 1.6), '#524f48');
     for (const r of roads) stroke(r, r.width, r.style === 'highway' ? '#202227' : '#25272d');
     for (const r of roads) {
-      if (r.style === 'main') stroke(r, 0.28, '#d49d35');
-      if (r.style === 'highway') stroke(r, 0.24, '#cbc8bc', [4, 8]);
+      if (r.style === 'highway') stroke(r, 0.13, '#cbc8bc', [4, 8]);
     }
     for (const { b } of this.plan.spine) {
       rect(b.x, b.z, 8, 7, '#25272d');
-      for (let j = -3; j <= 3; j++) rect(j, b.z - 5, 0.56, 2.1, '#d2d0c4');
+      for (let j = -3; j <= 3; j++) rect(j, b.z - 5, 0.42, 2.0, '#c8c6ba');
     }
     for (const { a, b } of this.plan.spine) {
       for (const side of [-1, 1]) {
         for (let z = a.z + 5; z < b.z - 5; z += 2.5) rect(5 * side, z, 2.0, 0.16, '#3d3a34');
         for (const x of [1.25, 2.7]) rect(x * side, (a.z + b.z) / 2, 0.68, b.z - a.z - 9, '#0f101442');
-        rect(3.77 * side, (a.z + b.z) / 2, 0.17, b.z - a.z - 9, '#ccc6ac');
       }
     }
+
+    // Crisp real-width (11–12 cm) 3D road stripes along Main St (zero ground-canvas smear!).
+    const sPos: number[] = [];
+    const sNrm: number[] = [];
+    const sCol: number[] = [];
+    const sIdx: number[] = [];
+    const addStripe = (x: number, z0: number, z1: number, width: number, rgb: [number, number, number]) => {
+      const steps = Math.max(1, Math.ceil((z1 - z0) / 4));
+      for (let k = 0; k < steps; k++) {
+        const za = z0 + ((z1 - z0) * k) / steps;
+        const zb = z0 + ((z1 - z0) * (k + 1)) / steps;
+        const ya = this.heightAtTown(x, za) - TOWN_DATUM + 0.115;
+        const yb = this.heightAtTown(x, zb) - TOWN_DATUM + 0.115;
+        const hw = width * 0.5;
+        const base = sPos.length / 3;
+        sPos.push(x - hw, ya, -za, x + hw, ya, -za, x + hw, yb, -zb, x - hw, yb, -zb);
+        for (let v = 0; v < 4; v++) {
+          sNrm.push(0, 1, 0);
+          sCol.push(rgb[0], rgb[1], rgb[2]);
+        }
+        sIdx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+      }
+    };
+    const yellow: [number, number, number] = [0.76, 0.50, 0.08];
+    const whiteEdge: [number, number, number] = [0.68, 0.66, 0.60];
+    for (const [si, { a, b }] of this.plan.spine.entries()) {
+      const z0 = Math.max(16, a.z + 4.0);
+      const z1 = b.z - 4.0;
+      if (z1 <= z0) continue;
+      // 12 cm white edge lines
+      addStripe(-3.75, z0, z1, 0.12, whiteEdge);
+      addStripe(3.75, z0, z1, 0.12, whiteEdge);
+      if (si === 1 || si === 2) {
+        // Double solid 11 cm yellow center stripes through downtown blocks (12 cm gap)
+        addStripe(-0.115, z0, z1, 0.11, yellow);
+        addStripe(0.115, z0, z1, 0.11, yellow);
+      } else {
+        // Dashed 12 cm yellow center stripe (3 m dash / 5 m gap) on ramp & outer residential blocks
+        for (let z = z0; z < z1 - 0.5; z += 8.0) {
+          addStripe(0, z, Math.min(z1, z + 3.0), 0.12, yellow);
+        }
+      }
+    }
+    const sGeo = new THREE.BufferGeometry();
+    sGeo.setAttribute('position', new THREE.Float32BufferAttribute(sPos, 3));
+    sGeo.setAttribute('normal', new THREE.Float32BufferAttribute(sNrm, 3));
+    sGeo.setAttribute('color', new THREE.Float32BufferAttribute(sCol, 3));
+    sGeo.setIndex(sIdx);
+    this.stripesMesh.geometry = sGeo;
+    this.stripesMesh.visible = true;
+    this.addGeoBytes(sGeo);
+    disp.push(sGeo);
 
     const map = new THREE.CanvasTexture(canvas);
     map.colorSpace = THREE.SRGBColorSpace;
@@ -1204,7 +1287,16 @@ export class ExitTownHost {
       const pz = this.pos0[2] - origin[2];
       this.activeGroup.position.set(px, py, pz);
       this.poolGroup.position.set(px, py, pz);
-      this.block.update(camera);
+      // Transform floating-origin camera into `activeGroup`-local space so lot LOD matches real distance!
+      const dx = camera.position.x - px;
+      const dy = camera.position.y - py;
+      const dz = camera.position.z - pz;
+      this.localCam.position.set(
+        dx * this.cosT - dz * this.sinT,
+        dy,
+        dx * this.sinT + dz * this.cosT,
+      );
+      this.block.update(this.localCam);
       let tris = 0;
       let draws = 0;
       for (const root of [this.activeGroup, this.poolGroup]) {
@@ -1280,7 +1372,7 @@ export class ExitTownHost {
           : null,
       buildingAtlasBytes: this.atlasSide * this.atlasSide * 4,
       groundCanvasBytes: this.groundSide * this.groundSide * 4,
-      signCanvasBytes: 2 * 512 * 256 * 4,
+      signCanvasBytes: 2 * 1024 * 512 * 4,
       geometryBytes: this.geometryBytes,
       buildingsCount: this.plan.lots.length,
       streetsCount: this.plan.streets.length,
@@ -1313,6 +1405,7 @@ export class ExitTownHost {
     this.motelSignMesh.geometry = this.tinyPlane;
     this.dinerSignMesh.geometry = this.tinyPlane;
     this.parkedMesh.geometry = this.tinyTriCol;
+    this.stripesMesh.geometry = this.tinyTriCol;
     for (const im of [this.polesIM, this.lensIM, this.porchIM, this.decalIM, this.trunksIM, this.leavesIM, this.barYIM, this.barBIM, this.barFlashIM]) {
       im.count = 0;
     }

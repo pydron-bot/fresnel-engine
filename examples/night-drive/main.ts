@@ -624,11 +624,12 @@ scene.add(prewarmGroup);
 const townPrewarm = exitTown.buildPrewarmGroup();
 prewarmGroup.add(townPrewarm);
 
-const savedVis: [THREE.Object3D, boolean, number | undefined][] = [];
+const savedVis: [THREE.Object3D, boolean, number | undefined, boolean][] = [];
 scene.traverse((obj) => {
   const im = obj as THREE.InstancedMesh;
-  savedVis.push([obj, obj.visible, im.isInstancedMesh ? im.count : undefined]);
+  savedVis.push([obj, obj.visible, im.isInstancedMesh ? im.count : undefined, obj.frustumCulled]);
   obj.visible = true;
+  obj.frustumCulled = false;
   if (im.isInstancedMesh && im.count === 0) im.count = 1;
 });
 await renderer.compileAsync(scene, camera);
@@ -639,7 +640,7 @@ const vUp = new THREE.Vector3();
 const vEye = new THREE.Vector3();
 const vLook = new THREE.Vector3();
 
-// Aim camera at the real starting view and warm two throwaway frames + mirror pass behind #loading.
+// Aim camera at both the starting view AND eye view (plus live mirrors) behind #loading -> 0 compiles on first V switch!
 {
   const f0 = service.sample(player);
   vFwd.set(f0.forward[0], f0.forward[1], f0.forward[2]).normalize();
@@ -648,36 +649,41 @@ const vLook = new THREE.Vector3();
   matCar.makeBasis(vRight.clone().negate(), vUp, vFwd);
   car.root.position.set(0, 0, 0);
   car.root.quaternion.setFromRotationMatrix(matCar);
-  if (viewMode === 'eye') {
-    vEye.copy(car.eyeLocal).applyQuaternion(car.root.quaternion);
-    vLook.copy(vEye).addScaledVector(vFwd, 40).addScaledVector(vUp, -0.6);
-  } else {
+  // Warm Eye-view cabin & mirrors first regardless of initial ?view=.
+  vEye.copy(car.eyeLocal).applyQuaternion(car.root.quaternion);
+  vLook.copy(vEye).addScaledVector(vFwd, 40).addScaledVector(vUp, -0.6);
+  camera.position.copy(vEye);
+  camera.lookAt(vLook);
+  skyDome.position.copy(camera.position);
+  trafficLights.update(0.016, service, initOrigin, player.s, car.root.quaternion, car.root.position, camera.position);
+  if (car.updateMirrors) {
+    car.updateMirrors(renderer, scene, car.root.quaternion, car.root.position, vFwd, vUp, vRight, 999);
+  }
+  renderer.render(scene, camera);
+  if (viewMode === 'chase') {
     const back = currentVeh === 'semi' ? -20.5 : currentVeh === 'motorcycle' ? -5.0 : currentVeh === 'pickup' ? -9.2 : -7.8;
     const up = currentVeh === 'semi' ? 5.2 : currentVeh === 'motorcycle' ? 2.1 : currentVeh === 'pickup' ? 3.1 : 2.55;
     vEye.set(0, 0, 0).addScaledVector(vFwd, back).addScaledVector(vUp, up);
     vLook.set(0, 0, 0).addScaledVector(vFwd, 22).addScaledVector(vUp, currentVeh === 'semi' ? 1.8 : 0.9);
+    camera.position.copy(vEye);
+    camera.lookAt(vLook);
   }
-  camera.position.copy(vEye);
-  camera.lookAt(vLook);
   const camOvr = (window as unknown as { __nightDriveCamOverride?: { eye: [number, number, number]; look: [number, number, number] } | null }).__nightDriveCamOverride;
   if (camOvr) {
     camera.position.set(camOvr.eye[0], camOvr.eye[1], camOvr.eye[2]);
     camera.lookAt(camOvr.look[0], camOvr.look[1], camOvr.look[2]);
   }
   skyDome.position.copy(camera.position);
-  trafficLights.update(0.016, service, initOrigin, player.s, car.root.quaternion, car.root.position, camera.position);
 }
 renderer.render(scene, camera);
-if (car.updateMirrors) {
-  car.updateMirrors(renderer, scene, car.root.quaternion, car.root.position, vFwd, vUp, vRight, 999);
-}
 await new Promise((r) => setTimeout(r, 80));
 renderer.render(scene, camera);
 // Hide prewarm meshes from draw list AFTER warming (keeping objects alive pins `RenderPipelines` refCount >= 1 — 0 compiles during drive!).
 prewarmGroup.visible = false;
-for (const [obj, vis, cnt] of savedVis) {
+for (const [obj, vis, cnt, fc] of savedVis) {
   if (obj === prewarmGroup || obj.parent === prewarmGroup) continue;
   obj.visible = vis;
+  obj.frustumCulled = fc;
   if (cnt !== undefined) (obj as THREE.InstancedMesh).count = cnt;
 }
 // One final pre-release render with real visibility states so `basePipes` strictly measures driving compiles.
