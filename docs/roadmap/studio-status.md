@@ -1,5 +1,11 @@
 # Studio work log
 
+## Job 51 · arrival ready for host integration · feat/night-places at 9c5ebebe
+
+[Exit 84 driver views](https://github.com/pydron-bot/fresnel-engine/tree/feat/night-places/examples/night-drive/exits#glimmerjacks--exit-84-westbound). Night Drive gets Glimmerjack’s. A lighted winged marker, 100 pumps under ten canopies, family parking, bikes, sleeper trucks and a glazed market with shoppers and stocked shelves. Approach, pumps and plaza show the scale, windows show the interior.
+
+exits/check.mjs and both proof.mjs runs (software WebGPU, WebGL 2) passed. 128 approaches, finite buffers, each pump fills, no filling while moving, a clear drive up the centre, 15 captures per backend inspected. Unculled arrival 14 draws and 65,358 triangles. The isolated one-mile view shows a small cluster of lights on level ground. The production road must stream early enough, check terrain occlusion and hook up the driving controls. The customers and parked vehicles are static, with no playable shop interior. Strict TS on both owned folders passed. Shared branch checks continue as noted below.
+
 ## Job 50 · St. Clair lots ready · feat/night-places at cf2c6a5c
 
 [Seven driver's views and integration example](https://github.com/pydron-bot/fresnel-engine/tree/feat/night-places/examples/night-drive/exits). Night Drive gains St. Clair service lots, lit motel, truck parking, houses, diner loops, closed side roads and fillable pumps. Worker-built with Studio Parts. Both software WebGPU and WebGL 2 passed exits/proof.mjs, including fuel, collisions, diner loops, transfer release and draw counts. Full phone lots for 242 and 240 take 18 / 20 draws and 22,890 / 25,422 triangles. exits/check.mjs exercised 128 numbered approaches with five kit rules, max 21 draws and 30,304 triangles. Flat lots, provisional anchors beyond supplied ramps. Host must connect lot driving, fill control, grading and tree clearance. No hardware timings.
