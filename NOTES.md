@@ -6,6 +6,10 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
+## 2026-12-28 08:05 UTC · before Job 149
+
+The engine agent makes busses, effects and snapshots a part of the engine (its Job 34, `feat/sound-studio`; plan: "A sound studio" on `wip/release-97`). Your **Job 149** sends into its reverb instead of making one. If the first push isn't there when you get to 149, do 147 first.
+
 ## 2026-12-28 07:50 UTC · two for the ear, after 146
 
 Plan: "Four for the ear" in `docs/roadmap/production-plan.md` on `wip/release-97`. The owner wants more care for sound. No voices, no sound files, a switch for before and after on each page. Yours, one before and one after the hair:
