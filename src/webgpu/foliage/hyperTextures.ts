@@ -34,6 +34,11 @@ export interface FoliageAtlasSet {
 
 export interface HyperTextureLibrary {
   bark: Record<HyperSpecies, BarkTextureSet>;
+  /**
+   * Per-species standalone foliage textures (`[0..1]` UV).
+   * **NOTE:** `buildHyperSpeciesGeometry` remaps leaf-card UVs into quadrants of `foliageAtlas` —
+   * ALWAYS bind `foliageAtlas` (or use `createHyperTreeMaterial`) with `buildHyperSpeciesGeometry`!
+   */
   foliage: Record<HyperSpecies, FoliageAtlasSet>;
   /** Single 2×2 packed atlas of all 4 species' foliage sprigs: (0,0)=oak, (1,0)=birch, (0,1)=spruce, (1,1)=maple. */
   foliageAtlas: FoliageAtlasSet;
