@@ -2,6 +2,30 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-28 — Job 174 complete (step 1): Effects system format, WebGPU compute & CPU runners, 4 public-format effects (`feat/effects-system`)
+
+- **Format pushed early for Studio Job 62 (`9c96cb0c`):**
+  - Pure-TS public schema [`src/experimental/effects/format.ts`](../../src/experimental/effects/format.ts) + concise reference [`docs/roadmap/effects-format.md`](effects-format.md) (**zero Three.js / WebGPU / DOM imports**), covering points 1–4 of `wip/release-100`: `EffectFile`, emitters, shapes (`point | line | disc | sphere | box | mesh | path`), looks (`shape | texture | flipbook | mesh | ribbon`), orientation (`camera | velocity | flat`), shading (`lit | glow`), blend (`normal | additive | premul`), curves over life with random ranges (`size`, `color`, `opacity`, `speed`, `spin`, `light`, `sounds`), reorderable behavior card stack (`gravity`, `drag`, `wind`, divergence-free `turbulence`, `swirl`, `attractor`, `path`, `bounds`, `bounce_ground`, `bounce_depth`, `kill_water`, `decal`, `sub_emit`), shared `FieldSpec`, deterministic `seed`, validator, JSON round-trip, cost estimator, and GPU LUT bakers.
+- **Both runners side by side from the exact same `EffectFile`:**
+  - `cpuRunner.ts`: pure-TS deterministic CPU simulation runner (`WebGL 2` / `Phone` fallback & Vitest-verified).
+  - `gpuRunner.ts`: Three.js r186 **WebGPU compute simulation** (`Fn().compute(count)` over `StorageInstancedBufferAttribute`, zero CPU readback) + **one unified procedural-shape premultiplied shader** (reusing `getFxNoiseTexture()`, soft circular `edgeFade` so HDR glows never show square quad borders, soft floor fade for `lit` mist/smoke). Added in-place `applyEffectFile()` uniform hot-swap (**`switchCompiles: 0`** when swapping effects during play).
+- **Four starter effects made strictly with the public `EffectFile` format (`presets.ts`):** `campfire`, `waterfall_mist`, `fireworks`, `portal`. (Remaining 8 wait for owner review.)
+- **Which campfire is better (`docs/benchmarks/j174_proof/j174_firecompare.webp`)?** Plainly **the new `EffectFile` `campfire` (right) is better** than today's `FireFx` (`src/vfx/fire.ts`, left): cohesive glowing orange-white flame plume rising into soft curling wood smoke with sleek velocity-stretched embers, versus `FireFx`'s sparse chopped floating puffs. One honest detail: `FireFx` keeps its smoke slightly tighter above the logs and lets the charred wood silhouette read darker at the very core; dialing `campfire` core opacity slightly lower will preserve that contrast when migrating `FireFx`.
+- **Benchmarks on real Quadro P1000 WebGPU (`0` console errors, distributed swarm so compute + draw scale cleanly):**
+  | Run | Viewport | Particles | Runner | Effect Draws | Frame ms (compute + draw + ground) | Switch Compiles |
+  |---|---:|---:|---|---:|---:|---:|
+  | `gpu_1k` | `1280×720` | `1,000` | WebGPU compute | `1` | `1.91 ms` | `0` |
+  | `gpu_10k` | `1280×720` | `10,000` | WebGPU compute | `1` | `2.00 ms` | `0` |
+  | `gpu_100k` | `1280×720` | `100,000` | WebGPU compute | `1` | **`3.13 ms`** (`+1.22 ms` vs 1k ✓) | `0` |
+  | `cpu_10k` | `1280×720` | `10,000` | CPU runner | `1` | `9.30 ms` (4.7× slower) | `0` |
+  | `phone_4k_cpu` | `390×844` | `4,000` | CPU runner | `1` | `4.93 ms` | `0` |
+  | `phone_4k_gpu` | `390×844` | `4,000` | WebGPU compute | `1` | **`1.33 ms`** (3.7× faster) | `0` |
+  - *Honest note on overdraw:* Packing all `100,000` large (`1.95 m`) campfire smoke quads into one `0.34 m` spot hits a pure fragment fill-rate wall (`778 ms`). In real scenes, large soft smoke emitters stay `<= 64–180` sprites while `100k` pools go to small embers/sparks/confetti/dust/rain.
+  - *Honest parity note (`j174_parity_portal.webp`):* The `rim_ring` billboard on `portal` faces the camera instead of lying flush inside the torus arch plane when viewed off-axis; the next polish pass can align it cleanly to `orientation: 'flat'` rotated to the portal frame.
+- **Verified:** `tsc --noEmit` 0 errors, `tests/effectsSystem.test.ts` `4/4` pass (`860 ms`), WebGPU `0` console errors.
+- **Proofs (`docs/benchmarks/j174_proof/`):** `j174_grid.webp`, `j174_firecompare.webp`, `j174_parity_campfire.webp`, `j174_parity_portal.webp`, `j174_phone.webp`.
+- **Remaining queue order:** `175` (done) → `173` (done) → `174` (done) → **`170` (evening street relit, `feat/film-camera`, NEXT!)** → **`171` (15 more furnishings, `feat/furnishings`)** → **`163` (storm revisit, `feat/storm`)**.
+
 ## 2026-12-28 — Job 175 complete (awaiting owner review): Close-up face on Meta MHR LOD 1 measured head (`feat/face-close`)
 
 - **Why:** In Job 172 the skin & optical eye shaders were a real step, but `LivelyFace`'s simplified head underneath broke the illusion (broad jaw, wide flat mouth, staring eyes, blunt hair with a lock over the eye). Job 175 replaces `LivelyFace` **for close-ups only** with Meta's Momentum Human Rig v1.2.2 **LOD 1** head-and-shoulders bust (Apache License 2.0, `LICENSE-MHR.txt` kept alongside the asset).
