@@ -1,5 +1,11 @@
 # Studio work log
 
+## Job 57 · ready for review · feat/studio-desk at e925e98e
+
+All 30 Studio scripts passed, including the unchanged repeats of shell files after a save wait timed out and trees after Chromium crashed. Eight unit shards passed with 6,394 tests and one existing skip. The original archive still round-trips byte-for-byte with the old writer. The expanded archive check now includes a mix pointing to a song. Typecheck, library, package, reference, site, standalone and the production [desk walkthrough](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-desk/docs/roadmap/studio-sound-desk.md) passed as recorded below. Software Chromium only.
+
+**Job 58 update** · Through 4065bf7b all builds and typed examples passed. Reflowed the sample grid for portrait and reserved space behind the controls. Sound studio draws its entire scene in Canvas 2D. The smoke script now checks that exact canvas with the same brightness thresholds, with a new self-check for missing, drawn and blank states. Every 3D page still requires its GPU canvas. Retrying two shards after five-second timeouts with software rendering running in parallel.
+
 ## Job 58 · integration pushed · feat/together-1
 
 Starting from rc.97 at 8efc1760, the eight merge commits in order are 4b7414a2, d7f0790e, 2a4ce1d9, 5233209c, 2478c4bb, b15471a0, beff317e and **d9575d18**. Road shaders are separate. Kept the new hair controls and hair rim shading in Faces. Excluded hair from the skin mask, selected LUT at every tier, removed the Ultra post pass from the lab and kept the engine API. Combined cloth and material exports. One Vite entry for Sound studio. No version changes.
