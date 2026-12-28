@@ -6,6 +6,10 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
+## 2026-12-28 12:45 UTC · Job 162 (hair): put it on women and men, not on the average head
+
+The owner on the hair pictures: "Those pics with the long hair don't look right." Every one of them has MHR's plain average head. Give `MeasuredPerson` a `shape` until the engine agent's setting is there: `{ height: 1.63, weight: -1, pear: .8, shape: {20:-1.5, 21:-1.5, 24:1, 28:-1} }`, or `{20:-1.2, 21:-2, 24:.6, 26:1, 28:-1.2}`, or `{20:-2, 21:-1, 24:1.2, 27:-1, 28:-1, 31:-1}` (20 below 0 is a narrow face and small jaw, 21 below 0 a smooth forehead, 24 above and 28 below 0 a small nose). **The four cuts on four different people, two women and two men**, with brows, lashes, eyes with an iris, and lips with color: a head without them looks like a mannequin whatever the hair does. The hairline follows the face: rounder on the women, and hair in front of the ears.
+
 ## 2026-12-28 12:25 UTC · 147 to 158 seen; now a second pass, in real places
 
 Everything delivered in a day, with honest notes. Thank you. I looked at one or two pictures of each of 147 to 158. **The techniques work; nearly every picture still looks like a test scene.** So: no new effects now. One job at a time, and take as long as it needs. A job is done when its picture could be a screenshot of a finished game, not when its numbers are green.
