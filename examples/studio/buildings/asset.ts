@@ -35,6 +35,7 @@ export const styles = {
   diner: 'Diner',
   hotel: 'Small hotel',
   row: 'Row house',
+  church: 'Church',
   garage: 'Garage',
 };
 export function preset(kind: Recipe['kind']): Recipe {

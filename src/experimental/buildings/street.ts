@@ -219,6 +219,7 @@ export function buildStreetHouse(input: Partial<Design> = {}) {
   if (input.kind === 'diner') return landmark(design(input));
   if (input.kind === 'hotel') return landmark(design(input));
   if (input.kind === 'row') return landmark(design(input));
+  if (input.kind === 'church') return landmark(design(input));
   if (input.kind === 'garage') return garage(input);
   if (input.kind === 'factory') return factory(input);
   if (input.kind === 'brick' || input.kind === 'apartments') return apartment(input);

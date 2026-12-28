@@ -25,6 +25,7 @@ const sizes: Record<Style, readonly [number, number, number, number, number]> = 
   diner: [9, 32, 6, 16, 2.45],
   hotel: [12, 38, 10, 26, 2.7],
   row: [5.5, 12, 7, 21, 2.05],
+  church: [7, 18, 10, 36, 2.8],
   garage: [34, 72, 36, 64, 4.5],
 };
 export function metricLimits(style: Style) {
@@ -80,6 +81,7 @@ export function paneWidth(r: Design, ground: boolean, shed = false) {
     case 'diner': return 1.96;
     case 'hotel': return 1.62;
     case 'row': return 1.15;
+    case 'church': return 1.27;
     case 'brick':
       return 1.36;
     case 'apartments':

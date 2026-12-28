@@ -99,6 +99,7 @@ export function landmark(input: Design) {
     else if (p.recipe.kind === 'diner') diner(m, p);
     else if (p.recipe.kind === 'hotel') hotel(m, p);
     else if (p.recipe.kind === 'row') rowHouse(m, p);
+    else if (p.recipe.kind === 'church') church(m, p);
     else gallery(m, p);
   });
 }
@@ -151,7 +152,13 @@ export function landmarkFront(c: CanvasRenderingContext2D, p: Parcel, wall: Wall
       rect(steel, x - 0.08, t - 0.08, a + 0.16, b + 0.16);
       rect(dark ? (rand > 0.38 ? 0xffcd80 : 0x213043) : 0x5387a4, x, t, a, b);
       rect(dark ? (rand > 0.38 ? 0xd48247 : steel) : 0x30415a, x, t + b * 0.51, a, b * 0.49);
-      if (r.kind === 'diner') {
+      if (r.kind === 'church') {
+        for (let k = 0; k < 5; k++) {
+          rect([accent, trim, 0x669abc, 0xae5371, trim][k], x + (a * k) / 5, t, a / 5 - 0.03, b);
+        }
+        rect(steel, x, t + b * 0.32, a, 0.05);
+        rect(steel, x, t + b * 0.68, a, 0.05);
+      } else if (r.kind === 'diner') {
         rect(trim, x + 0.05, t + b * 0.72, a - 0.1, b * 0.28);
         rect(ivory, x + 0.12, t + b * 0.73, a - 0.24, 0.04);
         rect(steel, x + a * 0.5, t, 0.03, 0.34);
@@ -357,5 +364,101 @@ function rowHouse(m: Parts, p: Parcel) {
         }
       }
     }
+  }
+}
+
+function gable(m: Parts, p: Parcel, snow: boolean) {
+  const r = p.recipe,
+    { width: w, depth: d } = r;
+  const h = r.floors * r.storey,
+    rise = r.pitch + w * 0.17,
+    ridge = h + rise;
+  const edge = w / 2 + 0.54,
+    end = d / 2 + 0.55;
+  const [paint, metal] = schemes[r.palette];
+  for (const side of [-1, 1]) {
+    const x = edge * side,
+      z = (end - 0.54) * side;
+    m.face(snow ? 0x976241 : ivory, [
+      [-w / 2, h, z],
+      [w / 2, h, z],
+      [0, ridge, z],
+    ]);
+    m.face(snow ? 0xe4f5ff : paint, [
+      [x, h - 0.18, -end],
+      [x, h - 0.18, end],
+      [0, ridge, end],
+      [0, ridge, -end],
+    ]);
+    for (const a of [-end, end])
+      m.face(snow ? 0x543a2d : metal, [
+        [x, h - 0.18, a],
+        [x, h - 0.41, a],
+        [0, ridge - 0.23, a],
+        [0, ridge, a],
+      ]);
+    if (m.level === 2) continue;
+    m.block(paint, x, h - 0.28, 0, 0.12, 0.23, d + 1.12);
+    const count = Math.floor(d / (snow ? 1.25 : 0.62));
+    for (let i = 0; i <= count; i++) {
+      const a = (i / count - 0.5) * d;
+      if (!m.level)
+        m.face(snow ? 0xc6dce8 : steel, [
+          [x, h - 0.15, a],
+          [x, h - 0.15, a + 0.05],
+          [0, ridge + 0.03, a + 0.05],
+          [0, ridge + 0.03, a],
+        ]);
+    }
+  }
+  return ridge;
+}
+function church(m: Parts, p: Parcel) {
+  const { width: w, depth: d, storey: h, palette } = p.recipe,
+    z = d / 2;
+  const [paint, trim] = schemes[palette];
+  const ridge = gable(m, p, false);
+  const b = z - 1.95,
+    cap = ridge + 2.3;
+  m.block(ivory, 0, ridge, b, 2.68, 4.6, 2.68);
+  for (const y of [ridge + 0.14, cap]) m.block(paint, 0, y, b, 2.98, 0.23, 2.98);
+  for (const i of [-1, 1]) {
+    m.face(paint, [
+      [i * 1.48, cap, -1.48 + b],
+      [i * 1.48, cap, 1.48 + b],
+      [0, cap + 4.67, b],
+    ]);
+    m.face(i === 1 ? steel : paint, [
+      [-1.48, cap, i * 1.48 + b],
+      [1.48, cap, i * 1.48 + b],
+      [0, cap + 4.67, b],
+    ]);
+  }
+  m.block(steel, 0, cap + 4.94, b, 0.1, 1.37, 0.1);
+  m.block(steel, 0, cap + 5.18, b, 0.8, 0.1, 0.1);
+  if (m.level === 2) return;
+  for (const i of [-1, 1]) {
+    m.block(steel, i * 1.34, ridge + 1.13, b, 0.08, 1.26, 1.23);
+    m.block(steel, 0, ridge + 1.13, b + i * 1.34, 1.23, 1.26, 0.08);
+    for (let j = 0; j < 6; j++) {
+      m.block(trim, i * 1.4, ridge + 0.57 + j * 0.22, b, 0.1, 0.06, 1.29);
+      m.block(trim, 0, ridge + 0.57 + j * 0.22, b + i * 1.4, 1.29, 0.06, 0.1);
+    }
+    const n = countFor(p.recipe, d);
+    for (let j = 0; j <= n; j++) {
+      const a = (j / n - 0.5) * d;
+      m.block(0xafa899, i * (w / 2 + 0.17), h * 0.41, a, 0.35, h * 0.82, 0.36);
+      m.block(ivory, i * (w / 2 + 0.19), 0.42, a, 0.44, 0.84, 0.48);
+    }
+  }
+  const rose = (a: number, rad: number): [number, number, number] => [
+    rad * Math.sin(a),
+    h + 0.66 + rad * Math.cos(a),
+    z + 0.065,
+  ];
+  for (let k = 0; k < 16; k++) {
+    const a = (k * Math.PI) / 8;
+    m.face(k % 2 ? trim : paint, [rose(0, 0), rose(a, 0.89), rose(a + Math.PI / 8, 0.89)]);
+    m.face(steel, [rose(a, 0.89), rose(a, 1), rose(a + Math.PI / 8, 1), rose(a + Math.PI / 8, 0.89)]);
   }
 }
