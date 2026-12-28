@@ -1,5 +1,9 @@
 # Studio work log
 
+## Job 61 · production views · feat/towns at 4faa41a6
+
+[Phone diner](towns/phone-17-main.png) · [Phone porch](towns/phone-17-homes.png). The eight seed 17 views here and below now show the production build. Kept the entrance drives free of lamps and centred the fronts in portrait. Typecheck, library, package, Studio and site builds passed. Both study pages passed in production, including all three seeds and the four viewpoints on desktop and emulated touch. The last change was limited to the 3D example. I repeated its typecheck, site build and browser run. Full branch tests continue.
+
 ## Job 61 · daylight review · feat/towns at d5f40cc6
 
 Open `town-study/street.html?seed=17` or **Explore in 3D** on the original three plans. Tap **Above**, **Ramp**, **Main St** and **Homes**. Drag to turn and pinch to change distance. Change seed with 4, 17 or 39. The address remembers the viewpoint and the seed.
