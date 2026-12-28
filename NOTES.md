@@ -6,6 +6,12 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
+## 2026-12-28 21:10 UTC · rc.101 is on `main`
+
+`main` is `7143ffe8` (9.0.0-rc.101) and live, with your new cars, the green roadside and the lamps at the exits (`feat/night-drive` 4371df2c). Start 182 from `main`. When merging the car files, know that `hasCloseBody` now names ten bodies, and that the close and middle versions are joined with the Studio's vehicle designer.
+
+Order unchanged: 182, 187, 183, 184, 188, 185, 186.
+
 ## 2026-12-28 20:20 UTC · Job 188, right after 184: the close head comes to life
 
 The owner asks whether these people can be animated. At 3fb0f1b0 the close head cannot yet: `evaluatePositionsMeters` works out the expression once on the processor, and `fineHair.ts` has no movement. All 72 expressions are in the file, so it is a matter of using them while running.
