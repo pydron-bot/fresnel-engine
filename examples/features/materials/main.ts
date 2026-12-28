@@ -308,6 +308,9 @@ const target = new THREE.Vector3(0, 0.6, 0);
 let yaw = 0.28;
 let pitch = 0.28;
 let dist = 5.4;
+let autoFrame = true;
+let halfWidth = 0;
+let halfDepth = 0;
 let drag = false;
 let lastX = 0;
 let lastY = 0;
@@ -351,10 +354,13 @@ function layoutSet(mode: SetMode, shape: ShapeMode, resetCam = true): void {
   currentSet = mode;
   currentShape = shape;
   const list = visibleRecipes(mode);
-  const cols = mode === 'all' ? 8 : mode === 'hero12' ? 4 : Math.min(4, list.length);
+  const portrait = camera.aspect < 0.85;
+  const cols = mode === 'all' ? (portrait ? 5 : 8) : Math.min(portrait ? 3 : 4, list.length);
   const rows = Math.ceil(list.length / cols);
   const spX = 1.24;
   const spZ = 1.32;
+  halfWidth = cols * spX * 0.5;
+  halfDepth = rows * spZ * 0.5;
 
   for (const s of slots.values()) s.root.visible = false;
   list.forEach((r, i) => {
@@ -379,19 +385,9 @@ function layoutSet(mode: SetMode, shape: ShapeMode, resetCam = true): void {
 
   if (resetCam && !focusedId) {
     target.set(0, 0.58, 0);
-    if (mode === 'all') {
-      yaw = 0.08;
-      pitch = 0.44;
-      dist = 13.8;
-    } else if (mode === 'hero12') {
-      yaw = 0.22;
-      pitch = 0.34;
-      dist = 6.55 * Math.max(1, 1.15 / Math.max(0.45, camera.aspect));
-    } else {
-      yaw = 0.24;
-      pitch = 0.26;
-      dist = Math.max(2.9, cols * 1.18 + 1.0);
-    }
+    autoFrame = true;
+    yaw = portrait ? 0.08 : 0.14;
+    pitch = portrait ? 0.72 : 0.54;
   }
   updateBadge();
 }
@@ -467,7 +463,7 @@ function focusRecipe(id: string | null): void {
     target.copy(s.pos);
     yaw = 0.28;
     pitch = 0.20;
-    dist = 1.65;
+    autoFrame = true;
   } else {
     layoutSet(currentSet, currentShape, true);
   }
@@ -566,7 +562,8 @@ addEventListener('pointerup', (e) => {
   }
 });
 canvas.addEventListener('wheel', (e) => {
-  dist = Math.max(0.9, Math.min(26, dist * (1 + Math.sign(e.deltaY) * 0.09)));
+  autoFrame = false;
+  dist = Math.max(0.9, Math.min(60, dist * (1 + Math.sign(e.deltaY) * 0.09)));
 }, { passive: true });
 
 // Initial layout & prewarm ALL 44 recipes inside one quick off-screen warm frame so switching sets compiles NOTHING!
@@ -582,14 +579,16 @@ pipeline.render(0.016);
 const pipelinesAfterWarm = webgpuPipelines;
 
 // Switch to requested initial view (`hero12` by default) and apply URL controls.
-layoutSet(currentSet, currentShape, true);
-if (focusedId) focusRecipe(focusedId);
+layoutSet(initialSet, currentShape, true);
 lab.setBackend(pipeline.backendName === 'webgpu' ? 'WebGPU' : 'WebGL 2');
 lab.apply();
+if (initialFocus) focusRecipe(initialFocus);
 void load.done();
 
 const bindResize = bindViewportResize(canvas, (w, h) => {
+  const rotated = (camera.aspect < 0.85) !== (w / h < 0.85);
   camera.aspect = w / h;
+  if (rotated && !focusedId) layoutSet(currentSet, currentShape);
   camera.updateProjectionMatrix();
   pipeline.resize(w, h);
 });
@@ -600,6 +599,22 @@ let frames = 0;
 let smoothedDt = 16.7;
 
 function updateCamera(dt: number): void {
+  const { left, right, top, bottom } = lab.insets();
+  const inset = left + right < innerWidth * 0.6 && top + bottom < innerHeight * 0.6;
+  if (autoFrame && !slowMove) {
+    // Keep the near row inside the area left by the drawer, including on rotation.
+    const tan = Math.tan(camera.fov * Math.PI / 360);
+    const w = tan * (innerWidth - (inset ? left + right : 0)) / innerHeight;
+    const h = tan * (innerHeight - (inset ? top + bottom : 0)) / innerHeight;
+    if (focusedId) dist = 0.4 + 0.51 / Math.min(w, h);
+    else {
+      const c = Math.abs(Math.cos(yaw)), s = Math.abs(Math.sin(yaw));
+      const width = c * halfWidth + s * halfDepth;
+      const depth = s * halfWidth + c * halfDepth;
+      const height = Math.sin(pitch) * depth + Math.cos(pitch) * 0.62;
+      dist = Math.cos(pitch) * depth + 1.02 * Math.max(width / w, height / h);
+    }
+  }
   if (slowMove && !still) {
     t += dt;
     const sweep = 0.5 - 0.5 * Math.cos(t * 0.42);
@@ -620,8 +635,7 @@ function updateCamera(dt: number): void {
     );
   }
   camera.lookAt(target);
-  const { left, right, top, bottom } = lab.insets();
-  if (left + right < innerWidth * 0.6 && top + bottom < innerHeight * 0.6) {
+  if (inset) {
     camera.setViewOffset(innerWidth, innerHeight, (right - left) * 0.5, (bottom - top) * 0.5, innerWidth, innerHeight);
   } else {
     camera.clearViewOffset();
@@ -652,6 +666,7 @@ function stepFrame(dt: number): void {
   setSlowMove: (v: boolean) => { slowMove = v; },
   setCamera: (tx: number, ty: number, tz: number, nextYaw: number, nextPitch: number, nextDist: number) => {
     slowMove = false;
+    autoFrame = false;
     target.set(tx, ty, tz);
     yaw = nextYaw;
     pitch = nextPitch;
