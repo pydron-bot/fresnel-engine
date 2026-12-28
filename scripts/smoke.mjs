@@ -167,6 +167,8 @@ async function facesSmoke(page, _vp, errors) {
   const after = (js, seconds) => page.evaluate(([o, s]) => { globalThis.__fresnel.set(o); globalThis.__fresnel.run(s); return globalThis.__fresnel.stats(); }, [js, seconds]);
   const calm = await after({ mood: 'calm', talk: false }, 0.5);
   if (calm.lively !== 5) errors.push(`${calm.lively} lively faces instead of 5`);
+  const other = await page.evaluate(() => { globalThis.__fresnel.another(); globalThis.__fresnel.run(0.1); return globalThis.__fresnel.stats(); });
+  if (other.draws !== calm.draws || other.triangles !== calm.triangles) errors.push(`somebody else's hair: ${other.draws} draws, ${other.triangles} triangles, before ${calm.draws}, ${calm.triangles}`);
   let open = 0;
   for (let i = 0; i < 12; i++) open = Math.max(open, (await after({ talk: true }, 0.1)).shapes[4]);
   if (open < 0.2) errors.push(`the mouth stays shut in speech: ${open}`);
