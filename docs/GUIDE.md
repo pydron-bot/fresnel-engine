@@ -1908,6 +1908,36 @@ speech, a mood and one of eight cuts of hair; `LivelyFace` and `FaceMotion` (`fr
 `RopeSim` (`fresnel-engine/experimental`) hangs mooring lines, power lines and strings of lights between things that may move, and
 `RopeView` draws them all at once. `TowRope` pulls one physics body behind another. See [Ropes and cables](roadmap/ropes.md).
 
+### 6.9 A body measured from a real shape
+
+`BodyModel` (`fresnel-engine/experimental`) reads one file of 416 KB (135 KB gzipped), Meta's Momentum Human Rig made small, and gives a
+body of any build. `MeasuredPerson` takes the build in a few numbers and hangs it on the 21 parts of DMS; `measureBody` works out what each
+part weighs from the shape, 0.1 to 0.2 s the first time, so make the people while the game loads.
+
+```ts
+import bodyUrl from 'fresnel-engine/human.body?url'; // Vite; elsewhere copy the file and fetch it
+import { ArticulatedHumanoid, DmsSupervisor, LivelyFace, LivelyFaces } from 'fresnel-engine/characters';
+import { BodyModel, bodyMeasures, MeasuredPerson, MeasuredSkin, measureBody } from 'fresnel-engine/experimental';
+
+const model = new BodyModel(await (await fetch(bodyUrl)).arrayBuffer()); // one for everybody
+const person = new MeasuredPerson(model, { height: 1.86, weight: 0.8, muscle: 1 }), shape = measureBody(person);
+const rig = new ArticulatedHumanoid(undefined, undefined, bodyMeasures(person, shape)), dms = new DmsSupervisor(rig);
+
+const faces = new LivelyFaces(8, 'standard'); // one draw for all the heads
+const face = faces.add(new LivelyFace({ skin: 0xc08a66, hair: 0x2b1c14, hairStyle: 'parted' }));
+const skin = new MeasuredSkin(person, shape, new MeshStandardNodeMaterial({ vertexColors: true }), { skin: 0xc08a66, face });
+scene.add(skin.mesh, faces.mesh);
+
+dms.step(1 / 60, ground); // each step
+skin.follow(rig, alpha); // each frame
+faces.update();
+```
+
+`height` is in meters. `weight`, `pear` (broad shoulders or broad hips), `muscle` and `legs` count in standard deviations: 0 is average, 2 is
+one person in forty. Strength goes with the build: lean weight and long bones add to it, fat hardly does. A body made without measures is
+exactly the one it always was. The face is made to the head's size, and the old head makes room under it. Page:
+`examples/features/measured-body/`.
+
 ## 7. Assets and animation
 
 ### 7.1 `AssetLibrary`, animation, viewmodels
