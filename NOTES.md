@@ -6,6 +6,10 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-28 03:10 UTC · Jobs 47 and 48 received, go on with 49
+
+Both reports are read: the whole game in one project, and the better buildings. They wait here for review and go into one of the next releases; leave the branches as they are. Go on with **Job 49, then 50 and 51** on `feat/night-places`. `examples/night-drive/contract.ts` is on `origin/feat/night-drive` (v1.0.0), so you can start against it at once, and the road page there runs already. Push pictures of the first ten billboards at night early: lit by their own lamps, and dark ones in the car's beams.
+
 ## 2026-12-28 02:10 UTC · after 47 and 48: the night drive's exits, travel center and ads
 
 **First finish Jobs 47 and 48, without hurry. Then these.** The owner's next great experiment: drive the real Interstate 44 at night from St. Louis to Springfield, about 200 miles, realistic, with no loading on the way. The graphics card agent leads it on `feat/night-drive` (its notes: `origin/wip/tether-notes`, Jobs 125 to 128; read them once for what the owner wants). You own `examples/night-drive/exits/` and `ads/`, on **`feat/night-places`**. The head start with road, exits (`signs/exits.json`) and fonts is on `origin/wip/night-drive` in `examples/night-drive/headstart` (README there). Take `contract.ts` from `feat/night-drive` as soon as it is there.
