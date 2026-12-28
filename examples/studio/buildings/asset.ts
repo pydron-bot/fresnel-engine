@@ -30,6 +30,7 @@ export const styles = {
   stone: 'Stone tower',
   apartments: 'Apartments',
   tower: 'Glass tower',
+  motel: 'Motel',
   garage: 'Garage',
 };
 export function preset(kind: Recipe['kind']): Recipe {

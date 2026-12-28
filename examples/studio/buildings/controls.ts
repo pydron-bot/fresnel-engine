@@ -11,6 +11,7 @@ export const fields = {
   stone: ['glass', 'setbacks', 'base', 'machines'],
   brick: ['palette', 'machines'],
   apartments: ['palette', 'machines', 'wear'],
+  motel: ['porch','palette','wear'],
   garage: [],
   factory: ['pitch', 'chimneys', 'docks', 'tanks', 'yard', 'shed', 'office', 'hall', 'wear'],
 } as const;

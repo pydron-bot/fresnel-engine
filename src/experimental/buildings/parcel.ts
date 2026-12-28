@@ -3,7 +3,7 @@ import { sample, type Point, type BuildingBox } from './layout';
 import { buildingBudgets } from './surface';
 import { recess } from './reveals';
 
-export const kinds = ['keys', 'shop', 'tower', 'brick', 'apartments', 'factory', 'stone', 'garage'] as const;
+export const kinds = ['keys', 'shop', 'tower', 'brick', 'apartments', 'factory', 'stone', 'motel', 'garage'] as const;
 export type Kind = (typeof kinds)[number];
 export const footprints = ['straight', 'L', 'corner'] as const;
 export interface Design extends Spacing {
@@ -58,6 +58,7 @@ export const ranges = {
   hall: [-2, 2, 0.5],
 } as const;
 export function limits(kind: Kind): Record<keyof typeof ranges, readonly [number, number, number]> {
+  if (kind === 'motel') return { ...ranges, ...metricLimits(kind), floors: [1, 3, 1] };
   if (kind === 'garage')
     return { ...ranges, width: [34, 44, 0.5], depth: [36, 48, 0.5], floors: [2, 6, 1], bays: [5, 9, 1] };
   if (kind === 'factory') return { ...ranges, width: [30, 46, 0.5], depth: [20, 32, 0.5], bays: [3, 6, 1] };
@@ -109,6 +110,7 @@ export function design(input: Partial<Design> = {}): Design {
     shed: 0,
     office: 0,
     hall: 0,
+    ...(input.kind === 'motel' ? { width: 28, depth: 9, bays: 6, sign: 'MOTEL', palette: 1 } : {}),
     ...(input.kind === 'garage' ? { width: 36, depth: 40, floors: 4, bays: 6 } : {}),
     ...(input.kind === 'factory' ? { width: 36, depth: 24, bays: 5, pitch: 2.5 } : {}),
     ...(input.kind === 'stone'
@@ -169,7 +171,7 @@ export interface Wall {
   bays: number;
   front: boolean;
   party: boolean;
-  finish?: 'brick' | 'apartments' | 'works' | 'shed';
+  finish?: 'brick' | 'apartments' | 'works' | 'shed' | 'landmark' | 'sign';
 }
 export interface Parcel {
   recipe: Design;
