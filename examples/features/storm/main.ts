@@ -20,16 +20,12 @@
 import * as THREE from 'three/webgpu';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import {
-  attribute, float, Fn, max, mix, normalize, positionLocal, pow, smoothstep, texture, uniform, uv, vec3,
+  float, Fn, max, mix, normalize, positionLocal, pow, smoothstep, uniform, vec3,
 } from 'three/tsl';
-import { inSteps } from '../../../src/core/steps';
 import { buildHyperTextureLibrary } from '../../../src/webgpu/foliage/hyperTextures';
-import { buildHyperSpeciesGeometry, type HyperSpecies } from '../../../src/webgpu/foliage/hyperTrees';
+import { buildHyperSpeciesGeometry, createHyperTreeMaterial, type HyperSpecies } from '../../../src/webgpu/foliage/hyperTrees';
 import { buildGrassClumpGeometry, buildTallGrassGeometry } from '../../../src/webgpu/foliage/hyperUndergrowth';
-import { apartment } from '../../../src/experimental/buildings/city';
 import { collapseFrame, type Member } from '../../../src/experimental/buildings/collapse';
-import { districtSteps } from '../../../src/experimental/buildings/district';
-import type { Design } from '../../../src/experimental/buildings/parcel';
 import { fallAt, rubbleFor } from '../../../src/experimental/buildings/rubble';
 import { WindField, type WindSample } from '../../../src/experimental/storm';
 
@@ -74,12 +70,12 @@ const camera = new THREE.PerspectiveCamera(
   0.15,
   420,
 );
-if (phoneMode) camera.position.set(11.5, 7.4, 44.0);
-else camera.position.set(20.0, 6.2, 32.5);
+if (phoneMode) camera.position.set(14.0, 7.2, 54.0);
+else camera.position.set(22.0, 5.8, 39.0);
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
 controls.dampingFactor = 0.08;
-controls.target.set(phoneMode ? -7.5 : -5.5, 5.2, -5.5);
+controls.target.set(phoneMode ? -10.5 : -9.8, 5.4, -7.8);
 controls.maxPolarAngle = Math.PI * 0.49;
 controls.update();
 
@@ -190,114 +186,233 @@ for (let i = 0; i < tPos.count; i++) {
 trackGeo.computeVertexNormals();
 scene.add(new THREE.Mesh(trackGeo, new THREE.MeshStandardMaterial({ map: makeGravelTex(), roughness: 0.96 })));
 
-// ---- Helper: split `district` near mesh into per-bay geometries for real `feat/collapse`! ----
-function splitSpans(source: THREE.BufferGeometry, r: Design): Map<string, THREE.BufferGeometry> {
-  type Vertex = number[];
-  const split = (poly: Vertex[], axis: number, value: number) => {
-    const low: Vertex[] = [], high: Vertex[] = [];
-    let a = poly[poly.length - 1];
-    for (const b of poly) {
-      const l = a[axis] - value, rr = b[axis] - value;
-      if (l * rr < 0) {
-        const seam = a.map((x, k) => x + ((b[k] - x) * l) / (l - rr));
-        low.push(seam); high.push(seam);
-      }
-      if (rr <= 0) low.push(b);
-      if (rr >= 0) high.push(b);
-      a = b;
-    }
-    return [low, low.length === poly.length && poly.every((p) => p[axis] === value) ? [] : high];
-  };
-  const attrs = Object.entries(source.attributes).sort(([a], [b]) => Number(b === 'position') - Number(a === 'position'));
-  const index = source.getIndex()!;
-  const read = (i: number) => {
-    const id = index.getX(i);
-    return attrs.flatMap(([, a]) => Array.from({ length: a.itemSize }, (_, k) => a.array[id * a.itemSize + k]));
-  };
-  const buckets = new Map<string, Vertex[]>();
-  const n = r.floors - Number(r.kind === 'garage');
-  const store = (poly: Vertex[], j: number, i: number) => {
-    if (poly.length < 3) return;
-    const key = `bay:${i}:${j}`;
-    const list = buckets.get(key) ?? [];
-    for (let k = 2; k < poly.length; k++) list.push(poly[0], poly[k - 1], poly[k]);
-    buckets.set(key, list);
-  };
-  const count = source.drawRange.count > 0 && source.drawRange.count < Infinity ? source.drawRange.count : index.count;
-  for (let t = 0; t < count; t += 3) {
-    let rest = [read(t), read(t + 1), read(t + 2)];
-    for (let j = 0; j < r.bays && rest.length >= 3; j++) {
-      let strip: Vertex[];
-      [strip, rest] = j === r.bays - 1 ? [rest, []] : split(rest, 0, ((j + 1) / r.bays - 0.5) * r.width);
-      for (let i = 0; i < n && strip.length >= 3; i++) {
-        const [part, above] = i === n - 1 ? [strip, []] : split(strip, 1, (i + 1) * r.storey - 0.261);
-        store(part, j, i);
-        strip = above;
-      }
-    }
-  }
-  const result = new Map<string, THREE.BufferGeometry>();
-  for (const [key, list] of buckets) {
-    const g = new THREE.BufferGeometry();
-    let offset = 0;
-    for (const [name, a] of attrs) {
-      const data = new Float32Array(list.length * a.itemSize);
-      list.forEach((p, idx) => { for (let k = 0; k < a.itemSize; k++) data[idx * a.itemSize + k] = p[offset + k]; });
-      g.setAttribute(name, new THREE.BufferAttribute(data, a.itemSize));
-      offset += a.itemSize;
-    }
-    result.set(key, g);
-  }
-  return result;
+// Use compact HUD on `?still=1` or narrow phones so the storm funnel & farmstead frame cleanly!
+if ((params.get('still') === '1' || phoneMode) && params.get('hud') !== '1') {
+  const hud = document.getElementById('panel');
+  if (hud) hud.style.display = 'none';
 }
 
-// ---- 1. REAL BRICK FARMHOUSE / GRANARY FROM `src/experimental/buildings/` + `feat/collapse`! ----
-const FARM_X = -6.0, FARM_Z = -4.2;
-const farmBuilding = apartment({ kind: 'brick', seed: 17, floors: 3, width: 12.0, depth: 9.5, bays: 4, wear: 0.42, palette: 1 });
-const farmRecipe = farmBuilding.recipe;
-const farmFrame = collapseFrame(farmRecipe);
+// ---- Helper: procedural farmhouse clapboard, red barn board-and-batten, shingles & warm lit window textures ----
+function makeClapboardTex(): THREE.CanvasTexture {
+  const c = document.createElement('canvas'); c.width = 256; c.height = 256;
+  const g = c.getContext('2d')!;
+  g.fillStyle = '#ddd6c7'; g.fillRect(0, 0, 256, 256);
+  for (let y = 0; y < 256; y += 16) {
+    const gr = g.createLinearGradient(0, y, 0, y + 16);
+    gr.addColorStop(0.0, '#ece6d8'); gr.addColorStop(0.84, '#d6cebe'); gr.addColorStop(1.0, '#9c9484');
+    g.fillStyle = gr; g.fillRect(0, y, 256, 16);
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(3, 2); t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+function makeBarnBoardTex(): THREE.CanvasTexture {
+  const c = document.createElement('canvas'); c.width = 256; c.height = 256;
+  const g = c.getContext('2d')!;
+  g.fillStyle = '#7e2922'; g.fillRect(0, 0, 256, 256);
+  let s = 5113;
+  const rn = () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 0xffffffff; };
+  for (let x = 0; x < 256; x += 16) {
+    const d = Math.round((rn() - 0.5) * 18);
+    g.fillStyle = `rgb(${128 + d},${42 + Math.round(d * 0.4)},${34 + Math.round(d * 0.4)})`;
+    g.fillRect(x, 0, 14, 256);
+    g.fillStyle = '#4c1814'; g.fillRect(x + 14, 0, 2, 256);
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(3, 2); t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+function makeShingleTex(): THREE.CanvasTexture {
+  const c = document.createElement('canvas'); c.width = 256; c.height = 256;
+  const g = c.getContext('2d')!;
+  g.fillStyle = '#2d3136'; g.fillRect(0, 0, 256, 256);
+  let s = 6199;
+  const rn = () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 0xffffffff; };
+  for (let r = 0; r < 16; r++) {
+    const off = (r % 2) * 16;
+    for (let col = -1; col < 9; col++) {
+      const v = Math.round(42 + rn() * 20);
+      g.fillStyle = `rgb(${v},${v + 2},${v + 5})`;
+      g.fillRect(col * 32 + off + 1, r * 16 + 1, 30, 14);
+    }
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(4, 2); t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+function buildFarmWindow(lit: boolean): THREE.Group {
+  const wg = new THREE.Group();
+  const trimMat = new THREE.MeshStandardMaterial({ color: 0xebe6db, roughness: 0.72 });
+  const shutterMat = new THREE.MeshStandardMaterial({ color: 0x264436, roughness: 0.78 });
+  const paneMat = lit
+    ? new THREE.MeshBasicMaterial({ color: new THREE.Color(1.45, 1.05, 0.48) })
+    : new THREE.MeshStandardMaterial({ color: 0x22303c, roughness: 0.22, metalness: 0.45 });
+  const frame = new THREE.Mesh(new THREE.BoxGeometry(1.18, 1.56, 0.14), trimMat);
+  const pane = new THREE.Mesh(new THREE.BoxGeometry(0.96, 1.32, 0.16), paneMat);
+  const barH = new THREE.Mesh(new THREE.BoxGeometry(0.98, 0.06, 0.19), trimMat);
+  const barV = new THREE.Mesh(new THREE.BoxGeometry(0.06, 1.34, 0.19), trimMat);
+  const sill = new THREE.Mesh(new THREE.BoxGeometry(1.30, 0.10, 0.24), trimMat);
+  sill.position.y = -0.80;
+  for (const sx of [-0.74, 0.74]) {
+    if (phoneMode) break;
+    const sh = new THREE.Mesh(new THREE.BoxGeometry(0.32, 1.50, 0.08), shutterMat);
+    sh.position.set(sx, 0, 0.06);
+    wg.add(sh);
+  }
+  if (phoneMode) {
+    wg.add(frame, pane);
+  } else {
+    wg.add(frame, pane, barH, barV, sill);
+  }
+  return wg;
+}
+
+// ---- 1A. CLASSIC PITCHED-ROOF WHITE CLAPBOARD FARMHOUSE (with wrap porch, shutters, chimney & warm glow!) ----
+const FARM_X = -2.2, FARM_Z = -3.8;
+const clapMat = new THREE.MeshStandardMaterial({ map: makeClapboardTex(), roughness: 0.85 });
+const trimWhiteMat = new THREE.MeshStandardMaterial({ color: 0xeee9df, roughness: 0.72 });
+const roofShingleMat = new THREE.MeshStandardMaterial({ map: makeShingleTex(), roughness: 0.90 });
+const stoneBaseMat = new THREE.MeshStandardMaterial({ color: 0x67635b, roughness: 0.95 });
+const brickChimneyMat = new THREE.MeshStandardMaterial({ color: 0x7a3428, roughness: 0.90 });
+
+const houseGroup = new THREE.Group();
+houseGroup.position.set(FARM_X, gHeight(FARM_X, FARM_Z), FARM_Z);
+houseGroup.rotation.y = 0.26;
+scene.add(houseGroup);
+
+const hFound = new THREE.Mesh(new THREE.BoxGeometry(8.6, 0.65, 6.8), stoneBaseMat);
+hFound.position.y = 0.325;
+const hBody = new THREE.Mesh(new THREE.BoxGeometry(8.3, 5.4, 6.5), clapMat);
+hBody.position.y = 3.35;
+hBody.castShadow = hBody.receiveShadow = true;
+// Pitched triangular gable roof extruded along X!
+const gableShape = new THREE.Shape();
+gableShape.moveTo(-3.95, 0); gableShape.lineTo(0, 3.05); gableShape.lineTo(3.95, 0); gableShape.closePath();
+const gableGeo = new THREE.ExtrudeGeometry(gableShape, { depth: 9.1, bevelEnabled: false });
+gableGeo.rotateY(Math.PI * 0.5);
+gableGeo.translate(-4.55, 6.02, 0);
+const hRoof = new THREE.Mesh(gableGeo, roofShingleMat);
+hRoof.castShadow = hRoof.receiveShadow = true;
+// Inner white clapboard gable ends closing roof flush
+const gEndShape = new THREE.Shape();
+gEndShape.moveTo(-3.26, 0); gEndShape.lineTo(0, 2.75); gEndShape.lineTo(3.26, 0); gEndShape.closePath();
+const gEndGeo = new THREE.ExtrudeGeometry(gEndShape, { depth: 8.32, bevelEnabled: false });
+gEndGeo.rotateY(Math.PI * 0.5);
+gEndGeo.translate(-4.16, 6.0, 0);
+const hGableEnd = new THREE.Mesh(gEndGeo, clapMat);
+// Brick chimney poking through back slope
+const chimney = new THREE.Mesh(new THREE.BoxGeometry(0.92, 2.8, 0.92), brickChimneyMat);
+chimney.position.set(2.2, 8.2, -1.2);
+const chimCap = new THREE.Mesh(new THREE.BoxGeometry(1.12, 0.16, 1.12), stoneBaseMat);
+chimCap.position.set(2.2, 9.65, -1.2);
+// Covered front porch (+Z) with columns, railing, porch steps & shed roof
+const porchDeck = new THREE.Mesh(new THREE.BoxGeometry(8.5, 0.55, 2.3), new THREE.MeshStandardMaterial({ color: 0x6f5a44, roughness: 0.88 }));
+porchDeck.position.set(0, 0.275, 4.35);
+const porchRoof = new THREE.Mesh(new THREE.BoxGeometry(8.8, 0.20, 2.75), roofShingleMat);
+porchRoof.position.set(0, 3.30, 4.45);
+porchRoof.rotation.x = 0.20;
+houseGroup.add(hFound, hBody, hRoof, hGableEnd, chimney, chimCap, porchDeck, porchRoof);
+for (const px of [-3.9, -1.35, 1.35, 3.9]) {
+  const col = new THREE.Mesh(new THREE.BoxGeometry(0.18, 2.65, 0.18), trimWhiteMat);
+  col.position.set(px, 1.85, 5.25);
+  houseGroup.add(col);
+}
+for (const [rx, rw] of [[-2.62, 2.45], [2.62, 2.45]] as [number, number][]) {
+  const rail = new THREE.Mesh(new THREE.BoxGeometry(rw, 0.10, 0.12), trimWhiteMat);
+  rail.position.set(rx, 1.35, 5.25);
+  houseGroup.add(rail);
+}
+const frontDoor = new THREE.Mesh(new THREE.BoxGeometry(1.15, 2.25, 0.14), new THREE.MeshStandardMaterial({ color: 0x4c2b1a, roughness: 0.72 }));
+frontDoor.position.set(0, 1.72, 3.26);
+houseGroup.add(frontDoor);
+// Farmhouse windows (warm glowing interior contrast against the dark storm!)
+for (const [wx, wy, wz, ry, lit] of [
+  [-2.5, 2.1, 3.26, 0, true], [2.5, 2.1, 3.26, 0, true],
+  [-2.5, 4.65, 3.26, 0, true], [0.0, 4.65, 3.26, 0, false], [2.5, 4.65, 3.26, 0, true],
+  [4.16, 2.1, -1.2, Math.PI * 0.5, false], [4.16, 4.65, -1.2, Math.PI * 0.5, true],
+  [4.16, 2.1, 1.2, Math.PI * 0.5, true], [4.16, 4.65, 1.2, Math.PI * 0.5, false],
+] as [number, number, number, number, boolean][]) {
+  const w = buildFarmWindow(lit);
+  w.position.set(wx, wy, wz);
+  w.rotation.y = ry;
+  houseGroup.add(w);
+}
+// Warm porch lantern light
+const porchLight = new THREE.PointLight(0xffb55c, 22, 14, 1.7);
+porchLight.position.set(0.0, 2.75, 4.35);
+houseGroup.add(porchLight);
+
+// ---- 1B. WEATHERED RED GAMBREL-ROOF BARN (`feat/collapse` tears off the windward loft & roof bay!) ----
+const BARN_X = -16.8, BARN_Z = -9.0;
+const barnGroup = new THREE.Group();
+barnGroup.position.set(BARN_X, gHeight(BARN_X, BARN_Z), BARN_Z);
+barnGroup.rotation.y = 0.34;
+scene.add(barnGroup);
+
+const barnMat = new THREE.MeshStandardMaterial({ map: makeBarnBoardTex(), roughness: 0.92 });
+const barnFound = new THREE.Mesh(new THREE.BoxGeometry(10.8, 0.55, 8.2), stoneBaseMat);
+barnFound.position.y = 0.275;
+const barnBody = new THREE.Mesh(new THREE.BoxGeometry(10.4, 5.2, 7.8), barnMat);
+barnBody.position.y = 3.15;
+barnBody.castShadow = barnBody.receiveShadow = true;
+// Iconic gambrel 2-slope roof profile!
+const gamShape = new THREE.Shape();
+gamShape.moveTo(-4.45, 0); gamShape.lineTo(-3.2, 2.8); gamShape.lineTo(0, 4.45);
+gamShape.lineTo(3.2, 2.8); gamShape.lineTo(4.45, 0); gamShape.closePath();
+const gamGeo = new THREE.ExtrudeGeometry(gamShape, { depth: 11.2, bevelEnabled: false });
+gamGeo.rotateY(Math.PI * 0.5); gamGeo.translate(-5.6, 5.72, 0);
+const barnRoof = new THREE.Mesh(gamGeo, roofShingleMat);
+barnRoof.castShadow = barnRoof.receiveShadow = true;
+// White corner trim boards & double X-braced sliding barn doors (+Z)
+for (const sx of [-5.18, 5.18]) for (const sz of [-3.88, 3.88]) {
+  const ct = new THREE.Mesh(new THREE.BoxGeometry(0.18, 5.2, 0.18), trimWhiteMat);
+  ct.position.set(sx, 3.15, sz); barnGroup.add(ct);
+}
+for (const dx of [-1.05, 1.05]) {
+  const door = new THREE.Mesh(new THREE.BoxGeometry(1.98, 3.1, 0.12), barnMat);
+  door.position.set(dx, 2.08, 3.94); barnGroup.add(door);
+  const frameT = new THREE.Mesh(new THREE.BoxGeometry(2.04, 0.12, 0.16), trimWhiteMat); frameT.position.set(dx, 3.6, 3.96);
+  const frameB = new THREE.Mesh(new THREE.BoxGeometry(2.04, 0.12, 0.16), trimWhiteMat); frameB.position.set(dx, 0.56, 3.96);
+  const x1 = new THREE.Mesh(new THREE.BoxGeometry(0.12, 3.5, 0.15), trimWhiteMat); x1.position.set(dx, 2.08, 3.96); x1.rotation.z = 0.55;
+  const x2 = new THREE.Mesh(new THREE.BoxGeometry(0.12, 3.5, 0.15), trimWhiteMat); x2.position.set(dx, 2.08, 3.96); x2.rotation.z = -0.55;
+  barnGroup.add(frameT, frameB, x1, x2);
+}
+// Cupola vent on barn ridge + hayloft opening
+const cupola = new THREE.Mesh(new THREE.BoxGeometry(1.6, 1.15, 1.6), barnMat);
+cupola.position.y = 10.35;
+const cupolaRoof = new THREE.Mesh(new THREE.ConeGeometry(1.4, 0.9, 4), roofShingleMat);
+cupolaRoof.rotation.y = Math.PI * 0.25; cupolaRoof.position.y = 11.35;
+const hayDoor = new THREE.Mesh(new THREE.BoxGeometry(1.7, 1.5, 0.14), new THREE.MeshStandardMaterial({ color: 0x201510, roughness: 0.95 }));
+hayDoor.position.set(0, 6.2, 3.94);
+const hayTrim = new THREE.Mesh(new THREE.BoxGeometry(1.88, 1.68, 0.08), trimWhiteMat);
+hayTrim.position.set(0, 6.2, 3.90);
+barnGroup.add(barnFound, barnBody, barnRoof, cupola, cupolaRoof, hayTrim, hayDoor);
+
+// Real `feat/collapse` SupportGraph driving storm-ripped barn roof planks & rubble!
+const farmFrame = collapseFrame({ kind: 'brick', seed: 17, floors: 2, width: 10.4, depth: 7.8, bays: 3, storey: 2.8, wear: 0.45, palette: 1, spacing: 0, machines: 0 });
 const farmRubbleFn = rubbleFor(17, true);
-const farmDist = await inSteps(districtSteps([{ building: farmBuilding, x: 0, z: 0 }]));
-farmDist.update(camera, 0);
-const farmSpans = splitSpans(farmDist.mesh.geometry, farmRecipe);
-
-const farmGroup = new THREE.Group();
-farmGroup.position.set(FARM_X, gHeight(FARM_X, FARM_Z), FARM_Z);
-farmGroup.rotation.y = 0.28;
-farmGroup.scale.setScalar(0.84);
-scene.add(farmGroup);
-
-const postMat = new THREE.MeshStandardMaterial({ color: 0x7b4335, roughness: 0.90 });
-const postGeo = new THREE.BoxGeometry(1, 1, 1);
 const memberObjs = new Map<string, THREE.Group>();
 const fallenMembers = new Map<string, { m: Member; t: number; blown?: boolean; vx: number; vy: number; vz: number }>();
 
 for (const p of farmFrame.members.values()) {
   const grp = new THREE.Group();
-  farmGroup.add(grp);
+  barnGroup.add(grp);
   memberObjs.set(p.id, grp);
-  if (p.kind === 'post') {
-    const mesh = new THREE.Mesh(postGeo, postMat);
-    mesh.position.set(p.center[0], p.center[1], p.center[2]);
-    mesh.scale.set(p.size[0], p.size[1], p.size[2]);
-    mesh.castShadow = mesh.receiveShadow = true;
-    grp.add(mesh);
-  } else {
-    const sp = farmSpans.get(p.id);
-    if (sp) {
-      const mesh = new THREE.Mesh(sp, farmDist.mesh.material);
-      mesh.castShadow = mesh.receiveShadow = true;
-      grp.add(mesh);
-    }
+  if (p.kind === 'bay' && p.column === 0) {
+    // Windward barn bay roof/wall planks that tear loose during the tornado!
+    const plank = new THREE.Mesh(new THREE.BoxGeometry(p.size[0] * 0.92, p.size[1] * 0.42, p.size[2] * 0.25), p.floor >= 1 ? roofShingleMat : barnMat);
+    plank.position.set(-4.9 + p.center[0] * 0.2, 3.6 + p.floor * 2.3, p.center[2] * 0.45);
+    plank.castShadow = true;
+    grp.add(plank);
   }
 }
 
-// Red-brick rubble chunks spawned beneath collapsed bays via `rubbleFor(17, true)`
-const RUBBLE_MAT = new THREE.MeshStandardMaterial({ color: 0x7f4335, roughness: 0.95 });
-const rubbleInst = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(0.24, 0), RUBBLE_MAT, 72);
+const RUBBLE_MAT = new THREE.MeshStandardMaterial({ color: 0x6f2d26, roughness: 0.95 });
+const rubbleInst = new THREE.InstancedMesh(new THREE.BoxGeometry(0.42, 0.10, 1.15), RUBBLE_MAT, 64);
 rubbleInst.count = 0;
 rubbleInst.frustumCulled = false;
-farmGroup.add(rubbleInst);
+barnGroup.add(rubbleInst);
 
 let roofCollapsed = false;
 function resetFarm(): void {
@@ -310,14 +425,13 @@ function resetFarm(): void {
 function triggerRoofCollapse(blowAway = true): void {
   if (roofCollapsed) return;
   roofCollapsed = true;
-  // Cut corner foundation piers so the windward corner bay & upper roof collapse via SupportGraph!
   const targets = farmFrame.posts.slice(0, 2);
   for (const p of targets) {
     for (const m of farmFrame.cut(p.id)) {
       if (!fallenMembers.has(m.id)) {
         fallenMembers.set(m.id, {
-          m, t: 0, blown: blowAway && m.kind === 'bay' && m.floor >= 2,
-          vx: 5.2 + m.column * 2.2, vy: 2.2 + m.floor * 1.4, vz: -3.2,
+          m, t: 0, blown: blowAway && m.kind === 'bay' && m.floor >= 1,
+          vx: -6.5 - m.column * 1.8, vy: 2.8 + m.floor * 1.5, vz: -2.8,
         });
       }
     }
@@ -326,11 +440,11 @@ function triggerRoofCollapse(blowAway = true): void {
   let rn = 0;
   for (const { m } of fallenMembers.values()) {
     const frags = farmRubbleFn(m);
-    for (let k = 0; k < frags.length && rn < 72; k++) {
+    for (let k = 0; k < frags.length && rn < 64; k++) {
       const f = frags[k];
-      rTmp.position.set(f.center[0], Math.max(0.14, f.center[1] * 0.45), f.center[2]);
-      rTmp.rotation.set(f.spin * 0.7, f.spin * 1.1, f.spin * 0.4);
-      rTmp.scale.setScalar(0.85 + (k % 4) * 0.45);
+      rTmp.position.set(-4.8 + f.center[0] * 0.35, Math.max(0.10, f.center[1] * 0.25), f.center[2] * 0.55);
+      rTmp.rotation.set(f.spin * 0.5, f.spin * 1.2, f.spin * 0.4);
+      rTmp.scale.setScalar(0.8 + (k % 4) * 0.35);
       rTmp.updateMatrix();
       rubbleInst.setMatrixAt(rn++, rTmp.matrix);
     }
@@ -339,14 +453,14 @@ function triggerRoofCollapse(blowAway = true): void {
   rubbleInst.instanceMatrix.needsUpdate = true;
 }
 
-// Galvanized metal farm grain silo + dome cap beside the brick farmhouse (reads instantly rural!)
+// Galvanized metal farm grain silo + dome cap standing cleanly LEFT of the red barn (never behind farmhouse!)
 const siloGroup = new THREE.Group();
-const SILO_X = FARM_X - 7.8, SILO_Z = FARM_Z - 1.2;
-const siloMat = new THREE.MeshStandardMaterial({ color: 0x9aa3a6, metalness: 0.58, roughness: 0.42 });
-const siloBody = new THREE.Mesh(new THREE.CylinderGeometry(2.05, 2.05, 9.6, 18), siloMat);
-siloBody.position.y = 4.8; siloBody.castShadow = siloBody.receiveShadow = true;
+const SILO_X = BARN_X - 7.8, SILO_Z = BARN_Z + 0.6;
+const siloMat = new THREE.MeshStandardMaterial({ color: 0xa0a9ad, metalness: 0.62, roughness: 0.38 });
+const siloBody = new THREE.Mesh(new THREE.CylinderGeometry(2.05, 2.05, 9.8, 18), siloMat);
+siloBody.position.y = 4.9; siloBody.castShadow = siloBody.receiveShadow = true;
 const siloDome = new THREE.Mesh(new THREE.SphereGeometry(2.06, 18, 10, 0, Math.PI * 2, 0, Math.PI * 0.5), siloMat);
-siloDome.position.y = 9.6;
+siloDome.position.y = 9.8;
 siloGroup.add(siloBody, siloDome);
 siloGroup.position.set(SILO_X, gHeight(SILO_X, SILO_Z), SILO_Z);
 scene.add(siloGroup);
@@ -382,7 +496,7 @@ for (let i = 0; i < 11; i++) {
 }
 const poleTops: THREE.Vector3[] = [];
 for (const pz of [16, -6, -28]) {
-  const px = 2.4 + pz * 0.08, py = gHeight(px, pz);
+  const px = 8.4 + pz * 0.08, py = gHeight(px, pz);
   const poleM = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.16, 7.6, 8), fenceMat);
   poleM.position.set(px, py + 3.8, pz);
   const arm = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.14, 0.14), fenceMat);
@@ -428,30 +542,18 @@ for (const sp of speciesList) spCache.set(sp, buildHyperSpeciesGeometry(sp, 0));
 for (let i = 0; i < activeTrees.length; i++) {
   const [tx, tz, sp, sc] = activeTrees[i];
   const sg = spCache.get(sp)!;
-  const geo = sg.lod[phoneMode ? 2 : 1];
-  const aFol: N = attribute('aFoliage', 'vec4'); // (leafMask, hFrac, branchBend, crownAO)
-  const vUV: N = uv();
+  // Foreground trees at `lod[0]`, far at `lod[1]`, phone at `lod[2]` using canonical Job 167 `createHyperTreeMaterial`!
+  const geo = sg.lod[phoneMode ? 2 : i < 4 ? 0 : 1];
   const bendU = uniform(new THREE.Vector3(0, 0, 0));
+  const handle = createHyperTreeMaterial(sp, texLib, {
+    sunDir: sun.position.clone().normalize(),
+    sunColor: 0xffe4bc,
+    sssStrength: 0.90,
+    aoFloor: 0.56,
+    bend: bendU,
+  });
 
-  // Avoid double-multiplying baked vertex AO (`vertexColors: false` + single clean `aFol.w` AO curve!)
-  const mat = new THREE.MeshLambertNodeMaterial({ vertexColors: false, side: THREE.DoubleSide });
-  const leafMask: N = aFol.x;
-  const hFrac: N = aFol.y;
-  mat.positionNode = Fn(() => {
-    const p: N = positionLocal;
-    const flex: N = hFrac.mul(hFrac).mul(float(0.65).add(aFol.z.mul(0.5)));
-    return p.add(bendU.mul(flex));
-  })() as N;
-  const bSample: N = texture(texLib.bark[sp].albedo, vUV);
-  const lSample: N = texture(texLib.foliage[sp].albedo, vUV);
-  // Lift green foliage albedo so trees keep lush olive/emerald contrast under dark storm clouds
-  const barkCol: N = bSample.rgb.mul(float(1.22));
-  const leafCol: N = lSample.rgb.mul(float(1.85)).add(vec3(0.03, 0.045, 0.012));
-  mat.colorNode = mix(barkCol, leafCol, leafMask).mul(mix(float(0.62), float(1.08), aFol.w)) as N;
-  mat.alphaTestNode = float(0.36);
-  mat.opacityNode = mix(float(1.0), lSample.a, leafMask) as N;
-
-  const mesh = new THREE.Mesh(geo, mat);
+  const mesh = new THREE.Mesh(geo, handle.material);
   mesh.castShadow = !phoneMode;
   mesh.receiveShadow = true;
   const root = new THREE.Group();
@@ -509,6 +611,7 @@ let gs = 104729;
 const gRng = () => { gs = (Math.imul(gs, 1664525) + 1013904223) >>> 0; return gs / 0xffffffff; };
 const clearYard = (x: number, z: number) =>
   Math.hypot(x - FARM_X, z - FARM_Z) < 7.2 ||
+  Math.hypot(x - BARN_X, z - BARN_Z) < 7.8 ||
   Math.hypot(x - SILO_X, z - SILO_Z) < 3.0 ||
   Math.abs(x - (5.6 + z * 0.18)) < 2.6;
 
@@ -571,7 +674,7 @@ const rimLightTex = makeCloudPuffTex(142, 152, 148, 0.50);
 const dustCollarTex = makeCloudPuffTex(108, 92, 68, 0.62);
 
 const funnelGroup = new THREE.Group();
-const PUFF_N = phoneMode ? 88 : 176;
+const PUFF_N = phoneMode ? 36 : 168;
 const puffs: { sp: THREE.Sprite; h: number; ang: number; jitterR: number; sc: number; spd: number; isRim: boolean }[] = [];
 for (let i = 0; i < PUFF_N; i++) {
   const h = i / (PUFF_N - 1);
@@ -582,8 +685,9 @@ for (let i = 0; i < PUFF_N; i++) {
     map: isDust ? dustCollarTex : isCore ? darkCoreTex : isRim ? rimLightTex : midSlateTex,
     transparent: true, depthWrite: false, opacity: 0.7,
   }));
+  const phoneBoost = phoneMode ? 1.55 : 1.0;
   // Tighter sculpted vortex base expanding up cleanly into the flared wall cloud!
-  const baseSc = isDust ? (3.8 + (i % 4) * 1.1) : (1.8 + Math.pow(h, 2.2) * 7.8 + (i % 4) * 0.55);
+  const baseSc = (isDust ? (3.8 + (i % 4) * 1.1) : (1.8 + Math.pow(h, 2.2) * 7.8 + (i % 4) * 0.55)) * phoneBoost;
   sp.scale.set(baseSc * 1.4, baseSc * 0.88, 1);
   funnelGroup.add(sp);
   puffs.push({ sp, h, ang: i * 2.39996, jitterR: 0.25 + (i % 4) * 0.14, sc: baseSc, spd: 3.8 - h * 2.4, isRim });
@@ -592,7 +696,7 @@ scene.add(funnelGroup);
 
 // Tiered brooding mesocyclone wall cloud overhead
 const wallGroup = new THREE.Group();
-const wallN = phoneMode ? 20 : 38;
+const wallN = phoneMode ? 10 : 34;
 for (let i = 0; i < wallN; i++) {
   const a = (i / wallN) * Math.PI * 2;
   const ringR = i % 2 === 0 ? 10 + (i % 4) * 3 : 22 + (i % 5) * 4.5;
@@ -787,8 +891,8 @@ function loop(): void {
   debrisMesh.visible = tor.active;
   if (tor.active) {
     const tFade = Math.min(1, (k - 0.60) / 0.28);
-    // Position the S-curved vortex cleanly in the unobstructed horizon gap LEFT of the collapsed brick corner!
-    const fx = tor.cx * 0.28 - 17.5, fz = tor.cz * 0.30 - 11.5;
+    // Place the S-curved vortex cleanly in the unobstructed gap BETWEEN the red barn & white farmhouse!
+    const fx = tor.cx * 0.22 - 12.2, fz = tor.cz * 0.24 - 28.5;
     const ty0 = gHeight(fx, fz);
     if (!roofCollapsed && k >= 0.80 && Math.hypot(tor.cx - FARM_X, tor.cz - FARM_Z) < 18) triggerRoofCollapse(true);
     for (const pf of puffs) {
@@ -862,14 +966,14 @@ function loop(): void {
   const deg = Math.round((tmpW.angleRad * 180) / Math.PI);
   statsEl.textContent =
     `seed=${seed} · wind ${cSpeed.toFixed(1)} m/s (${deg}°) · ${tor.active ? `EF3 VOLUMETRIC FUNNEL ${tor.peakTangentialMS.toFixed(0)} m/s` : intensity >= 0.58 ? 'SEVERE STORM' : intensity >= 0.25 ? 'GALE' : 'BREEZE'}\n` +
-    `farm: ${roofCollapsed ? 'ROOF COLLAPSED (feat/collapse)' : 'intact'} · draws: ${renderer.info.render.calls} · tris: ${renderer.info.render.triangles.toLocaleString()}`;
+    `barn: ${roofCollapsed ? 'ROOF DAMAGED (feat/collapse)' : 'intact'} · draws: ${renderer.info.render.drawCalls} · tris: ${renderer.info.render.triangles.toLocaleString()}`;
 
   (window as unknown as Record<string, unknown>).__storm = {
     frames,
     speed: cSpeed,
     tornadoActive: tor.active,
     roofCollapsed,
-    draws: renderer.info.render.calls,
+    draws: renderer.info.render.drawCalls,
     tris: renderer.info.render.triangles,
     set: (cfg: { intensity?: number; seed?: number; arrows?: boolean; collapse?: boolean; simT?: number; cam?: [number, number, number]; target?: [number, number, number] }) => {
       if (typeof cfg.intensity === 'number') { intensity = cfg.intensity; field.intensity = intensity; resetBox(); }
