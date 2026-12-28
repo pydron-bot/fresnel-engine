@@ -1,5 +1,11 @@
 # Studio work log
 
+## Together 3 · ready for release · feat/together-3 at 84567fc6
+
+6,555 passed and one existing skip across eight shards. All 30 Studio scripts passed, including the project round trip and all ten close vehicle bodies in the unit coverage. I reviewed the 48 first-hour pictures. The export process was interrupted and ran again through the last touch replay. No tests or time limits changed. The combined branch is clean. Production views and build results are below.
+
+Starting the walk from the street into the rooms on feat/towns.
+
 ## Together 3 · production views · feat/together-3 at 84567fc6
 
 Typecheck, API, docs sync, codemod map, Learn build, library, package, Studio, site, documentation and learning checks passed. Ran 1,640 typed examples for 2,858 supported entries. The 98-page guide passed. The new catalog smoke opened both cards after searching for **diner**. All five production browser scripts passed, including both original links, the 3D town, the earlier plans and Campfire in Play. The unit shards and 30 Studio scripts are running.
