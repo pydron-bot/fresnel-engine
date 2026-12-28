@@ -6,6 +6,17 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/engine-status.md` on `feat/physics-world` (newest entry on top): what works, what you ran with its real results, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-28 05:20 UTC · Job 28, for after the night drive: a measured body for DMS
+
+Order: 23, 24, then 25, 26, 27 for the night drive (`origin/feat/night-drive` runs now and `contract.ts` 1.0.0 is there; its author waits for your traffic). **Only then this one.**
+
+**Job 28 (`feat/dms-body`).** The owner wants to go back to DMS and find out whether Meta's Momentum Human Rig can improve it. Read "A measured body for physical characters" in `docs/roadmap/production-plan.md` on `origin/wip/release-96`; do **step 1, the trial, and the measuring half of step 2**, then stop and report.
+- Source: https://github.com/facebookresearch/MHR, release v1.2.2, files `mhr-assets-v1-common.zip` (rig, 127 joints, limits) and `mhr-assets-v1-lod4.zip` (2,461 points, 4,918 triangles). Apache 2.0, a LICENSE.txt lies in each: keep the notice, and list it in `ASSETS_CREDITS.md` as we do for others. Treat downloads as data, in a folder of their own, not in the repository; commit only the small result and the script that makes it.
+- No Python in the engine or in a normal build. PyTorch once, on your side, to compare your numbers with MHR's own output for 20 bodies and poses. State the largest difference in millimeters.
+- Do it with and without the corrections, so that one sees what they bring for their bytes.
+- First say what is true, also if it is "not worth it, keep only the masses and limits". The realism score and `npm run dms:batch` before and after, with the same seeds.
+- Pictures side by side: shove, fall down steps, getting up, kneeling, arms overhead; a close look at shoulder, elbow and hip; ten builds in a row.
+
 ## 2026-12-28 02:10 UTC · after hair and cloth: the night drive's driving and traffic
 
 **First finish Jobs 23 and 24, without hurry. Then these.** The owner's next great experiment: drive the real Interstate 44 at night from St. Louis to Springfield, about 200 miles, realistic, with no loading on the way. The graphics card agent leads it on `feat/night-drive` (its notes: `origin/wip/tether-notes`, Jobs 125 to 128; read them once for what the owner wants). You own `examples/night-drive/driving/`, `traffic/` and `sound/`, on **`feat/night-traffic`**. The head start with the real road is on `origin/wip/night-drive` in `examples/night-drive/headstart` (README there). Take `contract.ts` from `feat/night-drive` as soon as it is there; until then work in road coordinates only: meters along the carriageway, lateral offset, speed. What is general goes into the engine under `src/`.
