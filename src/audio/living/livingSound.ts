@@ -153,7 +153,9 @@ export class LivingSound {
     } else if (isLeaves(b.kind)) {
       const [base, more, , from, loud] = LEAVES[b.kind], w = this.windAt(x, z);
       hz = base + more * w;
-      levels = [loud * (Math.max(0, w - from) / (8 - from)) ** 1.7];
+      // Grows with the wind, and ever less in a storm.
+      const much = (Math.max(0, w - from) / (8 - from)) ** 1.7;
+      levels = [(loud * much * 1.35) / (1 + 0.35 * much)];
     } else { const r = Math.min(1, Math.max(0, state.rain)), k = RAINS[b.kind], heavy = smooth(Math.min(1, Math.max(0, (r - 0.2) / 0.7))); levels = [k * Math.sqrt(r) * 0.75 * Math.sqrt(1 - heavy), k * r * 2.1 * Math.sqrt(heavy)]; }
     const heard = !(far > b.far) && levels.some((l) => l > 0.01) && this.loud > 0;
     if (!heard) {

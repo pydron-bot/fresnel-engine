@@ -60,7 +60,8 @@ Object.assign(sun.shadow.camera, { left: -42, right: 42, top: 42, bottom: -42, n
 sun.shadow.normalBias = 0.08;
 const air = new THREE.Color();
 scene.background = air;
-scene.fog = new THREE.Fog(air, 45, 190);
+scene.fog = new THREE.Fog(0, 45, 190);
+scene.fog.color = air;
 scene.add(sky, sun, sun.target);
 const DAY: readonly (readonly [hour: number, sky: number, sun: number, light: number])[] = [[0, 0x0a1220, 0x6f86b8, 0.12], [4.4, 0x141d30, 0x7c8fc0, 0.14], [5.6, 0x6b6280, 0xd99a80, 0.45], [6.5, 0xd9a68a, 0xffb27a, 0.9], [8.5, 0x9cc0dc, 0xffe9cc, 1.1], [16, 0x9cc0dc, 0xfff0d8, 1.1], [19.3, 0xe0a878, 0xffa060, 0.9], [20.4, 0x5a5478, 0xc08080, 0.4], [21.6, 0x121a2c, 0x7c8fc0, 0.14], [24, 0x0a1220, 0x6f86b8, 0.12]];
 const tone = new THREE.Color();
