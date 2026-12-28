@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { PLACE_IDS } from '../examples/curbside-city/places/ids';
 import { curbsideProjects, directorProjects, readGameMap, tetherProjects, tetherUnsaved } from '../examples/studio/projects';
 import { makeMap } from '../examples/tethered/src/sim/map';
 import { mapToJSON } from '../examples/tethered/src/sim/mapio';
@@ -20,8 +21,24 @@ describe('Studio home projects', () => {
     const s = memory({ 'studio:curbside:1:testlake': testlake, 'fresnel-curbside-map-slot-2': '{"name":"Mine"}' });
     const [draft, slot] = curbsideProjects(s);
     expect(draft).toMatchObject({ edit: './curbside.html?map=testlake', handoff: ['fresnel-curbside-custom-map', testlake] });
+    // The game's way back leads to that draft. A Workshop slot has no page here to go back to.
+    expect(new URL(draft.play!, 'https://a.test/b/').searchParams.get('studio')).toBe('testlake');
+    expect(new URL(slot.play!, 'https://a.test/b/').searchParams.get('studio')).toBe('1');
     expect(slot).toMatchObject({ name: 'Mine' });
     expect(slot.edit).toBeUndefined();
+  });
+
+  it('names an exported town as the game’s folder and the map editor do', () => {
+    const name = (key: string, text: string) => curbsideProjects(memory({ [key]: text }))[0].file!.name;
+    for (const id of PLACE_IDS) {
+      const text = readFileSync(`examples/public/assets/curbside/maps/${id}.json`, 'utf8');
+      expect(name('studio:curbside:1:' + id, text)).toBe(id + '.json');
+      expect(name('studio:curbside:1:import', JSON.stringify({ ...JSON.parse(text), name: 'Another name' }))).toBe(id + '.json');
+    }
+    // Not a file for that folder: a slot of the game's road editor, a file with no usable id, one that can't be read.
+    expect(name('fresnel-curbside-map-slot-1', testlake)).toBe('test-lake.json');
+    for (const id of ['', '../city', 7]) expect(name('studio:curbside:1:import', JSON.stringify({ id, name: 'My Town' }))).toBe('my-town.json');
+    expect(name('studio:curbside:1:city', '{broken')).toBe('the-city.json');
   });
 
   it('still offers an unreadable draft for export, without Play', () => {

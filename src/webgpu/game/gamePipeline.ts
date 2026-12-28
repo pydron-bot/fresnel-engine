@@ -1287,7 +1287,11 @@ export class GamePipeline {
         // The world's textures go up while the GPU process has nothing else to do: between pipelines that are being
         // compiled, handing it a canvas or a picture waits for them (over a second of it on a Quadro P1000).
         // Behind a game being played, a few at a time: what an upload costs the GPU can't be read off the clock here.
-        if (opts.pace) await yieldNow();
+        if (opts.pace) {
+          await yieldNow();
+          // Before anything is shown for a prewarm: that makes every twin still missing, all in one piece.
+          for (const made of this.instanceCuller.twinSteps()) await yieldNow(made);
+        }
         const restore = this.forcePrewarmState(!!opts.includeHidden);
         let maps: THREE.Texture[];
         try { maps = drawnPictures(this.scene); } finally { restore(); }
@@ -1303,7 +1307,6 @@ export class GamePipeline {
           bytes = 0;
         }
         if (opts.pace) await yieldNow('its pictures, to the GPU');
-        if (opts.pace) for (const made of this.instanceCuller.twinSteps()) await yieldNow(made);
         // Nobody draws a waiting world in between: shown once for all its slices, and its world matrices updated once.
         const shown = opts.pace && this.waiting ? this.forcePrewarmState(!!opts.includeHidden) : null;
         const { matrixWorldAutoUpdate } = this.scene;

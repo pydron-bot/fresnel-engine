@@ -1,5 +1,157 @@
 # Changelog
 
+## 9.0.0-rc.95
+
+### Real clouds over Curbside, ropes, a meadow, and every kind of job in Studio (Curbside 0.112.0)
+
+**Curbside Studio and TETHER's designer**
+
+- Bring your own GLB models into a town. Studio says how heavy they are for a phone and asks who made them.
+- Build every kind of job, with people and cars, talk, deadlines and ways to fail. A call can be put off with **Not now**.
+- **Check** says when a race gate stands where no car can drive, and takes you to it.
+- TETHER arenas are files. **Arena tools** sets vehicles, gates, relays, night, look and weapon values by touch, and a friend can join your arena in a private room.
+- [Every field of a job](https://deeek.org/fresnel-engine/docs/jobs-and-races.html) has its own page in the documentation.
+
+**Ropes** (experimental)
+
+- [Mooring lines, power lines, strings of lamps and tow ropes that pull](https://deeek.org/fresnel-engine/features/ropes/index.html), all drawn in one go and asleep while they hang still. With a guide.
+
+**Evening meadow grass** (experimental)
+
+- [A closed meadow of single curved blades](https://deeek.org/fresnel-engine/features/grass/index.html) with clumps, wind, seed heads and flowers, and a car that presses its tracks into it. About 190,000 blades on High. The code is part of the page, not of the engine yet.
+
+**Garden of splats** (experimental)
+
+- On Ultra it runs about three times as fast: about 16 instead of 51 ms a picture on a Quadro P1000. On WebGL 2 the car, the glass ball and the lantern throw their shadows again. `splats.sorter.busy` tells when an order is still on its way.
+
+**Curbside**
+
+- 3D clouds on High and Ultra with WebGPU: they pass over the town, dim the sun and throw their shadows on the ground.
+- A race with a job open keeps its gates, and the job waits. Names on the roofs can be read by day.
+
+**Limits**
+
+- The 3D clouds took at most 0.35 ms more a picture on High on a Quadro P1000 with the camera at rest. No phone was timed.
+- A long slack rope thrown in a heap can still whip and tremble.
+- Friends in a private TETHER room need the same version of the game.
+
+## 9.0.0-rc.94
+
+### Documentation to build with, and names on the roofs (Curbside 0.111.1)
+
+**Documentation**
+
+- [The documentation](https://deeek.org/fresnel-engine/docs/index.html) opens with three ways in: write a game in code, make one in Studio, or change one of ours.
+- [Night Round in seven lessons](https://deeek.org/fresnel-engine/docs/night-round-1.html): from empty ground to a game with a car, sound and a phone's controls, then online. Each step is a game you can open.
+- [Make a town of your own](https://deeek.org/fresnel-engine/docs/make-a-town.html), change a Curbside town, make a TETHER arena, and which editor changes what.
+- Coming from three.js, from Unity or from Godot. How a frame is made. Walls, rays and triggers. Words, and what to do when something is wrong.
+- Guides for liquids, lively faces, baked light, Studio's towns and TypeScript behaviors are in the reader.
+
+**Liquids** (experimental)
+
+- Ducks and crates float as deep as their weight says and come to rest. On Ultra they are no longer thrown out of the tank. Without WebGPU they sit in the water instead of hovering above it.
+
+**Curbside**
+
+- The boards on the roofs and the awnings of The City show the right names, the right way up.
+
+**Night Round and the starter**
+
+- The quality manager gets the measured time between pictures.
+
+**Limits**
+
+- Nothing here was timed on a phone or a graphics card. Water in the tank loses height when it is thrown about, until **Reset**.
+- In Northridge many roof boards are sunk into the pitched roofs, so their names cannot be read there.
+
+## 9.0.0-rc.93
+
+### Towns that grow along your roads, living faces, baked light (Curbside 0.111.0)
+
+**Studio**
+
+- [Worlds](https://deeek.org/fresnel-engine/studio/world.html): draw roads and houses settle along them, with walls and gardens. Shape hills, rivers and coasts by hand. Visit Harbour town or Dockside, walk and drive through the streets, and take the town along as a small web page.
+- A town has room for 32 roads with 2,000 m between them, 40 buildings and 16 woods. Studio says so in words when one of these is full.
+
+**New pages** (experimental)
+
+- [Lively faces](https://deeek.org/fresnel-engine/features/faces/index.html): people near the camera blink, look with their eyes before they turn their head, open their mouth when they speak, and are calm, happy, angry, afraid or hurt.
+- [Baked light](https://deeek.org/fresnel-engine/features/baked-light/index.html): a parking garage and a furnished room at noon, dusk and night and in a blackout, with a switch to compare it with ordinary lamps.
+
+**Planet**
+
+- [The planet](https://deeek.org/fresnel-engine/features/planet/index.html) ran two to three times faster on High when its author timed it on a Quadro P1000, before the last corrections. Clouds have more shape, the city is seen in the blue hour, and spruces are fuller.
+
+**Curbside**
+
+- The sky is worked out only where nearly everything else has left it free, and mist, police lights, puddles and snow cost nothing while there are none.
+- A day that ends just as one leaves a town is counted.
+
+**Engine**
+
+- `CharacterBodies` takes a `faces` option. Without it a crowd looks exactly as before.
+- An experimental light baker, with a lightmap and probes for things that move, and a guide.
+- `samples` in the planet's budget is 1 on every tier, and edges are smoothed in the last pass. Set it to 4 for multisampling.
+- On WebGL 2 the engine gives back the graphics memory of geometry that is no longer used.
+
+**Limits**
+
+- No game uses the faces or the baked light yet. The hair is still a plain cap.
+- A town with everything in it comes close to the budget of a phone: 159 of 165 draws.
+- Nothing here was timed on a phone, and the planet and Curbside were not timed again after the last corrections.
+
+## 9.0.0-rc.92
+
+### Liquids to play with, and a town of your own in Studio (Curbside 0.110.0)
+
+**New page** (experimental)
+
+- [Liquids to play with](https://deeek.org/fresnel-engine/features/liquids/index.html): water, honey, slime, snow and sand in a glass tank. Stir, tilt, and drop in a ball, a duck or a crate, also by touch and by tilting a phone. Without WebGPU it shows a simpler version with fewer particles and says so.
+
+**Studio**
+
+- Curbside Studio can start a new town from an empty sheet: draw streets, blocks, land and districts, place houses, add jobs and races, check them, test drive in the real game and export one file.
+- Each payphone rings with the jobs you give it, every test drive starts the town afresh, and **‹ Edit town** brings you back to the same town.
+- In a town that is open in two tabs, one tab takes over what the other saved and says so.
+
+**Curbside**
+
+- The next town gets ready in smaller steps while you drive towards it.
+
+**Engine** (experimental)
+
+- `WebGpuLiquids` and `WebGlLiquids`, with a guide in `docs/roadmap/liquids.md`.
+- A waiting world makes its instances for the distance one batch a turn, before it lists its pictures.
+
+**Limits**
+
+- The liquids were last timed on a graphics card before the final repairs, and never on a phone.
+- In an edited copy of the City each payphone rings with its own story jobs, so they can be played out of order. The City in the game is unchanged.
+
+## 9.0.0-rc.91
+
+### Documentation to read on a phone, and a first game to build
+
+**Documentation**
+
+- [The documentation](https://deeek.org/fresnel-engine/docs/index.html) has a home on the site: 31 guides with a menu, a search that knows other engines' words and forgives typing mistakes, code to copy, light and dark. It works without a network and prints well.
+- Every code sample on its pages is compiled, every link is followed and every page is opened at phone size before a release.
+- Mistakes corrected in the migration guide, the architecture overview, the module list and the guide to Curbside's places.
+
+**Night Round**
+
+- [A small game](https://deeek.org/fresnel-engine/first-game/index.html) to learn the engine with: walk or drive over the hills and light six beacons before dark. Ten steps of about 20 to 45 lines each, from bare ground to a finished game with sound and touch. `?step=1` to `?step=10` plays each one.
+- [The starter project](https://deeek.org/fresnel-engine/get/first-game.zip) holds the engine, so it needs no account and no checkout. The lessons that go with it follow in the next release.
+
+**Studio**
+
+- A Curbside town exported from Studio keeps its street plants as a list of their own, so the game no longer plants the City, Low Key or Northridge twice.
+- A start point that you move now counts in the City and Palmera too.
+
+**Limits**
+
+- Nobody has played Night Round on a real phone yet, and the documentation has only been checked in Chromium.
+
 ## 9.0.0-rc.90
 
 ### Eight new pages: a planet, a garden of splats, flocks, fur, open water, buildings, tracks and light

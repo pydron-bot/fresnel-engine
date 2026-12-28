@@ -14,7 +14,7 @@ import { HUMANOID_BONES, humanoidDims, type HumanoidDims } from './rig';
 
 export * from './rig';
 export * from './shapes';
-export * from './head';
+export { faceSurface, hairCap, type HairShape, type HeadFrame } from './head';
 export * from './body';
 export * from './pose';
 export * from './stance';

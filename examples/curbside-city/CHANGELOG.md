@@ -1,5 +1,39 @@
 # Curbside
 
+## [0.112.0] - 2026-12-27 — Real clouds, and jobs that wait for a race
+
+**Real clouds.** On High and Ultra the clouds have depth: they drift over the town, dim the sun, and their shadows cross the streets. In a storm they hang low and dark. (With WebGPU; phones keep the painted sky.)
+
+**Races and jobs.** You can race with a job open: the race keeps its gates, and the job waits with its marker and time as you left it.
+
+**Names on the roofs** in Northridge and Northpass are no longer sunk into them, and roof names are dark enough to read by day.
+
+**Your own towns.** Towns made in Studio can have your own models and every kind of job, with cast, talk and deadlines. **Not now** puts a call off.
+
+## [0.111.1] - 2026-12-27 — Names on the roofs
+
+**Names on the roofs.** The boards on the roofs of Low Key, Northridge, Test Lake, Port Sterling and Northpass were upside down and carried another shop's name. Now each shows its own, the right way up.
+
+**Awnings in The City** show what their shop sells, and their stripes and hem follow the awning.
+
+On every quality level.
+
+## [0.111.0] - 2026-12-27 — Lighter to draw
+
+**The same picture for less work.** The sky is worked out only where nearly everything else has left it free, and mist, police lights, puddles and snow cost nothing while there are none. It should help most on High and Ultra. The gain was not measured again after the last corrections.
+
+**Fixed.** A day that ended at the very moment you drove into the next town was not counted.
+
+On every quality level. Not timed on a real phone.
+
+## [0.110.0] - 2026-12-27 — The road ahead
+
+**Shorter pauses on the road.** While you drive towards the next town, it gets ready in smaller steps. The game should stop less on the way, most of all towards Palmera and Northpass. The towns look the same as before.
+
+**A town of your own.** In [Curbside Studio](https://deeek.org/fresnel-engine/studio/curbside.html), **New town** starts from an empty sheet: draw streets, land and districts, place houses, add jobs and races, and drive through it in the real game. A small town gets a crowd that fits its streets.
+
+On every quality level. Not timed on a real phone.
+
 ## [0.109.0] - 2026-12-27 — Wet streets
 
 **Wet streets mirror what stands on them.** After rain, tail lights, cars, people, lamp posts and lit shop windows show in the road. This is on Ultra, in a browser with WebGPU, in the chase and first-person views. The top-down view stays as it was. If your machine gets too slow, the reflections fade out by themselves.

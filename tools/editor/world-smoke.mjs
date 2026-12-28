@@ -14,7 +14,7 @@ const stressN = Number(process.env.WORLD_STRESS_N ?? 16);
 if (proof) mkdirSync(proof, { recursive: true });
 const server = await createServer({
   root,
-  configFile: false,
+  configFile: fileURLToPath(new URL('./vite.config.ts', import.meta.url)),
   logLevel: 'error',
   server: {
     hmr: false,

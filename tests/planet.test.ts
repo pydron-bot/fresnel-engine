@@ -5,7 +5,8 @@ import { peopleAt, townNear } from '../src/experimental/planet/cities';
 import { direction, EYE, FAR_OUT, hourFor, latitude, localHour, longitude, PlanetJourney, sunAt, tangent } from '../src/experimental/planet/journey';
 import { berg, boughPicture, boulder, spruce, SPRUCE, tuft } from '../src/experimental/planet/growth';
 import { planetFor } from '../src/experimental/planet/planet';
-import { FIRST_LEVEL, sideOf, squareAt, SquarePicker, type Eye } from '../src/experimental/planet/quadtree';
+import { FIRST_LEVEL, LAST_LEVEL, sideOf, squareAt, SquarePicker, type Eye } from '../src/experimental/planet/quadtree';
+import { baseOf } from '../src/experimental/planet/tiles';
 import { FREQUENCY, heightAt, landAt, latticeBases, LATTICES, newPlace, PLANET_RADIUS, smooth } from '../src/experimental/planet/shape';
 
 const spots = Array.from({ length: 60 }, (_, i) => {
@@ -109,6 +110,28 @@ describe('the squares', () => {
     const p = squareAt(new SquarePicker(6, 10).roots, 0.3, 0.8, -0.52, 9);
     expect(p.level).toBe(9);
     expect(Math.acos(new THREE.Vector3(0.3, 0.8, -0.52).normalize().dot(new THREE.Vector3(p.x, p.y, p.z)))).toBeLessThan(p.half * 1.5);
+  });
+
+  it('keep high ground smooth in a picture of half floats', () => {
+    const { toHalfFloat, fromHalfFloat } = THREE.DataUtils, roots = new SquarePicker(6, 10).roots;
+    let raised = 0;
+    // By the sea, in the desert at 560 m, on meadows at 2,510 and 3,040 m, and anywhere.
+    for (const p of [beach, direction(30.621, -49.32), direction(21.94399, 133.17373), direction(-3.75786, -135.80209), ...spots]) {
+      for (let level = 5; level <= LAST_LEVEL; level++) {
+        const s = squareAt(roots, p.x, p.y, p.z, level), base = baseOf(s);
+        if (base) raised++;
+        for (const i of [-1, -0.5, 0, 0.5, 1]) {
+          const q = squareUv(s.face, s.u + i * s.half * 0.99, s.v + i * i * s.half * 0.99), h = q ? heightAt(q.x, q.y, q.z) : 0;
+          // The sea's floor is not seen as a shape.
+          if (h < 0) continue;
+          // A square is no nearer than about its own side, but for the finest: there it is centimetres.
+          expect(Math.abs(fromHalfFloat(toHalfFloat(h - base)) + base - h)).toBeLessThan(sideOf(level) * 0.0012);
+          // Where the shore is in it, heights count from the sea.
+          if (h < 3 && level > 8) expect(base).toBeLessThan(sideOf(level));
+        }
+      }
+    }
+    expect(raised).toBeGreaterThan(100);
   });
 
   it('let go of what has not been seen for long', () => {

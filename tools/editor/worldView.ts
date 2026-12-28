@@ -216,8 +216,20 @@ export class WorldView {
     v.models = models;
     this.options.residency?.use(`${this.options.user ?? 'view'}:${tileKey(v.tile.x, v.tile.z)}`, models);
   }
+  private suspended = false;
+  /** An editor hidden behind Play keeps its terrain and document, but must not pin
+   * offscreen model libraries or keep their instances in the renderer's cache. */
+  suspendObjects(suspended: boolean) {
+    if (this.suspended === suspended) return;
+    this.suspended = suspended;
+    for (const v of this.views.values()) this.buildObjects(v);
+  }
   private buildObjects(v: View) {
     this.clearObjects(v);
+    if (this.suspended) {
+      this.hold(v, []);
+      return;
+    }
     // Hold the models before building, so a model shared with another tile never unloads.
     this.hold(v, nodeAssets(v.tile.nodes));
     const residency = this.options.residency;

@@ -2,9 +2,11 @@
 
 Wheels, boots, crates, blasts and boat hulls press into snow, sand, mud and grass. The marks have depth, a raised edge, bare soil and water, and each ground forgets them in its own time.
 
-It is in `fresnel-engine/experimental`, so names may still change between releases. Try it at `/features/ground-tracks/index.html`: a small car and a walker leave their tracks by themselves. Press and hold, and the car comes to your finger. The arrow keys work too. Curbside uses the same map for its yards, beaches and winter roads.
+It is in `fresnel-engine/experimental`. [Try it](../../examples/features/ground-tracks/index.html): press and hold, and the car comes to your finger. The arrow keys work too. [Curbside](../curbside-places.md) uses the same map for its yards, beaches and winter roads.
 
 ## Use it
+
+What comes after `declare` is your game's own. With a `GamePipeline`, `renderer` is `pipeline.renderer`.
 
 ```ts
 import type { Scene, WebGPURenderer } from 'three/webgpu';
@@ -14,18 +16,24 @@ import { buildReactingGround } from 'fresnel-engine/experimental';
 declare const renderer: WebGPURenderer, scene: Scene;
 
 // attachOverlay false: your own ground material reads the map.
-const ground = buildReactingGround(renderer, scene, { fiveLane: false, uniformKind: 'snow', attachOverlay: false });
+const ground = buildReactingGround(renderer, scene, {
+  fiveLane: false, uniformKind: 'snow', attachOverlay: false,
+});
 await ground.prepare(renderer); // while loading: nothing compiles later
 
-// In that material: r depth, g raised edge, b bare soil, a water. fade is 0 where the map ends.
+// In that material: r depth, g raised edge, b bare soil, a water.
+// fade is 0 where the map ends.
 export const { deform, fade } = ground.sampleDeform(positionWorld.xz);
 
 const env = { wetness: 0, snowRate: 0.1, waveFrontZ: 0, waveActive: false };
 let rolled = 0;
 /** A wheel that went from a to b since the last frame. */
-export function roll(ax: number, az: number, bx: number, bz: number): void {
+export function roll(
+  ax: number, az: number, bx: number, bz: number,
+): void {
   rolled += Math.hypot(bx - ax, bz - az);
-  ground.stamp({ shape: 'tire', ax, az, bx, bz, width: 0.17, phase: rolled });
+  const phase = rolled, width = 0.17;
+  ground.stamp({ shape: 'tire', ax, az, bx, bz, width, phase });
 }
 export function frame(dt: number, player: { x: number; z: number }): void {
   ground.update(dt, player.x, player.z, env);
@@ -51,6 +59,8 @@ The page draws its own ground: one grid that is even in the middle and wide outs
 | One point of the map | 2.9 cm | 5.9 cm |
 | The page, whole frame, draws | 43 (snow) to 60 (grass) | 40 to 57 |
 | The page, whole frame, triangles | 135,000 to 286,000 | 69,000 to 120,000 |
+
+The page asks for these maps with `resolution`. If you don't, you get 1024², or 512² on WebGL 2 and with `phone: true`.
 
 Counted in Chromium with a software GPU. Frame times on a real phone or graphics card have not been measured for this page.
 

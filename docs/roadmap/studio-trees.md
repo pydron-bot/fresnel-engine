@@ -48,7 +48,7 @@ Trunks begin a little below the ground, so that a slope does not show the flat e
 
 The generator follows the [EZ-Tree 1.1.0](https://github.com/dgreenheck/ez-tree/tree/dcf309b) branching algorithm and preset data. See [code attributions](../../ASSETS_CREDITS.md). Fresnel makes the bark, sprigs, lighting, wind and distant views. No external art or run-time package is required.
 
-```ts
+```ts with=scene
 import { DesignedTree, grove, treeMaps } from 'fresnel-engine/experimental';
 
 const oak = DesignedTree.build({ preset: 'oak_medium', seed: 303, height: 7 });
@@ -88,7 +88,7 @@ maps.dispose();
 
 `DesignedFoliageField` extends `FoliageField`. Pass the same tree object wherever that kind recurs. Advance the shared wind once per frame as usual. Use `stats` for built-in plants and `treeStats` for the separately budgeted grove. Leave room for both. Built-in ground cover, wetness and snow apply only to the stock kinds. Designed trees cast no shadows. The stock trees do from the medium budget up, so beside each other they look different in low sun.
 
-```ts
+```ts with=scene
 import { DesignedTree, DesignedFoliageField } from 'fresnel-engine/experimental';
 import { buildWind, FOLIAGE_BUDGETS } from 'fresnel-engine/webgpu';
 
@@ -169,13 +169,21 @@ The [200-tree planting](../../examples/features/tree-designer/index.html?forest=
 | Picture | 8 | 2,803 | 8 | 2,803 |
 | Automatic | 17 | 21,379 | 17 | 88,625 |
 
-[The dense forest](../../examples/features/tree-designer/index.html?forest=2000&tier=phone) uses 400 copies each of the five designs. It folds shade into the ground draw. Across 16 eye-height positions on the phone tier, WebGL 2 and WebGPU both peaked at 20 draws and 58,291 triangles, including the ground and output pass. The test forces a second bake, then counts new pipelines during play. Both backends reported zero. This is a software Chromium check. The orchard and Studio tree preview rebuild on a fresh canvas after graphics loss, keeping the live camera and edits. Recovery waits for a hidden tab to return. A second loss within 150 seconds offers **Try again**. Forced context loss and device destruction passed on both pages in software. Real driver failures, phone frame rates and hardware memory pressure remain unmeasured. The forest budget applies to this planting. Extra designs need their own draws, up to 60 altogether. Other objects in a published game add to the totals.
+[The dense forest](../../examples/features/tree-designer/index.html?forest=2000&tier=phone) uses 400 copies each of the five designs. It folds shade into the ground draw. Across 16 eye-height positions on the phone tier, WebGL 2 and WebGPU both peaked at 20 draws and 58,291 triangles, including the ground and output pass. The test forces a second bake, then counts new pipelines during play. Both backends reported zero. This is a software Chromium check.
+
+The orchard and Studio tree preview rebuild on a fresh canvas after graphics loss, keeping the live camera and edits. Recovery waits for a hidden tab to return. A second loss within 150 seconds offers **Try again**. Forced context loss and device destruction passed on both pages in software. Real driver failures, phone frame rates and hardware memory pressure remain unmeasured.
+
+The forest budget applies to this planting. Extra designs need their own draws, up to 60 altogether. Other objects in a published game add to the totals.
 
 ![Dense forest on both backends](studio-proof/trees-forest.png)
 
 ## Where Hyper Trees still look better
 
-Compare the [current silhouettes](studio-proof/trees-after.jpg). The last four rows are Hyper Trees. Hyper's layered lobes catch light more naturally and hide the underlying leaf cards better. The four willow sprays can still repeat on a long branch. The far mesh shows a little more sky between its leaves than the near tree, most of all on pines. Two pitch rings can flatten the distant crown from above. In winter a picture of a bare crown loses twigs, because it is taken with the leaves on. Compared on high at the same size, pictures of the trees that drop their leaves cover on average 80% of the mesh's pixels, and 28% at worst, on a large oak seen from above. Bushes and the trellis go the other way: their wood is thinner than a pixel and gets a whole one, so it looks up to 2.7 times as heavy. In summer pictures cover 7% more than the mesh on average, and are 1% darker. From middle height the pictures of palms are 11 to 16% darker and cover up to 19% less. On high, bare crowns therefore stay meshes until they are 7% of the picture high instead of 12%. A phone has no triangles left for that. An exported GLB opened in another program has a single summer mesh.
+Compare the [current silhouettes](studio-proof/trees-after.jpg). The last four rows are Hyper Trees. Hyper's layered lobes catch light more naturally and hide the underlying leaf cards better. The four willow sprays can still repeat on a long branch. The far mesh shows a little more sky between its leaves than the near tree, most of all on pines. Two pitch rings can flatten the distant crown from above.
+
+In winter a picture of a bare crown loses twigs, because it is taken with the leaves on. Compared on high at the same size, pictures of the trees that drop their leaves cover on average 80% of the mesh's pixels, and 28% at worst, on a large oak seen from above. Bushes and the trellis go the other way: their wood is thinner than a pixel and gets a whole one, so it looks up to 2.7 times as heavy. In summer pictures cover 7% more than the mesh on average, and are 1% darker. From middle height the pictures of palms are 11 to 16% darker and cover up to 19% less. On high, bare crowns therefore stay meshes until they are 7% of the picture high instead of 12%. A phone has no triangles left for that.
+
+An exported GLB opened in another program has a single summer mesh.
 
 To check that unrelated games pay nothing, build the standalone game with `GITHUB_SHA=6f48ae2e npm run build:curbside` before and after adding the tree API. Holding the source stamp fixed isolates the code change. Both builds produced 112 files totalling 45,942,544 bytes. The eleven JavaScript files took 5,060,627 bytes. Every file matched by SHA-256.
 

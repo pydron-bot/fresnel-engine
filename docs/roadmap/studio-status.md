@@ -1,5 +1,39 @@
 # Studio work log
 
+## Jobs 38 to 41 · review before release · wip/rev-towns
+
+Escape on foot returns to Play with every button, and Ctrl+Z does nothing there. A curved bridge has a floor on the outside of its bend, also in Trail Valley. On WebGL 2 the engine gives the memory of a disposed geometry back, so redrawing a town no longer grows. A town has a budget of roads, metres, buildings and woods with a message in words, and the same one holds for a sketch file. A pinned house stands on the ground as it is now. Cars no longer turn through oncoming ones. The browser checks that start their own server load the Studio configuration, so the first run on a fresh machine finds the town player.
+
+## Job 39 · shapes of land · feat/studio-land
+
+Based on feat/studio-towns, including its traffic adapter and map repair. [How to use the tools, screenshots and limits](studio-land.md). Both road trials have **Land**. Each feature retains its ID and supports reshape, redraw, reverse and delete. Road grading follows the new ground. Slope rules use the final heights and explicit paint wins. Dry trials only gain a water surface while a coast or river exists.
+
+Nine land tests passed, including four-way seams, conservation in the erosion brush, stable noise, curved ramps, paint priority and a river turning a road into a bridge and back. Browser edits by finger and mouse passed on software WebGPU and WebGL 2. The same sketch produced identical game bytes on both sides of the Studio / CLI comparison in each run. I inspected all twelve frames. No physical phone testing.
+
+Full suite in eight shards — 5,672 passed, one skipped, one inherited Curbside failure described below. Typecheck, build, package check and Studio build passed. Site build passed with Node's heap raised to 4 GiB for that invocation after the default 2 GiB ran out. All 28 Studio scripts passed. The model test completed 63 crossings over six laps and returned to 81 geometries and 15 textures with 0.3 MiB of heap growth. I reviewed the first-hour pictures. The older road test and the full town redraw also passed on this branch via software WebGL 2.
+
+**Suggested release text** — Sculpt hills, ridges, valleys, terraces, channels and coasts across tiles. Draw a ramp between levels, roughen a slope or move soil downhill. Paint by height and slope and keep the places you coloured by hand.
+
+## Job 38 · final checks · feat/studio-towns
+
+[Harbour town, 12 views and the redraw notes](studio-towns.md). All 28 local Studio scripts passed across runs. The first model walk under load counted 89 geometries against 76 initially. The same check alone passed six laps and 63 crossings at 81 geometries and 15 textures at home, with 0.4 MiB heap growth. No test or limit was changed. I reviewed the first-hour captures.
+
+After the RoadGraph adapter change, typecheck, library and Studio builds, package check, site build and the complete WebGPU town test including the touch and mouse redraw passed again. Both redraws produced 28 houses. Studio and CLI agreed at 632,781 bytes on the original town. The only remaining unit failure is the inherited map check below.
+
+### Regression details at bc48860d
+
+Both control-only redraws passed on WebGL 2 (28 homes each), as did the existing Trail Valley editor and drive test after a fix for idle map presentation. The engine dependency check caught a direct reference to the urban kit. Studio now supplies RoadGraph. The API manifest, town and dependency tests passed together on rerun. Typecheck, library, package, Studio and site builds passed before that last wiring change. Studio typecheck passed again after it.
+
+**For the Curbside owner** — The full unit run exposed four existing map-specific lines at `examples/curbside-city/game.ts` 10659–10660 and `examples/curbside-city/island/reactGroundHook.ts` 29–30. All four are in the base 43d2bef2. `tests/curbsidePlaces.test.ts` still fails on rerun. Neither the game nor that rule changed here. The remaining browser suites subsequently passed.
+
+## Job 38 · Harbour town · feat/studio-towns
+
+From wip/showcase 43d2bef2. [Guide, 12 pictures and redraw friction](studio-towns.md). New entry in Worlds, or open `world.html?world=town`. Roads, sidewalks, signal control, navigation tiles, frontage fill, pinned houses, woodland and spaced furniture share one undo history. Play starts automatically. The built-in town has 26 houses and 96 props. The control-only touch redraw with a different frontage pattern produced 28 houses, a bridge, two crossings and a wood.
+
+The 33 targeted road, town and API checks passed. Software WebGPU on phone and desktop passed all six views each, same 632,781 bytes from the CLI and Studio. Peak phone counts across views were 62 draws and 155,745 triangles, with zero pipelines after lighting warm-up. The larger test results are above. Devices remain unmeasured. Traffic follows alignments and turns round at the ends. Changing light restarts it.
+
+**Suggested release text** — Draw a street and watch traffic obey the lights. Grow a neighbourhood beside it and pin favourite buildings. Visit Harbour town at dusk, ride in a car and build the same streets for your game.
+
 ## Job 37 · music controls and startup audio · feat/studio-music-complete
 
 [Try the changes and see nine screenshots](studio-music.md#try-the-instrument-controls). The first tap survives typing. Undo keeps the lane and loop. Small sliders audition live and releasing records one edit. Written scores resume at the current bar when rebuilding the room or sends. The key field normalizes Am and refuses bad input without stopping. Layer names, malformed notes and ranges get inline feedback. Drums and bassline show effective levels.
@@ -19,6 +53,7 @@ All 66 focused tests passed. Each song survived a round trip with every field in
 The production browser check passed at 390 × 844, 844 × 390 and 1360 × 920. I inspected the frames. Five pad edits while playing, undo, cancel and accept replacement, reload, export, import, clear, and mood sections passed. The existing scene playback check also passed. These are automated touch and desktop runs without a physical phone or speaker check. Wider regression runs are in progress.
 
 **Suggested release text** — Search 42 Exo Genesis tracks. Shape a free mood section by section and adjust each instrument, room and echo while listening. Clear a setting to return to its default.
+
 ## Job 35 · roads review fixes pushed · feat/studio-roads
 
 Merged rc.85 at 58a9f957. All seven review points are in. 14 road tests passed, including two thresholds of ±7.5 m with Bridge / tunnel at 8 m, 49 crossings across R1, both R3 approaches, a lane on a tunnel roof and clearance under a bridge. The browser drive passed on software WebGL 2 and WebGPU with touch and mouse. I checked all 28 frames. Escape in mid-stroke, undo by gesture, a stale tab and backup of unreadable data all passed. The two-tab test uses a shared browser context. The complete rc.85 regression run is still in progress.
@@ -64,11 +99,11 @@ Limits include integer growth steps, a short straight clearing and software Chro
 
 ## Job 32 follow-up · feat/buildings
 
-[Phone layout, transitions and pictures](buildings.md#distance-and-display). The road reaches a junction, Phone and High use separate pixel caps, and the arrow has a reserved slot. Dusk glass blends toward floor averages before the panes shrink to three pixels. The nearest levels share an eight-metre fade. Some stipple remains during it. Both software renderers passed the walk at eight peak draws with 60,933 triangles and zero new pipelines. The 60-tower dusk view still uses four draws. These are local checks, independent of the earlier hardware run.
+[Phone layout, transitions and pictures](buildings-notes.md#distance-and-display). The road reaches a junction, Phone and High use separate pixel caps, and the arrow has a reserved slot. Dusk glass blends toward floor averages before the panes shrink to three pixels. The nearest levels share an eight-metre fade. Some stipple remains during it. Both software renderers passed the walk at eight peak draws with 60,933 triangles and zero new pipelines. The 60-tower dusk view still uses four draws. These are local checks, independent of the earlier hardware run.
 
 ## Job 33 · feat/buildings · Building designer
 
-[Guide and pictures](buildings.md#studio-building-designer). All nine kinds, handles, locks, dice, undo, stable asset IDs, placement with a second seed. Each seed gets an independent model. The export uses static daylight GLBs. The district shader, automatic levels of detail and garage driving stay in the example. Sloping lots get a separate editable footing. Refit it by hand if the building changes shape.
+[Guide and pictures](buildings-notes.md#studio-building-designer). All nine kinds, handles, locks, dice, undo, stable asset IDs, placement with a second seed. Each seed gets an independent model. The export uses static daylight GLBs. The district shader, automatic levels of detail and garage driving stay in the example. Sloping lots get a separate editable footing. Refit it by hand if the building changes shape.
 
 12 tests passed. Both phone touch and desktop mouse passed on the bundled site in software Chromium, including undo and redo of a placement, reload, two seeds and offline playback. Each Studio export matched the CLI exactly at 3,571,714 bytes. Two development runs hit Chromium request limits before the editor opened. The development test then passed with temporary files in shared memory. Full regressions are still running. No physical phone tested here.
 
@@ -76,7 +111,7 @@ Limits include integer growth steps, a short straight clearing and software Chro
 
 ## Job 32 · feat/buildings · street detail
 
-[Views, controls and triangle counts](buildings.md#street-detail). [Climb the garage](studio-proof/revised-garage-up.jpg) · [Stone tower](studio-proof/revised-stone.jpg) · [Glass](studio-proof/revised-sidewalk.jpg). Nine street tests passed, including 15,000 height comparisons over three six-level garages. The WebGPU walk of 40 lots reached 8 draws, 56,339 triangles and no extra pipelines. Sixty towers at dusk took four draws with scenery. All rendering here uses software Chromium. The first garage drive found trees through the deck. The new WebGL 2 capture shows the cleared ramp. The glass uses a directional approximation, the rooms are visual and the garage route guides the steering.
+[Views, controls and triangle counts](buildings-notes.md#street-detail). [Climb the garage](studio-proof/revised-garage-up.jpg) · [Stone tower](studio-proof/revised-stone.jpg) · [Glass](studio-proof/revised-sidewalk.jpg). Nine street tests passed, including 15,000 height comparisons over three six-level garages. The WebGPU walk of 40 lots reached 8 draws, 56,339 triangles and no extra pipelines. Sixty towers at dusk took four draws with scenery. All rendering here uses software Chromium. The first garage drive found trees through the deck. The new WebGL 2 capture shows the cleared ramp. The glass uses a directional approximation, the rooms are visual and the garage route guides the steering.
 
 Jobs 29 and 31 passed typecheck, library, package, site and Studio builds. 5,527 unit tests passed across runs with one existing skip. Harbour and picking timed out under load, then passed. Sound needed a separate run with subprocess access. Studio browser regressions continue, including reruns for classic startup, model counts and an interrupted stories check.
 
@@ -84,7 +119,7 @@ Jobs 29 and 31 passed typecheck, library, package, site and Studio builds. 5,527
 
 ## Job 31 · feat/buildings · views and costs
 
-[First tower](studio-proof/tower-first.jpg) pushed at bf89b644 before the code. [Sidewalk](studio-proof/city-sidewalk.jpg) · [60 at dusk](studio-proof/city-skyline.jpg) · [city block](studio-proof/lot-city.jpg) · [factory](studio-proof/lot-factory.jpg). [All views, triangle counts by distance and local checks](buildings.md#city-and-industry). From the Buildings page choose Edit house → Building. The 300 m button sets the orbit radius on the block, factory and tower.
+[First tower](studio-proof/tower-first.jpg) pushed at bf89b644 before the code. [Sidewalk](studio-proof/city-sidewalk.jpg) · [60 at dusk](studio-proof/city-skyline.jpg) · [city block](studio-proof/lot-city.jpg) · [factory](studio-proof/lot-factory.jpg). [All views, triangle counts by distance and local checks](buildings-notes.md#city-and-industry). From the Buildings page choose Edit house → Building. The 300 m button sets the orbit radius on the block, factory and tower.
 
 Both Chromium software backends showed 60 towers in four draws, 20,959 triangles including scenery at dusk. Forty city lots of five types used at most eight draws, 50,795 triangles and no new pipelines on the walk. All six street tests pass. A 302-triangle distant tower was brought under 300 by removing the hidden slab. The three factory buildings move on separate strips. Upper floors, escape stairs, cargo and equipment are decorative. No hardware measurements. Shared branch checks continue during the road trial.
 
@@ -92,7 +127,7 @@ Both Chromium software backends showed 60 towers in four draws, 20,959 triangles
 
 ## Job 29 · feat/buildings · street and controls
 
-[Key West](studio-proof/street-keys.jpg) · [corner shop](studio-proof/street-shop.jpg) · [street at dusk](studio-proof/street-mixed-dusk.jpg) · [why the old builder only fitted the cottage](buildings.md#three-kinds-of-neighbours). Use Edit house → Building. Three footprints, physical openings, floor and wall boxes, per-setting locks, shape handles and touching pairs of shop flats. All 24 size and footprint combinations tested within budget. The 40-lot walk in Chromium on WebGL 2 and WebGPU peaked at 7 draws, 46,353 triangles and zero new pipelines after loading. [The wall comparison](buildings.md#wall-colour) measures at most five codes of drift per channel with village slots. The finest frame detail still fades out. The new houses use painted panes and empty rooms. Example types passed. Full checks are running on this branch while the city work proceeds.
+[Key West](studio-proof/street-keys.jpg) · [corner shop](studio-proof/street-shop.jpg) · [street at dusk](studio-proof/street-mixed-dusk.jpg) · [why the old builder only fitted the cottage](buildings-notes.md#three-kinds-of-neighbours). Use Edit house → Building. Three footprints, physical openings, floor and wall boxes, per-setting locks, shape handles and touching pairs of shop flats. All 24 size and footprint combinations tested within budget. The 40-lot walk in Chromium on WebGL 2 and WebGPU peaked at 7 draws, 46,353 triangles and zero new pipelines after loading. [The wall comparison](buildings-notes.md#wall-colour) measures at most five codes of drift per channel with village slots. The finest frame detail still fades out. The new houses use painted panes and empty rooms. Example types passed. Full checks are running on this branch while the city work proceeds.
 
 **Suggested release text** — Shape a Key West house or a corner shop, hold the settings you like and roll the rest. See both beside the original cottages in the mixed street.
 
@@ -102,7 +137,7 @@ Merged main at 65cd9db9 (rc.84) in fc01bdb5. The cottage layout, four meshes and
 
 Open `/features/buildings/index.html?village=40&tier=phone`. The [lane](studio-proof/cottage-lane.png) and [gardens](studio-proof/cottage-plants.png) belong to the example page. Each gate lines up with its door. [Three ages](studio-proof/cottage-weathering.png) show the straw turning grey with moss on the world north side. The seed also selects the plaster, frame and shutters. [Light inside the doorway](studio-proof/cottage-threshold.png) is a material projection across the boards with softer light on the back of the plaster. It adds no draws. No moving shadows or garden colliders.
 
-[Phone comparison](studio-proof/cottage-unzoomed.png) at 25, 60 and 140 m without zoom, in that order. The top pair is before and the bottom pair is after, each with the large and small atlas slots. Blending over solid walls and filtering the baked images cut the village checker pattern from 35.5 to 8.7 at 60 m and 49.5 to 12.5 at 140 m. One shared draw during the elevation blend. High viewpoints still show the limits of the flat horizon pictures. [Measurements and commands](buildings.md#phone-distance-check) at 6d8d3642.
+[Phone comparison](studio-proof/cottage-unzoomed.png) at 25, 60 and 140 m without zoom, in that order. The top pair is before and the bottom pair is after, each with the large and small atlas slots. Blending over solid walls and filtering the baked images cut the village checker pattern from 35.5 to 8.7 at 60 m and 49.5 to 12.5 at 140 m. One shared draw during the elevation blend. High viewpoints still show the limits of the flat horizon pictures. [Measurements and commands](buildings-notes.md#phone-distance-check) at 6d8d3642.
 
 Both WebGL 2 and WebGPU peaked at **7 draws, 160,836 triangles and zero new render pipelines** on 30 camera positions, before and after forced loss. Reviewed the cottage sheets and 48 Studio first-hour captures. Software Chromium only. No physical device timings.
 
@@ -112,7 +147,7 @@ Typecheck, library, package, Studio, site and all 28 Studio scripts passed. Vite
 
 ## Job 26 · verified · feat/buildings
 
-Started at 13ad2cb1. [The part counts and plan](buildings.md) went up first at 9db4dde6. [Opening view and evening](studio-proof/cottage-light.jpg) · [distances](studio-proof/cottage-distances.jpg) · [touch](studio-proof/cottage-phone.jpg) · [village recovery](studio-proof/cottage-village.jpg). See [all eight sheets and commands](buildings.md#pictures-and-reproduction) at b05b7d7b. Job 25 is on [feat/tree-youth](https://github.com/pydron-bot/fresnel-engine/blob/feat/tree-youth/docs/roadmap/studio-status.md) at 15aba21d.
+Started at 13ad2cb1. [The part counts and plan](buildings-notes.md) went up first at 9db4dde6. [Opening view and evening](studio-proof/cottage-light.jpg) · [distances](studio-proof/cottage-distances.jpg) · [touch](studio-proof/cottage-phone.jpg) · [village recovery](studio-proof/cottage-village.jpg). See [all eight sheets and commands](buildings-notes.md#pictures-and-reproduction) at b05b7d7b. Job 25 is on [feat/tree-youth](https://github.com/pydron-bot/fresnel-engine/blob/feat/tree-youth/docs/roadmap/studio-status.md) at 15aba21d.
 
 I tried the reference handles, years and gallery. Plain TypeScript keeps a second style independent and avoids an interpreter. All house rules and textures are original. I inspected the source outside the repository without installing or running the archive. No code or pictures from the reference are included. The window shader is the engine's unchanged interiorRoom from feat/small-lights.
 
@@ -301,9 +336,9 @@ Suggested release text — Make a coastal island, bring in rain and mist, place 
 
 Final code at a428c5b3. Guide and work log follow it. All 479 test files passed, with 4,742 tests passing and one existing skip in tests/tethered/map.test.ts. Typecheck, build, test:package, build:site, build:studio and test:learning passed. All 23 Studio scripts passed. One first run of test:studio-project timed out waiting for Dry Dock. An isolated rerun with the same 60-second wait passed the whole workflow, including both games, interrupted saves and two tabs. The cause of that first timeout is unconfirmed. No limits, timeouts, baselines or approved pictures changed.
 
-Also ran the built site with `node scripts/studio-lift-smoke.mjs --preview`. On both 360 × 740 touch and 1280 × 820 desktop, Studio and CLI produced identical 1,660,901-byte games. I reviewed the 12 fresh screenshots covering settings, line 4, the platform at both heights in Studio and the exported game. See the [guide and existing picture pairs](studio-behaviors.md#what-to-look-for). These are software Chromium checks. Physical phone and GPU performance remain unmeasured.
+Also ran the built site with `node scripts/studio-lift-smoke.mjs --preview`. On both 360 × 740 touch and 1280 × 820 desktop, Studio and CLI produced identical 1,660,901-byte games. I reviewed the 12 fresh screenshots covering settings, line 4, the platform at both heights in Studio and the exported game. See the [guide and existing picture pairs](studio-behaviors.md). These are software Chromium checks. Physical phone and GPU performance remain unmeasured.
 
-Suggested addition for the release notes — Studio checks the exact scripts before Play, tells equally named files apart, respects cleared approvals and keeps live tests separate from saved code. The [behavior guide](studio-behaviors.md#what-a-behavior-can-do) describes access, errors and execution limits.
+Suggested addition for the release notes — Studio checks the exact scripts before Play, tells equally named files apart, respects cleared approvals and keeps live tests separate from saved code. The [behavior guide](studio-behaviors.md) describes access, errors and execution limits.
 
 The two merges, file decisions and compatibility results are below. No pending Studio job in the notes at 5b75a8c0.
 
@@ -364,7 +399,7 @@ The export check caught an old fault. An instance error used to stop the entire 
 
 ## Job 16 · design before code · feat/studio-second-hour
 
-[Design for a script on an object](studio-behaviors.md#design-for-a-script-on-an-object). The Job 11 compiler, editor, inspector, permissions and player are in this base. I will keep those and add a raw TypeScript import and project file path, a lift that moves the player, and a command line shortcut. The first version grants no direct module imports. The status and design go to the only new branch named in the 20:50 entry. The Job 15 checks are still running on its code.
+[Design for a script on an object](studio-behaviors.md). The Job 11 compiler, editor, inspector, permissions and player are in this base. I will keep those and add a raw TypeScript import and project file path, a lift that moves the player, and a command line shortcut. The first version grants no direct module imports. The status and design go to the only new branch named in the 20:50 entry. The Job 15 checks are still running on its code.
 
 ## Job 15 · five changes ready for review · feat/studio-second-hour
 

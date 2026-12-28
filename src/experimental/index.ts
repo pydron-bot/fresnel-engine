@@ -47,6 +47,10 @@ export * from './mobileBudget';
 export * from './replicationTrial';
 export * from './worldTiles';
 export * from './worldRoads';
+export * from './townTraffic';
+export * from './town';
+export * from './townFile';
+export * from './townLand';
 export * from './worldArchive';
 export * from './worldAssets';
 export * from './worldRuntime';
@@ -74,6 +78,7 @@ export * from './fracture';
 export * from './planet';
 export * from './flocks';
 export * from './fur';
+export * from './liquids';
 
 export { DesignedTree, type TreeRecipe, type TreeTier } from './trees/grow';
 export { grove, treeMaps, type Plant } from './trees/grove';
@@ -96,3 +101,5 @@ export { districtSteps, type Lot as BuildingLot } from './buildings/district';
 // Ground that keeps what pressed into it (tire tracks, footprints, drag marks, craters)
 export { buildReactingGround, DEFAULT_GROUND_PARAMS, GROUND_KINDS, type GroundKind, type GroundKindParams, type GroundStamp, type ReactingGround, type ReactingGroundOptions, type ReactingGroundStats, type StampShape } from '../webgpu/terrain/reactingGround';
 export { snowSparkle, type SnowSparkleInputs } from '../world/snowSparkle';
+export { SpeechMeter, speechLike } from '../audio/speechMeter';
+export * from './ropes';

@@ -9,7 +9,7 @@
  */
 import * as THREE from 'three/webgpu';
 import {
-  Fn, abs, attribute, cameraPosition, cameraProjectionMatrix, cameraViewMatrix, clamp, cos, cross, dot, float, frontFacing, length, max, mix, normalize, pow, select, sin, smoothstep, uniform, varyingProperty, vec2, vec3, vec4,
+  Fn, abs, attribute, cameraPosition, clamp, cos, cross, dot, float, frontFacing, length, max, mix, normalize, positionPrevious, pow, select, sin, smoothstep, uniform, varyingProperty, vec2, vec3,
 } from 'three/tsl';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -82,10 +82,13 @@ export interface BladeEvalInput {
   pixelAngle: N;    // float (2 * tan(fov/2) / viewportHeight)
   widthScale: N;    // float (>= 1.0, compensates reduced far density)
   bendNormalBlendEnd?: number;
+  /** The wind of the last picture, for {@link BladeEvalOutput.lastPos}. */
+  lastWindXZ?: N;
 }
 
 export interface BladeEvalOutput {
   worldPos: N;      // vec3
+  lastPos: N | null; // vec3, where this corner stood in the last picture (with `lastWindXZ`)
   normal: N;        // vec3 (curved outward ±38° near, blended to groundNormal far)
   dist: N;          // float distance to camera
   curveT: N;        // float t
@@ -99,7 +102,7 @@ export interface BladeEvalOutput {
  * - View-space edge-on widening + minimum 1-pixel width clamp to prevent subpixel shimmer
  */
 export function evalRealBladeVertex(inp: BladeEvalInput): BladeEvalOutput {
-  const { t, side, rootPos, height, baseWidth, yaw, lean, windXZ, press, pushDir, groundNormal, pixelAngle, widthScale } = inp;
+  const { t, side, rootPos, height, baseWidth, yaw, lean, windXZ, press, pushDir, groundNormal, pixelAngle, widthScale, lastWindXZ } = inp;
   const distEnd = inp.bendNormalBlendEnd ?? 36.0;
 
   const sy = sin(yaw).toVar();
@@ -139,13 +142,13 @@ export function evalRealBladeVertex(inp: BladeEvalInput): BladeEvalOutput {
   const pressedX = rawW.x.add(pushDir.x.mul(press.mul(t).mul(height).mul(0.88)));
   const pressedZ = rawW.z.add(pushDir.y.mul(press.mul(t).mul(height).mul(0.88)));
   const flatFactor = mix(float(1), float(0.09), press);
-  const windHoriz2 = dot(windXZ.mul(windAmt), windXZ.mul(windAmt));
-  const arcY = max(rawW.y.sub(windHoriz2.div(max(height.mul(2.0), 0.1))), 0.0).mul(flatFactor);
+  const heightIn = (wind: N): N => max(rawW.y.sub(dot(wind.mul(windAmt), wind.mul(windAmt)).div(max(height.mul(2.0), 0.1))), 0.0).mul(flatFactor);
+  const arcY = heightIn(windXZ).toVar();
   const spine = vec3(pressedX, arcY, pressedZ).toVar();
 
   // Exact tangent adjusted by wind slope (d/dt of windXZ * t^2 = 2 * t * windXZ) & press flatten.
   const windSlope = vec3(windXZ.x.mul(t.mul(2)).add(pushDir.x.mul(press.mul(height).mul(0.88))), 0, windXZ.y.mul(t.mul(2)).add(pushDir.y.mul(press.mul(height).mul(0.88))));
-  const tangent = normalize(vec3(baseTan.x.mul(height).add(windSlope.x), max(baseTan.y.mul(height).mul(flatFactor), 0.015), baseTan.z.mul(height).add(windSlope.z))).toVar();
+  const tangent = normalize(vec3(baseTan.x.mul(height).add(windSlope.x) as N, max(baseTan.y.mul(height).mul(flatFactor), 0.015) as N, baseTan.z.mul(height).add(windSlope.z) as N)).toVar();
 
   // Distance to camera & view direction.
   const centerWorld = rootPos.add(spine).toVar();
@@ -178,12 +181,16 @@ export function evalRealBladeVertex(inp: BladeEvalInput): BladeEvalOutput {
   const farBlend = smoothstep(9.0, distEnd, dist);
   const finalN = normalize(mix(curvedN, groundNormal, farBlend)).toVar();
 
-  return { worldPos, normal: finalN, dist, curveT: t, widthRatio: taper };
+  // Only the wind has moved it since: the root stands still, and the press of a wheel is slow.
+  const back = lastWindXZ ? lastWindXZ.sub(windXZ).mul(windAmt) : null;
+  const lastPos = back ? worldPos.add(vec3(back.x, heightIn(lastWindXZ).sub(arcY), back.y)) : null;
+
+  return { worldPos, lastPos, normal: finalN, dist, curveT: t, widthRatio: taper };
 }
 
 /** Fragment helper: flip blade normal for back face so both sides of a double-sided ribbon light naturally. */
 export function flipBladeNormal(n: N): N {
-  return normalize(select(frontFacing, n, n.negate()));
+  return normalize(select(frontFacing, n, n.negate()) as N);
 }
 
 /** Builds a clean isolated showcase patch (~480 individual real 7-seg blades) for Milestone A close-up inspection. */
@@ -242,7 +249,7 @@ export function buildBladeCloseupPatch(scene: THREE.Scene, count = 480, heightAt
   geo.setAttribute('aStyle', new THREE.InstancedBufferAttribute(style, 4));
   geo.instanceCount = count;
 
-  const uTime = uniform(0);
+  const uTime = uniform(0), uLastTime = uniform(0);
   const uSunDir = uniform(new THREE.Vector3(-0.6, 0.25, -0.75).normalize());
   const uSunColor = uniform(new THREE.Color(1.0, 0.72, 0.42));
   const uSkyColor = uniform(new THREE.Color(0.28, 0.40, 0.58));
@@ -261,7 +268,8 @@ export function buildBladeCloseupPatch(scene: THREE.Scene, count = 480, heightAt
   const aPose: N = attribute('aPose', 'vec4');
   const aStyle: N = attribute('aStyle', 'vec4');
 
-  mat.vertexNode = Fn(() => {
+  // The place itself, not `vertexNode`: from it three.js works out the motion that temporal anti-aliasing needs.
+  mat.positionNode = Fn((builder: N) => {
     const rootPos = aPose.xyz;
     const height = aPose.w;
     const baseWidth = aStyle.x;
@@ -269,9 +277,12 @@ export function buildBladeCloseupPatch(scene: THREE.Scene, count = 480, heightAt
     const lean = aStyle.z;
     const tint = aStyle.w;
     const windDir = vec2(0.86, 0.51);
-    const wave = sin(rootPos.x.mul(1.8).sub(uTime.mul(2.1))).mul(0.5).add(0.5);
-    const flutter = sin(uTime.mul(4.5).add(tint.mul(19.0))).mul(0.015);
-    const windXZ = windDir.mul(wave.mul(0.055).add(flutter));
+    const windAt = (time: N): N => {
+      const wave = sin(rootPos.x.mul(1.8).sub(time.mul(2.1))).mul(0.5).add(0.5);
+      const flutter = sin(time.mul(4.5).add(tint.mul(19.0))).mul(0.015);
+      return windDir.mul(wave.mul(0.055).add(flutter));
+    };
+    const windXZ = windAt(uTime);
     const res = evalRealBladeVertex({
       t: aUv.x,
       side: aUv.y,
@@ -286,15 +297,17 @@ export function buildBladeCloseupPatch(scene: THREE.Scene, count = 480, heightAt
       groundNormal: vec3(0, 1, 0),
       pixelAngle: uPixelAngle,
       widthScale: float(1.0),
+      lastWindXZ: builder.needsPreviousData() ? windAt(uLastTime) : undefined,
     });
+    if (res.lastPos) (positionPrevious as N).assign(res.lastPos);
     vN.assign(res.normal);
     vW.assign(res.worldPos);
     vT.assign(aUv.x);
     vTint.assign(tint);
-    return (cameraProjectionMatrix as N).mul((cameraViewMatrix as N).mul(vec4(res.worldPos, 1)));
+    return res.worldPos;
   })();
 
-  mat.fragmentNode = Fn(() => {
+  mat.colorNode = Fn(() => {
     const n = flipBladeNormal(vN).toVar();
     const viewDir = normalize(cameraPosition.sub(vW)).toVar();
     const gCol = vec3(0.048, 0.098, 0.018);
@@ -316,8 +329,7 @@ export function buildBladeCloseupPatch(scene: THREE.Scene, count = 480, heightAt
     const back = pow(clamp(dot(viewDir.negate(), uSunDir), 0, 1), 2.8);
     const trans = back.mul(pow(vT, 1.35)).mul(0.95);
 
-    const lit = albedo.mul(direct.add(ambient)).add(uSunColor.mul(albedo.mul(2.8).add(vec3(0.08, 0.10, 0.01))).mul(trans)).add(uSunColor.mul(spec));
-    return vec4(lit, 1);
+    return (albedo as N).mul(direct.add(ambient)).add(uSunColor.mul((albedo as N).mul(2.8).add(vec3(0.08, 0.10, 0.01))).mul(trans)).add(uSunColor.mul(spec));
   })();
 
   const mesh = new THREE.Mesh(geo, mat);
@@ -329,6 +341,7 @@ export function buildBladeCloseupPatch(scene: THREE.Scene, count = 480, heightAt
   return {
     group,
     update(time: number, sunDir: THREE.Vector3, sunColor: THREE.Color, skyColor: THREE.Color, pixelAngle: number) {
+      uLastTime.value = uTime.value;
       uTime.value = time;
       uSunDir.value.copy(sunDir).normalize();
       uSunColor.value.copy(sunColor);

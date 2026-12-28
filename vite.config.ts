@@ -1,8 +1,11 @@
+import { tetherArenas } from './scripts/tether-arenas.ts';
 import { tetherRoomVersion } from './scripts/tether-room-version.ts';
 import { resolve } from 'node:path';
 import { readFileSync } from 'node:fs';
 import { defineConfig } from 'vite';
+import { townPlayer } from './scripts/town-player.mjs';
 import { playerModule } from './scripts/studio-player.mjs';
+import { docsDev } from './scripts/docs/dev.mjs';
 
 // Single version source for HTML badges (`%VITE_APP_VERSION%`) and `import.meta.env.VITE_APP_VERSION`.
 process.env.VITE_APP_VERSION = JSON.parse(readFileSync(resolve(__dirname, 'package.json'), 'utf8')).version;
@@ -10,7 +13,7 @@ process.env.VITE_APP_VERSION = JSON.parse(readFileSync(resolve(__dirname, 'packa
 export default defineConfig({
   root: 'examples',
   base: './',
-  plugins: [{
+  plugins: [docsDev(), townPlayer(), tetherArenas(resolve(__dirname, 'examples/tethered')), {
     name: 'reference-dev',
     configureServer(server) {
       let pages: Map<string, string> | undefined;
@@ -41,6 +44,8 @@ export default defineConfig({
         }
         const specialist = (source: string) =>
           source.replace('</body>', '<script type="module" src="../studio/shell/return.ts"></script></body>');
+        if (ctx.filename === resolve(__dirname, 'examples/curbside-city/index.html'))
+          return html.replace('</body>', '<script type="module" src="../studio/driveReturn.ts"></script></body>');
         if (['studio/curbside', 'studio/director', 'tethered/editor'].some(page => ctx.filename === resolve(__dirname, 'examples/' + page + '.html')))
           return specialist(html);
         if (ctx.filename === resolve(__dirname, 'examples/studio/music.html'))
@@ -92,6 +97,10 @@ export default defineConfig({
       },
       input: {
         bay: resolve(__dirname, "examples/bay/index.html"),
+        firstGame: resolve(__dirname, 'examples/first-game/index.html'),
+        frameLab: resolve(__dirname, 'examples/frame-lab/index.html'),
+        courtyard: resolve(__dirname, 'examples/courtyard/index.html'),
+        fromThree: resolve(__dirname, 'examples/from-three/index.html'),
         streamLab: resolve(__dirname, 'examples/stream-lab/index.html'),
         replayLab: resolve(__dirname, 'examples/replay/index.html'),
         syncLab: resolve(__dirname, 'examples/sync-lab/index.html'),
@@ -139,16 +148,21 @@ export default defineConfig({
         featWeather: resolve(__dirname, 'examples/features/weather-wet-streets/index.html'),
         featWater: resolve(__dirname, 'examples/features/water-interaction/index.html'),
         featOpenWater: resolve(__dirname, 'examples/features/open-water/index.html'),
+        featLiquids: resolve(__dirname, 'examples/features/liquids/index.html'),
         featNight: resolve(__dirname, 'examples/features/night-streets/index.html'),
         featSky: resolve(__dirname, 'examples/features/sky-day-night/index.html'),
         featFoliage: resolve(__dirname, 'examples/features/foliage-wind/index.html'),
         featHyperFoliage: resolve(__dirname, 'examples/features/hyper-foliage/index.html'),
+        featGrass: resolve(__dirname, 'examples/features/grass/index.html'),
+        featBakedLight: resolve(__dirname, 'examples/features/baked-light/index.html'),
         featTerrain: resolve(__dirname, 'examples/features/terrain/index.html'),
         featShadowsGi: resolve(__dirname, 'examples/features/shadows-gi/index.html'),
         featPostOptics: resolve(__dirname, 'examples/features/post-optics/index.html'),
         featActiveRagdoll: resolve(__dirname, 'examples/features/active-ragdoll/index.html'),
         featPhysics: resolve(__dirname, 'examples/features/physics/index.html'),
         featPlanet: resolve(__dirname, 'examples/features/planet/index.html'),
+        featFaces: resolve(__dirname, 'examples/features/faces/index.html'),
+        featRopes: resolve(__dirname, 'examples/features/ropes/index.html'),
         featFlocks: resolve(__dirname, 'examples/features/flocks/index.html'),
         featFracture: resolve(__dirname, 'examples/features/fracture/index.html'),
         featScans: resolve(__dirname, 'examples/features/scans/index.html'),

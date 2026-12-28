@@ -31,7 +31,7 @@ import { DraftWriter, listDrafts, readDraft } from '../../../tools/editor/autosa
 import { draftKey as MUSIC } from '../../../tools/editor/music/files';
 import { listPrefabs, prefabModels, savePrefab } from '../../../tools/editor/worldPrefabs';
 import { IndexedWorldStore, listWorlds } from '../../../tools/editor/worldStore';
-import { plantedDistrict } from '../../curbside-city/districtPlanting';
+import { withPlants } from '../curbsidePlants';
 import { isPlaceId, type CurbsideMapId } from '../../curbside-city/places/ids';
 import { placeFor } from '../../curbside-city/places/index';
 import type { EditorDoc } from '../../tethered/src/editor/doc.ts';
@@ -114,9 +114,8 @@ const curbsideSlots = () => [...Object.keys(localStorage).filter((k) => k.starts
 export async function shippedMap(world: CurbsideMapId): Promise<Record<string, any>> {
   const response = await fetch(`../assets/curbside/maps/${world}.json`);
   if (!response.ok) throw Error(`${placeFor(world).names.full} could not be loaded.`);
-  const raw = (await response.json()) as Record<string, any>;
-  raw.props.push(...plantedDistrict(world));
-  return raw;
+  const raw = await response.json();
+  return withPlants(raw, world) ?? raw;
 }
 const curbsideEditor: StudioEditor = {
   label: 'Curbside',

@@ -347,6 +347,8 @@ export interface MapProp {
   scale: number;
   /** Colour of the model's `paint` surfaces ('#rrggbb': a café umbrella's stripes, a vending machine's body), or the model's own. */
   tint?: string;
+  /** Studio's mark on a plant of `planting` while it stands among the props (`examples/studio/curbsidePlants.ts`). Not in a file for the game. */
+  planted?: true;
 }
 
 export interface MapSpot {
@@ -402,6 +404,11 @@ export interface MapFile {
   boats: MapBoat[];
   slips: MapSlip[];
   props: MapProp[];
+  /**
+   * The street plants the game adds after its poles and clutter (`districtPlanting.ts`), in place of the town's own.
+   * {@link parseMapFile} puts them after the props: a test drive and the road editor have one list.
+   */
+  planting?: MapProp[];
   /** Park water (world/parkWater.ts): fountains in the plazas, sprinklers on the lawns. */
   fountains: MapFountain[];
   sprinklers: MapSprinkler[];
@@ -739,7 +746,7 @@ export function parseMapFile(input: unknown): MapRead {
       }
     );
   });
-  const props = list<MapProp>('props', MAP_LIMITS.props, (o) => {
+  const readProp = (o: Obj): MapProp | string => {
     if (!(STREET_PROP_KINDS as readonly string[]).includes(o.kind as string))
       return `unknown kind ${String(o.kind)}`;
     // The kinds list's own string, not the file's copy (thousands of props share a few kinds).
@@ -752,7 +759,9 @@ export function parseMapFile(input: unknown): MapRead {
     };
     if (typeof o.tint === 'string' && /^#[0-9a-f]{6}$/i.test(o.tint)) prop.tint = o.tint.toLowerCase();
     return nums(o, ['x', 'z', 'heading']) ?? prop;
-  });
+  };
+  const props = list<MapProp>('props', MAP_LIMITS.props, readProp);
+  props.push(...list<MapProp>('planting', MAP_LIMITS.props - props.length, readProp));
   const parking = list<MapParking>('parking', MAP_LIMITS.pads, (o) => {
     const s: MapParking | null = spot(o);
     if (!s) return 'x, z, heading must be numbers';

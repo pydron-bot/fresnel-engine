@@ -5,7 +5,7 @@
  * All of one material, so a turn of the camera costs a handful of draws and nothing is compiled in play.
  */
 import * as THREE from 'three/webgpu';
-import { allAtOnce, type QualityTier, type Steps } from '../../../src/index';
+import { allAtOnce, named, type QualityTier, type Steps } from '../../../src/index';
 import { IndexBatch } from '../../../src/world/indexBatch';
 import { packNeonSources } from '../../../src/kits/urban/index';
 import { coastDistance } from '../island/islandField';
@@ -13,9 +13,9 @@ import { pavedAt, pavingOf } from '../island/coastGround';
 import type { ParkSolid } from '../parkLayout';
 import type { PlaceKit, PlaceKitContext } from '../places/types';
 import { buildLot, tub, type Built } from './deco';
-import { meshOf, resortMaterial } from './material';
-import { Mesher } from './mesher';
-import { bridges, decks, onWalk, quays, skyway, type Shore } from './shore';
+import { meshSteps, resortMaterial } from './material';
+import { AT_ONCE, Mesher } from './mesher';
+import { bridges, decks, onWalk, quaySteps, skyway, type Shore } from './shore';
 import { hangSigns } from './signs';
 import { moorings, resortLetters, resortScenes, resortSolids } from './layout';
 import { murals } from './murals';
@@ -33,27 +33,33 @@ const NEAR = { phone: 60, low: 80, medium: 150, high: 230, ultra: 330 } as const
  */
 export class FarTown {
   readonly batch: IndexBatch;
-  private readonly spheres: Float32Array;
-  private readonly ranges: Uint32Array;
   private readonly source: Uint32Array;
   private readonly near = new Set<number>();
   private readonly nowSpheres: Float32Array;
   private readonly nowRanges: Uint32Array;
 
   /** `items`: the first index of each and the block it is in, in the order `m` was made. */
-  constructor(m: Mesher, private readonly items: readonly { from: number; block: number }[], material: THREE.Material) {
-    const whole = meshOf(m, material, 'palmera-far').geometry, n = items.length, box = new THREE.Box3(), v = new THREE.Vector3(), sphere = new THREE.Sphere();
-    this.source = Uint32Array.from(m.index);
-    this.spheres = new Float32Array(n * 4);
-    this.ranges = new Uint32Array(n * 4);
-    items.forEach(({ from }, i) => {
-      const to = items[i + 1]?.from ?? m.index.length;
+  static *steps(m: Mesher, items: readonly { from: number; block: number }[], material: THREE.Material): Steps<FarTown> {
+    const mesh = yield* meshSteps(m, material, 'palmera-far'), n = items.length, box = new THREE.Box3(), v = new THREE.Vector3(), sphere = new THREE.Sphere();
+    yield 'its mesh';
+    const spheres = new Float32Array(n * 4), ranges = new Uint32Array(n * 4);
+    let looked = 0;
+    for (let i = 0; i < n; i++) {
+      const { from } = items[i], to = items[i + 1]?.from ?? m.index.length;
+      if ((looked += to - from) > AT_ONCE * 3) { looked = to - from; yield 'its lots'; }
       box.makeEmpty();
       for (let k = from; k < to; k++) box.expandByPoint(v.fromArray(m.position, m.index[k] * 3));
       box.getBoundingSphere(sphere);
-      this.spheres.set([...sphere.center.toArray(), sphere.radius], i * 4);
-      this.ranges.set([from, to - from], i * 4);
-    });
+      spheres.set([...sphere.center.toArray(), sphere.radius], i * 4);
+      ranges.set([from, to - from], i * 4);
+    }
+    yield 'its lots';
+    return new FarTown(m, items, material, mesh.geometry, spheres, ranges);
+  }
+
+  private constructor(m: Mesher, private readonly items: readonly { from: number; block: number }[], material: THREE.Material, whole: THREE.BufferGeometry, private readonly spheres: Float32Array, private readonly ranges: Uint32Array) {
+    const n = items.length;
+    this.source = Uint32Array.from(m.index);
     this.nowSpheres = this.spheres.slice();
     this.nowRanges = this.ranges.slice();
     this.batch = new IndexBatch(whole, material, m.index.length);
@@ -88,9 +94,9 @@ export function* buildResortSteps({ parent, map, tier, collision, lift, graph, f
   parent.add(group);
   const phone = tier === 'phone' || tier === 'low', material = resortMaterial(phone, { walls: true }), plain = resortMaterial(phone), afloat = resortMaterial(phone, { afloat: true }), lit = resortMaterial(phone, { chase: true }), reach = NEAR[tier];
   const solids: ParkSolid[] = [], meshes: THREE.Mesh[] = [];
-  const add = (m: Mesher, name: string, casts: boolean): THREE.Mesh | null => {
+  const add = function* (m: Mesher, name: string, casts: boolean): Steps<THREE.Mesh | null> {
     if (!m.triangles) return null;
-    const mesh = meshOf(m, material, name);
+    const mesh = yield* meshSteps(m, material, name);
     mesh.castShadow = casts;
     mesh.receiveShadow = true;
     meshes.push(mesh);
@@ -116,22 +122,23 @@ export function* buildResortSteps({ parent, map, tier, collision, lift, graph, f
     afar.push({ from: far.index.length, block });
     for (const p of tubs) if (blockOf(p) === k) { tub(near, p.x, p.z, true); tub(far, p.x, p.z, false); }
     // (A lot whose building is one of the kit's pieces has nothing here.)
-    const a = add(near, `palmera-block-${k}`, true);
+    const a = yield* named('palmera: town blocks', add(near, `palmera-block-${k}`, true));
     if (a) { const { center, radius } = a.geometry.boundingSphere!; shown.push({ near: a, block, x: center.x, z: center.z, r: Math.min(radius, side * 0.6) }); }
     yield 'palmera: town blocks';
   }
-  const town = new FarTown(far, afar.filter((o, i) => o.from < (afar[i + 1]?.from ?? far.index.length)), material);
+  const town = yield* named('palmera: the town from afar', FarTown.steps(far, afar.filter((o, i) => o.from < (afar[i + 1]?.from ?? far.index.length)), material));
   group.add(town.batch.mesh);
   yield 'palmera: the town from afar';
 
   // Its edges with the water.
   const shore: Shore = { map, graph, field, land: lift, detail: !phone };
-  const parts: [string, (m: Mesher) => void][] = [['quays', (m) => { quays(m, shore); }], ['bridges', (m) => bridges(m, shore, solids)], ['skyway', (m) => { skyway(m, shore, solids); }], ['decks', (m) => decks(m, shore, solids)]];
+  const parts: [string, (m: Mesher) => void | Steps<unknown>][] = [['quays', (m) => quaySteps(m, shore)], ['bridges', (m) => bridges(m, shore, solids)], ['skyway', (m) => { skyway(m, shore, solids); }], ['decks', (m) => decks(m, shore, solids)]];
   for (const [name, make] of parts) {
     const m = new Mesher();
-    make(m);
-    m.split(name === 'skyway' ? 420 : 300).forEach((part) => add(part, `palmera-${name}`, name !== 'quays'));
-    yield `palmera: ${name}`;
+    const done = `palmera: ${name}`, steps = make(m);
+    if (steps) yield* named(done, steps);
+    yield done;
+    for (const part of yield* named(done, m.splitSteps(name === 'skyway' ? 420 : 300))) { yield* named(done, add(part, `palmera-${name}`, name !== 'quays')); yield done; }
   }
 
   const scenes = resortScenes(map);

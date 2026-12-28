@@ -343,6 +343,19 @@ export class StormSea {
   private readonly uWaveScale = uniform(1);
   private readonly uLevelOffset = uniform(0);
   private readonly uSkyReflect = uniform(1);
+  private readonly uSkyCloudOn = uniform(0);
+  private skyCloudSample: ((dir: N) => N) | null = null;
+
+  /** Attach an optional 3D sky-cloud panorama sampler (`dir -> vec4(inScatterRgb, transmittance)`) before `createMesh()`. */
+  setSkyCloudSample(fn: ((dir: N) => N) | null, on = fn !== null): void {
+    this.skyCloudSample = fn;
+    this.uSkyCloudOn.value = fn && on ? 1 : 0;
+  }
+
+  /** Toggle live cloud-panorama reflection weight on the sea (`0` falls back to analytic sky gradient). */
+  setSkyCloudWeight(w: number): void {
+    this.uSkyCloudOn.value = this.skyCloudSample ? THREE.MathUtils.clamp(w, 0, 1) : 0;
+  }
   private readonly uFoamBright = uniform(1);
   /** 0 all, 1 the foam only, 2 the glitter only. */
   private readonly uDiagLayer = uniform(0);
@@ -1050,7 +1063,15 @@ export class StormSea {
       // (With `pro`: seen from low down, the faces of a rough sea that show lean towards the eye and mirror sky from
       // higher up, so far water is darker and bluer than the horizon behind it.)
       const up: N = clamp(pro ? R.y.add(faces.mul(0.45)).add(smoothstep(0.32, 0, V.y).mul(uState.mul(0.2).add(0.12))) : R.y.add(faces.mul(0.45)), 0, 1);
-      let sky: N = mix(horizon, zenith, pow(up, 0.55)).mul(mix(float(1), float(0.45), smoothstep(0, -0.35, R.y)));
+      const skyBase: N = mix(horizon, zenith, pow(up, 0.55));
+      const skyClouded: N = this.skyCloudSample
+        ? (() => {
+            const cl: N = this.skyCloudSample(vec3(R.x, max(R.y, float(0.005)), R.z)).toVar();
+            const show: N = smoothstep(-0.02, 0.08, R.y).mul(this.uSkyCloudOn);
+            return mix(skyBase, skyBase.mul(cl.a).add(cl.rgb), show);
+          })()
+        : skyBase;
+      let sky: N = skyClouded.mul(mix(float(1), float(0.45), smoothstep(0, -0.35, R.y)));
       if (pro?.skyReflectOverride) sky = pro.skyReflectOverride({ world, R, V, Nn, eyeDist, horizon, zenith, sunDir: L, sunColor: this.uSunColor, defaultSky: sky });
 
       // Water body: dark from above, green where a crest is thin and the light is behind it, sandy in the shallows.

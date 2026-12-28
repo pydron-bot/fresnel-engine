@@ -7,7 +7,7 @@ import { launchGpuBrowser } from '../../scripts/headless-gpu.mjs';
 const gpu = process.argv.includes('--webgpu');
 const server = await createServer({
   root: fileURLToPath(new URL('.', import.meta.url)),
-  configFile: false,
+  configFile: fileURLToPath(new URL('./vite.config.ts', import.meta.url)),
   logLevel: 'error',
   server: {
     hmr: false,

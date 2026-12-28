@@ -243,8 +243,126 @@ i {
   padding: 8px;
 }
 #activities button {
-  margin: 5px 4px 0 0;
+  margin: 5px 4px 7px 0;
 }
 #tabs button {
   padding: 5px;
+}
+
+dialog {
+  background: #10222e;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  color: inherit;
+  width: min(92vw, 375px);
+  padding: 22px;
+}
+dialog::backdrop {
+  background: #04111dc9;
+}
+dialog h2 {
+  margin: 0 0 18px;
+}
+dialog input {
+  width: 65%;
+}
+.model-picker[open] {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.model-picker h2,
+.model-picker select {
+  grid-column: 1 / -1;
+  width: 100%;
+  margin: 0;
+}
+.model-picker button {
+  min-height: 46px;
+}
+dialog p {
+  line-height: 1.5;
+  color: #aec5d3;
+}
+header select {
+  max-width: 145px;
+}
+
+[hidden] {
+  display: none !important;
+}
+#findings {
+  display: grid;
+  gap: 6px;
+  max-height: 46dvh;
+  overflow: auto;
+}
+#findings button {
+  text-align: left;
+}
+#tabs {
+  display: grid;
+  grid-template-columns: repeat(4, auto);
+  gap: 4px;
+}
+#blueprint .row button {
+  flex: auto;
+  padding: 4px 7px;
+}
+@media (max-height: 460px), (min-width: 581px) and (max-width: 760px) {
+  #tabs button {
+    font-size: 12px;
+    padding: 3px 1px;
+  }
+  #tabs {
+    gap: 2px;
+  }
+}
+@media (max-width: 580px) {
+  header select {
+    max-width: 110px;
+  }
+  nav {
+    gap: 3px;
+  }
+  nav button {
+    padding: 3px 6px;
+  }
+}
+
+#activities > label {
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 10px 0;
+  color: #cddbe6;
+}
+#activities label.stack {
+  display: grid;
+  grid-template-columns: 100%;
+}
+#activities label select,
+#activities label textarea {
+  width: 100%;
+  margin: 0;
+}
+#activities input,
+#activities select,
+#activities button {
+  min-height: 44px;
+}
+#activities small {
+  display: none;
+  width: 100%;
+  line-height: 1.45;
+  font-size: 13px;
+}
+#activities.help small {
+  display: block;
+}
+#activities h3 {
+  color: var(--teal);
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+  margin: 12px 0 10px;
+  font-size: 15px;
 }

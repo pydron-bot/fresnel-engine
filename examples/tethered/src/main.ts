@@ -54,6 +54,7 @@ import type { Difficulty } from './sim/bot.ts';
 import { createCampaign, loadCampaign, recordSectorResult, saveCampaign, sectorCounts, type CampaignState } from './sim/campaign.ts';
 import { DEFAULT_MAP, MAP_META, MAPS, PRACTICE_MAPS } from './sim/map.ts';
 import { getBuiltMaps, Match, prepareMatchMap, resolveBootTarget, setDefaultMap, type MatchOptions } from './sim/match.ts';
+import { arsenalScope } from '../../studio/arenas/rules.ts';
 import { applyPacePreset, type PacePreset } from './sim/physics.ts';
 import { Rng } from './sim/rng.ts';
 import type { Practice } from './sim/practice.ts';
@@ -205,7 +206,18 @@ const watchRng = urlSeed !== null ? new Rng((urlSeed >>> 0) ^ 0x9e3779b9) : null
 try {
   if (localStorage.getItem('tethered.maps')) {
     const { registerStoredMaps } = await import('./editor/storage.ts');
-    registerStoredMaps();
+    registerStoredMaps((problem) => {
+      const notice = document.createElement('dialog');
+      notice.setAttribute('role', 'alertdialog');
+      const message = document.createElement('p');
+      message.textContent = 'Could not open an arena. ' + problem;
+      const close = document.createElement('button');
+      close.textContent = 'Continue';
+      close.onclick = () => notice.close();
+      notice.append(message, close);
+      document.body.append(notice);
+      notice.showModal();
+    });
   }
 } catch {
   // ignore storage errors
@@ -298,14 +310,19 @@ function loadPractice(): Promise<PracticeBundle> {
   return practiceLoading;
 }
 
+/** An arena of somebody's own can bring weapon values of its own: they hold while its match takes a step. */
+let withArena = arsenalScope({});
 function createMatch(o: MatchOptions): Match {
   matchOpts = o;
+  withArena = arsenalScope({});
   if (o.map && PRACTICE_MAPS[o.map] && practiceMod) {
     const pr = new practiceMod.Practice({ seed: o.seed, settings: practiceMod.prefs.settings });
     if (practiceMod.prefs.courseBest !== null) pr.course.best = practiceMod.prefs.courseBest;
     return pr;
   }
-  return new Match(o);
+  const made = new Match(o);
+  withArena = arsenalScope(made.world.map);
+  return made;
 }
 /** The practice controller when on the Firing Range. */
 const practice = (): Practice | null => (practiceMod && match instanceof practiceMod.Practice ? match : null);
@@ -1866,7 +1883,7 @@ function frame(now: number): void {
         if (stalled) continue;
       } else {
         stalled = false;
-        match.step(inp);
+        withArena(() => match.step(inp));
       }
       if (overlays || roadmapCapture) {
         const simMs = performance.now() - simT0;
@@ -2015,7 +2032,7 @@ function frame(now: number): void {
   audio.stepFootsteps(world, viewId, active ? gdt : 0);
   const viewPlayer = active && viewId >= 0 ? world.players[viewId] : null;
   audio.updateRailCharge(viewPlayer && viewPlayer.alive && viewPlayer.vehicle < 0 && viewPlayer.weapon === 6 ? viewPlayer.railCharge : 0);
-  audio.updateMusic(world.time, active, tens, world.map.id);
+  audio.updateMusic(world.time, active, tens, !!world.map.look?.darkScore);
   audio.setEngines(world, viewId, active);
   if (state === 'watch' && Math.floor(now / 500) !== Math.floor((now - dt * 1000) / 500)) updateSpecBar();
   requestAnimationFrame(frame);

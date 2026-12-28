@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>{{title}}</title>
+    <meta name="description" content="{{description}}" />
+    <meta property="og:title" content="{{title}}" />
+    <meta property="og:description" content="{{description}}" />
+    <meta property="og:site_name" content="Fresnel documentation" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#101923" media="(prefers-color-scheme: dark)" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Fresnel Docs" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="./180.png" />
+    <link rel="icon" href="./192.png" />
+    <link rel="stylesheet" href="./docs.css" />
+    <script>
+      // Before anything is drawn: the light the reader chose, and that this page has its script.
+      document.documentElement.classList.add('js');
+      try {
+        document.documentElement.dataset.light = localStorage.getItem('docs-light') ?? 'auto';
+      } catch {}
+    </script>
+  </head>
+  <body class="{{kind}}">
+    <a class="skip" href="#text">Skip to the text</a>
+    <header class="top">
+      <a class="button menu-button" href="#menu"
+        ><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 5h16M2 10h16M2 15h16" /></svg>Menu</a
+      >
+      <a class="brand" href="./index.html"
+        ><svg viewBox="0 0 32 32" aria-hidden="true">
+          <path d="M2 25 15 3l14 22H2Zm7 0 10-16m-3 16 7-11m0 11 3-5" /></svg
+        ><b>Fresnel</b> <span>Docs</span></a
+      >
+      <span class="here" aria-hidden="true">{{name}}</span>
+      <a class="button search-button" href="./index.html" aria-label="Search"
+        ><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="6" /><path d="m13 13 5 5" /></svg
+        ><span>Search guides and API</span><kbd>/</kbd></a
+      >
+      <a class="button wide-only" href="../learn/index.html">API reference</a>
+    </header>
+    <nav id="menu" aria-label="Documentation">
+      <div class="menu-head"><b>Menu</b><a class="button close" href="#text">Close</a></div>
+      <a class="menu-home" href="./index.html">All pages</a>
+      {{menu}}
+      <div class="menu-foot">
+        <p class="dots">Names on these pages may change</p>
+        <a href="../learn/index.html">API reference</a>
+        <a class="guide out" href="{{guide}}" rel="noopener">Developer Guide</a>
+        <label class="light"
+          >Colors
+          <select>
+            <option value="auto">As the device</option>
+            <option value="light">Light</option>
+            <option value="dark">Dark</option>
+          </select></label
+        >
+        <p id="network" role="status"></p>
+      </div>
+    </nav>
+    <main id="text" tabindex="-1">
+      <article>{{main}}</article>
+    </main>
+    <aside class="beside" aria-label="On this page">{{contents}}</aside>
+    <dialog id="search" aria-label="Search">
+      <form>
+        <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="6" /><path d="m13 13 5 5" /></svg>
+        <input
+          type="search"
+          aria-label="Search guides and API names"
+          placeholder="A word, or an API name"
+          autocomplete="off"
+          autocapitalize="off"
+          autocorrect="off"
+          spellcheck="false"
+          enterkeyhint="go"
+        />
+        <button class="button" type="button">Close</button>
+      </form>
+      <p class="count" role="status"></p>
+      <div class="found"></div>
+    </dialog>
+    <p class="toast" role="status"></p>
+    <script type="module" src="./docs.js"></script>
+  </body>
+</html>

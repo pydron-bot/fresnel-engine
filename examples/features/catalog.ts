@@ -328,7 +328,7 @@ wind.triggerGust(x, z);`,
   {
     slug: 'buildings',
     title: 'Buildings from rules',
-    summary: 'Nine kinds of building, from a thatched cottage to glass towers, each made from a handful of numbers. Fly past a whole harbour town at dusk, then roll another one.',
+    summary: 'Nine kinds of building, from a thatched cottage to glass towers, each made from a handful of numbers. Fly past a whole harbor town at dusk, then roll another one.',
     area: 'Weather & World', layer: 'experimental', icon: '🏙️', tint: 'linear-gradient(145deg,#1c2551,#c8705e)',
     about: [
       'A building is a few numbers: width, depth, floors, windows, a seed. The rules place doors, windows, balconies, signs and roofs, and the same numbers always give the same building.',
@@ -391,7 +391,7 @@ ground.update(dt, player.x, player.z, { wetness: 0, snowRate: 0.1, waveFrontZ: 0
   {
     slug: 'lens-light',
     title: 'Light in the lens',
-    summary: 'A harbour road from sunset to a rainbow: lens flares, a lighthouse beam, halos round lamps in mist, headlights in the rain.',
+    summary: 'A harbor road from sunset to a rainbow: lens flares, a lighthouse beam, halos round lamps in mist, headlights in the rain.',
     area: 'Lighting', layer: 'experimental', icon: '🌅', tint: 'linear-gradient(145deg,#1d2145,#e08a4e)',
     about: [
       'Bright light does things to a camera and to the air. Sun, lamps and headlights throw flares and reflections inside the lens, and hide behind whatever stands in front of them. In mist and rain every lamp gets a halo.',
@@ -702,10 +702,10 @@ world.pose(crate, mesh.position, mesh.quaternion);`,
       'The planet has half the radius of the Earth, so the horizon bends sooner. Mountains, clouds and air are as high as on the Earth.',
     ],
     cost: [
-      ['Draws', 'at most 21 a frame, all passes together'],
-      ['Triangles', 'at most 162,000 on a phone, about 665,000 on high'],
-      ['Sent to the GPU', 'up to 36 KB a frame on a phone, 46 KB on high; nothing for new ground'],
-      ['Memory', 'about 120 MB of pictures on a phone, 230 MB on high at 1440 x 900'],
+      ['Draws', 'at most 23 a frame on a phone, 25 on high, all passes together'],
+      ['Triangles', 'at most 130,000 on a phone, 577,000 on high'],
+      ['Sent to the GPU', 'up to 44 KB a frame on a phone, 61 KB on high; nothing for new ground'],
+      ['Memory', 'about 105 MB of pictures on a phone, 205 MB on high at 1440 x 900'],
       ['Not measured', 'frame rates on a real phone or computer: so far only a software renderer has drawn it'],
       ['Backends', 'WebGPU and WebGL 2 from the same code'],
     ],
@@ -740,6 +740,7 @@ function frame(dt) {
     cost: [
       ['Draws', '2 for the splats: closed surfaces into the depth buffer, then all of them, 2 triangles each; sorting in a worker, only when the camera moves'],
       ['Most splats', 'phone 300,000 · low 400,000 · medium 900,000 · high 1.5 million · ultra 3 million; a bigger scan is thinned'],
+      ['Quadro P1000, 1080p', 'the garden: about 16 ms a frame, on high and on ultra; not timed on a phone'],
       ['Memory', '32 bytes for each splat on the graphics card, 16 to 48 more for colours that change with the view'],
       ['Download', 'the garden: 5.6 MB'],
       ['Backends', 'WebGPU and WebGL 2 from the same code'],
@@ -758,6 +759,65 @@ splats.update(camera);
 car.position.y = ground.heightAt(car.position.x, car.position.z);`,
     docs: [{ label: 'Scans: formats, limits and open points', href: GH + 'docs/roadmap/scans.md' }],
     keywords: ['scan', 'splat', 'gaussian', 'photogrammetry', 'ply', 'spz', 'photo'],
+  },
+  {
+    slug: 'faces',
+    title: 'Lively faces',
+    summary: 'People who blink, look with their eyes before they turn their head, open their mouth when they speak, and have a mood.',
+    area: 'Physics & Characters',
+    layer: 'experimental',
+    icon: '🙂',
+    tint: 'linear-gradient(135deg,#d99a72,#3c5a72)',
+    about: [
+      'The head is one surface with real slits for the eyes and the mouth, worked out from numbers. Each thing it can do is the difference between two such heads, so any of them can be mixed.',
+      'The <b>eyes</b> are there first, in a twentieth of a second; the head follows. The <b>mouth</b> opens with the loudness of what is heard. Lips are not read.',
+      'In the <b>crowd</b> of 40, the four nearest have such a face. Walk along them and it goes over to whoever is nearest then.',
+    ],
+    cost: [
+      ['Draws', '1 for all the faces of a game together, 1 more in the shadow map'],
+      ['Faces', 'The player and the four people nearest within 12 m; everybody else is drawn as before'],
+      ['Memory', 'One face for everybody: 5,000 triangles and 1.4 MB of shapes'],
+      ['Backends', 'WebGPU and WebGL 2'],
+    ],
+    snippet: `const people = new CharacterBodies(scene, 'assets', {
+  bodies: ['clerk', 'guard'], lod: { distance: 14, split: true },
+  faces: { count: 4, distance: 12 },
+});
+guard.face.mood = 'angry';
+guard.face.look(player.position);
+guard.face.loudness = meter.read();   // new SpeechMeter(voice)
+people.flushAll(undefined, undefined, camera.position, undefined, dt);`,
+    keywords: ['face', 'expression', 'emotion', 'mood', 'blink', 'eyes', 'gaze', 'speech', 'mouth', 'crowd', 'people'],
+  },
+  {
+    slug: 'ropes',
+    title: 'Ropes and cables',
+    summary: 'Mooring lines, power lines, lamps on a string and a tow rope that pulls, all in one draw and asleep while they hang still.',
+    area: 'Physics & Characters',
+    layer: 'experimental',
+    icon: '🪢',
+    tint: 'linear-gradient(135deg,#c8705e,#22304a)',
+    about: [
+      'A rope is a chain of points with length and weight. Its ends are tied to anything that moves: the boat rocks, and its lines dip, rise and lie on the stones.',
+      '<b>Tow</b>: the tractor takes up the slack, the rope comes taut, and then the crate starts. The rope pulls on both and never pushes.',
+      'Cables that hang still <b>sleep</b> and are not worked out at all. What you see of the wind in them is drawn by the graphics chip.',
+    ],
+    cost: [
+      ['Draws', '1 for every rope there is, 1 more for all their lamps'],
+      ['Processor', 'Nothing for one that sleeps, about 0.01 ms a frame for one that moves'],
+      ['Work', '60 steps a second; the same steps give the same rope on every machine'],
+      ['Backends', 'WebGPU and WebGL 2'],
+    ],
+    snippet: `const ropes = new RopeSim({ ground: (x, z) => 0 });
+const view = new RopeView(ropes);
+scene.add(view.object);
+ropes.add({ from: bollard, to: { on: boat, at: [4, 1.1, 0] }, length: 5 });
+ropes.add({ kind: 'lights', from: postA, to: postB, length: 9 });
+// every frame:
+ropes.update(dt);
+view.update(dt, camera, renderer.domElement.height);`,
+    docs: [{ label: 'How to use it, what it costs, and its limits', href: GH + 'docs/roadmap/ropes.md' }],
+    keywords: ['rope', 'cable', 'line', 'mooring', 'power line', 'string lights', 'tow', 'wire', 'physics', 'harbour'],
   },
   {
     slug: 'flocks',
@@ -896,6 +956,7 @@ if (hit) fur.brush(hit.point, moved, { radius: 0.03 });`,
 // every frame:
 Object.assign(kit.ear, { x, y, z, dirX, dirZ, vx, vz });
 kit.step(audioContext, output, dt);
+// car: a VehicleState. A VehicleActor has position, yaw and speed.
 kit.loop('siren-1', 'siren', { x: car.x, z: car.z, vx: car.vx, vz: car.vz });
 kit.space?.room(0.2 * kit.space.enclosed);`,
     docs: [{ label: 'Guide: 3D sound', href: GH + 'docs/GUIDE.md#3d-sound' }],
@@ -946,27 +1007,99 @@ person.write(model, bones);`,
     keywords: ['animation', 'state machine', 'blend tree', 'root motion', 'motion warping', 'inertialization', 'ik', 'foot', 'retarget', 'bvh', 'skeleton', 'character', 'walk', 'car', 'ragdoll', 'dms'],
   },
   {
+    slug: 'liquids',
+    title: 'Liquids to play with',
+    summary: 'Water, honey, slime, snow and sand from one solver on the graphics chip: pour, stir, tilt the tank and drop things in.',
+    area: 'Water',
+    layer: 'experimental',
+    icon: '💧',
+    tint: 'linear-gradient(135deg,#0f4c5c,#d48c3b)',
+    about: [
+      'One solver of moving particles (MLS-MPM) runs in WebGPU compute for all five materials. Changing the material changes numbers only, so no shader is compiled for it.',
+      'Water is a smooth surface taken from the solver\'s grid, with foam, spray and light on the floor. Honey and slime are smoothed on the screen and let light through; snow and sand stay matt.',
+      'A ball, a duck and a crate sink or float. Drag to stir, or tilt the tank with a phone.',
+      'Without WebGPU the page shows a simpler version on the processor, with 2,000 to 3,400 particles, in which nothing pours.',
+    ],
+    cost: [
+      ['Particles', 'phone 16k · medium 33k · high 66k · ultra 164k'],
+      ['Without WebGPU', '2,000 to 3,400, on the processor'],
+      ['Quadro P1000, 1080p', '4.5 ms on high, 10.1 ms on ultra'],
+      ['Change of material', 'nothing compiled'],
+    ],
+    snippet: `const liquids = new WebGpuLiquids(canvas, 'high');
+await liquids.init();
+liquids.setMaterial('honey');
+liquids.dropFloater('duck');
+// every frame, with the real time since the last one:
+liquids.stepAndRender(seconds);`,
+    docs: [{ label: 'How to use it, what it costs, and its limits', href: GH + 'docs/roadmap/liquids.md' }],
+    keywords: ['liquids', 'fluid', 'water', 'honey', 'slime', 'snow', 'sand', 'mpm', 'mls-mpm', 'webgpu', 'compute', 'caustics'],
+  },
+  {
+    slug: 'baked-light',
+    title: 'Baked light',
+    summary: 'Light that bounces, worked out once and kept in a file: a parking garage and a room at noon, dusk, night and in a blackout.',
+    area: 'Lighting',
+    layer: 'core',
+    icon: '💡',
+    tint: 'linear-gradient(135deg,#2a3a60,#6e4326)',
+    about: [
+      'Walls and floors read a lightmap. The car, the people and small things read a grid of probes, so they are lit like the place they stand in and take the colour of a wall beside them.',
+      'Sky, noon sun, dusk sun and lamps are kept apart and multiplied by live colours, so the hour can change and a blackout puts the lamps out.',
+      'A room keeps its light to itself: it comes out through the door and the window, not through the walls.',
+      'Switch it off to see the same lamps as ordinary point lights without shadows, under a flat sky light. Experimental: the names and the file may still change.',
+    ],
+    cost: [
+      ['The file, garage and room', '519 KB, 112 KB with brotli'],
+      ['Graphics memory', '0.5 MB'],
+      ['Walls and floors', '1 texture read a pixel'],
+      ['Everything lit by probes', '16 texture reads a pixel'],
+      ['Draw calls of its own', '0'],
+    ],
+    snippet: `const baked = gpu.decodeFblt(new Uint8Array(await (await fetch('garage.fblt')).arrayBuffer()));
+const light = gpu.createBakedLightUniforms();
+gpu.applyBakedLightEmissive(wall, gpu.createBakedAtlasTexture(baked), 0xccc4b8, light);
+const [grid] = baked.probeGrids;
+gpu.applyBakedProbeLight(car, gpu.createBakedProbeTexture(grid), grid, light, 0xf0f2f4);
+// as the hour changes:
+light.uLampColor.value.set(0xffcb7b).multiplyScalar(night);`,
+    docs: [{ label: 'How to use it, what it costs, and its limits', href: GH + 'docs/roadmap/baked-light.md' }],
+    keywords: ['baked', 'lightmap', 'gi', 'global illumination', 'probes', 'garage', 'room', 'interior', 'blackout', 'bounce'],
+  },
+  {
     slug: 'grass',
     title: 'Evening meadow grass',
-    summary: 'Fresh-start meadow prototype: thin curved opaque blades grouped in clumps, matched to the exact ground color underneath, with wind waves and car tracks.',
+    summary: 'A closed meadow of single thin blades in evening light: clumps, wind, seed heads and flowers, and a car that presses its tracks into it.',
     area: 'Nature',
-    layer: 'core',
+    layer: 'experimental',
     icon: '🌾',
     tint: 'linear-gradient(135deg,#2a3e19,#70542a)',
     about: [
-      'Each clump holds several thin curved blades (1.8–2.9 cm wide at the foot, 28–50 cm long, 4 segments near the camera) with folded-V normals and zero alpha-testing so early-Z stays active.',
-      'The terrain and every blade share the exact <code>meadowGroundAlbedo(xz)</code> TSL function so hiding the grass keeps the meadow color identical from 20 m away, eliminating visible ring boundaries.',
+      'Every blade near you is a curved ribbon of its own, 0.5 to 1.2 cm wide at the foot and 25 to 50 cm long: 7 segments close by, 3 farther away, and tufts of five single triangles beyond that. Short dark tufts between them hide the ground. Nothing is cut out of a picture, so no pixel is drawn for nothing.',
+      'The blades lean together in clumps, bend in slow waves of wind, let the low sun through and never get thinner than a pixel. They take their color from the ground they stand on, so the meadow keeps its color where they end.',
+      'On WebGPU a compute shader places the blades around the camera in every picture and keeps those in view. On WebGL 2 the processor does it, with fewer blades.',
+      'Choose <b>Close-up</b> to see single blades, or switch the grass off to see the ground alone. Experimental: the code is part of this page (<code>examples/features/grass/</code>) and not yet of the engine.',
     ],
     cost: [
-      ['Draws', '3 opaque instanced rings (near / mid / far)'],
-      ['Tracks', 'CPU-stamped 256×256 RGBA8 press/push trail, 0 extra GPU passes'],
-      ['Backends', 'WebGPU and WebGL 2'],
+      ['Blades in view', 'about 190,000 on High, 330,000 on Ultra, 10,000 to 30,000 on a phone'],
+      ['Graphics time, High', '2.7 ms for the grass at 1920×1080 (chase camera), measured on a Quadro P1000'],
+      ['Graphics time, Ultra', '4.5 ms at 1920×1080, on the same card'],
+      ['Draw calls', '4 for the blades, 2 for seed heads and flowers'],
+      ['Compute passes', '5 a picture on WebGPU, none on WebGL 2'],
+      ['Tracks', 'one 256×256 picture, painted on the processor'],
+      ['Backends', 'WebGPU, and WebGL 2 with about 110,000 blades on High'],
     ],
-    snippet: `const trail = new MeadowTrail();
-const meadow = buildMeadow(scene, { phone, trail });
-trail.stampCar(car.x, car.z, car.yaw, wheels, dt);
-meadow.update(time, sky.sunDir, sunColor, skyColor);`,
-    keywords: ['grass', 'meadow', 'blades', 'wind', 'tracks', 'evening'],
+    snippet: `// These two are files of this page, not of the engine:
+import { MeadowTrail } from './meadow';
+import { buildMeadowField } from './meadowField';
+
+const trail = new MeadowTrail();
+const meadow = buildMeadowField(pipeline.renderer, scene, { tier: pipeline.tier, trail });
+// in every picture, before pipeline.render(dt):
+trail.stampCar(car.x, car.z, car.yaw, wheels, dt); // wheels: four { x, z }
+meadow.update(pipeline.renderer, camera, time, sky.sunDir, sunColor, skyColor, car.x, car.z, car.yaw);`,
+    docs: [{ label: 'How it is made, and what was measured', href: GH + 'docs/benchmarks/j118_closed_meadow.md' }],
+    keywords: ['grass', 'meadow', 'blades', 'wind', 'tracks', 'evening', 'flowers', 'seed heads', 'compute', 'indirect'],
   },
 ];
 

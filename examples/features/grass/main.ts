@@ -1,14 +1,15 @@
 /**
- * Feature page: Evening meadow grass (Job 117 fresh start).
+ * Feature page: Evening meadow grass.
  * One sunlit evening meadow with a moving car leaving real tire-press tracks, thin curved blades
  * matched to exact ground albedo underneath, wind waves, backlit translucency, and a long edge-free fade.
- * URL: `?cam=chase|eye|backlit|high`, `?grass=0|1`, `?wind=`, `?tier=`, `?backend=webgl`, `?auto=0`.
+ * URL: `?cam=chase|eye|backlit|high|closeup`, `?grass=0|1`, `?wind=`, `?tier=`, `?backend=webgl`, `?auto=0`.
  */
 import * as THREE from 'three/webgpu';
 import { agxGradeNode, createAgxGradeUniforms, EngineLoop } from '../../../src/index';
 import { GamePipeline, GameSky } from '../../../src/webgpu';
 import { createLab } from '../shell';
 import { STAGE, startLoading } from '../loading';
+import { startAgain } from '../moments';
 import { buildMeadowCar } from './car';
 import { meadowHeight, MeadowTrail } from './meadow';
 import { buildMeadowField } from './meadowField';
@@ -42,7 +43,7 @@ const pipeline = await GamePipeline.create(scene, camera, {
   bloomStrength: 0.16,
   toneMapNode: (hdr) => agxGradeNode(hdr, grade),
   onFatal: load.fail,
-  onLost: () => { loop?.stop(); location.reload(); },
+  onLost: () => { loop?.stop(); startAgain('grass'); },
 });
 const tier = pipeline.tier;
 const small = tier === 'phone' || tier === 'low';
@@ -51,11 +52,12 @@ renderer.domElement.style.touchAction = 'none';
 
 await load.step('scene');
 const sky = new GameSky(scene, pipeline, { hour: 18.22, clouds: false });
-// Low evening sun unified between sky, trees, ground, and meadow blades (no mismatched yellow trees!).
-sky.sunOverride = { azimuth: 208, elevation: 14.0 };
-sky.sunIntensity = 1.38;
-sky.envIntensity = 0.34;
-sky.hemiIntensity = 0.42;
+// Low evening sun placed ahead-left of the chase view (review mends unified with meadow & tree lighting).
+const SUN_HEIGHT = 12;
+sky.sunOverride = { azimuth: 208, elevation: SUN_HEIGHT };
+sky.sunIntensity = 2.05;
+sky.envIntensity = 0.38;
+sky.hemiIntensity = 0.34;
 
 const trail = new MeadowTrail();
 const meadow = buildMeadowField(renderer, scene, { tier, trail });
@@ -131,7 +133,8 @@ if (isCloseup) {
   car.group.visible = false;
 }
 
-let simTime = 0;
+/** The car's time, and the wind's, which goes on when the car stands. */
+let simTime = 0, windTime = 0;
 let autoDrive = params.get('auto') !== '0';
 let camMode: CamMode = (['chase', 'eye', 'three', 'backlit', 'high', 'closeup'].includes(params.get('cam') ?? '') ? params.get('cam') : isCloseup ? 'closeup' : 'chase') as CamMode;
 let grassOn = params.get('grass') !== '0';
@@ -153,6 +156,7 @@ function stepSim(dt: number): void {
 
 // Pre-run 18 seconds so sweeping curved tire tracks visibly trail behind the car on frame 1!
 for (let i = 0; i < 270; i++) stepSim(1 / 15);
+windTime = simTime;
 const flora = buildMeadowFlora(scene, trail, tier, {
   x: car.state.x, z: car.state.z,
   fwdX: Math.sin(car.state.yaw), fwdZ: Math.cos(car.state.yaw),
@@ -220,7 +224,7 @@ const lab = createLab('grass', [
   },
   { kind: 'slider', id: 'wind', label: 'Wind strength', min: 0, max: 2.2, step: 0.05, value: 1.0, onInput: (v) => { meadow.uniforms.wind.value = v; } },
   { kind: 'slider', id: 'density', label: 'Density', min: 0.3, max: 1.0, step: 0.05, value: 1.0, onInput: (v) => { meadow.uniforms.density.value = v; } },
-  { kind: 'slider', id: 'sunEl', label: 'Sun height', min: 4, max: 35, step: 0.5, value: 12.0, unit: '°', onInput: (v) => { sky.sunOverride = { azimuth: sky.sunOverride?.azimuth ?? 208, elevation: v }; } },
+  { kind: 'slider', id: 'sunEl', label: 'Sun height', min: 4, max: 35, step: 0.5, value: SUN_HEIGHT, unit: '°', onInput: (v) => { sky.sunOverride = { azimuth: sky.sunOverride?.azimuth ?? 208, elevation: v }; } },
   { kind: 'buttons', buttons: [{ id: 'clearTracks', label: 'Clear tracks', onClick: () => trail.clear() }] },
 ], { tier });
 lab.setBackend(pipeline.backendName);
@@ -231,16 +235,23 @@ const duskSky = new THREE.Color(0.32, 0.44, 0.62);
 const treeSun = new THREE.Color(0.55, 0.44, 0.28);
 
 function drawFrame(dt: number): void {
+  windTime += dt;
   updateCamera();
+  // What is shown is settled first: blades that are not shown are not sorted out for this camera either.
+  const closeup = camMode === 'closeup';
+  meadow.setVisible(grassOn && !closeup);
+  flora.setVisible(grassOn && !closeup && !covOn);
+  closeupPatch.group.visible = closeup;
+  car.group.visible = !closeup && !covOn;
   sky.update(camera.position, dt);
   // Same sun intensity/hue lights sky, trees, ground, grass blades, seed heads, and wildflowers.
   const el = THREE.MathUtils.clamp(sky.sunDir.y, 0.05, 0.65);
-  warmSun.setRGB(1.0, THREE.MathUtils.lerp(0.76, 0.94, el / 0.65), THREE.MathUtils.lerp(0.56, 0.86, el / 0.65)).multiplyScalar(sky.sunIntensity);
-  duskSky.setRGB(0.28, 0.40, 0.56).multiplyScalar(THREE.MathUtils.lerp(0.88, 1.15, el / 0.65));
-  meadow.update(renderer, camera, simTime, sky.sunDir, warmSun, duskSky, car.state.x, car.state.z, car.state.yaw);
-  flora.update(simTime, meadow.uniforms.wind.value, sky.sunDir, warmSun, duskSky, camera.position.x, camera.position.z);
-  windField.update(Math.max(0.001, dt), simTime, meadow.uniforms.wind.value, camera, zeroMotor);
-  treeSun.copy(warmSun);
+  warmSun.setRGB(1.0, THREE.MathUtils.lerp(0.72, 0.94, el / 0.65), THREE.MathUtils.lerp(0.46, 0.84, el / 0.65)).multiplyScalar(1.32);
+  duskSky.setRGB(0.28, 0.40, 0.58).multiplyScalar(THREE.MathUtils.lerp(0.85, 1.18, el / 0.65));
+  meadow.update(renderer, camera, windTime, sky.sunDir, warmSun, duskSky, car.state.x, car.state.z, car.state.yaw);
+  flora.update(windTime, meadow.uniforms.wind.value, sky.sunDir, warmSun, duskSky, camera.position.x, camera.position.z);
+  windField.update(Math.max(0.001, dt), windTime, meadow.uniforms.wind.value, camera, zeroMotor);
+  treeSun.copy(warmSun).multiplyScalar(0.38);
   hyperForest.update(camera, {
     season: 'Summer', sunDir: sky.sunDir, sunColor: treeSun, windAnim: true,
     lodBias: 1.85, forceLod: -1, smoothLod: true, impostors: true, culling: true,
@@ -252,33 +263,25 @@ function drawFrame(dt: number): void {
     snow: 0, wetness: 0, sssStrength: 0.22, showGrass: false, showShrubs: true, showDetails: false,
   });
   const pixelAngle = (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov * 0.5))) / Math.max(1, innerHeight);
-  closeupPatch.update(simTime, sky.sunDir, warmSun, duskSky, pixelAngle);
-  if (camMode === 'closeup') {
-    meadow.setVisible(false);
-    flora.setVisible(false);
-    closeupPatch.group.visible = true;
-    car.group.visible = false;
-  } else {
-    meadow.setVisible(grassOn);
-    flora.setVisible(grassOn && !covOn);
-    closeupPatch.group.visible = false;
-    car.group.visible = !covOn;
-  }
+  closeupPatch.update(windTime, sky.sunDir, warmSun, duskSky, pixelAngle);
   pipeline.render(dt, undefined, { fogMul: covOn ? 0 : 0.05 });
 }
 
 await load.step('shaders');
-meadow.setVisible(true);
 drawFrame(0);
-await pipeline.prewarm({ onProgress: load.prewarmProgress });
+// The close-up and the trees' other levels too, so that nothing is compiled when a camera is chosen.
+await pipeline.prewarm({ includeHidden: true, onProgress: load.prewarmProgress });
 lab.apply();
 
 let frames = 0;
 let lastBladeLabel = '';
 loop = new EngineLoop({
   probe: pipeline.perf,
-  onFixedUpdate(dt) { if (autoDrive) stepSim(dt); },
+  // The car follows a line and collides with nothing, so it moves with the picture: in fixed steps it would judder on
+  // a screen that is not a multiple of 60 Hz.
+  onFixedUpdate() {},
   onRender(dt, _alpha, emaMs) {
+    if (autoDrive) stepSim(dt);
     drawFrame(dt);
     if (frames++ % 20 === 0) {
       const s = pipeline.stats;
@@ -296,7 +299,7 @@ loop = new EngineLoop({
 loop.start();
 await load.done();
 
-(globalThis as Record<string, unknown>).__grass = {
+(globalThis as Record<string, unknown>).__fresnel = (globalThis as Record<string, unknown>).__grass = {
   pipeline, sky, meadow, car, trail, camera, loop, lab,
   setCam(mode: CamMode) { camMode = mode; updateCamera(); },
   setCustomCam(px: number, py: number, pz: number, tx: number, ty: number, tz: number) {

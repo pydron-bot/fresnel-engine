@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>From three.js to Fresnel in four steps</title>
+    <link rel="icon" href="data:," />
+    <style>
+      * { box-sizing: border-box; margin: 0 }
+      html, body { height: 100%; overflow: hidden; background: #10161d; font: 15px/1.4 system-ui, sans-serif }
+      canvas { display: block; touch-action: none }
+      nav { position: fixed; left: 50%; bottom: max(12px, env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 2; width: min(620px, calc(100% - 24px)); padding: 10px; border-radius: 14px; background: #10161de8; color: #eef4f8 }
+      nav div { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px }
+      nav a { display: grid; place-items: center; min-height: 44px; padding: 4px; border: 1px solid #4a5b67; border-radius: 9px; color: inherit; text-align: center; text-decoration: none }
+      nav a[aria-current] { background: #d9f2ec; border-color: #d9f2ec; color: #10302b; font-weight: 600 }
+      nav a:focus-visible { outline: 3px solid #7fd8c6; outline-offset: 2px }
+      nav p { margin-top: 8px; color: #cfdbe3 }
+    </style>
+  </head>
+  <body>
+    <nav aria-label="Steps">
+      <div>
+        <a href="?step=1">1. three.js</a>
+        <a href="?step=2">2. Pipeline</a>
+        <a href="?step=3">3. Sky</a>
+        <a href="?step=4">4. Loop</a>
+      </div>
+      <p id="drawn">Loading…</p>
+    </nav>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

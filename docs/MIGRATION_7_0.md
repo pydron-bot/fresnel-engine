@@ -28,8 +28,11 @@ go.
 
 ## 2. Install
 
+The engine is not on npm. Pack it in its repository, as [Storm Rescue](../external/storm-rescue/README.md) shows, then
+install that file with the three.js it is tested with:
+
 ```bash
-npm install fresnel-engine@^7.0.0 three@^0.186.0
+npm install <path to>/fresnel-engine-<version>.tgz three@0.186.1
 ```
 
 `three` stays a peer dependency (`>=0.186.0`).
@@ -71,17 +74,19 @@ move. Everything else in `fresnel-engine/webgpu` stays there.
 
 ### Before and after
 
-```ts
+```ts nocheck: these are the names of 6.x
 // 6.x
 import { EngineLoop, GameWorld, RoadGraph, TrafficSystem, VehicleActor, type VehicleSpec, CharacterActor } from 'fresnel-engine';
-import { createWebGpuRenderer, BroadcastPost } from 'fresnel-engine/webgpu';
+import { createGpuRenderer, BroadcastPost } from 'fresnel-engine/webgpu';
+```
 
+```ts
 // 7.0
 import { EngineLoop, GameWorld } from 'fresnel-engine';
 import { RoadGraph, TrafficSystem } from 'fresnel-engine/urban';
 import { VehicleActor, type VehicleSpec } from 'fresnel-engine/vehicles';
 import { CharacterActor } from 'fresnel-engine/characters';
-import { createWebGpuRenderer } from 'fresnel-engine/webgpu';
+import { createGpuRenderer } from 'fresnel-engine/webgpu';
 import { BroadcastPost } from 'fresnel-engine/stylized';
 ```
 

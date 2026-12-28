@@ -17,7 +17,7 @@ const proof = process.env.TOUCH_PROOF;
 if (proof) mkdirSync(proof, { recursive: true });
 const server = await createServer({
   root,
-  configFile: false,
+  configFile: fileURLToPath(new URL('./vite.config.ts', import.meta.url)),
   logLevel: 'error',
   server: { hmr: false, host: '127.0.0.1', port: 0, fs: { allow: [repo] } },
 });

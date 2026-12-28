@@ -592,7 +592,53 @@ class FakeHost {
   }
 }
 
+import { WorldView } from '../tools/editor/worldView';
+import { ModelCatalog } from '../tools/editor/models';
+
 describe('model residency', () => {
+  it('hands models to Play and releases invisible editor-only instances until Stop', async () => {
+    const catalog = new ModelCatalog();
+    const residency = new ModelResidency(catalog, async (name) => ({ name, data: windmill() }));
+    const editor = new WorldView(catalog, { residency, user: 'edit' });
+    const play = new WorldView(catalog, { residency, user: 'play', animate: true });
+    const tile = emptyTile(0, 0);
+    tile.nodes.push(modelNode('old', 'west', 1, 1), modelNode('shared', 'east', 2, 2));
+    editor.show(tile);
+    await residency.settled();
+    play.show({ ...tile, nodes: [tile.nodes[1]] });
+    editor.suspendObjects(true);
+    await Promise.resolve();
+    expect(catalog.size).toBe(1);
+    expect(catalog.has('east')).toBe(true);
+    expect(editor.object('old')).toBeUndefined();
+    expect(play.mixers).toHaveLength(1);
+    editor.show(tile);
+    expect(residency.held).toEqual(['east']);
+    editor.suspendObjects(false);
+    play.dispose();
+    await residency.settled();
+    expect(editor.object('old')).toBeDefined();
+    expect(editor.standIns()).toBe(0);
+    expect(residency.stats.loads).toBe(3);
+    editor.dispose();
+    await Promise.resolve();
+    expect(catalog.size).toBe(0);
+    residency.dispose();
+  });
+
+  it('leaves a mount turn for the loading marker and drops a cached model before parsing if the tile left', async () => {
+    const host = new FakeHost();
+    const residency = new ModelResidency(host, async (name) => ({ name, data: new ArrayBuffer(10) }));
+    residency.use('play:1,0', ['mill']);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(residency.state('mill')).toBe('loading');
+    residency.use('play:1,0', []);
+    await residency.settled();
+    expect(host.adds).toBe(0);
+    expect(residency.state('mill')).toBe('absent');
+    residency.dispose();
+  });
+
   it('loads once per model, survives moves between users and releases with the last user', async () => {
     const host = new FakeHost();
     const fetched: string[] = [];

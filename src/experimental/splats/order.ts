@@ -15,8 +15,9 @@ export function orderSplats(position: Float32Array, count: number, x: number, y:
   const last = 65535;
   starts.fill(0);
   for (let i = 0, p = 0; i < count; i++, p += 3) {
-    const a = position[p] - x, b = position[p + 1] - y, c = position[p + 2] - z, d = Math.sqrt(a * a + b * b + c * c);
-    const s = last - ((last * d) / (d + near)) | 0;
+    const a = position[p] - x, b = position[p + 1] - y, c = position[p + 2] - z;
+    // The square would do without the root, but far away its steps grow to metres, and trees and hills mix up.
+    const d = Math.sqrt(a * a + b * b + c * c), s = last - ((last * d) / (d + near)) | 0;
     step[i] = s;
     starts[s]++;
   }
@@ -61,7 +62,10 @@ export class SplatSorter {
   private step = new Uint16Array(0);
   private starts = new Uint32Array(0);
   private at = [Infinity, Infinity, Infinity];
-  private busy = false;
+  private sorting = false;
+  /** Where the eye went while the worker was busy, and by how much it had to move: sorted for as soon as the worker is back. */
+  private readonly next = [0, 0, 0, 0];
+  private waiting = false;
   private readonly message: Asked = { id: 0, x: 0, y: 0, z: 0, out: null! };
 
   /** `done` is given the order; it must copy it before it returns. */
@@ -71,11 +75,15 @@ export class SplatSorter {
     this.worker = worker ? start() : null;
     if (!this.worker) return;
     this.worker.onmessage = ({ data }: MessageEvent<{ out: Uint32Array; ms: number }>) => {
-      this.busy = false;
+      this.sorting = false;
       this.took = data.ms;
       this.sorts++;
       this.spare = data.out;
       this.done(data.out);
+      if (!this.waiting) return;
+      this.waiting = false;
+      const [x, y, z, moved] = this.next;
+      this.look(x, y, z, moved);
     };
     // Rules of the page may forbid workers of this kind, and that only shows now: go on without.
     this.worker.onerror = (e) => {
@@ -83,7 +91,7 @@ export class SplatSorter {
       this.worker?.terminate();
       this.worker = null;
       this.spare = new Uint32Array(this.count);
-      this.busy = false;
+      this.sorting = this.waiting = false;
       this.at.fill(Infinity);
     };
     this.worker.postMessage({ position, near });
@@ -92,13 +100,30 @@ export class SplatSorter {
   get inWorker(): boolean {
     return this.worker !== null;
   }
+  /** Whether an order is still on its way. It ends by itself once nobody asks for another place. */
+  get busy(): boolean {
+    return this.sorting;
+  }
 
   /**
    * Asks for a new order if the eye, in the cloud's own space, has moved by more than `moved` since the last one.
-   * Returns whether it did.
+   * Returns whether it began one. While the worker is busy it keeps the newest place and sorts for that one next.
    */
   look(x: number, y: number, z: number, moved: number): boolean {
-    if (this.busy || Math.hypot(x - this.at[0], y - this.at[1], z - this.at[2]) <= moved) return false;
+    if (Math.hypot(x - this.at[0], y - this.at[1], z - this.at[2]) <= moved) {
+      // Back where the order on its way is for: no other is needed.
+      this.waiting = false;
+      return false;
+    }
+    if (this.sorting) {
+      const n = this.next;
+      n[0] = x;
+      n[1] = y;
+      n[2] = z;
+      n[3] = moved;
+      this.waiting = true;
+      return false;
+    }
     this.at[0] = x;
     this.at[1] = y;
     this.at[2] = z;
@@ -115,7 +140,7 @@ export class SplatSorter {
       this.done(out);
       return true;
     }
-    this.busy = true;
+    this.sorting = true;
     this.spare = null;
     const m = this.message;
     m.id++;
@@ -128,6 +153,8 @@ export class SplatSorter {
   }
 
   dispose(): void {
+    this.sorting = this.waiting = false;
+    if (this.worker) this.worker.onmessage = this.worker.onerror = null;
     this.worker?.terminate();
   }
 }

@@ -46,16 +46,4 @@ Built fresh from `origin/main` (`ef2704a5`) following the **2026-12-27 20:45 UTC
 
 ## Proofs
 
-- **Milestone A (480 close-up blades vs Round 5):**
-  - ![Milestone A vs Round 5](j117_proof/j117_ma_vs_r5.webp)
-  - ![Milestone A 1080p closeup](j117_proof/j117_ma_closeup_1080.webp)
-- **Full meadow (`1920×1080` WebGPU):**
-  - Chase camera (ON): ![chase on](j117_proof/high_chase_on.webp)
-  - Chase camera (OFF): ![chase off](j117_proof/high_chase_off.webp)
-  - Eye level (ON): ![eye on](j117_proof/high_eye_on.webp)
-  - Backlit sun (ON): ![backlit on](j117_proof/high_backlit_on.webp)
-  - **20 m hide-the-grass edge test:** ON ![high on](j117_proof/high_high_on.webp) | OFF ![high off](j117_proof/high_high_off.webp)
-  - **Moving-camera shimmer strip (6 stepped frames, `t+0.00 s` → `t+0.70 s`):** ![motion strip](j117_proof/high_motion_strip.webp)
-- **Phone (`390×844` WebGPU) & WebGL 2:**
-  - Phone chase: ![phone chase](j117_proof/phone_chase_on.webp)
-  - WebGL 2 chase: ![webgl2 chase](j117_proof/webgl2_chase_on.webp)
+The pictures of this version are in the history (commit `1dbf8dd4`, `docs/benchmarks/j117_proof/`). The meadow has been rebuilt since: see [Job 118](j118_closed_meadow.md).

@@ -25,6 +25,19 @@ export const LOAD_SIZES = {
   full: { moving: 96, parked: 54, crowd: 120, weather: 1, fx: 1 },
 } as const;
 
+/** The length of a road graph's roads, m: it has an edge for each direction. */
+export const roadMetresOf = (edges: readonly { length: number }[]): number => edges.reduce((sum, e) => sum + e.length, 0) / 2;
+
+/**
+ * How many people and parked cars `metres` of road have room for, up to a tier's: a town of one short street would
+ * have the whole crowd round the player. A person to 15 m of road is about what the City's streets show. The published
+ * places have road enough for the full sizes.
+ */
+export const streetLoad = (size: { crowd: number; parked: number }, metres: number): { crowd: number; parked: number } => ({
+  crowd: Math.min(size.crowd, Math.ceil(metres / 15)),
+  parked: Math.min(size.parked, Math.ceil(metres / 15)),
+});
+
 /** The sizes for tier `t`. */
 export const loadSizesOf = (t: QualityTier): (typeof LOAD_SIZES)['phone'] | (typeof LOAD_SIZES)['full'] => (t === 'phone' ? LOAD_SIZES.phone : LOAD_SIZES.full);
 

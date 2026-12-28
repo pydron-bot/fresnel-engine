@@ -17,7 +17,9 @@ Save this as `trail.mjs`. Fresnel uses metres. Start at z = 8 and walk towards s
 
 ```js
 import { writeFile } from 'node:fs/promises';
-import { ProjectStore, MemoryProjectBackend, projectRef, box, writeProjectArchive } from 'fresnel-engine/experimental';
+import {
+  ProjectStore, MemoryProjectBackend, projectRef, box, writeProjectArchive,
+} from 'fresnel-engine/experimental';
 
 const project = await new ProjectStore(new MemoryProjectBackend()).create('Gold Rush');
 const nodes = [];

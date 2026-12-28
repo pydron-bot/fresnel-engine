@@ -21,7 +21,7 @@ import { LOAD_SIZES } from '../examples/curbside-city/tierSizes';
 import { CARRIED_CARS, CARRY_WITHIN, guestCars, moved } from '../examples/curbside-city/travel/carry';
 import { withLinks } from '../examples/curbside-city/travel/links';
 
-const load = (id: string): CityMapFile => withLinks(JSON.parse(readFileSync(resolve(__dirname, id === 'city' ? '../examples/curbside-city/maps/city.json' : `../examples/public/assets/curbside/maps/${id}.json`), 'utf8')));
+const load = (id: string): CityMapFile => withLinks(JSON.parse(readFileSync(resolve(__dirname, `../examples/public/assets/curbside/maps/${id}.json`), 'utf8')));
 
 function town(id: keyof typeof PLACES, size: 'phone' | 'full') {
   const map = load(id);

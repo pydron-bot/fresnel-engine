@@ -1,5 +1,8 @@
 # Fresnel Engine Developer Guide
 
+**New here? Start with the [documentation](https://deeek.org/fresnel-engine/docs/index.html): lessons, guides and examples you can run, with search.** This
+page is the long reference behind it, one section for each part of the engine.
+
 [First game from an empty folder](roadmap/first-release.md) · [Search the API offline and run examples](roadmap/learning.md)
 
 [Replay and runtime tools](roadmap/playback.md) · [Curbside driving, impact physics and campaign](roadmap/curbside.md) · [TETHER deployment, maps and controls](roadmap/tether.md) · [9.0 walkthrough](roadmap/release9.md) · [Support matrix](roadmap/support.md) · [Compiled examples](../tests/docs/release9.ts) · [Package integration](roadmap/packaging9.md)
@@ -13,7 +16,7 @@ Fresnel Engine (`fresnel-engine`) is a TypeScript game runtime and renderer on t
 three's `WebGPURenderer` and TSL node materials. Where WebGPU is unavailable, the same renderer runs on three's
 WebGL 2 backend. This guide covers how to build a game on it, from setup to verification.
 
-> **The samples are compiled.** Every non-trivial code block in §1–§12 is a function in
+> **Most samples are compiled.** Most code blocks in §1–§12 are functions in
 > [`examples/_docs/guideSamples.ts`](../examples/_docs/guideSamples.ts), and every 6.1–6.8 snippet in §13 is a
 > compiled module in [`tests/docs/`](../tests/docs/) verified by [`tests/docsSnippets.test.ts`](../tests/docsSnippets.test.ts)
 > and `npm run typecheck` (`tsconfig.examples.json`). In that config, `fresnel-engine` and `fresnel-engine/webgpu`
@@ -61,12 +64,27 @@ Related documents:
 
 ### 1.1 Install
 
+The engine is not on npm. The quick way is [Night Round](https://deeek.org/fresnel-engine/get/first-game.zip), a small
+game with the engine inside: unzip it, run `npm install` and `npm run dev`.
+
+For a project of your own, pack the engine in a copy of this repository:
+
 ```bash
-npm install fresnel-engine three
+npm ci
+npm run build
+npm pack --ignore-scripts   # writes fresnel-engine-<version>.tgz
+```
+
+Then, in your project:
+
+```bash
+npm install <path to>/fresnel-engine-<version>.tgz three@0.186.1
+npm install -D vite@6.4.6 typescript@5.9.3 @types/three@0.186.0
 ```
 
 `three >= 0.186.0` is a peer dependency. The package is ESM-only and ships `dist/` with type declarations. Since 7.0
-it has a core, five opt-in genre kits and two entry points for publishing a game (6.x code: [MIGRATION_7_0.md](MIGRATION_7_0.md)):
+it has a core, five opt-in genre kits, an entry point for parts that may still change, and two for publishing a game.
+[Import paths and what is promised](reference/import-paths.md) lists them with the promise for each (6.x code: [MIGRATION_7_0.md](MIGRATION_7_0.md)):
 
 | Import | Contains |
 | --- | --- |
@@ -77,6 +95,7 @@ it has a core, five opt-in genre kits and two entry points for publishing a game
 | `fresnel-engine/characters` | The 18-bone humanoid rig and body, poses and clips, `CharacterActor`, the active ragdoll, `CharacterBatch`. |
 | `fresnel-engine/combat` | Hitscan and ballistic weapons, player health, shield domes. |
 | `fresnel-engine/stylized` | The Sign Off / Exo Genesis toolkits: banded rim and outline shaders, planar reflections, flash lights, broadcast post, printed construction, formant voice. |
+| `fresnel-engine/experimental` | New parts that may change in any release: rigid bodies, navigation, `Animator`, several players, Studio's project format, open water, fur, flocks, scans, a planet, buildings. |
 | `fresnel-engine/offline` | `installOffline`: the game starts without a network, and a new release starts on the next launch. `InstallOffer`, `fillHomeScreen`, `drawLaunchImages`: installing it, on an iPhone too (§1.4). |
 | `fresnel-engine/vite` | `offlineApp`: the build plugin that goes with it. Runs in Node, never in the page. |
 
@@ -90,9 +109,9 @@ import { EngineLoop, InputManager, gpu } from 'fresnel-engine';
 import { GamePipeline, GameSky, fx } from 'fresnel-engine/webgpu';
 ```
 
-Some names exist in both entry points with different meanings. Main `WindField` is the world wind used by foliage;
-the TSL `WindField` is a type returned by `buildWind`. Because of these clashes, the main entry exposes the TSL
-library only as the `gpu` namespace.
+A few names mean different things in `fresnel-engine` and `fresnel-engine/webgpu`. Main `WindField` is the world wind used by foliage;
+the TSL `WindField` is a type returned by `buildWind`. Because of these clashes, the main entry has the whole TSL library
+as the `gpu` namespace, and only `GamePipeline`, `GameSky` and a few names that belong to them under their own names too.
 
 ### 1.2 Working in this repository
 
@@ -101,7 +120,7 @@ npm ci
 npm run dev           # demo hub on http://localhost:5181 (examples/index.html)
 npm run typecheck     # tsc over src/, then src + examples + tests (tsconfig.examples.json)
 npm test              # Vitest (tests/**/*.test.ts), runs in Node, no GPU
-npm run build         # library: Vite ESM build + declarations into dist/ (both entry points)
+npm run build         # library: Vite ESM build + declarations into dist/ (all ten entry points)
 npm run build:demo    # typecheck, then build the hub and every demo into dist-demo/
 npm run test:smoke    # headless Chromium on dist-demo/, WebGPU (SwiftShader) and WebGL 2; see §11
 npm run verify        # typecheck + test + build + build:demo (CI additionally runs test:smoke)
@@ -110,9 +129,14 @@ npm run verify        # typecheck + test + build + build:demo (CI additionally r
 ### 1.3 A minimal game
 
 The smallest complete setup is [`examples/gpu-starter/main.ts`](../examples/gpu-starter/main.ts). The
-version below adds a terrain, a drivable car and a chase camera:
+version below adds a terrain, a drivable car and a chase camera. It uses `await` outside a function, which Vite's
+default build target refuses, so set `build: { target: 'es2022' }` in `vite.config.ts` (§1.4).
 
 ```ts
+import * as THREE from 'three/webgpu';
+import { EngineLoop, GameCameraRig, GamePipeline, GameSky, InputManager, TerrainSystem } from 'fresnel-engine';
+import { VehicleActor } from 'fresnel-engine/vehicles';
+
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(58, innerWidth / innerHeight, 0.15, 900);
 
@@ -163,6 +187,7 @@ import pkg from './package.json' with { type: 'json' };
 
 export default defineConfig({
   base: './',
+  build: { target: 'es2022' }, // for `await` outside a function
   plugins: [
     offlineApp({
       id: 'my-game', // names the caches: two games on one origin need two ids
@@ -305,7 +330,7 @@ supports it, and the smoke test runs every page both ways.
 
 Things that differ between the backends:
 
-- **Compute shaders run only on WebGPU.** The compute modules (`buildComputeGpu`, `buildFluid3D`) check `isWebGPU`
+- **Compute shaders run only on WebGPU.** The compute modules (`buildFluid3D`, Render Lab's own swarm) check `isWebGPU`
   and fall back to fragment or CPU paths, or hide themselves.
 - **Screen-space contact shadows band on sloped surfaces on the WebGL 2 backend.** The alpine demo sets
   `contactShadows: false` when `!pipeline.isWebGPU`.
@@ -803,8 +828,9 @@ and by options. `docs/WEBGPU_MODULES.md` has the module map. The groups:
 - **Foliage:** `FoliageField` (a place's plants, see below), `buildHyperForest`, `buildForest`, `buildGrass`,
   `buildOctImpostor`, `buildWind`, `buildHeroClusters`.
 - **Lighting:** `buildGiSystem`, `buildExtraLights` / `RestirDiNode`, `buildVirtualShadowMap`.
-- **Materials:** `buildBatchG`, `buildCarShowcase`, `buildClothSystem`, `buildCharacterSystem`, `toNodeMaterial`.
-- **Compute:** `buildComputeGpu`, `buildTriangleBvh` / `traceBvhCpu`, `buildBatchH` / `SoftwareVrsNode`.
+- **Materials:** `toNodeMaterial`. Render Lab's advanced materials, car paint, cloth and walking figures are not in the
+  package: copy them from `examples/render-lab/exhibits/`.
+- **Compute:** `buildTriangleBvh` / `traceBvhCpu`, `SoftwareVrsNode`. The compute exhibits are in the same folder.
 - **Stylized:** see below.
 - **Tools:** `Diagnostics`, benchmark types and baselines (`BENCH_TARGETS`, `formatBenchReport`), `buildFxPanel`.
 - **Game:** `GamePipeline`, `PostEffectStack`, `GameSky`.
@@ -851,8 +877,8 @@ A `scale` of 1 is the height in `FOLIAGE_KINDS[kind].height`. `cover` returns th
 cell when it is asked for, so they are never stored. `field.stats` has the draws, triangles and texture bytes. Trees
 throw shadows from `medium` up.
 
-**Stylized toolkits.** These are exported from both entry points, except `ShieldDomes`, which is in the main entry
-only.
+**Stylized toolkits.** These come from `fresnel-engine/stylized`, except `ShieldDomes`, which is in
+`fresnel-engine/combat`.
 
 - **`DynamicFlashLights`** gives four view-space point lights for explosions, muzzle flashes and lightning. Changing
   them never recompiles a shader; selecting the brightest four sources is done on the CPU each frame.
@@ -913,7 +939,7 @@ Two name collisions to be aware of:
 - `THREE.RenderPipeline` from `three/webgpu` is three's post-processing class (formerly `PostProcessing`). It is
   unrelated to the engine's removed `RenderPipeline`.
 - `ComputeSwarmField` (main entry) is a swarm **stepped on the CPU** and drawn as one instanced node-material batch.
-  The GPU-compute swarm is part of `buildComputeGpu` and runs on WebGPU only.
+  A swarm in compute shaders is part of Render Lab (`examples/render-lab/exhibits/computeGpu.ts`) and runs on WebGPU only.
 
 ---
 
@@ -1395,7 +1421,7 @@ and ground AO, and both are updated with `update(simTime, wetness, night)`.
 The procedural PBR texture generators (`createAsphaltPbrMaps`, `createFacadePbrMaps`, … ,
 `createAlienRegolithPbr`) build textures on a canvas at load time; they need no asset files.
 
-`examples/curbside-city/` is the reference. It covers six maps (`?map=`), district styles in `mapStyle.ts`, and
+`examples/curbside-city/` is the reference. It covers seven maps (`?map=`), district styles in `mapStyle.ts`, and
 traffic and crowd profiles.
 
 #### Hills under a flat game
@@ -1551,10 +1577,14 @@ const hiker = new CharacterActor(scene, heightAt, new THREE.Vector3(4, 0, 4));
 // Fixed step:
 const crashed = car.update(dt, { throttle: 1, steer: 0, handbrake: false, boost: false }, sky.sunDir, sky.sunColor, sky.night, [], collision);
 boat.update(dt, time, wind.strength, sky.night, { throttle: 0.6, steer: 0.1, boost: false });
-hiker.update(dt, time, { moveX: 0, moveY: 1, cameraYaw, sprint: false, jump: false }, collision);
+hiker.update(dt, time, { moveX: 0, moveY: 1, cameraYaw: rig.yaw, sprint: false, jump: false }, collision);
 if (crashed) hiker.triggerRagdoll(new THREE.Vector3(0, 0.7, 1), 9);
 car.setPaintMode('retro-rally white');
 ```
+
+`cameraYaw` is where the camera looks, so that "forward" on the stick is forward on the screen: give it `rig.yaw` of your
+`GameCameraRig`. Don't give it the yaw of a person or a car. At yaw 0 a body faces +Z, but a camera looks toward −Z, and
+the walk would go the wrong way.
 
 **`VehicleActor`** is arcade handling, not a rigid-body model:
 
@@ -1867,6 +1897,17 @@ connection: the own entity answers at once, the others move evenly, and the serv
 with WebGL 2 it is up to 12,000 on the page. They part before what frightens them, come when called and settle where they can sit. See
 [Flocks](roadmap/flocks.md).
 
+### 6.7 Faces that move
+
+`faces: { count: 4 }` for `CharacterBodies` gives the nearest people eyes that blink and look, a mouth that opens with their
+speech, and a mood; `LivelyFace` and `FaceMotion` (`fresnel-engine/characters`, experimental) do it for a player. See
+[Lively faces](roadmap/faces.md).
+
+### 6.8 Ropes and cables
+
+`RopeSim` (`fresnel-engine/experimental`) hangs mooring lines, power lines and strings of lights between things that may move, and
+`RopeView` draws them all at once. `TowRope` pulls one physics body behind another. See [Ropes and cables](roadmap/ropes.md).
+
 ## 7. Assets and animation
 
 ### 7.1 `AssetLibrary`, animation, viewmodels
@@ -2070,7 +2111,7 @@ function eachFrame(dt: number) {
   kit.step(context, output, dt); // null, null, 0 while paused or muted: everything fades out
   siren.x = car.x;
   siren.z = car.z;
-  siren.vx = car.vx; // its pitch falls as it passes
+  siren.vx = car.vx; // m/s; its pitch falls as it passes
   siren.vz = car.vz;
   kit.loop(car.id, 'siren', siren); // for as long as you call it
   coast.look(kit.ear, isSea, kit.options.walls ?? null);
@@ -2078,6 +2119,10 @@ function eachFrame(dt: number) {
   kit.space?.room(0.2 * kit.space.enclosed); // a small echo between walls
 }
 ```
+
+`car` here is a `VehicleState`, the arcade car of `stepVehicle`. A `VehicleActor` keeps the same things elsewhere: its place
+is `car.position.x` and `car.position.z`, and its speed over the ground is `Math.sin(car.yaw) * car.speed` along x and
+`Math.cos(car.yaw) * car.speed` along z.
 
 - **The listener** is `kit.ear`. Its direction is what is "ahead" on the screen, so what you see on the right is heard
   on the right. For a chase camera use the player's place and the camera's direction. `ease` (seconds) keeps the sound
@@ -2204,7 +2249,7 @@ Run these steps in order before you ship or merge. CI runs all of them.
    - Seeded golden snapshots: the Curbside simulation is checked against recorded traces in
      `tests/examples/__fixtures__`.
    - Node-material compilation to WGSL and GLSL, with limit checks (§2.8).
-3. **`npm run build`.** The library build: ESM with `.js` specifiers, both entry points, and declarations.
+3. **`npm run build`.** The library build: ESM with `.js` specifiers, all ten entry points, and declarations.
 4. **`npm run build:demo`.** Runs typecheck again, then builds every page listed in `vite.config.ts` `input`.
 5. **`npm run test:smoke`.** Needs `npx playwright install chromium` once, and runs after `build:demo`. It serves
    `dist-demo/` with `vite preview` and opens each page in headless Chromium, on WebGPU (SwiftShader) and on
@@ -2654,13 +2699,13 @@ The engine ships three complementary water layers:
 - Multi-resolution lake (`src/webgpu/water/water.ts`): 4 Gerstner cascades (`256²`), CDClipmap mesh, geometric
   refracted caustics (`addCausticsTo`), rain ripples (`rainRippleSlope`), and `WakeField` wakes.
 - *Map water integration (6.9.0 / `ext/map-fidelity`)* applies these to map `water` polygons (Test Lake basin, Low
-  Key sea/harbour) with tier-scaled cascades and zero mid-game compiles. Compiled snippet: [`tests/docs/renderingAndLook.ts`](../tests/docs/renderingAndLook.ts).
+  Key sea/harbor) with tier-scaled cascades and zero mid-game compiles. Compiled snippet: [`tests/docs/renderingAndLook.ts`](../tests/docs/renderingAndLook.ts).
 
 ### 13.5 Humanoid Rig and People LODs (`kit:characters`)
 
 `src/assets/humanoid/` provides a standard 18-bone articulated rig (`rig.ts`, `HUMANOID_RAGDOLL` mapping every bone
 to the 17 ragdoll particles), procedural body & clothing geometry with near/far LODs (`body.ts`, `shapes.ts`),
-24 procedural clips (`clips.ts`), IK/FK posing (`pose.ts`), and deterministic GLB export (`humanoidGlb`,
+26 procedural clips (`clips.ts`), IK/FK posing (`pose.ts`), and deterministic GLB export (`humanoidGlb`,
 `scripts/build-people.ts`). Crowds draw in one GPU-skinned instanced batch per body type via `CharacterBatch`
 (`src/assets/characterBatch.ts`). Compiled snippet: [`tests/docs/humanoidAndInput.ts`](../tests/docs/humanoidAndInput.ts).
 
@@ -2732,7 +2777,7 @@ pool.acquire(pedOwner, pedCtrl, 1);
 - **Handling tuning (`kit:vehicles`, `src/physics/handlingTuning.ts`):** `tuneSpec(baseSpec, tuning)` applies live
   `HandlingTuning` sliders (grip, etc.) without mutating base vehicle specs.
 - **Camera (`core`, `src/core/camera.ts`):** `GameCameraRig` supports `chase` (vehicle-scaled framing), `thirdPerson`,
-  `firstPerson` (eye-locked to interpolated render pose with cockpit offset), and `hood` views. Compiled snippet:
+  `firstPerson` (eye-locked to interpolated render pose with cockpit offset), and `orbit` views. Compiled snippet:
   [`tests/docs/humanoidAndInput.ts`](../tests/docs/humanoidAndInput.ts).
 
 ### 13.8 UI Kit and HUD Screens (`core` + `kit:urban`)
@@ -2759,8 +2804,8 @@ pool.acquire(pedOwner, pedCtrl, 1);
 ### 13.10 Tier-Sized Pools (`core` + `kit:urban`)
 
 `QualityManager` (`src/core/qualityManager.ts`) selects and adapts `QualityTier` (`phone` → `ultra`). Games size
-their instanced pools per tier (for example, Curbside scales traffic from `62` cars on `phone` up to `120+` on
-`high`/`ultra`, and scales `PropInstancer`, `CharacterBatch`, and shadow/bloom passes) so every tier stays inside
+their instanced pools per tier (for example, Curbside has fewer cars, people and effects on `phone` than on
+`high`/`ultra`, set in `examples/curbside-city/tierSizes.ts`, and scales `PropInstancer`, `CharacterBatch`, and shadow/bloom passes) so every tier stays inside
 its draw and triangle budget without mid-game reallocations. Compiled snippet: [`tests/docs/perfAndBench.ts`](../tests/docs/perfAndBench.ts).
 
 ### 13.11 `EffectsSystem`, Late Layer and `CurbsideFx` (`core` + game VFX)

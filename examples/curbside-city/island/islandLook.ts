@@ -18,6 +18,7 @@ import { buildDecks, markHighwayJunctions, pavingKerbSteps, pavingMaterials, pav
 import { ruralRoad, type RoadGraph } from './roadGraph';
 import { buildCityZones } from './cityGround';
 import { parkFlowers } from './parkFlowers';
+import { SKY_ORDER } from './sky';
 import { planIslandBuoys } from './islandBuoys';
 import { islandBuildingSteps } from './islandBuildings';
 import { islandBounds, islandGroundSteps } from './islandGround';
@@ -151,6 +152,9 @@ export function* islandLookSteps(map: CityMapFile, opts: IslandLookOptions = {})
     const land = ground.mesh.material as THREE.Material;
     land.polygonOffset = true;
     land.polygonOffsetUnits = 40;
+    // Pushed back so, its last 1 to 2 % before the far plane lies at the far plane itself, and a sky drawn after it
+    // would cover the rim of the mountains.
+    ground.mesh.renderOrder = SKY_ORDER + 0.1;
   }
   // Top-down layers with depth writes (islandPaving.ts) after buildings/cars/trees (0) and before the ground (0.2),
   // so early-Z skips both paving layers underneath and the ground underneath roads and sidewalks. `painted`

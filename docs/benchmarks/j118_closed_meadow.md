@@ -57,4 +57,13 @@ Scene draw calls: High WebGPU `57` (`4` indirect grass + `2` flora + car + sky +
 ## Proof WebPs (`docs/benchmarks/j118_proof/`)
 
 - Final: `high_chase_on.webp`, `high_chase_off.webp`, `high_eye_on.webp`, `high_backlit_on.webp`, `high_high_on.webp`, `high_high_off.webp`, `ultra_chase_on.webp`, `ultra_eye_on.webp`, `phone_chase_on.webp`, `webgl2_chase_on.webp`, `webgl2_high_on.webp`, `high_motion_strip.webp`, `cov_high_chase.webp`.
-- Push 1 intermediate: `j118_p1_high_chase_on.webp`, `j118_p1_high_eye_on.webp`, `j118_p1_ultra_chase_on.webp`, `j118_p1_cov_high_chase.webp`.
+
+## Mended before release
+
+The timings and pictures above were made before these changes. They were not measured again on the Quadro P1000.
+
+- **Motion on Ultra:** blades, seed heads, flowers and the close-up set `positionNode` instead of `vertexNode` and say where they stood in the last picture, so temporal anti-aliasing follows the camera and the wind. Before, every blade had the motion of one point in the middle of the map.
+- **Close-up on Ultra:** its material uses `colorNode` too. Before, WebGPU refused its pipeline and threw the picture away.
+- **Blades that popped:** a blade now grows over the last 15% of its fade instead of coming and going at full height. On WebGL 2 the shader works this out in every picture, between two lists.
+- **WebGL 2 lists:** places out of view are passed over before their random numbers are worked out: the same blades in half the time on the processor.
+- **Page:** the wind goes on while the car stands, the car moves with the screen's own rate, nothing is compiled when a camera is chosen, and a lost graphics device starts the page again once and then asks.

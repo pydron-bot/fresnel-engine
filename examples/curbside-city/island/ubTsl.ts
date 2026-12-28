@@ -10,7 +10,7 @@ import * as TSL from 'three/tsl';
 // TSL's typings fight a shader this size (int/float/bool unions): checked by building it on both backends.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const {
-  abs, cameraPosition, cos, dot, float, Fn, fract, ivec2, max, min, mix, normalize, pow, reflect, select, sin,
+  abs, cameraPosition, cos, dot, float, Fn, fract, If, ivec2, max, min, mix, normalize, pow, reflect, select, sin,
   smoothstep, step, texture, uint, uniform, uvec2, vec2, vec3,
 } = TSL as any;
 import { worldFbm, worldLight, worldNoise } from '../../../src/kits/urban/index';
@@ -141,6 +141,14 @@ export function setIslandEnv(sunDir: THREE.Vector3, rain: number, snow: number, 
 /** An sRGB colour as linear (the original's `srgb(r, g, b)`: `pow(c, 2.2)`), folded at build. */
 export const srgb = (r: number, g: number, b: number): N => vec3(r ** 2.2, g ** 2.2, b ** 2.2);
 
+/**
+ * How high in its picture a row of a sheet of names lies: a canvas with `rows` equal rows, the first at the top, `up`
+ * from the row's foot (0) to its head (1). A canvas texture is turned over on its way to the GPU (`flipY`), on WebGL 2
+ * and on WebGPU, so v runs up the canvas and the first row ends at 1. Without that a sheet reads upside down, and from
+ * its last row.
+ */
+export const sheetV = (row: N, up: N, rows: number): N => row.add(1).sub(up).div(rows).oneMinus();
+
 /** `ubHash`: a floored lattice point through one PCG round, 0..1. */
 export const ubHash = Fn(([p]: [N]) => {
   const q = uvec2(ivec2(p).add(ivec2(1048576, 1048576))).toVar();
@@ -231,14 +239,42 @@ export function cloudColumn(xz: N, direction: N): N {
   return ubFbm(xz.add(ray.mul(plane.z)).add(plane.xy).mul(plane.w));
 }
 
+/** Optional additive WebGPU `high`/`ultra` hooks (remain `null` on `phone`/`low`/`medium`/WebGL 2 so those shaders never change). */
+let cloudShadow3dHook: ((xz: N) => N) | null = null;
+let puddleSkyHook: ((reflectDir: N) => N) | null = null;
+
+export function setCloudShadow3dHook(fn: ((xz: N) => N) | null): void {
+  cloudShadow3dHook = fn;
+}
+
+export function setPuddleSkyHook(fn: ((reflectDir: N) => N) | null): void {
+  puddleSkyHook = fn;
+}
+
+export function getPuddleSkyHook(): ((reflectDir: N) => N) | null {
+  return puddleSkyHook;
+}
+
 /** `ubCloudShade`: drifting cloud shadows by day, and a flyover's, a multiplier for a surface's base colour. */
 export function ubCloudShade(xz: N): N {
-  const day = float(1).sub(worldLight.night);
-  const cover = islandEnv.cloudShape.x;
-  const c = smoothstep(cover, cover.add(0.135), cloudColumn(xz, islandEnv.sunDir));
-  const shade = float(1).sub(float(0.30).mul(c).mul(day).mul(float(1).sub(islandEnv.wetness.mul(0.8))));
-  const flyer = float(1).sub(float(0.46).mul(flyerShadow(xz)).mul(day));
-  return select(day.lessThan(0.02), float(1), shade.mul(flyer));
+  return Fn(() => {
+    const out = float(1).toVar();
+    const day = float(1).sub(worldLight.night).toVar();
+    If(day.greaterThanEqual(0.02), () => {
+      const cover = islandEnv.cloudShape.x;
+      const c = smoothstep(cover, cover.add(0.135), cloudColumn(xz, islandEnv.sunDir));
+      const dry = day.mul(float(1).sub(islandEnv.wetness.mul(0.8))).toVar();
+      out.assign(float(1).sub(float(0.30).mul(c).mul(dry)));
+      if (cloudShadow3dHook) {
+        const s = cloudShadow3dHook(xz).toVar(); // (transmittance, insideWeight)
+        out.assign(mix(out, mix(float(1), s.x, dry), s.y));
+      }
+      If(islandFlyer.w.greaterThan(0.5), () => {
+        out.mulAssign(float(1).sub(float(0.46).mul(flyerShadow(xz)).mul(day)));
+      });
+    });
+    return out;
+  })();
 }
 
 /** `ubGlint`: a tight sun highlight where the reflection points at the eye, by day only. */
