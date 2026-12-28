@@ -2899,6 +2899,7 @@
     "headlightWetStreak": "function",
     "hexToNeonLinear": "function",
     "isLandKind": "function",
+    "isLifted": "function",
     "isLoose": "function",
     "isRuralKind": "function",
     "isScenarioActiveAt": "function",

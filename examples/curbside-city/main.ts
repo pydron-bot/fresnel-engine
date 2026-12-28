@@ -28,15 +28,17 @@ import { BootTimer } from './bootTimings';
 import { endMapAssets, finishLoads, keepVersionedDownloads, separateLoads } from './pageAssets';
 import { CurbsideAudioController } from './radioAudio';
 import type { Gate } from './crossingRuntime';
+import type { ShaderBook } from '../../src/webgpu/core/shaderBook';
 import { HeldInput } from './travel/heldInput';
 import { NextPlace, type PageServices } from './travel/nextPlace';
+import { RoadShaders } from './roadShaders';
 import { PlaceAhead } from './travel/placeAhead';
 import { Passage } from './travel/passage';
 import { roomForTwo } from './travel/room';
 import type { Arrival } from './travel/carry';
 import { deckAsMade, deckMoved } from './travel/deck';
 import { comeInAt } from './travel/stretch';
-import { CURBSIDE_STANDALONE } from './curbsideRelease';
+import { CURBSIDE_STANDALONE, curbsideAssetUrl } from './curbsideRelease';
 import { fillHomeScreen } from '../../src/offline';
 import { shiftSky3dOrigin } from './sky3d';
 
@@ -83,6 +85,17 @@ const crossings: { from: string; to: string; how: string; taskMs: number; readyI
 
 /** Which picture this machine gets (Settings, `?tier=`, or how it ran here). */
 const picture = PictureQuality.ofPage(tierFromUrlOrDevice(''));
+
+/** The shaders of the towns their roads lead to, compiled before anybody drives there. `?shaderBook=0`: without. */
+const roadShaders = new URLSearchParams(location.search).get('shaderBook') === '0' ? null : new RoadShaders({
+  fetch: async (name) => {
+    const r = await fetch(curbsideAssetUrl(`curbside/${name}`));
+    return r.ok ? ((await r.json()) as ShaderBook) : null;
+  },
+  now: () => performance.now(),
+  later: (fn, ms) => void scope.outside(() => setTimeout(fn, ms)),
+});
+for (const type of ['pointerdown', 'pointermove', 'keydown', 'wheel']) addEventListener(type, () => roadShaders?.touch(), { capture: true, passive: true });
 
 let audioContext: AudioContext | null = null;
 const services: PageServices = {
@@ -351,6 +364,7 @@ async function bootHere(map: string, from: GamePipeline | null, timer?: BootTime
         // Made outside the session's records: its device, its canvas and what listens on them stay.
         first = opts;
         pipeline = await scope.pause(() => createPipeline(scene, camera, opts.bloomStrength, opts.bloomThreshold, !!opts.toneMapNode, !!opts.deferredLightNode, !!opts.movers, opts.renderer));
+        void roadShaders?.begin(pipeline.renderer, map);
       }
       return pipeline;
     },
@@ -358,6 +372,7 @@ async function bootHere(map: string, from: GamePipeline | null, timer?: BootTime
   const session = await booted;
   now = { map, session, pipeline: pipeline! };
   await session.ready;
+  if (!from) scope.outside(() => roadShaders?.idle(() => (switching ? null : now?.map ?? null), () => !!now?.session.resting && !ahead.place));
   picture.playing();
 }
 
@@ -367,6 +382,7 @@ async function bootHere(map: string, from: GamePipeline | null, timer?: BootTime
  */
 function createPipeline(scene: THREE.Scene, camera: THREE.PerspectiveCamera, bloomStrength: number | undefined, bloomThreshold: boolean | undefined, toneMap: boolean, deferredLight: boolean, movers: boolean, renderer: CurbsidePipelineOptions['renderer']): Promise<GamePipeline> {
   const tier = picture.start();
+  roadShaders?.open(tier);
   return GamePipeline.create(scene, camera, {
     tier,
     // Whole frames, not the GPU's share of them: that is what the player sees, and timestamps cost some themselves.
@@ -395,6 +411,8 @@ function createPipeline(scene: THREE.Scene, camera: THREE.PerspectiveCamera, blo
     return replace(to, 'switch');
   },
   crossings,
+  /** What was compiled ahead, and where (`roadShaders.ts`). */
+  roadShaders: roadShaders?.told ?? null,
   /** Let the next place go, as when they turn round for good. */
   letGo: () => ahead.letGo(),
   get switching() {

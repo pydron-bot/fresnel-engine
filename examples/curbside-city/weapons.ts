@@ -23,7 +23,7 @@ import {
 } from '../../src/index';
 import {
   createUrbanMetalPbrMaps,
-  liftOf,
+  isLifted,
   type SidewalkPed as PedestrianAgent,
   type TrafficAgent,
 } from '../../src/kits/urban/index';
@@ -776,7 +776,7 @@ export class CurbsideWeapons {
       // Orient weapon forward along camera -Z in 1P viewmodel
       m1.rotation.set(0, Math.PI, 0);
       // In your hands, not on the ground: hills leave it alone (`WorldLift`).
-      if (liftOf(this.ctx.scene)) m1.traverse((o) => { if (o instanceof THREE.Mesh) o.material = Array.isArray(o.material) ? o.material.map((m) => this.inHand(m)) : this.inHand(o.material); });
+      if (isLifted(this.ctx.scene)) m1.traverse((o) => { if (o instanceof THREE.Mesh) o.material = Array.isArray(o.material) ? o.material.map((m) => this.inHand(m)) : this.inHand(o.material); });
       this.fpRoot.add(m1);
       this.fpMesh = m1;
     }
