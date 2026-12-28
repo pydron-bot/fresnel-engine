@@ -2,6 +2,19 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-28 — Job 128b addendum: parametric sedan body returning plain typed arrays (`feat/night-drive`)
+
+- **Refactored `examples/night-drive/vehicles/headstart/{geo,sedanBody,sedanDetails}.ts` into a pure parametric function returning plain arrays (`Float32Array`, `Uint32Array`) with ZERO Three.js/DOM imports** (ready for Studio's future vehicle designer — no designer UI or extra body kinds added yet; `pickup`/`semi`/`motorcycle` will adopt this pattern in Milestone 2):
+  - **Spec interface (`VehicleBodySpec` / `PartialVehicleBodySpec` + `createDefaultSedanSpec()` + `resolveSedanSpec()`):** `wheelbase`, `length`, `width`, `height`, `roofLine` (`beltHeight`, `windshieldBaseX`, `roofPeakX`, `backglassBaseX`, `roofHalfWidth`), `nose` (`overhang`, `hoodHeight`, `cowlHeight`, `hoodCrown`, `grilleScale`, `intakeScale`), `tail` (`deckHeight`, `spoilerLip`, `diffuserScale`, `exhaustSpread`), `wheels` (`radius`, `width`, `trackHalf`, `archClearance`, `rimRatio`, `spokePairs`, `treadBlocks`, `caliperFrontDeg`, `caliperRearDeg`), and `lamps` (`headlampHeightOffset`, `headlampWidthScale`, `drlEnabled`, `projectorCount`, `taillampHeightOffset`, `taillampWidthScale`, `tailLightBars`).
+  - **Pure output (`buildSedanBody(spec, opts): VehicleBodyArrays`):** returns `{ spec, buckets: RawMeshBucket[], wheels, mirrors, lamps, eyeLocal, triangleCount }` where each bucket holds plain `positions: Float32Array`, `normals: Float32Array`, `indices: Uint32Array`. `heroSedan.ts` adapts those buckets to `BufferGeometry`, aligns cabin interior (`hDelta`, `beltDelta`, `wScale`, `wsZShift`), and anchors side-mirror cameras to `body.mirrors.{left,right}GlassCenter`.
+  - **Verification (0 Three.js imports verified by `git grep` + standalone 94.9 KB `esbuild` Node bundle; 0 TS errors; 0 console errors on Quadro P1000 WebGPU):**
+    - `default`: `wb 2.830/2.83`, `len 4.908/4.89`, `h 1.435/1.44`, `wheelBottomY = 0`, `193,227` hero tris (exact match to Job 128b), road eye view `193` draws / `263,138` tris / `max 1.50 ms` (`param_default_front34.webp`).
+    - `compact` (`wb 2.52, len 4.25, w 1.74, h 1.38, r 0.30, 6 spokePairs, 2 projectors, DRL off, 1 tail bar`): `wb 2.520`, `len 4.268`, `h 1.376`, `wheelBottomY = 0`, `bad = 0`, `189,227` hero tris (`param_compact_front34.webp`, `param_compact_side.webp`).
+    - `touring` (`wb 3.12, len 5.26, w 1.94, h 1.54, r 0.37, 7 spokePairs, 4 projectors, 3 tail bars, wide grille/intake/exhaust`): `wb 3.120`, `len 5.278`, `h 1.534`, `wheelBottomY = 0`, `bad = 0`, `202,038` hero tris (`param_touring_front34.webp`, `param_touring_rear34.webp`).
+    - Caught & fixed two real visual bugs during multi-spec rendering: exhaust tips floated outside curved touring bumper corners (now sampled flush against `ctx.L.raw(s, 1.45)`), and fixed-height cabin headliner + center mirror stalk poked through the shorter compact roof/windshield (now aligned parametrically to `body.spec` + `wsZShift`).
+  - Proofs in `docs/benchmarks/j128b_proof/param_{default_front34,compact_front34,compact_side,touring_front34,touring_rear34}.webp`.
+- **Status:** Returning to the Night Drive Milestone 1 review gate; 20-minute `NOTES.md` polling (`task-38388`) continues.
+
 ## 2026-12-28 — Night Drive Milestone 1 COMPLETE — stopped for review (`feat/night-drive`)
 
 - **Complete package pushed to `origin/feat/night-drive` (report `docs/benchmarks/m1_night_drive.md`, proofs in `docs/benchmarks/m1_proof/` + `j128b_proof/`):**
