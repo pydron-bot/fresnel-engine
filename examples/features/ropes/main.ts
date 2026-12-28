@@ -44,8 +44,8 @@ type Spot = 'quay' | 'lines' | 'tow' | 'lamps';
 const SPOTS: Record<Spot, { at: [number, number, number]; yaw: number; pitch: number; far: number }> = {
   quay: { at: [-1.5, 2.4, -3], yaw: 0.42, pitch: 0.16, far: 19 }, lines: { at: [1.7, 1.2, 0.6], yaw: 0.75, pitch: 0.24, far: 6 }, tow: { at: [-8, 1.7, -7.4], yaw: 0.35, pitch: 0.2, far: 8.5 }, lamps: { at: [0, 4, -4.2], yaw: 0.5, pitch: -0.06, far: 6 },
 };
-/** On a phone held upright: the whole boat with the crate behind it, and the tow rope from one end to the other. */
-const TALL: Partial<typeof SPOTS> = { quay: { at: [-5.5, 4.2, -4], yaw: 0.3, pitch: 0.13, far: 23 }, tow: { at: [-11, 1.7, -7.4], yaw: 0.9, pitch: 0.5, far: 9.5 } };
+/** On a phone held upright: the whole boat with the crate behind it, and the tow rope with both that it ties. */
+const TALL: Partial<typeof SPOTS> = { quay: { at: [-5.5, 5.6, -4], yaw: 0.3, pitch: 0.13, far: 23 }, tow: { at: [-11, 1.7, -7.4], yaw: 0.9, pitch: 0.5, far: 11 } };
 let spot: Spot = 'quay', yaw = 0, pitch = 0, far = 10, cost = 0, time = 0;
 const centre = new THREE.Vector3(), goal = new THREE.Vector3();
 const go = (s: Spot): void => {
