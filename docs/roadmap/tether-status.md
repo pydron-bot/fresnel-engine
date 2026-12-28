@@ -2,6 +2,19 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-28 — Merged `origin/feat/night-traffic` (`ba78cb93` Job 25 `HighwayTraffic`) into `feat/night-drive`
+
+- **Conflict-free merge of Engine's real interstate traffic (`src/ai/highway.ts`, `examples/night-drive/traffic/`) on top of `b5af435a` (zero edits to `driving/`, `traffic/`, `sound/`, `exits/`, or `ads/`):**
+  - `traffic.drawWith(trafficLights)` hands all 60–150 `HighwayTraffic` vehicles directly to `light/trafficLights.ts` (stand-in movement loop naturally neutralized via `speed = 0`).
+  - Also hardened `nearExit` filter (`String(e.number) !== 'null'`) to fix the St. Louis `Exit null` string label seen in `j142_highway_traffic.webp`.
+  - **`tests/nightTraffic.test.ts` + `tests/nightDriving.test.ts`: `31/31` pass** (1 simulated hour of traffic with 0 collisions, half-hour self-drive among 150 vehicles, 15-mile hill test across all 4 vehicles).
+- **Real Quadro P1000 WebGPU verification (`docs/benchmarks/j142_traffic_proof/`, `0` console errors, `pipeD = 0` everywhere):**
+  - **St. Louis (`seed=44`):** `90` cars, `worst 2.9 ms`, `170` draws, `245,625` tris, `pipeD = 0`, `65 mph`.
+  - **Union (`seed=44`):** `91` cars, `worst 2.7 ms`, `188` draws, `242,079` tris, `pipeD = 0`, `70 mph`.
+  - **Rolla (`seed=44`):** `87` cars, `worst 2.9 ms`, `182` draws, `235,357` tris, `pipeD = 0`, `69 mph`.
+  - **Rolla (`seed=7`):** `84` cars, `worst 2.5 ms`, `188` draws, `231,759` tris, `pipeD = 0`, `70 mph` (distinct oncoming semi/car pattern!).
+  - **Phone `390×844` (`j142_phone_traffic.webp`):** **`87` cars, `140` draws / `138,955` tris (`<< 165 / 310k`!)**, `worst 3.6 ms`, **`pipeD = 0`**.
+
 ## 2026-12-28 — Merged `origin/feat/night-traffic` (`d0ce9102`) into `feat/night-drive` (`a5306e84` intact!)
 
 - **Conflict-free merge of Engine's `RoadVehicle` physics (`src/physics/roadVehicle.ts`) and `examples/night-drive/driving/` on top of `7d38a5dc` (zero edits to `driving/`, `traffic/`, `sound/`, `exits/`, or `ads/`):**

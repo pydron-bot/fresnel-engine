@@ -1,0 +1,42 @@
+{
+  "stl_s44": {
+    "count": 90,
+    "worstMs": 2.9,
+    "draws": 170,
+    "tris": 245657,
+    "pipeD": 0,
+    "mph": 65
+  },
+  "union_s44": {
+    "count": 91,
+    "worstMs": 2.7,
+    "draws": 188,
+    "tris": 242079,
+    "pipeD": 0,
+    "mph": 70
+  },
+  "rolla_s44": {
+    "count": 87,
+    "worstMs": 2.9,
+    "draws": 182,
+    "tris": 235357,
+    "pipeD": 0,
+    "mph": 69
+  },
+  "rolla_s7": {
+    "count": 84,
+    "worstMs": 2.5,
+    "draws": 188,
+    "tris": 231759,
+    "pipeD": 0,
+    "mph": 70
+  },
+  "phone": {
+    "count": 87,
+    "worstMs": 3.6,
+    "draws": 140,
+    "tris": 138955,
+    "pipeD": 0
+  },
+  "errors": []
+}
