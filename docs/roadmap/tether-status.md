@@ -2,6 +2,27 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-28 — Job 163 revisit complete: Farmhouse, red barn & `createHyperTreeMaterial` (`feat/storm`)
+
+- **What changed (`examples/features/storm/main.ts`):**
+  - Replaced the flat-roofed 3-story city brick walk-up apartment with a **Midwestern farmstead**:
+    - **Pitched-roof white clapboard farmhouse** with stone foundation, charcoal shingled gable roof, brick chimney, covered front porch (deck, columns, railings), green shutters, sash windows with warm amber interior glow, and porch lantern light.
+    - **Weathered red gambrel-roof timber barn** with stone base, white X-braced sliding double doors, cupola vent, hayloft door, and windward corner bay wired into **`feat/collapse` (`collapseFrame` + `rubbleFor`)** so the tornado tears loose timber roof planks and debris.
+    - **Galvanized grain silo** repositioned cleanly to the left of the red barn (never behind the farmhouse ridge); **EF3 volumetric tornado funnel** centered behind the open prairie gap so its S-curve drops clearly from the brooding wall cloud.
+  - Replaced the hand-rolled `foliage[sp]` shader with canonical Job 167 **`createHyperTreeMaterial`** (`lod[0]` foreground oak/maple/spruce on desktop, `lod[1]` far, `lod[2]` Phone, `sssStrength: 0.90, aoFloor: 0.56, bend: bendU`), keeping wind flex and torn instanced leaves driven by the same seeded `WindField`.
+  - Switched telemetry to true per-frame `renderer.info.render.drawCalls`, hid `#panel` under `?still=1` / Phone (`?hud=1` keeps open), trimmed Phone sprite count (`PUFF_N = 36`, `wallN = 10`, larger soft puffs) & window mullions so Phone lands well under budget.
+- **Before vs After (`docs/benchmarks/j163r_proof/j163r_before_after.webp`):** Plainly **After is far better** — the old city brick walk-up with AC units & fire escapes in a Kansas field is gone, replaced by an authentic farmhouse, red gambrel barn & silo, and lush `lod[0]` wind-whipped `hyperTrees` with zero flat slab cards.
+- **Honest notes:** High tornado (`385` draws) uses `168 + 34 = 202` individual cloud `THREE.Sprite` draws for volumetric funnel smoothness; batching those into one `InstancedMesh` billboard buffer is an easy next optimization. On Phone (`130` draws), window mullions/shutters are simplified cleanly while preserving the farmhouse/barn silhouette and `feat/collapse` barn damage.
+- **Benchmarks on real Quadro P1000 WebGPU (`TOTAL_ERRS: 0`):**
+  | View | Viewport | `drawCalls` | Triangles |
+  |---|---:|---:|---:|
+  | **High** (`EF3 tornado`, barn damaged) | `1280×720` | `385` | `72,683` |
+  | **High** (`breeze`, intact) | `1280×720` | `178` | `69,575` |
+  | **Phone** (`EF3 tornado`, barn damaged) | `390×844` | **`130`** (`<= 165` ✓) | **`27,544`** |
+- **Verified:** `tests/storm.test.ts` `3/3` pass (`8 ms`), `tsc --noEmit` `0` errors, Vite build `3.48 s`, WebGPU `TOTAL_ERRS: 0`.
+- **Proofs (`docs/benchmarks/j163r_proof/`):** `j163r_before_after.webp`, `j163r_states.webp`, `j163r_phone.webp`.
+- **Queue status (`2026-12-28 15:45 UTC`):** **ALL 6 JOBS DONE & PUSHED (`175` → `173` → `174` → `170` → `171` → `163`).** Continuing to check `origin/wip/tether-notes:NOTES.md` every 20 minutes. (Note: `168`/`167` leftovers on `feat/night-drive` stay queued for the next `feat/night-drive` work, per `NOTES.md`.)
+
 ## 2026-12-28 — Job 171 complete: 30 rule-based furnishings, Studio origins/clearances, upgraded `pie_case` & `bath` (`feat/furnishings`)
 
 - **15 new items added (`src/experimental/furnishings/{fixtures,roomsExtra}.ts` — 30 total):**
