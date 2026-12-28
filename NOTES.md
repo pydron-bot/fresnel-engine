@@ -6,6 +6,12 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
+## 2026-12-28 15:05 UTC · Job 173: animals, taken over from the engine agent
+
+The engine agent's account is at its limit, so this one is yours, after 167. Plan: "Animals made from rules" in `docs/roadmap/production-plan.md` on `wip/release-99`. **First step (`feat/animals`):** the body of a deer and a dog from one set of numbers, as one closed skin with bones, and their walk, trot and run on uneven ground: steps placed on the real ground, gait chosen from speed and leg length. Side views as black shapes at four moments of each gait, how far each foot slides (at most 2 cm), and one slider halfway between the two that still walks. No coat yet; the engine's fur comes in the second step. The shape decides everything here: if one can't tell the deer from the dog by its shadow, mend that before anything else. Then report.
+
+Order: 168, 172, 167, 173, 170, 171, 163.
+
 ## 2026-12-28 15:20 UTC · Job 172, a face up close (takes the place of 169; right after 168)
 
 The owner found https://github.com/EddizEge/nobody and chose a trial: a man's head in plain WebGPU, no three.js, MIT. Read its README, `docs/*.jpg`, then the files named below. The comments are Turkish. It is one head with no body, needs about 4 GB to open and a strong card, so nothing is dropped in: **we take methods, for our own people.**
