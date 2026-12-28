@@ -6,6 +6,7 @@ import * as THREE from 'three/webgpu';
 import type { DrivableModelId, RoadPlace, RouteService, Vec3d, VehicleState } from '../contract';
 import { DriveControls, type DriveCommand } from './controls';
 import { RoadDriver, type DriveEvent } from './driver';
+import { DrivenRig } from './rig';
 
 export { DriveControls, RoadDriver, type DriveCommand, type DriveEvent };
 export { DRIVABLE, BODY } from './specs';
@@ -26,7 +27,7 @@ export interface NightDrivingOptions {
 export class NightDriving {
   readonly driver: RoadDriver;
   readonly controls: DriveControls;
-  readonly state: VehicleState;
+  state: VehicleState;
   /** The frame to draw the vehicle in: nose, right hand and up, without the body's own roll and pitch. */
   readonly forward = new THREE.Vector3();
   readonly right = new THREE.Vector3();
@@ -41,6 +42,7 @@ export class NightDriving {
   private readonly veil: HTMLElement;
   private readonly euler = new THREE.Euler();
   private shown = '';
+  private rig: DrivenRig | null = null;
 
   constructor(private readonly route: RouteService, private readonly opts: NightDrivingOptions) {
     this.driver = new RoadDriver(route, opts.model);
@@ -58,6 +60,14 @@ export class NightDriving {
     this.veil = document.createElement('div');
     this.veil.style.cssText = 'position:fixed;inset:0;z-index:7;background:#02030a;opacity:0;pointer-events:none;transition:opacity .5s';
     document.body.append(this.veil, this.note);
+  }
+
+  /** The model to move, whenever the page has built one. */
+  drives(root: THREE.Object3D, wheels: readonly THREE.Object3D[], model: DrivableModelId): void {
+    this.rig?.dispose();
+    this.rig = new DrivenRig(root, wheels, model);
+    if (model !== this.driver.model) this.driver.setModel(model);
+    this.state = { ...this.state, model };
   }
 
   setAuto(on: boolean): void {
@@ -150,6 +160,7 @@ export class NightDriving {
     d.write(this.state, high);
     // The model's nose is +Z and its right side -X: rolling to the right is + about Z, nose up is - about X.
     this.body.setFromEuler(this.euler.set(-c.pitch, 0, c.roll));
+    this.rig?.update(c.steer, c.spin, c.hitch);
     this.controls.shake(now, d.rumble, d.rough);
     for (const e of d.events) {
       if (e.kind === 'bump') this.controls.haptics.pulse(0.3 + e.strength * 0.5, 120);
@@ -171,6 +182,7 @@ export class NightDriving {
 
   dispose(): void {
     this.controls.dispose();
+    this.rig?.dispose();
     this.note.remove();
     this.veil.remove();
   }

@@ -59,6 +59,7 @@ export const KIT_FILES = {
     'physics/buoyantHull.ts',
     'physics/nitro.ts',
     'physics/ramps.ts',
+    'physics/roadVehicle.ts',
     'physics/stinger.ts',
     'physics/stunts.ts',
     'physics/twoWheelers.ts',

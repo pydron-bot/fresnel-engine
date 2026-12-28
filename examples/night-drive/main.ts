@@ -42,10 +42,6 @@ const paintId: SedanPaintId = paintParam === 'silver' || paintParam === 'pearl' 
 let currentVeh: DrivableModelId =
   vehParam === 'pickup' || vehParam === 'semi' || vehParam === 'motorcycle' ? vehParam : 'sedan';
 
-function wheelRadiusFor(id: DrivableModelId): number {
-  return id === 'semi' ? 0.51 : id === 'pickup' ? 0.42 : id === 'motorcycle' ? 0.31 : 0.335;
-}
-
 function buildDrivable(id: DrivableModelId, isPhone: boolean, showroom: boolean): HeroSedan {
   if (id === 'pickup') return createHeroPickup({ showroom });
   if (id === 'semi') return createHeroSemi({ showroom });
@@ -321,6 +317,7 @@ const driving = new NightDriving(service, {
   wheelAxes: params.get('wheel')?.split(',').map(Number),
 });
 (window as unknown as { __nightDriving: NightDriving }).__nightDriving = driving;
+driving.drives(car.root, car.wheels, currentVeh);
 const travelLane = (way: 'wb' | 'eb'): number => (way === 'wb' ? 1.83 : -1.83);
 
 // Job 134: seamless highway <-> off-ramp/lot state + working fuel tank (`canDrive` / `refuel`).
@@ -394,7 +391,7 @@ vehSel.onchange = () => {
   currentVeh = next;
   car = buildDrivable(currentVeh, phone, false);
   scene.add(car.root);
-  driving.driver.setModel(currentVeh);
+  driving.drives(car.root, car.wheels, currentVeh);
 };
 
 const camBtn = document.getElementById('camBtn')!;
@@ -740,8 +737,6 @@ function step(now: number): void {
     blinkL || hazard,
     blinkR || hazard,
   );
-  const wr = wheelRadiusFor(currentVeh);
-  for (const w of car.wheels) w.rotation.x += (speed / wr) * dt;
 
   const mph = Math.abs(speed) * 2.23694;
   nightState.lampPos.value.copy(vFwd).multiplyScalar(currentVeh === 'semi' ? 3.5 : currentVeh === 'pickup' ? 2.7 : 2.15).addScaledVector(vUp, currentVeh === 'semi' ? 1.0 : currentVeh === 'pickup' ? 0.92 : 0.68);

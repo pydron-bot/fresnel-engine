@@ -31,14 +31,14 @@ export const PICKUP: RoadVehicleSpec = {
 
 /** Sleeper tractor with a loaded 53-foot trailer: 36 tonnes (80,000 lb), about 450 hp, twelve gears, governed at 70 mph. */
 export const SEMI: RoadVehicleSpec = {
-  mass: 8700, inertia: 34000, front: 2.4, rear: 3.2, massHeight: 1.05,
+  mass: 8700, inertia: 36000, front: 2.5, rear: 3.4, massHeight: 1.05,
   cornerFront: 6.2, cornerRear: 7.4, grip: 0.72, wheelRadius: 0.51, lock: 0.7, drive: 'rear',
   torque: [600, 1500, 900, 2250, 1050, 2370, 1400, 2370, 1600, 2050, 1800, 1700, 2000, 1000, 2100, 300],
   idle: 650, redline: 1950, engineInertia: 3.4, engineBrake: 1500,
   gears: gears(2.64, 14.9, 11.7, 9, 7, 5.5, 4.4, 3.4, 2.65, 2.05, 1.6, 1.26, 1), reverse: 13.2 * 2.64,
   shiftTime: 0.45, converter: 0, driveline: 0.9,
   air: 3.5, rolling: 0.0058, brakes: 0.6, brakeLag: 0.4, topSpeed: 31.5, roll: 0.06, pitch: 0.02,
-  trailer: { mass: 27600, inertia: 470000, hitch: 2.9, toMass: 6.3, toAxle: 12.2, corner: 7, maxAngle: 1.4 },
+  trailer: { mass: 27600, inertia: 470000, hitch: 3.3, toMass: 6.3, toAxle: 12.2, corner: 7, maxAngle: 1.4 },
 };
 
 /** Sport tourer with its rider: about 100 hp, six gears. */

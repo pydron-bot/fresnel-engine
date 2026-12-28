@@ -149,6 +149,7 @@ export class RoadDriver {
   /** What the road is like here. Once a frame is enough. */
   private look(): void {
     const { route, way, dir } = this;
+    const { lanes } = this.frame;
     this.frame = route.sample({ way, s: this.s, offset: this.pose.offset * dir });
     const a = route.sample({ way, s: this.s - 20 * dir, offset: 0 }).position;
     const m = route.sample({ way, s: this.s, offset: 0 }).position;
@@ -158,6 +159,8 @@ export class RoadDriver {
     if (turn > Math.PI) turn -= Math.PI * 2;
     else if (turn < -Math.PI) turn += Math.PI * 2;
     this.bend = -turn / 20;
+    // The road gained or lost a lane: find the lane again.
+    if (this.frame.lanes !== lanes) this.laneTo = null;
   }
 
   private under(wet: number): void {
@@ -264,7 +267,7 @@ export class RoadDriver {
     if (onRoad && v > 3) {
       lateral += this.bend * v * v;
       const aside = v * Math.sin(this.pose.angle) + c.sideways * Math.cos(this.pose.angle);
-      const quick = this.model === 'semi' ? 0.5 : 0.85;
+      const quick = this.model === 'semi' ? 0.7 : 0.85;
       if (idle) {
         // Hands off: the vehicle settles along the road. With lane help, in the middle of its lane.
         let back = -2 * quick * aside;
@@ -272,7 +275,7 @@ export class RoadDriver {
           this.laneTo ??= this.laneAt(this.pose.offset + aside * 0.6);
           back -= quick * quick * (this.pose.offset - this.laneTo);
         }
-        const most = this.model === 'semi' ? 0.9 : 1.6;
+        const most = this.model === 'semi' ? 1.1 : 1.6;
         lateral += Math.max(-most, Math.min(most, back));
       } else this.laneTo = null;
     }
