@@ -424,7 +424,7 @@ export async function editBuilding(p: GameProject, id: string | undefined, commi
       if (axisKey(key) || glyph[key]) grip(key, glyph[key] ?? '', bounds);
     }
     if (r.kind === 'keys' || r.kind === 'shop') field('footprint', ['straight', 'L', 'corner']);
-    if (r.kind === 'motel' || r.kind === 'shop') field('sign');
+    if (r.kind === 'motel' || r.kind === 'fuel' || r.kind === 'shop') field('sign');
     if (r.kind === 'cottage') {
       field('pattern', ['plain', 'braces', 'cross']);
       field('chimney', ['true', 'false']);

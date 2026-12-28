@@ -95,7 +95,8 @@ export function landmark(input: Design) {
   return parcel(measured(input), (m, p) => {
     const { width: w, depth: d, floors, storey, bays } = p.recipe;
     envelope(m, p, { x: 0, z: 0, w, d, h: storey * floors, bays, finish: 'landmark' });
-    gallery(m, p);
+    if (p.recipe.kind === 'fuel') station(m, p);
+    else gallery(m, p);
   });
 }
 
@@ -121,7 +122,8 @@ export function landmarkFront(c: CanvasRenderingContext2D, p: Parcel, wall: Wall
     c.fillText(r.sign, 0, 0, (w - 0.3) / (h * 0.009));
     return;
   }
-  const base = ivory;
+  const commercial = r.kind === 'fuel';
+  const base = commercial ? 0xcad3d3 : ivory;
   rect(base, 0, 0, w, h);
   for (let y = 0; y < h; y += 0.23) rect(tone(base, 0.84), 0, y, w, 0.016);
   for (let i = 0; i < w * 6; i++) {
@@ -142,9 +144,63 @@ export function landmarkFront(c: CanvasRenderingContext2D, p: Parcel, wall: Wall
       rect(steel, x - 0.08, t - 0.08, a + 0.16, b + 0.16);
       rect(dark ? (rand > 0.38 ? 0xffcd80 : 0x213043) : 0x5387a4, x, t, a, b);
       rect(dark ? (rand > 0.38 ? 0xd48247 : steel) : 0x30415a, x, t + b * 0.51, a, b * 0.49);
-      for (const l of [x, x + a * 0.76]) rect(dark && rand > 0.38 ? 0xffecaf : 0xb6bfbb, l, t, a * 0.24, b);
+      if (commercial) {
+        for (let k = 1; k < 4; k++) {
+          rect(zinc, x, t + (b * k) / 4, a, 0.045);
+          for (let i = 0; i < 6; i++)
+            rect([ivory, accent, trim][(i + k) % 3], x + i * 0.16 + 0.04, t + (b * k) / 4 - 0.18, 0.12, 0.17);
+        }
+      } else for (const l of [x, x + a * 0.76]) rect(dark && rand > 0.38 ? 0xffecaf : 0xb6bfbb, l, t, a * 0.24, b);
       rect(ivory, x + a * 0.5 - 0.025, t, 0.05, b);
       rect(trim, x - 0.12, t + b + 0.04, a + 0.24, 0.07);
+    }
+  }
+}
+
+function station(m: Parts, p: Parcel) {
+  const { width: w, depth: d, storey: h, palette } = p.recipe,
+    z = d / 2,
+    f = z + 8.7;
+  const [band, stripe] = schemes[palette];
+  m.block(band, 0, h + 0.18, 0, w + 0.46, 0.6, d + 0.44);
+  m.block(stripe, 0, h - 0.14, z + 0.14, w + 0.52, 0.12, 0.21);
+  sign(m, p, 0, 5.27, f + 3.64, 7, 0.94);
+  // A full lane between the shop and islands. Each additional island gets a clear 4.6 m lane.
+  const stations = Math.max(1, Math.floor(w / 6.2));
+  m.block(ivory, 0, 4.89, f, w + 0.4, 0.3, 7);
+  m.block(band, 0, 5.18, f, w + 0.5, 0.42, 7.1);
+  m.block(stripe, 0, 4.98, f, w + 0.54, 0.12, 7.14);
+  for (let i = 0; i < stations; i++) {
+    const x = w * ((i + 0.5) / stations - 0.5);
+    m.block(zinc, x, 0.09, f, 1.6, 0.18, 4.5);
+    m.block(ivory, x, 2.42, f, 0.5, 4.84, 0.6);
+    if (m.level === 2) {
+      m.panel(band, x - 0.57, 0.15, x + 0.57, 1.86, f + 1.15);
+      continue;
+    }
+    m.block(stripe, x, 4.69, f, 2.25, 0.12, 3.85);
+    for (const dir of [-1, 1]) {
+      m.block(ivory, x, 0.92, f + dir * 1.2, 1.18, 1.56, 0.66);
+      m.block(band, x, 0.52, f + dir * 1.2, 1.2, 0.63, 0.69);
+      m.block(stripe, x, 1.79, f + dir * 1.2, 1.28, 0.23, 0.81);
+      if (m.level) continue;
+      for (const side of [-1, 1]) {
+        const a = x + side * 0.59;
+        m.block(steel, a + side * 0.08, 1, f + dir * 1.2, 0.07, 1.14, 0.07);
+        for (const y of [0.44, 1.54]) m.block(steel, a, y, f + dir * 1.2, 0.2, 0.07, 0.07);
+        m.block(stripe, x + side * 0.56, 0.62, f + dir * 2, 0.1, 0.95, 0.1);
+      }
+      m.panel(steel, x - 0.4, 1.03, x + 0.4, 1.52, f + dir * 1.2 + 0.34);
+      m.panel(0x99ede7, x - 0.32, 1.26, x + 0.32, 1.43, f + dir * 1.2 + 0.35);
+      for (let k = 0; k < 3; k++)
+        m.panel(
+          [0xddd636, 0x4d9861, 0xcb413d][k],
+          x - 0.32 + k * 0.22,
+          1.08,
+          x - 0.15 + k * 0.22,
+          1.2,
+          f + dir * 1.2 + 0.35,
+        );
     }
   }
 }

@@ -17,6 +17,7 @@ export const places = {
   apartments: 'Balcony block',
   factory: 'Factory yard',
   motel: 'Motel',
+  fuel: 'Gas station',
   garage: 'Parking garage',
   stone: 'Stone tower',
   tower: 'Glass tower',
