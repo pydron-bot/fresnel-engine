@@ -2,6 +2,21 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-28 — Job 138 complete: 44-recipe procedural material shelf (`feat/materials` @ `0ee44777`)
+
+- **Steps 1 & 2 of `production-plan.md` shipped cleanly on `feat/materials` (branched from `origin/main` `cdf9f05c`, zero changes to Render Lab or `src/webgpu/`):**
+  - `src/experimental/materialsShelf/recipes.ts` (zero Three.js/DOM imports): **44 unique recipes** across **8 families** (`metal` 6, `stone` 6, `wood` 4, `fabric` 7, `plastic` 4, `glass` 5, `paint` 4, `living` 8), true repeat sizes in meters (`tileMeters`), `sssMm` RGB mean-free-path ready for Job 139, and `HERO_TWELVE_IDS` covering all 8 families.
+  - `src/experimental/materialsShelf/shelfMaterial.ts`: per-recipe independent uniforms with identical TSL DAG structure per family (`customProgramCacheKey` removed after catching WebGPU uniform-buffer aliasing on `steel`/`concrete` — now **every recipe renders independently** while sharing the family shader!), MaterialX `mx_noise_float` (zero grid seams!), tangent-free Mikkelsen (2010) surface-gradient bump perturbation (`dFdx`/`dFdy` on `normalWorldGeometry`), frequency-aware Nyquist anti-aliasing (`nyquistFade` — zero cloth moiré or distance shimmer!), Kaplanyan curvature specular AA (`specularAaRoughness`), and live `wear` / `dust` / `wetness` / `frost` uniforms.
+  - `examples/features/materials/` + catalog entry: Hero 12 default view (objects & spheres toggles), All 44 & family filters, click-to-inspect specimen isolation, `Sun` / `Shade` / `Lamplight` / `Rain` presets, live `Wear`/`Dust`/`Wetness`/`Frost` sliders, `Slow move` shimmer toggle, and `RendererRecovery`.
+- **Real Quadro P1000 GPU verification (`docs/benchmarks/j138_proof/*.webp` + `bench_j138.json`, `Total errors: 0`):**
+  - **WebGPU Phone (`390×844`):** **`3.4 ms` med / `5.4 ms` p95**, `89` draws, `43` total pipes, **`delta: 0`**, all 12 hero pieces framed cleanly (`j138_tiers_backends.webp`).
+  - **WebGPU High (`1280×720`):** Hero 12 **`4.7–4.9 ms` med** (`123` draws, `65` total pipes, `delta: 0`); All 44 **`7.4 ms` med** (`378` draws, **`postWarmDelta: 0`, `postLayerDelta: 0`**).
+  - **WebGL 2 High (`1280×720`):** **`3.8 ms` med / `4.3 ms` p95**, `123` draws — pixel-matched parity with WebGPU (`j138_tiers_backends.webp`).
+  - **WebGPU Ultra (`1920×1080`):** **`5.6 ms` med / `7.9 ms` p95**, `130` draws, `67` total pipes, **`delta: 0`**.
+  - **Unit tests & types:** `tests/materialsShelf.test.ts` **`5/5` pass**; `tsc -p tsconfig.examples.json --noEmit` **`0` errors** in `materialsShelf` & `examples/features/materials`.
+  - **Honest note:** after switching to `mx_noise_float`, `shelfUnique` logged **9** labels (`concrete`, `steel`, `marble`, `cotton`, `wood_raw`, `plastic_matte`, `glass_clear`, `paint_plain`, `fruit` — `marble` split 1 extra pipeline on the last run vs 8 before; investigate only if needed, zero post-warm compiles). `j138_shimmer.webp` (`3.6 → 14.5 m`) shows zero zebra moiré or distance sparkle.
+- **Next:** **Job 139 (`feat/subsurface`, branched from `feat/materials`)** — general material subsurface scattering (mm per RGB channel), pre-integrated LUT for Phone/High, Ultra-only masked Burley blur, baked per-vertex thickness, wired onto `features/faces` (`LivelyFace`) and sedan driver's hands, timed off vs on across tiers on the P1000.
+
 ## 2026-12-28 — Job 140 complete: dark-adapted eyes, Moon toggle, St. Louis & towns, Glimmerjack's arrival, pump cam & 0 spikes (`feat/night-drive`)
 
 - **Committed on top of `a5306e84` (history intact for release 96) — proofs in `docs/benchmarks/j140_proof/*.webp`, `0` console errors, `pipeD = 0` across all 6 places, Phone Rolla `141` draws / `132,241` tris (`<< 165 / 310k`):**
