@@ -2,13 +2,34 @@
 
 Newest first. For the lead; not part of the documentation. Jobs 1 and 2 are reported in this file on `feat/physics-world`.
 
-## Where I am (2026-12-28, 00:05)
+## Where I am (2026-12-28, 00:15)
 
-New order taken: **Job 26 first (the sedan, drivable by keyboard and touch), then 25, 27, 24, 28**, on `feat/night-traffic` from `feat/night-drive`.
+Job 26 stands and can be driven. Now 25 (traffic), then 27, 24, 28. The full checks for 26 are running and follow here.
 
 **Job 24, cloth, is set aside half done** on `feat/cloth`: flags, washing, awnings, sails and a tarpaulin wave on the ropes' quay, in one draw, and can be taken hold of. Page `examples/features/cloth/`. Still missing: guide, recipe, smoke test, WebGL 2 looked at. 23 of 25 tests pass. The two that fail: the tarpaulin comes 25 cm further off its load than the test allows, and 30 frames a second give other numbers than 60. Not for review yet.
 
 `feat/lively-faces-2` stands one commit after the 73dcd381 you reviewed: 306428dc only renews the page of import paths (`npm run docs:sync`), without which `docsEntryPoints` fails.
+
+## Job 26: how the night drive drives, ready to try (2026-12-28, 00:15)
+
+**`feat/night-traffic`**, from a5306e84. Open the night drive and press W, or slide a thumb on the left half of the screen: the self-drive lets go at the first touch. Keys and buttons are in `examples/night-drive/driving/README.md`.
+
+**What is new.** All four vehicles run on a new engine part, `RoadVehicle` (`src/physics/roadVehicle.ts`, in `fresnel-engine/vehicles`), at 120 steps a second in real units: torque curve, automatic gears that don't hunt on a hill, drag, grade, bank, load shift, ABS, tires on dry, wet and grass, a trailer solved at the hitch, a motorcycle that leans before it turns. I did not use the engine's older car physics: it is made for the feel of a city chase, with a gravity of 22, and cannot give brochure numbers. Between hands and wheels: steering that asks for so much of a turn (calm at 75 mph, full lock in a lot), cruise, lane help, indicators that go off by themselves, rumble strips, rails, and a crash that fades out and sets the car back on the shoulder with its hazards on.
+
+| measured | 0 to 60 | 70 to 0, dry / wet | top | up 4 percent |
+|---|---|---|---|---|
+| sedan | 8.7 s | 190 / 269 ft | 128 mph | 128 mph |
+| pickup | 5.8 s | 212 / 299 ft | 106 mph | 105 mph |
+| semi, 80,000 lb | 66 s | 298 / 396 ft | 69 mph | 38 mph |
+| motorcycle | 4.2 s | 172 / 242 ft | 137 mph | 130 mph |
+
+A lane change overshoots less than 15 cm in each. Each drives itself about 15 miles (the semi 12) of the real hills in both directions within 55 cm of its lane's middle. 19 tests in `tests/nightDriving.test.ts`.
+
+**I had to touch `main.ts`, which is yours** (about 60 lines): it takes the place, the frame, the lamps and the dials from `driving/` in place of its stand-in. The self-drive key is T now, because A steers. Eastbound the car now starts in its own right-hand lane; before, it kept the offset and stood in the passing lane.
+
+**Tried in a browser** (WebGPU, High and phone size): keyboard, touch, the lot at Exit 242, trailer and lean. **Not tried:** a real gamepad, a real steering wheel, a real phone, WebGL 2. The wheel's axes are a guess for the common makes; `?wheel=0,1,2` sets others.
+
+**For you:** the semi comes as one mesh, so `driving/rig.ts` cuts the trailer free by where its triangles are. A `trailer` node in the model would be cleaner. The stand-in traffic still drives through the player; that is Job 25, next.
 
 ## Job 23: hair, a kinder calm, faces farther off, ready to look at (2026-12-27, night)
 
