@@ -171,6 +171,7 @@ export default defineConfig({
         featScans: resolve(__dirname, 'examples/features/scans/index.html'),
         featGroundTracks: resolve(__dirname, 'examples/features/ground-tracks/index.html'),
         featLensLight: resolve(__dirname, 'examples/features/lens-light/index.html'),
+        featSoundStudio: resolve(__dirname, 'examples/features/sound-studio/index.html'),
         featSoundSpace: resolve(__dirname, 'examples/features/sound-space/index.html'),
         featSoundStudio: resolve(__dirname, 'examples/features/sound-studio/index.html'),
         featAnimation: resolve(__dirname, 'examples/features/animation/index.html'),
