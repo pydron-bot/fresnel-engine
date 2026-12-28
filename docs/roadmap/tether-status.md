@@ -2,6 +2,16 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-28 — Job 122 complete (`origin/wip/rev-clouds` @ `e0540d0f`, read-only)
+
+- **Static camera, 5 interleaved pairs (`0, 1, 0, 1, ...`), `1920×1080` WebGPU High, Quadro P1000 (`0` errors across all 40 runs):**
+  - `city_storm spot1_avenue`: `med(c0) = 22.04 ms`, `med(c1) = 22.20 ms`, **`Δmed = +0.17 ms`**, **`ΔpairMean = +0.16 ms`** (`1.07M–1.10M` tris).
+  - `city_storm spot2_junction`: `med(c0) = 18.47 ms`, `med(c1) = 18.57 ms`, **`Δmed = +0.10 ms`**, **`ΔpairMean = +0.12 ms`** (`1.09M–1.12M` tris).
+  - `city_night spot1_avenue`: `med(c0) = 23.56 ms`, `med(c1) = 23.84 ms`, **`Δmed = +0.28 ms`**, **`ΔpairMean = +0.35 ms`** (`1.37M–1.39M` tris).
+  - `city_night spot2_junction`: `med(c0) = 19.33 ms`, `med(c1) = 19.64 ms`, **`Δmed = +0.30 ms`**, **`ΔpairMean = +0.31 ms`** (`1.34M–1.35M` tris).
+- **Verdict:** **PASS (all well under `1.0 ms`; no ablation needed).** Job 119's earlier `+1.68 ms` was driving traffic/geometry variance (`891k → 1,058k` tris). Full table: `docs/benchmarks/j122_rev_clouds_static.md`.
+- **Running Job 123 now** (`feat/grass-testlake` round 2, leaving `feat/better-grass-3` untouched).
+
 ## 2026-12-28 — Job 121 complete — stopped for review (`feat/grass-testlake` @ `80e489e0`)
 
 - **Test Lake curved-blade grass implemented & verified on Quadro P1000 (`0` WebGPU + `0` WebGL 2 errors, `0` in-play pipeline compiles):**
