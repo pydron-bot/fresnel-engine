@@ -95,8 +95,8 @@ export function createOpticalEyes(leftEye: EyeSocketInfo, rightEye: EyeSocketInf
   const v0 = dot(eyeDir, upAx);
   const rho = length(vec2(u0, v0));
 
-  // Iris angular radius matches human ~11.8 mm diameter on the socket ball.
-  const irisR = float(0.36);
+  // Iris angular radius matches human ~11.2-11.8 mm diameter on the socket ball.
+  const irisR = float(0.425);
   const insideCornea = float(1.0).sub(smoothstep(irisR.sub(0.025), irisR.add(0.02), rho));
 
   // Refract incoming view ray through curved cornea dome (`IOR = 1.336` aqueous humor).
@@ -149,7 +149,7 @@ export function createOpticalEyes(leftEye: EyeSocketInfo, rightEye: EyeSocketInf
 
   // Soft upper-eyelid shadow & AO cast onto the eyeball (bright, lively iris!).
   const lidY = eyeDir.y.sub(eyeDir.x.pow2().mul(0.08));
-  const upperShadow = mix(float(0.46), float(1.0), float(1.0).sub(smoothstep(0.08, 0.36, lidY)));
+  const upperShadow = mix(float(0.42), float(1.0), float(1.0).sub(smoothstep(0.06, 0.34, lidY)));
   const lowerAO = mix(float(0.76), float(1.0), smoothstep(-0.36, -0.14, lidY));
   const eyeCol = mix(scleraBase, irisFinal, insideCornea).mul(upperShadow).mul(lowerAO);
 
@@ -157,8 +157,8 @@ export function createOpticalEyes(leftEye: EyeSocketInfo, rightEye: EyeSocketInf
   const R = reflect(Vworld.negate(), Nworld);
   const keyCatch = smoothstep(0.955, 0.992, dot(R, normalize(uLightDir.add(vec3(0.0, 0.14, 0.2))))).mul(1.8);
   const fillCatch = smoothstep(0.968, 0.996, dot(R, normalize(vec3(0.62, 0.45, 0.65)))).mul(0.55);
-  const lowerMeniscus = exp(eyeDir.y.add(0.26).div(0.022).pow2().negate()).mul(smoothstep(0.62, 0.12, abs(eyeDir.x))).mul(0.42);
-  const catchlight = uLightColor.mul(keyCatch.add(fillCatch).add(lowerMeniscus.mul(0.65))).mul(upperShadow.mul(0.65).add(0.35));
+  const lowerMeniscus = exp(eyeDir.y.add(0.26).div(0.022).pow2().negate()).mul(smoothstep(0.62, 0.12, abs(eyeDir.x))).mul(0.08);
+  const catchlight = uLightColor.mul(keyCatch.add(fillCatch).add(lowerMeniscus.mul(0.45))).mul(upperShadow.mul(0.65).add(0.35));
 
   const material = new THREE.MeshPhysicalNodeMaterial();
   material.name = 'face-close-eye-optics';
@@ -181,24 +181,24 @@ export function createOpticalEyes(leftEye: EyeSocketInfo, rightEye: EyeSocketInf
   leftMesh.receiveShadow = rightMesh.receiveShadow = false;
   group.add(leftMesh, rightMesh);
 
-  // Subtle translucent wet tear-film meniscus nestled along lower eyelid rim (never stark white!).
+  // Subtle translucent wet tear-film meniscus nestled tightly along lower eyelid rim (never stark white!).
   const meniscusMat = new THREE.MeshPhysicalNodeMaterial({
-    color: new THREE.Color(0xb8847a),
-    roughness: 0.025,
+    color: new THREE.Color(0xa86c66),
+    roughness: 0.03,
     metalness: 0.0,
     ior: 1.336,
     clearcoat: 1.0,
-    clearcoatRoughness: 0.015,
+    clearcoatRoughness: 0.02,
     transparent: true,
-    opacity: 0.34,
+    opacity: 0.20,
     depthWrite: false,
   });
   const meniscusGeos: THREE.BufferGeometry[] = [];
   for (const sock of [leftEye, rightEye]) {
     if (sock.lowerLid.length >= 3) {
-      const curvePts = sock.lowerLid.map((p) => new THREE.Vector3(p.x, p.y + 0.00038, p.z - 0.00055));
+      const curvePts = sock.lowerLid.map((p) => new THREE.Vector3(p.x, p.y + 0.00018, p.z - 0.00072));
       const curve = new THREE.CatmullRomCurve3(curvePts);
-      const tube = new THREE.TubeGeometry(curve, 18, 0.00038, 6, false);
+      const tube = new THREE.TubeGeometry(curve, 18, 0.00028, 6, false);
       meniscusGeos.push(tube);
       const mesh = new THREE.Mesh(tube, meniscusMat);
       mesh.name = sock.side > 0 ? 'tear-meniscus-left' : 'tear-meniscus-right';

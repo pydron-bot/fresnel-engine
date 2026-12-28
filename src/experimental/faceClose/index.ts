@@ -19,3 +19,4 @@ export {
 } from './skinMaterial';
 export { createOpticalEyes, type EyeOpticsHandle } from './eyeOptics';
 export { createFineHair, type FineHairHandle, type FineHairOptions, type HairTier } from './fineHair';
+export { MhrHeadModel, loadMhrHeadModel, type MhrHeadBundle, type MhrHeadIdentity } from './mhrHead';

@@ -21,8 +21,8 @@ import {
   feminineLook, measureBody, type BodyBuild, type Garment,
 } from '../../../src/experimental/people';
 import {
-  SKIN_TONE_PRESETS, buildCloseHeadSurface, createCloseSkinMaterials,
-  createFineHair, createOpticalEyes, getSharedSkinResources, type HairTier, type SkinToneId,
+  SKIN_TONE_PRESETS, createCloseSkinMaterials, createFineHair, createOpticalEyes,
+  getSharedSkinResources, loadMhrHeadModel, type HairTier, type MhrHeadIdentity, type SkinToneId,
 } from '../../../src/experimental/faceClose';
 import { STAGE, startLoading } from '../loading';
 import { createLab } from '../shell';
@@ -70,8 +70,6 @@ renderer.toneMapping = THREE.AgXToneMapping;
 renderer.toneMappingExposure = 1.18;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
-renderer.shadowMap.autoUpdate = false;
-renderer.shadowMap.needsUpdate = true;
 document.body.appendChild(renderer.domElement);
 const canvas = renderer.domElement;
 canvas.style.touchAction = 'none';
@@ -143,37 +141,30 @@ const beforeGroup = new THREE.Group();
 beforeGroup.add(beforeRig.root, beforeSkin.mesh);
 scene.add(beforeGroup, beforeFaces.mesh);
 
-// --- After figure (exact same `MeasuredPerson`, `MeasuredSkin` body, and `face.own` skull!)
+// --- After figure (Meta MHR LOD 1 measured close-up head + neck + shoulders — single seamless mesh!)
+const womanId = query.get('woman') ?? 'b';
+const MHR_WOMEN: Readonly<Record<string, MhrHeadIdentity>> = {
+  a: { feminine: 1.0, weight: -0.45, expressions: { eyesClosed_L: 0.14, eyesClosed_R: 0.14, lipCornerPuller_L: 0.18, lipCornerPuller_R: 0.18, cheekRaiser_L: 0.05, cheekRaiser_R: 0.05 } },
+  b: { feminine: 1.15, weight: -0.55, shape: { 20: -0.35, 21: -0.30, 22: 0.45, 24: 0.35, 28: -0.30, 30: -0.35 }, expressions: { eyesClosed_L: 0.14, eyesClosed_R: 0.14, lipCornerPuller_L: 0.22, lipCornerPuller_R: 0.22, cheekRaiser_L: 0.06, cheekRaiser_R: 0.06 } },
+  c: { feminine: 1.0, weight: -0.75, shape: { 20: -0.55, 21: -0.25, 23: -0.45, 24: 0.25, 26: -0.35, 28: -0.45, 31: 0.30 }, expressions: { eyesClosed_L: 0.14, eyesClosed_R: 0.14, lipCornerPuller_L: 0.16, lipCornerPuller_R: 0.16 } },
+};
+const activeWoman = MHR_WOMEN[womanId] ?? MHR_WOMEN.b;
 const skinMats = createCloseSkinMaterials({
   tone,
   useCellularWgsl: isWebGpu && effectiveHairTier !== 'phone',
+  useMhrRegions: true,
   lightDir: keyDir,
   lightColor: keyColor,
   topColor: 0xd9d2c3,
 });
-const afterFaces = new LivelyFaces(1, 'standard', true); // hidden helper only to derive exact `face.own` & `face.matrix`
-const afterPerson = new MeasuredPerson(model, WOMAN_BUILD);
-const afterBody = measureBody(afterPerson, 2);
-const afterDims = measuredDims(afterPerson);
-const afterRig = buildHumanoidRig(afterDims);
-const afterClips = buildHumanoidClips(afterDims, [], { walkSpeed: 1.35, runSpeed: 3.4 });
-const afterMixer = new THREE.AnimationMixer(afterRig.root);
-const afterIdle = afterMixer.clipAction(afterClips.find((c) => c.name === 'Idle')!);
-afterIdle.play();
-const afterFace = afterFaces.add(new LivelyFace({ ...beforeLook }));
-afterFace.visible = false; // we mount our upgraded head/eyes/hair at `afterFace.matrix`
-const afterSkin = new MeasuredSkin(afterPerson, afterBody, skinMats.bodyMaterial, { skin: initPreset.beforeHex, clothes: WOMAN_TOP, face: afterFace });
-const afterGroup = new THREE.Group();
-afterGroup.add(afterRig.root, afterSkin.mesh);
-
-// Build high-res smooth close head + optical eyes + individual fine hair strands.
+const mhrModel = await loadMhrHeadModel(new URL('../../../src/experimental/faceClose/mhr-head.body', import.meta.url));
 const tHead0 = performance.now();
-const headData = buildCloseHeadSurface(afterFace.own, effectiveHairTier === 'phone' ? 0 : 1);
+const mhrBundle = mhrModel.buildHeadBundle(activeWoman);
+const headData = mhrBundle.data;
 const headBuildMs = performance.now() - tHead0;
-const afterHeadMount = new THREE.Group();
-afterHeadMount.matrixAutoUpdate = false;
-afterHeadMount.name = 'face-close-mount';
 
+const afterHeadMount = new THREE.Group();
+afterHeadMount.name = 'face-close-mount';
 const headSkinMesh = new THREE.Mesh(headData.skinGeometry, skinMats.material);
 headSkinMesh.name = 'face-close-head';
 headSkinMesh.castShadow = true;
@@ -191,37 +182,34 @@ const fineHair = createFineHair(headData, {
   hairHex: initPreset.hairHex,
   lightDir: keyDir,
   lightColor: keyColor,
+  mhrMode: true,
 });
 const hairBuildMs = performance.now() - tHair0;
 afterHeadMount.add(fineHair.group);
-scene.add(afterGroup, afterHeadMount);
+scene.add(afterHeadMount);
 
-// Sync pose & compute exact head anchor position.
+// Anchor MHR bust cleanly eye-level with the untouched Before `LivelyFace` woman!
+const beforeEyeWorldY = new THREE.Vector3();
 function poseFigures(tSec = 0): void {
   beforeMixer.setTime(tSec);
-  afterMixer.setTime(tSec);
   const showBefore = mode === 'compare' || mode === 'before';
   const showAfter = mode === 'compare' || mode === 'after';
-  const offset = mode === 'compare' ? 0.175 : 0;
+  const offset = mode === 'compare' ? 0.195 : 0;
   beforeGroup.position.set(-offset, 0, 0);
-  afterGroup.position.set(offset, 0, 0);
   beforeGroup.rotation.y = mode === 'compare' ? 0.08 : 0.06;
-  afterGroup.rotation.y = mode === 'compare' ? -0.08 : 0.06;
   beforeGroup.visible = showBefore;
   beforeFace.visible = showBefore;
   beforeFaces.mesh.visible = showBefore;
-  afterGroup.visible = showAfter;
-  afterFace.visible = false;
-  afterHeadMount.visible = showAfter;
   beforeGroup.updateMatrixWorld(true);
-  afterGroup.updateMatrixWorld(true);
   beforeSkin.take(beforeRig.bones);
-  afterSkin.take(afterRig.bones);
   beforeFaces.update();
   beforeFaces.mesh.visible = showBefore;
-  renderer.shadowMap.needsUpdate = true;
-  afterHeadMount.matrix.copy(afterFace.matrix);
-  afterHeadMount.matrixWorldNeedsUpdate = true;
+
+  // Align MHR eye midpoint (`y=0`) directly with `beforeFace` eye height (`y ≈ +0.015` local on LivelyFace).
+  beforeEyeWorldY.set(0, 0.015, 0.01).applyMatrix4(beforeFace.matrix);
+  afterHeadMount.position.set(offset, beforeEyeWorldY.y, beforeEyeWorldY.z - 0.02);
+  afterHeadMount.rotation.y = mode === 'compare' ? -0.10 : 0.06;
+  afterHeadMount.visible = showAfter;
   afterHeadMount.updateMatrixWorld(true);
 }
 poseFigures(0);
@@ -232,9 +220,9 @@ const leftEyeWorld = new THREE.Vector3();
 const hairlineWorld = new THREE.Vector3();
 function refreshAnchors(): void {
   afterHeadMount.updateMatrixWorld(true);
-  headWorldPos.set(0, -0.012, 0.01).applyMatrix4(afterFace.matrix);
-  leftEyeWorld.copy(headData.leftEye.center).add(new THREE.Vector3(0, 0, headData.leftEye.radius)).applyMatrix4(afterFace.matrix);
-  hairlineWorld.set(0.0, 0.068, 0.086).applyMatrix4(afterFace.matrix);
+  headWorldPos.set(0, -0.026, 0.02).applyMatrix4(afterHeadMount.matrixWorld);
+  leftEyeWorld.copy(headData.leftEye.center).add(new THREE.Vector3(0, 0, headData.leftEye.radius)).applyMatrix4(afterHeadMount.matrixWorld);
+  hairlineWorld.set(0.0, 0.056, 0.108).applyMatrix4(afterHeadMount.matrixWorld);
 }
 refreshAnchors();
 
@@ -249,7 +237,7 @@ function applyViewPreset(v: View): void {
   if (v === 'portrait') {
     yaw = mode === 'compare' ? 0.0 : -0.14;
     pitch = 0.03;
-    far = mode === 'compare' ? 1.18 : 0.68;
+    far = mode === 'compare' ? 0.98 : 0.62;
   } else if (v === 'eye') {
     if (mode === 'compare') mode = 'after';
     poseFigures(0);
@@ -389,7 +377,6 @@ async function measureParts(): Promise<{ skinMs: number; eyeMs: number; hairMs: 
   const prevBg = beforeGroup.visible, prevBf = beforeFaces.mesh.visible;
   beforeGroup.visible = false;
   beforeFaces.mesh.visible = false;
-  afterGroup.visible = true;
   afterHeadMount.visible = true;
 
   const waitGpu = async (): Promise<void> => {
@@ -397,16 +384,12 @@ async function measureParts(): Promise<{ skinMs: number; eyeMs: number; hairMs: 
     if (dev?.queue?.onSubmittedWorkDone) await dev.queue.onSubmittedWorkDone();
   };
 
-  const bench = async (showSkin: boolean, showEye: boolean, showHair: boolean, showBody: boolean, n = 16): Promise<number> => {
+  const bench = async (showSkin: boolean, showEye: boolean, showHair: boolean, n = 16): Promise<number> => {
     headSkinMesh.visible = showSkin;
     eyeOptics.group.visible = showEye;
     fineHair.group.visible = showHair;
-    afterSkin.mesh.visible = showBody;
-    renderer.shadowMap.needsUpdate = true;
     renderer.render(scene, camera);
     await waitGpu();
-    renderer.shadowMap.needsUpdate = false;
-    // Measure total elapsed GPU time over a burst of N back-to-back renders (eliminates per-frame sync jitter!).
     const t0 = performance.now();
     for (let i = 0; i < n; i++) {
       renderer.info.reset();
@@ -416,12 +399,11 @@ async function measureParts(): Promise<{ skinMs: number; eyeMs: number; hairMs: 
     return (performance.now() - t0) / n;
   };
 
-  const baseMs = await bench(false, false, false, false, 8);
-  const skinAndBodyMs = await bench(true, false, false, true, 12);
-  const withEyeMs = await bench(true, true, false, true, 12);
-  const totalMs = await bench(true, true, true, true, 12);
+  const baseMs = await bench(false, false, false, 8);
+  const skinOnlyMs = await bench(true, false, false, 12);
+  const withEyeMs = await bench(true, true, false, 12);
+  const totalMs = await bench(true, true, true, 12);
 
-  // Confirm zero new pipeline compiles when zooming right into eye & hairline!
   const beforeZoom = gpuPipelineCompiles;
   applyViewPreset('eye');
   renderer.render(scene, camera);
@@ -431,22 +413,20 @@ async function measureParts(): Promise<{ skinMs: number; eyeMs: number; hairMs: 
   await waitGpu();
   const zoomCompiles = gpuPipelineCompiles - beforeZoom;
 
-  // Restore view.
   mode = prevMode;
   beforeGroup.visible = prevBg;
   beforeFaces.mesh.visible = prevBf;
   headSkinMesh.visible = true;
   eyeOptics.group.visible = true;
   fineHair.group.visible = true;
-  afterSkin.mesh.visible = true;
   applyViewPreset(prevView);
   renderer.info.reset();
   renderer.render(scene, camera);
   await waitGpu();
 
   return {
-    skinMs: Math.max(0, +(skinAndBodyMs - baseMs).toFixed(2)),
-    eyeMs: Math.max(0, +(withEyeMs - skinAndBodyMs).toFixed(2)),
+    skinMs: Math.max(0, +(skinOnlyMs - baseMs).toFixed(2)),
+    eyeMs: Math.max(0, +(withEyeMs - skinOnlyMs).toFixed(2)),
     hairMs: Math.max(0, +(totalMs - withEyeMs).toFixed(2)),
     totalMs: +totalMs.toFixed(2),
     zoomCompiles,
@@ -454,6 +434,13 @@ async function measureParts(): Promise<{ skinMs: number; eyeMs: number; hairMs: 
 }
 
 lab.apply();
+if (query.has('still')) {
+  const toggleBtn = document.querySelector<HTMLButtonElement>('button[aria-expanded="true"], .panel-toggle, .lab-panel-toggle');
+  if (toggleBtn) toggleBtn.click();
+  // Fallback: collapse lab drawer cleanly via class if present so Before/After aren't covered in proof shots.
+  const panelEl = document.querySelector<HTMLElement>('.lab-panel, .panel, aside');
+  if (panelEl) panelEl.style.display = 'none';
+}
 bindViewportResize(canvas, (w, h) => {
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
@@ -478,6 +465,7 @@ await load.done();
   stats: () => ({
     backend: info.backendName,
     tier: effectiveHairTier,
+    woman: womanId,
     mode,
     view,
     tone,
@@ -488,6 +476,10 @@ await load.done();
     compilesAtReady,
     draws: renderer.info.render.drawCalls,
     triangles: renderer.info.render.triangles,
+    mhrVerts: mhrModel.vertexCount,
+    mhrFaces: mhrModel.faceCount,
+    mhrBytes: mhrModel.byteLength,
+    mhrDecodedBytes: mhrModel.decodedBytes,
     scalpHairs: fineHair.scalpCount,
     browHairs: fineHair.browCount,
     lashHairs: fineHair.lashCount,

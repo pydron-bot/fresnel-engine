@@ -195,6 +195,8 @@ export interface CloseSkinMaterialHandle {
 export interface CloseSkinMaterialOptions {
   readonly tone?: SkinToneId;
   readonly useCellularWgsl?: boolean;
+  /** Use MHR LOD 1 vertex anatomical masks (`aRegion`: lip/ear/nostril/lid) and mm coordinates. */
+  readonly useMhrRegions?: boolean;
   readonly lightDir?: THREE.Vector3;
   readonly lightColor?: THREE.ColorRepresentation;
   readonly topColor?: THREE.ColorRepresentation;
@@ -224,14 +226,16 @@ export function createCloseSkinMaterials(opts: CloseSkinMaterialOptions = {}): C
   const localMm: N = varying(attribute('aLocalMm', 'vec3'));
   const partAttr: N = varying(attribute('aPart', 'vec2'));
   const thickAttr: N = varying(attribute('aThickness', 'float'));
+  const isMhr = Boolean(opts.useMhrRegions);
+  const regionAttr: N = isMhr ? varying(attribute('aRegion', 'vec4')) : vec4(0.0);
 
   const isPart = (k: number): N => float(1).sub(smoothstep(0.35, 0.5, abs(partAttr.x.sub(k))));
-  const skinK = isPart(FACE_PART.SKIN);
-  const earK = isPart(FACE_PART.EAR);
-  const rimK = isPart(FACE_PART.RIM);
-  const teethK = isPart(FACE_PART.TEETH);
-  const mouthK = isPart(FACE_PART.MOUTH);
-  const isSkinAny = clamp(skinK.add(earK).add(rimK), 0.0, 1.0);
+  const skinK = isMhr ? float(1.0) : isPart(FACE_PART.SKIN);
+  const earK = isMhr ? regionAttr.y : isPart(FACE_PART.EAR);
+  const rimK = isMhr ? regionAttr.w.mul(0.35) : isPart(FACE_PART.RIM);
+  const teethK = isMhr ? float(0.0) : isPart(FACE_PART.TEETH);
+  const mouthK = isMhr ? float(0.0) : isPart(FACE_PART.MOUTH);
+  const isSkinAny = isMhr ? float(1.0) : clamp(skinK.add(earK).add(rimK), 0.0, 1.0);
 
   const ax = atMm.x;
   const ay = atMm.y;
@@ -241,62 +245,91 @@ export function createCloseSkinMaterials(opts: CloseSkinMaterialOptions = {}): C
 
   const isFront = fall(float(120), float(88), u);
 
-  // Lips: feathered natural vermilion bow + lower lip fullness.
+  // Lips: MHR reads exact FACS vermilion mask (`aRegion.r`) sharpened delicately onto Cupid's bow (-68.0 mm parting seam!).
   const mx = u.div(FACE_AT.mouth.half);
   const mWide = max(float(1).sub(mx.mul(mx)), 0.0);
-  const mDy = ay.sub(FACE_AT.mouth.y);
+  const mDy = ay.sub(isMhr ? -68.0 : FACE_AT.mouth.y);
   const lipTop = mWide.sqrt().mul(5.8).add(bell(u.sub(5.6), 0, 4.2, 1.0).mul(1.8)).sub(bell(u, 0, 2.2, 1.0).mul(0.8));
   const lipLow = mWide.sqrt().mul(9.2);
-  const lipMask = fall(lipTop.add(1.2), lipTop.sub(1.2), mDy)
+  const procLipMask = fall(lipTop.add(1.2), lipTop.sub(1.2), mDy)
     .mul(smoothstep(lipLow.negate().sub(1.5), lipLow.negate().add(1.8), mDy))
     .mul(fall(1.00, 0.86, mx))
     .mul(skinK).mul(isFront).clamp(0.0, 1.0);
+  // Exact MHR lip contour: midline parting seam at y=-68.0 mm, upper crest -61.2 mm, lower crest -76.0 mm.
+  const mhrMx = u.div(24.0);
+  const mhrMWide = max(float(1).sub(mhrMx.mul(mhrMx)), 0.0);
+  const mhrTop = mhrMWide.sqrt().mul(8.2).add(bell(u.sub(5.0), 0, 3.8, 1.0).mul(1.6)).sub(bell(u, 0, 2.2, 1.0).mul(0.9));
+  const mhrLow = mhrMWide.sqrt().mul(10.6);
+  const mhrLipGeo = fall(mhrTop.add(1.4), mhrTop.sub(1.2), mDy)
+    .mul(smoothstep(mhrLow.negate().sub(1.6), mhrLow.negate().add(1.8), mDy))
+    .mul(fall(1.02, 0.84, mhrMx))
+    .mul(isFront);
+  const lipMask = isMhr
+    ? clamp(mhrLipGeo.mul(0.78).add(regionAttr.x.mul(0.45).mul(mhrLipGeo)), 0.0, 1.0)
+    : procLipMask;
 
   // Subtle regional chromophore maps (cheeks, nose, ears, eyelids, faint organic skin mottle).
   const mottle: N = mx_noise_float(localMm.mul(0.075)).mul(0.55).add(mx_noise_float(localMm.mul(0.24)).mul(0.45));
-  const cheekFlush = bell(u.sub(36), ay.add(16), 17, 13).mul(0.65);
-  const noseFlush = bell(u, ay.add(25), 11, 8).mul(0.82).add(bell(u.sub(11), ay.add(31), 6, 5).mul(0.48));
-  const chinFlush = bell(u, ay.add(90), 14, 9).mul(0.26);
-  const underEyeCool = bell(u.sub(30), ay.sub(6), 12, 5.5).mul(isFront);
-  const browWarm = bell(u.sub(26), ay.sub(34), 16, 6).mul(0.18);
-  const foreheadPale = bell(u, ay.sub(66), 34, 22).mul(isFront);
-  const lidTint = bell(u.sub(31), ay.sub(16), 14, 6.5).mul(isFront);
+  const cheekFlush = bell(u.sub(isMhr ? 39 : 36), ay.add(isMhr ? 28 : 16), 19, 14).mul(0.68);
+  const noseFlush = isMhr
+    ? regionAttr.z.mul(0.75).add(bell(u, ay.add(37), 12, 9).mul(0.65))
+    : bell(u, ay.add(25), 11, 8).mul(0.82).add(bell(u.sub(11), ay.add(31), 6, 5).mul(0.48));
+  const chinFlush = bell(u, ay.add(isMhr ? 95 : 90), 14, 9).mul(0.28);
+  const underEyeCool = bell(u.sub(32), ay.add(isMhr ? 11 : -6), 13, 5.5).mul(isFront);
+  const browWarm = bell(u.sub(28), ay.sub(isMhr ? 22 : 34), 17, 6).mul(0.18);
+  const foreheadPale = bell(u, ay.sub(isMhr ? 56 : 66), 36, 22).mul(isFront);
+  const lidTint = bell(u.sub(32), ay.sub(isMhr ? 2 : 16), 15, 7.0).mul(isFront);
 
-  const regionalBloodBoost = cheekFlush.add(noseFlush).add(chinFlush).add(browWarm).add(earK.mul(0.75)).add(rimK.mul(1.45)).sub(foreheadPale.mul(0.14));
+  const regionalBloodBoost = cheekFlush.add(noseFlush).add(chinFlush).add(browWarm).add(earK.mul(0.78)).add(rimK.mul(1.2)).sub(foreheadPale.mul(0.14));
   const localBlood = mix(
-    uBlood.mul(float(1.0).add(regionalBloodBoost.mul(0.62)).add(mottle.mul(0.14))).clamp(0.002, 0.145),
+    uBlood.mul(float(1.0).add(regionalBloodBoost.mul(0.65)).add(mottle.mul(0.13))).clamp(0.002, 0.145),
     uLipBlood,
-    lipMask.mul(0.84),
+    lipMask.mul(0.86),
   );
   const localMel = mix(
-    uMel.mul(float(1.0).add(mottle.mul(0.16)).add(lidTint.mul(0.15)).sub(foreheadPale.mul(0.05))).clamp(0.005, 0.148),
+    uMel.mul(float(1.0).add(mottle.mul(0.14)).add(lidTint.mul(0.16)).sub(foreheadPale.mul(0.05))).clamp(0.005, 0.148),
     uMel.mul(uLipMelScale),
-    lipMask.mul(0.84),
+    lipMask.mul(0.82),
   );
   const localOxy = clamp(
-    uOxy.add(cheekFlush.mul(0.07)).add(noseFlush.mul(0.05)).sub(underEyeCool.mul(0.16)).add(lipMask.mul(0.08)),
+    uOxy.add(cheekFlush.mul(0.08)).add(noseFlush.mul(0.05)).sub(underEyeCool.mul(0.15)).add(lipMask.mul(0.08)),
     0.34,
     0.94,
   );
 
   // Subtle ambient occlusion ONLY deep inside the crown (> 22 mm behind hairline).
   // Leaves 100% pure bare pored skin across the ENTIRE front hairline!
-  const hairZoneAz = abs(localMm.x).atan(max(localMm.z.add(8.0), float(-40.0))).mul(180 / Math.PI);
-  const lineH = mix(
-    mix(float(0.58), float(0.47), smoothstep(0.0, 50.0, hairZoneAz)),
-    mix(float(0.06), float(-0.46), smoothstep(86.0, 175.0, hairZoneAz)),
-    smoothstep(50.0, 86.0, hairZoneAz),
-  );
-  const relH = localMm.y.div(118.0);
-  const deepScalpAO = smoothstep(lineH.add(0.18), lineH.add(0.40), relH).mul(skinK).mul(0.68);
+  const zShift = isMhr ? float(-16.0) : float(8.0);
+  const hairZoneAz = abs(localMm.x).atan(max(localMm.z.add(zShift), float(-40.0))).mul(180 / Math.PI);
+  const lineH = isMhr
+    ? mix(
+      mix(float(0.62), float(0.49), smoothstep(0.0, 52.0, hairZoneAz)),
+      mix(float(0.08), float(-0.46), smoothstep(88.0, 175.0, hairZoneAz)),
+      smoothstep(52.0, 88.0, hairZoneAz),
+    )
+    : mix(
+      mix(float(0.58), float(0.47), smoothstep(0.0, 50.0, hairZoneAz)),
+      mix(float(0.06), float(-0.46), smoothstep(86.0, 175.0, hairZoneAz)),
+      smoothstep(50.0, 86.0, hairZoneAz),
+    );
+  const relH = isMhr ? localMm.y.sub(15.0).div(88.0) : localMm.y.div(118.0);
+  const deepScalpAO = smoothstep(lineH.add(0.08), lineH.add(0.26), relH).mul(skinK).mul(isMhr ? 0.68 : 0.68);
 
   // Soft anatomical cavity occlusion (nostrils, lip parting line, soft eyelid crease).
   // NO painted lash line, NO painted brow strokes, NO painted hairline edge!
-  const nostrilAO = fall(float(1.05), float(0.45), length(vec2(u.sub(6.8).div(3.4), ay.add(35.8).div(2.0)))).mul(isFront).mul(0.76);
-  const lipPartAO = fall(float(1.15), float(0.0), abs(mDy)).mul(fall(float(1.08), float(0.92), mx)).mul(isFront).mul(0.36);
+  const nostrilAO = isMhr
+    ? fall(float(1.0), float(0.35), length(vec2(u.sub(7.4).div(3.6), ay.add(40.9).div(2.1)))).mul(isFront).mul(0.38)
+    : fall(float(1.05), float(0.45), length(vec2(u.sub(6.8).div(3.4), ay.add(35.8).div(2.0)))).mul(isFront).mul(0.76);
+  const mhrSmileLift = mhrMx.mul(mhrMx).mul(2.4);
+  const lipPartAO = isMhr
+    ? fall(float(1.15), float(0.0), abs(mDy.sub(mhrSmileLift))).mul(fall(float(0.95), float(0.55), mhrMx)).mul(isFront).mul(0.22)
+    : fall(float(1.15), float(0.0), abs(mDy)).mul(fall(float(1.08), float(0.92), mx)).mul(isFront).mul(0.36);
   const eNorm = u.sub(FACE_AT.eye.x).div(FACE_AT.eye.half);
-  const lidCreaseAO = bell(ay.sub(float(19.6).sub(eNorm.mul(eNorm).mul(1.5))), 0, 1.3, 1.0).mul(fall(float(1.12), float(0.78), abs(eNorm))).mul(isFront).mul(0.22);
-  const baseAO = mix(float(1.0), partAttr.y.clamp(0.45, 1.0), 0.34).mul(float(1.0).sub(nostrilAO)).mul(float(1.0).sub(lipPartAO)).mul(float(1.0).sub(lidCreaseAO)).mul(float(1.0).sub(deepScalpAO));
+  const lidCreaseAO = isMhr
+    ? bell(ay.sub(float(6.5).sub(eNorm.mul(eNorm).mul(1.8))), 0, 1.5, 1.0).mul(fall(float(1.1), float(0.75), abs(eNorm))).mul(isFront).mul(0.24)
+    : bell(ay.sub(float(19.6).sub(eNorm.mul(eNorm).mul(1.5))), 0, 1.3, 1.0).mul(fall(float(1.12), float(0.78), abs(eNorm))).mul(isFront).mul(0.22);
+  const vertAO = isMhr ? float(1.0) : mix(float(1.0), partAttr.y.clamp(0.45, 1.0), 0.34);
+  const baseAO = vertAO.mul(float(1.0).sub(nostrilAO)).mul(float(1.0).sub(lipPartAO)).mul(float(1.0).sub(lidCreaseAO)).mul(float(1.0).sub(deepScalpAO));
 
   // Real-mm triplanar sampling of baked seamless cellular Voronoi dome + pore tile (ZERO UV stretch, < 1 ms!).
   const tileMm = float(opts.useCellularWgsl === false ? 14.0 : 9.0);
@@ -308,16 +341,27 @@ export function createCloseSkinMaterials(opts: CloseSkinMaterialOptions = {}): C
   const cXZ = texture(res.cellTex, localMm.xz.div(tileMm)).rgb;
   const cellMix = cXY.mul(triW.z).add(cZY.mul(triW.x)).add(cXZ.mul(triW.y)).div(triSum);
 
-  const poreZone = clamp(
-    bell(u, ay.add(25), 14, 11).mul(0.95)
-      .add(bell(u.sub(24), ay.add(10), 17, 13).mul(0.68))
-      .add(bell(u, ay.add(85), 15, 9).mul(0.32))
-      .add(bell(u, ay.sub(58), 28, 16).mul(0.26))
-      .mul(isFront)
-      .mul(float(1.0).sub(lipMask)),
-    0.08,
-    1.0,
-  );
+  const poreZone = isMhr
+    ? clamp(
+      bell(u, ay.add(37), 15, 12).mul(0.95)
+        .add(bell(u.sub(26), ay.add(20), 19, 14).mul(0.68))
+        .add(bell(u, ay.add(92), 16, 10).mul(0.34))
+        .add(bell(u, ay.sub(48), 28, 16).mul(0.28))
+        .mul(isFront)
+        .mul(float(1.0).sub(lipMask)),
+      0.08,
+      1.0,
+    )
+    : clamp(
+      bell(u, ay.add(25), 14, 11).mul(0.95)
+        .add(bell(u.sub(24), ay.add(10), 17, 13).mul(0.68))
+        .add(bell(u, ay.add(85), 15, 9).mul(0.32))
+        .add(bell(u, ay.sub(58), 28, 16).mul(0.26))
+        .mul(isFront)
+        .mul(float(1.0).sub(lipMask)),
+      0.08,
+      1.0,
+    );
   const mmFootprint = fwidth(localMm.x).add(fwidth(localMm.y)).add(fwidth(localMm.z));
   const detailFade = float(1.0).sub(smoothstep(0.45, 2.2, mmFootprint));
 
@@ -337,25 +381,36 @@ export function createCloseSkinMaterials(opts: CloseSkinMaterialOptions = {}): C
   const albedo = select(teethK.greaterThan(0.5), teethCol, select(mouthK.greaterThan(0.5), mouthCol, skinBase));
 
   // Subtle forehead/nose/cheekbone sebum oil modulation (never waxy plastic!).
-  const oilZone = clamp(
-    bell(u, ay.sub(58), 26, 15).mul(0.65)
-      .add(bell(u, ay.add(10), 6.0, 20).mul(0.85))
-      .add(bell(u, ay.add(25), 8.0, 7.0).mul(0.9))
-      .add(bell(u.sub(36), ay.add(8), 14, 9).mul(0.42))
-      .add(bell(u, ay.add(90), 12, 7.5).mul(0.38))
-      .mul(isFront).mul(uOilAmp),
-    0.0,
-    1.0,
-  );
+  const oilZone = isMhr
+    ? clamp(
+      bell(u, ay.sub(48), 26, 15).mul(0.62)
+        .add(bell(u, ay.add(20), 6.0, 22).mul(0.84))
+        .add(bell(u, ay.add(37), 8.0, 7.0).mul(0.88))
+        .add(bell(u.sub(39), ay.add(20), 14, 9).mul(0.42))
+        .add(bell(u, ay.add(95), 12, 7.5).mul(0.36))
+        .mul(isFront).mul(uOilAmp),
+      0.0,
+      1.0,
+    )
+    : clamp(
+      bell(u, ay.sub(58), 26, 15).mul(0.65)
+        .add(bell(u, ay.add(10), 6.0, 20).mul(0.85))
+        .add(bell(u, ay.add(25), 8.0, 7.0).mul(0.9))
+        .add(bell(u.sub(36), ay.add(8), 14, 9).mul(0.42))
+        .add(bell(u, ay.add(90), 12, 7.5).mul(0.38))
+        .mul(isFront).mul(uOilAmp),
+      0.0,
+      1.0,
+    );
 
   const skinRough = clamp(
-    float(0.62).sub(oilZone.mul(0.18)).sub(lipMask.mul(0.24)).sub(cellPeak.mul(detailFade).mul(0.04)).add(porePit.mul(0.12)),
-    0.30,
+    float(0.62).sub(oilZone.mul(0.18)).sub(lipMask.mul(0.18)).sub(cellPeak.mul(detailFade).mul(0.04)).add(porePit.mul(0.12)),
+    0.34,
     0.76,
   );
   const roughness = select(teethK.greaterThan(0.5), float(0.28), select(mouthK.greaterThan(0.5), float(0.68), skinRough));
-  const clearcoat = clamp(oilZone.mul(0.15).add(lipMask.mul(0.22)).mul(isSkinAny), 0.0, 0.35);
-  const clearcoatRough = clamp(mix(0.42, 0.30, lipMask).sub(oilZone.mul(0.07)), 0.22, 0.50);
+  const clearcoat = clamp(oilZone.mul(0.14).add(lipMask.mul(0.13)).mul(isSkinAny), 0.0, 0.28);
+  const clearcoatRough = clamp(mix(0.44, 0.34, lipMask).sub(oilZone.mul(0.06)), 0.24, 0.52);
 
   // Screen-space derivative normal perturbation (gentle, velvety — never burlap!).
   const dx: N = positionView.dFdx();
@@ -390,9 +445,17 @@ export function createCloseSkinMaterials(opts: CloseSkinMaterialOptions = {}): C
   const fuzz = pow(max(float(1.0).sub(ndv), float(0.0001)), 4.8).mul(0.024).mul(isSkinAny).mul(kmSkin.add(vec3(0.04)));
   const sssEmissive = clamp(uLightColor.mul(wrapSss.add(transSss)).mul(isSkinAny).add(fuzz), vec3(0.0), vec3(0.45));
 
+  // Smooth curved bust fade edge (eliminates jagged raw triangle teeth on MHR bust bottom/shoulders).
+  const bustCut = float(-218.0).add(pow(abs(localMm.x).div(220.0), float(2.0)).mul(48.0)).add(localMm.z.mul(-0.08));
+  const bustKeep = isMhr ? float(1.0).sub(smoothstep(bustCut.sub(2.0), bustCut.add(1.0), localMm.y.negate())) : float(1.0);
   const material = new THREE.MeshPhysicalNodeMaterial();
   material.name = 'face-close-skin';
   material.colorNode = vec4(albedo, 1.0);
+  if (isMhr) {
+    material.opacityNode = float(1.0).sub(smoothstep(float(218.0), float(224.0), localMm.y.negate().add(pow(abs(localMm.x).div(185.0), float(2.0)).mul(28.0))));
+    material.alphaTest = 0.5;
+  }
+  void bustKeep;
   material.roughnessNode = roughness;
   material.metalnessNode = float(0.0);
   material.ior = 1.44;
