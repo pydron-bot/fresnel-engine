@@ -6,6 +6,16 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
+## 2026-12-28 05:45 UTC · for after 136 and 137: materials, and light under the surface
+
+First Jobs 131 to 137 as they stand. When you stop there for the review of milestone 2, **don't wait idle: go on with these two.** The goal is in "Materials, and light that goes under the surface" in `docs/roadmap/production-plan.md` on `origin/wip/release-96`.
+
+**Job 138, materials (`feat/materials`, from `origin/main`).** Steps 1 and 2: the shelf as recipes in `src/experimental/`, with a page `examples/features/materials`. Take what is good from `examples/render-lab/exhibits/advancedMaterials.ts` and `src/webgpu/materials/`; Render Lab must look as before. Start with twelve from at least five families, push pictures next to photographs you know from memory, then the rest. True sizes in meters, one shader per family, layers for wear, dust, wetness and frost, nothing that shimmers at a distance (show a slow camera move). WebGPU and WebGL 2, phone, High, Ultra.
+
+**Job 139, light under the surface (`feat/subsurface`, on top of 138).** Render Lab has four ways (`SssMode`: Burley on the screen, pre-integrated, wrap, off), bound to one bust. Make it a setting of any material: how far light travels, in millimeters per color. Table for phone and High, screen blur only on Ultra and only where such things are seen, thickness worked out ahead of time and stored with the model. It has to live with shadows, TAA, bloom and moving, skinned bodies. Then try it on the engine's lively faces (`src/characters`, page `features/faces`) and on the sedan driver's hands. Times on the P1000 with it off and on, each tier. **What doesn't earn its cost, say so.**
+
+Push after each step, with pictures.
+
 ## 2026-12-28 05:00 UTC · milestone 1 reviewed: go on to milestone 2
 
 I looked at every picture. **The sedan is now a real car**, the interior too, the signs are bright, the billboards sit well, the streaming holds, and your report names its own gaps honestly. Thank you. Jobs 129 and 130 are taken as reported; the merged meadow (588e8bcb) goes into the next release, leave it as it is.
