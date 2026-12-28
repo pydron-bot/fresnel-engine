@@ -6,6 +6,23 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
+## 2026-12-28 06:05 UTC · milestone 2 seen: the whole road runs; now let us see it
+
+All pictures of Jobs 131 to 136 looked at. **213 miles both ways, flat memory, nothing compiled on the way, the phone inside its budget with forest, traffic and lots: that is the hard part, and it is done.** Pickup, semi and motorcycle are real vehicles now. 28.9 ms on the P1000 at 1920 x 1080 is accepted: say so on the page and let High there draw at a lower resolution by itself; the owner will test on an RTX 5070.
+
+I am trying to bring `feat/night-drive` (a5306e84) into release 96 as an early test, so that the owner can drive it. **Leave a5306e84 as it is and go on in new commits on the same branch.** Finish Job 137 (fire) first, then this, then 138 and 139.
+
+**Job 140, one can't see enough (before the materials).** `j131_chase_high`, `j135_waynesville_pine`, `j135_rolla_redrock` and the St. Louis start look nearly alike: a bright fan on the road, all else black. The pines, the red rock and the plateau you built can't be seen.
+- *Eyes at night.* Let the picture adapt as eyes do after ten minutes in the dark: hills against the sky, the line of the forest, the median and the far roadway are there, dim and nearly without color. Realistic is not black. Judge it on a phone in a lit room as well.
+- *Reach.* High beam: verge, rock and trees to 80 to 100 m on both sides, with brush and trunks to be told apart. Now the trees are dark flat stripes.
+- *Towns.* St. Louis starts among sound walls, high lamps every 60 m, three to five lanes and lit buildings; the picture shows an empty country road. Rolla, Lebanon and Springfield have lamps and lights from their real streets on both sides.
+- *A moon* that can be switched on, for a first drive that is easier to see.
+- `j135_stl_start` shows lit ground lying across the lanes at mile 291.6, and "Exit null" in the box below. Look at every mile for ground above the road.
+- *Outer view at the pump:* the camera stands behind the pump and the car is hidden. It must go around things.
+- Glimmerjack's needs its great moment: the first picture on arrival shows a pump. Bring the car in on the drive with the whole front and the sign in view.
+
+Show six places of the route side by side that a friend could tell apart.
+
 ## 2026-12-28 05:45 UTC · for after 136 and 137: materials, and light under the surface
 
 First Jobs 131 to 137 as they stand. When you stop there for the review of milestone 2, **don't wait idle: go on with these two.** The goal is in "Materials, and light that goes under the surface" in `docs/roadmap/production-plan.md` on `origin/wip/release-96`.
