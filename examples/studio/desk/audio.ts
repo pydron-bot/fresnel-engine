@@ -1,12 +1,11 @@
 import { Mixer } from '../../../src/audio/mixer';
-import { Compressor, Expander, Gate, Limiter, TransientShaper } from '../../../src/audio/dynamics';
-import { Equalizer } from '../../../src/audio/equalizer';
+import { SoundDesk, type DeskEffect, type KnobSettings } from '../../../src/audio/soundDesk';
 import { SoundMeter } from '../../../src/audio/soundMeter';
 import { ProceduralMusicEngine } from '../../../src/audio/musicEngine';
 import { songSeconds } from '../../../src/audio/songSheet';
 import type { MusicDef } from '../../../src/audio/musicTypes';
 import type { Strip, Slot, DeskFile, SoundRef } from './document';
-import { wave } from './document';
+import { wave, effectIds } from './document';
 
 const rate = 44100;
 export async function songBuffer(song: MusicDef) {
@@ -26,32 +25,30 @@ export async function songBuffer(song: MusicDef) {
   }
 }
 
-function effect(c: BaseAudioContext, s: Slot, t: Strip) {
-  switch (s.name) {
-    case 'Equalizer':
-      return new Equalizer(c, t.bands);
-    case 'Compressor':
-      return new Compressor(c, s.values);
-    case 'Gate':
-      return new Gate(c, s.values);
-    case 'Expander':
-      return new Expander(c, s.values);
-    case 'Limiter':
-      return new Limiter(c, s.values);
-    case 'Transients':
-      return new TransientShaper(c, s.values);
-    default:
-      throw Error('Unknown processor');
-  }
+function tail(t: Strip) {
+  let seconds = 0.25;
+  for (const s of t.rack)
+    if (s.on) {
+      const v = s.values;
+      if (s.name === 'Reverb') seconds += v.seconds + v.wait;
+      if (s.name === 'Echo') {
+        const beat = v.beats > 0 ? (60 * v.beats) / v.bpm : v.seconds;
+        seconds += beat * Math.max(1, Math.ceil(Math.log(0.001) / Math.log(v.again)));
+      }
+    }
+  return Math.min(20, seconds);
 }
-
 export type Sources = Map<SoundRef, AudioBuffer>;
 /** Use the same graph and start frame for listening and for files. */
 export class Session {
   readonly mixer: Mixer;
   readonly ready: Promise<void>;
   readonly sources: AudioBufferSourceNode[] = [];
-  private readonly effects = new Map<Slot, ReturnType<typeof effect>>();
+  private desk: SoundDesk;
+  private ids = new WeakMap<Slot, string>();
+  private sequence = 0;
+  private observed = new WeakSet<object>();
+  private dry = false;
   private meter?: SoundMeter;
   private selected?: AudioNode;
   private closed = false;
@@ -70,7 +67,7 @@ export class Session {
       ]),
     );
     this.mixer = new Mixer(ctx, ctx.destination, { channels });
-    const ready: Promise<boolean>[] = [];
+    this.desk = new SoundDesk(this.mixer, {}, {}, matchMedia('(pointer:coarse)').matches ? 'low' : 'high');
     doc.tracks.forEach((t, i) => {
       if (stem !== -1 && stem !== i) return;
       const buffer = buffers.get(t.source);
@@ -80,9 +77,11 @@ export class Session {
       source.connect(this.mixer.channel(String(i)));
       this.sources.push(source);
       if (stem < 0 && t.solo) this.mixer.solo(String(i), true);
-      this.rack(i, false, ready);
     });
-    this.duration = Math.max(...this.sources.map((s) => s.buffer!.duration));
+    this.duration = Math.max(
+      ...doc.tracks.map((t, i) => (stem < 0 || stem === i ? buffers.get(t.source)!.duration + tail(t) : 0)),
+    );
+    const ready = this.rebuild();
     this.ready = Promise.all(ready).then((ok) => {
       if (ok.includes(false))
         throw Error('An effect needs AudioWorklet. Switch it off or try a secure browser tab.');
@@ -116,43 +115,44 @@ export class Session {
     }
     this.mixer.setSide(id, t.side);
   }
-  tune(i: number, s: Slot) {
-    const fx = this.effects.get(s);
-    if (fx instanceof Equalizer) fx.set(this.doc.tracks[i].bands);
-    else fx?.set(s.values);
-  }
-  rack(i: number, dry: boolean, ready?: Promise<boolean>[]) {
-    const t = this.doc.tracks[i],
-      rack = this.mixer.rackOf(String(i));
-    for (const [s, fx] of this.effects) {
-      if (rack.effects.includes(fx) && !t.rack.includes(s)) {
-        rack.remove(fx);
-        this.effects.delete(s);
-      }
-    }
-    t.rack.forEach((s, k) => {
-      let fx = this.effects.get(s);
-      if (!fx) {
-        if (!s.on || dry) return;
-        fx = effect(this.ctx, s, t);
-        this.effects.set(s, fx);
-        rack.add(fx, k);
-        if ('ready' in fx) {
-          if (ready) ready.push(fx.ready);
-          else
-            void fx.ready.then((ok) => {
-              if (!ok && !this.closed) this.report(s.name + ' unavailable. Switch it off before export.');
-            });
+  private rebuild() {
+    const strips: Record<string, { rack: DeskEffect[] }> = {};
+    this.doc.tracks.forEach((t, i) => {
+      if (this.stem !== -1 && this.stem !== i) return;
+      strips[i] = {
+        rack: t.rack.map((s) => {
+          if (!this.ids.has(s)) this.ids.set(s, 'fx' + ++this.sequence);
+          return {
+            id: this.ids.get(s)!,
+            effect: effectIds[s.name],
+            on: s.on && !this.dry,
+            settings:
+              s.name === 'Equalizer'
+                ? ({ bands: t.bands } as unknown as KnobSettings)
+                : { ...s.values, ...(s.mode ? { kind: s.mode } : {}) },
+          };
+        }),
+      };
+    });
+    this.desk.load({ strips });
+    this.desk.step(0);
+    const ready: Promise<boolean>[] = [];
+    for (const [name, s] of Object.entries(strips))
+      for (const e of s.rack) {
+        const fx = this.desk.effect(name, e.id) as { ready?: Promise<boolean> } | null;
+        if (fx?.ready && e.on && !this.observed.has(fx)) {
+          this.observed.add(fx);
+          ready.push(fx.ready);
         }
       }
-      rack.turn(fx, s.on && !dry);
-    });
-    // Bypassed slots that have never been heard have no processor yet.
-    let index = 0;
-    for (const s of t.rack) {
-      const fx = this.effects.get(s);
-      if (fx && rack.effects[index++] !== fx) rack.move(fx, index - 1);
-    }
+    return ready;
+  }
+  rack(dry = this.dry) {
+    this.dry = dry;
+    for (const task of this.rebuild())
+      void task.then((ok) => {
+        if (!ok && !this.closed) this.report('An effect needs AudioWorklet. Switch it off before export.');
+      });
   }
   dispose() {
     if (this.closed) return;
@@ -166,16 +166,17 @@ export class Session {
         } catch {}
       s.disconnect();
     }
+    this.desk.dispose();
     this.mixer.dispose();
   }
 }
 export async function renderWave(doc: DeskFile, buffers: Sources, stem = -1) {
   const seconds = Math.max(
-    ...doc.tracks.map((t, i) => (stem < 0 || i === stem ? (buffers.get(t.source)?.duration ?? 0) : 0)),
+    ...doc.tracks.map((t, i) => (stem < 0 || i === stem ? (buffers.get(t.source)?.duration ?? 0) + tail(t) : 0)),
   );
   if (!seconds) throw Error('Choose a sound first.');
   // Preserve processing latency and the release after the last sample.
-  const ctx = new OfflineAudioContext(2, Math.ceil((seconds + 0.25) * rate), rate);
+  const ctx = new OfflineAudioContext(2, Math.ceil(seconds * rate), rate);
   const session = new Session(ctx, doc, buffers, stem);
   try {
     await session.ready;

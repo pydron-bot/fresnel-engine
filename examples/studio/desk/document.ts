@@ -1,3 +1,4 @@
+import { EFFECTS, SOUND_CHAINS, type EffectKind, type DeskEffect } from '../../../src/audio/soundDesk';
 import type { ProjectDocumentKind } from '../../../src/experimental/projectKinds';
 import { parseProjectRef, type ProjectRef } from '../../../src/experimental/projectManifest';
 import { refuseNewer } from '../../../src/experimental/formatVersion';
@@ -9,28 +10,37 @@ export interface Band {
   hz: number;
   gain: number;
   q: number;
+  slope?: 12 | 24 | 48;
   on: boolean;
 }
 type Range = readonly [number, number, number, number];
-const threshold: Range = [-70, 0, 1, -24],
-  ratio: Range = [1, 20, 0.1, 4],
-  release: Range = [0.01, 1, 0.01, 0.12],
-  gain: Range = [-12, 12, 0.5, 0];
-export const knobs: Record<string, Record<string, Range>> = {
-  Equalizer: {},
-  Compressor: { threshold, ratio, release, gain },
-  Gate: { threshold: [-80, 0, 1, -45], release },
-  Expander: { threshold, ratio, release },
-  Limiter: { ceiling: [-18, 0, 0.5, -1], gain, release },
-  Transients: { attack: gain, sustain: gain },
-};
+export const effectIds: Record<string, EffectKind> = {};
+export const choices: Record<string, readonly string[]> = {};
+export const knobs: Record<string, Record<string, Range>> = {};
+for (const [kind, maker] of Object.entries(EFFECTS)) {
+  const label = kind === 'transients' ? 'Transients' : maker.label;
+  effectIds[label] = kind as EffectKind;
+  if ('choices' in maker) choices[label] = maker.choices.kind;
+  knobs[label] = Object.fromEntries(
+    maker.knobs.map((k) => [
+      k.id,
+      [k.min, k.max, k.unit === 'Hz' || k.id === 'bits' ? 1 : k.unit === 's' ? 0.0005 : 0.01, k.value] as Range,
+    ]),
+  );
+}
 export interface Slot {
   name: string;
   on: boolean;
   values: Record<string, number>;
+  mode?: string;
 }
 export function slot(name: string): Slot {
-  return { name, on: true, values: Object.fromEntries(Object.entries(knobs[name]).map(([k, v]) => [k, v[3]])) };
+  return {
+    name,
+    on: true,
+    ...(choices[name] ? { mode: choices[name][0] } : {}),
+    values: Object.fromEntries(Object.entries(knobs[name]).map(([k, v]) => [k, v[3]])),
+  };
 }
 export type SoundRef = ProjectRef<'audio' | 'music'>;
 export interface Strip {
@@ -46,7 +56,7 @@ export interface DeskFile {
   version: 1;
   tracks: Strip[];
 }
-export const presets = ['Flat', 'Voice', 'Warm', 'Radio', 'Under water', 'Punch'];
+export const presets = ['Flat', 'Voice', 'Warm', 'Radio', 'Telephone', 'Megaphone', 'Under water', 'Punch'];
 export function preset(name: string) {
   const band = (kind: BandKind, hz: number, gain = 0, q = 1): Band => ({ kind, hz, gain, q, on: true });
   const bands = [band('low shelf', 120), band('bell', 950), band('high shelf', 6500)];
@@ -60,15 +70,28 @@ export function preset(name: string) {
     bands[0].gain = 4;
     bands[2].gain = -3;
   }
-  if (name === 'Radio') {
-    bands[0] = band('low cut', 420);
-    bands[1].gain = 5;
-    bands[2] = band('high cut', 3100);
-    rack.push(slot('Compressor'));
-  }
-  if (name === 'Under water') {
-    bands[0].gain = 3;
-    bands[2] = band('high cut', 540);
+
+  const chain = (
+    { Radio: 'radio', Telephone: 'telephone', Megaphone: 'megaphone', 'Under water': 'underWater' } as Record<
+      string,
+      keyof typeof SOUND_CHAINS
+    >
+  )[name];
+  if (chain) {
+    const specs: readonly DeskEffect[] = SOUND_CHAINS[chain];
+    for (const e of specs) {
+      if (e.effect === 'equalizer') {
+        const points = e.settings!.bands as unknown as Band[];
+        bands.splice(0, bands.length, ...points.map((b) => Object.assign(band(b.kind, b.hz), b)));
+      } else {
+        const s = slot(EFFECTS[e.effect].label);
+        for (const [key, value] of Object.entries(e.settings ?? {})) {
+          if (key === 'kind') s.mode = String(value);
+          else if (typeof value === 'number') s.values[key] = value;
+        }
+        rack.push(s);
+      }
+    }
   }
   if (name === 'Punch') {
     const t = slot('Transients');
@@ -109,7 +132,8 @@ export function checkDesk(data: unknown): asserts data is DeskFile {
           typeof b.on !== 'boolean' ||
           !within(b.hz, 20, 20000) ||
           !within(b.gain, -18, 18) ||
-          !within(b.q, 0.1, 16),
+          !within(b.q, 0.1, 16) ||
+          (b.slope !== undefined && ![12, 24, 48].includes(b.slope)),
       )
     )
       throw Error('Check the equalizer bands.');
@@ -120,11 +144,14 @@ export function checkDesk(data: unknown): asserts data is DeskFile {
         typeof s?.name !== 'string' ||
         !Object.hasOwn(knobs, s.name) ||
         typeof s.on !== 'boolean' ||
+        (s.mode !== undefined && !choices[s.name]?.includes(s.mode)) ||
         !s.values ||
         typeof s.values !== 'object' ||
         Array.isArray(s.values) ||
-        Object.keys(s.values).length !== Object.keys(knobs[s.name]).length ||
-        Object.entries(knobs[s.name]).some(([k, [a, b]]) => !within(s.values[k], a, b))
+        (!Object.keys(s.values).length && Object.keys(knobs[s.name]).length > 0) ||
+        Object.entries(s.values).some(
+          ([k, v]) => !Object.hasOwn(knobs[s.name], k) || !within(v, knobs[s.name][k][0], knobs[s.name][k][1]),
+        )
       )
         throw Error('Check the effect settings.');
     }
