@@ -5,12 +5,12 @@
  * directly, spine joints between two parts halfway, and the twist joints that spread a turned forearm or thigh over its
  * length by the rig's own shares. Bones keep the lengths of the build.
  */
-import { ARTICULATED_BODY as B } from '../../../src/physics/articulatedBody';
-import { humanoidDims, type HumanoidBone } from '../../../src/assets/humanoid/rig';
-import { carry, multiply, type BodyModel } from './body';
+import { ARTICULATED_BODY as B } from '../../physics/articulatedBody';
+import { humanoidDims, type HumanoidBone } from '../../assets/humanoid/rig';
+import { carry, multiply, type BodyModel } from './bodyModel';
 
 /** A person in a few numbers. Each but the height counts in standard deviations: 0 average, 2 is one in forty. */
-export interface Build {
+export interface BodyBuild {
   /** Meters, without shoes. */
   height?: number;
   weight?: number;
@@ -83,9 +83,8 @@ export class MeasuredPerson {
   readonly offsets: Record<HumanoidBone, V3>;
   /** Now: place, turn and size of each joint, meters. */
   readonly states: Float64Array;
-  /** Now: each joint's own turn, as the corrections want it. */
-  readonly turns: Float64Array;
-  readonly amounts: Float32Array;
+  /** Now: each joint's own turn, without the one it has at rest. */
+  private readonly turns: Float64Array;
   /** Each joint's turn when DMS stands at rest. */
   private readonly stand: Float64Array;
   private readonly local: Float64Array;
@@ -94,7 +93,7 @@ export class MeasuredPerson {
   private readonly rolls: { joint: number; next: number }[] = [];
   private readonly half: { joint: number; a: number; b: number }[] = [];
 
-  constructor(readonly model: BodyModel, build: Build = {}) {
+  constructor(readonly model: BodyModel, readonly build: BodyBuild = {}) {
     const m = model, n = m.joints.length;
     this.parameters = new Float64Array(m.parameters.length);
     const set = (name: string, cm: number): void => { const l = m.limits.get(name)!; this.parameters[m.parameters.indexOf(name)] = Math.min(l[1], Math.max(l[0], cm / 10)); };
@@ -152,7 +151,6 @@ export class MeasuredPerson {
     this.states = new Float64Array(n * 8);
     this.local = new Float64Array(n * 4);
     this.turns = new Float64Array(n * 4);
-    this.amounts = new Float32Array(m.correctionCount);
 
     // Stand, and read off where the engine's bones have to be.
     const rest = new Float64Array(B.COUNT * 4);
@@ -175,7 +173,7 @@ export class MeasuredPerson {
 
   /**
    * Take the parts' turns in the world (four numbers each, DMS's order) and the place of the hips bone, in meters.
-   * Fills `states`, `turns` and `amounts`.
+   * Fills `states`.
    */
   pose(parts: ArrayLike<number>, x: number, y: number, z: number): void {
     const m = this.model, s = this.states, n = m.joints.length, w = this.stand, l = this.local;
@@ -216,7 +214,6 @@ export class MeasuredPerson {
       carry(put, 0, place[0], place[1], place[2], place, 0);
       s[o] = s[p] + place[0]; s[o + 1] = s[p + 1] + place[1]; s[o + 2] = s[p + 2] + place[2];
     }
-    m.correctionAmounts(this.turns, this.amounts);
   }
 
   private own(j: number): void {

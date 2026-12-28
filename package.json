@@ -59,6 +59,7 @@
       "types": "./dist/vite/index.d.ts",
       "import": "./dist/vite/index.js"
     },
+    "./human.body": "./dist/experimental/people/human.body",
     "./package.json": "./package.json"
   },
   "scripts": {

@@ -6,9 +6,9 @@
  * the skin goes with, in the same shares: flesh between two bones is split as the skin there is. Densities by part are
  * Dempster's (1955), as Winter lists them.
  */
-import { ARTICULATED_BODY as B, type ArticulatedMeasures } from '../../../src/physics/articulatedBody';
-import { carry, multiply } from './body';
-import type { MeasuredPerson } from './person';
+import { ARTICULATED_BODY as B, type ArticulatedMeasures } from '../../physics/articulatedBody';
+import { carry, multiply } from './bodyModel';
+import type { MeasuredPerson } from './measuredPerson';
 
 /** kg per liter. The trunk's includes the air in the lungs. */
 const DENSITY: Record<number, number> = {
@@ -17,7 +17,7 @@ const DENSITY: Record<number, number> = {
   [B.THIGH_L]: 1.05, [B.THIGH_R]: 1.05, [B.SHIN_L]: 1.09, [B.SHIN_R]: 1.09, [B.FOOT_L]: 1.1, [B.FOOT_R]: 1.1, [B.TOE_L]: 1.1, [B.TOE_R]: 1.1,
 };
 
-export interface MeasuredPart {
+export interface MeasuredBodyPart {
   /** kg. */
   mass: number;
   /** Center of mass in the world, standing at rest, meters. */
@@ -30,11 +30,11 @@ export interface MeasuredPart {
   half: [number, number, number];
 }
 
-export interface Measured {
+export interface MeasuredBody {
   /** Liters: the mesh's own, exact. */
   volume: number;
   mass: number;
-  parts: MeasuredPart[];
+  parts: MeasuredBodyPart[];
   /** The skin where it stands, meters: x y z for each point. */
   skin: Float64Array;
   /** The part each point of the skin goes with most. */
@@ -42,7 +42,7 @@ export interface Measured {
 }
 
 /** `cube` is the edge of the cubes in centimeters. */
-export function measure(person: MeasuredPerson, cube = 1.5): Measured {
+export function measureBody(person: MeasuredPerson, cube = 1.5): MeasuredBody {
   const m = person.model, points = m.points, faces = m.faces;
   const out = m.skin(person.bind, person.surface) as Float64Array;
   // Shares of the parts at each point.
@@ -133,7 +133,7 @@ export function measure(person: MeasuredPerson, cube = 1.5): Measured {
   // The cubes don't fill it to the last drop: the mesh's own volume counts.
   const fix = volume / filled;
   let mass = 0;
-  const parts = sum.map((t, b): MeasuredPart => {
+  const parts = sum.map((t, b): MeasuredBodyPart => {
     const x = t.x / t.m, y = t.y / t.m, z = t.z / t.m, xx = t.xx - t.m * x * x, yy = t.yy - t.m * y * y, zz = t.zz - t.m * z * z, own = (cube / 100) ** 2 * t.m / 12;
     const inertia: [number, number, number] = [(yy + zz + 2 * own) * fix, (xx + zz + 2 * own) * fix, (xx + yy + 2 * own) * fix];
     const mixed = Math.max(Math.abs(t.xy - t.m * x * y), Math.abs(t.yz - t.m * y * z), Math.abs(t.zx - t.m * z * x)) * fix;
@@ -144,16 +144,32 @@ export function measure(person: MeasuredPerson, cube = 1.5): Measured {
   return { volume, mass, parts, skin: posed, owner };
 }
 
+/** What DMS's muscles were set for: an adult of 1.725 m and `TUNED_KG`; the average of the shapes weighs more. */
+const TUNED_KG = 76.3, TUNED_M = 1.725, AVERAGE_KG = 83.1;
+
 /**
- * The same as DMS takes it. `mass`: weights, centers and inertia from the shape; `shape`: also the balls it touches
- * things with, moved to the middle of the flesh and made as thick. The bones always have the build's lengths.
+ * How strong this build is against the adult DMS was tuned with. Muscle grows with the lean weight and pulls on levers as
+ * long as the bones: of each kilogram more or less than an average person of that height has, about 0.3 is lean
+ * (Forbes 1987). A `muscle` of 1 adds an eighth.
  */
-export function measuresFor(person: MeasuredPerson, of: Measured, use: { mass?: boolean; shape?: boolean } = { mass: true, shape: true }): ArticulatedMeasures {
+export function bodyStrength(person: MeasuredPerson, of: MeasuredBody): number {
+  const tall = (person.build.height ?? TUNED_M) / TUNED_M, usual = AVERAGE_KG * tall;
+  return Math.max(0.4, ((usual + 0.3 * (of.mass - usual)) / TUNED_KG) * tall * (1 + 0.125 * (person.build.muscle ?? 0)));
+}
+
+/**
+ * The same as DMS takes it, `new ArticulatedHumanoid(undefined, undefined, bodyMeasures(person, of))`: weights, centers
+ * and inertia from the shape, strength to go with them, and the balls it touches things with, moved to the middle of the
+ * flesh and made as thick. `use` leaves parts of that out; the bones always have the build's lengths.
+ */
+export function bodyMeasures(person: MeasuredPerson, of: MeasuredBody, use: { mass?: boolean; shape?: boolean; strength?: boolean } = {}): ArticulatedMeasures {
+  const { mass = true, shape = true, strength = mass } = use;
   return {
     offsets: person.offsets,
+    ...(strength ? { strength: bodyStrength(person, of) } : {}),
     parts: of.parts.map((p, b) => ({
-      ...(use.mass ? { mass: p.mass, com: p.com, inertia: p.inertia } : {}),
-      ...(use.shape && b !== B.FOOT_L && b !== B.FOOT_R && b !== B.TOE_L && b !== B.TOE_R ? { halfSize: p.half, ball: (x: number, y: number, z: number, r: number) => ball(of, b, x, y, z, r) } : {}),
+      ...(mass ? { mass: p.mass, com: p.com, inertia: p.inertia } : {}),
+      ...(shape && b !== B.FOOT_L && b !== B.FOOT_R && b !== B.TOE_L && b !== B.TOE_R ? { halfSize: p.half, ball: (x: number, y: number, z: number, r: number) => ball(of, b, x, y, z, r) } : {}),
     })),
   };
 }
@@ -161,7 +177,7 @@ export function measuresFor(person: MeasuredPerson, of: Measured, use: { mass?: 
 const TRUNK: readonly number[] = [B.PELVIS, B.SPINE, B.CHEST, B.CLAVICLE_L, B.CLAVICLE_R];
 
 /** A contact ball moved to the middle of the flesh at its height, and made as thick as that. */
-function ball(of: Measured, part: number, x: number, y: number, z: number, r: number): [number, number, number, number] {
+function ball(of: MeasuredBody, part: number, x: number, y: number, z: number, r: number): [number, number, number, number] {
   const trunk = TRUNK.includes(part), xs: number[] = [], zs: number[] = [];
   let top = -Infinity, low = Infinity;
   for (let p = 0; p < of.owner.length; p++) {

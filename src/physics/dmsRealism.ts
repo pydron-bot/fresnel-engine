@@ -178,7 +178,7 @@ export interface DmsPushSample {
   readonly firstStepLength: number | null;
   /** Push start to first trunk contact after a falling reaction started (s), when it fell. */
   readonly fallDuration: number | null;
-  /** Head speed at its first ground contact (m/s); 0 if the head never touched. Only when it fell. */
+  /** Head speed at its first ground contact (m/s); 0 if the head never touched. Only when it went down: null when it was caught on hands and knees. */
   readonly headImpactSpeed: number | null;
 }
 
@@ -213,6 +213,11 @@ class FallTracker {
     const down = rig.bodies[B.HEAD].inContact;
     if (down && !this.headWasDown) this.headSpeed = Math.max(this.headSpeed ?? 0, this.prevHeadVel.length());
     this.headWasDown = down;
+  }
+
+  /** The head's speed at impact. A fall caught on hands and knees brought neither trunk nor head down: it has none. */
+  get impact(): number | null {
+    return this.trunkAt >= 0 || (this.headSpeed ?? 0) > 0 ? this.headSpeed : null;
   }
 
   get duration(): number | null {
@@ -278,7 +283,7 @@ export function runDmsPushProbe(seed: number, opts: DmsRealismOptions = {}): Dms
     stepOnset: stepped ? (liftFrame - PUSH_AT) * DT : null,
     firstStepLength: stepped ? stepLength : null,
     fallDuration: fall.duration,
-    headImpactSpeed: fell ? fall.headSpeed : null,
+    headImpactSpeed: fell ? fall.impact : null,
     assistWork: rig.assistStats.work,
     assistImpulse: rig.assistStats.linearImpulse,
     assistAngularImpulse: rig.assistStats.angularImpulse,

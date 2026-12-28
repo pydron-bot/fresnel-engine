@@ -1,7 +1,7 @@
 /** Ten people from the same file. */
-import type { Build } from './person';
+import type { BodyBuild } from '../../../src/experimental/people';
 
-export const TEN: readonly { name: string; build: Build }[] = [
+export const TEN: readonly { name: string; build: BodyBuild }[] = [
   { name: 'average', build: {} },
   { name: 'slim', build: { height: 1.78, weight: -1.6 } },
   { name: 'heavy', build: { height: 1.74, weight: 1.8 } },

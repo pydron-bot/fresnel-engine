@@ -5,13 +5,11 @@
  */
 import { readFileSync } from 'node:fs';
 import { ARTICULATED_BODY as B, ArticulatedHumanoid } from '../../src/physics/articulatedBody';
-import { BodyModel } from '../../examples/features/measured-body/body';
-import { measure, measuresFor } from '../../examples/features/measured-body/measure';
-import { MeasuredPerson } from '../../examples/features/measured-body/person';
+import { BodyModel, MeasuredPerson, bodyMeasures, measureBody } from '../../src/experimental/people';
 
 const file = process.argv.slice(2).find((a) => a !== '--')!;
-const model = new BodyModel(new Uint8Array(readFileSync(file)).buffer), t0 = performance.now(), person = new MeasuredPerson(model), t1 = performance.now(), m = measure(person), t2 = performance.now();
-const names = Object.entries(B).filter(([n]) => n !== 'COUNT').sort((a, b) => a[1] - b[1]).map(([n]) => n), rig = new ArticulatedHumanoid(), own = new ArticulatedHumanoid(undefined, undefined, measuresFor(person, m));
+const model = new BodyModel(new Uint8Array(readFileSync(file)).buffer), t0 = performance.now(), person = new MeasuredPerson(model), t1 = performance.now(), m = measureBody(person), t2 = performance.now();
+const names = Object.entries(B).filter(([n]) => n !== 'COUNT').sort((a, b) => a[1] - b[1]).map(([n]) => n), rig = new ArticulatedHumanoid(), own = new ArticulatedHumanoid(undefined, undefined, bodyMeasures(person, m));
 console.log(`built in ${(t1 - t0).toFixed(1)} ms, measured in ${(t2 - t1).toFixed(0)} ms; ${m.volume.toFixed(1)} liters, ${m.mass.toFixed(1)} kg; DMS ${rig.totalMass.toFixed(1)} kg`);
 const f = (n: number, d = 3): string => n.toFixed(d).padStart(7);
 console.log('part          DMS kg  share | shape kg  share | inertia x y z DMS            | shape                      tilt | balls DMS → shape (cm)');

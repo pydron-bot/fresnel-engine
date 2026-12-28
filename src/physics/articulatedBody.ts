@@ -321,6 +321,8 @@ export interface ArticulatedMeasures {
   readonly offsets: Readonly<Record<HumanoidBone, readonly [number, number, number]>>;
   /** By `ARTICULATED_BODY`. */
   readonly parts: readonly ArticulatedPartMeasures[];
+  /** How strong its muscles are against the average adult's: every motor's most torque and its stiffness. Default 1. */
+  readonly strength?: number;
 }
 
 const B = ARTICULATED_BODY;
@@ -416,6 +418,8 @@ export class ArticulatedHumanoid {
   /** Cumulative work (J) and impulse (N·s / N·m·s) injected by external assists since the last reset. */
   readonly assistStats: ArticulatedAssistStats = { work: 0, linearImpulse: 0, angularImpulse: 0 };
   totalMass: number;
+  /** Muscles against the average adult's, 1 without measures. What a behavior asks of a motor is multiplied by it. */
+  readonly strength: number;
 
   // Scratch math objects (zero per-step allocations)
   private readonly v1 = new THREE.Vector3();
@@ -487,6 +491,7 @@ export class ArticulatedHumanoid {
   constructor(proportions?: HumanoidProportions, config?: Partial<ArticulatedConfig>, measures?: ArticulatedMeasures) {
     this.dims = measures ? measuredDims(humanoidDims(proportions), measures.offsets) : humanoidDims(proportions);
     this.config = { ...DEFAULT_ARTICULATED_CONFIG, ...config };
+    this.strength = measures?.strength ?? 1;
 
     const d = this.dims;
     const h = d.h;
@@ -2104,11 +2109,11 @@ export class ArticulatedHumanoid {
     const co = Math.max(0, m.coContraction);
     const drive = this.drive;
     const tauD = (m.damping + co * 0.5) * this.config.dampingScale * MOTOR_DAMPING_TAU;
-    const effStrength = Math.max(1e-3, (m.strength + co) * this.config.motorScale);
+    const effStrength = Math.max(1e-3, (m.strength + co) * this.config.motorScale * this.strength);
     drive.tauD = tauD;
     drive.compliance = j.motorCompliance / effStrength;
     // Force-limited velocity/torque cap: max positional-level angular impulse = tau_max * h^2
-    drive.cap = m.maxTorque * this.h * this.h;
+    drive.cap = m.maxTorque * this.strength * this.h * this.h;
 
     if (m.worldSpace && m.driveParentWorld) {
       // Drive parent `a` toward world `targetQuat`, reacting equally and oppositely against child `b`

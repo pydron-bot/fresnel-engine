@@ -439,8 +439,8 @@ const PAGES = [
   { name: 'feature-shadows-gi', path: 'features/shadows-gi/index.html', query: 'tier=medium', keys: ['KeyB', 'KeyB', 'KeyG'], vulkan: true, waitFrames: 2 },
   { name: 'feature-post-optics', path: 'features/post-optics/index.html', keys: [], vulkan: true, waitFrames: 2 },
   { name: 'fresnel-bay', path: 'bay/index.html', query: 'tier=phone', keys: [], vulkan: true, waitFrames: 4, click: false },
-  // The trial body: a fall down the steps on three bodies, arms overhead, then the ten builds.
-  { name: 'feature-measured-body', path: 'features/measured-body/index.html', query: 'tier=medium', keys: ['Digit3:900', 'Digit6:400', 'Digit8:700'], vulkan: true, waitFrames: 2 },
+  // The measured body: a fall down the steps beside today's body, arms overhead, the ten builds, their faces.
+  { name: 'feature-measured-body', path: 'features/measured-body/index.html', query: 'tier=medium', keys: ['Digit3:900', 'Digit6:400', 'Digit8:700', 'Digit9:400'], vulkan: true, waitFrames: 2 },
   { name: 'feature-active-ragdoll', path: 'features/active-ragdoll/index.html', query: 'tier=medium', keys: ['Digit1:700', 'Digit2:900', 'Digit3:700', 'Digit5:600', 'Digit6:800', 'Digit7:800', 'Digit9:800'], vulkan: true, waitFrames: 2, after: fineMotorInspectorSmoke },
   // WebGPU-native Render Lab port. `vulkan`: SwiftShader WebGPU only presents to a canvas with ANGLE on Vulkan
   // (with --use-angle=swiftshader the device is destroyed after the first frame). `waitFrames`: the scene takes

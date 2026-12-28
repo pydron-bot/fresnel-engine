@@ -1,21 +1,18 @@
 /**
- * Trial: Meta's Momentum Human Rig as the body of DMS. The same motion on three bodies side by side: today's, the
- * measured one with a plain blend of four bones, and the same with its corrections. Or ten builds, each with its own
- * weights and bones, pushed alike.
- * URL: `?scene=stand|shove|steps|up|kneel|overhead|bend|ten`, `?tier=`, `?backend=webgl`, `?still=1`.
+ * Feature page: a body measured from a real shape (`fresnel-engine/experimental`), with a face that moves and hair. The
+ * same motion on today's body and on it, or ten builds from one file, each with its own bones, weights and strength,
+ * pushed alike.
+ * URL: `?scene=stand|shove|steps|up|kneel|overhead|bend|ten|face`, `?tier=`, `?backend=webgl`, `?still=1`.
  */
 import * as THREE from 'three/webgpu';
 import { backendFromUrl, bindViewportResize, gpu, tierFromUrlOrDevice } from '../../../src/index';
-import { ARTICULATED_BODY as B, ArticulatedHumanoid, DmsSupervisor, type ArticulatedEnvironment, type BoxCollider3D } from '../../../src/kits/characters/index';
+import { ARTICULATED_BODY as B, ArticulatedHumanoid, DmsSupervisor, FaceMotion, HAIR_STYLES, LivelyFace, LivelyFaces, someFace, type ArticulatedEnvironment, type BoxCollider3D } from '../../../src/kits/characters/index';
 import { buildHumanoid, mergeRigidParts } from '../../../src/assets/humanoid';
 import { buildHumanoidRig } from '../../../src/assets/humanoid/rig';
 import { STAGE, startLoading } from '../loading';
 import { createLab } from '../shell';
-import { BodyModel } from './body';
+import { BodyModel, bodyMeasures, MeasuredPerson, MeasuredSkin, measureBody, type BodyBuild, type MeasuredBody } from '../../../src/experimental/people';
 import { TEN } from './builds';
-import { measure, measuresFor } from './measure';
-import { MeasuredPerson, type Build } from './person';
-import { MeasuredSkin } from './skin';
 
 const load = startLoading('measured-body', [STAGE.renderer, STAGE.scene, STAGE.shaders]);
 await load.step('renderer');
@@ -31,7 +28,7 @@ const canvas = renderer.domElement;
 canvas.style.touchAction = 'none';
 
 await load.step('scene');
-const model = new BodyModel(await (await fetch(new URL('./human.body', import.meta.url))).arrayBuffer());
+const model = new BodyModel(await (await fetch(new URL('../../../src/experimental/people/human.body', import.meta.url))).arrayBuffer());
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(30, innerWidth / innerHeight, 0.05, 80);
 scene.background = new THREE.Color(0xaab4bd);
 scene.fog = new THREE.Fog(0xaab4bd, 18, 50);
@@ -80,21 +77,25 @@ function todays(): { root: THREE.Object3D; rig: ReturnType<typeof buildHumanoidR
   root.add(rig.root);
   return { root, rig };
 }
-const cloth = (): THREE.MeshStandardNodeMaterial => new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.72 });
+const fabric = new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.72 });
+// ---- One draw for all the faces.
+const faces = new LivelyFaces(10, 'standard'), motions: FaceMotion[] = [];
+scene.add(faces.mesh);
+const TONES = [0xc9977c, 0xc08a66, 0x8a5a3c, 0xe0b090, 0x6a4430], HAIRS = [0x2b1c14, 0x4a3020, 0x120d0a, 0x8a6a40, 0x5a5550], SHIRTS = [0x3a6f96, 0x7c4a3a, 0x4c6b4a, 0x6b5a80, 0xa08a4a];
 
 /** Its measures are kept: the ten are made once. */
-const made = new Map<string, { person: MeasuredPerson; of: ReturnType<typeof measure> }>();
-const bodyOf = (name: string, build: Build): { person: MeasuredPerson; of: ReturnType<typeof measure> } => {
+const made = new Map<string, { person: MeasuredPerson; of: MeasuredBody }>();
+const bodyOf = (name: string, build: BodyBuild): { person: MeasuredPerson; of: MeasuredBody } => {
   let got = made.get(name);
-  if (!got) { const person = new MeasuredPerson(model, build); made.set(name, (got = { person, of: measure(person, 2) })); }
+  if (!got) { const person = new MeasuredPerson(model, build); made.set(name, (got = { person, of: measureBody(person, 2) })); }
   return got;
 };
-const newRig = (name: string, build: Build): ArticulatedHumanoid => { const { person, of } = bodyOf(name, build); return new ArticulatedHumanoid(undefined, undefined, measuresFor(person, of)); };
+const newRig = (name: string, build: BodyBuild): ArticulatedHumanoid => { const { person, of } = bodyOf(name, build); return new ArticulatedHumanoid(undefined, undefined, bodyMeasures(person, of)); };
 
 let actors: Actor[] = [], skins: MeasuredSkin[] = [];
-type Name = 'stand' | 'shove' | 'steps' | 'up' | 'kneel' | 'overhead' | 'bend' | 'ten';
-const NAMES: Record<Name, string> = { stand: 'Stand', shove: 'Shove', steps: 'Fall down steps', up: 'Get up', kneel: 'Kneel', overhead: 'Arms overhead', bend: 'Everything bent', ten: 'Ten builds' };
-let playing: Name = 'stand', clock = 0, script: ((f: number) => void) | null = null, frame = 0, corrected = true, cost = 0;
+type Name = 'stand' | 'shove' | 'steps' | 'up' | 'kneel' | 'overhead' | 'bend' | 'ten' | 'face';
+const NAMES: Record<Name, string> = { stand: 'Stand', shove: 'Shove', steps: 'Fall down steps', up: 'Get up', kneel: 'Kneel', overhead: 'Arms overhead', bend: 'Everything bent', ten: 'Ten builds', face: 'Their faces' };
+let playing: Name = 'stand', clock = 0, script: ((f: number) => void) | null = null, frame = 0, cost = 0;
 /** Held poses: turns by part, in the frame of the part before it. About X a hanging limb goes back, below 0 to the front. */
 type Turns = Partial<Record<keyof typeof B, [number, number, number]>>;
 const HELD: Partial<Record<Name, Turns>> = {
@@ -131,17 +132,18 @@ function play(name: Name): void {
   clock = frame = 0;
   script = null;
   for (const a of actors) scene.remove(a.group);
-  for (const s of skins) s.dispose();
+  for (const s of skins) { faces.remove(s.face!); s.dispose(); }
+  motions.length = 0;
   actors = [];
   skins = [];
   stairs.clear();
-  const ten = name === 'ten', list: { name: string; build: Build; kind: 'today' | 'plain' | 'corrected'; follows: boolean }[] = ten
-    ? TEN.map((t) => ({ ...t, kind: 'corrected' as const, follows: false }))
-    : [{ name: 'today', build: {}, kind: 'today', follows: false }, { name: 'plain', build: {}, kind: 'plain', follows: true }, { name: 'corrected', build: {}, kind: 'corrected', follows: true }];
+  const ten = name === 'ten' || name === 'face', list: { name: string; build: BodyBuild; kind: 'today' | 'measured' }[] = ten
+    ? TEN.map((t) => ({ ...t, kind: 'measured' as const }))
+    : [{ name: 'today', build: {}, kind: 'today' }, { name: 'average', build: {}, kind: 'measured' }];
   let lead: Actor | null = null;
   list.forEach((l, i) => {
-    const x = (i - (list.length - 1) / 2) * (ten ? 1.15 : SPREAD), boxes = name === 'steps' ? flight(0) : [], env: ArticulatedEnvironment = { heightAt: () => 0, boxes };
-    // The three bodies share one motion, worked out once, so that only the skin differs.
+    const x = (i - (list.length - 1) / 2) * (name === 'face' ? 0.75 : ten ? 1.15 : SPREAD), boxes = name === 'steps' ? flight(0) : [], env: ArticulatedEnvironment = { heightAt: () => 0, boxes };
+    // The two bodies share one motion, worked out once, so that only the skin differs.
     const own = ten || !lead, rig = own ? newRig(ten ? l.name : 'average', l.build) : lead!.rig, dms = own ? new DmsSupervisor(rig) : lead!.dms;
     if (own) { rig.resetStanding(0, name === 'steps' ? TOP : 0, name === 'steps' ? -0.25 : 0, 0); dms.reset(0); if (HELD[name]) hold(rig, HELD[name]!, 0); }
     let group: THREE.Object3D, show: (alpha: number) => void;
@@ -150,9 +152,9 @@ function play(name: Name): void {
       group = t.root;
       show = (alpha) => rig.poseHumanoidRig(t.rig.bones, alpha);
     } else {
-      const { person, of } = bodyOf(ten ? l.name : 'average', l.build), skin = new MeasuredSkin(person, of, cloth());
-      skin.corrected = l.kind === 'corrected' && corrected;
+      const { person, of } = bodyOf(ten ? l.name : 'average', l.build), face = faces.add(new LivelyFace({ skin: TONES[i % TONES.length], hair: HAIRS[i % HAIRS.length], ...someFace(i + 3), hairStyle: HAIR_STYLES[(i * 3 + 1) % HAIR_STYLES.length] })), skin = new MeasuredSkin(person, of, fabric, { skin: TONES[i % TONES.length], shirt: SHIRTS[i % SHIRTS.length], face });
       skins.push(skin);
+      motions.push(new FaceMotion(i + 1));
       group = new THREE.Group();
       group.add(skin.mesh);
       show = (alpha) => skin.follow(rig, alpha);
@@ -169,7 +171,7 @@ function play(name: Name): void {
   if (name === 'steps') script = push([0.12, 0, 1], 2.3, 30, 8);
   if (name === 'up') script = push([0.3, 0, -1], 2.6, 20, 8);
   // The same shove in newton-seconds for all ten: the light ones feel it more.
-  if (ten) script = (f) => { if (f >= 30 && f < 38) for (const r of every) r.applyImpulseAtBody(B.CHEST, new THREE.Vector3(0, 0, 130 / 8)); };
+  if (name === 'ten') script = (f) => { if (f >= 30 && f < 38) for (const r of every) r.applyImpulseAtBody(B.CHEST, new THREE.Vector3(0, 0, 130 / 8)); };
   eye(name);
   show(1);
 }
@@ -177,13 +179,12 @@ function play(name: Name): void {
 let yaw = 0, pitch = 0, far = 6;
 const centre = new THREE.Vector3();
 function eye(name: Name): void {
-  const [y, p, d, ...c] = ({ stand: [0.25, 0.06, 7.2, 0, 0.92, 0], shove: [0.5, 0.1, 8, 0, 0.9, -0.3], steps: [1.0, 0.16, 10.5, 0, 0.9, 1.2], up: [0.6, 0.18, 8.6, 0, 0.6, -0.7], kneel: [0.7, 0.08, 7, 0, 0.6, 0], overhead: [0.2, 0.04, 8.2, 0, 1.1, 0], bend: [0.6, 0.05, 7.4, 0, 0.9, 0], ten: [0.12, 0.1, 15.5, 0, 0.9, 0] } as Record<Name, number[]>)[name];
+  const [y, p, d, ...c] = ({ stand: [0.25, 0.06, 7.2, 0, 0.92, 0], shove: [0.5, 0.1, 8, 0, 0.9, -0.3], steps: [1.0, 0.16, 10.5, 0, 0.9, 1.2], up: [0.6, 0.18, 8.6, 0, 0.6, -0.7], kneel: [0.7, 0.08, 7, 0, 0.6, 0], overhead: [0.2, 0.04, 8.2, 0, 1.1, 0], bend: [0.6, 0.05, 7.4, 0, 0.9, 0], ten: [0.12, 0.1, 15.5, 0, 0.9, 0], face: [0.35, 0.02, 3.2, 0.4, 1.58, 0] } as Record<Name, number[]>)[name];
   yaw = y; pitch = p; far = d;
   centre.set(c[0], c[1], c[2]);
 }
 const lab = createLab('measured-body', [
-  { kind: 'buttons', label: 'The same motion, three bodies', buttons: (Object.keys(NAMES) as Name[]).map((n, i) => ({ id: n, label: NAMES[n], hotkey: `Digit${i + 1}`, onClick: () => play(n) })) },
-  { kind: 'toggle', id: 'corrected', label: 'Corrections on the one at the right', value: true, onChange: (v) => { corrected = v; skins.forEach((s, i) => { s.corrected = v && (playing === 'ten' || i === 1); }); } },
+  { kind: 'buttons', label: 'The same motion, two bodies', buttons: (Object.keys(NAMES) as Name[]).map((n, i) => ({ id: n, label: NAMES[n], hotkey: `Digit${i + 1}`, onClick: () => play(n) })) },
 ], { tier });
 lab.setBackend(info.backendName);
 
@@ -218,6 +219,8 @@ function update(dt: number): void {
   const { left, right, top, bottom } = lab.insets();
   camera.setViewOffset(innerWidth, innerHeight, (right - left) / 2, (bottom - top) / 2, innerWidth, innerHeight);
   camera.updateMatrixWorld();
+  skins.forEach((s, i) => { motions[i].look(camera.position); motions[i].update(dt, s.face!, s.face!.matrix); });
+  faces.update();
 }
 
 await load.step('shaders');
@@ -243,13 +246,13 @@ requestAnimationFrame(function each(t: number): void {
   renderer.render(scene, camera);
   if (t - told < 200) return;
   told = t;
-  lab.setStats(`${fps.toFixed(0)} fps · ${playing === 'ten' ? 'ten builds, the same shove' : 'left: today · middle: four bones · right: corrected'} · skin ${cost.toFixed(2)} ms`);
+  lab.setStats(`${fps.toFixed(0)} fps · ${playing === 'ten' || playing === 'face' ? 'ten builds, the same shove' : 'left: today · right: measured'} · skin ${cost.toFixed(2)} ms`);
 });
 await load.done();
 
 (globalThis as { __fresnel?: unknown }).__fresnel = {
   stats: () => ({ backend: info.backendName, frames, draws: renderer.info.render.drawCalls, triangles: renderer.info.render.triangles, scene: playing, bodies: actors.length, cost }),
-  play, actors: () => actors, skins: () => skins, lab, renderer, camera,
+  play, actors: () => actors, skins: () => skins, faces, lab, renderer, camera,
   look: (y: number, p: number, d: number, at: [number, number, number]) => { yaw = y; pitch = p; far = d; centre.set(...at); },
   run: (seconds: number) => { for (let t = 0; t < seconds - 1e-6; t += 1 / 60) update(1 / 60); update(0); renderer.info.reset(); renderer.render(scene, camera); },
 };

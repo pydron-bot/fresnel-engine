@@ -95,6 +95,20 @@ for (const [entry, module, names] of entries) {
 console.log('Every listed value is there, from', entries.length, 'entry points');
 `;
   writeFileSync(join(consumer, 'every.mts'), every(entries));
+  // The measured body's file ships with its reader and its licence.
+  writeFileSync(
+    join(consumer, 'body.mjs'),
+    `
+import { existsSync, readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { BodyModel } from 'fresnel-engine/experimental';
+const file = fileURLToPath(import.meta.resolve('fresnel-engine/human.body'));
+if (new BodyModel(new Uint8Array(readFileSync(file)).buffer).joints.length !== 127) throw Error('The packaged body is not the body');
+if (!existsSync(file.replace('human.body', 'LICENSE-MHR.txt'))) throw Error('The packaged body has no licence');
+console.log('The measured body reads from the package');
+`,
+  );
+  node('body.mjs');
   // The Vite plugin runs in a game's build, never in the game.
   writeFileSync(join(consumer, 'browser.mts'), every(entries.filter((e) => e.entry !== 'fresnel-engine/vite')));
   writeFileSync(
