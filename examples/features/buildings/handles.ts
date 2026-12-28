@@ -94,11 +94,21 @@ export function handles<R extends Form>(
       projections.set(axes[i], axis);
       orient(b, axis);
       at.project(camera);
-      const x = Math.max(25, Math.min(innerWidth - 25, ((at.x + 1) * innerWidth) / 2));
+      // Leave room for a thumb to pull outwards, even on a narrow screen.
+      const margin = Math.min(64, innerWidth * 0.16);
+      const x = Math.max(margin, Math.min(innerWidth - margin, ((at.x + 1) * innerWidth) / 2));
       let y = Math.max(78, Math.min(innerHeight - 150, ((1 - at.y) * innerHeight) / 2));
-      for (let j = 0; j < used.length; j++)
-        if (used.some(([a, c]) => Math.abs(x - a) < 48 && Math.abs(y - c) < 48))
-          y += y < innerHeight / 2 ? 50 : -50;
+      const original = y;
+      const overlaps = (v: number) => used.some(([a, c]) => Math.abs(x - a) < 48 && Math.abs(v - c) < 48);
+      if (overlaps(y)) {
+        let best = Infinity;
+        for (let v = 76; v <= innerHeight - 72; v += 6) {
+          if (!overlaps(v) && Math.abs(v - original) < best) {
+            y = v;
+            best = Math.abs(v - original);
+          }
+        }
+      }
       used.push([x, y]);
       b.style.left = x + 'px';
       b.style.top = y + 'px';

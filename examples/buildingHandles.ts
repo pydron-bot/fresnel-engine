@@ -11,8 +11,9 @@ export function axisKey(k: string): k is Axis {
 export const storey = (r: Form) => ('storey' in r ? r.storey : r.floorHeight);
 export function measurements(r: Form) {
   const label = r.kind === 'garage' ? 'columns' : r.kind === 'factory' ? 'teeth' : 'across';
-  const counts =
-    r.kind === 'factory' ? r.bays + ' ' + label : r.bays + ' ' + label + ' · ' + countFor(r, r.depth) + ' side';
+  const split = (r.kind === 'shop' || r.kind === 'keys') && r.footprint !== 'straight';
+  const side = split ? countFor(r, r.depth * 0.435) + countFor(r, r.depth * 0.565) : countFor(r, r.depth);
+  const counts = r.bays + ' ' + label + ' · ' + side + ' side';
   return (
     r.width +
     ' × ' +
@@ -31,7 +32,7 @@ export function projectAxis(camera: Camera, at: Vector3, key: Axis, w: number, h
   const c = at.clone().applyMatrix4(camera.matrixWorldInverse);
   const d = dir.transformDirection(camera.matrixWorldInverse);
   const m = camera.projectionMatrix.elements;
-  const z = m[11] * c.z + m[15],
+  const z = Math.max(0.001, m[11] * c.z + m[15]),
     k = (m[11] * d.z) / z;
   let x = (w * 0.5 * m[0] * (d.x - k * c.x)) / z,
     y = (-h * 0.5 * m[5] * (d.y - k * c.y)) / z;

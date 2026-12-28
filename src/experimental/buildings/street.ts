@@ -74,7 +74,7 @@ function veranda(m: Parts, r: Design, w: number, n: number) {
 function canopy(m: Parts, r: Design, w: number) {
   const d = r.awning,
     h = r.storey - 0.75,
-    stripes = m.level === 2 ? 1 : r.spacing ? Math.ceil(w / 0.52) : Math.ceil(w * 1.8) | 1;
+    stripes = m.level === 2 ? 1 : r.spacing ? Math.ceil(w / 0.52 - 1e-8) : Math.ceil(w * 1.8) | 1;
   for (let j = 0; j < stripes; j++) {
     const l = r.spacing && m.level < 2 ? j * 0.52 - w / 2 : w * (j / stripes - 0.5),
       t = r.spacing && m.level < 2 ? Math.min(w / 2, l + 0.52) : l + w / stripes,
@@ -120,7 +120,8 @@ function street(m: Parts, site: Parcel) {
       dx = (u - x) / length,
       dz = (v - z) / length;
     const front = i === 0,
-      party = !keys && dz !== 0 && Math.abs(x) === r.width / 2;
+      // Freestanding designs expose the ends. Joined shop rows keep their party walls.
+      party = !r.spacing && !keys && dz !== 0 && Math.abs(x) === r.width / 2;
     const n = r.spacing
       ? countFor(r, length)
       : front
@@ -161,7 +162,7 @@ function street(m: Parts, site: Parcel) {
     if (!party && m.level !== 2) {
       for (let k = 0; k < n; k++) {
         const mid = left + (k + 0.5) * pitch;
-        for (let j = front && !keys ? 1 : 0; j < r.floors; j++) {
+        for (let j = (front || r.spacing) && !keys ? 1 : 0; j < r.floors; j++) {
           if (front && !j && k === Math.floor(n / 2)) continue;
           const w = r.spacing ? paneWidth(r, false) : pitch * 0.49,
             y = j * r.storey + 0.84;

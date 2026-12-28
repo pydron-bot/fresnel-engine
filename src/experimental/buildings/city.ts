@@ -1,4 +1,4 @@
-import { countFor, paneWidth } from './metric';
+import { balconyGroups, countFor, paneWidth } from './metric';
 import { frame, sample, type Elevation, type Point } from './layout';
 import { type Parcel, Parts, box, xyz, type Wall, parcel, design, type Design } from './parcel';
 import type { Brush } from './fronts';
@@ -91,7 +91,7 @@ export function apartment(input: Partial<Design>) {
       // The escape alternates direction at each landing, clear of the entrance.
       const span = r.spacing ? 4.1 : pitch * 1.79;
       for (const x of r.spacing ? (w >= 22 ? [-w / 2 + 2.5, w / 2 - 2.5] : [-w / 2 + 2.32]) : [-w / 2 + pitch]) {
-        const back = !!r.spacing && w < 10;
+        const back = !!r.spacing && Math.abs(mid - x) < span / 2 + 1.42;
         if (back) m.at = (u, v, t) => [u, v, -t];
         for (let i = 1; i < n; i++) {
           const y = i * s;
@@ -145,7 +145,7 @@ export function apartment(input: Partial<Design>) {
       // A stair core and two vertical groups of cantilevered balconies.
       m.block(0x9e8870, 0, h * 0.5 + 0.9, -z - 0.76, 4, h + 1.8, 1.7);
       if (r.spacing && w >= 32) m.block(0x9e8870, -w * 0.31, h * 0.5 + 0.9, -z - 0.76, 4, h + 1.8, 1.7);
-      const groups = r.spacing ? Math.max(2, 2 * Math.floor(w / 20)) : 2;
+      const groups = r.spacing ? balconyGroups(w) : 2;
       for (let k = 0; k < groups; k++) {
         const x = r.spacing ? ((k + 0.5) * w) / groups - w / 2 : (k ? 1 : -1) * w * 0.31,
           b = r.spacing ? 5.1 : w * 0.29;

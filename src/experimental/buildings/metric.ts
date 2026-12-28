@@ -66,6 +66,8 @@ export function measured<R extends Form>(input: R, locks: ReadonlySet<string> = 
   }
   return r;
 }
+export const balconyGroups = (width: number) => Math.max(2, 2 * Math.floor(width / 20));
+
 export function paneWidth(r: Design, ground: boolean, shed = false) {
   switch (r.kind) {
     case 'brick':

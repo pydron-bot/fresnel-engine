@@ -206,7 +206,7 @@ async function create() {
     : tower
       ? waterfront(dark, skyline)
       : avenue(
-          factory && comparison ? 400 : city ? 504 : mixed ? 336 : 96,
+          factory && comparison ? 400 : city ? 504 : mixed ? 336 : Math.max(96, recipe.width + (factory ? 44 : 10)),
           front,
           mixed ? 21 : Math.max(18, recipe.depth + 4),
         );
@@ -365,8 +365,8 @@ function fit() {
       distance = comparison
         ? ((recipe.width + 2) * 5.4) / aspect
         : residential
-          ? Math.max(recipe.depth * 1.7, recipe.width * 1.65, recipe.storey * recipe.floors * 1.97) * Math.max(1, 0.82 / aspect)
-          : Math.max(20, recipe.depth * 1.9, recipe.width * 2.2, recipe.floors * recipe.storey * 2.5) * Math.max(1, 0.8 / aspect);
+          ? Math.max(Math.hypot(recipe.width, recipe.depth) * 1.85, recipe.storey * recipe.floors * 1.97) * Math.max(1, 0.82 / aspect)
+          : Math.max(20, Math.hypot(recipe.width, recipe.depth) * 1.9, recipe.floors * recipe.storey * 2.5) * Math.max(1, 0.8 / aspect);
     orbit.target.set(0, recipe.storey * recipe.floors * 0.45, z);
     camera.position.set(
       comparison ? 0 : distance * (style === 'shop' ? 0.45 : -0.42),
@@ -407,7 +407,7 @@ async function rebuild() {
       district = next;
       warm = true;
       sky.set(hour, town ? 0.0011 : tower ? 0.0009 : factory || city ? 0.0019 : 0.0026);
-      const reach = town ? 290 : skyline ? 430 : mixed ? 190 : tower ? recipe.floors * recipe.storey * 1.1 : factory || style === 'garage' ? 78 : 42;
+      const reach = town ? 290 : skyline ? 430 : mixed ? 190 : tower ? recipe.floors * recipe.storey * 1.1 : factory || style === 'garage' ? 78 : Math.max(42, recipe.width);
       sky.aim(town ? 0 : 0, town ? -120 : skyline ? -150 : mixed ? 0 : -front - recipe.depth / 2, reach, many || tower ? 120 : 30);
       strength(dark);
       document.body.classList.toggle('night', dark);

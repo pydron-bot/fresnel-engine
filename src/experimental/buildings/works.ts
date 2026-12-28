@@ -151,14 +151,17 @@ export function millFront(c: Brush, p: Parcel, w: Wall, hour: number) {
       x = left + pitch / 2;
     fill('#493d3a', left, 0, 0.21, w.height);
     const width = p.recipe.spacing ? paneWidth(p.recipe, false, !works) : pitch - 0.92;
-    fill('#26313a', x - width / 2 - 0.07, 0.55, width + 0.16, 1.95);
+    if (p.recipe.spacing) fill('#26313a', x - width / 2 - 0.07, 0.55, width + 0.16, 1.95);
+    else fill('#26313a', left + 0.39, 0.55, pitch - 0.76, 1.95);
     // Glaze complete vertical lights. Narrow service buildings need fewer
     // uprights than an assembly bay at the same distance.
-    const panes = Math.max(2, Math.round((width + 0.04) / 1.18));
-    const a = (width + 0.04) / panes;
+    const span = p.recipe.spacing ? width + 0.04 : pitch - 0.88;
+    const panes = Math.max(2, Math.round(span / 1.18));
+    const a = span / panes,
+      start = p.recipe.spacing ? x - width / 2 : left + 0.46;
     for (let k = 0; k < panes; k++) {
       const lit = night && sample(p.recipe.seed, j * 43 + k + Math.round(w.width)) > 0.36;
-      fill(lit ? '#ffd789' : night ? '#24354e' : '#71919b', x - width / 2 + k * a, 0.66, a - 0.09, 1.72);
+      fill(lit ? '#ffd789' : night ? '#24354e' : '#71919b', start + k * a, 0.66, a - 0.09, 1.72);
     }
     if (works && w.front && j > 0) {
       fill('#22333b', x - 2.24, w.height - 5.1, 4.48, 4.13);

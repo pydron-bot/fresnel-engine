@@ -1,4 +1,5 @@
 import { Parts, outline, type Parcel, type Face } from '../../../src/experimental/buildings/parcel';
+import { balconyGroups } from '../../../src/experimental/buildings/metric';
 import { sample } from '../../../src/experimental/buildings/layout';
 import { buildingBudgets } from '../../../src/experimental/buildings/surface';
 
@@ -210,10 +211,13 @@ export function closeFaces(p: Parcel) {
       for (const side of [-1, 1]) {
         const seed = r.seed + floor * 53 + side * 11;
         if (sample(seed, 4) < 0.42) continue;
-        const u = shop ? -w / 2 + pitch * (side < 0 ? 0.5 : p.facades[0].bays - 0.5) : side * w * 0.32;
+        if (shop && side > 0 && p.facades[0].bays === 1) continue;
+        const u = shop
+          ? -w / 2 + pitch * (side < 0 ? 0.5 : p.facades[0].bays - 0.5)
+          : side * w * (r.spacing ? 0.5 - 0.5 / balconyGroups(w) : 0.32);
         const v = shop ? z + 0.24 : z + 1.57;
         const y = floor * s + (shop ? 0.73 : 0.87);
-        const size = Math.min(1.46, pitch * 0.43);
+        const size = r.spacing ? 1.35 : Math.min(1.46, pitch * 0.43);
         group((m) => {
           m.block(0xad694d, u, y, v, size, 0.235, 0.31);
           m.block(0x734536, u, y + 0.13, v, size + 0.065, 0.06, 0.35);

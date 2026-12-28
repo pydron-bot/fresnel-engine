@@ -83,3 +83,39 @@ it('keeps timber openings at the same size on all elevations', () => {
     expect(p.plan.sides[1].bays).toBe(4);
   }
 });
+
+it('keeps joined shop walls blind and opens freestanding sides, including the corner return', () => {
+  const old = design({ kind: 'shop', footprint: 'corner' });
+  expect(buildStreetHouse(old).facades.some((w) => w.party)).toBe(true);
+  const base = measured(old);
+  const wide = measured({ ...base, width: 24, depth: 18 });
+  const walls = buildStreetHouse(wide).facades;
+  expect(walls).toHaveLength(6);
+  expect(walls[0].bays).toBe(wide.bays);
+  for (const wall of walls) {
+    expect(wall.party).toBe(false);
+    expect(wall.bays).toBe(countFor(wide, wall.width));
+  }
+});
+it('adds doors, plant and roof teeth independently, respecting capacity and locks', () => {
+  const hall = measured(design({ kind: 'factory' }));
+  const wide = measured({ ...hall, width: 72 });
+  expect(wide.bays).toBe(10);
+  expect(wide.docks).toBe(7);
+  expect(measured({ ...hall, width: 72 }, new Set(['docks'])).docks).toBe(3);
+  expect(measured({ ...wide, width: 30, docks: 12 }, new Set(), 'docks').docks).toBe(5);
+  const home = measured(design({ kind: 'brick' }));
+  expect(measured({ ...home, width: 28 }).machines).toBe(4);
+  expect(measured({ ...home, width: 28 }, new Set(['machines'])).machines).toBe(2);
+  expect(measured({ ...home, width: 28, machines: 0 }).machines).toBe(0);
+});
+it('retains the pitch of new files and leaves old files unchanged through a load', () => {
+  for (const kind of kinds) {
+    const original = design({ kind });
+    expect(design(JSON.parse(JSON.stringify(original)))).toEqual(original);
+    const authored = measured({ ...measured(original), width: authorLimits(kind).width[1] });
+    const reloaded = design(JSON.parse(JSON.stringify(authored)));
+    expect(reloaded).toEqual(authored);
+    expect(measured({ ...reloaded, width: original.width }).bays).toBe(original.bays);
+  }
+});

@@ -148,7 +148,11 @@ export function rollDesign(r: Design, locks: ReadonlySet<keyof Design>, dice: nu
     next.sign = ['SALT & PINE', 'HARBOR BOOKS', 'BAY COFFEE', 'LIMES', 'CORAL MARKET'][
       Math.floor(sample(dice, 998) * 5)
     ];
-  return design(r.spacing ? measured(next, locks, 'bays') : next);
+  if (!r.spacing) return design(next);
+  // Dice choose fresh counts for all unlocked features, including the roof and loading docks.
+  delete next.equipmentSpacing;
+  delete next.dockSpacing;
+  return design(measured(next, locks, 'bays'));
 }
 export type Local = (x: number, y: number, z: number) => Point;
 export const xyz: Local = (x, y, z) => [x, y, z];
