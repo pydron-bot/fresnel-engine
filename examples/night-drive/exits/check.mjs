@@ -26,6 +26,7 @@ for (const exit of service.exitsInRange(0, service.length)) {
   if (!exit.number) continue;
   const plan = planFor(service, exit.id, 'phone'),
     p = buildSite(plan);
+  if (exit.id === '84-wb') assert.equal(p.lot.pumps.length, 100);
   const at = (x, z) => rotate([x, 0, z], p.lot.yaw).map((v, i) => v + p.origin[i]);
   const tris = p.lights.length * 4 + p.signs.length * 2 + p.meshes.reduce((a, m) => a + m.indices.length / 3, 0),
     calls = p.meshes.length + p.signs.length + Number(p.lights.length > 0);

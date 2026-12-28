@@ -1,3 +1,4 @@
+import { terminus } from '../ads/boards';
 import type { PlaceBuilder, RouteService, QualityTier, Vec3d } from '../contract';
 import { rotate, type Plan, type Place, type Packet, type Kit, type Rect } from './site';
 export type { Place } from './site';
@@ -19,7 +20,13 @@ export function planFor(route: RouteService, id: string, tier: QualityTier): Pla
       : { way: exit.way, s: exit.s + (exit.way === 'wb' ? 360 : -360), offset: exit.way === 'wb' ? 40 : -40 },
   );
   const f = route.sample({ way: exit.way, s: exit.s + (exit.way === 'wb' ? 360 : -360), offset: 0 });
-  return { exitId: exit.id, kit: kitFor(exit.number), origin: end.position, yaw: f.heading + Math.PI / 2, tier };
+  return {
+    exitId: exit.id,
+    kit: exit.number === terminus && exit.way === 'wb' ? 'arrival' : kitFor(exit.number),
+    origin: end.position,
+    yaw: f.heading + Math.PI / 2,
+    tier,
+  };
 }
 
 export function createPlaceBuilder(

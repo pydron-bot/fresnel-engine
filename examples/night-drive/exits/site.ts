@@ -12,7 +12,7 @@ import type {
 
 export type Point = [number, number, number];
 export type Rect = [x: number, z: number, halfWidth: number, halfDepth: number];
-export type Kit = 'country' | 'town' | 'truck' | 'suburb' | 'city';
+export type Kit = 'country' | 'town' | 'truck' | 'suburb' | 'city' | 'arrival';
 export interface Plan {
   exitId: string;
   origin: Vec3d;
@@ -39,7 +39,8 @@ type Surface =
   | 'glass_lit'
   | 'canopy'
   | 'siding'
-  | 'barrier';
+  | 'barrier'
+  | 'glazing';
 export function rotate([x, y, z]: Vec3d, a: number): Point {
   return [x * Math.cos(a) + z * Math.sin(a), y, z * Math.cos(a) - x * Math.sin(a)];
 }

@@ -114,13 +114,17 @@ try {
     };
     for (const id of builder.supportedExits)
       check(planFor(service, id, 'phone').origin.every(Number.isFinite), 'anchor ' + id);
-    for (const id of ['242', '240', '247', '230', '150', '269', '264', '285']) {
+    for (const id of ['242', '240', '247', '230', '150', '269', '264', '285', '84']) {
       const p = await builder.build(id, 'phone');
       const at = (x, z) => rotate([x, 0, z], p.lot.yaw).map((v, i) => v + p.origin[i]);
       const tris =
           p.lights.length * 4 + p.signs.length * 2 + p.meshes.reduce((a, m) => a + m.indices.length / 3, 0),
         calls = p.meshes.length + p.signs.length + Number(p.lights.length > 0);
       stats[id] = [p.lot.kit, tris, calls, p.lot.pumps.length, p.windows.length, p.lights.length];
+      if (id === '84') {
+        check(p.lot.pumps.length === 100, 'pump count');
+        for (let z = 0; z >= -158; z--) check(canDrive(p, at(0, z)), 'aisle ' + z);
+      }
       check(tris <= 70000 && calls <= 40, 'budget ' + JSON.stringify(stats));
       for (const m of p.meshes) {
         check(
@@ -168,6 +172,13 @@ try {
     ['island', '240-wb', -28.7, -12, -31, -23],
     ['chapel', '242-wb', -34, -56, -28, -83],
     ['parking', '240-wb', -86, 0, -89, -18],
+    ['approach', '84-wb', 0, 0, 0, -160],
+    ['pumps', '84-wb', -2, -39, -68, -75],
+    ['plaza', '84-wb', 0, -111, 0, -167],
+    ['windows', '84-wb', -20, -155, -19, -168],
+    ['families', '84-wb', -10, -139, -14, -167],
+    ['bikes', '84-wb', 0, -124, 17, -139],
+    ['mile', '84-wb', 1694, 45, 85, -6],
   ]) {
     const count = await page.evaluate((p) => window.show(...p), pose);
     console.log(name, count);

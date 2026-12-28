@@ -60,7 +60,15 @@ export async function placeView(p: Place, painter: ReturnType<typeof signPainter
       const map = ['brick', 'asphalt', 'concrete', 'siding'].includes(part.material)
         ? finish(part.material)
         : null;
-      const mat = new T.MeshBasicMaterial({ side: T.DoubleSide, vertexColors: true, map });
+      const mat = new T.MeshBasicMaterial({
+        side: T.DoubleSide,
+        vertexColors: true,
+        map,
+        transparent: part.material === 'glazing',
+        opacity: part.material === 'glazing' ? 0.145 : 1,
+        depthWrite: part.material !== 'glazing',
+      });
+      mat.forceSinglePass = true;
       const mesh = new T.Mesh(geo, mat);
       mesh.name = part.id;
       group.add(mesh);

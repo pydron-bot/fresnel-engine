@@ -1,8 +1,10 @@
+import { arrival } from './arrival';
 import { Site, type Plan } from './site';
 import { pavement, house, motel, pole, pumps, shop, sleeper } from './services';
 
 export function buildSite(plan: Plan) {
   const { kit, exitId } = plan;
+  if (kit === 'arrival') return arrival(plan);
   const empty = kit === 'country';
   const s = new Site(plan, empty ? [-30, -7, 45, 15] : [-22, -48, 89, 56]);
   pavement(s, s.phone ? 2 : 1.25);
