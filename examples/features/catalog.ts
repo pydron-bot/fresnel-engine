@@ -1304,6 +1304,27 @@ const eyes = createOpticalEyes(head.leftEye, head.rightEye, 0x4e321d);
 const hair = createFineHair(head, { tier: 'high', hairHex: 0x160f0b });`,
     keywords: ['face', 'skin', 'pores', 'eyes', 'cornea', 'hair', 'strands', 'subsurface', 'kubelka-munk'],
   },
+  {
+    slug: 'people-1',
+    title: 'Whole people',
+    summary: 'Two women and two men combining measured 127-bone bodies and hung cloth with close-up Kubelka-Munk faces, optical eyes, and fine hair that switches seamlessly to simple heads at 6 m.',
+    area: 'Physics & Characters',
+    layer: 'experimental',
+    icon: '🧍',
+    tint: 'linear-gradient(135deg,#3e4942,#2a2f3a)',
+    about: [
+      'Combines <code>MeasuredPerson</code>, <code>MeasuredSkin</code>, and <code>HungClothes</code> with <code>MhrHeadModel</code>, <code>createCloseSkinMaterials</code>, <code>createOpticalEyes</code>, and <code>createFineHair</code>.',
+      'Near heads (&lt; 6 m) switch seamlessly to <code>LivelyFace</code> simple heads from 6 m onward with zero in-view shader compiles, matching neck and hand skin reflectance.',
+    ],
+    cost: [
+      ['Head LOD switch', 'close MHR head &lt; 6 m, simple LivelyFace &gt;= 6 m, 0 compiles on zoom'],
+      ['Phone', 'hair cards + lighter cloth grid, within 165 draws and 310,000 tris'],
+    ],
+    snippet: `const person = new MeasuredPerson(model, build);
+const skin = new MeasuredSkin(person, of, matchedBodyMat, { face: farFace });
+const head = mhrModel.buildHeadBundle(identity);`,
+    keywords: ['people', 'body', 'clothes', 'face', 'hair', 'lod', 'skin'],
+  },
 ];
 
 export function featureBySlug(slug: string): FeatureInfo {

@@ -200,6 +200,10 @@ export interface CloseSkinMaterialOptions {
   readonly lightDir?: THREE.Vector3;
   readonly lightColor?: THREE.ColorRepresentation;
   readonly topColor?: THREE.ColorRepresentation;
+  /** Optional smooth alpha cut below eye midpoint (mm) to tuck the head cleanly into a full body's neck. */
+  readonly neckCutMm?: number;
+  /** Optional cylindrical neck clip radius in X (mm) used when `neckCutMm` is set to strip MHR shoulder wings. */
+  readonly neckRadiusMm?: number;
 }
 
 /**
@@ -481,8 +485,22 @@ export function createCloseSkinMaterials(opts: CloseSkinMaterialOptions = {}): C
   material.name = 'face-close-skin';
   material.colorNode = vec4(albedo, 1.0);
   if (isMhr) {
-    // Tuck raw bust bottom cleanly inside the plain crew-neck shirt (never exposes cut-off shoulders!).
-    material.opacityNode = float(1.0).sub(smoothstep(float(238.0), float(248.0), localMm.y.negate()));
+    if (opts.neckCutMm !== undefined) {
+      // Keep the entire head/jaw/chin and solid neck column down into the shirt collar,
+      // clipping only the wide horizontal shoulder wings below y = -118 mm!
+      const cut = opts.neckCutMm;
+      const neckRx = opts.neckRadiusMm ?? 72.0;
+      const dropY = localMm.y.negate();
+      const belowJaw = smoothstep(float(114.0), float(134.0), dropY);
+      const neckZCenter = mix(float(16.0), float(4.0), clamp(dropY.sub(114.0).div(60.0), 0.0, 1.0));
+      const neckDist = length(vec2(localMm.x.div(neckRx), localMm.z.sub(neckZCenter).div(98.0)));
+      const radialKeep = mix(float(1.0), float(1.0).sub(smoothstep(0.90, 1.03, neckDist)), belowJaw);
+      const bottomKeep = float(1.0).sub(smoothstep(float(cut - 8), float(cut + 4), dropY));
+      material.opacityNode = bottomKeep.mul(radialKeep);
+    } else {
+      // Tuck raw bust bottom cleanly inside the plain crew-neck shirt (never exposes cut-off shoulders!).
+      material.opacityNode = float(1.0).sub(smoothstep(float(238.0), float(248.0), localMm.y.negate()));
+    }
     material.alphaTest = 0.5;
   }
   void bustKeep;
