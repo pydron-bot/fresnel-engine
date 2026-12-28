@@ -1,7 +1,7 @@
 import { newProjectId, parseProjectRef, projectRef } from '../../../src/experimental/projectManifest';
 import type { GameProject } from '../../../src/experimental/projectStore';
 import type { MusicDef } from '../../../src/audio/musicTypes';
-import { deskKind, strip, wave, type DeskFile, type SoundRef } from './document';
+import { deskKind, slot, strip, wave, type DeskFile, type SoundRef } from './document';
 import { songSource, type Sources } from './audio';
 
 /** Keep dropped audio out of undo records. Only an explicit Save commits
@@ -52,6 +52,14 @@ export class DeskProject {
     this.original = this.project.manifest.documents[this.id].hash;
     this.file = await this.project.read<DeskFile>(this.id);
     deskKind.check(this.file);
+    // Earlier sessions may have omitted unchanged controls. Restore defaults
+    // before calculating the echo/reverb duration for playback and export.
+    for (const track of this.file.tracks)
+      for (const effect of track.rack) {
+        const defaults = slot(effect.name);
+        effect.values = { ...defaults.values, ...effect.values };
+        if (defaults.mode !== undefined) effect.mode ??= defaults.mode;
+      }
     this.saved = JSON.stringify(this.file);
     const missing: string[] = [];
     for (const t of this.file.tracks)

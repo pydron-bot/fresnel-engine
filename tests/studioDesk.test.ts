@@ -58,11 +58,16 @@ it('saves the audio and the reference together, reloads, undoes and protects new
   } as unknown as BaseAudioContext;
   await desk.add(ctx, new File(['recording'], 'rain.wav'));
   expect(Object.keys(project.manifest.assets)).toHaveLength(0);
+  const echo = slot('Echo');
+  echo.values = { again: 0.72 };
+  desk.file.tracks[0].rack.push(echo);
   await desk.save();
   const [id] = Object.keys(project.manifest.documents);
   const other = new DeskProject((await store.open(project.id)).project, id);
   await other.open(ctx);
   expect(other.buffers.size).toBe(1);
+  expect(other.file.tracks[0].rack[1].values).toEqual({ ...slot('Echo').values, again: 0.72 });
+  expect(other.dirty).toBe(false);
   const initial = JSON.stringify(other.file);
   other.file.tracks[0].side = 0.6;
   other.record(initial);
