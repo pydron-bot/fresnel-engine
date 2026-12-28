@@ -19,7 +19,7 @@ import { buildHyperForest, type HyperTreeSpot } from '../../../src/webgpu/foliag
 import { buildHyperUndergrowth, type UndergrowthSpot } from '../../../src/webgpu/foliage/hyperUndergrowth';
 import { buildWind } from '../../../src/webgpu/foliage/wind';
 
-type CamMode = 'chase' | 'eye' | 'backlit' | 'high' | 'closeup';
+type CamMode = 'chase' | 'eye' | 'three' | 'backlit' | 'high' | 'closeup';
 
 const params = new URLSearchParams(location.search);
 const load = startLoading('grass', [STAGE.renderer, STAGE.scene, STAGE.shaders, STAGE.warm]);
@@ -51,11 +51,11 @@ renderer.domElement.style.touchAction = 'none';
 
 await load.step('scene');
 const sky = new GameSky(scene, pipeline, { hour: 18.22, clouds: false });
-// Low evening sun placed ahead-left of the chase view (elev 14° avoids harsh flat orange sheen on meadow hills).
+// Low evening sun unified between sky, trees, ground, and meadow blades (no mismatched yellow trees!).
 sky.sunOverride = { azimuth: 208, elevation: 14.0 };
-sky.sunIntensity = 2.05;
-sky.envIntensity = 0.38;
-sky.hemiIntensity = 0.34;
+sky.sunIntensity = 1.38;
+sky.envIntensity = 0.34;
+sky.hemiIntensity = 0.42;
 
 const trail = new MeadowTrail();
 const meadow = buildMeadowField(renderer, scene, { tier, trail });
@@ -72,13 +72,13 @@ const shrubSpots: UndergrowthSpot[] = [];
 // Favor lush rounded oak, maple & birch silhouettes so distant ridges read naturally without sparse spruce spikes.
 const WOODLAND_SPECIES = ['oak', 'maple', 'oak', 'birch'] as const;
 {
-  const nGroves = small ? 9 : 16;
+  const nGroves = small ? 6 : 16;
   for (let g = 0; g < nGroves; g++) {
     const ga = (g / nGroves) * Math.PI * 2 + Math.sin(g * 7.3) * 0.16;
     const gDist = 96 + Math.abs(Math.sin(g * 4.1)) * 48;
     const gx = Math.cos(ga) * gDist;
     const gz = Math.sin(ga) * gDist;
-    const treesInGrove = small ? 3 : 4;
+    const treesInGrove = small ? 2 : 4;
     for (let k = 0; k < treesInGrove; k++) {
       const ang = k * 1.9 + g * 1.3;
       const rad = k === 0 ? 0 : 6.5 + (Math.abs(Math.sin(g * 5.7 + k * 3.1)) * 11);
@@ -96,7 +96,7 @@ const WOODLAND_SPECIES = ['oak', 'maple', 'oak', 'birch'] as const;
         seed: g * 31 + k * 7 + 1,
       });
     }
-    const nShrubs = small ? 2 : 3;
+    const nShrubs = small ? 1 : 3;
     for (let k = 0; k < nShrubs; k++) {
       const ang = ga + (k - 1) * 0.15 + Math.sin(g + k) * 0.08;
       const rad = Math.max(76, gDist - 10 - Math.abs(Math.sin(g * 2.9 + k * 4.1)) * 16);
@@ -133,7 +133,7 @@ if (isCloseup) {
 
 let simTime = 0;
 let autoDrive = params.get('auto') !== '0';
-let camMode: CamMode = (['chase', 'eye', 'backlit', 'high', 'closeup'].includes(params.get('cam') ?? '') ? params.get('cam') : isCloseup ? 'closeup' : 'chase') as CamMode;
+let camMode: CamMode = (['chase', 'eye', 'three', 'backlit', 'high', 'closeup'].includes(params.get('cam') ?? '') ? params.get('cam') : isCloseup ? 'closeup' : 'chase') as CamMode;
 let grassOn = params.get('grass') !== '0';
 let covOn = false;
 let savedVis: [THREE.Object3D, boolean][] | null = null;
@@ -182,6 +182,12 @@ function updateCamera(): void {
     const cz = s.z - fwdZ * 4.8 + rightZ * 1.95;
     camera.position.set(cx, meadowHeight(cx, cz) + 1.05, cz);
     look.set(s.x + fwdX * 1.2, s.y + 0.58, s.z + fwdZ * 1.2);
+  } else if (camMode === 'three') {
+    // 3 m up checking that meadow and hill meet cleanly with no dark horizon line.
+    const cx = s.x - fwdX * 10.5 + rightX * 3.0;
+    const cz = s.z - fwdZ * 10.5 + rightZ * 3.0;
+    camera.position.set(cx, meadowHeight(cx, cz) + 3.0, cz);
+    look.set(s.x + fwdX * 8.0, s.y + 1.2, s.z + fwdZ * 8.0);
   } else if (camMode === 'backlit') {
     // Directly toward the low golden evening sun across the grass waves & car silhouette.
     const sunXZ = new THREE.Vector2(sky.sunDir.x, sky.sunDir.z).normalize();
@@ -227,23 +233,23 @@ const treeSun = new THREE.Color(0.55, 0.44, 0.28);
 function drawFrame(dt: number): void {
   updateCamera();
   sky.update(camera.position, dt);
-  // Blend warm evening sun hue slightly by sun elevation (avoid overly orange wash across green meadow).
+  // Same sun intensity/hue lights sky, trees, ground, grass blades, seed heads, and wildflowers.
   const el = THREE.MathUtils.clamp(sky.sunDir.y, 0.05, 0.65);
-  warmSun.setRGB(1.0, THREE.MathUtils.lerp(0.72, 0.94, el / 0.65), THREE.MathUtils.lerp(0.46, 0.84, el / 0.65)).multiplyScalar(1.32);
-  duskSky.setRGB(0.28, 0.40, 0.58).multiplyScalar(THREE.MathUtils.lerp(0.85, 1.18, el / 0.65));
+  warmSun.setRGB(1.0, THREE.MathUtils.lerp(0.76, 0.94, el / 0.65), THREE.MathUtils.lerp(0.56, 0.86, el / 0.65)).multiplyScalar(sky.sunIntensity);
+  duskSky.setRGB(0.28, 0.40, 0.56).multiplyScalar(THREE.MathUtils.lerp(0.88, 1.15, el / 0.65));
   meadow.update(renderer, camera, simTime, sky.sunDir, warmSun, duskSky, car.state.x, car.state.z, car.state.yaw);
   flora.update(simTime, meadow.uniforms.wind.value, sky.sunDir, warmSun, duskSky, camera.position.x, camera.position.z);
   windField.update(Math.max(0.001, dt), simTime, meadow.uniforms.wind.value, camera, zeroMotor);
-  treeSun.copy(warmSun).multiplyScalar(0.38);
+  treeSun.copy(warmSun);
   hyperForest.update(camera, {
     season: 'Summer', sunDir: sky.sunDir, sunColor: treeSun, windAnim: true,
     lodBias: 1.85, forceLod: -1, smoothLod: true, impostors: true, culling: true,
-    debugMode: 'off', snow: 0, wetness: 0, sssStrength: 0.16, gameBudget: false,
+    debugMode: 'off', snow: 0, wetness: 0, sssStrength: 0.22, gameBudget: false,
     crossFadeMode: 'ign', variability: true,
   });
   hyperShrubs.update({
     season: 'Summer', sunDir: sky.sunDir, sunColor: treeSun, windAnim: true,
-    snow: 0, wetness: 0, sssStrength: 0.16, showGrass: false, showShrubs: true, showDetails: false,
+    snow: 0, wetness: 0, sssStrength: 0.22, showGrass: false, showShrubs: true, showDetails: false,
   });
   const pixelAngle = (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov * 0.5))) / Math.max(1, innerHeight);
   closeupPatch.update(simTime, sky.sunDir, warmSun, duskSky, pixelAngle);
@@ -293,6 +299,17 @@ await load.done();
 (globalThis as Record<string, unknown>).__grass = {
   pipeline, sky, meadow, car, trail, camera, loop, lab,
   setCam(mode: CamMode) { camMode = mode; updateCamera(); },
+  setCustomCam(px: number, py: number, pz: number, tx: number, ty: number, tz: number) {
+    camera.position.set(px, py, pz);
+    camera.lookAt(tx, ty, tz);
+    camera.updateMatrixWorld();
+    const el = THREE.MathUtils.clamp(sky.sunDir.y, 0.05, 0.65);
+    warmSun.setRGB(1.0, THREE.MathUtils.lerp(0.76, 0.94, el / 0.65), THREE.MathUtils.lerp(0.56, 0.86, el / 0.65)).multiplyScalar(sky.sunIntensity);
+    duskSky.setRGB(0.28, 0.40, 0.56).multiplyScalar(THREE.MathUtils.lerp(0.88, 1.15, el / 0.65));
+    meadow.update(renderer, camera, simTime, sky.sunDir, warmSun, duskSky, car.state.x, car.state.z, car.state.yaw);
+    flora.update(simTime, meadow.uniforms.wind.value, sky.sunDir, warmSun, duskSky, camera.position.x, camera.position.z);
+    pipeline.render(0.016, undefined, { fogMul: 0.05 });
+  },
   setGrass(on: boolean) { grassOn = on; meadow.setVisible(on); },
   setAuto(on: boolean) { autoDrive = on; },
   step(seconds: number) {
