@@ -1,3 +1,5 @@
+import { measured } from '../../../src/experimental/buildings/metric';
+import { axisKey, orient, measurements, projectAxis, storey } from '../../buildingHandles';
 import * as T from 'three/webgpu';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import type { GameProject } from 'fresnel-engine/experimental';
@@ -23,7 +25,7 @@ const labels: Record<string, string> = {
   office: 'Office offset',
   shed: 'Shed offset',
   yard: 'Containers',
-  bays: 'Bays',
+  bays: 'Windows across',
   palette: 'Paint scheme',
 };
 const title = (key: string) => labels[key] ?? key[0].toUpperCase() + key.slice(1);
@@ -43,6 +45,7 @@ export async function editBuilding(p: GameProject, id: string | undefined, commi
  <div class="treePane"><div class="handles"></div></div>
  <div class="settings">
  <label>Building name<input data-name maxlength="60"></label>
+ <label>View<select aria-label="View" data-view><option value="fit">Whole building</option><option value="eye">Street · eye height</option><option value="car">From a car</option><option value="roof">Above the roof</option></select></label>
  <div class="twigRow"><button data-roll>⚄ Vary design</button><button data-dice>Roll seed</button></div>
  <small>Drag a handle to shape the building. Lock settings to keep them when varying the design.</small>
  <div class="params"></div></div>
@@ -70,6 +73,22 @@ export async function editBuilding(p: GameProject, id: string | undefined, commi
     frame = 0,
     fit = true,
     dirty = true;
+  const view = find<HTMLSelectElement>('[data-view]');
+  view.onchange = () => {
+    fit = true;
+    draw();
+  };
+  let direction: T.Vector3 | undefined;
+  const projections = new Map<string, ReturnType<typeof projectAxis>>();
+  const readout = document.createElement('output');
+  readout.hidden = true;
+  readout.className = 'dimensions';
+  pane.append(readout);
+  function refit() {
+    if (view.value === 'fit') direction = camera.position.clone().sub(orbit.target).normalize();
+    fit = true;
+    draw();
+  }
   const grips = new Map<string, HTMLButtonElement>();
   function render() {
     frame = 0;
@@ -96,9 +115,31 @@ export async function editBuilding(p: GameProject, id: string | undefined, commi
       fit = false;
       orbit.target.copy(center);
       const distance = Math.max(size.y, Math.hypot(size.x, size.z) / camera.aspect) * 2.3 + size.z * 0.6;
-      camera.position.copy(center).addScaledVector(new T.Vector3(0.48, 0.34, 1).normalize(), distance);
+      camera.position
+        .copy(center)
+        .addScaledVector(direction ?? new T.Vector3(0.48, 0.34, 1).normalize(), distance);
+      direction = undefined;
       orbit.minDistance = distance * 0.19;
       orbit.maxDistance = distance * 3;
+      const r = plan.recipe;
+      const street = view.value === 'eye',
+        car = view.value === 'car';
+      camera.fov = view.value === 'fit' ? 36 : 51;
+      if (street || car) {
+        const front = r.depth / 2 + (r.kind === 'factory' ? r.hall : 0);
+        const back = street ? 10 : Math.max(11, r.width * 0.65);
+        const aim = Math.min(size.y * 0.47, street ? 4.35 : r.kind === 'factory' ? 5 : 8);
+        orbit.target.set(0, aim, front - (car ? 2 : 0));
+        camera.position.set(street ? -5 : Math.min(12, r.width * 0.54), street ? 1.65 : 1.18, front + back);
+        orbit.minDistance = 2;
+      } else if (view.value === 'roof') {
+        const span = Math.max(r.width, r.depth) / Math.min(1, camera.aspect);
+        orbit.target.set(0, bounds.max.y - Math.min(size.y * 0.27, 8), 0);
+        camera.position.set(span * 0.62, bounds.max.y + span * 0.62, span * 0.71);
+        orbit.minDistance = 2;
+      }
+      camera.updateProjectionMatrix();
+      find<HTMLElement>('.handles').hidden = view.value !== 'fit';
       orbit.update();
     }
     renderer.render(scene, camera);
@@ -110,7 +151,13 @@ export async function editBuilding(p: GameProject, id: string | undefined, commi
         key === 'width' ? bounds.max.x : key === 'depth' ? bounds.min.x : center.x,
         key === 'width' || key === 'depth' ? size.y * 0.16 : key === 'floors' ? size.y * 0.56 : bounds.max.y,
         key === 'depth' ? bounds.min.z : key === 'width' || key === 'floors' ? bounds.max.z : center.z,
-      ).project(camera);
+      );
+      if (axisKey(key)) {
+        const projection = projectAxis(camera, point, key, w, h);
+        projections.set(key, projection);
+        orient(b, projection);
+      }
+      point.project(camera);
       const clamp = (v: number, n: number) => Math.max(24, Math.min(n - 24, v));
       const left = ((point.x + 1) * w) / 2,
         top = ((1 - point.y) * h) / 2;
@@ -174,6 +221,7 @@ export async function editBuilding(p: GameProject, id: string | undefined, commi
       fit = true;
       settings();
     } else plan = next;
+    if (view.value !== 'fit') fit = true;
     dirty = true;
     dialog.setAttribute('aria-busy', 'true');
     sync();
@@ -185,21 +233,27 @@ export async function editBuilding(p: GameProject, id: string | undefined, commi
     redo.length = 0;
     sync();
   }
+  function edited(before: Plan, key: string, v: unknown) {
+    return { ...before, recipe: measured({ ...measured(before.recipe), [key]: v }, locks, key) };
+  }
   function change(next: Plan) {
     const prev = plan;
     update(next);
     record(prev);
+    if (prev.recipe.kind === next.recipe.kind) refit();
   }
   function travel(from: Plan[], to: Plan[]) {
     if (!from.length) return;
     to.push(plan);
     update(from.pop()!);
+    refit();
   }
   find('[data-undo]').onclick = () => travel(undo, redo);
   find('[data-redo]').onclick = () => travel(redo, undo);
   dialog.addEventListener('keydown', (e) => {
     // A name being typed has its own undo.
-    if (saving || !(e.ctrlKey || e.metaKey) || (e.target instanceof HTMLInputElement && !e.target.dataset.key)) return;
+    if (saving || !(e.ctrlKey || e.metaKey) || (e.target instanceof HTMLInputElement && !e.target.dataset.key))
+      return;
     const key = e.key.toLowerCase();
     if (key !== 'z' && key !== 'y') return;
     e.preventDefault();
@@ -208,7 +262,7 @@ export async function editBuilding(p: GameProject, id: string | undefined, commi
     else travel(undo, redo);
   });
   find('[data-roll]').onclick = () => change(roll(plan, locks, dice()));
-  find('[data-dice]').onclick = () => change({ ...plan, recipe: { ...plan.recipe, seed: dice() } });
+  find('[data-dice]').onclick = () => change(edited(plan, 'seed', dice()));
   for (const kind of Object.keys(styles) as Recipe['kind'][]) {
     const b = document.createElement('button');
     b.textContent = styles[kind];
@@ -226,27 +280,35 @@ export async function editBuilding(p: GameProject, id: string | undefined, commi
     b.title = title(key);
     const move = (before: Plan, delta: number) => {
       const v = Number(Math.min(hi, Math.max(lo, value(before.recipe, key) + step * delta)).toFixed(3));
-      update({ ...before, recipe: { ...before.recipe, [key]: v } });
+      update(edited(before, key, v));
+      readout.textContent = measurements(plan.recipe);
     };
     b.onpointerdown = (e) => {
       if (!e.isPrimary) return;
       const before = plan;
+      const axis = projections.get(key);
+      readout.hidden = !axis;
+      readout.textContent = measurements(before.recipe);
       b.setPointerCapture(e.pointerId);
       b.onpointermove = (p) => {
-        if (p.pointerId === e.pointerId)
-          move(
-            before,
-            Math.round(
-              (key === 'width' ? p.clientX - e.clientX : e.clientY - p.clientY) /
-                Math.max(3, Math.min(24, (180 * step) / (hi - lo))),
-            ),
-          );
+        if (p.pointerId !== e.pointerId) return;
+        const dx = p.clientX - e.clientX,
+          dy = p.clientY - e.clientY;
+        const increment = key === 'floors' ? storey(before.recipe) : step;
+        move(
+          before,
+          Math.round(
+            axis ? axis.metres(dx, dy) / increment : -dy / Math.max(3, Math.min(24, (180 * step) / (hi - lo))),
+          ),
+        );
       };
       const end = (p: PointerEvent) => {
         if (p.pointerId !== e.pointerId) return;
         b.onpointermove = b.onlostpointercapture = b.onpointercancel = b.onpointerup = null;
         if (p.type === 'pointercancel') update(before);
         else record(before);
+        readout.hidden = true;
+        if (axis) refit();
       };
       b.onpointerup = b.onpointercancel = b.onlostpointercapture = end;
     };
@@ -256,6 +318,7 @@ export async function editBuilding(p: GameProject, id: string | undefined, commi
         const before = plan;
         move(before, ['ArrowRight', 'ArrowUp'].includes(e.key) ? 1 : -1);
         record(before);
+        if (axisKey(key)) refit();
       }
     };
     grips.set(key, b);
@@ -265,6 +328,13 @@ export async function editBuilding(p: GameProject, id: string | undefined, commi
     params.replaceChildren();
     find('.handles').replaceChildren();
     grips.clear();
+    projections.clear();
+    labels.bays =
+      plan.recipe.kind === 'garage'
+        ? 'Columns across'
+        : plan.recipe.kind === 'factory'
+          ? 'Roof teeth'
+          : 'Windows across';
     function field(key: string, options?: string[], bounds?: readonly number[]) {
       const row = document.createElement('div'),
         label = document.createElement('label'),
@@ -308,14 +378,15 @@ export async function editBuilding(p: GameProject, id: string | undefined, commi
               : control.value.trim();
         update(
           key === 'finish'
-            ? { ...plan, finish: control.value }
-            : { ...plan, recipe: { ...plan.recipe, [key]: v } },
+            ? { ...plan, recipe: measured(plan.recipe), finish: control.value }
+            : edited(start, key, v),
         );
       };
       if (bounds) control.oninput = apply;
       control.onchange = () => {
         apply();
         if (start) record(start);
+        if (bounds) refit();
         start = undefined;
       };
       control.onpointercancel = () => {
@@ -346,14 +417,11 @@ export async function editBuilding(p: GameProject, id: string | undefined, commi
     for (const { key, bounds } of controls(r)) {
       field(key, undefined, bounds);
       const glyph: Record<string, string> = {
-        width: '↔',
-        depth: '↗',
-        floors: '↕',
         pitch: '⌃',
         rise: '⌃',
         machines: '⌃',
       };
-      if (glyph[key]) grip(key, glyph[key], bounds);
+      if (axisKey(key) || glyph[key]) grip(key, glyph[key] ?? '', bounds);
     }
     if (r.kind === 'keys' || r.kind === 'shop') field('footprint', ['straight', 'L', 'corner']);
     if (r.kind === 'shop') field('sign');

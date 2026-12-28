@@ -1,3 +1,4 @@
+import { measured } from '../../../src/experimental/buildings/metric';
 import * as T from 'three/webgpu';
 import { allAtOnce } from '../../../src/core/steps';
 import { parseGlb } from '../../../src/experimental/glb';
@@ -14,6 +15,8 @@ import {
 import { design, type Design } from '../../../src/experimental/buildings/parcel';
 import { buildStreetHouse } from '../../../src/experimental/buildings/street';
 import { districtSteps } from '../../../src/experimental/buildings/district';
+import { detailed } from './details';
+import { portable } from './portable';
 import { modelGlb } from '../modelGlb';
 
 export type Recipe = Design | (CottageRecipe & { kind: 'cottage' });
@@ -30,7 +33,7 @@ export const styles = {
   garage: 'Garage',
 };
 export function preset(kind: Recipe['kind']): Recipe {
-  return kind === 'cottage' ? { kind, ...cottageRecipe() } : design({ kind });
+  return kind === 'cottage' ? measured({ kind, ...cottageRecipe() }) : measured(design({ kind }));
 }
 export function readBuilding(bytes: ArrayBuffer): Plan {
   const { asset } = parseGlb(bytes).doc as {
@@ -102,6 +105,7 @@ function timber(r: CottageRecipe) {
 
 function street(r: Design) {
   const site = buildStreetHouse(r);
+  if (detailed(r.kind)) return portable(site);
   const batch = allAtOnce(districtSteps([{ building: site, x: 0, z: 0, force: 0 }]));
   try {
     batch.update(new T.Camera());
@@ -167,7 +171,12 @@ export async function buildingGlb(plan: Plan) {
   const obj = model(plan);
   try {
     const blob = await new Promise<Blob>((resolve, reject) =>
-      obj.canvas.toBlob((b) => (b ? resolve(b) : reject(Error('Could not pack building textures.')))),
+      // These four atlases are opaque. Keep PNG on styles with alpha.
+      obj.canvas.toBlob(
+        (b) => (b ? resolve(b) : reject(Error('Could not pack building textures.'))),
+        detailed(plan.recipe.kind) ? 'image/jpeg' : 'image/png',
+        0.94,
+      ),
     );
     const g = obj.mesh.geometry;
     return modelGlb(

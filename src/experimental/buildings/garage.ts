@@ -1,3 +1,4 @@
+import { countFor } from './metric';
 import { box, design, parcel, type Design, type Parts } from './parcel';
 import { sample, type Point } from './layout';
 
@@ -123,16 +124,50 @@ export function garage(input: Partial<Design>) {
             else m.block(concrete, u, ((r.floors - 1) * h) / 2, z - sign * 0.38, 0.54, (r.floors - 1) * h, 0.64);
           }
         }
+        if (!i && r.spacing && m.level !== 2) {
+          const n = countFor(r, 2 * d);
+          for (let j = 1; j < n; j++)
+            m.block(
+              concrete,
+              x - sign * 0.38,
+              ((r.floors - 1) * h) / 2,
+              d * ((2 * j) / n - 1),
+              0.64,
+              (r.floors - 1) * h,
+              0.54,
+            );
+        }
         if (m.level === 2) continue;
         for (let j = -Math.floor(a / 2.8); j <= Math.floor(a / 2.8); j++) {
           const z0 = j * 2.8;
-          m.block(0xf4e8c3, sign * (w - 3.6), y + 0.013, z0, 5.4, 0.023, 0.09);
+          if (r.spacing)
+            m.face(0xf4e8c3, [
+              [sign * (w - 6.3), y + 0.013, z0],
+              [sign * (w - 0.9), y + 0.013, z0],
+              [sign * (w - 0.9), y + 0.013, z0 + 0.09],
+              [sign * (w - 6.3), y + 0.013, z0 + 0.09],
+            ]);
+          else m.block(0xf4e8c3, sign * (w - 3.6), y + 0.013, z0, 5.4, 0.023, 0.09);
           if (!m.level && sample(r.seed + i, j + 52 + sign * 170) > 0.42) {
             const c = [0xdd6b37, 0x233e5f, 0xc6d4d8, 0x9e3d32][Math.floor(sample(r.seed, j + 31) * 4)];
             m.block(dark, sign * (w - 3.6), y + 0.27, z0 + 1.39, 3.87, 0.52, 1.61);
             m.block(c, sign * (w - 3.6), y + 0.66, z0 + 1.39, 4.08, 0.58, 1.76);
             m.block(0x263745, sign * (w - 3.6), y + 1.16, z0 + 1.39, 2.1, 0.47, 1.55);
           }
+        }
+        if (r.spacing && !m.level) {
+          // Extra banks face a clear circulation lane beside the ramp.
+          for (let center = w - 15; center >= 12; center -= 12)
+            for (let j = -Math.floor(a / 2.8); j <= Math.floor(a / 2.8); j++) {
+              const z0 = j * 2.8,
+                u = sign * center;
+              m.face(0xf4e8c3, [
+                [u - 2.7, y + 0.013, z0],
+                [u + 2.7, y + 0.013, z0],
+                [u + 2.7, y + 0.013, z0 + 0.09],
+                [u - 2.7, y + 0.013, z0 + 0.09],
+              ]);
+            }
         }
         for (let j = -1; j <= 1; j++) m.block(amber, sign * (w - 0.48), y + 0.51, j * a, 0.48, 1.02, 0.54);
       }
