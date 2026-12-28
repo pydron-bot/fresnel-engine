@@ -2,6 +2,15 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-28 — Job 119 Part B complete (`origin/wip/rev-clouds` @ `e0540d0f`, read-only)
+
+- **Curbside 3D clouds vs `?clouds3d=0` (`1920×1080` WebGPU, 20 s live driving, `0` errors across all 20 runs):**
+  - **Ultra passes 5/5** (`Δ rawMed <= 2.0 ms`, `Δ rawMax <= 3.0 ms`): `city_day −0.67 / −1.82`, `city_sunset −1.11 / −2.16`, `city_storm 0.00 / −0.92`, `city_night +0.74 / +0.57`, `northridge_day +0.06 / +0.38 ms`.
+  - **High passes 4/5:** `city_day +0.54 / +0.44`, `city_sunset −0.46 / −0.54`, `northridge_day +0.24 / −0.59`, `city_night smMed +0.81 / rawMax +0.37` (`c0` `rawMed=18.00` was noise; main pass identical `11.80→11.77 ms`).
+  - **`city_storm` High OVER (`rawMed +1.68 ms`, `rawMax +4.28 ms`, `smMed +1.29 ms`):** extra cost is in the **main scene render pass** (`13.87→15.71 ms`, `+1.84 ms`; driving sample also had `891k→1,058k` tris / `336→348` draws).
+- **Report & split-screen proofs:** `docs/benchmarks/j119_rev_clouds.md` + `docs/benchmarks/j119_proof/clouds_{city_sunset,city_storm,city_night}_sbs.webp` on `feat/tether-aaa`.
+- **Starting Job 120 now** (`feat/better-grass-3` branched from `feat/better-grass-2`, leaving `feat/better-grass-2` untouched).
+
 ## 2026-12-27 — Job 119 complete (read-only check on `origin/wip/release-93` @ `258d7528`)
 
 - **Planet (`examples/features/planet/`, `0` WebGPU + `0` WebGL 2 errors):**
