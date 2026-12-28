@@ -543,6 +543,15 @@ function nav() {
     !many && !tower && !ride && { id: 'compare', label: 'Four distances', run: compare(true), on: comparison },
     tower && !skyline && { id: 'house', label: 'Block', run: sidewalk(false), on: !pavement },
     tower && !skyline && { id: 'compare', label: 'Sidewalk', run: sidewalk(true), on: pavement },
+    (style === 'brick' || style === 'garage') && {
+      id: 'collapse',
+      label: 'Collapse',
+      run: () => {
+        query.set('collapse', '1');
+        query.set('seed', String(recipe.seed));
+        location.search = query.toString();
+      },
+    },
     ride && { id: 'house', label: 'Outside', run: ride.leave },
     ride && { id: 'compare', label: 'Drive up', run: ride.up },
     ride && { id: 'village', label: 'Reverse', run: ride.down },

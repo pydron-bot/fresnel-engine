@@ -53,12 +53,14 @@ export function rubbleFor(seed: number, brick: boolean) {
       for (const p of pattern.pieces) {
         const points = pattern.position.slice(p.first * 9, (p.first + p.count) * 9);
         // A slight rake on the broken top, with the underside still in contact.
-        const rake = (next() - 0.5) * 0.6;
+        const rake = (next() - 0.5) * 1.1;
+        const lean = (next() - 0.5) * 0.96;
+        const thickness = 0.9 + next() * 0.34;
         for (let i = 0; i < points.length; i += 3) {
           const u = points[i],
             v = points[i + 1] + p.center[1] + 0.5;
           points[i] = u * width;
-          points[i + 1] = height * Math.max(0, v) * (1 + rake * u);
+          points[i + 1] = height * Math.max(0, v) * Math.max(0.3, thickness + rake * u + lean * points[i + 2]);
           points[i + 2] *= depth;
         }
         const center: Point = [
@@ -71,7 +73,7 @@ export function rubbleFor(seed: number, brick: boolean) {
           center,
           brick: masonry,
           tint: 0.67 + 0.46 * next(),
-          spin: scatter * (next() - 0.5),
+          spin: scatter * 1.6 * (next() - 0.5),
         });
       }
     }
