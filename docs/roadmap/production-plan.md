@@ -311,6 +311,33 @@ It grows out of the night drive, which needs at least 15 vehicles from motorcycl
 
 **Done when** 12 vehicles of at least six kinds are made in Studio in ten minutes, each drives in a Curbside town, and a street of 20 different ones stays within 165 draws and 310,000 triangles on the phone tier with nothing compiled in play. First comes one sedan, seen beside the night drive's own. If it looks worse, stop and write down why.
 
+### A measured body for physical characters
+
+Asked for by the owner on December 28, 2026, to come after the night drive. [DMS](../DMS.md) moves a body by physics: 21 parts, 20 joints, muscles with limits. Its proportions, weights and joint limits come from published tables and by hand, and what you see is a separate model hung on it. Can [Meta's Momentum Human Rig](https://github.com/facebookresearch/MHR) (MHR) give it a better body?
+
+**What MHR is** (read in release 1.2.2). A human body as numbers: 45 for build, head and hands, 72 for the face, and one skeleton of 127 joints with their limits. It comes at seven levels of detail. The four we opened have 9,794, 4,918, 1,938 and 1,186 triangles. Learned corrections keep elbows, shoulders and hips from collapsing when they bend. Code and model files are both under Apache 2.0, so a game may ship with them if the notice stays.
+
+**What it is not.** It has no motion, balance or reactions, and no clothes, hair or skin pictures. It will not make DMS move better by itself. It runs in Python; nothing of it is made for a browser.
+
+| DMS today | With MHR |
+|---|---|
+| One set of proportions and weights | Lengths, volume, mass and inertia of each part worked out from the body's own shape, so that a heavy and a slim person fall and catch themselves differently |
+| Joint limits by hand | Compared with MHR's limits for the same joints |
+| Shoulders, elbows and hips pinch in a ragdoll | A few dozen of its 3,000 corrections, chosen for the poses DMS really reaches |
+| Capsules guess at the flesh | Collision shapes fitted to the surface: fewer hands in thighs, better contact with the ground |
+| The same person | Many builds and heads from one file, also for the crowd |
+
+**Python stays at home.** A script turns the model into one small file per level of detail; the engine reads only that. Before anything else, the script's result is held against MHR's own output, vertex by vertex.
+
+1. **Trial.** One body at 4,918 triangles, build from a few numbers, on the 21 parts of DMS. Four skin weights in place of eight, and no more than 32 corrections. Side by side with today's: a shove, a fall down steps, getting up, kneeling, arms overhead.
+2. **Physics from the shape.** Mass, inertia, limits and collision shapes from the body. The realism score and the batch runs of DMS decide, not the eye alone. The learned balance and get-up are trained again only if they fall more often than now.
+3. **Clothes and faces.** Fit our own clothes over the shape, and compare its face with the one we have. Ours stays if it holds up as well.
+4. **Use.** Active Ragdoll Lab first, then Curbside's people, then TETHER's.
+
+**Limits.** One file under 1.5 MB as sent for the body everyone downloads. DMS stays under 0.35 ms a character. Curbside on the phone stays within 165 draws and 310,000 triangles with nothing compiled in play.
+
+**Done when** ten people of different build are pushed down the same steps, each falls in a way that fits their body, no joint pinches in the close-up, and the realism score is no worse than before. **Stop** after the trial if the corrections can't be told apart at three meters, or the file can't be made small enough, and keep only the measured masses and limits.
+
 ### Livelier people
 
 Chosen by the owner on December 26, 2026. People are on the screen all the time in Curbside, and they are its plainest part. The engine has modelled faces, fingers, a state machine, IK, feet that stay put and eyes on somebody by turning the head. It has no eyelids that close, no mouth that moves, and clothes are stiff surfaces on the bones.
