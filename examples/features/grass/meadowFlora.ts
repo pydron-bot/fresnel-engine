@@ -13,8 +13,8 @@ import { meadowHeight, MeadowTrail, TRAIL_HALF } from './meadow';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 const {
-  attribute, cameraPosition, clamp, cos, dot, float, Fn, fract, length, max, min, mix, normalize, pow, select, sin, smoothstep,
-  texture, uniform, varyingProperty, vec2, vec3, vec4,
+  attribute, cameraPosition, clamp, cos, dot, float, Fn, fract, length, max, min, mix, normalize, positionPrevious, pow, select, sin, smoothstep,
+  texture, uniform, varyingProperty, vec2, vec3,
 } = TSL as N;
 
 function mulberry(seed: number): () => number {
@@ -140,7 +140,7 @@ export function buildMeadowFlora(
   const flowerCount = phone ? 120 : ultra ? 780 : 480;
   const rng = mulberry(0x2026f10);
 
-  const uTime = uniform(0);
+  const uTime = uniform(0), uLastTime = uniform(0);
   const uWind = uniform(1.0);
   const uSunDir = uniform(new THREE.Vector3(-0.55, 0.24, -0.80).normalize());
   const uSunColor = uniform(new THREE.Color(1.0, 0.78, 0.50));
@@ -162,7 +162,8 @@ export function buildMeadowFlora(
     const vPart: N = varyingProperty('float', 'vFPart');
     const vPress: N = varyingProperty('float', 'vFPress');
 
-    mat.vertexNode = Fn(() => {
+    // The place itself, not `vertexNode`: from it three.js works out the motion that temporal anti-aliasing needs.
+    mat.positionNode = Fn((builder: N) => {
       const root = aPose.xyz.toVar();
       const h = aPose.w;
       const yaw = aStyle.x, lean = aStyle.y, phase = aStyle.z, cSeed = aStyle.w;
@@ -183,10 +184,10 @@ export function buildMeadowFlora(
       // Gentle wind matching meadowField + lean curvature along t^2
       const windDir = vec2(0.86, 0.51);
       const along = dot(root.xz, windDir);
-      const wave = sin(along.mul(0.22).sub(uTime.mul(2.35)).add(phase)).mul(0.5).add(0.5);
       const bend = t.mul(t);
       const leanAmt = lean.mul(0.22).mul(bend);
-      const windAmt = wave.mul(0.18).add(0.025).mul(uWind).mul(bend);
+      const windAt = (time: N): N => sin(along.mul(0.22).sub(time.mul(2.35)).add(phase)).mul(0.5).add(0.5).mul(0.18).add(0.025).mul(uWind).mul(bend);
+      const windAmt = windAt(uTime).toVar();
 
       // Car tire press trail
       const tUv = root.xz.add(TRAIL_HALF).div(TRAIL_HALF * 2);
@@ -221,7 +222,11 @@ export function buildMeadowFlora(
       vPart.assign(part);
       vPress.assign(press);
 
-      return (TSL.cameraProjectionMatrix as N).mul((TSL.cameraViewMatrix as N).mul(vec4(wX, wY, wZ, 1)));
+      if (builder.needsPreviousData()) {
+        const back = windAt(uLastTime).sub(windAmt).mul(float(1).sub(press));
+        positionPrevious.assign(vec3(wX.add(windDir.x.mul(back)), wY, wZ.add(windDir.y.mul(back))));
+      }
+      return vec3(wX, wY, wZ);
     })();
 
     mat.colorNode = Fn(() => {
@@ -335,6 +340,7 @@ export function buildMeadowFlora(
   return {
     group,
     update(time, wind, sunDir, sunColor, skyColor, _camX, _camZ) {
+      uLastTime.value = uTime.value;
       uTime.value = time;
       uWind.value = wind;
       uSunDir.value.copy(sunDir).normalize();

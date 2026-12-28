@@ -1,13 +1,13 @@
 /**
- * Closed evening meadow system (Job 118, Push 1: steps 1–4):
- * - LOD0 (0..4.6 m): 7-segment cubic Bezier individual blades (0.55–1.2 cm foot, 25–50 cm long, ±38° curved normals).
- * - LOD1 (3.4..16.0 m): 3-segment cubic Bezier individual blades.
- * - LOD2 (12.0..80.0 m): 4-blade opaque tuft of single curved triangles (no alphaTest!), wider & fewer with distance.
- * - Undergrowth (0..26.0 m): 4-blade dense darker short tufts (6–12 cm) hiding the floor between tall blades.
+ * Closed evening meadow system (numbers for High; the other tiers' are in `layers` and `glLayers` below):
+ * - LOD0 (0..4.5 m): 7-segment cubic Bezier individual blades (0.55–1.2 cm foot, 25–50 cm long, ±38° curved normals).
+ * - LOD1 (3.0..15.5 m): 3-segment cubic Bezier individual blades.
+ * - LOD2 (11.0..95.0 m): 5-blade opaque tuft of single curved triangles (no alphaTest!), wider & fewer with distance.
+ * - Undergrowth (0..26.0 m): 5-blade dense darker short tufts (8–13 cm) hiding the floor between tall blades.
  * - Green fibrous meadow ground (`buildMeadowFiberTexture`, 512×512 seamless mipmapped) shared in color with every blade.
  * - Calm natural tips (no neon yellow-green!), green-sage horizon haze (no sandy orange wash!).
  * - WebGPU: 4 dedicated compute passes -> 4 indirect draws (`resetArgs`, `cullZ0`, `cullZ1`, `cullZ2`, `cullUnder`).
- * - WebGL 2: CPU-culled instanced arrays matching the same 40->80 m smooth feathered fade (zero hard edge!).
+ * - WebGL 2: CPU-culled instanced arrays with the same feathered fade (zero hard edge!).
  * - Flat-color coverage test mode (`setCoverageMode(true)`) measures bare ground % within 20 m outside the car track.
  */
 import * as THREE from 'three/webgpu';
@@ -19,9 +19,15 @@ import { buildMeadowFiberTexture, buildMeadowNoiseTexture } from './meadowTextur
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 const {
   abs, atomicAdd, atomicStore, attribute, cameraPosition, clamp, cos, dot, float, floor, Fn, fract,
-  If, instanceIndex, length, max, min, mix, normalize, positionWorld, pow, select, sin, smoothstep,
+  If, instanceIndex, length, max, min, mix, normalize, positionPrevious, positionWorld, pow, select, sin, smoothstep,
   storage, texture, uint, uniform, varyingProperty, vec2, vec3, vec4,
 } = TSL as N;
+
+/**
+ * A blade is drawn while its own random number is below the chance of its place, which falls towards the edges of its
+ * layer. It does not come and go at full height: it grows over this last part of the chance.
+ */
+const GROW = 0.15;
 
 const hash2 = (p: N): N => fract(sin(dot(p, vec2(127.1, 311.7))).mul(43758.5453));
 
@@ -152,6 +158,7 @@ function voronoiClump(xz: N, cellSize: number): { center: N; lean: N; heightBias
 
 interface SharedUniforms {
   uTime: N;
+  uLastTime: N;
   uWind: N;
   uSunDir: N;
   uSunColor: N;
@@ -188,7 +195,8 @@ function makeLayerMaterial(
   const aUv: N = attribute('bladeUv', 'vec2');
   const aTuft: N = opts.isTuft ? attribute('tuftMeta', 'vec4') : null;
 
-  mat.vertexNode = Fn(() => {
+  // The place itself, not `vertexNode`: from it three.js works out the motion that temporal anti-aliasing needs.
+  mat.positionNode = Fn((builder: N) => {
     const bd = getBlade();
     const baseRoot = bd.rootPos.toVar();
     const yaw0 = bd.yaw.toVar();
@@ -213,13 +221,16 @@ function makeLayerMaterial(
     const windDir = vec2(0.86, 0.51);
     const along = dot(clumpXZ, windDir).toVar();
     const crossW = dot(clumpXZ, vec2(-0.51, 0.86));
-    const gustN = texture(noiseTex, clumpXZ.mul(0.017).sub(windDir.mul(u.uTime.mul(0.055)))).level(0).r;
-    const wave1 = sin(along.mul(0.22).sub(u.uTime.mul(2.35)).add(gustN.mul(4.0))).mul(0.5).add(0.5);
-    const wave2 = sin(along.mul(0.46).add(crossW.mul(0.14)).sub(u.uTime.mul(3.2)).add(phase)).mul(0.5).add(0.5);
-    const gust = pow(wave1, 1.5).mul(0.75).add(wave2.mul(0.25)).toVar();
-    const flutter = sin(u.uTime.mul(4.7).add(phase.mul(2.0)).add(clumpXZ.x.mul(1.8))).mul(0.024);
     const windScale = opts.isUndergrowth ? float(0.28) : float(1.0);
-    const windXZ = windDir.mul(gust.mul(0.22).add(flutter).add(0.025).mul(u.uWind).mul(windScale)).toVar();
+    const windAt = (time: N): { gust: N; windXZ: N } => {
+      const gustN = texture(noiseTex, clumpXZ.mul(0.017).sub(windDir.mul(time.mul(0.055)))).level(0).r;
+      const wave1 = sin(along.mul(0.22).sub(time.mul(2.35)).add(gustN.mul(4.0))).mul(0.5).add(0.5);
+      const wave2 = sin(along.mul(0.46).add(crossW.mul(0.14)).sub(time.mul(3.2)).add(phase)).mul(0.5).add(0.5);
+      const gust = pow(wave1, 1.5).mul(0.75).add(wave2.mul(0.25)).toVar();
+      const flutter = sin(time.mul(4.7).add(phase.mul(2.0)).add(clumpXZ.x.mul(1.8))).mul(0.024);
+      return { gust, windXZ: windDir.mul(gust.mul(0.22).add(flutter).add(0.025).mul(u.uWind).mul(windScale)).toVar() };
+    };
+    const { gust, windXZ } = windAt(u.uTime);
 
     // Persistent car press/push tire track.
     const tUv = clumpXZ.add(TRAIL_HALF).div(TRAIL_HALF * 2);
@@ -249,7 +260,9 @@ function makeLayerMaterial(
       pixelAngle: u.uPixelAngle,
       widthScale: float(1.0),
       bendNormalBlendEnd: opts.isFar ? 26.0 : 32.0,
+      lastWindXZ: builder.needsPreviousData() ? windAt(u.uLastTime).windXZ : undefined,
     });
+    if (ev.lastPos) positionPrevious.assign(ev.lastPos);
 
     // Analytic car shadow (0 shadow-map fetch cost).
     const relC = clumpXZ.sub(u.uCarPose.xy).toVar();
@@ -292,10 +305,10 @@ function makeLayerMaterial(
     vPress.assign(press);
     vMask.assign(inMask);
 
-    return (TSL.cameraProjectionMatrix as N).mul((TSL.cameraViewMatrix as N).mul(vec4(ev.worldPos, 1)));
+    return ev.worldPos;
   })();
 
-    // Use colorNode (NOT fragmentNode!) so Ultra's MRT velocity target is emitted cleanly with 0 WebGPU errors.
+  // Use colorNode (NOT fragmentNode!) so Ultra's MRT velocity target is emitted cleanly with 0 WebGPU errors.
   mat.colorNode = Fn(() => {
     const n = flipBladeNormal(vN).toVar();
     const viewDir = normalize(cameraPosition.sub(vW)).toVar();
@@ -369,6 +382,7 @@ export function buildMeadowField(
 
   const u: SharedUniforms = {
     uTime: uniform(0),
+    uLastTime: uniform(0),
     uWind: uniform(1.0),
     uSunDir: uniform(new THREE.Vector3(-0.55, 0.18, -0.81).normalize()),
     uSunColor: uniform(new THREE.Color(1.0, 0.72, 0.42)),
@@ -511,9 +525,12 @@ export function buildMeadowField(
 
           const fadeIn = l.fadeIn <= 0 ? float(1.0) : smoothstep(float(l.rMin), float(l.rMin + l.fadeIn), dW);
           const fadeOut = float(1.0).sub(smoothstep(float(l.rMax - l.fadeOut), float(l.rMax), dW));
-          const keepProb = fadeIn.mul(fadeOut).mul(uDensity).toVar();
+          // Tufts shrink towards their outer edge anyway (`outerShrink`), so only their inner edge has to grow.
+          const rare = h3.div(max(uDensity, 0.01)).toVar();
+          const risen = (l.bladesPer > 1 ? fadeIn : fadeIn.mul(fadeOut)).mul(1 + GROW).toVar();
+          const keep = l.bladesPer > 1 ? min(risen, 1.0).mul(fadeOut) : risen;
 
-          If(h3.lessThan(keepProb).and(dist.lessThan(float(l.rMax + 2.0))), () => {
+          If(rare.lessThan(keep).and(dist.lessThan(float(l.rMax + 2.0))), () => {
             const gy = gpuMeadowHeight(rootXZ).toVar();
             const midW = vec3(rootXZ.x, gy.add(l.under ? 0.08 : 0.22), rootXZ.y);
             const clip = uViewProj.mul(vec4(midW, 1.0)).toVar();
@@ -545,7 +562,7 @@ export function buildMeadowField(
                 const hRaw = l.under
                   ? mix(float(0.080), float(0.130), h1)
                   : clamp(mix(float(0.25), float(0.50), h1).mul(vc.heightBias), 0.25, 0.52);
-                const height = hRaw.mul(l.far ? mix(float(0.03), float(1.0), outerShrink) : l.under ? mix(float(0.22), float(1.0), outerShrink) : float(1.0));
+                const height = hRaw.mul(l.far ? mix(float(0.03), float(1.0), outerShrink) : l.under ? mix(float(0.22), float(1.0), outerShrink) : float(1.0)).mul(clamp(risen.sub(rare).div(GROW), 0.0, 1.0));
                 const yaw = mix(vc.yawBias, h2.mul(6.283185), 0.55);
                 const lean = l.under
                   ? mix(float(0.32), float(0.65), h4)
@@ -597,6 +614,7 @@ export function buildMeadowField(
       time: number, sunDir: THREE.Vector3, sunColor: THREE.Color, skyColor: THREE.Color,
       carX: number, carZ: number, carYaw: number,
     ): void => {
+      u.uLastTime.value = u.uTime.value;
       u.uTime.value = time;
       u.uSunDir.value.copy(sunDir).normalize();
       u.uSunColor.value.copy(sunColor);
@@ -647,17 +665,22 @@ export function buildMeadowField(
   };
   const glLayers = phone
     ? [
-        { segs: 7, bladesPer: 1, rMin: 0, rMax: 4.0, spacing: 0.12, wScale: 1.0, max: 2500, under: false, far: false },
-        { segs: 3, bladesPer: 1, rMin: 3.0, rMax: 9.0, spacing: 0.25, wScale: 1.6, max: 2500, under: false, far: false },
-        { segs: 1, bladesPer: 4, rMin: 7.0, rMax: 32.0, spacing: 0.80, wScale: 3.2, max: 2500, under: false, far: true },
-        { segs: 1, bladesPer: 4, rMin: 0, rMax: 12.0, spacing: 0.28, wScale: 2.2, max: 2500, under: true, far: false },
+        { segs: 7, bladesPer: 1, rMin: 0, rMax: 4.0, fadeIn: 0, warp: 0.1, spacing: 0.12, wScale: 1.0, max: 2500, under: false, far: false },
+        { segs: 3, bladesPer: 1, rMin: 3.0, rMax: 9.0, fadeIn: 1.2, warp: 0.1, spacing: 0.25, wScale: 1.6, max: 2500, under: false, far: false },
+        { segs: 1, bladesPer: 4, rMin: 7.0, rMax: 32.0, fadeIn: 2.0, warp: 1.0, spacing: 0.80, wScale: 3.2, max: 2500, under: false, far: true },
+        { segs: 1, bladesPer: 4, rMin: 0, rMax: 12.0, fadeIn: 0, warp: 0.25, spacing: 0.28, wScale: 2.2, max: 2500, under: true, far: false },
       ]
     : [
-        { segs: 7, bladesPer: 1, rMin: 0, rMax: 4.2, spacing: 0.082, wScale: 1.0, max: 8000, under: false, far: false },
-        { segs: 3, bladesPer: 1, rMin: 3.2, rMax: 15.5, spacing: 0.165, wScale: 1.9, max: 16000, under: false, far: false },
-        { segs: 1, bladesPer: 5, rMin: 11.0, rMax: 92.0, spacing: 0.68, wScale: 4.6, max: 22000, under: false, far: true },
-        { segs: 1, bladesPer: 5, rMin: 0, rMax: 26.0, spacing: 0.24, wScale: 3.2, max: 14000, under: true, far: false },
+        { segs: 7, bladesPer: 1, rMin: 0, rMax: 4.2, fadeIn: 0, warp: 0.1, spacing: 0.082, wScale: 1.0, max: 8000, under: false, far: false },
+        { segs: 3, bladesPer: 1, rMin: 3.2, rMax: 15.5, fadeIn: 1.2, warp: 0.1, spacing: 0.165, wScale: 1.9, max: 16000, under: false, far: false },
+        { segs: 1, bladesPer: 5, rMin: 11.0, rMax: 92.0, fadeIn: 4.0, warp: 1.0, spacing: 0.68, wScale: 4.6, max: 22000, under: false, far: true },
+        { segs: 1, bladesPer: 5, rMin: 0, rMax: 26.0, fadeIn: 0, warp: 0.25, spacing: 0.24, wScale: 3.2, max: 14000, under: true, far: false },
       ];
+
+  /** The outer part of a layer of single blades over which they thin out. */
+  const GL_FADE = 0.28;
+  /** How far the camera may move before the lists are made anew, m. They reach that much farther. */
+  const GL_STEP = 0.5;
 
   const glMeshes: { pose: Float32Array; style: Float32Array; pAttr: THREE.InstancedBufferAttribute; sAttr: THREE.InstancedBufferAttribute; geo: THREE.InstancedBufferGeometry; cfg: typeof glLayers[number] }[] = [];
   const geometries: THREE.BufferGeometry[] = [];
@@ -685,7 +708,15 @@ export function buildMeadowField(
       `meadow: gl layer${i}`,
       noiseTex, fiberTex, trail, u,
       { isTuft: cfg.bladesPer > 1, isUndergrowth: cfg.under, isFar: cfg.far },
-      () => ({ rootPos: ap.xyz, height: ap.w, width: as.x, yaw: as.y, lean: as.z, tint: as.w }),
+      () => {
+        // The lists are made anew only now and then, so how far a blade has grown is worked out here, in every picture.
+        const d = length(ap.xz.sub(cameraPosition.xz)).toVar();
+        const wave = sin(ap.x.mul(0.08).add(ap.z.mul(0.05))).mul(4.5).add(cos(ap.x.mul(0.03).sub(ap.z.mul(0.07))).mul(3.0)).toVar();
+        const fadeIn = cfg.fadeIn > 0 ? smoothstep(cfg.rMin, cfg.rMin + cfg.fadeIn, d.add(wave.mul(0.1))) : float(1.0);
+        const fadeOut = cfg.bladesPer > 1 ? float(1.0) : float(1.0).sub(smoothstep(cfg.rMax * (1 - GL_FADE), cfg.rMax, d.add(wave.mul(cfg.warp))));
+        const grown = clamp(fadeIn.mul(fadeOut).mul(1 + GROW).sub(as.w.div(max(uDensity, 0.01))).div(GROW), 0.0, 1.0);
+        return { rootPos: ap.xyz, height: ap.w.mul(grown), width: as.x, yaw: as.y, lean: as.z, tint: as.w };
+      },
     );
     materials.push(mat);
 
@@ -698,6 +729,7 @@ export function buildMeadowField(
 
   const lastCam = new THREE.Vector3(1e9, 0, 1e9);
   const lastFwd = new THREE.Vector3();
+  let lastDensity = -1;
   const fwd = new THREE.Vector3();
   const smooth01 = (a: number, b: number, x: number): number => {
     const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
@@ -709,6 +741,7 @@ export function buildMeadowField(
     time: number, sunDir: THREE.Vector3, sunColor: THREE.Color, skyColor: THREE.Color,
     carX: number, carZ: number, carYaw: number,
   ): void => {
+    u.uLastTime.value = u.uTime.value;
     u.uTime.value = time;
     u.uSunDir.value.copy(sunDir).normalize();
     u.uSunColor.value.copy(sunColor);
@@ -717,17 +750,19 @@ export function buildMeadowField(
     u.uPixelAngle.value = (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov * 0.5))) / Math.max(1, r.domElement.height);
 
     camera.getWorldDirection(fwd);
-    if (camera.position.distanceToSquared(lastCam) > 0.25 || fwd.dot(lastFwd) < 0.995) {
+    if (camera.position.distanceToSquared(lastCam) > GL_STEP * GL_STEP || fwd.dot(lastFwd) < 0.995 || uDensity.value !== lastDensity) {
+      lastDensity = uDensity.value;
       lastCam.copy(camera.position);
       lastFwd.copy(fwd);
       const fl = Math.hypot(fwd.x, fwd.z) || 1;
       const ux = fwd.x / fl, uz = fwd.z / fl;
       for (let li = 0; li < glMeshes.length; li++) {
         const m = glMeshes[li];
-        const { spacing, rMin, rMax, wScale, max, under, far } = m.cfg;
+        const { spacing, rMin, rMax, fadeIn, warp: warpBy, wScale, max, under, far } = m.cfg, tuft = under || far;
         const cX = Math.floor(camera.position.x / spacing);
         const cZ = Math.floor(camera.position.z / spacing);
-        const radCells = Math.ceil(rMax / spacing);
+        const reach = tuft ? rMax : rMax + 7.5 * warpBy + GL_STEP;
+        const radCells = Math.ceil(reach / spacing);
         let cnt = 0;
         for (let dz = -radCells; dz <= radCells && cnt < max; dz++) {
           for (let dx = -radCells; dx <= radCells && cnt < max; dx++) {
@@ -737,15 +772,17 @@ export function buildMeadowField(
             const wz = (cz + 0.06 + h2 * 0.88) * spacing;
             const rx = wx - camera.position.x, rz = wz - camera.position.z;
             const d = Math.hypot(rx, rz);
-            if (d < rMin || d > rMax) continue;
+            if (d > reach) continue;
             if (d > 2.2 && (rx * ux + rz * uz) / d < 0.44) continue;
             // Smooth 40->80 m domain-warped density fade & height shrink on WebGL 2 too (NO hard edge at 58 m!).
-            const warp = (Math.sin(wx * 0.08 + wz * 0.05) * 4.5 + Math.cos(wx * 0.03 - wz * 0.07) * 3.0) * (far ? 1 : 0.25);
-            const dW = d + warp;
+            const wave = Math.sin(wx * 0.08 + wz * 0.05) * 4.5 + Math.cos(wx * 0.03 - wz * 0.07) * 3.0;
+            const dW = d + wave * warpBy;
             const h3 = hashCpu(cx - 17.3, cz + 47.9), h4 = hashCpu(cx + 63.4, cz - 29.2);
-            const fadeOutSpan = far ? 50.0 : under ? 8.0 : rMax * 0.28;
-            const keep = (1 - smooth01(rMax - fadeOutSpan, rMax, dW)) * uDensity.value;
-            if (h3 > keep) continue;
+            const fadeOutSpan = far ? 50.0 : under ? 8.0 : rMax * GL_FADE;
+            // Everything that can grow into view before the lists are made anew. The shader has the exact height.
+            const near = fadeIn > 0 ? smooth01(rMin, rMin + fadeIn, d + wave * 0.1 + GL_STEP) : 1;
+            const out = 1 - smooth01(rMax - fadeOutSpan, rMax, tuft ? dW : dW - GL_STEP);
+            if (h3 / Math.max(uDensity.value, 0.01) >= (tuft ? Math.min(1, near * (1 + GROW)) * out : near * out * (1 + GROW))) continue;
             const shrink = far ? (1 - smooth01(40, rMax, dW)) : under ? (1 - smooth01(rMax - 8, rMax, dW)) : 1;
             const h = (under ? (0.075 + h1 * 0.05) : (0.25 + h1 * 0.25)) * (far ? 0.03 + 0.97 * shrink : under ? 0.22 + 0.78 * shrink : 1);
             const w = (under ? 0.020 : 0.0055 + h4 * 0.0065) * (far ? 2.6 + (wScale * 1.4 - 2.6) * smooth01(rMin, rMax, d) : wScale);

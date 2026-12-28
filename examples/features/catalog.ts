@@ -1038,25 +1038,37 @@ light.uLampColor.value.set(0xffcb7b).multiplyScalar(night);`,
   {
     slug: 'grass',
     title: 'Evening meadow grass',
-    summary: 'Fresh-start meadow prototype: thin curved opaque blades grouped in clumps, matched to the exact ground color underneath, with wind waves and car tracks.',
+    summary: 'A closed meadow of single thin blades in evening light: clumps, wind, seed heads and flowers, and a car that presses its tracks into it.',
     area: 'Nature',
-    layer: 'core',
+    layer: 'experimental',
     icon: '🌾',
     tint: 'linear-gradient(135deg,#2a3e19,#70542a)',
     about: [
-      'Each clump holds several thin curved blades (1.8–2.9 cm wide at the foot, 28–50 cm long, 4 segments near the camera) with folded-V normals and zero alpha-testing so early-Z stays active.',
-      'The terrain and every blade share the exact <code>meadowGroundAlbedo(xz)</code> TSL function so hiding the grass keeps the meadow color identical from 20 m away, eliminating visible ring boundaries.',
+      'Every blade near you is a curved ribbon of its own, 0.5 to 1.2 cm wide at the foot and 25 to 50 cm long: 7 segments close by, 3 farther away, and tufts of five single triangles beyond that. Short dark tufts between them hide the ground. Nothing is cut out of a picture, so no pixel is drawn for nothing.',
+      'The blades lean together in clumps, bend in slow waves of wind, let the low sun through and never get thinner than a pixel. They take their color from the ground they stand on, so the meadow keeps its color where they end.',
+      'On WebGPU a compute shader places the blades around the camera in every picture and keeps those in view. On WebGL 2 the processor does it, with fewer blades.',
+      'Choose <b>Close-up</b> to see single blades, or switch the grass off to see the ground alone. Experimental: the code is part of this page (<code>examples/features/grass/</code>) and not yet of the engine.',
     ],
     cost: [
-      ['Draws', '3 opaque instanced rings (near / mid / far)'],
-      ['Tracks', 'CPU-stamped 256×256 RGBA8 press/push trail, 0 extra GPU passes'],
-      ['Backends', 'WebGPU and WebGL 2'],
+      ['Blades in view', 'about 190,000 on High, 330,000 on Ultra, 10,000 on a phone'],
+      ['Graphics time, High', '2.7 ms for the grass at 1920×1080 (chase camera), measured on a Quadro P1000'],
+      ['Graphics time, Ultra', '4.5 ms at 1920×1080, on the same card'],
+      ['Draw calls', '4 for the blades, 2 for seed heads and flowers'],
+      ['Compute passes', '5 a picture on WebGPU, none on WebGL 2'],
+      ['Tracks', 'one 256×256 picture, painted on the processor'],
+      ['Backends', 'WebGPU, and WebGL 2 with about 110,000 blades on High'],
     ],
-    snippet: `const trail = new MeadowTrail();
-const meadow = buildMeadow(scene, { phone, trail });
-trail.stampCar(car.x, car.z, car.yaw, wheels, dt);
-meadow.update(time, sky.sunDir, sunColor, skyColor);`,
-    keywords: ['grass', 'meadow', 'blades', 'wind', 'tracks', 'evening'],
+    snippet: `// These two are files of this page, not of the engine:
+import { MeadowTrail } from './meadow';
+import { buildMeadowField } from './meadowField';
+
+const trail = new MeadowTrail();
+const meadow = buildMeadowField(pipeline.renderer, scene, { tier: pipeline.tier, trail });
+// in every picture, before pipeline.render(dt):
+trail.stampCar(car.x, car.z, car.yaw, wheels, dt); // wheels: four { x, z }
+meadow.update(pipeline.renderer, camera, time, sky.sunDir, sunColor, skyColor, car.x, car.z, car.yaw);`,
+    docs: [{ label: 'How it is made, and what was measured', href: GH + 'docs/benchmarks/j118_closed_meadow.md' }],
+    keywords: ['grass', 'meadow', 'blades', 'wind', 'tracks', 'evening', 'flowers', 'seed heads', 'compute', 'indirect'],
   },
 ];
 
