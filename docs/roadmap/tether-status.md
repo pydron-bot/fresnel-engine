@@ -2,6 +2,16 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-28 — Job 125 complete: Night Drive 10-mile streaming skeleton running on WebGPU & WebGL 2 (`feat/night-drive`)
+
+- **`contract.ts` v1.0.0** pushed first at `9a2d734f`; **`docs/roadmap/night-drive.md`** pushed at `eaf0463b`.
+- **Skeleton running with `0` errors on WebGPU & WebGL 2 (Quadro P1000, real I-44 `route.bin.gz` exits 247 → 239, ~17 km):**
+  - `route/routeData.ts`: real double-precision decoder for `wb` & `eb` (handles `eb`/`wb` cumulative length drift via `matchOppositeStationS`, gzip magic-byte check for dev/prod parity), plus curved `off`/`on` ramps for exits `247`, `242`, `240`, `239`.
+  - `world/ribbonStream.ts` + `roadWorker.ts` + `worldStream.ts`: worker-backed fixed-slot pool, zero holes at **100 mph**, max main-thread commit **`1.30–2.00 ms`** (`0.00 ms` steady state), floating-origin subtraction at `s = 72.7–83.5 km`.
+  - `light/units.ts` + `beams.ts` + `nightShader.ts`: shared pre-exposed `cd/m²` scale, `beamCandela` low/high cut-off LUT, retroreflective lane paint, dark Ozark hills silhouette + stars.
+  - Note: `renderer.info.render.calls` reads `~290–306` in the skeleton (separate mesh per slot; **Job 126** merges streamed slots into 1 dynamic ring buffer per LOD -> 3 draw calls total for the whole road!).
+- **Next:** Job 126 (first 10 miles to full quality: road joints, rumble strips, guard rail & median cable, rock cuts, verges, Ozark forest, creek bridges, reference markers, true-size federal-font retroreflective highway signs, `0` in-drive compiles, `<= 2 ms` stream).
+
 ## 2026-12-28 — Night Drive started: `contract.ts` v1.0.0 pushed FIRST (`feat/night-drive` @ `9a2d734f`)
 
 - **`origin/feat/night-drive`** created from `origin/wip/night-drive` (`b9821525`).
