@@ -1,3 +1,4 @@
+import { roomShell } from './shell';
 import * as T from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { FloorPlan, Item } from '../../src/experimental/buildings/rooms';
@@ -15,7 +16,7 @@ const oak = 0x70452e,
   brass = 0xc78c4c;
 
 /** A single generation owns its buffers, lamps and textures. Merge repeated finishes before upload. */
-export function interior(p: FloorPlan, phone: boolean) {
+export function interior(p: FloorPlan, phone: boolean, outside: 'study' | 'town' = 'study') {
   const group = new T.Group();
   const signs: T.CanvasTexture[] = [];
   function sign(x: number, z: number, y: number, width: number, title: string, line: string) {
@@ -206,7 +207,8 @@ export function interior(p: FloorPlan, phone: boolean) {
     add(new T.BoxGeometry(width, 0.02, 0.34), glow, x, p.height - 0.11, z);
     if (!phone && (room.name === 'Kitchen' || room.name === 'Bathroom')) light(x, p.height - 0.19, z, 3.8, 3);
   }
-  street(p, box, add, solid);
+  if (outside === 'study') street(p, box, add, solid);
+  else roomShell(p, (r, y, h, col) => box(r.x, y + h / 2, r.z, r.w, h, r.d, Number.parseInt(col.slice(1), 16)));
   for (const [mat, list] of batches) {
     const geom = mergeGeometries(list, false);
     const mesh = new T.Mesh(geom, mat);
