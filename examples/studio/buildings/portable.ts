@@ -7,6 +7,44 @@ import { elevation } from './elevations';
 type Rect = [number, number, number, number];
 const span = (a: Point, b: Point) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 
+// Project the real canopy, returns, balconies and plant onto two receivers.
+// Composite once per plane so overlapping supports cast one consistent shadow.
+function cast(
+  c: CanvasRenderingContext2D,
+  faces: Face[],
+  rect: Rect,
+  plane: number,
+  roof: boolean,
+  w: number,
+  h: number,
+  left = -w / 2,
+) {
+  const [x, y, a, b] = rect;
+  const mask = document.createElement('canvas');
+  mask.width = Math.ceil(a);
+  mask.height = Math.ceil(b);
+  const ink = mask.getContext('2d')!;
+  ink.fillStyle = '#0d1c28';
+  for (const f of faces) {
+    if (f.tile !== undefined) continue;
+    const depth = roof ? 1 : 2;
+    if (!f.p.some((v) => v[depth] > plane + 0.012)) continue;
+    if (f.p.some((v) => v[depth] < plane - 0.21)) continue;
+    ink.beginPath();
+    for (const v of f.p) {
+      const d = Math.max(0, v[depth] - plane);
+      const u = v[0] + (roof ? 0.47 : 0.62) * d;
+      const t = roof ? v[2] + h / 2 - 0.76 * d : h - v[1] + 1.31 * d;
+      ink.lineTo(((u - left) * a) / w, (t * b) / h);
+    }
+    ink.fill();
+  }
+  c.save();
+  c.globalAlpha = 0.36;
+  c.drawImage(mask, x, y, a, b);
+  c.restore();
+}
+
 // Use the same 1536 × 922 texture allocation as the old cropped district tile.
 // Reuse the lower strip for surfacing otherwise untextured faces.
 export function portable(site: Parcel) {
@@ -20,6 +58,7 @@ export function portable(site: Parcel) {
   const cols = tower ? 4 : mill ? 3 : site.facades.length === 4 ? 2 : 3;
   const rows = Math.ceil(site.facades.length / cols);
   const base = 712;
+  const faces = closeFaces(site);
   const walls = site.facades.map((wall, i): Rect => {
     const w = width / cols,
       h = base / rows,
@@ -68,14 +107,29 @@ export function portable(site: Parcel) {
     c.fillStyle = shade;
     c.fillRect(x, base, 384, 210);
   }
+  const front = site.facades[0];
+  cast(c, faces, walls[0], r.depth / 2 + (mill ? r.hall : 0), false, front.width, front.height, -r.width / 2);
+  const roof: Rect = [1154, base + 2, 340, 206];
+  const top = r.storey * r.floors + (r.kind === 'apartments' ? 0.4 : 0);
+  // The flats have a 16.5 cm projecting roof slab. Tower terraces narrow at each setback.
+  const cut = tower ? 2 * (1.4 + 1.5 * r.setbacks) : r.kind === 'apartments' ? -0.33 : 0;
+  const rw = r.width - cut,
+    rd = r.depth - cut;
+  if (!mill) {
+    c.drawImage(canvas, ...felt, ...roof);
+    cast(c, faces, roof, top, true, rw, rd);
+  }
   // One deterministic grain pass over painted areas. Leave the white chip clean.
   const pixels = c.getImageData(0, 0, width, height);
   for (let i = 0; i < width * height; i++) {
-    if (i >= base * width && i % width >= 1152) continue;
-    const a = (sample(r.seed, i) - 0.5) * (i < base * width ? 7 + 14 * r.wear : 39);
+    if (i >= base * width && i % width >= 1496) continue;
+    const slot = Math.floor(i / (width * 3)) * 512 + Math.floor((i % width) / 3);
+    const a = (sample(r.seed, slot) - 0.5) * (i < base * width ? 7 + 14 * r.wear : 26);
     for (let k = 0; k < 3; k++) pixels.data[i * 4 + k] += a;
   }
   c.putImageData(pixels, 0, 0);
+  plain[0] = 1504;
+  plain[2] = 16;
   function surface(f: Face) {
     if (f.tile !== undefined) return walls[f.tile];
     const [a, b, d] = f.p;
@@ -94,16 +148,25 @@ export function portable(site: Parcel) {
     uv: number[] = [],
     indices: number[] = [];
   const ink = new T.Color();
-  for (const f of closeFaces(site)) {
+  for (const f of faces) {
     const start = positions.length / 3;
-    const [x, y, w, h] = surface(f);
+    const deck =
+      !mill &&
+      f.tile === undefined &&
+      f.p.every(
+        (v) =>
+          Math.abs(v[1] - top) < 0.005 && Math.abs(v[0]) <= rw / 2 + 0.001 && Math.abs(v[2]) <= rd / 2 + 0.001,
+      ) &&
+      span(f.p[0], f.p[1]) > 1;
+    const [x, y, w, h] = deck ? roof : surface(f);
     const [l, b, right, t] = f.uv ?? [0, 0, 1, 1];
     ink.setHex(f.color);
     for (const [j, v] of f.p.entries()) {
       const sun = f.pane ? (j < 2 ? 0.76 : 1) : f.tile === undefined && v[1] <= 0.22 ? 0.64 : 1;
       positions.push(...v);
       colors.push(ink.r * sun, ink.g * sun, ink.b * sun);
-      uv.push((x + (j === 0 || j === 3 ? l : right) * w) / width, (y + (1 - (j < 2 ? b : t)) * h) / height);
+      if (deck) uv.push((x + (0.5 + v[0] / rw) * w) / width, (y + (0.5 + v[2] / rd) * h) / height);
+      else uv.push((x + (j === 0 || j === 3 ? l : right) * w) / width, (y + (1 - (j < 2 ? b : t)) * h) / height);
       if (j >= 2) indices.push(start, start + j - 1, start + j);
     }
   }

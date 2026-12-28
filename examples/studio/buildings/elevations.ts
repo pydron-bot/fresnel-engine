@@ -79,15 +79,29 @@ export function elevation(c: Brush, p: Parcel, wall: Wall, side: number) {
         c.beginPath();
         c.rect(x, y, width, height);
         c.clip();
+        if (tower) {
+          // A single sky across the curtain wall. Each pane samples its part of
+          // the reflected buildings below the horizon, with slight offsets at seams.
+          const sky = shade(0, h, '#5182a0', '#8bb0c2', '#d5dfdc');
+          box(sky, x, y, width, height);
+          const block = Math.floor(j / 3);
+          const roof = h - Math.min(h * 0.31, 7 + sample(seed, block + 700) * 17) + blind * 0.45;
+          if (y + height > roof) {
+            box(shade(roof, h - roof, '#536878', '#203643'), x, roof, width, h - roof);
+            if (y >= roof)
+              for (let i = 0; i < 2; i++)
+                box('#11293960', x + width * (0.14 + 0.48 * i), y + 0.32, width * 0.32, height * 0.61);
+          }
+          box(warm ? '#e8b88030' : 'rgba(21,47,68,' + (0.06 + blind * 0.19) + ')', x, y, width, height);
+          if (blind > 0.59) box('#d5d3bf43', x, y, width, height * (blind - 0.45));
+          box('#d5e7e970', x, y, 0.068, height);
+          box('#1a354890', x, y, width, 0.18);
+          c.restore();
+          continue;
+        }
         const tint = warm ? '#b89368' : '#607e8a';
         box(
-          shade(
-            y,
-            height,
-            display ? '#302c2a' : tower ? '#73a4bd' : tint,
-            display ? '#604637' : tower ? '#496b80' : '#395366',
-            '#182938',
-          ),
+          shade(y, height, display ? '#302c2a' : tint, display ? '#604637' : '#395366', '#182938'),
           x,
           y,
           width,
@@ -97,11 +111,12 @@ export function elevation(c: Brush, p: Parcel, wall: Wall, side: number) {
           // A shop window has a lit interior, shelves, stock and a reflection on the outside.
           for (let k = 0; k < 3; k++) {
             const base = y + height - 0.16 - k * 0.43;
+            if (k === 2 && sample(seed, id) > 0.5) continue;
             for (let l = 0; l < 15; l++) {
               const a = sample(seed + id * 57, k * 53 + l),
                 size = 0.11 + 0.24 * a;
               box(
-                ['#cb9256', '#c4b388', '#7c8772', '#905545', '#526475'][Math.floor(a * 5)],
+                ['#cb9256', '#c4b388', '#7c8772', '#905545', '#526475'][(r.palette + Math.floor(a * 5)) % 5],
                 x + 0.06 + (width * l) / 15,
                 base - size,
                 width / 19,
@@ -112,10 +127,16 @@ export function elevation(c: Brush, p: Parcel, wall: Wall, side: number) {
             box('#cb9658', x, base, width, 0.021);
           }
           box('#ffcf77', x + width * 0.29, y + 0.19, width * 0.42, 0.055);
+          if (sample(seed, j + 85) > 0.46 && width > 1.7) {
+            const u = x + width * 0.19;
+            box('#ad6c47', u - 0.22, y + 0.24, 0.48, 0.66);
+            box('#f8c386', u - 0.12, y + 0.41, 0.26, 0.25);
+            box('#573325', u - 0.17, y + 0.75, 0.37, 0.041);
+          }
         } else if (!mill) {
-          const extent = blind * (tower ? 0.31 : 0.66) * height;
+          const extent = blind * 0.66 * height;
           box(warm ? '#d5b07e99' : '#bdc7bd73', x, y, width, extent);
-          if (!tower) {
+          {
             for (let u = 0.08; u < extent; u += 0.1) box('#24314159', x, y + u, width, 0.022);
             const folds = 1 + Math.floor(5 * sample(seed + id, 12));
             for (let k = 0; k < folds; k++) box(k % 2 ? '#ddd1b649' : '#d5cfb32c', x + k * 0.09, y, 0.089, height);
@@ -132,14 +153,14 @@ export function elevation(c: Brush, p: Parcel, wall: Wall, side: number) {
         box(shade(y, 0.32, '#0f1924ab', '#111a2410'), x, y, width, 0.32);
         box('#10192064', x, y, 0.088, height);
         box('#bfe3ea8c', x + width - 0.048, y, 0.045, height);
-        if (!tower) {
+        {
           const panes = mill ? Math.max(2, Math.round((pitch - 0.88) / 1.18)) : 2;
           for (let k = 1; k < panes; k++)
             box(mill ? '#273843' : '#b9c1bb', x + (width * k) / panes - 0.03, y, 0.06, height);
           box(mill ? '#273843' : '#c1c4b4', x, y + height * (shop ? 0.41 : 0.44), width, 0.06);
         }
         c.restore();
-        if (!tower) {
+        {
           box(shade(y + height, 0.27, '#181c226a', '#251d1900'), x - 0.06, y + height + 0.04, width + 0.14, 0.27);
           for (const u of [x, x + width - 0.12]) {
             const run = 0.24 + sample(seed + 67, id) * 0.63;
@@ -167,9 +188,11 @@ export function elevation(c: Brush, p: Parcel, wall: Wall, side: number) {
         box(shade(y, 0.22, '#90a4a3', '#617681', '#47565b'), x - 2.06, y, 4.12, 0.23);
       }
       box(shade(h - 5.22, 2.3, '#161f29da', '#1220270d'), x - 2.36, h - 5.22, 4.72, 2.32);
-      box('#ffd084', x - 0.52, h - 6.32, 1.04, 0.9);
+      const sign = pitch >= 6.7 ? x - 2.99 : x;
+      const top = pitch >= 6.7 ? h - 3.8 : h - 4.32;
+      box('#ffd084', sign - 0.52, top, 1.04, 0.9);
       c.save();
-      c.translate(x, h - 5.61);
+      c.translate(sign, top + 0.71);
       c.scale(0.01, 0.01);
       c.font = 'bold 75px sans-serif';
       c.fillStyle = '#212931';

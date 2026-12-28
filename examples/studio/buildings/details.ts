@@ -4,8 +4,7 @@ import { buildingBudgets } from '../../../src/experimental/buildings/surface';
 
 const graphite = 0x26333b,
   brass = 0xbc8b4a,
-  alloy = 0x84959c,
-  edge = 0xcdd3cd;
+  alloy = 0x84959c;
 export function detailed(kind: string) {
   return ['shop', 'factory', 'apartments', 'tower'].includes(kind);
 }
@@ -158,12 +157,14 @@ export function closeFaces(p: Parcel) {
           );
       }
       if (shop) {
-        const u = -w * 0.24,
-          v = -d * 0.18;
+        const u = -w * (0.16 + sample(r.seed, 561) * 0.14),
+          v = -d * (0.06 + sample(r.seed, 513) * 0.23);
         m.block(graphite, u, h + 0.055, v, 1.95, 0.11, 1.43);
         m.block(0xa49e91, u, h + 0.38, v, 1.66, 0.6, 1.21);
         for (let i = 0; i < 5; i++) m.block(graphite, u, h + 0.2 + 0.09 * i, v + 0.611, 1.42, 0.044, 0.03);
         m.block(0x60696d, u, h + 0.26, v + d * 0.26, 0.33, 0.42, d * 0.51);
+        m.block(graphite, u, h + 0.24, v + d * 0.5, 0.6, 0.54, 0.6);
+        m.block(alloy, u, h + 0.55, v + d * 0.5, 0.73, 0.09, 0.73);
         m.block(alloy, u, h + 0.7, v, 1.72, 0.066, 1.32);
       } else {
         const y = h + (tower ? 3.2 : 0.2);
@@ -174,12 +175,58 @@ export function closeFaces(p: Parcel) {
           for (let l = -4; l <= 4; l++) m.block(alloy, u + l * 0.16, y + 1.73, v, 0.061, 0.052, 1.49);
         }
         const run = Math.min(0.67 * a, 6);
+        if (!r.machines) return;
+        const end = tower ? 2.86 : 0.09;
+        const elbow = Math.max(end + 0.56, b * 0.69);
+        const inlet = tower ? Math.min(run - 0.56, a * 0.39) : (r.machines - 1) * 1.14;
+        for (const sign of inlet ? [-1, 1] : [1]) {
+          const u = inlet * sign;
+          m.block(graphite, u, top + 0.4, end, 0.66, 0.74, 0.52);
+          m.block(alloy, u, top + 0.32, (elbow + end) / 2, 0.39, 0.41, elbow - end);
+          m.block(0x51616b, u, top + 0.32, elbow, 0.51, 0.53, 0.53);
+          for (let j = end + 0.56; j < elbow - 0.2; j += 0.91)
+            m.block(graphite, u, top + 0.32, j, 0.42, 0.44, 0.06);
+        }
         for (const dz of [-0.29, 0.29]) {
-          m.block(0x697a82, 0, top + 0.21, b * 0.69 + dz, run * 2, 0.25, 0.37);
-          for (const sign of [-1, 1]) m.block(alloy, sign * run, top + 0.21, b * 0.345 + dz, 0.37, 0.25, 0.69 * b);
+          m.block(0x697a82, 0, top + 0.21, elbow + dz, (inlet + 0.38) * 2, 0.25, 0.37);
+          for (const sign of [-1, 1])
+            m.block(graphite, sign * (inlet + 0.31), top + 0.15, elbow + dz, 0.17, 0.3, 0.43);
         }
       }
     });
+  }
+  // Window boxes follow the seed and the accessible balconies. Keep each
+  // planting together if a very tall block runs out of close-up geometry.
+  if (shop || kind === 'apartments') {
+    for (let floor = 1; floor < r.floors; floor++) {
+      for (const side of [-1, 1]) {
+        const seed = r.seed + floor * 53 + side * 11;
+        if (sample(seed, 4) < 0.42) continue;
+        const u = shop ? -w / 2 + pitch * (side < 0 ? 0.5 : p.facades[0].bays - 0.5) : side * w * 0.32;
+        const v = shop ? z + 0.24 : z + 1.57;
+        const y = floor * s + (shop ? 0.73 : 0.87);
+        const size = Math.min(1.46, pitch * 0.43);
+        group((m) => {
+          m.block(0xad694d, u, y, v, size, 0.235, 0.31);
+          m.block(0x734536, u, y + 0.13, v, size + 0.065, 0.06, 0.35);
+          for (let k = 0; k < 9; k++) {
+            const a = u + size * (k / 10 - 0.4);
+            const leaf = sample(seed, k + 21);
+            m.block(
+              [0x486139, 0x65804c, 0x364833][k % 3],
+              a,
+              y + 0.18,
+              v + leaf * 0.12,
+              0.19,
+              0.09 + leaf * 0.25,
+              0.22,
+            );
+            if (leaf > 0.38)
+              m.block(side === 1 ? 0xf1ca7c : 0xd77562, a, y + 0.23 + 0.14 * leaf, v + 0.18, 0.091, 0.084, 0.1);
+          }
+        });
+      }
+    }
   }
   // Profile strips, sills and paired mullions inside the existing 15 cm rebates.
   for (const f of p.levels[0]) {

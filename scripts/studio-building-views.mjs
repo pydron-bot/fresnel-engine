@@ -27,9 +27,9 @@ const host = await createServer({
       load(id) {
         if (id === '/review.js')
           return `import * as T from 'three/webgpu';
- import {model,preset} from '/studio/buildings/asset.ts';
+ import {model,preset,buildingGlb,readBuilding} from '/studio/buildings/asset.ts';
  import {plot} from '/studio/buildings/plot.ts';
- export {T,model,preset,plot}`;
+ export {T,model,preset,plot,buildingGlb,readBuilding}`;
       },
     },
   ],
@@ -42,11 +42,11 @@ try {
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => {
-    if (m.type() === 'error') console.error(m.text().slice(0, 240));
+    if (m.type() === 'error') errors.push(m.text().slice(0, 240));
   });
   await page.goto(host.resolvedUrls.local[0] + 'review.html');
   await page.evaluate(async () => {
-    const { T, model, preset, plot } = await import('/review.js');
+    const { T, model, preset, plot, buildingGlb, readBuilding } = await import('/review.js');
     const renderer = new T.WebGPURenderer({ antialias: true, forceWebGL: true });
     renderer.setSize(960, 600);
     document.body.append(renderer.domElement);
@@ -55,7 +55,7 @@ try {
       camera = new T.PerspectiveCamera(51, 1.6, 0.05, 3000);
     const site = plot(scene),
       items = [];
-    window.build = (kind) => {
+    window.build = async (kind) => {
       for (const i of items) i.dispose();
       items.length = 0;
       const bounds = new T.Box3();
@@ -70,7 +70,17 @@ try {
         bounds.expandByObject(item.mesh);
       }
       site.under(bounds);
+      const plan = { recipe: preset(kind), finish: '#ffffff' };
+      const bytes = await buildingGlb(plan);
+      if (JSON.stringify(readBuilding(bytes)) !== JSON.stringify(plan)) throw Error('GLB recipe changed');
+      for (const { mesh, canvas } of items) {
+        if (mesh.geometry.index.count / 3 > 15000 || canvas.width * canvas.height > 1536 * 922)
+          throw Error('Model budget exceeded');
+        const uv = mesh.geometry.attributes.uv.array;
+        if (!uv.every((n) => n >= 0 && n <= 1)) throw Error('UV outside atlas');
+      }
       return {
+        bytes: bytes.byteLength,
         bounds: bounds.getSize(new T.Vector3()).toArray(),
         tris: items.map((i) => i.mesh.geometry.index.count / 3),
       };
