@@ -10,6 +10,7 @@ import {
 } from '../../../src/experimental/buildings/layout';
 import { villageSteps, type CottageSite } from '../../../src/experimental/buildings/village';
 import { observeLoss, restoreView } from '../restoreView';
+import { measured, metricLimits } from '../../../src/experimental/buildings/metric';
 import { handles } from './handles';
 import { air } from './air';
 import { kindOf, phone, places, query as params, setNav, ui as get, viewShift } from './page';
@@ -27,7 +28,9 @@ let recipe = cottageRecipe(),
   night = params.has('evening');
 if (/^\d+$/.test(params.get('seed') ?? '')) recipe.seed = Math.min(4294967295, Number(params.get('seed')));
 type Mode = 'house' | 'compare' | 'village';
+const bounds = { ...cottageLimits, ...metricLimits('cottage') };
 let mode: Mode = kindOf() === 'village' ? 'village' : params.has('compare') ? 'compare' : 'house';
+if (mode !== 'village') recipe = measured(recipe);
 document.title = places[kindOf()] + ' · Buildings from rules · Fresnel Engine';
 get('place').textContent = places[kindOf()];
 const scene = new T.Scene(),
@@ -220,11 +223,11 @@ for (const [k, name] of Object.entries({
   floorHeight: 'Floor height',
   rise: 'Roof rise',
   overhang: 'Overhang',
-  bays: 'Front bays',
+  bays: 'Windows across',
   wear: 'Weathering',
 })) {
   const key = k as keyof typeof cottageLimits;
-  const [min, max, step] = cottageLimits[key];
+  const [min, max, step] = bounds[key];
   const label = document.createElement('label'),
     out = document.createElement('output'),
     input = document.createElement('input');
@@ -234,10 +237,12 @@ for (const [k, name] of Object.entries({
   Object.assign(input, { type: 'range', min, max, step });
   input.setAttribute('aria-label', name);
   input.oninput = () => {
-    recipe = cottageRecipe({ ...recipe, [key]: input.valueAsNumber });
+    recipe = cottageRecipe(measured({ ...recipe, [key]: input.valueAsNumber }, held, key));
+    sync();
     out.textContent = input.value + (step < 1 && key !== 'wear' ? ' m' : '');
-    rebuild(mode === 'compare' || key === 'floors');
+    rebuild();
   };
+  input.onchange = refit;
   sliders.set(key, input);
 }
 function sync() {
@@ -293,7 +298,7 @@ dice.onclick = () => {
   for (const [i, k] of Object.keys(cottageLimits).entries()) {
     const key = k as keyof typeof cottageLimits;
     if (held.has(key)) continue;
-    const [a, b, step] = cottageLimits[key];
+    const [a, b, step] = bounds[key];
     Object.assign(recipe, {
       [key]: Number((a + step * Math.floor(sample(roll, i) * (Math.round((b - a) / step) + 1))).toFixed(2)),
     });
@@ -301,6 +306,7 @@ dice.onclick = () => {
   if (!held.has('chimney')) recipe.chimney = sample(roll, 141) > 0.4;
   if (!held.has('pattern'))
     recipe.pattern = (['plain', 'braces', 'cross'] as const)[Math.floor(sample(roll, 142) * 3)];
+  recipe = measured(recipe, held, 'bays');
   sync();
   rebuild(true);
 };
@@ -312,7 +318,7 @@ function next() {
 }
 get('roll').onclick = next;
 get('reset').onclick = () => {
-  recipe = cottageRecipe();
+  recipe = mode === 'village' ? cottageRecipe() : measured(cottageRecipe());
   held.clear();
   for (const button of panel.querySelectorAll<HTMLButtonElement>('.rule button[aria-pressed]')) {
     button.textContent = 'Lock';
@@ -338,18 +344,26 @@ addEventListener('keydown', (e) => {
 const mark = new T.Vector3();
 let lastDraws = -1,
   lastTriangles = -1;
+function refit() {
+  const dir = camera.position.clone().sub(orbit.target).normalize();
+  fit();
+  if (mode !== 'house') return;
+  camera.position.copy(dir.multiplyScalar(camera.position.distanceTo(orbit.target)).add(orbit.target));
+  orbit.update();
+}
 const shape = handles(
   camera,
   () => recipe,
   null,
   (key, delta, base) => {
-    const [a, b, step] = cottageLimits[key];
-    const value = Math.max(a, Math.min(b, base + step * Math.round(delta / (key === 'floors' ? 34 : 5))));
+    const [a, b, step] = bounds[key];
+    const value = Math.max(a, Math.min(b, base[key] + step * Math.round(delta / step)));
     if (value === recipe[key]) return;
-    recipe = cottageRecipe({ ...recipe, [key]: Number(value.toFixed(2)) });
+    recipe = cottageRecipe(measured({ ...base, [key]: Number(value.toFixed(2)) }, held, key));
     sync();
     rebuild();
   },
+  refit,
 );
 function draw() {
   if (!village) return;
