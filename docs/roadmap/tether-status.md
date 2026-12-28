@@ -2,6 +2,27 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-28 — Job 163 complete: Supercell storm over real brick farmstead collapse, volumetric funnel & meadow (`feat/storm` @ `7ed8662e`)
+
+- **Merged `origin/main` (rc.97 @ `8efc1760`)** and pulled `src/experimental/buildings` from `origin/feat/collapse` (`9c937fa5`) so `feat/storm` builds standalone with real structural collapse.
+- **Rebuilt `examples/features/storm/main.ts` as a cohesive Midwestern supercell farmstead driven by one deterministic seeded `WindField`:**
+  - **Real farmstead collapse (`feat/collapse`):** replaced the temporary teal parking garage full of toy cars with a weathered red-brick 3-story rural granary/farmhouse (`apartment({ kind: 'brick' })` + `districtSteps` + `collapseFrame` + `splitSpans` + `rubbleFor(17, true)`), dropping its windward corner bays, fire-escape stair & roof cleanly into grounded brick rubble under tornadic winds. Added a galvanized metal grain silo, golden round hay bales, split-rail wooden fence, gravel track with tire ruts, and wooden utility poles with sagging catenary power lines.
+  - **Real `hyperTrees` & engine meadow grass:** `oak`, `maple`, and `spruce` (`lod[1]` desktop, `lod[2]` phone) flexing with height-weighted trunk/bough bend and shedding radial swirling torn leaves; `buildTallGrassGeometry()` + `buildGrassClumpGeometry()` instanced in lush prairie olive-green (`0x6c8438` / `0x57702d` with subtle olive emissive so double-sided blade backs stay silky under grazing daylight).
+  - **Sculpted volumetric cloud funnel & brooding supercell sky:** TSL gradient sky dome with a glowing sage-amber hail horizon break behind dark storm clouds; 176 soft layered cloud sprites (NO solid cone!) forming a tight S-curved vortex & warm-brown earth dust collar rising into a tiered mesocyclone wall cloud; subtle translucent rain streaks; wood debris tucked tight inside the vortex; wind agreement arrows OFF by default (toggleable).
+- **3 weakest things caught in captures & mended before reporting:**
+  1. Initial `grassMat` rendered frosted silver-white & `Breeze` blades flashed black -> tinted vertex-color AO masks with rich prairie olive-green + subtle olive back-face emissive.
+  2. Initial teal parking garage with toy cars + snow-capped chalet looked wrong in a prairie field -> swapped to `apartment({ kind: 'brick' })` + `rubbleFor(17, true)` + galvanized silo & hay bales.
+  3. Initial funnel hid behind the foreground oak & Brick building while `tornBranches` floated as dark pencils over open sky -> shifted funnel cleanly left into the glowing horizon gap, tucked smaller splinter planks tight inside the vortex, moved the flagpole clear of the front door, and fixed Phone camera framing (`fov: 56`).
+- **3 weakest remaining items vs Curbside (`docs/benchmarks/j163_proof/j163_curbside_compare.webp`):**
+  1. Far left horizon line (`-X, -Z`) still shows a bare hill silhouette without a distant `hyperTrees` treeline band.
+  2. On desktop (`j163_storm_hero.webp`) the grain silo partially overlaps the funnel's bottom stem (clearer if shifted ~5 m right).
+  3. `apartment({ kind: 'brick' })` uses flat procedural facade windows & rooftop AC boxes rather than a dedicated pitched-roof wooden barn.
+- **Verified (`tsc --noEmit` 0 errors, `tests/storm.test.ts` 3/3 pass, real Quadro P1000 WebGPU `0` console errors):**
+  - High (`1280×720`): **`96` draws**, **`75,074` tris**, `roofCollapsed: true`, `0` errors.
+  - Phone (`390×844`): **`46` draws** (`<= 165`), **`33,116` tris** (`<= 310,000`), `0` errors.
+  - Proofs: `docs/benchmarks/j163_proof/j163_storm_hero.webp`, `j163_storm_states.webp`, `j163_phone.webp`, `j163_curbside_compare.webp`.
+- Next: **Job 164** (combined walkable evening street showcase: weathering + deep surfaces + glass + mirrors + film camera).
+
 ## 2026-12-28 — Job 162 complete: GPU-driven 2,000-strand hair, feathered hairlines & 4 distinct people (2 women, 2 men) (`feat/strand-hair`)
 
 - **Merged `origin/main` (rc.97 @ `8efc1760`)** cleanly into `feat/strand-hair`.
