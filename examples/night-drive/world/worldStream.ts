@@ -180,10 +180,10 @@ export class WorldStream {
       meta[o] = verts[vi + 6]; meta[o + 1] = verts[vi + 7]; meta[o + 2] = verts[vi + 8];
     }
     (e.idxAttr.array as Uint32Array).set(idxs);
-    e.posAttr.needsUpdate = true;
-    e.normAttr.needsUpdate = true;
-    e.metaAttr.needsUpdate = true;
-    e.idxAttr.needsUpdate = true;
+    e.posAttr.clearUpdateRanges(); e.posAttr.addUpdateRange(0, vc * 3); e.posAttr.needsUpdate = true;
+    e.normAttr.clearUpdateRanges(); e.normAttr.addUpdateRange(0, vc * 3); e.normAttr.needsUpdate = true;
+    e.metaAttr.clearUpdateRanges(); e.metaAttr.addUpdateRange(0, vc * 3); e.metaAttr.needsUpdate = true;
+    e.idxAttr.clearUpdateRanges(); e.idxAttr.addUpdateRange(0, ic); e.idxAttr.needsUpdate = true;
     e.geo.setDrawRange(0, ic);
     e.originX = origin[0];
     e.originY = origin[1];

@@ -198,7 +198,7 @@ export class HighwaySigns {
 
     const cv = document.createElement('canvas');
     cv.width = 2048;
-    cv.height = 1024;
+    cv.height = 2048;
     const ctx = cv.getContext('2d')!;
     ctx.fillStyle = '#006b54';
     ctx.fillRect(0, 0, cv.width, cv.height);
@@ -211,33 +211,36 @@ export class HighwaySigns {
       1 - py / cv.height,
     ];
 
-    const m1Exits: ExitDef[] = service.exitsInRange(service.range[0] - 800, service.range[1] + 800)
-      .filter((e) => e.way === 'wb' && ['247', '242', '240', '239'].includes(e.number));
+    const majorNums = ['247', '242', '240', '239', '225', '208', '195', '185', '159', '130', '100', '88', '84'];
+    const allExits: ExitDef[] = service.exitsInRange(0, service.length)
+      .filter((e) => e.way === 'wb' && majorNums.includes(e.number));
 
-    // Reserve atlas rows cleanly for 4 exits (guide 1mi, guide 1/2mi, gore) + speed limit + mileposts
-    m1Exits.forEach((ex, i) => {
-      const col = i * 500 + 20;
-      const lines = [ex.routes.slice(0, 2).join(' / ') || `EXIT ${ex.number}`, ex.destinations[0] ?? 'St. Clair'];
-      drawGuideSign(ctx, col, 48, 460, 240, ex.number, lines, '1 MILE', true);
-      atlasSlots.set(`${ex.id}:1mi`, { uv: uvOf(col, 48, 460, 240), w: 5.5, h: 2.85 });
+    // Pack 13 major town interchanges cleanly into 2048x2048 (4 cols × 7 rows, zero runtime compiles!).
+    allExits.slice(0, 13).forEach((ex, i) => {
+      const col = (i % 4) * 504 + 16;
+      const row = Math.floor(i / 4) * 440 + 16;
+      const town = ex.number === '84' ? "Glimmerjack's" : (ex.destinations[0] ?? `Exit ${ex.number}`);
+      const lines = [ex.routes.slice(0, 2).join(' / ') || `EXIT ${ex.number}`, town];
+      drawGuideSign(ctx, col, row, 476, 224, ex.number, lines, '1/2 MILE', true);
+      atlasSlots.set(`${ex.id}:half`, { uv: uvOf(col, row, 476, 224), w: 5.5, h: 2.65 });
 
-      drawGuideSign(ctx, col, 340, 460, 240, ex.number, lines, '1/2 MILE', true);
-      atlasSlots.set(`${ex.id}:half`, { uv: uvOf(col, 340, 460, 240), w: 5.5, h: 2.85 });
-
-      drawGoreSign(ctx, col + 60, 620, 260, 175, ex.number);
-      atlasSlots.set(`${ex.id}:gore`, { uv: uvOf(col + 60, 620, 260, 175), w: 2.4, h: 1.65 });
+      drawGoreSign(ctx, col + 100, row + 238, 260, 170, ex.number);
+      atlasSlots.set(`${ex.id}:gore`, { uv: uvOf(col + 100, row + 238, 260, 170), w: 2.4, h: 1.60 });
     });
 
-    drawSpeedSign(ctx, 20, 825, 160, 190, '70');
-    atlasSlots.set('speed70', { uv: uvOf(20, 825, 160, 190), w: 1.25, h: 1.5 });
+    drawSpeedSign(ctx, 18, 1800, 160, 190, '70');
+    atlasSlots.set('speed70', { uv: uvOf(18, 1800, 160, 190), w: 1.25, h: 1.5 });
 
-    // Mileposts 247..238
-    for (let i = 0; i < 10; i++) {
-      const mp = String(247 - i);
-      const mx = 220 + i * 110;
-      drawMileMarker(ctx, mx, 830, 88, 175, mp);
-      atlasSlots.set(`mp:${mp}`, { uv: uvOf(mx, 830, 88, 175), w: 0.36, h: 0.72 });
-    }
+    // Mileposts for Union->St. Clair + major towns along 213 mi
+    const mps = [275, 247, 246, 245, 244, 243, 242, 241, 240, 239, 238, 225, 208, 195, 185, 159, 130, 100, 88, 84];
+    mps.forEach((mpNum, i) => {
+      const mp = String(mpNum);
+      const mx = 200 + i * 90;
+      if (mx + 84 < 2048) {
+        drawMileMarker(ctx, mx, 1810, 80, 170, mp);
+        atlasSlots.set(`mp:${mp}`, { uv: uvOf(mx, 1810, 80, 170), w: 0.36, h: 0.72 });
+      }
+    });
 
     const tex = new THREE.CanvasTexture(cv);
     tex.colorSpace = THREE.SRGBColorSpace;
@@ -288,15 +291,12 @@ export class HighwaySigns {
       });
     };
 
-    for (const ex of m1Exits) {
-      addSign(`${ex.id}:1mi`, ex.s - 1609, 10.2, 2.2, 2);
+    for (const ex of allExits.slice(0, 13)) {
       addSign(`${ex.id}:half`, ex.s - 804, 10.2, 2.2, 2);
       addSign(`${ex.id}:gore`, ex.s + 20, 7.6, 1.5, 2);
-      // Speed limit sign shortly after each interchange
       addSign('speed70', ex.s + 280, 7.8, 2.1, 1);
     }
-    // Mileposts every true interstate mile from MP 247 -> 238
-    for (let mp = 247; mp >= 238; mp--) {
+    for (const mp of mps) {
       const sMp = (292.0 - mp) * 1609.344;
       addSign(`mp:${mp}`, sMp, 7.2, 1.1, 1);
     }

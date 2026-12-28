@@ -47,6 +47,10 @@ export const nightState = {
   skyLx: uniform(0.0055),
   wetness: uniform(0),
   townGlow: uniform(new THREE.Vector3(0, 0, 0)),
+  /** Regional Missouri geology tints modulated smoothly along the 213-mile I-44 corridor. */
+  rockTint: uniform(new THREE.Vector3(0.165, 0.148, 0.122)),
+  vergeTint: uniform(new THREE.Vector3(0.045, 0.058, 0.028)),
+  wallTint: uniform(new THREE.Vector3(0.24, 0.23, 0.21)),
   /** Analytical shadow boxes (`[center.xyz, 0], [halfExt.xyz, 0]` pairs) in floating-origin local space. */
   shadowBoxes: uniformArray(Array.from({ length: SHADOW_BOXES * 2 }, () => new THREE.Vector4(0, -999, 0, 0)), 'vec4') as N,
   /** Nearest traffic / exit lamps (`[pos.xyz, candela]`, `[tint.rgb, rangeFlag]` pairs). */
@@ -72,8 +76,8 @@ const reachesLamp = (p: N, lamp: N): N => {
     const h = nightState.shadowBoxes.element(i.mul(2).add(1));
     const a = c.xyz.sub(h.xyz).sub(p).mul(inv).toVar();
     const b = c.xyz.add(h.xyz).sub(p).mul(inv).toVar();
-    const lo = min(a, b).toVar();
-    const hi = max(a, b).toVar();
+    const lo: N = min(a, b).toVar();
+    const hi: N = max(a, b).toVar();
     const t0 = max(max(lo.x, lo.y), max(lo.z, 0.02));
     const t1 = min(min(hi.x, hi.y), min(hi.z, 0.98));
     open.mulAssign(smoothstep(0.0, 0.008, t0.sub(t1)));
@@ -227,13 +231,13 @@ export function makeRoadNightMaterial(): THREE.MeshBasicNodeMaterial {
     const wetDark = float(1.0).sub(wet.mul(0.32).mul(max(isAsphalt, isShoulder)));
     const asphaltCol = vec3(0.052, 0.054, 0.060).mul(float(1.0).add(grain).sub(joint).sub(wheelTrack.mul(0.18)));
     const shoulderCol = vec3(0.044, 0.046, 0.052).mul(float(1.0).add(grain).sub(rumble.mul(0.32)));
-    const wallCol = vec3(0.24, 0.23, 0.21).mul(float(1.0).sub(smoothstep(0.94, 0.99, fract(s.div(6.0))).mul(0.20)));
+    const wallCol = nightState.wallTint.mul(float(1.0).sub(smoothstep(0.94, 0.99, fract(s.div(6.0))).mul(0.20)));
     const strata = sin(p.y.mul(3.8).add(sin(s.mul(0.18)).mul(1.4))).mul(0.24)
       .add(sin(p.y.mul(11.3).add(s.mul(0.4))).mul(0.12));
     const seep = smoothstep(0.45, 0.85, sin(s.mul(0.27)).mul(0.5).add(0.5)).mul(0.32);
-    const rockCol = vec3(0.165, 0.148, 0.122).mul(float(1.0).add(strata).sub(seep));
+    const rockCol = nightState.rockTint.mul(float(1.0).add(strata).sub(seep));
     const verge = sin(u.mul(0.55).add(s.mul(0.22))).mul(0.18).add(sin(u.mul(1.7).sub(s.mul(0.6))).mul(0.10));
-    const grassCol = mix(vec3(0.045, 0.058, 0.028), vec3(0.015, 0.022, 0.012), smoothstep(18.0, 56.0, abs(u))).mul(float(1.0).add(verge));
+    const grassCol = mix(nightState.vergeTint, vec3(0.015, 0.022, 0.012), smoothstep(18.0, 56.0, abs(u))).mul(float(1.0).add(verge));
 
     const albedo: N = asphaltCol.mul(isAsphalt).add(shoulderCol.mul(isShoulder)).add(wallCol.mul(isBridgeWall)).add(rockCol.mul(isRock)).add(grassCol.mul(isGrass)).mul(wetDark).toVar();
     const back: N = vec3(0.014).add(vec3(wheelTrack.mul(0.018))).mul(isAsphalt)

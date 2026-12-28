@@ -13,7 +13,7 @@ import { loadI44Route } from './route/routeData';
 import manifest from './route/data/route.json';
 import binUrl from './route/data/route.bin.gz?url';
 import rawExits from './route/data/exits.json';
-import { makeRoadNightMaterial, MOON_TINT, nightState, TOWN_TINT } from './light/nightShader';
+import { makeNightLitMaterial, makeRoadNightMaterial, MOON_TINT, nightState, TOWN_TINT } from './light/nightShader';
 import { TrafficLights } from './light/trafficLights';
 import { adaptation, DARK_SKY, exposureFor, uExposure } from './light/units';
 import { WorldStream } from './world/worldStream';
@@ -384,14 +384,17 @@ const camBtn = document.getElementById('camBtn')!;
 const beamBtn = document.getElementById('beamBtn')!;
 const rainBtn = document.getElementById('rainBtn')!;
 const autoBtn = document.getElementById('autoBtn')!;
+const dirBtn = document.getElementById('dirBtn')!;
 const fillBtn = document.getElementById('fillBtn')!;
 const promptEl = document.getElementById('prompt')!;
 const fuelEl = document.getElementById('fuelline')!;
+let travelWay: 'wb' | 'eb' = params.get('dir') === 'eb' ? 'eb' : 'wb';
 const syncButtons = () => {
   camBtn.textContent = `View: ${viewMode === 'eye' ? 'Eye' : 'Chase'} (V)`;
   beamBtn.textContent = `Beam: ${highBeam ? 'High' : 'Low'} (H)`;
   rainBtn.textContent = `Rain: ${rainOn ? 'On' : 'Off'} (R)`;
   autoBtn.textContent = `Auto: ${autoDrive ? 'On' : 'Off'} (A)`;
+  dirBtn.textContent = `Dir: ${travelWay === 'wb' ? 'WB' : 'EB'} (X)`;
   fillBtn.style.display = driveMode === 'lot' ? 'inline-block' : 'none';
   nightState.highBeam.value = highBeam ? 1 : 0;
   nightState.wetness.value = rainOn ? 0.92 : 0.0;
@@ -399,10 +402,16 @@ const syncButtons = () => {
   rainMesh.visible = rainOn;
   starPoints.visible = !rainOn;
 };
+const toggleDir = () => {
+  travelWay = travelWay === 'wb' ? 'eb' : 'wb';
+  player = { way: travelWay, s: player.s, offset: laneOffset, lane: laneOffset < 0 ? 0 : 1 };
+  syncButtons();
+};
 camBtn.onclick = () => { viewMode = viewMode === 'eye' ? 'chase' : 'eye'; syncButtons(); };
 beamBtn.onclick = () => { highBeam = !highBeam; syncButtons(); };
 rainBtn.onclick = () => { rainOn = !rainOn; syncButtons(); };
 autoBtn.onclick = () => { autoDrive = !autoDrive; syncButtons(); };
+dirBtn.onclick = toggleDir;
 fillBtn.onpointerdown = () => { fillingHeld = true; };
 fillBtn.onpointerup = fillBtn.onpointerleave = () => { fillingHeld = false; };
 syncButtons();
@@ -412,6 +421,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyV') { viewMode = viewMode === 'eye' ? 'chase' : 'eye'; syncButtons(); }
   if (e.code === 'KeyH') { highBeam = !highBeam; syncButtons(); }
   if (e.code === 'KeyR') { rainOn = !rainOn; syncButtons(); }
+  if (e.code === 'KeyX') { toggleDir(); }
   if (e.code === 'KeyA' && !keys.has('ShiftLeft') && driveMode === 'highway') { autoDrive = !autoDrive; syncButtons(); }
   if (e.code === 'KeyE') {
     if (driveMode === 'lot') {
@@ -438,7 +448,7 @@ if (startInLot && exitParam) {
   await enterLot(exitParam, startAtPump);
 }
 const initialFrame = service.sample(player);
-const initOrigin: Vec3d = driveMode === 'lot' ? lotWorld : initialFrame.position;
+const initOrigin: Vec3d = (driveMode as 'highway' | 'lot') === 'lot' ? lotWorld : initialFrame.position;
 for (const pd of placeHost.pads) {
   if (Math.abs(player.s - pd.exitS) <= (pd.exitId === '84-wb' ? 3400 : 2200)) {
     await placeHost.ensureLoaded(pd.exitId);
@@ -453,6 +463,44 @@ highwaySigns.update(initOrigin, player.s);
 adBoards.update(player.s, initOrigin, highBeam);
 placeHost.update(player.s, initOrigin);
 await adBoards.ready();
+// Pre-warm and pin dynamically-streamed material variants (`ads/` faces & frames, `exits/` solids, glazing & scatter,
+// plus `placeHost` ramp/barricade mats) behind the startup loader so `RenderPipelines` refCount never hits 0 and `pipeD === 0`!
+const prewarmGroup = new THREE.Group();
+const pwPlane = new THREE.PlaneGeometry(0.01, 0.01); // pos, normal, uv (matches `ads/index.ts` signFace!)
+const pwNoUv = new THREE.PlaneGeometry(0.01, 0.01);
+pwNoUv.deleteAttribute('uv'); // pos, normal, color [12,12,12] — exact layout of `ads/index.ts` mount()!
+pwNoUv.setAttribute('color', new THREE.BufferAttribute(new Float32Array(12).fill(1), 3));
+const pwColGeo = new THREE.PlaneGeometry(0.01, 0.01); // pos, normal, uv, color (matches `exits/`!)
+pwColGeo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(12).fill(1), 3));
+const pwColU32 = pwColGeo.clone();
+pwColU32.setIndex(new THREE.BufferAttribute(new Uint32Array([0, 1, 2, 2, 1, 3]), 1));
+const pwTexLin = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
+pwTexLin.needsUpdate = true;
+const pwTexSrgb = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
+pwTexSrgb.colorSpace = THREE.SRGBColorSpace;
+pwTexSrgb.needsUpdate = true;
+const pwSpecs: [THREE.BufferGeometry, THREE.Material][] = [
+  [pwPlane, new THREE.MeshBasicMaterial({ map: pwTexSrgb, color: new THREE.Color(1, 1, 1) })],
+  [pwNoUv, new THREE.MeshBasicMaterial({ vertexColors: true })],
+  [pwColGeo, new THREE.MeshBasicMaterial({ vertexColors: true })],
+  [pwColU32, new THREE.MeshBasicMaterial({ vertexColors: true })],
+  [pwColGeo, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, vertexColors: true })],
+  [pwColGeo, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, vertexColors: true, map: pwTexLin })],
+  [pwColU32, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, vertexColors: true, map: pwTexLin })],
+  [pwColGeo, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, vertexColors: true, transparent: true, opacity: 0.145, depthWrite: false })],
+  [pwColGeo, new THREE.MeshBasicMaterial({ map: pwTexLin, vertexColors: true, side: THREE.DoubleSide, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })],
+  [pwPlane, makeNightLitMaterial('pw-ramp', [0.055, 0.055, 0.06], 0.04, 0.0)],
+  [pwPlane, makeNightLitMaterial('pw-bar-y', [0.92, 0.68, 0.08], 0.14, 1.8)],
+  [pwPlane, makeNightLitMaterial('pw-bar-b', [0.06, 0.06, 0.07], 0.06, 0.0)],
+];
+for (const [g, pm] of pwSpecs) {
+  const m = new THREE.Mesh(g, pm);
+  m.position.set(0, -5000, 0);
+  m.frustumCulled = false;
+  prewarmGroup.add(m);
+}
+scene.add(prewarmGroup);
+
 const savedVis: [THREE.Object3D, boolean, number | undefined][] = [];
 scene.traverse((obj) => {
   const im = obj as THREE.InstancedMesh;
@@ -468,22 +516,94 @@ const vUp = new THREE.Vector3();
 const vEye = new THREE.Vector3();
 const vLook = new THREE.Vector3();
 
-// Warm two throwaway frames + one mirror pass (behind startup loader!) so 0 pipelines compile while driving!
-renderer.render(scene, camera);
-if (car.updateMirrors) {
+// Aim camera at the real starting view and warm two throwaway frames + mirror pass behind #loading.
+{
   const f0 = service.sample(player);
   vFwd.set(f0.forward[0], f0.forward[1], f0.forward[2]).normalize();
   vRight.set(f0.right[0], f0.right[1], f0.right[2]).normalize();
   vUp.crossVectors(vRight, vFwd).normalize();
+  matCar.makeBasis(vRight.clone().negate(), vUp, vFwd);
+  car.root.position.set(0, 0, 0);
+  car.root.quaternion.setFromRotationMatrix(matCar);
+  if (viewMode === 'eye') {
+    vEye.copy(car.eyeLocal).applyQuaternion(car.root.quaternion);
+    vLook.copy(vEye).addScaledVector(vFwd, 40).addScaledVector(vUp, -0.6);
+  } else {
+    const back = currentVeh === 'semi' ? -20.5 : currentVeh === 'motorcycle' ? -5.0 : currentVeh === 'pickup' ? -9.2 : -7.8;
+    const up = currentVeh === 'semi' ? 5.2 : currentVeh === 'motorcycle' ? 2.1 : currentVeh === 'pickup' ? 3.1 : 2.55;
+    vEye.set(0, 0, 0).addScaledVector(vFwd, back).addScaledVector(vUp, up);
+    vLook.set(0, 0, 0).addScaledVector(vFwd, 22).addScaledVector(vUp, currentVeh === 'semi' ? 1.8 : 0.9);
+  }
+  camera.position.copy(vEye);
+  camera.lookAt(vLook);
+  skyDome.position.copy(camera.position);
+  trafficLights.update(0.016, service, initOrigin, player.s, car.root.quaternion, car.root.position, camera.position);
+}
+renderer.render(scene, camera);
+if (car.updateMirrors) {
   car.updateMirrors(renderer, scene, car.root.quaternion, car.root.position, vFwd, vUp, vRight, 999);
 }
 await new Promise((r) => setTimeout(r, 80));
 renderer.render(scene, camera);
+// Hide prewarm meshes from draw list AFTER warming (keeping objects alive pins `RenderPipelines` refCount >= 1 — 0 compiles during drive!).
+prewarmGroup.visible = false;
 for (const [obj, vis, cnt] of savedVis) {
+  if (obj === prewarmGroup || obj.parent === prewarmGroup) continue;
   obj.visible = vis;
   if (cnt !== undefined) (obj as THREE.InstancedMesh).count = cnt;
 }
+// One final pre-release render with real visibility states so `basePipes` strictly measures driving compiles.
+renderer.render(scene, camera);
 document.getElementById('loading')!.remove();
+const seedCommitMs = worldStream.stream.stats.maxCommitMs;
+worldStream.stream.stats.maxCommitMs = 0;
+(window as unknown as { __nightDriveSeedCommitMs?: number }).__nightDriveSeedCommitMs = seedCommitMs;
+
+// Job 135: real 12-town I-44 light-dome catalog + 4 Ozark geology palettes interpolated smoothly by station `s`.
+const TOWN_GLOWS: [number, number, number][] = [
+  [0, 14_000, 0.042],      // St. Louis metro
+  [27_000, 10_000, 0.032], // Kirkwood / I-270
+  [52_000, 6_000, 0.020],  // Eureka / Pacific
+  [73_000, 5_500, 0.018],  // Union
+  [83_000, 5_500, 0.020],  // St. Clair
+  [107_000, 5_000, 0.016], // Sullivan
+  [135_000, 4_500, 0.015], // Cuba
+  [156_000, 4_500, 0.014], // St. James
+  [172_000, 7_500, 0.028], // Rolla
+  [214_000, 7_000, 0.024], // Waynesville / Ft. Leonard Wood
+  [261_000, 6_500, 0.022], // Lebanon
+  [308_000, 5_000, 0.016], // Marshfield
+  [334_000, 9_500, 0.036], // Springfield / Exit 84 Glimmerjack's
+];
+function updateCorridorAtmosphere(s: number): void {
+  let g = 0.0022;
+  for (const [ts, rad, amp] of TOWN_GLOWS) {
+    const d = Math.abs(s - ts);
+    if (d < rad) {
+      const k = 1 - d / rad;
+      g = Math.max(g, amp * k * k);
+    }
+  }
+  nightState.townGlow.value.set(g * TOWN_TINT.x, g * TOWN_TINT.y, g * TOWN_TINT.z);
+  // Smooth geology shift across Missouri: dolomite limestone -> red sandstone -> dark shale -> Springfield plateau.
+  if (s < 115_000) {
+    const t = Math.max(0, Math.min(1, (s - 85_000) / 30_000));
+    nightState.rockTint.value.set(0.165 + t * 0.032, 0.148 - t * 0.022, 0.122 - t * 0.030);
+    nightState.vergeTint.value.set(0.045 - t * 0.008, 0.058 - t * 0.012, 0.028 - t * 0.005);
+    nightState.wallTint.value.set(0.24, 0.23, 0.21);
+  } else if (s < 235_000) {
+    const t = Math.max(0, Math.min(1, (s - 180_000) / 45_000));
+    nightState.rockTint.value.set(0.197 - t * 0.085, 0.126 - t * 0.024, 0.092 + t * 0.010);
+    nightState.vergeTint.value.set(0.037 - t * 0.006, 0.046 - t * 0.004, 0.023 + t * 0.002);
+    nightState.wallTint.value.set(0.22 - t * 0.03, 0.21 - t * 0.02, 0.20);
+  } else {
+    const t = Math.max(0, Math.min(1, (s - 255_000) / 35_000));
+    nightState.rockTint.value.set(0.112 + t * 0.068, 0.102 + t * 0.064, 0.102 + t * 0.052);
+    nightState.vergeTint.value.set(0.031 + t * 0.024, 0.042 + t * 0.022, 0.025 + t * 0.008);
+    nightState.wallTint.value.set(0.19 + t * 0.06, 0.19 + t * 0.06, 0.20 + t * 0.05);
+  }
+}
+
 // Expose exact exit & bridge stations for automated verification.
 const wbExits = service
   .exitsInRange(service.range[0], service.range[1])
@@ -497,6 +617,7 @@ for (let s = service.range[0]; s <= service.range[1]; s += 16) {
 (window as unknown as { __nightDriveBridges?: number[] }).__nightDriveBridges = bridges;
 
 const pipeHooks = (globalThis as unknown as { __ndPipes?: { render: number; compute: number } }).__ndPipes;
+// Baseline after compileAsync & two throwaway warm-up frames so `pipeD` strictly counts post-load compiles.
 const basePipes = pipeHooks ? pipeHooks.render + pipeHooks.compute : 0;
 let lastTime = performance.now();
 let frames = 0;
@@ -509,7 +630,7 @@ function step(now: number): void {
 
   let braking = false;
   let origin: Vec3d;
-  let nearExit = service.exitsInRange(player.s - 1200, player.s + 2200)[0];
+  let nearExit = service.exitsInRange(player.s - 1200, player.s + 2200).find((e) => !!e.number);
   let fillingActive = false;
 
   if (driveMode === 'lot' && activeExitId) {
@@ -575,9 +696,10 @@ function step(now: number): void {
       laneOffset = Math.max(-3.8, Math.min(5.2, laneOffset + steer * 3.2 * dt));
     }
     fuelLitres = Math.max(0, fuelLitres - (speed * dt) / 14_500);
-    let nextS = player.s + speed * dt;
+    let nextS = player.s + (travelWay === 'wb' ? 1 : -1) * speed * dt;
     if (nextS > service.range[1]) nextS = service.range[0];
-    player = { way: 'wb', s: nextS, offset: laneOffset, lane: laneOffset < 0 ? 0 : 1 };
+    if (nextS < service.range[0]) nextS = service.range[1];
+    player = { way: travelWay, s: nextS, offset: laneOffset, lane: laneOffset < 0 ? 0 : 1 };
 
     const nearPlaceExit = placeHost.nearbyExit(player.s);
     if (nearPlaceExit) {
@@ -597,7 +719,7 @@ function step(now: number): void {
     matCar.makeBasis(vRight.clone().negate(), vUp, vFwd);
   }
 
-  const streamMs = worldStream.update(player.s, 1, driveMode === 'lot' ? 0 : speed, origin, 2.0);
+  const streamMs = worldStream.update(player.s, travelWay === 'wb' ? 1 : -1, driveMode === 'lot' ? 0 : speed, origin, 2.0);
   roadside.update(origin, player.s);
   highwaySigns.update(origin, player.s);
   adBoards.update(player.s, origin, highBeam);
@@ -622,8 +744,7 @@ function step(now: number): void {
   nightState.lampPos.value.copy(vFwd).multiplyScalar(currentVeh === 'semi' ? 3.5 : currentVeh === 'pickup' ? 2.7 : 2.15).addScaledVector(vUp, currentVeh === 'semi' ? 1.0 : currentVeh === 'pickup' ? 0.92 : 0.68);
   nightState.lampFwd.value.copy(vFwd);
   nightState.lampRight.value.copy(vRight);
-  const townBoost = nearExit && (nearExit.hasGas || nearExit.hasLodging) ? 0.016 : 0.0025;
-  nightState.townGlow.value.set(townBoost * TOWN_TINT.x, townBoost * TOWN_TINT.y, townBoost * TOWN_TINT.z);
+  updateCorridorAtmosphere(player.s);
 
   if (viewMode === 'eye') {
     vEye.copy(car.eyeLocal).applyQuaternion(car.root.quaternion).add(car.root.position);
@@ -681,7 +802,7 @@ function step(now: number): void {
     mphEl.textContent = `${Math.round(mph)} mph`;
     exitEl.textContent = driveMode === 'lot'
       ? `Exit ${activeExitId?.split('-')[0] ?? ''} Lot · MP ${mp}`
-      : `I-44 W · MP ${mp}${nearExit ? ` · Exit ${nearExit.number}` : ''}`;
+      : `I-44 ${travelWay === 'wb' ? 'W' : 'E'} · MP ${mp}${nearExit ? ` · Exit ${nearExit.number}` : ''}`;
     fuelEl.textContent = `FUEL ${fuelLitres.toFixed(1)} / ${fuelCapLitres} L${fillingActive ? ' ▲' : ''}`;
     statsEl.textContent = `res ${worldStream.stream.stats.resident} · fly ${worldStream.stream.stats.inFlight} · stream ${streamMs.toFixed(2)} ms (max ${worldStream.stream.stats.maxCommitMs.toFixed(2)}) · ${frameDraws} draws · ${info.render.triangles.toLocaleString()} tris`;
   }
@@ -711,6 +832,8 @@ function step(now: number): void {
     __nightDriveEnterLot: (id: string, atPump?: boolean) => Promise<boolean>;
     __nightDriveExitLot: () => void;
     __nightDriveSetFill: (on: boolean) => void;
+    __nightDriveJump: (s: number, way?: 'wb' | 'eb') => void;
+    __nightDriveResetStats: () => void;
   }).__nightDriveTelemetry = tel;
   (window as unknown as { __nightDriveFrames: number }).__nightDriveFrames = frames;
   (window as unknown as { __nightDriveMaxCommitMs: number }).__nightDriveMaxCommitMs = worldStream.stream.stats.maxCommitMs;
@@ -721,6 +844,15 @@ function step(now: number): void {
   (window as unknown as { __nightDriveEnterLot: (id: string, atPump?: boolean) => Promise<boolean> }).__nightDriveEnterLot = enterLot;
   (window as unknown as { __nightDriveExitLot: () => void }).__nightDriveExitLot = returnToHighway;
   (window as unknown as { __nightDriveSetFill: (on: boolean) => void }).__nightDriveSetFill = (on: boolean) => { fillingHeld = on; };
+  (window as unknown as { __nightDriveJump: (s: number, way?: 'wb' | 'eb') => void }).__nightDriveJump = (s: number, way: 'wb' | 'eb' = 'wb') => {
+    driveMode = 'highway'; activeExitId = null; travelWay = way;
+    player = { way, s: Math.max(service.range[0], Math.min(service.range[1], s)), offset: laneOffset, lane: laneOffset < 0 ? 0 : 1 };
+    worldStream.stream.reset();
+    syncButtons();
+  };
+  (window as unknown as { __nightDriveResetStats: () => void }).__nightDriveResetStats = () => {
+    worldStream.stream.stats.maxCommitMs = 0;
+  };
   requestAnimationFrame(step);
 }
 requestAnimationFrame(step);

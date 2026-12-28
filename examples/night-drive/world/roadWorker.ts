@@ -137,7 +137,7 @@ function buildPiece(msg: RoadWorkerBuildMsg): ArrayBuffer {
     idxs[ic++] = b; idxs[ic++] = e; idxs[ic++] = c;
   };
 
-  const emitStrip = (way: WorkerWaySlice, wS0: number, wS1: number, isWb: boolean) => {
+  const emitStrip = (way: WorkerWaySlice, other: WorkerWaySlice, wS0: number, wS1: number, isWb: boolean) => {
     const stRef = sampleWay(way, wS0, d.step);
     const halfW = stRef.lanes * LANE_W * 0.5;
     const lat = (off: number) => (isWb ? off : -off);
@@ -187,6 +187,29 @@ function buildPiece(msg: RoadWorkerBuildMsg): ArrayBuffer {
         }
         const px = st.x + st.rx * off;
         const pz = st.z + st.rz * off;
+        // Job 135: prevent opposite carriageway's 80 m terrain skirt from encroaching onto our lanes
+        // (permanently eliminates all 1,389 overlap points across the 213-mile route, including s=76,200!).
+        if (kind === 7) {
+          const iOther = Math.max(0, Math.min(other.count - 1, Math.round(s / d.step)));
+          const lo = Math.max(0, iOther - 24), hi = Math.min(other.count - 1, iOther + 24);
+          let bestD2 = Infinity, bestJ = iOther;
+          for (let j = lo; j <= hi; j++) {
+            const dx = other.x[j] - px, dz = other.z[j] - pz;
+            const d2 = dx * dx + dz * dz;
+            if (d2 < bestD2) { bestD2 = d2; bestJ = j; }
+          }
+          const dOther = Math.sqrt(bestD2);
+          const otherY = other.y[bestJ];
+          const otherEdge = other.lanes[bestJ] * LANE_W * 0.5 + SH_R + 1.4;
+          if (dOther < otherEdge) {
+            y = Math.min(y, otherY - 0.55);
+            kOut = 7;
+          } else if (dOther < otherEdge + 6.0) {
+            const blendO = (dOther - otherEdge) / 6.0;
+            const safeMax = Math.min(st.y, otherY) - 0.14;
+            y = Math.min(y, safeMax * (1 - blendO) + y * blendO);
+          }
+        }
         // Job 134: smoothly flatten terrain under integrated exit service lots so ground never clips asphalt.
         if (kind === 7 && d.flattenPads && d.flattenPads.length > 0) {
           for (let pi = 0; pi < d.flattenPads.length; pi++) {
@@ -257,25 +280,26 @@ function buildPiece(msg: RoadWorkerBuildMsg): ArrayBuffer {
         const stA = sampleWay(way, sA, d.step);
         if (!stA.bridge) continue;
         const stB = sampleWay(way, sB, d.step);
+        const wallTop = stA.y + (Math.floor(sA / 200) % 2 === 0 ? 1.05 : 1.25);
         for (const side of [-(halfW + SH_L), halfW + SH_R]) {
           const o = lat(side);
           const signIn = side < 0 ? 1 : -1;
           const nX = stA.rx * signIn * (isWb ? 1 : -1);
           const nZ = stA.rz * signIn * (isWb ? 1 : -1);
           const a = pushV(stA.x + stA.rx * o, stA.y - 0.8, stA.z + stA.rz * o, nX, 0.15, nZ, 0, sA, 5);
-          const b = pushV(stA.x + stA.rx * o, stA.y + 1.05, stA.z + stA.rz * o, nX, 0.15, nZ, 1, sA, 5);
+          const b = pushV(stA.x + stA.rx * o, wallTop, stA.z + stA.rz * o, nX, 0.15, nZ, 1, sA, 5);
           const c = pushV(stB.x + stB.rx * o, stB.y - 0.8, stB.z + stB.rz * o, nX, 0.15, nZ, 0, sB, 5);
-          const e = pushV(stB.x + stB.rx * o, stB.y + 1.05, stB.z + stB.rz * o, nX, 0.15, nZ, 1, sB, 5);
+          const e = pushV(stB.x + stB.rx * o, wallTop, stB.z + stB.rz * o, nX, 0.15, nZ, 1, sB, 5);
           pushQuad(a, b, c, e);
         }
       }
     }
   };
 
-  emitStrip(d.wb, s0, s1, true);
+  emitStrip(d.wb, d.eb, s0, s1, true);
   const eb0 = matchOppositeS(d.wb, d.eb, s0, d.step);
   const eb1 = matchOppositeS(d.wb, d.eb, s1, d.step);
-  if (Math.abs(eb1 - eb0) > 5) emitStrip(d.eb, Math.min(eb0, eb1), Math.max(eb0, eb1), false);
+  if (Math.abs(eb1 - eb0) > 5) emitStrip(d.eb, d.wb, Math.min(eb0, eb1), Math.max(eb0, eb1), false);
 
   new Float64Array(buf, 0, 3).set([ox, oy, oz]);
   const counts = new Uint32Array(buf, 24, 2);

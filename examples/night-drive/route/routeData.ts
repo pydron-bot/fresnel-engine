@@ -358,11 +358,15 @@ export async function loadI44Route(urls: RouteUrls): Promise<{ route: DecodedRou
 
   const toLocal = (world: Vec3d, origin: Vec3d): Vec3f => [world[0] - origin[0], world[1] - origin[1], world[2] - origin[2]];
 
+  const s292 = 600;
+  const s275 = mileToStationS(275.0);
   const s247 = mileToStationS(246.6);
   const s242 = mileToStationS(241.74);
   const s240 = mileToStationS(240.01);
   const s239 = mileToStationS(238.45);
+  const s225 = mileToStationS(225.39);
   const s208 = mileToStationS(207.92);
+  const s195 = mileToStationS(195.18);
   const s185 = mileToStationS(185.22);
   const s159 = mileToStationS(159.31);
   const s130 = mileToStationS(129.76);
@@ -379,11 +383,15 @@ export async function loadI44Route(urls: RouteUrls): Promise<{ route: DecodedRou
     getExit: (id) => exitMap.get(id),
     getRamp: (id) => rampMap.get(id),
     starts: [
+      { id: '292', label: 'St. Louis · Start (MP 292)', place: { way: 'wb', s: s292, offset: LANE_WIDTH * 0.5, lane: 1 } },
+      { id: '275', label: 'Kirkwood · I-270 (MP 275)', place: { way: 'wb', s: s275, offset: LANE_WIDTH * 0.5, lane: 1 } },
       { id: '247', label: 'Union · Exit 247 (US 50)', place: { way: 'wb', s: s247 - 400, offset: LANE_WIDTH * 0.5, lane: 1 } },
       { id: '242', label: 'St. Clair W · Exit 242 (MO AH)', place: { way: 'wb', s: s242 - 300, offset: LANE_WIDTH * 0.5, lane: 1 } },
       { id: '240', label: 'St. Clair · Exit 240 (MO 47)', place: { way: 'wb', s: s240 - 300, offset: LANE_WIDTH * 0.5, lane: 1 } },
       { id: '239', label: 'St. Clair · Exit 239 (MO 30)', place: { way: 'wb', s: s239 - 300, offset: LANE_WIDTH * 0.5, lane: 1 } },
+      { id: '225', label: 'Sullivan · Exit 225', place: { way: 'wb', s: s225 - 300, offset: LANE_WIDTH * 0.5, lane: 1 } },
       { id: '208', label: 'Cuba · Exit 208 (MO 19)', place: { way: 'wb', s: s208 - 300, offset: LANE_WIDTH * 0.5, lane: 1 } },
+      { id: '195', label: 'St. James · Exit 195', place: { way: 'wb', s: s195 - 300, offset: LANE_WIDTH * 0.5, lane: 1 } },
       { id: '185', label: 'Rolla · Exit 185 (MO E)', place: { way: 'wb', s: s185 - 300, offset: LANE_WIDTH * 0.5, lane: 1 } },
       { id: '159', label: 'Waynesville · Exit 159', place: { way: 'wb', s: s159 - 300, offset: LANE_WIDTH * 0.5, lane: 1 } },
       { id: '130', label: 'Lebanon · Exit 130 (MO 32)', place: { way: 'wb', s: s130 - 300, offset: LANE_WIDTH * 0.5, lane: 1 } },

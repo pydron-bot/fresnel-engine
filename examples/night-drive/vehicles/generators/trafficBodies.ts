@@ -104,9 +104,9 @@ function addSpokedWheel(C: ColoredCollector, x: number, y: number, r: number, w:
   const n = near ? (heavy ? 18 : 22) : 10;
   const hw = w * 0.5;
   const rr = r * (heavy ? 0.56 : 0.64);
-  const prof: Pt2[] = (near
+  const prof: Pt2[] = ((near
     ? [[rr, hw * 0.85], [r - 0.04, hw], [r, hw * 0.72], [r, -hw * 0.72], [r - 0.04, -hw], [rr, -hw * 0.85]]
-    : [[rr, hw * 0.85], [r, hw * 0.72], [r, -hw * 0.72], [rr, -hw * 0.85]]).reverse();
+    : [[rr, hw * 0.85], [r, hw * 0.72], [r, -hw * 0.72], [rr, -hw * 0.85]]) as Pt2[]).reverse();
   C.add(shiftG(lathe(prof, n, 'y', 45), [x, y, r]), 0x15171b, true);
   C.add(shiftG(lathe([[1e-4, hw * 0.78], [rr * 0.96, hw * 0.72], [rr * 0.88, hw * 0.25], [1e-4, hw * 0.20]], Math.max(8, n - 4), 'y', 50), [x, y, r]), heavy ? 0xc8d0da : 0xadb6c2, true);
   if (near) {

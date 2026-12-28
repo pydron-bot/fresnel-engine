@@ -161,7 +161,22 @@ export class RoadsideInstancer {
       return false;
     };
 
+    const isNearEb = (s: number, wx: number, wz: number, clearance = 6.5): boolean => {
+      const eb = route.eb;
+      const i0 = Math.max(0, Math.min(eb.count - 1, Math.round(s / 10)));
+      const lo = Math.max(0, i0 - 24), hi = Math.min(eb.count - 1, i0 + 24);
+      let bestD2 = Infinity, bestJ = i0;
+      for (let j = lo; j <= hi; j++) {
+        const dx = eb.x[j] - wx, dz = eb.z[j] - wz;
+        const d2 = dx * dx + dz * dz;
+        if (d2 < bestD2) { bestD2 = d2; bestJ = j; }
+      }
+      const need = eb.lanes[bestJ] * 3.66 * 0.5 + 3.05 + clearance;
+      return bestD2 < need * need;
+    };
+
     const isBlocked = (s: number, lat: number, wx = 0, wz = 0): boolean => {
+      if (lat < 0 && isNearEb(s, wx, wz, 5.5)) return true;
       if (clearPads.length > 0) {
         if (isInPad(s, wx, wz)) return true;
         // Also clear off/on ramp apron corridor (`exit.s - 30 .. exit.s + 820`, right side `lat > 4`).
@@ -241,12 +256,17 @@ export class RoadsideInstancer {
 
       if (f.bridge) continue;
 
-      // Dense real Ozark forest edge on BOTH sides (trunks, layered crowns visible 60–100 m in high beam!).
-      if (s % (phone ? 24 : 16) === 0) {
-        const perSide = phone ? 1 : 2;
+      // Dense real Ozark forest edge shifting species mix across the 213-mile route (no repeating corridor!).
+      //   0..55 km: STL suburbs/oak-elm; 55..135 km: oak/hickory Ozarks; 135..245 km: Mark Twain NF pine/cedar;
+      //   245..343 km: Springfield plateau oak-savanna with wider pasture clearings.
+      const isSavanna = s > 245_000;
+      const isPineBelt = s > 135_000 && s <= 245_000;
+      const isUrban = s < 48_000;
+      if (s % (phone ? 24 : 16) === 0 && !(isSavanna && hash(s, 77) < 0.34)) {
+        const perSide = phone ? 1 : (isUrban ? 1 : 2);
         for (const side of [1, -1]) {
           for (let t = 0; t < perSide; t++) {
-            const dist = (t === 0 ? 13.0 : 21.5) + hash(s + side * 3 + t * 7.7, 2) * (t === 0 ? 8.5 : 15.0);
+            const dist = (t === 0 ? (isSavanna ? 16.5 : 13.0) : 21.5) + hash(s + side * 3 + t * 7.7, 2) * (t === 0 ? 8.5 : 15.0);
             const lat = side * dist;
             const wx = f.position[0] + f.right[0] * lat;
             const wz = f.position[2] + f.right[2] * lat;
@@ -255,13 +275,25 @@ export class RoadsideInstancer {
             if (Math.abs(gy) > 22) continue;
             const wy = f.position[1] + gy - 0.15;
             const treeYaw = hash(s + t * 5, side) * Math.PI * 2;
-            const sc = 0.82 + hash(s + t * 11, side + 4) * 0.44;
+            const sc = (0.78 + hash(s + t * 11, side + 4) * 0.52) * (isSavanna ? 0.94 : 1.0);
             const roll = hash(s + side * 19, t * 13 + 1);
-            const rec: PropRecord = { wx, wy, wz, yaw: treeYaw, sx: sc, sy: sc * (0.94 + hash(s, t) * 0.18), sz: sc, s };
-            if (roll < 0.34) oaks.push(rec);
-            else if (roll < 0.60) hickories.push(rec);
-            else if (roll < 0.82) pines.push({ ...rec, sx: sc * 1.08, sz: sc * 1.08 });
-            else cedars.push({ ...rec, sx: sc * 0.82, sy: sc * 0.62, sz: sc * 0.82 });
+            const rec: PropRecord = { wx, wy, wz, yaw: treeYaw, sx: sc, sy: sc * (0.90 + hash(s, t) * 0.24), sz: sc, s };
+            if (isPineBelt) {
+              if (roll < 0.18) oaks.push(rec);
+              else if (roll < 0.30) hickories.push(rec);
+              else if (roll < 0.72) pines.push({ ...rec, sx: sc * 1.12, sz: sc * 1.12 });
+              else cedars.push({ ...rec, sx: sc * 0.86, sy: sc * 0.68, sz: sc * 0.86 });
+            } else if (isSavanna) {
+              if (roll < 0.56) oaks.push(rec);
+              else if (roll < 0.78) hickories.push(rec);
+              else if (roll < 0.90) pines.push({ ...rec, sx: sc * 1.02, sz: sc * 1.02 });
+              else cedars.push({ ...rec, sx: sc * 0.80, sy: sc * 0.58, sz: sc * 0.80 });
+            } else {
+              if (roll < 0.34) oaks.push(rec);
+              else if (roll < 0.60) hickories.push(rec);
+              else if (roll < 0.82) pines.push({ ...rec, sx: sc * 1.08, sz: sc * 1.08 });
+              else cedars.push({ ...rec, sx: sc * 0.82, sy: sc * 0.62, sz: sc * 0.82 });
+            }
           }
         }
       }

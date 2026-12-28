@@ -5,7 +5,7 @@
  * The numbers are a made-up but typical US pattern (visual aim on the right), not any one lamp's.
  */
 import * as THREE from 'three/webgpu';
-import { abs, sign, sqrt, texture, vec2 } from 'three/tsl';
+import { abs, float, sign, sqrt, texture, vec2 } from 'three/tsl';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 const W = 256, H = 128, H_MAX = 60, V_MAX = 20;
@@ -44,5 +44,5 @@ const table = beamTable();
 /** (low, high) in candela toward `h`, `v` degrees. `level(0)`: also from a vertex shader. */
 export function beamCandela(h: N, v: N): N {
   const at = (a: N, most: number) => sign(a).mul(sqrt(abs(a).div(most).min(1))).mul(0.5).add(0.5);
-  return (texture(table, vec2(at(h, H_MAX), at(v, V_MAX))).level(0) as N).rg.mul(1000);
+  return (texture(table, vec2(at(h, H_MAX), at(v, V_MAX))).level(float(0)) as N).rg.mul(1000);
 }
