@@ -6,6 +6,14 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
+## 2026-12-28 18:00 UTC · Job 181, small: a tarpaulin that never comes to rest
+
+In `main`, `src/experimental/cloth/sim.ts`: with no wind and the truck parked, the tarpaulin sometimes trembles on for ever instead of falling asleep (2 of 281 starts; still awake 40 s later). It made the full test of rc.100 fail once (`feature-cloth`, WebGPU: "in still air 2 of 6 are awake").
+
+To see it without a browser: `new Waving(false)` from `examples/features/cloth/scene.ts`, `wind = 7`, `cloths.settle(3)`; then in steps of 1/60 s with k = 108 or 129: run 0.5 + 0.137 k s; `pass()`; run 0.6 + 0.11 (k mod 7) s; `driving = false`; run 0.3 + 0.09 (k mod 5) s; `driving = true`; run 1.9 s; `hold(flags[0], columns * 3 - 1, -9, 6, 0)`; run 1 s; `letGo`, `wind = 0`, `driving = false`; run 15 s. The truck stands at x = 10.35 and the tarpaulin is awake.
+
+Find what drives it (a point between the load and a hook, I suppose) and mend that; don't raise `STILL` and don't loosen the check. Then 300 starts without one that stays awake, as a test that takes a few seconds. Branch `feat/cloth-rest` from `main`. After 177.
+
 ## 2026-12-28 17:00 UTC · six jobs seen; next: 176 to 180
 
 **175: that was the step.** The measured head reads as a young woman, in clay already. From now on every close face stands on it. Left: the hair. The crown stands up in spikes, the front is a straight-cut square, the parting is a bald stripe, the ends are chopped, the brows are too thick and nearly meet.
