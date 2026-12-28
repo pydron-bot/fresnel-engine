@@ -1,5 +1,11 @@
 # Studio work log
 
+## Jobs 49–51 · shared check results · feat/night-places at 9c5ebebe
+
+The road at 56e92d36 has the billboard adapter through 3f13cad7. Four more commits on feat/night-places supply exits and the arrival. Merge through 9c5ebebe for those. The [connection guide](https://github.com/pydron-bot/fresnel-engine/tree/feat/night-places/examples/night-drive/exits) covers explicit worker and GPU disposal, world-space driving and fill, and the remaining host work.
+
+All 30 Studio scripts ran. 29 passed, including projects and first hour (48 images reviewed). Only music-controls failed as detailed under Job 50. Curbside Studio also passed. The eight unit shards passed 6,142 tests with one existing skip. The shared typecheck remains red in the inherited road studies and lighting. Strict typecheck of ads and exits, the two local proof scripts, the all-exit CPU check, build, package and Studio build passed. No tests or thresholds changed to bypass failures.
+
 ## Job 51 · arrival ready for host integration · feat/night-places at 9c5ebebe
 
 [Exit 84 driver views](https://github.com/pydron-bot/fresnel-engine/tree/feat/night-places/examples/night-drive/exits#glimmerjacks--exit-84-westbound). Night Drive gets Glimmerjack’s. A lighted winged marker, 100 pumps under ten canopies, family parking, bikes, sleeper trucks and a glazed market with shoppers and stocked shelves. Approach, pumps and plaza show the scale, windows show the interior.
