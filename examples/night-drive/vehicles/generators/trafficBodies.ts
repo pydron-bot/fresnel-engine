@@ -84,27 +84,42 @@ class ColoredCollector {
   }
 }
 
+/** Sculpted wheel arch cutout helper: dark cylindrical well liner + raised fender lip around `[x, y, r]`. */
+function addWheelArch(C: ColoredCollector, x: number, yOuter: number, r: number, depth: number, lipHex: number, near: boolean): void {
+  const segs = near ? 12 : 6;
+  const rIn = r + 0.055;
+  const pts: V3[] = [];
+  for (let i = 0; i <= segs; i++) {
+    const a = (i / segs) * Math.PI;
+    pts.push([x + Math.cos(a) * rIn, yOuter - depth * 0.45, Math.max(0.24, r + Math.sin(a) * rIn)]);
+  }
+  C.add(tube(pts, near ? 0.048 : 0.04, near ? 8 : 6), lipHex, true);
+  // Subtle dark wheel-well backing arc so the tire sits inside a real recessed bay.
+  const ptsBack: V3[] = pts.map(([px, , pz]) => [px, yOuter - depth, pz]);
+  C.add(tube(ptsBack, r * 0.22, 6), 0x0b0d11, true);
+}
+
 /** Smooth sculpted wheel (rubber tire + alloy dish + spokes/hub). */
 function addSpokedWheel(C: ColoredCollector, x: number, y: number, r: number, w: number, near: boolean, heavy = false): void {
-  const n = near ? (heavy ? 18 : 20) : 10;
+  const n = near ? (heavy ? 18 : 22) : 10;
   const hw = w * 0.5;
   const rr = r * (heavy ? 0.56 : 0.64);
-  const prof: Pt2[] = near
+  const prof: Pt2[] = (near
     ? [[rr, hw * 0.85], [r - 0.04, hw], [r, hw * 0.72], [r, -hw * 0.72], [r - 0.04, -hw], [rr, -hw * 0.85]]
-    : [[rr, hw * 0.85], [r, hw * 0.72], [r, -hw * 0.72], [rr, -hw * 0.85]];
+    : [[rr, hw * 0.85], [r, hw * 0.72], [r, -hw * 0.72], [rr, -hw * 0.85]]).reverse();
   C.add(shiftG(lathe(prof, n, 'y', 45), [x, y, r]), 0x15171b, true);
-  C.add(shiftG(lathe([[1e-4, hw * 0.76], [rr * 0.96, hw * 0.72], [rr * 0.88, hw * 0.25], [1e-4, hw * 0.20]], Math.max(8, n - 4), 'y', 50), [x, y, r]), heavy ? 0xc8d0da : 0xadb6c2, true);
+  C.add(shiftG(lathe([[1e-4, hw * 0.78], [rr * 0.96, hw * 0.72], [rr * 0.88, hw * 0.25], [1e-4, hw * 0.20]], Math.max(8, n - 4), 'y', 50), [x, y, r]), heavy ? 0xc8d0da : 0xadb6c2, true);
   if (near) {
     const spCount = heavy ? 6 : 5;
     for (let i = 0; i < spCount; i++) {
       const a = (i / spCount) * 360;
-      C.add(shiftG(rotG(rbox(rr * 1.45, 0.025, heavy ? 0.048 : 0.036, 0.008, 1, 1, makeFrame([0, hw * 0.68, 0])), 'y', a), [x, y, r]), 0xd5dde6, true);
+      C.add(shiftG(rotG(rbox(rr * 1.45, 0.025, heavy ? 0.048 : 0.036, 0.008, 1, 1, makeFrame([0, hw * 0.70, 0])), 'y', a), [x, y, r]), 0xd5dde6, true);
     }
-    C.add(shiftG(lathe([[1e-4, hw * 0.82], [r * 0.14, hw * 0.80], [r * 0.16, hw * 0.58]], 10), [x, y, r]), 0x262a30, true);
+    C.add(shiftG(lathe([[1e-4, hw * 0.84], [r * 0.14, hw * 0.82], [r * 0.16, hw * 0.58]], 10), [x, y, r]), 0x262a30, true);
   }
 }
 
-/** Sculpted passenger-car lower body + curved fastback/hatch/SUV greenhouse loft (`near` vs `far`). */
+/** Sculpted passenger-car lower body with true segmented wheel-arch clearances + curved greenhouse loft (`near` vs `far`). */
 function addCarShell(
   C: ColoredCollector,
   L: number,
@@ -120,15 +135,54 @@ function addCarShell(
   near: boolean,
   roofHex = paintHex,
   xOff = 0,
+  axF = 0,
+  axR = 0,
+  wheelR = 0.34,
 ): void {
   const hw = W * 0.5;
-  const r = near ? 0.14 : 0.07;
+  const r = near ? 0.13 : 0.07;
   const n = near ? 3 : 1;
   const nb = near ? 2 : 1;
-  // Curved rounded lower tub (centered at `xOff`!).
-  C.add(rbox(L, W, beltZ - 0.28, r, n, nb, makeFrame([xOff, 0, 0.28 + (beltZ - 0.28) * 0.5])), paintHex);
-  // Hood taper slope.
-  C.add(rbox(Math.max(0.5, xOff + L * 0.5 - xCabF), W * 0.90, 0.14, 0.05, near ? 2 : 1, 1, makeFrame([(xOff + L * 0.5 + xCabF) * 0.5 - 0.08, 0, hoodH - 0.06])), paintHex);
+  const clearTop = wheelR * 2 + 0.06;
+  const useArches = axF !== 0 || axR !== 0;
+
+  if (useArches && clearTop < beltZ - 0.04) {
+    // Upper continuous fender/belt slab sitting above the tire tops.
+    C.add(rbox(L, W, beltZ - clearTop + 0.04, r * 0.8, n, nb, makeFrame([xOff, 0, clearTop - 0.02 + (beltZ - clearTop + 0.04) * 0.5])), paintHex);
+    // Narrow recessed inner chassis core running full length behind the wheels.
+    C.add(rbox(L - 0.12, W - 0.58, clearTop - 0.22, 0.05, 1, 1, makeFrame([xOff, 0, 0.22 + (clearTop - 0.22) * 0.5])), 0x0c0f13);
+    // Three lower flank segments leaving REAL open wheel wells around `axF` and `axR`!
+    const fMin = xOff - L * 0.5;
+    const fMax = xOff + L * 0.5;
+    const gap = wheelR + 0.07;
+    const midStart = axR + gap;
+    const midEnd = axF - gap;
+    const sillH = Math.max(0.22, clearTop - 0.28);
+    const sillZ = 0.28 + sillH * 0.5;
+    if (midEnd > midStart + 0.15) {
+      C.add(rbox(midEnd - midStart, W, sillH, r * 0.65, near ? 2 : 1, 1, makeFrame([(midStart + midEnd) * 0.5, 0, sillZ])), paintHex);
+      if (near) {
+        C.add(rbox(midEnd - midStart + 0.04, W + 0.02, 0.08, 0.02, 1, 1, makeFrame([(midStart + midEnd) * 0.5, 0, 0.30])), 0x16191f); // dark rocker skirt
+      }
+    }
+    const frontLen = fMax - (axF + gap);
+    if (frontLen > 0.12) {
+      C.add(rbox(frontLen, W * 0.98, sillH, r * 0.65, near ? 2 : 1, 1, makeFrame([(axF + gap + fMax) * 0.5, 0, sillZ])), paintHex);
+    }
+    const rearLen = (axR - gap) - fMin;
+    if (rearLen > 0.12) {
+      C.add(rbox(rearLen, W * 0.98, sillH, r * 0.65, near ? 2 : 1, 1, makeFrame([(fMin + axR - gap) * 0.5, 0, sillZ])), paintHex);
+    }
+    // Painted/dark fender arch lips crowning each wheel well.
+    addWheelArch(C, axF, hw - 0.02, wheelR, 0.26, 0x1b1e24, near);
+    addWheelArch(C, axR, hw - 0.02, wheelR, 0.26, 0x1b1e24, near);
+  } else {
+    C.add(rbox(L, W, beltZ - 0.28, r, n, nb, makeFrame([xOff, 0, 0.28 + (beltZ - 0.28) * 0.5])), paintHex);
+  }
+
+  // Sculpted sloped hood crown (rotate around local center, not world origin!).
+  const hoodLen = Math.max(0.45, xOff + L * 0.5 - xCabF);
+  C.add(shiftG(rotG(rbox(hoodLen, W * 0.88, 0.14, 0.055, near ? 2 : 1, 1), 'y', 3.5), [(xOff + L * 0.5 + xCabF) * 0.5 - 0.06, 0, hoodH - 0.04]), paintHex);
   // Lofted curved greenhouse with tapered tumblehome sides!
   const xs = [xCabF, xRoofF, (xRoofF + xRoofR) * 0.5, xRoofR, xCabR];
   const zs = [beltZ - 0.03, H - 0.04, H, H - 0.04, beltZ - 0.02];
@@ -143,13 +197,17 @@ function addCarShell(
   C.add(loft(secs, [true, true], true), 0x162230); // dark tinted greenhouse glass
   // Sculpted roof cap sitting cleanly over the loft.
   C.add(rbox(Math.max(0.4, xRoofF - xRoofR + 0.18), hw * 1.48, 0.08, 0.035, near ? 3 : 1, 1, makeFrame([(xRoofF + xRoofR) * 0.5, 0, H - 0.02])), roofHex);
-  // Subtle dark B-pillars, mirrors, chrome front grille bezel, bumpers & exhaust!
+  // A/B/C pillars, mirrors, recessed grille, bumper trim, handles & exhaust!
   if (near) {
-    C.add(rbox(0.09, hw * 1.66, H - beltZ - 0.06, 0.015, 1, 1, makeFrame([(xRoofF + xRoofR) * 0.5 + 0.08, 0, (H + beltZ) * 0.5])), 0x16191e);
-    C.add(rbox(0.11, 0.18, 0.10, 0.025, 2, 1, makeFrame([xCabF - 0.24, hw + 0.08, beltZ + 0.10])), paintHex, true);
-    C.add(rbox(0.08, W * 0.48, 0.22, 0.03, 2, 1, makeFrame([xOff + L * 0.5 - 0.02, 0, 0.54])), 0x0b0e12);
-    C.add(rbox(0.14, W * 0.96, 0.16, 0.04, 2, 1, makeFrame([xOff + L * 0.5 - 0.03, 0, 0.34])), 0x1a1e24);
-    C.add(rbox(0.14, W * 0.96, 0.16, 0.04, 2, 1, makeFrame([xOff - L * 0.5 + 0.03, 0, 0.36])), 0x1a1e24);
+    // Painted A-pillars & C-pillars + dark B-pillars framing real side glass!
+    C.add(tube([[xCabF, ws[0] * 0.94, beltZ - 0.01], [xRoofF, ws[1] * 0.96, H - 0.04]], 0.042, 6), roofHex, true);
+    C.add(tube([[xCabR, ws[4] * 0.94, beltZ - 0.01], [xRoofR, ws[3] * 0.96, H - 0.04]], 0.052, 6), roofHex, true);
+    C.add(rbox(0.09, hw * 1.60, H - beltZ - 0.06, 0.015, 1, 1, makeFrame([(xRoofF + xRoofR) * 0.5 + 0.08, 0, (H + beltZ) * 0.5])), 0x16191e);
+    C.add(rbox(0.11, 0.19, 0.10, 0.025, 2, 1, makeFrame([xCabF - 0.24, hw + 0.08, beltZ + 0.10])), paintHex, true);
+    C.add(rbox(0.08, W * 0.48, 0.20, 0.03, 2, 1, makeFrame([xOff + L * 0.5 - 0.01, 0, Math.min(0.62, beltZ - 0.26)])), 0x0b0e12);
+    C.add(rbox(0.06, W * 0.52, 0.24, 0.035, 2, 1, makeFrame([xOff + L * 0.5 - 0.03, 0, Math.min(0.62, beltZ - 0.26)])), 0xb8c0ca); // satin grille ring
+    C.add(rbox(0.14, W * 0.96, 0.14, 0.04, 2, 1, makeFrame([xOff + L * 0.5 - 0.02, 0, 0.34])), 0x1a1e24);
+    C.add(rbox(0.14, W * 0.96, 0.14, 0.04, 2, 1, makeFrame([xOff - L * 0.5 + 0.02, 0, 0.36])), 0x1a1e24);
     C.add(shiftG(lathe([[0.028, -0.08], [0.032, 0], [0.032, -0.08]], 10, 'x'), [xOff - L * 0.5 + 0.02, hw * 0.54, 0.32]), 0xc8d0da, true);
     C.add(rbox(0.16, 0.04, 0.03, 0.01, 1, 1, makeFrame([(xRoofF + xRoofR) * 0.5 + 0.18, hw + 0.01, beltZ - 0.12])), paintHex, true);
   }
@@ -214,67 +272,67 @@ export function buildTrafficBody(
 
   switch (id) {
     case 'sedan':
-      addCarShell(C, 4.82, 1.82, 1.44, 0.91, 0.84, 0.96, 0.08, -1.06, -1.78, paintHex, near);
-      addSpokedWheel(C, 1.46, 0.80, 0.335, 0.22, near);
-      addSpokedWheel(C, -1.32, 0.80, 0.335, 0.22, near);
-      addHeadPair(2.41, 0.66, 0.70, 0.28, 0.07);
+      addCarShell(C, 4.82, 1.82, 1.44, 0.91, 0.84, 0.96, 0.08, -1.06, -1.78, paintHex, near, paintHex, 0, 1.46, -1.32, 0.335);
+      addSpokedWheel(C, 1.46, 0.78, 0.335, 0.22, near);
+      addSpokedWheel(C, -1.32, 0.78, 0.335, 0.22, near);
+      addHeadPair(2.41, 0.66, 0.72, 0.28, 0.07);
       addTailPair(-2.41, 0.64, 0.82, 0.42, 0.06);
       C.add(rbox(0.03, 1.28, 0.03, 0.008, 1, 1, makeFrame([-2.42, 0, 0.82])), red);
       break;
 
     case 'police':
-      addCarShell(C, 5.05, 1.94, 1.56, 0.94, 0.88, 1.02, 0.12, -1.16, -1.86, 0x1a2029, near, 0xeef2f7);
+      addCarShell(C, 5.05, 1.94, 1.56, 0.94, 0.88, 1.02, 0.12, -1.16, -1.86, 0x1a2029, near, 0xeef2f7, 0, 1.54, -1.42, 0.35);
       // Iconic white trooper doors + steel pushbar + split red/blue roof lightbar!
       C.add(rbox(1.75, 1.97, 0.62, 0.04, 1, 1, makeFrame([-0.10, 0, 0.64])), 0xeef2f7);
       C.add(rbox(0.18, 0.88, 0.46, 0.03, 2, 1, makeFrame([2.58, 0, 0.58])), trim);
       C.add(rbox(0.24, 0.56, 0.10, 0.025, 2, 1, makeFrame([-0.18, 0.32, 1.63])), red);
       C.add(rbox(0.24, 0.56, 0.10, 0.025, 2, 1, makeFrame([-0.18, -0.32, 1.63])), 0x2a7fff);
-      addSpokedWheel(C, 1.54, 0.84, 0.35, 0.24, near);
-      addSpokedWheel(C, -1.42, 0.84, 0.35, 0.24, near);
-      addHeadPair(2.53, 0.72, 0.74, 0.28, 0.08);
+      addSpokedWheel(C, 1.54, 0.82, 0.35, 0.24, near);
+      addSpokedWheel(C, -1.42, 0.82, 0.35, 0.24, near);
+      addHeadPair(2.53, 0.72, 0.76, 0.28, 0.08);
       addTailPair(-2.53, 0.70, 0.86, 0.42, 0.07);
       break;
 
     case 'compact':
-      addCarShell(C, 4.18, 1.74, 1.46, 0.92, 0.84, 0.88, 0.08, -1.52, -1.96, paintHex, near);
-      addSpokedWheel(C, 1.28, 0.76, 0.31, 0.20, near);
-      addSpokedWheel(C, -1.24, 0.76, 0.31, 0.20, near);
-      addHeadPair(2.09, 0.62, 0.69, 0.22, 0.09);
+      addCarShell(C, 4.18, 1.74, 1.46, 0.92, 0.84, 0.88, 0.08, -1.52, -1.96, paintHex, near, paintHex, 0, 1.28, -1.24, 0.31);
+      addSpokedWheel(C, 1.28, 0.74, 0.31, 0.20, near);
+      addSpokedWheel(C, -1.24, 0.74, 0.31, 0.20, near);
+      addHeadPair(2.09, 0.62, 0.71, 0.22, 0.09);
       addTailPair(-2.09, 0.68, 0.88, 0.12, 0.28); // stubby vertical hatch tails!
       break;
 
     case 'coupe':
-      addCarShell(C, 4.56, 1.88, 1.30, 0.84, 0.76, 0.68, -0.14, -0.98, -1.68, paintHex, near);
+      addCarShell(C, 4.56, 1.88, 1.30, 0.84, 0.76, 0.68, -0.14, -0.98, -1.68, paintHex, near, paintHex, 0, 1.42, -1.32, 0.34);
       if (near) C.add(rbox(0.14, 1.42, 0.04, 0.015, 1, 1, makeFrame([-2.16, 0, 0.89])), paintHex); // ducktail lip
-      addSpokedWheel(C, 1.42, 0.83, 0.34, 0.24, near);
-      addSpokedWheel(C, -1.32, 0.83, 0.34, 0.24, near);
-      addHeadPair(2.28, 0.72, 0.60, 0.28, 0.055);
+      addSpokedWheel(C, 1.42, 0.81, 0.34, 0.24, near);
+      addSpokedWheel(C, -1.32, 0.81, 0.34, 0.24, near);
+      addHeadPair(2.28, 0.72, 0.62, 0.28, 0.055);
       // Iconic twin low sculpted rear blades.
       addTailPair(-2.28, 0.66, 0.72, 0.34, 0.06);
       break;
 
     case 'crossover':
-      addCarShell(C, 4.65, 1.86, 1.66, 1.04, 0.96, 0.92, 0.06, -1.64, -2.18, paintHex, near);
-      addSpokedWheel(C, 1.42, 0.82, 0.37, 0.23, near);
-      addSpokedWheel(C, -1.38, 0.82, 0.37, 0.23, near);
+      addCarShell(C, 4.65, 1.86, 1.66, 1.04, 0.96, 0.92, 0.06, -1.64, -2.18, paintHex, near, paintHex, 0, 1.42, -1.38, 0.37);
+      addSpokedWheel(C, 1.42, 0.80, 0.37, 0.23, near);
+      addSpokedWheel(C, -1.38, 0.80, 0.37, 0.23, near);
       addHeadPair(2.33, 0.70, 0.86, 0.28, 0.05); // high DRL brow!
       addTailPair(-2.33, 0.66, 0.98, 0.42, 0.06);
       C.add(rbox(0.03, 1.32, 0.04, 0.01, 1, 1, makeFrame([-2.34, 0, 0.98])), red);
       break;
 
     case 'suv':
-      addCarShell(C, 5.18, 2.02, 1.88, 1.18, 1.10, 1.12, 0.38, -2.15, -2.48, paintHex, near);
+      addCarShell(C, 5.18, 2.02, 1.88, 1.18, 1.10, 1.12, 0.38, -2.15, -2.48, paintHex, near, paintHex, 0, 1.62, -1.56, 0.41);
       if (near) C.add(rbox(2.15, 0.05, 0.06, 0.015, 1, 1, makeFrame([-0.85, 0.74, 1.92])), satin, true); // roof rails
-      addSpokedWheel(C, 1.62, 0.88, 0.41, 0.26, near);
-      addSpokedWheel(C, -1.56, 0.88, 0.41, 0.26, near);
+      addSpokedWheel(C, 1.62, 0.86, 0.41, 0.26, near);
+      addSpokedWheel(C, -1.56, 0.86, 0.41, 0.26, near);
       addHeadPair(2.59, 0.78, 0.98, 0.28, 0.14);
       addTailPair(-2.59, 0.84, 1.16, 0.14, 0.40); // tall upright SUV pillar tails!
       break;
 
     case 'minivan':
-      addCarShell(C, 5.15, 1.98, 1.78, 1.06, 0.94, 1.35, 0.42, -2.18, -2.48, paintHex, near);
-      addSpokedWheel(C, 1.56, 0.86, 0.36, 0.24, near);
-      addSpokedWheel(C, -1.54, 0.86, 0.36, 0.24, near);
+      addCarShell(C, 5.15, 1.98, 1.78, 1.06, 0.94, 1.35, 0.42, -2.18, -2.48, paintHex, near, paintHex, 0, 1.56, -1.54, 0.36);
+      addSpokedWheel(C, 1.56, 0.84, 0.36, 0.24, near);
+      addSpokedWheel(C, -1.54, 0.84, 0.36, 0.24, near);
       addHeadPair(2.58, 0.74, 0.82, 0.30, 0.09);
       addTailPair(-2.58, 0.72, 1.00, 0.36, 0.10);
       addMarkerRow(-2.52, 1.72, [0], true); // high center brake light
@@ -284,20 +342,23 @@ export function buildTrafficBody(
     case 'pickup_trailer': {
       const tr = id === 'pickup_trailer';
       const zo = tr ? 2.85 : 0;
-      addCarShell(C, 5.75, 2.02, 1.90, 1.24, 1.18, zo + 1.18, zo + 0.56, zo - 0.92, zo - 1.12, paintHex, near, paintHex, zo);
+      addCarShell(C, 5.75, 2.02, 1.90, 1.24, 1.18, zo + 1.18, zo + 0.56, zo - 0.92, zo - 1.12, paintHex, near, paintHex, zo, zo + 1.92, zo - 1.80, 0.42);
       C.add(rbox(1.90, 1.88, 0.54, 0.06, 2, 1, makeFrame([zo - 1.94, 0, 0.98])), paintHex);
       C.add(rbox(1.76, 1.66, 0.12, 0.02, 1, 1, makeFrame([zo - 1.94, 0, 1.24])), trim); // bed liner
       C.add(rbox(0.20, 2.02, 0.22, 0.04, 2, 1, makeFrame([zo + 2.88, 0, 0.58])), chrome);
-      addSpokedWheel(C, zo + 1.92, 0.88, 0.42, 0.27, near);
-      addSpokedWheel(C, zo - 1.80, 0.88, 0.42, 0.27, near);
+      addSpokedWheel(C, zo + 1.92, 0.86, 0.42, 0.27, near);
+      addSpokedWheel(C, zo - 1.80, 0.86, 0.42, 0.27, near);
       addHeadPair(zo + 2.88, 0.78, 1.00, 0.26, 0.18);
       if (tr) {
         C.add(rbox(1.55, 0.16, 0.12, 0.02, 1, 1, makeFrame([-0.75, 0, 0.58])), trim); // hitch tongue
-        C.add(rbox(4.60, 2.12, 1.66, 0.08, 2, 1, makeFrame([-3.65, 0, 1.48])), white);
-        addSpokedWheel(C, -3.10, 0.94, 0.36, 0.22, near);
-        addSpokedWheel(C, -4.18, 0.94, 0.36, 0.22, near);
+        C.add(rbox(4.60, 2.12, 1.66, 0.08, 2, 1, makeFrame([-3.65, 0, 1.62])), white);
+        C.add(rbox(4.50, 1.96, 0.16, 0.02, 1, 1, makeFrame([-3.65, 0, 0.74])), trim); // trailer chassis
+        addWheelArch(C, -3.10, 1.06, 0.36, 0.22, trim, near);
+        addWheelArch(C, -4.18, 1.06, 0.36, 0.22, trim, near);
+        addSpokedWheel(C, -3.10, 0.96, 0.36, 0.22, near);
+        addSpokedWheel(C, -4.18, 0.96, 0.36, 0.22, near);
         addTailPair(-5.96, 0.84, 0.98, 0.28, 0.12);
-        addMarkerRow(-5.95, 2.24, [-0.94, 0.94], true);
+        addMarkerRow(-5.95, 2.40, [-0.94, 0.94], true);
       } else {
         addTailPair(-2.88, 0.86, 1.06, 0.13, 0.36);
         addMarkerRow(-1.05, 1.92, [-0.46, 0, 0.46], false);
@@ -306,55 +367,85 @@ export function buildTrafficBody(
     }
 
     case 'delivery_van':
-      C.add(rbox(5.95, 2.10, 2.16, 0.16, near ? 3 : 1, 2, makeFrame([0, 0, 1.44])), white);
-      C.add(rbox(1.15, 1.86, 0.72, 0.06, 2, 1, makeFrame([2.05, 0, 1.84])), glass);
+      // Cargo body (rear) + stepped sculpted van hood/cab (front) with flush dark windshield & side glass!
+      C.add(rbox(4.50, 2.08, 2.10, 0.14, near ? 3 : 1, 2, makeFrame([-0.72, 0, 1.56])), white);
+      C.add(rbox(1.50, 1.98, 1.02, 0.12, near ? 2 : 1, 1, makeFrame([2.25, 0, 1.02])), white);
+      C.add(rbox(0.85, 1.96, 0.94, 0.10, 2, 1, makeFrame([1.92, 0, 1.94])), white);
+      C.add(shiftG(rotG(rbox(0.16, 1.80, 0.84, 0.03, 1, 1), 'y', -22), [2.38, 0, 1.94]), glass); // flush sloped windshield
+      C.add(rbox(0.84, 2.00, 0.66, 0.02, 1, 1, makeFrame([1.90, 0, 1.94])), glass); // side cab windows
+      C.add(rbox(0.16, 1.12, 0.44, 0.03, 1, 1, makeFrame([2.96, 0, 0.84])), dark); // front grille
+      C.add(rbox(0.22, 2.04, 0.24, 0.04, 2, 1, makeFrame([2.96, 0, 0.46])), trim); // front bumper
+      C.add(rbox(0.20, 2.04, 0.22, 0.04, 2, 1, makeFrame([-2.96, 0, 0.48])), trim); // rear bumper
+      C.add(rbox(5.45, 1.86, 0.24, 0.02, 1, 1, makeFrame([0, 0, 0.50])), trim); // side sill / frame
+      addWheelArch(C, 1.96, 1.02, 0.37, 0.24, trim, near);
+      addWheelArch(C, -1.86, 1.04, 0.37, 0.24, trim, near);
       addSpokedWheel(C, 1.96, 0.92, 0.37, 0.25, near);
       addSpokedWheel(C, -1.86, 0.92, 0.37, 0.25, near);
-      addHeadPair(2.98, 0.78, 0.88, 0.24, 0.14);
+      addHeadPair(2.99, 0.78, 0.88, 0.24, 0.14);
       addTailPair(-2.98, 0.92, 1.24, 0.12, 0.56); // unmistakable tall van rear pillar tails!
-      addMarkerRow(-2.97, 2.42, [-0.88, 0.88], true);
+      addMarkerRow(-2.97, 2.54, [-0.88, 0.88], true);
       break;
 
     case 'box_truck':
-      C.add(rbox(2.05, 2.12, 1.15, 0.12, near ? 2 : 1, 1, makeFrame([2.90, 0, 1.02])), white);
-      C.add(rbox(1.45, 2.02, 1.10, 0.10, 2, 1, makeFrame([2.55, 0, 1.95])), white);
-      C.add(rbox(0.14, 1.84, 0.68, 0.03, 1, 1, makeFrame([3.26, 0, 1.98])), glass);
-      C.add(rbox(5.70, 2.42, 2.54, 0.08, 2, 1, makeFrame([-1.08, 0, 2.12])), white);
+      // Continuous steel chassis frame rails joining cab & cargo box cleanly!
+      C.add(rbox(7.30, 1.06, 0.26, 0.03, 1, 1, makeFrame([-0.15, 0, 0.78])), trim);
+      C.add(rbox(1.90, 2.12, 1.04, 0.12, near ? 2 : 1, 1, makeFrame([2.96, 0, 1.18])), white);
+      C.add(rbox(0.18, 1.16, 0.58, 0.03, 1, 1, makeFrame([3.88, 0, 1.18])), dark); // grille
+      C.add(rbox(0.24, 2.18, 0.30, 0.04, 2, 1, makeFrame([3.92, 0, 0.62])), chrome); // front bumper
+      C.add(rbox(1.45, 2.02, 1.08, 0.10, 2, 1, makeFrame([2.55, 0, 2.02])), white);
+      C.add(rbox(0.14, 1.84, 0.66, 0.03, 1, 1, makeFrame([3.26, 0, 2.04])), glass);
+      C.add(rbox(0.82, 2.06, 0.58, 0.02, 1, 1, makeFrame([2.55, 0, 2.04])), glass); // cab side glass
+      C.add(rbox(5.70, 2.42, 2.48, 0.08, 2, 1, makeFrame([-1.08, 0, 2.16])), white);
+      C.add(rbox(0.08, 2.28, 2.16, 0.02, 1, 1, makeFrame([-3.92, 0, 2.06])), satin); // roll-up rear door
+      C.add(rbox(0.18, 2.38, 0.14, 0.02, 1, 1, makeFrame([-3.90, 0, 0.72])), trim); // rear step bumper
+      addWheelArch(C, 2.75, 1.06, 0.44, 0.22, trim, near);
+      addWheelArch(C, -2.35, 1.21, 0.44, 0.24, trim, near);
       addSpokedWheel(C, 2.75, 0.98, 0.44, 0.26, near, true);
       addSpokedWheel(C, -2.35, 1.04, 0.44, 0.28, near, true);
-      addHeadPair(3.93, 0.82, 0.96, 0.26, 0.14);
-      addMarkerRow(1.78, 3.30, [-1.05, -0.25, 0, 0.25, 1.05], false);
-      addMarkerRow(-3.94, 3.30, [-1.05, -0.25, 0, 0.25, 1.05], true);
-      addTailPair(-3.94, 0.88, 0.96, 0.34, 0.10);
+      addHeadPair(3.93, 0.82, 0.98, 0.26, 0.14);
+      addMarkerRow(1.78, 3.32, [-1.05, -0.25, 0, 0.25, 1.05], false);
+      addMarkerRow(-3.94, 3.32, [-1.05, -0.25, 0, 0.25, 1.05], true);
+      addTailPair(-3.94, 0.96, 0.96, 0.34, 0.10);
       break;
 
     case 'coach':
-      C.add(rbox(13.7, 2.56, 3.16, 0.24, near ? 3 : 1, 2, makeFrame([0, 0, 2.06])), paintHex);
-      C.add(rbox(11.8, 2.60, 0.94, 0.06, 2, 1, makeFrame([-0.35, 0, 2.48])), glass);
-      C.add(rbox(0.16, 2.34, 1.18, 0.05, 1, 1, makeFrame([6.86, 0, 2.32])), glass);
-      if (near) C.add(rbox(3.4, 1.80, 0.24, 0.08, 2, 1, makeFrame([-0.9, 0, 3.72])), white); // HVAC pods
-      addSpokedWheel(C, 4.35, 1.12, 0.50, 0.30, near, true);
-      addSpokedWheel(C, -3.45, 1.12, 0.50, 0.30, near, true);
-      addSpokedWheel(C, -4.75, 1.12, 0.50, 0.30, near, true);
+      C.add(rbox(13.7, 2.56, 2.94, 0.24, near ? 3 : 1, 2, makeFrame([0, 0, 2.18])), paintHex);
+      C.add(rbox(11.8, 2.60, 0.94, 0.06, 2, 1, makeFrame([-0.35, 0, 2.50])), glass);
+      C.add(rbox(0.16, 2.34, 1.18, 0.05, 1, 1, makeFrame([6.86, 0, 2.34])), glass);
+      C.add(rbox(0.24, 2.48, 0.36, 0.06, 2, 1, makeFrame([6.82, 0, 0.72])), trim); // front bumper
+      C.add(rbox(0.14, 1.65, 0.36, 0.03, 1, 1, makeFrame([6.84, 0, 1.18])), dark); // lower intake
+      if (near) C.add(rbox(3.4, 1.80, 0.24, 0.08, 2, 1, makeFrame([-0.9, 0, 3.74])), white); // HVAC pods
+      addWheelArch(C, 4.35, 1.28, 0.50, 0.24, trim, near);
+      addWheelArch(C, -3.45, 1.28, 0.50, 0.24, trim, near);
+      addWheelArch(C, -4.75, 1.28, 0.50, 0.24, trim, near);
+      addSpokedWheel(C, 4.35, 1.14, 0.50, 0.30, near, true);
+      addSpokedWheel(C, -3.45, 1.14, 0.50, 0.30, near, true);
+      addSpokedWheel(C, -4.75, 1.14, 0.50, 0.30, near, true);
       addHeadPair(6.86, 0.92, 0.96, 0.34, 0.14);
-      addMarkerRow(6.84, 3.55, [-1.05, -0.25, 0, 0.25, 1.05], false);
-      addMarkerRow(-6.86, 3.55, [-1.05, -0.25, 0, 0.25, 1.05], true);
+      addMarkerRow(6.84, 3.58, [-1.05, -0.25, 0, 0.25, 1.05], false);
+      addMarkerRow(-6.86, 3.58, [-1.05, -0.25, 0, 0.25, 1.05], true);
       addTailPair(-6.86, 0.96, 1.24, 0.30, 0.28);
       break;
 
     case 'rv':
-      C.add(rbox(2.05, 2.16, 1.12, 0.12, 2, 1, makeFrame([3.85, 0, 0.98])), white);
-      C.add(rbox(1.50, 2.04, 1.02, 0.10, 2, 1, makeFrame([3.45, 0, 1.92])), white);
-      C.add(rbox(0.14, 1.82, 0.66, 0.03, 1, 1, makeFrame([4.20, 0, 1.94])), glass);
-      C.add(rbox(7.55, 2.48, 2.48, 0.10, 2, 1, makeFrame([-1.10, 0, 2.06])), 0xded6c8);
+      C.add(rbox(8.10, 1.08, 0.24, 0.03, 1, 1, makeFrame([-0.40, 0, 0.72])), trim); // chassis rails
+      C.add(rbox(2.05, 2.16, 1.02, 0.12, 2, 1, makeFrame([3.85, 0, 1.10])), white);
+      C.add(rbox(0.18, 1.24, 0.52, 0.03, 1, 1, makeFrame([4.85, 0, 1.08])), dark); // grille
+      C.add(rbox(0.24, 2.20, 0.26, 0.04, 2, 1, makeFrame([4.86, 0, 0.60])), chrome);
+      C.add(rbox(1.50, 2.04, 1.02, 0.10, 2, 1, makeFrame([3.45, 0, 1.94])), white);
+      C.add(rbox(0.14, 1.82, 0.66, 0.03, 1, 1, makeFrame([4.20, 0, 1.96])), glass);
+      C.add(rbox(0.84, 2.08, 0.56, 0.02, 1, 1, makeFrame([3.45, 0, 1.96])), glass);
+      C.add(rbox(7.55, 2.48, 2.38, 0.10, 2, 1, makeFrame([-1.10, 0, 2.10])), 0xded6c8);
       // Iconic Class-C cab-over bunk overhang!
-      C.add(rbox(1.65, 2.46, 0.80, 0.16, 2, 1, makeFrame([3.32, 0, 2.92])), 0xded6c8);
-      C.add(rbox(6.2, 2.52, 0.22, 0.02, 1, 1, makeFrame([-1.0, 0, 1.54])), 0x7c5b3e); // stripe
-      addSpokedWheel(C, 3.65, 1.02, 0.43, 0.26, near, true);
+      C.add(rbox(1.65, 2.46, 0.80, 0.16, 2, 1, makeFrame([3.32, 0, 2.94])), 0xded6c8);
+      C.add(rbox(6.2, 2.52, 0.22, 0.02, 1, 1, makeFrame([-1.0, 0, 1.56])), 0x7c5b3e); // stripe
+      addWheelArch(C, 3.65, 1.08, 0.43, 0.22, trim, near);
+      addWheelArch(C, -2.65, 1.24, 0.43, 0.24, trim, near);
+      addSpokedWheel(C, 3.65, 1.00, 0.43, 0.26, near, true);
       addSpokedWheel(C, -2.65, 1.06, 0.43, 0.28, near, true);
-      addHeadPair(4.88, 0.82, 0.90, 0.28, 0.14);
-      addMarkerRow(4.15, 3.24, [-1.05, -0.35, 0, 0.35, 1.05], false);
-      addMarkerRow(-4.88, 3.20, [-1.05, -0.30, 0, 0.30, 1.05], true);
+      addHeadPair(4.88, 0.82, 0.92, 0.28, 0.14);
+      addMarkerRow(4.15, 3.26, [-1.05, -0.35, 0, 0.35, 1.05], false);
+      addMarkerRow(-4.88, 3.22, [-1.05, -0.30, 0, 0.30, 1.05], true);
       addTailPair(-4.88, 0.96, 1.12, 0.30, 0.14);
       break;
 
