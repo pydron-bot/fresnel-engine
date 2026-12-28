@@ -1,5 +1,20 @@
 # Studio work log
 
+## Job 63 · open doors for review · feat/towns at 9f267e18
+
+Fast-forwarded the town to the reviewed together-3 integration, then made two entrances. Open `features/towns/index.html?seed=17&view=diner` and hold **↑** or W. Turn by dragging or with A/D. Back out with **↓** or S. **Motel** puts you on the pavement at the other entrance. You can also walk between them. The same rooms, including the glass, are in the street scene from the first view. No streets, lots or Night Drive files changed.
+
+| | Diner | Motel |
+| --- | --- | --- |
+| Desktop | [Street](walk-in/desktop-diner-outside.png) · [Inside](walk-in/desktop-diner-inside.png) | [Street](walk-in/desktop-motel-outside.png) · [Inside](walk-in/desktop-motel-inside.png) |
+| Touch | [Street](walk-in/phone-diner-outside.png) · [Inside](walk-in/phone-diner-inside.png) | [Street](walk-in/phone-motel-outside.png) · [Inside](walk-in/phone-motel-inside.png) |
+
+The development browser test walked in and out of both places on desktop and emulated touch with zero requests after opening. The new unit checks passed for 200 layouts including mirrored doors and both walks, along with clear window and doorway geometry for 4, 17 and 39. Types, library, package and Studio builds passed. Testing the reverse view from inside and running the full checks now.
+
+This is a walk along the stretch of road between the two properties, with one furnished motel bay. Other houses still have painted windows. No traffic or stair climbing.
+
+Suggested changelog — Walk in from Main Street and look back through the diner windows or spend a moment in the motel room.
+
 ## Together 3 · ready for release · feat/together-3 at 84567fc6
 
 6,555 passed and one existing skip across eight shards. All 30 Studio scripts passed, including the project round trip and all ten close vehicle bodies in the unit coverage. I reviewed the 48 first-hour pictures. The export process was interrupted and ran again through the last touch replay. No tests or time limits changed. The combined branch is clean. Production views and build results are below.
