@@ -108,10 +108,14 @@ export class ShaderAhead {
     return n;
   }
 
-  /** Begin on the next page of these levels that isn't there yet, the first level's before the next one's. Null: none is left. */
-  next(levels: readonly string[]): Promise<void> | null {
+  /**
+   * Begin on the next page of these levels that isn't there yet, the first level's before the next one's. Null: none is
+   * left. `besides`: only what this level doesn't need as well.
+   */
+  next(levels: readonly string[], besides?: string): Promise<void> | null {
+    const not = besides === undefined ? null : new Set(this.pages(besides));
     for (const l of levels) for (const i of this.pages(l)) {
-      if (this.done.has(i)) continue;
+      if (this.done.has(i) || not?.has(i)) continue;
       this.done.add(i);
       const p = this.compile(i);
       if (p) return p;
