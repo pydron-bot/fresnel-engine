@@ -26,7 +26,7 @@ Lay each picture next to the head start's and next to what a good 2020s driving 
 
 **Two short ones, whenever the card is free (fit them in while something builds):**
 
-**Job 129, fire once more, read only.** `origin/wip/rev-fire` **e1dd1d33** (seven commits after the one you timed). The same ten cases as Job 124. A car burning close by must settle well under the ceiling now. Say plainly: is the near fire's cost on Ultra acceptable or not, and is the smoke of a near blast still dark enough three seconds in (one picture).
+**Job 129, fire once more, read only.** `origin/wip/rev-fire` **e1dd1d33** (two commits after the one you timed). The same ten cases as Job 124. A car burning close by must settle well under the ceiling now. Say plainly: is the near fire's cost on Ultra acceptable or not, and is the smoke of a near blast still dark enough three seconds in (one picture).
 
 **Job 130, the finished meadow onto the reviewed page.** Release 95 brings the reviewed meadow page to `main`. When `main` carries `9.0.0-rc.95`, merge it into `feat/better-grass-3` (a normal merge). Keep the review's mends **and** your flowers, straw and far edge; no test loosened. Time High and Ultra again, push, and report the head.
 
