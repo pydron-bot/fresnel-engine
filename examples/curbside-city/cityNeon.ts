@@ -13,10 +13,10 @@
  * crosses a 32 m cell to those within `range` of it, so a phone pays only for what is near.
  */
 import * as THREE from 'three/webgpu';
-import { abs, attribute, clamp, float, Fn, fract, floor, max, min, mix, mx_noise_float, positionGeometry, positionLocal, positionWorld, select, sin, smoothstep, step, texture, uv, vec2, vec3, vec4, dot, length } from 'three/tsl';
+import { abs, attribute, clamp, float, Fn, fract, floor, max, min, mix, positionGeometry, positionLocal, positionWorld, select, sin, smoothstep, step, texture, uv, vec2, vec3, vec4, dot, length } from 'three/tsl';
 import { allAtOnce, type Steps } from '../../src/index';
 import { GROUND_FLOOR, wallLayout, getMapLotHeight, pixelGlyphRows, powerAt, worldLight, type CityMapFile, type MapLotDef } from '../../src/kits/urban/index';
-import { islandEnv, sheetV } from './island/ubTsl';
+import { islandEnv, sheetV, ubNoise } from './island/ubTsl';
 import {
   AWNING_DEPTH,
   AWNING_HEIGHT,
@@ -256,11 +256,11 @@ function roofDetailMaterial(): THREE.MeshStandardNodeMaterial {
 
     // 1: Tar felt seams (0.95 m) + tar patches
     const tarSeam = float(1.0).sub(step(0.92, fract(wp.x.div(0.95))).mul(0.22));
-    const tarPatch = mx_noise_float(vec3(wp.div(3.2), 1.7)).mul(0.5).add(0.5);
+    const tarPatch = ubNoise(wp.div(3.2).add(vec2(1.7, 0.9)));
     const tarC = base.mul(tarSeam).mul(select(tarPatch.greaterThan(0.84), float(0.82), float(1.0)));
 
     // 2: Gravel speckle
-    const gravN = mx_noise_float(vec3(wp.mul(0.8), 2.3)).mul(0.5).add(0.5);
+    const gravN = ubNoise(wp.mul(0.8).add(vec2(2.3, 1.1)));
     const gravFine = fract(sin(dot(floor(wp.mul(8.0)) as N, vec2(12.9898, 78.233))).mul(43758.5453));
     const gravC = base.mul(float(0.86).add(gravN.mul(0.18)).add(gravFine.sub(0.5).mul(0.12)));
 
