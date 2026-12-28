@@ -11,7 +11,8 @@ import {
   update,
 } from '../examples/studio/effects/model';
 import { box, encodeScene, decodeScene } from '../src/experimental/scene';
-import { serializeEffectFile, parseEffectFile } from '../src/experimental/effects/format';
+import { fitEffects, readRule, Trigger } from '../examples/studio/effects/rules';
+import { estimateEffectCost, serializeEffectFile, parseEffectFile } from '../src/experimental/effects/format';
 import { CAMPFIRE_EFFECT } from '../src/experimental/effects/presets';
 
 it('pins endpoints, keeps stops ordered and undoes a whole finger stroke', () => {
@@ -73,4 +74,38 @@ it('round trips all twelve starters, each rolled emitter and original Campfire e
       expect(() => readFire(update(file, i, (e) => ({ ...e, maxParticles: 1e9 })))).toThrow();
     }
   }
+});
+
+it('uses a horizontal radius, keeps the boundary active and leaves old attachments on', () => {
+  const gate = new Trigger(readRule({ when: 'near', radius: 3 }));
+  expect(gate.step(0.01, 10, true)).toBe('stop');
+  expect(gate.step(0.01, 9, false)).toBe('play');
+  expect(gate.step(0.01, 0, false)).toBe('play');
+  expect(gate.step(0.01, 10, false)).toBe('stop');
+  expect(new Trigger().step(0.01, 1e6, false)).toBe('play');
+  expect(() => readRule({ when: 'near', radius: Infinity })).toThrow();
+  expect(() => readRule({ when: 'hit', seconds: -1 })).toThrow();
+});
+it('restarts on distinct hits only, expires during a held contact and clears on unload', () => {
+  const gate = new Trigger(readRule({ when: 'hit', seconds: 1 }));
+  expect(gate.step(0.05, 0, false)).toBe('stop');
+  expect(gate.step(0.05, 0, true)).toBe('restart');
+  expect(gate.step(0.5, 0, true)).toBe('play');
+  expect(gate.step(0.5, 0, true)).toBe('stop');
+  expect(gate.step(0.05, 0, false)).toBe('stop');
+  expect(gate.step(0.05, 0, true)).toBe('restart');
+  gate.hit();
+  expect(gate.step(0.95, 0, false)).toBe('restart');
+  expect(gate.step(0.75, 0, false)).toBe('play');
+  gate.reset();
+  expect(gate.step(0.01, 0, false)).toBe('stop');
+});
+it('fits mixed recipes by actual draw, particle and time estimates, in nearest order', () => {
+  const costs = starters.map((f) => ({ cost: estimateEffectCost(f, 'phone') }));
+  for (const recipe of costs) expect(fitEffects([recipe], 'phone')).toEqual([recipe]);
+  const large = costs.find((f) => f.cost.drawCalls === 4)!;
+  const small = costs.find((f) => f.cost.drawCalls === 1)!;
+  expect(fitEffects([large, large, small, small, small], 'phone')).toEqual([large, small, small]);
+  expect(fitEffects([{ cost: { ...small.cost, peakParticles: 4000 } }, small], 'phone')).toHaveLength(1);
+  expect(fitEffects([{ cost: { ...small.cost, estimatedMs: 1 } }, small], 'phone')).toHaveLength(1);
 });

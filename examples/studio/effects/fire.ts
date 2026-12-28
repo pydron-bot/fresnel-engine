@@ -1,6 +1,8 @@
 import * as T from 'three/webgpu';
 import { createEffectRuntime } from '../../../src/experimental/effects/gpuRunner';
-import { EFFECT_TIER_BUDGETS, type EffectFile } from '../../../src/experimental/effects/format';
+import type { CollisionWorld } from '../../../src/physics/collision';
+import { Trigger, fitEffects, readRule } from './rules';
+import { estimateEffectCost, type EffectFile } from '../../../src/experimental/effects/format';
 import type { Item } from '../shell/document';
 import { SeededRandom } from '../../../src/core/random';
 import { readFire, template } from './model';
@@ -8,11 +10,12 @@ import { readFire, template } from './model';
 const tier = () => (matchMedia('(pointer:coarse)').matches ? 'phone' : 'high');
 /** Use the same CPU simulation in the designer and Play. It reads the live curves
  * every step. Rendering uses the shared instanced particle material on either backend. */
-function fire(scene: T.Scene, file: EffectFile) {
+function fire(scene: T.Scene, file: EffectFile, quality = tier()) {
   const live = structuredClone(file);
-  const runner = createEffectRuntime(live, { tier: tier(), mode: 'cpu' });
+  const runner = createEffectRuntime(live, { tier: quality, mode: 'cpu' });
   const flame = new T.PointLight(0xff9e53, 0, 4);
-  scene.add(runner.group, flame);
+  scene.add(runner.group);
+  if (file.emitters.some((e) => e.enabled && e.light)) scene.add(flame);
   return {
     runner,
     apply(next: EffectFile) {
@@ -50,38 +53,75 @@ export function playEffects(
   const active = new Map<string, ReturnType<typeof fire>>();
   const at = new T.Vector3(),
     eye = new T.Vector3();
-  const valid: { id: string; file: EffectFile }[] = [];
-  for (const n of items) {
+  const quality = tier();
+  const valid = items.flatMap((n) => {
     try {
-      valid.push({ id: n.id, file: readFire(n.effect) });
+      const file = readFire(n.effect);
+      return [
+        { id: n.id, file, trigger: new Trigger(readRule(n.effectRule)), cost: estimateEffectCost(file, quality) },
+      ];
     } catch {
-      warn('Cannot play the effect on ' + (n.name ?? n.id) + '. Open it in Effects designer.');
+      warn('Check the effect and its start rule on ' + (n.name ?? n.id) + '.');
+      return [];
     }
-  }
-  const budget = EFFECT_TIER_BUDGETS[tier()];
-  const limit = Math.floor(budget.maxDraws / 4);
-  if (valid.length > limit)
-    warn('Playing the nearest ' + limit + ' campfire' + (limit === 1 ? '' : 's') + ' within the effects budget.');
+  });
+  const impacts = valid.filter((n) => n.trigger.rule?.when === 'hit');
+  let warned = false;
+  const visible = (o: T.Object3D | null): boolean => !o || (o.visible && visible(o.parent));
   return {
-    update(renderer: T.WebGPURenderer, camera: T.Camera, dt: number) {
+    hit(ray: T.Raycaster) {
+      if (!impacts.length) return;
+      // A particle quad must never intercept a second tap or hide a solid target.
+      const groups = new Set<T.Object3D>(Array.from(active.values(), (e) => e.runner.group));
+      const roots = scene.children.filter((o) => !groups.has(o));
+      const front = ray.intersectObjects(roots, true).find((h) => h.object instanceof T.Mesh && visible(h.object));
+      for (let o: T.Object3D | null = front?.object ?? null; o; o = o.parent) {
+        const target = impacts.find((n) => find(n.id) === o);
+        if (target) {
+          target.trigger.hit();
+          break;
+        }
+      }
+    },
+    update(
+      renderer: T.WebGPURenderer,
+      camera: T.Camera,
+      dt: number,
+      player: { x: number; z: number },
+      world?: CollisionWorld,
+      radius = 0.28,
+    ) {
       camera.getWorldPosition(eye);
-      const nearest = valid
+      // Include tangency after resolveCircle has pushed the walker clear.
+      const contacts = impacts.length ? world?.queryRadius(player.x, player.z, radius + 0.001) : undefined;
+      const candidates = valid
         .flatMap((n) => {
           const obj = find(n.id);
-          if (!obj || !obj.visible) return [];
-          return [{ ...n, obj, d: obj.getWorldPosition(at).distanceToSquared(eye) }];
+          if (!obj || !visible(obj)) {
+            n.trigger.reset();
+            return [];
+          }
+          obj.getWorldPosition(at);
+          const d2 = (at.x - player.x) ** 2 + (at.z - player.z) ** 2;
+          const state = n.trigger.step(dt, d2, contacts?.some((c) => c.id === n.id) ?? false);
+          if (state === 'stop') return [];
+          return [{ ...n, obj, d: at.distanceToSquared(eye), state }];
         })
-        .sort((a, b) => a.d - b.d)
-        .slice(0, limit);
+        .sort((a, b) => a.d - b.d);
+      const nearest = fitEffects(candidates, quality);
+      if (!warned && nearest.length < candidates.length) {
+        warn('Showing nearby effects within this device’s particle and draw limits.');
+        warned = true;
+      }
       for (const [id, e] of active)
-        if (!nearest.some((n) => n.id === id)) {
+        if (!nearest.some((n) => n.id === id && n.state !== 'restart')) {
           e.dispose();
           active.delete(id);
         }
       for (const { obj, id, file } of nearest) {
         let e = active.get(id);
         if (!e) {
-          e = fire(scene, file);
+          e = fire(scene, file, quality);
           active.set(id, e);
         }
         obj.localToWorld(at.set(0, 0.5, 0));
@@ -111,8 +151,6 @@ export async function preview(canvas: HTMLCanvasElement, file: EffectFile) {
   renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
   const scene = new T.Scene(),
     camera = new T.PerspectiveCamera(42, 1, 0.04, 45);
-  scene.background = new T.Color(0x0c141e);
-  scene.fog = new T.FogExp2(0x0c141e, 0.16);
   const base = new T.Vector3(0, 0.08, 0);
   let fx = fire(scene, file);
   const pit = new T.Group();
