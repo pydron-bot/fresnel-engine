@@ -220,6 +220,7 @@ export async function viewport(
   let editWeather: ReturnType<typeof weather>, playWeather: ReturnType<typeof weather>, weatherTime = 0;
   function show(data: Layout, ids: Set<string>, reset: boolean, opening = false) {
     editWeather?.dispose();
+    models.setEvening(data.evening === true);
     editWeather = weather(scene, data);
     doc = data;
     selected = ids;
@@ -391,6 +392,7 @@ export async function viewport(
     }
     const cars = nodes(copy).filter((n) => n.drive && n.parent === null);
     driver = cars.find((n) => selected.has(n.id)) ?? cars[0];
+    models.setEvening(copy.evening === true);
     if ('tiles' in copy) {
       activeScene = sky();
       weatherTime = 0;
@@ -420,6 +422,7 @@ export async function viewport(
       play = new PlaySession(copy, models, canvas);
       begin = { ...play.sim.player };
       activeScene = play.scene;
+      playWeather = weather(activeScene, copy);
       activeCamera = play.camera;
       guards = watch(nodes(copy), play, canvas, !game, selected.values().next().value);
       if(stand)for(const id of stand.ids){
