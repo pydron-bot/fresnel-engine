@@ -11,6 +11,13 @@ export const fields = {
   stone: ['glass', 'setbacks', 'base', 'machines'],
   brick: ['palette', 'machines'],
   apartments: ['palette', 'machines', 'wear'],
+  motel: ['porch','palette','wear'],
+  fuel: ['palette','wear'],
+  diner: ['awning','palette','wear'],
+  hotel: ['palette','wear'],
+  row: ['palette','wear'],
+  church: ['pitch','palette','wear'],
+  cabin: ['porch','pitch','palette','wear'],
   garage: [],
   factory: ['pitch', 'chimneys', 'docks', 'tanks', 'yard', 'shed', 'office', 'hall', 'wear'],
 } as const;
@@ -26,7 +33,7 @@ export function controls(r: Recipe) {
   ];
   const bounds: Record<string, readonly number[]> =
     r.kind === 'cottage' ? { ...cottageLimits, ...metricLimits('cottage') } : authorLimits(r.kind);
-  return keys.map((key) => ({ key, bounds: bounds[key] }));
+  return keys.filter((key) => bounds[key][0] !== bounds[key][1]).map((key) => ({ key, bounds: bounds[key] }));
 }
 export function roll(plan: Plan, locks: Set<string>, seed: number): Plan {
   const r = plan.recipe;

@@ -1,4 +1,5 @@
 import { countFor, paneWidth } from './metric';
+import { landmark } from './landmarks';
 import { garage } from './garage';
 import { factory } from './works';
 import { apartment } from './city';
@@ -213,6 +214,13 @@ function street(m: Parts, site: Parcel) {
   }
 }
 export function buildStreetHouse(input: Partial<Design> = {}) {
+  if (input.kind === 'motel') return landmark(design(input));
+  if (input.kind === 'fuel') return landmark(design(input));
+  if (input.kind === 'diner') return landmark(design(input));
+  if (input.kind === 'hotel') return landmark(design(input));
+  if (input.kind === 'row') return landmark(design(input));
+  if (input.kind === 'church') return landmark(design(input));
+  if (input.kind === 'cabin') return landmark(design(input));
   if (input.kind === 'garage') return garage(input);
   if (input.kind === 'factory') return factory(input);
   if (input.kind === 'brick' || input.kind === 'apartments') return apartment(input);

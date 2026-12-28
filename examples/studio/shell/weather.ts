@@ -5,7 +5,8 @@ import type { Layout } from './document';
 export function weather(scene: T.Scene, doc: Layout) {
   const wet = 'tiles' in doc && doc.sea === true,
     storm = 'tiles' in doc && doc.storm === true;
-  if (!wet && !storm) return;
+  const dusk = doc.evening === true;
+  if (!wet && !storm && !dusk) return;
   const sky = scene.background,
     fog = scene.fog;
   const lights = scene.children
@@ -15,6 +16,11 @@ export function weather(scene: T.Scene, doc: Layout) {
     scene.background = new T.Color('#475a70');
     scene.fog = new T.FogExp2(0x516578, 0.026);
     for (const [o, i] of lights) o.intensity = i * (o instanceof T.DirectionalLight ? 0.44 : 0.86);
+  }
+  if (dusk) {
+    scene.background = new T.Color(storm ? '#1a263e' : '#43537a');
+    scene.fog = new T.FogExp2(storm ? 0x243550 : 0x536385, storm ? 0.026 : 0.0015);
+    for (const [o, i] of lights) o.intensity = i * (o instanceof T.DirectionalLight ? 0.21 : 0.38);
   }
   const sea = wet
     ? new T.Mesh(

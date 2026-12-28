@@ -273,6 +273,7 @@ const GROUPS: [string, string[]][] = [
   ['Behaviors', ['behavior']],
   ['Motion and models', ['motion','model-setup']],
   ['Music', ['music']],
+  ['Mixes', ['studio-mix']],
 ];
 
 function drawNotices() {
@@ -298,6 +299,7 @@ const stepForward = () =>
     if (!what) return;
     return (await project.redo()) ? `Done again: ${what}` : 'Another tab changed this project just now. Look at it first, then redo.';
   });
+const mix = (id?: string) => act(async () => (await import('../desk/desk')).soundDesk(project, id));
 const stories = (id?:string) => act(async () => (await import('../mission/storyEditor')).stories(project,id));
 const missions = (id?: string) => act(async () => (await import('../mission/editor')).missions(project, id));
 async function publishGame() {
@@ -329,6 +331,7 @@ function drawActions() {
     button('Export ZIP', () => act(async () => `Exported as ${await exportFile(project)}.`), 'Export'),
     button('Missions', () => missions()),
     button('Stories', () => stories()),
+    button('Sound desk', () => mix()),
     undo,
     redo,
     button('Teamwork', () => act(async () => (await import('../team/panel')).teamwork(project))),
@@ -387,6 +390,7 @@ async function drawContents() {
     for (const [id, d] of documents.filter(([, x]) => kinds.includes(x.kind))) {
       const ext = studioExtensions.find(e => e.document.kind === d.kind);
       const buttons = [
+        ...(d.kind === 'studio-mix' ? [button('Edit', () => mix(id), 'Edit ' + d.name)] : []),
         ...(d.kind === 'studio-story' ? [button('Edit', () => stories(id), 'Edit ' + d.name)] : []),
         ...(d.kind === 'studio-mission' ? [button('Edit', () => missions(id), 'Edit ' + d.name)] : []),
         ...(ext ? [button('Edit', () => act(async () => (await import('./extensionPanel')).settings(project, ext, id)), 'Edit ' + d.name)] : []),

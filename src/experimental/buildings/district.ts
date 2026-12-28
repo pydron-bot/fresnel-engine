@@ -1,4 +1,5 @@
 import { bayer4 } from '../../webgpu/foliage/impostor';
+import { landmarkFront } from './landmarks';
 import { cityFront } from './city';
 import { millFront } from './works';
 import { towerGlass } from './tower';
@@ -61,6 +62,7 @@ function atlas(
     if (site.recipe.kind === 'tower' || site.recipe.kind === 'stone')
       towerGlass(scratch, site.recipe, w.width, w.height, hour);
     else if (site.recipe.kind === 'factory') millFront(scratch, site, w, hour);
+    else if (w.finish === 'landmark' || w.finish === 'sign') landmarkFront(scratch,site,w,hour);
     else if (w.finish) cityFront(scratch, site, w, hour);
     else streetFront(scratch, site, w, hour);
     scratch.restore();
