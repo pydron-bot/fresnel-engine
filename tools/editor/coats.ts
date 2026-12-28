@@ -74,4 +74,8 @@ export function applyCoats(root: T.Object3D, coats?: Coat[]) {
     for (const [mesh, old] of originals) mesh.material = old;
     for (const handle of handles.values()) handle.dispose();
   });
+  return (part: string, layers: Coat['layers']) => {
+    const assignment = assignments.get(part);
+    if (assignment) handles.get(assignment)?.setLayers(layers);
+  };
 }
