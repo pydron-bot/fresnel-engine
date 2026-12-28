@@ -2,6 +2,18 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-28 — Job 135 complete: full 213-mile I-44 WB+EB, **`pipeD = 0`**, fixed `s=76,200` + EB trees, `night-drive` TS green (`feat/night-drive`)
+
+- **Full 343 km (213-mile) I-44 sweep verified end-to-end on Quadro P1000 (`0` console errors; proofs & JSON in `docs/benchmarks/j135_proof/`):**
+  - **Real wrapped-`GPUDevice` pipeline count across St. Louis → Exits 242/240 → Rolla → Lebanon → Exit 84 Glimmerjack's → EB 247 → Lot 242:** **`BOOT: {render: 203, compute: 0}` → `END: {render: 203, compute: 0}`, `DELTA: 0`, `TEL_PIPED: 0`, `EV: []`!** Root cause was `ads/index.ts:97` recreating `new MeshBasicMaterial({ vertexColors: true })` on a `[12,12,12]` (no-UV) layout whose cache entry hit `refCount === 0` after the prior billboard disposed; fixed cleanly in `main.ts` by pinning matching `prewarmGroup` variants behind `#loading`.
+  - **Flat memory across all 213 miles (`mi = 0..210` WB every 10 mi + EB return `84, 185, 247, 292`):** JS heap held rock-steady at **`149.7 → 149.7 MB` (`0.0 MB` leak!)**, `res = 66–67`, `seedCommitMs = 0.60 ms` after partial `addUpdateRange` uploads in `worldStream.ts` (note: instant teleport jumps spike `maxC` to `2.8–16.4 ms` because `stream.reset()` commits all 20+ slots at once).
+  - **Fixed BOTH major geometry defects across the entire 213 miles:**
+    1. **`s = 76,200` (and all `1,389` `eb`-vs-`wb` terrain-skirt overlaps!):** `roadWorker.ts` now checks opposite-carriageway distance on `kind === 7` terrain vertices and clamps/depresses median skirts cleanly below the opposing asphalt (`j135_s76200_fixed.webp`: spotless!).
+    2. **Trees/shrubs spawning inside EB lanes (`j135_eb_return.webp`):** `roadsideInstancer.ts` now skips any left-side prop within `ebHalfW + SH_R + 5.5 m` of `route.eb` (verified spotless on `I-44 E · MP 246.7 · Exit 247`!).
+  - **No-repeat 213-mile variety & WB+EB return:** 12-town sky-glow domes (`St. Louis` → `Rolla` → `Lebanon` → `Springfield/84`), 4 smooth Ozark geology palettes (`dolomite` → `red sandstone` → `dark cherty shale` → `Springfield plateau`), biome-shifted forest mix (urban oaks → Ozark hardwoods → Mark Twain NF pines/cedars → savanna clearings), alternating bridge parapet heights, `Dir: WB / EB (X)` toggle + 14 town starts, and `highwaySigns.ts` expanded to 13 major town interchanges in a `2048×2048` atlas. Fixed `Exit null` HUD label.
+  - **Cleanup & typecheck:** deleted unused `examples/night-drive/headstart/` (`0` references outside itself). Fixed all **4 remaining TS errors** in `examples/night-drive/` (`beams.ts:47`, `nightShader.ts:79-82`, `main.ts:451`, `trafficBodies.ts:107`); `tsc -p tsconfig.examples.json` (with 4 GB heap) has zero errors in `src/` or `examples/` (only missing `marked`/`three-mesh-bvh` in the shared symlinked `node_modules` — verified cleanly in Job 137's `npm ci` worktree).
+- **Next:** **Job 136** — optimize High `1920×1080` to **`≤ 16.7 ms`** (stagger 1 mirror/frame, lighter `HeroSedan`, batched sign posts/barricades) and ensure Phone `390×844` stays **`≤ 165` draws and `≤ 310,000` tris** WITH forest, traffic & exit lots!
+
 ## 2026-12-28 — Job 134 complete: merged `origin/feat/night-places` (`9c5ebebe`), Exits 242/240 & Glimmerjack's Exit 84 live (`feat/night-drive`)
 
 - **Clean conflict-free merge of Studio's `origin/feat/night-places` (`9c5ebebe`, zero edits to `exits/` or `ads/`; proofs in `docs/benchmarks/j134_proof/*.webp`, `0` console errors on WebGPU, `pipeD = 0` on all 7 shots):**

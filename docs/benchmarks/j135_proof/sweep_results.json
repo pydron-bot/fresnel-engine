@@ -1,0 +1,296 @@
+{
+  "initPipes": {
+    "render": 177,
+    "compute": 0
+  },
+  "endPipes": {
+    "render": 181,
+    "compute": 0
+  },
+  "seedCommitMs": 0.6,
+  "rows": [
+    {
+      "dir": "WB",
+      "mi": 0,
+      "s": 14,
+      "draws": 166,
+      "tris": 292728,
+      "res": 34,
+      "maxC": 2.8,
+      "pipeD": 8,
+      "heapMB": 149.7
+    },
+    {
+      "dir": "WB",
+      "mi": 10,
+      "s": 16109,
+      "draws": 185,
+      "tris": 248658,
+      "res": 67,
+      "maxC": 2.8,
+      "pipeD": 8,
+      "heapMB": 149.7
+    },
+    {
+      "dir": "WB",
+      "mi": 20,
+      "s": 32203,
+      "draws": 198,
+      "tris": 318908,
+      "res": 67,
+      "maxC": 2.8,
+      "pipeD": 8,
+      "heapMB": 149.7
+    },
+    {
+      "dir": "WB",
+      "mi": 30,
+      "s": 48296,
+      "draws": 196,
+      "tris": 309574,
+      "res": 67,
+      "maxC": 2.8,
+      "pipeD": 8,
+      "heapMB": 149.7
+    },
+    {
+      "dir": "WB",
+      "mi": 40,
+      "s": 64383,
+      "draws": 166,
+      "tris": 272454,
+      "res": 40,
+      "maxC": 2.8,
+      "pipeD": 9,
+      "heapMB": 149.7
+    },
+    {
+      "dir": "WB",
+      "mi": 50,
+      "s": 80484,
+      "draws": 208,
+      "tris": 309598,
+      "res": 64,
+      "maxC": 2.8,
+      "pipeD": 9,
+      "heapMB": 149.7
+    },
+    {
+      "dir": "WB",
+      "mi": 60,
+      "s": 96576,
+      "draws": 189,
+      "tris": 284416,
+      "res": 60,
+      "maxC": 2.8,
+      "pipeD": 10,
+      "heapMB": 149.7
+    },
+    {
+      "dir": "WB",
+      "mi": 70,
+      "s": 112670,
+      "draws": 190,
+      "tris": 299056,
+      "res": 67,
+      "maxC": 2.8,
+      "pipeD": 10,
+      "heapMB": 149.7
+    },
+    {
+      "dir": "WB",
+      "mi": 80,
+      "s": 128763,
+      "draws": 194,
+      "tris": 335520,
+      "res": 67,
+      "maxC": 2.8,
+      "pipeD": 10,
+      "heapMB": 149.7
+    },
+    {
+      "dir": "WB",
+      "mi": 90,
+      "s": 144857,
+      "draws": 189,
+      "tris": 272458,
+      "res": 66,
+      "maxC": 2.8,
+      "pipeD": 10,
+      "heapMB": 149.7
+    },
+    {
+      "dir": "WB",
+      "mi": 100,
+      "s": 160950,
+      "draws": 191,
+      "tris": 317182,
+      "res": 66,
+      "maxC": 2.8,
+      "pipeD": 10,
+      "heapMB": 149.7
+    },
+    {
+      "dir": "WB",
+      "mi": 110,
+      "s": 177044,
+      "draws": 194,
+      "tris": 346976,
+      "res": 66,
+      "maxC": 2.8,
+      "pipeD": 10,
+      "heapMB": 149.7
+    },
+    {
+      "dir": "WB",
+      "mi": 120,
+      "s": 193138,
+      "draws": 190,
+      "tris": 265312,
+      "res": 66,
+      "maxC": 2.8,
+      "pipeD": 10,
+      "heapMB": 149.7
+    },
+    {
+      "dir": "WB",
+      "mi": 130,
+      "s": 209231,
+      "draws": 195,
+      "tris": 350320,
+      "res": 66,
+      "maxC": 2.8,
+      "pipeD": 10,
+      "heapMB": 149.7
+    },
+    {
+      "dir": "WB",
+      "mi": 140,
+      "s": 225325,
+      "draws": 197,
+      "tris": 338122,
+      "res": 66,
+      "maxC": 2.8,
+      "pipeD": 10,
+      "heapMB": 149.7
+    },
+    {
+      "dir": "WB",
+      "mi": 150,
+      "s": 241419,
+      "draws": 185,
+      "tris": 250462,
+      "res": 66,
+      "maxC": 2.8,
+      "pipeD": 11,
+      "heapMB": 149.7
+    },
+    {
+      "dir": "WB",
+      "mi": 160,
+      "s": 257510,
+      "draws": 195,
+      "tris": 334420,
+      "res": 67,
+      "maxC": 8.6,
+      "pipeD": 11,
+      "heapMB": 149.7
+    },
+    {
+      "dir": "WB",
+      "mi": 170,
+      "s": 273603,
+      "draws": 198,
+      "tris": 338652,
+      "res": 67,
+      "maxC": 8.6,
+      "pipeD": 11,
+      "heapMB": 149.7
+    },
+    {
+      "dir": "WB",
+      "mi": 180,
+      "s": 289698,
+      "draws": 183,
+      "tris": 250176,
+      "res": 67,
+      "maxC": 8.6,
+      "pipeD": 11,
+      "heapMB": 149.7
+    },
+    {
+      "dir": "WB",
+      "mi": 190,
+      "s": 305791,
+      "draws": 201,
+      "tris": 341366,
+      "res": 67,
+      "maxC": 8.6,
+      "pipeD": 11,
+      "heapMB": 149.7
+    },
+    {
+      "dir": "WB",
+      "mi": 200,
+      "s": 321886,
+      "draws": 197,
+      "tris": 342336,
+      "res": 67,
+      "maxC": 8.6,
+      "pipeD": 11,
+      "heapMB": 149.7
+    },
+    {
+      "dir": "WB",
+      "mi": 210,
+      "s": 337978,
+      "draws": 183,
+      "tris": 256318,
+      "res": 67,
+      "maxC": 8.6,
+      "pipeD": 11,
+      "heapMB": 149.7
+    },
+    {
+      "dir": "EB",
+      "label": "EB_84",
+      "s": 332981,
+      "draws": 201,
+      "tris": 311694,
+      "maxC": 8.6,
+      "pipeD": 11,
+      "heapMB": 149.7
+    },
+    {
+      "dir": "EB",
+      "label": "EB_185",
+      "s": 171981,
+      "draws": 202,
+      "tris": 290550,
+      "maxC": 8.6,
+      "pipeD": 11,
+      "heapMB": 149.7
+    },
+    {
+      "dir": "EB",
+      "label": "EB_247",
+      "s": 72981,
+      "draws": 206,
+      "tris": 292548,
+      "maxC": 8.6,
+      "pipeD": 11,
+      "heapMB": 149.7
+    },
+    {
+      "dir": "EB",
+      "label": "EB_292",
+      "s": 1982,
+      "draws": 183,
+      "tris": 346882,
+      "maxC": 16.4,
+      "pipeD": 11,
+      "heapMB": 149.7
+    }
+  ],
+  "errs": []
+}
