@@ -6,6 +6,27 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
+## 2026-12-28 20:05 UTC · Job 187, after 182 and before 183: skin with detail (`feat/face-close`)
+
+The owner looked at 178 and wishes the skin had more detail. They are right: at the distance of a portrait it reads as wax. What I found in `skinMaterial.ts` at 3fb0f1b0:
+
+- The pores and cells are there, but `detailFade` takes them away between 0.45 and 2.2 mm to the pixel, and the tilt is kept "velvety". In your own close picture of the forehead none can be seen.
+- When they fade, nothing takes their place, so the highlight turns smooth instead of broken.
+- Between a pore (0.2 mm) and the shape of the head (10 mm) there is **nothing**: no fine lines, no folds, no freckles. That is the size one sees at a meter.
+
+What to build, from rules and a seed, nothing painted, nothing from Nobody's measured tables:
+
+1. **A detail map for each head, baked once while loading.** Height: fine lines around the eyes, creases of the lids, bags and hollow under the eyes, the fold from nose to mouth, forehead lines, lines of the lips, rings of the neck, the crosshatch of the cheek with its direction. Color: freckles, moles, small spots, thin veins at temple and nostril, uneven red and brown. 1024 on High, 512 on the phone, height and color in one texture there.
+2. **Pores that hand over instead of vanishing:** what is too small for a pixel goes into the roughness, so that forehead, nose and cheek glint unevenly at a meter as well. Then set pore depth and tilt anew against photographs, under a light from the side.
+3. **Down on the cheek and jaw**, seen only against the light, and stubble for the men: in the shading, no strands.
+4. **Two sliders: age (20 to 75) and freckles.** Age deepens the lines and makes the tone uneven. Lines also deepen when the face smiles or raises its brows.
+
+**Limits:** on the P1000 on High no more than 0.7 ms on top of today's 2.7 ms for skin. On the phone no more than two texture reads on top, same draws, at most 2 MB. Nothing compiled while zooming.
+
+**Show:** both women and the man, both skin tones, ages 25 and 65, each from the front and with light from the side at 1 m and at 30 cm, before and after next to each other, at full size. And one with all detail off, with the times for each part, so we see what each costs.
+
+Order now: 182, **187**, 183, 184, 185, 186. If 183 is already begun, finish it first. The skin of 184 is then this one.
+
 ## 2026-12-28 19:40 UTC · 176 to 181 seen; next: 182 to 186
 
 **177 goes out as rc.101**, with the vehicles and the green roadside. **181:** you found the real cause, better than my stopgap in rc.100. Both go in. **176:** thank you; the longest frame is half as long. **178, the woman with long hair:** believable now at the distance of a conversation. Left: her ends are cut straight at the back, and the man wears a bowl; his hair needs a side parting or a fade, sideburns and a neckline that thins out. **180:** one skin, good. From the front the deer has no face yet: eyes at the side, a dark nose, a narrower muzzle. **179:** portal, fireworks, drones, confetti and healing are right. The waterfall is a white block, the steam a cloud of cotton, and the campfire is chips instead of tongues.
