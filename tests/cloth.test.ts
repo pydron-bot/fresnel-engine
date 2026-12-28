@@ -222,6 +222,17 @@ describe('a cloth that need not move', () => {
     expect(s.awake).toBe(2);
   });
 
+  it('also goes to sleep far off, where it is worked out more coarsely', () => {
+    const w = new Waving(true), { cloths } = w, still = [...w.flags, ...w.washing, ...w.awnings, ...w.banners];
+    cloths.seen = () => 1;
+    run(w, 3);
+    expect(still.filter((id) => cloths.asleep(id))).toEqual([]);
+    w.wind = 0;
+    w.driving = false;
+    run(w, 15);
+    expect(still.filter((id) => !cloths.asleep(id))).toEqual([]);
+  });
+
   it('is not worked out behind your back or far away, and goes on from there', () => {
     const s = new ClothSim(), here = s.add(FLAG), away = s.add({ ...FLAG, place: (u, v) => [200 + u * 2.4, 6 - v * 1.5, 0] }), view = new ClothView(s, { distance: 50 }), eye = new THREE.PerspectiveCamera(50, 1.5, 0.1, 500);
     const look = (yaw: number): void => { eye.position.set(1, 5, 12); eye.rotation.y = yaw; eye.updateMatrixWorld(); };

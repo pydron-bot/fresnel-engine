@@ -496,7 +496,7 @@ export class ClothSim {
         c.away = true;
       } else if (dt > 0) for (let r = 0; r < 3; r++) c.pace[r] = (g[o + r] - this.was[o + r]) / dt;
       if (c.away && way > 0) this.changes++;
-      const care = this.seen && c.held < 0 ? this.seen(x, y, z, r) : 2, passes = care === 2 ? this.passes : Math.max(2, this.passes >> 1);
+      const care = this.seen && c.held < 0 ? this.seen(x, y, z, r) : 2;
       if (!care) { c.away = true; continue; }
       if (c.away || c.fresh) this.back(c);
       c.fresh = false;
@@ -520,10 +520,12 @@ export class ClothSim {
         this.stir(c);
       }
       any = true;
+      // In still air with all passes, also far off: with half of them it trembles and never goes to sleep.
+      const calm = (c.felt[0] - c.pace[0]) ** 2 + (c.felt[1] - c.pace[1]) ** 2 + (c.felt[2] - c.pace[2]) ** 2 < CALM * CALM, passes = care === 2 || calm ? this.passes : Math.max(2, this.passes >> 1);
       for (let s = 1; s <= steps; s++) {
         const t = dt > 0 ? Math.min(1, Math.max(0, (((s * all) / steps) * CLOTH_STEP - late) / dt)) : 1;
         this.between(this.was, g, o, t, this.aim);
-        this.step(c, passes, this.clock + s, (s - 1) / steps, 1 / steps);
+        this.step(c, passes, calm, this.clock + s, (s - 1) / steps, 1 / steps);
         // After each, not after the last: the eddies are as long as the cloth, however many steps a frame has.
         this.measure(c);
       }
@@ -556,7 +558,7 @@ export class ClothSim {
     this.stir(c);
   }
 
-  private step(c: Cloth, passes: number, clock: number, from: number, share: number): void {
+  private step(c: Cloth, passes: number, calm: boolean, clock: number, from: number, share: number): void {
     const { columns: nx, rows: ny, now: p, speed: v, old: q, push } = this, n = nx * ny, o = c.slot * n * 3, f = this.frame, fo = c.slot * 7, h = CLOTH_STEP / passes;
     this.before.set(p.subarray(o, o + n * 3), o);
     for (let k = fo; k < fo + 7; k++) this.past[k] = f[k];
@@ -566,7 +568,7 @@ export class ClothSim {
     const most = this.near.length ? 0.05 / h : 60;
     // In still air folds rub on each other until it hangs: slower than 0.1 m/s it is held back at once.
     // On something that drives, that is against what it hangs on, and there is no still air.
-    const gx = c.pace[0], gy = c.pace[1], gz = c.pace[2], calm = (c.felt[0] - gx) ** 2 + (c.felt[1] - gy) ** 2 + (c.felt[2] - gz) ** 2 < CALM * CALM, drag = 1 - (calm ? 1.2 : 0.25) * h;
+    const gx = c.pace[0], gy = c.pace[1], gz = c.pace[2], drag = 1 - (calm ? 1.2 : 0.25) * h;
     for (let s = 0; s < passes; s++) {
       for (let k = 0; k < n * 3; k += 3) {
         const a = o + k;

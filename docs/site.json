@@ -250,6 +250,12 @@
       "picture": "examples/docs/pictures/ropes.jpg",
       "alt": "A fishing boat tied to a quay at dusk, with lamps on a string and power lines behind it"
     },
+    "cloth": {
+      "feature": "cloth",
+      "cost": "Quadro P1000, 720p",
+      "picture": "examples/docs/pictures/cloth.jpg",
+      "alt": "Three flags, washing on a line, awnings and a boat with red sails in the wind on a quay"
+    },
     "liquids": {
       "feature": "liquids",
       "cost": "Quadro P1000, 1080p",
@@ -580,6 +586,11 @@
       "ask": "rope cable line chain string wire mooring tow winch hook lamps lights",
       "names": "RopeSim RopeView TowRope",
       "pages": "ropes"
+    },
+    {
+      "ask": "cloth flag sail awning tarp tarpaulin washing curtain fabric banner wave wind",
+      "names": "ClothSim ClothView",
+      "pages": "cloth"
     },
     {
       "ask": "globe earth space orbit atmosphere planet",
@@ -1053,6 +1064,18 @@
               "reader": "code",
               "live": [
                 "ropes"
+              ],
+              "status": "experimental"
+            },
+            {
+              "file": "docs/roadmap/cloth.md",
+              "name": "cloth",
+              "title": "Cloth",
+              "text": "Flags, washing, awnings, sails and tarpaulins that wave in the wind, lean on what they touch and can be taken hold of.",
+              "kind": "how-to",
+              "reader": "code",
+              "live": [
+                "cloth"
               ],
               "status": "experimental"
             },

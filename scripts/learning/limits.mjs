@@ -32,6 +32,10 @@ const limits = [
     'Ropes touch the ground and the water, but not walls, bodies or each other. Lines tied to a boat do not hold it: only a TowRope pulls. One rope has the same number of points as every other of its RopeSim.',
   ],
   [
+    /^experimental\/cloth\//,
+    'Cloths touch the posts, boxes and ground they are given, but not each other or themselves. All cloths of one ClothSim have the same number of points. Nothing tears.',
+  ],
+  [
     /^experimental\/fur\//,
     'Strands need multisampling to look fine. Only the brushing itself runs on the processor. Nothing keeps fur out of other objects, and strands sort by depth alone, so they are never truly transparent.',
   ],

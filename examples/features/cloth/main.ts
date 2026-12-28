@@ -28,6 +28,8 @@ canvas.style.touchAction = 'none';
 await load.step('scene');
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(40, innerWidth / innerHeight, 0.1, 900), air = new Air(scene, small ? 1024 : 2048);
 const waving = new Waving(!small), { cloths } = waving, view = new ClothView(cloths, { pieces: 2 }), lines = new RopeView(waving.lines), ship = boat(), lorry = truck();
+// Cloth is thin and often stands along the light: further out of its own shadow than the quay needs.
+air.sun.shadow.normalBias = small ? 0.06 : 0.035;
 ship.add(rigging(!small));
 scene.add(quay(), poles(!small), ship, lorry, lines.object, view.mesh);
 const FLAGS = [[0x1f4e8c, 0xf2efe6], [0xb3262c, 0xf2efe6], [0x20694a, 0xf0c23c]], LINEN: { colours: number[]; pattern?: 'bands' | 'checks'; count?: number }[] = [{ colours: [0xf3f0e8] }, { colours: [0x7fa7c4, 0xf3f0e8], pattern: 'bands', count: 9 }, { colours: [0xd98b7b] }, { colours: [0xb63a35, 0xf3f0e8], pattern: 'checks', count: 9 }, { colours: [0xe7d9a8] }, { colours: [0xf3f0e8, 0x6f8f6a], pattern: 'bands', count: 13 }, { colours: [0x8d9dbb] }, { colours: [0xf3f0e8] }];

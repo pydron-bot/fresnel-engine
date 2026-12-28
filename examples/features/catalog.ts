@@ -835,7 +835,7 @@ view.update(dt, camera, renderer.domElement.height);`,
     cost: [
       ['Draws', '1 for all the cloths together, 1 more in the shadow map'],
       ['Processor', 'Out of sight, far away or in still air a cloth costs nothing'],
-      ['Phone', '6 cloths of 12 x 8 points; 20 of 24 x 16 on High'],
+      ['Quadro P1000, 720p', '0.3 ms on the processor for 6 cloths of 12 × 8 points, 3 ms for 20 of 24 × 16'],
       ['Backends', 'WebGPU and WebGL 2'],
     ],
     snippet: `const cloths = new ClothSim({ capacity: 6 });
@@ -850,6 +850,7 @@ scene.add(view.mesh);
 cloths.setWind(6, 2);
 cloths.update(dt);
 view.update(dt, camera);`,
+    docs: [{ label: 'How to use it, what it costs, and its limits', href: GH + 'docs/roadmap/cloth.md' }],
     keywords: ['cloth', 'flag', 'sail', 'awning', 'tarp', 'tarpaulin', 'washing', 'fabric', 'wind', 'soft'],
   },
   {

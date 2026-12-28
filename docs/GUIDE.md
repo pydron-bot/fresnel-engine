@@ -1908,6 +1908,11 @@ speech, and a mood; `LivelyFace` and `FaceMotion` (`fresnel-engine/characters`, 
 `RopeSim` (`fresnel-engine/experimental`) hangs mooring lines, power lines and strings of lights between things that may move, and
 `RopeView` draws them all at once. `TowRope` pulls one physics body behind another. See [Ropes and cables](roadmap/ropes.md).
 
+### 6.9 Cloth
+
+`ClothSim` (`fresnel-engine/experimental`) lets flags, washing, awnings, sails and tarpaulins wave in the wind and lean on what they
+touch, and `ClothView` draws them all at once. See [Cloth](roadmap/cloth.md).
+
 ## 7. Assets and animation
 
 ### 7.1 `AssetLibrary`, animation, viewmodels
