@@ -1,5 +1,13 @@
 # Studio work log
 
+## Job 56 · feat/collapse at 9c937fa5 · feature pushed, broader checks pending
+
+**Changelog** — Choose Brick or Garage under Buildings from rules, then Collapse. Select a pier, cut it, orbit the falling floors and walk up the debris. Rebuild replays the same seed.
+
+[Guide, source example and six phone views](https://github.com/pydron-bot/fresnel-engine/blob/feat/collapse/docs/roadmap/building-collapse.md). Based on buildings-4. SupportGraph tracks individual piers and spans. The viewer splits the original facade at column and floor lines. Fracture supplies seeded concrete and masonry fragments. Walking uses the displayed triangles. The first pass uses two fixed layouts, a compacted pile with possible overlaps and gravity-driven floors. No individual rigid bodies, vehicle falls or stress analysis.
+
+16 focused tests passed. Software WebGPU and WebGL 2 both passed the 390 × 844 touch script after an initial browser crash during concurrent checks. Inspected the screenshots. One cut cost no spans, the next cost five on Brick and three on Garage. The two walks reached 0.91 and 0.36 m. Physical phone untested. Several longer checks were interrupted including the world stress rerun for 53 and typecheck for 56. Resuming them serially. Job 54 passed typecheck, build, package check, Studio build, the building smoke and the first four unit shards. Sound prerequisite still absent at 08:32 UTC.
+
 ## Job 55 · paused at the sedan comparison as the plan requests
 
 [Front, side and rear in the same light](sedan-comparison.jpg). I rendered both in software WebGPU with a 26° lens, the same distance and environment. Vehicle rules at 972ad0c3, realistic near, submits 6,893 triangles. Night Drive's phone showroom sedan submits 178,028. The rules are useful for traffic. Up close the roof is a flat cap with abrupt pillars, the belt line breaks into triangular gaps at the doors, a seam crosses the rear wheel, and lamps sit on the surface. The roof, shoulder, arches, grille and lamps on the left flow together. Changing paint won't fix the silhouette.
