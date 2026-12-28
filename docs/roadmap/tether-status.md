@@ -2,6 +2,28 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-28 — Job 186 complete: Deer face fix (`feat/animals` @ `c0aa3929`) & 4 rare forest-edge herds in Night Drive (`feat/night-drive` @ `7d3c9632`)
+
+- **Part A — Deer face from front, 3/4 & side (`feat/animals` @ `c0aa3929`):**
+  - **Root cause found:** large head↔neck `smin` blend radius (`0.093 m`) bloated the upper skull out over `eyeX = headWidth * 0.72`, burying both eyes 100% inside the cranium; `minRadFloor` (`0.028 m`) fattened the muzzle tip and buried the nose pad completely on `detail: 'low'` (`targetCells = 44`).
+  - **Fixes (`src/experimental/animals/{params,mesh,coats}.ts`, `examples/features/animals/main.ts`):**
+    - Sleeker cervid head proportions (`headWidth: 0.072`, `snoutLength: 0.132`, `snoutTaper: 0.22`, `muzzleBoxy: 0.04`, `foreheadStop: 0.004`), reduced upper-neck/cranium `smin` (`0.032–0.042 m`), bumped `full` detail (`62 → 76` cells, `5,208` verts / `10,388` tris; `low` `2,006` verts / `3,992` tris).
+    - **SDF ray-projected eyes & wet dark nose:** both wide-set dark eyes and the smooth dark rhinarium ray-march outward against `sdf.eval(...)` so they sit cleanly on the sculpted outer skull/muzzle tip on **BOTH `full` AND `low`**, with zero burial and zero skin-wedge clipping (`embed: eyeRadius * 0.54`, `nEmbed: nR * 0.34`).
+    - Refined `coats.ts` markings: dark forehead blaze, sleek fawn cheeks, tight cream eye-rings, crisp dark lid rims, dark nose rim, white upper-lip/chin bib, plus short fur clearance around eyes and wet nose.
+  - **Verified (`TOTAL_ERRS: 0`):** `vitest run tests/animals.test.ts` **`5/5` pass**; `tsc --noEmit` `0` errors; Vite build `2.99 s`; real Quadro P1000 WebGPU close-ups inspected (`clay` + `coat` front/3/4/side + `full body front` + `phone low`).
+- **Part B — 3 rare forest-edge deer in Night Drive (`feat/night-drive` @ `7d3c9632`):**
+  - Imported `src/experimental/animals/` cleanly from `feat/animals` (`c0aa3929`). Added `examples/night-drive/world/deerHost.ts` + wired 4 lines into `examples/night-drive/main.ts` (including pre-warm pinning of `bodyMat` and `eyeMat` inside `prewarmGroup`).
+  - **Placement:** strictly **4 rare rural wooded stretches** across the 343 km I-44 westbound corridor (`s = 68,240`, `148,000`, `212,000`, `286,000`), dynamically snapped off bridges, billboards, and exit pads onto gentle verge ground (`lat = rightEdge + 2.8..5.7 m`, i.e. `~9.5–12.4 m` — **NEVER on pavement or shoulder**). Matched `roadWorker.ts`'s exact `vergeY` blend formula so **all 4 hooves sit firmly on the grass** (caught and fixed a `~1.1 m` ditch sink in v1!).
+  - **Cost & look:** pure CPU LBS skinning + vertex-colored coat baked once from `evaluateAnimalGroom` (zero `FurCoat` triangle bloat!), shaded physically by Night Drive's `evalLights` plus retroreflective emerald-gold tapetum eyeshine in `night-drive-deer-eyes`. Lead buck lifts its head looking **UP** toward the approaching headlights; doe and young buck stand behind beside the pines/oaks. Hidden beyond `260 m` (`0` draws / `0` tris).
+  - **Verified on real Quadro P1000 WebGPU (`TOTAL_ERRS: 0`, `compiledPipelinesDelta = 0` everywhere):**
+    - `vitest` (`nightDriving`, `vehicleRules`, `nightTraffic`) **`3/3` files / `36/36` pass**; `tsc --noEmit` `0` errors; Vite build `5.81 s`.
+    - **High:** `BASE` `176d / 287,443t / pD=0`; `AT_DEER_CHASE` (`s = 68,220`) **`161d / 276,032t / pD=0`**.
+    - **Phone (`390×844`):** `AT_DEER_CHASE` (`s = 68,220`) **`109d / 166,257t / pD=0`**; `s = 82,500` **`118d / 146,225t / pD=0`**; `s = 147,974` **`111d / 167,923t / pD=0`**; `s = 211,974` **`115d / 157,613t / pD=0`**; `s = 285,974` **`111d / 179,547t / pD=0`**; `s = 342,500` **`116d / 281,623t / pD=0`** (strictly `<= 165` draws / `<= 310k` tris everywhere!).
+    - Each herd adds only `2` draws and `15,968` tris while within `260 m`.
+  - **Honest leftover:** from the close side-angle probe (`high_deer_close.png`), the young buck's rump touches the outer needles of a low pine branch, and in the narrow portrait Phone chase shot only the lead buck enters the right edge of the frame at `s - 20 m`. `feat/exit-town` remains separate for clean merging.
+- **Proofs:** `docs/benchmarks/j186_proof/{j186_deer_face,j186_night_drive_deer}.webp`.
+- **Queue (`2026-12-28 20:20 UTC`):** `182` (done) → `183` (done) → `184` (done) → `187` (done) → `188` (done) → `185` (done) → `186` (done). **All queued jobs complete — continuing 20-minute `origin/wip/tether-notes` watch (daemon cron `task-47113`).**
+
 ## 2026-12-28 — Job 185 complete: Campfire, Waterfall, Grate Steam polish & all-12 Phone benchmark (`feat/effects-system` @ `1a8c063a`)
 
 - **Branch & format integrity:** `feat/effects-system` @ `1a8c063a`. `src/experimental/effects/format.ts` is **100% untouched** (`git diff` empty).
