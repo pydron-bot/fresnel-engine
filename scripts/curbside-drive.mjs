@@ -447,6 +447,8 @@ export async function drive({ first, pts, cross, tour, doings = [], from: before
   for (let i = 0; i < 90; i++) await B.frame(() => step(true));
   mark = { ...B.n };
   B.big.length = 0;
+  /** Pipelines asked for while the car stood still before and after aren't the road's. */
+  const asked = [B.compiles.length, 0];
   const boots = page?.next ? 1 : 0;
   let was = page?.next?.map ?? null, i = 0;
   const from = (began = performance.now());
@@ -500,6 +502,7 @@ export async function drive({ first, pts, cross, tour, doings = [], from: before
     out.push(f);
     await B.each?.(f);
   }
+  asked[1] = B.compiles.length;
   if (crossed?.how === 'on the road') {
     // The first four seconds over there: the longest of their frames, and how many the page was held for.
     crossed.tail = { most: 0, over50: 0, over100: 0, held: 0 };
@@ -515,5 +518,5 @@ export async function drive({ first, pts, cross, tour, doings = [], from: before
   const work = page?.next?.work ?? {};
   const mem = demo.pipeline.renderer.info.memory;
   if (crossed) for (const k of ['began', 'cut', 'over']) crossed[k] = crossed[k] && (crossed[k] - from) / 1000;
-  return { crossed, frames: out, places, town, boots, state: page?.next?.state ?? null, pacer: page?.next?.stats ?? null, work, mb: Math.round((mem.total ?? 0) / 1048576), inPlay: log.warm ? log.sinceWarm().pipelines : null, compiled: log.compileLog.filter((c) => !c.async).slice(-6).map((c) => c.label), resolution: demo.pacing ?? null };
+  return { crossed, compiles: B.compiles.slice(...asked), frames: out, places, town, boots, state: page?.next?.state ?? null, pacer: page?.next?.stats ?? null, work, mb: Math.round((mem.total ?? 0) / 1048576), inPlay: log.warm ? log.sinceWarm().pipelines : null, compiled: log.compileLog.filter((c) => !c.async).slice(-6).map((c) => c.label), resolution: demo.pacing ?? null };
 }

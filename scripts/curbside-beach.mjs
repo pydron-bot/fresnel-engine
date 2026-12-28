@@ -181,7 +181,6 @@ try {
     const route = args.cross ? { cross: name.slice(3), from: Number(args.from ?? 750), first: name.slice(3) !== args.cross ? undefined : args.after?.split(';').map((p) => p.split(',').map(Number)) } : args.town ? { tour: TOURS[args.map ?? 'city'], doings: args.still ? [] : DOINGS, seconds: 150 } : ROUTES[name];
     // Between routes: nothing left over from the last one.
     await page.evaluate(() => window.curbsidePage.letGo?.());
-    const asked = await page.evaluate(() => window.__beach.compiles.length);
     const metrics = async () => Object.fromEntries((await cdp.send('Performance.getMetrics')).metrics.map((m) => [m.name, m.value]));
     const before = await metrics();
     let offset = 0;
@@ -230,7 +229,7 @@ try {
       for (const p of r.crossed.report?.spots ?? []) console.log(`    the report: ${p.map} ${p.x},${p.z}: ${p.slow} of ${p.frames} frames slow, up to ${p.draws} draws`);
       for (const e of r.crossed.report?.events ?? []) console.log(`    the report: ${e}`);
     }
-    const compiled = (await page.evaluate((n) => window.__beach.compiles.slice(n), asked)).sort((a, b) => b.vsLength + b.fsLength - a.vsLength - a.fsLength);
+    const compiled = r.compiles.sort((a, b) => b.vsLength + b.fsLength - a.vsLength - a.fsLength);
     if (args.cross) {
       console.log(`  compiled on the way: ${compiled.length} pipelines, ${Math.round(compiled.reduce((t, c) => t + c.vsLength + c.fsLength, 0) / 1000)}k characters${hold ? `, the picture held for ${ms(compiled.reduce((t, c) => t + c.ms, 0) / 1000)} s, at most ${Math.round(Math.max(0, ...frames.map((f) => f.held)))} ms at once` : ''}`);
       for (const c of compiled.slice(0, LIST)) console.log(`    ${String(c.ms || '').padStart(6)}${c.ms ? ' ms' : ''} ${Math.round((c.vsLength + c.fsLength) / 1000)}k ${c.label}${c.async ? '' : ' (not async)'}`);
