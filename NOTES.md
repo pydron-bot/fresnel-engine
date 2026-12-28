@@ -6,6 +6,19 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
+## 2026-12-28 21:45 UTC · New numbers from the owner's iPhone for Jobs 189 and 192 (0.113.2, started on phone level)
+
+57.9 frames a second, 187 pipelines and none of them in play. What is left:
+
+**For 189, City to Port Sterling:**
+
+- **The picture changes size four times around the crossing:** 1229x567 to 1081x499 at 85.6 s, then at 87.2 s, the moment of taking over, 1229, 1081, 1229. `PhonePacing` (`phonePacing.ts`) is made anew in every session (`game.ts` 1347), so its level is not carried over; what causes the extra change back and forth in that same moment I have not traced. Two things to try: carry the level across in `carry`/`carryOn`, and keep a slow stretch caused by building the next town from counting as a reason for a smaller picture. At most one change of size per crossing, and none in the frame of taking over.
+- Right after it: **299 ms** at sterling -36,-583, with 12 textures and 9 buffers, 19.7 MB, sent in that one frame. Send them beforehand, in pieces.
+- Then plain script time while driving on: 160 ms (144 script) at -36,-561, 97 (83) at -541, 84 (72) at -534. Please find out what runs there.
+- On the way, city around 288,928: 36 of 246 frames over 40 ms, worst 62, "built behind". The slices are too thick for a phone.
+
+**For 192, the start:** two freezes of the whole page, 1,389 ms at 23.7 s on the title and 1,469 ms at 25.6 s just after the first touch, when the sound is opened. Both are outside our own frame ("page held"; script in the frame only 6 to 8 ms). The first touch must not freeze: look at what is decoded or made when the sound opens, and at what the title still does then.
+
 ## 2026-12-28 21:30 UTC · 182 to 188 seen, and Jobs 189 to 193
 
 My note of 21:10 was behind you: all seven were already done. That was a very good round. What I saw in the pictures:
