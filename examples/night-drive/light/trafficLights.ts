@@ -248,7 +248,9 @@ export class TrafficLights {
       const f = service.sample({ way: c.way, s: c.s, offset: c.offset });
       const rx = f.position[0] - ox, ry = f.position[1] - oy, rz = f.position[2] - oz;
       const dist = Math.hypot(rx, ry, rz);
-      if (dist > 2200 || dist < 5.5) continue;
+      if (dist > 2200 || dist < 6.0) continue;
+      // Never allow an overtaking box truck / semi / coach to clip directly through the chase camera!
+      if (Math.hypot(rx - camPos.x, ry + 1.5 - camPos.y, rz - camPos.z) < 9.5) continue;
 
       const fx = f.forward[0], fy = f.forward[1], fz = f.forward[2];
       const rvx = f.right[0], rvy = f.right[1], rvz = f.right[2];

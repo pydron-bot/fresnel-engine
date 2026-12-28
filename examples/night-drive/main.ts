@@ -33,6 +33,7 @@ const phone = tierParam === 'phone' || tierParam === 'low';
 let viewMode: 'eye' | 'chase' = params.get('view') === 'chase' ? 'chase' : 'eye';
 let autoDrive = params.get('auto') !== '0';
 let highBeam = params.get('beam') === 'high';
+let fullMoon = params.get('moon') === '1';
 let rainOn = params.get('rain') === '1' || Number(params.get('rain') ?? 0) > 0.2;
 const cruiseSpeed = Number(params.get('speed') ?? 31.29); // 70 mph default
 const vehParam = params.get('veh') as DrivableModelId | null;
@@ -57,15 +58,27 @@ const renderer = new THREE.WebGPURenderer({
   forceWebGL: wantWebGL,
   powerPreference: 'high-performance',
 });
-renderer.setPixelRatio(Math.min(devicePixelRatio || 1, phone ? 1.5 : 2));
+const scaleParam = params.has('scale') ? Math.max(0.5, Math.min(2, Number(params.get('scale')))) : NaN;
+renderer.setPixelRatio(Number.isFinite(scaleParam) ? scaleParam : Math.min(devicePixelRatio || 1, phone ? 1.5 : 2));
 renderer.setSize(innerWidth, innerHeight);
 renderer.toneMapping = THREE.AgXToneMapping;
 renderer.toneMappingExposure = 1.0; // Pre-exposed in linear cd/m2 shaders via uExposure!
 document.body.appendChild(renderer.domElement);
 await renderer.init();
 
+// Auto lower-res scale on High for P1000-class GPUs (28.9 ms at full 1080p accepted; RTX 5070 stays 100%).
+let resNote = '';
+if (!phone && !Number.isFinite(scaleParam)) {
+  const info = (renderer.backend as { device?: { adapterInfo?: { description?: string; architecture?: string } } } | undefined)?.device?.adapterInfo;
+  const gpuTag = `${info?.description ?? ''} ${info?.architecture ?? ''}`.toLowerCase();
+  if (gpuTag.includes('p1000') || gpuTag.includes('pascal') || gpuTag.includes('swiftshader')) {
+    renderer.setPixelRatio(0.8);
+    resNote = ' · 80% scale (P1000)';
+  }
+}
+
 const isWebGPU = !!(renderer.backend as { isWebGPUBackend?: boolean } | undefined)?.isWebGPUBackend;
-document.getElementById('backend')!.textContent = `${isWebGPU ? 'WebGPU' : 'WebGL 2'} · ${tierParam}`;
+document.getElementById('backend')!.textContent = `${isWebGPU ? 'WebGPU' : 'WebGL 2'} · ${tierParam}${resNote}`;
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x02030a);
@@ -225,9 +238,10 @@ skyMat.colorNode = Fn(() => {
   const up = clamp(dir.y, 0.0, 1.0);
   const horizon = pow(float(1.0).sub(up), 4.5);
   const moonGlow = pow(max(dot(dir, nightState.moonDir), 0.0), 48.0).mul(0.06).mul(float(1.0).sub(nightState.wetness.mul(0.85)));
-  const col = vec3(DARK_SKY * 1.6, DARK_SKY * 2.2, DARK_SKY * 4.5)
-    .add(vec3(MOON_TINT.x, MOON_TINT.y, MOON_TINT.z).mul(horizon.mul(0.012).add(moonGlow)))
-    .add(vec3(TOWN_TINT.x, TOWN_TINT.y, TOWN_TINT.z).mul(horizon.mul(nightState.townGlow.x.mul(1.8))));
+  const col = vec3(DARK_SKY * 4.5, DARK_SKY * 7.2, DARK_SKY * 15.0)
+    .add(vec3(0.018, 0.028, 0.056).mul(horizon))
+    .add(vec3(MOON_TINT.x, MOON_TINT.y, MOON_TINT.z).mul(nightState.moonLx.mul(0.08).mul(horizon.add(0.25)).add(moonGlow)))
+    .add(vec3(TOWN_TINT.x, TOWN_TINT.y, TOWN_TINT.z).mul(horizon.mul(nightState.townGlow.x.mul(3.2))));
   return col.mul(uExposure);
 })();
 const skyDome = new THREE.Mesh(new THREE.SphereGeometry(phone ? 1800 : 3500, 24, 14), skyMat);
@@ -329,13 +343,12 @@ const enterLot = async (exitId: string, atPump = false): Promise<boolean> => {
   autoDrive = false;
   speed = atPump ? 0 : Math.min(11, Math.max(5.5, speed * 0.45));
   steer = 0;
-  // Spawn either right beside the first pump island (zero-walk pump test) or entering X = 0 gap looking along -Z into the lot.
-  let localStart: [number, number, number] = [0, 0, -5];
+  // Spawn either right beside a pump (`atPump`), on Glimmerjack's grand central drive framing the whole front & sign,
+  // or entering the X = 0 gap looking straight down the aisle into the lot.
+  let localStart: [number, number, number] = exitId === '84-wb' ? [0, 0, -28] : [0, 0, -5];
   if (atPump && place.lot.pumps.length > 0) {
     const pm = place.lot.pumps[0];
-    // Park in the clear lane alongside the pump (`pm[0] ± 2.2`).
-    const cand: [number, number, number] = [pm[0] + 2.3, 0, pm[1]];
-    localStart = cand;
+    localStart = [pm[0] + 2.3, 0, pm[1]];
   }
   lotWorld = lotToWorld(place.origin, place.lot.yaw, localStart);
   // Local -Z points straight down the pump aisles into the lot -> align car cleanly along the lane.
@@ -382,6 +395,7 @@ vehSel.onchange = () => {
 
 const camBtn = document.getElementById('camBtn')!;
 const beamBtn = document.getElementById('beamBtn')!;
+const moonBtn = document.getElementById('moonBtn')!;
 const rainBtn = document.getElementById('rainBtn')!;
 const autoBtn = document.getElementById('autoBtn')!;
 const dirBtn = document.getElementById('dirBtn')!;
@@ -392,13 +406,15 @@ let travelWay: 'wb' | 'eb' = params.get('dir') === 'eb' ? 'eb' : 'wb';
 const syncButtons = () => {
   camBtn.textContent = `View: ${viewMode === 'eye' ? 'Eye' : 'Chase'} (V)`;
   beamBtn.textContent = `Beam: ${highBeam ? 'High' : 'Low'} (H)`;
+  moonBtn.textContent = `Moon: ${fullMoon ? 'Full' : 'Dim'} (M)`;
   rainBtn.textContent = `Rain: ${rainOn ? 'On' : 'Off'} (R)`;
   autoBtn.textContent = `Auto: ${autoDrive ? 'On' : 'Off'} (A)`;
   dirBtn.textContent = `Dir: ${travelWay === 'wb' ? 'WB' : 'EB'} (X)`;
   fillBtn.style.display = driveMode === 'lot' ? 'inline-block' : 'none';
   nightState.highBeam.value = highBeam ? 1 : 0;
   nightState.wetness.value = rainOn ? 0.92 : 0.0;
-  nightState.moonLx.value = rainOn ? 0.045 : 0.09;
+  nightState.moonLx.value = fullMoon ? (rainOn ? 0.34 : 0.92) : (rainOn ? 0.06 : 0.14);
+  nightState.skyLx.value = fullMoon ? 0.095 : 0.026;
   rainMesh.visible = rainOn;
   starPoints.visible = !rainOn;
 };
@@ -409,6 +425,7 @@ const toggleDir = () => {
 };
 camBtn.onclick = () => { viewMode = viewMode === 'eye' ? 'chase' : 'eye'; syncButtons(); };
 beamBtn.onclick = () => { highBeam = !highBeam; syncButtons(); };
+moonBtn.onclick = () => { fullMoon = !fullMoon; syncButtons(); };
 rainBtn.onclick = () => { rainOn = !rainOn; syncButtons(); };
 autoBtn.onclick = () => { autoDrive = !autoDrive; syncButtons(); };
 dirBtn.onclick = toggleDir;
@@ -420,6 +437,7 @@ addEventListener('keydown', (e) => {
   keys.add(e.code);
   if (e.code === 'KeyV') { viewMode = viewMode === 'eye' ? 'chase' : 'eye'; syncButtons(); }
   if (e.code === 'KeyH') { highBeam = !highBeam; syncButtons(); }
+  if (e.code === 'KeyM') { fullMoon = !fullMoon; syncButtons(); }
   if (e.code === 'KeyR') { rainOn = !rainOn; syncButtons(); }
   if (e.code === 'KeyX') { toggleDir(); }
   if (e.code === 'KeyA' && !keys.has('ShiftLeft') && driveMode === 'highway') { autoDrive = !autoDrive; syncButtons(); }
@@ -534,6 +552,21 @@ const vLook = new THREE.Vector3();
     const back = currentVeh === 'semi' ? -20.5 : currentVeh === 'motorcycle' ? -5.0 : currentVeh === 'pickup' ? -9.2 : -7.8;
     const up = currentVeh === 'semi' ? 5.2 : currentVeh === 'motorcycle' ? 2.1 : currentVeh === 'pickup' ? 3.1 : 2.55;
     vEye.set(0, 0, 0).addScaledVector(vFwd, back).addScaledVector(vUp, up);
+    // Job 140: inside exit lots, keep outer chase camera from hiding behind pumps or pillars!
+    if (driveMode === 'lot' && activeExitId) {
+      const place = placeHost.getPlace(activeExitId);
+      if (place) {
+        const probePos: Vec3d = [lotWorld[0] + vEye.x, lotWorld[1], lotWorld[2] + vEye.z];
+        if (!placeHost.canDriveLot(place, probePos, lotYaw, 0.2, 0.65)) {
+          // Swing camera sideways/higher right over the clear lane beside the car.
+          vEye.set(0, 0, 0).addScaledVector(vFwd, back * 0.62).addScaledVector(vRight, 2.35).addScaledVector(vUp, up * 1.15);
+          const probe2: Vec3d = [lotWorld[0] + vEye.x, lotWorld[1], lotWorld[2] + vEye.z];
+          if (!placeHost.canDriveLot(place, probe2, lotYaw, 0.2, 0.5)) {
+            vEye.set(0, 0, 0).addScaledVector(vFwd, back * 0.58).addScaledVector(vRight, -2.35).addScaledVector(vUp, up * 1.15);
+          }
+        }
+      }
+    }
     vLook.set(0, 0, 0).addScaledVector(vFwd, 22).addScaledVector(vUp, currentVeh === 'semi' ? 1.8 : 0.9);
   }
   camera.position.copy(vEye);
@@ -587,22 +620,22 @@ function updateCorridorAtmosphere(s: number): void {
     }
   }
   nightState.townGlow.value.set(g * TOWN_TINT.x, g * TOWN_TINT.y, g * TOWN_TINT.z);
-  // Smooth geology shift across Missouri: dolomite limestone -> red sandstone -> dark shale -> Springfield plateau.
+  // Smooth geology shift across Missouri: pale buff dolomite -> warm red-ochre sandstone -> dark cherty shale -> Springfield plateau.
   if (s < 115_000) {
     const t = Math.max(0, Math.min(1, (s - 85_000) / 30_000));
-    nightState.rockTint.value.set(0.165 + t * 0.032, 0.148 - t * 0.022, 0.122 - t * 0.030);
-    nightState.vergeTint.value.set(0.045 - t * 0.008, 0.058 - t * 0.012, 0.028 - t * 0.005);
-    nightState.wallTint.value.set(0.24, 0.23, 0.21);
+    nightState.rockTint.value.set(0.24 + t * 0.055, 0.215 - t * 0.070, 0.175 - t * 0.088);
+    nightState.vergeTint.value.set(0.068 - t * 0.008, 0.086 - t * 0.016, 0.042 - t * 0.008);
+    nightState.wallTint.value.set(0.28, 0.27, 0.25);
   } else if (s < 235_000) {
     const t = Math.max(0, Math.min(1, (s - 180_000) / 45_000));
-    nightState.rockTint.value.set(0.197 - t * 0.085, 0.126 - t * 0.024, 0.092 + t * 0.010);
-    nightState.vergeTint.value.set(0.037 - t * 0.006, 0.046 - t * 0.004, 0.023 + t * 0.002);
-    nightState.wallTint.value.set(0.22 - t * 0.03, 0.21 - t * 0.02, 0.20);
+    nightState.rockTint.value.set(0.295 - t * 0.155, 0.145 - t * 0.005, 0.087 + t * 0.073);
+    nightState.vergeTint.value.set(0.060 - t * 0.016, 0.070 - t * 0.006, 0.034 + t * 0.008);
+    nightState.wallTint.value.set(0.25 - t * 0.03, 0.24 - t * 0.02, 0.24);
   } else {
     const t = Math.max(0, Math.min(1, (s - 255_000) / 35_000));
-    nightState.rockTint.value.set(0.112 + t * 0.068, 0.102 + t * 0.064, 0.102 + t * 0.052);
-    nightState.vergeTint.value.set(0.031 + t * 0.024, 0.042 + t * 0.022, 0.025 + t * 0.008);
-    nightState.wallTint.value.set(0.19 + t * 0.06, 0.19 + t * 0.06, 0.20 + t * 0.05);
+    nightState.rockTint.value.set(0.140 + t * 0.105, 0.140 + t * 0.095, 0.160 + t * 0.055);
+    nightState.vergeTint.value.set(0.044 + t * 0.042, 0.064 + t * 0.034, 0.042 + t * 0.010);
+    nightState.wallTint.value.set(0.22 + t * 0.07, 0.22 + t * 0.07, 0.24 + t * 0.05);
   }
 }
 
@@ -755,6 +788,21 @@ function step(now: number): void {
     const back = currentVeh === 'semi' ? -20.5 : currentVeh === 'motorcycle' ? -5.0 : currentVeh === 'pickup' ? -9.2 : -7.8;
     const up = currentVeh === 'semi' ? 5.2 : currentVeh === 'motorcycle' ? 2.1 : currentVeh === 'pickup' ? 3.1 : 2.55;
     vEye.set(0, 0, 0).addScaledVector(vFwd, back).addScaledVector(vUp, up);
+    // Job 140: inside exit lots, keep outer chase camera from hiding behind pumps or pillars!
+    if (driveMode === 'lot' && activeExitId) {
+      const place = placeHost.getPlace(activeExitId);
+      if (place) {
+        const probePos: Vec3d = [lotWorld[0] + vEye.x, lotWorld[1], lotWorld[2] + vEye.z];
+        if (!placeHost.canDriveLot(place, probePos, lotYaw, 0.2, 0.65)) {
+          // Swing camera sideways/higher right over the clear lane beside the car.
+          vEye.set(0, 0, 0).addScaledVector(vFwd, back * 0.62).addScaledVector(vRight, 2.35).addScaledVector(vUp, up * 1.15);
+          const probe2: Vec3d = [lotWorld[0] + vEye.x, lotWorld[1], lotWorld[2] + vEye.z];
+          if (!placeHost.canDriveLot(place, probe2, lotYaw, 0.2, 0.5)) {
+            vEye.set(0, 0, 0).addScaledVector(vFwd, back * 0.58).addScaledVector(vRight, -2.35).addScaledVector(vUp, up * 1.15);
+          }
+        }
+      }
+    }
     vLook.set(0, 0, 0).addScaledVector(vFwd, 22).addScaledVector(vUp, currentVeh === 'semi' ? 1.8 : 0.9);
   }
   camera.position.copy(vEye);
@@ -764,7 +812,7 @@ function step(now: number): void {
   trafficLights.update(dt, service, origin, player.s, car.root.quaternion, car.root.position, camera.position);
   rearGlow.position.set(0, 0, 0).addScaledVector(vFwd, -3.1).addScaledVector(vUp, 0.95);
   frontBounce.position.set(0, 0, 0).addScaledVector(vFwd, 4.1).addScaledVector(vUp, 0.65);
-  const targetExp = exposureFor(adaptation(highBeam ? 0.9 : 0.45, nearExit ? 0.8 : 0.0, trafficLights.veil));
+  const targetExp = exposureFor(adaptation(highBeam ? 0.9 : 0.45, nearExit ? 0.8 : 0.0, trafficLights.veil)) * (fullMoon ? 1.48 : 1.0);
   uExposure.value += (targetExp - uExposure.value) * Math.min(1, dt * 2.4);
 
   if (viewMode === 'eye' && car.updateMirrors) {

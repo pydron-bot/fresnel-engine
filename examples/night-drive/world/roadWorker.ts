@@ -177,12 +177,15 @@ function buildPiece(msg: RoadWorkerBuildMsg): ArrayBuffer {
           const edge = halfW + (off > 0 ? SH_R : SH_L);
           const distOut = Math.max(0, absO - edge);
           const blend = Math.min(1, distOut / 10);
-          y = st.bridge ? st.y + g - 1.2 : st.y + g * blend;
-          // Slight terraced bench on real Ozark rock cuts (g > 2.8 m near shoulder)
-          if (!st.bridge && g > 2.8 && distOut > 1.2 && distOut < 30) {
+          // Job 140: clamp raw lidar overpass/bridge spikes (`2,386` stations across 343 km, e.g. St. Louis MP 291.6!)
+          // so terrain never rises above the road inside the paved/ditch envelope and cuts rise smoothly outside.
+          const gClamped = distOut < 2.8 ? Math.min(0, g) : Math.min(g, (distOut - 2.2) * 0.55);
+          y = st.bridge ? st.y + Math.min(g, -0.8) - 0.8 : st.y + gClamped * blend;
+          // Stratified Ozark rock cut bench outside the drainage ditch.
+          if (!st.bridge && gClamped > 2.4 && distOut > 3.5 && distOut < 34) {
             kOut = 6;
             const bench = Math.sin(s * 0.14 + off * 0.25) * 0.35;
-            y += bench * Math.min(1, distOut / 8);
+            y += bench * Math.min(1, (distOut - 3.0) / 8);
           }
         }
         const px = st.x + st.rx * off;
