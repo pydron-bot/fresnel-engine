@@ -9,6 +9,7 @@ import {
   selectVolumetricFires,
 } from '../src/experimental/fireVolume';
 
+import { plumeStrain } from '../src/experimental/fireVolume/fireVolume';
 import { sliceSize } from '../src/experimental/fireVolume/engine/VolumeSlices';
 import { sceneVolumeWgsl } from '../src/experimental/fireVolume/engine/shaders/sceneVolume';
 
@@ -49,8 +50,13 @@ describe('FireVolume budget and rain helpers', () => {
   });
 
   it('makes the voxels larger with the distance, so that they stay about as large on the screen', () => {
-    expect([5, 17, 20, 40].map(fireVoxelScale)).toEqual([1, 1, 1.5, 2.25]);
+    expect([5, 17, 20, 40].map(fireVoxelScale)).toEqual([1, 1, 1.5, 1.5]);
     for (let d = 18; d < 60; d++) expect((d / fireVoxelScale(d)) / 8).toBeGreaterThan(1); // Never coarser than the finest seen from 8 m.
+  });
+
+  it('thins out what burns on as the voxels fill, and leaves a small fire alone', () => {
+    expect([0, 0.25, 0.85, 1, 2].map(plumeStrain)).toEqual([0, 0, 1, 1, 1]);
+    expect(plumeStrain(0.6)).toBeGreaterThan(0.5);
   });
 
   it('makes the slices as large as the fire on the screen, and not anew for every pixel', () => {

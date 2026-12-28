@@ -111,7 +111,7 @@ export const MAX_CAR_FIRES = 12;
 
 const MAX_FIRE_RATE = 42;
 
-/** A blast further off than this, m, is the sprites', and so is a car that burns: small as it is there, a volume shows nothing more. */
+/** A blast further off than this is the sprites', and so is a car that burns: small as it is there, a volume shows nothing more. (m at 50 degrees; a fifth nearer through Curbside's 60.) */
 const VOLUME_BLAST_REACH = 60;
 const VOLUME_FIRE_REACH = 40;
 /** Seconds in which a burning car goes over from the sprites to the volume or back. */

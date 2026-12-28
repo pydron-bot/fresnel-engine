@@ -151,7 +151,7 @@ let time = 0;
 (window as unknown as { fireLab: unknown }).fireLab = {
   get frames() { return frames; },
   get time() { return time; },
-  play(what: string) { if (what === 'burn') lightCar(); else if (what === 'blast') blast(); else if (what === 'far') { lookFrom(80); lightCar(); } else if (what === 'mid') lookFrom(35); else if (what === 'close') lookFrom(10); else if (what === 'end') extinguish(); else if (what === 'out') { extinguish(); volume?.clear(); } },
+  play(what: string) { if (what === 'burn') lightCar(); else if (what === 'blast') blast(); else if (what === 'far') { lookFrom(80); lightCar(); } else if (what === 'mid') lookFrom(35); else if (what === 'close') lookFrom(10); else if (what === 'end') { lookFrom(35); extinguish(); } else if (what === 'out') { extinguish(); volume?.clear(); } },
   look: () => ({ volume: !!volume, drawn: effects.active, voxels: volume?.stats().activeVoxels ?? 0, voxelSize: volume?.stats().voxelSize ?? 0, burning: volume?.stats().volumetricFires ?? 0, memory: volume?.stats().estimatedMemoryBytes ?? 0, slices: volume?.stats().sliceBytes ?? 0 }),
 };
 const loop = new EngineLoop({

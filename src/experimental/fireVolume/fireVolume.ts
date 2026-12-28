@@ -51,8 +51,12 @@ export const FIRE_VOLUME_DEFAULT_BUDGET = {
   blastReach: 60,
 } as const;
 
-/** Up to this distance (m) the voxels are this many times `voxelSize`. */
-const VOXEL_LEVELS: readonly (readonly [number, number])[] = [[18, 1], [32, 1.5], [Infinity, 2.25]];
+/**
+ * From this distance on (m) the voxels are this many times `voxelSize`. (Not larger still: at 0.27 m a car's flames don't
+ * rise any more, they stand around it as a ball of smoke.)
+ */
+const FAR_FROM = 18;
+const FAR_SCALE = 1.5;
 /** A fire that came this much closer than its voxels are good for is lit again with finer ones. */
 const REFINE_AT = 0.8;
 /** The view the distances above are meant for: half its height at 1 m (a camera of 50 degrees). */
@@ -64,7 +68,7 @@ const VIEW_HALF_HEIGHT = Math.tan((25 * Math.PI) / 180);
  * the screen the fire covers.
  */
 export function fireVoxelScale(distance: number): number {
-  return VOXEL_LEVELS.find(([most]) => distance < most)![1];
+  return distance < FAR_FROM ? 1 : FAR_SCALE;
 }
 
 /**
@@ -84,7 +88,8 @@ const TRIM_AFTER = 10;
 /** Seconds in which a fire goes over from the particles to the volume or back. */
 const SWAP_SECONDS = 0.8;
 /** Smoke that has to make room for finer voxels loses this much more of itself a second, and this many seconds long. */
-const FLUSH = 3;
+const FLUSH = 6;
+const FLUSH_SECONDS = 1.5;
 /** The smoke of what burns on loses up to this much more a second, the fuller the voxels are. */
 const PLUME_THINNING = 1.4;
 /** A blast spreads to about this many times its radius: room is made for it at once. */
@@ -350,7 +355,6 @@ export class FireVolume {
   private readonly blastReach: number;
   private readonly voxelSize: number;
   private readonly maxVoxels: number;
-  private readonly raySteps: number;
   /** The camera, once it is known, and how much nearer its zoom brings things. */
   private readonly eye = new THREE.Vector3();
   private zoom = 0;
@@ -373,6 +377,8 @@ export class FireVolume {
   private readonly watch: LossWatch = { volume: this };
   private readonly layer: FireVolumeLayer | null;
   private readonly extra: LateLayerExtra;
+  /** Seconds the smoke has been told to go. */
+  private flushed = 0;
   /** Seconds since anything burned (Infinity: the memory is given back). */
   private idle = Infinity;
   private rainSent = -1;
@@ -392,7 +398,6 @@ export class FireVolume {
     this.blastReach = options.blastReach ?? FIRE_VOLUME_DEFAULT_BUDGET.blastReach;
     this.voxelSize = options.voxelSize ?? FIRE_VOLUME_DEFAULT_BUDGET.voxelSize;
     this.maxVoxels = options.maxVoxels ?? FIRE_VOLUME_DEFAULT_BUDGET.maxVoxels;
-    this.raySteps = options.raySteps ?? FIRE_VOLUME_DEFAULT_BUDGET.raySteps;
     this.onDeviceLost = options.onDeviceLost;
     this.maxBursts = Math.max(1, Math.round(options.maxBursts ?? 1));
     this.layer = options.lateLayer ?? null;
@@ -453,7 +458,7 @@ export class FireVolume {
       rendering: {
         lightingDivisor: 4,
         filter: 'quadratic',
-        raySteps: this.raySteps,
+        raySteps: options.raySteps ?? FIRE_VOLUME_DEFAULT_BUDGET.raySteps,
         halfResolution: options.halfResolution ?? FIRE_VOLUME_DEFAULT_BUDGET.halfResolution,
       },
     };
@@ -583,14 +588,11 @@ export class FireVolume {
     return this.bursts.some((b) => b.maxLife - b.lifeLeft < FIRE_VOLUME_BURST_SECONDS);
   }
 
-  /**
-   * The voxels' size for what burns next `distance` away, and as many as go with its part of the screen: if nothing burns
-   * now. A ray takes a step for as many voxels as near by.
-   */
+  /** The voxels' size for what burns next `distance` away, and as many as go with its part of the screen: if nothing burns now. */
   private fit(distance: number): void {
     if (!this.sim.vacant || this.blasting) return;
     const scale = fireVoxelScale(distance);
-    this.sim.resize(this.voxelSize * scale, Math.max(4096, Math.floor(this.maxVoxels / scale ** 2)), Math.max(8, Math.round(this.raySteps / scale)));
+    this.sim.resize(this.voxelSize * scale, Math.max(4096, Math.floor(this.maxVoxels / scale ** 2)));
   }
 
   /** The voxels were made for something much further off than `distance`. */
@@ -797,6 +799,9 @@ export class FireVolume {
       flush = coarse && !this.blasting;
       if (coarse) volSet.clear();
     }
+    // What is left after that hides next to nothing.
+    this.flushed = flush ? this.flushed + dt : 0;
+    if (this.flushed > FLUSH_SECONDS && !this.fires.some((f) => f.emitter)) this.sim.reset();
     // (A blast is over by itself, and keeps its smoke.)
     this.sim.thin(flush ? FLUSH : this.blasting ? 0 : PLUME_THINNING * plumeStrain(this.sim.load));
     const swap = dt / SWAP_SECONDS;
