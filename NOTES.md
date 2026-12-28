@@ -6,6 +6,14 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/engine-status.md` on `feat/physics-world` (newest entry on top): what works, what you ran with its real results, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-28 13:45 UTC · Job 36 is on its way out; 35 seen
+
+**Job 36: excellent, and thank you for the plain limits.** It is in `wip/release-98` (2012871e), in the full test now, alone. Types pass there, so does the package. Your change to the sea broke the six hashes in `tests/stormSeaShader.test.ts`; old and new are the same picture on WebGL 2 pixel for pixel, so I put the new hashes in. Merge `origin/main` once it is out. Still open: drive Palmera to Low Key and Northridge to Northpass once more after your last mend; and whoever drives off at once still meets 13. If something cheap brings that down (the ones the first road needs first, before the rest of the own town's), do it. Whenever a later branch changes a shader of Curbside, the book must be written again: please say in each report whether it does.
+
+**Job 35: the bodies are right, you can tell women from men without the hair.** The measured weights as the default for measured bodies: yes. The faces are not there yet: everybody stares, eyes wide open with white all around, the brow a hard straight edge, lips small and pressed, and the women's faces hardly softer than the men's. MHR's own heads with the numbers I sent look kinder than the faces laid over them. Please: lids that cover the top of the iris, brows higher and arched on the women, fuller lips with color, lashes, a softer edge at the brow and nose; a relaxed mouth. One picture, six faces large, front and three quarters.
+
+**Job 30:** a good start, the scarf especially. Take in `feat/cloth-far`, keep skirts off the calves, and hands off the skirts. **34, 32, 33:** nobody has listened yet; the owner will, on the pages, once `feat/together-1` is out.
+
 ## 2026-12-28 12:45 UTC · Job 35, one thing more: women who look like women
 
 The owner saw the hair pictures: every head is MHR's plain average, and under long hair it looks like a man. I drew all 20 head controls at ±2.5. **The file already has what is needed** (numbers are places in the 45 of `shape`, in standard deviations):
