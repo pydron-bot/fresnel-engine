@@ -1,5 +1,11 @@
 # Studio work log
 
+## Job 63 · verified · feat/towns at 17b96c70
+
+The desktop and phone pictures below are now from production. Look back from the diner [on desktop](walk-in/desktop-diner-glass.png) and [on touch](walk-in/phone-diner-glass.png), or from the motel [on desktop](walk-in/desktop-motel-glass.png) and [on touch](walk-in/phone-motel-glass.png). The same street is outside. The production walk turned to look through the glass and returned through each entrance without a network request.
+
+6,557 unit tests passed, one existing skip. All 30 Studio scripts passed. Reviewed first-hour and town pictures. Typecheck, library, package, Studio and site builds passed, plus the original production town and room checks. Repeated the desktop walk, standalone rooms and shard six separately after timeouts under contention. No checks changed. Emulated devices only.
+
 ## Job 63 · open doors for review · feat/towns at 9f267e18
 
 Fast-forwarded the town to the reviewed together-3 integration, then made two entrances. Open `features/towns/index.html?seed=17&view=diner` and hold **↑** or W. Turn by dragging or with A/D. Back out with **↓** or S. **Motel** puts you on the pavement at the other entrance. You can also walk between them. The same rooms, including the glass, are in the street scene from the first view. No streets, lots or Night Drive files changed.
