@@ -9,6 +9,7 @@ import {
   type VehicleLook,
   type VehicleLod,
 } from '../../../src/experimental/vehicles';
+import { hasCloseBody } from '../../../src/experimental/vehicles/closeSpline/closeVehicles';
 import { parseGlb } from '../../../src/experimental/glb';
 import { packGlb } from '../modelGlb';
 export type Design = {
@@ -36,7 +37,7 @@ export function roll(d: Design, locks: ReadonlySet<keyof VehicleMeasures>, seed:
   return { ...d, measures };
 }
 export function levels(kind: VehicleKind): VehicleLod[] {
-  return ['sedan', 'suv', 'pickup'].includes(kind) ? ['close', 'near', 'far'] : ['near', 'far'];
+  return hasCloseBody(kind) ? ['close', 'near', 'far'] : ['near', 'far'];
 }
 export function view(d: Design, lod: VehicleLod) {
   const v = buildVehicle(d.kind, d.measures, { look: d.look, trimHex: d.trimHex, lod });
