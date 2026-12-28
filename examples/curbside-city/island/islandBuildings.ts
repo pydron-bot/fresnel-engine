@@ -46,6 +46,8 @@ export const SIGNS: ReadonlyArray<{ name: string; colour: string }> = [
     ({ name, colour: ['#ffbb52', '#78efe2', '#f77759'][i % 3] })),
 ];
 const PORCH = 1.8;
+/** How far a board's back stays off the slope it lies on, m. */
+const LIE = 0.08;
 const FLAT = new Set(['shop', 'motel', 'police', 'hospital']);
 const rowHeight = (rows: number) => Math.min(112, Math.floor(4096 / rows));
 const ATLAS_W = 512;
@@ -58,12 +60,16 @@ const frac = (v: number) => v - Math.floor(v);
 export interface Box { x: number; y: number; z: number; rot: number; w: number; h: number; d: number; kind: number; seed: number; wall: string; roof: string; tilt?: number; hip?: number; solar?: number }
 export interface SignBox extends Box { row: number; neon: string }
 
+/** How a pitched roof rises over a building `w` × `d` m: a pyramid from `reach` m either side of the middle (`curbsideWorld.ts`). */
+export const pyramidRoof = (w: number, d: number) => ({ rise: Math.min(3.6, Math.min(w, d) * 0.22), reach: 0.527 * d, eaves: -0.04 });
+
 /** What the original's `createIslandBuildings` places: wall boxes, roof prisms, signs (pure: tests pin it). */
 export function planIslandBuildings(map: Pick<CityMapFile, 'lots' | 'piers'> & { id?: string }, country: boolean): { boxes: Box[]; gables: Box[]; signs: SignBox[] } {
   const signIndex = new Map(SIGNS.map((s, i) => [s.name, i]));
   const boxes: Box[] = [];
   const gables: Box[] = [];
   const signs: SignBox[] = [];
+  const pyramids = placeFor(map.id).buildings.pitched === 'all';
   for (const l of map.lots) {
     if (l.kind === 'lighthouse' || l.kind === 'fire' || l.kind === 'building' || l.style) continue;
     const wall = (country ? COUNTRY_WALLS : placeFor(map.id).buildings.walls ?? WALLS)[l.wall ?? 0];
@@ -92,11 +98,22 @@ export function planIslandBuildings(map: Pick<CityMapFile, 'lots' | 'piers'> & {
     if (l.kind === 'boathouse') gables.push({ x: l.x, y: l.h, z: l.z, rot: l.rot, w: l.w + 0.6, h: 2.4, d: l.d + 0.6, kind: 0, seed: l.seed, wall, roof });
     if (sign >= 0) {
       const fx = Math.sin(l.rot), fz = Math.cos(l.rot);
-      const sw = Math.min(l.w * 0.86, 4 + SIGNS[sign].name.length * 0.8);
-      const sd = Math.min(l.d * 0.4, 3.2);
+      let sw = Math.min(l.w * 0.86, 4 + SIGNS[sign].name.length * 0.8);
+      let sd = Math.min(l.d * 0.4, 3.2);
       const flip = Math.cos(l.rot) < 0 ? Math.PI : 0;
-      const top = l.kind === 'boathouse' ? l.h + 2.6 : l.h;
-      signs.push({ x: l.x + fx * (l.d / 2 - sd * 0.75), y: top + 0.4, z: l.z + fz * (l.d / 2 - sd * 0.75), rot: l.rot + flip, tilt: 0.45, w: sw, h: 0.22, d: sd, kind: 0, seed: l.seed, wall: '#1d1f26', roof: '#1d1f26', row: sign, neon: SIGNS[sign].colour });
+      // On a flat roof it leans over the front. On a pitched one it lies on the slope that looks the reader's way.
+      let v = l.d / 2 - sd * 0.75, y = l.h + 0.4, tilt = 0.45;
+      const gable = l.kind === 'boathouse';
+      if (gable || pyramids) {
+        const { rise, reach, eaves } = gable ? { rise: 2.4, reach: l.d / 2 + 0.3, eaves: 0 } : pyramidRoof(l.w, l.d);
+        // A pyramid's side narrows to its top: the board keeps to the lower half, clear of the false front.
+        if (!gable) { sw = Math.min(sw, l.w * 0.65); sd = Math.min(sd, l.d * 0.2); }
+        const up = gable ? 0.5 : 0.28;
+        tilt = Math.atan2(rise, reach);
+        v = (reach * (1 - up) + LIE * Math.sin(tilt)) * (flip ? -1 : 1);
+        y = l.h + eaves + rise * up + LIE * Math.cos(tilt);
+      }
+      signs.push({ x: l.x + fx * v, y, z: l.z + fz * v, rot: l.rot + flip, tilt, w: sw, h: 0.22, d: sd, kind: 0, seed: l.seed, wall: '#1d1f26', roof: '#1d1f26', row: sign, neon: SIGNS[sign].colour });
     }
   }
   for (const p of map.piers ?? []) {
@@ -767,7 +784,10 @@ export const createIslandBuildings = (map: Pick<CityMapFile, 'lots' | 'piers'> &
 export function* islandBuildingSteps(map: Pick<CityMapFile, 'lots' | 'piers'> & { id?: string }, country: boolean): Steps<THREE.Group> {
   const root = new THREE.Group();
   root.name = 'island-buildings';
-  const { boxes, gables, signs } = planIslandBuildings(map, country);
+  const plan = planIslandBuildings(map, country);
+  const { gables, signs } = plan;
+  // Under a pyramid the flat roof's own units would only stick out of its foot, and out of the board on it.
+  const boxes = placeFor(map.id).buildings.pitched === 'all' ? plan.boxes.filter((b) => b.kind !== KIND.unit && b.kind !== KIND.skylight) : plan.boxes;
   yield 'houses';
   if (boxes.length > 0) {
     const walls = new THREE.Mesh(yield* mergeBoxes(boxes, unitBox(), false), wallMaterial(country, !!placeFor(map.id).buildings.masonry));

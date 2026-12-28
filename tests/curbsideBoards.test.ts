@@ -13,9 +13,10 @@ import { marketDetail } from '../examples/bay/marketDetail';
 import { AfterHours } from '../examples/curbside-city/afterHours';
 import { buildCityNeon } from '../examples/curbside-city/cityNeon';
 import { SHOP_WORDS } from '../examples/curbside-city/cityPlan';
-import { createIslandBuildings, planIslandBuildings, SIGNS } from '../examples/curbside-city/island/islandBuildings';
+import { createIslandBuildings, planIslandBuildings, pyramidRoof, SIGNS } from '../examples/curbside-city/island/islandBuildings';
 import { graphFromMap } from '../examples/curbside-city/island/islandMap';
 import { bakeTerrain } from '../examples/curbside-city/island/terrain';
+import { placeFor } from '../examples/curbside-city/places/index';
 import { buildParkSteps } from '../examples/curbside-city/park';
 import { quaySigns } from '../examples/curbside-city/quaySigns';
 import { murals } from '../examples/curbside-city/resort/murals';
@@ -160,6 +161,31 @@ describe('names on boards', () => {
       neon.dispose();
     });
   }
+
+  it('every board on a pitched roof lies on its slope, clear of the roof and not above it', () => {
+    const seen: Record<string, number> = {};
+    for (const id of ['lowkey', 'northridge', 'northpass']) {
+      const map = load(id), { signs } = planIslandBuildings(map, true);
+      for (const s of signs) {
+        const lot = map.lots.filter((l) => l.sign === SIGNS[s.row].name).reduce((a, l) => (Math.hypot(l.x - s.x, l.z - s.z) < Math.hypot(a.x - s.x, a.z - s.z) ? l : a));
+        const pyramid = placeFor(id).buildings.pitched === 'all';
+        if (!pyramid && lot.kind !== 'boathouse') continue;
+        const { rise, reach, eaves } = pyramidRoof(lot.w, lot.d);
+        /** The roof's height over a point of the building, as `curbsideWorld.ts` and `gablePrism` draw it. */
+        const roof = (u: number, v: number) => (pyramid ? lot.h + eaves + rise * (1 - Math.max(Math.abs(u) / (0.527 * lot.w), Math.abs(v) / reach)) : lot.h + 2.4 * (1 - Math.abs(v) / (lot.d / 2 + 0.3)));
+        const m = new THREE.Matrix4().makeRotationY(s.rot).multiply(new THREE.Matrix4().makeRotationX(s.tilt!)).setPosition(s.x, s.y, s.z), c = Math.cos(lot.rot), n = Math.sin(lot.rot);
+        for (const [a, b] of [[0, 0], [-1, -1], [-1, 1], [1, -1], [1, 1], [0, 1], [0, -1]]) {
+          const p = new THREE.Vector3((a * s.w) / 2, 0, (b * s.d) / 2).applyMatrix4(m), dx = p.x - lot.x, dz = p.z - lot.z, over = p.y - roof(dx * c - dz * n, dx * n + dz * c);
+          expect(over, `${id}, ${lot.sign}`).toBeGreaterThan(0.05);
+          if (!a) expect(over, `${id}, ${lot.sign}`).toBeLessThan(0.15);
+        }
+        // Which way it looks: the way it is read from above, up the screen.
+        expect(Math.cos(s.rot), `${id}, ${lot.sign}`).toBeGreaterThan(-0.01);
+        seen[id] = (seen[id] ?? 0) + 1;
+      }
+    }
+    expect(seen).toEqual({ lowkey: 1, northridge: 18, northpass: 10 });
+  });
 
   /** Every word a mesh with texture coordinates shows, seen from the front: upright, and not mirrored. */
   function* shown(mesh: THREE.Mesh, map: THREE.Texture) {

@@ -24,6 +24,7 @@ import type { Rest, Steps } from '../../src/core/steps';
 import { ISLAND_ROOF_PALETTE } from './mapStyle';
 import { buildDistrictLandmarks } from './districtLandmarks';
 import { islandLookSteps, type IslandLook } from './island/islandLook';
+import { pyramidRoof } from './island/islandBuildings';
 import type { ReactingGround } from '../../src/webgpu/terrain/reactingGround';
 import type { ViewFollower } from '../../src/webgpu/core/instanceCuller';
 import type { Relief } from './island/relief';
@@ -356,9 +357,10 @@ export function* enhanceCurbsideVisualParity(
         ? planned.roof === 'terracotta'
         : pitched === 'all' || lot.style === 'oldtown' || lot.style === 'residential');
     if (wantsPitched) {
-      dm.position.set(lot.x, h - 0.04, lot.z);
+      const { rise, eaves } = pyramidRoof(lot.w, lot.d);
+      dm.position.set(lot.x, h + eaves, lot.z);
       dm.rotation.set(0, heading, 0);
-      dm.scale.set(lot.w * 1.05, Math.min(3.6, Math.min(lot.w, lot.d) * 0.22), lot.d * 1.05);
+      dm.scale.set(lot.w * 1.05, rise, lot.d * 1.05);
       dm.updateMatrix();
       const roofHex =
         planned !== undefined
