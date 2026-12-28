@@ -1,19 +1,24 @@
 /**
- * Instanced roadside furniture & Ozark forest along the I-44 corridor (zero draw-call explosion, 0 in-drive compiles!).
- * One `InstancedMesh` per category updated against the floating origin every ~12 m (or camera move):
- *   - Galvanized W-beam steel guardrails & posts (fills & bridge approaches)
- *   - High-tension median cable barrier posts + 3 cables
- *   - White/amber reflective edge delineators + cat's-eye RRPM lane studs
- *   - Concrete creek bridge piers under real bridge spans
- *   - Multi-depth Ozark forest silhouettes (dark deciduous + pine crowns & trunks, ±20..±76 m)
- *   - Distant glowing service canopy/pole stand-ins at Exits 242 & 240 (until `feat/night-places` merges)
+ * Instanced roadside furniture & real Ozark forest along the I-44 corridor (zero in-drive compiles!).
+ * Job 131 upgrade: replaced placeholder balls-on-sticks with Fresnel Engine's own botanical tree &
+ * undergrowth generators (`buildHyperSpeciesGeometry`, `buildHyperTextureLibrary`, `buildShrubGeometry`,
+ * `buildTallGrassGeometry`), all shaded directly by `evalLights` in physical `cd/m2` night light:
+ *   - 3D branching oak, hickory (`maple` v1), shortleaf pine (`spruce` v0), and eastern red cedar
+ *     (`spruce` v1) lining both verges (`±15.5..±44 m`) so high beams read real trunks & layered crowns
+ *     60–100 m ahead.
+ *   - Verge shrubs & arching wild tall-grass clumps (`±10.5..±24 m`) catching low/high beam spill.
+ *   - Layered alpha-cutout Ozark forest-wall silhouette cards (`±44..±86 m`) behind the 3D trees.
+ *   - Guardrails, median cable barrier posts, delineators, RRPM studs, bridge piers, exit lamps.
  */
 import * as THREE from 'three/webgpu';
+import { uniform } from 'three/tsl';
 import type { RouteService, Vec3d } from '../contract';
 import type { DecodedRoute } from '../route/routeData';
-import { makeNightLitMaterial, SODIUM_TINT } from '../light/nightShader';
+import { buildHyperTextureLibrary, type HyperTextureLibrary } from '../../../src/webgpu/foliage/hyperTextures';
+import { buildHyperSpeciesGeometry } from '../../../src/webgpu/foliage/hyperTrees';
+import { buildShrubGeometry, buildTallGrassGeometry } from '../../../src/webgpu/foliage/hyperUndergrowth';
+import { makeNightForestMaterial, makeNightLitMaterial, SODIUM_TINT } from '../light/nightShader';
 import { uExposure } from '../light/units';
-import { uniform } from 'three/tsl';
 
 interface PropRecord {
   wx: number; wy: number; wz: number;
@@ -33,35 +38,120 @@ export interface TreeClearZone {
   readonly radius: number;
 }
 
+/** Paint a crisp layered Ozark tree-line silhouette strip (overlapping oak/hickory/pine/cedar crowns). */
+function makeForestWallTexture(): THREE.CanvasTexture {
+  const w = 512, h = 256;
+  const cv = document.createElement('canvas');
+  cv.width = w; cv.height = h;
+  const ctx = cv.getContext('2d')!;
+  ctx.clearRect(0, 0, w, h);
+
+  // Dark solid lower brush/trunk floor so forest wall meets ground cleanly without a floating gap.
+  const floorGrad = ctx.createLinearGradient(0, h, 0, h * 0.56);
+  floorGrad.addColorStop(0.0, 'rgba(30, 36, 22, 1.0)');
+  floorGrad.addColorStop(1.0, 'rgba(36, 48, 26, 0.96)');
+  ctx.fillStyle = floorGrad;
+  ctx.fillRect(0, h * 0.58, w, h * 0.42);
+
+  // Paint overlapping pine/cedar spires and broad oak/hickory puffs across the card width.
+  for (let i = 0; i < 36; i++) {
+    const cx = (i / 36) * w + (hash(i, 3) - 0.5) * 18;
+    const isConifer = hash(i, 9) > 0.58;
+    const baseY = h * 0.98;
+    const topH = h * (0.48 + hash(i, 5) * 0.46);
+    const shade = 28 + Math.floor(hash(i, 7) * 26);
+    if (isConifer) {
+      const halfW = 14 + hash(i, 11) * 16;
+      ctx.fillStyle = `rgb(${Math.round(shade * 0.85)}, ${Math.round(shade * 1.15)}, ${Math.round(shade * 0.72)})`;
+      for (let tier = 0; tier < 5; tier++) {
+        const t = tier / 4;
+        const ty = baseY - topH * (0.35 + t * 0.65);
+        const tw = halfW * (1.0 - t * 0.72);
+        const th = topH * 0.24;
+        ctx.beginPath();
+        ctx.moveTo(cx, ty - th * 0.7);
+        ctx.lineTo(cx - tw, ty + th * 0.55);
+        ctx.lineTo(cx + tw, ty + th * 0.55);
+        ctx.closePath();
+        ctx.fill();
+      }
+    } else {
+      const rx = 20 + hash(i, 13) * 26;
+      const ry = topH * 0.44;
+      const cy = baseY - topH * 0.58;
+      // Trunk peeking below canopy
+      ctx.fillStyle = 'rgb(28, 22, 16)';
+      ctx.fillRect(cx - 2.5, cy, 5, baseY - cy);
+      // Clustered organic puffs
+      for (let b = 0; b < 5; b++) {
+        const ox = (hash(i * 7 + b, 17) - 0.5) * rx * 0.95;
+        const oy = (hash(i * 7 + b, 23) - 0.5) * ry * 0.68;
+        const br = (0.42 + hash(i * 7 + b, 29) * 0.34) * rx;
+        const g = shade + b * 4;
+        ctx.fillStyle = `rgb(${Math.round(g * 0.92)}, ${Math.round(g * 1.22)}, ${Math.round(g * 0.68)})`;
+        ctx.beginPath();
+        ctx.arc(cx + ox, cy + oy, br, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  }
+  const tex = new THREE.CanvasTexture(cv);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
 export class RoadsideInstancer {
   readonly group = new THREE.Group();
   private readonly pools: { mesh: THREE.InstancedMesh; records: PropRecord[]; range: number }[] = [];
   private readonly tmpObj = new THREE.Object3D();
   private readonly mats: THREE.Material[] = [];
   private readonly geos: THREE.BufferGeometry[] = [];
+  private readonly texLib: HyperTextureLibrary;
+  private readonly wallTex: THREE.CanvasTexture;
 
   constructor(route: DecodedRoute, service: RouteService, phone: boolean, clearZones: readonly TreeClearZone[] = []) {
     this.group.name = 'night-drive-roadside';
     const [sMin, sMax] = service.range;
+
+    // Compact shared engine botanical textures (~3 MB total VRAM, 1 texture atlas bind for all 4 species!).
+    this.texLib = buildHyperTextureLibrary(128, 256);
+    this.wallTex = makeForestWallTexture();
 
     const guardRails: PropRecord[] = [];
     const cablePosts: PropRecord[] = [];
     const delins: PropRecord[] = [];
     const rrpms: PropRecord[] = [];
     const piers: PropRecord[] = [];
-    const trunks: PropRecord[] = [];
-    const crowns: PropRecord[] = [];
+    const oaks: PropRecord[] = [];
+    const hickories: PropRecord[] = [];
+    const pines: PropRecord[] = [];
+    const cedars: PropRecord[] = [];
+    const shrubs: PropRecord[] = [];
+    const grassClumps: PropRecord[] = [];
+    const forestWalls: PropRecord[] = [];
     const exitLamps: PropRecord[] = [];
 
-    const wb = route.wb;
-    // Populate deterministically across Milestone 1 (17 km: exits 247..239)
+    const isBlocked = (s: number, lat: number): boolean => {
+      for (let c = 0; c < clearZones.length; c++) {
+        const z = clearZones[c];
+        if (Math.abs(s - z.s) < z.radius && Math.abs(lat - z.offset) < z.radius * 0.78) {
+          if (s <= z.s + 14) return true;
+        }
+      }
+      return false;
+    };
+
+    // Populate deterministically across the corridor.
     for (let s = sMin; s <= sMax; s += 8) {
       const f = service.sample({ way: 'wb', s, offset: 0 });
       const rightEdge = f.lanes * 0.5 * f.laneWidth + f.shoulderRight;
       const leftEdge = -(f.lanes * 0.5 * f.laneWidth + f.shoulderLeft);
       const yaw = f.heading;
 
-      // Guardrail along fills (ground <= -2.2 m) or bridge approaches
+      // Guardrail along fills (ground <= -2.0 m)
       const gR = service.groundOffsetY('wb', s, rightEdge + 2);
       if (!f.bridge && gR < -2.0) {
         guardRails.push({
@@ -72,7 +162,7 @@ export class RoadsideInstancer {
         });
       }
 
-      // Median high-tension cable barrier posts on non-bridge segments
+      // Median high-tension cable barrier posts
       if (!f.bridge && s % 16 === 0) {
         cablePosts.push({
           wx: f.position[0] + f.right[0] * (leftEdge - 1.6),
@@ -82,7 +172,7 @@ export class RoadsideInstancer {
         });
       }
 
-      // Cat's-eye RRPM lane divider studs every 24 m (white on lane line, amber on left yellow line!)
+      // Cat's-eye RRPM lane divider studs + edge delineators
       if (s % 24 === 0) {
         rrpms.push({
           wx: f.position[0], wy: f.position[1] + 0.03, wz: f.position[2],
@@ -108,41 +198,93 @@ export class RoadsideInstancer {
         }
       }
 
-      // Multi-depth Ozark forest (deciduous & pine clusters outside clear zone!)
+      if (f.bridge) continue;
+
+      // Dense real Ozark forest edge on BOTH sides (trunks, layered crowns visible 60–100 m in high beam!).
       if (s % (phone ? 24 : 16) === 0) {
-        const treesHere = phone ? 2 : 5;
-        for (let t = 0; t < treesHere; t++) {
-          const side = hash(s + t * 3.1, 1) > 0.45 ? 1 : -1;
-          const dist = 19 + hash(s + t * 7.7, 2) * 56;
-          const lat = side * dist;
-          // Keep trees clear of billboards & highway signs so faces stay unobstructed from I-44 W.
-          let blocked = false;
-          for (let c = 0; c < clearZones.length; c++) {
-            const z = clearZones[c];
-            if (Math.abs(s - z.s) < z.radius && Math.abs(lat - z.offset) < z.radius * 0.75) {
-              // Only clear forward sightline cone or direct spot around board.
-              if (s <= z.s + 14) { blocked = true; break; }
+        const perSide = phone ? 1 : 2;
+        for (const side of [1, -1]) {
+          for (let t = 0; t < perSide; t++) {
+            const dist = (t === 0 ? 13.0 : 21.5) + hash(s + side * 3 + t * 7.7, 2) * (t === 0 ? 8.5 : 15.0);
+            const lat = side * dist;
+            if (isBlocked(s, lat)) continue;
+            const gy = service.groundOffsetY('wb', s, lat);
+            if (Math.abs(gy) > 22) continue;
+            const wx = f.position[0] + f.right[0] * lat;
+            const wy = f.position[1] + gy - 0.15;
+            const wz = f.position[2] + f.right[2] * lat;
+            const treeYaw = hash(s + t * 5, side) * Math.PI * 2;
+            const sc = 0.82 + hash(s + t * 11, side + 4) * 0.44;
+            const roll = hash(s + side * 19, t * 13 + 1);
+            const rec: PropRecord = { wx, wy, wz, yaw: treeYaw, sx: sc, sy: sc * (0.94 + hash(s, t) * 0.18), sz: sc, s };
+            if (roll < 0.34) oaks.push(rec);
+            else if (roll < 0.60) hickories.push(rec);
+            else if (roll < 0.82) pines.push({ ...rec, sx: sc * 1.08, sz: sc * 1.08 });
+            else cedars.push({ ...rec, sx: sc * 0.82, sy: sc * 0.62, sz: sc * 0.82 });
+          }
+        }
+      }
+
+      // Verge brush / woodland shrubs & arching tall grass right at the forest edge.
+      if (s % (phone ? 24 : 8) === 0) {
+        for (const side of [1, -1]) {
+          const sDist = 11.8 + hash(s + side * 13, 21) * 11.5;
+          const sLat = side * sDist;
+          if (!isBlocked(s, sLat)) {
+            const gy = service.groundOffsetY('wb', s, sLat);
+            if (Math.abs(gy) < 18) {
+              const sc = 1.05 + hash(s, side + 9) * 1.15;
+              shrubs.push({
+                wx: f.position[0] + f.right[0] * sLat,
+                wy: f.position[1] + gy - 0.08,
+                wz: f.position[2] + f.right[2] * sLat,
+                yaw: hash(s + 3, side) * 6.28,
+                sx: sc * 1.15, sy: sc, sz: sc * 1.15, s,
+              });
             }
           }
-          if (blocked) continue;
+          if (!phone) {
+            const gDist = 9.2 + hash(s + side * 17, 31) * 6.8;
+            const gLat = side * gDist;
+            if (!isBlocked(s, gLat)) {
+              const gy = service.groundOffsetY('wb', s, gLat);
+              if (Math.abs(gy) < 16) {
+                const gs = 0.85 + hash(s + 5, side) * 0.65;
+                grassClumps.push({
+                  wx: f.position[0] + f.right[0] * gLat,
+                  wy: f.position[1] + gy - 0.03,
+                  wz: f.position[2] + f.right[2] * gLat,
+                  yaw: hash(s + 11, side) * 6.28,
+                  sx: gs, sy: gs * 0.9, sz: gs, s,
+                });
+              }
+            }
+          }
+        }
+      }
+
+      // Layered Ozark forest-wall silhouette cards behind the 3D trees (zero lonely trees in void!).
+      if (s % 40 === 0) {
+        for (const side of [1, -1]) {
+          const lat = side * (46 + hash(s, side + 40) * 20);
+          if (isBlocked(s, lat)) continue;
           const gy = service.groundOffsetY('wb', s, lat);
-          if (Math.abs(gy) > 22 || f.bridge) continue;
-          const h = 7.5 + hash(s + t * 11.3, 3) * 9.5;
-          const r = 2.6 + hash(s + t * 19.1, 4) * 3.1;
-          const wx = f.position[0] + f.right[0] * (side * dist);
-          const wy = f.position[1] + gy;
-          const wz = f.position[2] + f.right[2] * (side * dist);
-          trunks.push({ wx, wy: wy + h * 0.28, wz, yaw: hash(s, t) * 6.28, sx: 0.34, sy: h * 0.56, sz: 0.34, s });
-          crowns.push({ wx, wy: wy + h * 0.68, wz, yaw: hash(s + 9, t) * 6.28, sx: r, sy: h * 0.52, sz: r, s });
+          if (Math.abs(gy) > 26) continue;
+          const hCard = 17 + hash(s + 7, side) * 8;
+          forestWalls.push({
+            wx: f.position[0] + f.right[0] * lat,
+            wy: f.position[1] + gy + hCard * 0.44,
+            wz: f.position[2] + f.right[2] * lat,
+            yaw: yaw + Math.PI * 0.5, // faces road perpendicularly
+            sx: 46, sy: hCard, sz: 1, s,
+          });
         }
       }
     }
-    void wb;
 
-    // Distant interchange pole/canopy lamps at exits 247, 242, 240, 239 (stand-ins until `feat/night-places` merges).
+    // Distant interchange pole/canopy lamps at exits (stand-ins until `feat/night-places` merges).
     const m1Exits = service.exitsInRange(sMin - 500, sMax + 500).filter((e) => e.way === 'wb');
     for (const ex of m1Exits) {
-      const f = service.sample({ way: 'wb', s: ex.s + 140, offset: 30 });
       const count = ex.hasGas ? 8 : 4;
       for (let i = 0; i < count; i++) {
         const sL = ex.s + 40 + i * 38;
@@ -152,7 +294,6 @@ export class RoadsideInstancer {
           yaw: 0, sx: 1.0, sy: 0.4, sz: 1.0, s: sL,
         });
       }
-      void f;
     }
 
     const addPool = (
@@ -178,8 +319,53 @@ export class RoadsideInstancer {
     addPool('delineators', new THREE.BoxGeometry(1, 1, 1), makeNightLitMaterial('nd-delineator', [0.95, 0.96, 0.98], 0.10, 4.2), delins, phone ? 60 : 100, phone ? 650 : 1200);
     addPool('rrpms', new THREE.BoxGeometry(1, 1, 1), makeNightLitMaterial('nd-rrpm', [0.96, 0.97, 0.99], 0.14, 5.5), rrpms, phone ? 60 : 100, phone ? 550 : 1000);
     addPool('bridge-piers', new THREE.BoxGeometry(1, 1, 1), makeNightLitMaterial('nd-pier', [0.16, 0.15, 0.14], 0.015), piers, phone ? 30 : 60, 1200);
-    addPool('ozark-trunks', new THREE.CylinderGeometry(0.65, 1.0, 1.0, 6), makeNightLitMaterial('nd-trunk', [0.055, 0.042, 0.032], 0.008), trunks, phone ? 180 : 480, phone ? 420 : 720);
-    addPool('ozark-crowns', new THREE.IcosahedronGeometry(1.0, 1), makeNightLitMaterial('nd-crown', [0.022, 0.036, 0.018], 0.005), crowns, phone ? 180 : 480, phone ? 480 : 820);
+
+    // One shared night botanical shader material across all 4 species (1 pipeline compile!).
+    const treeMat = makeNightForestMaterial(
+      'nd-ozark-tree', 'tree', this.texLib.foliageAtlas.albedo, this.texLib.bark.oak.albedo,
+      { tint: [0.46, 0.56, 0.34], alphaCut: 0.32, backScale: 0.024 },
+    );
+    const oakSpec = buildHyperSpeciesGeometry('oak', 0);
+    const hickSpec = buildHyperSpeciesGeometry('maple', 1);
+    const pineSpec = buildHyperSpeciesGeometry('spruce', 0);
+    const cedarSpec = buildHyperSpeciesGeometry('spruce', 1);
+    const treeLod = phone ? 2 : 1;
+
+    addPool('ozark-oaks', oakSpec.lod[treeLod], treeMat, oaks, phone ? 24 : 52, phone ? 180 : 280);
+    addPool('ozark-pines', pineSpec.lod[treeLod], treeMat, pines, phone ? 24 : 44, phone ? 180 : 280);
+    if (!phone) {
+      addPool('ozark-hickories', hickSpec.lod[1], treeMat, hickories, 42, 260);
+      addPool('ozark-cedars', cedarSpec.lod[2], treeMat, cedars, 34, 240);
+    }
+    // Dispose unused LOD tiers so GPU/RAM stays lean.
+    for (const sp of [oakSpec, hickSpec, pineSpec, cedarSpec]) {
+      sp.lod.forEach((g, i) => {
+        const used = (!phone && sp === cedarSpec && i === 2)
+          || (!phone && (sp === oakSpec || sp === hickSpec || sp === pineSpec) && i === 1)
+          || (phone && (sp === oakSpec || sp === pineSpec) && i === 2);
+        if (!used) g.dispose();
+      });
+    }
+
+    const shrubMat = makeNightForestMaterial(
+      'nd-ozark-shrub', 'undergrowth', this.texLib.undergrowthAtlas.albedo, null,
+      { tint: [0.36, 0.44, 0.25], alphaCut: 0.34, backScale: 0.020 },
+    );
+    addPool('ozark-shrubs', buildShrubGeometry(), shrubMat, shrubs, phone ? 24 : 68, phone ? 150 : 220);
+
+    if (!phone) {
+      const grassMat = makeNightForestMaterial(
+        'nd-verge-grass', 'grass', null, null,
+        { tint: [0.22, 0.25, 0.12], backScale: 0.020 },
+      );
+      addPool('verge-grass', buildTallGrassGeometry(), grassMat, grassClumps, 90, 180);
+    }
+
+    const wallMat = makeNightForestMaterial(
+      'nd-forest-wall', 'card', this.wallTex, null,
+      { tint: [0.68, 0.72, 0.56], alphaCut: 0.42, backScale: 0.010 },
+    );
+    addPool('ozark-forest-wall', new THREE.PlaneGeometry(1, 1), wallMat, forestWalls, phone ? 30 : 48, phone ? 420 : 620);
 
     const lampMat = new THREE.MeshBasicNodeMaterial();
     lampMat.name = 'nd-exit-lamp-glow';
@@ -210,6 +396,9 @@ export class RoadsideInstancer {
 
   dispose(): void {
     for (const g of this.geos) g.dispose();
-    for (const m of this.mats) m.dispose();
+    const seen = new Set<THREE.Material>();
+    for (const m of this.mats) { if (!seen.has(m)) { seen.add(m); m.dispose(); } }
+    this.texLib.dispose();
+    this.wallTex.dispose();
   }
 }

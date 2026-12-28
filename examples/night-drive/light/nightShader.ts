@@ -1,15 +1,21 @@
 /**
- * Job 127 — Full physically-based night lighting shader (`cd/m2`, pre-exposed by `uExposure`).
- *   - Our car's two headlamps with `beamCandela` cut-off LUT + analytical box shadows (`SHADOW_BOXES = 4`, zero pass!).
- *   - Up to `TRAFFIC_LIGHTS = 12` nearest oncoming/ahead vehicle lamps illuminating asphalt & verges in real candela.
- *   - Optional rain wetness (`?rain=0..1`, `R` key): darkened wet asphalt + stretched specular lamp streaks.
+ * Job 127 + 131 — Full physically-based night lighting shader (`cd/m2`, pre-exposed by `uExposure`).
+ *   - Our car's two headlamps with `beamCandela` cut-off LUT, soft under-bumper/peripheral spill
+ *     (zero knife-edge black line at the front bumper!), road-bounce indirect fill lighting the nose,
+ *     rails, verge & lower forest branches, and analytical box shadows (`SHADOW_BOXES = 4`, zero pass!).
+ *   - Up to `TRAFFIC_LIGHTS = 12` nearest oncoming/ahead vehicle lamps illuminating asphalt & verges.
+ *   - Restrained red tail-lamp pool right behind the bumper (1/3 of Milestone 1 size/redness).
+ *   - Optional rain wetness (`?rain=0..1`, `R` key): darkened wet asphalt + stretched specular streaks
+ *     + heavier rain mist (with stars hidden in `main.ts` while raining).
  *   - Retroreflective glass-beaded lane paint & MUTCD Type XI highway sign sheeting (`prism`).
+ *   - Shared `evalLights` night botanical material for `hyperTrees` / `hyperUndergrowth` / forest cards.
  *   - Subtle 8-bit gradient dithering eliminating dark-sky & fog banding cleanly.
  */
 import * as THREE from 'three/webgpu';
 import {
   abs, atan, attribute, clamp, dot, exp, float, Fn, fract, length, Loop, max, min, mix,
-  normalWorld, positionWorld, pow, reflect, screenUV, sin, smoothstep, texture, uniform, uniformArray, uv, vec2, vec3,
+  normalWorld, positionWorld, pow, reflect, screenUV, select, sin, smoothstep, texture, uniform,
+  uniformArray, uv, vec2, vec3,
 } from 'three/tsl';
 import { beamCandela } from './beams';
 import { AIR, HALF_MAX, uExposure } from './units';
@@ -75,7 +81,7 @@ const reachesLamp = (p: N, lamp: N): N => {
   return open;
 };
 
-function evalLights(p: N, n: N, albedo: N, back: N, prism: N | null, flatRoad: boolean): N {
+export function evalLights(p: N, n: N, albedo: N, back: N, prism: N | null, flatRoad: boolean): N {
   const sum = vec3(0).toVar();
   const right = nightState.lampRight;
   const ahead = nightState.lampFwd;
@@ -83,8 +89,10 @@ function evalLights(p: N, n: N, albedo: N, back: N, prism: N | null, flatRoad: b
   const eyeD = max(length(toEye), 0.1).toVar();
   const vDir = toEye.div(eyeD).toVar();
   const wet = nightState.wetness;
+  const led = vec3(LED_TINT.x, LED_TINT.y, LED_TINT.z);
 
-  // 1. Our vehicle's two headlamps (exact LUT + box shadows + atmospheric extinction).
+  // 1. Our vehicle's two headlamps: exact LUT + smooth ramp across bumper + soft peripheral spill
+  //    (eliminates the knife-edge black line on road & bridge walls beside the front bumper!).
   for (const side of [-0.76, 0.76]) {
     const lp = nightState.lampPos.add(right.mul(side)).toVar();
     const d = p.sub(lp).toVar();
@@ -92,23 +100,47 @@ function evalLights(p: N, n: N, albedo: N, back: N, prism: N | null, flatRoad: b
     const dist = r2.sqrt().toVar();
     const lToP = d.div(dist).toVar();
     const fwd = dot(d, ahead).toVar();
+    const lat = abs(dot(d, right)).toVar();
     const hAng = atan(dot(d, right).div(max(fwd, 0.08))).mul(DEG);
-    const vAng = atan(d.y.div(max(length(vec2(fwd, dot(d, right))), 0.08))).mul(DEG);
+    const vAng = atan(d.y.div(max(length(vec2(fwd, lat)), 0.08))).mul(DEG);
     const cd = beamCandela(hAng, vAng).toVar();
+    const mainFade = smoothstep(-0.6, 3.6, fwd);
+    const nearSpill = float(140.0)
+      .div(r2.add(2.2))
+      .mul(smoothstep(-5.8, 1.8, fwd))
+      .mul(exp(dist.mul(-0.22)))
+      .mul(exp(lat.mul(-0.14)))
+      .mul(nightState.headlampsOn);
     const lx = mix(cd.x, cd.y, nightState.highBeam)
       .div(r2)
-      .mul(smoothstep(0.0, 0.5, fwd))
+      .mul(mainFade)
       .mul(nightState.headlampsOn)
       .mul(reachesLamp(p, lp))
-      .mul(exp(dist.mul(-AIR)));
-    const nDotL = max(dot(n, lToP.negate()), 0.05);
+      .mul(exp(dist.mul(-AIR)))
+      .add(nearSpill);
+    const nDotL = max(dot(n, lToP.negate()), 0.07);
     const term = albedo.div(Math.PI).mul(nDotL).add(back).toVar();
     if (prism) {
       const retro = pow(max(dot(vDir, lToP.negate()), 0.0), 6.0).mul(max(dot(n, lToP.negate()), 0.0));
       term.addAssign(prism.mul(retro));
     }
-    sum.addAssign(vec3(LED_TINT.x, LED_TINT.y, LED_TINT.z).mul(lx).mul(term));
+    sum.addAssign(led.mul(lx).mul(term));
   }
+
+  // 1b. Road-bounce indirect fill radiating softly from the lit asphalt patch ahead of the bumper:
+  //     gently lifts the car's nose, bridge walls, guardrails, verge grass & lower forest branches.
+  const bouncePos = nightState.lampPos.add(ahead.mul(7.5)).add(vec3(0, -0.55, 0)).toVar();
+  const bd = p.sub(bouncePos).toVar();
+  const br2 = max(dot(bd, bd), 2.5).toVar();
+  const bDist = br2.sqrt().toVar();
+  const bFwd = dot(bd, ahead);
+  const bLx = mix(float(145.0), float(290.0), nightState.highBeam)
+    .div(br2.add(4.5))
+    .mul(exp(bDist.mul(-0.048)))
+    .mul(smoothstep(-10.5, 4.5, bFwd))
+    .mul(nightState.headlampsOn);
+  const bNdotL = max(dot(n, bd.negate().div(bDist)).mul(0.6).add(0.4), 0.14);
+  sum.addAssign(led.mul(bLx).mul(albedo.div(Math.PI).mul(bNdotL).add(back.mul(0.35))));
 
   // 2. Nearby traffic headlamps, taillamps & exit sodium poles (with wet road specular streaks!).
   Loop(TRAFFIC_LIGHTS, ({ i }: { i: N }) => {
@@ -122,7 +154,6 @@ function evalLights(p: N, n: N, albedo: N, back: N, prism: N | null, flatRoad: b
     const nDotL = max(dot(n, l), 0.0);
     const term = albedo.div(Math.PI).mul(nDotL).toVar();
     if (flatRoad) {
-      // Wet asphalt throws elongated specular streaks of lamps *ahead* of the road patch (never hard white wedge behind car!).
       const refl = reflect(vDir.negate(), n);
       const specPow = mix(float(40.0), float(140.0), wet);
       const specGain = mix(float(0.03), float(0.28), wet);
@@ -132,17 +163,17 @@ function evalLights(p: N, n: N, albedo: N, back: N, prism: N | null, flatRoad: b
     sum.addAssign(col.xyz.mul(lx).mul(term));
   });
 
-  // 2b. Our own car's red rear tail-lamps lighting the wet asphalt softly right behind the bumper!
+  // 2b. Restrained red rear tail-lamp pool right behind our bumper (~1/3 of Milestone 1 size/redness).
   if (flatRoad) {
     for (const side of [-0.68, 0.68]) {
       const tp = nightState.lampPos.sub(ahead.mul(4.35)).add(right.mul(side)).add(vec3(0, 0.08, 0)).toVar();
       const td = p.sub(tp).toVar();
       const r2 = max(dot(td, td), 0.75).toVar();
       const dist = r2.sqrt().toVar();
-      const backMask = smoothstep(-0.55, 0.45, dot(td.negate(), ahead));
-      const tlx = float(3.2).div(r2).mul(exp(dist.mul(-0.32))).mul(backMask);
+      const backMask = smoothstep(-0.35, 0.55, dot(td.negate(), ahead));
+      const tlx = float(0.95).div(r2).mul(exp(dist.mul(-0.58))).mul(backMask);
       const tnDotL = max(dot(n, td.negate().div(dist)), 0.05);
-      sum.addAssign(vec3(RED_TINT.x, RED_TINT.y, RED_TINT.z).mul(tlx).mul(albedo.div(Math.PI).mul(tnDotL).add(vec3(wet.mul(0.035)))));
+      sum.addAssign(vec3(RED_TINT.x, RED_TINT.y, RED_TINT.z).mul(tlx).mul(albedo.div(Math.PI).mul(tnDotL).add(vec3(wet.mul(0.014)))));
     }
   }
 
@@ -202,14 +233,14 @@ export function makeRoadNightMaterial(): THREE.MeshBasicNodeMaterial {
     const seep = smoothstep(0.45, 0.85, sin(s.mul(0.27)).mul(0.5).add(0.5)).mul(0.32);
     const rockCol = vec3(0.165, 0.148, 0.122).mul(float(1.0).add(strata).sub(seep));
     const verge = sin(u.mul(0.55).add(s.mul(0.22))).mul(0.18).add(sin(u.mul(1.7).sub(s.mul(0.6))).mul(0.10));
-    const grassCol = mix(vec3(0.042, 0.056, 0.028), vec3(0.015, 0.022, 0.012), smoothstep(18.0, 52.0, abs(u))).mul(float(1.0).add(verge));
+    const grassCol = mix(vec3(0.045, 0.058, 0.028), vec3(0.015, 0.022, 0.012), smoothstep(18.0, 56.0, abs(u))).mul(float(1.0).add(verge));
 
-    let albedo: N = asphaltCol.mul(isAsphalt).add(shoulderCol.mul(isShoulder)).add(wallCol.mul(isBridgeWall)).add(rockCol.mul(isRock)).add(grassCol.mul(isGrass)).mul(wetDark).toVar();
-    let back: N = vec3(0.014).add(vec3(wheelTrack.mul(0.018))).mul(isAsphalt)
+    const albedo: N = asphaltCol.mul(isAsphalt).add(shoulderCol.mul(isShoulder)).add(wallCol.mul(isBridgeWall)).add(rockCol.mul(isRock)).add(grassCol.mul(isGrass)).mul(wetDark).toVar();
+    const back: N = vec3(0.014).add(vec3(wheelTrack.mul(0.018))).mul(isAsphalt)
       .add(vec3(0.011).add(vec3(rumble.mul(0.014))).mul(isShoulder))
       .add(vec3(0.032).mul(isBridgeWall))
-      .add(vec3(0.018).mul(isRock))
-      .add(vec3(0.008).mul(isGrass))
+      .add(vec3(0.020).mul(isRock))
+      .add(vec3(0.010).mul(isGrass))
       .toVar();
 
     const whitePaint = max(centerDash, rightWhite);
@@ -219,7 +250,7 @@ export function makeRoadNightMaterial(): THREE.MeshBasicNodeMaterial {
     back.assign(mix(back, vec3(0.34, 0.24, 0.03), leftYellow));
 
     const sum = evalLights(p, n, albedo, back, null, true);
-    const fogT = float(1.0).sub(exp(length(p).mul(-AIR * (1.35 + 1.8)))); // slightly stronger mist when raining below via uniform? keep clean clear range:
+    const fogT = float(1.0).sub(exp(length(p).mul(-AIR).mul(mix(float(1.35), float(2.8), wet))));
     const horizonCol = vec3(MOON_TINT.x, MOON_TINT.y, MOON_TINT.z).mul(0.0024).add(nightState.townGlow.mul(0.6));
     const fogged = mix(sum, horizonCol, clamp(fogT.mul(mix(float(0.45), float(0.88), wet)), 0.0, 0.88));
     return ditherNight(clamp(fogged.mul(uExposure), 0.0, HALF_MAX));
@@ -242,10 +273,77 @@ export function makeNightLitMaterial(
     const back = vec3(backScale);
     const prism = prismScale > 0 ? vec3(baseRgb[0] * prismScale, baseRgb[1] * prismScale, baseRgb[2] * prismScale) : null;
     const sum = evalLights(p, n, albedo, back, prism, false);
-    const fogT = float(1.0).sub(exp(length(p).mul(-AIR * 1.35)));
+    const fogT = float(1.0).sub(exp(length(p).mul(-AIR).mul(mix(float(1.35), float(2.8), nightState.wetness))));
     const horizonCol = vec3(MOON_TINT.x, MOON_TINT.y, MOON_TINT.z).mul(0.0024).add(nightState.townGlow.mul(0.6));
     return ditherNight(clamp(mix(sum, horizonCol, clamp(fogT, 0.0, 0.86)).mul(uExposure), 0.0, HALF_MAX));
   })();
+  return mat;
+}
+
+/**
+ * Night botanical material reusing Fresnel Engine's `hyperTrees` / `hyperUndergrowth` atlases:
+ *   - `'tree'`: reads `aFoliage(leafMask, hFrac, branchBend, crownAO)` -> furrowed dark bark vs alpha-cutout sprigs!
+ *   - `'undergrowth'`: alpha-cutout fern / shrub atlas cards!
+ *   - `'grass'`: vertex-colored arching wild verge grass clumps!
+ *   - `'card'`: distant Ozark ridge tree-line silhouette wall behind the 3D trees!
+ */
+export function makeNightForestMaterial(
+  name: string,
+  mode: 'tree' | 'undergrowth' | 'grass' | 'card',
+  atlasTex: THREE.Texture | null,
+  barkTex: THREE.Texture | null,
+  opts?: { tint?: [number, number, number]; alphaCut?: number; backScale?: number },
+): THREE.MeshBasicNodeMaterial {
+  const mat = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide });
+  mat.name = name;
+  const tintRgb = opts?.tint ?? [1, 1, 1];
+  const backScale = opts?.backScale ?? 0.014;
+  if (mode !== 'grass') mat.alphaTest = opts?.alphaCut ?? 0.36;
+
+  mat.colorNode = Fn(() => {
+    const p = positionWorld.toVar();
+    const n = normalWorld.normalize().toVar();
+    const uvCoord = uv();
+    const tCol = vec3(tintRgb[0], tintRgb[1], tintRgb[2]);
+    let albedo: N;
+    let back: N = vec3(backScale);
+
+    if (mode === 'tree') {
+      const fol: N = attribute('aFoliage', 'vec4');
+      const isLeaf = fol.x.greaterThan(0.5);
+      const ao = mix(float(0.30), float(1.0), clamp(fol.w, 0.0, 1.0));
+      const leafTex = texture(atlasTex!, uvCoord).rgb;
+      const bTex = texture(barkTex!, uvCoord.mul(2.0)).rgb;
+      const barkAlb = bTex.mul(vec3(0.42, 0.36, 0.30)).mul(ao);
+      const leafAlb = leafTex.mul(tCol).mul(0.68).mul(ao);
+      albedo = select(isLeaf, leafAlb, barkAlb).toVar();
+      back = select(isLeaf, vec3(backScale), vec3(backScale * 0.45)).toVar();
+    } else if (mode === 'undergrowth') {
+      const uTex = texture(atlasTex!, uvCoord).rgb;
+      const vc: N = attribute('color', 'vec3');
+      albedo = uTex.mul(tCol).mul(vc).mul(0.68).toVar();
+    } else if (mode === 'grass') {
+      const vc: N = attribute('color', 'vec3');
+      albedo = vc.mul(tCol).toVar();
+    } else {
+      const cTex = texture(atlasTex!, uvCoord).rgb;
+      albedo = cTex.mul(tCol).toVar();
+      back = vec3(backScale * 0.35);
+    }
+
+    const sum = evalLights(p, n, albedo, back, null, false);
+    const fogT = float(1.0).sub(exp(length(p).mul(-AIR).mul(mix(float(1.30), float(2.8), nightState.wetness))));
+    const horizonCol = vec3(MOON_TINT.x, MOON_TINT.y, MOON_TINT.z).mul(0.0024).add(nightState.townGlow.mul(0.6));
+    return ditherNight(clamp(mix(sum, horizonCol, clamp(fogT, 0.0, 0.88)).mul(uExposure), 0.0, HALF_MAX));
+  })();
+
+  if (mode === 'tree') {
+    const fol: N = attribute('aFoliage', 'vec4');
+    const aTex = texture(atlasTex!, uv()).a;
+    mat.opacityNode = select(fol.x.greaterThan(0.5), aTex, float(1.0)) as never;
+  } else if (mode !== 'grass') {
+    mat.opacityNode = texture(atlasTex!, uv()).a as never;
+  }
   return mat;
 }
 
@@ -257,8 +355,6 @@ export function makeRetroSignMaterial(atlasTex: THREE.Texture): THREE.MeshBasicN
     const n = normalWorld.normalize().toVar();
     const tex = texture(atlasTex, uv()).rgb.toVar();
     const lum = dot(tex, vec3(0.2126, 0.7152, 0.0722));
-    // Boost saturated Type XI diamond-grade retroreflective sheeting so green stays rich MUTCD green
-    // and white lettering pops crisply at highway distance in both low and high beams!
     const vivid = max(tex.sub(vec3(lum.mul(0.22))).mul(1.22), vec3(0.0));
     const right = nightState.lampRight;
     const ahead = nightState.lampFwd;
@@ -282,7 +378,6 @@ export function makeRetroSignMaterial(atlasTex: THREE.Texture): THREE.MeshBasicN
       const gain = mix(float(3.4), float(12.5), smoothstep(0.16, 0.62, lum));
       sum.addAssign(vec3(LED_TINT.x, LED_TINT.y, LED_TINT.z).mul(lx).mul(vivid.mul(gain.mul(retro).add(0.18))));
     }
-    // Slight ambient moonlight floor so unlit back-edge never crushes out completely
     sum.addAssign(vivid.mul(nightState.moonLx.mul(0.35).add(0.014)));
     const fogT = float(1.0).sub(exp(eyeD.mul(-AIR * 0.75)));
     const horizonCol = vec3(MOON_TINT.x, MOON_TINT.y, MOON_TINT.z).mul(0.0024).add(nightState.townGlow.mul(0.5));

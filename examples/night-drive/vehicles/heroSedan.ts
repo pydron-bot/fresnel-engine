@@ -265,8 +265,8 @@ export function createHeroSedan(opts?: {
     clearcoatRoughness: 0.04,
     normalMap: flakeTex,
     normalScale: new THREE.Vector2(0.06, 0.06),
-    envMapIntensity: showroom ? 1.35 : 0.88,
-    side: THREE.DoubleSide,
+    envMapIntensity: showroom ? 1.35 : 0.24,
+    side: showroom ? THREE.DoubleSide : THREE.FrontSide,
   });
 
   const std = (hex: number, rough: number, metal = 0.06, bump = false, envI = 1.0) =>
@@ -282,8 +282,8 @@ export function createHeroSedan(opts?: {
     dark: std(0x030304, 0.96, 0.0, false, 0.06),
     black: new THREE.MeshPhysicalNodeMaterial({ color: 0x0b0d10, roughness: 0.14, metalness: 0.15, clearcoat: 0.7, clearcoatRoughness: 0.05, side: THREE.DoubleSide }),
     trim: std(0x1b1e23, 0.64, 0.06, true),
-    chrome: std(0xd8dde4, 0.10, 0.98, false, 1.4),
-    satin: std(0xa5acb6, 0.28, 0.92, false, 1.2),
+    satin: std(0xa5acb6, 0.28, 0.92, false, showroom ? 1.2 : 0.28),
+    chrome: std(0xd8dde4, 0.10, 0.98, false, showroom ? 1.4 : 0.35),
     alloy: std(0xb4bbc4, 0.24, 0.94, false, 1.3),
     alloydark: std(0x282c32, 0.36, 0.82),
     rubber: std(0x121316, 0.82, 0.0),
@@ -391,7 +391,8 @@ export function createHeroSedan(opts?: {
   const stitchMat = showroom
     ? new THREE.MeshStandardNodeMaterial({ map: stitchTex, roughness: 0.56, metalness: 0.04, side: THREE.DoubleSide })
     : makeCabinMaterial('sedan-stitch', [0.11, 0.12, 0.15], 0.30, 22);
-  const headlinerMat = showroom ? std(0x2d323b, 0.94, 0.0) : makeCabinMaterial('sedan-headliner', [0.09, 0.10, 0.12], 0.05, 8);
+  const headlinerMat = showroom ? std(0x2d323b, 0.94, 0.0) : makeCabinMaterial('sedan-headliner', [0.06, 0.068, 0.082], 0.04, 8);
+  const pillarMat = showroom ? std(0x252a33, 0.92, 0.0) : makeCabinMaterial('sedan-apillar', [0.045, 0.050, 0.062], 0.05, 10);
   const alumMat = showroom ? mats.satin : makeCabinMaterial('sedan-alum', [0.46, 0.50, 0.56], 0.85, 52);
   const pianoMat = showroom ? std(0x0b0e14, 0.08, 0.20) : makeCabinMaterial('sedan-piano', [0.05, 0.06, 0.08], 0.95, 72);
   const skinMat = showroom ? std(0xc99679, 0.62, 0.0) : makeCabinMaterial('sedan-skin', [0.44, 0.31, 0.24], 0.18, 16);
@@ -422,6 +423,17 @@ export function createHeroSedan(opts?: {
   rearShelf.position.set(0, 0.92 + beltDelta, -1.25 + wsZShift * 0.5); root.add(rearShelf);
   const headliner = new THREE.Mesh(new RoundedBoxGeometry(0.84 * wScale, 0.025, 0.62, 2, 0.012), headlinerMat);
   headliner.position.set(0, 1.345 + hDelta, -0.44 + wsZShift); root.add(headliner);
+  // Dark interior A-pillar trim linings (paired with `FrontSide` exterior paint at night so inside
+  // A-pillars stay matte dark and only catch subtle passing-lamp sweeps!).
+  for (const sx of [-1, 1]) {
+    const aPillarCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(sx * 0.72 * wScale, 0.92 + beltDelta, 0.94 + wsZShift * 0.65),
+      new THREE.Vector3(sx * 0.655 * wScale, 1.12 + (beltDelta + hDelta) * 0.5, 0.66 + wsZShift * 0.82),
+      new THREE.Vector3(sx * 0.58 * wScale, 1.31 + hDelta, 0.38 + wsZShift),
+    ]);
+    const aPillarTrim = new THREE.Mesh(new THREE.TubeGeometry(aPillarCurve, 10, 0.044, 8, false), pillarMat);
+    root.add(aPillarTrim);
+  }
 
   // Rounded multi-tiered dash pad + recessed deep curved gauge cowl + satin inlay + hairline strip
   const dashBody = new THREE.Mesh(new RoundedBoxGeometry(1.48 * wScale, 0.26, 0.42, 5, 0.065), dashMat);

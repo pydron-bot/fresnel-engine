@@ -48,27 +48,28 @@ export function makeStudioEnvironment(renderer: THREE.WebGPURenderer): THREE.Tex
 export function makeNightHighwayEnvironment(renderer: THREE.WebGPURenderer): THREE.Texture {
   const pmrem = new THREE.PMREMGenerator(renderer);
   const envScene = new THREE.Scene();
-  envScene.background = new THREE.Color(0x0b1020);
+  envScene.background = new THREE.Color(0x060912);
 
-  // Subtle moonlight zenith & warm horizon town-glow band so dark clearcoat car still traces curved fenders!
+  // Restrained moonlight zenith & faint horizon glow so exterior paint traces silhouettes at night
+  // without making the interior side of A-pillars glow like daylight.
   const sky = new THREE.Mesh(
     new THREE.SphereGeometry(20, 24, 16),
-    new THREE.MeshBasicMaterial({ color: 0x18243b, side: THREE.BackSide }),
+    new THREE.MeshBasicMaterial({ color: 0x0c1322, side: THREE.BackSide }),
   );
   envScene.add(sky);
   const moonBand = new THREE.Mesh(
-    new THREE.PlaneGeometry(18, 2.6),
-    new THREE.MeshBasicMaterial({ color: 0x9bb7de, side: THREE.DoubleSide }),
+    new THREE.PlaneGeometry(18, 2.2),
+    new THREE.MeshBasicMaterial({ color: 0x3b4b66, side: THREE.DoubleSide }),
   );
   moonBand.position.set(6, 7.5, -5);
   moonBand.lookAt(0, 0, 0);
   envScene.add(moonBand);
-  // Subtle sodium overhead highway lamp reflections sweeping hood & windshield
+  // Subtle sodium/LED highway lamp reflections sweeping hood & windshield
   for (const [x, y, z, col] of [
-    [-6, 4.5, 7, 0xffc684],
-    [7, 4.0, 5, 0xbfd4f5],
-    [0, 3.0, -9, 0xd85548],
-    [0, -2.5, 2, 0x262932],
+    [-6, 4.5, 7, 0x705437],
+    [7, 4.0, 5, 0x4c586b],
+    [0, 3.0, -9, 0x5c221d],
+    [0, -2.5, 2, 0x161920],
   ] as const) {
     const p = new THREE.Mesh(
       new THREE.PlaneGeometry(8, 1.6),

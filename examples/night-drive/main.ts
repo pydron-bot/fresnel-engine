@@ -209,13 +209,13 @@ if (isShowroom) {
 // ----- LIVE I-44 DRIVE -----
 const { route, service } = await loadI44Route({ binUrl, manifest, rawExits } as never);
 scene.environment = makeNightHighwayEnvironment(renderer);
-// Subtle moonlight hemisphere + rear red tail-lamp bounce + front beam bounce so hero car never reads as a black cut-out!
-scene.add(new THREE.HemisphereLight(0x8faed8, 0x262934, 0.55));
-const moonKey = new THREE.DirectionalLight(0xc8dcf5, 0.42);
+// Restrained moonlight hemisphere + gentle tail-lamp rear glow (1/3 of M1) + soft road bounce on the nose.
+scene.add(new THREE.HemisphereLight(0x6e88b0, 0x1a1e26, 0.14));
+const moonKey = new THREE.DirectionalLight(0xaec4e0, 0.16);
 moonKey.position.set(12, 18, -10);
 scene.add(moonKey);
-const rearGlow = new THREE.PointLight(0xff2818, 0.65, 4.2, 1.8);
-const frontBounce = new THREE.PointLight(0xf6f0e4, 1.2, 7.5, 1.6);
+const rearGlow = new THREE.PointLight(0xff2818, 0.22, 2.6, 2.0);
+const frontBounce = new THREE.PointLight(0xf6f0e4, 0.72, 7.2, 1.8);
 scene.add(rearGlow, frontBounce);
 
 const skyMat = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide, depthWrite: false });
@@ -223,7 +223,7 @@ skyMat.colorNode = Fn(() => {
   const dir = normalize(positionLocal);
   const up = clamp(dir.y, 0.0, 1.0);
   const horizon = pow(float(1.0).sub(up), 4.5);
-  const moonGlow = pow(max(dot(dir, nightState.moonDir), 0.0), 48.0).mul(0.06);
+  const moonGlow = pow(max(dot(dir, nightState.moonDir), 0.0), 48.0).mul(0.06).mul(float(1.0).sub(nightState.wetness.mul(0.85)));
   const col = vec3(DARK_SKY * 1.6, DARK_SKY * 2.2, DARK_SKY * 4.5)
     .add(vec3(MOON_TINT.x, MOON_TINT.y, MOON_TINT.z).mul(horizon.mul(0.012).add(moonGlow)))
     .add(vec3(TOWN_TINT.x, TOWN_TINT.y, TOWN_TINT.z).mul(horizon.mul(nightState.townGlow.x.mul(1.8))));
@@ -248,7 +248,8 @@ const starGeo = new THREE.BufferGeometry();
 starGeo.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
 const starMat = new THREE.PointsNodeMaterial({ size: 2.0, sizeAttenuation: false });
 starMat.colorNode = vec3(0.45, 0.50, 0.65) as never;
-scene.add(new THREE.Points(starGeo, starMat));
+const starPoints = new THREE.Points(starGeo, starMat);
+scene.add(starPoints);
 
 const roadMat = makeRoadNightMaterial();
 const worldStream = new WorldStream(route, roadMat, phone);
@@ -331,7 +332,9 @@ const syncButtons = () => {
   autoBtn.textContent = `Auto: ${autoDrive ? 'On' : 'Off'} (A)`;
   nightState.highBeam.value = highBeam ? 1 : 0;
   nightState.wetness.value = rainOn ? 0.92 : 0.0;
+  nightState.moonLx.value = rainOn ? 0.045 : 0.09;
   rainMesh.visible = rainOn;
+  starPoints.visible = !rainOn;
 };
 camBtn.onclick = () => { viewMode = viewMode === 'eye' ? 'chase' : 'eye'; syncButtons(); };
 beamBtn.onclick = () => { highBeam = !highBeam; syncButtons(); };
@@ -398,11 +401,17 @@ for (const [obj, vis, cnt] of savedVis) {
   if (cnt !== undefined) (obj as THREE.InstancedMesh).count = cnt;
 }
 document.getElementById('loading')!.remove();
-// Expose exact exit stations for automated sign verification.
-(window as unknown as { __nightDriveExits?: unknown }).__nightDriveExits = service
+// Expose exact exit & bridge stations for automated verification.
+const wbExits = service
   .exitsInRange(service.range[0], service.range[1])
   .filter((e) => e.way === 'wb')
   .map((e) => ({ id: e.id, number: e.number, s: Math.round(e.s) }));
+(window as unknown as { __nightDriveExits?: unknown }).__nightDriveExits = wbExits;
+const bridges: number[] = [];
+for (let s = service.range[0]; s <= service.range[1]; s += 16) {
+  if (service.sample({ way: 'wb', s, offset: 0 }).bridge) bridges.push(Math.round(s));
+}
+(window as unknown as { __nightDriveBridges?: number[] }).__nightDriveBridges = bridges;
 
 const pipeHooks = (globalThis as unknown as { __ndPipes?: { render: number; compute: number } }).__ndPipes;
 const basePipes = pipeHooks ? pipeHooks.render + pipeHooks.compute : 0;
@@ -480,7 +489,7 @@ function step(now: number): void {
 
   trafficLights.update(dt, service, origin, player.s, car.root.quaternion, car.root.position, camera.position);
   rearGlow.position.set(0, 0, 0).addScaledVector(vFwd, -3.1).addScaledVector(vUp, 0.95);
-  frontBounce.position.set(0, 0, 0).addScaledVector(vFwd, 3.2).addScaledVector(vUp, 0.85);
+  frontBounce.position.set(0, 0, 0).addScaledVector(vFwd, 4.1).addScaledVector(vUp, 0.65);
   const targetExp = exposureFor(adaptation(highBeam ? 0.9 : 0.45, nearExit ? 0.8 : 0.0, trafficLights.veil));
   uExposure.value += (targetExp - uExposure.value) * Math.min(1, dt * 2.4);
 

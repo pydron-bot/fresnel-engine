@@ -90,12 +90,12 @@ export function makeCabinMaterial(
       );
     }
 
-    // Faint moon/sky ambient + subtle instrument glow floor so wheel, red marker, hands & stitching read at night!
+    // Faint moon/sky ambient leak only — cabin trim & left A-pillar stay night-dark until passing lamps sweep across!
     sum.addAssign(base.div(Math.PI).mul(
-      vec3(MOON_TINT.x, MOON_TINT.y, MOON_TINT.z).mul(nightState.moonLx.mul(0.85))
-      .add(nightState.skyLx.mul(6.0))
-      .add(nightState.townGlow.mul(1.8))
-      .add(0.14),
+      vec3(MOON_TINT.x, MOON_TINT.y, MOON_TINT.z).mul(nightState.moonLx.mul(0.45))
+      .add(nightState.skyLx.mul(2.4))
+      .add(nightState.townGlow.mul(1.1))
+      .add(0.032),
     ));
     return ditherNight(clamp(sum.mul(uExposure), 0.0, HALF_MAX));
   })();
