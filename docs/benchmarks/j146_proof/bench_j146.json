@@ -1,0 +1,111 @@
+{
+  "errors": [],
+  "benchmarks": {
+    "room_high": {
+      "off": {
+        "medMs": 0.7,
+        "p95Ms": 2.6,
+        "avgSolveMs": 0,
+        "tris": 169,
+        "wallMean": 0.0084,
+        "noiseSigma": 0.0007
+      },
+      "cascades": {
+        "medMs": 2.4,
+        "p95Ms": 3,
+        "avgSolveMs": 1.83,
+        "tris": 169,
+        "wallMean": 0.1961,
+        "noiseSigma": 0.013
+      },
+      "restir": {
+        "medMs": 0.4,
+        "p95Ms": 1.9,
+        "avgSolveMs": 0,
+        "tris": 169,
+        "wallMean": 0.1333,
+        "noiseSigma": 0.0152
+      },
+      "shoot_cascades_03s": {
+        "medMs": 2.1,
+        "p95Ms": 4.8,
+        "avgSolveMs": 1.7,
+        "tris": 169
+      }
+    },
+    "street_high": {
+      "off": {
+        "medMs": 0.6,
+        "p95Ms": 3.3,
+        "avgSolveMs": 0,
+        "tris": 169,
+        "wallMean": 0.0004,
+        "noiseSigma": 0.0009
+      },
+      "cascades": {
+        "medMs": 3.3,
+        "p95Ms": 4.1,
+        "avgSolveMs": 2.65,
+        "tris": 169,
+        "wallMean": 0.0512,
+        "noiseSigma": 0.0999
+      },
+      "restir": {
+        "medMs": 0.5,
+        "p95Ms": 3.6,
+        "avgSolveMs": 0,
+        "tris": 169,
+        "wallMean": 0.0294,
+        "noiseSigma": 0.0701
+      },
+      "shoot_cascades_03s": {
+        "medMs": 2.8,
+        "p95Ms": 5.6,
+        "avgSolveMs": 2.41,
+        "tris": 169
+      }
+    },
+    "street_ultra": {
+      "off": {
+        "medMs": 0.6,
+        "p95Ms": 3,
+        "avgSolveMs": 0,
+        "tris": 169,
+        "wallMean": 0.0004,
+        "noiseSigma": 0.0009
+      },
+      "cascades": {
+        "medMs": 3.1,
+        "p95Ms": 5.9,
+        "avgSolveMs": 2.66,
+        "tris": 169,
+        "wallMean": 0.0509,
+        "noiseSigma": 0.1003
+      },
+      "restir": {
+        "medMs": 0.4,
+        "p95Ms": 1.6,
+        "avgSolveMs": 0,
+        "tris": 169,
+        "wallMean": 0.0294,
+        "noiseSigma": 0.0704
+      },
+      "shoot_cascades_03s": {
+        "medMs": 2.7,
+        "p95Ms": 3.2,
+        "avgSolveMs": 2.18,
+        "tris": 169
+      }
+    },
+    "street_phone": {
+      "off": {
+        "medMs": 0.7,
+        "p95Ms": 3.8,
+        "avgSolveMs": 0,
+        "tris": 97,
+        "wallMean": 0.0002,
+        "noiseSigma": 0.0001
+      }
+    }
+  }
+}

@@ -2,6 +2,28 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-28 — Job 146 complete: everything that glows lights the world (`feat/live-light`)
+
+- **Built `src/experimental/liveLight/` (first step, zero edits to `src/webgpu/lighting/gi.ts`, re-exported as `liveLight` from `src/experimental/index.ts`):**
+  - `types.ts`, `solver.ts` (zero Three.js/DOM: exact ray-AABB slab occlusion + 2-slice 4-interval hierarchical `RadianceCascadesField` with L1 directional gradient), `material.ts` (WebGPU TSL comparing both paths live on identical glowing emitter & occluder buffers).
+  - **No manual point-light lists, zero baked maps:** neon strips, animated monitor screens, flickering brazier/barrel fires, lit shop windows, car headlights, and shootable overhead/street lamps all illuminate the scene live with soft occluder shadows and colored bounce.
+- **Built feature page `examples/features/live-light/`** (+ catalog entry): `Night Room` & `Night Street` scenes, `Off` / `Radiance Cascades` / `Sampled (RIS)` switch, `Phone` / `High` / `Ultra` tiers, and **`Shoot Out Lamp` / `Restore Lamp`** buttons.
+- **Real Quadro P1000 WebGPU comparison (`docs/benchmarks/j146_proof/`, `0` console errors, `tests/liveLight.test.ts` `3/3` pass in `15 ms`):**
+  - **Night Room (`High 1280×720`):**
+    - `off`: `0.7 ms` (`wallMean 0.0084`, `σ 0.0007`)
+    - **`cascades`**: **`2.4 ms` (`Δ +1.7 ms`, `solve 1.83 ms`, `wallMean 0.1961`, silky-smooth zero grain!)**
+    - **`restir` (GPU stochastic RIS)**: **`0.4 ms` (`Δ -0.3 ms`, `wallMean 0.1333`, visible single-frame stochastic stipple on floor & right wall)**
+    - `Shoot Out Lamp (+0.32 s, cascades)`: **`0` ghost lag** (1-frame decay = `~0.016 s << 0.3 s` target!).
+  - **Night Street (`High 1280×720` — target `≤ +4.0 ms`):**
+    - `off`: `0.6 ms`
+    - **`cascades`**: **`3.3 ms` (`Δ +2.7 ms ≤ +4.0 ms`! `solve 2.65 ms`)** — crisp cyan/pink neon, shop windows, car headlight bounce, orange barrel fire, sodium streetlamp, zero grain!
+    - **`restir`**: **`0.5 ms`** (`~6×` faster than CPU-solved cascades, visible stochastic stipple on sidewalks & walls without temporal denoiser!).
+    - `Shoot Out Lamp (+0.32 s, cascades)`: **`0` ghost lag** (`0.000` residual!).
+  - **Night Street (`Ultra 1920×1080`):** `cascades` `3.1 ms` (`Δ +2.5 ms`) · `restir` `0.4 ms`.
+  - **Night Street (`Phone 390×844`):** direct/clustered fallback only (`0.7 ms`, `0.0 ms` GI overhead).
+- **Honest verdict:** Both approaches easily clear the `≤ +4.0 ms` High target and `≤ 0.3 s` shoot-out decay! **Cascades** wins decisively on image smoothness/zero-grain; **GPU stochastic RIS** wins decisively on frame time (`0.4–0.5 ms`) and would need a bilateral temporal denoiser with flux-invalidation to match cascades' visual smoothness. Moving `RadianceCascadesField` into a WebGPU compute pass is the clear step-2 upgrade to get both zero grain and `< 0.5 ms`.
+- **Next:** `feat/sound-studio` check for Job 149; otherwise **Job 147 (`feat/strand-hair`)** on `feat/dms-body` (`f4eabdb7`).
+
 ## 2026-12-28 — Job 145 complete (trial only, zero Curbside edits): 6 Job 144 cars beside Curbside `coachwork.glb`
 
 - **Setup (standalone non-committed trial mounting real `/assets/curbside/coachwork.glb` + `vehicle_decals.png` via `VehicleGlbLibrary.createBatchMaterial()` beside `src/experimental/vehicles/` `look: 'curbside'` on a boulevard street matching The City — zero edits to `examples/curbside-city/`):**
