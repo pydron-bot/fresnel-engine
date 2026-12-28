@@ -2,6 +2,25 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-28 — Job 184 complete: Whole measured people with close MHR heads & 6 m LOD switch (`feat/people-1` @ `0b4ee155`)
+
+- **Branch & scope:** Branched `feat/people-1` from `origin/main` (`6b02995e`), merged `origin/feat/clothes` (`5ef251be`) and `origin/feat/face-close` (`3fb0f1b0`). Added `examples/features/people-1/{index.html,main.ts}`, registered `people-1` in `examples/features/catalog.ts`, plus targeted updates in `src/experimental/faceClose/{fineHair,skinMaterial}.ts`.
+- **What's inside (`examples/features/people-1`):**
+  - 4 whole people (`MeasuredPerson` + `MeasuredSkin` + `HungClothes` cloth sim + `MhrHeadModel` + `createOpticalEyes` + `createFineHair`): Woman 1 (light, long layered hair, flared burgundy skirt), Woman 2 (brown, tied back, check skirt + scarf), Man 1 (light, side-part fade, olive coat), Man 2 (dark, tapered fade, blue coat + scarf).
+  - Exact Kubelka-Munk base skin match (`sampleSkinLutCpu` → `#ad8a79`, `#956d54`, `#ad8a79`, `#7b5139`) across close MHR face, neck, forearms, hands, and far `LivelyFace` head; arms widened cleanly for Woman 1's flared skirt so hands stay outside the cloth.
+  - Upright neck/head look-at camera tracking across Stand & Walk cycles; **`LOD_SWITCH_M = 6.0` m** switches smoothly between close MHR head and simple `LivelyFace`; pre-warmed both LODs so crossing `6.0 m` triggers **`0` pipeline compiles**.
+  - **Job 178 hair updates in `fineHair.ts`:** deeper layered U/V back curve on `long`, male `short` side-parted taper fade with sideburns & extended lower nape (`v >= -0.90`, dither-faded shadow cap), far-distance strand coverage floor (`0.22 → 0.82` over `1.1–3.6 m`) so strands stay visible past `alphaTest = 0.28`, and cylindrical neck clip option (`neckCutMm`, `neckRadiusMm`) in `skinMaterial.ts` stripping MHR's horizontal shoulder wings.
+- **Verified on real Quadro P1000 WebGPU (`TOTAL_ERRS: 0`, `pipesDelta: 0` everywhere):**
+  - **High (`1280×720`):** lineup `35d / 498,442t` (`[T,T,T,T]`), walk `14d / 199,822t` (`[T,F,F,F]`), LOD `5.75 m` `22d / 298,986t` (`[T,T,F,F]`), LOD `6.25 m` `7d / 71,242t` (`[F,F,F,F]`).
+  - **Phone (`390×844`):** lineup `7d / 64,570t` (`[F,F,F,F]`, all 4 framed cleanly in portrait), walk `7d / 64,570t`, near forced `35d / 108,342t` (`[T,T,T,T]`).
+  - `tsc --noEmit` `0` errs; `vitest` (`faceClose`, `clothes`, `measuredBody`) `30/30` pass; single-entry Vite build `5.24 s`. (`people-1` is not yet listed in `vite.config.ts` root `examples` multi-page inputs.)
+- **Honest leftovers (targeted in Jobs 187 & 188):**
+  - Minor collar/neck seam edges remain in extreme close-ups: narrow sky slits on left/right of Woman 1's low scoop collar and Man 1's front/back collar where `MeasuredSkin` hides bare neck above `neckHeight + 0.032` and `neckRadiusMm` clips tightly at the sides — plus a small dark throat crease on Man 1. Job 188 will weld/match the neck collar cleanly with zero seam.
+  - Woman 2's near-black `tied` hair (`0x1a110d`) still reads dark/cap-like from the front (`high_woman2_front`); needs finer sheen/strands sweeping back over the forehead edge.
+  - Skin is still pre-Job 187 (waxier at portrait distance) — upgraded next!
+- **Proofs:** `docs/benchmarks/j184_proof/{j184_high,j184_faces,j184_phone}.webp` (on `feat/people-1` & `feat/tether-aaa`).
+- **Queue (`2026-12-28 20:20 UTC`):** `182` (done) → `183` (done) → `184` (done) → **`187` (`feat/face-close`, NEXT!)** → `188` → `185` → `186`.
+
 ## 2026-12-28 — Job 183 complete: Exit 195 Town streamed into Night Drive (`feat/exit-town` @ `4c42fc7a`)
 
 - **Branch & scope:** Branched `feat/exit-town` from `feat/night-drive` (`77779cf8`) and merged `origin/feat/towns` (`4faa41a6`) cleanly. Zero edits to `exits/`, `ads/`, `examples/town-study/`, or Curbside. One tiny extraction in `src/experimental/buildings/district.ts` (`createDistrictMaterial`) so pre-warm reuses the exact `districtSteps` shader graph with `0` bytes atlas VRAM at boot.
