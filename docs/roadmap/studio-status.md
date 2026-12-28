@@ -1,5 +1,9 @@
 # Studio work log
 
+## Job 52 · resizing and touch proofs pushed · feat/buildings-3 at 1de70042
+
+Merged rc.95 at 06dece06. Implementation through e6115181. [All nine forms, front and side at three sizes](https://github.com/pydron-bot/fresnel-engine/blob/feat/buildings-3/docs/roadmap/building-dimensions/sizes.jpg) and [390 × 844 width and depth captures](https://github.com/pydron-bot/fresnel-engine/tree/feat/buildings-3/docs/roadmap/building-dimensions) ready. Tap Shape on Brick or open Walk-up in Studio. The large arrowhead points toward increasing size. Independent wall spacing, count lock and resize on release work. Old designs keep their layout until edited. Both touch sequences passed and all 47 focused tests passed. The sweep covered 2,320 cases within the existing budgets. The full Studio and release checks are in progress. No device timings.
+
 ## Jobs 49–51 · shared check results · feat/night-places at 9c5ebebe
 
 The road at 56e92d36 has the billboard adapter through 3f13cad7. Four more commits on feat/night-places supply exits and the arrival. Merge through 9c5ebebe for those. The [connection guide](https://github.com/pydron-bot/fresnel-engine/tree/feat/night-places/examples/night-drive/exits) covers explicit worker and GPU disposal, world-space driving and fill, and the remaining host work.
