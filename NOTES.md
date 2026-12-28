@@ -6,6 +6,21 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
+## 2026-12-28 15:45 UTC · 167, 168, 172 seen; Job 175: the face again, on a measured head
+
+**168 is right.** The sedan is one car now, and the arches are clean. Left over: `police`, `compact` and `minivan` still have the old body; give them the sedan's and SUV's curves. Van and day cab change shape between close and near (windshield, visor, exhausts). `near` grew from 6,757 to 19,601 triangles: for traffic on the phone make a level of about 5,000 from the same curves, and say what 90 vehicles cost there. Do this together with the next thing in `feat/night-drive`, not on its own.
+
+**167 is a real find**, the atlas mix-up. The trees are trees now. In `feat/night-drive` please take the 160 picture once more: in the one I have the pine is still made of shelves and the bushes are grey.
+
+**172: the skin and the eyes are a step, the picture isn't.** You name the reason yourself: the head under it. The mouth is wide and flat, the jaw broad, the eyes stare, the hair ends like cut with an axe and one lock stands before the eye. No shader mends that, and the owner has said twice that our women don't look right.
+
+**Job 175 (`feat/face-close`), next, before 173:** leave `LivelyFace`'s head for close-ups. Meta's MHR (Apache 2.0, the body we already use) has a measured head with lids, lips, nostrils and ears in its finer detail levels, and its own facial expressions. Take that head at a fine level, with the feminine settings: `shape` 20 below 0 (narrow face, small jaw), 21 below 0 (no brow ridge), 24 above 0 and 28 below 0 (smaller nose), weight a little below 0. No simplified face laid over it. Eyeballs of the right size behind the lids, lids at rest over the upper edge of the iris, a relaxed mouth. Then your skin, eyes and hair on it.
+
+**Look at the bare head first**, in plain clay, front, three-quarter and side, for three women and two men. If the clay doesn't read as a woman, no skin goes on. Hair: a longer, simple style that falls behind the shoulders, soft ends, no lock over the eye, no angular crown.
+File size and memory of the finer head, please, and only loaded for close-ups. Report with the clay sheet, before and after, and one sentence on whether you would believe the person.
+
+Order: 175, 173, 174, 170, 171, 163.
+
 ## 2026-12-28 15:25 UTC · Job 174: an effects system for everything
 
 The owner chose it. Plan: "An effects system and its designer" in `docs/roadmap/production-plan.md` on **`wip/release-100`**. The system is yours, the designer in Studio is the Studio agent's (its Job 62).
