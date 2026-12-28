@@ -931,6 +931,36 @@ if (hit) fur.brush(hit.point, moved, { radius: 0.03 });`,
     keywords: ['fur', 'hair', 'strands', 'shells', 'fox', 'animal', 'brush', 'groom', 'wet', 'wind', 'kajiya', 'marschner', 'coat'],
   },
   {
+    slug: 'living-sound',
+    title: 'A place that lives by ear',
+    summary: 'A pond through a night and a morning, 24 hours in two minutes: birds, crickets, frogs, wind in each kind of tree, rain by what it falls on. All of it made in code. Run, and they fall silent.',
+    area: 'Sound',
+    layer: 'experimental',
+    icon: '🐸',
+    tint: 'linear-gradient(135deg,#14283a,#4c6a3a)',
+    about: [
+      'What you hear follows from what is there and what hour it is. Birds wake one after the other from 48 minutes before sunrise; crickets chirp by the warmth, 177 times a minute at 20 °C; a frog answers the one next to it.',
+      'Gusts travel, so one tree speaks after the other. Pine needles sing higher the faster the wind; leaves rustle; dry grass hisses. A drop on water rings by the size of the bubble it takes under.',
+      'Everything has its place in a <a href="../sound-space/index.html">SoundSpace</a>. No recordings are loaded.',
+    ],
+    cost: [
+      ['Sounds', 'made in code, nothing to download'],
+      ['Voices', '12 calls at once, 6 on a phone'],
+      ['Backends', 'WebGPU and WebGL 2'],
+    ],
+    snippet: `const living = new LivingSound(space); // a SoundSpace
+living.place.add('treeFrog', 9, 0.4, 5);
+living.addFoliage('pine', -26, -6, 9);
+living.addRoof('tin', 14, 24, 3);
+await living.prepare(); // while loading
+// each frame
+Object.assign(living.state, { hour, warmth, wind, rain });
+living.step(dt);
+space.frame(dt);`,
+    docs: [{ label: 'Guide: a place that lives by ear', href: GH + 'docs/GUIDE.md' }],
+    keywords: ['sound', 'audio', 'ambience', 'birds', 'crickets', 'frogs', 'rain', 'wind', 'nature', 'night', 'dawn'],
+  },
+  {
     slug: 'sound-space',
     title: '3D sound',
     summary: 'Sounds come from where they are: a side, a distance, a height, muffled behind walls, falling in pitch as they pass.',

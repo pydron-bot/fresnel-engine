@@ -2183,6 +2183,35 @@ core an effect takes on this device.
 browsers have only on `https` pages and `localhost`. Elsewhere, and until their code is loaded, sound goes past them
 unchanged; `await effect.ready` tells which. The other effects are the browser's own nodes.
 
+### A place that lives by ear
+
+`LivingSound` (`fresnel-engine/experimental`) fills a `SoundSpace` with what is there: animals, foliage, roofs that rain falls on, a town
+far off. You say where they are; the hour, the warmth, the wind and the rain say what is heard. All of it is made in code.
+
+```ts
+import { SoundSpace } from 'fresnel-engine';
+import { LivingSound } from 'fresnel-engine/experimental';
+
+const space = new SoundSpace(audio, out), living = new LivingSound(space, { voices: phone ? 6 : 12, seed: 7 });
+living.place.add('blackbird', 24, 7, -12);
+living.place.add('treeFrog', 9, 0.4, 5);
+living.addFoliage('pine', -26, -6, 9); // broadleaf, grass, reeds
+living.addRoof('tin', 14, 24, 3); // leaves, water; 'ground' without a place goes along with the ear
+living.addTown(0, -900);
+await living.prepare(); // while loading, or each sound is made when it is first heard
+
+Object.assign(living.state, { hour: 5.4, sunrise: 6, sunset: 20, warmth: 14, wind: 3, rain: 0 }); // each frame
+living.step(dt);
+space.frame(dt);
+
+living.place.disturb(x, z, 40); // a shot: all within 40 m fall silent for a while
+living.umbrella(true);
+```
+
+Birds wake one after the other, from 48 minutes before sunrise. Crickets chirp by the warmth (Dolbear's law) and not at all below 9 °C.
+Frogs answer the one beside them. Whoever runs is noticed from afar, whoever walks only close by; the nearest animals start again last.
+Gusts travel with the wind, so each tree speaks when they reach it. Page: `examples/features/living-sound/`.
+
 ### 3D sound
 
 *Experimental.* **`SoundKit`** plays recordings from a pack, and **`SoundSpace`** under it puts each one where it comes
