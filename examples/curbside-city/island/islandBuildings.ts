@@ -716,6 +716,9 @@ function roofMaterial(country: boolean): THREE.MeshStandardNodeMaterial {
   return mat;
 }
 
+/** How light the letters on a roof board are by day (luminance; the board is 0.82). */
+const DAY_INK = 0.025;
+
 /** Shop names on a canvas, one row each, white on transparent (`signAtlas`). */
 function signAtlas(rows: number): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
@@ -767,10 +770,12 @@ function signMaterial(atlas: THREE.Texture, rows: number): THREE.MeshStandardNod
     return t;
   })();
   const board = mix(vec3(0.86, 0.82, 0.72), vec3(0.05, 0.05, 0.07), night);
-  const ink = mix(neon.mul(0.8), mix(neon, vec3(1), 0.35), night);
+  // By day letters of the neon's own hue, dark enough for the pale board whatever the hue. They glow from dusk on.
+  const paint = neon.mul(DAY_INK).div(neon.dot(vec3(0.2126, 0.7152, 0.0722)));
+  const ink = mix(paint, mix(neon, vec3(1), 0.35), night);
   mat.colorNode = vec4(mix(board, ink, signText), 1);
   const flick = float(1).sub(step(0.985, fract(sin(floor(worldLight.time.mul(9)).add(row.mul(7.1))).mul(43758.5))).mul(0.7));
-  mat.emissiveNode = neon.mul(signText).mul(night.mul(2.6).add(0.25)).mul(flick).mul(powerAt(I.world.xz));
+  mat.emissiveNode = neon.mul(signText).mul(night.mul(2.6).add(smoothstep(0, 0.4, night).mul(0.25))).mul(flick).mul(powerAt(I.world.xz));
   mat.userData.prePassSkipColor = true;
   addWorldLight(mat, { sirens: true, blasts: true });
   setShadowCut(mat, NO_CUT);
