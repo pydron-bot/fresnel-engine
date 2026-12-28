@@ -34,6 +34,7 @@ const wantWebGL = params.get('backend') === 'webgl' || params.get('backend') ===
 const tierParam = (params.get('tier') ?? (Math.min(innerWidth, innerHeight) <= 520 ? 'phone' : 'high')) as QualityTier;
 const phone = tierParam === 'phone' || tierParam === 'low';
 const FINGERS = matchMedia('(pointer: coarse)').matches;
+if (FINGERS) document.body.classList.add('touch');
 let viewMode: 'eye' | 'chase' = params.get('view') === 'chase' ? 'chase' : 'eye';
 let autoDrive = params.get('auto') !== '0';
 let highBeam = params.get('beam') === 'high';
@@ -122,7 +123,8 @@ if (isFleet) {
   camera.position.set(0, 38, 72);
   camera.lookAt(0, 1.0, 2);
   camera.updateProjectionMatrix();
-  document.getElementById('hud')!.style.display = 'none';
+  document.getElementById('menu')!.hidden = true;
+  document.getElementById('menuBtn')!.style.display = 'none';
   document.getElementById('speedbox')!.style.display = 'none';
   // Log exact Exit 242/240/247 sign positions for reproducible sign checks
   document.getElementById('loading')!.remove();
@@ -204,7 +206,8 @@ if (isShowroom) {
   const [cp, tg, fov] = presets[currentVeh][view] ?? presets[currentVeh].front34;
   camera.fov = fov; camera.updateProjectionMatrix();
   camera.position.set(...cp); camera.lookAt(...tg);
-  document.getElementById('hud')!.style.display = 'none';
+  document.getElementById('menu')!.hidden = true;
+  document.getElementById('menuBtn')!.style.display = 'none';
   document.getElementById('speedbox')!.style.display = 'none';
   document.getElementById('loading')!.remove();
   await renderer.compileAsync(scene, camera);
@@ -350,6 +353,7 @@ const sound = new NightSound(service, {
   touch: params.get('touch') === '1' || (phone && matchMedia('(pointer: coarse)').matches),
   on: params.get('sound') === '0' ? false : undefined,
 });
+document.getElementById('menuSound')!.append(document.getElementById('soundbox')!);
 driving.onEvent = (e) => sound.onEvent(e);
 (window as unknown as { __nightSound: NightSound }).__nightSound = sound;
 const travelLane = (way: 'wb' | 'eb'): number => (way === 'wb' ? 1.83 : -1.83);
@@ -437,13 +441,15 @@ const fillBtn = document.getElementById('fillBtn')!;
 const promptEl = document.getElementById('prompt')!;
 const fuelEl = document.getElementById('fuelline')!;
 let travelWay: 'wb' | 'eb' = params.get('dir') === 'eb' ? 'eb' : 'wb';
+/** The key's name after a button's own, for those who have keys. */
+const key = (k: string) => (FINGERS ? '' : ` (${k})`);
 const syncButtons = () => {
-  camBtn.textContent = `View: ${viewMode === 'eye' ? 'Eye' : 'Chase'} (V)`;
-  beamBtn.textContent = `Beam: ${highBeam ? 'High' : 'Low'} (H)`;
-  moonBtn.textContent = `Moon: ${fullMoon ? 'Full' : 'Dim'} (N)`;
-  rainBtn.textContent = `Rain: ${rainOn ? 'On' : 'Off'} (R)`;
-  autoBtn.textContent = `Auto: ${autoDrive ? 'On' : 'Off'} (T)`;
-  dirBtn.textContent = `Dir: ${travelWay === 'wb' ? 'WB' : 'EB'} (X)`;
+  camBtn.textContent = `View: ${viewMode === 'eye' ? 'Eye' : 'Chase'}${key('V')}`;
+  beamBtn.textContent = `Beam: ${highBeam ? 'High' : 'Low'}${key('H')}`;
+  moonBtn.textContent = `Moon: ${fullMoon ? 'Full' : 'Dim'}${key('N')}`;
+  rainBtn.textContent = `Rain: ${rainOn ? 'On' : 'Off'}${key('R')}`;
+  autoBtn.textContent = `Auto: ${autoDrive ? 'On' : 'Off'}${key('T')}`;
+  dirBtn.textContent = `Dir: ${travelWay === 'wb' ? 'WB' : 'EB'}${key('X')}`;
   fillBtn.style.display = driveMode === 'lot' ? 'inline-block' : 'none';
   nightState.highBeam.value = highBeam ? 1 : 0;
   nightState.wetness.value = rainOn ? 0.92 : 0.0;
@@ -469,6 +475,19 @@ fillBtn.onpointerdown = () => { fillingHeld = true; };
 fillBtn.onpointerup = fillBtn.onpointerleave = () => { fillingHeld = false; };
 syncButtons();
 
+/** The menu folds away behind its button: folded from the start where the screen is small or driven with fingers. */
+const menu = document.getElementById('menu')!;
+const menuBtn = document.getElementById('menuBtn')!;
+const showMenu = (open: boolean) => {
+  menu.hidden = !open;
+  menuBtn.setAttribute('aria-expanded', String(open));
+  menuBtn.textContent = open ? '✕ Close' : '☰ Menu';
+};
+menuBtn.onclick = () => showMenu(menu.hidden);
+showMenu(!FINGERS && !phone);
+// A new place or vehicle is to be seen, not the menu over it.
+for (const pick of [startSel, vehSel]) pick.addEventListener('change', () => { if (FINGERS || phone) showMenu(false); });
+
 /** Off the highway at the exit that is near, or back onto it: the key E, or a tap on the line that says so. */
 const takeExit = () => {
   if (driveMode === 'lot') {
@@ -490,6 +509,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyX') { toggleDir(); }
   if (e.code === 'KeyT' && driveMode === 'highway') { autoDrive = !autoDrive; driving.setAuto(autoDrive); syncButtons(); }
   if (e.code === 'KeyE') takeExit();
+  if (e.code === 'Escape' && !e.repeat) showMenu(menu.hidden);
 });
 addEventListener('keyup', (e) => keys.delete(e.code));
 addEventListener('resize', () => {
