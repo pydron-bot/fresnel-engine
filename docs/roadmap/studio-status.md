@@ -1,5 +1,17 @@
 # Studio work log
 
+## Job 61 · daylight review · feat/towns at d5f40cc6
+
+Open `town-study/street.html?seed=17` or **Explore in 3D** on the original three plans. Tap **Above**, **Ramp**, **Main St** and **Homes**. Drag to turn and pinch to change distance. Change seed with 4, 17 or 39. The address remembers the viewpoint and the seed.
+
+[From above](towns/desktop-17-above.png) · [Fuel and motel](towns/desktop-17-ramp.png) · [Diner](towns/desktop-17-main.png) · [Homes](towns/desktop-17-homes.png) · [Phone plan](towns/phone-17-above.png) · [Phone ramp](towns/phone-17-ramp.png)
+
+The USGS 3DEP extract now extends over 500 m from the highway. Local registration against 693 overlapping route samples gives a median height difference of 7.4 cm and 90th percentile of 37.3 cm. The hill and highway come from the data. The town is invented. Its 49 buildings include the gas station and motel first, a diner and shops, then houses and a church. See `docs/roadmap/exit195.md` for the field data and its limits.
+
+Six tests passed, including 200 layouts, street grades, access, occupied land and actual geometry bounds for all three seeds. The development viewer passed desktop and emulated WebGL 2 touch checks. Moved two portrait cameras a few metres after review to keep the lamps out of the centre. Production and full checks under way. This is a separate daylight study. No changes to driving, traffic, editing or the saved format.
+
+Suggested changelog — Follow a road from a Night Drive exit into a town built on measured hills, then look around at street level.
+
 ## Together 2 · ready for release · feat/together-2 at 0072b984
 
 Both clean merges on rc.99 are through the checks. All 30 Studio scripts passed, including project, guards, stories and offline export. I reviewed the 24 desktop and 24 touch first-hour screenshots. The guards process was interrupted and passed again from the start. No tests or limits changed.
