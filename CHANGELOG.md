@@ -1,5 +1,40 @@
 # Changelog
 
+## 9.0.0-rc.95
+
+### Real clouds over Curbside, ropes, a meadow, and every kind of job in Studio (Curbside 0.112.0)
+
+**Curbside Studio and TETHER's designer**
+
+- Bring your own GLB models into a town. Studio says how heavy they are for a phone and asks who made them.
+- Build every kind of job, with people and cars, talk, deadlines and ways to fail. A call can be put off with **Not now**.
+- **Check** says when a race gate stands where no car can drive, and takes you to it.
+- TETHER arenas are files. **Arena tools** sets vehicles, gates, relays, night, look and weapon values by touch, and a friend can join your arena in a private room.
+- [Every field of a job](https://deeek.org/fresnel-engine/docs/jobs-and-races.html) has its own page in the documentation.
+
+**Ropes** (experimental)
+
+- [Mooring lines, power lines, strings of lamps and tow ropes that pull](https://deeek.org/fresnel-engine/features/ropes/index.html), all drawn in one go and asleep while they hang still. With a guide.
+
+**Evening meadow grass** (experimental)
+
+- [A closed meadow of single curved blades](https://deeek.org/fresnel-engine/features/grass/index.html) with clumps, wind, seed heads and flowers, and a car that presses its tracks into it. About 190,000 blades on High. The code is part of the page, not of the engine yet.
+
+**Garden of splats** (experimental)
+
+- On Ultra it runs about three times as fast: about 16 instead of 51 ms a picture on a Quadro P1000. On WebGL 2 the car, the glass ball and the lantern throw their shadows again. `splats.sorter.busy` tells when an order is still on its way.
+
+**Curbside**
+
+- 3D clouds on High and Ultra with WebGPU: they pass over the town, dim the sun and throw their shadows on the ground.
+- A race with a job open keeps its gates, and the job waits. Names on the roofs can be read by day.
+
+**Limits**
+
+- The 3D clouds took at most 0.35 ms more a picture on High on a Quadro P1000 with the camera at rest. No phone was timed.
+- A long slack rope thrown in a heap can still whip and tremble.
+- Friends in a private TETHER room need the same version of the game.
+
 ## 9.0.0-rc.94
 
 ### Documentation to build with, and names on the roofs (Curbside 0.111.1)
