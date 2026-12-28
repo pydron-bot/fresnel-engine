@@ -240,6 +240,21 @@ async function liquidsSmoke(page, _vp, errors) {
   }
 }
 
+/** The meadow: blades are drawn, and no camera makes the page compile anything while someone watches. */
+async function grassSmoke(page, _vp, errors) {
+  const compiled = await page.evaluate(() => globalThis.__fresnel.pipeline.perf.compileSequence);
+  for (const cam of ['eye', 'backlit', 'high', 'closeup', 'chase']) {
+    const from = await page.evaluate((c) => { globalThis.__fresnel.lab.set('cam', c); return globalThis.__fresnel.stats().frames; }, cam);
+    await page.waitForFunction((n) => globalThis.__fresnel.stats().frames >= n, from + 3, { timeout: 120_000, polling: 250 }).catch(() => errors.push(`${cam}: no new pictures`));
+  }
+  const { blades, made } = await page.evaluate(async (n) => ({
+    blades: await globalThis.__fresnel.readCounts(),
+    made: globalThis.__fresnel.pipeline.perf.compileEventsSince(n).map((e) => `${e.kind}:${e.label}`),
+  }), compiled);
+  if (!(blades.lod0Drawn && blades.lod1Drawn && blades.lod2Tufts && blades.underTufts)) errors.push(`a layer without blades: ${JSON.stringify(blades)}`);
+  if (made.length) errors.push(`${made.length} compiled in play: ${made.slice(0, 4).join(', ')}`);
+}
+
 /** 3D sound: after a key it plays, a wall stands between you and the bar from outside, and none does inside. */
 async function soundSpaceSmoke(page, _vp, errors) {
   const at = async (place, wanted) => {
@@ -384,6 +399,8 @@ const PAGES = [
   { name: 'feature-liquids', path: 'features/liquids/index.html', query: 'tier=phone', keys: [], vulkan: true, waitFrames: 4, after: liquidsSmoke },
   // Baked light in its garage and room, on and off, at three hours and in a blackout.
   { name: 'feature-baked-light', path: 'features/baked-light/index.html', query: 'tier=phone', keys: [], vulkan: true, waitFrames: 2, after: bakedLightSmoke },
+  // The meadow: the grass off and on again, then through all its cameras.
+  { name: 'feature-grass', path: 'features/grass/index.html', query: 'tier=phone', keys: ['KeyG', 'KeyG'], vulkan: true, waitFrames: 2, after: grassSmoke },
   { name: 'feature-terrain', path: 'features/terrain/index.html', keys: ['Digit3', 'KeyF', 'KeyV', 'Digit2'], vulkan: true, waitFrames: 2 },
   // Shadows & GI: the before/after wipe on and off, then GI flipped off (a post-chain rebuild).
   { name: 'feature-shadows-gi', path: 'features/shadows-gi/index.html', query: 'tier=medium', keys: ['KeyB', 'KeyB', 'KeyG'], vulkan: true, waitFrames: 2 },
