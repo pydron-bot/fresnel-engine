@@ -200,7 +200,8 @@ function faceNodes(rows: N, shapes: N, cuts: N, count: number): { position: N; p
       const q: N = cut(0).xyz.toVar();
       // Under a hat it lies flat on the skull, down to where the hat ends.
       const out = length(q.div(vec3(FACE_HEAD.ax, FACE_HEAD.ay, FACE_HEAD.az * 1.03))), flat = worn.y.mul(smoothstep(0.004, 0.034, q.y));
-      q.mulAssign(mix(1, min(float(1), float(1.035).div(out)), flat));
+      // (Pressed to a quarter, so that what lay on top stays on top.)
+      q.mulAssign(mix(1, min(float(1), out.sub(1).max(0).mul(0.25).add(1.012).div(out)), flat));
       p.assign(select(worn.x.lessThan(0.5), vec3(0), q));
     }).Else(() => add(p, 0));
     return p;
