@@ -224,12 +224,16 @@ async function testDrive(then: () => void): Promise<void> {
   history.replaceState(null, '', here);
   front.pause.addCorner('Edit town', 'wrench', () => {});
   then();
+  // It looks for its place five times a second.
+  await new Promise((done) => setTimeout(done, 300));
 }
 
 const SCREENS: Record<string, () => void | Promise<void>> = {
   'drive-title': () => testDrive(() => SCREENS.title()),
   'drive-car': () => testDrive(() => SCREENS['hud-busy']()),
   'drive-foot': () => testDrive(() => SCREENS['hud-foot']()),
+  'drive-loading': () => testDrive(() => { document.body.dataset.scene = 'play'; SCREENS.loading(); }),
+  'drive-call': () => testDrive(() => { SCREENS.call(); document.body.dataset.scene = 'play'; }),
   'drive-pause': () => testDrive(() => SCREENS.pause()),
   loading: () => { loader.show('compile'); loader.progress.set('compile', 0.4, '61 / 152'); },
   observe: () => { document.body.dataset.scene = 'play'; pad.setMode('car', false); observe.enter(new THREE.PerspectiveCamera()); },
