@@ -1,7 +1,8 @@
 /** Ropes, lines and cables: how they hang, sleep, pull and are drawn (`src/experimental/ropes/`). */
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three/webgpu';
-import { createPhysicsWorld, ROPE_STEP, RopeSim, RopeView, TowRope, type RopeSimOptions } from '../src/experimental/index';
+import * as Rapier from '@dimforge/rapier3d-deterministic-compat';
+import { createPhysicsWorld, createRapierWorld, ROPE_STEP, RopeSim, RopeView, TowRope, type RopeSimOptions } from '../src/experimental/index';
 import { Harbour, TOW_LENGTH } from '../examples/features/ropes/scene';
 
 const at = (x: number, y: number, z = 0): { x: number; y: number; z: number } => ({ x, y, z });
@@ -67,6 +68,68 @@ describe('a rope that hangs', () => {
   });
 });
 
+/** The furthest a point of these ropes goes in one step, m. */
+const leap = (sim: RopeSim, ids: readonly number[]): number => {
+  let most = 0;
+  for (const id of ids) for (let k = id * sim.points * 3; k < (id + 1) * sim.points * 3; k += 3) most = Math.max(most, Math.hypot(sim.now[k] - sim.before[k], sim.now[k + 1] - sim.before[k + 1], sim.now[k + 2] - sim.before[k + 2]));
+  return most;
+};
+
+describe('ground with edges', () => {
+  it('stops a rope at the side of a step: it neither jumps up through it nor keeps on jumping', () => {
+    for (const length of [4, 7]) {
+      const ground = (x: number): number => Math.floor(x / 0.3) * 0.17, sim = flat({ ground }), id = sim.add({ from: at(0, 1), to: at(3, 2.7), length });
+      let most = 0;
+      run(sim, 20, (t) => { if (t > 5) most = Math.max(most, leap(sim, [id])); });
+      expect(most).toBeLessThan(0.1);
+      expect(sim.asleep(id)).toBe(true);
+    }
+  });
+
+  it('gives it no speed when the ground comes up under it', () => {
+    let high = 0;
+    const sim = flat({ ground: () => high }), id = sim.add({ from: at(0, 1), to: at(4, 1), length: 6 });
+    sim.settle(20);
+    high = 0.7;
+    sim.wake();
+    let top = 0;
+    run(sim, 3, () => { top = Math.max(top, ...spots(sim, id).slice(1, 16).map((p) => p.y)); });
+    expect(top).toBeLessThan(1.5); // thrown up it would reach 6 m
+    expect(top).toBeGreaterThan(0.7);
+  });
+});
+
+describe('ends that move', () => {
+  it.each([[2, 60], [20, 60], [20, 144], [20, 50], [40, 20]])('sits on them as they are drawn, at %d m/s and %d pictures a second', (speed, rate) => {
+    const sim = flat(), a = at(0, 1), b = at(4, 1), id = sim.add({ kind: 'tow', from: a, to: b, length: 4.2 }), p = at(0, 0), all = new Float32Array(17 * 4);
+    let was = 0;
+    for (let i = 0; i < rate * 3; i++) {
+      a.x += speed / rate;
+      b.x += speed / rate;
+      sim.update(1 / rate);
+      for (const [end, u] of [[a, 0], [b, 1]] as const) { sim.at(id, u, p); expect(Math.hypot(p.x - end.x, p.y - end.y)).toBeLessThan(1e-9); }
+      sim.drawn(id, all, 0, 4);
+      expect(all[64]).toBeCloseTo(b.x, 4);
+      // And its middle goes along evenly.
+      sim.at(id, 0.5, p);
+      if (i > rate * 2) expect(Math.abs(p.x - was - speed / rate)).toBeLessThan(0.002);
+      was = p.x;
+    }
+  });
+
+  it('hangs anew between ends that were put somewhere else at once', () => {
+    const sim = flat(), a = at(0, 3), b = at(4, 3), id = sim.add({ from: a, to: b, length: 5 });
+    sim.settle(20);
+    a.x = 500;
+    b.x = 504;
+    sim.rehang(id);
+    let most = 0;
+    run(sim, 3, () => { most = Math.max(most, leap(sim, [id]), long(sim, id) / 5 - 1); });
+    expect(most).toBeLessThan(0.05);
+    expect(sim.asleep(id)).toBe(true);
+  });
+});
+
 describe('sleep', () => {
   it('sleeps in a rest that is one: nothing moves and nothing is reported', () => {
     const sim = flat(), id = sim.add({ from: at(0, 4), to: at(5, 4), length: 5.6 });
@@ -91,6 +154,12 @@ describe('sleep', () => {
     wakes(() => sim.tie(id, 'to', null));
     sim.settle(30);
     expect(spots(sim, id)[16].x).toBeLessThan(5);
+  });
+
+  it('sleeps on when an end is let go that hangs free already, as a game may say in every frame', () => {
+    const sim = flat(), id = sim.add({ from: at(0, 1), to: at(3, 1), length: 3.4 });
+    run(sim, 20, () => sim.tie(id, 'to', null));
+    expect(sim.asleep(id)).toBe(true);
   });
 
   it('follows an end that turns, and does not shiver on one that rocks', () => {
@@ -126,6 +195,20 @@ describe('the same steps', () => {
     expect(() => new RopeSim().restore(save)).toThrow('other ropes');
   });
 
+  it('tie an end again that was cut after the save, or say that it must be tied', () => {
+    const post = at(4, 3), sim = flat(), id = sim.add({ from: at(0, 3), to: post, length: 5 }), other = flat();
+    sim.settle(20);
+    const save = sim.save();
+    sim.tie(id, 'to', null);
+    run(sim, 2);
+    sim.restore(save);
+    sim.setWind(5, 0);
+    run(sim, 2);
+    expect(spots(sim, id)[16].distanceTo(new THREE.Vector3(4, 3, 0))).toBeLessThan(1e-9);
+    other.add({ from: at(0, 3), to: null, length: 5 });
+    expect(() => other.restore(save)).toThrow('tie the end `to`');
+  });
+
   it('do not depend on the other ropes there are', () => {
     const one = flat(), many = flat(), spec = { from: at(0, 3), to: at(4, 2), length: 5 };
     one.add(spec);
@@ -152,6 +235,21 @@ describe('the same steps', () => {
     sim.remove(id);
     expect(() => sim.at(id, 0, at(0, 0))).toThrow('no rope');
     expect(() => new RopeSim({ points: 2 })).toThrow('3 points');
+  });
+
+  it('refuses what is no number, and goes on as if it had not been said', () => {
+    const post = at(4, 3), sim = flat(), id = sim.add({ from: at(0, 3), to: post, length: 5 }), spec = { from: at(0, 1), to: null };
+    for (const wrong of [{ length: Infinity }, { weight: 0 }, { weight: NaN }, { radius: 0 }, { load: -1 }]) expect(() => sim.add({ ...spec, ...wrong })).toThrow(RangeError);
+    expect(() => sim.add({ from: at(NaN, 1), to: null })).toThrow('nowhere');
+    expect(sim.count).toBe(1);
+    expect(() => sim.update(NaN)).toThrow('time step');
+    expect(() => sim.setWind(NaN, 0)).toThrow('wind');
+    expect(() => sim.setLength(id, Infinity)).toThrow('a length');
+    expect(() => sim.knock(id, 0.5, NaN, 0, 0)).toThrow('knock');
+    sim.update(-1);
+    run(sim, 1);
+    expect(sim.now.every(Number.isFinite)).toBe(true);
+    expect(sim.alpha).toBeCloseTo(0, 6);
   });
 });
 
@@ -191,6 +289,28 @@ describe('a rope that pulls', () => {
     expect(most).toBeLessThan(4.8);
   });
 
+  // A mast on a boat, a drawbar pulled sideways, a high box: they turn, and that is not to be forgotten.
+  it.each<['builtin' | 'rapier', string, [number, number, number], number, [number, number, number]]>([
+    ['builtin', 'boat by its mast', [9, 1.6, 2.6], 3000, [0.4, 5, 0]],
+    ['rapier', 'boat by its mast', [9, 1.6, 2.6], 3000, [0.4, 5, 0]],
+    ['builtin', 'trailer by its drawbar', [2, 1, 1.2], 400, [1.8, 0, 0]],
+    ['builtin', 'box high up', [1, 1, 1], 300, [0, 1.5, 0]],
+  ])('stays calm when it pulls beside the middle (%s: a %s)', async (solver, _what, size, mass, atB) => {
+    for (const stiffness of [2.5, 8]) {
+      const options = { gravity: [0, 0, 0] as const }, world = solver === 'rapier' ? await createRapierWorld(Rapier, options) : createPhysicsWorld(options);
+      const a = world.addBody({ shape: { kind: 'box', size: [1, 1, 1] }, mass: 50000, position: [0, 0, 12] }), b = world.addBody({ shape: { kind: 'box', size }, mass }), v = new THREE.Vector3();
+      const length = Math.hypot(atB[0], atB[1], 12 - atB[2]) + 0.05, tow = new TowRope(world, { a, atA: [0, 0, 0], b, atB, length, stiffness });
+      world.setVelocity(a, [0, 0, 4]);
+      let most = 0, pull = 0;
+      for (let i = 0; i < 900; i++) { world.step(1 / 60); most = Math.max(most, world.velocity(b, v).length()); pull = Math.max(pull, tow.pull); }
+      expect(most).toBeGreaterThan(3);
+      expect(most).toBeLessThan(8);
+      // No more than stops the whole load within a step's part of the spring's first swing.
+      expect(pull).toBeLessThan(mass * 4 * 2 * Math.PI * stiffness * 2);
+      world.dispose();
+    }
+  });
+
   it('breaks when it must hold more than it can, once, and is let go of by the world', () => {
     let broke = 0;
     const world = createPhysicsWorld({ gravity: [0, 0, 0] }), box = { kind: 'box', size: [1, 1, 1] } as const, a = world.addBody({ shape: box, mass: 1000 }), b = world.addBody({ shape: box, mass: 1000, position: [-3, 0, 0] });
@@ -219,6 +339,47 @@ describe('the quay of the feature page', () => {
     expect(h.ropes.tight(h.towLine)).toBeGreaterThan(0.99);
     expect(h.ropes.tight(h.towLine)).toBeLessThan(1.1);
     expect(h.ropes.info(h.towLine).length).toBe(TOW_LENGTH);
+  });
+
+  it.each([3, 16])('drops the stern line into the water in a wind of %d m/s, past the edge and not through the stone', (wind) => {
+    const h = new Harbour(), s = h.ropes, p = at(0, 0);
+    h.wind = wind;
+    s.settle(6);
+    let most = 0, deep = 0;
+    const watch = (seconds: number): void => {
+      for (let i = 0; i < seconds * 60; i++) {
+        h.update(1 / 60);
+        most = Math.max(most, leap(s, h.mooring));
+        for (const id of h.mooring) for (let u = 0; u <= 1; u += 0.02) { s.at(id, u, p); deep = Math.max(deep, Math.min(1.2 - p.y, -p.z)); }
+      }
+    };
+    watch(5);
+    h.castOff(true);
+    watch(15);
+    s.at(h.mooring[1], 1, p);
+    expect(p.z).toBeGreaterThan(0);
+    expect(p.y).toBeLessThan(0);
+    expect(most).toBeLessThan(0.2);
+    // Only its points feel the edge, so a piece between two of them cuts it a little.
+    expect(deep).toBeLessThan(0.1);
+  });
+
+  it('starts anew when it has come to the end, and the ropes are not dragged there', () => {
+    const h = new Harbour(), p = new THREE.Vector3();
+    h.drive(true);
+    for (let i = 0; i < 1800; i++) h.update(1 / 60);
+    expect(h.driving).toBe(false);
+    expect(h.physics.position(h.tractor, p).x).toBeGreaterThan(16.5);
+    h.castOff(true);
+    for (let i = 0; i < 300; i++) h.update(1 / 60);
+    h.castOff(false);
+    h.drive();
+    let most = 0;
+    for (let i = 0; i < 300; i++) { h.update(1 / 60); most = Math.max(most, leap(h.ropes, [h.towLine, h.mooring[1]])); }
+    expect(h.driving).toBe(true);
+    expect(h.physics.position(h.tractor, p).x).toBeGreaterThan(-8);
+    expect(h.physics.position(h.tractor, p).x).toBeLessThan(0);
+    expect(most).toBeLessThan(0.2);
   });
 
   it('lets the lines sleep that hang between fixed things, in a steady wind', () => {

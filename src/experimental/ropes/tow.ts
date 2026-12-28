@@ -35,6 +35,7 @@ export class TowRope {
   private readonly va = new Vector3();
   private readonly vb = new Vector3();
   private readonly way = new Vector3();
+  private readonly j = new Vector3();
   private readonly q = new Quaternion();
   private readonly seen: { position: Vector3; quaternion: Quaternion }[] = [0, 1].map(() => ({ position: new Vector3(), quaternion: new Quaternion() }));
 
@@ -72,21 +73,34 @@ export class TowRope {
     if (free === 0) return;
     this.way.divideScalar(d);
     // A damped spring worked out for the end of the step, so that no weight makes it swing up.
-    const h = world.fixedStep, w = 2 * Math.PI * (spec.stiffness ?? 2.5), a1 = 2 * ZETA + h * w, a2 = h * w * a1, apart = this.vb.sub(this.va).dot(this.way);
-    const push = ((apart + (w / a1) * over) * a2) / (1 + a2) / free;
-    if (push <= 0) return;
+    // First as if both were pulled at their middle: that much would be the most.
+    const h = world.fixedStep, w = 2 * Math.PI * (spec.stiffness ?? 2.5), a1 = 2 * ZETA + h * w, a2 = h * w * a1, apart = this.vb.sub(this.va).dot(this.way), change = ((apart + (w / a1) * over) * a2) / (1 + a2), most = change / free;
+    if (most <= 0) return;
+    // (An impulse wakes a body that sleeps: only a pull worth the name does.)
+    if (change < 1e-4) { this.pull = most / h; return; }
+    this.haul(most);
+    // Tied off its middle a body turns as well and gives way more easily. How much more is seen from what the pull did.
+    world.velocityAt(spec.a, this.pa, this.va);
+    world.velocityAt(spec.b, this.pb, this.vb);
+    const push = (most * change) / Math.max(change, apart - this.vb.sub(this.va).dot(this.way));
     this.pull = push / h;
     if (this.pull > (spec.strength ?? Infinity)) {
+      this.haul(-most);
       this.broken = true;
       this.pull = 0;
       spec.onBreak?.();
       return;
     }
-    // (An impulse wakes a body that sleeps: only a pull worth the name does.)
-    if (push * free < 1e-4) return;
-    if (light(spec.a)) world.applyImpulse(spec.a, this.way.multiplyScalar(push), this.pa);
-    else this.way.multiplyScalar(push);
-    if (light(spec.b)) world.applyImpulse(spec.b, this.way.negate(), this.pb);
+    this.haul(push - most);
+  }
+
+  /** Pull both ends towards each other, N·s. */
+  private haul(push: number): void {
+    const { world, spec, way } = this;
+    if (push === 0) return;
+    // (A body that nothing moves ignores it.)
+    world.applyImpulse(spec.a, this.j.copy(way).multiplyScalar(push), this.pa);
+    world.applyImpulse(spec.b, this.j.negate(), this.pb);
   }
 
   dispose(): void {

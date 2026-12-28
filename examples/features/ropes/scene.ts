@@ -5,6 +5,8 @@ import { BOLLARDS, CLEATS, CRATE, DAVIT, POLES, POLE_Z, POST_TOP, POST_Z, POSTS,
 
 export const TOW_LENGTH = 3.4;
 const LANE = -7.4;
+/** Where the tractor stops by itself, x in m. */
+const END = 17;
 
 export class Harbour {
   readonly ropes = new RopeSim({ capacity: 32, ground: (_x, z) => (z < 0 ? QUAY : -3), water: () => 0 });
@@ -52,8 +54,9 @@ export class Harbour {
     return [tow, this.ropes.add({ kind: 'tow', from: tow.from, to: tow.to, length: TOW_LENGTH })];
   }
 
-  /** The tractor drives off; or stops. */
+  /** The tractor drives off; or stops. At the end of the quay it begins again. */
   drive(on = !this.driving): void {
+    if (on && this.physics.position(this.tractor, this.v).x > END - 0.5) this.reset();
     this.driving = on;
   }
 
@@ -65,12 +68,15 @@ export class Harbour {
       this.physics.setVelocity(body, [0, 0, 0]);
       this.physics.setSpin(body, [0, 0, 0]);
     }
+    this.tow.follow();
+    this.ropes.rehang(this.towLine);
   }
 
   /** The stern line goes overboard, and is made fast again. */
   castOff(on = this.moored): void {
     this.moored = !on;
     this.ropes.tie(this.mooring[1], 'to', on ? null : { on: this.boat, at: CLEATS.stern });
+    if (!on) this.ropes.rehang(this.mooring[1]);
   }
 
   /** The boat lies in a swell that grows with the wind; without its stern line it swings out. */
@@ -87,7 +93,7 @@ export class Harbour {
     if (this.driving) {
       this.physics.velocity(this.tractor, this.v);
       this.physics.applyImpulse(this.tractor, [Math.max(-9000, Math.min(9000, (2.4 - this.v.x) * 6000)) * dt, 0, 0]);
-      if (this.physics.position(this.tractor, this.v).x > 17) this.driving = false;
+      if (this.physics.position(this.tractor, this.v).x > END) this.driving = false;
     } else {
       this.physics.velocity(this.tractor, this.v);
       if (Math.abs(this.v.x) > 0.01) this.physics.applyImpulse(this.tractor, [-this.v.x * 1600 * Math.min(1, dt * 4), 0, 0]);

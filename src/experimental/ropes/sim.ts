@@ -53,6 +53,8 @@ const STILL = 0.012, REST = 0.4;
 const NUDGE = 0.0006, GUST = 0.75;
 /** How deep in the water its weight counts in full, m. */
 const FLOAT = 0.15;
+/** Deeper in the ground than its thickness and so many times its way, a point has run into a wall. */
+const STEEP = 2;
 /** A corner sharper than this is eased: how far a point may be off the middle of its neighbours, in pieces. */
 const CORNER = 0.4;
 
@@ -69,7 +71,14 @@ interface Rope {
   readonly load: number;
   awake: boolean;
   still: number;
+  /** Where an end was tied before it was let go, for `restore`. */
+  readonly lost: { from: RopeAnchor | null; to: RopeAnchor | null };
 }
+
+const some = (v: number, what: string, least = 0): number => {
+  if (!Number.isFinite(v) || !(v > least)) throw new RangeError(`RopeSim: a rope needs a ${what}`);
+  return v;
+};
 
 export interface RopeSave { readonly version: 1; readonly left: number; readonly wind: readonly [number, number]; readonly ropes: readonly { slot: number; length: number; awake: boolean; still: number; from: boolean; to: boolean; numbers: number[] }[] }
 
@@ -87,9 +96,13 @@ export class RopeSim {
   water: ((x: number, z: number) => number) | null;
   private readonly speed: Float64Array;
   private readonly old: Float64Array;
-  /** Where the ends were in the last update, and are in this one: from, to. */
+  /** Where the ends are, from and to: after the last step, after the one being worked out, in the last update and in this one. */
   private readonly ends: Float64Array;
+  private readonly aim: Float64Array;
+  private readonly was: Float64Array;
   private readonly goal: Float64Array;
+  /** How far the drawn ends are behind what they are tied to: from, to. */
+  private readonly lag = new Float64Array(6);
   private readonly ropes: (Rope | null)[];
   private left = 0;
   private made = 0;
@@ -110,6 +123,8 @@ export class RopeSim {
     this.speed = new Float64Array(n);
     this.old = new Float64Array(n);
     this.ends = new Float64Array(this.capacity * 6);
+    this.aim = new Float64Array(this.capacity * 6);
+    this.was = new Float64Array(this.capacity * 6);
     this.goal = new Float64Array(this.capacity * 6);
     this.ropes = Array.from({ length: this.capacity }, () => null);
   }
@@ -124,8 +139,12 @@ export class RopeSim {
     this.read(spec.to, o + 3);
     const span = spec.from && spec.to ? Math.sqrt((g[o + 3] - g[o]) ** 2 + (g[o + 4] - g[o + 1]) ** 2 + (g[o + 5] - g[o + 2]) ** 2) : 0;
     const length = spec.length ?? (span > 0 ? span * 1.03 : 2);
-    if (!(length > 0)) throw new Error('RopeSim: a rope needs a length');
-    const rope: Rope = { slot, made: this.made++, from: spec.from, to: spec.to, length, kind, radius: spec.radius ?? ROPE_KINDS[kind].radius, weight: spec.weight ?? ROPE_KINDS[kind].weight, load: spec.load ?? 0, awake: true, still: 0 };
+    const radius = spec.radius ?? ROPE_KINDS[kind].radius, weight = spec.weight ?? ROPE_KINDS[kind].weight, load = spec.load ?? 0;
+    some(length, 'length');
+    some(radius, 'radius');
+    some(weight, 'weight');
+    if (!Number.isFinite(load) || load < 0) throw new RangeError('RopeSim: a load is 0 kg or more');
+    const rope: Rope = { slot, made: this.made++, from: spec.from, to: spec.to, length, kind, radius, weight, load, awake: true, still: 0, lost: { from: null, to: null } };
     this.ropes[slot] = rope;
     this.lay(rope);
     this.changes++;
@@ -153,19 +172,33 @@ export class RopeSim {
     return this.get(id);
   }
 
-  /** Tie an end somewhere else, or let it go (null). */
+  /** Tie an end somewhere else, or let it go (null). The same again changes nothing. */
   tie(id: number, end: RopeEnd, anchor: RopeAnchor | null): void {
     const r = this.get(id), o = id * 6 + (end === 'to' ? 3 : 0), p = (id * this.points + (end === 'to' ? this.points - 1 : 0)) * 3;
+    if (r[end] === anchor) return;
+    this.read(anchor, o);
+    if (!anchor) r.lost[end] = r[end];
     r[end] = anchor;
-    // It is drawn there from where it is now, not from where the anchor was.
+    // It is pulled there from where it is now, not from where the anchor was.
     for (let c = 0; c < 3; c++) this.ends[o + c] = this.now[p + c];
     this.stir(r);
+  }
+
+  /** Let it hang anew between its ends, after they were put somewhere else at once: it isn't dragged there. */
+  rehang(id: number): void {
+    const r = this.get(id), o = id * 6;
+    if (!r.from && !r.to) throw new Error('RopeSim: a rope needs an end that is tied');
+    this.read(r.from, o);
+    this.read(r.to, o + 3);
+    this.lay(r);
+    this.stir(r);
+    this.changes++;
   }
 
   /** Haul in or pay out, m. */
   setLength(id: number, length: number): void {
     const r = this.get(id);
-    if (!(length > 0)) throw new Error('RopeSim: a rope needs a length');
+    some(length, 'length');
     if (length === r.length) return;
     r.length = length;
     this.stir(r);
@@ -173,6 +206,7 @@ export class RopeSim {
 
   /** The wind that leans on all of them, m/s. */
   setWind(x: number, z: number): void {
+    if (!Number.isFinite(x) || !Number.isFinite(z)) throw new RangeError('RopeSim: the wind is no number');
     this.windX = x;
     this.windZ = z;
     // A breath more or less doesn't wake them; the picture sways by itself.
@@ -188,6 +222,7 @@ export class RopeSim {
 
   /** Push it at a place, 0 at `from` to 1 at `to`, m/s. */
   knock(id: number, at: number, x: number, y: number, z: number): void {
+    if (![at, x, y, z].every(Number.isFinite)) throw new RangeError('RopeSim: the knock is no number');
     const r = this.get(id), n = this.points, middle = at * (n - 1);
     for (let i = 1; i < n - 1; i++) {
       const k = Math.max(0, 1 - Math.abs(i - middle) / 2.5), v = (id * n + i) * 3;
@@ -222,13 +257,36 @@ export class RopeSim {
 
   /** A place on it as it is drawn now, 0 at `from` to 1 at `to`. */
   at(id: number, along: number, out: { x: number; y: number; z: number }): void {
-    this.get(id);
-    const f = Math.min(1, Math.max(0, along)) * (this.points - 1), i = Math.min(this.points - 2, Math.floor(f)), t = f - i, o = (id * this.points + i) * 3, a = this.alpha;
-    const p = (c: number): number => { const k = o + c, l = k + 3, u = this.before[k] + (this.now[k] - this.before[k]) * a, v = this.before[l] + (this.now[l] - this.before[l]) * a; return u + (v - u) * t; };
+    const w = this.behind(id), f = Math.min(1, Math.max(0, along)) * (this.points - 1), i = Math.min(this.points - 2, Math.floor(f)), t = f - i, o = (id * this.points + i) * 3, a = this.alpha, s = f / (this.points - 1);
+    const p = (c: number): number => { const k = o + c, l = k + 3, u = this.before[k] + (this.now[k] - this.before[k]) * a, v = this.before[l] + (this.now[l] - this.before[l]) * a; return u + (v - u) * t + w[c] + (w[c + 3] - w[c]) * s; };
     const x = p(0), y = p(1), z = p(2);
     out.x = x;
     out.y = y;
     out.z = z;
+  }
+
+  /** Every point as it is drawn now, x, y, z, from `out[o]` on and `stride` numbers apart. */
+  drawn(id: number, out: Float32Array | Float64Array, o = 0, stride = 3): void {
+    const w = this.behind(id), n = this.points, k = id * n * 3, a = this.alpha;
+    for (let i = 0; i < n; i++) for (let c = 0; c < 3; c++) {
+      const j = k + i * 3 + c;
+      out[o + i * stride + c] = this.before[j] + (this.now[j] - this.before[j]) * a + w[c] + ((w[c + 3] - w[c]) * i) / (n - 1);
+    }
+  }
+
+  /**
+   * The picture is up to a step behind, but what the ends are tied to is drawn where it is. So the whole rope is drawn
+   * moved on by what its ends are behind, and they sit where they are tied.
+   */
+  private behind(id: number): Float64Array {
+    const r = this.get(id), w = this.lag, g = this.goal, e = id * 6, k = id * this.points * 3, l = k + (this.points - 1) * 3, a = this.alpha;
+    for (let c = 0; c < 3; c++) {
+      if (r.from) w[c] = g[e + c] - this.before[k + c] - (this.now[k + c] - this.before[k + c]) * a;
+      if (r.to) w[c + 3] = g[e + 3 + c] - this.before[l + c] - (this.now[l + c] - this.before[l + c]) * a;
+      if (!r.from) w[c] = r.to ? w[c + 3] : 0;
+      if (!r.to) w[c + 3] = w[c];
+    }
+    return w;
   }
 
   /** How far its ends are apart, against its length: 1 and more is taut. */
@@ -243,19 +301,21 @@ export class RopeSim {
   }
 
   private read(anchor: RopeAnchor | null, o: number): void {
-    const g = this.goal;
     if (!anchor) return;
     if (!('on' in anchor)) {
-      g[o] = anchor.x;
-      g[o + 1] = anchor.y;
-      g[o + 2] = anchor.z;
+      this.put(o, anchor.x, anchor.y, anchor.z);
       return;
     }
     const { position: p, quaternion: q } = anchor.on, [x, y, z] = anchor.at;
     const tx = 2 * (q.y * z - q.z * y), ty = 2 * (q.z * x - q.x * z), tz = 2 * (q.x * y - q.y * x);
-    g[o] = p.x + x + q.w * tx + q.y * tz - q.z * ty;
-    g[o + 1] = p.y + y + q.w * ty + q.z * tx - q.x * tz;
-    g[o + 2] = p.z + z + q.w * tz + q.x * ty - q.y * tx;
+    this.put(o, p.x + x + q.w * tx + q.y * tz - q.z * ty, p.y + y + q.w * ty + q.z * tx - q.x * tz, p.z + z + q.w * tz + q.x * ty - q.y * tx);
+  }
+
+  private put(o: number, x: number, y: number, z: number): void {
+    if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) throw new RangeError('RopeSim: what a rope is tied to is nowhere');
+    this.goal[o] = x;
+    this.goal[o + 1] = y;
+    this.goal[o + 2] = z;
   }
 
   /** The first shape: a parabola of its length between two ends, straight down from one. */
@@ -295,14 +355,16 @@ export class RopeSim {
         for (let c = 0; c < 3; c++) p[o + i * 3 + c] = point(lo, t, c);
       }
     }
-    // What would hang through the ground lies in a bow beside the way.
+    // What would hang through the ground lies in a bow beside the way; from one end, stretched out on it.
     const flat = Math.sqrt(dx * dx + dz * dz) || 1;
     for (let i = 0; i < n; i++) {
       const k = o + i * 3, deep = this.ground(p[k], p[k + 2]) + r.radius - p[k + 1];
-      if (deep <= 0) continue;
+      if (!(deep > 0)) continue;
       p[k + 1] += deep;
-      p[k] -= b === a ? 0 : (dz / flat) * deep;
+      p[k] += b === a ? deep : (-dz / flat) * deep;
       p[k + 2] += b === a ? 0 : (dx / flat) * deep;
+      const top = this.ground(p[k], p[k + 2]) + r.radius;
+      if (top > p[k + 1]) p[k + 1] = top;
     }
     this.speed.fill(0, o, o + n * 3);
     this.before.set(p.subarray(o, o + n * 3), o);
@@ -323,7 +385,9 @@ export class RopeSim {
 
   /** On by a frame. Whole steps of 1/60 s, the rest is kept; after a long frame at most four are made up for. */
   update(dt: number): void {
+    if (!Number.isFinite(dt)) throw new RangeError('RopeSim: the time step is no number');
     const g = this.goal, e = this.ends, n = this.points;
+    this.was.set(g);
     for (const r of this.ropes) {
       if (!r) continue;
       const o = r.slot * 6;
@@ -334,16 +398,21 @@ export class RopeSim {
       for (let c = 0; c < 6; c++) if (c < 3 ? r.from : r.to) far = Math.max(far, Math.abs(g[o + c] - e[o + c]));
       if (far > NUDGE) this.stir(r);
     }
-    this.left += dt;
-    let steps = Math.floor(this.left / ROPE_STEP + 1e-9);
-    this.left = Math.max(0, this.left - steps * ROPE_STEP);
-    steps = Math.min(steps, MOST_STEPS);
+    // What a step reaches lies between two pictures: there its ends are where they were at that time.
+    const late = this.left;
+    this.left += Math.max(0, dt);
+    const all = Math.floor(this.left / ROPE_STEP + 1e-9), steps = Math.min(all, MOST_STEPS);
+    this.left = Math.max(0, this.left - all * ROPE_STEP);
     let any = false;
     for (const r of this.ropes) {
       if (!r?.awake) continue;
       any = true;
-      for (let s = 1; s <= steps; s++) this.step(r, (s - 1) / steps, 1 / steps);
-      if (steps > 0) for (let c = 0; c < 6; c++) if (c < 3 ? r.from : r.to) e[r.slot * 6 + c] = g[r.slot * 6 + c];
+      for (let s = 1; s <= steps; s++) {
+        const t = dt > 0 ? Math.min(1, Math.max(0, (((s * all) / steps) * ROPE_STEP - late) / dt)) : 1;
+        for (let c = r.slot * 6; c < r.slot * 6 + 6; c++) this.aim[c] = this.was[c] + (g[c] - this.was[c]) * t;
+        this.step(r);
+        for (let c = 0; c < 6; c++) if (c < 3 ? r.from : r.to) e[r.slot * 6 + c] = this.aim[r.slot * 6 + c];
+      }
       if (r.still >= REST) {
         r.awake = false;
         const a = r.slot * n * 3;
@@ -355,9 +424,9 @@ export class RopeSim {
     if (any) this.changes++;
   }
 
-  private step(r: Rope, from: number, share: number): void {
+  private step(r: Rope): void {
     const n = this.points, o = r.slot * n * 3, last = o + (n - 1) * 3, e = r.slot * 6;
-    const p = this.now, v = this.speed, q = this.old, h = ROPE_STEP / SUBSTEPS, g = this.goal, w = this.ends;
+    const p = this.now, v = this.speed, q = this.old, h = ROPE_STEP / SUBSTEPS, g = this.aim, w = this.ends;
     this.before.set(p.subarray(o, last + 3), o);
     // Taut, it gives, for the ends are where they are; drawn a little tighter than that, it hangs straight.
     const cx = (r.from ? g[e] : p[o]) - (r.to ? g[e + 3] : p[last]), cy = (r.from ? g[e + 1] : p[o + 1]) - (r.to ? g[e + 4] : p[last + 1]), cz = (r.from ? g[e + 2] : p[o + 2]) - (r.to ? g[e + 5] : p[last + 2]);
@@ -367,7 +436,7 @@ export class RopeSim {
     const tip = r.to || r.load <= 0 ? 1 : (r.weight * rest) / (r.weight * rest + r.load);
     let fastest = 0;
     for (let s = 0; s < SUBSTEPS; s++) {
-      const t = from + (share * (s + 1)) / SUBSTEPS;
+      const t = (s + 1) / SUBSTEPS;
       for (let i = first; i < end; i++) {
         const k = o + i * 3, wet = this.water ? Math.min(1, Math.max(0, (this.water(p[k], p[k + 2]) - p[k + 1]) / FLOAT)) : 0;
         const rx = this.feltX * (1 - wet) - v[k], ry = -v[k + 1], rz = this.feltZ * (1 - wet) - v[k + 2], wind = air * Math.sqrt(rx * rx + ry * ry + rz * rz) * (1 - wet);
@@ -415,15 +484,28 @@ export class RopeSim {
         p[k + 2] += bz * f;
       }
       for (let i = first; i < end; i++) {
-        const k = o + i * 3, floor = this.ground(p[k], p[k + 2]) + r.radius;
+        const k = o + i * 3;
+        let floor = this.ground(p[k], p[k + 2]) + r.radius, way = Infinity;
         if (p[k + 1] < floor) {
-          // On the ground it holds, up to as much as it was pressed in.
-          const deep = floor - p[k + 1], sx = p[k] - q[k], sz = p[k + 2] - q[k + 2], slid = Math.sqrt(sx * sx + sz * sz), hold = slid > 0 ? Math.min(1, (0.7 * deep + 2e-5) / slid) : 0;
-          p[k + 1] = floor;
-          p[k] -= sx * hold;
-          p[k + 2] -= sz * hold;
+          const sx = p[k] - q[k], sy = p[k + 1] - q[k + 1], sz = p[k + 2] - q[k + 2], slid = Math.sqrt(sx * sx + sz * sz);
+          way = Math.sqrt(slid * slid + sy * sy);
+          if (floor - p[k + 1] > 2 * r.radius + STEEP * way) {
+            // No slope is that steep: it ran into the side of something, and stops there.
+            p[k] = q[k];
+            p[k + 2] = q[k + 2];
+            floor = this.ground(p[k], p[k + 2]) + r.radius;
+          } else {
+            // On the ground it holds, up to as much as it was pressed in.
+            const hold = slid > 0 ? Math.min(1, (0.7 * (floor - p[k + 1]) + 2e-5) / slid) : 0;
+            p[k] -= sx * hold;
+            p[k + 2] -= sz * hold;
+          }
+          p[k + 1] = Math.max(p[k + 1], floor);
         }
         for (let c = 0; c < 3; c++) v[k + c] = (p[k + c] - q[k + c]) / h;
+        // The ground gives no speed: it goes on no faster than it came.
+        const fast = way < Infinity ? Math.sqrt(v[k] * v[k] + v[k + 1] * v[k + 1] + v[k + 2] * v[k + 2]) * h : 0;
+        if (fast > way) for (let c = 0; c < 3; c++) v[k + c] *= way / fast;
       }
       // Neighbours drag each other along: that is what takes the shiver out of a rope.
       for (let i = Math.max(1, first); i < Math.min(n - 1, end); i++) {
@@ -451,10 +533,14 @@ export class RopeSim {
     };
   }
 
-  /** Back to a {@link save}. The same ropes must be there, added in the same order. */
+  /**
+   * Back to a {@link save}. The same ropes must be there, added in the same order. An end that was let go since is tied
+   * again to what it was tied to last.
+   */
   restore(save: RopeSave): void {
     const n = this.points * 3, there = this.ropes.flatMap((r) => (r ? [r.slot] : []));
     if (save.version !== 1 || save.ropes.length !== there.length || save.ropes.some((r, i) => r.slot !== there[i] || r.numbers.length !== n * 3 + 6)) throw new Error('RopeSim: this save is of other ropes');
+    for (const s of save.ropes) for (const end of ['from', 'to'] as const) if (s[end] && !this.ropes[s.slot]![end] && !this.ropes[s.slot]!.lost[end]) throw new Error(`RopeSim: tie the end \`${end}\` of rope ${s.slot} before this save is restored`);
     this.left = save.left;
     this.alpha = save.left / ROPE_STEP;
     [this.feltX, this.feltZ] = save.wind;
@@ -464,8 +550,12 @@ export class RopeSim {
       r.length = s.length;
       r.awake = s.awake;
       r.still = s.still;
-      if (!s.from) r.from = null;
-      if (!s.to) r.to = null;
+      for (const [end, o] of [['from', 0], ['to', 3]] as const) {
+        const tied: RopeAnchor | null = r[end] ?? r.lost[end];
+        r.lost[end] = s[end] ? null : tied;
+        r[end] = s[end] ? tied : null;
+        this.read(r[end], s.slot * 6 + o);
+      }
       [this.now, this.before, this.speed].forEach((a, i) => a.set(s.numbers.slice(i * n, (i + 1) * n), s.slot * n));
       this.ends.set(s.numbers.slice(n * 3), s.slot * 6);
     }

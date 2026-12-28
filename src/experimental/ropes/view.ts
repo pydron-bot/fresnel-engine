@@ -184,22 +184,19 @@ export class RopeView {
   }
 
   private fill(blow: number): void {
-    const { sim, data } = this, n = sim.points, a = sim.alpha;
+    const { sim, data } = this, n = sim.points;
     this.rows.length = 0;
     for (let id = 0; id < sim.capacity; id++) {
       if (!sim.has(id)) { this.looks.delete(id); continue; }
       if (this.looks.get(id)?.made !== sim.info(id).made) { this.dress(id); this.seen = sim.changes; }
       const look = this.looks.get(id)!, info = sim.info(id), o = this.rows.length * this.row * 4, from = id * n * 3;
       this.rows.push(id);
-      let far = 0, low = Infinity, x = 0, y = 0, z = 0;
+      let far = 0, low = Infinity;
+      sim.drawn(id, data, o + HEAD * 4, 4);
       for (let i = 0; i < n; i++) {
-        const k = from + i * 3, to = o + (HEAD + i) * 4, px = sim.before[k] + (sim.now[k] - sim.before[k]) * a, py = sim.before[k + 1] + (sim.now[k + 1] - sim.before[k + 1]) * a, pz = sim.before[k + 2] + (sim.now[k + 2] - sim.before[k + 2]) * a;
-        if (i > 0) far += Math.hypot(px - x, py - y, pz - z);
-        [x, y, z] = [px, py, pz];
-        low = Math.min(low, py);
-        data[to] = px;
-        data[to + 1] = py;
-        data[to + 2] = pz;
+        const to = o + (HEAD + i) * 4;
+        if (i > 0) far += Math.hypot(data[to] - data[to - 4], data[to + 1] - data[to - 3], data[to + 2] - data[to - 2]);
+        low = Math.min(low, data[to + 1]);
         data[to + 3] = far;
       }
       // The more it sags, the wider and the slower it swings. One that lies on something keeps still.

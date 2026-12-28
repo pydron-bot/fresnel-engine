@@ -30,12 +30,13 @@ const harbour = new Harbour(), view = new RopeView(harbour.ropes), ship = boat()
 const hookEnd = new THREE.Mesh(new THREE.TorusGeometry(0.07, 0.022, 10, 20, 4.6), new THREE.MeshStandardNodeMaterial({ color: 0x9aa0a4, roughness: 0.3, metalness: 0.8 }));
 hookEnd.castShadow = true;
 scene.add(quay(), ship, puller, load1, hookEnd, view.object);
-harbour.wind = Number(query.get('wind') ?? 3);
+const WIND = 3, DUSK = 1, asked = (key: string, otherwise: number, most: number): number => { const v = Number(query.get(key) ?? otherwise); return Number.isFinite(v) ? Math.min(most, Math.max(0, v)) : otherwise; };
+harbour.wind = asked('wind', WIND, 16);
 const setDusk = (v: number): void => {
   air.set(v);
   view.glow.value = 2.6 * v ** 2;
 };
-setDusk(Number(query.get('dusk') ?? 1));
+setDusk(asked('dusk', DUSK, 1));
 harbour.ropes.setWind(harbour.wind * 0.8, harbour.wind * -0.6);
 harbour.ropes.settle(6);
 
@@ -52,8 +53,8 @@ const go = (s: Spot): void => {
 };
 const lab = createLab('ropes', [
   { kind: 'buttons', label: 'See', buttons: [{ id: 'quay', label: 'The quay', hotkey: 'Digit1', onClick: () => go('quay') }, { id: 'lines', label: 'Mooring lines', hotkey: 'Digit2', onClick: () => go('lines') }, { id: 'towing', label: 'Tow rope', hotkey: 'Digit3', onClick: () => go('tow') }, { id: 'lamps', label: 'Lamps', hotkey: 'Digit4', onClick: () => go('lamps') }] },
-  { kind: 'slider', id: 'wind', label: 'Wind', min: 0, max: 16, step: 0.5, value: harbour.wind, unit: ' m/s', onInput: (v) => { harbour.wind = v; } },
-  { kind: 'slider', id: 'dusk', label: 'Evening', min: 0, max: 1, step: 0.05, value: air.dusk.value, onInput: setDusk },
+  { kind: 'slider', id: 'wind', label: 'Wind', min: 0, max: 16, step: 0.5, value: WIND, unit: ' m/s', onInput: (v) => { harbour.wind = v; } },
+  { kind: 'slider', id: 'dusk', label: 'Evening', min: 0, max: 1, step: 0.05, value: DUSK, onInput: setDusk },
   { kind: 'buttons', label: 'Do something', buttons: [
     { id: 'drive', label: 'Tow, or stop', hotkey: 'KeyT', onClick: () => harbour.drive() }, { id: 'back', label: 'Tow again from the start', hotkey: 'KeyR', onClick: () => harbour.reset() },
     { id: 'cast', label: 'Stern line off, or on', hotkey: 'KeyC', onClick: () => harbour.castOff() }, { id: 'swing', label: 'Swing the hook', hotkey: 'KeyH', onClick: () => harbour.ropes.knock(harbour.hook, 0.85, 2.6, 0, 1.6) },
