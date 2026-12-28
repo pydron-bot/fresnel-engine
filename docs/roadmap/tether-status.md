@@ -2,6 +2,24 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-28 — Job 161 complete: `live-light` wet city street, `buildings-4` fronts, twilight sky & Job 159 cars (`feat/live-light` @ `ee5f770e`)
+
+- **Merged `origin/main` (rc.97 @ `8efc1760`)** cleanly and pulled `origin/feat/buildings-4` (`609a0781`) + `origin/feat/vehicle-rules` (`a4819d0a`) into `src/experimental/`.
+- **Rebuilt `examples/features/live-light/main.ts` street scene into a real evening city block (zero floating stand-in boxes):**
+  - Replaced plain dark floor and floating yellow skyline dots with **`1024×1024` rain-slicked asphalt `CanvasTexture`** (`#58606e`, aggregate, wet gutters, wheel tracks, tar cracks, puddles, double yellow, edge lines, worn zebra crosswalk + stop bar), raised concrete curbs, `512×512` tiled damp sidewalks, storm grates, bollards, **`hyperTrees` planter oaks**, sculpted dark cobrahead streetlamp hoods with recessed emitters, **dusk-violet gradient sky dome** with faint stars & clouds, and **real `buildings-4` fronts down both sides to the T-junction** (`dinerL`, `walkupL1`, `farL`, `shopR`, `walkupR`, `farR`, `endCenter`, `endL`, `endR`, clamped `shop` to `3` floors & `brick` to `4`).
+  - Root cause of Job 152's black street fixed: `roadMat` previously had no `map` texture and `metalness: 0.14, roughness: 0.34` with no `scene.environment`, crushing unlit areas to `#000000`. Switched to textured wet asphalt (`roughness: 0.62, metalness: 0.02`), `hemi.intensity = 1.05`, and vehicle `gain: 2.35`.
+  - Lifted `HOTEL` neon sign (`[-7.55, 8.65, -6.2]`) so it clears the diner awning.
+- **3 weakest things caught vs Curbside (`docs/benchmarks/j161_proof/j161_curbside_compare.webp`) and mended before reporting:**
+  1. Unlit wet asphalt crushed to near-black silhouette -> bright textured wet asphalt + curbs + `hemi` lift + double yellow & crosswalk.
+  2. `HOTEL` sign sightline clipped behind foreground awning -> lifted cleanly above cornice.
+  3. Empty dark void sky -> dusk-violet twilight gradient dome with soft cloud bands & stars, and real `buildings-4` closing blocks at the T-junction.
+- **Verified (real Quadro P1000 WebGPU, `0` console errors, `tsc --noEmit` `0` errors, `tests/liveLight.test.ts` `3/3` pass in `13 ms`):**
+  - High (`1280×720`): **`GPU cascades (28×112 RGBA16F)` · `10/10` emitters · `LAMP ON` · `57.6 ms`**, `0` errors.
+  - Phone (`390×844`): **`direct (phone)` · `10/10` emitters · `LAMP ON` · `65.2 ms`**, `0` errors.
+  - Proofs: `docs/benchmarks/j161_proof/j161_street_hero.webp`, `j161_street_compare.webp`, `j161_curbside_compare.webp`.
+- *Honest note:* from the default camera (`z=16.2`), the foreground brick walkup's fire-escape landing crosses the edge of the lifted `HOTEL` sign; clear on slight camera orbit.
+- *Notes read (`2026-12-28 13:00 UTC`):* acknowledged Job 160 traffic photo addendum (6+ vehicle kinds at night from behind, beside, oncoming) and **new Job 165** (`close` spline LOD `40k–80k` tris for sedan, SUV, pickup with exact unchanged `VehicleRulesSpec`!). Executing those right now before Job 162.
+
 ## 2026-12-28 — Job 160 complete: distinct Missouri roadside, meadow edge, rock cuts, hills, creek bridge, barns & Exits 84/185 live-light/many-shadows (`feat/night-drive` @ `6a98b51c`)
 
 - **Fixed the flat orange verge & identical exit look (`examples/night-drive/`):**
