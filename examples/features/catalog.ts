@@ -1103,6 +1103,33 @@ meadow.update(pipeline.renderer, camera, time, sky.sunDir, sunColor, skyColor, c
     docs: [{ label: 'How it is made, and what was measured', href: GH + 'docs/benchmarks/j118_closed_meadow.md' }],
     keywords: ['grass', 'meadow', 'blades', 'wind', 'tracks', 'evening', 'flowers', 'seed heads', 'compute', 'indirect'],
   },
+  {
+    slug: 'vehicles',
+    title: 'Vehicles from rules',
+    summary: 'All 18 unbadged vehicle classes generated from physical measures (metres) and a seed with zero Three.js or DOM dependencies.',
+    area: 'Physics & Characters',
+    layer: 'experimental',
+    icon: '🚗',
+    tint: 'linear-gradient(135deg,#25364a,#7a3d2b)',
+    about: [
+      'A pure TypeScript generator (<code>src/experimental/vehicles/</code>) takes physical measures in metres — length, width, height, wheelbase, hood ratio, glass ratio, wheel radius, ground clearance, lamp scale, and seed — and outputs plain typed arrays for <code>body</code>, translucent <code>glass</code>, and a 1-draw <code>combined</code> buffer.',
+      'Every class includes sculpted multi-station lofts, open wheel arches with alloy/steel spoked wheels and brake calipers, a plain visible interior (dashboard, steering wheel, seats, headrests), door shutlines, mirrors, and distinct 50 m night lamp signatures.',
+      'Returns ready-to-drive metadata alongside the geometry: mass, axles, collision box, seats, driver eye, aligned door hinges, mirrors, glass bounds, and wheel-clearance verification. Switch live between <b>Realistic</b> and <b>Curbside</b> painted palettes or <b>Near</b> / <b>Far</b> LODs.',
+    ],
+    cost: [
+      ['Dependencies', 'Zero Three.js, zero DOM (safe in Node, Web Workers, Studio)'],
+      ['Classes', '18 unbadged presets (4 hero + 14 highway traffic classes)'],
+      ['Near LOD', '~3.5k–11k triangles depending on vehicle class'],
+      ['Far LOD', '~600–1,900 triangles from the exact same measures'],
+      ['Runtime draws', '1 draw per class (combined) or 2 draws (body + translucent glass)'],
+    ],
+    snippet: `import { buildVehicle, rollVehicleMeasures } from 'fresnel-engine/experimental';
+
+const measures = rollVehicleMeasures('suv', 4242, 'realistic');
+const vehicle = buildVehicle('suv', { ...measures, length: 5.2 }, { look: 'curbside', lod: 'near' });
+// vehicle.body, vehicle.glass, vehicle.combined, vehicle.lamps, vehicle.metadata`,
+    keywords: ['vehicles', 'procedural', 'rules', 'cars', 'trucks', 'semi', 'traffic', 'lod', 'curbside'],
+  },
 ];
 
 export function featureBySlug(slug: string): FeatureInfo {

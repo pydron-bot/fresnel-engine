@@ -1,0 +1,369 @@
+/**
+ * Feature page: Rule-based Parametric Vehicles (`src/experimental/vehicles/`).
+ * Drag physical measures (metres), roll deterministic seeds, switch Realistic vs Curbside looks,
+ * toggle Near/Far LOD, inspect the plain interior through translucent glass, or view all 14 traffic
+ * classes side-by-side in Studio Day or 50 m Night Lamp signature mode.
+ */
+import * as THREE from 'three/webgpu';
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import {
+  buildVehicle, getPreset, rollVehicleMeasures, VEHICLE_PRESETS,
+  type VehicleKind, type VehicleLod, type VehicleLook, type VehicleMeasures,
+} from '../../../src/experimental/vehicles';
+
+const TRAFFIC_14: readonly VehicleKind[] = [
+  'compact', 'coupe', 'crossover', 'suv', 'minivan', 'pickup_trailer', 'delivery_van',
+  'box_truck', 'coach', 'rv', 'day_cab', 'tanker', 'flatbed', 'police',
+];
+
+const params = new URLSearchParams(location.search);
+let currentKind: VehicleKind = (params.get('kind') as VehicleKind) || 'crossover';
+if (!VEHICLE_PRESETS.some((p) => p.kind === currentKind)) currentKind = 'crossover';
+let currentLook: VehicleLook = params.get('look') === 'curbside' ? 'curbside' : 'realistic';
+let currentLod: VehicleLod = params.get('lod') === 'far' ? 'far' : 'near';
+let nightMode = params.get('night') === '1';
+let clearGlass = true;
+let lineupMode = params.get('lineup') === '1';
+let currentMeasures: VehicleMeasures = { ...getPreset(currentKind).measures };
+
+const backendEl = document.getElementById('backend')!;
+const statsEl = document.getElementById('stats')!;
+const metaEl = document.getElementById('meta')!;
+const kindSel = document.getElementById('kindSel') as HTMLSelectElement;
+const slidersEl = document.getElementById('sliders')!;
+const labelsEl = document.getElementById('labels')!;
+
+for (const p of VEHICLE_PRESETS) {
+  const o = document.createElement('option');
+  o.value = p.kind;
+  o.textContent = p.label + (TRAFFIC_14.includes(p.kind) ? ' (traffic)' : ' (hero)');
+  if (p.kind === currentKind) o.selected = true;
+  kindSel.appendChild(o);
+}
+
+const renderer = new THREE.WebGPURenderer({ antialias: true, forceWebGL: params.get('backend') === 'webgl' });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+await renderer.init();
+document.body.appendChild(renderer.domElement);
+const isWebGPU = !(renderer.backend as { isWebGLBackend?: boolean })?.isWebGLBackend;
+backendEl.textContent = isWebGPU ? 'WebGPU' : 'WebGL2';
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 400);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.dampingFactor = 0.08;
+controls.maxPolarAngle = Math.PI * 0.495;
+
+// Studio lights (swapped dynamically between Studio Day and 50 m Night Lamps)
+const hemi = new THREE.HemisphereLight(0xf1f5f9, 0x334155, 1.35);
+const key = new THREE.DirectionalLight(0xfff7e8, 2.3);
+key.position.set(12, 18, 14);
+const fill = new THREE.DirectionalLight(0xbdd7ff, 1.1);
+fill.position.set(-14, 10, 8);
+const rim = new THREE.DirectionalLight(0xe2e8f0, 1.25);
+rim.position.set(-8, 9, -16);
+scene.add(hemi, key, fill, rim);
+
+const floor = new THREE.Mesh(
+  new THREE.PlaneGeometry(240, 240),
+  new THREE.MeshStandardMaterial({ color: 0x38414e, roughness: 0.85, metalness: 0.05 }),
+);
+floor.rotation.x = -Math.PI / 2;
+scene.add(floor);
+
+const grid = new THREE.GridHelper(120, 60, 0x64748b, 0x334155);
+grid.position.y = 0.008;
+scene.add(grid);
+
+const rootGroup = new THREE.Group();
+scene.add(rootGroup);
+
+const bodyMatReal = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.34, metalness: 0.28 });
+const bodyMatCurb = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, metalness: 0.04 });
+const glassMatClear = new THREE.MeshPhysicalMaterial({
+  vertexColors: true, transparent: true, opacity: 0.56, roughness: 0.06, metalness: 0.22,
+  emissive: 0x16283b, emissiveIntensity: 0.65, depthWrite: false, side: THREE.DoubleSide,
+});
+const glassMatSolid = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.12, metalness: 0.42, side: THREE.DoubleSide });
+const lampHeadMat = new THREE.MeshBasicMaterial({ color: 0xfff5d6 });
+const lampTailMat = new THREE.MeshBasicMaterial({ color: 0xff2626 });
+const lampAmberMat = new THREE.MeshBasicMaterial({ color: 0xff9d1a });
+const lampBlueMat = new THREE.MeshBasicMaterial({ color: 0x2a80ff });
+const lampGeo = new THREE.SphereGeometry(0.085, 8, 6);
+
+const disposables: THREE.BufferGeometry[] = [];
+const labelItems: { el: HTMLDivElement; pos: THREE.Vector3 }[] = [];
+
+function clearSceneGroup(): void {
+  while (rootGroup.children.length) rootGroup.remove(rootGroup.children[0]);
+  while (disposables.length) disposables.pop()!.dispose();
+  labelsEl.innerHTML = '';
+  labelItems.length = 0;
+}
+
+function makeGeo(arr: { positions: Float32Array; normals: Float32Array; colors: Float32Array; indices: Uint32Array }): THREE.BufferGeometry {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(arr.positions, 3));
+  g.setAttribute('normal', new THREE.BufferAttribute(arr.normals, 3));
+  g.setAttribute('color', new THREE.BufferAttribute(arr.colors, 3));
+  g.setIndex(new THREE.BufferAttribute(arr.indices, 1));
+  disposables.push(g);
+  return g;
+}
+
+function addLampMeshes(target: THREE.Group, gen: ReturnType<typeof buildVehicle>, scale = 1): void {
+  if (!nightMode) return; // Studio Day shows the crisp flush built-in headlamp/taillamp bezels!
+  const addDot = (p: [number, number, number], mat: THREE.Material, s: number) => {
+    const m = new THREE.Mesh(lampGeo, mat);
+    m.position.set(p[0], p[1], p[2]);
+    m.scale.setScalar(s * scale);
+    target.add(m);
+  };
+  for (const h of gen.lamps.headLamps) addDot(h, lampHeadMat, 2.2);
+  for (const t of gen.lamps.tailLamps) addDot(t, lampTailMat, 2.0);
+  for (const mk of gen.lamps.markers) addDot([mk[0], mk[1], mk[2]], mk[3] ? lampTailMat : lampAmberMat, 1.5);
+  for (const em of gen.lamps.emergency) addDot([em[0], em[1], em[2]], em[3] ? lampBlueMat : lampTailMat, 2.4);
+}
+
+function applyLighting(): void {
+  if (nightMode) {
+    scene.background = new THREE.Color(0x03060d);
+    scene.fog = new THREE.Fog(0x03060d, 35, 130);
+    hemi.intensity = 0.20;
+    key.intensity = 0.28;
+    fill.intensity = 0.14;
+    rim.intensity = 0.35;
+    (floor.material as THREE.MeshStandardMaterial).color.setHex(0x11151d);
+    grid.visible = false;
+  } else {
+    scene.background = new THREE.Color(0x98a4b2);
+    scene.fog = new THREE.Fog(0x98a4b2, 40, 160);
+    hemi.intensity = 1.40;
+    key.intensity = 2.25;
+    fill.intensity = 1.15;
+    rim.intensity = 1.25;
+    (floor.material as THREE.MeshStandardMaterial).color.setHex(0x4a5460);
+    grid.visible = true;
+  }
+}
+
+function rebuild(): void {
+  clearSceneGroup();
+  applyLighting();
+  const bMat = currentLook === 'curbside' ? bodyMatCurb : bodyMatReal;
+  const gMat = clearGlass ? glassMatClear : glassMatSolid;
+
+  if (lineupMode) {
+    const cols = 5;
+    let totalTris = 0;
+    for (let i = 0; i < TRAFFIC_14.length; i++) {
+      const k = TRAFFIC_14[i];
+      const gen = buildVehicle(k, { seed: currentMeasures.seed + i * 7 }, { look: currentLook, lod: currentLod });
+      totalTris += gen.combined.triangleCount;
+      const col = i % cols;
+      const row = Math.floor(i / cols);
+      const x = (col - 2) * 7.4;
+      const z = (row - 1) * 23.0;
+      const grp = new THREE.Group();
+      grp.position.set(x, 0, z);
+      grp.rotation.y = nightMode ? Math.PI : -0.35;
+      grp.add(new THREE.Mesh(makeGeo(gen.body), bMat));
+      if (gen.glass.triangleCount > 0) grp.add(new THREE.Mesh(makeGeo(gen.glass), gMat));
+      addLampMeshes(grp, gen, nightMode ? 1.2 : 0.85);
+      rootGroup.add(grp);
+      if (!nightMode) {
+        const el = document.createElement('div');
+        el.className = 'vlbl';
+        el.style.fontSize = '9.5px';
+        el.textContent = `${getPreset(k).label}`;
+        labelsEl.appendChild(el);
+        labelItems.push({ el, pos: new THREE.Vector3(x, gen.measures.height + 0.55, z) });
+      }
+    }
+    statsEl.textContent = `14 remade traffic classes · ${currentLook} · ${currentLod} · total ${totalTris.toLocaleString()} tris`;
+    metaEl.textContent = 'Every class driven by src/experimental/vehicles/ (zero boxes with wheels).';
+    return;
+  }
+
+  const gen = buildVehicle(currentKind, currentMeasures, { look: currentLook, lod: currentLod });
+  currentMeasures = gen.measures;
+  const grp = new THREE.Group();
+  grp.add(new THREE.Mesh(makeGeo(gen.body), bMat));
+  if (gen.glass.triangleCount > 0) grp.add(new THREE.Mesh(makeGeo(gen.glass), gMat));
+  addLampMeshes(grp, gen, nightMode ? 1.2 : 0.85);
+  rootGroup.add(grp);
+
+  statsEl.textContent = `${getPreset(currentKind).label} · ${currentLook} · ${currentLod} · ${gen.combined.triangleCount.toLocaleString()} tris (body ${gen.body.triangleCount.toLocaleString()} + glass ${gen.glass.triangleCount.toLocaleString()})`;
+  const md = gen.metadata;
+  metaEl.textContent = [
+    `mass: ${md.massKg} kg   axles: ${md.axles.length}   wheelClear: ${md.wheelClearanceOk ? 'OK' : 'FAIL'}`,
+    `seats: ${md.seats.length}   doors: ${md.doors.length}   mirrors: ${md.mirrors.length}`,
+    `lamps: ${gen.lamps.headLamps.length}H / ${gen.lamps.tailLamps.length}T / ${gen.lamps.markers.length}M / ${gen.lamps.emergency.length}E`,
+    `driverEye: [${md.driverEye.map((n) => n.toFixed(2)).join(', ')}] m`,
+    `seed: ${gen.seed}`,
+  ].join('\n');
+}
+
+function frameCamera(): void {
+  if (lineupMode) {
+    if (nightMode) {
+      camera.position.set(0, 12, 66);
+      controls.target.set(0, 1.4, -2);
+    } else {
+      camera.position.set(28, 22, 54);
+      controls.target.set(0, 1.2, 0);
+    }
+  } else {
+    const L = currentMeasures.length;
+    const dist = Math.max(4.8, L * (nightMode ? 1.5 : 1.15));
+    camera.position.set(dist * 0.72, Math.max(1.5, currentMeasures.height * 0.95), dist * 0.78);
+    controls.target.set(0, currentMeasures.height * 0.48, 0);
+  }
+  controls.update();
+}
+
+const SLIDER_DEFS: { key: keyof VehicleMeasures; label: string; min?: number; max?: number; step: number; unit: string }[] = [
+  { key: 'length', label: 'Length', step: 0.05, unit: 'm' },
+  { key: 'width', label: 'Width', step: 0.02, unit: 'm' },
+  { key: 'height', label: 'Height', step: 0.02, unit: 'm' },
+  { key: 'wheelbase', label: 'Wheelbase', step: 0.04, unit: 'm' },
+  { key: 'hoodRatio', label: 'Hood ratio', min: 0.06, max: 0.42, step: 0.01, unit: '' },
+  { key: 'glassRatio', label: 'Glass ratio', min: 0.20, max: 0.48, step: 0.01, unit: '' },
+  { key: 'wheelRadius', label: 'Wheel radius', step: 0.01, unit: 'm' },
+  { key: 'groundClearance', label: 'Clearance', min: 0.10, max: 0.42, step: 0.01, unit: 'm' },
+  { key: 'lampScale', label: 'Lamp scale', min: 0.55, max: 1.6, step: 0.05, unit: 'x' },
+];
+
+function renderSliders(): void {
+  const p = getPreset(currentKind);
+  slidersEl.innerHTML = '';
+  for (const def of SLIDER_DEFS) {
+    const wrap = document.createElement('div');
+    wrap.className = 'sl';
+    const lbl = document.createElement('label');
+    lbl.textContent = def.label;
+    const rng = p.ranges[def.key as keyof typeof p.ranges];
+    const lo = def.min ?? rng?.[0] ?? 0;
+    const hi = def.max ?? rng?.[1] ?? 1;
+    const inp = document.createElement('input');
+    inp.type = 'range';
+    inp.min = String(lo);
+    inp.max = String(hi);
+    inp.step = String(def.step);
+    inp.value = String(currentMeasures[def.key]);
+    const val = document.createElement('span');
+    val.textContent = `${Number(currentMeasures[def.key]).toFixed(2)}${def.unit}`;
+    inp.oninput = () => {
+      (currentMeasures as unknown as Record<string, number>)[def.key] = Number(inp.value);
+      val.textContent = `${Number(inp.value).toFixed(2)}${def.unit}`;
+      if (lineupMode) { lineupMode = false; lineupBtn.classList.remove('active'); }
+      rebuild();
+    };
+    wrap.append(lbl, inp, val);
+    slidersEl.appendChild(wrap);
+  }
+}
+
+const lookBtn = document.getElementById('lookBtn')!;
+const lodBtn = document.getElementById('lodBtn')!;
+const sceneBtn = document.getElementById('sceneBtn')!;
+const glassBtn = document.getElementById('glassBtn')!;
+const lineupBtn = document.getElementById('lineupBtn')!;
+const diceBtn = document.getElementById('diceBtn')!;
+
+const syncButtons = () => {
+  lookBtn.textContent = currentLook === 'curbside' ? 'Look: Curbside' : 'Look: Realistic';
+  lodBtn.textContent = currentLod === 'far' ? 'LOD: Far' : 'LOD: Near';
+  sceneBtn.textContent = nightMode ? '50 m Night' : 'Studio Day';
+  sceneBtn.classList.toggle('active', nightMode);
+  glassBtn.textContent = clearGlass ? 'Glass: Clear' : 'Glass: Solid';
+  glassBtn.classList.toggle('active', clearGlass);
+  lineupBtn.classList.toggle('active', lineupMode);
+};
+
+kindSel.onchange = () => {
+  currentKind = kindSel.value as VehicleKind;
+  currentMeasures = { ...getPreset(currentKind).measures };
+  lineupMode = false;
+  syncButtons();
+  renderSliders();
+  rebuild();
+  frameCamera();
+};
+diceBtn.onclick = () => {
+  const nextSeed = (currentMeasures.seed * 1664525 + 1013904223) >>> 0;
+  currentMeasures = rollVehicleMeasures(currentKind, nextSeed % 99999, currentLook);
+  renderSliders();
+  rebuild();
+};
+lookBtn.onclick = () => {
+  currentLook = currentLook === 'realistic' ? 'curbside' : 'realistic';
+  currentMeasures.paintHex = currentLook === 'curbside' ? getPreset(currentKind).curbsidePaintHex : getPreset(currentKind).measures.paintHex;
+  currentMeasures.secondaryHex = currentLook === 'curbside' ? getPreset(currentKind).curbsideSecondaryHex : getPreset(currentKind).measures.secondaryHex;
+  syncButtons();
+  rebuild();
+};
+lodBtn.onclick = () => { currentLod = currentLod === 'near' ? 'far' : 'near'; syncButtons(); rebuild(); };
+sceneBtn.onclick = () => { nightMode = !nightMode; syncButtons(); rebuild(); frameCamera(); };
+glassBtn.onclick = () => { clearGlass = !clearGlass; syncButtons(); rebuild(); };
+lineupBtn.onclick = () => { lineupMode = !lineupMode; syncButtons(); rebuild(); frameCamera(); };
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+syncButtons();
+renderSliders();
+rebuild();
+frameCamera();
+
+const tmpV = new THREE.Vector3();
+let frames = 0;
+function loop(): void {
+  controls.update();
+  renderer.render(scene, camera);
+  for (const li of labelItems) {
+    tmpV.copy(li.pos).project(camera);
+    const vis = tmpV.z > -1 && tmpV.z < 1 && tmpV.x > -1.05 && tmpV.x < 1.05 && tmpV.y > -1.05 && tmpV.y < 1.05;
+    li.el.style.display = vis ? 'block' : 'none';
+    if (vis) {
+      li.el.style.left = `${(tmpV.x * 0.5 + 0.5) * window.innerWidth}px`;
+      li.el.style.top = `${(-tmpV.y * 0.5 + 0.5) * window.innerHeight}px`;
+    }
+  }
+  frames++;
+  (window as unknown as {
+    __vehFrames: number;
+    __vehState: (cfg: { kind?: VehicleKind; look?: VehicleLook; lod?: VehicleLod; night?: boolean; lineup?: boolean; clearGlass?: boolean; patch?: Partial<VehicleMeasures>; cam?: [number, number, number]; target?: [number, number, number] }) => void;
+    __vehInfo: () => { tris: number; kind: string; look: string; lod: string };
+  }).__vehFrames = frames;
+  (window as unknown as { __vehInfo: () => unknown }).__vehInfo = () => ({
+    tris: renderer.info.render.triangles, kind: currentKind, look: currentLook, lod: currentLod,
+  });
+  (window as unknown as { __vehState: (cfg: Record<string, unknown>) => void }).__vehState = (cfg) => {
+    if (typeof cfg.kind === 'string') { currentKind = cfg.kind as VehicleKind; kindSel.value = currentKind; currentMeasures = { ...getPreset(currentKind).measures }; renderSliders(); }
+    if (typeof cfg.look === 'string') currentLook = cfg.look as VehicleLook;
+    if (typeof cfg.lod === 'string') currentLod = cfg.lod as VehicleLod;
+    if (typeof cfg.night === 'boolean') nightMode = cfg.night;
+    if (typeof cfg.lineup === 'boolean') lineupMode = cfg.lineup;
+    if (typeof cfg.clearGlass === 'boolean') clearGlass = cfg.clearGlass;
+    if (cfg.patch && typeof cfg.patch === 'object') { Object.assign(currentMeasures, cfg.patch); renderSliders(); }
+    syncButtons();
+    rebuild();
+    if (Array.isArray(cfg.cam)) {
+      camera.position.set(cfg.cam[0] as number, cfg.cam[1] as number, cfg.cam[2] as number);
+      if (Array.isArray(cfg.target)) controls.target.set(cfg.target[0] as number, cfg.target[1] as number, cfg.target[2] as number);
+      controls.update();
+    } else {
+      frameCamera();
+    }
+  };
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
