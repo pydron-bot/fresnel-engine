@@ -1066,6 +1066,41 @@ light.uLampColor.value.set(0xffcb7b).multiplyScalar(night);`,
     docs: [{ label: 'How to use it, what it costs, and its limits', href: GH + 'docs/roadmap/baked-light.md' }],
     keywords: ['baked', 'lightmap', 'gi', 'global illumination', 'probes', 'garage', 'room', 'interior', 'blackout', 'bounce'],
   },
+  {
+    slug: 'grass',
+    title: 'Evening meadow grass',
+    summary: 'A closed meadow of single thin blades in evening light: clumps, wind, seed heads and flowers, and a car that presses its tracks into it.',
+    area: 'Nature',
+    layer: 'experimental',
+    icon: '🌾',
+    tint: 'linear-gradient(135deg,#2a3e19,#70542a)',
+    about: [
+      'Every blade near you is a curved ribbon of its own, 0.5 to 1.2 cm wide at the foot and 25 to 50 cm long: 7 segments close by, 3 farther away, and tufts of five single triangles beyond that. Short dark tufts between them hide the ground. Nothing is cut out of a picture, so no pixel is drawn for nothing.',
+      'The blades lean together in clumps, bend in slow waves of wind, let the low sun through and never get thinner than a pixel. They take their color from the ground they stand on, so the meadow keeps its color where they end.',
+      'On WebGPU a compute shader places the blades around the camera in every picture and keeps those in view. On WebGL 2 the processor does it, with fewer blades.',
+      'Choose <b>Close-up</b> to see single blades, or switch the grass off to see the ground alone. Experimental: the code is part of this page (<code>examples/features/grass/</code>) and not yet of the engine.',
+    ],
+    cost: [
+      ['Blades in view', 'about 190,000 on High, 330,000 on Ultra, 10,000 to 30,000 on a phone'],
+      ['Graphics time, High', '2.7 ms for the grass at 1920×1080 (chase camera), measured on a Quadro P1000'],
+      ['Graphics time, Ultra', '4.5 ms at 1920×1080, on the same card'],
+      ['Draw calls', '4 for the blades, 2 for seed heads and flowers'],
+      ['Compute passes', '5 a picture on WebGPU, none on WebGL 2'],
+      ['Tracks', 'one 256×256 picture, painted on the processor'],
+      ['Backends', 'WebGPU, and WebGL 2 with about 110,000 blades on High'],
+    ],
+    snippet: `// These two are files of this page, not of the engine:
+import { MeadowTrail } from './meadow';
+import { buildMeadowField } from './meadowField';
+
+const trail = new MeadowTrail();
+const meadow = buildMeadowField(pipeline.renderer, scene, { tier: pipeline.tier, trail });
+// in every picture, before pipeline.render(dt):
+trail.stampCar(car.x, car.z, car.yaw, wheels, dt); // wheels: four { x, z }
+meadow.update(pipeline.renderer, camera, time, sky.sunDir, sunColor, skyColor, car.x, car.z, car.yaw);`,
+    docs: [{ label: 'How it is made, and what was measured', href: GH + 'docs/benchmarks/j118_closed_meadow.md' }],
+    keywords: ['grass', 'meadow', 'blades', 'wind', 'tracks', 'evening', 'flowers', 'seed heads', 'compute', 'indirect'],
+  },
 ];
 
 export function featureBySlug(slug: string): FeatureInfo {
