@@ -14,6 +14,31 @@ export default defineConfig({
   root: 'examples',
   base: './',
   plugins: [docsDev(), townPlayer(), tetherArenas(resolve(__dirname, 'examples/tethered')), {
+    // Home lists every editor's projects. In dev, following their re-exports
+    // individually can exhaust Chromium's network queue on a return visit.
+    // Bundle just this entry from source. Keep packages under Vite's resolver.
+    name: 'studio-home-dev',
+    apply: 'serve',
+    enforce: 'pre',
+    async load(id) {
+      if (id !== resolve(__dirname, 'examples/studio/home.ts')) return;
+      const { build } = await import('esbuild');
+      const result = await build({
+        absWorkingDir: __dirname,
+        entryPoints: [id],
+        tsconfig: 'tsconfig.examples.json',
+        target: 'es2022',
+        format: 'esm',
+        packages: 'external',
+        bundle: true,
+        write: false,
+        metafile: true,
+        sourcemap: 'inline',
+      });
+      for (const source of Object.keys(result.metafile.inputs)) this.addWatchFile(resolve(__dirname, source));
+      return result.outputFiles[0].text;
+    },
+  }, {
     name: 'reference-dev',
     configureServer(server) {
       let pages: Map<string, string> | undefined;

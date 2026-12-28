@@ -25,6 +25,10 @@ async function audit(phone) {
     viewport: phone ? { width: 360, height: 740 } : { width: 1280, height: 820 },
   });
   const errors = [];
+  page.on('requestfailed', (r) => console.log('Request failed', r.failure()?.errorText, r.url().slice(0, 180)));
+  page.on('console', (m) => {
+    if (m.type() === 'error') console.log('Browser error', m.text().slice(0, 240));
+  });
   page.on('pageerror', (e) => {
     console.log(e.message);
     errors.push(e.message);
