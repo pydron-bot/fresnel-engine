@@ -206,7 +206,7 @@ function catchFace(face: number): void {
 
 // ---- The picture: display colours in half floats, then glow, a darker rim and fine grain against bands.
 
-// Skip hardware MSAA even on Ultra: overlapping transparent splats already multiply overdraw, and `last` smooths solid edges.
+// One sample for each pixel, also on Ultra: four would blend every one of the many layers of splats four times, and `last` smooths the edges of solid things.
 const target = new THREE.RenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 0, colorSpace: THREE.NoColorSpace, depthBuffer: true });
 const source: N = texture(target.texture, uv()), glow: N = new EnergyBloomNode(source, small ? 4 : 6, 'threshold');
 glow.threshold.value = 0.93;
@@ -745,9 +745,9 @@ async function prepare(step?: (f: number) => void): Promise<void> {
   const at = losses, still = (): void => { if (losses !== at) throw GONE; };
   const sorted = async (from: THREE.Camera): Promise<void> => {
     from.updateMatrixWorld();
-    const n = splats.sorter.sorts;
     splats.update(from, -1);
-    for (let i = 0; i < 400 && splats.sorter.sorts === n; i++) await new Promise((r) => setTimeout(r, 10));
+    // Until it rests: an order for an older place may still have been on its way.
+    for (let i = 0; i < 400 && splats.sorter.busy; i++) await new Promise((r) => setTimeout(r, 10));
   };
   probe.position.copy(ball.position);
   await sorted(probe);

@@ -740,6 +740,7 @@ function frame(dt) {
     cost: [
       ['Draws', '2 for the splats: closed surfaces into the depth buffer, then all of them, 2 triangles each; sorting in a worker, only when the camera moves'],
       ['Most splats', 'phone 300,000 · low 400,000 · medium 900,000 · high 1.5 million · ultra 3 million; a bigger scan is thinned'],
+      ['Quadro P1000, 1080p', 'the garden: about 16 ms a frame, on high and on ultra; not timed on a phone'],
       ['Memory', '32 bytes for each splat on the graphics card, 16 to 48 more for colours that change with the view'],
       ['Download', 'the garden: 5.6 MB'],
       ['Backends', 'WebGPU and WebGL 2 from the same code'],
