@@ -1,5 +1,30 @@
 # Changelog
 
+## 9.0.0-rc.102
+
+### A town beside the highway, rooms to walk into, animals and effects
+
+**[Night drive](https://deeek.org/fresnel-engine/night-drive/index.html)** (experimental)
+
+- Leave I-44 at Exit 195 and drive through a town of 49 houses, with a motel, a diner, shops and street lamps. It is built while you drive, without a loading screen.
+- Deer stand at the edge of the forest in four places.
+- A phone stays within its limits on the whole 343 km: 156 draws at the most, before 197. The brown glow behind the car is gone.
+
+**Curbside 0.114.0**
+
+- Sooner on the road on a phone, and smoother into the next town. On a slowed computer in a phone's size the start takes 13 to 23 % less time.
+
+**New to try** (experimental)
+
+- **[A town from rules](https://deeek.org/fresnel-engine/features/towns/index.html):** three plans for Exit 195 to look at from above and from the street. Walk into the diner and the motel.
+- **[Rooms](https://deeek.org/fresnel-engine/features/rooms/index.html):** furnished rooms made from rules.
+- **[Animals](https://deeek.org/fresnel-engine/features/animals/index.html):** dogs, a horse, a cow, a cat and deer, with coats.
+- **[Effects](https://deeek.org/fresnel-engine/features/effects-system/index.html):** twelve effects from one small format, among them a campfire, a waterfall, steam and a portal.
+
+**Studio** (preview)
+
+- A first effects designer.
+
 ## 9.0.0-rc.101
 
 ### Design a vehicle in Studio, a better looking night drive, and guides you can try on the page

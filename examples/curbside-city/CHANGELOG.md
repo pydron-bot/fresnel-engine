@@ -1,5 +1,17 @@
 # Curbside
 
+## [0.114.0] - 2026-12-28 — Sooner on the road, smoother into town
+
+**The start on a phone is shorter, and arriving in the next town is smoother.** Measured on a computer with its processor slowed four times, in a phone's size: 13 % less time until one can drive held sideways, 23 % upright. The worst frame of the way from the City to Port Sterling is 67 ms instead of 150 at full speed, and 283 instead of 383 slowed.
+
+- A phone no longer prepares the big clouds, which only strong computers draw.
+- The cars, the effects and the models are fetched while the town is being built, not after it.
+- The first touch no longer builds the music, the radio and the siren in one go, and the shaders of the neighboring towns wait until the title is left.
+- On arrival the picture changes its size once at most. It changed four times: the town left behind still listened, and the new one began with a size of its own.
+- The next town's pictures go to the graphics chip beforehand and in smaller pieces, those of awnings, signs and spray too.
+- The sky's light is no longer made twice on arrival.
+- Not tried on a real phone yet.
+
 ## [0.113.2] - 2026-12-28 — A phone on High is still a phone
 
 **A phone set to High could be closed by the system on the road between two towns.** Near a road out, the next town is built while the last one still plays. On High the game took an iPhone for a computer and gave the two towns four times the memory it should.

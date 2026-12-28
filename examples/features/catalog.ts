@@ -1286,7 +1286,7 @@ const vehicle = buildVehicle('suv', { ...measures, length: 5.2 }, { look: 'curbs
   {
     slug: 'animals',
     title: 'Animals from rules',
-    summary: 'Seven quadruped species built as one continuous SDF skin with fur coats, Froude gait selection and uneven-ground foot locking.',
+    summary: 'Dogs, a horse, a cow, a cat and a deer made from rules. They walk, trot and gallop, and keep their feet on uneven ground.',
     area: 'Physics & Characters',
     layer: 'experimental',
     icon: '🦌',
@@ -1311,8 +1311,8 @@ const walker = new animals.AnimalWalker(animals.DEER_PARAMS, { speed: 1.4 });
   },
   {
     slug: 'effects-system',
-    title: 'Effects system (12 presets)',
-    summary: 'Data-driven EffectFile particle and light format running on WebGPU compute or CPU fallback with zero compiles when switching effects.',
+    title: 'Twelve effects',
+    summary: 'A campfire, a waterfall, steam, a portal and eight more, each from one small file. Switch between them without a pause.',
     area: 'VFX',
     layer: 'experimental',
     icon: '✨',
