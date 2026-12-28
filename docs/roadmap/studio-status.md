@@ -1,5 +1,13 @@
 # Studio work log
 
+## Job 58 · integration pushed · feat/together-1
+
+Starting from rc.97 at 8efc1760, the eight merge commits in order are 4b7414a2, d7f0790e, 2a4ce1d9, 5233209c, 2478c4bb, b15471a0, beff317e and **d9575d18**. Road shaders are separate. Kept the new hair controls and hair rim shading in Faces. Excluded hair from the skin mask, selected LUT at every tier, removed the Ultra post pass from the lab and kept the engine API. Combined cloth and material exports. One Vite entry for Sound studio. No version changes.
+
+Through 8215d327 the type check passed and generating the API, import paths and symbol map produced no changes. Added smoke coverage for Materials, Light under the surface, desktop material drag and production collapse. Site, tests and pictures in progress.
+
+Job 57's two fixes are at e925e98e. Eight shards passed with 6,394 tests and one existing skip. Verified all 48 first-hour screenshots. Still running the independent Studio checks on that branch.
+
 ## Job 56 · ready for review · feat/collapse at 9c937fa5
 
 All 30 Studio scripts passed. Reviewed 24 phone and 24 desktop first-hour images. Eight Vitest shards ran 6,344 passes and one existing skip. Typecheck, library, package, site and Studio builds passed. [Try both collapses and compare the rubble walks](https://github.com/pydron-bot/fresnel-engine/blob/feat/collapse/docs/roadmap/building-collapse.md). The previous report lists the limits of the two layouts.
