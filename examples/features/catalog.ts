@@ -1103,6 +1103,32 @@ meadow.update(pipeline.renderer, camera, time, sky.sunDir, sunColor, skyColor, c
     docs: [{ label: 'How it is made, and what was measured', href: GH + 'docs/benchmarks/j118_closed_meadow.md' }],
     keywords: ['grass', 'meadow', 'blades', 'wind', 'tracks', 'evening', 'flowers', 'seed heads', 'compute', 'indirect'],
   },
+  {
+    slug: 'live-light',
+    title: 'Everything that glows lights the world',
+    summary: 'Any glowing surface (neon, screen, fire, windows, headlights, tube lamps) lights the room or night street live with soft shadows — comparing Radiance Cascades vs GPU sampled lights.',
+    area: 'Lighting',
+    layer: 'experimental',
+    icon: '💡',
+    tint: 'linear-gradient(135deg,#1d243b,#7a2658)',
+    about: [
+      'Gathers diffuse bounce and soft occluder shadows directly from glowing emissive surfaces instead of a manual point-light list, with nothing baked.',
+      'Compares <b>Radiance Cascades</b> (2-slice hierarchical grid updated live every frame with zero grain and 1-frame shoot-out decay) against <b>Sampled Lights (RIS)</b> (per-pixel stochastic ray-AABB sampling on the GPU) on both a Night Room and a wet Night Street.',
+      'Click <b>Shoot Out Lamp</b> to verify decay clears immediately (well within 0.3 s). Phone tier keeps direct/clustered light only.',
+    ],
+    cost: [
+      ['Target (High 1280×720)', '≤ +4 ms over direct lighting on Quadro P1000'],
+      ['Shoot-out decay', '1 frame (~0.016 s) on cascades (≤ 0.3 s target)'],
+      ['Phone tier', 'Falls back to direct/clustered light (0 ms GI overhead)'],
+      ['Baked maps', 'None — dynamic fire, animated screen, headlights & shot lamps'],
+    ],
+    snippet: `import { RadianceCascadesField, createLiveLightUniforms, makeLiveLitMaterial } from 'fresnel-engine/experimental';
+
+const field = new RadianceCascadesField(24);
+field.solve(emitters, occluders, bounds);
+const mat = makeLiveLitMaterial(pack, { color: 0xbab6b0, roughness: 0.88 });`,
+    keywords: ['gi', 'emissive', 'radiance cascades', 'restir', 'neon', 'dynamic lighting', 'soft shadows'],
+  },
 ];
 
 export function featureBySlug(slug: string): FeatureInfo {

@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+  <title>Everything That Glows Lights the World — Fresnel Engine</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { width: 100%; height: 100%; overflow: hidden; background: #03050a; color: #e2e8f0; font-family: system-ui, -apple-system, sans-serif; font-size: 12px; }
+    canvas { display: block; width: 100%; height: 100%; }
+    #panel {
+      position: fixed; top: 12px; left: 12px; width: 320px; background: rgba(7, 11, 20, 0.84);
+      border: 1px solid rgba(148, 163, 184, 0.25); border-radius: 10px; padding: 10px 12px;
+      backdrop-filter: blur(10px); z-index: 10; font-variant-numeric: tabular-nums;
+    }
+    #panel h1 { font-size: 13px; font-weight: 700; color: #f8fafc; }
+    #stats { color: #94a3b8; font-size: 11px; margin-top: 3px; line-height: 1.45; font-family: ui-monospace, monospace; }
+    .row { display: flex; gap: 5px; flex-wrap: wrap; margin-top: 8px; }
+    button {
+      background: rgba(30, 41, 59, 0.9); color: #f1f5f9; border: 1px solid rgba(148, 163, 184, 0.3);
+      border-radius: 6px; padding: 4px 8px; font-size: 11px; cursor: pointer;
+    }
+    button:hover { background: rgba(51, 65, 85, 0.95); }
+    button.active { background: #2563eb; border-color: #60a5fa; color: #fff; }
+    button.danger { background: rgba(153, 27, 27, 0.85); border-color: rgba(248, 113, 113, 0.45); }
+    .note { margin-top: 7px; font-size: 10.5px; color: #94a3b8; line-height: 1.35; }
+    @media (max-width: 560px) {
+      #panel { width: calc(100vw - 24px); top: auto; bottom: 10px; }
+    }
+  </style>
+</head>
+<body>
+  <div id="panel">
+    <h1>Live Emissive GI <span id="backend" style="color:#38bdf8"></span></h1>
+    <div id="stats">initializing…</div>
+    <div class="row">
+      <button id="scRoom" class="active">Night Room</button>
+      <button id="scStreet">Night Street</button>
+      <button id="tierPhone">Phone</button>
+      <button id="tierHigh" class="active">High</button>
+      <button id="tierUltra">Ultra</button>
+    </div>
+    <div class="row">
+      <button id="mOff">Off (direct)</button>
+      <button id="mCasc" class="active">Radiance Cascades</button>
+      <button id="mRis">Sampled (RIS)</button>
+    </div>
+    <div class="row">
+      <button id="shootBtn" class="danger">Shoot Out Lamp</button>
+      <button id="restoreBtn">Restore Lamp</button>
+    </div>
+    <div class="note">Every glowing mesh (neon, screen, fire, windows, headlights, tube lamps) lights the world live with soft occluder shadows — zero baked lightmaps, zero point lights. Phones keep direct/clustered light only.</div>
+  </div>
+  <script type="module" src="./main.ts"></script>
+</body>
+</html>
