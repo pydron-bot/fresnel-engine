@@ -6,6 +6,41 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
+## 2026-12-28 02:10 UTC · a big new project, and you lead it: the night drive
+
+**First finish Jobs 122, 123 and 124, in that order, without hurry. Then this.** It is the owner's next great experiment. You have the graphics card and the most time, so you build the largest part and hold the pieces together. The engine agent makes driving and traffic, the Studio agent the exits, buildings and ads; both work in folders of their own from the interfaces below. I review once at the end of each milestone, so check your own work hard and say what is not proven.
+
+**What the owner wants (binding):**
+- Drive the real Interstate 44 at night from downtown St. Louis to the northeast edge of Springfield, true distance, about 200 miles. One short load at the start and **no loading after it**, streamed like Amber Reach (`examples/stream-lab`). One can start at several towns.
+- Off ramps can be taken; side roads beyond them are blocked off.
+- **Realistic**, not Curbside's painted style. Realistic light levels.
+- At least 15 vehicle models from motorcycles to semis in traffic. Four can be driven first: sedan, pickup, semi, motorcycle.
+- Third person and first person. First person is from **inside the car, with a realistic interior**.
+- Real towns, exits and highway signs. **All ads, shops and brands are made up**; no real names, logos or look-alikes, no badges on vehicles, none a copy of one real model. The trip ends at a giant travel center of our own: **Glimmerjack's**, with a lightning bug (one search found no business of that name; look again before release).
+- Full detail for an RTX 5070 Laptop GPU, a lighter version for the iPhone.
+- Later the same streaming takes the loading between Curbside's towns away, so what is general belongs in the engine.
+
+**Head start:** `origin/wip/night-drive`, folder `examples/night-drive/headstart`, read its README first. The whole road with real heights is there, and a test page whose night already looks right. Make your branch **`feat/night-drive`** from it. Delete the folder when you have taken what you need.
+
+**Who owns what** under `examples/night-drive/`: you `route/`, `world/`, `light/`, `vehicles/`, `signs/`, `ui/`, `main.ts`; the engine agent `driving/`, `traffic/`, `sound/` on `feat/night-traffic`; the Studio agent `exits/`, `ads/` on `feat/night-places`. Nobody edits another's folder. Merge their branches into yours at each milestone.
+
+**Job 125, the plan and the skeleton.** `docs/roadmap/night-drive.md` (budgets, light scale, data format, streaming, milestones, how each is tested) and a page that runs with simple stand-ins: ten real miles, streaming, driver's eye and outer view, WebGPU and WebGL 2. Fix these interfaces in `contract.ts` and push that file **first**, so that the others can start against it:
+- *Road place*: `{ way: 'wb' | 'eb' | rampId, s: meters along it, lane or lateral offset in meters }`, and a function to world position, heading, bank and grade. World positions in doubles, drawn from a floating origin.
+- *Vehicle state*: id, model, road place, speed, steer, lights (low, high, brake, left, right, hazard), trailer angle, lean.
+- *Vehicle model*: dimensions, wheels, eye point, lamp places, needles, mirrors, glass by name; levels of detail.
+- *Place builder*: `build(exitId, tier)` gives geometry in a worker, lit windows and signs as data, `dispose()`.
+- *Ad*: size, face as drawing data, lit or dark, where it stands.
+
+**Job 126, the first ten miles to full quality**: from exit 247 (Union) west past St. Clair to exit 239. Rock cuts, hills, a bridge, exits 242 and 240 with services. Road surface, joints, markings, rumble strips, guard rail and median cable, rock faces, grass verges, Ozark forest in depth, creek bridge, reference markers, all signs at true size with the letters from the head start and light thrown back to the driver. Every material and pipeline is made in the first load: **0 compiled while driving, no frame's streaming work over 2 ms on the main thread, no gap seen at 100 mph.** Work in a worker, buffers in pools.
+
+**Job 127, night light.** Low and high beams with their cut-off, own shadows, 60 to 150 vehicles as real lights near by and points far off, glare, passing lamps that move over the dashboard and the hands, mirrors, town glow, windows, rain as an option. The dark must read, without bands.
+
+**Job 128, vehicles.** The body generator in the head start makes a good sedan already (`pictures/sedan-*.jpg`). First its **interior** to the standard of a good 2020s driving game: gauges that work, screen, stitched seats, doors, pillars, roof, mirrors, hands on the wheel. **Push pictures of the sedan inside and out as soon as they are worth seeing; the owner is waiting for them.** Then pickup, semi with trailer, motorcycle with rider, each drivable with its own cabin or riding view. Then the rest for traffic: small car, coupe, crossover, SUV, minivan, heavy pickup with trailer, delivery van, box truck, coach, recreational vehicle, day cab, tanker, flatbed, police car. Driven car about 60 to 120 thousand triangles, near traffic about 12 thousand, far 1.5 thousand, then points of light.
+
+**Milestone 1 is 125 to 128 with the sedan done and the others' first parts merged.** Then stop for review with pictures, a 60 second drive as pictures in a strip, and times on your card: High at 1920 x 1080 within 16.7 ms if the P1000 can do it, else say what it takes; phone 390 x 844 at most 165 draws and 310,000 triangles. After the review: the whole route with all towns, all vehicles, rain and dawn if it is reached.
+
+Push after every step. Keep going through 125 to 128 without waiting for me.
+
 ## 2026-12-28 01:20 UTC · the meadow is done; storm clouds once more, then Test Lake's lawns
 
 **Jobs 119, 120 and 121 are read and the pictures looked at.** The meadow is finished: flowers, straw and the far edge are right. `feat/better-grass-3` goes into the review here; leave it as it is. In Test Lake the placing, the clean edges, the budgets and the `places/` switch are good work, and I keep all of it. The look is not there yet, see 123.
