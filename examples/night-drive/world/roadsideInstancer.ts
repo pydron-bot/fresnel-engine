@@ -119,6 +119,44 @@ function makeTownFacadeTexture(): THREE.CanvasTexture {
   return tex;
 }
 
+/** Paint a crisp 1–2 story small-town commercial / motel facade (wide ground storefronts + parapet, never skyscraper rows!). */
+function makeTownLowFacadeTexture(): THREE.CanvasTexture {
+  const w = 512, h = 256;
+  const cv = document.createElement('canvas');
+  cv.width = w; cv.height = h;
+  const ctx = cv.getContext('2d')!;
+  ctx.fillStyle = '#25211e';
+  ctx.fillRect(0, 0, w, h);
+  ctx.fillStyle = '#332d29';
+  ctx.fillRect(0, 0, w, 26);
+  ctx.fillStyle = '#403428';
+  ctx.fillRect(0, 122, w, 18);
+  const cols = 6;
+  const cw = w / cols;
+  const litPal = ['#ffd280', '#ffe3a8', '#ffb366', '#d8f0ff'];
+  let seed = 4242;
+  const rnd = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 0xffffffff; };
+  for (let c = 0; c < cols; c++) {
+    const lit = rnd() < 0.36;
+    ctx.fillStyle = lit ? litPal[Math.floor(rnd() * litPal.length)] : '#11151d';
+    ctx.globalAlpha = lit ? 0.58 + rnd() * 0.32 : 1;
+    ctx.fillRect(c * cw + 14, 42, cw - 28, 62);
+    ctx.globalAlpha = 1;
+  }
+  for (let c = 0; c < cols; c++) {
+    const lit = rnd() < 0.65;
+    ctx.fillStyle = lit ? litPal[Math.floor(rnd() * litPal.length)] : '#10141c';
+    ctx.globalAlpha = lit ? 0.68 + rnd() * 0.25 : 1;
+    ctx.fillRect(c * cw + 8, 152, cw - 16, 86);
+    ctx.globalAlpha = 1;
+  }
+  const tex = new THREE.CanvasTexture(cv);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  return tex;
+}
+
 /** Paint a crisp layered Ozark tree-line silhouette strip (overlapping oak/hickory/pine/cedar crowns). */
 function makeForestWallTexture(): THREE.CanvasTexture {
   const w = 512, h = 256;
@@ -199,6 +237,7 @@ export class RoadsideInstancer {
   private readonly texLib: HyperTextureLibrary;
   private readonly wallTex: THREE.CanvasTexture;
   private readonly facadeTex: THREE.CanvasTexture;
+  private readonly lowFacadeTex: THREE.CanvasTexture;
   private readonly soundWallTex: THREE.CanvasTexture;
 
   constructor(
@@ -216,6 +255,7 @@ export class RoadsideInstancer {
     this.texLib = buildHyperTextureLibrary(128, 256);
     this.wallTex = makeForestWallTexture();
     this.facadeTex = makeTownFacadeTexture();
+    this.lowFacadeTex = makeTownLowFacadeTexture();
     this.soundWallTex = makeSoundWallTexture();
 
     const guardRails: PropRecord[] = [];
@@ -234,6 +274,7 @@ export class RoadsideInstancer {
     const soundWalls: PropRecord[] = [];
     const lampPoles: PropRecord[] = [];
     const townBodies: PropRecord[] = [];
+    const townLowBodies: PropRecord[] = [];
 
     // Real Missouri town corridors along I-44 `[sStart, sEnd, isMetro]`:
     //   St. Louis metro gets sound walls + tall sodium poles every 60 m + skyline blocks;
@@ -250,7 +291,7 @@ export class RoadsideInstancer {
       [212_000, 217_500, false], // Waynesville / Ft. Leonard Wood
       [258_500, 265_000, false], // Lebanon
       [306_500, 310_500, false], // Marshfield
-      [330_500, 342_500, true],  // Strafford / Springfield / Exit 84
+      [330_500, 342_500, false], // Strafford / Exit 84 (small-town scale: 1–3 stories, zero 10-story towers!)
     ];
     const inTownZone = (s: number): [boolean, boolean] => {
       for (const [a, b, metro] of TOWN_ZONES) if (s >= a && s <= b) return [true, metro];
@@ -484,11 +525,17 @@ export class RoadsideInstancer {
             if (isBlocked(s, bLat, bwx, bwz)) continue;
             const gy = service.groundOffsetY('wb', s, bLat);
             if (Math.abs(gy) > 20) continue;
-            const bW = 14 + hash(s + 5, side) * 14;
-            const bD = 12 + hash(s + 9, side) * 14;
-            const bH = isMetro ? (16 + hash(s + 13, side) * 32) : (6 + hash(s + 13, side) * 9);
+            const bW = 12 + hash(s + 5, side) * 12;
+            const bD = 10 + hash(s + 9, side) * 10;
             const by = f.position[1] + gy;
-            townBodies.push({ wx: bwx, wy: by + bH * 0.5, wz: bwz, yaw, sx: bW, sy: bH, sz: bD, s });
+            if (isMetro) {
+              const bH = 16 + hash(s + 13, side) * 30;
+              townBodies.push({ wx: bwx, wy: by + bH * 0.5, wz: bwz, yaw, sx: bW, sy: bH, sz: bD, s });
+            } else {
+              // Small towns (no building-height column in OSM/route map): strictly 1–3 stories (3.8–9.6 m)!
+              const bH = 3.8 + Math.floor(hash(s + 13, side) * 3) * 2.9;
+              townLowBodies.push({ wx: bwx, wy: by + bH * 0.5, wz: bwz, yaw, sx: bW, sy: bH, sz: bD, s });
+            }
           }
         }
       }
@@ -514,16 +561,24 @@ export class RoadsideInstancer {
       }
     }
 
-    // Distant interchange pole/canopy lamps at exits NOT served by real `exits/` lots (avoids double lights!).
-    const m1Exits = service.exitsInRange(sMin - 500, sMax + 500).filter((e) => e.way === 'wb' && !realExitNumbers.has(e.number));
+    // Interchange pole + sodium lamp clusters (both highway shoulder & ramp apron — never one lonely floating bulb!).
+    const m1Exits = service.exitsInRange(sMin - 500, sMax + 500).filter((e) => e.way === 'wb');
     for (const ex of m1Exits) {
-      const count = ex.hasGas ? 8 : 4;
+      const hasLot = realExitNumbers.has(ex.number);
+      const count = ex.hasGas || hasLot ? 8 : 6;
       for (let i = 0; i < count; i++) {
-        const sL = ex.s + 40 + i * 38;
-        const fl = service.sample({ way: 'wb', s: sL, offset: 22 + (i % 2) * 18 });
+        const sL = ex.s - 120 + i * 38;
+        const fl = service.sample({ way: 'wb', s: sL, offset: 0 });
+        const rightEdge = fl.lanes * 0.5 * fl.laneWidth + fl.shoulderRight;
+        const lat = i % 2 === 0 ? rightEdge + 1.8 : -(fl.lanes * 0.5 * fl.laneWidth + fl.shoulderLeft + 2.4);
+        const lwx = fl.position[0] + fl.right[0] * lat;
+        const lwz = fl.position[2] + fl.right[2] * lat;
+        if (hasLot && isInPad(sL, lwx, lwz)) continue;
+        lampPoles.push({ wx: lwx, wy: fl.position[1] + 5.5, wz: lwz, yaw: fl.heading, sx: 0.22, sy: 11.0, sz: 0.22, s: sL });
+        const armSign = lat > 0 ? -1.2 : 1.2;
         exitLamps.push({
-          wx: fl.position[0], wy: fl.position[1] + 9.5, wz: fl.position[2],
-          yaw: 0, sx: 1.0, sy: 0.4, sz: 1.0, s: sL,
+          wx: lwx + fl.right[0] * armSign, wy: fl.position[1] + 10.9, wz: lwz + fl.right[2] * armSign,
+          yaw: 0, sx: 0.9, sy: 0.34, sz: 0.9, s: sL,
         });
       }
     }
@@ -615,7 +670,11 @@ export class RoadsideInstancer {
     const townMat = new THREE.MeshBasicNodeMaterial();
     townMat.name = 'nd-town-facade';
     townMat.colorNode = texture(this.facadeTex, uv()).mul(uniform(new THREE.Color(1.55, 1.42, 1.28))).mul(uExposure) as never;
-    addPool('town-buildings', new THREE.BoxGeometry(1, 1, 1), townMat, townBodies, phone ? 20 : 64, phone ? 650 : 1400);
+    addPool('town-buildings', new THREE.BoxGeometry(1, 1, 1), townMat, townBodies, phone ? 18 : 48, phone ? 650 : 1400);
+    const townLowMat = new THREE.MeshBasicNodeMaterial();
+    townLowMat.name = 'nd-town-low-facade';
+    townLowMat.colorNode = texture(this.lowFacadeTex, uv()).mul(uniform(new THREE.Color(1.45, 1.32, 1.15))).mul(uExposure) as never;
+    addPool('town-low-buildings', new THREE.BoxGeometry(1, 1, 1), townLowMat, townLowBodies, phone ? 20 : 64, phone ? 650 : 1400);
 
     const lampMat = new THREE.MeshBasicNodeMaterial();
     lampMat.name = 'nd-exit-lamp-glow';
@@ -658,6 +717,7 @@ export class RoadsideInstancer {
     this.texLib.dispose();
     this.wallTex.dispose();
     this.facadeTex.dispose();
+    this.lowFacadeTex.dispose();
     this.soundWallTex.dispose();
   }
 }
