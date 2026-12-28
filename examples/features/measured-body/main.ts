@@ -11,7 +11,7 @@ import { buildHumanoid, mergeRigidParts } from '../../../src/assets/humanoid';
 import { buildHumanoidRig } from '../../../src/assets/humanoid/rig';
 import { STAGE, startLoading } from '../loading';
 import { createLab } from '../shell';
-import { BodyModel, bodyMeasures, MeasuredPerson, MeasuredSkin, measureBody, type BodyBuild, type MeasuredBody } from '../../../src/experimental/people';
+import { BodyModel, bodyMeasures, MEASURED_BODY_TUNE, MeasuredPerson, MeasuredSkin, measureBody, type BodyBuild, type MeasuredBody } from '../../../src/experimental/people';
 import { TEN } from './builds';
 
 const load = startLoading('measured-body', [STAGE.renderer, STAGE.scene, STAGE.shaders]);
@@ -145,6 +145,7 @@ function play(name: Name): void {
     const x = (i - (list.length - 1) / 2) * (name === 'face' ? 0.75 : ten ? 1.15 : SPREAD), boxes = name === 'steps' ? flight(0) : [], env: ArticulatedEnvironment = { heightAt: () => 0, boxes };
     // The two bodies share one motion, worked out once, so that only the skin differs.
     const own = ten || !lead, rig = own ? newRig(ten ? l.name : 'average', l.build) : lead!.rig, dms = own ? new DmsSupervisor(rig) : lead!.dms;
+    if (own) dms.tunables.load(MEASURED_BODY_TUNE);
     if (own) { rig.resetStanding(0, name === 'steps' ? TOP : 0, name === 'steps' ? -0.25 : 0, 0); dms.reset(0); if (HELD[name]) hold(rig, HELD[name]!, 0); }
     let group: THREE.Object3D, show: (alpha: number) => void;
     if (l.kind === 'today') {
