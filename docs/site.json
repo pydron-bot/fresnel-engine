@@ -1221,6 +1221,117 @@
               "status": "experimental"
             }
           ]
+        },
+        {
+          "title": "Playing",
+          "pages": [
+            {
+              "file": "docs/guides/input.md",
+              "name": "input",
+              "title": "Input and touch",
+              "text": "Read a held control and a single press once, then use the same actions on a phone.",
+              "kind": "how-to",
+              "reader": "code",
+              "live": [
+                "night-round-9"
+              ],
+              "status": "supported"
+            },
+            {
+              "file": "docs/guides/pick.md",
+              "name": "pick",
+              "title": "Tap a 3D object",
+              "text": "Convert a touch to a ray using the canvas bounds, even inside a smaller panel.",
+              "kind": "how-to",
+              "reader": "code",
+              "live": [
+                "from-three"
+              ]
+            },
+            {
+              "file": "docs/guides/move.md",
+              "name": "move",
+              "title": "Move something over time",
+              "text": "Slide a door over a known duration and keep it in place when the simulation pauses.",
+              "kind": "how-to",
+              "reader": "code",
+              "live": [
+                "frame-lab"
+              ]
+            },
+            {
+              "file": "docs/guides/cameras.md",
+              "name": "cameras",
+              "title": "Follow a character with a camera",
+              "text": "Frame the interpolated pose, clear the ground and avoid a long pan on respawn.",
+              "kind": "how-to",
+              "reader": "code",
+              "live": [
+                "night-round-6"
+              ],
+              "status": "supported"
+            },
+            {
+              "file": "docs/guides/menus.md",
+              "name": "menus",
+              "title": "Menus and settings",
+              "text": "Open a pause panel and keep only checked settings between visits.",
+              "kind": "how-to",
+              "reader": "code",
+              "live": [
+                "curbside"
+              ],
+              "status": "supported"
+            },
+            {
+              "file": "docs/guides/hud.md",
+              "name": "hud",
+              "title": "Put a score on the screen",
+              "text": "Display a score and a short message while keeping touch controls reachable.",
+              "kind": "how-to",
+              "reader": "code",
+              "live": [
+                "studio-hud"
+              ],
+              "status": "supported"
+            },
+            {
+              "file": "docs/guides/combat.md",
+              "name": "combat",
+              "title": "Weapons and health",
+              "text": "Choose where a hit goes and apply armour, damage and recovery once per hit.",
+              "kind": "how-to",
+              "reader": "code",
+              "live": [
+                "tether"
+              ],
+              "status": "supported"
+            },
+            {
+              "file": "docs/guides/save.md",
+              "name": "save",
+              "title": "Save and reopen progress",
+              "text": "Add a field, read an older save and tell the player if a write fails.",
+              "kind": "how-to",
+              "reader": "code",
+              "live": [
+                "night-round"
+              ],
+              "status": "supported"
+            },
+            {
+              "file": "docs/guides/components-code.md",
+              "name": "components-code",
+              "title": "Components in code",
+              "text": "Give entities typed data and run a system only on the entities it can handle.",
+              "kind": "how-to",
+              "reader": "code",
+              "live": [
+                "frame-lab"
+              ],
+              "status": "supported"
+            }
+          ]
         }
       ]
     },
