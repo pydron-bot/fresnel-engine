@@ -992,6 +992,9 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   if (terrain) await rest('hills');
   // The roads over the water: their decks, rails, lamps and towers, and the feet the sea foams round.
   const causewayPlan = planCauseways(leftoverGraph, leftoverField, place.ground.ownCauseways ? (x, z) => (lift ? lift.height(x, z) - lift.ground(x, z) : 0) : null);
+  // A flat town's shaders read a land as well, one that is 0 everywhere, and are the hilly towns' own: from Port Sterling
+  // to Palmera 130 were compiled on the road that differed in nothing else.
+  if (!lift && urlParams.get('levelLand') !== '0') WorldLift.level(scene);
   if (terrain && lift) {
     lift.install(scene, pipeline.renderer);
     await rest('the bridges, planned');

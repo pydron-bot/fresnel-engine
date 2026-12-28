@@ -434,6 +434,16 @@ export class WorldLift {
     scene.userData.worldLift = this;
   }
 
+  /**
+   * `scene` is flat, but its shaders are to be the ones of a scene on hills: they read a land that is 0 everywhere, and
+   * draw what they drew. A game whose towns are some flat and some hilly then compiles one set of shaders and not two.
+   * Nothing else knows of it ({@link liftOf} is null). Before its materials are compiled.
+   */
+  static level(scene: THREE.Scene): void {
+    patchMaterials();
+    scene.userData.levelLift = levelLand ??= new WorldLift({ minX: -1, minZ: -1, cell: 2, cols: 2, rows: 2, heights: new Float32Array(4) });
+  }
+
   dispose(): void {
     if (this.scene?.userData.worldLift === this) delete this.scene.userData.worldLift;
     this.scene = null;
@@ -445,9 +455,18 @@ export class WorldLift {
 /** The lift of a scene, if it has one. */
 export const liftOf = (scene: THREE.Object3D | null | undefined): WorldLift | null => (scene?.userData.worldLift as WorldLift | undefined) ?? null;
 
+/** The land of every {@link WorldLift.level} scene. */
+let levelLand: WorldLift | null = null;
+
+/** The land a scene's shaders read. */
+const landOf = (scene: THREE.Object3D | null | undefined): WorldLift | null => liftOf(scene) ?? (scene?.userData.levelLift as WorldLift | undefined) ?? null;
+
+/** Are things in `scene` raised by the shader, if only by 0? What isn't to be says so (`userData.unlifted`). */
+export const isLifted = (scene: THREE.Object3D | null | undefined): boolean => landOf(scene) !== null;
+
 /** Where a surface stands in the simulation's flat world: `positionWorld` without the land under it. For shaders that compare heights or read places. */
 export const standingPosition: N = /* @__PURE__ */ (Fn as N)((builder: N) => {
-  const lift = liftOf((builder as BuilderLike).scene);
+  const lift = landOf((builder as BuilderLike).scene);
   if (!lift) return positionWorld;
   const rise: N = varying(lift.liftNode((modelWorldMatrix as N).mul(vec4(positionLocal, 1)).xz), 'vWorldLift');
   return (positionWorld as N).sub(vec3(0, rise, 0));
@@ -473,7 +492,7 @@ function patchMaterials(): void {
   const { setupPosition } = node;
   node.setupPosition = function (this: THREE.NodeMaterial, builder) {
     const out = setupPosition.call(this, builder);
-    const lift = liftOf(builder.scene);
+    const lift = landOf(builder.scene);
     if (lift && !this.userData.unlifted) lift.raise(builder, !!this.userData.onGround, !!this.positionNode, this.userData.standsAt as N);
     return out;
   };
@@ -482,7 +501,7 @@ function patchMaterials(): void {
   const { setupPositionView } = sprite;
   sprite.setupPositionView = function (this: THREE.SpriteNodeMaterial, builder) {
     const out = setupPositionView.call(this, builder);
-    const lift = liftOf(builder.scene);
+    const lift = landOf(builder.scene);
     if (!lift || this.userData.unlifted) return out;
     const at = (modelWorldMatrix as N).mul(vec4(vec3((this.positionNode ?? 0) as N), 1)).xz;
     return vec4(out.xyz.add((cameraViewMatrix as N).mul(vec4(0, lift.liftNode(at), 0, 0)).xyz), out.w);
