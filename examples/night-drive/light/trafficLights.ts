@@ -125,15 +125,20 @@ export class TrafficLights {
       };
     }
 
-    // Shared lit vertex-color night material (safe across WebGPU & WebGL 2, readable sculpted faces/grilles/doors in headlights!)
+    // Shared lit vertex-color night material (safe across WebGPU & WebGL 2, readable dark paint & calm white trailers!)
     const vCol = attribute('color', 'vec3');
     const bodyMat = new THREE.MeshBasicNodeMaterial({ vertexColors: true });
     const nW = normalize(normalWorld);
-    const moonDiff = max(dot(nW, nightState.moonDir), 0.16);
+    const moonDiff = max(dot(nW, nightState.moonDir), 0.14);
+    const skyHem = max(nW.y, 0.0).mul(0.48).add(0.22);
     const headHit = max(dot(normalize(positionLocal.negate()), nightState.lampFwd), 0.0);
-    const skyAmb = vec3(0.08, 0.10, 0.16).add(nightState.townGlow.mul(2.1));
-    bodyMat.colorNode = vCol.mul(skyAmb.add(vec3(0.50, 0.56, 0.64).mul(moonDiff)).add(vec3(2.1, 2.0, 1.82).mul(headHit.mul(0.95))))
-      .mul(clamp(uExposure.mul(3.8), 0.42, 1.75)) as never;
+    const skyAmb = vec3(0.14, 0.17, 0.24).add(nightState.townGlow.mul(1.8));
+    // Softly lift very dark linear paints (navy/charcoal) while preserving hue, and tame bright trailer whites.
+    const adaptedCol = vCol.mul(0.76).add(vec3(0.032, 0.038, 0.050));
+    const lit = skyAmb.add(vec3(0.32, 0.36, 0.44).mul(skyHem))
+      .add(vec3(0.36, 0.40, 0.48).mul(moonDiff))
+      .add(vec3(1.15, 1.08, 0.96).mul(headHit.mul(0.55)));
+    bodyMat.colorNode = adaptedCol.mul(lit).mul(clamp(uExposure.mul(2.8), 0.55, 1.38)) as never;
 
     const maxNearPerType = phone ? 3 : 6;
     const maxFarPerType = phone ? 0 : 8;
@@ -167,7 +172,7 @@ export class TrafficLights {
     const tailMat = new THREE.MeshBasicNodeMaterial({
       blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, side: THREE.DoubleSide,
     });
-    tailMat.colorNode = uniform(new THREE.Color(RED_TINT.x * 68, RED_TINT.y * 68, RED_TINT.z * 68)).mul(gTex.r).mul(uExposure) as never;
+    tailMat.colorNode = uniform(new THREE.Color(RED_TINT.x * 36, RED_TINT.y * 36, RED_TINT.z * 36)).mul(gTex.r).mul(uExposure) as never;
     tailMat.opacityNode = gTex.a as never;
     this.tailSpriteMesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), tailMat, count * 2);
     this.tailSpriteMesh.frustumCulled = false;
@@ -362,7 +367,7 @@ export class TrafficLights {
             txAvg += wx; tyAvg += wy; tzAvg += wz;
             this.tmpObj.position.set(wx, wy, wz);
             this.tmpObj.quaternion.setFromRotationMatrix(this.mBasis.lookAt(this.tmpObj.position, camPos, this.vUp.set(0, 1, 0)));
-            this.tmpObj.scale.set(spriteScale * 0.9, spriteScale * 0.55, 1);
+            this.tmpObj.scale.set(spriteScale * 0.50, spriteScale * 0.34, 1);
             this.tmpObj.updateMatrix();
             this.tailSpriteMesh.setMatrixAt(tailN++, this.tmpObj.matrix);
           }

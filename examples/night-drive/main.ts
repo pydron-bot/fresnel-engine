@@ -622,6 +622,11 @@ const vLook = new THREE.Vector3();
   }
   camera.position.copy(vEye);
   camera.lookAt(vLook);
+  const camOvr = (window as unknown as { __nightDriveCamOverride?: { eye: [number, number, number]; look: [number, number, number] } | null }).__nightDriveCamOverride;
+  if (camOvr) {
+    camera.position.set(camOvr.eye[0], camOvr.eye[1], camOvr.eye[2]);
+    camera.lookAt(camOvr.look[0], camOvr.look[1], camOvr.look[2]);
+  }
   skyDome.position.copy(camera.position);
   trafficLights.update(0.016, service, initOrigin, player.s, car.root.quaternion, car.root.position, camera.position);
 }
@@ -838,6 +843,11 @@ function step(now: number): void {
   }
   camera.position.copy(vEye);
   camera.lookAt(vLook);
+  const camOvr = (window as unknown as { __nightDriveCamOverride?: { eye: [number, number, number]; look: [number, number, number] } | null }).__nightDriveCamOverride;
+  if (camOvr) {
+    camera.position.set(camOvr.eye[0], camOvr.eye[1], camOvr.eye[2]);
+    camera.lookAt(camOvr.look[0], camOvr.look[1], camOvr.look[2]);
+  }
   skyDome.position.copy(camera.position);
 
   traffic.update(dt, driving.driver, nightState.wetness.value, driveMode === 'lot');
@@ -958,6 +968,32 @@ function step(now: number): void {
   };
   (window as unknown as { __nightDriveResetStats: () => void }).__nightDriveResetStats = () => {
     worldStream.stream.stats.maxCommitMs = 0;
+  };
+  (window as unknown as { __nightDriveTrafficNear?: () => { model: string; way: string; ds: number; dx: number; dy: number; dz: number; fx: number; fy: number; fz: number; rx: number; rz: number; offset: number; speed: number; count: number; playerS: number }[] }).__nightDriveTrafficNear = () => {
+    const out: { model: string; way: string; ds: number; dx: number; dy: number; dz: number; fx: number; fy: number; fz: number; rx: number; rz: number; offset: number; speed: number; count: number; playerS: number }[] = [];
+    for (let i = 0; i < traffic.count; i++) {
+      const v = traffic.vehicles[i];
+      const ds = v.place.s - player.s;
+      if (Math.abs(ds) > 280) continue;
+      const wp = service.sample(v.place);
+      out.push({
+        model: v.model, way: v.place.way, ds: +ds.toFixed(1),
+        dx: +(wp.position[0] - origin[0]).toFixed(2),
+        dy: +(wp.position[1] - origin[1]).toFixed(2),
+        dz: +(wp.position[2] - origin[2]).toFixed(2),
+        fx: +wp.forward[0].toFixed(4),
+        fy: +wp.forward[1].toFixed(4),
+        fz: +wp.forward[2].toFixed(4),
+        rx: +wp.right[0].toFixed(4),
+        rz: +wp.right[2].toFixed(4),
+        offset: +v.place.offset.toFixed(2),
+        speed: +v.speed.toFixed(1),
+        count: traffic.count,
+        playerS: Math.round(player.s),
+      });
+    }
+    out.sort((a, b) => Math.hypot(a.dx, a.dz) - Math.hypot(b.dx, b.dz));
+    return out;
   };
   requestAnimationFrame(step);
 }

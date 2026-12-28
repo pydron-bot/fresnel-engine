@@ -178,43 +178,41 @@ function makeForestWallTexture(): THREE.CanvasTexture {
   ctx.closePath();
   ctx.fill();
 
-  // Sharp layered shortleaf pine spires and notched deciduous oak crowns against the sky
-  for (let i = 0; i < 64; i++) {
-    const cx = (i / 64) * w + (hash(i, 3) - 0.5) * 10;
-    const isConifer = hash(i, 9) > 0.44;
+  // Layered Missouri shortleaf pines and rounded deciduous oak crowns with natural Ozark proportions
+  for (let i = 0; i < 42; i++) {
+    const cx = (i / 42) * w + (hash(i, 3) - 0.5) * 14;
+    const isConifer = hash(i, 9) > 0.52;
     const baseY = h * 0.99;
-    const topH = h * (0.42 + hash(i, 5) * 0.52);
+    const topH = h * (0.28 + hash(i, 5) * 0.36);
     const s = 18 + Math.floor(hash(i, 7) * 20);
     if (isConifer) {
-      const halfW = 8 + hash(i, 11) * 11;
+      const halfW = 16 + hash(i, 11) * 14;
       ctx.fillStyle = `rgb(${Math.round(s * 0.72)}, ${Math.round(s * 1.12)}, ${Math.round(s * 0.70)})`;
-      for (let tier = 0; tier < 6; tier++) {
-        const t = tier / 5;
-        const ty = baseY - topH * (0.28 + t * 0.72);
-        const tw = halfW * (1.0 - t * 0.78);
-        const th = topH * 0.22;
+      for (let tier = 0; tier < 4; tier++) {
+        const t = tier / 3;
+        const ty = baseY - topH * (0.26 + t * 0.68);
+        const tw = halfW * (1.0 - t * 0.68);
+        const th = topH * 0.30;
         ctx.beginPath();
         ctx.moveTo(cx, ty - th * 0.85);
         ctx.lineTo(cx - tw, ty + th * 0.45);
-        ctx.lineTo(cx - tw * 0.35, ty + th * 0.28);
-        ctx.lineTo(cx + tw * 0.35, ty + th * 0.28);
         ctx.lineTo(cx + tw, ty + th * 0.45);
         ctx.closePath();
         ctx.fill();
       }
     } else {
-      const wTree = 12 + hash(i, 13) * 16;
+      const wTree = 20 + hash(i, 13) * 20;
       const topY = baseY - topH;
       ctx.fillStyle = `rgb(${Math.round(s * 0.82)}, ${Math.round(s * 1.14)}, ${Math.round(s * 0.66)})`;
       ctx.beginPath();
       ctx.moveTo(cx - wTree * 0.9, baseY);
-      ctx.lineTo(cx - wTree * 0.95, topY + topH * 0.32);
-      for (let k = -3; k <= 3; k++) {
-        const px = cx + (k / 3) * wTree * 0.92;
-        const py = topY + Math.abs(k) * 5 + (hash(i * 5 + k, 19) - 0.5) * 14;
+      ctx.lineTo(cx - wTree * 0.95, topY + topH * 0.36);
+      for (let k = -4; k <= 4; k++) {
+        const px = cx + (k / 4) * wTree * 0.95;
+        const py = topY + Math.pow(Math.abs(k) / 4, 1.8) * 18 + (hash(i * 5 + k, 19) - 0.5) * 10;
         ctx.lineTo(px, py);
       }
-      ctx.lineTo(cx + wTree * 0.95, topY + topH * 0.32);
+      ctx.lineTo(cx + wTree * 0.95, topY + topH * 0.36);
       ctx.lineTo(cx + wTree * 0.9, baseY);
       ctx.closePath();
       ctx.fill();
