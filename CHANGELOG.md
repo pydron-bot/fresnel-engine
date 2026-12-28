@@ -1,5 +1,19 @@
 # Changelog
 
+## 9.0.0-rc.98
+
+### Curbside: no more waiting for shaders between towns, after a short rest
+
+**Curbside 0.113.0**
+
+- On a phone, the shaders of the towns nearby are prepared behind the loading screen and whenever nothing moves. City to Port Sterling and back met 23 and 41 of them on the road; after about 20 seconds on the title, the map or at a curb it is none.
+- **Limit:** somebody who drives off at once still meets 13 on the first way out. Not yet tried on an iPhone.
+
+**Engine**
+
+- Render pipelines stay when the last object drawn with them goes, up to 400, so that a place you come back to compiles nothing again. `?keepShaders=0` turns it off.
+- The same shader is written the same way in every world, so that more of them are shared.
+
 ## 9.0.0-rc.97
 
 ### Night drive: traffic to share the road with, cars that crash, a menu that folds away
