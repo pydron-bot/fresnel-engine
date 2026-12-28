@@ -4,7 +4,7 @@
  * Zero Three.js / DOM imports.
  */
 import { PartBuilder, mulberry32 } from './geo';
-import type { FurnishingSpec, FurnishPart, GeneratedFurnishing } from './types';
+import { FURNISHING_LAYOUT_SPECS, type FurnishingSpec, type FurnishPart, type GeneratedFurnishing } from './types';
 
 const QUILT_COLS = [0x355c6e, 0x7c4338, 0x4b6344, 0x6e5c4a, 0x4a486e] as const;
 const SHADE_COLS = [0xf2e4c8, 0xe8d5b0, 0xebd9c5] as const;
@@ -62,7 +62,8 @@ export function buildBed(spec: FurnishingSpec): GeneratedFurnishing {
   const tri = sumTris(parts);
   return {
     kind: 'bed', seed: spec.seed, styleName: w > 1.5 ? 'Queen Motel' : 'Full Double', lod,
-    dimensions: [w + 0.12, h, d], parts, totalTriangles: tri, weightKg: 68, soundMaterial: 'fabric',
+    dimensions: [w + 0.12, h, d], clearanceFrontM: FURNISHING_LAYOUT_SPECS.bed.clearanceFrontM, wallContact: FURNISHING_LAYOUT_SPECS.bed.wallContact,
+    parts, totalTriangles: tri, weightKg: 68, soundMaterial: 'fabric',
     collisionBox: { center: [0, 0.52, 0], halfExtents: [w * 0.5, 0.52, d * 0.5] },
     anchors: [{ role: 'sleep', position: [0, 0.62, 0], facingYawRad: 0 }],
     lodTriangles: [tri, Math.round(tri * 0.65), Math.round(tri * 0.35)],
@@ -110,7 +111,8 @@ export function buildNightTable(spec: FurnishingSpec): GeneratedFurnishing {
   const tri = sumTris(parts);
   return {
     kind: 'night_table', seed: spec.seed, styleName: drawers === 2 ? 'Two-Drawer Chest' : 'Shelf Nightstand', lod,
-    dimensions: [w, h, d], parts, totalTriangles: tri, weightKg: 14, soundMaterial: 'wood',
+    dimensions: [w, h, d], clearanceFrontM: FURNISHING_LAYOUT_SPECS.night_table.clearanceFrontM, wallContact: FURNISHING_LAYOUT_SPECS.night_table.wallContact,
+    parts, totalTriangles: tri, weightKg: 14, soundMaterial: 'wood',
     collisionBox: { center: [0, h * 0.5, 0], halfExtents: [w * 0.5, h * 0.5, d * 0.5] },
     anchors: [{ role: 'place_top', position: [0, h, 0], facingYawRad: 0 }],
     lodTriangles: [tri, Math.round(tri * 0.65), Math.round(tri * 0.35)],
@@ -155,7 +157,8 @@ export function buildLamp(spec: FurnishingSpec): GeneratedFurnishing {
   const tri = sumTris(parts);
   return {
     kind: 'lamp', seed: spec.seed, styleName: brassLamp ? 'Turned Brass Urn' : 'Glazed Ceramic Urn', lod,
-    dimensions: [0.35, h, 0.35], parts, totalTriangles: tri, weightKg: 2.8, soundMaterial: 'ceramic',
+    dimensions: [0.35, h, 0.35], clearanceFrontM: FURNISHING_LAYOUT_SPECS.lamp.clearanceFrontM, wallContact: FURNISHING_LAYOUT_SPECS.lamp.wallContact,
+    parts, totalTriangles: tri, weightKg: 2.8, soundMaterial: 'ceramic',
     collisionBox: { center: [0, h * 0.5, 0], halfExtents: [0.175, h * 0.5, 0.175] },
     anchors: [{ role: 'place_top', position: [0, 0, 0], facingYawRad: 0 }],
     lodTriangles: [tri, Math.round(tri * 0.65), Math.round(tri * 0.35)],
@@ -201,7 +204,8 @@ export function buildTelevision(spec: FurnishingSpec): GeneratedFurnishing {
   const tri = sumTris(parts);
   return {
     kind: 'television', seed: spec.seed, styleName: retroCrt ? 'Retro Wood CRT' : 'Slim Flatscreen', lod: spec.lod ?? 'close',
-    dimensions: [w, h, d], parts, totalTriangles: tri, weightKg: retroCrt ? 22 : 9, soundMaterial: 'plastic',
+    dimensions: [w, h, d], clearanceFrontM: FURNISHING_LAYOUT_SPECS.television.clearanceFrontM, wallContact: FURNISHING_LAYOUT_SPECS.television.wallContact,
+    parts, totalTriangles: tri, weightKg: retroCrt ? 22 : 9, soundMaterial: 'plastic',
     collisionBox: { center: [0, h * 0.5, 0], halfExtents: [w * 0.5, h * 0.5, d * 0.5] },
     anchors: [{ role: 'place_top', position: [0, 0, 0], facingYawRad: 0 }],
     lodTriangles: [tri, Math.round(tri * 0.65), Math.round(tri * 0.35)],
@@ -239,7 +243,8 @@ export function buildCurtain(spec: FurnishingSpec): GeneratedFurnishing {
   const tri = sumTris(parts);
   return {
     kind: 'curtain', seed: spec.seed, styleName: `${pleats}-Pleat Linen Drape`, lod,
-    dimensions: [w, h, 0.14], parts, totalTriangles: tri, weightKg: 4.5, soundMaterial: 'fabric',
+    dimensions: [w, h, 0.14], clearanceFrontM: FURNISHING_LAYOUT_SPECS.curtain.clearanceFrontM, wallContact: FURNISHING_LAYOUT_SPECS.curtain.wallContact,
+    parts, totalTriangles: tri, weightKg: 4.5, soundMaterial: 'fabric',
     collisionBox: { center: [0, h * 0.5, 0], halfExtents: [w * 0.5, h * 0.5, 0.08] },
     anchors: [{ role: 'mount_wall', position: [0, h, -0.06], facingYawRad: 0 }],
     lodTriangles: [tri, Math.round(tri * 0.6), Math.round(tri * 0.35)],
@@ -280,7 +285,8 @@ export function buildRug(spec: FurnishingSpec): GeneratedFurnishing {
   const tri = sumTris(parts);
   return {
     kind: 'rug', seed: spec.seed, styleName: 'Woven Medallion Rug', lod: spec.lod ?? 'close',
-    dimensions: [w + 0.12, 0.03, d], parts, totalTriangles: tri, weightKg: 7.5, soundMaterial: 'fabric',
+    dimensions: [w + 0.12, 0.03, d], clearanceFrontM: FURNISHING_LAYOUT_SPECS.rug.clearanceFrontM, wallContact: FURNISHING_LAYOUT_SPECS.rug.wallContact,
+    parts, totalTriangles: tri, weightKg: 7.5, soundMaterial: 'fabric',
     collisionBox: { center: [0, 0.015, 0], halfExtents: [w * 0.5, 0.015, d * 0.5] },
     anchors: [{ role: 'place_top', position: [0, 0.024, 0], facingYawRad: 0 }],
     lodTriangles: [tri, Math.round(tri * 0.7), Math.round(tri * 0.4)],
@@ -291,52 +297,49 @@ export function buildBath(spec: FurnishingSpec): GeneratedFurnishing {
   const rng = mulberry32(spec.seed * 9157 + 11);
   const lod = spec.lod ?? 'close';
   const clawfoot = rng() > 0.45;
-  const w = spec.width ?? (1.58 + rng() * 0.16);
+  const w = spec.width ?? (1.58 + rng() * 0.12);
   const d = spec.depth ?? 0.76;
-  const h = spec.height ?? (clawfoot ? 0.62 : 0.54);
+  const h = spec.height ?? (clawfoot ? 0.62 : 0.56);
   const rimCol = [0xf2f0ea, 0xe8ecec, 0xf2e8e0][Math.floor(rng() * 3)];
 
   const tub = new PartBuilder();
-  const inner = new PartBuilder();
   const chrome = new PartBuilder();
+  const drain = new PartBuilder();
 
-  // Hollow smooth tub rim built from 4 thick rolled curved walls + sloped basin floor (zero flat solid block!)
-  const wallT = 0.085;
+  // Smooth rounded stadium-oval porcelain tub with deeply curved interior basin & reclined backrest end (`+X`)!
   const baseY = clawfoot ? 0.11 : 0.0;
   const shellH = h - baseY;
-  tub.roundedBox(0, baseY + 0.06, 0, w, 0.12, d, 0.04, 2);
-  tub.roundedBox(0, baseY + shellH * 0.5, -d * 0.5 + wallT * 0.5, w, shellH, wallT, 0.038, 2);
-  tub.roundedBox(0, baseY + shellH * 0.5, d * 0.5 - wallT * 0.5, w, shellH, wallT, 0.038, 2);
-  tub.roundedBox(-w * 0.5 + wallT * 0.5, baseY + shellH * 0.5, 0, wallT, shellH, d, 0.038, 2);
-  tub.roundedBox(w * 0.5 - wallT * 0.5, baseY + shellH * 0.5, 0, wallT, shellH, d, 0.038, 2);
-  // Glossy porcelain inner floor + drain ring
-  inner.roundedBox(0, baseY + 0.125, 0, w - wallT * 1.9, 0.03, d - wallT * 1.9, 0.012, 1);
-  chrome.torus(-w * 0.30, baseY + 0.145, 0, 0.032, 0.008, 12, 6);
-  // Cast claw feet or smooth alcove apron trim
+  tub.ovalBasin(0, baseY, 0, w, d, shellH, 0.072, lod === 'far' ? 24 : 38, 0.16);
+  // Recessed chrome floor drain (flat XZ torus!) & inner wall overflow plate
+  drain.lathe(-w * 0.28, baseY + shellH * 0.128, 0, [[0.032, 0], [0.032, 0.008], [0.001, 0.008]], 12);
+  chrome.torus(-w * 0.28, baseY + shellH * 0.132, 0, 0.034, 0.007, 12, 6, Math.PI * 2, 0);
+  chrome.lathe(-w * 0.40, baseY + shellH * 0.62, 0, [[0.028, 0], [0.028, 0.012], [0.002, 0.014]], 10, Math.PI * 2, 0, 0, -Math.PI * 0.5);
+
   if (clawfoot) {
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-      chrome.rod(sx * (w * 0.38), 0.14, sz * (d * 0.34), sx * (w * 0.42), 0.01, sz * (d * 0.38), 0.032, 0.022, 8);
-      chrome.lathe(sx * (w * 0.42), 0, sz * (d * 0.38), [[0.036, 0], [0.028, 0.028], [0.002, 0.036]], 8);
+      chrome.rod(sx * (w * 0.34), 0.15, sz * (d * 0.30), sx * (w * 0.39), 0.01, sz * (d * 0.35), 0.030, 0.020, 8);
+      chrome.lathe(sx * (w * 0.39), 0, sz * (d * 0.35), [[0.036, 0], [0.028, 0.028], [0.002, 0.036]], 8);
     }
   }
   // Curved gooseneck chrome faucet spout + hot/cold cross handles!
-  chrome.rod(-w * 0.46, h, 0, -w * 0.46, h + 0.16, 0, 0.016, 0.015, 10);
-  chrome.rod(-w * 0.46, h + 0.16, 0, -w * 0.31, h + 0.14, 0, 0.015, 0.013, 10);
-  chrome.rod(-w * 0.31, h + 0.14, 0, -w * 0.31, h + 0.09, 0, 0.013, 0.012, 8);
+  chrome.rod(-w * 0.47, h - 0.01, 0, -w * 0.47, h + 0.16, 0, 0.016, 0.015, 10);
+  chrome.rod(-w * 0.47, h + 0.16, 0, -w * 0.32, h + 0.14, 0, 0.015, 0.013, 10);
+  chrome.rod(-w * 0.32, h + 0.14, 0, -w * 0.32, h + 0.09, 0, 0.013, 0.012, 8);
   for (const sz of [-0.12, 0.12]) {
-    chrome.rod(-w * 0.46, h, sz, -w * 0.46, h + 0.075, sz, 0.014, 0.012, 8);
-    chrome.rod(-w * 0.46, h + 0.075, sz - 0.04, -w * 0.46, h + 0.075, sz + 0.04, 0.007, 0.007, 6);
+    chrome.rod(-w * 0.47, h - 0.01, sz, -w * 0.47, h + 0.075, sz, 0.014, 0.012, 8);
+    chrome.rod(-w * 0.47, h + 0.075, sz - 0.04, -w * 0.47, h + 0.075, sz + 0.04, 0.007, 0.007, 6);
   }
 
   const parts = packParts([
-    { id: 'porcelain', recipeId: 'ceramic_tile', colorHex: rimCol, roughnessOverride: 0.12, b: tub },
-    { id: 'basin', recipeId: 'ceramic_tile', colorHex: 0xf7f7f5, roughnessOverride: 0.08, b: inner },
+    { id: 'porcelain', recipeId: 'ceramic_tile', colorHex: rimCol, roughnessOverride: 0.10, b: tub },
     { id: 'chrome', recipeId: 'chrome', b: chrome },
+    { id: 'drain', recipeId: 'brushed_aluminum', colorHex: 0x3b4046, b: drain },
   ]);
   const tri = sumTris(parts);
   return {
-    kind: 'bath', seed: spec.seed, styleName: clawfoot ? 'Clawfoot Cast Iron' : 'Alcove Porcelain', lod,
-    dimensions: [w, h + 0.16, d], parts, totalTriangles: tri, weightKg: 118, soundMaterial: 'ceramic',
+    kind: 'bath', seed: spec.seed, styleName: clawfoot ? 'Clawfoot Oval Basin' : 'Curved Soaking Tub', lod,
+    dimensions: [w, h + 0.16, d], clearanceFrontM: FURNISHING_LAYOUT_SPECS.bath.clearanceFrontM, wallContact: FURNISHING_LAYOUT_SPECS.bath.wallContact,
+    parts, totalTriangles: tri, weightKg: 118, soundMaterial: 'ceramic',
     collisionBox: { center: [0, h * 0.5, 0], halfExtents: [w * 0.5, h * 0.5, d * 0.5] },
     anchors: [{ role: 'place_top', position: [0, h, 0], facingYawRad: 0 }],
     lodTriangles: [tri, Math.round(tri * 0.65), Math.round(tri * 0.35)],

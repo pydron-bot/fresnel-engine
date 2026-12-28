@@ -4,7 +4,7 @@
  * Zero Three.js / DOM imports.
  */
 import { PartBuilder, mulberry32 } from './geo';
-import type { FurnishingSpec, FurnishPart, GeneratedFurnishing } from './types';
+import { FURNISHING_LAYOUT_SPECS, type FurnishingSpec, type FurnishPart, type GeneratedFurnishing } from './types';
 
 const DINER_VINYL = [0x9e2328, 0x22686c, 0x2d4e70, 0x8f4e22, 0x6c2432] as const;
 const LAMINATE_TOP = [0xe8e0d0, 0xd8ebe8, 0xf2dfc8, 0xcfd6dc] as const;
@@ -74,7 +74,8 @@ export function buildDinerBooth(spec: FurnishingSpec): GeneratedFurnishing {
   const tri = sumTris(parts);
   return {
     kind: 'booth', seed: spec.seed, styleName: channels >= 5 ? 'Classic Ribbed 50s' : 'Diner Tufted', lod,
-    dimensions: [w, h, d], parts, totalTriangles: tri, weightKg: 82, soundMaterial: 'wood',
+    dimensions: [w, h, d], clearanceFrontM: FURNISHING_LAYOUT_SPECS.booth.clearanceFrontM, wallContact: FURNISHING_LAYOUT_SPECS.booth.wallContact,
+    parts, totalTriangles: tri, weightKg: 82, soundMaterial: 'wood',
     collisionBox: { center: [0, h * 0.5, 0], halfExtents: [w * 0.5, h * 0.5, d * 0.5] },
     anchors: [
       { role: 'sit', position: [-w * 0.25, 0.46, d * 0.5 - 0.32], facingYawRad: Math.PI },
@@ -130,7 +131,8 @@ export function buildDinerCounter(spec: FurnishingSpec): GeneratedFurnishing {
   const tri = sumTris(parts);
   return {
     kind: 'counter', seed: spec.seed, styleName: fluted ? 'Fluted Classic' : 'Smooth Panel', lod,
-    dimensions: [w, h, d], parts, totalTriangles: tri, weightKg: 96, soundMaterial: 'wood',
+    dimensions: [w, h, d], clearanceFrontM: FURNISHING_LAYOUT_SPECS.counter.clearanceFrontM, wallContact: FURNISHING_LAYOUT_SPECS.counter.wallContact,
+    parts, totalTriangles: tri, weightKg: 96, soundMaterial: 'wood',
     collisionBox: { center: [0, h * 0.5, 0], halfExtents: [w * 0.5, h * 0.5, d * 0.5] },
     anchors: [{ role: 'serve', position: [0, h, 0], facingYawRad: 0 }],
     lodTriangles: [tri, Math.round(tri * 0.65), Math.round(tri * 0.35)],
@@ -177,7 +179,8 @@ export function buildBarStool(spec: FurnishingSpec): GeneratedFurnishing {
   const tri = sumTris(parts);
   return {
     kind: 'stool', seed: spec.seed, styleName: hasBack ? 'Low-Back Swivel' : '50s Counter Swivel', lod,
-    dimensions: [seatR * 2, hasBack ? h + 0.28 : h + 0.03, seatR * 2], parts, totalTriangles: tri, weightKg: 9.5, soundMaterial: 'metal',
+    dimensions: [seatR * 2, hasBack ? h + 0.28 : h + 0.03, seatR * 2], clearanceFrontM: FURNISHING_LAYOUT_SPECS.stool.clearanceFrontM, wallContact: FURNISHING_LAYOUT_SPECS.stool.wallContact,
+    parts, totalTriangles: tri, weightKg: 9.5, soundMaterial: 'metal',
     collisionBox: { center: [0, h * 0.5, 0], halfExtents: [seatR, h * 0.5, seatR] },
     anchors: [{ role: 'sit', position: [0, h + 0.03, 0], facingYawRad: 0 }],
     lodTriangles: [tri, Math.round(tri * 0.6), Math.round(tri * 0.3)],
@@ -221,7 +224,8 @@ export function buildTable(spec: FurnishingSpec): GeneratedFurnishing {
   const tri = sumTris(parts);
   return {
     kind: 'table', seed: spec.seed, styleName: round ? 'Bistro Pedestal' : 'Midcentury Apron', lod,
-    dimensions: [w, h, d], parts, totalTriangles: tri, weightKg: 28, soundMaterial: 'wood',
+    dimensions: [w, h, d], clearanceFrontM: FURNISHING_LAYOUT_SPECS.table.clearanceFrontM, wallContact: FURNISHING_LAYOUT_SPECS.table.wallContact,
+    parts, totalTriangles: tri, weightKg: 28, soundMaterial: 'wood',
     collisionBox: { center: [0, h * 0.5, 0], halfExtents: [w * 0.5, h * 0.5, d * 0.5] },
     anchors: [{ role: 'serve', position: [0, h, 0], facingYawRad: 0 }],
     lodTriangles: [tri, Math.round(tri * 0.6), Math.round(tri * 0.3)],
@@ -265,7 +269,8 @@ export function buildChair(spec: FurnishingSpec): GeneratedFurnishing {
   const tri = sumTris(parts);
   return {
     kind: 'chair', seed: spec.seed, styleName: padded ? 'Spindle Padded' : 'Bentwood Cafe', lod,
-    dimensions: [w, h, d], parts, totalTriangles: tri, weightKg: 6.2, soundMaterial: 'wood',
+    dimensions: [w, h, d], clearanceFrontM: FURNISHING_LAYOUT_SPECS.chair.clearanceFrontM, wallContact: FURNISHING_LAYOUT_SPECS.chair.wallContact,
+    parts, totalTriangles: tri, weightKg: 6.2, soundMaterial: 'wood',
     collisionBox: { center: [0, h * 0.5, 0], halfExtents: [w * 0.5, h * 0.5, d * 0.5] },
     anchors: [{ role: 'sit', position: [0, 0.48, 0.02], facingYawRad: 0 }],
     lodTriangles: [tri, Math.round(tri * 0.6), Math.round(tri * 0.3)],
@@ -312,7 +317,8 @@ export function buildCoffeeMachine(spec: FurnishingSpec): GeneratedFurnishing {
   const tri = sumTris(parts);
   return {
     kind: 'coffee_machine', seed: spec.seed, styleName: 'Dual-Carafe Brewer', lod,
-    dimensions: [w, h, d], parts, totalTriangles: tri, weightKg: 18, soundMaterial: 'metal',
+    dimensions: [w, h, d], clearanceFrontM: FURNISHING_LAYOUT_SPECS.coffee_machine.clearanceFrontM, wallContact: FURNISHING_LAYOUT_SPECS.coffee_machine.wallContact,
+    parts, totalTriangles: tri, weightKg: 18, soundMaterial: 'metal',
     collisionBox: { center: [0, h * 0.5, 0], halfExtents: [w * 0.5, h * 0.5, d * 0.5] },
     anchors: [{ role: 'serve', position: [0, 0.08, d * 0.3], facingYawRad: 0 }],
     lodTriangles: [tri, Math.round(tri * 0.65), Math.round(tri * 0.35)],
@@ -328,35 +334,78 @@ export function buildPieCase(spec: FurnishingSpec): GeneratedFurnishing {
 
   const steel = new PartBuilder();
   const glass = new PartBuilder();
-  const crust = new PartBuilder();
-  const filling = new PartBuilder();
-  const fillCols = [0x9e3226, 0xc99640, 0x623b26];
-  const fCol = fillCols[Math.floor(rng() * fillCols.length)];
+  const crustGold = new PartBuilder();
+  const crustChoc = new PartBuilder();
+  const cherryFill = new PartBuilder();
+  const pumpkinFill = new PartBuilder();
+  const chocFill = new PartBuilder();
+  const cream = new PartBuilder();
 
-  // Brushed stainless base drum & spindle
+  // Brushed stainless base drum, recessed trim & vertical door handle
   steel.lathe(0, 0, 0, [[r * 0.96, 0], [r * 0.96, 0.07], [r * 0.90, 0.09], [r * 0.14, 0.10], [0.02, 0.12], [0.02, h - 0.04], [r * 0.92, h - 0.02]], 18);
+  steel.torus(0, 0.092, 0, r * 0.94, 0.008, 20, 6);
+  steel.torus(0, h - 0.025, 0, r * 0.90, 0.009, 20, 6);
+  steel.rod(r * 0.88, 0.22, r * 0.42, r * 0.88, 0.42, r * 0.42, 0.008, 0.008, 8);
   // Curved clear glass dome enclosure
   glass.lathe(0, 0.09, 0, [[r * 0.94, 0], [r * 0.94, h - 0.16], [r * 0.88, h - 0.11], [r * 0.05, h - 0.10]], 20);
-  // Rotating chrome wire shelves holding real pies!
+
+  // Rotating chrome wire shelves holding 3 DISTINCT pies (fluted crimped crusts + glossy fillings + lattice/rosettes!)
+  const pieR = r * 0.62;
   for (let t = 0; t < tiers; t++) {
-    const ty = 0.18 + t * ((h - 0.34) / Math.max(1, tiers - 1));
+    const ty = 0.175 + t * ((h - 0.34) / Math.max(1, tiers - 1));
     steel.torus(0, ty, 0, r * 0.72, 0.008, 18, 6);
     steel.lathe(0, ty - 0.005, 0, [[0.01, 0], [r * 0.72, 0], [r * 0.72, 0.008], [0.01, 0.008]], 16);
-    // Pie tin with crimped fluted golden crust & glossy filling top
-    crust.lathe(0, ty + 0.008, 0, [[r * 0.56, 0], [r * 0.62, 0.036], [r * 0.64, 0.044], [r * 0.54, 0.046], [r * 0.52, 0.032]], 16);
-    filling.lathe(0, ty + 0.012, 0, [[0.01, 0.032], [r * 0.54, 0.032], [r * 0.52, 0.038], [0.01, 0.040]], 14);
+    const cBuilder = t === 2 ? crustChoc : crustGold;
+    // Aluminum pie tin
+    steel.lathe(0, ty + 0.005, 0, [[pieR * 0.84, 0], [pieR * 0.98, 0.032], [pieR * 1.03, 0.034]], 18);
+    // Scalloped fluted pastry rim crust (outer lip ring + 14 crimped knots around perimeter!)
+    cBuilder.lathe(0, ty + 0.008, 0, [[pieR * 0.82, 0], [pieR * 0.95, 0.030], [pieR * 1.00, 0.044], [pieR * 0.89, 0.050], [pieR * 0.82, 0.032]], 18);
+    for (let k = 0; k < 14; k++) {
+      const a = (k / 14) * Math.PI * 2 + t * 0.2;
+      cBuilder.roundedBox(Math.cos(a) * pieR * 0.93, ty + 0.048, Math.sin(a) * pieR * 0.93, 0.028, 0.018, 0.024, 0.008, 1, 0, a, 0);
+    }
+    if (t === 0) {
+      // Bottom tier: Cherry Lattice Pie (deep crimson glossy filling + woven pastry strips!)
+      cherryFill.lathe(0, ty + 0.010, 0, [[0.01, 0.036], [pieR * 0.86, 0.034], [pieR * 0.84, 0.042], [0.01, 0.044]], 16);
+      for (const s of [-0.048, 0, 0.048]) {
+        const span = Math.sqrt(Math.max(0.004, pieR * pieR * 0.72 - s * s)) * 2;
+        crustGold.roundedBox(0, ty + 0.054, s, span, 0.010, 0.020, 0.004, 1);
+        crustGold.roundedBox(s, ty + 0.058, 0, 0.020, 0.010, span, 0.004, 1);
+      }
+    } else if (t === 1) {
+      // Middle tier: Golden Pumpkin Custard Pie + whipped cream rosette ring!
+      pumpkinFill.lathe(0, ty + 0.010, 0, [[0.01, 0.035], [pieR * 0.86, 0.033], [pieR * 0.83, 0.040], [0.01, 0.042]], 16);
+      for (let k = 0; k < 8; k++) {
+        const a = (k / 8) * Math.PI * 2;
+        cream.lathe(Math.cos(a) * pieR * 0.62, ty + 0.044, Math.sin(a) * pieR * 0.62, [[0.020, 0], [0.018, 0.012], [0.008, 0.024], [0.001, 0.030]], 8);
+      }
+    } else {
+      // Top tier: Dark Chocolate Cream / Key Lime Pie + center dollop & rim rosettes!
+      chocFill.lathe(0, ty + 0.010, 0, [[0.01, 0.036], [pieR * 0.86, 0.034], [pieR * 0.83, 0.041], [0.01, 0.043]], 16);
+      cream.lathe(0, ty + 0.046, 0, [[0.032, 0], [0.026, 0.018], [0.010, 0.034], [0.001, 0.040]], 10);
+      for (let k = 0; k < 6; k++) {
+        const a = (k / 6) * Math.PI * 2 + 0.3;
+        cream.lathe(Math.cos(a) * pieR * 0.56, ty + 0.045, Math.sin(a) * pieR * 0.56, [[0.018, 0], [0.014, 0.014], [0.002, 0.026]], 8);
+      }
+    }
   }
 
+  const keyLime = rng() > 0.5;
   const parts = packParts([
     { id: 'steel', recipeId: 'brushed_aluminum', b: steel },
-    { id: 'glass', recipeId: 'glass_clear', transparent: true, opacity: 0.34, b: glass },
-    { id: 'crust', recipeId: 'wood_raw', colorHex: 0xc9964e, roughnessOverride: 0.74, b: crust },
-    { id: 'filling', recipeId: 'fruit', colorHex: fCol, roughnessOverride: 0.32, b: filling },
+    { id: 'glass', recipeId: 'glass_clear', transparent: true, opacity: 0.28, b: glass },
+    { id: 'crust_gold', recipeId: 'wood_raw', colorHex: 0xc98d44, roughnessOverride: 0.72, b: crustGold },
+    { id: 'crust_choc', recipeId: 'wood_oiled', colorHex: 0x4b2e1e, roughnessOverride: 0.80, b: crustChoc },
+    { id: 'cherry', recipeId: 'fruit', colorHex: 0x8e1820, roughnessOverride: 0.20, b: cherryFill },
+    { id: 'pumpkin', recipeId: 'fruit', colorHex: 0xc97024, roughnessOverride: 0.36, b: pumpkinFill },
+    { id: 'top_fill', recipeId: 'fruit', colorHex: keyLime ? 0x99b842 : 0x3b2014, roughnessOverride: 0.24, b: chocFill },
+    { id: 'cream', recipeId: 'cotton', colorHex: 0xf7f2e8, roughnessOverride: 0.65, b: cream },
   ]);
   const tri = sumTris(parts);
   return {
-    kind: 'pie_case', seed: spec.seed, styleName: '3-Tier Rotating Case', lod,
-    dimensions: [r * 2, h, r * 2], parts, totalTriangles: tri, weightKg: 14, soundMaterial: 'glass',
+    kind: 'pie_case', seed: spec.seed, styleName: keyLime ? 'Cherry / Pumpkin / Key Lime' : 'Cherry / Pumpkin / Chocolate', lod,
+    dimensions: [r * 2, h, r * 2], clearanceFrontM: FURNISHING_LAYOUT_SPECS.pie_case.clearanceFrontM, wallContact: FURNISHING_LAYOUT_SPECS.pie_case.wallContact,
+    parts, totalTriangles: tri, weightKg: 14, soundMaterial: 'glass',
     collisionBox: { center: [0, h * 0.5, 0], halfExtents: [r, h * 0.5, r] },
     anchors: [{ role: 'serve', position: [0, 0.10, r + 0.1], facingYawRad: 0 }],
     lodTriangles: [tri, Math.round(tri * 0.6), Math.round(tri * 0.3)],
@@ -376,17 +425,18 @@ export function buildMenuBoard(spec: FurnishingSpec): GeneratedFurnishing {
   const bars = new PartBuilder();
   const accent = new PartBuilder();
 
-  // Mitered chamfered perimeter frame rails
-  frame.roundedBox(0, h * 0.5, 0, w, 0.055, d, 0.010, 1);
-  frame.roundedBox(0, -h * 0.5, 0, w, 0.055, d, 0.010, 1);
-  frame.roundedBox(-w * 0.5, 0, 0, 0.055, h + 0.05, d, 0.010, 1);
-  frame.roundedBox(w * 0.5, 0, 0, 0.055, h + 0.05, d, 0.010, 1);
-  back.roundedBox(0, 0, -0.012, w - 0.05, h - 0.05, 0.022, 0.004, 1);
+  // Mitered chamfered perimeter frame rails (origin bottom-center `y = 0..h`!)
+  const cy = h * 0.5;
+  frame.roundedBox(0, h - 0.028, 0, w, 0.055, d, 0.010, 1);
+  frame.roundedBox(0, 0.028, 0, w, 0.055, d, 0.010, 1);
+  frame.roundedBox(-w * 0.5 + 0.028, cy, 0, 0.055, h, d, 0.010, 1);
+  frame.roundedBox(w * 0.5 - 0.028, cy, 0, 0.055, h, d, 0.010, 1);
+  back.roundedBox(0, cy, -0.012, w - 0.05, h - 0.05, 0.022, 0.004, 1);
   // Header stripe
-  accent.roundedBox(0, h * 0.33, 0.006, w - 0.18, 0.075, 0.010, 0.004, 1);
+  accent.roundedBox(0, cy + h * 0.33, 0.006, w - 0.18, 0.075, 0.010, 0.004, 1);
   // Tactile raised letter-strip rows & right-side price bars (zero unreadable gibberish text!)
   for (let r = 0; r < rows; r++) {
-    const ry = h * 0.18 - r * ((h * 0.54) / Math.max(1, rows - 1));
+    const ry = cy + h * 0.18 - r * ((h * 0.54) / Math.max(1, rows - 1));
     const lw = (0.36 + rng() * 0.34) * (w - 0.34);
     bars.roundedBox(-w * 0.38 + lw * 0.5, ry, 0.006, lw, 0.022, 0.008, 0.003, 1);
     bars.roundedBox(w * 0.31, ry, 0.006, 0.14, 0.022, 0.008, 0.003, 1);
@@ -401,9 +451,10 @@ export function buildMenuBoard(spec: FurnishingSpec): GeneratedFurnishing {
   const tri = sumTris(parts);
   return {
     kind: 'menu_board', seed: spec.seed, styleName: darkBoard ? 'Slotted Letterboard' : 'Cream Enamel Menu', lod: spec.lod ?? 'close',
-    dimensions: [w, h, d], parts, totalTriangles: tri, weightKg: 8.5, soundMaterial: 'wood',
-    collisionBox: { center: [0, 0, 0], halfExtents: [w * 0.5, h * 0.5, d * 0.5] },
-    anchors: [{ role: 'mount_wall', position: [0, 0, -d * 0.5], facingYawRad: 0 }],
+    dimensions: [w, h, d], clearanceFrontM: FURNISHING_LAYOUT_SPECS.menu_board.clearanceFrontM, wallContact: FURNISHING_LAYOUT_SPECS.menu_board.wallContact,
+    parts, totalTriangles: tri, weightKg: 8.5, soundMaterial: 'wood',
+    collisionBox: { center: [0, cy, 0], halfExtents: [w * 0.5, cy, d * 0.5] },
+    anchors: [{ role: 'mount_wall', position: [0, cy, -d * 0.5], facingYawRad: 0 }],
     lodTriangles: [tri, Math.round(tri * 0.7), Math.round(tri * 0.4)],
   };
 }

@@ -51,12 +51,12 @@ window.addEventListener('resize', () => {
 // Warm gallery PMREM studio environment so every bevel, chrome rim & glass dome gleams!
 const pmrem = new THREE.PMREMGenerator(renderer);
 const envSc = new THREE.Scene();
-envSc.background = new THREE.Color(0x2c2824);
-const sb1 = new THREE.Mesh(new THREE.BoxGeometry(10, 6, 0.4), new THREE.MeshBasicMaterial({ color: 0xfff3de }));
+envSc.background = new THREE.Color(0x56504a);
+const sb1 = new THREE.Mesh(new THREE.BoxGeometry(12, 7, 0.4), new THREE.MeshBasicMaterial({ color: 0xfff5e4 }));
 sb1.position.set(6, 7, 8); sb1.lookAt(0, 0, 0);
-const sb2 = new THREE.Mesh(new THREE.BoxGeometry(10, 4, 0.4), new THREE.MeshBasicMaterial({ color: 0xbdd2ea }));
+const sb2 = new THREE.Mesh(new THREE.BoxGeometry(12, 5, 0.4), new THREE.MeshBasicMaterial({ color: 0xcfe0f5 }));
 sb2.position.set(-8, 6, 4); sb2.lookAt(0, 0, 0);
-const sb3 = new THREE.Mesh(new THREE.BoxGeometry(12, 5, 0.4), new THREE.MeshBasicMaterial({ color: 0xffd5a2 }));
+const sb3 = new THREE.Mesh(new THREE.BoxGeometry(14, 6, 0.4), new THREE.MeshBasicMaterial({ color: 0xffe0b8 }));
 sb3.position.set(0, 8, -8); sb3.lookAt(0, 0, 0);
 envSc.add(sb1, sb2, sb3);
 scene.environment = pmrem.fromScene(envSc, 0.04).texture;
@@ -242,10 +242,35 @@ function showStage(target: FurnishingKind | 'rooms'): void {
       stageGroup.add(built.grp);
       stageTris += built.tris;
     }
-    camera.position.set(0.6, 3.1, 8.2);
+    camera.position.set(0.6, 3.3, 9.2);
     controls.target.set(0.7, 0.78, -0.6);
+    // Add the new Job 171 fixtures & small props into the rooms vignette!
+    const extra: [FurnishingKind, number, number, number, number, number][] = [
+      ['till', 11, -3.7, 1.06, -1.55, 0],
+      ['bottles', 11, -2.5, 1.06, -1.78, 0],
+      ['plates_and_cups', 11, 0.0, 0.758, 0.9, 0],
+      ['stove', 11, -4.4, 0, -2.8, 0],
+      ['refrigerator', 11, -5.3, 0, -2.8, 0],
+      ['sink', 11, 4.9, 0, -2.9, 0],
+      ['toilet', 11, 6.2, 0, -2.9, 0],
+      ['shelves', 11, -1.0, 0, -3.0, 0],
+      ['cupboard', 11, 0.4, 0, -3.0, 0],
+      ['wardrobe', 11, 1.8, 0, -3.0, 0],
+      ['sofa', 11, -0.2, 0, 2.7, Math.PI],
+      ['desk', 11, 2.7, 0, 2.6, Math.PI],
+      ['boxes', 11, -4.8, 0, 1.2, 0.3],
+      ['plants', 11, -1.0, 0, 1.4, 0],
+      ['pictures', 11, 0.4, 2.08, -3.28, 0],
+    ];
+    for (const [k, s, x, y, z, ry] of extra) {
+      const built = buildGroup(k, s);
+      built.grp.position.set(x, y, z);
+      built.grp.rotation.y = ry;
+      stageGroup.add(built.grp);
+      stageTris += built.tris;
+    }
     controls.update();
-    statsEl.textContent = `Rooms Vignette (18 pieces)\ntotal tris: ${stageTris.toLocaleString()}`;
+    statsEl.textContent = `Rooms Vignette (30 kinds, 33 pieces)\ntotal tris: ${stageTris.toLocaleString()}`;
     return;
   }
 
@@ -259,8 +284,8 @@ function showStage(target: FurnishingKind | 'rooms'): void {
   const maxD = Math.max(b0.dims[2], b1.dims[2], b2.dims[2]);
   const gap = Math.max(0.32, maxW * 0.30);
   const stepX = maxW + gap;
-  const wallMounted = target === 'menu_board' || target === 'curtain';
-  const yLift = target === 'menu_board' ? 1.15 : 0.0;
+  const wallMounted = target === 'menu_board' || target === 'curtain' || target === 'pictures';
+  const yLift = (target === 'menu_board' || target === 'pictures') ? 0.95 : 0.0;
 
   [b0, b1, b2].forEach((b, i) => {
     b.grp.position.set((i - 1) * stepX, yLift, wallMounted ? -0.4 : 0);
@@ -269,14 +294,16 @@ function showStage(target: FurnishingKind | 'rooms'): void {
   });
 
   const spanW = stepX * 2.5 + maxW;
-  const baseDist = Math.max(1.55, Math.max(spanW * 0.92, maxH * 2.25) + maxD * 0.45);
-  const cy = yLift + (target === 'menu_board' ? 0 : target === 'curtain' ? maxH * 0.50 : maxH * 0.46);
+  const baseDist = Math.max(1.45, Math.max(spanW * 0.92, maxH * 2.25) + maxD * 0.45);
+  const cy = yLift + (target === 'curtain' ? maxH * 0.50 : maxH * 0.48);
   let camY = cy + Math.max(0.35, maxH * 0.48);
   let dist = baseDist;
   if (target === 'rug') { camY = 3.2; dist = 2.6; }
-  else if (target === 'bath') { camY = 1.95; dist = baseDist * 0.98; }
+  else if (target === 'bath') { camY = 2.15; dist = baseDist * 0.88; }
+  else if (target === 'pie_case') { camY = cy + 0.38; dist = baseDist * 0.86; }
   else if (target === 'curtain') { camY = cy + 0.15; dist = baseDist * 1.12; }
   else if (target === 'booth') { dist = baseDist * 1.15; camY = cy + 0.72; }
+  else if (target === 'plates_and_cups' || target === 'bottles' || target === 'till') { camY = cy + 0.38; dist = Math.max(1.15, spanW * 0.88); }
   camera.position.set(dist * 0.16, camY, dist);
   controls.target.set(0, cy, wallMounted ? -0.4 : 0);
   controls.update();
@@ -294,7 +321,7 @@ function loop(): void {
   frames++;
   (window as unknown as Record<string, unknown>).__furn = {
     frames,
-    draws: renderer.info.render.calls,
+    draws: renderer.info.render.drawCalls,
     tris: renderer.info.render.triangles,
     setKind: (k: FurnishingKind | 'rooms') => showStage(k),
   };

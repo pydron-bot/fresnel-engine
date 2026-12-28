@@ -341,6 +341,111 @@ export class PartBuilder {
     return this;
   }
 
+  /**
+   * Curved stadium-oval hollow basin / bathtub loft with smooth rounded interior walls,
+   * thick rolled rim lip, and sloped reclining backrest end (`+X`).
+   */
+  ovalBasin(
+    cx: number, yBase: number, cz: number,
+    outerLen: number, outerWid: number, height: number,
+    rimT = 0.068,
+    segPerLoop = 36,
+    reclineSlope = 0.14,
+  ): this {
+    // Superellipse/stadium point around angle `a`
+    const pt = (a: number, halfL: number, halfW: number, p = 2.6): [number, number] => {
+      const ca = Math.cos(a), sa = Math.sin(a);
+      const sx = Math.sign(ca) * Math.pow(Math.abs(ca), 2 / p);
+      const sz = Math.sign(sa) * Math.pow(Math.abs(sa), 2 / p);
+      return [sx * halfL, sz * halfW];
+    };
+    const hL = outerLen * 0.5, hW = outerWid * 0.5;
+    const iL = Math.max(0.05, hL - rimT), iW = Math.max(0.04, hW - rimT);
+    // Profile rings `(scaleX_inner_vs_outer, yFrac, isInnerSlope)` from outer floor up over rolled rim down into rounded floor!
+    const stations: { sL: number; sW: number; y: number; backSlope: number }[] = [
+      { sL: hL * 0.88, sW: hW * 0.88, y: yBase + 0.00, backSlope: 0 },
+      { sL: hL * 0.96, sW: hW * 0.96, y: yBase + height * 0.18, backSlope: 0 },
+      { sL: hL * 1.00, sW: hW * 1.00, y: yBase + height * 0.86, backSlope: 0 },
+      { sL: hL * 1.02, sW: hW * 1.02, y: yBase + height * 0.96, backSlope: 0 },
+      { sL: (hL + iL) * 0.50, sW: (hW + iW) * 0.50, y: yBase + height * 1.00, backSlope: 0 },
+      { sL: iL * 1.01, sW: iW * 1.01, y: yBase + height * 0.94, backSlope: 0 },
+      { sL: iL * 0.98, sW: iW * 0.98, y: yBase + height * 0.72, backSlope: reclineSlope * 0.35 },
+      { sL: iL * 0.88, sW: iW * 0.88, y: yBase + height * 0.34, backSlope: reclineSlope * 0.85 },
+      { sL: iL * 0.74, sW: iW * 0.72, y: yBase + height * 0.17, backSlope: reclineSlope * 0.50 },
+      { sL: iL * 0.42, sW: iW * 0.42, y: yBase + height * 0.13, backSlope: 0 },
+    ];
+    const rings: number[][] = [];
+    for (let k = 0; k < stations.length; k++) {
+      const st = stations[k];
+      const prev = stations[Math.max(0, k - 1)];
+      const next = stations[Math.min(stations.length - 1, k + 1)];
+      const row: number[] = [];
+      for (let i = 0; i <= segPerLoop; i++) {
+        const a = (i / segPerLoop) * Math.PI * 2;
+        const [x0, z0] = pt(a, st.sL, st.sW);
+        const shiftX = Math.cos(a) > 0 ? -Math.cos(a) * st.backSlope : 0;
+        const px = cx + x0 + shiftX;
+        const pz = cz + z0;
+        const [pxP, pzP] = pt(a, prev.sL, prev.sW);
+        const [pxN, pzN] = pt(a, next.sL, next.sW);
+        const dr = Math.hypot(pxN - pxP, pzN - pzP) * (next.sL >= prev.sL ? 1 : -1);
+        const dy = next.y - prev.y;
+        const ca = Math.cos(a), sa = Math.sin(a);
+        const nRad = dy;
+        const nY = -dr;
+        row.push(this.addVert(px, st.y, pz, ca * nRad, nY, sa * nRad, i / segPerLoop, k / (stations.length - 1)));
+      }
+      rings.push(row);
+    }
+    for (let k = 0; k < rings.length - 1; k++) {
+      for (let i = 0; i < segPerLoop; i++) {
+        this.addQuad(rings[k][i], rings[k + 1][i], rings[k + 1][i + 1], rings[k][i + 1]);
+      }
+    }
+    // Inner smooth rounded bottom cap + outer floor cap
+    const inBot = this.addVert(cx, yBase + height * 0.125, cz, 0, 1, 0, 0.5, 0.5);
+    const outBot = this.addVert(cx, yBase, cz, 0, -1, 0, 0.5, 0.5);
+    const last = rings.length - 1;
+    for (let i = 0; i < segPerLoop; i++) {
+      this.addTri(inBot, rings[last][i], rings[last][i + 1]);
+      this.addTri(outBot, rings[0][i + 1], rings[0][i]);
+    }
+    return this;
+  }
+
+  /** Sculpted gently arched broad plant leaf blade springing from base `(x0, y0, z0)`. */
+  archLeaf(
+    x0: number, y0: number, z0: number,
+    yaw: number, pitch: number, len: number, width: number, droop = 0.24, segs = 4,
+  ): this {
+    const cy = Math.cos(yaw), sy = Math.sin(yaw);
+    const cp = Math.cos(pitch), sp = Math.sin(pitch);
+    const rows: [number, number][] = [];
+    for (let i = 0; i <= segs; i++) {
+      const t = i / segs;
+      const dist = t * len;
+      const archY = Math.sin(t * Math.PI * 0.5) * sp * len - t * t * droop * len;
+      const halfW = width * 0.5 * Math.sin(Math.pow(t, 0.65) * Math.PI);
+      const px = dist * cp;
+      const nx = -Math.sin(t * droop * 2.2) * 0.35;
+      const ny = 0.92;
+      const wlX = x0 + px * cy - halfW * sy;
+      const wlZ = z0 + px * sy + halfW * cy;
+      const wrX = x0 + px * cy + halfW * sy;
+      const wrZ = z0 + px * sy - halfW * cy;
+      const ly = y0 + archY;
+      rows.push([
+        this.addVert(wlX, ly, wlZ, nx * cy, ny, nx * sy, 0, t),
+        this.addVert(wrX, ly, wrZ, nx * cy, ny, nx * sy, 1, t),
+      ]);
+    }
+    for (let i = 0; i < segs; i++) {
+      this.addQuad(rows[i][0], rows[i + 1][0], rows[i + 1][1], rows[i][1]);
+      this.addQuad(rows[i][1], rows[i + 1][1], rows[i + 1][0], rows[i][0]);
+    }
+    return this;
+  }
+
   build(): FurnishMeshArrays {
     return {
       positions: new Float32Array(this.pos),

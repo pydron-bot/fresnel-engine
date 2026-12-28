@@ -1,5 +1,5 @@
 /**
- * Public entry point for rule-based interior furnishings (`src/experimental/furnishings/`).
+ * Public entry point for ALL 30 rule-based interior furnishings (`src/experimental/furnishings/`).
  * Zero Three.js / DOM imports — safe in Node tests, workers, Studio, and runtime rooms.
  */
 import {
@@ -9,6 +9,11 @@ import {
 import {
   buildBath, buildBed, buildCurtain, buildLamp, buildNightTable, buildRug, buildTelevision,
 } from './motel';
+import { buildRefrigerator, buildSink, buildStove, buildToilet } from './fixtures';
+import {
+  buildBottles, buildBoxes, buildCupboard, buildDesk, buildPictures,
+  buildPlants, buildPlatesAndCups, buildShelves, buildSofa, buildTill, buildWardrobe,
+} from './roomsExtra';
 import type { FurnishingSpec, GeneratedFurnishing } from './types';
 
 export * from './types';
@@ -30,5 +35,20 @@ export function buildFurnishing(spec: FurnishingSpec): GeneratedFurnishing {
     case 'curtain': return buildCurtain(spec);
     case 'rug': return buildRug(spec);
     case 'bath': return buildBath(spec);
+    case 'sink': return buildSink(spec);
+    case 'toilet': return buildToilet(spec);
+    case 'stove': return buildStove(spec);
+    case 'refrigerator': return buildRefrigerator(spec);
+    case 'shelves': return buildShelves(spec);
+    case 'cupboard': return buildCupboard(spec);
+    case 'till': return buildTill(spec);
+    case 'desk': return buildDesk(spec);
+    case 'sofa': return buildSofa(spec);
+    case 'wardrobe': return buildWardrobe(spec);
+    case 'plates_and_cups': return buildPlatesAndCups(spec);
+    case 'bottles': return buildBottles(spec);
+    case 'boxes': return buildBoxes(spec);
+    case 'plants': return buildPlants(spec);
+    case 'pictures': return buildPictures(spec);
   }
 }
