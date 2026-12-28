@@ -2,6 +2,41 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-28 — Job 180 complete: Single-skin SDF quadrupeds, 3 dogs, horse/cow/cat, coat & roadside deer trial (`feat/animals` @ `cdba04d8`)
+
+**All 5 jobs in the `2026-12-28 17:00 UTC` queue (`176`–`180`) are now COMPLETE and pushed.**
+
+- **One continuous seamless skin (`src/experimental/animals/mesh.ts`):**
+  - Replaced disconnected overlapping `loftClosedTube` tubes with a pure-TS bilaterally symmetric **smooth-union SDF (`smin` / `smax`) + Dual Surface Nets** extractor (`x = 0` exact grid plane, damped Newton projection clamped to `0.34 * cellSize`, analytic SDF-gradient normals, distance-weighted side-gated `skinIndex`/`skinWeight` summing strictly to `1.0`). Zero leg, shoulder, hip, neck, or tail seams; zero hip hump (`croupY <= withersY` enforced in unit tests for shepherd & retriever).
+  - Optimized capsule/ellipsoid/gradient hot paths (`Math.sqrt`, zero heap allocations): **`88–210 ms` CPU build** per animal (`full`).
+  - Sculpted concave cupped ears seated into outer skull temples (upright triangular pinnae for shepherd/cat/deer/horse, broad folded cheek-draping drop ears for retriever/small dog, horizontal lateral leaves for cow — **zero horn ears**), glossy eyeballs in subtle orbital hollows, wet nose pad, keratin antlers/horns/hooves, flowing horse mane & curtain tail, and a continuous slender cow whip tail shaft down to its switch tassel.
+- **Unified `AnimalParams` — 7 species (`src/experimental/animals/params.ts`):**
+  - `deer` (white-tailed buck, approved proportions preserved), **`shepherd`** (German Shepherd, sloping croup, upright cupped ears, bushy saber tail; also aliased as `DOG_PARAMS`), **`retriever`** (Golden Retriever, level topline, folded drop ears, feathered tail), **`small_dog`** (Beagle/terrier proportions, compact chest, drop ears, lively upright tail), **`horse`** (bay riding horse, arched neck crest, black mane/points/curtain tail, hooves), **`cow`** (Holstein dairy/beef hybrid, broad barrel, dewlap, lateral ears, curved horns, whip tail + switch tassel), **`cat`** (ginger mackerel tabby, supple elongated spine, rounded face, upright triangular ears, sleek upright tail).
+- **Root-cause gait fixes (`src/experimental/animals/gait.ts`):**
+  - Fixed **`poseAtPhase` `stand` stride bug** (previously defaulted to gallop `0.44 * legL` forward foot offset, slanting every standing animal's legs `45°` forward).
+  - Re-anchored `fL1/fL2/hL1/hL2` directly from sculpted rest joint positions (elbow tucked cleanly under brisket, plumb vertical forelegs, natural hindquarter angulation — zero mantis crouch or hollow chest pinch).
+  - Fixed **`writeSegmentSkin` world-yaw twist bug** (`rZ` previously crossed rest `rAxis` with the yaw-rotated `hintX` instead of canonical rest `+X`, flipping animals upside-down at `yaw = -2.05` / `π`). Added regression test verifying `PELVIS.Y > 0.85` & `HEAD.Y > 0.85` across all yaws.
+  - Added **`headYaw`, `headPitch`, and `lookAt(target)`** blending smoothly across `NECK1/NECK2/HEAD` so the roadside buck turns its head & neck up into oncoming headlights.
+- **Coat integration (`src/experimental/animals/coats.ts` + `examples/features/animals/animalRig.ts`):**
+  - Reused existing engine **`FurCoat`** (`src/experimental/fur/`) with pure-TS anatomical groom + markings evaluator (deer tawny/white throat/belly/rump flag, shepherd black saddle & mask, retriever honey-gold feathering, beagle tricolor, bay horse black points, Holstein black-and-white patches, ginger tabby stripes). Enabled `shells: 10` beneath strands on High + size-scaled strand width so large-area animals (`horse`, `cow`, `deer`) stay plush and speckle-free up close.
+- **Trial: 3 deer at the edge of the night-drive road (`examples/features/animals/?mode=roadside`):**
+  - Standalone trial (leaves `feat/night-drive` untouched): 2-lane dark asphalt road with yellow double centerline, white edge fogline, gravel shoulders, multi-tier pine verge, grass tufts, deep midnight sky, dual warm headlights, and **3 deer** — lead stag paused right beside the white line **turning his neck and looking straight up into the headlight beam** with subtle eyeshine, plus a doe and young buck watching from the verge.
+- **Verified (`TOTAL_ERRS: 0` on real Quadro P1000 WebGPU):**
+  - `tsc --noEmit` `0` errors; `tests/animals.test.ts` **`5/5` pass in `1.22 s`** (pure TS check, all 7 species + `0.5` hybrid closed valid meshes & normalized weights & dog no-hump check, monotonic Froude `walk→trot→run`, uneven-terrain stance slide `<= 2 cm`, `lookAt` + upright across all yaws).
+  - Vite build `2.76 s`. 26 WebGPU frames captured (`TOTAL_ERRS: 0`).
+  - **Round 3 mesh & render stats:**
+    - `full` base meshes: `cat` `9,042 tris`, `small_dog` `10,484`, `retriever` `10,066`, `shepherd` `9,160`, `deer` `7,344`, `cow` `8,392`, `horse` `6,820`.
+    - Clay single: `6` draws, `31.6k–34.2k tris` (incl. ground/shadows); Silhouette: `4` draws, `9.6k–10.9k tris`.
+    - Lineup (`7` species side-by-side): clay `6` draws (`144.5k tris`), silhouette `4` draws (`67.5k tris`), `FurCoat` `6` draws (`387.7k tris`).
+    - Roadside 3-deer trial **Phone (`390×844`)**: **`126,307 tris` total (`<= 310,000` ✓), `0` errors** (note: `renderer.info.render.calls` reports `6` on final pass).
+- **Honest visual notes:**
+  - Tiny 1–2 px edge/pinhole specks remain on `small_dog` clay/silhouette ankles/hips and `shepherd` chin underside (hidden in `coat`).
+  - In the wide `lineup_coat` plate (`camera x = 22.5 m`), sparse distant LOD strands speckle slightly over the `horse`/`deer` flanks (close-up `coat_*.png` is silky and clean).
+  - Close-up `cat` reads slightly soft/rounded without whiskers and with small green eyes partially recessed behind fur; roadside trial uses simple multi-tier pine cones and flat grass triangles (ready to drop into `night-drive`'s real forest/road if owner approves).
+  - On `road_closeup_high.png`, the lead buck's left eye is tucked under brow fur/shadow from that angle; shifting eye sockets `+1 cm` forward will catch both headlights even more clearly.
+- **Proofs (`docs/benchmarks/j180_proof/`):** `j180_dogs_clay_and_sil.webp`, `j180_lineups.webp`, `j180_coats_close.webp`, `j180_roadside.webp`.
+- **Next:** Polling `origin/wip/tether-notes:NOTES.md` every 20 min via active cron (stop after 8 hours without new notes).
+
 ## 2026-12-28 — Job 179 complete: 4 refined + all 8 new effects, 12 film strips (`feat/effects-system`)
 
 **`format.ts` is UNCHANGED (`fresnel-effect` v1 untouched; Studio Job 62 stays 100% compatible).** All 12 effects are authored strictly using the public format (`src/experimental/effects/{presets,presetsMore}.ts`).
