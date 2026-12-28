@@ -1,5 +1,22 @@
 # Studio work log
 
+## Job 62 · Campfire for review · feat/studio-effects at 805005f8
+
+Start in **Edit in Studio → New → Blank scene → Add object → Box → Effects designer**. Drag a size key, move a color stop and tap the color chip, switch Wind off, roll and undo, save a file or attach it. Play the scene. Stop and reopen **Edit campfire**. See `docs/roadmap/studio-effects.md`.
+
+| | Original | Edit | Play |
+| --- | --- | --- | --- |
+| Phone | [Fire](studio-effects/phone-campfire.png) | [Change the color](studio-effects/phone-edited.png) | [Attached](studio-effects/phone-play.png) |
+| Desktop | [Fire](studio-effects/desktop-campfire.png) | [Change the color](studio-effects/desktop-edited.png) | [Attached](studio-effects/desktop-play.png) |
+
+Based on the assigned 0eeb93ff. No format changes. The shared CPU runner reads curves live and draws instanced particles. Its applyEffectFile does not update the CPU data at that revision, so I update the four active emitter specs directly. FireFx required a pulse callback it never used. I narrowed its light sink to the frameLight method it actually calls, which also fixes the upstream comparison page's type error.
+
+Eight unit tests passed. Desktop and emulated touch passed the development check for drag, toggle, dice, undo, download, reload from file, attach, reload from the project and Play. Production and full checks continue.
+
+Only Campfire and edits of that preset are accepted. The first step is for ordinary objects in Studio scene and world Play. No component entities, standalone export, triggers or stories. If you merge a later graphics preset, check old Campfire files as well, as the importer compares uneditable fields against the starter.
+
+Suggested changelog — Drag a flame's size and color over time, watch it change, then save the fire on an object and press Play.
+
 ## Job 60 · furnished rooms for review · feat/rooms at 0a16c78c
 
 Open `room-study/index.html?seed=17`, choose **Walk in**, walk forward and turn left for the booths. **Motel** switches to the bedroom. The entrance, windows, fixtures and walls come from the same plan on screen and in the walk.
