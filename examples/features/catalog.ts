@@ -1283,6 +1283,27 @@ bakeVertexThickness(handGeo);
 const sss = attachSubsurface(skinMat, { mfpMm: [12, 4, 2.2], mode: 'lut', hasThicknessAttr: true });`,
     keywords: ['sss', 'subsurface', 'burley', 'skin', 'wax', 'jade', 'hand', 'thickness', 'lut', 'translucency'],
   },
+  {
+    slug: 'face-close',
+    title: 'Face up close',
+    summary: 'Trial of Kubelka-Munk spectral skin color, real-mm cellular pores, Burley subsurface scattering, optical cornea refraction, and individual fine hair, brows and eyelashes.',
+    area: 'Physics & Characters',
+    layer: 'experimental',
+    icon: '🧑',
+    tint: 'linear-gradient(135deg,#3d2b24,#1d2028)',
+    about: [
+      'A close-up trial on one woman of the measured body (<code>feminine</code>): untouched Before on the left, upgraded After on the right in the exact same studio light.',
+      'Skin color is baked once into a 64×64×4 Kubelka-Munk LUT from melanin, blood, and oxygen; cellular pores are evaluated in real millimeters with no UV stretching; eyes bend rays analytically through a refractive cornea onto a radial iris; hair, brows, and lashes are single instanced strands with no painted hairline.',
+    ],
+    cost: [
+      ['Budget', 'High <= 6 ms on P1000 @ 1280×720, <= 200 MB, ready <= 2 s, 0 zoom compiles'],
+      ['Phone / WebGL 2', 'Skin LUT, optical eyes, and curved hair cards'],
+    ],
+    snippet: `const skin = createCloseSkinMaterials({ tone: 'brown', useCellularWgsl: true });
+const eyes = createOpticalEyes(head.leftEye, head.rightEye, 0x4e321d);
+const hair = createFineHair(head, { tier: 'high', hairHex: 0x160f0b });`,
+    keywords: ['face', 'skin', 'pores', 'eyes', 'cornea', 'hair', 'strands', 'subsurface', 'kubelka-munk'],
+  },
 ];
 
 export function featureBySlug(slug: string): FeatureInfo {
