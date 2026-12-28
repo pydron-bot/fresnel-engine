@@ -2126,7 +2126,6 @@ mixer.rack.add(new Limiter(context, { gain: 4, ceiling: -1 }));
 | `Limiter` | Nothing gets over its ceiling, between the samples either. The sound comes about 4 ms later. |
 | `TransientShaper` | Sharper or softer strokes, longer or drier ones. |
 | `ThreeBands` | Low, middle and high compressed each by itself, for a whole mix. |
-
 | `Reverb` | A room: made in code from its length and brightness, or from a recording (`impulse`). |
 | `Delay` | Echoes, by seconds or in `beats` of the music's `bpm`, on one side or from side to side. |
 | `Chorus`, `Flanger`, `Phaser`, `Tremolo` | What sways: thicker, a jet passing over, wandering notches, louder and quieter or from side to side. |
