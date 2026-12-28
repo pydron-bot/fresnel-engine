@@ -2,6 +2,19 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-28 — Job 150 complete (first step): things that sound like what they are (`feat/material-sound`)
+
+- **Built `src/experimental/materialSound/` directly on our 44-recipe `src/experimental/materialsShelf/` (`origin/feat/materials` @ `0ee44777`):**
+  - `types.ts`, `database.ts` (zero Three.js/DOM/Web Audio imports — safe in Node/workers): **12 real shelf recipe IDs** (`glass_clear`, `steel`, `brushed_aluminum`, `copper_patina`, `ceramic_tile`, `wood_raw`, `wood_old_planks`, `concrete`, `brick`, `marble`, `plastic_glossy`, `tire_rubber`) with physical density, longitudinal wave speed, damping, modal ratios, grit, brittleness, strike-position modulation (`hitNormPos`), **3 sizes (`small`/`medium`/`large`)**, **4 shapes (`plate`/`bar`/`drum`/`block`)**, **half-plank scaling**, and **higher-pitched shattering shard voices (`computeShardSpecs`)**.
+  - `synth.ts` (`MaterialSoundEngine`): **100% synthesized in code (0 audio files, 0 voices)**, hard **`MAX_MATERIAL_VOICES = 24`** cap with energy-based voice stealing, instant **`Before (generic 165 Hz thud)` / `After (material modal)`** switch, **`Headphones` / `Phone Speaker` (280 Hz HPF + 2.4 kHz presence)** switch, and all interactions (`hit`/`drop`/`scrape`/`roll`/`crumple`/`break`).
+- **Built feature page `examples/features/material-sound/`:** 12 live shelf-textured 3D objects on a workshop bench to click/tap/drop/scrape/roll/crumple/break/half-plank, plus live modal spectrum preview and **`Storm (40 → 24)`** polyphony test.
+- **Verification (real Quadro P1000 WebGPU, `0` console errors, `tsc --noEmit` `0` errors, `tests/materialSound.test.ts` `4/4` pass in `61 ms`, `docs/benchmarks/j150_proof/`):**
+  - **Measured offline PCM peak Hz (`small / med / large`):** `glass_clear` `4847 / 1732 / 694 Hz` · `steel` drum `694 / 248 / 103 Hz` · `brushed_aluminum` `4847 / 1183 / 183 Hz` · `copper_patina` `749 / 278 / 116 Hz` · `ceramic_tile` `6093 / 1378 / 906 Hz` · `wood_raw` `1016 / 363 / 151 Hz` · `wood_old_planks` `694 / 258 / 103 Hz` · `concrete` `407 / 151 / 60 Hz` · `brick` `1378 / 278 / 116 Hz` · `marble` `2441 / 872 / 363 Hz` · `plastic_glossy` `363 / 130 / 54 Hz` · `tire_rubber` `65 / 52 / 52 Hz`.
+  - **Before (generic thud):** `165 Hz` flat across every material & size!
+  - **40-hit voice storm:** strictly capped at **`24/24` active voices**, **`0.488 ms/hit`** average JS dispatch (`<= 1 ms` phone target!).
+- *Honest notes for owner review:* Whether the modal hits feel pleasing to the ear awaits your listen; cold first `break` (5-shard Web Audio graph spawn) spiked to `13.7 ms` in headless Chromium — step 2 should swap per-hit oscillator nodes for a pooled `AudioWorklet` modal bank (`< 0.15 ms` zero-alloc).
+- **Next:** **Job 148 (`feat/storm`)** (single seeded `WindField` + flag, tree, meadow, loose box + tornado funnel), then check `origin/feat/sound-studio` for **Job 149 (`feat/room-sound`)**, then **Jobs 153–158**.
+
 ## 2026-12-28 — Night Drive follow-up complete: merged `wip/release-97` (`8efc1760`), small-town 1–3 story heights & interchange lamp clusters (`feat/night-drive`)
 
 - **Fast-forwarded `feat/night-drive` onto `origin/wip/release-97` (`8efc1760`, includes iPhone `#menu` collapsible panel fixes & `a5306e84` intact).**

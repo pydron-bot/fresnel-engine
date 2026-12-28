@@ -1,0 +1,83 @@
+{
+  "errors": 0,
+  "table": [
+    {
+      "id": "glass_clear",
+      "smallHz": 4847,
+      "medHz": 1732,
+      "largeHz": 694
+    },
+    {
+      "id": "steel",
+      "smallHz": 694,
+      "medHz": 248,
+      "largeHz": 103
+    },
+    {
+      "id": "brushed_aluminum",
+      "smallHz": 4847,
+      "medHz": 1183,
+      "largeHz": 183
+    },
+    {
+      "id": "copper_patina",
+      "smallHz": 749,
+      "medHz": 278,
+      "largeHz": 116
+    },
+    {
+      "id": "ceramic_tile",
+      "smallHz": 6093,
+      "medHz": 1378,
+      "largeHz": 906
+    },
+    {
+      "id": "wood_raw",
+      "smallHz": 1016,
+      "medHz": 363,
+      "largeHz": 151
+    },
+    {
+      "id": "wood_old_planks",
+      "smallHz": 694,
+      "medHz": 258,
+      "largeHz": 103
+    },
+    {
+      "id": "concrete",
+      "smallHz": 407,
+      "medHz": 151,
+      "largeHz": 60
+    },
+    {
+      "id": "brick",
+      "smallHz": 1378,
+      "medHz": 278,
+      "largeHz": 116
+    },
+    {
+      "id": "marble",
+      "smallHz": 2441,
+      "medHz": 872,
+      "largeHz": 363
+    },
+    {
+      "id": "plastic_glossy",
+      "smallHz": 363,
+      "medHz": 130,
+      "largeHz": 54
+    },
+    {
+      "id": "tire_rubber",
+      "smallHz": 65,
+      "medHz": 52,
+      "largeHz": 52
+    }
+  ],
+  "lbls": [
+    "Clear Glass (medium, hit) · AFTER · headphones · f₀=1714 Hz · peak=1732 Hz · voices 1/24 · CPU 2 ms",
+    "Rolled Steel (large, hit) · BEFORE · headphones · f₀=165 Hz · peak=165 Hz · voices 2/24 · CPU 0.1 ms",
+    "Clear Glass (medium, break) · AFTER · speaker · f₀=1714 Hz · peak=1732 Hz · voices 6/24 · CPU 13.7 ms",
+    "Storm 40 hits fired → capped at 24/24 active voices · total 19.50 ms (0.488 ms/hit)"
+  ]
+}
