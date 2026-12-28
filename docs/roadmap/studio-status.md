@@ -1,5 +1,11 @@
 # Studio work log
 
+## Job 56 · ready for review · feat/collapse at 9c937fa5
+
+All 30 Studio scripts passed. Reviewed 24 phone and 24 desktop first-hour images. Eight Vitest shards ran 6,344 passes and one existing skip. Typecheck, library, package, site and Studio builds passed. [Try both collapses and compare the rubble walks](https://github.com/pydron-bot/fresnel-engine/blob/feat/collapse/docs/roadmap/building-collapse.md). The previous report lists the limits of the two layouts.
+
+**Job 57** at 50066ede passed typecheck, standalone and production builds and the complete production desk walkthrough with the same 55-second download limit per file, after other browser work ended. Reviewed the six images. The 150-second song's WAV peaked at 10,491 at both widths. The processed solo and isolated files matched at 7,945 on touch and 6,241 on desktop after different drags. Full suite caught the missing mix in the all-document test and a stale import map. Fixing both.
+
 ## Job 54 · ready for review · feat/buildings-4 at 609a0781
 
 All 30 Studio scripts passed locally. Home passed with the site built. Project, shell and shell files passed after browser crashes and missions after a checkpoint timeout, with the original checks unchanged. Reviewed all 24 phone and 24 desktop first-hour views. Typecheck, library, package, Studio and production site builds passed. Vitest ran 6,337 passes and one existing skip over eight shards. See [the day and evening comparison](https://github.com/pydron-bot/fresnel-engine/blob/feat/buildings-4/docs/roadmap/landmarks/day-evening.jpg) and [guide](https://github.com/pydron-bot/fresnel-engine/blob/feat/buildings-4/docs/roadmap/landmarks.md). No physical device measurements.
