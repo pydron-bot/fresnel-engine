@@ -1,5 +1,11 @@
 # Studio work log
 
+## Jobs 55 and 59 · production views and full unit results
+
+[Near sedan on phone](studio-vehicles/phone-start.png) · [Close pickup](studio-vehicles/desktop-close.png) · [Drive](studio-vehicles/phone-drive.png) · [Frame Lab in the guide](studio-docs-in-page.png). The six vehicle images linked below now show the production build at cbd774ce. The vehicle smoke passed on desktop and touch. The docs smoke with screenshot also passed on repeat.
+
+All eight shards passed on each branch, 6,492 tests on vehicles and 6,483 on docs, one existing skip each. Reran after timeouts and a DMS timing failure under contention, using one worker on shard six. No changes to tests, budgets or timeouts. Studio scripts still running.
+
 ## Job 55 · vehicle rules merged · feat/studio-vehicles at cbd774ce
 
 Merged 2be5f04e in 6eda8779. The merge kept the custom trim setting in the new near and close bodies. Studio and the GLB exporter use the same list of seven. The sedan, SUV, pickup, coupe and crossover share their sculpted shape across Close and Near. Delivery van and day cab also have Close. Removed the warning and updated the guide.
