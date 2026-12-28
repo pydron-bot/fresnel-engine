@@ -1,5 +1,13 @@
 # Studio work log
 
+## Job 55 · vehicle rules merged · feat/studio-vehicles at cbd774ce
+
+Merged 2be5f04e in 6eda8779. The merge kept the custom trim setting in the new near and close bodies. Studio and the GLB exporter use the same list of seven. The sedan, SUV, pickup, coupe and crossover share their sculpted shape across Close and Near. Delivery van and day cab also have Close. Removed the warning and updated the guide.
+
+26 vehicle checks passed, including all 18 round trips, trim, bounds, detail levels and lamps. Types, library and package passed again. Retesting the site and working through the remaining scripts before together-2. The first town views were already on this branch's work log when I fetched the new order. I have left the town there for review.
+
+Suggested changelog — Choose Close for seven vehicle types, including the coupe, crossover, delivery van and day cab.
+
 ## Job 59 · reader and guide checks · feat/docs-2 at e8601c15
 
 The reader now has 97 pages. All 83 guide headings remain in GUIDE.md for old links, with short routes to the new pages and 34 detailed companion files. The quality reference is generated from the game overrides. Added troubleshooting and ten search questions. On a wide screen, **Run on this page** opens a scene on demand. Stop it or shrink the window to release it. Phones keep the ordinary link.
