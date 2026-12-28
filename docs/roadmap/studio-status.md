@@ -1,5 +1,17 @@
 # Studio work log
 
+## Job 47 · complete · feat/studio-project-game at 19f75956
+
+[Whole game guide and phone captures](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-project-game/docs/roadmap/studio-project-game.md). From release 94 at fe3b1c81. Project → Whole game → Curbside or TETHER. Each family takes all its finished maps in this project. Title, start, two-way roads between junctions, GLB placement using a project asset, named phone jobs in the town files and per-game weapon overrides. Old projects need no conversion. The new document is an optional workspace extension. Play opens a preview with separate saves. Export makes a folder with the actual game, local assets and one script per level.
+
+- Production `node scripts/studio-whole-game.mjs --preview` at 390 × 780 by touch, then a fresh Chromium context offline using file URLs. [Coast Road](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-project-game/docs/roadmap/studio-project-game/bay-job.png) took the call in Bay, drove the link to Ridge, arrived at its east junction with the windmill attached. Orbit Cup opened Moon then Comet with carbine spawn ammo 45 in the running game. Exactly one level requested per launch. Reviewed all 11 captures and 48 first-hour frames.
+- Title HTML 1,343 bytes each. Curbside ZIP 30,003,548 bytes, shared player 5.72 MB, Bay 1,298 B and Ridge 30,911 B. TETHER ZIP 5,563,426 bytes, player 3.60 MB, arenas 12,877 B and 23,759 B. Software rendering, no physical phone claim.
+- Typecheck, 6,145 unit passes with one existing skip over eight shards, build, test:package, build:studio, build:site, all 30 Studio scripts and test:curbside:studio passed. Re-ran both affected shards after moving the document into the optional set and extending the all-kinds round trip. The unchanged music touch test repeatedly caught the first bar under sticky controls after changing songs. Fixed scroll positioning and padding in 4f775849. The controls test then passed twice. An interrupted worlds run passed from the start.
+
+Limits. A junction loads the next town fresh. Cars, speed and unfinished jobs do not transfer. Project model placements are in whole-game Play and export, outside the individual map editor. Offline TETHER is solo against bots. Export needs a connection to Studio to collect the resources. For phone file viewers without local scripts, serve the unzipped folder. Jobs 45 and 46 remain untouched.
+
+Suggested changelog — Connect towns, place project models and tune arenas in Studio. Play a whole game or export a standalone offline folder. The first music bar stays reachable after switching songs.
+
 ## Job 46 · complete · feat/studio-jobs at 7656a694
 
 [Jobs, races and frenzies · field guide and screenshots](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-jobs/docs/roadmap/studio-jobs.md). From Job 45 at 333b9a82. All twelve step types can now be made from scratch. Activities covers parcel and gate lists, named targets, protected people and cars, five failure conditions, delivery health, start and finish actions, boarding, driving, towing, equipment, police, phone calls and speaker choices. Field help uses the guide's sentences. Missing dependencies and impossible times have messages.
