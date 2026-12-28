@@ -15,7 +15,7 @@ export interface HearingRange {
   keep: number;
   /** The top never sinks below this, dB: a quiet night stays quiet. */
   rest: number;
-  /** How fast it sinks after something loud, dB a second. */
+  /** How fast it sinks after something loud, dB a second; 40 dB up it goes twice as fast. */
   sink: number;
 }
 /** What it is listened to with. */
@@ -76,7 +76,7 @@ export class LoudnessWindow {
     let most = Math.max(rest, this.time < this.bracedUntil ? this.braced : rest);
     for (let i = 0; i < count; i++) most = Math.max(most, sounds[i].level);
     // Up within a frame or two, down slowly; after a blast it is a while before one hears a pin again.
-    this.top = most > this.top ? most + (this.top - most) * Math.exp(-dt / 0.018) : Math.max(most, this.top - sink * dt);
+    this.top = most > this.top ? most + (this.top - most) * Math.exp(-dt / 0.018) : Math.max(most, this.top - sink * (1 + Math.max(0, this.top - rest) / 40) * dt);
     let clear = -Infinity, rest2 = 0;
     for (let i = 0; i < count; i++) {
       const s = sounds[i], under = this.top - s.level, much = Math.min(1, Math.max(0, s.matters));

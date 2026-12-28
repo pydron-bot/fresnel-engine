@@ -50,6 +50,7 @@ export class HeardSound implements Weighed {
   /** @internal */ until = Infinity;
   /** @internal */ from = 0;
   /** @internal */ score = 0;
+  /** @internal */ faded = 0;
 
   /** @internal */
   constructor(/** @internal */ readonly o: HeardOptions) {
@@ -99,6 +100,24 @@ function strengthOf(b: AudioBuffer): number {
     strengths.set(b, (most = Math.max(1e-3, Math.sqrt((most * 2) / Math.min(n, x.length)))));
   }
   return most;
+}
+const fades = new WeakMap<AudioBuffer, Float32Array>();
+/** How far a buffer is under its loudest `at` seconds in, dB, 0 or less: a blast that has died away holds nothing down any more. */
+function fadedTo(b: AudioBuffer, at: number): number {
+  let f = fades.get(b);
+  if (!f) {
+    const x = b.getChannelData(0), n = Math.max(1, Math.round(b.sampleRate / 10)), top = strengthOf(b);
+    f = Float32Array.from({ length: Math.ceil(x.length / n) }, (_, k) => {
+      let sum = 0;
+      for (let i = k * n; i < Math.min(x.length, k * n + n); i += 2) sum += x[i] * x[i];
+      return Math.max(-60, Math.min(0, 20 * Math.log10(Math.sqrt((sum * 2) / n) / top + 1e-6)));
+    });
+    // Until its loudest it counts as that.
+    const peak = f.indexOf(Math.max(...f));
+    f.fill(0, 0, peak + 1);
+    fades.set(b, f);
+  }
+  return f[Math.min(f.length - 1, Math.max(0, Math.floor(at * 10)))];
 }
 /** Without listening: what is full, dB. */
 const PLAIN = 84;
@@ -175,7 +194,8 @@ export class ListeningMix {
       const s = sounds[i];
       if (!s.live || now > s.until) { this.silence(s, 0.12); s.live = false; sounds.splice(i, 1); continue; }
       const was = s.level;
-      s.level = this.weigh(s);
+      s.faded = s.loop || !this.listens ? 0 : fadedTo(s.o.buffer, (now - s.from) * s.rate);
+      s.level = this.weigh(s) + s.faded;
       // What gets louder or quieter by itself is heard anew.
       s.old = Math.abs(s.level - was) > 24 * past ? 0 : s.old + past;
       if (s.level > -Infinity && now >= s.from - 0.05) rank.push(s); else if (s.voice) this.silence(s, 0.2);
@@ -193,7 +213,8 @@ export class ListeningMix {
 
   private sound(s: HeardSound, now: number): void {
     // The space makes it fainter with distance once more: only what the mix wants on top of that.
-    const gain = Math.min(24, (FULL * this.volume * 10 ** (Math.min(6, s.out) / 20)) / (Math.max(1e-4, s.share) * strengthOf(s.o.buffer)));
+    // (It dies away by itself; as the ear opens again, its tail is brought up a little.)
+    const gain = Math.min(24, (FULL * this.volume * 10 ** (Math.min(6, s.out - s.faded) / 20)) / (Math.max(1e-4, s.share) * strengthOf(s.o.buffer)));
     if (s.voice?.live) { s.voice.gain = gain; s.voice.move(s.x, s.y, s.z); if (s.source && s.source.playbackRate.value !== s.rate) s.source.playbackRate.setTargetAtTime(s.rate, now, 0.05); return; }
     if (!s.loop && s.source) return; // It was heard and lost its voice: it doesn't begin again.
     if (gain * s.share < 0.013 && s.out < -45) return;
