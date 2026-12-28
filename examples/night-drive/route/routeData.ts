@@ -259,9 +259,9 @@ export async function loadI44Route(urls: RouteUrls): Promise<{ route: DecodedRou
     seen.add(id);
     const sApprox = mileToStationS(r.mile);
     const s = way === 'wb' ? sApprox : matchOppositeStationS(wb, eb, sApprox);
-    const isM1 = ['247', '242', '240', '239'].includes(String(r.exit));
+    const isTown = ['247', '242', '240', '239', '225', '208', '195', '185', '159', '130', '127', '100', '88', '84'].includes(String(r.exit));
     const exitRamps: RampId[] = [];
-    if (isM1) {
+    if (isTown) {
       const off = makeOffRamp(way === 'wb' ? wb : eb, id, s, 'off', way);
       const on = makeOffRamp(way === 'wb' ? wb : eb, id, s + (way === 'wb' ? 420 : -420), 'on', way);
       ramps.push(off, on);
@@ -276,9 +276,9 @@ export async function loadI44Route(urls: RouteUrls): Promise<{ route: DecodedRou
       routes: r.routes,
       destinations: r.places,
       streets: r.streets,
-      hasGas: String(r.exit) === '240' || String(r.exit) === '239' || String(r.exit) === '247',
-      hasFood: String(r.exit) === '240' || String(r.exit) === '239',
-      hasLodging: String(r.exit) === '240',
+      hasGas: ['247', '242', '240', '239', '225', '208', '185', '159', '130', '127', '100', '88', '84'].includes(String(r.exit)),
+      hasFood: ['242', '240', '239', '208', '185', '159', '130', '100', '84'].includes(String(r.exit)),
+      hasLodging: ['240', '185', '130', '84'].includes(String(r.exit)),
       ramps: exitRamps,
     });
   }
@@ -287,8 +287,8 @@ export async function loadI44Route(urls: RouteUrls): Promise<{ route: DecodedRou
   const exitMap = new Map(exits.map((e) => [e.id, e]));
   const rampMap = new Map(ramps.map((r) => [r.id, r]));
 
-  // Milestone 1 window: Exit 247 (Union, ~71.6 km) west past St. Clair Exit 239 (~88.6 km) — ~10.5 real miles!
-  const range: readonly [number, number] = [71_600, 88_600];
+  // Full 213-mile (343 km) real I-44 corridor from downtown St. Louis west to Springfield / Exit 84 Glimmerjack's!
+  const range: readonly [number, number] = [0, wb.length];
 
   const sample = (place: RoadPlace): RoadFrame => {
     if (place.way === 'wb' || place.way === 'eb') {
@@ -362,6 +362,12 @@ export async function loadI44Route(urls: RouteUrls): Promise<{ route: DecodedRou
   const s242 = mileToStationS(241.74);
   const s240 = mileToStationS(240.01);
   const s239 = mileToStationS(238.45);
+  const s208 = mileToStationS(207.92);
+  const s185 = mileToStationS(185.22);
+  const s159 = mileToStationS(159.31);
+  const s130 = mileToStationS(129.76);
+  const s100 = mileToStationS(100.45);
+  const s84 = mileToStationS(84.39);
 
   const service: RouteService = {
     length: wb.length,
@@ -374,9 +380,15 @@ export async function loadI44Route(urls: RouteUrls): Promise<{ route: DecodedRou
     getRamp: (id) => rampMap.get(id),
     starts: [
       { id: '247', label: 'Union · Exit 247 (US 50)', place: { way: 'wb', s: s247 - 400, offset: LANE_WIDTH * 0.5, lane: 1 } },
-      { id: '242', label: 'Exit 242 (MO AH)', place: { way: 'wb', s: s242 - 300, offset: LANE_WIDTH * 0.5, lane: 1 } },
+      { id: '242', label: 'St. Clair W · Exit 242 (MO AH)', place: { way: 'wb', s: s242 - 300, offset: LANE_WIDTH * 0.5, lane: 1 } },
       { id: '240', label: 'St. Clair · Exit 240 (MO 47)', place: { way: 'wb', s: s240 - 300, offset: LANE_WIDTH * 0.5, lane: 1 } },
       { id: '239', label: 'St. Clair · Exit 239 (MO 30)', place: { way: 'wb', s: s239 - 300, offset: LANE_WIDTH * 0.5, lane: 1 } },
+      { id: '208', label: 'Cuba · Exit 208 (MO 19)', place: { way: 'wb', s: s208 - 300, offset: LANE_WIDTH * 0.5, lane: 1 } },
+      { id: '185', label: 'Rolla · Exit 185 (MO E)', place: { way: 'wb', s: s185 - 300, offset: LANE_WIDTH * 0.5, lane: 1 } },
+      { id: '159', label: 'Waynesville · Exit 159', place: { way: 'wb', s: s159 - 300, offset: LANE_WIDTH * 0.5, lane: 1 } },
+      { id: '130', label: 'Lebanon · Exit 130 (MO 32)', place: { way: 'wb', s: s130 - 300, offset: LANE_WIDTH * 0.5, lane: 1 } },
+      { id: '100', label: 'Marshfield · Exit 100', place: { way: 'wb', s: s100 - 300, offset: LANE_WIDTH * 0.5, lane: 1 } },
+      { id: '84', label: "Glimmerjack's · Exit 84", place: { way: 'wb', s: s84 - 1100, offset: LANE_WIDTH * 0.5, lane: 1 } },
     ],
   };
 

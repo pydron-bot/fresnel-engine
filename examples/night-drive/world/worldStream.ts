@@ -9,6 +9,7 @@ import * as THREE from 'three/webgpu';
 import type { Vec3d } from '../contract';
 import type { DecodedRoute } from '../route/routeData';
 import { RibbonStream, type RibbonLevel } from './ribbonStream';
+import type { FlattenPad } from './placeHost';
 
 const FLOATS_PER_VERT = 9;
 const HEADER_BYTES = 32;
@@ -41,6 +42,7 @@ export class WorldStream {
     route: DecodedRoute,
     material: THREE.Material,
     phone: boolean,
+    flattenPads: readonly FlattenPad[] = [],
   ) {
     this.group.name = 'night-drive-world-stream';
     this.levels = phone
@@ -86,6 +88,9 @@ export class WorldStream {
       piece: PIECE_M,
       wb: copyWay(route.wb),
       eb: copyWay(route.eb),
+      flattenPads: flattenPads.map((p) => ({
+        ox: p.ox, oy: p.oy, oz: p.oz, yaw: p.yaw, cx: p.cx, cz: p.cz, hx: p.hx, hz: p.hz, fade: p.fade,
+      })),
     });
 
     this.stream = new RibbonStream(

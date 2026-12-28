@@ -19,6 +19,7 @@ import { buildHyperSpeciesGeometry } from '../../../src/webgpu/foliage/hyperTree
 import { buildShrubGeometry, buildTallGrassGeometry } from '../../../src/webgpu/foliage/hyperUndergrowth';
 import { makeNightForestMaterial, makeNightLitMaterial, SODIUM_TINT } from '../light/nightShader';
 import { uExposure } from '../light/units';
+import type { FlattenPad } from './placeHost';
 
 interface PropRecord {
   wx: number; wy: number; wz: number;
@@ -103,16 +104,29 @@ function makeForestWallTexture(): THREE.CanvasTexture {
   return tex;
 }
 
+interface PropPool {
+  mesh: THREE.InstancedMesh;
+  buckets: Map<number, PropRecord[]>;
+  range: number;
+}
+
 export class RoadsideInstancer {
   readonly group = new THREE.Group();
-  private readonly pools: { mesh: THREE.InstancedMesh; records: PropRecord[]; range: number }[] = [];
+  private readonly pools: PropPool[] = [];
   private readonly tmpObj = new THREE.Object3D();
   private readonly mats: THREE.Material[] = [];
   private readonly geos: THREE.BufferGeometry[] = [];
   private readonly texLib: HyperTextureLibrary;
   private readonly wallTex: THREE.CanvasTexture;
 
-  constructor(route: DecodedRoute, service: RouteService, phone: boolean, clearZones: readonly TreeClearZone[] = []) {
+  constructor(
+    route: DecodedRoute,
+    service: RouteService,
+    phone: boolean,
+    clearZones: readonly TreeClearZone[] = [],
+    clearPads: readonly FlattenPad[] = [],
+    realExitNumbers: ReadonlySet<string> = new Set(),
+  ) {
     this.group.name = 'night-drive-roadside';
     const [sMin, sMax] = service.range;
 
@@ -134,7 +148,30 @@ export class RoadsideInstancer {
     const forestWalls: PropRecord[] = [];
     const exitLamps: PropRecord[] = [];
 
-    const isBlocked = (s: number, lat: number): boolean => {
+    const isInPad = (s: number, wx: number, wz: number): boolean => {
+      for (let pi = 0; pi < clearPads.length; pi++) {
+        const pd = clearPads[pi];
+        if (Math.abs(s - pd.exitS) > 780) continue;
+        const dx = wx - pd.ox, dz = wz - pd.oz;
+        const ca = Math.cos(-pd.yaw), sa = Math.sin(-pd.yaw);
+        const lx = dx * ca + dz * sa;
+        const lz = dz * ca - dx * sa;
+        if (Math.abs(lx - pd.cx) <= pd.hx + 16 && Math.abs(lz - pd.cz) <= pd.hz + 16) return true;
+      }
+      return false;
+    };
+
+    const isBlocked = (s: number, lat: number, wx = 0, wz = 0): boolean => {
+      if (clearPads.length > 0) {
+        if (isInPad(s, wx, wz)) return true;
+        // Also clear off/on ramp apron corridor (`exit.s - 30 .. exit.s + 820`, right side `lat > 4`).
+        if (lat > 4) {
+          for (let pi = 0; pi < clearPads.length; pi++) {
+            const es = clearPads[pi].exitS;
+            if (s >= es - 40 && s <= es + 820 && lat <= 68) return true;
+          }
+        }
+      }
       for (let c = 0; c < clearZones.length; c++) {
         const z = clearZones[c];
         if (Math.abs(s - z.s) < z.radius && Math.abs(lat - z.offset) < z.radius * 0.78) {
@@ -154,12 +191,16 @@ export class RoadsideInstancer {
       // Guardrail along fills (ground <= -2.0 m)
       const gR = service.groundOffsetY('wb', s, rightEdge + 2);
       if (!f.bridge && gR < -2.0) {
-        guardRails.push({
-          wx: f.position[0] + f.right[0] * (rightEdge + 0.5),
-          wy: f.position[1] + 0.55,
-          wz: f.position[2] + f.right[2] * (rightEdge + 0.5),
-          yaw, sx: 0.16, sy: 0.34, sz: 8.15, s,
-        });
+        const guardWx = f.position[0] + f.right[0] * (rightEdge + 0.5);
+        const guardWz = f.position[2] + f.right[2] * (rightEdge + 0.5);
+        if (!isBlocked(s, rightEdge + 0.5, guardWx, guardWz)) {
+          guardRails.push({
+            wx: guardWx,
+            wy: f.position[1] + 0.55,
+            wz: guardWz,
+            yaw, sx: 0.16, sy: 0.34, sz: 8.15, s,
+          });
+        }
       }
 
       // Median high-tension cable barrier posts
@@ -207,12 +248,12 @@ export class RoadsideInstancer {
           for (let t = 0; t < perSide; t++) {
             const dist = (t === 0 ? 13.0 : 21.5) + hash(s + side * 3 + t * 7.7, 2) * (t === 0 ? 8.5 : 15.0);
             const lat = side * dist;
-            if (isBlocked(s, lat)) continue;
+            const wx = f.position[0] + f.right[0] * lat;
+            const wz = f.position[2] + f.right[2] * lat;
+            if (isBlocked(s, lat, wx, wz)) continue;
             const gy = service.groundOffsetY('wb', s, lat);
             if (Math.abs(gy) > 22) continue;
-            const wx = f.position[0] + f.right[0] * lat;
             const wy = f.position[1] + gy - 0.15;
-            const wz = f.position[2] + f.right[2] * lat;
             const treeYaw = hash(s + t * 5, side) * Math.PI * 2;
             const sc = 0.82 + hash(s + t * 11, side + 4) * 0.44;
             const roll = hash(s + side * 19, t * 13 + 1);
@@ -230,14 +271,16 @@ export class RoadsideInstancer {
         for (const side of [1, -1]) {
           const sDist = 11.8 + hash(s + side * 13, 21) * 11.5;
           const sLat = side * sDist;
-          if (!isBlocked(s, sLat)) {
+          const swx = f.position[0] + f.right[0] * sLat;
+          const swz = f.position[2] + f.right[2] * sLat;
+          if (!isBlocked(s, sLat, swx, swz)) {
             const gy = service.groundOffsetY('wb', s, sLat);
             if (Math.abs(gy) < 18) {
               const sc = 1.05 + hash(s, side + 9) * 1.15;
               shrubs.push({
-                wx: f.position[0] + f.right[0] * sLat,
+                wx: swx,
                 wy: f.position[1] + gy - 0.08,
-                wz: f.position[2] + f.right[2] * sLat,
+                wz: swz,
                 yaw: hash(s + 3, side) * 6.28,
                 sx: sc * 1.15, sy: sc, sz: sc * 1.15, s,
               });
@@ -246,14 +289,16 @@ export class RoadsideInstancer {
           if (!phone) {
             const gDist = 9.2 + hash(s + side * 17, 31) * 6.8;
             const gLat = side * gDist;
-            if (!isBlocked(s, gLat)) {
+            const gwx = f.position[0] + f.right[0] * gLat;
+            const gwz = f.position[2] + f.right[2] * gLat;
+            if (!isBlocked(s, gLat, gwx, gwz)) {
               const gy = service.groundOffsetY('wb', s, gLat);
               if (Math.abs(gy) < 16) {
                 const gs = 0.85 + hash(s + 5, side) * 0.65;
                 grassClumps.push({
-                  wx: f.position[0] + f.right[0] * gLat,
+                  wx: gwx,
                   wy: f.position[1] + gy - 0.03,
-                  wz: f.position[2] + f.right[2] * gLat,
+                  wz: gwz,
                   yaw: hash(s + 11, side) * 6.28,
                   sx: gs, sy: gs * 0.9, sz: gs, s,
                 });
@@ -267,14 +312,16 @@ export class RoadsideInstancer {
       if (s % 40 === 0) {
         for (const side of [1, -1]) {
           const lat = side * (46 + hash(s, side + 40) * 20);
-          if (isBlocked(s, lat)) continue;
+          const fwx = f.position[0] + f.right[0] * lat;
+          const fwz = f.position[2] + f.right[2] * lat;
+          if (isBlocked(s, lat, fwx, fwz)) continue;
           const gy = service.groundOffsetY('wb', s, lat);
           if (Math.abs(gy) > 26) continue;
           const hCard = 17 + hash(s + 7, side) * 8;
           forestWalls.push({
-            wx: f.position[0] + f.right[0] * lat,
+            wx: fwx,
             wy: f.position[1] + gy + hCard * 0.44,
-            wz: f.position[2] + f.right[2] * lat,
+            wz: fwz,
             yaw: yaw + Math.PI * 0.5, // faces road perpendicularly
             sx: 46, sy: hCard, sz: 1, s,
           });
@@ -282,8 +329,8 @@ export class RoadsideInstancer {
       }
     }
 
-    // Distant interchange pole/canopy lamps at exits (stand-ins until `feat/night-places` merges).
-    const m1Exits = service.exitsInRange(sMin - 500, sMax + 500).filter((e) => e.way === 'wb');
+    // Distant interchange pole/canopy lamps at exits NOT served by real `exits/` lots (avoids double lights!).
+    const m1Exits = service.exitsInRange(sMin - 500, sMax + 500).filter((e) => e.way === 'wb' && !realExitNumbers.has(e.number));
     for (const ex of m1Exits) {
       const count = ex.hasGas ? 8 : 4;
       for (let i = 0; i < count; i++) {
@@ -311,7 +358,14 @@ export class RoadsideInstancer {
       mesh.count = 0;
       mesh.frustumCulled = false;
       this.group.add(mesh);
-      this.pools.push({ mesh, records, range });
+      const buckets = new Map<number, PropRecord[]>();
+      for (const r of records) {
+        const bk = Math.floor(r.s * 0.001);
+        let arr = buckets.get(bk);
+        if (!arr) buckets.set(bk, (arr = []));
+        arr.push(r);
+      }
+      this.pools.push({ mesh, buckets, range });
     };
 
     addPool('guardrails', new THREE.BoxGeometry(1, 1, 1), makeNightLitMaterial('nd-guardrail', [0.58, 0.60, 0.63], 0.19, 1.4), guardRails, phone ? 120 : 220, phone ? 520 : 900);
@@ -380,14 +434,21 @@ export class RoadsideInstancer {
       let count = 0;
       const max = pool.mesh.instanceMatrix.count;
       const rng = pool.range;
-      for (const r of pool.records) {
-        if (Math.abs(r.s - playerS) > rng) continue;
-        if (count >= max) break;
-        obj.position.set(r.wx - ox, r.wy - oy, r.wz - oz);
-        obj.rotation.set(0, r.yaw, 0);
-        obj.scale.set(r.sx, r.sy, r.sz);
-        obj.updateMatrix();
-        pool.mesh.setMatrixAt(count++, obj.matrix);
+      const bk0 = Math.floor((playerS - rng) * 0.001);
+      const bk1 = Math.floor((playerS + rng) * 0.001);
+      for (let bk = bk0; bk <= bk1 && count < max; bk++) {
+        const list = pool.buckets.get(bk);
+        if (!list) continue;
+        for (let i = 0; i < list.length; i++) {
+          const r = list[i];
+          if (Math.abs(r.s - playerS) > rng) continue;
+          if (count >= max) break;
+          obj.position.set(r.wx - ox, r.wy - oy, r.wz - oz);
+          obj.rotation.set(0, r.yaw, 0);
+          obj.scale.set(r.sx, r.sy, r.sz);
+          obj.updateMatrix();
+          pool.mesh.setMatrixAt(count++, obj.matrix);
+        }
       }
       pool.mesh.count = count;
       pool.mesh.instanceMatrix.needsUpdate = true;

@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no" />
-  <title>Night Drive — I-44 (Milestone 1)</title>
+  <title>Night Drive — I-44</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     html, body { width: 100%; height: 100%; overflow: hidden; background: #02030a; color: #e2e8f0; font-family: system-ui, -apple-system, sans-serif; }
@@ -34,6 +34,12 @@
     }
     #mph { font-size: 28px; font-weight: 700; color: #f8fafc; line-height: 1; }
     #exitline { font-size: 11px; color: #94a3b8; margin-top: 4px; }
+    #prompt {
+      position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%);
+      background: rgba(12, 18, 34, 0.88); border: 1px solid rgba(56, 189, 248, 0.45);
+      border-radius: 999px; padding: 7px 18px; font-size: 13px; font-weight: 600;
+      color: #f8fafc; z-index: 25; pointer-events: none; display: none;
+    }
     #loading {
       position: fixed; inset: 0; background: #02030a; display: flex; align-items: center; justify-content: center;
       color: #cbd5e1; font-size: 14px; z-index: 50; letter-spacing: 0.04em;
@@ -46,7 +52,8 @@
   </style>
 </head>
 <body>
-  <div id="loading">Loading I-44 corridor (Union → St. Clair)…</div>
+  <div id="loading">Loading I-44 corridor (St. Louis → Springfield)…</div>
+  <div id="prompt"></div>
   <div id="hud">
     <div class="panel">
       <div><strong>NIGHT DRIVE · I-44</strong> <span id="backend" style="color:#38bdf8"></span></div>
@@ -54,9 +61,15 @@
       <div class="controls">
         <select id="startSel" title="Jump to exit">
           <option value="247">Union · Exit 247 (US 50)</option>
-          <option value="242">Exit 242 (MO AH)</option>
+          <option value="242">St. Clair W · Exit 242 (MO AH)</option>
           <option value="240">St. Clair · Exit 240 (MO 47)</option>
           <option value="239">St. Clair · Exit 239 (MO 30)</option>
+          <option value="208">Cuba · Exit 208 (MO 19)</option>
+          <option value="185">Rolla · Exit 185 (MO E)</option>
+          <option value="159">Waynesville · Exit 159</option>
+          <option value="130">Lebanon · Exit 130 (MO 32)</option>
+          <option value="100">Marshfield · Exit 100</option>
+          <option value="84">Glimmerjack's · Exit 84</option>
         </select>
         <select id="vehSel" title="Choose drivable vehicle">
           <option value="sedan">Sedan</option>
@@ -68,12 +81,14 @@
         <button id="beamBtn">Beam: Low (H)</button>
         <button id="rainBtn">Rain: Off (R)</button>
         <button id="autoBtn">Auto: On (A)</button>
+        <button id="fillBtn" style="display:none">Fill (F)</button>
       </div>
     </div>
   </div>
   <div id="speedbox">
     <div id="mph">70 mph</div>
     <div id="exitline">I-44 W · MP 246.6</div>
+    <div id="fuelline" style="font-size:11px;color:#38bdf8;margin-top:2px;">FUEL 52.0 / 65 L</div>
   </div>
   <script type="module" src="./main.ts"></script>
 </body>

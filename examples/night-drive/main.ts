@@ -8,7 +8,7 @@
  */
 import * as THREE from 'three/webgpu';
 import { clamp, dot, float, Fn, max, positionLocal, pow, normalize, uniform, vec3 } from 'three/tsl';
-import { CONTRACT_VERSION, type DrivableModelId, type NightDriveTelemetry, type QualityTier, type RoadPlace } from './contract';
+import { CONTRACT_VERSION, type DrivableModelId, type NightDriveTelemetry, type QualityTier, type RoadPlace, type Vec3d } from './contract';
 import { loadI44Route } from './route/routeData';
 import manifest from './route/data/route.json';
 import binUrl from './route/data/route.bin.gz?url';
@@ -18,6 +18,7 @@ import { TrafficLights } from './light/trafficLights';
 import { adaptation, DARK_SKY, exposureFor, uExposure } from './light/units';
 import { WorldStream } from './world/worldStream';
 import { RoadsideInstancer } from './world/roadsideInstancer';
+import { INTEGRATED_EXITS, lotToWorld, PlaceHost } from './world/placeHost';
 import { HighwaySigns } from './signs/highwaySigns';
 import { createHeroSedan, type HeroSedan, type SedanPaintId } from './vehicles/heroSedan';
 import { createHeroMotorcycle, createHeroPickup, createHeroSemi } from './vehicles/drivableFleet';
@@ -251,18 +252,21 @@ starMat.colorNode = vec3(0.45, 0.50, 0.65) as never;
 const starPoints = new THREE.Points(starGeo, starMat);
 scene.add(starPoints);
 
-const roadMat = makeRoadNightMaterial();
-const worldStream = new WorldStream(route, roadMat, phone);
-scene.add(worldStream.group);
-
 const adPainter = signPainter(phone);
 const adBoards = roadAds(service, adPainter);
 scene.add(adBoards.group);
 
+const placeHost = new PlaceHost(service, adPainter, tierParam);
+scene.add(placeHost.group);
+
+const roadMat = makeRoadNightMaterial();
+const worldStream = new WorldStream(route, roadMat, phone, placeHost.pads);
+scene.add(worldStream.group);
+
+const realExitNums = new Set(INTEGRATED_EXITS.map((id) => id.split('-')[0]));
 const clearZones = adBoards.boards
-  .filter((b) => b.placement.place.s >= service.range[0] - 200 && b.placement.place.s <= service.range[1] + 200)
   .map((b) => ({ s: b.placement.place.s, offset: b.placement.place.offset, radius: 34 }));
-const roadside = new RoadsideInstancer(route, service, phone, clearZones);
+const roadside = new RoadsideInstancer(route, service, phone, clearZones, placeHost.pads, realExitNums);
 scene.add(roadside.group);
 
 const highwaySigns = await HighwaySigns.create(service);
@@ -291,23 +295,78 @@ let car = buildDrivable(currentVeh, phone, false);
 scene.add(car.root);
 
 const startId = params.get('start') ?? '247';
+const exitParam = params.get('exit');
+const startInLot = params.get('lot') === '1' && !!exitParam;
+const startAtPump = params.get('pump') === '1';
 const startPreset = service.starts.find((st) => st.id === startId) ?? service.starts[0];
 const sOverride = params.has('s') ? Number(params.get('s')) : NaN;
 let player: RoadPlace = Number.isFinite(sOverride)
   ? { way: 'wb', s: Math.max(service.range[0], Math.min(service.range[1], sOverride)), offset: 1.83, lane: 1 }
-  : { ...startPreset.place };
-let speed = autoDrive ? cruiseSpeed : 0;
+  : startInLot && exitParam && service.getExit(exitParam)
+    ? { way: 'wb', s: service.getExit(exitParam)!.s + 360, offset: 1.83, lane: 1 }
+    : { ...startPreset.place };
+let speed = startInLot ? 0 : autoDrive ? cruiseSpeed : 0;
 let laneOffset = player.offset;
 let steer = 0;
 const keys = new Set<string>();
+
+// Job 134: seamless highway <-> off-ramp/lot state + working fuel tank (`canDrive` / `refuel`).
+let driveMode: 'highway' | 'lot' = 'highway';
+let activeExitId: string | null = null;
+let lotWorld: Vec3d = [0, 0, 0];
+let lotYaw = 0;
+let fuelLitres = startAtPump ? 40.0 : 52.0;
+const fuelCapLitres = 65.0;
+let fillingHeld = false;
+
+const vehicleHalfLen = (id: DrivableModelId): number => (id === 'semi' ? 8.0 : id === 'pickup' ? 2.8 : id === 'motorcycle' ? 1.1 : 2.35);
+
+const enterLot = async (exitId: string, atPump = false): Promise<boolean> => {
+  const place = await placeHost.ensureLoaded(exitId);
+  if (!place) return false;
+  driveMode = 'lot';
+  activeExitId = exitId;
+  autoDrive = false;
+  speed = atPump ? 0 : Math.min(11, Math.max(5.5, speed * 0.45));
+  steer = 0;
+  // Spawn either right beside the first pump island (zero-walk pump test) or entering X = 0 gap looking along -Z into the lot.
+  let localStart: [number, number, number] = [0, 0, -5];
+  if (atPump && place.lot.pumps.length > 0) {
+    const pm = place.lot.pumps[0];
+    // Park in the clear lane alongside the pump (`pm[0] ± 2.2`).
+    const cand: [number, number, number] = [pm[0] + 2.3, 0, pm[1]];
+    localStart = cand;
+  }
+  lotWorld = lotToWorld(place.origin, place.lot.yaw, localStart);
+  // Local -Z points straight down the pump aisles into the lot -> align car cleanly along the lane.
+  lotYaw = Math.atan2(-Math.sin(place.lot.yaw), -Math.cos(place.lot.yaw));
+  syncButtons();
+  return true;
+};
+
+const returnToHighway = (): void => {
+  const ex = activeExitId ? service.getExit(activeExitId) : null;
+  if (ex) {
+    player = { way: 'wb', s: Math.min(service.range[1] - 10, ex.s + 780), offset: 1.83, lane: 1 };
+    laneOffset = 1.83;
+  }
+  driveMode = 'highway';
+  activeExitId = null;
+  speed = Math.max(speed, 16);
+  steer = 0;
+  syncButtons();
+};
 
 const startSel = document.getElementById('startSel') as HTMLSelectElement;
 startSel.value = startPreset.id;
 startSel.onchange = () => {
   const p = service.starts.find((st) => st.id === startSel.value) ?? service.starts[0];
+  driveMode = 'highway';
+  activeExitId = null;
   player = { ...p.place };
   laneOffset = p.place.offset;
   worldStream.stream.reset();
+  syncButtons();
 };
 const vehSel = document.getElementById('vehSel') as HTMLSelectElement;
 vehSel.value = currentVeh;
@@ -325,11 +384,15 @@ const camBtn = document.getElementById('camBtn')!;
 const beamBtn = document.getElementById('beamBtn')!;
 const rainBtn = document.getElementById('rainBtn')!;
 const autoBtn = document.getElementById('autoBtn')!;
+const fillBtn = document.getElementById('fillBtn')!;
+const promptEl = document.getElementById('prompt')!;
+const fuelEl = document.getElementById('fuelline')!;
 const syncButtons = () => {
   camBtn.textContent = `View: ${viewMode === 'eye' ? 'Eye' : 'Chase'} (V)`;
   beamBtn.textContent = `Beam: ${highBeam ? 'High' : 'Low'} (H)`;
   rainBtn.textContent = `Rain: ${rainOn ? 'On' : 'Off'} (R)`;
   autoBtn.textContent = `Auto: ${autoDrive ? 'On' : 'Off'} (A)`;
+  fillBtn.style.display = driveMode === 'lot' ? 'inline-block' : 'none';
   nightState.highBeam.value = highBeam ? 1 : 0;
   nightState.wetness.value = rainOn ? 0.92 : 0.0;
   nightState.moonLx.value = rainOn ? 0.045 : 0.09;
@@ -340,6 +403,8 @@ camBtn.onclick = () => { viewMode = viewMode === 'eye' ? 'chase' : 'eye'; syncBu
 beamBtn.onclick = () => { highBeam = !highBeam; syncButtons(); };
 rainBtn.onclick = () => { rainOn = !rainOn; syncButtons(); };
 autoBtn.onclick = () => { autoDrive = !autoDrive; syncButtons(); };
+fillBtn.onpointerdown = () => { fillingHeld = true; };
+fillBtn.onpointerup = fillBtn.onpointerleave = () => { fillingHeld = false; };
 syncButtons();
 
 addEventListener('keydown', (e) => {
@@ -347,7 +412,15 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyV') { viewMode = viewMode === 'eye' ? 'chase' : 'eye'; syncButtons(); }
   if (e.code === 'KeyH') { highBeam = !highBeam; syncButtons(); }
   if (e.code === 'KeyR') { rainOn = !rainOn; syncButtons(); }
-  if (e.code === 'KeyA' && !keys.has('ShiftLeft')) { autoDrive = !autoDrive; syncButtons(); }
+  if (e.code === 'KeyA' && !keys.has('ShiftLeft') && driveMode === 'highway') { autoDrive = !autoDrive; syncButtons(); }
+  if (e.code === 'KeyE') {
+    if (driveMode === 'lot') {
+      returnToHighway();
+    } else {
+      const near = placeHost.nearbyExit(player.s);
+      if (near) void enterLot(near.exitId, false);
+    }
+  }
 });
 addEventListener('keyup', (e) => keys.delete(e.code));
 addEventListener('resize', () => {
@@ -360,15 +433,25 @@ const statsEl = document.getElementById('stats')!;
 const mphEl = document.getElementById('mph')!;
 const exitEl = document.getElementById('exitline')!;
 
-// Pre-seed initial pieces and force every pool visible during compileAsync so 0 pipelines compile while driving!
+// Pre-seed initial pieces + any nearby exit lot (`?exit=...&lot=1` or Exit 84 Glimmerjack's!).
+if (startInLot && exitParam) {
+  await enterLot(exitParam, startAtPump);
+}
 const initialFrame = service.sample(player);
+const initOrigin: Vec3d = driveMode === 'lot' ? lotWorld : initialFrame.position;
+for (const pd of placeHost.pads) {
+  if (Math.abs(player.s - pd.exitS) <= (pd.exitId === '84-wb' ? 3400 : 2200)) {
+    await placeHost.ensureLoaded(pd.exitId);
+  }
+}
 for (let i = 0; i < 6; i++) {
-  worldStream.update(player.s, 1, cruiseSpeed, initialFrame.position, 8.0);
+  worldStream.update(player.s, 1, cruiseSpeed, initOrigin, 8.0);
   await new Promise((r) => setTimeout(r, 12));
 }
-roadside.update(initialFrame.position, player.s);
-highwaySigns.update(initialFrame.position, player.s);
-adBoards.update(player.s, initialFrame.position, highBeam);
+roadside.update(initOrigin, player.s);
+highwaySigns.update(initOrigin, player.s);
+adBoards.update(player.s, initOrigin, highBeam);
+placeHost.update(player.s, initOrigin);
 await adBoards.ready();
 const savedVis: [THREE.Object3D, boolean, number | undefined][] = [];
 scene.traverse((obj) => {
@@ -425,37 +508,106 @@ function step(now: number): void {
   lastTime = now;
 
   let braking = false;
-  if (autoDrive) {
-    speed += (cruiseSpeed - speed) * Math.min(1, dt * 1.5);
-    steer *= 0.85;
-  } else {
-    if (keys.has('KeyW') || keys.has('ArrowUp')) speed = Math.min(48, speed + 8.5 * dt);
-    if (keys.has('KeyS') || keys.has('ArrowDown')) { speed = Math.max(0, speed - 14.0 * dt); braking = true; }
-    if (keys.has('ArrowLeft')) steer = Math.max(-1, steer - 3.5 * dt);
-    else if (keys.has('ArrowRight')) steer = Math.min(1, steer + 3.5 * dt);
-    else steer *= 0.88;
-    laneOffset = Math.max(-3.8, Math.min(5.2, laneOffset + steer * 3.2 * dt));
-  }
-  let nextS = player.s + speed * dt;
-  if (nextS > service.range[1]) nextS = service.range[0];
-  player = { way: 'wb', s: nextS, offset: laneOffset, lane: laneOffset < 0 ? 0 : 1 };
+  let origin: Vec3d;
+  let nearExit = service.exitsInRange(player.s - 1200, player.s + 2200)[0];
+  let fillingActive = false;
 
-  const f = service.sample(player);
-  const origin = f.position;
-  const streamMs = worldStream.update(player.s, 1, speed, origin, 2.0);
+  if (driveMode === 'lot' && activeExitId) {
+    const place = placeHost.getPlace(activeExitId);
+    if (keys.has('KeyW') || keys.has('ArrowUp')) speed = Math.min(18, speed + 7.0 * dt);
+    else if (keys.has('KeyS') || keys.has('ArrowDown')) { speed = Math.max(-6, speed - 10.0 * dt); braking = true; }
+    else speed *= Math.max(0, 1 - 1.8 * dt);
+    if (Math.abs(speed) < 0.08) speed = 0;
+
+    if (keys.has('KeyA') || keys.has('ArrowLeft')) steer = Math.max(-1, steer - 3.6 * dt);
+    else if (keys.has('KeyD') || keys.has('ArrowRight')) steer = Math.min(1, steer + 3.6 * dt);
+    else steer *= 0.85;
+
+    if (Math.abs(speed) > 0.05) {
+      lotYaw -= steer * (speed >= 0 ? 1 : -1) * Math.min(1, Math.abs(speed) * 0.25) * 1.45 * dt;
+    }
+    const cand: Vec3d = [
+      lotWorld[0] + Math.sin(lotYaw) * speed * dt,
+      place ? place.origin[1] : lotWorld[1],
+      lotWorld[2] + Math.cos(lotYaw) * speed * dt,
+    ];
+    if (!place || placeHost.canDriveLot(place, cand, lotYaw, vehicleHalfLen(currentVeh))) {
+      lotWorld = cand;
+    } else {
+      speed = 0;
+    }
+
+    if (place) {
+      const wantFill = keys.has('KeyF') || fillingHeld;
+      const atPump = placeHost.isNearPump(place, lotWorld);
+      if (wantFill && atPump && Math.abs(speed) < 0.2 && fuelLitres < fuelCapLitres) {
+        const nextF = placeHost.tryRefuel(place, lotWorld, speed, fuelLitres, fuelCapLitres, dt);
+        fillingActive = nextF > fuelLitres;
+        fuelLitres = nextF;
+      }
+      if (atPump) {
+        promptEl.style.display = 'block';
+        promptEl.textContent = fillingActive
+          ? `Fueling… ${fuelLitres.toFixed(1)} / ${fuelCapLitres} L`
+          : Math.abs(speed) < 0.2
+            ? 'Hold F to fill fuel · E to return to I-44'
+            : 'Stop to fill fuel (F)';
+      } else {
+        promptEl.style.display = 'block';
+        promptEl.textContent = 'Press E to return to I-44 W';
+      }
+    }
+    origin = lotWorld;
+    vFwd.set(Math.sin(lotYaw), 0, Math.cos(lotYaw)).normalize();
+    vUp.set(0, 1, 0);
+    vRight.crossVectors(vFwd, vUp).normalize();
+    matCar.makeBasis(vRight.clone().negate(), vUp, vFwd);
+  } else {
+    if (autoDrive) {
+      speed += (cruiseSpeed - speed) * Math.min(1, dt * 1.5);
+      steer *= 0.85;
+    } else {
+      if (keys.has('KeyW') || keys.has('ArrowUp')) speed = Math.min(48, speed + 8.5 * dt);
+      if (keys.has('KeyS') || keys.has('ArrowDown')) { speed = Math.max(0, speed - 14.0 * dt); braking = true; }
+      if (keys.has('KeyA') || keys.has('ArrowLeft')) steer = Math.max(-1, steer - 3.5 * dt);
+      else if (keys.has('KeyD') || keys.has('ArrowRight')) steer = Math.min(1, steer + 3.5 * dt);
+      else steer *= 0.88;
+      laneOffset = Math.max(-3.8, Math.min(5.2, laneOffset + steer * 3.2 * dt));
+    }
+    fuelLitres = Math.max(0, fuelLitres - (speed * dt) / 14_500);
+    let nextS = player.s + speed * dt;
+    if (nextS > service.range[1]) nextS = service.range[0];
+    player = { way: 'wb', s: nextS, offset: laneOffset, lane: laneOffset < 0 ? 0 : 1 };
+
+    const nearPlaceExit = placeHost.nearbyExit(player.s);
+    if (nearPlaceExit) {
+      promptEl.style.display = 'block';
+      promptEl.textContent = `Exit ${nearPlaceExit.number} · ${nearPlaceExit.label} — press E to pull off`;
+      // Also allow seamless manual pull-off past shoulder onto exit apron!
+      if (!autoDrive && laneOffset > 4.95) void enterLot(nearPlaceExit.exitId, false);
+    } else {
+      promptEl.style.display = 'none';
+    }
+
+    const f = service.sample(player);
+    origin = f.position;
+    vFwd.set(f.forward[0], f.forward[1], f.forward[2]).normalize();
+    vRight.set(f.right[0], f.right[1], f.right[2]).normalize();
+    vUp.crossVectors(vRight, vFwd).normalize();
+    matCar.makeBasis(vRight.clone().negate(), vUp, vFwd);
+  }
+
+  const streamMs = worldStream.update(player.s, 1, driveMode === 'lot' ? 0 : speed, origin, 2.0);
   roadside.update(origin, player.s);
   highwaySigns.update(origin, player.s);
   adBoards.update(player.s, origin, highBeam);
+  placeHost.update(player.s, origin);
 
-  vFwd.set(f.forward[0], f.forward[1], f.forward[2]).normalize();
-  vRight.set(f.right[0], f.right[1], f.right[2]).normalize();
-  vUp.crossVectors(vRight, vFwd).normalize();
-  matCar.makeBasis(vRight.clone().negate(), vUp, vFwd);
   car.root.position.set(0, 0, 0);
   car.root.quaternion.setFromRotationMatrix(matCar);
   car.setTelemetry(
-    speed * 2.23694,
-    900 + speed * 58,
+    Math.abs(speed) * 2.23694,
+    900 + Math.abs(speed) * 58,
     steer,
     highBeam,
     braking,
@@ -466,11 +618,10 @@ function step(now: number): void {
   const wr = wheelRadiusFor(currentVeh);
   for (const w of car.wheels) w.rotation.x += (speed / wr) * dt;
 
-  const mph = speed * 2.23694;
+  const mph = Math.abs(speed) * 2.23694;
   nightState.lampPos.value.copy(vFwd).multiplyScalar(currentVeh === 'semi' ? 3.5 : currentVeh === 'pickup' ? 2.7 : 2.15).addScaledVector(vUp, currentVeh === 'semi' ? 1.0 : currentVeh === 'pickup' ? 0.92 : 0.68);
   nightState.lampFwd.value.copy(vFwd);
   nightState.lampRight.value.copy(vRight);
-  const nearExit = service.exitsInRange(player.s - 1200, player.s + 2200)[0];
   const townBoost = nearExit && (nearExit.hasGas || nearExit.hasLodging) ? 0.016 : 0.0025;
   nightState.townGlow.value.set(townBoost * TOWN_TINT.x, townBoost * TOWN_TINT.y, townBoost * TOWN_TINT.z);
 
@@ -528,7 +679,10 @@ function step(now: number): void {
     lastHud = now;
     const mp = (292.0 - player.s / 1609.344).toFixed(1);
     mphEl.textContent = `${Math.round(mph)} mph`;
-    exitEl.textContent = `I-44 W · MP ${mp}${nearExit ? ` · Exit ${nearExit.number}` : ''}`;
+    exitEl.textContent = driveMode === 'lot'
+      ? `Exit ${activeExitId?.split('-')[0] ?? ''} Lot · MP ${mp}`
+      : `I-44 W · MP ${mp}${nearExit ? ` · Exit ${nearExit.number}` : ''}`;
+    fuelEl.textContent = `FUEL ${fuelLitres.toFixed(1)} / ${fuelCapLitres} L${fillingActive ? ' ▲' : ''}`;
     statsEl.textContent = `res ${worldStream.stream.stats.resident} · fly ${worldStream.stream.stats.inFlight} · stream ${streamMs.toFixed(2)} ms (max ${worldStream.stream.stats.maxCommitMs.toFixed(2)}) · ${frameDraws} draws · ${info.render.triangles.toLocaleString()} tris`;
   }
 
@@ -551,10 +705,22 @@ function step(now: number): void {
     __nightDriveFrames: number;
     __nightDriveMaxCommitMs: number;
     __nightDriveHeroTris: number;
+    __nightDriveMode: string;
+    __nightDriveFuel: number;
+    __nightDriveActiveExit: string | null;
+    __nightDriveEnterLot: (id: string, atPump?: boolean) => Promise<boolean>;
+    __nightDriveExitLot: () => void;
+    __nightDriveSetFill: (on: boolean) => void;
   }).__nightDriveTelemetry = tel;
   (window as unknown as { __nightDriveFrames: number }).__nightDriveFrames = frames;
   (window as unknown as { __nightDriveMaxCommitMs: number }).__nightDriveMaxCommitMs = worldStream.stream.stats.maxCommitMs;
   (window as unknown as { __nightDriveHeroTris: number }).__nightDriveHeroTris = car.triangleCount;
+  (window as unknown as { __nightDriveMode: string }).__nightDriveMode = driveMode;
+  (window as unknown as { __nightDriveFuel: number }).__nightDriveFuel = fuelLitres;
+  (window as unknown as { __nightDriveActiveExit: string | null }).__nightDriveActiveExit = activeExitId;
+  (window as unknown as { __nightDriveEnterLot: (id: string, atPump?: boolean) => Promise<boolean> }).__nightDriveEnterLot = enterLot;
+  (window as unknown as { __nightDriveExitLot: () => void }).__nightDriveExitLot = returnToHighway;
+  (window as unknown as { __nightDriveSetFill: (on: boolean) => void }).__nightDriveSetFill = (on: boolean) => { fillingHeld = on; };
   requestAnimationFrame(step);
 }
 requestAnimationFrame(step);

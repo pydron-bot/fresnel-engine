@@ -23,6 +23,18 @@ export interface WorkerWaySlice {
   groundRows: number;
 }
 
+export interface WorkerFlattenPad {
+  ox: number;
+  oy: number;
+  oz: number;
+  yaw: number;
+  cx: number;
+  cz: number;
+  hx: number;
+  hz: number;
+  fade: number;
+}
+
 export interface RoadWorkerInitMsg {
   type: 'init';
   step: number;
@@ -30,6 +42,7 @@ export interface RoadWorkerInitMsg {
   piece: number;
   wb: WorkerWaySlice;
   eb: WorkerWaySlice;
+  flattenPads?: WorkerFlattenPad[];
 }
 
 export interface RoadWorkerBuildMsg {
@@ -174,6 +187,27 @@ function buildPiece(msg: RoadWorkerBuildMsg): ArrayBuffer {
         }
         const px = st.x + st.rx * off;
         const pz = st.z + st.rz * off;
+        // Job 134: smoothly flatten terrain under integrated exit service lots so ground never clips asphalt.
+        if (kind === 7 && d.flattenPads && d.flattenPads.length > 0) {
+          for (let pi = 0; pi < d.flattenPads.length; pi++) {
+            const pd = d.flattenPads[pi];
+            const dx = px - pd.ox, dz = pz - pd.oz;
+            if (Math.abs(dx) > pd.hx + pd.hz + pd.fade + 120 || Math.abs(dz) > pd.hx + pd.hz + pd.fade + 120) continue;
+            const ca = Math.cos(-pd.yaw), sa = Math.sin(-pd.yaw);
+            const lx = dx * ca + dz * sa;
+            const lz = dz * ca - dx * sa;
+            const qx = Math.max(0, Math.abs(lx - pd.cx) - pd.hx);
+            const qz = Math.max(0, Math.abs(lz - pd.cz) - pd.hz);
+            const dist = Math.hypot(qx, qz);
+            if (dist < pd.fade) {
+              const t = dist <= 0 ? 1 : 1 - dist / pd.fade;
+              const sT = t * t * (3 - 2 * t);
+              const targetY = pd.oy - 0.14;
+              y = y * (1 - sT) + targetY * sT;
+              if (sT > 0.25) kOut = 7;
+            }
+          }
+        }
         const gi = (k * cols + p) * 3;
         gridPos[gi] = px; gridPos[gi + 1] = y; gridPos[gi + 2] = pz;
         pushV(px, y, pz, 0, 1, 0, u, s, kOut);

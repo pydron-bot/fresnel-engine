@@ -94,11 +94,12 @@ export class TrafficLights {
 
   constructor(service: RouteService, phone: boolean) {
     this.group.name = 'night-drive-traffic-lights';
-    const [sMin, sMax] = service.range;
     const count = phone ? 64 : 110;
+    const winLo = -1800, winHi = 2600;
+    const baseS = 72_400;
     for (let i = 0; i < count; i++) {
       const way: 'wb' | 'eb' = i % 2 === 0 ? 'eb' : 'wb';
-      const s = sMin + ((i + hash(i, 2) * 0.7) / count) * (sMax - sMin);
+      const s = baseS + winLo + ((i + hash(i, 2) * 0.7) / count) * (winHi - winLo);
       const lane = hash(i, 3) > 0.45 ? 1 : 0;
       const offset = way === 'wb' ? (lane === 0 ? -1.83 : 1.83) : (lane === 0 ? 1.83 : -1.83);
       const specIdx = i === 1 ? 17 : i === 3 ? 15 : i === 5 ? 2 : WEIGHTED_POOL[Math.floor(hash(i, 7) * WEIGHTED_POOL.length) % WEIGHTED_POOL.length];
@@ -233,10 +234,13 @@ export class TrafficLights {
     let veilSum = 0;
     const flashRed = Math.sin(this.elapsed * 14.0) > 0;
 
+    const winMin = Math.max(sMin, playerS - 1800);
+    const winMax = Math.min(sMax, playerS + 2600);
+    const span = Math.max(400, winMax - winMin);
     for (const c of this.cars) {
       c.s += (c.way === 'wb' ? 1 : -1) * c.speed * dt;
-      if (c.s > sMax) c.s = sMin + (c.s - sMax);
-      if (c.s < sMin) c.s = sMax - (sMin - c.s);
+      if (c.s > winMax) c.s = winMin + ((c.s - winMax) % span);
+      if (c.s < winMin) c.s = winMax - ((winMin - c.s) % span);
       if (Math.abs(c.s - playerS) > 2200) continue;
 
       const f = service.sample({ way: c.way, s: c.s, offset: c.offset });
