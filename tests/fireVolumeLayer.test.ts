@@ -7,7 +7,7 @@ import { runInNewContext } from 'node:vm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three/webgpu';
 
-const solver = vi.hoisted(() => ({ made: [] as { mesh: { visible: boolean }; steps: number; trims: number; limited: boolean; gone: boolean; bursts: number[]; radii: number[]; bricks: boolean; voxelSize: number; maxVoxels: number; thinning: number; load: number; stuck: boolean; resets: number; readonly vacant: boolean }[], wait: null as Promise<void> | null }));
+const solver = vi.hoisted(() => ({ made: [] as { mesh: { visible: boolean }; steps: number; trims: number; limited: boolean; gone: boolean; bursts: number[]; radii: number[]; bricks: boolean; voxelSize: number; maxVoxels: number; thinning: number; load: number; resets: number; readonly vacant: boolean }[], wait: null as Promise<void> | null }));
 
 vi.mock('../src/experimental/fireVolume/library/FireSimulation', async () => {
   const { Object3D, Mesh } = await import('three/webgpu');
@@ -27,7 +27,6 @@ vi.mock('../src/experimental/fireVolume/library/FireSimulation', async () => {
     voxelSize: number;
     thinning = 0;
     load = 0;
-    stuck = false;
     resets = 0;
     maxVoxels: number;
     constructor(options: { voxelSize: number; grid: { maxVoxels: number } }) {
@@ -57,8 +56,7 @@ vi.mock('../src/experimental/fireVolume/library/FireSimulation', async () => {
     get vacant() { return !this.mesh.visible && !this.bricks && !this.emitters; }
     resize(v: number, most: number) { if (!this.vacant) throw new Error('resized while it burns'); this.voxelSize = v; this.maxVoxels = most; }
     reserve() {}
-    /** (Told to go at full speed it is gone at once, unless `stuck`.) */
-    thin(d: number) { this.thinning = d; if (d > 3 && !this.emitters && !this.stuck) this.bricks = false; }
+    thin(d: number) { this.thinning = d; }
     trim() { this.trims++; }
     get volumeMesh() { return this.mesh; }
     get hasActiveBricks() { return this.mesh.visible; }
@@ -242,35 +240,19 @@ describe('the volume and how far away it is', () => {
     expect(early.vol.trigger(0, 0, 0)).toBe(-1);
   });
 
-  it('lights a fire again in finer voxels when one comes close to it', async () => {
-    const fx = new EffectsSystem({ tier: 'ultra' });
-    const { vol, sim } = await make(fx);
-    vol.start(0, 0, 0, {});
-    run(vol, at(30), 2);
-    expect(sim.voxelSize).toBeCloseTo(0.15);
-    run(vol, at(16), 2); // Not yet worth it.
-    expect(vol.stats().volumetricFires).toBe(1);
-    run(vol, at(8), 0.5);
-    expect(sim.thinning).toBeGreaterThan(3);
-    expect(vol.stats()).toMatchObject({ volumetricFires: 0, fallbackFires: 1 });
-    run(vol, at(8), 1);
-    expect(sim.voxelSize).toBeCloseTo(0.1);
-    expect(vol.stats()).toMatchObject({ volumetricFires: 1, fallbackFires: 0 });
-    // Going away again changes nothing: it takes no more there than here.
-    run(vol, at(30), 2);
-    expect(sim.voxelSize).toBeCloseTo(0.1);
-  });
-
-  it('does not wait for the last of the smoke before it lights a fire again in finer voxels', async () => {
+  it('keeps the voxels of a fire that burns, wherever one goes: the next has its own', async () => {
     const { vol, sim } = await make();
+    const h = vol.start(0, 0, 0, { fadeSeconds: 0.1 });
+    for (const z of [30, 8, 30]) {
+      run(vol, at(z), 2);
+      expect(vol.stats().volumetricFires).toBe(1);
+      expect(sim.voxelSize).toBeCloseTo(0.15);
+    }
+    vol.stop(h);
+    run(vol, at(8), 1);
     vol.start(0, 0, 0, {});
-    run(vol, at(30), 2);
-    sim.stuck = sim.bricks = true;
-    run(vol, at(8), 1.4);
-    expect(sim.voxelSize).toBeCloseTo(0.15);
-    run(vol, at(8), 0.3);
+    run(vol, at(8), 0.1);
     expect(sim.voxelSize).toBeCloseTo(0.1);
-    expect(vol.stats().volumetricFires).toBe(1);
   });
 
   it('thins the smoke of a fire as the voxels fill, but not while a blast needs them', async () => {

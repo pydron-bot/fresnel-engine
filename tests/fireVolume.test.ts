@@ -50,8 +50,8 @@ describe('FireVolume budget and rain helpers', () => {
   });
 
   it('makes the voxels larger with the distance, so that they stay about as large on the screen', () => {
-    expect([5, 17, 20, 40].map(fireVoxelScale)).toEqual([1, 1, 1.5, 1.5]);
-    for (let d = 18; d < 60; d++) expect((d / fireVoxelScale(d)) / 8).toBeGreaterThan(1); // Never coarser than the finest seen from 8 m.
+    expect([5, 23, 25, 40].map(fireVoxelScale)).toEqual([1, 1, 1.5, 1.5]);
+    for (let d = 24; d < 60; d++) expect((d / fireVoxelScale(d)) / 8).toBeGreaterThan(1); // Never coarser than the finest seen from 8 m.
   });
 
   it('thins out what burns on as the voxels fill, and leaves a small fire alone', () => {

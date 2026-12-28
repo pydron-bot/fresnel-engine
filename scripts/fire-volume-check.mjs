@@ -83,7 +83,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     must(!before.drawn, 'the late pass is off while nothing burns');
     await shot('0-idle');
     let last = before;
-    for (const [name, seconds] of [['burn', 2], ['blast', 0.6], ['smoke', 2], ['out', 12], ['far', 1.5], ['mid', 3], ['close', 7], ['end', 22]]) {
+    for (const [name, seconds] of [['burn', 2], ['blast', 0.6], ['smoke', 2], ['out', 12], ['far', 1.5], ['mid', 3], ['close', 2], ['end', 22]]) {
       if (args.only && !args.only.split(',').includes(name)) continue;
       await page.evaluate((n) => globalThis.fireLab.play(n), name);
       const from = await page.evaluate(() => globalThis.fireLab.time);
@@ -101,7 +101,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
       } else if (name === 'mid') {
         must(last.burning === 1 && last.voxels > 0 && last.voxelSize > 0.15, `35 m away it burns in large voxels (${last.voxelSize.toFixed(2)} m)`);
       } else if (name === 'close') {
-        must(last.burning === 1 && last.voxels > 0 && last.voxelSize < 0.13, `and close by in fine ones again (${last.voxelSize.toFixed(2)} m)`);
+        must(last.burning === 1 && last.voxels > 0 && last.voxelSize > 0.15, `and close by in the same (${last.voxelSize.toFixed(2)} m)`);
       } else must(last.drawn && last.voxels > 0, `${name}: voxels burn, and the late pass draws them`);
     }
     const made = last.made.pipelines + last.made.compute - before.made.pipelines - before.made.compute;

@@ -55,10 +55,8 @@ export const FIRE_VOLUME_DEFAULT_BUDGET = {
  * From this distance on (m) the voxels are this many times `voxelSize`. (Not larger still: at 0.27 m a car's flames don't
  * rise any more, they stand around it as a ball of smoke.)
  */
-const FAR_FROM = 18;
+const FAR_FROM = 24;
 const FAR_SCALE = 1.5;
-/** A fire that came this much closer than its voxels are good for is lit again with finer ones. */
-const REFINE_AT = 0.8;
 /** The view the distances above are meant for: half its height at 1 m (a camera of 50 degrees). */
 const VIEW_HALF_HEIGHT = Math.tan((25 * Math.PI) / 180);
 
@@ -87,9 +85,6 @@ export const FIRE_VOLUME_BURST_SECONDS = 4;
 const TRIM_AFTER = 10;
 /** Seconds in which a fire goes over from the particles to the volume or back. */
 const SWAP_SECONDS = 0.8;
-/** Smoke that has to make room for finer voxels loses this much more of itself a second, and this many seconds long. */
-const FLUSH = 6;
-const FLUSH_SECONDS = 1.5;
 /** The smoke of what burns on loses up to this much more a second, the fuller the voxels are. */
 const PLUME_THINNING = 1.4;
 /** A blast spreads to about this many times its radius: room is made for it at once. */
@@ -121,7 +116,7 @@ export interface FireVolumeOptions {
   fallback?: FireFx | null;
   /** Optional engine light sink (fires call `frameLight`, explosions call `pulse`). Zero recompiles. */
   lights?: FxLightSink | null;
-  /** World-space voxel size in meters (default `0.12`) up to 18 m from the camera; further off they are larger. */
+  /** World-space voxel size in meters (default `0.12`) up to 24 m from the camera; further off they are larger. */
   voxelSize?: number;
   /** Fine cells per sparse brick side (`8`, `16`, or `32`; default `8`). */
   brickSize?: 8 | 16 | 32;
@@ -377,8 +372,6 @@ export class FireVolume {
   private readonly watch: LossWatch = { volume: this };
   private readonly layer: FireVolumeLayer | null;
   private readonly extra: LateLayerExtra;
-  /** Seconds the smoke has been told to go. */
-  private flushed = 0;
   /** Seconds since anything burned (Infinity: the memory is given back). */
   private idle = Infinity;
   private rainSent = -1;
@@ -595,9 +588,9 @@ export class FireVolume {
     this.sim.resize(this.voxelSize * scale, Math.max(4096, Math.floor(this.maxVoxels / scale ** 2)));
   }
 
-  /** The voxels were made for something much further off than `distance`. */
+  /** The voxels were made for something further off than `distance`. */
   private coarseAt(distance: number): boolean {
-    return this.sim.voxelSize > this.voxelSize * fireVoxelScale(distance / REFINE_AT) * 1.01;
+    return this.sim.voxelSize > this.voxelSize * fireVoxelScale(distance) * 1.01;
   }
 
   /** Let a fire die down smoothly over `fadeSeconds`. */
@@ -788,22 +781,13 @@ export class FireVolume {
 
     // 2. Assign nearest `maxVolumetricFires` to GPU volume; overflow goes to `FireFx` fallback.
     const volSet = selectVolumetricFires(candidates, camPos, this.maxVolumetricFires, this.swapHysteresis, this.reach / this.zoom);
-    let flush = false;
     if (volSet.size) {
       let near = Infinity;
       for (const h of volSet) near = Math.min(near, this.distance(this.fires[h].x, this.fires[h].y, this.fires[h].z));
       this.fit(near);
-      // A fire one came close to, in voxels made for further off: over to the particles, until the volume is empty and
-      // starts again with finer ones. (A blast is let finish.)
-      const coarse = this.coarseAt(near);
-      flush = coarse && !this.blasting;
-      if (coarse) volSet.clear();
     }
-    // What is left after that hides next to nothing.
-    this.flushed = flush ? this.flushed + dt : 0;
-    if (this.flushed > FLUSH_SECONDS && !this.fires.some((f) => f.emitter)) this.sim.reset();
     // (A blast is over by itself, and keeps its smoke.)
-    this.sim.thin(flush ? FLUSH : this.blasting ? 0 : PLUME_THINNING * plumeStrain(this.sim.load));
+    this.sim.thin(this.blasting ? 0 : PLUME_THINNING * plumeStrain(this.sim.load));
     const swap = dt / SWAP_SECONDS;
     for (const c of candidates) {
       const f = this.fires[c.handle];
