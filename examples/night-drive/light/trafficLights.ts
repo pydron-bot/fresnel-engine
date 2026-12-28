@@ -14,7 +14,7 @@ import type { RouteService, Vec3d } from '../contract';
 import { AIR, uExposure } from './units';
 import { cabinLightState, CABIN_LAMPS } from './cabinLighting';
 import { LED_TINT, nightState, RED_TINT, SHADOW_BOXES, SODIUM_TINT, TRAFFIC_LIGHTS } from './nightShader';
-import { buildTrafficArchetype, VEHICLE_FLEET_SPECS, type TrafficBlueprint } from '../vehicles/trafficFleet';
+import { buildTrafficArchetype, getTrafficLampSpec, VEHICLE_FLEET_SPECS, type TrafficBlueprint } from '../vehicles/trafficFleet';
 
 interface TrafficCar {
   way: 'wb' | 'eb';
@@ -72,10 +72,13 @@ export class TrafficLights {
   readonly group = new THREE.Group();
   private readonly cars: TrafficCar[] = [];
   private readonly bodyMeshes: THREE.InstancedMesh[] = [];
+  private readonly farBodyMeshes: THREE.InstancedMesh[] = [];
   private readonly headSpriteMesh: THREE.InstancedMesh;
   private readonly tailSpriteMesh: THREE.InstancedMesh;
   private readonly strobeRedMesh: THREE.InstancedMesh;
   private readonly strobeBlueMesh: THREE.InstancedMesh;
+  private readonly markerAmberMesh: THREE.InstancedMesh;
+  private readonly markerRedMesh: THREE.InstancedMesh;
   private readonly tmpObj = new THREE.Object3D();
   private readonly qCar = new THREE.Quaternion();
   private readonly mBasis = new THREE.Matrix4();
@@ -131,14 +134,20 @@ export class TrafficLights {
     bodyMat.colorNode = vCol.mul(skyAmb.add(vec3(0.45, 0.50, 0.58).mul(moonDiff)).add(vec3(1.8, 1.72, 1.55).mul(headHit.mul(0.85))))
       .mul(clamp(uExposure.mul(3.4), 0.35, 1.6)) as never;
 
-    const maxNearPerType = phone ? 4 : 8;
+    const maxNearPerType = phone ? 3 : 6;
+    const maxFarPerType = phone ? 4 : 8;
     for (const spec of VEHICLE_FLEET_SPECS) {
-      const geo = buildTrafficArchetype(spec);
-      const im = new THREE.InstancedMesh(geo, bodyMat, maxNearPerType);
-      im.count = 0;
-      im.frustumCulled = false;
+      const nearGeo = buildTrafficArchetype(spec, phone ? 'far' : 'near');
+      const im = new THREE.InstancedMesh(nearGeo, bodyMat, maxNearPerType);
+      im.count = 0; im.frustumCulled = false;
       this.bodyMeshes.push(im);
       this.group.add(im);
+
+      const farGeo = buildTrafficArchetype(spec, 'far');
+      const fim = new THREE.InstancedMesh(farGeo, bodyMat, maxFarPerType);
+      fim.count = 0; fim.frustumCulled = false;
+      this.farBodyMeshes.push(fim);
+      this.group.add(fim);
     }
 
     const glowTex = makeGlowSpriteTex();
@@ -176,7 +185,23 @@ export class TrafficLights {
     this.strobeBlueMesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), strobeBlueMat, 8);
     this.strobeBlueMesh.frustumCulled = false;
 
-    this.group.add(this.headSpriteMesh, this.tailSpriteMesh, this.strobeRedMesh, this.strobeBlueMesh);
+    const mkAmberMat = new THREE.MeshBasicNodeMaterial({
+      blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, side: THREE.DoubleSide,
+    });
+    mkAmberMat.colorNode = uniform(new THREE.Color(190, 96, 12)).mul(gTex.r).mul(uExposure) as never;
+    mkAmberMat.opacityNode = gTex.a as never;
+    this.markerAmberMesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), mkAmberMat, 160);
+    this.markerAmberMesh.frustumCulled = false;
+
+    const mkRedMat = new THREE.MeshBasicNodeMaterial({
+      blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, side: THREE.DoubleSide,
+    });
+    mkRedMat.colorNode = uniform(new THREE.Color(150, 14, 14)).mul(gTex.r).mul(uExposure) as never;
+    mkRedMat.opacityNode = gTex.a as never;
+    this.markerRedMesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), mkRedMat, 160);
+    this.markerRedMesh.frustumCulled = false;
+
+    this.group.add(this.headSpriteMesh, this.tailSpriteMesh, this.strobeRedMesh, this.strobeBlueMesh, this.markerAmberMesh, this.markerRedMesh);
     void exp;
   }
 
@@ -203,7 +228,8 @@ export class TrafficLights {
     const nearLamps: { d: number; x: number; y: number; z: number; cd: number; r: number; g: number; b: number }[] = [];
     const cabinCands: { d: number; lx: number; ly: number; lz: number; cd: number; r: number; g: number; b: number }[] = [];
     const counts = new Uint16Array(this.bodyMeshes.length);
-    let headN = 0, tailN = 0, sRedN = 0, sBlueN = 0;
+    const farCounts = new Uint16Array(this.farBodyMeshes.length);
+    let headN = 0, tailN = 0, sRedN = 0, sBlueN = 0, mkAmberN = 0, mkRedN = 0;
     let veilSum = 0;
     const flashRed = Math.sin(this.elapsed * 14.0) > 0;
 
@@ -222,18 +248,41 @@ export class TrafficLights {
       const rvx = f.right[0], rvy = f.right[1], rvz = f.right[2];
       const sp = c.spec;
 
-      // Near sculpted multi-part vehicle body
-      if (dist < 220 && counts[c.specIdx] < this.bodyMeshes[c.specIdx].instanceMatrix.count) {
-        this.vFwd.set(fx, fy, fz).normalize();
-        this.vRight.set(rvx, rvy, rvz).normalize();
-        this.vUp.crossVectors(this.vRight, this.vFwd).normalize();
-        this.mBasis.makeBasis(this.vRight.clone().negate(), this.vUp, this.vFwd);
-        this.qCar.setFromRotationMatrix(this.mBasis);
-        this.tmpObj.position.set(rx, ry, rz);
-        this.tmpObj.quaternion.copy(this.qCar);
-        this.tmpObj.scale.set(1, 1, 1);
-        this.tmpObj.updateMatrix();
-        this.bodyMeshes[c.specIdx].setMatrixAt(counts[c.specIdx]++, this.tmpObj.matrix);
+      // Near sculpted multi-part vehicle body (< 130 m) & far LOD (130..360 m) — points beyond 360 m!
+      if (dist < 360) {
+        const useNear = dist < 130 && counts[c.specIdx] < this.bodyMeshes[c.specIdx].instanceMatrix.count;
+        const pool = useNear ? this.bodyMeshes[c.specIdx] : this.farBodyMeshes[c.specIdx];
+        const cntArr = useNear ? counts : farCounts;
+        if (cntArr[c.specIdx] < pool.instanceMatrix.count) {
+          this.vFwd.set(fx, fy, fz).normalize();
+          this.vRight.set(rvx, rvy, rvz).normalize();
+          this.vUp.crossVectors(this.vRight, this.vFwd).normalize();
+          this.mBasis.makeBasis(this.vRight.clone().negate(), this.vUp, this.vFwd);
+          this.qCar.setFromRotationMatrix(this.mBasis);
+          this.tmpObj.position.set(rx, ry, rz);
+          this.tmpObj.quaternion.copy(this.qCar);
+          this.tmpObj.scale.set(1, 1, 1);
+          this.tmpObj.updateMatrix();
+          pool.setMatrixAt(cntArr[c.specIdx]++, this.tmpObj.matrix);
+
+          // Upper/lower clearance & marker lamps for recognizable 50–600 m silhouettes!
+          if (dist < 520) {
+            const lamps = getTrafficLampSpec(sp);
+            const mkScale = Math.min(1.4, 0.24 + dist * 0.0014);
+            for (const [mx, my, mz, isRed] of lamps.markers) {
+              const target = isRed ? this.markerRedMesh : this.markerAmberMesh;
+              const idx = isRed ? mkRedN : mkAmberN;
+              if (idx >= target.instanceMatrix.count) continue;
+              this.vWorld.set(mx, my, mz).applyQuaternion(this.qCar);
+              this.tmpObj.position.set(rx + this.vWorld.x, ry + this.vWorld.y, rz + this.vWorld.z);
+              this.tmpObj.quaternion.setFromRotationMatrix(this.mBasis.lookAt(this.tmpObj.position, camPos, this.vUp.set(0, 1, 0)));
+              this.tmpObj.scale.set(mkScale, mkScale * 0.85, 1);
+              this.tmpObj.updateMatrix();
+              target.setMatrixAt(idx, this.tmpObj.matrix);
+              if (isRed) mkRedN++; else mkAmberN++;
+            }
+          }
+        }
       }
 
       // Shadow box for cars ahead on our carriageway (`wb`)
@@ -241,9 +290,9 @@ export class TrafficLights {
         aheadBoxes.push({ d: dist, cx: rx, cy: ry + sp.height * 0.5, cz: rz, hx: sp.width * 0.52, hy: sp.height * 0.5, hz: sp.length * 0.52 });
       }
 
-      // Police flashing strobe bar!
+      // Police flashing strobe bar (tighter realistic LED glare halo, no giant peach ball!).
       if (sp.hasEmergencyBar && dist < 1200) {
-        const sScale = Math.min(3.4, 0.72 + dist * 0.003);
+        const sScale = Math.min(2.2, 0.36 + dist * 0.0018);
         const target = flashRed ? this.strobeRedMesh : this.strobeBlueMesh;
         const sideOff = flashRed ? -0.28 : 0.28;
         const idx = flashRed ? sRedN : sBlueN;
@@ -315,11 +364,15 @@ export class TrafficLights {
     for (let i = 0; i < this.bodyMeshes.length; i++) {
       this.bodyMeshes[i].count = counts[i];
       if (counts[i] > 0) this.bodyMeshes[i].instanceMatrix.needsUpdate = true;
+      this.farBodyMeshes[i].count = farCounts[i];
+      if (farCounts[i] > 0) this.farBodyMeshes[i].instanceMatrix.needsUpdate = true;
     }
     this.headSpriteMesh.count = headN; this.headSpriteMesh.instanceMatrix.needsUpdate = true;
     this.tailSpriteMesh.count = tailN; this.tailSpriteMesh.instanceMatrix.needsUpdate = true;
     this.strobeRedMesh.count = sRedN; this.strobeRedMesh.instanceMatrix.needsUpdate = true;
     this.strobeBlueMesh.count = sBlueN; this.strobeBlueMesh.instanceMatrix.needsUpdate = true;
+    this.markerAmberMesh.count = mkAmberN; this.markerAmberMesh.instanceMatrix.needsUpdate = true;
+    this.markerRedMesh.count = mkRedN; this.markerRedMesh.instanceMatrix.needsUpdate = true;
 
     aheadBoxes.sort((a, b) => a.d - b.d);
     for (let i = 0; i < SHADOW_BOXES; i++) {
