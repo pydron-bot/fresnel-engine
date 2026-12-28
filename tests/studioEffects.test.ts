@@ -1,5 +1,15 @@
 import { it, expect } from 'vitest';
-import { campfire, ceiling, move, readFire, roll, History, update } from '../examples/studio/effects/model';
+import {
+  originalCampfire,
+  starters,
+  campfire,
+  ceiling,
+  move,
+  readFire,
+  roll,
+  History,
+  update,
+} from '../examples/studio/effects/model';
 import { box, encodeScene, decodeScene } from '../src/experimental/scene';
 import { serializeEffectFile, parseEffectFile } from '../src/experimental/effects/format';
 import { CAMPFIRE_EFFECT } from '../src/experimental/effects/presets';
@@ -10,7 +20,10 @@ it('pins endpoints, keeps stops ordered and undoes a whole finger stroke', () =>
   history.commit();
   expect(history.file.emitters[0].size.keys[1]).toEqual({ t: 0.98, v: ceiling(0) });
   history.change(move(history.file, 0, 'color', 1, 1, 0));
-  expect(history.file.emitters[0].color.stops[1].t).toBeCloseTo(0.66);
+  // The revised flame's next stop is 0.72. Old files keep their original 0.68 stop.
+  expect(history.file.emitters[0].color.stops[1].t).toBeCloseTo(0.7);
+  const legacy = readFire(parseEffectFile(serializeEffectFile(originalCampfire)));
+  expect(move(legacy, 0, 'color', 1, 1, 0).emitters[0].color.stops[1].t).toBeCloseTo(0.66);
   history.cancel();
   history.undo();
   expect(history.canUndo).toBe(false);
@@ -48,4 +61,16 @@ it('refuses changed capacity, corrupt keys and unsupported effects before alloca
     expect(() => readFire(update(campfire(), 0, (e) => ({ ...e, ...patch }) as typeof e))).toThrow();
   }
   expect(() => readFire({ ...campfire(), id: 'other' })).toThrow();
+});
+
+it('round trips all twelve starters, each rolled emitter and original Campfire edits', () => {
+  expect(starters.length).toBe(12);
+  for (const file of [...starters, originalCampfire]) {
+    expect(readFire(file)).toEqual(file);
+    for (let i = 0; i < file.emitters.length; i++) {
+      const edited = roll(file, i, i + 1);
+      expect(readFire(parseEffectFile(serializeEffectFile(edited)))).toEqual(edited);
+      expect(() => readFire(update(file, i, (e) => ({ ...e, maxParticles: 1e9 })))).toThrow();
+    }
+  }
 });
