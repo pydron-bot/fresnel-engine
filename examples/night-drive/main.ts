@@ -25,13 +25,10 @@ import { createHeroMotorcycle, createHeroPickup, createHeroSemi } from './vehicl
 import { buildTrafficArchetype, VEHICLE_FLEET_SPECS } from './vehicles/trafficFleet';
 import { makeNightHighwayEnvironment, makeStudioEnvironment } from './vehicles/headstart/envAndTex';
 import { roadAds, signPainter } from './ads/index';
-<<<<<<< HEAD
 import { createTouchDrive } from './touch';
-=======
 import { NightDriving } from './driving/index';
 import { NightSound } from './sound/index';
 import { NightTraffic } from './traffic/index';
->>>>>>> origin/feat/night-drive
 
 const params = new URLSearchParams(location.search);
 const wantWebGL = params.get('backend') === 'webgl' || params.get('backend') === 'webgl2';
@@ -446,11 +443,7 @@ const syncButtons = () => {
   beamBtn.textContent = `Beam: ${highBeam ? 'High' : 'Low'} (H)`;
   moonBtn.textContent = `Moon: ${fullMoon ? 'Full' : 'Dim'} (N)`;
   rainBtn.textContent = `Rain: ${rainOn ? 'On' : 'Off'} (R)`;
-<<<<<<< HEAD
-  autoBtn.textContent = `Auto: ${autoDrive ? 'On' : 'Off'} (C)`;
-=======
   autoBtn.textContent = `Auto: ${autoDrive ? 'On' : 'Off'} (T)`;
->>>>>>> origin/feat/night-drive
   dirBtn.textContent = `Dir: ${travelWay === 'wb' ? 'WB' : 'EB'} (X)`;
   fillBtn.style.display = driveMode === 'lot' ? 'inline-block' : 'none';
   nightState.highBeam.value = highBeam ? 1 : 0;
@@ -488,7 +481,7 @@ const takeExit = () => {
 };
 promptEl.onclick = takeExit;
 createTouchDrive(keys, () => {
-  if (autoDrive) { autoDrive = false; syncButtons(); }
+  if (autoDrive) { autoDrive = false; driving.setAuto(false); syncButtons(); }
 });
 
 addEventListener('keydown', (e) => {
@@ -498,20 +491,8 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyN') { fullMoon = !fullMoon; syncButtons(); }
   if (e.code === 'KeyR') { rainOn = !rainOn; syncButtons(); }
   if (e.code === 'KeyX') { toggleDir(); }
-<<<<<<< HEAD
-  if (e.code === 'KeyC' && driveMode === 'highway') { autoDrive = !autoDrive; syncButtons(); }
   if (e.code === 'KeyE') takeExit();
-=======
   if (e.code === 'KeyT' && driveMode === 'highway') { autoDrive = !autoDrive; driving.setAuto(autoDrive); syncButtons(); }
-  if (e.code === 'KeyE') {
-    if (driveMode === 'lot') {
-      returnToHighway();
-    } else {
-      const near = placeHost.nearbyExit(player.s);
-      if (near) void enterLot(near.exitId, false);
-    }
-  }
->>>>>>> origin/feat/night-drive
 });
 addEventListener('keyup', (e) => keys.delete(e.code));
 addEventListener('resize', () => {
