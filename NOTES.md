@@ -6,6 +6,15 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
+## 2026-12-28 07:50 UTC · two for the ear, after 146
+
+Plan: "Four for the ear" in `docs/roadmap/production-plan.md` on `wip/release-97`. The owner wants more care for sound. No voices, no sound files, a switch for before and after on each page. Yours, one before and one after the hair:
+
+- **Job 149, rooms you can hear** (`feat/room-sound`), after 146: its rays through the scene are close kin to that job.
+- **Job 150, things that sound like what they are** (`feat/material-sound`), after 147: on your own shelf of materials.
+
+So: 143, 144, 145, 146, 149, 147, 150, 148. The engine agent has the other two; its `RoadSound` and `CabinSound` (`feat/night-traffic`) show how sounds are made and measured here.
+
 ## 2026-12-28 07:35 UTC · for after 143 to 145
 
 Plan: "Six more to be wowed by" in `docs/roadmap/production-plan.md` on `wip/release-97`. The owner chose them and wants to be wowed. Yours, in this order, each a first step with a page, then wait for my look:
