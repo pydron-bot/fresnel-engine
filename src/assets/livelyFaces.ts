@@ -199,9 +199,9 @@ function faceNodes(rows: N, shapes: N, cuts: N, count: number): { position: N; p
     If(isHair, () => {
       const q: N = cut(0).xyz.toVar();
       // Under a hat it lies flat on the skull, down to where the hat ends.
-      const out = length(q.div(vec3(FACE_HEAD.ax, FACE_HEAD.ay, FACE_HEAD.az * 1.03))), flat = worn.y.mul(smoothstep(0.004, 0.034, q.y));
-      // (Pressed to a quarter, so that what lay on top stays on top.)
-      q.mulAssign(mix(1, min(float(1), out.sub(1).max(0).mul(0.25).add(1.012).div(out)), flat));
+      const out = length(q.div(vec3(FACE_HEAD.ax, FACE_HEAD.ay, FACE_HEAD.az * 1.03))), flat = worn.y.mul(smoothstep(-0.016, 0.014, q.y));
+      // (Pressed to a fifth, so that what lay on top stays on top.)
+      q.mulAssign(mix(1, min(float(1), out.sub(1).max(0).mul(0.18).add(1.012).div(out)), flat));
       p.assign(select(worn.x.lessThan(0.5), vec3(0), q));
     }).Else(() => add(p, 0));
     return p;
@@ -230,65 +230,84 @@ function faceNodes(rows: N, shapes: N, cuts: N, count: number): { position: N; p
   // The back of the head has the same spots as the front: nothing of a face is painted there.
   const u = abs(x).add(fall(8, -8, spot.z).mul(is(FACE_PART.SKIN)).mul(400));
   const bell = (dx: N, dy: N, sx: number, sy: number): N => exp(float(dx).div(sx).pow2().add(float(dy).div(sy).pow2()).mul(-0.5));
-  const skin = skinIn.rgb, grain: N = mx_noise_float(vec3(at.mul(0.16), 3));
-
-  // Blood nearer the surface on cheeks, nose, ears and round the eyes.
-  const warm = bell(u.sub(38), y.add(20), 15, 12).mul(0.55).add(bell(u, y.add(27), 11, 7).mul(0.5)).add(is(FACE_PART.EAR).mul(0.6)).add(bell(u.sub(31), y.sub(13), 17, 9).mul(0.3)).clamp(0, 1);
-  let face: N = skin.mul(mix(vec3(1), vec3(1.08, 0.83, 0.78), warm)).mul(grain.mul(0.035).add(1));
-  // Stubble.
-  const beard = fall(-34, -56, y).mul(fall(92, 60, u)).mul(smoothstep(-122, -96, y)).mul(float(1).sub(bell(u, y.add(48), 5, 4).mul(0.3)));
-  face = mix(face, mix(hairIn.rgb, skin, 0.45), beard.mul(skinIn.a).mul(mx_noise_float(vec3(at.mul(1.3), 9)).mul(0.25).add(0.6)));
+  const skin = skinIn.rgb;
   // Lips: a bow above, a bowl below.
   const m = u.div(FACE_AT.mouth.half), wide = max(float(1).sub(m.mul(m)), 0), dy = y.sub(FACE_AT.mouth.y);
   const top = sqrt(wide).mul(5.4).add(bell(u.sub(6), 0, 4.5, 1).mul(1.7)).sub(bell(u, 0, 2.4, 1).mul(0.6)), low = sqrt(wide).mul(8.6);
   const lip = fall(top.add(0.5), top.sub(0.7), dy).mul(smoothstep(low.negate().sub(0.6), low.negate().add(1), dy)).mul(fall(1.02, 0.95, m));
-  const lipColour = mix(skin.mul(vec3(0.93, 0.62, 0.58)), vec3(0.5, 0.075, 0.085).mul(skin.g.add(0.5)), eyeIn.a.sub(0.35).max(0).mul(1.3));
-  face = mix(face, lipColour.mul(select(dy.greaterThan(0), 0.84, 1)), lip.mul(eyeIn.a.mul(0.6).add(0.45).min(1)));
-  face = face.mul(float(1).sub(fall(1.3, 0, abs(dy)).mul(fall(1.1, 0.98, m)).mul(0.5)));
-  // Nostrils and the crease over the lid.
-  face = face.mul(float(1).sub(fall(1.15, 0.6, length(vec2(u.sub(6.6).div(3.6), y.add(36.4).div(2.2)))).mul(0.8)));
-  const e = u.sub(FACE_AT.eye.x).div(FACE_AT.eye.half);
-  face = face.mul(float(1).sub(bell(y.sub(float(17.6).sub(e.mul(e).mul(1.4))), 0, 0.7, 1).mul(fall(1.15, 0.8, abs(e))).mul(0.34)));
-  // Brows: strokes that lean outward, thin at the ends.
-  const b = u.sub(30).div(21), bow = b.sub(0.3), middle = float(37.8).sub(bow.mul(bow).mul(select(bow.greaterThan(0), 9, 1)));
-  const thick = hairIn.a.mul(3.1).mul(fall(1.04, 0.05, b)).mul(smoothstep(-1.15, -0.6, b)), stroke = mx_noise_float(vec3(u.mul(1.9).sub(y.mul(1.05)), y.mul(0.2), 5));
-  const brow = fall(thick.add(0.9), thick.sub(1.1), abs(y.sub(middle)).add(stroke.mul(1.1))).mul(smoothstep(0.1, 1, thick)).mul(stroke.mul(0.28).add(0.86));
-  face = mix(face, hairIn.rgb.mul(0.62).add(skin.mul(0.03)), brow.mul(0.88));
-  // Hair on the scalp: roots that thin out toward a hairline of strokes, so that the locks do not end in an edge.
-  const lineIn: N = own(HAIR + 1).toVar(), wornIn: N = own(HAIR).toVar(), dense = own(FRESH).y;
-  const round2 = abs(x).atan(spot.z.add(4)).mul(180 / Math.PI), high = spot.y.div(FACE_HEAD.ay * 1000);
-  const line = mix(mix(lineIn.x, lineIn.y, smoothstep(0, 48, round2)), mix(lineIn.z, lineIn.w, smoothstep(84, 180, round2)), smoothstep(48, 84, round2));
-  const roots = mx_noise_float(vec3(round2.mul(0.55), high.mul(3), 11)).mul(0.055).add(mx_noise_float(vec3(spot.mul(0.9))).mul(0.03)), over = high.sub(line).add(roots);
-  const shorn = wornIn.w.mul(smoothstep(8, 20, x)).mul(0.32), bald = wornIn.z.mul(smoothstep(0.5, 0.74, high.add(roots)));
-  const scalp = smoothstep(-0.035, 0.085, over).mul(dense.sub(shorn)).mul(float(1).sub(bald)).mul(is(FACE_PART.SKIN)).clamp(0, 1);
-  face = mix(face, hairIn.rgb.mul(mx_noise_float(vec3(spot.mul(1.1))).mul(0.3).add(0.72)).add(skin.mul(0.04)), scalp);
-  face = face.mul(mix(vec3(1), vec3(0.93, 0.66, 0.6), float(1).sub(shade).mul(1.1).clamp(0, 1))).mul(mix(1, shade, 0.62));
+  // (Each pixel works out only what it shows: the noise in here is most of what a face costs.)
+  const skinColour = (): N => {
+    const grain: N = mx_noise_float(vec3(at.mul(0.16), 3));
+
+    // Blood nearer the surface on cheeks, nose, ears and round the eyes.
+    const warm = bell(u.sub(38), y.add(20), 15, 12).mul(0.55).add(bell(u, y.add(27), 11, 7).mul(0.5)).add(is(FACE_PART.EAR).mul(0.6)).add(bell(u.sub(31), y.sub(13), 17, 9).mul(0.3)).clamp(0, 1);
+    const face: N = skin.mul(mix(vec3(1), vec3(1.08, 0.83, 0.78), warm)).mul(grain.mul(0.035).add(1)).toVar();
+    // Stubble.
+    const beard = fall(-34, -56, y).mul(fall(92, 60, u)).mul(smoothstep(-122, -96, y)).mul(float(1).sub(bell(u, y.add(48), 5, 4).mul(0.3)));
+    If(beard.mul(skinIn.a).greaterThan(0.004), () => { face.assign(mix(face, mix(hairIn.rgb, skin, 0.45), beard.mul(skinIn.a).mul(mx_noise_float(vec3(at.mul(1.3), 9)).mul(0.25).add(0.6)))); });
+    const lipColour = mix(skin.mul(vec3(0.93, 0.62, 0.58)), vec3(0.5, 0.075, 0.085).mul(skin.g.add(0.5)), eyeIn.a.sub(0.35).max(0).mul(1.3));
+    face.assign(mix(face, lipColour.mul(select(dy.greaterThan(0), 0.84, 1)), lip.mul(eyeIn.a.mul(0.6).add(0.45).min(1))));
+    face.assign(face.mul(float(1).sub(fall(1.3, 0, abs(dy)).mul(fall(1.1, 0.98, m)).mul(0.5))));
+    // Nostrils and the crease over the lid.
+    face.assign(face.mul(float(1).sub(fall(1.15, 0.6, length(vec2(u.sub(6.6).div(3.6), y.add(36.4).div(2.2)))).mul(0.8))));
+    const e = u.sub(FACE_AT.eye.x).div(FACE_AT.eye.half);
+    face.assign(face.mul(float(1).sub(bell(y.sub(float(17.6).sub(e.mul(e).mul(1.4))), 0, 0.7, 1).mul(fall(1.15, 0.8, abs(e))).mul(0.34))));
+    // Brows: strokes that lean outward, thin at the ends.
+    If(abs(y.sub(34)).lessThan(16).and(u.lessThan(56)), () => {
+      const b = u.sub(30).div(21), bow = b.sub(0.3), middle = float(37.8).sub(bow.mul(bow).mul(select(bow.greaterThan(0), 9, 1)));
+      const thick = hairIn.a.mul(3.1).mul(fall(1.04, 0.05, b)).mul(smoothstep(-1.15, -0.6, b)), stroke = mx_noise_float(vec3(u.mul(1.9).sub(y.mul(1.05)), y.mul(0.2), 5));
+      const brow = fall(thick.add(0.9), thick.sub(1.1), abs(y.sub(middle)).add(stroke.mul(1.1))).mul(smoothstep(0.1, 1, thick)).mul(stroke.mul(0.28).add(0.86));
+      face.assign(mix(face, hairIn.rgb.mul(0.62).add(skin.mul(0.03)), brow.mul(0.88)));
+    });
+    // Hair on the scalp: roots that thin out toward a hairline of strokes, so that the locks do not end in an edge.
+    const lineIn: N = own(HAIR + 1), wornIn: N = own(HAIR), dense = own(FRESH).y;
+    const round2 = abs(x).atan(spot.z.add(4)).mul(180 / Math.PI), high = spot.y.div(FACE_HEAD.ay * 1000);
+    const line = mix(mix(lineIn.x, lineIn.y, smoothstep(0, 48, round2)), mix(lineIn.z, lineIn.w, smoothstep(84, 180, round2)), smoothstep(48, 84, round2));
+    If(dense.greaterThan(0).and(high.sub(line).greaterThan(-0.13)), () => {
+      const roots = mx_noise_float(vec3(round2.mul(0.55), high.mul(3), 11)).mul(0.055).add(mx_noise_float(vec3(spot.mul(0.9))).mul(0.03)), over = high.sub(line).add(roots);
+      const shorn = wornIn.w.mul(smoothstep(8, 20, x)).mul(0.32), bald = wornIn.z.mul(smoothstep(0.5, 0.74, high.add(roots)));
+      const scalp = smoothstep(-0.035, 0.085, over).mul(dense.sub(shorn)).mul(float(1).sub(bald)).mul(is(FACE_PART.SKIN)).clamp(0, 1);
+      face.assign(mix(face, hairIn.rgb.mul(mx_noise_float(vec3(spot.mul(1.1))).mul(0.3).add(0.72)).add(skin.mul(0.04)), scalp));
+    });
+    face.assign(face.mul(mix(vec3(1), vec3(0.93, 0.66, 0.6), float(1).sub(shade).mul(1.1).clamp(0, 1))).mul(mix(1, shade, 0.62)));
+    return face;
+  };
 
   // Eyes: the ball's own direction against where it looks.
-  const d2: N = vec2(u.sub(FACE_AT.eye.x).mul(select(x.lessThan(0), -1, 1)), y.sub(FACE_AT.eye.y)).div(FACE_AT.eye.ball), dir = vec3(d2, sqrt(max(float(1).sub(dot(d2, d2)), 0.0001)));
-  const turn: N = gaze.x.sub(select(x.lessThan(0), gaze.w.negate(), gaze.w)), ahead: N = vec3(turn.sin().mul(gaze.y.cos()), gaze.y.sin(), turn.cos().mul(gaze.y.cos())), off = acos(clamp(dot(dir, ahead), -1, 1)), iris = off.div(0.415);
-  const round: N = normalize(dir.xy.sub(ahead.xy).add(1e-5)), rays = mx_noise_float(vec3(round.mul(4.3).add(0.41), 2.5)).mul(0.2).add(1);
-  const inIris = mix(eyeIn.rgb.mul(1.5), eyeIn.rgb.mul(0.7), smoothstep(0.35, 0.95, iris)).mul(rays).mul(mix(1, 0.3, smoothstep(0.78, 1, iris)));
-  const white = mix(vec3(0.8, 0.765, 0.73), vec3(0.72, 0.5, 0.45), smoothstep(0.55, 0.98, abs(d2.x)).mul(0.7));
-  const lidShadow = mix(0.42, 1, fall(7.6, 1.5, y.sub(FACE_AT.eye.y)));
-  const eye = mix(inIris.mul(smoothstep(0.4, 0.46, iris)), white, smoothstep(0.95, 1.04, iris)).mul(lidShadow);
+  const eyeColour = (): N => {
+    const d2: N = vec2(u.sub(FACE_AT.eye.x).mul(select(x.lessThan(0), -1, 1)), y.sub(FACE_AT.eye.y)).div(FACE_AT.eye.ball), dir = vec3(d2, sqrt(max(float(1).sub(dot(d2, d2)), 0.0001)));
+    const turn: N = gaze.x.sub(select(x.lessThan(0), gaze.w.negate(), gaze.w)), ahead: N = vec3(turn.sin().mul(gaze.y.cos()), gaze.y.sin(), turn.cos().mul(gaze.y.cos())), off = acos(clamp(dot(dir, ahead), -1, 1)), iris = off.div(0.415);
+    const round: N = normalize(dir.xy.sub(ahead.xy).add(1e-5)), rays = mx_noise_float(vec3(round.mul(4.3).add(0.41), 2.5)).mul(0.2).add(1);
+    const inIris = mix(eyeIn.rgb.mul(1.5), eyeIn.rgb.mul(0.7), smoothstep(0.35, 0.95, iris)).mul(rays).mul(mix(1, 0.3, smoothstep(0.78, 1, iris)));
+    const white = mix(vec3(0.8, 0.765, 0.73), vec3(0.72, 0.5, 0.45), smoothstep(0.55, 0.98, abs(d2.x)).mul(0.7));
+    const lidShadow = mix(0.42, 1, fall(7.6, 1.5, y.sub(FACE_AT.eye.y)));
+    const eye = mix(inIris.mul(smoothstep(0.4, 0.46, iris)), white, smoothstep(0.95, 1.04, iris)).mul(lidShadow);
+    return eye;
+  };
 
   const teeth = vec3(0.78, 0.74, 0.66).mul(mix(0.55, 1, smoothstep(0, 0.12, abs(sin(x.mul(0.42)))))).mul(shade).mul(mix(0.35, 1, fall(20, 8, u)));
   const inside = vec3(0.2, 0.035, 0.035).mul(shade);
   const rim = skin.mul(vec3(1.0, 0.68, 0.62)), lash = mix(hairIn.rgb.mul(0.2), vec3(0.012), 0.5);
   const eyeK = is(FACE_PART.EYE), teethK = is(FACE_PART.TEETH), insideK = is(FACE_PART.MOUTH);
-  let color: N = mix(face, eye, eyeK);
-  color = mix(color, teeth, teethK);
-  color = mix(color, inside, insideK);
-  color = mix(color, lash, is(FACE_PART.LASH));
-  color = mix(color, rim, is(FACE_PART.RIM));
   // Hair: fine lines along the lock, darker at the root, and a soft streak of sky across it.
   const lockA: N = varying(vec3(cut(0).w, cut(1).w, cut(2).w)), runs: N = varying(cut(2).xyz), hairK = is(FACE_PART.HAIR);
-  const run3 = normalize(runs), fine: N = mx_noise_float(vec3(lockA.y.mul(0.8), dot(spot, run3).mul(0.02), lockA.z.mul(40)));
-  const inWorld = normalize(modelWorldMatrix.mul(vec4(dot(own(0).xyz, run3), dot(own(1).xyz, run3), dot(own(2).xyz, run3), 0)).xyz), halfway = normalize(cameraPosition.sub(positionWorld).normalize().add(vec3(0.25, 0.9, 0.2)));
-  const cross1 = dot(inWorld, halfway).add(fine.mul(0.16)).add(lockA.z.sub(0.5).mul(0.18));
-  const streak = pow(max(float(1).sub(cross1.mul(cross1)), 0), 14).mul(0.55), hairColour = hairIn.rgb.mul(lockA.x).mul(fine.mul(0.32).add(1)).mul(streak.add(1)).add(hairIn.rgb.add(0.045).mul(streak).mul(0.16));
-  color = mix(color, hairColour, hairK);
+  const hairColour = (): N => {
+    const run3 = normalize(runs), fine: N = mx_noise_float(vec3(lockA.y.mul(0.8), dot(spot, run3).mul(0.02), lockA.z.mul(40)));
+    const inWorld = normalize(modelWorldMatrix.mul(vec4(dot(own(0).xyz, run3), dot(own(1).xyz, run3), dot(own(2).xyz, run3), 0)).xyz), halfway = normalize(cameraPosition.sub(positionWorld).normalize().add(vec3(0.25, 0.9, 0.2)));
+    const cross1 = dot(inWorld, halfway).add(fine.mul(0.16)).add(lockA.z.sub(0.5).mul(0.18));
+    const streak = pow(max(float(1).sub(cross1.mul(cross1)), 0), 14).mul(0.55);
+    return hairIn.rgb.mul(lockA.x).mul(fine.mul(0.32).add(1)).mul(streak.add(1)).add(hairIn.rgb.add(0.045).mul(streak).mul(0.16));
+  };
+  const color: N = Fn(() => {
+    // (Read before any branch: what a branch reads first, the next one doesn't have.)
+    for (const n of [skinIn, hairIn, eyeIn, gaze]) n.toStack();
+    const c: N = vec3(0).toVar();
+    If(hairK.greaterThan(0.5), () => { c.assign(hairColour()); })
+      .ElseIf(eyeK.greaterThan(0.5), () => { c.assign(eyeColour()); })
+      .ElseIf(is(FACE_PART.SKIN).add(is(FACE_PART.EAR)).greaterThan(0.5), () => { c.assign(skinColour()); })
+      .Else(() => { c.assign(mix(mix(mix(teeth, inside, insideK), lash, is(FACE_PART.LASH)), rim, is(FACE_PART.RIM))); });
+    return c;
+  })();
 
   const roughness = mix(mix(mix(0.66, 0.42, lip), 0.09, eyeK), 0.35, teethK);
   // The sky in a wet eye, wherever the light is.
