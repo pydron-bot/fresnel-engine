@@ -92,13 +92,13 @@ export function objectiveFields(
       button('Score anywhere', () => update((s) => delete s.near));
     } else
       button('Set score area', () =>
-        place((s, [x, z]) => (s.near = { x, z, r: 100 }), 'Tap the centre of the scoring area'),
+        place((s, [x, z]) => (s.near = { x, z, r: 100 }), 'Tap the center of the scoring area'),
       );
   }
   if (['goto', 'deliver', 'collect'].includes(s.kind))
     field('Reach · m', s.r ?? (s.kind === 'collect' ? 3.5 : 10), (d, v) => {
       const r = positive(v, 'Reach');
-      if (s.kind !== 'collect' && r < 7) throw Error('Use a reach of at least 7 metres.');
+      if (s.kind !== 'collect' && r < 7) throw Error('Use a reach of at least 7 meters.');
       at(d).r = r;
     });
   if (s.kind === 'goto')

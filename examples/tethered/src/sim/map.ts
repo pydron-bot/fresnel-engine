@@ -2,6 +2,9 @@
 // navigation stay simple. Union (team 0) holds the -x end, the Company (team 1)
 // the +x end; every layout is mirrored in x so neither side has an advantage.
 //
+// The game reads its arenas from examples/studio/arenas/maps (`stock.ts`). The functions here are what those files were
+// first written from: a change to one of them changes no arena of the game.
+//
 // - "Ore Terminal" (default, 8v8): 128 x 84 m colony freight terminal with three
 //   lanes and upper routes.
 // - "Refinery Yard" (?map=yard, the original 4v4 prototype arena): 72 x 44 m.

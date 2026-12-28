@@ -130,7 +130,7 @@ export function actionFields(c: MapContent, i: number, k: number, phase: Phase, 
       if (a.do !== 'scene') {
         const key = a.do === 'spawnCar' ? 'paint' : 'shirt';
         input(key, a[key] ?? '#42cfd6', (a, v) => {
-          if (!/^#[0-9a-f]{6}$/i.test(v)) throw Error('Use # and six colour digits, like #42cfd6.');
+          if (!/^#[0-9a-f]{6}$/i.test(v)) throw Error('Use # and six color digits, like #42cfd6.');
           a[key] = v;
         });
       }

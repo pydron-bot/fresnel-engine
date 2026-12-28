@@ -5,8 +5,8 @@ Serve the hub and open **Studio → TETHER → New**, or open `tethered/editor.h
 ## Make Slipway
 
 1. Choose **New** and name the arena Slipway. The floor, perimeter and two team starts are ready. Choose **Done** at any time to edit walls, spawns, pickups, jump pads and lamps in the main designer.
-2. Choose **+ Gate**, then tap the plan. Repeat across the centre. Add a relay in the middle and a bike pad near one end. A gate is a breakable shutter in this example. In Assault it is a shield gate. Assault has its own objectives, so the relay placement button is disabled.
-3. Drag the bike. Choose **Turn** and sweep around its centre. Choose **Size** and drag away from the centre to enlarge the pad. Gates turn by quarter turns to keep their collision boxes aligned. Drag empty space in **Move** to pan. The item list selects small targets. Each drag is one undo step.
+2. Choose **+ Gate**, then tap the plan. Repeat across the center. Add a relay in the middle and a bike pad near one end. A gate is a breakable shutter in this example. In Assault it is a shield gate. Assault has its own objectives, so the relay placement button is disabled.
+3. Drag the bike. Choose **Turn** and sweep around its center. Pick a gate, choose **Size** and drag away from its center to enlarge it. Gates turn by quarter turns to keep their collision boxes aligned. A button is off where a match would not use the change: a vehicle stands on a point, and every relay is held from 7 m around. Drag empty space in **Move** to pan. The item list selects small targets. Each drag is one undo step.
 4. In **Look**, choose lighting, surface kit, lane markings, score and sound. In **Weapons** set Pulse Carbine damage to 31, choose 10 m and tap **Try it**. The simulation fires at a fixed target for four seconds. The chart marks shot ticks and ticks when the target lost health. Damage includes headshots and distance effects. Horizontal scrolling reveals the last columns. A dash means that primary fire has no such setting.
 5. Use **Save** or **Export** inside Arena tools to include the extra fields. **Import** opens an editable draft. **Play** opens the game. **Watch bots** starts a spectator match. Both check the arena including navigation and require permission to open a new tab.
 
@@ -14,7 +14,7 @@ Serve the hub and open **Studio → TETHER → New**, or open `tethered/editor.h
 
 The hub, standalone game and room host use the same registry of eight bundled JSON layouts. The original designer import and export commands keep the new fields too. A designer file contains one full map with a unique `custom:` ID. Studio home accepts the JSON and lists it under TETHER. On a broken stored file the game explains the problem, preserves the original and continues on a working arena.
 
-**Current limits.** The game reads the extended fields. The range and private rooms use the file's weapon settings. Solo play still uses standard weapon values. The renderer still chooses lighting, dressing and lanes by built-in ID. Pad and relay dimensions and relay heading are for the plan. They do not change the capture rules. There is no separate pre-match weapon summary yet.
+**What holds where.** Lighting, dressing, lanes, score and sound come from the file in every arena, built in or your own. Weapon values hold in the range, in matches on this device and in private rooms, for the length of each simulation step. Quick play takes only the built-in arenas. Two things stay with Nightfall Array itself: the gantries and the freighter stand at fixed places. A file may carry a radius for a pad or relay and a heading for a relay. They are kept, and a match does not use them. There is no separate pre-match weapon summary yet.
 
 ## Private host
 
@@ -26,7 +26,7 @@ node scripts/tether-room.mjs --arena slipway.json
 
 Have both players import the host's exact file through **Studio home**, then reload TETHER. Choose the imported map before joining the same private room. The first pilot picks the arena. The host includes its ID and a CRC-32 of the parsed arena in the start notice. Clients compare their own copy before creating a match. Even a small position change fails this check. Formatting and the order of fields are ignored. Missing and different files get separate messages. The check detects accidental differences and does not authenticate a host.
 
-The host registers a fresh copy for each factory call and supplies the arena with its start notice. Each room applies the weapon changes for its own simulation step and restores the previous values even on an exception. The host and designer play checks share `publishedArena`. The format permits up to 2 MiB of JSON. Weapon values use seconds, metres and radians. Shots per second and degrees are converted for display.
+The host registers a fresh copy for each factory call and supplies the arena with its start notice. Each room applies the weapon changes for its own simulation step and restores the previous values even on an exception. The host and designer play checks share `publishedArena`. The format permits up to 2 MiB of JSON. Weapon values use seconds, meters and radians. Shots per second and degrees are converted for display.
 
 ## Reproduce the checks
 
@@ -57,7 +57,7 @@ The WebSocket test takes a hosted copy of Yard with a three-second Scatter Canno
 
 ## Touch proof
 
-Chromium with software rendering, 390 × 780 and 844 × 390. The script creates Slipway, moves, turns and resizes the bike pad, changes the lighting choice and carbine, tests the range, exports, imports, saves, reopens and watches eight bots play on the resulting geometry. Finally it corrupts one spawn, checks the warning and waits for the fallback match to advance. These images demonstrate the authoring and play flow. They do not measure phone performance.
+Chromium with software rendering, 390 × 780 and 844 × 390. The script creates Slipway, moves and turns the bike pad, resizes a gate, changes the lighting choice and carbine, tests the range, exports, imports, saves, reopens and watches eight bots play on the resulting geometry. Finally it corrupts one spawn, checks the warning and waits for the fallback match to advance. These images demonstrate the authoring and play flow. They do not measure phone performance.
 
 New | Plan | Look
 ---|---|---

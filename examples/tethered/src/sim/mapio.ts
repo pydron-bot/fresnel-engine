@@ -238,7 +238,7 @@ export function parseMap(input: unknown): GameMap {
       const path = `${group}[${i}]`;
       if (pad.radius !== undefined) {
         const radius = num(pad.radius, path + '.radius');
-        if (radius < 1 || radius > 20) throw new MapFormatError(path + '.radius', 'expected 1 to 20 metres');
+        if (radius < 1 || radius > 20) throw new MapFormatError(path + '.radius', 'expected 1 to 20 meters');
         Object.assign(item, { radius });
       }
       if (group === 'relays' && pad.yaw !== undefined) Object.assign(item, { yaw: num(pad.yaw, path + '.yaw') });

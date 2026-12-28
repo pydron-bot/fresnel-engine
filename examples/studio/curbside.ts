@@ -441,7 +441,7 @@ function library() {
       const asset = await readTownModel(f);
       if (m !== doc.map) return;
       if (asset) placeImported(asset);
-      else status('Import cancelled');
+      else status('Import canceled');
     } catch (e) {
       status(String(e));
     }
@@ -884,7 +884,7 @@ window.onkeydown = (e) => {
     if (plan.open) tab(false);
     placement = undefined;
     mode = undefined;
-    status('Placement cancelled');
+    status('Placement canceled');
   }
 };
 for (const name of ['undo', 'redo'])

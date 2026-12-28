@@ -9,7 +9,7 @@ Start with [a coastal town](curbside-maker.md). A short straight street is enoug
 3. Tap **Copy**, then tap a second spot. Change **Solid · on** to **Solid · off** if cars should pass through the copy. Solid placements have a single rotated box around the whole model. Leave space around open arches and doorways.
 4. Use **Check** before driving. Studio estimates a draw for each primitive in each placement. Above 60 draws or 150,000 triangles for the imported scenery it warns you to leave room for the game. It cannot predict the cost of every material or which props will be visible together.
 
-**Export** stores each distinct GLB once inside the JSON. Deleting its last placement removes its data. The town can have up to 64 models and 256 placements. The map reader limits the complete file to two million characters. A GLB uses about a third more space once encoded. Each GLB must fit under 1.49 MB and a busy map leaves less room. Props stand still in the game. Use a static mesh with embedded textures, no skeleton and no external files.
+**Export** stores each distinct GLB once inside the JSON. Deleting its last placement removes its data. The town can have up to 64 models and 256 placements. The map reader limits the complete file to two million characters. A GLB uses about a third more space once encoded. Each GLB must fit under 1.49 MB and a busy map leaves less room. Props stand still in the game. Use a static mesh with embedded textures, no skeleton and no external files. Studio refuses Draco, Meshopt and KTX2, because the game has no decoder for them, and any picture above 2,048 pixels. Lamps and cameras in the file are left out. Write the maker and the license in **Made by · license**: **Check** asks for them while the field is empty.
 
 ## Make a timed delivery
 
@@ -18,11 +18,11 @@ Choose **Activities → Add job**, tap the first destination and add four more w
 - **Add call line** adds a speaker and message at the selected step. Opening and ending lines apply to the whole job.
 - **Car supplied** on an ordinary enter or delivery step switches the player vehicle to the selected type. The existing game's tagged vehicles retain their own handling.
 - **Police on arrival** can leave the pursuit alone, clear the wanted level or start one at one to five stars.
-- The Studio integration reads the current job once per animation frame. A step completed entirely between frames can pass before its cue is seen. An expiring timer reopens the briefing through the game's existing phone control. This works best on steps with enough space to drive between markers.
+- The job runs on the game's own clock, step by step, so pausing stops a deadline and no cue is missed. When time runs out the caller offers the job again. **Not now** puts it off.
 
 Select a race in **Activities → Races** before tapping **Test drive**. Tap **Start** with that race's name to run it. The test copy starts the race list there. Your exported file keeps the original order. Tap **‹ Edit town** to return to the same checkpoint.
 
-The game uses its road graph to allow one walker and one parked car per 15 metres of street. Device limits still apply. Moving traffic uses the game’s own pool.
+The game uses its road graph to allow one walker and one parked car per 15 meters of street. Device limits still apply. Moving traffic uses the game’s own pool.
 
 ## Open the same town elsewhere
 

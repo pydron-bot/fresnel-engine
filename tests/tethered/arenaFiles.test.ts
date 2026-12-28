@@ -135,10 +135,10 @@ it('keeps extension fields when a designer document becomes a native map file', 
 import { ShutterField, riftLanes } from '../../examples/tethered/src/client/shutters';
 import { World } from '../../examples/tethered/src/sim/world';
 it('gives the shipped arenas the look they had by name', () => {
-  const look = (id: string) => MAPS[id]().look!;
-  const having = (key: 'night' | 'lanes' | 'darkScore' | 'openAir') => Object.keys(MAPS).filter((id) => look(id)[key]);
+  const look = (id: string) => MAPS[id]().look;
+  const having = (key: 'night' | 'lanes' | 'darkScore' | 'openAir') => Object.keys(MAPS).filter((id) => look(id)?.[key]);
   expect(having('night')).toEqual(['nightfall']);
-  expect(Object.keys(MAPS).filter((id) => look(id).dressing === 'array')).toEqual(['nightfall']);
+  expect(Object.keys(MAPS).filter((id) => look(id)?.dressing === 'array')).toEqual(['nightfall']);
   expect(having('lanes')).toEqual(['rift']);
   expect(having('darkScore').sort()).toEqual(['deepcut', 'nightfall', 'smelter']);
   // The basin's ground is open air by its terrain as well.
