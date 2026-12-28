@@ -10,6 +10,7 @@ import {
   clamp, lerp, lathe, loft, makeFrame, rbox, rotG, scaleG, seededRng, shiftG, stationRing, tube,
   type GeomData, type Pt2, type V3,
 } from './geometry';
+import { buildContinuousPassengerVehicle } from './bodySurface';
 import { clampVehicleMeasures, getPreset, hexToLinear, stylizeCurbsideHex } from './presets';
 import type {
   GeneratedVehicle, VehicleAxleMeta, VehicleDoorMeta, VehicleKind, VehicleLampSpec,
@@ -93,22 +94,49 @@ function computeGlassBounds(glass: VehicleMeshArrays): { min: [number, number, n
   return { min: [mnX, mnY, mnZ], max: [mxX, mxY, mxZ] };
 }
 
-/** Add recessed dark wheel-arch housing + curved fender flare lip around axle `[x, yOuter, r]`. */
+/** Add flush wheel-well arch liner + tight flat lip strip (never a floating hollow pipe ring!). */
 function addWheelArch(
   B: MeshCollector, x: number, yOuter: number, r: number, depth: number, lipHex: number, wellHex: number, near: boolean,
 ): void {
-  const segs = near ? 12 : 6;
-  const rIn = r + 0.05;
-  const pts: V3[] = [];
+  const segs = near ? 10 : 6;
+  const rIn = r + 0.045;
+  const rOut = r + 0.075;
+  const V: V3[] = [];
+  const N: V3[] = [];
+  const F: [number, number, number][] = [];
   for (let i = 0; i <= segs; i++) {
     const a = (i / segs) * Math.PI;
-    pts.push([x + Math.cos(a) * rIn, yOuter + 0.015, Math.max(0.18, r + Math.sin(a) * rIn)]);
+    const cx = Math.cos(a), sz = Math.sin(a);
+    V.push(
+      [x + cx * rIn, yOuter + 0.012, Math.max(0.16, r + sz * rIn)],
+      [x + cx * rOut, yOuter + 0.015, Math.max(0.16, r + sz * rOut)],
+    );
+    N.push([0, 1, 0], [0, 1, 0]);
+    if (i < segs) {
+      const k = i * 2;
+      F.push([k, k + 1, k + 3], [k, k + 3, k + 2]);
+    }
   }
-  B.add(tube(pts, near ? 0.052 : 0.036, near ? 7 : 4), lipHex, true);
+  B.add({ V, F, N }, lipHex, true);
   if (near) {
-    // Dark curved inner wheel well backing recessed behind the tire.
-    const inner: V3[] = pts.map(([px, , pz]): V3 => [px, yOuter - depth, pz]);
-    B.add(tube(inner, r * 0.24, 6), wellHex, true);
+    // Dark recessed wheel well backing shell
+    const wV: V3[] = [];
+    const wN: V3[] = [];
+    const wF: [number, number, number][] = [];
+    for (let i = 0; i <= segs; i++) {
+      const a = (i / segs) * Math.PI;
+      const cx = Math.cos(a), sz = Math.sin(a);
+      wV.push(
+        [x + cx * rIn, yOuter + 0.008, Math.max(0.16, r + sz * rIn)],
+        [x + cx * rIn, yOuter - depth, Math.max(0.16, r + sz * rIn)],
+      );
+      wN.push([-cx, 0, -sz], [-cx, 0, -sz]);
+      if (i < segs) {
+        const k = i * 2;
+        wF.push([k, k + 2, k + 3], [k, k + 3, k + 1]);
+      }
+    }
+    B.add({ V: wV, F: wF, N: wN }, wellHex, true);
   }
 }
 
@@ -117,7 +145,7 @@ function addWheel(
   B: MeshCollector, x: number, y: number, r: number, w: number,
   near: boolean, heavy: boolean, spokeCount: number, rimHex: number, tireHex: number, caliperHex: number,
 ): void {
-  const n = near ? (heavy ? 18 : 20) : 8;
+  const n = near ? (heavy ? 14 : 16) : 8;
   const hw = w * 0.5;
   const rr = r * (heavy ? 0.56 : 0.64);
   const prof: Pt2[] = ((near
@@ -128,13 +156,13 @@ function addWheel(
   B.add(shiftG(lathe([[1e-4, hw * 0.74], [rr * 0.96, hw * 0.70], [rr * 0.84, hw * 0.24], [1e-4, hw * 0.18]], Math.max(8, n - 4), 'y', 48), [x, y, r]), rimHex, true);
   if (near) {
     // Brake rotor & caliper peeking behind spokes
-    B.add(shiftG(lathe([[1e-4, hw * 0.16], [rr * 0.72, hw * 0.16], [rr * 0.72, hw * 0.04], [1e-4, hw * 0.04]], 10, 'y', 50), [x, y, r]), 0x707882, true);
-    B.add(rbox(0.08, 0.06, 0.13, 0.015, 1, 1, makeFrame([x + rr * 0.52, y + hw * 0.14, r + rr * 0.18])), caliperHex, true);
+    B.add(shiftG(lathe([[1e-4, hw * 0.16], [rr * 0.72, hw * 0.16], [rr * 0.72, hw * 0.04], [1e-4, hw * 0.04]], 8, 'y', 50), [x, y, r]), 0x707882, true);
+    B.add(rbox(0.08, 0.05, 0.12, 0.012, 1, 1, makeFrame([x + rr * 0.52, y + hw * 0.14, r + rr * 0.18])), caliperHex, true);
     for (let i = 0; i < spokeCount; i++) {
       const a = (i / spokeCount) * 360;
-      B.add(shiftG(rotG(rbox(rr * 1.48, 0.026, heavy ? 0.048 : 0.036, 0.008, 1, 1, makeFrame([0, hw * 0.68, 0])), 'y', a), [x, y, r]), rimHex, true);
+      B.add(shiftG(rotG(rbox(rr * 1.48, 0.024, heavy ? 0.046 : 0.036, 0.006, 1, 1, makeFrame([0, hw * 0.68, 0])), 'y', a), [x, y, r]), rimHex, true);
     }
-    B.add(shiftG(lathe([[1e-4, hw * 0.82], [r * 0.14, hw * 0.79], [r * 0.16, hw * 0.52]], 8), [x, y, r]), 0x262a31, true);
+    B.add(shiftG(lathe([[1e-4, hw * 0.82], [r * 0.14, hw * 0.79], [r * 0.16, hw * 0.52]], 6), [x, y, r]), 0x262a31, true);
   }
 }
 
@@ -294,9 +322,9 @@ function addSculptedPassengerShell(
   // Door shutlines, handles, mirrors, roof rails, spoiler
   const frontDoorEnd = hasRearRow ? xB : Math.max(xCabR + 0.25, xB - 0.25);
   if (near) {
-    // Vertical door shutlines (dark subtle seam bars)
+    // Hairline vertical door shutlines (thin subtle strips, zero protruding black bars!)
     for (const dx of [xCabF - 0.08, frontDoorEnd, ...(hasRearRow ? [Math.max(xCabR + 0.08, xRoofR - 0.12)] : [])]) {
-      B.add(rbox(0.016, W + 0.012, Math.max(0.28, beltZ - gc - 0.12), 0.004, 1, 1, makeFrame([dx, 0, gc + 0.10 + (beltZ - gc - 0.12) * 0.5])), cfg.darkHex);
+      B.add(rbox(0.009, W + 0.004, Math.max(0.28, beltZ - gc - 0.14), 0.002, 1, 1, makeFrame([dx, 0, gc + 0.12 + (beltZ - gc - 0.14) * 0.5])), cfg.darkHex);
     }
     // Door handles
     B.add(rbox(0.15, 0.042, 0.028, 0.01, 1, 1, makeFrame([frontDoorEnd + 0.18, hw + 0.008, beltZ - 0.12])), cfg.paintHex, true);
@@ -505,38 +533,16 @@ export function buildVehicle(
     case 'suv':
     case 'minivan':
     case 'police': {
-      const frontOver = (L - WB) * (kind === 'minivan' ? 0.44 : 0.46);
-      const axF = xMax - frontOver;
-      const axR = axF - WB;
-      const beltZ = GC + (H - GC) * (1 - glassRatio);
-      const hoodZ = beltZ - (kind === 'suv' ? 0.08 : 0.09);
-      const xCabF = xMax - L * hoodRatio;
-      const xRoofF = xCabF - clamp(L * (kind === 'minivan' ? 0.17 : 0.19), 0.58, 0.96);
-      const isHatch = kind === 'compact' || kind === 'crossover' || kind === 'suv' || kind === 'minivan';
-      const xRoofR = isHatch ? xMin + clamp(L * 0.10, 0.30, 0.55) : xMin + L * 0.25;
-      const xCabR = isHatch ? xMin + clamp(L * 0.04, 0.12, 0.25) : xMin + L * 0.12;
-      addSculptedPassengerShell(B, G, {
-        L, W, H, gc: GC, beltZ, hoodZ, xOff: 0, xCabF, xRoofF, xRoofR, xCabR, axF, axR, wheelR: WR,
-        paintHex, roofHex: kind === 'police' ? secondaryHex : paintHex,
-        trimHex, darkHex, chromeHex, glassHex, interiorHex, near,
-        isHatch, spoiler: kind === 'coupe', roofRails: kind === 'suv' || kind === 'crossover',
-        twoToneDoors: kind === 'police', seats, doors, mirrors,
+      const { axF, axR } = buildContinuousPassengerVehicle(B, G, {
+        kind, L, W, H, gc: GC, wb: WB, wheelR: WR, hoodRatio, glassRatio, lampScale,
+        paintHex, secondaryHex, trimHex, darkHex, chromeHex, glassHex, interiorHex,
+        ledHex, redHex, amberHex, blueHex, near,
+        addPlainInterior: (xDash, xFrontSeat, xRearSeat, seatBaseZ, cabHalfW, cabTopZ) =>
+          addPlainInterior(B, xDash, xFrontSeat, xRearSeat, seatBaseZ, cabHalfW, cabTopZ, interiorHex, trimHex, near),
+        seats, doors, mirrors, headLamps, tailLamps, markers, emergency,
       });
-      if (kind === 'police') {
-        // Steel pushbar + roof red/blue lightbar + side spotlight
-        B.add(rbox(0.18, W * 0.45, 0.46, 0.03, 2, 1, makeFrame([xMax + 0.06, 0, GC + 0.42])), trimHex);
-        B.add(rbox(0.24, W * 0.29, 0.10, 0.025, 2, 1, makeFrame([lerp(xRoofF, xRoofR, 0.32), hw * 0.32, H + 0.06])), redHex);
-        B.add(rbox(0.24, W * 0.29, 0.10, 0.025, 2, 1, makeFrame([lerp(xRoofF, xRoofR, 0.32), -hw * 0.32, H + 0.06])), blueHex);
-        emergency.push([hw * 0.32, H + 0.06, lerp(xRoofF, xRoofR, 0.32), false], [-hw * 0.32, H + 0.06, lerp(xRoofF, xRoofR, 0.32), true]);
-      }
       pushAxle(axF, hw - WW * 0.56, WR, WW, true, true, false);
       pushAxle(axR, hw - WW * 0.56, WR, WW, false, true, false);
-      addHeadPair(xMax - 0.02, hw * 0.72, hoodZ - 0.16, kind === 'crossover' ? 0.28 : 0.25, kind === 'coupe' || kind === 'crossover' ? 0.055 : 0.085);
-      addTailPair(xMin + 0.02, hw * 0.74, beltZ - 0.06, isHatch && kind !== 'crossover' ? 0.13 : 0.38, kind === 'suv' ? 0.36 : kind === 'compact' ? 0.28 : 0.065);
-      if (kind === 'sedan' || kind === 'crossover') {
-        B.add(rbox(0.03, W * 0.68, 0.032, 0.008, 1, 1, makeFrame([xMin + 0.01, 0, beltZ - 0.06])), redHex);
-      }
-      if (kind === 'minivan') addMarkerRow(xMin + 0.10, H - 0.06, [0], true);
       break;
     }
 

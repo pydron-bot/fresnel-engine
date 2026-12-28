@@ -24,6 +24,7 @@ let currentLod: VehicleLod = params.get('lod') === 'far' ? 'far' : 'near';
 let nightMode = params.get('night') === '1';
 let clearGlass = true;
 let lineupMode = params.get('lineup') === '1';
+let silhouetteMode = params.get('silhouettes') === '1';
 let currentMeasures: VehicleMeasures = { ...getPreset(currentKind).measures };
 
 const backendEl = document.getElementById('backend')!;
@@ -89,6 +90,7 @@ const glassMatClear = new THREE.MeshPhysicalMaterial({
   emissive: 0x16283b, emissiveIntensity: 0.65, depthWrite: false, side: THREE.DoubleSide,
 });
 const glassMatSolid = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.12, metalness: 0.42, side: THREE.DoubleSide });
+const silhouetteMat = new THREE.MeshBasicMaterial({ color: 0x05070a, side: THREE.DoubleSide });
 const lampHeadMat = new THREE.MeshBasicMaterial({ color: 0xfff5d6 });
 const lampTailMat = new THREE.MeshBasicMaterial({ color: 0xff2626 });
 const lampAmberMat = new THREE.MeshBasicMaterial({ color: 0xff9d1a });
@@ -130,7 +132,17 @@ function addLampMeshes(target: THREE.Group, gen: ReturnType<typeof buildVehicle>
 }
 
 function applyLighting(): void {
-  if (nightMode) {
+  if (silhouetteMode) {
+    scene.background = new THREE.Color(0xf4f6f9);
+    scene.fog = null;
+    hemi.intensity = 0;
+    key.intensity = 0;
+    fill.intensity = 0;
+    rim.intensity = 0;
+    floor.visible = false;
+    grid.visible = false;
+  } else if (nightMode) {
+    floor.visible = true;
     scene.background = new THREE.Color(0x03060d);
     scene.fog = new THREE.Fog(0x03060d, 35, 130);
     hemi.intensity = 0.20;
@@ -140,6 +152,7 @@ function applyLighting(): void {
     (floor.material as THREE.MeshStandardMaterial).color.setHex(0x11151d);
     grid.visible = false;
   } else {
+    floor.visible = true;
     scene.background = new THREE.Color(0x98a4b2);
     scene.fog = new THREE.Fog(0x98a4b2, 40, 160);
     hemi.intensity = 1.40;
@@ -154,8 +167,28 @@ function applyLighting(): void {
 function rebuild(): void {
   clearSceneGroup();
   applyLighting();
-  const bMat = currentLook === 'curbside' ? bodyMatCurb : bodyMatReal;
-  const gMat = clearGlass ? glassMatClear : glassMatSolid;
+  const bMat = silhouetteMode ? silhouetteMat : (currentLook === 'curbside' ? bodyMatCurb : bodyMatReal);
+  const gMat = silhouetteMode ? silhouetteMat : (clearGlass ? glassMatClear : glassMatSolid);
+
+  if (silhouetteMode) {
+    const kList: VehicleKind[] = ['compact', 'sedan', 'coupe', 'crossover', 'suv', 'minivan', 'police', 'pickup'];
+    for (let i = 0; i < kList.length; i++) {
+      const k = kList[i];
+      const gen = buildVehicle(k, {}, { look: 'realistic', lod: 'near' });
+      const col = i % 4;
+      const row = Math.floor(i / 4);
+      const zPos = (1.5 - col) * 6.0;
+      const yPos = row === 0 ? 1.7 : -2.1;
+      const grp = new THREE.Group();
+      grp.position.set(0, yPos, zPos);
+      grp.add(new THREE.Mesh(makeGeo(gen.body), silhouetteMat));
+      if (gen.glass.triangleCount > 0) grp.add(new THREE.Mesh(makeGeo(gen.glass), silhouetteMat));
+      rootGroup.add(grp);
+    }
+    statsEl.textContent = `Pure-black side silhouettes (8 classes, 1:1 metre scale)`;
+    metaEl.textContent = 'compact / sedan / coupe / crossover (top row) · suv / minivan / police / pickup (bottom row)';
+    return;
+  }
 
   if (lineupMode) {
     const cols = 5;
@@ -209,7 +242,14 @@ function rebuild(): void {
 }
 
 function frameCamera(): void {
-  if (lineupMode) {
+  if (silhouetteMode) {
+    camera.fov = 20;
+    camera.updateProjectionMatrix();
+    camera.position.set(40, 0.45, 0);
+    controls.target.set(0, 0.45, 0);
+  } else if (lineupMode) {
+    camera.fov = 42;
+    camera.updateProjectionMatrix();
     if (nightMode) {
       camera.position.set(0, 12, 66);
       controls.target.set(0, 1.4, -2);
@@ -218,6 +258,8 @@ function frameCamera(): void {
       controls.target.set(0, 1.2, 0);
     }
   } else {
+    camera.fov = 42;
+    camera.updateProjectionMatrix();
     const L = currentMeasures.length;
     const dist = Math.max(4.8, L * (nightMode ? 1.5 : 1.15));
     camera.position.set(dist * 0.72, Math.max(1.5, currentMeasures.height * 0.95), dist * 0.78);
@@ -352,10 +394,13 @@ function loop(): void {
     if (typeof cfg.lod === 'string') currentLod = cfg.lod as VehicleLod;
     if (typeof cfg.night === 'boolean') nightMode = cfg.night;
     if (typeof cfg.lineup === 'boolean') lineupMode = cfg.lineup;
+    if (typeof cfg.silhouettes === 'boolean') silhouetteMode = cfg.silhouettes;
     if (typeof cfg.clearGlass === 'boolean') clearGlass = cfg.clearGlass;
     if (cfg.patch && typeof cfg.patch === 'object') { Object.assign(currentMeasures, cfg.patch); renderSliders(); }
     syncButtons();
     rebuild();
+    camera.fov = silhouetteMode ? 19 : 42;
+    camera.updateProjectionMatrix();
     if (Array.isArray(cfg.cam)) {
       camera.position.set(cfg.cam[0] as number, cfg.cam[1] as number, cfg.cam[2] as number);
       if (Array.isArray(cfg.target)) controls.target.set(cfg.target[0] as number, cfg.target[1] as number, cfg.target[2] as number);
