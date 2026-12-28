@@ -1,8 +1,16 @@
 # Studio work log
 
-## Job 52 · resizing and touch proofs pushed · feat/buildings-3 at 1de70042
+## Job 52 · ready for review · feat/buildings-3 at a8f854fb
 
-Merged rc.95 at 06dece06. Implementation through e6115181. [All nine forms, front and side at three sizes](https://github.com/pydron-bot/fresnel-engine/blob/feat/buildings-3/docs/roadmap/building-dimensions/sizes.jpg) and [390 × 844 width and depth captures](https://github.com/pydron-bot/fresnel-engine/tree/feat/buildings-3/docs/roadmap/building-dimensions) ready. Tap Shape on Brick or open Walk-up in Studio. The large arrowhead points toward increasing size. Independent wall spacing, count lock and resize on release work. Old designs keep their layout until edited. Both touch sequences passed and all 47 focused tests passed. The sweep covered 2,320 cases within the existing budgets. The full Studio and release checks are in progress. No device timings.
+Merge through a8f854fb. The branch includes the earlier fronts and rc.95 (06dece06). Generator 83a1c8d2, Studio c960346f, Buildings page 7efc61bf, refinements e6115181, checks and pictures 1de70042, guide and comparisons a8f854fb.
+
+**Changelog** — Resize buildings in metres in Studio and on the Buildings page. Wider and deeper walls gain more windows. Set or lock the count, orbit, then drag the arrows along the projected building axes. The camera refits when you let go. A single walk-up keeps its fire escape stairs and rails.
+
+[All 54 views](https://github.com/pydron-bot/fresnel-engine/blob/feat/buildings-3/docs/roadmap/building-dimensions/sizes.jpg) · [Size limits, phone gestures and before/after comparisons](https://github.com/pydron-bot/fresnel-engine/blob/feat/buildings-3/docs/roadmap/building-dimensions.md). Tap Shape on Brick, or choose Walk-up in Studio. The larger arrowhead increases size. From 14 × 12 m, touch reached 18 × 12 then 18 × 24 m on the page and 17.5 × 12 then 17.5 × 21.5 m in Studio. Both gained a sixth front bay and kept it throughout the depth pull. The 390 × 844 checks, the 16-angle projection test and all 47 focused tests passed. I inspected the captures. No unintended building changes visible in Harbour town or Glass Heights.
+
+The 2,320-case range sweep passed at all distances. Highest live near mesh observed was 12,038 triangles on stone towers. The 60 × 36 m apartment block in Studio reaches 15,000. Studio stops adding optional groups of trim at the cap. Old files keep their original layout until a design edit. New freestanding shops have windows at the ends. Joined streets retain their party walls. Narrow walk-ups put the escape at the back when required to clear the door. Upper storeys remain visual. Software rendering and emulated touch only. Physical iPhone input and frame times remain unverified.
+
+**Checks** — Typecheck, library build, package check, Studio build, site build and bundled building smoke passed. Studio and CLI exports matched on desktop and phone (3,570,257 bytes). All 30 test:studio scripts passed after reruns, including world and project timeouts and an interrupted model run. Reviewed 48 first-hour screenshots. Eight Vitest shards covered 6,307 passes after reruns and one existing skip. Six tests timed out under concurrent load. The five affected files passed in isolation (81 tests), and shard eight was repeated in full after a worker timeout (839 passed). No timeouts, tests or budgets changed.
 
 ## Jobs 49–51 · shared check results · feat/night-places at 9c5ebebe
 
