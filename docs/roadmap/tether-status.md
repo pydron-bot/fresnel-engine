@@ -2,6 +2,31 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-28 — Job 189 complete: Curbside smooth arrivals & zero handover resize bounce (`feat/arrive-smooth` @ `e2a2400c`)
+
+- **Branch:** `feat/arrive-smooth` @ `e2a2400c` (from `main` `7143ffe8`). **9 files, +145 / −23 lines.** Zero town ID checks outside `examples/curbside-city/places/`.
+- **Note for Studio (`feat/together-3`):** our `feat/effects-system` commit for Job 191 is **`1a8c063a`** (`src/experimental/effects/format.ts` unchanged).
+- **Root causes found (also explaining every finding in the `21:45 UTC` real iPhone trace `d36365e2`):**
+  1. **TSL/canvas/data texture uploads missed by `drawnPictures()`:** `prewarm()` skipped `DataTexture`, `CanvasTexture`, and textures inside `material.*Node`s (`curbside-wake-spray-sheet` `170.7 ms`, `fe-single-car-dec` `48.4 ms`, `fresnel-instanced-decal` `30.5 ms`, `curbside-awnings` `28.7 ms`, `curbside-zones-park` `25.4 ms`, `curbside-island-signs` `22.3 ms`, `StreetFronts 6` `17.9–40.7 ms`), uploading them synchronously inside `recordFrame()` (or on first live frame!). Added `prewarmTextures(scene)` (keeping `drawnPictures()` intact for `tests/recordFrame.test.ts`), lowered paced upload chunk `PICTURE_BYTES_AT_ONCE` (`1 MB → 256 KB`), pre-checked bytes before `initTexture`, and yielded after any paced upload `>= 3 ms`.
+  2. **Overshooting `BuildPieces` / `recordFrame` slices ("built behind"):** `buildPieces.ts` started the next `NodeBuilder` stage whenever `more()` had even `0.1 ms` left, and `recordFrame()` ran `_geometries/_nodes/_bindings.updateForRender` + `_pipelines.getForRender` right after a slow `updateBefore()`. Added predictive `remaining()` yield in `BuildPieces.build()` (only continue if `took < 2 || remaining() >= took * 1.15`) and post-`updateBefore()` deadline exit in `recordFrame()`.
+  3. **4× handover resize bounce (`1229×567 → 1081×499 → 1229 → 1081 → 1229`):**
+     - `old.pipeline` kept its `window` resize listener attached for `RETIRE_AFTER_MS = 1000 ms`, so `takeOver`'s `window.dispatchEvent(new Event('resize'))` resized with `old`'s `phoneFraction` and then `new`'s stale `phoneFraction`! Added `GamePipeline.deactivate()` (called inside `activate()` and `takeOver()`).
+     - `PhonePacing` wasn't paused while the next town built behind (`RoadAhead.building?.()`) and wasn't carried across `carry`/`carryOn`. Added `MobileDetailBudget.snapshot()/restore()`, `PhonePacing.carry()/carryOn()`, `GamePipeline.syncPhoneResolution()`, paused `PhonePacing` during background build and waiting-world ticks.
+  4. **Redundant `PMREM.cubeUv` re-bake on arrival:** `standDown()` reverted `hour`/`weather` to boot defaults right before `carryOn()` switched them back to arrival values (`gameSky.ts` then called synchronous `env.bake()`). Added `standDown(keepEnvironment)` and passed `true` after `rehearse`, in `keepUp`, and in `takeOver`.
+- **Verified on real Quadro P1000 WebGPU (`TOTAL_ERRS: 0`, `inPlay: 0` on all 7 legs, Phone `390×844`):**
+  - **1× unthrottled (`main` `7143ffe8` vs `feat/arrive-smooth` `e2a2400c`):**
+    - `city → sterling`: `main` `56/1050` (`5.3%`), worst `150.0 ms`, `task=46 ms`, `readyIn=17.9 s` → **ours (3 runs):** `22/1248` (`1.8%`), `19/1267` (`1.5%`), `7/1229` (`0.6%`), worst **`66.7 ms` (≤ ½ of `main`!)** in all 3, `task=21–34 ms`, `readyIn=15.9–16.7 s` (**faster arrival**).
+    - `sterling → city`: `main` `46/1184` (`3.9%`), worst `83.4 ms`, `readyIn=19.5 s` → **ours (3 runs):** `11/1347` (`0.8%`), `9/1297` (`0.7%`), `22/1302` (`1.7%`), worst `83.3 ms / 83.3 ms / 116.7 ms` (single `city: first frames` spike in run 3), `task=20–37 ms`, `readyIn=18.5 s`.
+    - `city → lowkey`: `main` `37/1081` (`3.4%`), worst `166.7 ms`, `readyIn=17.3 s` → **ours:** `16/1254` (`1.3%`), worst **`66.7 ms` (2.5× lower!)**, `task=28 ms`, `readyIn=16.4 s`.
+  - **4× CPU throttled (`city → sterling`, solo uncontended):** `main` worst `383.3 ms` (`task=170 ms`, `RenderPipeline updateBefore 195 ms`, `readyIn=97.8 s`) → **ours** worst `283.3 ms` (**−26%**), `task=125 ms` (**−26%**), `RenderPipeline updateBefore 78.7 ms` (**−60%**), `readyIn=98.2 s`. (Note: under `4×` CPU throttle on headless Chrome, even idle Phone driving frames exceed `40 ms`, so both `main` `1002/1006` and ours `1070/1080` stay above `40 ms`.)
+  - **Post-arrival probe (`probe_j189_post.mjs`):** **`0` `[RSZ]` resize events** around `takeOver`, **`0` buffer uploads (`bufCount: 0`)**, `dt=33.4 / 33.3 ms` right after arrival (no `>40 ms` frames).
+- **Tests:** `tsc --noEmit` `0` errors; `buildPieces`, `recordFrame`, `curbsideNextPlace`, `curbsideTakeOver`, `curbsideHandover` `57/57`; `curbsideFoliage` `15/15` + `mobileBudget` `10/10` solo; `93/95` files (`1,394/1,396`) passed in full `tests/curbside*.test.ts` sweep (1 timeout in `curbsideFoliage` under 95-worker load — passes solo; 1 pre-existing Node 20 `ReferenceError: navigator is not defined` in `tests/curbsideTravel.test.ts` / `examples/curbside-city/travel/room.ts:30`).
+- **Honest leftovers:**
+  - Single indivisible `NodeBuilder` `setup`/`generate` stages (`curbside-island-walls`, `curbside-island-ground`, `curbside-paving-walks/roads`) still take `25–37 ms` at `1×` (`124–164 ms` at `4×`) and remain the main ceiling for `4×` worst frame.
+  - `PMREM.cubeUv` (`2 × 3.1 MB`, `0 ms` CPU in `createTexture`) still re-allocated once right after arrival on desktop, and `sea: wakes` (`32 KB`/frame) uploads continuously.
+  - Arrival screenshot checked: `docs/benchmarks/j189_proof/j189_sterling_arrived.webp` — Port Sterling bridge, harbor buildings on both sides, sky, traffic, HUD all intact.
+- **Queue (`2026-12-28 21:30 + 21:45 UTC`):** `189` (done) → **`190` (starting)** → `191` → `192` → `193`.
+
 ## 2026-12-28 — Job 186 complete: Deer face fix (`feat/animals` @ `c0aa3929`) & 4 rare forest-edge herds in Night Drive (`feat/night-drive` @ `7d3c9632`)
 
 - **Part A — Deer face from front, 3/4 & side (`feat/animals` @ `c0aa3929`):**
