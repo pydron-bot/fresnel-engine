@@ -1,5 +1,13 @@
 # Studio work log
 
+## Job 64 · ready to look at · feat/studio-effects at b43e7553
+
+Merged the assigned 487550d3 recipes into the reviewed together-3 base. All twelve now have size and color editing, behavior toggles, dice, Undo across starter changes, and Day, Night and Rain previews. [Try the Trail valley marker](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-effects/docs/roadmap/studio-effects.md). Select **When near** to follow player distance or **When hit** for a timed burst from tapping the visible object or walking into its collider. A held contact fires once. The placement keeps its own rule outside the v1 file. No projectile or vehicle hit events, story cues, standalone player or component support in this step.
+
+An edited original Campfire still opens against the old template. The old flame curve test still checks its 0.66 stop limit. The revised recipe gets a separate 0.70 check because its next key moved from 0.68 to 0.72. No format or budget changes. Waterfall Mist is still bright white in daylight with this graphics revision.
+
+Eight focused tests passed. Both layouts passed the twelve-starter WebGL 2 walkthrough. The added world check has passed on emulated touch, including save, reopen, approach, leave, tap, collision, expiry and remove. Full checks in progress.
+
 ## Job 63 · verified · feat/towns at 17b96c70
 
 The desktop and phone pictures below are now from production. Look back from the diner [on desktop](walk-in/desktop-diner-glass.png) and [on touch](walk-in/phone-diner-glass.png), or from the motel [on desktop](walk-in/desktop-motel-glass.png) and [on touch](walk-in/phone-motel-glass.png). The same street is outside. The production walk turned to look through the glass and returned through each entrance without a network request.
