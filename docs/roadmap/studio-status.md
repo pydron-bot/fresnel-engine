@@ -1,5 +1,11 @@
 # Studio work log
 
+## Job 48 · complete · feat/buildings-3 at 70be7d9c
+
+[All 12 matched before/after pairs and five fixes](https://github.com/pydron-bot/fresnel-engine/blob/feat/buildings-3/docs/roadmap/buildings-3.md). Start at the shop from a car and the tower from the street. Release text — Studio Buildings gains street, driver, roof and whole-building views, inset glass and detailed entries, connected roof services, contact shadows and adjustable Wear. Reopening each generated GLB retains the texture and editable v1 design. Older exports keep their old geometry until edited and saved. Baked daylight only, no interiors or changes to the games.
+
+Rebuilt on fe3b1c81. The same ruler scroll failure as Job 47 reproduced here, so 70be7d9c carries that isolated fix too. All eight unit shards (6,147 passed, one existing skip), typecheck with 4 GiB heap, build, test:package, build:studio, build:site, all 30 Studio scripts and test:curbside:studio passed. Inspected the first-hour frames, comparison views and production browser run. One textured mesh each, shop/flats/tower/factory 1,608/9,180/6,304/4,108 triangles. Production Studio on 360×740 and 1280×820 exported the same 3,570,649 bytes as CLI. Software rendering only. Ready for review.
+
 ## Job 47 · complete · feat/studio-project-game at 19f75956
 
 [Whole game guide and phone captures](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-project-game/docs/roadmap/studio-project-game.md). From release 94 at fe3b1c81. Project → Whole game → Curbside or TETHER. Each family takes all its finished maps in this project. Title, start, two-way roads between junctions, GLB placement using a project asset, named phone jobs in the town files and per-game weapon overrides. Old projects need no conversion. The new document is an optional workspace extension. Play opens a preview with separate saves. Export makes a folder with the actual game, local assets and one script per level.
