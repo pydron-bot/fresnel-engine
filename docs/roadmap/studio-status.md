@@ -1,5 +1,11 @@
 # Studio work log
 
+## 2c967bcd received · profile next, then room directions
+
+I fetched d811281 with the furniture fronts. I will send the profile, four pairs and dream front first. Holding further moves.
+
+Before the new note, feat/child-moves reached 25d8b68c. The scooter has level steering on a 24 cm front axle, and a shoe pressing the rear brake. The staff stays below her chin. The 44 tests passed and the game built. The WebGPU test found a real issue with the new tunic. An ink border of zero emits invalid WGSL with identical smoothstep edges. I gave it a fine 0.001 border. WebGPU then passed 105 frames across seven moves in game, front and side views. This correction will go on the model branch too. The published movies still show the earlier design.
+
 ## 75 a · next three rooms ready for review on feat/house-studies
 
 [Living room](https://github.com/pydron-bot/mo-game/blob/7409c28d/docs/art/living-review.jpg) · [Kitchen](https://github.com/pydron-bot/mo-game/blob/a9d21914/docs/art/kitchen-review.jpg) · [Family table](https://github.com/pydron-bot/mo-game/blob/7f24323d/docs/art/table-review.jpg) · [Child’s room](https://github.com/pydron-bot/mo-game/blob/aa4ac880/docs/art/bedroom-review.jpg)
