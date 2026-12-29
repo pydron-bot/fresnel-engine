@@ -1,4 +1,4 @@
-import { attribute } from 'three/tsl';
+import { attribute, vec3 } from 'three/tsl';
 import * as T from 'three/webgpu';
 import { createHeroSedan } from '../night-drive/vehicles/heroSedan';
 import { curve, lerp, smooth } from '../studio-person/mesh';
@@ -36,29 +36,38 @@ export function sedan(detail: Detail): Model {
     return box(o, m, p, size, middle || far ? 0 : r);
   }
   const teal = new T.MeshPhysicalMaterial({
-    color: 0x216065,
-    metalness: 0.51,
-    roughness: 0.29,
-    clearcoat: 0.64,
-    clearcoatRoughness: 0.19,
+    color: 0x21585e,
+    metalness: 0.69,
+    roughness: 0.165,
+    clearcoat: 1,
+    clearcoatRoughness: 0.046,
+    envMapIntensity: 1.45,
     side: T.DoubleSide,
   });
   const seal = paint(0x14191b, 0.48),
     rubber = paint(0x222426, 0.86),
     chrome = paint(0xd6d9d8, 0.22, 0.66);
-  const leather = paint(0xa2643b, 0.72),
-    glass = paint(0x7297a5, 0.16, 0.22);
-  if (far) glass.color.setHex(0x30424c);
-  glass.transparent = !far;
-  glass.opacity = 0.23;
-  glass.depthWrite = far;
+  const leather = paint(0x382e2a, 0.78);
+  const glass = new T.MeshPhysicalMaterial({
+    color: 0x142933,
+    roughness: 0.048,
+    metalness: 0.14,
+    clearcoat: 1,
+    clearcoatRoughness: 0.025,
+    envMapIntensity: 1.65,
+    transparent: !far,
+    opacity: far ? 1 : 0.49,
+    depthWrite: far,
+    side: T.DoubleSide,
+    forceSinglePass: true,
+  });
   const white = new T.MeshBasicMaterial({ color: 0xfffdf2, side: T.DoubleSide }),
     red = paint(0xbe3128, 0.25, 0.1);
   red.emissive.setHex(0x591113);
   const front = 1.5,
     rear = -1.51,
     hub = 0.37,
-    arch = 0.421;
+    arch = 0.402;
   const brushed = paint(0x666a6b, 0.4, 0.6);
   const doors: T.Group[] = [],
     wheels: T.Group[] = [];
@@ -70,7 +79,9 @@ export function sedan(detail: Detail): Model {
   const direction = (z: number) => (z > 0 ? front : rear);
   function edge(z: number) {
     const dz = Math.abs(z - direction(z));
-    return dz <= arch ? hub + Math.sqrt(Math.max(0, arch * arch - dz * dz)) : 0.18 + 0.1 * smooth(-z, 1.89, 2.43);
+    return dz <= arch
+      ? hub + Math.sqrt(Math.max(0, arch * arch - dz * dz))
+      : 0.148 + 0.087 * smooth(-z, 1.89, 2.43);
   }
   function flank(z: number, y: number) {
     const h = belt(z),
@@ -147,7 +158,7 @@ export function sedan(detail: Detail): Model {
       if (!far) {
         sheet(root, seal, archSegments, 1, (u, v) => {
           const a = Math.PI * u;
-          return [s * (0.652 + 0.24 * v), hub + 0.419 * Math.sin(a), z + 0.419 * Math.cos(a)];
+          return [s * (0.652 + 0.24 * v), hub + (arch - 0.002) * Math.sin(a), z + (arch - 0.002) * Math.cos(a)];
         });
         sheet(root, seal, n(34), 1, (u, v) => [
           s * 0.652,
@@ -164,7 +175,7 @@ export function sedan(detail: Detail): Model {
         pipe(root, teal, 0.008, lip, n(48), 5);
       }
       const wheel = new T.Group();
-      wheel.position.set(s * 0.796, hub, z);
+      wheel.position.set(s * 0.771, hub, z);
       root.add(wheel);
       wheels.push(wheel);
       wheel.name = (z > 0 ? 'Front' : 'Rear') + (s > 0 ? ' left' : ' right') + ' wheel';
@@ -267,7 +278,7 @@ export function sedan(detail: Detail): Model {
       }
       const at = (u: number, v: number) => local(pillar(lerp(lo, hi, u), s, v));
       const line = (v: number) => Array.from({ length: 11 }, (_, i) => at(i / 10, v));
-      pipe(parent, seal, 0.021, line(1), n(25));
+      pipe(parent, seal, 0.028, line(1), n(25));
       pipe(
         root,
         teal,
@@ -277,8 +288,21 @@ export function sedan(detail: Detail): Model {
           .map(([x, y, z]) => [x, y + 0.019, z]),
         n(25),
       );
-      pipe(parent, chrome, 0.009, line(0), n(17));
-      if (lo !== -1.97) sheet(parent, seal, 2, 8, (u, v) => local(pillar(lo + u * 0.056 + 0.036 * v, s, v)));
+      pipe(parent, seal, 0.019, line(0), n(17));
+      if (lo !== -1.97) {
+        // A bead follows the entire glass opening, including the lower
+        // edge that moves with the door. Keep it proud of the rubber.
+        for (const v of [0, 1]) {
+          const bead: Point[] = line(v).map(([x, y, z]) => [x + s * (v ? 0.027 : 0.019), y + (v ? 0.008 : 0), z]);
+          pipe(parent, chrome, 0.008, bead, n(18), 4);
+        }
+      }
+      if (lo !== -1.97)
+        sheet(parent, seal, 2, 8, (u, v) => {
+          const p = local(pillar(lo + u * 0.085 + 0.032 * v, s, v));
+          p[0] += s * 0.007;
+          return p;
+        });
       if (lo !== -1.97) {
         sheet(parent, seal, 1, 6, (u, v) => local(pillar(hi - 0.025 * u, s, v)));
         const inner = local([s * 0.825, 0.656, (lo + hi) * 0.5]);
@@ -397,27 +421,42 @@ export function sedan(detail: Detail): Model {
       pipe(root, seal, 0.004, seam, n(15), 4);
     }
   }
-  if (detail !== 'Near') {
+  {
     // Pack opaque paint, rubber and trim per vertex. Every hinge and axle
     // still moves, but changing finish no longer costs a draw per part.
     const finish = attribute('finish', 'vec2');
-    const material = new T.MeshStandardNodeMaterial({ vertexColors: true, side: T.DoubleSide });
+    const surface = attribute('surface', 'vec2');
+    const material = new T.MeshPhysicalNodeMaterial({
+      vertexColors: true,
+      side: T.DoubleSide,
+      envMapIntensity: teal.envMapIntensity,
+      clearcoat: 1,
+      clearcoatRoughness: teal.clearcoatRoughness,
+    });
     material.roughnessNode = finish.x;
     material.metalnessNode = finish.y;
+    material.clearcoatNode = surface.x;
+    // The lamp strips share a batch with the body. Retain their light
+    // output after merging, including on the phone.
+    material.emissiveNode = vec3(attribute('color', 'vec3')).mul(surface.y);
     root.traverse((o) => {
       if (!(o instanceof T.Mesh) || o.material.transparent) return;
       const m = o.material as T.MeshStandardMaterial;
       const g = o.geometry,
         count = g.attributes.position.count;
       const rgb = new Float32Array(count * 3),
-        pairs = new Float32Array(count * 2);
+        pairs = new Float32Array(count * 2),
+        surfaceData = new Float32Array(count * 2);
       for (let j = 0; j < count; j++) {
         m.color.toArray(rgb, j * 3);
         pairs[j * 2] = m.roughness ?? 0.48;
         pairs[j * 2 + 1] = m.metalness ?? 0;
+        surfaceData[j * 2] = m === teal || m === glass ? 1 : 0;
+        surfaceData[j * 2 + 1] = o.material === white ? 1.1 : m === red ? 0.66 : 0;
       }
       g.setAttribute('color', new T.BufferAttribute(rgb, 3));
       g.setAttribute('finish', new T.BufferAttribute(pairs, 2));
+      g.setAttribute('surface', new T.BufferAttribute(surfaceData, 2));
       o.material = material;
     });
   }
