@@ -25,6 +25,7 @@ export interface DeferredShaderGroup {
 }
 
 export interface DeferredShadersDeps {
+  beforeObjects?(objs: readonly THREE.Object3D[]): void;
   prewarmObjects(
     objs: readonly THREE.Object3D[],
     sliceMs: number,
@@ -280,6 +281,7 @@ export class DeferredShaders {
           if (this.stopped || this.d.isHalted()) break;
           if (g.objects.length > 0) {
             setNoPrewarm(g.objects, false);
+            this.d.beforeObjects?.(g.objects);
             const r = await this.d.prewarmObjects(
               g.objects,
               Math.max(1, urgent && this.d.urgentSliceMs ? this.d.urgentSliceMs() : this.d.sliceMs()),

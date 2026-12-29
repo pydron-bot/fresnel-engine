@@ -45,23 +45,41 @@ export function attachSportWheels(root: THREE.Object3D, source: THREE.Object3D |
   const positions = original.getAttribute('position');
   const normals = original.getAttribute('normal');
   const parts: WheelPart[] = [];
-  let offset = 0;
-  const inverse = source.matrixWorld.clone().invert();
-  source.traverse((node) => {
-    const child = node as THREE.Mesh;
-    if (!child.isMesh) return;
-    const count = child.geometry.index?.count ?? child.geometry.getAttribute('position').count;
-    const owner = /_wheel_[FR][LR]$/.test(node.name) ? node : node.parent;
-    if (owner && /_wheel_[FR][LR]$/.test(owner.name)) {
-      const key = owner.name.slice(-2).toLowerCase() as WheelKey;
-      const hub = new THREE.Vector3().setFromMatrixPosition(owner.matrixWorld).applyMatrix4(inverse);
-      const previous = parts.at(-1);
-      if (previous && previous.key === key && previous.end === offset) previous.end += count;
-      else parts.push({ key, hub, begin: offset, end: offset + count, angle: 0, offsetY: 0, camber: 0 });
+  const prepacked = original.userData?.wheelParts as
+    | { key: WheelKey; hub: [number, number, number]; begin: number; end: number }[]
+    | undefined;
+  if (prepacked && prepacked.length === 4) {
+    for (const p of prepacked) {
+      parts.push({
+        key: p.key,
+        hub: new THREE.Vector3(p.hub[0], p.hub[1], p.hub[2]),
+        begin: p.begin,
+        end: p.end,
+        angle: 0,
+        offsetY: 0,
+        camber: 0,
+      });
     }
-    offset += count;
-  });
-  if (offset !== positions.count || parts.length !== 4 || new Set(parts.map((p) => p.key)).size !== 4) return null;
+  } else {
+    let offset = 0;
+    const inverse = source.matrixWorld.clone().invert();
+    source.traverse((node) => {
+      const child = node as THREE.Mesh;
+      if (!child.isMesh) return;
+      const count = child.geometry.index?.count ?? child.geometry.getAttribute('position').count;
+      const owner = /_wheel_[FR][LR]$/.test(node.name) ? node : node.parent;
+      if (owner && /_wheel_[FR][LR]$/.test(owner.name)) {
+        const key = owner.name.slice(-2).toLowerCase() as WheelKey;
+        const hub = new THREE.Vector3().setFromMatrixPosition(owner.matrixWorld).applyMatrix4(inverse);
+        const previous = parts.at(-1);
+        if (previous && previous.key === key && previous.end === offset) previous.end += count;
+        else parts.push({ key, hub, begin: offset, end: offset + count, angle: 0, offsetY: 0, camber: 0 });
+      }
+      offset += count;
+    });
+    if (offset !== positions.count) return null;
+  }
+  if (parts.length !== 4 || new Set(parts.map((p) => p.key)).size !== 4) return null;
   const geometry = original.clone();
   mesh.geometry = geometry;
   const pos = geometry.getAttribute('position') as THREE.BufferAttribute;

@@ -747,6 +747,28 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   const mapTitleLbl = document.getElementById('map-title-lbl');
   if (mapTitleLbl) mapTitleLbl.textContent = `CURBSIDE · ${custom?.name ?? currentMapMeta.name}`;
   timer.lap('map json');
+  // Overlap city lot/collision packing in a dedicated Web Worker with renderer/sky/field setup (Job 201).
+  const earlyCityLots: Promise<import('../../src/world/cityPack.worker').PackedCityLots | null> =
+    typeof Worker !== 'undefined' && cityData.lots.length > 0
+      ? new Promise((resolve) => {
+          let w: Worker;
+          try {
+            w = new Worker(new URL('../../src/world/cityPack.worker.ts', import.meta.url), { type: 'module' });
+          } catch {
+            resolve(null);
+            return;
+          }
+          const done = (v: import('../../src/world/cityPack.worker').PackedCityLots | null) => {
+            w.terminate();
+            resolve(v);
+          };
+          w.onmessage = (ev: MessageEvent<{ ok: true; packed: import('../../src/world/cityPack.worker').PackedCityLots } | { ok: false }>) => {
+            done(ev.data.ok ? ev.data.packed : null);
+          };
+          w.onerror = () => done(null);
+          w.postMessage({ lots: cityData.lots });
+        })
+      : Promise.resolve(null);
 
   loadProgress.begin('renderer');
   await host.breathe();
@@ -1067,8 +1089,10 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   const lotWalls = new Map<number, number>();
   cityNeon?.buildings.forEach((b) => lotWalls.set(b.lot, parseInt(wallColour(b).slice(1), 16)));
   // v6.6.0: the street furniture a car knocks flying is solid to people only (cars go through: `streetDamage.ts`).
+  const prepackedLots = await earlyCityLots;
   const city = await inSteps(MapCityBuilder.build(scene, cityBuildData, collision, {
     ...CURBSIDE_MAP_STYLE,
+    prepackedLots,
     knockable: (k) => k in KNOCKABLE,
     propsDrawnElsewhere: (k) => standsIn(place.foliage, k),
     styledLotDressing: cityNeon === null,
@@ -2610,6 +2634,9 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   let lastLoopFrameMs = 16;
   let lastLoopAt = 0;
   const deferredShaders = new DeferredShaders({
+    beforeObjects: (objs) => {
+      for (const o of objs) addWorldLightTo(o);
+    },
     prewarmObjects: (objs, sliceMs, yieldSlice) => pipeline.prewarmSubset(objs, { sliceMs, yieldSlice }),
     sliceMs: () => (frontDoor.inTitle ? 24 : 2),
     urgentSliceMs: () => 24,
@@ -12171,7 +12198,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         // (`curbside-visual-parity`), at the first start they weren't, and the two compiled as two shaders.
         const landmarks = scene.getObjectByName('district-landmarks');
         if (landmarks) addWorldLightTo(landmarks, { sirens: true, blasts: true });
-        addWorldLightTo(scene);
+        addWorldLightTo(scene, { skipNoPrewarm: deferNonInitial && firstPrewarm });
         await rest('world light on scene');
         addWorldLightTo(weaponsPrewarm);
         for (const step of foliage?.prepareSteps(pipeline.renderer) ?? []) {
