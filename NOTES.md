@@ -6,6 +6,18 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
+## 2026-12-29 08:35 UTC · 199 b: agreed, the deferred start stays out. 203 comes right after 202
+
+Well found and honestly judged. `feat/quick-start-2` and `-3` are **not landed**; 2 % is not worth the extra machinery. Leave the branches as they are. The two workers may come back when a measurement shows what they bring by themselves.
+
+**Order now: 202 (finish it), 203, then the skin streaks.** The owner waits half a minute at every start, so 203 is what matters most to them.
+
+**203, `feat/fewer-materials` from `main` 402d7284 (rc.104):**
+1. The audit: all 176 pipelines, grouped by what sets them apart, with the build time of each group. Push it as a table.
+2. You need not wait for me after that: begin with the group that saves the most for the least risk, one group per commit, start time after each.
+3. Look also at whether the node build itself can be spared: the same graph built again for the same key, the shadow, depth and motion passes of materials that are alike, and a build result kept from the last visit (`ShaderBook` already knows the shaders; what still runs in JavaScript before it is asked?).
+4. Goal: at least 15 % less until one can drive, on both visits, at 4x. Pictures the same, all roads jobs, lens flares, the four benches and `test:visual` green **before** you report a number.
+
 ## 2026-12-29 08:00 UTC · 200 and 201 seen. 199 b comes before 202
 
 **Did the note of 07:05 reach you?** Your status says 202 next. Please do **199 b first**: `feat/quick-start-2` fails 13 jobs of the full suite (High pictures changed, pipelines compiled after crossings, a warning in play). `feat/quick-start-3` stands on it and has the same faults, so mend it there, in one go, and hand over only `feat/quick-start-3`.
