@@ -9,7 +9,7 @@
  *  - Configurable hold buttons (Boost, Drift/Jump) & tap buttons (Mode, Ragdoll, Gust, etc.)
  *  - Auto-shows on touch devices (`pointer: coarse`) and can be toggled on/off anytime on desktop too!
  */
-import { shapeAxis, shapeStick, type Vec2 } from '../input/stick';
+import { followThumb, shapeAxis, shapeStick, type Vec2 } from '../input/stick';
 
 export type TouchSteeringMode = 'point' | 'classic';
 export type TouchSteeringInput = TouchSteeringMode | 'directional';
@@ -67,6 +67,8 @@ export interface TouchControlsOptions {
   driveExpo?: number;
   /** Pedal hit-test reach in radii. Default `1.45` (1:1 Curbside `tune.pedalReach`). */
   pedalReach?: number;
+  /** Floating left-half thumbstick: appears under the thumb and follows past the rim. Default `false`. */
+  floatingStick?: boolean;
 }
 
 /** 1:1 Curbside touch-steering constants (`core/touchTuning.ts` & `ui/touchControls.ts`). */
@@ -341,6 +343,20 @@ function ensureStyles(): void {
       left: auto;
       right: max(18px, env(safe-area-inset-right, 18px));
     }
+    .fe-stick-zone {
+      position: fixed; left: 0; top: 52px; bottom: 0; width: 48%;
+      pointer-events: auto; touch-action: none; display: none;
+    }
+    .fe-touch-root[data-hand='left'] .fe-stick-zone { left: auto; right: 0; }
+    .fe-touch-root.floating-stick .fe-stick-zone { display: block; }
+    .fe-touch-root.floating-stick .fe-stick-base {
+      left: 0; top: 0; right: auto; bottom: auto;
+      margin: -59px 0 0 -59px;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.1s;
+    }
+    .fe-touch-root.floating-stick .fe-stick-base.active { opacity: 1; }
     .fe-touch-root[data-steer='classic'][data-hand='left'] .fe-stick-base {
       left: auto;
       right: calc(var(--fe-edge-r) + 22px);
@@ -525,8 +541,10 @@ export class TouchControls {
   private readonly driveExpo: number;
   private readonly pedalReach: number;
 
+  private readonly stickZone: HTMLDivElement;
   private readonly stickBase: HTMLDivElement;
   private readonly stickKnob: HTMLDivElement;
+  private readonly floatingStick: boolean;
   private readonly pedalPad: HTMLDivElement;
   private readonly gasEl: HTMLDivElement;
   private readonly brakeEl: HTMLDivElement;
@@ -538,6 +556,7 @@ export class TouchControls {
   private stickPointerId: number | null = null;
   private stickCenterX = 0;
   private stickCenterY = 0;
+  private readonly stickOrigin: Vec2 = { x: 0, y: 0 };
 
   private readonly pedalFingers = new Map<number, { x: number; y: number }>();
   private pedalLayout: ClassicPedalLayout | null = null;
@@ -551,6 +570,7 @@ export class TouchControls {
     this._steering = normalizeTouchSteering(opts.steering);
     this._leftHanded = opts.leftHanded ?? false;
     this._hapticsEnabled = opts.haptics !== false;
+    this.floatingStick = opts.floatingStick ?? false;
     this.hapticsSink = typeof opts.haptics === 'object' && opts.haptics !== null ? opts.haptics : null;
     this.steerDz = opts.steerDeadzone ?? CLASSIC_STEER_DEADZONE;
     this.steerExpo = opts.steerExpo ?? CLASSIC_STEER_EXPO;
@@ -559,11 +579,13 @@ export class TouchControls {
     this.pedalReach = opts.pedalReach ?? CLASSIC_PEDAL_REACH;
 
     this.root = document.createElement('div');
-    this.root.className = `fe-touch-root${this._visible ? ' visible' : ''}`;
+    this.root.className = `fe-touch-root${this._visible ? ' visible' : ''}${this.floatingStick ? ' floating-stick' : ''}`;
     this.root.dataset.steer = this._steering;
     this.root.dataset.hand = this._leftHanded ? 'left' : 'right';
 
-    // Virtual analog thumbstick
+    // Virtual analog thumbstick (optional floating left-half touch zone)
+    this.stickZone = document.createElement('div');
+    this.stickZone.className = 'fe-stick-zone';
     this.stickBase = document.createElement('div');
     this.stickBase.className = 'fe-stick-base';
     const arrow = document.createElement('div');
@@ -571,23 +593,37 @@ export class TouchControls {
     this.stickKnob = document.createElement('div');
     this.stickKnob.className = 'fe-stick-knob';
     this.stickBase.append(arrow, this.stickKnob);
-    this.root.appendChild(this.stickBase);
+    this.root.append(this.stickZone, this.stickBase);
 
+    const stickTarget = this.floatingStick ? this.stickZone : this.stickBase;
     const onStickDown = (e: PointerEvent) => {
       e.preventDefault();
       e.stopPropagation();
       if (this.stickPointerId !== null) return;
       this.stickPointerId = e.pointerId;
-      this.stickBase.setPointerCapture?.(e.pointerId);
-      const rect = this.stickBase.getBoundingClientRect();
-      this.stickCenterX = rect.left + rect.width * 0.5;
-      this.stickCenterY = rect.top + rect.height * 0.5;
+      stickTarget.setPointerCapture?.(e.pointerId);
+      if (this.floatingStick) {
+        this.stickCenterX = this.stickOrigin.x = e.clientX;
+        this.stickCenterY = this.stickOrigin.y = e.clientY;
+        this.stickBase.style.transform = `translate3d(${e.clientX}px, ${e.clientY}px, 0px)`;
+        this.stickBase.classList.add('active');
+      } else {
+        const rect = this.stickBase.getBoundingClientRect();
+        this.stickCenterX = rect.left + rect.width * 0.5;
+        this.stickCenterY = rect.top + rect.height * 0.5;
+      }
       this.updateStick(e.clientX, e.clientY);
     };
     const onStickMove = (e: PointerEvent) => {
       if (e.pointerId !== this.stickPointerId) return;
       e.preventDefault();
       e.stopPropagation();
+      if (this.floatingStick) {
+        followThumb(this.stickOrigin, e.clientX, e.clientY, this.maxRadius);
+        this.stickCenterX = this.stickOrigin.x;
+        this.stickCenterY = this.stickOrigin.y;
+        this.stickBase.style.transform = `translate3d(${this.stickCenterX}px, ${this.stickCenterY}px, 0px)`;
+      }
       this.updateStick(e.clientX, e.clientY);
     };
     const onStickUp = (e: PointerEvent) => {
@@ -596,14 +632,14 @@ export class TouchControls {
       this.state.moveX = 0;
       this.state.moveY = 0;
       this.state.steer = 0;
-      this.stickBase.classList.remove('aiming');
+      this.stickBase.classList.remove('aiming', 'active');
       this.stickKnob.style.transform = 'translate3d(0px, 0px, 0px)';
     };
-    this.stickBase.addEventListener('pointerdown', onStickDown);
-    this.stickBase.addEventListener('pointermove', onStickMove);
-    this.stickBase.addEventListener('pointerup', onStickUp);
-    this.stickBase.addEventListener('pointercancel', onStickUp);
-    this.stickBase.addEventListener('lostpointercapture', onStickUp);
+    stickTarget.addEventListener('pointerdown', onStickDown);
+    stickTarget.addEventListener('pointermove', onStickMove);
+    stickTarget.addEventListener('pointerup', onStickUp);
+    stickTarget.addEventListener('pointercancel', onStickUp);
+    stickTarget.addEventListener('lostpointercapture', onStickUp);
 
     // Classic mode 1:1 pedal pad (GAS / BRAKE / HAND / DRIFT chord)
     this.pedalPad = document.createElement('div');
@@ -877,7 +913,7 @@ export class TouchControls {
       this.pedalFingers.clear();
       this.updatePedals();
       for (const k of Object.keys(this.state.holds)) this.state.holds[k] = false;
-      this.stickBase.classList.remove('aiming');
+      this.stickBase.classList.remove('aiming', 'active');
       this.stickKnob.style.transform = 'translate3d(0px, 0px, 0px)';
     }
   }
