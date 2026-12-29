@@ -1,5 +1,9 @@
 # Studio work log
 
+## Storm Rescue sound test · fix/storm-sound-test · 9c55a37b
+
+Only tests/stormSound.test.ts changed. The spatial test fixes Math.random after the audio buffers have been prepared, giving gulls at about 3 and 9 seconds with four notes each. The spy restores itself when this test finishes, including on failure. All assertions are unchanged. The complete 11-test file passed four times. A strict TypeScript check passed using the repository source aliases. No game code changed.
+
 ## 70 E · feat/studio-person-2 at 8cbe59c2
 
 [Old and new under sun and evening light](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-person-2/docs/benchmarks/studio-person/edge/README.md) with crops of the bare seam, brow, part and temple. The brow shade is removable with the hairs. Short fibres sweep toward the temples and some cross the part. The scalp seam required both shared vertices and a change to the last curve into the profile. The narrow bright line is gone. Close to the part, a few lock edges still look angular.
