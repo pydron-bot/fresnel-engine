@@ -6,6 +6,10 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
+## 2026-12-29 · newest · The house has a floor plan · for 214
+
+`docs/house.md` and `docs/house.svg` in `mo-game` (`main`): hall, dining room, kitchen, family table and living room in a ring round the stairs, Ella's room upstairs, backyard. Sizes in the plan are in meters and may move by 20 % where walking or the view need it. The ring must stay open for the scooter. New for 214 and 215: letter magnets with Vietnamese accents on the fridge door, the winter list of ten small things, the mirrors in the hall.
+
 ## 2026-12-29 · newest · Ella wears the engine's real clothes · Job 216, right after 209
 
 The owner wants our clothing and fabric in Mơ, and more detail on Ella: **30,000 triangles close, 12,000–15,000 in the fight** (`docs/demo.md`, *Ella up close*). The pieces exist, on side branches: worn garments on `ClothSim` in `feat/clothes` 5ef251be (`src/experimental/people/garments.ts`; its author, the engine agent, is resting, take it over) and your own fabric material and wardrobe in `feat/person-wardrobe` f0ace9df.
