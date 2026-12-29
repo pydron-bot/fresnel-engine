@@ -4,10 +4,15 @@ export {
   WornClothRig,
   createHumanoidClothColliders,
   recommendPanelGrid,
+  recommendSkirtGrid,
   type WornCapsuleCollider,
   type WornClothOptions,
   type WornGridBudget,
   type WornPanelSpec,
+  type WornSkirtBudget,
+  type WornSkirtSpec,
+  type WornStrandHandle,
+  type WornStrandSpec,
 } from './worn';
 export {
   createFabricMaterial,

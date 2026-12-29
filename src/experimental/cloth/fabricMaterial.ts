@@ -59,6 +59,8 @@ export interface FabricMaterialOptions {
   rimStrength?: number;
   /** Hem ink border width in UV space (`'drawn'` mode). Default `0.035`. */
   inkBorder?: number;
+  /** Suppress vertical seam ink border on closed 360° wrapped skirts (`'drawn'` mode). */
+  closedWrap?: boolean;
 }
 
 let cachedNoiseTex: T.DataTexture | null = null;
@@ -108,11 +110,12 @@ export function createFabricMaterial(opts: FabricMaterialOptions): T.MeshPhysica
     const ndl: N = nW.x.mul(keyDir.x).add(nW.y.mul(keyDir.y)).add(nW.z.mul(0.35));
     const litMask: N = smoothstep(-0.08, 0.08, ndl);
     const twoTone: N = mix(color(accent), color(baseCol), litMask);
-    // Crisp ink hem & side seam border
+    // Crisp ink hem (& side seam border on open panels; suppressed on closed 360° skirts)
     const edgeX: N = minEdge(uvNode.x);
     const edgeY: N = minEdge(uvNode.y);
+    const borderEdge: N = opts.closedWrap ? edgeY : edgeX.min(edgeY);
     const borderW = opts.inkBorder ?? 0.035;
-    const inkMask: N = float(1).sub(smoothstep(borderW * 0.65, borderW, edgeX.min(edgeY)));
+    const inkMask: N = float(1).sub(smoothstep(borderW * 0.65, borderW, borderEdge));
     // Subtle decorative horizontal stitch/hem line near bottom of panel
     const hemLine: N = exp(abs(uvNode.y.sub(0.11)).mul(-75.0)).mul(0.42);
     const rim: N = pow(max(float(1).sub(ndv), float(0.0001)), 3.0).mul(opts.rimStrength ?? 0.35);
