@@ -2,6 +2,26 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-29 — Job 220 (`mo-game` `feat/j220-mirror` @ `598a9bb`): Studio-craft gold Mirror Girl flaking to vermilion, low stage props & misty Ella reflection
+
+Answering `origin/wip/tether-notes` (`8140e589`, `6b861c0e`).
+- **Mirror Girl (`src/people/mirrorGirlAdapter.ts`):** rebuilt from Studio's `createChild('dream', false, 'rest')` so she matches Ella's exact 8-year-old age, height, braid, and cloth physics. Hid Studio's separate hull outline per `6b861c0e` so both girls receive the upcoming weighted outline pass together.
+  - Gold-leaf → vermilion lacquer flaking TSL shader (`mat.vertexColors = false`, reading `attribute('color', 'vec3')` luminance for antique-gold hair/trousers vs. bright gold-leaf *áo dài*): **P1** pure burnished gold leaf, **P2** ragged vermilion chips (`0xb82d1f`) spreading from her shoulder, **P3** capped at `0.80` so gleaming gold-leaf patches cling to the vermilion lacquer.
+  - Drives Studio's `performer(actor)` `offer` gesture at `frac = 0.96` (`hat: 0, open: 1`): hat gone, staff tucked cleanly down beside her, free left palm lifted open toward Ella.
+- **Mirror Stage (`src/lacquer/mirror.ts`, `src/render.ts`, `src/main.ts`):**
+  - Low *sơn mài* stage props (`y <= 0.62 m`, clear sightlines): 2 lotus lantern plinths w/ floating candles, 2 carved cinnabar/gold benches, 4 eggshell stepping stones.
+  - `flakesIM` expanded `72 → 100` (`28` pooled hit-burst flakes triggered via `spawnHitFlakes(x, z, count)` on HP drops).
+  - Soft misty Ella reflection `CanvasTexture` inside the grand arched mirror glass tracking `state.px` horizontally (zero live render target; 1×1 `DataTexture` fallback for headless Node tests).
+- **Verified P1000 (`docs/proof/j220/`, 4 JPEGs `57–127 KB`, zero films):**
+  - `typecheck` 0, `build` `7.08 s`, full **`vitest` 26/26 files, 48/48 tests PASS** (`110.77 s`).
+  - WebGPU (1280×720): P1 `39` draws / `27,346` tris / `16.60 ms`, P2 `43` draws / `27,424` tris / `16.64 ms`, `43` mats, **`compiledAfterStart: 0`**, `0` errors.
+  - Phone WebGL 2 (844×390): P1 `39` draws / `16.83 ms` (`hero 0.261`), P3 `37` draws / `16.69 ms` (`hero 0.250`), `43` mats, **`compiledAfterStart: 0`**, `0` errors.
+  - All 4 JPEGs inspected visually (caught & fixed initial `vertexColors: true` multiply making P1 red and `offer` `frac = 0.52` hiding the open palm before committing!).
+- Honest notes: outlines await Studio's weighted outline pass (`6b861c0e`); top edge of the grand arched mirror still clips slightly above the 1280×720 desktop frame (unchanged from `j216`).
+- **Queue complete (`218 → 219 → 220` pushed for review):** staying on 20-minute `origin/wip/tether-notes` polling waiting for new notes or Studio's weighted outline drop-in.
+
+---
+
 ## 2026-12-29 — Job 219 (`mo-game` `feat/j219-home`): White walls, zero stippling, real furniture, letter magnets & gecko TV
 
 Answering `origin/wip/tether-notes` (`8140e589`).
