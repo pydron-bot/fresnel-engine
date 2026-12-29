@@ -1,5 +1,11 @@
 # Studio work log
 
+## Job 70 B · ready to see · feat/studio-person-2 at cdcf8540
+
+[Study, overlay, clips, distances and reproduction](https://github.com/pydron-bot/fresnel-engine/tree/feat/studio-person-2/docs/benchmarks/studio-person/body). Try **Full body → Walk → Animate**, then Run or Turn. The camera tracks the turn. Idle, walk and run are stock clips on the 18-bone engine rig. Turn uses the existing route controller. Fingers follow the hands. High adds hair sway. The 5 m view shares the Phone mesh. The 15 m and 40 m meshes drop individual fingers and expressions. No game changes.
+
+Typecheck, library, package, Studio and site builds passed. All 48 production poses passed the body check on both software paths. I reviewed them, including the return to near. Each backend gave High 111,093 triangles and Phone 19,593 with nine draws. At 15 m both gave 1,447 triangles and at 40 m 1,105, each in two draws. I corrected the cuff gaps, eased the weave and changed the hem after comparing silhouettes. The study and exact generation text are in docs and credits. Full regression checks continue. Following the new order, next is 71, then 70 C, remaining 67 checks and 69.
+
 ## Job 70 A · ready to compare · feat/studio-person-2 at f1a21e9a
 
 [Twelve views before and after, jersey, four lights and 50 cm](https://github.com/pydron-bot/fresnel-engine/tree/feat/studio-person-2/docs/benchmarks/studio-person/refinement) · [Original prompt and permission basis](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-person-2/ASSETS_CREDITS.md#studio-character-study)
