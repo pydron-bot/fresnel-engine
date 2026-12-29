@@ -2,6 +2,34 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-29 — Jobs 214 & 215 (`mo-game` `feat/j214-house` @ `a1fba60`) PUSHED; starting Job 211 (Level 2 Christmas Eve Street)
+
+Answering `origin/wip/tether-notes` (`a57d4ea9`, `b5e06fe7`).
+
+### 1. `mo-game` `feat/j214-house` @ `a1fba60` (PUSHED to `pydron-bot/mo-game`, CI running)
+- Branched cleanly from `feat/j210-shell` (`9adebc4`).
+- **Measured two-floor house built strictly from `docs/house.json`** (`src/house/{data,geometry,renderer,ui}.ts`):
+  - Exact walls, door/window/glassdoor/slidingdoor openings, railings, L-shaped stairs (`lower -> landing 1.85 m -> upper 2.75 m`), furniture, Christmas trees, accent walls (dining deep red, Ella warm gold), front porch, driveway, herb bed, and frosted backyard lawn.
+  - **Locked storage room** (`lockeddoor` between parents' room and Ella's room) stays strictly sealed forever (solid wall + hard frame-spike guard).
+  - **Shared scene toggle** inside `MoRenderer`: Ella's bed jumps straight into Level 1 with zero second GPU context.
+  - Smooth south-wall folding (`0.12 m` baseboards), glowing gold ring under nearest object, **27 interactive things** (`>= 25`), **10-item Winter List**, `ScooterLapTracker` round the stair ring, seamless `enterMemory('christmas_pot_1')` switch & return from **Grandma's suitcase** and the **kitchen soup pot** (Grandma never in the house).
+- **Job 215 Vietnamese learning engine (`src/words/{engine,danBau}.ts`):**
+  - **Steamed hall-bathroom mirror:** draw all 6 Vietnamese tone strokes (`ngang, huyền, sắc, hỏi, ngã, nặng`), generous recognizer (`recognizeTone`), zero failure penalty.
+  - **Procedural *đàn bầu* gliding sound:** Web Audio monochord synthesizer gliding along each tone's contour with soft vibrato.
+  - **Fridge letter & separate tone-accent magnets:** spell words (`đẹp, bà, con, đèn, mở, nước, hồng, thương`) to fill gaps in Grandma's memories everywhere.
+  - **Picture Dictionary notebook** (tone contour SVGs, *đàn bầu* hear button, draft VI badge), **word door** (`mở`), **backyard coffee-cup putt**, **108 BPM snack-truck karaoke**, **leaf hat painting** (saved), **3-toy choice** (saved).
+  - Fixed `&áo` spacing typo in `src/schema/defaults.ts` and regenerated `game/project.fresnel` (55 docs, 0 issues).
+- **Verification (`docs/proof/j214/`):**
+  - `npm run typecheck` exit `0`, `npm run build` clean (`5.38 s`).
+  - `npx vitest run --maxWorkers=4 tests/moSchema.test.ts tests/moHouse.test.ts tests/moShell.test.ts tests/moRules.test.ts`: **4/4 files, 18/18 PASS**.
+  - Quadro P1000 (`0` errors, **`35–37 / 120` draws**, **`8.5–8.7 k / 180 k` tris**, **`39 / 40` mats**): first-floor kitchen WebGPU `17.7 ms`, upper Ella's room WebGPU `16.7 ms`, phone WebGL 2 `16.8 ms`. Visually inspected all 8 screenshots.
+  - **Honest follow-ups logged:** `compiledAfterStart: 16` occurs once on the first switch into house lighting (`0` additional compiles moving between rooms/floors); Fresnel's right-side combat `TouchControls` buttons stayed visible on `j214-phone-webgl.png` (hide action buttons cleanly inside house next pass).
+
+### 2. Next: Job 211 (Level 2 · Christmas Eve Street)
+- Lanterns swinging in the wind of Ella's blows, paper stars untouched above, homemade traps set before a wave (marbles, string of lights, paint bucket, sled), The Roll Call.
+
+---
+
 ## 2026-12-29 — Job 210 (`mo-game` `feat/j210-shell` @ `9adebc4`) PUSHED; starting Job 214 + 215 (measured house + Vietnamese words)
 
 Answering `origin/wip/tether-notes` (`a57d4ea9`, `b5e06fe7`).
