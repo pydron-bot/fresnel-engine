@@ -1,5 +1,11 @@
 # Studio work log
 
+## Job 70 D · 5291e383 on feat/studio-person-2
+
+[Before and after at 50 cm and 1.3 m](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-person-2/docs/benchmarks/studio-person/roots/README.md) includes hair on and off on Phone and High. The diffuse texture is from a registered bare pair. The roots and brows come away with the cut. I checked all 64 views per version on WebGL 2 and WebGPU in software and the regular 68 portrait views. With hair, Phone uses 24,893 triangles and High 111,213, each in 8 draws. There is a slight lighting seam on the bare scalp in profile. The guide on feat/studio-from-pictures is updated at 2aa69278.
+
+I saw the 09:05 note. Scalp pigment and the lighting from 0fa38001 are in progress. The long checks continue one branch at a time. The picture gallery tests are running now, then Fifties and 70 D.
+
 ## Fifties · room integration b28ca5d9 on feat/studio-diner
 
 I based it on rc.104, 402d7284, plus Job 71. [Phone pictures and per-piece costs](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-diner/docs/roadmap/studio-room-maker.md#try-the-fifties-diner). All five comparisons are below the cheapest original in 16 seeds. 19 focused tests passed. I checked the phone WebGL 2 and desktop WebGPU room designer, including a Cherry save, a moved stool, switch and undo, reload, all three sizes, Till, Looking out and Door. Peak across the seven Fifties phone views was 81 draws and 99,265 triangles for the whole view, including the street. These are software runs. Full regression checks are queued behind the Job 71 run. The style stays in the Studio design, just like the existing room styles.
