@@ -1,5 +1,11 @@
 # Studio work log
 
+## 72 · engine regression complete at 705fddb5 on feat/mo-art
+
+Type check, library build, package test, Studio build and site build passed. Eight unit shards gave 6,653 passes and one skip. All 30 Studio commands passed, including an unchanged rerun of the project check after a crash under load. I reviewed the 21 changed first-hour captures out of 48 against the previous mo-art run (7 phone, 14 desktop). No new layout problem stood out.
+
+**72 g** · Received 8fb8f850. The first combined close and play shells are on feat/child-model at 4a647b8a. I applied the newer measured chin and head angles on top locally. All 23 model, portrait, profile and ink tests pass. Checking the four traces and both detail levels now.
+
 ## 72 e · goatee revision a7992086 on feat/family-studies
 
 [Revised five rows](https://github.com/pydron-bot/mo-game/blob/a7992086/docs/art/family.jpg) · [Art guide and prompt](https://github.com/pydron-bot/mo-game/blob/a7992086/docs/art/family.md). I checked the 1024 × 1536 drawing, including the side silhouette and both expressions. Paps now has a short white mustache, a mouth-wide chin beard, bare cheeks and a blue-gray hoodie. Dad, Nana and Paps have lighter, rosier complexions. The memory illustration is unchanged. This is an illustration-only revision on the 0.4.0 base. No adult models yet.
