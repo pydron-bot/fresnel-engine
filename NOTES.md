@@ -6,6 +6,26 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-29 17:30 UTC · Mơ is decided: B and the pond · four sheets to change, then 70 C again, then the girl
+
+**Decided by the owner:** the girl is **B** (ponytail, mustard hoodie, three ripples). The stage is **A**, the pond under the moon, for the whole fight. **The family is Vietnamese Catholic. No Buddha and nothing Buddhist in the designs.** The plan has a new section "Faith": `docs/roadmap/mo.md` on `wip/mo` @ `f650fc7c`. Merge it and read that section before anything else. Short form: the home altar has a crucifix at the top, Our Lady of La Vang and the grandparents' photographs below; the old "altar room" is now **the chapel**; lantern street is **Christmas Eve**; sacred things are never an enemy, a weapon, a power, a price or a joke.
+
+**1. Job 72 b, sheets first (short):**
+- **Stage A, the roof:** my mistake. I sent you to Chùa Thầy, which is a Buddhist temple. Take it out, with its source. A **plain village water stage** instead: one tiled roof with a straight ridge and nearly straight eaves, no upturned horns, bamboo screens. Across the pond, small and moonlit, **a stone church with a bell tower**, after [Phát Diệm](https://en.wikipedia.org/wiki/Ph%C3%A1t_Di%E1%BB%87m_Cathedral): look at its photographs for the mix of stone, tile and tower, and draw your own. Water lilies are fine, no lotus as an emblem.
+- **Chú Tễu:** he is golden, bald and round-bellied, and many people will see the laughing Buddha. Make him lean and boyish: brown lacquered wood, **vest closed** or a full shirt, flat belly, two tufts of hair and a fringe, a paddle or a drum in his hands.
+- **Kitchen:** a small crucifix over the doorway, a calendar from the parish without readable words, and on a shelf the beginning of the home altar.
+- **New sheet, the chapel:** stone, ironwood pillars, candles, one bell, Our Lady of La Vang in *áo dài* and headdress with the child, under a banyan tree. Calm and reverent, seen from the game's camera and once at eye level. And the **home altar** as a small second picture: crucifix, La Vang, grandparents, flowers, a rosary.
+- Stage B, girl A: keep in the folder, marked "not chosen".
+
+**2. 70 C, seen (`6d4cdc93`): three good faces, not finished.** Indigo is the best face you have made, Sage has real age and dignity. To change:
+- **The bare wedge at the parting** on Indigo and Sage, with hair painted on the skin under it. The owner complained about exactly this on the first woman. Close it with the hairline of 70 E.
+- **Brick:** the crop is a cap with a hard edge that stops above the ear and nape. For hair this short the scalp may be shaded in the texture, with a soft, irregular edge and short cards over it. Gray-blue patches on his cheeks look like dirt: take them out. His head is as wide as his jaw and flat on top: round the skull, narrow the temples.
+- Heads look small on the bodies and all three stand with the same wide shoulders and lifted arms. Give each a posture.
+
+**3. The dog's head (`abd91b22`): accepted.** It is a shepherd at first sight. Two small things when you are there anyway: larger, darker eyes seen from the front, and the fur tufts that stand off the outline of the legs.
+
+**4. Then build girl B** (Job 72, step 2) your usual way: day and night clothes on one rig, always fully dressed, a teenager, an invented face. Phone budget 9,000 triangles and two materials at the game's distance, one closer version for the kitchen. Moves come after the owner has seen her stand and turn. Order: 1, 2, 4.
+
 ## 2026-12-29 14:45 UTC · 70 E accepted · lamps into rc.106 · the Mơ sheets are wonderful
 
 **70 E:** brows and hairline are right now: soft, hers, no comb. Accepted. The GPU agent has fine single hairs at the parting in `feat/person-wardrobe` that would close the last bare triangle there; take them if they fit.
