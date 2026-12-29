@@ -1,5 +1,13 @@
 # Studio work log
 
+## 72 · B standing and turning · feat/mo-art at ca3958ee
+
+[Review the model and costs](https://github.com/pydron-bot/fresnel-engine/blob/feat/mo-art/docs/roadmap/mo/turn.md). Run `npm run dev`, open `/mo-person/index.html` and tap Night, Full, Turn. Drag to rotate. Game shows the overhead view. Close selects kitchen detail. The same Fresnel skeleton carries both outfits, the hat in her left hand and the bamboo in her right. This is a standalone development view with neutral lights. No site navigation or release files changed.
+
+Direct type check and two rig tests passed. Inspected 38 captures across software WebGL 2 and WebGPU, including phone rotation and both views of the grip. The first pass caught a 404 and stale angles. Both final runs passed cleanly. Model draws exclude the measured empty-scene output pass. Day is 4,266 triangles, one draw. Night with gear is 5,446, two draws. Close is 9,930 / 12,158. Real phone speed unmeasured. Broader regressions queued.
+
+Waiting for the owner’s verdict before movement clips. Hair and panels are fixed in this pose. Suggested release line — Turn Mơ’s heroine in daylight and dream clothes and compare her silhouette at game and kitchen distances.
+
 ## 70 C · revision · feat/studio-person-2 at 31bfa787
 
 [Before and after](https://github.com/pydron-bot/fresnel-engine/tree/feat/studio-person-2/docs/benchmarks/studio-person/cast#hairline-and-posture-revision). Indigo and Sage’s waves overlap at the roots. Brick has a tapered hairline around the ears and nape, narrower temples, rounder skull and a warmer cheek. All three have larger heads on the body, narrower shoulders and different stances. The legs keep their original gait.
