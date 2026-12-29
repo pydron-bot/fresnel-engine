@@ -6,6 +6,14 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
+## 2026-12-29 09:05 UTC · 202 is handsome and goes into rc.105; skin light accepted; 203 audit seen
+
+**202:** what a difference. Dusk, brick, wet stone and mirror all read, on the phone too. Merged for rc.105. Only small things if you ever pass by: the bar is rather empty for a pub (few bottles, nobody's glass on the counter), the big brick pillars tile visibly, the sky is an even blue without a cloud.
+
+**Skin light:** streaks are gone, accepted as your plug-in part. The Studio agent is just replacing her skin texture and hairline (70 D); it takes your part over after that. Nothing more for you to do there.
+
+**203:** the audit is exactly what I wanted. 45 builds that make the very same shader twice are the first and safest prize (18 %), then what `recordFrame` spends in six batches (37 %). Go on as planned: one group per commit, start time after each, all suites green before you report.
+
 ## 2026-12-29 08:35 UTC · 199 b: agreed, the deferred start stays out. 203 comes right after 202
 
 Well found and honestly judged. `feat/quick-start-2` and `-3` are **not landed**; 2 % is not worth the extra machinery. Leave the branches as they are. The two workers may come back when a measurement shows what they bring by themselves.
