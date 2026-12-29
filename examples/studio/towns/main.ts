@@ -16,6 +16,7 @@ import {
   type Plan,
 } from './plan';
 import { encodeMap, readMap } from '../../curbside-city/workshop/roads';
+import { editRoom } from './roomEditor';
 import { townView } from './view';
 
 const el = <T extends HTMLElement = HTMLButtonElement>(id: string) => document.getElementById(id) as T;
@@ -172,6 +173,8 @@ function controls() {
   el('aerial').textContent = wide ? 'Close up' : 'Above';
   if (h) {
     select('use').value = h.kind;
+    select('use').disabled = !!h.room;
+    el('room').textContent = h.room ? 'Edit room' : 'Fit room';
     input('sign').hidden = !['shop', 'diner', 'fuel', 'motel'].includes(h.kind);
     input('sign').value = h.sign;
     input('x').value = String(h.x);
@@ -272,6 +275,36 @@ function editHouse(modify: (h: House) => void) {
     t.edits[h.id] = h;
   });
 }
+el('room').onclick = () => {
+  const lot = house();
+  if (!lot) return;
+  editRoom(
+    lot,
+    (h, angle) => {
+      const draft = { ...plan, houses: plan.houses.map((o) => (o.id === h.id ? h : o)) };
+      void view.then((v) => v?.replace(draft, asMap(town, draft), h, angle)).catch(message);
+    },
+    (h) => {
+      if (h) {
+        try {
+          readTown(JSON.stringify({ ...town, edits: { ...town.edits, [h.id]: h } }));
+        } catch (e) {
+          message(e);
+          return;
+        }
+      }
+      document.body.classList.remove('fitting');
+      wide = false;
+      if (h && JSON.stringify(town.edits[h.id]) !== JSON.stringify(h)) {
+        change((t) => (t.edits[h.id] = h), h.room ? 'Room attached. Edit room to see inside.' : 'Room removed.');
+      } else {
+        render();
+        status('Back in town.');
+      }
+    },
+    status,
+  );
+};
 el('undo').onclick = () => {
   town = history.pop() ?? town;
   persist();
