@@ -6,6 +6,16 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
+## 2026-12-29 18:20 UTC · Mơ: the family gifts, now from the owner (replaces my three drafts below)
+
+Plan on `wip/mo`, sections "Her family" and "Gifts". Forget His Watch, Porch Light and Walk It Off. Instead, in 206 c:
+- **Bà ngoại · Beautiful** (in place of *Eat First*): once a room, below 30 health, Whispers scatter for 4 s and the Roll Call's and the mirror girl's weakening is lifted.
+- **Ông ngoại · Someone Beside Me:** once a night, one blow from behind does nothing. The card only shows "?".
+- **Nana · Spaghetti Night:** 12 health after each fight room; the first three enemies of the next room are slowed for 3 s.
+- **Paps · Fore!:** the charged swing launches light enemies (3–4 m), who hurt what they hit. This should be the funniest gift in the game: a clean *tock*, a high arc.
+- **Paps · Color With Me:** dashes leave a crayon line for 2.5 s that enemies walk around; four colors in turn.
+Boss ending: after the hand is taken, leave a beat of 2 s for one line of text. The same measure as before: no gift alone moves the nights won by more than 15 of 100.
+
 ## 2026-12-29 18:00 UTC · Mơ: her family is set, three more gifts for 206 c
 
 The owner has set her family (plan on `wip/mo`, section "Her family", pushed with this note): **Mom Vietnamese, Dad American. Bà ngoại (Mom's mother) alive. Ông ngoại (Mom's father) dead. Nana and Paps (Dad's parents) alive.** Gifts come from the tales **and** from both sides of the family.
