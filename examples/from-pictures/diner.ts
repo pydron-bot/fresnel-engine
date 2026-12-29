@@ -51,12 +51,13 @@ function original(i: number, detail: Detail) {
   return root;
 }
 
-export function diner(detail: Detail, current: boolean, piece = -1): Model {
+export function diner(detail: Detail, current: boolean, piece = -1, installation?: 'room' | 'register'): Model {
   const root = new T.Group(),
     near = detail === 'Near',
     far = detail === 'Far',
     mid = detail === 'Middle',
-    q = quality(detail);
+    compact = !!installation && detail === 'Phone',
+    q = compact ? 0.28 : quality(detail);
   const cherry = paint(0x790f1a, 0.225),
     ivory = paint(0xffebc9, 0.39),
     chrome = paint(0xe4ded4, 0.135, 0.98),
@@ -70,13 +71,22 @@ export function diner(detail: Detail, current: boolean, piece = -1): Model {
         chrome,
         [0, far ? 0.146 : 0.106 + i * 0.029, 0],
         [1.27, far ? 0.113 : 0.031, 0.66],
-        far ? 0 : 0.014,
+        far || compact ? 0 : 0.014,
       );
     block(o, cherry, [0, 0.337, 0.095], [1.32, 0.286, 0.52], far ? 0.04 : 0.073);
     block(o, cherry, [0, 0.618, -0.245], [1.269, 0.862, 0.203], 0.087).rotation.x = -0.065;
-    const count = far ? 0 : mid ? 6 : 12;
+    const count = far ? 0 : compact ? 6 : mid ? 6 : 12;
     for (let i = 0; i < count; i++) {
       const x = ((i + 0.5) / count - 0.5) * 1.19;
+      // Keep the ridged highlight on each cushion with an open curved front.
+      if (compact) {
+        sheet(o, cherry, 4, 1, (u, v) => [
+          x + ((u - 0.5) * 1.19) / count,
+          0.43 + v * 0.598,
+          -0.101 - 0.055 * v + 0.033 * Math.sin(u * Math.PI),
+        ]);
+        continue;
+      }
       block(o, cherry, [x, 0.729, -0.144], [1.19 / count + 0.001, 0.598, 0.102], 0.049).rotation.x = -0.092;
     }
     // Three scallops, with a soft roll along the lower edge.
@@ -94,7 +104,7 @@ export function diner(detail: Detail, current: boolean, piece = -1): Model {
           0.006,
           Array.from({ length: 11 }, (_, i) => trim(i / 10, 1)),
           steps(24),
-          5,
+          compact ? 3 : 5,
         );
     }
     if (!far) {
@@ -114,7 +124,7 @@ export function diner(detail: Detail, current: boolean, piece = -1): Model {
           [0.64, 0.219, 0.32],
         ],
         steps(70),
-        5,
+        compact ? 3 : 5,
       );
       for (const s of [-1, 1])
         pipe(
@@ -129,7 +139,7 @@ export function diner(detail: Detail, current: boolean, piece = -1): Model {
             [s * 0.46, 1.035, -0.152],
           ],
           steps(24),
-          5,
+          compact ? 3 : 5,
         );
     }
   }
@@ -173,7 +183,7 @@ export function diner(detail: Detail, current: boolean, piece = -1): Model {
       put(o, new T.TorusGeometry(r, w, steps(10), Math.max(12, steps(52))), m, [0, y, 0]).rotation.x = Math.PI / 2;
     }
     ring(chrome, 0.253, 0.197, 0.013);
-    if (!far) {
+    if (!far && !compact) {
       ring(chrome, 0.022, 0.178, 0.006);
       ring(chrome, 0.14, 0.043, 0.004);
     }
@@ -192,25 +202,34 @@ export function diner(detail: Detail, current: boolean, piece = -1): Model {
       );
     }
     ring(ivory, 0.702, 0.218, 0.0045);
-    if (!far) for (const y of [0.57, 0.59, 0.61]) ring(chrome, y, 0.21, 0.009);
+    if (!far && !compact) for (const y of [0.57, 0.59, 0.61]) ring(chrome, y, 0.21, 0.009);
   }
   function counter(o: T.Group) {
-    const walnut = far ? paint(0x633f2a) : createShelfMaterial(getMaterialRecipe('wood_oiled')).material;
+    const walnut =
+      far || installation ? paint(0x633f2a) : createShelfMaterial(getMaterialRecipe('wood_oiled')).material;
     const mint = paint(0x72bcae, 0.36, 0.08),
       enamel = paint(0x94af8f, 0.31, 0.18);
     block(o, walnut, [0, 0.08, 0], [2.24, 0.16, 0.74], 0.041);
     block(o, far ? mint : paint(0x357e76, 0.48), [0, 0.49, 0], [2.306, 0.694, 0.808], 0.054);
     if (!far) {
-      for (let i = -13; i <= 13; i++)
+      for (let i = -13; i <= 13; i += compact ? 2 : 1)
         for (const s of [-1, 1])
-          block(o, mint, [i * 0.082, 0.49, s * 0.404], [0.078, 0.687, 0.024], near ? 0.01 : 0);
-      for (let i = -4; i <= 4; i++)
-        for (const s of [-1, 1])
-          block(o, mint, [1.15 * s, 0.49, i * 0.081], [0.024, 0.687, 0.077], near ? 0.01 : 0);
+          block(o, mint, [i * 0.082, 0.49, s * 0.404], [compact ? 0.157 : 0.078, 0.687, 0.024], near ? 0.01 : 0);
+      if (!compact)
+        for (let i = -4; i <= 4; i++)
+          for (const s of [-1, 1])
+            block(o, mint, [1.15 * s, 0.49, i * 0.081], [0.024, 0.687, 0.077], near ? 0.01 : 0);
     }
     for (let i = 0; i < (far ? 1 : 4); i++)
-      block(o, chrome, [0, far ? 0.879 : 0.847 + i * 0.031, 0], [2.4, far ? 0.12 : 0.034, 0.886], far ? 0 : 0.015);
+      block(
+        o,
+        chrome,
+        [0, far ? 0.879 : 0.847 + i * 0.031, 0],
+        [2.4, far ? 0.12 : 0.034, 0.886],
+        far || compact ? 0 : 0.015,
+      );
     block(o, ivory, [0, 0.967, 0], [2.397, 0.065, 0.884], 0.029);
+    if (installation === 'room') return;
     // Mint till with a cash drawer, curved key deck and right-hand crank.
     const x = 0.045;
     block(o, enamel, [x, 1.065, 0], [0.51, 0.13, 0.449], 0.017);
@@ -320,7 +339,7 @@ export function diner(detail: Detail, current: boolean, piece = -1): Model {
         ],
         16,
       );
-    if (!far)
+    if (!far && !compact)
       for (let i = 0; i < 4; i++) {
         const a = i * Math.PI * 0.5;
         put(o, new T.SphereGeometry(0.012, 9, 5), chrome, [

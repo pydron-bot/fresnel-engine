@@ -43,7 +43,7 @@ export function editRoom(
     kind = select('roomKind'),
     angle = select('angle');
   size.replaceChildren(...sizes.map((name, i) => new Option(name, String(i))));
-  style.replaceChildren(...styles.map((s) => new Option(s, s)));
+
   swap.replaceChildren(...furniture.map((k) => new Option(label(k), k)));
   angle.value = 'Inside';
   document.body.classList.add('fitting');
@@ -65,6 +65,9 @@ export function editRoom(
       labels[original.kind] + ' · ' + Number(p.width.toFixed(2)) + ' × ' + p.depth + ' m · Seed ' + p.seed;
     size.value = String(draft.size);
     kind.value = draft.kind;
+    style.replaceChildren(
+      ...styles.filter((s) => s !== 'Fifties' || draft.kind === 'diner').map((s) => new Option(s, s)),
+    );
     style.value = draft.style;
     piece.replaceChildren(...p.items.map((v, i) => new Option(i + 1 + ' · ' + label(v.kind), String(i))));
     piece.value = String(index);
@@ -80,7 +83,7 @@ export function editRoom(
       '<path transform="translate(' +
       p.entry.x +
       ' .14)" d="M-.24 .34L0 0l.24 .34M0 0v.61" stroke="#7ef6ce" stroke-width=".089" fill="none"/>';
-    const paint = ['#8fdbca', '#f6a391', '#a5b6ff'][styles.indexOf(draft.style)];
+    const paint = ['#8fdbca', '#f6a391', '#a5b6ff', '#ff9a94'][styles.indexOf(draft.style)];
     p.items.forEach((a, i) => {
       svg +=
         '<g data-piece="' +
@@ -127,7 +130,16 @@ export function editRoom(
   }
   const selected = () => roomPlan(draft).items[index];
   function layout() {
-    update({ ...draft, kind: kind.value as RoomDesign['kind'], size: Number(size.value), edits: {} }, true);
+    update(
+      {
+        ...draft,
+        style: kind.value !== 'diner' && draft.style === 'Fifties' ? 'Sea glass' : draft.style,
+        kind: kind.value as RoomDesign['kind'],
+        size: Number(size.value),
+        edits: {},
+      },
+      true,
+    );
   }
   size.onchange = kind.onchange = layout;
   style.onchange = () => update({ ...draft, style: style.value as RoomDesign['style'] });
