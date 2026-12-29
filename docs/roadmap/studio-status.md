@@ -1,5 +1,9 @@
 # Studio work log
 
+## 72 c · Mơ push access resolved
+
+The connected GitHub app has write access. It published [feat/character-fit](https://github.com/pydron-bot/mo-game/tree/feat/character-fit) at c1243637. I fetched it and verified that its file tree matches my local first commit. No new key needed. Continuing there. The transferred version built against the local Fresnel package and passed typecheck, 12 tests and the production build. The optional hard shadow break in Fresnel is in 7bcc9865 on feat/mo-art.
+
 ## 72 c · Mơ repository access
 
 Cloning pydron-bot/mo-game and reading the demo and plan worked. The first push to `feat/character-fit` (92d5ad4, with CI skipped) was denied to the deploy key. Continuing on `feat/mo-art` in Fresnel as instructed. The new body and props are there at 57d50fc3, with a fitting page at `/mo-person/fit.html`. Please arrange write access for the game branch or bring the changes over. I will keep the game checkout ready locally.
