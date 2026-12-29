@@ -45,10 +45,10 @@ export interface InteriorRoomInputs {
   hi?: N;
   /** 1 on upper floors, 0 on ground-floor shops (controls blinds, curtains & TVs). */
   above?: N;
-  /** Skip curtains (e.g. glass office curtain walls). */
-  noCurtains?: boolean;
-  /** Blind height fraction limit (default 0.42). */
-  blindDrop?: number;
+  /** Skip curtains (e.g. glass office curtain walls), or a 0..1 float node. */
+  noCurtains?: boolean | N;
+  /** Blind height fraction limit (default 0.42), or a float node. */
+  blindDrop?: number | N;
   /** Skip interior props (picture frame & shelves) for phone/low tiers. */
   small?: boolean;
   /** Lighting state: `night` (0..1), `time` (seconds), `lit` (0..1 room lit weight). */
@@ -155,9 +155,10 @@ export function interiorRoom(o: InteriorRoomInputs): InteriorRoomResult {
   const lampFall = float(1).div(dot(lampAt, lampAt).mul(0.24).add(0.62)).toVar();
 
   // Curtains at the sides and office blinds at the top.
-  const drape = o.noCurtains
+  const hasCurtains = o.noCurtains === true ? float(0) : o.noCurtains ? float(1).sub(o.noCurtains) : float(1);
+  const drape = o.noCurtains === true
     ? float(0)
-    : step(half.mul(mix(float(1.02), float(0.5), fract(h2.mul(7.7)))), abs(gx)).mul(above);
+    : step(half.mul(mix(float(1.02), float(0.5), fract(h2.mul(7.7)))), abs(gx)).mul(above).mul(hasCurtains);
   const blind = step(mix(hi, lo, fract(h3.mul(5.3)).mul(o.blindDrop ?? 0.42)), gy).mul(above).mul(step(0.4, h1));
   const folds = sin(gx.mul(34)).mul(0.13).mul(float(1).sub(smoothstep(0.03, 0.09, px))).add(0.87);
   const cloth = mix(vec3(0.72, 0.62, 0.5), vec3(0.62, 0.34, 0.36), step(0.75, h3)).mul(folds);

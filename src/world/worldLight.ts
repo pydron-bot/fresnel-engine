@@ -1042,15 +1042,28 @@ export function addLivingWindows(material: THREE.NodeMaterial, cellsPerTile = 16
   });
 }
 
+const mistWeights = new WeakMap<THREE.Material, number>();
+let sharedMistWeight: N = null;
+function mistWeightUniform(): N {
+  if (!sharedMistWeight) {
+    sharedMistWeight = (uniform(1) as N)
+      .onReference(({ material }: { material: THREE.Material }) => material)
+      .onObjectUpdate(({ material }: { material: THREE.Material }) => mistWeights.get(material) ?? 1);
+  }
+  return sharedMistWeight;
+}
+
 /**
  * The dawn mist on a material (original `cityMesh.ts` buildings: albedo toward the mist colour by 0.42 × mist, plus
  * a faint glow), `weight` the district weight (1 in the old town and the residential streets, 0.2 elsewhere).
  */
 export function addMorningMist(material: THREE.NodeMaterial, weight: number): void {
-  // Evaluate `worldMist` once per fragment (shared node) instead of once in color and again in emissive.
-  const m = worldMist(positionWorld.xz, standingPosition.y, float(weight)).toVar();
+  mistWeights.set(material, weight);
+  // Evaluate `worldMist` once per fragment (shared node) with a per-material uniform so districts share one build.
+  const m = worldMist(positionWorld.xz, standingPosition.y, mistWeightUniform()).toVar();
   fx(material).add({
     id: 'morning-mist',
+    shape: 'uniform',
     slots: {
       color: (prev) => vec4(mix((prev as N).rgb, worldMistColour(), m.mul(0.42)), (prev as N).a),
       emissive: (prev) => (prev as N).add(worldMistColour().mul(m).mul(0.06)),

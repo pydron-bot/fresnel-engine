@@ -6,6 +6,7 @@
  * (0.9 m) so building footprints stay visible while occluded players/cars remain readable.
  */
 import { setShadowCut } from '../webgpu/core/shadowCut';
+import { idOf } from '../webgpu/core/twinShape';
 import * as THREE from 'three/webgpu';
 import {
   cameraPosition, Discard, distance, dot, float, floor, Fn, If, length, mod, normalize, positionGeometry, positionWorld,
@@ -161,6 +162,7 @@ export function addSeeThrough(material: THREE.NodeMaterial, u: SeeThroughUniform
   };
   set.add({
     id: 'see-through',
+    shape: `u${idOf(u)}`,
     slots: {
       color: (prev) => Fn(() => {
         cut();

@@ -200,6 +200,8 @@ export {
   FACADE_FEATURE,
   FRIEZE,
   GROUND_FLOOR,
+  facadeKindNode,
+  facadeWallOf,
   finishBuildings,
   finishBuildingSteps,
   finishFacadeMaterial,
