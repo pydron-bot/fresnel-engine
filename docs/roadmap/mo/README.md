@@ -14,6 +14,8 @@ The small cream arc repeats the curve of her grin. I invented this mark for the 
 
 ![High ponytail, mustard hoodie and three water marks](girl-b.jpg)
 
+[See B on the Fresnel rig, both outfits, phone views and costs](turn.md).
+
 The black ponytail projects beyond the shoulders, a useful direction cue in a small overhead view. The three cream ripples near the hem are a new mark for the game. The front panel carries the ripples, the back stays plain.
 
 ## A · The village pond · chosen
