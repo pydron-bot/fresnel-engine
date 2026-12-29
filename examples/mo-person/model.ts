@@ -17,61 +17,73 @@ function props(rig: HumanoidRig, close: boolean) {
   const mm = (b: T.Object3D) => b.getWorldPosition(new T.Vector3()).multiplyScalar(1000);
   const right = mm(rig.gripR),
     left = mm(rig.gripL);
-  const { x, z } = right;
-  const staff = (height: number, width: number, tone: number, y: number) => {
-    g.loft(
+  const dark = 0x47261b;
+  const shaft = (y: number, r: number): [number, number, number, number, number] => [
+    y,
+    r,
+    r,
+    right.x + 0.016 * (y - 1110),
+    right.z - 0.018 * (y - 1110),
+  ];
+  g.loft('handR', 0xe2a448, [shaft(1428, 1), shaft(1427, 11), shaft(18, 12), shaft(17, 1)], 10);
+  for (let i = 0; i < 8; i++) {
+    const h = 48 + 175 * i;
+    g.loft('handR', dark, [shaft(h + 11, 12), shaft(h + 7, 15), shaft(h + 3, 14)], 8);
+    g.loft('handR', 0xeab950, [shaft(h + 7, 16), shaft(h + 4, 15)], 8);
+  }
+  for (const s of [-1, 1])
+    g.stroke(
       'handR',
-      tone,
-      [
-        [y + height, 1, 1, x, z],
-        [y + height, width, width, x, z],
-        [y, width, width, x, z],
-        [y, 1, 1, x, z],
-      ],
-      8,
+      dark,
+      [1427, 15].map((y) => [right.x + 0.016 * (y - 1110) + s * 11, y, right.z - 0.018 * (y - 1110) + 4]),
+      2.4,
+      2.4,
     );
-  };
-  staff(1452, 14, 0xde9f44, 2);
-  for (let i = 0; i < 8; i++) staff(11, 17, 0x955720, 112 + i * 173);
-  // Hold the brim at its upper edge. The apex points away from the hip.
+  // The cone leans away from the wrist. Its near edge tucks into her fingers.
   const brim = (u: number, t: number): Point => {
     const a = u * 2 * Math.PI;
     return [
-      left.x + 14 + 141 * (1 - t) - t * 36 * Math.cos(a),
-      left.y - 185 + t * 185 * Math.cos(a),
-      left.z + 187 * t * Math.sin(a),
+      left.x + 24 + 144 * (1 - t) + t * (85 * Math.sin(a) - 22 * Math.cos(a)),
+      left.y - 119 + 185 * t * Math.cos(a) + 19 * (1 - t),
+      left.z - 12 - 143 * (1 - t) + t * (73 * Math.sin(a) + 12 * Math.cos(a)),
     ];
   };
-  const sides = close ? 48 : 20;
-  g.surface(sides, 1, 'handL', 0xf0bc65, (u, v) => brim(u, v), true);
-  for (const face of [-1, 1])
-    for (const r of [0.22, 0.45, 0.69, 0.86, 1]) {
-      g.surface(
-        sides,
-        1,
-        'handL',
-        0x99602e,
-        (u, v) => {
-          const p = brim(u, r - v * (r === 1 ? 0.042 : 0.012));
-          p[0] += 2 * face;
-          return p;
-        },
-        true,
-      );
-    }
-  for (let i = 0; i < 10; i++) g.stroke('handL', 0xd29845, [brim(i / 10, 0.04), brim(i / 10, 0.98)], 1, 1, 3);
-  const [a, b, c] = brim(0.45, 1);
-  g.stroke(
-    'handL',
-    0xec942a,
-    [
-      [a, b, c],
-      [a + 6, b - 74, c - 8],
-      [a - 11, b - 150, c + 24],
-    ],
-    9,
-    13,
-  );
+  const sides = close ? 42 : 22;
+  g.surface(sides, 1, 'handL', 0xf6c978, (u, v) => brim(u, v), true);
+  for (const r of [0.25, 0.46, 0.68, 0.86, 1]) {
+    g.surface(
+      sides,
+      1,
+      'handL',
+      r === 1 ? dark : 0xa97039,
+      (u, v) => {
+        const p = brim(u, r - v * (r === 1 ? 0.033 : 0.011));
+        p[0] -= 2;
+        p[2] += 2;
+        return p;
+      },
+      true,
+    );
+  }
+  for (let i = 0; i < 16; i++) {
+    const p = brim(i / 16, 0.04),
+      q = brim(i / 16, 1);
+    g.stroke('handL', i % 4 ? 0xb4773a : dark, [p, q], 1.3, 1.8, 3);
+  }
+  for (const s of [-1, 1]) {
+    const [x, y, z] = brim(0.49 + s * 0.024, 0.99);
+    g.loft(
+      'handL',
+      s > 0 ? 0xe8a43c : 0xb16b22,
+      [
+        [y + 51, 13, 5, x, z],
+        [y + 3, 13, 5, x + s * 6, z],
+        [y - 87, 12, 4, x + s * 8, z + 7],
+        [y - 131 - s * 25, 15, 4, x + s * 12, z + 10],
+      ],
+      5,
+    );
+  }
   const geo = g.geometry();
   // Put both props in the bind frame, centered on their sockets.
   const p = geo.attributes.position,
@@ -95,7 +107,7 @@ function props(rig: HumanoidRig, close: boolean) {
 }
 
 export function createMoGirl(close = false, ink = false) {
-  const rig = buildHumanoidRig(humanoidDims({ height: 0.875, shoulders: 0.78, limbs: 0.82, hips: 1.18 }));
+  const rig = buildHumanoidRig(humanoidDims({ height: 0.875, shoulders: 0.64, limbs: 0.82, hips: 1.18 }));
   const group = new T.Group();
   group.add(rig.root);
   const extra = followers(rig, close);
@@ -153,14 +165,16 @@ export function createMoGirl(close = false, ink = false) {
     extra.eyes.scale.y = extra.smile.scale.y = 1;
     extra.brows.position.y = browY;
     show(dream);
-    rig.bones.upperArmL.rotation.z = dream ? 0.2 : 0.07;
-    rig.bones.upperArmR.rotation.z = dream ? -0.21 : -0.07;
-    rig.bones.lowerArmR.rotation.x = dream ? -1.6 : -0.095;
-    rig.bones.lowerArmL.rotation.x = dream ? -0.21 : -0.095;
-    rig.bones.thighL.rotation.z = 0.039;
-    rig.bones.thighR.rotation.z = -0.039;
-    rig.bones.footL.rotation.y = 0.145;
-    rig.bones.footR.rotation.y = -0.145;
+    rig.bones.upperArmL.rotation.z = dream ? 0.145 : 0.095;
+    rig.bones.upperArmR.rotation.z = dream ? -0.19 : -0.09;
+    rig.bones.upperArmR.rotation.y = dream ? -0.209 : 0;
+    rig.bones.upperArmR.rotation.x = dream ? 0.322 : 0;
+    rig.bones.lowerArmR.rotation.x = dream ? -2.247 : -0.095;
+    rig.bones.lowerArmL.rotation.x = dream ? 0.12 : -0.095;
+    rig.bones.thighL.rotation.z = 0;
+    rig.bones.thighR.rotation.z = 0;
+    rig.bones.footL.rotation.y = dream ? 0.145 : 0.32;
+    rig.bones.footR.rotation.y = dream ? -0.145 : -0.32;
     group.updateMatrixWorld(true);
     for (const prop of [extra.bamboo, extra.leaf]) {
       prop
