@@ -1,5 +1,13 @@
 # Studio work log
 
+## Job 64 · verified · feat/studio-effects at ac5f356a
+
+All 30 Studio scripts passed. Unit tests across eight shards gave 6,559 passes and one existing skip. I reviewed the first-hour and effects screenshots. The final typecheck caught a widened string after I shared the device tier. I gave the parameter its EffectTier type, checked that esbuild emitted identical JavaScript to b43e7553, and ran the full typecheck again successfully. The builds and both production walkthroughs below apply to that same code.
+
+Suggested changelog — Start from twelve effects, edit curves in daylight, darkness or rain, and attach a copy to a Studio scene or world object. Let it play continuously, on approach or when tapped or bumped.
+
+Next is Job 65 once the notes confirm rc.102 on main, then 66.
+
 ## Job 64 · pictures from the built site · feat/studio-effects at b43e7553
 
 Both production browser passes completed on desktop and touch emulation (SwiftShader default and forced WebGL 2). Checked all the views. Typecheck, library, package check, Studio and site builds passed.
