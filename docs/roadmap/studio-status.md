@@ -1,5 +1,13 @@
 # Studio work log
 
+## 70 D and small fit changes · feat/studio-person-2 · d4964773
+
+The clean head for 204 B is still af40ebe1. All 32 bare views match the earlier lit head captures byte for byte. The newer tip adds the requested [surface and fit changes](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-person-2/docs/benchmarks/studio-person/body/finish/README.md). No new clothes or alternate haircuts. The GPU trial folder is untouched.
+
+Seven focused tests and strict checking passed. I checked all 80 body, 68 portrait and 64 hairline views on software WebGL 2 and WebGPU. High body fell from 142,981 to 130,605 triangles by using fewer, wider groups of flyaway strands. Phone is 24,033 with the new shoe edge. Both take 10 draws. Phone portrait is 24,893 and 8 draws. A few small highlights remain in the hair and fingers still curl as one with the hand. Full branch regression checks are queued.
+
+Suggested release line — The street character wears darker knit and washed denim with fitted pockets. The hair tips hold together better across the walk and run.
+
 ## 71 · Shepherd fit · feat/studio-from-pictures · 6032218f
 
 [Side overlay, gait, old and new phone views](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-from-pictures/docs/benchmarks/from-pictures/dog/fit/README.md). The animal study fits each rest mesh before growing the coat. Wider ears, shallow eyes fitted to the skull, narrower wrists and hocks, four toes weighted to each paw and a softer brush. The game and stock shepherd are unchanged. The muzzle is still rounder than the drawing and the far ear can look narrow.
