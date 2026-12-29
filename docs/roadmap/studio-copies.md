@@ -51,3 +51,16 @@ The editor keeps the original object hierarchies for ray hits, surface placement
 - `npm test -- tests/studioCopies.test.ts tests/streaming.test.ts` checks seeded colors, hiding and restoring, GLB picking, per-copy detail, animation fallback, colliders, reset and undo.
 - `node tools/editor/copies-smoke.mjs` drives the touch editor. Add `--webgpu` to repeat with WebGPU.
 - The initial 20-barrel measurement on commit `fb70a795` used a four-part GLB in one tile. Both backends went from 80 to 4 model draws, with 9,680 model triangles. The same camera with terrain and the full-screen pass went from 82 to 6 draws.
+
+## Yard with 300 copies of six models
+
+I ran the yard on the phone tier in Chromium at 720 × 405. It uses a moving camera, prewarms, settles for three frames and samples 24 consecutive animation frame intervals. Other local checks were running on the same machine. These are software renderers. The intervals include contention for CPU time and give no estimate of frame rate on a physical phone.
+
+| Software backend | Peak draws | Peak triangles | New pipelines in play | Median interval | 95th percentile | Renderer resources | JS heap after GC |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| WebGL 2 | 143 | 188,007 | 0 | 350.0 ms | 416.6 ms | 18.80 MiB | 17.78 MiB |
+| WebGPU | 143 | 188,007 | 0 | 283.3 ms | 599.9 ms | 18.61 MiB | 17.66 MiB |
+
+The six models account for 127 part draws after grouping, down from 1,450 if submitted individually. The whole rendered frame includes the terrain and output pass. The caps are 165 draws and 310,000 triangles. The renderer resource estimate comes from `renderer.info.memory.total`. Heap is the browser's `Runtime.getHeapUsage().usedSize` after forcing collection with the yard open. The two numbers describe different accounting systems and should not be added. Both views use the same seeded palette.
+
+[Overview](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-shell/docs/roadmap/copies/WebGPU.png) · [Close view](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-shell/docs/roadmap/copies/WebGPU-detail.png)
