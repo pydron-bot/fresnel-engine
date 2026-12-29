@@ -70,15 +70,19 @@ export function hair(phone: boolean, street = false) {
     // and bends over the ear without flipping the texture at an inflection.
     const frames = guide.computeFrenetFrames(steps, false);
     const offset = n * 0.354;
-    function strand(u: number, v: number, j: number, extra = 0) {
+    function center(v: number) {
       const t = guide.getPointAt(v);
       if (street) {
         // Vary the outer silhouette even when the thin fibres are subpixel.
-        const bend = smooth(v, 0.22, 0.73);
-        t.x += bend * (0.009 * Math.sin(n * 17 + v * 16) + 0.009 * Math.sign(t.x));
+        const bend = smooth(v, 0.22, 0.7);
+        t.x += bend * (0.009 * Math.sin(n * 17 + v * 16) + 0.01 * Math.tanh(t.x * 46));
         t.z += bend * 0.008 * Math.cos(n * 11 + v * 18);
         t.y += smooth(v, 0.64, 1) * (0.011 * Math.sin(n * 17) + 0.004);
       }
+      return t;
+    }
+    function strand(u: number, v: number, j: number, extra = 0) {
+      const t = center(v);
       const theta = 2 * Math.PI * u + twist * v + n;
       const fullness = (0.22 + 0.78 * smooth(v, 0, 0.15)) * (1 - 0.76 * smooth(v, 0.72, 1));
       t.addScaledVector(frames.normals[j], ((w + extra) * fullness * Math.cos(theta)) / 3200);
@@ -88,7 +92,7 @@ export function hair(phone: boolean, street = false) {
     locks.grid(sides, steps, (u, v, i, j) => {
       const p = strand(u, v, j);
       p.y += 0.009 * Math.sin((i % sides) * 28 + n) * smooth(v, 0.8, 1);
-      const normal = p.clone().sub(guide.getPointAt(v)).normalize();
+      const normal = p.clone().sub(center(v)).normalize();
       const shine = 0.58 + 0.38 * normal.dot(new T.Vector3(-0.4, 0.5, 0.76)) + 0.19 * Math.sin(17 * v + n);
       const color = new T.Color().setScalar(light * Math.max(0.21, shine));
       return { p, uv: [u + offset, 1 - v], color };

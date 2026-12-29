@@ -94,9 +94,9 @@ export function dress(atlas: T.Texture, phone: boolean, street = false) {
       [488, 341, 2230, 0],
       [500, 352, 2290, 0],
       [514, 365, 2350, 0],
-      [519, 365, 2400, 0],
-      [514, 360, 2422, 0],
-      [510, 358, 2435, 0],
+      [521, 371, 2430, 0],
+      [522, 374, 2472, 0],
+      [521, 373, 2488, 0],
     );
   function refine(rows: number[][], start: number) {
     // Mix only within each interval. Preserve all boundary and cuff rows.
@@ -145,7 +145,7 @@ export function dress(atlas: T.Texture, phone: boolean, street = false) {
       const shade =
         (j === 3 ? 0.56 : j < 3 ? 0.86 : 1) * (1 + 0.012 * r + 0.06 * Math.sin(6 * a + v * 15) - hem * 0.1);
       return {
-        p: xyz(x + Math.sin(a) * r, y + hem * (13 * Math.sin(3 * a) + 8 * Math.cos(5 * a)), z - f * r),
+        p: xyz(x + Math.sin(a) * r, y + hem * (15 * Math.sin(3 * a) + 8 * Math.cos(5 * a)), z - f * r + 12 * hem),
         color: new T.Color().setScalar(shade),
       };
     }
@@ -208,8 +208,8 @@ export function dress(atlas: T.Texture, phone: boolean, street = false) {
         [538, 1540, 141, 162, 0],
         [548, 1670, 126, 146, 0],
         [556, 1800, 115, 131, 0],
-        [565, 1950, 108, 118, 0],
-        [576, 2070, 112, 122, 0],
+        [565, 1950, 117, 133, 0],
+        [576, 2070, 121, 135, 0],
         [589, 2160, 117, 126, 0],
         [606, 2290, 119, 123, 0],
         [625, 2440, 110, 120, 0],
@@ -217,7 +217,8 @@ export function dress(atlas: T.Texture, phone: boolean, street = false) {
         [657, 2700, 97, 103, 0],
         [664, 2750, 96, 98, 0],
         [664, 2770, 89, 92, 0],
-        [674, 2935, 83, 88, 0],
+        [674, 2935, 92, 100, 0],
+        [674, 2943, 58, 60, 0],
       );
     const sleeve = street ? refine(sections, 4) : sections;
     const n = rim.length;
@@ -241,7 +242,7 @@ export function dress(atlas: T.Texture, phone: boolean, street = false) {
           : Math.sin(a * 4 + j) * 4 * smooth(j, 3, 9);
         const p = xyz(
           sign * (x + Math.cos(a) * (w + crease)),
-          y - slope * Math.cos(a) + 7 * Math.sin(3 * a + j),
+          y - slope * Math.cos(a) + 7 * Math.sin(3 * a + (street ? 0.017 * y : j)),
           1170 + (d + crease) * Math.sin(a),
         );
         if (j === 0) p.copy(edge.p);

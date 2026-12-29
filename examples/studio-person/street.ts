@@ -107,7 +107,7 @@ function trousers(g: Surface, weights: Weight[], high: boolean) {
           const knee = pinch(h - 480 + 21 * along) + 0.75 * pinch(h - 433 - 24 * along);
           const ankle = pinch(h - 131 - 14 * along) + 0.5 * pinch(h - 165 + 11 * along);
           const hip = pinch(h - 873 - 37 * u) + 0.6 * pinch(h - 849 - 26 * u);
-          const relief = 3.6 * knee + 3.3 * ankle + 3.7 * hip;
+          const relief = 4.5 * knee + 4.1 * ankle + 3.8 * hip;
           const fold = relief * (1 - 0.45 * Math.cos(3 * a));
           const dx = -along * relief * 0.6 * (1 - smooth(h, 766, 796));
           const depth = spread * (d + fold + 2 * Math.sin(5 * a + 0.01 * h));
@@ -115,11 +115,11 @@ function trousers(g: Surface, weights: Weight[], high: boolean) {
           const dz = depth + d * seat * (front > 0 ? 0.38 : 1);
           const y = h + ridge(h - 92, 32) * 2.7 * Math.sin(3 * a);
           // Lift the outseam and pick out the top-stitch and waistband.
-          const border = i === cols ? 1.36 : i === 0 ? 0.79 : 1;
+          const border = i === cols ? 1.55 : i === 0 ? 0.68 : 1;
           const wash =
             border *
-            (1 + relief * 0.046 + 0.08 * Math.sin(11 * a + sign * h * 0.009)) *
-            (h === 953 || h === 97 ? 0.63 : 1);
+            (1 + relief * 0.064 + 0.08 * Math.sin(11 * a + sign * h * 0.009)) *
+            (h === 953 || h === 97 ? 0.54 : front > 0 && h >= 862 && i === 1 ? 0.76 : 1);
           g.vertices.push({
             p: new T.Vector3(sign * (x + dx), y, z + front * dz).multiplyScalar(0.001),
             color: new T.Color().setScalar(wash),
@@ -269,7 +269,7 @@ function clothing(level: number) {
     );
     const hand: HumanoidBone = s === 'L' ? 'handL' : 'handR';
     const palm = [
-      [879, 18, 18, 195, -5],
+      [855, 15, 16, 196, -5],
       [815, 21, 25, 201, -5],
       [789, 22, 35, 211, 0],
       [748, 21, 38, 215, -2],
@@ -279,7 +279,7 @@ function clothing(level: number) {
     rings(
       sign,
       palm.map(([y, w, d, x, z]) => [y, w, d, x, z, peach]),
-      fixed(hand),
+      (h) => [s === 'L' ? 'lowerArmL' : 'lowerArmR', hand, 1 - smooth(h, 783, 848)],
       near ? 10 : 6,
     );
     if (near) {
@@ -538,6 +538,8 @@ export function street(level: number, portrait: Piece[]) {
       } else if (mode === 'Rest') {
         rig.bones.upperArmL.rotation.z = 0.106;
         rig.bones.upperArmR.rotation.z = -0.106;
+        rig.bones.thighL.rotation.z = 0.016;
+        rig.bones.thighR.rotation.z = -0.016;
       } else mixer.clipAction(clips.find((c) => c.name === mode)!).play();
     }
     if (path) {
