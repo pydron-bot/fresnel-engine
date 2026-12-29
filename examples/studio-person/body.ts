@@ -1,8 +1,10 @@
+import { createShelfMaterial } from '../../src/experimental/materialsShelf/shelfMaterial';
+import { getMaterialRecipe } from '../../src/experimental/materialsShelf/recipes';
 import { complexion } from './head';
 import * as T from 'three/webgpu';
 import { Surface, xyz, smooth, lerp, curve, canvasMap } from './mesh';
 
-export function dress(atlas: T.Texture, phone: boolean) {
+export function dress(atlas: T.Texture, phone: boolean, street = false) {
   const neck = new Surface(),
     top = new Surface();
   const rings = phone ? 32 : 76;
@@ -22,17 +24,19 @@ export function dress(atlas: T.Texture, phone: boolean) {
     };
   });
   const base = neck.build(complexion(atlas, true), 'Neck');
-  const fabric = canvasMap(128, 128, (c) => {
-    c.fillStyle = '#fcfcfc';
-    c.fillRect(0, 0, 128, 128);
-    for (let j = 0; j < 128; j += 4)
-      for (let i = 0; i < 128; i += 4) {
-        c.fillStyle = 'rgba(40,40,40,' + (0.1 + 0.07 * Math.sin(i + j * 23)) + ')';
-        c.fillRect(i, j, 1, 3);
-        c.fillRect(i + 1, j + 2, 1, 1);
-      }
-  });
-  fabric.wrapS = fabric.wrapT = T.RepeatWrapping;
+  const fabric = street
+    ? null
+    : canvasMap(128, 128, (c) => {
+        c.fillStyle = '#fcfcfc';
+        c.fillRect(0, 0, 128, 128);
+        for (let j = 0; j < 128; j += 4)
+          for (let i = 0; i < 128; i += 4) {
+            c.fillStyle = 'rgba(40,40,40,' + (0.1 + 0.07 * Math.sin(i + j * 23)) + ')';
+            c.fillRect(i, j, 1, 3);
+            c.fillRect(i + 1, j + 2, 1, 1);
+          }
+      });
+  if (fabric) fabric.wrapS = fabric.wrapT = T.RepeatWrapping;
   // Collar, seams, shoulders, ribcage and waist. Shape the neckline down
   // in front and carry its back above the lower end of the nape.
   const profile = [
@@ -58,9 +62,12 @@ export function dress(atlas: T.Texture, phone: boolean) {
     [372, 241, 1860, 0],
     [379, 247, 1995, 0],
     [404, 260, 2130, 0],
-    [430, 270, 2200, 0],
+    [456, 292, 2200, 0],
+    [508, 339, 2320, 0],
+    [551, 386, 2430, 0],
+    [564, 394, 2510, 0],
   ];
-  const cols = phone ? 40 : 80;
+  const cols = phone ? (street ? 20 : 40) : 80;
   top.grid(cols, profile.length - 1, (u, v, i, j) => {
     const a = (u - 0.5) * 2 * Math.PI;
     const [w, d, h, drop] = profile[j];
@@ -119,8 +126,12 @@ export function dress(atlas: T.Texture, phone: boolean) {
       [559, 1820, 132, 138, 0],
       [562, 1850, 119, 127, 0],
       [566, 1896, 128, 133, 0],
-      [572, 1980, 115, 127, 0],
-      [590, 2350, 102, 108, 0],
+      [611, 1980, 115, 127, 0],
+      [648, 2260, 119, 125, 0],
+      [654, 2500, 112, 118, 0],
+      [666, 2720, 107, 109, 0],
+      [671, 2770, 89, 92, 0],
+      [684, 2945, 83, 88, 0],
     ];
     const n = rim.length;
     top.grid(
@@ -140,21 +151,25 @@ export function dress(atlas: T.Texture, phone: boolean) {
         if (j === 1) p.lerp(edge.p, 0.4);
         return {
           p,
+          arm: smooth(j, 0, 4),
           uv: [u * 4, 1 - v * 5],
           color: new T.Color(0x31584f).multiplyScalar(
-            (j === 0 ? 0.62 : 0.93) - 0.17 * Math.sin(a) + 0.15 * Math.cos(a),
+            (j === 0 ? 0.62 : j >= 15 ? 0.74 : 0.93) - 0.17 * Math.sin(a) + 0.15 * Math.cos(a),
           ),
         };
       },
       sign < 0,
     );
   }
-  return [
-    base,
-    top.build(
-      new T.MeshStandardMaterial({ map: fabric, vertexColors: true, side: T.DoubleSide, roughness: 0.92 }),
-      'Pine jersey',
-      0,
-    ),
-  ];
+  const shirt = street
+    ? createShelfMaterial({
+        ...getMaterialRecipe('cotton'),
+        tileMeters: 0.034,
+        relief: 0.06,
+        baseColor: 0x2b4c42,
+        altColor: 0x1a332a,
+        accentColor: 0x3d6256,
+      }).material
+    : new T.MeshStandardMaterial({ map: fabric, vertexColors: true, side: T.DoubleSide, roughness: 0.92 });
+  return [base, top.build(shirt, 'Pine jersey', 0)];
 }

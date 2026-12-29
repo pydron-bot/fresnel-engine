@@ -1,5 +1,6 @@
 import * as T from 'three/webgpu';
 import { face, complexion, eyes, smile } from './head';
+import { street } from './street';
 import { hair } from './hair';
 import { dress } from './body';
 import type { Pose } from './mesh';
@@ -15,7 +16,7 @@ await renderer.init();
 renderer.setSize(720, 720, false);
 const scene = new T.Scene();
 scene.background = new T.Color(0xf2eae0);
-const camera = new T.PerspectiveCamera(24, 1, 0.04, 9);
+const camera = new T.PerspectiveCamera(24, 1, 0.04, 60);
 camera.filmGauge = 24;
 camera.setFocalLength(85);
 const light = new T.DirectionalLight(0xfff6ef, 1.75);
@@ -37,15 +38,15 @@ const tier = document.querySelector<HTMLSelectElement>('#tier')!;
 const view = document.querySelector<HTMLSelectElement>('#view')!;
 const smileButton = document.querySelector<HTMLButtonElement>('#smile')!;
 const live = document.querySelector<HTMLButtonElement>('#live')!;
-function create(phone: boolean) {
+function create(phone: boolean, street = false) {
   const ocular = eyes(phone);
-  const skin = face(phone);
+  const skin = face(phone, street);
   return [
     skin.build(complexion(atlas), 'Face'),
     ocular.eyes,
     smile(ocular.lashes, phone),
-    ...dress(atlas, phone),
-    hair(phone),
+    ...dress(atlas, phone, street),
+    hair(phone, street),
   ];
 }
 const builds = new Map<boolean, ReturnType<typeof create>>();
@@ -53,7 +54,10 @@ let current: ReturnType<typeof create> = [];
 let frame = 0;
 let smiling = false,
   playing = false;
-function render(extra: Partial<Pose> = {}) {
+const motion = document.querySelector<HTMLSelectElement>('#motion')!;
+const levels = new Map<number, ReturnType<typeof street>>();
+let visible: ReturnType<typeof street> | undefined;
+function render(extra: Partial<Pose> = {}, time = 0.25, angle = 0.17) {
   const [key, power, x, y, z, fill, bounce, strength, bg] = lighting[rig.selectedIndex];
   light.color.setHex(key);
   light.position.set(x, y, z);
@@ -63,21 +67,39 @@ function render(extra: Partial<Pose> = {}) {
   sky.intensity = strength;
   (scene.background as T.Color).setHex(bg);
   const phone = tier.value === 'Phone';
-  if (!builds.has(phone)) builds.set(phone, create(phone));
-  const pieces = builds.get(phone)!;
-  if (pieces !== current) {
+  const distance = view.selectedIndex - 5;
+  motion.hidden = distance < 0;
+  visible?.group.removeFromParent();
+  if (distance >= 0) {
     for (const p of current) p.mesh.removeFromParent();
-    current = pieces;
-    for (const p of current) scene.add(p.mesh);
+    current = [];
+    const level = distance === 0 ? Number(phone) : distance;
+    if (!levels.has(level)) levels.set(level, street(level, level < 2 ? create(level === 1, true) : []));
+    visible = levels.get(level)!;
+    scene.add(visible.group);
+    visible.play(motion.value, time, { turn: 0, blink: 0, look: 0, smile: Number(smiling), ...extra });
+    const radius = [2.56, 5, 15, 40][distance];
+    camera.setFocalLength(31);
+    camera.position.set(radius * Math.sin(angle), 0.855, radius * Math.cos(angle));
+    camera.lookAt(0, 0.855, 0);
+  } else {
+    camera.setFocalLength(85);
+    if (!builds.has(phone)) builds.set(phone, create(phone));
+    const pieces = builds.get(phone)!;
+    if (pieces !== current) {
+      for (const p of current) p.mesh.removeFromParent();
+      current = pieces;
+      for (const p of current) scene.add(p.mesh);
+    }
+    const pose = { turn: 0, blink: 0, look: 0, smile: Number(smiling), ...extra };
+    for (const p of current) p.pose(pose);
+    const waist = view.value === 'Waist';
+    const a = [0, 0.69, Math.PI / 2, 0.19, 0][view.selectedIndex];
+    const radius = waist ? 2.38 : view.selectedIndex === 4 ? 0.5 : 1.3;
+    const cy = waist ? -0.158 : view.selectedIndex === 4 ? 0.009 : -0.014;
+    camera.position.set(Math.sin(a) * radius, cy, 0.015 + Math.cos(a) * radius);
+    camera.lookAt(0, cy, 0.015);
   }
-  const pose = { turn: 0, blink: 0, look: 0, smile: Number(smiling), ...extra };
-  for (const p of current) p.pose(pose);
-  const waist = view.value === 'Waist';
-  const a = [0, 0.69, Math.PI / 2, 0.19, 0][view.selectedIndex];
-  const radius = waist ? 2.38 : view.selectedIndex === 4 ? 0.5 : 1.3;
-  const cy = waist ? -0.158 : view.selectedIndex === 4 ? 0.009 : -0.014;
-  camera.position.set(Math.sin(a) * radius, cy, 0.015 + Math.cos(a) * radius);
-  camera.lookAt(0, cy, 0.015);
   renderer.info.reset();
   renderer.render(scene, camera);
   const { drawCalls, triangles } = renderer.info.render;
@@ -89,15 +111,18 @@ function render(extra: Partial<Pose> = {}) {
 function tick(ms: number) {
   if (!playing) return;
   const t = ms / 1000;
-  render({
-    turn: Math.sin(t * 1.14) * 0.51,
-    look: 0.76 * Math.sin(t * 1.39),
-    blink: Math.max(0, 1 - Math.abs((t % 3) - 1.4) * 9),
-    smile: smiling ? 1 : 0.5 - 0.5 * Math.cos(t * 1.85),
-  });
+  render(
+    {
+      turn: Math.sin(t * 1.14) * 0.51,
+      look: 0.76 * Math.sin(t * 1.39),
+      blink: Math.max(0, 1 - Math.abs((t % 3) - 1.4) * 9),
+      smile: smiling ? 1 : 0.5 - 0.5 * Math.cos(t * 1.85),
+    },
+    t,
+  );
   frame = requestAnimationFrame(tick);
 }
-rig.onchange = view.onchange = tier.onchange = () => render();
+motion.onchange = rig.onchange = view.onchange = tier.onchange = () => render();
 smileButton.onclick = () => {
   smiling = !smiling;
   smileButton.setAttribute('aria-pressed', String(smiling));
@@ -112,6 +137,13 @@ live.onclick = () => {
 };
 render();
 Object.assign(window, {
+  streetView: (phone: boolean, lod: number, key: string, seconds: number, angle: number) => {
+    tier.selectedIndex = Number(phone);
+    view.selectedIndex = 5 + lod;
+    motion.value = key;
+    rig.selectedIndex = 0;
+    return render({}, seconds, angle);
+  },
   portrait: (phone: boolean, angle: number, pose: Partial<Pose>, light = 0) => {
     rig.selectedIndex = light;
     tier.selectedIndex = Number(phone);

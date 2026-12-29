@@ -31,6 +31,43 @@ try {
     await page.goto(server.resolvedUrls.local[0] + 'studio-person/index.html' + (webgl ? '?webgl' : ''));
     await page.waitForFunction(() => !!window.portrait);
     for (const phone of [true, false]) {
+      if (process.argv.includes('--body')) {
+        const stats = [];
+        for (const [name, level, key, t, a] of [
+          ['front', 0, 'Rest', 0, 0],
+          ['profile', 0, 'Rest', 0, Math.PI / 2],
+          ['back', 0, 'Rest', 0, Math.PI],
+          ['three', 0, 'Rest', 0, 0.67],
+          ['idle', 0, 'Idle', 0.42, 0.18],
+          ['walk', 0, 'Walk', 0.22, 0.56],
+          ['run', 0, 'Run', 0.12, 1.17],
+          ['turn', 0, 'Turn', 2.37, 0],
+          ['5m', 1, 'Walk', 0.44, 0],
+          ['15m', 2, 'Run', 0.42, 0],
+          ['40m', 3, 'Walk', 0.21, 0],
+          ['return', 0, 'Walk', 0.72, 0.56],
+        ]) {
+          const info = await page.evaluate((args) => window.streetView(...args), [phone, level, key, t, a]);
+          assert.equal(info.backend, webgl ? 'WebGL 2' : 'WebGPU');
+          stats[level] = [info.triangles, info.drawCalls];
+          const png = await page.locator('canvas').screenshot();
+          if (shots)
+            writeFileSync(
+              shots + '/' + (webgl ? 'gl' : 'gpu') + '-' + (phone ? 'phone' : 'high') + '-' + name + '.png',
+              png,
+            );
+          const { data } = PNG.sync.read(png);
+          let visible = 0;
+          for (let j = 0; j < data.length; j += 4) if (data[j] < 182) visible++;
+          assert.ok(visible > [35000, 7500, 720, 105][level], name + ' missing body (' + visible + ')');
+        }
+        console.log({ webgl, phone, stats });
+        for (const [i, [tri, draw]] of stats.entries()) {
+          assert.ok(tri <= (i >= 2 ? 3000 : phone ? 25000 : 150000));
+          assert.ok(draw <= (i >= 2 ? 4 : 12));
+        }
+        continue;
+      }
       const names = [
         'front',
         'three',

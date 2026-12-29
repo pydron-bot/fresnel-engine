@@ -141,7 +141,7 @@ export function complexion(map: T.Texture, neck = false) {
   m.thicknessScaleNode = float(1.3);
   return m;
 }
-export function face(phone: boolean) {
+export function face(phone: boolean, street = false) {
   const g = new Surface(),
     n = phone ? 1 : 2;
   const xx = split(xlines, n);
@@ -167,7 +167,7 @@ export function face(phone: boolean) {
     );
   }
   g.grid(
-    phone ? 22 : 52,
+    phone ? (street ? 8 : 22) : 52,
     yy.length - 1,
     (u, _, i, j) => {
       const y = yy[j],

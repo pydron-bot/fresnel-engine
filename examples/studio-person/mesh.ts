@@ -34,6 +34,7 @@ export type Vertex = {
   seal?: T.Vector3;
   gaze?: number;
   follow?: number;
+  arm?: number;
 };
 export type Pose = { smile: number; blink: number; look: number; turn: number };
 export class Surface {
@@ -71,6 +72,7 @@ export class Surface {
     attr('uv', 2, (v) => v.uv!);
     if (this.vertices.some((v) => v.side)) attr('portraitSide', 3, (v) => v.side ?? [0, 0, 0]);
     if (this.vertices.some((v) => v.color)) attr('color', 3, (v) => v.color?.toArray() ?? [1, 1, 1]);
+    if (this.vertices.some((v) => v.arm)) attr('armWeight', 1, (v) => [v.arm ?? 0]);
     g.setIndex(this.indices);
     g.computeVertexNormals();
     const mesh = new T.Mesh(g, material);

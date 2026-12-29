@@ -57,14 +57,14 @@ function chestnut() {
   return map;
 }
 
-export function hair(phone: boolean) {
+export function hair(phone: boolean, street = false) {
   const locks = new Surface();
   let index = 0;
   function lock(path: number[][], w: number, h: number, light: number, twist: number, fly = false) {
     const n = ++index;
     const guide = new T.CatmullRomCurve3(path.map(([x, y, d]) => xyz(x, y, d)));
     const inside = n <= 11 || w > 50;
-    const steps = phone ? (n <= 11 ? 11 : inside ? 25 : 22) : 46;
+    const steps = street && phone ? (n <= 11 ? 8 : 18) : phone ? (n <= 11 ? 11 : inside ? 25 : 22) : 46;
     const sides = phone ? (n <= 11 ? 5 : w < 20 ? 4 : 7) : 12;
     // Parallel-transport a transverse frame so it survives vertical tangents
     // and bends over the ear without flipping the texture at an inflection.
@@ -88,7 +88,7 @@ export function hair(phone: boolean) {
     });
     if (!fly || n <= 11) return;
     // Thin tapered outer strands lift away, cross, then settle again.
-    for (let k = 0; k < (phone ? 3 : 12); k++) {
+    for (let k = 0; k < (phone ? (street ? 1 : 3) : 12); k++) {
       const a = n * 23.17 + k * 3.37;
       locks.grid(1, steps, (u, v, i, j) => {
         const t = a + 0.045 * Math.sin(v * 7 + a);

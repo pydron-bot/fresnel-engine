@@ -12,6 +12,12 @@ file there has no entry.
 
 Only the diffuse texture baked with `scripts/studio-skin.mjs` ships to the portrait viewer.
 
+### Full-body study
+
+[Four neutral views](docs/benchmarks/studio-person/body/study.jpg). OpenAI ImageGen, 2026-12-29 UTC, text alone, same output rights as above. I chose the second returned sheet for the agreement of the cuff, hip and shoe positions. The image stays in docs. The garment uses the existing material shelf's cotton and denim in metres.
+
+> Create a clean 3D modeler's whole-body reference sheet for a fictional 31 year old adult woman 1.70 m tall. A precise lineup of FOUR full-length views aligned head to shoe soles: front view, exact left-facing side view, three-quarter front view and back view of the same person, same flat-footed neutral standing A pose with hands a little away from her hips, fingers relaxed. Same scale, long lens, plain cream backdrop, flat soft bright shadowless illumination. Tall scale ruler with simple ticks at far left. Natural realistic build, slim shoulders, soft oval face with freckles, hazel eyes, loose chestnut wavy bob, slightly off-center part. Wearing a fitted long-sleeve dark pine green crewneck jersey to the upper hip with plain ribbed cuffs, deep indigo straight-leg twill trousers with two back patch pockets, off-white leather lace-up low sneakers with gum soles. No accessories. Bare hands. Adult, fully clothed, imaginary. No logos, words, brand marks, watermarks or labels. Landscape 3:2.
+
 ## Curbside street detail
 
 Original meshes generated in Blender 5.2.3. The source scripts in `scripts/blender/` require no external art.
