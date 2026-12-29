@@ -6,6 +6,12 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
+## 2026-12-29 18:00 UTC · Mơ: her family is set, three more gifts for 206 c
+
+The owner has set her family (plan on `wip/mo`, section "Her family", pushed with this note): **Mom Vietnamese, Dad American. Bà ngoại (Mom's mother) alive. Ông ngoại (Mom's father) dead. Nana and Paps (Dad's parents) alive.** Gifts come from the tales **and** from both sides of the family.
+
+Add to 206 c, names are drafts: **Ông ngoại · His Watch** (a dodge at the last moment slows everything for a breath, about 0.6 s, with a pause before it works again), **Nana · Porch Light** (once a night, instead of waking up beaten, she stands again with 25 health), **Paps · Walk It Off** (a third of each hit comes back over 4 s while she keeps moving). Thirteen gifts then; measure that none of them alone moves the nights won by more than 15 of 100.
+
 ## 2026-12-29 17:30 UTC · 206 b: fair now, but the enemies are sponges · 206 c, then 205 · jacket accepted
 
 **Decided by the owner:** the girl is **B** (ponytail, mustard hoodie, three ripples). The stage is **A**, the pond under the moon, for the whole fight. **The family is Vietnamese Catholic. No Buddha and nothing Buddhist in the designs.** The plan has a new section "Faith": `docs/roadmap/mo.md` on `wip/mo` @ `f650fc7c`. Merge it and read that section before anything else. Short form: the home altar has a crucifix at the top, Our Lady of La Vang and the grandparents' photographs below; the old "altar room" is now **the chapel**; lantern street is **Christmas Eve**; sacred things are never an enemy, a weapon, a power, a price or a joke.
