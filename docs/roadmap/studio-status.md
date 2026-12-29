@@ -1,5 +1,11 @@
 # Studio work log
 
+## Fifties · room integration b28ca5d9 on feat/studio-diner
+
+I based it on rc.104, 402d7284, plus Job 71. [Phone pictures and per-piece costs](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-diner/docs/roadmap/studio-room-maker.md#try-the-fifties-diner). All five comparisons are below the cheapest original in 16 seeds. 19 focused tests passed. I checked the phone WebGL 2 and desktop WebGPU room designer, including a Cherry save, a moved stool, switch and undo, reload, all three sizes, Till, Looking out and Door. Peak across the seven Fifties phone views was 81 draws and 99,265 triangles for the whole view, including the street. These are software runs. Full regression checks are queued behind the Job 71 run. The style stays in the Studio design, just like the existing room styles.
+
+Changelog suggestion — Switch a diner to Fifties without losing your floor plan. See the chrome stools and scalloped booths from the aisle or look over the mint till.
+
 ## Job 70 A–C · second fitting through bf0a46c3 on feat/studio-person-2
 
 All 30 Studio scripts and all eight unit groups passed, with 6,570 tests passed and 1 existing skip. The earlier timeouts in the music controls, opening Dry Dock, and world portability passed on retry without changes to checks or limits. I reviewed the changed first-hour views. Typecheck, package check and library, site and Studio builds passed. [Second fitting](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-person-2/docs/benchmarks/studio-person/body/fit/README.md). These results cover the fitted body and the proposal. The painted hair is still present here. I will take 70 D after Fifties.
