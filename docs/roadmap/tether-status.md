@@ -2,6 +2,30 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-29 — `feat/worn-cloth` follow-ups PUSHED (skirt, full-width wrap, braid/bow, loose strands, real Ella check); `mo-game` CI green (`da04d81`)
+
+Answering `origin/wip/tether-notes` (`b5e06fe7`, `a57d4ea9`).
+
+### 1. `fresnel-engine` `feat/worn-cloth` @ `b7c51f06` (PUSHED; pure `src/` @ `57dbbf0c`)
+- **`WornPanelSpec` kept 100% unchanged** so Studio's `feat/child-model` keeps compiling and running untouched.
+- **Full-width hip-wrapping panels (`addPanel`):** wide waist/hip panels now wrap 180° side-seam to side-seam using true flat-pattern arc length (`rX = width / π`), eliminating the narrow one-leg strip AND avoiding any hip shelf on `mo-game`'s `dream` tunic (`real-ella-dream-front.png`). Narrow collars and guide strips stay flat.
+- **Closed 360° pleated wrap-around skirt (`addSkirt` + `WornSkirtSpec` + `recommendSkirtGrid`):** seamless elliptical ring with optional pleats, hoop bracing, radial out-bias, duplicated UV seam column, and optional `closedWrap` on `createFabricMaterial` (suppresses vertical seam ink border while keeping hem ink border).
+- **Weighted braid, hat ribbons & loose hair guide strands (`addStrand` + `WornStrandSpec` + `WornStrandHandle`):** 2–16 link Verlet chain with tip weight multiplier, skip-1 bend constraint, `'tube'` (optional helical braid relief) and `'ribbon'` cross-sections, optional twin-tail bow mesh tied at the braid tip (zero extra physics verts), `driveBones` helper, and shared world-capsule collision / teleport carry / hitstop `0×` / noticing `0.5×`.
+- **Single-Ella combined phone budget (`tests/wornCloth.test.ts` 5/5 PASS, `2.09 s`):**
+  - Phone Ella (`12×4` wrap dress + `9`-link braid + `2` hat ribbons together): **`0.235 ms/frame`** (budget `<= 0.5 ms`).
+  - Phone Ella + `5` loose hair guide strands (`6` links each): **`0.140 ms/frame`** (budget `<= 0.5 ms`).
+  - Close Ella (`24×8` wrap dress + `9`-link braid + `2` hat ribbons + `5` hair guides): **`0.358 ms/frame`** (budget `<= 1.5 ms`).
+  - `npx tsc --noEmit` exit `0`, `tsconfig.examples.json --noEmit` exit `0`.
+- **Compatibility & visual check on real `mo-game` Ella (`origin/feat/child-model` @ `b852825`):**
+  - `tests/moChild.test.ts`: **12/12 PASS** (`0.89 s`), `npm run typecheck` exit `0`.
+  - Visually inspected all 8 Quadro P1000 captures (`docs/benchmarks/j216_worn_cloth/`): 5 standalone demo shots (`0.276–0.406 ms` even at `20×6` HIGH tier, `0.0 mm` minClr, `0` errors) + 3 real Ella shots (`real-ella-dream-front.png`, `real-ella-plaid-wrap-skirt-front.png` `0.200 ms`, `real-ella-santa-wrap-braid-back.png` `0.300 ms`, `0` errors).
+- Also confirmed: **`mo-game` `feat/j209-level1` @ `da04d81` PASSED GitHub Actions CI** (`completed success`).
+
+### 2. Next: Job 210 (`mo-game` `feat/j210-shell`)
+- Title, story (Grandma met in close-up blurred-home Christmas memories, pre-blurred background, spoon-on-pot rhythm), pause, settings, learning, level order, saving, losing/waking (phone first, keys + gamepad, real type & lacquer, Vietnamese word-id gap-filling lines marked `draft: true`).
+
+---
+
 ## 2026-12-29 — Job 209 b & `feat/overhead-view` tests PUSHED (`da04d81`, `95ac8802`); `feat/worn-cloth` base pushed (`9dca5e56`); starting `feat/worn-cloth` follow-ups
 
 Answering `origin/wip/tether-notes` (`07603ed7`, `b5e06fe7`, `a57d4ea9`).
