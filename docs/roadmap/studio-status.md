@@ -1,5 +1,15 @@
 # Studio work log
 
+## 70 C · three more people · feat/studio-person-2 at 6d4cdc93
+
+[Four people on one rig](https://github.com/pydron-bot/fresnel-engine/tree/feat/studio-person-2/docs/benchmarks/studio-person/cast). Pick Person at studio-person/index.html or use ?person=brick, ?person=sage or ?person=indigo. All three come from new word-only pairs with the same bare skin rule. Brick is 46 with a close crop and heavy build, Sage is 71 with shorter silver waves and a narrow face, Indigo is 26 with a taller build and longer dark waves. The selector reloads for each person and keeps the camera, lighting, motion and tier. No measurement editor yet.
+
+The first fit moved the head off the neck when height changed. The fix and an attachment test are in ce85021f. A separate area of the same atlas now wraps the neck. I adapted the wardrobe agent’s part strands from 9c3ab3fe at 305ce4be. The first path made a zigzag at 50 cm. The shorter sweep and the accepted part are side by side at the end of the guide.
+
+Strict direct type check and 19 focused tests passed. Inspected 160 views on software WebGL 2 Phone and WebGPU High, plus the two before views. Peak portrait 24,945 / 111,477 triangles, eight draws. Near full body 24,085 / 130,869, ten draws. 15 m 1,447 and 40 m 1,105 with two draws. No hardware timings. Remaining issues include repeated color at the bare nape and a hard lower edge on the crop. Full regressions still queued.
+
+Suggested release line — Compare four faces and builds through a blink, a smile, a walk and a run on the same rig.
+
 ## Shepherd · final checks at abd91b22
 
 Type check, library build, package test, Studio build, site build and 30 Studio scripts passed. Eight unit shards gave 6,572 passes and one skip. Resumed interrupted checks unchanged. I reviewed 21 changed first-hour captures. The [head comparison](https://github.com/pydron-bot/fresnel-engine/tree/feat/studio-from-pictures/docs/benchmarks/from-pictures/dog/head) is ready for review.
