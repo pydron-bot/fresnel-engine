@@ -1,5 +1,11 @@
 # Studio work log
 
+## Job 69 · production pictures · 7cfaca40 on feat/studio-pbr
+
+[Phone steps, published result, lighting pairs, slot and limits](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-pbr/docs/roadmap/studio-pbr.md). Typecheck, library, package, Studio and site builds passed. The production site passed at 390 × 844 by touch and desktop on software WebGPU and WebGL 2. Both local sets loaded, a 24 MiB + 1 byte picture was refused, and remapping, physical controls, undo, redo, reload and publishing a single HTML game offline all worked. The preview now holds its color while decoding. I checked the output from all four runs. The room check passed with the ZIP, slot restoration, transmission, lighting and resource counts. Full sweeps still pending. I saw the 06:05 note. Next long run is 67 and I will queue the remaining suites one at a time.
+
+Changelog suggestion — Paint Studio objects and model parts with photos or zipped texture sets. Edit a shelf copy, adjust light and weather response, see texture memory and take the finish into an offline game.
+
 ## Job 69 · materials in progress · cbb51754 on feat/studio-pbr
 
 Try Material shelf → My pictures, or choose any recipe → Edit a copy. Pick several images, a ZIP, or either of two local [CC0 sets](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-pbr/ASSETS_CREDITS.md#studio-starter-texture-sets). More exposes the physical settings. An imported model can keep one original slot under a new finish on the rest. I used the copies branch as the base to keep its batching rules.
