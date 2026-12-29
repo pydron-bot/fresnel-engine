@@ -6,6 +6,21 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
+## 2026-12-29 · newest · The owner wants larger rooms, made anew every night · Job 207, start with the pond, together with 205 b
+
+Plan on `wip/mo`, section "Rooms". Today a room is 22 × 15 m and its layout never changes; only the order does.
+
+**207 a, now, with 205 b, so that the pond is not painted at the wrong size:**
+- Pond room 44 × 28 m, built from pieces: open knee-deep water, a jetty, stepping stones, a sunken wall, reeds, the pavilion's front, a small bank with a tree. Eight pieces at least, four to six a night, joined by the seed. Pieces are plain data in `examples/mo/rules/pieces.ts`, no graphics.
+- The view follows her, about as close as now, 1.5–2 m ahead of her run, soft, still when she stands. Never outside the room. No jump when a wave begins.
+- **Enemies need to find their way** round walls: a flow field on a coarse grid, 0.5 m, rebuilt only when she changes cell. At most 0.5 ms a step on the P1000's machine with 10 enemies.
+- Nobody strikes from outside the picture. Enemies outside get a small gold mark at the screen's edge. A wave starts 7–11 m from her, not across the room.
+- Tests over 300 seeds: everything reachable, no gap under 2.5 m, an open place of 12 × 9 m, no enemy stuck for 4 s, the same seed gives the same room. The earlier measures of fairness stay; if nights get longer than 10 minutes, take out a wave and not a room.
+- Budgets as before; what is out of the picture is not drawn.
+
+**When the pond and this work, it goes online.** The gray rooms get the larger size and two or three pieces each for that, so that no room is the old box.
+**207 b, after the owner has played:** the full set of pieces for lantern street, kitchen, classroom, motorbike river and market. Chapel, pavilion and mirror stay as large as they are.
+
 ## 2026-12-29 · newest · 206 c accepted, it is fun · clothes accepted · 205 b: make it look like the sheet
 
 **206 c (`598f4635`): accepted.** Two nights by touch: 42 and 50 enemies in the first minute, 37 and 54 damage taken, first room 29 s, 0 pipelines compiled, no error. This is the fight the game needs. Leave the numbers alone until the owner has played.
