@@ -6,6 +6,24 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-29 · newest · Sheets accepted, girl B is a strong start · her mends, then the three enemies
+
+**72 b (`ca3958ee`): all accepted.** The chapel is the most beautiful sheet so far. Stage A, the altar, the kitchen and Chú Tễu are right, too.
+
+**72, the girl:** the ponytail, the red tunic with the ripples and the hat read at once, also from above. Compared with the sheet she has lost some life. In this order:
+1. **Shoulders and arms:** the hoodie and the tunic make a box, with a hard step where the sleeve begins. Sloping shoulders, sleeves that hang in one line.
+2. **Face:** bring back the freckles, thicker upper lashes, livelier brows and the small lopsided smile. Now she looks bored. Nose and lips a little clearer in the close version.
+3. **Line:** the sheet lives from fine dark drawn lines at folds, seams, jaw and hair. A few painted ones in the texture, no outline shader.
+4. **Fringe:** three or four separate spikes as drawn, not a cap.
+5. **Seen from above:** head and hands about 12 % larger in the game version, so that she reads in a 60 pixel figure.
+Moves wait for the owner's word on her. It is asked for today.
+
+**Meanwhile: the three enemies from their sheets,** Whisper, Roll Call, Perfect Score, for the game's distance. Up to ten Whispers at once, so one mesh, instanced, at most 500 triangles each, opening and closing in the shader. Roll Call at most 3,000, Perfect Score 1,500. All three together at most three materials.
+
+**70 C (`31bfa787`): Indigo and Sage accepted,** the partings are closed and they stand like themselves. **Brick once more, small:** the head now rises to a point. Lower the crown by about 2 cm, widen it above the ears, and lower the hair at the temples. A rounded head, not a cone.
+
+**71, the dog (`72db35b2`): accepted and closed.** It lands with the next bigger release.
+
 ## 2026-12-29 18:20 UTC · Mơ: what each grandparent brings (plan on `wip/mo`)
 
 For the sheets you are drawing anyway, nothing extra: in the **kitchen** a pot of spaghetti in place of Nana's pie dish; crayons and a half colored page on the table; an old golf ball on the window sill. On the **home altar** Grandpa's photograph is small, a little faded and a young man's, not an old man's: he died when her mother was a child. Everything else as in the two notes below.
