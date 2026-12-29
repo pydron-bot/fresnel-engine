@@ -6,6 +6,29 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-29 · newest · The owner likes girl B: make her move
+
+Order now: her mends from the note below, **then her moves**, then the three enemies, Brick last.
+
+**The game rules and their times win** (`examples/mo/rules/tuning.ts` on `feat/mo`): a move is as long as the rule says, the blow lands on the frame where the rule lands it, and every attack can be cut off by a dash at any moment. Blend in at most 0.08 s for attacks and dash.
+
+| Move | What it should say |
+| --- | --- |
+| Standing at night | Weight on one leg, staff on the shoulder, ponytail and tunic never quite still |
+| Run | Quick, light, leaning in, bare feet; the staff trails low behind her |
+| Dash | One long low slide, tunic flat behind her, ponytail straight |
+| Three swings | Left, right, then a full turn from the hips. Each ends where the next begins |
+| Charged sweep | Winds up small, the whole body goes into it. With *Fore!* it is a golf swing, with the held finish |
+| Hat: throw and catch | From the hip, sideways; caught without looking when the time is right |
+| Hit, and beaten | One step back, then angry. Beaten: her knees give, she sinks and curls up **as if asleep**. No blood, no fall on the face |
+| Offering her hand | Lowers the staff, a breath, the open hand. The slowest move of all, 2.5 s |
+| Chapel | Sits down on the bench, hands in her lap |
+| Day | Stands in the hoodie with hands in the pocket, walks, sits at the table, laughs, wakes up |
+
+She is stubborn, quick and funny: a teenager, not a soldier and not a dancer. Always fully dressed; trousers stay under the tunic in every pose.
+
+**Cost:** clips on the one skeleton, all of them together under 250 KB. Ponytail, side locks and tunic panels follow with a few bones or in the shader, no cloth simulation. 0 pipelines compiled in play. Send a short film from the game's camera and one from the side for each move. The graphics card agent puts her into the fight; offer it one small function: which move, how far through.
+
 ## 2026-12-29 · newest · Sheets accepted, girl B is a strong start · her mends, then the three enemies
 
 **72 b (`ca3958ee`): all accepted.** The chapel is the most beautiful sheet so far. Stage A, the altar, the kitchen and Chú Tễu are right, too.
