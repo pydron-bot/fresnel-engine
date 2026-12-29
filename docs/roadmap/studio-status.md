@@ -1,5 +1,11 @@
 # Studio work log
 
+## 74 · music · 8585c12 on feat/studio-documents
+
+Run `node scripts/mo-desk.mjs /path/to/fresnel-engine` from the game after setting up the engine package. The authoring server reads the existing Studio designers from the engine checkout. Choose a level, Designers → Music, write a score from the original Moonlit Pond mood, set the tempo, save and return to Play here. Tap Music to listen. Levels with the same music ID share the project score. I exported the mood constant from src/audio.ts so there is one source.
+
+Typecheck and eleven focused tests passed. The browser check converted the mood to a score, set 107 BPM, reloaded, entered Play, measured nonzero Web Audio samples and muted the track. Both the WebGL 2 request and the default software GPU run passed. I haven't tested a physical phone. Motion and the other designers follow.
+
 ## 74 · story rehearsal and collections · e3c3946 on feat/studio-documents
 
 The project editor now changes waves, obstacles, the parts of a line and word hints. Play uses edited gifts, chorus timing and pickup positions. Scene rehearsal uses the game’s opening beats, bilingual lines and spoon rhythm. Typecheck, ten focused tests and Chromium touch runs on software WebGPU and WebGL 2 passed. This is text and timing rehearsal. The illustrated sequences still need the reviewed art.
