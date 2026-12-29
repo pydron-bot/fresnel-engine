@@ -2,6 +2,21 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-29 — Job 216 (`mo-game` `feat/j216-mirror`): Level 5 · The Mirror (*Con Nhà Người Ta*) + HUD scrims
+
+- Branched `feat/j216-mirror` from `feat/j213d-prewarm` (`f45e55e`, `mo-game` `0.3.1` + `0` post-start pipeline compiles).
+- **Standalone Vietnamese lacquer Mirror Stage (`src/lacquer/mirror.ts`):** zero rules imports, reuses `ClassroomEnv`'s `solidMat` & `glowMat` (**`+0` GPU materials**, **`+0` shader compiles**). Raised slate-indigo & mauve dance stage inlaid with pale-gold concentric rings, eggshell water-ripple arcs, and 12 sunburst strokes (south curb open toward camera); grand arched standing mirror with cinnabar-mahogany frame, champagne-silvered glass sheen, stepped circular glow pool, and branching dark-ink/vermilion cracks widening in Phases 2 & 3; 8 tall *bình phong* folding lacquer screens with flush normal-offset gold stiles, vermilion hills, and sun/moon discs; 72 drifting gold-leaf shards in one `InstancedMesh` draw.
+- **Sculpted `Mirror Girl` (`docs/art/mirror.jpg`):** high black ponytail, calm facial features, gold-leaf *áo dài* over navy-indigo trousers, 3 cream hem ripples matching Ella, segmented bamboo staff shifting from right hand (P1–P2) to left hand (P3 / `offer_hand`), vermilion lacquer flaking patches expanding across P2 & P3, and outstretched open right palm during `offer_hand`.
+- **HUD contrast polish (`index.html`):** subtle dark translucent pill scrims behind `.hud-tl` (`Mơ Level 4/5`, `Level 5/5`) and `.boss-bar` (`Con Nhà Người Ta`) for crisp readability over bright tube-house windows and golden rings.
+- **Verified P1000 (`docs/proof/j216/`):**
+  - `typecheck` 0, `build` clean (`5.91 s`), **full vitest suite 24/24 files, 44/44 tests PASS** (`tests/moMirror.test.ts` included).
+  - WebGPU (`1280×720`): P1 `34/120` draws, `11,839` tris, `39/40` mats, **`compiledAfterStart: 0`**, `16.53 ms`, `Level 5/5`, `0` errors; P2 `36` draws, `16.66 ms`, `0` errors.
+  - Phone WebGL 2 (`844×390`, touch): P1 `33/120` draws, `11,838` tris, `39/40` mats, **`compiledAfterStart: 0`**, `16.67 ms`, `heroScreenFrac: 0.261`, `0` errors; P3 `offer_hand` `33` draws, `16.66 ms`, `heroScreenFrac: 0.239`, `0` errors; River HUD `73` draws, `16.67 ms`, `Level 4/5`, `0` errors.
+  - All 5 screenshots inspected visually via `read_file`. Note: faint grazing-angle sub-pixel aliasing on the thin far eggshell ripple arcs in phone WebGL 2 (no clipping/z-fighting after depth-separation bump).
+- **All 5 levels + house + prewarm pass (`0` compiles after start) are now built and pushed for review.** Continuing 20-minute `origin/wip/tether-notes` polling (iteration 50 saw no new notes beyond `f9f27432`).
+
+---
+
 ## 2026-12-29 — Job 213 d (`mo-game` `feat/j213d-prewarm`): `0` pipeline compiles after start!
 
 - Root cause: `HouseView` added 2 duplicate lights (`DirectionalLight` + `HemisphereLight`) inside `houseView.group`. `GamePipeline.prewarm({ includeHidden: true })` un-hid `houseView.group`, compiling every dream shader under **5 lights**, then the first live frame (`f=5`) recompiled 14–15 pipelines under **3 lights**, and entering the house recompiled `Bamboo and leaf` at `f=94`.
