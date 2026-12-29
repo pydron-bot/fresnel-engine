@@ -100,7 +100,7 @@ export function landmark(input: Design, room?: RoomFront) {
     else if (p.recipe.kind === 'hotel') hotel(m, p);
     else if (p.recipe.kind === 'row') rowHouse(m, p);
     else if (p.recipe.kind === 'church') church(m, p);
-    else if (p.recipe.kind === 'cabin') cabin(m, p);
+    else if (p.recipe.kind === 'cabin') cabin(m, p, room);
     else gallery(m, p);
   });
 }
@@ -473,11 +473,11 @@ function church(m: Parts, p: Parcel) {
   }
 }
 
-function cabin(m: Parts, p: Parcel) {
+function cabin(m: Parts, p: Parcel, room?: RoomFront) {
   const { width: w, depth: d, floors: n, storey: s, bays, porch: a, palette } = p.recipe;
   const z = d / 2,
     h = n * s,
-    x = ((Math.floor(bays / 2) + 0.5) * w) / bays - w / 2;
+    x = room?.door ?? (((Math.floor(bays / 2) + 0.5) * w) / bays - w / 2);
   const [paint] = schemes[palette],
     shingle = 0x3b3834,
     cap = 0x4c4640,
@@ -488,7 +488,8 @@ function cabin(m: Parts, p: Parcel) {
   m.panel(0x72969e, -0.56, h + 0.36, 0.56, h + 1.45, z + 0.07);
   m.block(ivory, 0, h + 0.91, z + 0.09, 0.06, 1.12, 0.06);
   m.block(ivory, 0, h + 0.9, z + 0.09, 1.15, 0.06, 0.06);
-  m.block(0x786e66, w * 0.24, peak * 0.5, -d * 0.21, 1.05, peak, 1.05);
+  const base = room ? h : 0;
+  m.block(0x786e66, w * 0.24, (peak + base) * 0.5, -d * 0.21, 1.05, peak - base, 1.05);
   m.block(cap, w * 0.24, peak, -d * 0.21, 1.27, 0.23, 1.27);
   m.block(steel, w * 0.24, peak + 0.3, -d * 0.21, 0.47, 0.63, 0.47);
   m.block(oak, 0, -0.12, z + a / 2, w + 0.62, 0.24, a + 0.12);
@@ -501,7 +502,10 @@ function cabin(m: Parts, p: Parcel) {
     m.block(paint, i * 0.68, h + 1, z + 0.11, 0.15, 2, 0.14);
   }
   if (m.level === 2) return;
-  for (let j = 1; j < bays; j++) m.block(oak, w * (j / bays - 0.5), 1.32, z + a, 0.17, 2.6, 0.17);
+  for (let j = 1; j < bays; j++) {
+    const post = w * (j / bays - 0.5);
+    if (!room || Math.abs(post - x) > 0.86) m.block(oak, post, 1.32, z + a, 0.17, 2.6, 0.17);
+  }
   for (const [l, r] of [
     [-w / 2, x - 0.86],
     [x + 0.86, w / 2],

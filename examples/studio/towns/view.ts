@@ -1,11 +1,22 @@
 import * as T from 'three/webgpu';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { landmark } from '../../../src/experimental/buildings/landmarks';
+import { interior } from '../../room-study/interior';
+import { roomFloor, windowLight } from '../../room-study/shell';
+import { roomPlan, fitRoom } from './room';
 import { districtSteps } from '../../../src/experimental/buildings/district';
 import { buildStreetHouse } from '../../../src/experimental/buildings/street';
 import { inSteps } from '../../../src/core/steps';
 import { studio } from '../designerRenderer';
 import { bounds, recipe, type Plan, type House } from './plan';
 import type { MapFile } from '../../curbside-city/workshop/mapFile';
+
+export type RoomAngle = 'Inside' | 'Door' | 'Outside';
+function front(h: House) {
+  const { left, width } = fitRoom(h.room!, h.kind);
+  const { entry, height } = roomPlan(h.room!);
+  return { left, width, height, door: left + entry.x };
+}
 
 /** One draw for the waterfront, road paint, aprons and trees. */
 function ground(p: Plan, map: MapFile) {
@@ -154,7 +165,62 @@ export async function townView(host: HTMLElement) {
   sheet.colorSpace = T.SRGBColorSpace;
   const sign = new T.Mesh(new T.PlaneGeometry(8, 0.9), new T.MeshBasicMaterial({ map: sheet }));
   scene.add(sign);
+  let clearRoom: (() => void) | undefined;
+  function perspective(fov: number, near: number, min: number, polar: number) {
+    camera.fov = fov;
+    camera.near = near;
+    camera.updateProjectionMatrix();
+    orbit.minDistance = min;
+    orbit.maxPolarAngle = polar;
+  }
+  function enter(h: House, angle: RoomAngle) {
+    const r = h.room!,
+      p = roomPlan(r),
+      { left, depth } = fitRoom(r, h.kind);
+    if (!scene.environment) windowLight(scene);
+    const room = interior(p, phone, 'town', r.style);
+    const floor = roomFloor();
+    floor.paint(p);
+    const mat = floor.surface.material;
+    mat.color.setHex(r.style === 'Indigo' ? 0xc6d7ff : r.style === 'Cherry' ? 0xffcfb5 : 0xffffff);
+    const a = (h.turn * Math.PI) / 2,
+      c = Math.cos(a),
+      s = Math.sin(a);
+    const root = room.group;
+    root.position.set(h.x + c * left + (s * depth) / 2, 0.095, h.z - s * left + (c * depth) / 2);
+    root.rotation.y = a;
+    root.add(floor.surface);
+    scene.add(root);
+    clearRoom = () => {
+      mat.map?.dispose();
+      mat.dispose();
+      room.dispose();
+      delete host.dataset.interior;
+    };
+    host.dataset.interior = h.id;
+    perspective(70, 0.035, 0.08, Math.PI * 0.9);
+    const at = (x: number, y: number, z: number) => root.localToWorld(new T.Vector3(x, y, -z));
+    const door = p.entry.x,
+      mid = p.width / 2,
+      back = p.rooms[0].bounds.d;
+    if (angle === 'Door') {
+      camera.position.copy(at(door, 1.58, -3.4));
+      orbit.target.copy(at(door, 1.38, 1));
+    } else if (angle === 'Outside') {
+      camera.position.copy(at(mid, 1.52, back * 0.7));
+      orbit.target.copy(at(door, 1.48, -1));
+    } else {
+      camera.position.copy(at(door, 1.56, 0.56));
+      orbit.target.copy(at(p.kind === 'diner' ? mid * 2 - door : mid, 1.21, back * 0.57));
+    }
+    sign.visible = false;
+    sun.target.position.copy(orbit.target);
+    sun.position.copy(orbit.target).add(new T.Vector3(-65, 94, 47));
+    orbit.update();
+    redraw();
+  }
   function focus(p: Plan, h?: House) {
+    perspective(46, 0.25, 7, Math.PI * 0.485);
     sign.visible = h?.kind === 'shop';
     if (h && sign.visible) {
       const { storey, depth } = recipe(h);
@@ -189,13 +255,13 @@ export async function townView(host: HTMLElement) {
     orbit.update();
     redraw();
   }
-  async function build(houses: House[], id: number) {
+  async function build(houses: House[], id: number, open?: House) {
     const sites = houses.map((h) => ({
       x: h.x,
       z: h.z,
       y: 0.055,
       turn: (h.turn * Math.PI) / 2,
-      building: buildStreetHouse(recipe(h)),
+      building: open === h ? landmark(recipe(h), front(h)) : buildStreetHouse(recipe(h)),
     }));
     let then = performance.now();
     const stale = Symbol();
@@ -216,7 +282,8 @@ export async function townView(host: HTMLElement) {
   }
   return {
     focus,
-    async replace(p: Plan, m: MapFile, h?: House) {
+    async replace(p: Plan, m: MapFile, h?: House, angle?: RoomAngle) {
+      const open = angle && h?.room ? h : undefined;
       const id = ++revision;
       host.dataset.busy = 'true';
       // Group by permanent parcel number, never by drawing order. An edit
@@ -235,9 +302,13 @@ export async function townView(host: HTMLElement) {
           blocks.delete(i);
         }
       for (const [i, list] of groups) {
-        const key = JSON.stringify(list.sort((a, b) => a.id.localeCompare(b.id)));
+        const key = JSON.stringify(
+          list
+            .sort((a, b) => a.id.localeCompare(b.id))
+            .map((h) => ({ ...h, room: h.room && [h.room.size, h === open ? front(h) : null] })),
+        );
         if (blocks.get(i)?.key === key) continue;
-        const block = await build(list, id);
+        const block = await build(list, id, open);
         if (id !== revision || !block) {
           block?.dispose();
           return;
@@ -257,7 +328,10 @@ export async function townView(host: HTMLElement) {
       land = ground(p, m);
       scene.add(land);
       delete host.dataset.busy;
-      focus(p, h);
+      clearRoom?.();
+      clearRoom = undefined;
+      if (open && angle) enter(open, angle);
+      else focus(p, h);
     },
   };
 }

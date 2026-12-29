@@ -151,7 +151,7 @@ export function place(r: RoomDesign, index: number, { x, z, kind }: Placement) {
   const original = roomPlan(r).items[index];
   if (!original) throw Error('Unknown furniture.');
   const update = { x: original.x === x ? x : snap(x), z: original.z === z ? z : snap(z), kind };
-  const next = { ...r, edits: { ...r.edits, [index]: update } };
+  const next: RoomDesign = { ...r, edits: { ...r.edits, [index]: update } };
   roomPlan(next);
   return next;
 }
