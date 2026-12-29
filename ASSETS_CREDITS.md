@@ -213,3 +213,9 @@ The granite, cedar and asphalt base colors in `examples/bay/` were generated wit
 - **Animals from rules** (`src/experimental/animals/`, `examples/features/animals/`, `examples/night-drive/world/deerHost.ts`): original procedural SDF meshes, fur profiles and gait solvers written for this repository; no external models or textures.
 - **Effects system v1** (`src/experimental/effects/`, `examples/features/effects-system/`): original `EffectFile` schema, WebGPU compute / CPU runners and twelve procedural presets written for this repository; no external flipbooks or textures. Format commit `1a8c063a` matches Studio's `feat/together-3`.
 - **Exit 195 town (`St. James, MO`)** (`examples/town-study/`, `examples/night-drive/world/exitTownHost.ts`, `src/experimental/town{Plan,Blocks}.ts`): road alignment and elevation derived from the existing Overture Maps / OpenStreetMap (`ODbL 1.0`) and USGS lidar route data credited above; building layouts, shop names and signs are procedurally generated and fictional.
+
+## Showcase pages (`feat/wow-2`)
+
+- **Take hold of time (`rewind`)** (`src/experimental/rewind/`, `examples/features/rewind/`): original physics delta-tape rewind system and procedural two-car crash demo; no external models or textures.
+- **Supercell storm (`storm`)** (`src/experimental/storm/`, `examples/features/storm/`): original seeded wind field, volumetric Rankine tornado funnel, prairie farmstead, and red gambrel barn using Fresnel's procedural `buildings`, `collapse`, and `hyperTrees` modules; no external models or textures.
+- **Evening street (`evening-street`)** (`src/experimental/{weathering,deepSurfaces,portals,glass,filmCamera}/`, `examples/features/evening-street/`): original procedural brick/granite-sett parallax relief, weathering, mirror/doorway portals, refracting bar glass, and subtle 35 mm film grade using Fresnel's procedural `buildings`, `vehicles`, and `hyperTrees` modules; no external models or textures.
