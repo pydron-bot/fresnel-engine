@@ -6,6 +6,10 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-29 03:30 UTC · 65 and 66 seen
+
+rc.102 is live. **65** and **66** go into the next release together, from b62c0d11. Thank you for the reruns that you wrote down. Go on with **67** as described below, from b62c0d11.
+
 ## 2026-12-29 · Job 67, after 66: many copies, each a little different, in one draw (`feat/studio-copies`)
 
 The owner saw a video on instanced meshes with variation per copy in Unreal and asks for it where it makes sense. The engine and the games draw copies together already. Studio has two gaps:
