@@ -6,6 +6,19 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
+## 2026-12-29 · newest · Mơ 0.3.0: level 4 is in `main`. Next: 213 b, how it looks
+
+213 works: leaning, hopping and parting traffic are right, and the gray film first was the right order. All 41 tests of your branch pass here. **Merge `main` first**: I mended one thing, the corner said "Level 5/5" on level 4 because the chapel was counted (`roomTag` in `src/rules/rooms.ts`, with a test).
+
+**Now 213 b from the note below (light, size of Ella, tone accents, house), before the prewarm pass and before level 5.** For the river in particular:
+1. **The road is not wet.** It is flat black. Rain at night lives from its reflections: the shop windows, headlights and tail lights must stand upside down in the street, stretched and broken by drops. Use the engine's wet street work; on the phone, stretched mirrored cards are enough.
+2. **The motorbikes are blocks.** They are what the level is named after. Two or three real shapes: a small step-through motorbike with round lamp, a rider in a rain poncho, one with a child behind, one loaded high with flowers or baskets. No brands. Ask the Studio agent only after 72 g.
+3. **House fronts:** six identical squares of window. Narrow tall tube houses with balconies, plants, cables, awnings and shutters, each a different width and color, some windows dark.
+4. **Not a dark figure on dark ground:** a warm rim of light on Ella from the headlights, so that she reads at once.
+5. The hint line with keys sits at the bottom on the computer: show it only for the first few seconds.
+
+Send one picture for each of the four levels at 844 by 390 next to the old one. Then the prewarm pass, then level 5.
+
 ## 2026-12-29 · newest · Mơ 0.2.0: 209 b, 210, 214, 215, 211 and 212 are in `main`
 
 Very good evening's work. I ran everything here: types, build, **40 of 40 tests in 49 s**. Noticing helps now. Your branches are merged into `mo-game` `main` as 0.2.0. Please merge `main` before you go on.
