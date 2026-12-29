@@ -83,6 +83,12 @@ function draw(move: Move, phase: number, side: View) {
   camera.updateProjectionMatrix();
   renderer.render(scene, camera);
 }
+// Three updates skinning once per animation frame. Coalesce input events
+// so the final pose is still drawn if scrubbing also paused playback.
+let dirty = true;
+function invalidate() {
+  dirty = true;
+}
 function refresh() {
   draw(m, t, view);
   document.body.classList.toggle('night', !daylight(m));
@@ -95,7 +101,7 @@ function resize() {
   renderer.setPixelRatio(inspect ? 1 : Math.min(devicePixelRatio, 2));
   renderer.setSize(canvas.clientWidth, canvas.clientHeight, false);
   camera.aspect = canvas.clientWidth / canvas.clientHeight;
-  refresh();
+  invalidate();
 }
 resize();
 for (const move of ['ready', 'chapel', 'pocket', 'table'] as const)
@@ -115,7 +121,8 @@ if (inspect) {
     film: {
       seconds,
       backend: backend.isWebGPUBackend ? 'WebGPU' : 'WebGL 2',
-      frame(move: Move, phase: number, side: View) {
+      async frame(move: Move, phase: number, side: View) {
+        await new Promise(requestAnimationFrame);
         draw(move, phase, side);
         return { compiled, jpg: canvas.toDataURL('image/jpeg', 0.95).split(',')[1] };
       },
@@ -127,11 +134,11 @@ if (inspect) {
     m = select.value as Move;
     t = 0;
     playing = true;
-    refresh();
+    invalidate();
   };
   $('play').onclick = () => {
     playing = !playing;
-    refresh();
+    invalidate();
   };
   $('rate').onclick = () => {
     rate = rate === 1 ? 0.25 : 1;
@@ -140,18 +147,22 @@ if (inspect) {
   for (const name of ['front', 'side', 'game'] as const)
     $(name).onclick = () => {
       view = name;
-      refresh();
+      invalidate();
     };
   scrub.oninput = () => {
     playing = false;
     t = Number(scrub.value) / 1000;
-    refresh();
+    invalidate();
   };
   let last = performance.now();
   function tick(now: number) {
     if (playing) {
       t = (t + (rate * Math.min(0.1, (now - last) / 1000)) / seconds[m]) % 1;
+      invalidate();
+    }
+    if (dirty) {
       refresh();
+      dirty = false;
     }
     last = now;
     requestAnimationFrame(tick);

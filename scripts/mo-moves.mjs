@@ -2,7 +2,7 @@ import { createServer } from 'vite';
 import { launchGpuBrowser } from './headless-gpu.mjs';
 import { mkdirSync, writeFileSync, existsSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
-import { jpegjs } from 'playwright-core/lib/utilsBundle';
+import { PNG, jpegjs } from 'playwright-core/lib/utilsBundle';
 import assert from 'node:assert/strict';
 
 const out = process.env.ROADMAP_SHOTS;
@@ -15,7 +15,10 @@ let browser;
 try {
   await server.listen();
   browser = await launchGpuBrowser();
-  const page = await browser.newPage({ viewport: { width: film ? 576 : 352, height: film ? 360 : 220 } });
+  const page = await browser.newPage({
+    hasTouch: true,
+    viewport: { width: film ? 576 : 352, height: film ? 360 : 220 },
+  });
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e)));
   page.on('console', (m) => {
@@ -80,6 +83,35 @@ try {
     }
   }
   console.log('No new pipelines');
+  // Two slider inputs before the next paint must show the second pose.
+  await page.setViewportSize({ width: 852, height: 393 });
+  await page.goto(server.resolvedUrls.local[0] + 'mo-person/moves.html' + (gl ? '?webgl' : ''));
+  await page.waitForFunction(() => document.querySelector('output').value.includes(' s'));
+  await page.selectOption('select', 'beaten');
+  await page.tap('#side');
+  await page.evaluate(() => {
+    const input = document.querySelector('input');
+    for (const v of ['0', '1000']) {
+      input.value = v;
+      input.dispatchEvent(new Event('input'));
+    }
+  });
+  await page.waitForFunction(() => document.querySelector('output').value === '2.340 / 2.340 s');
+  const shot = await page.screenshot();
+  if (out) writeFileSync(out + '/end.png', shot);
+  const { data, width } = PNG.sync.read(shot);
+  let high = 0,
+    low = 0;
+  for (let y = 45; y < 330; y++)
+    for (let x = 260; x < 590; x++) {
+      const i = (y * width + x) * 4;
+      if (data[i] > data[i + 1] * 1.55 && data[i] > 90) {
+        if (y < 189) high++;
+        else low++;
+      }
+    }
+  assert.ok(low > 250 && high < 100, 'scrubbing left the previous pose on screen');
+  assert.deepEqual(errors, []);
 } finally {
   await browser?.close();
   await server.close();
