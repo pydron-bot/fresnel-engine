@@ -1,0 +1,150 @@
+{
+  "gpu": {
+    "1x-high-hazel": {
+      "backend": "WebGPU",
+      "gpu": "nvidia",
+      "frames": 60,
+      "drawCalls": 9,
+      "triangles": 62748,
+      "cpuPoseMs": 18.7,
+      "medianMs": 16.7,
+      "p95Ms": 17.5,
+      "avgMs": 16.66,
+      "fps": 59.9
+    },
+    "8x-high-hazel": {
+      "backend": "WebGPU",
+      "gpu": "nvidia",
+      "frames": 60,
+      "drawCalls": 57,
+      "triangles": 411169,
+      "cpuPoseMs": 22.2,
+      "medianMs": 16.7,
+      "p95Ms": 18,
+      "avgMs": 16.65,
+      "fps": 59.9
+    },
+    "1x-phone-hazel": {
+      "backend": "WebGPU",
+      "gpu": "nvidia",
+      "frames": 60,
+      "drawCalls": 7,
+      "triangles": 17358,
+      "cpuPoseMs": 5.8,
+      "medianMs": 16.7,
+      "p95Ms": 18.1,
+      "avgMs": 16.65,
+      "fps": 59.9
+    },
+    "8x-phone-hazel": {
+      "backend": "WebGPU",
+      "gpu": "nvidia",
+      "frames": 60,
+      "drawCalls": 41,
+      "triangles": 116537,
+      "cpuPoseMs": 4.3,
+      "medianMs": 16.8,
+      "p95Ms": 20.1,
+      "avgMs": 16.66,
+      "fps": 59.5
+    },
+    "1x-high-ashley": {
+      "backend": "WebGPU",
+      "gpu": "nvidia",
+      "frames": 60,
+      "drawCalls": 9,
+      "triangles": 75606,
+      "cpuPoseMs": 18.6,
+      "medianMs": 16.7,
+      "p95Ms": 17.8,
+      "avgMs": 16.66,
+      "fps": 59.9
+    },
+    "8x-high-ashley": {
+      "backend": "WebGPU",
+      "gpu": "nvidia",
+      "frames": 60,
+      "drawCalls": 54,
+      "triangles": 488632,
+      "cpuPoseMs": 17.7,
+      "medianMs": 16.7,
+      "p95Ms": 17.8,
+      "avgMs": 16.66,
+      "fps": 59.9
+    }
+  },
+  "gl": {
+    "1x-high-hazel": {
+      "backend": "WebGL 2",
+      "gpu": "ANGLE (NVIDIA, Vulkan 1.4.312 (NVIDIA Quadro P1000 (0x00001CB1)), NVIDIA)",
+      "frames": 60,
+      "drawCalls": 9,
+      "triangles": 62748,
+      "cpuPoseMs": 10.6,
+      "medianMs": 16.8,
+      "p95Ms": 18,
+      "avgMs": 16.66,
+      "fps": 59.5
+    },
+    "8x-high-hazel": {
+      "backend": "WebGL 2",
+      "gpu": "ANGLE (NVIDIA, Vulkan 1.4.312 (NVIDIA Quadro P1000 (0x00001CB1)), NVIDIA)",
+      "frames": 60,
+      "drawCalls": 57,
+      "triangles": 411169,
+      "cpuPoseMs": 10.6,
+      "medianMs": 16.7,
+      "p95Ms": 17.7,
+      "avgMs": 16.66,
+      "fps": 59.9
+    },
+    "1x-phone-hazel": {
+      "backend": "WebGL 2",
+      "gpu": "ANGLE (NVIDIA, Vulkan 1.4.312 (NVIDIA Quadro P1000 (0x00001CB1)), NVIDIA)",
+      "frames": 60,
+      "drawCalls": 7,
+      "triangles": 17358,
+      "cpuPoseMs": 2.6,
+      "medianMs": 16.8,
+      "p95Ms": 17.4,
+      "avgMs": 16.68,
+      "fps": 59.5
+    },
+    "8x-phone-hazel": {
+      "backend": "WebGL 2",
+      "gpu": "ANGLE (NVIDIA, Vulkan 1.4.312 (NVIDIA Quadro P1000 (0x00001CB1)), NVIDIA)",
+      "frames": 60,
+      "drawCalls": 41,
+      "triangles": 116537,
+      "cpuPoseMs": 2.8,
+      "medianMs": 16.6,
+      "p95Ms": 17.4,
+      "avgMs": 16.65,
+      "fps": 60.2
+    },
+    "1x-high-ashley": {
+      "backend": "WebGL 2",
+      "gpu": "ANGLE (NVIDIA, Vulkan 1.4.312 (NVIDIA Quadro P1000 (0x00001CB1)), NVIDIA)",
+      "frames": 60,
+      "drawCalls": 9,
+      "triangles": 75606,
+      "cpuPoseMs": 10.2,
+      "medianMs": 16.6,
+      "p95Ms": 17.9,
+      "avgMs": 16.66,
+      "fps": 60.2
+    },
+    "8x-high-ashley": {
+      "backend": "WebGL 2",
+      "gpu": "ANGLE (NVIDIA, Vulkan 1.4.312 (NVIDIA Quadro P1000 (0x00001CB1)), NVIDIA)",
+      "frames": 60,
+      "drawCalls": 54,
+      "triangles": 488632,
+      "cpuPoseMs": 13.2,
+      "medianMs": 16.6,
+      "p95Ms": 17.5,
+      "avgMs": 16.68,
+      "fps": 60.2
+    }
+  }
+}

@@ -1,0 +1,56 @@
+{
+  "hazel": {
+    "file": "hazel.bin",
+    "diffuse": "hazel_diff.png",
+    "normal": "hazel_nrm.png",
+    "vertices": 4891,
+    "triangles": 4181,
+    "bounds": {
+      "x": [
+        -0.2509,
+        0.2482
+      ],
+      "y": [
+        -0.4997,
+        0.1417
+      ],
+      "z": [
+        -0.1813,
+        0.1651
+      ]
+    },
+    "author": "Elvaerwyn",
+    "license": "CC-BY",
+    "source": "MakeHuman Community hair02_ccby.zip (elvs_hazel_hair.obj)",
+    "strippedDiffChunks": [],
+    "strippedNrmChunks": []
+  },
+  "ashley": {
+    "file": "ashley.bin",
+    "diffuse": "ashley_diff.png",
+    "normal": "ashley_nrm.png",
+    "vertices": 8208,
+    "triangles": 8467,
+    "bounds": {
+      "x": [
+        -0.1484,
+        0.1632
+      ],
+      "y": [
+        -0.207,
+        0.1606
+      ],
+      "z": [
+        -0.1738,
+        0.1448
+      ]
+    },
+    "author": "Elvaerwyn",
+    "license": "CC-BY",
+    "source": "MakeHuman Community hair02_ccby.zip (elvs_ashley_mayhair1.obj)",
+    "strippedDiffChunks": [],
+    "strippedNrmChunks": [
+      "iCCP"
+    ]
+  }
+}

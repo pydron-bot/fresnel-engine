@@ -8,6 +8,13 @@ file there has no entry.
 
 `examples/studio-person/study.png` is an original, synthetic character sheet generated with OpenAI ImageGen for this project. It depicts a fictional adult from text alone. No photograph, scanned person or third-party mesh was used. The character geometry, hair and fabric are authored in this repository.
 
+## Studio hair plug-in (Job 200, CC-BY)
+
+`examples/studio-person-look/assets/{hazel,ashley}.{bin,png}` are converted from verified `CC-BY` artist hair-card assets in MakeHuman Community's `hair02_ccby.zip`, aligned via `.mhclo` barycentric weights against the CC0 `hm08` base mesh (`makehumancommunity/mpfb2`, used offline only, not shipped) into Studio's head coordinate space. See [docs/benchmarks/j200_assets_and_licenses.md](docs/benchmarks/j200_assets_and_licenses.md) for the full per-file license audit (including excluded `AGPL3` files).
+
+- `elvs_hazel_hair` (`hazel.bin`, `hazel_diff.png`, `hazel_nrm.png`): Author **Elvaerwyn**, Licence **CC-BY** (header verified in `elvs_hazel_hair.mhclo`), source <https://files2.makehumancommunity.org/asset_packs/hair02_ccby.zip>.
+- `elvs_ashley_may_hair` (`ashley.bin`, `ashley_diff.png`, `ashley_nrm.png`): Author **Elvaerwyn**, Licence **CC-BY** (header verified in `elvs_ashley_may_hair.mhclo`), source <https://files2.makehumancommunity.org/asset_packs/hair02_ccby.zip>. Non-critical corrupted `iCCP` chunk stripped losslessly from `80snormals.png`.
+
 ## Curbside street detail
 
 Original meshes generated in Blender 5.2.3. The source scripts in `scripts/blender/` require no external art.

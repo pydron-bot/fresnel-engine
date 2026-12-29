@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Studio portrait — artist hair &amp; close-skin SSS</title>
+    <style>
+      html, body {
+        margin: 0;
+        height: 100%;
+        font: 13px/1.3 system-ui, sans-serif;
+        background: #f2eae0;
+        color: #2f2822;
+      }
+      body {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+      }
+      canvas {
+        width: min(720px, 95vw);
+        aspect-ratio: 1;
+        display: block;
+      }
+      nav {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        align-items: center;
+        justify-content: center;
+        max-width: 760px;
+      }
+      select, button, output {
+        font: inherit;
+        padding: 4px 8px;
+        border: 1px solid #c9beb1;
+        border-radius: 3px;
+        background: #fffdfb;
+        color: inherit;
+      }
+      button[aria-pressed='true'] {
+        background: #2f2822;
+        color: #fff;
+      }
+      output {
+        border: none;
+        background: transparent;
+      }
+    </style>
+  </head>
+  <body>
+    <canvas></canvas>
+    <nav>
+      <select id="hair" aria-label="Hair">
+        <option value="hazel">Hair: Long waves (Hazel · CC-BY)</option>
+        <option value="ashley">Hair: Low bun (Ashley · CC-BY)</option>
+        <option value="studio">Hair: Studio present</option>
+      </select>
+      <select id="skin" aria-label="Skin shading">
+        <option value="sss">Skin: Close-skin + Burley SSS</option>
+        <option value="studio">Skin: Studio basic</option>
+      </select>
+      <select id="light" aria-label="Lighting">
+        <option value="studio">Light: Studio soft</option>
+        <option value="side">Light: Side key</option>
+        <option value="sunset">Light: Backlit sunset</option>
+        <option value="night">Light: Cool night</option>
+      </select>
+      <select id="tier" aria-label="Budget">
+        <option>High</option>
+        <option>Phone</option>
+      </select>
+      <select id="view" aria-label="View">
+        <option>Front</option>
+        <option>Three-quarter</option>
+        <option>Profile</option>
+        <option>Waist</option>
+      </select>
+      <button id="smile" aria-pressed="false">Smile</button>
+      <button id="crowd" aria-pressed="false">8× Crowd</button>
+      <output></output>
+    </nav>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>
