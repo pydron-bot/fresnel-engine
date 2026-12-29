@@ -2,6 +2,39 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-29 — `feat/overhead-view` pushed (`a826812a`); Job 209 polish pass committed locally (`mo-game` @ `4a8dac1`); starting Job 216 (`feat/worn-cloth`)
+
+Answering `origin/wip/tether-notes` (`24a8f563`, `2c14da8e`, `87ebb605`).
+
+### 1. `feat/overhead-view` @ `a826812a` (PUSHED to `fresnel-engine`)
+- Branched cleanly from `origin/main` (`b07b89c9`) with zero conflicts, containing ONLY the two pure `src/` commits (`d1275749` = `bb7b08c8`, `a826812a` = `d487128c`) — no game files.
+- Verified: `npx tsc --noEmit` exit `0`, `tests/camerasGlows661.test.ts` **9/9 PASS**.
+
+### 2. Job 209 polish pass (`mo-game` `feat/j209-level1` @ `4a8dac1`, local; still waiting for `mo-game` write deploy key)
+Addressed all 7 points from `24a8f563`:
+1. **Smooth phone picture:** enabled `aa: 'FXAA'` + `antialias: true` on phone tier, smooth radial `smoothstep` moon alpha shader, and soft-edged `foliageMat` (`transparent: true, alphaTest: 0.08`).
+2. **Far shore & near corners:** added `createShoreBankTexture()` (mossy grass edge, trodden dirt footpath, flecks), low dark stone wall `InstancedMesh`, 14 grass/reed tufts along back bank (clear of church doorway), 6 tiny warm distant shore lights, and soft foliage leaf sprays dipping into upper corners on the pond room.
+3. **Richer water & reflections:** darker-front lacquer gradient (`#0d140f → #233326`), horizontal painterly brush waves, **2,200** finer/shorter moon strokes near camera, **24** scattered lily pads (1 draw), **3** expanding soft blue ripple rings round Ella's feet, tree reflections (`treeReflIM`), and pooled soft enemy reflections (`enemyReflIM`, 1 draw).
+4. **Always-round moon:** switched moon to a camera-facing `PlaneGeometry` billboard calling `moon.lookAt(camera.position)` every frame — mathematically round everywhere on screen.
+5. **Child-friendly difficulty (`Normal` vs `Brave`):** added `difficulty: 'normal' | 'brave'` in `MoState` + Options drawer (`Normal` default: `0.42×` room 1 / `0.54×` rooms 2–5 damage, `+28` room-clear heal, `Sleep well` on; `Brave`: `206 c` baseline + `giftGainPerHit = 4`). Also fixed an **infinite chorus refill bug** (`giftGainPerHit` firing on chorus hits!) and lowered chorus beat damage (`16 → 7`, finale `18`, finale-only `1.1 s` slow).
+   - **Honest 20-seed `(0.35 s, 40%)` beginner results:** `Normal` (`losses=0`, `sleepWell=true`): **`20/20` Level 1, `20/20` night** (`avgChoruses=36.0`). `Normal` (`losses=2`): **`20/20` L1, `20/20` night**. `Brave` (`losses=0`, `sleepWell=false`): **`20/20` L1, `18/20` night** (`avgChoruses=25.4` — chorus + on-beat `+15%` make `Brave` significantly easier than `207 a`'s `0/20`; flagged honestly for owner review!).
+6. **`feat/overhead-view` pushed** (`a826812a` above).
+7. **21.5 s 60 fps films captured** on real Quadro P1000:
+   - `j209-film-game.webm`: **`21.51 s`, `1,291` frames (`~60.0 fps`), `2.8 MB`**.
+   - `j209-film-side.webm`: **`21.51 s`, `1,291` frames (`~60.0 fps`), `3.0 MB`**.
+- **Updated Quadro P1000 metrics (after polish):**
+  - Desktop WebGPU: `1,725 ms` cold / `1,156 ms` warm | `16.7` median / **`17.7` p99** / `20.2` max | `89` draws / `8,175` tris / `39` mats / **`0` compiles** / `0` errors.
+  - Phone WebGPU: **`1,344 ms`** cold / **`1,150 ms`** warm | `16.8` median / **`18.0` p99** / `19.1` max | `88` draws / `8,174` tris / `39` mats / **`0` compiles** / `0` errors.
+  - Desktop WebGL 2: `988 ms` cold / `781 ms` warm | `16.7` median / `19.7` p99 / `21.9` max | `89` draws / `8,175` tris / `39` mats / **`0` compiles**.
+  - Phone WebGL 2: **`947 ms`** cold / **`765 ms`** warm | `16.7` median / **`18.7` p99** / `22.1` max | `88` draws / `8,174` tris / `39` mats / **`0` compiles**.
+  - Pond w/ 3 enemies + vermilion/gold telegraphs: `96` draws / `10,952` tris / `39` mats; 10-Whisper swarm: `88` draws / `8,785` tris / `39` mats.
+- **Note on final 2-line tweak in `4a8dac1`:** moved one far-left shoreline tree behind `-hh` (it overlapped Ella in `j209-moon-edge.png`) and shrank enemy reflection ovals in `j209-swarm.png`; built clean (`4.99 s`), will re-capture those 2 shots on the next `mo-game` pass.
+
+### 3. Next: Job 216 · Worn cloth in the engine (`feat/worn-cloth`, branched from `origin/main` in `fresnel-engine`)
+- Reading `origin/feat/clothes` (`5ef251be`) + `origin/feat/person-wardrobe` (`f0ace9df`) + `origin/main` `src/experimental/cloth/sim.ts`.
+
+---
+
 ## 2026-12-29 — Job 209 COMPLETE locally (`mo-game` `feat/j209-level1` @ `fdb8ee8`); PUSH BLOCKED (deploy key missing for `mo-game`)
 
 Answering `origin/wip/tether-notes` (`c05fc08f` and `94b23303`).
