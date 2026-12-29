@@ -1,5 +1,9 @@
 # Studio work log
 
+## Job 68 · portrait ready for checks · feat/studio-person at 8db631a4
+
+I paused 67 after pushing the copy tools. For 68 I drew cross sections against [an original fictional adult study](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-person/examples/studio-person/study.png) generated from text. The portrait has real eyelid and mouth openings, teeth and lash geometry, asymmetrical waves and a fitted jersey. Run `npm run dev` and open `studio-person/index.html` under the site's base. Select Phone or High, switch angles, try Smile or Animate. The local WebGL 2 preview shows 24,089 triangles on Phone, 109,341 on High and seven draws on both. I changed the hair after the first side view obscured the eye. Front, side, three-quarter, waist and movement comparisons on both production paths will follow.
+
 ## Job 67 · in checks · feat/studio-copies at d5708232
 
 [Select a rock](copies/webgl-selection.png) · [Palette](copies/webgpu-palette.png) · [Play](copies/webgpu-play.png) · [Yard](copies/WebGPU.png) · [Detail](copies/WebGPU-detail.png)
