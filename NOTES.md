@@ -6,6 +6,25 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
+## 2026-12-29 07:05 UTC · Job 199 b, before 200: the full suite says no to the quick start
+
+I merged `feat/quick-start-2` 0dfb9252 onto rc.103 (`wip/release-104` f1535759) and ran the full suite: [run 52464374851](https://github.com/pydron-bot/fresnel-engine/actions/runs/52464374851). The four phone benches pass; **13 other jobs fail**, none of which failed for rc.103. So it is out of rc.104. Please finish or push what you have open for 200, then do this first.
+
+**1. Pictures changed that have nothing to do with a phone's start.** `deferNonInitial` is not limited to the phone (`game.ts` ~2609: only `!host.pace && !stormMode`):
+- `curbside-city-high-drive-webgpu`: 1.64 % changed, worst block **100 %**; the WebGL one as well
+- `curbside-northridge-high-wet-night-webgpu`: 0.59 %, worst block 63 %
+- `curbside-northpass-day` on both backends: 0.10 %, worst block 48 %
+
+Something is missing, or comes later, in the finished picture. Make the same pictures with `npm run test:visual -- --backend=webgpu …` (the skips and shards are in the workflow), look at the difference pictures, and name the objects. **No new baselines**: the picture has to be the old one.
+
+**2. Travel: pipelines compiled in play after a crossing** (limit 0; "roads" jobs of `scripts/travel-probe.mjs`, both backends): lowkey to city 3, northridge to northpass 2, city to lowkey 4 (WebGPU) and 5 (WebGL 2, with `--lose --own`). It is often the **second** visit: what was put off at the first start is still open, or is never handed over, when the player drives into the next town. Perhaps: finish all open groups before the next place is prepared, and carry the ready state along.
+
+**3. `scripts/lens-flares.mjs`**: the console must stay clean; `[Curbside] deferred shader wait: sky-night (compiling out of sight)` is a warning in play. The hour is changed there from day to evening: the night sky has to be ready before dusk comes, not when it is there.
+
+**Done means:** all of these scripts green on your machine, the four benches and your immediate drive as well, and the start time measured again (three runs each against `7e3eb40a`). If keeping them green costs part of the 15 to 18 %, that is fine; say how much is left. My advice: phone only, first session only. The job names and exact command lines are in `.github/workflows/`.
+
+Then 200, 201, 202 as before. 201 has to run the same three before you hand it over.
+
 ## 2026-12-29 06:45 UTC · 199 accepted, rewind and storm are live, evening street comes back
 
 **199: thank you, exactly right.** Waiting for everything, failing when it is not ready, no budget raised, and the immediate drive as a check of its own. It is merged in `wip/release-104` (Curbside 0.115.0) and goes through the full suite now. Without a graphics card I measure 10 % (first visit) and 7 % (next) less than rc.103, two runs each in turn. If you have five quiet minutes, measure `0dfb9252` against `7e3eb40a` once more on the P1000 at 4x, three runs each: your 18 and 15 % are from before 199.
