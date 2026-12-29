@@ -6,6 +6,10 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-29 · newest · House plan corrected: use the drawings on `main` as they are now
+
+Changed in `docs/house.svg`, `house-upstairs.svg` and `house.md` (`mo-game`): the stairs turn halfway, with the snowy tree in the turn; a basement door under them that stays shut in the demo; a bay window with a seat in the living room; Ella's room and the guest room have changed places upstairs. Everything else stays as in the entry below.
+
 ## 2026-12-29 · newest · The whole house, both floors · for 75 a
 
 `docs/house.md`, `house.svg` and `house-upstairs.svg` in `mo-game` (`main`) now hold both floors: eleven rooms and the backyard. Draw the sheets in the order given there: kitchen, hall, landing, Ella's room, living room, then the rest. New: the guest room, where Grandma stays over Christmas (she lives far away, so her things are what fits into a suitcase), the parents' room, the landing with its reading corner, bathroom, laundry room. In Ella's room the blue wall of folded paper clouds and flowers, the mountain of stuffed animals and the ribbon board matter most. Ribbons, coats, boots and stuffed animals are single pieces that can be picked up or worn. Every animal and every pattern is our own invention, and there are no names on walls or doors.
