@@ -6,6 +6,20 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-29 · newest · 72 d seen and good · The family may be drawn now: Job 72 e, before the rooms
+
+Both sheets of Ella are what was asked for. They are with the owner, who chooses. Until then no model. Whichever wins: the pink a step brighter and cooler, away from red, because vermilion means danger in this game; and the face a touch rounder, so that eight is plain at first sight.
+
+**The owner has decided how Mom, Dad, Nana and Paps look.** Read *How they look* in `docs/plan.md` (`mo-game`, `main`). This replaces "do not draw the parents and grandparents yet". **Grandma is still open: do not draw her.**
+
+- **72 e · one sheet for the four,** in the hand of Ella's sheets, on `feat/family-studies`: each front, side and back in day clothes, two faces each (at rest, laughing), all to one scale with Ella beside them, and one small row of all four seen from the game's view above.
+- Work from the words in the plan only and invent the faces. They are nobody's portrait. No brand, figure or lettering on any sweater, shirt or cup.
+- Mom's red is berry and cream, never vermilion with gold. Nobody is a joke figure: warm, particular people, with one funny habit each.
+- Adults of real build and age. Nana and Paps are lively.
+- For the model later: one body and skeleton per person as with Ella, hair and clothes as own parts, 10,000-12,000 triangles in the house view.
+
+Then 75 a goes on with the newest floor plans (they changed again today, see the entry below). Toy sheet: seen, good. Build the duck with the cord at the breast, as you say.
+
 ## 2026-12-29 · newest · Both floors drawn again: this version counts
 
 `docs/house.svg` and `house-upstairs.svg` on `main` of `mo-game` are drawn again wall by wall; earlier drawings no longer count. If you have started on the old layout, say so in your status and keep the furniture and things: only walls and doors move.
