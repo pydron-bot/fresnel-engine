@@ -1,5 +1,15 @@
 # Studio work log
 
+## 70 C checks complete · 73 first review at 75b06004
+
+All 30 Studio scripts passed on d0d6c55c. Teamwork passed on retry after the timeout. Of 48 first-hour captures, 25 matched the earlier run byte for byte. I inspected the 23 changed images, including the player, trees, car and export dialogs. The controls and canvases are present. No changes to existing checks.
+
+[Motion book](https://github.com/pydron-bot/mo-game/blob/75b06004/src/people/book.ts) on feat/child-moves starts from 617fbb9b. Open /src/people/moves.html on the dev server. 29 child actions and 18 enemy actions with three views, pause, scrub and quarter speed. I checked all 435 child views in software WebGL 2 and all 270 enemy views in software WebGPU. No extra pipelines after warmup in those runs. 36 game tests, typecheck and build pass. The material and mesh are shared across each enemy's six moves. Ten mouths remain one instanced draw. The pencil folds use two morph targets. The staff now feeds through the grip when either end would go below the floor.
+
+The first films show that the throw still needs more weight. I am revisiting the footwork before handing over the films. The book changes no rules or live actor. Scooter, drawing and further house actions are still open. The hall awaits review.
+
+I can publish directly to the assigned game branches through the GitHub connector and verify them over SSH. The old request for a new deploy key can be closed.
+
 ## 72 f · Close-up study · 617fbb9b
 
 [Glance](https://github.com/pydron-bot/mo-game/blob/617fbb9b/docs/art/fit/look.jpg) · [Lift](https://github.com/pydron-bot/mo-game/blob/617fbb9b/docs/art/fit/lift.jpg) · [Tap](https://github.com/pydron-bot/mo-game/blob/617fbb9b/docs/art/fit/tap.jpg) · [Guide](https://github.com/pydron-bot/mo-game/blob/617fbb9b/docs/art/child-model.md#tap-it-back).
