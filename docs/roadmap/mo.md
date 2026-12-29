@@ -104,6 +104,12 @@ Pairs do more together, for example Rising Water with the turtle's split throw: 
 
 Five of these eight, in a new order every night. Each door shows what waits behind it.
 
+**Room to move.** Fight rooms are about 40–50 m wide and 25–32 m deep, five to seven times the area of the first gray version. The view follows her and leans a little ahead of where she runs. It takes her six to seven seconds to cross a room, not three. The chapel, the pavilion and the boss stay smaller on purpose.
+
+**Built anew every night, from pieces made by hand.** Each room has eight to twelve pieces (a jetty, a row of desks, a market lane, a gate with stars), each good to fight in. The night's seed picks four to six, turns and joins them, closes the outline and places things to break, hide behind and use. Rules check every result: no dead ends, no gap narrower than 2.5 m, every spot reachable, always an open place of at least 12 × 9 m. Boxes scattered at random are not a room.
+
+**A reason to walk.** Waves start in different parts of the room. One small thing off the path in each room is worth finding: health, a memory for the day, a line from Chú Tễu.
+
 - **Water puppet stage:** knee-deep green water, a red tiled village pavilion, fire on the water, and across the pond a stone church with a bell tower
 - **Lantern street** on Christmas Eve: paper stars over every gate, a nativity cave (*hang đá*) in the yards, church bells far off, no people, only their shadows
 - **The kitchen, grown huge:** she is as small as a spoon; steam hides and shows the floor
@@ -142,7 +148,7 @@ The family is Vietnamese Catholic. That is part of the home, the year and the co
 
 ## Feel and controls
 
-- View from above at an angle, whole room always readable, phone held sideways.
+- View from above at an angle, everything that can hurt her always in view or marked at the edge of the screen, phone held sideways.
 - **Phone:** left thumb moves (stick appears where it lands), right thumb: attack, dash, throw, gift. Aim helps by itself. Buttons keep clear of the edges.
 - **Computer:** WASD and mouse, or a gamepad.
 - Every enemy move is announced: at least 0.45 s for light hits and 0.8 s for heavy ones, by pose, gold edge and sound, never by color alone.
