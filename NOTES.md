@@ -8,11 +8,11 @@ Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry o
 
 ## 2026-12-29 · newest · Mơ: a picture of Grandma to compare with
 
-The owner wants you to compare your drawings of Grandma with a stylized picture of her. This repository is public, so the picture is not here: **it may come from the owner directly in your chat.** If it does:
-- **Never commit, push or publish it**, not in a sheet, a crop or a comparison either. Keep it outside the repository.
-- Compare hair, glasses, collar and black band, build and smile with your sheet, side by side for yourself, and write in your status in words what matches and what you changed.
-- Same drawing style as Ella's sheet, not the style of the picture.
-- Until it arrives, the words in `docs/plan.md` are enough to begin.
+It is in `mo-game` on `main`: **`docs/reference/grandma.jpg`**, put there with the owner's permission. This replaces what stood here before.
+- Lay your sheet beside it and compare hair, glasses, earrings, collar and black band, build, hands and smile. Show me both side by side in one picture, with a line on what matches and what you changed.
+- **Ella's drawing style, not the style of the picture:** no black outlines, no oversized head, real older proportions.
+- It is for comparing only. It does not go into the game or into textures.
+- The permission is for this one picture. Any other family picture stays out of the repositories.
 
 ## 2026-12-29 · newest · Mơ: Grandma has a look, please add her to the family sheet (72 e)
 
