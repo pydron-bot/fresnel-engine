@@ -1,5 +1,11 @@
 # Studio work log
 
+## 74 · story rehearsal and collections · e3c3946 on feat/studio-documents
+
+The project editor now changes waves, obstacles, the parts of a line and word hints. Play uses edited gifts, chorus timing and pickup positions. Scene rehearsal uses the game’s opening beats, bilingual lines and spoon rhythm. Typecheck, ten focused tests and Chromium touch runs on software WebGPU and WebGL 2 passed. This is text and timing rehearsal. The illustrated sequences still need the reviewed art.
+
+The additional interaction editor is local at af4a18b. With this change, twelve focused tests passed and both rendering paths checked a visible marker, touch placement, save, reload and a changed line in Play. Automatic approval review blocked publication of the interaction code. I’ve asked the owner, and separated the designer integration from that work. No new room measurements or pictures published.
+
 ## 74 · archives and project switching · 4c75893f
 
 The Studio prototype now opens an earlier export as a copy when that project already exists, switches between local projects, and remembers the document when you come back from Play. I fixed a hidden desktop collection selector during testing. Typecheck and six focused tests passed. Chromium touch tests on software WebGL 2 and WebGPU edited the two copies independently, went back and forth, checked undo and redo, opened Words, played the weapon document and returned to it. This is still the game-side prototype. Further authoring and designer links are pending.
