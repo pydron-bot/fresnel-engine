@@ -174,9 +174,18 @@ export function dog(detail: Detail, current: boolean, camera: T.Camera, renderer
             Math.max(g.light * 0.48, brow * 0.84, cheek * 0.59, 0.35 * (1 - smooth(y, 0.14, 0.36))),
           );
           // Clip the coat along the narrow legs, keeping long guards on the brush.
-          const short = (1 - smooth(y, 0.22, 0.38)) * (1 - smooth(-z, 0.44, 0.51));
+          const short = (1 - smooth(y, 0.28, 0.43)) * (1 - smooth(-z, 0.44, 0.51));
+          // Brush the short hairs down the shins. A length cut alone
+          // still left little spikes where the surface normal turns.
+          // The sampler favors short fur. Reduce density here too, so
+          // narrow limbs do not collect isolated clumps in silhouette.
+          g.thick *= 1 - 0.94 * short;
+          g.flat += (0.96 - g.flat) * short;
+          g.wayX *= 1 - short;
+          g.wayY += (-1 - g.wayY) * short;
+          g.wayZ += (-0.08 - g.wayZ) * short;
           g.length *=
-            (1 - 0.72 * short) *
+            (1 - 0.91 * short) *
             (0.64 + 0.26 * shoulder + (high ? 0.39 : -0.25) * smooth(-z, 0.36, 0.55)) *
             (1 - 0.91 * smooth(z, 0.474, 0.592));
         },
@@ -251,22 +260,22 @@ export function dog(detail: Detail, current: boolean, camera: T.Camera, renderer
       const eye = sign !== 0;
       const target = new T.Vector3().copy(eye ? (sign > 0 ? sk.eyeLeft : sk.eyeRight) : sk.noseTip);
       if (eye) target.y += 0.004;
-      const outward = new T.Vector3(0.56 * sign, 0.02, 1).normalize();
+      const outward = new T.Vector3(0.43 * sign, 0.02, 1).normalize();
       const ray = new T.Raycaster(target.clone().addScaledVector(outward, 0.19), outward.clone().negate());
       const at = ray.intersectObject(test, false)[0]?.point ?? target;
       function pad(radius: number, depth: number, x: number, y: number, offset: number, colour: number) {
         const g = new T.SphereGeometry(1, high ? 14 : 8, high ? 9 : 5);
         g.scale(radius, radius * (eye ? 0.61 : 0.78), depth);
-        g.rotateY(0.52 * sign);
+        g.rotateY(0.41 * sign);
         const center = at.clone().addScaledVector(outward, offset);
         g.translate(center.x + x, center.y + y, center.z);
         attach(g, ANIMAL_BONE.HEAD, colour);
       }
       if (eye) {
-        pad(0.016, 0.008, 0, 0, -0.001, 0x261913);
-        pad(0.009, 0.005, 0, 0, 0.003, 0x67401e);
-        pad(0.0065, 0.003, 0, 0, 0.006, 0x100f0d);
-        if (!far) pad(0.0018, 0.001, -0.002, 0.0025, 0.0087, 0xe6d4af);
+        pad(0.019, 0.009, 0, 0, -0.001, 0x160f0e);
+        pad(0.012, 0.006, 0, 0, 0.0035, 0x442711);
+        pad(0.009, 0.003, 0, 0, 0.0075, 0x090807);
+        if (!far) pad(0.0018, 0.001, -0.0025, 0.0029, 0.0103, 0xe6d4af);
       } else {
         pad(0.036, 0.019, 0, 0.006, -0.003, 0x1b1716);
         if (!far) for (const s of [-1, 1]) pad(0.007, 0.004, s * 0.014, 0.007, 0.013, 0x080707);
