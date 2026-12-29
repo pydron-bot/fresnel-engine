@@ -456,8 +456,8 @@ function drawLeaf(
       from = Math.max(from, Math.floor(Math.min(a, b)) - 1);
       to = Math.min(to, Math.ceil(Math.max(a, b)) + 1);
     }
-    for (let dx = from; dx <= to; dx++) {
-      const px = Math.round(p.cx + dx);
+    let px = Math.round(p.cx + from);
+    for (let dx = from; dx <= to; dx++, px++) {
       if (px < 1 || px >= size - 1) continue;
       const lx = (dx * ca + dySa) * invLen;
       if (lx < -0.10 || lx > 1.05) continue;
