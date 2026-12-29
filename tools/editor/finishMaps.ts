@@ -7,6 +7,8 @@ export function phonePictures() {
 
 type Resident = { texture: T.Texture; refs: number; ready: Promise<void> };
 const cache = new Map<string, Resident>();
+const pending = new Set<Promise<void>>();
+export const picturesPending = () => pending.size > 0;
 export const pictureReady = new EventTarget();
 export async function waitForPictures() {
   await Promise.all([...cache.values()].map((entry) => entry.ready));
@@ -26,18 +28,15 @@ export function useMaps(f: Finish, phone: boolean) {
       const ready = new Promise<void>((resolve) => {
         loaded = resolve;
       });
-      const texture = new T.TextureLoader().load(
-        image.data,
-        () => {
-          loaded();
-          pictureReady.dispatchEvent(new Event('change'));
-        },
-        undefined,
-        () => {
-          loaded();
-          console.error('Cannot decode material picture', key);
-        },
-      );
+      pending.add(ready);
+      void ready.then(() => {
+        pending.delete(ready);
+        pictureReady.dispatchEvent(new Event('change'));
+      });
+      const texture = new T.TextureLoader().load(image.data, loaded, undefined, () => {
+        loaded();
+        console.error('Cannot decode material picture', key);
+      });
       texture.colorSpace = color ? T.SRGBColorSpace : T.NoColorSpace;
       texture.wrapS = texture.wrapT = T.RepeatWrapping;
       texture.name = 'Studio ' + key;
@@ -54,6 +53,7 @@ export function useMaps(f: Finish, phone: boolean) {
       for (const id of held.splice(0)) {
         const entry = cache.get(id)!;
         if (--entry.refs === 0) {
+          pending.delete(entry.ready);
           entry.texture.dispose();
           cache.delete(id);
         }

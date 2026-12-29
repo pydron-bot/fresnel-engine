@@ -11,6 +11,7 @@ import type { GameProject } from 'fresnel-engine/experimental';
 import { materialSlots, applyCoats } from '../../../tools/editor/coats';
 import { button, make } from '../project/sheet';
 import type { viewport } from './viewport';
+import { editFinish } from './editFinish';
 import './finish.css';
 
 const atlas = new URL('./finishes.webp', import.meta.url).href;
@@ -35,6 +36,9 @@ export async function finishShelf(p: GameProject, view: Awaited<ReturnType<typeo
  <section><select aria-label="Apply to"></select><select aria-label="Family"></select></section>
  <div class="samples"></div>
  <div class="recipe"><b></b><span></span></div>
+ <section class="startEdit"><button data-edit>Edit a copy</button><button data-own>My pictures</button></section>
+ <button data-shelf hidden>‹ Back to shelf</button>
+ <div class="textureEditor" hidden></div>
  <div class="weather"></div>
  <section><input aria-label="Preset name" placeholder="Name to save a copy" maxlength="48"><button data-save>Save & apply</button></section>
  <footer><button data-reset>Original</button><button data-apply>Apply</button></footer>`;
@@ -80,11 +84,33 @@ export async function finishShelf(p: GameProject, view: Awaited<ReturnType<typeo
     label.append(value, input);
     sheet.querySelector('.weather')!.append(label);
   }
+  const panel = sheet.querySelector<HTMLElement>('.textureEditor')!;
+  let timer: number | undefined;
+  function editMode(open: boolean) {
+    get('shelf').hidden = panel.hidden = !open;
+    family.hidden = samples.hidden = sheet.querySelector<HTMLElement>('.startEdit')!.hidden = open;
+    if (!open) {
+      panel.removeAttribute('aria-busy');
+      panel.replaceChildren();
+      get('shelf').disabled = false;
+    }
+    sheet.scrollTop = 0;
+  }
   const show = (coat?: Coat) => {
-    selected = coat ? structuredClone(coat) : undefined;
+    clearTimeout(timer);
+    get('edit').disabled = !coat;
+    selected = coat
+      ? { ...coat, layers: { ...coat.layers }, ...(coat.finish ? { finish: { ...coat.finish } } : {}) }
+      : undefined;
     sheet.querySelector('b')!.textContent = selected ? getMaterialRecipe(selected.recipe).name : 'Choose a finish';
-    hint.textContent = part.value === 'pick' ? 'Drag onto a part' : 'Tap or drag to the view';
-    get('apply').disabled = get('save').disabled = !selected || part.value === 'pick';
+    if (selected?.finish)
+      sheet.querySelector('b')!.textContent = selected.finish.plain
+        ? 'Custom finish'
+        : getMaterialRecipe(selected.recipe).name + ' copy';
+    hint.textContent =
+      part.value === 'pick' ? 'Drag onto a part' : panel.hidden ? 'Tap or drag to the view' : 'Live preview';
+    get('apply').disabled = get('save').disabled =
+      !selected || part.value === 'pick' || panel.hasAttribute('aria-busy');
     get('reset').disabled = part.value === 'pick';
     for (const [key, input] of controls) {
       input.disabled = !selected;
@@ -101,8 +127,42 @@ export async function finishShelf(p: GameProject, view: Awaited<ReturnType<typeo
       revert();
     }
   };
-  const pick = () => existing()?.find((c) => c.part === part.value) ?? existing()?.find((c) => !c.part);
-  part.onchange = () => show(pick() ?? selected);
+  const pick = () =>
+    existing()?.find((c) => c.part === part.value) ??
+    existing()?.find((c) => !c.part && !c.original?.includes(part.value));
+  part.onchange = () => {
+    editMode(false);
+    show(
+      pick() ??
+        (existing()
+          ?.find((c) => !c.part)
+          ?.original?.includes(part.value)
+          ? undefined
+          : selected),
+    );
+  };
+  const modify = (coat: Coat) => {
+    editMode(true);
+    show(coat);
+    editFinish(panel, selected!, (copy) => {
+      // Keep the final values even if Apply beats the next debounced preview.
+      copy.layers = selected!.layers;
+      selected = copy;
+      clearTimeout(timer);
+      timer = window.setTimeout(() => show(copy), 120);
+    });
+  };
+  get('edit').onclick = () => {
+    if (selected) modify(selected);
+  };
+  get('own').onclick = () =>
+    modify({
+      recipe: 'brick',
+      part: '',
+      layers: { ...DEFAULT_LAYER_SETTINGS },
+      finish: { plain: true, color: '#ffffff', tileMeters: 1, relief: 0.22 },
+    });
+  get('shelf').onclick = () => editMode(false);
   let result: { id: string; coats?: Coat[]; preset?: MaterialPresetDocument } | undefined;
   function done(coat?: Coat, save = false) {
     if (part.value === 'pick') return;
@@ -176,6 +236,12 @@ export async function finishShelf(p: GameProject, view: Awaited<ReturnType<typeo
     const index = MATERIAL_RECIPES.indexOf(recipe);
     img.style.backgroundImage = 'url(' + atlas + ')';
     img.style.backgroundPosition = -64 * (index % 8) + 'px ' + -64 * Math.floor(index / 8) + 'px';
+    const image = coat.finish?.images?.color;
+    if (image) {
+      img.style.backgroundImage = 'url(' + image.data + ')';
+      img.style.backgroundSize = 'cover';
+      img.style.backgroundPosition = 'center';
+    }
     b.prepend(img);
     b.onpointerdown = (e) => {
       if (!e.isPrimary) return;
@@ -204,6 +270,8 @@ export async function finishShelf(p: GameProject, view: Awaited<ReturnType<typeo
   view.focus(false, true);
   show(pick());
   await new Promise<void>((resolve) => (sheet.onclose = () => resolve()));
+  clearTimeout(timer);
+  panel.replaceChildren();
   revert();
   sheet.remove();
   view.focus();
