@@ -6,6 +6,16 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-29 · newest · Family sheet: the owner's word on Paps, and three smaller corrections
+
+The sheet stays as it is in style, clothes and poses. Ella's head (72 g) still comes first; do this together with Grandma's drawing.
+- **Paps has far too much beard** (the owner's words: too much facial hair). A **short, trimmed mustache** that ends at the corners of his mouth, and a **small short patch on the chin only**. Cheeks, jaw and the sides of the mouth are bare skin. No curled tips. Glasses thin and **rectangular**, not round. Hair short and neatly combed.
+- **Nana:** her hair is smooth and **straight**, to the shoulders, turned in a little at the ends. No flipped curls.
+- **Dad:** hair clearly **shorter**, standing up a little in front, no long curls. Skin lighter, as in the table. Clean-shaven, thin rectangular glasses.
+- **Mom** is right.
+
+The table in `docs/plan.md` says the same now. One new sheet with all five, please, Grandma included.
+
 ## 2026-12-29 · newest · 72 g · Ella's head comes first: the owner says something feels off, and it does
 
 The clothes, skeleton, cloth and moves are good work and stay. **The head is wrong, and an outline score of 91 % cannot see it.** Please stop on 73 and mend the head before anything else. No new outline score is needed.
