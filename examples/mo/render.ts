@@ -4,6 +4,7 @@
  * 0 pipelines compile during play, <= 40 materials (we use 14), <= 120 draws, <= 180k tris.
  */
 import * as THREE from 'three/webgpu';
+import { buildLacquerPond, type LacquerEnv } from './lacquer';
 import type { MoState, EnemyKind } from './rules/types';
 import type { MoTuning } from './rules/tuning';
 
@@ -90,6 +91,7 @@ export class MoRenderer {
   private telegraphRigs: TelegraphRig[] = [];
   private projMeshes: THREE.Mesh[] = [];
   private obstacleMeshes: THREE.Mesh[] = [];
+  private fireHazardRigs: THREE.Group[] = [];
   private laneMeshes: THREE.Mesh[] = [];
   private decoyMeshes: THREE.Mesh[] = [];
   private particles: ParticleSlot[] = [];
@@ -97,6 +99,11 @@ export class MoRenderer {
   private arenaFloor: THREE.Mesh;
   private arenaGrid: THREE.GridHelper;
   private borderWalls: THREE.Mesh[] = [];
+  private lacquer: LacquerEnv | null = null;
+  private lacquerMode = true;
+  private revealTime = 0;
+  private lastRoomKey = '';
+  private elapsedSec = 0;
 
   private tmpV = new THREE.Vector3();
   private shakeX = 0;
@@ -105,64 +112,74 @@ export class MoRenderer {
   // Last-tick enemy state tracker for telegraph audio cues
   onTelegraphStart?: (heavy: boolean) => void;
 
-  private constructor(canvas: HTMLCanvasElement, forceWebGL: boolean) {
+  private constructor(canvas: HTMLCanvasElement, forceWebGL: boolean, lacquerMode: boolean) {
+    this.lacquerMode = lacquerMode;
     this.renderer = new THREE.WebGPURenderer({ canvas, antialias: true, forceWebGL });
     this.renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
     this.renderer.setSize(innerWidth, innerHeight);
-    this.renderer.shadowMap.enabled = false; // clean crisp gray-box readability at full 60 fps on phones
+    this.renderer.shadowMap.enabled = false; // clean crisp readability at full 60 fps on phones
 
-    this.scene.background = new THREE.Color(0x1f2226);
-    this.scene.fog = new THREE.Fog(0x1f2226, 26, 48);
+    this.scene.background = new THREE.Color(lacquerMode ? 0x0d0906 : 0x1f2226);
+    this.scene.fog = new THREE.Fog(lacquerMode ? 0x0d0906 : 0x1f2226, lacquerMode ? 28 : 26, lacquerMode ? 54 : 48);
 
     this.camera = new THREE.PerspectiveCamera(42, innerWidth / innerHeight, 0.5, 90);
     this.camera.position.set(0, 17.5, 13.5);
     this.camera.lookAt(0, 0, 0.6);
 
-    // Calm high-readability studio lighting
-    const hemi = new THREE.HemisphereLight(0xf3f4f6, 0x3b3f46, 1.35);
-    const key = new THREE.DirectionalLight(0xffffff, 1.15);
+    // Calm high-readability lighting (warm gold-tinted moonlight in lacquer mode!)
+    const hemi = new THREE.HemisphereLight(lacquerMode ? 0xf3e4c8 : 0xf3f4f6, lacquerMode ? 0x261d14 : 0x3b3f46, lacquerMode ? 1.15 : 1.35);
+    const key = new THREE.DirectionalLight(lacquerMode ? 0xffe4b0 : 0xffffff, lacquerMode ? 1.2 : 1.15);
     key.position.set(8, 18, 10);
-    const rim = new THREE.DirectionalLight(0xffe0b2, 0.45);
+    const rim = new THREE.DirectionalLight(0xffe0b2, 0.5);
     rim.position.set(-10, 8, -10);
     this.scene.add(hemi, key, rim);
 
-    // Exactly 14 materials total (well under the 40-material cap!)
+    // Strictly <= 40 materials (16 base + 9 lacquer = 25 total!)
     this.mats = {
       floor: new THREE.MeshStandardNodeMaterial({ color: 0x3a3e44, roughness: 0.92, metalness: 0.02 }),
       wall: new THREE.MeshStandardNodeMaterial({ color: 0x26292e, roughness: 0.88 }),
-      player: new THREE.MeshStandardNodeMaterial({ color: 0xc2c6cc, roughness: 0.62 }),
-      nose: new THREE.MeshStandardNodeMaterial({ color: 0xd94e3b, roughness: 0.45 }), // warm vermilion = HER
-      flash: new THREE.MeshBasicNodeMaterial({ color: 0xffffff }),
+      player: new THREE.MeshStandardNodeMaterial({ color: lacquerMode ? 0xc93d2b : 0xc2c6cc, roughness: lacquerMode ? 0.42 : 0.62 }), // warm vermilion (son) = HER!
+      nose: new THREE.MeshStandardNodeMaterial({ color: lacquerMode ? 0xefe3c6 : 0xd94e3b, roughness: 0.4 }),
+      flash: new THREE.MeshBasicNodeMaterial({ color: 0xfff3d4 }),
       enemyRoll: new THREE.MeshStandardNodeMaterial({ color: 0x767c85, roughness: 0.78 }),
       enemyWhisper: new THREE.MeshStandardNodeMaterial({ color: 0x9aa0a8, roughness: 0.75 }),
       enemyPerfect: new THREE.MeshStandardNodeMaterial({ color: 0x5c6169, roughness: 0.82 }),
-      mirror: new THREE.MeshStandardNodeMaterial({ color: 0xd8bd76, roughness: 0.35, metalness: 0.42 }), // gold-tinted mirror
+      mirror: new THREE.MeshStandardNodeMaterial({ color: 0xd8bd76, roughness: 0.3, metalness: 0.55 }), // gold-tinted mirror
       telegraphGold: new THREE.MeshBasicNodeMaterial({ color: 0xf4c44e, transparent: true, opacity: 0.88, side: THREE.DoubleSide, depthWrite: false }),
       telegraphFill: new THREE.MeshBasicNodeMaterial({ color: 0x1a1c20, transparent: true, opacity: 0.45, side: THREE.DoubleSide, depthWrite: false }),
       telegraphDanger: new THREE.MeshBasicNodeMaterial({ color: 0xf4c44e, transparent: true, opacity: 0.34, side: THREE.DoubleSide, depthWrite: false }),
-      obstacle: new THREE.MeshStandardNodeMaterial({ color: 0x565b63, roughness: 0.85 }),
-      hazard: new THREE.MeshBasicNodeMaterial({ color: 0xf0b840, transparent: true, opacity: 0.78 }),
-      hpBg: new THREE.MeshBasicNodeMaterial({ color: 0x181a1d }),
-      hpFill: new THREE.MeshBasicNodeMaterial({ color: 0xe5e7eb }),
+      obstacle: new THREE.MeshStandardNodeMaterial({ color: lacquerMode ? 0x3d352e : 0x565b63, roughness: lacquerMode ? 0.55 : 0.85 }),
+      hazard: new THREE.MeshBasicNodeMaterial({ color: 0xf0b840, transparent: true, opacity: 0.84 }),
+      hpBg: new THREE.MeshBasicNodeMaterial({ color: 0x14100d }),
+      hpFill: new THREE.MeshBasicNodeMaterial({ color: lacquerMode ? 0xefe3c6 : 0xe5e7eb }),
     };
     this.materialCount = Object.keys(this.mats).length;
 
-    // Arena floor & subtle tactical grid
+    // Arena floor & subtle tactical grid (hidden in lacquer mode where Study A pond replaces them!)
     this.arenaFloor = new THREE.Mesh(new THREE.PlaneGeometry(24, 17), this.mats.floor);
     this.arenaFloor.rotation.x = -Math.PI / 2;
     this.arenaFloor.position.y = -0.02;
+    this.arenaFloor.visible = !lacquerMode;
     this.scene.add(this.arenaFloor);
 
     this.arenaGrid = new THREE.GridHelper(22, 11, 0x525760, 0x454952);
     this.arenaGrid.scale.set(1, 1, 15 / 22);
     this.arenaGrid.position.y = 0.002;
+    this.arenaGrid.visible = !lacquerMode;
     this.scene.add(this.arenaGrid);
 
     const wallGeo = new THREE.BoxGeometry(1, 0.85, 1);
     for (let i = 0; i < 4; i++) {
       const w = new THREE.Mesh(wallGeo, this.mats.wall);
+      w.visible = !lacquerMode;
       this.scene.add(w);
       this.borderWalls.push(w);
+    }
+
+    if (lacquerMode) {
+      this.lacquer = buildLacquerPond(11.0, 7.5);
+      this.scene.add(this.lacquer.group);
+      this.materialCount += this.lacquer.materialCount;
     }
 
     // Player capsule + nose + bamboo staff (Tre) + leaf hat (Nón lá)
@@ -292,6 +309,32 @@ export class MoRenderer {
       this.obstacleMeshes.push(m);
     }
 
+    // Pre-allocate floating water-fire hazard visuals (match exact hitbox with gold rim + flickering flame!)
+    const fireRimGeo = new THREE.RingGeometry(0.84, 0.98, 28);
+    const fireInnerRingGeo = new THREE.RingGeometry(0.46, 0.54, 22);
+    const fireSaucerGeo = new THREE.CylinderGeometry(0.28, 0.2, 0.08, 12);
+    const fireFlameGeo = new THREE.ConeGeometry(0.18, 0.62, 10);
+    for (let i = 0; i < 4; i++) {
+      const fg = new THREE.Group();
+      fg.visible = false;
+      const rim = new THREE.Mesh(fireRimGeo, this.mats.telegraphGold);
+      rim.rotation.x = -Math.PI / 2;
+      rim.position.y = 0.035;
+      const inner = new THREE.Mesh(fireInnerRingGeo, this.mats.telegraphGold);
+      inner.rotation.x = -Math.PI / 2;
+      inner.position.y = 0.038;
+      const saucer = new THREE.Mesh(fireSaucerGeo, this.mats.wall);
+      saucer.position.y = 0.04;
+      const mainFlame = new THREE.Mesh(fireFlameGeo, this.mats.hazard);
+      mainFlame.position.y = 0.36;
+      const coreFlame = new THREE.Mesh(fireFlameGeo, this.mats.flash);
+      coreFlame.position.y = 0.28;
+      coreFlame.scale.set(0.55, 0.68, 0.55);
+      fg.add(rim, inner, saucer, mainFlame, coreFlame);
+      this.scene.add(fg);
+      this.fireHazardRigs.push(fg);
+    }
+
     // Pre-allocate motorbike hazard lane pool
     const laneGeo = new THREE.BoxGeometry(1, 0.55, 1);
     for (let i = 0; i < MAX_LANES; i++) {
@@ -310,8 +353,8 @@ export class MoRenderer {
       this.decoyMeshes.push(m);
     }
 
-    // Pre-allocate particle burst pool (gray chips & gold sparks on impact)
-    const partGeo = new THREE.BoxGeometry(0.18, 0.18, 0.18);
+    // Pre-allocate particle burst pool (gold leaf & eggshell flat chips!)
+    const partGeo = lacquerMode ? new THREE.BoxGeometry(0.28, 0.032, 0.2) : new THREE.BoxGeometry(0.18, 0.18, 0.18);
     for (let i = 0; i < MAX_PARTICLES; i++) {
       const m = new THREE.Mesh(partGeo, i % 2 === 0 ? this.mats.telegraphGold : this.mats.flash);
       m.visible = false;
@@ -320,8 +363,8 @@ export class MoRenderer {
     }
   }
 
-  static async create(canvas: HTMLCanvasElement, forceWebGL: boolean): Promise<MoRenderer> {
-    const r = new MoRenderer(canvas, forceWebGL);
+  static async create(canvas: HTMLCanvasElement, forceWebGL: boolean, lacquerMode = true): Promise<MoRenderer> {
+    const r = new MoRenderer(canvas, forceWebGL, lacquerMode);
     await r.renderer.init();
     // Pre-compile every material & geometry variant BEFORE play starts so 0 pipelines compile mid-fight!
     await r.prewarm();
@@ -339,6 +382,7 @@ export class MoRenderer {
     this.telegraphRigs[0].group.visible = true;
     this.projMeshes[0].visible = true;
     this.obstacleMeshes[0].visible = true;
+    this.fireHazardRigs[0].visible = true;
     this.laneMeshes[0].visible = true;
     this.decoyMeshes[0].visible = true;
     this.particles[0].mesh.visible = true;
@@ -356,6 +400,7 @@ export class MoRenderer {
     this.telegraphRigs.forEach((t, i) => { t.group.visible = savedVis[MAX_ENEMIES + i]; });
     this.projMeshes[0].visible = false;
     this.obstacleMeshes[0].visible = false;
+    this.fireHazardRigs[0].visible = false;
     this.laneMeshes[0].visible = false;
     this.decoyMeshes[0].visible = false;
     this.particles[0].mesh.visible = false;
@@ -437,8 +482,24 @@ export class MoRenderer {
     this.shakeX += (state.shakeX * shakeMul - this.shakeX) * Math.min(1, 24 * dt);
     this.shakeZ += (state.shakeZ * shakeMul - this.shakeZ) * Math.min(1, 24 * dt);
     const camDist = this.camera.aspect < 1.55 ? 20.5 : 17.5;
-    this.camera.position.set(state.px * 0.22 + this.shakeX, camDist, state.pz * 0.2 + camDist * 0.78 + this.shakeZ);
-    this.camera.lookAt(state.px * 0.16, 0, state.pz * 0.12 + 0.2);
+    // Lower camera slightly in lacquer mode so the moon, clouds, church bell tower & bottom curb all frame cleanly!
+    const camY = this.lacquerMode ? (this.camera.aspect < 1.55 ? 10.6 : 10.0) : camDist;
+    const camZ = this.lacquerMode ? (this.camera.aspect < 1.55 ? 19.2 : 17.8) : camDist * 0.78;
+    this.camera.position.set(state.px * 0.28 + this.shakeX, camY, state.pz * 0.18 + camZ + this.shakeZ);
+    this.camera.lookAt(state.px * 0.14, this.lacquerMode ? 0.92 : 0, state.pz * 0.1 - (this.lacquerMode ? 1.8 : -0.2));
+
+    // Rubbed-in room arrival (gold leaf first, then lacquer color over 1.25 s!)
+    this.elapsedSec += dt;
+    const roomKey = `${state.roomStep}:${state.currentRoom}`;
+    if (roomKey !== this.lastRoomKey) {
+      this.lastRoomKey = roomKey;
+      this.revealTime = 0;
+    }
+    this.revealTime = Math.min(1.25, this.revealTime + dt);
+    if (this.lacquer) {
+      this.lacquer.setReveal(this.revealTime / 1.25);
+      this.lacquer.update(this.elapsedSec, this.camera.position.x);
+    }
 
     // Update player
     this.playerGroup.position.set(state.px, 0, state.pz);
@@ -468,12 +529,26 @@ export class MoRenderer {
     }
     this.playerShellRing.visible = state.shellReady;
 
-    // Update obstacles
+    // Update obstacles (plus flickering floating water fires for lacquer fire hazards!)
+    let fireIdx = 0;
     for (let i = 0; i < MAX_OBSTACLES; i++) {
       const o = state.obstacles[i];
       const m = this.obstacleMeshes[i];
       if (!o || (o.kind === 'awning' && o.fallen)) {
         m.visible = false;
+        continue;
+      }
+      if (o.kind === 'fire' && this.lacquerMode && fireIdx < this.fireHazardRigs.length) {
+        m.visible = false;
+        const fg = this.fireHazardRigs[fireIdx++];
+        fg.visible = true;
+        fg.position.set(o.x, 0.01, o.z);
+        fg.scale.set(o.hw, 1, o.hh);
+        const flick = 0.88 + Math.sin(this.elapsedSec * 7.5 + fireIdx * 1.9) * 0.14 + Math.cos(this.elapsedSec * 12.1 + fireIdx) * 0.07;
+        fg.children[3].scale.set(1.0, flick, 1.0);
+        fg.children[4].scale.set(0.55, 0.68 * flick, 0.55);
+        const ringPulse = 0.94 + Math.sin(this.elapsedSec * 2.2 + fireIdx) * 0.06;
+        fg.children[1].scale.setScalar(ringPulse);
         continue;
       }
       m.visible = true;
@@ -495,6 +570,9 @@ export class MoRenderer {
         m.position.set(o.x, h * 0.5, o.z);
         m.scale.set(o.hw * 2, h, o.hh * 2);
       }
+    }
+    for (let i = fireIdx; i < this.fireHazardRigs.length; i++) {
+      this.fireHazardRigs[i].visible = false;
     }
 
     // Update motorbike hazard lanes
@@ -667,6 +745,8 @@ export class MoRenderer {
       slot.mesh.position.x += slot.vx * dt;
       slot.mesh.position.y = Math.max(0.08, slot.mesh.position.y + slot.vy * dt);
       slot.mesh.position.z += slot.vz * dt;
+      slot.mesh.rotation.x += dt * 7;
+      slot.mesh.rotation.y += dt * 9;
       slot.vy -= 14 * dt;
       slot.mesh.scale.setScalar((slot.life / slot.maxLife) * 1.1);
     }
@@ -676,6 +756,12 @@ export class MoRenderer {
     const rInfo = this.renderer.info.render as unknown as { calls: number; drawCalls?: number; triangles: number };
     this.lastDraws = typeof rInfo.drawCalls === 'number' ? rInfo.drawCalls : rInfo.calls;
     this.lastTris = rInfo.triangles;
+  }
+
+  setRevealForTest(t01: number, roomKey?: string) {
+    if (roomKey !== undefined) this.lastRoomKey = roomKey;
+    this.revealTime = t01 * 1.25;
+    this.lacquer?.setReveal(t01);
   }
 
   stats(): RenderStats {

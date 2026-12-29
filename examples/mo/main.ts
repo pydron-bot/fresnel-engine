@@ -15,11 +15,12 @@ const SAVE_KEY = 'mo_save_v1';
 const params = new URLSearchParams(location.search);
 const forceWebGL = params.has('webgl');
 const tuneMode = params.has('tune');
+const lacquerMode = params.get('look') !== 'gray'; // Job 205 default: sơn mài pond of Study A!
 const touchForced = params.get('touch') === '1' || matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0;
 if (touchForced) document.body.classList.add('touch-on');
 
 const canvas = document.getElementById('c') as HTMLCanvasElement;
-const renderer = await MoRenderer.create(canvas, forceWebGL);
+const renderer = await MoRenderer.create(canvas, forceWebGL, lacquerMode);
 const audio = new MoAudio();
 renderer.onTelegraphStart = (heavy) => audio.telegraph(heavy);
 
@@ -381,7 +382,7 @@ function syncHUD() {
   giftFillEl.style.width = `${Math.max(0, (s.giftMeter / sim.tuning.giftMeterMax) * 100)}%`;
   btnWeapon.textContent = s.weapon === 'staff' ? 'Staff · Tre' : 'Hat · Nón lá';
   bannerEl.textContent = s.waveBreathTimer > 0
-    ? `${ROOM_DEFS[s.currentRoom].label} · breathe…`
+    ? `${ROOM_DEFS[s.currentRoom].label} · next wave`
     : s.roomMessage && s.roomStep === 0 && s.tick < 200
       ? s.roomMessage
       : ROOM_DEFS[s.currentRoom].label;
@@ -493,6 +494,10 @@ requestAnimationFrame(frame);
     syncHUD();
   },
   openGift: () => { sim.state.enemies = []; sim.state.pendingWaves = []; sim.step({}); renderModalIfNeeded(); syncHUD(); },
+  setReveal: (t01: number) => {
+    renderer.setRevealForTest(t01, `${sim.state.roomStep}:${sim.state.currentRoom}`);
+    renderer.sync(sim.state, sim.tuning, MO_DT);
+  },
   jumpBoss: () => {
     sim.state.roomStep = 5;
     sim.state.currentRoom = 'mirror_stage';
