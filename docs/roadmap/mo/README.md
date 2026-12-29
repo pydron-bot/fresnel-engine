@@ -58,6 +58,12 @@ His face is fixed in a grin. Let the joke land in the pause between a tilt of th
 
 Nana’s pie dish sits beside the rice cooker and fish sauce. Nana and Paps face the sea in the fridge snapshot beside the parish calendar. Only the doorway crucifix and the edge of the devotional shelf are visible here. The radio, rain and rice cooker echo the sound plan. The room is invented. I put B’s hoodie on the chair to connect the two scenes. The two steel tins come from the design review. Each has a purpose, rice in one and thịt kho with egg in the other. On the next morning, a small change on this same table can show what came back from the dream.
 
+## The chapel
+
+![Courtyard from above and the statue under the banyan at eye level](chapel.jpg)
+
+The single bell and the candles frame the quiet space between the benches. Leave the approach open. There are no encounters, rewards or costs here.
+
 ## Sources for the drawings
 
 - The collar, long sleeves, split panels over trousers and palm-leaf cone follow [Vietnam Tourism on the áo dài and nón lá](https://vietnam.travel/things-to-do/12-traditional-vietnamese-souvenirs/). The short hem is a gameplay adaptation. Follow [Phạm Thu Hương’s account of the snaps and collar](https://dotchuoinon.com/2019/02/15/ao-dai-in-me/) for the low school collar and the closure. In both designs and the mirror, hide the snaps beneath the seam from collar to right underarm and down the side. Split at the waist over the trousers.
@@ -66,3 +72,4 @@ Nana’s pie dish sits beside the rice cooker and fish sauce. Nana and Paps face
 - [Vietnam Pictorial on Đào Thục](https://vietnam.vnanet.vn/english/english/english/tin-tuc/dao-thuc-water-puppetry-74527.html) shows the pond, thủy đình façade and split-bamboo screen that conceal the players. The roof color and fires on water come from the prototype brief. The tree line, floating leaves and moon are invented scenery. The paired white rim is an original use of the eggshell texture.
 - [Vietnam Tourism on water puppets](https://vietnam.travel/things-to-do/vietnam-water-puppets/) describes the comic host, carved fig wood and lacquer. [The account of Tễu on page 43](https://takey.com/Thesis_22.pdf#page=43) informs the grin, tousled hair and swinging arms. The slim figure, closed shirt, paddle and painted wear are our interpretation. The Đào Thục reference above informs the rod.
 - The long tiled nave, arched stone front and bell tower draw on these views of [Phát Diệm Cathedral](https://en.wikipedia.org/wiki/Ph%C3%A1t_Di%E1%BB%87m_Cathedral). I used the photos for visual comparison only. The small village church, straight stage eaves and shore are original designs.
+- The tree, child, áo dài and headdress follow [Our Lady of La Vang](https://en.wikipedia.org/wiki/Our_Lady_of_La_Vang) and the [family’s faith brief](../mo.md#faith). The courtyard borrows stone arches and dark wood from Phát Diệm. Its layout is invented.
