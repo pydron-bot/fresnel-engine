@@ -1,5 +1,11 @@
 # Studio work log
 
+## Mơ · six revisions at 2aa07ff9
+
+[Review the ten sheets](https://github.com/pydron-bot/fresnel-engine/tree/feat/mo-art/docs/roadmap/mo). A, B and the mirror now have low plain collars, hidden snaps and the side openings over the trousers. B’s eye corners are softer. The breakfast table has stacked steel tins of rice, egg and thịt kho. I checked the fourth photograph in the National Museum of History account of Chùa Thầy. Both studies now have two low roofs with a gap and a short upturn at each corner. Sources in the guide. Only our word-generated first studies went into the image tool for these corrections.
+
+I reviewed all six replacements and checked headers, links and sizes. Ten JPEGs total 2,788,418 bytes, all under 300 KB each. The mirror hem mark shifts sideways in the last pose. Use B’s front position if chosen. Still waiting for the owner on the heroine and stage, with no model work started.
+
 ## Sedan study · final checks at e2a7c585
 
 The type check, library build, package test, Studio build, site build and all 30 Studio scripts passed. Unit suite in eight shards gave 6,641 passes and one skip. Reviewed the 20 changed first-hour images. The silver sedan stays in Night Drive as agreed. No further teal edits.
