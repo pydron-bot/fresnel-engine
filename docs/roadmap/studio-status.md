@@ -1,5 +1,11 @@
 # Studio work log
 
+## 75 a · Entrance hall only · 0601e384
+
+[Painting and 50% overlay](https://github.com/pydron-bot/mo-game/blob/0601e384/docs/art/hall-review.jpg) · [Full painting](https://github.com/pydron-bot/mo-game/blob/0601e384/docs/art/home-hall.jpg) · [Review notes](https://github.com/pydron-bot/mo-game/blob/0601e384/docs/art/house.md).
+
+Four passes on the measured hall from fd99781. I verified 0%, 50% and 100% with the slider at docs/art/hall-review.html. Both images fill 960 × 720 without shifting or cropping. The rug starts within a pixel of the source. The visible left wall corner and bottom step differ by roughly seven to eight pixels. The brown box only appears in the old reference. The vent still needs to go into the model. The red and white tree is beyond this camera crop. I have held the other rooms for review and linked the old studies as archive material. No other room submitted.
+
 ## 72 f · Child fit ready for review · b8528255
 
 [All 14 pairs and costs](https://github.com/pydron-bot/mo-game/blob/b8528255/docs/art/child-model.md) · [hoodie](https://github.com/pydron-bot/mo-game/blob/b8528255/docs/art/fit/day-front.jpg) · [dream](https://github.com/pydron-bot/mo-game/blob/b8528255/docs/art/fit/night-front.jpg) · [rear](https://github.com/pydron-bot/mo-game/blob/b8528255/docs/art/fit/night-back.jpg) · [laugh](https://github.com/pydron-bot/mo-game/blob/b8528255/docs/art/fit/laugh.jpg).
