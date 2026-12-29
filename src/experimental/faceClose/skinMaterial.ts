@@ -346,7 +346,7 @@ export function createCloseSkinMaterials(opts: CloseSkinMaterialOptions = {}): C
   const frecklePos = max(melSpot, float(0.0));
   const freckleAmp = max(uFreckles.mul(1.65).add(ageT.mul(0.32)), isMole.mul(0.95)).mul(uDetailOn);
   const detailRed = redShift.mul(float(0.38).add(ageT.mul(0.54))).mul(uDetailOn);
-  const detailMelAdd = frecklePos.mul(freckleAmp).mul(0.036).mul(float(1.0).sub(lipMask));
+  const detailMelAdd = frecklePos.mul(freckleAmp).mul(0.044).mul(float(1.0).sub(lipMask));
   const veinMask = max(redShift.negate(), float(0.0)).mul(uDetailOn);
 
   const regionalBloodBoost = cheekFlush.add(noseFlush).add(chinFlush).add(browWarm).add(earK.mul(0.78)).add(rimK.mul(1.2)).sub(foreheadPale.mul(0.14));

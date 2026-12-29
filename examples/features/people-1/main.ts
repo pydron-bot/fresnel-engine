@@ -25,7 +25,7 @@ import {
 } from '../../../src/experimental/people';
 import { ClothSim, ClothView, type ClothLook } from '../../../src/experimental/cloth';
 import {
-  LiveFaceController, SKIN_TONE_PRESETS, bakeSkinDetailTexture, bakeSkinLut,
+  LiveFaceController, LIVE_EXPRESSION_PRESETS, SKIN_TONE_PRESETS, bakeSkinDetailTexture, bakeSkinLut,
   createCloseSkinMaterials, createFineHair, createGpuExpressionBank, createOpticalEyes,
   loadMhrHeadModel, sampleSkinLutCpu,
   type GpuExpressionBankHandle, type HairStyle, type HairTier, type LiveExpressionMood,
@@ -81,12 +81,13 @@ canvas.style.touchAction = 'none';
 
 await load.step('scene');
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0xaab0b6);
-scene.fog = new THREE.Fog(0xaab0b6, 18, 52);
+// Soft slate portrait backdrop so warm key highlights and rim separation read crisply (zero flat gray!).
+scene.background = new THREE.Color(0x5c6470);
+scene.fog = new THREE.Fog(0x5c6470, 18, 52);
 
 const pmrem = new THREE.PMREMGenerator(renderer);
 const envScene = new THREE.Scene();
-envScene.background = new THREE.Color(0x8e96a0);
+envScene.background = new THREE.Color(0x4b5360);
 const addSoftbox = (pos: [number, number, number], sz: [number, number], hex: number, mul: number) => {
   const m = new THREE.Mesh(
     new THREE.PlaneGeometry(sz[0], sz[1]),
@@ -94,27 +95,28 @@ const addSoftbox = (pos: [number, number, number], sz: [number, number], hex: nu
   );
   m.position.set(...pos); m.lookAt(0, 0, 0); envScene.add(m);
 };
-addSoftbox([-4, 4, 4], [4.5, 3.6], 0xfff4e4, 2.0);
-addSoftbox([4.5, 2.2, 3.0], [4.0, 4.0], 0xdce8f8, 1.0);
-addSoftbox([1.8, 2.8, -4.2], [3.5, 4.0], 0xffe8cc, 1.8);
+addSoftbox([-4.8, 3.6, 3.4], [5.2, 4.2], 0xfff0d8, 2.3);
+addSoftbox([4.8, 1.8, 2.8], [3.6, 3.8], 0xc4d8f6, 0.65);
+addSoftbox([2.8, 2.6, -4.4], [3.8, 4.2], 0xffebd0, 2.2);
 const envRT = pmrem.fromScene(envScene, 0.04);
 scene.environment = envRT.texture;
-scene.environmentIntensity = 0.72;
+scene.environmentIntensity = 0.42;
 pmrem.dispose();
 
-const keyDir = new THREE.Vector3(-0.56, 0.62, 0.56).normalize();
-const keyColor = 0xfff2de;
-scene.add(new THREE.HemisphereLight(0xe6ecf4, 0x6a6359, 1.15));
-const sun = new THREE.DirectionalLight(keyColor, 2.75);
+// Soft side key (~55° off front) + restrained cool fill + delicate hair/shoulder rim light.
+const keyDir = new THREE.Vector3(-0.74, 0.42, 0.52).normalize();
+const keyColor = 0xfff0da;
+scene.add(new THREE.HemisphereLight(0xd4e2f6, 0x3e352e, 0.50));
+const sun = new THREE.DirectionalLight(keyColor, 3.15);
 sun.position.copy(keyDir).multiplyScalar(10);
 sun.castShadow = true;
 sun.shadow.mapSize.set(small ? 1024 : 2048, small ? 1024 : 2048);
 Object.assign(sun.shadow.camera, { left: -5, right: 5, top: 5, bottom: -5, near: 1, far: 25 });
 sun.shadow.normalBias = 0.015;
-const fill = new THREE.DirectionalLight(0xd2e2f8, 0.55);
-fill.position.set(4, 2.4, 3);
-const rim = new THREE.DirectionalLight(0xffe7c8, 0.95);
-rim.position.set(2, 2.5, -5);
+const fill = new THREE.DirectionalLight(0xc4d8f6, 0.32);
+fill.position.set(4.5, 1.8, 2.8);
+const rim = new THREE.DirectionalLight(0xffebd0, 1.45);
+rim.position.set(3.2, 2.4, -4.6);
 scene.add(sun, fill, rim);
 
 const floor = new THREE.Mesh(
@@ -579,7 +581,7 @@ interface CastBustRuntime {
 }
 
 const castBusts: CastBustRuntime[] = castMode !== '8' ? [] : CAST8_SPECS.map((sp, i) => {
-  const mhrBundle = mhrModel.buildHeadBundle(sp.identity);
+  const mhrBundle = mhrModel.buildHeadBundle({ ...sp.identity, expressions: LIVE_EXPRESSION_PRESETS.neutral });
   const headData = mhrBundle.data;
   const detailBaked = bakeSkinDetailTexture({
     size: small ? 512 : 1024,
@@ -651,6 +653,21 @@ function setViewPreset(name: string): void {
   if (castMode === '8') {
     focusIdx = -1;
     yaw = 0.0; pitch = 0.0;
+    const m = /^cast_([0-7])_(front|3q|side)$/.exec(name);
+    if (m) {
+      const idx = Number(m[1]);
+      const bust = castBusts[idx];
+      if (bust) {
+        // Isolate the active bust so side & 3/4 1 m views are never occluded by neighboring heads.
+        castBusts.forEach((b, k) => { b.group.visible = k === idx; });
+        yaw = m[2] === '3q' ? 0.62 : m[2] === 'side' ? 1.48 : 0.0;
+        pitch = 0.01;
+        far = 1.00;
+        target.set(bust.group.position.x, bust.group.position.y - 0.02, 0.02);
+        return;
+      }
+    }
+    castBusts.forEach((b) => { b.group.visible = true; });
     if (name === 'cast_women') { far = 1.24; target.set(0, 1.80, 0.08); }
     else if (name === 'cast_men') { far = 1.24; target.set(0, 0.96, 0.08); }
     else { far = 2.05; target.set(0, 1.38, 0.08); }

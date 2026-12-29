@@ -436,7 +436,7 @@ export class MhrHeadModel {
       };
     };
 
-    // Sample anatomical eyebrow arches with a natural ~1 eye-width glabella gap (~37 mm inner-corner separation).
+    // Sample anatomical eyebrow arches with a calm, level-to-softly-arched rest contour (never worried/drooping).
     const buildBrowCurve = (side: 1 | -1): THREE.Vector3[] => {
       const eye = side > 0 ? centerL : centerR;
       const fem = Math.max(0, id.feminine ?? 0);
@@ -444,8 +444,8 @@ export class MhrHeadModel {
       for (let i = 0; i <= 10; i++) {
         const t = i / 10;
         const x = eye.x + side * (-0.0124 + t * 0.0360);
-        const arch = Math.sin(Math.min(1, t * 1.06) * Math.PI * 0.86) * (0.0014 + fem * 0.0012);
-        const y = eye.y + 0.0146 + fem * 0.0005 + arch - t * t * 0.0026;
+        const arch = Math.sin(Math.min(1, t) * Math.PI) * (0.0017 + fem * 0.0016);
+        const y = eye.y + 0.0130 + fem * 0.0005 + arch + t * 0.0007 - t * t * 0.0009;
         const origin = new THREE.Vector3(x, y, 0.19);
         const dir = new THREE.Vector3(-side * 0.08, 0, -1).normalize();
         let bestT = Infinity;

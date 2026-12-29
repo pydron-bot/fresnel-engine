@@ -27,7 +27,13 @@ export type LiveExpressionMood = 'neutral' | 'smile' | 'surprise' | 'worry' | 's
  * Intentionally asymmetric left vs right so faces feel genuinely alive.
  */
 export const LIVE_EXPRESSION_PRESETS: Readonly<Record<LiveExpressionMood, Readonly<Record<string, number>>>> = {
-  neutral: {},
+  // Calm, approachable rest tonic (gentle relaxed mouth corners — never downturned or worried).
+  neutral: {
+    lipCornerPuller_L: 0.18,
+    lipCornerPuller_R: 0.15,
+    cheekRaiser_L: 0.08,
+    cheekRaiser_R: 0.06,
+  },
   // Warm Duchenne smile: reaches the eyes via cheekRaiser + lidTightener, brows strictly untouched (0).
   smile: {
     lipCornerPuller_L: 0.80,

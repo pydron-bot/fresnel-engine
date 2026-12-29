@@ -205,6 +205,46 @@ function stampSpot(
   }
 }
 
+/** Paint a discrete crisp elliptical spot (freckle or mole) using max-blending so neighbors stay distinct. */
+function stampFreckle(
+  buf: Float32Array,
+  size: number,
+  xMm: number,
+  yMm: number,
+  rxMm: number,
+  ryMm: number,
+  strength: number,
+  sharpness = 5.0,
+): void {
+  const { yMinMm, yMaxMm, arcRadiusMm } = DETAIL_MAP_SPEC;
+  const spanY = yMaxMm - yMinMm;
+  const twoPi = Math.PI * 2;
+  const cx = ((xMm / arcRadiusMm) / twoPi + 0.5) * size;
+  const cy = ((yMm - yMinMm) / spanY) * size;
+  // Support radius sized tightly to 1.25× so 1–3 mm freckles stay crisp discrete specks (never blurry blotches!).
+  const rxPx = Math.max(0.75, rxMm * 1.28 * (size / (twoPi * arcRadiusMm)));
+  const ryPx = Math.max(0.75, ryMm * 1.28 * (size / spanY));
+  const ix0 = Math.floor(cx - rxPx);
+  const ix1 = Math.ceil(cx + rxPx);
+  const iy0 = Math.max(0, Math.floor(cy - ryPx));
+  const iy1 = Math.min(size - 1, Math.ceil(cy + ryPx));
+  for (let py = iy0; py <= iy1; py++) {
+    const dy = (py - cy) / ryPx;
+    const dy2 = dy * dy;
+    const row = py * size;
+    for (let px = ix0; px <= ix1; px++) {
+      const dx = (px - cx) / rxPx;
+      const d2 = dx * dx + dy2;
+      if (d2 >= 1) continue;
+      const w = Math.exp(-d2 * sharpness);
+      const wx = ((px % size) + size) % size;
+      const o = row + wx;
+      const v = strength * w;
+      if (v > buf[o]) buf[o] = v;
+    }
+  }
+}
+
 /**
  * Bake the deterministic per-head RGBA8 skin detail buffer (`size × size × 4`).
  * Pure CPU, zero DOM dependency (`512²` ≈ 18 ms, `1024²` ≈ 55 ms in V8).
@@ -348,34 +388,47 @@ export function bakeSkinDetailData(opts: SkinDetailOptions = {}): SkinDetailData
     stampCurve(dynH, size, pts, 2.2 + r * 0.25, -(0.18 + r * 0.05), seed + 820 + r * 19, true, 0.5);
   }
 
-  // --- 7. Freckles, distinct beauty moles & sun/age spots (sized to survive mipmaps at 1 m!) ---
-  const freckleCount = isMale ? 300 : 460;
+  // --- 7. Crisp discrete freckles (1–3 mm diameter), clustered unevenly over nose bridge & cheekbones ---
+  const freckleCount = isMale ? 560 : 920;
+  // Seeded organic cluster centers so density varies naturally across nose and cheeks (never uniform dots).
+  const clusters: { x: number; y: number; spreadX: number; spreadY: number }[] = [
+    { x: 0, y: -24, spreadX: 11, spreadY: 11 },
+    { x: -24, y: -22, spreadX: 14, spreadY: 11 },
+    { x: 24, y: -22, spreadX: 14, spreadY: 11 },
+    { x: -39, y: -17, spreadX: 12, spreadY: 10 },
+    { x: 39, y: -17, spreadX: 12, spreadY: 10 },
+  ];
   for (let i = 0; i < freckleCount; i++) {
-    // Cluster naturally over nose bridge & upper cheekbones with soft scatter onto forehead/temples.
     const band = rng();
     let fx: number, fy: number;
-    if (band < 0.26) {
-      fx = (rng() * 2 - 1) * 15;
-      fy = -32 + (rng() * 2 - 1) * 18;
-    } else if (band < 0.82) {
+    if (band < 0.78) {
+      const c = clusters[Math.floor(rng() * clusters.length)];
+      // Two-sample triangular falloff concentrates specks inside the nose/cheekbone band.
+      const gx = (rng() + rng() - 1) * c.spreadX;
+      const gy = (rng() + rng() - 1) * c.spreadY;
+      fx = c.x + gx;
+      fy = c.y + gy;
+    } else if (band < 0.92) {
       const s = rng() < 0.5 ? -1 : 1;
-      fx = s * (16 + rng() ** 0.72 * 44);
-      fy = -28 + (rng() * 2 - 1) * 26;
+      fx = s * (18 + rng() * 38);
+      fy = -34 + (rng() * 2 - 1) * 14;
     } else {
-      fx = (rng() * 2 - 1) * 58;
-      fy = 20 + rng() * 42;
+      fx = (rng() * 2 - 1) * 52;
+      fy = 16 + rng() * 38;
     }
-    const rad = 0.72 + rng() * 1.38;
-    stampSpot(melC, size, fx, fy, rad, rad * (0.8 + rng() * 0.4), 0.52 + rng() * 0.52, 2.3);
+    // Real freckle diameter 1.0–2.6 mm -> radius 0.50–1.30 mm, max-blended for sharp individual specks.
+    const rad = 0.50 + (rng() ** 1.35) * 0.76;
+    const aspect = 0.78 + rng() * 0.44;
+    stampFreckle(melC, size, fx, fy, rad, rad * aspect, 0.48 + rng() * 0.50, 4.4 + rng() * 1.8);
   }
-  // 5 distinct dark beauty moles (stored at stronger amplitude so visible even with moderate freckles!).
+  // 5–7 distinct dark beauty moles (crisp small spots, never fused patches).
   const moleCount = 5 + Math.floor(rng() * 3);
   for (let m = 0; m < moleCount; m++) {
     const s = m % 2 === 0 ? 1 : -1;
-    const mx = s * (22 + rng() * 42);
-    const my = -82 + rng() * 112;
-    const mr = 1.25 + rng() * 0.85;
-    stampSpot(melC, size, mx, my, mr, mr * (0.85 + rng() * 0.3), 1.0, 3.2);
+    const mx = s * (22 + rng() * 40);
+    const my = -80 + rng() * 108;
+    const mr = 0.85 + rng() * 0.48;
+    stampFreckle(melC, size, mx, my, mr, mr * (0.85 + rng() * 0.3), 1.0, 5.2);
   }
 
   // Smooth `dynH` with a fast separable Gaussian `[1, 2, 1]` pass (twice) to eliminate
@@ -445,7 +498,8 @@ export function bakeSkinDetailData(opts: SkinDetailOptions = {}): SkinDetailData
 
       const rVal = clampSigned(dynH[o]);
       const gVal = clampSigned(Math.tanh(redC[o] + redTone));
-      const bVal = clampSigned(Math.tanh((melC[o] + brownTone * 0.36) * 0.92));
+      // Keep melanin background light so discrete freckles never turn into muddy patches.
+      const bVal = clampSigned(Math.max(melC[o], Math.max(0, brownTone * 0.14)));
       const aVal = clampSigned(statH[o] + hatch);
 
       const d4 = o * 4;
