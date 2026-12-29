@@ -2,6 +2,69 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-29 — Job 203 complete & fully verified (`feat/fewer-materials` @ `9eb26d18`, pushed); starting Job 204 A (clothes)
+
+### Job 203: Faster Curbside Phone WebGPU start (`feat/fewer-materials`, base `main` `402d7284` / `rc.104`, HEAD `9eb26d18`)
+
+- **Goal:** ≥ 15% less start time until drivable on **both cold and warm** visits at `4×` CPU throttle on real Quadro P1000 (`844×390` WebGPU Phone), with identical pictures and all suites green.
+- **Final 5× interleaved P1000 `4×` CPU benchmark (`rc.104` `402d7284` vs `c17` `9eb26d18`, 0 errors, 0 warnings):**
+  - `rc.104` runs:
+    - cold: `35,636 / 37,474 / 35,477 / 35,052 / 36,466 ms` — **5-run median `35,636 ms`** (first 3: `35,636 ms`)
+    - warm: `33,601 / 33,258 / 32,817 / 33,748 / 32,372 ms` — **5-run median `33,258 ms`** (first 3: `33,258 ms`)
+    - `prewarm` median `17,665 ms`, `build` median `16,392 ms`, `pipelines = 176`, `builds reused = 279`
+  - `c17` (`9eb26d18`) runs:
+    - cold: `30,099 / 29,720 / 29,751 / 29,396 / 30,152 ms` — **5-run median `29,751 ms` (−16.5%, −5,885 ms)** (first 3: `29,751 ms`, −16.5%)
+    - warm: `27,723 / 27,933 / 28,360 / 26,884 / 27,201 ms` — **5-run median `27,723 ms` (−16.6%, −5,535 ms)** (first 3: `27,933 ms`, −16.0%)
+    - `prewarm` median **`13,582 ms` (−23.1%)**, `build` median **`11,856 ms` (−27.7%)**, `pipelines = 168` (**−8**), `builds reused = 312` (**+33**), `nodeBuilds 206 → 167` (**−39, −18.9%**), `phone.json` `346 → 345` pipelines (`3,969 KB`)
+  - Zero overlap between ranges: `c17` slowest cold (`30,152 ms`) is `4,900 ms` faster than `rc.104` fastest cold (`35,052 ms`); `c17` slowest warm (`28,360 ms`) is `4,012 ms` faster than `rc.104` fastest warm (`32,372 ms`).
+
+- **Commit-by-commit summary (stopped adding after `9eb26d18` per `1b8b1dfa`):**
+  | Commit | Change |
+  | --- | --- |
+  | `6ddf03e1` | Read-only audit `docs/benchmarks/j203_pipeline_audit.md` (`186` threePipes, `206` nodeBuilds = `3,703.7 ms` 1×) |
+  | `a837b66c` (C1) | `twinShape`/`instanceTwins`: static mesh reuse, strip index, unused `uv` fallback, uniform-only PBR numbers, `fx()` cache key (`nodeBuilds 206 → 186`) |
+  | `b44f2d6d` (C2) | `power-cut` shape + `one-part-gunmetal` twinShape (`nodeBuilds 186 → 185`, zero WGSL) |
+  | `b163a3b4` (C3) | `prewarmTextures()` follows `TextureNode.value` (`depth 6 → 20`), hoist `forcePrewarmState` (`initTexCount 21 → 39`, zero WGSL) |
+  | `7d64a953` (C4) | `prewarmTextures.ts` registry for `Fn()`-closure atlases (`initTexCount 39 → 44`, `bindMs 1,330.8 → 408.3 ms`, zero WGSL) |
+  | `48879d65` (C4b) | Register soft-smoke/glow particle textures (`bindMs 408.3 → 327.9 ms`, zero WGSL) |
+  | `8ae5ad9a` (C5) | Pool broken causeway pieces as 24 plain meshes (`curbside-causeway 2 → 1`, zero WGSL) |
+  | `6a0b2e95` (C6) | Unify `fe-city-{bldg,glass,brick}-pbr-ao` facades **`3 → 1`** via `facadeKindNode()`/`facadeWallOf()` WeakMap, uniform `addMorningMist`, unified `street-facade`, `shaderfx` shape tags (`nodeBuilds 185 → 180`, 1× `prewarm` build `5,588 → 4,356 ms`) |
+  | `176535bf` (C7) | Share `ShadowMaterial`/`seeThrough` `NO_CUT` builds (`shadow builds 28 → 23`, `nodeBuilds 180 → 175`) |
+  | `bd0b4c73` (C8) | Per-material `Vector2` uniform mask for sirens/blasts (`nodeBuilds 175 → 174`) |
+  | `f59a5a08` (C9) | Merge `city-zones` `2 → 1` and `sfxlab` flipbooks `4 → 1` (`nodeBuilds 174 → 170`) |
+  | `47fd2aa1` (C9b) | Regen `phone.json` (`4,193 → 3,970 KB`, `346` pipelines) |
+  | `72615301` (C10) | Bit-exact moon `latticeHash`, 8 m spatial hydrant grid, `contactShadows` skip `/ 3` on uniform cells (zero WGSL) |
+  | `659ca899` (C11) | Single-pass `rain streaks` (`2 → 1`, `forceSinglePass = true`) + particle billboard `twinShape` (`4 → 2`); `nodeBuilds 170 → 167`, `bootPipes 169 → 168` |
+  | `c27b2cb8` (C12) | Bit-exact moon mare/mottle skip, sparse active-row `contactShadows` (`2048²` Node `165.3 → 93.2 ms`), `tex.ts` cache (zero WGSL) |
+  | `5c0e2227` | Regen `phone.json` after C11 (`346 → 345` pipelines, `3,969 KB`) |
+  | `79b4eca1` (C13) | `fastNodeBuild.ts`: zero-alloc `_getChildren`/`getChildren`/`analyze` + `getDataFromNode` wrapper |
+  | `63180971` (C14) | Removed `getDataFromNode` wrapper (profile showed `614 → 1,055 ms` regression from polymorphic child `NodeCache` fallback) and reverted no-op `tex.ts` cache (`215.5` vs `217.0 ms`); kept `_getChildren`/`getChildren` (`906 → 266 ms`) and `analyze` (`379 → 263 ms`) |
+  | `c738f2e9` (C15) | Bit-exact `tileFbmGrid()` in `tex.ts`/`hyperTextures.ts` (`256²×4oct` Node `12.7 → 3.5 ms`) + moon row/col octave tables (zero WGSL) |
+  | `49d0322b` (C16) | Bit-exact `islandField.ts` two-pass binary column EDT + skip `INF`/uniform rows (`500²` Node `21.3 → 15.4 ms`, verified exact across 7 masks), `RAYED` crater trig/weight tables, `wind.ts` & `hyperBiomes.ts` `tileFbmGrid()` (zero WGSL) |
+  | `9eb26d18` (C17) | `cloudSheet.ts` & `foliageTiles.ts` `tileFbmGrid()` + `drawLeaf()` `px++` hoist (zero WGSL) |
+
+- **Close look at the three highlighted changes (C6, C11, C16):**
+  - **C6 (one facade material for three):** `curbside-city-day` `0.01%` WebGPU / `0.07%` WebGL, `curbside-city-night` `0.03%` both, `curbside-city-high-drive` `0.01%` WebGPU / `0.08%` WebGL, `curbside-city-high-wet-night` **`0.00%`** WebGPU / `0.01%` WebGL, `curbside-city-high-normals` `0.07%` both, `curbside-city-high-roughness` `0.47%` WebGPU (`worst block 59.72%, mean 0.0015`) / `0.46%` WebGL (`mean 0.0015`) — all `ok`.
+  - **C11 (rain streaks in a single pass):** `curbside-city-high-wet-night-webgpu` **`0.00% changed, worst block 0.00%`**, `curbside-northridge-high-wet-night-webgpu` **`0.00%`**, `curbside-city-high-wet-night-webgl` `0.01%`, `curbside-northridge-high-wet-night-webgl` **`0.00%`** — all `ok`.
+  - **C16 (island shore distances):** Verified bit-exact across 7 binary masks (`1×1`, `37×29`, `64×64`, sparse/half/dense/empty/full) and exact `bakeMoonTexture` SHA-256 (`tests/loadingWork.test.ts` 7/7); `curbside-sterling`, `curbside-palmera`, `curbside-lowkey`, `curbside-testlake`, `curbside-northridge`, `curbside-northpass` day/night all `0.00%–0.04%` changed across WebGPU and WebGL 2 — all `ok`.
+
+- **Full verification gate (all passing, zero baseline changes):**
+  - **Typechecks:** `tsc --noEmit`, `tsc -p tsconfig.examples.json --noEmit`, `tsc -p tools/editor --noEmit` — all exit 0.
+  - **Vitest (13 suites, `159/159` tests):** `instanceTwins`, `loadingWork`, `fastNodeBuild`, `curbsideBuildings`, `curbsideCauseways`, `curbsidePeople`, `curbsideNodeMaterials`, `knockablesAndBreaches`, `smoothTimeOfDay`, `worldLightDual`, `sfxLabSpike`, `interiorRoom`, `edgePolish` — all passed.
+  - **ShaderBook `--check` (`phone.json`):** 100% coverage across all 6 towns × 2 GPU profiles (`city 157/157`, `sterling 141/141`, `palmera 143/143`, `lowkey 133/133`, `northridge 132/132`, `northpass 144/144`, both with and without `float32-filterable`).
+  - **Lens flares (`city`):** WebGL `0 pipelines compiled in play []`; WebGPU `0 pipelines compiled in play []`.
+  - **Phone CI benches (`scripts/bench.mjs`) + `?instanceTwins=check`:**
+    - `webgpu-phone`: `benchmark clean` (`0` pipelines / `0` node builds / `0` post rebuilds after warm-up across all 8 scenarios)
+    - `webgl-phone`: `benchmark clean` (`0` pipelines / `0` node builds / `0` post rebuilds after warm-up across all 8 scenarios)
+    - `webgl-phone-blackout`: `benchmark clean` (`0` after warm-up)
+    - `webgpu-phone-blackout`: `benchmark clean` (`0` after warm-up)
+    - `webgpu-reused-shaders` (`?instanceTwins=check`, `1006` shaders): `benchmark clean`, zero `DIFFERENT`
+    - `webgl-reused-shaders` (`?instanceTwins=check`, `1003` shaders): `benchmark clean`, zero `DIFFERENT`
+  - **All 10 `scripts/travel-probe.mjs` roads jobs (23 legs total):** `T1` (`city,lowkey,northridge,lowkey`), `T2` (`lowkey,city,sterling,city`), `T3` (`northridge,northpass,northridge`), `T4` (`lowkey,palmera,lowkey`), `T5` (`sterling,palmera,sterling`), `T6` (`--save --turnback=0.4 --laps=2`), `T7` (`--save --menu`), `T8` (`--quality=high --menu`), `T9` (`--quality=high --menu --settings=low`), `T10` (`--backend=webgl --lose --own --share=0.05` — recovered in `lowkey`, `0 m away, health 90 to 90`) — **23/23 legs `compiled in play 0`**, zero unexpected console errors/warnings (only Chrome's `facades.glb` preload hint, WebGL `ReadPixels` driver hint, and T10's intentional simulated device loss).
+  - **Full `npm run test:visual` on SwiftShader (`FRESNEL_GPU` unset, zero baseline changes):** All 8 CI jobs (`V1`–`V8`, 68/68 pictures across phone and High, WebGPU and WebGL 2, including `curbside-city-high` and `curbside-northridge-high`, `foliage-*`, `render-lab-plaza`, `bay-*`, `tether-match`, `studio-*`) reported **`every picture matches`**.
+
+- **Next per `1b8b1dfa`:** Starting **Job 204 A (clothes)** on `feat/person-wardrobe` (cloned `ndr3svt/humanLab` `air-realism-living-body` read-only outside the repo as reference; no `anatomy.bin`/`flesh.bin`/CMU/images taken); waiting for Studio `70 E` before **Job 204 B (hair)**; then **Job 206** (`feat/mo`), then **Job 205**.
+
 ## 2026-12-29 — Job 202 (`feat/evening-street-2` @ `77c13bae`) & Job 200 skin-light fix (`feat/people-2` @ `0fa38001`) complete; Job 203 read-only audit running
 
 ### Job 202: Evening street second pass (`feat/evening-street-2` @ `77c13bae`, pushed from `7e3eb40a`)
