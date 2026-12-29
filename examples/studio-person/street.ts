@@ -7,7 +7,23 @@ import { createRouteLocomotion } from '../../src/kits/characters/routeLocomotion
 import { Surface, smooth, curve, lerp, type Pose } from './mesh';
 
 const dims = humanoidDims({ height: 1.7 / 1.77, shoulders: 0.81, limbs: 0.87, hips: 1.04 });
+// Fit the stock gait to this bind pose once. The mixer's cached channels
+// can skip identical samples, so post-rotating live bones would accumulate
+// pitch on a paused frame. Keep the feet and all clip timings unchanged.
 const clips = buildHumanoidClips(dims, []);
+const run = clips.find((c) => c.name === 'Run')!;
+for (const [name, x, z] of [
+  ['spine', 0.115, 0],
+  ['chest', 0.05, 0],
+  ['neck', -0.088, 0],
+  ['handL', 0, -0.17],
+  ['handR', 0, 0.17],
+] as const) {
+  const { values } = run.tracks.find((t) => t.name === name + '.quaternion')!;
+  const delta = new T.Quaternion().setFromEuler(new T.Euler(x, 0, z));
+  const q = new T.Quaternion();
+  for (let i = 0; i < values.length; i += 4) q.fromArray(values, i).multiply(delta).toArray(values, i);
+}
 type Piece = ReturnType<Surface['build']>;
 type Weight = [HumanoidBone, HumanoidBone, number];
 type Ring = [
@@ -547,15 +563,6 @@ export function street(level: number, portrait: Piece[]) {
       path.update(dt > path.report().duration ? dt % path.report().duration : dt);
       actor.position.set(0, 0, 0);
     } else mixer.setTime(seconds);
-    // The bind pose carries the head behind this rig's neck pivot.
-    // Bias the running spine forward after sampling, keeping the foot IK intact.
-    if (mode === 'Run') {
-      rig.bones.spine.rotateX(0.115);
-      rig.bones.chest.rotateX(0.05);
-      rig.bones.neck.rotateX(-0.088);
-      rig.bones.handL.rotateZ(-0.17);
-      rig.bones.handR.rotateZ(0.17);
-    }
     elapsed = seconds;
     for (const p of moving) p.pose({ ...pose, turn: 0 });
     if (rest && hair) {
