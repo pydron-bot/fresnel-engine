@@ -36,20 +36,21 @@ function props(rig: HumanoidRig, close: boolean) {
   };
   const sides = close ? 48 : 20;
   g.surface(sides, 1, 'handL', 0xf0bc65, (u, v) => brim(u, v), true);
-  for (const r of [0.22, 0.45, 0.69, 0.86, 1]) {
-    g.surface(
-      sides,
-      1,
-      'handL',
-      0x99602e,
-      (u, v) => {
-        const p = brim(u, r - v * (r === 1 ? 0.042 : 0.012));
-        p[0] += 2;
-        return p;
-      },
-      true,
-    );
-  }
+  for (const face of [-1, 1])
+    for (const r of [0.22, 0.45, 0.69, 0.86, 1]) {
+      g.surface(
+        sides,
+        1,
+        'handL',
+        0x99602e,
+        (u, v) => {
+          const p = brim(u, r - v * (r === 1 ? 0.042 : 0.012));
+          p[0] += 2 * face;
+          return p;
+        },
+        true,
+      );
+    }
   for (let i = 0; i < 10; i++) g.stroke('handL', 0xd29845, [brim(i / 10, 0.04), brim(i / 10, 0.98)], 1, 1, 3);
   const [a, b, c] = brim(0.45, 1);
   g.stroke(

@@ -73,7 +73,7 @@ export function portrait(g: Pattern) {
       1.2,
     );
     if (g.close) {
-      line(0xffffff, [lid(0.38, 0.71, 4.4), lid(0.41, 0.77, 4.6)], 1.6, 1.1);
+      line(0xffffff, [lid(0.38, 0.71, 5.4), lid(0.41, 0.77, 4.6)], 1.6, 1.1);
       line(glint, [lid(0.26, 0.04, 3), lid(0.54, 0.05, 3)], 0.7, 0.5);
       for (const [x, y] of [
         [49, 1391],
@@ -179,9 +179,9 @@ export function portrait(g: Pattern) {
   );
   // The tie sits high so that the tail reads from above.
   const tail: Point[] = [
-    [0, 1494, -83],
-    [-5, 1539, -144],
-    [-15, 1514, -198],
+    [0, 1498, -86],
+    [-18, 1541, -148],
+    [-37, 1517, -196],
     [-12, 1446, -240],
     [15, 1321, -232],
     [9, 1227, -198],
@@ -191,9 +191,9 @@ export function portrait(g: Pattern) {
     line(
       hair,
       [
-        [0, 1502, -109],
-        [29 * s, 1560, -168],
-        [52 * s, 1509, -219],
+        [-6, 1525, -136],
+        [28 * s - 17, 1547, -177],
+        [52 * s - 20, 1509, -219],
         [58 * s, 1415, -228],
         [48 * s, 1298, -208],
       ],
@@ -212,13 +212,15 @@ export function portrait(g: Pattern) {
       0.15,
     );
   }
-  line(
-    0xb43f1c,
+  g.stroke(
+    'head',
+    0xbe4520,
     [
-      [0, 1505, -101],
-      [-2, 1523, -121],
+      [0, 1505, -87],
+      [-7, 1526, -117],
     ],
-    50,
-    49,
+    57,
+    56,
+    14,
   );
 }
