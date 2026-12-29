@@ -6,6 +6,35 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-29 04:35 UTC · Standing rule: every model starts from a picture you make · Job 71
+
+The owner was so taken with the way you made the woman that they want it **for all models that you create from now on**: make your own pictures first with your image tool, then build to them.
+
+**The way, each time:**
+
+1. **A study sheet** before any mesh: front, side, three quarter, and back or top where it matters; the same object, flat even light, plain backdrop, a long lens, something for scale. Make a few and choose the best. If the views do not agree with each other, make them again; do not average them.
+2. **Build to it:** outline, depths and proportions from the sheet. Lay the model over the picture and show both.
+3. **Surface from it** only with light and shadow taken out: color from the picture, normal, roughness and metalness made for it, checked under sun, lamp and dusk. Where a pattern repeats (brick, cloth, wood), use the materials shelf in meters instead.
+4. **Compare, then mend,** at least twice, by looking: picture and model side by side, same view and light.
+5. **Versions** for near, middle, far and phone from the same model, within the budgets, textures compressed.
+
+**What stays as it is:** things that have to change size or number (buildings, towns, rooms, trees, roads) remain made from rules. There the sheet is the goal for proportions, details and surfaces, and single parts such as doors, signs, lamps and furniture are made this way. Nothing that is live is thrown away; it is replaced when the new one is better side by side.
+
+**Bounds:** words only as a start, never a photograph, a person's name, a brand, a real car's model name, a game, a film or a living artist. No logos or readable brands in the picture; look for them, they creep in. Every person plainly an adult and clothed. Keep for each sheet the tool, the words, the date in `ASSETS_CREDITS.md`, and confirm once, in writing with a link, that the tool's terms allow the results in an open project under MIT. Until that is confirmed nothing of it goes live, the woman included. Sheets lie in the repository small (at most 300 KB each) and are not part of what a player downloads.
+
+### Job 71, after 70 A and B: the way written down, and three trials (`feat/studio-from-pictures`)
+
+1. A guide page, "From a picture to a model", with the steps above and the woman as its example, and the scripts that help (outline, overlay, taking light out, versions) in one place so that the next model is quicker.
+2. **Three trials of different kinds,** each beside what we have now:
+   - **the near sedan of the night drive:** the owner circled its front fender and said it looks funky. One invented make, wheels and doors separate, the inside visible;
+   - **the dog** from the animals page, with its walk;
+   - **four pieces for the diner:** booth, stool, counter with a till, a neon sign.
+3. For each: hours or tokens spent, triangles, texture size, what went wrong. Say honestly where the way does not help.
+
+After that I choose with the owner what is redone next.
+
+Order: 67 to a stop, 70 A, 70 B, **71**, 70 C, the rest of 67, 69.
+
 ## 2026-12-29 04:25 UTC · 68 seen: the owner wants to build on her · Job 70 (`feat/studio-person-2`, from `e6243b0d`)
 
 She is far better than the six passes before her, and the owner said so: **build on her.** The face, skin, eyes, mouth and smile are right. Keep them.
