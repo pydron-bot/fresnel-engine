@@ -9,7 +9,7 @@
  */
 import * as THREE from 'three/webgpu';
 import {
-  abs, atan, attribute, cameraPosition, clamp, cos, dot, exp, float, length, max, mix,
+  abs, atan, attribute, cameraPosition, clamp, cos, cross, dot, exp, float, length, max, mix,
   mx_noise_float, normalWorld, normalize, positionWorld, pow, reflect, refract,
   sin, smoothstep, uniform, varying, vec2, vec3, vec4,
 } from 'three/tsl';
@@ -95,9 +95,9 @@ export function createOpticalEyes(leftEye: EyeSocketInfo, rightEye: EyeSocketInf
   const v0 = dot(eyeDir, upAx);
   const rho = length(vec2(u0, v0));
 
-  // Iris angular radius sized to fill ~78-84% of the open aperture (less exposed white sclera).
-  const irisR = float(0.505);
-  const insideCornea = float(1.0).sub(smoothstep(irisR.sub(0.025), irisR.add(0.018), rho));
+  // Iris angular radius slightly larger for warm expressive adult portraits with clean limbal definition.
+  const irisR = float(0.525);
+  const insideCornea = float(1.0).sub(smoothstep(irisR.sub(0.022), irisR.add(0.016), rho));
 
   // Refract incoming view ray through curved cornea dome (`IOR = 1.336` aqueous humor).
   const Vworld = normalize(cameraPosition.sub(positionWorld));
@@ -134,8 +134,9 @@ export function createOpticalEyes(leftEye: EyeSocketInfo, rightEye: EyeSocketInf
   const causticSide = clamp(dot(normalize(irisXY.add(vec2(1e-4))), lLocal.negate()), 0.0, 1.0);
   const causticGlow = pow(causticSide, 2.2).mul(smoothstep(pupilR, 0.56, rIris)).mul(float(1.0).sub(limbal)).mul(0.55);
   const irisLit = irisBase.mul(float(1.0).add(uLightColor.mul(causticGlow)));
-  // Deep dark limbal ring + glossy black pupil.
-  const irisFinal = mix(irisLit.mul(mix(1.0, 0.16, limbal)), vec3(0.007, 0.007, 0.009), pupilMask);
+  // Deep crisp dark limbal ring + glossy black pupil (vital for lively natural portraits!).
+  const limbalCrisp = smoothstep(0.75, 0.99, rIris);
+  const irisFinal = mix(irisLit.mul(mix(1.0, 0.10, limbalCrisp)), vec3(0.006, 0.006, 0.008), pupilMask);
 
   // Sclera: warm ivory with subtle vascular corner blush + fine branching capillary veins.
   const distLimbus = max(rho.sub(irisR), 0.0);
@@ -147,18 +148,26 @@ export function createOpticalEyes(leftEye: EyeSocketInfo, rightEye: EyeSocketInf
     .mul(mix(vec3(1.0), vec3(0.68, 0.24, 0.24), veinThin.mul(0.35)))
     .mul(mix(0.84, 1.0, smoothstep(0.0, 0.09, distLimbus)));
 
-  // Soft upper-eyelid shadow & AO draping gently over the top third of the iris and sclera.
+  // Soft upper-eyelid shadow & AO draping gently without killing iris sparkle under soft front-side studio light.
   const lidY = eyeDir.y.sub(eyeDir.x.pow2().mul(0.10));
-  const upperShadow = mix(float(0.26), float(1.0), float(1.0).sub(smoothstep(-0.04, 0.28, lidY)));
-  const lowerAO = mix(float(0.72), float(1.0), smoothstep(-0.34, -0.10, lidY));
+  const upperShadow = mix(float(0.46), float(1.0), float(1.0).sub(smoothstep(0.02, 0.34, lidY)));
+  const lowerAO = mix(float(0.80), float(1.0), smoothstep(-0.34, -0.10, lidY));
   const eyeCol = mix(scleraBase, irisFinal, insideCornea).mul(upperShadow).mul(lowerAO);
 
-  // Subtle wet studio catchlight directly reflected off the curved cornea dome.
+  // Clear small studio window catchlight reflected crisply off each cornea dome!
   const R = reflect(Vworld.negate(), Nworld);
-  const keyCatch = smoothstep(0.955, 0.992, dot(R, normalize(uLightDir.add(vec3(0.0, 0.14, 0.2))))).mul(1.8);
-  const fillCatch = smoothstep(0.968, 0.996, dot(R, normalize(vec3(0.62, 0.45, 0.65)))).mul(0.55);
-  const lowerMeniscus = exp(eyeDir.y.add(0.26).div(0.022).pow2().negate()).mul(smoothstep(0.62, 0.12, abs(eyeDir.x))).mul(0.08);
-  const catchlight = uLightColor.mul(keyCatch.add(fillCatch).add(lowerMeniscus.mul(0.45))).mul(upperShadow.mul(0.65).add(0.35));
+  const winDir: N = normalize(uLightDir.add(vec3(0.06, 0.16, 0.28)));
+  const winR = normalize(cross(vec3(0.0, 1.0, 0.0), winDir));
+  const winU = normalize(cross(winDir, winR));
+  const winX = abs(dot(R, winR));
+  const winY = abs(dot(R, winU));
+  const winZ = dot(R, winDir);
+  const winBox = float(1.0).sub(smoothstep(0.065, 0.095, winX))
+    .mul(float(1.0).sub(smoothstep(0.095, 0.130, winY)))
+    .mul(smoothstep(0.95, 0.985, winZ));
+  const fillCatch = smoothstep(0.972, 0.996, dot(R, normalize(vec3(0.55, 0.36, 0.72)))).mul(0.48);
+  const lowerMeniscus = exp(eyeDir.y.add(0.26).div(0.022).pow2().negate()).mul(smoothstep(0.62, 0.12, abs(eyeDir.x))).mul(0.07);
+  const catchlight = uLightColor.mul(winBox.mul(2.1).add(fillCatch).add(lowerMeniscus.mul(0.45))).mul(upperShadow.mul(0.5).add(0.5));
 
   const material = new THREE.MeshPhysicalNodeMaterial();
   material.name = 'face-close-eye-optics';

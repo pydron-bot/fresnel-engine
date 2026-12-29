@@ -1,13 +1,18 @@
 /**
- * Job 178 — Plain knitted cotton crew-neck shirt derived directly from the MHR head/shoulder mesh
- * so there are NEVER cut-off bare shoulder triangles from front, three-quarter, or back views.
+ * Clean, smooth tailored portrait bust shirt & fitted neckline wrapped tightly to MHR's actual
+ * neck, collarbone, and naturally sloping shoulder silhouette (ZERO jagged triangles, ZERO boxy
+ * mannequin corners, ZERO protruding neck spikes!).
  */
 import * as THREE from 'three/webgpu';
-import { float, mx_noise_float, positionLocal, uniform, vec3, vec4 } from 'three/tsl';
+import { attribute, float, mx_noise_float, positionLocal, uniform, varying, vec3, vec4 } from 'three/tsl';
 
 export interface PlainShirtOptions {
   readonly color?: THREE.ColorRepresentation;
   readonly isMale?: boolean;
+  /** Fitted neckline exposing graceful neck & collarbones on portraits (always clothed). */
+  readonly neckline?: 'scoop' | 'crew' | 'open';
+  /** Natural shoulder width multiplier (e.g. `0.88` for slimmer natural female shoulders). */
+  readonly shoulderSlim?: number;
 }
 
 export interface PlainShirtHandle {
@@ -18,199 +23,185 @@ export interface PlainShirtHandle {
 }
 
 /**
- * Smooth crew-neck collar height `y` (meters, eye midpoint = `0`) around the base of the neck.
- * Dips lower across the front collarbone (`+Z`) and rises gently across the nape (`-Z`).
+ * Smooth neckline height `y` (meters, eye midpoint = `0`) around the base of the neck / upper chest.
  */
-export function crewNeckY(x: number, z: number, isMale: boolean): number {
-  const drop = isMale ? 0.020 : 0.012;
-  const frontFactor = Math.max(0, Math.min(1, (z + 0.02) / 0.11));
-  const sideDip = Math.max(0, 1 - Math.abs(x) / 0.095);
-  return -0.118 - drop * (0.3 + 0.7 * frontFactor) - 0.026 * frontFactor * sideDip * sideDip + 0.006 * (1 - frontFactor);
+export function crewNeckY(x: number, z: number, isMale: boolean, neckline: 'scoop' | 'crew' | 'open' = isMale ? 'open' : 'scoop'): number {
+  const frontFactor = Math.max(0, Math.min(1, (z + 0.015) / 0.095));
+  const cX = Math.max(0, 1 - Math.abs(x) / 0.092);
+  if (neckline === 'scoop') {
+    return -0.146 - 0.032 * frontFactor * Math.sin(cX * Math.PI * 0.5) + 0.004 * (1 - frontFactor);
+  }
+  if (neckline === 'open') {
+    return -0.140 - 0.026 * frontFactor * Math.sin(cX * Math.PI * 0.5) + 0.006 * (1 - frontFactor);
+  }
+  return -0.128 - 0.020 * frontFactor * Math.sin(cX * Math.PI * 0.5) + 0.005 * (1 - frontFactor);
 }
 
 /**
- * Extract the MHR torso/shoulder surface beneath the crew-neck curve, offset it gently outward
- * along smooth normals, close the sleeve/hem boundaries downward smoothly, and add a ribbed collar ring.
+ * Extract the exact MHR cross-sectional radius across azimuths and rows below the neckline,
+ * then construct ONE continuous, smooth, seam-free draped top with sloping human shoulders.
  */
 export function buildPlainShirt(skinGeometry: THREE.BufferGeometry, opts: PlainShirtOptions = {}): PlainShirtHandle {
   const isMale = Boolean(opts.isMale);
-  const baseColor = new THREE.Color(opts.color ?? (isMale ? 0x353b44 : 0x4d5d6b));
+  const neckline = opts.neckline ?? (isMale ? 'open' : 'scoop');
+  const shSlim = opts.shoulderSlim ?? (isMale ? 0.96 : 0.88);
+  const baseColor = new THREE.Color(opts.color ?? (isMale ? 0x353b44 : 0x5c6d7a));
   const posAttr = skinGeometry.getAttribute('position') as THREE.BufferAttribute;
-  const normAttr = skinGeometry.getAttribute('normal') as THREE.BufferAttribute;
-  const idxAttr = skinGeometry.getIndex();
   const vn = posAttr.count;
 
-  // 1) Keep triangles strictly intersecting the shirt zone beneath the collar line.
-  const keepTri = (a: number, b: number, c: number): boolean => {
-    const ya = posAttr.getY(a), yb = posAttr.getY(b), yc = posAttr.getY(c);
-    const xa = posAttr.getX(a), xb = posAttr.getX(b), xc = posAttr.getX(c);
-    const za = posAttr.getZ(a), zb = posAttr.getZ(b), zc = posAttr.getZ(c);
-    const mx = (xa + xb + xc) / 3;
-    const my = (ya + yb + yc) / 3;
-    const mz = (za + zb + zc) / 3;
-    if (my > -0.102) return false;
-    return my < crewNeckY(mx, mz, isMale) + 0.008;
-  };
-
-  const outPos: number[] = [];
-  const outIdx: number[] = [];
-  const remap = new Int32Array(vn).fill(-1);
-  const addVert = (i: number): number => {
-    const ex = remap[i];
-    if (ex >= 0) return ex;
-    const x = posAttr.getX(i), y = posAttr.getY(i), z = posAttr.getZ(i);
-    const nx = normAttr.getX(i), ny = normAttr.getY(i), nz = normAttr.getZ(i);
-    const nLen = Math.hypot(nx, ny, nz) || 1;
-    // Slight natural cloth loft: tighter at collar (3.2 mm), looser over chest & shoulders (5.5–8 mm).
-    const collarY = crewNeckY(x, z, isMale);
-    const distDown = Math.max(0, collarY - y);
-    const loft = 0.0034 + Math.min(0.0055, distDown * 0.065);
-    const vx = x + (nx / nLen) * loft;
-    const vy = Math.min(y + (ny / nLen) * loft, collarY + 0.0015);
-    const vz = z + (nz / nLen) * loft;
-    const id = outPos.length / 3;
-    outPos.push(vx, vy, vz);
-    remap[i] = id;
-    return id;
-  };
-
-  if (idxAttr) {
-    for (let i = 0; i < idxAttr.count; i += 3) {
-      const a = idxAttr.getX(i), b = idxAttr.getX(i + 1), c = idxAttr.getX(i + 2);
-      if (!keepTri(a, b, c)) continue;
-      outIdx.push(addVert(a), addVert(b), addVert(c));
-    }
-  }
-
-  // 2) Smoothly extend a closed portrait bust shell underneath (tucked cleanly inside MHR shoulders — zero side fins!).
-  const bustRings = 10;
-  const bustSegs = 40;
-  let maxHalfX = 0.210, minZ = -0.105, maxZ = 0.095;
-  for (let i = 0; i < outPos.length; i += 3) {
-    if (outPos[i + 1] < -0.19 && outPos[i + 1] > -0.25) {
-      maxHalfX = Math.max(maxHalfX, Math.abs(outPos[i]));
-      minZ = Math.min(minZ, outPos[i + 2]);
-      maxZ = Math.max(maxZ, outPos[i + 2]);
-    }
-  }
-  const rxTop = maxHalfX * 0.90;
-  const cz = (minZ + maxZ) * 0.5;
-  const rzTop = Math.max(0.090, (maxZ - minZ) * 0.45);
-  const yStart = -0.232;
-  const yEnd = -0.355;
-
-  const baseRingVert = outPos.length / 3;
-  for (let r = 0; r <= bustRings; r++) {
-    const t = r / bustRings;
-    const y = yStart + (yEnd - yStart) * t;
-    const sx = rxTop * (1.0 - 0.10 * t * t);
-    const sz = rzTop * (1.0 - 0.06 * t);
-    for (let s = 0; s < bustSegs; s++) {
-      const a = (s / bustSegs) * Math.PI * 2;
-      const ca = Math.cos(a), sa = Math.sin(a);
-      const px = Math.sign(ca) * Math.pow(Math.abs(ca), 0.78) * sx;
-      const pz = cz + Math.sign(sa) * Math.pow(Math.abs(sa), 0.88) * sz;
-      const fold = (Math.sin(a * 7 + t * 1.4) * 0.0018 + Math.sin(a * 11 - t * 2.1) * 0.0010) * t;
-      outPos.push(px + ca * fold, y, pz + sa * fold);
-    }
-  }
-  for (let r = 0; r < bustRings; r++) {
-    for (let s = 0; s < bustSegs; s++) {
-      const s2 = (s + 1) % bustSegs;
-      const a = baseRingVert + r * bustSegs + s;
-      const b = baseRingVert + r * bustSegs + s2;
-      const c = baseRingVert + (r + 1) * bustSegs + s;
-      const d = baseRingVert + (r + 1) * bustSegs + s2;
-      outIdx.push(a, c, b, b, c, d);
-    }
-  }
-  const capCenter = outPos.length / 3;
-  outPos.push(0, yEnd, cz);
-  const lastRow = baseRingVert + bustRings * bustSegs;
-  for (let s = 0; s < bustSegs; s++) {
-    const s2 = (s + 1) % bustSegs;
-    outIdx.push(lastRow + s, capCenter, lastRow + s2);
-  }
-
-  const shirtGeo = new THREE.BufferGeometry();
-  shirtGeo.setAttribute('position', new THREE.Float32BufferAttribute(outPos, 3));
-  shirtGeo.setIndex(outIdx);
-  shirtGeo.computeVertexNormals();
-
-  // 3) Smooth oval ribbed crew-neck collar hugging the actual neck cylinder cleanly (zero chin-kink!).
-  const collarPts: THREE.Vector3[] = [];
-  const collarSegs = 48;
-  let nCx = 0, nCz = 0, nRx = 0, nCnt = 0;
+  // Measure actual neck center right below the jawline.
+  let nCx = 0, nCz = 0, nCnt = 0;
   for (let i = 0; i < vn; i++) {
-    const y = posAttr.getY(i), z = posAttr.getZ(i), x = posAttr.getX(i);
-    // Strict lower-neck band (well below chin bottom ~y=-0.095).
-    if (y > -0.122 && y < -0.106 && Math.abs(x) < 0.085 && z > -0.068 && z < 0.062) {
+    const x = posAttr.getX(i), y = posAttr.getY(i), z = posAttr.getZ(i);
+    if (y > -0.150 && y < -0.125 && Math.abs(x) < 0.088 && z > -0.075 && z < 0.072) {
       nCx += x; nCz += z; nCnt++;
     }
   }
-  const neckCenterX = nCnt ? nCx / nCnt : 0;
-  const neckCenterZ = nCnt ? nCz / nCnt : 0.004;
+  const neckX = nCnt ? nCx / nCnt : 0;
+  const neckZ = nCnt ? nCz / nCnt : 0.002;
+
+  // Sample actual MHR radial envelope in azimuth bins across Y bands (`-0.140` down to `-0.240`).
+  const segs = 64;
+  const rows = 22;
+  const yBands = 8;
+  const yTop = -0.134;
+  const yBot = -0.240;
+  const rawR = new Float32Array(yBands * segs);
+  const shTopY = new Float32Array(segs).fill(-0.185);
   for (let i = 0; i < vn; i++) {
-    const y = posAttr.getY(i), x = posAttr.getX(i) - neckCenterX, z = posAttr.getZ(i) - neckCenterZ;
-    if (y > -0.120 && y < -0.108 && Math.abs(x) > 0.042 && Math.abs(z) < 0.025) nRx = Math.max(nRx, Math.abs(x));
+    const x = posAttr.getX(i) - neckX;
+    const y = posAttr.getY(i);
+    const z = posAttr.getZ(i) - neckZ;
+    if (y > yTop + 0.012 || y < yBot - 0.025) continue;
+    const r = Math.hypot(x, z);
+    if (r < 0.04) continue;
+    const a = Math.atan2(z, x); // -PI..PI
+    const s = ((Math.floor(((a + Math.PI * 2) % (Math.PI * 2)) / (Math.PI * 2) * segs)) + segs) % segs;
+    // Record highest bare deltoid/shoulder point outside the collar (`r > 0.095`) so fabric always sits OVER skin!
+    if (r > 0.095 && y > shTopY[s] && y < -0.130) shTopY[s] = y;
+    const b = Math.max(0, Math.min(yBands - 1, Math.round(((yTop - y) / (yTop - yBot)) * (yBands - 1))));
+    const idx = b * segs + s;
+    if (r > rawR[idx]) rawR[idx] = r;
   }
-  const rxCollar = Math.max(isMale ? 0.062 : 0.052, Math.min(isMale ? 0.082 : 0.072, (nRx || (isMale ? 0.068 : 0.056)) + 0.006));
-  const rzCollar = rxCollar * 1.06;
-  for (let s = 0; s < collarSegs; s++) {
-    const a = (s / collarSegs) * Math.PI * 2;
-    const ca = Math.cos(a), sa = Math.sin(a);
-    const px = neckCenterX + ca * rxCollar;
-    const pz = neckCenterZ + sa * rzCollar;
-    const py = crewNeckY(px, pz, isMale) + 0.001;
-    collarPts.push(new THREE.Vector3(px, py, pz));
+  // Fill any empty bins gently from neighboring azimuths/bands & smooth slightly.
+  const smoothR = new Float32Array(yBands * segs);
+  for (let b = 0; b < yBands; b++) {
+    const bt = b / (yBands - 1);
+    const fallbackX = (0.080 + ((isMale ? 0.220 : 0.194) * shSlim - 0.080) * Math.pow(bt, 0.72));
+    const fallbackZ = 0.068 + ((isMale ? 0.106 : 0.095) - 0.068) * Math.pow(bt, 0.72);
+    for (let s = 0; s < segs; s++) {
+      const a = (s / segs) * Math.PI * 2;
+      let sum = 0, wsum = 0;
+      for (let db = -1; db <= 1; db++) {
+        const nb = Math.max(0, Math.min(yBands - 1, b + db));
+        for (let ds = -2; ds <= 2; ds++) {
+          const ns = (s + ds + segs) % segs;
+          const v = rawR[nb * segs + ns];
+          if (v > 0.04) {
+            const w = db === 0 && ds === 0 ? 3 : 1;
+            sum += v * w; wsum += w;
+          }
+        }
+      }
+      const fb = Math.hypot(Math.cos(a) * fallbackX, Math.sin(a) * fallbackZ);
+      smoothR[b * segs + s] = wsum > 0 ? Math.max(sum / wsum, fb * 0.90) : fb;
+    }
   }
-  const collarCurve = new THREE.CatmullRomCurve3(collarPts, true);
-  const collarGeo = new THREE.TubeGeometry(collarCurve, 64, 0.0085, 10, true);
 
-  // Matte cotton jersey material with fine woven knit variation & subtle seam darkening.
-  const uColor = new THREE.Color().copy(baseColor);
-  const colorNodeBase = mx_noise_float(positionLocal.mul(vec3(260, 48, 260))).mul(0.055)
-    .add(mx_noise_float(positionLocal.mul(vec3(42, 240, 42)).add(3.1)).mul(0.045));
-  const foldAO = mx_noise_float(positionLocal.mul(vec3(18, 12, 18)).add(11.3)).mul(0.075);
+  const pos: number[] = [];
+  const uvs: number[] = [];
+  const colTrim: number[] = [];
+  const idx: number[] = [];
+  const sampleMhrR = (y: number, s: number): number => {
+    const bf = Math.max(0, Math.min(yBands - 1.001, ((yTop - y) / (yTop - yBot)) * (yBands - 1)));
+    const b0 = Math.floor(bf), b1 = Math.min(yBands - 1, b0 + 1), tb = bf - b0;
+    return smoothR[b0 * segs + s] * (1 - tb) + smoothR[b1 * segs + s] * tb;
+  };
 
-  const shirtMat = new THREE.MeshStandardNodeMaterial();
+  for (let r = 0; r <= rows; r++) {
+    const t = r / rows;
+    const armRoll = Math.max(0, (t - 0.65) / 0.35);
+    for (let s = 0; s < segs; s++) {
+      const u = s / segs;
+      const a = u * Math.PI * 2;
+      const ca = Math.cos(a), sa = Math.sin(a);
+      const estRimY = crewNeckY(neckX + ca * 0.088, neckZ + sa * 0.072, isMale, neckline);
+      // Cover MHR's outer shoulder ridge (`shTopY[s] + 0.008`) completely on the top sleeve rows!
+      const sideMask = Math.pow(Math.abs(ca), 1.4);
+      const topClearY = estRimY * (1 - sideMask) + Math.max(estRimY, shTopY[s] + 0.005) * sideMask;
+      const py = topClearY - t * 0.205 - Math.pow(Math.abs(ca), 2.0) * 0.018 * t;
+      const mhrR = sampleMhrR(py, s);
+      // Always stay strictly OUTSIDE MHR deltoid/chest skin (ZERO poke-through!).
+      const maxNearR = Math.max(
+        mhrR,
+        sampleMhrR(py + 0.014, s),
+        sampleMhrR(py - 0.014, s),
+      );
+      const drapeEase = 0.0115 * (1 - Math.exp(-t * 8)) + 0.003 * Math.sin(a * 6 + t * 2) * t;
+      const hemOffset = r === 0 ? -0.0018 : r === 1 ? 0.0065 : drapeEase + 0.0065;
+      const softWaist = -armRoll * armRoll * 0.004 * Math.abs(ca);
+      const rad = Math.max(0.074, maxNearR + hemOffset + softWaist);
+      pos.push(neckX + ca * rad, py, neckZ + sa * rad);
+      uvs.push(u, t);
+      colTrim.push(r === 0 ? 0.86 : r === 1 ? 0.94 : 1.0);
+    }
+  }
+  for (let r = 0; r < rows; r++) {
+    for (let s = 0; s < segs; s++) {
+      const s2 = (s + 1) % segs;
+      const a = r * segs + s;
+      const b = r * segs + s2;
+      const c = (r + 1) * segs + s;
+      const d = (r + 1) * segs + s2;
+      idx.push(a, c, b, b, c, d);
+    }
+  }
+  const botCenter = pos.length / 3;
+  pos.push(neckX, -0.358, neckZ);
+  uvs.push(0.5, 1.0);
+  colTrim.push(0.75);
+  const lastRow = rows * segs;
+  for (let s = 0; s < segs; s++) {
+    const s2 = (s + 1) % segs;
+    idx.push(lastRow + s, botCenter, lastRow + s2);
+  }
+
+  const shirtGeo = new THREE.BufferGeometry();
+  shirtGeo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  shirtGeo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  shirtGeo.setAttribute('aTrim', new THREE.Float32BufferAttribute(colTrim, 1));
+  shirtGeo.setIndex(idx);
+  shirtGeo.computeVertexNormals();
+
+  // Matte cotton jersey with woven micro-grain & subtle stitched collar shading.
+  const uShirtCol = uniform(new THREE.Color().copy(baseColor));
+  const weave = mx_noise_float(positionLocal.mul(vec3(260, 48, 260))).mul(0.042)
+    .add(mx_noise_float(positionLocal.mul(vec3(42, 240, 42)).add(3.1)).mul(0.032));
+  const foldAO = mx_noise_float(positionLocal.mul(vec3(18, 12, 18)).add(11.3)).mul(0.055);
+  const vTrim = varying(attribute('aTrim', 'float'));
+
+  const shirtMat = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide });
   shirtMat.name = 'face-close-plain-shirt';
-  const uShirtCol = uniform(uColor);
-  shirtMat.colorNode = vec4(uShirtCol.mul(float(1.0).add(colorNodeBase).sub(foldAO)), 1.0);
-  shirtMat.roughnessNode = float(0.90);
+  shirtMat.colorNode = vec4(uShirtCol.mul(float(1.0).add(weave).sub(foldAO)).mul(vTrim), 1.0);
+  shirtMat.roughnessNode = float(0.92);
   shirtMat.metalnessNode = float(0.0);
-  shirtMat.side = THREE.DoubleSide;
-
-  const ribNode = mx_noise_float(positionLocal.mul(vec3(420, 42, 420))).mul(0.085);
-  const collarMat = new THREE.MeshStandardNodeMaterial();
-  collarMat.name = 'face-close-shirt-collar';
-  collarMat.colorNode = vec4(uShirtCol.mul(float(0.90).add(ribNode)), 1.0);
-  collarMat.roughnessNode = float(0.92);
-  collarMat.metalnessNode = float(0.0);
 
   const group = new THREE.Group();
   group.name = 'face-close-shirt';
   const bodyMesh = new THREE.Mesh(shirtGeo, shirtMat);
   bodyMesh.castShadow = true;
   bodyMesh.receiveShadow = true;
-  const collarMesh = new THREE.Mesh(collarGeo, collarMat);
-  collarMesh.castShadow = true;
-  collarMesh.receiveShadow = true;
-  group.add(bodyMesh, collarMesh);
-
-  const tris = Math.floor(outIdx.length / 3) + (collarGeo.index ? Math.floor(collarGeo.index.count / 3) : 0);
+  group.add(bodyMesh);
 
   return {
     group,
-    triangles: tris,
+    triangles: Math.floor(idx.length / 3),
     setColor(hex: THREE.ColorRepresentation) {
       uShirtCol.value.set(hex);
     },
     dispose() {
       shirtGeo.dispose();
-      collarGeo.dispose();
       shirtMat.dispose();
-      collarMat.dispose();
     },
   };
 }

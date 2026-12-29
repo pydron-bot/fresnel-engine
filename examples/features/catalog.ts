@@ -1307,23 +1307,23 @@ const hair = createFineHair(head, { tier: 'high', hairHex: 0x160f0b });`,
   {
     slug: 'people-1',
     title: 'Whole people',
-    summary: 'Two women and two men combining measured 127-bone bodies and hung cloth with close-up Kubelka-Munk faces, optical eyes, and fine hair that switches seamlessly to simple heads at 6 m.',
+    summary: 'Eight designed adult portraits (4 women aged 25–52 with distinct cuts, 4 men aged 26–56) on an 85 mm studio lens with Kubelka-Munk matte skin, live FACS expressions including a smile with teeth, and a 4-person full-body mode (?cast=4).',
     area: 'Physics & Characters',
     layer: 'experimental',
     icon: '🧍',
     tint: 'linear-gradient(135deg,#3e4942,#2a2f3a)',
     about: [
-      'Combines <code>MeasuredPerson</code>, <code>MeasuredSkin</code>, and <code>HungClothes</code> with <code>MhrHeadModel</code>, <code>createCloseSkinMaterials</code>, <code>createOpticalEyes</code>, and <code>createFineHair</code>.',
-      'Near heads (&lt; 6 m) switch seamlessly to <code>LivelyFace</code> simple heads from 6 m onward with zero in-view shader compiles, matching neck and hand skin reflectance.',
+      'Combines <code>MhrHeadModel</code> (Apache 2.0), <code>createCloseSkinMaterials</code>, <code>createOpticalEyes</code>, <code>createFineHair</code>, <code>buildPlainShirt</code>, and <code>buildSmileTeeth</code> with live GPU FACS expressions (up to 8 active slots, 0 runtime compiles on High).',
+      'Includes controls for all 8 adults, hair toggle, backdrop (cream / white / dusty pink), age, freckles, brows, lashes, makeup (starts barely visible at 0.12; kept at 0 on men), and 5 expressions. Pass <code>?cast=4</code> for the full-body 127-bone measured bodies with hung cloth and 6 m LOD switch.',
     ],
     cost: [
-      ['Head LOD switch', 'close MHR head &lt; 6 m, simple LivelyFace &gt;= 6 m, 0 compiles on zoom'],
-      ['Phone', 'hair cards + lighter cloth grid, within 165 draws and 310,000 tris'],
+      ['High (85 mm portrait)', '12 draws, ~181k tris, 0 runtime pipeline compiles'],
+      ['Phone (closed sculpted hair)', '11 draws, ~25.6k tris, folded menu, no hair simulation'],
     ],
-    snippet: `const person = new MeasuredPerson(model, build);
-const skin = new MeasuredSkin(person, of, matchedBodyMat, { face: farFace });
-const head = mhrModel.buildHeadBundle(identity);`,
-    keywords: ['people', 'body', 'clothes', 'face', 'hair', 'lod', 'skin'],
+    snippet: `const head = mhrModel.buildHeadBundle(identity);
+const teeth = buildSmileTeeth(head.mouthCenter);
+const hair = createFineHair(head.data, { tier: 'high', style: 'long' });`,
+    keywords: ['people', 'portraits', 'body', 'clothes', 'face', 'hair', 'lod', 'skin', 'expressions'],
   },
 ];
 

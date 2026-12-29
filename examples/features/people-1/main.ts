@@ -26,10 +26,10 @@ import {
 import { ClothSim, ClothView, type ClothLook } from '../../../src/experimental/cloth';
 import {
   LiveFaceController, LIVE_EXPRESSION_PRESETS, SKIN_TONE_PRESETS, bakeSkinDetailTexture, bakeSkinLut,
-  createCloseSkinMaterials, createFineHair, createGpuExpressionBank, createOpticalEyes,
-  loadMhrHeadModel, sampleSkinLutCpu,
-  type GpuExpressionBankHandle, type HairStyle, type HairTier, type LiveExpressionMood,
-  type MhrHeadIdentity, type SkinToneId,
+  buildPlainShirt, buildSmileTeeth, createCloseSkinMaterials, createFineHair, createGpuExpressionBank,
+  createOpticalEyes, loadMhrHeadModel, sampleSkinLutCpu,
+  type FaceDesignProfile, type GpuExpressionBankHandle, type HairStyle, type HairTier,
+  type LiveExpressionMood, type MhrHeadIdentity, type PlainShirtHandle, type SkinToneId,
 } from '../../../src/experimental/faceClose';
 import { StrandHairSim } from '../../../src/experimental/strandHair/sim';
 import type { HairColliders, ScalpRoot } from '../../../src/experimental/strandHair/types';
@@ -72,7 +72,7 @@ let pipeCompiles = 0;
 
 renderer.setPixelRatio(Math.min(devicePixelRatio || 1, small ? 1.35 : 1.75));
 renderer.toneMapping = THREE.AgXToneMapping;
-renderer.toneMappingExposure = 1.24;
+renderer.toneMappingExposure = 1.05;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 document.body.appendChild(renderer.domElement);
@@ -81,13 +81,23 @@ canvas.style.touchAction = 'none';
 
 await load.step('scene');
 const scene = new THREE.Scene();
-// Soft slate portrait backdrop so warm key highlights and rim separation read crisply (zero flat gray!).
-scene.background = new THREE.Color(0x5c6470);
-scene.fog = new THREE.Fog(0x5c6470, 18, 52);
+// Bright, plain studio backdrop (cream default; un-tone-mapped dome avoids AgX greying!).
+const BACKDROPS = { cream: 0xf2eae0, white: 0xf6f6f3, pink: 0xebd6d7 } as const;
+scene.background = new THREE.Color(BACKDROPS.cream);
+const backdropMat = new THREE.MeshBasicNodeMaterial({
+  color: BACKDROPS.cream,
+  side: THREE.BackSide,
+  depthWrite: false,
+  toneMapped: false,
+});
+const backdropDome = new THREE.Mesh(new THREE.SphereGeometry(40, 20, 14), backdropMat);
+backdropDome.name = 'studio-backdrop-dome';
+backdropDome.renderOrder = -10;
+scene.add(backdropDome);
 
 const pmrem = new THREE.PMREMGenerator(renderer);
 const envScene = new THREE.Scene();
-envScene.background = new THREE.Color(0x4b5360);
+envScene.background = new THREE.Color(0xe6dfd6);
 const addSoftbox = (pos: [number, number, number], sz: [number, number], hex: number, mul: number) => {
   const m = new THREE.Mesh(
     new THREE.PlaneGeometry(sz[0], sz[1]),
@@ -95,28 +105,30 @@ const addSoftbox = (pos: [number, number, number], sz: [number, number], hex: nu
   );
   m.position.set(...pos); m.lookAt(0, 0, 0); envScene.add(m);
 };
-addSoftbox([-4.8, 3.6, 3.4], [5.2, 4.2], 0xfff0d8, 2.3);
-addSoftbox([4.8, 1.8, 2.8], [3.6, 3.8], 0xc4d8f6, 0.65);
-addSoftbox([2.8, 2.6, -4.4], [3.8, 4.2], 0xffebd0, 2.2);
+// Large bright front-side portrait window softbox + restrained wrap fill + delicate rim panel for 3D depth.
+addSoftbox([-3.6, 2.8, 3.8], [6.5, 5.2], 0xfff8ef, 2.2);
+addSoftbox([4.2, 1.4, 3.6], [5.4, 4.6], 0xeff2f8, 0.85);
+addSoftbox([2.2, 3.0, -4.4], [5.0, 4.2], 0xfff4e6, 1.55);
 const envRT = pmrem.fromScene(envScene, 0.04);
 scene.environment = envRT.texture;
-scene.environmentIntensity = 0.42;
+scene.environmentIntensity = 0.36;
 pmrem.dispose();
 
-// Soft side key (~55° off front) + restrained cool fill + delicate hair/shoulder rim light.
-const keyDir = new THREE.Vector3(-0.74, 0.42, 0.52).normalize();
-const keyColor = 0xfff0da;
-scene.add(new THREE.HemisphereLight(0xd4e2f6, 0x3e352e, 0.50));
-const sun = new THREE.DirectionalLight(keyColor, 3.15);
+// One large soft front-side source (~36° off front) with restrained fill so cheeks/nose/jaw sculpt naturally!
+const keyDir = new THREE.Vector3(-0.56, 0.36, 0.74).normalize();
+const keyColor = 0xfff6ec;
+scene.add(new THREE.HemisphereLight(0xf3f1ee, 0xdccfc6, 0.56));
+const sun = new THREE.DirectionalLight(keyColor, 2.60);
 sun.position.copy(keyDir).multiplyScalar(10);
 sun.castShadow = true;
 sun.shadow.mapSize.set(small ? 1024 : 2048, small ? 1024 : 2048);
 Object.assign(sun.shadow.camera, { left: -5, right: 5, top: 5, bottom: -5, near: 1, far: 25 });
 sun.shadow.normalBias = 0.015;
-const fill = new THREE.DirectionalLight(0xc4d8f6, 0.32);
-fill.position.set(4.5, 1.8, 2.8);
-const rim = new THREE.DirectionalLight(0xffebd0, 1.45);
-rim.position.set(3.2, 2.4, -4.6);
+sun.shadow.radius = 4;
+const fill = new THREE.DirectionalLight(0xeef2f8, 0.52);
+fill.position.set(4.0, 1.2, 4.5);
+const rim = new THREE.DirectionalLight(0xfff4e6, 1.25);
+rim.position.set(2.8, 3.2, -5.0);
 scene.add(sun, fill, rim);
 
 const floor = new THREE.Mesh(
@@ -213,81 +225,91 @@ interface PersonSpec {
   hung: (HungPiece & { look: ClothLook })[];
 }
 
-// 4 distinct refined MHR identities for the full-body scene; tight crew-necks seal MHR neck column cleanly.
+// Designed adult face proportions (oval/heart women, refined masculine men — zero extreme caricature!).
+const W_OVAL: FaceDesignProfile = { jawNarrow: 0.09, chinSoft: 0.10, cheekLift: 0.0024, cheekFull: 0.0018, midfaceCompact: 0.0020, eyeScale: 1.06, eyeSpacing: 0.0016, eyeCornerLift: 0.0005, noseNarrow: 0.09, noseLift: 0.0010, lipFull: 0.06, neckSlim: 0.14, neckLengthen: 0.006, foreheadFull: 0.0008 };
+const W_HEART: FaceDesignProfile = { jawNarrow: 0.11, chinSoft: 0.12, cheekLift: 0.0030, cheekFull: 0.0022, midfaceCompact: 0.0024, eyeScale: 1.07, eyeSpacing: 0.0018, eyeCornerLift: 0.0006, noseNarrow: 0.10, noseLift: 0.0012, lipFull: 0.08, neckSlim: 0.15, neckLengthen: 0.007, foreheadFull: 0.0012 };
+const W_ROUND: FaceDesignProfile = { jawNarrow: 0.08, chinSoft: 0.10, cheekLift: 0.0024, cheekFull: 0.0026, midfaceCompact: 0.0026, eyeScale: 1.07, eyeSpacing: 0.0015, eyeCornerLift: 0.0005, noseNarrow: 0.09, noseLift: 0.0012, lipFull: 0.07, neckSlim: 0.13, neckLengthen: 0.005, foreheadFull: 0.0010 };
+const W_DIAMOND: FaceDesignProfile = { jawNarrow: 0.10, chinSoft: 0.09, cheekLift: 0.0032, cheekFull: 0.0016, midfaceCompact: 0.0018, eyeScale: 1.05, eyeSpacing: 0.0018, eyeCornerLift: 0.0006, noseNarrow: 0.08, noseLift: 0.0009, lipFull: 0.05, neckSlim: 0.14, neckLengthen: 0.006, foreheadFull: 0.0006 };
+const M_CLASSIC: FaceDesignProfile = { jawNarrow: 0.0, chinSoft: 0.03, cheekLift: 0.0016, cheekFull: 0.0008, midfaceCompact: 0.0012, eyeScale: 1.03, eyeSpacing: 0.0008, eyeCornerLift: 0.0001, noseNarrow: 0.04, noseLift: 0.0005, lipFull: 0.02, neckSlim: 0.06, neckLengthen: 0.003 };
+const M_BROAD: FaceDesignProfile = { jawNarrow: 0.0, chinSoft: 0.02, cheekLift: 0.0018, cheekFull: 0.0012, midfaceCompact: 0.0010, eyeScale: 1.03, eyeSpacing: 0.0010, eyeCornerLift: 0.0001, noseNarrow: 0.03, noseLift: 0.0004, lipFull: 0.03, neckSlim: 0.04, neckLengthen: 0.002 };
+const M_LEAN: FaceDesignProfile = { jawNarrow: 0.04, chinSoft: 0.05, cheekLift: 0.0022, cheekFull: 0.0010, midfaceCompact: 0.0016, eyeScale: 1.04, eyeSpacing: 0.0010, eyeCornerLift: 0.0002, noseNarrow: 0.06, noseLift: 0.0006, lipFull: 0.04, neckSlim: 0.08, neckLengthen: 0.004 };
+const M_MATURE: FaceDesignProfile = { jawNarrow: 0.02, chinSoft: 0.03, cheekLift: 0.0014, cheekFull: 0.0006, midfaceCompact: 0.0008, eyeScale: 1.02, eyeSpacing: 0.0008, noseNarrow: 0.03, noseLift: 0.0004, lipFull: 0.02, neckSlim: 0.04, neckLengthen: 0.002 };
+
+// 4 distinct refined MHR identities for the full-body scene; fitted necklines expose slim necks & collarbones!
 const SPECS: PersonSpec[] = [
   {
     id: 'woman1',
-    label: 'Claire (oval, long layered + sway)',
+    label: 'Claire (oval, long waves)',
     xStand: -1.65,
     build: { feminine: 1.0, height: 1.68 },
     tone: 'light',
     hairStyle: 'long',
     farHairStyle: 'long',
-    hairHex: 0x4a2616,
-    irisHex: 0x566448,
-    partX: 0.011,
+    hairHex: 0x522a18,
+    irisHex: 0x4f6848,
+    partX: 0.0,
     isMale: false,
     age: 28,
     freckles: 0.55,
     stubble: 0,
-    identity: { feminine: 1.0, weight: -0.45, shape: { 20: -0.35, 21: 0.65, 22: 0.45, 23: 0.45, 24: -1.15, 28: 0.35, 29: -0.55, 32: -0.55 } },
+    identity: { feminine: 1.0, weight: -0.45, shape: { 20: -0.35, 21: 0.65, 22: 0.45, 23: 0.45, 24: -1.15, 28: 0.35, 29: -0.55, 32: -0.55 }, faceDesign: W_OVAL },
     on: [{ kind: 'top', colour: 0xd9d3c6, sleeve: 0.38, neck: 0.44 }, { kind: 'shoes', colour: 0x4e2b22, hem: 0.12 }],
     hung: [{ kind: 'skirt', length: 0.60, wide: 1.9, look: { colours: [0x763042] } }],
   },
   {
     id: 'woman2',
-    label: 'Nadia (heart, tied back)',
+    label: 'Nadia (heart, straight tucked)',
     xStand: -0.55,
     build: { feminine: 1.0, height: 1.71, weight: -0.5 },
     tone: 'brown',
-    hairStyle: 'tied',
-    farHairStyle: 'tied',
-    hairHex: 0x221610,
-    irisHex: 0x2e1a0e,
-    partX: 0.0,
+    hairStyle: 'straight',
+    farHairStyle: 'long',
+    hairHex: 0x1e130e,
+    irisHex: 0x3b2210,
+    partX: 0.008,
     isMale: false,
     age: 32,
-    freckles: 0.30,
+    freckles: 0.28,
     stubble: 0,
-    identity: { feminine: 1.05, weight: -0.40, shape: { 20: -0.35, 21: 0.72, 22: -1.1, 23: 2.35, 24: -1.25, 26: -0.8, 28: 0.52, 30: 1.3, 34: -0.6, 38: 1.4 } },
+    identity: { feminine: 1.05, weight: -0.40, shape: { 20: -0.35, 21: 0.72, 22: -1.1, 23: 2.35, 24: -1.25, 26: -0.8, 28: 0.52, 30: 1.3, 34: -0.6, 38: 1.4 }, faceDesign: W_HEART },
     on: [{ kind: 'top', colour: 0x3c4b3f, sleeve: 0.92, thick: 0.009, neck: 0.44 }, { kind: 'shoes', colour: 0x201f1d, hem: 0.24 }],
     hung: [{ kind: 'skirt', length: 0.68, wide: 1.45, look: { colours: [0x6b5a40, 0x3d4839], pattern: 'checks', count: 12 } }, { kind: 'scarf', length: 1.65, look: { colours: [0xc69e42], pattern: 'plain' } }],
   },
   {
     id: 'man1',
-    label: 'Daniel (square jaw, side-part fade)',
+    label: 'Daniel (classic, side-part crop)',
     xStand: 0.55,
     build: { feminine: -0.9, height: 1.81 },
     tone: 'light',
     hairStyle: 'short',
     farHairStyle: 'parted',
     hairHex: 0x2e1f15,
-    irisHex: 0x466078,
+    irisHex: 0x43627d,
     partX: -0.028,
     isMale: true,
     age: 34,
-    freckles: 0.22,
-    stubble: 0.72,
-    identity: { feminine: -0.85, weight: -0.15, shape: { 20: 0.15, 21: 0.8, 22: 0.4, 23: 0.6, 24: -1.1, 29: -0.5, 32: -0.4, 34: 0.8 } },
+    freckles: 0.18,
+    stubble: 0.65,
+    identity: { feminine: -0.85, weight: -0.15, shape: { 20: 0.15, 21: 0.8, 22: 0.4, 23: 0.6, 24: -1.1, 29: -0.5, 32: -0.4, 34: 0.8 }, faceDesign: M_CLASSIC },
     on: [{ kind: 'bottom', colour: 0x4d463b }, { kind: 'shoes', colour: 0x1e1b18, hem: 0.12 }, { kind: 'top', colour: 0x3f4c3d, thick: 0.008, sleeve: 1, hem: 0.03, neck: 0.56 }, { kind: 'belt', colour: 0x2a231a }],
     hung: [{ kind: 'coat', length: 0.60, look: { colours: [0x3f4c3d] } }],
   },
   {
     id: 'man2',
-    label: 'Marcus (broad jaw, tapered fade)',
+    label: 'Marcus (broad, short fade)',
     xStand: 1.65,
     build: { feminine: -0.85, height: 1.78, weight: 0.45 },
     tone: 'dark',
     hairStyle: 'short',
     farHairStyle: 'parted',
     hairHex: 0x15100d,
-    irisHex: 0x24160e,
+    irisHex: 0x29180e,
     partX: -0.026,
     isMale: true,
     age: 38,
-    freckles: 0.12,
-    stubble: 0.65,
-    identity: { feminine: -0.95, weight: 0.25, shape: { 20: 0.75, 21: -0.8, 22: -1.0, 23: -0.9, 24: 1.1, 26: 0.8, 29: 0.8, 32: 0.9 } },
+    freckles: 0.10,
+    stubble: 0.60,
+    identity: { feminine: -0.95, weight: 0.25, shape: { 20: 0.75, 21: -0.8, 22: -1.0, 23: -0.9, 24: 1.1, 26: 0.8, 29: 0.8, 32: 0.9 }, faceDesign: M_BROAD },
     on: [{ kind: 'bottom', colour: 0x262930 }, { kind: 'shoes', colour: 0x18181a, hem: 0.12 }, { kind: 'top', colour: 0x27324a, thick: 0.008, sleeve: 1, hem: 0.03, neck: 0.56 }, { kind: 'belt', colour: 0x181a20 }],
     hung: [{ kind: 'coat', length: 0.72, wide: 1.35, look: { colours: [0x27324a] } }, { kind: 'scarf', look: { colours: [0x9e3e30, 0xd8cdb2] } }],
   },
@@ -296,12 +318,14 @@ const SPECS: PersonSpec[] = [
 interface CastSpec {
   id: string;
   label: string;
+  shortLabel: string;
   row: 0 | 1;
   col: number;
   tone: SkinToneId;
   hairStyle: HairStyle;
   hairHex: number;
   irisHex: number;
+  shirtHex: number;
   partX: number;
   isMale: boolean;
   age: number;
@@ -310,16 +334,16 @@ interface CastSpec {
   identity: MhrHeadIdentity;
 }
 
-// 4 distinct, pleasant women + 4 distinct men from MHR's 40 identity shapes (`?cast=8`).
+// 4 distinct attractive grown women (25–52, 4 cuts from owner note) + 4 handsome men (26–56).
 const CAST8_SPECS: CastSpec[] = [
-  { id: 'w1', label: 'Claire (oval, 28)', row: 0, col: 0, tone: 'light', hairStyle: 'long', hairHex: 0x4a2616, irisHex: 0x566448, partX: 0.011, isMale: false, age: 28, freckles: 0.58, stubble: 0, identity: SPECS[0].identity },
-  { id: 'w2', label: 'Nadia (heart, 32)', row: 0, col: 1, tone: 'brown', hairStyle: 'tied', hairHex: 0x221610, irisHex: 0x2e1a0e, partX: 0.0, isMale: false, age: 32, freckles: 0.25, stubble: 0, identity: SPECS[1].identity },
-  { id: 'w3', label: 'Hannah (soft round, 25)', row: 0, col: 2, tone: 'light', hairStyle: 'long', hairHex: 0x7b5c34, irisHex: 0x4b6a82, partX: -0.012, isMale: false, age: 25, freckles: 0.72, stubble: 0, identity: { feminine: 0.95, weight: -0.15, shape: { 20: -0.1, 21: 1.0, 22: 0.7, 23: -0.85, 24: -1.4, 25: 0.6, 28: 0.35, 29: -0.6, 32: -0.5, 36: 0.8 } } },
-  { id: 'w4', label: 'Elena (diamond, 58)', row: 0, col: 3, tone: 'brown', hairStyle: 'tied', hairHex: 0x3b2c22, irisHex: 0x563922, partX: 0.008, isMale: false, age: 58, freckles: 0.35, stubble: 0, identity: { feminine: 1.0, weight: -0.30, shape: { 20: -0.15, 21: 0.95, 22: 0.2, 23: 0.15, 24: -1.15, 27: 0.85, 30: 0.9, 32: -0.65, 34: 0.45 } } },
-  { id: 'm1', label: 'Daniel (square jaw, 34)', row: 1, col: 0, tone: 'light', hairStyle: 'short', hairHex: 0x2e1f15, irisHex: 0x466078, partX: -0.028, isMale: true, age: 34, freckles: 0.20, stubble: 0.72, identity: SPECS[2].identity },
-  { id: 'm2', label: 'Marcus (broad, 38)', row: 1, col: 1, tone: 'dark', hairStyle: 'short', hairHex: 0x15100d, irisHex: 0x24160e, partX: -0.026, isMale: true, age: 38, freckles: 0.12, stubble: 0.65, identity: SPECS[3].identity },
-  { id: 'm3', label: 'Leo (angular lean, 26)', row: 1, col: 2, tone: 'brown', hairStyle: 'short', hairHex: 0x241812, irisHex: 0x5b4a2e, partX: 0.024, isMale: true, age: 26, freckles: 0.18, stubble: 0.42, identity: { feminine: -0.75, weight: -0.85, shape: { 20: -0.75, 21: 1.4, 22: 0.8, 23: 1.7, 24: -1.6, 30: 1.6, 34: 1.4, 38: 1.1 } } },
-  { id: 'm4', label: 'Arthur (weathered, 65)', row: 1, col: 3, tone: 'light', hairStyle: 'short', hairHex: 0x6f6e6b, irisHex: 0x4c6272, partX: -0.024, isMale: true, age: 65, freckles: 0.35, stubble: 0.58, identity: { feminine: -0.90, weight: 0.45, shape: { 20: 0.95, 21: 0.3, 22: 0.5, 23: -1.1, 24: -0.6, 25: -0.8, 28: 0.9, 32: 0.6, 36: -1.2 } } },
+  { id: 'w1', label: 'Claire (28, oval, long waves)', shortLabel: 'Claire', row: 0, col: 0, tone: 'light', hairStyle: 'long', hairHex: 0x522a18, irisHex: 0x4f6848, shirtHex: 0x546368, partX: 0.0, isMale: false, age: 28, freckles: 0.56, stubble: 0, identity: SPECS[0].identity },
+  { id: 'w2', label: 'Nadia (32, heart, straight)', shortLabel: 'Nadia', row: 0, col: 1, tone: 'brown', hairStyle: 'straight', hairHex: 0x3b261b, irisHex: 0x3b2210, shirtHex: 0xdad3c8, partX: 0.008, isMale: false, age: 32, freckles: 0.28, stubble: 0, identity: SPECS[1].identity },
+  { id: 'w3', label: 'Hannah (25, soft heart, curls)', shortLabel: 'Hannah', row: 0, col: 2, tone: 'light', hairStyle: 'curls', hairHex: 0x7b562e, irisHex: 0x436a88, shirtHex: 0x3c4b62, partX: 0.004, isMale: false, age: 25, freckles: 0.68, stubble: 0, identity: { feminine: 1.0, weight: -0.22, shape: { 20: -0.1, 21: 1.0, 22: 0.7, 23: -0.85, 24: -1.4, 25: 0.6, 28: 0.35, 29: -0.6, 32: -0.5, 36: 0.8 }, faceDesign: W_ROUND } },
+  { id: 'w4', label: 'Elena (52, diamond, swept back)', shortLabel: 'Elena', row: 0, col: 3, tone: 'brown', hairStyle: 'swept', hairHex: 0x5c3e2e, irisHex: 0x593a20, shirtHex: 0x7c5850, partX: 0.0, isMale: false, age: 52, freckles: 0.32, stubble: 0, identity: { feminine: 1.0, weight: -0.35, shape: { 20: -0.15, 21: 0.95, 22: 0.2, 23: 0.15, 24: -1.15, 27: 0.85, 30: 0.9, 32: -0.65, 34: 0.45 }, faceDesign: W_DIAMOND } },
+  { id: 'm1', label: 'Daniel (34, classic)', shortLabel: 'Daniel', row: 1, col: 0, tone: 'light', hairStyle: 'short', hairHex: 0x2e1f15, irisHex: 0x43627d, shirtHex: 0x343c44, partX: -0.028, isMale: true, age: 34, freckles: 0.18, stubble: 0.65, identity: SPECS[2].identity },
+  { id: 'm2', label: 'Marcus (38, broad)', shortLabel: 'Marcus', row: 1, col: 1, tone: 'dark', hairStyle: 'short', hairHex: 0x15100d, irisHex: 0x29180e, shirtHex: 0x414d43, partX: -0.026, isMale: true, age: 38, freckles: 0.10, stubble: 0.60, identity: SPECS[3].identity },
+  { id: 'm3', label: 'Leo (26, lean angular)', shortLabel: 'Leo', row: 1, col: 2, tone: 'brown', hairStyle: 'short', hairHex: 0x221610, irisHex: 0x624f2f, shirtHex: 0x2f3b52, partX: 0.024, isMale: true, age: 26, freckles: 0.16, stubble: 0.38, identity: { feminine: -0.75, weight: -0.80, shape: { 20: -0.75, 21: 1.4, 22: 0.8, 23: 1.7, 24: -1.6, 30: 1.6, 34: 1.4, 38: 1.1 }, faceDesign: M_LEAN } },
+  { id: 'm4', label: 'Arthur (56, mature)', shortLabel: 'Arthur', row: 1, col: 3, tone: 'light', hairStyle: 'short', hairHex: 0x6b6a67, irisHex: 0x486276, shirtHex: 0x706c64, partX: -0.024, isMale: true, age: 56, freckles: 0.30, stubble: 0.52, identity: { feminine: -0.90, weight: 0.35, shape: { 20: 0.95, 21: 0.3, 22: 0.5, 23: -1.1, 24: -0.6, 25: -0.8, 28: 0.9, 32: 0.6, 36: -1.2 }, faceDesign: M_MATURE } },
 ];
 
 interface HairSwayBundle {
@@ -408,8 +432,12 @@ const tmpEuler = new THREE.Euler(0, 0, 0, 'YXZ');
 const ahead = new THREE.Vector3(0, 0, 1);
 const sideways = new THREE.Quaternion();
 
-const castMode = query.get('cast') === '8' ? '8' : '4';
+const castMode = query.get('cast') === '4' ? '4' : '8';
 let castHairOn = query.get('hair') !== '0';
+let castMood: LiveExpressionMood = 'neutral';
+let makeupVal = 0.12;
+let browsVal = 1.0;
+let lashesVal = 1.0;
 
 const people: PersonRuntime[] = castMode === '8' ? [] : SPECS.map((sp, i) => {
   const preset = SKIN_TONE_PRESETS[sp.tone];
@@ -489,7 +517,10 @@ const people: PersonRuntime[] = castMode === '8' ? [] : SPECS.map((sp, i) => {
     style: sp.hairStyle,
     isMale: sp.isMale,
     partX: sp.partX,
-    browScale: 0.5,
+    browScale: 1.0,
+    brows: browsVal,
+    lashes: lashesVal,
+    makeup: sp.isMale ? 0.0 : makeupVal,
     hairHex: sp.hairHex,
     lightDir: keyDir,
     lightColor: keyColor,
@@ -578,11 +609,17 @@ interface CastBustRuntime {
   hair: ReturnType<typeof createFineHair>;
   eyes: ReturnType<typeof createOpticalEyes>;
   skinMats: ReturnType<typeof createCloseSkinMaterials>;
+  exprBank: GpuExpressionBankHandle;
+  teeth: ReturnType<typeof buildSmileTeeth>;
+  shirt: PlainShirtHandle;
 }
 
 const castBusts: CastBustRuntime[] = castMode !== '8' ? [] : CAST8_SPECS.map((sp, i) => {
-  const mhrBundle = mhrModel.buildHeadBundle({ ...sp.identity, expressions: LIVE_EXPRESSION_PRESETS.neutral });
+  const mhrBundle = mhrModel.buildHeadBundle(sp.identity);
   const headData = mhrBundle.data;
+  const restPos = (headData.skinGeometry.getAttribute('position') as THREE.BufferAttribute).array as Float32Array;
+  const exprBank = createGpuExpressionBank(mhrModel, restPos);
+  exprBank.applyWeights(LIVE_EXPRESSION_PRESETS.neutral);
   const detailBaked = bakeSkinDetailTexture({
     size: small ? 512 : 1024,
     seed: 2101 + i * 257,
@@ -598,32 +635,44 @@ const castBusts: CastBustRuntime[] = castMode !== '8' ? [] : CAST8_SPECS.map((sp
     age: sp.age,
     freckles: sp.freckles,
     stubble: sp.stubble,
-    neckCutMm: 162,
-    neckRadiusMm: sp.isMale ? 70 : 62,
+    makeup: sp.isMale ? 0.0 : makeupVal,
+    exprBank,
   });
   const group = new THREE.Group();
   group.name = `cast-${sp.id}`;
-  group.position.set((sp.col - 1.5) * 0.34, sp.row === 0 ? 1.82 : 0.98, 0);
+  group.position.set((sp.col - 1.5) * 0.44, sp.row === 0 ? 1.88 : 0.92, 0);
   const headMesh = new THREE.Mesh(headData.skinGeometry, skinMats.material);
   headMesh.castShadow = true;
   headMesh.receiveShadow = true;
+  headMesh.frustumCulled = false;
   const eyes = createOpticalEyes(headData.leftEye, headData.rightEye, sp.irisHex);
   eyes.setLight(keyDir, keyColor);
+  const teeth = buildSmileTeeth(mhrBundle.mouthCenter);
+  const shirt = buildPlainShirt(headData.skinGeometry, {
+    color: sp.shirtHex,
+    isMale: sp.isMale,
+    neckline: sp.isMale ? 'open' : 'scoop',
+    shoulderSlim: sp.isMale ? 0.95 : 0.85,
+  });
   const hair = createFineHair(headData, {
     tier: hairTier,
     style: sp.hairStyle,
     isMale: sp.isMale,
     partX: sp.partX,
-    browScale: 0.5,
+    browScale: 1.0,
+    brows: browsVal,
+    lashes: lashesVal,
+    makeup: sp.isMale ? 0.0 : makeupVal,
     hairHex: sp.hairHex,
     lightDir: keyDir,
     lightColor: keyColor,
     mhrMode: true,
+    exprBank,
   });
   hair.group.visible = castHairOn;
-  group.add(headMesh, eyes.group, hair.group);
+  group.add(headMesh, teeth.group, eyes.group, shirt.group, hair.group);
   scene.add(group);
-  return { spec: sp, group, hair, eyes, skinMats };
+  return { spec: sp, group, hair, eyes, skinMats, exprBank, teeth, shirt };
 });
 if (castMode === '8') {
   floor.visible = false;
@@ -646,8 +695,10 @@ let explicitBlink = -1;
 let lastExprCpuMs = 0;
 let lastHairSimCpuMs = 0;
 let simTime = 0;
-const target = new THREE.Vector3(0, 1.15, 0);
-const camera = new THREE.PerspectiveCamera(small ? 48 : 34, innerWidth / innerHeight, 0.05, 80);
+const target = new THREE.Vector3(0, 1.40, 0);
+// 85 mm full-frame portrait lens (~16.07° vertical FOV) at 1.65 m — flattering natural proportions!
+const PORTRAIT_FOV_85MM = (2 * Math.atan(24 / (2 * 85)) * 180) / Math.PI;
+const camera = new THREE.PerspectiveCamera(castMode === '8' ? PORTRAIT_FOV_85MM : (small ? 36 : 24), innerWidth / innerHeight, 0.05, 80);
 
 function setViewPreset(name: string): void {
   if (castMode === '8') {
@@ -658,19 +709,36 @@ function setViewPreset(name: string): void {
       const idx = Number(m[1]);
       const bust = castBusts[idx];
       if (bust) {
-        // Isolate the active bust so side & 3/4 1 m views are never occluded by neighboring heads.
         castBusts.forEach((b, k) => { b.group.visible = k === idx; });
-        yaw = m[2] === '3q' ? 0.62 : m[2] === 'side' ? 1.48 : 0.0;
-        pitch = 0.01;
-        far = 1.00;
-        target.set(bust.group.position.x, bust.group.position.y - 0.02, 0.02);
+        yaw = m[2] === '3q' ? 0.56 : m[2] === 'side' ? 1.48 : 0.0;
+        pitch = 0.02;
+        far = 1.28;
+        target.set(bust.group.position.x, bust.group.position.y - 0.042, 0.02);
         return;
       }
     }
-    castBusts.forEach((b) => { b.group.visible = true; });
-    if (name === 'cast_women') { far = 1.24; target.set(0, 1.80, 0.08); }
-    else if (name === 'cast_men') { far = 1.24; target.set(0, 0.96, 0.08); }
-    else { far = 2.05; target.set(0, 1.38, 0.08); }
+    if (name === 'cast_all') {
+      castBusts.forEach((b) => { b.group.visible = true; });
+      far = 6.2; target.set(0, 1.34, 0.06);
+      return;
+    }
+    if (name === 'cast_women') {
+      castBusts.forEach((b, k) => { b.group.visible = k < 4; });
+      far = 3.8; target.set(0, 1.82, 0.06);
+      return;
+    }
+    if (name === 'cast_men') {
+      castBusts.forEach((b, k) => { b.group.visible = k >= 4; });
+      far = 3.8; target.set(0, 0.86, 0.06);
+      return;
+    }
+    // Default landing view: Claire 85 mm portrait at 1.28 m!
+    const hero = castBusts[0];
+    if (hero) {
+      castBusts.forEach((b, k) => { b.group.visible = k === 0; });
+      yaw = 0.0; pitch = 0.02; far = 1.28;
+      target.set(hero.group.position.x, hero.group.position.y - 0.042, 0.02);
+    }
     return;
   }
   if (name === 'lineup') {
@@ -908,29 +976,76 @@ for (let s = 0; s < 36; s++) {
 }
 
 const applyMoodAll = (m: LiveExpressionMood) => {
+  castMood = m;
   for (const p of people) p.faceCtrl.setMood(m, null);
+  const w = LIVE_EXPRESSION_PRESETS[m];
+  for (const c of castBusts) {
+    c.exprBank.applyWeights(w);
+    c.skinMats.setExpressionWrinkles(m === 'smile' ? 0.85 : 0, m === 'surprise' ? 0.85 : 0);
+    c.teeth.setSmileOpen(m === 'smile' ? 1.0 : 0.0);
+  }
+};
+const setBackdrop = (kind: keyof typeof BACKDROPS) => {
+  const hex = BACKDROPS[kind];
+  (scene.background as THREE.Color).setHex(hex);
+  backdropMat.color.setHex(hex);
+};
+const applyBrows = (v: number) => {
+  browsVal = v;
+  for (const p of people) p.closeHair.setBrows(v);
+  for (const c of castBusts) c.hair.setBrows(v);
+};
+const applyLashes = (v: number) => {
+  lashesVal = v;
+  for (const p of people) p.closeHair.setLashes(v);
+  for (const c of castBusts) c.hair.setLashes(v);
+};
+const applyMakeup = (v: number) => {
+  makeupVal = v;
+  for (const p of people) {
+    const mv = p.spec.isMale ? 0.0 : v;
+    p.closeSkinMats.setMakeup(mv); p.closeHair.setMakeup(mv);
+  }
+  for (const c of castBusts) {
+    const mv = c.spec.isMale ? 0.0 : v;
+    c.skinMats.setMakeup(mv); c.hair.setMakeup(mv);
+  }
 };
 
 const lab = createLab('people-1', [
   ...(castMode === '8'
-    ? [{ kind: 'buttons' as const, label: 'Hair', buttons: [
-      { id: 'with', label: 'With hair', onClick: () => { castHairOn = true; for (const c of castBusts) c.hair.group.visible = true; } },
-      { id: 'bare', label: 'Bare', onClick: () => { castHairOn = false; for (const c of castBusts) c.hair.group.visible = false; } },
-    ] }]
+    ? [
+      { kind: 'buttons' as const, label: 'Person', buttons: [
+        ...CAST8_SPECS.map((sp, idx) => ({ id: sp.id, label: sp.shortLabel, onClick: () => { setViewPreset(`cast_${idx}_front`); updateCamera(); } })),
+        { id: 'all', label: 'All 8', onClick: () => { setViewPreset('cast_all'); updateCamera(); } },
+      ] },
+      { kind: 'buttons' as const, label: 'Hair', buttons: [
+        { id: 'with', label: 'With hair', onClick: () => { castHairOn = true; for (const c of castBusts) c.hair.group.visible = true; } },
+        { id: 'bare', label: 'Bare', onClick: () => { castHairOn = false; for (const c of castBusts) c.hair.group.visible = false; } },
+      ] },
+    ]
     : [
-      { kind: 'buttons' as const, label: 'Mood', buttons: (['neutral', 'smile', 'surprise', 'worry', 'squint'] as const).map((m) => ({
-        id: m, label: m[0].toUpperCase() + m.slice(1), onClick: () => applyMoodAll(m),
-      })) },
       { kind: 'buttons' as const, label: 'Pace', buttons: [{ id: 'stand', label: 'Stand', onClick: () => { pace = 'stand'; } }, { id: 'walk', label: 'Walk', onClick: () => { pace = 'walk'; } }] },
     ]),
-  { kind: 'slider', id: 'age', label: 'Age', min: 20, max: 75, step: 1, value: 32, unit: ' y', onInput: (v) => {
+  { kind: 'buttons' as const, label: 'Expression', buttons: (['neutral', 'smile', 'surprise', 'worry', 'squint'] as const).map((m) => ({
+    id: m, label: m[0].toUpperCase() + m.slice(1), onClick: () => applyMoodAll(m),
+  })) },
+  { kind: 'buttons' as const, label: 'Backdrop', buttons: [
+    { id: 'cream', label: 'Cream', onClick: () => setBackdrop('cream') },
+    { id: 'white', label: 'White', onClick: () => setBackdrop('white') },
+    { id: 'pink', label: 'Dusty pink', onClick: () => setBackdrop('pink') },
+  ] },
+  { kind: 'slider', id: 'age', label: 'Age', min: 25, max: 70, step: 1, value: 28, unit: ' y', onInput: (v) => {
     for (const p of people) p.closeSkinMats.setAge(v);
     for (const c of castBusts) c.skinMats.setAge(v);
   } },
-  { kind: 'slider', id: 'freckles', label: 'Freckles', min: 0, max: 1, step: 0.05, value: 0.35, onInput: (v) => {
+  { kind: 'slider', id: 'freckles', label: 'Freckles', min: 0, max: 1, step: 0.05, value: 0.50, onInput: (v) => {
     for (const p of people) p.closeSkinMats.setFreckles(v);
     for (const c of castBusts) c.skinMats.setFreckles(v);
   } },
+  { kind: 'slider', id: 'brows', label: 'Brows', min: 0.3, max: 1.5, step: 0.05, value: 1.0, onInput: applyBrows },
+  { kind: 'slider', id: 'lashes', label: 'Lashes', min: 0.3, max: 1.5, step: 0.05, value: 1.0, onInput: applyLashes },
+  { kind: 'slider', id: 'makeup', label: 'Makeup', min: 0, max: 1, step: 0.05, value: 0.12, onInput: applyMakeup },
   { kind: 'slider', id: 'wind', label: 'Wind', min: 0, max: 12, step: 0.5, value: wind, unit: ' m/s', onInput: (v) => { wind = v; } },
 ], { tier: rawTier });
 lab.setBackend(info.backendName);
@@ -948,13 +1063,19 @@ canvas.addEventListener('wheel', (e) => { e.preventDefault(); far = Math.min(16,
 
 await load.step('shaders');
 for (const p of people) { p.closeMount.visible = true; p.skin.face!.visible = true; }
-for (const c of castBusts) { c.hair.group.visible = true; }
+for (const c of castBusts) { c.group.visible = true; c.hair.group.visible = true; c.teeth.group.visible = true; }
+if (castMode === '8') { setViewPreset('cast_all'); updateCamera(); }
 farFaces.update();
 await renderer.compileAsync(scene, camera);
 renderer.render(scene, camera);
-for (const c of castBusts) { c.hair.group.visible = castHairOn; }
+for (const c of castBusts) {
+  c.hair.group.visible = castHairOn;
+  c.teeth.setSmileOpen(0.0);
+}
 const basePipes = pipeCompiles;
 stepPeople(0, true);
+setViewPreset(query.get('view') ?? 'lineup');
+updateCamera();
 
 bindViewportResize(renderer.domElement, (w, h) => {
   camera.aspect = w / h;
@@ -1006,12 +1127,22 @@ function countSceneDrawsTris() {
   renderer.render(scene, camera);
 };
 (window as unknown as Record<string, unknown>).__people1SetMood = (mood: LiveExpressionMood, strength: number | null, blink = -1) => {
-  if (!people[0]) return;
-  explicitBlink = blink;
-  people[0].faceCtrl.setMood(mood, strength);
-  for (let s = 0; s < 14; s++) stepPeople(1 / 30, false);
+  applyMoodAll(mood);
+  if (people[0]) {
+    explicitBlink = blink;
+    people[0].faceCtrl.setMood(mood, strength);
+    for (let s = 0; s < 14; s++) stepPeople(1 / 30, false);
+  }
   renderer.info.reset();
   renderer.render(scene, camera);
+};
+(window as unknown as Record<string, unknown>).__people1SetStyle = (b: number, l: number, mk: number, bg: keyof typeof BACKDROPS = 'cream') => {
+  applyBrows(b); applyLashes(l); applyMakeup(mk); setBackdrop(bg);
+  renderer.info.reset();
+  renderer.render(scene, camera);
+};
+(globalThis as { __fresnel?: unknown }).__fresnel = {
+  stats: () => ({ frames, ...(window as unknown as { __people1Stats: () => Record<string, unknown> }).__people1Stats() }),
 };
 (window as unknown as Record<string, unknown>).__people1SetHeadTurn = (yawRad: number | null, windVal: number, steps = 6) => {
   forcedHeadYaw = yawRad;
@@ -1033,6 +1164,7 @@ function countSceneDrawsTris() {
     tier: rawTier,
     hairTier,
     castMode,
+    castMood,
     pace,
     lodMode,
     draws: dt.draws,

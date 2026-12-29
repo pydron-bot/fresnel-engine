@@ -215,3 +215,8 @@ The granite, cedar and asphalt base colors in `examples/bay/` were generated wit
 ## TETHER deployment
 
 `examples/tethered/src/orbit.webp` is original generated key art for this release, created with OpenAI image generation. The in-game ringed planet, atmosphere and orbit effects use the real-time renderer.
+
+## Living People (`feat/people-1`)
+
+- Body and close-up head shapes (`src/experimental/people/human.body`, `src/experimental/faceClose/mhr-head.body`): derived from Meta's Momentum Human Rig v1.2.2 under the **Apache License 2.0** (full license text in `src/experimental/people/LICENSE-MHR.txt` and `src/experimental/faceClose/LICENSE-MHR.txt`). No real-person photographs or likenesses are included.
+- Skin Kubelka-Munk LUT, cornea optics, cellular dome relief, and dual-lobe hair shading concepts adapted from `EddizEge/nobody` under the **MIT License** (`src/experimental/faceClose/LICENSE-nobody.txt`).

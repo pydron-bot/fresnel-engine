@@ -517,6 +517,8 @@ const PAGES = [
   { name: 'render-lab', path: 'render-lab/index.html', query: 'preset=Low', keys: ['KeyG', 'KeyD'], vulkan: true, waitFrames: 2 },
   // The orchard: 30 kinds grown and their distance pictures taken while it loads.
   { name: 'feature-tree-designer', path: 'features/tree-designer/index.html', query: 'tier=phone', keys: [], vulkan: true, waitFrames: 2 },
+  // Living people portraits: 8 designed adults, volumetric hair, matte skin, GPU expressions & closed Phone hair.
+  { name: 'feature-people-1', path: 'features/people-1/index.html', query: 'tier=phone&cast=8', keys: [], click: false, vulkan: true, waitFrames: 2 },
 ]
   .filter((p) => !args.only || p.name.includes(args.only))
   .filter((_, idx) => !shardArg || (idx % shardArg[1]) === (shardArg[0] - 1));

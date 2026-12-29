@@ -27,23 +27,25 @@ export type LiveExpressionMood = 'neutral' | 'smile' | 'surprise' | 'worry' | 's
  * Intentionally asymmetric left vs right so faces feel genuinely alive.
  */
 export const LIVE_EXPRESSION_PRESETS: Readonly<Record<LiveExpressionMood, Readonly<Record<string, number>>>> = {
-  // Calm, approachable rest tonic (gentle relaxed mouth corners — never downturned or worried).
+  // Calm, approachable rest tonic (relaxed lids, soft friendly brows, mouth corners gently turned up).
   neutral: {
-    lipCornerPuller_L: 0.18,
-    lipCornerPuller_R: 0.15,
-    cheekRaiser_L: 0.08,
-    cheekRaiser_R: 0.06,
+    lipCornerPuller_L: 0.34,
+    lipCornerPuller_R: 0.32,
+    cheekRaiser_L: 0.14,
+    cheekRaiser_R: 0.12,
+    outerBrowRaiser_L: 0.08,
+    outerBrowRaiser_R: 0.08,
   },
-  // Warm Duchenne smile: reaches the eyes via cheekRaiser + lidTightener, brows strictly untouched (0).
+  // Warm, natural real smile revealing ivory upper teeth cleanly with raised cheeks!
   smile: {
-    lipCornerPuller_L: 0.80,
-    lipCornerPuller_R: 0.68,
-    cheekRaiser_L: 0.64,
-    cheekRaiser_R: 0.54,
-    lidTightener_L: 0.42,
-    lidTightener_R: 0.34,
-    nasolabialFurrow_L: 0.38,
-    nasolabialFurrow_R: 0.30,
+    lipCornerPuller_L: 0.88,
+    lipCornerPuller_R: 0.86,
+    cheekRaiser_L: 0.62,
+    cheekRaiser_R: 0.60,
+    jawDrop: 0.28,
+    upperLipRaiser_L: 0.46,
+    upperLipRaiser_R: 0.44,
+    lowerLipDepressor_L: 0.22,
   },
   surprise: {
     innerBrowRaiser_L: 0.90,
