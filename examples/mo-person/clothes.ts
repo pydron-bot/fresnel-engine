@@ -155,16 +155,20 @@ function tunic(g: Pattern) {
     const d = 96 + 24 * fade(t, 0, 0.36) + 17 * t;
     return [Math.sin(a) * w, 958 - 537 * t, s * (Math.cos(a) * d + 42 * t + 4 * Math.sin(u * 19) * t)];
   }
+  const cloth =
+    (s: number): Binding =>
+    ([, y]) =>
+      y > 890 ? ['hips', 'spine', fade(y, 890, 1000)] : ['hips', s > 0 ? 'front' : 'back', 1 - fade(y, 728, 890)];
   for (const s of [-1, 1]) {
-    g.surface(g.close ? 32 : 16, 9, torso, red, (u, t) => panel(u, t, s));
-    g.surface(16, 1, torso, hem, (u, v) => {
+    g.surface(g.close ? 32 : 16, 9, cloth(s), red, (u, t) => panel(u, t, s));
+    g.surface(16, 1, cloth(s), hem, (u, v) => {
       const p = panel(u, 1 - v * 0.017, s);
       p[2] += s * 2;
       return p;
     });
   }
   for (let k = 0; k < 3; k++) {
-    g.surface(g.close ? 32 : 14, 2, 'hips', cream, (u, v) => {
+    g.surface(g.close ? 32 : 14, 2, cloth(1), cream, (u, v) => {
       const t = 0.6 + 0.115 * k + 0.018 * Math.sin(u * 3 * Math.PI) + (0.04 * v - 0.02) * (1 - u ** 4);
       const p = panel(0.12 + u * (0.44 + k * 0.045), t, 1);
       p[2] += 4;
@@ -400,7 +404,7 @@ function sleeve(g: Pattern, night: boolean, s: number) {
     const z = 26 - 17 * j;
     const tip = night ? y - 32 : y - 65 + 3 * (j - 1) ** 2;
     g.loft(
-      hand,
+      night && s > 0 ? 'fingers' : hand,
       skin,
       [
         [y + 11, 11, 10, x + 12 * s, z],

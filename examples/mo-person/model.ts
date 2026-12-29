@@ -1,8 +1,9 @@
 import * as T from 'three/webgpu';
-import { buildHumanoidRig, humanoidDims, HUMANOID_BONES, type HumanoidRig } from '../../src/assets/humanoid/rig';
+import { buildHumanoidRig, humanoidDims, type HumanoidRig } from '../../src/assets/humanoid/rig';
 import { Pattern, type Point } from './pattern';
 import { portrait } from './head';
 import { drawnLines } from './lines';
+import { followers, joints } from './follow';
 import { clothes } from './clothes';
 
 function props(rig: HumanoidRig, close: boolean) {
@@ -66,30 +67,22 @@ function props(rig: HumanoidRig, close: boolean) {
     13,
   );
   const geo = g.geometry();
-  // The design above is in the holding pose. Bind the two objects to
-  // their hands in skeleton rest space so they move like rigid props.
-  const p = geo.attributes.position;
-  const offsets = new Map(
-    ['handR', 'handL'].map((k) => {
-      const key = k as 'handR' | 'handL',
-        bone = rig.bones[key];
-      return [
-        HUMANOID_BONES.indexOf(key),
-        new T.Matrix4()
-          .makeTranslation(...restPosition(key).toArray())
-          .multiply(bone.matrixWorld.clone().invert()),
-      ];
-    }),
-  );
-  function restPosition(key: 'handR' | 'handL') {
-    const v = new T.Vector3();
-    for (let b: T.Object3D | null = rig.bones[key]; b && b !== rig.root; b = b.parent) v.add(b.position);
-    return v;
-  }
-  const q = new T.Vector3();
+  // Put both props in the bind frame, centered on their sockets.
+  const p = geo.attributes.position,
+    ids = geo.attributes.skinIndex;
+  const point = new T.Vector3();
+  const socket = (name: 'handR' | 'handL', grip: T.Object3D, origin: T.Vector3) => {
+    const v = grip.position.clone();
+    for (let b: T.Object3D | null = rig.bones[name]; b && b !== rig.root; b = b.parent) v.add(b.position);
+    return v.addScaledVector(origin, -0.001);
+  };
+  const stick = socket('handR', rig.gripR, right),
+    hat = socket('handL', rig.gripL, left);
   for (let i = 0; i < p.count; i++) {
-    q.fromBufferAttribute(p, i).applyMatrix4(offsets.get(geo.attributes.skinIndex.getX(i))!);
-    p.setXYZ(i, q.x, q.y, q.z);
+    const staff = joints[ids.getX(i)] === 'handR';
+    point.fromBufferAttribute(p, i).add(staff ? stick : hat);
+    p.setXYZ(i, point.x, point.y, point.z);
+    ids.setX(i, joints.indexOf(staff ? 'bamboo' : 'leaf'));
   }
   geo.computeVertexNormals();
   return geo;
@@ -99,7 +92,9 @@ export function createMoGirl(close = false) {
   const rig = buildHumanoidRig(humanoidDims({ height: 0.875, shoulders: 0.78, limbs: 0.82, hips: 1.18 }));
   const group = new T.Group();
   group.add(rig.root);
-  const skeleton = new T.Skeleton(HUMANOID_BONES.map((k) => rig.bones[k] as T.Bone));
+  const extra = followers(rig, close);
+  const bones = { ...rig.bones, ...extra };
+  const skeleton = new T.Skeleton(joints.map((k) => bones[k] as T.Bone));
   const cloth = new T.MeshStandardMaterial({
     map: drawnLines(),
     vertexColors: true,
@@ -133,6 +128,13 @@ export function createMoGirl(close = false) {
     rig.bones.thighR.rotation.z = -0.039;
     rig.bones.footL.rotation.y = 0.145;
     rig.bones.footR.rotation.y = -0.145;
+    group.updateMatrixWorld(true);
+    for (const prop of [extra.bamboo, extra.leaf]) {
+      prop
+        .parent!.getWorldQuaternion(prop.quaternion)
+        .invert()
+        .multiply(group.getWorldQuaternion(new T.Quaternion()));
+    }
     group.updateMatrixWorld(true);
   }
   stand(true);

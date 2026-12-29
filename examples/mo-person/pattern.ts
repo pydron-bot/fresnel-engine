@@ -1,5 +1,5 @@
 import * as T from 'three/webgpu';
-import { HUMANOID_BONES, type HumanoidBone as Bone } from '../../src/assets/humanoid/rig';
+import { joints, type Joint as Bone } from './follow';
 
 import { inkCoordinates } from './lines';
 // Model-space measurements in millimetres. X points to the character's left.
@@ -33,7 +33,7 @@ export class Pattern {
         const p = at(i / cols, j / rows, i, j);
         const [a, b, t] = typeof binding === 'string' ? ([binding, binding, 0] as const) : binding(p);
         this.points.push(p[0] * 0.001, p[1] * 0.001, p[2] * 0.001);
-        this.ids.push(HUMANOID_BONES.indexOf(a), HUMANOID_BONES.indexOf(b), 0, 0);
+        this.ids.push(joints.indexOf(a), joints.indexOf(b), 0, 0);
         this.weights.push(1 - t, t, 0, 0);
         this.colors.push(c.r, c.g, c.b);
         if (i < cols && j < rows) {
@@ -102,12 +102,15 @@ export class Pattern {
       const pos = g.attributes.position;
       const p = new T.Vector3();
       const anchors = new Map([
-        [HUMANOID_BONES.indexOf('head'), new T.Vector3(0, 1.4, 0)],
-        [HUMANOID_BONES.indexOf('handL'), new T.Vector3(0.178, 0.7, 0)],
-        [HUMANOID_BONES.indexOf('handR'), new T.Vector3(-0.178, 0.7, 0)],
+        [joints.indexOf('head'), new T.Vector3(0, 1.4, 0)],
+        [joints.indexOf('handL'), new T.Vector3(0.178, 0.7, 0)],
+        [joints.indexOf('handR'), new T.Vector3(-0.178, 0.7, 0)],
       ]);
       for (let i = 0; i < pos.count; i++) {
-        const anchor = anchors.get(this.ids[i * 4]);
+        const key = joints[this.ids[i * 4]];
+        const anchor = anchors.get(
+          joints.indexOf(key === 'tail' || key === 'locks' ? 'head' : key === 'fingers' ? 'handL' : key),
+        );
         if (!anchor) continue;
         p.fromBufferAttribute(pos, i).sub(anchor).multiplyScalar(1.12).add(anchor);
         pos.setXYZ(i, p.x, p.y, p.z);

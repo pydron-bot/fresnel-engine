@@ -168,7 +168,8 @@ export function portrait(g: Pattern) {
     true,
   );
   for (const s of [-1, 1]) {
-    line(
+    g.stroke(
+      'locks',
       hair,
       [
         [s * 18, 1529, 39],
@@ -213,7 +214,8 @@ export function portrait(g: Pattern) {
       0.12,
     );
   }
-  line(
+  g.stroke(
+    'locks',
     hair,
     [
       [57, 1500, 77],
@@ -235,9 +237,10 @@ export function portrait(g: Pattern) {
     [15, 1321, -232],
     [9, 1227, -198],
   ];
-  g.stroke('head', hair, tail, 53, 4, 9);
+  g.stroke('tail', hair, tail, 53, 4, 9);
   for (const s of [-1, 1]) {
-    line(
+    g.stroke(
+      'tail',
       hair,
       [
         [-6, 1525, -136],
@@ -249,7 +252,8 @@ export function portrait(g: Pattern) {
       29,
       0.6,
     );
-    line(
+    g.stroke(
+      'tail',
       glint,
       [
         [0, 1506, -120],
