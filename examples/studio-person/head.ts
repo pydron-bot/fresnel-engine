@@ -105,7 +105,11 @@ function contour(s: number, y: number, bottom: boolean) {
   const eye = 876 + (ax - 100) ** 2 * 0.012 + (sy - 426) ** 2 * 0.009 + (ax - 100) * 0.12;
   const d = lerp(depth(s, sy), eye - 2, inEye);
   const sx = lerp(x, s, (1 - smooth(ax, 153, 190)) * smooth(y, 320, 390) * (1 - smooth(y, 680, 771)));
-  const v = skin(x, sy, d, sx, sy, bottom);
+  const v = skin(x, sy, d, sx, sy + (y <= 410 ? -3 : 2) * fall, bottom);
+  // Both lids inherit one cheek displacement when closed, even mid-smile.
+  v.seal = expression((s * width(closed)) / 230, closed, false)
+    .sub(v.smile!)
+    .multiplyScalar(fall);
   const closeDepth = eye - 2 - (sy - 426) ** 2 * 0.009;
   v.blink = delta(((s * width(closed)) / 230 - x) * fall, (closed - value) * fall, (closeDepth - d) * fall);
   return v;
@@ -213,19 +217,20 @@ export function eyes(phone: boolean) {
           base = contour(s, 444, false);
         const y = lerp(at(s, upper), at(s, lower), v);
         const p = top.p.clone().lerp(base.p, v);
-        p.z += (8 * Math.sin(Math.PI * v) * Math.sin(Math.PI * u) - 0.05) / 3200;
+        p.z += (12 * Math.sin(Math.PI * v) * Math.sin(Math.PI * u) - 0.05) / 3200;
         const color = new T.Color().setScalar(
-          lerp(0.45, 1, smooth(v, 0, 0.42)) * (0.76 + 0.24 * Math.sin(Math.PI * u)),
+          lerp(0.45, 1, smooth(v, 0, 0.42)) * (0.36 + 0.62 * Math.sin(Math.PI * u)),
         );
         return {
           p,
-          uv: [0.5 + (s - sign * 102) / 96, 0.5 - (y - 425) / 48],
+          uv: [0.5 + (s - sign * 103) / 96, 0.5 - (y - 425) / 48],
           gaze: 0.16,
           color,
           blink: top
             .blink!.clone()
             .lerp(base.blink!, v)
-            .add(delta(0, 0, 10 * Math.sin(Math.PI * v))),
+            .add(delta(0, 0, 12 * Math.sin(Math.PI * v) * Math.sin(Math.PI * u))),
+          seal: top.seal!.clone().lerp(base.seal!, v),
           smile: top.smile!.clone().lerp(base.smile!, v),
         };
       },

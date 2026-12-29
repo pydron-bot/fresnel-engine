@@ -1,5 +1,5 @@
 import * as T from 'three/webgpu';
-import { Surface, xyz, canvasMap, smooth, lerp } from './mesh';
+import { Surface, xyz, canvasMap, smooth } from './mesh';
 
 // Follow the fibres down the lock. Stagger the bands of reflected light
 // across individual fibres so adjacent locks don't share a painted stripe.
@@ -81,6 +81,8 @@ export function hair(phone: boolean) {
         const t = a + 0.045 * Math.sin(v * 7 + a);
         const height = (11 + 7 * Math.sin(a)) * Math.sin(v * 6 + a) + 14;
         const p = strand(t + u * 0.006, v, j, height);
+        p.x += Math.sin(a) * smooth(v, 0.78, 1) * 0.004;
+        p.y += Math.cos(a) * smooth(v, 0.74, 1) * 0.009;
         return { p, uv: [t, 1 - v], color: new T.Color().setScalar(0.68 + 0.43 * Math.sin(a)) };
       });
     }

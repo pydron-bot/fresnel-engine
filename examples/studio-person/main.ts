@@ -41,6 +41,7 @@ function create(phone: boolean) {
 }
 const builds = new Map<boolean, ReturnType<typeof create>>();
 let current: ReturnType<typeof create> = [];
+let frame = 0;
 let smiling = false,
   playing = false;
 function render(extra: Partial<Pose> = {}) {
@@ -77,7 +78,7 @@ function tick(ms: number) {
     blink: Math.max(0, 1 - Math.abs((t % 3) - 1.4) * 9),
     smile: smiling ? 1 : 0.5 - 0.5 * Math.cos(t * 1.85),
   });
-  requestAnimationFrame(tick);
+  frame = requestAnimationFrame(tick);
 }
 view.onchange = tier.onchange = () => render();
 smileButton.onclick = () => {
@@ -88,7 +89,8 @@ smileButton.onclick = () => {
 live.onclick = () => {
   playing = !playing;
   live.setAttribute('aria-pressed', String(playing));
-  if (playing) requestAnimationFrame(tick);
+  cancelAnimationFrame(frame);
+  if (playing) frame = requestAnimationFrame(tick);
   else render();
 };
 render();

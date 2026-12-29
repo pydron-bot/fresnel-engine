@@ -31,6 +31,7 @@ export type Vertex = {
   side?: number[];
   smile?: T.Vector3;
   blink?: T.Vector3;
+  seal?: T.Vector3;
   gaze?: number;
   follow?: number;
 };
@@ -93,6 +94,7 @@ export class Surface {
         p.copy(v.p);
         if (v.smile) p.addScaledVector(v.smile, smile);
         if (v.blink) p.addScaledVector(v.blink, blink);
+        if (v.seal && blink) p.addScaledVector(v.seal, smile * blink);
         if (v.gaze) {
           uv.setX(i, v.uv![0] - v.gaze * look);
           changedUV = true;
