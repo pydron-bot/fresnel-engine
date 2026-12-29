@@ -1,5 +1,13 @@
 # Studio work log
 
+## Night Drive two lamps · feat/night-lamps · ebcdc468 from da276e4e
+
+[Silver sedan, cameras and measurements](https://github.com/pydron-bot/fresnel-engine/blob/feat/night-lamps/docs/benchmarks/night-drive/lamps/README.md). Two fixtures feed only the paint on the road sedan. The inset panel strips use the existing dark bucket. Please look at High town rear for the dark door lines against the highlights. The teal study stays separate.
+
+Three focused tests, a direct type check and 16 inspected browser captures passed. Phone WebGL 2 gave identical counts in all four comparisons, 126–140 draws and zero new pipelines. The CPU lamp update averaged 0.58–5.94 microseconds in repeated calls here. This excludes the two light evaluations per shaded paint pixel. Real phone GPU time is unknown. High WebGPU had the same hero triangles and zero new pipelines. Whole-scene totals in the front views went up by three draws and 360 triangles, rear totals stayed equal. No shadow occlusion. Full local suites still queued.
+
+Suggested release line — Street and canopy lights catch the sedan paint while the door and hood seams stay dark.
+
 ## Storm Rescue sound test · fix/storm-sound-test · 9c55a37b
 
 Only tests/stormSound.test.ts changed. The spatial test fixes Math.random after the audio buffers have been prepared, giving gulls at about 3 and 9 seconds with four notes each. The spy restores itself when this test finishes, including on failure. All assertions are unchanged. The complete 11-test file passed four times. A strict TypeScript check passed using the repository source aliases. No game code changed.
