@@ -1,5 +1,11 @@
 # Studio work log
 
+## Job 67 · measured yard · 049541f4 on feat/studio-copies
+
+[Numbers, method and runnable example](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-copies/docs/roadmap/studio-copies.md#yard-with-300-copies-of-six-models). Both phone-tier backends passed. Repeating six different GLBs 300 times in all gives 1,450 → 127 model draws, 143 whole-frame draws, 188,007 triangles and no new pipelines in play. Renderer memory was 18.80 MiB on WebGL 2 and 18.61 MiB on WebGPU. Median frame intervals were 350 ms and 283.3 ms in software with other checks running. I inspected both the overhead and detail captures. Device frame times remain unknown. The twenty-barrel recheck gave four model draws on both backends. Long regression suites still pending.
+
+Changelog suggestion — Vary repeated scenery by palette, brightness and wear, and see how many draws the copies share. The editor batches static imported parts while keeping individual objects selectable.
+
 ## Job 71 · all three comparisons ready to see · 36d9b051
 
 [Guide, live viewer instructions and all three trials](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-from-pictures/docs/roadmap/from-pictures.md) · [Night Drive fender and doors](https://github.com/pydron-bot/fresnel-engine/tree/feat/studio-from-pictures/docs/benchmarks/from-pictures/sedan). I checked all 102 production views in Chromium on software WebGL 2 and WebGPU, ran the overlay script and checked the local doc links. Four budget and hinge tests, typecheck, library, package, site and Studio builds passed. The sedan's gallery counters including transparent glass passes and output are Near 62,077 triangles and 50 draws, Phone 23,009 and 20, Middle 9,239 and 20, Far 1,165 and 10. The hood and lower sill still differ a little. All three trials use procedural surfaces with zero new runtime image files. The small study JPEGs stay in docs.
