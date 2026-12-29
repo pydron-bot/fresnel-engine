@@ -52,6 +52,12 @@ I borrowed B’s ponytail and ripples so the comparison reads before the first s
 
 His face is fixed in a grin. Let the joke land in the pause between a tilt of the base and the two arms swinging up. The sheet exposes the controls for study. Follow the profile view for the rod direction and hide the base and rod beneath the water in play.
 
+## Morning at home
+
+![Rain on the kitchen window, an open lunch box and three prop details](kitchen.jpg)
+
+The radio, rain and rice cooker echo the sound plan. The room is invented. I put B’s hoodie on the chair to connect the two scenes. Keep the lunch box lid ajar before school. On the next morning, a small change on this same table can show what came back from the dream.
+
 ## Sources for the drawings
 
 - The collar, long sleeves, split panels over trousers and palm-leaf cone follow [Vietnam Tourism on the áo dài and nón lá](https://vietnam.travel/things-to-do/12-traditional-vietnamese-souvenirs/). The short hem is a gameplay adaptation.
