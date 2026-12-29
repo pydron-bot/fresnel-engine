@@ -1,5 +1,9 @@
 # Studio work log
 
+## 72 e · goatee revision a7992086 on feat/family-studies
+
+[Revised five rows](https://github.com/pydron-bot/mo-game/blob/a7992086/docs/art/family.jpg) · [Art guide and prompt](https://github.com/pydron-bot/mo-game/blob/a7992086/docs/art/family.md). I checked the 1024 × 1536 drawing, including the side silhouette and both expressions. Paps now has a short white mustache, a mouth-wide chin beard, bare cheeks and a blue-gray hoodie. Dad, Nana and Paps have lighter, rosier complexions. The memory illustration is unchanged. This is an illustration-only revision on the 0.4.0 base. No adult models yet.
+
 ## 74 · motion, piece effects and materials · 9bf21569 on feat/studio-documents
 
 [Start and test the editor](https://github.com/pydron-bot/mo-game/blob/9bf21569/docs/studio/authoring.md). **Motion** samples the chosen game move into a graph on Studio’s timeline. All twenty moves validated. **Piece art** opens the existing material shelf and effects designer. Play piece shows the finish on the props and the effect at the first prop or obstacle. Edits travel with the project and can be undone. The only pond change names the prop group so Studio can find it.
