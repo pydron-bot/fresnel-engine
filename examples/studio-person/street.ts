@@ -475,9 +475,44 @@ function clothing(level: number, id?: Adult) {
   return { geometry, weights };
 }
 
+// Bias the upper body in local space. Give the arms room to swing on
+// the stride and keep the gait's leg tracks and foot timing intact.
+const posture = {
+  // Spine pitch, shoulder turn, shoulder drop, chin, relaxed arm spread,
+  // and elbow bends (degrees, left then right).
+  brick: [2, -6, 2, 2, 4, 5, 3],
+  sage: [7, 4, -1, -6, 2.5, 17, 11],
+  indigo: [-2, 9, 4, -1, 3, 2, 15],
+};
+function castMotion(id: Adult) {
+  const [pitch, yaw, roll, chin, spread, left, right] = posture[id];
+  return clips.map((source) => {
+    if (!['Idle', 'Walk', 'Run'].includes(source.name)) return source;
+    const clip = source.clone();
+    const still = clip.name === 'Idle';
+    const strength = T.MathUtils.DEG2RAD * (still ? 1 : 0.38);
+    for (const [key, x, y, z] of [
+      ['spine', pitch, 0, 0],
+      ['chest', 0, yaw, roll],
+      ['neck', chin, -yaw * 0.42, -roll * 0.75],
+      ['upperArmL', 0, 0, spread - 6],
+      ['upperArmR', 0, 0, 6 - spread],
+      ['lowerArmL', -left, 0, 0],
+      ['lowerArmR', -right, 0, 0],
+    ] as const) {
+      const { values } = clip.tracks.find((t) => t.name === key + '.quaternion')!;
+      const delta = new T.Quaternion().setFromEuler(new T.Euler(x * strength, y * strength, z * strength));
+      const rotation = new T.Quaternion();
+      for (let i = 0; i < values.length; i += 4) rotation.fromArray(values, i).multiply(delta).toArray(values, i);
+    }
+    return clip;
+  });
+}
+
 export function street(level: number, portrait: Piece[], id?: Adult) {
   const group = new T.Group(),
     actor = new T.Group();
+  const motion = id ? castMotion(id) : clips;
   const rig = buildHumanoidRig(dims);
   actor.add(rig.root);
   group.add(actor);
@@ -510,6 +545,15 @@ export function street(level: number, portrait: Piece[], id?: Adult) {
       // Sleeves and hands share the shoulder transform even where the
       // fingertips overlap the trouser rows in height.
       if (weights[i].some((k) => typeof k === 'string' && /Arm|hand/.test(k))) continue;
+      if (weights[i][0] === 'head') {
+        p.setXYZ(
+          i,
+          (p.getX(i) * a.width * a.headSize) / a.shoulders,
+          1.566 + ((p.getY(i) - 1.566) * a.headSize) / a.height,
+          (p.getZ(i) * a.headSize) / a.depth,
+        );
+        continue;
+      }
       const waist = smooth(p.getY(i), 0.96, 1.29);
       const head = smooth(p.getY(i), 1.405, 1.47);
       const width = lerp(lerp(a.hips, a.shoulders, waist), a.width, head);
@@ -586,7 +630,7 @@ export function street(level: number, portrait: Piece[], id?: Adult) {
         path = createRouteLocomotion(
           actor,
           rig,
-          { dims, clips, parts: [], name: 'Study', ground: [] },
+          { dims, clips: motion, parts: [], name: 'Study', ground: [] },
           {
             points: [
               { x: 0, z: 0 },
@@ -599,11 +643,16 @@ export function street(level: number, portrait: Piece[], id?: Adult) {
           },
         );
       } else if (mode === 'Rest') {
-        rig.bones.upperArmL.rotation.z = 0.106;
-        rig.bones.upperArmR.rotation.z = -0.106;
+        const spread = id ? posture[id][4] * T.MathUtils.DEG2RAD : 0.106;
+        rig.bones.upperArmL.rotation.z = spread;
+        rig.bones.upperArmR.rotation.z = -spread;
+        if (id) {
+          rig.bones.lowerArmL.rotation.x = -posture[id][5] * T.MathUtils.DEG2RAD;
+          rig.bones.lowerArmR.rotation.x = -posture[id][6] * T.MathUtils.DEG2RAD;
+        }
         rig.bones.thighL.rotation.z = 0.016;
         rig.bones.thighR.rotation.z = -0.016;
-      } else mixer.clipAction(clips.find((c) => c.name === mode)!).play();
+      } else mixer.clipAction(motion.find((c) => c.name === mode)!).play();
     }
     if (path) {
       const dt = seconds - elapsed;

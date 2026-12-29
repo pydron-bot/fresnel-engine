@@ -61,3 +61,29 @@ describe.each(Object.keys(people) as Adult[])('Shared character fit · %s', (id)
     }
   });
 });
+
+it('varies the resting shoulders and elbows without changing the gait or leaking poses across fits', () => {
+  function sample(id?: Adult) {
+    const { group, play } = street(3, [], id);
+    const mesh = group.children.find((item): item is T.SkinnedMesh => item instanceof T.SkinnedMesh)!;
+    const read = (mode: string) => {
+      play(mode, 0.21, { look: 0, turn: 0, smile: 0, blink: 0 });
+      const q = (key: string) => mesh.skeleton.getBoneByName(key)!.quaternion.toArray();
+      return { chest: q('chest'), arm: q('lowerArmL'), leg: q('thighL'), foot: q('footR') };
+    };
+    const idle = read('Idle');
+    const run = read('Run');
+    expect(read('Idle')).toEqual(idle);
+    return { idle, run };
+  }
+  const base = sample();
+  const bodies = Object.keys(people).map((k) => sample(k as Adult));
+  for (const { run } of bodies) {
+    expect(run.leg).toEqual(base.run.leg);
+    expect(run.foot).toEqual(base.run.foot);
+  }
+  for (const key of ['chest', 'arm'] as const) {
+    expect(new Set(bodies.map((b) => b.idle[key].join(','))).size).toBe(3);
+  }
+  expect(sample()).toEqual(base);
+});

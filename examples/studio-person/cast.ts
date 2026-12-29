@@ -14,7 +14,8 @@ export const people = {
     bridge: -6,
     nose: 0.3,
     neck: 1.24,
-    shoulders: 1.22,
+    shoulders: 1.115,
+    headSize: 1.085,
     depth: 1.22,
     height: 1.057,
     hips: 1.04,
@@ -33,7 +34,8 @@ export const people = {
     bridge: 5,
     nose: -0.09,
     neck: 0.95,
-    shoulders: 0.96,
+    shoulders: 0.91,
+    headSize: 1.055,
     depth: 1.08,
     height: 0.928,
     hips: 1.07,
@@ -52,7 +54,8 @@ export const people = {
     bridge: -9,
     nose: 0.025,
     neck: 1.02,
-    shoulders: 1.11,
+    shoulders: 0.975,
+    headSize: 1.115,
     depth: 0.99,
     height: 1.074,
     hips: 0.99,
@@ -123,6 +126,11 @@ export function fitPiece(piece: ReturnType<Surface['build']>, id: Adult, street:
       const combined = v.seal && fitPoint(rest.clone().add(v.smile!).add(v.blink!).add(v.seal), id);
       for (const delta of [v.smile, v.blink]) if (delta) fitPoint(delta.add(rest), id).sub(result);
       if (combined) v.seal!.copy(combined).sub(result).sub(v.smile!).sub(v.blink!);
+      // Keep the eye anchor fixed as the facial features and their
+      // expression displacements grow together in the clothed study.
+      if (street) {
+        for (const d of [result, v.blink, v.smile, v.seal]) d?.multiplyScalar(a.headSize);
+      }
     }
     geo.attributes.position.setXYZ(i, v.p.x, v.p.y, v.p.z);
   }
