@@ -3,8 +3,49 @@
 // neighbourhood, excluding hair, eyes, lips and backdrop from the fit.
 import { jpegjs } from 'playwright-core/lib/utilsBundle';
 import { readFileSync, writeFileSync } from 'node:fs';
-const image = jpegjs.decode(readFileSync('docs/benchmarks/studio-person/study.jpg'));
+const image = jpegjs.decode(readFileSync('docs/benchmarks/studio-person/roots/study.jpg'));
 const { width: w, height: h, data } = image;
+// The new study matches the existing portrait atlas at the pupils
+// (249,425), (452,425), profile nose (764,543) and chin (350,804).
+// Extend each UV island beyond the silhouette for the jaw, back of the
+// skull and mip filtering. Never use the backdrop or neckline as skin.
+if (w !== 1536 || h !== 1024) throw Error('The portrait needs its registered 1536 × 1024 pair.');
+const source = data.slice();
+function skinPixel(x, y) {
+  const i = (x + y * w) * 4;
+  return source[i] > 120 && source[i] - source[i + 1] > 22 && source[i + 1] > source[i + 2] + 6;
+}
+for (const [left, right, centre] of [
+  [0, 743, 350],
+  [743, w, 1160],
+]) {
+  for (let y = 0; y < h; y++) {
+    const row = Math.max(40, Math.min(left ? 870 : 925, y));
+    let lo = left,
+      hi = right - 1;
+    while (lo < centre && !skinPixel(lo, row)) lo++;
+    while (hi > centre && !skinPixel(hi, row)) hi--;
+    lo += 6;
+    hi -= 6;
+    for (let x = left; x < right; x++) {
+      // Background can also show through *inside* a row between ear
+      // and temple or between jaw and neck. Leave eyes and lips alone.
+      let sample = Math.max(lo, Math.min(hi, x));
+      // Continue the visible skin past the profile by reflection. Keep
+      // the sample between the back of the ear and the silhouette.
+      if (left && hi > 1330 && x > hi) {
+        const span = hi - 1324;
+        sample = 1324 + Math.abs(((x - hi) % (2 * span)) - span);
+      }
+      const gap = left ? row > 756 && sample < 1080 : Math.abs(sample - centre) > 196;
+      if (gap) {
+        while (sample !== centre && !skinPixel(sample, row)) sample += Math.sign(centre - sample);
+      }
+      const idx = 4 * (row * w + sample);
+      data.set(source.subarray(idx, idx + 4), 4 * (y * w + x));
+    }
+  }
+}
 const stride = w + 1;
 const energy = new Float64Array(stride * (h + 1)),
   area = energy.slice();
