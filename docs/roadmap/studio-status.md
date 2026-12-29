@@ -1,5 +1,11 @@
 # Studio work log
 
+## 73 · upward glances and review player · cb2addd1 on feat/child-moves
+
+52ba046e brings 46fa9f03 into the move book. cfaee298 adds Look and Talk and changes Notice, Laugh and the bowl glance. The eyes lead. Lean is 0.18–0.27 radians with at most 0.2 back. Talk is silent, with a simple mouth movement. [Review instructions](https://github.com/pydron-bot/mo-game/blob/cb2addd1/docs/art/motion.md). These four pairs are updated in the offline viewer, the rest of the character films are rendering. The live preview has the new model throughout.
+
+Type check, 85 tests in 34 files and the production build passed. A real seek failure exposed an early return to the initial pose in Look and Talk. I changed their settling motion, reran the full suite and rechecked both poses on both backends. The software WebGPU and WebGL 2 move tests sampled five times in three views for 62 actions (930 frames per backend), with no new pipelines. The bowl preview passed on the phone profile. New offline check `node scripts/mo-reels.mjs "$ENGINE"` matched all 62 pairs, 4,482 frames per view, with touch stepping and quarter speed.
+
 ## 72 g · Ella, chin and upward glance · 46fa9f03 on feat/child-model
 
 [Four pairs](https://github.com/pydron-bot/mo-game/blob/46fa9f03/docs/art/fit/portrait.jpg) · [Four fixed tracings](https://github.com/pydron-bot/mo-game/blob/46fa9f03/docs/art/fit/overlay.jpg) · [Dream front](https://github.com/pydron-bot/mo-game/blob/46fa9f03/docs/art/fit/night-front.jpg) · [Play size](https://github.com/pydron-bot/mo-game/blob/46fa9f03/docs/art/fit/play.jpg).
