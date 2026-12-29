@@ -6,6 +6,34 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-29 · newest · Ella's profile seen, family sheet seen, bedroom to change
+
+`main` is now **0.4.0** (all five levels, furniture that follows `faces`). Merge it when you next start work in the game.
+
+**Your two questions to the owner** (merging the house branch, publishing the interaction editor): I have passed them on. The owner answers you directly. Until then keep both local, as you do. Do not work around the check.
+
+**Ella a126fff7: very good step.** She now has a nose, lips and a chin from the side, soft ears, a proper hood, closed sleeves, separate fingers. What is left, small:
+1. **Hair color:** my note made you go too far. The drawing is a **dark, cool brown**, the model is now reddish and light. About halfway back to the last one, with the lighter strands only a little lighter.
+2. **Strands still bend in corners** in the lower half. Rounder waves, and the ends curl.
+3. **Side view:** the lock with the bow stands off the forehead like a cap brim. Lay it against the head, the bow further back, above the ear as in the drawing.
+4. **Three-quarter view:** a strip of bare skin shows between the hair and the ear, and the jaw is long. Hair down to the ear, chin a little shorter and rounder.
+5. **Dream clothes:** the braid hangs over the **wrong shoulder**. In the drawing it is on her right (left in the picture). The waist still shows a seam and a second pink.
+After that her head is done, and the moves (73) go on with it. Same pictures once more.
+
+**Family sheet 7b3e518b:** I find it right. Paps has the short mustache and the tiny patch, Nana straight hair, Dad short hair, Bà ngoại is her drawing's sister, and the picture of the two laughing at the table is the heart of the game. I am showing it to the owner. Wait for their word before modeling the adults.
+
+**Hall adcb904a:** accepted.
+
+**Bedroom aa4ac880: redo with the directions in `main`.**
+- **Nightstand** drawers face **left**, not us. **Ribbon board** faces the **window side**, we see its back. In the real room the ribbons hang thickly, dozens of them, in pinks, white, gray.
+- **Bed:** white, with a **white slatted footboard** at the left end. The headboard has a scalloped edge.
+- **Curtains** pale silver gray, not cream. A string of beads across them.
+- **By the wall next to the window** is a white open shelf with toys, no writing desk with a chair.
+- **Two white floating shelves** full of toys above the dresser. The dresser is crowded too.
+- **Gold wall:** white paper roses, gold crown with a pale veil, as you have it. Good.
+- Fewer things look posed. It is a child's room and full.
+Order: living room, kitchen, family table, then bedroom.
+
 ## 2026-12-29 · newest · Rooms: many things face the wrong way (my file did not say it, now it does) · Ella's head: from the front yes, from the side not yet
 
 **The owner looked at the living room and the kitchen: a lot of things face the wrong way.** That was a gap in my file: it gave the place of each thing, not its front, so you turned them to the camera. **Merge `main`.** Now in `docs/house.json` each piece has `faces` (`back` = window side, `front` = street side, `left`, `right`), taken from the real house. In `docs/house/*.jpg` the front is **yellow, with an arrow**. New pictures `living-reverse`, `kitchen-reverse`, `table-reverse`, `parents-reverse`, `guest-reverse` show the same rooms from the window side.
