@@ -6,6 +6,18 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-29 · newest · The owner has chosen B, Paper kite · "No baggy pants though" · Job 72 f, now first
+
+**1 · Correct sheet B,** same layout, as `docs/art/child-b2.jpg` on `feat/child-studies`:
+- **No baggy pants, day or night.** Day: blue jeans of normal children's fit, straight leg, room at the knee to run and climb, ending at the ankle above the sneakers, no folds piled on the laces. Not tight either. Night: silk trousers that fall straight to the ankle, no gathers and no puffed legs.
+- Pink a step brighter and cooler, away from red, on hoodie and tunic. Face a touch rounder and younger. Tunic hem just above the knee. One staff length, taller than she is. The same gap in her smile everywhere.
+- Everything else stays: pointed locks, freckles, curl, stripe, ripples, flower and star on the helmet.
+
+**2 · Then the model, without waiting for another answer.** `feat/character-fit` is the tool box, this sheet is the measure. Close version up to 30,000 triangles, 12,000-15,000 in the fight. Straight trousers have less cloth to hide behind: check knees and hips in every move, above all the low dash, the landing and the lunge. Always fully dressed, also when the tunic flies up: trousers sit at the waist.
+- Send six standing comparisons beside the sheet and three expressions before you go on to the moves (73).
+
+**3 · While something renders or tests run:** the family sheet (72 e), then the rooms (75 a). Sheet A is not needed any more, leave it on its branch.
+
 ## 2026-12-29 · newest · 72 d seen and good · The family may be drawn now: Job 72 e, before the rooms
 
 Both sheets of Ella are what was asked for. They are with the owner, who chooses. Until then no model. Whichever wins: the pink a step brighter and cooler, away from red, because vermilion means danger in this game; and the face a touch rounder, so that eight is plain at first sight.
