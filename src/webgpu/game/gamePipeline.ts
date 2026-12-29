@@ -1492,6 +1492,143 @@ export class GamePipeline {
   }
 
   /**
+   * Compile a specific subset of deferred objects through the real post chain in time-sliced async frames
+   * (Job 194). Skips objects already prepared in {@link prewarm} in O(1), forces `objs` visible only for the
+   * duration of each synchronous `recordFrame` slice, awaits their async pipeline creation, and restores state.
+   */
+  async prewarmSubset(
+    objs: readonly THREE.Object3D[],
+    opts: { sliceMs?: number; yieldSlice?: () => Promise<void> } = {},
+  ): Promise<{ pipelines: number; buildMs: number; slices: number; maxSliceMs: number }> {
+    if (this.disposed || objs.length === 0) return { pipelines: 0, buildMs: 0, slices: 0, maxSliceMs: 0 };
+    const before = this.perf.snapshot();
+    const sliceMs = Math.max(1, opts.sliceMs ?? 8);
+    const yieldNow = opts.yieldSlice ?? (() => new Promise<void>((r) => setTimeout(r, 0)));
+    const force = (): (() => void) => {
+      const undo: (() => void)[] = [];
+      const inScene = (o: THREE.Object3D) => {
+        for (let p: THREE.Object3D | null = o; p; p = p.parent) if (p === this.scene) return true;
+        return false;
+      };
+      const show = (o: THREE.Object3D) => {
+        if (o.userData && 'noPrewarm' in o.userData) delete o.userData.noPrewarm;
+        const g = (o as THREE.Mesh).geometry;
+        if (!o.visible && g && !g.hasAttribute('position')) return;
+        if (!o.visible) {
+          o.visible = true;
+          undo.push(() => { o.visible = false; });
+        }
+        const m = o as THREE.Mesh;
+        if ((m.isMesh || (o as THREE.Points).isPoints || (o as THREE.Line).isLine || (o as THREE.Sprite).isSprite) && o.frustumCulled) {
+          o.frustumCulled = false;
+          undo.push(() => { o.frustumCulled = true; });
+        }
+        const im = o as THREE.InstancedMesh;
+        if (im.isInstancedMesh && im.count === 0) {
+          im.count = 1;
+          undo.push(() => { im.count = 0; });
+        }
+        const geo = m.geometry;
+        if (geo && geo.drawRange.count === 0 && (m.isMesh || (o as THREE.Line).isLine || (o as THREE.Points).isPoints)) {
+          const start = geo.drawRange.start;
+          const avail = (geo.index ? geo.index.count : (geo.attributes.position?.count ?? 0)) - start;
+          const step = m.isMesh ? 3 : 1;
+          const next = avail >= step ? Math.min(avail - (avail % step), m.isMesh ? 6 : 1) : 0;
+          if (next > 0) {
+            geo.setDrawRange(start, next);
+            undo.push(() => { geo.setDrawRange(start, 0); });
+          } else {
+            o.visible = false;
+            undo.push(() => { o.visible = true; });
+          }
+        }
+        for (const c of o.children) show(c);
+      };
+      const containsLight = (o: THREE.Object3D): boolean => {
+        if ((o as THREE.Light).isLight) return true;
+        for (const c of o.children) if (containsLight(c)) return true;
+        return false;
+      };
+      // Temporarily hide unrelated non-light scene subtrees during this synchronous slice so Three.js
+      // does not cull, sort, or hash hundreds of already-warmed objects just to compile `objs`.
+      const keepVisible = new Set<THREE.Object3D>();
+      for (const root of objs) {
+        for (let p: THREE.Object3D | null = root; p && p !== this.scene; p = p.parent) keepVisible.add(p);
+      }
+      const hideUnrelated = (parent: THREE.Object3D) => {
+        for (const c of parent.children) {
+          if (keepVisible.has(c) || onlySet.has(c) || !c.visible) continue;
+          if (containsLight(c)) {
+            if (!onlySet.has(c)) hideUnrelated(c);
+            continue;
+          }
+          c.visible = false;
+          undo.push(() => { c.visible = true; });
+        }
+      };
+      hideUnrelated(this.scene);
+      for (const root of objs) {
+        if (!inScene(root)) {
+          const parent = root.parent;
+          this.scene.add(root);
+          undo.push(() => {
+            if (parent) parent.add(root);
+            else root.removeFromParent();
+          });
+        }
+        for (let p = root.parent; p && p !== this.scene; p = p.parent) {
+          if (!p.visible) {
+            const par = p;
+            par.visible = true;
+            undo.push(() => { par.visible = false; });
+          }
+        }
+        show(root);
+      }
+      return () => {
+        for (let i = undo.length - 1; i >= 0; i--) undo[i]();
+      };
+    };
+
+    const promises: Promise<unknown>[] = [];
+    let buildMs = 0;
+    let slices = 0;
+    let maxSliceMs = 0;
+    const settled = new WeakSet<object>();
+    const onlySet = new Set<THREE.Object3D>();
+    for (const root of objs) root.traverse((o) => onlySet.add(o));
+    for (let i = 0; i < 120 && !this.disposed; i++) {
+      const tb = performanceNow();
+      const restore = force();
+      setPostPrewarming(true);
+      let done = true;
+      try {
+        done = this.recordFrame(promises, sliceMs, settled, this.pieces, onlySet);
+      } finally {
+        setPostPrewarming(false);
+        restore();
+      }
+      const took = performanceNow() - tb;
+      buildMs += took;
+      slices++;
+      if (took > maxSliceMs) maxSliceMs = took;
+      if (done) break;
+      await yieldNow();
+    }
+    if (promises.length > 0) {
+      await Promise.all(promises.map((p) => Promise.resolve(p).catch(() => undefined)));
+    }
+    while (!this.disposed && !this.links.check(sliceMs)) await yieldNow();
+    const after = this.perf.snapshot();
+    return {
+      pipelines: Math.max(0, after.pipelines + after.computePipelines - before.pipelines - before.computePipelines),
+      buildMs,
+      slices,
+      maxSliceMs,
+    };
+  }
+
+  /**
    * Background-prewarm a post-chain rebuild triggered after initial warm-up, keeping the last clean canvas frame
    * visible behind a brief "Applying graphics settings…" badge until all new pipelines are compiled and GPU-idle.
    */
@@ -1745,7 +1882,13 @@ export class GamePipeline {
    * preparation with an async pipeline). Falls back to a normal frame on a renderer without it. With `pieces`, a shader
    * whose time is up goes on where it stopped in the next frame.
    */
-  private recordFrame(promises: Promise<unknown>[], budgetMs = Infinity, settled: WeakSet<object> | null = null, pieces: BuildPieces | null = null): boolean {
+  private recordFrame(
+    promises: Promise<unknown>[],
+    budgetMs = Infinity,
+    settled: WeakSet<object> | null = null,
+    pieces: BuildPieces | null = null,
+    onlyObjects: ReadonlySet<THREE.Object3D> | null = null,
+  ): boolean {
     type Handle = (...a: unknown[]) => void;
     interface R {
       _renderObjectDirect?: Handle;
@@ -1798,6 +1941,18 @@ export class GamePipeline {
       }
       const ro = this._objects.get(object, material, scene, camera, lightsNode, this._currentRenderContext, clippingContext, passId);
       if (settled?.has(ro)) return;
+      // In subset mode (`prewarmSubset`), skip unrelated scene meshes in O(1) while still walking the outer
+      // render-target/post passes (`RenderPipeline` / `RTT`) so deferred shaders compile with real pass formats.
+      if (onlyObjects && !onlyObjects.has(object as THREE.Object3D)) {
+        const mat = material as THREE.Material;
+        const mName = mat.name || '';
+        const isPass = mName === 'RenderPipeline' || mName === 'RTT' || mName === 'post'
+          || (mat.type === 'NodeMaterial' && /render|rtt|pass|post/i.test(mName));
+        if (!isPass) {
+          settled?.add(ro);
+          return;
+        }
+      }
       spend();
       const outer = current;
       current = { name: (material as THREE.Material).name || (object as THREE.Object3D).name || (material as THREE.Material).type, ms: 0 };
@@ -1887,7 +2042,14 @@ export class GamePipeline {
       for (let p = o.parent; p && p !== scene; p = p.parent) forced.add(p);
     }
     const visit = (o: THREE.Object3D) => {
-      if (o.userData?.noPrewarm) return;
+      if (o.userData?.noPrewarm) {
+        // Hide already-visible deferred objects during initial prewarm so neither prewarmTextures nor recordFrame builds them!
+        if (o.visible) {
+          o.visible = false;
+          undo.push(() => { o.visible = true; });
+        }
+        return;
+      }
       // A hidden mesh whose model never came (a cast with no weapons, say) has nothing to compile.
       const g = (o as THREE.Mesh).geometry;
       if (!o.visible && g && !g.hasAttribute('position')) return;

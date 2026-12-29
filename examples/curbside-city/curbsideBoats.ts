@@ -578,6 +578,11 @@ export class CurbsideBoats {
     return this.o.shadows || !view || view.intersectsSphere(this.ball);
   }
 
+  /** All boat/beacon/marker meshes for deferred or eager prewarm. */
+  get prewarmMeshes(): THREE.Object3D[] {
+    return [...this.meshes.values(), this.seven, this.marks];
+  }
+
   /** Shows one of each once, so that nothing compiles later. Put `draw` after it. */
   showAll(): void {
     for (const mesh of [...this.meshes.values(), this.seven, this.marks]) {
