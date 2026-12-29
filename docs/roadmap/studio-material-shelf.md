@@ -1,10 +1,12 @@
 # Studio material shelf
 
+See [your own textures and physical settings](studio-pbr.md) for ZIP import, map assignments and the **More** controls.
+
 Open a scene or a tiled world in Studio. Add a box from **Tree → +**, select it, and open **Inspect → Material shelf**. The shelf frames the selected object. On a phone the view stays above the controls.
 
 1. Choose **Front** and **Stone**. Tap **Carrara Marble**. Only the front changes. Move **Wetness** to 68%. Wear, dust and frost work the same way. The four values run from 0 to 100 percent.
 2. Enter a name and tap **Save & apply**. Open **Saved in project** on another object to reuse that recipe. **Apply** alone changes the current object. **Cancel** discards the preview. One **Undo** reverses the entire edit, including a newly saved copy.
-3. To paint a part directly, choose **Pick on drop** and drag **Red Brick Bond** up to the face. Dragging commits immediately. **Whole object** replaces all part overrides. **Original** clears the selected override, revealing the underlying finish. On the whole object it clears all shelf assignments.
+3. To paint a part directly, choose **Pick on drop** and drag **Red Brick Bond** up to the face. Dragging commits immediately. **Whole object** replaces all part overrides. **Original** restores the selected slot's source material, even when the rest of the object is painted. On the whole object it clears all shelf assignments.
 4. Try **Play** or **Project → Publish game → Single file**. The game carries the recipes and layers on the objects. A later change to the project library leaves those copies intact.
 
 [Phone shelf](studio-materials/phone-shelf.png) · [After a drop](studio-materials/phone-drop.png) · [Offline game](studio-materials/phone-offline.png)

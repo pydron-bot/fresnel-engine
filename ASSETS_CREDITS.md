@@ -219,3 +219,15 @@ The granite, cedar and asphalt base colors in `examples/bay/` were generated wit
 - **Take hold of time (`rewind`)** (`src/experimental/rewind/`, `examples/features/rewind/`): original physics delta-tape rewind system and procedural two-car crash demo; no external models or textures.
 - **Supercell storm (`storm`)** (`src/experimental/storm/`, `examples/features/storm/`): original seeded wind field, volumetric Rankine tornado funnel, prairie farmstead, and red gambrel barn using Fresnel's procedural `buildings`, `collapse`, and `hyperTrees` modules; no external models or textures.
 - **Evening street (`evening-street`)** (`src/experimental/{weathering,deepSurfaces,portals,glass,filmCamera}/`; its page is not published yet): original procedural brick/granite-sett parallax relief, weathering, mirror/doorway portals, refracting bar glass, and subtle 35 mm film grade using Fresnel's procedural `buildings`, `vehicles`, and `hyperTrees` modules; no external models or textures.
+
+## Studio starter texture sets
+
+The two sources below are [Poly Haven CC0 assets](https://polyhaven.com/license), checked 2026-12-29.
+Only the texture maps are included. The editor loads a set on request and saves the chosen pictures with the material.
+
+- `examples/studio/shell/sets/brick_*` comes from [Brick Wall 001](https://polyhaven.com/a/brick_wall_001). Use the original [1K JPEG files](https://api.polyhaven.com/files/brick_wall_001) named `brick_wall_001_{diffuse,nor_gl,arm,displacement}_1k.jpg`.
+- `examples/studio/shell/sets/deck_*` comes from [Wood Floor Deck](https://polyhaven.com/a/wood_floor_deck). Use the original [1K JPEG files](https://api.polyhaven.com/files/wood_floor_deck) named `wood_floor_deck_{diff,nor_gl,arm,disp}_1k.jpg`.
+
+Run `node scripts/pack-studio-textures.mjs <folder-of-originals>` to pack both sets for phones.
+Each repeat is 384 × 384 pixels. Color uses WebP. NormalGL, ORM (occlusion, roughness, metalness)
+and height use PNG to avoid adding compression artifacts between data channels.
