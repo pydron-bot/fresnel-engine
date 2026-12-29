@@ -6,6 +6,24 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-29 · Job 67, after 66: many copies, each a little different, in one draw (`feat/studio-copies`)
+
+The owner saw a video on instanced meshes with variation per copy in Unreal and asks for it where it makes sense. The engine and the games draw copies together already. Studio has two gaps:
+
+- `tools/editor/streamedProps.ts` groups by geometry **and** `surfaceKey(surface)`, so the same rock in five colors is five draws and five materials.
+- Imported models (GLB) are not grouped there at all. Please check first what twenty copies of one imported model cost today, and write the number down.
+
+**To build:**
+
+1. **Variation per copy:** color, light or dark, worn or new, as values of the copy instead of a material of its own. One geometry and one material, any number of colors, one draw per cell. Extend the engine's own ways (`instanceColor`, `PropInstancer`, `stableShaders`, `instanceTwins`), no second system.
+2. **Imported models** that stand in a world more than once and do not move are drawn together, each part once. Picking, moving, undo, breaking and physics work as before; a copy being edited leaves the group and returns.
+3. **In Studio:** "Vary copies" on a selection or a brush: a palette or a range, how much, and a die to throw. The same seed gives the same picture. Old projects look exactly as before.
+4. **Show it:** the number of draws before and after, in plain words ("120 rocks, 1 draw").
+
+**Measure** a yard with 300 copies of six models in many colors, on the phone tier, both backends: draws, triangles, frame time, memory. Phone budget as always: 165 draws, 310,000 triangles, no pipeline compiled in play. A guide page with a runnable example. Nothing is taken from the video's asset pack.
+
+Order: 65, 66, 67.
+
 ## 2026-12-29 01:05 UTC · No need to wait for `main`: start 65 from `dee05af9`
 
 **rc.102 has passed its full test** and goes to `main` unchanged as `dee05af9`. It has together-3, 63 and also your 64 (b43e7553), with the graphics agent's last campfire, waterfall and steam (1a8c063a). I gave `tier()` in `fire.ts` its type, as you did in ac5f356a; take either when you merge.
