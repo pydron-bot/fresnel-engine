@@ -1,5 +1,15 @@
 # Studio work log
 
+## 72 g · head and shoulders ready for review · ed323d59
+
+[Four drawing and model pairs](https://github.com/pydron-bot/mo-game/blob/ed323d59/docs/art/fit/portrait.jpg) · [Bowl and fingers](https://github.com/pydron-bot/mo-game/blob/ed323d59/docs/art/fit/lift.jpg) · [Glance](https://github.com/pydron-bot/mo-game/blob/ed323d59/docs/art/fit/look.jpg) · [Reproduce](https://github.com/pydron-bot/mo-game/blob/ed323d59/docs/art/child-model.md)
+
+On feat/child-model the face has a new continuous profile, egg normals and a separate soft material. The chin and eyelids read more clearly, the small freckles only show up close, and the fringe and throat have a painted shadow. There are 15 waves, four in front, and a forward braid in the dream. Narrower rounded shoulders, raised hood, rounded fingertips and a tucked waist. The white hoodie patch was the print sampling the corner reserved for other materials. I fixed it and both pupils stay on top during a glance.
+
+I inspected the 960 px panels and the lamp and head turn. The profile still has a sharper nose and less ear detail than the drawing. The hood folds and side view of the tunic are simpler. The skirt and torso still differ in shading. One extra skinned draw for the face. The hoodie with outlines is 28,904 triangles close, 13,502 at gameplay distance. The rig and outfits are unchanged in use. Merge this ancestor's new commits into the moves line before reviewing the moves. Its old films do not reflect the new head.
+
+Typecheck, all 30 tests and build passed. Browser passes on software WebGPU for the portrait and hand poses and WebGL 2 for 14 fitting views, phone hand poses and the distant dream portrait. I saw no hard cheek stripe in the lamp sweep. The 151-frame bowl check measured a 0.10 mm gap on the beat and 22.6 mm lift. No device timings. No release changes.
+
 ## 72 g underway · 73 and 74 paused at the new note
 
 Working on the head on feat/child-model. I will send the four portrait pairs before resuming the moves. Family corrections and the hall notes received.
