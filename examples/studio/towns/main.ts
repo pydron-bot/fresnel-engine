@@ -197,7 +197,7 @@ function render() {
   const raw = generate(town);
   plan = fit(raw, town);
   if (!house() && !road()) chosen = plan.houses[0]?.id ?? 'main';
-  wide = !house();
+  wide = wide || !house();
   select('kind').value = town.kind;
   select('size').value = town.size;
   input('name').value = el('title').textContent = town.name;
@@ -210,7 +210,7 @@ function render() {
       plan.houses.length +
       '/' +
       raw.houses.length +
-      ' homes · ' +
+      ' buildings · ' +
       Math.ceil(length(plan)) +
       '/' +
       Math.ceil(length(raw)) +
@@ -226,7 +226,7 @@ function render() {
   controls();
   draw();
   const current = plan,
-    h = house();
+    h = wide ? undefined : house();
   void view.then((v) => v?.replace(current, asMap(town, current), h)).catch(message);
 }
 function persist() {
@@ -344,7 +344,8 @@ paper.onpointerdown = (e) => {
   const dist = (x: number, z: number) => Math.hypot(x - at.x, z - at.y);
   const nearest = plan.houses.slice().sort((a, b) => dist(a.x, a.z) - dist(b.x, b.z))[0];
   const hit =
-    nearest && dist(nearest.x, nearest.z) < Math.max(bounds(nearest).w / 2 + 2, 7 / scale) ? nearest : undefined;
+    plan.houses.find((h) => Math.abs(h.x - at.x) <= bounds(h).w / 2 && Math.abs(h.z - at.y) <= bounds(h).d / 2) ??
+    (nearest && dist(nearest.x, nearest.z) < 7 / scale ? nearest : undefined);
   const road = plan.roads.find(
     (r) =>
       Math.abs(at.x - (r.a[0] + r.b[0]) / 2) < (Math.abs(r.a[0] - r.b[0]) + r.width) / 2 + 2 &&

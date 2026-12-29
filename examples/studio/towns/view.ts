@@ -111,8 +111,9 @@ export async function townView(host: HTMLElement) {
   orbit.minDistance = 7;
   orbit.maxDistance = 670;
   orbit.maxPolarAngle = Math.PI * 0.485;
-  let block: Awaited<ReturnType<typeof build>> | undefined,
-    land: ReturnType<typeof ground> | undefined,
+  type Block = NonNullable<Awaited<ReturnType<typeof build>>>;
+  const blocks = new Map<number, { key: string; block: Block }>();
+  let land: ReturnType<typeof ground> | undefined,
     revision = 0,
     frame = 0;
   function draw() {
@@ -132,7 +133,7 @@ export async function townView(host: HTMLElement) {
     }
     const high = camera.position.y > 90;
     scene.fog = new T.Fog(0xcbe2e2, high ? 500 : 94, high ? 1300 : 450);
-    block?.update(camera, high ? 2 : undefined);
+    for (const { block } of blocks.values()) block.update(camera, high ? 2 : undefined);
     renderer.render(scene, camera);
     host.dataset.ready = String(revision);
     host.dataset.calls = String(renderer.info.render.drawCalls);
@@ -143,12 +144,40 @@ export async function townView(host: HTMLElement) {
   };
   new ResizeObserver(redraw).observe(host);
   orbit.addEventListener('change', redraw);
+  // Show the selected shop name at sign-writing resolution even on the
+  // small phone atlas. Reuse one canvas when the selection changes.
+  const panel = document.createElement('canvas');
+  panel.width = 512;
+  panel.height = 64;
+  const ink = panel.getContext('2d')!,
+    sheet = new T.CanvasTexture(panel);
+  sheet.colorSpace = T.SRGBColorSpace;
+  const sign = new T.Mesh(new T.PlaneGeometry(8, 0.9), new T.MeshBasicMaterial({ map: sheet }));
+  scene.add(sign);
   function focus(p: Plan, h?: House) {
+    sign.visible = h?.kind === 'shop';
+    if (h && sign.visible) {
+      const { storey, depth } = recipe(h);
+      const angle = (h.turn * Math.PI) / 2;
+      sign.rotation.y = angle;
+      sign.position.set(
+        h.x + Math.sin(angle) * (depth / 2 + 0.24),
+        storey - 0.14,
+        h.z + Math.cos(angle) * (depth / 2 + 0.24),
+      );
+      ink.fillStyle = '#142936';
+      ink.fillRect(0, 0, 512, 64);
+      ink.fillStyle = '#fff3d0';
+      ink.font = 'bold 40px sans-serif';
+      ink.textAlign = 'center';
+      ink.fillText(h.sign, 256, 46, 478);
+      sheet.needsUpdate = true;
+    }
     if (h) {
       const a = (h.turn * Math.PI) / 2,
         dist = Math.max(23, bounds(h).w * 1.35, bounds(h).d * 1.35);
       orbit.target.set(h.x, 3, h.z);
-      camera.position.set(h.x + Math.sin(a + 0.38) * dist, 10 + 0.22 * dist, h.z + Math.cos(a + 0.38) * dist);
+      camera.position.set(h.x + Math.sin(a + 0.38) * dist, 4 + 0.17 * dist, h.z + Math.cos(a + 0.38) * dist);
     } else {
       orbit.target.set(0, 0, (p.top + p.bottom) / 2);
       camera.position
@@ -160,9 +189,8 @@ export async function townView(host: HTMLElement) {
     orbit.update();
     redraw();
   }
-  async function build(p: Plan, id: number) {
-    if (!p.houses.length) return;
-    const sites = p.houses.map((h) => ({
+  async function build(houses: House[], id: number) {
+    const sites = houses.map((h) => ({
       x: h.x,
       z: h.z,
       y: 0.055,
@@ -172,7 +200,7 @@ export async function townView(host: HTMLElement) {
     let then = performance.now();
     const stale = Symbol();
     try {
-      return await inSteps(districtSteps(sites, 13, { atlasSide: 2048, prioritizeFronts: true }), () => {
+      return await inSteps(districtSteps(sites, 13, { atlasSide: 768, prioritizeFronts: true }), () => {
         if (revision !== id) throw stale;
         if (performance.now() - then > 14)
           return new Promise<void>((done) =>
@@ -191,24 +219,43 @@ export async function townView(host: HTMLElement) {
     async replace(p: Plan, m: MapFile, h?: House) {
       const id = ++revision;
       host.dataset.busy = 'true';
-      const next = await build(p, id);
-      if (id !== revision) {
-        next?.dispose();
-        return;
+      // Group by permanent parcel number, never by drawing order. An edit
+      // repaints one 768 px tile of at most seven, under one 2048² sheet.
+      const groups = new Map<number, House[]>();
+      for (const house of p.houses) {
+        const tile = Math.floor(Number(house.id.slice(3)) / 8);
+        const group = groups.get(tile) ?? [];
+        group.push(house);
+        groups.set(tile, group);
       }
-      block?.dispose();
+      let rebuilt = 0;
+      for (const [i, old] of blocks)
+        if (!groups.has(i)) {
+          old.block.dispose();
+          blocks.delete(i);
+        }
+      for (const [i, list] of groups) {
+        const key = JSON.stringify(list.sort((a, b) => a.id.localeCompare(b.id)));
+        if (blocks.get(i)?.key === key) continue;
+        const block = await build(list, id);
+        if (id !== revision || !block) {
+          block?.dispose();
+          return;
+        }
+        blocks.get(i)?.block.dispose();
+        blocks.set(i, { key, block });
+        block.mesh.castShadow = block.mesh.receiveShadow = true;
+        scene.add(block.mesh);
+        rebuilt++;
+      }
+      host.dataset.rebuilt = String(rebuilt);
       if (land) {
         land.removeFromParent();
         land.geometry.dispose();
         land.material.dispose();
       }
-      block = next;
       land = ground(p, m);
       scene.add(land);
-      if (block) {
-        block.mesh.castShadow = block.mesh.receiveShadow = true;
-        scene.add(block.mesh);
-      }
       delete host.dataset.busy;
       focus(p, h);
     },

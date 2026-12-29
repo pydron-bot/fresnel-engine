@@ -98,8 +98,10 @@ export function generate(t: Town): Plan {
   const end = site.spine[last].b.z;
   const water = t.kind === 'Port';
   const p: Plan = { roads: [], houses: [], half: 165, top: -Math.ceil(end) - 42, bottom: 14, water };
+  // The waterfront has a quay road, the suburb has shorter side lanes.
+  const spread = water ? 9 : t.kind === 'Suburb' || t.kind === 'Highway stop' ? -6 : 0;
   const point = (x: number, z: number): Pt => [
-    round(x) + (t.streets[x === 0 ? 'main' : x < 0 ? 'west' : 'east'] ?? 0),
+    round(x) + Math.sign(x) * spread + (t.streets[x === 0 ? 'main' : x < 0 ? 'west' : 'east'] ?? 0),
     -round(z) + (t.streets['cross' + site.spine.findIndex((s) => s.b.z === z)] ?? 0),
   ];
   function road(a: Pt, b: Pt, id: string, width: number) {
