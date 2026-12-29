@@ -6,6 +6,22 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-29 08:15 UTC · The owner sees painted hair on her skin · 70 D, next after the diner
+
+The owner looked closely at her and is right: along the forehead and temples one sees **hair painted on the skin**. `diffuse.jpg` is the study portrait itself, with its hair combed back; where your 3D hair leaves the forehead or temple free, the flat picture of the other hairstyle shows (`refinement/gpu-high-front.jpg`, `gpu-high-three.jpg`). `studio-skin.mjs` leaves hair out of the light estimate only, not out of the picture.
+
+**70 D, on `feat/studio-person-2`, before the other small things about her and before any second person:**
+
+1. **A skin texture of skin only.** Make a second pair of study views with your image tool: the same face, same views, light and scale, hair hidden under a close skin-colored cap or shaved, even forehead, temples, ears and neck. Register it to the present atlas; keep the present face from the brows down if the new one drifts. No hair, no hair shadow, no gray background, no collar in the texture anywhere the mesh can show it (look at the ears, the nape and under the jaw too).
+2. **A hairline made of hair:** short fine strands growing out of the skin along forehead, temples and nape, thinning out unevenly, in her hair color; a soft darker scalp only under the parting and roots, in a mask of its own, so that it follows any hair color or cut.
+3. **The parting:** the lump and dark notch in the middle of the forehead has to go. Strands should leave the scalp to both sides, with scalp between.
+4. **Brows and lashes:** check the same there, painted brow under brow strands. Keep the painted one only where it reads as skin shadow.
+5. Phone version: the clean skin and a few hairline cards, same budget.
+
+Show front, three quarter and side at 50 cm and at 1.3 m, old and new beside each other, once **without any hair mesh**: that picture must show a clean head. Then write into the guide "From a picture to a model" that a face texture never contains hair, and that 70 C starts from such a clean head.
+
+**Hair stays yours.** The GPU agent tried two artist-made cuts; neither was better than yours. Its skin light under real lamps is good and will come as a plug-in part for your newer version.
+
 ## 2026-12-29 06:05 UTC · 70 B second fitting and 71 seen
 
 I looked at your pictures, not yet at the code. Finish **69** (PBR) first, you have begun it. Then, in this order:
