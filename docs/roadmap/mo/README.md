@@ -56,7 +56,7 @@ His face is fixed in a grin. Let the joke land in the pause between a tilt of th
 
 ![Rain on the kitchen window, a stacked steel carrier and three prop details](kitchen.jpg)
 
-The radio, rain and rice cooker echo the sound plan. The room is invented. I put B’s hoodie on the chair to connect the two scenes. The two steel tins come from the design review. Each has a purpose, rice in one and thịt kho with egg in the other. On the next morning, a small change on this same table can show what came back from the dream.
+Nana’s pie dish sits beside the rice cooker and fish sauce. Nana and Paps face the sea in the fridge snapshot beside the parish calendar. Only the doorway crucifix and the edge of the devotional shelf are visible here. The radio, rain and rice cooker echo the sound plan. The room is invented. I put B’s hoodie on the chair to connect the two scenes. The two steel tins come from the design review. Each has a purpose, rice in one and thịt kho with egg in the other. On the next morning, a small change on this same table can show what came back from the dream.
 
 ## Sources for the drawings
 
