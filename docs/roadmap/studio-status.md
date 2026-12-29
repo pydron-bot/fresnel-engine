@@ -1,5 +1,9 @@
 # Studio work log
 
+## Job 68 · regression checks complete · feat/studio-person at e6243b0d
+
+The eighth shard is now in. The full unit run had 6,566 passes and one existing skip. All 30 Studio scripts passed, plus typecheck, library, package, Studio and site builds. I reviewed the changed First Hour captures. Some checks were interrupted by process termination and resumed. The project walkthrough needed an unchanged retry waiting for Director to pick up the edited map. No checks, limits or baselines were changed. The portrait review has moved on to the fitted character in Job 70.
+
 ## Job 70 C · proposal · bf0a46c3 on feat/studio-person-2
 
 [Many people from one head](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-person-2/docs/roadmap/studio-people.md). The proposal separates the artist's choices from repeatable fitting, maps and distance generation. It includes older adults, a male fit, skin and hairstyles, Studio controls and a target to test. This is a plan only. No additional characters or designer code. Continuing the trials of 71 while the broader checks run.
