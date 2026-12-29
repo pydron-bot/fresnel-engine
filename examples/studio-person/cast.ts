@@ -92,6 +92,11 @@ export function fitPiece(piece: ReturnType<Surface['build']>, id: Adult, street:
   const geo = mesh.geometry;
   for (const [i, v] of vertices.entries()) {
     if (neck || top) {
+      if (neck) {
+        const angle = Math.atan2(v.p.x, v.p.z - 18 / 3200);
+        const u = 0.5 + angle / (2 * Math.PI);
+        geo.attributes.uv.setXY(i, (760 + 760 * u) / 1536, 1 - Math.min(1008, 790 - 980 * v.p.y) / 1024);
+      }
       const collar = 1 - smooth(-v.p.y, 0.13, 0.29);
       // During walks the skeleton group supplies the shoulder scale.
       const w = street ? 1 : a.shoulders,

@@ -15,7 +15,7 @@ const { width: w, height: h, data } = image;
 // skull and mip filtering. Never use the backdrop or neckline as skin.
 if (w !== 1536 || h !== 1024) throw Error('The portrait needs its registered 1536 × 1024 pair.');
 const light = name ? register(image, name) : 0.386;
-const source = data.slice();
+const source = name ? new Uint8Array(data) : data.slice();
 function skinPixel(x, y) {
   const i = (x + y * w) * 4;
   if (name) return source[i] > 55 && source[i] > source[i + 1] + 10 && source[i] > source[i + 2] + 15;
@@ -37,6 +37,12 @@ for (const [left, right, centre] of [
       // Background can also show through *inside* a row between ear
       // and temple or between jaw and neck. Leave eyes and lips alone.
       let sample = Math.max(lo, Math.min(hi, x));
+      // In a wide jaw the final UV columns can run past the cheek.
+      // Mirror nearby skin into the padding instead of pulling a stripe.
+      if (name && !left && row > 500 && row < 796) {
+        if (x > hi) sample = hi - Math.min(55, x - hi);
+        if (x < lo) sample = lo + Math.min(55, lo - x);
+      }
       // Continue the visible skin past the profile by reflection. Keep
       // the sample between the back of the ear and the silhouette.
       if (left && hi > 1330 && x > hi) {
@@ -101,6 +107,24 @@ for (let y = 0; y < h; y++) {
     }
     const gain = Math.exp(Math.min(0.68, Math.max(-0.43, correction)) / 2.2);
     for (let k = i; k < i + 3; k++) data[k] = Math.min(255, Math.round(data[k] * gain));
+  }
+}
+if (name) {
+  // Reserve the unused strip under the profile for the neck. The source
+  // sits directly beneath the chin. Mirror both seams at the nape.
+  for (let y = 800; y < h; y++) {
+    for (let x = 760; x < w; x++) {
+      const u = (x - 760) / 760;
+      const sx = Math.round(350 + 120 * Math.sin(2 * Math.PI * (u - 0.5)));
+      const sy = 822 + Math.abs(((y - 800) % 192) - 96);
+      const offset = (sy * w + sx) * 4;
+      for (let c = 0; c < 3; c++) {
+        let sum = 0;
+        for (let dy = -4; dy <= 4; dy += 2)
+          for (let dx = -4; dx <= 4; dx += 2) sum += data[offset + c + 4 * (dx + w * dy)];
+        data[(y * w + x) * 4 + c] = Math.round(0.2 * data[offset + c] + (0.8 * sum) / 25);
+      }
+    }
   }
 }
 writeFileSync('examples/studio-person/' + (name || 'diffuse') + '.jpg', jpegjs.encode(image, 94).data);
