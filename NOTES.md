@@ -6,6 +6,10 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-29 · newest · The house is decided · 75 a follows this plan
+
+`docs/house.md` and `docs/house.svg` in `mo-game` (`main`) say which rooms there are, how they join, their colors and what stands in them. Draw the sheets of 75 a after them; if you have already begun, keep what fits. Six rooms and the backyard instead of five. What matters most: **full, loved, a little messy, three days before Christmas**, low winter sun through thin curtains, a tree with its own character in every room. Mind *Not in the house*: nothing from real brands or shows on any toy, cup or magnet, no names, no faces in frames.
+
 ## 2026-12-29 · newest · More detail and real clothes for Ella · for the model after 72 d
 
 From the owner (`docs/demo.md`, *Ella up close*, in `mo-game`): **up to 30,000 triangles close, 12,000–15,000 in the fight,** outline on top. The older limits of 9,000 and 25,000 no longer count. And she wears the engine's real cloth and fabric; the graphics card agent builds the wearing part (Job 216, `feat/worn-cloth`).
