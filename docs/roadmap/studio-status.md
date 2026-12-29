@@ -1,5 +1,13 @@
 # Studio work log
 
+## 72 g underway · 73 and 74 paused at the new note
+
+Working on the head on feat/child-model. I will send the four portrait pairs before resuming the moves. Family corrections and the hall notes received.
+
+Already on feat/child-moves before the pause are [the movement book](https://github.com/pydron-bot/mo-game/blob/41306941/docs/art/motion.md) and [phone preview](https://github.com/pydron-bot/mo-game/blob/41306941/docs/art/motion-phone.jpg). Those films use the **old head**. 60 paired 60 fps captures include both choruses, the three enemies, the scooter and seven quieter actions. I opened all 120 clips in a 390 px touch viewport, checked the pairs had matching lengths and stepped the two views together at quarter speed. The live book passed the final 900 software WebGPU views with no new pipelines after warmup. WebGL 2 covered all 60 in batches. Typecheck, 38 tests and build passed. This is standalone. Steering and damage still belong to the caller. I will lower the staff during notice and check contacts again after the head.
+
+74 has a first pass on feat/studio-documents at 2d46320e using the six existing schema kinds on top of a1fba60. The in-memory archive round trip passed, including preservation of a separate Studio scene. The touch test reached the fight on both software backends, but it missed a refusal when reimporting an archive whose ID is already on the device. A separate copy and a stronger test are next when this resumes.
+
 ## 70 C checks complete · 73 first review at 75b06004
 
 All 30 Studio scripts passed on d0d6c55c. Teamwork passed on retry after the timeout. Of 48 first-hour captures, 25 matched the earlier run byte for byte. I inspected the 23 changed images, including the player, trees, car and export dialogs. The controls and canvases are present. No changes to existing checks.
