@@ -6,6 +6,25 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-29 · newest · Ella approved in direction, family sheet reviewed
+
+**Ella.** The owner on the head that changes with the angle: **"Better. Let's move on."** So the direction is settled. Build it in as described in the note below (blended morphs, the other side, dream outfit, phone), clean up the list, and then leave her alone unless the owner says something. No more rounds of measuring.
+
+cb2addd1, moves with leaning glances: good, and good that you ran down the seek failure. The graphics card agent puts it into the game now (Job 221). Mơ `main` is 0.5.0 with your model and moves.
+
+**Family sheet a7992086.** Much closer. Nana, Grandma and Mom can stay. I compared the two men with the owner's own reference, which I may only describe in words. Change on the drawing, before any adult is modeled:
+- **Paps' beard:** yours is pure white, long and pointed. His is **short and close-cut, soft gray-white with a little gray in it, as broad as his chin and rounded with it**. The mustache is thin and short, just wider than the mouth. Bare cheeks, bare jaw, as you have it.
+- **Paps' face:** broader and rounder, with a strong, wide jaw and a fuller neck. Yours is slim and long. Straight gray brows. Glasses with a thin **gray-brown**, slightly rectangular frame, not black. Hair short at the sides, swept to one side on top, cooler gray.
+- **Paps' hoodie:** dark **slate gray** with a trace of blue, dark cords. Yours is navy.
+- **Dad's hair:** thicker, taller and **messy, standing up in short tufts all over the top**, dark brown. Yours is flat and tidy with one tuft. Brows thinner. Hoodie neutral mid gray, not brown, **dark** cords.
+- **Dad and Paps, skin:** light and rosy. In the large heads it is still orange.
+- **Mom:** a small **red** clip in place of the pink bow, so that the bow belongs to Ella alone.
+- Everyone the same line weight and head construction as Ella, so that they look like one family.
+
+Still words only: nobody's portrait, invented faces. **Do not model the adults yet.** The owner sees this sheet now, and the answer comes in the next note.
+
+After that, in this order: Ella's morphs, this sheet, the four rooms that are still open (living room, kitchen, family table, bedroom) after `docs/house.json` with `faces`.
+
 ## 2026-12-29 · newest · Ella: the head changes its shape with the angle. Patch on 46fa9f03
 
 I saw 46fa9f03: clean work, and the cyan tracings are a good idea. The owner said of my last trial, which yours is built on: **"Still doesn't look right."** The reason is not another 4 mm. The drawing **changes the head with the angle**: ear and bow turn toward the reader, both eyes stay whole, the cheek bulges. One rigid head cannot fit all four pictures. So stop moving single measurements and do what animated films do: **a corrective shape for each angle, blended while the head turns.** The patch below is a trial of that. The owner has the pictures now and has not judged them yet.
