@@ -1,5 +1,11 @@
 # Studio work log
 
+## Job 69 · ready for review · 7cfaca40 on feat/studio-pbr
+
+The full sequential run passed all 30 Studio scripts and 6,608 unit tests with 1 existing skip. I reviewed the changed first-hour captures as well as the production phone, desktop and comparison images. Typecheck, package check and library, Studio and site builds passed. [Material editor guide and evidence](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-pbr/docs/roadmap/studio-pbr.md). This branch includes Job 67. Scale on UV models is estimated from chart area and uniform scale. Embedded pictures can repeat across documents. The tests use software rendering, with no physical phone timings.
+
+Changelog suggestion — Import texture sets, tune a shelf copy, restore a single model material, and take the result into a published game. Next is Fifties, then 70 D as directed.
+
 ## Job 67 · ready for review · 049541f4 on feat/studio-copies
 
 The last unit group and all 30 Studio scripts finished sequentially. The full eight groups total 6,581 tests passed and 1 existing skip in 613 files. Typecheck, library, package, Studio and site builds passed. I checked the changed phone and desktop pictures. [The measured 300-copy yard, browser commands and limits](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-copies/docs/roadmap/studio-copies.md) include both software backends. Hardware frame times are still unknown. The branch predates rc.103, so these results cover the branch by itself.
