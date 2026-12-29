@@ -74,7 +74,13 @@ export function hair(phone: boolean, street = false, tint?: number) {
     if (n > 11 && path[0][2] < 1010) {
       const s = Math.sign(path[1][0]);
       path[0] = [18 + s * (15 + (n % 4) * 6), 125 + (n % 5) * 2, 975 + (n % 3) * 8];
+      // For the silver and dark waves the leading locks overlap, with
+      // the tips of the roots still visible just below their join.
       path[1][0] = s * Math.max(58, Math.abs(path[1][0]));
+      if (tint && path[1][2] < 960) {
+        path[0] = [13 - s * (12 + (n % 3) * 4), 159 + 3 * (n % 4), 931];
+        path.splice(1, 0, [16 + s * 19, 119 + (n % 3) * 6, 894]);
+      }
     }
     const guide = new T.CatmullRomCurve3(path.map(([x, y, d]) => xyz(x, y, d)));
     const inside = n <= 11 || w > 50;
@@ -98,7 +104,7 @@ export function hair(phone: boolean, street = false, tint?: number) {
     function strand(u: number, v: number, j: number, extra = 0) {
       const t = center(v);
       const theta = 2 * Math.PI * u + twist * v + n;
-      const fullness = smooth(v, -0.015, 0.14) * (1 - 0.87 * smooth(v, 0.8, 1));
+      const fullness = smooth(v, -0.015, tint && n > 11 ? 0.09 : 0.14) * (1 - 0.87 * smooth(v, 0.8, 1));
       t.addScaledVector(frames.normals[j], ((w + extra) * fullness * Math.cos(theta)) / 3200);
       t.addScaledVector(frames.binormals[j], ((h + extra) * fullness * Math.sin(theta)) / 3200);
       return t;
@@ -597,39 +603,85 @@ export function roots(phone: boolean, tint = 0x563521, part = true) {
 // stippled curls cover the crown without carrying the bob's long locks.
 export function crop(phone: boolean, tint: number) {
   const cap = new Surface();
-  const panels = phone ? 20 : 56;
+  let seed = 67;
+  const rand = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
+  const panels = phone ? 40 : 88;
   for (const back of [false, true]) {
+    // Sweep forward just in front of the ear. The nape has a longer
+    // fade than the forehead, with the shortest pile against the skin.
+    function edge(s: number) {
+      const a = Math.abs(s);
+      return back
+        ? 662 - 273 * smooth(a, 0.38, 0.91)
+        : 236 +
+            13 * Math.sin(Math.PI * s) ** 2 +
+            153 * smooth(a, 0.41, 0.76) +
+            105 * Math.exp(-(((a - 0.87) / 0.055) ** 2)) * (1 - smooth(a, 0.94, 1));
+    }
+    function sample(s: number, v: number) {
+      const y = 43 + (edge(s) - 43) * (1 - v) ** 1.35;
+      const p = scalp(back ? s : 230 * Math.sin((Math.PI * s) / 2), y, back);
+      const outward = p
+        .clone()
+        .sub(new T.Vector3(0, 0.012, 0.022))
+        .normalize();
+      const fuzz = 0.0015 * Math.sin(83 * s + 17 * v) * Math.sin(27 * v) * Math.cos((Math.PI * s) / 2);
+      p.addScaledVector(outward, 0.0016 + (0.0032 + fuzz) * smooth(v, 0, 0.37));
+      return p.lerp(xyz(0, 28, 1150), smooth(v, 0.97, 1));
+    }
     cap.grid(
       panels,
-      phone ? 13 : 30,
+      phone ? 20 : 38,
       (u, v) => {
-        const s = u * 2 - 1;
-        const y0 = back ? 578 - 137 * s * s : 208 + 16 * Math.sin(s * Math.PI) ** 2 + 233 * s ** 8;
-        const y = 43 + (y0 - 43) * (1 - v);
-        const p = scalp(back ? s : 230 * s, y, back);
-        const offset = p
-          .clone()
-          .sub(new T.Vector3(0, 0.012, 0.022))
-          .normalize();
-        const pile = 0.0035 + 0.002 * Math.sin(83 * s + 17 * v) * Math.sin(27 * v) * Math.sin(Math.PI * u);
-        p.addScaledVector(offset, pile);
-        p.lerp(xyz(0, 26, 1150), smooth(v, 0.936, 1));
-        return { p, uv: [u, back ? 1 - v : v] };
+        const p = sample(u * 2 - 1, v);
+        return { p, uv: [u, v + (back ? 0.63 * v * (1 - v) : 0)] };
       },
       back,
     );
+    // Tufts share the opaque region of the crown map. Short strips
+    // follow the skull as they bend away from the fine edge hairs.
+    for (let i = 0; i < (phone ? 170 : 620); i++) {
+      const s = 1.9 * rand() - 0.95,
+        base = (back ? 0.027 : 0.045) + rand() * 0.095;
+      const drift = Math.sign(s) * (0.007 + rand() * 0.024);
+      const width = 0.001 + rand() * 0.004,
+        length = (back ? 0.03 : 0.055) * (0.6 + rand());
+      cap.grid(1, 2, (u, v) => {
+        const p = sample(s + drift * v + (u - 0.5) * width * (1 - 0.9 * v), base + v * length);
+        p.y += 0.0015 * Math.sin(v * Math.PI);
+        return { p, uv: [0.32 + 0.01 * u, 0.47 + 0.04 * v] };
+      });
+    }
   }
   const map = canvasMap(512, 512, (ctx) => {
     ctx.fillStyle = '#' + tint.toString(16).padStart(6, '0');
     ctx.fillRect(0, 0, 512, 512);
-    let seed = 67;
-    const rand = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
     for (let i = 0; i < 33000; i++) {
-      ctx.strokeStyle = i % 7 ? '#08060690' : '#c5b5a765';
+      ctx.strokeStyle = i % 7 ? '#08060690' : '#ac958b49';
       ctx.beginPath();
       ctx.arc(512 * rand(), 512 * rand(), 1 + rand() * 2, rand() * 6, rand() * 6);
       ctx.stroke();
     }
+    ctx.globalCompositeOperation = 'destination-out';
+    for (let x = 0; x < 512; x++) {
+      const y = 495 + 4 * Math.sin(x * 0.15) + 17 * rand();
+      const fade = ctx.createLinearGradient(0, y - 79, 0, y);
+      fade.addColorStop(0, '#fff0');
+      fade.addColorStop(0.67, '#ffffff66');
+      fade.addColorStop(1, '#fff');
+      ctx.fillStyle = fade;
+      ctx.fillRect(x, 0, 1, 512);
+    }
   });
-  return cap.build(new T.MeshStandardMaterial({ map, side: T.DoubleSide, roughness: 0.88 }), 'Crop');
+  return cap.build(
+    new T.MeshStandardMaterial({
+      map,
+      side: T.DoubleSide,
+      roughness: 0.88,
+      transparent: true,
+      alphaTest: 0.01,
+      forceSinglePass: true,
+    }),
+    'Crop',
+  );
 }

@@ -105,6 +105,17 @@ for (let y = 0; y < h; y++) {
       const weight = sum(area);
       correction += Math.log((light * (weight + 180)) / (sum(energy) + light * 180)) / 3;
     }
+    // The front study includes a cool strip of reflected light between
+    // ear and cheek. Match its chroma to the adjoining warm midtones,
+    // retaining luminance detail and fading out before the lips or eyes.
+    if (name === 'brick' && x < 743) {
+      const t = Math.hypot((Math.abs(x - 350) - 190) / 94, (y - 564) / 122);
+      const blend = 0.88 * Math.max(0, Math.min(1, (1 - t) * 2));
+      const luma = 0.3 * data[i] + 0.6 * data[i + 1] + 0.1 * data[i + 2];
+      for (const [c, ratio] of [1.36, 0.885, 0.61].entries()) {
+        data[i + c] = Math.min(255, Math.round(data[i + c] * (1 - blend) + blend * luma * ratio));
+      }
+    }
     const gain = Math.exp(Math.min(0.68, Math.max(-0.43, correction)) / 2.2);
     for (let k = i; k < i + 3; k++) data[k] = Math.min(255, Math.round(data[k] * gain));
   }

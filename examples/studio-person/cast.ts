@@ -74,6 +74,10 @@ export function fitPoint(point: T.Vector3, id: Adult) {
   const orbit = front * bell((Math.abs(x) - 32) / 21);
   const under = smooth(-y, 30, 106);
   point.x *= a.width + a.jaw * under + a.nose * nose;
+  if (id === 'brick') {
+    point.x *= 1 - 0.076 * smooth(y, 0, 55);
+    point.y += 0.012 * smooth(y, 36, 126) * bell(x / 73);
+  }
   point.y *= 1 + a.chin * smooth(-y, 0, 81) + a.eye * orbit * bell(y / 13);
   point.z +=
     0.001 *
