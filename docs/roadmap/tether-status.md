@@ -2,6 +2,33 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-29 — Job 198 complete (`feat/people-1` @ `e1db26fc`, pushed)
+
+### Job 198: Designed adult portraits, hair cuts, smile with teeth, fitted shirts & ship page (`feat/people-1` @ `e1db26fc`)
+
+- **Branch/commit:** `feat/people-1` @ `e1db26fc` (from `372482c4`, pushed; `23` files, `+1,231 / −566` lines, zero real-person photos or likenesses).
+- **Proofs (`docs/benchmarks/j198_proof/` on `feat/people-1`, `720 px` tall per portrait, `1:1` crops, `672 KB` packed):**
+  - `c0_before_after.jpg` .. `c7_before_after.jpg`: all 8 adults side-by-side (`372482c4` floating grey scans vs `e1db26fc` `85 mm` studio portraits).
+  - `women_3q_after.jpg`, `men_3q_after.jpg`: 3/4 views for all 4 women (`long`, `straight`, `curls`, `swept`) and 4 men.
+  - `smile_pink_phone.jpg`: live FACS wide smile with ivory upper teeth, dusty-pink backdrop + makeup `0.5`, and Phone WebGPU closed sculpted hair.
+- **What changed:**
+  1. **Light, lens & backdrop (`examples/features/people-1/main.ts`):** `85 mm` full-frame portrait lens (`16.07°` vertical FOV) at `1.28 m`, soft front-side studio window key (`(-0.56, 0.36, 0.74)`, `sun 2.60`, `fill 0.52`, `hemi 0.56`, `env 0.36`), un-tone-mapped studio backdrop dome (`cream #f2eae0`, `white #f6f6f3`, `pink #ebd6d7` — avoids AgX greying), `cast_all` prewarm before landing view (`pipesDelta: 0`), folded controls on Phone.
+  2. **Designed natural faces (`main.ts`, `eyeOptics.ts`, `skinMaterial.ts`):** 4 distinct grown women (Claire 28, Nadia 32, Hannah 25, Elena 52) + 4 distinct grown men (Daniel 34, Marcus 38, Leo 26, Arthur 56) with toned-down natural `FaceDesignProfile` values, matte skin keeping pores/freckles/moles/age lines (fresh forehead line weight on 25–38 adults), window catchlights + crisp limbal ring, `makeup` starting barely visible (`0.12`, kept `0.0` for men), and `brows`/`lashes`/`makeup`/`age`/`freckles` sliders.
+  3. **Hair (`fineHair.ts`, `mhrHead.ts`):** 4 women's cuts matching the written reference notes (`long` middle-part waves, `straight` tucked, `curls` chin-length with side volume, `swept` back behind ears) plus `tied` fix and `short` men's crop; smoothed dome curves, lifted cap/shadow-side tone to remove Elena's dark forehead band, pulled `tipFade` back to `0.76` for fuller ends, cleared neckline V, and unified Phone tier into a single seamless matte closed mesh (`roughness: 0.80`, strand streaks, zero crown apex notch or dark card holes).
+  4. **Smile with teeth (`mhrHead.ts`, `liveExpressions.ts`):** derived `mouthCenter` directly from deformed MHR lip vertices (header `mouthCenter` was `9 mm` above the real slit!), **stripped the `36` hidden lip-seam bridge triangles** (`0.5–1.6 mm` at rest, stretching to `27.5 mm` pink curtains under `jawDrop`), widened the curved dental arch + corner AO + oral cavity backing (`zOff = -0.0076 / -0.0098 / -0.0124`), and tuned `smile` + friendly `neutral` presets.
+  5. **Fitted bust shirt (`plainShirt.ts`, `skinMaterial.ts`):** replaced the stiff boxy shirt with a smooth parametric shell wrapped to MHR's measured bust/deltoid envelope, rounded scoop/open necklines, removed lateral `neckCutMm`/`neckRadiusMm` clipping spikes on men, and hid outer deltoid skin strictly inside the shirt (`dropY > 160 && |x| > 104`) — zero shoulder poke-through across all 8 portraits.
+  6. **Ship page (`vite.config.ts`, `scripts/smoke.mjs`, `examples/features/catalog.ts`, `ASSETS_CREDITS.md`, `src/experimental/faceClose/index.ts`):** registered `featPeople1`, updated catalog card, Apache 2.0 MHR + MIT `nobody` credits.
+- **Verification:**
+  - `tsc --noEmit` & `tsc -p tsconfig.examples.json --noEmit` (4 GiB heap): `0` errors.
+  - Vitest (`clothes`, `faceClose`, `livelyFaces`, `measuredBody`): **`61/61` passed** (`faceClose.test.ts` passed standalone `5/5` in `3.78 s`; crossed default `5 s` once during parallel suite load).
+  - High WebGPU `cast=8`: **`12` draws, `181,248` tris, `pipesDelta: 0`, `0` errors**.
+  - Phone WebGPU `cast=8`: **`11` draws, `25,612` tris, `0` errors**.
+  - Full `vite build` (`50.66 s`) + `node scripts/smoke.mjs --only=feature-people-1`: **`ok [webgpu]` (`394` colours, `spread 44.6`, `pipesDelta: 0`)** and **`ok [webgl]` (`393` colours, `spread 44.6`, `pipesDelta: 0`)**, `all pages clean`.
+- **Honest limitations / next polish:**
+  - Procedural strand hair is still straighter and shows slightly stronger root contrast at Nadia's center part and Elena's swept hairline than hero groomed hair; adding strand-clump wave noise and matching directional ambient on the root cap would raise hair realism further.
+  - Phone tier closed hair is neat, matte, and hole-free, though still reads as a simple sculpted shell at the lower cheek tips.
+  - Queue `197 → 196 → 198` is now complete and pushed. Continuing `origin/wip/tether-notes` polling on schedule.
+
 ## 2026-12-29 — Jobs 197 & 196 complete (pushed); starting Job 198 (`feat/people-1`)
 
 ### Job 197: Curbside opening 10 s calm & eager actions (`feat/quick-start-2` @ `a1c85ace`)
