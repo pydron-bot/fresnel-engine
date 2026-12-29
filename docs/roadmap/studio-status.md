@@ -1,5 +1,9 @@
 # Studio work log
 
+## Shepherd · final checks at abd91b22
+
+Type check, library build, package test, Studio build, site build and 30 Studio scripts passed. Eight unit shards gave 6,572 passes and one skip. Resumed interrupted checks unchanged. I reviewed 21 changed first-hour captures. The [head comparison](https://github.com/pydron-bot/fresnel-engine/tree/feat/studio-from-pictures/docs/benchmarks/from-pictures/dog/head) is ready for review.
+
 ## Mơ · six revisions at 2aa07ff9
 
 [Review the ten sheets](https://github.com/pydron-bot/fresnel-engine/tree/feat/mo-art/docs/roadmap/mo). A, B and the mirror now have low plain collars, hidden snaps and the side openings over the trousers. B’s eye corners are softer. The breakfast table has stacked steel tins of rice, egg and thịt kho. I checked the fourth photograph in the National Museum of History account of Chùa Thầy. Both studies now have two low roofs with a gap and a short upturn at each corner. Sources in the guide. Only our word-generated first studies went into the image tool for these corrections.
