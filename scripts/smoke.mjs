@@ -537,6 +537,12 @@ const PAGES = [
   { name: 'feature-animals', path: 'features/animals/index.html', query: 'tier=phone&species=deer&view=coat', keys: [], click: false, vulkan: true, after: animalsSmoke },
   // Effects system v1: validated EffectFile presets on WebGPU compute or CPU fallback.
   { name: 'feature-effects-system', path: 'features/effects-system/index.html', query: 'tier=phone&mode=all12', keys: [], click: false, vulkan: true, after: effectsSystemSmoke },
+  // Take hold of time: deterministic physics replay tape with two crashing cars.
+  { name: 'feature-rewind', path: 'features/rewind/index.html', query: 'tier=phone', keys: [], vulkan: true, waitFrames: 2 },
+  // Supercell storm: seeded wind field, prairie farmstead, barn collapse and funnel.
+  { name: 'feature-storm', path: 'features/storm/index.html', query: 'tier=phone', keys: [], vulkan: true, waitFrames: 2 },
+  // Evening street: weathering, deep setts, portals, refracting glass and 35mm film grade.
+  { name: 'feature-evening-street', path: 'features/evening-street/index.html', query: 'tier=phone', keys: [], vulkan: true, waitFrames: 2 },
 ]
   .filter((p) => !args.only || p.name.includes(args.only))
   .filter((_, idx) => !shardArg || (idx % shardArg[1]) === (shardArg[0] - 1));
