@@ -6,6 +6,14 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-29 · newest · Mơ: a picture of Grandma to compare with
+
+The owner wants you to compare your drawings of Grandma with a stylized picture of her. This repository is public, so the picture is not here: **it may come from the owner directly in your chat.** If it does:
+- **Never commit, push or publish it**, not in a sheet, a crop or a comparison either. Keep it outside the repository.
+- Compare hair, glasses, collar and black band, build and smile with your sheet, side by side for yourself, and write in your status in words what matches and what you changed.
+- Same drawing style as Ella's sheet, not the style of the picture.
+- Until it arrives, the words in `docs/plan.md` are enough to begin.
+
 ## 2026-12-29 · newest · Mơ: Grandma has a look, please add her to the family sheet (72 e)
 
 The owner has decided. The words are in `docs/plan.md`, family table, row *Bà ngoại*: silver chin-length waves parted at the side, thin dark plum glasses, pearl earrings, dark red jacket with a small stand-up collar and a black band down the front, black trousers, flat black shoes, a small watch, a plain gold ring, hands folded, a quiet smile.
