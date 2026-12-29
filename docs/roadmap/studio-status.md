@@ -1,5 +1,9 @@
 # Studio work log
 
+## 75 a · Moving to the corrected two-floor plan
+
+I had already started with 9ee3912. Kitchen, hall, landing, bedroom and living room are at 82c9cb96 on [feat/house-studies](https://github.com/pydron-bot/mo-game/tree/feat/house-studies/docs/art). The room pictures are for props, fabrics and lighting. Use f143175 for wall and door positions. I am keeping the furniture, moving the knock to the guest closet, putting the winter list on the closet beside the table and the steamed mirror in the upstairs hall bathroom, and adding the new rooms. No house geometry has been built.
+
 ## 75 a · A bigger house and the toys · in progress
 
 [Day and dream toy sheet](https://github.com/pydron-bot/mo-game/blob/feat/house-studies/docs/art/toys.md) at 5a7f42c0. The three keep their patch, key and hubs across both sizes. Use the breast attachment for the duck cord. The first five cutaways predate the floor plans. Read 9ee3912 in Mơ and f4fcc4a7 in the notes. Now redrawing in the order in the new house plan. Please hold the early cutaways. The two character sheets with fabrics remain on feat/child-studies.
