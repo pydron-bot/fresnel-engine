@@ -20,7 +20,7 @@ An action rogue-lite. A Vietnamese-American girl grows up by day and fights by n
 
 | | Day | Night |
 | --- | --- | --- |
-| Place | The family's home: kitchen, her room, the home altar: a crucifix at the top, Our Lady of La Vang, the grandparents' photographs below | Rooms of a dream, never twice in the same order |
+| Place | The family's home: kitchen, her room, the home altar: a crucifix at the top, Our Lady of La Vang, the photograph of her grandfather (*ông ngoại*) below | Rooms of a dream, never twice in the same order |
 | She | Talks, helps, remembers, chooses what to take to bed | Fights, dodges, chooses the next door |
 | Lasts | 1–2 minutes | 8–10 minutes in the prototype |
 | Ends | She falls asleep | She wakes: beaten, or by herself after the boss |
@@ -28,13 +28,25 @@ An action rogue-lite. A Vietnamese-American girl grows up by day and fights by n
 
 **Keepsakes** are ordinary things from the day that change the night: a lucky red envelope, a grandmother's comb, a lunchbox. She takes one to bed.
 
+## Her family
+
+| | |
+| --- | --- |
+| **Mom** | Vietnamese. Kitchen, worry, jokes under her breath |
+| **Dad** | American. Tries every word of Vietnamese, gets the tones wrong |
+| **Bà ngoại** | Mom's mother. Alive, sharp, tells the old tales at bedtime |
+| **Ông ngoại** | Mom's father. Died. His photograph stands on the home altar, and the family prays for him |
+| **Nana and Paps** | Dad's parents. Alive, close, part of ordinary weeks and not visitors |
+
+Both sides are home. Neither is the "normal" one, and no side is the joke. Nobody living in this family dies in the story. How they look and what each is known for are drafts until the owner has filled them in.
+
 ## Three ages
 
 | Age | Troubles (each one becomes an enemy, a room or a boss) |
 | --- | --- |
-| **Child** | A teacher who cannot say her name · the lunch the others stare at · translating letters no child should have to read · being the only one |
-| **Teenager** (the prototype) | Being compared · two languages and never enough of either · the perfect grade · "where are you *really* from?" · the mirror |
-| **Adult** | Being talked over at work · being taken for a type · caring for parents · the silence about the war and leaving · losing a grandparent |
+| **Child** | A teacher who cannot say her name · the lunch the others stare at · explaining one half of the family to the other · being the only one |
+| **Teenager** (the prototype) | Being compared · two languages, two halves, and never enough of either · the perfect grade · "where are you *really* from?" · the mirror |
+| **Adult** | Being talked over at work · being taken for a type · caring for parents · the silence about the war and leaving · the questions nobody asked Grandpa in time |
 
 Same girl, same home, other furniture. The last boss of the whole game is **the Silence**, a dark sea of everything the family never told. It cannot be beaten by force: she has to stop, listen, and remember what she was told on many different days.
 
@@ -69,7 +81,7 @@ Everyone has: a dash with a moment of safety, one strong attack that needs charg
 
 ### Gifts
 
-They come from her own family and from the tales her grandmother tells at bedtime. The figures are characters in stories: nobody prays to them, and none has a shrine. Three are offered, one is taken. Ten in the prototype:
+They come from her own family and from the tales her grandmother tells at bedtime. The figures are characters in stories: nobody prays to them, and none has a shrine. Three are offered, one is taken. Ten in the first gray version, thirteen in the prototype:
 
 | From | Gift |
 | --- | --- |
@@ -78,6 +90,9 @@ They come from her own family and from the tales her grandmother tells at bedtim
 | **Thủy Tinh**, the sea king who lost the bride and floods the land every year | *Rising Water:* dashes leave a wave that pushes · *Undertow:* slowed enemies are pulled together |
 | **Chú Cuội**, the man under the banyan tree on the moon | *Banyan Leaf:* heals a little after each room · *Tall Tale:* her dash leaves a double that enemies attack |
 | **Bà ngoại**, her grandmother | *Eat First:* the first gift of the night is one step stronger · *I Know That Name:* the Roll Call can no longer take letters |
+| **Ông ngoại**, in memory | *His Watch* (draft): a dodge at the last moment slows everything for a breath |
+| **Nana** | *Porch Light* (draft): once a night, when she would wake up beaten, a light goes on and she stands again |
+| **Paps** | *Walk It Off* (draft): a hit she takes gives part of its health back if she keeps moving |
 
 Pairs do more together, for example Rising Water with the turtle's split throw: each wave throws hats.
 
@@ -160,7 +175,7 @@ The people and the Curbside loading work come first. Then:
 
 ## Decided
 
-The girl is study **B** (ponytail). The water stage is study **A**, the pond under the moon, for the whole fight. The family is Catholic.
+The girl is study **B** (ponytail). The water stage is study **A**, the pond under the moon, for the whole fight. The family is Catholic, her mother Vietnamese and her father American. Gifts come from the tales and from both sides of the family.
 
 ## Open
 
