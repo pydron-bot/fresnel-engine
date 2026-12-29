@@ -62,27 +62,42 @@ export function portrait(g: Pattern) {
     line(
       ink,
       [0, 0.22, 0.44, 0.72, 1, 1.12].map((u) => lid(u, 1, 4)),
-      1.7,
-      2.4,
+      2.1,
+      3.35,
     );
     line(ink, [lid(0.79, 1, 4), front(s * 68, 1417, 4)], 2, 0.1);
     line(
       ink,
-      [front(s * 16, 1434, 3), front(s * 39, 1440, 3), front(s * 53, 1441, 3), front(s * 68, 1435, 3)],
-      3.8,
+      [
+        front(s * 14, 1433 + s * 4, 3),
+        front(s * 38, 1441 + s * 5, 3),
+        front(s * 51, 1443 + s * 5, 3),
+        front(s * 69, 1434 + s * 3, 3),
+      ],
+      4.4,
       1.2,
     );
     if (g.close) {
       line(0xffffff, [lid(0.38, 0.71, 5.4), lid(0.41, 0.77, 4.6)], 1.6, 1.1);
       line(glint, [lid(0.26, 0.04, 3), lid(0.54, 0.05, 3)], 0.7, 0.5);
-      for (const [x, y] of [
-        [49, 1391],
-        [58, 1395],
-        [54, 1387],
-        [65, 1390],
-      ])
-        line(0xb46947, [front(s * x, y), front(s * x + 0.5, y + 0.2)], 0.95);
     }
+    for (const [x, y] of [
+      [37, 1394],
+      [45, 1386],
+      [49, 1391],
+      [58, 1395],
+      [54, 1387],
+      [65, 1390],
+    ])
+      g.surface(
+        7,
+        1,
+        'head',
+        0x964425,
+        (u, v) =>
+          front(s * x + v * 1.6 * Math.sin(u * 2 * Math.PI), y + s * 1.6 + v * 1.5 * Math.cos(u * 2 * Math.PI), 3),
+        true,
+      );
   }
   g.loft(
     'head',
@@ -105,7 +120,38 @@ export function portrait(g: Pattern) {
     0.6,
     1.3,
   );
-  line(0x672720, [front(-24, 1356), front(-8, 1354), front(7, 1354), front(23, 1360)], 1.15, 0.9);
+  line(0x5d1e17, [front(-23, 1355), front(-6, 1353), front(12, 1356), front(26, 1365)], 1.48, 1.3);
+  if (g.close) {
+    line(
+      0x8e432d,
+      [
+        [-10, 1379, 105],
+        [-5, 1377, 107],
+      ],
+      1,
+      0.45,
+    );
+    line(
+      0x8e432d,
+      [
+        [6, 1378, 107],
+        [9, 1380, 105],
+      ],
+      1,
+      0.4,
+    );
+    line(
+      0xffc194,
+      [
+        [0, 1390, 105],
+        [1, 1384, 110],
+      ],
+      1.4,
+      0.7,
+    );
+    line(0xb76044, [front(-17, 1357), front(-4, 1355), front(12, 1358)], 0.5, 1.2);
+    line(0x8e432d, [front(24, 1366), front(28, 1364)], 1.1, 0.35);
+  }
   if (g.close) line(0xf6bc8e, [front(-7, 1349), front(6, 1350)], 1.6, 1);
   // Cap curves down behind the ears and opens above the outer brows.
   g.surface(
