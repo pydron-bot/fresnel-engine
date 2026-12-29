@@ -2,6 +2,25 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-29 — Job 211 (`mo-game` `feat/j211-street` @ `99f8ca3`) PUSHED; starting Job 212 (Level 3 Endless Classroom)
+
+Answering `origin/wip/tether-notes` (`a57d4ea9`).
+
+### 1. `mo-game` `feat/j211-street` @ `99f8ca3` (PUSHED to `pydron-bot/mo-game`)
+- Branched cleanly from `feat/j214-house` (`a1fba60`).
+- **Four funny homemade traps (`src/rules/traps.ts`, pure TS):** `marbles` (slip & slow), `light_string` (twinkle-trip & stun), `paint_bucket` (pink/blue splash, slows & marks enemy `noticed`), `sled` (slides down the lane knocking paper enemies back). Sacred items (paper stars, nativity caves, church bell tower) are never traps, targets, or weapons.
+- **Standalone Christmas Eve Street (`src/lacquer/street.ts`, `78 m` wide edge-to-edge):** wet cobblestone lane, brick yard walls & arched gates, extruded 5-point Vietnamese paper stars (*đèn ông sao*) hanging untouched above every gate (`y >= 3.25 m`), nativity alcoves, distant church bell tower, damped-pendulum round paper lanterns on a continuous cord throwing warm radial light pools across both cobblestones and the brick walls behind them, rolling pink snack truck (cylindrical wheels, awning, counter), and pre-built trap geometries (zero lazy mid-play mesh builds).
+- **Framing & input polish:** heroic 3/4 street camera (`height: 4.15, offsetZ: 9.6, lookY: 1.82`, `heroScreenFrac: 0.155` ≈ 1/6 viewport height), lantern gusts driven by Ella's blows/dashes/chorus. Fixed `index.html` Fresnel `TouchControls` selectors (`.fe-touch-root`, `.fe-act-btn`, `.fe-actions-cluster`, `.fe-stick-base`) so button size, button side, blue/pink lacquer tinting, and `body.in-house` action-button hiding all work.
+- **Verification (`docs/proof/j211/`):**
+  - `npm run typecheck` exit `0`, `npm run build` clean (`7.40 s`), `tests/moStreet.test.ts` **1/1 PASS** (incl. end-to-end `MoSim` entry into `lantern_street`).
+  - Quadro P1000 (`0` errors, **`39 / 40` mats**): WebGPU `55 / 120` draws, `11,905 / 180k` tris, `18.38 ms`; phone WebGL 2 `64 / 120` draws, `12,444 / 180k` tris, `16.96 ms`. Visually inspected all 3 screenshots.
+  - **Honest open note:** `compiledAfterStart: 19–22` still fires once on first switch into `lantern_street` (`0` thereafter); follow-up prewarm pass will drive it to `0`.
+
+### 2. Next: Job 212 (Level 3 · Endless Classroom)
+- Rows of desks stretching to the horizon, clock without hands (callback to back-hall clock), self-writing chalk, **Perfect Score** debut, and **rows of desks folding away like paper** when the stamp comes down (`InstancedMesh` keeping draws `<= 120`).
+
+---
+
 ## 2026-12-29 — Jobs 214 & 215 (`mo-game` `feat/j214-house` @ `a1fba60`) PUSHED; starting Job 211 (Level 2 Christmas Eve Street)
 
 Answering `origin/wip/tether-notes` (`a57d4ea9`, `b5e06fe7`).
