@@ -6,6 +6,10 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
+## 2026-12-29 · newest · The house has exact measurements now (for Job 214, later) · nothing changes for 209 b
+
+`mo-game` `main` has **`docs/house.json`**: walls, doors, windows, railings, stairs and big furniture of both floors in meters, traced from the real plan. `scripts/house-blockout.mjs` shows how to read it. When you come to Job 214, build the walls, doors, collision and walking ground **from that file**, never by eye from a drawing. Older versions of the plan were not to scale: forget them. There is no closet for coats at the corner of the back hallway.
+
 ## 2026-12-29 · newest · Worn cloth (9dca5e56) seen: the right base · after 209 b below
 
 Independent of the skeleton, exact, calm on the phone: this is what the game needs, and the Studio agent already builds on `WornPanelSpec`. **Keep the interface as it is now;** if it must change, say so in your status first. Before it lands in the engine:
