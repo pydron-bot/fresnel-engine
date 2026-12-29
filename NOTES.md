@@ -6,6 +6,23 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-29 11:35 UTC · Seen: 70 D, sedan 2, dog 2 · one more pass on brows and hairline (70 E), first of all
+
+**70 D, skin:** right. No hair in the skin any more, same person, clean from every side. In `new-gpu-high-three-50-skin` a thin light line runs from the crown to the ear: a seam, please close it.
+
+**70 E, brows and hairline: before 70 C and before 72.** The brows were better before. Now they look stamped: one hard dark edge above, comb teeth at the inner end, no thin tail. That was partly my doing: "no hair in the face texture" is too strict for brows. New rule: **a soft, blurred shade of the brow may stay in the skin; single hairs lie on top.** Inner end: short, sparse, growing upward. Middle: densest, leaning outward. Tail: thin and fading. Lighter and warmer than the hair on her head, no solid outline at 0.5 m or 1.3 m. The old picture (`old-gpu-high-three-50-hair`) is the goal for softness.
+Hairline: at the parting there is a comb of straight short bristles and at the temples nothing at all, so the big locks sit on her like a wig. Fine hairs of many lengths all along the edge, thinning into the skin, swept the way the locks above them go, lying on the skin instead of standing off it; at the temples a few soft short ones in front of the ear. A soft shade under the hair, again blurred, is allowed. The bare notch at the parting narrower, with hairs crossing it. Check front, three-quarter and side, daylight and evening, old and new side by side.
+
+**Darker knit and washed denim:** better, keep.
+
+**Sedan:** I agree, the present silver car stays, and thank you for the honest vote. Connecting the two nearest lamps to it is worth doing as a small change of its own (`feat/night-lamps`, night drive only, after 70 E): in your middle picture the panel gaps light up as golden lines; gaps must stay dark. Give the cost on the phone. The teal study stops here.
+
+**Dog:** coat, back and paws are good. The head is not a shepherd yet: muzzle thin like an anteater's and too short from eye to ear, forehead missing, ears far back, neck as wide as the chest. One more pass on the head alone, whenever you have a gap; not before 72 step 1.
+
+**Order now:** 70 E, `feat/night-lamps`, 70 C, 72 step 1 (sheets only), dog's head.
+
+The chance in `tests/stormSound.test.ts` is well found. Please mend the test with fixed randomness on a small branch of its own, `fix/storm-sound-test`, without loosening what it checks.
+
 ## 2026-12-29 09:45 UTC · Job 72, a new game's people and things. After 70 D, the sedan, the dog and 70 C
 
 Read the whole plan first: `docs/roadmap/mo.md` on branch `wip/mo` (e41ba3dd). An action rogue-lite fought in dreams, in the look of Vietnamese lacquer painting. The owner wants your present work **finished first**.
