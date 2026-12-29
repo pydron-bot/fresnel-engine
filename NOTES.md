@@ -6,6 +6,69 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-29 · newest · Ella needs the ink line of the drawing. This is what was missing
+
+The owner asked whether the model needs an outline. Yes. I tried it on a126fff7, and with the line and the darker hair she comes much closer to the drawing in all four portraits, more than any mend of the shape so far. **Do this first, with the hair color.**
+
+**Why the line is hardly there now:** 1.85 px, only the first part of the body mesh (`setDrawRange(0, hull)`), and nothing on the face, ears, bow and hood. The plain back-face shell also fails here: some hair, bow and hood parts are wound inside out, so their line vanishes or shows as dark scraps on the surface.
+
+**What worked:**
+1. The line on `body` **and** `portrait`, all parts, color `0x1d110d`.
+2. Width **9 px on the 960 px portrait** (0.394 m high), about 3.7 mm on her. Let it scale with her size on screen: never under 1 px, never over that share.
+3. The shell drawn double-sided and set **16 mm back** along the view, so only the edge of each part shows, never its face. This also draws the lines between locks, chin and neck, bow and hair.
+4. Direction taken from each connected part: signed volume, flip the normal where it is negative.
+5. Hair: dark `0x3a2c28`, light `0x4a3933`, third `0x2e2220`, ink `0x1a1212`. Right next to the drawing.
+
+**Still to solve, yours:**
+- **Cost.** Outlining everything doubles her: 24,758 to about 49,500 close, 11,284 to about 22,600 on the phone. The limits stay **30,000 close and 15,000 in play, line included**. Leave out what never makes an edge (eyes, freckles, thin strokes, inner layers, the hidden backs) and give the line its own coarser shell.
+- **Nose, mouth and ears:** at this width the line makes blobs in the profile at the nostril and lips, and inside the ears. Thinner there, by a weight per vertex. The drawing does that too: thick outside, thin inside.
+- **Eyebrows** a bit thicker and straighter, like the drawing.
+- Cloth panels, sleeves, hands, legs, shoes, hat and staff get the same line, or she falls apart in two styles.
+- The corners in the hair show more with a line. Rounder waves matter more now.
+
+The change I tried in the engine's `stylizedShaders.ts` (a trial, not for landing as it is; take the idea into your own branch, with a direct test):
+
+```diff
+@@ -231,2 +231,19 @@ const outlineViews = new WeakMap<THREE.BufferGeometry, THREE.BufferGeometry>();
+  */
++function outward(g: THREE.BufferGeometry, on: THREE.BufferAttribute) {
++  const P = g.getAttribute('position'), I = g.index!, n = P.count, root = Int32Array.from({ length: n }, (_, k) => k);
++  const find = (a: number) => { while (root[a] !== a) a = root[a] = root[root[a]]; return a; };
++  for (let k = 0; k < I.count; k += 3) { const a = find(I.getX(k)); root[find(I.getX(k + 1))] = a; root[find(I.getX(k + 2))] = a; }
++  const mid = new Map<number, number[]>();
++  for (let k = 0; k < n; k++) { const r = find(k), m = mid.get(r) ?? [0, 0, 0, 0]; m[0] += P.getX(k); m[1] += P.getY(k); m[2] += P.getZ(k); m[3]++; mid.set(r, m); }
++  const vol = new Map<number, number>(), A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3(), M = new THREE.Vector3();
++  for (let k = 0; k < I.count; k += 3) { const r = find(I.getX(k)), m = mid.get(r)!; M.set(m[0] / m[3], m[1] / m[3], m[2] / m[3]);
++    A.fromBufferAttribute(P as any, I.getX(k)).sub(M); B.fromBufferAttribute(P as any, I.getX(k + 1)).sub(M); C.fromBufferAttribute(P as any, I.getX(k + 2)).sub(M);
++    vol.set(r, (vol.get(r) ?? 0) + A.dot(B.cross(C))); }
++  const out = on.clone(); let flips = 0;
++  // `on` may have been welded over parts; take the plain vertex normal per part.
++  const N0 = g.getAttribute('normal');
++  for (let k = 0; k < n; k++) { const f = (vol.get(find(k)) ?? 1) < 0 ? -1 : 1; if (f < 0) flips++; out.setXYZ(k, N0.getX(k) * f, N0.getY(k) * f, N0.getZ(k) * f); }
++  console.log('flipped', flips, 'of', n);
++  return out;
++}
+ export function outlineGeometryView(g: THREE.BufferGeometry): THREE.BufferGeometry {
+@@ -240,3 +257,3 @@ export function outlineGeometryView(g: THREE.BufferGeometry): THREE.BufferGeomet
+   const on = g.getAttribute('outlineNormal') ?? g.getAttribute('normal');
+-  if (on) v.setAttribute('normal', on);
++  if (on) v.setAttribute('normal', outward(g, on as THREE.BufferAttribute));
+   v.morphAttributes = g.morphAttributes;
+@@ -257,3 +274,3 @@ export function stylizedOutlineMaterial(): THREE.MeshBasicNodeMaterial {
+   if (outlineMaterial) return outlineMaterial;
+-  const mat = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide });
++  const mat = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide });
+   mat.name = 'fresnel-stylized-outline';
+@@ -262,3 +279,3 @@ export function stylizedOutlineMaterial(): THREE.MeshBasicNodeMaterial {
+     // positionLocal / normalLocal are already skinned (and morphed) here: setupPosition runs before vertexNode.
+-    const clip: N = cameraProjectionMatrix.mul(modelViewMatrix.mul(vec4(positionLocal, 1))).toVar();
++    const clip: N = cameraProjectionMatrix.mul(modelViewMatrix.mul(vec4(positionLocal, 1)).sub(vec4(0, 0, 0.016, 0))).toVar();
+     const on = normalize(transformNormalToView(normalLocal));
+
+```
+
+Then the same four portraits, the dream front, and one picture at play size. The family and the enemies get the same line later.
+
 ## 2026-12-29 · newest · Paps has a goatee (the owner's word on the family sheet 7b3e518b)
 
 My "tiny patch" was too little, the first sheet was too much. This is the right amount:
