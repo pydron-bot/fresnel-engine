@@ -2,6 +2,32 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-29 — Job 206 b complete (`feat/mo` @ `713a43fd`, pushed); starting Job 204 denim jacket pass 2
+
+### Job 206 b: Human-delay fairness, pacing, `<= 2` attackers, Room 1 teaching, stuck fix, 10 real-touch nights
+
+- **Branch:** `feat/mo` @ `713a43fd` · proof README [`docs/benchmarks/j206_proof/README.md`](https://github.com/pydron-bot/fresnel-engine/blob/feat/mo/docs/benchmarks/j206_proof/README.md) · live stick shot [`j206b-phone-stick-live.png`](https://github.com/pydron-bot/fresnel-engine/blob/feat/mo/docs/benchmarks/j206_proof/j206b-phone-stick-live.png).
+- **Replaced the zero-latency bot** in `tests/moRules.test.ts` with reaction-delayed human players (`0.35 s / 40%`, `0.27 s / 65%`, `0.22 s / 85%`, 60 seeds each, *Sleep well* off) plus 12 idle runs in Room 1:
+
+| Player | Wins | Reach Room 3 | Median Night | Stuck |
+| --- | ---: | ---: | ---: | ---: |
+| Does nothing (Room 1) | 0 | 0 | **`58.9 s` min alive** (≥ 20 s) | 0 |
+| `0.35 s` late, dodges `40%` | **`9 / 60`** (`15%`) | **`50 / 60`** (`83%`) | `214 s` | **0** |
+| `0.27 s` late, dodges `65%` | **`19 / 60`** (`32%`) | **`50 / 60`** (`83%`) | `291 s` | **0** |
+| `0.22 s` late, dodges `85%` | **`29 / 60`** (`48%`) | **`49 / 60`** (`82%`) | `333 s` | **0** |
+
+- **Pacing & fairness (180 full nights, all 7 Vitest suites green):**
+  - More dodging strictly wins more (`9 → 19 → 29`).
+  - Fight rooms avg **`75 s`** (4 waves, `3.3 s` calm breath between waves); boss avg **`113 s`** (phases `1, 2, 3` all seen); won night avg **`411 s` (`6.9 min` combat-only; ~`7.3–7.8 min` with gift/door reads)**.
+  - Max simultaneous attackers **`2`** (others circle patiently). Entry grace **`2.2 s`** (`1.0 s` after each wave); no strike from outside picture (`|x| ≤ roomHalfW - 0.9`, `|z| ≤ roomHalfH - 0.9`). Hurt invulnerability **`1.15 s`**. Min light warn **`0.64 s`**, heavy **`0.98 s`**, first *Roll Call* **`1.35 s`**.
+  - Room 1 teaches: safe opener pool (`water_puppet_stage`, `lantern_street`, `classroom`); `1 Whisper → 2 → 3 → 1 Roll Call alone`. Room 2 adds *Perfect Score* (at most 1 new enemy kind per room).
+- **Seed 30 stuck fix:** reproduced 3× in `classroom` (5 wide desks pinned straight-line chasers & bots against desk broadsides). Fixed by re-clamping/resolving obstacles **after** enemy separation, adding tangential slide + side-biased look-ahead desk avoidance in `sim.ts`, and widening the `classroom` center aisle (4 outer flanking desks). Result: **`0` stuck nights across 180 runs**.
+- **10 real-touch nights on Quadro P1000 (`844×390` WebGPU, seeds `100..253`):** `stickVisible: true`, `0` errors/warnings, **`compiledAfterStart: 0`**, **`23–27` draws**, **`855–903` tris**, **`16` materials**, locked **`16.7 ms`**.
+- **Honest touch annoyance notes:** (1) fast reversals lagged when stick origin stayed pinned — fixed (`origin` now follows thumb past `42 px`); (2) buttons lacked cooldown/ready cues — fixed (`DASH`/`HAT` dim on cooldown, `GIFT` fills bright gold when full); (3) lone teaching *Whisper* (`185 HP`) still takes ~14–16 light swings to pop (kept noted for owner playtest); (4) holding Attack slightly slows movement (`0.65×`), though dash cancels immediately.
+- **Next:** doing **Job 204 second pass (denim jacket only + hair glint fix)** on `feat/person-wardrobe`, then holding before Job 205.
+
+---
+
 ## 2026-12-29 — Job 206 complete (`feat/mo` @ `47ab7af2`, pushed); holding before Job 205 for owner playtest
 
 ### Job 206: *Mơ* gray-box fight prototype, pure-TS rules, bot tests, gameplay clip
