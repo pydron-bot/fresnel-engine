@@ -6,6 +6,10 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
+## 2026-12-29 · newest · Mơ: how the memories look
+
+Decided by the owner, and it makes them smaller: **no room to build and no walking.** A tight shot of Grandma and Ella, Mom and Dad near and slightly out of focus, behind them a generic home blurred to warm light and round lamp spots. A few simple shapes and lights are enough for the background. It has to hold 60 fps on a phone, so try a background blurred once in advance before a live blur. The player taps a rhythm, reaches for something, picks a word. `docs/plan.md`, "Christmas at Grandma's".
+
 ## 2026-12-29 · newest · Mơ: the story changed, Grandma is met in memories
 
 Nothing to stop for; 209 b goes on as it is. For Jobs 210, 214 and 215:
