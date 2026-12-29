@@ -1,5 +1,7 @@
 # Street character, second fitting
 
+[Later changes to hands, shoes, fabric and hair tips](../finish/README.md)
+
 [Original clothed adult study](../study.jpg) · [First fitting](../README.md) · [Prompt and terms](../../../../../ASSETS_CREDITS.md#full-body-study)
 
 In each row the left figure is the reference, the middle is the new model and the right shows the two outlines. Orange marks the sheet and blue the model. The comparison uses one scale for all four angles. The game camera at 2.56 m brings the toes forward a little more than the long lens in the study.
