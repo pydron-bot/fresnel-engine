@@ -39,10 +39,10 @@ Counted from the [export list](../../scripts/api/api.json) that ships with the p
 | Import path | Supported | Experimental |
 | --- | --- | --- |
 | `fresnel-engine` | 911 | 19 |
-| `fresnel-engine/webgpu` | 478 | 126 |
+| `fresnel-engine/webgpu` | 479 | 126 |
 | `fresnel-engine/characters` | 432 | 19 |
 | `fresnel-engine/vehicles` | 412 | 0 |
-| `fresnel-engine/urban` | 522 | 5 |
+| `fresnel-engine/urban` | 524 | 5 |
 | `fresnel-engine/combat` | 39 | 0 |
 | `fresnel-engine/stylized` | 36 | 0 |
 | `fresnel-engine/offline` | 21 | 0 |

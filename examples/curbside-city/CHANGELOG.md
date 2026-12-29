@@ -1,5 +1,14 @@
 # Curbside
 
+## [0.115.0] - 2026-12-29 — A sixth off the start
+
+**A phone gets on the road about a sixth sooner.** Measured on a computer with its processor slowed four times, in a phone's size, five starts each: 29.8 seconds instead of 35.6 on the first visit, 27.7 instead of 33.3 on the next. The picture is the same.
+
+- 39 of the 206 surfaces that were prepared at the start were prepared twice or in several nearly equal kinds. They now share one.
+- The moon, the clouds, bark, leaves, shore and the shadows under things are worked out by quicker ways that give the very same result.
+- Pictures for awnings, signs, spray and smoke go to the graphics chip before the first frame needs them.
+- Not tried on a real phone yet.
+
 ## [0.114.0] - 2026-12-28 — Sooner on the road, smoother into town
 
 **The start on a phone is shorter, and arriving in the next town is smoother.** Measured on a computer with its processor slowed four times, in a phone's size: 4 % less time until one can drive on the first visit, 11 % on the next (corrected; 13 and 23 % were measured with plainer cars than the game shows). The worst frame of the way from the City to Port Sterling is 67 ms instead of 150 at full speed, and 283 instead of 383 slowed.

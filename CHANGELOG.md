@@ -1,5 +1,13 @@
 # Changelog
 
+## 9.0.0-rc.106
+
+### Curbside starts a sixth sooner
+
+- **Curbside 0.115.0**: about 16 % less time until one can drive, on the first visit and the next, measured on a slowed-down computer in a phone's size. The picture is the same.
+- **[Night drive](https://deeek.org/fresnel-engine/night-drive/index.html)** (experimental): street lamps and the station's canopy shine on the sedan's paint.
+- Engine: materials that differ only in numbers share one shader build more often, textures used inside shader functions can be uploaded beforehand (`prewarmTextures`), and building shaders creates less garbage.
+
 ## 9.0.0-rc.105
 
 ### An evening street, and a diner from the Fifties

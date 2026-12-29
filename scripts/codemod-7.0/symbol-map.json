@@ -2470,6 +2470,7 @@
       "stylizedOutlineMaterial": "fresnel-engine/stylized",
       "tierFromUrlOrDevice": "fresnel-engine/webgpu",
       "tileFbm": "fresnel-engine/webgpu",
+      "tileFbmGrid": "fresnel-engine/webgpu",
       "timerQueryMayBegin": "fresnel-engine/webgpu",
       "toNodeMaterial": "fresnel-engine/webgpu",
       "traceBvhCpu": "fresnel-engine/webgpu",
