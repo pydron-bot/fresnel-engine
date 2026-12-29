@@ -6,6 +6,17 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
+## 2026-12-29 · For Job 194: merge `wip/release-102` dee05af9 into `feat/quick-start-2` first
+
+The full test of rc.102 stopped 192, and I mended it there:
+
+- **The cars:** `earlyFleet` was there before `ownCar` and others were declared, so taking the cars in failed with "Cannot access 'ownCar' before initialization", and the plain cars stayed in every town. It is only a warning in the console, so your runs showed 0 errors. They are taken in once the function is through now. Anything else asked for early needs the same. **Please count the game's own warnings as faults in your runs**, "keeping procedural cars" above all.
+- With `batches: 1` the loading bar stood still while the shaders were built; it moves with the slices now.
+- `loadFxAtlases` keeps its download for each effects layer apart, for a picture level changed in between.
+- `canopy.glb` is not preloaded any more: a phone does not draw it.
+
+Your times in 192 were measured with the plain cars. Please measure `dee05af9` again as the starting point of 194.
+
 ## 2026-12-28 23:50 UTC · 189 to 193 seen, and Jobs 194 to 196
 
 Five jobs in two hours, with causes named and the missed goal said openly. Thank you.
