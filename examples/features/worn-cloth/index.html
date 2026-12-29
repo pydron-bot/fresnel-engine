@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <link rel="icon" href="data:," />
+  <title>Worn Cloth — Fresnel Engine Feature</title>
+  <style>
+    html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #141214; color: #f4ebd8; font-family: system-ui, sans-serif; font-size: 13px; }
+    #stage { position: fixed; inset: 0; }
+    #stage canvas { display: block; width: 100vw; height: 100vh; }
+    .panel {
+      position: fixed; top: 14px; left: 14px; z-index: 10;
+      background: rgba(18, 15, 16, 0.86); border: 1px solid rgba(255,255,255,0.14);
+      border-radius: 10px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; max-width: 280px;
+    }
+    .panel h1 { margin: 0; font-size: 14px; font-weight: 700; }
+    .btns { display: flex; flex-wrap: wrap; gap: 5px; }
+    button {
+      background: rgba(255,255,255,0.08); color: #f4ebd8; border: 1px solid rgba(255,255,255,0.2);
+      border-radius: 99px; padding: 4px 10px; font: inherit; font-size: 12px; cursor: pointer;
+    }
+    button.on { background: #e56c9c; border-color: #f4b6d0; color: #160c11; font-weight: 700; }
+    .stat { color: #b8ac96; font-size: 12px; }
+  </style>
+</head>
+<body>
+  <div id="stage"></div>
+  <div class="panel">
+    <h1>Worn Cloth (Tunic + Hoodie)</h1>
+    <div class="btns" id="outfitBtns">
+      <button data-outfit="tunic" class="on">Tunic</button>
+      <button data-outfit="hoodie">Hoodie</button>
+    </div>
+    <div class="btns" id="styleBtns">
+      <button data-style="realistic" class="on">Realistic fabric</button>
+      <button data-style="drawn">Drawn two-tone</button>
+    </div>
+    <div class="btns" id="motionBtns">
+      <button data-motion="idle">Idle</button>
+      <button data-motion="run" class="on">Run</button>
+      <button data-motion="spin">Spin</button>
+      <button data-motion="dash">Dash</button>
+      <button data-motion="land">Land</button>
+    </div>
+    <div class="btns">
+      <button id="btnHitstop">Hitstop (0×)</button>
+      <button id="btnSlow">Noticing (0.5×)</button>
+      <button id="btnTeleport">Teleport 20 m</button>
+    </div>
+    <div class="stat" id="stats">—</div>
+  </div>
+  <script type="module" src="./main.ts"></script>
+</body>
+</html>
