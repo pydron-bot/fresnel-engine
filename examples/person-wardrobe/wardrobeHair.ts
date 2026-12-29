@@ -241,8 +241,8 @@ export function createWardrobeHair(phone: boolean, streetMode = true): WardrobeH
   const fibreAntiAlias: N = smoothstep(0.02, 0.30, pxU);
   const coverage: N = clamp(mix(texRgba.a, max(texRgba.a, float(0.62)).mul(step(0.20, texRgba.a)), fibreAntiAlias.mul(0.28)), 0, 1);
 
-  // ---- Marschner R / TT / TRT approximation (Karis 2016) — warm natural chestnut, zero glare blowout! ----
-  const basePigment: N = texSample.mul(aCol).mul(0.96);
+  // ---- Tight strand-aligned glint only (NEVER lifts base color or leaves gray patches!) ----
+  const basePigment: N = texSample.mul(aCol);
   const strandT: N = normalize(modelWorldMatrix.mul(vec4(aTan, 0)).xyz);
   const V: N = normalize(cameraPosition.sub(positionWorld));
   const L: N = normalize(uLightDir);
@@ -250,27 +250,17 @@ export function createWardrobeHair(phone: boolean, streetMode = true): WardrobeH
 
   const sinTL: N = clamp(dot(strandT, L), -0.99, 0.99);
   const sinTV: N = clamp(dot(strandT, V), -0.99, 0.99);
-  const cosTL: N = max(float(0.05), float(1).sub(sinTL.mul(sinTL)).sqrt());
-  const cosTV: N = max(float(0.05), float(1).sub(sinTV.mul(sinTV)).sqrt());
   const halfSin: N = sinTL.add(sinTV);
   const lobe = (shift: number, width: number, x: N): N =>
     exp(pow(x.sub(shift).div(width), 2).negate());
 
-  // R: gentle warm-tinted cuticle glint (subdued in night/evening).
-  const R: N = lobe(-0.10, 0.30, halfSin).mul(0.08).mul(mix(vec3(1.0, 0.85, 0.72), uLightColor, 0.35));
-  // TT: warm amber-chestnut light passing THROUGH strictly backlit locks (never lifts unlit rear view to light brown!).
-  const backAlign: N = pow(max(dot(V, L.negate()), float(0)), 2.8);
-  const rimEdge: N = pow(max(float(1).sub(abs(dot(Nn, V))), float(0)), 2.4).mul(smoothstep(0.15, 0.75, dot(V, L.negate())));
-  const ttTint: N = vec3(0.30, 0.12, 0.042);
-  const TT: N = ttTint.mul(backAlign.mul(0.95).add(rimEdge.mul(0.35))).mul(cosTL.mul(0.6).add(0.4)).mul(uLightColor).mul(0.65);
-  // TRT: subtle warm chestnut internal bounce.
-  const trtTint: N = pow(max(basePigment, vec3(0.005)), vec3(0.78)).mul(vec3(1.18, 0.76, 0.48));
-  const TRT: N = trtTint.mul(lobe(0.14, 0.32, halfSin)).mul(0.16).mul(uLightColor).mul(cosTV.mul(0.5).add(0.5));
-
-  const rootAO: N = mix(float(0.76), float(1.0), smoothstep(0.48, 0.98, float(1).sub(q.y)));
-  const diffuseWrap: N = clamp(dot(Nn, L).mul(0.55).add(0.45), 0, 1);
-  const litHair: N = basePigment.mul(rootAO).mul(uLightColor.mul(diffuseWrap.mul(0.78)).add(uAmbient.mul(0.68)))
-    .add(R.add(TT).add(TRT).mul(rootAO));
+  // Tight anisotropic specular shine strictly tinted by her own hair color + key light.
+  const frontGate: N = smoothstep(0.0, 0.45, dot(Nn, L));
+  const shine: N = basePigment.mul(vec3(1.15, 0.95, 0.80)).mul(lobe(-0.06, 0.13, halfSin)).mul(0.28).mul(frontGate).mul(uLightColor);
+  const rootAO: N = mix(float(0.76), float(1.0), smoothstep(0.45, 0.96, float(1).sub(q.y)));
+  const diffuse: N = max(dot(Nn, L), float(0));
+  const litHair: N = basePigment.mul(rootAO).mul(uLightColor.mul(diffuse.mul(0.55)).add(uAmbient.mul(0.52)))
+    .add(shine.mul(rootAO));
 
   const mat = new T.NodeMaterial();
   mat.name = 'wardrobe-hair-marschner';

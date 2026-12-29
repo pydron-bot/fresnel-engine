@@ -114,7 +114,7 @@ function wrapTorsoPanel(
   };
 }
 
-/** Wrap a sleeve panel around `armCenter(s, side)` with a smooth tailored shoulder cap overlapping the torso socket. */
+/** Wrap a sleeve panel around `armCenter(s, side)` following the real round of the shoulder bone (no costume puff!). */
 function wrapSleevePanel(
   side: 1 | -1,
   sStart: number,
@@ -123,17 +123,36 @@ function wrapSleevePanel(
   easeBot: number,
   extraFlare = 0,
   isCap = false,
-  capApexY = 1.372,
+  capApexY = 1.358,
+  naturalFit = false,
 ): (xCm: number, yCm: number, u: number, v: number) => Vec3 {
   return (_xCm, _yCm, u, v) => {
     const s = lerp(sEnd, sStart, v);
-    const c = armCenter(s, side);
+    const c = armCenter(Math.max(0, s), side);
     const r = armRadius(Math.max(0, s));
-    const capT = isCap ? smoothstep(0.76, 1.0, v) : 0;
     const ease = lerp(easeBot, easeTop, v) + (1 - v) * extraFlare;
     const phi = u * Math.PI * 2;
     const outX = -side * Math.cos(phi);
     const outZ = Math.sin(phi);
+    if (naturalFit) {
+      // Real set-in sleeve: zero puff, zero shelf, zero gap!
+      // At s=0 (shoulder bone), armCenter is (0.164, 1.345, -0.01).
+      // Above v=0.80, the sleeve ring smoothly rounds into the jacket's sewn shoulder cap
+      // (x = 0.125..0.186, y = 1.374..1.344) matching the torso shoulder edge flush!
+      const capT = isCap ? smoothstep(0.72, 1.0, v) : 0;
+      const tIn = 0.5 * (1 - outX * side); // 1 = inner toward neck, 0 = outer deltoid
+      const rx = r.rx + ease;
+      const rz = r.rz + ease;
+      const baseX = c[0] + outX * rx;
+      // Outer arm flows smoothly around the rounded deltoid ball: zero corner, zero shelf!
+      const capX = side * lerp(0.178, 0.122, tIn);
+      const x = lerp(baseX, capX, capT * capT * lerp(0.55, 0.94, tIn));
+      const domeY = lerp(1.334, 1.374, tIn);
+      const y = lerp(c[1], domeY, capT * lerp(0.72, 0.96, tIn));
+      const z = c[2] + outZ * rz * (1 - capT * capT * 0.22);
+      return [x, y, z];
+    }
+    const capT = isCap ? smoothstep(0.76, 1.0, v) : 0;
     const rx = (r.rx + ease) * (1 - capT * 0.28);
     const rz = (r.rz + ease) * (1 - capT * 0.18);
     const archX = lerp(c[0] + outX * rx, side * 0.114 + outX * rx * 0.45, capT * capT);
@@ -178,6 +197,9 @@ function addSleeves(
     patternType?: number;
     cuffRows?: number;
     extraFlare?: number;
+    naturalFit?: boolean;
+    cuffEase?: number;
+    noPinBelowTop?: boolean;
   },
 ) {
   const sleeveLenM = opts.sEnd - opts.sStart;
@@ -199,6 +221,7 @@ function addSleeves(
       opts.extraFlare ?? 0,
       true,
       layer === 1 ? 1.378 : 1.348,
+      opts.naturalFit ?? false,
     );
 
     panels.push({
@@ -213,7 +236,10 @@ function addSleeves(
       colMask,
       hint,
       flipWinding: side < 0,
-      pin: (_x, _y, _u, v) => (v > 0.84 ? 1 : v > 0.68 ? smoothstep(0.68, 0.84, v) : 0),
+      pin: (_x, _y, _u, v) =>
+        opts.noPinBelowTop
+          ? (v > 0.94 ? 1 : v > 0.86 ? smoothstep(0.86, 0.94, v) : 0.14) // soft drape keeps natural arm tube!
+          : (v > 0.84 ? 1 : v > 0.68 ? smoothstep(0.68, 0.84, v) : 0),
       limbAxis: (_u, v) => armCenter(lerp(opts.sEnd - cuffM, opts.sStart, v), side),
       place,
       grid: {
@@ -231,7 +257,7 @@ function addSleeves(
     if (opts.hasCuff) {
       const cid = `${garment}_cuff${tag}`;
       const rC = armRadius(opts.sEnd);
-      const cuffEase = opts.easeBot * 0.65;
+      const cuffEase = opts.cuffEase ?? opts.easeBot * 0.65;
       const gCuffCm = ellipseGirth(rC.rx + cuffEase, rC.rz + cuffEase) * 100;
       panels.push({
         id: cid,
@@ -245,9 +271,9 @@ function addSleeves(
         colMask,
         hint,
         flipWinding: side < 0,
-        pin: (_x, _y, _u, v) => (v > 0.85 ? 0.65 : 0.35),
+        pin: (_x, _y, _u, v) => (opts.naturalFit ? (v > 0.7 ? 0.85 : 0.75) : (v > 0.85 ? 0.65 : 0.35)),
         limbAxis: (_u, v) => armCenter(lerp(opts.sEnd, opts.sEnd - cuffM, v), side),
-        place: wrapSleevePanel(side, opts.sEnd - cuffM, opts.sEnd, opts.easeBot * 0.88, cuffEase),
+        place: wrapSleevePanel(side, opts.sEnd - cuffM, opts.sEnd, opts.easeBot * 0.94, cuffEase, 0, false, 1.358, opts.naturalFit ?? false),
         grid: {
           cols: opts.cols,
           rows: opts.cuffRows ?? 3,
@@ -528,16 +554,20 @@ function buildInnerTop(
     altRgb: readonly [number, number, number];
     patternType: number;
     yHem: number;
+    yTop?: number;
     longSleeve: boolean;
     easeM: number;
     ribColor?: readonly [number, number, number];
+    naturalFit?: boolean;
+    shortSleeveEnd?: number;
+    noSleeves?: boolean;
   },
 ): { panels: PatternPanel[]; seams: SeamLink[]; trimLines: TrimLine[] } {
   const panels: PatternPanel[] = [];
   const seams: SeamLink[] = [];
   const trimLines: TrimLine[] = [];
 
-  const yTop = 1.388;
+  const yTop = opts.yTop ?? 1.388;
   const cols = high ? 24 : 13;
   const rows = high ? 24 : 12;
   const waistSec = torsoSection(WAIST_Y);
@@ -568,7 +598,8 @@ function buildInnerTop(
       place: (_x, _y, u, v) => {
         // Scoop neck gently in front (and slightly higher in back), hiding bottom edge of studio neck mesh!
         const neckCut = (front > 0 ? 0.048 : 0.015) * Math.exp(-(((u - 0.5) / 0.22) ** 2));
-        const y = lerp(opts.yHem, yTop, v) - neckCut * smoothstep(0.65, 1.0, v);
+        const sDrop = opts.naturalFit ? 0.036 * smoothstep(0.60, 1.0, Math.abs(u - 0.5) * 2) * smoothstep(0.72, 1.0, v) : 0;
+        const y = lerp(opts.yHem, yTop, v) - neckCut * smoothstep(0.65, 1.0, v) - sDrop;
         const s = torsoSection(y);
         const hw = s.hw + opts.easeM;
         const hd = s.hd + opts.easeM;
@@ -624,18 +655,21 @@ function buildInnerTop(
     });
   }
 
-  addSleeves(panels, seams, garment, 0, opts.fabricId, opts.colorRgb, opts.altRgb, {
-    sStart: 0.008,
-    sEnd: opts.longSleeve ? ARM_LENGTH - 0.022 : 0.18,
-    easeTop: Math.min(opts.easeM, 0.002),
-    easeBot: opts.longSleeve ? Math.min(opts.easeM, 0.002) : opts.easeM + 0.004,
-    cols: high ? 14 : 8,
-    rows: high ? (opts.longSleeve ? 18 : 8) : opts.longSleeve ? 9 : 4,
-    hasCuff: opts.longSleeve,
-    cuffLenM: 0.048,
-    cuffColor: opts.ribColor ?? opts.colorRgb,
-    patternType: opts.patternType,
-  });
+  if (!opts.noSleeves) {
+    addSleeves(panels, seams, garment, 0, opts.fabricId, opts.colorRgb, opts.altRgb, {
+      sStart: opts.naturalFit ? 0.012 : 0.008,
+      sEnd: opts.longSleeve ? ARM_LENGTH - 0.022 : (opts.shortSleeveEnd ?? 0.18),
+      easeTop: Math.min(opts.easeM, 0.002),
+      easeBot: opts.longSleeve ? Math.min(opts.easeM, 0.002) : opts.easeM + (opts.naturalFit ? 0.001 : 0.004),
+      cols: high ? 14 : 8,
+      rows: high ? (opts.longSleeve ? 18 : 8) : opts.longSleeve ? 9 : 4,
+      hasCuff: opts.longSleeve,
+      cuffLenM: 0.048,
+      cuffColor: opts.ribColor ?? opts.colorRgb,
+      patternType: opts.patternType,
+      naturalFit: opts.naturalFit,
+    });
+  }
 
   // Topstitched sleeve hems / shoulder seams.
   trimLines.push({ panel: `${garment}_front`, kind: 'stitch', points: [[-halfWaistCm + 1, -heightCm + 1.4], [halfWaistCm - 1, -heightCm + 1.4]] });
@@ -667,6 +701,12 @@ function buildOuterLayer(
     swingBelowY?: number;
     neckDipFrontM?: number;
     cuffLenM?: number;
+    naturalFit?: boolean;
+    sleeveEaseTop?: number;
+    sleeveEaseBot?: number;
+    sleeveEndOffset?: number;
+    cuffEase?: number;
+    straightPlacket?: boolean;
   },
 ): { panels: PatternPanel[]; seams: SeamLink[]; trimLines: TrimLine[]; studs: TrimStud[] } {
   const panels: PatternPanel[] = [];
@@ -700,7 +740,8 @@ function buildOuterLayer(
   for (const side of [1, -1] as const) {
     const tag = side === 1 ? 'L' : 'R';
     const fid = `${garment}_front${tag}`;
-    const placeBase = wrapTorsoPanel(opts.yTop, bodyBotY, opts.easeChest, 1, 0.99, 0.014, flare, opts.splitGapM, side);
+    const shoulderDrop = opts.naturalFit ? 0.018 : 0.014;
+    const placeBase = wrapTorsoPanel(opts.yTop, bodyBotY, opts.easeChest, 1, 0.99, shoulderDrop, flare, opts.splitGapM, side);
     panels.push({
       id: fid,
       garment,
@@ -717,13 +758,21 @@ function buildOuterLayer(
       pin: (_x, _y, u, v) => {
         if (v > 0.92) return 1;
         if (v > 0.78 && (side === 1 ? u > 0.55 : u < 0.45)) return smoothstep(0.78, 0.92, v);
-        // Lightly hold center placket straight down front when buttoned.
+        // Lightly hold center placket ruler-straight down front!
         const nearCf = side === 1 ? u < 0.08 : u > 0.92;
-        if (nearCf && v > 0.25 && opts.collar !== 'lapel') return 0.45;
+        if (nearCf && v > 0.06 && opts.collar !== 'lapel') return opts.straightPlacket ? 0.72 : 0.45;
         return 0;
       },
       place: (x, y, u, v) => {
         const p = placeBase(x, y, u, v);
+        // Full-shoulder tailoring: at y=1.396 torsoSection.hw is only 0.092 m — widen upper
+        // shoulder smoothly out across the collarbone to the real shoulder bone (0.168 m)!
+        if (opts.naturalFit) {
+          const shV = smoothstep(0.66, 1.0, v);
+          const shU = side === 1 ? smoothstep(0.28, 1.0, u) : smoothstep(0.72, 0.0, u);
+          p[0] += side * 0.036 * shV * shU;
+          p[1] -= 0.012 * shV * shU;
+        }
         // Gently open front V around neckline (collar/lapel/cardigan opening).
         const cfT = side === 1 ? 1 - smoothstep(0.0, 0.35, u) : smoothstep(0.65, 1.0, u);
         if (opts.collar === 'shirt') {
@@ -746,7 +795,7 @@ function buildOuterLayer(
   }
 
   // Back panel (full width, optional bottom walking vent on wool coat).
-  const placeBack = wrapTorsoPanel(opts.yTop, bodyBotY, opts.easeChest, -1, 0.99, 0.014, flare);
+  const placeBack = wrapTorsoPanel(opts.yTop, bodyBotY, opts.easeChest, -1, 0.99, opts.naturalFit ? 0.018 : 0.014, flare);
   panels.push({
     id: `${garment}_back`,
     garment,
@@ -767,6 +816,13 @@ function buildOuterLayer(
     },
     place: (x, y, u, v) => {
       const p = placeBack(x, y, u, v);
+      if (opts.naturalFit) {
+        const shV = smoothstep(0.66, 1.0, v);
+        const sDir = Math.sign(u - 0.5);
+        const shU = smoothstep(0.14, 0.5, Math.abs(u - 0.5));
+        p[0] += sDir * 0.036 * shV * shU;
+        p[1] -= 0.012 * shV * shU;
+      }
       // Slight gentle curve for back vent opening on coat.
       if (opts.backVentM && v < 0.28) {
         const c = Math.exp(-(((u - 0.5) / 0.05) ** 2));
@@ -782,11 +838,45 @@ function buildOuterLayer(
     },
   });
 
-  // Side seams & shoulder seams!
+  // Side seams & continuous sewn shoulder yoke caps (zero cold-shoulder cutout!).
   seams.push(
     { a: `${garment}_frontL`, edgeA: 'right', b: `${garment}_back`, edgeB: 'right', weld: true },
     { a: `${garment}_frontR`, edgeA: 'left', b: `${garment}_back`, edgeB: 'left', weld: true },
   );
+  if (opts.naturalFit) {
+    for (const side of [1, -1] as const) {
+      const tag = side === 1 ? 'L' : 'R';
+      panels.push({
+        id: `${garment}_shoulder${tag}`,
+        garment,
+        layer: 1,
+        fabricId: opts.fabricId,
+        partTag: 0,
+        colorRgb: opts.colorRgb,
+        altRgb: opts.altRgb,
+        patternType: 0,
+        colMask: COL_TORSO | (side === 1 ? COL_ARM_L : COL_ARM_R),
+        hint: 'torso',
+        flipWinding: side > 0, // (+X) x (+Z) = -Y -> flip left so shoulder normal faces +Y upward!
+        pin: () => 1,
+        // Bridges smoothly from front collarbone edge (v=1) over rounded deltoid to back yoke (v=0)!
+        place: (_x, _y, u, v) => {
+          const x = side * lerp(0.048, 0.184, u);
+          const roundDrop = Math.pow(u, 2.2) * 0.022;
+          const yBase = lerp(opts.yTop - 0.004, 1.356, smoothstep(0.0, 0.85, u)) - roundDrop;
+          const arch = Math.sin(v * Math.PI) * 0.015 * (1 - 0.35 * u);
+          const halfDepth = lerp(0.056, 0.046, u);
+          const z = -0.006 + lerp(-halfDepth, halfDepth, v);
+          return [x, yBase + arch, z];
+        },
+        grid: {
+          cols: high ? 10 : 6,
+          rows: high ? 6 : 4,
+          flat: (u, v) => [side * (5 + u * 12.5), (v - 0.5) * 10],
+        },
+      });
+    }
+  }
 
   // Hem waistband (denim jacket waistband / cardigan ribbed bottom band).
   if (bandM > 0) {
@@ -861,21 +951,23 @@ function buildOuterLayer(
       hint: 'torso',
       pin: () => 1,
       place: (_x, _y, u, v) => {
-        // Wraps from right front neck (-PI*0.72) around back (0) to left front neck (+PI*0.72).
-        const ang = lerp(-Math.PI * 0.74, Math.PI * 0.74, u);
-        const rx = 0.056;
-        const rz = 0.058;
+        // Real folded denim trucker collar hugging the clavicle & back yoke (no flared side wings!):
+        const ang = lerp(-Math.PI * 0.72, Math.PI * 0.72, u);
+        const rx = 0.049;
+        const rz = 0.052;
         const nx = Math.sin(ang);
         const nz = -Math.cos(ang);
-        const stand = Math.min(v, 0.38) / 0.38;
-        const fold = Math.max(0, (v - 0.38) / 0.62);
-        const out = fold * 0.036;
-        const up = stand * 0.028 - fold * 0.024;
-        const dipFront = Math.max(0, -nz) * 0.022;
+        const isFront = Math.max(0, -nz);
+        const stand = Math.min(v, 0.34) / 0.34;
+        const fold = Math.max(0, (v - 0.34) / 0.66);
+        const leafOut = fold * 0.040;
+        const downDrop = fold * (0.042 + isFront * 0.010);
+        const up = stand * 0.024 - downDrop;
+        const dipFront = isFront * 0.022;
         return [
-          nx * (rx + out),
-          opts.yTop + 0.002 + up - dipFront,
-          -0.006 + nz * (rz + out),
+          nx * (rx + leafOut * 0.78),
+          opts.yTop + 0.004 + up - dipFront,
+          -0.005 + nz * (rz + leafOut * 0.96) + isFront * fold * 0.016,
         ];
       },
       grid: {
@@ -997,18 +1089,21 @@ function buildOuterLayer(
     }
   }
 
-  // Sleeves (outer layer eases cleanly over inner layer sleeves with sleek tailored shoulder cap!).
+  // Sleeves (outer layer eases cleanly over inner layer sleeves with tailored natural shoulder!).
   addSleeves(panels, seams, garment, 1, opts.fabricId, opts.colorRgb, opts.altRgb, {
-    sStart: -0.024,
-    sEnd: ARM_LENGTH - 0.012,
-    easeTop: opts.easeChest - 0.002,
-    easeBot: opts.collar === 'shirt' ? 0.011 : opts.collar === 'band' ? 0.015 : 0.014,
+    sStart: opts.naturalFit ? 0.006 : -0.024,
+    sEnd: ARM_LENGTH - (opts.sleeveEndOffset ?? 0.012),
+    easeTop: opts.sleeveEaseTop ?? (opts.easeChest - 0.002),
+    easeBot: opts.sleeveEaseBot ?? (opts.collar === 'shirt' ? 0.011 : opts.collar === 'band' ? 0.015 : 0.014),
     cols: high ? 16 : 9,
     rows: high ? 20 : 10,
     hasCuff: true,
     cuffLenM: opts.cuffLenM ?? 0.046,
     cuffTag: opts.collar === 'band' ? 1 : 0,
     extraFlare: opts.collar === 'lapel' ? 0.004 : 0,
+    naturalFit: opts.naturalFit,
+    cuffEase: opts.cuffEase,
+    noPinBelowTop: opts.naturalFit,
   });
 
   // ---- Trimmings (pockets, yoke seams, topstitch, buttons) ----
@@ -1217,9 +1312,12 @@ export function draftOutfit(id: OutfitId, high: boolean): OutfitSpec {
       altRgb: [0.14, 0.21, 0.34], // crisp navy Breton stripes
       patternType: 1, // horizontal yarn-dyed stripes
       yHem: 0.995,
+      yTop: 1.368, // tucked cleanly below jacket shoulder seam so tee never peeks on top!
       longSleeve: false,
-      easeM: 0.008,
+      easeM: 0.003,
       ribColor: [0.14, 0.21, 0.34],
+      naturalFit: true,
+      noSleeves: true, // long-sleeved jacket covers arms fully -> zero sleeve poke-through & fewer tris!
     });
     const trousers = buildTrousers('trousers', high, 'chinos');
     const jacket = buildOuterLayer('jacket', high, {
@@ -1227,15 +1325,21 @@ export function draftOutfit(id: OutfitId, high: boolean): OutfitSpec {
       fabricKey: 'denim',
       colorRgb: [0.22, 0.34, 0.50], // classic medium-indigo denim jacket
       altRgb: [0.49, 0.59, 0.72],
-      yTop: 1.394,
-      yHem: 0.975,
-      easeChest: 0.016,
-      easeHem: 0.015,
-      splitGapM: 0.042, // open slightly over striped tee!
+      yTop: 1.396,
+      yHem: 0.985,
+      easeChest: 0.014,
+      easeHem: 0.012,
+      splitGapM: 0.040, // ruler-straight front opening over striped tee!
       hemBandM: 0.042,
       collar: 'shirt',
       hint: 'torso',
-      cuffLenM: 0.048,
+      cuffLenM: 0.044,
+      naturalFit: true,
+      sleeveEaseTop: 0.008,
+      sleeveEaseBot: 0.010,
+      sleeveEndOffset: 0.020,
+      cuffEase: 0.009,
+      straightPlacket: true,
     });
     const gTee = buildGarmentMesh('tee', 0, 'jersey', tee.panels, tee.seams);
     const gTrs = buildGarmentMesh('trousers', 0, 'twill', trousers.panels, trousers.seams);
@@ -1247,7 +1351,7 @@ export function draftOutfit(id: OutfitId, high: boolean): OutfitSpec {
       garments: [
         { mesh: gTee.mesh, seamPairs: gTee.seamPairs, settleSteps: high ? 65 : 45, tether: 0.08 },
         { mesh: gTrs.mesh, seamPairs: gTrs.seamPairs, settleSteps: high ? 80 : 55, tether: 0.06 },
-        { mesh: gJkt.mesh, seamPairs: gJkt.seamPairs, settleSteps: high ? 85 : 55, tether: 0.14, shellPad: 0.012 },
+        { mesh: gJkt.mesh, seamPairs: gJkt.seamPairs, settleSteps: high ? 85 : 55, tether: 0.16, shellPad: 0.004 },
       ],
       allPanels: [...tee.panels, ...trousers.panels, ...jacket.panels],
       trimLines: [...tee.trimLines, ...trousers.trimLines, ...jacket.trimLines],
