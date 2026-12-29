@@ -15,6 +15,12 @@ Run `npm run dev` and open `/mo-person/index.html` on the development server. Ta
 
 The face and hair are built from sections and tapered strokes. No part of a concept drawing is sampled in play. The raised tie and two side locks break up the outline when viewed from above. Three pale waves follow the front panel. The short diagonal seam conceals the closure. The hat’s apex points away from the body.
 
+## Second fit
+
+[First fit](https://github.com/pydron-bot/fresnel-engine/blob/ca3958ee/docs/roadmap/mo/turn.md) for comparison. The sleeves now slope into the chest. Four tapered locks part over a raised brow. Freckles and a tilted smile carry her expression. A 768 × 1024 ink texture puts dark lines on the jaw, hair, folds and seams. The two outfits occupy separate halves. The ink follows the cloth during posing. Projecting onto the pattern also repeats some fold lines on the back.
+
+For a small figure from above, Game and Full use a 12% larger head and hands. Close keeps the kitchen proportions. The grip and eye anchors stay fixed. There are still no movement clips.
+
 ## Use in a scene
 
 ```ts
@@ -34,8 +40,8 @@ Both outfits share one Fresnel humanoid skeleton at each detail level. The staff
 
 | Detail | Day triangles | Night triangles | Day / night model draws |
 | --- | ---: | ---: | ---: |
-| Game and Full | 4,266 | 5,446 | 1 / 2 |
-| Close | 9,930 | 12,158 | 1 / 2 |
+| Game and Full | 4,730 | 5,910 | 1 / 2 |
+| Close | 10,786 | 13,014 | 1 / 2 |
 
 The browser check measures the renderer on an empty scene first to exclude its single fullscreen output triangle and draw. Both software backends agreed. There are no device timings yet.
 
