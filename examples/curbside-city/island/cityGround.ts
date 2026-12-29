@@ -8,6 +8,7 @@
 import * as THREE from 'three/webgpu';
 import * as TSL from 'three/tsl';
 import { addWorldLight, worldLight, type CityMapFile } from '../../../src/kits/urban/index';
+import { registerPrewarmTextures } from '../../../src/webgpu/core/prewarmTextures';
 import type { ReactingGround } from '../../../src/webgpu/terrain/reactingGround';
 import { applyReactGroundToTerrainColor } from './reactGroundHook';
 import { cityLawn } from './grassTsl';
@@ -28,7 +29,10 @@ const parkTiles = new WeakMap<THREE.Material, ParkTiles>();
 /** Attach before warm-up. Each world owns its textures, including when two previews coexist. */
 export function setParkTiles(scene: THREE.Object3D, tiles: ParkTiles) {
   const mesh = scene.getObjectByName('city-zones') as THREE.Mesh | undefined;
-  if (Array.isArray(mesh?.material)) parkTiles.set(mesh.material[0], tiles);
+  if (Array.isArray(mesh?.material)) {
+    parkTiles.set(mesh.material[0], tiles);
+    registerPrewarmTextures(mesh.material[0], tiles.grass, tiles.soil);
+  }
 }
 
 /** `cityLot(w, lp, hl, kind, seed, fount, px)`: a zone's ground at w, lp from its middle, hl its half size. */

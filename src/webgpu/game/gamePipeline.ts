@@ -31,6 +31,7 @@ import { installShadowCuts } from '../core/shadowCut';
 import { keepPipelines } from '../core/keptPipelines';
 import { sharePipelines } from '../core/sharedPipelines';
 import { shareInstanceBuilds, twinDifferences } from '../core/instanceTwins';
+import { registeredPrewarmTextures } from '../core/prewarmTextures';
 import { lightingHealth, type LightingHealth } from '../../core/lightingHealth';
 import { bindViewportResize, computeSafePixelRatio, detectDevice, type QualityTier } from '../../core/quality';
 import { cappedPixelRatio, GpuBudgetGovernor, type GpuBudgetGovernorOptions } from '../../core/gpuGovernor';
@@ -175,6 +176,9 @@ export function prewarmTextures(scene: THREE.Object3D): THREE.Texture[] {
       for (const [key] of PICTURES) {
         const t = at[key] as THREE.Texture | null | undefined;
         if (t?.isTexture && isUploadable(t)) found.add(t);
+      }
+      for (const t of registeredPrewarmTextures(m)) {
+        if (t.isTexture && isUploadable(t)) found.add(t);
       }
       for (const k of Object.keys(at)) {
         const v = at[k];
