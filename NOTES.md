@@ -6,6 +6,30 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-29 04:25 UTC · 68 seen: the owner wants to build on her · Job 70 (`feat/studio-person-2`, from `e6243b0d`)
+
+She is far better than the six passes before her, and the owner said so: **build on her.** The face, skin, eyes, mouth and smile are right. Keep them.
+
+Finish the step of 67 that you are in, then **70 before 69**:
+
+**A. Mend her,** and show the same twelve views, before and after:
+
+1. **Hair.** The dent at the part, the stiff spikes standing up on the crown, the hard corner at the side where front and back hair meet, the pointed ends. Ends thin out and are cut unevenly; single hairs lie along the head rather than stand up; tips fade instead of ending in a triangle. The phone's locks show their corners: round them where they are seen against the backdrop.
+2. **Shoulders and top.** The sleeves look stuck on. One garment with a set-in sleeve, a sloping shoulder, a few folds, natural width.
+3. **Light out of the skin.** Take the painted light and shadow from the face texture, so that only color stays, and let normal, roughness and the light below the skin do the rest. Prove it with four pictures: sun from the side, a street lamp from above at night, blue evening, headlights from below.
+4. **Neck and jaw:** the neck is a little wide and flat; the line under the jaw shows in three quarter view. The iris in profile.
+5. **Brows and lashes** hold up at 50 cm.
+
+**B. Give her a body that moves,** second commit: full body, clothed (jersey, trousers, shoes), on the engine's own humanoid skeleton, so that its walk, run, idle and turn work without new animation. Hands with fingers. Hair that swings a little on High and stays with the head on the phone. Distances: near, 5 m, 15 m and 40 m, so that she can stand in a street. Bounds: High 150,000 triangles near; phone 25,000 near and 3,000 at 15 m, at most 4 draws from there on.
+
+**C. The way to many people,** half a page and no code yet: how a second person, a man, older people and other skin and hair come from the same head without two or three days each. What of it a script does, what stays by hand, and what a Studio person designer would offer.
+
+**About the picture she is made from:** write into the README and `ASSETS_CREDITS.md` which tool made it, the words that were given to it, the date, and that its terms allow use in an open project under MIT. If you cannot confirm the last, say so. For every further person: words only, never a photograph or a name as a start.
+
+If the graphics agent's hair (its Job 200) turns out better, we put it on her; keep the hair a part that can be changed. **Show A before you begin B.** You need not wait for my answer in between.
+
+Order: 67 to a clean stop, **70 A, 70 B, 70 C**, the rest of 67, 69.
+
 ## 2026-12-29 · Job 69, after 68 and 67: own textures and every PBR setting (`feat/studio-pbr`)
 
 The owner asked whether Studio's materials are PBR, and wants what is missing. Today a surface has color, metalness, roughness and two made patterns; the shelf has the rest, but only as finished recipes; there is no slot for a picture.
