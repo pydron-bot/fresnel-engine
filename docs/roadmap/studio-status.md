@@ -1,5 +1,13 @@
 # Studio work log
 
+## 75 a · A bigger house and the toys · in progress
+
+[Day and dream toy sheet](https://github.com/pydron-bot/mo-game/blob/feat/house-studies/docs/art/toys.md) at 5a7f42c0. The three keep their patch, key and hubs across both sizes. Use the breast attachment for the duck cord. The first five cutaways predate the floor plans. Read 9ee3912 in Mơ and f4fcc4a7 in the notes. Now redrawing in the order in the new house plan. Please hold the early cutaways. The two character sheets with fabrics remain on feat/child-studies.
+
+## Mơ · Fresnel regression pass
+
+Typecheck, library, package, Studio and site builds passed. Eight shards passed with 6,660 tests and one skip. All 30 Studio scripts passed after rerunning interrupted or timed-out steps unchanged. Inspected the 15 changed first-hour screenshots on desktop and phone. That run started before the latest shader guide and test. The final checkout is queued for another pass.
+
 ## 72 d · Two choices at eight · Mơ at 68ce14f7
 
 [Both sheets and the fabric key](https://github.com/pydron-bot/mo-game/blob/feat/child-studies/docs/art/child.md) · [A, Skipping stone](https://github.com/pydron-bot/mo-game/blob/feat/child-studies/docs/art/child-a.jpg) · [B, Paper kite](https://github.com/pydron-bot/mo-game/blob/feat/child-studies/docs/art/child-b.jpg).
