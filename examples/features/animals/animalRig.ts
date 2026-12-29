@@ -34,6 +34,9 @@ export interface AnimalRigOptions {
   readonly groundAt?: (x: number, z: number) => number;
   /** Subtle green-gold tapetum eyeshine glow for deer caught in headlights! */
   readonly eyeshine?: number;
+  /** Local coat study overrides. Defaults keep the species preset. */
+  readonly coat?: Partial<FurLook>;
+  readonly comb?: (x:number,y:number,z:number,sample:AnimalGroomSample)=>void;
 }
 
 function makeFeatureGeo(src: AnimalFeatureMesh): THREE.BufferGeometry {
@@ -165,6 +168,7 @@ export class AnimalRig {
         shine: profile.shine,
         glow: profile.glow,
         frost: profile.frost,
+        ...opts.coat,
       };
       const scratch: AnimalGroomSample = { wayX: 0, wayY: 0, wayZ: 0, flat: 0.8, length: 0.02, light: 0, dark: 0, thick: 1, open: 1 };
       this.fur = new FurCoat(this.bodyMesh, {
@@ -175,6 +179,7 @@ export class AnimalRig {
         seed: params.name.length * 137 + 19,
         groom: (pt, nrm, out) => {
           evaluateAnimalGroom(pt.x, pt.y, pt.z, nrm.x, nrm.y, nrm.z, params, built.skeleton, scratch);
+          opts.comb?.(pt.x,pt.y,pt.z,scratch);
           out.way.set(scratch.wayX, scratch.wayY, scratch.wayZ);
           out.flat = scratch.flat;
           out.length = scratch.length;
