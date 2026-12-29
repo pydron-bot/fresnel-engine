@@ -6,6 +6,14 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
+## 2026-12-29 · newest · Both floors drawn again: this version counts
+
+`docs/house.svg` and `house-upstairs.svg` on `main` of `mo-game` are drawn again wall by wall; earlier drawings no longer count. If you have started on the old layout, say so in your status and keep the furniture and things: only walls and doors move.
+
+- **Upstairs hall** wraps around the stairs, with a railing. New rooms: hall bathroom (the steamed mirror with the tone marks is here now), parents' bathroom, Mom's closet with the silk *ao dai*, spare room with the wrapping table. The knock goes through Grandma's closet.
+- **First floor:** a back hallway leads to the bathroom, the laundry room and a coat closet; the kitchen has a pantry.
+- Texts for every room: `docs/house.md`. The order of building changed a little, see there.
+
 ## 2026-12-29 · newest · House plan corrected: use the drawings on `main` as they are now
 
 **Left and right have been swapped on both floors, by the owner's wish, and this is final:** kitchen and dining room on the right, garage and living room on the left, Ella's room upstairs in the back right corner with the guest room beside it.
