@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <title>Mơ · Movement book</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="./study.css" />
+    <style>
+      select,
+      input,
+      button {
+        font: inherit;
+        min-height: 44px;
+        accent-color: #da9242;
+      }
+      select {
+        border: 0;
+        border-radius: 24px;
+        background: #281a1c;
+        color: #fff0c7;
+        padding: 0 12px;
+      }
+      input {
+        width: min(68vw, 360px);
+      }
+      header {
+        pointer-events: auto;
+      }
+      footer {
+        flex-direction: column;
+        gap: 2px;
+      }
+      output {
+        font-size: 12px;
+      }
+      @media (max-height: 460px) {
+        footer {
+          flex-direction: row;
+        }
+        input {
+          width: 28vw;
+        }
+        h1 {
+          font-size: 30px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <canvas aria-label="Movement study"></canvas>
+      <header>
+        <div>
+          <h1>Mơ</h1>
+          <small>Movement book</small>
+        </div>
+        <select aria-label="Move"></select>
+      </header>
+      <footer>
+        <output></output>
+        <input type="range" min="0" max="1000" step="1" value="0" aria-label="Phase" />
+        <section>
+          <button id="play">Pause</button><button id="rate">1×</button> <button id="game">Game</button
+          ><button id="side">Side</button><button id="front">Front</button>
+        </section>
+      </footer>
+    </main>
+    <script type="module" src="./book.ts"></script>
+  </body>
+</html>
