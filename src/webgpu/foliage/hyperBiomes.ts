@@ -20,7 +20,7 @@ import {
 } from 'three/tsl';
 import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { NO_DEPTH } from '../core/world';
-import { tileFbm } from '../core/tex';
+import { tileFbmGrid } from '../core/tex';
 import { fx } from '../core/shaderfx';
 import { bayer4, hemiOctDecode } from './impostor';
 import type { WindField } from './wind';
@@ -158,47 +158,74 @@ function* bakeBiomeBark(kind: 'palm' | 'pine' | 'snag', size: number): Steps<Bar
   const albedo = new Uint8Array(size * size * 4);
   const rough = new Uint8Array(size * size * 4);
   const height = new Float32Array(size * size);
-  for (let y = 0; y < size; y++) {
-    if (y % 8 === 7) yield 'bark';
-    const v = y / size;
-    for (let x = 0; x < size; x++) {
-      const u = x / size;
-      const i = y * size + x, o = i * 4;
-      if (kind === 'palm') {
-        const warp = tileFbm(u, v, 4, 2, 701) * 0.04;
-        const ring = Math.pow(Math.abs(Math.sin((v + warp) * Math.PI * 18)), 0.45);
-        const fiber = tileFbm((u * 3) % 1, v, 14, 3, 709);
+  if (kind === 'palm') {
+    const gWarp = tileFbmGrid(size, 4, 2, 701);
+    const gFiber = tileFbmGrid(size, 14, 3, 709, 3, 1, true, false);
+    yield 'bark';
+    for (let y = 0; y < size; y++) {
+      if (y % 32 === 31) yield 'bark';
+      const v = y / size, row = y * size;
+      for (let x = 0; x < size; x++) {
+        const i = row + x, o = i * 4;
+        const ring = Math.pow(Math.abs(Math.sin((v + gWarp[i] * 0.04) * Math.PI * 18)), 0.45);
+        const fiber = gFiber[i];
         const h = clamp01(ring * 0.68 + fiber * 0.32);
         const cav = smoothstepCpu(0.18, 0.78, h);
         albedo[o] = lerp(68, 138, cav) * (0.88 + fiber * 0.22);
         albedo[o + 1] = lerp(58, 120, cav) * (0.88 + fiber * 0.22);
         albedo[o + 2] = lerp(46, 98, cav) * (0.88 + fiber * 0.22);
         height[i] = h;
-      } else if (kind === 'pine') {
-        const warp = tileFbm(u, v, 4, 3, 809) * 0.14;
+        albedo[o + 3] = 255;
+        rough[o] = rough[o + 1] = rough[o + 2] = 228;
+        rough[o + 3] = 255;
+      }
+    }
+  } else if (kind === 'pine') {
+    const gWarp = tileFbmGrid(size, 4, 3, 809);
+    const gF2 = tileFbmGrid(size, 5, 2, 811);
+    const gMicro = tileFbmGrid(size, 16, 2, 821);
+    yield 'bark';
+    for (let y = 0; y < size; y++) {
+      if (y % 32 === 31) yield 'bark';
+      const v = y / size, row = y * size;
+      for (let x = 0; x < size; x++) {
+        const u = x / size, i = row + x, o = i * 4;
+        const warp = gWarp[i] * 0.14;
         const f1 = Math.abs(Math.sin((u + warp) * Math.PI * 9));
-        const f2 = Math.abs(Math.sin((v + warp * 0.6) * Math.PI * 7 + tileFbm(u, v, 5, 2, 811) * 2.1));
+        const f2 = Math.abs(Math.sin((v + warp * 0.6) * Math.PI * 7 + gF2[i] * 2.1));
         const plate = smoothstepCpu(0.12, 0.42, f1 * f2);
-        const micro = tileFbm(u, v, 16, 2, 821);
+        const micro = gMicro[i];
         const h = clamp01(plate * 0.78 + micro * 0.22);
         albedo[o] = lerp(38, 124, plate) * (0.84 + micro * 0.28);
         albedo[o + 1] = lerp(26, 78, plate) * (0.84 + micro * 0.28);
         albedo[o + 2] = lerp(19, 50, plate) * (0.84 + micro * 0.28);
         height[i] = h;
-      } else {
-        const grain = tileFbm((u * 2) % 1, (v * 0.5) % 1, 14, 3, 907);
+        albedo[o + 3] = 255;
+        rough[o] = rough[o + 1] = rough[o + 2] = 228;
+        rough[o + 3] = 255;
+      }
+    }
+  } else {
+    const gGrain = tileFbmGrid(size, 14, 3, 907, 2, 0.5, true, true);
+    yield 'bark';
+    for (let y = 0; y < size; y++) {
+      if (y % 32 === 31) yield 'bark';
+      const v = y / size, row = y * size;
+      const char = smoothstepCpu(0.0, 0.35, v) * 0.28;
+      for (let x = 0; x < size; x++) {
+        const u = x / size, i = row + x, o = i * 4;
+        const grain = gGrain[i];
         const split = Math.pow(Math.abs(Math.sin(u * Math.PI * 16 + grain * 2.4)), 0.4);
         const h = clamp01(split * 0.7 + grain * 0.3);
-        const char = smoothstepCpu(0.0, 0.35, v) * 0.28;
         const base = lerp(52, 128, h) * (1 - char);
         albedo[o] = base * 1.02;
         albedo[o + 1] = base * 0.96;
         albedo[o + 2] = base * 0.89;
         height[i] = h;
+        albedo[o + 3] = 255;
+        rough[o] = rough[o + 1] = rough[o + 2] = 228;
+        rough[o + 3] = 255;
       }
-      albedo[o + 3] = 255;
-      rough[o] = rough[o + 1] = rough[o + 2] = 228;
-      rough[o + 3] = 255;
     }
   }
   const str = kind === 'pine' ? 6.8 : kind === 'palm' ? 5.6 : 6.0;

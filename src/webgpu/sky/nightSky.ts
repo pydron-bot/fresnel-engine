@@ -213,16 +213,6 @@ function fbm(x: number, y: number, oct: number, lat: Float64Array): number {
   for (let o = 0; o < oct; o++) { s += a * vnoise(x * f + o * 13.1, y * f - o * 7.7, lat); a *= 0.5; f *= 2.1; }
   return s;
 }
-/** Great-circle distance and bearing (deg) from (lat1, lon1) to (lat2, lon2). */
-function arc(lat1: number, lon1: number, lat2: number, lon2: number): [number, number] {
-  const r = Math.PI / 180;
-  const p1 = lat1 * r, p2 = lat2 * r, dl = (lon2 - lon1) * r;
-  const c = Math.sin(p1) * Math.sin(p2) + Math.cos(p1) * Math.cos(p2) * Math.cos(dl);
-  const d = Math.acos(Math.max(-1, Math.min(1, c))) / r;
-  const brg = Math.atan2(Math.sin(dl) * Math.cos(p2), Math.cos(p1) * Math.sin(p2) - Math.sin(p1) * Math.cos(p2) * Math.cos(dl));
-  return [d, brg];
-}
-
 /** `arc`'s distance from every texel of a map to fixed spots, its sines and cosines worked out once. */
 function distances(spots: readonly (readonly [number, number, number])[], reach: number, width: number, latOf: (j: number) => number, lonOf: (i: number) => number) {
   const r = Math.PI / 180;
@@ -294,6 +284,12 @@ function bakeMoonTextureUncached(width = 512, height = 256): THREE.DataTexture {
     }
   }
   const lat = ensureLattice();
+  const rayWeights = rays.map((arr, ci) => Float64Array.from(arr, (a) => 0.45 + 0.55 * hash(ci * 7 + a * 13)));
+  const rayS2 = RAYED.map(([clat]) => Math.sin(clat * deg));
+  const rayC2 = RAYED.map(([clat]) => Math.cos(clat * deg));
+  const rayCosDl = RAYED.map(([, clon]) => Float64Array.from({ length: width }, (_, i) => Math.cos((lonOf(i) - clon) * deg)));
+  const raySinDl = RAYED.map(([, clon]) => Float64Array.from({ length: width }, (_, i) => Math.sin((lonOf(i) - clon) * deg)));
+  const rayMinCos = RAYED.map(([, , , len]) => Math.cos(Math.min(180, len * 1.2) * deg) - 1e-9);
   const makeOctTable = (len: number, scale: number, oct: number, shift: number, mul: number, vals: Float64Array) => {
     const bx = new Int32Array(len * oct), u = new Float64Array(len * oct);
     let f = 1;
@@ -318,6 +314,7 @@ function bakeMoonTextureUncached(width = 512, height = 256): THREE.DataTexture {
   const mareDist = new Float64Array(MARIA.length);
   for (let j = 0; j < height; j++) {
     const latDeg = latOf(j);
+    const sLat = Math.sin(latDeg * deg), cLat = Math.cos(latDeg * deg);
     toMare.row(j);
     const rowOff = j * width;
     const ny = nys[j];
@@ -367,22 +364,27 @@ function bakeMoonTextureUncached(width = 512, height = 256): THREE.DataTexture {
       b = rx.bx[2 * width + i] + ry2; u = rx.u[2 * width + i]; a = latticeHash(b, lat); bb = latticeHash(b + 57, lat); c = latticeHash(b + 131, lat); d = latticeHash(b + 188, lat);
       s += 0.125 * (a + (bb - a) * u + (c - a) * rv2 + (a - bb - c + d) * u * rv2);
       const relief = 0.5 + (s - 0.5) * 0.6 * (1 - mare * 0.7) + cRelief[rowOff + i] * w;
-      // Ray systems (skip far latitudes before spherical arc/atan2).
+      // Ray systems (precomputed spherical trig + ray weights; exact match with `arc`).
       for (let ci = 0; ci < RAYED.length; ci++) {
-        const [clat, clon, cr, len, bright] = RAYED[ci];
+        const [clat, , cr, len, bright] = RAYED[ci];
         const maxRay = len * 1.2;
         if (Math.abs(latDeg - clat) > maxRay) continue;
-        const [d, brg] = arc(clat, clon, latDeg, lon);
+        const c2 = rayC2[ci], s2 = rayS2[ci], cosDl = rayCosDl[ci][i];
+        const cc = s2 * sLat + c2 * cLat * cosDl;
+        if (cc < rayMinCos[ci]) continue;
+        const d = Math.acos(Math.max(-1, Math.min(1, cc))) / deg;
         if (d > maxRay) continue;
         if (d < cr * 1.6) { albedo += bright * 1.2 * (1 - d / (cr * 1.6)); continue; }
+        const brg = Math.atan2(raySinDl[ci][i] * cLat, c2 * sLat - s2 * cLat * cosDl);
         let s = 0;
         const rayAngles = rays[ci];
+        const weights = rayWeights[ci];
+        const invDenom = 1 / (0.25 + d * 0.035);
         for (let ri = 0; ri < rayAngles.length; ri++) {
-          const a = rayAngles[ri];
-          let da = Math.abs(brg - a);
+          let da = Math.abs(brg - rayAngles[ri]);
           if (da > Math.PI) da = Math.PI * 2 - da;
           const perp = Math.sin(da > Math.PI / 2 ? Math.PI / 2 : da) * d;
-          s = Math.max(s, Math.exp(-(perp * perp) / (0.25 + d * 0.035)) * (0.45 + 0.55 * hash(ci * 7 + a * 13)));
+          s = Math.max(s, Math.exp(-(perp * perp) * invDenom) * weights[ri]);
         }
         albedo += bright * 0.7 * s * Math.exp(-d / (len * 0.45)) * (0.4 + 0.9 * vnoise(d * 1.3, ci * 5 + brg * 3, lat));
         albedo += bright * 0.35 * Math.exp(-(d - cr) / 1.5); // ejecta blanket
