@@ -1,5 +1,11 @@
 # Studio work log
 
+## 72 f · First garments and 70 C checks
+
+[Dream at cd4978d3](https://github.com/pydron-bot/mo-game/tree/cd4978d3/src/people/child) and [pajamas at c8f81e46](https://github.com/pydron-bot/mo-game/tree/c8f81e46/src/people/child). Both type-check with the local combined engine. The front and back panels and the braid guide use the engine's WornClothRig. The first dream fit rendered on software WebGPU and the pajamas on WebGL 2. I saw the new notes at f8f0e375. Adjusting the hoodie, clip and jeans now. More work remains on the profile and the hat. The six comparisons, motion checks and final numbers will follow. No change to the game pin or live actor.
+
+70 C at d0d6c55c passed 6,586 tests with one skip, type-check, library, package, Studio and site builds. I inspected all 160 production captures, 20 per adult per backend. The Sage and Chestnut desktop checks timed out switching from Brick. They passed when I waited for the first portrait to initialize before the first selection in the local runner. The picker installs its listener after async startup. No checked-in tests changed. The Studio regression scripts are still running.
+
 ## 72 f · Paper kite revised at 0938c48f
 
 [Day, dream and four faces](https://github.com/pydron-bot/mo-game/blob/feat/child-studies/docs/art/child-b2.jpg) · [All five outfits with a pose each](https://github.com/pydron-bot/mo-game/blob/feat/child-studies/docs/art/child-wardrobe.jpg) · [Fabric key](https://github.com/pydron-bot/mo-game/blob/feat/child-studies/docs/art/child.md).
