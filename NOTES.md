@@ -6,6 +6,10 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
+## 2026-12-29 · newest · The girl is called Ella, for now
+
+Keep the name in one place (the words document), so that it can still change. The Roll Call's name line stays as it is until the owner has decided whether she also has a Vietnamese name.
+
 ## 2026-12-29 · newest · Her house can be walked through · Job 214, after 210 and before 211
 
 The owner wants the girl's home in the game: go from room to room, touch things, learn the story. Read *The house* in `docs/plan.md` and the new rows in `docs/demo.md` (`mo-game`, `main`). Job 209 stays first.
