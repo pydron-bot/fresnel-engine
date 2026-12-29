@@ -1388,6 +1388,25 @@ time.rate = 0.1;          // slowly`,
 const field = new storm.WindField({ seed: 17 });`,
     keywords: ['storm', 'tornado', 'wind', 'collapse', 'barn', 'grass', 'trees', 'weather'],
   },
+  {
+    slug: 'evening-street',
+    title: 'Evening street',
+    summary: 'A quiet blue-hour city block with varied weathered brick, wet granite pavement reflecting the street, a harbor doorway, a live street mirror, and warm pub glass.',
+    area: 'Lighting',
+    layer: 'experimental',
+    icon: '🏮',
+    tint: 'linear-gradient(145deg,#2a3b5c,#c29064)',
+    about: [
+      'A walkable evening block lit by a lingering twilight sky, with warm streetlamps and storefront glow as accents.',
+      'Combines weathered masonry with lime mortar, parallax brick pilasters, real wet-road reflections, refracting pub glass, a street mirror, and a coastal doorway view.',
+    ],
+    cost: [
+      ['Backends', 'WebGPU and WebGL 2'],
+      ['Reflections', 'Scaled planar road reflection on both desktop and phone'],
+    ],
+    snippet: `import { weathering, deepSurfaces, portals, glass } from 'fresnel-engine/experimental';`,
+    keywords: ['evening', 'street', 'dusk', 'brick', 'mortar', 'wet', 'reflection', 'mirror', 'portal', 'glass', 'weathering'],
+  },
 ];
 
 export function featureBySlug(slug: string): FeatureInfo {
