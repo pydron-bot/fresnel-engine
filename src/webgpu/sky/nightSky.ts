@@ -294,16 +294,40 @@ function bakeMoonTextureUncached(width = 512, height = 256): THREE.DataTexture {
     }
   }
   const lat = ensureLattice();
+  const makeOctTable = (len: number, scale: number, oct: number, shift: number, mul: number, vals: Float64Array) => {
+    const bx = new Int32Array(len * oct), u = new Float64Array(len * oct);
+    let f = 1;
+    for (let o = 0; o < oct; o++) {
+      const off = o * len, sh = o * shift;
+      for (let k = 0; k < len; k++) {
+        const p = vals[k] * scale * f + sh;
+        const pi = Math.floor(p), fp = p - pi;
+        bx[off + k] = pi * mul;
+        u[off + k] = fp * fp * (3 - 2 * fp);
+      }
+      f *= 2.1;
+    }
+    return { bx, u };
+  };
+  const nxs = new Float64Array(width), nys = new Float64Array(height);
+  for (let i = 0; i < width; i++) nxs[i] = lonOf(i) / 9;
+  for (let j = 0; j < height; j++) nys[j] = latOf(j) / 9;
+  const hx = makeOctTable(width, 4, 4, 13.1, 57, nxs), hy = makeOctTable(height, 4, 4, -7.7, 131, nys);
+  const rx = makeOctTable(width, 9, 3, 13.1, 57, nxs), ry = makeOctTable(height, 9, 3, -7.7, 131, nys);
   const mareIdx = new Int32Array(MARIA.length);
   const mareDist = new Float64Array(MARIA.length);
   for (let j = 0; j < height; j++) {
     const latDeg = latOf(j);
     toMare.row(j);
     const rowOff = j * width;
-    const ny = latDeg / 9;
+    const ny = nys[j];
+    const hy0 = hy.bx[j], hy1 = hy.bx[height + j], hy2 = hy.bx[2 * height + j], hy3 = hy.bx[3 * height + j];
+    const hv0 = hy.u[j], hv1 = hy.u[height + j], hv2 = hy.u[2 * height + j], hv3 = hy.u[3 * height + j];
+    const ry0 = ry.bx[j], ry1 = ry.bx[height + j], ry2 = ry.bx[2 * height + j];
+    const rv0 = ry.u[j], rv1 = ry.u[height + j], rv2 = ry.u[2 * height + j];
     for (let i = 0; i < width; i++) {
       const lon = lonOf(i);
-      const nx = lon / 9;
+      const nx = nxs[i];
       // Only compute mare edge noise when at least one mare is within 1.6× radius, and mottled albedo when mare > 0.
       let mareHits = 0;
       for (let k = 0; k < MARIA.length; k++) {
@@ -322,11 +346,27 @@ function bakeMoonTextureUncached(width = 512, height = 256): THREE.DataTexture {
           mare = Math.max(mare, 1 - THREE.MathUtils.smoothstep(mareDist[h] + edgeN * mr * 0.45, mr * 0.7, mr * 1.12));
         }
       }
-      // Highland brightness and texture; maria darker, slightly mottled.
-      const hi = 0.92 + (fbm(nx * 4, ny * 4, 4, lat) - 0.5) * 0.22;
+      // Highland brightness and texture (using row/column precomputed octave tables); maria darker, slightly mottled.
+      let b, a, bb, c, d, u, s = 0;
+      b = hx.bx[i] + hy0; u = hx.u[i]; a = latticeHash(b, lat); bb = latticeHash(b + 57, lat); c = latticeHash(b + 131, lat); d = latticeHash(b + 188, lat);
+      s += 0.5 * (a + (bb - a) * u + (c - a) * hv0 + (a - bb - c + d) * u * hv0);
+      b = hx.bx[width + i] + hy1; u = hx.u[width + i]; a = latticeHash(b, lat); bb = latticeHash(b + 57, lat); c = latticeHash(b + 131, lat); d = latticeHash(b + 188, lat);
+      s += 0.25 * (a + (bb - a) * u + (c - a) * hv1 + (a - bb - c + d) * u * hv1);
+      b = hx.bx[2 * width + i] + hy2; u = hx.u[2 * width + i]; a = latticeHash(b, lat); bb = latticeHash(b + 57, lat); c = latticeHash(b + 131, lat); d = latticeHash(b + 188, lat);
+      s += 0.125 * (a + (bb - a) * u + (c - a) * hv2 + (a - bb - c + d) * u * hv2);
+      b = hx.bx[3 * width + i] + hy3; u = hx.u[3 * width + i]; a = latticeHash(b, lat); bb = latticeHash(b + 57, lat); c = latticeHash(b + 131, lat); d = latticeHash(b + 188, lat);
+      s += 0.0625 * (a + (bb - a) * u + (c - a) * hv3 + (a - bb - c + d) * u * hv3);
+      const hi = 0.92 + (s - 0.5) * 0.22;
       const w = 1 - mare * 0.75;
       let albedo = (mare > 0 ? hi + (0.5 + (fbm(nx * 2.5 + 40, ny * 2.5, 3, lat) - 0.5) * 0.14 - hi) * mare : hi) + cAlbedo[rowOff + i] * w;
-      const relief = 0.5 + (fbm(nx * 9, ny * 9, 3, lat) - 0.5) * 0.6 * (1 - mare * 0.7) + cRelief[rowOff + i] * w;
+      s = 0;
+      b = rx.bx[i] + ry0; u = rx.u[i]; a = latticeHash(b, lat); bb = latticeHash(b + 57, lat); c = latticeHash(b + 131, lat); d = latticeHash(b + 188, lat);
+      s += 0.5 * (a + (bb - a) * u + (c - a) * rv0 + (a - bb - c + d) * u * rv0);
+      b = rx.bx[width + i] + ry1; u = rx.u[width + i]; a = latticeHash(b, lat); bb = latticeHash(b + 57, lat); c = latticeHash(b + 131, lat); d = latticeHash(b + 188, lat);
+      s += 0.25 * (a + (bb - a) * u + (c - a) * rv1 + (a - bb - c + d) * u * rv1);
+      b = rx.bx[2 * width + i] + ry2; u = rx.u[2 * width + i]; a = latticeHash(b, lat); bb = latticeHash(b + 57, lat); c = latticeHash(b + 131, lat); d = latticeHash(b + 188, lat);
+      s += 0.125 * (a + (bb - a) * u + (c - a) * rv2 + (a - bb - c + d) * u * rv2);
+      const relief = 0.5 + (s - 0.5) * 0.6 * (1 - mare * 0.7) + cRelief[rowOff + i] * w;
       // Ray systems (skip far latitudes before spherical arc/atan2).
       for (let ci = 0; ci < RAYED.length; ci++) {
         const [clat, clon, cr, len, bright] = RAYED[ci];
