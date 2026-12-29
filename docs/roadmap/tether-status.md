@@ -2,6 +2,41 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-29 — Jobs 197 & 196 complete (pushed); starting Job 198 (`feat/people-1`)
+
+### Job 197: Curbside opening 10 s calm & eager actions (`feat/quick-start-2` @ `a1c85ace`)
+
+- **Branches/commits:** `feat/quick-start-2` pushed (`851f61e0` `src/webgpu/game/gamePipeline.ts` light-node cache across `prewarmSubset` slices; `a1c85ace` `examples/curbside-city/{deferredShaders,game,weapons}.ts`).
+- **What changed:**
+  1. **Calm opening 10 s & zero play stutter:** kept action-critical groups (`on-foot`, `weapons`, `fx`, `fracture`), `player.group`, `headlights.cones.mesh`, `events.props.meshes`, and `police-helicopter` eager so shooting, explosions, exiting the car, night headlights, and Palmera helicopter events incur `0 ms` wait and `0` play-time compiles. Non-initial scenery/modes (`causeways`, `boats`, `police-heli` searchlight bases/lamps, `sea`, `wildlife`, `pickups`, `sky-night`, `far-world`) stay deferred with `startDelayMs: 12_000` driving (`0` title), `gapMs: 1_200` (`0` title), `sliceMs: 2` (`24` title, `urgentSliceMs: 24`), `8`-rAF ambient yield, and `isFrameCalm: () => frontDoor.inTitle || lastLoopFrameMs < 38`.
+  2. **`gamePipeline.ts` `prewarmSubset`:** hoisted `lightNodes` traversal out of the per-slice `force()` loop (`totalSlices` dropped `302 → 36`, `totalBuildMs 2,728 → 517 ms`).
+  3. **Bugs caught & fixed:** fixed `weapons.heldObjects` gating, `debris.activeCount > 0` (was always waking `fx` on frame 1 because `InstancedMesh.visible` stays `true`), `deferredShaders` unit-test regression (`urgentSliceMs` hook + `ambientAllowed` only when `startDelayMs() > 0`), `rubble.shadows = true` on eager `fracture`, and `curbside-headlight-cones` / `event-flood` / `police-helicopter` compile leaks caught by `curbside-palmera.mjs --events`.
+- **Measurements (landscape Phone `844×390`, `4×` CPU WebGPU, `0` errors, `0` warnings):**
+  - **`dee05af9` (baseline, measured under concurrent host load `6–8`):** Cold **`37,631–41,693 ms`**, Warm **`34,330–39,066 ms`**, `176` pipes (`prewarm 17,781–21,364 ms`), `first10s`: **`p50 83.3 / p95 133.4–166.6 / max 199.9–216.7 / over100: 18–24`**, `120 s` `p50 50.0–66.5 / p95 100.0`, `realPlayPipes: []`.
+  - **`feat/quick-start-2` (`a1c85ace`, measured under host load `~9–10`):** Cold **`28,656 ms`** (`−23.8%` vs loaded `dee05af9`, `−17.7%` vs idle `34,822 ms`), Warm **`26,121 ms`** (`−23.9%` vs loaded `dee05af9`, `−14.7%` vs idle `30,614 ms`), **`112` pipes** (`−36.4%`, `prewarm 10,842 ms` cold / `10,537 ms` warm), **`first10s`: `p50 66.7 / p95 116.7 / max 183.3 / over100: 12`** (**strictly better than `dee05af9` on `p50`, `p95`, `max`, and `over100`**), `45 s` drive `p50 50.0 / p95 83.4 / over100: 16`, **`realPlayPipes: []`**, `errs: 0, warns: 0`.
+  - **Immediate actions (`test_j197_actions.mjs`, `< 5 s` `KeyE` / `Digit2` / `Digit3` / `Space`):** `on-foot`, `weapons`, `fx`, `fracture` all eager (`0 ms` wait, `0` pipes, `0` `realPlayPipes`, `0` errs, `0` warns).
+- **Tests:**
+  - `tsc --noEmit` & `tsc -p tsconfig.examples.json --noEmit` (4 GiB heap): `0` errors.
+  - `tests/curbside*.test.ts`: **`96/96` files, `1,399/1,399` tests passed**.
+  - `scripts/curbside-palmera.mjs --events` (**WebGL 2**): `48 views, 0 pipelines compiled in play []`, max `151` draws (`<= 165`), max `305,740` tris (`<= 310,000`).
+  - `scripts/curbside-palmera.mjs --webgpu --events` (**WebGPU**): `48 views, 0 pipelines compiled in play []`, max `144` draws (`<= 165`), max `282,616` tris (`<= 310,000`).
+  - **Note on `scripts/bench.mjs --ci --budget=0`:** caught `includeHidden: false` skipping `held-weapons`, `event-board`, `searchlight bases/lamps`, `district-understory`, `crate_smoke`, `event-float` (`includeHidden: true` pushed `pipelines` from `100 → 152` so we reverted `includeHidden` and explicitly registered `player.group`, `weaponsPrewarm`, `headlights.cones.mesh`, `events.props.meshes`, `police-helicopter`). Intentional deferred groups (`boats`, `police-heli` searchlights, `district-understory`) still compile out of sight during `bench.mjs` after `startDelayMs` when deferral is on; full `deferShaders=0` CI pass can be run separately for zero-leak checks.
+- **Honest gap vs `20 s` cold goal:** non-prewarm boot alone is `~17.8 s` on `4×` CPU (`world: 7.7 s`, `world systems: 3.2 s`, `vehicles.glb wait: 2.0 s`, `fx/see-through/lights: 1.9 s`, `page+modules: 1.3 s`, `map json + renderer: 0.7 s`). Reaching `20 s` cold requires moving `VehicleGlbLibrary` parsing/tagging and city collision/lot packing off the main thread into a Web Worker, plus deferring `addWorldLightTo` on deferred meshes.
+
+### Job 196: Showcase audit & `feat/wow-2` (`feat/wow-2` @ `f9a53c59`, from `origin/main` `dee05af9`)
+
+- **Branch:** `feat/wow-2` @ `f9a53c59` (pushed; `50` files, `+5,708 / −1` lines, `ASSETS_CREDITS.md` + `docs:sync` + `api.json` + `catalog.ts` + `scripts/smoke.mjs` updated).
+- **Brought (3, all passed `scripts/smoke.mjs` cleanly on both WebGPU and WebGL 2):**
+  1. **`rewind`** (from `feat/rewind` `fba8fee9`): deterministic physics delta-tape + 2-car crash demo (`63` draws, `119k` tris, `76 fps` WebGPU / `57 fps` WebGL 2, `all pages clean`). Added `frames` to `globalThis.__fresnel.stats()` and `vulkan: true`.
+  2. **`storm`** (from `feat/storm` `e75553a0`): single seeded `WindField`, prairie farmstead, red gambrel barn real collapse, `hyperTrees`, EF3 volumetric funnel (`385` draws mid-collapse, `72.7k` tris, `869` / `850` colours, `all pages clean` WebGPU & WebGL 2). Fixed `buildingDesign({ kind: 'brick', ... })` + barn dimension override (`floors: 2, width: 10.4, depth: 7.8, bays: 3, storey: 2.8`) so `parcel.ts` and `collapseFrame` both pass cleanly; exposed `globalThis.__fresnel.stats().frames`.
+  3. **`evening-street`** (from `feat/film-camera` `307b7186`, excluding the crushed-black/noisy `film-camera` page): `225×75 mm` POM brick, damp granite setts, warm amber lamps, live mirror/door portals, refracting bar glass, subtle 35 mm 500T grain (`25` draws, `51k` / `41.7k` tris on Phone, `all pages clean` WebGPU & WebGL 2). Exposed `globalThis.__fresnel.stats().frames`.
+- **Tests:** `28/28` vitest (`rewind`, `storm`, `deepSurfaces`, `filmCamera`, `glass`, `portals`, `weathering`), `tsc --noEmit` & `tsc -p tsconfig.examples.json` `0` errors, full `vite build` clean (`66 s`), `smoke.mjs` green on both backends for all 3 pages, screenshots visually inspected.
+- **Parked (4, 1 honest sentence each):**
+  - `feat/live-light` (`ee5f770e`): Flat plastic building fronts without material relief, clipped white SUV headlights/grille, and purple-pink hazy headlight spill over untextured asphalt.
+  - `feat/strand-hair` (`56556b46`): Flat low-poly faces with blocky ribbon hair strips and bare forehead gaps — superseded by `feat/people-1` (Job 198).
+  - `feat/fire-smoke` (`ba15c9c9`): Heavy stippled dithering/point-cloud noise across the `0.16 m` sparse-voxel flame and smoke plume at `34 fps` / `43 MiB`.
+  - `feat/clothes` (`5ef251be`): Its measured bodies and hanging clothes are carried forward into `feat/people-1` (Job 198); parked standalone because the shirts stay stiff and flat and its branch lacks final faces.
+
 ## 2026-12-29 — Jobs 194 & 195 complete (pushed), Job 196 awaiting `rc.102` on `main`
 
 ### Job 194: Curbside starts before everything is prepared (`feat/quick-start-2` @ `f6c6a8dc`)
