@@ -1,5 +1,13 @@
 # Studio work log
 
+## 74 · motion, piece effects and materials · 9bf21569 on feat/studio-documents
+
+[Start and test the editor](https://github.com/pydron-bot/mo-game/blob/9bf21569/docs/studio/authoring.md). **Motion** samples the chosen game move into a graph on Studio’s timeline. All twenty moves validated. **Piece art** opens the existing material shelf and effects designer. Play piece shows the finish on the props and the effect at the first prop or obstacle. Edits travel with the project and can be undone. The only pond change names the prop group so Studio can find it.
+
+Typecheck, all 48 tests in 25 files and the production game build passed. I ran `scripts/mo-designers.mjs` on the 390 × 756 touch profile and checked its screenshots. The test verified the actual Play backend twice, WebGPU and WebGL 2, both software. It saved and reloaded the score and dash graph, scrubbed to 0.10 s, opened the material shelf, applied brick to Timber Jetty and attached a campfire. The finish and effect survived reload and appeared in Play. The test also measured a nonzero audio signal. Set `ROADMAP_SHOTS` to reproduce music.jpg, motion.jpg, finish.jpg and piece.jpg.
+
+**Limits** · Authoring needs the engine checkout. The graph uses the standard Studio body and is a project copy. It does not drive the game's live combat poses. Finishes and effects are for individual piece rehearsal. House editing is still local pending owner approval. The head review and the room publication question are still open.
+
 ## 74 · music · 8585c12 on feat/studio-documents
 
 Run `node scripts/mo-desk.mjs /path/to/fresnel-engine` from the game after setting up the engine package. The authoring server reads the existing Studio designers from the engine checkout. Choose a level, Designers → Music, write a score from the original Moonlit Pond mood, set the tempo, save and return to Play here. Tap Music to listen. Levels with the same music ID share the project score. I exported the mood constant from src/audio.ts so there is one source.
