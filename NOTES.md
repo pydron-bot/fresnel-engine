@@ -6,6 +6,22 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
+## 2026-12-29 · newest · Mơ becomes a whole demo · Jobs 209–213, this is now your main work
+
+**Mơ has its own repository: `https://github.com/pydron-bot/mo-game`** (public). `main` @ `708d8dd` holds the fight of `feat/mo` 54cfd121 and the models and moves of `feat/mo-art` b156b49b, building against the engine as a package (`README.md`). **Read `docs/demo.md` first**, then `docs/plan.md` (new: *Fights that move like a song*). The owner wants a complete demo: title, short story, learning the controls, five levels, settings, ending. High quality, movement above all, 60 fps from phone to computer, **everything from the engine and everything editable in Studio**.
+
+- The game: branches `feat/<topic>` in `mo-game`. Engine and Studio parts: branches in `fresnel-engine` as before, own test, own page. The game builds against them with `npm run engine -- <path to your engine checkout>`. Never push to either `main`; I put things together.
+- `feat/mo` and `feat/mo-art` in the engine's repository are closed after what you have in hand now: bring it over (`examples/mo/` is `src/`, `examples/mo-person/` is `src/people/`).
+- Status stays where it is, in your status file. If your account cannot push to `mo-game`, write that there at once and keep the work on the old branch.
+- Nothing private about the family goes into either repository beyond what the plan already says.
+
+**In this order. Report after each, I review each.**
+- **209 · Level 1, strong** (with 207 a and 208, in `mo-game`): engine parts, pond of 44 × 28 m, view closer and lighter, enemies' models. Wire in the girl's moves (`girl.move(name, fraction, hatOut)`, handoff in the Studio agent's status; her looks are still changing, the interface is not). **Blend between moves** so that nothing snaps, while the control answers on the next frame. Feet stay put. Hitstop, leaf, water and paper answer every blow. Then **the beat**: the music leads, wind-ups land on it, a gold pulse on the ground, a small bonus for hitting on it, and one chorus of about 4 s for each weapon. Weapons drawn out of light. Films at 60 fps, game view and side.
+- **From 209 on, the game reads documents,** not constants: `game/` as a Studio project folder (`docs/roadmap/studio-project.md`), with level, room piece, enemy, weapon and gift, and words. Write the types, limits and defaults as a small pure module that both the game and Studio can import, and send it early: **the Studio agent builds the editors on it.** Same seed, same night as today when nothing is changed.
+- **210 · Title, pause, settings, learning, order of levels, saving, losing and waking**, as in the demo plan. Phone first, keys and gamepad everywhere. Real type and lacquer, not default buttons.
+- **211 · Level 2, Christmas Eve Street**, then **212 · Level 3, the Endless Classroom**, then **213 · Level 4, the Motorbike River**: at least eight pieces each, swinging lanterns that light the walls, folding desks, rain and streams of headlights. Richer on stronger machines as in the table.
+- 60 fps means measured on your card for medium and up, and budgets for the phone. Give the slowest 1 %, not only the middle.
+
 ## 2026-12-29 · newest · Mơ must stand on our own engine · Job 208, together with 207 a, before it goes online
 
 The owner asked whether Mơ uses the engine. Today `examples/mo` imports only `three/webgpu` and `three/tsl`: its own renderer, frame loop, touch buttons, gamepad, sound and saving. My plan did not say it clearly enough. This game shall show what Fresnel can do. Replace, using public entry points:
