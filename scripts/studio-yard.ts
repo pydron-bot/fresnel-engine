@@ -3,6 +3,8 @@ import { box } from '../src/experimental/scene';
 import { emptyTile } from '../src/experimental/worldTiles';
 import { ModelCatalog } from '../tools/editor/models';
 import { WorldView } from '../tools/editor/worldView';
+import { GamePipeline } from '../src/webgpu/game/gamePipeline';
+import { copyVariation } from '../src/experimental/copyVariation';
 
 export async function measure(backend: string) {
   const renderer = new T.WebGPURenderer({ forceWebGL: backend === 'WebGL 2' });
@@ -48,6 +50,8 @@ export async function measure(backend: string) {
   view.terrainMeshes()[0].visible = true;
   const full = frame();
   const actual = (renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend;
+  view.dispose();
+  models.dispose();
   renderer.dispose();
   return {
     backend: actual ? 'WebGPU' : 'WebGL 2',
@@ -56,9 +60,6 @@ export async function measure(backend: string) {
     full,
   };
 }
-
-import { GamePipeline } from '../src/webgpu/game/gamePipeline';
-import { copyVariation } from '../src/experimental/copyVariation';
 
 export async function yard(backend: string) {
   const scene = new T.Scene(),
@@ -141,6 +142,15 @@ export async function yard(backend: string) {
     prev = now;
   }
   api.createRenderPipeline = create;
+  // Keep the loaded yard alive across the post-GC memory sample and close view.
+  Object.assign(window, {
+    closeView: () => {
+      camera.position.set(1.2, 3.7, 16);
+      camera.lookAt(-2, 1, 10);
+      view.update(1 / 60);
+      pipeline.render(1 / 60);
+    },
+  });
   samples.sort((a, b) => a - b);
   return {
     backend: (renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend ? 'WebGPU' : 'WebGL 2',
@@ -149,7 +159,7 @@ export async function yard(backend: string) {
     triangles,
     compiled,
     warmed: warm.pipelines,
-    medianMs: samples[12],
+    medianMs: (samples[11] + samples[12]) / 2,
     p95Ms: samples[22],
     ...renderer.info.memory,
     failed: pipeline.failed,

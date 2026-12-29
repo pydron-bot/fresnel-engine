@@ -61,14 +61,23 @@ try {
     assert.equal(result.backend, backend);
     assert.deepEqual(result.copies, { drawCalls: 4, triangles: 9680 });
     const cdp = await page.context().newCDPSession(page);
+    // Discard the baseline renderer before reading yard memory.
+    await page.reload();
+    await cdp.send('HeapProfiler.collectGarbage');
     const metrics = await page.evaluate(
       async (backend) => (await import('/scripts/studio-yard.ts')).yard(backend),
       backend,
     );
+    await cdp.send('HeapProfiler.collectGarbage');
     console.log(metrics, await cdp.send('Runtime.getHeapUsage'));
-    if (shots) await page.screenshot({ path: shots + '/' + backend + '.png' });
+    if (shots) {
+      await page.screenshot({ path: shots + '/' + backend + '.png' });
+      await page.evaluate(() => window.closeView());
+      await page.screenshot({ path: shots + '/' + backend + '-detail.png' });
+    }
     assert.equal(metrics.backend, backend);
     assert.equal(metrics.stats.copies, 300);
+    assert.deepEqual(metrics.stats, { copies: 300, before: 1450, draws: 127 });
     assert.ok(metrics.draws > 0 && metrics.draws <= 165);
     assert.ok(metrics.triangles > 100000 && metrics.triangles <= 310000);
     assert.equal(metrics.compiled, 0);
