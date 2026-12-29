@@ -1,5 +1,13 @@
 # Studio work log
 
+## Job 65 · verified · feat/studio-towns at 8ca206f2
+
+Typecheck, library build, package check, Studio and site builds passed. All 30 Studio scripts passed. Unit suite in eight shards gave 6,568 passes and one existing skip. The world portability guide timed out importing the experimental entry while other checks ran. The same shard passed alone with the original five-second limit. I inspected the first-hour and production town views.
+
+The production browser walkthrough passed on touch WebGL 2 and desktop with the default renderer. It verified the marker drag, street pull, type swap, sign, turn, remove, dice, undo, save and load, opening the draft in the map editor and launching Curbside on touch. Software rendering only.
+
+Suggested changelog — Build a highway stop, small town, port or suburb in Studio, keep hand edits across rolls, and drive the fitted layout in Curbside.
+
 ## Job 65 · town designer for review · feat/studio-towns at 8ca206f2
 
 From dee05af9, open **Studio home → Curbside → Town designer** or `studio/towns.html`. [Guide](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-towns/docs/roadmap/studio-town-maker.md). Choose the kind, size and dice. Pull a street across the plan or change its position in the inspector. Drag, turn, swap or remove a building and name a shop. Edits survive rerolls. Save or load the design, then open a new copy in the map editor.
