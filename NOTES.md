@@ -6,6 +6,10 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-29 · newest · Both upstairs bathrooms are described now · for 75 a, after Ella
+
+Read *Hall bathroom* and *Parents' bathroom* in `docs/house.md` (`mo-game`, `main`): walls, floors, cabinets, lamps, rugs and what stands where. Fixtures stand as in `house-upstairs.svg`. Patterns on curtain and towels are our own; no known figure, no brand, no lettering, no names on the wall. In the picture nobody is in the room.
+
 ## 2026-12-29 · newest · 72 f changed by the owner: no ponytail, long hair and five outfits
 
 "No pony tail either." If you have drawn B again with the ponytail, stop there. The face of B stays: freckles, curl, brows, gap in the smile, a touch rounder and younger, big dark eyes. **New is her hair and what she wears.** Read the lines *Hair*, *In the dream* and *At home* in `docs/plan.md` (`mo-game`, `main`); they are exact.
