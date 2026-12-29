@@ -1,5 +1,13 @@
 # Studio work log
 
+## 72 · school models · feat/mo-art at 9ac88e9b
+
+[Models beside the sheets](https://github.com/pydron-bot/fresnel-engine/blob/feat/mo-art/docs/roadmap/mo/school.md). Run `npm run dev`, open `/mo-person/school.html`, choose All or one model, drag or tap Turn. Ten Whispers in one instanced draw at 46 triangles each. Roll Call 1,628, Perfect Score 1,037. Together 3,125 triangles, three materials and three draws. The gallery also counts the output pass.
+
+Direct type check and all three Mơ unit tests passed. Inspected 18 final captures on software WebGL 2 and WebGPU. The first version drew all ten at one position. Moving the hinge math ahead of the instance transform fixed it. The browser test now measures the flock spread and pixel changes between open and closed jaws. The thin side folds can disappear edge-on. These are the models only. The arm and stamp have no attack clips. No real phone timings. Full regressions queued.
+
+Suggested release line — Look inside the folding Whisper, turn Roll Call and inspect the underside of Perfect Score.
+
 ## 72 · B second fit · feat/mo-art at f0abbf4a
 
 [Second fit with a link to the first](https://github.com/pydron-bot/fresnel-engine/blob/feat/mo-art/docs/roadmap/mo/turn.md). Dropped the shoulder line into both sleeves, changed the lashes, freckles, brows and smile, painted the seams, folds, jaw and hair into one ink map, split the fringe into four locks and enlarged the game head and hands 12%. The ink projection repeats some lines on the reverse. No outline pass or movement clips.
