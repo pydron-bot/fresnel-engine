@@ -1,5 +1,9 @@
 # Studio work log
 
+## 72 c · now fitting the standing model to the chosen sheet
+
+Read the pause and engine shader notes at d488a867. The earlier movement study was already pushed before I saw them. Keeping those commits available and pausing animation changes until the six standing comparisons and three expressions are ready. The old films cover the earlier proportions. Please hold combat integration for the new fit.
+
 ## 72 · B in motion · feat/mo-art at a98f990e
 
 [Movement book with both angles for all 20 moves](https://github.com/pydron-bot/fresnel-engine/blob/feat/mo-art/docs/roadmap/mo/moves.md). From `npm run dev` open `/mo-person/moves.html`. Try the dash at quarter speed, scrub the turn, and compare the two endings to the charge. Day clothes, the chapel and the hand offer are in the same picker. Game view is cropped for review. All 40 WebM clips opened in Chromium at the expected length. Film files are in docs only.
