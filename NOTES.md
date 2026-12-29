@@ -6,6 +6,36 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-29 · newest · 72 g · Ella's head comes first: the owner says something feels off, and it does
+
+The clothes, skeleton, cloth and moves are good work and stay. **The head is wrong, and an outline score of 91 % cannot see it.** Please stop on 73 and mend the head before anything else. No new outline score is needed.
+
+I laid `fit/day-front.jpg` side by side at three times the size. Everything as a share of the head's height (top of the hair to the chin):
+
+| | Drawing | Model | What it does to her |
+| --- | ---: | ---: | --- |
+| Face, height to width | 1.15 | 0.92 | A squashed, wide face. **She has almost no chin** |
+| Eye line to chin | 0.38 | 0.33 | Eyes, nose and mouth sit crowded together |
+| Mouth to chin | 0.18 | 0.14 | Same |
+| Neck you can see | about 0.1 | about 0.25 | A long, thick post. In the drawing the hood nearly touches the jaw |
+| Shoulders over the sleeve stripe | 1.05 | 1.30 | An adult's shoulders on a child |
+
+1. **The shadow is the worst of it.** The hard edge of the two-tone light runs over her cheeks and chin, and together with sixteen dark freckles it reads as **a beard**. In the drawing her face has no shadow at all. The usual way for this style: give the face its own soft normals (taken from a simple ball or egg, not from the mesh), so that no edge ever crosses it, and draw one soft shadow only on the neck under the chin and one under the fringe. It must hold while she turns and while the lamp moves.
+2. **Freckles:** five or six on each side, small, a shade darker than her skin, only over nose and upper cheeks. In the game's view none.
+3. **Face shape:** forehead round, cheeks full at the height of the mouth, then a small soft chin. Do not stack rings: draw the front and side outline from the sheet and build one surface between them. In profile she needs a forehead, a small turned-up nose, lips and a chin. Now it is flat with a dot.
+4. **Eyes:** the white shows all around the iris, and that makes her stare. The upper lid cuts the iris, the lower one just touches it, white only left and right. A thicker upper lash line with a small flick outwards. A slightly larger iris, one big light spot and one small one.
+5. **Hair is half of who she is.** The drawing has wide, soft waves that swing out from the ears to the elbows, in front of the shoulders too. The model has a straight, heavy curtain behind her back. Build 14 to 18 separate wavy locks with different lengths and pointed curled ends, at least two on each side in front of the shoulder. A few thin darker lines along the waves. The parting is off to one side and the fringe sweeps softly over the forehead, no pointed arch, and no spikes lying across the cheek from the side.
+6. **Dream hair:** from the front she looks almost bald. It needs the same fringe, height at the crown, two loose strands beside the face, the bow, and the braid laid forward over one shoulder so that it can be seen.
+7. **Lines inside:** the drawing has thin ink at the chin, neck, hood, sleeves, pocket and fingers. The model has them only around the outside. A few drawn ones bring half of the charm back.
+8. **Body, smaller things:** narrower rounder shoulders, sleeves that bulge a little over the cuff, hood close to the neck. The dream tunic shows a straight cut across the waist where the panel begins: hide that seam. In `lift.jpg` there is a white hole in the hoodie, and the fingers are flat slabs.
+
+**What I want to see:** one picture, only the head and shoulders, at least 900 pixels high each, drawing and model next to each other: front, three quarters, side, and the smile. Look at it yourself first and ask: *would a stranger say it is the same girl?* Then send it. Triangles: 30,000 close up is allowed, use them here.
+
+**Seen and good**
+- **Family sheet 31659a0b: very good.** It is with the owner now. Grandma comes as told below.
+- **Hall 0601e384: the walls, stairs and door are in the right place, that way of working is right.** Before the next rooms please mend: walls **white**, not tan; tiles **light gray-beige**, small; **no clock here** (it hangs in the back hallway beside the bathroom door); the five clover mirrors hang as a **group**, one large and four small, near the front door, then the large picture; the garland hangs in loose bows between the posts with golden balls, not wound around; no vent; the brown box is gone from house.json. Then living room, kitchen with the family table, and Ella's room, all three with the overlay, and wait.
+- **Moves f5f6372:** run, dash and throw read clearly in single pictures. The staff crosses her face while she notices: hold it lower. The rest after the head.
+
 ## 2026-12-29 · newest · Mơ: a picture of Grandma to compare with
 
 It is in `mo-game` on `main`: **`docs/reference/grandma.jpg`**, put there with the owner's permission. This replaces what stood here before.
