@@ -2,6 +2,24 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-29 — Job 218 (`mo-game` `feat/j218-ella`): Studio's new Ella in dreams, home & scooter
+
+Answering `origin/wip/tether-notes` (`8140e589`, `6b861c0e`).
+- Pushed `fresnel-engine` `feat/mo-engine-218` (`6b3b8806`) combining `feat/overhead-view` (`95ac8802`) + pure `src/experimental/cloth/*` from `feat/worn-cloth` (`e2fe3cbb` + `57dbbf0c`); updated `mo-game/package.json` `engineCommit`.
+- Imported Studio's `src/people/child/*` from `feat/child-model` `a126fff7` (+ 1-line `shaft` getter from `25d8b68c`) and move modules (`choreography`, `perform`, `quiet`, `ride`, `score`) from `feat/child-moves` `25d8b68c` (+ `export` on `Pose`/`blend`/`action` in `src/people/moves.ts`).
+- Built external drop-in adapter `src/people/childAdapter.ts` with a shared double-sided 16 mm depth-pushed ink-outline shell (`0x1d110d`, signed-volume outward normals, `>= 1 px` screen-scaled width, skips automatically if `body.userData.hasFullOutline === true`). Wired `dream` (`close = false`) and `hoodie` (`close = true` desktop / `false` phone) into `MoRenderer` alongside prewarm and scooter riding (no duplicate scooter mesh, `Hat and staff` hidden while riding).
+- **Budgets & P1000 (`docs/proof/j218/`, 4 JPEGs `48–78 KB` each, zero films):**
+  - `dreamPlay`: **`12,532` tris** (`10,034` + `2,498` ink, `<= 15k`), `6` draws, `6` mats.
+  - `hoodiePlay` (phone): **`14,382` tris** (`11,284` + `3,098` ink, `<= 15k`), `4` draws, `4` mats.
+  - `hoodieClose` (desktop): **`29,858` tris** (`24,758` + `5,100` ink, `<= 30k`), `4` draws, `4` mats.
+  - WebGPU: `startMs: 2,960 ms`, **`compiledAfterStart: 0`**, `54` draws, `17.31 ms`, `0` errors.
+  - Phone WebGL 2: `startMs: 1,794 ms`, **`compiledAfterStart: 0`**, pond `99` draws (`17.75 ms`, `hero 0.246`), river scooter `78` draws (`16.78 ms`, `hero 0.239`), `0` errors.
+  - `typecheck` 0, `build` `7.26 s`, `vitest` (`moChildAdapter`, `moScooter`, `moMirror`, `moHouseFaces`, `moLevels`) 5/5 files 7/7 PASS. All 4 JPEGs inspected visually.
+- Honest notes: total allocated materials is `43` (up from `39` due to `WornClothRig` tunic panels + ink shell; active rooms outside pond stay `< 40`), and abrupt foot-brake stops briefly whip `WornClothRig` braid/back-panel inertia forward.
+- Next: **Job 219 (`feat/j219-home`)**, then **Job 220 (`feat/j220-mirror`)**.
+
+---
+
 ## 2026-12-29 — Job 217 (`mo-game` `feat/j217-house-faces`): `faces`-driven furniture, `rainbow dumpling`, window-side camera swings
 
 Answering `origin/wip/tether-notes` (`93181374`) and `mo-game` `origin/main` (`d811281`).
