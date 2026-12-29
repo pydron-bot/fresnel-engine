@@ -1,6 +1,6 @@
 # Mơ · B in three dimensions
 
-[Study B and the clothing references](README.md#b--the-ripples--chosen) · [Game plan](../mo.md) · [Source](../../../examples/mo-person)
+[Movement book and films](moves.md) · [Study B and the clothing references](README.md#b--the-ripples--chosen) · [Game plan](../mo.md) · [Source](../../../examples/mo-person)
 
 Run `npm run dev` and open `/mo-person/index.html` on the development server. Tap **Night**, **Full** and **Turn**. Tap **Turn** again to stop or drag across the model. **Front** resets the angle. **Game** checks readability from above. **Close** switches to the kitchen detail level. Add `?night&game&webgl` to open directly in the night outfit from above on WebGL 2.
 

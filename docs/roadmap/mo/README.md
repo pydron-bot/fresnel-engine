@@ -1,6 +1,6 @@
 # Mơ · concept review
 
-[Prototype plan](../mo.md) · [Generation prompts and rights](../../../ASSETS_CREDITS.md)
+[Movement book and films](moves.md) · [Prototype plan](../mo.md) · [Generation prompts and rights](../../../ASSETS_CREDITS.md)
 
 The owner chose B with the ponytail and A with the moonlit pond for the entire fight. A Vietnamese-American reader and a fluent Vietnamese speaker still need to review them. The family’s region, the heroine’s name and all lettering remain open.
 
