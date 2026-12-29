@@ -557,7 +557,7 @@ export function scaleSV(pts: Pt2[], sCenter: number, vCenter: number, sScale: nu
 export interface LowerState extends TrimmedData { su: number[]; sv: number[]; }
 export interface GreenState extends TrimmedData { su: number[]; sv: number[]; dlo: Pt2[]; ws: Pt2[]; bl: Pt2[]; }
 
-export function buildExterior(M: MeshCollector, ctx: BodyContext, D = 1.0, gaps = true, detail = 3): LowerState {
+export function buildExterior(M: MeshCollector, ctx: BodyContext, D = 1.0, gaps = true, detail = 3, darkEdges = false): LowerState {
   const { L, VL, fx, rx, hub, arch, mapX, mapZ, spec } = ctx;
   const c = 0.024 * D;
   const [su, svRaw] = arclen(L, 9, 5);
@@ -656,7 +656,7 @@ export function buildExterior(M: MeshCollector, ctx: BodyContext, D = 1.0, gaps 
   for (const x of an) sa.push(sa[sa.length - 1] + x);
 
   const td = trimmed(L, cl, seeds, lodGrid(20, q), lodGrid(11, qv), sa, sv);
-  const st = { strips: detail >= 2, gap: gaps ? 0.0022 : 0, r: gaps ? 0.0018 : 0 };
+  const st = { edgemat: darkEdges ? 'dark' : undefined, strips: detail >= 2, gap: gaps ? 0.0022 : 0, r: gaps ? 0.0018 : 0 };
   for (const n of ['hood', 'fender', 'fdoor', 'rdoor', 'quarter', 'fbumper', 'rbumper', 'trunk']) {
     const T = td.reg.get(n);
     if (T) panel(M, 'body', 'paint', L, td.prm, T, td.lb, st);
@@ -669,7 +669,7 @@ export function buildExterior(M: MeshCollector, ctx: BodyContext, D = 1.0, gaps 
   return { ...td, su, sv };
 }
 
-export function buildGreenhouse(M: MeshCollector, ctx: BodyContext, D = 1.0, detail = 3): GreenState {
+export function buildGreenhouse(M: MeshCollector, ctx: BodyContext, D = 1.0, detail = 3, darkEdges = false): GreenState {
   const { G, VG, mapGX, mapGZ } = ctx;
   const c = 0.022 * D;
   const su: number[] = [0];
@@ -740,7 +740,7 @@ export function buildGreenhouse(M: MeshCollector, ctx: BodyContext, D = 1.0, det
   }
   const td = trimmed(G, cl, seeds, lodGrid(13, q), lodGrid(9, qv), su, sv);
   const roof = td.reg.get('roof');
-  if (roof) panel(M, 'body', 'paint', G, td.prm, roof, td.lb, { gap: 0.002, r: 0.002, depth: 0.012, strips: detail >= 2 });
+  if (roof) panel(M, 'body', 'paint', G, td.prm, roof, td.lb, { gap: 0.002, r: 0.002, depth: 0.012, strips: detail >= 2, edgemat: darkEdges ? 'dark' : undefined });
   const a = { strips: false, gap: 0, r: 0, off: -0.004 };
   const glassMap: [string, string][] = [
     ['ws', 'glass'], ['back', 'glassdark'], ['gf', 'glass'], ['gr', 'glassdark'], ['gq', 'glassdark'],
