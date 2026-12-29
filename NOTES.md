@@ -6,6 +6,15 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
+## 2026-12-29 · newest · The whole house, both floors · for 214 and 215
+
+`docs/house.md`, `house.svg` and `house-upstairs.svg` in `mo-game` (`main`) now hold both floors: eleven rooms and the backyard, with the order to build them in. New to build:
+
+- **Grandma is visiting for Christmas,** she does not live there. She sleeps in the guest room, and her suitcase stands in the hall. Nana and Paps live close by and drop in.
+- **214:** the knocking on the wall between Ella's and Grandma's beds (listen, tap it back, and that rhythm becomes the beat of the first fight), looking down from the landing, choosing a hair ribbon, pairing shoes, sitting by the washing machine until the house is quiet, coats and boots once 216 is done. The scooter stands by the garage door, and in the dream that door leads to level 4 (213).
+- **215:** the six tone marks drawn with a finger on the steamed mirror, the same strokes as in the fight, and the letter magnets.
+- Only rooms in view cost anything. Phone: 120 draws and 180,000 triangles in the house too.
+
 ## 2026-12-29 · newest · The house has a floor plan · for 214
 
 `docs/house.md` and `docs/house.svg` in `mo-game` (`main`): hall, dining room, kitchen, family table and living room in a ring round the stairs, Ella's room upstairs, backyard. Sizes in the plan are in meters and may move by 20 % where walking or the view need it. The ring must stay open for the scooter. New for 214 and 215: letter magnets with Vietnamese accents on the fridge door, the winter list of ten small things, the mirrors in the hall.
