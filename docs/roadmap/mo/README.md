@@ -46,9 +46,16 @@ The stationery, folds, grid and ruling are invented from everyday school supplie
 
 I borrowed B’s ponytail and ripples so the comparison reads before the first swing. When she moves the staff to her left hand, let the gold crack from the shoulder of the free arm. Hold the open palm still long enough to recognize the offer. If A is chosen, both girls should share the bob and crescent.
 
+## Chú Tễu
+
+![Laughing lacquered puppet and three views of the shoulder pivots and base](teu.jpg)
+
+His face is fixed in a grin. Let the joke land in the pause between a tilt of the base and the two arms swinging up. The sheet exposes the controls for study. Follow the profile view for the rod direction and hide the base and rod beneath the water in play.
+
 ## Sources for the drawings
 
 - The collar, long sleeves, split panels over trousers and palm-leaf cone follow [Vietnam Tourism on the áo dài and nón lá](https://vietnam.travel/things-to-do/12-traditional-vietnamese-souvenirs/). The short hem is a gameplay adaptation.
 - The plain segmented staff recalls the bamboo from the [Thánh Gióng story recorded by Vietnam News Agency](https://en.vietnamplus.vn/worshipping-the-four-immortals-vietnams-unique-belief-post39927.vnp). The girl is an original character.
 - Rubbed dark layers, gold and silver leaf and pale eggshell fragments draw on [Vietnam News on sơn mài](https://vietnamnews.vn/sunday/295266/vietnamese-lacquer-art-takes-on-the-world.html). All surface marks here are digitally drawn.
 - [Vietnam Pictorial on Đào Thục](https://vietnam.vnanet.vn/english/english/english/tin-tuc/dao-thuc-water-puppetry-74527.html) shows the pond, thủy đình façade and split-bamboo screen that conceal the players. The roof color and fires on water come from the prototype brief. The tree line, floating leaves and moon are invented scenery. The paired white rim is an original use of the eggshell texture.
+- [Vietnam Tourism on water puppets](https://vietnam.travel/things-to-do/vietnam-water-puppets/) describes the comic host, carved fig wood and lacquer. [The account of Tễu on page 43](https://takey.com/Thesis_22.pdf#page=43) informs the grin, tousled hair, swinging arms and round belly. The vest cut, yellow tie and painted wear are our interpretation. The Đào Thục reference above informs the rod.
