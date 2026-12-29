@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <link rel="icon" href="data:," />
+    <title>Wardrobe · Side-by-side clothing &amp; hair trial</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: #efe7dc;
+        color: #213631;
+        font: 14px/1.4 system-ui, -apple-system, sans-serif;
+      }
+      main {
+        max-width: 1120px;
+        margin: auto;
+        padding: 10px;
+      }
+      .stage {
+        position: relative;
+        width: 100%;
+        background: #e6ddd0;
+        border-radius: 10px;
+        overflow: hidden;
+        box-shadow: 0 2px 14px rgba(0, 0, 0, 0.08);
+      }
+      canvas {
+        display: block;
+        width: 100%;
+        height: auto;
+        touch-action: none;
+      }
+      .labels {
+        position: absolute;
+        inset: 8px 12px auto 12px;
+        display: flex;
+        justify-content: space-between;
+        pointer-events: none;
+        font-size: 12px;
+        font-weight: 600;
+        letter-spacing: 0.02em;
+        text-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
+        color: #fff;
+      }
+      .labels span {
+        background: rgba(24, 34, 31, 0.56);
+        padding: 3px 9px;
+        border-radius: 999px;
+      }
+      nav {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        align-items: center;
+        justify-content: center;
+        padding: 10px 0 4px;
+      }
+      select,
+      button {
+        background: #fcf9f4;
+        border: 1px solid #c6b9a7;
+        padding: 0 10px;
+        border-radius: 8px;
+        min-height: 38px;
+        font: inherit;
+        color: inherit;
+        cursor: pointer;
+      }
+      button[aria-pressed='true'] {
+        background: #214a40;
+        color: #fff;
+        border-color: #214a40;
+      }
+      output {
+        display: block;
+        text-align: center;
+        padding: 6px 10px;
+        font-size: 13px;
+        color: #3d4f49;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <div class="stage">
+        <canvas aria-label="Wardrobe comparison"></canvas>
+        <div class="labels" id="labels">
+          <span id="labelL">Present (70 E)</span>
+          <span id="labelR">Denim jacket</span>
+        </div>
+      </div>
+      <nav aria-label="Wardrobe controls">
+        <select id="outfit" aria-label="Outfit">
+          <option value="denim-jacket">1 · Denim jacket &amp; striped tee</option>
+          <option value="knit-cardigan">2 · Knit cardigan &amp; skirt</option>
+          <option value="wool-coat">3 · Wool coat &amp; jeans</option>
+          <option value="present">Present (sweater &amp; trousers)</option>
+        </select>
+        <select id="hair" aria-label="Hair">
+          <option value="marschner">Hair: Coverage + Marschner</option>
+          <option value="present">Hair: Present (70 E)</option>
+        </select>
+        <select id="tier" aria-label="Quality">
+          <option value="high">High</option>
+          <option value="phone">Phone</option>
+        </select>
+        <select id="light" aria-label="Lighting">
+          <option value="day">Daylight</option>
+          <option value="evening">Evening</option>
+          <option value="night">Night</option>
+        </select>
+        <select id="motion" aria-label="Motion">
+          <option value="Rest">Standing</option>
+          <option value="Walk">Walking</option>
+          <option value="Run">Running</option>
+        </select>
+        <select id="view" aria-label="View">
+          <option value="front-1.5">Front · 1.5 m</option>
+          <option value="three-1.5">3/4 · 1.5 m</option>
+          <option value="side-1.5">Side · 1.5 m</option>
+          <option value="back-1.5">Back · 1.5 m</option>
+          <option value="front-4">Front · 4 m</option>
+          <option value="three-4">3/4 · 4 m</option>
+          <option value="side-4">Side · 4 m</option>
+          <option value="back-4">Back · 4 m</option>
+          <option value="lod-5">5 m LOD</option>
+          <option value="lod-15">15 m LOD</option>
+          <option value="lod-40">40 m LOD</option>
+          <option value="head-0.5">Head &amp; hairline · 0.5 m</option>
+        </select>
+        <button id="compare" aria-pressed="true">Side by side</button>
+        <button id="play" aria-pressed="false">Animate</button>
+      </nav>
+      <output id="stats">Loading…</output>
+    </main>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>
