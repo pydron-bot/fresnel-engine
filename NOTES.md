@@ -6,6 +6,18 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-29 · newest · 72 f changed by the owner: no ponytail, long hair and five outfits
+
+"No pony tail either." If you have drawn B again with the ponytail, stop there. The face of B stays: freckles, curl, brows, gap in the smile, a touch rounder and younger, big dark eyes. **New is her hair and what she wears.** Read the lines *Hair*, *In the dream* and *At home* in `docs/plan.md` (`mo-game`, `main`); they are exact.
+
+- **Sheet `child-b2.jpg`:** front, side and back in the hoodie with the hair down, and in the dream dress with the braid. Four faces.
+- **Second sheet `child-wardrobe.jpg`:** all five outfits standing, front view, each with one small lively pose that belongs to it: a big kick at a ball in the hoodie, carrying a much too big present in the plaid dress, a cookie in the green dress, a chocolate donut in the Santa dress, a yawn in the pajamas.
+- The hand of the drawing: clean dark outline, soft flat color with one shadow, a large round head on a small sturdy body, about five heads tall. Simple and friendly, on our paper grain. An eight-year-old at first sight.
+- **No brand figure or logo.** The buffalo on the hoodie and the cat on the pajamas are Ella's own drawings, plain and childlike, with no bow, whiskers-only face or other mark of a known figure. The face is invented, nobody's portrait.
+- Always tights, leggings or trousers under everything, to the ankle, and the skirts keep to the knee in every move.
+
+**For the model:** one body and one skeleton, hair in two states (down with bow clip, braid with ribbon), each outfit a set of its own that is loaded alone. Every outfit keeps to the 30,000 up close with body and hair; in the fight only the dream dress, 12,000-15,000. Skirts, hood, collar and braid are real cloth and hair of the engine (`feat/worn-cloth` is being made for this: agree on the format with the graphics card agent through your status files). Build in this order: body and hair, dream dress, pajamas, hoodie, then the three dresses.
+
 ## 2026-12-29 · newest · The owner has chosen B, Paper kite · "No baggy pants though" · Job 72 f, now first
 
 **1 · Correct sheet B,** same layout, as `docs/art/child-b2.jpg` on `feat/child-studies`:
