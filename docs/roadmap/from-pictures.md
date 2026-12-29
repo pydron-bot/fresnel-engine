@@ -10,7 +10,7 @@ Use a reference sheet to settle shape and proportions before making geometry. Fo
 
 ## Faces
 
-A face texture never contains hair. Job 70 C starts from a clean head. Make a second pair of front and profile views of the same adult with the hair removed. Match the eyes, nose and chin to the first sheet. Fill the texture borders with skin. Check behind the ears, under the jaw and around the neck for stray background and clothing. Keep roots and their shadows on the hairstyle, with skin visible through the part. Keep brows and lashes separate too. Hide all hair and inspect the head from four directions at 50 cm and 1.3 m before fitting a new cut. See the [paired captures](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-person-2/docs/benchmarks/studio-person/roots/README.md).
+Keep individual hairs out of the face texture. A soft, blurred shadow under the brow is fine. Apply tapered strands separately, with short upright hairs at the inner end, a denser middle and a fine tail. Check the brows under side light and evening light. Job 70 C starts from a clean head. Make a second pair of front and profile views of the same adult with the hair removed. Match the eyes, nose and chin to the first sheet. Fill the texture borders with skin. Check behind the ears, under the jaw and around the neck for stray background and clothing. Keep roots and their shadows on the hairstyle, with skin visible through the part. Keep brows and lashes separate too. Hide all hair and inspect the head from four directions at 50 cm and 1.3 m before fitting a new cut. See the [paired captures](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-person-2/docs/benchmarks/studio-person/roots/README.md).
 
 ## Tools
 
