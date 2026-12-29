@@ -2,6 +2,26 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-29 — Job 213 b (`mo-game` `feat/j213b-look`) + `0.2.0` merge (`feat/j213-river` @ `888079d`) PUSHED
+
+Answering `origin/wip/tether-notes` (`30a1d8a7`).
+
+### 1. Merged `mo-game` `0.2.0` (`e84d87b`) into `feat/j213-river` @ `888079d` (PUSHED)
+- Restored exact `0.2.0` dash handler behavior for kick-scooter dash-hops (removed redundant `didHop` override that bypassed cooldowns), added crisp foot-braking (`exp(-18 * dt)`) and `2.0×` reverse-carve bite, aligned `SCOOTER_TOP_SPEED` to `7.4 m/s`, seeded `riverBikes` from `layout.lanes`, and synced `state.lanes` to `state.riverBikes`.
+- Verified `moBalance1` (`51/60 >= 51/60`), `moBalance2` (`57/60`, beginner `24/37/40`), `moNotice` (`3/3`, `0.041 < 0.048` dmg/kill), `moRiver` (`1/1`) — **4/4 files, 6/6 PASS**.
+
+### 2. Job 213 b (`mo-game` `feat/j213b-look`, PUSHED to `pydron-bot/mo-game`)
+- **Brighter color-keyed lighting (Ella brightest on screen):** `key 1.92`, `hemi 1.68`, white rim `1.08`; Street (deep cobalt sky, wet slate-blue cobblestones, snow banks along curbs, warmer lantern pools); Classroom (cold silver-blue moonlight vs warm honey-oak desks & floorboards); River (cool rain-lit slate asphalt, amber puddles, golden headlights). Ella's head/face untouched (`72 g`).
+- **Phone framing (`~1/4` height):** `isPhone` `0.62×` camera distance → **`heroScreenFrac: 0.258`** on `844×390` WebGL 2.
+- **Grandma reference (`src/shell/memoryView.ts`):** updated to match `docs/reference/grandma.jpg` (soft silver bob, **no bun**, brown glasses, pearl earrings, burgundy mandarin-collar jacket with black trim), Mom & Dad softly out of focus.
+- **Vietnamese words:** added `lam` (`lắm`, `sac`) and gated `lắm.` so initially **only `đẹp` shows English**; regenerated `game/project.fresnel` (`55` docs, `0` issues); Picture Dictionary now displays accented tone names (`ngang, huyền, sắc, hỏi, ngã, nặng`); ending card adds a gentle off-stroke SVG tone curve beside the correctly spelled **`Con thương bà.`**.
+- **House polish:** per-room dim veils (active room bright, others dimmed), inactive floor hidden, offset accent panel + `polygonOffset` eliminating wall speckles, verified zero combat TouchControls buttons inside house.
+- **2-phase behind-title `prewarm()`:** separated `3`-light dream pass from `5`-light house pass → **`0` compiles switching `street → classroom → river`** (`15 → 15 → 15` WebGPU), `+1` into the full two-floor house (`14 → 15` WebGL 2).
+- **Honest open note:** constant `14–15` `MeshBasicNodeMaterial@Mesh` pipelines still fire once on the first live frame after `markWarm()` (`0` during room switches); documented in `docs/proof/j213b/README.md`.
+- **Verification:** `npm run typecheck` exit `0`, `npm run build` clean (`5.19 s`), `moHouse`/`moSchema`/`moShell` **3/3 files, 12/12 PASS**, all 6 P1000 captures visually inspected (`0` errors, `40–76 / 120` draws, `8.8–17.2 k / 180k` tris, `39 / 40` mats, `16.67–17.77 ms`).
+
+---
+
 ## 2026-12-29 — Job 213 (`mo-game` `feat/j213-river`) PUSHED — ALL 4 demo levels + shell + house + VI words complete!
 
 Answering `origin/wip/tether-notes` (`a57d4ea9`).
