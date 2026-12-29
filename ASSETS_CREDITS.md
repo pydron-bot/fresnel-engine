@@ -4,6 +4,10 @@ Every file shipped under `examples/public/assets/` is listed here (by path or gl
 from: a third-party pack and its licence, or the script that generates it. `tests/assetCredits.test.ts` fails when a
 file there has no entry.
 
+## Studio character study
+
+`examples/studio-person/study.png` is an original, synthetic character sheet generated with OpenAI ImageGen for this project. It depicts a fictional adult from text alone. No photograph, scanned person or third-party mesh was used. The character geometry, hair and fabric are authored in this repository.
+
 ## Curbside street detail
 
 Original meshes generated in Blender 5.2.3. The source scripts in `scripts/blender/` require no external art.
