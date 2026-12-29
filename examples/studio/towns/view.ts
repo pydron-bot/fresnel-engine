@@ -1,6 +1,7 @@
 import * as T from 'three/webgpu';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { landmark } from '../../../src/experimental/buildings/landmarks';
+import { registerPosition } from '../../room-study/fifties';
 import { interior } from '../../room-study/interior';
 import { roomFloor, windowLight } from '../../room-study/shell';
 import { roomPlan, fitRoom } from './room';
@@ -11,7 +12,7 @@ import { studio } from '../designerRenderer';
 import { bounds, recipe, type Plan, type House } from './plan';
 import type { MapFile } from '../../curbside-city/workshop/mapFile';
 
-export type RoomAngle = 'Inside' | 'Door' | 'Outside';
+export type RoomAngle = 'Inside' | 'Door' | 'Outside' | 'Till';
 function front(h: House) {
   const { left, width } = fitRoom(h.room!, h.kind);
   const { entry, height } = roomPlan(h.room!);
@@ -207,11 +208,17 @@ export async function townView(host: HTMLElement) {
       const door = p.entry.x,
         mid = p.width / 2,
         back = p.rooms[0].bounds.d;
-      if (angle === 'Door') {
+      const till = angle === 'Till' ? registerPosition(p) : undefined;
+      if (till) {
+        const side = till.facing.endsWith('x');
+        const sign = till.facing === '-x' ? -1 : 1;
+        camera.position.copy(at(till.x + (side ? sign * 1.28 : -0.48), 1.62, till.z - (side ? 0.45 : 1.28)));
+        orbit.target.copy(at(till.x, 1.2, till.z));
+      } else if (angle === 'Door') {
         camera.position.copy(at(door, 1.58, -3.4));
         orbit.target.copy(at(door, 1.38, 1));
       } else if (angle === 'Outside') {
-        camera.position.copy(at(mid, 1.52, back * 0.7));
+        camera.position.copy(at(mid, 1.52, r.style === 'Fifties' ? 2.15 : back * 0.7));
         orbit.target.copy(at(door, 1.48, -1));
       } else {
         camera.position.copy(at(door, 1.56, 0.56));

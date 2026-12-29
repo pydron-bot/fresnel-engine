@@ -1,3 +1,4 @@
+import { registerPosition } from '../../room-study/fifties';
 import { labels, sizes, type House } from './plan';
 import { fitRoom, freshRoom, furniture, place, roomPlan, styles, type RoomDesign, type Placement } from './room';
 import type { RoomAngle } from './view';
@@ -69,6 +70,13 @@ export function editRoom(
       ...styles.filter((s) => s !== 'Fifties' || draft.kind === 'diner').map((s) => new Option(s, s)),
     );
     style.value = draft.style;
+    const till = angle.querySelector('option[value="Till"]');
+    if (draft.style === 'Fifties' && registerPosition(p)) {
+      if (!till) angle.add(new Option('Till', 'Till'));
+    } else if (till) {
+      if (angle.value === 'Till') angle.value = 'Inside';
+      till.remove();
+    }
     piece.replaceChildren(...p.items.map((v, i) => new Option(i + 1 + ' · ' + label(v.kind), String(i))));
     piece.value = String(index);
     const a = p.items[index];

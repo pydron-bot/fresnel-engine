@@ -1,4 +1,4 @@
-import { roomSet } from './fifties';
+import { roomSet, registerPosition } from './fifties';
 import { roomShell } from './shell';
 import * as T from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -131,7 +131,7 @@ export function interior(
   const back = p.rooms[0].bounds.d;
   const retro = diner && style === 'Fifties' ? roomSet(phone) : undefined;
   const frontCounters = p.items.filter((a) => a.kind === 'counter' && a.z < back);
-  const register = frontCounters[1] ?? frontCounters[0];
+  const register = retro ? registerPosition(p) : undefined;
   let lamps = 0;
   for (const a of p.items) {
     if (a.kind === 'television') {
@@ -176,12 +176,21 @@ export function interior(
     if (first) for (const a of new Set([first, frontCounters.at(-1)!])) light(a.x, 2.4, a.z - 0.5, 3, 4.6);
     const left = p.entry.x < p.width / 2;
     const signX = left ? 2.45 : p.width - 2.45;
-    if (retro) retro.place('sign', signX, 1.38, back - 0.17, 0);
-    else item('menu_board', signX, back - 0.115, 1.2);
+    if (!retro) item('menu_board', signX, back - 0.115, 1.2);
     // The span between kitchen and first restroom stays solid even on the narrow plan.
     const doors = p.doors.slice(1);
     const centre = (doors[0].x + doors[1].x) / 2;
-    sign(centre, back - 0.09, 1.94, 3.45, 'Daybreak', 'C O F F E E    ·    P I E    ·    G R I L L');
+    // Pair the neon cup with the wordmark on the solid span visible from
+    // the entrance, clear of both door openings on every plan.
+    if (retro) retro.place('sign', centre + (left ? 1 : -1) * 1.53, 1.9, back - 0.18, 0);
+    sign(
+      centre + (retro ? (left ? -0.72 : 0.72) : 0),
+      back - 0.09,
+      retro ? 1.92 : 1.94,
+      retro ? 2.83 : 3.45,
+      'Daybreak',
+      'C O F F E E    ·    P I E    ·    G R I L L',
+    );
     for (const d of doors)
       sign(
         d.x,

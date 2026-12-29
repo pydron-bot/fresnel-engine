@@ -1,9 +1,15 @@
+import type { FloorPlan } from '../../src/experimental/buildings/rooms';
 import * as T from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { diner } from '../from-pictures/diner';
 import { batch, block, paint, put } from '../from-pictures/forms';
 
 export type DinerPiece = 'booth' | 'stool' | 'counter' | 'register' | 'sign';
+
+export function registerPosition(plan: FloorPlan) {
+  const counters = plan.items.filter((a) => a.kind === 'counter' && a.z < plan.rooms[0].bounds.d);
+  return counters[1] ?? counters[0];
+}
 
 /** Fit the study to Studio's existing footprints. A booth includes two facing
  * benches and a pedestal table. The register belongs on only one counter. */

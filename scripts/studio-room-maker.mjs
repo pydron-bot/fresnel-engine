@@ -129,6 +129,46 @@ try {
       await tap('#room');
       await ready();
       assert.equal(await page.inputValue('#finish'), 'Cherry');
+      const fifties = async (label) => {
+        const info = await page.locator('#view').evaluate((v) => ({ ...v.dataset }));
+        console.log(dev, 'Fifties', label, info.calls, info.triangles);
+        await shot('fifties-' + label);
+      };
+      // Reopening selects the first booth, not the stool we moved.
+      await page.selectOption('#piece', booth);
+      await set('finish', 'Fifties');
+      assert.equal(await page.inputValue('#pz'), '1.3');
+      await tap('#undoRoom');
+      await ready();
+      assert.equal(await page.inputValue('#finish'), 'Cherry');
+      await set('finish', 'Fifties');
+      await tap('#attach');
+      await ready();
+      assert.deepEqual((await data()).edits.lot5.room, { ...saved, style: 'Fifties' });
+      await page.reload();
+      last = 0;
+      await ready();
+      await tap('#room');
+      await ready();
+      assert.equal(await page.inputValue('#finish'), 'Fifties');
+      await fifties('saved');
+      await set('angle', 'Till');
+      await fifties('till');
+      await set('angle', 'Inside');
+      for (const n of ['0', '1', '2']) {
+        await set('roomSize', n);
+        await fifties(n);
+      }
+      await set('angle', 'Outside');
+      await fifties('seats');
+      await set('angle', 'Door');
+      await fifties('door');
+      await set('roomKind', 'motel');
+      assert.equal(await page.locator('#finish option[value=Fifties]').count(), 0);
+      assert.equal(await page.inputValue('#finish'), 'Sea glass');
+      await tap('#undoRoom');
+      await ready();
+      assert.equal(await page.inputValue('#finish'), 'Fifties');
       await tap('#cancelRoom');
       await ready();
       await page.selectOption('#address', 'lot0');
