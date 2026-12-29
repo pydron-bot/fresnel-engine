@@ -1,5 +1,11 @@
 # Studio work log
 
+## 71 · shepherd finish · feat/studio-from-pictures at 72db35b2
+
+[Front, walk and phone comparisons](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-from-pictures/docs/benchmarks/from-pictures/dog/head/README.md#eyes-and-shin-fur). The eyes face a little farther forward and are larger and darker. Shortened, flattened and thinned the shin coat. The first pass shortened the hairs but left too many roots along the silhouette. The reference animal and shared fur code are unchanged.
+
+Direct type check and six focused tests passed. Two rounds of 26 views inspected across software WebGL 2 and WebGPU. Same costs as before, 20,417 triangles and four draws on Phone. Full checks queued. Suggested release line — The shepherd study has clearer eyes and shorter hair on its legs.
+
 ## 70 E · regression results at 8cbe59c2
 
 The isolated 70 E checkout passed typecheck, library build, package check, Studio and site builds, 6,576 unit tests with one skip and all 30 Studio scripts. Interrupted browser runs were retried unchanged. I checked the 22 changed first-hour images. These results cover the accepted hairline before the cast revision.
