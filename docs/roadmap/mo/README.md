@@ -68,7 +68,7 @@ The single bell and the candles frame the quiet space between the benches. Leave
 
 <img src="altar.jpg" width="400" alt="Crucifix, La Vang statue, lilies, a rosary and one photograph of Ông ngoại">
 
-Only Ông ngoại’s photograph belongs here. His face is invented for this small picture. Bà ngoại, Nana and Paps are alive. Keep their likenesses open for the owner. See [her family](../mo.md#her-family).
+Only Ông ngoại’s photograph belongs here. This small faded portrait shows him as a young man. He died when Mom was still a child. His likeness is invented. Bà ngoại, Nana and Paps are alive. Keep their likenesses open for the owner. See [her family](../mo.md#her-family).
 
 ## Sources for the drawings
 
