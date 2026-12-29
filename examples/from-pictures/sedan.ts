@@ -365,6 +365,17 @@ export function sedan(detail: Detail): Model {
   block(root, seal, [0, 0.226, 0], [1.661, 0.068, 2.15]);
   for (const s of [-1, 1]) {
     const z = 2.428 * s;
+    if (!far) {
+      // Return the lower bumper to the liners. From an oblique view the
+      // projecting tyre used to be visible through a gap below the nose.
+      for (const side of [-1, 1]) {
+        sheet(root, rubber, n(12), 2, (u, v) => {
+          const d = s * lerp(1.93, 2.427, u);
+          return [side * (flank(d, edge(d)) - 0.017 - v * 0.025), edge(d) + 0.018 - v * 0.058, d];
+        });
+      }
+      block(root, seal, [0, edge(z) - 0.003, z], [1.197, 0.041, 0.055], 0.012);
+    }
     sheet(root, teal, far ? 4 : n(32), far ? 3 : n(22), (u, v) => {
       const y = lerp(edge(z), belt(z), v);
       return [(u * 2 - 1) * flank(z, y), y, z];
@@ -381,15 +392,30 @@ export function sedan(detail: Detail): Model {
         block(root, s > 0 ? white : red, [lr * 0.602, y, z], [0.29, 0.076, 0.051]);
         continue;
       }
-      pipe(root, seal, 0.042, path, n(20), 8);
-      pipe(
-        root,
-        s > 0 ? white : red,
-        0.021,
-        path.map(([x, h, d]) => [x + lr * 0.016, h, d + 0.037 * s]),
-        n(20),
-        8,
-      );
+      // Angle the pods around the bumper. A dark backing, metallic
+      // lip and running light sit at different depths behind one lens.
+      const shift = (lift: number, depth: number): Point[] =>
+        path.map(([x, h, d], i) => [x + (lr * depth * i) / 3, h + lift, d + s * depth * (1 - i / 6)]);
+      const steps = n(16);
+      pipe(root, seal, 0.063, path, steps, 8);
+      pipe(root, chrome, 0.009, shift(-0.042, 0.049), steps, 4);
+      pipe(root, s > 0 ? white : red, 0.013, shift(0.025, 0.061), steps, 6);
+      sheet(root, glass, steps, 3, (u, v) => {
+        const key = Math.min(2, Math.floor(u * 3));
+        const pt = shift((v - 0.5) * 0.098, 0.067 + 0.015 * Math.sin(v * Math.PI));
+        return pt[key].map((p, i) => lerp(p, pt[key + 1][i], u * 3 - key)) as Point;
+      });
+      if (!middle) {
+        for (const x of [0.506, 0.576]) {
+          put(root, new T.CircleGeometry(0.025, 12), chrome, [lr * x, y - 0.017, z + s * 0.055]).rotation.y =
+            s < 0 ? Math.PI : 0;
+          put(root, new T.CircleGeometry(0.018, 10), s > 0 ? white : red, [
+            lr * x,
+            y - 0.017,
+            z + s * 0.059,
+          ]).rotation.y = s < 0 ? Math.PI : 0;
+        }
+      }
     }
     if (s > 0) {
       sheet(root, seal, far ? 4 : middle ? 10 : 24, far ? 1 : middle ? 2 : 6, (u, v) => [
