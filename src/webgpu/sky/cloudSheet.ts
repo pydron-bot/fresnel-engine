@@ -6,7 +6,7 @@
  */
 import * as THREE from 'three/webgpu';
 import { clamp, dot, exp, float, Fn, max, mix, normalize, positionLocal, pow, smoothstep, sqrt, texture, uniform, vec2, vec3, vec4 } from 'three/tsl';
-import { tileFbm } from '../core/tex';
+import { tileFbm, tileFbmGrid } from '../core/tex';
 import type { SeaLighting } from '../water/stormSea';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -46,11 +46,14 @@ export function cloudSheetTexture(): THREE.DataTexture {
   if (billows) return billows;
   const data = new Uint8Array(SIZE * SIZE * 4);
   const w01 = (v: number): number => ((v % 1) + 1) % 1;
+  const gWx = tileFbmGrid(SIZE, 3, 2, 7);
+  const gWy = tileFbmGrid(SIZE, 3, 2, 23);
   for (let y = 0; y < SIZE; y++) {
+    const v = y / SIZE, row = y * SIZE;
     for (let x = 0; x < SIZE; x++) {
-      const u = x / SIZE, v = y / SIZE, i = (y * SIZE + x) * 4;
-      const wx = (tileFbm(u, v, 3, 2, 7) - 0.5) * 0.14;
-      const wy = (tileFbm(u, v, 3, 2, 23) - 0.5) * 0.14;
+      const u = x / SIZE, idx = row + x, i = idx * 4;
+      const wx = (gWx[idx] - 0.5) * 0.14;
+      const wy = (gWy[idx] - 0.5) * 0.14;
       const bank = tileFbm(w01(u + wx), w01(v + wy), 4, 4, 19);
       const lumps = tileFbm(w01(u - wy * 0.7), w01(v + wx * 0.7), 8, 3, 41);
       data[i] = 255 * Math.min(1, Math.max(0, (bank - 0.5) * 1.45 + 0.5));

@@ -81,6 +81,7 @@ export function footprintSpecularAaFeature(o: { from?: number; to?: number; floo
   const grazing = o.grazing ?? 0.35;
   return {
     id: FOOTPRINT_SPEC_AA_ID,
+    shape: `${from},${to},${floorRough},${grazing}`,
     slots: {
       roughness: (prev) => {
         const footprint = length(fwidth(positionWorld));

@@ -15,6 +15,7 @@
 import * as THREE from 'three/webgpu';
 import { abs, attribute, clamp, float, Fn, fract, floor, max, min, mix, positionGeometry, positionLocal, positionWorld, select, sin, smoothstep, step, texture, uv, vec2, vec3, vec4, dot, length } from 'three/tsl';
 import { allAtOnce, type Steps } from '../../src/index';
+import { registerPrewarmTextures } from '../../src/webgpu/core/prewarmTextures';
 import { GROUND_FLOOR, wallLayout, getMapLotHeight, pixelGlyphRows, powerAt, worldLight, type CityMapFile, type MapLotDef } from '../../src/kits/urban/index';
 import { islandEnv, sheetV, ubNoise } from './island/ubTsl';
 import {
@@ -395,6 +396,7 @@ function shopWordAtlas(): THREE.CanvasTexture {
 function awningMaterial(atlas: THREE.Texture): THREE.MeshStandardNodeMaterial {
   const m = new THREE.MeshStandardNodeMaterial({ roughness: 1, metalness: 0 });
   m.name = 'curbside-awnings';
+  registerPrewarmTextures(m, atlas);
   m.colorNode = Fn(() => {
     const base = attribute('aTint', 'vec3') as N;
     const a = attribute('aNeon', 'vec4') as N;

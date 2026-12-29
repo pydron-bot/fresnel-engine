@@ -9,6 +9,7 @@ import * as THREE from 'three/webgpu';
 import { attribute, cameraPosition, clamp, cross, float, Fn, length, max, mix, normalize, positionGeometry, texture, uniform, uv, vec3, vec4, Discard } from 'three/tsl';
 import type { QualityTier } from '../../src/core/quality';
 import { keepSceneVelocity } from '../../src/webgpu/post/velocity';
+import { registerPrewarmTextures } from '../../src/webgpu/core/prewarmTextures';
 import type { WakeSpray } from '../../src/webgpu/water/waterWakes';
 
 let cachedSheetTex: THREE.CanvasTexture | null = null;
@@ -138,6 +139,7 @@ export class WakeSpraySheet {
       blending: THREE.NormalBlending,
     });
     mat.name = 'curbside-wake-spray-sheet';
+    registerPrewarmTextures(mat, tex);
     mat.forceSinglePass = true;
     keepSceneVelocity(mat);
     mat.lights = false;
