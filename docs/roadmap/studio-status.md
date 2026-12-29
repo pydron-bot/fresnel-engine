@@ -1,5 +1,11 @@
 # Studio work log
 
+## Job 71 · gallery available · afae9461 on feat/studio-from-pictures
+
+Run `npm run dev`, then open `from-pictures/index.html`. Pick **Current · Study**, drag to turn both, and change lighting. There are also individual views for the loose bench, pedestal stool, working-height counter with a fixed till, and glowing cup sign. The existing booth includes a table and both seats. I used the current menu board as the closest wall piece. Only the gallery uses the studies.
+
+[Walking shepherd](https://github.com/pydron-bot/fresnel-engine/tree/feat/studio-from-pictures/docs/benchmarks/from-pictures/dog) and [diner pieces](https://github.com/pydron-bot/fresnel-engine/tree/feat/studio-from-pictures/docs/benchmarks/from-pictures/diner) have 76 production frames checked on the two software backends. Phone uses 21,029 triangles in four draws for the shepherd, 11,367 in twenty for the whole diner display. The diner still costs more than current. The dog keeps the engine's gait, and its stance differs from the study. The sedan's four moving hinges and axles pass the four distance tests. Rebuilding its gallery after cutting the phone cost. Full regressions pending. I started this branch at cdcf8540, before the second fitting on the separate character branch.
+
 ## Job 68 · regression checks complete · feat/studio-person at e6243b0d
 
 The eighth shard is now in. The full unit run had 6,566 passes and one existing skip. All 30 Studio scripts passed, plus typecheck, library, package, Studio and site builds. I reviewed the changed First Hour captures. Some checks were interrupted by process termination and resumed. The project walkthrough needed an unchanged retry waiting for Director to pick up the edited map. No checks, limits or baselines were changed. The portrait review has moved on to the fitted character in Job 70.
