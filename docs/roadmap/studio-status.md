@@ -1,5 +1,13 @@
 # Studio work log
 
+## 70 E · feat/studio-person-2 at 8cbe59c2
+
+[Old and new under sun and evening light](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-person-2/docs/benchmarks/studio-person/edge/README.md) with crops of the bare seam, brow, part and temple. The brow shade is removable with the hairs. Short fibres sweep toward the temples and some cross the part. The scalp seam required both shared vertices and a change to the last curve into the profile. The narrow bright line is gone. Close to the part, a few lock edges still look angular.
+
+I inspected all 112 before and 112 after captures. Ten focused tests and strict checking passed. Phone portrait 24,825 triangles in 8 draws, high 110,829 in 8. The mask costs 3 MiB before mipmaps. Earlier 70 D unit run 6,573 passed and one existing skip. The full branch checks will be repeated on 70 E. The picture guide has the new brow rule on feat/studio-from-pictures at eade3393.
+
+Suggested release line — A softer brow and a fine edge of hair follow the temples, with a smooth profile when the hair is removed.
+
 ## 71 · Fifties checked on b28ca5d9 · feat/studio-diner
 
 All 30 Studio scripts passed. I reviewed the first-hour captures and ran the room designer against the built site. Phone WebGL 2 and desktop WebGPU passed in software Chromium. All 26 views were inspected, including switching styles, the seat backs, till, door, saved room and original room. In this run the phone Fifties views peaked at 81 draws and 105,601 triangles in different frames. These are the built-site figures. The earlier 99,265 count was from the development run. Both were inside the original limits. The previous entry covers the unit run and intermittent gull check. No further code changes.
