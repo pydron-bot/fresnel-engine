@@ -1,5 +1,7 @@
 # A moving portrait
 
+[Compare four adults on the same rig](cast/README.md) · [Reproduce the fitting](../../roadmap/studio-people.md)
+
 [Refined portrait](refinement/README.md) · [Full body in motion](body/fit/README.md) · [Plan for more people](../../roadmap/studio-people.md)
 
 The original portrait trial follows.

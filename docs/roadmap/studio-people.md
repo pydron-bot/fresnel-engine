@@ -10,4 +10,8 @@ A second adult should start from the [fitted character](../benchmarks/studio-per
 
 **Studio would offer** a duplicate button, front and side handles, independent body sliders, skin swatches with a light switch, a hair and garment picker, undo and live previews of blink, smile, walk and run. Show phone cost and a 5 m preview beside the close view. Let the user revert one feature at a time.
 
-After approval, measure three new adults with the same wardrobe. Aim for under half a day of artist work per fit after automation. That is a target. New hairstyles and cuts of clothing still need their own modeling and motion checks.
+## Trial in the character viewer
+
+[Compare the three new adults](../benchmarks/studio-person/cast/README.md). The selector in `studio-person/index.html` now offers the original Chestnut plus Brick, Sage and Indigo. Use `?person=sage&webgl` to start directly on the older face. The guide includes the sheets, before and after hairline, skin, motion, geometry and reproduction commands.
+
+To fit another pair, measure the eight horizontal landmarks and four profile distances in `scripts/studio-cast.mjs`. Bake the diffuse map with `scripts/studio-skin.mjs`. Set the build and local offsets in `examples/studio-person/cast.ts`. Check the face and the combined smiling blink before judging the hair. Keep the tips anchored to the same scalp sections when changing the locks. Recheck the neck, shoulder seams, hands and gait after changing stature. New cuts still need their own modeling and motion checks.
