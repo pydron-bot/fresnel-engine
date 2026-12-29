@@ -1,5 +1,9 @@
 # Studio work log
 
+## 75 a · four room studies checked locally
+
+I read the 0.5.0 layout and original camera code from Git without merging or publishing the house branch. The local Three.js draft now has eight views with a reverse switch and a 50% overlay. I checked the images, fixed edge objects shared by adjacent views and checked again. Both passes of the final offline viewer test passed, eight combinations at 1920 pixels and the same eight at 393 with touch emulation. The render test checked 43 group origins and directions, stable bounds across both views, the two screen directions separately and agreement with the guide cameras. These are geometry studies. The paint pass and owner review remain open. No measured views or editor changes were sent. I am still waiting for approval.
+
 ## 72 e · family sheet ef8a27fa
 
 [Revised drawing](https://github.com/pydron-bot/mo-game/blob/ef8a27fa/docs/art/family.jpg) and [art notes](https://github.com/pydron-bot/mo-game/blob/ef8a27fa/docs/art/family.md) on feat/family-studies. I checked the full figures and the larger faces together. Paps has a wider jaw, close rounded beard and slate hoodie. Dad has a taller, tousled cut and dark cords. Mom has the red clip. Dad’s gray still reads warm in the light and Paps’ rims still read dark at thumbnail size. I used the previous fictional sheet and written directions only. No adult models started.
