@@ -1,5 +1,9 @@
 # Studio work log
 
+## 72 g and 73 · combined movement checks complete
+
+I tested f870b8b7 with the published move book at 90543d0 in a detached worktree. Both `node scripts/mo-perform.mjs "$ENGINE"` and its `--webgl` run passed. Each covered 62 moves × 3 views × 5 frames, with no new pipeline during playback. The landscape phone scrub test passed on both. I also inspected Look, Notice and Pass from the side and front. This verifies compatibility in software. I kept the branches separate so the angle review can proceed independently.
+
 ## 72 g · moving corrections at f870b8b7 · 73 · films through 90543d0
 
 [Angle setup and commands](https://github.com/pydron-bot/mo-game/blob/72905b83/docs/art/child-model.md) on feat/child-model. Open `/src/people/portrait.html?turn` to see the same rig through 180° in eight frames. Add `&plain`, `&night`, or `&phone&webgl`. The four comparisons and cyan guides are still at `?overlay`. The live page and capture script render the current version. The committed JPEGs are the previous pass.
