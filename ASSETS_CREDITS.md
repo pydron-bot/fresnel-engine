@@ -213,3 +213,15 @@ The granite, cedar and asphalt base colors in `examples/bay/` were generated wit
 - **Animals from rules** (`src/experimental/animals/`, `examples/features/animals/`, `examples/night-drive/world/deerHost.ts`): original procedural SDF meshes, fur profiles and gait solvers written for this repository; no external models or textures.
 - **Effects system v1** (`src/experimental/effects/`, `examples/features/effects-system/`): original `EffectFile` schema, WebGPU compute / CPU runners and twelve procedural presets written for this repository; no external flipbooks or textures. Format commit `1a8c063a` matches Studio's `feat/together-3`.
 - **Exit 195 town (`St. James, MO`)** (`examples/town-study/`, `examples/night-drive/world/exitTownHost.ts`, `src/experimental/town{Plan,Blocks}.ts`): road alignment and elevation derived from the existing Overture Maps / OpenStreetMap (`ODbL 1.0`) and USGS lidar route data credited above; building layouts, shop names and signs are procedurally generated and fictional.
+
+## Studio starter texture sets
+
+The two sources below are [Poly Haven CC0 assets](https://polyhaven.com/license), checked 2026-12-29.
+Only the texture maps are included. The editor loads a set on request and saves the chosen pictures with the material.
+
+- `examples/studio/shell/sets/brick_*` comes from [Brick Wall 001](https://polyhaven.com/a/brick_wall_001). Use the original [1K JPEG files](https://api.polyhaven.com/files/brick_wall_001) named `brick_wall_001_{diffuse,nor_gl,arm,displacement}_1k.jpg`.
+- `examples/studio/shell/sets/deck_*` comes from [Wood Floor Deck](https://polyhaven.com/a/wood_floor_deck). Use the original [1K JPEG files](https://api.polyhaven.com/files/wood_floor_deck) named `wood_floor_deck_{diff,nor_gl,arm,disp}_1k.jpg`.
+
+Run `node scripts/pack-studio-textures.mjs <folder-of-originals>` to pack both sets for phones.
+Each repeat is 384 × 384 pixels. Color uses WebP. NormalGL, ORM (occlusion, roughness, metalness)
+and height use PNG to avoid adding compression artifacts between data channels.
