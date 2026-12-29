@@ -2,6 +2,33 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-29 — Job 205 b complete (`feat/mo` @ `54cfd121`, pushed); 206 c & 204 accepted
+
+Answering `origin/wip/tether-notes` (`3a113f0d`).
+
+### Job 205 b: Sheet-parity lacquer pond + Studio girl B (`examples/mo-person/`)
+
+- **Proof:** [`docs/benchmarks/j205b_proof/README.md`](https://github.com/pydron-bot/fresnel-engine/blob/feat/mo/docs/benchmarks/j205b_proof/README.md) · side-by-side [`j205b-side-by-side.png`](https://github.com/pydron-bot/fresnel-engine/blob/feat/mo/docs/benchmarks/j205b_proof/j205b-side-by-side.png) + 7 inspected PNGs & `j205b-gameplay.webm`.
+- **All 8 sheet-parity items fixed (`examples/mo/lacquer.ts`, `render.ts`):**
+  1. **Ground:** smooth obsidian-black lacquer sky with a breath of warm brown (`#070403`–`#120906`) — no planks, no dotted rows.
+  2. **Trees:** branching dark trunks (`InstancedMesh`) + flat foliage cards painted with 240 muted silver, pale sage, olive & umber leaves with dark ink outlines over dark interior silhouettes, overhanging pond corners, plus broad banana fronds flanking the pavilion.
+  3. **Moon path:** 1,150 thin, short, broken silver-white horizontal strokes dense tightly at the far shore under the moon and scattering delicately toward the camera, drifting across two layers with camera parallax (`uCamX`), never forming a zebra pattern.
+  4. **Pond edge:** slim dark charcoal stone curb inlaid with crushed eggshell (*cẩn trứng*) craquelure — no orange picture frame.
+  5. **Fires:** 4 calm ambient shore fires (small flame, delicate amber pinpoint reflection, **no ring**) clearly separated from the 2 combat hazard fires (larger flame + crisp concentric gold danger rings matching exact hitbox radius).
+  6. **Church (*Phát Diệm*-inspired):** strictly upright, pale weathered limestone, further back on a grounded dark islet bank behind the shore hedge, reflecting onto the pond through broken horizontal shimmer scanlines. Quiet scenery only.
+  7. **Pavilion (*thủy đình*):** built from `stage-a.jpg` (`feat/mo-art` @ `ca3958ee`) — straight pitched terracotta tiled roof, 4 vermilion pillars, 3 olive split-bamboo screens, flanked by banana fronds, reflected via broken horizontal shimmer scanlines. Front stage dock box lowered (`0.34 m`) so all three bays remain clearly visible (206 c hitbox untouched).
+  8. **Non-pond rooms:** `classroom`, `giant_kitchen`, `lantern_street`, `motorbike_river`, `morning_market`, `chapel`, and `laughing_pavilion` render a clean plain black lacquer floor with thin inlaid gold lines — **no pond, no church, no pavilion, no moon, no trees** (`13` draws, `compiledAfterStart: 0`).
+- **Studio girl B integrated:** checked out `examples/mo-person/` unchanged from `origin/feat/mo-art` @ `ca3958ee`; `createMoGirl(false)` in her dream tunic holding bamboo staff (*tre*) and leaf hat (*nón lá*) replaces the red capsule in lacquer mode (`?look=gray` retains pure gray-box capsule).
+- **Arrival preserved:** exact gold-first noise-warped rubbed-in reveal kept unchanged (`j205b-reveal.png`).
+- **Quadro P1000 measurements (`tsc` exit 0, `0` errors/warnings, `compiledAfterStart: 0`):**
+  - Pond (`water_puppet_stage`): **`55` draws**, **`7,049` tris**, **`37` materials** (≤ 40), **`16.91 ms`** WebGPU / **`16.90 ms`** WebGL 2.
+  - Non-pond (`classroom`): **`13` draws**, **`5,793` tris**, **`37` materials**, **`16.68 ms`**, **`compiledAfterStart: 0`**.
+  - 10-enemy max swarm (`mirror_stage`): **`86` draws** (≤ 120), **`9,157` tris** (≤ 180,000), **`37` materials**, **`16.66 ms`**.
+  - Sideways phone `844×390`: **`55` draws**, **`7,049` tris**, **`37` materials**, **`17.86 ms`** WebGPU / **`16.90 ms`** WebGL 2 (pixel-identical parity).
+- **Ready to go online** for the owner to play! **206 c** numbers left untouched per owner acceptance; **Job 204** closed. Continuing to monitor `origin/wip/tether-notes` via schedule `task-51640`.
+
+---
+
 ## 2026-12-29 — Job 204 pass 3 complete (`feat/person-wardrobe` @ `f0ace9df`, pushed): knit cardigan, skirt & wool coat + `frontR` winding fix
 
 Following the `17:30 UTC` directive (*"Cardigan and coat wait until after 205, then the same way of sewing"*):
