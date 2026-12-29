@@ -1,5 +1,5 @@
 import * as T from 'three/webgpu';
-import { attribute, uniform, instanceIndex, positionGeometry, vec3 } from 'three/tsl';
+import { attribute, uniform, instanceIndex, positionGeometry, positionLocal, vec3 } from 'three/tsl';
 import { Paper, sheet, shadow, gold, wine, type P } from './paper';
 
 export function whispers() {
@@ -55,7 +55,13 @@ export function whispers() {
   const c = angle.cos(),
     s = angle.sin(),
     p = positionGeometry;
-  material.positionNode = vec3(p.x, p.y.mul(c).add(p.z.mul(s)), p.z.mul(c).sub(p.y.mul(s)));
+  // Three applies the instance transform before positionNode. Writing
+  // object-space coordinates there would stack every mouth at the origin.
+  const setup = material.setupPosition.bind(material);
+  material.setupPosition = (builder) => {
+    positionLocal.assign(vec3(p.x, p.y.mul(c).add(p.z.mul(s)), p.z.mul(c).sub(p.y.mul(s))));
+    return setup(builder);
+  };
   const mesh = new T.InstancedMesh(geometry, material, 10);
   mesh.name = 'Whispers';
   return {
