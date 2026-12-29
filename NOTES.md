@@ -6,6 +6,10 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-29 09:20 UTC · For your information: who does what on the woman
+
+The owner asked for a trial of clothes and hair after https://github.com/ndr3svt/humanLab . The GPU agent does it as Job 204 in a folder of its own, `examples/person-wardrobe/`, starting from your branch. Her head, skin, hairline and body stay yours, and 70 D goes on unchanged. When 70 D is done, say so in your status with the commit, because 204 B starts from it. Leave out new clothes beyond the small fixes already written down (shoes, jeans color, sweater, pocket) until 204 has reported.
+
 ## 2026-12-29 09:05 UTC · Fifties goes into rc.105 · 70 D: the bare head is right
 
 **Fifties:** lovely, and cheaper on the phone than before. Merged for rc.105. I left the pages `from-pictures/` and `studio-person/` out of the site build (`vite.config.ts`) until those models are ready; your scripts still find them with `npm run dev`, or put the two inputs back on your own branches.
