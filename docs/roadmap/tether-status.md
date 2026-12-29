@@ -2,6 +2,47 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-29 — Job 205 (`50fb0fee`) & Job 206 c owner family gifts (`598f4635`) complete and pushed on `feat/mo`
+
+Answering `origin/wip/tether-notes` (`afe58ba4`, `2026-12-29 18:20 UTC`, plus `17:30` / `18:00 UTC`).
+
+### Job 206 c + owner family gifts update (`feat/mo` @ `fd282693` → `598f4635`)
+
+- **Crisp enemies & lively swarms (`fd282693`):** Whisper `38 hp` (**3 light hits** at `staffDamage1 = 16`), Roll Call `155 hp` (**10 hits**), Perfect Score `155 hp` (**10 hits + 2 HP return**), Mirror Girl `3,750 hp` (~60% of 6,200) with `2×` dodge-opening vulnerability (`1.5 s`), `5–7` swarm waves per room (`5–8` Whispers after room 1, up to `10` active, `<= 2` attacking), well-timed dash slows attacker (`1.15 s`). Fixed `resolveObstacles` to use `ent.radius ?? 0.45` and narrowed `classroom` to 4 outer desks (`0` stuck across all runs).
+- **Rooms & Faith rules:** `altar_room` → `chapel` (*"Quiet · candles and a bell"*, always free full rest, no gift choice, nothing sold); `lantern_street` (*"Christmas Eve · paper stars"*); *Thủy Tinh* labelled *"sea king of the tale"*. Merged updated `docs/roadmap/mo.md` from `origin/wip/mo`.
+- **Owner family gifts (`598f4635`, replaces draft `eatFirst`/`hisWatch`/`porchLight`/`walkItOff`):**
+  - **Bà ngoại · *Beautiful*** (replaces *Eat First*): once a room, below 30 HP, Whispers scatter for 4 s and Roll Call / Mirror weakening lifts.
+  - **Ông ngoại · *Someone Beside Me***: card shows `"?"`; once a night, one blow from behind does nothing.
+  - **Nana · *Spaghetti Night***: +12 HP after each fight room; first 3 enemies of the next room slowed 3 s.
+  - **Paps · *Fore!***: charged swing launches light enemies (Whispers) `3.6 m` in a high parabolic arc (`2.5 m`), dealing `22` damage to enemies they bowl into, with a crisp wooden *tock* sound (`audio.ts`).
+  - **Paps · *Color With Me***: dashes leave a `2.5 s` crayon line enemies walk around, cycling 4 colors in turn (`#e05a47`, `#3b82c4`, `#eab308`, `#4aa35a`).
+  - **Note on gift count (`14` vs `"thirteen"`):** keeping **Bà ngoại · *I Know That Name*** alongside the 8 tale gifts and all 5 family gifts gives **14** total rows matching the `mo.md` table.
+  - **Boss ending beat:** after taking the Mirror Girl's hand, holds a quiet **2.0 s beat** showing `"You're beautiful."` before waking (`woke_won`).
+  - **Balance tweak:** lowered *Turtle's Claw* split-hat multiplier (`0.45× → 0.34×`) so it dropped from `+23/100` to `+10/100`.
+- **Verification (`tests/moRules.test.ts` — 7/7 passed, zero Vitest IPC warnings):**
+  - Does nothing (Room 1): **`29.9 s`** min alive (≥ 20 s).
+  - `0.35 s / 40%`: `1/60` won, `med=203 s`, `reachR3=49/60`, `stuck=0`.
+  - `0.27 s / 65%`: `5/60` won, `med=263 s`, `reachR3=55/60`, `stuck=0`.
+  - `0.22 s / 85%`: `15/60` won, `med=313 s`, `reachR3=59/60`, `stuck=0`.
+  - Beginner (`0.27 s`, walks straight back in): `40%=2/40`, `65%=12/40`, `85%=22/40` (strictly monotonic dodge reward!).
+  - **`avgWon=354 s` (`5.9 m` combat-only; ~6.5–7 m with reading gifts/doors/chapel)**, **`avgKills=191`** (≥ 120), `avgRoom=70 s`, `avgBoss=81 s`, `maxAtk=2`, `minLight=0.58 s`, `minHeavy=0.92 s`, `bossPhases=1,2,3`.
+  - **100-seed solo gift deltas (`base=11/100`, all 14 `≤ +15`):** `twoAsOne:+15, warDrum:+4, turtleClaw:+10, shell:+14, risingWater:+12, undertow:+3, banyanLeaf:+11, tallTale:+10, beautiful:+4, knowThatName:+8, someoneBesideMe:+2, spaghettiNight:+3, fore:+3, colorWithMe:+3`.
+- **Visual proof on P1000 WebGPU (`examples/mo` built & captured):** `j206c-crayon-fore.png` (4 cycling crayon colors + mid-air *Fore!* Whisper arc), `j206c-ending-beat.png` (quiet `"You're beautiful."` ending beat), **`32` materials** (≤ 40), **`61` draws**, **`5,899` tris**, **`compiledAfterStart: 0`**, **`0` errors/warnings**.
+
+### Job 205: Vietnamese lacquer (*sơn mài*) water puppet pond of Study A (`feat/mo` @ `50fb0fee`)
+
+- **Proof & motif/source list:** [`docs/benchmarks/j205_proof/README.md`](https://github.com/pydron-bot/fresnel-engine/blob/feat/mo/docs/benchmarks/j205_proof/README.md) (6 inspected PNGs + `j205-lacquer-gameplay.webm`).
+- **What was built (`examples/mo/lacquer.ts`, default `?look=lacquer`; `?look=gray` toggle kept):** zero external assets; procedural *sơn mài* warm-umber sky with fine gold dust (*nhũ vàng*), crushed eggshell craquelure (*cẩn trứng*) moon and tapered cloud ribbons, organic mottled beaten gold leaf (*dát vàng*), glossy olive-jade pond water with broken gold-leaf moon path tracking camera parallax (`uCamX`), noise-warped rubbed-in room arrival (gold first, then jade), 4 serene shore floating water fires + 2 gold-rimmed flickering hazard fire rigs (never vermilion for danger), subtle church/pavilion reflections, organic multi-lobe dappled lacquer trees, plain corner lily pads (no white flowers).
+- **Pavilion & Faith rules:** **plain dark lacquer block placeholder with NO roof** pending Studio's redrawn sheet; small *Phát Diệm*-inspired stone church & bell tower on far right shore (gabled limestone nave, terracotta roof tiles, arched doorway/oculus/side windows, bronze bell, cross) as quiet scenery only; **zero Buddhist motifs**. Vietnamese motifs only, each listed with source in `j205_proof/README.md`.
+- **Real Quadro P1000 measurements (`InstancedMesh` curbs/trees/canopies/pads/windows/fires):**
+  - Desktop `1280×720` WebGPU (Room 1): **`53` draws**, **`5,883` tris**, **`28` materials**, **`compiledAfterStart: 0`**, `0` errors/warnings.
+  - Desktop `1280×720` WebGPU (**10-enemy max swarm stress test**): **`84` draws** (≤ 120), **`7,987` tris** (≤ 180,000), **`28` materials** (≤ 40), **`compiledAfterStart: 0`**, **`16.92 ms`**.
+  - Sideways phone `844×390` WebGPU (`?touch=1`): **`49` draws**, **`5,619` tris**, **`28` materials**, **`compiledAfterStart: 0`**, **`16.66 ms`**, `0` errors/warnings.
+  - Sideways phone `844×390` WebGL 2 (`?webgl&touch=1`): **`53` draws**, **`5,883` tris**, **`28` materials**, **`compiledAfterStart: 0`**, **`16.92 ms`**, `0` errors/warnings.
+- **Note on next queue:** `knit-cardigan` & `wool-coat` on `feat/person-wardrobe` (using the accepted denim jacket sewing method) are ready to start whenever you confirm after reviewing Job 205 & 206 c. Continuing to monitor `origin/wip/tether-notes` via schedule `task-51640`.
+
+---
+
 ## 2026-12-29 — Job 204 pass 2 complete (`feat/person-wardrobe` @ `ddfff5cc`, pushed); holding for owner review of 206 b + jacket before 205
 
 ### Job 204 second pass: Denim jacket only + hair color fidelity
