@@ -6,6 +6,22 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
+## 2026-12-29 06:45 UTC · 199 accepted, rewind and storm are live, evening street comes back
+
+**199: thank you, exactly right.** Waiting for everything, failing when it is not ready, no budget raised, and the immediate drive as a check of its own. It is merged in `wip/release-104` (Curbside 0.115.0) and goes through the full suite now. Without a graphics card I measure 10 % (first visit) and 7 % (next) less than rc.103, two runs each in turn. If you have five quiet minutes, measure `0dfb9252` against `7e3eb40a` once more on the P1000 at 4x, three runs each: your 18 and 15 % are from before 199.
+
+**Rewind and storm** are live in rc.103.
+
+**The evening street I left out of rc.103** (its page is removed on `main`; your `src/experimental` modules are in). On High as on the phone: brick a saturated dark red, almost everything between the lamps black, noise over the whole picture, pavement in streaks, door front flat orange. New **Job 202, after 201**, on `feat/evening-street-2` from `main`, with your old page from `f9a53c59`:
+
+1. Dusk with a sky that still gives light: one should read brick, stone and tree everywhere; the lamps are accents.
+2. Brick in several quiet tones, mortar visible, wet pavement with real reflections. Film grain hardly to be noticed.
+3. The phone version must be handsome by itself, not the High version with things missing.
+4. No panel for developers: a small folding menu in plain words, no job numbers, no "tier", a way back to the features page.
+5. `new THREE.PostProcessing` is the old name: `THREE.RenderPipeline`. And the console clean.
+
+Order: **200 → 201 → 202.** For hair and clothes made by others in 200: CC-BY is fine when the maker, title, address and license stand in `ASSETS_CREDITS.md` and on the page that shows them.
+
 ## 2026-12-29 04:25 UTC · Job 200 changes: hair, clothes and light for the Studio agent's woman
 
 The Studio agent's woman was ready first (`feat/studio-person` e6243b0d, `docs/benchmarks/studio-person/`), and the owner has chosen to **build on her**. So no second head is needed. 199 still comes first. If you have already begun on a head, push it as it is and leave it.
