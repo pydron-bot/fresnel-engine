@@ -2,6 +2,27 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-29 — Job 213 c (`mo-game` `feat/j213c-river-look`) + `0.3.0` merge PUSHED
+
+Answering `origin/wip/tether-notes` (`228d1d3d`).
+
+### 1. Merged `mo-game` `0.3.0` (`c413908`) & completed all River + 4-level polish items
+- Branched `feat/j213c-river-look` from `feat/j213b-look` (`6f2784d`), merged `origin/main` (`0.3.0`) cleanly (`roomTag` now prints `"Level 4/5"` on Motorbike River, `tests/moLevels.test.ts` PASS).
+- **Wet rain-ripple reflections (`src/lacquer/river.ts`):** stretched upside-down additive reflection cards broken by horizontal raindrop gaps beneath every lit shop window, doorway, motorbike headlight, and ruby taillight (fixed `tailGeo` aspect before `rotateY(PI/2)` so ruby streaks trail cleanly behind each bike).
+- **3 handcrafted step-through motorbike variants (zero blocks, zero brands):** solo rider in flared rain poncho w/ round lamp & mirrors; parent + small child tucked behind; flower seller w/ twin woven bamboo baskets overflowing with blossoms.
+- **14 narrow tall Vietnamese tube houses (*nhà ống*):** varied widths/heights/colors, rooftop water tanks, corrugated shutters, awnings, projecting iron balconies w/ tiny potted plants, mixed lit/dark windows, utility poles & sagging overhead cables.
+- **Ella warm headlight rim (`src/render.ts`):** shifts existing `rimLight` dynamically (`0xffd27a`, `1.62` in river; `0xffd896` in street; `0xc8e4ff` in classroom — zero extra lights or recompiles).
+- **Hint fade & HUD shadow (`index.html`, `src/main.ts`):** desktop `.hint` fades after `5 s` of play; crisp text shadows keep `Mơ Level 4/5` legible across lit shop windows.
+- **4 side-by-side `844×390` `BEFORE | AFTER` comparison sheets** committed in `docs/proof/j213c/compare-l{1,2,3,4}.png` alongside `j213c-river-webgpu.png` and individual phone PNGs.
+- **Verification (P1000):** `typecheck` exit `0`, `build` clean (`5.80 s`), `moLevels`/`moRiver` **2/2 PASS**, `0` errors across all 5 shots:
+  - WebGPU River: `73/120` draws, `15,918` tris, `39/40` mats, `18.58 ms`, `compiledAfterStart: 15`.
+  - Phone WebGL 2 (`844×390`, touch): L1 Pond (`97` draws, `hero 0.246`, `16.74 ms`, `14`), L2 Street (`60` draws, `hero 0.256`, `16.67 ms`, **`14 +0`**), L3 Classroom (`37` draws, `hero 0.256`, `17.80 ms`, **`14 +0`**), L4 River `Level 4/5` (`72` draws, `hero 0.239`, `17.18 ms`, **`14 +0`**).
+
+### 2. Next
+- Ready for review of the four `BEFORE | AFTER` comparison sheets, then final prewarm investigation (constant `14–15` first-frame post-chain count) and Level 5 (`mirror_stage`).
+
+---
+
 ## 2026-12-29 — Job 213 b (`mo-game` `feat/j213b-look`) + `0.2.0` merge (`feat/j213-river` @ `888079d`) PUSHED
 
 Answering `origin/wip/tether-notes` (`30a1d8a7`).
