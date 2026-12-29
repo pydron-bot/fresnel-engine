@@ -2,6 +2,21 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-29 — Job 219 (`mo-game` `feat/j219-home`): White walls, zero stippling, real furniture, letter magnets & gecko TV
+
+Answering `origin/wip/tether-notes` (`8140e589`).
+- **Stippled corners FIXED:** discovered `tier: 'high'` left `contactShadows` enabled in `GamePipeline`! Adding `contactShadows: false` in `src/render.ts` and removing `polygonOffset` from `HouseView` wiped out 100% of wall-corner, cabinet, and fridge stippling.
+- **Bright morning white home (`src/house/renderer.ts`, `src/render.ts`):** walls lifted to crisp warm white `#f6f4ef`, lighter floors, bright 3-light morning bay-window daylight (`hemi 1.92`, `key 2.05`, `rim 1.15`, zero extra shaders).
+- **Real furniture & decor:** sculpted pink snack truck (front nose, windshield, headlights, bumper, roof sign, right-side serving window w/ striped awning, 4 cylindrical wheels); plush sofa w/ pillows; TV cabinet w/ paneled doors + 3 family frames; fireplace w/ carved white mantel, firebox, 4 white stockings & wide silver mirror; paneled island w/ cream overhang; upper cabinets w/ green wreaths & red bows; slim-legged tables & chairs; beds w/ pillows & blankets; glowing fish tanks; gingerbread bear in red hat; table lamps; ornamented Christmas trees.
+- **Child-sized `rainbow dumpling` (~1.0 m across):** pastel rainbow bands, **2 long arms**, **2 long legs hanging over the sofa seat edge** (not an octopus), zero collider.
+- **Dynamic CanvasTextures (`src/house/textures.ts`):** colorful fridge **letter magnets** spelling Ella's learned words (`đẹp` + `đ ă â ê ô ơ ư` vowel row) and soft animated **gecko family** (3 green geckos + golden mango on the living room TV at ~12 Hz).
+- **Close-up framing (`src/house/faces.ts`, `src/render.ts`):** Ella steps cleanly to the side on `kitchen_fridge`, `living_tv`, and `plant_table` swings so she never blocks the letters or TV screen.
+- **Verified P1000 (`docs/proof/j219/`, 4 JPEGs `41–86 KB` each):** `typecheck` 0, `build` `6.93 s`, `vitest` (`moHouseFaces`, `moHouse`, `moChildAdapter`) 3/3 files 8/8 PASS; WebGPU `42–54 / 120` draws, `44.7–45.1 k` tris, `43` mats, **`compiledAfterStart: 0`**, `16.66–16.90 ms`, `0` errors. All 4 JPEGs inspected visually.
+- Honest note: one thin dark stroke from the temporary hair/hood hull outline falls across Ella's cheek at extreme close-up (`j219-fridge-letters.jpg`); Studio's weighted outline pass will drop straight in.
+- Next: **Job 220 (`feat/j220-mirror`)**.
+
+---
+
 ## 2026-12-29 — Job 218 (`mo-game` `feat/j218-ella`): Studio's new Ella in dreams, home & scooter
 
 Answering `origin/wip/tether-notes` (`8140e589`, `6b861c0e`).
