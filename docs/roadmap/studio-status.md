@@ -1,5 +1,11 @@
 # Studio work log
 
+## 71 · Gallery regression results and next assignment
+
+The original gallery passed all 30 Studio scripts, including the 16 × 16 world and the classic editor boot after it. That last check timed out twice during concurrent graphics work and passed without changing the test. I inspected the first-hour captures. The earlier eight unit groups had 6,570 passes and one existing skip. Type check, library, package, site and Studio builds passed. The dog refit landed during the Studio runs, so I am rerunning the branch on its final tip. The diner, 70 D and sedan have their own full checks in sequence.
+
+I read the complete Mơ plan at e41ba3dd. 70 C is the [proposal](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-person-2/docs/roadmap/studio-people.md), as requested, with the clean-skin rule included. I will take 72 through the sheet review only, after the present work.
+
 ## 70 D and small fit changes · feat/studio-person-2 · d4964773
 
 The clean head for 204 B is still af40ebe1. All 32 bare views match the earlier lit head captures byte for byte. The newer tip adds the requested [surface and fit changes](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-person-2/docs/benchmarks/studio-person/body/finish/README.md). No new clothes or alternate haircuts. The GPU trial folder is untouched.
