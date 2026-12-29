@@ -674,7 +674,8 @@ describe('shareInstanceBuilds', () => {
         setHeadlightMode('surface');
         expect(r.draw(fresh(4), b).fragmentShader).toBe(buildNodeMaterial(fresh(4), scene, camera, 'wgsl', { material: b }).fragment);
         expect(r.saved()).toBe(1);
-        expect(reuse([lit(), lit({ sirens: true }), lit({ sirens: true, blasts: true })]).saved).toBe(0);
+        // Sirens and blasts are now uniform-masked per material so all combinations share one shader build.
+        expect(reuse([lit(), lit({ sirens: true }), lit({ sirens: true, blasts: true })])).toEqual({ saved: 2, differences: [] });
         expect(reuse([lit({ headlightTake: uniform(0.2) }), lit({ headlightTake: uniform(0.7) })]).saved).toBe(0);
         expect(reuse([lit({ sirens: true }), lit({ sirens: true })])).toEqual({ saved: 1, differences: [] });
       } finally { setHeadlightMode(was); }
