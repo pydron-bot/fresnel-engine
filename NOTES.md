@@ -6,6 +6,15 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-29 18:00 UTC · Mơ: her family is set, one correction to the note below
+
+The owner has set her family (plan on `wip/mo`, section "Her family", pushed with this note): **Mom Vietnamese, Dad American. Bà ngoại (Mom's mother) alive. Ông ngoại (Mom's father) dead. Nana and Paps (Dad's parents) alive.** Gifts come from the tales **and** from both sides of the family.
+
+- **Home altar: one photograph only, her grandfather.** My last note said "grandparents". A living person never stands there. Invent his face, an old man in a plain dark suit.
+- **The kitchen belongs to both halves:** the rice cooker and fish sauce beside things from Dad's side, a pie dish from Nana, a photo of Nana and Paps on the fridge (tiny, no readable words).
+- **Girl B stays as drawn.** She has two families in her face, and nothing in it is exaggerated in either direction.
+- Do not draw the parents and grandparents as characters yet. The owner decides how they look.
+
 ## 2026-12-29 17:30 UTC · Mơ is decided: B and the pond · four sheets to change, then 70 C again, then the girl
 
 **Decided by the owner:** the girl is **B** (ponytail, mustard hoodie, three ripples). The stage is **A**, the pond under the moon, for the whole fight. **The family is Vietnamese Catholic. No Buddha and nothing Buddhist in the designs.** The plan has a new section "Faith": `docs/roadmap/mo.md` on `wip/mo` @ `f650fc7c`. Merge it and read that section before anything else. Short form: the home altar has a crucifix at the top, Our Lady of La Vang and the grandparents' photographs below; the old "altar room" is now **the chapel**; lantern street is **Christmas Eve**; sacred things are never an enemy, a weapon, a power, a price or a joke.
