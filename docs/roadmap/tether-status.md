@@ -2,6 +2,25 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-29 — Job 204 pass 2 complete (`feat/person-wardrobe` @ `ddfff5cc`, pushed); holding for owner review of 206 b + jacket before 205
+
+### Job 204 second pass: Denim jacket only + hair color fidelity
+
+- **Branch & proof:** `feat/person-wardrobe` @ `ddfff5cc` · proof README [`docs/benchmarks/j204_p2_proof/README.md`](https://github.com/pydron-bot/fresnel-engine/blob/feat/person-wardrobe/docs/benchmarks/j204_p2_proof/README.md) (9 inspected WebGPU + WebGL 2 captures).
+- **Root causes fixed:**
+  1. **Cold-shoulder cutout & white tee peek:** at `yTop = 1.396 m`, `torsoSection(1.396).hw` is only `0.092 m` (versus her `0.164 m` shoulder bone), leaving ~6 cm open across both shoulders where the tee showed through. Widened upper torso shoulders across the collarbone, added solid sewn shoulder yoke caps (`jacket_shoulderL/R`) bridging front to back with rounded outer deltoid drop, and made the covered inner tee sleeveless (`noSleeves: true`).
+  2. **Balloon biceps / shoulder shelf:** removed the discontinuous `if (isInner)` jump in `wrapSleevePanel`, removed the `shellPad` step cliff (`0.012 → 0.004`), replaced with smooth continuous `tIn ∈ [0, 1]` dome rounding, and dropped mid-sleeve pinning (`noPinBelowTop: true`) so arms hang straight from shoulder to buttoned cuffs.
+  3. **Collar, placket, hem & cuffs:** folded collar hugs the neckline/yoke cleanly; ruler-straight placket (`straightPlacket: true`) with 5 aligned brass buttons; flush horizontal hem and clean cuffs (`cuffEase: 0.009`). Reverted an unintended `coat_lapel` `flipWinding` match; `knit-cardigan` & `wool-coat` held unchanged until owner signs off on the jacket.
+  4. **Hair gray patches & back-view light-brown shift (`wardrobeHair.ts`):** removed diffuse wrap lifting and broad `R`/`TT`/`TRT` sheen patches; kept exact base chestnut albedo (`texSample * aCol`) with only a tight strand-aligned glint (`width: 0.13`) gated to front key-lit surfaces. Delicate 3D parting hairline wisps remain unchanged.
+- **Quadro P1000 verification (`WebGPU` + `WebGL 2`):** `tsc -p tsconfig.examples.json --noEmit` exit 0, `errors: []`, `warnings: []`, **`compiledAfterStart: 0`**.
+  - Phone rest WebGPU: **`12` draws**, **`23,887` tris**, **`5.4 ms`**.
+  - Phone walk (evening) WebGPU: **`12` draws**, **`23,887` tris**, **`8.4 ms`**.
+  - High rest WebGPU: `12` draws, `114,635` tris, `18.7–22.3 ms`; High rest WebGL 2: `12` draws, `114,635` tris, `11.0 ms`.
+- **Honest remaining notes:** (1) front collar points stay subtler/narrower than a wide spread Type-III collar; (2) minor slight seam crease during arm swing where `jacket_shoulderL` (`torso` weights) meets `jacket_sleeveL` (`upperArmL` weights).
+- **Holding before Job 205:** both **Job 206 b** (`feat/mo` @ `713a43fd`) and **Job 204 pass 2** (`feat/person-wardrobe` @ `ddfff5cc`) are pushed and ready for owner review. Monitoring `origin/wip/tether-notes` via schedule `task-51640`.
+
+---
+
 ## 2026-12-29 — Job 206 b complete (`feat/mo` @ `713a43fd`, pushed); starting Job 204 denim jacket pass 2
 
 ### Job 206 b: Human-delay fairness, pacing, `<= 2` attackers, Room 1 teaching, stuck fix, 10 real-touch nights
