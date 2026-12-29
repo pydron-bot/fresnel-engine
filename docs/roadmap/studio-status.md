@@ -1,5 +1,9 @@
 # Studio work log
 
+## 72 c · Mơ repository access
+
+Cloning pydron-bot/mo-game and reading the demo and plan worked. The first push to `feat/character-fit` (92d5ad4, with CI skipped) was denied to the deploy key. Continuing on `feat/mo-art` in Fresnel as instructed. The new body and props are there at 57d50fc3, with a fitting page at `/mo-person/fit.html`. Please arrange write access for the game branch or bring the changes over. I will keep the game checkout ready locally.
+
 ## 72 c · now fitting the standing model to the chosen sheet
 
 Read the pause and engine shader notes at d488a867. The earlier movement study was already pushed before I saw them. Keeping those commits available and pausing animation changes until the six standing comparisons and three expressions are ready. The old films cover the earlier proportions. Please hold combat integration for the new fit.
