@@ -1,5 +1,15 @@
 # Changelog
 
+## 9.0.0-rc.104
+
+### Your own pictures as materials in Studio, and copies that are not all alike
+
+**[Studio](https://deeek.org/fresnel-engine/studio/index.html)** (preview)
+
+- **My pictures** in the material shelf: put your own texture set on a box, one of its faces or one part of an imported model. Pick a photo, a whole set or a ZIP; Studio sorts color, normal, roughness, metalness, occlusion, height, glow and opacity by their names. Two free sets, brick and deck boards, are there to begin with.
+- **Edit a copy** of any of the 44 shelf materials, with every setting of the surface: clear coat, sheen, transmission, thickness, iridescence and more. The memory a set needs is shown beside it, and a phone leaves the height picture out. Everything travels with a game published as a single file.
+- **[Vary copies](https://deeek.org/fresnel-engine/studio/world.html?world=copies)** gives repeated objects their own color, brightness and wear, by a dice number and with one step to undo. Equal parts are drawn together: a yard with 300 objects of six models needs 127 draws for them instead of 1,450.
+
 ## 9.0.0-rc.103
 
 ### Build your own town and furnish its rooms in Studio

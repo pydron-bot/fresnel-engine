@@ -2,7 +2,9 @@ import { readDirectory, unpack } from '../../../src/experimental/zipReader';
 import { dimensions, imageEdge, matchMap, type MapImage } from '../../../src/experimental/materialsShelf/pictures';
 const maxFile = 24 << 20,
   maxBatch = 96 << 20,
-  maxCount = 24;
+  maxCount = 24,
+  // A phone's ordinary photo: 24 megapixels (5712 × 4284) on a recent iPhone.
+  maxPixels = 25_000_000;
 const allowed = /\.(jpe?g|png|webp)$/i;
 export async function pictures(files: File[]) {
   const pending: { name: string; read: () => Promise<Blob> }[] = [];
@@ -30,8 +32,8 @@ export async function pictures(files: File[]) {
 }
 export async function readPicture(file: Blob, color = false): Promise<MapImage> {
   const { width: w, height: h } = dimensions(new Uint8Array(await file.slice(0, 256 * 1024).arrayBuffer()));
-  if (!w || !h || w * h > 16777216 || Math.max(w, h) > 8192)
-    throw Error('Picture too large. Choose up to 16 megapixels, for example 4096 × 4096.');
+  if (!w || !h || w * h > maxPixels || Math.max(w, h) > 8192)
+    throw Error('Picture too large. Choose up to 25 megapixels, for example 5712 × 4284.');
   const bitmap = await createImageBitmap(file, { colorSpaceConversion: 'none' });
   try {
     const scale = Math.min(1, imageEdge / Math.max(bitmap.width, bitmap.height));
@@ -52,8 +54,11 @@ export async function readPicture(file: Blob, color = false): Promise<MapImage> 
 }
 export async function readSet(files: File[]) {
   const set = [];
-  for (const item of await pictures(files)) {
+  const chosen = await pictures(files);
+  for (const item of chosen) {
     const usage = matchMap(item.name);
+    // One photo with an ordinary name is meant to be seen.
+    if (chosen.length === 1 && !usage.slot) usage.slot = 'color';
     const image = await readPicture(await item.read(), usage.slot === 'color');
     set.push({ name: item.name, image, ...usage });
   }
