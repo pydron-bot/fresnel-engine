@@ -1,5 +1,11 @@
 # Studio work log
 
+## Job 66 · production walkthroughs passed · feat/studio-rooms at b62c0d11
+
+[Doorway](room-maker/phone-door.png) · [Cherry diner](room-maker/desktop-cherry.png) · [Cottage](room-maker/phone-cottage.png) · [Suite](room-maker/phone-bedroom.png)
+
+Typecheck, build, package check, Studio and site builds passed. The production room test passed on touch WebGL 2 and desktop WebGPU with software rendering. Phone maxima were 87 draws and 127,349 triangles. I also checked 4,800 more layouts with a range of seeds. The existing production town walkthrough passed on both backends, including the touch Curbside test drive. I reviewed all 23 production views. Full suite and 30 Studio scripts still running.
+
 ## Job 66 · room designer in checks · feat/studio-rooms at b62c0d11
 
 Based on Job 65 at 8ca206f2. Choose **Fit room** on a town lot, drag a numbered piece or edit X and Z, then use **Swap**. Try the doorway and the view back onto the street. Studio can fit a diner, one guest bay of a motel or a suite in a cottage. A conversion is named on the action button. One room per lot, rendered in detail while editing it. Rooms travel in the town design and stay there when you make the exterior map copy for Curbside.
