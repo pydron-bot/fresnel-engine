@@ -4,6 +4,7 @@ import * as T from 'three/webgpu';
 import { buildHumanoidRig, humanoidDims, HUMANOID_BONES, type HumanoidBone } from '../../src/assets/humanoid/rig';
 import { buildHumanoidClips } from '../../src/assets/humanoid/clips';
 import { createRouteLocomotion } from '../../src/kits/characters/routeLocomotion';
+import { people, type Adult } from './cast';
 import { Surface, smooth, curve, lerp, type Pose } from './mesh';
 
 const dims = humanoidDims({ height: 1.7 / 1.77, shoulders: 0.81, limbs: 0.87, hips: 1.04 });
@@ -199,7 +200,9 @@ function trousers(g: Surface, weights: Weight[], high: boolean) {
 
 // Loft contours read in millimetres from the turn sheet. The same profiles
 // lose the small folds, seams and separate fingers at street distances.
-function clothing(level: number) {
+function clothing(level: number, id?: Adult) {
+  const adult = id && people[id];
+  const skin = adult?.skin ?? peach;
   const high = level === 0,
     near = level < 2,
     tiny = level === 3;
@@ -219,7 +222,7 @@ function clothing(level: number) {
         // Taper the fingers about the wrist, darken each crease and warm the knuckles.
         const scale = hand ? lerp(0.89, 1, smooth(h, 781, 845)) : 1;
         const knuckle = hand && (h === 748 || h === 728 || h === 774);
-        const shade = hand ? (knuckle ? 0xbb775c : 0xc9896b) : tint;
+        const shade = hand && !adult ? (knuckle ? 0xbb775c : 0xc9896b) : tint === peach ? skin : tint;
         const light = hand ? 0.89 + 0.17 * Math.sin(a) - 0.08 * Math.cos(a) : 0.92 - 0.08 * Math.cos(a);
         return {
           p: new T.Vector3(
@@ -412,15 +415,17 @@ function clothing(level: number) {
       fixed('head'),
       12,
     );
-    const dark = 0x42291f;
+    const dark = adult?.hair ?? 0x42291f;
     g.grid(13, 6, (u, v) => {
       const angle = (u - 0.5) * 4.9;
       const f = Math.min(1, Math.sin(v * 3.14) * 1.5 + 0.45);
       weights.push(['head', 'head', 0]);
       return {
-        p: new T.Vector3(Math.sin(angle) * 106 * f, 1704 - v * 253, Math.cos(angle) * 123 * f - 12).multiplyScalar(
-          0.001,
-        ),
+        p: new T.Vector3(
+          Math.sin(angle) * 106 * f,
+          1704 - v * (id === 'brick' ? 126 : 253),
+          Math.cos(angle) * 123 * f - 12,
+        ).multiplyScalar(0.001),
         color: new T.Color(dark),
       };
     });
@@ -470,7 +475,7 @@ function clothing(level: number) {
   return { geometry, weights };
 }
 
-export function street(level: number, portrait: Piece[]) {
+export function street(level: number, portrait: Piece[], id?: Adult) {
   const group = new T.Group(),
     actor = new T.Group();
   const rig = buildHumanoidRig(dims);
@@ -495,13 +500,37 @@ export function street(level: number, portrait: Piece[]) {
     part.bind(skeleton, new T.Matrix4());
     group.add(part);
   }
-  const { geometry, weights } = clothing(level);
+  const { geometry, weights } = clothing(level, id);
+  if (id) {
+    const a = people[id];
+
+    const g = geometry.geometry;
+    const p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      // Sleeves and hands share the shoulder transform even where the
+      // fingertips overlap the trouser rows in height.
+      if (weights[i].some((k) => typeof k === 'string' && /Arm|hand/.test(k))) continue;
+      const waist = smooth(p.getY(i), 0.96, 1.29);
+      const head = smooth(p.getY(i), 1.405, 1.47);
+      const width = lerp(lerp(a.hips, a.shoulders, waist), a.width, head);
+      p.setX(i, (p.getX(i) * width) / a.shoulders);
+      p.setZ(i, (p.getZ(i) * lerp(lerp(a.hips, a.depth, waist), 1, head)) / a.depth);
+    }
+    g.computeVertexNormals();
+  }
   bind(geometry, weights);
   const origin = new T.Vector3(0, 1.566, -0.009),
     scale = 0.94;
   const head = new T.Group();
   head.position.copy(origin).sub(rig.bones.head.getWorldPosition(new T.Vector3()));
   head.scale.setScalar(scale);
+  if (id) {
+    // The head offset above is in unscaled rig coordinates. Only apply
+    // the actor scale after measuring the bind pose.
+    const a = people[id];
+    group.scale.set(a.shoulders, a.height, a.depth);
+    head.scale.divide(group.scale);
+  }
   rig.bones.head.add(head);
   const moving: Piece[] = [];
   for (const piece of portrait) {

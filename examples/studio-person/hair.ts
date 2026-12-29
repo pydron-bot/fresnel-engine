@@ -4,14 +4,17 @@ import { Surface, xyz, canvasMap, smooth } from './mesh';
 
 // Follow the fibres down the lock. Stagger the bands of reflected light
 // across individual fibres so adjacent locks don't share a painted stripe.
-function chestnut() {
+function chestnut(tint?: number) {
   let state = 5432;
   function rand() {
     state = (1664525 * state + 1013904223) >>> 0;
     return state / 4294967296;
   }
   const map = canvasMap(512, 1024, (c) => {
-    c.fillStyle = '#3e2216';
+    const base = tint
+      ? new T.Color(tint).convertLinearToSRGB().multiplyScalar(255)
+      : new T.Color().setRGB(103, 66, 47);
+    c.fillStyle = tint ? '#' + tint.toString(16).padStart(6, '0') : '#3e2216';
     c.fillRect(0, 0, 512, 1024);
     for (let i = 0; i < 1950; i++) {
       const x = rand() * 540 - 14;
@@ -33,7 +36,10 @@ function chestnut() {
         [1, 0.35],
       ]) {
         const h = glow * b;
-        g.addColorStop(T.MathUtils.clamp(f + offset, 0, 1), 'rgb(' + 103 * h + ',' + 66 * h + ',' + 47 * h + ')');
+        g.addColorStop(
+          T.MathUtils.clamp(f + offset, 0, 1),
+          'rgb(' + base.r * h + ',' + base.g * h + ',' + base.b * h + ')',
+        );
       }
       c.strokeStyle = g;
       c.lineWidth = w;
@@ -58,7 +64,7 @@ function chestnut() {
   return map;
 }
 
-export function hair(phone: boolean, street = false) {
+export function hair(phone: boolean, street = false, tint?: number) {
   const locks = new Surface();
   let index = 0;
   function lock(path: number[][], w: number, h: number, light: number, twist: number, fly = false) {
@@ -405,7 +411,7 @@ export function hair(phone: boolean, street = false) {
   );
   return locks.build(
     new T.MeshStandardMaterial({
-      map: chestnut(),
+      map: chestnut(tint),
       vertexColors: true,
       side: T.DoubleSide,
       roughness: 0.68,
@@ -497,7 +503,7 @@ function rootMask() {
   });
 }
 
-export function roots(phone: boolean) {
+export function roots(phone: boolean, tint = 0x563521) {
   const g = new Surface();
   for (const sign of [-1, 1]) {
     g.grid(
@@ -551,7 +557,7 @@ export function roots(phone: boolean) {
   return g.build(
     new T.MeshStandardMaterial({
       map: rootMask(),
-      color: 0x563521,
+      color: tint,
       side: T.DoubleSide,
       roughness: 0.77,
       transparent: true,
@@ -560,4 +566,45 @@ export function roots(phone: boolean) {
     }),
     'Roots',
   );
+}
+
+// A close cut follows the same transverse sections as the scalp. Short
+// stippled curls cover the crown without carrying the bob's long locks.
+export function crop(phone: boolean, tint: number) {
+  const cap = new Surface();
+  const panels = phone ? 20 : 56;
+  for (const back of [false, true]) {
+    cap.grid(
+      panels,
+      phone ? 13 : 30,
+      (u, v) => {
+        const s = u * 2 - 1;
+        const y0 = back ? 578 - 137 * s * s : 208 + 18 * Math.sin(s * 4) ** 2 + 223 * s ** 8;
+        const y = 43 + (y0 - 43) * (1 - v);
+        const p = scalp(back ? s : 230 * s, y, back);
+        const offset = p
+          .clone()
+          .sub(new T.Vector3(0, 0.012, 0.022))
+          .normalize();
+        const pile = 0.005 + 0.002 * Math.sin(83 * s + 17 * v) * Math.sin(27 * v) * Math.sin(Math.PI * u);
+        p.addScaledVector(offset, pile);
+        p.lerp(xyz(0, 26, 1150), smooth(v, 0.936, 1));
+        return { p, uv: [u, back ? 1 - v : v] };
+      },
+      back,
+    );
+  }
+  const map = canvasMap(512, 512, (ctx) => {
+    ctx.fillStyle = '#' + tint.toString(16).padStart(6, '0');
+    ctx.fillRect(0, 0, 512, 512);
+    let seed = 67;
+    const rand = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
+    for (let i = 0; i < 33000; i++) {
+      ctx.strokeStyle = i % 7 ? '#08060690' : '#c5b5a765';
+      ctx.beginPath();
+      ctx.arc(512 * rand(), 512 * rand(), 1 + rand() * 2, rand() * 6, rand() * 6);
+      ctx.stroke();
+    }
+  });
+  return cap.build(new T.MeshStandardMaterial({ map, side: T.DoubleSide, roughness: 0.88 }), 'Crop');
 }

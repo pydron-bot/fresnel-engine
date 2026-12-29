@@ -238,15 +238,15 @@ export function face(phone: boolean, street = false) {
   }
   return g;
 }
-function iris() {
+function iris(colors?: string[]) {
   return canvasMap(512, 256, (c) => {
     c.fillStyle = '#d5c8c2';
     c.fillRect(0, 0, 512, 256);
     const g = c.createRadialGradient(256, 128, 7, 256, 128, 114);
     g.addColorStop(0, '#30190f');
-    g.addColorStop(0.36, '#a87940');
-    g.addColorStop(0.7, '#605b3d');
-    g.addColorStop(0.94, '#484934');
+    g.addColorStop(0.36, colors?.[0] ?? '#a87940');
+    g.addColorStop(0.7, colors?.[1] ?? '#605b3d');
+    g.addColorStop(0.94, colors?.[2] ?? '#484934');
     g.addColorStop(1, '#201d1a');
     c.fillStyle = g;
     c.beginPath();
@@ -271,7 +271,7 @@ function iris() {
     c.fill();
   });
 }
-export function eyes(phone: boolean) {
+export function eyes(phone: boolean, colors?: string[], brow?: number) {
   const eyes = new Surface(),
     lashes = new Surface();
   const xx = split(xlines.slice(xlines.indexOf(52), xlines.indexOf(153) + 1), phone ? 1 : 2);
@@ -341,7 +341,9 @@ export function eyes(phone: boolean) {
           false,
         );
         edge.p.z += 0.00038;
-        edge.color = new T.Color(i % 3 ? 0x78533a : 0x87644a);
+        edge.color = brow
+          ? new T.Color(brow).multiplyScalar(i % 3 ? 1 : 1.24)
+          : new T.Color(i % 3 ? 0x78533a : 0x87644a);
         return edge;
       });
     }
@@ -352,7 +354,7 @@ export function eyes(phone: boolean) {
   }
   return {
     eyes: eyes.build(
-      new T.MeshStandardMaterial({ map: iris(), vertexColors: true, side: T.DoubleSide, roughness: 0.36 }),
+      new T.MeshStandardMaterial({ map: iris(colors), vertexColors: true, side: T.DoubleSide, roughness: 0.36 }),
       'Iris and sclera',
     ),
     lashes,

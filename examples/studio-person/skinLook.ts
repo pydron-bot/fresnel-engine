@@ -47,6 +47,8 @@ export interface StudioSkinOptions {
   sssMode?: StudioSssMode;
   /** Micro-relief strength (`0..2`, default `1.0`). */
   relief?: number;
+  /** Local relief from the registered forehead and cheek folds on older faces. */
+  crease?: number;
   /** Sebum oil sheen strength (`0..2`, default `1.0`). */
   oil?: number;
   /** Phone tier skips screen-space pore normal derivative bump for lower fragment cost. */
@@ -249,7 +251,11 @@ export function createStudioSkinMaterial(atlas: T.Texture, opts: StudioSkinOptio
   const poreUnresolved = float(1.0).sub(detailFade);
   const porePit: N = cellMix.g.mul(poreZone).mul(eyeProtect).mul(detailFade).toVar();
   const cellDome: N = cellMix.r.sub(0.5).mul(0.22).mul(eyeProtect).mul(detailFade);
-  const cellHeight: N = cellDome.sub(porePit.mul(0.85)).mul(uRelief).toVar();
+  const cells = cellDome.sub(porePit.mul(0.85)).mul(uRelief);
+  const folds = opts.crease
+    ? clamp(float(0.34).sub(lum), 0, 0.18).mul(eyeProtect).mul(lipMask.oneMinus()).mul(opts.crease)
+    : null;
+  const cellHeight: N = (folds ? cells.sub(folds) : cells).toVar();
 
   // Velvety skin roughness + variance handover from unresolved pores (prevents plastic/wax look at distance!).
   const handoverRough = poreUnresolved.mul(poreZone.mul(0.16).add(0.05));
@@ -271,7 +277,7 @@ export function createStudioSkinMaterial(atlas: T.Texture, opts: StudioSkinOptio
   material.name = 'studio-close-skin';
   material.side = T.DoubleSide;
   material.colorNode = albedo.mul(float(1.0).sub(porePit.mul(0.09)));
-  material.roughnessNode = skinRough;
+  material.roughnessNode = folds ? skinRough.add(folds.mul(0.25)).min(0.95) : skinRough;
   material.metalnessNode = float(0.0);
   material.ior = 1.44;
   material.clearcoatNode = clearcoat;

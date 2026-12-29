@@ -4,7 +4,7 @@ import { complexion } from './head';
 import * as T from 'three/webgpu';
 import { Surface, xyz, smooth, lerp, curve, canvasMap } from './mesh';
 
-export function dress(atlas: T.Texture, phone: boolean, street = false) {
+export function dress(atlas: T.Texture, phone: boolean, street = false, straight = false) {
   const neck = new Surface(),
     top = new Surface();
   const rings = phone ? 32 : 76;
@@ -98,6 +98,12 @@ export function dress(atlas: T.Texture, phone: boolean, street = false) {
       [522, 374, 2472, 0],
       [521, 373, 2488, 0],
     );
+  if (straight)
+    for (const row of profile) {
+      const h = row[2];
+      row[0] += 36 * smooth(h, 1190, 1580) * (1 - smooth(h, 2040, 2420));
+      row[1] += 35 * smooth(h, 1400, 1730) * (1 - smooth(h, 2050, 2420));
+    }
   function refine(rows: number[][], start: number) {
     // Mix only within each interval. Preserve all boundary and cuff rows.
     const keys = rows.map((_, i) => i),
@@ -127,7 +133,7 @@ export function dress(atlas: T.Texture, phone: boolean, street = false) {
           8 * ridge(1855 - 0.14 * x, 46)) +
       Math.sin(x * 0.053 + v * 4) * smooth(y, 1460, 1860) * 6 +
       Math.sin(a * 29 + (2 * y) / 100) * Math.exp(-(((y - 1130) / 124) ** 2)) * 2;
-    const z = 1170 - (d + fold) * f - 51 * Math.exp(-(((y - 1360) / 173) ** 2)) * Math.max(f, 0);
+    const z = 1170 - (d + fold) * f - (straight ? 4 : 51) * Math.exp(-(((y - 1360) / 173) ** 2)) * Math.max(f, 0);
     const color = new T.Color(j < 3 ? 0x244640 : j === 3 ? 0x162f28 : 0x31584f).multiplyScalar(0.78 + 0.22 * f);
     if (street) {
       const pinch = (line: number, width = 36) =>

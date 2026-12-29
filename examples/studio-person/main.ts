@@ -2,7 +2,8 @@ import * as T from 'three/webgpu';
 import { face, complexion, eyes, smile } from './head';
 import { createStudioSkinMaterial, type StudioSkinHandle } from './skinLook';
 import { street } from './street';
-import { hair, roots } from './hair';
+import { fitPiece, people, type Adult } from './cast';
+import { hair, roots, crop } from './hair';
 import { dress } from './body';
 import type { Pose } from './mesh';
 import image from './diffuse.jpg?url';
@@ -32,7 +33,17 @@ const lighting = [
   [0xabc8ff, 1.35, -1, 1, -0.25, 0x8aabff, 0xae9299, 1.45, 0x506895],
   [0xf0f7ff, 3.7, -0.35, -1.3, 1.05, 0x6587d2, 0x6c5a53, 0.5, 0x10121e],
 ];
-const atlas = await new T.TextureLoader().loadAsync(image);
+const picker = document.querySelector<HTMLSelectElement>('#person')!;
+const url = new URL(location.href);
+picker.value = url.searchParams.get('person') ?? '';
+if (picker.selectedIndex < 0) picker.selectedIndex = 0;
+const id = picker.value as Adult | '';
+const adult = id ? people[id] : undefined;
+const atlases = import.meta.glob<string>(['./brick.jpg', './indigo.jpg', './sage.jpg'], {
+  query: '?url',
+  import: 'default',
+});
+const atlas = await new T.TextureLoader().loadAsync(id ? await atlases['./' + id + '.jpg']() : image);
 atlas.colorSpace = T.SRGBColorSpace;
 atlas.anisotropy = 4;
 const tier = document.querySelector<HTMLSelectElement>('#tier')!;
@@ -46,25 +57,34 @@ bareButton.onclick = () => {
 const live = document.querySelector<HTMLButtonElement>('#live')!;
 const closeSkin = new Map<boolean, StudioSkinHandle>();
 function create(phone: boolean, street = false) {
-  const ocular = eyes(phone);
+  const ocular = eyes(phone, adult?.iris, adult?.brows);
   const skin = face(phone, street);
   // Reserve the close skin shader for portrait distances. The walking
   // model keeps its simpler material, including the two near levels.
-  const handle = street ? undefined : createStudioSkinMaterial(atlas, { phone, delight: 0 });
+  const handle = street
+    ? undefined
+    : createStudioSkinMaterial(atlas, {
+        phone,
+        delight: 0,
+        relief: id === 'sage' ? 0.88 : 0.65,
+        crease: id === 'sage' ? 1.2 : 0,
+      });
   const head = skin.build(handle?.material ?? complexion(atlas), 'Face');
+  const pieces = [
+    head,
+    ocular.eyes,
+    smile(ocular.lashes, phone),
+    ...dress(atlas, phone, street, id === 'brick'),
+    id === 'brick' ? crop(phone, people.brick.hair) : hair(phone, street, adult?.hair),
+    roots(phone, adult?.brows),
+  ];
+  if (id) for (const part of pieces) fitPiece(part, id, street);
   if (handle) {
     closeSkin.set(phone, handle);
     const geo = head.mesh.geometry;
     geo.setAttribute('portraitRest', geo.attributes.position.clone());
   }
-  return [
-    head,
-    ocular.eyes,
-    smile(ocular.lashes, phone),
-    ...dress(atlas, phone, street),
-    hair(phone, street),
-    roots(phone),
-  ];
+  return pieces;
 }
 const builds = new Map<boolean, ReturnType<typeof create>>();
 let current: ReturnType<typeof create> = [];
@@ -72,6 +92,18 @@ let frame = 0;
 let smiling = false,
   playing = false;
 const motion = document.querySelector<HTMLSelectElement>('#motion')!;
+// A fresh page frees all GPU resources from the previous cast member.
+// Preserve the framing so the same pose can be compared across people.
+const selectors = [tier, view, rig, motion];
+for (const s of selectors) {
+  const i = Number(url.searchParams.get(s.id));
+  if (Number.isInteger(i) && i >= 0 && i < s.length) s.selectedIndex = i;
+}
+picker.onchange = () => {
+  url.searchParams.set('person', picker.value);
+  for (const s of selectors) url.searchParams.set(s.id, String(s.selectedIndex));
+  location.assign(url);
+};
 const levels = new Map<number, ReturnType<typeof street>>();
 let visible: ReturnType<typeof street> | undefined;
 function render(
@@ -97,14 +129,16 @@ function render(
     for (const p of current) p.mesh.removeFromParent();
     current = [];
     const level = distance === 0 ? Number(phone) : distance;
-    if (!levels.has(level)) levels.set(level, street(level, level < 2 ? create(level === 1, true) : []));
+    if (!levels.has(level))
+      levels.set(level, street(level, level < 2 ? create(level === 1, true) : [], id || undefined));
     visible = levels.get(level)!;
     scene.add(visible.group);
     visible.play(motion.value, time, { turn: 0, blink: 0, look: 0, smile: Number(smiling), ...extra });
     const radius = [2.56, 5, 15, 40][distance];
     camera.setFocalLength(31);
-    camera.position.set(radius * Math.sin(angle), 0.855, radius * Math.cos(angle));
-    camera.lookAt(0, 0.855, 0);
+    const aim = 0.855 * (adult?.height ?? 1);
+    camera.position.set(radius * Math.sin(angle), aim, radius * Math.cos(angle));
+    camera.lookAt(0, aim, 0);
   } else {
     camera.setFocalLength(85);
     if (!builds.has(phone)) builds.set(phone, create(phone));
@@ -118,7 +152,7 @@ function render(
     const pose = { turn: 0, blink: 0, look: 0, smile: Number(smiling), ...extra };
     const bare = inspection?.bare ?? bareButton.getAttribute('aria-pressed') === 'true';
     for (const p of current) {
-      p.mesh.visible = !bare || !['Chestnut waves', 'Lashes and smile', 'Roots'].includes(p.mesh.name);
+      p.mesh.visible = !bare || !['Crop', 'Chestnut waves', 'Lashes and smile', 'Roots'].includes(p.mesh.name);
       p.pose(pose);
     }
     const waist = view.value === 'Waist';

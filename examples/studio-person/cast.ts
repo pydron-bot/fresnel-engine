@@ -1,0 +1,123 @@
+import * as T from 'three/webgpu';
+import { smooth, type Surface } from './mesh';
+
+// Offsets in mm, scales about the eye line. Keep each difference local:
+// changing the jaw should not also move the temples or the shoulders.
+export const people = {
+  brick: {
+    width: 1.09,
+    jaw: 0.13,
+    chin: 0.08,
+    eye: -0.12,
+    brow: 4,
+    cheek: -1,
+    bridge: -6,
+    nose: 0.3,
+    neck: 1.24,
+    shoulders: 1.22,
+    depth: 1.22,
+    height: 1.057,
+    hips: 1.04,
+    skin: 0x8c5339,
+    hair: 0x231b19,
+    brows: 0x483021,
+    iris: ['#623720', '#442716', '#321e16'],
+  },
+  sage: {
+    width: 0.94,
+    jaw: 0.015,
+    chin: 0.066,
+    eye: -0.14,
+    brow: 1,
+    cheek: -5,
+    bridge: 5,
+    nose: -0.09,
+    neck: 0.95,
+    shoulders: 0.96,
+    depth: 1.08,
+    height: 0.928,
+    hips: 1.07,
+    skin: 0xca916e,
+    hair: 0xb6b2a9,
+    brows: 0x867568,
+    iris: ['#978778', '#607682', '#4c5662'],
+  },
+  indigo: {
+    width: 1.045,
+    jaw: -0.03,
+    chin: -0.075,
+    eye: -0.2,
+    brow: -2,
+    cheek: 4,
+    bridge: -9,
+    nose: 0.025,
+    neck: 1.02,
+    shoulders: 1.11,
+    depth: 0.99,
+    height: 1.074,
+    hips: 0.99,
+    skin: 0xc68d65,
+    hair: 0x201d22,
+    brows: 0x423531,
+    iris: ['#614132', '#3d261d', '#231920'],
+  },
+};
+export type Adult = keyof typeof people;
+const bell = (s: number) => Math.exp(-s * s);
+export function fitPoint(point: T.Vector3, id: Adult) {
+  const a = people[id];
+  const x = point.x * 1000,
+    y = point.y * 1000,
+    z = point.z * 1000;
+  const front = smooth(z, 20, 85);
+  const nose = front * bell((y + 39) / 19) * bell(x / 21);
+  const orbit = front * bell((Math.abs(x) - 32) / 21);
+  const under = smooth(-y, 30, 106);
+  point.x *= a.width + a.jaw * under + a.nose * nose;
+  point.y *= 1 + a.chin * smooth(-y, 0, 81) + a.eye * orbit * bell(y / 13);
+  point.z +=
+    0.001 *
+    (a.bridge * nose +
+      a.brow * orbit * bell((y - 22) / 15) +
+      a.cheek * orbit * bell((y + 28) / 21) +
+      (id === 'brick' ? 6 * under * front : 0));
+  return point;
+}
+
+export function fitPiece(piece: ReturnType<Surface['build']>, id: Adult, street: boolean) {
+  const a = people[id],
+    { mesh, vertices } = piece;
+  const neck = mesh.name === 'Neck',
+    top = mesh.name === 'Pine jersey';
+  const geo = mesh.geometry;
+  for (const [i, v] of vertices.entries()) {
+    if (neck || top) {
+      const collar = 1 - smooth(-v.p.y, 0.13, 0.29);
+      // During walks the skeleton group supplies the shoulder scale.
+      const w = street ? 1 : a.shoulders,
+        d = street ? 1 : a.depth;
+      v.p.x *= w + (a.neck / (street ? a.shoulders : 1) - w) * collar;
+      v.p.z *= d + (a.neck / (street ? a.depth : 1) - d) * collar;
+    } else {
+      // Transfer each deformation at its endpoint. For a smiling blink
+      // F(rest + smile + blink + seal) must close on the same edge.
+      if (mesh.name === 'Chestnut waves') {
+        const tips = smooth(-v.p.y, 0.015, 0.144);
+        if (id === 'sage') v.p.y += 0.032 * tips;
+        if (id === 'indigo') {
+          v.p.y -= 0.043 * tips;
+          v.p.x *= 1 - 0.08 * tips;
+        }
+      }
+      const rest = v.p.clone(),
+        result = fitPoint(v.p, id);
+      const combined = v.seal && fitPoint(rest.clone().add(v.smile!).add(v.blink!).add(v.seal), id);
+      for (const delta of [v.smile, v.blink]) if (delta) fitPoint(delta.add(rest), id).sub(result);
+      if (combined) v.seal!.copy(combined).sub(result).sub(v.smile!).sub(v.blink!);
+    }
+    geo.attributes.position.setXYZ(i, v.p.x, v.p.y, v.p.z);
+  }
+  geo.computeVertexNormals();
+  geo.computeBoundingSphere();
+  return piece;
+}

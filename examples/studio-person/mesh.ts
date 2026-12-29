@@ -112,7 +112,7 @@ export class Surface {
       g.computeBoundingSphere();
     }
     const vertices = this.vertices;
-    return { mesh, pose };
+    return { mesh, pose, vertices };
   }
 }
 export function canvasMap(w: number, h: number, paint: (ctx: CanvasRenderingContext2D) => void) {
