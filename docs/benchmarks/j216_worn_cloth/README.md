@@ -1,42 +1,36 @@
-# Job 216 — Worn Cloth & Shared Fabric Material (`feat/worn-cloth`)
+# Job 216 · Worn Cloth Follow-Ups (Quadro P1000 Proof)
 
-Skeleton-agnostic hanging cloth panels (`WornClothRig`) and dual-style fabric material (`createFabricMaterial`: `realistic` woven PBR and `drawn` two-tone + ink rim) graduated into `src/experimental/cloth/` for reuse across Mơ and Studio without any `MeasuredBody` / `human.body` dependency.
+Engine-only `WornClothRig` and `createFabricMaterial` upgrades on `feat/worn-cloth`, preserving **`WornPanelSpec` 100% unchanged** for external callers (including `mo-game` `origin/feat/child-model` @ `b852825`).
 
-## Files Added / Changed
+## What Changed
 
-- `src/experimental/cloth/worn.ts` — `WornClothRig`, `createHumanoidClothColliders`, `recommendPanelGrid`
-  - Works with any `THREE.Object3D` skeleton / `HumanoidRig`.
-  - Verlet + distance + cross-column brace (at `cols >= 8`) + mild bend constraints.
-  - Bone-attached capsule colliders with Y-range broadphase, bone-local outward thigh/knee bias on early iterations, and an over-relaxed final settle pass for strict zero penetration in tight overlapping dash crouches.
-  - Exact determinism (no `Math.random()`, no wall clock inside solver).
-  - Rigid carry on teleport (`jumpDist > teleportThreshold`), velocity clamping, hitstop (`timeScale = 0`), and noticing slow-motion (`timeScale = 0.5`).
-- `src/experimental/cloth/fabricMaterial.ts` — graduated from `examples/person-wardrobe/fabricShader.ts`
-  - `style: 'realistic'` (`jersey`, `denim`, `twill`, `knit`, `coating`).
-  - `style: 'drawn'` (two-tone cel + ink border + rim highlight).
-- `src/experimental/cloth/index.ts` — re-exports `worn.ts` and `fabricMaterial.ts` alongside unchanged `ClothSim` and `ClothView`.
-- `examples/features/worn-cloth/{index.html,main.ts}` — standalone demo page (tunic/hoodie, realistic/drawn, idle/run/spin/dash/land, hitstop, noticing, 20 m teleport).
-- `tests/wornCloth.test.ts` — 4 automated checks.
+1. **Full-width hip-wrapping panels (`addPanel`):** Wide waist/hip panels (`cols >= 5`, `widthTop >= 0.16`, `|offset.z| >= 0.04`) wrap 180° around the hips using true flat-pattern arc length (`rX = width / π`), meeting cleanly at the side seams without poking out past the waist. Narrow collars and hair guide strips remain flat.
+2. **Closed 360° pleated wrap-around skirts (`addSkirt` + `WornSkirtSpec` + `recommendSkirtGrid`):** Seamless elliptical ring with optional pleats, hoop bracing at `segments >= 12`, radial out-bias, duplicated UV seam column (`u: 0 → 1`), and shared capsule/teleport/hitstop/slow-motion handling.
+3. **Weighted braid, ribbon, and loose hair guide strands (`addStrand` + `WornStrandSpec` + `WornStrandHandle`):** 2–16 link Verlet chain with tip weight multiplier (`1..5`), skip-1 bend constraints, `'tube'` (optional helical braid relief) and `'ribbon'` cross-sections, optional twin-tail bow mesh at the strand tip (zero extra physics vertices), optional `driveBones` helper, and shared world-capsule collision / teleport rigid carry / hitstop `0×` / noticing `0.5×`.
+4. **Closed-wrap drawn material (`fabricMaterial.ts`):** Added optional `closedWrap?: boolean` to suppress the vertical `edgeX` seam ink border on closed 360° skirts while retaining the crisp ink hem border along `edgeY`.
 
 ## Verification
 
-- `npx tsc --noEmit`: exit `0`.
-- `NODE_OPTIONS=--max-old-space-size=4096 npx tsc -p tsconfig.examples.json --noEmit`: exit `0`.
-- `npx vitest run tests/wornCloth.test.ts`: **4/4 pass**:
-  - `run`, `spin`, `dash`, `land`: zero penetration (`minClearance >= -1e-4`), all coordinates finite.
-  - Determinism: identical 60-frame traces produce bit-identical positions; 20 m teleport carries cloth cleanly without ripping or NaN.
-  - Hitstop (`timeScale = 0`) freezes cloth exactly; noticing (`timeScale = 0.5`) advances smoothly with zero penetration.
-  - CPU budgets (average over 120 frames, 2 people × 2 panels each):
-    - Phone `6×5`: **0.321 ms/frame** (budget `<= 0.5 ms`).
-    - Close `12×10`: **0.482 ms/frame** (budget `<= 1.5 ms`).
-  - `recommendPanelGrid` scales grid size down smoothly when step time exceeds budget (never freezes cloth).
+- `npx tsc --noEmit`: exit `0`
+- `tsconfig.examples.json --noEmit`: exit `0`
+- `npx vitest run tests/wornCloth.test.ts`: **5/5 PASS** (`2.09 s`)
+  - Phone Ella (`dress 12×4 + 9-link braid + 2 hat ribbons` together): **`0.235 ms/frame`** (budget `<= 0.5 ms`)
+  - Phone Ella + `5` loose hair guide strands (`6` links each): **`0.140 ms/frame`** (budget `<= 0.5 ms`)
+  - Close Ella (`dress 24×8 + 9-link braid + 2 hat ribbons + 5 loose hair guides`): **`0.358 ms/frame`** (budget `<= 1.5 ms`)
+  - Zero penetration (`minClearance >= -1e-4`), seamless wrap seam, determinism, `20 m` teleport safety, hitstop `0×`, noticing `0.5×`.
+- **Compatibility with `mo-game` `origin/feat/child-model` (`b852825`):** `tests/moChild.test.ts` **12/12 PASS**, `npm run typecheck` exit `0`.
 
-## Quadro P1000 Captures
+## Real GPU Captures (NVIDIA Quadro P1000 · Vulkan WebGPU + WebGL 2)
 
-All 4 captures completed with `0` console errors and `minClr = 0.0 mm`:
+| Shot | Backend | Cloth Step (EMA) | Min Clearance | Console Errors |
+| --- | --- | ---: | ---: | ---: |
+| `dress-realistic-webgpu.png` (20×6 skirt + braid + 2 ribbons, Run) | WebGPU | 0.405 ms | 0.0 mm | 0 |
+| `dress-drawn-back-webgpu.png` (20×6 skirt + braid + bow + 2 ribbons, Idle back) | WebGPU | 0.336 ms | 0.0 mm | 0 |
+| `tunic-drawn-webgpu.png` (10×8 wide panels + 5 loose strands, Spin) | WebGPU | 0.406 ms | 0.0 mm | 0 |
+| `hoodie-realistic-webgpu.png` (10×8 hoodie + braid, Dash) | WebGPU | 0.303 ms | 0.0 mm | 0 |
+| `dress-drawn-webgl.png` (20×6 skirt + braid + 2 ribbons, Run) | WebGL 2 | 0.276 ms | 0.0 mm | 0 |
+| `real-ella-dream-front.png` (`mo-game` `child-model` `dream` outfit) | WebGPU | 0.600 ms | 0.0 mm | 0 |
+| `real-ella-plaid-wrap-skirt-front.png` (`mo-game` `child-model` + engine `addSkirt`) | WebGPU | 0.200 ms | 0.0 mm | 0 |
+| `real-ella-santa-wrap-braid-back.png` (`mo-game` `child-model` + engine `addSkirt` & `addStrand` braid/bow) | WebGPU | 0.300 ms | 0.0 mm | 0 |
 
-| Shot | Backend | Motion | Step ms | Notes |
-| --- | --- | --- | --- | --- |
-| `tunic-realistic-webgpu.png` | WebGPU | Run | 0.200 | Pink woven jersey tunic over denim legs; clean waist seam, drapes outside thighs |
-| `tunic-drawn-webgpu.png` | WebGPU | Spin | 0.200 | Two-tone ink border; panels flare cleanly outward during spin |
-| `hoodie-realistic-webgpu.png` | WebGPU | Dash | 0.400 | Blue knit hoodie hem lifts cleanly over raised dash thigh without clipping |
-| `tunic-drawn-webgl.png` | WebGL 2 | Run | 0.400 | Matches WebGPU drawn appearance and ink border |
+The three `real-ella-*.png` captures render `mo-game`'s `origin/feat/child-model` (`b852825`) against this engine branch in a temporary harness; no `mo-game` source files are copied into `fresnel-engine`.

@@ -12,7 +12,7 @@
     .panel {
       position: fixed; top: 14px; left: 14px; z-index: 10;
       background: rgba(18, 15, 16, 0.86); border: 1px solid rgba(255,255,255,0.14);
-      border-radius: 10px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; max-width: 280px;
+      border-radius: 10px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; max-width: 300px;
     }
     .panel h1 { margin: 0; font-size: 14px; font-weight: 700; }
     .btns { display: flex; flex-wrap: wrap; gap: 5px; }
@@ -27,10 +27,15 @@
 <body>
   <div id="stage"></div>
   <div class="panel">
-    <h1>Worn Cloth (Tunic + Hoodie)</h1>
+    <h1>Worn Cloth (Skirt, Tunic, Braid)</h1>
     <div class="btns" id="outfitBtns">
-      <button data-outfit="tunic" class="on">Tunic</button>
+      <button data-outfit="dress" class="on">Wrap skirt</button>
+      <button data-outfit="tunic">Wide tunic</button>
       <button data-outfit="hoodie">Hoodie</button>
+    </div>
+    <div class="btns" id="hairBtns">
+      <button data-hair="braid" class="on">Braid + bow</button>
+      <button data-hair="loose">5 loose strands</button>
     </div>
     <div class="btns" id="styleBtns">
       <button data-style="realistic" class="on">Realistic fabric</button>
