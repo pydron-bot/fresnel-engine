@@ -178,7 +178,7 @@ function trousers(g: Surface, weights: Weight[], high: boolean) {
               // A shallow point on the back pocket, with the same wash as the seat.
               if (front < 0 && y === 829) p.y += 0.023 * Math.abs((2 * (i - start)) / (end - start) - 1);
               p.z += front * (edge ? 0.003 : 0.004);
-              g.vertices.push({ p, color: g.vertices[idx].color!.clone().multiplyScalar(edge ? 1.05 : 0.83) });
+              g.vertices.push({ p, color: g.vertices[idx].color!.clone().multiplyScalar(edge ? 1.14 : 0.76) });
               weights.push(weights[idx]);
             }
           }

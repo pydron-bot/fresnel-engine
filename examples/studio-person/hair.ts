@@ -46,8 +46,8 @@ function chestnut() {
     // keeps the ends sortable in a single opaque pass.
     c.globalCompositeOperation = 'destination-out';
     for (let i = 0; i < 512; i++) {
-      const end = 951 + 14 * Math.sin(i * 0.13) + 18 * Math.cos(i * 0.045) + rand() * 6;
-      const fade = c.createLinearGradient(0, end - 46, 0, end);
+      const end = 968 + 6 * Math.sin(i * 0.13) + 11 * Math.cos(i * 0.045) + rand() * 3;
+      const fade = c.createLinearGradient(0, end - 19, 0, end);
       fade.addColorStop(0, '#0000');
       fade.addColorStop(1, '#000');
       c.fillStyle = fade;
@@ -92,14 +92,14 @@ export function hair(phone: boolean, street = false) {
     function strand(u: number, v: number, j: number, extra = 0) {
       const t = center(v);
       const theta = 2 * Math.PI * u + twist * v + n;
-      const fullness = smooth(v, -0.015, 0.14) * (1 - 0.76 * smooth(v, 0.72, 1));
+      const fullness = smooth(v, -0.015, 0.14) * (1 - 0.87 * smooth(v, 0.8, 1));
       t.addScaledVector(frames.normals[j], ((w + extra) * fullness * Math.cos(theta)) / 3200);
       t.addScaledVector(frames.binormals[j], ((h + extra) * fullness * Math.sin(theta)) / 3200);
       return t;
     }
     locks.grid(sides, steps, (u, v, i, j) => {
       const p = strand(u, v, j);
-      p.y += 0.009 * Math.sin((i % sides) * 28 + n) * smooth(v, 0.8, 1);
+      p.y += 0.0025 * Math.sin((i % sides) * 28 + n) * smooth(v, 0.8, 1);
       const normal = p.clone().sub(center(v)).normalize();
       const shine = 0.58 + 0.38 * normal.dot(new T.Vector3(-0.4, 0.5, 0.76)) + 0.19 * Math.sin(17 * v + n);
       const color = new T.Color().setScalar(light * Math.max(0.21, shine));
@@ -107,14 +107,16 @@ export function hair(phone: boolean, street = false) {
     });
     if (!fly || n <= 11) return;
     // Thin tapered outer strands lift away, cross, then settle again.
-    for (let k = 0; k < (phone ? (street ? 1 : 3) : 12); k++) {
+    // At street distances individual flyaways flicker. Bundle a few fibres together.
+    const bundles = street ? (phone ? 1 : 4) : phone ? 3 : 12;
+    for (let k = 0; k < bundles; k++) {
       const a = n * 23.17 + k * 3.37;
       locks.grid(1, steps, (u, v, i, j) => {
         const t = a + 0.045 * Math.sin(v * 7 + a);
-        const height = (3 + 7 * smooth(v, 0.25, 0.47)) * (1 + Math.sin(v * 7 + a));
-        const p = strand(t + u * 0.006, v, j, height);
-        p.x += Math.sin(a) * smooth(v, 0.78, 1) * 0.004;
-        p.y += Math.cos(a) * smooth(v, 0.74, 1) * 0.009;
+        const height = (3 + 7 * smooth(v, 0.25, 0.47)) * (1 + Math.sin(v * 7 + a)) * (1 - smooth(v, 0.76, 0.95));
+        const p = strand(t + u * (street ? 0.023 : 0.006), v, j, street ? height * 0.58 : height);
+        p.x += Math.sin(a) * smooth(v, 0.78, 1) * 0.002;
+        p.y += Math.cos(a) * smooth(v, 0.74, 1) * 0.003;
         return { p, uv: [t, 1 - v], color: new T.Color().setScalar(0.68 + 0.43 * Math.sin(a)) };
       });
     }
