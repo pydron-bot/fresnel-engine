@@ -1,8 +1,16 @@
 # Studio work log
 
+## 72 · B in motion · feat/mo-art at a98f990e
+
+[Movement book with both angles for all 20 moves](https://github.com/pydron-bot/fresnel-engine/blob/feat/mo-art/docs/roadmap/mo/moves.md). From `npm run dev` open `/mo-person/moves.html`. Try the dash at quarter speed, scrub the turn, and compare the two endings to the charge. Day clothes, the chapel and the hand offer are in the same picker. Game view is cropped for review. All 40 WebM clips opened in Chromium at the expected length. Film files are in docs only.
+
+Five focused tests and a direct strict check passed. Inspected 300 sampled poses per backend on software WebGL 2 and WebGPU. Zero new pipelines after warm-up in the viewer. A phone scrub could leave the previous pose on screen. I fixed it and checked the actual pixels after two inputs in a frame on both backends. Joint and motion source together is 19,713 bytes. Both outfits use one skeleton. No device frame times. A few small cloth intersections remain possible. Gameplay integration belongs to the graphics agent. The full Studio run is still in progress, including retries of two classic boot timeouts.
+
+Suggested release line — Try B’s staff combo, low dash, hat catch and morning animations from three angles in the movement book.
+
 ## 72 · movement handoff · feat/mo-art at 5ec7ba94
 
-The owner approved the moves. Import `createMoGirl` from `examples/mo-person/model`. Attach `girl.group`, then call `girl.move(name, fraction, state.hatOut)` before rendering. Fraction runs from 0 to 1. The hat flag is optional. Dash can replace any attack on this tick, with no queued blend. Use `left`, `right`, `spin` in that order. Start the strike or release at zero on the damage tick. Freeze the fraction in hitstop. Follow the game's active timers, including tuning changes. See `examples/mo-person/moves.ts` for all 20 names. The graphics agent owns wiring into play.
+The owner approved B for animation. Import `createMoGirl` from `examples/mo-person/model`. Attach `girl.group`, then call `girl.move(name, fraction, state.hatOut)` before rendering. Fraction runs from 0 to 1. The hat flag is optional. Dash can replace any attack on this tick, with no queued blend. Use `left`, `right`, `spin` in that order. Start the strike or release at zero on the damage tick. Freeze the fraction in hitstop. Follow the game's active timers, including tuning changes. See `examples/mo-person/moves.ts` for all 20 names. The graphics agent owns wiring into play.
 
 Five Mơ tests passed including 61 floor samples and instant dash replacement. The review clock gives the offer 2.5 s as requested. The ending on feat/mo at 54cfd121 runs 2 s, so feed that timer in combat. Day is now 4,850 triangles with the raised pocket. Night is still 5,910. Films and full regression results to follow.
 
