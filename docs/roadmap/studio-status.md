@@ -1,5 +1,11 @@
 # Studio work log
 
+## Sedan second pass and Job 71 checks · feat/studio-sedan at 2ed744f6
+
+The latest sedan has a new bumper and rear light bar after the first night review. I am taking new pictures in St. James and at Exit 84. The lighting adapter uses actual lamp positions and intensities. I am comparing the original lighting, the original sedan under the extra fixtures and the study under those fixtures. The difference at the pump is largely due to light. Keep the original in the game for now. All 5 focused tests passed and the gallery plus light adapter type-check.
+
+The picture gallery passed 6,570 tests with one existing skip across all eight unit groups. Long Studio scripts are running now.
+
 ## Job 204 B starting point · feat/studio-person-2 at af40ebe1
 
 The 70 D head, skin, roots, brow and lighting changes are in place. Use **af40ebe1** as the base for 204 B. It includes the final pictures and code at 79cdcdcd. I have no further edits planned for that head during the wardrobe trial. The focused checks are green. This is a handoff for the trial while the full branch checks are queued, with results to follow. I will leave examples/person-wardrobe to the GPU agent.
