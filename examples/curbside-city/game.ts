@@ -798,8 +798,10 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       useCoachwork, curbsideAssetBase, CURBSIDE_VERSION, pipeline.tier === 'phone' || pipeline.tier === 'low',
     ))
     : null;
+  // (Whoever takes it later deals with a failure; until then it is not an uncaught one.)
+  earlyFleet?.catch(() => {});
   if (!host.rest && typeof document !== 'undefined') {
-    for (const f of ['props.glb', 'canopy.glb', 'facades.glb', 'fracture.glb', 'pickups.glb', 'debris.glb', 'weapons.glb', 'player.glb', 'player_f.glb', 'ped_coat.glb', 'ped_slim.glb', 'ped_stocky.glb', 'cop.glb', 'heli.glb']) {
+    for (const f of ['props.glb', 'facades.glb', 'fracture.glb', 'pickups.glb', 'debris.glb', 'weapons.glb', 'player.glb', 'player_f.glb', 'ped_coat.glb', 'ped_slim.glb', 'ped_stocky.glb', 'cop.glb', 'heli.glb']) {
       const link = document.createElement('link');
       link.rel = 'preload';
       link.as = 'fetch';
@@ -2567,12 +2569,14 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   const fxAtlasBase = curbsideAssetUrl('vfx/sfxlab/');
   /** The current effects layer's atlases, loaded (once per layer) before a prewarm draws them. */
   let fxAtlasesFor: CurbsideFx | null = null;
-  let fxAtlasesInFlight: Promise<void> | null = null;
+  let fxAtlasesInFlight: { fx: CurbsideFx; done: Promise<void> } | null = null;
   async function loadFxAtlases(): Promise<void> {
     if (fxAtlasesFor === curbsideFx) return;
-    if (fxAtlasesInFlight) return fxAtlasesInFlight;
     const fx = curbsideFx;
-    fxAtlasesInFlight = (async () => {
+    // (A tier changed meanwhile has a layer of its own to load.)
+    if (fxAtlasesInFlight?.fx === fx) return fxAtlasesInFlight.done;
+    await fxAtlasesInFlight?.done.catch(() => {});
+    const done = (async () => {
       let ktx2: KTX2Loader | null = null;
       try {
         ktx2 = mapKtx2(pipeline, curbsideAssetUrl('render-lab/basis/'));
@@ -2583,11 +2587,12 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       // The transcoder's workers are for this alone: not kept through play (nor two maps' at once on the way across).
       endMapAssets(pipeline);
       fxAtlasesFor = fx;
-    })().finally(() => { fxAtlasesInFlight = null; });
-    return fxAtlasesInFlight;
+    })().finally(() => { if (fxAtlasesInFlight?.fx === fx) fxAtlasesInFlight = null; });
+    fxAtlasesInFlight = { fx, done };
+    return done;
   }
   // Start downloading/transcoding the effects flipbooks right away on first boot instead of waiting until prewarm.
-  if (!host.rest) void loadFxAtlases();
+  if (!host.rest) void loadFxAtlases().catch(() => { /* asked for again before the prewarm */ });
   /** A new tier, a new effects layer (its budget and atlases); the tier change's prewarm loads and compiles it. */
   function swapFxTier(t: QualityTier): void {
     if (curbsideFx.tier === t) return;
@@ -3799,7 +3804,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
    * takes them in uses things declared all the way down it: they are asked for once it is through.
    */
   let throughBoot = (): void => {};
-  const bootThrough = host.rest ? new Promise<void>((r) => (throughBoot = r)) : null;
+  const through = new Promise<void>((r) => (throughBoot = r));
+  const bootThrough = host.rest ? through : null;
   // Optional non-initial GLBs load in the background and are awaited by their deferred shader slice (Job 194).
   const weaponsGlbReady = timer.span('asset: weapons', weapons.loadGlb(`${curbsideAssetBase}weapons.glb?v=${CURBSIDE_VERSION}`).catch((e) =>
     console.warn('[Curbside] weapons.glb load failed:', e),
@@ -3832,7 +3838,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         fronts.install(g.scene, atlas);
       }).catch(e => console.warn('[Curbside] optional storefronts unavailable', e))) : Promise.resolve(),
     deferNonInitial ? Promise.resolve() : fractureGlbReady,
-    (earlyFleet ?? timer.span('asset: vehicles.glb', loadFleet(
+    // (Asked for at the start, the cars can be there before the rest of this function is through.)
+    (earlyFleet ? through.then(() => earlyFleet) : timer.span('asset: vehicles.glb', loadFleet(
       useCoachwork, curbsideAssetBase, CURBSIDE_VERSION, pipeline.tier === 'phone' || pipeline.tier === 'low', rest,
     ))).then(({ lib, coachwork: installed }) => inSteps((function* (): Steps<void> {
       coachwork = installed;

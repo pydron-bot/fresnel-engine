@@ -107,3 +107,5 @@ export * from './materialsShelf';
 export * from './subsurface';
 export * from './cloth';
 export * as vehicleRules from './vehicles';
+export * as animals from './animals';
+export * as effects from './effects';

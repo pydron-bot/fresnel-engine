@@ -27,7 +27,7 @@ export function roomFor(bytes: number, deviceGB: number | null, phone: boolean, 
 
 /** `device`: for tests. */
 export function roomForTwo(pipeline: Pick<GamePipeline, 'tier' | 'renderer'>, device: Pick<DeviceInfo, 'isPhone' | 'isIPad'> = detectDevice()): boolean {
-  const said = (navigator as Navigator & { deviceMemory?: number }).deviceMemory;
+  const said = typeof navigator === 'undefined' ? undefined : (navigator as Navigator & { deviceMemory?: number }).deviceMemory;
   const { total } = pipeline.renderer.info.memory as { total?: number };
   return roomFor(total ?? 0, said ?? null, device.isPhone || pipeline.tier === 'phone' || pipeline.tier === 'low', device.isIPad);
 }

@@ -326,6 +326,33 @@ wind.triggerGust(x, z);`,
     keywords: ['grass', 'trees', 'forest', 'impostor', 'octahedral', 'wind', 'gust', 'lod', 'season', 'instancing', 'foliage'],
   },
   {
+    slug: 'rooms',
+    title: 'Rooms from rules',
+    summary: 'Start with a floor plan, then walk into a diner or motel room. Roll a new layout and check the view from the window.',
+    area: 'Weather & World', layer: 'experimental', icon: '🛎️', tint: 'linear-gradient(145deg,#163934,#bf6740)',
+    about: [
+      'The plan and the walk use the same walls, doors and furniture. Clear spaces in front of the furniture let you reach each seat and fixture.',
+    ],
+    cost: [['Furniture designs', '30 in the collection'], ['Diner footprint', '18 × 8 m']],
+    snippet: `const room = floorPlan('diner', 17);
+console.log(room.windows.length, room.items.length);`,
+    keywords: ['interior', 'walk', 'furniture', 'diner', 'booths', 'motel', 'floor plan', 'buildings'],
+  },
+  {
+    slug: 'towns',
+    title: 'A town at Exit 195',
+    summary: 'See how a town grows uphill from a highway ramp. Compare three layouts from above, then look around Main Street at eye level.',
+    area: 'Weather & World', layer: 'experimental', icon: '🛣️', tint: 'linear-gradient(145deg,#163b45,#779958)',
+    about: [
+      'The road and survey come from Night Drive and USGS terrain. The town is fictional. Lots face a street and the buildings share one mesh.',
+    ],
+    cost: [['Seed 17', '49 buildings'], ['Street grade limit', '7.5%']],
+    snippet: `const town = townBlocks(survey(exitLand(service)), 17);
+console.log(town.streets.length, town.lots.length);`,
+    docs: [{ label: 'The Exit 195 study', href: GH + 'docs/roadmap/exit195.md' }],
+    keywords: ['streets', 'night drive', 'town', 'terrain', 'lots', 'roads', 'buildings', 'diner', 'motel'],
+  },
+  {
     slug: 'buildings',
     title: 'Buildings from rules',
     summary: 'Nine kinds of building, from a thatched cottage to glass towers, each made from a handful of numbers. Fly past a whole harbor town at dusk, then roll another one.',
@@ -1255,6 +1282,61 @@ const measures = rollVehicleMeasures('suv', 4242, 'realistic');
 const vehicle = buildVehicle('suv', { ...measures, length: 5.2 }, { look: 'curbside', lod: 'near' });
 // vehicle.body, vehicle.glass, vehicle.combined, vehicle.lamps, vehicle.metadata`,
     keywords: ['vehicles', 'procedural', 'rules', 'cars', 'trucks', 'semi', 'traffic', 'lod', 'curbside'],
+  },
+  {
+    slug: 'animals',
+    title: 'Animals from rules',
+    summary: 'Dogs, a horse, a cow, a cat and a deer made from rules. They walk, trot and gallop, and keep their feet on uneven ground.',
+    area: 'Physics & Characters',
+    layer: 'experimental',
+    icon: '🦌',
+    tint: 'linear-gradient(135deg,#3e4d2b,#6e5034)',
+    about: [
+      'A pure TypeScript quadruped generator (<code>src/experimental/animals/</code>) sculpts <code>deer</code>, <code>shepherd</code>, <code>retriever</code>, <code>small_dog</code>, <code>horse</code>, <code>cow</code> and <code>cat</code> from one shared parameter set and smooth-min SDF skin, with zero external models.',
+      'Eyes and nose ray-project outward onto the outer skull and muzzle surface on both full and low detail meshes so nothing gets buried at distance. <code>AnimalWalker</code> selects stand, walk, trot and run gaits by Froude number and locks feet cleanly to sloped ground.',
+      'Switch between <b>Clay</b>, <b>Silhouette</b> and <b>Coat</b>, line up all seven species, or inspect the roadside deer trial at night.',
+    ],
+    cost: [
+      ['Full detail', '5,208 verts / 10,388 tris (deer, 76 cells)'],
+      ['Low detail', '2,006 verts / 3,992 tris (44 cells)'],
+      ['Runtime', 'one continuous skinned body mesh + projected eyes/nose'],
+      ['Backends', 'WebGPU and WebGL 2'],
+    ],
+    snippet: `import { animals } from 'fresnel-engine/experimental';
+
+const skin = animals.buildAnimalMesh(animals.DEER_PARAMS, { detail: 'full' });
+const walker = new animals.AnimalWalker(animals.DEER_PARAMS, { speed: 1.4 });
+// walker.step(dt, groundHeightAt) -> pose & locked foot targets`,
+    keywords: ['animals', 'quadruped', 'deer', 'dog', 'horse', 'cow', 'cat', 'sdf', 'gait', 'fur', 'procedural'],
+  },
+  {
+    slug: 'effects-system',
+    title: 'Twelve effects',
+    summary: 'A campfire, a waterfall, steam, a portal and eight more, each from one small file. Switch between them without a pause.',
+    area: 'VFX',
+    layer: 'experimental',
+    icon: '✨',
+    tint: 'linear-gradient(135deg,#3c1f5c,#b84a1e)',
+    about: [
+      '<code>src/experimental/effects/</code> defines a compact, validated <code>EffectFile</code> JSON schema shared with Studio. The same effect plays through WebGPU compute (<code>gpuRunner.ts</code>) or the bounded CPU runner (<code>cpuRunner.ts</code>) on Phone and WebGL 2.',
+      'Ships twelve ready-to-use presets: <b>Campfire</b>, <b>Waterfall mist</b>, <b>Fireworks</b>, <b>Portal</b>, <b>Confetti</b>, <b>Drone word</b>, <b>Falling leaves</b>, <b>Fireflies</b>, <b>Grate steam</b>, <b>Grinder sparks</b>, <b>Healing spell</b> and <b>Sunbeam dust</b>.',
+      'Switch between the 4-up grid, GPU vs CPU parity view, FireFx side-by-side comparison, or the 100k stress benchmark.',
+    ],
+    cost: [
+      ['Format', 'validated JSON EffectFile (shared with Studio feat/together-3)'],
+      ['Runners', 'WebGPU compute (High/Ultra) and CPU fallback (Phone/WebGL 2)'],
+      ['Switching', '0 shader/pipeline compiles when swapping EffectFile presets'],
+      ['Presets', '12 complete procedural effects'],
+    ],
+    snippet: `import { effects } from 'fresnel-engine/experimental';
+
+const handle = await effects.createEffectRuntime(renderer, scene, effects.CAMPFIRE_EFFECT, {
+  tier: 'high',
+  runner: 'gpu',
+});
+handle.update(dt, camera);`,
+    docs: [{ label: 'Effects format specification', href: GH + 'docs/roadmap/effects-format.md' }],
+    keywords: ['effects', 'particles', 'compute', 'campfire', 'waterfall', 'fireworks', 'portal', 'confetti', 'fireflies', 'steam', 'sparks', 'preset'],
   },
 ];
 

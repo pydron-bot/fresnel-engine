@@ -1410,7 +1410,8 @@ export class GamePipeline {
               // Let the page repaint (loading bar) between the main-thread chunks; the GPU process keeps compiling.
               await yieldNow(`shaders: ${this.longestBuild}`);
               recorded += this.recorded.done;
-              if (opts.pace && !done) opts.onProgress?.(recorded, recorded + this.recorded.left, 'build');
+              // (One batch: how far it is comes from its slices, or a loading bar would stand still until the end.)
+              if ((opts.pace || batches === 1) && !done) opts.onProgress?.(recorded, recorded + this.recorded.left, 'build');
               // Its frames wait in line behind whatever the GPU process was given: a paced world gives it little at a time.
               while (opts.pace && !this.alone && counted - finished > PACED_COMPILES && !this.disposed) {
                 this.links.check(1);

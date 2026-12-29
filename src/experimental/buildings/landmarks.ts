@@ -1,4 +1,4 @@
-import { envelope } from './city';
+import { envelope, type RoomFront } from './city';
 import { sample } from './layout';
 import { countFor, measured, paneWidth } from './metric';
 import { parcel, tone, type Design, type Parts, type Parcel, type Wall } from './parcel';
@@ -91,12 +91,12 @@ function gallery(m: Parts, p: Parcel) {
     }
   }
 }
-export function landmark(input: Design) {
+export function landmark(input: Design, room?: RoomFront) {
   return parcel(measured(input), (m, p) => {
     const { width: w, depth: d, floors, storey, bays } = p.recipe;
-    envelope(m, p, { x: 0, z: 0, w, d, h: storey * floors, bays, finish: 'landmark' });
+    envelope(m, p, { x: 0, z: 0, w, d, h: storey * floors, bays, finish: 'landmark', room });
     if (p.recipe.kind === 'fuel') station(m, p);
-    else if (p.recipe.kind === 'diner') diner(m, p);
+    else if (p.recipe.kind === 'diner') diner(m, p, room);
     else if (p.recipe.kind === 'hotel') hotel(m, p);
     else if (p.recipe.kind === 'row') rowHouse(m, p);
     else if (p.recipe.kind === 'church') church(m, p);
@@ -234,12 +234,12 @@ function station(m: Parts, p: Parcel) {
   }
 }
 
-function diner(m: Parts, p: Parcel) {
+function diner(m: Parts, p: Parcel, room?: RoomFront) {
   const r = p.recipe,
     { width: w, depth: d, storey: h } = r,
     z = d / 2;
   const [stripe, neon] = schemes[r.palette];
-  const door = ((Math.floor(r.bays / 2) + 0.5) * w) / r.bays - w / 2;
+  const door = room?.door ?? ((Math.floor(r.bays / 2) + 0.5) * w) / r.bays - w / 2;
   m.block(stripe, 0, h + 0.08, 0, w + 0.95, 0.42, d + 0.95);
   m.block(ivory, 0, h + 0.31, 0, w + 1, 0.12, d + 1);
   m.block(neon, 0, h + 0.03, 0, w + 1.04, 0.09, d + 1.04);
@@ -479,19 +479,21 @@ function cabin(m: Parts, p: Parcel) {
     h = n * s,
     x = ((Math.floor(bays / 2) + 0.5) * w) / bays - w / 2;
   const [paint] = schemes[palette],
-    snow = 0xe4f5ff,
+    shingle = 0x3b3834,
+    cap = 0x4c4640,
+    sill = 0x766c62,
     oak = 0x543526;
-  const peak = gable(m, p, true);
+  const peak = gable(m, p, false);
   m.panel(oak, -0.74, h + 0.22, 0.74, h + 1.58, z + 0.05);
   m.panel(0x72969e, -0.56, h + 0.36, 0.56, h + 1.45, z + 0.07);
   m.block(ivory, 0, h + 0.91, z + 0.09, 0.06, 1.12, 0.06);
   m.block(ivory, 0, h + 0.9, z + 0.09, 1.15, 0.06, 0.06);
   m.block(0x786e66, w * 0.24, peak * 0.5, -d * 0.21, 1.05, peak, 1.05);
-  m.block(snow, w * 0.24, peak, -d * 0.21, 1.27, 0.23, 1.27);
+  m.block(cap, w * 0.24, peak, -d * 0.21, 1.27, 0.23, 1.27);
   m.block(steel, w * 0.24, peak + 0.3, -d * 0.21, 0.47, 0.63, 0.47);
   m.block(oak, 0, -0.12, z + a / 2, w + 0.62, 0.24, a + 0.12);
   m.block(oak, 0, 2.64, z + a / 2, w + 0.64, 0.29, a + 0.44);
-  m.block(snow, 0, 2.82, z + a / 2, w + 0.69, 0.16, a + 0.48);
+  m.block(shingle, 0, 2.82, z + a / 2, w + 0.69, 0.16, a + 0.48);
   for (const i of [-1, 1]) {
     m.block(oak, (w / 2) * i, h - 0.12, 0, 0.29, 0.24, d + 0.45);
     for (const u of [-1, 1]) m.block(oak, (w / 2) * i, h / 2, u * z, 0.37, h, 0.37);
@@ -505,7 +507,7 @@ function cabin(m: Parts, p: Parcel) {
     [x + 0.86, w / 2],
   ]) {
     m.block(oak, (l + r) / 2, 1, z + a, r - l, 0.11, 0.18);
-    m.block(snow, (l + r) / 2, 1.09, z + a, r - l, 0.08, 0.2);
+    m.block(shingle, (l + r) / 2, 1.09, z + a, r - l, 0.08, 0.2);
     const span = Math.ceil((r - l) / 0.23);
     for (let k = 0; k <= span; k++) m.block(paint, l + ((r - l) * k) / span, 0.5, z + a, 0.08, 1, 0.09);
   }
@@ -526,7 +528,7 @@ function cabin(m: Parts, p: Parcel) {
   for (let f = 1; f < n; f++)
     for (let j = 0; j < bays; j++) {
       const u = ((j + 0.5) * w) / bays - w / 2;
-      m.block(snow, u, s * f + 0.76, z + 0.09, 1.65, 0.13, 0.21);
+      m.block(sill, u, s * f + 0.76, z + 0.09, 1.65, 0.13, 0.21);
       for (const i of [-1, 1]) m.block(paint, u + i * 0.86, s * f + s * 0.5 + 0.17, z + 0.08, 0.26, s - 1.37, 0.1);
     }
 }

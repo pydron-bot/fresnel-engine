@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Room study · Fresnel</title>
+    <link rel="icon" href="data:," />
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        height: 100dvh;
+        font: 15px/1.3 system-ui;
+        display: flex;
+        flex-direction: column;
+        background: #f4f1e8;
+        color: #253d3b;
+      }
+      header,
+      footer,
+      nav {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+      header,
+      footer {
+        padding: 12px max(14px, 3vw);
+      }
+      header {
+        border-bottom: 1px solid #14303732;
+      }
+      footer {
+        border-top: 1px solid #14303732;
+      }
+      b {
+        margin-right: auto;
+        letter-spacing: 0.06em;
+      }
+      strong {
+        font: 600 21px Georgia;
+      }
+      button,
+      select {
+        min-height: 44px;
+        border: 1px solid #28433f55;
+        border-radius: 8px;
+        background: transparent;
+        font: inherit;
+        color: inherit;
+        padding: 0 14px;
+        touch-action: manipulation;
+        cursor: pointer;
+      }
+      button[aria-pressed='true'],
+      #walk {
+        background: #214c47;
+        color: white;
+      }
+      main {
+        flex: 1;
+        position: relative;
+        min-height: 0;
+        overflow: hidden;
+      }
+      canvas {
+        display: block;
+        position: absolute;
+        width: 100%;
+        height: 100%;
+        inset: 0;
+        touch-action: none;
+      }
+      #pad {
+        position: absolute;
+        bottom: 14px;
+        left: 12px;
+        right: 12px;
+        display: flex;
+        gap: 8px;
+      }
+      #pad button {
+        background: #183735d9;
+        color: white;
+        min-width: 52px;
+        min-height: 56px;
+        touch-action: none;
+        font-size: 21px;
+      }
+      #pad button:active {
+        background: #ca643a;
+      }
+      #pad [value='w'] {
+        margin-left: auto;
+      }
+      #info {
+        margin-left: auto;
+      }
+      #status {
+        position: absolute;
+        top: 14px;
+        left: 12px;
+        padding: 7px 12px;
+        color: white;
+        background: #183735e6;
+        border-radius: 6px;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      @media (max-width: 740px) {
+        header,
+        footer {
+          font-size: 13px;
+          padding: 6px 10px;
+          gap: 5px;
+        }
+        button {
+          padding: 0 8px;
+        }
+        b {
+          display: none;
+        }
+        nav {
+          gap: 5px;
+        }
+        strong {
+          font-size: 17px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <b>FRESNEL &nbsp; / &nbsp; ROOM STUDY</b>
+      <nav aria-label="Plan"><button id="diner">Diner</button><button id="motel">Motel</button></nav>
+      <button id="next"></button><button id="walk">Walk in</button>
+    </header>
+    <main>
+      <canvas id="plan"></canvas>
+      <div id="status" hidden></div>
+      <div id="pad" hidden>
+        <button value="a" aria-label="Turn left">↶</button><button value="d" aria-label="Turn right">↷</button
+        ><button value="w" aria-label="Forward">↑</button><button value="s" aria-label="Back">↓</button>
+      </div>
+    </main>
+    <footer><strong></strong><span id="info"></span></footer>
+    <script type="module" src="../../room-study/main.ts"></script>
+  </body>
+</html>

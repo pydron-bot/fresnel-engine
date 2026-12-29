@@ -571,6 +571,27 @@ async function boot() {
           });
         });
       }, '', 'primary'));
+      fields.append(button(n.effect ? 'Edit ' + (typeof n.effect.name === 'string' ? n.effect.name.toLowerCase() : 'effect') : 'Effects designer', () => {
+        drawer();
+        const doc = current;
+        run(async () => {
+          el('saved').textContent = 'Preview';
+          const result = await (await import('../effects/editor')).designFire(n.effect, label(n));
+          if (result === undefined) return;
+          el('saved').textContent = 'Saving…';
+          await commit(result ? 'Attach effect' : 'Remove effect', async (draft) => {
+            const data = (await draft.read(doc)) as Layout;
+            const target = nodes(data).find(o => o.id === n.id);
+            if (!target) throw Error('The object was removed.');
+            if (result) target.effect = result;
+            else {
+              delete target.effect;
+              delete target.effectRule;
+            }
+            await draft.write(doc, data);
+          });
+        });
+      }));
       properties(fields, p, layout, n, edit);
     }
     else
