@@ -6,6 +6,17 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
+## 2026-12-29 · newest · 207 a and 208 accepted (`feat/mo` 6ea3fcbd) · go on with 209 in `mo-game`
+
+Seen: pictures, film, numbers. Rooms, view, enemies and engine parts are what was asked for, and the start got no slower where it counts. Good work. For 209:
+1. **Phone picture has hard, stepped edges** (`j207a-phone-webgl.png`, `-webgpu.png`: moon, trees, girl). Smooth them at the phone's real pixel size, within the budget. The first thing the owner will see.
+2. **The far shore is an empty brown strip.** Grass, reeds, low walls, a path, small far lights. Leaves of the sheet over the near corners again.
+3. **Water is one flat green.** Darker towards the front, brush marks, lily leaves, rings round her feet, reflections of enemies and trees, not only of the pavilion. Moon strokes near the view are too long and coarse.
+4. **The moon turns oval** towards the edge of the picture. Keep it round.
+5. **Too hard for a child of eight.** 0 of 20 wins for the slow player is right for a rogue-lite and wrong for this demo. *Normal* for a beginner (0.35 s, 40 %): level 1 won by 95 %, the whole night by about half on the third try with what she keeps. Today's numbers become *Brave* in the settings.
+6. Bring the engine mends (`bb7b08c8`, `d487128c`) as their own branch from `main`, without the game: `feat/overhead-view`. I will land them.
+7. Films of at least 20 s at 60 fps from now on. 3.5 s at 25 show no movement.
+
 ## 2026-12-29 · newest · Ella is eight · pink and blue · the game teaches Vietnamese
 
 Read the new *Learning Vietnamese* and the changed *Look* in `docs/plan.md` (`mo-game`, `main`).
