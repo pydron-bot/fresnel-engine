@@ -1,3 +1,4 @@
+import { diner, windows } from './diner';
 import { makeStudioEnvironment } from '../night-drive/vehicles/headstart/envAndTex';
 import * as T from 'three/webgpu';
 import { dog } from './dog';
@@ -55,9 +56,12 @@ function load() {
   }
   const detail = tier.value as Detail;
   current =
-    subject.selectedIndex === 1
-      ? dog(detail, !!version.selectedIndex, camera, renderer)
-      : (version.selectedIndex ? currentSedan : sedan)(detail);
+    subject.selectedIndex >= 2
+      ? diner(detail, !!version.selectedIndex, subject.selectedIndex - 3)
+      : subject.selectedIndex === 1
+        ? dog(detail, !!version.selectedIndex, camera, renderer)
+        : (version.selectedIndex ? currentSedan : sedan)(detail);
+  t = 0;
   scene.add(current.root);
   opened = false;
   open.hidden = subject.selectedIndex !== 0 || !!version.selectedIndex;
@@ -73,8 +77,8 @@ function render() {
   sky.groundColor.setHex(g);
   sky.intensity = ambient;
   rim.intensity = lighting.selectedIndex >= 2 ? 0.22 : 1;
-  const target = subject.selectedIndex === 1 ? 0.46 : 0.78;
-  camera.zoom = subject.selectedIndex === 1 ? 3.0 : 1;
+  const [target, zoom] = [[0.78, 1], [0.46, 3], ...windows][subject.selectedIndex];
+  camera.zoom = zoom;
   camera.updateProjectionMatrix();
   camera.position.set(10 * Math.sin(angle), target + 10 * tilt, 10 * Math.cos(angle));
   camera.lookAt(0, target, 0);
