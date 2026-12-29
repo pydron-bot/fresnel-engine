@@ -1,5 +1,13 @@
 # Studio work log
 
+## 70 C · revision · feat/studio-person-2 at 31bfa787
+
+[Before and after](https://github.com/pydron-bot/fresnel-engine/tree/feat/studio-person-2/docs/benchmarks/studio-person/cast#hairline-and-posture-revision). Indigo and Sage’s waves overlap at the roots. Brick has a tapered hairline around the ears and nape, narrower temples, rounder skull and a warmer cheek. All three have larger heads on the body, narrower shoulders and different stances. The legs keep their original gait.
+
+Strict direct type check and 20 focused tests passed. The long capture process was stopped several times. All eight groups then passed separately and I inspected all 160 images on software WebGL 2 and WebGPU. Brick is 19,577 / 71,293 triangles in portrait, 22,161 / 103,197 in full body. Others peak at 24,945 / 111,477 and 24,085 / 130,869 respectively. Eight and ten draws. No hardware measurements. Bare nape pigment still repeats. The crop shows individual strips at 50 cm. Full regression runs pending.
+
+Suggested release line — Compare how three adults stand, move and wear their hair on the same skeleton.
+
 ## 72 b · 18:20 correction · feat/mo-art at 9e629b88
 
 The [kitchen](https://github.com/pydron-bot/fresnel-engine/blob/feat/mo-art/docs/roadmap/mo/kitchen.jpg) now has Nana’s spaghetti, a coloring page with one flower still unfinished, crayons and Paps’s old golf ball. The [altar](https://github.com/pydron-bot/fresnel-engine/blob/feat/mo-art/docs/roadmap/mo/altar.jpg) has one small faded photograph of Ông ngoại as a young man. Merged 01a885b2 and checked both compressed images. This supersedes the pie and older portrait in the last entry.
