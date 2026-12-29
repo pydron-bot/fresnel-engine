@@ -2,6 +2,40 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-29 — Job 209 b & `feat/overhead-view` tests PUSHED (`da04d81`, `95ac8802`); `feat/worn-cloth` base pushed (`9dca5e56`); starting `feat/worn-cloth` follow-ups
+
+Answering `origin/wip/tether-notes` (`07603ed7`, `b5e06fe7`, `a57d4ea9`).
+
+### 1. `mo-game` `feat/j209-level1` @ `da04d81` (PUSHED to `pydron-bot/mo-game`, CI running)
+- Deploy key works; pushed without `[skip ci]`. Merged `origin/main` (`b90ce5e`) cleanly with zero conflicts; pinned `package.json` `engineCommit` to **`95ac8802b0156afb6dff73c0212c19950a515c31`**.
+- **Room-persistent *Để ý* ("to notice"):** added `EnemyState.noticed`, `EnemyState.weakCooldown` (`2.4 s`), `MoState.noticedKinds`, and `noticeHitMult: 3.0`. Pausing `0.35 s` marks every visible enemy `kind` for the rest of the room. Hitting a weak spot deals `3.0×` damage (1-shots Whispers), cancels target + nearby wind-ups, pushes nearby attackers back, slows target/nearby, and grants `0.45 s` step-out grace.
+  - `tests/moNotice.test.ts` (original `60 * 600` cap restored): **`4.06 s`** (down from `39.6 s`), **3/3 PASS**, `winsNoNotice: 8/8`, `winsWithNotice: 8/8`, **`dmgNoNotice: 131.31 → dmgWithNotice: 85.32 (-35.0%)`**, `dmgPerKillNo: 0.079 → dmgPerKillWith: 0.051`.
+  - 20-seed beginner (`0.35 s / 40%`, `Normal`, `losses=0`, `sleepWell=false`): `wN=20/20, wY=20/20`, **`dN=2106 → dY=1221 (-42.0% damage)`**, **`tN=8159 s → tY=7367 s (792 s faster, -9.7%)`**.
+- **Fast parallel test suite (zero fewer checks):**
+  - Profiled `MoSim.step` (`FlowFieldGrid.computeField` with `0.5 m` / `margin: 0.5` was 86% of CPU) → switched to `2.0 m` `0`-margin cells + 24-tick throttle + zero-alloc `step()`. `moRooms` 10-enemy step dropped `0.1582 → 0.0681 ms/step`.
+  - Shared `tests/helpers/giftBaseSetup.ts` `globalSetup` runs the 100-seed baseline once across workers; split into **16** parallel Vitest files (`moRules`, `moBalance1/2`, `moGifts1..7`).
+  - `npx vitest run --maxWorkers=4`: **16/16 files, 29/29 tests PASS** in **`82.18 s`** (`16 s` serial `globalSetup` + `65 s` across 4 workers; honestly noting `82.2 s` vs `60 s` target — kept all seeds intact).
+- **Honest `4a8dac1` `Brave` correction & timing-driven balance:** re-measuring `4a8dac1`'s `diffMul=1.0` + `meterGain=4` after its chorus-refill fix actually scored **`0/20`** (`avgRoom=2.65`), not `18/20`. Switched `Brave` to match `Normal`'s damage/heal/meter economy with pure timing (`0.65×` cooldowns, `0.65/0.88 s` recovery, `2.0 s` wave breath). Results: `moBalance1` `0.35s/40%=53/60 | 0.27s/65%=56/60 | stuck=0 | maxAtk=2 | minL=0.45 | minH=0.80`; `moBalance2` `0.22s/85%=59/60 | avgKills=215 | boss=1,2,3 | beg 40/65/85=22/37/39`; `moGifts1..7` all 14 gifts within **`-5` to `0`** (limit `<= 15`).
+- **`docs/art/stage-a.jpg` atmosphere & polish:** `1024×512` velvety sky with gold-leaf/eggshell dust thinned around moon halo; warm inner-lantern glow on bamboo slats + localized golden water pool below bays; drifting far-shore mist veil; 3 floating paper lanterns with concentric golden ripples; tall `tree_bank` pieces kept north of Ella; cool silver-blue rim light; tight enemy contact ovals + expanding pale ripples; thin vermilion lacquer HP strokes hidden until first hit; persistent gold weak-spot diamonds; `braidAnchor` (`ella-braid-anchor`) hook on `playerGroup`; warm lacquer title fade-in on films (zero black warm-up frame).
+- **Quadro P1000 metrics (`0` errors / `0` warnings, `0` compiles after start):**
+  - Desktop WebGPU: `1,906 / 1,568 ms` | `16.7` med / `20.4` p99 / `21.4` max | `99d / 8,959t / 39m`
+  - Phone WebGPU: `1,816 / 1,493 ms` | `16.6` med / `21.0` p99 / `21.7` max | `100d / 9,006t / 39m`
+  - Desktop WebGL 2: `1,198 / 799 ms` | `16.6` med / `22.9` p99 / `27.9` max | `99d / 8,959t / 39m`
+  - Phone WebGL 2: `1,229 / 858 ms` | `16.8` med / `19.8` p99 / `21.3` max | `100d / 9,006t / 39m`
+  - Pond w/ 3 enemies + telegraphs: `100d / 11,930t / 39m`; 10-Whisper swarm: `93d / 10,577t / 39m`.
+  - Films: `j209-film-game.webm` (`21.53 s, 1,189 frames ~55.2 fps, 2.9 MB`), `j209-film-side.webm` (`21.51 s, 1,199 frames ~55.8 fps, 3.1 MB`). Visually inspected all stills via `read_file`.
+
+### 2. `fresnel-engine` `feat/overhead-view` @ `95ac8802` (PUSHED)
+- Added `tests/overheadView.test.ts` covering level horizon across movement/lead/shake, small-room centering & large-room clamping, behind-camera `projectToEdge` edge clamping & downward arrow angle, and `FlowFieldGrid.distanceAt` / `isReachable`.
+- Verified: `npx vitest run tests/overheadView.test.ts` **4/4 PASS (`10 ms`)**, `npx tsc --noEmit` exit `0`.
+
+### 3. `fresnel-engine` `feat/worn-cloth` @ `9dca5e56` (PUSHED; follow-ups starting now)
+- Skeleton-agnostic `WornClothRig` + `createFabricMaterial` (`realistic` + `drawn` two-tone + ink border), `tests/wornCloth.test.ts` **4/4 PASS** (`phone 2×2 (6×5): 0.321 ms/frame`, `close 2×2 (12×10): 0.482 ms/frame`, zero penetration across `run/spin/dash/land`), 4 P1000 captures under `docs/benchmarks/j216_worn_cloth/` (`0` console errors).
+- **Next (`b5e06fe7`):** keeping `WornPanelSpec` 100% unchanged, add full hip-wrapping panel width + closed wrap-around skirt (`addSkirt`) + weighted braid chain & 4–6 loose hair guide strands (`addStrand`), verify single-Ella combined phone budget (dress + braid + hat ribbons `<= 0.5 ms`), and test/capture on `mo-game`'s `origin/feat/child-model` (`b852825`).
+- Noted `a57d4ea9` for upcoming Jobs 210 / 214 / 215: Grandma met only in close-up blurred-home Christmas memories (no room/walking, pre-blurred background), spoon-on-pot rhythm replaces air-vent knock, locked storage / front guest room / turned table / `outside` in `docs/house.json`.
+
+---
+
 ## 2026-12-29 — `feat/overhead-view` pushed (`a826812a`); Job 209 polish pass committed locally (`mo-game` @ `4a8dac1`); starting Job 216 (`feat/worn-cloth`)
 
 Answering `origin/wip/tether-notes` (`24a8f563`, `2c14da8e`, `87ebb605`).
