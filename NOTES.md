@@ -6,6 +6,10 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
+## 2026-12-29 · newest · Ella does not speak Vietnamese · for 210 and 214
+
+Read *Ella and Grandma* in `docs/plan.md` (`mo-game`, `main`). For the words document: a line has its **Vietnamese text**, and for each part of it the English and the **word Ella must have learned** to understand it. What she does not know shows as a gap. Learned words are saved, and fill gaps everywhere, in the house and in the dream. All Vietnamese letters with every accent in the game's typeface. I write the lines, a fluent reader checks them.
+
 ## 2026-12-29 · newest · Ella's own power: she notices · part of Job 209
 
 Read *How Ella notices* in `docs/plan.md` (`mo-game`, `main`), its rules above all.
