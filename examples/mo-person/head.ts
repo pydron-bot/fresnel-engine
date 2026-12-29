@@ -1,0 +1,224 @@
+import { Pattern, mix, type Point, type Section } from './pattern';
+
+export const skin = 0xe5a272,
+  shade = 0xc07953,
+  ink = 0x211518,
+  hair = 0x261b1d,
+  glint = 0x493031;
+const porcelain = 0xffebc4;
+const profile: Section[] = [
+  [1530, 2, 2, 0, -8],
+  [1520, 47, 51, 0, -6],
+  [1482, 83, 84, 0, -4],
+  [1448, 93, 94, 0, -1],
+  [1413, 93, 97],
+  [1387, 88, 94, 0, 3],
+  [1361, 78, 84, 0, 8],
+  [1338, 59, 63, 0, 23],
+  [1322, 36, 36, 0, 45],
+  [1318, 3, 4, 0, 66],
+];
+function front(x: number, y: number, lift = 2): Point {
+  const j = profile.findIndex((r) => r[0] <= y);
+  const a = profile[j - 1],
+    b = profile[j];
+  const t = (a[0] - y) / (a[0] - b[0]);
+  const width = mix(a[1], b[1], t);
+  const z = mix(a[4] ?? 0, b[4] ?? 0, t) + mix(a[2], b[2], t) * Math.sqrt(Math.max(0, 1 - (x / width) ** 2));
+  return [x, y, z + lift];
+}
+export function portrait(g: Pattern) {
+  g.loft('head', skin, profile, 24);
+  const line = (tone: number, p: Point[], r: number, to = r) => g.stroke('head', tone, p, r, to);
+  for (const s of [-1, 1]) {
+    g.loft(
+      'head',
+      skin,
+      [
+        [1416, 1, 2, 87 * s, 12],
+        [1409, 13, 15, 91 * s, 11],
+        [1381, 10, 10, 91 * s, 13],
+        [1373, 3, 2, 86 * s, 13],
+      ],
+      7,
+    );
+    line(
+      shade,
+      [
+        [98 * s, 1400, 23],
+        [94 * s, 1406, 26],
+        [93 * s, 1390, 27],
+      ],
+      2,
+      1,
+    );
+    const lid = (u: number, v: number, lift: number) => {
+      const x = (17 + 46 * u) * s;
+      const y = 1409 + 4 * u + (v * 15 - 6) * Math.sin(Math.PI * u);
+      return front(x, y, lift);
+    };
+    g.surface(g.close ? 18 : 8, 2, 'head', porcelain, (u, v) => lid(u, v, 1.8));
+    g.surface(8, 3, 'head', ink, (u, v) => lid(0.45 + (u - 0.5) * (0.31 + 0.09 * Math.sin(v * Math.PI)), v, 3.2));
+    line(
+      ink,
+      [0, 0.22, 0.44, 0.72, 1, 1.12].map((u) => lid(u, 1, 4)),
+      1.7,
+      2.4,
+    );
+    line(ink, [lid(0.79, 1, 4), front(s * 68, 1417, 4)], 2, 0.1);
+    line(
+      ink,
+      [front(s * 16, 1434, 3), front(s * 39, 1440, 3), front(s * 53, 1441, 3), front(s * 68, 1435, 3)],
+      3.8,
+      1.2,
+    );
+    if (g.close) {
+      line(0xffffff, [lid(0.38, 0.71, 4.4), lid(0.41, 0.77, 4.6)], 1.6, 1.1);
+      line(glint, [lid(0.26, 0.04, 3), lid(0.54, 0.05, 3)], 0.7, 0.5);
+      for (const [x, y] of [
+        [49, 1391],
+        [58, 1395],
+        [54, 1387],
+        [65, 1390],
+      ])
+        line(0xb46947, [front(s * x, y), front(s * x + 0.5, y + 0.2)], 0.95);
+    }
+  }
+  g.loft(
+    'head',
+    skin,
+    [
+      [1411, 4, 4, 0, 93],
+      [1384, 9, 11, 0, 98],
+      [1379, 11, 10, 0, 99],
+      [1375, 6, 5, 0, 95],
+    ],
+    8,
+  );
+  line(
+    shade,
+    [
+      [-9, 1378, 104],
+      [0, 1375, 103],
+      [7, 1379, 108],
+    ],
+    0.6,
+    1.3,
+  );
+  line(0x672720, [front(-24, 1356), front(-8, 1354), front(7, 1354), front(23, 1360)], 1.15, 0.9);
+  if (g.close) line(0xf6bc8e, [front(-7, 1349), front(6, 1350)], 1.6, 1);
+  // Cap curves down behind the ears and opens above the outer brows.
+  g.surface(
+    g.close ? 42 : 22,
+    8,
+    'head',
+    hair,
+    (u, v) => {
+      const a = u * Math.PI * 2,
+        c = Math.cos(a);
+      const angle = v * (1.81 - 0.67 * c);
+      return [101 * Math.sin(angle) * Math.sin(a), 1432 + 113 * Math.cos(angle), -9 + 114 * Math.sin(angle) * c];
+    },
+    true,
+  );
+  for (const s of [-1, 1]) {
+    line(
+      hair,
+      [
+        [s * 18, 1529, 39],
+        [s * 55, 1496, 78],
+        [s * 83, 1448, 62],
+        [s * 83, 1401, 50],
+        [s * 77, 1372, 59],
+      ],
+      18,
+      0.3,
+    );
+    line(
+      glint,
+      [
+        [s * 21, 1539, 34],
+        [s * 68, 1502, 68],
+        [s * 89, 1461, 57],
+      ],
+      2,
+      0.1,
+    );
+  }
+  for (const [x, y] of [
+    [-81, 1444],
+    [-49, 1451],
+    [-17, 1454],
+    [21, 1466],
+    [75, 1444],
+  ]) {
+    line(
+      hair,
+      [
+        [32, 1528, 49],
+        [18 + x * 0.34, 1506, 89],
+        [x * 0.9, 1475, 102 - 0.005 * x * x],
+        [x, y, 107 - 0.006 * x * x],
+      ],
+      17,
+      0.4,
+    );
+  }
+  line(
+    hair,
+    [
+      [57, 1500, 77],
+      [92, 1455, 67],
+      [94, 1414, 56],
+      [114, 1381, 59],
+      [102, 1347, 79],
+      [110, 1330, 80],
+    ],
+    7,
+    0.3,
+  );
+  // The tie sits high so that the tail reads from above.
+  const tail: Point[] = [
+    [0, 1494, -83],
+    [-5, 1539, -144],
+    [-15, 1514, -198],
+    [-12, 1446, -240],
+    [15, 1321, -232],
+    [9, 1227, -198],
+  ];
+  g.stroke('head', hair, tail, 53, 4, 9);
+  for (const s of [-1, 1]) {
+    line(
+      hair,
+      [
+        [0, 1502, -109],
+        [29 * s, 1560, -168],
+        [52 * s, 1509, -219],
+        [58 * s, 1415, -228],
+        [48 * s, 1298, -208],
+      ],
+      29,
+      0.6,
+    );
+    line(
+      glint,
+      [
+        [0, 1506, -120],
+        [43 * s, 1554, -164],
+        [70 * s, 1496, -217],
+        [64 * s, 1398, -246],
+      ],
+      3,
+      0.15,
+    );
+  }
+  line(
+    0xb43f1c,
+    [
+      [0, 1505, -101],
+      [-2, 1523, -121],
+    ],
+    50,
+    49,
+  );
+}
