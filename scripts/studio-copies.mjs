@@ -1,11 +1,24 @@
 import assert from 'node:assert/strict';
+import { mkdirSync } from 'node:fs';
+const shots = process.env.ROADMAP_SHOTS;
+if (shots) mkdirSync(shots, { recursive: true });
 import { createServer } from 'vite';
 import { launchGpuBrowser } from './headless-gpu.mjs';
 const server = await createServer({
   configFile: false,
+  cacheDir: 'node_modules/.vite-yard',
   optimizeDeps: {
     entries: ['scripts/studio-yard.ts'],
-    include: ['three', 'three/webgpu', 'three/addons/loaders/GLTFLoader.js'],
+    include: [
+      'three',
+      'three/webgpu',
+      'three/tsl',
+      'three/addons/loaders/GLTFLoader.js',
+      'three/examples/jsm/csm/CSMShadowNode.js',
+      ...['GTAO', 'SSR', 'TRAA', 'DepthOfField', 'Bloom', 'SMAA', 'FXAA'].map(
+        (n) => 'three/examples/jsm/tsl/display/' + n + 'Node.js',
+      ),
+    ],
   },
   server: { host: '127.0.0.1', port: 0, hmr: false },
   plugins: [
@@ -15,7 +28,7 @@ const server = await createServer({
         s.middlewares.use('/yard.html', (_req, res) => {
           res.setHeader('content-type', 'text/html');
           res.end(
-            '<link rel="icon" href="data:,"><body style="margin:0"><script type="module" src="/scripts/studio-yard.ts"></script>',
+            '<meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" href="data:,"><body style="margin:0"><script type="module" src="/scripts/studio-yard.ts"></script>',
           );
         });
       },
@@ -46,6 +59,20 @@ try {
     );
     console.log(result);
     assert.equal(result.backend, backend);
+    assert.deepEqual(result.copies, { drawCalls: 4, triangles: 9680 });
+    const cdp = await page.context().newCDPSession(page);
+    const metrics = await page.evaluate(
+      async (backend) => (await import('/scripts/studio-yard.ts')).yard(backend),
+      backend,
+    );
+    console.log(metrics, await cdp.send('Runtime.getHeapUsage'));
+    if (shots) await page.screenshot({ path: shots + '/' + backend + '.png' });
+    assert.equal(metrics.backend, backend);
+    assert.equal(metrics.stats.copies, 300);
+    assert.ok(metrics.draws > 0 && metrics.draws <= 165);
+    assert.ok(metrics.triangles > 100000 && metrics.triangles <= 310000);
+    assert.equal(metrics.compiled, 0);
+    assert.ok(!metrics.failed);
     assert.deepEqual(errors, []);
     await page.close();
   }

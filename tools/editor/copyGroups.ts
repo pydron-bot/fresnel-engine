@@ -84,7 +84,6 @@ export class CopyGroups {
           o instanceof T.InstancedMesh ||
           o.morphTargetInfluences ||
           Array.isArray(o.material) ||
-          o.material.transparent ||
           o.material.transmission > 0
         )
           safe = false;
@@ -112,6 +111,9 @@ export class CopyGroups {
           matrix.premultiply(o.matrix);
         }
         const key = [
+          // Blended panes need one sortable centre per placement. Keep their
+          // opaque frames together without changing transparent draw order.
+          (source.material as T.Material).transparent ? source.uuid : '',
           source.geometry.uuid,
           (source.material as T.Material).uuid,
           source.castShadow,
