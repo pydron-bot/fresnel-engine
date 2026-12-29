@@ -2,6 +2,30 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-29 — Job 201 complete (`feat/quick-start-3` @ `0ec016f6`), 3× P1000 `rc.103` vs `j199` vs `j201` comparison, Job 200 on-page credit added (`c4b84c68`)
+
+### Job 201: Vehicle GLB & city lot packing workers + deferred `addWorldLightTo` (`feat/quick-start-3` @ `0ec016f6`, pushed)
+
+- **Branch/commits (from `0dfb9252`, isolated shared `src/` commits):**
+  - `d6da1157`: `src/assets/vehicleGlb.worker.ts` (new Web Worker fetching & parsing `coachwork.glb`/`vehicles.glb`, merging vertex-tagged geometry, `wheelRadius`, `seatAnchor`, and `wheelParts`, zero-copy `ArrayBuffer` transfer) + `src/assets/vehicleGlb.ts` (`loadViaWorker()` with main-thread fallback for Node/worker failures).
+  - `7e82b1c3`: `src/world/cityPack.worker.ts` (new Web Worker packing city lot colliders & breach AABBs into typed arrays) + `src/world/cityMap.ts` (`opts.prepackedLots?`) + `src/world/worldLight.ts` (`skipNoPrewarm?: boolean` on `addWorldLightTo()`).
+  - `0ec016f6`: `examples/curbside-city/deferredShaders.ts` (`beforeObjects?`), `examples/curbside-city/sportWheels.ts` (reads `userData.wheelParts` directly with `source.traverse` fallback), `examples/curbside-city/game.ts` (kicks off `earlyCityLots` after `map json`, skips `noPrewarm` subtrees during initial `addWorldLightTo`, applies `addWorldLightTo` in `beforeObjects` right before compiling each deferred group).
+  - Reverted a no-gain 4-line `src/webgpu/game/gamePipeline.ts` `shown` tweak so `GamePipeline` stays untouched.
+- **3× interleaved real Quadro P1000 benchmark (`844×390`, WebGPU Phone, `4×` CPU throttle, `gpu=nvidia`, `errs=0`, `warns=0`):**
+  - **`rc.103` (`7e3eb40a`):** cold `37,048 / 36,255 / 36,804` (**median `36,804 ms`**, `prewarm 17,533`, `build 16,205`, `176` pipes) · warm `32,134 / 33,726 / 33,941` (**median `33,726 ms`**, `prewarm 16,871`).
+  - **`j199` (`0dfb9252`):** cold `33,435 / 34,901 / 36,024` (**median `34,901 ms`**, **`−5.2%`** vs `rc.103`, `prewarm 15,822`, `build 14,611`, `161` pipes) · warm `31,533 / 32,065 / 31,314` (**median `31,533 ms`**, **`−6.5%`** vs `rc.103`, `prewarm 15,301`). *(Matches your `~5–10%` post-199 measurement; the earlier 18%/15% figures were pre-199.)*
+  - **`j201` (`feat/quick-start-3`):** cold `33,441 / 33,954 / 34,406` (**median `33,954 ms`**, **`−2.7%` / `−947 ms`** vs `j199`, **`−7.7%` / `−2,850 ms`** vs `rc.103`, `prewarm 15,616`, `build 14,302`, `161` pipes) · warm `30,088 / 31,793 / 31,492` (**median `31,492 ms`**, `−41 ms` vs `j199`, **`−6.6%` / `−2,234 ms`** vs `rc.103`, `prewarm 14,739`).
+  - Step 1 single-run `first10s` check (vehicle worker + deferred `addWorldLightTo`, before `cityPack.worker`): `p50 66.7 / p95 133.2 / max 183.4 / over100 16 / totalWaits 0` (vs `0dfb9252` baseline `p50 83.3 / p95 133.4 / max 150 / over100 18 / totalWaits 289`). Note `cityPack.worker` only saved `~39 ms` on `city` (where `skipLotBuildings: true` skips building lots) but cleanly offloads lot packing on other maps.
+- **Honest gap vs `20 s` cold goal:** Under `0dfb9252`, `includeHidden: true` + eager `district-understory` keeps `161` WebGPU pipelines in initial `prewarm`. **`build` JS `NodeBuilder` CPU alone takes `14.3 s` (`prewarm = 15.6 s`, `~46%` of cold load at `4×` CPU)**, while non-`prewarm` work (`world: look, edges, collision 3.6 s`, `systems/HUD 3.4 s`, `fx atlases/lights 2.4 s`, `sky 1.9 s`, `city builder 1.2 s`, `wait for assets 2.4 s`) totals `~18.3 s`. Workers alone cannot hit `20 s` cold without cutting `NodeBuilder` shader-permutation volume (fewer distinct material variants across props) or cross-load caching.
+- **Verification (`0ec016f6`):**
+  - All 3 `tsc` projects (`tsc --noEmit`, `tsconfig.examples.json`, `tools/editor`): `0` errors.
+  - `npm run build` (`dist/`): clean (`12.77 s`). `npx vite build` (`dist-demo/`): clean (`56.48 s`); emitted `cityPack.worker-D2ADhlO7.js` (`1.6 kB`) and `vehicleGlb.worker-bvlbRXMJ.js` (`244 kB`).
+  - `vitest`: `tests/curbsideDeferredShaders.test.ts` (`4/4`) and `tests/cityMap.test.ts` (`2/2`) passed.
+  - `curbside-immediate-check.mjs --backend=both` (real P1000): **4/4 PASS** (`waits=0`, `tracked=0`, `shaderBook=0`, `untracked=0` across `webgpu/phone`, `webgpu/phone/lightsout`, `webgl/phone`, `webgl/phone/lightsout`).
+  - Phone CI `bench.mjs` (real P1000, `--quick --ci --budget=0 --draw-budget=165 --tri-budget=310000`): `webgpu-phone` **clean** (`52 s`, peak `115`/`195k`), `webgl-phone` **clean** (`61 s`, peak `119`/`212k`, `0` hitches >50 ms), `webgl-phone-blackout` **clean** (`27 s`, peak `88`/`166k`, `0` hitches >50 ms).
+- **Job 200 CC-BY note (`feat/people-2` @ `c4b84c68`, pushed):** Added the on-page CC-BY credit footer in `examples/studio-person-look/index.html` naming maker (`Elvaerwyn`), titles (`elvs_hazel_hair`, `elvs_ashley_may_hair`), `hair02_ccby.zip` URL, and CC-BY 4.0 license URL (matching `ASSETS_CREDITS.md`).
+- **Next:** Job 202 (`feat/evening-street-2` from `7e3eb40a`) — building and visually inspecting on real P1000 (WebGPU + WebGL 2, landscape Detailed + portrait Phone).
+
 ## 2026-12-29 — Job 200 complete (`feat/people-2` @ `cace2011`, pushed)
 
 ### Job 200: Pluggable artist hair cards, close-skin Burley SSS & P1000 60 fps proof (`feat/people-2` @ `cace2011`)
