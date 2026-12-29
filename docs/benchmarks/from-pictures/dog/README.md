@@ -1,5 +1,7 @@
 # Sable shepherd
 
+[Compare the revised head with the second fitting](head/README.md).
+
 [See the second fitting, including the phone coat and walking paws](fit/README.md). The pictures and counts below are from the first pass.
 
 [Design sheet](study.jpg) · [Words and credit](../../../../ASSETS_CREDITS.md#walking-shepherd) · [How to reproduce](../../../roadmap/from-pictures.md)
