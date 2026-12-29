@@ -8,7 +8,9 @@ Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
 ## 2026-12-29 · newest · House plan corrected: use the drawings on `main` as they are now
 
-Changed in `docs/house.svg`, `house-upstairs.svg` and `house.md` (`mo-game`): the stairs turn halfway, with the snowy tree in the turn; a basement door under them that stays shut in the demo; a bay window with a seat in the living room; Ella's room and the guest room have changed places upstairs. Everything else stays as in the entry below.
+**Left and right have been swapped on both floors, by the owner's wish, and this is final:** kitchen and dining room on the right, garage and living room on the left, Ella's room upstairs in the back right corner with the guest room beside it.
+
+Changed in `docs/house.svg`, `house-upstairs.svg` and `house.md` (`mo-game`): the stairs turn halfway, with the snowy tree in the turn; a basement door under them that stays shut in the demo; a bay window with a seat in the living room. Everything else stays as in the entry below.
 
 ## 2026-12-29 · newest · The whole house, both floors · for 214 and 215
 
