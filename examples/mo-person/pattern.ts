@@ -109,7 +109,13 @@ export class Pattern {
       for (let i = 0; i < pos.count; i++) {
         const key = joints[this.ids[i * 4]];
         const anchor = anchors.get(
-          joints.indexOf(key === 'tail' || key === 'locks' ? 'head' : key === 'fingers' ? 'handL' : key),
+          joints.indexOf(
+            key === 'tail' || key === 'locks' || key === 'eyes' || key === 'smile' || key === 'brows'
+              ? 'head'
+              : key === 'fingers'
+                ? 'handL'
+                : key,
+          ),
         );
         if (!anchor) continue;
         p.fromBufferAttribute(pos, i).sub(anchor).multiplyScalar(1.12).add(anchor);

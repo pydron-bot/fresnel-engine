@@ -118,12 +118,16 @@ export function createMoGirl(close = false) {
   }
   const day = outfit(false),
     night = outfit(true);
+  const browY = extra.brows.position.y;
   function stand(dream: boolean) {
     for (const bone of Object.values(bones)) bone.quaternion.identity();
     rig.root.position.set(0, 0, 0);
     extra.bamboo.position.copy(rig.gripR.position);
+    extra.leaf.position.copy(rig.gripL.position);
     extra.bamboo.scale.setScalar(1);
     extra.leaf.scale.setScalar(1);
+    extra.eyes.scale.y = extra.smile.scale.y = 1;
+    extra.brows.position.y = browY;
     day.visible = !dream;
     night.visible = dream;
     rig.bones.upperArmL.rotation.z = dream ? 0.2 : 0.07;

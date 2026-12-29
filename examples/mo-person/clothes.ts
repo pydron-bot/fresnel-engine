@@ -55,6 +55,14 @@ function hoodie(g: Pattern) {
     ],
     16,
   );
+  // Raised kangaroo pocket. The side openings stay free, so the hands
+  // can slip under the front instead of covering the stitching.
+  g.surface(g.close ? 22 : 12, 5, torso, mustard, (u, v) => {
+    const x = (u * 2 - 1) * (73 + 39 * fade(v, 0, 0.68));
+    const y = 982 - 130 * v;
+    const surface = (115 + 20 * v) * Math.sqrt(1 - (x / (151 + 22 * v)) ** 2);
+    return [x, y, surface + 3 + 40 * Math.sin(v * Math.PI) * Math.cos((u - 0.5) * 2.1)];
+  });
   // The hood folds back and rests on the shoulders.
   g.loft(
     'chest',
@@ -158,7 +166,11 @@ function tunic(g: Pattern) {
   const cloth =
     (s: number): Binding =>
     ([, y]) =>
-      y > 890 ? ['hips', 'spine', fade(y, 890, 1000)] : ['hips', s > 0 ? 'front' : 'back', 1 - fade(y, 728, 890)];
+      s < 0 && y < 728
+        ? ['back', 'hem', 1 - fade(y, 592, 728)]
+        : y > 890
+          ? ['hips', 'spine', fade(y, 890, 1000)]
+          : ['hips', s > 0 ? 'front' : 'back', 1 - fade(y, 728, 890)];
   for (const s of [-1, 1]) {
     g.surface(g.close ? 32 : 16, 9, cloth(s), red, (u, t) => panel(u, t, s));
     g.surface(16, 1, cloth(s), hem, (u, v) => {

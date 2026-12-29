@@ -57,16 +57,18 @@ export function portrait(g: Pattern) {
       const y = 1409 + 4 * u + (v * 15 - 6) * Math.sin(Math.PI * u);
       return front(x, y, lift);
     };
-    g.surface(g.close ? 18 : 8, 2, 'head', porcelain, (u, v) => lid(u, v, 1.8));
-    g.surface(8, 3, 'head', ink, (u, v) => lid(0.45 + (u - 0.5) * (0.31 + 0.09 * Math.sin(v * Math.PI)), v, 3.2));
-    line(
+    g.surface(g.close ? 18 : 8, 2, 'eyes', porcelain, (u, v) => lid(u, v, 1.8));
+    g.surface(8, 3, 'eyes', ink, (u, v) => lid(0.45 + (u - 0.5) * (0.31 + 0.09 * Math.sin(v * Math.PI)), v, 3.2));
+    g.stroke(
+      'eyes',
       ink,
       [0, 0.22, 0.44, 0.72, 1, 1.12].map((u) => lid(u, 1, 4)),
       2.1,
       3.35,
     );
-    line(ink, [lid(0.79, 1, 4), front(s * 68, 1417, 4)], 2, 0.1);
-    line(
+    g.stroke('eyes', ink, [lid(0.79, 1, 4), front(s * 68, 1417, 4)], 2, 0.1);
+    g.stroke(
+      'brows',
       ink,
       [
         front(s * 14, 1433 + s * 4, 3),
@@ -78,8 +80,8 @@ export function portrait(g: Pattern) {
       1.2,
     );
     if (g.close) {
-      line(0xffffff, [lid(0.38, 0.71, 5.4), lid(0.41, 0.77, 4.6)], 1.6, 1.1);
-      line(glint, [lid(0.26, 0.04, 3), lid(0.54, 0.05, 3)], 0.7, 0.5);
+      g.stroke('eyes', 0xffffff, [lid(0.38, 0.71, 5.4), lid(0.41, 0.77, 4.6)], 1.6, 1.1);
+      g.stroke('eyes', glint, [lid(0.26, 0.04, 3), lid(0.54, 0.05, 3)], 0.7, 0.5);
     }
     for (const [x, y] of [
       [37, 1394],
@@ -120,7 +122,7 @@ export function portrait(g: Pattern) {
     0.6,
     1.3,
   );
-  line(0x5d1e17, [front(-23, 1355), front(-6, 1353), front(12, 1356), front(26, 1365)], 1.48, 1.3);
+  g.stroke('smile', 0x5d1e17, [front(-23, 1355), front(-6, 1353), front(12, 1356), front(26, 1365)], 1.48, 1.3);
   if (g.close) {
     line(
       0x8e432d,
@@ -149,7 +151,7 @@ export function portrait(g: Pattern) {
       1.4,
       0.7,
     );
-    line(0xb76044, [front(-17, 1357), front(-4, 1355), front(12, 1358)], 0.5, 1.2);
+    g.stroke('smile', 0xb76044, [front(-17, 1357), front(-4, 1355), front(12, 1358)], 0.5, 1.2);
     line(0x8e432d, [front(24, 1366), front(28, 1364)], 1.1, 0.35);
   }
   if (g.close) line(0xf6bc8e, [front(-7, 1349), front(6, 1350)], 1.6, 1);

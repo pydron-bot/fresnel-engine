@@ -39,3 +39,26 @@ it('poses directly from simulation progress, with immediate dash cancels, even o
   expect(model.group.getObjectByName('leaf')!.scale.x).toBe(1);
   model.dispose();
 });
+
+it('keeps the curl above the floor and puts the resting cheek close to it', () => {
+  const model = createMoGirl();
+  const body = model.group.getObjectByName('Dream') as T.SkinnedMesh;
+  const pos = body.geometry.attributes.position;
+  const p = new T.Vector3();
+  let end = 0;
+  for (let i = 0; i <= 60; i++) {
+    model.move('beaten', i / 60);
+    model.group.updateMatrixWorld(true);
+    let low = Infinity;
+    for (let k = 0; k < pos.count; k++)
+      low = Math.min(low, body.applyBoneTransform(k, p.fromBufferAttribute(pos, k)).y);
+    expect(low, 'phase ' + i + '/60').toBeGreaterThan(-0.01);
+    end = low;
+  }
+  expect(end).toBeLessThan(0.01);
+  expect(model.rig.bones.head.getWorldPosition(p).y).toBeLessThan(0.26);
+  expect(model.group.getObjectByName('eyes')!.scale.y).toBeLessThan(0.1);
+  model.dress(false);
+  expect(model.group.getObjectByName('eyes')!.scale.y).toBe(1);
+  model.dispose();
+});

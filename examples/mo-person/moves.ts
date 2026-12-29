@@ -126,7 +126,7 @@ function stride(t: number, run: boolean): Pose {
   return {
     ...base,
     x: (run ? 0.012 : 0.028) * u,
-    y: run ? 0.046 * u * u : 0,
+    y: run ? 0.145 * Math.max(0, (s * s - 0.22) / 0.78) : 0,
     lean: run ? 19 : 5,
     twist: -s * (run ? 17 : 11),
     nod: run ? -15 : -4,
@@ -223,14 +223,14 @@ const chair: Pose = {
   z: -0.3,
   tail: 4,
   front: -82,
-  back: 4,
+  back: 77,
   hat: 0,
   stick: 0,
 };
 const tucked: Pose = {
   ...base,
-  r: [6, -46, 4, 63],
-  l: [6, -46, 4, 63],
+  r: [23, -91, 9, 63],
+  l: [23, -91, 9, 63],
   lean: 6,
   nod: -4,
   roll: -3,
@@ -446,9 +446,14 @@ function action(m: Move, t: number): Pose {
           0.86,
           {
             roll: 88,
+            turn: -28,
+            twist: 14,
+            look: -26,
+            back: 7,
+            front: -68,
             x: -0.43,
             tilt: 2,
-            lean: 41,
+            lean: 27,
             nod: 33,
             a: [-73, 138, 2, 32],
             b: [-85, 135, 2, 37],
@@ -457,7 +462,7 @@ function action(m: Move, t: number): Pose {
             tail: 27,
           },
         ],
-        [1, { roll: 89, lean: 43, nod: 30, tilt: 3, tail: 14 }],
+        [1, { roll: 89, lean: 29, nod: 25, tilt: 3, tail: 14 }],
       );
     case 'chapel':
     case 'table':
@@ -584,6 +589,8 @@ export function motion(rig: HumanoidRig, f: Followers, wear: (night: boolean) =>
   const b = rig.bones;
   const q = new T.Quaternion(),
     e = new T.Euler();
+  const browY = f.brows.position.y;
+  const hatOrigin = f.leaf.position.clone();
   const staffOrigin = f.bamboo.position.clone();
   const axis = new T.Vector3();
   function angle(j: T.Object3D, x: number, y = 0, z = 0) {
@@ -636,17 +643,27 @@ export function motion(rig: HumanoidRig, f: Followers, wear: (night: boolean) =>
     const seat =
       m === 'beaten'
         ? lerp(Math.max(support, 0.39), 0.316, ease(t, 0.48, 0.84)) +
-          0.034 * ease(t, 0.56, 0.67) * (1 - ease(t, 0.67, 0.78))
+          0.034 * ease(t, 0.56, 0.67) * (1 - ease(t, 0.67, 0.78)) -
+          0.115 * ease(t, 0.74, 0.87)
         : support + p.y;
     b.root.position.set(p.x, seat - 0.805, p.z);
+    const sleepy = m === 'beaten' ? ease(t, 0.36, 0.7) : m === 'wake' ? 1 - ease(t, 0.25, 0.36) : 0;
+    const laughing = m === 'laugh' ? sin(PI * t) * (0.7 + 0.3 * sin(7 * PI * t)) : 0;
+    const blink = m === 'pocket' || m === 'ready' ? 1 - ease(Math.abs(t - 0.58), 0, 0.032) : 0;
+    f.eyes.scale.y = 1 - 0.92 * Math.max(sleepy, laughing, blink);
+    f.smile.scale.y = 1 + 2.4 * laughing - 0.6 * sleepy;
+    f.brows.position.y =
+      browY + 0.003 * sleepy + 0.006 * laughing - (m === 'hit' ? 0.008 * ease(t, 0.31, 0.68) : 0);
     angle(f.tail, p.tail, 0, p.sway);
     angle(f.locks, p.tail * 0.23, 0, -p.sway * 0.55);
     angle(f.front, p.front, 0, p.sway * 0.18);
     angle(f.back, p.back, 0, -p.sway * 0.38);
-    angle(f.fingers, 0, 0, -p.open * 46);
+    angle(f.hem, m === 'chapel' ? -64 * ease(t, 0.47, 0.76) : 0);
+    angle(f.fingers, 0, 0, p.open * 54);
     aim(f.bamboo, p.pitch, p.turn + p.yaw, 0);
     f.bamboo.position.copy(staffOrigin).add(axis.set(0, 0.58, 0).applyQuaternion(f.bamboo.quaternion));
     aim(f.leaf, 0, p.turn + p.twist, p.brim);
+    f.leaf.position.copy(hatOrigin);
     f.leaf.scale.setScalar(hatOut ? 0 : p.hat);
     f.bamboo.scale.setScalar(p.stick);
   }
