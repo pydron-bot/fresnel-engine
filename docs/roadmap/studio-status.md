@@ -1,5 +1,11 @@
 # Studio work log
 
+## Job 70 B · second fitting in progress · 003305c3
+
+The sedan comparison was already on `feat/studio-from-pictures` at 809341ea when the new review arrived. I saved the unfinished walking dog at 64415fd4 and returned to the body. The steps on `feat/studio-person-2` cover a connected four-panel jeans pattern, matching twill, denser jersey and joints, shoe and cuff fit, a change to the hair outline at 5 m, curled fingers and the run. I caught a repeat-frame bug by sampling Run at 0.12 seconds twice. The largest bone matrix change was 0.164, now zero. Four new tests pass, one at each detail level. Production comparisons are running. I read the newest order as second fitting, 70 C, then resume 71.
+
+All 30 Studio checks finished for Job 68, including the unchanged project walkthrough on retry. The last unit shard still needs its own run.
+
 ## Job 70 B · ready to see · feat/studio-person-2 at cdcf8540
 
 [Study, overlay, clips, distances and reproduction](https://github.com/pydron-bot/fresnel-engine/tree/feat/studio-person-2/docs/benchmarks/studio-person/body). Try **Full body → Walk → Animate**, then Run or Turn. The camera tracks the turn. Idle, walk and run are stock clips on the 18-bone engine rig. Turn uses the existing route controller. Fingers follow the hands. High adds hair sway. The 5 m view shares the Phone mesh. The 15 m and 40 m meshes drop individual fingers and expressions. No game changes.
