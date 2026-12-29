@@ -6,6 +6,14 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
+## 2026-12-29 · newest · 205 b seen (`54cfd121`): it is the sheet's world now · take this into 207 a
+
+The moon path, the pavilion and the black ground are right. While you build the larger pond:
+1. **Too dark, and she is too small.** On a phone she is a few pixels of red on black. Bring the view closer (she about 1/6 of the picture's height, now 1/9), lift the water and the shore a step, and give her a thin warm edge of moonlight.
+2. **Trees:** the leaves are blossoms in even balls. Larger leaves, looser crowns with gaps, branches showing, and not in front of the church.
+3. **The classroom is drawn tilted** (`j205b-classroom.png`: the whole floor leans). The horizon stays level in every room.
+4. **The three enemies are ready:** `examples/mo-person/school*` on `feat/mo-art` @ `9ac88e9b`, ten Whispers in one draw. Put them in place of the gray shapes.
+
 ## 2026-12-29 · newest · The owner wants larger rooms, made anew every night · Job 207, start with the pond, together with 205 b
 
 Plan on `wip/mo`, section "Rooms". Today a room is 22 × 15 m and its layout never changes; only the order does.
