@@ -89,7 +89,7 @@ They come from her own family and from the tales her grandmother tells at bedtim
 
 | From | Gift |
 | --- | --- |
-| **Hai Bà Trưng**, the sisters who led an uprising | *Two as One:* a shadow sister repeats every third hit · *War Drum:* clearing a group quickly makes the next hits stronger |
+| **Hai Bà Trưng**, the sisters who led an uprising | *Two as One:* a shadow repeats every third hit · *War Drum:* clearing a group quickly makes the next hits stronger |
 | **Kim Quy**, the golden turtle | *Turtle's Claw:* thrown weapons split into three, like the magic crossbow of the tale · *Shell:* the first hit in each room does nothing |
 | **Thủy Tinh**, the sea king who lost the bride and floods the land every year | *Rising Water:* dashes leave a wave that pushes · *Undertow:* slowed enemies are pulled together |
 | **Chú Cuội**, the man under the banyan tree on the moon | *Banyan Leaf:* heals a little after each room · *Tall Tale:* her dash leaves a double that enemies attack |
