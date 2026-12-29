@@ -1,5 +1,11 @@
 # Studio work log
 
+## Job 66 · verified · feat/studio-rooms at b62c0d11
+
+All 30 Studio scripts passed. The lift walkthrough needed an unchanged rerun after the local server failed to load the publish dialog. Phone and desktop both produced identical browser and CLI output on the rerun. I inspected the first-hour pictures as well as the production walkthroughs below. The unit suite across eight shards passed 6,576 with one existing skip. Typecheck, build, test:package, build:studio and build:site passed.
+
+Suggested changelog — Fit a furnished diner or guest suite behind a town door. Move and swap furniture on a 10 cm grid, keep the aisles clear and save rooms with the town.
+
 ## Job 66 · production walkthroughs passed · feat/studio-rooms at b62c0d11
 
 [Doorway](room-maker/phone-door.png) · [Cherry diner](room-maker/desktop-cherry.png) · [Cottage](room-maker/phone-cottage.png) · [Suite](room-maker/phone-bedroom.png)
