@@ -11,7 +11,7 @@ import { face, complexion, eyes, smile } from '../studio-person/head';
 import { hair as studioHair } from '../studio-person/hair';
 import { dress } from '../studio-person/body';
 import type { Pose } from '../studio-person/mesh';
-import image from '../studio-person/study.png?url';
+import image from '../studio-person/diffuse.jpg?url';
 import { createArtistHair, type ArtistHairCut, type ArtistHairHandle } from './hairLook';
 import { createStudioSkinMaterial, type StudioSkinHandle } from './skinLook';
 
@@ -110,7 +110,7 @@ const outEl = document.querySelector('output')!;
 
 // Pre-apply query parameters so screenshot scripts can open any exact combination immediately.
 const qp = new URLSearchParams(location.search);
-if (qp.has('hair')) hairSel.value = qp.get('hair')!;
+hairSel.value = qp.get('hair') ?? 'studio';
 if (qp.has('skin')) skinSel.value = qp.get('skin')!;
 if (qp.has('light')) lightSel.value = qp.get('light')!;
 if (qp.get('tier') === 'phone') tierSel.value = 'Phone';

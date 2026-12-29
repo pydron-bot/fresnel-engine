@@ -66,7 +66,8 @@ function hashCell2(ix: number, iy: number, period: number, seed: number): [numbe
 function getCellularSkinTile(size = 256): T.DataTexture {
   if (cachedCellTex) return cachedCellTex;
   const data = new Uint8Array(size * size * 4);
-  const domePeriod = 14;
+  const domePeriodX = 14;
+  const domePeriodY = 17;
   const porePeriod = 9;
   const k = 11.5;
 
@@ -74,9 +75,8 @@ function getCellularSkinTile(size = 256): T.DataTexture {
     const uy = py / size;
     for (let px = 0; px < size; px++) {
       const ux = px / size;
-      const gx = ux * domePeriod;
-      const gy = uy * domePeriod * 1.18;
-      const pY = Math.round(domePeriod * 1.18);
+      const gx = ux * domePeriodX;
+      const gy = uy * domePeriodY;
       const ix = Math.floor(gx);
       const iy = Math.floor(gy);
       const fx = gx - ix;
@@ -86,17 +86,16 @@ function getCellularSkinTile(size = 256): T.DataTexture {
       let peakHash = 0.5;
       for (let dy = -1; dy <= 1; dy++) {
         for (let dx = -1; dx <= 1; dx++) {
-          const [rx, ry, rz] = hashCell2(ix + dx, iy + dy, Math.max(domePeriod, pY), 91);
-          const wrappedY = ((iy + dy) % pY + pY) % pY;
-          const [rx2, ry2, rz2] = hashCell2(ix + dx, wrappedY, domePeriod * 2, 91);
-          const vx = dx + 0.14 + 0.72 * rx2 - fx;
-          const vy = dy + 0.14 + 0.72 * ry2 - fy;
+          const wx = ((ix + dx) % domePeriodX + domePeriodX) % domePeriodX;
+          const wy = ((iy + dy) % domePeriodY + domePeriodY) % domePeriodY;
+          const [rx, ry, rz] = hashCell2(wx, wy, domePeriodX * domePeriodY, 91);
+          const vx = dx + 0.14 + 0.72 * rx - fx;
+          const vy = dy + 0.14 + 0.72 * ry - fy;
           const d2 = vx * vx + vy * vy;
-          sw += Math.exp(-k * (d2 - 0.12 * rz2));
+          sw += Math.exp(-k * (d2 - 0.12 * rz));
           if (d2 < d1) {
             d1 = d2;
             peakHash = rx * 0.5 + rz * 0.5;
-            void ry;
           }
         }
       }
@@ -160,10 +159,10 @@ export function createStudioSkinMaterial(atlas: T.Texture, opts: StudioSkinOptio
   const uLightDir: N = uniform((opts.lightDir ?? new T.Vector3(-1, 1.4, 2.8)).clone().normalize());
   const uLightColor: N = uniform(new T.Color(opts.lightColor ?? 0xfff6ef));
   const uSssMode: N = uniform(sssIndex(opts.sssMode ?? 'lut'));
-  const uSssStrength: N = uniform(opts.sssStrength ?? 1.0);
-  const uRelief: N = uniform(opts.relief ?? 1.0);
+  const uSssStrength: N = uniform(opts.sssStrength ?? 0.82);
+  const uRelief: N = uniform(opts.relief ?? 0.65);
   const uOil: N = uniform(opts.oil ?? 1.0);
-  const uDelight: N = uniform(opts.delight ?? 0.24);
+  const uDelight: N = uniform(opts.delight ?? 0.18);
 
   const side = varying(attribute('portraitSide', 'vec3'));
   // Studio local coordinates in millimeters (face center: eye line y=0, nose tip=(0,-37,136), chin=(0,-118,98)).
@@ -259,9 +258,9 @@ export function createStudioSkinMaterial(atlas: T.Texture, opts: StudioSkinOptio
     const det = dot(dx, r1).toVar();
     const slope = r1.mul(cellHeight.dFdx()).add(r2.mul(cellHeight.dFdy())).mul(sign(det));
     const most = abs(det).add(1e-10);
-    const rawTilt = slope.div(most).mul(0.00028);
+    const rawTilt = slope.div(most).mul(0.00018);
     const tiltLen = length(rawTilt);
-    const clampedTilt = rawTilt.div(max(tiltLen, float(1.0))).mul(min(tiltLen, float(0.32)));
+    const clampedTilt = rawTilt.div(max(tiltLen, float(1.0))).mul(min(tiltLen, float(0.24)));
     material.normalNode = normalize(normalView.sub(clampedTilt));
   }
 
@@ -277,23 +276,28 @@ export function createStudioSkinMaterial(atlas: T.Texture, opts: StudioSkinOptio
   const wrapBand = clamp(clamp(ndl.add(0.46).div(1.46), 0.0, 1.0).sub(max(ndl, 0.0)), 0.0, 1.0);
   const wrapSss = mfpW.mul(wrapBand).mul(albedo).mul(0.55);
 
-  // Mode 2: Burley curvature LUT + backlit ear/nose/cheek thin-slab transmission
-  const curv = clamp(length(fwidth(Nn)).div(max(length(fwidth(positionWorld)), float(0.002))).mul(0.095), 0.08, 0.94);
-  const lutCol = texture(sssLut, vec2(clamp(ndl.mul(0.5).add(0.5), 0.01, 0.99), curv)).rgb.div(2.4);
-  const lutSss = lutCol.mul(mfpW).mul(albedo).mul(1.15);
+  // Mode 2: Burley curvature LUT using smooth analytical facial curvature (avoids `fwidth(Nn)` mesh-station streaks!)
+  const cheekCurv = bell(u.sub(36.0), ay.add(22.0), 20.0, 14.0).mul(0.22);
+  const noseCurv = bell(u, ay.add(37.0), 12.0, 11.0).mul(0.48);
+  const lipCurv = lipMask.mul(0.42);
+  const browCurv = bell(u.sub(26.0), ay.sub(18.0), 18.0, 8.0).mul(0.18);
+  const earCurv = smoothstep(54.0, 74.0, u).mul(float(1.0).sub(smoothstep(48.0, 86.0, abs(az.sub(16.0))))).mul(0.55);
+  const curv = clamp(float(0.18).add(cheekCurv).add(noseCurv).add(lipCurv).add(browCurv).add(earCurv).mul(isFront.mul(0.75).add(0.25)), 0.14, 0.88);
+  const lutCol = texture(sssLut, vec2(clamp(ndl.mul(0.5).add(0.5), 0.01, 0.99), curv)).rgb.div(2.6);
+  const lutSss = lutCol.mul(mfpW).mul(albedo).mul(0.62);
 
   // Anatomical thinness approximation (edges/ears/nose wings glow warmer than central skull!).
-  const noseThin = bell(u, ay.add(39.0), 13.0, 10.0).mul(isFront).mul(0.55);
-  const earThin = smoothstep(54.0, 74.0, u).mul(float(1.0).sub(smoothstep(48.0, 86.0, abs(az.sub(16.0))))).mul(0.92);
-  const rimThin = pow(max(float(1.0).sub(ndv), float(0.0001)), 2.2).mul(0.32);
+  const noseThin = bell(u, ay.add(39.0), 13.0, 10.0).mul(isFront).mul(0.52);
+  const earThin = smoothstep(54.0, 74.0, u).mul(float(1.0).sub(smoothstep(48.0, 86.0, abs(az.sub(16.0))))).mul(0.88);
+  const rimThin = pow(max(float(1.0).sub(ndv), float(0.0001)), 2.4).mul(0.26);
   const thinness = clamp(noseThin.add(earThin).add(rimThin), 0.0, 1.0);
 
-  const backDot = pow(max(dot(V, L.negate()), float(0.0001)), 2.6);
+  const backDot = pow(max(dot(V, L.negate()), float(0.0001)), 2.8);
   const wrapBack = smoothstep(-0.32, 0.85, ndl.negate());
   const transSss = mfpW.mul(pow(max(thinness, float(0.04)), 1.55))
-    .mul(backDot.mul(1.15).add(pow(max(float(1.0).sub(ndv), float(0.0001)), 2.4).mul(0.24).mul(wrapBack)))
-    .mul(albedo.mul(0.6).add(vec3(0.4)))
-    .mul(0.75);
+    .mul(backDot.mul(1.05).add(pow(max(float(1.0).sub(ndv), float(0.0001)), 2.4).mul(0.20).mul(wrapBack)))
+    .mul(albedo.mul(0.65).add(vec3(0.35)))
+    .mul(0.42);
 
   // Subtle backlit vellus peach-fuzz along cheeks & jawline (invisible head-on, alive in rim/back light!).
   const vellusZone = smoothstep(18.0, 42.0, u)
