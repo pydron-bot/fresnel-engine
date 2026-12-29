@@ -2,7 +2,9 @@
  * Pure TypeScript deterministic fixed-step combat & night simulator for Mơ (Job 206).
  * ZERO Three.js, DOM, or `Math.random()` imports — runs identically in Vitest, Node, WebGPU & WebGL 2.
  */
+import { FlowFieldGrid } from '../../../src/ai/flowField';
 import { MO_GIFTS, hasWaveHatSynergy } from './gifts';
+import { buildRoomFlowField } from './pieces';
 import { SeededRng } from './rng';
 import { ALL_NIGHT_ROOMS, ROOM_DEFS, buildRoomLayout, generateRoomOrder } from './rooms';
 import { DEFAULT_MO_TUNING, type MoTuning } from './tuning';
@@ -33,11 +35,17 @@ export class MoSim {
   readonly state: MoState;
   readonly rng: SeededRng;
   tuning: MoTuning;
+  flowField: FlowFieldGrid;
+  private lastPlayerCellX = -9999;
+  private lastPlayerCellZ = -9999;
+  private externalViewBounds = false;
+  flowFieldRebuilds = 0;
 
   constructor(seed: number, tuning: Partial<MoTuning> = {}, prior?: { losses?: number; wins?: number; sleepWell?: boolean }) {
     this.rng = new SeededRng(seed);
     this.tuning = { ...DEFAULT_MO_TUNING, ...tuning };
     const order = generateRoomOrder(this.rng);
+    this.flowField = new FlowFieldGrid({ minX: -22, minZ: -14, maxX: 22, maxZ: 14, cellSize: 0.5 });
     this.state = {
       seed,
       tick: 0,
@@ -105,6 +113,12 @@ export class MoSim {
       lastPlayerMove: '',
       lastMirrorMove: '',
 
+      roomHalfW: this.tuning.roomHalfW,
+      roomHalfH: this.tuning.roomHalfH,
+      pieceIds: [],
+      props: [],
+      pickups: [],
+      viewBounds: { minX: -11, maxX: 11, minZ: -7.5, maxZ: 7.5 },
       obstacles: [],
       lanes: [],
       enemies: [],
@@ -151,9 +165,17 @@ export class MoSim {
     const s = this.state;
     s.currentRoom = kind;
     const layout = buildRoomLayout(kind, this.rng);
+    s.roomHalfW = layout.halfW;
+    s.roomHalfH = layout.halfH;
+    s.pieceIds = layout.pieceIds;
+    s.props = layout.props;
+    s.pickups = layout.pickups;
     s.obstacles = layout.obstacles;
     s.lanes = layout.lanes;
     s.roomMessage = layout.message;
+    this.flowField = buildRoomFlowField(layout.halfW, layout.halfH, layout.obstacles);
+    this.lastPlayerCellX = -9999;
+    this.lastPlayerCellZ = -9999;
     s.enemies = [];
     s.pendingWaves = [];
     s.waveBreathTimer = 0;
@@ -162,11 +184,15 @@ export class MoSim {
     s.decoys = [];
     s.hatOut = false;
     s.px = 0;
-    s.pz = 4.6;
+    s.pz = kind === 'mirror_stage' ? 4.4 : 2.8;
     s.pvx = 0;
     s.pvz = 0;
     s.facingX = 0;
     s.facingZ = -1;
+    if (!this.externalViewBounds) {
+      s.viewBounds = { minX: s.px - 10.5, maxX: s.px + 10.5, minZ: s.pz - 6.8, maxZ: s.pz + 6.8 };
+    }
+    this.updateFlowFieldIfPlayerMoved();
     s.roomCleared = false;
     s.roomClearTime = 0;
     s.shellReady = this.hasGift('shell');
@@ -253,13 +279,58 @@ export class MoSim {
     s.pendingWaves = waves.slice(1);
   }
 
+  /** Recompute the coarse `0.5 m` flow field ONLY when Mơ enters a different grid cell. */
+  private updateFlowFieldIfPlayerMoved() {
+    const c = this.flowField.worldToCell(this.state.px, this.state.pz);
+    if (c.cx === this.lastPlayerCellX && c.cz === this.lastPlayerCellZ) return;
+    this.lastPlayerCellX = c.cx;
+    this.lastPlayerCellZ = c.cz;
+    this.flowField.computeField(this.state.px, this.state.pz);
+    this.flowFieldRebuilds++;
+  }
+
+  /** Set the visible ground rectangle from the active camera (ensures nobody strikes from off-screen). */
+  setViewBounds(minX: number, maxX: number, minZ: number, maxZ: number) {
+    this.externalViewBounds = true;
+    const vb = this.state.viewBounds;
+    vb.minX = minX;
+    vb.maxX = maxX;
+    vb.minZ = minZ;
+    vb.maxZ = maxZ;
+  }
+
   private spawnWave(kinds: EnemyKind[]) {
     const s = this.state;
-    const t = this.tuning;
+    const hw = s.roomHalfW;
+    const hh = s.roomHalfH;
+    this.updateFlowFieldIfPlayerMoved();
     for (let i = 0; i < kinds.length && s.enemies.length < 10; i++) {
-      const a = (i / Math.max(1, kinds.length)) * Math.PI * 2 + this.rng.range(-0.2, 0.2);
-      const rx = clamp(Math.cos(a) * 5.6 + this.rng.range(-1.0, 1.0), -t.roomHalfW + 1.8, t.roomHalfW - 1.8);
-      const rz = clamp(-2.6 + Math.sin(a) * 2.2 + this.rng.range(-0.6, 0.6), -t.roomHalfH + 1.8, 0.2);
+      let rx = s.px;
+      let rz = s.pz - 8.5;
+      let placed = false;
+      // Spawn waves 7–11 m from Mơ on valid reachable non-blocked cells inside the room!
+      const baseAngle = (i / Math.max(1, kinds.length)) * Math.PI * 2 + this.rng.range(-0.25, 0.25);
+      for (let attempt = 0; attempt < 24; attempt++) {
+        const a = baseAngle + attempt * 0.43;
+        const d = this.rng.range(7.0, 11.0);
+        const cx = clamp(s.px + Math.cos(a) * d, -hw + 1.8, hw - 1.8);
+        const cz = clamp(s.pz + Math.sin(a) * d, -hh + 1.8, hh - 1.8);
+        const actualDist = Math.hypot(cx - s.px, cz - s.pz);
+        if (actualDist < 6.8 && attempt < 18) continue;
+        if (this.flowField.isBlocked(cx, cz) || !this.flowField.isReachable(cx, cz)) continue;
+        const tooCloseObs = s.obstacles.some(
+          (o) => (o.kind === 'block' || o.kind === 'desk' || o.kind === 'fire') && Math.abs(cx - o.x) < o.hw + 0.9 && Math.abs(cz - o.z) < o.hh + 0.9,
+        );
+        if (tooCloseObs) continue;
+        rx = cx;
+        rz = cz;
+        placed = true;
+        break;
+      }
+      if (!placed) {
+        rx = clamp(s.px + Math.cos(baseAngle) * 7.2, -hw + 2.0, hw - 2.0);
+        rz = clamp(s.pz + Math.sin(baseAngle) * 7.2, -hh + 2.0, hh - 2.0);
+      }
       const e = this.spawnEnemy(kinds[i], rx, rz);
       this.resolveObstacles(e, 'enemy');
       s.enemies.push(e);
@@ -489,10 +560,10 @@ export class MoSim {
       if (this.hasGift('colorWithMe')) {
         const len = 3.8;
         s.crayonLines.push({
-          x1: clamp(s.px - s.dashDirX * 0.3, -t.roomHalfW + 0.5, t.roomHalfW - 0.5),
-          z1: clamp(s.pz - s.dashDirZ * 0.3, -t.roomHalfH + 0.5, t.roomHalfH - 0.5),
-          x2: clamp(s.px + s.dashDirX * len, -t.roomHalfW + 0.5, t.roomHalfW - 0.5),
-          z2: clamp(s.pz + s.dashDirZ * len, -t.roomHalfH + 0.5, t.roomHalfH - 0.5),
+          x1: clamp(s.px - s.dashDirX * 0.3, -s.roomHalfW + 0.5, s.roomHalfW - 0.5),
+          z1: clamp(s.pz - s.dashDirZ * 0.3, -s.roomHalfH + 0.5, s.roomHalfH - 0.5),
+          x2: clamp(s.px + s.dashDirX * len, -s.roomHalfW + 0.5, s.roomHalfW - 0.5),
+          z2: clamp(s.pz + s.dashDirZ * len, -s.roomHalfH + 0.5, s.roomHalfH - 0.5),
           colorIndex: s.crayonColorIdx,
           life: t.crayonLifeSec,
         });
@@ -521,9 +592,21 @@ export class MoSim {
       s.pvx = mx * t.playerSpeed * slow;
       s.pvz = mz * t.playerSpeed * slow;
     }
-    s.px = clamp(s.px + s.pvx * dt, -t.roomHalfW + t.playerRadius, t.roomHalfW - t.playerRadius);
-    s.pz = clamp(s.pz + s.pvz * dt, -t.roomHalfH + t.playerRadius, t.roomHalfH - t.playerRadius);
+    s.px = clamp(s.px + s.pvx * dt, -s.roomHalfW + t.playerRadius, s.roomHalfW - t.playerRadius);
+    s.pz = clamp(s.pz + s.pvz * dt, -s.roomHalfH + t.playerRadius, s.roomHalfH - t.playerRadius);
     this.resolveObstacles(s, 'player');
+    this.updateFlowFieldIfPlayerMoved();
+
+    // Small off-path pickups (health / memory note)
+    for (const pk of s.pickups) {
+      if (pk.collected) continue;
+      if (Math.hypot(pk.x - s.px, pk.z - s.pz) <= 1.25) {
+        pk.collected = true;
+        if (pk.kind === 'health') s.hp = Math.min(s.maxHp, s.hp + 10);
+        s.roomMessage = pk.note;
+        this.emit('catch', pk.x, pk.z, false, 1);
+      }
+    }
 
     // ---- Mirror Girl Phase 3: offer a hand (no hit — hold a quiet 2 s beat, then wake!) ----
     const mirror = s.enemies.find((e) => e.kind === 'mirror_girl' && e.state === 'offer_hand');
@@ -898,8 +981,8 @@ export class MoSim {
     const t = this.tuning;
     for (const lane of s.lanes) {
       lane.x += lane.speed * dt;
-      if (lane.speed > 0 && lane.x > t.roomHalfW + 3) lane.x = -t.roomHalfW - 3;
-      if (lane.speed < 0 && lane.x < -t.roomHalfW - 3) lane.x = t.roomHalfW + 3;
+      if (lane.speed > 0 && lane.x > s.roomHalfW + 3) lane.x = -s.roomHalfW - 3;
+      if (lane.speed < 0 && lane.x < -s.roomHalfW - 3) lane.x = s.roomHalfW + 3;
       if (Math.abs(s.px - lane.x) < lane.halfLen + t.playerRadius && Math.abs(s.pz - lane.z) < lane.halfWidth + t.playerRadius) {
         this.damagePlayer(6, 'motorbike', lane.x, lane.z);
       }
@@ -1036,8 +1119,8 @@ export class MoSim {
       // Paps · Fore! airborne golf-ball arc — sails over obstacles & bowls into other enemies!
       if (e.arcTimer && e.arcTimer > 0) {
         e.arcTimer = Math.max(0, e.arcTimer - dt);
-        e.x = clamp(e.x + e.vx * dt, -t.roomHalfW + e.radius + 0.15, t.roomHalfW - e.radius - 0.15);
-        e.z = clamp(e.z + e.vz * dt, -t.roomHalfH + e.radius + 0.15, t.roomHalfH - e.radius - 0.15);
+        e.x = clamp(e.x + e.vx * dt, -s.roomHalfW + e.radius + 0.15, s.roomHalfW - e.radius - 0.15);
+        e.z = clamp(e.z + e.vz * dt, -s.roomHalfH + e.radius + 0.15, s.roomHalfH - e.radius - 0.15);
         for (const other of s.enemies) {
           if (other.id === e.id || (e.arcHitIds && e.arcHitIds.includes(other.id))) continue;
           if (Math.hypot(other.x - e.x, other.z - e.z) <= e.radius + other.radius + 0.35) {
@@ -1105,8 +1188,16 @@ export class MoSim {
 
         // Attack slot discipline: at most 2 attack at once; others circle patiently inside view!
         const hasSlot = activeAttackers < t.maxSimultaneousAttackers;
+        // Follow engine FlowFieldGrid (0.5 m coarse grid, rebuilt only when Mơ changes cell!) when not targeting a decoy!
         let moveX = ux;
         let moveZ = uz;
+        if (!decoy && dist > 2.1) {
+          const ff = this.flowField.sample(e.x, e.z);
+          if (Math.hypot(ff.x, ff.z) > 0.1) {
+            moveX = ff.x;
+            moveZ = ff.z;
+          }
+        }
         if (!hasSlot && dist < 4.9) {
           const orbitSign = (e.id & 1) === 0 ? 1 : -1;
           moveX = -uz * orbitSign * 0.85 + (dist < 3.6 ? -ux * 0.45 : ux * 0.25);
@@ -1116,7 +1207,7 @@ export class MoSim {
           // Bà ngoại · Beautiful scatters Whispers for 4 s; otherwise they chase fleeing players & scatter when charged!
           const pDot = s.pvx * ux + s.pvz * uz;
           const playerMovingAway = pDot > 1.5;
-          const nearWall = Math.abs(e.x) > t.roomHalfW - 2.0 || Math.abs(e.z) > t.roomHalfH - 2.0;
+          const nearWall = Math.abs(e.x) > s.roomHalfW - 2.0 || Math.abs(e.z) > s.roomHalfH - 2.0;
           const playerChargingIn = pDot < -1.5 && dist < 3.6 && !nearWall;
           if (s.whisperScatterTimer > 0 || playerChargingIn) {
             moveX = -ux;
@@ -1145,32 +1236,19 @@ export class MoSim {
             moveZ = nz * 1.1 + lz * endSign * 1.35;
           }
         }
-        // Tight look-ahead obstacle avoidance (only when actually approaching a desk/block!).
-        for (const o of s.obstacles) {
-          if (o.kind !== 'block' && o.kind !== 'desk') continue;
-          const odx = e.x + moveX * 0.65 - o.x;
-          const odz = e.z + moveZ * 0.65 - o.z;
-          if (Math.abs(odx) < o.hw + e.radius + 0.16 && Math.abs(odz) < o.hh + e.radius + 0.16) {
-            const sideBias = (Math.floor(s.time / 1.8) + e.id) % 2 === 0 ? 1 : -1;
-            const dRight = (o.x + o.hw) - e.x;
-            const dLeft = e.x - (o.x - o.hw);
-            const horizDir = Math.abs(e.x - o.x) < 0.6 ? sideBias : dRight < dLeft ? 1 : -1;
-            const vertDir = Math.abs(e.z - o.z) < 0.45 ? sideBias : e.z >= o.z ? 1 : -1;
-            if (Math.abs(e.x - o.x) <= o.hw + e.radius) {
-              moveX = horizDir * 1.4;
-              moveZ = 0.25 * uz;
-            } else {
-              moveZ = vertDir * 1.4;
-              moveX = 0.25 * ux;
-            }
-          }
-        }
 
         e.vx += (moveX * speed * slowMul - e.vx) * Math.min(1, 8 * dt);
         e.vz += (moveZ * speed * slowMul - e.vz) * Math.min(1, 8 * dt);
 
-        // No enemy strikes in first 2.2s of a room (or 1.0s of a wave) or from outside the picture!
-        const inPicture = Math.abs(e.x) <= t.roomHalfW - 0.9 && Math.abs(e.z) <= t.roomHalfH - 0.9;
+        // No enemy strikes in first 2.2s of a room (or 1.0s of a wave) OR from outside the picture!
+        const vb = this.externalViewBounds
+          ? s.viewBounds
+          : { minX: s.px - 11, maxX: s.px + 11, minZ: s.pz - 7.5, maxZ: s.pz + 7.5 };
+        const inPicture =
+          e.x >= vb.minX && e.x <= vb.maxX &&
+          e.z >= vb.minZ && e.z <= vb.maxZ &&
+          Math.abs(e.x) <= s.roomHalfW - 0.9 &&
+          Math.abs(e.z) <= s.roomHalfH - 0.9;
         const attackRange =
           e.kind === 'roll_call' ? t.rollCallRange
             : e.kind === 'whisper' ? 2.45
@@ -1182,8 +1260,8 @@ export class MoSim {
         }
       }
 
-      e.x = clamp(e.x + e.vx * dt, -t.roomHalfW + e.radius + 0.15, t.roomHalfW - e.radius - 0.15);
-      e.z = clamp(e.z + e.vz * dt, -t.roomHalfH + e.radius + 0.15, t.roomHalfH - e.radius - 0.15);
+      e.x = clamp(e.x + e.vx * dt, -s.roomHalfW + e.radius + 0.15, s.roomHalfW - e.radius - 0.15);
+      e.z = clamp(e.z + e.vz * dt, -s.roomHalfH + e.radius + 0.15, s.roomHalfH - e.radius - 0.15);
       this.resolveObstacles(e, 'enemy');
     }
 
@@ -1206,8 +1284,8 @@ export class MoSim {
       }
     }
     for (const e of s.enemies) {
-      e.x = clamp(e.x, -t.roomHalfW + e.radius + 0.15, t.roomHalfW - e.radius - 0.15);
-      e.z = clamp(e.z, -t.roomHalfH + e.radius + 0.15, t.roomHalfH - e.radius - 0.15);
+      e.x = clamp(e.x, -s.roomHalfW + e.radius + 0.15, s.roomHalfW - e.radius - 0.15);
+      e.z = clamp(e.z, -s.roomHalfH + e.radius + 0.15, s.roomHalfH - e.radius - 0.15);
       this.resolveObstacles(e, 'enemy');
     }
   }

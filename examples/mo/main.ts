@@ -1,8 +1,20 @@
 /**
- * Mơ gray-box prototype entry (Job 206).
- * Pure-TS deterministic sim (`./rules/`) + pre-allocated 3D gray-box renderer + Web Audio +
- * Touch (sideways phone), Keyboard/Mouse, Gamepad, `?tune` live drawer, localStorage room saves.
+ * Mơ game entry (Jobs 205 b follow-ups + 207 a + 208):
+ * Stands on Fresnel Engine public entry points:
+ *  - `GamePipeline` (inside `./render.ts`: tiers, prewarm, glow, loss handling)
+ *  - `OverheadCameraRig` (level-horizon soft-lead room-clamped follow camera)
+ *  - `FlowFieldGrid` (`./rules/sim.ts` & `./rules/pieces.ts`)
+ *  - `SeededRandom` (`./rules/rng.ts`)
+ *  - `TouchControls` (floating left-thumb stick + `HIT` / `DASH` / `HAT` / `GIFT`)
+ *  - `InputManager` (physical keys, mouse buttons, focus-loss releaseAll)
+ *  - `SaveStore` (versioned storage, no migration from old `mo_save_v1`)
+ *  - `Mixer` + `ProceduralMusicEngine` + `suspendWhenHidden` + `getNoiseBuffer` (`./audio.ts`)
+ *  - `installOffline`, `fillHomeScreen`, `drawLaunchImages` (`src/offline/`)
  */
+import { InputManager } from '../../src/core/input';
+import { SaveStore } from '../../src/core/storage';
+import { drawLaunchImages, fillHomeScreen, installOffline } from '../../src/offline';
+import { TouchControls } from '../../src/ui/touchControls';
 import { MoAudio } from './audio';
 import { MoRenderer } from './render';
 import { GIFT_BY_ID } from './rules/gifts';
@@ -11,50 +23,62 @@ import { MoSim, MO_DT } from './rules/sim';
 import { DEFAULT_MO_TUNING, MO_TUNE_FIELDS, type MoTuning } from './rules/tuning';
 import type { InputState, MoSaveData } from './rules/types';
 
-const SAVE_KEY = 'mo_save_v1';
 const params = new URLSearchParams(location.search);
 const forceWebGL = params.has('webgl');
 const tuneMode = params.has('tune');
-const lacquerMode = params.get('look') !== 'gray'; // Job 205 default: sơn mài pond of Study A!
+const lacquerMode = params.get('look') !== 'gray';
 const touchForced = params.get('touch') === '1' || matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0;
 if (touchForced) document.body.classList.add('touch-on');
 
-const canvas = document.getElementById('c') as HTMLCanvasElement;
-const renderer = await MoRenderer.create(canvas, forceWebGL, lacquerMode);
-const audio = new MoAudio();
+// Versioned Fresnel `SaveStore` (fresh key — nobody has played yet, no migration needed!)
+const DEFAULT_SAVE: MoSaveData & Record<string, unknown> = {
+  version: 1,
+  losses: 0,
+  wins: 0,
+  seed: 0,
+  roomStep: 0,
+  roomOrder: [],
+  hp: DEFAULT_MO_TUNING.playerMaxHp,
+  weapon: 'staff',
+  gifts: [],
+};
+const saveStore = new SaveStore('mo_night', 1, DEFAULT_SAVE);
+
+// Home-screen / offline PWA bootstrap (matches Storm Rescue & Studio publish)
+fillHomeScreen();
+if (import.meta.env.PROD && document.querySelector('link[rel="manifest"]')) {
+  void drawLaunchImages();
+  void installOffline({ worker: './sw.js' });
+}
+
+const stageEl = document.getElementById('stage')!;
+const lostNotice = document.getElementById('lostNotice')!;
+const renderer = await MoRenderer.create(stageEl, forceWebGL, lacquerMode, (msg) => {
+  lostNotice.textContent = `Graphics paused (${msg}). Tap to reload.`;
+  lostNotice.style.display = 'flex';
+  lostNotice.onclick = () => location.reload();
+});
+const audio = new MoAudio(touchForced);
 renderer.onTelegraphStart = (heavy) => audio.telegraph(heavy);
 
-function loadSave(): Partial<MoSaveData> | null {
-  try {
-    const raw = localStorage.getItem(SAVE_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as MoSaveData;
-    return parsed?.version === 1 ? parsed : null;
-  } catch {
-    return null;
-  }
-}
-
-function persistSave(sim: MoSim) {
-  try {
-    localStorage.setItem(SAVE_KEY, JSON.stringify(sim.toSaveData()));
-  } catch {
-    // Ignore storage quota errors cleanly
-  }
-}
-
-const initialSave = loadSave();
+const initialSave = saveStore.peek();
 const startSeed = params.has('seed') ? Number(params.get('seed')) | 0 : (Math.floor(Date.now() / 1000) & 0x7fffffff);
 let sim = new MoSim(startSeed, {}, {
-  losses: initialSave?.losses ?? 0,
-  wins: initialSave?.wins ?? 0,
+  losses: initialSave.losses,
+  wins: initialSave.wins,
   sleepWell: true,
 });
 let lastSavedStep = -1;
 let lastPhase = sim.state.phase;
 
-// ---- Input state (edge-triggered presses cleared after each fixed tick!) ----
-const keys = new Set<string>();
+function persistSave(cur: MoSim) {
+  saveStore.save(cur.toSaveData() as Partial<typeof DEFAULT_SAVE>);
+}
+
+// ---- Fresnel `InputManager` + `TouchControls` (floating stick!) ----
+const inputMgr = new InputManager();
+inputMgr.attach(renderer.pipeline.renderer.domElement);
+
 const pending = {
   attack: false,
   dash: false,
@@ -64,102 +88,25 @@ const pending = {
   interact: false,
   choose: -1,
 };
+
+const touchControls = new TouchControls(
+  [
+    { id: 'gift', label: 'GIFT', accent: true, onPress: () => { audio.unlock(); pending.gift = true; } },
+    { id: 'throw', label: 'HAT', onPress: () => { audio.unlock(); pending.throwHat = true; } },
+    { id: 'dash', label: 'DASH', onPress: () => { audio.unlock(); pending.dash = true; } },
+    { id: 'attack', label: 'HIT', hold: true, danger: true, onPress: () => { audio.unlock(); pending.attack = true; } },
+  ],
+  { autoShowOnTouch: true, floatingStick: true },
+);
+if (touchForced) touchControls.setVisible(true);
+
 let mouseHeld = false;
 let mouseX = innerWidth * 0.5;
 let mouseY = innerHeight * 0.35;
 let hasMouseAim = false;
 let autoAimOnly = touchForced;
 
-// Floating touch joystick (appears where left thumb lands!)
-let stickId: number | null = null;
-let stickOriginX = 0;
-let stickOriginY = 0;
-let touchMoveX = 0;
-let touchMoveZ = 0;
-let touchAttackHeld = false;
-const stickZone = document.getElementById('stickZone')!;
-const stickBase = document.getElementById('stickBase')!;
-const stickKnob = document.getElementById('stickKnob')!;
-
-stickZone.addEventListener('pointerdown', (e) => {
-  audio.unlock();
-  stickId = e.pointerId;
-  stickOriginX = e.clientX;
-  stickOriginY = e.clientY;
-  stickBase.style.left = `${e.clientX}px`;
-  stickBase.style.top = `${e.clientY}px`;
-  stickBase.style.display = 'block';
-  stickKnob.style.transform = 'translate(0px, 0px)';
-  stickZone.setPointerCapture(e.pointerId);
-});
-stickZone.addEventListener('pointermove', (e) => {
-  if (e.pointerId !== stickId) return;
-  const maxR = 42;
-  let dx = e.clientX - stickOriginX;
-  let dy = e.clientY - stickOriginY;
-  const d = Math.hypot(dx, dy) || 1;
-  // Gently drag stick origin along with the thumb so quick reversals never feel anchored too far away!
-  if (d > maxR) {
-    stickOriginX = e.clientX - (dx / d) * maxR;
-    stickOriginY = e.clientY - (dy / d) * maxR;
-    stickBase.style.left = `${stickOriginX}px`;
-    stickBase.style.top = `${stickOriginY}px`;
-    dx = e.clientX - stickOriginX;
-    dy = e.clientY - stickOriginY;
-  }
-  const nd = Math.hypot(dx, dy) || 1;
-  const clamped = Math.min(maxR, nd);
-  const nx = (dx / nd) * (clamped / maxR);
-  const nz = (dy / nd) * (clamped / maxR);
-  touchMoveX = nx;
-  touchMoveZ = nz;
-  stickKnob.style.transform = `translate(${nx * maxR}px, ${nz * maxR}px)`;
-});
-const endStick = (e: PointerEvent) => {
-  if (e.pointerId !== stickId) return;
-  stickId = null;
-  touchMoveX = 0;
-  touchMoveZ = 0;
-  stickBase.style.display = 'none';
-};
-stickZone.addEventListener('pointerup', endStick);
-stickZone.addEventListener('pointercancel', endStick);
-
-function bindTouchBtn(id: string, onDown: () => void, onUp?: () => void) {
-  const el = document.getElementById(id)!;
-  el.addEventListener('pointerdown', (e) => {
-    e.preventDefault();
-    audio.unlock();
-    onDown();
-  });
-  if (onUp) {
-    el.addEventListener('pointerup', onUp);
-    el.addEventListener('pointercancel', onUp);
-    el.addEventListener('pointerleave', onUp);
-  }
-}
-bindTouchBtn('btnAttack', () => { pending.attack = true; touchAttackHeld = true; }, () => { touchAttackHeld = false; });
-bindTouchBtn('btnDash', () => { pending.dash = true; });
-bindTouchBtn('btnThrow', () => { pending.throwHat = true; });
-bindTouchBtn('btnGift', () => { pending.gift = true; });
-
-window.addEventListener('keydown', (e) => {
-  audio.unlock();
-  if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
-  if (!keys.has(e.code)) {
-    if (e.code === 'Space' || e.code === 'ShiftLeft' || e.code === 'ShiftRight') pending.dash = true;
-    if (e.code === 'KeyJ') pending.attack = true;
-    if (e.code === 'KeyE' || e.code === 'KeyK') { pending.throwHat = true; pending.interact = true; }
-    if (e.code === 'KeyF' || e.code === 'KeyL') pending.gift = true;
-    if (e.code === 'KeyQ') pending.swap = true;
-    if (e.code === 'Digit1') pending.choose = 0;
-    if (e.code === 'Digit2') pending.choose = 1;
-    if (e.code === 'Digit3') pending.choose = 2;
-  }
-  keys.add(e.code);
-});
-window.addEventListener('keyup', (e) => keys.delete(e.code));
-
+const canvas = renderer.pipeline.renderer.domElement;
 canvas.addEventListener('pointermove', (e) => {
   if (e.pointerType === 'mouse') {
     mouseX = e.clientX;
@@ -180,10 +127,9 @@ canvas.addEventListener('pointerdown', (e) => {
 window.addEventListener('pointerup', (e) => {
   if (e.button === 0) mouseHeld = false;
 });
-canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+window.addEventListener('keydown', () => audio.unlock(), { passive: true });
 window.addEventListener('resize', () => renderer.resize(innerWidth, innerHeight));
 
-// Gamepad support (polling edge triggers cleanly)
 let prevPadButtons: boolean[] = [];
 function sampleGamepad(): Partial<InputState> {
   const pad = navigator.getGamepads?.()?.[0];
@@ -207,13 +153,28 @@ function sampleGamepad(): Partial<InputState> {
 }
 
 function gatherInput(): InputState {
+  const snap = inputMgr.poll(MO_DT);
   const gp = sampleGamepad();
-  let moveX = touchMoveX || gp.moveX || 0;
-  let moveZ = touchMoveZ || gp.moveZ || 0;
-  if (keys.has('KeyA') || keys.has('ArrowLeft')) moveX -= 1;
-  if (keys.has('KeyD') || keys.has('ArrowRight')) moveX += 1;
-  if (keys.has('KeyW') || keys.has('ArrowUp')) moveZ -= 1;
-  if (keys.has('KeyS') || keys.has('ArrowDown')) moveZ += 1;
+  // Read edge-triggered keys through InputManager (handles physical codes & focus-loss release!)
+  const dashEdge = inputMgr.consumeEdge('Space') || inputMgr.consumeEdge('ShiftLeft') || inputMgr.consumeEdge('ShiftRight');
+  const attackEdge = inputMgr.consumeEdge('KeyJ');
+  const throwEdge = inputMgr.consumeEdge('KeyK') || snap.interactPressed;
+  const giftEdge = inputMgr.consumeEdge('KeyL') || snap.ragdollPressed;
+  const swapEdge = inputMgr.consumeEdge('KeyQ');
+  const choose0 = inputMgr.consumeEdge('Digit1');
+  const choose1 = inputMgr.consumeEdge('Digit2');
+  const choose2 = inputMgr.consumeEdge('Digit3');
+
+  let moveX = touchControls.state.moveX || snap.moveX || gp.moveX || 0;
+  let moveZ = -touchControls.state.moveY || -snap.moveY || gp.moveZ || 0;
+  // Normalize combined touch + keyboard direction cleanly
+  if (touchControls.state.moveX || touchControls.state.moveY) {
+    moveX = touchControls.state.moveX;
+    moveZ = -touchControls.state.moveY;
+  } else if (snap.moveX || snap.moveY) {
+    moveX = snap.moveX;
+    moveZ = -snap.moveY;
+  }
 
   let aimX = gp.aimX || 0;
   let aimZ = gp.aimZ || 0;
@@ -221,19 +182,20 @@ function gatherInput(): InputState {
     [aimX, aimZ] = renderer.aimFromPointer(mouseX, mouseY, sim.state.px, sim.state.pz);
   }
 
+  const chooseIndex = choose0 ? 0 : choose1 ? 1 : choose2 ? 2 : pending.choose;
   const inp: InputState = {
     moveX: Math.max(-1, Math.min(1, moveX)),
     moveZ: Math.max(-1, Math.min(1, moveZ)),
     aimX,
     aimZ,
-    attackPressed: pending.attack || Boolean(gp.attackPressed),
-    attackHeld: mouseHeld || touchAttackHeld || keys.has('KeyJ') || Boolean(gp.attackHeld),
-    dashPressed: pending.dash || Boolean(gp.dashPressed),
-    throwPressed: pending.throwHat || Boolean(gp.throwPressed),
-    giftPressed: pending.gift || Boolean(gp.giftPressed),
-    switchWeaponPressed: pending.swap || Boolean(gp.switchWeaponPressed),
-    interactPressed: pending.interact,
-    chooseIndex: pending.choose,
+    attackPressed: pending.attack || attackEdge || Boolean(gp.attackPressed),
+    attackHeld: mouseHeld || Boolean(touchControls.state.holds.attack) || inputMgr.isDown('KeyJ') || Boolean(gp.attackHeld),
+    dashPressed: pending.dash || dashEdge || Boolean(gp.dashPressed),
+    throwPressed: pending.throwHat || throwEdge || Boolean(gp.throwPressed),
+    giftPressed: pending.gift || giftEdge || Boolean(gp.giftPressed),
+    switchWeaponPressed: pending.swap || swapEdge || Boolean(gp.switchWeaponPressed),
+    interactPressed: pending.interact || snap.interactPressed,
+    chooseIndex,
   };
   pending.attack = false;
   pending.dash = false;
@@ -281,6 +243,7 @@ optAutoAim.onchange = () => { autoAimOnly = optAutoAim.checked; };
 (document.getElementById('optMute') as HTMLInputElement).onchange = (e) => {
   audio.muted = (e.target as HTMLInputElement).checked;
 };
+
 function restartNight() {
   sim = new MoSim(Math.floor(Math.random() * 1e6), { ...sim.tuning }, {
     losses: sim.state.losses,
@@ -295,7 +258,6 @@ function restartNight() {
 }
 document.getElementById('btnNewNight')!.onclick = restartNight;
 
-// Live `?tune` drawer
 const btnTune = document.getElementById('btnTune')!;
 const tuneDrawer = document.getElementById('tuneDrawer')!;
 const tuneRows = document.getElementById('tuneRows')!;
@@ -383,7 +345,7 @@ function syncHUD() {
   btnWeapon.textContent = s.weapon === 'staff' ? 'Staff · Tre' : 'Hat · Nón lá';
   bannerEl.textContent = s.waveBreathTimer > 0
     ? `${ROOM_DEFS[s.currentRoom].label} · next wave`
-    : s.roomMessage && s.roomStep === 0 && s.tick < 200
+    : s.roomMessage && s.roomStep === 0 && s.tick < 260
       ? s.roomMessage
       : ROOM_DEFS[s.currentRoom].label;
 
@@ -391,9 +353,7 @@ function syncHUD() {
   if (s.hatEmpowered) chipRowEl.innerHTML += `<span class="chip hot">Hat ready!</span>`;
   if (s.shellReady) chipRowEl.innerHTML += `<span class="chip hot">Shell</span>`;
   if (s.giftMeter >= sim.tuning.giftMeterMax) chipRowEl.innerHTML += `<span class="chip hot">Gift ready (F)</span>`;
-  for (const gid of s.gifts.slice(0, 4)) {
-    chipRowEl.innerHTML += `<span class="chip">${GIFT_BY_ID[gid].name}</span>`;
-  }
+  for (const gid of s.gifts.slice(0, 4)) chipRowEl.innerHTML += `<span class="chip">${GIFT_BY_ID[gid].name}</span>`;
 
   const boss = s.enemies.find((e) => e.kind === 'mirror_girl');
   if (boss) {
@@ -412,16 +372,7 @@ function syncHUD() {
     bossBar.classList.remove('show');
   }
 
-  const btnDashEl = document.getElementById('btnDash');
-  const btnThrowEl = document.getElementById('btnThrow');
-  const btnGiftEl = document.getElementById('btnGift');
-  if (btnDashEl) btnDashEl.style.opacity = s.dashCooldown > 0 ? '0.45' : '1';
-  if (btnThrowEl) btnThrowEl.style.opacity = s.hatOut || s.hatCooldown > 0 ? '0.45' : '1';
-  if (btnGiftEl) {
-    const ready = s.giftMeter >= sim.tuning.giftMeterMax;
-    btnGiftEl.style.opacity = ready ? '1' : '0.42';
-    btnGiftEl.style.background = ready ? 'rgba(244,196,78,0.28)' : 'rgba(25,28,33,0.72)';
-  }
+  touchControls.updateAction('gift', { accent: s.giftMeter >= sim.tuning.giftMeterMax });
 
   if (s.phase !== lastPhase) {
     if (s.phase === 'woke_won') audio.wake(true);
@@ -435,13 +386,13 @@ function syncHUD() {
   }
 }
 
-// ---- Main fixed-step loop ----
 let acc = 0;
 let lastNow = performance.now();
 let frames = 0;
 const emaMs = { v: 16.6 };
 
 function frame(now: number) {
+  if (renderer.pipeline.failed) return;
   const dt = Math.min(0.05, Math.max(0, (now - lastNow) / 1000));
   lastNow = now;
   emaMs.v += (dt * 1000 - emaMs.v) * 0.08;
@@ -476,7 +427,8 @@ function frame(now: number) {
     acc -= MO_DT;
   }
 
-  renderer.sync(sim.state, sim.tuning, dt);
+  const vb = renderer.sync(sim.state, sim.tuning, dt);
+  sim.setViewBounds(vb.minX, vb.maxX, vb.minZ, vb.maxZ);
   syncHUD();
   frames++;
   if (frames % 20 === 0) {
@@ -489,19 +441,30 @@ function frame(now: number) {
 renderModalIfNeeded();
 requestAnimationFrame(frame);
 
-// Read/test hook for automated playtesting & hardware captures.
 (window as unknown as { mo?: unknown }).mo = {
   sim: () => sim,
-  stats: () => ({ ...renderer.stats(), frameMs: emaMs.v, frames, phase: sim.state.phase, room: sim.state.currentRoom, tick: sim.state.tick }),
+  stats: () => ({
+    ...renderer.stats(),
+    frameMs: emaMs.v,
+    frames,
+    phase: sim.state.phase,
+    room: sim.state.currentRoom,
+    roomSize: `${sim.state.roomHalfW * 2}x${sim.state.roomHalfH * 2}`,
+    pieces: sim.state.pieceIds,
+    tick: sim.state.tick,
+    camPos: renderer.camera.position.toArray(),
+  }),
   step: (inp: Partial<InputState>, n = 1) => {
     for (let i = 0; i < n; i++) sim.step(inp, MO_DT);
-    renderer.sync(sim.state, sim.tuning, MO_DT);
+    const vb = renderer.sync(sim.state, sim.tuning, MO_DT);
+    sim.setViewBounds(vb.minX, vb.maxX, vb.minZ, vb.maxZ);
     syncHUD();
   },
   openGift: () => { sim.state.enemies = []; sim.state.pendingWaves = []; sim.step({}); renderModalIfNeeded(); syncHUD(); },
   setReveal: (t01: number) => {
     renderer.setRevealForTest(t01, `${sim.state.roomStep}:${sim.state.currentRoom}`);
-    renderer.sync(sim.state, sim.tuning, MO_DT);
+    const vb = renderer.sync(sim.state, sim.tuning, MO_DT);
+    sim.setViewBounds(vb.minX, vb.maxX, vb.minZ, vb.maxZ);
   },
   jumpBoss: () => {
     sim.state.roomStep = 5;

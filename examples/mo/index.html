@@ -3,16 +3,19 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover" />
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='14' fill='%23d94e3b'/></svg>" />
+  <meta name="theme-color" content="#0c0806" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="Mơ" />
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='14' fill='%23c93d2b'/></svg>" />
   <title>Mơ — Water Puppet Pond</title>
   <style>
     :root {
-      --bg: #1f2226;
-      --ink: #eef0f3;
-      --muted: #aeb4be;
-      --card: rgba(25, 28, 33, 0.9);
-      --border: rgba(255, 255, 255, 0.14);
-      --vermilion: #d94e3b;
+      --bg: #0c0806;
+      --ink: #f4ebd8;
+      --muted: #b8ac96;
+      --card: rgba(20, 14, 11, 0.92);
+      --border: rgba(244, 196, 78, 0.24);
+      --vermilion: #c93d2b;
       --gold: #f4c44e;
       --scale: 1;
     }
@@ -31,9 +34,9 @@
       touch-action: none;
     }
     body.large-text { --scale: 1.24; }
-    canvas { display: block; width: 100vw; height: 100vh; }
+    #stage { position: fixed; inset: 0; }
+    #stage canvas { display: block; width: 100vw; height: 100vh; }
 
-    /* Corner HUD */
     .hud-tl {
       position: fixed;
       top: max(12px, env(safe-area-inset-top));
@@ -43,16 +46,17 @@
       gap: 6px;
       pointer-events: none;
       max-width: 240px;
+      z-index: 10;
     }
     .name-row { display: flex; align-items: baseline; gap: 10px; }
     .hero-name { font-size: 1.45em; font-weight: 800; letter-spacing: 0.02em; }
     .room-tag { font-size: 0.8em; color: var(--muted); }
-    .bar { width: 196px; height: 11px; background: rgba(0,0,0,0.48); border-radius: 99px; overflow: hidden; border: 1px solid var(--border); }
+    .bar { width: 196px; height: 11px; background: rgba(0,0,0,0.52); border-radius: 99px; overflow: hidden; border: 1px solid var(--border); }
     .bar > i { display: block; height: 100%; background: var(--vermilion); transition: width 80ms linear; }
     .bar.gift { height: 7px; }
     .bar.gift > i { background: var(--gold); }
     .chips { display: flex; flex-wrap: wrap; gap: 5px; font-size: 0.72em; color: var(--muted); }
-    .chip { background: rgba(25,28,33,0.72); border: 1px solid var(--border); padding: 2px 7px; border-radius: 99px; }
+    .chip { background: rgba(20,14,11,0.78); border: 1px solid var(--border); padding: 2px 7px; border-radius: 99px; }
     .chip.hot { border-color: var(--gold); color: var(--gold); }
 
     .hud-tr {
@@ -62,10 +66,11 @@
       display: flex;
       gap: 6px;
       align-items: center;
+      z-index: 10;
     }
     button.pill {
       pointer-events: auto;
-      background: rgba(25,28,33,0.85);
+      background: rgba(20,14,11,0.88);
       color: var(--ink);
       border: 1px solid var(--border);
       border-radius: 99px;
@@ -81,7 +86,7 @@
       top: max(14px, env(safe-area-inset-top));
       left: 50%;
       transform: translateX(-50%);
-      background: rgba(25,28,33,0.76);
+      background: rgba(20,14,11,0.80);
       border: 1px solid var(--border);
       padding: 5px 12px;
       border-radius: 99px;
@@ -89,6 +94,7 @@
       color: var(--ink);
       pointer-events: none;
       white-space: nowrap;
+      z-index: 10;
     }
     @media (max-height: 460px) {
       .banner { top: max(6px, env(safe-area-inset-top)); padding: 3px 10px; font-size: 0.72em; }
@@ -104,55 +110,21 @@
       align-items: center;
       gap: 4px;
       pointer-events: none;
+      z-index: 10;
     }
     .boss-bar.show { display: flex; }
     .boss-bar .bar { width: min(360px, 56vw); height: 10px; }
     .boss-bar .bar > i { background: var(--gold); }
 
-    /* Touch controls (visible on touch devices or ?touch=1) */
-    #touchLayer { position: fixed; inset: 0; pointer-events: none; display: none; }
-    body.touch-on #touchLayer { display: block; }
-    #stickZone { position: fixed; left: 0; top: 56px; bottom: 0; width: 48%; pointer-events: auto; }
-    #stickBase {
-      position: fixed; width: 96px; height: 96px; margin: -48px 0 0 -48px;
-      border-radius: 50%; border: 2px solid rgba(255,255,255,0.28);
-      background: rgba(255,255,255,0.06); display: none; pointer-events: none;
+    #lostNotice {
+      position: fixed; inset: 0; display: none; align-items: center; justify-content: center;
+      background: rgba(12,8,6,0.88); color: var(--gold); font-size: 1.05em; z-index: 40; cursor: pointer;
+      text-align: center; padding: 24px;
     }
-    #stickKnob {
-      position: absolute; left: 50%; top: 50%; width: 40px; height: 40px; margin: -20px 0 0 -20px;
-      border-radius: 50%; background: rgba(255,255,255,0.45);
-    }
-    .touch-btns {
-      position: fixed;
-      right: max(22px, env(safe-area-inset-right));
-      bottom: max(22px, env(safe-area-inset-bottom));
-      width: 196px;
-      height: 158px;
-      pointer-events: none;
-    }
-    .tbtn {
-      position: absolute;
-      pointer-events: auto;
-      border-radius: 50%;
-      border: 2px solid rgba(255,255,255,0.28);
-      background: rgba(25,28,33,0.72);
-      color: var(--ink);
-      font-weight: 700;
-      font-size: 0.78em;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-    }
-    .tbtn:active { background: rgba(244,196,78,0.28); border-color: var(--gold); }
-    #btnAttack { right: 12px; bottom: 8px; width: 76px; height: 76px; border-color: var(--vermilion); }
-    #btnDash   { right: 98px; bottom: 6px; width: 62px; height: 62px; }
-    #btnThrow  { right: 86px; bottom: 82px; width: 58px; height: 58px; }
-    #btnGift   { right: 8px; bottom: 94px; width: 56px; height: 56px; border-color: var(--gold); }
 
-    /* Modal cards (Gift, Door, Waking) */
     .overlay {
       position: fixed; inset: 0;
-      background: rgba(15, 17, 20, 0.76);
+      background: rgba(12, 8, 6, 0.76);
       display: none;
       align-items: center;
       justify-content: center;
@@ -186,7 +158,6 @@
     .card .title { font-weight: 700; margin: 3px 0; }
     .card .desc { font-size: 0.8em; color: var(--muted); }
 
-    /* Options & ?tune drawers */
     .drawer {
       position: fixed;
       top: 52px;
@@ -206,12 +177,13 @@
     .drawer h3 { margin: 0 0 8px; font-size: 1em; display: flex; justify-content: space-between; align-items: center; }
     .row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 7px 0; }
     .row input[type=range] { width: 125px; accent-color: var(--gold); }
-    .hint { position: fixed; left: 14px; bottom: 10px; font-size: 0.72em; color: var(--muted); pointer-events: none; transition: opacity 150ms; }
+    .hint { position: fixed; left: 14px; bottom: 10px; font-size: 0.72em; color: var(--muted); pointer-events: none; z-index: 10; }
     body.touch-on .hint, body.boss-on .hint { display: none; }
   </style>
 </head>
 <body>
-  <canvas id="c"></canvas>
+  <div id="stage"></div>
+  <div id="lostNotice"></div>
 
   <div class="hud-tl">
     <div class="name-row">
@@ -237,17 +209,6 @@
   </div>
 
   <div class="hint">WASD move · Mouse aim · LMB attack (hold charge) · RMB/E throw hat · Space dash · F gift · Q weapon</div>
-
-  <div id="touchLayer">
-    <div id="stickZone"></div>
-    <div id="stickBase"><div id="stickKnob"></div></div>
-    <div class="touch-btns">
-      <div class="tbtn" id="btnGift">GIFT</div>
-      <div class="tbtn" id="btnThrow">HAT</div>
-      <div class="tbtn" id="btnDash">DASH</div>
-      <div class="tbtn" id="btnAttack">HIT</div>
-    </div>
-  </div>
 
   <div class="overlay" id="overlay">
     <div class="modal">

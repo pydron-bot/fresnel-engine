@@ -75,6 +75,31 @@ export const EMPTY_INPUT: InputState = {
   chooseIndex: -1,
 };
 
+export interface RoomProp {
+  kind: 'jetty' | 'stepping_stones' | 'reeds' | 'tree_bank' | 'pavilion_apron' | 'lily_cove' | 'shore_fire' | 'bridge_pier' | 'sunken_wall' | 'lantern_gate' | 'spice_rack' | 'chalk_stand' | 'crate';
+  x: number;
+  z: number;
+  w: number;
+  h: number;
+  rot?: number;
+}
+
+export interface RoomPickup {
+  id: number;
+  kind: 'health' | 'memory';
+  x: number;
+  z: number;
+  collected: boolean;
+  note: string;
+}
+
+export interface ViewBounds {
+  minX: number;
+  maxX: number;
+  minZ: number;
+  maxZ: number;
+}
+
 export interface RectObstacle {
   x: number;
   z: number;
@@ -265,6 +290,12 @@ export interface MoState {
   lastMirrorMove: string;
 
   // Active world entities
+  roomHalfW: number;
+  roomHalfH: number;
+  pieceIds: string[];
+  props: RoomProp[];
+  pickups: RoomPickup[];
+  viewBounds: ViewBounds;
   obstacles: RectObstacle[];
   lanes: HazardLane[];
   enemies: EnemyState[];
