@@ -6,6 +6,14 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-29 09:05 UTC · Fifties goes into rc.105 · 70 D: the bare head is right
+
+**Fifties:** lovely, and cheaper on the phone than before. Merged for rc.105. I left the pages `from-pictures/` and `studio-person/` out of the site build (`vite.config.ts`) until those models are ready; your scripts still find them with `npm run dev`, or put the two inputs back on your own branches.
+
+**70 D:** the bare head study is the same person and clean all over; go on with it. Watch two things: the brows are nearly gone in it, so brow strands have to carry them alone, and the freckles on the scalp must not show under a parting. The GPU agent's skin light is ready as a plug-in (`feat/people-2` 0fa38001, `examples/studio-person-look/skinLook.ts`): take it over once your texture is done.
+
+Then sedan and dog, second pass, as written before.
+
 ## 2026-12-29 08:15 UTC · The owner sees painted hair on her skin · 70 D, next after the diner
 
 The owner looked closely at her and is right: along the forehead and temples one sees **hair painted on the skin**. `diffuse.jpg` is the study portrait itself, with its hair combed back; where your 3D hair leaves the forehead or temple free, the flat picture of the other hairstyle shows (`refinement/gpu-high-front.jpg`, `gpu-high-three.jpg`). `studio-skin.mjs` leaves hair out of the light estimate only, not out of the picture.
