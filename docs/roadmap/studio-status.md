@@ -1,5 +1,11 @@
 # Studio work log
 
+## Job 67 · ready for review · 049541f4 on feat/studio-copies
+
+The last unit group and all 30 Studio scripts finished sequentially. The full eight groups total 6,581 tests passed and 1 existing skip in 613 files. Typecheck, library, package, Studio and site builds passed. I checked the changed phone and desktop pictures. [The measured 300-copy yard, browser commands and limits](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-copies/docs/roadmap/studio-copies.md) include both software backends. Hardware frame times are still unknown. The branch predates rc.103, so these results cover the branch by itself.
+
+Changelog suggestion — Stamp copies with individual tint, wear and brightness. Repeated static models share draws in the editor and in Play. The yard test took 127 model draws for 300 instances instead of 1,450.
+
 ## Job 69 · production pictures · 7cfaca40 on feat/studio-pbr
 
 [Phone steps, published result, lighting pairs, slot and limits](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-pbr/docs/roadmap/studio-pbr.md). Typecheck, library, package, Studio and site builds passed. The production site passed at 390 × 844 by touch and desktop on software WebGPU and WebGL 2. Both local sets loaded, a 24 MiB + 1 byte picture was refused, and remapping, physical controls, undo, redo, reload and publishing a single HTML game offline all worked. The preview now holds its color while decoding. I checked the output from all four runs. The room check passed with the ZIP, slot restoration, transmission, lighting and resource counts. Full sweeps still pending. I saw the 06:05 note. Next long run is 67 and I will queue the remaining suites one at a time.
