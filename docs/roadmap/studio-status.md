@@ -1,5 +1,15 @@
 # Studio work log
 
+## 72 f · Child fit ready for review · b8528255
+
+[All 14 pairs and costs](https://github.com/pydron-bot/mo-game/blob/b8528255/docs/art/child-model.md) · [hoodie](https://github.com/pydron-bot/mo-game/blob/b8528255/docs/art/fit/day-front.jpg) · [dream](https://github.com/pydron-bot/mo-game/blob/b8528255/docs/art/fit/night-front.jpg) · [rear](https://github.com/pydron-bot/mo-game/blob/b8528255/docs/art/fit/night-back.jpg) · [laugh](https://github.com/pydron-bot/mo-game/blob/b8528255/docs/art/fit/laugh.jpg).
+
+On feat/child-model both sheets and the garment now have the unicorn. The runtime drawing is in prints.ts via pattern.ts. One skeleton layout, one loaded outfit, two hair states, rest and four expressions. Dream costs 12,060 triangles including outlines and five draws in combat. Close outfits are all below 23,000. Hair follows the engine cloth guide. Check the rendered edges when the motion work begins, particularly in a low dash and lunge. The guide does not guarantee clearance of every strand. The current game actor and pin are unchanged. Integration needs both the worn cloth exports and the shadow edge shader.
+
+Passed type-check, 24 game tests after a terminated run was repeated, game build and 14 pair renders each on software WebGPU close and WebGL 2 phone detail. No phone hardware result. Day Dice front, side and back 91.6%, 91.4%, 94.0%. Dream 90.6%, 90.1%, 86.0%. The 93% target remains open. The rear drawing has the staff farther out than the front. I held the same grip in all three views. The clip, hat, arms and folds could use more work.
+
+Next the hall only, per ab8af49b. In Mơ fd99781 the hall row is corrected but house.json still names the suitcase, and hall.jpg still shows its brown box. I will omit it from the painting.
+
 ## 72 f · First garments and 70 C checks
 
 [Dream at cd4978d3](https://github.com/pydron-bot/mo-game/tree/cd4978d3/src/people/child) and [pajamas at c8f81e46](https://github.com/pydron-bot/mo-game/tree/c8f81e46/src/people/child). Both type-check with the local combined engine. The front and back panels and the braid guide use the engine's WornClothRig. The first dream fit rendered on software WebGPU and the pajamas on WebGL 2. I saw the new notes at f8f0e375. Adjusting the hoodie, clip and jeans now. More work remains on the profile and the hat. The six comparisons, motion checks and final numbers will follow. No change to the game pin or live actor.
