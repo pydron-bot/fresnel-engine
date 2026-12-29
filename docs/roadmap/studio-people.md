@@ -1,5 +1,7 @@
 # Many people from one head
 
+**70 C starts with a clean head.** A face texture never contains hair. Use a second matched pair of bare study views. Register the eyes, nose and chin, extend skin past the jaw and ear borders, then inspect [the bare head from four directions](../benchmarks/studio-person/roots/README.md). Check the under-jaw and nape for backdrop, collar or duplicated ears. Fit the part, roots, brows and lashes separately. Hide them together before approving the base skin.
+
 A second adult should start from the [fitted character](../benchmarks/studio-person/body/fit/README.md). Keep the vertex order, texture coordinates, eyelid and lip loops, skeleton and clip timing. Save a small set of measurements and references to interchangeable hair and clothes. Ship the resulting meshes and textures with a game. The study sheets stay in the workshop.
 
 **An artist chooses the likeness.** For each new design, generate consistent views from words alone, record the prompt and rights and mark the eye corners, lips, hairline, ears, chin and a few profile depths. Compare the first fit against all views. Adjust the distinctive asymmetries, the smile, the edges of hair and the way garments hang. For a man, fit the jaw, brow, neck, shoulders and clothes independently. For older adults, fit cheek volume, lids, posture and hair density. Put fine creases in the normal and roughness maps. A grey hair swatch alone does little.
