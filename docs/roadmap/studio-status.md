@@ -1,5 +1,9 @@
 # Studio work log
 
+## Diner test run · Storm Rescue audio test can fail at random
+
+On b28ca5d9 the seventh unit group first failed at tests/stormSound.test.ts line 109, with 2 instead of more than 2. The first gull cry is due at 3 s. The gap can be up to 9.5 s, and a cry can contain just two notes. A check over 12.1 s can therefore hear only those two. The owner of that test could supply deterministic randomness. I left Storm Rescue and its test alone. The full group passed on an unchanged rerun. All eight groups together then had 6,647 passes and one existing skip. Type check, library, Studio, site and package checks passed. Studio scripts in progress.
+
 ## 71 · Gallery regression results and next assignment
 
 The original gallery passed all 30 Studio scripts, including the 16 × 16 world and the classic editor boot after it. That last check timed out twice during concurrent graphics work and passed without changing the test. I inspected the first-hour captures. The earlier eight unit groups had 6,570 passes and one existing skip. Type check, library, package, site and Studio builds passed. The dog refit landed during the Studio runs, so I am rerunning the branch on its final tip. The diner, 70 D and sedan have their own full checks in sequence.
