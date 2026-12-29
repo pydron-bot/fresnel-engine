@@ -298,11 +298,56 @@ export class VehicleGlbLibrary {
    * 2048×1536 atlas is 16 MB of GPU memory with its mips; 1024 is 4 MB, plenty at a phone's resolution).
    * `rest`: called after each vehicle taken in; what it returns is waited for (a game being played goes on meanwhile).
    */
-  static async load(vehiclesGlbUrl: string, decalsUrl?: string, opts: { strict?: boolean; decalMaxSize?: number; rest?: Rest } = {}): Promise<VehicleGlbLibrary> {
+  static async load(vehiclesGlbUrl: string, decalsUrl?: string, opts: { strict?: boolean; decalMaxSize?: number; rest?: Rest; worker?: boolean } = {}): Promise<VehicleGlbLibrary> {
     const lib = new VehicleGlbLibrary();
-    const gltfLoader = new GLTFLoader();
     const texLoader = new THREE.TextureLoader();
 
+    const decalsPromise = decalsUrl
+      ? texLoader.loadAsync(decalsUrl).then(
+          (t) => {
+            if (opts.decalMaxSize) downscaleImage(t, opts.decalMaxSize);
+            t.colorSpace = THREE.SRGBColorSpace;
+            t.flipY = false;
+            t.anisotropy = 4;
+            return t;
+          },
+          () => null,
+        )
+      : Promise.resolve(null);
+
+    const useWorker = opts.worker !== false && typeof Worker !== 'undefined';
+    if (useWorker) {
+      const absUrl = typeof location !== 'undefined' ? new URL(vehiclesGlbUrl, location.href).href : vehiclesGlbUrl;
+      const packed = await VehicleGlbLibrary.loadViaWorker(absUrl).catch(() => null);
+      if (packed) {
+        lib.decals = await decalsPromise;
+        for (const arch of packed) {
+          const stub = new THREE.Group();
+          stub.name = arch.name;
+          stub.userData.decals = arch.hasDecals ? 1 : 0;
+          lib.roots.set(arch.name, stub);
+          lib.seats.set(
+            arch.name,
+            arch.seatAnchor ? new THREE.Vector3(arch.seatAnchor[0], arch.seatAnchor[1], arch.seatAnchor[2]) : null,
+          );
+          const geo = new THREE.BufferGeometry();
+          geo.setAttribute('position', new THREE.BufferAttribute(arch.position, 3));
+          geo.setAttribute('normal', new THREE.BufferAttribute(arch.normal, 3));
+          const ib = new THREE.InterleavedBuffer(arch.interleaved, 9);
+          geo.setAttribute('aPartColor', new THREE.InterleavedBufferAttribute(ib, 3, 0));
+          geo.setAttribute('aPartKind', new THREE.InterleavedBufferAttribute(ib, 1, 3));
+          geo.setAttribute('aWheelPivot', new THREE.InterleavedBufferAttribute(ib, 3, 4));
+          geo.setAttribute('aDecalUv', new THREE.InterleavedBufferAttribute(ib, 2, 7));
+          if (arch.wheelRadius > 0) geo.userData.wheelRadius = arch.wheelRadius;
+          if (arch.wheelParts) geo.userData.wheelParts = arch.wheelParts;
+          geo.computeBoundingSphere();
+          lib.instancedGeometries.set(arch.name, geo);
+        }
+        return lib;
+      }
+    }
+
+    const gltfLoader = new GLTFLoader();
     const [gltf, decals] = await Promise.all([
       gltfLoader.loadAsync(vehiclesGlbUrl).catch((err: unknown) => {
         const e = new VehicleGlbLoadError(vehiclesGlbUrl, err);
@@ -311,18 +356,7 @@ export class VehicleGlbLibrary {
         lib.loadError = e;
         return null;
       }),
-      decalsUrl
-        ? texLoader.loadAsync(decalsUrl).then(
-            (t) => {
-              if (opts.decalMaxSize) downscaleImage(t, opts.decalMaxSize);
-              t.colorSpace = THREE.SRGBColorSpace;
-              t.flipY = false;
-              t.anisotropy = 4;
-              return t;
-            },
-            () => null,
-          )
-        : Promise.resolve(null),
+      decalsPromise,
     ]);
     if (!gltf) {
       decals?.dispose();
@@ -332,6 +366,45 @@ export class VehicleGlbLibrary {
 
     await inSteps(lib.takeIn(gltf.scene), opts.rest);
     return lib;
+  }
+
+  private static loadViaWorker(url: string): Promise<{
+    name: string;
+    hasDecals: boolean;
+    position: Float32Array;
+    normal: Float32Array;
+    interleaved: Float32Array;
+    wheelRadius: number;
+    seatAnchor: [number, number, number] | null;
+    wheelParts: { key: 'fl' | 'fr' | 'rl' | 'rr'; hub: [number, number, number]; begin: number; end: number }[] | null;
+  }[] | null> {
+    return new Promise((resolve) => {
+      let worker: Worker;
+      try {
+        worker = new Worker(new URL('./vehicleGlb.worker.ts', import.meta.url), { type: 'module' });
+      } catch {
+        resolve(null);
+        return;
+      }
+      const finish = (val: {
+        name: string;
+        hasDecals: boolean;
+        position: Float32Array;
+        normal: Float32Array;
+        interleaved: Float32Array;
+        wheelRadius: number;
+        seatAnchor: [number, number, number] | null;
+        wheelParts: { key: 'fl' | 'fr' | 'rl' | 'rr'; hub: [number, number, number]; begin: number; end: number }[] | null;
+      }[] | null) => {
+        worker.terminate();
+        resolve(val);
+      };
+      worker.onmessage = (ev: MessageEvent<{ ok: true; archetypes: NonNullable<Parameters<typeof finish>[0]> } | { ok: false; message: string }>) => {
+        finish(ev.data.ok ? ev.data.archetypes : null);
+      };
+      worker.onerror = () => finish(null);
+      worker.postMessage({ url });
+    });
   }
 
   private *takeIn(scene: THREE.Object3D): Steps<void> {
