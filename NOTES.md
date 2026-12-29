@@ -6,6 +6,13 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
+## 2026-12-29 · newest · Her house can be walked through · Job 214, after 210 and before 211
+
+The owner wants the girl's home in the game: go from room to room, touch things, learn the story. Read *The house* in `docs/plan.md` and the new rows in `docs/demo.md` (`mo-game`, `main`). Job 209 stays first.
+- **214 · The house, how it works:** kitchen, living room, her room, hall, backyard as one place without loading. The fight's view, a little closer; near walls fold away. One button for everything that can be touched, a soft gold line round the nearest thing. A **house document** says where things stand, what each says on which day and after which dream, and who is where; saving remembers what was seen. Her notebook. Two small games: a putt into a coffee cup, one song at the karaoke machine that uses the beat of the fight. Bed starts the dream at once, loaded while she walks about.
+- Use the engine's rooms made from rules (interiors) for shell, light and small things, and mend them where they fall short. Phone budget as in the fight.
+- Start with gray furniture and three test lines per thing. The Studio agent makes the models, I write every line.
+
 ## 2026-12-29 · newest · Mơ becomes a whole demo · Jobs 209–213, this is now your main work
 
 **Mơ has its own repository: `https://github.com/pydron-bot/mo-game`** (public). `main` @ `708d8dd` holds the fight of `feat/mo` 54cfd121 and the models and moves of `feat/mo-art` b156b49b, building against the engine as a package (`README.md`). **Read `docs/demo.md` first**, then `docs/plan.md` (new: *Fights that move like a song*). The owner wants a complete demo: title, short story, learning the controls, five levels, settings, ending. High quality, movement above all, 60 fps from phone to computer, **everything from the engine and everything editable in Studio**.
