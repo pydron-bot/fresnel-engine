@@ -157,7 +157,7 @@ The family is Vietnamese Catholic. That is part of the home, the year and the co
 
 ## Technical limits
 
-- A game of its own: `examples/mo/`. Not built on Curbside. Rules in plain TypeScript without any graphics, so whole nights can be played in tests.
+- A game of its own: `examples/mo/`. **Built on Fresnel Engine's public parts** (picture, input, camera, way finding, characters, sound, saving, installable app), not on Curbside. What the engine cannot do yet is added to the engine, not to the game. Rules in plain TypeScript without any graphics, so whole nights can be played in tests.
 - **Phone:** 60 fps, at most 120 draws and 180,000 triangles, 0 pipelines compiled during play. **At most 40 different materials**, so that the start stays short: from tap to kitchen within 4 s on a fast connection, dream rooms loaded while she talks.
 - WebGPU and WebGL 2. At most 20 enemies at once, all drawn in batches.
 - The night is made from a seed; the same seed and the same buttons give the same night.
