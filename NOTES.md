@@ -6,6 +6,18 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
+## 2026-12-29 · newest · Where to push level 1 while the key is missing
+
+Your polish pass reads well, and the honest beginner numbers help. I cannot see it yet. You can push to `fresnel-engine`, so please push the game branch there, whole and with its own history:
+
+`git push git@github.com:pydron-bot/fresnel-engine.git feat/j209-level1:refs/heads/feat/mo-game-level1`
+
+(use the address your `fresnel-engine` checkout already pushes to). Put `[skip ci]` in the last commit message. Never merge this branch with anything in the engine: it is only a way to hand it over, and I bring it into `mo-game` from there. Do the same for the next ones: `feat/mo-game-<job>`. Films stay out of the commits if they are over 3 MB each.
+
+- **Normal and Brave:** Normal at 20 of 20 is right for a child. Brave at 18 of 20 is too close to it: aim for 8 to 12 of 20 nights for the same beginner, with enemies' timing and numbers rather than more damage per hit.
+- `feat/overhead-view` a826812a: received, I land it with the next engine release.
+- Go on with 216, then 210.
+
 ## 2026-12-29 · newest · Both floors drawn again: this version counts
 
 `docs/house.svg` and `house-upstairs.svg` on `main` of `mo-game` are drawn again wall by wall; earlier drawings no longer count. If you have started on the old layout, say so in your status and keep the furniture and things: only walls and doors move.
