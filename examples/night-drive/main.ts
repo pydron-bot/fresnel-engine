@@ -6,6 +6,7 @@
  *   - 4 drivable hero vehicles (`?veh=sedan|pickup|semi|motorcycle`) + 18 traffic classes on I-44.
  *   - Showroom (`?showroom=1&veh=...&sview=...`) and full 18-vehicle lineup (`?fleet=1`).
  */
+import { SedanLamps } from './light/sedanLamps';
 import * as THREE from 'three/webgpu';
 import { clamp, dot, float, Fn, max, positionLocal, pow, normalize, uniform, vec3 } from 'three/tsl';
 import { CONTRACT_VERSION, type DrivableModelId, type NightDriveTelemetry, type QualityTier, type RoadPlace, type Vec3d } from './contract';
@@ -50,11 +51,15 @@ const paintId: SedanPaintId = paintParam === 'silver' || paintParam === 'pearl' 
 let currentVeh: DrivableModelId =
   vehParam === 'pickup' || vehParam === 'semi' || vehParam === 'motorcycle' ? vehParam : 'sedan';
 
+const sedanLamps = new SedanLamps();
 function buildDrivable(id: DrivableModelId, isPhone: boolean, showroom: boolean): HeroSedan {
   if (id === 'pickup') return createHeroPickup({ showroom });
   if (id === 'semi') return createHeroSemi({ showroom });
   if (id === 'motorcycle') return createHeroMotorcycle({ showroom });
-  return createHeroSedan({ phone: isPhone, showroom, paint: paintId });
+  return createHeroSedan({
+    phone: isPhone, showroom, paint: paintId,
+    paintLights: showroom ? undefined : [...scene.children.filter((o): o is THREE.Light => o instanceof THREE.Light), ...sedanLamps.pair],
+  });
 }
 
 const renderer = new THREE.WebGPURenderer({
@@ -963,7 +968,8 @@ function step(now: number): void {
     traffic: traffic.vehicles, count: traffic.count, behind: viewMode === 'eye' ? 0 : currentVeh === 'semi' ? 20.5 : 8,
     wet: nightState.wetness.value, lot: driveMode !== 'highway', lamp: (blinkL || blinkR || hazard) && now % 720 < 360,
   });
-  trafficLights.update(dt, service, origin, player.s, car.root.quaternion, car.root.position, camera.position, exitTown.getNearbyLamps(origin, 6));
+  const nearbyLamps = exitTown.getNearbyLamps(origin, 6);
+  trafficLights.update(dt, service, origin, player.s, car.root.quaternion, car.root.position, camera.position, nearbyLamps);
   if (exitLiveRig && driveMode === 'highway') {
     exitLiveRig.update(renderer, scene, camera, service, origin, player.s);
     (window as unknown as { __nightDriveExitFx?: unknown }).__nightDriveExitFx = {
@@ -975,6 +981,11 @@ function step(now: number): void {
   frontBounce.position.set(0, 0, 0).addScaledVector(vFwd, 4.1).addScaledVector(vUp, 0.65);
   const targetExp = exposureFor(adaptation(highBeam ? 0.9 : 0.45, nearExit ? 0.8 : 0.0, trafficLights.veil)) * (fullMoon ? 1.48 : 1.0);
   uExposure.value += (targetExp - uExposure.value) * Math.min(1, dt * 2.4);
+
+  if (currentVeh === 'sedan') {
+    const lot = driveMode === 'lot' && activeExitId ? placeHost.getPlace(activeExitId) : undefined;
+    sedanLamps.update(origin, uExposure.value, nearbyLamps, lot ?? undefined);
+  }
 
   if (viewMode === 'eye' && car.updateMirrors) {
     car.updateMirrors(renderer, scene, car.root.quaternion, car.root.position, vFwd, vUp, vRight, now);

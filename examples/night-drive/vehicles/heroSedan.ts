@@ -17,7 +17,7 @@
 import * as THREE from 'three/webgpu';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { uniform } from 'three/tsl';
+import { lights, uniform } from 'three/tsl';
 import { uExposure } from '../light/units';
 import { makeCabinMaterial } from '../light/cabinLighting';
 import { makeClusterDrawer, makeInfotainmentTexture, makeStitchedLeatherTexture } from './heroTextures';
@@ -242,6 +242,7 @@ export function createHeroSedan(opts?: {
   phone?: boolean;
   showroom?: boolean;
   paint?: SedanPaintId;
+  paintLights?: THREE.Light[];
   envMap?: THREE.Texture | null;
   spec?: PartialVehicleBodySpec;
 }): HeroSedan {
@@ -345,6 +346,7 @@ export function createHeroSedan(opts?: {
   const body = buildSedanBody(opts?.spec, {
     D: showroom ? 1.48 : phone ? 2.85 : 2.38,
     gaps: !phone,
+    darkEdges: !!opts?.paintLights,
     detail: showroom ? 3 : 2,
   });
 
@@ -585,6 +587,7 @@ export function createHeroSedan(opts?: {
     const gaugeLight = new THREE.PointLight(0xaad2ff, 0.95, 1.85, 1.4);
     gaugeLight.position.set(0.36, 0.95, 0.44);
     root.add(gaugeLight);
+    if (opts?.paintLights) paintMat.lightsNode = lights([...opts.paintLights, gaugeLight]);
   }
 
   // Animated windshield wipers synced with `sound/cabin.ts` rain strokes (visible from driver seat & chase!).
