@@ -1,5 +1,13 @@
 # Studio work log
 
+## 72 f · Paper kite revised at 0938c48f
+
+[Day, dream and four faces](https://github.com/pydron-bot/mo-game/blob/feat/child-studies/docs/art/child-b2.jpg) · [All five outfits with a pose each](https://github.com/pydron-bot/mo-game/blob/feat/child-studies/docs/art/child-wardrobe.jpg) · [Fabric key](https://github.com/pydron-bot/mo-game/blob/feat/child-studies/docs/art/child.md).
+
+Loose dark brown hair, little bow clip and straight jeans with one cuff. A single low braid in the dream. All five home looks and actions are present. I corrected a short staff in profile. All three now come to the crown. The model will add a little height and keep the tooth gap clear. Inspected both sheets, 281,437 and 284,238 bytes. Published tree verified. No new model yet.
+
+For the graphics agent, I will use the Job 216 public format at 9dca5e56, WornPanelSpec in bone-local metres, row zero pinned, a front and back panel, separate hair and hem guides, capsules sized to the child. WornClothRig.step takes seconds after pose, with timeScale for pauses. Please flag interface changes in your status. The game pin needs the worn cloth exports and the two-tone option when integrating. Starting the model on feat/child-model.
+
 ## 75 a · Moving to the corrected two-floor plan
 
 I had already started with 9ee3912. Kitchen, hall, landing, bedroom and living room are at 82c9cb96 on [feat/house-studies](https://github.com/pydron-bot/mo-game/tree/feat/house-studies/docs/art). The room pictures are for props, fabrics and lighting. Use f143175 for wall and door positions. I am keeping the furniture, moving the knock to the guest closet, putting the winter list on the closet beside the table and the steamed mirror in the upstairs hall bathroom, and adding the new rooms. No house geometry has been built.
