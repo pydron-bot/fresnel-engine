@@ -16,17 +16,17 @@ import type { Detail, Model } from './forms';
 export const sable: AnimalParams = {
   ...DOG_PARAMS,
   shoulderHeight: 0.631,
-  trunkLength: 0.626,
-  chestDepth: 0.34,
+  trunkLength: 0.66,
+  chestDepth: 0.31,
   chestWidth: 0.14,
   waistDepth: 0.224,
   waistWidth: 0.104,
   frontHalfSpan: 0.081,
-  hindHalfSpan: 0.089,
+  hindHalfSpan: 0.096,
   rumpLift: -0.014,
   bellyTuck: 0.041,
   neckLength: 0.191,
-  neckPitchRad: 0.908,
+  neckPitchRad: 1.038,
   neckBaseR: 0.131,
   neckTipR: 0.094,
   headHeight: 0.136,
@@ -37,24 +37,25 @@ export const sable: AnimalParams = {
   headLength: 0.216,
   snoutLength: 0.114,
   earWidth: 0.101,
-  earLength: 0.137,
-  earPitchRad: 0.42,
+  earLength: 0.15,
+  earPitchRad: 0.37,
   earSplayRad: 0.17,
-  tailLength: 0.494,
-  tailPitchRad: -0.93,
+  tailLength: 0.511,
+  tailPitchRad: -0.89,
   tailCurve: -0.59,
-  tailFluff: 1.07,
-  tailWidth: 0.046,
+  tailFluff: 0.98,
+  tailWidth: 0.056,
   limbRadius: 0.0265,
   muscleFullness: 0.98,
   frontPasternFrac: 0.18,
-  hindCannonFrac: 0.257,
-  hockBackOffset: 0.147,
-  elbowBackOffset: 0.127,
+  hindCannonFrac: 0.232,
+  hockBackOffset: 0.104,
+  elbowBackOffset: 0.084,
   footWidth: 0.084,
   footLength: 0.115,
 };
 const smooth = T.MathUtils.smoothstep;
+const pawSetback = (hind: boolean) => (hind ? 0.061 : 0.043);
 
 // Fit the rest surface before planting strands. Leave the walker, the
 // skeleton and the animal gallery's stock shepherd unchanged.
@@ -73,12 +74,12 @@ export function fitShepherd(geo: T.BufferGeometry, sk: AnimalRestSkeleton) {
     if (bone === ANIMAL_BONE.HEAD && y > head.y + 0.061 && z < head.z + 0.057) {
       const u = smooth(y - head.y, 0.062, 0.126);
       const a = Math.abs(x) - sable.headWidth * 0.64;
-      p.setZ(i, z + u * (0.23 * (z - head.z) - a * 0.78 - 0.005));
+      p.setZ(i, z + u * (0.75 * (z - head.z) - a * 0.4 - 0.005));
     }
     if (bone >= ANIMAL_BONE.TAIL1 && bone <= ANIMAL_BONE.TAIL3) {
       const t = T.MathUtils.clamp((tail.y - y) / (tail.y - tip.y), 0, 1);
-      p.setX(i, x * (1 + 0.2 * Math.sin(Math.PI * t)));
-      p.setZ(i, z - 0.044 * smooth(t, 0.55, 1));
+      p.setX(i, x * (1 + 0.32 * Math.sin(Math.PI * t)));
+      p.setZ(i, z - 0.036 * smooth(t, 0.22, 0.64) + 0.022 * smooth(t, 0.77, 1));
     }
     // Narrow above the wrist and hock while keeping the foot planted.
     if (bone >= ANIMAL_BONE.FL_UPPER && y < 0.32) {
@@ -88,7 +89,7 @@ export function fitShepherd(geo: T.BufferGeometry, sk: AnimalRestSkeleton) {
       const slim = smooth(y, 0.048, 0.104) * (1 - smooth(y, 0.15, 0.295));
       const bend = smooth(y, 0.1, 0.21) * (1 - smooth(y, 0.21, 0.32));
       p.setX(i, center + (x - center) * (1 - 0.22 * slim));
-      p.setZ(i, z - (hind ? 0.017 : 0.012) * bend);
+      p.setZ(i, z - (hind ? 0.019 : 0.007) * bend - pawSetback(hind) * (1 - smooth(y, 0.055, 0.278)));
     }
   }
   geo.computeVertexNormals();
@@ -124,7 +125,7 @@ export function dog(detail: Detail, current: boolean, camera: T.Camera, renderer
           glow: 0.21,
           shine: 0.1,
           ticking: 0.025,
-          width: high ? 0.00057 : 0.00069,
+          width: high ? 0.00057 : 0.00049,
         },
     comb: current
       ? undefined
@@ -134,10 +135,10 @@ export function dog(detail: Detail, current: boolean, camera: T.Camera, renderer
           // Break the saddle into a sloping mantle, a chest chevron and two
           // charcoal points above the hocks. Preserve the light socks and cheek.
           const feather = 0.013 * Math.sin(42 * z + 31 * y) + 0.007 * Math.cos(61 * y - 54 * z);
-          const back = smooth(y + feather, 0.301 + 1.9 * z * z, 0.419 + 1.43 * z * z);
+          const back = smooth(y + feather, 0.285 + 1.65 * z * z, 0.392 + 1.32 * z * z);
           const mantle = smooth(z, -0.42, -0.28) * (1 - smooth(z, 0.18, 0.34)) * back;
-          const muzzle = smooth(z + feather, 0.477, 0.606) * (1 - smooth(y, 0.731, 0.788));
-          const cheek = 1 - smooth(Math.hypot((z - 0.498) * 0.97, y - 0.694), 0.019, 0.069);
+          const muzzle = smooth(z + feather, 0.449, 0.554) * (1 - smooth(y, 0.731, 0.788));
+          const cheek = 1 - smooth(Math.hypot((z - 0.498) * 0.97, y - 0.694), 0.014, 0.05);
           const brow =
             (1 - smooth(Math.abs(a - 0.055), 0.008, 0.031)) *
             (1 - smooth(Math.abs(y - 0.756), 0.01, 0.029)) *
@@ -148,22 +149,27 @@ export function dog(detail: Detail, current: boolean, camera: T.Camera, renderer
             Math.min(
               1,
               Math.max(
-                g.dark * 0.31,
+                g.dark * 0.43,
                 mantle,
                 muzzle,
-                0.84 * collar,
+                0.96 * collar,
                 0.65 * hock,
-                0.91 * smooth(y, 0.729, 0.802),
-                0.83 * smooth(-z, 0.36, 0.55),
+                0.93 * smooth(y, 0.742, 0.82),
+                0.96 * smooth(-z, 0.325, 0.497),
               ),
             ) *
             (1 - 0.76 * brow) *
-            (1 - 0.56 * cheek);
+            (1 - 0.38 * cheek);
           g.light = Math.min(
             1 - g.dark,
             Math.max(g.light * 0.48, brow * 0.84, cheek * 0.59, 0.35 * (1 - smooth(y, 0.14, 0.36))),
           );
-          g.length *= (0.56 + 0.26 * shoulder) * (1 - 0.91 * smooth(z, 0.474, 0.592));
+          // Clip the coat along the narrow legs, keeping long guards on the brush.
+          const short = (1 - smooth(y, 0.22, 0.38)) * (1 - smooth(-z, 0.44, 0.51));
+          g.length *=
+            (1 - 0.72 * short) *
+            (0.64 + 0.26 * shoulder + (high ? 0.39 : -0.25) * smooth(-z, 0.36, 0.55)) *
+            (1 - 0.91 * smooth(z, 0.474, 0.592));
         },
   });
   let detailMesh: T.SkinnedMesh<T.BufferGeometry, T.MeshStandardMaterial> | undefined;
@@ -181,7 +187,8 @@ export function dog(detail: Detail, current: boolean, camera: T.Camera, renderer
       const material = rig.bodyMesh.material as T.NodeMaterial;
       const p = attribute('position', 'vec3');
       const grain = mx_noise_float(vec3(p.x.mul(300), p.y.sub(p.z.mul(0.28)).mul(231), p.z.mul(83)));
-      material.colorNode = material.colorNode!.mul(grain.mul(0.46).add(1));
+      const guard = mx_noise_float(vec3(p.x.mul(72), p.y.sub(p.z.mul(0.35)).mul(117), p.z.mul(17)));
+      material.colorNode = material.colorNode!.mul(grain.mul(0.39).add(guard.mul(0.32)).add(1));
     }
     for (const mesh of rig.extras)
       if (mesh.name.endsWith(':eyes') || mesh.name.endsWith(':nose')) mesh.visible = false;
@@ -211,8 +218,12 @@ export function dog(detail: Detail, current: boolean, camera: T.Camera, renderer
           const outer = Math.abs(toe) > 1;
           const cap = new T.SphereGeometry(1, high ? 9 : 6, high ? 6 : 4);
           cap.scale(0.012, outer ? 0.016 : 0.019, 0.023);
-          cap.translate(pivot.x + toe * 0.021, outer ? 0.017 : 0.02, pivot.z + (outer ? 0.052 : 0.066));
-          attach(cap, foot, outer ? 0x926136 : 0xae7745);
+          cap.translate(
+            pivot.x + toe * 0.021,
+            outer ? 0.017 : 0.02,
+            pivot.z - pawSetback(foot >= B.RL_FOOT) + (outer ? 0.052 : 0.066),
+          );
+          attach(cap, foot, outer ? 0x9b693f : 0xb47f4d);
         }
       }
     for (const sign of [-1, 1, 0]) {
