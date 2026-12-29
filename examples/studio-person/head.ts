@@ -132,6 +132,8 @@ function contour(s: number, y: number, bottom: boolean) {
   const d = lerp(depth(s, sy), eye - 2, inEye);
   const sx = lerp(x, s, (1 - smooth(ax, 153, 190)) * smooth(y, 320, 390) * (1 - smooth(y, 680, 771)));
   const v = skin(x, sy, d, sx, sy + (y <= 410 ? -3 : 2) * fall, bottom);
+  // Fade to the side projection before the seam even where the skull narrows.
+  v.side![2] = Math.max(v.side![2], smooth(ax, 188, 228));
   // Both lids inherit one cheek displacement when closed, even mid-smile.
   v.seal = expression((s * width(closed)) / 230, closed, false)
     .sub(v.smile!)
@@ -202,23 +204,32 @@ export function face(phone: boolean, street = false) {
       }),
     );
   }
-  g.grid(
-    phone ? (street ? 8 : 22) : 52,
-    yy.length - 1,
-    (u, _, i, j) => {
-      const y = yy[j],
-        a = (u - 0.5) * Math.PI;
-      const edge = contour(230, y, j >= bottom);
-      const d = 1200 - edge.p.z * 3200;
-      const reach = reachAt(y);
-      const z = d + Math.cos(a) * reach,
-        x = width(y) * Math.sin(a);
+  // Use the temple vertices for both halves. Coincident but separate
+  // vertices used to leave two different normals up to the crown.
+  const cols = phone ? (street ? 8 : 22) : 52;
+  const join = (j: number, left: boolean) => ((left ? yy.length : 0) + j + 1) * xx.length - 1;
+  let prev: number[] = [];
+  for (const [j, y] of yy.entries()) {
+    const row = [join(j, true)];
+    const d = 1200 - g.vertices[row[0]].p.z * 3200;
+    const reach = reachAt(y);
+    for (let i = 1; i < cols; i++) {
+      const a = (i / cols - 0.5) * Math.PI;
+      const z = d + Math.cos(a) * reach;
+      const x = width(y) * Math.sin(a);
       const v = skin(x, y, z, x, y, j >= bottom);
-      v.side = [...atlas(z + 12, y - smooth(y, 615, 764) * 40), 1];
-      return v;
-    },
-    true,
-  );
+      v.side![2] = 1;
+      row.push(g.vertices.length);
+      g.vertices.push(v);
+    }
+    row.push(join(j, false));
+    if (j) {
+      for (let i = 1; i <= cols; i++) {
+        g.indices.push(prev[i - 1], prev[i], row[i - 1], row[i - 1], prev[i], row[i]);
+      }
+    }
+    prev = row;
+  }
   return g;
 }
 function iris() {

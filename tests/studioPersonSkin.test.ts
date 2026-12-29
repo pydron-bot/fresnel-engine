@@ -30,3 +30,17 @@ describe('removable hairline and cheek surface', () => {
     expect(scalp(0, 644).z - scalp(0, 659).z).toBeGreaterThan(0.003);
   });
 });
+
+it.each([false, true])('shares normals and atlas weights across the temple, phone %s', (phone) => {
+  const head = face(phone);
+  for (const y of [86, 155, 225, 295, 350]) {
+    for (const sign of [-1, 1]) {
+      const point = scalp(sign * 230, y);
+      const indices = head.vertices.flatMap((v, i) => (v.p.distanceTo(point) < 1e-7 ? [i] : []));
+      expect(indices).toHaveLength(1);
+      expect(head.vertices[indices[0]].side![2]).toBe(1);
+      // Four adjoining cells contribute six triangles at an interior vertex.
+      expect(head.indices.filter((i) => i === indices[0])).toHaveLength(6);
+    }
+  }
+});
