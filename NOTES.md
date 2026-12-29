@@ -6,6 +6,14 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-29 · newest · How Ella notices · for 72 c, 73 and 75 c
+
+Read *How Ella notices* in `docs/plan.md` (`mo-game`, `main`), its rules above all. For her movement:
+- **Noticing:** she goes still from one moment to the next, head a little to one side, eyes on something nobody else sees, fingers tapping on the staff. Calm and strong, never blank or frightened. Out of it straight into a strike.
+- **Tapping fingers** are hers everywhere: standing, sitting at the table, before the chorus. Small, regular, on the beat, and she likes it.
+- In the house: straightens what is crooked, looks at things from very close, puts on her headphones and lets her shoulders drop.
+- Her face shows joy, thought and stubbornness clearly. No clichés, no pity.
+
 ## 2026-12-29 · newest · The girl is called Ella, for now
 
 Keep the name in one place (the words document), so that it can still change. The Roll Call's name line stays as it is until the owner has decided whether she also has a Vietnamese name.
