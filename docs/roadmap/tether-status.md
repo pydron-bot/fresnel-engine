@@ -2,6 +2,43 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-29 — Job 204 complete (`feat/person-wardrobe` @ `9c3ab3fe`, pushed); starting Job 206 (`feat/mo`)
+
+### Job 204: Pattern-drafted clothes (A), pixel-coverage Marschner hair (B), side-by-side page (C)
+
+- **Branch & folder:** `feat/person-wardrobe` @ `9c3ab3fe` (branched from `origin/feat/studio-person-2` @ `8cbe59c2` / 70 E), `examples/person-wardrobe/` + `docs/benchmarks/j204_proof/`. `examples/studio-person/` untouched (`git diff` = 0 lines).
+- **IP hygiene:** 100% newly written TypeScript from the general method described in `ndr3svt/humanLab` (`air-realism-living-body`, Apache 2.0). No Human Lab code, `anatomy.bin`, `flesh.bin`, CMU motion file, images, or looks were used.
+- **A. Clothes (3 outfits, flat 2D pattern panels + offline XPBD settle via `bake.mjs`):**
+  1. `denim-jacket`: indigo denim jacket (yoke, trucker front/back seams, chest flap pockets, angled welt hand pockets, cuffs, waistband, shirt collar, brass shank buttons, amber contrast topstitching) over Breton striped jersey tee & slate-charcoal cotton twill straight trousers (fly stitch, slant front pockets, back welt pockets w/ buttons, belt loops).
+  2. `knit-cardigan`: terracotta chunky knit cardigan (ribbed front placket, cuffs, hem band, patch pockets, 5 wood buttons & buttonholes) over ivory plain top & charcoal-navy A-line knee-length skirt (pre-fluted cone settled into drapes, bare legs underneath, cheap hem sway).
+  3. `wool-coat`: camel brushed-wool overcoat (notched lapels, stand collar, flap pockets, 3 horn buttons, back seam & walking vent, cheap hem sway) over slate-pine chunky knit sweater & deep-indigo 5-pocket jeans (scoop pockets, copper rivets, J-stitch fly, back yoke, pointed back patch pockets w/ arcuate stitching, worn fades).
+  - Interleaved cloth vertex buffer (`5` WebGPU vertex buffers total, under the `8`-buffer limit); `0.30 cm/texel` SDF trim atlases (`9–35 KB` PNGs); max post-settle seam separation `7.25–7.62 mm`; merged skin+shoes draw; **no cloth or hair solver runs on the phone**.
+- **B. Hair (starting from her `70 E` chestnut bob):**
+  - `fwidth`-aware pixel-coverage edge softening using the studio feather alpha mask (no tip stipple).
+  - Karis (2016) approximation to Marschner `R` / `TT` / `TRT` fiber shading using per-lock tangents (`TT` gated to backlit angles).
+  - Soft alpha-blended 3D hairline wisps following her `scalp()` hairline edge along the center part and temples (no hair painted onto skin).
+- **C. Side-by-side page:** `examples/person-wardrobe/index.html` compares Present (`70 E`) vs any outfit + hair mode, Phone/High, Daylight/Evening/Night, Standing/Walking/Running, Front/3⁄4/Side/Back at `1.5 m` & `4 m`, `5 m`/`15 m`/`40 m` LODs, and `0.5 m` head/hairline close-up.
+- **Real Quadro P1000 verification (`WebGPU` + `WebGL 2`):** `errors: []`, `warnings: []`, **`compiledAfterStart: 0`** on both backends; `tsc --noEmit`, `tsc -p tsconfig.examples.json --noEmit`, and `vite build` exit 0.
+
+| Outfit / Tier | Cloth tris | Hw tris | Skin+Shoes tris | Whole draws | Whole tris | P1000 WebGPU median |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Present (`70 E`) Phone | — | — | — | 10 | 23,995 | — |
+| `denim-jacket` Phone | 4,800 | 288 | 1,052 | **12** (≤12) | **23,919** (≤45k) | **1.2 ms** |
+| `denim-jacket` High | 15,552 | 432 | 1,776 | 12 | 114,843 | 1.5 ms |
+| `knit-cardigan` Phone | 3,408 | 120 | 1,436 | **12** (≤12) | **22,743** (≤45k) | **1.0 ms** |
+| `knit-cardigan` High | 11,128 | 180 | 2,896 | 12 | 111,287 | 1.4 ms |
+| `wool-coat` Phone | 5,496 | 192 | 1,052 | **12** (≤12) | **24,519** (≤45k) | **1.0 ms** |
+| `wool-coat` High | 17,536 | 288 | 1,776 | 12 | 116,683 | 2.0 ms |
+| `15 m` LOD (all) | — | — | — | **2** (≤4) | **667** (vs 1,477) | — |
+| `40 m` LOD (all) | — | — | — | **2** (≤4) | **423** (vs 1,135) | — |
+
+- **Proof sheets:** [`docs/benchmarks/j204_proof/README.md`](https://github.com/pydron-bot/fresnel-engine/blob/feat/person-wardrobe/docs/benchmarks/j204_proof/README.md) (17 inspected WebGPU + WebGL 2 captures).
+- **What is better:** real multi-layer silhouettes with collars, lapels, plackets, pockets, vents, topstitching, buttons, and rivets; crisp pattern-space weaves/stripes following seams; Phone stays at 12 draws / ~23–24.5k tris at 1.0–1.2 ms with 0 mid-session compiles; Marschner lighting and soft hairline wisps visibly improve `0.5 m` daylight & evening hair close-ups; distant LODs halve triangles.
+- **What is not yet perfected:** (1) `wool-coat` walking still lets the right jeans thigh briefly poke through `coat_frontR` mid-stride (needs split lower-front flap flare or thigh pushout); (2) `knit-cardigan` shows mild chunky-rib stepping on upper sleeves on Phone and slight rear-left skirt billow mid-stride; (3) `denim-jacket` shows a tiny striped-tee sliver near the left armhole seam in profile view and slight upper-arm fullness; (4) Marschner hair from directly behind in daylight reads slightly lighter brown than `70 E` due to diffuse wrap lighting.
+- **On Human Lab's walking solver:** Human Lab's fixed-step motion solver (`motion.js`, cutting foot slide from 21–45 cm down to ~2.4–2.6 cm on starts, stops, and slow walks, though running still uses 6.2% unphysical floor forces and is untimed on a GPU) would help hero/cutscene walkers and start/stop transitions where stock looping clips can slide during turns and speed changes. For street crowds on phones, however, it fits better as an offline baker for cleaner transition clips or paired with a cheap 2–3 bone foot-planting IK check rather than running a dynamics solver per NPC.
+
+---
+
 ## 2026-12-29 — Job 203 complete & fully verified (`feat/fewer-materials` @ `9eb26d18`, pushed); starting Job 204 A (clothes)
 
 ### Job 203: Faster Curbside Phone WebGPU start (`feat/fewer-materials`, base `main` `402d7284` / `rc.104`, HEAD `9eb26d18`)
