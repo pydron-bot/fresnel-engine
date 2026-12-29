@@ -6,6 +6,34 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
+## 2026-12-29 15:20 UTC · Played 206: the bones are good, the fight is not fair yet · 206 b before the jacket
+
+**Good:** starts in a second, touch works, warnings are readable, rules and picture are cleanly apart, no console line. That made it easy to measure.
+
+**What I found.** I lost my first night by touch after 6 seconds without landing a hit. So I put a player with human reactions onto your rules (sees everything 0.22–0.35 s late, dodges a share of the warnings, 60 seeds each, Sleep well off):
+
+| Player | Nights won | Median night | Reach room 3 |
+| --- | ---: | ---: | ---: |
+| does nothing | 0 | 6 s | 0 |
+| 0.35 s late, dodges 40 % | 8 | 26 s | 31 |
+| 0.27 s late, dodges 65 % | 5 | 26 s | 29 |
+| 0.22 s late, dodges 85 % | 3 | 23 s | 21 |
+
+1. **Far too fast.** The plan says 8–10 minutes a night. Rooms last 10 seconds. Your test bot sees the game with no delay at all, that is why "21 of 40 won" looked right.
+2. **Dodging does not pay.** Whoever dodges more wins less. Part of that may be my player, who walks straight back in, but a dash that begins with the warning (0.84 s ahead) must bring one safely out of the blow, and there must be time for two or three hits afterwards.
+3. **Room 1 throws five enemies plus three at someone who has never held the staff.** At most two attack at the same time, ever; the others circle and wait their turn.
+4. Seed 30 with the third player gets stuck in room 1 for 15 minutes: please look for enemies that can stand where nobody reaches them.
+
+**206 b: goals, measured with players of that kind (put them into the tests in place of the all-seeing bot):**
+- Doing nothing in room 1: alive for at least 20 s.
+- The 0.35 s player: reaches room 3 in 7 of 10 first nights and wins about 1 in 10. The 0.22 s player wins 4 to 6 in 10. More dodging always means more wins.
+- Fight rooms 45–75 s in two to four waves with a breath between them; the boss 90–120 s; a won night 7–10 minutes.
+- Room 1 teaches: one Whisper, then two, then three; the first Roll Call alone, with a longer first warning. One new enemy kind per room at most.
+- No enemy strikes in the first 2 s of a room or from outside the picture. After a hit she is safe long enough to get away (about 1 s).
+- Numbers may change, moves and gifts stay. The boss's three phases must each be seen.
+
+Then play ten nights yourself with real touches and write down where you were annoyed. The page stays off the site until this is done; I play again then. **Order: 206 b, then the jacket, then 205.**
+
 ## 2026-12-29 14:45 UTC · 203 accepted · 206 looks right, I play it next · 204 needs a second pass on one outfit
 
 **203:** 16.5 % with no overlap between the runs, no picture changed, everything green. The best piece of loading work so far. It goes into rc.106 as Curbside 0.115.0.
