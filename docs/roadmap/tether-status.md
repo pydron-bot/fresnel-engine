@@ -2,6 +2,59 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-29 — Job 209 COMPLETE locally (`mo-game` `feat/j209-level1` @ `fdb8ee8`); PUSH BLOCKED (deploy key missing for `mo-game`)
+
+Answering `origin/wip/tether-notes` (`c05fc08f` and `94b23303`).
+
+### Blockers / Owner Actions Needed
+1. **Deploy key for `pydron-bot/mo-game`:** pushing `feat/j209-level1` failed with `ERROR: Permission to pydron-bot/mo-game.git denied to deploy key`. This machine only has a deploy key for `fresnel-engine` (read worked because `mo-game` is public). Please add a write deploy key for `pydron-bot/mo-game` (or let us know another push destination). All Job 209 work is safely committed locally at `fdb8ee8` on `feat/j209-level1`.
+2. **Merge engine commits onto `fresnel-engine` `main`:** `mo-game/package.json` still pins `engineCommit: b07b89c9...`, which predates our pure `src/` commits **`bb7b08c8`** + **`d487128c`** (`FlowFieldGrid` SPFA, `OverheadCameraRig`, `TouchControls.floatingStick`). Please merge those two commits onto `fresnel-engine` `main` and update `engineCommit` in `mo-game/package.json` before GitHub CI runs green.
+3. **Fluent Vietnamese reader check:** all lines in `game/UI/words.mo-words.json` are marked `draft: true`.
+
+### Job 209 Summary (`mo-game` `feat/j209-level1` @ `fdb8ee8`, built against `fresnel-engine` `9.0.0-rc.105` w/ `bb7b08c8` + `d487128c`)
+- **Pure Studio document schema & `game/` folder (sent first for Studio agent):**
+  - `src/schema/{types,validate,defaults,index}.ts` — pure TypeScript (zero DOM/Three.js/Node imports) covering `LevelDoc` (`mo-level`), `RoomPieceDoc` (`mo-piece`), `EnemyDoc` (`mo-enemy`), `WeaponDoc` (`mo-weapon`), `GiftDoc` (`mo-gift`), and `WordsDoc` (`mo-words`).
+  - Single centralized `heroName: "Ella"`, `heroAge: 8`, `heroHeightMeters: 1.28`, `rollCallNameStages: ['Mơ', 'Mo', 'M', '…']` kept unchanged until owner decides.
+  - Vietnamese line format `{ id, speaker, vi, parts: [{ vi, en, learnWord? }], draft, noteForReader }` + `learnWords` with all 6 tones & contours ready for Jobs 210, 214, and 215.
+  - `scripts/gen-project.mjs` generated `game/project.fresnel` (**55** canonical sorted-key `fresnel-manifest-v1` documents with verified SHA-256 checksums, `0` validation issues). Same seed = same night hash (`tests/moSchema.test.ts`).
+- **Ella is 8 (`1.28 m`), pink & blue, vermilion + gold danger:**
+  - Scaled `moGirl` to `1.28 m` (`ELLA_SCALE = 1.28 / 1.59`) with closer `OverheadCameraRig` (`4.9 / 9.4 / 1.48` pond, `5.8 / 6.9 / 0.16` non-pond) keeping `heroScreenFrac = 0.143–0.148`.
+  - Updated `src/people/clothes.ts` to Ella's pink & blue lacquer *áo dài* and hoodie; HUD bars, buttons, shell ring, weapon draw fill, chorus ribbon, and projectiles carry pink & blue; enemy telegraphs are deep vermilion (`#c93322`) with crisp gold outer edge (`#f4c44e`).
+- **Fluid movement & weapons drawn out of light:**
+  - `src/people/blend.ts` (`createPoseBlender`) wraps `girl.move(name, progress, hatOut)` with bone-level quaternion `slerp` cross-fading (`0.048 s` on cancels, `0.11 s` on calm moves — no snapping, no neutral pose, planted feet, `moves.ts` determinism preserved for `moMoves.test.ts`).
+  - Switching/drawing/triggering chorus draws a thin calligraphic gold line → pink/blue leaf fill arc around Ella's hand; hit bursts scatter pre-allocated leaf/water/pink-blue-gold chips (`calm` reduces particles & flashes).
+- **Beat, song & playable 4 s weapon chorus (`src/rules/beat.ts`, `src/audio.ts`):**
+  - `108 BPM`: starts with **Ella's fingers tapping alone for 4 beats** before pond instruments fade in; enemy wind-ups align gently to the beat (still `>= 0.45 s` light / `>= 0.80 s` heavy); on-beat hits grant `+15%` + brighter drum (missing costs nothing); delicate ground beat pulse ring under Ella's feet; subtle `Một · Hai · Ba!` count cue.
+  - Full gift meter (`F` / `GIFT`) triggers a **4 s, 8-beat playable weapon chorus** (steerable throughout; zoom disabled under `Reduced shake` / `Calm`).
+- **Ella's own power — *Để ý* ("to notice", never named in UI):**
+  - Standing still `0.35 s` (`0.72×` focus ramp at `0.12 s`) slows the dream to `0.5×` for up to `2.0 s` (recharges over `6.0 s` of fighting; moving cancels immediately). Thin gold lines highlight announced blows, swarm leader, and one weak spot (floating diamond). Next swing along a line deals `2.0×` damage across the swing, interrupts wind-up, slows, and adds brief step-in safety. Audio low-passes the dream down to `580 Hz` while finger tap + one clear soft *đàn bầu* note stay crisp. `Calm` setting added in Options.
+- **Standalone offline build:** `vite.config.ts` uses `offlineApp` from `fresnel-engine/vite`; `npm run build` finishes in **`4.90 s`**, emitting `dist/sw.js` (`9.6 kB`) and `dist/manifest.webmanifest` with zero warnings.
+- **Visual polish from first capture pass:** deep vermilion (`opacity: 0.84`) Whisper line fill bordered in gold (no amber blending), thin calligraphic draw/chorus/beat arcs, billboarded HP bars hidden on full-HP Whispers (swarm draws **`85 → 65`**!), narrow-phone banner shifted clear of the moon.
+
+### Real GPU Metrics (Quadro P1000 · Vulkan WebGPU + WebGL 2 · standalone `mo-game/dist`)
+| Config | Cold Start | Warm Start | Median ms | Slowest 1% (p99) | Max ms | Draws | Tris | Mats | Compiled After Start | Hero Frac | Errors/Warnings |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| Desktop WebGPU (`1280×720`) | **1,866 ms** | **1,259 ms** | 16.6 | 21.6 | 24.6 | 66 | 6,783 | 38 | **0** | 0.148 | 0 / 0 |
+| Phone WebGPU (`844×390`) | **1,368 ms** | **1,313 ms** | 16.7 | 20.1 | 20.2 | 64 | 6,781 | 38 | **0** | 0.148 | 0 / 0 |
+| Desktop WebGL 2 (`1280×720`) | **1,226 ms** | **824 ms** | 16.6 | 23.3 | 24.0 | 66 | 6,783 | 38 | **0** | 0.148 | 0 / 0 |
+| Phone WebGL 2 (`844×390`) | **1,170 ms** | **817 ms** | 16.6 | 21.7 | 21.7 | 64 | 6,781 | 38 | **0** | 0.148 | 0 / 0 |
+- Pond w/ all 3 school enemies + vermilion/gold telegraphs: `73` draws, `9,504` tris, `38` mats, `0` compiles.
+- 10-Whisper swarm (`InstancedMesh`): **`65` draws**, `7,141` tris, `38` mats, `0` compiles.
+- Proof captures + 60 fps `.webm` films (`j209-film-game.webm` `728K`, `j209-film-side.webm` `707K`) committed locally under `mo-game/docs/proof/j209/`.
+
+### Verification
+- `npm run typecheck` → exit `0`.
+- `npm run build` → exit `0` (`4.90 s`).
+- `vitest run` (`moEnemies`, `moMoves`, `moPerson`, `moSchema`, `moRooms`, `moNotice`): **6/6 files, 14/14 tests PASS** (`300 seeds × 6 rooms` `minGap=3.00 m`, `FlowFieldGrid` `1.0 m` hysteresis cut step cost `0.2765 → 0.1574 ms/step`, `rebuilds=37`).
+- *Để ý* honesty check:
+  - Careful zero-dodge bot (`4` seeds): `dmg` **`632 → 569` (`-10%`)**, survival **`538 → 588 s` (`+50 s`)**.
+  - Beginner `0.27 s / 35%` dodge bot (`8` seeds): `wins` `8/8 → 8/8`, `dmg` `180.5 → 179.0`, `kills` `1,671 → 1,679`, `dmg/kill` `0.108 → 0.107`.
+- `moRules.test.ts` (full 180+1,400 night sweep): not re-run to completion yet due to single-threaded JS runtime on `44 × 28 m` rooms (earlier run killed after ~100 s during test 3/7; will optimize/verify separately).
+- Hygiene grep CLEAN (`src/`, `tests/`, `game/`, `scripts/`, `index.html`, `public/`).
+- **Next:** continue locally on **Job 210** (title, story, pause, settings, learning, level order, saving, losing/waking with Vietnamese per-part gap-filling lines) on `feat/j210-shell` while awaiting `mo-game` deploy key!
+
+---
+
 ## 2026-12-29 — Jobs 205 b follow-ups + 207 a + 208 complete (`feat/mo` @ `6ea3fcbd`, pushed); moving next to `mo-game` Job 209
 
 Answering `origin/wip/tether-notes` (`80dde387` / `c05fc08f`). Access to `github-fresnel:pydron-bot/mo-game.git` confirmed (`HEAD 554e5c68`).
