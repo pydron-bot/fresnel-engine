@@ -9,6 +9,12 @@ Select a box or an imported model. Open **Inspect → Material shelf** in a scen
 5. Select a single material slot and tap **Original** to show the imported material there, even under a whole-object assignment. Choosing **Original** for the whole object removes every assignment. The model in the catalog stays unchanged.
 6. Choose **Project → Publish game → Single file**. Open the downloaded HTML offline. The pictures travel in the material and scene or world data, so a player needs no connection to the texture source. Reusing the same pictures in many documents can increase project size. The renderer shares identical active images in the same color space.
 
+| Assign pictures | Edit the finish | Open the single file offline |
+| --- | --- | --- |
+| ![Map assignments on a phone](studio-pbr/phone-maps.png) | ![Physical settings on a phone](studio-pbr/phone-more.png) | ![The box in the published game](studio-pbr/phone-offline.png) |
+
+[See one painted slot on a Blender windmill](studio-pbr/model.png). The sails and other parts keep their original materials.
+
 ## Read the map names
 
 | Picture | Example ending | How it works |
