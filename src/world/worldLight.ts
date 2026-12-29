@@ -416,7 +416,7 @@ export function powerAt(xz: N): N {
 
 /** A material's own glow goes out with the power where it stands (lamp bulbs, neon). */
 export function addPowerCut(material: THREE.NodeMaterial): void {
-  fx(material).add({ id: 'power-cut', slots: { emissive: (prev) => (prev as N).mul(powerAt(positionWorld.xz)) } });
+  fx(material).add({ id: 'power-cut', shape: 'power-cut', slots: { emissive: (prev) => (prev as N).mul(powerAt(positionWorld.xz)) } });
 }
 
 /** Smoothstepped tileable UV for `worldNoise` (laid-out function so every `ubNoise` call adds 3 nodes instead of 16). */
