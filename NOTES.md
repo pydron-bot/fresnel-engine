@@ -6,6 +6,17 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-29 · newest · Your films of the moves, seen · Ella is eight, see 72 d below
+
+Good that you can push to `mo-game`. `feat/character-fit` (ea7bf46f) still fits the older girl: **stop there** and keep the tools (overlay page, hair locks, paper grain). **72 d is first: the two sheets of her at eight, then wait for the owner's choice.**
+
+From the films (`moves/*.webm`), for the moves of the younger Ella: **the run is good.** Long steps, clear passing pose, the body leans. The hits are not there yet:
+- **Only the arm hits.** In `left` and `throw` the back stays upright and the hips hardly turn. She must wind up against the blow, step into it, let shoulder follow hip and arm follow shoulder, and be carried half a step further by the staff.
+- **No clear strongest picture.** Each blow needs one frame that could be cut out as a shadow and still be understood.
+- **The tunic is a board.** Both flaps keep one shape in every frame. Three or four joints each, late behind the hip, settling after her.
+- **The throw** needs a whole body: hat behind her, a turn, one foot off the ground, eyes on it until it is back.
+- A child of eight puts everything into a blow, overdoes it, catches herself and is pleased.
+
 ## 2026-12-29 · newest · The game teaches Vietnamese · for 74 and 75
 
 Read the new *Learning Vietnamese* in `docs/plan.md` (`mo-game`, `main`). After the sheets of 72 d and 75 a: about 30 small drawings **in Ella's own hand**, a child's pencil in pink and blue with few lines, one for each word (lamp, water, moon, star, rain, frog, duck, buffalo, door, house, fish …). They stand in her notebook and on the doors in the dream. No letters inside the pictures.
