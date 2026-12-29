@@ -3,7 +3,7 @@ import { face, complexion, eyes, smile } from './head';
 import { hair } from './hair';
 import { dress } from './body';
 import type { Pose } from './mesh';
-import image from './study.png?url';
+import image from './diffuse.jpg?url';
 
 const canvas = document.querySelector('canvas')!;
 const renderer = new T.WebGPURenderer({
@@ -20,7 +20,16 @@ camera.filmGauge = 24;
 camera.setFocalLength(85);
 const light = new T.DirectionalLight(0xfff6ef, 1.75);
 light.position.set(-1, 1.4, 2.8);
-scene.add(light, new T.HemisphereLight(0xfff9f7, 0xffe5d4, 1.95));
+const sky = new T.HemisphereLight();
+scene.add(light, sky);
+const rig = document.querySelector<HTMLSelectElement>('#rig')!;
+const lighting = [
+  [0xfff8f3, 1.29, -1, 1.4, 3.6, 0xfff9f8, 0xfff0e7, 1.87, 0xf2eae0],
+  [0xffe4bf, 3.5, 3, 0.9, 0.85, 0xc5defd, 0xffdebd, 1.3, 0xd9e2ed],
+  [0xffba70, 4.7, 0, 3, 1.1, 0x8cafff, 0xa8867b, 0.65, 0x161628],
+  [0xabc8ff, 1.35, -1, 1, -0.25, 0x8aabff, 0xae9299, 1.45, 0x506895],
+  [0xf0f7ff, 3.7, -0.35, -1.3, 1.05, 0x6587d2, 0x6c5a53, 0.5, 0x10121e],
+];
 const atlas = await new T.TextureLoader().loadAsync(image);
 atlas.colorSpace = T.SRGBColorSpace;
 atlas.anisotropy = 4;
@@ -45,6 +54,14 @@ let frame = 0;
 let smiling = false,
   playing = false;
 function render(extra: Partial<Pose> = {}) {
+  const [key, power, x, y, z, fill, bounce, strength, bg] = lighting[rig.selectedIndex];
+  light.color.setHex(key);
+  light.position.set(x, y, z);
+  light.intensity = power;
+  sky.color.setHex(fill);
+  sky.groundColor.setHex(bounce);
+  sky.intensity = strength;
+  (scene.background as T.Color).setHex(bg);
   const phone = tier.value === 'Phone';
   if (!builds.has(phone)) builds.set(phone, create(phone));
   const pieces = builds.get(phone)!;
@@ -56,9 +73,9 @@ function render(extra: Partial<Pose> = {}) {
   const pose = { turn: 0, blink: 0, look: 0, smile: Number(smiling), ...extra };
   for (const p of current) p.pose(pose);
   const waist = view.value === 'Waist';
-  const a = [0, 0.69, Math.PI / 2, 0.19][view.selectedIndex];
-  const radius = waist ? 2.38 : 1.3;
-  const cy = waist ? -0.158 : -0.014;
+  const a = [0, 0.69, Math.PI / 2, 0.19, 0][view.selectedIndex];
+  const radius = waist ? 2.38 : view.selectedIndex === 4 ? 0.5 : 1.3;
+  const cy = waist ? -0.158 : view.selectedIndex === 4 ? 0.009 : -0.014;
   camera.position.set(Math.sin(a) * radius, cy, 0.015 + Math.cos(a) * radius);
   camera.lookAt(0, cy, 0.015);
   renderer.info.reset();
@@ -80,7 +97,7 @@ function tick(ms: number) {
   });
   frame = requestAnimationFrame(tick);
 }
-view.onchange = tier.onchange = () => render();
+rig.onchange = view.onchange = tier.onchange = () => render();
 smileButton.onclick = () => {
   smiling = !smiling;
   smileButton.setAttribute('aria-pressed', String(smiling));
@@ -95,7 +112,8 @@ live.onclick = () => {
 };
 render();
 Object.assign(window, {
-  portrait: (phone: boolean, angle: number, pose: Partial<Pose>) => {
+  portrait: (phone: boolean, angle: number, pose: Partial<Pose>, light = 0) => {
+    rig.selectedIndex = light;
     tier.selectedIndex = Number(phone);
     view.selectedIndex = angle;
     return render(pose);

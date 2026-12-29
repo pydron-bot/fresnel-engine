@@ -41,6 +41,17 @@ function chestnut() {
       c.bezierCurveTo(x + 11 + swish, 310, x - 21 - swish, 570, x, 1024);
       c.stroke();
     }
+    // Random fibre lengths break up the cut at the hem. Alpha-to-coverage
+    // keeps the ends sortable in a single opaque pass.
+    c.globalCompositeOperation = 'destination-out';
+    for (let i = 0; i < 512; i++) {
+      const end = 946 + 27 * Math.sin(i * 0.13) + 18 * Math.cos(i * 0.045) + rand() * 24;
+      const fade = c.createLinearGradient(0, end - 97, 0, end);
+      fade.addColorStop(0, '#0000');
+      fade.addColorStop(1, '#000');
+      c.fillStyle = fade;
+      c.fillRect(i, 768, 1, 256);
+    }
   });
   map.wrapS = T.RepeatWrapping;
   return map;
@@ -52,8 +63,9 @@ export function hair(phone: boolean) {
   function lock(path: number[][], w: number, h: number, light: number, twist: number, fly = false) {
     const n = ++index;
     const guide = new T.CatmullRomCurve3(path.map(([x, y, d]) => xyz(x, y, d)));
-    const steps = phone ? 22 : 48;
-    const sides = phone ? 6 : 12;
+    const inside = n <= 11 || w > 50;
+    const steps = phone ? (n <= 11 ? 11 : inside ? 25 : 22) : 46;
+    const sides = phone ? (n <= 11 ? 5 : w < 20 ? 4 : 7) : 12;
     // Parallel-transport a transverse frame so it survives vertical tangents
     // and bends over the ear without flipping the texture at an inflection.
     const frames = guide.computeFrenetFrames(steps, false);
@@ -61,25 +73,26 @@ export function hair(phone: boolean) {
     function strand(u: number, v: number, j: number, extra = 0) {
       const t = guide.getPointAt(v);
       const theta = 2 * Math.PI * u + twist * v + n;
-      const fullness = (0.17 + 0.83 * smooth(v, 0, 0.18)) * Math.pow(1 - smooth(v, 0.63, 1), 0.54);
+      const fullness = (0.22 + 0.78 * smooth(v, 0, 0.15)) * (1 - 0.76 * smooth(v, 0.72, 1));
       t.addScaledVector(frames.normals[j], ((w + extra) * fullness * Math.cos(theta)) / 3200);
       t.addScaledVector(frames.binormals[j], ((h + extra) * fullness * Math.sin(theta)) / 3200);
       return t;
     }
     locks.grid(sides, steps, (u, v, i, j) => {
       const p = strand(u, v, j);
+      p.y += 0.009 * Math.sin((i % sides) * 28 + n) * smooth(v, 0.8, 1);
       const normal = p.clone().sub(guide.getPointAt(v)).normalize();
       const shine = 0.58 + 0.38 * normal.dot(new T.Vector3(-0.4, 0.5, 0.76)) + 0.19 * Math.sin(17 * v + n);
       const color = new T.Color().setScalar(light * Math.max(0.21, shine));
-      return { p, uv: [u + offset, 1 - v * (0.93 + 0.06 * Math.sin(n))], color };
+      return { p, uv: [u + offset, 1 - v], color };
     });
-    if (!fly) return;
+    if (!fly || n <= 11) return;
     // Thin tapered outer strands lift away, cross, then settle again.
-    for (let k = 0; k < (phone ? 4 : 14); k++) {
+    for (let k = 0; k < (phone ? 3 : 12); k++) {
       const a = n * 23.17 + k * 3.37;
       locks.grid(1, steps, (u, v, i, j) => {
         const t = a + 0.045 * Math.sin(v * 7 + a);
-        const height = (11 + 7 * Math.sin(a)) * Math.sin(v * 6 + a) + 14;
+        const height = (3 + 7 * smooth(v, 0.25, 0.47)) * (1 + Math.sin(v * 7 + a));
         const p = strand(t + u * 0.006, v, j, height);
         p.x += Math.sin(a) * smooth(v, 0.78, 1) * 0.004;
         p.y += Math.cos(a) * smooth(v, 0.74, 1) * 0.009;
@@ -95,8 +108,8 @@ export function hair(phone: boolean) {
     lock(
       [
         [26, 97, 1010],
-        [x * 112, 23, 1130 + z * 68],
-        [x * 216, 95, 1180 + z * 202],
+        [x * 112, 37, 1130 + z * 68],
+        [x * 209, 123, 1180 + z * 202],
         [x * 256, 276, 1200 + z * 252],
         [x * 270, 503, 1210 + z * 282],
         [x * 256, 633, 1184 + z * 270],
@@ -118,7 +131,7 @@ export function hair(phone: boolean) {
         lock(
           [
             [39, 165, 960],
-            [104, 77, 921 + z],
+            [104, 71, 921 + z],
             [194, 127, 954 + z],
             [233, 234, 1045 + z],
             [238, 345, 1131 + z],
@@ -193,7 +206,7 @@ export function hair(phone: boolean) {
       lock(
         [
           [31, 177, 938 + d],
-          [s * 68, 65 + sweep, 875 + d],
+          [s * 68, 74 + sweep, 875 + d],
           [s * 173, 86 + sweep + 9 * k, 878 + d],
           [s * (252 + 4 * k), 204, 905 + d],
           [s * (265 + 10 * k), 326 + 30 * k, 963 + d],
@@ -220,7 +233,7 @@ export function hair(phone: boolean) {
         [s * 239, 628, 894],
         [s * 288, 746, 912],
         [s * 196, 853, 919],
-        [s * 204, 938, 932],
+        [s * 234, 963, 932],
       ],
       36,
       38,
@@ -306,8 +319,78 @@ export function hair(phone: boolean) {
     1.05,
     1,
   );
+  lock(
+    [
+      [24, 151, 945],
+      [24, 75, 974],
+      [40, 9, 1074],
+      [86, 36, 1194],
+      [138, 125, 1341],
+      [173, 372, 1396],
+    ],
+    68,
+    48,
+    0.81,
+    -1,
+  );
+  lock(
+    [
+      [44, 132, 943],
+      [106, 72, 925],
+      [195, 139, 976],
+      [216, 196, 1104],
+      [262, 272, 1191],
+      [292, 440, 1202],
+      [263, 582, 1176],
+    ],
+    37,
+    43,
+    1.05,
+    1,
+    true,
+  );
+  lock(
+    [
+      [32, 128, 945],
+      [107, 72, 911],
+      [202, 150, 942],
+      [250, 341, 997],
+      [266, 459, 1024],
+      [216, 660, 981],
+      [260, 813, 1014],
+      [225, 940, 1039],
+    ],
+    13,
+    15,
+    1.25,
+    1.2,
+    true,
+  );
+  lock(
+    [
+      [-27, 96, 948],
+      [-109, 79, 843],
+      [-229, 199, 854],
+      [-264, 384, 924],
+      [-260, 542, 887],
+      [-193, 763, 901],
+      [-224, 903, 962],
+    ],
+    11,
+    12,
+    1.3,
+    -1,
+    true,
+  );
   return locks.build(
-    new T.MeshBasicMaterial({ map: chestnut(), vertexColors: true, side: T.DoubleSide }),
+    new T.MeshStandardMaterial({
+      map: chestnut(),
+      vertexColors: true,
+      side: T.DoubleSide,
+      roughness: 0.68,
+      alphaTest: 0.35,
+      alphaToCoverage: true,
+    }),
     'Chestnut waves',
   );
 }

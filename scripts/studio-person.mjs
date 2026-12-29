@@ -44,6 +44,11 @@ try {
         'smiling-blink',
         'half-smile',
         'turned-waist',
+        'sun',
+        'street-lamp',
+        'evening',
+        'headlights',
+        'close',
       ];
       let front;
       let maxT = 0,
@@ -57,8 +62,13 @@ try {
           turn: i === 8 ? -0.57 : i === 11 ? 0.57 : 0,
         };
         const info = await page.evaluate(
-          ([p, a, o]) => window.portrait(p, a, o),
-          [phone, i === 11 ? 3 : i >= 7 ? 0 : i % 4, pose],
+          ([p, a, o, l]) => window.portrait(p, a, o, l),
+          [
+            phone,
+            i === 16 ? 4 : i >= 12 ? 1 : i === 11 ? 3 : i >= 7 ? 0 : i % 4,
+            pose,
+            i >= 12 && i <= 15 ? i - 11 : 0,
+          ],
         );
         assert.equal(info.backend, webgl ? 'WebGL 2' : 'WebGPU');
         maxT = Math.max(maxT, info.triangles);
@@ -70,7 +80,12 @@ try {
         let skin = 0,
           changed = 0;
         for (let j = 0; j < data.length; j += 4) {
-          if (data[j] > data[j + 2] + 35 && data[j] > 110) skin++;
+          if (
+            i >= 12 && i <= 15
+              ? data[j] > 75 && data[j] > data[j + 2]
+              : data[j] > data[j + 2] + 35 && data[j] > 110
+          )
+            skin++;
           if (front && Math.abs(data[j] - front[j]) > 20) changed++;
         }
         assert.ok(skin > 12000, name + ' missing skin');
