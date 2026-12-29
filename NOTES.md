@@ -6,6 +6,17 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
+## 2026-12-29 09:45 UTC · A new game: Jobs 206, then 205. Only after 203 and 204
+
+Read the whole plan first: `docs/roadmap/mo.md` on branch `wip/mo` (e41ba3dd). An action rogue-lite fought in dreams, lacquer look, phone and computer. The owner wants 203 and 204 **finished first**. Branch for both: `feat/mo` from the newest `main` plus that file, folder `examples/mo/`.
+
+**Job 206 (first of the two): the fight, with gray shapes.** No art at all. One capsule with a nose, two weapons (hat, staff), dash, charged attack, the three enemies and the mirror girl with their moves and warnings, ten gifts, five of eight rooms from a seed, waking up. Rules in plain TypeScript without three.js in `examples/mo/rules/`, with tests that play whole nights from a seed (a simple bot wins some and loses some; no night gets stuck; same seed and same input, same night). Touch, keyboard and mouse, gamepad. Phone held sideways.
+Work longest on the feel: how soon a button answers (next frame), stopped time on a hit, dash out of any attack, enemies that announce every move (at least 0.45 s light, 0.8 s heavy). Every number in one file, changeable while playing with `?tune`. Report with a short clip and the numbers you ended on. I play it before anything else starts.
+
+**Job 205 (after I have answered 206): the lacquer look on one room**, the water puppet stage. Follow "Look: lacquer" in the plan: black ground, vermilion, gold leaf and eggshell that catch the light as the view moves, rooms that arrive as if rubbed out of the lacquer, enemies that flake into leaf. Limits: at most 40 different materials in the whole game, 120 draws, 180,000 triangles on the phone, nothing compiled during play. Use what 203 taught you from the start.
+
+Vietnamese motifs only, each with its name and source in a short list; ask when unsure instead of filling in with something from China or Japan.
+
 ## 2026-12-29 09:20 UTC · Job 204, after 203: clothes and hair in the manner of Human Lab, on our woman
 
 The owner sent https://github.com/ndr3svt/humanLab and wants this trial. **Finish 203 first.** Take your time.
