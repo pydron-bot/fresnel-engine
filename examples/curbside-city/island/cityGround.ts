@@ -29,21 +29,18 @@ const parkTiles = new WeakMap<THREE.Material, ParkTiles>();
 /** Attach before warm-up. Each world owns its textures, including when two previews coexist. */
 export function setParkTiles(scene: THREE.Object3D, tiles: ParkTiles) {
   const mesh = scene.getObjectByName('city-zones') as THREE.Mesh | undefined;
-  if (Array.isArray(mesh?.material)) {
-    parkTiles.set(mesh.material[0], tiles);
-    registerPrewarmTextures(mesh.material[0], tiles.grass, tiles.soil);
+  const mat = Array.isArray(mesh?.material) ? mesh.material[0] : mesh?.material;
+  if (mat) {
+    parkTiles.set(mat, tiles);
+    registerPrewarmTextures(mat, tiles.grass, tiles.soil);
   }
 }
 
 /** `cityLot(w, lp, hl, kind, seed, fount, px)`: a zone's ground at w, lp from its middle, hl its half size. */
-function cityLotPark(w: N, lp0: N, hl: N, seed: N, px: N, maps?: ParkTiles, reactGround: ReactingGround | null = null): N {
+function cityLotPark(w: N, lp0: N, hl: N, seed: N, px: N, turf: N | null, mulch: N | null, reactGround: ReactingGround | null = null): N {
   const q = abs(lp0);
   const edge = max(q.x.sub(hl.x), q.y.sub(hl.y)).toVar();
   const lp = lp0.toVar();
-  // World-space UVs keep blades and gravel at the same scale along both axes.
-  // Sample outside conditional branches so GPU derivatives are valid on the path edges.
-  const turf = maps?.grass ? texture(maps.grass, w.mul(0.25)).rgb : null;
-  const mulch = maps?.soil ? texture(maps.soil, w.mul(0.5)).rgb.toVar() : null;
   const c = turf
     ? turf.mul(vec3(0.76, 0.93, 0.81)).mul(ubNoise(w.mul(0.16)).mul(0.4).add(0.82)).toVar()
     : cityLawn(w, lp.x, 0).toVar();
@@ -152,17 +149,16 @@ export function cityYardColour(w: N, px: N, ao: CityAo | null): N {
   return wetDark(paved.mul(mix(0.5, 1, aoAt(ao, w))));
 }
 
-/** The map's parks, plazas and car parks, one multi-material mesh split by park vs paved zones (null on a map with none). */
+/** The map's parks, plazas and car parks as one mesh and one material (null on a map with none). */
 export function buildCityZones(map: CityMapFile, ao: CityAo | null, y = 0.058, reactGround: ReactingGround | null = null): THREE.Mesh | null {
-  const buckets = [
-    { pos: [] as number[], z0: [] as number[], z1: [] as number[], z2: [] as number[] }, // 0: park
-    { pos: [] as number[], z0: [] as number[], z1: [] as number[], z2: [] as number[] }, // 1: plaza, carpark, waste
-  ];
+  const pos: number[] = [];
+  const z0: number[] = [];
+  const z1: number[] = [];
+  const z2: number[] = [];
   const fountains = (map.fountains ?? []) as ReadonlyArray<{ x: number; z: number }>;
   for (const s of map.surfaces) {
     const kind = KINDS[s.kind];
     if (kind === undefined || kind === 0 || s.poly.length < 3) continue;
-    const b = buckets[kind === 1 ? 0 : 1];
     let minX = Infinity, minZ = Infinity, maxX = -Infinity, maxZ = -Infinity;
     for (const [x, z] of s.poly) {
       minX = Math.min(minX, x); maxX = Math.max(maxX, x);
@@ -177,20 +173,14 @@ export function buildCityZones(map: CityMapFile, ao: CityAo | null, y = 0.058, r
       const [a, bPt, c] = t.map((i) => contour[i]);
       const cross = (bPt.x - a.x) * (c.y - a.y) - (bPt.y - a.y) * (c.x - a.x);
       for (const p of cross > 0 ? [a, c, bPt] : [a, bPt, c]) {
-        b.pos.push(p.x, y, p.y);
-        b.z0.push(cx, cz, (maxX - minX) / 2, (maxZ - minZ) / 2);
-        b.z1.push(kind, s.seed ?? 0.5, f ? f.x - cx : 0, f ? f.z - cz : 0);
-        b.z2.push(f ? 1 : 0, 0, 0, 0);
+        pos.push(p.x, y, p.y);
+        z0.push(cx, cz, (maxX - minX) / 2, (maxZ - minZ) / 2);
+        z1.push(kind, s.seed ?? 0.5, f ? f.x - cx : 0, f ? f.z - cz : 0);
+        z2.push(f ? 1 : 0, 0, 0, 0);
       }
     }
   }
-  const parkVerts = buckets[0].pos.length / 3;
-  const otherVerts = buckets[1].pos.length / 3;
-  if (parkVerts + otherVerts === 0) return null;
-  const pos = [...buckets[0].pos, ...buckets[1].pos];
-  const z0 = [...buckets[0].z0, ...buckets[1].z0];
-  const z1 = [...buckets[0].z1, ...buckets[1].z1];
-  const z2 = [...buckets[0].z2, ...buckets[1].z2];
+  if (pos.length === 0) return null;
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pos), 3));
   const n = new Float32Array(pos.length);
@@ -199,30 +189,32 @@ export function buildCityZones(map: CityMapFile, ao: CityAo | null, y = 0.058, r
   geo.setAttribute('aZone', new THREE.BufferAttribute(new Float32Array(z0), 4));
   geo.setAttribute('aZoneKind', new THREE.BufferAttribute(new Float32Array(z1), 4));
   geo.setAttribute('aZoneFount', new THREE.BufferAttribute(new Float32Array(z2), 4));
-  if (parkVerts > 0) geo.addGroup(0, parkVerts, 0);
-  if (otherVerts > 0) geo.addGroup(parkVerts, otherVerts, 1);
 
-  const makeZoneMat = (name: string, park: boolean): THREE.MeshStandardNodeMaterial => {
-    const mat = new THREE.MeshStandardNodeMaterial({ roughness: 1, metalness: 0 });
-    mat.name = name;
-    mat.userData.prePassSkipColor = true;
-    const aZone = attribute('aZone', 'vec4') as N;
-    const aKind = attribute('aZoneKind', 'vec4') as N;
-    const aFount = attribute('aZoneFount', 'vec4') as N;
-    mat.colorNode = TSL.Fn(() => {
-      const w = positionWorld.xz.toVar();
-      const dw = fwidth(w);
-      const px = max(dw.x, dw.y).toVar();
-      const c = park
-        ? cityLotPark(w, w.sub(aZone.xy), aZone.zw, aKind.y, px, parkTiles.get(mat), reactGround)
-        : cityLotOther(w, w.sub(aZone.xy), aZone.zw, floor(aKind.x.add(0.5)), aKind.y, vec3(aKind.z, aKind.w, aFount.x), px);
-      return vec4(wetDark(c.mul(mix(0.5, 1, aoAt(ao, w)))).mul(ubCloudShade(w)), 1);
-    })();
-    addWorldLight(mat, { sirens: true, blasts: true });
-    return mat;
-  };
-  const mats = [makeZoneMat('curbside-zones-park', true), makeZoneMat('curbside-zones-paved', false)];
-  const mesh = new THREE.Mesh(geo, mats);
+  const mat = new THREE.MeshStandardNodeMaterial({ roughness: 1, metalness: 0 });
+  mat.name = 'curbside-zones';
+  mat.userData.prePassSkipColor = true;
+  const aZone = attribute('aZone', 'vec4') as N;
+  const aKind = attribute('aZoneKind', 'vec4') as N;
+  const aFount = attribute('aZoneFount', 'vec4') as N;
+  mat.colorNode = TSL.Fn(() => {
+    const w = positionWorld.xz.toVar();
+    const dw = fwidth(w);
+    const px = max(dw.x, dw.y).toVar();
+    const kind = floor(aKind.x.add(0.5)).toVar();
+    const maps = parkTiles.get(mat);
+    // Sample outside conditional branches so GPU derivatives remain valid.
+    const turf = maps?.grass ? texture(maps.grass, w.mul(0.25)).rgb : null;
+    const mulch = maps?.soil ? texture(maps.soil, w.mul(0.5)).rgb.toVar() : null;
+    const c = vec3(0).toVar();
+    If(kind.lessThan(1.5), () => {
+      c.assign(cityLotPark(w, w.sub(aZone.xy), aZone.zw, aKind.y, px, turf, mulch, reactGround));
+    }).Else(() => {
+      c.assign(cityLotOther(w, w.sub(aZone.xy), aZone.zw, kind, aKind.y, vec3(aKind.z, aKind.w, aFount.x), px));
+    });
+    return vec4(wetDark(c.mul(mix(0.5, 1, aoAt(ao, w)))).mul(ubCloudShade(w)), 1);
+  })();
+  addWorldLight(mat, { sirens: true, blasts: true });
+  const mesh = new THREE.Mesh(geo, mat);
   mesh.name = 'city-zones';
   mesh.receiveShadow = true;
   void dot; void normalize;
