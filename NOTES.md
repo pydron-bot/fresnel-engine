@@ -6,6 +6,1125 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-29 · newest · Ella: the head changes its shape with the angle. Patch on 46fa9f03
+
+I saw 46fa9f03: clean work, and the cyan tracings are a good idea. The owner said of my last trial, which yours is built on: **"Still doesn't look right."** The reason is not another 4 mm. The drawing **changes the head with the angle**: ear and bow turn toward the reader, both eyes stay whole, the cheek bulges. One rigid head cannot fit all four pictures. So stop moving single measurements and do what animated films do: **a corrective shape for each angle, blended while the head turns.** The patch below is a trial of that. The owner has the pictures now and has not judged them yet.
+
+**What is in it** (`git apply` on 46fa9f03)
+- `child/angles.ts`, new: for `front`, `side`, `up` and `smile` the places of eyes, brows, nose, mouth, jaw, crown, ears, bow and loose lock, read from the drawing in pixels of the 640 square crop. `shapeForAngle` moves the vertices **only in the picture plane** and keeps the depth order. Ears and bow move as whole pieces, the loose lock is redrawn along the line of that view.
+- `hair.ts`: the long hair is **one wavy surface** with a rolled edge behind the ears, drawn flow lines and flicked ends, in place of the nine separate strips. Combed lines over the crown, a round bow.
+- Ink: the face keeps its full edge (`role === 'skull'`). With a coarser shell black scraps show at the nose.
+- Seven freckles of mixed sizes on each cheek, a closed row of small teeth, less blush, skin, hair and hoodie colors closer to the drawing, hood lower, front portrait turned by 0.1.
+- 29,946 triangles with ink for the close hoodie, 29,982 when smiling.
+
+**What it is not yet. Your work:**
+1. The shape is **baked in when she is made**, for one angle. For the game make them morph targets on head, hair and ink shell, computed once, with weights from the direction of the camera in head space. They must blend without a jump. Show a slow turn of 180 degrees in eight pictures.
+2. Only angles toward **her left** exist. The other side needs its own keys: bow hidden or just peeking, part on the near side. Do not simply mirror it. Behind and from above, as in play: weight zero, plain model.
+3. The **plain model** (`?plain`) must also look good alone. There the bow stands off the head and is now too big.
+4. Dream outfit: her hair on the left ends in a dark loop under the ear, and the bamboo staff covers her face when she looks up. Move the staff in portraits.
+5. Hair outline: a step beside the bow from the front and at the back in profile. Ends rounder, some have hard corners. The loose curl touches the hair behind it, in the drawing there is light between them.
+6. Far lash: a dark red patch at the outer corner when she looks up. Far ear in front and the ear in profile: outline broken, ear a little too large, its inside should be one simple curved line.
+7. In profile the hair edge at the neck is a straight cut. It should fall in a wave behind the ear.
+8. Phone version of all this, and all six outfits.
+
+**Checks here:** with the engine source of `feat/worn-cloth` 9dca5e56, `moChild` 15 of 15, and `moInk`, `moPortrait`, `moProfile` together 7 of 8. The one that fails counts four freckles on each cheek (`moPortrait.test.ts:44`). The drawing has more, so seven are meant: change that number and nothing else there. The typecheck here has only an old engine package, so run it yourself. Not checked: WebGPU, phone, moves, the full test run.
+
+The owner's answer to the pictures comes in the next note. Points 1 and 2 are worth starting now.
+
+```diff
+diff --git a/src/people/child/angles.ts b/src/people/child/angles.ts
+new file mode 100644
+index 0000000..cfa06ee
+--- /dev/null
++++ b/src/people/child/angles.ts
+@@ -0,0 +1,335 @@
++import * as T from 'three/webgpu';
++import type { Expression } from './face';
++import { fade, type Point } from './pattern';
++
++// The approved drawing changes its construction with the viewing angle. The
++// ear and the bow turn toward the reader and both eyes stay whole. A key holds
++// what the drawing shows at one angle, in pixels of its 640 square crop.
++type Dot = [x: number, y: number];
++export interface AngleKey {
++  yaw: number;
++  pitch: number;
++  tilt: number;
++  frame: { top: number; size: number; pan: number };
++  marks: Record<string, Dot>;
++  lift: number;
++  jaw: Dot[];
++  crown: Dot[];
++  ears: Record<'L' | 'R', [x: number, y: number, w: number, h: number, turn: number]>;
++  bow: [x: number, y: number, w: number, h: number, turn: number];
++  /** The loose lock beside the face: its line and its fullness. */
++  lock: { path: Dot[]; full: number };
++}
++export interface Parts {
++  marks: Record<string, Point>;
++  bow: { at: Point; turn: number };
++}
++
++function hull(points: Dot[]) {
++  const p = [...points].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
++  const half = (list: Dot[]) => {
++    const out: Dot[] = [];
++    for (const q of list) {
++      while (out.length > 1) {
++        const [a, b] = out.slice(-2);
++        if ((b[0] - a[0]) * (q[1] - a[1]) - (b[1] - a[1]) * (q[0] - a[0]) > 0) break;
++        out.pop();
++      }
++      out.push(q);
++    }
++    return out.slice(0, -1);
++  };
++  return [...half(p), ...half(p.reverse())];
++}
++function cast(ring: Dot[], c: Dot, d: Dot): Dot {
++  let far = 0;
++  for (let i = 0; i < ring.length; i++) {
++    const a = ring[i],
++      b = ring[(i + 1) % ring.length];
++    const ex = b[0] - a[0],
++      ey = b[1] - a[1],
++      det = d[0] * ey - d[1] * ex;
++    if (Math.abs(det) < 1e-9) continue;
++    const ax = a[0] - c[0],
++      ay = a[1] - c[1];
++    const t = (ax * ey - ay * ex) / det,
++      s = (ax * d[1] - ay * d[0]) / det;
++    if (s >= -1e-6 && s <= 1 + 1e-6) far = Math.max(far, t);
++  }
++  return [c[0] + d[0] * far, c[1] + d[1] * far];
++}
++function solve(m: number[][], b: number[][]) {
++  const n = m.length;
++  for (let i = 0; i < n; i++) {
++    let p = i;
++    for (let j = i + 1; j < n; j++) if (Math.abs(m[j][i]) > Math.abs(m[p][i])) p = j;
++    [m[i], m[p]] = [m[p], m[i]];
++    [b[i], b[p]] = [b[p], b[i]];
++    for (let j = 0; j < n; j++) {
++      if (j === i) continue;
++      const f = m[j][i] / m[i][i];
++      if (!f) continue;
++      for (let k = i; k < n; k++) m[j][k] -= f * m[i][k];
++      for (let k = 0; k < 2; k++) b[j][k] -= f * b[i][k];
++    }
++  }
++  return b.map((r, i) => r.map((v) => v / m[i][i]));
++}
++// A smooth plane warp that carries every mark onto its place in the drawing.
++function warp(from: Dot[], to: Dot[]) {
++  const n = from.length;
++  const phi = (a: Dot, b: Dot) => {
++    const q = (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2;
++    return q < 1e-9 ? 0 : 0.5 * q * Math.log(q);
++  };
++  const m = Array.from({ length: n + 3 }, (_, i) =>
++    Array.from({ length: n + 3 }, (_, j) => {
++      if (i < n && j < n) return phi(from[i], from[j]) + (i === j ? 90 : 0);
++      const [k, l] = i < n ? [i, j - n] : [j, i - n];
++      return k >= n ? 0 : [1, ...from[k]][l];
++    }),
++  );
++  const w = solve(m, [...to.map((p, i) => [p[0] - from[i][0], p[1] - from[i][1]]), [0, 0], [0, 0], [0, 0]]);
++  return (p: Dot): Dot => {
++    const out: Dot = [0, 0];
++    for (let k = 0; k < 2; k++) {
++      out[k] = w[n][k] + w[n + 1][k] * p[0] + w[n + 2][k] * p[1];
++      for (let i = 0; i < n; i++) out[k] += w[i][k] * phi(p, from[i]);
++    }
++    return out;
++  };
++}
++
++/** Moves the head in the picture plane of one key. Depth order stays as built. */
++export function shapeForAngle(
++  geometries: T.BufferGeometry[],
++  parts: Parts,
++  key: AngleKey,
++  pivot: T.Vector3,
++) {
++  const turn = new T.Matrix4()
++    .makeRotationY(key.yaw)
++    .multiply(new T.Matrix4().makeTranslation(pivot))
++    .multiply(new T.Matrix4().makeRotationFromEuler(new T.Euler(key.pitch, 0, key.tilt)))
++    .multiply(new T.Matrix4().makeTranslation(pivot.clone().negate()));
++  const back = turn.clone().invert();
++  const turnMm = turn.clone().setPosition(new T.Vector3().setFromMatrixPosition(turn).multiplyScalar(1000));
++  const mm = key.frame.size / 0.64;
++  const paper = ([x, y]: Dot): Dot => [
++    x * mm - (key.frame.size / 2 + key.frame.pan) * 1000,
++    key.frame.top * 1000 - y * mm,
++  ];
++  const v = new T.Vector3();
++  const see = (p: Point) =>
++    v
++      .set(...p)
++      .multiplyScalar(0.001)
++      .applyMatrix4(turn)
++      .multiplyScalar(1000);
++  const flat = (p: Point): Dot => {
++    see(p);
++    return [v.x, v.y];
++  };
++  const from: Dot[] = [],
++    to: Dot[] = [];
++  const middle = (list: Dot[]): Dot => [
++    list.reduce((s, p) => s + p[0], 0) / list.length,
++    list.reduce((s, p) => s + p[1], 0) / list.length,
++  ];
++  for (const [name, dot] of Object.entries(key.marks)) {
++    from.push(flat(parts.marks[name]));
++    to.push(paper(dot));
++  }
++  const c0 = middle(from),
++    c1 = middle(to);
++  const cloud = (role: string) =>
++    geometries.flatMap((g) => {
++      const names = g.userData.parts as string[],
++        p = g.attributes.position;
++      return names.flatMap((n, i): Dot[] =>
++        n === role ? [flat([p.getX(i) * 1000, p.getY(i) * 1000, p.getZ(i) * 1000])] : [],
++      );
++    });
++  for (const [role, dots] of [
++    ['skull', key.jaw],
++    ['crown', key.crown],
++  ] as const) {
++    const ring = hull(cloud(role));
++    for (const dot of dots) {
++      const q = paper(dot);
++      from.push(cast(ring, c0, [q[0] - c1[0], q[1] - c1[1]]));
++      to.push(q);
++    }
++  }
++  const shift = warp(from, to);
++  // The ears are placed as whole pieces.
++  const ear = (side: 'L' | 'R') => {
++    const points = cloud('ear' + side);
++    const [x, y, w, h, a] = key.ears[side];
++    const xs = points.map((p) => p[0]),
++      ys = points.map((p) => p[1]);
++    const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
++    const goal = paper([x, y]),
++      sx = (w * mm) / (x1 - x0),
++      sy = (h * mm) / (y1 - y0);
++    return (p: Dot): Dot => {
++      const u = (p[0] - (x0 + x1) / 2) * sx,
++        t = (p[1] - (y0 + y1) / 2) * sy;
++      return [goal[0] + u * Math.cos(a) - t * Math.sin(a), goal[1] + u * Math.sin(a) + t * Math.cos(a)];
++    };
++  };
++  const ears = { earL: ear('L'), earR: ear('R') };
++  const goal = paper([key.bow[0], key.bow[1]]);
++  const { at, turn: angle } = parts.bow;
++  let front = -1e9;
++  const moved: { g: T.BufferGeometry; i: number; q: T.Vector3 }[] = [];
++  const bows: typeof moved = [];
++  for (const g of geometries) {
++    const p = g.attributes.position,
++      names = g.userData.parts as string[];
++    for (let i = 0; i < p.count; i++) {
++      const name = names[i];
++      if (!name) continue;
++      const q = new T.Vector3().fromBufferAttribute(p, i).multiplyScalar(1000);
++      if (name === 'lock') continue;
++      if (name === 'bow') {
++        const x = q.x - at[0],
++          z = q.z - at[2];
++        q.set(x * Math.cos(angle) - z * Math.sin(angle), q.y - at[1], x * Math.sin(angle) + z * Math.cos(angle));
++        bows.push({ g, i, q });
++        continue;
++      }
++      const share = name === 'long' ? fade(q.y, 930, 1085) : 1;
++      see(q.toArray());
++      const place: Dot = [v.x, v.y];
++      let next: Dot;
++      if (name === 'earL' || name === 'earR') next = ears[name](place);
++      else {
++        const d = shift(place);
++        next = [place[0] + d[0] * share, place[1] + d[1] * share];
++      }
++      q.set(next[0], next[1], v.z + (name.startsWith('ear') ? key.lift : 0));
++      if (Math.hypot(q.x - goal[0], q.y - goal[1]) < 34) front = Math.max(front, q.z);
++      moved.push({ g, i, q });
++    }
++  }
++  // Redraw the lock along the line of this view, at its own depth.
++  const guide = new T.CatmullRomCurve3(
++    key.lock.path.map((dot) => new T.Vector3(...paper(dot), 0)),
++    false,
++    'centripetal',
++  );
++  for (const g of geometries) {
++    const names = g.userData.parts as string[],
++      p = g.attributes.position;
++    const patch = g.userData.patches.find((c: { base: number }) => names[c.base] === 'lock');
++    if (!patch) continue;
++    const { base, cols, rows } = patch;
++    for (let j = 0; j <= rows; j++) {
++      const ring = Array.from({ length: cols }, (_, i) =>
++        new T.Vector3().fromBufferAttribute(p, base + j * cols + i).multiplyScalar(1000).applyMatrix4(turnMm),
++      );
++      const c = ring.reduce((s, q) => s.add(q), new T.Vector3()).divideScalar(cols);
++      const r = Math.max(...ring.map((q) => q.distanceTo(c))) * key.lock.full;
++      const o = guide.getPoint(j / rows),
++        t = guide.getTangent(j / rows);
++      for (let i = 0; i < cols; i++) {
++        const a = (i / cols) * Math.PI * 2;
++        moved.push({
++          g,
++          i: base + j * cols + i,
++          q: new T.Vector3(o.x - t.y * r * Math.cos(a), o.y + t.x * r * Math.cos(a), c.z + r * Math.sin(a)),
++        });
++      }
++    }
++  }
++  const [, , w, h, tip] = key.bow;
++  for (const item of bows) {
++    const { q } = item,
++      x = (q.x * w * mm) / 108,
++      y = (q.y * h * mm) / 62;
++    q.set(
++      goal[0] + x * Math.cos(tip) - y * Math.sin(tip),
++      goal[1] + x * Math.sin(tip) + y * Math.cos(tip),
++      front + 9 + q.z,
++    );
++    moved.push(item);
++  }
++  for (const { g, i, q } of moved) {
++    q.multiplyScalar(0.001).applyMatrix4(back);
++    g.attributes.position.setXYZ(i, q.x, q.y, q.z);
++  }
++  for (const g of geometries) g.attributes.position.needsUpdate = true;
++}
++
++const front: AngleKey = {
++  yaw: 0.1, pitch: 0, tilt: 0,
++  frame: { top: 1.317, size: 0.394, pan: 0 },
++  marks: {
++    outR: [192, 365], inR: [275, 368], topR: [234, 335], lowR: [237, 392],
++    inL: [381, 371], outL: [456, 360], topL: [419, 330], lowL: [413, 390],
++    brow1R: [198, 317], brow2R: [236, 291], brow3R: [282, 301],
++    brow3L: [380, 301], brow2L: [419, 281], brow1L: [464, 304],
++    nose: [337, 408], mouthR: [274, 456], mouthL: [386, 454], mouthM: [331, 472],
++  },
++  lift: 6,
++  lock: { path: [[492, 150], [516, 226], [540, 305], [584, 388], [597, 440], [573, 494], [558, 536], [580, 580], [612, 622]], full: 1.5 },
++  jaw: [[477, 282], [479, 358], [475, 416], [458, 474], [416, 515], [378, 538], [330, 547], [275, 538], [230, 512], [192, 477], [173, 422], [165, 358]],
++  crown: [[275, 53], [230, 58], [179, 74], [138, 100], [102, 138], [74, 176], [54, 214], [31, 288], [320, 59], [371, 83], [400, 113], [448, 122], [486, 150], [518, 198], [538, 250], [546, 301]],
++  ears: { R: [146, 427, 74, 92, 0.24], L: [491, 412, 44, 92, -0.12] },
++  bow: [134, 234, 109, 69, 0.04],
++};
++const side: AngleKey = {
++  yaw: Math.PI / 2, pitch: 0, tilt: 0,
++  frame: { top: 1.307, size: 0.394, pan: -0.003 },
++  marks: {
++    outR: [445, 336], topR: [480, 315], lowR: [480, 374],
++    brow1R: [434, 299], brow2R: [478, 264], brow3R: [511, 279],
++    nose: [546, 400],
++  },
++  lift: 24,
++  lock: { path: [[380, 250], [382, 270], [384, 300], [384, 330], [384, 340], [384, 350]], full: 0.5 },
++  jaw: [[528, 256], [530, 282], [517, 339], [536, 422], [541, 442], [531, 458], [528, 477], [517, 493], [505, 512], [480, 524], [442, 527], [390, 516]],
++  crown: [[250, 54], [200, 62], [150, 82], [110, 108], [80, 140], [55, 178], [36, 220], [330, 66], [390, 74], [441, 107], [486, 111], [518, 134], [537, 180]],
++  ears: { R: [317, 408, 82, 99, 0], L: [360, 408, 20, 20, 0] },
++  bow: [315, 237, 124, 77, -0.05],
++};
++const up: AngleKey = {
++  yaw: 0.36, pitch: -0.2, tilt: 0.27,
++  frame: { top: 1.281, size: 0.411, pan: 0.032 },
++  marks: {
++    outR: [261, 301], inR: [347, 291], topR: [307, 257], lowR: [300, 315],
++    inL: [429, 246], outL: [479, 234], topL: [456, 206], lowL: [447, 267],
++    brow1R: [254, 252], brow2R: [288, 212], brow3R: [328, 216],
++    brow3L: [411, 182], brow2L: [435, 160], brow1L: [466, 173],
++    nose: [424, 300], mouthR: [417, 368], mouthL: [449, 349], mouthM: [434, 359],
++  },
++  lift: 0,
++  lock: { path: [[500, 150], [518, 232], [566, 276], [572, 330], [538, 374], [540, 408], [562, 418], [580, 402], [570, 385]], full: 1 },
++  jaw: [[490, 198], [496, 243], [512, 275], [518, 320], [509, 371], [480, 416], [442, 436], [397, 443], [346, 438], [301, 426], [256, 403]],
++  crown: [[237, 22], [186, 29], [115, 64], [64, 109], [38, 147], [22, 192], [18, 230], [288, 31], [320, 29], [358, 40], [389, 62], [416, 64], [448, 72], [499, 128], [515, 166], [521, 198]],
++  ears: { R: [205, 392, 96, 82, 0], L: [480, 300, 14, 20, 0] },
++  bow: [152, 179, 102, 61, 0.05],
++};
++const smile: AngleKey = {
++  ...up,
++  yaw: 0.31, pitch: -0.19, tilt: 0.18,
++  frame: { top: 1.291, size: 0.409, pan: 0.033 },
++  marks: {
++    outR: [256, 306], inR: [342, 298], topR: [301, 261], lowR: [301, 315],
++    inL: [437, 264], outL: [498, 246], topL: [470, 227], lowL: [461, 280],
++    brow1R: [246, 256], brow2R: [285, 206], brow3R: [328, 211],
++    brow3L: [420, 193], brow2L: [454, 168], brow1L: [492, 195],
++    nose: [424, 312], mouthR: [334, 382], mouthL: [475, 347], mouthM: [406, 368], mouthB: [416, 427],
++  },
++  lift: 0,
++  lock: { path: [[536, 200], [538, 300], [578, 334], [597, 372], [564, 408], [554, 440], [572, 457], [594, 446], [592, 430]], full: 1 },
++  jaw: [[509, 205], [512, 250], [531, 301], [538, 352], [528, 397], [499, 442], [461, 470], [410, 480], [358, 475], [314, 464], [275, 442], [246, 419]],
++  crown: [[262, 20], [198, 32], [147, 58], [102, 96], [70, 141], [51, 192], [46, 237], [307, 27], [358, 32], [397, 48], [419, 66], [448, 67], [474, 75], [512, 106], [531, 128], [549, 166], [557, 198]],
++  ears: { R: [198, 394, 94, 84, 0], L: [500, 310, 14, 20, 0] },
++  bow: [168, 172, 106, 62, 0.02],
++};
++export const angles = { front, side, up, smile };
++export type Angle = keyof typeof angles;
++export const angleFor = (expression: Expression, yaw: number): Angle =>
++  yaw > 1 ? 'side' : expression === 'notice' ? 'up' : expression === 'smile' ? 'smile' : 'front';
+diff --git a/src/people/child/face.ts b/src/people/child/face.ts
+index 886d5fa..495c106 100644
+--- a/src/people/child/face.ts
++++ b/src/people/child/face.ts
+@@ -98,11 +98,12 @@ export function face(close: boolean, expression: Expression) {
+     for (let i = heights.length - 1; i > 0; i -= 2) heights.splice(i, 0, (heights[i - 1] + heights[i]) / 2);
+   }
+   g.ink = 'skull';
++  g.part = 'skull';
+   g.surface(
+-    close ? 42 : 24,
++    close ? 34 : 24,
+     heights.length - 1,
+     'head',
+-    0xffbd89,
++    0xfdb682,
+     (u, _v, _i, j) => {
+       const a = (u - 0.5) * 2 * Math.PI;
+       const angle = a - 0.65 * Math.sin(a);
+@@ -122,6 +123,7 @@ export function face(close: boolean, expression: Expression) {
+   );
+   g.ink = undefined;
+   const skull = g.vertexCount;
++  g.part = '';
+   g.loft(
+     'neck',
+     skin,
+@@ -139,6 +141,7 @@ export function face(close: boolean, expression: Expression) {
+     // A rolled helix surrounding a recessed, warmer bowl. The back
+     // tucks into the temple even when the head is turned in profile.
+     const ear = g.vertexCount;
++    g.part = s > 0 ? 'earL' : 'earR';
+     g.ink = 'ear';
+     const rings = [
+       [0, 103],
+@@ -155,7 +158,7 @@ export function face(close: boolean, expression: Expression) {
+       cols,
+       rings.length - 1,
+       'head',
+-      0xffbd89,
++      0xfdb682,
+       (u, _v, _i, j) => {
+         const [r, x] = rings[j],
+           a = 2 * Math.PI * u;
+@@ -182,6 +185,7 @@ export function face(close: boolean, expression: Expression) {
+     );
+     // A clipped iris spans the aperture. The lid cuts the top and just
+     // touches the bottom. Its two reflections share the glance joint.
++    g.part = 'face';
+     const eyeRadius = still || grin ? 20 : 23;
+     const eye = (a: number, v: number, h: number): Point => {
+       const x = s * (55 + eyeRadius * a);
+@@ -190,6 +194,11 @@ export function face(close: boolean, expression: Expression) {
+         1088 + (still ? 3 : 0) + (set ? 6 : 2) * a + (joy ? 12 * (1 - a * a) : k * (v * (set ? 27 : 33) - 14));
+       return cheek(x, y, h);
+     };
++    const name = s > 0 ? 'L' : 'R';
++    g.marks['out' + name] = eye(1, 1, 7);
++    g.marks['in' + name] = eye(-1, 1, 7);
++    g.marks['top' + name] = eye(0, 1, 7);
++    g.marks['low' + name] = eye(0, 0, 3);
+     const gaze = s > 0 ? 'gazeL' : 'gazeR';
+     if (!joy) {
+       g.surface(n, 3, 'eyes', 0xfff5de, (u, v) => eye(2 * u - 1, v, 3.2));
+@@ -205,8 +214,7 @@ export function face(close: boolean, expression: Expression) {
+         });
+       }
+       for (const [du, dv, r] of [
+-        [-6, 0.69, 4.25],
+-        [7, 0.35, 1.6],
++        [-5, 0.7, 3.1],
+       ]) {
+         g.surface(
+           close ? 11 : 7,
+@@ -232,18 +240,25 @@ export function face(close: boolean, expression: Expression) {
+       3,
+       0.2,
+     );
+-    g.surface(n, 1, 'brows', ink, (u, v) => {
++    const brow = (u: number, v: number) => {
+       const y = set
+         ? 1118 + u * 24
+         : (still || grin ? 1130 : 1121) + 8 * Math.sin(Math.PI * u) - s * (still ? 6 : 0.8) - u * 3;
+-      return cheek(s * (24 + 55 * u), y + (v - 0.5) * (3 + 11 * Math.sin(Math.PI * u)), 4);
+-    });
++      return cheek(s * (24 + 55 * u), y + (v - 0.5) * (3 + 9 * Math.sin(Math.PI * u)), 4);
++    };
++    g.surface(n, 1, 'brows', ink, brow);
++    g.marks['brow3' + name] = brow(0, 0.5);
++    g.marks['brow2' + name] = brow(0.5, 0.5);
++    g.marks['brow1' + name] = brow(1, 0.5);
+     if (close)
+       for (const [x, y, r] of [
+-        [24, 1061, 2.2],
+-        [42, 1066, 2.1],
+-        [53, 1056, 2.5],
+-        [69, 1063, 2.2],
++        [23, 1063, 1.3],
++        [36, 1070, 1.5],
++        [44, 1060, 2.3],
++        [54, 1067, 1.6],
++        [58, 1055, 1.9],
++        [68, 1063, 2.4],
++        [77, 1056, 1.4],
+       ]) {
+         g.surface(
+           7,
+@@ -273,6 +288,11 @@ export function face(close: boolean, expression: Expression) {
+       grin ? z : z * (0.2 + 0.8 * Math.abs(a)),
+     );
+   };
++  g.marks.nose = cheek(0, 1065);
++  g.marks.mouthR = mouth(0, 0, 4);
++  g.marks.mouthL = mouth(1, 0, 4);
++  g.marks.mouthM = mouth(0.5, 0, 4);
++  g.marks.mouthB = mouth(0.5, 1, 4);
+   g.surface(n, 4, 'mouth', 0x561e1b, (u, v) => mouth(u, v, 3));
+   g.stroke(
+     'mouth',
+@@ -283,16 +303,16 @@ export function face(close: boolean, expression: Expression) {
+   );
+   if (grin) {
+     for (const [a, b, length] of [
+-      [0.08, 0.24, 0.33],
+-      [0.24, 0.41, 0.39],
+-      [0.51, 0.7, 0.36],
+-      [0.7, 0.88, 0.32],
++      [0.17, 0.33, 0.27],
++      [0.335, 0.5, 0.35],
++      [0.505, 0.66, 0.33],
++      [0.665, 0.8, 0.26],
+     ]) {
+       g.surface(5, 2, 'mouth', 0xfff0cf, (u, v) =>
+-        mouth(mix(a, b, u), 0.04 + v * length * (0.8 + 0.2 * Math.sin(u * Math.PI)), 5),
++        mouth(mix(a, b, u), 0.04 + v * length * Math.pow(Math.sin(Math.PI * (0.12 + 0.76 * u)), 0.45), 5),
+       );
+     }
+-    g.surface(n, 2, 'mouth', 0xf37985, (u, v) =>
++    g.surface(n, 2, 'mouth', 0xf0706c, (u, v) =>
+       mouth(0.16 + 0.68 * u, 0.96 - 0.45 * v * Math.sin(Math.PI * u), 6),
+     );
+   }
+@@ -331,14 +351,14 @@ export function face(close: boolean, expression: Expression) {
+       ).normalize();
+       normal.setXYZ(i, p.x, p.y, p.z);
+       const fringe = 1148 + 64 * bell((x - 42) / 53);
+-      tint.lerp(blush, 0.71 * bell((Math.abs(x) - 63) / 32) * bell((y - 1054) / 21));
++      tint.lerp(blush, 0.48 * bell((Math.abs(x) - 63) / 32) * bell((y - 1054) / 21));
+       tint.lerp(shade, 0.36 * fade(y, fringe - 15, fringe + 8));
+     } else tint.lerp(shade, 0.92 * fade(y, 940, 979));
+     color.setXYZ(i, tint.r, tint.g, tint.b);
+   }
+   for (const { ear, cols } of bowls)
+     for (let i = ear; i < ear + 3 * cols; i++) {
+-      tint.set(0xffbd89).lerp(shade, [0.98, 0.95, 0.59][Math.floor((i - ear) / cols)]);
++      tint.set(0xfdb682).lerp(shade, [0.98, 0.95, 0.59][Math.floor((i - ear) / cols)]);
+       color.setXYZ(i, tint.r, tint.g, tint.b);
+     }
+   geometry.userData.skull = skull;
+diff --git a/src/people/child/hair.ts b/src/people/child/hair.ts
+index 7d781f9..845f77b 100644
+--- a/src/people/child/hair.ts
++++ b/src/people/child/hair.ts
+@@ -1,7 +1,7 @@
+ import { CatmullRomCurve3, Vector3 } from 'three/webgpu';
+-import { Pattern, type Point, type Binding, fade } from './pattern';
+-const dark = 0x3a2c28,
+-  warm = 0x4a3933;
++import { Pattern, type Point, type Binding, fade, mix } from './pattern';
++const dark = 0x3c2e2a,
++  warm = 0x41332e;
+ const moving: Binding = ([, y]) =>
+   y > 1030
+     ? ['head', 'mane', 1 - fade(y, 1030, 1090)]
+@@ -9,11 +9,11 @@ const moving: Binding = ([, y]) =>
+       ? ['mane', 'plait', 1 - fade(y, 874, 948)]
+       : ['plait', 'tip', 1 - fade(y, 762, 821)];
+ 
+-function strand(g: Pattern, bone: Binding, points: Point[], width: number[], tone = dark, d = 0.8, detail = 1) {
++function strand(g: Pattern, bone: Binding, points: Point[], width: number[], tone = dark, d = 0.8, detail = 1, plain = false) {
+   const path = new CatmullRomCurve3(points.map((p) => new Vector3(...p)));
+   const n = Math.ceil((points.length - 1) * (g.close ? 3 : 2) * detail);
+   const line = path.getPoints(n);
+-  const around = g.close ? 8 : 6;
++  const around = plain ? 6 : g.close ? 8 : 6;
+   // Sample the ink and the lock from one guide. A tiny outward offset
+   // keeps the lines attached as the tips follow the head.
+   function at(turn: number, j: number, pad = 0): Point {
+@@ -34,7 +34,7 @@ function strand(g: Pattern, bone: Binding, points: Point[], width: number[], ton
+   g.ink = tone === 0xfa6b8f ? 'bow' : 'hair';
+   g.surface(around, n, bone, tone, (u, _v, _i, j) => at(u * Math.PI * 2, j), true);
+   g.ink = undefined;
+-  if (g.close && (tone === warm || tone === dark) && points.length >= 5) {
++  if (g.close && !plain && (tone === warm || tone === dark) && points.length >= 5) {
+     const sign = Math.sign(points[0][0]) || 1;
+     for (const [a, color] of [
+       [Math.PI / 2, 0x211613],
+@@ -52,22 +52,51 @@ function strand(g: Pattern, bone: Binding, points: Point[], width: number[], ton
+ function bow(g: Pattern, bone: Binding, x: number, y: number, z: number, scale: number, turn = 0) {
+   const start = g.points.length;
+   const pink = 0xfa6b8f;
++  g.ink = 'bow';
+   for (const s of [-1, 1]) {
+-    const v = (a: number, b: number, c: number): Point => [x + s * scale * a, y + b * scale, z + c * scale];
+-    strand(g, bone, [v(5, 1, 0), v(17, 2, 2), v(28, 4, 1), v(31, 4, 0)], [9, 15, 17, 3], pink, 0.5);
+-    g.stroke(bone, 0xcd345a, [v(5, 0, 6), v(17, 2, 10)], 2, 0.1);
++    // Full, soft loops: narrow at the knot, tall and rounded outside.
++    const ring = [
++      [3, 8, 0],
++      [13, 13, 0],
++      [27, 23, 1],
++      [39, 28, 2],
++      [48, 28, 3],
++      [53, 22, 3],
++      [54.5, 1, 3],
++    ];
++    g.surface(
++      g.close ? 14 : 8,
++      ring.length - 1,
++      bone,
++      pink,
++      (u, _v, _i, j) => {
++        const [a, r, lift] = ring[j],
++          t = u * Math.PI * 2;
++        return [
++          x + s * a * scale,
++          y + (r * Math.cos(t) + s * lift) * scale,
++          z + (0.4 * r * Math.sin(t) + 2) * scale,
++        ];
++      },
++      true,
++    );
+   }
+-  g.ink = 'bow';
+   g.loft(
+     bone,
+     pink,
+     [
+-      [y + 11 * scale, 4, 6, x, z],
+-      [y, 11 * scale, 11 * scale, x, z],
+-      [y - 10 * scale, 5, 6, x, z],
++      [y + 12 * scale, 1, 1, x, z + 4],
++      [y + 11 * scale, 8 * scale, 9 * scale, x, z + 4],
++      [y - 11 * scale, 8 * scale, 9 * scale, x, z + 4],
++      [y - 12 * scale, 1, 1, x, z + 4],
+     ],
+     8,
+   );
++  for (const s of [-1, 1])
++    g.stroke(bone, 0xcd345a, [
++      [x + s * 10 * scale, y + 1, z + 9 * scale],
++      [x + s * 25 * scale, y + 3, z + 12 * scale],
++    ], 1.3, 0.2, 3);
+   g.ink = undefined;
+   if (turn) {
+     const c = Math.cos(turn),
+@@ -82,24 +111,25 @@ function bow(g: Pattern, bone: Binding, x: number, y: number, z: number, scale:
+ }
+ export function hair(g: Pattern, braid: boolean) {
+   g.outline = true;
++  g.part = 'crown';
+   const ink = 0x1a1212;
+   // Sweep the hairline down from a part above the left eye.
++  const cap = (a: number, v: number, pad = 0): Point => {
++    const c = Math.cos(a);
++    const part = Math.exp(-((a - 0.36) ** 2) / 0.17);
++    const angle = v * (2.16 - 0.86 * c - 0.32 * part - 0.38 * Math.sin(a) ** 4);
++    return [
++      (135 + pad) * Math.sin(angle) * Math.sin(a),
++      1136 + (144 + pad) * Math.cos(angle),
++      -2 + (145 + pad) * Math.sin(angle) * c - 18 * Math.max(0, c) * fade(v, 0.72, 1),
++    ];
++  };
+   g.surface(
+     g.close ? 42 : 27,
+     g.close ? 16 : 11,
+     'head',
+     dark,
+-    (u, v) => {
+-      const a = (u - 0.5) * Math.PI * 2;
+-      const c = Math.cos(a);
+-      const part = Math.exp(-((a - 0.36) ** 2) / 0.17);
+-      const angle = v * (2.16 - 0.86 * c - 0.32 * part - 0.38 * Math.sin(a) ** 4);
+-      return [
+-        135 * Math.sin(angle) * Math.sin(a),
+-        1136 + 144 * Math.cos(angle),
+-        -2 + 145 * Math.sin(angle) * c - 18 * Math.max(0, c) * fade(v, 0.72, 1),
+-      ];
+-    },
++    (u, v) => cap((u - 0.5) * Math.PI * 2, v),
+     true,
+   );
+   g.outline = false;
+@@ -131,12 +161,12 @@ export function hair(g: Pattern, braid: boolean) {
+     'head',
+     [
+       [49, 1229, 66],
+-      [80, 1209, 66],
+-      [108, 1174, 54],
+-      [113, 1133, 35],
+-      [108, 1090, 41],
+-      [108, 1054, 41],
+-      [121, 1010, 35],
++      [82, 1209, 64],
++      [112, 1174, 46],
++      [126, 1133, 18],
++      [128, 1096, 2],
++      [130, 1054, -6],
++      [134, 1010, -10],
+     ],
+     [11, 20, 21, 18, 18, 15, 0.2],
+     warm,
+@@ -157,24 +187,73 @@ export function hair(g: Pattern, braid: boolean) {
+     dark,
+     0.76,
+   );
++  for (const s of [-1, 1])
++    strand(
++      g,
++      'head',
++      [
++        [s * 108, 1172, 52],
++        [s * 119, 1134, 26],
++        [s * 122, 1114, 2],
++        [s * 120, 1100, -26],
++        [s * 116, 1086, -52],
++      ],
++      [10, 18, 16, 16, 8],
++      dark,
++      0.9,
++      0.7,
++      true,
++    );
++  g.part = 'lock';
+   strand(
+     g,
+     'lock',
+     [
+-      [107, 1171, 60],
+-      [120, 1131, 55],
+-      [144, 1092, 55],
+-      [141, 1064, 65],
+-      [123, 1038, 81],
+-      [126, 998, 91],
+-      [141, 1007, 93],
++      [104, 1168, 62],
++      [122, 1128, 58],
++      [148, 1088, 58],
++      [152, 1056, 60],
++      [134, 1026, 64],
++      [130, 1000, 68],
++      [142, 980, 72],
++      [156, 984, 74],
++      [154, 994, 74],
+     ],
+-    [11, 10, 8, 7, 6, 5, 1],
++    [1, 9, 9.5, 8, 7, 6, 4.5, 3, 0.4],
+     warm,
+     0.95,
+-    1.75,
++    1,
++    true,
+   );
++  g.part = 'crown';
+   if (g.close) {
++    // Fine lines follow the comb strokes from the part.
++    for (const line of [
++      [
++        [30, 1256, 72],
++        [-30, 1240, 92],
++        [-84, 1192, 88],
++        [-118, 1130, 54],
++      ],
++      [
++        [44, 1246, 74],
++        [4, 1240, 100],
++        [-48, 1208, 116],
++        [-92, 1160, 92],
++      ],
++      [
++        [-12, 1281, 10],
++        [-70, 1254, 22],
++        [-118, 1196, 28],
++        [-136, 1140, 16],
++      ],
++      [
++        [60, 1248, 60],
++        [98, 1214, 56],
++        [122, 1168, 44],
++      ],
++    ] as Point[][])
++      g.stroke('head', ink, line, 1.1, 0.2, 2);
+     for (const line of [
+       [
+         [40, 1234, 74],
+@@ -196,22 +275,23 @@ export function hair(g: Pattern, braid: boolean) {
+         [110, 1174, 71],
+         [121, 1133, 46],
+       ],
+-      [
+-        [4, 1277, 27],
+-        [-54, 1258, 56],
+-        [-103, 1212, 62],
+-        [-126, 1152, 47],
+-      ],
+-      [
+-        [13, 1279, -21],
+-        [-46, 1268, -36],
+-        [-104, 1215, -58],
+-        [-128, 1174, -21],
+-      ],
+     ] as Point[][])
+       g.stroke('head', ink, line, 1.7, 0.28, 3);
+   }
+-  bow(g, 'head', -143, 1170, 16, 1.12, -1.08);
++  // The combing runs over the crown and into the waves below.
++  if (g.close)
++    for (const a of [-1.15, -1.5, -1.9, -2.35, -2.85, 1.35, 1.75, 2.2, 2.7])
++      g.stroke(
++        'head',
++        ink,
++        Array.from({ length: 7 }, (_, i) => cap(a + 0.34 * Math.sin(i / 2.4) * Math.sign(a) * -1, 0.2 + (i / 6) * 0.72, 0.6)),
++        0.5,
++        1.4,
++        2,
++      );
++  g.part = 'bow';
++  bow(g, 'head', -143, 1170, 16, 1, -1.08);
++  g.part = 'long';
+   if (braid) {
+     // Plait travels around the shoulder, then lies in front of the tunic.
+     for (let j = 0; j < 3; j++) {
+@@ -269,81 +349,99 @@ export function hair(g: Pattern, braid: boolean) {
+       [14, 22, 24, 25, 20, 8],
+     );
+   } else {
+-    // Nine overlapping waves at the back, two around the ears and
+-    // four curled ends in front. Vary the phase to avoid a comb edge.
+-    for (let i = -4; i <= 4; i++) {
+-      const tip = [726, 693, 667, 650, 658, 681, 695, 727, 740][i + 4];
+-      const x = i * 36,
+-        s = i < 0 ? -1 : 1,
+-        z = -138 + i * i * 4.7,
+-        dy = 19 * Math.sin(i * 2.9 + 0.54);
+-      const path: Point[] = [
+-        [x * 0.56, 1204, z * 0.62],
+-        [x * 0.79, 1141, z * 0.91],
+-        [x, 1047 + dy, z - 3],
+-        [x + 21 * s, 972 + dy, z - 33],
+-        [x - 6 * s, 905 + dy, z - 22],
+-        [x + 23 * s, 827 + dy * 0.42, z - 52],
+-        [x - 7 * s, tip + 60, z - 29],
+-        [x + 9 * s, tip + 17, z - 41],
+-        [x + 28 * s, tip + 7, z - 17],
++    // One mass around the back of the head, as in the drawing. Its edge rolls
++    // under behind the ears and the hem ends in soft points of its own.
++    const span = 1.46,
++      low = 640;
++    const beat = (y: number) => ((1112 - y) / 124) * Math.PI * 2;
++    const hem = (k: number) => {
++      const p = (k + 1) * 4.5,
++        n = Math.floor(p);
++      return low + [96, 52, 24, 0, 14, 6, 30, 60, 100, 100][Math.min(9, n)] + 58 * Math.abs(2 * (p - n) - 1) ** 1.6;
++    };
++    const mass = (k: number, y: number, pad = 0): Point => {
++      const turn = Math.PI + k * span,
++        s = Math.sin(turn),
++        c = Math.cos(turn);
++      const under = Math.sqrt(Math.max(0, 1 - (Math.max(0, y - 1136) / 144) ** 2));
++      const fall = fade(1135 - y, 0, 230);
++      const wave = 18 * Math.sin(beat(y) - 0.7 + 0.8 * k) * fade(1135 - y, 10, 130);
++      const roll = Math.sqrt(Math.max(0, 1 - (Math.max(0, Math.abs(k) - 0.72) / 0.28) ** 2));
++      const taper = 26 * fade(1 - (y - low) / 240, 0, 1);
++      const flute = 3.5 * Math.cos(k * span * 9 + Math.sin(beat(y))) * fall;
++      const rx = 131 * under + (k > 0 ? 82 : 44) * fall + wave + flute - taper + pad,
++        rz = 137 * under + 92 * fall + wave + flute - taper + pad;
++      const deep = 0.5 + 0.5 * roll;
++      return [
++        s * rx * deep + 7 * fall * Math.cos(beat(y)),
++        y,
++        -4 + c * rz * deep + (18 * fade(1060 - y, 0, 70) - 8 * fall) * (1 - roll),
+       ];
+-      strand(g, moving, path, [31, 37, 40, 41, 39, 33, 25, 13, 0.15], i % 2 ? dark : warm, 1.14, 0.72);
+-      if (g.close)
++    };
++    const cols = g.close ? 34 : 20,
++      rows = g.close ? 34 : 18;
++    g.ink = 'hair';
++    g.surface(cols, rows, moving, dark, (u, v) => {
++      const k = u * 2 - 1;
++      return mass(k, mix(1196, hem(k), v));
++    });
++    g.ink = undefined;
++    if (g.close)
++      for (const [k, top, end] of [
++        [-0.93, 1090, 0.86],
++        [-0.8, 1130, 0.94],
++        [-0.67, 1080, 0.8],
++        [-0.5, 1130, 0.95],
++        [-0.33, 1060, 0.85],
++        [-0.14, 1130, 0.95],
++        [0.05, 1090, 0.85],
++        [0.24, 1130, 0.95],
++        [0.41, 1070, 0.85],
++        [0.56, 1130, 0.95],
++        [0.7, 1080, 0.8],
++        [0.82, 1130, 0.94],
++        [0.94, 1090, 0.86],
++      ])
+         g.stroke(
+           moving,
+           ink,
+-          path.slice(1).map(([x, y, z], k) => [x, y, z - [42, 45, 46, 45, 38, 29, 15, 0][k]]),
+-          1.7,
+-          0.7,
+-          3,
++          Array.from({ length: 13 }, (_, i): Point => {
++            const y = mix(top, mix(top, hem(k), end), i / 12);
++            return mass(k + (0.022 * Math.sin(beat(y) + 5 * k)) , y, 1.8);
++          }),
++          2,
++          0.6,
++          2,
+         );
+-    }
+-    for (const s of [-1, 1]) {
+-      const dy = s * 12;
+-      strand(
+-        g,
+-        moving,
+-        [
+-          [s * 114, 1160, -30],
+-          [s * 131, 1100, -66],
+-          [s * 143, 1030, -72],
+-          [s * 128, 975, -60],
+-          [s * 168, 907, -46],
+-          [s * 150, 837, -46],
+-          [s * 175, 767 + dy, 7],
+-          [s * 160, 736 + dy, 22],
+-        ],
+-        [13, 26, 26, 26, 31, 24, 14, 0.2],
+-        dark,
+-        1,
+-        1.14,
+-      );
+-      for (let j = 0; j < 2; j++) {
+-        const d = j * 25;
+-        const path: Point[] = [
+-          [s * 114, 1150, -22 - d],
+-          [s * 124, 1100, -56 - d],
+-          [s * 99, 1040, -34 - d],
+-          [s * (73 + d), 989 + dy, -18 - d],
+-          [s * (130 + d), 942 + dy, -27 - d],
+-          [s * (129 + d), 896 + dy, -34 - d],
+-          [s * (146 + d), 843 + dy, -18 - d],
+-          [s * (133 + d), 801 + dy + d, -14 - d],
+-          [s * (113 + d), 792 + dy + d, -4 - d],
+-        ];
+-        strand(g, moving, path, [9, 20, 33, 36, 28, 20, 17, 8, 0.2], j ? dark : warm, 0.88, 0.95);
+-        if (g.close)
+-          g.stroke(
+-            moving,
+-            ink,
+-            path.slice(2).map(([x, y, z], k) => [x, y, z + [22, 21, 24, 21, 15, 7, 0][k]]),
+-            1.65,
+-            0.3,
+-            3,
+-          );
+-      }
++    // Loose ends leave the outline in a round flick.
++    for (const [k, y, size] of [
++      [0.8, 1010, 1],
++      [0.74, 880, 1.1],
++      [0.78, 760, 1],
++      [-0.78, 960, 0.9],
++      [-0.74, 830, 1],
++      [0.45, 930, 1.1],
++      [-0.42, 900, 1.1],
++      [0.12, 850, 1],
++    ]) {
++      const turn = Math.PI + k * span,
++        s = Math.sin(turn),
++        c = Math.cos(turn);
++      const path = [
++        [96, -26],
++        [64, -14],
++        [32, -7],
++        [6, 1],
++        [-12, 13],
++        [-20, 30],
++        [-17, 44],
++      ].map(([dy, out]): Point => {
++        const [x, , z] = mass(k, y + dy * size);
++        return [x + s * out * size, y + dy * size, z + c * out * size];
++      });
++      strand(g, moving, path, [4, 15, 19, 17, 12, 6, 0.3].map((w) => w * size), dark, 1, 0.62, true);
+     }
+   }
++  g.part = '';
+   g.outline = true;
+ }
+diff --git a/src/people/child/home.ts b/src/people/child/home.ts
+index bf13ea0..1c06445 100644
+--- a/src/people/child/home.ts
++++ b/src/people/child/home.ts
+@@ -145,7 +145,7 @@ function sneakers(g: Pattern) {
+   }
+ }
+ export function hoodie(g: Pattern) {
+-  const rose = 0xee4d82,
++  const rose = 0xe8507c,
+     berry = 0xad2b56,
+     navy = 0x244987;
+   legs(g, 0x395a89, 'jeans');
+@@ -283,7 +283,7 @@ export function hoodie(g: Pattern) {
+       const swell = r * Math.sin(theta);
+       return [
+         s * (71 + swell) * Math.sin(a),
+-        901 + 56 * Math.sin(u * Math.PI * 0.74) + r * Math.cos(theta),
++        898 + 41 * Math.sin(u * Math.PI * 0.74) + r * Math.cos(theta),
+         (80 + swell) * Math.cos(a) - 5,
+       ];
+     };
+diff --git a/src/people/child/ink.ts b/src/people/child/ink.ts
+index 2115f4b..5e4e66c 100644
+--- a/src/people/child/ink.ts
++++ b/src/people/child/ink.ts
+@@ -53,7 +53,7 @@ export function oriented(g: T.BufferGeometry, patch: InkPatch) {
+ }
+ 
+ function weight(role: InkPatch['role'], x: number, y: number, z: number, t: number) {
+-  if (role === 'ear') return t < 0.42 ? 0.24 : 0.7;
++  if (role === 'ear') return t < 0.42 ? 0.24 : 0.95;
+   if (role === 'finger') return 0.47;
+   if (role === 'skull' && z > 0.09 && Math.abs(x) < 0.043 && y > 1.008 && y < 1.087) return 0.28;
+   if (role === 'hair') return t > 0.92 ? 0.18 : 0.86;
+@@ -61,6 +61,8 @@ function weight(role: InkPatch['role'], x: number, y: number, z: number, t: numb
+ }
+ function grid(p: InkPatch, scale: number) {
+   const { cols, rows, role } = p;
++  // The face keeps its whole edge. A coarser one shows inside the profile.
++  if (role === 'skull') return { w: cols, h: rows };
+   // Retain the long edges of narrow locks and the outline of the forehead.
+   const around = role === 'skull' ? 1.28 : role === 'gear' ? 1.5 : role === 'body' ? 1.33 : 1;
+   const length = role === 'hair' ? 1.55 : role === 'skull' ? 0.82 : role === 'body' ? 1.24 : 1;
+diff --git a/src/people/child/model.ts b/src/people/child/model.ts
+index b17f4ec..4e93d17 100644
+--- a/src/people/child/model.ts
++++ b/src/people/child/model.ts
+@@ -1,6 +1,7 @@
+ import * as T from 'three/webgpu';
+ import { uv, step, float, vec3, attribute, normalView, smoothstep } from 'three/tsl';
+ import { createStylizedRimController, applyBandedRimShader } from 'fresnel-engine/stylized';
++import { angles, shapeForAngle, type Angle } from './angles';
+ import { inkMesh, makeShell } from './ink';
+ import { childRig } from './skeleton';
+ import { Pattern } from './pattern';
+@@ -15,7 +16,7 @@ import { paint } from './prints';
+ import { props } from './gear';
+ 
+ export type Outfit = 'dream' | 'pajamas' | 'hoodie' | Dress;
+-export function createChild(outfit: Outfit, close = false, expression: Expression = 'rest') {
++export function createChild(outfit: Outfit, close = false, expression: Expression = 'rest', angle?: Angle) {
+   const child = childRig(),
+     { rig, bones: b, skeleton } = child;
+   const dream = outfit === 'dream';
+@@ -40,12 +41,18 @@ export function createChild(outfit: Outfit, close = false, expression: Expressio
+     return mesh;
+   }
+   const g = new Pattern(close);
+-  const portrait = attach('Portrait', face(close, expression), true);
++  const head = face(close, expression);
+   hair(g, dream);
+   if (dream) tunic(g);
+   else if (outfit === 'plaid' || outfit === 'santa' || outfit === 'green') dresses(g, outfit);
+   const mark = outfit === 'pajamas' ? pajamas(g) : outfit === 'hoodie' ? hoodie(g) : null;
+-  const body = attach(outfit, g.geometry());
++  const dressed = g.geometry();
++  if (angle) {
++    const pivot = b.head.getWorldPosition(new T.Vector3());
++    shapeForAngle([head, dressed], { marks: head.userData.marks, bow: { at: [-143, 1170, 16], turn: -1.08 } }, angles[angle], pivot);
++  }
++  const portrait = attach('Portrait', head, true);
++  const body = attach(outfit, dressed);
+   if (outfit === 'plaid') {
+     // Paint the checks in bind space, including the sleeves. Only pattern
+     // pieces with the plaid base dye sample this part of the material.
+diff --git a/src/people/child/pattern.ts b/src/people/child/pattern.ts
+index ac140b6..1ccd35e 100644
+--- a/src/people/child/pattern.ts
++++ b/src/people/child/pattern.ts
+@@ -19,6 +19,9 @@ export interface InkPatch {
+ export class Pattern {
+   private patches: InkPatch[] = [];
+   ink?: InkPatch['role'];
++  part = '';
++  private parts: string[] = [];
++  readonly marks: Record<string, Point> = {};
+   readonly points: number[] = [];
+   private colors: number[] = [];
+   readonly uv: number[] = [];
+@@ -49,6 +52,7 @@ export class Pattern {
+     for (let j = 0; j <= rows; j++) {
+       for (let i = 0; i < stride; i++) {
+         const p = at(i / cols, j / rows, i, j);
++        this.parts.push(this.part);
+         this.uv.push(i / cols, 1 - j / rows);
+         const [a, b, t] = typeof binding === 'string' ? ([binding, binding, 0] as const) : binding(p);
+         this.points.push(p[0] * 0.001, p[1] * 0.001, p[2] * 0.001);
+@@ -124,6 +128,8 @@ export class Pattern {
+     g.setIndex(this.hull.concat(this.triangles));
+     g.userData.hull = this.hull.length;
+     g.userData.patches = this.patches;
++    g.userData.parts = this.parts;
++    g.userData.marks = this.marks;
+     g.computeVertexNormals();
+     return g;
+   }
+diff --git a/src/people/portrait.ts b/src/people/portrait.ts
+index ee8069f..1d1901d 100644
+--- a/src/people/portrait.ts
++++ b/src/people/portrait.ts
+@@ -1,5 +1,6 @@
+ import * as T from 'three/webgpu';
+ import { createChild } from './child/model';
++import { angleFor } from './child/angles';
+ import sheet from '../../docs/art/child-b2.jpg?url';
+ 
+ const params = new URLSearchParams(location.search);
+@@ -20,7 +21,7 @@ scene.add(key, new T.AmbientLight(0xffecda, 2.32));
+ const camera = new T.OrthographicCamera(-1, 1, 1, -1, 0.02, 6);
+ camera.position.z = 3;
+ const poses = [
+-  ['rest', 231, 3, 140, 0, 0, 0, 1.317, 0.394],
++  ['rest', 231, 3, 140, 0.1, 0, 0, 1.317, 0.394],
+   ['notice', 1307, 502, 246, 0.36, -0.2, 0.27, 1.281, 0.411],
+   ['rest', 558, 3, 140, Math.PI / 2, 0, 0, 1.307, 0.394],
+   ['smile', 1310, 3, 248, 0.31, -0.19, 0.18, 1.291, 0.409],
+@@ -49,9 +50,10 @@ let current: ReturnType<typeof createChild> | undefined;
+ function view(i: number, keyX = -3, yaw = 0) {
+   const [mood, cx, y, w, a, pitch, tilt, top, h] = poses[i];
+   current?.dispose();
+-  const c = createChild(params.has('night') ? 'dream' : 'hoodie', !params.has('phone'), mood);
++  const c = createChild(params.has('night') ? 'dream' : 'hoodie', !params.has('phone'), mood, params.has('plain') ? undefined : angleFor(mood, a));
+   current = c;
+   scene.add(c.group);
++  for (const n of (params.get('hide') ?? '').split(',')) c.group.traverse((o) => { if (n && o.name === n) o.visible = false; });
+   c.group.rotation.y = a + yaw;
+   c.bones.head.rotation.set(pitch, 0, tilt);
+   if (i % 2) c.detail({ vertical: 0.75 });
+```
+
 ## 2026-12-29 · newest · Ella: shorter chin, looking up done right. One whole patch, use this one
 
 The owner on the last trial: **"Better but chin needs work. Looking up at angle needs a lot of work."** I measured both again and tried it. The patch below holds everything so far (ink line settings, hair color, profile, chin, looking up, bow) and goes on `9cbace6c` with `git apply`. The change to the engine's outline is still in the older note.
@@ -35,420 +1154,7 @@ The owner on the last trial: **"Better but chin needs work. Looking up at angle 
 - Not checked by me: typecheck, tests, other outfits and faces, phone, moves. The line must fit in the 30,000 and 15,000.
 Then the overlay pictures again, all four views.
 
-```diff
-diff --git a/src/people/child/face.ts b/src/people/child/face.ts
-index 60aa6a2..c09aac6 100644
---- a/src/people/child/face.ts
-+++ b/src/people/child/face.ts
-@@ -8,8 +8,8 @@ const bell = (x: number) => Math.exp(-x * x);
- // The front and profile are two continuous curves in the same coordinate
- // system as the paper pattern. Evaluate them again for ink on the surface.
- function width(y: number) {
--  const t = (y - 1112) / 135;
--  return Math.sqrt(Math.max(0, 1 - t * t)) * (98 + 13 * bell((y - 1037) / 44));
-+  const t = (y - 1112) / (y < 1112 ? 129 : 135);
-+  return Math.pow(Math.max(0, 1 - Math.pow(Math.abs(t), y < 1112 ? 2.08 : 2)), 0.5) * (98 + 13 * bell((y - 1037) / 44));
- }
- function center(y: number) {
-   return 9 + 40 * (1 - fade(y, 977, 1084)) + 19 * (1 - fade(y, 1000, 1085));
-@@ -18,22 +18,22 @@ function center(y: number) {
- // under the lower lip, over the nose and up to the forehead. Keep these
- // landmarks in both meshes so the profile survives the phone reduction.
- const section = [
--  [977, 68],
--  [980, 88],
--  [986, 103],
--  [995, 111],
--  [1005, 113],
--  [1013, 111],
--  [1021, 117],
--  [1027, 115],
--  [1032, 119],
--  [1038, 115],
--  [1046, 115],
--  [1051, 117],
--  [1056, 127],
--  [1063, 134],
--  [1068, 134],
--  [1075, 127],
-+  [983, 64],
-+  [985, 86],
-+  [990, 101],
-+  [997, 112],
-+  [1005, 118],
-+  [1013, 121],
-+  [1021, 125],
-+  [1027, 127],
-+  [1032, 130],
-+  [1038, 129],
-+  [1046, 131],
-+  [1051, 131],
-+  [1056, 135],
-+  [1063, 141],
-+  [1068, 141],
-+  [1075, 132],
-   [1084, 121],
-   [1094, 119],
-   [1106, 121],
-@@ -49,7 +49,7 @@ const section = [
-   [1247, 9],
- ];
- function profile(y: number) {
--  y = Math.min(1247, Math.max(977, y));
-+  y = Math.min(1247, Math.max(983, y));
-   const j = Math.max(
-     1,
-     section.findIndex(([h]) => h >= y),
-@@ -74,12 +74,13 @@ function relief(x: number, y: number) {
-     projection(y) * bell(x / (y < 1047 ? 23 : 13)) + 4 * bell((Math.abs(x) - 62) / 30) * bell((y - 1051) / 26)
-   );
- }
-+const round = (t: number) => Math.pow(Math.max(0, 1 - Math.pow(Math.abs(t), 1.7)), 0.56);
- function depth(y: number) {
-   return profile(y) - center(y) - projection(y);
- }
- function cheek(x: number, y: number, offset = 2): Point {
-   const t = Math.min(1, Math.abs(x) / Math.max(width(y), 0.001));
--  return [x, y, center(y) + depth(y) * Math.sqrt(1 - t * t) + relief(x, y) + offset];
-+  return [x, y, center(y) + depth(y) * round(t) + relief(x, y) + offset];
- }
- 
- export function face(close: boolean, expression: Expression) {
-@@ -105,7 +106,7 @@ export function face(close: boolean, expression: Expression) {
-       const y = heights[j];
-       const x = width(y) * Math.sin(angle);
-       const c = Math.cos(angle);
--      return [x, y, center(y) + depth(y) * c + (c > 0 ? relief(x, y) : 0)];
-+      return [x, y, center(y) + depth(y) * (c > 0 ? round(Math.sin(angle)) : c) + (c > 0 ? relief(x, y) : 0)];
-     },
-     true,
-   );
-@@ -148,7 +149,7 @@ export function face(close: boolean, expression: Expression) {
-           a = 2 * Math.PI * u;
-         const dy = r * Math.cos(a);
-         const dz = r * Math.sin(a) * (23 + 3 * dy);
--        return [s * (x - 4 * dy - 0.46 * dz - 4), 1066 + 27 * dy, 26 + 0.89 * dz - 5 * dy + 0.46 * (x - 103)];
-+        return [s * (x + 3 - 4 * dy - 0.46 * dz - 4), 1068 + 31 * dy, 8 + 0.8 * dz - 5 * dy + 0.46 * (x - 103)];
-       },
-       true,
-     );
-@@ -157,11 +158,11 @@ export function face(close: boolean, expression: Expression) {
-       'head',
-       0xa05132,
-       [
--        [s * 109, 1055, 34],
--        [s * 105, 1062, 29],
--        [s * 107, 1070, 22],
--        [s * 113, 1077, 26],
--        [s * 109, 1073, 34],
-+        [s * 112, 1055, 16],
-+        [s * 108, 1062, 11],
-+        [s * 110, 1072, 4],
-+        [s * 116, 1082, 8],
-+        [s * 112, 1078, 16],
-       ],
-       1.4,
-       0.5,
-@@ -211,8 +212,8 @@ export function face(close: boolean, expression: Expression) {
-     g.stroke('eyes', 0x2b1210, lid, 1.55, 2.95);
-     g.stroke('eyes', 0x2b1210, [lid[9], cheek(s * 80, 1092, 5), cheek(s * 83, 1094, 4)], 3, 0.2);
-     g.surface(n, 1, 'brows', ink, (u, v) => {
--      const y = set ? 1118 + u * 24 : 1121 + 8 * Math.sin(Math.PI * u) - s * (still ? 6 : 0.8) - u * 3;
--      return cheek(s * (24 + 55 * u), y + (v - 0.5) * (1 + 9 * Math.sin(Math.PI * u)), 4);
-+      const y = set ? 1118 + u * 24 : (still || grin ? 1130 : 1121) + 8 * Math.sin(Math.PI * u) - s * (still ? 6 : 0.8) - u * 3;
-+      return cheek(s * (24 + 55 * u), y + (v - 0.5) * (3 + 11 * Math.sin(Math.PI * u)), 4);
-     });
-     if (close)
-       for (const [x, y, r] of [
-@@ -238,13 +239,13 @@ export function face(close: boolean, expression: Expression) {
-   const mouth = (u: number, v: number, z: number) => {
-     const a = u * 2 - 1;
-     const y = grin
--      ? 1041 + 5 * a + 4 * a * a
-+      ? 1035 + 4 * a + 7 * a * a
-       : set
-         ? 1028 - 4 * a * a
-         : still
-           ? 1032 + 3 * a - 2 * a * a
-           : 1027 + 7 * a * a + 1.5 * a;
--    const height = grin ? (joy ? 36 : 30) : set ? 1 : still ? 4 : 1.2;
-+    const height = grin ? (joy ? 38 : 36) : set ? 1 : still ? 4 : 1.2;
-     return cheek(
-       a * (grin ? 46 : set ? 27 : still ? 9 : 34),
-       y - height * v * (1 - a * a),
-diff --git a/src/people/child/hair.ts b/src/people/child/hair.ts
-index 3f70fd4..5697f0a 100644
---- a/src/people/child/hair.ts
-+++ b/src/people/child/hair.ts
-@@ -1,7 +1,7 @@
- import { CatmullRomCurve3, Vector3 } from 'three/webgpu';
- import { Pattern, type Point, type Binding, fade } from './pattern';
--const dark = 0x51352c,
--  warm = 0x674539;
-+const dark = 0x3a2c28,
-+  warm = 0x4a3933;
- const moving: Binding = ([, y]) =>
-   y > 1030
-     ? ['head', 'mane', 1 - fade(y, 1030, 1090)]
-@@ -32,8 +32,8 @@ function strand(g: Pattern, bone: Binding, points: Point[], width: number[], ton
-   if (g.close && (tone === warm || tone === dark) && points.length >= 5) {
-     const sign = Math.sign(points[0][0]) || 1;
-     for (const [a, color] of [
--      [Math.PI / 2, 0x301914],
--      [sign === 1 ? 0 : Math.PI, 0x351c18],
-+      [Math.PI / 2, 0x211613],
-+      [sign === 1 ? 0 : Math.PI, 0x251917],
-     ]) {
-       g.surface(1, n - 2, bone, color, (u, v, _i, j) => {
-         const w = Math.min(0.28, 1.65 / Math.max(1, width[Math.round(v * (width.length - 1))]));
-@@ -43,13 +43,32 @@ function strand(g: Pattern, bone: Binding, points: Point[], width: number[], ton
-   }
- }
- 
-+// The same bow, turned about the upright axis so that it lies on the side of the head.
-+function sideBow(g: Pattern, bone: Binding, x: number, y: number, z: number, scale: number, turn: number) {
-+  const side = Object.create(g) as Pattern,
-+    c = Math.cos(turn),
-+    s = Math.sin(turn);
-+  side.surface = (cols, rows, binding, color, at, loop) =>
-+    g.surface(
-+      cols,
-+      rows,
-+      binding,
-+      color,
-+      (u, v, i, j) => {
-+        const [a, b, d] = at(u, v, i, j);
-+        return [x + a * c + d * s, y + b, z - a * s + d * c];
-+      },
-+      loop,
-+    );
-+  bow(side, bone, 0, 0, 0, scale);
-+}
- function bow(g: Pattern, bone: Binding, x: number, y: number, z: number, scale: number) {
-   const pink = 0xfa6b8f;
-   for (const s of [-1, 1]) {
-     const v = (a: number, b: number, c: number): Point => [
-       x + s * scale * a,
-       y + b * scale,
--      z + (c + (bone === 'head' ? 0.66 * s * a : 0)) * scale,
-+      z + c * scale,
-     ];
-     strand(g, bone, [v(5, 1, 0), v(17, 2, 2), v(28, 4, 1), v(31, 4, 0)], [7, 15, 17, 2], pink, 0.5);
-     g.stroke(bone, 0xcd345a, [v(5, 0, 6), v(17, 2, 10)], 2, 0.1);
-@@ -67,7 +86,7 @@ function bow(g: Pattern, bone: Binding, x: number, y: number, z: number, scale:
- }
- export function hair(g: Pattern, braid: boolean) {
-   g.outline = true;
--  const ink = 0x241514;
-+  const ink = 0x1a1212;
-   // Sweep the hairline down from a part above the left eye.
-   g.surface(
-     g.close ? 42 : 27,
-@@ -90,7 +109,7 @@ export function hair(g: Pattern, braid: boolean) {
-   g.outline = false;
-   const sweep: Point[] = [
-     [47, 1222, 57],
--    [22, 1231, 106],
-+    [22, 1229, 88],
-     [-23, 1203, 116],
-     [-56, 1170, 110],
-     [-92, 1143, 83],
-@@ -102,8 +121,8 @@ export function hair(g: Pattern, braid: boolean) {
-     'head',
-     [
-       [46, 1232, 61],
--      [35, 1225, 111],
--      [8, 1192, 130],
-+      [35, 1222, 92],
-+      [8, 1192, 119],
-       [-19, 1170, 129],
-       [-45, 1152, 112],
-     ],
-@@ -116,10 +135,10 @@ export function hair(g: Pattern, braid: boolean) {
-     'head',
-     [
-       [49, 1229, 66],
--      [79, 1213, 97],
--      [104, 1174, 86],
--      [116, 1133, 62],
--      [112, 1101, 52],
-+      [80, 1209, 66],
-+      [108, 1174, 54],
-+      [119, 1133, 34],
-+      [116, 1101, 26],
-     ],
-     [11, 20, 21, 13, 2],
-     warm,
-@@ -130,11 +149,11 @@ export function hair(g: Pattern, braid: boolean) {
-     g,
-     'head',
-     [
--      [-73, 1170, 95],
--      [-93, 1140, 76],
--      [-98, 1107, 62],
--      [-95, 1068, 62],
--      [-78, 1037, 84],
-+      [-86, 1172, 76],
-+      [-104, 1134, 48],
-+      [-108, 1094, 33],
-+      [-103, 1054, 34],
-+      [-92, 1016, 46],
-     ],
-     [18, 19, 12, 7, 0.2],
-     dark,
-@@ -160,24 +179,24 @@ export function hair(g: Pattern, braid: boolean) {
-   if (g.close) {
-     for (const line of [
-       [
--        [40, 1236, 79],
--        [12, 1222, 122],
-+        [40, 1234, 74],
-+        [12, 1220, 108],
-         [-23, 1204, 135],
-         [-63, 1162, 122],
-         [-101, 1129, 81],
-       ],
-       [
--        [37, 1231, 113],
--        [20, 1205, 127],
-+        [37, 1229, 100],
-+        [20, 1204, 118],
-         [-6, 1179, 134],
-         [-28, 1163, 124],
-         [-45, 1152, 111],
-       ],
-       [
-         [51, 1233, 71],
--        [81, 1216, 112],
--        [104, 1174, 102],
--        [118, 1133, 72],
-+        [82, 1212, 82],
-+        [110, 1174, 71],
-+        [121, 1133, 46],
-       ],
-       [
-         [4, 1277, 27],
-@@ -194,7 +213,7 @@ export function hair(g: Pattern, braid: boolean) {
-     ] as Point[][])
-       g.stroke('head', ink, line, 1.7, 0.28, 3);
-   }
--  bow(g, 'head', -93, 1170, 107, 1.06);
-+  sideBow(g, 'head', -143, 1170, 16, 1.12, -1.08);
-   if (braid) {
-     // Plait travels around the shoulder, then lies in front of the tunic.
-     for (let j = 0; j < 3; j++) {
-@@ -212,7 +231,7 @@ export function hair(g: Pattern, braid: boolean) {
-         ]);
-         width.push(30 - 15 * v);
-       }
--      strand(g, moving, path, width, [dark, warm, 0x412823][j], 0.98, 0.71);
-+      strand(g, moving, path, width, [dark, warm, 0x2e2220][j], 0.98, 0.71);
-     }
-     strand(
-       g,
-@@ -288,12 +307,12 @@ export function hair(g: Pattern, braid: boolean) {
-         g,
-         moving,
-         [
--          [s * 115, 1156, -8],
--          [s * 137, 1095, -25],
--          [s * 153, 1030, -24],
--          [s * 132, 975, -19],
--          [s * 172, 907, -9],
--          [s * 152, 837, -15],
-+          [s * 114, 1160, -30],
-+          [s * 131, 1100, -66],
-+          [s * 143, 1030, -72],
-+          [s * 128, 975, -60],
-+          [s * 168, 907, -46],
-+          [s * 150, 837, -46],
-           [s * 175, 767 + dy, 7],
-           [s * 160, 736 + dy, 22],
-         ],
-@@ -305,15 +324,15 @@ export function hair(g: Pattern, braid: boolean) {
-       for (let j = 0; j < 2; j++) {
-         const d = j * 25;
-         const path: Point[] = [
--          [s * 118, 1143, 19 - d],
--          [s * 133, 1097, -12 - d],
--          [s * 121, 1040, -25 - d],
--          [s * (118 + d), 989 + dy, 4 - d],
--          [s * (146 + d), 942 + dy, 33 - d],
--          [s * (129 + d), 896 + dy, 85 - d],
--          [s * (146 + d), 843 + dy, 90 - d],
--          [s * (133 + d), 801 + dy + d, 78 - d],
--          [s * (113 + d), 792 + dy + d, 77 - d],
-+          [s * 114, 1150, -22 - d],
-+          [s * 124, 1100, -56 - d],
-+          [s * 121, 1040, -62 - d],
-+          [s * (118 + d), 989 + dy, -52 - d],
-+          [s * (146 + d), 942 + dy, -44 - d],
-+          [s * (129 + d), 896 + dy, -34 - d],
-+          [s * (146 + d), 843 + dy, -18 - d],
-+          [s * (133 + d), 801 + dy + d, -14 - d],
-+          [s * (113 + d), 792 + dy + d, -4 - d],
-         ];
-         strand(g, moving, path, [9, 20, 25, 20, 23, 20, 17, 8, 0.2], j ? dark : warm, 0.88, 0.95);
-         if (g.close)
-diff --git a/src/people/child/model.ts b/src/people/child/model.ts
-index d537438..97363fb 100644
---- a/src/people/child/model.ts
-+++ b/src/people/child/model.ts
-@@ -58,8 +58,8 @@ export function createChild(outfit: Outfit, close = false, expression: Expressio
-     body.material.colorNode = vec3(float(1).sub(band.mul(0.43)));
-   }
-   if (mark) body.material.map = paint(body.geometry, mark);
--  const [outline] = addStylizedOutline(body, 0x321911);
--  outline.geometry.setDrawRange(0, body.geometry.userData.hull);
-+  const [outline] = addStylizedOutline(body, 0x1d110d);
-+  addStylizedOutline(portrait, 0x1d110d);
-   const motion = fabric(group, child, close, outfit);
-   const acting = gestures(child);
-   function stand() {
-diff --git a/src/people/portrait.ts b/src/people/portrait.ts
-index 84ce1d8..e36f9fb 100644
---- a/src/people/portrait.ts
-+++ b/src/people/portrait.ts
-@@ -10,7 +10,7 @@ sketch.src = sheet;
- await Promise.all([renderer.init(), sketch.decode()]);
- const canvas = document.querySelector('canvas')!,
-   ctx = canvas.getContext('2d')!;
--const size = params.has('small') ? 400 : 960;
-+const size = params.has('small') ? 640 : 960;
- canvas.width = size * 4;
- canvas.height = size * 2;
- renderer.setSize(size, size, false);
-@@ -18,14 +18,14 @@ const scene = new T.Scene(),
-   key = new T.DirectionalLight(0xfff8ee, 0.86);
- scene.background = new T.Color(0xffebd3);
- scene.add(key, new T.AmbientLight(0xffecda, 2.32));
--setStylizedOutlineSize(size, 1.85);
-+setStylizedOutlineSize(size, (size * Number(params.get('ink') ?? 9)) / 960);
- const camera = new T.OrthographicCamera(-1, 1, 1, -1, 0.02, 6);
- camera.position.z = 3;
- const poses = [
-   ['rest', 231, 3, 140, 0, 0, 0, 1.314, 0.394],
--  ['notice', 1307, 502, 246, 0.47, -0.36, 0.06, 1.285, 0.4],
-+  ['notice', 1307, 502, 246, 0.34, -0.2, 0.27, 1.285, 0.4],
-   ['rest', 558, 3, 140, Math.PI / 2, 0, 0, 1.314, 0.394],
--  ['smile', 1310, 3, 248, 0.46, -0.3, 0.1, 1.289, 0.409],
-+  ['smile', 1310, 3, 248, 0.35, -0.2, 0.18, 1.289, 0.409],
- ] as const;
- let current: ReturnType<typeof createChild> | undefined;
- function view(i: number, keyX = -3, yaw = 0) {
-@@ -37,8 +37,9 @@ function view(i: number, keyX = -3, yaw = 0) {
-   c.group.rotation.y = a + yaw;
-   c.bones.head.rotation.set(pitch, 0, tilt);
-   c.motion.reset();
--  camera.left = -h * 0.5;
--  camera.right = h * 0.5;
-+  const pan = i % 2 ? 0.02 : 0;
-+  camera.left = -h * 0.5 - pan;
-+  camera.right = h * 0.5 - pan;
-   camera.top = top;
-   camera.bottom = top - h;
-   camera.updateProjectionMatrix();
-```
+(You have built this patch in. The next step is in the note above.)
 
 ## 2026-12-29 · newest · Ella from the side: measured and tried, patch below. Start from it
 
