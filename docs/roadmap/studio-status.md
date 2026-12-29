@@ -1,5 +1,11 @@
 # Studio work log
 
+## Job 69 · materials in progress · cbb51754 on feat/studio-pbr
+
+Try Material shelf → My pictures, or choose any recipe → Edit a copy. Pick several images, a ZIP, or either of two local [CC0 sets](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-pbr/ASSETS_CREDITS.md#studio-starter-texture-sets). More exposes the physical settings. An imported model can keep one original slot under a new finish on the rest. I used the copies branch as the base to keep its batching rules.
+
+115 focused tests passed before three more file-name cases. I checked the first 390 × 844 touch run on software WebGL 2 through save, undo, redo, reload and the published single file offline. It showed a dark frame while pictures decoded. The editor now holds the previous view until all maps arrive. I inspected 16 comparison frames on software WebGL 2 and WebGPU. For the brick set, the phone path used 3 textures (2.25 MiB) and High 4 (3 MiB) including mips, with one draw for each box plus the renderer's resolve and no new pipelines during 18 camera frames after warm-up. No hardware timing claim. Production and full regression checks, final pictures and guide still in progress. The concurrent 70/71/67 sweeps are also outstanding.
+
 ## Job 67 · measured yard · 049541f4 on feat/studio-copies
 
 [Numbers, method and runnable example](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-copies/docs/roadmap/studio-copies.md#yard-with-300-copies-of-six-models). Both phone-tier backends passed. Repeating six different GLBs 300 times in all gives 1,450 → 127 model draws, 143 whole-frame draws, 188,007 triangles and no new pipelines in play. Renderer memory was 18.80 MiB on WebGL 2 and 18.61 MiB on WebGPU. Median frame intervals were 350 ms and 283.3 ms in software with other checks running. I inspected both the overhead and detail captures. Device frame times remain unknown. The twenty-barrel recheck gave four model draws on both backends. Long regression suites still pending.
