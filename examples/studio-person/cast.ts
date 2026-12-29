@@ -78,8 +78,10 @@ export function fitPoint(point: T.Vector3, id: Adult) {
   const under = smooth(-y, 30, 106);
   point.x *= a.width + a.jaw * under + a.nose * nose;
   if (id === 'brick') {
-    point.x *= 1 - 0.076 * smooth(y, 0, 55);
-    point.y += 0.012 * smooth(y, 36, 126) * bell(x / 73);
+    // Keep the temple inset but carry the width up over the ears.
+    // The dome drops 20 mm at its peak relative to the second fit.
+    point.x *= 1 - 0.05 * smooth(y, 0, 43) + 0.102 * smooth(y, 27, 104);
+    point.y -= 0.008 * smooth(y, 22, 119);
   }
   point.y *= 1 + a.chin * smooth(-y, 0, 81) + a.eye * orbit * bell(y / 13);
   point.z +=

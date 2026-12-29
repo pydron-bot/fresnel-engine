@@ -616,6 +616,7 @@ export function crop(phone: boolean, tint: number) {
         : 236 +
             13 * Math.sin(Math.PI * s) ** 2 +
             153 * smooth(a, 0.41, 0.76) +
+            37 * smooth(a, 0.18, 0.53) * (1 - smooth(a, 0.54, 0.85)) +
             105 * Math.exp(-(((a - 0.87) / 0.055) ** 2)) * (1 - smooth(a, 0.94, 1));
     }
     function sample(s: number, v: number) {
