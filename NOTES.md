@@ -6,6 +6,14 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
+## 2026-12-29 · newest · Ella's own power: she notices · part of Job 209
+
+Read *How Ella notices* in `docs/plan.md` (`mo-game`, `main`), its rules above all.
+- **Standing still for about 0.35 s** quiets and slows the dream (rules at about half speed, her own next move at full speed) for up to 2 s, then it has to come back over about 6 s of fighting. Thin gold lines show each announced blow, the leader of the swarm and one weak spot; the next hit along a line is strong. Moving ends it at once. Tune it so that a careful player leans on it and a quick one still wins without it.
+- **The song starts with her fingers tapping**, alone, before the first instrument. The beat of 209 is built on that.
+- The sound narrows: everything far away, her tapping and one note clear. *Calm* in the settings.
+- Test: all rule players still finish; one that uses it well does clearly better.
+
 ## 2026-12-29 · newest · The girl is called Ella, for now
 
 Keep the name in one place (the words document), so that it can still change. The Roll Call's name line stays as it is until the owner has decided whether she also has a Vietnamese name.
