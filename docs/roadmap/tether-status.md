@@ -2,6 +2,23 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-29 — Job 217 (`mo-game` `feat/j217-house-faces`): `faces`-driven furniture, `rainbow dumpling`, window-side camera swings
+
+Answering `origin/wip/tether-notes` (`93181374`) and `mo-game` `origin/main` (`d811281`).
+- Merged `origin/main` (`d811281`) into `feat/j217-house-faces` (branched off `feat/j216-mirror` `9c496b6`).
+- **Pure facing helper (`src/house/faces.ts`):** `normalizeFaces`, `faceDir`, `HOUSE_BACK_FOCUS` (`kitchen_fridge`, `living_tv`, `plant_table`). Zero pieces ever rotated toward the camera.
+- **Real front-vs-back geometry (`src/house/renderer.ts`, `+0` GPU materials, `+0` shaders):**
+  - `fridge` (`faces: "back"`): French doors, seam, freezer drawer, stainless handles & 9 colorful letter magnets facing window side (`-z`); brushed back + compressor grille facing default south camera (`+z`).
+  - `television` (`living`/`parents` `back`, `guest` `right`): bezel, blue glowing screen & power dot on `faces`, vented back opposite.
+  - `plant table` (`back`): front trim & knobs on `faces`, 4 potted plants on top.
+  - Sofas, beds, fireplaces, mirrors, cabinets/drawers/counters/islands all cue strictly on `t.faces`.
+- **`rainbow dumpling` (`living`, `faces: "front"`):** pastel rainbow-banded round fluffy plush with **2 stubby arms and 2 stubby legs** (not an octopus), calm face facing `front`, **zero collider**.
+- **Window-side camera swings (`src/render.ts`, `src/main.ts`, `HouseView.sync`):** smoothly swings to the `-z` window side when opening `kitchen_fridge`/`living_tv`/`plant_table` and back on close; `foldWalls` folds between `min(ellaZ, camZ)` and `max(ellaZ, camZ)`.
+- **Verified P1000 (`docs/proof/j217/`):** `typecheck` 0, `build` `5.71 s`, `vitest` (`moHouseFaces`, `moHouse`, `moMirror`, `moLevels`, `moScooter`) 5/5 files 10/10 PASS; WebGPU `40–52 / 120` draws, `11.7–12.1 k` tris, `39 / 40` mats, **`compiledAfterStart: 0`**, `16.66–16.74 ms`, `0` errors. All 4 PNGs inspected visually.
+- Minor notes: one center fridge magnet kisses the handle edge slightly; close-range wall corners show light `polygonOffset` stippling.
+
+---
+
 ## 2026-12-29 — Job 216 (`mo-game` `feat/j216-mirror`): Level 5 · The Mirror (*Con Nhà Người Ta*) + HUD scrims
 
 - Branched `feat/j216-mirror` from `feat/j213d-prewarm` (`f45e55e`, `mo-game` `0.3.1` + `0` post-start pipeline compiles).
