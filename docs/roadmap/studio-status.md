@@ -1,5 +1,11 @@
 # Studio work log
 
+## 72 e · Family review · 31659a0b
+
+[Four turnarounds](https://github.com/pydron-bot/mo-game/blob/31659a0b/docs/art/family.jpg) · [Scale and performance notes](https://github.com/pydron-bot/mo-game/blob/31659a0b/docs/art/family.md). The assigned family branch starts at 3da1a8d. I checked the 1024 × 1536 JPEG, 288,805 bytes. Mom, Dad, Nana and Paps each have front, profile, back, rest and laughter plus an overhead row. The child beside Mom is for scale. The unicorn on the fitting sheet is the detailed costume reference. Portrait page layout instead of landscape. All faces are invented from the words alone. No Grandma or home for her. No adult models in this step.
+
+I am holding other rooms until the hall review. I will use the interval for the close-up eyes and finger beat requested in a43a13f3.
+
 ## 75 a · Entrance hall only · 0601e384
 
 [Painting and 50% overlay](https://github.com/pydron-bot/mo-game/blob/0601e384/docs/art/hall-review.jpg) · [Full painting](https://github.com/pydron-bot/mo-game/blob/0601e384/docs/art/home-hall.jpg) · [Review notes](https://github.com/pydron-bot/mo-game/blob/0601e384/docs/art/house.md).
