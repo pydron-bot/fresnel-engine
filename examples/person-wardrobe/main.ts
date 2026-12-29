@@ -328,8 +328,8 @@ function getDressedRig(tier: 'high' | 'phone'): DressedRig {
         o.group.visible = show;
         if (show) {
           activeBodyTris = o.totalBodyTris;
-          // Gentle runtime hem swing ONLY for skirt & wool coat hems (small enough to avoid knee clipping!).
-          const amp = mode === 'Rest' ? 0 : mode === 'Run' ? 0.016 : 0.008;
+          // Subtle natural hem sway ONLY for skirt & wool coat hems (never balloons behind legs!).
+          const amp = mode === 'Rest' ? 0 : mode === 'Run' ? 0.008 : 0.004;
           const speed = mode === 'Run' ? 10.0 : 6.28;
           o.clothUniforms.uSwingPhase.value = seconds * speed;
           o.clothUniforms.uSwingAmp.value = amp;

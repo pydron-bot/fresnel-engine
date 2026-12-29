@@ -166,17 +166,17 @@ export function createWardrobeClothMaterial(
   const twillStep: N = step(mod(floor(tp.x).add(floor(tp.y)), 3.0), 0.5);
   const twillWave: N = sin(q.x.add(q.y).mul(26.0)).mul(0.5).add(0.5);
   const th: N = mix(twillWave, float(0.22), twillStep.mul(0.55));
-  // Chunky sweater/cardigan knit columns + subtle braided texture
-  const kp: N = q.div(vec2(0.64, 0.44));
-  const kLeg: N = cos(abs(fract(kp.x).sub(0.5)).sub(0.24).mul(5.2)).max(0);
-  const kLoop: N = cos(fract(kp.y.add(abs(fract(kp.x).sub(0.5)).mul(1.4))).sub(0.5).mul(3.1)).mul(0.5).add(0.5);
-  const kh: N = kLeg.mul(kLoop.mul(0.65).add(0.35)).mul(0.85).add(nFine.g.mul(0.25));
+  // Chunky sweater/cardigan knit columns (soft, cohesive knit — zero noisy static!).
+  const kp: N = q.div(vec2(0.72, 0.48));
+  const kLeg: N = cos(abs(fract(kp.x).sub(0.5)).sub(0.24).mul(4.8)).max(0);
+  const kLoop: N = cos(fract(kp.y.add(abs(fract(kp.x).sub(0.5)).mul(1.1))).sub(0.5).mul(2.8)).mul(0.5).add(0.5);
+  const kh: N = kLeg.mul(kLoop.mul(0.45).add(0.55)).mul(0.72).add(nFine.g.mul(0.08));
   // Brushed wool coat felt
-  const ch: N = nMacro.g.mul(0.45).add(nFine.r.mul(0.55));
+  const ch: N = nMacro.g.mul(0.45).add(nFine.r.mul(0.35));
 
-  // Ribbed cuffs, neckbands, waistbands, cardigan button placket.
-  const ribPitch = mix(float(0.46), float(0.82), isKnit);
-  const ribH: N = pow(float(1).sub(abs(fract(q.x.div(ribPitch)).mul(2.0).sub(1.0))), 1.7);
+  // Ribbed cuffs, neckbands, waistbands, cardigan button placket (subtle knit ribbing prevents sawtooth aliasing!).
+  const ribPitch = mix(float(0.46), float(0.95), isKnit);
+  const ribH: N = pow(float(1).sub(abs(fract(q.x.div(ribPitch)).mul(2.0).sub(1.0))), mix(float(1.7), float(1.1), isKnit));
 
   const plainH: N = jh.mul(isJersey).add(th.mul(isDenim.add(isTwill))).add(kh.mul(isKnit)).add(ch.mul(isCoat));
   const weaveH: N = mix(mix(float(0.5), plainH, clamp(seeFine.mul(float(1).sub(isKnit)).add(seeRib.mul(isKnit)), 0, 1)), mix(float(0.5), ribH, seeRib), isRib);
@@ -188,7 +188,7 @@ export function createWardrobeClothMaterial(
   // Patch pocket edge step relief.
   const pocketStep: N = smoothstep(-0.08, 0.14, patchSd);
   const seamGroove: N = exp(seamDist.mul(-3.2));
-  const height: N = weaveH.mul(mix(float(0.45), float(1.15), isKnit)).add(creaseH.mul(0.35)).add(pocketStep.mul(0.45)).sub(seamGroove.mul(0.42));
+  const height: N = weaveH.mul(mix(float(0.45), float(0.68), isKnit)).add(creaseH.mul(mix(float(0.35), float(0.16), isKnit))).add(pocketStep.mul(0.45)).sub(seamGroove.mul(0.42));
 
   // ---- Pure immutable color synthesis (zero `assign` outside `Fn()`!) ----
   const isStriped: N = step(0.5, patType).mul(isJersey).mul(float(1).sub(isRib));
@@ -218,11 +218,11 @@ export function createWardrobeClothMaterial(
   const c1: N = mix(c0, aAlt, totalWear.mul(0.60));
   const c2: N = mix(c1, vec3(0.42, 0.48, 0.56), twillStep.mul(seeFine).mul(isDenim).mul(0.22));
 
-  // Chunky knit melange & rib groove shading.
-  const c3: N = mix(c2, aAlt, smoothstep(0.32, 0.78, nFine.r).mul(0.42).mul(isKnit));
+  // Soft knit melange & gentle rib groove shading (prevents picket-fence hem teeth!).
+  const c3: N = mix(c2, aAlt, smoothstep(0.36, 0.78, nFine.r).mul(0.14).mul(isKnit));
   const c4: N = c3
-    .mul(mix(float(1), ribH.mul(0.36).add(0.70), isRib.mul(seeRib)))
-    .mul(mix(float(1), plainH.mul(0.34).add(0.78), isKnit.mul(seeRib).mul(float(1).sub(isRib))));
+    .mul(mix(float(1), ribH.mul(mix(float(0.36), float(0.16), isKnit)).add(mix(float(0.70), float(0.88), isKnit)), isRib.mul(seeRib)))
+    .mul(mix(float(1), plainH.mul(0.16).add(0.90), isKnit.mul(seeRib).mul(float(1).sub(isRib))));
 
   // Fine dashed topstitching lines (amber on denim, tonal light thread elsewhere!).
   const stitchW: N = max(float(0.055), pxCm.mul(0.65));
@@ -267,7 +267,7 @@ export function createWardrobeClothMaterial(
   material.colorNode = clamp(sheenLit, vec3(0), vec3(1));
   material.roughnessNode = rough;
   material.metalnessNode = float(0);
-  material.normalNode = bumpNormalNode(height, mix(float(0.012), float(0.034), clamp(isKnit.add(isDenim.mul(0.45)), 0, 1)).mul(max(seeFine, seeFold.mul(0.35))));
+  material.normalNode = bumpNormalNode(height, mix(float(0.012), float(0.018), clamp(isKnit.add(isDenim.mul(0.45)), 0, 1)).mul(max(seeFine, seeFold.mul(0.35))));
 
   // Cheap runtime hem swing ONLY for coat hem & skirt hem (`aSwing > 0`).
   const swingZ: N = sin(uSwingPhase).mul(uSwingAmp).mul(aSwing);

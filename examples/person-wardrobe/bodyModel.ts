@@ -484,16 +484,16 @@ export function computeSkinWeights(x: number, y: number, z: number, hint: Weight
     return make([[shin, 1 - wFoot], [foot, wFoot]]);
   }
   if (hint === 'skirt') {
-    // Upper skirt hugs hips/spine; below crotch shares thighL/thighR smoothly across midline so strides never tear.
+    // Track thighL/thighR like the coat (tighter side split prevents front thigh poke & rear balloon!).
     if (y > 0.93) {
       const wSpine = smoothstep(0.96, 1.12, y);
       return make([['hips', 1 - wSpine], ['spine', wSpine]]);
     }
-    const drop = 1 - smoothstep(0.62, 0.92, y);
-    const sideShare = smoothstep(-0.085, 0.085, x);
-    const hipW = 1 - drop * 0.78;
+    const drop = 1 - smoothstep(0.64, 0.93, y);
+    const sideShare = smoothstep(-0.042, 0.042, x);
+    const hipW = 1 - drop * 0.95;
     const thighShare = 1 - hipW;
-    const wKnee = 1 - smoothstep(0.46, 0.65, y);
+    const wKnee = 1 - smoothstep(0.46, 0.64, y);
     return make([
       ['hips', hipW],
       ['thighL', thighShare * sideShare * (1 - wKnee * 0.35)],
@@ -510,17 +510,17 @@ export function computeSkinWeights(x: number, y: number, z: number, hint: Weight
       if (y > 1.33) return make([['chest', 1 - wNeck * 0.55], ['neck', wNeck * 0.55]]);
       return make([['hips', wHips], ['spine', wSpine * (1 - wChest)], ['chest', wChest]]);
     }
-    // Lower coat skirts track thighs closely during strides so jeans never clip through mid-walk!
-    const drop = 1 - smoothstep(0.44, 0.90, y);
-    const sideShare = smoothstep(-0.045, 0.045, x);
-    const hipW = 1 - drop * 0.92;
+    // Lower coat skirts track thighs tightly during strides so knees never clip through mid-walk!
+    const drop = 1 - smoothstep(0.60, 0.92, y);
+    const sideShare = smoothstep(-0.035, 0.035, x);
+    const hipW = 1 - drop * 0.96;
     const legShare = 1 - hipW;
-    const wShin = 1 - smoothstep(0.36, 0.56, y);
+    const wShin = 1 - smoothstep(0.38, 0.58, y);
     return make([
       ['hips', hipW],
-      ['thighL', legShare * sideShare * (1 - wShin * 0.48)],
-      ['thighR', legShare * (1 - sideShare) * (1 - wShin * 0.48)],
-      [sideShare >= 0.5 ? 'shinL' : 'shinR', legShare * wShin * 0.48],
+      ['thighL', legShare * sideShare * (1 - wShin * 0.52)],
+      ['thighR', legShare * (1 - sideShare) * (1 - wShin * 0.52)],
+      [sideShare >= 0.5 ? 'shinL' : 'shinR', legShare * wShin * 0.52],
     ]);
   }
 
