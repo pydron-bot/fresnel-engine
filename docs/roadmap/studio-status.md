@@ -1,5 +1,9 @@
 # Studio work log
 
+## Job 67 · before batching · feat/studio-copies from b62c0d11
+
+I measured the unchanged WorldView in Play with 20 copies of the imported four-part TETHER prop_barrel.glb in one tile. WebGL 2 and WebGPU both drew **80 model draws, 9,680 model triangles**. With terrain and the renderer's one full-screen pass that is 82 draws and 17,873 triangles. The 720 × 405 touch benchmark resets counters each frame and subtracts an empty frame for the model-only numbers. Reproduce with `node scripts/studio-copies.mjs` at the first commit on this branch.
+
 ## Job 66 · verified · feat/studio-rooms at b62c0d11
 
 All 30 Studio scripts passed. The lift walkthrough needed an unchanged rerun after the local server failed to load the publish dialog. Phone and desktop both produced identical browser and CLI output on the rerun. I inspected the first-hour pictures as well as the production walkthroughs below. The unit suite across eight shards passed 6,576 with one existing skip. Typecheck, build, test:package, build:studio and build:site passed.
