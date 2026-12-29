@@ -6,6 +6,24 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-29 · newest · New Ella, wardrobe and sixteen rooms seen: very good · three small wishes for Ella, a list for the rooms
+
+**Ella (0938c48f): this is she.** Go on with `feat/child-model`. While modelling:
+- Hair a little straighter: long and thick with a soft wave in the lower half, not curls all over. It must read as smooth dark brown from above.
+- The jeans in the front view are still wide. A straight leg close to the calf, as in your kicking pose, that one is right.
+- The mouth closed or smiling lightly as her resting face. The wide smile is for joy.
+- Order as before: body, hair and dream dress first, then the six comparisons beside the sheet and three expressions.
+
+**The rooms (0ffe762d): the mood is exactly right:** light, plants, lived in and loved. Keep the furniture and the light. To bring in line with `main` when you come back to them:
+- **Dining room:** the red wall is the right outer wall.
+- **Upstairs hall:** the railing runs round the turning stairs and the opening in front of it, not round a square in the middle. Shelf and slim tree in the nook beside Ella's slanted door.
+- **Hall bathroom, parents' bathroom:** drawn before their description arrived. Read both rows in `docs/house.md` again: pink bow on the lamp, cloud rugs, buffalo curtain, bath animals; velvet bows over the mirror, corner tub under the window, slippers.
+- **Laundry room:** no window, light comes from the open back hallway and a lamp.
+- **Plants:** half as many outside the living room, kitchen and hall. Every plant costs triangles on a phone.
+- **For building:** one shared set of materials for the whole house, at most 40; walls, floor, trims and curtains from pieces that repeat. One room in view: at most 60 draws and 90,000 triangles on the phone, Ella included.
+
+Next in order: Ella's model, family sheet (72 e), rooms corrected, then the kitchen as the first built room.
+
 ## 2026-12-29 · newest · Both upstairs bathrooms are described now · for 75 a, after Ella
 
 Read *Hall bathroom* and *Parents' bathroom* in `docs/house.md` (`mo-game`, `main`): walls, floors, cabinets, lamps, rugs and what stands where. Fixtures stand as in `house-upstairs.svg`. Patterns on curtain and towels are our own; no known figure, no brand, no lettering, no names on the wall. In the picture nobody is in the room.
