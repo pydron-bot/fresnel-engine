@@ -3,16 +3,22 @@
 // neighbourhood, excluding hair, eyes, lips and backdrop from the fit.
 import { jpegjs } from 'playwright-core/lib/utilsBundle';
 import { readFileSync, writeFileSync } from 'node:fs';
-const image = jpegjs.decode(readFileSync('docs/benchmarks/studio-person/roots/study.jpg'));
+import { register } from './studio-cast.mjs';
+const name = process.argv[2];
+const image = jpegjs.decode(
+  readFileSync('docs/benchmarks/studio-person/' + (name ? 'cast/' + name : 'roots/study') + '.jpg'),
+);
 const { width: w, height: h, data } = image;
 // The new study matches the existing portrait atlas at the pupils
 // (249,425), (452,425), profile nose (764,543) and chin (350,804).
 // Extend each UV island beyond the silhouette for the jaw, back of the
 // skull and mip filtering. Never use the backdrop or neckline as skin.
 if (w !== 1536 || h !== 1024) throw Error('The portrait needs its registered 1536 × 1024 pair.');
+const light = name ? register(image, name) : 0.386;
 const source = data.slice();
 function skinPixel(x, y) {
   const i = (x + y * w) * 4;
+  if (name) return source[i] > 55 && source[i] > source[i + 1] + 10 && source[i] > source[i + 2] + 15;
   return source[i] > 120 && source[i] - source[i + 1] > 22 && source[i + 1] > source[i + 2] + 6;
 }
 for (const [left, right, centre] of [
@@ -73,7 +79,7 @@ for (let y = 0; y < h; y++) {
   for (let x = 0; x < w; x++) {
     const i = 4 * (y * w + x);
     const [r, g, b] = [data[i], data[i + 1], data[i + 2]];
-    const skin = r > 120 && r > g + 20 && g > b + 4 && b > 53;
+    const skin = name ? r > 64 && r > g + 12 && g > b + 3 : r > 120 && r > g + 20 && g > b + 4 && b > 53;
     const j = (y + 1) * stride + x + 1;
     const lum = 0.22 * linear(r) + 0.69 * linear(g) + 0.09 * linear(b);
     energy[j] = energy[j - stride] + energy[j - 1] - energy[j - stride - 1] + (skin ? lum : 0);
@@ -91,10 +97,10 @@ for (let y = 0; y < h; y++) {
         b = Math.min(h, y + size) * stride;
       const sum = (field) => field[b + r] + field[a + l] - field[b + l] - field[a + r];
       const weight = sum(area);
-      correction += Math.log((0.386 * (weight + 180)) / (sum(energy) + 0.386 * 180)) / 3;
+      correction += Math.log((light * (weight + 180)) / (sum(energy) + light * 180)) / 3;
     }
     const gain = Math.exp(Math.min(0.68, Math.max(-0.43, correction)) / 2.2);
     for (let k = i; k < i + 3; k++) data[k] = Math.min(255, Math.round(data[k] * gain));
   }
 }
-writeFileSync('examples/studio-person/diffuse.jpg', jpegjs.encode(image, 94).data);
+writeFileSync('examples/studio-person/' + (name || 'diffuse') + '.jpg', jpegjs.encode(image, 94).data);
