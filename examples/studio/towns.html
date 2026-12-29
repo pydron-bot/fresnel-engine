@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <title>Town designer · Fresnel Studio</title>
+    <link rel="stylesheet" href="./towns/design.css" />
+  </head>
+  <body>
+    <header>
+      <a href="./home.html" aria-label="Studio home"
+        ><svg width="29" height="29" viewBox="0 0 30 30" fill="none" stroke="currentColor" stroke-width="4">
+          <path d="M3 24 14 5h14M10 26l8-14h6" /></svg
+      ></a>
+      <h1>Town designer</h1>
+      <button id="undo">Undo</button><button id="file">File</button
+      ><button id="open" class="primary">Open map ↗</button>
+    </header>
+    <section class="bar">
+      <select id="kind" aria-label="Town kind"></select>
+      <select id="size" aria-label="Town size"></select>
+      <button id="roll"><span aria-hidden="true">⚄</span> Roll</button>
+      <output id="budget"></output>
+    </section>
+    <main>
+      <section id="plan">
+        <svg id="paper" role="img" aria-label="Street plan. Drag a house or street, or drag empty ground to pan.">
+          <g></g>
+        </svg>
+        <div class="tools">
+          <button id="minus" aria-label="Zoom out">−</button><button id="fit">Fit</button
+          ><button id="plus" aria-label="Zoom in">+</button>
+        </div>
+      </section>
+      <section id="view">
+        <div id="legend"><strong id="title"></strong><small id="seed"></small></div>
+        <button id="aerial">Above</button><span id="building">Building…</span>
+      </section>
+    </main>
+    <section class="edit">
+      <div class="line">
+        <button id="prev" aria-label="Previous address">‹</button
+        ><select id="address" aria-label="Address"></select
+        ><button id="next" aria-label="Next address">›</button><button id="restore">Restore</button>
+      </div>
+      <div class="line" id="house">
+        <select id="use" aria-label="Building"></select
+        ><button id="turn">Turn ↻</button><input id="sign" aria-label="Shop name" maxlength="24" /><button
+          id="remove"
+        >
+          Remove
+        </button>
+      </div>
+      <div id="street" class="line" hidden>
+        <label for="pull">Move street</label><input type="range" min="-12" max="12" step=".5" id="pull" /><output
+          id="metres"
+        ></output>
+      </div>
+      <div class="line" id="coords">
+        <label>X <input id="x" aria-label="Position X" type="number" step=".5" /></label
+        ><label>Z <input id="z" aria-label="Position Z" type="number" step=".5" /></label>
+      </div>
+    </section>
+    <footer><span role="status" id="status"></span><span id="saved"></span></footer>
+    <dialog>
+      <form method="dialog">
+        <h2>Town file</h2>
+        <button aria-label="Close" id="close">×</button>
+      </form>
+      <label>Town name<input maxlength="30" id="name" /></label>
+      <button id="save">Save design</button><button id="load">Load design</button
+      ><input id="import" type="file" accept=".json" hidden />
+      <p>
+        Save keeps your hand edits and the dice seed. Open map makes a new copy in Curbside’s map editor for a test
+        drive. The game uses its own building styles.
+      </p>
+      <button id="reset">Clear hand edits</button>
+    </dialog>
+    <script type="module" src="./towns/main.ts"></script>
+  </body>
+</html>

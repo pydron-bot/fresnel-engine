@@ -140,6 +140,7 @@ export default defineConfig({
         replayLab: resolve(__dirname, 'examples/replay/index.html'),
         syncLab: resolve(__dirname, 'examples/sync-lab/index.html'),
         directorStudio: resolve(__dirname, "examples/studio/director.html"),
+        townDesigner: resolve(__dirname, 'examples/studio/towns.html'),
         curbsideStudio: resolve(__dirname, "examples/studio/curbside.html"),
         musicStudio: resolve(__dirname, "examples/studio/music.html"),
         studioHome: resolve(__dirname, 'examples/studio/home.html'),
