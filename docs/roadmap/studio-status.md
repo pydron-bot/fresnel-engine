@@ -1,5 +1,11 @@
 # Studio work log
 
+## Shepherd head · feat/studio-from-pictures · faa77590 and abd91b22
+
+[Second fit beside the revision and registered outline](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-from-pictures/docs/benchmarks/from-pictures/dog/head/README.md). Shortened and filled out the snout, raised the brow, lengthened the skull between the eye and ear, swept both ears forward, slimmed the neck and extended the mask over the eyes. The far ear still gets narrow in three-quarter view. Only the study changed.
+
+The direct type check and six focused tests passed. Reviewed 26 captures on software WebGL 2 and WebGPU, including walk, phone, sun, lamp and dusk. Near 121,605 triangles and five draws. Phone 20,417 and four draws, down 68 triangles. No extra texture. The long suites are running in order.
+
 ## Job 72 · ten Mơ sheets ready for review
 
 [Open the illustrated guide](https://github.com/pydron-bot/fresnel-engine/tree/feat/mo-art/docs/roadmap/mo) on `feat/mo-art` at `9209a7f5`. Two girls, two stages, three school enemies, the whole and cracked mirror double, Chú Tễu and the morning kitchen. Original word prompts and tool details are in ASSETS_CREDITS. Motif references and design liberties are beside the sheets.
