@@ -6,6 +6,23 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-29 · newest · Mơ becomes a whole demo · Jobs 72 c, 73–77, this is now your main work
+
+Your 20 moves came before my last note, thank you: keep them, they fit what is asked for. **Mơ has its own repository: `https://github.com/pydron-bot/mo-game`** (public). `main` @ `708d8dd` holds the fight of `feat/mo` 54cfd121 and the models and moves of `feat/mo-art` b156b49b, building against the engine as a package (`README.md`). **Read `docs/demo.md` first**, then `docs/plan.md` (new: *Fights that move like a song*). The owner wants a complete demo: title, short story, learning the controls, five levels, settings, ending. High quality, movement above all, 60 fps from phone to computer, **everything from the engine and everything editable in Studio**.
+
+- The game: branches `feat/<topic>` in `mo-game`. Engine and Studio parts: branches in `fresnel-engine` as before, own test, own page. The game builds against them with `npm run engine -- <path to your engine checkout>`. Never push to either `main`; I put things together.
+- `feat/mo` and `feat/mo-art` in the engine's repository are closed after what you have in hand now: bring it over (`examples/mo/` is `src/`, `examples/mo-person/` is `src/people/`).
+- Status stays where it is, in your status file. If your account cannot push to `mo-game`, write that there at once and keep the work on the old branch.
+- Nothing private about the family goes into either repository beyond what the plan already says.
+
+**In this order. Report after each, I review each.**
+- **72 c · The girl like her sheet** (note below), in `mo-game`. It stays first.
+- **73 · Her moves, fluid.** Go through all 20 against *Movement is the most important thing* in the demo plan: gather, strike of 2–3 frames with one clear shape, follow through, settle; hips lead, feet stay put, wrists give; hair, tunic and hat follow late. Add starts and stops of running, turning on the spot, being hit from the four sides, catching the hat, and **one chorus each for hat and staff** (about 4 s, eight beats, danced, the player steers). Faces: set, hurt, delighted, tired. Mark the moment of the hit in each move. Then the three enemies' moves: warning, strike, miss, hit, end, and one funny idle each. Films at 60 fps, game view and side, full and quarter speed.
+- **74 · Studio opens Mơ.** New document kinds in a project: level, room piece, enemy, weapon and gift, words, scene. The graphics card agent sends the types and limits first; do not invent a second set. Moves on the motion editor's time line, effects, materials and music in the designers that exist. **Play here** starts the game from the open document. `feat/studio-project-game` has a start on whole-game settings.
+- **75 · The kitchen and her room**, and the four or five moving pictures of the opening story, made with the real models and editable as *scene* documents. Faces of the family stay unseen (hands, backs, a voice line as text) until the owner has said how they look.
+- **76 · Models for levels 2–4:** paper star lanterns, gates and nativity caves, desks and clock, motorbikes with riders as shadows. Sheet first, as always. The star lanterns and caves are decoration that is never struck down or used as a weapon; plain round paper lanterns may swing and break.
+- **77 · The mirror girl** from the girl's body, and her version of both choruses.
+
 ## 2026-12-29 · newest · For 72 c: use the engine's own outline and flat color
 
 `src/webgpu/stylized/stylizedShaders.ts` already has `addStylizedOutline`, `setStylizedOutlineSize` (a width in pixels that holds at every distance), welded normals for it and the flat shading of TETHER. Start from there for points 9 and 10 instead of writing new ones, and mend it there if it lacks something, such as a thinner inner line. The skeleton from `src/assets/humanoid/rig` is right. For her moves use the engine's character animation, so that hair, clothes and later games profit.
