@@ -2,6 +2,34 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-29 — Job 202 (`feat/evening-street-2` @ `77c13bae`) & Job 200 skin-light fix (`feat/people-2` @ `0fa38001`) complete; Job 203 read-only audit running
+
+### Job 202: Evening street second pass (`feat/evening-street-2` @ `77c13bae`, pushed from `7e3eb40a`)
+
+- Re-registered `featEveningStreet` in `vite.config.ts` and added a plain-word card in `examples/features/catalog.ts`.
+- **Rewritten `examples/features/evening-street/index.html`:** minimal collapsed-by-default folding menu in plain words, `← Features` link, `<link rel="icon" href="data:," />`, zero dev stats, zero job numbers, zero `"tier"`.
+- **Rewritten `examples/features/evening-street/main.ts`:**
+  - Migrated from `THREE.PostProcessing` to `new THREE.RenderPipeline(renderer)` (also fixed swapped `applyColourSpaceAndWb(raw, uToneSpace, uWbGain)` arguments).
+  - Blue-hour civil twilight sky that illuminates brick, stone, and foliage everywhere (`hemi 0.56`, `keySky 0.32`), with warm amber streetlamps as accents and `AgXToneMapping`.
+  - Shared quiet multi-tone `225×75 mm` `createQuietBrickPack(512)` with visible lime mortar across the facade and matched recessed parallax brick pilasters; luminance-weighted micro-grain (`0.0018`).
+  - Removed fake additive pools and flat circle puddle; **isolated and replaced Three.js r186 `ReflectorNode` (oblique-clip projection seam across the road)** with an explicit mirrored camera + `roadReflectRT` (`640/480/320 px`) and smooth harmonic puddle mask — seamless wet-sett reflections of cars, taillights, apartment windows, mirror, and doorway.
+  - Unobstructed `HARBOR BAR` window with tapered emerald/amber bottles; hollow 4-part doorway casing revealing the coastal harbor portal (`flipPlaneUv(..., true)` on both WebGPU and WebGL 2 — exact parity); extended `groundApron`; Phone portrait framing with lush `lod[1]` street trees.
+- **Verification (real NVIDIA Quadro P1000, `dist-demo/features/evening-street/index.html`):**
+  - `tsc --noEmit` & `tsc -p tsconfig.examples.json --noEmit`: `0` errors; `vite build`: clean (`55.11 s`).
+  - All 10 captures (WebGPU + WebGL 2, Detailed `1280×720` + Phone `390×844`) visually inspected and saved under `docs/benchmarks/j202_proof/` (`1.5 MB` JPGs + `README.md`): `errs=0`, `warns=0` on WebGPU (1 harmless ANGLE `outsideRenderPass queueSerial` driver hint on `wgl_high_street`). Exact WebGPU/WebGL 2 parity.
+
+### Job 200 skin-light follow-up (`feat/people-2` @ `0fa38001`, pushed)
+
+- Merged `origin/feat/studio-person-2` (`bf0a46c3`) cleanly into `feat/people-2` (`865b064f`, zero conflicts; `examples/studio-person/` completely untouched). No hair changes (per your note, Studio keeps her own hair; license audit kept).
+- **Fixed dark/night skin streaks (`examples/studio-person-look/skinLook.ts`):**
+  - Root cause: `fwidth(Nn) / fwidth(positionWorld)` quad-edge curvature produced unshadowed emissive bands along horizontal cheek rows and vertical forehead stations under dark/side/sunset lighting; `hashCell2` also wrapped with `domePeriod * 2 = 28` instead of `pY = 17`.
+  - Replaced with a smooth analytical facial curvature map, fixed the single `hashCell2` tile wrap (`domePeriodX=14, domePeriodY=17`), and softened `lutSss`/`transSss`/`rawTilt`/`uRelief`/`uDelight`. Updated `examples/studio-person-look/main.ts` to use `../studio-person/diffuse.jpg?url` and default to Studio's own hair (`hair(phone)`).
+- **Verification:** `tsc -p tsconfig.examples.json --noEmit`: `0` errors. Proof sheet `docs/benchmarks/j200_proof/skin_streaks_fixed.jpg` (real Quadro P1000, 2×3 grid across `Side`, `Sunset`, `Studio`, `Night`) confirms smooth natural night skin with zero horizontal cheek or vertical forehead streaks.
+
+### Next: Job 203 (read-only pipeline audit on `feat/fewer-materials`)
+
+- Branched `feat/fewer-materials` from `7e3eb40a` (`rc.103`). Capturing every start pipeline (`176` Curbside prewarm pipelines, `201` total GPU pipelines), exact `Object3D`/`Material`/`Node`/light/state flags, WGSL shader hashes/code, and `NodeBuilder` CPU build time — **read-only audit & savings estimate first before changing any material code.**
+
 ## 2026-12-29 — Job 199 b complete (`feat/quick-start-3` @ `0d725105`, pushed) — **honest verdict: below 5% bar, recommend leaving deferred-shaders out**
 
 ### Job 199 b: All 13 CI failures fixed and verified; 3× P1000 timing vs `rc.103` (`7e3eb40a`)
