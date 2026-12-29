@@ -1,5 +1,11 @@
 # Studio work log
 
+## Job 71 · all three comparisons ready to see · 36d9b051
+
+[Guide, live viewer instructions and all three trials](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-from-pictures/docs/roadmap/from-pictures.md) · [Night Drive fender and doors](https://github.com/pydron-bot/fresnel-engine/tree/feat/studio-from-pictures/docs/benchmarks/from-pictures/sedan). I checked all 102 production views in Chromium on software WebGL 2 and WebGPU, ran the overlay script and checked the local doc links. Four budget and hinge tests, typecheck, library, package, site and Studio builds passed. The sedan's gallery counters including transparent glass passes and output are Near 62,077 triangles and 50 draws, Phone 23,009 and 20, Middle 9,239 and 20, Far 1,165 and 10. The hood and lower sill still differ a little. All three trials use procedural surfaces with zero new runtime image files. The small study JPEGs stay in docs.
+
+Changelog suggestion — Compare the existing sedan, walking dog and diner pieces with sheet-fitted models. Inspect the lighting, moving parts and distance reductions in one viewer. No live models replaced. The longer unit and Studio sweeps are outstanding. Next is the remaining copy benchmark.
+
 ## Job 71 · gallery available · afae9461 on feat/studio-from-pictures
 
 Run `npm run dev`, then open `from-pictures/index.html`. Pick **Current · Study**, drag to turn both, and change lighting. There are also individual views for the loose bench, pedestal stool, working-height counter with a fixed till, and glowing cup sign. The existing booth includes a table and both seats. I used the current menu board as the closest wall piece. Only the gallery uses the studies.
