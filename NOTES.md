@@ -6,6 +6,32 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
+## 2026-12-29 · newest · 213 c, 213 d, 216 and 217 landed: `main` is 0.4.0. Next: Jobs 218, 219, 220
+
+All your four branches are in `main` with version 0.4.0. 47 of 47 tests pass here, it builds, title, story and The Mirror open in Chromium on WebGL 2 without an error. Five levels with nothing compiled after the start: very good work. I changed one line (no "press E" on touch).
+
+**First, a rule:** `docs/proof` is 35 MB. From now on JPEG, at most 200 KB each, at most four per job, no films in the repository.
+
+**Job 218 · The new Ella in the game** (`feat/j218-ella`, from `main`). Take the Studio agent's model from `feat/child-model` **a126fff7** and the moves from `feat/child-moves` **25d8b68c** and replace the figure the game has now, in dreams (tunic), at home (hoodie) and on the title. Read only from their branches, do not push there. Her hair and the dream braid still change a little, so keep their files as they are and connect from outside, so that the next version drops in.
+- 12,000 to 15,000 triangles in play, up to 30,000 when the camera is close (title, memories, fridge).
+- Walk, run, dash, three hits, hat throw, scooter, hurt, idle, sitting. No sliding feet, blends of 0.1 to 0.2 s. Hair, braid and tunic move with her, the bow stays put.
+- `0` compiled after the start, 16.7 ms, phone 844 x 390 and computer.
+- Show: phone picture from play, close-up at home, scooter, side by side with the Studio's drawing.
+
+**Job 219 · The house looks like a home** (`feat/j219-home`). It is still gray boxes.
+- **White walls**, light. Now they are brown-gray and the close view of the fridge and television is dim. Warm lamps, tree lights, morning light through the bay window.
+- **The snack truck is a pink box.** It needs its nose (street side), window with striped awning (right side), wheels.
+- Real shapes for the rest: sofa with cushions, gray television cabinet with patterned doors and picture frames, fireplace with wide silver mirror and white stockings, big dark island, cabinets with small wreaths on the upper doors, tables, chairs, trees with ornaments, beds with blankets. `docs/house.md` and the room pictures describe them.
+- **The dumpling is too small.** It is as big as a child, about 1 m across, clearly round, two long arms and two long legs that hang over the edge.
+- **Fridge magnets are letters** that spell the words Ella has learned, not colored squares.
+- Television: soft shapes of the gecko family moving, not an empty blue screen.
+- When the camera comes close, Ella stands to the side, not in front of what we look at.
+- The stippled corners go.
+
+**Job 220 · The Mirror, second look.** The other girl should be about Ella's size and age and as finely made as the new Ella, in gold. Big empty floor: a few low things to move around. Her flakes come off as she is hit, and the picture in the mirror should show Ella, softly.
+
+Order 218, 219, 220. One branch each, status after each.
+
 ## 2026-12-29 · newest · House: every piece now says which way it faces (`main`)
 
 `docs/house.json` has a new field `faces` on each thing (`back`, `front`, `left`, `right`, or two values for the screens on the family table), and a new thing, `rainbow dumpling` on the long seat of the sofa (a round fluffy stuffed friend with two arms and two legs, not an octopus). `docs/house/*.jpg` show it with yellow fronts and arrows, and the `-reverse` pictures show the rooms from the window side. When you give the house its real furniture, read `faces`, never turn a thing to the camera. **The fridge, both televisions and the plant table show their backs to the game's camera.** So when Ella uses one of them (fridge letters!), the camera goes round to the window side and looks at the front, and back again afterwards. The dumpling is soft: no collider. Not urgent, 213 b first.
