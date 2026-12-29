@@ -1,5 +1,13 @@
 # Studio work log
 
+## 72 g · Ella, chin and upward glance · 46fa9f03 on feat/child-model
+
+[Four pairs](https://github.com/pydron-bot/mo-game/blob/46fa9f03/docs/art/fit/portrait.jpg) · [Four fixed tracings](https://github.com/pydron-bot/mo-game/blob/46fa9f03/docs/art/fit/overlay.jpg) · [Dream front](https://github.com/pydron-bot/mo-game/blob/46fa9f03/docs/art/fit/night-front.jpg) · [Play size](https://github.com/pydron-bot/mo-game/blob/46fa9f03/docs/art/fit/play.jpg).
+
+6f71ffcb uses the 8fb8f850 trial, a chin at 985 mm, opening jaw, four freckles per cheek, higher tongue, separated teeth, finer temple lock, right-shoulder braid, side bow and eye-led glance. The cyan contours are traced by hand and repeated unchanged on both panels. I still see differences around the eye in profile, the lower jaw and the angled cheek. I cannot claim 4 mm throughout. The animated panels use edge shading and the same dye as the bodice. The rest uses a skinned shell, one draw.
+
+Type check, 70 game tests, production build and a final 23 focused tests passed. All 14 fits on WebGPU close and WebGL 2 phone, the four portrait pairs, key turns and 844 × 390 camera check passed in software. Projected floor-to-crown height 96 px. Including ink the resting hoodie uses 29,938 / 14,992 triangles and the dream outfit 29,970 / 14,994. The local engine package is 95ac8802 with cloth from 9dca5e56 and the two-tone shader change from 7bcc9865. Release pin unchanged. The earlier wardrobe and bowl pictures are historical. Moving on to 73.
+
 ## 72 · engine regression complete at 705fddb5 on feat/mo-art
 
 Type check, library build, package test, Studio build and site build passed. Eight unit shards gave 6,653 passes and one skip. All 30 Studio commands passed, including an unchanged rerun of the project check after a crash under load. I reviewed the 21 changed first-hour captures out of 48 against the previous mo-art run (7 phone, 14 desktop). No new layout problem stood out.
