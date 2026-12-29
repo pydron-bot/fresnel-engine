@@ -17,8 +17,9 @@ function hoodie(g: Pattern) {
     mustard,
     [
       [1271, 55, 54],
-      [1247, 130, 83],
-      [1216, 172, 100],
+      [1250, 103, 77],
+      [1230, 142, 91],
+      [1196, 165, 108],
       [1146, 165, 116],
     ],
     16,
@@ -125,8 +126,9 @@ function tunic(g: Pattern) {
     red,
     [
       [1285, 54, 51],
-      [1240, 141, 78],
-      [1200, 158, 89],
+      [1253, 100, 71],
+      [1234, 141, 82],
+      [1190, 156, 94],
       [1134, 154, 105],
       [1078, 136, 99],
       [1006, 126, 90],
@@ -292,15 +294,23 @@ function sleeve(g: Pattern, night: boolean, s: number) {
   const upper = s > 0 ? 'upperArmL' : 'upperArmR',
     lower = s > 0 ? 'lowerArmL' : 'lowerArmR',
     hand = s > 0 ? 'handL' : 'handR';
-  const arm: Binding = ([, y]) => [upper, lower, 1 - fade(y, 916, 1044)];
+  // Taper the sleeve cap into the chest and carry its outer edge
+  // with the upper arm through the slope of the shoulder.
+  const arm: Binding = ([x, y]) =>
+    y > 1100
+      ? ['chest', upper, 1 - fade(y, 1110, 1250) * (1 - fade(Math.abs(x), 112, 200))]
+      : [upper, lower, 1 - fade(y, 916, 1044)];
   const x = 184 * s;
   if (night) {
     g.loft(
       arm,
       red,
       [
-        [1234, 5, 6, 138 * s],
-        [1201, 46, 55, 149 * s],
+        [1258, 9, 21, 81 * s],
+        [1235, 30, 48, 109 * s],
+        [1221, 38, 56, 126 * s],
+        [1199, 44, 59, 139 * s],
+        [1163, 46, 57, 150 * s],
         [1111, 46, 53, 160 * s],
         [983, 41, 45, 173 * s],
         [878, 46, 51, x],
@@ -332,8 +342,11 @@ function sleeve(g: Pattern, night: boolean, s: number) {
       arm,
       mustard,
       [
-        [1240, 6, 6, s * 140],
-        [1209, 50, 62, 157 * s],
+        [1260, 12, 25, s * 75],
+        [1241, 28, 46, s * 97],
+        [1220, 45, 61, s * 119],
+        [1199, 51, 68, s * 140],
+        [1178, 54, 68, s * 152],
         [1146, 55, 65, s * 162],
       ],
       10,
