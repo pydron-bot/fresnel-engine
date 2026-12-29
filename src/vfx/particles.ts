@@ -12,6 +12,7 @@
  */
 import * as THREE from 'three/webgpu';
 import { keepSceneVelocity } from '../webgpu/post/velocity';
+import { registerPrewarmTextures } from '../webgpu/core/prewarmTextures';
 import { attribute, cameraWorldMatrix, cos, Discard, float, Fn, length, positionGeometry, sin, smoothstep, texture, uniform, uv, vec2, vec4 } from 'three/tsl';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -178,6 +179,7 @@ class ParticleBatch {
       blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,
     });
     mat.name = additive ? 'particles (additive glow)' : 'particles (soft smoke)';
+    registerPrewarmTextures(mat, tex);
     // v6.6.2: smoke and sparks leave the motion of what is behind them (motion blur / TAA smeared it).
     keepSceneVelocity(mat);
     mat.lights = false;
