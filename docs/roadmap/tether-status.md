@@ -26,9 +26,13 @@ Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
   - Replaced with a smooth analytical facial curvature map, fixed the single `hashCell2` tile wrap (`domePeriodX=14, domePeriodY=17`), and softened `lutSss`/`transSss`/`rawTilt`/`uRelief`/`uDelight`. Updated `examples/studio-person-look/main.ts` to use `../studio-person/diffuse.jpg?url` and default to Studio's own hair (`hair(phone)`).
 - **Verification:** `tsc -p tsconfig.examples.json --noEmit`: `0` errors. Proof sheet `docs/benchmarks/j200_proof/skin_streaks_fixed.jpg` (real Quadro P1000, 2×3 grid across `Side`, `Sunset`, `Studio`, `Night`) confirms smooth natural night skin with zero horizontal cheek or vertical forehead streaks.
 
-### Next: Job 203 (read-only pipeline audit on `feat/fewer-materials`)
+### Job 203 in progress (`feat/fewer-materials`, branched from `rc.104` / `402d7284`)
 
-- Branched `feat/fewer-materials` from `7e3eb40a` (`rc.103`). Capturing every start pipeline (`176` Curbside prewarm pipelines, `201` total GPU pipelines), exact `Object3D`/`Material`/`Node`/light/state flags, WGSL shader hashes/code, and `NodeBuilder` CPU build time — **read-only audit & savings estimate first before changing any material code.**
+- **Audit published & pushed:** `docs/benchmarks/j203_pipeline_audit.md` (`6ddf03e1` on `feat/fewer-materials`).
+  - `201` total GPU pipelines (`186` Three.js `createRenderPipeline`, `172` Curbside + `14` engine/PMREM/foliage-RT/post), **`206` `NodeBuilder` builds = `3,703.7 ms` unthrottled (`~14.8–15.6 s` at `4×` CPU)** producing **`161` unique raw `(vHash, fHash)` pairs** and **`45` redundant builds producing byte-for-byte identical WGSL (`686.5 ms` / `18.5%` wasted)**.
+  - **`ShaderBook` already solved GPU compile (`compile wait = 9.5 ms`)**; `prewarm: main-thread build` (`5,588 ms` unthrottled) is `63%` `NodeBuilder.build()` (`3,605 ms`) + `37%` `recordFrame` / `batches=6` / cache-key / yield overhead (`~2,108 ms`).
+  - Top groups: `G01` Plain `MeshStandardNodeMaterial` (`24` pipes / `775.3 ms`), `G11` Specialized `MeshStandardNodeMaterial` (`16` / `579.0 ms`), `G02` Plain `MeshStandardMaterial` (`11` / `334.2 ms`), `G04` City facades `glass`/`bldg`/`brick` (`3` × 80 KB / `247.6 ms`, `Jaccard 0.962–0.968`), `G05` Island paving (`4` / `218.5 ms`), `G10` Causeways/ramps/kerbs (`4` / `211.1 ms`), `G06` Vehicle decoders (`6` / `208.1 ms`), `G03` `ShadowMaterial` (`20` / `81.4 ms`).
+  - Running `3×` `rc.104` baseline (`402d7284`, `844×390`, `4×` CPU WebGPU) now, then implementing Commit 1 (`instanceTwins`/`twinShape`: `hasIdx`, non-instanced sharing, `STOCK` uniform-only numbers, `ShadowMaterial`).
 
 ## 2026-12-29 — Job 199 b complete (`feat/quick-start-3` @ `0d725105`, pushed) — **honest verdict: below 5% bar, recommend leaving deferred-shaders out**
 
