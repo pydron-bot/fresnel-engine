@@ -1,5 +1,12 @@
 # Changelog
 
+## 9.0.0-rc.104
+
+### Curbside starts sooner, and Studio varies its copies
+
+- **[Curbside 0.115.0](https://deeek.org/fresnel-engine/curbside-city/index.html):** on a phone the road is free before the far and hidden things are prepared; those follow in small pieces while you drive. 18 % less time until one can drive on the first visit and 15 % on the next, measured on a small graphics card with the processor slowed four times. On a computer without a graphics card it is 10 and 7 %. Not measured on a real phone.
+- **[Studio](https://deeek.org/fresnel-engine/studio/world.html?world=copies)** (preview): **Vary copies** gives repeated objects their own color, brightness and wear, by a dice number and with one step to undo. Equal parts are drawn together: a yard with 300 objects of six models needs 127 draws for them instead of 1,450.
+
 ## 9.0.0-rc.103
 
 ### Build your own town and furnish its rooms in Studio

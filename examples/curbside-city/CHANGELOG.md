@@ -1,5 +1,13 @@
 # Curbside
 
+## [0.115.0] - 2026-12-29 — Drive first, prepare the rest on the way
+
+**On a phone you can drive sooner.** What cannot be seen from the starting street is prepared in small pieces while you drive, and at once when it is needed. Measured in a phone's size: 18 % less time until one can drive on the first visit and 15 % on the next, on a small graphics card with the processor slowed four times; 10 and 7 % on a computer without a graphics card.
+
+- The night sky, animals, the storm sea, far islands and forests no longer hold up the start.
+- A new check drives off at once, by day and in the blackout, and fails if anything has to be prepared in the middle of a picture.
+- Not tried on a real phone yet.
+
 ## [0.114.0] - 2026-12-28 — Sooner on the road, smoother into town
 
 **The start on a phone is shorter, and arriving in the next town is smoother.** Measured on a computer with its processor slowed four times, in a phone's size: 4 % less time until one can drive on the first visit, 11 % on the next (corrected; 13 and 23 % were measured with plainer cars than the game shows). The worst frame of the way from the City to Port Sterling is 67 ms instead of 150 at full speed, and 283 instead of 383 slowed.
