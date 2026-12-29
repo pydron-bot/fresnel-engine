@@ -16,8 +16,17 @@ The small cream arc repeats the curve of her grin. I invented this mark for the 
 
 The black ponytail projects beyond the shoulders, a useful direction cue in a small overhead view. The three cream ripples near the hem are a new mark for the game. I prefer this silhouette for the dream and the quieter face in A for the kitchen. Choose one identity for both worlds. The front panel carries the ripples, the back stays plain.
 
+## The water stage
+
+| A · Village pond | B · Lacquer tray |
+| --- | --- |
+| ![Three bays against a wooded shore](stage-a.jpg) | ![A floating arena with one broad screen](stage-b.jpg) |
+
+A gives the narrator a home. B frames the entire pool and keeps the center clear for a fight on a small screen. I'd open on the pond and let the edges fall away into the tray for combat. The two drawings use different camera heights. Use the steeper B view to test framing.
+
 ## Sources for the drawings
 
 - The collar, long sleeves, split panels over trousers and palm-leaf cone follow [Vietnam Tourism on the áo dài and nón lá](https://vietnam.travel/things-to-do/12-traditional-vietnamese-souvenirs/). The short hem is a gameplay adaptation.
 - The plain segmented staff recalls the bamboo from the [Thánh Gióng story recorded by Vietnam News Agency](https://en.vietnamplus.vn/worshipping-the-four-immortals-vietnams-unique-belief-post39927.vnp). The girl is an original character.
 - Rubbed dark layers, gold and silver leaf and pale eggshell fragments draw on [Vietnam News on sơn mài](https://vietnamnews.vn/sunday/295266/vietnamese-lacquer-art-takes-on-the-world.html). All surface marks here are digitally drawn.
+- [Vietnam Pictorial on Đào Thục](https://vietnam.vnanet.vn/english/english/english/tin-tuc/dao-thuc-water-puppetry-74527.html) shows the pond, thủy đình façade and split-bamboo screen that conceal the players. The roof color and fires on water come from the prototype brief. The tree line, floating leaves and moon are invented scenery. The paired white rim is an original use of the eggshell texture.
