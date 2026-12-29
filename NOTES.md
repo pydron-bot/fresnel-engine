@@ -6,38 +6,51 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
-## 2026-12-29 · newest · Ella from the side: measured and tried, patch below. Start from it
+## 2026-12-29 · newest · Ella: shorter chin, looking up done right. One whole patch, use this one
 
-The owner **likes the ink line**, but the side view still did not look like the drawing. I laid both profiles over each other at the same scale (1 mm = 1.62 px on the 640 px portrait) and measured. My earlier "nose, lips, chin" was too vague. This is what was off:
+The owner on the last trial: **"Better but chin needs work. Looking up at angle needs a lot of work."** I measured both again and tried it. The patch below holds everything so far (ink line settings, hair color, profile, chin, looking up, bow) and goes on `9cbace6c` with `git apply`. The change to the engine's outline is still in the older note.
 
-| Part | Drawing against your model | Tried |
-|---|---|---|
-| Upper lip | 18 mm further forward | new `section` numbers |
-| Lips, chin | 8 to 11 mm further forward, one soft curve, small lips | same |
-| Eye | stood at the very edge of the face, drawing sets it 16 mm back and narrow | the face curves away sooner: `round(t)` in place of the plain circle |
-| Ear | 28 mm further back, a bit taller | moved, hair goes behind it |
-| Bow | 100 mm further back, **above the ear**, not on the forehead | moved to the side of the head |
-| Hair roll over the forehead | stood up to 40 px proud | laid down |
-| Lock before the ear | falls straight down in front of the ear | new path |
-| Side waves | hid ear, neck and hood | start behind the ear |
-| Eyebrows | thicker | yes |
+**Chin.** It hung about 10 mm too low in **all** views: nose to chin is 78 mm on the drawing, you had 88. Now a wide soft bowl, ending at 983 instead of 977, the lips and chin one curve. It could still lose 2 or 3 mm in the profile, where the drawing's chin is rounder and its jaw rises sooner toward the ear.
 
-With these she is the girl in the drawing in all four portraits, front view kept. **The patch goes on `9cbace60` with `git apply`** (it includes the ink line's settings and the hair colors; the engine part is in the note before). It is a trial by eye: typecheck, tests, moves, phone and the other outfits are not checked. Take it as your starting point, make it clean, and keep the proportions.
+**Looking up.** Mostly not the model but the pose:
+| | Drawing | You | Trial |
+|---|---|---|---|
+| Line through both eyes | rises 18 degrees (laughing 11) | 5 | tilt 0.27, laughing 0.18 |
+| Head tipped back | little | 0.36, nose up between the eyes, long jaw | 0.2 |
+| Turned to the side | little, both eyes whole | 0.47, far eye cut by the hair | 0.34 |
+| Far cheek | bulges past the eye | missing | comes back with the smaller turn; hair on that side set 20 to 30 mm back |
+| Laughing mouth | larger, lower, open at the bottom | small, close under the nose | 6 mm lower, a fifth taller |
+| Brows | raised | not | 9 mm up when she wonders or laughs |
 
-**Left for you:**
-- **Bow:** it is bent flat against the head by a formula and looks crumpled. Build it round and full and lay it on the side of the head, facing outward and a little forward, so that it reads from the front too.
-- The lock before the ear ends in a blunt drop: a fine point.
-- From the front a bit more hair in waves at both sides of the neck, as in the drawing.
-- Nostril and mouth corner: thin line, no blobs.
-- Dream hair: the roll at the nape is too fat, the braid goes over her **right** shoulder.
-- Rounder waves everywhere.
-- **From now on show the overlay:** your profile with the drawing's contour line on it, same scale, front and side. Aim: at most 4 mm off anywhere on the face.
+**A rule for the moves:** Ella looks up by **leaning her head to the side and moving her eyes**, not by throwing the head back. Never more than 0.2 back, always with 0.18 to 0.27 lean. That goes for `look`, for `notice` and for talking with adults.
+
+**Left for you**, now smaller:
+- The far ear shows behind the cheek when she turns. Hair over it.
+- Near eye a little too wide in this view (100 px against 83).
+- Teeth: the drawing has a row of three or four uneven small ones with one gap, tongue pinker and higher.
+- Freckles larger and fewer, three to five on each cheek, clearly to be seen.
+- The curl beside her face hangs lower, to the chin, with a round end.
+- The lock before the ear: a fine point. Hair in rounder waves, more of it at the neck from the front.
+- The nape is cut straight in profile: hair should cover it softly, no gap to the hood.
+- Not checked by me: typecheck, tests, other outfits and faces, phone, moves. The line must fit in the 30,000 and 15,000.
+Then the overlay pictures again, all four views.
 
 ```diff
 diff --git a/src/people/child/face.ts b/src/people/child/face.ts
-index 60aa6a2..5c939a3 100644
+index 60aa6a2..c09aac6 100644
 --- a/src/people/child/face.ts
 +++ b/src/people/child/face.ts
+@@ -8,8 +8,8 @@ const bell = (x: number) => Math.exp(-x * x);
+ // The front and profile are two continuous curves in the same coordinate
+ // system as the paper pattern. Evaluate them again for ink on the surface.
+ function width(y: number) {
+-  const t = (y - 1112) / 135;
+-  return Math.sqrt(Math.max(0, 1 - t * t)) * (98 + 13 * bell((y - 1037) / 44));
++  const t = (y - 1112) / (y < 1112 ? 129 : 135);
++  return Math.pow(Math.max(0, 1 - Math.pow(Math.abs(t), y < 1112 ? 2.08 : 2)), 0.5) * (98 + 13 * bell((y - 1037) / 44));
+ }
+ function center(y: number) {
+   return 9 + 40 * (1 - fade(y, 977, 1084)) + 19 * (1 - fade(y, 1000, 1085));
 @@ -18,22 +18,22 @@ function center(y: number) {
  // under the lower lip, over the nose and up to the forehead. Keep these
  // landmarks in both meshes so the profile survives the phone reduction.
@@ -58,13 +71,13 @@ index 60aa6a2..5c939a3 100644
 -  [1063, 134],
 -  [1068, 134],
 -  [1075, 127],
-+  [977, 62],
-+  [980, 84],
-+  [986, 101],
-+  [995, 113],
-+  [1005, 119],
-+  [1013, 122],
-+  [1021, 126],
++  [983, 64],
++  [985, 86],
++  [990, 101],
++  [997, 112],
++  [1005, 118],
++  [1013, 121],
++  [1021, 125],
 +  [1027, 127],
 +  [1032, 130],
 +  [1038, 129],
@@ -77,11 +90,20 @@ index 60aa6a2..5c939a3 100644
    [1084, 121],
    [1094, 119],
    [1106, 121],
+@@ -49,7 +49,7 @@ const section = [
+   [1247, 9],
+ ];
+ function profile(y: number) {
+-  y = Math.min(1247, Math.max(977, y));
++  y = Math.min(1247, Math.max(983, y));
+   const j = Math.max(
+     1,
+     section.findIndex(([h]) => h >= y),
 @@ -74,12 +74,13 @@ function relief(x: number, y: number) {
      projection(y) * bell(x / (y < 1047 ? 23 : 13)) + 4 * bell((Math.abs(x) - 62) / 30) * bell((y - 1051) / 26)
    );
  }
-+const round = (t: number) => Math.pow(Math.max(0, 1 - Math.pow(Math.abs(t), 1.5)), 0.6);
++const round = (t: number) => Math.pow(Math.max(0, 1 - Math.pow(Math.abs(t), 1.7)), 0.56);
  function depth(y: number) {
    return profile(y) - center(y) - projection(y);
  }
@@ -106,7 +128,7 @@ index 60aa6a2..5c939a3 100644
          const dy = r * Math.cos(a);
          const dz = r * Math.sin(a) * (23 + 3 * dy);
 -        return [s * (x - 4 * dy - 0.46 * dz - 4), 1066 + 27 * dy, 26 + 0.89 * dz - 5 * dy + 0.46 * (x - 103)];
-+        return [s * (x + 7 - 4 * dy - 0.46 * dz - 4), 1068 + 31 * dy, -2 + 0.8 * dz - 5 * dy + 0.46 * (x - 103)];
++        return [s * (x + 3 - 4 * dy - 0.46 * dz - 4), 1068 + 31 * dy, 8 + 0.8 * dz - 5 * dy + 0.46 * (x - 103)];
        },
        true,
      );
@@ -119,25 +141,43 @@ index 60aa6a2..5c939a3 100644
 -        [s * 107, 1070, 22],
 -        [s * 113, 1077, 26],
 -        [s * 109, 1073, 34],
-+        [s * 116, 1055, 6],
-+        [s * 112, 1062, 1],
-+        [s * 114, 1072, -6],
-+        [s * 120, 1082, -2],
-+        [s * 116, 1078, 6],
++        [s * 112, 1055, 16],
++        [s * 108, 1062, 11],
++        [s * 110, 1072, 4],
++        [s * 116, 1082, 8],
++        [s * 112, 1078, 16],
        ],
        1.4,
        0.5,
-@@ -212,7 +213,7 @@ export function face(close: boolean, expression: Expression) {
+@@ -211,8 +212,8 @@ export function face(close: boolean, expression: Expression) {
+     g.stroke('eyes', 0x2b1210, lid, 1.55, 2.95);
      g.stroke('eyes', 0x2b1210, [lid[9], cheek(s * 80, 1092, 5), cheek(s * 83, 1094, 4)], 3, 0.2);
      g.surface(n, 1, 'brows', ink, (u, v) => {
-       const y = set ? 1118 + u * 24 : 1121 + 8 * Math.sin(Math.PI * u) - s * (still ? 6 : 0.8) - u * 3;
+-      const y = set ? 1118 + u * 24 : 1121 + 8 * Math.sin(Math.PI * u) - s * (still ? 6 : 0.8) - u * 3;
 -      return cheek(s * (24 + 55 * u), y + (v - 0.5) * (1 + 9 * Math.sin(Math.PI * u)), 4);
++      const y = set ? 1118 + u * 24 : (still || grin ? 1130 : 1121) + 8 * Math.sin(Math.PI * u) - s * (still ? 6 : 0.8) - u * 3;
 +      return cheek(s * (24 + 55 * u), y + (v - 0.5) * (3 + 11 * Math.sin(Math.PI * u)), 4);
      });
      if (close)
        for (const [x, y, r] of [
+@@ -238,13 +239,13 @@ export function face(close: boolean, expression: Expression) {
+   const mouth = (u: number, v: number, z: number) => {
+     const a = u * 2 - 1;
+     const y = grin
+-      ? 1041 + 5 * a + 4 * a * a
++      ? 1035 + 4 * a + 7 * a * a
+       : set
+         ? 1028 - 4 * a * a
+         : still
+           ? 1032 + 3 * a - 2 * a * a
+           : 1027 + 7 * a * a + 1.5 * a;
+-    const height = grin ? (joy ? 36 : 30) : set ? 1 : still ? 4 : 1.2;
++    const height = grin ? (joy ? 38 : 36) : set ? 1 : still ? 4 : 1.2;
+     return cheek(
+       a * (grin ? 46 : set ? 27 : still ? 9 : 34),
+       y - height * v * (1 - a * a),
 diff --git a/src/people/child/hair.ts b/src/people/child/hair.ts
-index 3f70fd4..c24fc3d 100644
+index 3f70fd4..5697f0a 100644
 --- a/src/people/child/hair.ts
 +++ b/src/people/child/hair.ts
 @@ -1,7 +1,7 @@
@@ -161,19 +201,41 @@ index 3f70fd4..c24fc3d 100644
      ]) {
        g.surface(1, n - 2, bone, color, (u, v, _i, j) => {
          const w = Math.min(0.28, 1.65 / Math.max(1, width[Math.round(v * (width.length - 1))]));
-@@ -47,9 +47,9 @@ function bow(g: Pattern, bone: Binding, x: number, y: number, z: number, scale:
+@@ -43,13 +43,32 @@ function strand(g: Pattern, bone: Binding, points: Point[], width: number[], ton
+   }
+ }
+ 
++// The same bow, turned about the upright axis so that it lies on the side of the head.
++function sideBow(g: Pattern, bone: Binding, x: number, y: number, z: number, scale: number, turn: number) {
++  const side = Object.create(g) as Pattern,
++    c = Math.cos(turn),
++    s = Math.sin(turn);
++  side.surface = (cols, rows, binding, color, at, loop) =>
++    g.surface(
++      cols,
++      rows,
++      binding,
++      color,
++      (u, v, i, j) => {
++        const [a, b, d] = at(u, v, i, j);
++        return [x + a * c + d * s, y + b, z - a * s + d * c];
++      },
++      loop,
++    );
++  bow(side, bone, 0, 0, 0, scale);
++}
+ function bow(g: Pattern, bone: Binding, x: number, y: number, z: number, scale: number) {
    const pink = 0xfa6b8f;
    for (const s of [-1, 1]) {
      const v = (a: number, b: number, c: number): Point => [
--      x + s * scale * a,
-+      x + s * scale * a * (bone === 'head' ? 0.62 : 1),
+       x + s * scale * a,
        y + b * scale,
 -      z + (c + (bone === 'head' ? 0.66 * s * a : 0)) * scale,
-+      z + (c + (bone === 'head' ? 1.0 * s * a : 0)) * scale,
++      z + c * scale,
      ];
      strand(g, bone, [v(5, 1, 0), v(17, 2, 2), v(28, 4, 1), v(31, 4, 0)], [7, 15, 17, 2], pink, 0.5);
      g.stroke(bone, 0xcd345a, [v(5, 0, 6), v(17, 2, 10)], 2, 0.1);
-@@ -67,7 +67,7 @@ function bow(g: Pattern, bone: Binding, x: number, y: number, z: number, scale:
+@@ -67,7 +86,7 @@ function bow(g: Pattern, bone: Binding, x: number, y: number, z: number, scale:
  }
  export function hair(g: Pattern, braid: boolean) {
    g.outline = true;
@@ -182,7 +244,7 @@ index 3f70fd4..c24fc3d 100644
    // Sweep the hairline down from a part above the left eye.
    g.surface(
      g.close ? 42 : 27,
-@@ -90,7 +90,7 @@ export function hair(g: Pattern, braid: boolean) {
+@@ -90,7 +109,7 @@ export function hair(g: Pattern, braid: boolean) {
    g.outline = false;
    const sweep: Point[] = [
      [47, 1222, 57],
@@ -191,7 +253,7 @@ index 3f70fd4..c24fc3d 100644
      [-23, 1203, 116],
      [-56, 1170, 110],
      [-92, 1143, 83],
-@@ -102,8 +102,8 @@ export function hair(g: Pattern, braid: boolean) {
+@@ -102,8 +121,8 @@ export function hair(g: Pattern, braid: boolean) {
      'head',
      [
        [46, 1232, 61],
@@ -202,16 +264,22 @@ index 3f70fd4..c24fc3d 100644
        [-19, 1170, 129],
        [-45, 1152, 112],
      ],
-@@ -116,7 +116,7 @@ export function hair(g: Pattern, braid: boolean) {
+@@ -116,10 +135,10 @@ export function hair(g: Pattern, braid: boolean) {
      'head',
      [
        [49, 1229, 66],
 -      [79, 1213, 97],
-+      [79, 1209, 78],
-       [104, 1174, 86],
-       [116, 1133, 62],
-       [112, 1101, 52],
-@@ -130,11 +130,11 @@ export function hair(g: Pattern, braid: boolean) {
+-      [104, 1174, 86],
+-      [116, 1133, 62],
+-      [112, 1101, 52],
++      [80, 1209, 66],
++      [108, 1174, 54],
++      [119, 1133, 34],
++      [116, 1101, 26],
+     ],
+     [11, 20, 21, 13, 2],
+     warm,
+@@ -130,11 +149,11 @@ export function hair(g: Pattern, braid: boolean) {
      g,
      'head',
      [
@@ -228,7 +296,7 @@ index 3f70fd4..c24fc3d 100644
      ],
      [18, 19, 12, 7, 0.2],
      dark,
-@@ -160,22 +160,22 @@ export function hair(g: Pattern, braid: boolean) {
+@@ -160,24 +179,24 @@ export function hair(g: Pattern, braid: boolean) {
    if (g.close) {
      for (const line of [
        [
@@ -252,20 +320,24 @@ index 3f70fd4..c24fc3d 100644
        [
          [51, 1233, 71],
 -        [81, 1216, 112],
-+        [81, 1212, 94],
-         [104, 1174, 102],
-         [118, 1133, 72],
+-        [104, 1174, 102],
+-        [118, 1133, 72],
++        [82, 1212, 82],
++        [110, 1174, 71],
++        [121, 1133, 46],
        ],
-@@ -194,7 +194,7 @@ export function hair(g: Pattern, braid: boolean) {
+       [
+         [4, 1277, 27],
+@@ -194,7 +213,7 @@ export function hair(g: Pattern, braid: boolean) {
      ] as Point[][])
        g.stroke('head', ink, line, 1.7, 0.28, 3);
    }
 -  bow(g, 'head', -93, 1170, 107, 1.06);
-+  bow(g, 'head', -131, 1170, 22, 1.1);
++  sideBow(g, 'head', -143, 1170, 16, 1.12, -1.08);
    if (braid) {
      // Plait travels around the shoulder, then lies in front of the tunic.
      for (let j = 0; j < 3; j++) {
-@@ -212,7 +212,7 @@ export function hair(g: Pattern, braid: boolean) {
+@@ -212,7 +231,7 @@ export function hair(g: Pattern, braid: boolean) {
          ]);
          width.push(30 - 15 * v);
        }
@@ -274,7 +346,7 @@ index 3f70fd4..c24fc3d 100644
      }
      strand(
        g,
-@@ -288,12 +288,12 @@ export function hair(g: Pattern, braid: boolean) {
+@@ -288,12 +307,12 @@ export function hair(g: Pattern, braid: boolean) {
          g,
          moving,
          [
@@ -293,7 +365,7 @@ index 3f70fd4..c24fc3d 100644
            [s * 175, 767 + dy, 7],
            [s * 160, 736 + dy, 22],
          ],
-@@ -305,15 +305,15 @@ export function hair(g: Pattern, braid: boolean) {
+@@ -305,15 +324,15 @@ export function hair(g: Pattern, braid: boolean) {
        for (let j = 0; j < 2; j++) {
          const d = j * 25;
          const path: Point[] = [
@@ -334,7 +406,7 @@ index d537438..97363fb 100644
    const acting = gestures(child);
    function stand() {
 diff --git a/src/people/portrait.ts b/src/people/portrait.ts
-index 84ce1d8..311216d 100644
+index 84ce1d8..e36f9fb 100644
 --- a/src/people/portrait.ts
 +++ b/src/people/portrait.ts
 @@ -10,7 +10,7 @@ sketch.src = sheet;
@@ -346,7 +418,7 @@ index 84ce1d8..311216d 100644
  canvas.width = size * 4;
  canvas.height = size * 2;
  renderer.setSize(size, size, false);
-@@ -18,7 +18,7 @@ const scene = new T.Scene(),
+@@ -18,14 +18,14 @@ const scene = new T.Scene(),
    key = new T.DirectionalLight(0xfff8ee, 0.86);
  scene.background = new T.Color(0xffebd3);
  scene.add(key, new T.AmbientLight(0xffecda, 2.32));
@@ -355,7 +427,57 @@ index 84ce1d8..311216d 100644
  const camera = new T.OrthographicCamera(-1, 1, 1, -1, 0.02, 6);
  camera.position.z = 3;
  const poses = [
+   ['rest', 231, 3, 140, 0, 0, 0, 1.314, 0.394],
+-  ['notice', 1307, 502, 246, 0.47, -0.36, 0.06, 1.285, 0.4],
++  ['notice', 1307, 502, 246, 0.34, -0.2, 0.27, 1.285, 0.4],
+   ['rest', 558, 3, 140, Math.PI / 2, 0, 0, 1.314, 0.394],
+-  ['smile', 1310, 3, 248, 0.46, -0.3, 0.1, 1.289, 0.409],
++  ['smile', 1310, 3, 248, 0.35, -0.2, 0.18, 1.289, 0.409],
+ ] as const;
+ let current: ReturnType<typeof createChild> | undefined;
+ function view(i: number, keyX = -3, yaw = 0) {
+@@ -37,8 +37,9 @@ function view(i: number, keyX = -3, yaw = 0) {
+   c.group.rotation.y = a + yaw;
+   c.bones.head.rotation.set(pitch, 0, tilt);
+   c.motion.reset();
+-  camera.left = -h * 0.5;
+-  camera.right = h * 0.5;
++  const pan = i % 2 ? 0.02 : 0;
++  camera.left = -h * 0.5 - pan;
++  camera.right = h * 0.5 - pan;
+   camera.top = top;
+   camera.bottom = top - h;
+   camera.updateProjectionMatrix();
 ```
+
+## 2026-12-29 · newest · Ella from the side: measured and tried, patch below. Start from it
+
+The owner **likes the ink line**, but the side view still did not look like the drawing. I laid both profiles over each other at the same scale (1 mm = 1.62 px on the 640 px portrait) and measured. My earlier "nose, lips, chin" was too vague. This is what was off:
+
+| Part | Drawing against your model | Tried |
+|---|---|---|
+| Upper lip | 18 mm further forward | new `section` numbers |
+| Lips, chin | 8 to 11 mm further forward, one soft curve, small lips | same |
+| Eye | stood at the very edge of the face, drawing sets it 16 mm back and narrow | the face curves away sooner: `round(t)` in place of the plain circle |
+| Ear | 28 mm further back, a bit taller | moved, hair goes behind it |
+| Bow | 100 mm further back, **above the ear**, not on the forehead | moved to the side of the head |
+| Hair roll over the forehead | stood up to 40 px proud | laid down |
+| Lock before the ear | falls straight down in front of the ear | new path |
+| Side waves | hid ear, neck and hood | start behind the ear |
+| Eyebrows | thicker | yes |
+
+With these she is the girl in the drawing in all four portraits, front view kept. **The patch goes on `9cbace6c` with `git apply`** (it includes the ink line's settings and the hair colors; the engine part is in the note before). It is a trial by eye: typecheck, tests, moves, phone and the other outfits are not checked. Take it as your starting point, make it clean, and keep the proportions.
+
+**Left for you:**
+- **Bow:** it is bent flat against the head by a formula and looks crumpled. Build it round and full and lay it on the side of the head, facing outward and a little forward, so that it reads from the front too.
+- The lock before the ear ends in a blunt drop: a fine point.
+- From the front a bit more hair in waves at both sides of the neck, as in the drawing.
+- Nostril and mouth corner: thin line, no blobs.
+- Dream hair: the roll at the nape is too fat, the braid goes over her **right** shoulder.
+- Rounder waves everywhere.
+- **From now on show the overlay:** your profile with the drawing's contour line on it, same scale, front and side. Aim: at most 4 mm off anywhere on the face.
+
+(The patch that stood here is replaced by the whole one in the note above.)
 
 ## 2026-12-29 · newest · Ella needs the ink line of the drawing. This is what was missing
 
