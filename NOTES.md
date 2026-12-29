@@ -6,6 +6,10 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-29 · newest · Mơ: the memories are close-ups
+
+No drawing of Grandma's home is needed: it is any home, blurred to warm light. What counts is **Ella and Grandma close together**, faces and hands, with Mom and Dad near and slightly out of focus. So for Ella's model the close-up version matters most here: eyes, small changes of the face, hands that hold a bowl and tap a rhythm. Grandma herself waits until the owner has said what she looks like. Your order of work stays as it is, the hall first after Ella.
+
 ## 2026-12-29 · newest · Better information for the rooms I asked you to hold back · one thing open about Grandma
 
 `mo-game` `main` is new: `docs/house.json`, `docs/house/*.jpg`, `docs/house.md`. Read the rows again before drawing.
