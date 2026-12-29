@@ -1,5 +1,7 @@
 # Teal sedan
 
+[Second fitting and updated counters](finish/README.md) · The first trial is recorded below.
+
 [Invented design](study.jpg) · [Words and credit](../../../../ASSETS_CREDITS.md#teal-sedan) · [How to reproduce](../../../roadmap/from-pictures.md)
 
 I chose the first of two sheets. I set the body length to 4.86 m and traced the belt, shoulder, roof and wheel centres along the side. The side panel and the rolled edge share the same circular opening. The first fit let daylight through the wheel wells. A liner and a dark backing close them. The second fit still needed the grille opening, rear plate, hood shut line and the inside of each door.
