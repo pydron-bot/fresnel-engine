@@ -4,6 +4,11 @@ import { Pattern, type Point } from './pattern';
 import { portrait } from './head';
 import { drawnLines } from './lines';
 import { followers, joints } from './follow';
+import {
+  createStylizedRimController,
+  applyBandedRimShader,
+  addStylizedOutline,
+} from '../../src/webgpu/stylized/stylizedShaders';
 import { motion } from './moves';
 import { clothes } from './clothes';
 
@@ -89,20 +94,22 @@ function props(rig: HumanoidRig, close: boolean) {
   return geo;
 }
 
-export function createMoGirl(close = false) {
+export function createMoGirl(close = false, ink = false) {
   const rig = buildHumanoidRig(humanoidDims({ height: 0.875, shoulders: 0.78, limbs: 0.82, hips: 1.18 }));
   const group = new T.Group();
   group.add(rig.root);
   const extra = followers(rig, close);
   const bones = { ...rig.bones, ...extra };
   const skeleton = new T.Skeleton(joints.map((k) => bones[k] as T.Bone));
-  const cloth = new T.MeshStandardMaterial({
+  const cloth = new T.MeshLambertNodeMaterial({
     map: drawnLines(),
     vertexColors: true,
-    roughness: 0.8,
+
     side: T.DoubleSide,
   });
-  const leaf = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.52, side: T.DoubleSide });
+  const leaf = new T.MeshLambertNodeMaterial({ vertexColors: true, side: T.DoubleSide });
+  const paint = createStylizedRimController(0x000000, 0, 1);
+  for (const mat of [cloth, leaf]) applyBandedRimShader(mat, paint, { shadowEdge: 0.17 });
   function attach(name: string, geometry: T.BufferGeometry, material: T.Material) {
     const mesh = new T.SkinnedMesh(geometry, material);
     mesh.name = name;
@@ -113,11 +120,28 @@ export function createMoGirl(close = false) {
   function outfit(night: boolean) {
     const g = new Pattern(close);
     portrait(g);
+    g.outline = true;
     clothes(g, night);
     return attach(night ? 'Dream' : 'Morning', g.geometry(night, true), cloth);
   }
   const day = outfit(false),
     night = outfit(true);
+  // Only the large surfaces go through the second pass. Internal seams,
+  // features and small decorations are drawn into the first one.
+  function hull(mesh: T.SkinnedMesh) {
+    if (!ink) return;
+    const [copy] = addStylizedOutline(mesh, 0x361912);
+    copy.geometry.setDrawRange(0, mesh.geometry.userData.hull);
+    return copy;
+  }
+  const dayInk = hull(day),
+    nightInk = hull(night);
+  function show(dream: boolean) {
+    day.visible = !dream;
+    night.visible = dream;
+    if (dayInk) dayInk.visible = !dream;
+    if (nightInk) nightInk.visible = dream;
+  }
   const browY = extra.brows.position.y;
   function stand(dream: boolean) {
     for (const bone of Object.values(bones)) bone.quaternion.identity();
@@ -128,8 +152,7 @@ export function createMoGirl(close = false) {
     extra.leaf.scale.setScalar(1);
     extra.eyes.scale.y = extra.smile.scale.y = 1;
     extra.brows.position.y = browY;
-    day.visible = !dream;
-    night.visible = dream;
+    show(dream);
     rig.bones.upperArmL.rotation.z = dream ? 0.2 : 0.07;
     rig.bones.upperArmR.rotation.z = dream ? -0.21 : -0.07;
     rig.bones.lowerArmR.rotation.x = dream ? -1.6 : -0.095;
@@ -153,16 +176,18 @@ export function createMoGirl(close = false) {
     stand(dream);
     gear.visible = dream;
     const active = dream ? [night, gear] : [day];
+    const outline = dream ? nightInk : dayInk;
 
     return {
       triangles: active.reduce((total, p) => total + p.geometry.index!.count / 3, 0),
-      draws: active.length,
+      outlineTriangles: (outline?.geometry.drawRange.count ?? 0) / 3,
+      draws: active.length + Number(!!outline),
     };
   }
   dress(false);
   const move = motion(rig, extra, (dream) => {
-    day.visible = !dream;
-    night.visible = gear.visible = dream;
+    show(dream);
+    gear.visible = dream;
   });
   // Conservative fixed bounds also cover the outstretched staff.
   for (const mesh of [night, day, gear]) mesh.boundingSphere = new T.Sphere(new T.Vector3(0, 0.8, 0), 2.75);

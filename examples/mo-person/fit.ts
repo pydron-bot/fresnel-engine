@@ -1,5 +1,6 @@
 import * as T from 'three/webgpu';
 import { createMoGirl } from './model';
+import { setStylizedOutlineSize } from '../../src/webgpu/stylized/stylizedShaders';
 import sheet from '../../docs/roadmap/mo/girl-b.jpg?url';
 
 const picture = new Image();
@@ -11,10 +12,10 @@ const canvas = document.querySelector('canvas')!;
 const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
 const scene = new T.Scene(),
   camera = new T.OrthographicCamera(-1, 1, 1, -1, 0.01, 10);
-const key = new T.DirectionalLight(0xfff8ee, 2.1);
+const key = new T.DirectionalLight(0xfff8ee, 0.86);
 key.position.set(-3, 6, 4);
-const girl = createMoGirl(true);
-scene.add(girl.group, key, new T.HemisphereLight(0xffffff, 0xffedd9, 1.65));
+const girl = createMoGirl(true, true);
+scene.add(girl.group, key, new T.AmbientLight(0xffecda, 2.32));
 // Native sheet coordinates. Align the floor, center line and crown. No
 // stretching, per-row alignment, mask cleanup or omissions for accessories.
 const views = [
@@ -44,7 +45,8 @@ function draw(i: number) {
   camera.bottom = camera.top - h * size;
   camera.updateProjectionMatrix();
   girl.group.rotation.y = -angle;
-  girl.dress(night);
+  const stats = girl.dress(night);
+  setStylizedOutlineSize(h, (1.65 * 720) / h);
   renderer.render(scene, camera);
   ctx.drawImage(renderer.domElement, width, 0);
   const img = ctx.getImageData(width, 0, width, h);
@@ -76,6 +78,7 @@ function draw(i: number) {
   }
   return {
     name,
+    stats,
     reference,
     model,
     iou: intersection / union,

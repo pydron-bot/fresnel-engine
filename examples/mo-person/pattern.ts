@@ -14,6 +14,8 @@ export class Pattern {
   private colors: number[] = [];
   private ids: number[] = [];
   private weights: number[] = [];
+  outline = false;
+  private hull: number[] = [];
   private triangles: number[] = [];
   constructor(readonly close: boolean) {}
 
@@ -39,7 +41,14 @@ export class Pattern {
         if (i < cols && j < rows) {
           const k = base + j * stride + i,
             right = i + 1 === stride ? k + 1 - stride : k + 1;
-          this.triangles.push(k, k + stride, right, right, k + stride, right + stride);
+          (this.outline ? this.hull : this.triangles).push(
+            k,
+            k + stride,
+            right,
+            right,
+            k + stride,
+            right + stride,
+          );
         }
       }
     }
@@ -122,7 +131,8 @@ export class Pattern {
         pos.setXYZ(i, p.x, p.y, p.z);
       }
     }
-    g.setIndex(this.triangles);
+    g.setIndex(this.hull.concat(this.triangles));
+    g.userData.hull = this.hull.length;
     g.computeVertexNormals();
     return g;
   }

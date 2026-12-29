@@ -69,13 +69,15 @@ export function createStylizedRimController(
 
 /** Lambert with the direct N·L pushed toward 3 bands: `mix(N·L, 0.55·step(0.11) + 0.45·step(0.53), band)`. */
 export class BandedLambertLightingModel extends THREE.PhongLightingModel {
-  constructor(private readonly band: N) {
+  constructor(private readonly band: N, private readonly shadowEdge?: number) {
     super(false);
   }
 
   direct({ lightDirection, lightColor, reflectedLight }: { lightDirection: N; lightColor: N; reflectedLight: N }): void {
     const raw: N = normalView.dot(lightDirection).clamp();
-    const bands = smoothstep(0.08, 0.14, raw).mul(0.55).add(smoothstep(0.5, 0.56, raw).mul(0.45));
+    const bands = this.shadowEdge === undefined
+      ? smoothstep(0.08, 0.14, raw).mul(0.55).add(smoothstep(0.5, 0.56, raw).mul(0.45))
+      : step(this.shadowEdge, raw);
     const dotNL: N = mix(raw, bands, this.band);
     reflectedLight.directDiffuse.addAssign(dotNL.mul(lightColor).mul(BRDF_Lambert({ diffuseColor: diffuseColor.rgb })));
   }
@@ -113,13 +115,13 @@ function signalDamage(lit: N, wear: N, time: N, tape: N): N {
 export function applyBandedRimShader(
   mat: THREE.MeshLambertNodeMaterial,
   controller: StylizedRimController,
-  options: { wear?: { value: number }; flashes?: DynamicFlashLights } = {},
+  options: { wear?: { value: number }; flashes?: DynamicFlashLights; /** One hard shadow break in N·L. */ shadowEdge?: number } = {},
 ): void {
   const wearSrc = options.wear ?? { value: 0 };
   // A TSL uniform that reads the caller's `{ value }` box each frame (the box stays the single source of truth).
   const wear = (wearSrc as Partial<U<number>>).isNode ? (wearSrc as U<number>) : u(0).onObjectUpdate(() => wearSrc.value);
   const flashes = options.flashes;
-  (mat as unknown as { setupLightingModel(): THREE.LightingModel }).setupLightingModel = () => new BandedLambertLightingModel(controller.band);
+  (mat as unknown as { setupLightingModel(): THREE.LightingModel }).setupLightingModel = () => new BandedLambertLightingModel(controller.band, options.shadowEdge);
   const set = fx(mat);
   if (set.has(BANDED_RIM_FEATURE_ID)) set.remove(BANDED_RIM_FEATURE_ID);
   set.add({

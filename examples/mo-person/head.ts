@@ -28,7 +28,9 @@ function front(x: number, y: number, lift = 2): Point {
   return [x, y, z + lift];
 }
 export function portrait(g: Pattern) {
+  g.outline = true;
   g.loft('head', skin, profile, 24);
+  g.outline = false;
   const line = (tone: number, p: Point[], r: number, to = r) => g.stroke('head', tone, p, r, to);
   for (const s of [-1, 1]) {
     g.loft(
