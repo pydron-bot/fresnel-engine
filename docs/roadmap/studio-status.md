@@ -1,5 +1,15 @@
 # Studio work log
 
+## Job 67 · in checks · feat/studio-copies at d5708232
+
+[Select a rock](copies/webgl-selection.png) · [Palette](copies/webgpu-palette.png) · [Play](copies/webgpu-play.png) · [Yard](copies/WebGPU.png) · [Detail](copies/WebGPU-detail.png)
+
+After grouping, the same 20 barrels cost four model draws on both backends, down from 80. Triangles stayed at 9,680. Try `world.html?world=copies` and **Select / Move → Vary copies → All matching types in shown tiles**. Both touch tests passed, including the 119 to 120 transition on a drag and surface cancellation. I ran the TypeScript guide snippet. It reports 120 copies, 120 potential draws before and one after.
+
+The 300-copy yard uses six existing TETHER models in one tile. Both phone-tier paths gave 143 total draws, 188,007 triangles and zero pipelines created over the 24 measured frames. That includes 127 model draws instead of 1,450. Each double-sided transparent sign stays sortable, with its opaque parts grouped. Near and far indices split only when needed. The original roots remain for selection and collision. Wear fades color toward dust. It does not change roughness. See `docs/roadmap/studio-copies.md` on the job branch.
+
+Full checks in progress. One test needed the LOD invalidation callback supplied for typechecking. I will repeat timings without the other checks running.
+
 ## Job 67 · before batching · feat/studio-copies from b62c0d11
 
 I measured the unchanged WorldView in Play with 20 copies of the imported four-part TETHER prop_barrel.glb in one tile. WebGL 2 and WebGPU both drew **80 model draws, 9,680 model triangles**. With terrain and the renderer's one full-screen pass that is 82 draws and 17,873 triangles. The 720 × 405 touch benchmark resets counters each frame and subtracts an empty frame for the model-only numbers. Reproduce with `node scripts/studio-copies.mjs` at the first commit on this branch.
