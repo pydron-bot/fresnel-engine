@@ -28,6 +28,8 @@ Stay on the water throughout. The bell tower gives the player a fixed point on t
 
 ## Three dangers from school
 
+[See the models beside the sheets and check the whole flock](school.md).
+
 ![An attendance book reaches out with a jointed paper arm](roll-call.jpg)
 
 **The Roll Call** pivots at its binding. The pencil leaves a thin arc before the broad swipe. Reserve the empty rows for the writing pass.
