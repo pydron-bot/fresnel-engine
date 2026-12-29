@@ -36,6 +36,16 @@ The full-body study uses a larger head about the same eye anchor. Brick keeps a 
 | Sage at rest | ![Previous build](old-sage-phone-body.jpg) | ![Build](sage-phone-body.jpg) |
 | Indigo at rest | ![Previous build](old-indigo-phone-body.jpg) | ![Build](indigo-phone-body.jpg) |
 
+## Brick’s crown
+
+The revision at `31bfa787` pushed the crown too high. The new fit lowers the peak by about 20 mm, keeps some width above the ears and brings the fade down at the temples. The cap follows the same fit as the scalp. The triangle counts are unchanged.
+
+| View | Previous | Lower crown |
+| --- | --- | --- |
+| Front | ![Peak](peak-brick-high-front.jpg) | ![Lower](brick-high-front.jpg) |
+| Three-quarter | ![Peak](peak-brick-phone-three.jpg) | ![Lower](brick-phone-three.jpg) |
+| Side | ![Peak](peak-brick-high-side.jpg) | ![Lower](brick-high-side.jpg) |
+
 ## Reproduce
 
 ```sh
