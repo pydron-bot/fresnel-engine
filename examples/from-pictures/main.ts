@@ -34,18 +34,19 @@ const lights = [
   [0x172335, 0xffbc75, 4.8, 0, 5, 0.8, 0x9eb4f6, 0x8492a3, 0.8],
   [0x555879, 0xf8a492, 1.42, -1, 0.4, -4, 0xa6c2ff, 0x918194, 1.33],
 ];
-let current: Model | undefined;
+let current: Model, prior: Model | undefined;
 let angle = 0.82,
   tilt = 0.14,
   opened = false,
   playing = false,
   t = 0;
 function load() {
-  if (current) {
-    scene.remove(current.root);
-    current.dispose?.();
+  for (const item of [current, prior]) {
+    if (!item) continue;
+    scene.remove(item.root);
+    item.dispose?.();
     const mats = new Set<T.Material>();
-    current.root.traverse((o) => {
+    item.root.traverse((o) => {
       if (o instanceof T.Mesh) {
         o.geometry.dispose();
         for (const m of [o.material].flat()) mats.add(m);
@@ -55,16 +56,19 @@ function load() {
     for (const m of mats) m.dispose();
   }
   const detail = tier.value as Detail;
-  current =
+  const create = (old: boolean) =>
     subject.selectedIndex >= 2
-      ? diner(detail, !!version.selectedIndex, subject.selectedIndex - 3)
+      ? diner(detail, old, subject.selectedIndex - 3)
       : subject.selectedIndex === 1
-        ? dog(detail, !!version.selectedIndex, camera, renderer)
-        : (version.selectedIndex ? currentSedan : sedan)(detail);
+        ? dog(detail, old, camera, renderer)
+        : (old ? currentSedan : sedan)(detail);
+  current = create(version.selectedIndex === 1);
+  prior = version.selectedIndex === 2 ? create(true) : undefined;
+  if (prior) scene.add(prior.root);
   t = 0;
   scene.add(current.root);
   opened = false;
-  open.hidden = subject.selectedIndex !== 0 || !!version.selectedIndex;
+  open.hidden = subject.selectedIndex !== 0 || version.selectedIndex === 1;
 }
 function render() {
   const [bg, k, intensity, x, y, z, h, g, ambient] = lights[lighting.selectedIndex];
@@ -78,12 +82,18 @@ function render() {
   sky.intensity = ambient;
   rim.intensity = lighting.selectedIndex >= 2 ? 0.22 : 1;
   const [target, zoom] = [[0.78, 1], [0.46, 3], ...windows][subject.selectedIndex];
-  camera.zoom = zoom;
+  camera.zoom = prior ? zoom * 0.495 : zoom;
   camera.updateProjectionMatrix();
   camera.position.set(10 * Math.sin(angle), target + 10 * tilt, 10 * Math.cos(angle));
   camera.lookAt(0, target, 0);
   camera.updateMatrixWorld();
-  current!.update(t, opened);
+  if (prior) {
+    const axis = new T.Vector3().setFromMatrixColumn(camera.matrixWorld, 0);
+    current.root.position.copy(axis).multiplyScalar(2.76 / zoom);
+    prior.root.position.copy(current.root.position).negate();
+    prior.update(t, false);
+  }
+  current.update(t, opened);
   open.setAttribute('aria-pressed', String(opened));
   play.setAttribute('aria-pressed', String(playing));
   renderer.info.reset();

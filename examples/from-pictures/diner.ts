@@ -13,11 +13,11 @@ const places: Point[] = [
   [-1.51, 1.31, -0.23],
 ];
 export const windows = [
-  [0.95, 1.25],
-  [0.53, 2.46],
+  [1.06, 1.07],
+  [0.53, 2.06],
   [0.38, 3.46],
   [0.69, 1.94],
-  [0.285, 4.1],
+  [0.34, 3.23],
 ];
 function original(i: number, detail: Detail) {
   const root = new T.Group(),
@@ -57,9 +57,9 @@ export function diner(detail: Detail, current: boolean, piece = -1): Model {
     far = detail === 'Far',
     mid = detail === 'Middle',
     q = quality(detail);
-  const cherry = paint(0x8b1422, 0.32),
+  const cherry = paint(0x790f1a, 0.225),
     ivory = paint(0xffebc9, 0.39),
-    chrome = paint(0xe4ded4, 0.21, 0.94),
+    chrome = paint(0xe4ded4, 0.135, 0.98),
     dark = paint(0x211b1a);
   const steps = (n: number) => Math.max(4, Math.round(n * q));
   function bench(o: T.Group) {
@@ -77,13 +77,13 @@ export function diner(detail: Detail, current: boolean, piece = -1): Model {
     const count = far ? 0 : mid ? 6 : 12;
     for (let i = 0; i < count; i++) {
       const x = ((i + 0.5) / count - 0.5) * 1.19;
-      block(o, cherry, [x, 0.729, -0.144], [1.19 / count + 0.001, 0.598, 0.102], 0.047).rotation.x = -0.092;
+      block(o, cherry, [x, 0.729, -0.144], [1.19 / count + 0.001, 0.598, 0.102], 0.049).rotation.x = -0.092;
     }
     // Three scallops, with a soft roll along the lower edge.
     for (const center of [-0.394, 0, 0.394]) {
       const trim = (u: number, v: number): Point => {
         const x = u * 2 - 1,
-          y = 1.032 - 0.06 * x * x - v * (0.16 - 0.116 * Math.abs(x) ** 1.45);
+          y = 1.032 - 0.06 * x * x - v * (0.186 - 0.151 * Math.abs(x) ** 1.2);
         return [center + x * 0.198, y, -0.108 + (1 - y) * 0.12 + 0.015 * Math.sin(v * Math.PI)];
       };
       sheet(o, ivory, steps(22), near ? 7 : 3, trim);
@@ -173,6 +173,10 @@ export function diner(detail: Detail, current: boolean, piece = -1): Model {
       put(o, new T.TorusGeometry(r, w, steps(10), Math.max(12, steps(52))), m, [0, y, 0]).rotation.x = Math.PI / 2;
     }
     ring(chrome, 0.253, 0.197, 0.013);
+    if (!far) {
+      ring(chrome, 0.022, 0.178, 0.006);
+      ring(chrome, 0.14, 0.043, 0.004);
+    }
     for (let i = 0; i < 3; i++) {
       const a = (i * Math.PI * 2) / 3;
       pipe(
@@ -195,25 +199,26 @@ export function diner(detail: Detail, current: boolean, piece = -1): Model {
     const mint = paint(0x72bcae, 0.36, 0.08),
       enamel = paint(0x94af8f, 0.31, 0.18);
     block(o, walnut, [0, 0.08, 0], [2.24, 0.16, 0.74], 0.041);
-    block(o, mint, [0, 0.49, 0], [2.306, 0.694, 0.808], 0.054);
+    block(o, far ? mint : paint(0x357e76, 0.48), [0, 0.49, 0], [2.306, 0.694, 0.808], 0.054);
     if (!far) {
       for (let i = -13; i <= 13; i++)
         for (const s of [-1, 1])
-          block(o, mint, [i * 0.082, 0.49, s * 0.404], [0.021, 0.68, 0.024], near ? 0.01 : 0);
+          block(o, mint, [i * 0.082, 0.49, s * 0.404], [0.078, 0.687, 0.024], near ? 0.01 : 0);
       for (let i = -4; i <= 4; i++)
         for (const s of [-1, 1])
-          block(o, mint, [1.15 * s, 0.49, i * 0.081], [0.024, 0.68, 0.021], near ? 0.01 : 0);
+          block(o, mint, [1.15 * s, 0.49, i * 0.081], [0.024, 0.687, 0.077], near ? 0.01 : 0);
     }
     for (let i = 0; i < (far ? 1 : 4); i++)
       block(o, chrome, [0, far ? 0.879 : 0.847 + i * 0.031, 0], [2.4, far ? 0.12 : 0.034, 0.886], far ? 0 : 0.015);
     block(o, ivory, [0, 0.967, 0], [2.397, 0.065, 0.884], 0.029);
     // Mint till with a cash drawer, curved key deck and right-hand crank.
-    const x = 0.43;
+    const x = 0.045;
     block(o, enamel, [x, 1.065, 0], [0.51, 0.13, 0.449], 0.017);
     block(o, dark, [x, 1.062, 0.226], [0.467, 0.095, 0.009]);
     block(o, enamel, [x, 1.062, 0.231], [0.456, 0.085, 0.01]);
     block(o, enamel, [x, 1.239, -0.061], [0.424, 0.249, 0.302], 0.058);
     block(o, enamel, [x, 1.355, -0.124], [0.425, 0.115, 0.178], 0.042);
+    block(o, enamel, [x, 1.176, 0.125], [0.4, 0.118, 0.094], 0.016);
     block(o, dark, [x, 1.359, -0.034], [0.34, 0.041, 0.009]);
     block(o, enamel, [x, 1.212, 0.085], [0.407, 0.082, 0.263], 0.022).rotation.x = 0.81;
     if (!far) {
@@ -264,7 +269,7 @@ export function diner(detail: Detail, current: boolean, piece = -1): Model {
     });
     function tube(m: T.Material, pts: Point[], n = 24) {
       pipe(o, m, 0.008, pts, steps(n), steps(8));
-      if (near && !mid) pipe(o, glow, 0.018, pts, steps(n), 6);
+      if (near) pipe(o, glow, 0.018, pts, steps(n), 6);
     }
     function arc(
       m: T.Material,

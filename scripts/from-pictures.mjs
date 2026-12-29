@@ -43,10 +43,26 @@ try {
       ['far', 0, 3, 0, 0.88, 0.17, 0, false],
       ['sun', 0, 0, 1, 0.88, 0.17, 0, false],
       ['lamp', 0, 0, 2, 0.88, 0.17, 0, false],
+      ['compare', 2, 1, 0, 0.64, 0.09, 0, false],
       ['dusk', 0, 0, 3, 0.88, 0.17, 0, false],
     ];
-    for (const [label, ...args] of quick ? views.slice(0, 7) : views) {
-      const stats = await page.evaluate((args) => window.study(...args), [index, ...args]);
+    const captures = quick ? views.slice(0, 7) : views;
+    if (index === 2)
+      for (const part of ['bench', 'stool', 'till', 'sign']) {
+        for (const [name, angle, elevation] of [
+          ['front', 0, 0],
+          ['three', 0.69, 0.17],
+          ['side', Math.PI / 2, 0],
+        ]) {
+          captures.push([part + '-' + name, 0, 0, 0, angle, elevation, 0, false]);
+        }
+      }
+    for (const [label, ...args] of captures) {
+      const selected = ['bench', 'stool', 'till', 'sign'].findIndex((s) => String(label).startsWith(s + '-'));
+      const stats = await page.evaluate(
+        (args) => window.study(...args),
+        [selected < 0 ? index : 3 + selected, ...args],
+      );
       assert.equal(stats.gpu, !webgl);
       assert.ok(stats.triangles > 0);
       const png = await page.locator('canvas').screenshot();
