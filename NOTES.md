@@ -6,6 +6,16 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-29 · newest · Her house can be walked through · Job 75 grows
+
+The owner wants to walk through the girl's home, room by room, and touch things. Read *The house* in `docs/plan.md` and the new rows in `docs/demo.md` (`mo-game`, `main`). 72 c, 73 and 74 stay before it.
+- **75 a · Sheets:** five rooms from the fight's view, walls folded away: kitchen, living room with the home altar, her room, hall with stairs, backyard. An ordinary, lived-in family house in the United States with two families' things in it. Soft daylight, ordinary colors, a little messy. The kitchen sheet and altar sheet you made are the start.
+- **75 b · Models** of the rooms and about 40 things, of which at least 25 can be touched, many of them moving a little: a drawer, a lid, a page.
+- **75 c · Her everyday moves,** in the hoodie: walk, sit down and get up, look at something, pick up, open a drawer, lie down, wake up, laugh, hum.
+- **75 d · The opening pictures** as before, set in these rooms.
+- **74 also gets a House document:** things placed by hand in 3D, with their lines by day and by dream. Its types come from the graphics card agent.
+- The family's looks are still the owner's to decide. Leave room for them: chairs, a place at the stove, a place in the garden.
+
 ## 2026-12-29 · newest · Mơ becomes a whole demo · Jobs 72 c, 73–77, this is now your main work
 
 Your 20 moves came before my last note, thank you: keep them, they fit what is asked for. **Mơ has its own repository: `https://github.com/pydron-bot/mo-game`** (public). `main` @ `708d8dd` holds the fight of `feat/mo` 54cfd121 and the models and moves of `feat/mo-art` b156b49b, building against the engine as a package (`README.md`). **Read `docs/demo.md` first**, then `docs/plan.md` (new: *Fights that move like a song*). The owner wants a complete demo: title, short story, learning the controls, five levels, settings, ending. High quality, movement above all, 60 fps from phone to computer, **everything from the engine and everything editable in Studio**.
