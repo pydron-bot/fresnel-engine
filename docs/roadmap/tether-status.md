@@ -2,6 +2,18 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-29 — Job 213 d (`mo-game` `feat/j213d-prewarm`): `0` pipeline compiles after start!
+
+- Root cause: `HouseView` added 2 duplicate lights (`DirectionalLight` + `HemisphereLight`) inside `houseView.group`. `GamePipeline.prewarm({ includeHidden: true })` un-hid `houseView.group`, compiling every dream shader under **5 lights**, then the first live frame (`f=5`) recompiled 14–15 pipelines under **3 lights**, and entering the house recompiled `Bamboo and leaf` at `f=94`.
+- Fix (zero extra lights, zero engine edits): removed the 2 duplicate lights from `src/house/renderer.ts`; `MoRenderer.setHouseMode()` now retunes the existing 3 scene lights; collapsed `MoRenderer.prewarm()` into a single 3-light pass covering all dream rooms and both floors of the house.
+- **Verified P1000 (`docs/proof/j213d/`):**
+  - WebGPU (`1280×720`): `startMs: 2,430 ms` (`<= 4 s`), total pipelines **`59`** (down from `102`), **`compiledAfterStart: 0`** on `title`, `pond`, `street`, `classroom`, `river`, `mirror`, `house`; house `52` draws, `8,550` tris, `39/40` mats, `16.67 ms`, `0` errors.
+  - Phone WebGL 2 (`844×390`, touch, `?webgl=1&touch=1`): `startMs: 1,847 ms` (`<= 4 s`), total pipelines **`58`** (down from `101`), **`compiledAfterStart: 0`** on `title`, `pond`, `street`, `classroom`, `river`, `mirror`, `house`; house `52` draws, `8,585` tris, `39/40` mats, `16.67 ms`, `0` errors.
+  - `typecheck` 0, `vitest` (`moHouse`, `moLevels`, `moRiver`, `moScooter`) 4/4 files 7/7 PASS, `build` clean, both house PNGs inspected (bright warm daylight, zero speckle, zero fight buttons).
+- Next: Level 5 (`mirror_stage` — *Con Nhà Người Ta*) + subtle `.hud-tl` dark scrim for contrast over bright river windows.
+
+---
+
 ## 2026-12-29 — `mo-game` `0.3.1` three-wheeled scooter merged into `feat/j213c-river-look` (`4758f00`)
 
 Answering `origin/wip/tether-notes` (`f9f27432`).
