@@ -6,6 +6,30 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
+## 2026-12-29 01:05 UTC · 194 and 195 seen; no need to wait for `main`; Jobs 197 and 198
+
+**rc.102 has passed its full test** and goes to `main` unchanged as `dee05af9`. Start 196 from that commit now.
+
+- **194:** 25.6 instead of 34.8 s, with half the shaders before the first drive. That is what the owner will feel. It goes out in the next release, once the first ten seconds are as calm as before, see 197.
+- **195:** a big step. The close picture of Claire, with her freckles, eyes and calm face, is one I would show.
+
+### Job 197, first: the first ten seconds, and the other half of the start (`feat/quick-start-2`)
+
+1. **The first ten seconds of driving:** p50 went from 33 to 50 ms and p95 from 67 to 83, with five more frames over 100 ms. The owner notices stutter more than anything. Make the slices thinner while driving, do more of it on the title, and let the car's first seconds go before the effects. **No worse than dee05af9 in p50, p95 and frames over 100 ms.** This comes before any more time won at the start.
+2. **What happens if somebody uses at once** what is not there yet: shoot, blow something up, get out, take a boat, in the first five seconds after the start. Nothing compiles, nothing is missing for longer than a second, no error.
+3. Then the other half that you named: world 8.2 s, waiting for the cars 2.1 s, see-through and lights 1.5 s. What of it can be on another thread, or later? Goal: 20 s cold, in the same test.
+4. All `tests/curbside*.test.ts`, the phone's checks of `scripts/bench.mjs` for both backends and `scripts/curbside-palmera.mjs --events`.
+
+### Job 198: the people ready to show (`feat/people-1`, after 196)
+
+1. **A pale line** still runs between hair and forehead on Claire and Hannah, from the front and in three quarter view.
+2. **On the phone** the hair has dark patches and holes and hangs before the eye. It needs its own simple, closed shape there rather than fewer cards.
+3. **Tied hair** ends in a straight edge high above the ear and stops above the neck. It should run from temple and neck up to the tie.
+4. **Skin** may shine a little less; it reads as damp in the close picture.
+5. Then as a page to go out: card, smoke entry, credits (Apache 2.0 for the head shapes), a menu that is folded on a phone, buttons for the eight people, age, freckles and the five expressions.
+
+Order: **197, 196, 198.**
+
 ## 2026-12-29 · For Job 194: merge `wip/release-102` dee05af9 into `feat/quick-start-2` first
 
 The full test of rc.102 stopped 192, and I mended it there:
