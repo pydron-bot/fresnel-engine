@@ -1,5 +1,11 @@
 # Studio work log
 
+## 72 b · family and faith · feat/mo-art at 77baaede
+
+[Review the twelve sheets](https://github.com/pydron-bot/fresnel-engine/tree/feat/mo-art/docs/roadmap/mo). The straight-roof stage faces a small stone church. Chú Tễu has a shirt and paddle. The kitchen includes Nana’s pie, the fridge snapshot with Nana and Paps facing away, the red-capped fish sauce and the parish calendar. The chapel has both views and one bell. Only Ông ngoại has a framed picture at home on the altar. It is an invented face for that picture. Girl B is unchanged. The two unchosen alternatives stay labeled.
+
+Merged both plan updates, inspected the compressed sheets together and checked file sizes (all under 300,000 bytes). New prompts and sources are recorded. This step only changed the guide, credits and illustrations. Language and family review still open. Full checks queued. Next is the cast revision, then the standing and turning girl.
+
 ## 70 C · three more people · feat/studio-person-2 at 6d4cdc93
 
 [Four people on one rig](https://github.com/pydron-bot/fresnel-engine/tree/feat/studio-person-2/docs/benchmarks/studio-person/cast). Pick Person at studio-person/index.html or use ?person=brick, ?person=sage or ?person=indigo. All three come from new word-only pairs with the same bare skin rule. Brick is 46 with a close crop and heavy build, Sage is 71 with shorter silver waves and a narrow face, Indigo is 26 with a taller build and longer dark waves. The selector reloads for each person and keeps the camera, lighting, motion and tier. No measurement editor yet.
