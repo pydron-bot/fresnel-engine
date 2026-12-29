@@ -118,7 +118,7 @@ export function createMoGirl(close = false) {
     const g = new Pattern(close);
     portrait(g);
     clothes(g, night);
-    return attach(night ? 'Dream' : 'Morning', g.geometry(night), cloth);
+    return attach(night ? 'Dream' : 'Morning', g.geometry(night, true), cloth);
   }
   const day = outfit(false),
     night = outfit(true);

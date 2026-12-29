@@ -65,7 +65,7 @@ function update() {
   const space = document.querySelector('footer')!.getBoundingClientRect().top;
   const top = w < 590 ? 84 : 10;
   const aspect = w / h;
-  const span = view === 'close' ? 0.81 : view === 'game' ? 4.2 : 1.78;
+  const span = view === 'close' ? 0.81 : view === 'game' ? 6.05 : 1.78;
   const size = Math.max((span * h) / Math.max(120, space - top), (span * 0.64) / aspect);
   const up = (size * (top + space)) / (2 * h);
   Object.assign(camera, { left: (-size * aspect) / 2, right: (size * aspect) / 2, top: up, bottom: up - size });

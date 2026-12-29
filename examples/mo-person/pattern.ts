@@ -83,7 +83,7 @@ export class Pattern {
     );
   }
 
-  geometry(night = false) {
+  geometry(night = false, gameFit = false) {
     const g = new T.BufferGeometry();
     g.setAttribute('position', new T.Float32BufferAttribute(this.points, 3));
     g.setAttribute('color', new T.Float32BufferAttribute(this.colors, 3));
@@ -96,6 +96,23 @@ export class Pattern {
       );
     }
     g.setAttribute('uv', new T.Float32BufferAttribute(coords, 2));
+    // Fit the game silhouette about the eye line and each grip, after
+    // UV assignment. Props and the kitchen version keep real scale.
+    if (gameFit && !this.close) {
+      const pos = g.attributes.position;
+      const p = new T.Vector3();
+      const anchors = new Map([
+        [HUMANOID_BONES.indexOf('head'), new T.Vector3(0, 1.4, 0)],
+        [HUMANOID_BONES.indexOf('handL'), new T.Vector3(0.178, 0.7, 0)],
+        [HUMANOID_BONES.indexOf('handR'), new T.Vector3(-0.178, 0.7, 0)],
+      ]);
+      for (let i = 0; i < pos.count; i++) {
+        const anchor = anchors.get(this.ids[i * 4]);
+        if (!anchor) continue;
+        p.fromBufferAttribute(pos, i).sub(anchor).multiplyScalar(1.12).add(anchor);
+        pos.setXYZ(i, p.x, p.y, p.z);
+      }
+    }
     g.setIndex(this.triangles);
     g.computeVertexNormals();
     return g;
