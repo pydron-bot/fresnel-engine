@@ -27,18 +27,18 @@ export const sable: AnimalParams = {
   bellyTuck: 0.041,
   neckLength: 0.191,
   neckPitchRad: 1.038,
-  neckBaseR: 0.131,
-  neckTipR: 0.094,
-  headHeight: 0.136,
-  snoutTaper: 0.32,
-  muzzleBoxy: 0.47,
-  foreheadStop: 0.031,
-  headWidth: 0.081,
-  headLength: 0.216,
-  snoutLength: 0.114,
+  neckBaseR: 0.112,
+  neckTipR: 0.071,
+  headHeight: 0.143,
+  snoutTaper: 0.62,
+  muzzleBoxy: 0.76,
+  foreheadStop: 0.012,
+  headWidth: 0.078,
+  headLength: 0.25,
+  snoutLength: 0.082,
   earWidth: 0.101,
   earLength: 0.15,
-  earPitchRad: 0.37,
+  earPitchRad: 0.24,
   earSplayRad: 0.17,
   tailLength: 0.511,
   tailPitchRad: -0.89,
@@ -60,7 +60,7 @@ const pawSetback = (hind: boolean) => (hind ? 0.061 : 0.043);
 // Fit the rest surface before planting strands. Leave the walker, the
 // skeleton and the animal gallery's stock shepherd unchanged.
 export function fitShepherd(geo: T.BufferGeometry, sk: AnimalRestSkeleton) {
-  const { position: p, skinIndex } = geo.attributes;
+  const { position: p, skinIndex, skinWeight } = geo.attributes;
   const head = sk.restPos[ANIMAL_BONE.HEAD];
   const tail = sk.restPos[ANIMAL_BONE.TAIL1];
   const tip = sk.restPos[ANIMAL_BONE.TAIL3];
@@ -69,12 +69,20 @@ export function fitShepherd(geo: T.BufferGeometry, sk: AnimalRestSkeleton) {
       y = p.getY(i),
       z = p.getZ(i);
     const bone = skinIndex.getX(i);
-    // Sweep the cup out around the temple. The nearer rim and the far
-    // rim no longer coincide when seen in profile.
-    if (bone === ANIMAL_BONE.HEAD && y > head.y + 0.061 && z < head.z + 0.057) {
-      const u = smooth(y - head.y, 0.062, 0.126);
+    // The ear cups are rigid on HEAD while the skull blends into the
+    // neck. Move the ears forward as units without folding the skull.
+    if (bone === ANIMAL_BONE.HEAD && skinWeight.getY(i) === 0) {
+      const u = smooth(y - head.y, 0.05, 0.19);
       const a = Math.abs(x) - sable.headWidth * 0.64;
-      p.setZ(i, z + u * (0.75 * (z - head.z) - a * 0.4 - 0.005));
+      p.setZ(i, z + 0.021 + 0.59 * (z - head.z) - a * 0.4 - 0.014 * u);
+      p.setY(i, y + 0.008 * u);
+      continue;
+    }
+    // Carry the ridge of the forehead toward the eyes, tapering into
+    // the bridge above the jaw. Keep the nose clear of this change.
+    if (bone === ANIMAL_BONE.HEAD && z > head.z) {
+      const bridge = smooth(z - head.z, 0, 0.073) * (1 - smooth(z - head.z, 0.073, 0.18));
+      p.setY(i, y + 0.012 * bridge * smooth(y - head.y, -0.034, 0.038));
     }
     if (bone >= ANIMAL_BONE.TAIL1 && bone <= ANIMAL_BONE.TAIL3) {
       const t = T.MathUtils.clamp((tail.y - y) / (tail.y - tip.y), 0, 1);
@@ -137,7 +145,8 @@ export function dog(detail: Detail, current: boolean, camera: T.Camera, renderer
           const feather = 0.013 * Math.sin(42 * z + 31 * y) + 0.007 * Math.cos(61 * y - 54 * z);
           const back = smooth(y + feather, 0.285 + 1.65 * z * z, 0.392 + 1.32 * z * z);
           const mantle = smooth(z, -0.42, -0.28) * (1 - smooth(z, 0.18, 0.34)) * back;
-          const muzzle = smooth(z + feather, 0.449, 0.554) * (1 - smooth(y, 0.731, 0.788));
+          const mask = smooth(z + 0.45 * feather, 0.437, 0.523) * (1 - smooth(y, 0.733, 0.768));
+          const muzzle = Math.max(mask, 0.93 * smooth(z, 0.555, 0.605));
           const cheek = 1 - smooth(Math.hypot((z - 0.498) * 0.97, y - 0.694), 0.014, 0.05);
           const brow =
             (1 - smooth(Math.abs(a - 0.055), 0.008, 0.031)) *
@@ -154,12 +163,12 @@ export function dog(detail: Detail, current: boolean, camera: T.Camera, renderer
                 muzzle,
                 0.96 * collar,
                 0.65 * hock,
-                0.93 * smooth(y, 0.742, 0.82),
+                0.98 * smooth(y, 0.714, 0.782),
                 0.96 * smooth(-z, 0.325, 0.497),
               ),
             ) *
-            (1 - 0.76 * brow) *
-            (1 - 0.38 * cheek);
+            (1 - 0.24 * brow) *
+            (1 - 0.32 * cheek);
           g.light = Math.min(
             1 - g.dark,
             Math.max(g.light * 0.48, brow * 0.84, cheek * 0.59, 0.35 * (1 - smooth(y, 0.14, 0.36))),
@@ -188,7 +197,19 @@ export function dog(detail: Detail, current: boolean, camera: T.Camera, renderer
       const p = attribute('position', 'vec3');
       const grain = mx_noise_float(vec3(p.x.mul(300), p.y.sub(p.z.mul(0.28)).mul(231), p.z.mul(83)));
       const guard = mx_noise_float(vec3(p.x.mul(72), p.y.sub(p.z.mul(0.35)).mul(117), p.z.mul(17)));
-      material.colorNode = material.colorNode!.mul(grain.mul(0.39).add(guard.mul(0.32)).add(1));
+      // The lip rises gently towards the hinge. Paint directly in rest
+      // coordinates so it follows the jaw without an extra draw.
+      const jaw = p.y.sub(0.646).sub(p.z.sub(0.584).mul(0.12)).sub(p.z.sub(0.586).abs().pow(2).mul(3.3));
+      const lip = jaw
+        .abs()
+        .smoothstep(0.002, 0.006)
+        .oneMinus()
+        .mul(p.z.smoothstep(0.51, 0.547))
+        .mul(p.z.smoothstep(0.6, 0.627).oneMinus());
+      const eyeMask = p.z.sub(0.503).mul(0.76).abs().add(p.y.sub(0.734).abs()).smoothstep(0.018, 0.05).oneMinus();
+      material.colorNode = material
+        .colorNode!.mul(grain.mul(0.39).add(guard.mul(0.32)).add(1))
+        .mul(lip.mul(0.9).add(eyeMask.mul(0.64)).oneMinus());
     }
     for (const mesh of rig.extras)
       if (mesh.name.endsWith(':eyes') || mesh.name.endsWith(':nose')) mesh.visible = false;
@@ -229,6 +250,7 @@ export function dog(detail: Detail, current: boolean, camera: T.Camera, renderer
     for (const sign of [-1, 1, 0]) {
       const eye = sign !== 0;
       const target = new T.Vector3().copy(eye ? (sign > 0 ? sk.eyeLeft : sk.eyeRight) : sk.noseTip);
+      if (eye) target.y += 0.004;
       const outward = new T.Vector3(0.56 * sign, 0.02, 1).normalize();
       const ray = new T.Raycaster(target.clone().addScaledVector(outward, 0.19), outward.clone().negate());
       const at = ray.intersectObject(test, false)[0]?.point ?? target;
@@ -241,8 +263,8 @@ export function dog(detail: Detail, current: boolean, camera: T.Camera, renderer
         attach(g, ANIMAL_BONE.HEAD, colour);
       }
       if (eye) {
-        pad(0.018, 0.008, 0, 0, -0.001, 0x261913);
-        pad(0.011, 0.005, 0, 0, 0.003, 0x67401e);
+        pad(0.016, 0.008, 0, 0, -0.001, 0x261913);
+        pad(0.009, 0.005, 0, 0, 0.003, 0x67401e);
         pad(0.0065, 0.003, 0, 0, 0.006, 0x100f0d);
         if (!far) pad(0.0018, 0.001, -0.002, 0.0025, 0.0087, 0xe6d4af);
       } else {
