@@ -12161,13 +12161,13 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
             if (!m.isMesh && !(o as THREE.InstancedMesh).isInstancedMesh) return;
             if (/^(curbside-island-models|curbside-island-ground|curbside-zones-park|curbside-park-flowers|curbside-forest|district-understory|characters-vex|flourish:litter)$/.test(o.name)) {
               if (!o.visible) { farHidden.push(o); return; }
-              if ((o as THREE.InstancedMesh).isInstancedMesh && o.geometry?.boundingSphere) {
-                farSphere.copy(o.geometry.boundingSphere).applyMatrix4(o.matrixWorld);
+              if ((o as THREE.InstancedMesh).isInstancedMesh && m.geometry?.boundingSphere) {
+                farSphere.copy(m.geometry.boundingSphere).applyMatrix4(o.matrixWorld);
                 if (farSphere.center.distanceTo(camOrigin) - farSphere.radius > 160) { farHidden.push(o); return; }
-              } else if (o.geometry) {
-                if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
-                if (o.geometry.boundingBox) {
-                  farBox.copy(o.geometry.boundingBox).applyMatrix4(o.matrixWorld);
+              } else if (m.geometry) {
+                if (!m.geometry.boundingBox) m.geometry.computeBoundingBox();
+                if (m.geometry.boundingBox) {
+                  farBox.copy(m.geometry.boundingBox).applyMatrix4(o.matrixWorld);
                   if (farBox.distanceToPoint(camOrigin) > 160) { farHidden.push(o); return; }
                 }
               }
