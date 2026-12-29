@@ -22,3 +22,15 @@ The first trial left a shelf across the forehead. The ear adjustment caught the 
 [Sun](gpu-sun.jpg) · [Lamp](gpu-lamp.jpg) · [Dusk](gpu-dusk.jpg) · [Current animal](gpu-current.jpg)
 
 The head pass took about six minutes with four trial runs. Both routes use software rendering. No added texture, draw call or change to the live animals. The [second fitting](../fit/README.md) gives the capture commands and previous counts. The unit test now also checks that lifting the brow leaves the skull in place as the ears move.
+
+## Eyes and shin fur
+
+| View | Head revision | Finish |
+| --- | --- | --- |
+| Front | ![Before](gl-front.jpg) | ![WebGL 2](../finish/gl-front.jpg) |
+| Walking | ![Before](gpu-action.jpg) | ![WebGPU](../finish/gpu-action.jpg) |
+| Phone | ![Before](gl-phone.jpg) | ![WebGL 2](../finish/gl-phone.jpg) |
+
+The larger, darker eyes turn slightly toward the front. On the lower legs the first pass shortened the strands, but the sampler packed extra roots onto the short coat. Reducing density and brushing the hair down the shin cleaned up the outline. The tail retains its long guards. This took two full capture passes, with no change to the triangle or draw counts above.
+
+[WebGPU front](../finish/gpu-front.jpg) · [WebGL 2 walk](../finish/gl-action.jpg) · [WebGPU phone detail](../finish/gpu-phone.jpg)
