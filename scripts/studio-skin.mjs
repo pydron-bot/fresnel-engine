@@ -46,6 +46,25 @@ for (const [left, right, centre] of [
     }
   }
 }
+// Soften pigment on the scalp under a part, wherever the cut puts it.
+// Blend out well above the brow line. Keep the face and its freckles intact.
+const padded = data.slice();
+for (let y = 0; y < 215; y++) {
+  const weight = 0.94 * Math.min(1, (215 - y) / 40);
+  for (let x = 0; x < w; x++) {
+    const i = 4 * (y * w + x);
+    for (let channel = 0; channel < 3; channel++) {
+      let sum = 0;
+      for (let dy = -6; dy <= 6; dy += 2) {
+        const row = Math.max(0, y + dy) * w;
+        for (let dx = -6; dx <= 6; dx += 2) {
+          sum += padded[4 * (row + Math.min(w - 1, Math.max(0, x + dx))) + channel];
+        }
+      }
+      data[i + channel] = Math.round(data[i + channel] * (1 - weight) + (sum / 49) * weight);
+    }
+  }
+}
 const stride = w + 1;
 const energy = new Float64Array(stride * (h + 1)),
   area = energy.slice();

@@ -1,5 +1,6 @@
 import * as T from 'three/webgpu';
 import { face, complexion, eyes, smile } from './head';
+import { createStudioSkinMaterial, type StudioSkinHandle } from './skinLook';
 import { street } from './street';
 import { hair, roots } from './hair';
 import { dress } from './body';
@@ -43,11 +44,21 @@ bareButton.onclick = () => {
   render();
 };
 const live = document.querySelector<HTMLButtonElement>('#live')!;
+const closeSkin = new Map<boolean, StudioSkinHandle>();
 function create(phone: boolean, street = false) {
   const ocular = eyes(phone);
   const skin = face(phone, street);
+  // Reserve the close skin shader for portrait distances. The walking
+  // model keeps its simpler material, including the two near levels.
+  const handle = street ? undefined : createStudioSkinMaterial(atlas, { phone, delight: 0 });
+  const head = skin.build(handle?.material ?? complexion(atlas), 'Face');
+  if (handle) {
+    closeSkin.set(phone, handle);
+    const geo = head.mesh.geometry;
+    geo.setAttribute('portraitRest', geo.attributes.position.clone());
+  }
   return [
-    skin.build(complexion(atlas), 'Face'),
+    head,
     ocular.eyes,
     smile(ocular.lashes, phone),
     ...dress(atlas, phone, street),
@@ -98,6 +109,7 @@ function render(
     camera.setFocalLength(85);
     if (!builds.has(phone)) builds.set(phone, create(phone));
     const pieces = builds.get(phone)!;
+    closeSkin.get(phone)!.setLight(light.position, light.color);
     if (pieces !== current) {
       for (const p of current) p.mesh.removeFromParent();
       current = pieces;
