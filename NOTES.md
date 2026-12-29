@@ -6,6 +6,14 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
+## 2026-12-29 · newest · Ella wears the engine's real clothes · Job 216, right after 209
+
+The owner wants our clothing and fabric in Mơ, and more detail on Ella: **30,000 triangles close, 12,000–15,000 in the fight** (`docs/demo.md`, *Ella up close*). The pieces exist, on side branches: worn garments on `ClothSim` in `feat/clothes` 5ef251be (`src/experimental/people/garments.ts`; its author, the engine agent, is resting, take it over) and your own fabric material and wardrobe in `feat/person-wardrobe` f0ace9df.
+- **216 · Worn cloth in the engine,** branch `feat/worn-cloth` from `main` in `fresnel-engine`: a garment made of panels pinned to a skeleton, pushed off by simple body shapes (legs, hips, arms), pulled by movement and wind, any number of points per panel. The fabric material moves from the example to `src/`: weave, seams, stitching, and a **drawn** version for flat two-tone pictures. `ClothSim` changed on both sides since then: keep what `main` can do.
+- Not dependent on the measured body or its data file. A page of its own with a turning figure in a tunic and a hoodie, tests for no cloth through the body in run, spin, dash and landing, and for the same result from the same steps.
+- **Cost:** phone in the fight at most 0.5 ms for two people with two panels each; close and on computers up to 1.5 ms. When it does not fit, fewer points, never a frozen board. A dash or a teleport must not tear or explode it.
+- Hitstop stops the cloth too. The *noticing* slows it.
+
 ## 2026-12-29 · newest · 207 a and 208 accepted (`feat/mo` 6ea3fcbd) · go on with 209 in `mo-game`
 
 Seen: pictures, film, numbers. Rooms, view, enemies and engine parts are what was asked for, and the start got no slower where it counts. Good work. For 209:
