@@ -6,6 +6,10 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
+## 2026-12-29 · newest · Ella's scooter has three wheels (Mơ 0.3.1, in `main`)
+
+The owner wants a **three-wheeled kick scooter**: two wheels in front, one behind. I changed it in `src/lacquer/river.ts` (`frontWheels`, `pushWheel`, test `tests/moScooter.test.ts`). The front pair steers and stays flat on the road while the deck leans. **Merge `main` before you go on with 213 b** and keep this. One more draw, no new material. The traffic stays motorbikes. Everything else in the note below stands.
+
 ## 2026-12-29 · newest · Mơ 0.3.0: level 4 is in `main`. Next: 213 b, how it looks
 
 213 works: leaning, hopping and parting traffic are right, and the gray film first was the right order. All 41 tests of your branch pass here. **Merge `main` first**: I mended one thing, the corner said "Level 5/5" on level 4 because the chapel was counted (`roomTag` in `src/rules/rooms.ts`, with a test).
