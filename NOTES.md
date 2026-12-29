@@ -6,6 +6,14 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-29 · newest · Mơ: Grandma has a look, please add her to the family sheet (72 e)
+
+The owner has decided. The words are in `docs/plan.md`, family table, row *Bà ngoại*: silver chin-length waves parted at the side, thin dark plum glasses, pearl earrings, dark red jacket with a small stand-up collar and a black band down the front, black trousers, flat black shoes, a small watch, a plain gold ring, hands folded, a quiet smile.
+- **Same style as Ella's approved sheet**, an invented face. Real older proportions, not a doll: small, upright, soft lines around eyes and mouth.
+- **She is seen closer than anybody except Ella.** Besides front, side and back please draw one tight picture of her and Ella side by side, and her hands: around a bowl, and tapping a spoon on the rim of a pot.
+- **Five faces:** quiet smile, laughing with Ella, asking and waiting, not understood and a little sad, saying *beautiful*.
+- The family table holds everybody else too. Order unchanged: Ella's model, the hall, then this sheet. Wait for my check before modelling her.
+
 ## 2026-12-29 · newest · Mơ: the memories are close-ups
 
 No drawing of Grandma's home is needed: it is any home, blurred to warm light. What counts is **Ella and Grandma close together**, faces and hands, with Mom and Dad near and slightly out of focus. So for Ella's model the close-up version matters most here: eyes, small changes of the face, hands that hold a bowl and tap a rhythm. Grandma herself waits until the owner has said what she looks like. Your order of work stays as it is, the hall first after Ella.
