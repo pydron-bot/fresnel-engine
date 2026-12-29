@@ -6,6 +6,10 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-29 · newest · For 72 c: use the engine's own outline and flat color
+
+`src/webgpu/stylized/stylizedShaders.ts` already has `addStylizedOutline`, `setStylizedOutlineSize` (a width in pixels that holds at every distance), welded normals for it and the flat shading of TETHER. Start from there for points 9 and 10 instead of writing new ones, and mend it there if it lacks something, such as a thinner inner line. The skeleton from `src/assets/humanoid/rig` is right. For her moves use the engine's character animation, so that hair, clothes and later games profit.
+
 ## 2026-12-29 · newest · The owner: "as close to the reference image as possible" · Job 72 c, before the moves
 
 **Pause the moves** (keep the rig work of `0282f509`). Her shape comes first, the moves would only have to be fitted again. The measure is `girl-b.jpg`, not taste. I laid sheet and model (`0282f509`) over each other at the same height:
