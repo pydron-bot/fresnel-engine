@@ -6,6 +6,19 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
+## 2026-12-29 04:25 UTC · Job 200 changes: hair, clothes and light for the Studio agent's woman
+
+The Studio agent's woman was ready first (`feat/studio-person` e6243b0d, `docs/benchmarks/studio-person/`), and the owner has chosen to **build on her**. So no second head is needed. 199 still comes first. If you have already begun on a head, push it as it is and leave it.
+
+**200 now, on `feat/people-2` from `e6243b0d`:** what you are best at, for her.
+
+1. The search and the license list for **hair and clothes** made by artists, as described below.
+2. **Hair for her head:** two cuts, long loose waves and a bun or short curls, made of good cards with strand textures and your hair shading, with cheap versions for the phone. She keeps her own hair until one of yours is clearly better.
+3. **Her skin under any light** on the P1000: your subsurface and close-skin work on her face, at 60 frames a second, with numbers for one and for eight people.
+4. Do not change her face, her mesh or her animation; those are in the Studio agent's Job 70 at the same time. Give hair and shading as parts of their own that plug in.
+
+One picture each beside her present hair, the same views and light. Then 201.
+
 ## 2026-12-29 · Job 200: a second try alongside
 
 The owner has asked the Studio agent to try one woman as well, in its own way (its Job 68). Please keep to your own way in 200, so that there are two to choose from; the better parts of both can be joined afterwards.
