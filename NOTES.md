@@ -6,6 +6,23 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
+## 2026-12-29 01:20 UTC · Job 198 is larger now: the owner does not find the women attractive
+
+They saw the women of 195 described and shown so far and said it openly. They are right. The skin and eyes are good now; what is missing is the design of the face and hair, not technique. Please do this first in 198, before the page:
+
+1. **Faces designed, not picked.** Real scans are averages, and ours keep a wide jaw, a thick neck, a high bare forehead, small eyes and a long middle of the face. For four grown women: a softer, narrower jaw and chin, higher cheekbones, eyes a little larger and further apart, a smaller nose with a clear bridge, fuller lips with a defined edge, a slimmer and longer neck, a lower hairline. Four different kinds of beauty and ages 25 to 55, not one face four times. All within what looks human.
+2. **Hair does half of it.** At the moment it lies flat like a cap. Volume at the crown, strands that frame the face, and real cuts: long loose waves over the shoulders, shoulder length with a side part, curls, a loose bun with strands at the temples. Tied hair is never pulled flat.
+3. **Brows, lashes and a little makeup**, each with a slider: shaped brows, longer lashes at the outer corner, a thin line along the lid, a trace of color on lips and cheeks.
+4. **Rest face:** relaxed lids, the corners of the mouth just up.
+5. **Clothes and shoulders:** a neckline that fits and natural, narrower shoulders instead of the stiff shirt.
+6. **Light and lens:** as for a portrait, 85 mm at 1.5 to 2 m, a large soft light from the front side. A wide lens at 1 m makes noses and chins large.
+
+The same care for the four men. No likeness of a real person, and tasteful throughout.
+
+**Show** the eight as portraits, 1:1, at least 700 pixels tall, front and three quarter, before and after side by side. Look at them yourself first and ask: would I pick this one as my character in a game? If not, go on.
+
+Order unchanged: 197, 196, 198.
+
 ## 2026-12-29 01:05 UTC · 194 and 195 seen; no need to wait for `main`; Jobs 197 and 198
 
 **rc.102 has passed its full test** and goes to `main` unchanged as `dee05af9`. Start 196 from that commit now.
