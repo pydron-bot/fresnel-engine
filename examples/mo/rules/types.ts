@@ -242,7 +242,10 @@ export interface MoState {
   obstacles: RectObstacle[];
   lanes: HazardLane[];
   enemies: EnemyState[];
-  pendingWave: EnemyKind[];
+  pendingWaves: EnemyKind[][];
+  waveBreathTimer: number;
+  roomEntryTimer: number;
+  rollCallWarnedOnce: boolean;
   projectiles: ProjectileState[];
   decoys: DecoyState[];
   roomClearTime: number;

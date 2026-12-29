@@ -1,63 +1,51 @@
-# Mơ — Job 206 Gray-Box Prototype Proof
+# Mơ — Job 206 b Fairness & Pacing Rebalance Proof
 
-Gray-box action fight prototype for **Mơ** (`examples/mo/`), branched from `main` (`da276e4e`) with `docs/roadmap/mo.md` from `wip/mo` (`e41ba3dd`). Pure gray shapes only — zero art, zero external assets. **Job 205 (lacquer look) waits for the owner to play Job 206 first.**
+Follow-up to Job 206 (`47ab7af2`) after owner touch playtest (`2026-12-29 15:20 UTC`). Rules remain pure TypeScript in `examples/mo/rules/` (zero Three.js/DOM imports).
 
-## Gameplay Clip & Screenshots
+## Human-Reaction Player Matrix (`tests/moRules.test.ts`, 60 seeds each, Sleep well off)
 
-- **Gameplay clip (`844×390`, sideways phone WebGPU, 516 KB):** [j206-gameplay.webm](./j206-gameplay.webm) — recorded directly on the Quadro P1000 via Playwright `recordVideo`.
-- **Desktop WebGPU + `?tune` drawer + Roll Call arc wedge + Whisper line telegraphs:** [j206-desktop-fight-tune.png](./j206-desktop-fight-tune.png)
-- **Gift choice overlay (3 of 10 gifts):** [j206-desktop-gifts.png](./j206-desktop-gifts.png)
-- **Mirror Girl (*Con Nhà Người Ta*) boss room & spinning hat throw:** [j206-desktop-boss.png](./j206-desktop-boss.png)
-- **Waking screen (never "game over"):** [j206-desktop-wake.png](./j206-desktop-wake.png)
-- **Sideways phone WebGPU (`844×390`, touch):** [j206-phone-webgpu.png](./j206-phone-webgpu.png)
-- **Sideways phone WebGL 2 fallback (`844×390`, touch):** [j206-phone-webgl.png](./j206-phone-webgl.png)
+Replaced the zero-latency bot with reaction-delayed players (`delay` queue + per-telegraph dodge decision + recover punish window):
 
-## Real Hardware Verification (NVIDIA Quadro P1000, Vulkan)
+| Player | Wins | Reaches Room 3 | Median Night | Stuck |
+| --- | ---: | ---: | ---: | ---: |
+| Does nothing (Room 1, 12 seeds) | 0 | 0 | **`58.9 s` min alive** (≥ 20 s) | 0 |
+| `0.35 s` late, dodges `40%` | **`9 / 60`** (`15%`) | **`50 / 60`** (`83%`) | `214 s` | **0** |
+| `0.27 s` late, dodges `65%` | **`19 / 60`** (`32%`) | **`50 / 60`** (`83%`) | `291 s` | **0** |
+| `0.22 s` late, dodges `85%` | **`29 / 60`** (`48%`) | **`49 / 60`** (`82%`) | `333 s` | **0** |
 
-| Configuration | Backend | Draws | Triangles | Materials | Compiled in Play | Frame ms | Errors / Warnings |
-| --- | --- | ---: | ---: | ---: | ---: | ---: | --- |
-| Desktop fight (`1280×720`, `?tune&seed=11`) | WebGPU | 55 | 2,183 | 16 | 0 | 17.4 ms | 0 / 0 |
-| Desktop boss (`1280×720`, Mirror Girl) | WebGPU | 17 | 819 | 16 | 0 | 16.7 ms | 0 / 0 |
-| Sideways phone (`844×390`, `?touch=1&seed=23`) | WebGPU | 25 | 979 | 16 | 0 | 16.7 ms | 0 / 0 |
-| Sideways phone (`844×390`, `?webgl&touch=1&seed=23`) | WebGL 2 | 56 | 2,155 | 16 | 0 | 17.0 ms | 0 / 0 |
+### Pacing & Fairness Metrics (180 full nights + 12 idle runs)
+- **More dodging always wins more:** `9 → 19 → 29` wins out of 60.
+- **Fight room length:** avg **`75 s`** (target `45–75 s`), 4 waves with **`3.3 s` calm breath** between waves.
+- **Boss length (*Con Nhà Người Ta*):** avg **`113 s`** (target `90–120 s`), **all 3 phases (`1, 2, 3`)** seen.
+- **Won night length:** avg **`411 s` (`6.9 min` combat-only; ~`7.3–7.8 min` with reading gifts/doors)** (target `7–10 min`).
+- **Max simultaneous attackers:** **`2`** (strictly capped; non-attackers circle and wait their turn).
+- **Warnings:** min light **`0.64 s`** (≥ 0.45 s), min heavy **`0.98 s`** (≥ 0.80 s), first *Roll Call* warning **`1.35 s`**.
+- **Room entry grace:** **`2.2 s`** (`1.0 s` after each wave spawn); no enemy strikes from outside the visible arena (`|x| ≤ roomHalfW - 0.9`, `|z| ≤ roomHalfH - 0.9`).
+- **Hurt safety:** **`1.15 s`** invulnerability after a hit.
+- **Room 1 teaching:** safe opener pool (`water_puppet_stage`, `lantern_street`, `classroom`); waves are `1 Whisper → 2 Whispers → 3 Whispers → 1 Roll Call alone`. Room 2 adds *Perfect Score* (at most 1 new kind per room).
 
-Budgets from `docs/roadmap/mo.md`: ≤ 120 draws, ≤ 180,000 tris, ≤ 40 materials, 0 pipelines compiled during play. All held with large headroom on both WebGPU and WebGL 2.
+## Seed 30 Stuck Bug Root Cause & Fix
+- **Found:** in `classroom`, 5 wide horizontal desks (`hw = 1.35`) blocked straight-line chase horizontally/vertically, pinning enemies flat against desk edges where straight-line bots couldn't reach them (reproduced 3× across 180 nights!).
+- **Fixed:** (1) re-clamped & re-resolved obstacles **after** enemy separation; (2) added tangential slide + look-ahead desk/pillar avoidance with side bias in `sim.ts`; (3) widened `classroom` center aisle (4 outer flanking desks at `±6.4, -3.2 / +2.8`). Result: **`0` stuck nights across 180 human-delay runs**.
 
-Live `?tune` check verified moving `Move speed` slider updates `sim.tuning.playerSpeed` immediately (`7.4 → 10.4`).
+## 10 Real-Touch Nights on Sideways Phone WebGPU (`844×390`, Quadro P1000)
 
-## Pure-TS Rule & Bot Verification (`tests/moRules.test.ts`)
+Screenshot with live floating left joystick: [j206b-phone-stick-live.png](./j206b-phone-stick-live.png)
 
-All 6 Vitest suites pass with zero Three.js/DOM imports inside `examples/mo/rules/`:
-- **40 seeded whole nights (simple reactive bot, Sleep well off):** `wins=21`, `losses=19`, `avgDmgTaken=108.1`, `avgHpLeft=20.2`, `avgSec=32.6`, `minLight=0.48s`, `minHeavy=0.82s`.
-- **No stuck nights:** 40/40 terminated cleanly in `woke_won` or `woke_lost`, with > 20 distinct room orders across 40 seeds.
-- **Determinism:** exact `stateHash()` match replaying seed + input tape.
-- **Feel & telegraph invariants:** attack responds on the very next tick; dash cancels any attack and clears hitstop immediately; telegraph floor clamping enforces `>= 0.45 s` light / `>= 0.80 s` heavy even if `?tune` lowers them.
-- **Enemy rules:** Perfect Score revives once at 2 HP; Roll Call strips `Mơ → Mo → M → …` (weakening player damage by 14%/stage until the last Roll Call in the room is beaten, restoring the name); `I Know That Name` blocks stripping; all 10 gifts defined + `Rising Water` + `Turtle's Claw` synergy emits waves and hats on dash.
-- **Builds:** `tsc --noEmit`, `tsc -p tsconfig.examples.json --noEmit`, and `vite build` all exit 0.
+All 10 nights (seeds `100..253`): `stickVisible: true`, `0` errors/warnings, **`compiledAfterStart: 0`**, **`23–27` draws**, **`855–903` tris**, **`16` materials**, locked **`16.7 ms`** (`60 fps`), `0` damage taken, `85–120` damage dealt in opening ~3 s.
 
-## Final `examples/mo/rules/tuning.ts` Numbers
+### Honest friction / annoyance notes from playing those 10 nights
+1. **Floating thumb stick drifted behind a thumb on fast reversals** (fixed in `main.ts`: stick origin now follows thumb past `42 px` radius).
+2. **Touch buttons lacked cooldown/ready feedback** (fixed in `main.ts`: `DASH` / `HAT` dim while on cooldown, `GIFT` fills bright gold when full).
+3. **First teaching Whisper takes ~14–16 hits to pop** (`185 HP` vs `11/13/22` dmg) so rooms hit the `75 s` target cleanly — a lone Wave 1 Whisper can feel slightly slow until the player weaves in charged hits or hat catches. Keeping it noted for the owner's next playtest.
+4. **Night 10 movement drag while attacking (`0.78 m` displacement):** swinging slows movement to `0.65×`; fine on desktop, slightly sticky when holding Attack while dodging on phone (dash still cancels immediately).
 
-| Parameter | Value | Parameter | Value |
-| --- | ---: | --- | ---: |
-| `playerRadius` | `0.45` | `rollCallHp` / `Speed` / `Range` | `120` / `3.3` / `4.1` |
-| `playerMaxHp` | `100` | `rollCallTelegraphSec` / `Dmg` / `Cd` | `0.84` / `24` / `1.05` |
-| `playerSpeed` | `7.4` | `whisperHp` / `Speed` / `ChaseBoost` | `42` / `4.0` / `1.5` |
-| `dashSpeed` / `Dur` / `Cd` / `Invuln` | `19.5` / `0.19` / `0.38` / `0.24` | `whisperScatterSpeed` / `Warn` / `Dmg` / `Cd` | `3.9` / `0.48` / `14` / `0.72` |
-| `inputBufferSec` | `0.12` | `perfectHp` / `ReviveHp` / `Speed` | `100` / `2` / `2.6` |
-| `hitstopLightSec` / `Heavy` / `Kill` | `0.052` / `0.078` / `0.082` | `perfectTelegraphSec` / `Dmg` / `GridR` / `Cd` | `0.85` / `28` / `2.05` / `1.35` |
-| `shakeLight` / `Heavy` / `hurtInvulnSec` | `0.14` / `0.28` / `0.55` | `mirrorHp` / `Speed` / `Dmg` | `380` / `5.5` / `22` |
-| `staffSwingDuration` / `ComboWindow` | `0.22` / `0.52` | `mirrorLightWarn` / `HeavyWarn` | `0.48` / `0.82` |
-| `staffRange` / `ArcRad` / `SweepRange` | `2.35` / `1.95` / `3.15` | `mirrorPhase2PointsTarget` | `5` |
-| `staffDamage1` / `2` / `Sweep` / `Knock` | `13` / `15` / `26` / `6.2` | `banyanHeal` | `22` |
-| `hatSpeed` / `MaxDist` / `Dmg` / `Cd` | `15.5` / `7.2` / `16` / `0.34` | `waveDmg` / `Speed` / `Push` | `14` / `8.5` / `11.0` |
-| `hatCatchWindowSec` / `CatchMult` | `0.28` / `1.55` | `slowFactor` / `undertowPull` | `0.55` / `3.8` |
-| `chargeTimeSec` / `Range` / `Dmg` / `Knock` | `0.48` / `3.4` / `38` / `11.0` | `warDrumBonus` / `Window` / `Hits` | `1.35` / `6.5` / `6` |
-| `giftMeterMax` / `GainPerHit` / `BurstDmg` | `100` / `10` / `28` | `sleepWellPerLoss` / `MaxCut` | `0.15` / `0.6` |
-| `roomHalfW` / `roomHalfH` | `11.0` / `7.5` | | |
-
-## Honest Notes & Next Step
-
-- **Open for owner playtest:** combat length for a full 6-room gray-box run averaged `32.6 s` with the fast reactive bot (human players pacing around telegraphs and reading gifts/doors will be longer; day scenes are not part of Job 206). Also note `water_puppet_stage` floor fire markers are low gold-translucent boxes in gray-box and can be differentiated further once Job 205 begins.
-- **No `ffmpeg` installed:** gameplay clip is Playwright `recordVideo` `.webm` directly.
-- **Touch joystick:** appears where the left thumb lands inside the left 48% of the screen; the automated screenshot didn't hold a pointer down simultaneously so the idle right-thumb cluster is pictured.
-- **Held before Job 205:** awaiting owner play feedback on `feat/mo` before starting the lacquer (*sơn mài*) water puppet stage look.
+## Updated `examples/mo/rules/tuning.ts` Key Numbers
+- `dashSpeed`: `21.0`, `dashDuration`: `0.22`, `dashInvuln`: `0.30`, `hurtInvulnSec`: `1.15`
+- `maxSimultaneousAttackers`: `2`, `roomEntryGraceSec`: `2.2`, `waveBreathSec`: `3.3`, `enemyRecoverLightSec`: `1.05`, `enemyRecoverHeavySec`: `1.40`, `firstRollCallWarnSec`: `1.35`
+- `staffDamage1/2/3/Sweep`: `11/13/20/22`, `hatDamage`: `14`, `giftGainPerHit`: `8`, `giftBurstDamage`: `24`
+- `whisperHp`: `185`, `whisperDmg`: `4`, `whisperWarn`: `0.66 s`, `whisperCd`: `2.25 s`
+- `rollCallHp`: `430`, `rollCallDmg`: `7`, `rollCallWarn`: `0.98 s` (`1.35 s` first), `rollCallCd`: `2.65 s`
+- `perfectHp`: `460`, `perfectDmg`: `8`, `perfectWarn`: `1.04 s`, `perfectCd`: `2.80 s`
+- `mirrorHp`: `6200`, `mirrorDmg`: `4`, `mirrorLightWarn`: `0.64 s`, `mirrorHeavyWarn`: `1.00 s`, `mirrorPhase2PointsTarget`: `28` (`≥ 2.2 s` per point)
+- Room breather heal: `+26 HP` (`+40 HP` at *Laughing Pavilion*, `+15 HP` at *Altar Room*).

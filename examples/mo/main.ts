@@ -94,12 +94,22 @@ stickZone.addEventListener('pointerdown', (e) => {
 stickZone.addEventListener('pointermove', (e) => {
   if (e.pointerId !== stickId) return;
   const maxR = 42;
-  const dx = e.clientX - stickOriginX;
-  const dy = e.clientY - stickOriginY;
+  let dx = e.clientX - stickOriginX;
+  let dy = e.clientY - stickOriginY;
   const d = Math.hypot(dx, dy) || 1;
-  const clamped = Math.min(maxR, d);
-  const nx = (dx / d) * (clamped / maxR);
-  const nz = (dy / d) * (clamped / maxR);
+  // Gently drag stick origin along with the thumb so quick reversals never feel anchored too far away!
+  if (d > maxR) {
+    stickOriginX = e.clientX - (dx / d) * maxR;
+    stickOriginY = e.clientY - (dy / d) * maxR;
+    stickBase.style.left = `${stickOriginX}px`;
+    stickBase.style.top = `${stickOriginY}px`;
+    dx = e.clientX - stickOriginX;
+    dy = e.clientY - stickOriginY;
+  }
+  const nd = Math.hypot(dx, dy) || 1;
+  const clamped = Math.min(maxR, nd);
+  const nx = (dx / nd) * (clamped / maxR);
+  const nz = (dy / nd) * (clamped / maxR);
   touchMoveX = nx;
   touchMoveZ = nz;
   stickKnob.style.transform = `translate(${nx * maxR}px, ${nz * maxR}px)`;
@@ -366,7 +376,11 @@ function syncHUD() {
   hpFillEl.style.width = `${Math.max(0, (s.hp / s.maxHp) * 100)}%`;
   giftFillEl.style.width = `${Math.max(0, (s.giftMeter / sim.tuning.giftMeterMax) * 100)}%`;
   btnWeapon.textContent = s.weapon === 'staff' ? 'Staff · Tre' : 'Hat · Nón lá';
-  bannerEl.textContent = s.roomMessage && s.roomStep === 0 && s.tick < 200 ? s.roomMessage : ROOM_DEFS[s.currentRoom].label;
+  bannerEl.textContent = s.waveBreathTimer > 0
+    ? `${ROOM_DEFS[s.currentRoom].label} · breathe…`
+    : s.roomMessage && s.roomStep === 0 && s.tick < 200
+      ? s.roomMessage
+      : ROOM_DEFS[s.currentRoom].label;
 
   chipRowEl.innerHTML = '';
   if (s.hatEmpowered) chipRowEl.innerHTML += `<span class="chip hot">Hat ready!</span>`;
@@ -389,6 +403,17 @@ function syncHUD() {
   } else {
     document.body.classList.remove('boss-on');
     bossBar.classList.remove('show');
+  }
+
+  const btnDashEl = document.getElementById('btnDash');
+  const btnThrowEl = document.getElementById('btnThrow');
+  const btnGiftEl = document.getElementById('btnGift');
+  if (btnDashEl) btnDashEl.style.opacity = s.dashCooldown > 0 ? '0.45' : '1';
+  if (btnThrowEl) btnThrowEl.style.opacity = s.hatOut || s.hatCooldown > 0 ? '0.45' : '1';
+  if (btnGiftEl) {
+    const ready = s.giftMeter >= sim.tuning.giftMeterMax;
+    btnGiftEl.style.opacity = ready ? '1' : '0.42';
+    btnGiftEl.style.background = ready ? 'rgba(244,196,78,0.28)' : 'rgba(25,28,33,0.72)';
   }
 
   if (s.phase !== lastPhase) {
@@ -463,12 +488,12 @@ requestAnimationFrame(frame);
     renderer.sync(sim.state, sim.tuning, MO_DT);
     syncHUD();
   },
-  openGift: () => { sim.state.enemies = []; sim.state.pendingWave = []; sim.step({}); renderModalIfNeeded(); syncHUD(); },
+  openGift: () => { sim.state.enemies = []; sim.state.pendingWaves = []; sim.step({}); renderModalIfNeeded(); syncHUD(); },
   jumpBoss: () => {
     sim.state.roomStep = 5;
     sim.state.currentRoom = 'mirror_stage';
     sim.state.enemies = [];
-    sim.state.pendingWave = [];
+    sim.state.pendingWaves = [];
     sim.state.phase = 'door_choice';
     sim.state.doorChoices = ['mirror_stage'];
     sim.choose(0);

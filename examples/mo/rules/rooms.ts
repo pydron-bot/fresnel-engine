@@ -36,15 +36,17 @@ export const ROOM_DEFS: Record<RoomKind, RoomDef> = {
   mirror_stage: { id: 'mirror_stage', label: 'The Mirror', subtitle: 'Con Nhà Người Ta', fight: true },
 };
 
-/** Select 5 distinct rooms from the 8 (ensuring >= 3 fight rooms, <= 1 calm early), followed by `mirror_stage`. */
+/** Select 5 distinct rooms from the 8 (safe teaching room first; >= 3 fight rooms; mirror_stage at end). */
 export function generateRoomOrder(rng: SeededRng): RoomKind[] {
-  const fightPool = rng.shuffle(ALL_NIGHT_ROOMS.filter((id) => ROOM_DEFS[id].fight));
+  const openerPool = rng.shuffle<RoomKind>(['water_puppet_stage', 'lantern_street', 'classroom']);
+  const first = openerPool[0];
+  const restFight = rng.shuffle(ALL_NIGHT_ROOMS.filter((id) => ROOM_DEFS[id].fight && id !== first));
   const calmPool = rng.shuffle(ALL_NIGHT_ROOMS.filter((id) => !ROOM_DEFS[id].fight));
-  const chosen: RoomKind[] = [fightPool[0], fightPool[1]];
+  const chosen: RoomKind[] = [first, restFight[0]];
   if (rng.next() < 0.75) {
-    chosen.push(calmPool[0], fightPool[2], fightPool[3]);
+    chosen.push(calmPool[0], restFight[1], restFight[2]);
   } else {
-    chosen.push(fightPool[2], calmPool[0], fightPool[3]);
+    chosen.push(restFight[1], calmPool[0], restFight[2]);
   }
   chosen.push('mirror_stage');
   return chosen;
@@ -81,10 +83,9 @@ export function buildRoomLayout(kind: RoomKind, rng: SeededRng): {
     return { obstacles, lanes, message: 'Giant kitchen — steam rises and hides the floor.' };
   }
   if (kind === 'classroom') {
-    for (const dx of [-5.2, 0, 5.2]) {
-      for (const dz of [-2.8, 2.8]) {
-        if (dx === 0 && dz === 2.8) continue;
-        obstacles.push({ x: dx, z: dz, hw: 1.35, hh: 0.58, kind: 'desk' });
+    for (const dx of [-6.4, 6.4]) {
+      for (const dz of [-3.2, 2.8]) {
+        obstacles.push({ x: dx, z: dz, hw: 1.05, hh: 0.48, kind: 'desk' });
       }
     }
     return { obstacles, lanes, message: 'Endless classroom — weave between the desks.' };
