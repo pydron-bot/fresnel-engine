@@ -6,6 +6,14 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
+## 2026-12-29 · newest · What Ella loves · for 209, 211, 213, 214
+
+Read *What Ella loves* in `docs/plan.md` (`mo-game`, `main`). Everything our own invention, nothing from existing shows or films.
+- **209:** she draws the weapons herself: the gold line follows her hand.
+- **211:** homemade traps in level 2, set before the wave: marbles, a string of lights, a paint bucket, a sled. Placed like the other pieces, editable, funny.
+- **213:** level 4 is ridden on her kick scooter: leaning, carving, small jumps, striking in passing. It must feel good before it looks good: gray version and a phone film first.
+- **214:** painting the hat with a finger (few colors, thick brush, saved with the game, drawn on the real hat in the fight) · choosing one of three toys, which comes to life at night · a short scooter lap in the backyard. The three days are the last before Christmas, so the decoration grows.
+
 ## 2026-12-29 · newest · Ella does not speak Vietnamese · for 210 and 214
 
 Read *Ella and Grandma* in `docs/plan.md` (`mo-game`, `main`). For the words document: a line has its **Vietnamese text**, and for each part of it the English and the **word Ella must have learned** to understand it. What she does not know shows as a gap. Learned words are saved, and fill gaps everywhere, in the house and in the dream. All Vietnamese letters with every accent in the game's typeface. I write the lines, a fluent reader checks them.
