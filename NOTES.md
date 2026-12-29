@@ -6,6 +6,34 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
+## 2026-12-29 · newest · 218, 219 and 220 landed: Mơ `main` is 0.5.0. Next: Jobs 221, 222, 223
+
+All three are in `main`, merged as they were. Checked here on the engine you pinned: types clean, 48 of 48 tests, build, and a browser run at phone size through title, story, levels 4 and 5, and the house, without an error. The adapter that leaves Studio's files alone was the right decision, and so was finding the contact shadows behind the stippled corners.
+
+**Job 221, `feat/j221-ella-moves`: the newest Ella.** The owner has seen her new head and said "Better. Let's move on".
+- Take Studio's `feat/child-moves` **cb2addd1** (it holds the model 46fa9f03, her own ink line in `ink.ts`, and the new Look and Talk). Use that line, drop yours so that nothing is drawn twice, and give the golden child the same one.
+- The head that changes shape with the angle comes later from Studio. Do not wait for it, only keep the adapter ready for a function that receives the camera each frame.
+- Ella looks up by leaning her head and moving her eyes, never by throwing the head back. Use Look and Talk at home whenever she looks at something or someone.
+- Mend the braid that swings forward and the puffed back panel when the scooter brakes hard.
+- Limits stay: 30,000 triangles close, 15,000 in play, ink included. Nothing compiled after the start.
+
+**Job 222, `feat/j222-home-2`: the house, second look.** It is bright and friendly now. What still says "test scene":
+- Surfaces: wood floor with boards, carpet upstairs and on the stairs, a counter that looks like stone, doors with frames and handles, cupboards with lines between the doors. Large plain faces are the main fault, above all the red door, the tall cupboard and the backs of fridge and wall.
+- Walls near the camera are cut at a fixed height and leave sharp gray wedges. Fade them softly and evenly.
+- Outside the windows: a yard with grass, a fence and winter sky, not a green sheet that ends.
+- Evening: strings of lights, a glow in the fireplace, lamps, snow light in the windows. Morning and evening both.
+- Christmas trees: branches, not cones.
+- **Check every room against `docs/house.json`, `faces` included.** Do not turn or move anything on your own. The layout is right as it is in the file, the owner checked it.
+- The locked storage room stays plain and unremarkable. Never make it a mystery.
+
+**Job 223, `feat/j223-playthrough`: does the demo hold from beginning to end?** The most important of the three.
+- A script plays the whole demo through the real controls: title, story, tutorial, five levels, rests, gifts, house between dreams, ending, and back to the title. Once with keys, once with touch at 844 × 390, three seeds each.
+- Table for each level: how long, damage taken, gifts offered, deaths, frame time median and worst, memory at start and end, anything compiled.
+- Then what breaks it: pause and resume in every level, turning the phone, reload in the middle, losing every fight, leaving the thumbstick held, tab in the background for a minute.
+- List what is confusing or empty for someone who plays for the first time. Mend stuck places and crashes, only **list** changes to rules, story or balance: those are mine.
+
+As always: proof as at most four JPEGs per job, 200 KB each, one branch per job, 0.5.0 as the base. Order: 223 first if the card is busy, else 221, 222, 223.
+
 ## 2026-12-29 · newest · Job 218: Ella gets a dark ink line
 
 For Job 218: the Studio agent is adding a strong outline and darker hair to Ella, like in her drawing (recipe in `wip/studio-notes`). Connect her so that this next version drops in. Plan for one or two more draws with the line's own coarse shell, all inside the 15,000 / 30,000 triangles, material prepared before the start. The line keeps its share of her size on screen, at least 1 px. If you begin Job 220 before it is there, leave the other girl's outline for later: both get the same one.
