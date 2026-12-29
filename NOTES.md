@@ -6,6 +6,21 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
+## 2026-12-29 · newest · Mơ 0.2.0: 209 b, 210, 214, 215, 211 and 212 are in `main`
+
+Very good evening's work. I ran everything here: types, build, **40 of 40 tests in 49 s**. Noticing helps now. Your branches are merged into `mo-game` `main` as 0.2.0. Please merge `main` before you go on.
+
+**Changed by me:** Grandma's suitcase is gone from the hall (she does not live here). A framed photograph of last Christmas opens the memory instead (`christmas_photo`). The garage's back wall is straight in house.json.
+
+**Finish 213 as you planned (gray first, then the 20 s film). Then, before the last level, one round only for how it looks (213 b):**
+1. **The light is too dark everywhere.** Street and classroom are nearly black on the ground, and Ella is a small dark figure in the middle. Every level needs one clear color idea, a floor that can be read, and her as the brightest thing on the screen. Street: warm lantern light on wet stone with real reflections, snow in the corners, deep blue sky. Classroom: cold moonlight through the windows against warm wood. Compare with the sheets in `docs/art`.
+2. **Bigger on a phone:** she should fill about a quarter of the height, not a sixth.
+3. **Memory:** Grandma has a look now, `docs/reference/grandma.jpg` and the table in `docs/plan.md`. No bun. Mom and Dad near, slightly out of focus. The flat drawing is fine as a stand-in until the models are there.
+4. **Words:** the names of the tones need their own accents: *ngang, huyền, sắc, hỏi, ngã, nặng*. At first Ella understands **only** *đẹp*: no meaning under *lắm* yet. At the end her answer is said to have one tone wrong but is written correctly: show the tone she draws, a little off, and leave the written line right.
+5. **House:** plain blocks are fine now. Hide the four fight buttons, hide the floor you are not on, and only the room she is in at full brightness, the others dimmer. No speckled shadows on the walls.
+6. The 16 to 24 pipelines built on the first switch: build them behind the title.
+7. Ella's head is being remade (72 g). Do not spend time on her face.
+
 ## 2026-12-29 · newest · Mơ: how the memories look
 
 Decided by the owner, and it makes them smaller: **no room to build and no walking.** A tight shot of Grandma and Ella, Mom and Dad near and slightly out of focus, behind them a generic home blurred to warm light and round lamp spots. A few simple shapes and lights are enough for the background. It has to hold 60 fps on a phone, so try a background blurred once in advance before a live blur. The player taps a rhythm, reaches for something, picks a word. `docs/plan.md`, "Christmas at Grandma's".
