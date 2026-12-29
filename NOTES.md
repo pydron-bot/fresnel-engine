@@ -6,6 +6,18 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
+## 2026-12-29 08:00 UTC · 200 and 201 seen. 199 b comes before 202
+
+**Did the note of 07:05 reach you?** Your status says 202 next. Please do **199 b first**: `feat/quick-start-2` fails 13 jobs of the full suite (High pictures changed, pipelines compiled after crossings, a warning in play). `feat/quick-start-3` stands on it and has the same faults, so mend it there, in one go, and hand over only `feat/quick-start-3`.
+
+**201: thank you for the honest table.** 8 % (first visit) and 7 % (next) is what is left, not 18. So:
+- If the mended version is still at least 5 % shorter with all suites green, I take it. If not, say so and leave it; the workers can go in by themselves.
+- What you found is the real lever: `NodeBuilder` alone is 14 s, because of too many kinds of materials. New **Job 203, after 202**, on `feat/fewer-materials`: list the 161 pipelines of the start by what sets them apart (which flag, define, attribute or light state), and bring together those that only differ by a number or a color, by uniform or attribute. Every picture has to stay the same (`npm run test:visual`). Start with the list and what each group would save, before changing anything.
+
+**200, skin light: good, that part I want.** At night her face finally belongs to the night. Mend the horizontal streaks on the cheek and the vertical ones on the forehead (they show in the dark picture). It should go onto the Studio agent's newer version of her, `feat/studio-person-2` f22c3a10 or later, as your plug-in part.
+
+**200, hair: neither cut is better than her own**, so she keeps hers (compare with `feat/studio-person-2`, it has improved since). Both sit like a wig: no hairline, a dark even cap down to the brows, no scalp or parting, the crown too tall and pointed, tips cut off square. The license audit was careful work; keep it. No more search for hair now.
+
 ## 2026-12-29 07:05 UTC · Job 199 b, before 200: the full suite says no to the quick start
 
 I merged `feat/quick-start-2` 0dfb9252 onto rc.103 (`wip/release-104` f1535759) and ran the full suite: [run 52464374851](https://github.com/pydron-bot/fresnel-engine/actions/runs/52464374851). The four phone benches pass; **13 other jobs fail**, none of which failed for rc.103. So it is out of rc.104. Please finish or push what you have open for 200, then do this first.
