@@ -2628,9 +2628,11 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     carDamageDeps.fx = curbsideFx;
     pipeline.setLateLayer(curbsideFx.system);
   }
-  // Deferred non-initial shader queue (Job 194): keeps initial boot strictly to what the starting frame
-  // and first minute can show; compiles the rest in small async slices on the title screen and while driving.
-  const deferNonInitial = !host.pace && !stormMode && (urlParams.get('deferShaders') !== '0');
+  // Deferred non-initial shader queue (Job 194/199b): strictly Phone first-session on title-screen entry
+  // (or explicit `?deferShaders=1`). Direct-play boots (`?play=1`, visual tests, travel probes, lens-flares),
+  // second towns (`host.pace`), and higher tiers compile eagerly so nothing is missing or compiles in play.
+  const deferFlag = urlParams.get('deferShaders');
+  const deferNonInitial = isPhoneTier && !host.pace && !stormMode && (deferFlag === '1' || (deferFlag !== '0' && !skipFrontDoor));
   let lastLoopFrameMs = 16;
   let lastLoopAt = 0;
   const deferredShaders = new DeferredShaders({
@@ -12140,16 +12142,14 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
           const heliObjs: THREE.Object3D[] = [];
           const seaObjs: THREE.Object3D[] = [];
           const weaponExtra: THREE.Object3D[] = [];
-          const nightObjs: THREE.Object3D[] = [];
-          const wildlifeObjs: THREE.Object3D[] = [];
           const eventExtra: THREE.Object3D[] = [];
           const pickupObjs: THREE.Object3D[] = [];
           scene.traverse((o) => {
-            if (/^(police-helicopter|held-weapons|searchlight bases|searchlight lamps|district-understory)$/.test(o.name)) pipeline.registerPrewarm(o);
+            // Keep sky-night and wildlife eager (Job 199b): dusk hour transitions must never warn
+            // (`lens-flares.mjs`), and wildlife must be present on frame 1 (`curbside-northpass`).
+            if (/^(police-helicopter|held-weapons|searchlight bases|searchlight lamps|district-understory|Star field|Comets|Meteors|Contrails|Contrail heads|Contrail aircraft|Lightning|dogs-|seagulls$|wildlife-)/.test(o.name)) pipeline.registerPrewarm(o);
             else if (/^(curbside-storm-sea|storm-sea)$/.test(o.name)) seaObjs.push(o);
             else if (o.name === 'flourish:casings') weaponExtra.push(o);
-            else if (/^(Star field|Comets|Meteors|Contrails|Contrail heads|Contrail aircraft|Lightning)$/.test(o.name)) nightObjs.push(o);
-            else if (/^(dogs-|seagulls$|wildlife-)/.test(o.name)) wildlifeObjs.push(o);
             else if (/^(flourish:litter)$/.test(o.name)) eventExtra.push(o);
           });
           // Only defer pickups when none sit near the starting camera (zero pop-in within view!).
@@ -12160,10 +12160,6 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
           if (heliObjs.length > 0) deferredShaders.register('police-heli', heliObjs, { priority: 4 });
           if (seaObjs.length > 0) deferredShaders.register('sea', seaObjs, { priority: 5 });
           if (weaponExtra.length > 0) pipeline.registerPrewarm(...weaponExtra);
-          if (wildlifeObjs.length > 0) {
-            deferredWildlifeObjs = wildlifeObjs;
-            deferredShaders.register('wildlife', wildlifeObjs, { priority: 6 });
-          }
           if (eventExtra.length > 0) {
             deferredEventExtraObjs = eventExtra;
             deferredShaders.register('events', eventExtra, { priority: 4 });
@@ -12171,10 +12167,6 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
           if (pickupObjs.length > 0) {
             deferredPickupObjs = pickupObjs;
             deferredShaders.register('pickups', pickupObjs, { priority: 2 });
-          }
-          if (clock.hour >= 6 && clock.hour < 18.5 && !stormMode && !lightsOutFromUrl && !nightRun && nightObjs.length > 0) {
-            skyNightObjs = nightObjs;
-            deferredShaders.register('sky-night', skyNightObjs, { priority: 7 });
           }
           // Defer any remaining hidden pool objects outside the starting street (zero town checks!).
           const farHidden: THREE.Object3D[] = [];
