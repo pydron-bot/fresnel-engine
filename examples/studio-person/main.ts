@@ -37,6 +37,11 @@ atlas.anisotropy = 4;
 const tier = document.querySelector<HTMLSelectElement>('#tier')!;
 const view = document.querySelector<HTMLSelectElement>('#view')!;
 const smileButton = document.querySelector<HTMLButtonElement>('#smile')!;
+const bareButton = document.querySelector<HTMLButtonElement>('#bare')!;
+bareButton.onclick = () => {
+  bareButton.setAttribute('aria-pressed', String(bareButton.getAttribute('aria-pressed') !== 'true'));
+  render();
+};
 const live = document.querySelector<HTMLButtonElement>('#live')!;
 function create(phone: boolean, street = false) {
   const ocular = eyes(phone);
@@ -57,7 +62,12 @@ let smiling = false,
 const motion = document.querySelector<HTMLSelectElement>('#motion')!;
 const levels = new Map<number, ReturnType<typeof street>>();
 let visible: ReturnType<typeof street> | undefined;
-function render(extra: Partial<Pose> = {}, time = 0.25, angle = 0.17) {
+function render(
+  extra: Partial<Pose> = {},
+  time = 0.25,
+  angle = 0.17,
+  inspection?: { distance: number; azimuth: number; bare: boolean },
+) {
   const [key, power, x, y, z, fill, bounce, strength, bg] = lighting[rig.selectedIndex];
   light.color.setHex(key);
   light.position.set(x, y, z);
@@ -69,6 +79,7 @@ function render(extra: Partial<Pose> = {}, time = 0.25, angle = 0.17) {
   const phone = tier.value === 'Phone';
   const distance = view.selectedIndex - 5;
   motion.hidden = distance < 0;
+  bareButton.hidden = distance >= 0;
   visible?.group.removeFromParent();
   if (distance >= 0) {
     for (const p of current) p.mesh.removeFromParent();
@@ -92,11 +103,15 @@ function render(extra: Partial<Pose> = {}, time = 0.25, angle = 0.17) {
       for (const p of current) scene.add(p.mesh);
     }
     const pose = { turn: 0, blink: 0, look: 0, smile: Number(smiling), ...extra };
-    for (const p of current) p.pose(pose);
+    const bare = inspection?.bare ?? bareButton.getAttribute('aria-pressed') === 'true';
+    for (const p of current) {
+      p.mesh.visible = !bare || !['Chestnut waves', 'Lashes and smile', 'Roots'].includes(p.mesh.name);
+      p.pose(pose);
+    }
     const waist = view.value === 'Waist';
-    const a = [0, 0.69, Math.PI / 2, 0.19, 0][view.selectedIndex];
-    const radius = waist ? 2.38 : view.selectedIndex === 4 ? 0.5 : 1.3;
-    const cy = waist ? -0.158 : view.selectedIndex === 4 ? 0.009 : -0.014;
+    const a = inspection?.azimuth ?? [0, 0.69, Math.PI / 2, 0.19, 0][view.selectedIndex];
+    const radius = inspection?.distance ?? (waist ? 2.38 : view.selectedIndex === 4 ? 0.5 : 1.3);
+    const cy = inspection?.distance === 0.5 ? 0.047 : waist ? -0.158 : view.selectedIndex === 4 ? 0.009 : -0.014;
     camera.position.set(Math.sin(a) * radius, cy, 0.015 + Math.cos(a) * radius);
     camera.lookAt(0, cy, 0.015);
   }
@@ -143,6 +158,11 @@ Object.assign(window, {
     motion.value = key;
     rig.selectedIndex = 0;
     return render({}, seconds, angle);
+  },
+  hairline: (phone: boolean, distance: number, azimuth: number, bare: boolean) => {
+    tier.selectedIndex = Number(phone);
+    rig.selectedIndex = view.selectedIndex = 0;
+    return render({}, 0, 0, { distance, azimuth, bare });
   },
   portrait: (phone: boolean, angle: number, pose: Partial<Pose>, light = 0) => {
     rig.selectedIndex = light;

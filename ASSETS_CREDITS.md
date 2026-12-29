@@ -12,6 +12,12 @@ file there has no entry.
 
 Only the diffuse texture baked with `scripts/studio-skin.mjs` ships to the portrait viewer.
 
+### Bare scalp and face
+
+[Second study pair](docs/benchmarks/studio-person/roots/study.jpg), OpenAI ImageGen, 2026-12-29 UTC. The input was the original generated study above, with the same terms. Only the baked skin map goes to the game. The generator received this edit prompt.
+
+> Edit this synthetic character study in place. Preserve the exact two views of the same fully clothed adult woman in her thirties in a dark green crewneck against light gray. Same long lens, composition, 1536 by 1024 aspect, level gaze, straight on front left and exact left-facing profile right; keep eye, nose, mouth, chin and ear positions at the exact same pixel coordinates as the input. For a 3D skin texture study, remove every trace of scalp hair and bun, baby hairs at temples, sideburns, eyebrow hairs and eyelash hairs from both views. Show completely bare, smooth skin, naturally bald from brow ridge all the way to crown and nape, no stubble, no hairline, no cap edge or hint of a hair shadow or makeup. Keep the entire natural shape of her skull, ears and neck visible in both views. Keep the freckles, pores, expression, identity, skin tone and anatomy. Soft flat shadowless diffuse light without shine. No text.
+
 ### Full-body study
 
 [Four neutral views](docs/benchmarks/studio-person/body/study.jpg). OpenAI ImageGen, 2026-12-29 UTC, text alone, same output rights as above. I chose the second returned sheet for the agreement of the cuff, hip and shoe positions. The image stays in docs. The garment uses the existing material shelf's cotton and denim in metres.
