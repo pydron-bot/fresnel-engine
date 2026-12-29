@@ -1,5 +1,11 @@
 # Studio work log
 
+## 74 · archives and project switching · 4c75893f
+
+The Studio prototype now opens an earlier export as a copy when that project already exists, switches between local projects, and remembers the document when you come back from Play. I fixed a hidden desktop collection selector during testing. Typecheck and six focused tests passed. Chromium touch tests on software WebGL 2 and WebGPU edited the two copies independently, went back and forth, checked undo and redo, opened Words, played the weapon document and returned to it. This is still the game-side prototype. Further authoring and designer links are pending.
+
+**75 a** · I fetched d811281 and checked the facing directions. Automatic approval review blocked the house branch merge because of interior privacy and destination verification. I asked the owner and am keeping new room work local pending clarification.
+
 ## 72 g · profile pass a126fff7 on feat/child-model
 
 [Four 960 px portrait pairs](https://github.com/pydron-bot/mo-game/blob/a126fff7/docs/art/fit/portrait.jpg) · [Dream front](https://github.com/pydron-bot/mo-game/blob/a126fff7/docs/art/fit/night-front.jpg) · [Sleeve and bowl](https://github.com/pydron-bot/mo-game/blob/a126fff7/docs/art/fit/lift.jpg) · [Day side](https://github.com/pydron-bot/mo-game/blob/a126fff7/docs/art/fit/day-side.jpg)
