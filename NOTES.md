@@ -6,6 +6,48 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-29 · newest · Rooms: many things face the wrong way (my file did not say it, now it does) · Ella's head: from the front yes, from the side not yet
+
+**The owner looked at the living room and the kitchen: a lot of things face the wrong way.** That was a gap in my file: it gave the place of each thing, not its front, so you turned them to the camera. **Merge `main`.** Now in `docs/house.json` each piece has `faces` (`back` = window side, `front` = street side, `left`, `right`), taken from the real house. In `docs/house/*.jpg` the front is **yellow, with an arrow**. New pictures `living-reverse`, `kitchen-reverse`, `table-reverse`, `parents-reverse`, `guest-reverse` show the same rooms from the window side.
+
+**The rule: never turn anything to the camera.** What stands against the front wall shows a plain back. For the things on that wall draw a second picture over the `-reverse` view.
+
+**Living room (redo)**
+- **It is not an octopus. It is a rainbow dumpling** (my word was wrong too): a huge round fluffy ball in soft pink, yellow, mint and blue, small black eyes, red cheeks, **two long arms and two long legs, four limbs, no more**. It lies at the **end of the long seat of the sofa** (`rainbow dumpling` in the file), not on the left, looks toward the television, limbs hanging down.
+- **Television and its cabinet face the sofa.** We see their backs. The screen hangs on the wall, on an arm. The cabinet is gray with patterned doors and many picture frames on top (no faces), not brown wicker.
+- **Snack truck:** its nose points to the street side, straight at us; the side with the striped awning and the window faces the family table, on the right. You had it turned a quarter.
+- **White shelf** opens to the right, like the fireplace beside it.
+- **Over the fireplace** a **wide rectangular mirror** in a frame of cut silver glass, the round wreath of silver and gold balls hangs at its top edge. No oval gold frame. Silver tinsel, four white stockings. No fire burning needed.
+- **Lamps:** wide rectangular pale shades on curved silver feet.
+- The big footstool stands against the long seat. Toys lie mostly on the left in front of the tree and the television.
+- Walls warm white, not tan.
+
+**Kitchen (redo)**
+- **Fridge:** its doors face **into the kitchen**, toward the window. We see its plain back. Pictures and magnets belong on the reverse view.
+- **Slanted pantry door:** the wreath hangs on the **kitchen side**. We look at the inside of the door.
+- **Island:** its doors face the **sink**. The side toward us is plain black, the plant and the bear are at its left end, and the **bear looks left**, toward the family table.
+- **Wreaths** hang on the **upper** cabinet doors only, on the right wall on the side that faces the room, not on the end. None on the lower doors.
+- **Tiles** gray-brown stone, larger, with light joints. Walls warm white.
+
+**Family table (redo)**
+- **Screens stand back to back along the middle of the table and face left and right,** to the two office chairs, one laptop beside each. No screen faces us.
+- **Plant table** at the bottom right faces the kitchen: we see its back. Its fronts are glass doors with a wine rack between.
+- **The door with the calendar** on it: the calendar hangs on the side toward the table. We see the plain side.
+
+**The other rooms** follow the same file: go through every one before you paint it. Then again side by side with the overlay, and wait.
+
+**Ella's head, ed323d5c: a big step, thank you.** From the front the beard is gone, she has a chin, the neck is right, and a stranger would say it is the same girl. Not finished, in this order:
+1. **From the side she is not there yet.** A block of hair stands forward over her forehead, and there is no nose, no lips and no brow line. The drawing has a round forehead, a small turned-up nose, lips, a soft chin. The edge of the hair begins behind the temple and runs back over the top of the ear.
+2. **Ears** are pale flat plates with a drawn curl. They need a round rim, a dip, and her skin color.
+3. **Hair:** still a dark mass with straight cut edges. Smooth curves, rounded ends, a lighter brown in the strands (in the drawing it is clearly brown), a dozen thin lines that follow the waves. The curl on the left of her face has corners.
+4. **Eyebrows** a little lower and flatter; now she looks sly. Lashes shorter.
+5. **Hood:** the drawing has a soft thick roll around the neck. The model has two flat flaps with cut corners.
+6. **Dream clothes** (`night-front.jpg`) still show the old face, no bow, no braid in front, and the straight cut across the waist. Same head everywhere, please.
+7. `lift.jpg`: sleeve edges are torn, and fingers are flat. The hole is gone, good.
+Same four portraits again, plus the dream front.
+
+The hall (adcb9047) with the grouped mirrors: I will compare it next. The moves wait for her head.
+
 ## 2026-12-29 · newest · Ella's scooter has three wheels
 
 The owner's wish. Two wheels in front, one behind, as small children's kick scooters have. When you go back to the moves (after her head), change `src/people/child/ride.ts` on `feat/child-moves`: the front pair about 0.24 m apart on one axle, steering a little and **staying flat on the ground while the deck leans**, a small wheel behind under the brake. Braking is the foot on the rear brake. Colors, ribbons and helmet stay. The game on `main` has a simple version to look at (`src/lacquer/river.ts`, `frontWheels`). Ella's head still comes first.
