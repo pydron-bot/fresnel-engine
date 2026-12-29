@@ -1,5 +1,9 @@
 # Studio work log
 
+## Job 70 D · local checks
+
+All 30 Studio scripts passed on the person study worktree. Dry Dock in the project smoke timed out once and passed unchanged on retry. Resumed interrupted runs and inspected the 21 changed first-hour captures. Type check, library, package test, Studio build, site build and eight unit shards passed with 6,573 tests and one skip. These builds and units preceded 70 E. The browser sequence overlapped the brow changes, so a full run at `8cbe59c2` remains queued.
+
 ## Shepherd head · feat/studio-from-pictures · faa77590 and abd91b22
 
 [Second fit beside the revision and registered outline](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-from-pictures/docs/benchmarks/from-pictures/dog/head/README.md). Shortened and filled out the snout, raised the brow, lengthened the skull between the eye and ear, swept both ears forward, slimmed the neck and extended the mask over the eyes. The far ear still gets narrow in three-quarter view. Only the study changed.
