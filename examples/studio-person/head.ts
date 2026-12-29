@@ -39,12 +39,37 @@ const sections = [
 const heights = sections.map((a) => a[0]);
 const columns = sections[0].map((_, i) => sections.map((a) => a[i]));
 const width = (y: number) => curve(heights, columns[1], y);
+// The dense nose and lip sections used to continue across the cheeks.
+// Grazing light picked up those changes in slope as horizontal bands.
+// Low-pass only the broad cheek surface, preserving the lid and lip rims.
+const cheek = columns.slice(2).map((column) => {
+  const samples = Array.from({ length: 426 }, (_, i) => curve(heights, column, 380 + i));
+  return Array.from({ length: 302 }, (_, i) => {
+    let sum = 0,
+      weight = 0;
+    for (let j = -54; j <= 54; j += 2) {
+      const w = Math.exp(-0.5 * (j / 24) ** 2);
+      sum += samples[i + 70 + j] * w;
+      weight += w;
+    }
+    return sum / weight;
+  });
+});
 function depth(x: number, y: number) {
-  return curve(
-    stations,
-    columns.slice(2).map((c) => curve(heights, c, y)),
-    Math.abs(x),
-  );
+  const s = Math.abs(x);
+  const amount =
+    smooth(y, 450, 512) *
+    (1 - smooth(y, 680, 750)) *
+    smooth(s, 38 + 38 * smooth(y, 574, 638), 107 + 25 * smooth(y, 574, 638)) *
+    (1 - smooth(s, 196, 230));
+  const row = Math.floor(y) - 450;
+  const values = columns.slice(2).map((c, i) => {
+    const d = curve(heights, c, y);
+    if (!amount) return d;
+    const a = cheek[i];
+    return lerp(d, lerp(a[row], a[row + 1], y % 1), amount);
+  });
+  return curve(stations, values, s);
 }
 const lids = [52, 63, 77, 95, 109, 127, 141, 153];
 const upper = [437, 426, 415, 410, 409, 412, 418, 429],
