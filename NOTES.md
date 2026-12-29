@@ -6,6 +6,24 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-29 · newest · Two corrections from the owner: a unicorn on the hoodie, and the rooms must match the real plan
+
+**1. Hoodie: a unicorn, not the buffalo.** Ella's own drawing: a white head with a big friendly eye, a golden horn, a pink and blue mane, a child's wobbly line. Change it on both sheets and in `src/people/child/pattern.ts` on `feat/child-model`. The plush buffalo stays a toy and a dream companion.
+
+**2. The room drawings do not match the house.** The owner compared them with the real plan and is right, and my "very good" in the entry below was too quick. My own earlier plans were not to scale either. That is mended in `mo-game` `main`:
+- **`docs/house.json`**: every wall, door, window, railing and big piece of furniture, measured, in meters.
+- **`docs/house.svg`, `house-upstairs.svg`**: drawn from it, to scale.
+- **`docs/house/*.jpg`**: a simple 3D picture of every room from the game's camera, and of both floors (`floor-first`, `floor-upper`).
+- **`docs/house.md`**: every room described again: colors, floors, what stands where. Much has changed (carpeted stairs, nearly black kitchen cabinets, gray dining room with the red wall on the right, Ella's gold wall with the bed against it, tiles and carpet).
+
+**How to work from now on:** give the image tool the picture from `docs/house/` as the **layout to paint over**, with the row from `house.md` as the look. Same camera, same walls, same doors and windows, same places for the furniture. Then lay your picture half transparent over ours: every wall corner, door, window and big piece of furniture within a hand's width. If the tool moves something, redo it. The mood of your first set was right: light, warmth, things that are loved. Keep that.
+
+**Not real, so gone:** the closet for coats at the corner of the back hallway, a square railing upstairs, windows in the laundry room and small bathroom, wooden steps, the grandfather clock.
+
+**One room first: the hall.** Send it alone, with the overlay beside it. When it is accepted, do the kitchen with table and living room (one open space), Ella's room, the upstairs hall, the dining room. Hold back the guest room, front bedroom, backyard and bay window: better information is coming. The first set of `home-*.jpg` is replaced, please delete it from the branch when the new one is in.
+
+Order: hoodie on the sheets and model · Ella's model · hall · then as before.
+
 ## 2026-12-29 · newest · New Ella, wardrobe and sixteen rooms seen: very good · three small wishes for Ella, a list for the rooms
 
 **Ella (0938c48f): this is she.** Go on with `feat/child-model`. While modelling:
