@@ -27,6 +27,7 @@ export class FlowFieldGrid {
   private readonly dirX: Float32Array;
   private readonly dirZ: Float32Array;
   private readonly queue: Int32Array;
+  private readonly inQueue: Uint8Array;
 
   constructor(opts: FlowFieldOptions) {
     this.cellSize = Math.max(0.5, opts.cellSize ?? 3.0);
@@ -39,7 +40,8 @@ export class FlowFieldGrid {
     this.dist = new Int32Array(n);
     this.dirX = new Float32Array(n);
     this.dirZ = new Float32Array(n);
-    this.queue = new Int32Array(n * 2);
+    this.queue = new Int32Array(n);
+    this.inQueue = new Uint8Array(n);
     this.clearObstacles();
   }
 
@@ -110,29 +112,38 @@ export class FlowFieldGrid {
     const n = this.cols * this.rows;
     const INF = 1e9 | 0;
     this.dist.fill(INF);
+    this.inQueue.fill(0);
 
     const g = this.worldToCell(goalX, goalZ);
     const startIdx = g.cz * this.cols + g.cx;
     this.dist[startIdx] = 0;
 
+    // Circular SPFA ring buffer + inQueue flag: weighted soft margins (cost=4) can relax cells
+    // more than once without ever overflowing the queue or dropping reachable cells.
     let head = 0;
     let tail = 0;
-    this.queue[tail++] = startIdx;
+    let count = 0;
+    this.queue[tail] = startIdx;
+    tail = (tail + 1) % n;
+    count++;
+    this.inQueue[startIdx] = 1;
 
-    const dirs = [
-      [1, 0, 10], [-1, 0, 10], [0, 1, 10], [0, -1, 10],
-      [1, 1, 14], [-1, 1, 14], [1, -1, 14], [-1, -1, 14],
-    ];
+    const dxDirs = [1, -1, 0, 0, 1, -1, 1, -1];
+    const dzDirs = [0, 0, 1, -1, 1, 1, -1, -1];
+    const wDirs = [10, 10, 10, 10, 14, 14, 14, 14];
 
-    while (head < tail) {
-      const idx = this.queue[head++];
+    while (count > 0) {
+      const idx = this.queue[head];
+      head = (head + 1) % n;
+      count--;
+      this.inQueue[idx] = 0;
       const cx = idx % this.cols;
       const cz = (idx / this.cols) | 0;
       const baseD = this.dist[idx];
 
-      for (let k = 0; k < dirs.length; k++) {
-        const nx = cx + dirs[k][0];
-        const nz = cz + dirs[k][1];
+      for (let k = 0; k < 8; k++) {
+        const nx = cx + dxDirs[k];
+        const nz = cz + dzDirs[k];
         if (nx < 0 || nx >= this.cols || nz < 0 || nz >= this.rows) continue;
         const nIdx = nz * this.cols + nx;
         const c = this.cost[nIdx];
@@ -141,10 +152,15 @@ export class FlowFieldGrid {
         if (k >= 4) {
           if (this.cost[cz * this.cols + nx] >= 255 || this.cost[nz * this.cols + cx] >= 255) continue;
         }
-        const nd = baseD + dirs[k][2] * c;
+        const nd = baseD + wDirs[k] * c;
         if (nd < this.dist[nIdx]) {
           this.dist[nIdx] = nd;
-          if (tail < this.queue.length) this.queue[tail++] = nIdx;
+          if (!this.inQueue[nIdx]) {
+            this.queue[tail] = nIdx;
+            tail = (tail + 1) % n;
+            count++;
+            this.inQueue[nIdx] = 1;
+          }
         }
       }
     }
@@ -161,15 +177,15 @@ export class FlowFieldGrid {
         let bestD = this.dist[idx];
         let bx = 0;
         let bz = 0;
-        for (let k = 0; k < dirs.length; k++) {
-          const nx = cx + dirs[k][0];
-          const nz = cz + dirs[k][1];
+        for (let k = 0; k < 8; k++) {
+          const nx = cx + dxDirs[k];
+          const nz = cz + dzDirs[k];
           if (nx < 0 || nx >= this.cols || nz < 0 || nz >= this.rows) continue;
           const nd = this.dist[nz * this.cols + nx];
           if (nd < bestD) {
             bestD = nd;
-            bx = dirs[k][0];
-            bz = dirs[k][1];
+            bx = dxDirs[k];
+            bz = dzDirs[k];
           }
         }
         const len = Math.hypot(bx, bz);
@@ -215,5 +231,17 @@ export class FlowFieldGrid {
   isBlocked(x: number, z: number): boolean {
     const c = this.worldToCell(x, z);
     return this.cost[c.cz * this.cols + c.cx] >= 255;
+  }
+
+  /** Weighted integration distance at world `(x, z)` (`Infinity` if blocked or unreachable from last goal). */
+  distanceAt(x: number, z: number): number {
+    const c = this.worldToCell(x, z);
+    const d = this.dist[c.cz * this.cols + c.cx];
+    return d >= (1e9 | 0) ? Infinity : d;
+  }
+
+  /** Returns `true` if world `(x, z)` can reach the last `computeField` goal. */
+  isReachable(x: number, z: number): boolean {
+    return Number.isFinite(this.distanceAt(x, z));
   }
 }

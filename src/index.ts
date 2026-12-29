@@ -48,6 +48,14 @@ export { EventBus, type EventMap, type EventHandler } from './core/events';
 export { SceneManager, type GameScene } from './core/sceneManager';
 export { InputManager, type InputSnapshot } from './core/input';
 export { GameCameraRig, type CameraRigMode, type CameraTargetState, type ChaseFeel } from './core/camera';
+export {
+  OverheadCameraRig,
+  type OverheadRoomBounds,
+  type OverheadTargetState,
+  type OverheadFraming,
+  type VisibleGroundBounds,
+  type EdgeProjection,
+} from './core/overheadCamera';
 export { AudioBus } from './core/audio';
 export { SaveStore, keepOriginal, type SaveStoreOptions, type StorageLike } from './core/storage';
 export { deprecate, type Deprecation } from './core/deprecate';
