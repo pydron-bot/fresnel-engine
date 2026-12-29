@@ -1,5 +1,11 @@
 # Studio work log
 
+## 72 · B second fit · feat/mo-art at f0abbf4a
+
+[Second fit with a link to the first](https://github.com/pydron-bot/fresnel-engine/blob/feat/mo-art/docs/roadmap/mo/turn.md). Dropped the shoulder line into both sleeves, changed the lashes, freckles, brows and smile, painted the seams, folds, jaw and hair into one ink map, split the fringe into four locks and enlarged the game head and hands 12%. The ink projection repeats some lines on the reverse. No outline pass or movement clips.
+
+Direct type check, two unit tests and 38 inspected captures passed on software WebGL 2 and WebGPU. Phone game model day 4,730 triangles / one draw, night 5,910 / two. Kitchen 10,786 and 13,014. No device timings. Next are the three enemies and Brick’s crown.
+
 ## 71 · shepherd finish · feat/studio-from-pictures at 72db35b2
 
 [Front, walk and phone comparisons](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-from-pictures/docs/benchmarks/from-pictures/dog/head/README.md#eyes-and-shin-fur). The eyes face a little farther forward and are larger and darker. Shortened, flattened and thinned the shin coat. The first pass shortened the hairs but left too many roots along the silhouette. The reference animal and shared fur code are unchanged.
