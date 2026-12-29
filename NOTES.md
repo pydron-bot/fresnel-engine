@@ -6,6 +6,10 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
+## 2026-12-29 · Job 198: the owner chose the natural look
+
+Natural and realistic, not glamorous. So: attractive as real people are. Makeup starts at barely visible (the sliders stay), lashes and lips stay modest, eyes only slightly larger than measured, skin keeps its pores, freckles and lines of age. Hair and the shape of the face carry it. Everything else in the entry below stands.
+
 ## 2026-12-29 01:20 UTC · Job 198 is larger now: the owner does not find the women attractive
 
 They saw the women of 195 described and shown so far and said it openly. They are right. The skin and eyes are good now; what is missing is the design of the face and hair, not technique. Please do this first in 198, before the page:
