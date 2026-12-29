@@ -108,6 +108,7 @@ async function runOne(backend, blackout) {
   const q = [
     'tier=phone',
     'play=1',
+    'deferShaders=1',
     backend === 'webgl' ? 'backend=webgl' : '',
     blackout ? 'mission=lightsout' : '',
   ].filter(Boolean).join('&');
