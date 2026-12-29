@@ -2,6 +2,22 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-29 — Job 204 pass 3 complete (`feat/person-wardrobe` @ `f0ace9df`, pushed): knit cardigan, skirt & wool coat + `frontR` winding fix
+
+Following the `17:30 UTC` directive (*"Cardigan and coat wait until after 205, then the same way of sewing"*):
+
+- **Proof:** [`docs/benchmarks/j204_p3_proof/README.md`](https://github.com/pydron-bot/fresnel-engine/blob/feat/person-wardrobe/docs/benchmarks/j204_p3_proof/README.md) (14 inspected WebGPU + WebGL 2 captures across cardigan/skirt, wool coat, and denim jacket regression check).
+- **Root causes fixed:**
+  1. **Viewer-left `frontR` inside-out winding across ALL 3 outfits (`outfits.ts`):** `frontR`, `bandFR`, `placketR`, and `lapelR` had `flipWinding: side < 0`, even though both `frontL` and `frontR` sweep `+X`. Setting `flipWinding: false` flipped every right front outward symmetrically (`denim-jacket: +0.73/+0.75`, `knit-cardigan: +0.76/+0.78`, `wool-coat: +0.76/+0.75`, down from `-0.25/-0.12`).
+  2. **Accepted denim jacket tailoring applied to `knit-cardigan` & `wool-coat`:** `naturalFit: true`, `straightPlacket: true`, `noPinBelowTop: true`, `shellPad: 0.004`, `noSleeves: true` on inner tops. Eliminated shoulder corners, sleeve rags, and inner-wrist poke-through.
+  3. **Cardigan plackets, hem & folds (`outfits.ts`, `fabricShader.ts`):** aligned `cardigan_placketL/R` flush on `frontL/R` (`+3.5 mm`), calmed knit-only rib contrast (`ribH * 0.16 + 0.88`), melange noise (`0.42 → 0.14`), bump (`0.034 → 0.018`), and crease relief (`0.35 → 0.16`), gated strictly by `isKnit` so denim rendering is unchanged.
+  4. **Skirt 3× perimeter mismatch & walk skinning (`outfits.ts`, `bodyModel.ts`, `main.ts`):** `halfWaistCm` is already half-girth, so `halfW = lerp(halfWaistCm * 1.48, ...)` crammed ~3× the 3D hem perimeter onto the skirt ellipse, causing crumpled sides, hoop bell, and rear ballooning. Matched `halfW = lerp(halfWaistCm * 0.74, halfWaistCm * 0.50, v)` 1:1 with the 3D ellipse, matched `hint === 'skirt'` thigh-tracking split (`smoothstep(-0.042, 0.042, x)`) to the coat, and lowered runtime sway (`0.004` walk / `0.008` run). Result: smooth tailored A-line on front, three-quarter, side, back, and walk — zero thigh poke, zero rear balloon.
+  5. **Wool coat lapels, cuffs & sweater neck:** clean folded collar matching the jacket, flush flat notched lapels (`+5.5 mm`), clean wrist cuffs, matched `sweater_neckF` scoop curve, tighter lower coat thigh tracking (`smoothstep(0.60, 0.92, y)`). Zero knee clipping during walk.
+- **Quadro P1000 verification:** `tsc -p tsconfig.examples.json --noEmit` exit 0, `bake.mjs` max seam `7.37–7.50 mm`, **`12` draws**, **`22,723–24,237` tris (Phone)** / **`111,103–115,767` tris (High)**, **`5.4–7.0 ms` (Phone WebGPU)**, **`11.4–11.5 ms` (High WebGL 2)**, **`compiledAfterStart: 0`**, **`0` errors/warnings**.
+- **Queue clear:** Jobs **203** (`9eb26d18`, accepted), **204** (all 3 outfits + hair complete & pushed on `feat/person-wardrobe`), **205** (`50fb0fee` on `feat/mo`), and **206 / 206 b / 206 c + owner family gifts** (`598f4635` on `feat/mo`) are all pushed and waiting for owner review. Continuing to monitor `origin/wip/tether-notes` via schedule `task-51640` (iter 33 checked: still `afe58ba4`).
+
+---
+
 ## 2026-12-29 — Job 205 (`50fb0fee`) & Job 206 c owner family gifts (`598f4635`) complete and pushed on `feat/mo`
 
 Answering `origin/wip/tether-notes` (`afe58ba4`, `2026-12-29 18:20 UTC`, plus `17:30` / `18:00 UTC`).
