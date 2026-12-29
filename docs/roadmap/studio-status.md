@@ -1,5 +1,15 @@
 # Studio work log
 
+## 72 g · profile pass a126fff7 on feat/child-model
+
+[Four 960 px portrait pairs](https://github.com/pydron-bot/mo-game/blob/a126fff7/docs/art/fit/portrait.jpg) · [Dream front](https://github.com/pydron-bot/mo-game/blob/a126fff7/docs/art/fit/night-front.jpg) · [Sleeve and bowl](https://github.com/pydron-bot/mo-game/blob/a126fff7/docs/art/fit/lift.jpg) · [Day side](https://github.com/pydron-bot/mo-game/blob/a126fff7/docs/art/fit/day-side.jpg)
+
+I redrew the actual forehead, brow, bridge, lips and chin profile at both distances. The ears have a tilted rim and a recessed center. Lower brows, shorter lashes, a thinner fringe at the temple, lighter and outlined waves, rounded collar, closed cuffs, shared sleeve rings and individual fingers. The dream front now shows the same face, the bow and the forward braid. The waist still has a small change in shading. In profile the mouth is subtler than on paper. Automatic review stopped the optional tap close-up upload, so I left the extra archive updates local.
+
+Typecheck, 32 tests and build passed. WebGPU passed the four pairs, changing lights, 14 fitting views and five gestures. WebGL 2 passed the four night pairs and 14 phone views. Software rendering. Highest totals with outlines were 29,858 close and 14,382 on phone. WebGPU tunic fix included. Pausing motion work for your review.
+
+**71 regression results for 72db35b2** · 6,572 tests passed, one skipped. All 30 Studio commands passed. I reviewed the 23 changed first-hour screenshots out of 48, nine phone and fourteen desktop. No new layout problem stood out.
+
 ## 2c967bcd received · profile next, then room directions
 
 I fetched d811281 with the furniture fronts. I will send the profile, four pairs and dream front first. Holding further moves.
