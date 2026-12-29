@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { Mesh, MeshPhysicalMaterial, MeshPhysicalNodeMaterial } from 'three/webgpu';
+import { Mesh, MeshPhysicalNodeMaterial, PointLight, Scene } from 'three/webgpu';
+import { sedanLights } from '../examples/from-pictures/sedanLights';
 import { sedan } from '../examples/from-pictures/sedan';
 import type { Detail } from '../examples/from-pictures/forms';
 
@@ -25,7 +26,7 @@ describe('Night Drive study budgets and hinges', () => {
       expect(Number.isFinite(g.boundingSphere.radius)).toBe(true);
       if (o.material.transparent) {
         glass++;
-        expect(o.material).toBeInstanceOf(MeshPhysicalMaterial);
+        expect(o.material).toBeInstanceOf(MeshPhysicalNodeMaterial);
         expect(o.material.forceSinglePass).toBe(true);
         expect(o.material.clearcoat).toBe(1);
         expect(o.material.opacity).toBeGreaterThan(0.3);
@@ -57,4 +58,34 @@ describe('Night Drive study budgets and hinges', () => {
     update(0, false);
     for (const d of hinges) expect(d.rotation.y).toBe(0);
   });
+});
+
+it('uses lot coordinates once and leaves the rest of Night Drive untouched', () => {
+  const scene = new Scene(),
+    { root } = sedan('Phone');
+  const drive = sedanLights(scene, root);
+  const material = (root.children.find((o) => o instanceof Mesh) as Mesh).material as MeshPhysicalNodeMaterial;
+  const lamps = material.lightsNode!.getLights() as PointLight[];
+  expect(lamps).toHaveLength(2);
+  expect(scene.children).toHaveLength(0);
+  const canopy = {
+    kind: 'canopy' as const,
+    position: [2, 5, 8] as const,
+    color: [1, 0.8, 0.6] as const,
+    range: 13,
+    candela: 3400,
+  };
+  const count = drive([1002, 3, -394], 0.1, [], {
+    origin: [1000, 3, -400],
+    lights: [{ ...canopy, position: [145, 5, 2] }, { ...canopy, kind: 'sign' }, canopy],
+  });
+  expect(count).toBe(1);
+  expect(lamps[0].position.toArray()).toEqual([0, 5, 2]);
+  expect(lamps[0].intensity).toBe(340);
+  expect(lamps[1].intensity).toBe(0);
+  drive([0, 0, 0], 0.2, [{ x: 1, y: 2, z: 3, cd: 200, r: 1, g: 0.43, b: 0.1 }]);
+  expect(lamps[0].position.toArray()).toEqual([1, 2, 3]);
+  expect(lamps[0].intensity).toBe(40);
+  drive([0, 0, 0], 1, []);
+  expect(lamps.every((l) => l.intensity === 0)).toBe(true);
 });

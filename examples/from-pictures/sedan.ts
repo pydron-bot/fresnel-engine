@@ -48,7 +48,7 @@ export function sedan(detail: Detail): Model {
     rubber = paint(0x222426, 0.86),
     chrome = paint(0xd6d9d8, 0.22, 0.66);
   const leather = paint(0x382e2a, 0.78);
-  const glass = new T.MeshPhysicalMaterial({
+  const glass = new T.MeshPhysicalNodeMaterial({
     color: 0x142933,
     roughness: 0.048,
     metalness: 0.14,
@@ -477,7 +477,7 @@ export function sedan(detail: Detail): Model {
         m.color.toArray(rgb, j * 3);
         pairs[j * 2] = m.roughness ?? 0.48;
         pairs[j * 2 + 1] = m.metalness ?? 0;
-        surfaceData[j * 2] = m === teal || m === glass ? 1 : 0;
+        surfaceData[j * 2] = m === teal || o.material === glass ? 1 : 0;
         surfaceData[j * 2 + 1] = o.material === white ? 1.1 : m === red ? 0.66 : 0;
       }
       g.setAttribute('color', new T.BufferAttribute(rgb, 3));
