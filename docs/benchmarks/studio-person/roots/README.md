@@ -1,6 +1,6 @@
 # A removable hairline
 
-Compare the same camera with the locks, roots, brows and lashes visible, then hidden. The clean view also hides the mouth detail batched with the lashes. The first pair of columns shows the old diffuse texture at 01fa9af9. The second shows c62f08ae with the [bare study](study.jpg) registered at the pupils, nose and chin. The close camera targets the forehead, so the side close-up with the waves in place shows mostly hair. Open a picture to see the original framing.
+Compare the same camera with the locks, roots, brows and lashes visible, then hidden. The clean view also hides the mouth detail batched with the lashes. The first pair of columns shows the old diffuse texture at 01fa9af9. The second shows 79cdcdcd with the [bare study](study.jpg) registered at the pupils, nose and chin. The close camera targets the forehead, so the side close-up with the waves in place shows mostly hair. Open a picture to see the original framing.
 
 The eyebrows have a bed of fine fibres on the same mask as the roots. The part stays open between two fans of strands. The nape samples the profile behind the ear. The study does not supply a rear view, so fine detail there repeats. The phone scalp still shows a slight lighting seam in profile with the hair off.
 
@@ -29,6 +29,21 @@ The eyebrows have a bed of fine fibres on the same mask as the roots. The part s
 | Side 50 cm | ![Side 50 cm old hair](old-gl-phone-side-50-hair.jpg) | ![Side 50 cm old skin](old-gl-phone-side-50-skin.jpg) | ![Side 50 cm new hair](new-gl-phone-side-50-hair.jpg) | ![Side 50 cm new skin](new-gl-phone-side-50-skin.jpg) |
 | Nape 1.3 m | ![Nape 130 cm old hair](old-gl-phone-nape-130-hair.jpg) | ![Nape 130 cm old skin](old-gl-phone-nape-130-skin.jpg) | ![Nape 130 cm new hair](new-gl-phone-nape-130-hair.jpg) | ![Nape 130 cm new skin](new-gl-phone-nape-130-skin.jpg) |
 | Nape 50 cm | ![Nape 50 cm old hair](old-gl-phone-nape-50-hair.jpg) | ![Nape 50 cm old skin](old-gl-phone-nape-50-skin.jpg) | ![Nape 50 cm new hair](new-gl-phone-nape-50-hair.jpg) | ![Nape 50 cm new skin](new-gl-phone-nape-50-skin.jpg) |
+
+## Light on the cheeks
+
+The portrait uses the skin material from the GPU study at 0fa38001. The rest position keeps pores and shine aligned through a blink or turn. The Phone shader leaves out the pore normal derivatives. The walking version keeps its cheaper skin material. A diffuse bake softens pigment under the part.
+
+The original profile carried the detailed nose and lip sections all the way to the ears, producing horizontal stripes in grazing light. The new surface blends those changes in depth across the cheeks. Compare 5291e383 and 79cdcdcd below.
+
+| Light | Phone before | Phone after | High before | High after |
+| --- | --- | --- | --- | --- |
+| Street lamp | ![Street lamp gl-phone prior](prior-gl-phone-street-lamp.jpg) | ![Street lamp gl-phone lit](lit-gl-phone-street-lamp.jpg) | ![Street lamp gpu-high prior](prior-gpu-high-street-lamp.jpg) | ![Street lamp gpu-high lit](lit-gpu-high-street-lamp.jpg) |
+| Headlights | ![Headlights gl-phone prior](prior-gl-phone-headlights.jpg) | ![Headlights gl-phone lit](lit-gl-phone-headlights.jpg) | ![Headlights gpu-high prior](prior-gpu-high-headlights.jpg) | ![Headlights gpu-high lit](lit-gpu-high-headlights.jpg) |
+| Sun | ![Sun gl-phone prior](prior-gl-phone-sun.jpg) | ![Sun gl-phone lit](lit-gl-phone-sun.jpg) | ![Sun gpu-high prior](prior-gpu-high-sun.jpg) | ![Sun gpu-high lit](lit-gpu-high-sun.jpg) |
+| Evening | ![Evening gl-phone prior](prior-gl-phone-evening.jpg) | ![Evening gl-phone lit](lit-gl-phone-evening.jpg) | ![Evening gpu-high prior](prior-gpu-high-evening.jpg) | ![Evening gpu-high lit](lit-gpu-high-evening.jpg) |
+
+Repeat these views with `ROADMAP_SHOTS=$(mktemp -d) node scripts/studio-person.mjs`.
 
 ## Repeat the check
 
