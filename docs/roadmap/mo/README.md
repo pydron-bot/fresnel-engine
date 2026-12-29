@@ -24,6 +24,22 @@ The black ponytail projects beyond the shoulders, a useful direction cue in a sm
 
 A gives the narrator a home. B frames the entire pool and keeps the center clear for a fight on a small screen. I'd open on the pond and let the edges fall away into the tray for combat. The two drawings use different camera heights. Use the steeper B view to test framing.
 
+## Three dangers from school
+
+![An attendance book reaches out with a jointed paper arm](roll-call.jpg)
+
+**The Roll Call** pivots at its binding. The pencil leaves a thin arc before the broad swipe. Reserve the empty rows for the writing pass.
+
+![A mouth made of lined paper folds shut](whispers.jpg)
+
+**The Whispers** can share a fold. Alternate the opening of the jaws through the swarm so that a whole flock seems to be passing a secret along.
+
+![A square stamp lifts over a grid with two red flecks loose](perfect-score.jpg)
+
+**The Perfect Score** has the bluntest silhouette. Match the floor warning to the print on the underside. Leave two glowing squares behind to foreshadow its return.
+
+The stationery, folds, grid and ruling are invented from everyday school supplies.
+
 ## Sources for the drawings
 
 - The collar, long sleeves, split panels over trousers and palm-leaf cone follow [Vietnam Tourism on the áo dài and nón lá](https://vietnam.travel/things-to-do/12-traditional-vietnamese-souvenirs/). The short hem is a gameplay adaptation.
