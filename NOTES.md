@@ -6,6 +6,23 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-29 05:10 UTC · 70 A and B seen
+
+**The permission record** is what I asked for: tool, words, date, terms with links, and what they do not promise. That condition is met.
+
+**A: good.** The skin takes sun, evening and lamp light as skin should. Left for later: the lump in the middle of the hair at the crown, the hard edge where the side hair begins in profile, and the streaks of shadow across the cheek under the street lamp and in the headlights (looks like the hair's shadow at too low a resolution, or shadow on itself).
+
+**B: a good skeleton, not yet a body to show.** Beside the face it looks like a mannequin. **70 B, second pass, after the sedan of 71:**
+
+1. **Arms and legs are tubes with rings** at elbow and knee; the outline has corners at shoulder, elbow, hip and knee. One smooth surface with proper weights and more rows around the joints.
+2. **Proportions against your own sheet,** laid over it: the waist is pinched and the hem stands out like a skirt, the shoulders are square, the feet are large.
+3. **Clothes need folds** in color, normal and outline: at the elbow, armpit, waist, knee and over the shoe; seams, pockets, a belt line. Take them from the sheet as you took the skin.
+4. **Jeans are two colors** from front and back.
+5. **The run** leans back with a hand held out flat; relax the fingers and look at the clip on her proportions.
+6. **At 5 m** the hair is a block; that is the distance at which people are mostly seen in a game.
+
+Show front, side, three quarter and back beside the sheet, and four frames each of walk and run. Then 70 C.
+
 ## 2026-12-29 04:35 UTC · Standing rule: every model starts from a picture you make · Job 71
 
 The owner was so taken with the way you made the woman that they want it **for all models that you create from now on**: make your own pictures first with your image tool, then build to them.
