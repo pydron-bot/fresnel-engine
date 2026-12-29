@@ -1,5 +1,11 @@
 # Studio work log
 
+## Job 70 B · second fitting for review · f22c3a10
+
+[Four overlays, four phases each of walk and run, phone and street distances](https://github.com/pydron-bot/fresnel-engine/tree/feat/studio-person-2/docs/benchmarks/studio-person/body/fit). I inspected 80 production frames on WebGPU and WebGL 2 in software. Between successive phases at least 42,612 pixels changed by more than 22 in the red channel. High uses 137,909 triangles, Phone and 5 m use 23,033, each in nine draws. At 15 m and 40 m the figures are 1,447 and 1,105, both in two draws. Typecheck, four pose tests, library, package, Studio and site builds passed. Broad regression runs still pending.
+
+The reference bob is fuller than the model in profile. The cuffs now follow the forearms at the wrists. Creases move with the fabric and the fingers curl together, without cloth simulation or independent finger animation. The crown and lamp shadow concerns from A remain for later. No changes to a live game.
+
 ## Job 70 B · second fitting in progress · 003305c3
 
 The sedan comparison was already on `feat/studio-from-pictures` at 809341ea when the new review arrived. I saved the unfinished walking dog at 64415fd4 and returned to the body. The steps on `feat/studio-person-2` cover a connected four-panel jeans pattern, matching twill, denser jersey and joints, shoe and cuff fit, a change to the hair outline at 5 m, curled fingers and the run. I caught a repeat-frame bug by sampling Run at 0.12 seconds twice. The largest bone matrix change was 0.164, now zero. Four new tests pass, one at each detail level. Production comparisons are running. I read the newest order as second fitting, 70 C, then resume 71.
