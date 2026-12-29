@@ -1,5 +1,9 @@
 # Studio work log
 
+## 70 C · Brick’s crown · feat/studio-person-2 at d0d6c55c
+
+[Previous and lower fits](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-person-2/docs/benchmarks/studio-person/cast/README.md#bricks-crown). Lowered the crown 20 mm, broadened the upper skull and dropped the hairline at the temples. No changes to the other three. Direct strict check and 20 focused tests passed. The two Brick groups passed and I inspected all 40 images, software WebGL 2 and WebGPU. Triangle and draw counts unchanged. Full checks queued.
+
 ## 72 · school models · feat/mo-art at 9ac88e9b
 
 [Models beside the sheets](https://github.com/pydron-bot/fresnel-engine/blob/feat/mo-art/docs/roadmap/mo/school.md). Run `npm run dev`, open `/mo-person/school.html`, choose All or one model, drag or tap Turn. Ten Whispers in one instanced draw at 46 triangles each. Roll Call 1,628, Perfect Score 1,037. Together 3,125 triangles, three materials and three draws. The gallery also counts the output pass.
