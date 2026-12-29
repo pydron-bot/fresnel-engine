@@ -6,7 +6,9 @@ import { StreamedProps } from '../tools/editor/streamedProps';
 import { copyColor } from '../tools/editor/copyColor';
 import { readFileSync } from 'node:fs';
 import { WorldView } from '../tools/editor/worldView';
-import { emptyTile } from '../src/experimental/worldTiles';
+import { stoneGarden } from '../tools/editor/worldSamples';
+import { varyCopies } from '../tools/editor/varyCopies';
+import { WorldDocument, emptyTile } from '../src/experimental/worldTiles';
 import { ModelCatalog } from '../tools/editor/models';
 import { WorldLod } from '../tools/editor/worldLod';
 import { LiveObjects } from '../tools/editor/play';
@@ -128,7 +130,12 @@ it('keeps far and near copies in separate draws until the last near copy leaves'
   await catalog.add('battery', { name: 'battery.glb', data });
   const tile = emptyTile(0, 0);
   for (let i = 0; i < 2; i++)
-    tile.nodes.push({ ...box('b' + i), model: 'battery', scale: [0.25, 0.25, 0.25], position: [i * 20 - 10, 0, 0] });
+    tile.nodes.push({
+      ...box('b' + i),
+      model: 'battery',
+      scale: [0.25, 0.25, 0.25],
+      position: [i * 20 - 10, 0, 0],
+    });
   const lod = new WorldLod(async ({ indices }) => indices.slice(0, 12));
   const view = new WorldView(catalog, { lod });
   view.show(tile);
@@ -140,4 +147,33 @@ it('keeps far and near copies in separate draws until the last near copy leaves'
   expect(view.copyStats.draws).toBe(4);
   view.dispose();
   catalog.dispose();
+});
+
+it('varies a selection as one undo step without changing position or collider, then resets', () => {
+  const { tiles, spawn, name } = stoneGarden();
+  const doc = new WorldDocument({
+    format: 'fresnel-world-v1',
+    name,
+    generation: 0,
+    spawn,
+    tiles: [{ x: 0, z: 0, rev: '', nodes: 120, bytes: 0 }],
+  });
+  const tile = tiles[0];
+  tile.nodes[0].collider = { size: [1, 1, 1], offset: [0, 0.4, 0] };
+  const first = structuredClone(tile.nodes[0]);
+  doc.attach(tile);
+  const ids = tile.nodes.map((n) => n.id);
+  const v = new WorldView(new ModelCatalog());
+  v.show(tile);
+  expect(v.copyStats).toEqual({ copies: 120, before: 120, draws: 1 });
+  expect(varyCopies(doc, ids, settings)).toHaveLength(1);
+  expect(doc.node(first.id)).toEqual({ ...first, variation: copyVariation(first.id, settings) });
+  doc.undo();
+  expect(doc.node(first.id)).toEqual(first);
+  doc.redo();
+  varyCopies(doc, ids);
+  expect(doc.node(first.id)!.variation).toBeUndefined();
+  expect(() => varyCopies(doc, [first.id, 'missing'], settings)).toThrow();
+  expect(doc.node(first.id)!.variation).toBeUndefined();
+  v.dispose();
 });
