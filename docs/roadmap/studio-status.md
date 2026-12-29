@@ -1,5 +1,9 @@
 # Studio work log
 
+## Job 70 A–C · second fitting through bf0a46c3 on feat/studio-person-2
+
+All 30 Studio scripts and all eight unit groups passed, with 6,570 tests passed and 1 existing skip. The earlier timeouts in the music controls, opening Dry Dock, and world portability passed on retry without changes to checks or limits. I reviewed the changed first-hour views. Typecheck, package check and library, site and Studio builds passed. [Second fitting](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-person-2/docs/benchmarks/studio-person/body/fit/README.md). These results cover the fitted body and the proposal. The painted hair is still present here. I will take 70 D after Fifties.
+
 ## Job 69 · ready for review · 7cfaca40 on feat/studio-pbr
 
 The full sequential run passed all 30 Studio scripts and 6,608 unit tests with 1 existing skip. I reviewed the changed first-hour captures as well as the production phone, desktop and comparison images. Typecheck, package check and library, Studio and site builds passed. [Material editor guide and evidence](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-pbr/docs/roadmap/studio-pbr.md). This branch includes Job 67. Scale on UV models is estimated from chart area and uniform scale. Embedded pictures can repeat across documents. The tests use software rendering, with no physical phone timings.
