@@ -7,6 +7,11 @@ const shots = process.env.ROADMAP_SHOTS;
 if (shots) mkdirSync(shots, { recursive: true });
 const prod = process.argv.includes('--preview'),
   quick = process.argv.includes('--quick');
+// One renderer and one adult per process on hosts with little shared
+// memory. With no flag the complete matrix runs in one browser.
+const shard = process.argv.find((arg) => arg.startsWith('--shard='))?.slice(8);
+if (shard !== undefined) assert.match(shard, /^[1-8]$/);
+if (shard) assert.ok(!quick);
 const local = { host: '127.0.0.1', port: 0 };
 const server = prod
   ? await preview({ preview: local })
@@ -16,6 +21,7 @@ try {
   if (!prod) await server.listen();
   browser = await launchGpuBrowser();
   for (const phone of quick ? [true] : [true, false]) {
+    if (shard && phone !== Number(shard) <= 4) continue;
     const errors = [];
     const page = await browser.newPage({ viewport: { width: 720, height: 1040 } });
     page.on('pageerror', (e) => {
@@ -31,7 +37,8 @@ try {
     await page.goto(
       server.resolvedUrls.local[0] + 'studio-person/index.html?person=brick' + (phone ? '&webgl' : ''),
     );
-    for (const id of ['brick', 'sage', 'indigo', '']) {
+    for (const [index, id] of ['brick', 'sage', 'indigo', ''].entries()) {
+      if (shard && index !== (Number(shard) - 1) % 4) continue;
       if (id !== 'brick') {
         await Promise.all([
           page.waitForURL((url) => url.searchParams.get('person') === id),

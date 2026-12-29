@@ -20,6 +20,22 @@ The registration script maps horizontal rows through the pupils, nose, lips and 
 
 The shape parameters in `examples/studio-person/cast.ts` work on the same points for each mesh. A closed eyelid has a different displacement from an open one. Fit each endpoint separately, including the combined smiling blink. Measure the head attachment before scaling the actor. Keep hands with the sleeve instead of letting trouser width move the wrists.
 
+## Hairline and posture revision
+
+The overlapping front locks on Indigo and Sage now pass over the roots. Removing the hairstyle also removes its soft shadow. Brick has a narrower temple and rounder crown. Fine strips meet a short fade that follows the sideburn and nape. His UV bake matches the cheek’s cool reflected light to the adjacent skin tones before exposure correction.
+
+The full-body study uses a larger head about the same eye anchor. Brick keeps a broad chest and lets both hands hang. Sage leans a little forward with bent elbows. Indigo turns one shoulder forward and relaxes the opposite arm. The shoulders and elbows change on copies of the animation tracks. The legs keep the original samples.
+
+| Detail | Before · 6d4cdc93 | Now |
+| --- | --- | --- |
+| Brick in profile | ![Previous side](old-brick-high-side.jpg) | ![Side](brick-high-side.jpg) |
+| Brick in daylight | ![Previous cheek](old-brick-phone-three.jpg) | ![Cheek](brick-phone-three.jpg) |
+| Sage at 50 cm | ![Previous silver part](old-sage-high-brow.jpg) | ![Silver part](sage-high-brow.jpg) |
+| Indigo at 50 cm | ![Previous dark part](old-indigo-high-brow.jpg) | ![Dark part](indigo-high-brow.jpg) |
+| Brick at rest | ![Previous build](old-brick-phone-body.jpg) | ![Build](brick-phone-body.jpg) |
+| Sage at rest | ![Previous build](old-sage-phone-body.jpg) | ![Build](sage-phone-body.jpg) |
+| Indigo at rest | ![Previous build](old-indigo-phone-body.jpg) | ![Build](indigo-phone-body.jpg) |
+
 ## Reproduce
 
 ```sh
@@ -30,6 +46,8 @@ done
 npm test -- tests/studioCast.test.ts tests/studioPersonFit.test.ts tests/studioPersonSkin.test.ts
 ROADMAP_SHOTS=$(mktemp -d) node scripts/studio-cast-views.mjs
 ```
+
+On a memory-constrained machine, run the same capture command with `--shard=1` through `--shard=8` in sequence. The first four are Phone and the last four High, each ordered Brick, Sage, Indigo, Chestnut. Together they produce the same 160 views.
 
 ## Skin and brows
 
@@ -78,10 +96,10 @@ Software WebGL 2 on Phone and software WebGPU on High, with 720 × 720 captures.
 
 | Fit | Diffuse JPEG bytes | Phone portrait | High portrait | Phone full | High full |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Brick | 411,798 | 16,057 | 59,677 | 18,641 | 91,581 |
+| Brick | 411,297 | 19,577 | 71,293 | 22,161 | 103,197 |
 | Sage | 385,228 | 24,945 | 111,477 | 24,085 | 130,869 |
 | Indigo | 309,246 | 24,945 | 111,477 | 24,085 | 130,869 |
 
-Eight draws in the portrait and ten for the near body. At 5 m both tiers use the Phone body. All three use 1,447 triangles at 15 m and 1,105 at 40 m, two draws each. The distance models carry the build and colors and lose facial features. All three new fits together took about twenty minutes of iteration including the first two capture passes.
+Eight draws in the portrait and ten for the near body. At 5 m both tiers use the Phone body. All three use 1,447 triangles at 15 m and 1,105 at 40 m, two draws each. The distance models carry the build and colors and lose facial features.
 
-The bald pair gives no direct view of the nape. Repeated pigment still shows at the back of the head. The close cut has a hard lower edge, the far silhouette simplifies the styles, and the shoulders and hands use the same movement clips. The fitting code takes measurements chosen by hand. There is no authoring UI for the measurements yet.
+The bald pair gives no direct view of the nape. Repeated pigment still shows at the back of the head. The far silhouettes simplify the hairstyles. The close cut still shows individual strips at 50 cm. The fitting code takes measurements chosen by hand. There is no authoring UI for the measurements yet.
