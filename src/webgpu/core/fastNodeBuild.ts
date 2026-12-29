@@ -1,42 +1,29 @@
 /**
  * Zero-allocation fast paths for three r186's `NodeBuilder` / `Node` traversal hot loops.
  *
- * Profiled on Curbside Phone WebGPU (`4×` CPU throttle): `getDataFromNode` (`614 ms`), `_getChildren` (`557 ms`),
- * `getChildren` (`349 ms`), and `analyze` (`379 ms`) accounted for `~1.9 s` of main-thread build time plus GC pressure,
- * purely from per-node `new Set()` / generator / `Object.values()` allocations and calling `Object.getPrototypeOf()`
- * on primitive properties.
+ * Profiled on Curbside Phone WebGPU (`4×` CPU throttle): `_getChildren` (`557 ms`), `getChildren` (`349 ms`), and
+ * `analyze` (`379 ms`) spent significant main-thread build time and GC pressure purely from per-node `new Set()` /
+ * generator / `Object.values()` allocations and calling `Object.getPrototypeOf()` on primitive properties.
  *
- * Preserves exact three r186 semantics (underscore ignores, circular-reference guards, `StructNode._getChildren`
- * overrides, `subBuildLayers`, `parent` `NodeCache` lookups, and `isGlobal` overrides). Zero WGSL or visual changes.
- * Install once before the first build ({@link GamePipeline.create} does).
+ * Preserves exact three r186 semantics (underscore ignores, circular-reference guards, and `StructNode._getChildren`
+ * overrides). Zero WGSL or visual changes. Install once before the first build ({@link GamePipeline.create} does).
  */
 import * as THREE from 'three/webgpu';
 
 interface NodeLike {
   isNode?: boolean;
-  global?: boolean;
   parents?: boolean;
-  isGlobal(builder: BuilderLike): boolean;
   _getChildren(ignores?: Set<unknown>): Array<{ property: string; index?: number | string; childNode: NodeLike }>;
   getChildren(): Iterable<NodeLike>;
   analyze(builder: BuilderLike, output?: unknown): void;
   build(builder: BuilderLike, output?: unknown): unknown;
 }
 
-interface NodeCacheLike {
-  parent: NodeCacheLike | null;
-  nodesData?: WeakMap<object, Record<string, Record<string, unknown>>>;
-  getData(node: object): Record<string, Record<string, unknown>> | undefined;
-}
-
 interface BuilderLike {
   shaderStage: string;
-  cache: NodeCacheLike;
-  globalCache: NodeCacheLike;
-  subBuildLayers: unknown[];
   increaseUsage(node: NodeLike): number;
   getNodeProperties(node: NodeLike): Record<string, unknown>;
-  getDataFromNode(node: NodeLike, shaderStage?: string, cache?: NodeCacheLike | null): Record<string, unknown>;
+  getDataFromNode(node: NodeLike, shaderStage?: string): Record<string, unknown>;
 }
 
 const getProto = Object.getPrototypeOf;
@@ -49,21 +36,15 @@ let installed = false;
 export function installFastNodeBuild(): boolean {
   if (installed) return true;
   const nodeProto = (THREE as unknown as { Node?: { prototype: NodeLike } }).Node?.prototype;
-  const builderProto = (THREE as unknown as { NodeBuilder?: { prototype: BuilderLike } }).NodeBuilder?.prototype;
   if (
     typeof nodeProto?._getChildren !== 'function'
     || typeof nodeProto?.getChildren !== 'function'
     || typeof nodeProto?.analyze !== 'function'
-    || typeof nodeProto?.isGlobal !== 'function'
-    || typeof builderProto?.getDataFromNode !== 'function'
   ) {
     console.warn('[fastNodeBuild] three internals not found: node builds run as three does');
     return false;
   }
   installed = true;
-
-  const defaultIsGlobal = nodeProto.isGlobal;
-  const origGetDataFromNode = builderProto.getDataFromNode;
 
   // Same child list and order as three's `_getChildren`, but avoids allocating `new Set()` when `ignores` is omitted
   // and guards `typeof object === 'object' && object !== null` before `.isNode` / `Object.getPrototypeOf()`.
@@ -160,42 +141,6 @@ export function installFastNodeBuild(): boolean {
         }
       }
     }
-  };
-
-  // One-slot cache for back-to-back `getDataFromNode` calls (`getShared` -> `build` -> `getNodeType` -> `generate`),
-  // plus direct `this.global` read when `isGlobal` is not overridden.
-  let lastCache: NodeCacheLike | null = null;
-  let lastNode: NodeLike | null = null;
-  let lastStage: string | null = null;
-  let lastData: Record<string, unknown> | null = null;
-  builderProto.getDataFromNode = function (
-    this: BuilderLike,
-    node: NodeLike,
-    shaderStage: string = this.shaderStage,
-    cache: NodeCacheLike | null = null,
-  ) {
-    const c = cache === null
-      ? ((node.isGlobal === defaultIsGlobal ? Boolean(node.global) : node.isGlobal(this)) ? this.globalCache : this.cache)
-      : cache;
-    if (this.subBuildLayers.length === 0 && c.parent === null && c.nodesData) {
-      if (c === lastCache && node === lastNode && shaderStage === lastStage) return lastData!;
-      let nodeData = c.nodesData.get(node);
-      if (nodeData === undefined) {
-        nodeData = {};
-        c.nodesData.set(node, nodeData);
-      }
-      let data = nodeData[shaderStage];
-      if (data === undefined) {
-        data = {};
-        nodeData[shaderStage] = data;
-      }
-      lastCache = c;
-      lastNode = node;
-      lastStage = shaderStage;
-      lastData = data;
-      return data;
-    }
-    return origGetDataFromNode.call(this, node, shaderStage, c);
   };
 
   return true;
