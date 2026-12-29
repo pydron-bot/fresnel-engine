@@ -343,8 +343,12 @@ function renderModalIfNeeded() {
     });
   } else if (s.phase === 'door_choice') {
     overlay.classList.add('show');
-    modalTitle.textContent = s.roomStep >= 4 ? 'Last door' : 'Choose the next door';
-    modalBody.textContent = s.roomStep >= 4 ? 'The mirror waits ahead.' : 'Progress is saved after every room.';
+    modalTitle.textContent = s.currentRoom === 'chapel'
+      ? 'Rested at the chapel'
+      : s.roomStep >= 4 ? 'Last door' : 'Choose the next door';
+    modalBody.textContent = s.currentRoom === 'chapel'
+      ? 'Quiet — candles and a bell. You sit down, breathe, and leave fully rested. Nothing is sold here.'
+      : s.roomStep >= 4 ? 'The mirror waits ahead.' : 'Progress is saved after every room.';
     modalCards.innerHTML = '';
     s.doorChoices.forEach((rid, idx) => {
       const d = ROOM_DEFS[rid];

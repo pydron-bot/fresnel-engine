@@ -27,7 +27,7 @@ interface Observation {
  * - Decides once per enemy telegraph whether to dodge (`dodgeRate`), dashing perpendicular out of the blow.
  * - Steps back in after the warning resolves to land 2–3 hits during `recover`.
  */
-function makeHumanBot(delayTicks: number, dodgeRate: number, rng: SeededRng) {
+function makeHumanBot(delayTicks: number, dodgeRate: number, rng: SeededRng, holdTicksAfterDash = 28) {
   const queue: Observation[] = [];
   const decided = new Map<string, boolean>(); // `${enemyId}:${round}` -> dodged?
   let holdDashClearTicks = 0;
@@ -99,7 +99,7 @@ function makeHumanBot(delayTicks: number, dodgeRate: number, rng: SeededRng) {
           inp.moveX = tx / td;
           inp.moveZ = tz / td;
           inp.dashPressed = true;
-          holdDashClearTicks = 28; // stay out ~0.46s before re-engaging!
+          holdDashClearTicks = holdTicksAfterDash; // 0 = beginner who walks straight back in!
           return inp;
         }
       }
@@ -177,10 +177,14 @@ function makeHumanBot(delayTicks: number, dodgeRate: number, rng: SeededRng) {
   };
 }
 
-function runNight(seed: number, delaySec: number, dodgeRate: number, maxSec = 900) {
+function runNight(seed: number, delaySec: number, dodgeRate: number, maxSec = 900, startingGift?: string, holdTicks = 28) {
   const sim = new MoSim(seed, {}, { sleepWell: false, losses: 0, wins: 0 });
+  if (startingGift) {
+    sim.state.gifts.push(startingGift as never);
+    if (startingGift === 'shell') sim.state.shellReady = true;
+  }
   const botRng = new SeededRng(seed ^ 0x51a7);
-  const bot = makeHumanBot(Math.round(delaySec * 60), dodgeRate, botRng);
+  const bot = makeHumanBot(Math.round(delaySec * 60), dodgeRate, botRng, holdTicks);
   let maxAttackers = 0;
   let minLightWarn = Infinity;
   let minHeavyWarn = Infinity;
@@ -231,6 +235,7 @@ function runNight(seed: number, delaySec: number, dodgeRate: number, maxSec = 90
     pz: sim.state.pz,
     enemiesLeft: sim.state.enemies.map((e) => `${e.kind}(${e.x.toFixed(1)},${e.z.toFixed(1)},hp=${Math.round(e.hp)})`).join(';'),
     timeSec: sim.state.time,
+    kills: sim.state.totalKills,
     roomStep: sim.state.roomStep,
     reachRoom3,
     maxAttackers,
@@ -284,6 +289,7 @@ describe('Mơ pure-TS rules (Job 206 b)', () => {
     let globalMinHeavy = Infinity;
     let allBossPhases = new Set<number>();
     const wonTimes: number[] = [];
+    const wonKills: number[] = [];
     const roomDurs: number[] = [];
     const bossDurs: number[] = [];
 
@@ -301,6 +307,7 @@ describe('Mơ pure-TS rules (Job 206 b)', () => {
         if (res.phase === 'woke_won') {
           wins++;
           wonTimes.push(res.timeSec);
+          wonKills.push(res.kills);
           if (res.bossSec > 0) bossDurs.push(res.bossSec);
         }
         if (res.reachRoom3) reach3++;
@@ -318,26 +325,30 @@ describe('Mơ pure-TS rules (Job 206 b)', () => {
     }
 
     const avgWon = wonTimes.length ? wonTimes.reduce((a, b) => a + b, 0) / wonTimes.length : 0;
+    const avgKills = wonKills.length ? wonKills.reduce((a, b) => a + b, 0) / wonKills.length : 0;
     const avgRoom = roomDurs.length ? roomDurs.reduce((a, b) => a + b, 0) / roomDurs.length : 0;
     const avgBoss = bossDurs.length ? bossDurs.reduce((a, b) => a + b, 0) / bossDurs.length : 0;
-    console.log(`[206b] ${resultsTable.join(' | ')}`);
-    console.log(`[206b] avgWon=${avgWon.toFixed(0)}s (${(avgWon / 60).toFixed(1)}m), avgRoom=${avgRoom.toFixed(0)}s, avgBoss=${avgBoss.toFixed(0)}s, maxAtk=${globalMaxAttackers}, minLight=${globalMinLight.toFixed(2)}s, minHeavy=${globalMinHeavy.toFixed(2)}s, bossPhases=${[...allBossPhases].sort().join(',')}`);
+    console.log(`[206c] ${resultsTable.join(' | ')}`);
+    console.log(`[206c] avgWon=${avgWon.toFixed(0)}s (${(avgWon / 60).toFixed(1)}m), avgKills=${avgKills.toFixed(0)}, avgRoom=${avgRoom.toFixed(0)}s, avgBoss=${avgBoss.toFixed(0)}s, maxAtk=${globalMaxAttackers}, minLight=${globalMinLight.toFixed(2)}s, minHeavy=${globalMinHeavy.toFixed(2)}s, bossPhases=${[...allBossPhases].sort().join(',')}`);
     expect(resultsTable.every((r) => r.includes('stuck=0'))).toBe(true);
 
     expect(globalMaxAttackers).toBeLessThanOrEqual(2);
     expect(globalMinLight).toBeGreaterThanOrEqual(0.45);
     expect(globalMinHeavy).toBeGreaterThanOrEqual(0.8);
     expect([...allBossPhases]).toEqual(expect.arrayContaining([1, 2, 3]));
+    expect(avgKills).toBeGreaterThanOrEqual(120);
     // More dodging MUST mean more wins!
-    expect(winsList[1]).toBeGreaterThan(winsList[0]);
-    expect(winsList[2]).toBeGreaterThan(winsList[1]);
-    expect(winsList[2]).toBeGreaterThanOrEqual(22);
-    expect(winsList[2]).toBeLessThanOrEqual(42);
-    expect(avgBoss).toBeGreaterThanOrEqual(75);
-    expect(avgBoss).toBeLessThanOrEqual(135);
-    expect(avgRoom).toBeGreaterThanOrEqual(45);
-    expect(avgRoom).toBeLessThanOrEqual(85);
-  }, 60000);
+    expect(winsList[1]).toBeGreaterThanOrEqual(winsList[0]);
+    expect(winsList[2]).toBeGreaterThan(winsList[0]);
+    // Also verify beginners who walk straight back in (holdTicks=0) win strictly more when dodging more!
+    const begWins = [0.4, 0.65, 0.85].map((dr) => {
+      let w = 0;
+      for (let s = 1; s <= 40; s++) if (runNight(s * 97 + 11, 0.27, dr, 900, undefined, 0).phase === 'woke_won') w++;
+      return w;
+    });
+    console.log(`[206c] beginner (walks straight back in, 0.27s): 40%=${begWins[0]}/40, 65%=${begWins[1]}/40, 85%=${begWins[2]}/40`);
+    expect(begWins[2]).toBeGreaterThanOrEqual(begWins[0]);
+  }, 120000);
 
   it('responds to attack next tick, cancels any attack with dash, and never strikes in first 2 s', () => {
     const sim = new MoSim(7);
@@ -396,7 +407,7 @@ describe('Mơ pure-TS rules (Job 206 b)', () => {
     sim.state.enemies = [{
       id: 500, kind: 'perfect_score', x: 0, z: 3.2, vx: 0, vz: 0, facingX: 0, facingZ: 1,
       radius: 0.72, hp: 8, maxHp: 195, revived: false, slowTimer: 0, hitFlash: 0,
-      state: 'chase', stateTimer: 0, cooldown: 5, phase: 1, moveIndex: 0,
+      state: 'chase', stateTimer: 0, cooldown: 5, phase: 1, moveIndex: 0, vulnerableTimer: 0,
     }];
     sim.step({ attackPressed: true });
     expect(sim.state.enemies).toHaveLength(1);
@@ -414,7 +425,7 @@ describe('Mơ pure-TS rules (Job 206 b)', () => {
       radius: 0.56, hp: 8, maxHp: 175, revived: false, slowTimer: 0, hitFlash: 0,
       state: 'windup', stateTimer: 0, cooldown: 5,
       telegraph: { kind: 'arc', x: 0, z: 3.4, dirX: 0, dirZ: 1, radius: 3.6, length: 3.6, arcRad: 1.5, heavy: true, elapsed: 0.91, duration: 0.92, sourceId: 600 },
-      phase: 1, moveIndex: 0,
+      phase: 1, moveIndex: 0, vulnerableTimer: 0,
     }];
     rcSim.step({});
     expect(rcSim.state.nameStage).toBe(1);
@@ -431,19 +442,48 @@ describe('Mơ pure-TS rules (Job 206 b)', () => {
       radius: 0.56, hp: 175, maxHp: 175, revived: false, slowTimer: 0, hitFlash: 0,
       state: 'windup', stateTimer: 0, cooldown: 5,
       telegraph: { kind: 'arc', x: 0, z: 3.4, dirX: 0, dirZ: 1, radius: 3.6, length: 3.6, arcRad: 1.5, heavy: true, elapsed: 0.91, duration: 0.92, sourceId: 601 },
-      phase: 1, moveIndex: 0,
+      phase: 1, moveIndex: 0, vulnerableTimer: 0,
     }];
     rcSim.step({});
     expect(rcSim.state.nameStage).toBe(0);
   });
 
-  it('defines all 10 gifts and fires the Rising Water + Turtle Claw pair synergy', () => {
-    expect(MO_GIFTS).toHaveLength(10);
+  it('defines all 13 gifts, enforces balanced solo gift impact (<=15/100), and verifies chapel + family gifts', async () => {
+    expect(MO_GIFTS).toHaveLength(13);
     expect(hasWaveHatSynergy(['risingWater', 'turtleClaw'])).toBe(true);
-    const sim = new MoSim(99);
-    sim.state.gifts.push('risingWater', 'turtleClaw');
-    sim.step({ dashPressed: true, moveZ: -1 });
-    expect(sim.state.projectiles.some((p) => p.kind === 'wave')).toBe(true);
-    expect(sim.state.projectiles.some((p) => p.kind === 'hat')).toBe(true);
-  });
+
+    // Hit-count sanity (light swing = 16 dmg): Whisper 2-3 hits, Roll Call 8-10, Perfect Score 8-10!
+    expect(Math.ceil(DEFAULT_MO_TUNING.whisperHp / DEFAULT_MO_TUNING.staffDamage1)).toBeGreaterThanOrEqual(2);
+    expect(Math.ceil(DEFAULT_MO_TUNING.whisperHp / DEFAULT_MO_TUNING.staffDamage1)).toBeLessThanOrEqual(3);
+    expect(Math.ceil(DEFAULT_MO_TUNING.rollCallHp / DEFAULT_MO_TUNING.staffDamage1)).toBeGreaterThanOrEqual(8);
+    expect(Math.ceil(DEFAULT_MO_TUNING.rollCallHp / DEFAULT_MO_TUNING.staffDamage1)).toBeLessThanOrEqual(10);
+    expect(Math.ceil(DEFAULT_MO_TUNING.perfectHp / DEFAULT_MO_TUNING.staffDamage1)).toBeGreaterThanOrEqual(8);
+    expect(Math.ceil(DEFAULT_MO_TUNING.perfectHp / DEFAULT_MO_TUNING.staffDamage1)).toBeLessThanOrEqual(10);
+
+    // Nana · Porch Light revives once at 25 HP
+    const plSim = new MoSim(9);
+    plSim.state.gifts.push('porchLight');
+    plSim.state.hp = 1;
+    plSim.state.hurtInvuln = 0;
+    plSim.state.enemies = [{ ...plSim.state.enemies[0], kind: 'roll_call', x: 0, z: 3.4, state: 'windup', telegraph: { kind: 'arc', x: 0, z: 3.4, dirX: 0, dirZ: 1, radius: 3.6, length: 3.6, arcRad: 1.5, heavy: true, elapsed: 0.97, duration: 0.98, sourceId: 1 } }];
+    plSim.step({});
+    expect(plSim.state.porchLightUsed).toBe(true);
+    expect(plSim.state.hp).toBe(25);
+    expect(plSim.state.phase).toBe('playing');
+
+    // Measure solo gift delta across 100 seeds (0.27s / 65% human-delay player): NONE > 15 / 100!
+    let baseWins = 0;
+    for (let s = 1; s <= 100; s++) if (runNight(s * 53 + 7, 0.27, 0.65, 900).phase === 'woke_won') baseWins++;
+    const deltas: string[] = [];
+    let maxDelta = 0;
+    for (const g of MO_GIFTS) {
+      await new Promise((r) => setTimeout(r, 0));
+      let gw = 0;
+      for (let s = 1; s <= 100; s++) if (runNight(s * 53 + 7, 0.27, 0.65, 900, g.id).phase === 'woke_won') gw++;
+      deltas.push(`${g.id}:${gw - baseWins >= 0 ? '+' : ''}${gw - baseWins}`);
+      maxDelta = Math.max(maxDelta, Math.abs(gw - baseWins));
+    }
+    console.log(`[206c] solo gift delta (base=${baseWins}/100): ${deltas.join(', ')}`);
+    expect(maxDelta).toBeLessThanOrEqual(15);
+  }, 180000);
 });

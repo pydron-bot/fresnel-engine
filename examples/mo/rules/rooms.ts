@@ -1,7 +1,7 @@
 /**
  * The 8 dream rooms of Mơ (5 chosen per night from the seed) + the Mirror Girl boss room.
- * Gray-box room obstacles, hazard lanes, and calm non-fight rooms (`altar_room`, `laughing_pavilion`).
- * Pure TypeScript.
+ * Updated for Job 206 c: `chapel` ("Quiet · candles and a bell", always free rest, no gift/sale)
+ * and `lantern_street` ("Christmas Eve · paper stars"). Pure TypeScript.
  */
 import type { HazardLane, RectObstacle, RoomKind } from './types';
 import type { SeededRng } from './rng';
@@ -20,18 +20,18 @@ export const ALL_NIGHT_ROOMS: readonly RoomKind[] = [
   'classroom',
   'motorbike_river',
   'morning_market',
-  'altar_room',
+  'chapel',
   'laughing_pavilion',
 ] as const;
 
 export const ROOM_DEFS: Record<RoomKind, RoomDef> = {
-  water_puppet_stage: { id: 'water_puppet_stage', label: 'Water Puppet Stage', subtitle: 'Green water · fire rings', fight: true },
-  lantern_street: { id: 'lantern_street', label: 'Lantern Street', subtitle: 'Mid-Autumn shadows', fight: true },
+  water_puppet_stage: { id: 'water_puppet_stage', label: 'Water Puppet Stage', subtitle: 'Moon pond · water fires', fight: true },
+  lantern_street: { id: 'lantern_street', label: 'Lantern Street', subtitle: 'Christmas Eve · paper stars', fight: true },
   giant_kitchen: { id: 'giant_kitchen', label: 'Giant Kitchen', subtitle: 'Steam hides the floor', fight: true },
   classroom: { id: 'classroom', label: 'Endless Classroom', subtitle: 'Rows of desks', fight: true },
   motorbike_river: { id: 'motorbike_river', label: 'Motorbike River', subtitle: 'Time the headlights', fight: true },
   morning_market: { id: 'morning_market', label: '4 AM Market', subtitle: 'Cut the awnings down', fight: true },
-  altar_room: { id: 'altar_room', label: 'Altar Room', subtitle: 'Calm · incense & gift', fight: false },
+  chapel: { id: 'chapel', label: 'The Chapel', subtitle: 'Quiet · candles and a bell', fight: false },
   laughing_pavilion: { id: 'laughing_pavilion', label: 'Laughing Pavilion', subtitle: 'Calm · Chú Tễu trades', fight: false },
   mirror_stage: { id: 'mirror_stage', label: 'The Mirror', subtitle: 'Con Nhà Người Ta', fight: true },
 };
@@ -65,14 +65,14 @@ export function buildRoomLayout(kind: RoomKind, rng: SeededRng): {
       { x: 5.2, z: 3.2, hw: 1.0, hh: 1.0, kind: 'fire' },
       { x: 0, z: -5.6, hw: 2.2, hh: 0.7, kind: 'block' },
     );
-    return { obstacles, lanes, message: 'Water puppet stage — mind the water fires.' };
+    return { obstacles, lanes, message: 'Moon pond — mind the water fires.' };
   }
   if (kind === 'lantern_street') {
     obstacles.push(
       { x: -4.8, z: -1.8, hw: 0.7, hh: 1.6, kind: 'block' },
       { x: 4.8, z: 1.8, hw: 0.7, hh: 1.6, kind: 'block' },
     );
-    return { obstacles, lanes, message: 'Lantern street — shadows watch the alleys.' };
+    return { obstacles, lanes, message: 'Christmas Eve — paper stars glow over quiet gates.' };
   }
   if (kind === 'giant_kitchen') {
     obstacles.push(
@@ -83,9 +83,9 @@ export function buildRoomLayout(kind: RoomKind, rng: SeededRng): {
     return { obstacles, lanes, message: 'Giant kitchen — steam rises and hides the floor.' };
   }
   if (kind === 'classroom') {
-    for (const dx of [-6.4, 6.4]) {
-      for (const dz of [-3.2, 2.8]) {
-        obstacles.push({ x: dx, z: dz, hw: 1.05, hh: 0.48, kind: 'desk' });
+    for (const dx of [-7.5, 7.5]) {
+      for (const dz of [-3.6, 3.2]) {
+        obstacles.push({ x: dx, z: dz, hw: 0.92, hh: 0.45, kind: 'desk' });
       }
     }
     return { obstacles, lanes, message: 'Endless classroom — weave between the desks.' };
@@ -105,9 +105,9 @@ export function buildRoomLayout(kind: RoomKind, rng: SeededRng): {
     );
     return { obstacles, lanes, message: '4 AM market — hit awnings to drop them on troubles.' };
   }
-  if (kind === 'altar_room') {
+  if (kind === 'chapel') {
     obstacles.push({ x: 0, z: -4.4, hw: 2.0, hh: 0.9, kind: 'block' });
-    return { obstacles, lanes, message: 'Altar room — incense, a photograph, a quiet gift.' };
+    return { obstacles, lanes, message: 'Quiet — candles and a bell. Sit and rest a moment.' };
   }
   if (kind === 'laughing_pavilion') {
     obstacles.push({ x: 0, z: -3.6, hw: 1.3, hh: 0.9, kind: 'block' });

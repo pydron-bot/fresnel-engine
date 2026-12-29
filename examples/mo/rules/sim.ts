@@ -66,6 +66,11 @@ export class MoSim {
       nameStages: NAME_STAGES,
       nameStage: 0,
       shellReady: false,
+      porchLightUsed: false,
+      hisWatchCooldown: 0,
+      worldSlowTimer: 0,
+      walkItOffPool: 0,
+      walkItOffTimer: 0,
 
       hitstopTimer: 0,
       shakeMag: 0,
@@ -168,10 +173,14 @@ export class MoSim {
 
     if (!ROOM_DEFS[kind].fight) {
       s.roomCleared = true;
+      if (kind === 'chapel') {
+        // Quiet · candles and a bell: always free full rest, no gift choice, nothing sold!
+        s.hp = s.maxHp;
+        this.openDoorChoice();
+        return;
+      }
       if (kind === 'laughing_pavilion') {
-        s.hp = Math.min(s.maxHp, s.hp + 40);
-      } else {
-        s.hp = Math.min(s.maxHp, s.hp + 15);
+        s.hp = Math.min(s.maxHp, s.hp + 30);
       }
       this.openGiftChoice();
       return;
@@ -182,19 +191,46 @@ export class MoSim {
       return;
     }
 
-    // Room 1 teaches progressively (1 -> 2 -> 3 Whispers, then 1 Roll Call alone w/ longer warning).
-    // At most 1 new enemy kind per room: Room 2 adds Perfect Score; Rooms 3-5 mix all 3 in 3-4 waves w/ breaths!
+    // Job 206 c: crisp enemies (2–3 hits Whispers, 8–10 RC/PS) in 4–6 lively swarm waves (up to 10 active, <= 2 attacking)!
     const step = s.roomStep;
     const waves: EnemyKind[][] =
       step === 0
-        ? [['whisper'], ['whisper', 'whisper'], ['whisper', 'whisper', 'whisper'], ['roll_call']]
+        ? [
+            ['whisper'],
+            ['whisper', 'whisper'],
+            ['whisper', 'whisper', 'whisper'],
+            ['whisper', 'whisper', 'whisper', 'whisper', 'whisper'],
+            ['whisper', 'whisper', 'whisper', 'whisper', 'whisper', 'roll_call'],
+          ]
         : step === 1
-          ? [['whisper', 'whisper', 'whisper'], ['roll_call', 'whisper'], ['perfect_score'], ['whisper', 'roll_call']]
+          ? [
+              ['whisper', 'whisper', 'whisper', 'whisper', 'whisper'],
+              ['whisper', 'whisper', 'whisper', 'whisper', 'whisper', 'whisper', 'roll_call'],
+              ['whisper', 'whisper', 'whisper', 'whisper', 'whisper', 'whisper', 'whisper'],
+              ['perfect_score', 'whisper', 'whisper', 'whisper', 'whisper', 'whisper'],
+              ['whisper', 'whisper', 'whisper', 'whisper', 'whisper', 'whisper', 'whisper', 'whisper', 'roll_call'],
+              ['whisper', 'whisper', 'whisper', 'whisper', 'whisper', 'whisper', 'perfect_score'],
+              ['whisper', 'whisper', 'whisper', 'whisper', 'whisper', 'roll_call', 'perfect_score'],
+            ]
           : step === 2
-            ? [['whisper', 'whisper', 'roll_call'], ['whisper', 'perfect_score'], ['roll_call', 'whisper', 'whisper'], ['perfect_score', 'whisper']]
-            : step === 3
-              ? [['whisper', 'whisper', 'whisper', 'roll_call'], ['perfect_score', 'whisper', 'whisper'], ['roll_call', 'perfect_score'], ['whisper', 'roll_call', 'whisper']]
-              : [['whisper', 'whisper', 'roll_call'], ['perfect_score', 'whisper', 'roll_call'], ['whisper', 'perfect_score', 'whisper'], ['roll_call', 'perfect_score', 'whisper']];
+            ? [
+                ['whisper', 'whisper', 'whisper', 'whisper', 'whisper', 'whisper', 'roll_call'],
+                ['whisper', 'whisper', 'whisper', 'whisper', 'whisper', 'whisper', 'whisper', 'perfect_score'],
+                ['whisper', 'whisper', 'whisper', 'whisper', 'whisper', 'whisper', 'whisper', 'whisper', 'roll_call'],
+                ['whisper', 'whisper', 'whisper', 'whisper', 'whisper', 'whisper', 'perfect_score', 'roll_call'],
+                ['whisper', 'whisper', 'whisper', 'whisper', 'whisper', 'whisper', 'whisper', 'whisper', 'perfect_score'],
+                ['whisper', 'whisper', 'whisper', 'whisper', 'whisper', 'whisper', 'roll_call', 'perfect_score'],
+                ['whisper', 'whisper', 'whisper', 'whisper', 'whisper', 'whisper', 'whisper', 'roll_call', 'perfect_score'],
+              ]
+            : [
+                ['whisper', 'whisper', 'whisper', 'whisper', 'whisper', 'whisper', 'whisper', 'roll_call'],
+                ['whisper', 'whisper', 'whisper', 'whisper', 'whisper', 'whisper', 'whisper', 'whisper', 'perfect_score'],
+                ['whisper', 'whisper', 'whisper', 'whisper', 'whisper', 'whisper', 'roll_call', 'perfect_score'],
+                ['whisper', 'whisper', 'whisper', 'whisper', 'whisper', 'whisper', 'whisper', 'roll_call', 'roll_call'],
+                ['whisper', 'whisper', 'whisper', 'whisper', 'whisper', 'whisper', 'whisper', 'whisper', 'perfect_score'],
+                ['whisper', 'whisper', 'whisper', 'whisper', 'whisper', 'whisper', 'whisper', 'roll_call', 'perfect_score'],
+                ['whisper', 'whisper', 'whisper', 'whisper', 'whisper', 'whisper', 'whisper', 'whisper', 'roll_call', 'perfect_score'],
+              ];
     this.spawnWave(waves[0]);
     s.pendingWaves = waves.slice(1);
   }
@@ -202,7 +238,7 @@ export class MoSim {
   private spawnWave(kinds: EnemyKind[]) {
     const s = this.state;
     const t = this.tuning;
-    for (let i = 0; i < kinds.length && s.enemies.length < 20; i++) {
+    for (let i = 0; i < kinds.length && s.enemies.length < 10; i++) {
       const a = (i / Math.max(1, kinds.length)) * Math.PI * 2 + this.rng.range(-0.2, 0.2);
       const rx = clamp(Math.cos(a) * 5.6 + this.rng.range(-1.0, 1.0), -t.roomHalfW + 1.8, t.roomHalfW - 1.8);
       const rz = clamp(-2.6 + Math.sin(a) * 2.2 + this.rng.range(-0.6, 0.6), -t.roomHalfH + 1.8, 0.2);
@@ -244,6 +280,7 @@ export class MoSim {
       cooldown: this.rng.range(0.25, 0.9),
       phase: 1,
       moveIndex: 0,
+      vulnerableTimer: 0,
     };
   }
 
@@ -381,6 +418,8 @@ export class MoSim {
     // Timers
     s.hurtInvuln = Math.max(0, s.hurtInvuln - dt);
     s.roomEntryTimer = Math.max(0, s.roomEntryTimer - dt);
+    s.hisWatchCooldown = Math.max(0, s.hisWatchCooldown - dt);
+    s.worldSlowTimer = Math.max(0, s.worldSlowTimer - dt);
     s.dashCooldown = Math.max(0, s.dashCooldown - dt);
     s.attackTimer = Math.max(0, s.attackTimer - dt);
     s.attackCooldown = Math.max(0, s.attackCooldown - dt);
@@ -406,6 +445,24 @@ export class MoSim {
       s.dashDirZ = ml > 0.1 ? mz : s.facingZ;
       this.emit('dash', s.px, s.pz, false, 0);
       this.recordBossMove('player', 'dash');
+
+      // Well-timed dash slows any threatening attacker for 1 s (+ opens 2x damage window on boss + His Watch!).
+      let lastMomentDodge = false;
+      for (const e of s.enemies) {
+        if (!e.telegraph) continue;
+        const frac = e.telegraph.elapsed / Math.max(0.05, e.telegraph.duration);
+        const near = Math.hypot(s.px - e.telegraph.x, s.pz - e.telegraph.z) <= Math.max(e.telegraph.radius, e.telegraph.length) + 1.9;
+        if (near && frac >= 0.28) {
+          e.slowTimer = Math.max(e.slowTimer, t.dodgeSlowSec);
+          if (e.kind === 'mirror_girl') e.vulnerableTimer = Math.max(e.vulnerableTimer, t.bossVulnerableSec);
+          lastMomentDodge = true;
+        }
+      }
+      if (lastMomentDodge && this.hasGift('hisWatch') && s.hisWatchCooldown <= 0) {
+        s.worldSlowTimer = t.hisWatchSlowSec;
+        s.hisWatchCooldown = t.hisWatchCooldownSec;
+        this.emit('catch', s.px, s.pz, true, 0);
+      }
 
       // Gifts triggered on dash:
       if (this.hasGift('tallTale')) {
@@ -488,14 +545,33 @@ export class MoSim {
       }
     }
 
+    // Paps · Walk It Off: recover 1/3 of recent hit over 4 s while moving!
+    if (s.walkItOffPool > 0 && s.walkItOffTimer > 0) {
+      s.walkItOffTimer = Math.max(0, s.walkItOffTimer - dt);
+      if (Math.hypot(s.pvx, s.pvz) > 0.6) {
+        const healStep = Math.min(s.walkItOffPool, (s.walkItOffPool / Math.max(dt, s.walkItOffTimer + dt)) * dt * 1.15);
+        s.walkItOffPool = Math.max(0, s.walkItOffPool - healStep);
+        s.hp = Math.min(s.maxHp, s.hp + healStep);
+      }
+      if (s.walkItOffTimer === 0) s.walkItOffPool = 0;
+    }
+
     // ---- Update projectiles, decoys, hazard lanes, enemies ----
-    this.updateProjectiles(dt);
+    const worldDt = s.worldSlowTimer > 0 ? dt * 0.35 : dt;
+    this.updateProjectiles(worldDt);
     this.updateDecoys(dt);
-    this.updateHazardLanes(dt);
-    this.updateEnemies(dt);
+    this.updateHazardLanes(worldDt);
+    this.updateEnemies(worldDt);
     this.pruneDeadEnemies();
 
-    // ---- Check room clear (spawn next wave after a calm breath!) ----
+    if (s.lastPlayerMove && s.phase === 'playing') {
+      // Keep Mirror Girl Phase 2 exciting: summon occasional whisper echoes when field clears!
+      const boss = s.enemies.find((e) => e.kind === 'mirror_girl' && e.phase === 2);
+      if (boss && s.enemies.length === 1 && s.tick % 900 === 0) {
+        this.spawnWave(['whisper', 'whisper', 'whisper', 'whisper', 'whisper']);
+      }
+    }
+    // Check room clear (spawn next wave after a calm breath!)
     if (!s.roomCleared && s.enemies.length === 0) {
       if (s.pendingWaves.length > 0) {
         if (s.waveBreathTimer <= 0) {
@@ -513,7 +589,7 @@ export class MoSim {
       }
       s.roomCleared = true;
       s.roomClearTime = s.time;
-      s.hp = Math.min(s.maxHp, s.hp + 26); // quiet breather between rooms
+      s.hp = Math.min(s.maxHp, s.hp + 16); // gentle breather between rooms
       if (this.hasGift('banyanLeaf')) {
         s.hp = Math.min(s.maxHp, s.hp + t.banyanHeal * this.giftMult('banyanLeaf'));
       }
@@ -639,13 +715,16 @@ export class MoSim {
     this.recordBossMove('player', 'throw');
     this.emit('throw', s.px, s.pz, empowered, 0);
 
-    const angles = this.hasGift('turtleClaw') ? [-0.24, 0, 0.24] : [0];
+    const hasSplit = this.hasGift('turtleClaw');
+    const angles = hasSplit ? [-0.24, 0, 0.24] : [0];
+    // Split hats fan wide across swarms at 0.45x damage each so total DPS scales gracefully instead of 3x!
+    const splitScale = hasSplit ? 0.45 : 1.0;
     for (const a of angles) {
       const cs = Math.cos(a);
       const sn = Math.sin(a);
       const dx = s.facingX * cs - s.facingZ * sn;
       const dz = s.facingX * sn + s.facingZ * cs;
-      this.spawnProjectile('player', 'hat', s.px + dx * 0.5, s.pz + dz * 0.5, dx, dz, t.hatSpeed, t.hatDamage * mult, 1.05, t.hatRadius, empowered, a === 0 ? 0.3 : Math.sign(a) * 0.55);
+      this.spawnProjectile('player', 'hat', s.px + dx * 0.5, s.pz + dz * 0.5, dx, dz, t.hatSpeed, t.hatDamage * mult * splitScale, 1.05, t.hatRadius, empowered, a === 0 ? 0.3 : Math.sign(a) * 0.55);
     }
   }
 
@@ -786,14 +865,16 @@ export class MoSim {
   private damageEnemy(e: EnemyState, dmg: number, kx: number, kz: number, knock: number, heavy: boolean) {
     if (e.state === 'offer_hand') return;
     const s = this.state;
-    e.hp -= dmg;
+    const vulnMult = e.vulnerableTimer > 0 ? 2.0 : 1.0; // Double damage on dodge openings!
+    const finalDmg = dmg * vulnMult;
+    e.hp -= finalDmg;
     e.hitFlash = 0.12;
     const poise = e.state === 'windup' && (e.kind === 'perfect_score' || e.kind === 'mirror_girl' || e.kind === 'roll_call') ? 0.25 : 1.0;
     e.vx += kx * knock * poise;
     e.vz += kz * knock * poise;
-    s.totalDamageDealt += dmg;
+    s.totalDamageDealt += finalDmg;
     s.giftMeter = Math.min(this.tuning.giftMeterMax, s.giftMeter + this.tuning.giftGainPerHit);
-    this.emit('enemy_hit', e.x, e.z, heavy, dmg);
+    this.emit('enemy_hit', e.x, e.z, heavy || vulnMult > 1, finalDmg);
 
     // Perfect Score stands back up once with 2 HP!
     if (e.kind === 'perfect_score' && e.hp <= 0 && !e.revived) {
@@ -804,13 +885,23 @@ export class MoSim {
 
     // Mirror Girl phase transitions (keep her in Phase 2 until variety points OR low HP so all 3 phases are seen!).
     if (e.kind === 'mirror_girl') {
-      if (e.phase === 1 && e.hp <= e.maxHp * 0.60) {
+      if (e.phase === 1 && e.hp <= e.maxHp * 0.80 && e.moveIndex < 50) {
+        e.moveIndex += 50; // brief Phase 1 opening wave so Mirror stage lasts ~90-115 s without sponge HP!
+        this.spawnWave(['whisper', 'whisper', 'whisper', 'whisper', 'whisper', 'whisper']);
+      } else if (e.phase === 1 && e.hp <= e.maxHp * 0.60) {
         e.phase = 2;
         e.telegraph = undefined;
         e.state = 'recover';
         e.stateTimer = 0.85;
+        // Phase 2 summons a paper-mouth echo swarm + Roll Call (up to 10 active, <= 2 attacking!)
+        this.spawnWave(['whisper', 'whisper', 'whisper', 'whisper', 'whisper', 'whisper', 'roll_call']);
         this.emit('phase', e.x, e.z, true, 2);
-      } else if (e.phase === 2 && e.hp <= e.maxHp * 0.16) {
+      // Mirror Girl stays in Phase 2 until player earns variety score OR drops her below 14% HP (all 3 phases seen!).
+      } else if (e.phase === 2 && e.hp <= e.maxHp * 0.35 && !e.shadowDelay) {
+        e.shadowDelay = 1; // mid-Phase-2 echo wave triggered once
+        this.spawnWave(['whisper', 'whisper', 'whisper', 'whisper', 'whisper', 'whisper', 'perfect_score']);
+        this.emit('phase', e.x, e.z, false, 2);
+      } else if (e.phase === 2 && e.hp <= e.maxHp * 0.14) {
         e.phase = 3;
         e.hp = 1;
         e.state = 'offer_hand';
@@ -850,7 +941,21 @@ export class MoSim {
       s.nameStage++;
     }
 
+      // Paps · Walk It Off: queue portion of hit to trickle back over 4 s while moving!
+    if (this.hasGift('walkItOff')) {
+      s.walkItOffPool += dmg * t.walkItOffFrac;
+      s.walkItOffTimer = t.walkItOffSec;
+    }
+
     if (s.hp <= 0) {
+      // Nana · Porch Light: once a night, stand back up with 25 health instead of waking beaten!
+      if (this.hasGift('porchLight') && !s.porchLightUsed) {
+        s.porchLightUsed = true;
+        s.hp = t.porchLightHeal;
+        s.hurtInvuln = 1.6;
+        this.emit('revive', s.px, s.pz, true, t.porchLightHeal);
+        return;
+      }
       s.losses++;
       s.phase = 'woke_lost';
       s.roomMessage = 'You wake up in bed. Rain on the window, rice cooker clicking in the kitchen.';
@@ -868,6 +973,7 @@ export class MoSim {
       const e = s.enemies[idx];
       e.hitFlash = Math.max(0, e.hitFlash - dt);
       e.slowTimer = Math.max(0, e.slowTimer - dt);
+      e.vulnerableTimer = Math.max(0, e.vulnerableTimer - dt);
       e.cooldown = Math.max(0, e.cooldown - dt);
       if (e.state === 'offer_hand') {
         e.vx *= Math.exp(-10 * dt);
@@ -947,12 +1053,12 @@ export class MoSim {
             speed *= t.whisperChaseBoost;
           }
         }
-        // Subtle look-ahead desk/pillar avoidance with consistent side bias + gentle oscillation breaker!
+        // Tight look-ahead obstacle avoidance (only when actually approaching a desk/block!).
         for (const o of s.obstacles) {
           if (o.kind !== 'block' && o.kind !== 'desk') continue;
-          const odx = e.x + moveX * 1.1 - o.x;
-          const odz = e.z + moveZ * 1.1 - o.z;
-          if (Math.abs(odx) < o.hw + e.radius + 0.5 && Math.abs(odz) < o.hh + e.radius + 0.5) {
+          const odx = e.x + moveX * 0.65 - o.x;
+          const odz = e.z + moveZ * 0.65 - o.z;
+          if (Math.abs(odx) < o.hw + e.radius + 0.16 && Math.abs(odz) < o.hh + e.radius + 0.16) {
             const sideBias = (Math.floor(s.time / 1.8) + e.id) % 2 === 0 ? 1 : -1;
             const dRight = (o.x + o.hw) - e.x;
             const dLeft = e.x - (o.x - o.hw);
@@ -960,10 +1066,10 @@ export class MoSim {
             const vertDir = Math.abs(e.z - o.z) < 0.45 ? sideBias : e.z >= o.z ? 1 : -1;
             if (Math.abs(e.x - o.x) <= o.hw + e.radius) {
               moveX = horizDir * 1.4;
-              moveZ = 0.2 * uz;
+              moveZ = 0.25 * uz;
             } else {
               moveZ = vertDir * 1.4;
-              moveX = 0.2 * ux;
+              moveX = 0.25 * ux;
             }
           }
         }
@@ -1149,8 +1255,8 @@ export class MoSim {
     }
   }
 
-  private resolveObstacles(ent: { px?: number; pz?: number; x?: number; z?: number; vx?: number; vz?: number; id?: number }, kind: 'player' | 'enemy') {
-    const r = kind === 'player' ? this.tuning.playerRadius : 0.45;
+  private resolveObstacles(ent: { px?: number; pz?: number; x?: number; z?: number; vx?: number; vz?: number; radius?: number; id?: number }, kind: 'player' | 'enemy') {
+    const r = kind === 'player' ? this.tuning.playerRadius : (ent.radius ?? 0.45);
     const x = kind === 'player' ? ent.px! : ent.x!;
     const z = kind === 'player' ? ent.pz! : ent.z!;
     let nx = x;

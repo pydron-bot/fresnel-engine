@@ -14,7 +14,10 @@ export type GiftId =
   | 'banyanLeaf'
   | 'tallTale'
   | 'eatFirst'
-  | 'knowThatName';
+  | 'knowThatName'
+  | 'hisWatch'
+  | 'porchLight'
+  | 'walkItOff';
 
 export type RoomKind =
   | 'water_puppet_stage'
@@ -23,7 +26,7 @@ export type RoomKind =
   | 'classroom'
   | 'motorbike_river'
   | 'morning_market'
-  | 'altar_room'
+  | 'chapel'
   | 'laughing_pavilion'
   | 'mirror_stage';
 
@@ -125,6 +128,7 @@ export interface EnemyState {
   telegraph?: TelegraphShape;
   phase: 1 | 2 | 3; // Mirror Girl phases
   moveIndex: number;
+  vulnerableTimer: number; // double damage after a well-timed player dodge!
   shadowDelay?: number;
 }
 
@@ -204,6 +208,11 @@ export interface MoState {
   nameStages: string[]; // ['Mơ', 'Mo', 'M', '…']
   nameStage: number; // stripped by Roll Call!
   shellReady: boolean;
+  porchLightUsed: boolean; // Nana: revive once per night at 25 HP
+  hisWatchCooldown: number; // Ông ngoại: world slow cooldown
+  worldSlowTimer: number; // brief 0.6 s slow from His Watch
+  walkItOffPool: number; // Paps: 1/3 of hit recovered over 4 s while moving
+  walkItOffTimer: number;
 
   // Combat timers & buffers
   hitstopTimer: number;
