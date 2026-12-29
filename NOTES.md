@@ -6,6 +6,20 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
+## 2026-12-29 · Job 198: what the owner's reference photographs show
+
+They chose four portraits. The pictures themselves stay with them (two are previews of paid photographs, all show real people), so here is what they have in common, in words. That is what to aim for; mix it, copy nobody.
+
+- **Light:** one large, soft source from the front and a little to the side, a bright plain backdrop (white, cream, dusty pink), hardly any hard shadow, a clear small window in each eye. Ours is dark gray and lit from the side: change that first, it does more than any shape.
+- **Hair is large.** It is wider than the head by a third to a half, rises from the crown, and is made of locks that cross each other. Single fine hairs stand off the outline everywhere, against the light. Darker at the roots, two to four tones along the length. Four cuts: long loose waves with a middle part, falling in front of both shoulders and framing the face; straight, over the shoulders, tucked close to the cheeks; curls to the chin with much volume at the sides; swept back behind the ears and open behind the shoulders.
+- **Hairline:** irregular, with short fine hairs lying on the forehead, soft over 5 to 10 mm. Never an edge.
+- **Skin:** mostly matt, with a soft shine only on the bridge of the nose and the cheekbones. Color changes across the face: redder on cheeks, nose and chin, lighter around the eyes. Freckles differ in size and strength, thick over nose and cheeks, a few on forehead and shoulders, some single moles. Small faults stay in.
+- **Faces:** oval to softly heart shaped, full cheeks, a rounded narrow chin, brows fuller and darker than the hair with single hairs visible, medium eyes with a dark ring around the iris and the upper lid touching it, a nose with a soft round tip, lips with their own color and a blurred edge.
+- **Expression:** calm with the eyes at rest and the mouth closed or barely open; and one wide, real smile with teeth, raised cheeks and narrowed eyes. That smile is a good test for the live expressions.
+- **Neck and shoulders** are seen, slim, with collarbones. Ours need a proper neckline: a plain top with straps or an open collar, always clothed.
+
+All our people are plainly adults, 25 or older, and still of different origins: these qualities apply to every skin and hair type, not only fair ones.
+
 ## 2026-12-29 · Job 198: reference photographs
 
 The owner would like the faces to aspire to a free reference photograph and may pick one or two. The links will be written here. Until then work from the entries below; do not wait.
