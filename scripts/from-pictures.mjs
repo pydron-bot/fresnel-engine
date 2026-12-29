@@ -51,10 +51,16 @@ try {
       assert.ok(stats.triangles > 0);
       const png = await page.locator('canvas').screenshot();
       if (shots) writeFileSync(shots + '/' + (webgl ? 'gl' : 'gpu') + '-' + label + '.png', png);
-      const { data } = PNG.sync.read(png);
+      const { data, width, height } = PNG.sync.read(png);
+      const sample = (8 * width + 8) * 4;
       let count = 0;
-      for (let i = 4; i < data.length; i += 4)
-        if (Math.abs(data[i] - data[0]) + Math.abs(data[i + 1] - data[1]) + Math.abs(data[i + 2] - data[2]) > 60)
+      for (let i = width * 4; i < (height - 1) * width * 4; i += 4)
+        if (
+          Math.abs(data[i] - data[sample]) +
+            Math.abs(data[i + 1] - data[sample + 1]) +
+            Math.abs(data[i + 2] - data[sample + 2]) >
+          60
+        )
           count++;
       console.log(label, stats.triangles, stats.drawCalls, count);
       assert.ok(count > 2700, label + ' is empty');
