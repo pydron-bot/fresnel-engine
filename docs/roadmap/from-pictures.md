@@ -10,6 +10,30 @@ Use a reference sheet to settle shape and proportions before making geometry. Fo
 
 ## Tools
 
-- `node scripts/studio-outline.mjs <sheet.jpg> <capture.png> <comparison.png> x y width height [left right]` aligns a reference rectangle in source pixels to the camera frame. The optional horizontal limits isolate the pose on the sheet. Inspect the reference, render and overlaid outlines. Shadows or pale details can confuse the color threshold.
+- `node scripts/studio-outline.mjs <sheet.jpg> <capture.png> <comparison.png> x y width height [left right top bottom referenceRed]` aligns a reference rectangle in source pixels to the camera frame. The optional horizontal limits isolate the pose on the sheet. Inspect the reference, render and overlaid outlines. Shadows or pale details can confuse the color threshold.
 - `node scripts/studio-skin.mjs` bakes the portrait's diffuse map. The skin mask and target luminance are specific to this [study](../benchmarks/studio-person/study.jpg). Refit them before processing another complexion.
 - [Portrait capture and distance checks](../benchmarks/studio-person/body/README.md) run against the built site. See [lighting](../benchmarks/studio-person/refinement/README.md) for the limits of this approach.
+
+## Try the three comparisons
+
+Run `npm run dev` and open `from-pictures/index.html` under the Vite base. Add `?webgl` to force WebGL 2. Choose **Current · Study** for the old asset on the left and the new one on the right. Drag to orbit. Switch back to **Study** for its own counters. Set **Near**, **Phone**, **Middle** or **Far** manually. These are gallery choices. The cost includes the output pass. The comparison view draws two models and is unsuitable for timing either one.
+
+- [Sedan](../benchmarks/from-pictures/sedan/README.md) uses transverse profiles and a circular fender cutout. Try **Doors** and **Play**. The four tests check moving pivots and [vehicle limits](night-drive.md).
+- [Shepherd](../benchmarks/from-pictures/dog/README.md) uses the animal builder, a fitted groom and a real walk cycle. Inspect the legs and belly in the side view. The denser current coat costs much more up close.
+- [Diner](../benchmarks/from-pictures/diner/README.md) shows all four pieces in one view. Select **Booth**, **Stool**, **Counter** or **Cup sign** to inspect one. **Play** turns the display slowly.
+
+### Repeat the captures
+
+From the repository root, run the block below on a machine with the project's Playwright browser. It starts local preview servers. No deployment is needed.
+
+```sh
+npm run build:site
+npm test -- tests/studioFromPictures.test.ts
+export ROADMAP_SHOTS=/tmp/picture-comparisons
+ROADMAP_SHOTS="$ROADMAP_SHOTS/sedan" node scripts/from-pictures.mjs --item=0 --preview
+ROADMAP_SHOTS="$ROADMAP_SHOTS/dog" node scripts/from-pictures.mjs --item=1 --preview
+ROADMAP_SHOTS="$ROADMAP_SHOTS/diner" node scripts/from-pictures.mjs --item=2 --preview
+node scripts/from-pictures-overlays.mjs
+```
+
+For a new subject duplicate one crop in the overlay script. The last five optional numbers bound the reference column and row and set its background threshold. Orange traces the study and teal the generated mesh. Compare landmarks such as the ground, axles or seat top. Correct the broad outline first and render again. On the next pass look at holes, moving parts, highlights and readability in the phone view. The profiles and pivot positions are shared across tiers in `examples/from-pictures/`. Each builder chooses what to simplify. The scripts cannot infer working joints, material response or hidden construction from a drawing.
