@@ -1,5 +1,13 @@
 # Studio work log
 
+## 72 f · Close-up study · 617fbb9b
+
+[Glance](https://github.com/pydron-bot/mo-game/blob/617fbb9b/docs/art/fit/look.jpg) · [Lift](https://github.com/pydron-bot/mo-game/blob/617fbb9b/docs/art/fit/lift.jpg) · [Tap](https://github.com/pydron-bot/mo-game/blob/617fbb9b/docs/art/fit/tap.jpg) · [Guide](https://github.com/pydron-bot/mo-game/blob/617fbb9b/docs/art/child-model.md#tap-it-back).
+
+In the dev server open /src/people/gesture.html. Both arms follow the bowl with the engine's two-bone solver. The detail channels cover pupil direction, blink, brow, mouth and all ten fingers. The first test found the tapping finger inside the glaze. With the revised curl the nearest sampled vertex is 0.24 mm from the rim on beat one and lifts to 21.23 mm. I checked 151 frames, both palms after rotating the stage, five views, the slider, camera switch and play controls. Type-check, all 27 game tests, production build, software WebGPU and phone-size WebGL 2 passed. No phone hardware measurement. This is a standalone pose study. The other digits use a fixed curl and the game actor and engine pin are unchanged.
+
+The hall still awaits approval. I will start 73 on feat/child-moves from this commit and hold further room paintings.
+
 ## 72 e · Family review · 31659a0b
 
 [Four turnarounds](https://github.com/pydron-bot/mo-game/blob/31659a0b/docs/art/family.jpg) · [Scale and performance notes](https://github.com/pydron-bot/mo-game/blob/31659a0b/docs/art/family.md). The assigned family branch starts at 3da1a8d. I checked the 1024 × 1536 JPEG, 288,805 bytes. Mom, Dad, Nana and Paps each have front, profile, back, rest and laughter plus an overhead row. The child beside Mom is for scale. The unicorn on the fitting sheet is the detailed costume reference. Portrait page layout instead of landscape. All faces are invented from the words alone. No Grandma or home for her. No adult models in this step.
