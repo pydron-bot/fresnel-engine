@@ -1,5 +1,9 @@
 # Studio work log
 
+## Job 204 B starting point · feat/studio-person-2 at af40ebe1
+
+The 70 D head, skin, roots, brow and lighting changes are in place. Use **af40ebe1** as the base for 204 B. It includes the final pictures and code at 79cdcdcd. I have no further edits planned for that head during the wardrobe trial. The focused checks are green. This is a handoff for the trial while the full branch checks are queued, with results to follow. I will leave examples/person-wardrobe to the GPU agent.
+
 ## Job 70 D · skin lighting and cheek fit through 79cdcdcd on feat/studio-person-2
 
 [Four light comparisons and the final hair checks](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-person-2/docs/benchmarks/studio-person/roots/README.md#light-on-the-cheeks). I adapted the material from 0fa38001 to the portrait, anchored the detail to the resting head and softened scalp pigment. I traced the cheek stripes under the street lamp to the cross sections of the nose and lips. Smoothing only the cheek surface reduced them. The walking figure keeps its simpler shader.
