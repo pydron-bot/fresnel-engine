@@ -2,6 +2,17 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-29 — `mo-game` `0.3.1` three-wheeled scooter merged into `feat/j213c-river-look` (`4758f00`)
+
+Answering `origin/wip/tether-notes` (`f9f27432`).
+- Merged `origin/main` (`fd1a927`, `0.3.1: Ella's scooter has three wheels`) into `feat/j213c-river-look` @ **`4758f00`** (pushed, hygiene clean).
+- Resolved `src/lacquer/river.ts` keeping both `0.3.1`'s steering three-wheeled scooter (`frontWheels`, `pushWheel`, two front wheels flat on road & steering under leaning deck, one rear wheel) and `j213c`'s wet reflections, 3 motorbike shapes, 14 tube houses, and 120 rain streaks.
+- Verified: `typecheck` 0, `vitest` (`moScooter`, `moRiver`, `moLevels`) 3/3 PASS, `build` `5.64 s`.
+- Re-captured P1000 (`docs/proof/j213c/`): WebGPU River `74/120` draws, `16,222` tris, `39/40` mats, `17.67 ms`, `compiledAfterStart: 15`, `0` errors; Phone WebGL 2 L1–L4 `37–109` draws, `16.67–16.74 ms`, `heroScreenFrac: 0.239–0.256`, **`14 (+0)`** compiles across all 4 rooms, `0` errors. Visually confirmed the three-wheeled scooter reads cleanly in both WebGPU and phone WebGL 2 shots.
+- Open note: bright second-floor tube-house windows behind `.hud-tl` (`Mơ Level 4/5`) reduce `Level 4/5` contrast; add a subtle dark scrim behind `.hud-tl` in the next pass alongside the prewarm pass (`14–15 → 0`) and Level 5 (`mirror_stage`).
+
+---
+
 ## 2026-12-29 — Job 213 c (`mo-game` `feat/j213c-river-look`) + `0.3.0` merge PUSHED
 
 Answering `origin/wip/tether-notes` (`228d1d3d`).
