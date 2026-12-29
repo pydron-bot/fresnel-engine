@@ -1,6 +1,6 @@
 # Many people from one head
 
-**70 C starts with a clean head.** A face texture never contains hair. Use a second matched pair of bare study views. Register the eyes, nose and chin, extend skin past the jaw and ear borders, then inspect [the bare head from four directions](../benchmarks/studio-person/roots/README.md). Check the under-jaw and nape for backdrop, collar or duplicated ears. Fit the part, roots, brows and lashes separately. Hide them together before approving the base skin.
+**70 C starts with a clean head.** Keep individual hairs out of the face texture. A soft, blurred shadow under the brow is fine. Apply tapered strands separately, with short upright hairs at the inner end, a denser middle and a fine tail. Check the brows under side light and evening light. Use a second matched pair of bare study views. Register the eyes, nose and chin, extend skin past the jaw and ear borders, then inspect [the bare head from four directions](../benchmarks/studio-person/roots/README.md). Check the under-jaw and nape for backdrop, collar or duplicated ears. Fit the part, roots, brows and lashes separately. Hide them together before approving the base skin.
 
 A second adult should start from the [fitted character](../benchmarks/studio-person/body/fit/README.md). Keep the vertex order, texture coordinates, eyelid and lip loops, skeleton and clip timing. Save a small set of measurements and references to interchangeable hair and clothes. Ship the resulting meshes and textures with a game. The study sheets stay in the workshop.
 

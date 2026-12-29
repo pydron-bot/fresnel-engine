@@ -336,12 +336,12 @@ export function eyes(phone: boolean) {
       const length = 3 + 14 * lift + 3 * jitter;
       lashes.grid(1, 1, (t, v) => {
         const edge = contour(
-          sign * (x + v * length + t * (1 - v) * (phone ? 1.45 : 0.95) * (1 - 0.58 * tail)),
+          sign * (x + v * length + t * (1 - v) * (phone ? 1.18 : 0.8) * (1 - 0.58 * tail)),
           root + v * (-10 + 5 * lift + 10 * tail + Math.sin(13.8 * i) * 3),
           false,
         );
         edge.p.z += 0.00038;
-        edge.color = new T.Color(i % 3 ? 0x654432 : 0x795542);
+        edge.color = new T.Color(i % 3 ? 0x78533a : 0x87644a);
         return edge;
       });
     }

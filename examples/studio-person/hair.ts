@@ -439,7 +439,7 @@ function rootMask() {
       const rise = (0.22 + 0.78 * noise()) * (1 - 0.56 * temple);
       const bow = 30 * (noise() - 0.5);
       c.strokeStyle = 'rgba(255,255,255,' + (0.12 + 0.4 * noise()) + ')';
-      c.lineWidth = 0.22 + 0.72 * noise();
+      c.lineWidth = 0.23 + 0.71 * noise();
       c.beginPath();
       c.moveTo(x, y);
       c.bezierCurveTo(x + drift * 0.42, y + bow, x + drift * 0.67, y - 29 * rise + bow, x + drift, y - 102 * rise);
@@ -447,12 +447,24 @@ function rootMask() {
     }
     // A short fade opens the part only under the main waves.
     c.globalCompositeOperation = 'destination-out';
-    const part = c.createLinearGradient(0, 0, 29, 0);
+    const part = c.createLinearGradient(0, 0, 24, 0);
     part.addColorStop(0, '#000');
     part.addColorStop(1, '#0000');
     c.fillStyle = part;
     c.fillRect(0, 0, 29, 182);
     c.globalCompositeOperation = 'source-over';
+    // A few hairs cross the part at different angles. Leave a faint,
+    // irregular line of scalp between the two sides.
+    for (let i = 0; i < 94; i++) {
+      const y = 13 + 112 * noise();
+      const dy = -10 + 31 * noise();
+      c.strokeStyle = 'rgba(255,255,255,' + (0.18 + 0.57 * noise()) + ')';
+      c.lineWidth = 0.24 + 1.05 * noise();
+      c.beginPath();
+      c.moveTo(-1, y);
+      c.quadraticCurveTo(17, y + dy, 56 + 70 * noise(), y - 34 * noise());
+      c.stroke();
+    }
     // Soft brow bed with broken margins. Use the last quarter of this
     // mask so changing the hairstyle never paints the diffuse atlas.
     for (let i = 0; i < 768; i++) {
@@ -462,7 +474,7 @@ function rootMask() {
       const y = 226 + Math.sin(8 * u);
       const tint = c.createLinearGradient(0, y - r, 0, y + r);
       for (const t of [0, 0.25, 0.5, 0.75, 1])
-        tint.addColorStop(t, 'rgba(255,255,255,' + 0.61 * fade * Math.sin(t * Math.PI) ** 2 + ')');
+        tint.addColorStop(t, 'rgba(255,255,255,' + 0.69 * fade * Math.sin(t * Math.PI) ** 2 + ')');
       c.fillStyle = tint;
       c.fillRect(i, 195, 1, 61);
     }
@@ -513,8 +525,9 @@ export function roots(phone: boolean) {
           34 * u +
           Math.max(0, t) ** 1.52 * 273 +
           5 * Math.sin(33 * u + sign) -
-          (107 + 60 * u) * v;
-        const s = 17 + (2 * v - 2 * Math.sin(6 * v)) * (1 - u) + sign * (-3 + u * (sign > 0 ? 216 : 249));
+          (107 + 60 * u) * v -
+          32 * v ** 4 * (1 - u);
+        const s = 17 + (1.5 * v - 3.2 * Math.sin(9 * v)) * (1 - u) + sign * (-4 + u * (sign > 0 ? 217 : 250));
         const p = scalp(s, y);
         p.z += 0.001 + v * v * 0.003;
         p.x += sign * (0.001 + v * 0.001) * u * u;
