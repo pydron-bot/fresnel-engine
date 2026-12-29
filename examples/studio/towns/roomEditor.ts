@@ -29,7 +29,12 @@ export function editRoom(
   report: (s: string, warn?: boolean) => void,
 ) {
   let draft = original.room ?? freshRoom(original.kind === 'diner' ? 'diner' : 'motel', original.seed);
-  let index = 0;
+  const firstPiece = () =>
+    Math.max(
+      0,
+      roomPlan(draft).items.findIndex((a) => a.kind === 'booth' || a.kind === 'bed'),
+    );
+  let index = firstPiece();
   const history: { draft: RoomDesign; index: number }[] = [];
   const swap = select('swap'),
     piece = select('piece'),
@@ -97,10 +102,20 @@ export function editRoom(
     history.push({ draft, index });
     if (history.length > 60) history.shift();
     draft = next;
-    if (reset) index = 0;
+    if (reset) index = firstPiece();
     display();
     show();
-    report(reset ? 'New layout. Undo restores the last one.' : 'Draft updated. Save to keep this room.');
+    report(
+      house().kind !== original.kind
+        ? 'This will replace the ' +
+            labels[original.kind].toLowerCase() +
+            ' with a ' +
+            labels[house().kind].toLowerCase() +
+            '.'
+        : reset
+          ? 'New layout. Undo restores the last one.'
+          : 'Draft updated. ' + el('attach').textContent + ' to keep it.',
+    );
   }
   function move(to: Placement) {
     try {

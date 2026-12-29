@@ -103,6 +103,9 @@ function ground(p: Plan, map: MapFile) {
 export async function townView(host: HTMLElement) {
   const renderer = await studio();
   const phone = matchMedia('(pointer:coarse)').matches;
+  host.dataset.backend = (renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend
+    ? 'WebGPU'
+    : 'WebGL 2';
   renderer.setPixelRatio(Math.min(devicePixelRatio, phone ? 1.25 : 1.75));
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = T.PCFShadowMap;
@@ -165,7 +168,7 @@ export async function townView(host: HTMLElement) {
   sheet.colorSpace = T.SRGBColorSpace;
   const sign = new T.Mesh(new T.PlaneGeometry(8, 0.9), new T.MeshBasicMaterial({ map: sheet }));
   scene.add(sign);
-  let clearRoom: (() => void) | undefined;
+  let active: { house: House; look: (angle: RoomAngle) => void; dispose: () => void } | undefined;
   function perspective(fov: number, near: number, min: number, polar: number) {
     camera.fov = fov;
     camera.near = near;
@@ -191,33 +194,37 @@ export async function townView(host: HTMLElement) {
     root.rotation.y = a;
     root.add(floor.surface);
     scene.add(root);
-    clearRoom = () => {
+    const dispose = () => {
       mat.map?.dispose();
       mat.dispose();
       room.dispose();
       delete host.dataset.interior;
     };
     host.dataset.interior = h.id;
-    perspective(70, 0.035, 0.08, Math.PI * 0.9);
-    const at = (x: number, y: number, z: number) => root.localToWorld(new T.Vector3(x, y, -z));
-    const door = p.entry.x,
-      mid = p.width / 2,
-      back = p.rooms[0].bounds.d;
-    if (angle === 'Door') {
-      camera.position.copy(at(door, 1.58, -3.4));
-      orbit.target.copy(at(door, 1.38, 1));
-    } else if (angle === 'Outside') {
-      camera.position.copy(at(mid, 1.52, back * 0.7));
-      orbit.target.copy(at(door, 1.48, -1));
-    } else {
-      camera.position.copy(at(door, 1.56, 0.56));
-      orbit.target.copy(at(p.kind === 'diner' ? mid * 2 - door : mid, 1.21, back * 0.57));
+    function look(angle: RoomAngle) {
+      perspective(70, 0.035, 0.08, Math.PI * 0.9);
+      const at = (x: number, y: number, z: number) => root.localToWorld(new T.Vector3(x, y, -z));
+      const door = p.entry.x,
+        mid = p.width / 2,
+        back = p.rooms[0].bounds.d;
+      if (angle === 'Door') {
+        camera.position.copy(at(door, 1.58, -3.4));
+        orbit.target.copy(at(door, 1.38, 1));
+      } else if (angle === 'Outside') {
+        camera.position.copy(at(mid, 1.52, back * 0.7));
+        orbit.target.copy(at(door, 1.48, -1));
+      } else {
+        camera.position.copy(at(door, 1.56, 0.56));
+        orbit.target.copy(at(p.kind === 'diner' ? mid * 2 - door : mid, 1.21, back * 0.57));
+      }
+      sign.visible = false;
+      sun.target.position.copy(orbit.target);
+      sun.position.copy(orbit.target).add(new T.Vector3(-65, 94, 47));
+      orbit.update();
+      redraw();
     }
-    sign.visible = false;
-    sun.target.position.copy(orbit.target);
-    sun.position.copy(orbit.target).add(new T.Vector3(-65, 94, 47));
-    orbit.update();
-    redraw();
+    active = { house: h, dispose, look };
+    look(angle);
   }
   function focus(p: Plan, h?: House) {
     perspective(46, 0.25, 7, Math.PI * 0.485);
@@ -285,6 +292,18 @@ export async function townView(host: HTMLElement) {
     async replace(p: Plan, m: MapFile, h?: House, angle?: RoomAngle) {
       const open = angle && h?.room ? h : undefined;
       const id = ++revision;
+      if (
+        !host.dataset.busy &&
+        active &&
+        open &&
+        angle &&
+        active.house.room === open.room &&
+        active.house.id === open.id
+      ) {
+        host.dataset.rebuilt = '0';
+        active.look(angle);
+        return;
+      }
       host.dataset.busy = 'true';
       // Group by permanent parcel number, never by drawing order. An edit
       // repaints one 768 px tile of at most seven, under one 2048² sheet.
@@ -322,14 +341,15 @@ export async function townView(host: HTMLElement) {
       host.dataset.rebuilt = String(rebuilt);
       if (land) {
         land.removeFromParent();
+        land.dispatchEvent({ type: 'dispose' } as never);
         land.geometry.dispose();
         land.material.dispose();
       }
       land = ground(p, m);
       scene.add(land);
       delete host.dataset.busy;
-      clearRoom?.();
-      clearRoom = undefined;
+      active?.dispose();
+      active = undefined;
       if (open && angle) enter(open, angle);
       else focus(p, h);
     },
