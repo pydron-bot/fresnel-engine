@@ -34,8 +34,8 @@ type Ring = [
   centerZ: number,
   tint?: number,
 ];
-const blue = 0x282a42,
-  pine = 0x30493e,
+const blue = 0x202934,
+  pine = 0x26382f,
   peach = 0xcf9274,
   leather = 0xeee3cb,
   gum = 0x9d7044;
@@ -132,7 +132,13 @@ function trousers(g: Surface, weights: Weight[], high: boolean) {
           const y = h + ridge(h - 92, 32) * 2.7 * Math.sin(3 * a);
           // Lift the outseam and pick out the top-stitch and waistband.
           const border = i === cols ? 1.55 : i === 0 ? 0.68 : 1;
+          // Raised fibres wear first on the knees, thighs and seat.
+          const worn =
+            front > 0
+              ? 0.38 * ridge(h - 470 + along * 23, 68) + 0.25 * ridge(h - 697, 113)
+              : 0.2 * ridge(h - 848, 91);
           const wash =
+            (1 + spread * worn + 0.06 * Math.cos(28 * a + h / 23)) *
             border *
             (1 + relief * 0.064 + 0.08 * Math.sin(11 * a + sign * h * 0.009)) *
             (h === 953 || h === 97 ? 0.54 : front > 0 && h >= 862 && i === 1 ? 0.76 : 1);
@@ -169,8 +175,10 @@ function trousers(g: Surface, weights: Weight[], high: boolean) {
                 p = g.vertices[idx].p.clone();
               const y = Math.round(1000 * p.y);
               const edge = i === start || i === end || y === 953 || y === (front < 0 ? 829 : 900);
+              // A shallow point on the back pocket, with the same wash as the seat.
+              if (front < 0 && y === 829) p.y += 0.023 * Math.abs((2 * (i - start)) / (end - start) - 1);
               p.z += front * (edge ? 0.003 : 0.004);
-              g.vertices.push({ p, color: new T.Color().setScalar(edge ? 1.48 : 1.01) });
+              g.vertices.push({ p, color: g.vertices[idx].color!.clone().multiplyScalar(edge ? 1.05 : 0.83) });
               weights.push(weights[idx]);
             }
           }
@@ -199,7 +207,7 @@ function clothing(level: number) {
     weights: Weight[] = [];
   const count = high ? 34 : near ? 12 : tiny ? 6 : 9;
   const twill: number[] = [];
-  function rings(sign: number, rows: Ring[], weight: (height: number) => Weight, n = count) {
+  function rings(sign: number, rows: Ring[], weight: (height: number) => Weight, n = count, hand = false) {
     g.grid(
       n,
       rows.length - 1,
@@ -208,13 +216,18 @@ function clothing(level: number) {
         const [h, w, d, x, z, tint = blue] = rows[j];
         const pleat = tint === blue && !tiny ? Math.sin(4 * a + j) * 1.9 : 0;
         weights.push(weight(h));
+        // Taper the fingers about the wrist, darken each crease and warm the knuckles.
+        const scale = hand ? lerp(0.89, 1, smooth(h, 781, 845)) : 1;
+        const knuckle = hand && (h === 748 || h === 728 || h === 774);
+        const shade = hand ? (knuckle ? 0xbb775c : 0xc9896b) : tint;
+        const light = hand ? 0.89 + 0.17 * Math.sin(a) - 0.08 * Math.cos(a) : 0.92 - 0.08 * Math.cos(a);
         return {
           p: new T.Vector3(
-            sign * (x + (w + pleat) * Math.sin(a)),
-            h,
-            z - (d + pleat) * Math.cos(a),
+            sign * (201 + (x - 201 + (w + pleat) * Math.sin(a)) * scale),
+            hand ? 815 + (h - 815) * scale : h,
+            (z - (d + pleat) * Math.cos(a)) * scale,
           ).multiplyScalar(0.001),
-          color: new T.Color(tint).multiplyScalar(0.92 - 0.08 * Math.cos(a)),
+          color: new T.Color(shade).multiplyScalar(light),
         };
       },
       sign > 0,
@@ -275,12 +288,13 @@ function clothing(level: number) {
         [122, 38, 54, 83, 0, leather],
         [86, 48, 79, 83, 12, leather],
         [62, 51, 115, 83, 47, leather],
-        [46, 53, 132, 83, 63, leather],
+        [46, 53, 132, 83, 63, 0xdbcdb4],
+        ...(near ? [[36, 54, 132, 83, 63, 0xb29d80]] : []),
         [28, 54, 132, 83, 63, leather],
-        [26, 55, 133, 83, 63, gum],
+        [26, 55, 133, 83, 63, 0xbc9463],
         [4, 54, 131, 83, 63, gum],
         [2, 1, 1, 83, 62, gum],
-      ].map(([y, w, d, x, z, t]) => [y * 0.95, w * 0.88, d * 0.9, x, z * 0.9, t] as Ring),
+      ].map(([y, w, d, x, z, t]) => [y * 0.95, w * 0.819, d * 0.837, x, z * 0.837, t] as Ring),
       fixed(foot),
     );
     const hand: HumanoidBone = s === 'L' ? 'handL' : 'handR';
@@ -297,6 +311,7 @@ function clothing(level: number) {
       palm.map(([y, w, d, x, z]) => [y, w, d, x, z, peach]),
       (h) => [s === 'L' ? 'lowerArmL' : 'lowerArmR', hand, 1 - smooth(h, 783, 848)],
       near ? 10 : 6,
+      true,
     );
     if (near) {
       for (let k = 0; k < 4; k++) {
@@ -313,6 +328,7 @@ function clothing(level: number) {
           ],
           fixed(hand),
           high ? 12 : 5,
+          true,
         );
       }
       rings(
@@ -326,6 +342,7 @@ function clothing(level: number) {
         ],
         fixed(hand),
         high ? 14 : 6,
+        true,
       );
       for (let l = 0; l < (high ? 6 : 4); l++) {
         g.grid(4, 2, (u, v) => {
@@ -333,9 +350,9 @@ function clothing(level: number) {
           const y = 94 - l * 7 + (high ? 0 : -l * 3);
           return {
             p: new T.Vector3(
-              sign * (83 + (u - 0.5) * 50),
+              sign * (83 + (u - 0.5) * 46),
               y * 0.95 - 7 * v + Math.sin(Math.PI * u) * 7,
-              85 + l * (high ? 11.7 : 16.2) + v * 6,
+              (85 + l * (high ? 11.7 : 16.2) + v * 6) * 0.93,
             ).multiplyScalar(0.001),
             color: new T.Color(v === 0 ? 0xa58a67 : 0xfff9e7),
           };
@@ -443,8 +460,9 @@ function clothing(level: number) {
       tileMeters: 0.032,
       relief: 0.07,
       baseColor: blue,
-      altColor: 0x434562,
-      accentColor: 0x191b2a,
+      altColor: 0x40526a,
+      accentColor: 0x101a26,
+      sheen: 0.13,
     });
     denim.material.vertexColors = true;
     (geometry as T.Mesh).material = [geometry.material, denim.material];

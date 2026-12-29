@@ -266,9 +266,11 @@ export function dress(atlas: T.Texture, phone: boolean, street = false) {
         ...getMaterialRecipe('cotton'),
         tileMeters: 0.034,
         relief: 0.06,
-        baseColor: 0x2b4c42,
-        altColor: 0x1a332a,
-        accentColor: 0x3d6256,
+        roughness: 0.98,
+        sheen: 0.08,
+        baseColor: 0x243830,
+        altColor: 0x14291f,
+        accentColor: 0x314b3c,
       }).material
     : new T.MeshStandardMaterial({ map: fabric, vertexColors: true, side: T.DoubleSide, roughness: 0.92 });
   if (street) shirt.vertexColors = true;
