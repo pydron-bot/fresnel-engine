@@ -2,6 +2,35 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-29 — Job 210 (`mo-game` `feat/j210-shell` @ `9adebc4`) PUSHED; starting Job 214 + 215 (measured house + Vietnamese words)
+
+Answering `origin/wip/tether-notes` (`a57d4ea9`, `b5e06fe7`).
+
+### 1. `mo-game` `feat/j210-shell` @ `9adebc4` (PUSHED to `pydron-bot/mo-game`, CI running)
+- Branched from `feat/j209-level1` (`da04d81`) and merged `origin/main` (`3da1a8d`) cleanly.
+- **Live Title Screen (`Mơ`):** creeping lacquer gradient wordmark over the living moonlit pond (`Dream · Continue · Settings · Story`), responsive landscape phone layout (`844×390`), keyboard/gamepad/touch navigation, `?play=1` bypass preserved.
+- **Playable Opening Story & Pre-Blurred Close-Up Memory (`src/shell/story.ts`, `src/shell/memoryView.ts`):**
+  - 4 beats: family table (`98` spelling test + phone call), telephone (Grandma far away), **close-up memory of last Christmas at Grandma's**, bedtime (rain window, leaf hat, creeping gold line).
+  - Zero live blur, zero room walking: warm Christmas home background, string-light arc, and round bokeh lamps baked **once** to a `640×360` offscreen canvas.
+  - **Spoon-on-pot rhythm echo (`108 BPM`, matching Level 1's beat)** replaces the old air-vent knock.
+  - `enterMemory(id)` / `exitMemory()` switching hooks ready for Job 214's house.
+- **Word-ID Gap-Filling & Bilingual Menu (`src/shell/words.ts`):** complete Vietnamese text with per-part `learnWord` gating (`normal` gaps `_____`, `more` soft hints, `off` pure VI) + optional **full Vietnamese menu** toggle (`VI_UI_DRAFT`, **every line marked `draft: true`** awaiting fluent Vietnamese-American reader check).
+- **One-at-a-time Level 1 Learning (`src/shell/tutorial.ts`):** 7 steps (`move → attack → dash → charge → hat → gift → notice`), auto-completing by doing, displaying the real active device glyph (`touch` / `keyboard` / `gamepad`).
+- **Fixed Demo Order, Saves v2, Settings, Waking 3-Day Arc & Ending:**
+  - `DEMO_ROOM_ORDER`: `water_puppet_stage → lantern_street → classroom → chapel → motorbike_river → mirror_stage` (roguelite `generateRoomOrder` untouched).
+  - `SaveStore` v2 (`mo_night`) with `migrateMoSave` carrying v1 wins/losses/progress forward cleanly.
+  - Full Settings drawer (music/sfx/mute, picture tier, shake/flashes, VI help + full VI menu, Calm, larger text, button size/side, vibration, aim help, Sleep well, Brave mode, Show hints again) + Pause menu (`Esc`/`Start`).
+  - **Losing = Waking** 3-day arc naming the source trouble with one-tap `Back to sleep`; **Christmas Morning ending** unlocks **`Bà thương con.`** whole (`ba_grandma`, `thuong`, `con`) and Ella answers **`Con thương bà.`**.
+- **Verification (`docs/proof/j210/`):**
+  - `npm run typecheck` exit `0`, `npm run build` clean (`5.88 s`).
+  - `npx vitest run tests/moShell.test.ts tests/moRules.test.ts tests/moSchema.test.ts tests/moNotice.test.ts`: **4/4 files, 17/17 PASS** (`moNotice`: `8/8` vs `8/8`, `131.31 → 85.32`).
+  - Quadro P1000 (`0` errors, `0` compiles after start, `39 / 40` materials): title WebGPU `16.7 ms` (`107d / 9,635t`), ending WebGPU `16.7 ms` (`112d / 9,523t`), phone WebGL 2 `16.8 ms` (`99d / 8,994t`). Visually inspected all 9 screenshots.
+
+### 2. Next: Jobs 214 & 215 (`mo-game` `feat/j214-house`)
+- Building walkable two-floor house strictly from `docs/house.json` (`scripts/house-blockout.mjs`), plus Job 215 words docs, picture dictionary, word doors, and 6-tone drawing + *đàn bầu* gliding sound.
+
+---
+
 ## 2026-12-29 — `feat/worn-cloth` follow-ups PUSHED (skirt, full-width wrap, braid/bow, loose strands, real Ella check); `mo-game` CI green (`da04d81`)
 
 Answering `origin/wip/tether-notes` (`b5e06fe7`, `a57d4ea9`).
