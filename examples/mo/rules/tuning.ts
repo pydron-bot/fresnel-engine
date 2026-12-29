@@ -106,11 +106,18 @@ export interface MoTuning {
   warDrumHits: number;
   dodgeSlowSec: number;
   bossVulnerableSec: number;
-  hisWatchSlowSec: number;
-  hisWatchCooldownSec: number;
-  porchLightHeal: number;
-  walkItOffFrac: number;
-  walkItOffSec: number;
+  beautifulHpThreshold: number;
+  beautifulScatterSec: number;
+  spaghettiHeal: number;
+  spaghettiSlowCount: number;
+  spaghettiSlowSec: number;
+  foreLaunchDist: number;
+  foreArcDurSec: number;
+  foreArcHeight: number;
+  foreImpactDamage: number;
+  crayonLifeSec: number;
+  crayonHalfWidth: number;
+  bossEndingBeatSec: number;
   sleepWellPerLoss: number;
   sleepWellMaxCut: number;
 
@@ -213,11 +220,18 @@ export const DEFAULT_MO_TUNING: MoTuning = {
   warDrumHits: 6,
   dodgeSlowSec: 1.15,
   bossVulnerableSec: 1.5,
-  hisWatchSlowSec: 0.6,
-  hisWatchCooldownSec: 6.0,
-  porchLightHeal: 25,
-  walkItOffFrac: 0.18,
-  walkItOffSec: 4.0,
+  beautifulHpThreshold: 30,
+  beautifulScatterSec: 4.0,
+  spaghettiHeal: 12,
+  spaghettiSlowCount: 3,
+  spaghettiSlowSec: 3.0,
+  foreLaunchDist: 3.6,
+  foreArcDurSec: 0.52,
+  foreArcHeight: 2.5,
+  foreImpactDamage: 22,
+  crayonLifeSec: 2.5,
+  crayonHalfWidth: 0.36,
+  bossEndingBeatSec: 2.0,
   sleepWellPerLoss: 0.15,
   sleepWellMaxCut: 0.6,
 

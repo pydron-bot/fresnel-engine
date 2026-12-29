@@ -400,11 +400,13 @@ function syncHUD() {
     document.body.classList.add('boss-on');
     bossBar.classList.add('show');
     bossFill.style.width = `${Math.max(0, (boss.hp / boss.maxHp) * 100)}%`;
-    bossLabel.textContent = boss.state === 'offer_hand'
-      ? 'Walk closer or press E — take her hand'
-      : boss.phase === 2
-        ? `Con Nhà Người Ta · New moves ${s.bossScorePlayer}/${sim.tuning.mirrorPhase2PointsTarget} (Mirror ${s.bossScoreMirror})`
-        : 'Con Nhà Người Ta';
+    bossLabel.textContent = s.bossEndingTimer > 0
+      ? "You're beautiful."
+      : boss.state === 'offer_hand'
+        ? 'Walk closer or press E — take her hand'
+        : boss.phase === 2
+          ? `Con Nhà Người Ta · New moves ${s.bossScorePlayer}/${sim.tuning.mirrorPhase2PointsTarget} (Mirror ${s.bossScoreMirror})`
+          : 'Con Nhà Người Ta';
   } else {
     document.body.classList.remove('boss-on');
     bossBar.classList.remove('show');
@@ -466,6 +468,9 @@ function frame(now: number) {
       } else if (ev.kind === 'gift') {
         audio.gift();
         renderer.spawnBurst(ev.x, ev.z, 14, true);
+      } else if (ev.kind === 'fore_tock') {
+        audio.foreTock();
+        renderer.spawnBurst(ev.x, ev.z, 12, true);
       }
     }
     acc -= MO_DT;

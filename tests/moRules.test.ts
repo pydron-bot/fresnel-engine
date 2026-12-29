@@ -448,9 +448,10 @@ describe('Mơ pure-TS rules (Job 206 b)', () => {
     expect(rcSim.state.nameStage).toBe(0);
   });
 
-  it('defines all 13 gifts, enforces balanced solo gift impact (<=15/100), and verifies chapel + family gifts', async () => {
-    expect(MO_GIFTS).toHaveLength(13);
+  it('defines all 14 family/tale gifts, enforces balanced solo gift impact (<=15/100), and verifies every new mechanic', async () => {
+    expect(MO_GIFTS).toHaveLength(14);
     expect(hasWaveHatSynergy(['risingWater', 'turtleClaw'])).toBe(true);
+    expect(MO_GIFTS.find((g) => g.id === 'someoneBesideMe')?.short).toBe('?');
 
     // Hit-count sanity (light swing = 16 dmg): Whisper 2-3 hits, Roll Call 8-10, Perfect Score 8-10!
     expect(Math.ceil(DEFAULT_MO_TUNING.whisperHp / DEFAULT_MO_TUNING.staffDamage1)).toBeGreaterThanOrEqual(2);
@@ -460,16 +461,74 @@ describe('Mơ pure-TS rules (Job 206 b)', () => {
     expect(Math.ceil(DEFAULT_MO_TUNING.perfectHp / DEFAULT_MO_TUNING.staffDamage1)).toBeGreaterThanOrEqual(8);
     expect(Math.ceil(DEFAULT_MO_TUNING.perfectHp / DEFAULT_MO_TUNING.staffDamage1)).toBeLessThanOrEqual(10);
 
-    // Nana · Porch Light revives once at 25 HP
-    const plSim = new MoSim(9);
-    plSim.state.gifts.push('porchLight');
-    plSim.state.hp = 1;
-    plSim.state.hurtInvuln = 0;
-    plSim.state.enemies = [{ ...plSim.state.enemies[0], kind: 'roll_call', x: 0, z: 3.4, state: 'windup', telegraph: { kind: 'arc', x: 0, z: 3.4, dirX: 0, dirZ: 1, radius: 3.6, length: 3.6, arcRad: 1.5, heavy: true, elapsed: 0.97, duration: 0.98, sourceId: 1 } }];
-    plSim.step({});
-    expect(plSim.state.porchLightUsed).toBe(true);
-    expect(plSim.state.hp).toBe(25);
-    expect(plSim.state.phase).toBe('playing');
+    // Bà ngoại · Beautiful: below 30 HP once a room scatters Whispers 4 s and lifts Roll Call weakening!
+    const bSim = new MoSim(9);
+    bSim.state.gifts.push('beautiful');
+    bSim.state.hp = 32;
+    bSim.state.nameStage = 2;
+    bSim.state.hurtInvuln = 0;
+    bSim.state.enemies = [{ ...bSim.state.enemies[0], kind: 'whisper', x: 0, z: 3.4, state: 'windup', telegraph: { kind: 'line', x: 0, z: 3.4, dirX: 0, dirZ: 1, radius: 0.72, length: 2.95, arcRad: 0, heavy: false, elapsed: 0.57, duration: 0.58, sourceId: 1 } }];
+    bSim.step({});
+    expect(bSim.state.beautifulUsedRoom).toBe(true);
+    expect(bSim.state.whisperScatterTimer).toBeCloseTo(4.0, 1);
+    expect(bSim.state.nameStage).toBe(0);
+
+    // Ông ngoại · Someone Beside Me: once a night, a blow from behind does nothing!
+    const oSim = new MoSim(10);
+    oSim.state.gifts.push('someoneBesideMe');
+    oSim.state.facingX = 0;
+    oSim.state.facingZ = -1; // facing north; attack from south (z > pz) is behind her!
+    oSim.state.hurtInvuln = 0;
+    oSim.state.enemies = [{ ...oSim.state.enemies[0], kind: 'roll_call', x: 0, z: 6.2, state: 'windup', telegraph: { kind: 'arc', x: 0, z: 6.2, dirX: 0, dirZ: -1, radius: 3.6, length: 3.6, arcRad: 1.5, heavy: true, elapsed: 0.91, duration: 0.92, sourceId: 1 } }];
+    const hpStart = oSim.state.hp;
+    oSim.step({});
+    expect(oSim.state.someoneBesideMeUsed).toBe(true);
+    expect(oSim.state.hp).toBe(hpStart);
+
+    // Nana · Spaghetti Night: +12 HP after fight room, slows first 3 enemies of next room for 3 s!
+    const nSim = new MoSim(11);
+    nSim.state.gifts.push('spaghettiNight');
+    nSim.state.hp = 60;
+    nSim.state.enemies = [];
+    nSim.state.pendingWaves = [];
+    nSim.step({});
+    expect(nSim.state.hp).toBe(60 + 16 + 12);
+    expect(nSim.state.spaghettiSlowNext).toBe(3);
+
+    // Paps · Fore!: charged swing launches light Whisper in high arc & hurts another enemy it hits!
+    const fSim = new MoSim(12);
+    fSim.state.gifts.push('fore');
+    fSim.state.pendingWaves = [];
+    fSim.state.enemies = [
+      { ...fSim.state.enemies[0], id: 700, kind: 'whisper', x: 0, z: 3.4, hp: 60, maxHp: 60 },
+      { ...fSim.state.enemies[0], id: 701, kind: 'roll_call', x: 0, z: 1.4, hp: 155, maxHp: 155 },
+    ];
+    for (let i = 0; i < 30; i++) fSim.step({ attackHeld: true });
+    fSim.step({ attackHeld: false }); // release charge!
+    expect(fSim.state.enemies[0].arcTimer).toBeGreaterThan(0);
+    for (let i = 0; i < 34; i++) fSim.step({});
+    expect(fSim.state.enemies[1].hp).toBeLessThan(155);
+
+    // Paps · Color With Me: dashes draw crayon lines cycling 4 colors in turn!
+    const cSim = new MoSim(13);
+    cSim.state.gifts.push('colorWithMe');
+    cSim.step({ dashPressed: true, moveX: 1, moveZ: 0 });
+    for (let i = 0; i < 25; i++) cSim.step({});
+    cSim.step({ dashPressed: true, moveX: 0, moveZ: -1 });
+    expect(cSim.state.crayonLines).toHaveLength(2);
+    expect(cSim.state.crayonLines[0].colorIndex).toBe(0);
+    expect(cSim.state.crayonLines[1].colorIndex).toBe(1);
+
+    // Boss ending 2 s beat after taking Mirror Girl's hand!
+    const mSim = new MoSim(14);
+    mSim.state.currentRoom = 'mirror_stage';
+    mSim.state.enemies = [{ ...mSim.state.enemies[0], kind: 'mirror_girl', x: mSim.state.px, z: mSim.state.pz - 1.0, phase: 3, state: 'offer_hand' }];
+    mSim.step({ interactPressed: true });
+    expect(mSim.state.bossEndingTimer).toBeGreaterThan(1.5);
+    expect(mSim.state.phase).toBe('playing');
+    expect(mSim.state.roomMessage).toBe("You're beautiful.");
+    for (let i = 0; i < 125; i++) mSim.step({});
+    expect(mSim.state.phase).toBe('woke_won');
 
     // Measure solo gift delta across 100 seeds (0.27s / 65% human-delay player): NONE > 15 / 100!
     let baseWins = 0;
@@ -483,7 +542,7 @@ describe('Mơ pure-TS rules (Job 206 b)', () => {
       deltas.push(`${g.id}:${gw - baseWins >= 0 ? '+' : ''}${gw - baseWins}`);
       maxDelta = Math.max(maxDelta, Math.abs(gw - baseWins));
     }
-    console.log(`[206c] solo gift delta (base=${baseWins}/100): ${deltas.join(', ')}`);
+    console.log(`[206c-family] solo gift delta (base=${baseWins}/100): ${deltas.join(', ')}`);
     expect(maxDelta).toBeLessThanOrEqual(15);
   }, 180000);
 });

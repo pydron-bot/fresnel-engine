@@ -107,6 +107,12 @@ export class MoAudio {
     this.tone(659, 784, 0.22, 0.07, 'sine');
   }
 
+  /** Clean wooden golf-driver "tock" for Paps · Fore! */
+  foreTock() {
+    this.clack(0.055, 0.14, 1650);
+    this.tone(1120, 420, 0.075, 0.11, 'triangle');
+  }
+
   wake(won: boolean) {
     if (won) {
       this.tone(392, 523, 0.35, 0.07, 'sine');

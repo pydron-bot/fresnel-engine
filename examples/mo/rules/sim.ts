@@ -66,11 +66,13 @@ export class MoSim {
       nameStages: NAME_STAGES,
       nameStage: 0,
       shellReady: false,
-      porchLightUsed: false,
-      hisWatchCooldown: 0,
-      worldSlowTimer: 0,
-      walkItOffPool: 0,
-      walkItOffTimer: 0,
+      beautifulUsedRoom: false,
+      whisperScatterTimer: 0,
+      someoneBesideMeUsed: false,
+      spaghettiSlowNext: 0,
+      crayonColorIdx: 0,
+      crayonLines: [],
+      bossEndingTimer: 0,
 
       hitstopTimer: 0,
       shakeMag: 0,
@@ -168,6 +170,10 @@ export class MoSim {
     s.roomCleared = false;
     s.roomClearTime = 0;
     s.shellReady = this.hasGift('shell');
+    s.beautifulUsedRoom = false;
+    s.whisperScatterTimer = 0;
+    s.crayonLines = [];
+    s.bossEndingTimer = 0;
     s.bossScorePlayer = 0;
     s.bossScoreMirror = 0;
 
@@ -187,7 +193,12 @@ export class MoSim {
     }
 
     if (kind === 'mirror_stage') {
-      s.enemies.push(this.spawnEnemy('mirror_girl', 0, -3.2));
+      const boss = this.spawnEnemy('mirror_girl', 0, -3.2);
+      if (s.spaghettiSlowNext > 0) {
+        boss.slowTimer = Math.max(boss.slowTimer, this.tuning.spaghettiSlowSec);
+        s.spaghettiSlowNext = 0;
+      }
+      s.enemies.push(boss);
       return;
     }
 
@@ -232,6 +243,13 @@ export class MoSim {
                 ['whisper', 'whisper', 'whisper', 'whisper', 'whisper', 'whisper', 'whisper', 'whisper', 'roll_call', 'perfect_score'],
               ];
     this.spawnWave(waves[0]);
+    if (s.spaghettiSlowNext > 0) {
+      const count = Math.min(s.spaghettiSlowNext, s.enemies.length);
+      for (let i = 0; i < count; i++) {
+        s.enemies[i].slowTimer = Math.max(s.enemies[i].slowTimer, this.tuning.spaghettiSlowSec);
+      }
+      s.spaghettiSlowNext = 0;
+    }
     s.pendingWaves = waves.slice(1);
   }
 
@@ -314,9 +332,8 @@ export class MoSim {
     if (s.phase === 'gift_choice') {
       const pick = s.giftChoices[clamp(index, 0, s.giftChoices.length - 1)];
       if (pick) {
-        const boost = this.hasGift('eatFirst') && !Object.values(s.giftLevels).some((v) => (v ?? 1) > 1) ? 1.45 : 1.0;
         s.gifts.push(pick);
-        s.giftLevels[pick] = boost;
+        s.giftLevels[pick] = 1.0;
         if (pick === 'shell') s.shellReady = true;
         if (pick === 'knowThatName') s.nameStage = 0;
         this.emit('gift', s.px, s.pz, true, index);
@@ -415,11 +432,22 @@ export class MoSim {
       }
     }
 
+    // Quiet 2 s ending beat after taking Mirror Girl's hand ("You're beautiful.").
+    if (s.bossEndingTimer > 0) {
+      s.bossEndingTimer = Math.max(0, s.bossEndingTimer - dt);
+      if (s.bossEndingTimer === 0) {
+        s.wins++;
+        s.phase = 'woke_won';
+        s.roomMessage = 'She takes your hand. Morning light comes through the curtains.';
+        this.emit('wake', s.px, s.pz, true, 1);
+      }
+      return;
+    }
+
     // Timers
     s.hurtInvuln = Math.max(0, s.hurtInvuln - dt);
     s.roomEntryTimer = Math.max(0, s.roomEntryTimer - dt);
-    s.hisWatchCooldown = Math.max(0, s.hisWatchCooldown - dt);
-    s.worldSlowTimer = Math.max(0, s.worldSlowTimer - dt);
+    s.whisperScatterTimer = Math.max(0, s.whisperScatterTimer - dt);
     s.dashCooldown = Math.max(0, s.dashCooldown - dt);
     s.attackTimer = Math.max(0, s.attackTimer - dt);
     s.attackCooldown = Math.max(0, s.attackCooldown - dt);
@@ -446,8 +474,7 @@ export class MoSim {
       this.emit('dash', s.px, s.pz, false, 0);
       this.recordBossMove('player', 'dash');
 
-      // Well-timed dash slows any threatening attacker for 1 s (+ opens 2x damage window on boss + His Watch!).
-      let lastMomentDodge = false;
+      // Well-timed dash slows any threatening attacker for 1 s (+ opens 2x damage window on boss!).
       for (const e of s.enemies) {
         if (!e.telegraph) continue;
         const frac = e.telegraph.elapsed / Math.max(0.05, e.telegraph.duration);
@@ -455,16 +482,23 @@ export class MoSim {
         if (near && frac >= 0.28) {
           e.slowTimer = Math.max(e.slowTimer, t.dodgeSlowSec);
           if (e.kind === 'mirror_girl') e.vulnerableTimer = Math.max(e.vulnerableTimer, t.bossVulnerableSec);
-          lastMomentDodge = true;
         }
-      }
-      if (lastMomentDodge && this.hasGift('hisWatch') && s.hisWatchCooldown <= 0) {
-        s.worldSlowTimer = t.hisWatchSlowSec;
-        s.hisWatchCooldown = t.hisWatchCooldownSec;
-        this.emit('catch', s.px, s.pz, true, 0);
       }
 
       // Gifts triggered on dash:
+      if (this.hasGift('colorWithMe')) {
+        const len = 3.8;
+        s.crayonLines.push({
+          x1: clamp(s.px - s.dashDirX * 0.3, -t.roomHalfW + 0.5, t.roomHalfW - 0.5),
+          z1: clamp(s.pz - s.dashDirZ * 0.3, -t.roomHalfH + 0.5, t.roomHalfH - 0.5),
+          x2: clamp(s.px + s.dashDirX * len, -t.roomHalfW + 0.5, t.roomHalfW - 0.5),
+          z2: clamp(s.pz + s.dashDirZ * len, -t.roomHalfH + 0.5, t.roomHalfH - 0.5),
+          colorIndex: s.crayonColorIdx,
+          life: t.crayonLifeSec,
+        });
+        if (s.crayonLines.length > 6) s.crayonLines.shift();
+        s.crayonColorIdx = ((s.crayonColorIdx + 1) % 4) as 0 | 1 | 2 | 3;
+      }
       if (this.hasGift('tallTale')) {
         s.decoys.push({ x: s.px, z: s.pz, life: 2.6 });
       }
@@ -491,15 +525,14 @@ export class MoSim {
     s.pz = clamp(s.pz + s.pvz * dt, -t.roomHalfH + t.playerRadius, t.roomHalfH - t.playerRadius);
     this.resolveObstacles(s, 'player');
 
-    // ---- Mirror Girl Phase 3: offer a hand (no hit — end by connecting gently!) ----
+    // ---- Mirror Girl Phase 3: offer a hand (no hit — hold a quiet 2 s beat, then wake!) ----
     const mirror = s.enemies.find((e) => e.kind === 'mirror_girl' && e.state === 'offer_hand');
     if (mirror) {
       const md = Math.hypot(mirror.x - s.px, mirror.z - s.pz);
       if (md < 1.4 || (md < 2.2 && (input.interactPressed || input.attackPressed))) {
-        s.wins++;
-        s.phase = 'woke_won';
-        s.roomMessage = 'She takes your hand. Morning light comes through the curtains.';
-        this.emit('wake', s.px, s.pz, true, 1);
+        s.bossEndingTimer = t.bossEndingBeatSec;
+        s.roomMessage = "You're beautiful.";
+        this.emit('catch', mirror.x, mirror.z, true, 1);
         return;
       }
     }
@@ -545,23 +578,15 @@ export class MoSim {
       }
     }
 
-    // Paps · Walk It Off: recover 1/3 of recent hit over 4 s while moving!
-    if (s.walkItOffPool > 0 && s.walkItOffTimer > 0) {
-      s.walkItOffTimer = Math.max(0, s.walkItOffTimer - dt);
-      if (Math.hypot(s.pvx, s.pvz) > 0.6) {
-        const healStep = Math.min(s.walkItOffPool, (s.walkItOffPool / Math.max(dt, s.walkItOffTimer + dt)) * dt * 1.15);
-        s.walkItOffPool = Math.max(0, s.walkItOffPool - healStep);
-        s.hp = Math.min(s.maxHp, s.hp + healStep);
-      }
-      if (s.walkItOffTimer === 0) s.walkItOffPool = 0;
-    }
-
-    // ---- Update projectiles, decoys, hazard lanes, enemies ----
-    const worldDt = s.worldSlowTimer > 0 ? dt * 0.35 : dt;
-    this.updateProjectiles(worldDt);
+    // ---- Update projectiles, decoys, crayon lines, hazard lanes, enemies ----
+    s.crayonLines = s.crayonLines.filter((c) => {
+      c.life -= dt;
+      return c.life > 0;
+    });
+    this.updateProjectiles(dt);
     this.updateDecoys(dt);
-    this.updateHazardLanes(worldDt);
-    this.updateEnemies(worldDt);
+    this.updateHazardLanes(dt);
+    this.updateEnemies(dt);
     this.pruneDeadEnemies();
 
     if (s.lastPlayerMove && s.phase === 'playing') {
@@ -592,6 +617,10 @@ export class MoSim {
       s.hp = Math.min(s.maxHp, s.hp + 16); // gentle breather between rooms
       if (this.hasGift('banyanLeaf')) {
         s.hp = Math.min(s.maxHp, s.hp + t.banyanHeal * this.giftMult('banyanLeaf'));
+      }
+      if (this.hasGift('spaghettiNight')) {
+        s.hp = Math.min(s.maxHp, s.hp + t.spaghettiHeal);
+        s.spaghettiSlowNext = t.spaghettiSlowCount;
       }
       if (this.hasGift('warDrum')) {
         s.warDrumLeft = t.warDrumHits;
@@ -688,7 +717,22 @@ export class MoSim {
       const dz = e.z - s.pz;
       const d = Math.hypot(dx, dz);
       if (d <= t.chargeRange + e.radius) {
-        this.damageEnemy(e, dmg, dx / (d || 1), dz / (d || 1), t.chargeKnockback, true);
+        const nx = dx / (d || 1);
+        const nz = dz / (d || 1);
+        this.damageEnemy(e, dmg, nx, nz, t.chargeKnockback, true);
+        // Paps · Fore!: launch light enemies (Whispers) 3–4 m in a high arc with a clean "tock"!
+        if (this.hasGift('fore') && e.kind === 'whisper' && e.hp > 0) {
+          const launchSpd = t.foreLaunchDist / Math.max(0.2, t.foreArcDurSec);
+          e.arcDur = t.foreArcDurSec;
+          e.arcTimer = t.foreArcDurSec;
+          e.arcHeight = t.foreArcHeight;
+          e.arcHitIds = [];
+          e.vx = nx * launchSpd;
+          e.vz = nz * launchSpd;
+          e.telegraph = undefined;
+          e.state = 'chase';
+          this.emit('fore_tock', e.x, e.z, true, 0);
+        }
         hitAny = true;
       }
     }
@@ -717,8 +761,8 @@ export class MoSim {
 
     const hasSplit = this.hasGift('turtleClaw');
     const angles = hasSplit ? [-0.24, 0, 0.24] : [0];
-    // Split hats fan wide across swarms at 0.45x damage each so total DPS scales gracefully instead of 3x!
-    const splitScale = hasSplit ? 0.45 : 1.0;
+    // Split hats fan wide across swarms at 0.34x damage each (~1.02x total damage, great crowd spread!).
+    const splitScale = hasSplit ? 0.34 : 1.0;
     for (const a of angles) {
       const cs = Math.cos(a);
       const sn = Math.sin(a);
@@ -831,7 +875,7 @@ export class MoSim {
         }
       } else {
         if (Math.hypot(s.px - p.x, s.pz - p.z) <= t.playerRadius + p.radius) {
-          this.damagePlayer(p.damage, 'mirror_hat');
+          this.damagePlayer(p.damage, 'mirror_hat', p.x, p.z);
           continue;
         }
       }
@@ -857,7 +901,7 @@ export class MoSim {
       if (lane.speed > 0 && lane.x > t.roomHalfW + 3) lane.x = -t.roomHalfW - 3;
       if (lane.speed < 0 && lane.x < -t.roomHalfW - 3) lane.x = t.roomHalfW + 3;
       if (Math.abs(s.px - lane.x) < lane.halfLen + t.playerRadius && Math.abs(s.pz - lane.z) < lane.halfWidth + t.playerRadius) {
-        this.damagePlayer(6, 'motorbike');
+        this.damagePlayer(6, 'motorbike', lane.x, lane.z);
       }
     }
   }
@@ -917,7 +961,7 @@ export class MoSim {
     }
   }
 
-  private damagePlayer(rawDmg: number, source: string) {
+  private damagePlayer(rawDmg: number, source: string, srcX?: number, srcZ?: number) {
     const s = this.state;
     const t = this.tuning;
     if (s.hurtInvuln > 0) return;
@@ -926,6 +970,16 @@ export class MoSim {
       s.hurtInvuln = 0.45;
       this.emit('gift', s.px, s.pz, true, 0);
       return;
+    }
+    // Ông ngoại · Someone Beside Me: once a night, one blow from behind never arrives.
+    if (this.hasGift('someoneBesideMe') && !s.someoneBesideMeUsed && srcX !== undefined && srcZ !== undefined) {
+      const [bx, bz] = norm(srcX - s.px, srcZ - s.pz);
+      if (bx * s.facingX + bz * s.facingZ < -0.15) {
+        s.someoneBesideMeUsed = true;
+        s.hurtInvuln = 0.5;
+        this.emit('gift', s.px, s.pz, true, 0);
+        return;
+      }
     }
     const cut = s.sleepWell ? Math.min(t.sleepWellMaxCut, s.losses * t.sleepWellPerLoss) : 0;
     const dmg = Math.max(1, rawDmg * (1 - cut));
@@ -941,21 +995,19 @@ export class MoSim {
       s.nameStage++;
     }
 
-      // Paps · Walk It Off: queue portion of hit to trickle back over 4 s while moving!
-    if (this.hasGift('walkItOff')) {
-      s.walkItOffPool += dmg * t.walkItOffFrac;
-      s.walkItOffTimer = t.walkItOffSec;
+    // Bà ngoại · Beautiful: once a room, below 30 HP, Whispers scatter 4 s & Roll Call / Mirror weakening lifts!
+    if (this.hasGift('beautiful') && !s.beautifulUsedRoom && s.hp > 0 && s.hp < t.beautifulHpThreshold) {
+      s.beautifulUsedRoom = true;
+      s.whisperScatterTimer = t.beautifulScatterSec;
+      s.nameStage = 0;
+      for (const en of s.enemies) {
+        if (en.kind === 'mirror_girl') en.slowTimer = Math.max(en.slowTimer, 2.0);
+        if (en.kind === 'whisper') en.telegraph = undefined;
+      }
+      this.emit('gift', s.px, s.pz, true, 0);
     }
 
     if (s.hp <= 0) {
-      // Nana · Porch Light: once a night, stand back up with 25 health instead of waking beaten!
-      if (this.hasGift('porchLight') && !s.porchLightUsed) {
-        s.porchLightUsed = true;
-        s.hp = t.porchLightHeal;
-        s.hurtInvuln = 1.6;
-        this.emit('revive', s.px, s.pz, true, t.porchLightHeal);
-        return;
-      }
       s.losses++;
       s.phase = 'woke_lost';
       s.roomMessage = 'You wake up in bed. Rain on the window, rice cooker clicking in the kitchen.';
@@ -978,6 +1030,27 @@ export class MoSim {
       if (e.state === 'offer_hand') {
         e.vx *= Math.exp(-10 * dt);
         e.vz *= Math.exp(-10 * dt);
+        continue;
+      }
+
+      // Paps · Fore! airborne golf-ball arc — sails over obstacles & bowls into other enemies!
+      if (e.arcTimer && e.arcTimer > 0) {
+        e.arcTimer = Math.max(0, e.arcTimer - dt);
+        e.x = clamp(e.x + e.vx * dt, -t.roomHalfW + e.radius + 0.15, t.roomHalfW - e.radius - 0.15);
+        e.z = clamp(e.z + e.vz * dt, -t.roomHalfH + e.radius + 0.15, t.roomHalfH - e.radius - 0.15);
+        for (const other of s.enemies) {
+          if (other.id === e.id || (e.arcHitIds && e.arcHitIds.includes(other.id))) continue;
+          if (Math.hypot(other.x - e.x, other.z - e.z) <= e.radius + other.radius + 0.35) {
+            e.arcHitIds = e.arcHitIds ?? [];
+            e.arcHitIds.push(other.id);
+            const [kx, kz] = norm(e.vx, e.vz);
+            this.damageEnemy(other, t.foreImpactDamage, kx, kz, 6.2, true);
+          }
+        }
+        if (e.arcTimer === 0) {
+          e.vx *= 0.25;
+          e.vz *= 0.25;
+        }
         continue;
       }
 
@@ -1040,17 +1113,36 @@ export class MoSim {
           moveZ = ux * orbitSign * 0.85 + (dist < 3.6 ? -uz * 0.45 : uz * 0.25);
           speed *= 0.72;
         } else if (e.kind === 'whisper') {
-          // Whispers speed up when she runs away, scatter sideways/away when she walks straight at them!
+          // Bà ngoại · Beautiful scatters Whispers for 4 s; otherwise they chase fleeing players & scatter when charged!
           const pDot = s.pvx * ux + s.pvz * uz;
           const playerMovingAway = pDot > 1.5;
           const nearWall = Math.abs(e.x) > t.roomHalfW - 2.0 || Math.abs(e.z) > t.roomHalfH - 2.0;
           const playerChargingIn = pDot < -1.5 && dist < 3.6 && !nearWall;
-          if (playerChargingIn) {
+          if (s.whisperScatterTimer > 0 || playerChargingIn) {
             moveX = -ux;
             moveZ = -uz;
             speed = t.whisperScatterSpeed;
           } else if (playerMovingAway) {
             speed *= t.whisperChaseBoost;
+          }
+        }
+        // Paps · Color With Me: enemies walk around crayon lines!
+        for (const cl of s.crayonLines) {
+          const sx = cl.x2 - cl.x1;
+          const sz = cl.z2 - cl.z1;
+          const sl2 = sx * sx + sz * sz || 1;
+          const u = clamp(((e.x - cl.x1) * sx + (e.z - cl.z1) * sz) / sl2, 0, 1);
+          const cx = cl.x1 + sx * u;
+          const cz = cl.z1 + sz * u;
+          const cdx = e.x - cx;
+          const cdz = e.z - cz;
+          const cd = Math.hypot(cdx, cdz);
+          if (cd < e.radius + t.crayonHalfWidth + 0.5) {
+            const [lx, lz] = norm(sx, sz);
+            const [nx, nz] = cd > 1e-4 ? [cdx / cd, cdz / cd] : [-lz, lx];
+            const endSign = u < 0.5 ? -1 : 1;
+            moveX = nx * 1.1 + lx * endSign * 1.35;
+            moveZ = nz * 1.1 + lz * endSign * 1.35;
           }
         }
         // Tight look-ahead obstacle avoidance (only when actually approaching a desk/block!).
@@ -1084,7 +1176,7 @@ export class MoSim {
             : e.kind === 'whisper' ? 2.45
               : e.kind === 'perfect_score' ? 4.8
                 : 3.6;
-        if (s.roomEntryTimer <= 0 && inPicture && hasSlot && e.cooldown <= 0 && dist <= attackRange) {
+        if (s.roomEntryTimer <= 0 && inPicture && hasSlot && e.cooldown <= 0 && dist <= attackRange && !(e.kind === 'whisper' && s.whisperScatterTimer > 0)) {
           this.startEnemyTelegraph(e, tx, tz, ux, uz);
           activeAttackers++;
         }
@@ -1246,12 +1338,12 @@ export class MoSim {
           : e.kind === 'whisper' ? t.whisperDamage
             : e.kind === 'perfect_score' ? t.perfectDamage
               : t.mirrorDamage;
-      this.damagePlayer(dmg, e.kind);
+      this.damagePlayer(dmg, e.kind, e.x, e.z);
     } else if (e.kind === 'mirror_girl' && !tg.heavy && e.phase >= 2) {
       this.spawnProjectile('enemy', 'mirror_hat', e.x, e.z, tg.dirX, tg.dirZ, 12.0, t.mirrorDamage * 0.85, 1.4, 0.52, false, 0);
     } else if (e.kind === 'mirror_girl' && tg.heavy) {
       // Heavy slam shockwave gives Mirror Girl real presence.
-      if (dist <= tg.radius * 1.35 + t.playerRadius) this.damagePlayer(t.mirrorDamage * 0.75, 'mirror_girl');
+      if (dist <= tg.radius * 1.35 + t.playerRadius) this.damagePlayer(t.mirrorDamage * 0.75, 'mirror_girl', e.x, e.z);
     }
   }
 
@@ -1265,7 +1357,7 @@ export class MoSim {
       if (o.kind === 'steam' || o.kind === 'awning') continue;
       if (o.kind === 'fire') {
         if (kind === 'player' && Math.abs(nx - o.x) < o.hw + r && Math.abs(nz - o.z) < o.hh + r) {
-          this.damagePlayer(5, 'fire');
+          this.damagePlayer(5, 'fire', o.x, o.z);
         }
         continue;
       }

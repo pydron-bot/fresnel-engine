@@ -1,5 +1,6 @@
 /**
- * The thirteen prototype gifts of Mơ (tales & both sides of her family) and pair synergies.
+ * The prototype gifts of Mơ (tales & both sides of her family) and pair synergies.
+ * Includes all 14 rows from `docs/roadmap/mo.md` (owner update `2026-12-29 18:20 UTC`).
  * Pure TypeScript (no Three.js / DOM imports).
  * Figures from tales are story characters only — never worshipped or shrines.
  */
@@ -21,11 +22,12 @@ export const MO_GIFTS: readonly GiftDef[] = [
   { id: 'undertow', from: 'Thủy Tinh (sea king of the tale)', name: 'Undertow', short: 'Slowed enemies pull together.' },
   { id: 'banyanLeaf', from: 'Chú Cuội', name: 'Banyan Leaf', short: 'Heal a little after each room.' },
   { id: 'tallTale', from: 'Chú Cuội', name: 'Tall Tale', short: 'Dashes leave a decoy double.' },
-  { id: 'eatFirst', from: 'Bà ngoại', name: 'Eat First', short: 'Next gift is one step stronger.' },
+  { id: 'beautiful', from: 'Bà ngoại', name: 'Beautiful', short: 'Below 30 HP once a room: Whispers scatter 4 s & weakening lifts.' },
   { id: 'knowThatName', from: 'Bà ngoại', name: 'I Know That Name', short: 'Roll Call cannot take letters.' },
-  { id: 'hisWatch', from: 'Ông ngoại', name: 'His Watch', short: 'A last-moment dodge slows everything briefly.' },
-  { id: 'porchLight', from: 'Nana', name: 'Porch Light', short: 'Once a night, stand back up with 25 health.' },
-  { id: 'walkItOff', from: 'Paps', name: 'Walk It Off', short: 'Recover part of each hit over 4 s while moving.' },
+  { id: 'someoneBesideMe', from: 'Ông ngoại', name: 'Someone Beside Me', short: '?' },
+  { id: 'spaghettiNight', from: 'Nana', name: 'Spaghetti Night', short: '12 HP after each fight; slows first 3 enemies next room 3 s.' },
+  { id: 'fore', from: 'Paps', name: 'Fore!', short: 'Charged swing launches light enemies, hurting what they hit.' },
+  { id: 'colorWithMe', from: 'Paps', name: 'Color With Me', short: 'Dashes draw crayon lines enemies walk around.' },
 ] as const;
 
 export const GIFT_BY_ID: Record<GiftId, GiftDef> = Object.fromEntries(

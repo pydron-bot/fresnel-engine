@@ -34,11 +34,15 @@ An action rogue-lite. A Vietnamese-American girl grows up by day and fights by n
 | --- | --- |
 | **Mom** | Vietnamese. Kitchen, worry, jokes under her breath |
 | **Dad** | American. Tries every word of Vietnamese, gets the tones wrong |
-| **Bà ngoại** | Mom's mother. Alive, sharp, tells the old tales at bedtime |
-| **Ông ngoại** | Mom's father. Died. His photograph stands on the home altar, and the family prays for him |
-| **Nana and Paps** | Dad's parents. Alive, close, part of ordinary weeks and not visitors |
+| **Bà ngoại** | Mom's mother. Alive. Speaks mostly Vietnamese, tells the old tales at bedtime, and always calls her granddaughter beautiful |
+| **Ông ngoại** | Mom's father. Died when Mom was still a child, so she never knew him. His photograph stands on the home altar, and the family prays for him |
+| **Nana** | Dad's mother. Alive. Cooks spaghetti for her |
+| **Paps** | Dad's father. Alive. Plays golf, plays and colors with her |
 
-Both sides are home. Neither is the "normal" one, and no side is the joke. Nobody living in this family dies in the story. How they look and what each is known for are drafts until the owner has filled them in.
+Both sides are home. Neither is the "normal" one, and no side is the joke. Nobody living in this family dies in the story. How they look is the owner's to decide.
+
+- **Grandma's Vietnamese** is written as she says it. At first some words in the text stay blank, because the girl does not know them. Each morning after a night she understands one more. The one word she has always understood is *beautiful*.
+- **Grandpa** is known only from a photograph and from what Mom remembers with a child's eyes. The dream is the one place where the two can meet. He is a figure at the edge of a room, never speaks, is never a trick and never a danger. Each thing Mom tells by day makes him a little clearer at night.
 
 ## Three ages
 
@@ -46,7 +50,7 @@ Both sides are home. Neither is the "normal" one, and no side is the joke. Nobod
 | --- | --- |
 | **Child** | A teacher who cannot say her name · the lunch the others stare at · explaining one half of the family to the other · being the only one |
 | **Teenager** (the prototype) | Being compared · two languages, two halves, and never enough of either · the perfect grade · "where are you *really* from?" · the mirror |
-| **Adult** | Being talked over at work · being taken for a type · caring for parents · the silence about the war and leaving · the questions nobody asked Grandpa in time |
+| **Adult** | Being talked over at work · being taken for a type · caring for parents · the silence about the war and leaving · the grandfather she only knows from a photograph |
 
 Same girl, same home, other furniture. The last boss of the whole game is **the Silence**, a dark sea of everything the family never told. It cannot be beaten by force: she has to stop, listen, and remember what she was told on many different days.
 
@@ -68,7 +72,7 @@ The child she is always compared to. A flawless mirror of her, in gold where she
 
 1. **Better:** she has the same weapon and does every move a little earlier.
 2. **Everyone's:** the voices of the party count points for both sides. Copying her loses points; doing something new wins them.
-3. **Cracked:** the gold flakes off. Underneath is another tired girl who was told the same about *her*. The last move is not a hit. She offers a hand.
+3. **Cracked:** the gold flakes off. Underneath is another tired girl who was told the same about *her*. The last move is not a hit. She offers a hand and says to the other girl what her grandmother always says to *her*: that she is beautiful. Nobody had told the golden one.
 
 ### Weapons
 
@@ -81,7 +85,7 @@ Everyone has: a dash with a moment of safety, one strong attack that needs charg
 
 ### Gifts
 
-They come from her own family and from the tales her grandmother tells at bedtime. The figures are characters in stories: nobody prays to them, and none has a shrine. Three are offered, one is taken. Ten in the first gray version, thirteen in the prototype:
+They come from her own family and from the tales her grandmother tells at bedtime. The figures are characters in stories: nobody prays to them, and none has a shrine. Three are offered, one is taken. Ten in the first gray version, thirteen in the prototype (*Eat First* gives way to *Beautiful*):
 
 | From | Gift |
 | --- | --- |
@@ -89,10 +93,10 @@ They come from her own family and from the tales her grandmother tells at bedtim
 | **Kim Quy**, the golden turtle | *Turtle's Claw:* thrown weapons split into three, like the magic crossbow of the tale · *Shell:* the first hit in each room does nothing |
 | **Thủy Tinh**, the sea king who lost the bride and floods the land every year | *Rising Water:* dashes leave a wave that pushes · *Undertow:* slowed enemies are pulled together |
 | **Chú Cuội**, the man under the banyan tree on the moon | *Banyan Leaf:* heals a little after each room · *Tall Tale:* her dash leaves a double that enemies attack |
-| **Bà ngoại**, her grandmother | *Eat First:* the first gift of the night is one step stronger · *I Know That Name:* the Roll Call can no longer take letters |
-| **Ông ngoại**, in memory | *His Watch* (draft): a dodge at the last moment slows everything for a breath |
-| **Nana** | *Porch Light* (draft): once a night, when she would wake up beaten, a light goes on and she stands again |
-| **Paps** | *Walk It Off* (draft): a hit she takes gives part of its health back if she keeps moving |
+| **Bà ngoại**, her grandmother | *Beautiful:* when she is nearly beaten, Grandma's word sounds through the dream; Whispers fall silent and what weakened her is lifted · *I Know That Name:* the Roll Call can no longer take letters |
+| **Ông ngoại**, from the photograph | *Someone Beside Me:* nobody can tell her what it does. Once in a night, from behind, one blow never arrives. What Mom remembers fills in the card, line by line |
+| **Nana** | *Spaghetti Night:* a plate after every fight gives health back, and noodles tangle the feet of the next enemies |
+| **Paps** | *Fore!:* the charged swing sends an enemy flying like a golf ball, and it knocks over whatever it meets · *Color With Me:* her dash draws crayon lines that enemies must not cross |
 
 Pairs do more together, for example Rising Water with the turtle's split throw: each wave throws hats.
 

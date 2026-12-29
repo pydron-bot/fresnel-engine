@@ -56,6 +56,7 @@ const MAX_PROJS = 28;
 const MAX_OBSTACLES = 12;
 const MAX_LANES = 6;
 const MAX_DECOYS = 6;
+const MAX_CRAYONS = 6;
 const MAX_PARTICLES = 48;
 
 export class MoRenderer {
@@ -94,6 +95,8 @@ export class MoRenderer {
   private fireHazardRigs: THREE.Group[] = [];
   private laneMeshes: THREE.Mesh[] = [];
   private decoyMeshes: THREE.Mesh[] = [];
+  private crayonMeshes: THREE.Mesh[] = [];
+  private crayonMats: THREE.MeshBasicNodeMaterial[] = [];
   private particles: ParticleSlot[] = [];
   private particleCursor = 0;
   private arenaFloor: THREE.Mesh;
@@ -153,7 +156,12 @@ export class MoRenderer {
       hpBg: new THREE.MeshBasicNodeMaterial({ color: 0x14100d }),
       hpFill: new THREE.MeshBasicNodeMaterial({ color: lacquerMode ? 0xefe3c6 : 0xe5e7eb }),
     };
-    this.materialCount = Object.keys(this.mats).length;
+    // 4 joyful crayon line materials for Paps · Color With Me (28 + 4 = 32 <= 40 budget!)
+    const crayonColors = [0xe05a47, 0x3b82c4, 0xeab308, 0x4aa35a];
+    for (const cc of crayonColors) {
+      this.crayonMats.push(new THREE.MeshBasicNodeMaterial({ color: cc, transparent: true, opacity: 0.92, side: THREE.DoubleSide, depthWrite: false }));
+    }
+    this.materialCount = Object.keys(this.mats).length + this.crayonMats.length;
 
     // Arena floor & subtle tactical grid (hidden in lacquer mode where Study A pond replaces them!)
     this.arenaFloor = new THREE.Mesh(new THREE.PlaneGeometry(24, 17), this.mats.floor);
@@ -353,6 +361,17 @@ export class MoRenderer {
       this.decoyMeshes.push(m);
     }
 
+    // Pre-allocate crayon line pool (Paps · Color With Me)
+    const crayonGeo = new THREE.PlaneGeometry(1, 0.34);
+    for (let i = 0; i < MAX_CRAYONS; i++) {
+      const m = new THREE.Mesh(crayonGeo, this.crayonMats[i % this.crayonMats.length]);
+      m.rotation.x = -Math.PI / 2;
+      m.position.y = 0.048;
+      m.visible = false;
+      this.scene.add(m);
+      this.crayonMeshes.push(m);
+    }
+
     // Pre-allocate particle burst pool (gold leaf & eggshell flat chips!)
     const partGeo = lacquerMode ? new THREE.BoxGeometry(0.28, 0.032, 0.2) : new THREE.BoxGeometry(0.18, 0.18, 0.18);
     for (let i = 0; i < MAX_PARTICLES; i++) {
@@ -385,6 +404,7 @@ export class MoRenderer {
     this.fireHazardRigs[0].visible = true;
     this.laneMeshes[0].visible = true;
     this.decoyMeshes[0].visible = true;
+    for (let i = 0; i < 4; i++) this.crayonMeshes[i].visible = true;
     this.particles[0].mesh.visible = true;
     this.playerChargeRing.visible = true;
     this.playerShellRing.visible = true;
@@ -403,6 +423,7 @@ export class MoRenderer {
     this.fireHazardRigs[0].visible = false;
     this.laneMeshes[0].visible = false;
     this.decoyMeshes[0].visible = false;
+    for (let i = 0; i < 4; i++) this.crayonMeshes[i].visible = false;
     this.particles[0].mesh.visible = false;
     this.playerChargeRing.visible = false;
     this.playerShellRing.visible = false;
@@ -600,6 +621,24 @@ export class MoRenderer {
       m.position.set(d.x, 0.72, d.z);
     }
 
+    // Update Paps · Color With Me crayon lines
+    for (let i = 0; i < MAX_CRAYONS; i++) {
+      const cl = state.crayonLines[i];
+      const m = this.crayonMeshes[i];
+      if (!cl) {
+        m.visible = false;
+        continue;
+      }
+      const dx = cl.x2 - cl.x1;
+      const dz = cl.z2 - cl.z1;
+      const len = Math.max(0.2, Math.hypot(dx, dz));
+      m.visible = true;
+      m.material = this.crayonMats[cl.colorIndex];
+      m.position.set((cl.x1 + cl.x2) * 0.5, 0.048, (cl.z1 + cl.z2) * 0.5);
+      m.rotation.set(-Math.PI / 2, 0, -Math.atan2(dz, dx));
+      m.scale.set(len, 1, 1);
+    }
+
     // Update enemies + floor telegraphs
     for (let i = 0; i < MAX_ENEMIES; i++) {
       const e = state.enemies[i];
@@ -618,7 +657,13 @@ export class MoRenderer {
       rig.prevState = e.state;
 
       rig.group.visible = true;
-      rig.group.position.set(e.x, 0, e.z);
+      // Paps · Fore! parabolic golf-ball launch height arc!
+      let arcY = 0;
+      if (e.arcTimer && e.arcTimer > 0 && e.arcDur) {
+        const u = 1 - Math.min(1, e.arcTimer / e.arcDur);
+        arcY = 4 * (e.arcHeight ?? 2.4) * u * (1 - u);
+      }
+      rig.group.position.set(e.x, arcY, e.z);
       const eYaw = Math.atan2(e.facingX, e.facingZ);
       rig.group.rotation.y = eYaw;
       rig.hpRoot.rotation.y = -eYaw; // Keep HP bars strictly horizontal facing screen!

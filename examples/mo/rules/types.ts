@@ -13,11 +13,12 @@ export type GiftId =
   | 'undertow'
   | 'banyanLeaf'
   | 'tallTale'
-  | 'eatFirst'
+  | 'beautiful'
   | 'knowThatName'
-  | 'hisWatch'
-  | 'porchLight'
-  | 'walkItOff';
+  | 'someoneBesideMe'
+  | 'spaghettiNight'
+  | 'fore'
+  | 'colorWithMe';
 
 export type RoomKind =
   | 'water_puppet_stage'
@@ -92,6 +93,15 @@ export interface HazardLane {
   halfWidth: number;
 }
 
+export interface CrayonLine {
+  x1: number;
+  z1: number;
+  x2: number;
+  z2: number;
+  colorIndex: 0 | 1 | 2 | 3;
+  life: number;
+}
+
 export interface TelegraphShape {
   kind: 'circle' | 'arc' | 'line' | 'grid';
   x: number;
@@ -130,6 +140,11 @@ export interface EnemyState {
   moveIndex: number;
   vulnerableTimer: number; // double damage after a well-timed player dodge!
   shadowDelay?: number;
+  // Paps · Fore! golf-ball launch arc
+  arcTimer?: number;
+  arcDur?: number;
+  arcHeight?: number;
+  arcHitIds?: number[];
 }
 
 export interface ProjectileState {
@@ -160,7 +175,7 @@ export interface DecoyState {
 
 export interface HitEvent {
   tick: number;
-  kind: 'player_hit' | 'enemy_hit' | 'enemy_kill' | 'dash' | 'throw' | 'catch' | 'revive' | 'gift' | 'awning_drop' | 'phase' | 'wake';
+  kind: 'player_hit' | 'enemy_hit' | 'enemy_kill' | 'dash' | 'throw' | 'catch' | 'revive' | 'gift' | 'awning_drop' | 'phase' | 'wake' | 'fore_tock';
   x: number;
   z: number;
   heavy: boolean;
@@ -208,11 +223,13 @@ export interface MoState {
   nameStages: string[]; // ['Mơ', 'Mo', 'M', '…']
   nameStage: number; // stripped by Roll Call!
   shellReady: boolean;
-  porchLightUsed: boolean; // Nana: revive once per night at 25 HP
-  hisWatchCooldown: number; // Ông ngoại: world slow cooldown
-  worldSlowTimer: number; // brief 0.6 s slow from His Watch
-  walkItOffPool: number; // Paps: 1/3 of hit recovered over 4 s while moving
-  walkItOffTimer: number;
+  beautifulUsedRoom: boolean; // Bà ngoại: once a room below 30 HP
+  whisperScatterTimer: number; // Whispers scatter for 4 s after Beautiful!
+  someoneBesideMeUsed: boolean; // Ông ngoại: once a night, blow from behind misses
+  spaghettiSlowNext: number; // Nana: first 3 enemies of next room slowed 3 s
+  crayonColorIdx: 0 | 1 | 2 | 3; // Paps: cycles 4 crayon colors in turn
+  crayonLines: CrayonLine[];
+  bossEndingTimer: number; // 2 s quiet beat after taking Mirror Girl's hand
 
   // Combat timers & buffers
   hitstopTimer: number;
