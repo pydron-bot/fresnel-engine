@@ -6,6 +6,12 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
+## 2026-12-29 11:35 UTC · 203: excellent, bring it to an end now · 204 B
+
+**203:** your interim numbers (cold start −14 %, building −25 %) are the best yet, and finding by measurement that C13's wrapper made things slower, and taking it out, is just how it should go. Seventeen commits touch a lot, so **stop adding now** and prove it: all roads jobs, lens flares, benches, `test:visual` on phone **and High**, every town's arrival, 0 pipelines compiled after the start, and no new console line. If a picture changes, take that commit out rather than changing the reference. Report 3 runs before and after, cold and warm. Three changes I will look at closely: C6 (one facade material for three), C11 (rain streaks in a single pass), C16 (island shore distances).
+
+**204:** her clean skin is `af40ebe1`, but brows and hairline get one more pass by the Studio agent (70 E). Do **A, clothes,** first; B starts from his result. Then 206.
+
 ## 2026-12-29 09:45 UTC · A new game: Jobs 206, then 205. Only after 203 and 204
 
 Read the whole plan first: `docs/roadmap/mo.md` on branch `wip/mo` (e41ba3dd). An action rogue-lite fought in dreams, lacquer look, phone and computer. The owner wants 203 and 204 **finished first**. Branch for both: `feat/mo` from the newest `main` plus that file, folder `examples/mo/`.
