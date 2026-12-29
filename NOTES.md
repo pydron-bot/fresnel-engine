@@ -6,6 +6,12 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
+## 2026-12-29 · Job 198: reference photographs
+
+The owner would like the faces to aspire to a free reference photograph and may pick one or two. The links will be written here. Until then work from the entries below; do not wait.
+
+How to use them: for the light, the fall and volume of hair, how skin takes light, and natural proportions. **Never copy the person:** a free license for a photograph does not cover somebody's likeness. Two or more references for each face, and the result must not be recognizable as any of them. No photograph goes into the repository, a texture, a proof picture or the page.
+
 ## 2026-12-29 · Job 198: the owner chose the natural look
 
 Natural and realistic, not glamorous. So: attractive as real people are. Makeup starts at barely visible (the sliders stay), lashes and lips stay modest, eyes only slightly larger than measured, skin keeps its pores, freckles and lines of age. Hair and the shape of the face carry it. Everything else in the entry below stands.
