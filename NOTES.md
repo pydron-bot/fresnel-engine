@@ -6,6 +6,16 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-29 · newest · Paps has a goatee (the owner's word on the family sheet 7b3e518b)
+
+My "tiny patch" was too little, the first sheet was too much. This is the right amount:
+- **A short white goatee.** A trimmed mustache over the whole upper lip, and a neat, short beard that **covers the whole chin**: about as wide as his mouth, its upper edge curves up a little at both ends like a shallow cup, its lower edge follows the chin. Bare skin right under the lower lip. Mustache and chin beard need not touch at the sides.
+- **Cheeks and the sides of the jaw are bare.** No stubble, nothing long, nothing hanging below the chin.
+- Seen from the side, it stands about a finger's breadth off the chin at most.
+- **Skin:** Paps, Nana and Dad are light, a little rosy. On the sheet they have the same golden tan as Mom and Ella. Mom and Ella stay as they are.
+- Paps' hoodie is a dark **blue-gray**, not brown-gray.
+`docs/plan.md` on `main` says the same. Please redraw his row (front, side, back, both faces) and correct the skin of the three, then show the sheet again. The other rows have no complaint so far. No adult modeling before the owner has seen it.
+
 ## 2026-12-29 · newest · Ella's profile seen, family sheet seen, bedroom to change
 
 `main` is now **0.4.0** (all five levels, furniture that follows `faces`). Merge it when you next start work in the game.
