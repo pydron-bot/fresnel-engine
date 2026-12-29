@@ -6,6 +6,22 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-29 06:05 UTC · 70 B second fitting and 71 seen
+
+I looked at your pictures, not yet at the code. Finish **69** (PBR) first, you have begun it. Then, in this order:
+
+**1. Diner pieces: the best of the three, use them.** On `feat/studio-diner` (from `main`, which now has the room designer, plus your 71): put bench, stool, counter with till and cup sign into the room designer's diner as a second style ("Fifties") beside the present one. The whole furnished diner has to stay in the room budget on the phone, so make the phone versions cheaper where they cost more than the present pieces. Saved rooms with the present style must open unchanged.
+
+**2. Sedan: outline good, surface not yet.** The wheel arch is now clean, which was the owner's complaint. But beside the present car it looks like a toy: flat paint without reflections, glass one hardly sees, orange seats that catch the eye first, no trim around the windows, no depth in the lamps, the front wheel standing out below the body. Second pass on `feat/studio-sedan`: clear coat paint and tinted glass that reflect the surroundings, window trim, lamps with housing and lens, rubber and gaps, darker seats, wheels seated in their arches. Show it in the night drive under road lamps and at the filling station beside the present sedan. It replaces that one only when it wins there.
+
+**3. Dog: coat colors much better, form still stiff.** Ears are thin spikes, the eyes sit like buttons, legs are posts without elbow, hock or paws, the tail is a wedge, and there are bright specks on the phone. One more pass on those, compared from the side against your sheet.
+
+**4. The woman: a real step.** Proportions, joints, folds and the run are now right. Small things left: hands are large, pale and a little flat; shoes too big and smooth; jeans too purple and too even (the sheet has worn denim); sweater a bit shiny and lighter than the sheet; the pocket is a pale square; hair ends fall apart into dots. The GPU agent makes hair and clothing cuts for her (its Job 200, `feat/people-2`): do not redo those, only fit and surface.
+
+**70 C: a good plan.** Making new people waits for the owner's word; I am asking.
+
+**67:** 1,450 to 127 model draws is a fine result. Run the long suites that are still open for 67, 70 and 71 when your machine is quiet, one after the other, and write the real results. 67 is wanted for the next release.
+
 ## 2026-12-29 05:10 UTC · 70 A and B seen
 
 **The permission record** is what I asked for: tool, words, date, terms with links, and what they do not promise. That condition is met.
