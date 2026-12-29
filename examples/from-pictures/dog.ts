@@ -7,12 +7,13 @@ import {
   ANIMAL_BONE,
   buildAnimalRestSkeleton,
   type AnimalParams,
+  type AnimalRestSkeleton,
 } from '../../src/experimental/animals';
 import type { Detail, Model } from './forms';
 
 // The two shoulders are about 270 sheet pixels from the rump sockets.
 // The front view gives the spacing at the paws and the width of the bib.
-const sable: AnimalParams = {
+export const sable: AnimalParams = {
   ...DOG_PARAMS,
   shoulderHeight: 0.631,
   trunkLength: 0.626,
@@ -35,20 +36,63 @@ const sable: AnimalParams = {
   headWidth: 0.081,
   headLength: 0.216,
   snoutLength: 0.114,
-  earWidth: 0.09,
+  earWidth: 0.101,
   earLength: 0.137,
-  earPitchRad: 0.24,
-  earSplayRad: 0.22,
+  earPitchRad: 0.42,
+  earSplayRad: 0.17,
   tailLength: 0.494,
-  tailPitchRad: -1.205,
-  tailCurve: 0.18,
-  tailFluff: 1.42,
-  tailWidth: 0.064,
-  limbRadius: 0.037,
-  footWidth: 0.074,
-  footLength: 0.106,
+  tailPitchRad: -0.93,
+  tailCurve: -0.59,
+  tailFluff: 1.07,
+  tailWidth: 0.046,
+  limbRadius: 0.0265,
+  muscleFullness: 0.98,
+  frontPasternFrac: 0.18,
+  hindCannonFrac: 0.257,
+  hockBackOffset: 0.147,
+  elbowBackOffset: 0.127,
+  footWidth: 0.084,
+  footLength: 0.115,
 };
 const smooth = T.MathUtils.smoothstep;
+
+// Fit the rest surface before planting strands. Leave the walker, the
+// skeleton and the animal gallery's stock shepherd unchanged.
+export function fitShepherd(geo: T.BufferGeometry, sk: AnimalRestSkeleton) {
+  const { position: p, skinIndex } = geo.attributes;
+  const head = sk.restPos[ANIMAL_BONE.HEAD];
+  const tail = sk.restPos[ANIMAL_BONE.TAIL1];
+  const tip = sk.restPos[ANIMAL_BONE.TAIL3];
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i),
+      y = p.getY(i),
+      z = p.getZ(i);
+    const bone = skinIndex.getX(i);
+    // Sweep the cup out around the temple. The nearer rim and the far
+    // rim no longer coincide when seen in profile.
+    if (bone === ANIMAL_BONE.HEAD && y > head.y + 0.061 && z < head.z + 0.057) {
+      const u = smooth(y - head.y, 0.062, 0.126);
+      const a = Math.abs(x) - sable.headWidth * 0.64;
+      p.setZ(i, z + u * (0.23 * (z - head.z) - a * 0.78 - 0.005));
+    }
+    if (bone >= ANIMAL_BONE.TAIL1 && bone <= ANIMAL_BONE.TAIL3) {
+      const t = T.MathUtils.clamp((tail.y - y) / (tail.y - tip.y), 0, 1);
+      p.setX(i, x * (1 + 0.2 * Math.sin(Math.PI * t)));
+      p.setZ(i, z - 0.044 * smooth(t, 0.55, 1));
+    }
+    // Narrow above the wrist and hock while keeping the foot planted.
+    if (bone >= ANIMAL_BONE.FL_UPPER && y < 0.32) {
+      const hind = bone >= ANIMAL_BONE.RL_UPPER;
+      const side = Math.sign(x);
+      const center = side * (hind ? sable.hindHalfSpan : sable.frontHalfSpan);
+      const slim = smooth(y, 0.048, 0.104) * (1 - smooth(y, 0.15, 0.295));
+      const bend = smooth(y, 0.1, 0.21) * (1 - smooth(y, 0.21, 0.32));
+      p.setX(i, center + (x - center) * (1 - 0.22 * slim));
+      p.setZ(i, z - (hind ? 0.017 : 0.012) * bend);
+    }
+  }
+  geo.computeVertexNormals();
+}
 export function dog(detail: Detail, current: boolean, camera: T.Camera, renderer: T.WebGPURenderer): Model {
   const high = detail === 'Near',
     far = detail === 'Far';
@@ -57,6 +101,7 @@ export function dog(detail: Detail, current: boolean, camera: T.Camera, renderer
     view: 'coat',
     tier: high ? 'high' : 'phone',
     detail: high ? 'full' : 'low',
+    fit: current ? undefined : fitShepherd,
     furLimits:
       current && high
         ? { strands: 44000, segments: 5, under: 32000, shells: 10, shadow: 6000, drops: 0 }
@@ -77,7 +122,8 @@ export function dog(detail: Detail, current: boolean, camera: T.Camera, renderer
           dark: 0x201d20,
           base: 0xb78253,
           glow: 0.21,
-          shine: 0.23,
+          shine: 0.1,
+          ticking: 0.025,
           width: high ? 0.00057 : 0.00069,
         },
     comb: current
@@ -120,7 +166,10 @@ export function dog(detail: Detail, current: boolean, camera: T.Camera, renderer
           g.length *= (0.56 + 0.26 * shoulder) * (1 - 0.91 * smooth(z, 0.474, 0.592));
         },
   });
+  let detailMesh: T.SkinnedMesh<T.BufferGeometry, T.MeshStandardMaterial> | undefined;
   if (!current) {
+    // At low resolution a thin ear can turn nearly edge-on.
+    (rig.bodyMesh.material as T.Material).side = T.DoubleSide;
     // The stock eyeballs may lie under the skull in the low mesh. Intersect
     // the actual rest surface and pin the pads and pupils to the head bone.
     const sk = buildAnimalRestSkeleton(params);
@@ -136,6 +185,36 @@ export function dog(detail: Detail, current: boolean, camera: T.Camera, renderer
     }
     for (const mesh of rig.extras)
       if (mesh.name.endsWith(':eyes') || mesh.name.endsWith(':nose')) mesh.visible = false;
+    function attach(g: T.BufferGeometry, bone: number, colour: number) {
+      const count = g.attributes.position.count;
+      const ids = new Uint16Array(count * 4),
+        weights = new Float32Array(count * 4);
+      for (let i = 0; i < count; i++) {
+        ids[i * 4] = bone;
+        weights[i * 4] = 1;
+      }
+      g.setAttribute('skinIndex', new T.Uint16BufferAttribute(ids, 4));
+      g.setAttribute('skinWeight', new T.Float32BufferAttribute(weights, 4));
+      const c = new T.Color(colour),
+        colors = new Float32Array(count * 3);
+      for (let i = 0; i < count; i++) c.toArray(colors, i * 3);
+      g.setAttribute('color', new T.BufferAttribute(colors, 3));
+      pads.push(g);
+    }
+    // Merge the toe caps into the same draw as the eyes. Their weights
+    // follow the last joint of each foot independently through the stride.
+    const B = ANIMAL_BONE;
+    if (!far)
+      for (const foot of [B.FL_FOOT, B.FR_FOOT, B.RL_FOOT, B.RR_FOOT]) {
+        const pivot = sk.restPos[foot];
+        for (const toe of [-1.5, -0.5, 0.5, 1.5]) {
+          const outer = Math.abs(toe) > 1;
+          const cap = new T.SphereGeometry(1, high ? 9 : 6, high ? 6 : 4);
+          cap.scale(0.012, outer ? 0.016 : 0.019, 0.023);
+          cap.translate(pivot.x + toe * 0.021, outer ? 0.017 : 0.02, pivot.z + (outer ? 0.052 : 0.066));
+          attach(cap, foot, outer ? 0x926136 : 0xae7745);
+        }
+      }
     for (const sign of [-1, 1, 0]) {
       const eye = sign !== 0;
       const target = new T.Vector3().copy(eye ? (sign > 0 ? sk.eyeLeft : sk.eyeRight) : sk.noseTip);
@@ -144,30 +223,17 @@ export function dog(detail: Detail, current: boolean, camera: T.Camera, renderer
       const at = ray.intersectObject(test, false)[0]?.point ?? target;
       function pad(radius: number, depth: number, x: number, y: number, offset: number, colour: number) {
         const g = new T.SphereGeometry(1, high ? 14 : 8, high ? 9 : 5);
-        g.scale(radius, radius * 0.78, depth);
+        g.scale(radius, radius * (eye ? 0.61 : 0.78), depth);
         g.rotateY(0.52 * sign);
         const center = at.clone().addScaledVector(outward, offset);
         g.translate(center.x + x, center.y + y, center.z);
-        const count = g.attributes.position.count;
-        const ids = new Uint16Array(count * 4),
-          weights = new Float32Array(count * 4);
-        for (let i = 0; i < count; i++) {
-          ids[i * 4] = ANIMAL_BONE.HEAD;
-          weights[i * 4] = 1;
-        }
-        g.setAttribute('skinIndex', new T.Uint16BufferAttribute(ids, 4));
-        g.setAttribute('skinWeight', new T.Float32BufferAttribute(weights, 4));
-        const c = new T.Color(colour),
-          colors = new Float32Array(count * 3);
-        for (let i = 0; i < count; i++) c.toArray(colors, i * 3);
-        g.setAttribute('color', new T.BufferAttribute(colors, 3));
-        pads.push(g);
+        attach(g, ANIMAL_BONE.HEAD, colour);
       }
       if (eye) {
-        pad(0.019, 0.011, 0, 0, 0.002, 0x160f0b);
-        pad(0.012, 0.007, 0, 0, 0.008, 0x9f571b);
-        pad(0.007, 0.004, 0, 0, 0.013, 0x100f0d);
-        if (!far) pad(0.0025, 0.0015, -0.002, 0.0035, 0.017, 0xfdf3d4);
+        pad(0.018, 0.008, 0, 0, -0.001, 0x261913);
+        pad(0.011, 0.005, 0, 0, 0.003, 0x67401e);
+        pad(0.0065, 0.003, 0, 0, 0.006, 0x100f0d);
+        if (!far) pad(0.0018, 0.001, -0.002, 0.0025, 0.0087, 0xe6d4af);
       } else {
         pad(0.036, 0.019, 0, 0.006, -0.003, 0x1b1716);
         if (!far) for (const s of [-1, 1]) pad(0.007, 0.004, s * 0.014, 0.007, 0.013, 0x080707);
@@ -176,12 +242,14 @@ export function dog(detail: Detail, current: boolean, camera: T.Camera, renderer
     test.material.dispose();
     const features = new T.SkinnedMesh(
       mergeGeometries(pads),
-      new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.25 }),
+      new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.54 }),
     );
     features.bindMode = T.DetachedBindMode;
     features.bind(rig.skeleton, new T.Matrix4());
     features.frustumCulled = false;
     rig.group.add(features);
+    detailMesh = features;
+    for (const pad of pads) pad.dispose();
   }
   if (rig.fur) rig.fur.detail = { strands: far ? 0 : 1, shells: 0, skin: far ? 1 : current ? 0 : 0.72 };
   return {
@@ -189,6 +257,10 @@ export function dog(detail: Detail, current: boolean, camera: T.Camera, renderer
     update(t) {
       rig.poseAt(t % 1, t === 0 ? 'stand' : 'walk', t === 0 ? 0 : 0.93, camera, renderer);
     },
-    dispose: () => rig.dispose(),
+    dispose() {
+      detailMesh?.material.dispose();
+      detailMesh?.geometry.dispose();
+      rig.dispose();
+    },
   };
 }

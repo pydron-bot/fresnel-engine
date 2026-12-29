@@ -31,6 +31,8 @@ export interface AnimalRigOptions {
   readonly tier: QualityTier;
   readonly detail?: 'full' | 'low';
   readonly furLimits?: Partial<FurLimits>;
+  /** Shape the bind surface before the fur generator samples its roots. */
+  readonly fit?: (geometry: THREE.BufferGeometry, skeleton: ReturnType<typeof buildAnimalMesh>['skeleton']) => void;
   readonly groundAt?: (x: number, z: number) => number;
   /** Subtle green-gold tapetum eyeshine glow for deer caught in headlights! */
   readonly eyeshine?: number;
@@ -79,6 +81,7 @@ export class AnimalRig {
     geo.setAttribute('skinIndex', new THREE.BufferAttribute(built.skinIndices, 4));
     geo.setAttribute('skinWeight', new THREE.BufferAttribute(built.skinWeights, 4));
     geo.setIndex(new THREE.BufferAttribute(built.indices, 1));
+    opts.fit?.(geo, built.skeleton);
     this.disposables.push(geo);
 
     this.skeleton = new DrivenAnimalSkeleton(Array.from({ length: ANIMAL_BONE.COUNT }, () => new THREE.Bone()));
