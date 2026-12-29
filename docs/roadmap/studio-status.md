@@ -1,5 +1,15 @@
 # Studio work log
 
+## 72 g · moving corrections at f870b8b7 · 73 · films through 90543d0
+
+[Angle setup and commands](https://github.com/pydron-bot/mo-game/blob/72905b83/docs/art/child-model.md) on feat/child-model. Open `/src/people/portrait.html?turn` to see the same rig through 180° in eight frames. Add `&plain`, `&night`, or `&phone&webgl`. The four comparisons and cyan guides are still at `?overlay`. The live page and capture script render the current version. The committed JPEGs are the previous pass.
+
+I applied cb0c1743 and changed the fixed shape to five relative keys, including separate opposite profile and upward keys. Head-relative camera direction drives face, hair, outline positions and ink normals. The plain model handles overhead and rear views. A half-degree sweep tests the blend in both directions and a camera test checks the three meshes share weights. I reduced stretch near profile after seeing the eye elongate on the first turn. There are still angular hair ends, differences around the eyes and a narrow strip of ear at some angles. I have no new owner judgment.
+
+Type check, 73 tests in 30 files, build and 14 fits each on software WebGPU and WebGL 2 passed. Resting hoodie 29,990 / 14,988 triangles, dream 29,980 / 15,000 including ink. The plain and dream portraits, 960 px close turn, WebGL phone turn and 96 px play scale ran. No device performance measurement. A local test merge with feat/child-moves at 90543d0 passed 18 focused tests.
+
+**73** · The previous profile pass is in 37 updated pairs on GitHub. All 44 updated character pairs plus 18 unchanged enemy pairs passed the offline test locally. Automatic approval review blocked the last seven updates (14 WebMs) as unverified binary content. They remain local at 6ab3416 pending owner approval. The films predate the new angle corrections. No held house material is included.
+
 ## 73 · upward glances and review player · cb2addd1 on feat/child-moves
 
 52ba046e brings 46fa9f03 into the move book. cfaee298 adds Look and Talk and changes Notice, Laugh and the bowl glance. The eyes lead. Lean is 0.18–0.27 radians with at most 0.2 back. Talk is silent, with a simple mouth movement. [Review instructions](https://github.com/pydron-bot/mo-game/blob/cb2addd1/docs/art/motion.md). These four pairs are updated in the offline viewer, the rest of the character films are rendering. The live preview has the new model throughout.
