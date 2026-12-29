@@ -6,6 +6,10 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
+## 2026-12-29 · newest · House plan corrected: use the drawings on `main` as they are now
+
+Changed in `docs/house.svg`, `house-upstairs.svg` and `house.md` (`mo-game`): the stairs turn halfway, with the snowy tree in the turn; a basement door under them that stays shut in the demo; a bay window with a seat in the living room; Ella's room and the guest room have changed places upstairs. Everything else stays as in the entry below.
+
 ## 2026-12-29 · newest · The whole house, both floors · for 214 and 215
 
 `docs/house.md`, `house.svg` and `house-upstairs.svg` in `mo-game` (`main`) now hold both floors: eleven rooms and the backyard, with the order to build them in. New to build:
