@@ -2,6 +2,35 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-29 — Job 199 b complete (`feat/quick-start-3` @ `0d725105`, pushed) — **honest verdict: below 5% bar, recommend leaving deferred-shaders out**
+
+### Job 199 b: All 13 CI failures fixed and verified; 3× P1000 timing vs `rc.103` (`7e3eb40a`)
+
+- **Hand-over branch:** `feat/quick-start-3` @ `0d725105` (also pushed `7ae402fa` on `feat/quick-start-2`).
+- **Root causes of the 13 failing CI jobs (`run 52464374851`):**
+  1. **Visual diffs (`test:visual`):**
+     - `curbside-city-high-{drive,wet-night}` & `curbside-northridge-high-{drive,wet-night}` (both backends): `deferNonInitial` was not restricted to `isPhoneTier`, so High compiled with deferred groups active.
+     - `curbside-northpass-{day,night}` (both backends, `tier=phone`): the deer/dog on the right of the parking lot (`wildlife` group: `dogs-|seagulls$|wildlife-`) was hidden behind `deferShaders` before frame 1 finished.
+  2. **Travel probes (`scripts/travel-probe.mjs`, `lowkey → city`, `northridge → northpass`, `city → lowkey` WebGPU & WebGL 2):** `travel-probe.mjs` runs at `320×180` (Phone tier, `?play=1`) and tracks cumulative `perf.sinceWarm().pipelines` across legs — Town #1 deferred 7 groups, which compiled in play during the drive toward Town #2 (verified via diagnostic dump: `lowkey` started with `["causeways","boats","sea","wildlife","events","sky-night","far-world"]` pending).
+  3. **`scripts/lens-flares.mjs`:** failed solely on `[Curbside] deferred shader wait: sky-night (compiling out of sight)` when changing hour from day to evening (`0 pipelines compiled in play []`).
+- **Minimal fix (`0d725105` on `feat/quick-start-3`, `7ae402fa` on `feat/quick-start-2`):**
+  - Scoped `deferNonInitial` strictly to `isPhoneTier && !host.pace && !stormMode && (deferFlag === '1' || (deferFlag !== '0' && !skipFrontDoor))` (Phone first-session title-screen entry, or explicit `?deferShaders=1`).
+  - Kept `sky-night` and `wildlife` eager even when deferral is active.
+  - Updated `scripts/curbside-immediate-check.mjs` to pass `deferShaders=1` so the deferred path stays genuinely exercised on both backends (`startPending=[causeways,boats,sea,events,pickups,far-world]`).
+- **Verification (zero baselines changed):**
+  - `tsc -p tsconfig.examples.json --noEmit` + `npx vite build`: clean (`1 m 03 s`).
+  - `lens-flares.mjs`: **PASS** (`0 pipelines compiled in play []`, **0 warnings**) on both `wt_j194` and `wt_j201`.
+  - `travel-probe.mjs` (`lowkey,city,sterling,city`; `northridge,northpass,northridge`; `city,lowkey --backend=webgl --lose --own`): **ALL 3 PASS** (`Every leg went by road, still driving.`) on both `wt_j194` and `wt_j201`.
+  - `test:visual` SwiftShader (`curbside-northpass,curbside-city-high,curbside-northridge-high`, run on `wt_j194` matching CI's software GPU): **BOTH WebGPU and WebGL 2 returned `every picture matches`** (`curbside-northpass-day` `0.00%`, `curbside-city-high-wet-night` `0.00%`/`0.01%`, `curbside-northridge-high-{drive,wet-night}` `0.00%`).
+  - `curbside-immediate-check.mjs --backend=both` (`deferShaders=1`, real P1000): **4/4 PASS** (`waits=0`, `tracked=0`, `shaderBook=0`, `untracked=0`; `14.6 s` / `14.5 s` WebGPU, `20.6 s` / `18.5 s` WebGL 2).
+  - All 4 Phone CI `bench.mjs` jobs (`webgpu-phone`, `webgl-phone`, `webgl-phone-blackout`, `webgpu-phone-blackout`): **4/4 `benchmark clean`** on both `wt_j194` and `wt_j201`.
+- **3× interleaved real Quadro P1000 timing vs `rc.103` (`7e3eb40a`, `844×390`, `4×` CPU WebGPU, `gpu=nvidia`, `errs=0`, `warns=0`):**
+  - **`rc.103` (`7e3eb40a`):** cold `33,781 / 35,838 / 37,016` (**median `35,838 ms`**, `prewarm 16,864`, `build 15,652`, `176` pipes) · warm `33,754 / 33,734 / 32,905` (**median `33,734 ms`**, `prewarm 16,989`).
+  - **`j201_eager` (`0d725105`, `?play=1`):** cold `36,354 / 36,093 / 36,600` (**median `36,354 ms`**, `+1.4%`, `prewarm 17,494`, `build 16,203`, `176` pipes) · warm `32,643 / 33,153 / 34,210` (**median `33,153 ms`**, `−1.7%`, `prewarm 17,057`).
+  - **`j201_defer` (`0d725105`, `?play=1&deferShaders=1`):** cold `34,911 / 35,209 / 35,347` (**median `35,209 ms`**, **`−1.8%` / `−629 ms`**, `prewarm 16,544`, `build 15,289`, `168` pipes) · warm `34,272 / 32,645 / 33,039` (**median `33,039 ms`**, **`−2.1%` / `−695 ms`**, `prewarm 16,516`).
+- **Honest recommendation (per your 5% bar):** **Leave the deferred-shaders stack OUT.** After keeping `sky-night`, `wildlife`, `district-understory`, and combat/action groups eager so all suites stay green, only `8` pipelines (`176 → 168`) remain deferred, giving `−1.8%` cold / `−2.1%` warm (well below 5%). The worker commits (`d6da1157` `vehicleGlb.worker.ts` and `7e82b1c3` `cityPack.worker.ts`) are cleanly isolated and can be cherry-picked on their own if desired; the real lever is **Job 203 (`feat/fewer-materials`)** targeting the `15.6–16.2 s` `NodeBuilder` wall.
+- **Next (per `de60419e`):** finish Job 202 (`feat/evening-street-2`, fixing the last road reflection seam), then Job 200 skin-light streak fix on `origin/feat/studio-person-2` (`bf0a46c3`, no hair), then Job 203 read-only audit of the 176/161 start pipelines (`feat/fewer-materials`).
+
 ## 2026-12-29 — Job 201 complete (`feat/quick-start-3` @ `0ec016f6`), 3× P1000 `rc.103` vs `j199` vs `j201` comparison, Job 200 on-page credit added (`c4b84c68`)
 
 ### Job 201: Vehicle GLB & city lot packing workers + deferred `addWorldLightTo` (`feat/quick-start-3` @ `0ec016f6`, pushed)
