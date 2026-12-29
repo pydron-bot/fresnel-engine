@@ -4,6 +4,12 @@ import { copyVariation } from '../src/experimental/copyVariation';
 import { box, encodeScene, decodeScene, type SceneNode } from '../src/experimental/scene';
 import { StreamedProps } from '../tools/editor/streamedProps';
 import { copyColor } from '../tools/editor/copyColor';
+import { readFileSync } from 'node:fs';
+import { WorldView } from '../tools/editor/worldView';
+import { emptyTile } from '../src/experimental/worldTiles';
+import { ModelCatalog } from '../tools/editor/models';
+import { WorldLod } from '../tools/editor/worldLod';
+import { LiveObjects } from '../tools/editor/play';
 
 const settings = { palette: ['#fff1cb', '#88ffaa', '#b3aacf'], seed: 7, amount: 0.8, wear: 0.6 };
 function rocks() {
@@ -62,4 +68,76 @@ it('streams five base colours and 120 different finishes in one draw and restore
   expect(mesh().count).toBe(120);
   props.dispose();
   expect(scene.children).toHaveLength(0);
+});
+
+it('groups static GLB parts, keeps animated and falling models standalone, leaves the catalog alone', async () => {
+  const catalog = new ModelCatalog();
+  const data = Uint8Array.from(readFileSync('examples/public/assets/exogenesis/exo-battery.glb')).buffer;
+  await catalog.add('battery', { name: 'battery.glb', data });
+  const tile = emptyTile(0, 0),
+    view = new WorldView(catalog);
+  for (let i = 0; i < 20; i++)
+    tile.nodes.push({
+      ...box('c' + i),
+      model: 'battery',
+      position: [((i % 5) - 2) * 2, 0, (Math.floor(i / 5) - 1.5) * 2],
+      variation: copyVariation('c' + i, settings),
+    });
+  tile.nodes[0].collider = { size: [1, 1, 1], offset: [0, 0.5, 0] };
+  view.show(tile);
+  expect(view.copyStats).toEqual({ before: 80, draws: 4, copies: 20 });
+  view.root.updateMatrixWorld(true);
+  expect(view.pick(new T.Raycaster(new T.Vector3(-4, 5, -3), new T.Vector3(0, -1, 0)))).toBe('c0');
+  const parts = () => view.objectGroups()[0].children.filter((o) => o instanceof T.InstancedMesh);
+  expect(parts().every((m) => m.count === 20)).toBe(true);
+  const original = parts()[0].material;
+  view.editCopies(['c0']);
+  expect(view.copyStats).toEqual({ before: 76, draws: 4, copies: 19 });
+  expect(view.object('c0')!.parent!.visible).toBe(true);
+  view.object('c0')!.position.set(2, 2, 2);
+  view.editCopies([]);
+  expect(view.copyStats.copies).toBe(20);
+  expect(parts()[0].material).toBe(original);
+  tile.nodes[1].falling = true;
+  view.show(tile);
+  expect(view.copyStats.copies).toBe(19);
+  const scene = new T.Scene();
+  const live = new LiveObjects(tile.nodes, catalog, scene);
+  expect(live.copies.stats).toMatchObject({ copies: 19, draws: 4 });
+  live.dispose();
+  expect(scene.children.length).toBe(0);
+  const dynamic = new WorldView(
+    {
+      instance: () => catalog.instance('battery'),
+      has: () => true,
+      clips: () => [new T.AnimationClip('test', 1, [])],
+    } as unknown as ModelCatalog,
+    { animate: true },
+  );
+  dynamic.show(tile);
+  expect(dynamic.copyStats.copies).toBe(0);
+  expect(dynamic.mixers).toHaveLength(20);
+  dynamic.dispose();
+  view.dispose();
+  expect(view.copyStats.copies).toBe(0);
+  catalog.dispose();
+});
+it('keeps far and near copies in separate draws until the last near copy leaves', async () => {
+  const catalog = new ModelCatalog();
+  const data = Uint8Array.from(readFileSync('examples/public/assets/exogenesis/exo-battery.glb')).buffer;
+  await catalog.add('battery', { name: 'battery.glb', data });
+  const tile = emptyTile(0, 0);
+  for (let i = 0; i < 2; i++)
+    tile.nodes.push({ ...box('b' + i), model: 'battery', scale: [0.25, 0.25, 0.25], position: [i * 20 - 10, 0, 0] });
+  const lod = new WorldLod(async ({ indices }) => indices.slice(0, 12));
+  const view = new WorldView(catalog, { lod });
+  view.show(tile);
+  await Promise.resolve();
+  view.detail(new T.Vector3(-13, 0, 0));
+  expect(view.savedTriangles).toBeGreaterThan(0);
+  expect(view.copyStats.draws).toBeGreaterThan(4);
+  view.detail(new T.Vector3(60, 0, 0));
+  expect(view.copyStats.draws).toBe(4);
+  view.dispose();
+  catalog.dispose();
 });

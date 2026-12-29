@@ -27,3 +27,36 @@ export function paintInstances(mesh: T.InstancedMesh, parts: CopyPart[]) {
   if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
   mesh.boundingBox = mesh.boundingSphere = null;
 }
+
+/** Standalone and edited models keep their catalog materials immutable. */
+const restores = new WeakMap<T.Object3D, () => void>();
+export function tintObject(root: T.Object3D, n: SceneNode) {
+  if (!n.variation || root.userData.standIn) return;
+  const color = copyColor(n);
+  const changed = new Map<T.Mesh, T.Material | T.Material[]>();
+  const copies = new Map<T.Material, T.Material>();
+  function tint(material: T.Material) {
+    if (!('color' in material) || !(material.color instanceof T.Color)) return material;
+    let next = copies.get(material);
+    if (!next) {
+      next = material.clone();
+      (next as T.MeshStandardMaterial).color.multiply(color);
+      copies.set(material, next);
+    }
+    return next;
+  }
+  root.traverse((o) => {
+    if (o instanceof T.Mesh) {
+      changed.set(o, o.material);
+      o.material = Array.isArray(o.material) ? o.material.map(tint) : tint(o.material);
+    }
+  });
+  restores.set(root, () => {
+    for (const [mesh, original] of changed) mesh.material = original;
+    for (const mat of copies.values()) mat.dispose();
+  });
+}
+export function releaseTint(root: T.Object3D) {
+  restores.get(root)?.();
+  restores.delete(root);
+}

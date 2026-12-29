@@ -533,6 +533,7 @@ export async function startWorlds() {
     }
   }
   function resetPreview() {
+    view.editCopies([]);
     for (const id of selection) view.object(id)?.position.fromArray(doc.node(id)!.position);
     showSelection();
   }
@@ -1014,6 +1015,7 @@ export async function startWorlds() {
         }
         return;
       }
+      if (!dragging.dx && !dragging.dz) view.editCopies(selection);
       const [ax, , az] = doc.node(dragging.id)!.position;
       dragging.dx = p.x - ax;
       dragging.dz = p.z - az;
@@ -1044,6 +1046,7 @@ export async function startWorlds() {
     }
     if (dragging?.pointer === e.pointerId) {
       const { id, dx, dz, deselect } = dragging;
+      view.editCopies([]);
       dragging = undefined;
       if (!dx && !dz) {
         if (deselect) select(selection.filter((other) => other !== id));
