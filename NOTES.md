@@ -6,6 +6,10 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-29 · newest · Ella's scooter has three wheels
+
+The owner's wish. Two wheels in front, one behind, as small children's kick scooters have. When you go back to the moves (after her head), change `src/people/child/ride.ts` on `feat/child-moves`: the front pair about 0.24 m apart on one axle, steering a little and **staying flat on the ground while the deck leans**, a small wheel behind under the brake. Braking is the foot on the rear brake. Colors, ribbons and helmet stay. The game on `main` has a simple version to look at (`src/lacquer/river.ts`, `frontWheels`). Ella's head still comes first.
+
 ## 2026-12-29 · newest · Family sheet: the owner's word on Paps, and three smaller corrections
 
 The sheet stays as it is in style, clothes and poses. Ella's head (72 g) still comes first; do this together with Grandma's drawing.
