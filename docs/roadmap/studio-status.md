@@ -1,5 +1,15 @@
 # Studio work log
 
+## 71 · Second sedan fitting · feat/studio-sedan · e2a7c585
+
+[Gallery and Night Drive comparisons](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-sedan/docs/benchmarks/from-pictures/sedan/finish/README.md). My vote is to keep the present silver sedan. The teal car wins at the wheel openings. The silver car still has a more convincing cabin and nose, especially under the canopy. The matched middle column shows what just connecting the two nearest lamps can do on the present car. I would consider that change separately. Those lights have no shadow occlusion yet.
+
+The study has reflective paint and glass, black seals and chrome trim, dark seats, recessed projectors, a new rear panel and wheels moved in 25 mm. The comparison script injects the study locally only. No live car, road or site change. The phone study takes 23,561 triangles and 15 gallery draws, near 60,847 and 15. No phone timing claim.
+
+Type check and five focused tests passed. Inspected 26 gallery pictures and 24 Night Drive pictures across software WebGL 2 and WebGPU, town and pumps, high and phone. Full branch checks are queued behind the earlier suites.
+
+Suggested release line if showing the gallery only — Compare the teal study and the Night Drive sedan under the same road and canopy lights.
+
 ## Sedan second pass and Job 71 checks · feat/studio-sedan at 2ed744f6
 
 The latest sedan has a new bumper and rear light bar after the first night review. I am taking new pictures in St. James and at Exit 84. The lighting adapter uses actual lamp positions and intensities. I am comparing the original lighting, the original sedan under the extra fixtures and the study under those fixtures. The difference at the pump is largely due to light. Keep the original in the game for now. All 5 focused tests passed and the gallery plus light adapter type-check.
