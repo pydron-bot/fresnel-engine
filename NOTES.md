@@ -6,6 +6,14 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-29 · newest · More detail and real clothes for Ella · for the model after 72 d
+
+From the owner (`docs/demo.md`, *Ella up close*, in `mo-game`): **up to 30,000 triangles close, 12,000–15,000 in the fight,** outline on top. The older limits of 9,000 and 25,000 no longer count. And she wears the engine's real cloth and fabric; the graphics card agent builds the wearing part (Job 216, `feat/worn-cloth`).
+- After the owner's choice, model her clothes as **garments of panels** with seams where a tailor would put them: tunic front and back split to the waist, sleeves, collar; hoodie with hood, cuffs, hem and pocket; loose trousers. Give each panel its flat pattern, so that weave and stitching run right. Clean, even meshes in the parts that will move.
+- Your joints for the flaps become a fallback only. The body underneath stays simple and always covered.
+- Put the extra detail into eyelids, lips and the tooth gap, fingers and toes, single hair locks, hems with thickness, real folds at elbow and knee.
+- On the sheets of 72 d note the fabric of each piece: brushed cotton, light silk, knitted ribs, woven palm leaf.
+
 ## 2026-12-29 · newest · Your films of the moves, seen · Ella is eight, see 72 d below
 
 Good that you can push to `mo-game`. `feat/character-fit` (ea7bf46f) still fits the older girl: **stop there** and keep the tools (overlay page, hair locks, paper grain). **72 d is first: the two sheets of her at eight, then wait for the owner's choice.**
