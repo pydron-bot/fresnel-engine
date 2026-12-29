@@ -1505,6 +1505,25 @@ export class GamePipeline {
     const before = this.perf.snapshot();
     const sliceMs = Math.max(1, opts.sliceMs ?? 8);
     const yieldNow = opts.yieldSlice ?? (() => new Promise<void>((r) => setTimeout(r, 0)));
+    const containsLight = (o: THREE.Object3D): boolean => {
+      if ((o as THREE.Light).isLight) return true;
+      for (const c of o.children) if (containsLight(c)) return true;
+      return false;
+    };
+    const lightNodes = new Set<THREE.Object3D>();
+    const markLights = (parent: THREE.Object3D): void => {
+      for (const c of parent.children) {
+        if (containsLight(c)) {
+          lightNodes.add(c);
+          markLights(c);
+        }
+      }
+    };
+    markLights(this.scene);
+    const keepVisible = new Set<THREE.Object3D>();
+    for (const root of objs) {
+      for (let p: THREE.Object3D | null = root; p && p !== this.scene; p = p.parent) keepVisible.add(p);
+    }
     const force = (): (() => void) => {
       const undo: (() => void)[] = [];
       const inScene = (o: THREE.Object3D) => {
@@ -1545,21 +1564,12 @@ export class GamePipeline {
         }
         for (const c of o.children) show(c);
       };
-      const containsLight = (o: THREE.Object3D): boolean => {
-        if ((o as THREE.Light).isLight) return true;
-        for (const c of o.children) if (containsLight(c)) return true;
-        return false;
-      };
       // Temporarily hide unrelated non-light scene subtrees during this synchronous slice so Three.js
       // does not cull, sort, or hash hundreds of already-warmed objects just to compile `objs`.
-      const keepVisible = new Set<THREE.Object3D>();
-      for (const root of objs) {
-        for (let p: THREE.Object3D | null = root; p && p !== this.scene; p = p.parent) keepVisible.add(p);
-      }
       const hideUnrelated = (parent: THREE.Object3D) => {
         for (const c of parent.children) {
           if (keepVisible.has(c) || onlySet.has(c) || !c.visible) continue;
-          if (containsLight(c)) {
+          if (lightNodes.has(c)) {
             if (!onlySet.has(c)) hideUnrelated(c);
             continue;
           }
