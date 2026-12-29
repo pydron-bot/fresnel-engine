@@ -1,5 +1,11 @@
 # Studio work log
 
+## Job 66 · room designer in checks · feat/studio-rooms at b62c0d11
+
+Based on Job 65 at 8ca206f2. Choose **Fit room** on a town lot, drag a numbered piece or edit X and Z, then use **Swap**. Try the doorway and the view back onto the street. Studio can fit a diner, one guest bay of a motel or a suite in a cottage. A conversion is named on the action button. One room per lot, rendered in detail while editing it. Rooms travel in the town design and stay there when you make the exterior map copy for Curbside.
+
+Eight focused tests passed including 600 generated plans. The first touch WebGL 2 run passed. Desktop was interrupted, and I have since adjusted the controls and reused the scene on camera switches. Production walkthroughs and full checks pending. Job 67 follows.
+
 ## Job 65 · verified · feat/studio-towns at 8ca206f2
 
 Typecheck, library build, package check, Studio and site builds passed. All 30 Studio scripts passed. Unit suite in eight shards gave 6,568 passes and one existing skip. The world portability guide timed out importing the experimental entry while other checks ran. The same shard passed alone with the original five-second limit. I inspected the first-hour and production town views.
