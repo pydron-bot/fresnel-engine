@@ -4,7 +4,7 @@ import * as T from 'three/webgpu';
 import { buildHumanoidRig, humanoidDims, HUMANOID_BONES, type HumanoidBone } from '../../src/assets/humanoid/rig';
 import { buildHumanoidClips } from '../../src/assets/humanoid/clips';
 import { createRouteLocomotion } from '../../src/kits/characters/routeLocomotion';
-import { Surface, smooth, type Pose } from './mesh';
+import { Surface, smooth, curve, lerp, type Pose } from './mesh';
 
 const dims = humanoidDims({ height: 1.7 / 1.77, shoulders: 0.81, limbs: 0.87, hips: 1.04 });
 const clips = buildHumanoidClips(dims, []);
@@ -24,6 +24,155 @@ const blue = 0x282a42,
   leather = 0xeee3cb,
   gum = 0x9d7044;
 
+// Each pattern piece runs from the inseam to the outside of the leg.
+// Above the fork it joins the opposite leg instead. Reuse boundary indices
+// so the normals and joint weights agree even at full stride.
+function trousers(g: Surface, weights: Weight[], high: boolean) {
+  const cols = high ? 23 : 8;
+  const shared = new Map<string, number>();
+  const pelvis = [
+    [1014, 131, 85, 0],
+    [974, 143, 97, -1],
+    [962, 148, 100, -2],
+    [953, 150, 102, -3],
+    [929, 161, 114, -7],
+    [900, 167, 118, -10],
+    [862, 170, 119, -12],
+    [829, 171, 113, -10],
+    [810, 171, 108, -6],
+    [796, 170, 105, -4],
+  ];
+  const leg = [
+    [796, 85, 105, -4],
+    [740, 82, 100, 0],
+    [635, 76, 89, 4],
+    [538, 67, 77, 7],
+    [487, 65, 72, 9],
+    [453, 64, 68, 12],
+    [418, 63, 69, 6],
+    [373, 64, 74, -3],
+    [305, 62, 73, -7],
+    [211, 61, 67, -6],
+    [146, 61, 68, -4],
+    [108, 62, 68, -3],
+    [98, 63, 68, -2],
+    [92, 61, 66, -2],
+  ];
+  const heights = leg.map((r) => -r[0]);
+  const profiles = [1, 2, 3].map((i) => leg.map((r) => r[i]));
+  const lower = [
+    779, 755, 716, 668, 614, 566, 535, 511, 493, 478, 462, 447, 432, 418, 401, 383, 357, 326, 280, 235, 185, 159,
+    143, 128, 113, 103, 97, 92,
+  ];
+  const rows = [...pelvis.map((p) => p[0]), ...lower];
+  const levels = high
+    ? rows.flatMap((h, j) => (j + 1 === rows.length || j < pelvis.length ? [h] : [h, (h + rows[j + 1]) / 2]))
+    : rows;
+  const ridge = (d: number, w: number) => Math.exp(-(d * d) / (w * w));
+  for (const sign of [1, -1]) {
+    const thigh = sign === 1 ? 'thighL' : 'thighR',
+      shin = sign === 1 ? 'shinL' : 'shinR';
+    for (const front of [1, -1]) {
+      let prev: number[] = [];
+      for (const [j, h] of levels.entries()) {
+        const row: number[] = [];
+        for (let i = 0; i <= cols; i++) {
+          const u = i / cols,
+            a = u * Math.PI;
+          const key =
+            i === 0
+              ? h > 796
+                ? 'center' + front
+                : h === 796
+                  ? 'fork'
+                  : 'inseam' + sign
+              : i === cols
+                ? 'side' + sign
+                : '';
+          const id = key + j,
+            reuse = key ? shared.get(id) : undefined;
+          if (reuse !== undefined) {
+            row.push(reuse);
+            continue;
+          }
+          if (key) shared.set(id, g.vertices.length);
+          row.push(g.vertices.length);
+          const [w, d, z] = h >= 796 ? pelvis[j].slice(1) : profiles.map((p) => curve(heights, p, -h));
+          const transition = smooth(h, 796, 884);
+          const x =
+            h >= 796 ? w * lerp(0.5 - 0.5 * Math.cos(a), Math.sin(a * 0.5), transition) : 85 - w * Math.cos(a);
+          const spread = lerp(Math.sin(a), Math.cos(0.5 * a), transition);
+          const along = Math.cos(a);
+          const pinch = (delta: number) => ridge(delta, 10) - 0.68 * ridge(delta + 13, 8);
+          const knee = pinch(h - 480 + 21 * along) + 0.75 * pinch(h - 433 - 24 * along);
+          const ankle = pinch(h - 131 - 14 * along) + 0.5 * pinch(h - 165 + 11 * along);
+          const hip = pinch(h - 873 - 37 * u) + 0.6 * pinch(h - 849 - 26 * u);
+          const relief = 3.6 * knee + 3.3 * ankle + 3.7 * hip;
+          const fold = relief * (1 - 0.45 * Math.cos(3 * a));
+          const dx = -along * relief * 0.6 * (1 - smooth(h, 766, 796));
+          const depth = spread * (d + fold + 2 * Math.sin(5 * a + 0.01 * h));
+          const seat = h >= 796 ? Math.sin(a) * ridge(h - 825, 35) * 0.09 : 0;
+          const dz = depth + d * seat * (front > 0 ? 0.38 : 1);
+          const y = h + ridge(h - 92, 32) * 2.7 * Math.sin(3 * a);
+          // Lift the outseam and pick out the top-stitch and waistband.
+          const border = i === cols ? 1.36 : i === 0 ? 0.79 : 1;
+          const wash =
+            border *
+            (1 + relief * 0.046 + 0.08 * Math.sin(11 * a + sign * h * 0.009)) *
+            (h === 953 || h === 97 ? 0.63 : 1);
+          g.vertices.push({
+            p: new T.Vector3(sign * (x + dx), y, z + front * dz).multiplyScalar(0.001),
+            color: new T.Color().setScalar(wash),
+          });
+          const hipMix = (1 - smooth(h, 740, 932)) * lerp(1, smooth(x, 0, 74), smooth(h, 720, 796));
+          weights.push(h > 720 ? ['hips', thigh, hipMix] : [thigh, shin, 1 - smooth(h, 377, 550)]);
+        }
+        if (j) {
+          for (let i = 1; i <= cols; i++) {
+            const a = prev[i - 1],
+              b = prev[i],
+              c = row[i],
+              d = row[i - 1];
+            if (sign * front > 0) g.indices.push(a, d, b, b, d, c);
+            else g.indices.push(a, b, d, d, b, c);
+          }
+        }
+        // A stitched patch follows the cut of the seat and its weights.
+        if (!j || h < 829 || h > 929) {
+          prev = row;
+          continue;
+        }
+        const start = front < 0 ? (high ? 3 : 1) : high ? 10 : 3,
+          end = front < 0 ? (high ? 12 : 4) : high ? 19 : 7;
+        const pocket = front < 0 || h >= 900;
+        if (pocket) {
+          const base = g.vertices.length;
+          for (const line of [prev, row]) {
+            for (let i = start; i <= end; i++) {
+              const idx = line[i],
+                p = g.vertices[idx].p.clone();
+              const y = Math.round(1000 * p.y);
+              const edge = i === start || i === end || y === 953 || y === (front < 0 ? 829 : 900);
+              p.z += front * (edge ? 0.003 : 0.004);
+              g.vertices.push({ p, color: new T.Color().setScalar(edge ? 1.48 : 1.01) });
+              weights.push(weights[idx]);
+            }
+          }
+          for (let i = 0; i < end - start; i++) {
+            const a = base + i,
+              b = a + 1,
+              d = a + end - start + 1,
+              c = d + 1;
+            if (sign * front > 0) g.indices.push(a, d, b, b, d, c);
+            else g.indices.push(a, b, d, d, b, c);
+          }
+        }
+        prev = row;
+      }
+    }
+  }
+}
+
 // Loft contours read in millimetres from the turn sheet. The same profiles
 // lose the small folds, seams and separate fingers at street distances.
 function clothing(level: number) {
@@ -35,7 +184,6 @@ function clothing(level: number) {
   const count = high ? 34 : near ? 12 : tiny ? 6 : 9;
   const twill: number[] = [];
   function rings(sign: number, rows: Ring[], weight: (height: number) => Weight, n = count) {
-    const start = g.indices.length;
     g.grid(
       n,
       rows.length - 1,
@@ -53,24 +201,27 @@ function clothing(level: number) {
           color: new T.Color(tint).multiplyScalar(0.92 - 0.08 * Math.cos(a)),
         };
       },
-      sign < 0,
+      sign > 0,
     );
-    if (near && rows[0][5] === undefined) twill.push(...g.indices.splice(start));
   }
   const fixed = (key: HumanoidBone) => (): Weight => [key, key, 0];
-  rings(
-    1,
-    [
-      [1060, 114, 74, 0, 0],
-      [1010, 139, 92, 0, -3],
-      [946, 162, 105, 0, 0],
-      [890, 169, 110, 0, 0],
-      [839, 157, 91, 0, 0],
-      [816, 132, 62, 0, 0],
-      [809, 19, 23, 0, 0],
-    ],
-    fixed('hips'),
-  );
+  if (near) {
+    trousers(g, weights, high);
+    twill.push(...g.indices.splice(0));
+  } else
+    rings(
+      1,
+      [
+        [1060, 114, 74, 0, 0],
+        [1010, 139, 92, 0, -3],
+        [946, 162, 105, 0, 0],
+        [890, 169, 110, 0, 0],
+        [839, 157, 91, 0, 0],
+        [816, 132, 62, 0, 0],
+        [809, 19, 23, 0, 0],
+      ],
+      fixed('hips'),
+    );
   for (const sign of [1, -1]) {
     const s = sign === 1 ? 'L' : 'R';
     const thigh: HumanoidBone = ('thigh' + s) as HumanoidBone,
@@ -96,11 +247,12 @@ function clothing(level: number) {
       [97, 61, 64, 84, -2, 0x1c2133],
       [91, 61, 65, 84, -3],
     ];
-    rings(
-      sign,
-      rows.filter((_, j) => near || [0, 2, 4, 6, 9, 11, 15].includes(j)),
-      leg,
-    );
+    if (!near)
+      rings(
+        sign,
+        rows.filter((_, j) => [0, 2, 4, 6, 9, 11, 15].includes(j)),
+        leg,
+      );
     rings(
       sign,
       [
@@ -112,7 +264,7 @@ function clothing(level: number) {
         [26, 55, 133, 83, 63, gum],
         [4, 54, 131, 83, 63, gum],
         [2, 1, 1, 83, 62, gum],
-      ],
+      ].map(([y, w, d, x, z, t]) => [y * 0.95, w * 0.88, d * 0.9, x, z * 0.9, t] as Ring),
       fixed(foot),
     );
     const hand: HumanoidBone = s === 'L' ? 'handL' : 'handR';
@@ -138,10 +290,10 @@ function clothing(level: number) {
           sign,
           [
             [751, 9, 9, 214, z, peach],
-            [726, 9, 9, 214, z, peach],
-            [(y + 724) / 2, 8, 8, 210, z, peach],
-            [y + 5, 7, 7, 199, z + 1, peach],
-            [y, 1, 1, 194, z + 2, peach],
+            [728, 9, 9, 209, z, peach],
+            [(y + 736) / 2, 9, 8, 195, z, peach],
+            [y + 25, 8, 7, 176, z + 1, peach],
+            [y + 26, 1, 1, 171, z + 2, peach],
           ],
           fixed(hand),
           high ? 12 : 5,
@@ -165,36 +317,14 @@ function clothing(level: number) {
           const y = 94 - l * 7 + (high ? 0 : -l * 3);
           return {
             p: new T.Vector3(
-              sign * (83 + (u - 0.5) * 57),
-              y - 7 * v + Math.sin(Math.PI * u) * 7,
-              94 + l * (high ? 13 : 18) + v * 7,
+              sign * (83 + (u - 0.5) * 50),
+              y * 0.95 - 7 * v + Math.sin(Math.PI * u) * 7,
+              85 + l * (high ? 11.7 : 16.2) + v * 6,
             ).multiplyScalar(0.001),
             color: new T.Color(v === 0 ? 0xa58a67 : 0xfff9e7),
           };
         });
       }
-      const seams = [-1, 1];
-      for (const side of seams)
-        g.grid(1, rows.length - 1, (u, v, i, j) => {
-          const [h, w, , , z] = rows[j];
-          weights.push(leg(h));
-          return {
-            p: new T.Vector3(sign * (rows[j][3] + side * (w + 2)), h, z + u * 3).multiplyScalar(0.001),
-            color: new T.Color(0x595368),
-          };
-        });
-      g.grid(4, 3, (u, v) => {
-        const y = 929 - v * (78 + 12 * Math.sin(Math.PI * u));
-        weights.push(['hips', 'hips', 0]);
-        return {
-          p: new T.Vector3(
-            sign * (32 + u * 86),
-            y,
-            -Math.sqrt(1 - ((32 + 86 * u) / 168) ** 2) * (110 + 4 * Math.sin(v * 3)),
-          ).multiplyScalar(0.001),
-          color: new T.Color(v === 0 ? 0x69617a : 0x35344b),
-        };
-      });
     } else {
       const arm: HumanoidBone = s === 'L' ? 'upperArmL' : 'upperArmR',
         lower: HumanoidBone = s === 'L' ? 'lowerArmL' : 'lowerArmR';
@@ -300,6 +430,7 @@ function clothing(level: number) {
       altColor: 0x434562,
       accentColor: 0x191b2a,
     });
+    denim.material.vertexColors = true;
     (geometry as T.Mesh).material = [geometry.material, denim.material];
   }
   return { geometry, weights };
@@ -355,7 +486,7 @@ export function street(level: number, portrait: Piece[]) {
         const w = arms?.getX(i) ?? 0;
         ties.push(
           w === 1
-            ? [upper, lower, 1 - smooth(y, 1.02, 1.14)]
+            ? [upper, lower, 1 - smooth(y, 0.971, 1.151)]
             : w > 0
               ? ['chest', upper, w]
               : y > 1.4
@@ -414,6 +545,15 @@ export function street(level: number, portrait: Piece[]) {
       path.update(dt > path.report().duration ? dt % path.report().duration : dt);
       actor.position.set(0, 0, 0);
     } else mixer.setTime(seconds);
+    // The bind pose carries the head behind this rig's neck pivot.
+    // Bias the running spine forward after sampling, keeping the foot IK intact.
+    if (mode === 'Run') {
+      rig.bones.spine.rotateX(0.115);
+      rig.bones.chest.rotateX(0.05);
+      rig.bones.neck.rotateX(-0.088);
+      rig.bones.handL.rotateZ(-0.17);
+      rig.bones.handR.rotateZ(0.17);
+    }
     elapsed = seconds;
     for (const p of moving) p.pose({ ...pose, turn: 0 });
     if (rest && hair) {

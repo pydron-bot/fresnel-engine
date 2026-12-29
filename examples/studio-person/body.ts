@@ -67,10 +67,54 @@ export function dress(atlas: T.Texture, phone: boolean, street = false) {
     [551, 386, 2430, 0],
     [564, 394, 2510, 0],
   ];
+  // Keep the portrait neckline. Follow the full sheet below the yoke,
+  // easing the waist and pulling the hem back against the waistband.
+  if (street)
+    profile.splice(
+      7,
+      profile.length - 7,
+      [456, 268, 1070, 42],
+      [463, 281, 1131, 26],
+      [452, 304, 1213, 0],
+      [441, 337, 1312, 0],
+      [455, 350, 1385, 0],
+      [448, 341, 1470, 0],
+      [439, 315, 1520, 0],
+      [432, 304, 1570, 0],
+      [426, 291, 1620, 0],
+      [420, 280, 1690, 0],
+      [414, 269, 1760, 0],
+      [410, 265, 1820, 0],
+      [414, 267, 1880, 0],
+      [424, 275, 1945, 0],
+      [439, 284, 2000, 0],
+      [450, 297, 2060, 0],
+      [465, 312, 2110, 0],
+      [479, 325, 2165, 0],
+      [488, 341, 2230, 0],
+      [500, 352, 2290, 0],
+      [514, 365, 2350, 0],
+      [519, 365, 2400, 0],
+      [514, 360, 2422, 0],
+      [510, 358, 2435, 0],
+    );
+  function refine(rows: number[][], start: number) {
+    // Mix only within each interval. Preserve all boundary and cuff rows.
+    const keys = rows.map((_, i) => i),
+      cols = rows[0].map((_, i) => rows.map((row) => row[i]));
+    return rows.flatMap((r, j) =>
+      j < start || j === rows.length - 1
+        ? [r]
+        : Array.from({ length: phone ? 2 : 4 }, (_, i) =>
+            cols.map((col) => curve(keys, col, j + i / (phone ? 2 : 4))),
+          ),
+    );
+  }
+  const shape = street ? refine(profile, 10) : profile;
   const cols = phone ? (street ? 20 : 40) : 80;
-  top.grid(cols, profile.length - 1, (u, v, i, j) => {
+  top.grid(cols, shape.length - 1, (u, v, i, j) => {
     const a = (u - 0.5) * 2 * Math.PI;
-    const [w, d, h, drop] = profile[j];
+    const [w, d, h, drop] = shape[j];
     const f = Math.cos(a);
     const x = w * Math.sin(a),
       y = h + drop * Math.max(0, f);
@@ -85,6 +129,26 @@ export function dress(atlas: T.Texture, phone: boolean, street = false) {
       Math.sin(a * 29 + (2 * y) / 100) * Math.exp(-(((y - 1130) / 124) ** 2)) * 2;
     const z = 1170 - (d + fold) * f - 51 * Math.exp(-(((y - 1360) / 173) ** 2)) * Math.max(f, 0);
     const color = new T.Color(j < 3 ? 0x244640 : j === 3 ? 0x162f28 : 0x31584f).multiplyScalar(0.78 + 0.22 * f);
+    if (street) {
+      const pinch = (line: number, width = 36) =>
+        ridge(line, width) - 0.74 * ridge(line + width * 1.24, width * 0.83);
+      const side = Math.abs(Math.sin(a));
+      const r =
+        17 * pinch(1560 + Math.abs(x) * 0.16) +
+        12 * pinch(1800 + 0.21 * x) +
+        18 * pinch(2000 - 0.31 * x) +
+        16 * pinch(2150 + 0.15 * x) +
+        11 * pinch(2290 + 0.07 * x) +
+        22 * side * side * pinch(1320 + f * 170, 54) +
+        8 * pinch(2400, 22);
+      const hem = smooth(y, 2280, 2420);
+      const shade =
+        (j === 3 ? 0.56 : j < 3 ? 0.86 : 1) * (1 + 0.012 * r + 0.06 * Math.sin(6 * a + v * 15) - hem * 0.1);
+      return {
+        p: xyz(x + Math.sin(a) * r, y + hem * (13 * Math.sin(3 * a) + 8 * Math.cos(5 * a)), z - f * r),
+        color: new T.Color().setScalar(shade),
+      };
+    }
     return { p: xyz(x, y, z), uv: [u * 11, 1 - v * 5], color };
   });
   // Cut an armhole on either side of the yoke. Use its actual boundary
@@ -133,15 +197,48 @@ export function dress(atlas: T.Texture, phone: boolean, street = false) {
       [671, 2770, 89, 92, 0],
       [684, 2945, 83, 88, 0],
     ];
+    if (street)
+      sections.splice(
+        1,
+        sections.length - 1,
+        [463, 1194, 107, 171, 116],
+        [483, 1235, 130, 190, 95],
+        [497, 1297, 144, 186, 58],
+        [516, 1380, 149, 173, 28],
+        [538, 1540, 141, 162, 0],
+        [548, 1670, 126, 146, 0],
+        [556, 1800, 115, 131, 0],
+        [565, 1950, 108, 118, 0],
+        [576, 2070, 112, 122, 0],
+        [589, 2160, 117, 126, 0],
+        [606, 2290, 119, 123, 0],
+        [625, 2440, 110, 120, 0],
+        [642, 2560, 100, 112, 0],
+        [657, 2700, 97, 103, 0],
+        [664, 2750, 96, 98, 0],
+        [664, 2770, 89, 92, 0],
+        [674, 2935, 83, 88, 0],
+      );
+    const sleeve = street ? refine(sections, 4) : sections;
     const n = rim.length;
     top.grid(
       n,
-      sections.length - 1,
+      sleeve.length - 1,
       (u, v, i, j) => {
         const a = u * 2 * Math.PI;
-        const [x, y, w, d, slope] = sections[j];
+        const [x, y, w, d, slope] = sleeve[j];
         const edge = top.vertices[rim[i % n]];
-        const crease = Math.sin(a * 4 + j) * 4 * smooth(j, 3, 9);
+        const wrinkle = (center: number, span: number) => {
+          const t = (y - center) / span;
+          return Math.exp(-t * t) - 0.65 * Math.exp(-((t - 1.25) ** 2));
+        };
+        const crease = street
+          ? 14 * wrinkle(1930 + Math.cos(a) * 58, 42) +
+            16 * wrinkle(2080 - Math.sin(a) * 57, 51) +
+            12 * wrinkle(2180 + Math.cos(a) * 75, 44) +
+            10 * wrinkle(2650 - 41 * Math.cos(a), 50) +
+            5 * Math.sin(a * 5 + y * 0.009) * smooth(j, 2, 5)
+          : Math.sin(a * 4 + j) * 4 * smooth(j, 3, 9);
         const p = xyz(
           sign * (x + Math.cos(a) * (w + crease)),
           y - slope * Math.cos(a) + 7 * Math.sin(3 * a + j),
@@ -153,9 +250,11 @@ export function dress(atlas: T.Texture, phone: boolean, street = false) {
           p,
           arm: smooth(j, 0, 4),
           uv: [u * 4, 1 - v * 5],
-          color: new T.Color(0x31584f).multiplyScalar(
-            (j === 0 ? 0.62 : j >= 15 ? 0.74 : 0.93) - 0.17 * Math.sin(a) + 0.15 * Math.cos(a),
-          ),
+          color: street
+            ? new T.Color().setScalar((j === 0 ? 0.68 : y >= 2770 ? 0.76 : 1) * (1 + crease * 0.013))
+            : new T.Color(0x31584f).multiplyScalar(
+                (j === 0 ? 0.62 : j >= 15 ? 0.74 : 0.93) - 0.17 * Math.sin(a) + 0.15 * Math.cos(a),
+              ),
         };
       },
       sign < 0,
@@ -171,5 +270,6 @@ export function dress(atlas: T.Texture, phone: boolean, street = false) {
         accentColor: 0x3d6256,
       }).material
     : new T.MeshStandardMaterial({ map: fabric, vertexColors: true, side: T.DoubleSide, roughness: 0.92 });
+  if (street) shirt.vertexColors = true;
   return [base, top.build(shirt, 'Pine jersey', 0)];
 }

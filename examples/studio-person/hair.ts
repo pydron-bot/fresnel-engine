@@ -72,6 +72,13 @@ export function hair(phone: boolean, street = false) {
     const offset = n * 0.354;
     function strand(u: number, v: number, j: number, extra = 0) {
       const t = guide.getPointAt(v);
+      if (street) {
+        // Vary the outer silhouette even when the thin fibres are subpixel.
+        const bend = smooth(v, 0.22, 0.73);
+        t.x += bend * (0.009 * Math.sin(n * 17 + v * 16) + 0.009 * Math.sign(t.x));
+        t.z += bend * 0.008 * Math.cos(n * 11 + v * 18);
+        t.y += smooth(v, 0.64, 1) * (0.011 * Math.sin(n * 17) + 0.004);
+      }
       const theta = 2 * Math.PI * u + twist * v + n;
       const fullness = (0.22 + 0.78 * smooth(v, 0, 0.15)) * (1 - 0.76 * smooth(v, 0.72, 1));
       t.addScaledVector(frames.normals[j], ((w + extra) * fullness * Math.cos(theta)) / 3200);
