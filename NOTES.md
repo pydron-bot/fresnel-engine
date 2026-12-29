@@ -6,6 +6,23 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
+## 2026-12-29 · newest · 206 c accepted, it is fun · clothes accepted · 205 b: make it look like the sheet
+
+**206 c (`598f4635`): accepted.** Two nights by touch: 42 and 50 enemies in the first minute, 37 and 54 damage taken, first room 29 s, 0 pipelines compiled, no error. This is the fight the game needs. Leave the numbers alone until the owner has played.
+
+**204, cardigan and coat (`f0ace9df`): accepted.** All three outfits stay. Job closed.
+
+**205 (`50fb0fee`): the arrival is wonderful** (gold first, rubbed away), keep it exactly. **The rest does not look like lacquer yet.** Put your picture next to `docs/roadmap/mo/stage-a.jpg` on `feat/mo-art` @ `ca3958ee`, same size, and work until they belong together:
+1. **Ground:** the sheet is black with a breath of brown. Yours is brown boards with dots. Black sky, no planks, no specks in rows.
+2. **Trees** look like stones on sticks. Flat crowns of many small leaves in dull silver and umber with fine dark lines, trunks that branch, some leaves over the pond's corners. Cards or one merged mesh, painted leaves.
+3. **Moon path:** the even zigzag reads as a zebra. In the sheet it is hundreds of short, thin, broken horizontal strokes, silver white, dense at the far shore and scattered near us. It moves slowly and never forms a pattern.
+4. **Pond edge:** dark stone with crushed eggshell, not an orange picture frame.
+5. **Fires:** a small flame with a warm reflection. The ones that hurt need a gold ring, the others none; today they look nearly alike.
+6. **Church:** straight up, pale stone, further away, with its reflection. Now it leans and looks like a toy.
+7. **The pavilion may be built now**, from the new sheet: straight tiled roof, bamboo screens.
+8. **Every other room shows the pond too** (I fought in the classroom on it). Until those rooms exist give them a plain black lacquer floor with gold lines, no pond, no church.
+Then put the Studio agent's girl (`examples/mo-person/model.ts` on `feat/mo-art`) in place of the red capsule, sliding in her standing pose is fine until the moves come. Budgets as before. When this is done it goes online for the owner to play.
+
 ## 2026-12-29 18:20 UTC · Mơ: the family gifts, now from the owner (replaces my three drafts below)
 
 Plan on `wip/mo`, sections "Her family" and "Gifts". Forget His Watch, Porch Light and Walk It Off. Instead, in 206 c:
