@@ -64,6 +64,12 @@ Nana’s pie dish sits beside the rice cooker and fish sauce. Nana and Paps face
 
 The single bell and the candles frame the quiet space between the benches. Leave the approach open. There are no encounters, rewards or costs here.
 
+## At home
+
+<img src="altar.jpg" width="400" alt="Crucifix, La Vang statue, lilies, a rosary and one photograph of Ông ngoại">
+
+Only Ông ngoại’s photograph belongs here. His face is invented for this small picture. Bà ngoại, Nana and Paps are alive. Keep their likenesses open for the owner. See [her family](../mo.md#her-family).
+
 ## Sources for the drawings
 
 - The collar, long sleeves, split panels over trousers and palm-leaf cone follow [Vietnam Tourism on the áo dài and nón lá](https://vietnam.travel/things-to-do/12-traditional-vietnamese-souvenirs/). The short hem is a gameplay adaptation. Follow [Phạm Thu Hương’s account of the snaps and collar](https://dotchuoinon.com/2019/02/15/ao-dai-in-me/) for the low school collar and the closure. In both designs and the mirror, hide the snaps beneath the seam from collar to right underarm and down the side. Split at the waist over the trousers.
