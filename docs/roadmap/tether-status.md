@@ -2,6 +2,22 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-29 — Job 200 complete (`feat/people-2` @ `cace2011`, pushed)
+
+### Job 200: Pluggable artist hair cards, close-skin Burley SSS & P1000 60 fps proof (`feat/people-2` @ `cace2011`)
+
+- **Branch/commit:** `feat/people-2` @ `cace2011` (from `origin/feat/studio-person` `e6243b0d`, pushed). **`examples/studio-person/{head,body,mesh,hair,main}.ts` and `study.png` are 100% untouched** (zero conflict with Studio Job 70).
+- **Per-file license audit:** `docs/benchmarks/j200_assets_and_licenses.md` — audited every individual `.mhclo` header in `hair02_ccby.zip`, `hair03_ccby.zip`, and `shirts01_cc0.zip` (plus `hm08` CC0, `eyebrows01`/`eyelashes01`, Quaternius, Blender Studio, Mixamo, HairDeck). **Caught and excluded 8 `AGPL3`/unknown-author files** whose `.mhclo` headers disagreed with pack-level website labels.
+- **Pluggable hair (`examples/studio-person-look/hairLook.ts`):** two verified `CC-BY` cuts by `Elvaerwyn` (`elvs_hazel_hair` long loose waves + `elvs_ashley_may_hair` voluminous swept low wavy updo/bob; lossless stripped bad `iCCP` CRC on `80snormals.png`; credited in `ASSETS_CREDITS.md`), aligned via `.mhclo` barycentric fitting against CC0 `hm08` with smooth welded radial normals + linear-calibrated dual-lobe Kajiya-Kay / Chiang hair shading modulated per strand. High uses 2-pass (`alphaTest` core + feathered `transparent` fringe); Phone uses 1-pass `alphaTest`.
+- **Pluggable close-skin SSS (`examples/studio-person-look/skinLook.ts`):** drop-in `MeshPhysicalNodeMaterial` replacing `complexion(atlas)`, reusing `src/experimental/subsurface/lut.ts` (Burley curvature LUT) + seamless `256×256` cellular dome & pore tile + nose/cheek/lip sheen + backlit thin-slab SSS & vellus fuzz. Reacts physically to arbitrary scene lights (`studio`, `side`, `sunset`, `night`) with zero shader recompiles. (In `main.ts`, Studio's `neck` mesh also swaps to a lit `MeshStandardMaterial` under SSS so neck matches face in dark/sunset/night rigs.)
+- **Budgets & comparison sheets (`docs/benchmarks/j200_proof/compare_*.jpg`, `720×720`, `85 mm`, `1.3 m`, `#f2eae0`):**
+  - High (`<= 150k`): Studio present `109,341` tris / `7` draws vs **Hazel `62,748` tris / `9` draws (`−43%`)**, **Ashley `75,606` tris / `9` draws (`−31%`)**.
+  - Phone (`<= 25k` / `<= 12` draws): Studio present `24,089` tris / `7` draws vs **Hazel `17,358` tris / `7` draws (`−28%`)**, **Ashley `21,644` tris / `7` draws (`−10%`)**.
+  - Real-GPU WebGL 2 parity verified visually (`compare_waist_and_gl.jpg`).
+- **Real Quadro P1000 benchmark (`NVIDIA Quadro P1000`, Vulkan `580.196.07`, `FRESNEL_GPU=1 xvfb-run -a`):** **V-sync locked `59.5–60.2 fps` (`16.6–16.8 ms` median, `17.4–20.1 ms` p95)** for **both `1×` and `8×` people** (`8× High Ashley` = `488,632` tris, `54` draws) across both WebGPU and WebGL 2, zero errors. Studio's own CPU `mesh.ts:pose()` `computeVertexNormals()` (`10.2–22.2 ms` High, `2.6–5.8 ms` Phone) is measured and reported separately as `cpuPoseMs`.
+- **Honest notes:** `elvs_ashley_may_hair` is a swept wavy low updo/bob (not a tight bun; `elvs_braid_bun` looked knitted and approached the 25k Phone cap); extreme backlit `sunset` shows 3 faint vertical forehead streaks on Studio's untouched face mesh; `tsc --noEmit` & `tsc -p tsconfig.examples.json --noEmit` `0` errors; `tests/assetCredits.test.ts` `2/2` passed.
+- **Next:** Job 201 (`feat/quick-start-3` from `0dfb9252`) — `VehicleGlbLibrary` & city collision/lot packing workers + deferring `addWorldLightTo` on deferred meshes (goal `20 s` cold on landscape Phone `4×` CPU WebGPU, `first10s` no worse than now).
+
 ## 2026-12-29 — Job 199 complete (`feat/quick-start-2` @ `0dfb9252`, pushed — release unblocked!)
 
 ### Job 199: Truthful deferred shader readiness & zero-wait immediate drive (`feat/quick-start-2` @ `0dfb9252`)
