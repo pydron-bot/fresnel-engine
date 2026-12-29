@@ -6,6 +6,15 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
+## 2026-12-29 · newest · Mơ: the story changed, Grandma is met in memories
+
+Nothing to stop for; 209 b goes on as it is. For Jobs 210, 214 and 215:
+- **Grandma is not in the house.** She lives far away. Ella meets her in short **playable memories of last Christmas** at Grandma's home, one before each level, half a minute to a minute (`docs/plan.md`, "Christmas at Grandma's"; `docs/demo.md`, Story and Ending).
+- **It is the same visit each time, and words learned at home fill the gaps in what she says.** So a line of hers is data: words in order, each with an id, shown only when the notebook has that id. Please plan for that in 215.
+- A memory is an ordinary small level reached from an object in the house, with its own light. Build the switch there and back with an empty test room; the real room comes later.
+- **The knock on the air vent is gone.** The rhythm is now Grandma's spoon on the pot, tapped back by the player, and it is the beat of level 1.
+- **House data is new** (`docs/house.json`): the middle room at the back is locked storage (`lockeddoor`, never opens, nothing behind it), the guest room is at the front, the family table is turned with its short end to the glass door, front yard and porch under `outside`.
+
 ## 2026-12-29 · newest · The house has exact measurements now (for Job 214, later) · nothing changes for 209 b
 
 `mo-game` `main` has **`docs/house.json`**: walls, doors, windows, railings, stairs and big furniture of both floors in meters, traced from the real plan. `scripts/house-blockout.mjs` shows how to read it. When you come to Job 214, build the walls, doors, collision and walking ground **from that file**, never by eye from a drawing. Older versions of the plan were not to scale: forget them. There is no closet for coats at the corner of the back hallway.
