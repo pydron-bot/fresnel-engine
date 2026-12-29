@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <link rel="icon" href="data:," />
+  <title>Studio · Character study</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      background: #f2eae0;
+      color: #263c37;
+      font: 15px/1.4 system-ui;
+    }
+    main {
+      max-width: 720px;
+      margin: auto;
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: auto;
+      touch-action: none;
+    }
+    nav {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+      justify-content: center;
+      flex-wrap: wrap;
+      padding: 8px;
+    }
+    select,
+    button {
+      background: #fcf9f4;
+      border: 1px solid #c6b9a7;
+      padding: 0 10px;
+      border-radius: 10px;
+      min-height: 44px;
+      font: inherit;
+      color: inherit;
+    }
+    button[aria-pressed='true'] {
+      background: #214a40;
+      color: #fff;
+    }
+    output {
+      display: block;
+      text-align: center;
+      padding: 4px 12px;
+    }
+  </style>
+  <main>
+    <canvas aria-label="Character portrait"></canvas>
+    <nav aria-label="Character controls">
+      <select aria-label="Quality" id="tier">
+        <option>High</option>
+        <option>Phone</option>
+      </select>
+      <select aria-label="View" id="view">
+        <option>Front</option>
+        <option>Three quarter</option>
+        <option>Side</option>
+        <option>Waist</option>
+      </select>
+      <button id="smile" aria-pressed="false">Smile</button>
+      <button id="live" aria-pressed="false">Animate</button>
+    </nav>
+    <output></output>
+  </main>
+  <script type="module" src="./main.ts"></script>
+</html>

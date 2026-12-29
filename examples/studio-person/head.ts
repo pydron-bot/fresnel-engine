@@ -55,12 +55,12 @@ function expression(x: number, y: number, bottom: boolean) {
   const sign = Math.sign(x);
   x = Math.abs(x);
   const nearLips = Math.exp(-(((y - 657) / 68) ** 2)) * (1 - smooth(x, 86, 165));
-  const corner = smooth(x, 0, 72);
+  const corner = smooth(x, 28, 72);
   const squint = smooth(y, 400, 446) * (1 - smooth(y, 450, 499)) * (1 - smooth(Math.abs(x - 103), 34, 70));
   const rise = Math.exp(-(((x - 116) / 83) ** 2 + ((y - 535) / 80) ** 2));
   return delta(
     sign * (nearLips * corner * 20 + rise * 4),
-    nearLips * lerp(bottom ? 25 : -15, -32, corner) - rise * 15 - 5 * squint + smooth(y, 684, 785) * 13,
+    nearLips * lerp(bottom ? 18 : -13, -28, corner) - rise * 15 - 5 * squint + smooth(y, 684, 785) * 13,
     nearLips * (corner * 18 - 3) - rise * 8,
   );
 }
@@ -69,8 +69,8 @@ function skin(x: number, y: number, d: number, sx: number, sy: number, lower = f
   const side = smooth(Math.abs(x), 155, 217);
   return {
     p: xyz(x, y, d),
-    uv: atlas(350 + sx, sy),
-    side: [...atlas(d, y), side],
+    uv: atlas(350 + sx * (1 - 0.13 * smooth(Math.abs(x), 100, 184) * smooth(y, 630, 754)), sy),
+    side: [...atlas(d, y - smooth(y, 615, 764) * 25), side],
     smile: expression(x, y, lower),
   };
 }
@@ -106,7 +106,8 @@ function contour(s: number, y: number, bottom: boolean) {
   const d = lerp(depth(s, sy), eye - 2, inEye);
   const sx = lerp(x, s, (1 - smooth(ax, 153, 190)) * smooth(y, 320, 390) * (1 - smooth(y, 680, 771)));
   const v = skin(x, sy, d, sx, sy, bottom);
-  v.blink = delta(0, (closed - value) * fall, (closed - value) * fall * 0.08);
+  const closeDepth = eye - 2 - (sy - 426) ** 2 * 0.009;
+  v.blink = delta(((s * width(closed)) / 230 - x) * fall, (closed - value) * fall, (closeDepth - d) * fall);
   return v;
 }
 export function complexion(map: T.Texture) {
@@ -158,7 +159,7 @@ export function face(phone: boolean) {
       const z = d + Math.cos(a) * reach,
         x = width(y) * Math.sin(a);
       const v = skin(x, y, z, x, y, j >= bottom);
-      v.side = [...atlas(z, y), 1];
+      v.side = [...atlas(z, y - smooth(y, 615, 764) * 25), 1];
       return v;
     },
     true,
@@ -167,12 +168,12 @@ export function face(phone: boolean) {
 }
 function iris() {
   return canvasMap(512, 256, (c) => {
-    c.fillStyle = '#e7dad1';
+    c.fillStyle = '#d5c8c2';
     c.fillRect(0, 0, 512, 256);
     const g = c.createRadialGradient(256, 128, 7, 256, 128, 114);
     g.addColorStop(0, '#30190f');
     g.addColorStop(0.36, '#a87940');
-    g.addColorStop(0.7, '#787346');
+    g.addColorStop(0.7, '#605b3d');
     g.addColorStop(0.94, '#484934');
     g.addColorStop(1, '#201d1a');
     c.fillStyle = g;
@@ -182,7 +183,7 @@ function iris() {
     c.translate(256, 128);
     for (let i = 0; i < 360; i++) {
       c.rotate(Math.PI / 180);
-      c.fillStyle = i % 4 ? '#1f1d0e66' : '#f8da8977';
+      c.fillStyle = i % 4 ? '#1f1d0e66' : '#f8da8938';
       c.fillRect(37 + Math.sin(i * 37) * 8, 0, 34 + Math.sin(i * 16) * 21, 1.2);
     }
     c.fillStyle = '#151517';
@@ -212,7 +213,7 @@ export function eyes(phone: boolean) {
           base = contour(s, 444, false);
         const y = lerp(at(s, upper), at(s, lower), v);
         const p = top.p.clone().lerp(base.p, v);
-        p.z += (4 * Math.sin(Math.PI * v) - 0.45) / 3200;
+        p.z += (8 * Math.sin(Math.PI * v) * Math.sin(Math.PI * u) - 0.05) / 3200;
         const color = new T.Color().setScalar(
           lerp(0.45, 1, smooth(v, 0, 0.42)) * (0.76 + 0.24 * Math.sin(Math.PI * u)),
         );
@@ -221,7 +222,10 @@ export function eyes(phone: boolean) {
           uv: [0.5 + (s - sign * 102) / 92, 0.5 - (y - 425) / 46],
           gaze: 0.16,
           color,
-          blink: top.blink!.clone().lerp(base.blink!, v),
+          blink: top
+            .blink!.clone()
+            .lerp(base.blink!, v)
+            .add(delta(0, 0, 10 * Math.sin(Math.PI * v))),
           smile: top.smile!.clone().lerp(base.smile!, v),
         };
       },
@@ -260,7 +264,7 @@ export function smile(g: Surface, phone: boolean) {
         const a = contour(sign * xx[i], 659, false);
         const b = contour(sign * xx[i], 659, true);
         a.smile!.lerp(b.smile!, v);
-        a.p.z -= 0.2 / 3200;
+        a.p.z -= (0.2 + 39 * Math.sin(v * Math.PI)) / 3200;
         a.color = new T.Color(v > 0.75 ? 0x78362e : 0x3b1819);
         return a;
       },
@@ -275,7 +279,7 @@ export function smile(g: Surface, phone: boolean) {
           const x = lerp(edges[i], edges[i + 1], u);
           const round = Math.sin(u * Math.PI);
           const y = 628 + v * (37 + round * 2 - i * 1.8) - (x / 90) ** 2 * 18;
-          const d = 841 + 0.006 * x * x - 2 * round;
+          const d = 837 + 0.014 * x * x - 2 * round;
           return {
             p: xyz(sign * x, y, d + 34),
             smile: delta(0, 0, -34),
