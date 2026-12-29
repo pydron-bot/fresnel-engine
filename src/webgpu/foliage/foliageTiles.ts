@@ -55,6 +55,7 @@ function surfaceOf(normal: Uint8Array, data: Uint8Array | null): Uint8Array {
 function* wood({ size, relief }: Ask, seed: number, strength: number, paint: (u: number, v: number, idx: number, out: [number, number, number]) => number): Steps<FoliageTileImage> {
   const color = new Uint8Array(size * size * 4), height = new Float32Array(size * size);
   const grainGrid = tileFbmGrid(size, 20, 2, seed);
+  yield 'bark';
   const c: [number, number, number] = [0, 0, 0];
   for (let y = 0; y < size; y++) {
     if (y % 8 === 7) yield 'bark';
@@ -74,7 +75,9 @@ function* wood({ size, relief }: Ask, seed: number, strength: number, paint: (u:
 function* plates(ask: Ask, seed: number, across: number, up: number, dark: Rgb, light: Rgb, crack: number): Steps<FoliageTileImage> {
   const rng = makeRng(seed), at = Array.from({ length: across * up }, () => [rng(), rng(), rng()] as const);
   const warpGrid = tileFbmGrid(ask.size, 6, 2, seed + 3);
+  yield 'bark';
   const toneGrid = tileFbmGrid(ask.size, 9, 2, seed + 5);
+  yield 'bark';
   return yield* wood(ask, seed, 4, (u, v, idx, c) => {
     const warp = (warpGrid[idx] - 0.5) * 0.7, gx = u * across + warp, gy = v * up;
     let near = 9, next = 9, tone = 0;
@@ -93,8 +96,14 @@ function* plates(ask: Ask, seed: number, across: number, up: number, dark: Rgb, 
 
 /** Grey rock: broad facets, a few cracks, lichen. */
 function* bakeRock(ask: Ask): Steps<FoliageTileImage> {
-  const broadG = tileFbmGrid(ask.size, 3, 4, 1211), fineG = tileFbmGrid(ask.size, 11, 3, 1213);
-  const crackG = tileFbmGrid(ask.size, 4, 2, 1219), lichenG = tileFbmGrid(ask.size, 6, 3, 1217);
+  const broadG = tileFbmGrid(ask.size, 3, 4, 1211);
+  yield 'bark';
+  const fineG = tileFbmGrid(ask.size, 11, 3, 1213);
+  yield 'bark';
+  const crackG = tileFbmGrid(ask.size, 4, 2, 1219);
+  yield 'bark';
+  const lichenG = tileFbmGrid(ask.size, 6, 3, 1217);
+  yield 'bark';
   return yield* wood(ask, 1201, 4, (_u, _v, idx, c) => {
     const broad = broadG[idx], fine = fineG[idx], crack = Math.abs(crackG[idx] - 0.5) * 2;
     const split = step(0, 0.05, crack), lichen = step(0.6, 0.78, lichenG[idx]);
@@ -105,7 +114,10 @@ function* bakeRock(ask: Ask): Steps<FoliageTileImage> {
 }
 /** Aspen: chalk white with dark eyes and scars. */
 function* bakeAspen(ask: Ask): Steps<FoliageTileImage> {
-  const cloudG = tileFbmGrid(ask.size, 4, 3, 1303), scarG = tileFbmGrid(ask.size, 9, 2, 1307);
+  const cloudG = tileFbmGrid(ask.size, 4, 3, 1303);
+  yield 'bark';
+  const scarG = tileFbmGrid(ask.size, 9, 2, 1307);
+  yield 'bark';
   return yield* wood(ask, 1301, 3, (u, v, idx, c) => {
     const cloud = cloudG[idx];
     let dark = 0;
@@ -125,6 +137,7 @@ function* bakeAspen(ask: Ask): Steps<FoliageTileImage> {
 /** The sawn end of a log. */
 function* bakeWoodEnd(ask: Ask): Steps<FoliageTileImage> {
   const warpG = tileFbmGrid(ask.size, 4, 2, 1403);
+  yield 'bark';
   return yield* wood(ask, 1401, 2, (u, v, idx, c) => {
     const r = Math.hypot(u - 0.5, v - 0.5) * 2 + (warpG[idx] - 0.5) * 0.12;
     const ring = 0.5 + 0.5 * Math.sin(r * 46), bark = step(0.86, 0.94, r);

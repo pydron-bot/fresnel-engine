@@ -189,16 +189,19 @@ function* bakeBark(species: HyperSpecies, size: number): Steps<BarkTextureSet> {
 
   if (species === 'oak') {
     const gWarp = tileFbmGrid(size, 3, 3, 11);
+    yield 'bark';
     const gR1 = tileFbmGrid(size, 6, 3, 23);
     yield 'bark';
     const gR2 = tileFbmGrid(size, 9, 2, 37);
+    yield 'bark';
     const gGrain = tileFbmGrid(size, 12, 3, 41, 3, 0.5, true, true);
     yield 'bark';
     const gMicro = tileFbmGrid(size, 20, 2, 43);
+    yield 'bark';
     const gLichen = tileFbmGrid(size, 7, 3, 59);
     yield 'bark';
     for (let y = 0; y < size; y++) {
-      if (y % 32 === 31) yield 'bark';
+      if (y % 8 === 7) yield 'bark';
       const row = y * size;
       for (let x = 0; x < size; x++) {
         const u = x / size;
@@ -227,14 +230,17 @@ function* bakeBark(species: HyperSpecies, size: number): Steps<BarkTextureSet> {
     }
   } else if (species === 'birch') {
     const gPaper = tileFbmGrid(size, 6, 4, 101);
+    yield 'bark';
     const gWarm = tileFbmGrid(size, 6, 3, 107, 0.5, 5, true, true);
     yield 'bark';
     const gFine = tileFbmGrid(size, 14, 2, 109, 1, 8, false, true);
+    yield 'bark';
     const gLent = tileFbmGrid(size, 12, 2, 113, 1, 8, false, true);
+    yield 'bark';
     const gScar = tileFbmGrid(size, 5, 3, 127);
     yield 'bark';
     for (let y = 0; y < size; y++) {
-      if (y % 32 === 31) yield 'bark';
+      if (y % 8 === 7) yield 'bark';
       const v = y / size, row = y * size;
       for (let x = 0; x < size; x++) {
         const u = x / size;
@@ -263,10 +269,11 @@ function* bakeBark(species: HyperSpecies, size: number): Steps<BarkTextureSet> {
     }
   } else if (species === 'spruce') {
     const gNoise = tileFbmGrid(size, 8, 4, 211);
+    yield 'bark';
     const gDetail = tileFbmGrid(size, 16, 2, 223);
     yield 'bark';
     for (let y = 0; y < size; y++) {
-      if (y % 32 === 31) yield 'bark';
+      if (y % 8 === 7) yield 'bark';
       const v = y / size, row = y * size;
       const sy = (v * 14) % 1;
       const vOff = Math.floor(v * 14) * 0.5;
@@ -294,10 +301,11 @@ function* bakeBark(species: HyperSpecies, size: number): Steps<BarkTextureSet> {
     }
   } else {
     const gRib = tileFbmGrid(size, 12, 3, 307);
+    yield 'bark';
     const gMoss = tileFbmGrid(size, 5, 3, 313);
     yield 'bark';
     for (let y = 0; y < size; y++) {
-      if (y % 32 === 31) yield 'bark';
+      if (y % 8 === 7) yield 'bark';
       const row = y * size;
       for (let x = 0; x < size; x++) {
         const u = x / size;

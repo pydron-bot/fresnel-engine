@@ -160,10 +160,11 @@ function* bakeBiomeBark(kind: 'palm' | 'pine' | 'snag', size: number): Steps<Bar
   const height = new Float32Array(size * size);
   if (kind === 'palm') {
     const gWarp = tileFbmGrid(size, 4, 2, 701);
+    yield 'bark';
     const gFiber = tileFbmGrid(size, 14, 3, 709, 3, 1, true, false);
     yield 'bark';
     for (let y = 0; y < size; y++) {
-      if (y % 32 === 31) yield 'bark';
+      if (y % 8 === 7) yield 'bark';
       const v = y / size, row = y * size;
       for (let x = 0; x < size; x++) {
         const i = row + x, o = i * 4;
@@ -182,11 +183,13 @@ function* bakeBiomeBark(kind: 'palm' | 'pine' | 'snag', size: number): Steps<Bar
     }
   } else if (kind === 'pine') {
     const gWarp = tileFbmGrid(size, 4, 3, 809);
+    yield 'bark';
     const gF2 = tileFbmGrid(size, 5, 2, 811);
+    yield 'bark';
     const gMicro = tileFbmGrid(size, 16, 2, 821);
     yield 'bark';
     for (let y = 0; y < size; y++) {
-      if (y % 32 === 31) yield 'bark';
+      if (y % 8 === 7) yield 'bark';
       const v = y / size, row = y * size;
       for (let x = 0; x < size; x++) {
         const u = x / size, i = row + x, o = i * 4;
@@ -209,7 +212,7 @@ function* bakeBiomeBark(kind: 'palm' | 'pine' | 'snag', size: number): Steps<Bar
     const gGrain = tileFbmGrid(size, 14, 3, 907, 2, 0.5, true, true);
     yield 'bark';
     for (let y = 0; y < size; y++) {
-      if (y % 32 === 31) yield 'bark';
+      if (y % 8 === 7) yield 'bark';
       const v = y / size, row = y * size;
       const char = smoothstepCpu(0.0, 0.35, v) * 0.28;
       for (let x = 0; x < size; x++) {
@@ -361,7 +364,7 @@ function* bakeBiomeTile(
   } else if (kind === 'tropical') {
     const cx = size * 0.5;
     for (let y = 0; y < size; y++) {
-      if (y % 32 === 31) yield 'leaves';
+      if (y % 8 === 7) yield 'leaves';
       const ly = y / size;
       for (let x = 0; x < size; x++) {
         const lx = (x / size - 0.5) * 2;
@@ -417,7 +420,7 @@ function* bakeBiomeTile(
     }
   } else {
     for (let y = 0; y < size; y++) {
-      if (y % 32 === 31) yield 'leaves';
+      if (y % 8 === 7) yield 'leaves';
       const t = y / size, w = (1 - Math.pow(t, 1.25)) * 0.42;
       for (let x = 0; x < size; x++) {
         const dx = Math.abs(x / size - 0.5);
