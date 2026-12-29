@@ -1,5 +1,9 @@
 # Studio work log
 
+## Job 70 C · proposal · bf0a46c3 on feat/studio-person-2
+
+[Many people from one head](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-person-2/docs/roadmap/studio-people.md). The proposal separates the artist's choices from repeatable fitting, maps and distance generation. It includes older adults, a male fit, skin and hairstyles, Studio controls and a target to test. This is a plan only. No additional characters or designer code. Continuing the trials of 71 while the broader checks run.
+
 ## Job 70 B · second fitting for review · f22c3a10
 
 [Four overlays, four phases each of walk and run, phone and street distances](https://github.com/pydron-bot/fresnel-engine/tree/feat/studio-person-2/docs/benchmarks/studio-person/body/fit). I inspected 80 production frames on WebGPU and WebGL 2 in software. Between successive phases at least 42,612 pixels changed by more than 22 in the red channel. High uses 137,909 triangles, Phone and 5 m use 23,033, each in nine draws. At 15 m and 40 m the figures are 1,447 and 1,105, both in two draws. Typecheck, four pose tests, library, package, Studio and site builds passed. Broad regression runs still pending.
