@@ -1,5 +1,13 @@
 # Studio work log
 
+## Job 70 D · skin lighting and cheek fit through 79cdcdcd on feat/studio-person-2
+
+[Four light comparisons and the final hair checks](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-person-2/docs/benchmarks/studio-person/roots/README.md#light-on-the-cheeks). I adapted the material from 0fa38001 to the portrait, anchored the detail to the resting head and softened scalp pigment. I traced the cheek stripes under the street lamp to the cross sections of the nose and lips. Smoothing only the cheek surface reduced them. The walking figure keeps its simpler shader.
+
+I inspected the final 68 portrait and 64 hairline views across both software backends. Counts stayed at 8 draws per portrait with hair, 24,893 triangles on Phone and 111,213 on High. The focused TypeScript check and 7 fit and skin tests passed. The full branch checks still await their turn. Next is the sedan.
+
+Changelog suggestion — Hide the hairstyle to inspect the clean base head. Compare the new part, brows and skin in sun, evening, street light and headlights.
+
 ## Job 70 D · 5291e383 on feat/studio-person-2
 
 [Before and after at 50 cm and 1.3 m](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-person-2/docs/benchmarks/studio-person/roots/README.md) includes hair on and off on Phone and High. The diffuse texture is from a registered bare pair. The roots and brows come away with the cut. I checked all 64 views per version on WebGL 2 and WebGPU in software and the regular 68 portrait views. With hair, Phone uses 24,893 triangles and High 111,213, each in 8 draws. There is a slight lighting seam on the bare scalp in profile. The guide on feat/studio-from-pictures is updated at 2aa69278.
