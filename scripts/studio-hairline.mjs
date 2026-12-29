@@ -31,6 +31,9 @@ try {
     await page.goto(server.resolvedUrls.local[0] + 'studio-person/index.html' + (webgl ? '?webgl' : ''));
     await page.waitForFunction(() => !!window.portrait);
     for (const phone of [true, false]) {
+      if (process.argv.includes('--lighting')) {
+        await compareLights(page, webgl, phone);
+      }
       for (const [label, azimuth] of [
         ['front', 0],
         ['three', 0.69],
@@ -73,4 +76,45 @@ try {
   await browser?.close();
   if (prod) server.httpServer.close();
   else await server.close();
+}
+
+async function compareLights(page, webgl, phone) {
+  for (const [label, azimuth] of [
+    ['front', 0],
+    ['three', 0.69],
+    ['side', Math.PI / 2],
+  ]) {
+    for (const distance of [0.5, 1.3]) {
+      for (const [light, index] of [
+        ['sun', 1],
+        ['evening', 3],
+      ]) {
+        const name = [
+          webgl ? 'gl' : 'gpu',
+          phone ? 'phone' : 'high',
+          label,
+          distance === 0.5 ? '50' : '130',
+          light,
+        ].join('-');
+        const stats = await page.evaluate(
+          (args) => window.hairline(...args),
+          [phone, distance, azimuth, false, index],
+        );
+        assert.equal(stats.backend, webgl ? 'WebGL 2' : 'WebGPU');
+        assert.ok(stats.triangles > 1500 && stats.triangles <= (phone ? 25000 : 150000));
+        assert.ok(stats.drawCalls <= 12);
+        const image = await page.locator('canvas').screenshot();
+        const { data } = PNG.sync.read(image);
+        // Check contrast in the subject, including blue evening light.
+        let low = 255,
+          high = 0;
+        for (let i = 0; i < data.length; i += 4) {
+          low = Math.min(low, data[i]);
+          high = Math.max(high, data[i]);
+        }
+        assert.ok(high - low > 40, name + ' missing contrast');
+        if (shots) writeFileSync(shots + '/' + name + '.png', image);
+      }
+    }
+  }
 }

@@ -172,9 +172,10 @@ Object.assign(window, {
     rig.selectedIndex = 0;
     return render({}, seconds, angle);
   },
-  hairline: (phone: boolean, distance: number, azimuth: number, bare: boolean) => {
+  hairline: (phone: boolean, distance: number, azimuth: number, bare: boolean, light = 0) => {
     tier.selectedIndex = Number(phone);
-    rig.selectedIndex = view.selectedIndex = 0;
+    rig.selectedIndex = light;
+    view.selectedIndex = 0;
     return render({}, 0, 0, { distance, azimuth, bare });
   },
   portrait: (phone: boolean, angle: number, pose: Partial<Pose>, light = 0) => {
