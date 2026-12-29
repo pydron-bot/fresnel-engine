@@ -6,6 +6,10 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-29 · newest · The girl is called Ella, for now
+
+Keep the name in one place (the words document), so that it can still change. The Roll Call's name line stays as it is until the owner has decided whether she also has a Vietnamese name.
+
 ## 2026-12-29 · newest · Her house can be walked through · Job 75 grows
 
 The owner wants to walk through the girl's home, room by room, and touch things. Read *The house* in `docs/plan.md` and the new rows in `docs/demo.md` (`mo-game`, `main`). 72 c, 73 and 74 stay before it.
