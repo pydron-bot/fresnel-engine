@@ -1,7 +1,7 @@
 import * as T from 'three/webgpu';
 import { face, complexion, eyes, smile } from './head';
 import { street } from './street';
-import { hair } from './hair';
+import { hair, roots } from './hair';
 import { dress } from './body';
 import type { Pose } from './mesh';
 import image from './diffuse.jpg?url';
@@ -52,6 +52,7 @@ function create(phone: boolean, street = false) {
     smile(ocular.lashes, phone),
     ...dress(atlas, phone, street),
     hair(phone, street),
+    roots(phone),
   ];
 }
 const builds = new Map<boolean, ReturnType<typeof create>>();

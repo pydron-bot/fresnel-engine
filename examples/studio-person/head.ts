@@ -7,6 +7,7 @@ import { Surface, xyz, curve, smooth, lerp, canvasMap, type Vertex } from './mes
 const stations = [0, 14, 28, 46, 64, 100, 138, 167, 196, 216, 230];
 const sections = [
   [43, 5, 1150, 1150, 1150, 1150, 1150, 1150, 1150, 1150, 1150, 1150, 1150],
+  [54, 72, 1064, 1065, 1065, 1066, 1068, 1073, 1079, 1086, 1096, 1110, 1150],
   [86, 128, 986, 986, 987, 988, 992, 999, 1011, 1021, 1040, 1070, 1150],
   [155, 182, 906, 906, 907, 908, 910, 915, 933, 959, 988, 1040, 1150],
   [225, 205, 859, 859, 861, 863, 866, 878, 902, 930, 967, 1020, 1150],
@@ -79,9 +80,9 @@ const xlines = [
   192, 202, 211, 218, 223, 226, 229, 230,
 ];
 const rows = [
-  43, 86, 120, 155, 195, 225, 255, 295, 325, 350, 370, 388, 398, 405, 410, 444, 450, 460, 470, 481, 495, 512, 525,
-  535, 543, 550, 557, 562, 567, 574, 580, 588, 600, 615, 624, 633, 641, 649, 655, 659, 659, 664, 672, 682, 692,
-  700, 715, 730, 744, 759, 771, 782, 790, 797, 801, 804,
+  43, 54, 86, 120, 155, 195, 225, 255, 295, 325, 350, 370, 388, 398, 405, 410, 444, 450, 460, 470, 481, 495, 512,
+  525, 535, 543, 550, 557, 562, 567, 574, 580, 588, 600, 615, 624, 633, 641, 649, 655, 659, 659, 664, 672, 682,
+  692, 700, 715, 730, 744, 759, 771, 782, 790, 797, 801, 804,
 ];
 const split = (a: number[], n: number) => [
   ...a.slice(1).flatMap((v, i) => Array.from({ length: n }, (_, j) => lerp(a[i], v, j / n))),
@@ -141,6 +142,16 @@ export function complexion(map: T.Texture, neck = false) {
   m.thicknessScaleNode = float(1.3);
   return m;
 }
+// Coordinates for the removable hairline follow the same cross sections
+// as the face, including the curve from the temples down to the nape.
+const reachAt = (y: number) =>
+  curve([43, 54, 86, 155, 390, 580, 690, 750, 780, 804], [0, 66, 119, 188, 286, 262, 214, 156, 72, 0], y);
+export function scalp(s: number, y: number, back = false) {
+  if (!back) return contour(s, y, false).p;
+  const a = (s * Math.PI) / 2;
+  const d = 1200 - contour(230, y, false).p.z * 3200;
+  return xyz(width(y) * Math.sin(a), y, d + Math.cos(a) * reachAt(y));
+}
 export function face(phone: boolean, street = false) {
   const g = new Surface(),
     n = phone ? 1 : 2;
@@ -174,7 +185,7 @@ export function face(phone: boolean, street = false) {
         a = (u - 0.5) * Math.PI;
       const edge = contour(230, y, j >= bottom);
       const d = 1200 - edge.p.z * 3200;
-      const reach = curve([43, 155, 390, 580, 690, 750, 780, 804], [0, 188, 286, 262, 214, 156, 72, 0], y);
+      const reach = reachAt(y);
       const z = d + Math.cos(a) * reach,
         x = width(y) * Math.sin(a);
       const v = skin(x, y, z, x, y, j >= bottom);
@@ -270,13 +281,17 @@ export function eyes(phone: boolean) {
       return edge;
     }
     lashes.grid(xx.length - 1, 1, (_, v, i) => lash(xx[i], v, 2), sign > 0);
-    for (let i = 0; i < (phone ? 22 : 84); i++) {
+    for (let i = 0; i < (phone ? 61 : 200); i++) {
       const u = (i * 0.618) % 1;
       const x = 47 + 125 * u;
-      const arc = 371 - 17 * Math.sin(u * Math.PI) + 3 * u + Math.sin(i * 8) * 4;
+      const arc = 378 - 21 * Math.sin(u * Math.PI * 0.89) + 2 * u + Math.sin(i * 8) * (7 - 5 * u);
       lashes.grid(1, 1, (t, v) => {
-        const edge = contour((x + v * (4 + 8 * u) + t * (1 - v)) * sign, arc + v * (u * 10 - 8), false);
-        edge.p.z += 0.00017;
+        const edge = contour(
+          (x + v * (6 + 13 * u) + t * (1 - v) * (phone ? 3.4 : 1.8)) * sign,
+          arc + v * (u * 21 - 14),
+          false,
+        );
+        edge.p.z += 0.00037;
         edge.color = new T.Color(i % 3 ? 0x47291b : 0x63402b);
         return edge;
       });

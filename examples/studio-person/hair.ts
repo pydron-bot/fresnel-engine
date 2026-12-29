@@ -1,4 +1,5 @@
 import * as T from 'three/webgpu';
+import { scalp } from './head';
 import { Surface, xyz, canvasMap, smooth } from './mesh';
 
 // Follow the fibres down the lock. Stagger the bands of reflected light
@@ -45,8 +46,8 @@ function chestnut() {
     // keeps the ends sortable in a single opaque pass.
     c.globalCompositeOperation = 'destination-out';
     for (let i = 0; i < 512; i++) {
-      const end = 946 + 27 * Math.sin(i * 0.13) + 18 * Math.cos(i * 0.045) + rand() * 24;
-      const fade = c.createLinearGradient(0, end - 97, 0, end);
+      const end = 951 + 14 * Math.sin(i * 0.13) + 18 * Math.cos(i * 0.045) + rand() * 6;
+      const fade = c.createLinearGradient(0, end - 46, 0, end);
       fade.addColorStop(0, '#0000');
       fade.addColorStop(1, '#000');
       c.fillStyle = fade;
@@ -62,6 +63,13 @@ export function hair(phone: boolean, street = false) {
   let index = 0;
   function lock(path: number[][], w: number, h: number, light: number, twist: number, fly = false) {
     const n = ++index;
+    // The front waves split at a narrow exposed part. Bury the tube
+    // end under the scalp, then let it rise towards its own side.
+    if (n > 11 && path[0][2] < 1010) {
+      const s = Math.sign(path[1][0]);
+      path[0] = [18 + s * (15 + (n % 4) * 6), 125 + (n % 5) * 2, 975 + (n % 3) * 8];
+      path[1][0] = s * Math.max(58, Math.abs(path[1][0]));
+    }
     const guide = new T.CatmullRomCurve3(path.map(([x, y, d]) => xyz(x, y, d)));
     const inside = n <= 11 || w > 50;
     const steps = street && phone ? (n <= 11 ? 8 : 18) : phone ? (n <= 11 ? 11 : inside ? 25 : 22) : 46;
@@ -84,7 +92,7 @@ export function hair(phone: boolean, street = false) {
     function strand(u: number, v: number, j: number, extra = 0) {
       const t = center(v);
       const theta = 2 * Math.PI * u + twist * v + n;
-      const fullness = (0.22 + 0.78 * smooth(v, 0, 0.15)) * (1 - 0.76 * smooth(v, 0.72, 1));
+      const fullness = smooth(v, -0.015, 0.14) * (1 - 0.76 * smooth(v, 0.72, 1));
       t.addScaledVector(frames.normals[j], ((w + extra) * fullness * Math.cos(theta)) / 3200);
       t.addScaledVector(frames.binormals[j], ((h + extra) * fullness * Math.sin(theta)) / 3200);
       return t;
@@ -332,9 +340,9 @@ export function hair(phone: boolean, street = false) {
   );
   lock(
     [
-      [24, 151, 945],
-      [24, 75, 974],
-      [40, 9, 1074],
+      [58, 116, 975],
+      [95, 69, 1035],
+      [91, 33, 1104],
       [86, 36, 1194],
       [138, 125, 1341],
       [173, 372, 1396],
@@ -403,5 +411,116 @@ export function hair(phone: boolean, street = false) {
       alphaToCoverage: true,
     }),
     'Chestnut waves',
+  );
+}
+
+// A separate alpha mask belongs to the hairstyle. It casts the soft
+// shadow of roots only under the fibres and leaves a narrow open part.
+function rootMask() {
+  return canvasMap(768, 256, (c) => {
+    let seed = 74;
+    const noise = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
+    const shade = c.createLinearGradient(0, 0, 0, 192);
+    shade.addColorStop(0, '#fff');
+    shade.addColorStop(0.36, '#ffffffcd');
+    shade.addColorStop(0.7, '#ffffff00');
+    c.fillStyle = shade;
+    c.fillRect(0, 0, 768, 192);
+    for (let i = 0; i < 1360; i++) {
+      const x = noise() * 830 - 70;
+      const y = 106 + 35 * noise() + 10 * Math.sin(x * 0.057) + 6 * Math.cos(x * 0.12) + (i % 27 === 0 ? 24 : 0);
+      const drift = 40 + 59 * noise();
+      const grey = 110 + 145 * noise();
+      c.strokeStyle = 'rgba(' + grey + ',' + grey + ',' + grey + ',' + (0.24 + 0.72 * noise()) + ')';
+      c.lineWidth = 0.45 + 1.6 * noise();
+      c.beginPath();
+      c.moveTo(x, y);
+      c.bezierCurveTo(x + drift * 0.56, y - 21, x + drift, 66, x + drift * 1.4, 0);
+      c.stroke();
+    }
+    c.globalCompositeOperation = 'destination-out';
+    const part = c.createLinearGradient(0, 0, 22, 0);
+    part.addColorStop(0, '#000');
+    part.addColorStop(1, '#0000');
+    c.fillStyle = part;
+    c.fillRect(0, 0, 32, 192);
+    // Reserve the last quarter for the soft fibres under the brow strands.
+    c.globalCompositeOperation = 'source-over';
+    c.lineCap = 'round';
+    for (let i = 0; i < 1300; i++) {
+      const u = noise();
+      const x = u * 675 + 18;
+      const y = 229 + (noise() - 0.5) * (27 - u * 17);
+      c.strokeStyle = 'rgba(255,255,255,' + (0.08 + noise() * 0.3) + ')';
+      c.lineWidth = 1 + noise() * 3;
+      c.beginPath();
+      c.moveTo(x, y);
+      c.quadraticCurveTo(x + 15, y - 11 + 9 * u, x + 34 + 39 * u, y - 13 + 14 * u);
+      c.stroke();
+    }
+  });
+}
+
+export function roots(phone: boolean) {
+  const g = new Surface();
+  for (const sign of [-1, 1]) {
+    g.grid(
+      12,
+      2,
+      (u, v) => {
+        const arc = 378 - 21 * Math.sin(u * Math.PI * 0.89) + 2 * u;
+        const p = scalp(sign * (43 + 147 * u), arc + 14 - 34 * v);
+        p.z += 0.00045;
+        return { p, uv: [u, 0.24 * v] };
+      },
+      sign < 0,
+    );
+    // Run from the part across the forehead, taper down the temple,
+    // then wrap around behind the ear. The lower edge is irregular.
+    g.grid(
+      phone ? 21 : 52,
+      phone ? 5 : 12,
+      (u, v) => {
+        const t = (u - 0.74) / 0.26;
+        const y =
+          173 +
+          10 * Math.sin(u * 8) +
+          12 * Math.cos(u * 5) +
+          34 * u +
+          Math.max(0, t) ** 1.5 * 192 +
+          5 * Math.sin(33 * u + sign) -
+          (107 + 60 * u) * v;
+        const s = 17 + (15 * v - 3 * Math.sin(5 * v)) * (1 - u) + sign * (1 + u * (sign > 0 ? 210 : 244));
+        const p = scalp(s, y);
+        p.z += 0.0015 + v * v * 0.01;
+        p.x += sign * (0.0011 + v * 0.001) * u * u;
+        return { p, uv: [u, 0.25 + v * 0.75] };
+      },
+      sign < 0,
+    );
+    g.grid(
+      phone ? 11 : 32,
+      phone ? 3 : 10,
+      (u, v) => {
+        const y = 611 - 184 * u * u + 10 * Math.sin(12 * u + sign) - v * 108;
+        const p = scalp(sign * u, y, true);
+        p.z -= 0.002 + v * 0.004;
+        p.x += sign * u * 0.001;
+        return { p, uv: [0.15 + 0.85 * u, 0.25 + v * 0.75] };
+      },
+      sign > 0,
+    );
+  }
+  return g.build(
+    new T.MeshStandardMaterial({
+      map: rootMask(),
+      color: 0x452719,
+      side: T.DoubleSide,
+      roughness: 0.77,
+      transparent: true,
+      forceSinglePass: true,
+      depthWrite: false,
+    }),
+    'Roots',
   );
 }
