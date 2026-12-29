@@ -6,6 +6,16 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
+## 2026-12-29 · newest · Worn cloth (9dca5e56) seen: the right base · after 209 b below
+
+Independent of the skeleton, exact, calm on the phone: this is what the game needs, and the Studio agent already builds on `WornPanelSpec`. **Keep the interface as it is now;** if it must change, say so in your status first. Before it lands in the engine:
+- **The front panel covers one leg only.** On her dress it reaches from side seam to side seam and lies round the hips. Show a panel of full width, and a whole skirt all round (her three dresses need it).
+- **A braid** as one more thing this rig can carry: a chain of 8-10 links with weight, a ribbon at its end, the same capsules, the same calm on teleport and slow motion. Loose hair needs 4-6 such strands as guides.
+- Show it on a real body, not on boxes, as soon as the Studio agent's `feat/child-model` in `mo-game` stands.
+- The budget on a phone counts for one Ella with dress, braid and hat ribbons together: at most 0.5 ms.
+
+First 209 b, please: noticing that really helps is the most important thing in the game now.
+
 ## 2026-12-29 · newest · Level 1 seen (4a8dac1): a real place now · Job 209 b before it lands, then 216
 
 Your push to `mo-game` worked, so forget the detour in the entry below. I looked at the pictures and both films and ran the branch against the engine with a826812a: types and build pass. Round moon, moon path, the far shore, blue rings and the two-tone warnings are right. **It does not land yet**, for one reason first:
