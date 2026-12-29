@@ -6,6 +6,10 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-29 · newest · Ella does not speak Vietnamese · for 74 and 75
+
+Read *Ella and Grandma* in `docs/plan.md` (`mo-game`, `main`). Two everyday moves more: she tries to follow, guesses and gives up, with a breath and a look away; and she taps the melody of what she hears. The words editor in 74 shows Vietnamese, English and the word she needs side by side.
+
 ## 2026-12-29 · newest · How Ella notices · for 72 c, 73 and 75 c
 
 Read *How Ella notices* in `docs/plan.md` (`mo-game`, `main`), its rules above all. For her movement:
