@@ -13,16 +13,26 @@ function hash2(x: number, y: number): number {
 
 /** The lattice values of {@link tileNoise} by period and seed: a texture asks for the same few thousand millions of times. */
 const noiseGrids = new Map<number, Float64Array>();
+const gridCacheKeys = new Float64Array(16).fill(-1);
+const gridCacheVals: (Float64Array | null)[] = new Array(16).fill(null);
 let noiseCells = 0;
 /** 4 MB. The largest texture works with a tenth of it, so starting over at the limit never happens in a loop. */
 const MAX_NOISE_CELLS = 1 << 19;
 
 function noiseGrid(period: number, seed: number): Float64Array {
   const key = seed * 129 + period;
+  const slot = (seed + period) & 15;
+  if (gridCacheKeys[slot] === key) return gridCacheVals[slot]!;
   let g = noiseGrids.get(key);
-  if (g) return g;
+  if (g) {
+    gridCacheKeys[slot] = key;
+    gridCacheVals[slot] = g;
+    return g;
+  }
   if (noiseCells + period * period > MAX_NOISE_CELLS) {
     noiseGrids.clear();
+    gridCacheKeys.fill(-1);
+    gridCacheVals.fill(null);
     noiseCells = 0;
   }
   noiseCells += period * period;
@@ -33,6 +43,8 @@ function noiseGrid(period: number, seed: number): Float64Array {
     for (let x = 0; x < period; x++) g[row + x] = hash2(x + s, y);
   }
   noiseGrids.set(key, g);
+  gridCacheKeys[slot] = key;
+  gridCacheVals[slot] = g;
   return g;
 }
 

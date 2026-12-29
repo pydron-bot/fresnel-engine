@@ -190,24 +190,27 @@ function hash(n: number): number {
 }
 /** `hash` at whole numbers, remembered: a bake asks for the same few thousand over and over. */
 const LATTICE = 1 << 18;
+const LATTICE_HALF = LATTICE >> 1;
 let lattice: Float64Array | null = null;
-function latticeHash(n: number): number {
-  const i = n + (LATTICE >> 1);
-  if (i < 0 || i >= LATTICE) return hash(n);
-  if (!lattice) lattice = new Float64Array(LATTICE).fill(-1);
-  const v = lattice[i];
-  return v >= 0 ? v : (lattice[i] = hash(n));
+function ensureLattice(): Float64Array {
+  return lattice ?? (lattice = new Float64Array(LATTICE).fill(-1));
 }
-function vnoise(x: number, y: number): number {
+function latticeHash(n: number, lat: Float64Array): number {
+  const i = n + LATTICE_HALF;
+  if ((i >>> 0) >= LATTICE) return hash(n);
+  const v = lat[i];
+  return v >= 0 ? v : (lat[i] = hash(n));
+}
+function vnoise(x: number, y: number, lat: Float64Array): number {
   const xi = Math.floor(x), yi = Math.floor(y), fx = x - xi, fy = y - yi;
   const u = fx * fx * (3 - 2 * fx), v = fy * fy * (3 - 2 * fy);
   const base = xi * 57 + yi * 131;
-  const a = latticeHash(base), b = latticeHash(base + 57), c = latticeHash(base + 131), d = latticeHash(base + 188);
+  const a = latticeHash(base, lat), b = latticeHash(base + 57, lat), c = latticeHash(base + 131, lat), d = latticeHash(base + 188, lat);
   return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
 }
-function fbm(x: number, y: number, oct: number): number {
+function fbm(x: number, y: number, oct: number, lat: Float64Array): number {
   let s = 0, a = 0.5, f = 1;
-  for (let o = 0; o < oct; o++) { s += a * vnoise(x * f + o * 13.1, y * f - o * 7.7); a *= 0.5; f *= 2.1; }
+  for (let o = 0; o < oct; o++) { s += a * vnoise(x * f + o * 13.1, y * f - o * 7.7, lat); a *= 0.5; f *= 2.1; }
   return s;
 }
 /** Great-circle distance and bearing (deg) from (lat1, lon1) to (lat2, lon2). */
@@ -290,34 +293,46 @@ function bakeMoonTextureUncached(width = 512, height = 256): THREE.DataTexture {
       }
     }
   }
+  const lat = ensureLattice();
+  const mareIdx = new Int32Array(MARIA.length);
+  const mareDist = new Float64Array(MARIA.length);
   for (let j = 0; j < height; j++) {
-    const lat = latOf(j);
+    const latDeg = latOf(j);
     toMare.row(j);
     const rowOff = j * width;
+    const ny = latDeg / 9;
     for (let i = 0; i < width; i++) {
       const lon = lonOf(i);
-      const nx = lon / 9, ny = lat / 9;
-      // Mare coverage, edges broken up by noise.
-      const edgeN = fbm(nx * 1.7, ny * 1.7, 4) - 0.5;
-      let mare = 0;
+      const nx = lon / 9;
+      // Only compute mare edge noise when at least one mare is within 1.6× radius, and mottled albedo when mare > 0.
+      let mareHits = 0;
       for (let k = 0; k < MARIA.length; k++) {
         const mr = MARIA[k][2];
         const d = toMare.to(k, i);
         if (d > mr * 1.6) continue;
-        mare = Math.max(mare, 1 - THREE.MathUtils.smoothstep(d + edgeN * mr * 0.45, mr * 0.7, mr * 1.12));
+        mareIdx[mareHits] = k;
+        mareDist[mareHits] = d;
+        mareHits++;
+      }
+      let mare = 0;
+      if (mareHits > 0) {
+        const edgeN = fbm(nx * 1.7, ny * 1.7, 4, lat) - 0.5;
+        for (let h = 0; h < mareHits; h++) {
+          const mr = MARIA[mareIdx[h]][2];
+          mare = Math.max(mare, 1 - THREE.MathUtils.smoothstep(mareDist[h] + edgeN * mr * 0.45, mr * 0.7, mr * 1.12));
+        }
       }
       // Highland brightness and texture; maria darker, slightly mottled.
-      const hi = 0.92 + (fbm(nx * 4, ny * 4, 4) - 0.5) * 0.22;
-      const mo = 0.5 + (fbm(nx * 2.5 + 40, ny * 2.5, 3) - 0.5) * 0.14;
+      const hi = 0.92 + (fbm(nx * 4, ny * 4, 4, lat) - 0.5) * 0.22;
       const w = 1 - mare * 0.75;
-      let albedo = hi + (mo - hi) * mare + cAlbedo[rowOff + i] * w;
-      const relief = 0.5 + (fbm(nx * 9, ny * 9, 3) - 0.5) * 0.6 * (1 - mare * 0.7) + cRelief[rowOff + i] * w;
+      let albedo = (mare > 0 ? hi + (0.5 + (fbm(nx * 2.5 + 40, ny * 2.5, 3, lat) - 0.5) * 0.14 - hi) * mare : hi) + cAlbedo[rowOff + i] * w;
+      const relief = 0.5 + (fbm(nx * 9, ny * 9, 3, lat) - 0.5) * 0.6 * (1 - mare * 0.7) + cRelief[rowOff + i] * w;
       // Ray systems (skip far latitudes before spherical arc/atan2).
       for (let ci = 0; ci < RAYED.length; ci++) {
         const [clat, clon, cr, len, bright] = RAYED[ci];
         const maxRay = len * 1.2;
-        if (Math.abs(lat - clat) > maxRay) continue;
-        const [d, brg] = arc(clat, clon, lat, lon);
+        if (Math.abs(latDeg - clat) > maxRay) continue;
+        const [d, brg] = arc(clat, clon, latDeg, lon);
         if (d > maxRay) continue;
         if (d < cr * 1.6) { albedo += bright * 1.2 * (1 - d / (cr * 1.6)); continue; }
         let s = 0;
@@ -329,7 +344,7 @@ function bakeMoonTextureUncached(width = 512, height = 256): THREE.DataTexture {
           const perp = Math.sin(da > Math.PI / 2 ? Math.PI / 2 : da) * d;
           s = Math.max(s, Math.exp(-(perp * perp) / (0.25 + d * 0.035)) * (0.45 + 0.55 * hash(ci * 7 + a * 13)));
         }
-        albedo += bright * 0.7 * s * Math.exp(-d / (len * 0.45)) * (0.4 + 0.9 * vnoise(d * 1.3, ci * 5 + brg * 3));
+        albedo += bright * 0.7 * s * Math.exp(-d / (len * 0.45)) * (0.4 + 0.9 * vnoise(d * 1.3, ci * 5 + brg * 3, lat));
         albedo += bright * 0.35 * Math.exp(-(d - cr) / 1.5); // ejecta blanket
       }
       const o = (j * width + i) * 4;
