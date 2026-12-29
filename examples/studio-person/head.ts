@@ -1,5 +1,5 @@
 import * as T from 'three/webgpu';
-import { attribute, texture, uv, mix, normalView, vec3 } from 'three/tsl';
+import { attribute, texture, uv, mix, normalMap, vec2, vec3, float } from 'three/tsl';
 import { Surface, xyz, curve, smooth, lerp, canvasMap, type Vertex } from './mesh';
 
 // The drawings share a vertical ruler. Each transverse section gives the
@@ -70,7 +70,7 @@ function skin(x: number, y: number, d: number, sx: number, sy: number, lower = f
   return {
     p: xyz(x, y, d),
     uv: atlas(350 + sx * (1 - 0.13 * smooth(Math.abs(x), 100, 184) * smooth(y, 630, 754)), sy),
-    side: [...atlas(d, y - smooth(y, 615, 764) * 25), side],
+    side: [...atlas(d + 12, y - smooth(y, 615, 764) * 40), side],
     smile: expression(x, y, lower),
   };
 }
@@ -102,7 +102,7 @@ function contour(s: number, y: number, bottom: boolean) {
   const inEye =
     (1 - smooth(Math.abs(ax - 102.5), 50.5, 66)) *
     (1 - smooth(Math.min(Math.abs(y - 410), Math.abs(y - 444)), 0, 21));
-  const eye = 876 + (ax - 100) ** 2 * 0.012 + (sy - 426) ** 2 * 0.009 + (ax - 100) * 0.12;
+  const eye = 870 + (ax - 100) ** 2 * 0.009 + (sy - 426) ** 2 * 0.009 + (ax - 100) * 0.12;
   const d = lerp(depth(s, sy), eye - 2, inEye);
   const sx = lerp(x, s, (1 - smooth(ax, 153, 190)) * smooth(y, 320, 390) * (1 - smooth(y, 680, 771)));
   const v = skin(x, sy, d, sx, sy + (y <= 410 ? -3 : 2) * fall, bottom);
@@ -114,19 +114,34 @@ function contour(s: number, y: number, bottom: boolean) {
   v.blink = delta(((s * width(closed)) / 230 - x) * fall, (closed - value) * fall, (closeDepth - d) * fall);
   return v;
 }
-export function complexion(map: T.Texture) {
-  const m = new T.MeshBasicNodeMaterial({ side: T.DoubleSide });
+// Very fine tangent-space relief with an independent roughness channel.
+// The same pore tile wraps the neck without stretching the diffuse atlas.
+export function complexion(map: T.Texture, neck = false) {
+  const m = new T.MeshSSSNodeMaterial({ side: T.DoubleSide, ior: 1.38 });
   const side = attribute('portraitSide', 'vec3');
-  const base = mix(texture(map, uv()).rgb, texture(map, side.xy).rgb, side.z);
-  const light = normalView
-    .dot(vec3(-0.25, 0.34, 0.9))
-    .clamp(0, 1)
-    .mul(0.36)
-    .add(0.71);
-  m.colorNode = base.mul(light);
+  const base = neck ? texture(map, uv()).rgb : mix(texture(map, uv()).rgb, texture(map, side.xy).rgb, side.z);
+  const relief = canvasMap(256, 256, (c) => {
+    const a = c.createImageData(256, 256);
+    let seed = 6;
+    for (let i = 0; i < a.data.length; i += 4) {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      a.data.set([108 + (seed % 40), 108 + (((seed >> 8) & 255) % 40), 255, 145 + (((seed >> 16) & 255) % 48)], i);
+    }
+    c.putImageData(a, 0, 0);
+  });
+  relief.colorSpace = T.NoColorSpace;
+  relief.wrapS = relief.wrapT = T.RepeatWrapping;
+  const detail = texture(relief, uv().mul(vec2(7, 5)));
+  m.colorNode = base;
+  m.roughnessNode = detail.a;
+  m.normalNode = normalMap(detail.rgb, vec2(0.33, 0.33));
+  m.thicknessColorNode = base.mul(vec3(1, 0.24, 0.11));
+  m.thicknessAttenuationNode = float(0.08);
+  m.thicknessAmbientNode = float(0.31);
+  m.thicknessScaleNode = float(1.3);
   return m;
 }
-export function face(phone: boolean) {
+export function face(phone: boolean, street = false) {
   const g = new Surface(),
     n = phone ? 1 : 2;
   const xx = split(xlines, n);
@@ -152,7 +167,7 @@ export function face(phone: boolean) {
     );
   }
   g.grid(
-    phone ? 22 : 52,
+    phone ? (street ? 8 : 22) : 52,
     yy.length - 1,
     (u, _, i, j) => {
       const y = yy[j],
@@ -163,7 +178,7 @@ export function face(phone: boolean) {
       const z = d + Math.cos(a) * reach,
         x = width(y) * Math.sin(a);
       const v = skin(x, y, z, x, y, j >= bottom);
-      v.side = [...atlas(z, y - smooth(y, 615, 764) * 25), 1];
+      v.side = [...atlas(z + 12, y - smooth(y, 615, 764) * 40), 1];
       return v;
     },
     true,
@@ -217,7 +232,11 @@ export function eyes(phone: boolean) {
           base = contour(s, 444, false);
         const y = lerp(at(s, upper), at(s, lower), v);
         const p = top.p.clone().lerp(base.p, v);
-        p.z += (12 * Math.sin(Math.PI * v) * Math.sin(Math.PI * u) - 0.05) / 3200;
+        p.z +=
+          (13 * Math.sin(Math.PI * v) * Math.sin(Math.PI * u) +
+            5 * Math.sin(Math.PI * v) * (1 - smooth(Math.abs(s - sign * 103), 13, 25)) -
+            0.05) /
+          3200;
         const color = new T.Color().setScalar(
           lerp(0.45, 1, smooth(v, 0, 0.42)) * (0.36 + 0.62 * Math.sin(Math.PI * u)),
         );
@@ -229,7 +248,14 @@ export function eyes(phone: boolean) {
           blink: top
             .blink!.clone()
             .lerp(base.blink!, v)
-            .add(delta(0, 0, 12 * Math.sin(Math.PI * v) * Math.sin(Math.PI * u))),
+            .add(
+              delta(
+                0,
+                0,
+                13 * Math.sin(Math.PI * v) * Math.sin(Math.PI * u) +
+                  5 * Math.sin(Math.PI * v) * (1 - smooth(Math.abs(s - sign * 103), 13, 25)),
+              ),
+            ),
           seal: top.seal!.clone().lerp(base.seal!, v),
           smile: top.smile!.clone().lerp(base.smile!, v),
         };
@@ -244,14 +270,25 @@ export function eyes(phone: boolean) {
       return edge;
     }
     lashes.grid(xx.length - 1, 1, (_, v, i) => lash(xx[i], v, 2), sign > 0);
+    for (let i = 0; i < (phone ? 22 : 84); i++) {
+      const u = (i * 0.618) % 1;
+      const x = 47 + 125 * u;
+      const arc = 371 - 17 * Math.sin(u * Math.PI) + 3 * u + Math.sin(i * 8) * 4;
+      lashes.grid(1, 1, (t, v) => {
+        const edge = contour((x + v * (4 + 8 * u) + t * (1 - v)) * sign, arc + v * (u * 10 - 8), false);
+        edge.p.z += 0.00017;
+        edge.color = new T.Color(i % 3 ? 0x47291b : 0x63402b);
+        return edge;
+      });
+    }
     for (let i = 0; i < 36; i++) {
       const s = 62 + 2.5 * i;
-      lashes.grid(1, 1, (u, v) => lash(s + (1 - v) * u * 1.4, v, 5 + Math.sin(i * 3.41) * 2), sign > 0);
+      lashes.grid(1, 1, (u, v) => lash(s + (1 - v) * u * 1.4, v, 7 + Math.sin(i * 3.41) * 3), sign > 0);
     }
   }
   return {
     eyes: eyes.build(
-      new T.MeshBasicMaterial({ map: iris(), vertexColors: true, side: T.DoubleSide }),
+      new T.MeshStandardMaterial({ map: iris(), vertexColors: true, side: T.DoubleSide, roughness: 0.36 }),
       'Iris and sclera',
     ),
     lashes,
@@ -295,5 +332,8 @@ export function smile(g: Surface, phone: boolean) {
       );
     }
   }
-  return g.build(new T.MeshBasicMaterial({ vertexColors: true, side: T.DoubleSide }), 'Lashes and smile');
+  return g.build(
+    new T.MeshStandardMaterial({ vertexColors: true, side: T.DoubleSide, roughness: 0.72 }),
+    'Lashes and smile',
+  );
 }

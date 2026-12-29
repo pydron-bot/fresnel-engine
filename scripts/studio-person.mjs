@@ -31,6 +31,52 @@ try {
     await page.goto(server.resolvedUrls.local[0] + 'studio-person/index.html' + (webgl ? '?webgl' : ''));
     await page.waitForFunction(() => !!window.portrait);
     for (const phone of [true, false]) {
+      if (process.argv.includes('--body')) {
+        const stats = [];
+        for (const [name, level, key, t, a] of [
+          ['front', 0, 'Rest', 0, 0],
+          ['profile', 0, 'Rest', 0, Math.PI / 2],
+          ['back', 0, 'Rest', 0, Math.PI],
+          ['three', 0, 'Rest', 0, 0.67],
+          ['idle', 0, 'Idle', 0.42, 0.18],
+          ['walk', 0, 'Walk', 0.22, 0.56],
+          ['run', 0, 'Run', 0.12, 1.17],
+          ...['Walk', 'Run'].flatMap((key) =>
+            Array.from({ length: 4 }, (_, i) => [
+              key.toLowerCase() + (i + 1),
+              0,
+              key,
+              ((i + 0.2) * (key === 'Walk' ? 1 : 0.625)) / 4,
+              1.15,
+            ]),
+          ),
+          ['turn', 0, 'Turn', 2.37, 0],
+          ['5m', 1, 'Walk', 0.44, 0],
+          ['15m', 2, 'Run', 0.42, 0],
+          ['40m', 3, 'Walk', 0.21, 0],
+          ['return', 0, 'Walk', 0.72, 0.56],
+        ]) {
+          const info = await page.evaluate((args) => window.streetView(...args), [phone, level, key, t, a]);
+          assert.equal(info.backend, webgl ? 'WebGL 2' : 'WebGPU');
+          stats[level] = [info.triangles, info.drawCalls];
+          const png = await page.locator('canvas').screenshot();
+          if (shots)
+            writeFileSync(
+              shots + '/' + (webgl ? 'gl' : 'gpu') + '-' + (phone ? 'phone' : 'high') + '-' + name + '.png',
+              png,
+            );
+          const { data } = PNG.sync.read(png);
+          let visible = 0;
+          for (let j = 0; j < data.length; j += 4) if (data[j] < 182) visible++;
+          assert.ok(visible > [35000, 7500, 720, 105][level], name + ' missing body (' + visible + ')');
+        }
+        console.log({ webgl, phone, stats });
+        for (const [i, [tri, draw]] of stats.entries()) {
+          assert.ok(tri <= (i >= 2 ? 3000 : phone ? 25000 : 150000));
+          assert.ok(draw <= (i >= 2 ? 4 : 12));
+        }
+        continue;
+      }
       const names = [
         'front',
         'three',
@@ -44,6 +90,11 @@ try {
         'smiling-blink',
         'half-smile',
         'turned-waist',
+        'sun',
+        'street-lamp',
+        'evening',
+        'headlights',
+        'close',
       ];
       let front;
       let maxT = 0,
@@ -57,8 +108,13 @@ try {
           turn: i === 8 ? -0.57 : i === 11 ? 0.57 : 0,
         };
         const info = await page.evaluate(
-          ([p, a, o]) => window.portrait(p, a, o),
-          [phone, i === 11 ? 3 : i >= 7 ? 0 : i % 4, pose],
+          ([p, a, o, l]) => window.portrait(p, a, o, l),
+          [
+            phone,
+            i === 16 ? 4 : i >= 12 ? 1 : i === 11 ? 3 : i >= 7 ? 0 : i % 4,
+            pose,
+            i >= 12 && i <= 15 ? i - 11 : 0,
+          ],
         );
         assert.equal(info.backend, webgl ? 'WebGL 2' : 'WebGPU');
         maxT = Math.max(maxT, info.triangles);
@@ -70,7 +126,12 @@ try {
         let skin = 0,
           changed = 0;
         for (let j = 0; j < data.length; j += 4) {
-          if (data[j] > data[j + 2] + 35 && data[j] > 110) skin++;
+          if (
+            i >= 12 && i <= 15
+              ? data[j] > 75 && data[j] > data[j + 2]
+              : data[j] > data[j + 2] + 35 && data[j] > 110
+          )
+            skin++;
           if (front && Math.abs(data[j] - front[j]) > 20) changed++;
         }
         assert.ok(skin > 12000, name + ' missing skin');
