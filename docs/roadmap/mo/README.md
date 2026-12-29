@@ -54,13 +54,13 @@ His face is fixed in a grin. Let the joke land in the pause between a tilt of th
 
 ## Morning at home
 
-![Rain on the kitchen window, an open lunch box and three prop details](kitchen.jpg)
+![Rain on the kitchen window, a stacked steel carrier and three prop details](kitchen.jpg)
 
-The radio, rain and rice cooker echo the sound plan. The room is invented. I put B’s hoodie on the chair to connect the two scenes. Keep the lunch box lid ajar before school. On the next morning, a small change on this same table can show what came back from the dream.
+The radio, rain and rice cooker echo the sound plan. The room is invented. I put B’s hoodie on the chair to connect the two scenes. The two steel tins come from the design review. Each has a purpose, rice in one and thịt kho with egg in the other. On the next morning, a small change on this same table can show what came back from the dream.
 
 ## Sources for the drawings
 
-- The collar, long sleeves, split panels over trousers and palm-leaf cone follow [Vietnam Tourism on the áo dài and nón lá](https://vietnam.travel/things-to-do/12-traditional-vietnamese-souvenirs/). The short hem is a gameplay adaptation.
+- The collar, long sleeves, split panels over trousers and palm-leaf cone follow [Vietnam Tourism on the áo dài and nón lá](https://vietnam.travel/things-to-do/12-traditional-vietnamese-souvenirs/). The short hem is a gameplay adaptation. Follow [Phạm Thu Hương’s account of the snaps and collar](https://dotchuoinon.com/2019/02/15/ao-dai-in-me/) for the low school collar and the closure. In both designs and the mirror, hide the snaps beneath the seam from collar to right underarm and down the side. Split at the waist over the trousers.
 - The plain segmented staff recalls the bamboo from the [Thánh Gióng story recorded by Vietnam News Agency](https://en.vietnamplus.vn/worshipping-the-four-immortals-vietnams-unique-belief-post39927.vnp). The girl is an original character.
 - Rubbed dark layers, gold and silver leaf and pale eggshell fragments draw on [Vietnam News on sơn mài](https://vietnamnews.vn/sunday/295266/vietnamese-lacquer-art-takes-on-the-world.html). All surface marks here are digitally drawn.
 - [Vietnam Pictorial on Đào Thục](https://vietnam.vnanet.vn/english/english/english/tin-tuc/dao-thuc-water-puppetry-74527.html) shows the pond, thủy đình façade and split-bamboo screen that conceal the players. The roof color and fires on water come from the prototype brief. The tree line, floating leaves and moon are invented scenery. The paired white rim is an original use of the eggshell texture.
