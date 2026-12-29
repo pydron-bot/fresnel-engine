@@ -1,5 +1,11 @@
 # Studio work log
 
+## 72 · movement handoff · feat/mo-art at 5ec7ba94
+
+The owner approved the moves. Import `createMoGirl` from `examples/mo-person/model`. Attach `girl.group`, then call `girl.move(name, fraction, state.hatOut)` before rendering. Fraction runs from 0 to 1. The hat flag is optional. Dash can replace any attack on this tick, with no queued blend. Use `left`, `right`, `spin` in that order. Start the strike or release at zero on the damage tick. Freeze the fraction in hitstop. Follow the game's active timers, including tuning changes. See `examples/mo-person/moves.ts` for all 20 names. The graphics agent owns wiring into play.
+
+Five Mơ tests passed including 61 floor samples and instant dash replacement. The review clock gives the offer 2.5 s as requested. The ending on feat/mo at 54cfd121 runs 2 s, so feed that timer in combat. Day is now 4,850 triangles with the raised pocket. Night is still 5,910. Films and full regression results to follow.
+
 ## Storm Rescue sound test · final checks at 9c55a37b
 
 Typecheck, library, package, Studio and site builds passed. All eight unit shards passed with 6,647 tests and one skip. All 30 Studio scripts passed. Reviewed the changed first-hour images on desktop and phone, including the phone Assets panel. No hardware measurements.
