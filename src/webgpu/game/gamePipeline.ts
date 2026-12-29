@@ -1525,7 +1525,7 @@ export class GamePipeline {
       for (let p: THREE.Object3D | null = root; p && p !== this.scene; p = p.parent) keepVisible.add(p);
     }
     const force = (): (() => void) => {
-      const undo: (() => void)[] = [];
+      const undo: (() => void)[] = [this.instanceCuller.prewarm()];
       const inScene = (o: THREE.Object3D) => {
         for (let p: THREE.Object3D | null = o; p; p = p.parent) if (p === this.scene) return true;
         return false;
