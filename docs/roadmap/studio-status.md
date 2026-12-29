@@ -1,5 +1,9 @@
 # Studio work log
 
+## 70 E · regression results at 8cbe59c2
+
+The isolated 70 E checkout passed typecheck, library build, package check, Studio and site builds, 6,576 unit tests with one skip and all 30 Studio scripts. Interrupted browser runs were retried unchanged. I checked the 22 changed first-hour images. These results cover the accepted hairline before the cast revision.
+
 ## 72 · B standing and turning · feat/mo-art at ca3958ee
 
 [Review the model and costs](https://github.com/pydron-bot/fresnel-engine/blob/feat/mo-art/docs/roadmap/mo/turn.md). Run `npm run dev`, open `/mo-person/index.html` and tap Night, Full, Turn. Drag to rotate. Game shows the overhead view. Close selects kitchen detail. The same Fresnel skeleton carries both outfits, the hat in her left hand and the bamboo in her right. This is a standalone development view with neutral lights. No site navigation or release files changed.
