@@ -6,6 +6,25 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
+## 2026-12-29 · newest · Mơ must stand on our own engine · Job 208, together with 207 a, before it goes online
+
+The owner asked whether Mơ uses the engine. Today `examples/mo` imports only `three/webgpu` and `three/tsl`: its own renderer, frame loop, touch buttons, gamepad, sound and saving. My plan did not say it clearly enough. This game shall show what Fresnel can do. Replace, using public entry points:
+
+| Now in the game | From the engine |
+| --- | --- |
+| Own `WebGPURenderer` and loop | `GamePipeline` with its quality tiers, prewarming, glow and loss handling |
+| Own buttons, stick, keys, gamepad | `TouchControls`, `InputManager` |
+| Fixed camera | `GameCameraRig`, or a small overhead rig added beside it if it does not fit |
+| Way finding of 207 a (do not write a new one) | `FlowFieldGrid` in `src/ai/flowField.ts` |
+| `localStorage` by hand | `SaveStore` (take over nothing from the old key, nobody has played yet) |
+| `AudioContext` and beeps | `Mixer`, the sound tools, `ProceduralMusicEngine`; đàn tranh and trống later as instruments |
+| The home screen app | the engine's offline and install parts, as in Storm Rescue |
+
+- **The rules stay pure** (`rules/` without graphics or browser): right as it is. They may use the engine's seeded random and flow field.
+- Lacquer, moon path, painted-in arrival and gold leaf are worth more than one game: build them so that they can move to the engine as effects afterwards, own folder, no import from the game.
+- If an engine part does not fit, **say so and mend the part**. That is as valuable as the game.
+- Watch the start: from tap to the first room still within 4 s, budgets as before, 0 pipelines compiled in play. Give both numbers, before and after.
+
 ## 2026-12-29 · newest · 205 b seen (`54cfd121`): it is the sheet's world now · take this into 207 a
 
 The moon path, the pavilion and the black ground are right. While you build the larger pond:
