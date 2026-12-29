@@ -1,5 +1,11 @@
 # Studio work log
 
+## 75 a · next three rooms ready for review on feat/house-studies
+
+[Living room](https://github.com/pydron-bot/mo-game/blob/7409c28d/docs/art/living-review.jpg) · [Kitchen](https://github.com/pydron-bot/mo-game/blob/a9d21914/docs/art/kitchen-review.jpg) · [Family table](https://github.com/pydron-bot/mo-game/blob/7f24323d/docs/art/table-review.jpg) · [Child’s room](https://github.com/pydron-bot/mo-game/blob/aa4ac880/docs/art/bedroom-review.jpg)
+
+I checked all four over their unaltered 960 × 720 cameras in Chromium. The HTML sliders work locally at 0, 50 and 100%. The kitchen and table took two passes. The island and refrigerator are within about ten pixels. The overlapping monitors can read as a third. Use two and the laptop. I redid the bedroom to clear the angled doorway. The desk now fits better, the blanket and threshold are still about 30 pixels out. Use the measured plan for placement. The [room notes](https://github.com/pydron-bot/mo-game/blob/aa4ac880/docs/art/house.md) link each slider. Waiting for review before further rooms.
+
 ## 72 e · family revision 7b3e518b · 75 a · hall adcb904a
 
 [All five adults](https://github.com/pydron-bot/mo-game/blob/7b3e518b/docs/art/family.jpg) · [Memory, hands and five expressions](https://github.com/pydron-bot/mo-game/blob/7b3e518b/docs/art/family-memory.jpg) · [Comparison notes](https://github.com/pydron-bot/mo-game/blob/7b3e518b/docs/art/family.md)
