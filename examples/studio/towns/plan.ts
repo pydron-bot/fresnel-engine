@@ -1,3 +1,4 @@
+import { fitRoom, roomPlan, type RoomDesign } from './room';
 import { SeededRandom } from '../../../src/core/random';
 import { townBlocks } from '../../../src/experimental/townBlocks';
 import { design } from '../../../src/experimental/buildings/parcel';
@@ -15,6 +16,7 @@ export type House = {
   z: number;
   turn: number;
   sign: string;
+  room?: RoomDesign;
   seed: number;
 };
 export type Town = {
@@ -52,13 +54,21 @@ const span: Record<House['kind'], [number, number, number]> = {
   fuel: [32, 30, 6],
   church: [16, 20, 15],
 };
+function footprint(h: House) {
+  const base = span[h.kind];
+  if (!h.room) return base;
+  const f = fitRoom(h.room, h.kind);
+  return [Math.max(base[0], f.span), Math.max(base[1], f.depth + (h.kind === 'cabin' ? 2 : 0)), base[2]];
+}
 export function recipe(h: House) {
+  const f = h.room && fitRoom(h.room, h.kind);
   return design({
     kind: h.kind,
     seed: h.seed,
     palette: h.seed % 6,
     sign: h.sign,
     wear: 0.12,
+    ...(f ? { width: f.span, depth: f.depth, ...(h.kind === 'motel' ? { bays: 6 } : {}) } : {}),
     ...(h.kind === 'shop'
       ? { width: 12, floors: 2 + (h.seed % 2) }
       : h.kind === 'brick'
@@ -69,7 +79,7 @@ export function recipe(h: House) {
   });
 }
 export function bounds(h: House) {
-  const [w, d] = span[h.kind];
+  const [w, d] = footprint(h);
   return h.turn % 2 ? { w: d, d: w } : { w, d };
 }
 export type Road = { id: string; a: Pt; b: Pt; width: number; axis: 0 | 1 };
@@ -211,7 +221,7 @@ export function asMap(t: Town, p = generate(t), taken = (_: string) => false): M
   const start = p.roads[0].a;
   m.places.spawn = { x: start[0] + 2.4, z: start[1] - 16, heading: Math.PI };
   m.lots = p.houses.map((h): MapLot => {
-    const [w, d, height] = span[h.kind];
+    const [w, d, height] = footprint(h);
     const kind =
       h.kind === 'motel'
         ? 'motel'
@@ -322,6 +332,10 @@ export function readTown(text: string): Town {
       ![0, 1, 2, 3].includes(h.turn)
     )
       invalid();
+    if (h.room !== undefined) {
+      if (!h.room || fitRoom(h.room, h.kind).shell !== h.kind) invalid();
+      roomPlan(h.room);
+    }
     recipe(h);
   }
   fit(generate(t), t);
