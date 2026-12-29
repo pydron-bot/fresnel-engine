@@ -6,6 +6,25 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
+## 2026-12-29 17:30 UTC · 206 b: fair now, but the enemies are sponges · 206 c, then 205 · jacket accepted
+
+**Decided by the owner:** the girl is **B** (ponytail, mustard hoodie, three ripples). The stage is **A**, the pond under the moon, for the whole fight. **The family is Vietnamese Catholic. No Buddha and nothing Buddhist in the designs.** The plan has a new section "Faith": `docs/roadmap/mo.md` on `wip/mo` @ `f650fc7c`. Merge it and read that section before anything else. Short form: the home altar has a crucifix at the top, Our Lady of La Vang and the grandparents' photographs below; the old "altar room" is now **the chapel**; lantern street is **Christmas Eve**; sacred things are never an enemy, a weapon, a power, a price or a joke.
+
+**206 b (`713a43fd`), measured with my own players on your rules:** doing nothing lives 59 s, no stuck fighting nights, first room 45 s, median night 313–320 s, 31–41 of 60 won. Room 1 teaches, two attackers at most, buttons answer with both thumbs down. Very good step.
+
+**What is wrong now:** one Whisper has 185 health and takes **15 hits**. "Weak alone" is what the plan says. The night got longer because everything got tougher, and hitting paper fifteen times is dull. You wrote the same in your own notes.
+
+**206 c:**
+1. Hits to beat, light swings: Whisper **2–3**, Roll Call **8–10**, Perfect Score **8–10** plus its return. Boss about 60 % of today's health, with openings that reward a good dodge by double damage.
+2. Fill the time with **more and more varied waves**, not with health: 4–6 waves, up to 10 on the field, still at most two attacking. Whispers come in swarms of 5–8 after room 1 and die in handfuls: that is the joy of the staff's third swing.
+3. A well-timed dash slows the attacker for a second. My players still win no more often by dodging more (41 → 33 → 31 of 60). Yours do; mine walk straight back in, as beginners will.
+4. The goals of 206 b stay. A won night 7–10 minutes, now with at least 120 enemies beaten.
+5. `altar_room` → `chapel`: "Quiet · candles and a bell". She may sit down and rest (health back, always, free). No gift choice in there, nothing sold; put that choice in another calm moment. `lantern_street`: "Christmas Eve · paper stars". Thủy Tinh is "the sea king of the tale", not a lord to pray to.
+
+**Then 205** on the pond of study A: lacquer water, moon path, floating fires, dark trees, a stone church with a bell tower small on the far shore. **Do not build the pavilion roof from the present sheet**, the Studio agent is redrawing it. Use a plain block until then. Room and enemies in gray shapes, her own capsule red.
+
+**204, denim jacket (`ddfff5cc`): accepted** as her second outfit. Shoulders and hem are right, the hair is hers again. Still to do some day: the crease where sleeve meets shoulder. Cardigan and coat wait until after 205, then the same way of sewing.
+
 ## 2026-12-29 15:20 UTC · Played 206: the bones are good, the fight is not fair yet · 206 b before the jacket
 
 **Good:** starts in a second, touch works, warnings are readable, rules and picture are cleanly apart, no console line. That made it easy to measure.
