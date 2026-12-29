@@ -378,7 +378,12 @@ export function sedan(detail: Detail): Model {
     }
     sheet(root, teal, far ? 4 : n(32), far ? 3 : n(22), (u, v) => {
       const y = lerp(edge(z), belt(z), v);
-      return [(u * 2 - 1) * flank(z, y), y, z];
+      // Crown the face between the two corners. A second shoulder
+      // catches the light above the plate recess.
+      const across = 2 * u - 1;
+      const bow =
+        (1 - across ** 2) * (0.023 * Math.sin(Math.PI * v) + (s < 0 ? 0.025 : 0.012) * Math.sin(Math.PI * v * 3));
+      return [across * flank(z, y), y, z + s * bow];
     });
     for (const lr of [-1, 1]) {
       const y = s > 0 ? 0.714 : 0.948;
@@ -421,14 +426,39 @@ export function sedan(detail: Detail): Model {
       sheet(root, seal, far ? 4 : middle ? 10 : 24, far ? 1 : middle ? 2 : 6, (u, v) => [
         (u - 0.5) * (1.401 - 0.21 * v),
         0.233 + 0.306 * v + 0.022 * Math.sin(Math.PI * u),
-        z + 0.039 - 0.023 * (2 * u - 1) ** 4,
+        z + 0.052 - 0.023 * (2 * u - 1) ** 4,
       ]);
     }
     if (s > 0 && q > 0.25)
       for (let i = -11; i <= 11; i++)
-        block(root, rubber, [i * 0.048, 0.395, z + 0.045], [0.009, 0.244, 0.008]).rotation.z = 0.25;
-    if (s < 0) block(root, seal, [0, 0.687, -2.43], [0.582, 0.205, 0.016], 0.008);
-    block(root, chrome, [0, s > 0 ? 0.434 : 0.708, z + (s > 0 ? 0.052 : 0.014) * s], [0.517, 0.145, 0.046], 0.014);
+        block(root, rubber, [i * 0.048, 0.395, z + 0.059], [0.009, 0.244, 0.008]).rotation.z = 0.25;
+    if (s < 0) {
+      block(root, seal, [0, 0.687, -2.451], [0.582, 0.205, 0.016], 0.008);
+      if (!far) {
+        // A fine red light bar sits below the deck lid, above the plate.
+        const brow: Point[] = [
+          [-0.61, 0.929, -2.457],
+          [0, 0.901, -2.47],
+          [0.61, 0.929, -2.457],
+        ];
+        pipe(root, seal, 0.027, brow, n(23), 5);
+        pipe(
+          root,
+          red,
+          0.009,
+          brow.map(([x, y, z]) => [x, y + 0.005, z - 0.026]),
+          n(24),
+          5,
+        );
+        block(root, seal, [0, 0.291, -2.456], [1.19, 0.126, 0.085], 0.028);
+        for (const side of [-1, 1]) {
+          block(root, red, [side * 0.494, 0.364, -2.479], [0.152, 0.033, 0.018]);
+          block(root, brushed, [side * 0.412, 0.256, -2.504], [0.181, 0.071, 0.027]);
+          block(root, seal, [side * 0.412, 0.256, -2.519], [0.157, 0.056, 0.019]);
+        }
+      }
+    }
+    block(root, chrome, [0, s > 0 ? 0.434 : 0.708, z + (s > 0 ? 0.064 : 0.045) * s], [0.517, 0.145, 0.046], 0.014);
   }
   for (const s of [-1, 1]) {
     if (far) continue;

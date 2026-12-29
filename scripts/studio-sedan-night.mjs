@@ -10,6 +10,11 @@ import { resolve } from 'node:path';
 const shots = process.env.ROADMAP_SHOTS;
 if (shots) mkdirSync(shots, { recursive: true });
 const quick = process.argv.includes('--quick');
+const argument = (name) => process.argv.find((a) => a.startsWith('--' + name + '='))?.split('=')[1];
+const tier = argument('tier'),
+  stop = argument('stop');
+assert.ok(!tier || ['phone', 'high'].includes(tier));
+assert.ok(!stop || ['town', 'lot'].includes(stop));
 const server = await createServer({
   server: { host: '127.0.0.1', port: 0, hmr: false },
   logLevel: 'error',
@@ -68,7 +73,7 @@ let browser;
 try {
   await server.listen();
   browser = await launchGpuBrowser();
-  for (const gl of quick ? [true] : [true, false]) {
+  for (const gl of tier ? [tier === 'phone'] : quick ? [true] : [true, false]) {
     const errors = [];
     const page = await browser.newPage({ viewport: { width: 880, height: 530 } });
     page.setDefaultTimeout(180000);
@@ -90,7 +95,7 @@ try {
       server.resolvedUrls.local[0] +
       'night-drive/index.html?auto=0&view=chase&scale=1&veh=sedan&paint=silver&' +
       (gl ? 'backend=webgl&tier=phone' : 'tier=high');
-    for (const location of ['town', 'lot']) {
+    for (const location of stop ? [stop] : ['town', 'lot']) {
       await page.goto(url + (location === 'town' ? '&town=1&townstop=main' : '&lot=1&exit=84-wb&pump=1'));
       await page.addStyleTag({ content: 'body > :not(canvas) {display:none!important}' });
       await page.waitForFunction(() => window.comparison?.frames >= 4);
