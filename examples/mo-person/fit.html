@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Mơ · Fitting room</title>
+    <link rel="icon" href="data:," />
+    <style>
+      body {
+        margin: 0;
+        display: grid;
+        place-items: center;
+        min-height: 100dvh;
+        background: #342322;
+        color: #ffedcf;
+        font: 15px system-ui;
+      }
+      canvas {
+        display: block;
+        width: 100%;
+        height: auto;
+      }
+      main {
+        width: min(100%, 760px);
+      }
+      nav {
+        display: flex;
+        justify-content: center;
+        flex-wrap: wrap;
+        gap: 4px;
+        margin: 8px;
+      }
+      button {
+        border: none;
+        padding: 8px;
+        min-height: 44px;
+        border-radius: 8px;
+        background: #543833;
+        color: inherit;
+      }
+      button[aria-pressed='true'] {
+        background: #ffdb92;
+        color: #41202a;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <nav></nav>
+      <canvas aria-label="Drawing on the left, model on the right"></canvas>
+    </main>
+    <script type="module" src="./fit.ts"></script>
+  </body>
+</html>
