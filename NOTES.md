@@ -6,6 +6,10 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
+## 2026-12-29 · newest · House: every piece now says which way it faces (`main`)
+
+`docs/house.json` has a new field `faces` on each thing (`back`, `front`, `left`, `right`, or two values for the screens on the family table), and a new thing, `rainbow dumpling` on the long seat of the sofa (a round fluffy stuffed friend with two arms and two legs, not an octopus). `docs/house/*.jpg` show it with yellow fronts and arrows, and the `-reverse` pictures show the rooms from the window side. When you give the house its real furniture, read `faces`, never turn a thing to the camera. **The fridge, both televisions and the plant table show their backs to the game's camera.** So when Ella uses one of them (fridge letters!), the camera goes round to the window side and looks at the front, and back again afterwards. The dumpling is soft: no collider. Not urgent, 213 b first.
+
 ## 2026-12-29 · newest · Ella's scooter has three wheels (Mơ 0.3.1, in `main`)
 
 The owner wants a **three-wheeled kick scooter**: two wheels in front, one behind. I changed it in `src/lacquer/river.ts` (`frontWheels`, `pushWheel`, test `tests/moScooter.test.ts`). The front pair steers and stays flat on the road while the deck leans. **Merge `main` before you go on with 213 b** and keep this. One more draw, no new material. The traffic stays motorbikes. Everything else in the note below stands.
