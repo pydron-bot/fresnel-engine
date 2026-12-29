@@ -4,6 +4,7 @@ import { Pattern, type Point } from './pattern';
 import { portrait } from './head';
 import { drawnLines } from './lines';
 import { followers, joints } from './follow';
+import { motion } from './moves';
 import { clothes } from './clothes';
 
 function props(rig: HumanoidRig, close: boolean) {
@@ -118,6 +119,11 @@ export function createMoGirl(close = false) {
   const day = outfit(false),
     night = outfit(true);
   function stand(dream: boolean) {
+    for (const bone of Object.values(bones)) bone.quaternion.identity();
+    rig.root.position.set(0, 0, 0);
+    extra.bamboo.position.copy(rig.gripR.position);
+    extra.bamboo.scale.setScalar(1);
+    extra.leaf.scale.setScalar(1);
     day.visible = !dream;
     night.visible = dream;
     rig.bones.upperArmL.rotation.z = dream ? 0.2 : 0.07;
@@ -143,17 +149,24 @@ export function createMoGirl(close = false) {
     stand(dream);
     gear.visible = dream;
     const active = dream ? [night, gear] : [day];
-    for (const part of active) part.computeBoundingSphere();
+
     return {
       triangles: active.reduce((total, p) => total + p.geometry.index!.count / 3, 0),
       draws: active.length,
     };
   }
   dress(false);
+  const move = motion(rig, extra, (dream) => {
+    day.visible = !dream;
+    night.visible = gear.visible = dream;
+  });
+  // Conservative fixed bounds also cover the outstretched staff.
+  for (const mesh of [night, day, gear]) mesh.boundingSphere = new T.Sphere(new T.Vector3(0, 0.8, 0), 2.75);
   return {
     group,
     rig,
     dress,
+    move,
     dispose() {
       for (const m of [night, day, gear]) m.geometry.dispose();
       cloth.map?.dispose();
