@@ -69,7 +69,13 @@ function depth(x: number, y: number) {
     const a = cheek[i];
     return lerp(d, lerp(a[row], a[row + 1], y % 1), amount);
   });
-  return curve(stations, values, s);
+  const d = curve(stations, values, s);
+  // The last two stations approach a vertical tangent. A clamped
+  // polynomial rounds that tangent the wrong way and pinches the temple.
+  if (s <= 216 || y >= 690) return d;
+  const [start, end] = values.slice(-2);
+  const arc = lerp(end, start, Math.sqrt(Math.max(0, (230 - s) / 14)));
+  return lerp(d, arc, smooth(s, 216, 228) * (1 - smooth(y, 600, 690)));
 }
 const lids = [52, 63, 77, 95, 109, 127, 141, 153];
 const upper = [437, 426, 415, 410, 409, 412, 418, 429],
@@ -317,18 +323,25 @@ export function eyes(phone: boolean) {
       return edge;
     }
     lashes.grid(xx.length - 1, 1, (_, v, i) => lash(xx[i], v, 2), sign > 0);
-    for (let i = 0; i < (phone ? 61 : 200); i++) {
-      const u = (i * 0.618) % 1;
-      const x = 47 + 125 * u;
-      const arc = 378 - 21 * Math.sin(u * Math.PI * 0.89) + 2 * u + Math.sin(i * 8) * (7 - 5 * u);
+    // The penumbra lives on the removable mask. Only occasional
+    // tapered hairs catch direct light above it.
+    for (let i = 0; i < (phone ? 44 : 104); i++) {
+      const u = (i * 0.618034 + 0.013 * sign + 1) % 1;
+      const jitter = Math.sin(i * 21.12 + sign);
+      const tail = smooth(u, 0.64, 1);
+      const lift = smooth(u, 0.01, 0.39);
+      const arc = 378 - 21 * Math.sin(u * Math.PI * 0.89) + 2 * u;
+      const x = 52 + 122 * u;
+      const root = arc + 1 + jitter * (5 - tail * 3);
+      const length = 3 + 14 * lift + 3 * jitter;
       lashes.grid(1, 1, (t, v) => {
         const edge = contour(
-          (x + v * (6 + 13 * u) + t * (1 - v) * (phone ? 3.4 : 1.8)) * sign,
-          arc + v * (u * 21 - 14),
+          sign * (x + v * length + t * (1 - v) * (phone ? 1.45 : 0.95) * (1 - 0.58 * tail)),
+          root + v * (-10 + 5 * lift + 10 * tail + Math.sin(13.8 * i) * 3),
           false,
         );
-        edge.p.z += 0.00037;
-        edge.color = new T.Color(i % 3 ? 0x47291b : 0x63402b);
+        edge.p.z += 0.00038;
+        edge.color = new T.Color(i % 3 ? 0x654432 : 0x795542);
         return edge;
       });
     }

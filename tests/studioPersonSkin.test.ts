@@ -44,3 +44,14 @@ it.each([false, true])('shares normals and atlas weights across the temple, phon
     }
   }
 });
+
+it('rounds the last half-step into the profile instead of creasing along the ear', () => {
+  for (const y of [155, 225, 295, 350]) {
+    const edge = scalp(230, y);
+    const near = scalp(229.5, y);
+    const outer = scalp(229, y);
+    // At a circular tangent the setback is proportional to the square root of the inset.
+    const ratio = (near.z - edge.z) / (outer.z - edge.z);
+    expect(ratio).toBeCloseTo(Math.SQRT1_2, 4);
+  }
+});

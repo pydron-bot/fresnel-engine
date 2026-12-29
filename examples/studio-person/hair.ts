@@ -419,45 +419,67 @@ export function hair(phone: boolean, street = false) {
 // A separate alpha mask belongs to the hairstyle. It casts the soft
 // shadow of roots only under the fibres and leaves a narrow open part.
 function rootMask() {
-  return canvasMap(768, 256, (c) => {
+  return canvasMap(1536, 512, (c) => {
+    c.scale(2, 2);
     let seed = 74;
     const noise = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
-    const shade = c.createLinearGradient(0, 0, 0, 192);
+    const shade = c.createLinearGradient(0, 0, 0, 188);
     shade.addColorStop(0, '#fff');
-    shade.addColorStop(0.36, '#ffffffcd');
-    shade.addColorStop(0.7, '#ffffff00');
+    shade.addColorStop(0.31, '#ffffffcc');
+    shade.addColorStop(0.54, '#ffffff38');
+    shade.addColorStop(0.82, '#ffffff00');
     c.fillStyle = shade;
-    c.fillRect(0, 0, 768, 192);
-    for (let i = 0; i < 1360; i++) {
-      const x = noise() * 830 - 70;
-      const y = 106 + 35 * noise() + 10 * Math.sin(x * 0.057) + 6 * Math.cos(x * 0.12) + (i % 27 === 0 ? 24 : 0);
-      const drift = 40 + 59 * noise();
-      const grey = 110 + 145 * noise();
-      c.strokeStyle = 'rgba(' + grey + ',' + grey + ',' + grey + ',' + (0.24 + 0.72 * noise()) + ')';
-      c.lineWidth = 0.45 + 1.6 * noise();
+    c.fillRect(0, 0, 768, 188);
+    c.lineCap = 'round';
+    for (let i = 0; i < 1410; i++) {
+      const x = noise() * 892 - 124;
+      const temple = smooth(x, 430, 745);
+      const y = 71 + 62 * noise() + 9 * Math.sin(x * 0.051) + 6 * Math.cos(x * 0.08) + (i % 9 === 0 ? 23 : 0);
+      const drift = 46 + 115 * noise();
+      const rise = (0.22 + 0.78 * noise()) * (1 - 0.56 * temple);
+      const bow = 30 * (noise() - 0.5);
+      c.strokeStyle = 'rgba(255,255,255,' + (0.12 + 0.4 * noise()) + ')';
+      c.lineWidth = 0.22 + 0.72 * noise();
       c.beginPath();
       c.moveTo(x, y);
-      c.bezierCurveTo(x + drift * 0.56, y - 21, x + drift, 66, x + drift * 1.4, 0);
+      c.bezierCurveTo(x + drift * 0.42, y + bow, x + drift * 0.67, y - 29 * rise + bow, x + drift, y - 102 * rise);
       c.stroke();
     }
+    // A short fade opens the part only under the main waves.
     c.globalCompositeOperation = 'destination-out';
-    const part = c.createLinearGradient(0, 0, 22, 0);
+    const part = c.createLinearGradient(0, 0, 29, 0);
     part.addColorStop(0, '#000');
     part.addColorStop(1, '#0000');
     c.fillStyle = part;
-    c.fillRect(0, 0, 32, 192);
-    // Reserve the last quarter for the soft fibres under the brow strands.
+    c.fillRect(0, 0, 29, 182);
     c.globalCompositeOperation = 'source-over';
-    c.lineCap = 'round';
-    for (let i = 0; i < 1300; i++) {
+    // Soft brow bed with broken margins. Use the last quarter of this
+    // mask so changing the hairstyle never paints the diffuse atlas.
+    for (let i = 0; i < 768; i++) {
+      const u = i / 768;
+      const fade = smooth(u, 0, 0.22) * (1 - smooth(u, 0.59, 0.99));
+      const r = 30 - 17 * u;
+      const y = 226 + Math.sin(8 * u);
+      const tint = c.createLinearGradient(0, y - r, 0, y + r);
+      for (const t of [0, 0.25, 0.5, 0.75, 1])
+        tint.addColorStop(t, 'rgba(255,255,255,' + 0.61 * fade * Math.sin(t * Math.PI) ** 2 + ')');
+      c.fillStyle = tint;
+      c.fillRect(i, 195, 1, 61);
+    }
+    for (let i = 0; i < 910; i++) {
       const u = noise();
-      const x = u * 675 + 18;
-      const y = 229 + (noise() - 0.5) * (27 - u * 17);
-      c.strokeStyle = 'rgba(255,255,255,' + (0.08 + noise() * 0.3) + ')';
-      c.lineWidth = 1 + noise() * 3;
+      const x = u * 680 + 19;
+      const tail = smooth(u, 0.58, 1);
+      const lift = smooth(u, 0, 0.32);
+      const y = 231 + (noise() + noise() - 1) * (18 - tail * 12);
+      const drift = 7 + (30 + noise() * 36) * lift;
+      const rise = 9 + 15 * noise() - 11 * lift - 8 * tail;
+      c.strokeStyle =
+        'rgba(255,255,255,' + (0.14 + noise() * 0.42) * (0.45 + lift * 0.55) * (1 - 0.68 * tail) + ')';
+      c.lineWidth = 0.54 + noise() * 1.7;
       c.beginPath();
       c.moveTo(x, y);
-      c.quadraticCurveTo(x + 15, y - 11 + 9 * u, x + 34 + 39 * u, y - 13 + 14 * u);
+      c.quadraticCurveTo(x + drift * 0.28, y - rise * 0.91, x + drift, y - rise);
       c.stroke();
     }
   });
@@ -483,19 +505,19 @@ export function roots(phone: boolean) {
       phone ? 21 : 52,
       phone ? 5 : 12,
       (u, v) => {
-        const t = (u - 0.74) / 0.26;
+        const t = (u - 0.6) / 0.4;
         const y =
-          173 +
+          174 +
           10 * Math.sin(u * 8) +
           12 * Math.cos(u * 5) +
           34 * u +
-          Math.max(0, t) ** 1.5 * 192 +
+          Math.max(0, t) ** 1.52 * 273 +
           5 * Math.sin(33 * u + sign) -
           (107 + 60 * u) * v;
-        const s = 17 + (15 * v - 3 * Math.sin(5 * v)) * (1 - u) + sign * (1 + u * (sign > 0 ? 210 : 244));
+        const s = 17 + (2 * v - 2 * Math.sin(6 * v)) * (1 - u) + sign * (-3 + u * (sign > 0 ? 216 : 249));
         const p = scalp(s, y);
-        p.z += 0.0015 + v * v * 0.01;
-        p.x += sign * (0.0011 + v * 0.001) * u * u;
+        p.z += 0.001 + v * v * 0.003;
+        p.x += sign * (0.001 + v * 0.001) * u * u;
         return { p, uv: [u, 0.25 + v * 0.75] };
       },
       sign < 0,
@@ -516,7 +538,7 @@ export function roots(phone: boolean) {
   return g.build(
     new T.MeshStandardMaterial({
       map: rootMask(),
-      color: 0x452719,
+      color: 0x563521,
       side: T.DoubleSide,
       roughness: 0.77,
       transparent: true,
