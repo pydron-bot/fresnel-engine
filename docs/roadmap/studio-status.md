@@ -1,5 +1,15 @@
 # Studio work log
 
+## Job 65 · town designer for review · feat/studio-towns at 8ca206f2
+
+From dee05af9, open **Studio home → Curbside → Town designer** or `studio/towns.html`. [Guide](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-towns/docs/roadmap/studio-town-maker.md). Choose the kind, size and dice. Pull a street across the plan or change its position in the inspector. Drag, turn, swap or remove a building and name a shop. Edits survive rerolls. Save or load the design, then open a new copy in the map editor.
+
+[Phone](town-maker/phone-start.png) · [Above](town-maker/desktop-above.png) · [Port](town-maker/desktop-port.png) · [Shop sign](town-maker/phone-edited.png) · [Map copy](town-maker/phone-map.png) · [Test drive](town-maker/phone-drive.png)
+
+The Exit 195 frontages and junctions use a stable flat site for Curbside. The dice vary the buildings, positions and signs within that network. A large layout can exceed 40 houses and 2 km of roads. The warning gives both totals. Handwork comes first and the fitted preview is the layout sent to Curbside. A map copy uses the game's native building types and footprints. It does not carry the detailed designer meshes, and the map editor does not write back to the design.
+
+Checked 60 maps through the map editor and game readers. The development walkthrough passed on desktop and touch including both direct drags, undo, roll, file and reload. The touch run opened a live Curbside test drive. A sign edit rebuilt one group of up to eight buildings, keeping the total facade sheets below the 2048² phone sheet area. Full checks in progress.
+
 ## Job 64 · verified · feat/studio-effects at ac5f356a
 
 All 30 Studio scripts passed. Unit tests across eight shards gave 6,559 passes and one existing skip. I reviewed the first-hour and effects screenshots. The final typecheck caught a widened string after I shared the device tier. I gave the parameter its EffectTier type, checked that esbuild emitted identical JavaScript to b43e7553, and ran the full typecheck again successfully. The builds and both production walkthroughs below apply to that same code.
