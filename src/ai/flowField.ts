@@ -15,6 +15,10 @@ export interface FlowFieldOptions {
   cellSize?: number;
 }
 
+const DX_DIRS = [1, -1, 0, 0, 1, -1, 1, -1] as const;
+const DZ_DIRS = [0, 0, 1, -1, 1, 1, -1, -1] as const;
+const W_DIRS = [10, 10, 10, 10, 14, 14, 14, 14] as const;
+
 export class FlowFieldGrid {
   readonly cols: number;
   readonly rows: number;
@@ -128,22 +132,18 @@ export class FlowFieldGrid {
     count++;
     this.inQueue[startIdx] = 1;
 
-    const dxDirs = [1, -1, 0, 0, 1, -1, 1, -1];
-    const dzDirs = [0, 0, 1, -1, 1, 1, -1, -1];
-    const wDirs = [10, 10, 10, 10, 14, 14, 14, 14];
-
     while (count > 0) {
-      const idx = this.queue[head];
-      head = (head + 1) % n;
+      const idx = this.queue[head++];
+      if (head === n) head = 0;
       count--;
       this.inQueue[idx] = 0;
-      const cx = idx % this.cols;
       const cz = (idx / this.cols) | 0;
+      const cx = idx - cz * this.cols;
       const baseD = this.dist[idx];
 
       for (let k = 0; k < 8; k++) {
-        const nx = cx + dxDirs[k];
-        const nz = cz + dzDirs[k];
+        const nx = cx + DX_DIRS[k];
+        const nz = cz + DZ_DIRS[k];
         if (nx < 0 || nx >= this.cols || nz < 0 || nz >= this.rows) continue;
         const nIdx = nz * this.cols + nx;
         const c = this.cost[nIdx];
@@ -152,12 +152,12 @@ export class FlowFieldGrid {
         if (k >= 4) {
           if (this.cost[cz * this.cols + nx] >= 255 || this.cost[nz * this.cols + cx] >= 255) continue;
         }
-        const nd = baseD + wDirs[k] * c;
+        const nd = baseD + W_DIRS[k] * c;
         if (nd < this.dist[nIdx]) {
           this.dist[nIdx] = nd;
           if (!this.inQueue[nIdx]) {
-            this.queue[tail] = nIdx;
-            tail = (tail + 1) % n;
+            this.queue[tail++] = nIdx;
+            if (tail === n) tail = 0;
             count++;
             this.inQueue[nIdx] = 1;
           }
@@ -178,14 +178,14 @@ export class FlowFieldGrid {
         let bx = 0;
         let bz = 0;
         for (let k = 0; k < 8; k++) {
-          const nx = cx + dxDirs[k];
-          const nz = cz + dzDirs[k];
+          const nx = cx + DX_DIRS[k];
+          const nz = cz + DZ_DIRS[k];
           if (nx < 0 || nx >= this.cols || nz < 0 || nz >= this.rows) continue;
           const nd = this.dist[nz * this.cols + nx];
           if (nd < bestD) {
             bestD = nd;
-            bx = dxDirs[k];
-            bz = dzDirs[k];
+            bx = DX_DIRS[k];
+            bz = DZ_DIRS[k];
           }
         }
         const len = Math.hypot(bx, bz);
