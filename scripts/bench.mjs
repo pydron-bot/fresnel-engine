@@ -130,6 +130,11 @@ async function runPage(backend, tier, names) {
       await sleep(1000);
     }
     report = await pg.evaluate(() => globalThis.__fresnel?.bench?.report ?? null);
+    const deferSnap = await pg.evaluate(() => globalThis.curbsideDeferredShaders?.() ?? null).catch(() => null);
+    if (ci && deferSnap && !String(args.query ?? '').includes('benchDeferWait=0') && !deferSnap.allReady) {
+      errors.push(`deferred shaders not finished before report: pending=[${deferSnap.pending.join(',')}]`);
+    }
+    if (deferSnap && report) report.deferred = deferSnap;
   } catch (e) {
     errors.push(`navigation: ${String(e).split('\n')[0]}`);
   }

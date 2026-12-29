@@ -94,5 +94,37 @@ describe('DeferredShaders', () => {
     ds.register('skipped', [g], { priority: 1 });
     expect(ds.isReady('skipped')).toBe(true);
     expect(g.userData.noPrewarm).toBeUndefined();
+    expect(ds.allReady()).toBe(true);
+  });
+
+  it('reports allReady truthfully and flushes pending groups in whenAllReady', async () => {
+    const seen: string[] = [];
+    const gaps: number[] = [];
+    const ds = new DeferredShaders({
+      prewarmObjects: async (objs) => {
+        seen.push(objs[0].name);
+        await new Promise((r) => setTimeout(r, 5));
+        return { pipelines: 1, buildMs: 5, slices: 1, maxSliceMs: 5 };
+      },
+      sliceMs: () => 2,
+      urgentSliceMs: () => 24,
+      startDelayMs: () => 12_000,
+      gapMs: () => 1_200,
+      yieldTurn: async (ms = 0) => { gaps.push(ms); },
+      isHalted: () => false,
+    });
+    ds.register('boats', [makeMesh('boats')], { priority: 1 });
+    ds.register('far', [makeMesh('far')], { priority: 8 });
+    expect(ds.allReady()).toBe(false);
+    expect(ds.snapshot().allReady).toBe(false);
+
+    ds.start();
+    await ds.whenAllReady();
+    ds.stop();
+    expect(ds.allReady()).toBe(true);
+    expect(ds.snapshot().allReady).toBe(true);
+    expect(ds.snapshot().pending).toEqual([]);
+    expect(seen).toEqual(['boats', 'far']);
+    expect(gaps).toEqual([]);
   });
 });

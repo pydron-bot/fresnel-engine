@@ -11252,6 +11252,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   // (merged: the benchmark adds `__fresnel.bench`)
   Object.assign(((globalThis as { __fresnel?: Record<string, unknown> }).__fresnel ??= {}), {
     stats: () => ({ backend: pipeline.backendName, tier: pipeline.tier, frames: renderedFrames, ...pipeline.stats }),
+    prepared: () => deferredShaders.allReady(),
     // For the sound check: voices playing and allowed, lines tested against walls so far, the loudest the road has been, the 3D switch.
     sound: () => ({ playing: audio.kit.space?.count ?? 0, voices: soundOptions.voices, loops: soundOptions.loops, lines: soundLines, road: loudestRoad, plain: audio.kit.space?.plain }),
     uniformUploadMerge,
@@ -12117,13 +12118,12 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
           const eventExtra: THREE.Object3D[] = [];
           const pickupObjs: THREE.Object3D[] = [];
           scene.traverse((o) => {
-            if (/^(police-helicopter)$/.test(o.name)) pipeline.registerPrewarm(o);
-            else if (/^(searchlight bases|searchlight lamps)$/.test(o.name)) heliObjs.push(o);
+            if (/^(police-helicopter|held-weapons|searchlight bases|searchlight lamps|district-understory)$/.test(o.name)) pipeline.registerPrewarm(o);
             else if (/^(curbside-storm-sea|storm-sea)$/.test(o.name)) seaObjs.push(o);
             else if (o.name === 'flourish:casings') weaponExtra.push(o);
             else if (/^(Star field|Comets|Meteors|Contrails|Contrail heads|Contrail aircraft|Lightning)$/.test(o.name)) nightObjs.push(o);
             else if (/^(dogs-|seagulls$|wildlife-)/.test(o.name)) wildlifeObjs.push(o);
-            else if (/^(scene-(boxes|cones)|flourish:litter)$/.test(o.name)) eventExtra.push(o);
+            else if (/^(flourish:litter)$/.test(o.name)) eventExtra.push(o);
           });
           // Only defer pickups when none sit near the starting camera (zero pop-in within view!).
           const nearPickup = pickups.some((p) => Math.hypot(p.x - car.position.x, p.z - car.position.z) < 75);
@@ -12145,31 +12145,19 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
             deferredPickupObjs = pickupObjs;
             deferredShaders.register('pickups', pickupObjs, { priority: 2 });
           }
-          if (clock.hour >= 6 && clock.hour < 18.5 && !stormMode && nightObjs.length > 0) {
+          if (clock.hour >= 6 && clock.hour < 18.5 && !stormMode && !lightsOutFromUrl && !nightRun && nightObjs.length > 0) {
             skyNightObjs = nightObjs;
             deferredShaders.register('sky-night', skyNightObjs, { priority: 7 });
           }
-          // Defer any remaining hidden pool objects and far non-view layers outside the starting street (zero town checks!).
+          // Defer any remaining hidden pool objects outside the starting street (zero town checks!).
           const farHidden: THREE.Object3D[] = [];
-          const camOrigin = car.position;
-          const farBox = new THREE.Box3();
-          const farSphere = new THREE.Sphere();
           scene.traverse((o) => {
             if (o.userData?.noPrewarm) return;
             const m = o as THREE.Mesh;
             if (!m.isMesh && !(o as THREE.InstancedMesh).isInstancedMesh) return;
-            if (/^(curbside-island-models|curbside-island-ground|curbside-zones-park|curbside-park-flowers|curbside-forest|district-understory|characters-vex|flourish:litter)$/.test(o.name)) {
+            if (/^(curbside-island-models|curbside-island-ground|curbside-zones-park|curbside-park-flowers|curbside-forest|characters-vex|flourish:litter)$/.test(o.name)) {
+              // Never defer already-visible meshes (otherwise driving toward them compiles synchronously before deferredShaders runs, Job 199).
               if (!o.visible) { farHidden.push(o); return; }
-              if ((o as THREE.InstancedMesh).isInstancedMesh && m.geometry?.boundingSphere) {
-                farSphere.copy(m.geometry.boundingSphere).applyMatrix4(o.matrixWorld);
-                if (farSphere.center.distanceTo(camOrigin) - farSphere.radius > 160) { farHidden.push(o); return; }
-              } else if (m.geometry) {
-                if (!m.geometry.boundingBox) m.geometry.computeBoundingBox();
-                if (m.geometry.boundingBox) {
-                  farBox.copy(m.geometry.boundingBox).applyMatrix4(o.matrixWorld);
-                  if (farBox.distanceToPoint(camOrigin) > 160) { farHidden.push(o); return; }
-                }
-              }
               return;
             }
           });
@@ -12220,9 +12208,9 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
           pace: host.pace,
           // (Behind another place its first frames are drawn afterwards, a little at a time: `travel/nextPlace.ts`.)
           frames: host.pace ? 0 : 1,
-          // On initial boot with deferredShaders active, only compile non-deferred meshes
-          // (combat/fx/weapons/on-foot are eagerly registered via `registerPrewarm`).
-          includeHidden: !deferNonInitial || !firstPrewarm,
+          // Keep non-deferred hidden eager meshes (e.g. held-weapons, aim-lock reticle, event FX) warm
+          // while skipping all `userData.noPrewarm` deferred groups (Job 199).
+          includeHidden: true,
           runtimeEffects: curbsideRuntimeEffects(wetSsrForTier(pipeline.tier)),
           batches: 1,
           sliceMs: firstPrewarm ? LOADING_SLICE_MS : RECORD_SLICE_MS,
@@ -12298,8 +12286,14 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   const curbsideBench = createCurbsideBench(pipeline, (window as unknown as { curbsideDemo: Parameters<typeof createCurbsideBench>[1] }).curbsideDemo, {
     ready: () => curbsideAssetsReady,
     applyTier,
-    // Warm-up = what a player gets: the game's own load-time prewarm (idempotent; redone after a tier change).
-    prewarm: () => prewarmCurbside(),
+    // Warm-up = what a player gets: the game's own load-time prewarm, plus waiting for every registered
+    // deferred shader group to finish compiling before scenarios begin (zero budgets raised, zero groups excused).
+    prewarm: async () => {
+      await prewarmCurbside();
+      if (deferNonInitial && urlParams.get('benchDeferWait') !== '0') {
+        await deferredShaders.whenAllReady();
+      }
+    },
     version: ENGINE_VERSION,
   });
   // The page's first session only: a place got ready behind it has the same address, and its own run (never on screen,

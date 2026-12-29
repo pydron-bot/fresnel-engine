@@ -42,6 +42,7 @@ export interface DeferredShadersDeps {
 }
 
 export interface DeferredShadersSnapshot {
+  readonly allReady: boolean;
   readonly ready: string[];
   readonly pending: string[];
   readonly compiling: string | null;
@@ -76,8 +77,10 @@ export class DeferredShaders {
   private stopped = false;
   private activeTag: string | null = null;
   private enabled = true;
+  private urgentFlush = false;
   private ambientDelayTimer: ReturnType<typeof setTimeout> | null = null;
   private ambientAllowed = false;
+  private allReadyWaiters: (() => void)[] = [];
 
   constructor(private readonly d: DeferredShadersDeps) {}
 
@@ -148,6 +151,46 @@ export class DeferredShaders {
     return false;
   }
 
+  /** True when deferral is disabled or every registered group has truthfully finished compiling. */
+  allReady(): boolean {
+    if (!this.enabled) return true;
+    for (const g of this.groups.values()) {
+      if (!g.ready) return false;
+    }
+    return true;
+  }
+
+  /**
+   * Wait until every registered deferred group finishes compiling (cancels any opening delay timer and
+   * drains remaining groups using urgent slices with zero artificial gap). Used by benchmarks that require
+   * all shaders warm before measurement; normal players never call this.
+   */
+  whenAllReady(): Promise<void> {
+    if (this.allReady()) return Promise.resolve();
+    if (this.ambientDelayTimer) {
+      clearTimeout(this.ambientDelayTimer);
+      this.ambientDelayTimer = null;
+    }
+    this.ambientAllowed = true;
+    this.urgentFlush = true;
+    const p = new Promise<void>((resolve) => {
+      this.allReadyWaiters.push(resolve);
+    });
+    if (!this.running && !this.stopped && this.enabled) {
+      this.running = true;
+      void this.pump();
+    }
+    return p;
+  }
+
+  private notifyAllReady(): void {
+    if (!this.allReady()) return;
+    this.urgentFlush = false;
+    if (this.allReadyWaiters.length === 0) return;
+    const list = this.allReadyWaiters.splice(0);
+    for (const fn of list) fn();
+  }
+
   /** Release `noPrewarm` on all pending groups (used before a full synchronous tier-change re-warm). */
   releaseAll(): void {
     if (this.ambientDelayTimer) {
@@ -160,6 +203,7 @@ export class DeferredShaders {
       g.compiling = false;
     }
     this.activeTag = null;
+    this.notifyAllReady();
   }
 
   /** Start draining deferred shader groups (respecting `startDelayMs()` for un-waited ambient groups). */
@@ -200,7 +244,7 @@ export class DeferredShaders {
       if (g.ready || g.compiling) continue;
       // During an explicit opening drive grace window, only drain groups actively requested via `wait(tag)`.
       const hasDelay = this.d.startDelayMs ? this.d.startDelayMs() > 0 : false;
-      if (hasDelay && !this.ambientAllowed && g.waits === 0) continue;
+      if (hasDelay && !this.ambientAllowed && !this.urgentFlush && g.waits === 0) continue;
       if (
         !best
         || (g.waits > 0 && best.waits === 0)
@@ -218,11 +262,11 @@ export class DeferredShaders {
       while (!this.stopped && !this.d.isHalted()) {
         const g = this.pickNext();
         if (!g) break;
-        const urgent = g.waits > 0;
+        const urgent = this.urgentFlush || g.waits > 0;
         if (!urgent && this.d.isFrameCalm) {
           while (!this.stopped && !this.d.isHalted() && !this.d.isFrameCalm()) {
             const nextUrgent = this.pickNext();
-            if (nextUrgent && nextUrgent.waits > 0) break;
+            if (nextUrgent && (this.urgentFlush || nextUrgent.waits > 0)) break;
             await this.d.yieldTurn(120);
           }
           if (this.stopped || this.d.isHalted()) break;
@@ -257,13 +301,14 @@ export class DeferredShaders {
         }
         if (!this.stopped && !this.d.isHalted()) {
           const next = this.pickNext();
-          const gap = next && next.waits > 0 ? 16 : (this.d.gapMs ? this.d.gapMs() : 32);
-          await this.d.yieldTurn(gap);
+          const gap = (this.urgentFlush || (next && next.waits > 0)) ? 0 : (this.d.gapMs ? this.d.gapMs() : 32);
+          if (gap > 0) await this.d.yieldTurn(gap);
         }
       }
     } finally {
       this.running = false;
       this.activeTag = null;
+      this.notifyAllReady();
     }
   }
 
@@ -293,6 +338,7 @@ export class DeferredShaders {
       if (g.maxSliceMs > maxSliceMs) maxSliceMs = g.maxSliceMs;
     }
     return {
+      allReady: pending.length === 0,
       ready,
       pending,
       compiling: this.activeTag,
