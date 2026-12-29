@@ -1,5 +1,7 @@
 # Fitting the street character
 
+[See the second fitting, comparisons and current costs](fit/README.md). The first fitting below is preserved for comparison.
+
 Open **Full body**, pick a motion, then press **Animate**. The distance selector switches between a near view at 2.56 m, 5 m, 15 m and 40 m, all with a 31 mm lens. **Rest** shows the study pose. **Turn** follows the engine's curved walking route with the camera tracking the actor. Idle, walk and run use the standard clips. The same 18 bones drive the wrists, fingers and fitted sleeves. The fingers follow the hands as a group. High adds a small sway at the ends of the hair.
 
 I chose one of two [sheets](study.jpg) and traced the contours in metres using 1.70 m from soles to crown. [Prompt and terms](../../../../ASSETS_CREDITS.md#full-body-study). My first fit exposed a gap above each hand when turning. I extended the ribbed cuffs to the wrist joints. A second comparison showed the hem riding high and the arms too close. I lowered the hem, widened the rest pose and reduced the shelf weave scale to avoid visible checks. The original portrait still determines the head shape.
