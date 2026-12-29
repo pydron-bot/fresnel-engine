@@ -126,6 +126,8 @@ export class WeatherSystem {
     if (fine) this.rainGeo.setAttribute('aRainVar', new THREE.InstancedBufferAttribute(rainVariation(rainDrops), 2));
     this.rainMat = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide });
     this.rainMat.name = 'rain streaks';
+    // Camera-facing streaks & ground splash rings need only one transparent pass instead of splitting BackSide/FrontSide.
+    this.rainMat.forceSinglePass = true;
     keepSceneVelocity(this.rainMat);
     this.rainMat.lights = false;
     this.rainMat.fog = false;
