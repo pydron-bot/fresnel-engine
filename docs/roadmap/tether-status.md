@@ -2,6 +2,33 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-29 — Job 199 complete (`feat/quick-start-2` @ `0dfb9252`, pushed — release unblocked!)
+
+### Job 199: Truthful deferred shader readiness & zero-wait immediate drive (`feat/quick-start-2` @ `0dfb9252`)
+
+- **Branch/commits:** `feat/quick-start-2` pushed (`0f2e9582` `src/webgpu/game/gamePipeline.ts` in its own commit; `0dfb9252` `examples/curbside-city/{deferredShaders,game}.ts`, `scripts/bench.mjs`, `scripts/curbside-immediate-check.mjs`, `tests/curbsideDeferredShaders.test.ts`). **Zero budgets raised, zero groups excused.**
+- **What changed:**
+  1. **Truthful readiness (`deferredShaders.ts`, `game.ts`, `scripts/bench.mjs`):** added `allReady: boolean` to `DeferredShadersSnapshot`, `allReady()`, `whenAllReady()` (cancels opening delay timer and drains remaining registered groups using urgent slices with `gap = 0`, resolving strictly once all groups finish), and `globalThis.__fresnel.prepared()`. `curbsideBench.prewarm` awaits `deferredShaders.whenAllReady()` before scenarios start (unless `?benchDeferWait=0`), and `scripts/bench.mjs --ci` asserts `deferSnap.allReady === true` and attaches `report.deferred`.
+  2. **Bugs caught & fixed:**
+     - `src/webgpu/game/gamePipeline.ts` (`0f2e9582`): added `this.instanceCuller.prewarm()` into `prewarmSubset()`'s `force()` `undo` list (fixes WebGL 2 `(view culled)` `InstancedMesh` builds after warm-up).
+     - `examples/curbside-city/game.ts`: kept `includeHidden: true` in `prewarm()` (still skips `userData.noPrewarm`), added `held-weapons`, `searchlight bases`, `searchlight lamps`, and `district-understory` to eager `registerPrewarm`, removed `scene-(boxes|cones)` from deferred `events` regex, guarded `sky-night` deferral with `!lightsOutFromUrl && !nightRun`, and restricted `far-world` to `!o.visible` meshes only.
+     - **Immediate-drive leak root cause (caught by `curbside-immediate-check.mjs`):** `districtLandmarks.ts` spawns `district-understory` with `plants.visible = false`, causing `far-world` to defer it — then `instanceCuller` flipped its child twin `district-understory (view culled)` visible (`cnt = 2`) on frame 1 of driving before `deferredShaders` ran, causing 1 synchronous WebGL 2 `linkProgram` on both day and `mission=lightsout`. Moving `district-understory` to eager `registerPrewarm` eliminated it cleanly.
+  3. **New check (`scripts/curbside-immediate-check.mjs`):** opens `curbside-city?tier=phone&play=1` (`640×360`), starts driving immediately after `window.curbsideBootTimings` (without waiting for deferred shaders), sweeps all phone scenarios + `mission=lightsout` on both WebGPU and WebGL 2, counts `from the shader book` background async replays (`ShaderBook.ahead`) separately, and fails on any `totalWaits > 0` or `untracked > 0`.
+- **Verification:**
+  - `tsc --noEmit`, `tsc -p tsconfig.examples.json --noEmit` (4 GiB heap), `tsc -p tools/editor --noEmit`: `0` errors.
+  - `tests/curbsideDeferredShaders.test.ts`: `4/4` passed (`61 ms`).
+  - `curbside-immediate-check.mjs --backend=both` (**4/4 PASS, `immediate-drive checks clean`**):
+    - `[webgpu/phone] immediate` (`168.8 s`): `waits=0`, `tracked=5`, `shaderBook=17`, **`untracked=0`**.
+    - `[webgpu/phone/lightsout] immediate` (`108.0 s`): `waits=0`, `tracked=0`, `shaderBook=14`, **`untracked=0`**.
+    - `[webgl/phone] immediate` (`157.6 s`): `waits=0`, `tracked=0`, `shaderBook=0`, **`untracked=0`** (1 harmless GL driver `outsideRenderPass queueSerial` warning).
+    - `[webgl/phone/lightsout] immediate` (`109.5 s`): `waits=0`, `tracked=0`, `shaderBook=0`, **`untracked=0`**.
+  - **All 4 Phone CI `bench.mjs` jobs (`640×360 --quick --ci --budget=0 --draw-budget=165 --tri-budget=310000`, `benchmark clean`):**
+    - `webgpu-phone` (`384 s`): `206` shaders, `186` pipes, `8/8` clean (`0` pipes after warm-up, `0` node builds, `0` post rebuilds), peak `122` draws / `199k` tris.
+    - `webgl-phone` (`363 s`): `224` shaders, `164` pipes, `8/8` clean (`0` pipes after warm-up, `0` node builds, `0` post rebuilds), peak `109` draws / `191k` tris.
+    - `webgl-phone-blackout` (`133 s`): `224` shaders, `164` pipes, `night` clean (`0` pipes after warm-up, `0` node builds, `0` post rebuilds), peak `87` draws / `158k` tris.
+    - `webgpu-phone-blackout` (`129 s`): `206` shaders, `186` pipes, `night` clean (`0` pipes after warm-up, `0` node builds, `0` post rebuilds), peak `88` draws / `158k` tris.
+- **Next:** Job 200 (`feat/people-2`, branched from `origin/feat/studio-person` `e6243b0d`) — license audit + converted CC-BY hair cards + close-skin Burley SSS shading capture & `1×`/`8×` P1000 benchmark currently running. Then Job 201 (`feat/quick-start-3` from `0dfb9252`).
+
 ## 2026-12-29 — Job 198 complete (`feat/people-1` @ `e1db26fc`, pushed)
 
 ### Job 198: Designed adult portraits, hair cuts, smile with teeth, fitted shirts & ship page (`feat/people-1` @ `e1db26fc`)
