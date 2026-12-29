@@ -6,6 +6,15 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-29 · newest · What Ella loves · for 73, 75 and 76
+
+Read *What Ella loves* in `docs/plan.md` (`mo-game`, `main`). Everything our own invention: no character, toy or scene that reminds of an existing show or film. Sheets first, as always.
+- **73 / 75 c:** drawing in the air with one gold line, drawing at the table, and riding a kick scooter: push, coast, lean, jump, strike in passing, brake.
+- **75:** the house three, two and one day before Christmas and on Christmas morning. Shelf of toys, notebook, scooter with ribbons.
+- **76:** three toys, small by day and large at night: a plush water buffalo, a tin frog drummer, a wooden duck on wheels. Later *The Geckos*, a small cartoon family behind a kitchen clock, flat and drawn.
+- Her hat needs a clean, unwrapped top that the player can paint.
+**Do not change her age or build yet.** The owner is deciding how old she is in the demo.
+
 ## 2026-12-29 · newest · Ella does not speak Vietnamese · for 74 and 75
 
 Read *Ella and Grandma* in `docs/plan.md` (`mo-game`, `main`). Two everyday moves more: she tries to follow, guesses and gives up, with a breath and a look away; and she taps the melody of what she hears. The words editor in 74 shows Vietnamese, English and the word she needs side by side.
