@@ -68,6 +68,13 @@ const STOCK = new Set<unknown>(['Basic', 'Lambert', 'Phong', 'Standard', 'Physic
 }).filter(Boolean));
 let stock: object | undefined;
 
+/** Numeric PBR settings that Three.js r186 always reads as uniforms (never branched on `0` vs non-`0`). */
+export const UNIFORM_ONLY_NUMBERS = new Set(['roughness', 'metalness', 'emissiveIntensity', 'envMapIntensity']);
+
+const isPbrStandard = (m: Props): boolean =>
+  m.isMeshStandardNodeMaterial === true || m.isMeshStandardMaterial === true
+  || m.isMeshPhysicalNodeMaterial === true || m.isMeshPhysicalMaterial === true;
+
 const PICTURES = [
   'map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap', 'aoMap', 'bumpMap', 'alphaMap', 'envMap', 'lightMap',
   'specularMap', 'specularColorMap', 'specularIntensityMap', 'displacementMap', 'transmissionMap', 'thicknessMap',
@@ -121,6 +128,7 @@ export function materialShape(material: THREE.Material): string | null {
   for (const [k, value] of Object.entries(m)) {
     if (typeof value === 'function') return null;
     if (typeof value !== 'number' || k === 'version' || k === 'opacity') continue;
+    if (isPbrStandard(m) && UNIFORM_ONLY_NUMBERS.has(k)) continue;
     // three leaves out what does nothing (no clearcoat, no sheen) and hands its own numbers over for each object.
     numbers.push(k in stock ? `${k}${value === 0 ? '-' : '+'}` : `${k}=${value}`);
   }
