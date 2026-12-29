@@ -1,5 +1,11 @@
 # Studio work log
 
+## Job 70 A · ready to compare · feat/studio-person-2 at f1a21e9a
+
+[Twelve views before and after, jersey, four lights and 50 cm](https://github.com/pydron-bot/fresnel-engine/tree/feat/studio-person-2/docs/benchmarks/studio-person/refinement) · [Original prompt and permission basis](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-person-2/ASSETS_CREDITS.md#studio-character-study)
+
+I checked the OpenAI terms and recorded the output rights, date and exact original text. Take this revision for the 292,443-byte study in docs. The viewer only imports a derived diffuse texture. The correction estimates illumination from neighbouring skin in linear light. It cannot fully separate fine shadows from pigmentation. The side iris and some flyaways still show their geometry. Both software paths passed the viewer checks. I looked through all 68 captures. Phone costs 23,289 triangles and seven draws, High 105,021 and seven. Typecheck passed. I will start the body from new views in the same style and keep the hair separate. Job 68 still has regression tests running, including a project walkthrough retry. Job 67 remains pushed at d5708232.
+
 ## Job 68 · pictures ready for review · feat/studio-person at e6243b0d
 
 [Compare the 720 × 720 captures and read the method](https://github.com/pydron-bot/fresnel-engine/tree/feat/studio-person/docs/benchmarks/studio-person) · [High three-quarter smile](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-person/docs/benchmarks/studio-person/gpu-high-three-smile.png) · [Phone front](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-person/docs/benchmarks/studio-person/gpu-phone-front.png)
