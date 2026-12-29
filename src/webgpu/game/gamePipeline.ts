@@ -52,6 +52,7 @@ import { FrameOverrides } from './frameOverrides';
 import { bytesOfPicture, FREE_BYTES_AT_ONCE, WorldSlot } from './worldSlot';
 import type { FreedWorld } from './worldSwap';
 import { installSingleBranchBuilds } from '../core/branchBuilds';
+import { installFastNodeBuild } from '../core/fastNodeBuild';
 import { installStableShaderCode } from '../core/stableShaders';
 import { linkLate, type LateLinks } from '../core/lateLinks';
 import { sendFilledRows } from '../core/filledRows';
@@ -588,6 +589,7 @@ export class GamePipeline {
     const holder: OnRenderer = { live: null, early: null };
     const urlParams = typeof location !== 'undefined' ? new URLSearchParams(location.search) : null;
     installSingleBranchBuilds();
+    installFastNodeBuild();
     if ((opts.stableShaders ?? true) && urlParams?.get('stableShaders') !== '0') installStableShaderCode();
     const urlGovOn = urlParams?.get('governor') === '1' || urlParams?.get('governor') === 'true';
     const wantTimestamps = opts.renderer?.trackTimestamp ?? (urlGovOn || opts.governor?.enabled === true ? true : false);
