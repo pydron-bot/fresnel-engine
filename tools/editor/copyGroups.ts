@@ -27,6 +27,7 @@ export class CopyGroups {
     this.parents = new Set(nodes.map((n) => n.parent));
     for (const n of nodes) if (n.model) this.counts.set(n.model, (this.counts.get(n.model) ?? 0) + 1);
     this.proxies.visible = false;
+    this.proxies.userData.noPrewarm = true;
     this.proxies.name = 'Objects (picking)';
   }
   private eligible(n: SceneNode) {
@@ -167,8 +168,10 @@ export class CopyGroups {
     let before = 0,
       draws = 0;
     for (const { parts, meshes } of this.batches.values()) {
-      before += parts.length;
-      for (const m of meshes) if (m.visible) draws++;
+      const material = parts[0].source.material as T.Material;
+      const passes = material.transparent && material.side === T.DoubleSide && !material.forceSinglePass ? 2 : 1;
+      before += parts.length * passes;
+      for (const m of meshes) if (m.visible) draws += passes;
     }
     return { copies: this.ids.size, before, draws };
   }

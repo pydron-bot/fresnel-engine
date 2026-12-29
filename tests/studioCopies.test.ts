@@ -136,10 +136,15 @@ it('keeps far and near copies in separate draws until the last near copy leaves'
       scale: [0.25, 0.25, 0.25],
       position: [i * 20 - 10, 0, 0],
     });
-  const lod = new WorldLod(async ({ indices }) => indices.slice(0, 12));
+  let ready = 0;
+  const lod = new WorldLod(
+    async ({ indices }) => indices.slice(0, 12),
+    () => ready++,
+  );
   const view = new WorldView(catalog, { lod });
   view.show(tile);
   await Promise.resolve();
+  expect(ready).toBeGreaterThan(0);
   view.detail(new T.Vector3(-13, 0, 0));
   expect(view.savedTriangles).toBeGreaterThan(0);
   expect(view.copyStats.draws).toBeGreaterThan(4);

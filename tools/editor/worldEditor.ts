@@ -631,6 +631,7 @@ export async function startWorlds() {
     terrain: () => view.terrainMeshes(),
     selection: () => [...selection],
     choose: select,
+    editing: (ids) => view.editCopies(ids),
     grid: snapSize,
     allowed: () => !play && !stroke && !dragging,
     toggle(on) {

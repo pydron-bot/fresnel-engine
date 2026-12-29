@@ -81,6 +81,14 @@ try {
     assert.notDeepEqual(await locate(), p);
     await page.tap('#undo');
     assert.deepEqual(await locate(), p);
+    await page.tap('#surface');
+    await page.keyboard.down('d');
+    await page.waitForFunction(() => window.__world.view.copyStats.copies === 119);
+    await page.keyboard.press('Escape');
+    await page.keyboard.up('d');
+    await ready();
+    assert.deepEqual(await locate(), p);
+    await page.tap('#surface');
     await page.evaluate(() => window.__world.save());
     await page.reload();
     await ready();
