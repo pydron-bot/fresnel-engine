@@ -8,6 +8,7 @@
  */
 import * as THREE from 'three/webgpu';
 import { fxOf, SLOTS, type Slot } from './shaderfx';
+import { isWholeShadowColor } from './shadowCut';
 
 /** What differs between two materials of one shape. Everything else their nodes read is the same object in both. */
 export interface TwinSlots {
@@ -110,8 +111,13 @@ const turned = (t: unknown) => {
 export function materialShape(material: THREE.Material): string | null {
   const m = material as unknown as Props;
   const said = declared.get(material);
-  // A light's own shadow material is given the nodes of each thing it draws.
-  if (m.isShadowPassMaterial === true) return null;
+  // A light's own shadow material is mutated per mesh with `(colorNode, depthNode, positionNode)` object refs.
+  if (m.isShadowPassMaterial === true) {
+    if (material.transparent || material.alphaHash || Number(material.alphaTest) > 0 || m.alphaTestNode || m.maskNode || m.maskShadowNode) return null;
+    if (isWholeShadowColor(m.colorNode) && !m.depthNode && !m.positionNode) return `shadow-whole|${material.side}|${material.depthWrite}|${material.depthTest}`;
+    const refId = (n: unknown) => (n && typeof n === 'object' ? idOf(n) : '-');
+    return `shadow|${material.side}|${material.depthWrite}|${material.depthTest}|${refId(m.colorNode)}|${refId(m.depthNode)}|${refId(m.positionNode)}`;
+  }
   if (!said && !STOCK.has(material.constructor)) return null;
   const set = fxOf(material);
   const features: string[] = [];

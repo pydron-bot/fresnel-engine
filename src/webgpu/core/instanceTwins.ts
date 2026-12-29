@@ -431,6 +431,8 @@ function twinKey(r: RenderObject, isWebGPU: boolean, shape: string | null, strip
   const geom = r.geometry ?? object.geometry;
   const savedIdx = shape !== null && geom?.index ? geom.index : null;
   const attrs = geom?.attributes as Record<string, unknown> | undefined;
+  const isShadow = shape !== null && (shape.startsWith('shadow|') || shape.startsWith('shadow-whole|'));
+  const savedReceiveShadow = isShadow ? object.receiveShadow : false;
   const savedUv = stripUv && attrs && 'uv' in attrs ? attrs.uv : undefined;
   const matProps = material as unknown as Record<string, unknown>;
   const isPbr = matProps.isMeshStandardNodeMaterial === true || matProps.isMeshStandardMaterial === true
@@ -438,6 +440,7 @@ function twinKey(r: RenderObject, isWebGPU: boolean, shape: string | null, strip
   const savedNums: [string, number][] = [];
   let key: number;
   object.uuid = '';
+  if (isShadow) object.receiveShadow = false;
   if (swapped) swapped.customProgramCacheKey = () => '';
   // Neither WGSL/GLSL nor pipeline descriptors depend on index buffers.
   if (savedIdx) geom!.index = null;
@@ -450,8 +453,24 @@ function twinKey(r: RenderObject, isWebGPU: boolean, shape: string | null, strip
       }
     }
   }
-  try { key = r.getCacheKey(); } finally {
+  try {
+    if (shape !== null && shape.startsWith('shadow-whole|')) {
+      // Whole opaque shadow passes only write depth from `position` (plus `instanceMatrix`/`skin` via `bufKey`/`object.type`).
+      const savedAttrs = geom && attrs ? geom.attributes : null;
+      const keep: Record<string, unknown> = {};
+      if (savedAttrs) {
+        for (const k of ['position', 'skinIndex', 'skinWeight']) if (k in savedAttrs) keep[k] = savedAttrs[k];
+        (geom as unknown as { attributes: Record<string, unknown> }).attributes = keep;
+      }
+      try { key = r.getCacheKey(); } finally {
+        if (savedAttrs) (geom as unknown as { attributes: Record<string, unknown> }).attributes = savedAttrs;
+      }
+    } else {
+      key = r.getCacheKey();
+    }
+  } finally {
     object.uuid = uuid;
+    if (isShadow) object.receiveShadow = savedReceiveShadow;
     // (Its own would have been a reason not to share: `materialShape`.)
     if (swapped) delete swapped.customProgramCacheKey;
     if (savedIdx) geom!.index = savedIdx;

@@ -4,6 +4,7 @@
  * call, and that only where one is in view. Placed by the links' roads (`crossing.ts`), so a new link has its signs.
  */
 import * as THREE from 'three/webgpu';
+import { NO_CUT, setShadowCut } from '../../../src/webgpu/core/shadowCut';
 import type { CollisionWorld } from '../../../src/index';
 import { FOG_FROM } from './stretch';
 import { crossingRoads, pointIn, type CrossingRoad } from '../crossing';
@@ -163,6 +164,7 @@ export class RoadSigns {
     // Reflective sheeting: it catches enough light to be read at night.
     mat.emissiveMap = map2;
     mat.emissive.setScalar(0.16);
+    setShadowCut(mat, NO_CUT);
     this.mesh = new THREE.Mesh(geo, mat);
     this.mesh.name = 'road-signs';
     this.mesh.castShadow = true;

@@ -11,6 +11,7 @@
  * are hidden and draw nothing, and the chevrons only draw with a ramp within `CHEVRON_RANGE` of the action.
  */
 import * as THREE from 'three/webgpu';
+import { NO_CUT, setShadowCut } from '../../src/webgpu/core/shadowCut';
 import { abs, attribute, float, fract, max, mix, sin, smoothstep, step, uniform, uv, vec3 } from 'three/tsl';
 import type { Ramp } from '../../src/kits/vehicles/index';
 
@@ -87,6 +88,7 @@ export class CurbsideRampMesh {
     const colour = slope.mul(isSlope).add(side.mul(isSide)).add(vec3(0.16, 0.16, 0.18).mul(float(1).sub(isSlope).sub(isSide)));
     const mark = chev.mul(isSlope).add(stripe.mul(isSide));
     mat.colorNode = colour;
+    setShadowCut(mat, NO_CUT);
     // The yellow glows a little at night, so a ramp still reads in the dark.
     mat.emissiveNode = colour.mul(mark).mul(this.uNight.mul(0.35).add(0.12));
     this.wedgeMat = mat;

@@ -7,6 +7,7 @@ import * as THREE from 'three/webgpu';
 import { attribute, materialRoughness } from 'three/tsl';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { declareTwinShape } from '../../src/webgpu/core/twinShape';
+import { NO_CUT, setShadowCut } from '../../src/webgpu/core/shadowCut';
 
 const KEPT = ['position', 'normal', 'uv'];
 
@@ -16,6 +17,7 @@ export function onePartMaterial(name: string, params: THREE.MeshStandardNodeMate
   mat.name = name;
   mat.roughnessNode = materialRoughness.mul(attribute<'float'>('partRoughness', 'float'));
   declareTwinShape(mat, 'one-part-gunmetal');
+  setShadowCut(mat, NO_CUT);
   return mat;
 }
 
