@@ -2,6 +2,32 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-29 — Job 206 complete (`feat/mo` @ `47ab7af2`, pushed); holding before Job 205 for owner playtest
+
+### Job 206: *Mơ* gray-box fight prototype, pure-TS rules, bot tests, gameplay clip
+
+- **Branch & folder:** `feat/mo` @ `47ab7af2` (branched from `origin/main` `da276e4e` + `docs/roadmap/mo.md` from `origin/wip/mo` `e41ba3dd`), `examples/mo/` + `tests/moRules.test.ts` + `docs/benchmarks/j206_proof/`. Registered in `vite.config.ts`.
+- **Zero art, gray shapes only:** capsule with vermilion nose cone, bamboo staff (*Tre*, 3-hit combo + wide sweep), leaf hat (*Nón lá*, curved boomerang throw + timed catch empower), charged attack, dash with invulnerability & instant cancel out of any attack/hitstop, gift burst meter, 3 enemies (*The Roll Call* stripping `Mơ → Mo → M → …` and weakening damage 14%/stage until beaten; *The Whispers* chasing faster when running away & scattering when walking at them; *The Perfect Score* cross-grid seal stamp reviving once at 2 HP), *Con Nhà Người Ta* (3-phase mirror boss ending by offering a hand), 10 gifts (+ *Rising Water* + *Turtle's Claw* pair synergy emitting waves + hats), 5 of 8 seeded rooms + Mirror stage, waking screens (never "game over"), Options (*Sleep well*, larger text, reduced shake, one-handed aim, mute), `localStorage` room saves, and live `?tune` drawer bound to `examples/mo/rules/tuning.ts`.
+- **Controls:** sideways phone touch (floating left-thumb stick appearing where thumb lands + right-thumb HIT/DASH/HAT/GIFT clear of edges + auto-aim), keyboard + mouse (`WASD`, mouse aim, `LMB`/hold charge, `RMB`/`E` throw, `Space`/`Shift` dash, `F` gift, `Q` swap weapon), and Gamepad API.
+- **Zero-asset Web Audio cues:** distinct low wood-bell warning for heavy telegraphs (`>= 0.80 s`) and crisp high tick for light (`>= 0.45 s`) so announcements never rely on color alone, plus wood clacks, drum thuds, hat catch chime, and waking tones.
+- **Pure-TS rule tests (`tests/moRules.test.ts`):** all 6 Vitest tests pass (`zero` Three.js/DOM imports in `examples/mo/rules/`).
+  - **40 seeded whole nights (simple reactive bot, Sleep well off):** `wins=21`, `losses=19`, `avgDmgTaken=108.1`, `avgHpLeft=20.2`, `avgSec=32.6`, `minLight=0.48s`, `minHeavy=0.82s`.
+  - **No stuck nights:** 40/40 terminated in `woke_won`/`woke_lost`, > 20 distinct room orders; exact `stateHash()` replay determinism; next-tick attack response; instant dash cancel out of attack & hitstop; telegraph floor clamp (`>= 0.45 s` / `>= 0.80 s`).
+- **Real Quadro P1000 verification (`WebGPU` + `WebGL 2`, Vulkan):** `tsc --noEmit`, `tsc -p tsconfig.examples.json --noEmit`, and `vite build` exit 0. Zero console errors or warnings. Live `?tune` slider verified (`playerSpeed`: `7.4 → 10.4`).
+
+| Configuration | Backend | Draws | Triangles | Materials | Compiled in Play | Frame ms | Errors / Warnings |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | --- |
+| Desktop fight (`1280×720`, `?tune&seed=11`) | WebGPU | **55** (≤120) | **2,183** (≤180k) | **16** (≤40) | **0** | 17.4 ms | 0 / 0 |
+| Desktop boss (`1280×720`, Mirror Girl) | WebGPU | **17** | **819** | **16** | **0** | 16.7 ms | 0 / 0 |
+| Sideways phone (`844×390`, `?touch=1&seed=23`) | WebGPU | **25** | **979** | **16** | **0** | **16.7 ms** | 0 / 0 |
+| Sideways phone (`844×390`, `?webgl&touch=1&seed=23`) | WebGL 2 | **56** | **2,155** | **16** | **0** | **17.0 ms** | 0 / 0 |
+
+- **Proof & clip:** [`docs/benchmarks/j206_proof/README.md`](https://github.com/pydron-bot/fresnel-engine/blob/feat/mo/docs/benchmarks/j206_proof/README.md) · gameplay clip [`j206-gameplay.webm`](https://github.com/pydron-bot/fresnel-engine/blob/feat/mo/docs/benchmarks/j206_proof/j206-gameplay.webm) (`844×390`, 516 KB Playwright `recordVideo` — `ffmpeg` is not installed here) + 6 inspected WebGPU/WebGL 2 screenshots. Full final `tuning.ts` table is recorded in the proof README.
+- **Visual fixes caught & closed in capture pass 2:** leveled/unrotated enemy HP bars (`hpRoot`), true `2.05 rad` gold arc wedge telegraph for *Roll Call*, sleek gold cone hat for *Mirror Girl*, inline SVG favicon (removed desktop 404), non-duplicated room banner text, hidden desktop hint overlap on boss bar, and exact per-frame `drawCalls`/`isWebGLBackend` telemetry.
+- **Next step / hold:** **stopping before Job 205** (*sơn mài* lacquer look on the water puppet stage) until the owner plays `feat/mo` and answers. Monitoring `origin/wip/tether-notes` on schedule.
+
+---
+
 ## 2026-12-29 — Job 204 complete (`feat/person-wardrobe` @ `9c3ab3fe`, pushed); starting Job 206 (`feat/mo`)
 
 ### Job 204: Pattern-drafted clothes (A), pixel-coverage Marschner hair (B), side-by-side page (C)
