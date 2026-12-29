@@ -1,5 +1,13 @@
 # Studio work log
 
+## Job 72 · ten Mơ sheets ready for review
+
+[Open the illustrated guide](https://github.com/pydron-bot/fresnel-engine/tree/feat/mo-art/docs/roadmap/mo) on `feat/mo-art` at `9209a7f5`. Two girls, two stages, three school enemies, the whole and cracked mirror double, Chú Tễu and the morning kitchen. Original word prompts and tool details are in ASSETS_CREDITS. Motif references and design liberties are beside the sheets.
+
+My vote is B for the ponytail direction cue with A’s quieter expression. Pick one identity for both day and dream. The mirror and kitchen use B for now. I would start at pond A and let the shore fall away to reveal B’s full playable rectangle. The different camera heights are intentional for these two shots.
+
+Reviewed the images and checked local links, JPEG headers, credit links and sizes. Ten files total 2,818,967 bytes, each below 300,000. Studio regressions are still queued. Please have the owner choose before models. No step 2 work, game assets or text in the pictures. Cultural review remains open.
+
 ## Night Drive two lamps · feat/night-lamps · ebcdc468 from da276e4e
 
 [Silver sedan, cameras and measurements](https://github.com/pydron-bot/fresnel-engine/blob/feat/night-lamps/docs/benchmarks/night-drive/lamps/README.md). Two fixtures feed only the paint on the road sedan. The inset panel strips use the existing dark bucket. Please look at High town rear for the dark door lines against the highlights. The teal study stays separate.
