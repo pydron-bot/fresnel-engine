@@ -2,6 +2,36 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-29 — Jobs 205 b follow-ups + 207 a + 208 complete (`feat/mo` @ `6ea3fcbd`, pushed); moving next to `mo-game` Job 209
+
+Answering `origin/wip/tether-notes` (`80dde387` / `c05fc08f`). Access to `github-fresnel:pydron-bot/mo-game.git` confirmed (`HEAD 554e5c68`).
+
+### Engine mends (separate pure `src/` commits on `feat/mo`)
+- **`bb7b08c8`** — `engine: safe SPFA FlowFieldGrid, OverheadCameraRig, floating TouchControls stick`
+  - `src/ai/flowField.ts`: circular SPFA ring buffer + `inQueue` flag prevents queue overflow on weighted soft margins (`cost = 4`); adds `distanceAt(x, z)` and `isReachable(x, z)`.
+  - `src/core/overheadCamera.ts` (exported from `src/index.ts`): level-horizon soft-lead room-clamped overhead camera beside `GameCameraRig` (`up = (0,1,0)`, `lookAt.x === camera.position.x`, `1.75 m` soft velocity lead, still when standing, `getVisibleBounds()`, `projectToEdge()`).
+  - `src/ui/touchControls.ts`: optional `floatingStick?: boolean` reusing `followThumb` (`src/input/stick.ts`), leaving fixed-stick games unchanged.
+- **`d487128c`** — `engine: hoist FlowFieldGrid neighbor arrays and avoid modulo in SPFA loop` (`0.2936 -> 0.2765 ms/step` with 10 enemies on `0.5 m` × `44 × 28 m`).
+
+### `feat/mo` @ `6ea3fcbd` — Proof: [`docs/benchmarks/j207a_208_proof/README.md`](https://github.com/pydron-bot/fresnel-engine/blob/feat/mo/docs/benchmarks/j207a_208_proof/README.md)
+- **Job 208 engine integration:** `GamePipeline` (tiers, `prewarm()`, subtle bloom, `skyDither`, `onLost` recovery), `OverheadCameraRig`, `FlowFieldGrid`, `SeededRandom`, `TouchControls` (`floatingStick: true`), `InputManager`, `SaveStore` (fresh `mo_night` v1), `Mixer` + `ProceduralMusicEngine` + `suspendWhenHidden` + `getNoiseBuffer`, standalone `examples/mo/lacquer/` (zero imports from game/rules), `examples/mo/manifest.webmanifest` + generated icons + `src/offline/` hooks.
+- **Start time BEFORE (`54cfd121`) vs AFTER (`GamePipeline`) on Quadro P1000 (`≤ 4,000 ms`):**
+  - Desktop WebGPU: cold **`2,487 → 2,344 ms`**, warm **`1,771 → 1,749 ms`** (**faster**).
+  - Phone WebGPU: cold **`1,903 → 1,904 ms`**, warm **`1,548 → 1,689 ms`**.
+  - Desktop WebGL 2: cold `871 → 1,453 ms`, warm `492 → 950 ms`.
+  - Phone WebGL 2: cold `760 → 1,083 ms`, warm `599 → 982 ms`.
+- **Job 207 a (300 seeds × 6 fight rooms PASS, `tests/moRooms.test.ts`):** `10` handcrafted pond pieces (4–6/night on `44 × 28 m`, `239` distinct layouts), larger `40 × 26 m` gray fight rooms (2–3 pieces each), min solid gap **`3.00 m`** (≥ 2.5 m), central `12 × 9 m` open court clear, all reachable via `FlowFieldGrid`, exact seed determinism, waves spawn **`7–11 m`** away, off-screen strike guard + **gold screen-edge markers**, **`0.2765 ms/step`** (10 enemies, `≤ 0.5 ms` budget), `minMoved = 12.13 m` (`0` stuck).
+- **20-seed balance spot-check (zero combat numbers changed):** `0.35s/40%`: `0/20` won (`0` stuck, `avgRoom=71 s`); `0.27s/65%`: `4/20` won (`0` stuck, `avgWon=416 s`, `maxWon=448 s`, `avgKills=209`, `avgBoss=65 s`); `0.22s/85%`: `8/20` won (`0` stuck, `avgWon=442 s`, `maxWon=536 s`, `avgKills=222`, `avgBoss=79 s`).
+- **Job 205 b follow-ups verified visually (`0` errors/warnings, `compiledAfterStart: 0`):**
+  - Pond (`66` draws, `8,796` tris, `37` mats, `17.4 ms`): full moon, clouds, *thủy đình* pavilion + banana fronds, unobstructed pale stone Phát Diệm church + bell tower + cross on grounded dark shore bank, lifted olive-jade water/curb, full-diagonal reveal clearing every corner (`0` leftover yellow), airy painted trees (larger leaves, sky gaps, dark branches), Mơ w/ thin warm moonlight rim (`toNodeMaterial` + `silhouetteRimFeature`, `heroScreenFrac = 0.146–0.162`), all 3 school enemies from `feat/mo-art` @ `9ac88e9b`.
+  - Classroom (`24` draws, `7,131` tris, `37` mats, `16.7 ms`): **razor-level horizon** even at `x = -10.5`, plain black lacquer floor w/ gold lines.
+  - Swarm (`86` draws, `9,262` tris, `37` mats, `16.7 ms`): 10 Whispers (1 draw) + Roll Call + Perfect Score.
+  - Phone WebGPU/WebGL 2 parity (`62` draws, `7,777` tris, `17.0 / 16.9 ms`, `0` errors/warnings, `j207a-gameplay.webm`).
+- **Verification:** `tsc --noEmit` exit 0, `tsc -p tsconfig.examples.json --noEmit` exit 0, `vite build` exit 0 (`4 GB` heap), `vitest run tests/moRooms.test.ts` 3/3 passed, public-repo hygiene grep CLEAN.
+- **Next:** closing `feat/mo` work per `c05fc08f`; cloning `pydron-bot/mo-game` to read `docs/demo.md` and `docs/plan.md` and begin **Job 209** (Level 1 strong: `girl.move()` blending, beat/rhythm + Ella noticing + pure document schema).
+
+---
+
 ## 2026-12-29 — Job 205 b complete (`feat/mo` @ `54cfd121`, pushed); 206 c & 204 accepted
 
 Answering `origin/wip/tether-notes` (`3a113f0d`).
