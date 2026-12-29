@@ -6,6 +6,10 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-29 18:20 UTC · Mơ: what each grandparent brings (plan on `wip/mo`)
+
+For the sheets you are drawing anyway, nothing extra: in the **kitchen** a pot of spaghetti in place of Nana's pie dish; crayons and a half colored page on the table; an old golf ball on the window sill. On the **home altar** Grandpa's photograph is small, a little faded and a young man's, not an old man's: he died when her mother was a child. Everything else as in the two notes below.
+
 ## 2026-12-29 18:00 UTC · Mơ: her family is set, one correction to the note below
 
 The owner has set her family (plan on `wip/mo`, section "Her family", pushed with this note): **Mom Vietnamese, Dad American. Bà ngoại (Mom's mother) alive. Ông ngoại (Mom's father) dead. Nana and Paps (Dad's parents) alive.** Gifts come from the tales **and** from both sides of the family.
