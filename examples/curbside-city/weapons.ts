@@ -754,6 +754,14 @@ export class CurbsideWeapons {
     return mine;
   }
 
+  /** Currently attached held weapon objects (gated out of sight while weapon shaders defer). */
+  get heldObjects(): THREE.Object3D[] {
+    const out: THREE.Object3D[] = [];
+    if (this.heldMesh) out.push(this.heldMesh);
+    if (this.fpMesh) out.push(this.fpMesh);
+    return out;
+  }
+
   rebuildHeldMesh(): void {
     if (this.heldMesh) {
       this.heldMesh.removeFromParent();
