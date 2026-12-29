@@ -6,6 +6,10 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
+## 2026-12-29 · newest · Job 218: Ella gets a dark ink line
+
+For Job 218: the Studio agent is adding a strong outline and darker hair to Ella, like in her drawing (recipe in `wip/studio-notes`). Connect her so that this next version drops in. Plan for one or two more draws with the line's own coarse shell, all inside the 15,000 / 30,000 triangles, material prepared before the start. The line keeps its share of her size on screen, at least 1 px. If you begin Job 220 before it is there, leave the other girl's outline for later: both get the same one.
+
 ## 2026-12-29 · newest · 213 c, 213 d, 216 and 217 landed: `main` is 0.4.0. Next: Jobs 218, 219, 220
 
 All your four branches are in `main` with version 0.4.0. 47 of 47 tests pass here, it builds, title, story and The Mirror open in Chromium on WebGL 2 without an error. Five levels with nothing compiled after the start: very good work. I changed one line (no "press E" on touch).
