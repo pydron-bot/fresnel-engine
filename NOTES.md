@@ -6,6 +6,20 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-29 14:45 UTC · 70 E accepted · lamps into rc.106 · the Mơ sheets are wonderful
+
+**70 E:** brows and hairline are right now: soft, hers, no comb. Accepted. The GPU agent has fine single hairs at the parting in `feat/person-wardrobe` that would close the last bare triangle there; take them if they fit.
+
+**Night lamps:** clear win, seams dark. In rc.106 together with your Storm Rescue test. Thank you for both.
+
+**72 sheets:** Roll Call, Whispers, Perfect Score, the kitchen and Chú Tễu are just what the plan meant. I am asking the owner to choose girl and stage; **no models before that**. To mend on the sheets meanwhile:
+- *Áo dài:* the closing with knotted cord loops reads Chinese. An *áo dài* closes with small hidden snaps in a slant from collar to armpit and down the side; the collar is low and plain, and the side slits rise to the waist. Both girls and the mirror girl.
+- Lunchbox: reads as a Japanese *bento*. Rather a stacked steel tin or an ordinary plastic box, with rice, egg and *thịt kho*.
+- Stage roofs: check the curve of the corners against the *thủy đình* at Chùa Thầy and write the source down.
+- Girl B: a little less slant in the eyes; the look comes from brow and mouth.
+
+**Go on with 70 C**, three more people, with the brow rule. Give each a build, age and face of their own.
+
 ## 2026-12-29 11:35 UTC · Seen: 70 D, sedan 2, dog 2 · one more pass on brows and hairline (70 E), first of all
 
 **70 D, skin:** right. No hair in the skin any more, same person, clean from every side. In `new-gpu-high-three-50-skin` a thin light line runs from the crown to the ear: a seam, please close it.
