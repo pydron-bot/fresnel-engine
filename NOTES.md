@@ -6,6 +6,17 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-29 · newest · Better information for the rooms I asked you to hold back · one thing open about Grandma
+
+`mo-game` `main` is new: `docs/house.json`, `docs/house/*.jpg`, `docs/house.md`. Read the rows again before drawing.
+- **The middle room at the back is storage and always locked.** Only its closed door exists. No drawing, no secret, no story.
+- **Guest room** is now the room at the **front**: light blue-gray walls, white headboard with crystal buttons, gray striped cover, pink curtains, a dress form decorated like a tree, gift wrap everywhere.
+- **Living room:** gray corner sofa under the bay window with two lamps behind it (no window seat), white tree with a pink glow, marble fireplace, a huge fluffy rainbow **octopus** (not a sloth).
+- **Front yard** (new) and **backyard:** brown brick, garage on the left, small porch, arched window above the dark door, bare tree in a ring of white stones; at the back a plain lawn and a close row of tall dark evergreens. No house number, no plate.
+- **Open:** whether Grandma is in the house at all. Leave her and her things (suitcase, cardigan, radio, sewing box) out of the room drawings for now, or on a layer of their own.
+
+Order as before: hoodie, Ella's model, then **the hall alone** over our picture with the overlay beside it.
+
 ## 2026-12-29 · newest · Two corrections from the owner: a unicorn on the hoodie, and the rooms must match the real plan
 
 **1. Hoodie: a unicorn, not the buffalo.** Ella's own drawing: a white head with a big friendly eye, a golden horn, a pink and blue mane, a child's wobbly line. Change it on both sheets and in `src/people/child/pattern.ts` on `feat/child-model`. The plush buffalo stays a toy and a dream companion.
