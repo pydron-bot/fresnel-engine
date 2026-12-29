@@ -146,12 +146,21 @@ export function prewarmTextures(scene: THREE.Object3D): THREE.Texture[] {
   const scan = (v: unknown, depth: number): void => {
     if (!v || typeof v !== 'object' || seenObj.has(v)) return;
     seenObj.add(v);
-    const o = v as { isTexture?: boolean; isNode?: boolean; isMaterial?: boolean };
+    const o = v as { isTexture?: boolean; isTextureNode?: boolean; isNode?: boolean; isMaterial?: boolean; value?: unknown; referenceNode?: unknown };
     if (o.isTexture) {
       if (isUploadable(v as THREE.Texture)) found.add(v as THREE.Texture);
       return;
     }
-    if (depth > 6 || !(o.isNode || o.isMaterial || Array.isArray(v))) return;
+    // `TextureNode.value` is a prototype getter over `_value`, so `Object.keys` + skipping `_` missed every TSL texture.
+    if (o.isTextureNode) {
+      if (o.value) scan(o.value, depth + 1);
+      if (o.referenceNode) scan(o.referenceNode, depth + 1);
+      return;
+    }
+    if (depth > 20 || !(o.isNode || o.isMaterial || Array.isArray(v))) return;
+    if (o.isNode && o.value && typeof o.value === 'object' && (o.value as { isTexture?: boolean }).isTexture) {
+      scan(o.value, depth + 1);
+    }
     for (const k of Object.keys(v)) {
       if (k === 'parent' || k === 'children' || k.startsWith('_')) continue;
       scan((v as Record<string, unknown>)[k], depth + 1);
@@ -1379,8 +1388,9 @@ export class GamePipeline {
           bytes = 0;
         }
         if (opts.pace) await yieldNow('its pictures, to the GPU');
-        // Nobody draws a waiting world in between: shown once for all its slices, and its world matrices updated once.
-        const shown = opts.pace && this.waiting ? this.forcePrewarmState(!!opts.includeHidden) : null;
+        // Nobody draws during `prewarm` (`inPrewarm` guards `render()`), so with one batch show everything once
+        // across all slices and update world matrices once instead of re-traversing the scene on every slice.
+        const shown = (opts.pace && this.waiting) || batches === 1 ? this.forcePrewarmState(!!opts.includeHidden) : null;
         const { matrixWorldAutoUpdate } = this.scene;
         const promises: Promise<unknown>[] = [];
         let counted = 0;
