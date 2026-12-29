@@ -2591,8 +2591,10 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     fxAtlasesInFlight = { fx, done };
     return done;
   }
-  // Start downloading/transcoding the effects flipbooks right away on first boot instead of waiting until prewarm.
-  if (!host.rest) void loadFxAtlases().catch(() => { /* asked for again before the prewarm */ });
+  // Start downloading/transcoding the effects flipbooks right away only when not deferring non-initial shaders.
+  if (!host.rest && !urlParams.get('deferShaders')?.startsWith('1') && (host.pace || stormMode || urlParams.get('deferShaders') === '0')) {
+    void loadFxAtlases().catch(() => { /* asked for again before the prewarm */ });
+  }
   /** A new tier, a new effects layer (its budget and atlases); the tier change's prewarm loads and compiles it. */
   function swapFxTier(t: QualityTier): void {
     if (curbsideFx.tier === t) return;
@@ -2605,14 +2607,21 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   // Deferred non-initial shader queue (Job 194): keeps initial boot strictly to what the starting frame
   // and first minute can show; compiles the rest in small async slices on the title screen and while driving.
   const deferNonInitial = !host.pace && !stormMode && (urlParams.get('deferShaders') !== '0');
+  let lastLoopFrameMs = 16;
+  let lastLoopAt = 0;
   const deferredShaders = new DeferredShaders({
     prewarmObjects: (objs, sliceMs, yieldSlice) => pipeline.prewarmSubset(objs, { sliceMs, yieldSlice }),
-    sliceMs: () => (frontDoor.inTitle ? 16 : 3),
-    yieldSlice: () => (frontDoor.inTitle
+    sliceMs: () => (frontDoor.inTitle ? 24 : 2),
+    urgentSliceMs: () => 24,
+    yieldSlice: (urgent) => (frontDoor.inTitle
       ? new Promise<void>((r) => setTimeout(r, 0))
-      : new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 0))))),
+      : urgent
+        ? new Promise<void>((r) => setTimeout(r, 0))
+        : new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 0))))))))))),
     yieldTurn: (ms = 32) => new Promise<void>((r) => setTimeout(r, ms)),
-    gapMs: () => (frontDoor.inTitle ? 16 : 120),
+    gapMs: () => (frontDoor.inTitle ? 0 : 1200),
+    startDelayMs: () => (frontDoor.inTitle ? 0 : 12_000),
+    isFrameCalm: () => frontDoor.inTitle || lastLoopFrameMs < 38,
     isHalted: () => halted,
     onWarn: (tag, err) => console.warn(`[Curbside] deferred shader prewarm failed (${tag}):`, err),
   });
@@ -2621,20 +2630,17 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   const canUseFx = (): boolean => deferredShaders.isReady('fx') || deferredShaders.wait('fx');
   const canUseFracture = (): boolean => deferredShaders.isReady('fracture') || deferredShaders.wait('fracture');
   const canUseWeapons = (): boolean => deferredShaders.isReady('weapons') || deferredShaders.wait('weapons');
-  const canUseEvents = (): boolean => deferredShaders.isReady('events') || deferredShaders.wait('events');
-  const canUseCauseways = (): boolean => deferredShaders.isReady('causeways') || deferredShaders.wait('causeways');
   const canUseBoats = (): boolean => deferredShaders.isReady('boats') || deferredShaders.wait('boats');
   const canUseNightSky = (): boolean => deferredShaders.isReady('sky-night') || deferredShaders.wait('sky-night');
-  const canUseSea = (): boolean => deferredShaders.isReady('sea') || deferredShaders.wait('sea');
   const canUseHeli = (): boolean => deferredShaders.isReady('police-heli') || deferredShaders.wait('police-heli');
   const canUseOnFoot = (): boolean => deferredShaders.isReady('on-foot') || deferredShaders.wait('on-foot');
-  const canUseWildlife = (): boolean => deferredShaders.isReady('wildlife') || deferredShaders.wait('wildlife');
-  const canUsePickups = (): boolean => deferredShaders.isReady('pickups') || deferredShaders.wait('pickups');
 
   /** v6.3.0: blown-up cars' `debris.glb` parts (one instanced draw; the GLB arrives with the other assets). */
   const carDebris = new CarPartDebris({ capacity: isPhoneTier ? 48 : 96, heightAt: citySurfaceHeight });
   scene.add(carDebris.mesh);
-  if (deferNonInitial) deferredShaders.register('fx', [carDebris.mesh, debris.mesh], { priority: 1 });
+  // Keep combat/action groups (`fx`, `weapons`, `fracture`, `on-foot`) eager so shooting, explosions,
+  // and exiting the car inside the first 5 s work with 0 ms wait and 0 mid-play compiles (Job 197).
+  pipeline.registerPrewarm(carDebris.mesh, debris.mesh);
   /** v6.3.0: the original's vehicle damage pipeline (blasts, fires, stingers, smoke / fire / wreck effects). */
   const portDetail = useCoachwork && !custom && place.buildings.fronts === 'port';
   const fronts = portDetail ? new StreetFronts(scene, portFronts(cityData.lots)) :
@@ -2699,8 +2705,9 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       // (A file of its own: the first download can do without it.)
       const { StreetPieces } = await host.wait(import('./ownPieces'));
       const own = new StreetPieces(scene, t, citySurfaceHeight, props.furnitureMaterial ?? undefined);
-      if (deferNonInitial) deferredShaders.register('fracture', [own.pieces.mesh], { priority: 2 });
-      else pipeline.registerPrewarm(own.pieces.mesh);
+      if (own) {
+        pipeline.registerPrewarm(own.pieces.mesh);
+      }
       if (deferPrepare) {
         const made = own;
         pendingPiecesPrepare = () => {
@@ -2792,12 +2799,12 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   const carFx = new CurbsideCarFx(scene, particles, citySurfaceHeight);
   const carAudio = new CarEngineAudio((arch) => createEngine(arch as VehicleArchetype));
   const carSound = createCarSound();
-  // Their two batches compile in the deferred FX slice right after start (empty until the first car moves, skids or night falls).
-  if (deferNonInitial) deferredShaders.register('fx', carFx.meshes, { priority: 1, before: () => loadFxAtlases() });
-  else pipeline.registerPrewarm(...carFx.meshes);
+  // Combat FX stay eager so tyre smoke, sparks, blasts, and crashes never wait or stutter in opening play.
+  pipeline.registerPrewarm(...carFx.meshes);
   // The tyres' smoke and the crashes' sparks go to whichever effects layer the tier has now.
-  carFx.smoke = (e) => { if (canUseFx()) curbsideFx.emit(e); };
-  carFx.spark = (x, y, z, scale, dx, dz, burst) => { if (canUseFx()) curbsideFx.sparks(x, y, z, scale, dx, dz, burst); };
+  // Exhaust/tyre smoke and curb sparks stay quiet while FX is deferred (no waking during opening 10 s drive).
+  carFx.smoke = (e) => { if (deferredShaders.isReady('fx')) curbsideFx.emit(e); };
+  carFx.spark = (x, y, z, scale, dx, dz, burst) => { if (deferredShaders.isReady('fx')) curbsideFx.sparks(x, y, z, scale, dx, dz, burst); };
   /** A crash under this closing speed raises no `crash` event (1:1 original `CRASH_EVENT_MIN`), m/s. */
   const CRASH_EVENT_MIN = 2.5;
   /** Where a car met a wall (`collideCurbsideStatic`'s contact). */
@@ -3806,27 +3813,19 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   let throughBoot = (): void => {};
   const through = new Promise<void>((r) => (throughBoot = r));
   const bootThrough = host.rest ? through : null;
-  // Optional non-initial GLBs load in the background and are awaited by their deferred shader slice (Job 194).
+  // Combat/action GLBs stay eager so shooting, explosions, and exiting the car work immediately (Job 197).
   const weaponsGlbReady = timer.span('asset: weapons', weapons.loadGlb(`${curbsideAssetBase}weapons.glb?v=${CURBSIDE_VERSION}`).catch((e) =>
     console.warn('[Curbside] weapons.glb load failed:', e),
   ));
   const fractureGlbReady = fracture
     ? timer.span('asset: fracture', new GLTFLoader().loadAsync(`${curbsideAssetBase}fracture.glb?v=${CURBSIDE_VERSION}`)
       .then((g) => {
-        if (fracture.setParts(g.scene)) {
-          if (deferNonInitial) deferredShaders.register('fracture', fracture.meshes, { priority: 2 });
-          else pipeline.registerPrewarm(...fracture.meshes);
-        }
+        if (fracture.setParts(g.scene)) pipeline.registerPrewarm(...fracture.meshes);
       }).catch((e) => console.warn('[Curbside] optional fracture detail unavailable', e)))
     : Promise.resolve();
   const debrisGlbReady = timer.span('asset: debris', new GLTFLoader().loadAsync(`${curbsideAssetBase}debris.glb?v=${CURBSIDE_VERSION}`).then((gltf) => {
     if (!carDebris.setParts(gltf.scene)) console.warn('[Curbside] debris.glb is missing car parts: blasts throw chunks only.');
   }).catch((e) => console.warn('[Curbside] debris.glb load failed:', e)));
-  if (deferNonInitial) {
-    deferredShaders.register('fx', [], { priority: 1, before: async () => { await Promise.all([loadFxAtlases(), debrisGlbReady]); } });
-    deferredShaders.register('fracture', [], { priority: 2, before: async () => { await fractureGlbReady; } });
-    deferredShaders.register('weapons', [], { priority: 3, before: async () => { await weaponsGlbReady; } });
-  }
   const takeInAssets = () => Promise.all([
     tilePack,
     parkPack.then(pack => { if (pack) setParkTiles(scene, pack.tiles); }),
@@ -3837,7 +3836,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
             .catch(e => { console.warn('[Curbside] using plain shop glazing', e); return undefined; });
         fronts.install(g.scene, atlas);
       }).catch(e => console.warn('[Curbside] optional storefronts unavailable', e))) : Promise.resolve(),
-    deferNonInitial ? Promise.resolve() : fractureGlbReady,
+    fractureGlbReady,
     // (Asked for at the start, the cars can be there before the rest of this function is through.)
     (earlyFleet ? through.then(() => earlyFleet) : timer.span('asset: vehicles.glb', loadFleet(
       useCoachwork, curbsideAssetBase, CURBSIDE_VERSION, pipeline.tier === 'phone' || pipeline.tier === 'low', rest,
@@ -3998,7 +3997,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       })
       .catch((e) => console.warn('[Curbside] props.glb load failed, keeping procedural props:', e)) ?? Promise.resolve()),
     timer.span('asset: wildlife', wildlife.upgradeFromGlb(`${curbsideAssetBase}${WILDLIFE_GLB}?v=${CURBSIDE_VERSION}`)),
-    deferNonInitial ? Promise.resolve() : weaponsGlbReady,
+    weaponsGlbReady,
     // The original's dressing models (boats, lighthouse, firehouse: `island/islandModels.ts`).
     timer.span('asset: island models', visualParity.ready),
     timer.span('asset: pickups', new GLTFLoader().loadAsync(`${curbsideAssetBase}pickups.glb?v=${CURBSIDE_VERSION}`).then((gltf) => {
@@ -4026,7 +4025,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       }
     }).catch((e) => console.warn('[Curbside] pickups.glb load failed:', e))),
     // v6.3.0: blown-up cars shed debris.glb's parts (door, hood, bumper, wheel, panels) in their paint.
-    deferNonInitial ? Promise.resolve() : debrisGlbReady,
+    debrisGlbReady,
   ]).then(() => {
     glbModelsLoaded = true;
   });
@@ -5190,8 +5189,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       busy: onDuty,
     },
   });
-  if (deferNonInitial) deferredShaders.register('events', events.props.meshes, { priority: 4 });
-  else pipeline.registerPrewarm(...events.props.meshes);
+  pipeline.registerPrewarm(...events.props.meshes);
   pipeline.hideFromPrePass(...events.props.clear);
   await rest('events');
   /** Something loud at (x, z): events, birds, dogs and the herds hear it. */
@@ -9965,7 +9963,6 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         eventMoment.lightning = storm?.flash ?? 0;
         eventMoment.radio = !onFoot && radioAudio.dial !== 'off';
         eventMoment.held = autoDemo || ended || observeMode || nightRun !== null || onWayOut(waysOut, pPos.x, pPos.z, FOG_FROM + 110) || !deferredShaders.isReady('events');
-        if (!deferredShaders.isReady('events') && !autoDemo && !ended) canUseEvents();
         const life = livingCity.deps!;
         // Watching from the air, it is where the camera is that counts.
         events.step(observeMode ? { ...life, playerX: camera.position.x, playerZ: camera.position.z, playerInCar: false } : life, eventMoment);
@@ -10823,21 +10820,31 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
           dt: live ? dt : 0, time: simTime, night: sky.night, storm: stormDrive, eye: camera.position, far: isOverheadNow ? Infinity : fog.far,
           x: onFoot ? player.position.x : car.position.x, z: onFoot ? player.position.z : car.position.z, speed: onFoot ? 0 : Math.abs(car.speed), spray: live ? particles : null,
         });
-        if (deferNonInitial && firstPrewarm && fracture) {
+        const nowFrameT = performance.now();
+      if (lastLoopAt > 0) lastLoopFrameMs = nowFrameT - lastLoopAt;
+      lastLoopAt = nowFrameT;
+      if (deferNonInitial && firstPrewarm && fracture) {
         for (const m of fracture.meshes) if (!deferredShaders.isReady('fracture') && m.visible) { m.visible = false; canUseFracture(); }
       }
-      if (deferNonInitial && !deferredShaders.isReady('fx') && debris.mesh.visible) {
-        debris.mesh.visible = false;
-        canUseFx();
+      if (deferNonInitial && !deferredShaders.isReady('fx')) {
+        if (debris.mesh.visible) debris.mesh.visible = false;
+        if (debris.activeCount > 0) canUseFx();
+      } else if (deferNonInitial && !debris.mesh.visible) {
+        debris.mesh.visible = true;
       }
       if (deferNonInitial && deferredWildlifeObjs.length > 0) {
-        hideUntilReady('wildlife', deferredWildlifeObjs, canUseWildlife);
+        hideUntilReady('wildlife', deferredWildlifeObjs, () => false);
       }
       if (deferNonInitial && deferredPickupObjs.length > 0) {
-        hideUntilReady('pickups', deferredPickupObjs, canUsePickups);
+        hideUntilReady('pickups', deferredPickupObjs, () => false);
       }
       if (deferNonInitial && deferredEventExtraObjs.length > 0) {
-        hideUntilReady('events', deferredEventExtraObjs, canUseEvents);
+        hideUntilReady('events', deferredEventExtraObjs, () => false);
+      }
+      if (deferNonInitial && !deferredShaders.isReady('weapons')) {
+        hideUntilReady('weapons', weapons.heldObjects, () => false);
+      } else if (deferNonInitial && hiddenByGate.get('weapons')?.size) {
+        hideUntilReady('weapons', [], () => false);
       }
       if (deferNonInitial && onFoot) {
         if (!deferredShaders.isReady('on-foot')) {
@@ -10848,20 +10855,14 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         }
       }
       if (deferNonInitial && skyNightObjs.length > 0 && !deferredShaders.isReady('sky-night')) {
-        if (sky.night > 0.08 || stormDrive > 0.05) {
-          for (const o of skyNightObjs) o.visible = false;
-          canUseNightSky();
-        } else {
-          for (const o of skyNightObjs) o.visible = false;
-        }
+        for (const o of skyNightObjs) o.visible = false;
+        if (sky.night > 0.25 || stormDrive > 0.2) canUseNightSky();
       }
       if (deferNonInitial && !deferredShaders.isReady('police-heli') && wantedDirector.stars >= 3) canUseHeli();
-      if (deferNonInitial && curbsideSea && !deferredShaders.isReady('sea')) canUseSea();
       if (deferredShaders.isReady('causeways')) {
           causeways.update(causewaysFrame, anglerBody);
         } else if (causeways.group.visible) {
           causeways.group.visible = false;
-          canUseCauseways();
         }
         if (curbsideSea) {
           curbsideSea.syncFoam(phase6.wakes?.field ?? null);
@@ -12099,17 +12100,15 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         }
         // The phone's props cast no shadows, so its street furniture can be one draw for all the kinds in view.
         city.props?.setMerged(pipeline.tier === 'phone', PHONE_PROP_REACH);
-        // Combat FX and weapon models are created on first use: defer in slices on first boot (wait out of sight).
+        // Combat FX and weapon models stay eager so opening-seconds combat & exit work with 0 ms wait.
         if (!weaponsPrewarm) {
           weaponsPrewarm = weapons.prewarmGroup();
-          if (deferNonInitial && firstPrewarm) deferredShaders.register('weapons', [weaponsPrewarm], { priority: 3 });
-          else pipeline.registerPrewarm(weaponsPrewarm);
+          pipeline.registerPrewarm(weaponsPrewarm, player.group, headlights.cones.mesh);
         }
-        // v6.5.0: the street lamps light the cars, people and props too; added once, before warm-up compiles them.
+        // v6.5.0: non-initial scenery/vehicles compile out of sight after the opening drive window.
         if (deferNonInitial && firstPrewarm) {
-          deferredShaders.register('fracture', [streetDamage.destruction.batch.mesh], { priority: 2 });
           deferredShaders.register('causeways', [causeways.group], { priority: 5, before: () => causeways.showAll() });
-          if (boats) deferredShaders.register('boats', boats.prewarmMeshes, { priority: 6, before: () => boats.showAll() });
+          if (boats) deferredShaders.register('boats', boats.prewarmMeshes, { priority: 1, before: () => boats.showAll() });
           const heliObjs: THREE.Object3D[] = [];
           const seaObjs: THREE.Object3D[] = [];
           const weaponExtra: THREE.Object3D[] = [];
@@ -12118,7 +12117,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
           const eventExtra: THREE.Object3D[] = [];
           const pickupObjs: THREE.Object3D[] = [];
           scene.traverse((o) => {
-            if (/^(police-helicopter|searchlight bases|searchlight lamps)$/.test(o.name)) heliObjs.push(o);
+            if (/^(police-helicopter)$/.test(o.name)) pipeline.registerPrewarm(o);
+            else if (/^(searchlight bases|searchlight lamps)$/.test(o.name)) heliObjs.push(o);
             else if (/^(curbside-storm-sea|storm-sea)$/.test(o.name)) seaObjs.push(o);
             else if (o.name === 'flourish:casings') weaponExtra.push(o);
             else if (/^(Star field|Comets|Meteors|Contrails|Contrail heads|Contrail aircraft|Lightning)$/.test(o.name)) nightObjs.push(o);
@@ -12132,7 +12132,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
           }
           if (heliObjs.length > 0) deferredShaders.register('police-heli', heliObjs, { priority: 4 });
           if (seaObjs.length > 0) deferredShaders.register('sea', seaObjs, { priority: 5 });
-          if (weaponExtra.length > 0) deferredShaders.register('weapons', weaponExtra, { priority: 3 });
+          if (weaponExtra.length > 0) pipeline.registerPrewarm(...weaponExtra);
           if (wildlifeObjs.length > 0) {
             deferredWildlifeObjs = wildlifeObjs;
             deferredShaders.register('wildlife', wildlifeObjs, { priority: 6 });
@@ -12149,7 +12149,6 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
             skyNightObjs = nightObjs;
             deferredShaders.register('sky-night', skyNightObjs, { priority: 7 });
           }
-          if (!onFoot) deferredShaders.register('on-foot', [player.group], { priority: 1 });
           // Defer any remaining hidden pool objects and far non-view layers outside the starting street (zero town checks!).
           const farHidden: THREE.Object3D[] = [];
           const camOrigin = car.position;
@@ -12201,8 +12200,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         applySeeThrough(currentMapId, [city.group, ...(cityNeon ? [cityNeon.group] : []), ...scene.children.filter((c) => c.name === 'curbside-visual-parity' || c.name === 'curbside-city-look' || c.name === 'curbside-foliage')]);
         await rest('see-through cuts');
         lightWorldFromSky();
-        // 6.9.0: when deferring, load FX flipbook atlases in the background (awaited inside the 'fx' deferred slice!).
-        if (!deferNonInitial || !firstPrewarm) await host.wait(loadFxAtlases());
+        // 6.9.0: prepare FX flipbook atlases during initial load so shots/blasts never stall or wait.
+        await host.wait(loadFxAtlases());
         if (firstPrewarm) timer.lap('fx atlases, see-through, lights');
         sky.hour = clock.hour;
         sky.update(camera.position, 0);
@@ -12216,12 +12215,13 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         // v6.6.0: the rubble casts sun shadows while a desktop-style pile lies (`Destruction`): its shadow pass too.
         const rubble = streetDamage.destruction.batch;
         const rubbleShadows = rubble.shadows;
-        rubble.shadows = !deferNonInitial || !firstPrewarm;
+        rubble.shadows = true;
         const r = await host.wait(pipeline.prewarm({
           pace: host.pace,
           // (Behind another place its first frames are drawn afterwards, a little at a time: `travel/nextPlace.ts`.)
           frames: host.pace ? 0 : 1,
-          // On initial boot with deferredShaders active, only compile what is visible on the starting street + first minute.
+          // On initial boot with deferredShaders active, only compile non-deferred meshes
+          // (combat/fx/weapons/on-foot are eagerly registered via `registerPrewarm`).
           includeHidden: !deferNonInitial || !firstPrewarm,
           runtimeEffects: curbsideRuntimeEffects(wetSsrForTier(pipeline.tier)),
           batches: 1,
@@ -12273,7 +12273,11 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
             pendingPiecesPrepare = null;
             setTimeout(run, 150);
           }
-          if (deferNonInitial) setTimeout(() => deferredShaders.start(), frontDoor.inTitle ? 30 : 250);
+          if (deferNonInitial) {
+            // Keep the first 10 s of driving completely clear of background GLB/KTX2/shader work
+            // (on the title screen startDelayMs is 0, so deferred groups finish before Play).
+            deferredShaders.start();
+          }
           if (!halted) loop.start();
         });
       }

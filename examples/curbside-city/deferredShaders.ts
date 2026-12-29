@@ -31,9 +31,12 @@ export interface DeferredShadersDeps {
     yieldSlice?: () => Promise<void>,
   ): Promise<{ pipelines: number; buildMs: number; slices?: number; maxSliceMs?: number }>;
   sliceMs(): number;
-  yieldSlice?(): Promise<void>;
+  urgentSliceMs?(): number;
+  yieldSlice?(urgent: boolean): Promise<void>;
   yieldTurn(ms?: number): Promise<void>;
   gapMs?(): number;
+  startDelayMs?(): number;
+  isFrameCalm?(): boolean;
   isHalted(): boolean;
   onWarn?(tag: string, err: unknown): void;
 }
@@ -73,6 +76,8 @@ export class DeferredShaders {
   private stopped = false;
   private activeTag: string | null = null;
   private enabled = true;
+  private ambientDelayTimer: ReturnType<typeof setTimeout> | null = null;
+  private ambientAllowed = false;
 
   constructor(private readonly d: DeferredShadersDeps) {}
 
@@ -135,13 +140,20 @@ export class DeferredShaders {
         this.loggedWait.add(tag);
         console.info(`[Curbside] deferred shader wait: ${tag} (compiling out of sight)`);
       }
-      if (!this.running && !this.stopped) this.start();
+      if (!this.running && !this.stopped && this.enabled) {
+        this.running = true;
+        void this.pump();
+      }
     }
     return false;
   }
 
   /** Release `noPrewarm` on all pending groups (used before a full synchronous tier-change re-warm). */
   releaseAll(): void {
+    if (this.ambientDelayTimer) {
+      clearTimeout(this.ambientDelayTimer);
+      this.ambientDelayTimer = null;
+    }
     for (const g of this.groups.values()) {
       setNoPrewarm(g.objects, false);
       g.ready = true;
@@ -150,9 +162,25 @@ export class DeferredShaders {
     this.activeTag = null;
   }
 
-  /** Start draining deferred shader groups in priority order (highest wait count first, then lowest priority). */
+  /** Start draining deferred shader groups (respecting `startDelayMs()` for un-waited ambient groups). */
   start(): void {
-    if (this.running || this.stopped || !this.enabled) return;
+    if (this.stopped || !this.enabled) return;
+    const delay = this.d.startDelayMs ? Math.max(0, this.d.startDelayMs()) : 0;
+    if (delay > 0 && !this.ambientAllowed) {
+      if (!this.ambientDelayTimer) {
+        this.ambientDelayTimer = setTimeout(() => {
+          this.ambientDelayTimer = null;
+          this.ambientAllowed = true;
+          if (!this.running && !this.stopped && this.enabled) {
+            this.running = true;
+            void this.pump();
+          }
+        }, delay);
+      }
+      return;
+    }
+    this.ambientAllowed = true;
+    if (this.running) return;
     this.running = true;
     void this.pump();
   }
@@ -160,12 +188,19 @@ export class DeferredShaders {
   stop(): void {
     this.stopped = true;
     this.running = false;
+    if (this.ambientDelayTimer) {
+      clearTimeout(this.ambientDelayTimer);
+      this.ambientDelayTimer = null;
+    }
   }
 
   private pickNext(): DeferredShaderGroup | null {
     let best: DeferredShaderGroup | null = null;
     for (const g of this.groups.values()) {
       if (g.ready || g.compiling) continue;
+      // During an explicit opening drive grace window, only drain groups actively requested via `wait(tag)`.
+      const hasDelay = this.d.startDelayMs ? this.d.startDelayMs() > 0 : false;
+      if (hasDelay && !this.ambientAllowed && g.waits === 0) continue;
       if (
         !best
         || (g.waits > 0 && best.waits === 0)
@@ -183,6 +218,17 @@ export class DeferredShaders {
       while (!this.stopped && !this.d.isHalted()) {
         const g = this.pickNext();
         if (!g) break;
+        const urgent = g.waits > 0;
+        if (!urgent && this.d.isFrameCalm) {
+          while (!this.stopped && !this.d.isHalted() && !this.d.isFrameCalm()) {
+            const nextUrgent = this.pickNext();
+            if (nextUrgent && nextUrgent.waits > 0) break;
+            await this.d.yieldTurn(120);
+          }
+          if (this.stopped || this.d.isHalted()) break;
+          const retry = this.pickNext();
+          if (retry !== g) continue;
+        }
         g.compiling = true;
         this.activeTag = g.tag;
         try {
@@ -192,8 +238,8 @@ export class DeferredShaders {
             setNoPrewarm(g.objects, false);
             const r = await this.d.prewarmObjects(
               g.objects,
-              Math.max(1, this.d.sliceMs()),
-              this.d.yieldSlice ? () => this.d.yieldSlice!() : undefined,
+              Math.max(1, urgent && this.d.urgentSliceMs ? this.d.urgentSliceMs() : this.d.sliceMs()),
+              this.d.yieldSlice ? () => this.d.yieldSlice!(urgent) : undefined,
             );
             g.pipelines += r.pipelines;
             g.buildMs += r.buildMs;
@@ -209,7 +255,11 @@ export class DeferredShaders {
           g.compiling = false;
           this.activeTag = null;
         }
-        if (!this.stopped && !this.d.isHalted()) await this.d.yieldTurn(this.d.gapMs ? this.d.gapMs() : 32);
+        if (!this.stopped && !this.d.isHalted()) {
+          const next = this.pickNext();
+          const gap = next && next.waits > 0 ? 16 : (this.d.gapMs ? this.d.gapMs() : 32);
+          await this.d.yieldTurn(gap);
+        }
       }
     } finally {
       this.running = false;
