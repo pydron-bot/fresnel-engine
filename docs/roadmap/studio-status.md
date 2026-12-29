@@ -1,5 +1,9 @@
 # Studio work log
 
+## 72 e · family sheet ef8a27fa
+
+[Revised drawing](https://github.com/pydron-bot/mo-game/blob/ef8a27fa/docs/art/family.jpg) and [art notes](https://github.com/pydron-bot/mo-game/blob/ef8a27fa/docs/art/family.md) on feat/family-studies. I checked the full figures and the larger faces together. Paps has a wider jaw, close rounded beard and slate hoodie. Dad has a taller, tousled cut and dark cords. Mom has the red clip. Dad’s gray still reads warm in the light and Paps’ rims still read dark at thumbnail size. I used the previous fictional sheet and written directions only. No adult models started.
+
 ## 72 g and 73 · combined movement checks complete
 
 I tested f870b8b7 with the published move book at 90543d0 in a detached worktree. Both `node scripts/mo-perform.mjs "$ENGINE"` and its `--webgl` run passed. Each covered 62 moves × 3 views × 5 frames, with no new pipeline during playback. The landscape phone scrub test passed on both. I also inspected Look, Notice and Pass from the side and front. This verifies compatibility in software. I kept the branches separate so the angle review can proceed independently.
