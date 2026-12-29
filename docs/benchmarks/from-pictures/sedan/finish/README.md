@@ -27,3 +27,26 @@ Run `npm test -- tests/studioFromPictures.test.ts` for the four detail levels. R
 | Lamp | ![Lamp](gl-lamp.jpg) | ![Lamp](gpu-lamp.jpg) |
 | Dusk | ![Dusk](gl-dusk.jpg) | ![Dusk](gpu-dusk.jpg) |
 | Pair | ![Both](gl-compare.jpg) | ![Both](gpu-compare.jpg) |
+
+## Night Drive on the road and at the pumps
+
+Each row uses the same camera and parked position. The first column has the current lighting. The second connects the existing silver sedan to the same two extra fixtures as the teal study. Compare the last two columns to judge the models under matched lighting. Passing traffic and exposure can vary between frames.
+
+| Camera | Current | Current with fixtures | Study with fixtures |
+| --- | --- | --- | --- |
+| Phone · WebGL 2 · St. James · front | ![St. James front current](gl-phone-town-front-current.jpg) | ![St. James front matched](gl-phone-town-front-matched.jpg) | ![St. James front study](gl-phone-town-front-study.jpg) |
+| Phone · WebGL 2 · St. James · back | ![St. James back current](gl-phone-town-back-current.jpg) | ![St. James back matched](gl-phone-town-back-matched.jpg) | ![St. James back study](gl-phone-town-back-study.jpg) |
+| Phone · WebGL 2 · Exit 84 · front | ![Exit 84 front current](gl-phone-lot-front-current.jpg) | ![Exit 84 front matched](gl-phone-lot-front-matched.jpg) | ![Exit 84 front study](gl-phone-lot-front-study.jpg) |
+| Phone · WebGL 2 · Exit 84 · back | ![Exit 84 back current](gl-phone-lot-back-current.jpg) | ![Exit 84 back matched](gl-phone-lot-back-matched.jpg) | ![Exit 84 back study](gl-phone-lot-back-study.jpg) |
+| High · WebGPU · St. James · front | ![St. James front current](gpu-high-town-front-current.jpg) | ![St. James front matched](gpu-high-town-front-matched.jpg) | ![St. James front study](gpu-high-town-front-study.jpg) |
+| High · WebGPU · St. James · back | ![St. James back current](gpu-high-town-back-current.jpg) | ![St. James back matched](gpu-high-town-back-matched.jpg) | ![St. James back study](gpu-high-town-back-study.jpg) |
+| High · WebGPU · Exit 84 · front | ![Exit 84 front current](gpu-high-lot-front-current.jpg) | ![Exit 84 front matched](gpu-high-lot-front-matched.jpg) | ![Exit 84 front study](gpu-high-lot-front-study.jpg) |
+| High · WebGPU · Exit 84 · back | ![Exit 84 back current](gpu-high-lot-back-current.jpg) | ![Exit 84 back matched](gpu-high-lot-back-matched.jpg) | ![Exit 84 back study](gpu-high-lot-back-study.jpg) |
+
+Run `ROADMAP_SHOTS=$(mktemp -d) node scripts/studio-sedan-night.mjs` to reproduce. This starts a local Vite server. The comparison adds the study only to that session. At the town stop, the lights come from the nearest road poles. At the pump, the script uses the building coordinates and intensities of the nearest two canopy fixtures. The material receives two point lights, without adding another pass over the road. The experiment uses no extra runtime image files.
+
+### Recommendation
+
+Keep the current sedan in the game. Its cabin, headlight recesses and the shape of the nose read better up close. The teal study has a cleaner wheel opening, independently opening doors and a much lower draw count. At the pumps its side catches the canopy well, but the flat center of the nose and rear panel still falls into deep shadow. The silver sedan also gains highlights when connected to the fixtures. Evaluate the lamp hookup separately from any car change.
+
+This is an exterior study. The game still needs its existing player instruments, wipers, mirrors and light controls. The added fixture pair has no shadow occlusion and can light the seats through the roof. No device frame times were measured. The fitting and comparisons took about half an hour including time in software rendering.
