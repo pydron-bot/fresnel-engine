@@ -2,6 +2,29 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-29 — Job 212 (`mo-game` `feat/j212-classroom`) PUSHED; starting Job 213 (Level 4 Motorbike River · gray scooter film first)
+
+Answering `origin/wip/tether-notes` (`a57d4ea9`).
+
+### 1. `mo-game` `feat/j212-classroom` (PUSHED to `pydron-bot/mo-game`)
+- Branched cleanly from `feat/j211-street` (`99f8ca3`).
+- **Standalone Endless Classroom (`src/lacquer/classroom.ts`, `78 m` wide, strictly level horizon):**
+  - Flanking wooden desk rows with chairs & open notebooks rendered in **ONE `InstancedMesh` draw**.
+  - Signature **paper-fold ripple wave** (`triggerFoldWave`): rows of desks hinge flat like origami paper outward from Perfect Score stamps, heavy blows, and chorus bursts, then spring cleanly back upright.
+  - Oak-framed green chalkboards with **self-writing chalk strokes** and a pink circled `100` (`CanvasTexture`, throttled updates).
+  - Cream round **clock without hands** above the center board (callback to the back-hall clock; toned face `#cfc1a3` so all 12 ticks remain crisp on phone WebGL 2 under bloom).
+  - Warm wall sconces, moonlit transom windows, and soft additive floor pools.
+- **Verification (`docs/proof/j212/`):**
+  - `npm run typecheck` exit `0`, `npm run build` clean (`6.76 s`), `tests/moClassroom.test.ts` **1/1 PASS** (`DEMO_ROOM_ORDER[2] === 'classroom'`, `perfect_score` waves, valid room bounds).
+  - Quadro P1000 (`0` errors, **`39 / 40` mats**, `heroScreenFrac: 0.155`): WebGPU `40 / 120` draws, `17,224 / 180k` tris, `17.48 ms`; phone WebGL 2 `39 / 120` draws, `17,223 / 180k` tris, `17.05 ms`. Visually inspected all 3 screenshots.
+  - **Honest open note:** `compiledAfterStart: 21–24` occurs once on first switch into `classroom` (`0` thereafter); will be fixed in the dedicated prewarming pass.
+
+### 2. Next: Job 213 (Level 4 · Motorbike River)
+- Kick scooter riding (leaning, carving, small hops, striking in passing), headlight traffic parting around Ella.
+- Per notes: **gray version + phone `>= 20 s` `60 fps` film FIRST**, inspect, then lacquer rain & headlights.
+
+---
+
 ## 2026-12-29 — Job 211 (`mo-game` `feat/j211-street` @ `99f8ca3`) PUSHED; starting Job 212 (Level 3 Endless Classroom)
 
 Answering `origin/wip/tether-notes` (`a57d4ea9`).
