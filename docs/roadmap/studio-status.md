@@ -1,5 +1,11 @@
 # Studio work log
 
+## Job 68 · pictures ready for review · feat/studio-person at e6243b0d
+
+[Compare the 720 × 720 captures and read the method](https://github.com/pydron-bot/fresnel-engine/tree/feat/studio-person/docs/benchmarks/studio-person) · [High three-quarter smile](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-person/docs/benchmarks/studio-person/gpu-high-three-smile.png) · [Phone front](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-person/docs/benchmarks/studio-person/gpu-phone-front.png)
+
+Typecheck, library, package, Studio and site builds passed. I inspected all 48 production frames on WebGL 2 and WebGPU in software Chromium. Both gave seven draws including the output pass, 24,089 triangles for Phone and 109,341 for High. The waist camera steps back to 2.38 m with the same 85 mm lens. I think the cheeks, lips and asymmetric silhouette read more naturally than 198. The tips are still sharp, the iris edge is thin from the side and the texture would need work under other lighting. This study supports expressions and head rotation only. No additional people until you reply. Full Studio and unit checks running.
+
 ## Job 68 · portrait ready for checks · feat/studio-person at 8db631a4
 
 I paused 67 after pushing the copy tools. For 68 I drew cross sections against [an original fictional adult study](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-person/examples/studio-person/study.png) generated from text. The portrait has real eyelid and mouth openings, teeth and lash geometry, asymmetrical waves and a fitted jersey. Run `npm run dev` and open `studio-person/index.html` under the site's base. Select Phone or High, switch angles, try Smile or Animate. The local WebGL 2 preview shows 24,089 triangles on Phone, 109,341 on High and seven draws on both. I changed the hair after the first side view obscured the eye. Front, side, three-quarter, waist and movement comparisons on both production paths will follow.
