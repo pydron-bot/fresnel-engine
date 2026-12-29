@@ -4,6 +4,7 @@
  * 0 pipelines compile during play, <= 40 materials (we use 14), <= 120 draws, <= 180k tris.
  */
 import * as THREE from 'three/webgpu';
+import { createMoGirl } from '../mo-person/model';
 import { buildLacquerPond, type LacquerEnv } from './lacquer';
 import type { MoState, EnemyKind } from './rules/types';
 import type { MoTuning } from './rules/tuning';
@@ -80,6 +81,7 @@ export class MoRenderer {
   private playerStaffPivot = new THREE.Group();
   private playerStaff: THREE.Mesh;
   private playerHat: THREE.Mesh;
+  private moGirl: ReturnType<typeof createMoGirl> | null = null;
   private playerChargeRing: THREE.Mesh;
   private playerShellRing: THREE.Mesh;
   private shadowSlashMesh: THREE.Mesh;
@@ -122,8 +124,8 @@ export class MoRenderer {
     this.renderer.setSize(innerWidth, innerHeight);
     this.renderer.shadowMap.enabled = false; // clean crisp readability at full 60 fps on phones
 
-    this.scene.background = new THREE.Color(lacquerMode ? 0x0d0906 : 0x1f2226);
-    this.scene.fog = new THREE.Fog(lacquerMode ? 0x0d0906 : 0x1f2226, lacquerMode ? 28 : 26, lacquerMode ? 54 : 48);
+    this.scene.background = new THREE.Color(lacquerMode ? 0x070403 : 0x1f2226);
+    this.scene.fog = new THREE.Fog(lacquerMode ? 0x070403 : 0x1f2226, lacquerMode ? 32 : 26, lacquerMode ? 62 : 48);
 
     this.camera = new THREE.PerspectiveCamera(42, innerWidth / innerHeight, 0.5, 90);
     this.camera.position.set(0, 17.5, 13.5);
@@ -188,6 +190,12 @@ export class MoRenderer {
       this.lacquer = buildLacquerPond(11.0, 7.5);
       this.scene.add(this.lacquer.group);
       this.materialCount += this.lacquer.materialCount;
+      // Integrate the Studio agent's girl (`examples/mo-person/model.ts`) in place of the capsule!
+      this.moGirl = createMoGirl(false);
+      this.moGirl.dress(true);
+      this.moGirl.group.scale.setScalar(1.12);
+      this.playerGroup.add(this.moGirl.group);
+      this.materialCount += 2; // cloth + leaf VertexColor materials
     }
 
     // Player capsule + nose + bamboo staff (Tre) + leaf hat (Nón lá)
@@ -221,6 +229,12 @@ export class MoRenderer {
     this.shadowSlashMesh.visible = false;
 
     this.playerGroup.add(this.playerBody, this.playerNose, this.playerStaffPivot, this.playerHat, this.playerChargeRing, this.playerShellRing, this.shadowSlashMesh);
+    if (this.moGirl) {
+      this.playerBody.visible = false;
+      this.playerNose.visible = false;
+      this.playerStaffPivot.visible = false;
+      this.playerHat.visible = false;
+    }
     this.scene.add(this.playerGroup);
 
     // Pre-allocate enemy pool (max 20)
@@ -414,6 +428,12 @@ export class MoRenderer {
       await (this.renderer as unknown as { compileAsync: (s: THREE.Scene, c: THREE.Camera) => Promise<void> }).compileAsync(this.scene, this.camera);
     }
     this.renderer.render(this.scene, this.camera);
+    // Warm non-pond lacquer floor material too so entering classroom/etc. compiles 0 pipelines mid-play!
+    if (this.lacquer) {
+      this.lacquer.setPondVisible(false);
+      this.renderer.render(this.scene, this.camera);
+      this.lacquer.setPondVisible(true);
+    }
 
     // Hide pools again cleanly
     this.enemyRigs.forEach((e, i) => { e.group.visible = savedVis[i]; });
@@ -503,11 +523,12 @@ export class MoRenderer {
     this.shakeX += (state.shakeX * shakeMul - this.shakeX) * Math.min(1, 24 * dt);
     this.shakeZ += (state.shakeZ * shakeMul - this.shakeZ) * Math.min(1, 24 * dt);
     const camDist = this.camera.aspect < 1.55 ? 20.5 : 17.5;
-    // Lower camera slightly in lacquer mode so the moon, clouds, church bell tower & bottom curb all frame cleanly!
-    const camY = this.lacquerMode ? (this.camera.aspect < 1.55 ? 10.6 : 10.0) : camDist;
-    const camZ = this.lacquerMode ? (this.camera.aspect < 1.55 ? 19.2 : 17.8) : camDist * 0.78;
+    // Lower camera slightly in lacquer mode so moon, clouds, pavilion, church & curb frame cleanly!
+    const isPondRoom = state.currentRoom === 'water_puppet_stage' || state.currentRoom === 'mirror_stage';
+    const camY = this.lacquerMode && isPondRoom ? (this.camera.aspect < 1.55 ? 10.6 : 10.0) : camDist;
+    const camZ = this.lacquerMode && isPondRoom ? (this.camera.aspect < 1.55 ? 19.2 : 17.8) : camDist * 0.78;
     this.camera.position.set(state.px * 0.28 + this.shakeX, camY, state.pz * 0.18 + camZ + this.shakeZ);
-    this.camera.lookAt(state.px * 0.14, this.lacquerMode ? 0.92 : 0, state.pz * 0.1 - (this.lacquerMode ? 1.8 : -0.2));
+    this.camera.lookAt(state.px * 0.14, this.lacquerMode && isPondRoom ? 0.92 : 0, state.pz * 0.1 - (this.lacquerMode && isPondRoom ? 1.8 : -0.2));
 
     // Rubbed-in room arrival (gold leaf first, then lacquer color over 1.25 s!)
     this.elapsedSec += dt;
@@ -518,30 +539,42 @@ export class MoRenderer {
     }
     this.revealTime = Math.min(1.25, this.revealTime + dt);
     if (this.lacquer) {
+      this.lacquer.setPondVisible(isPondRoom);
       this.lacquer.setReveal(this.revealTime / 1.25);
       this.lacquer.update(this.elapsedSec, this.camera.position.x);
     }
 
-    // Update player
+    // Update player (Studio girl B sliding cleanly in her dream tunic, or gray-box capsule in ?look=gray)
     this.playerGroup.position.set(state.px, 0, state.pz);
     const yaw = Math.atan2(state.facingX, state.facingZ);
     this.playerGroup.rotation.y = yaw;
-    this.playerBody.material = state.playerFlash > 0 ? this.mats.flash : this.mats.player;
     const isDashing = state.dashTimer > 0;
-    this.playerBody.scale.set(isDashing ? 0.88 : 1, isDashing ? 0.82 : 1, isDashing ? 1.24 : 1);
-    this.playerHat.visible = !state.hatOut;
-    this.playerHat.material = state.hatEmpowered ? this.mats.telegraphGold : this.mats.nose;
-    this.playerStaff.visible = state.weapon === 'staff' || state.attackTimer > 0;
-    // Crisp swing arc animation!
-    if (state.attackTimer > 0) {
-      const frac = 1 - Math.min(1, state.attackTimer / Math.max(0.05, tuning.staffSwingDuration));
-      const dir = state.comboStep % 2 === 0 ? 1 : -1;
-      this.playerStaffPivot.rotation.y = (frac - 0.5) * 2.7 * dir;
-      this.shadowSlashMesh.visible = true;
-      this.shadowSlashMesh.rotation.z = frac * 0.4;
+    if (this.moGirl) {
+      const hitRecoil = state.playerFlash > 0 ? -0.18 : 0;
+      const swingLean = state.attackTimer > 0 ? 0.14 : isDashing ? 0.2 : 0;
+      this.moGirl.group.rotation.x = swingLean + hitRecoil;
+      this.moGirl.group.scale.set(isDashing ? 1.04 : 1.12, isDashing ? 1.05 : 1.12, isDashing ? 1.18 : 1.12);
+      this.shadowSlashMesh.visible = state.attackTimer > 0;
+      if (this.shadowSlashMesh.visible) {
+        const frac = 1 - Math.min(1, state.attackTimer / Math.max(0.05, tuning.staffSwingDuration));
+        this.shadowSlashMesh.rotation.z = frac * 0.4;
+      }
     } else {
-      this.playerStaffPivot.rotation.y = 0;
-      this.shadowSlashMesh.visible = false;
+      this.playerBody.material = state.playerFlash > 0 ? this.mats.flash : this.mats.player;
+      this.playerBody.scale.set(isDashing ? 0.88 : 1, isDashing ? 0.82 : 1, isDashing ? 1.24 : 1);
+      this.playerHat.visible = !state.hatOut;
+      this.playerHat.material = state.hatEmpowered ? this.mats.telegraphGold : this.mats.nose;
+      this.playerStaff.visible = state.weapon === 'staff' || state.attackTimer > 0;
+      if (state.attackTimer > 0) {
+        const frac = 1 - Math.min(1, state.attackTimer / Math.max(0.05, tuning.staffSwingDuration));
+        const dir = state.comboStep % 2 === 0 ? 1 : -1;
+        this.playerStaffPivot.rotation.y = (frac - 0.5) * 2.7 * dir;
+        this.shadowSlashMesh.visible = true;
+        this.shadowSlashMesh.rotation.z = frac * 0.4;
+      } else {
+        this.playerStaffPivot.rotation.y = 0;
+        this.shadowSlashMesh.visible = false;
+      }
     }
     this.playerChargeRing.visible = state.chargeTime > 0.08;
     if (this.playerChargeRing.visible) {
@@ -587,7 +620,8 @@ export class MoRenderer {
         m.scale.set(o.hw * 2, 0.22, o.hh * 2);
       } else {
         m.material = this.mats.obstacle;
-        const h = o.kind === 'desk' ? 0.95 : 1.5;
+        // Keep the stage dock deck low on the water puppet pond so all 3 bamboo bays stay cleanly visible!
+        const h = o.kind === 'desk' ? 0.95 : (this.lacquerMode && state.currentRoom === 'water_puppet_stage' ? 0.34 : 1.5);
         m.position.set(o.x, h * 0.5, o.z);
         m.scale.set(o.hw * 2, h, o.hh * 2);
       }
