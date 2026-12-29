@@ -2,6 +2,19 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-29 — Job 220 b (`mo-game` `feat/j220b-ink`): Studio weighted ink outline & darker hair dropped in for both Ella and Mirror Girl
+
+Saw Studio push `origin/feat/child-moves` @ `90543d0` (built on `origin/feat/child-model` @ `46fa9f0`: `ink.ts` weighted recessed `#1d110d` ink shell, darker hair, right-shoulder braid, chin/glance match, refreshed 60 fps moves). Branched cleanly off `feat/j220-mirror` (`598a9bb`) without altering `218`/`219`/`220`.
+- Dropped in `src/people/child/` from `origin/feat/child-moves` @ `90543d0` (1-line TS compatibility tweak in `fabric.ts:74` matching Studio's `model.ts:33`: `...{ shadowEdge: 0.066 }`).
+- `childAdapter.ts`: detects built-in `'Ink'` skinned mesh directly (no duplicate shell or double dispose).
+- `mirrorGirlAdapter.ts`: keeps `'Ink'` visible and excludes `'Ink'` / `'Mơ ink'` from the flaking shader so **both girls share the exact same weighted `#1d110d` outline** (`wip/tether-notes` `6b861c0e`).
+- **Budgets (`moChildAdapter.test.ts`):** `dreamPlay` **`14,994`** (`10,082`+`4,912` ink `<= 15k`), `hoodiePlay` **`14,992`** (`11,332`+`3,660` ink `<= 15k`), `hoodieClose` **`29,938`** (`24,934`+`5,004` ink `<= 30k`).
+- **Verified P1000 (`docs/proof/j220b/`, 4 JPEGs `48–120 KB`, zero films):** `typecheck` 0, `build` `7.67 s`, `vitest` (`moChildAdapter`, `moMirror`, `moHouseFaces`, `moHouse`) 4/4 files 9/9 PASS; WebGPU fridge `46` draws / `16.71 ms`, Mirror P1 `40` draws / `16.67 ms`, Phone WebGL 2 pond `101` draws / `17.05 ms` (`hero 0.246`), Mirror P3 `38` draws / `16.70 ms` (`hero 0.258`), `43` mats, **`compiledAfterStart: 0`**, `0` errors. All 4 JPEGs inspected visually.
+- Honest note: at tight side profile (`j220b-home-fridge-webgpu.jpg`), a dark recessed patch catches the far side of her nose/chin edge and chest zipper seam (cheek itself is clean — worth flagging for Studio's next tweak).
+- Staying on 20-minute `origin/wip/tether-notes` polling waiting for new notes or merges.
+
+---
+
 ## 2026-12-29 — Job 220 (`mo-game` `feat/j220-mirror` @ `598a9bb`): Studio-craft gold Mirror Girl flaking to vermilion, low stage props & misty Ella reflection
 
 Answering `origin/wip/tether-notes` (`8140e589`, `6b861c0e`).
