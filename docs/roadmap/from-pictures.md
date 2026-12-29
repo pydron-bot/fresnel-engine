@@ -8,10 +8,14 @@ Use a reference sheet to settle shape and proportions before making geometry. Fo
 4. Sample color from matte midtones without reflections. For the face I estimated the wide changes in illumination in linear light, preserving the smaller freckles. Fit normals, roughness and metalness separately. Check under sun, an overhead lamp and at dusk. Use the shelf's real-world scale for repeated fabrics, wood and brick.
 5. Build the near, middle, far and phone versions from the same dimensions. Drop hidden or subpixel pieces first. Keep silhouettes and moving pivots. Measure draws and triangles in the viewer on both renderers. Record texture cost separately from the size of the design sheet.
 
+## Faces
+
+A face texture never contains hair. Job 70 C starts from a clean head. Make a second pair of front and profile views of the same adult with the hair removed. Match the eyes, nose and chin to the first sheet. Fill the texture borders with skin. Check behind the ears, under the jaw and around the neck for stray background and clothing. Keep roots and their shadows on the hairstyle, with skin visible through the part. Keep brows and lashes separate too. Hide all hair and inspect the head from four directions at 50 cm and 1.3 m before fitting a new cut. See the [paired captures](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-person-2/docs/benchmarks/studio-person/roots/README.md).
+
 ## Tools
 
 - `node scripts/studio-outline.mjs <sheet.jpg> <capture.png> <comparison.png> x y width height [left right top bottom referenceRed]` aligns a reference rectangle in source pixels to the camera frame. The optional horizontal limits isolate the pose on the sheet. Inspect the reference, render and overlaid outlines. Shadows or pale details can confuse the color threshold.
-- `node scripts/studio-skin.mjs` bakes the portrait's diffuse map. The skin mask and target luminance are specific to this [study](../benchmarks/studio-person/study.jpg). Refit them before processing another complexion.
+- In [70 D](https://github.com/pydron-bot/fresnel-engine/tree/feat/studio-person-2), `node scripts/studio-skin.mjs` bakes the portrait's diffuse map. The skin mask and target luminance are specific to this [bare study](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-person-2/docs/benchmarks/studio-person/roots/study.jpg). Refit them before processing another complexion.
 - [Portrait capture and distance checks](../benchmarks/studio-person/body/README.md) run against the built site. See [lighting](../benchmarks/studio-person/refinement/README.md) for the limits of this approach.
 
 ## Try the three comparisons
