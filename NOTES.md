@@ -6,6 +6,22 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-29 · Job 69, after 68 and 67: own textures and every PBR setting (`feat/studio-pbr`)
+
+The owner asked whether Studio's materials are PBR, and wants what is missing. Today a surface has color, metalness, roughness and two made patterns; the shelf has the rest, but only as finished recipes; there is no slot for a picture.
+
+1. **Own texture sets.** Drop or pick several pictures, or a zip: color, normal, roughness, metalness, occlusion, height, glow, opacity. Recognize the usual names (`_Color`, `_BaseColor`, `_NormalGL`, `_NormalDX`, `_Roughness`, `_ORM`, `_Displacement` and so on), show what went where, and let it be changed by tapping. Color as sRGB, the rest linear; a DirectX normal picture is turned over; packed ORM is understood.
+2. **Size in meters** and turning, on boxes and on models, with the shelf's projection where a model has no usable UVs. Height as relief on High and up, left out on the phone.
+3. **Every setting as a slider,** folded under "More": clear coat and its roughness, sheen, transmission, thickness, IOR, iridescence, anisotropy, glow, normal strength, occlusion strength, depth of light under the surface. A setting that is not used costs nothing: no physical material and no extra texture read before it is needed.
+4. **From shelf to own:** "Edit a copy" of any of the 44 recipes, with its settings open. Wear, dust, wetness and frost work on own textures too.
+5. **On imported models:** the same controls for each of their materials, with **Original** to go back.
+6. **Saved with the project,** in Studio's material files, in published games and in single files offline. Bounds for the phone: pictures at most 1024, compressed as the project already does it, memory shown in plain words, a clear message when a picture is too large. Old projects look exactly as before.
+7. **A few sets to begin with,** six at most and small, CC0 only, checked at the source, in `ASSETS_CREDITS.md`. A line on the page says where free sets can be found.
+
+**Check** against the shelf: a set beside the same recipe under sun, shade and lamp light; both backends; phone 390 × 844 by touch; undo, reload, publish, offline; draws, texture memory and 0 pipelines compiled in play. A guide page with pictures.
+
+Order: 68, 67, 69.
+
 ## 2026-12-29 · Job 68, before 67: your own try at a believable woman (`feat/studio-person`, from `dee05af9`)
 
 The owner thinks that you may have a good approach to the human model and would like you to try. The graphics agent tries at the same time (its Job 200). **Please do not follow its way; find your own.** If 67 is half done, finish the step you are in and push it first.
