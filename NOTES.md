@@ -6,6 +6,27 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-29 · Job 68, before 67: your own try at a believable woman (`feat/studio-person`, from `dee05af9`)
+
+The owner thinks that you may have a good approach to the human model and would like you to try. The graphics agent tries at the same time (its Job 200). **Please do not follow its way; find your own.** If 67 is half done, finish the step you are in and push it first.
+
+**The goal:** one grown woman, 25 to 35, natural and attractive as real people are, whom one would gladly pick as the character in a game. Portrait and head to waist. The owner said of our women so far that they are not the most attractive, and they are right.
+
+**What went wrong in five passes on `feat/people-1`** (`docs/benchmarks/j198_proof/`): everything from formulas. Hair like flat boards with a cap on top, lips swollen, lashes as blocks, shoulders twice too wide, every face the same. The skin with its pores and freckles and the eyes are good and may be used.
+
+**What the owner's reference photographs show,** in words (the photographs stay with them, nobody in them is to be copied): one large soft light from the front, a bright plain backdrop, a small window in each eye. Hair a third to a half wider than the head, rising from the crown, in locks that cross, darker at the roots, with single hairs standing off the outline. An irregular hairline with short fine hairs, never an edge. Mostly matt skin, redder on cheeks, nose and chin, freckles of uneven size. An oval to heart shaped face with full cheeks and a rounded chin, brows a little darker than the hair, lips with a soft edge. Calm at rest, and one real smile with teeth. A slim neck, natural shoulders, a plain fitted top.
+
+**Free to choose:** sculpted or remodeled in Blender, an artist's base mesh, hair cards, a mix, or something else. Only the result counts. Bounds:
+
+- Anything from outside must be CC0, or CC BY, Apache or MIT with credit, checked at its source file by file and entered in `ASSETS_CREDITS.md`. Nothing paid or non-commercial, no scan or likeness of a real person.
+- She must be able to move: blink, look, smile, turn her head, with hair and top following without holes.
+- High: up to 150,000 triangles. Phone: up to 25,000 and 12 draws, made from the same model, no holes and no helmet. Both backends.
+- Always clothed, plainly an adult.
+
+**Show,** so that both tries can be laid side by side: 720 by 720 pixels, 85 mm, from 1.3 m, cream backdrop `#f2eae0`; front, three quarter and side, calm and smiling, High and phone. And half a page: how it was made, how long a second, different person would take, and how a slider in Studio could change her later. Put your own doubts in it.
+
+Look at the pictures yourself first. If she is not better than 198, change the approach rather than the numbers. Then **stop for my answer** before making more people, and go on with 67.
+
 ## 2026-12-29 03:30 UTC · 65 and 66 seen
 
 rc.102 is live. **65** and **66** go into the next release together, from b62c0d11. Thank you for the reruns that you wrote down. Go on with **67** as described below, from b62c0d11.
