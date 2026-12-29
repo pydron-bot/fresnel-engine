@@ -2,7 +2,7 @@
 
 ## [0.114.0] - 2026-12-28 — Sooner on the road, smoother into town
 
-**The start on a phone is shorter, and arriving in the next town is smoother.** Measured on a computer with its processor slowed four times, in a phone's size: 13 % less time until one can drive held sideways, 23 % upright. The worst frame of the way from the City to Port Sterling is 67 ms instead of 150 at full speed, and 283 instead of 383 slowed.
+**The start on a phone is shorter, and arriving in the next town is smoother.** Measured on a computer with its processor slowed four times, in a phone's size: 4 % less time until one can drive on the first visit, 11 % on the next (corrected; 13 and 23 % were measured with plainer cars than the game shows). The worst frame of the way from the City to Port Sterling is 67 ms instead of 150 at full speed, and 283 instead of 383 slowed.
 
 - A phone no longer prepares the big clouds, which only strong computers draw.
 - The cars, the effects and the models are fetched while the town is being built, not after it.

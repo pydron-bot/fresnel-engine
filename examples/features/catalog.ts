@@ -1388,24 +1388,6 @@ time.rate = 0.1;          // slowly`,
 const field = new storm.WindField({ seed: 17 });`,
     keywords: ['storm', 'tornado', 'wind', 'collapse', 'barn', 'grass', 'trees', 'weather'],
   },
-  {
-    slug: 'evening-street',
-    title: 'Evening street',
-    summary: 'Weathered 225×75 mm brick, damp granite setts, warm amber lamps, a live mirror portal, and refracting bar glass on one dusk block.',
-    area: 'Lighting',
-    layer: 'experimental',
-    icon: '🏮',
-    tint: 'linear-gradient(145deg,#182138,#b86c34)',
-    about: [
-      'Combines <code>weathering</code>, <code>deepSurfaces</code>, <code>portals</code>, <code>glass</code>, and subtle 35 mm film optics on a walkable evening street built with procedural buildings, vehicles, and <code>hyperTrees</code>.',
-    ],
-    cost: [
-      ['High', '154 draws · ~18 ms on a Quadro P1000'],
-      ['Backends', 'WebGPU and WebGL 2'],
-    ],
-    snippet: `import { weathering, deepSurfaces, portals, glass } from 'fresnel-engine/experimental';`,
-    keywords: ['evening', 'street', 'brick', 'cobbles', 'parallax', 'portal', 'mirror', 'glass', 'refraction', 'weathering', 'film'],
-  },
 ];
 
 export function featureBySlug(slug: string): FeatureInfo {

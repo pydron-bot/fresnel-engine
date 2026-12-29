@@ -1,5 +1,21 @@
 # Changelog
 
+## 9.0.0-rc.103
+
+### Build your own town and furnish its rooms in Studio
+
+**Studio** (preview)
+
+- **[Town designer](https://deeek.org/fresnel-engine/studio/towns.html):** choose a highway stop, a small town, a port or a suburb, pull its streets, move, turn and swap the buildings and name the shops. Throwing the dice again keeps what you changed by hand. A copy opens in Curbside's map editor, to drive through; it uses the game's own, simpler buildings.
+- **Room designer:** choose **Fit room** on a building for a furnished diner, a motel room or a cottage behind its door. Move and swap the furniture; the ways through stay clear, and rooms are saved with the town.
+
+**New to try** (experimental)
+
+- **[Take hold of time](https://deeek.org/fresnel-engine/features/rewind/index.html):** two cars crash. Hold time, go back, and brake this time.
+- **[Supercell storm](https://deeek.org/fresnel-engine/features/storm/index.html):** one wind moves the grass, the trees, a flag and a tornado that takes down the barn.
+
+**Corrected:** the start of Curbside 0.114.0 is 4 to 11 % shorter than before it, not 13 to 23 %. The first measurement was made with plainer cars than the game shows.
+
 ## 9.0.0-rc.102
 
 ### A town beside the highway, rooms to walk into, animals and effects
@@ -12,7 +28,7 @@
 
 **Curbside 0.114.0**
 
-- Sooner on the road on a phone, and smoother into the next town. On a slowed computer in a phone's size the start takes 13 to 23 % less time.
+- Sooner on the road on a phone, and smoother into the next town. On a slowed computer in a phone's size the start takes 4 to 11 % less time.
 
 **New to try** (experimental)
 

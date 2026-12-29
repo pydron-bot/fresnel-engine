@@ -542,7 +542,6 @@ const PAGES = [
   // Supercell storm: seeded wind field, prairie farmstead, barn collapse and funnel.
   { name: 'feature-storm', path: 'features/storm/index.html', query: 'tier=phone', keys: [], vulkan: true, waitFrames: 2 },
   // Evening street: weathering, deep setts, portals, refracting glass and 35mm film grade.
-  { name: 'feature-evening-street', path: 'features/evening-street/index.html', query: 'tier=phone', keys: [], vulkan: true, waitFrames: 2 },
 ]
   .filter((p) => !args.only || p.name.includes(args.only))
   .filter((_, idx) => !shardArg || (idx % shardArg[1]) === (shardArg[0] - 1));
