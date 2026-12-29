@@ -7,6 +7,8 @@ export interface Coat {
   recipe: string;
   layers: MaterialLayerSettings;
   finish?: Finish;
+  /** Slots restored to their imported material under a whole-object coat. */
+  original?: string[];
 }
 export function canonicalCoats(value: unknown): Coat[] {
   if (!Array.isArray(value) || value.length > 1024) throw Error('Invalid material assignments');
@@ -27,7 +29,7 @@ export function canonicalCoats(value: unknown): Coat[] {
       if (
         !c.layers ||
         Object.keys(c.layers).length !== 4 ||
-        Object.keys(c).length !== (c.finish === undefined ? 3 : 4)
+        Object.keys(c).length !== 3 + Number(c.finish !== undefined) + Number(c.original !== undefined)
       )
         throw Error('Invalid material layers');
       for (const key of Object.keys(layers) as (keyof MaterialLayerSettings)[]) {
@@ -35,8 +37,20 @@ export function canonicalCoats(value: unknown): Coat[] {
         if (!Number.isFinite(v) || v < 0 || v > 1) throw Error('Invalid material layer ' + key);
         layers[key] = v;
       }
+      if (
+        c.original !== undefined &&
+        (c.part !== '' ||
+          !Array.isArray(c.original) ||
+          c.original.length > 1024 ||
+          c.original.some(
+            (v: unknown) => typeof v !== 'string' || v.length > 512 || !/^\d+(?:\.\d+)*:\d+$/.test(v),
+          ) ||
+          new Set(c.original).size !== c.original.length)
+      )
+        throw Error('Invalid original material slots');
       return {
         part: c.part,
+        ...(c.original?.length ? { original: [...c.original].sort() } : {}),
         recipe: id,
         layers,
         ...(c.finish === undefined ? {} : { finish: canonicalFinish(c.finish) }),
@@ -46,6 +60,20 @@ export function canonicalCoats(value: unknown): Coat[] {
 }
 export function coatChange(before: Coat[] = [], part: string, coat?: Coat) {
   const next = part ? before.filter((c) => c.part !== part) : [];
-  if (coat) next.push({ ...coat, part });
+  const whole = next.findIndex((c) => !c.part);
+  if (whole >= 0) {
+    const original = new Set(next[whole].original);
+    if (coat) original.delete(part);
+    else original.add(part);
+    const updated = { ...next[whole] };
+    if (original.size) updated.original = [...original];
+    else delete updated.original;
+    next[whole] = updated;
+  }
+  if (coat) {
+    const copy = { ...coat, part };
+    delete copy.original;
+    next.push(copy);
+  }
   return next.length ? canonicalCoats(next) : undefined;
 }

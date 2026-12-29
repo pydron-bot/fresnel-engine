@@ -8,6 +8,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { flatPatch, groundAt } from '../../../src/experimental/landscape';
 import { tileAt, tileKey, tileSize } from '../../../src/experimental/worldTiles';
 import { WorldRuntime } from '../../../src/experimental/worldRuntime';
+import { pictureReady } from '../../../tools/editor/finishMaps';
 import { aimAt } from '../../../tools/editor/sceneTools';
 import { inspectFrame } from '../../../tools/editor/inspector';
 import { LiveObjects, PlaySession } from '../../../tools/editor/play';
@@ -118,6 +119,7 @@ export async function viewport(
   const invalidate = () => {
     dirty = true;
   };
+  pictureReady.addEventListener('change', invalidate);
   controls.addEventListener('change', invalidate);
   const resize = new ResizeObserver(invalidate);
   resize.observe(canvas);
@@ -738,6 +740,7 @@ export async function viewport(
       void renderer.setAnimationLoop(null);
       listeners.abort();
       resize.disconnect();
+      pictureReady.removeEventListener('change', invalidate);
       controls.dispose();
       stop();
       clearPoses();

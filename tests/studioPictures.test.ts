@@ -11,6 +11,9 @@ const tile = { data, width: 1, height: 1 };
 
 it.each([
   ['slab_Color.jpg', 'color'],
+  ['brick_arm_1k.jpg', 'orm'],
+  ['brick_nor_gl_1k.jpg', 'normal'],
+  ['wood_diff_1k.jpg', 'color'],
   ['oak_BaseColor.png', 'color'],
   ['wood_albedo.jpeg', 'color'],
   ['wall_NormalGL_2K.png', 'normal'],
@@ -80,4 +83,108 @@ it('stops before decoding a set over budget', async () => {
   await expect(pictures(Array.from({ length: 25 }, () => new File(['abc'], 'test.png')))).rejects.toThrow(
     '24 pictures',
   );
+});
+
+import { vi } from 'vitest';
+import * as T from 'three/webgpu';
+import { chartMeters, useMaps } from '../tools/editor/finishMaps';
+import { finishMaterial } from '../tools/editor/coats';
+import { MATERIAL_RECIPES } from '../src/experimental/materialsShelf/recipes';
+
+const basic = {
+  recipe: 'brick',
+  part: '',
+  layers: DEFAULT_LAYER_SETTINGS,
+  finish: { plain: true, ior: 1.5, clearcoat: 0 },
+};
+it('uses a standard material until physical settings are needed and never edits the shelf', () => {
+  const standard = finishMaterial(basic);
+  expect(standard.material).not.toBeInstanceOf(T.MeshPhysicalNodeMaterial);
+  standard.dispose();
+  for (const r of MATERIAL_RECIPES) {
+    const h = finishMaterial({
+      ...basic,
+      recipe: r.id,
+      finish: {
+        rotation: 80,
+        roughness: 0.127,
+        clearcoat: 0.5,
+        transmission: 0.7,
+        thickness: 0.23,
+        sheen: 0.21,
+        anisotropy: 0.9,
+        iridescence: 0.4,
+        sssMm: 1,
+      },
+    });
+    expect(h.material).toBeInstanceOf(T.MeshPhysicalNodeMaterial);
+    expect(h.material).toMatchObject({
+      transmission: 0.7,
+      thickness: 0.23,
+      sheen: 0.21,
+      anisotropy: 0.9,
+      iridescence: 0.4,
+      clearcoat: 0.5,
+    });
+    expect(h.recipe.roughness).toBe(0.127);
+    expect(h.recipe.sssMm).toEqual([1, 1, 1]);
+    expect(r.roughness).not.toBe(0.127);
+    h.dispose();
+  }
+});
+it('shares maps by data and color space, skips dormant channels and releases at last use', () => {
+  const loader = vi.spyOn(T.TextureLoader.prototype, 'load').mockImplementation(() => new T.Texture());
+  try {
+    const finish = {
+      images: {
+        color: tile,
+        orm: tile,
+        normal: tile,
+        height: { ...tile, data: 'height' },
+        glow: { ...tile, data: 'glow' },
+      },
+      glow: 0,
+      normalStrength: 0,
+    };
+    const a = useMaps(finish, true),
+      b = useMaps(finish, false);
+    expect(loader).toHaveBeenCalledTimes(3);
+    expect(Object.keys(a.textures)).toEqual(['color', 'orm']);
+    expect(a.textures.color?.colorSpace).toBe(T.SRGBColorSpace);
+    expect(a.textures.orm?.colorSpace).toBe(T.NoColorSpace);
+    expect(a.textures.orm).toBe(b.textures.orm);
+    const dispose = vi.spyOn(a.textures.orm!, 'dispose');
+    a.dispose();
+    expect(dispose).not.toHaveBeenCalled();
+    b.dispose();
+    expect(dispose).toHaveBeenCalledOnce();
+  } finally {
+    loader.mockRestore();
+  }
+});
+it('measures indexed and unindexed charts and projects boxes and unusable UVs', () => {
+  const g = new T.PlaneGeometry(2, 2);
+  expect(chartMeters(g)).toBeCloseTo(2);
+  expect(chartMeters(g.toNonIndexed())).toBeCloseTo(2);
+  expect(chartMeters(new T.BoxGeometry())).toBe(0);
+  const empty = g.clone();
+  empty.attributes.uv.array.fill(0);
+  expect(chartMeters(empty)).toBe(0);
+  expect(chartMeters(g.clone().deleteAttribute('uv'))).toBe(0);
+});
+
+import { coatChange } from '../src/experimental/materialsShelf/coats';
+it('restores one inherited slot without duplicating all the other images', () => {
+  const before = coatChange([], '', basic);
+  const restored = coatChange(before, '0.1:0');
+  expect(restored).toHaveLength(1);
+  expect(restored![0].original).toEqual(['0.1:0']);
+  expect(before![0].original).toBeUndefined();
+  expect(coatChange(restored, '0.1:0', basic)![0]).toEqual(before![0]);
+  expect(
+    encodeScene({
+      version: 1,
+      nodes: [{ ...box('parts'), surface: { ...box('parts').surface, coats: restored } }],
+    }),
+  ).toContain('0.1:0');
 });

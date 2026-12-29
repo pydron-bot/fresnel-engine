@@ -158,10 +158,11 @@ export function matchMap(name: string): { slot?: MapName; directX: boolean } {
     .pop()!
     .replace(/\.[^.]+$/, '')
     .toLowerCase()
+    .replace(/[_-]\d+k$/, '')
     .replace(/[^a-z0-9]/g, '');
   const patterns: [MapName, RegExp][] = [
     ['orm', /orm(?:\d+k?)?$|arm$|occlusionroughnessmetal(lic|ness)?/],
-    ['normal', /normal|nrm/],
+    ['normal', /normal|nrm|nor(?:gl|dx)$/],
     ['roughness', /rough/],
     ['metalness', /metal/],
     ['occlusion', /occlusion|ao(?:\d+k?)?$/],
@@ -170,14 +171,26 @@ export function matchMap(name: string): { slot?: MapName; directX: boolean } {
     ['opacity', /alpha|opacity|mask/],
     ['color', /color|colour|albedo|diffuse|diff$/],
   ];
-  return { slot: patterns.find(([, r]) => r.test(base))?.[0], directX: /(normal|nrm)(directx|dx)/.test(base) };
+  return { slot: patterns.find(([, r]) => r.test(base))?.[0], directX: /(normal|nrm|nor)(directx|dx)/.test(base) };
+}
+
+export function activeMap(f: Finish, key: MapName, phone: boolean) {
+  const images = f.images;
+  if (!images?.[key]) return false;
+  if (key === 'height') return !phone && f.relief !== 0;
+  if (key === 'normal') return f.normalStrength !== 0;
+  if (key === 'glow') return f.glow !== 0;
+  if (key === 'occlusion') return f.occlusionStrength !== 0;
+  if (key === 'orm')
+    return !images.roughness || !images.metalness || (!images.occlusion && f.occlusionStrength !== 0);
+  return true;
 }
 
 export function textureBytes(f: Finish, phone: boolean) {
   const unique = new Map<string, number>();
   for (const key of maps) {
     const image = f.images?.[key];
-    if (!image || (key === 'height' && phone)) continue;
+    if (!image || !activeMap(f, key, phone)) continue;
     const id = (key === 'color' ? 's' : 'l') + image.data;
     let w = image.width,
       h = image.height,
