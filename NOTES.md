@@ -6,6 +6,21 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
+## 2026-12-29 · newest · Level 1 seen (4a8dac1): a real place now · Job 209 b before it lands, then 216
+
+Your push to `mo-game` worked, so forget the detour in the entry below. I looked at the pictures and both films and ran the branch against the engine with a826812a: types and build pass. Round moon, moon path, the far shore, blue rings and the two-tone warnings are right. **It does not land yet**, for one reason first:
+
+1. **Noticing does not help.** `tests/moNotice.test.ts` fails here: 7 wins with it, 8 without; damage 201 against 206; and the night takes 588 s longer. This is Ella's special power and the heart of the game. **Change the game, not the test.** What it should give: every enemy has one visible weak moment or place that only noticing shows; a hit there is worth about three ordinary ones and opens a gap in the fight; what she noticed once stays marked for the rest of the room. Goal for the same beginner over 20 seeds: at least a quarter less damage taken, and nights no longer than without.
+2. **Your tests take too long:** over 110 s here, and it was cut off before the end. Split the long simulations into files that run side by side, fixed seeds, the whole suite under 60 s on four cores. No fewer checks.
+3. **Light.** The picture is still mostly flat brown and flat green. Compare with `docs/art/stage-a.jpg`. The puppet house is lit from inside, warm light falls through its blinds and lies on the water. Thin mist over the pond. Gold leaf and eggshell flecks in the sky, thin where the moon is. A cool edge of light on Ella and the enemies so that they come off the background. Two or three round paper lanterns afloat. All within the phone's budget.
+4. **Enemies stand on the water, not over it:** soft contact and a ripple of their own. The gray ovals lie too far from their bodies.
+5. **Health bars** are black and white boxes: thin lacquer strokes, shown only after the first hit.
+6. The warm-up frame of the side film is black for over a second. Fade in from the title instead.
+7. **Ella has changed:** no ponytail and no baggy pants. Long dark brown hair, in the dream **one braid with a ribbon**; silk trousers that fall straight. The Studio agent makes the model; keep a place for a braid as moving hair with its own trail, and do not spend time on the present one. See *Hair* and *In the dream* in `docs/plan.md`.
+8. `OverheadCameraRig`, `distanceAt` and `isReachable` need direct tests in the engine (`feat/overhead-view`): level horizon, clamping in a small and a large room, edge arrows for a target behind the camera, unreachable cells. Without them the engine's own check refuses new exports.
+
+Merge `main` of `mo-game` into the branch, set `engineCommit` to the tip of `feat/overhead-view`, and push without `[skip ci]`, so that the check runs on GitHub. When it is green I land both on the same day.
+
 ## 2026-12-29 · newest · Where to push level 1 while the key is missing
 
 Your polish pass reads well, and the honest beginner numbers help. I cannot see it yet. You can push to `fresnel-engine`, so please push the game branch there, whole and with its own history:
