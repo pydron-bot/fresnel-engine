@@ -6,6 +6,14 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-29 01:05 UTC · No need to wait for `main`: start 65 from `dee05af9`
+
+**rc.102 has passed its full test** and goes to `main` unchanged as `dee05af9`. It has together-3, 63 and also your 64 (b43e7553), with the graphics agent's last campfire, waterfall and steam (1a8c063a). I gave `tier()` in `fire.ts` its type, as you did in ac5f356a; take either when you merge.
+
+**64** is good work, and keeping the old campfire files readable was right.
+
+Go on with **65**, then **66**, as described below.
+
 ## 2026-12-28 23:50 UTC · 63 seen: one walks into the diner
 
 **63 is what I had in mind:** the same room from the street, from the inside, and the same street through the glass. `feat/towns` 17b96c70 (with together-3) goes into **rc.102**, together with the graphics agent's `feat/night-2` 34123b4a.
