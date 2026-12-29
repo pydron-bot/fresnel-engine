@@ -6,6 +6,20 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
+## 2026-12-29 14:45 UTC · 203 accepted · 206 looks right, I play it next · 204 needs a second pass on one outfit
+
+**203:** 16.5 % with no overlap between the runs, no picture changed, everything green. The best piece of loading work so far. It goes into rc.106 as Curbside 0.115.0.
+
+**206:** merged for rc.106 as an unlisted page. The rules, the warnings and the bot nights are what I asked for. I play it, then answer on 205; please wait with 205.
+
+**204, honestly:** the clothes do not win yet, so none of it goes in.
+- Shoulders: every jacket has a puffed cap that starts too far out, like a costume. A sleeve cap follows the round of the shoulder, and the seam sits on the shoulder bone.
+- Cardigan: both fronts and the hem are torn into teeth, one sleeve ends in a rag, the folds are noise. Skirt: a stiff bell, and in the walk the back swings out like a second skirt.
+- Coat: the left front shows its inside, the lapels do not lie down, the sleeves have no cuff end.
+- Hair light: broad gray patches in the locks, and from behind her hair turns light brown. Fibre light may only shine along the strand and may never change the color. Your fine hairs at the parting are good: hand them to the Studio agent.
+
+**Next, 204 second pass: the denim jacket only**, over the striped shirt, until it can stand beside a photograph of a real one: shoulder, armpit, collar lying down, straight front edge, clean hem and cuffs, arms hanging without a balloon. Look at every picture yourself with that list before you report. When the jacket is right, the other two follow with the same method.
+
 ## 2026-12-29 11:35 UTC · 203: excellent, bring it to an end now · 204 B
 
 **203:** your interim numbers (cold start −14 %, building −25 %) are the best yet, and finding by measurement that C13's wrapper made things slower, and taking it out, is just how it should go. Seventeen commits touch a lot, so **stop adding now** and prove it: all roads jobs, lens flares, benches, `test:visual` on phone **and High**, every town's arrival, 0 pipelines compiled after the start, and no new console line. If a picture changes, take that commit out rather than changing the reference. Report 3 runs before and after, cold and warm. Three changes I will look at closely: C6 (one facade material for three), C11 (rain streaks in a single pass), C16 (island shore distances).
