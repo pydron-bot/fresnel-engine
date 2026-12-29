@@ -1322,16 +1322,21 @@ function isLitNodeMaterial(m: THREE.Material): m is THREE.NodeMaterial {
  * opts it out). Run before the materials first compile (or behind a loading screen): adding a feature rebuilds a
  * material's shader. Returns how many materials it added the light to.
  */
-export function addWorldLightTo(root: THREE.Object3D, opts: WorldLightOptions = {}): number {
+export function addWorldLightTo(root: THREE.Object3D, opts: WorldLightOptions & { skipNoPrewarm?: boolean } = {}): number {
   let n = 0;
-  root.traverse((o) => {
+  const skip = opts.skipNoPrewarm === true;
+  const visit = (o: THREE.Object3D) => {
+    if (skip && o.userData?.noPrewarm) return;
     const mat = (o as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined;
-    if (!mat || !(o as THREE.Mesh).isMesh) return;
-    for (const m of Array.isArray(mat) ? mat : [mat]) {
-      if (!isLitNodeMaterial(m) || m.userData.noWorldLight || m.userData.worldLight || fx(m).has(WORLD_LIGHT_FEATURE)) continue;
-      addWorldLight(m, opts);
-      n++;
+    if (mat && (o as THREE.Mesh).isMesh) {
+      for (const m of Array.isArray(mat) ? mat : [mat]) {
+        if (!isLitNodeMaterial(m) || m.userData.noWorldLight || m.userData.worldLight || fx(m).has(WORLD_LIGHT_FEATURE)) continue;
+        addWorldLight(m, opts);
+        n++;
+      }
     }
-  });
+    for (const c of o.children) visit(c);
+  };
+  visit(root);
   return n;
 }

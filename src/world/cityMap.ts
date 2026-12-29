@@ -13,6 +13,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { RoadGraph, type NetworkEdgeInput, type NetworkNodeInput } from '../ai/roadGraph';
 import type { CollisionWorld } from '../physics/collision';
 import type { DistrictId } from './city';
+import type { PackedCityLots } from './cityPack.worker';
 import type { MapPropDef, MapSlipDef, Pt2 } from './mapTypes';
 export type { MapPropDef, MapSlipDef, Pt2 } from './mapTypes';
 import { PropInstancer } from './propInstancer';
@@ -226,6 +227,8 @@ export interface MapCityBuilderOptions {
   skipSearchlights?: boolean;
   /** Skip default building box meshes (still registers CollisionWorld OBBs & breachBuildings) when a custom cottage/building builder draws them. */
   skipLotBuildings?: boolean;
+  /** Optional worker-packed lot colliders & breach AABBs (`src/world/cityPack.worker.ts`, Job 201). */
+  prepackedLots?: PackedCityLots | null;
   /**
    * Skip the builder's own road surfaces, centrelines, junction pads and crossings, and the map's pads (car parks,
    * driveways), when the game paves the map itself (Curbside: the original's paving, ported 1:1).
@@ -1041,41 +1044,50 @@ export class MapCityBuilder {
     const awningItems: { mat: THREE.Matrix4; hex: number }[] = [];
     const upAxis = new THREE.Vector3(0, 1, 0);
 
+    const prepacked = opts.prepackedLots && opts.prepackedLots.flags.length === map.lots.length ? opts.prepackedLots : null;
     for (let i = 0; i < map.lots.length; i++) {
-      if (i % 24 === 23) yield 'the city: buildings';
+      if (!prepacked && i % 24 === 23) yield 'the city: buildings';
       const lot = map.lots[i];
       const isCottageLot = !lot.style;
       const pal = lot.style ? (styles[lot.style] ?? styles.downtown) : styles.residential;
-      const wallHex = opts.lotWallColour?.(lot, i) ?? (lot.kind === 'police'
-        ? 0x2b4c7e
-        : lot.kind === 'fire'
-          ? 0xa82424
-          : lot.kind === 'hospital'
-            ? 0xeef2f6
-            : lot.kind === 'lighthouse'
-              ? 0xfafaf9
-              : lot.wall !== undefined
-                ? lotWallPalette[Math.abs(lot.wall) % lotWallPalette.length]
-                : pal.walls[Math.floor((lot.seed || 0) * pal.walls.length) % pal.walls.length]);
+      const wallHex = opts.lotWallColour?.(lot, i) ?? (prepacked
+        ? prepacked.wallHex[i]
+        : (lot.kind === 'police'
+          ? 0x2b4c7e
+          : lot.kind === 'fire'
+            ? 0xa82424
+            : lot.kind === 'hospital'
+              ? 0xeef2f6
+              : lot.kind === 'lighthouse'
+                ? 0xfafaf9
+                : lot.wall !== undefined
+                  ? lotWallPalette[Math.abs(lot.wall) % lotWallPalette.length]
+                  : pal.walls[Math.floor((lot.seed || 0) * pal.walls.length) % pal.walls.length]));
 
-      const h = getMapLotHeight(lot);
+      const h = prepacked ? prepacked.numbers[i * 9 + 5] : getMapLotHeight(lot);
       let bg: THREE.BufferGeometry;
       const awnings: AwningSpan[] = [];
-      if (lot.kind !== 'lighthouse') {
-        const c = Math.abs(Math.cos(lot.rot || 0));
-        const sn = Math.abs(Math.sin(lot.rot || 0));
-        const hx = (lot.w * c + lot.d * sn) / 2;
-        const hz = (lot.w * sn + lot.d * c) / 2;
-        const district: BreachDistrict = (BREACH_DISTRICTS as readonly string[]).includes(lot.style ?? '') ? (lot.style as BreachDistrict) : 'residential';
+      if (prepacked ? (prepacked.flags[i] & 1) === 0 : lot.kind !== 'lighthouse') {
+        const hx = prepacked
+          ? prepacked.numbers[i * 9 + 6]
+          : (lot.w * Math.abs(Math.cos(lot.rot || 0)) + lot.d * Math.abs(Math.sin(lot.rot || 0))) / 2;
+        const hz = prepacked
+          ? prepacked.numbers[i * 9 + 7]
+          : (lot.w * Math.abs(Math.sin(lot.rot || 0)) + lot.d * Math.abs(Math.cos(lot.rot || 0))) / 2;
+        const district: BreachDistrict = prepacked
+          ? BREACH_DISTRICTS[prepacked.districtIdx[i]]
+          : ((BREACH_DISTRICTS as readonly string[]).includes(lot.style ?? '') ? (lot.style as BreachDistrict) : 'residential');
         this.breachBuildings.push({ minX: lot.x - hx, minZ: lot.z - hz, maxX: lot.x + hx, maxZ: lot.z + hz, height: h, district, wall: wallHex });
         this.breachAwnings.push(awnings);
       }
       if (opts.skipLotBuildings) {
         // Still register exact building collider in CollisionWorld when custom cottage/building meshes draw the lot
         if (collisionWorld) {
-          const tag = lot.kind === 'building' || lot.kind === 'house' || lot.kind === 'shop' ? 'building' : lot.kind;
-          if (lot.rot && Math.abs(lot.rot) > 1e-4) {
-            collisionWorld.addOrientedBox(lot.id, lot.x, lot.z, lot.w, lot.d, lot.rot, tag, h);
+          const isBldg = prepacked ? (prepacked.flags[i] & 2) !== 0 : (lot.kind === 'building' || lot.kind === 'house' || lot.kind === 'shop');
+          const tag = isBldg ? 'building' : lot.kind;
+          const oriented = prepacked ? prepacked.numbers[i * 9 + 8] > 0.5 : Boolean(lot.rot && Math.abs(lot.rot) > 1e-4);
+          if (oriented) {
+            collisionWorld.addOrientedBox(lot.id, lot.x, lot.z, lot.w, lot.d, lot.rot || 0, tag, h);
           } else {
             collisionWorld.addBoxCenter(lot.id, lot.x, lot.z, lot.w, lot.d, tag, h);
           }
