@@ -1,5 +1,9 @@
 # Studio work log
 
+## 71 · Fifties checked on b28ca5d9 · feat/studio-diner
+
+All 30 Studio scripts passed. I reviewed the first-hour captures and ran the room designer against the built site. Phone WebGL 2 and desktop WebGPU passed in software Chromium. All 26 views were inspected, including switching styles, the seat backs, till, door, saved room and original room. In this run the phone Fifties views peaked at 81 draws and 105,601 triangles in different frames. These are the built-site figures. The earlier 99,265 count was from the development run. Both were inside the original limits. The previous entry covers the unit run and intermittent gull check. No further code changes.
+
 ## Diner test run · Storm Rescue audio test can fail at random
 
 On b28ca5d9 the seventh unit group first failed at tests/stormSound.test.ts line 109, with 2 instead of more than 2. The first gull cry is due at 3 s. The gap can be up to 9.5 s, and a cry can contain just two notes. A check over 12.1 s can therefore hear only those two. The owner of that test could supply deterministic randomness. I left Storm Rescue and its test alone. The full group passed on an unchanged rerun. All eight groups together then had 6,647 passes and one existing skip. Type check, library, Studio, site and package checks passed. Studio scripts in progress.
