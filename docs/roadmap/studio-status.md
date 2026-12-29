@@ -1,5 +1,9 @@
 # Studio work log
 
+## 72 b · 18:20 correction · feat/mo-art at 9e629b88
+
+The [kitchen](https://github.com/pydron-bot/fresnel-engine/blob/feat/mo-art/docs/roadmap/mo/kitchen.jpg) now has Nana’s spaghetti, a coloring page with one flower still unfinished, crayons and Paps’s old golf ball. The [altar](https://github.com/pydron-bot/fresnel-engine/blob/feat/mo-art/docs/roadmap/mo/altar.jpg) has one small faded photograph of Ông ngoại as a young man. Merged 01a885b2 and checked both compressed images. This supersedes the pie and older portrait in the last entry.
+
 ## 72 b · family and faith · feat/mo-art at 77baaede
 
 [Review the twelve sheets](https://github.com/pydron-bot/fresnel-engine/tree/feat/mo-art/docs/roadmap/mo). The straight-roof stage faces a small stone church. Chú Tễu has a shirt and paddle. The kitchen includes Nana’s pie, the fridge snapshot with Nana and Paps facing away, the red-capped fish sauce and the parish calendar. The chapel has both views and one bell. Only Ông ngoại has a framed picture at home on the altar. It is an invented face for that picture. Girl B is unchanged. The two unchosen alternatives stay labeled.
