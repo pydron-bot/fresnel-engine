@@ -1,5 +1,7 @@
 # Sable shepherd
 
+[See the second fitting, including the phone coat and walking paws](fit/README.md). The pictures and counts below are from the first pass.
+
 [Design sheet](study.jpg) · [Words and credit](../../../../ASSETS_CREDITS.md#walking-shepherd) · [How to reproduce](../../../roadmap/from-pictures.md)
 
 I used the second of two studies. The withers are about 63 cm high. Chest width, leg spacing, muzzle and the slope of the neck come from the two elevations. The movement comes from the engine's existing animal skeleton and walker. Select **Shepherd → Play** to see one gait cycle per second. The turn sheet by itself says little about how weight shifts onto a paw.
