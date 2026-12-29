@@ -6,6 +6,10 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-29 · newest · The game teaches Vietnamese · for 74 and 75
+
+Read the new *Learning Vietnamese* in `docs/plan.md` (`mo-game`, `main`). After the sheets of 72 d and 75 a: about 30 small drawings **in Ella's own hand**, a child's pencil in pink and blue with few lines, one for each word (lamp, water, moon, star, rain, frog, duck, buffalo, door, house, fish …). They stand in her notebook and on the doors in the dream. No letters inside the pictures.
+
 ## 2026-12-29 · newest · STOP 72 c: Ella is eight years old · Job 72 d, a new sheet first
 
 The owner has decided: in the demo Ella is **8**, and her favorite colors are **pink and blue**. Do not bring the teenage model any closer to its sheet. Keep everything you learned on it: outline, flat two-tone color, overlay check, hair locks that follow, the moves.
