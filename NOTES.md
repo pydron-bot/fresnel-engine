@@ -6,6 +6,14 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
+## 2026-12-29 · newest · Ella is eight · pink and blue · the game teaches Vietnamese
+
+Read the new *Learning Vietnamese* and the changed *Look* in `docs/plan.md` (`mo-game`, `main`).
+- **She is 8,** about 1.28 m. A new model comes later; keep using the present one meanwhile, scaled to that height. Reach and speed in the rules stay as they are; the view comes closer, so that she fills as much of the picture.
+- **Pink and blue are hers** (gold line's glow, hat, helpers, buttons, health). **Vermilion with gold is danger.** Change it in 209.
+- Fit for a child of eight: enemies fold and flutter off, large letters, simple words, a gentle first level that nearly nobody loses.
+- **Job 215, with 214:** words as documents (picture, tones, sound, where found, where needed, when to return), the notebook as a picture dictionary, word doors, and **drawing a tone** with finger, mouse or stick: six strokes, recognized generously. Until there are recordings, the sound is a *đàn bầu* gliding in the shape of the tone; build it with the engine's sound tools. Pure rules with tests.
+
 ## 2026-12-29 · newest · What Ella loves · for 209, 211, 213, 214
 
 Read *What Ella loves* in `docs/plan.md` (`mo-game`, `main`). Everything our own invention, nothing from existing shows or films.
