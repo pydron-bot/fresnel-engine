@@ -189,19 +189,20 @@ function hash(n: number): number {
   return s - Math.floor(s);
 }
 /** `hash` at whole numbers, remembered: a bake asks for the same few thousand over and over. */
-const LATTICE = 1 << 16;
+const LATTICE = 1 << 18;
 let lattice: Float64Array | null = null;
 function latticeHash(n: number): number {
-  const i = n + LATTICE / 2;
+  const i = n + (LATTICE >> 1);
   if (i < 0 || i >= LATTICE) return hash(n);
-  lattice ??= new Float64Array(LATTICE).fill(-1);
-  return lattice[i] >= 0 ? lattice[i] : (lattice[i] = hash(n));
+  if (!lattice) lattice = new Float64Array(LATTICE).fill(-1);
+  const v = lattice[i];
+  return v >= 0 ? v : (lattice[i] = hash(n));
 }
 function vnoise(x: number, y: number): number {
   const xi = Math.floor(x), yi = Math.floor(y), fx = x - xi, fy = y - yi;
   const u = fx * fx * (3 - 2 * fx), v = fy * fy * (3 - 2 * fy);
-  const h = (i: number, j: number) => latticeHash(i * 57 + j * 131);
-  const a = h(xi, yi), b = h(xi + 1, yi), c = h(xi, yi + 1), d = h(xi + 1, yi + 1);
+  const base = xi * 57 + yi * 131;
+  const a = latticeHash(base), b = latticeHash(base + 57), c = latticeHash(base + 131), d = latticeHash(base + 188);
   return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
 }
 function fbm(x: number, y: number, oct: number): number {

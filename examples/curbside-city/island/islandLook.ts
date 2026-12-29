@@ -163,9 +163,31 @@ export function* islandLookSteps(map: CityMapFile, opts: IslandLookOptions = {})
   group.add(paving);
   disposables.push(geo, ...mats);
   yield 'the paving: its materials';
-  // Kerb stones over the paving, painted red where a hydrant must stay clear.
-  const hydrants = (map.props ?? []).filter((p) => p.kind === 'hydrant');
-  const noParking = (x: number, z: number) => hydrants.some((h) => Math.abs(h.x - x) < 4 && Math.abs(h.z - z) < 4);
+  // Kerb stones over the paving, painted red where a hydrant must stay clear (8 m grid: O(1) vs linear scan).
+  const HCELL = 8;
+  const hydrantGrid = new Map<number, { x: number; z: number }[]>();
+  const hkey = (cx: number, cz: number) => (cx + 4096) * 8192 + cz + 4096;
+  for (const h of (map.props ?? [])) {
+    if (h.kind !== 'hydrant') continue;
+    const k = hkey(Math.floor(h.x / HCELL), Math.floor(h.z / HCELL));
+    let list = hydrantGrid.get(k);
+    if (!list) hydrantGrid.set(k, (list = []));
+    list.push(h);
+  }
+  const noParking = (x: number, z: number): boolean => {
+    const cx = Math.floor(x / HCELL), cz = Math.floor(z / HCELL);
+    for (let dx = -1; dx <= 1; dx++) {
+      for (let dz = -1; dz <= 1; dz++) {
+        const list = hydrantGrid.get(hkey(cx + dx, cz + dz));
+        if (!list) continue;
+        for (let i = 0; i < list.length; i++) {
+          const h = list[i];
+          if (Math.abs(h.x - x) < 4 && Math.abs(h.z - z) < 4) return true;
+        }
+      }
+    }
+    return false;
+  };
   const kerbLines = yield* pavingKerbSteps(graph, map.pads ?? [], city, noParking, opts.lift?.grid.cell);
   yield* laid.layKerbs(kerbLines);
   const kerbs = yield* kerbSteps(kerbLines, {
@@ -387,7 +409,7 @@ function* contactShadows(rects: ReadonlyArray<{ minX: number; minZ: number; maxX
       let l = a[at], c = l;
       for (let i = 0; i < n; i++) {
         const r = i < last ? a[at + i + 1] : c;
-        a[at + i] = ((l + c + r + 1) / 3) | 0;
+        if (l !== c || c !== r) a[at + i] = ((l + c + r + 1) / 3) | 0;
         l = c;
         c = r;
       }
@@ -397,15 +419,18 @@ function* contactShadows(rects: ReadonlyArray<{ minX: number; minZ: number; maxX
       if (z % 256 === 255) yield NAME;
       const at = z * n, below = z < last ? at + n : at;
       line.set(a.subarray(at, at + n));
-      for (let i = 0; i < n; i++) a[at + i] = ((above[i] + line[i] + a[below + i] + 1) / 3) | 0;
+      for (let i = 0; i < n; i++) {
+        const av = above[i], lv = line[i], bv = a[below + i];
+        if (av !== lv || lv !== bv) a[at + i] = ((av + lv + bv + 1) / 3) | 0;
+      }
       [above, line] = [line, above];
     }
   }
   const data = new Uint8Array(n * n * 4);
+  const out32 = new Uint32Array(data.buffer);
   for (let i = 0; i < n * n; i++) {
     if (i % 0x40000 === 0) yield NAME;
-    data[i * 4] = (a[i] + 128) >> 8;
-    data[i * 4 + 3] = 255;
+    out32[i] = 0xff000000 | ((a[i] + 128) >> 8);
   }
   const tex = new THREE.DataTexture(data, n, n, THREE.RGBAFormat, THREE.UnsignedByteType);
   tex.minFilter = tex.magFilter = THREE.LinearFilter;
