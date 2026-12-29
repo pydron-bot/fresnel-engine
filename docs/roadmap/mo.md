@@ -104,7 +104,7 @@ Pairs do more together, for example Rising Water with the turtle's split throw: 
 
 Five of these eight, in a new order every night. Each door shows what waits behind it.
 
-**Room to move.** Fight rooms are about 40–50 m wide and 25–32 m deep, five to seven times the area of the first gray version. The view follows her and leans a little ahead of where she runs. It takes her six to seven seconds to cross a room, not three. The chapel, the pavilion and the boss stay smaller on purpose.
+**Room to move.** Fight rooms are about 40–50 m wide and 25–32 m deep, three to five times the area of the first gray version. The view follows her and leans a little ahead of where she runs. It takes her six to seven seconds to cross a room, not three. The chapel, the pavilion and the boss stay smaller on purpose.
 
 **Built anew every night, from pieces made by hand.** Each room has eight to twelve pieces (a jetty, a row of desks, a market lane, a gate with stars), each good to fight in. The night's seed picks four to six, turns and joins them, closes the outline and places things to break, hide behind and use. Rules check every result: no dead ends, no gap narrower than 2.5 m, every spot reachable, always an open place of at least 12 × 9 m. Boxes scattered at random are not a room.
 
