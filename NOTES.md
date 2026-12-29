@@ -6,6 +6,12 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
+## 2026-12-29 · Job 200: a second try alongside
+
+The owner has asked the Studio agent to try one woman as well, in its own way (its Job 68). Please keep to your own way in 200, so that there are two to choose from; the better parts of both can be joined afterwards.
+
+So that they can be laid side by side: 720 by 720 pixels, 85 mm, from 1.3 m, cream backdrop `#f2eae0`; front, three quarter and side, calm and smiling, High and phone. High up to 150,000 triangles, phone up to 25,000 and 12 draws. Everything else as below, and 199 still comes first.
+
 ## 2026-12-29 03:30 UTC · 196, 197, 198 seen; Jobs 199, 200, 201
 
 - **197:** good. The first ten seconds are calmer than in rc.102 and everything is there at once. One thing stops it from going out, see 199.
