@@ -2,6 +2,7 @@ import * as T from 'three/webgpu';
 import { buildHumanoidRig, humanoidDims, HUMANOID_BONES, type HumanoidRig } from '../../src/assets/humanoid/rig';
 import { Pattern, type Point } from './pattern';
 import { portrait } from './head';
+import { drawnLines } from './lines';
 import { clothes } from './clothes';
 
 function props(rig: HumanoidRig, close: boolean) {
@@ -99,7 +100,12 @@ export function createMoGirl(close = false) {
   const group = new T.Group();
   group.add(rig.root);
   const skeleton = new T.Skeleton(HUMANOID_BONES.map((k) => rig.bones[k] as T.Bone));
-  const cloth = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, side: T.DoubleSide });
+  const cloth = new T.MeshStandardMaterial({
+    map: drawnLines(),
+    vertexColors: true,
+    roughness: 0.8,
+    side: T.DoubleSide,
+  });
   const leaf = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.52, side: T.DoubleSide });
   function attach(name: string, geometry: T.BufferGeometry, material: T.Material) {
     const mesh = new T.SkinnedMesh(geometry, material);
@@ -112,7 +118,7 @@ export function createMoGirl(close = false) {
     const g = new Pattern(close);
     portrait(g);
     clothes(g, night);
-    return attach(night ? 'Dream' : 'Morning', g.geometry(), cloth);
+    return attach(night ? 'Dream' : 'Morning', g.geometry(night), cloth);
   }
   const day = outfit(false),
     night = outfit(true);
@@ -148,6 +154,7 @@ export function createMoGirl(close = false) {
     dress,
     dispose() {
       for (const m of [night, day, gear]) m.geometry.dispose();
+      cloth.map?.dispose();
       cloth.dispose();
       leaf.dispose();
       skeleton.dispose();

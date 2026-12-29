@@ -1,6 +1,7 @@
 import * as T from 'three/webgpu';
 import { HUMANOID_BONES, type HumanoidBone as Bone } from '../../src/assets/humanoid/rig';
 
+import { inkCoordinates } from './lines';
 // Model-space measurements in millimetres. X points to the character's left.
 export type Point = [x: number, y: number, z: number];
 export type Section = [y: number, halfWidth: number, depth: number, x?: number, z?: number];
@@ -82,12 +83,19 @@ export class Pattern {
     );
   }
 
-  geometry() {
+  geometry(night = false) {
     const g = new T.BufferGeometry();
     g.setAttribute('position', new T.Float32BufferAttribute(this.points, 3));
     g.setAttribute('color', new T.Float32BufferAttribute(this.colors, 3));
     g.setAttribute('skinIndex', new T.Uint16BufferAttribute(this.ids, 4));
     g.setAttribute('skinWeight', new T.Float32BufferAttribute(this.weights, 4));
+    const coords = [];
+    for (let i = 0; i < this.points.length; i += 3) {
+      coords.push(
+        ...inkCoordinates([this.points[i] * 1000, this.points[i + 1] * 1000, this.points[i + 2] * 1000], night),
+      );
+    }
+    g.setAttribute('uv', new T.Float32BufferAttribute(coords, 2));
     g.setIndex(this.triangles);
     g.computeVertexNormals();
     return g;
