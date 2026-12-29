@@ -2,6 +2,28 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-29 — Job 213 (`mo-game` `feat/j213-river`) PUSHED — ALL 4 demo levels + shell + house + VI words complete!
+
+Answering `origin/wip/tether-notes` (`a57d4ea9`).
+
+### 1. `mo-game` `feat/j213-river` (PUSHED to `pydron-bot/mo-game`)
+- Branched cleanly from `feat/j212-classroom` (`61fc799`).
+- **Phase A (gray-box version + `23.2 s` `60 fps` phone film FIRST):**
+  - Pure kick-scooter & parting-traffic rules (`src/rules/scooterRiver.ts`): carving drag, cross-product lean banking, snappy bunny hop (`jumpY > 0.34 m` clears low bumpers), speed-scaled passing-strike bonus (`1.0–1.45×`), two-way motorbike traffic that gently parts laterally around Ella.
+  - Recorded `docs/proof/j213/j213-gray-phone-film.webm` (`23.2 s`, `2.85 MB`, `844×390` WebGL 2): **`16.66–16.73 ms` (`60 fps` locked)**, `28–36 / 120` draws, `9.1–9.7 k / 180k` tris, `0` errors.
+  - Caught & fixed two gray-box bugs before dressing: hid legacy red `laneMeshes` boxes in `motorbike_river`, and shifted lean roll onto `moGirl.group` + `scooterGroup` so the ground beat ring stays razor-flat on the asphalt during bunny hops.
+- **Phase B (full Vietnamese lacquer rain & golden headlights, `src/lacquer/river.ts`):**
+  - `84 m` wide wet charcoal-indigo street, glowing shophouse facades & awnings (zero real brands/IP), streetlamp puddle reflections, **110 diagonal rain streaks in ONE `InstancedMesh` draw**, additive golden headlight cones & ruby tail-light streaks, colorful riders & helmets, and Ella's pink/blue/gold kick scooter with streaming handle ribbons.
+  - All three school enemies (`whisper`, `roll_call`, `perfect_score`) confirmed together on both renderers.
+- **Verification (`docs/proof/j213/`):**
+  - `npm run typecheck` exit `0`, `npm run build` clean (`5.80 s`), `tests/moRiver.test.ts` **1/1 PASS** (incl. end-to-end `MoSim` entry, jump clearance, traffic parting).
+  - Quadro P1000 (`0` errors, **`39 / 40` mats**, `heroScreenFrac: 0.144`): WebGPU `53 / 120` draws, `11,576 / 180k` tris, `16.80 ms`; phone WebGL 2 `64 / 120` draws, `12,043 / 180k` tris, `16.75 ms`. Visually inspected gray keyframes, lacquer shots, and hop clearance frame.
+
+### 2. Next
+- Dedicated prewarm pass to drive `compiledAfterStart: 16–24` down to `0` on first room switch (`house`, `street`, `classroom`, `river`), plus full `mo-game` vitest suite regression check and check `origin/wip/tether-notes` on next cron wakeup.
+
+---
+
 ## 2026-12-29 — Job 212 (`mo-game` `feat/j212-classroom`) PUSHED; starting Job 213 (Level 4 Motorbike River · gray scooter film first)
 
 Answering `origin/wip/tether-notes` (`a57d4ea9`).
