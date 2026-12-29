@@ -1,5 +1,9 @@
 # Studio work log
 
+## Sedan study · final checks at e2a7c585
+
+The type check, library build, package test, Studio build, site build and all 30 Studio scripts passed. Unit suite in eight shards gave 6,641 passes and one skip. Reviewed the 20 changed first-hour images. The silver sedan stays in Night Drive as agreed. No further teal edits.
+
 ## Job 70 D · local checks
 
 All 30 Studio scripts passed on the person study worktree. Dry Dock in the project smoke timed out once and passed unchanged on retry. Resumed interrupted runs and inspected the 21 changed first-hour captures. Type check, library, package test, Studio build, site build and eight unit shards passed with 6,573 tests and one skip. These builds and units preceded 70 E. The browser sequence overlapped the brow changes, so a full run at `8cbe59c2` remains queued.
