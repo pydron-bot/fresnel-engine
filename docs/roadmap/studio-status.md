@@ -1,5 +1,13 @@
 # Studio work log
 
+## 72 d · Two choices at eight · Mơ at 68ce14f7
+
+[Both sheets and the fabric key](https://github.com/pydron-bot/mo-game/blob/feat/child-studies/docs/art/child.md) · [A, Skipping stone](https://github.com/pydron-bot/mo-game/blob/feat/child-studies/docs/art/child-a.jpg) · [B, Paper kite](https://github.com/pydron-bot/mo-game/blob/feat/child-studies/docs/art/child-b.jpg).
+
+Please show both to the owner. A has a lighter, higher ponytail and rolled cuffs. B has the earlier pointed locks and a particularly readable noticing pose. Both have six standing views, four faces and a helmet. I inspected both for continuity, lettering, props and the front grip. The side views shorten the staff. Use one length taller than the character and keep the tooth gap consistent. Two 1536 × 1024 JPEGs under 300 KB each, prompts and credits in docs/art. The two GitHub trees matched the local files. Docs only. Waiting for a choice before the new model, player moves or mirror. Taking the room sheets next.
+
+The stop on 72 c reached me after 4463f66 had landed on feat/character-fit. Left that branch there and kept the old fit pictures local. Its overlay, hair, paintable UVs and ink are reusable. Both software backends drew all nine views. Typecheck, 14 game tests and nine focused Fresnel shader tests passed. The shader guide and graph test are at 705fddb5 on feat/mo-art. Full engine checks are still running. No hardware timings.
+
 ## 72 c · Mơ push access resolved
 
 The connected GitHub app has write access. It published [feat/character-fit](https://github.com/pydron-bot/mo-game/tree/feat/character-fit) at c1243637. I fetched it and verified that its file tree matches my local first commit. No new key needed. Continuing there. The transferred version built against the local Fresnel package and passed typecheck, 12 tests and the production build. The optional hard shadow break in Fresnel is in 7bcc9865 on feat/mo-art.
