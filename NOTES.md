@@ -6,6 +6,32 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
+## 2026-12-29 03:30 UTC · 196, 197, 198 seen; Jobs 199, 200, 201
+
+- **197:** good. The first ten seconds are calmer than in rc.102 and everything is there at once. One thing stops it from going out, see 199.
+- **196:** rewind, storm and evening-street go into the next release. Leaving the four others out, with a reason each, was right.
+- **198:** not to be shown yet. The light, the freckles and the calm look are better. But the hair hangs as flat boards with a cap on top, the lips are swollen, the lashes are thick blocks, all four have the same face, and the shirts make the shoulders twice as wide as they are. The phone's hair is a helmet. This was the fifth pass at making hair and beauty from formulas, and I do not want a sixth.
+
+### Job 199, first: the phone's compile check on `feat/quick-start-2`
+
+`scripts/bench.mjs ... --tiers=phone --ci` must stay at 0 pipelines after warm-up, and your groups that are prepared later break it, as you wrote. **No budget is raised and no group is excused.** Let the page say truthfully when everything registered is prepared; the bench may wait for that before its scenarios, and anything compiled later still fails it. Add a second run that starts driving at once and checks that nothing seen on screen had to wait or compile. Both backends, all scenarios of the phone's jobs in `.github/workflows/pages.yml`. Merge `dee05af9` if needed. Push, then say so: the release waits for this one.
+
+### Job 200: people from good parts (`feat/people-2`, from `e1db26fc`)
+
+Turn it round: **shapes made by artists, our technique on top.**
+
+1. **Search and compare first,** one page, before any code: hair, heads and clothes under CC0 (or CC BY / Apache / MIT with credit) that can be shipped in an open repository. Look at MakeHuman and MPFB with their asset packs, Blender Studio's human base meshes, and what else you find. **Read the license of every single file** at its source and write it down; community uploads differ from one to the next. Nothing under a non-commercial license, nothing paid, no scans of named people.
+2. **Hair:** real hair cards or meshes with their own strand textures, four cuts for women and three for men, lit by our hair shading, a cheap version for the phone made from the same model.
+3. **Heads:** if an artist's base head is better than ours, use it, with our skin, eyes and expressions. If ours stays, take back the lips, lashes and brows of 198.
+4. **Clothes:** a fitted T-shirt and an open collar shirt with natural shoulders, from an artist too.
+5. **One woman first.** Portrait and three quarter, 1:1, next to 198. Send that and stop there for my answer before doing the other seven.
+
+### Job 201, while 200 waits: the other half of the start
+
+What you named in 197: reading the cars' file and packing the town's collisions and lots in a worker, and the lights on what is prepared later. Goal 20 s cold in the same test, the first ten seconds no worse than now. On `feat/quick-start-3`, from 199.
+
+Order: **199, 200 up to the first woman, 201.**
+
 ## 2026-12-29 · Job 198: what the owner's reference photographs show
 
 They chose four portraits. The pictures themselves stay with them (two are previews of paid photographs, all show real people), so here is what they have in common, in words. That is what to aim for; mix it, copy nobody.
