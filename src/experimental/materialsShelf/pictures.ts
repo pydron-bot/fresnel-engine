@@ -162,14 +162,14 @@ export function matchMap(name: string): { slot?: MapName; directX: boolean } {
     .replace(/[^a-z0-9]/g, '');
   const patterns: [MapName, RegExp][] = [
     ['orm', /orm(?:\d+k?)?$|arm$|occlusionroughnessmetal(lic|ness)?/],
-    ['normal', /normal|nrm|nor(?:gl|dx)$/],
-    ['roughness', /rough/],
-    ['metalness', /metal/],
-    ['occlusion', /occlusion|ao(?:\d+k?)?$/],
-    ['height', /displace|height|bump|disp$/],
-    ['glow', /emiss|glow/],
-    ['opacity', /alpha|opacity|mask/],
-    ['color', /color|colour|albedo|diffuse|diff$/],
+    ['normal', /(?:normal|nrm|nor)(?:directx|dx|gl|opengl)?$/],
+    ['roughness', /rough(?:ness)?$/],
+    ['metalness', /metal(?:lic|ness)?$/],
+    ['occlusion', /(?:occlusion|ao)(?:\d+k?)?$/],
+    ['height', /(?:displacement|displace|height|bump|disp)$/],
+    ['glow', /(?:emissive|emission|glow)$/],
+    ['opacity', /(?:alpha|opacity|mask)$/],
+    ['color', /(?:color|colour|albedo|diffuse|diff)$/],
   ];
   return { slot: patterns.find(([, r]) => r.test(base))?.[0], directX: /(normal|nrm|nor)(directx|dx)/.test(base) };
 }
