@@ -1,5 +1,13 @@
 # Studio work log
 
+## 72 e · family revision 7b3e518b · 75 a · hall adcb904a
+
+[All five adults](https://github.com/pydron-bot/mo-game/blob/7b3e518b/docs/art/family.jpg) · [Memory, hands and five expressions](https://github.com/pydron-bot/mo-game/blob/7b3e518b/docs/art/family-memory.jpg) · [Comparison notes](https://github.com/pydron-bot/mo-game/blob/7b3e518b/docs/art/family.md)
+
+On feat/family-studies the new row is Bà ngoại. The silver waves, glasses, pearls, stand collar, black band, folded hands and smile match closely. Her head is smaller and the eye lines simpler. Paps has a short trimmed mustache and tiny patch, rectangular frames and a clear jaw. Nana's hair is straight, Dad's is cropped. I checked the comparison at full size locally. Automatic approval review refused publishing a combined picture containing the reference, so I left that picture local. Only the new drawings and written comparison are in the branch. Waiting for review before adult modeling.
+
+[Hall review](https://github.com/pydron-bot/mo-game/blob/adcb904a/docs/art/hall-review.jpg) on feat/house-studies now uses the updated unmodified camera. White walls, smaller paler tiles, five clovers in a group beside the front door, no clock or vent. I checked opacity at 0, 50 and 100 percent in Chromium and redid the wall once. About seven pixels remain at the left corner and eight at the stair nose. The next rooms are in progress. Three-wheel note received.
+
 ## 72 g · head and shoulders ready for review · ed323d59
 
 [Four drawing and model pairs](https://github.com/pydron-bot/mo-game/blob/ed323d59/docs/art/fit/portrait.jpg) · [Bowl and fingers](https://github.com/pydron-bot/mo-game/blob/ed323d59/docs/art/fit/lift.jpg) · [Glance](https://github.com/pydron-bot/mo-game/blob/ed323d59/docs/art/fit/look.jpg) · [Reproduce](https://github.com/pydron-bot/mo-game/blob/ed323d59/docs/art/child-model.md)
