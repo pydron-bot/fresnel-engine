@@ -1,5 +1,9 @@
 # Studio work log
 
+## Night Drive · regression results at ebcdc468
+
+Typecheck, library, package, Studio and site builds passed. The eight unit shards passed 6,650 tests with one skip. All 30 Studio scripts passed, with interrupted steps retried unchanged. Checked 20 changed first-hour images across phone and desktop. No hardware timings.
+
 ## 70 C · Brick’s crown · feat/studio-person-2 at d0d6c55c
 
 [Previous and lower fits](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-person-2/docs/benchmarks/studio-person/cast/README.md#bricks-crown). Lowered the crown 20 mm, broadened the upper skull and dropped the hairline at the temples. No changes to the other three. Direct strict check and 20 focused tests passed. The two Brick groups passed and I inspected all 40 images, software WebGL 2 and WebGPU. Triangle and draw counts unchanged. Full checks queued.
