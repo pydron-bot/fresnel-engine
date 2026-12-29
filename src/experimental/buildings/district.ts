@@ -208,7 +208,7 @@ function atlas(
 }
 export interface DistrictOptions {
   /** Optional smaller atlas for the phone town preview. */
-  atlasSide?: 1536 | 2048 | 4096;
+  atlasSide?: 768 | 1536 | 2048 | 4096;
   /** Optional live night blend for a daylight atlas. Zero at noon, one at night. */
   night?: T.Node<'float'>;
   /** Multiplies the painted colour: a shadow term, for example. The paint already carries the light of each side. */
