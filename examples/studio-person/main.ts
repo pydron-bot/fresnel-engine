@@ -1,5 +1,6 @@
 import * as T from 'three/webgpu';
 import { face, complexion, eyes, smile } from './head';
+import { hair } from './hair';
 import { dress } from './body';
 import type { Pose } from './mesh';
 import image from './study.png?url';
@@ -30,7 +31,13 @@ const live = document.querySelector<HTMLButtonElement>('#live')!;
 function create(phone: boolean) {
   const ocular = eyes(phone);
   const skin = face(phone);
-  return [skin.build(complexion(atlas), 'Face'), ocular.eyes, smile(ocular.lashes, phone), ...dress(atlas, phone)];
+  return [
+    skin.build(complexion(atlas), 'Face'),
+    ocular.eyes,
+    smile(ocular.lashes, phone),
+    ...dress(atlas, phone),
+    hair(phone),
+  ];
 }
 const builds = new Map<boolean, ReturnType<typeof create>>();
 let current: ReturnType<typeof create> = [];

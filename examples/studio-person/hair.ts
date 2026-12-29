@@ -1,0 +1,311 @@
+import * as T from 'three/webgpu';
+import { Surface, xyz, canvasMap, smooth, lerp } from './mesh';
+
+// Follow the fibres down the lock. Stagger the bands of reflected light
+// across individual fibres so adjacent locks don't share a painted stripe.
+function chestnut() {
+  let state = 5432;
+  function rand() {
+    state = (1664525 * state + 1013904223) >>> 0;
+    return state / 4294967296;
+  }
+  const map = canvasMap(512, 1024, (c) => {
+    c.fillStyle = '#3e2216';
+    c.fillRect(0, 0, 512, 1024);
+    for (let i = 0; i < 1950; i++) {
+      const x = rand() * 540 - 14;
+      const w = 0.5 + rand() * 2.3;
+      const swish = rand() * 6;
+      const glow = 0.42 + rand() * 0.85 + 0.07 * Math.sin(0.17 * x) + 0.04 * Math.sin(0.48 * x);
+      const offset = 0.036 * Math.sin(x * 0.032) + 0.02 * rand();
+      const g = c.createLinearGradient(0, 0, 0, 1024);
+      for (const [f, b] of [
+        [0, 0.35],
+        [0.16, 0.67],
+        [0.23, 1.28],
+        [0.3, 0.84],
+        [0.43, 0.69],
+        [0.54, 1.1],
+        [0.64, 0.65],
+        [0.76, 0.91],
+        [0.88, 0.55],
+        [1, 0.35],
+      ]) {
+        const h = glow * b;
+        g.addColorStop(T.MathUtils.clamp(f + offset, 0, 1), 'rgb(' + 103 * h + ',' + 66 * h + ',' + 47 * h + ')');
+      }
+      c.strokeStyle = g;
+      c.lineWidth = w;
+      c.beginPath();
+      c.moveTo(x, 0);
+      c.bezierCurveTo(x + 11 + swish, 310, x - 21 - swish, 570, x, 1024);
+      c.stroke();
+    }
+  });
+  map.wrapS = T.RepeatWrapping;
+  return map;
+}
+
+export function hair(phone: boolean) {
+  const locks = new Surface();
+  let index = 0;
+  function lock(path: number[][], w: number, h: number, light: number, twist: number, fly = false) {
+    const n = ++index;
+    const guide = new T.CatmullRomCurve3(path.map(([x, y, d]) => xyz(x, y, d)));
+    const steps = phone ? 22 : 48;
+    const sides = phone ? 6 : 12;
+    // Parallel-transport a transverse frame so it survives vertical tangents
+    // and bends over the ear without flipping the texture at an inflection.
+    const frames = guide.computeFrenetFrames(steps, false);
+    const offset = n * 0.354;
+    function strand(u: number, v: number, j: number, extra = 0) {
+      const t = guide.getPointAt(v);
+      const theta = 2 * Math.PI * u + twist * v + n;
+      const fullness = (0.17 + 0.83 * smooth(v, 0, 0.18)) * Math.pow(1 - smooth(v, 0.63, 1), 0.54);
+      t.addScaledVector(frames.normals[j], ((w + extra) * fullness * Math.cos(theta)) / 3200);
+      t.addScaledVector(frames.binormals[j], ((h + extra) * fullness * Math.sin(theta)) / 3200);
+      return t;
+    }
+    locks.grid(sides, steps, (u, v, i, j) => {
+      const p = strand(u, v, j);
+      const normal = p.clone().sub(guide.getPointAt(v)).normalize();
+      const shine = 0.58 + 0.38 * normal.dot(new T.Vector3(-0.4, 0.5, 0.76)) + 0.19 * Math.sin(17 * v + n);
+      const color = new T.Color().setScalar(light * Math.max(0.21, shine));
+      return { p, uv: [u + offset, 1 - v * (0.93 + 0.06 * Math.sin(n))], color };
+    });
+    if (!fly) return;
+    // Thin tapered outer strands lift away, cross, then settle again.
+    for (let k = 0; k < (phone ? 4 : 14); k++) {
+      const a = n * 23.17 + k * 3.37;
+      locks.grid(1, steps, (u, v, i, j) => {
+        const t = a + 0.045 * Math.sin(v * 7 + a);
+        const height = (11 + 7 * Math.sin(a)) * Math.sin(v * 6 + a) + 14;
+        const p = strand(t + u * 0.006, v, j, height);
+        return { p, uv: [t, 1 - v], color: new T.Color().setScalar(0.68 + 0.43 * Math.sin(a)) };
+      });
+    }
+  }
+  // Underlayer fans out from the part to the nape, leaving room for the collar.
+  for (let i = -5; i <= 5; i++) {
+    const a = i * 0.35,
+      x = Math.sin(a),
+      z = Math.cos(a);
+    lock(
+      [
+        [26, 97, 1010],
+        [x * 112, 23, 1130 + z * 68],
+        [x * 216, 95, 1180 + z * 202],
+        [x * 256, 276, 1200 + z * 252],
+        [x * 270, 503, 1210 + z * 282],
+        [x * 256, 633, 1184 + z * 270],
+        [x * 285, 774, 1180 + z * 260],
+        [x * 230, 861 + 48 * Math.sin(i * 6.9), 1140 + z * 232],
+      ],
+      90,
+      78,
+      0.62 + 0.19 * Math.sin(i * 5),
+      2.2,
+      Math.abs(i) > 2,
+    );
+  }
+  for (const s of [-1, 1]) {
+    // Tuck the right-hand waves behind the cheekbone and expose the temple.
+    if (s > 0) {
+      for (let i = 0; i < 4; i++) {
+        const z = i * 41;
+        lock(
+          [
+            [39, 165, 960],
+            [104, 77, 921 + z],
+            [194, 127, 954 + z],
+            [233, 234, 1045 + z],
+            [238, 345, 1131 + z],
+            [264 + 8 * i, 479, 1164 + z],
+            [240 + i * 14, 648, 1113 + z],
+            [278 + i * 6, 776, 1131 + z],
+            [185 + i * 28, 832 + 36 * Math.sin(i * 7), 1185 + z],
+          ],
+          61,
+          47,
+          0.83 + i * 0.04,
+          -2,
+          true,
+        );
+      }
+      lock(
+        [
+          [27, 162, 933],
+          [101, 111, 913],
+          [167, 165, 912],
+          [218, 249, 987],
+          [246, 370, 1053],
+          [261, 461, 1062],
+          [219, 584, 1014],
+          [198, 712, 1026],
+          [245, 831, 1058],
+          [221, 920, 1086],
+        ],
+        37,
+        31,
+        1.16,
+        2,
+        true,
+      );
+      lock(
+        [
+          [21, 161, 919],
+          [93, 123, 895],
+          [161, 165, 906],
+          [209, 249, 962],
+          [222, 315, 1012],
+          [208, 450, 996],
+          [238, 535, 969],
+          [224, 645, 944],
+          [193, 708, 930],
+        ],
+        12,
+        10,
+        0.92,
+        1,
+        true,
+      );
+      lock(
+        [
+          [61, 156, 940],
+          [176, 173, 927],
+          [220, 303, 1000],
+          [222, 441, 999],
+          [214, 513, 960],
+          [201, 575, 985],
+        ],
+        5,
+        5,
+        1.02,
+        1,
+      );
+      continue;
+    }
+    const sweep = -35;
+    for (let k = 0; k < 4; k++) {
+      const d = k * 64;
+      lock(
+        [
+          [31, 177, 938 + d],
+          [s * 68, 65 + sweep, 875 + d],
+          [s * 173, 86 + sweep + 9 * k, 878 + d],
+          [s * (252 + 4 * k), 204, 905 + d],
+          [s * (265 + 10 * k), 326 + 30 * k, 963 + d],
+          [s * (276 + 12 * Math.sin(k)), 472, 979 + d],
+          [s * (230 + 22 * k), 579 + 28 * k, 940 + d],
+          [s * (240 + 21 * k), 735, 966 + d],
+          [s * (131 + 44 * k), 864 + 62 * Math.sin(k * 9 + s), 985 + d],
+        ],
+        65,
+        58,
+        0.92 + Math.cos(k * 8 + s) * 0.21,
+        -1.2 * s,
+        true,
+      );
+    }
+    lock(
+      [
+        [39, 162, 945],
+        [s * 59, 95 + sweep, 858],
+        [s * 156, 124 + sweep, 829],
+        [s * 229, 214, 852],
+        [s * 256, 363, 899],
+        [s * 212, 467, 932],
+        [s * 239, 628, 894],
+        [s * 288, 746, 912],
+        [s * 196, 853, 919],
+        [s * 204, 938, 932],
+      ],
+      36,
+      38,
+      1.22,
+      s * 2,
+      true,
+    );
+    lock(
+      [
+        [46, 160, 948],
+        [s * 94, 109 + sweep, 881],
+        [s * 203, 189 + sweep, 867],
+        [s * 238, 289, 885],
+        [s * 214, 405, 882],
+        [s * 203, 527, 902],
+        [s * 229, 641, 884],
+        [s * 203, 734, 871],
+      ],
+      18,
+      16,
+      0.94,
+      s * 2,
+      true,
+    );
+    lock(
+      [
+        [33, 144, 960],
+        [s * 102, 76 + sweep, 851],
+        [s * 175, 148 + sweep, 816],
+        [s * 206, 240, 826],
+        [s * 153, 326, 818],
+        [s * 189, 439, 841],
+        [s * 242, 518, 905],
+      ],
+      9,
+      7,
+      1.13,
+      s,
+      true,
+    );
+  }
+  lock(
+    [
+      [12, 157, 967],
+      [-32, 94, 890],
+      [-115, 135, 815],
+      [-239, 193, 816],
+      [-269, 263, 818],
+      [-230, 390, 901],
+      [-252, 498, 895],
+    ],
+    10,
+    8,
+    1.1,
+    2,
+    true,
+  );
+  lock(
+    [
+      [6, 156, 969],
+      [-85, 54, 879],
+      [-194, 115, 845],
+      [-202, 224, 798],
+      [-153, 311, 801],
+      [-171, 424, 845],
+    ],
+    4,
+    4,
+    1.1,
+    2,
+  );
+  lock(
+    [
+      [37, 164, 938],
+      [88, 136, 881],
+      [193, 162, 913],
+      [240, 364, 1002],
+      [205, 480, 961],
+      [228, 592, 979],
+    ],
+    4,
+    4,
+    1.05,
+    1,
+  );
+  return locks.build(
+    new T.MeshBasicMaterial({ map: chestnut(), vertexColors: true, side: T.DoubleSide }),
+    'Chestnut waves',
+  );
+}

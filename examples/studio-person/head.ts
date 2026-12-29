@@ -55,12 +55,12 @@ function expression(x: number, y: number, bottom: boolean) {
   const sign = Math.sign(x);
   x = Math.abs(x);
   const nearLips = Math.exp(-(((y - 657) / 68) ** 2)) * (1 - smooth(x, 86, 165));
-  const corner = smooth(x, 28, 72);
+  const corner = smooth(x, 19, 76);
   const squint = smooth(y, 400, 446) * (1 - smooth(y, 450, 499)) * (1 - smooth(Math.abs(x - 103), 34, 70));
   const rise = Math.exp(-(((x - 116) / 83) ** 2 + ((y - 535) / 80) ** 2));
   return delta(
     sign * (nearLips * corner * 20 + rise * 4),
-    nearLips * lerp(bottom ? 18 : -13, -28, corner) - rise * 15 - 5 * squint + smooth(y, 684, 785) * 13,
+    nearLips * lerp(bottom ? 16 : -13, -24, corner) - rise * 15 - 5 * squint + smooth(y, 684, 785) * 13,
     nearLips * (corner * 18 - 3) - rise * 8,
   );
 }
@@ -219,7 +219,7 @@ export function eyes(phone: boolean) {
         );
         return {
           p,
-          uv: [0.5 + (s - sign * 102) / 92, 0.5 - (y - 425) / 46],
+          uv: [0.5 + (s - sign * 102) / 96, 0.5 - (y - 425) / 48],
           gaze: 0.16,
           color,
           blink: top
@@ -279,7 +279,7 @@ export function smile(g: Surface, phone: boolean) {
           const x = lerp(edges[i], edges[i + 1], u);
           const round = Math.sin(u * Math.PI);
           const y = 628 + v * (37 + round * 2 - i * 1.8) - (x / 90) ** 2 * 18;
-          const d = 837 + 0.014 * x * x - 2 * round;
+          const d = 838 + 0.011 * x * x - 2 * round;
           return {
             p: xyz(sign * x, y, d + 34),
             smile: delta(0, 0, -34),
