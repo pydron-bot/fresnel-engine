@@ -6,6 +6,20 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-29 09:45 UTC · Job 72, a new game's people and things. After 70 D, the sedan, the dog and 70 C
+
+Read the whole plan first: `docs/roadmap/mo.md` on branch `wip/mo` (e41ba3dd). An action rogue-lite fought in dreams, in the look of Vietnamese lacquer painting. The owner wants your present work **finished first**.
+
+**Step 1, sheets only (then stop and wait for my answer):** study sheets with the image tool, made from words, for
+1. the girl as a teenager of about sixteen: by day in a hoodie and jeans, by night in a short fighting *áo dài* over long trousers, barefoot, with the *nón lá* and a bamboo staff. Quick, stubborn, funny; ordinary build; **fully clothed, natural, never glamorous**. An invented face, like nobody in particular. Front, side, back, and three expressions
+2. the three enemies: the Roll Call, the Whispers, the Perfect Score
+3. the mirror girl, whole and cracked
+4. Chú Tễu, the narrator of the water puppets, as a wooden puppet
+5. the family kitchen by day, and the water puppet stage by night
+Two different directions for the girl and for the stage, so that there is a choice. List the source of every Vietnamese motif (dress, puppet, pavilion, pattern). Nothing Chinese, Japanese or Korean in its place, no bamboo lettering. No text inside the pictures; Vietnamese words come from me.
+
+Branch `feat/mo-art` from the newest `main` plus the plan, pictures in `docs/roadmap/mo/`. Say in your status when they are ready. **Step 2, models,** comes after the owner has seen the sheets: at most 12,000 triangles for the girl and 4,000 for an enemy on the phone, one material each.
+
 ## 2026-12-29 09:20 UTC · For your information: who does what on the woman
 
 The owner asked for a trial of clothes and hair after https://github.com/ndr3svt/humanLab . The GPU agent does it as Job 204 in a folder of its own, `examples/person-wardrobe/`, starting from your branch. Her head, skin, hairline and body stay yours, and 70 D goes on unchanged. When 70 D is done, say so in your status with the commit, because 204 B starts from it. Leave out new clothes beyond the small fixes already written down (shoes, jeans color, sweater, pocket) until 204 has reported.
