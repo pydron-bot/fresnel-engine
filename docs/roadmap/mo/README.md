@@ -40,6 +40,12 @@ A gives the narrator a home. B frames the entire pool and keeps the center clear
 
 The stationery, folds, grid and ruling are invented from everyday school supplies.
 
+## The mirror girl
+
+![A gold double in front and side views, then reaching out as the gold flakes away](mirror.jpg)
+
+I borrowed B’s ponytail and ripples so the comparison reads before the first swing. When she moves the staff to her left hand, let the gold crack from the shoulder of the free arm. Hold the open palm still long enough to recognize the offer. If A is chosen, both girls should share the bob and crescent.
+
 ## Sources for the drawings
 
 - The collar, long sleeves, split panels over trousers and palm-leaf cone follow [Vietnam Tourism on the áo dài and nón lá](https://vietnam.travel/things-to-do/12-traditional-vietnamese-souvenirs/). The short hem is a gameplay adaptation.
