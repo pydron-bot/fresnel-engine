@@ -1,5 +1,13 @@
 # Studio work log
 
+## 71 · Shepherd fit · feat/studio-from-pictures · 6032218f
+
+[Side overlay, gait, old and new phone views](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-from-pictures/docs/benchmarks/from-pictures/dog/fit/README.md). The animal study fits each rest mesh before growing the coat. Wider ears, shallow eyes fitted to the skull, narrower wrists and hocks, four toes weighted to each paw and a softer brush. The game and stock shepherd are unchanged. The muzzle is still rounder than the drawing and the far ear can look narrow.
+
+The final WebGL phone view had a single bright peak in a four-neighbor check, on the eye. The tail no longer sprouts large isolated tufts in this view. Inspected 26 gallery views across software WebGL 2 and WebGPU and the overlay. Phone 20,485 triangles and 4 draws, near 121,829 and 5, no new runtime texture. Six focused tests and the strict type check on the study passed. Full branch checks still running in sequence.
+
+Suggested release line — Compare the walking shepherd with its design sheet and switch detail levels to see how the coat changes.
+
 ## 71 · Second sedan fitting · feat/studio-sedan · e2a7c585
 
 [Gallery and Night Drive comparisons](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-sedan/docs/benchmarks/from-pictures/sedan/finish/README.md). My vote is to keep the present silver sedan. The teal car wins at the wheel openings. The silver car still has a more convincing cabin and nose, especially under the canopy. The matched middle column shows what just connecting the two nearest lamps can do on the present car. I would consider that change separately. Those lights have no shadow occlusion yet.
