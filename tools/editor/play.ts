@@ -6,7 +6,8 @@ import * as T from 'three/webgpu';
 import { SceneRuntime } from '../../src/experimental/runtime';
 import { flatPatch, groundAt } from '../../src/experimental/landscape';
 import type { SceneDocument } from '../../src/experimental/scene';
-import { createObject, releaseObject } from './parts';
+import { CopyGroups } from './copyGroups';
+import { releaseObject } from './parts';
 import type { ModelCatalog } from './models';
 import { Ground } from './ground';
 
@@ -140,6 +141,7 @@ export class PlaySession {
 
 /** A hierarchy that stays mounted while cells stream past, such as the player's car. */
 export class LiveObjects {
+  readonly copies: CopyGroups;
   readonly instances = new Map<string, T.Object3D>();
   readonly mixers: T.AnimationMixer[] = [];
   constructor(
@@ -147,8 +149,9 @@ export class LiveObjects {
     models: ModelCatalog,
     private scene: T.Scene,
   ) {
+    this.copies = new CopyGroups(this.scene, models, pinned);
     for (const n of pinned) {
-      const obj = createObject(n, models);
+      const obj = this.copies.make(n);
       if (obj.userData.handle) obj.userData.handle.visible = false;
       obj.position.fromArray(n.position);
       obj.quaternion.fromArray(n.rotation);
@@ -165,9 +168,11 @@ export class LiveObjects {
     }
     for (const n of pinned)
       (n.parent === null ? this.scene : this.instances.get(n.parent)!).add(this.instances.get(n.id)!);
+    this.copies.mount();
     this.scene.updateMatrixWorld();
   }
   dispose() {
+    this.copies.dispose();
     for (const m of this.mixers) {
       m.stopAllAction();
       m.uncacheRoot(m.getRoot());

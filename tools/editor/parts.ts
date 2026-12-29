@@ -1,3 +1,4 @@
+import { tintObject, releaseTint } from './copyColor';
 import { applyCoats, releaseCoats } from './coats';
 import * as T from 'three/webgpu';
 import type { SceneNode, Surface } from '../../src/experimental/scene';
@@ -39,6 +40,7 @@ export function modelStandIn(state: 'loading' | 'failed') {
 export function createObject(n: SceneNode, catalog: ModelCatalog, missing?: (id: string) => 'loading' | 'failed'): T.Object3D {
   const object = rawObject(n, catalog, missing);
   applyCoats(object,n.surface.coats);
+  tintObject(object, n);
   return object;
 }
 function rawObject(n: SceneNode, catalog: ModelCatalog, missing?: (id: string) => 'loading' | 'failed'): T.Object3D {
@@ -73,6 +75,8 @@ function rawObject(n: SceneNode, catalog: ModelCatalog, missing?: (id: string) =
   return obj;
 }
 export function releaseObject(obj: T.Object3D) {
+  if (obj.userData.sharedFinish) return;
+  releaseTint(obj);
   releaseCoats(obj);
   if (obj instanceof T.Mesh) disposeSurfaceMaterial(obj.material);
   else if (obj.userData.prop) {

@@ -3,6 +3,7 @@ import type { MusicDef } from '../audio/musicTypes';
 import { validateMusic } from './sceneMusic';
 import { validateVisualRule, type VisualRule } from './visual';
 import { validateLandscape, type Landscape } from './landscape';
+import { validateCopy } from './copyVariation';
 import { surfacesEqual, validateSurface, type TextureRef } from './materials';
 import type { SurfaceGraph } from './shaderGraph';
 export interface Surface {
@@ -18,6 +19,8 @@ export interface Surface {
 }
 export type Triple = [number, number, number];
 export interface SceneNode {
+  /** Optional per-instance tint, value and surface weathering. */
+  variation?: import('./copyVariation').CopyVariation;
   id: string;
   parent: string | null;
   /** Stable key into the project asset catalog. Omitted for primitive boxes. */
@@ -66,6 +69,10 @@ export function encodeScene(doc: SceneDocument) {
   const presets = new Map<string, Surface>();
   const parents = new Map<string, string | null>();
   for (const n of doc.nodes) {
+    if (n?.variation !== undefined) {
+      if (!n.model && !n.prop) throw Error('Only props and models support copy finishes');
+      validateCopy(n.variation);
+    }
     if (n?.falling !== undefined && typeof n.falling !== 'boolean') throw Error('Invalid falling flag');
     if (n?.prop !== undefined && (!['pine', 'rock'].includes(n.prop) || n.model || n.group || n.light))
       throw Error('Invalid prop');
