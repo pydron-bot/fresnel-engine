@@ -541,6 +541,7 @@ const PAGES = [
   { name: 'feature-rewind', path: 'features/rewind/index.html', query: 'tier=phone', keys: [], vulkan: true, waitFrames: 2 },
   // Supercell storm: seeded wind field, prairie farmstead, barn collapse and funnel.
   { name: 'feature-storm', path: 'features/storm/index.html', query: 'tier=phone', keys: [], vulkan: true, waitFrames: 2 },
+  { name: 'feature-evening-street', path: 'features/evening-street/index.html', query: 'tier=phone', keys: [], vulkan: true, waitFrames: 2 },
   // Evening street: weathering, deep setts, portals, refracting glass and 35mm film grade.
 ]
   .filter((p) => !args.only || p.name.includes(args.only))

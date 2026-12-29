@@ -1,5 +1,12 @@
 # Changelog
 
+## 9.0.0-rc.105
+
+### An evening street, and a diner from the Fifties
+
+- **[Evening street](https://deeek.org/fresnel-engine/features/evening-street/index.html)** (experimental): a city block at dusk with old brick, a wet street that mirrors the windows and the cars, a bar behind real glass, a mirror that shows the street, and a doorway that opens onto the sea.
+- **[Studio's room designer](https://deeek.org/fresnel-engine/studio/towns.html)** (preview): choose **Fifties** for a diner with red booths, chrome stools, a mint counter with a till, and a glowing cup sign. Your floor plan stays as it is when you change the style, and the new pieces cost a phone less than the plain ones.
+
 ## 9.0.0-rc.104
 
 ### Your own pictures as materials in Studio, and copies that are not all alike

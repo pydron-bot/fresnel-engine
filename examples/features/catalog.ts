@@ -1391,7 +1391,7 @@ const field = new storm.WindField({ seed: 17 });`,
   {
     slug: 'evening-street',
     title: 'Evening street',
-    summary: 'A quiet blue-hour city block with varied weathered brick, wet granite pavement reflecting the street, a harbor doorway, a live street mirror, and warm pub glass.',
+    summary: 'A quiet city block at dusk: old brick, a wet street that mirrors the windows, a bar behind real glass, and a doorway that opens onto the sea.',
     area: 'Lighting',
     layer: 'experimental',
     icon: '🏮',
