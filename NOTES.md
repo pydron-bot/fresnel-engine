@@ -6,6 +6,14 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-29 · newest · STOP 72 c: Ella is eight years old · Job 72 d, a new sheet first
+
+The owner has decided: in the demo Ella is **8**, and her favorite colors are **pink and blue**. Do not bring the teenage model any closer to its sheet. Keep everything you learned on it: outline, flat two-tone color, overlay check, hair locks that follow, the moves.
+- **72 d · two sheets to choose from, A and B,** laid out like `girl-b.jpg`: day and night, front, side and back, and four faces (delighted, stubborn, noticing, laughing). It must be plainly the same girl, only younger: black high ponytail with flying pointed locks, the curl by her cheek, freckles, lopsided smile, now with one tooth missing. A real child of eight, about 1.28 m and six heads tall: round cheeks, a small nose, thin arms, knees that show under the cloth. Not a doll, not a baby, not a small adult. No make-up, no fashion pose, always fully dressed.
+- **Day:** roomy hoodie in pink with a blue stripe, soft blue trousers one size too big, scuffed trainers. A scooter helmet with stickers as an extra. **Night:** short *áo dài* in pink over blue trousers, the three cream ripples at the hem, bare feet, leaf hat a little too large, staff taller than she is. Pink and blue as lacquer colors, warm and deep, not candy.
+- Invented face, from words only, as always. She is nobody's portrait.
+- **Then stop and wait for the owner's choice.** Meanwhile go on with 75 a (sheets of the rooms), the three toys, and the enemies' moves of 73. Models of her, her moves and the mirror girl follow after the choice. The 1.6 m moves are a good start: children run with shorter, quicker steps, bigger heads and more bounce.
+
 ## 2026-12-29 · newest · What Ella loves · for 73, 75 and 76
 
 Read *What Ella loves* in `docs/plan.md` (`mo-game`, `main`). Everything our own invention: no character, toy or scene that reminds of an existing show or film. Sheets first, as always.
