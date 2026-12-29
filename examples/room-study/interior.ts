@@ -1,3 +1,4 @@
+import { roomSet, registerPosition } from './fifties';
 import { roomShell } from './shell';
 import * as T from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -16,6 +17,7 @@ const oak = 0x70452e,
 export const finishes = {
   'Sea glass': { oak, teal, brass: 0xc78c4c },
   Cherry: { oak: 0x683e38, teal: 0x882e3d, brass: 0xdcb98b },
+  Fifties: { oak: 0x553732, teal: 0x287a77, brass: 0xe6cb95 },
   Indigo: { oak: 0x374568, teal: 0x254376, brass: 0xafbbc8 },
 };
 
@@ -127,7 +129,9 @@ export function interior(
   }
   const glow = finish('glow', { color: 0xffedc2, emissive: 0xffdf9a, emissiveIntensity: 1.1 });
   const back = p.rooms[0].bounds.d;
+  const retro = diner && style === 'Fifties' ? roomSet(phone) : undefined;
   const frontCounters = p.items.filter((a) => a.kind === 'counter' && a.z < back);
+  const register = retro ? registerPosition(p) : undefined;
   let lamps = 0;
   for (const a of p.items) {
     if (a.kind === 'television') {
@@ -135,7 +139,10 @@ export function interior(
       for (const y of [0.17, 0.45]) box(a.x, y, a.z, a.w + 0.018, 0.25, a.d - 0.08, 0xa17750);
       box(a.x, 0.66, a.z, a.w + 0.04, 0.04, a.d + 0.04, 0x42342d);
     }
-    item(a.kind, a.x, a.z, a.kind === 'television' ? 0.68 : 0, a.facing);
+    if (retro && (a.kind === 'booth' || a.kind === 'stool' || (a.kind === 'counter' && a.z < back))) {
+      const facing = a.kind === 'counter' && !a.facing.endsWith('x') ? '-z' : a.facing;
+      retro.place(a === register ? 'register' : a.kind, a.x, 0, a.z, turn[facing]);
+    } else item(a.kind, a.x, a.z, a.kind === 'television' ? 0.68 : 0, a.facing);
     if (a.kind === 'night_table') {
       item('lamp', a.x, a.z, a.h);
       if (lamps++ < 2) light(a.x, 1.08, a.z, 1.12, 3.4);
@@ -153,6 +160,7 @@ export function interior(
     }
     if (a.kind === 'counter') {
       const i = frontCounters.indexOf(a);
+      if (retro && a === register) continue;
       if (i === 0) item('pie_case', a.x, a.z, a.h, a.facing.endsWith('x') ? a.facing : '-z');
       else if (i === 1) item('till', a.x, a.z, a.h, a.facing.endsWith('x') ? a.facing : '-z');
       else item('coffee_machine', a.x, a.z, a.h, a.facing.endsWith('x') ? a.facing : '-z');
@@ -168,11 +176,21 @@ export function interior(
     if (first) for (const a of new Set([first, frontCounters.at(-1)!])) light(a.x, 2.4, a.z - 0.5, 3, 4.6);
     const left = p.entry.x < p.width / 2;
     const signX = left ? 2.45 : p.width - 2.45;
-    item('menu_board', signX, back - 0.115, 1.2);
+    if (!retro) item('menu_board', signX, back - 0.115, 1.2);
     // The span between kitchen and first restroom stays solid even on the narrow plan.
     const doors = p.doors.slice(1);
     const centre = (doors[0].x + doors[1].x) / 2;
-    sign(centre, back - 0.09, 1.94, 3.45, 'Daybreak', 'C O F F E E    ·    P I E    ·    G R I L L');
+    // Pair the neon cup with the wordmark on the solid span visible from
+    // the entrance, clear of both door openings on every plan.
+    if (retro) retro.place('sign', centre + (left ? 1 : -1) * 1.53, 1.9, back - 0.18, 0);
+    sign(
+      centre + (retro ? (left ? -0.72 : 0.72) : 0),
+      back - 0.09,
+      retro ? 1.92 : 1.94,
+      retro ? 2.83 : 3.45,
+      'Daybreak',
+      'C O F F E E    ·    P I E    ·    G R I L L',
+    );
     for (const d of doors)
       sign(
         d.x,
@@ -221,6 +239,7 @@ export function interior(
   }
   if (outside === 'study') street(p, box, add, solid);
   else roomShell(p, (r, y, h, col) => box(r.x, y + h / 2, r.z, r.w, h, r.d, Number.parseInt(col.slice(1), 16)));
+  retro?.bake(group);
   for (const [mat, list] of batches) {
     const geom = mergeGeometries(list, false);
     const mesh = new T.Mesh(geom, mat);
@@ -237,6 +256,7 @@ export function interior(
         }
         if (obj instanceof T.PointLight) obj.dispose();
       }
+      retro?.dispose();
       for (const map of signs) map.dispose();
       for (const m of materials.values()) m.dispose();
       group.removeFromParent();

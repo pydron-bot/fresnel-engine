@@ -179,6 +179,8 @@ export default defineConfig({
         featMaterials: resolve(__dirname, 'examples/features/materials/index.html'),
         featSubsurface: resolve(__dirname, 'examples/features/subsurface/index.html'),
         featVehicles: resolve(__dirname, 'examples/features/vehicles/index.html'),
+        fromPictures:resolve(__dirname,'examples/from-pictures/index.html'),
+        studioPerson: resolve(__dirname, 'examples/studio-person/index.html'),
         roomStudy: resolve(__dirname, 'examples/room-study/index.html'),
         featRooms: resolve(__dirname, 'examples/features/rooms/index.html'),
         featTowns: resolve(__dirname, 'examples/features/towns/index.html'),

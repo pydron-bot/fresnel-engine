@@ -10,7 +10,7 @@ import {
 } from '../../../src/experimental/buildings/rooms';
 import { FURNISHING_LAYOUT_SPECS } from '../../../src/experimental/furnishings/types';
 
-export const styles = ['Sea glass', 'Cherry', 'Indigo'] as const;
+export const styles = ['Sea glass', 'Cherry', 'Indigo', 'Fifties'] as const;
 export const furniture = [
   'booth',
   'counter',
@@ -55,6 +55,7 @@ export function fitRoom(r: RoomDesign, kind: string) {
     !r ||
     !['motel', 'diner'].includes(r.kind) ||
     !styles.includes(r.style) ||
+    (r.style === 'Fifties' && r.kind !== 'diner') ||
     ![0, 1, 2].includes(r.size) ||
     !Number.isInteger(r.seed) ||
     r.seed < 0 ||

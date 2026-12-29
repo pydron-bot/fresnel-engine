@@ -18,6 +18,30 @@ Tap **Edit room** to reopen it. **Detach** removes the room and keeps the curren
 
 The design stores one room layout per building. The editor renders the detailed interior of the room being edited and uses the regular exteriors for the rest of town. **Roll** in town leaves fitted lots alone. **File → Save design** includes the rooms and furniture edits. Old designs still open. The **Open map** copy uses Curbside's exterior buildings. Furniture and interiors stay in the Studio design.
 
+## Try the Fifties diner
+
+In **Fit room** choose **Diner → Fifties**. The same floor plan now uses scalloped red vinyl, pedestal stools, fluted mint counters and a neon cup beside the wall sign. Select **Till** for a close look at the register or **Looking out** to see the booths. Change back to **Cherry**, **Sea glass** or **Indigo** to compare. Your furniture edits stay in place. Save with **Attach** or **Save room**.
+
+The register follows the second counter in the dining area, or the first if only one remains. If you remove them all, the Till view goes away. Kitchen counters keep their appliances. A suite has its own three finishes. Switching from Fifties to a suite chooses Sea glass, and **Undo** restores the diner.
+
+| Inside | Looking out | Till |
+| --- | --- | --- |
+| ![Counter and sign](studio-fifties/phone-fifties-1.png) | ![Scalloped booths](studio-fifties/phone-fifties-seats.png) | ![Mint register](studio-fifties/phone-fifties-till.png) |
+
+### Geometry check
+
+The room uses [the diner study](../benchmarks/from-pictures/diner/README.md). Repeated pieces share surfaces by finish. The phone version keeps the scalloped trim and uses open fronts for the ribs, fewer lathe segments on the stools and wider counter flutes. The table and dishes stay between the two benches.
+
+| Piece | Fifties phone triangles | Lowest original in 16 seeds |
+| --- | ---: | ---: |
+| Booth with table | 2,012 | 3,940 |
+| Stool | 884 | 1,032 |
+| Counter | 708 | 972 |
+| Counter with till | 1,968 | 3,072 |
+| Cup sign in place of menu board | 592 | 1,728 |
+
+Run `npm test -- tests/studioFifties.test.ts` for the footprint and geometry comparisons. The room browser check includes a 390 × 844 touch view, all three sizes and reopening a saved edit. The phone limit includes the surrounding street and is 165 draws and 310,000 triangles. Across the seven Fifties views in this software WebGL 2 run the largest counts were 81 draws and 99,265 triangles. Town seeds change the surrounding buildings. These are geometry counts, and physical phone performance still needs measurement.
+
 ## Check locally
 
 Run `npm test -- tests/studioRoomMaker.test.ts` and `node scripts/studio-room-maker.mjs`. Set `ROADMAP_SHOTS` to save views. After `npm run build:site`, add `--preview` to the browser command to check the built site.
