@@ -1,7 +1,19 @@
+import { attribute } from 'three/tsl';
 import * as T from 'three/webgpu';
 import { createHeroSedan } from '../night-drive/vehicles/heroSedan';
 import { curve, lerp, smooth } from '../studio-person/mesh';
-import { block, batch, paint, put, pipe, quality, sheet, type Point, type Detail, type Model } from './forms';
+import {
+  block as box,
+  batch,
+  paint,
+  put,
+  pipe,
+  quality,
+  sheet,
+  type Point,
+  type Detail,
+  type Model,
+} from './forms';
 
 export function currentSedan(detail: Detail): Model {
   const old = createHeroSedan({ showroom: true, phone: detail !== 'Near', paint: 'silver' });
@@ -16,8 +28,13 @@ export function currentSedan(detail: Detail): Model {
 // +Z is the nose. Scale the 981-pixel elevation to 4.86 m between bumpers.
 export function sedan(detail: Detail): Model {
   const root = new T.Group(),
-    q = quality(detail),
+    middle = detail === 'Middle',
+    far = detail === 'Far',
+    q = middle ? 0.235 : detail === 'Phone' ? 0.43 : quality(detail),
     n = (v: number) => Math.max(3, Math.round(q * v));
+  function block(o: T.Object3D, m: T.Material, p: Point, size: Point, r = 0) {
+    return box(o, m, p, size, middle || far ? 0 : r);
+  }
   const teal = new T.MeshPhysicalMaterial({
     color: 0x216065,
     metalness: 0.51,
@@ -31,9 +48,10 @@ export function sedan(detail: Detail): Model {
     chrome = paint(0xd6d9d8, 0.22, 0.66);
   const leather = paint(0xa2643b, 0.72),
     glass = paint(0x7297a5, 0.16, 0.22);
-  glass.transparent = true;
+  if (far) glass.color.setHex(0x30424c);
+  glass.transparent = !far;
   glass.opacity = 0.23;
-  glass.depthWrite = false;
+  glass.depthWrite = far;
   const white = new T.MeshBasicMaterial({ color: 0xfffdf2, side: T.DoubleSide }),
     red = paint(0xbe3128, 0.25, 0.1);
   red.emissive.setHex(0x591113);
@@ -92,7 +110,7 @@ export function sedan(detail: Detail): Model {
           line.push([z, edge(z)]);
         }
       }
-      if (door) span(a, b, n(12));
+      if (door) span(a, b, far ? 2 : n(12));
       else {
         const z = lo > 0 ? front : rear;
         span(a, z - arch - 0.0001, n(13));
@@ -102,7 +120,7 @@ export function sedan(detail: Detail): Model {
         }
         span(z + arch + 0.0001, b, n(13));
       }
-      sheet(node, teal, line.length - 1, n(19), (u, v, i) => {
+      sheet(node, teal, line.length - 1, far ? 2 : n(19), (u, v, i) => {
         const [z, y0] = line[i],
           y = lerp(y0, belt(z), v);
         return rel(flank(z, y), y, z);
@@ -112,6 +130,7 @@ export function sedan(detail: Detail): Model {
         return rel(flank(z, y) - v * 0.222, y, z);
       });
       if (door) {
+        if (far) continue;
         sheet(node, seal, 1, 1, (u, v) => rel(0.833, lerp(0.205, 1.04, v), lerp(a, b, u)));
         for (const z of [a, b])
           sheet(node, teal, 1, 6, (u, v) => {
@@ -125,28 +144,37 @@ export function sedan(detail: Detail): Model {
     block(root, seal, [s * 0.866, 0.186, 0], [0.064, 0.06, 2.12], 0.024);
     const archSegments = n(44);
     for (const z of [front, rear]) {
-      sheet(root, seal, archSegments, 1, (u, v) => {
-        const a = Math.PI * u;
-        return [s * (0.652 + 0.24 * v), hub + 0.419 * Math.sin(a), z + 0.419 * Math.cos(a)];
-      });
-      sheet(root, seal, n(34), 1, (u, v) => [
-        s * 0.652,
-        lerp(0.182, hub + Math.sin(Math.PI * u) * arch, v),
-        z + arch * Math.cos(Math.PI * u),
-      ]);
-      // Follow the same wheel cut with the rolled edge of the painted fender.
-      const lip = Array.from({ length: 25 }, (_, i): Point => {
-        const a = (Math.PI * i) / 24,
-          y = hub + Math.sin(a) * (arch + 0.012),
-          d = z + Math.cos(a) * (arch + 0.012);
-        return [s * flank(d, y), y, d];
-      });
-      pipe(root, teal, 0.008, lip, n(48), 5);
+      if (!far) {
+        sheet(root, seal, archSegments, 1, (u, v) => {
+          const a = Math.PI * u;
+          return [s * (0.652 + 0.24 * v), hub + 0.419 * Math.sin(a), z + 0.419 * Math.cos(a)];
+        });
+        sheet(root, seal, n(34), 1, (u, v) => [
+          s * 0.652,
+          lerp(0.182, hub + Math.sin(Math.PI * u) * arch, v),
+          z + arch * Math.cos(Math.PI * u),
+        ]);
+        // Follow the same wheel cut with the rolled edge of the painted fender.
+        const lip = Array.from({ length: 25 }, (_, i): Point => {
+          const a = (Math.PI * i) / 24,
+            y = hub + Math.sin(a) * (arch + 0.012),
+            d = z + Math.cos(a) * (arch + 0.012);
+          return [s * flank(d, y), y, d];
+        });
+        pipe(root, teal, 0.008, lip, n(48), 5);
+      }
       const wheel = new T.Group();
       wheel.position.set(s * 0.796, hub, z);
       root.add(wheel);
       wheels.push(wheel);
       wheel.name = (z > 0 ? 'Front' : 'Rear') + (s > 0 ? ' left' : ' right') + ' wheel';
+      if (far) {
+        put(wheel, new T.CylinderGeometry(0.368, 0.368, 0.253, 12), rubber).rotation.z = Math.PI / 2;
+        put(wheel, new T.CircleGeometry(0.245, 10), brushed, [s * 0.13, 0, 0]).rotation.y = Math.PI / 2;
+        for (let i = 0; i < 3; i++)
+          block(wheel, seal, [s * 0.136, 0, 0], [0.01, 0.44, 0.021]).rotation.x = (i * Math.PI) / 3;
+        continue;
+      }
       const radial = Math.max(16, n(54));
       const tire = [
         [0.242, -0.119],
@@ -209,7 +237,7 @@ export function sedan(detail: Detail): Model {
     [0.234, 0.975],
     [0.975, 2.43],
   ]) {
-    sheet(root, a === -1.97 || a === 0.234 ? glass : teal, n(26), n(30), (u, v) => {
+    sheet(root, a === -1.97 || a === 0.234 ? glass : teal, far ? 3 : n(26), far ? 4 : n(30), (u, v) => {
       const z = lerp(a, b, v),
         t = 2 * u - 1;
       const cover = a === -2.43 || a === 0.975;
@@ -230,7 +258,13 @@ export function sedan(detail: Detail): Model {
       const door = doors[(s > 0 ? 2 : 0) + (hi === 0.975 ? 1 : 0)];
       const parent = lo === -1.97 ? root : door;
       const local = (p: Point): Point => [p[0] - parent.position.x, p[1], p[2] - parent.position.z];
-      sheet(parent, lo === -1.97 ? teal : glass, n(26), 3, (u, v) => local(pillar(lerp(lo, hi, u), s, v)));
+      sheet(parent, lo === -1.97 ? teal : glass, far ? 4 : n(26), far ? 1 : 3, (u, v) =>
+        local(pillar(lerp(lo, hi, u), s, v)),
+      );
+      if (far) {
+        sheet(parent, seal, 1, 1, (u, v) => local(pillar(lo + u * 0.065, s, v)));
+        continue;
+      }
       const at = (u: number, v: number) => local(pillar(lerp(lo, hi, u), s, v));
       const line = (v: number) => Array.from({ length: 11 }, (_, i) => at(i / 10, v));
       pipe(parent, seal, 0.021, line(1), n(25));
@@ -257,54 +291,57 @@ export function sedan(detail: Detail): Model {
         block(parent, seal, local([s * 0.897, 1.046, 0.604]), [0.172, 0.055, 0.065], 0.023);
       }
     }
+    if (far) continue;
     for (const z of [0.32, -0.76]) {
       block(root, leather, [s * 0.404, 0.405, z], [0.574, 0.184, 0.537], 0.078);
       block(root, leather, [s * 0.404, 0.776, z - 0.213], [0.554, 0.686, 0.157], 0.077).rotation.x = -0.16;
       block(root, leather, [s * 0.404, 1.186, z - 0.286], [0.301, 0.231, 0.147], 0.071);
     }
   }
-  block(root, seal, [0, 0.852, 0.855], [1.58, 0.142, 0.403], 0.065);
-  block(root, seal, [0, 0.785, 0.925], [1.605, 0.288, 0.393], 0.089);
-  put(root, new T.TorusGeometry(0.165, 0.019, 7, n(48)), seal, [0.4, 0.924, 0.608]).rotation.x = 0.38;
-  for (const z of [0.234, -1.04]) {
-    const w = roofW(z);
-    pipe(
-      root,
-      seal,
-      0.019,
-      [
-        [-w, roof(z), z],
-        [0, roof(z) + 0.021, z],
-        [w, roof(z), z],
-      ],
-      n(18),
-    );
-  }
-  for (const s of [-1, 1]) {
-    for (const z of [0.32, -0.76]) {
-      for (const edge of [-1, 1])
-        block(
-          root,
-          leather,
-          [s * 0.404 + edge * 0.219, 0.798, z - 0.142],
-          [0.11, 0.554, 0.126],
-          0.047,
-        ).rotation.x = -0.16;
+  if (!far) {
+    block(root, seal, [0, 0.852, 0.855], [1.58, 0.142, 0.403], 0.065);
+    block(root, seal, [0, 0.785, 0.925], [1.605, 0.288, 0.393], 0.089);
+    put(root, new T.TorusGeometry(0.165, 0.019, 7, n(48)), seal, [0.4, 0.924, 0.608]).rotation.x = 0.38;
+    for (const z of [0.234, -1.04]) {
+      const w = roofW(z);
+      pipe(
+        root,
+        seal,
+        0.019,
+        [
+          [-w, roof(z), z],
+          [0, roof(z) + 0.021, z],
+          [w, roof(z), z],
+        ],
+        n(18),
+      );
     }
-    const frame = [0.975, 0.87, 0.625, 0.412, 0.234].map((z) => pillar(z, s, 1));
-    pipe(root, seal, 0.023, frame, n(21));
-    pipe(
-      root,
-      teal,
-      0.025,
-      frame.map(([x, y, z]) => [x + s * 0.008, y + 0.008, z]),
-      n(21),
-    );
+    for (const s of [-1, 1]) {
+      for (const z of [0.32, -0.76]) {
+        for (const edge of [-1, 1])
+          block(
+            root,
+            leather,
+            [s * 0.404 + edge * 0.219, 0.798, z - 0.142],
+            [0.11, 0.554, 0.126],
+            0.047,
+          ).rotation.x = -0.16;
+      }
+      const frame = [0.975, 0.87, 0.625, 0.412, 0.234].map((z) => pillar(z, s, 1));
+      pipe(root, seal, 0.023, frame, n(21));
+      pipe(
+        root,
+        teal,
+        0.025,
+        frame.map(([x, y, z]) => [x + s * 0.008, y + 0.008, z]),
+        n(21),
+      );
+    }
   }
   block(root, seal, [0, 0.226, 0], [1.661, 0.068, 2.15]);
   for (const s of [-1, 1]) {
     const z = 2.428 * s;
-    sheet(root, teal, n(32), n(22), (u, v) => {
+    sheet(root, teal, far ? 4 : n(32), far ? 3 : n(22), (u, v) => {
       const y = lerp(edge(z), belt(z), v);
       return [(u * 2 - 1) * flank(z, y), y, z];
     });
@@ -316,6 +353,10 @@ export function sedan(detail: Detail): Model {
         [lr * 0.735, y + 0.019, s * 2.365],
         [lr * 0.813, y + 0.04, s * 2.286],
       ];
+      if (far) {
+        block(root, s > 0 ? white : red, [lr * 0.602, y, z], [0.29, 0.076, 0.051]);
+        continue;
+      }
       pipe(root, seal, 0.042, path, n(20), 8);
       pipe(
         root,
@@ -327,7 +368,7 @@ export function sedan(detail: Detail): Model {
       );
     }
     if (s > 0) {
-      sheet(root, seal, 24, 6, (u, v) => [
+      sheet(root, seal, far ? 4 : middle ? 10 : 24, far ? 1 : middle ? 2 : 6, (u, v) => [
         (u - 0.5) * (1.401 - 0.21 * v),
         0.233 + 0.306 * v + 0.022 * Math.sin(Math.PI * u),
         z + 0.039 - 0.023 * (2 * u - 1) ** 4,
@@ -340,6 +381,7 @@ export function sedan(detail: Detail): Model {
     block(root, chrome, [0, s > 0 ? 0.434 : 0.708, z + (s > 0 ? 0.052 : 0.014) * s], [0.517, 0.145, 0.046], 0.014);
   }
   for (const s of [-1, 1]) {
+    if (far) continue;
     // The hood seam follows the crown in side elevation.
     const points = Array.from({ length: 14 }, (_, i): Point => {
       const z = lerp(0.983, 2.39, i / 13);
@@ -354,6 +396,30 @@ export function sedan(detail: Detail): Model {
       });
       pipe(root, seal, 0.004, seam, n(15), 4);
     }
+  }
+  if (detail !== 'Near') {
+    // Pack opaque paint, rubber and trim per vertex. Every hinge and axle
+    // still moves, but changing finish no longer costs a draw per part.
+    const finish = attribute('finish', 'vec2');
+    const material = new T.MeshStandardNodeMaterial({ vertexColors: true, side: T.DoubleSide });
+    material.roughnessNode = finish.x;
+    material.metalnessNode = finish.y;
+    root.traverse((o) => {
+      if (!(o instanceof T.Mesh) || o.material.transparent) return;
+      const m = o.material as T.MeshStandardMaterial;
+      const g = o.geometry,
+        count = g.attributes.position.count;
+      const rgb = new Float32Array(count * 3),
+        pairs = new Float32Array(count * 2);
+      for (let j = 0; j < count; j++) {
+        m.color.toArray(rgb, j * 3);
+        pairs[j * 2] = m.roughness ?? 0.48;
+        pairs[j * 2 + 1] = m.metalness ?? 0;
+      }
+      g.setAttribute('color', new T.BufferAttribute(rgb, 3));
+      g.setAttribute('finish', new T.BufferAttribute(pairs, 2));
+      o.material = material;
+    });
   }
   batch(root);
   return {
