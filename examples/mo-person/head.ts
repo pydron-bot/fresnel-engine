@@ -162,7 +162,7 @@ export function portrait(g: Pattern) {
     (u, v) => {
       const a = u * Math.PI * 2,
         c = Math.cos(a);
-      const angle = v * (1.81 - 0.67 * c);
+      const angle = v * (1.81 - 0.875 * c);
       return [101 * Math.sin(angle) * Math.sin(a), 1432 + 113 * Math.cos(angle), -9 + 114 * Math.sin(angle) * c];
     },
     true,
@@ -191,23 +191,26 @@ export function portrait(g: Pattern) {
       0.1,
     );
   }
-  for (const [x, y] of [
-    [-81, 1444],
-    [-49, 1451],
-    [-17, 1454],
-    [21, 1466],
-    [75, 1444],
+  // Sweep four separate blades from the high part. Their broad
+  // roots tuck under the hair, with gaps down to the forehead.
+  for (const [root, x, y, radius] of [
+    [-5, -85, 1437, 17],
+    [9, -47, 1445, 14],
+    [24, -9, 1453, 10],
+    [32, 79, 1449, 14],
   ]) {
+    const path: Point[] = [
+      [root, 1521, 46],
+      [mix(root, x, 0.27), 1504, 84],
+      [mix(root, x, 0.65), 1480, 104 - 0.004 * x * x],
+      [x, y, 111 - 0.006 * x * x],
+    ];
+    g.stroke('head', hair, path, radius, 0.32, 7);
     line(
-      hair,
-      [
-        [32, 1528, 49],
-        [18 + x * 0.34, 1506, 89],
-        [x * 0.9, 1475, 102 - 0.005 * x * x],
-        [x, y, 107 - 0.006 * x * x],
-      ],
-      17,
-      0.4,
+      glint,
+      path.map(([a, b, c], i) => [a + 3, b + 2, c + radius * (1 - i / 3)]),
+      1.1,
+      0.12,
     );
   }
   line(
