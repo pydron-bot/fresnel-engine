@@ -800,7 +800,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   // (Whoever takes it later deals with a failure; until then it is not an uncaught one.)
   earlyFleet?.catch(() => {});
   if (!host.rest && typeof document !== 'undefined') {
-    for (const f of ['props.glb', 'canopy.glb', 'facades.glb', 'fracture.glb', 'pickups.glb', 'debris.glb', 'weapons.glb', 'player.glb', 'player_f.glb', 'ped_coat.glb', 'ped_slim.glb', 'ped_stocky.glb', 'cop.glb', 'heli.glb']) {
+    for (const f of ['props.glb', 'facades.glb', 'fracture.glb', 'pickups.glb', 'debris.glb', 'weapons.glb', 'player.glb', 'player_f.glb', 'ped_coat.glb', 'ped_slim.glb', 'ped_stocky.glb', 'cop.glb', 'heli.glb']) {
       const link = document.createElement('link');
       link.rel = 'preload';
       link.as = 'fetch';
@@ -3748,7 +3748,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
    * takes them in uses things declared all the way down it: they are asked for once it is through.
    */
   let throughBoot = (): void => {};
-  const bootThrough = host.rest ? new Promise<void>((r) => (throughBoot = r)) : null;
+  const through = new Promise<void>((r) => (throughBoot = r));
+  const bootThrough = host.rest ? through : null;
   const takeInAssets = () => Promise.all([
     tilePack,
     parkPack.then(pack => { if (pack) setParkTiles(scene, pack.tiles); }),
@@ -3761,7 +3762,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       }).catch(e => console.warn('[Curbside] optional storefronts unavailable', e))) : Promise.resolve(),
     fracture ? timer.span('asset: fracture', new GLTFLoader().loadAsync(`${curbsideAssetBase}fracture.glb?v=${CURBSIDE_VERSION}`)
       .then(g => { if (fracture.setParts(g.scene)) pipeline.registerPrewarm(...fracture.meshes); }).catch(e => console.warn('[Curbside] optional fracture detail unavailable', e))) : Promise.resolve(),
-    (earlyFleet ?? timer.span('asset: vehicles.glb', loadFleet(
+    // (Asked for at the start, the cars can be there before the rest of this function is through.)
+    (earlyFleet ? through.then(() => earlyFleet) : timer.span('asset: vehicles.glb', loadFleet(
       useCoachwork, curbsideAssetBase, CURBSIDE_VERSION, pipeline.tier === 'phone' || pipeline.tier === 'low', rest,
     ))).then(({ lib, coachwork: installed }) => inSteps((function* (): Steps<void> {
       coachwork = installed;
