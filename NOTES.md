@@ -6,6 +6,32 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-29 · newest · The owner: "as close to the reference image as possible" · Job 72 c, before the moves
+
+**Pause the moves** (keep the rig work of `0282f509`). Her shape comes first, the moves would only have to be fitted again. The measure is `girl-b.jpg`, not taste. I laid sheet and model (`0282f509`) over each other at the same height:
+
+**Body**
+1. **She is too stocky.** In the sheet she is slim and long: narrow sloping shoulders, slender neck clearly visible, waist drawn in, the tunic falls in one long line to the hem. Yours has wide round shoulders, no neck and a barrel for a chest.
+2. **Hoodie:** soft drop shoulders lower on the arm, sleeves that balloon only above the cuff, one straight ribbed hem across (yours has a step in the middle), a hood that lies as cloth and not as a tube. The blue stripe sits a hand lower on the sleeves and slants with them.
+3. **Trousers:** wide and loose, widest at the calf, stacked folds on the shoe, **blue denim** with pale seams. Yours are narrow and nearly black. At night: wide dark legs that almost touch, hem flaring out.
+4. **Shoes:** low canvas shoes with white toe caps, laces and a white sole line. **Hands:** relaxed, curled fingers, not one pointing down.
+5. **Tunic:** split to the waist on both sides with the dark lining showing, the diagonal closing from collar to armpit, higher collar. **Ripples** thicker in the middle, pointed at both ends, each different. **Hat** wider, held by the rim, leaf ribs and two ribbons.
+
+**Head**
+6. **Face:** yours is a ball. In the sheet: long oval, clear cheekbone, narrow firm chin, jaw line rising to the ear. Eyes larger and longer with a flat lid line, **thick straight brows** (yours are thin and hooked, that makes her sly), small nose with a drawn tip, wide warm smile. Freckles larger and uneven, also over the nose.
+7. **Ponytail:** the most important shape of all and the weakest today. High at the **back** of the head and to her side so that it shows from the front, full, down to the shoulder blades, in **eight to ten pointed locks of different length** that fan out. The tie is a small red scrunchie, not a wide band across the crown.
+8. **Fringe and side locks:** long swept pointed strands from a side parting, one long curl by her left cheek, short ends at the nape.
+
+**Ink and paper: I take back "no outline shader".**
+9. **A dark brown outline** round her and round the large parts, thicker outside, thinner inside, about 2 pixels at the game's distance and never less than 1. An inverted hull in one draw is fine, plus painted inner lines.
+10. **Flat color:** two tones, light and one shadow with a clean edge. No soft round shading: that is what makes her look like plastic. The fine grain of the sheet in the cloth and hair.
+
+**How to work.** Orthographic front, side and back in the sheet's own framing. Lay your outline over the sheet's, look at the difference, repeat. Goal: the two filled outlines overlap by at least **93 %** in all six standing views (day and night), hair included. Then the three faces of the sheet at the same angle: smile, anger, laugh, side by side. Where the sheet's own views disagree, the front wins. Send one comparison picture per view, sheet left, model right, nothing cropped away. Game version up to 9,000 triangles and **three** draws, close version up to 25,000.
+
+A new picture from the image tool is welcome as a help for hidden parts (three-quarter back, top of the head), but the sheet decides.
+
+**After that:** the moves, with the list below. The mirror girl then comes from the same body.
+
 ## 2026-12-29 · newest · The owner likes girl B: make her move
 
 Order now: her mends from the note below, **then her moves**, then the three enemies, Brick last.
