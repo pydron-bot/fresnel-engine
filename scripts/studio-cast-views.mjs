@@ -31,7 +31,7 @@ try {
     await page.goto(
       server.resolvedUrls.local[0] + 'studio-person/index.html?person=brick' + (phone ? '&webgl' : ''),
     );
-    for (const id of ['brick', 'sage', 'indigo']) {
+    for (const id of ['brick', 'sage', 'indigo', '']) {
       if (id !== 'brick') {
         await Promise.all([
           page.waitForURL((url) => url.searchParams.get('person') === id),
@@ -96,7 +96,7 @@ try {
           },
           [phone, name],
         );
-        const label = [id, phone ? 'phone' : 'high', name].join('-');
+        const label = [id || 'chestnut', phone ? 'phone' : 'high', name].join('-');
         console.log(label, stats.triangles, stats.drawCalls, stats.backend);
         assert.equal(stats.backend, phone ? 'WebGL 2' : 'WebGPU');
         const png = await page.locator('canvas').screenshot();

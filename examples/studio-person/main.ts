@@ -76,7 +76,7 @@ function create(phone: boolean, street = false) {
     smile(ocular.lashes, phone),
     ...dress(atlas, phone, street, id === 'brick'),
     id === 'brick' ? crop(phone, people.brick.hair) : hair(phone, street, adult?.hair),
-    roots(phone, adult?.brows),
+    roots(phone, adult?.brows, id !== 'brick'),
   ];
   if (id) for (const part of pieces) fitPiece(part, id, street);
   if (handle) {

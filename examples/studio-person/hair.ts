@@ -503,8 +503,32 @@ function rootMask() {
   });
 }
 
-export function roots(phone: boolean, tint = 0x563521) {
+export function roots(phone: boolean, tint = 0x563521, part = true) {
   const g = new Surface();
+  // Adapt the scalp-hugging crossing strands from the wardrobe study
+  // (9c3ab3fe). Share the opaque end of the root mask, with no new draw.
+  if (part) {
+    const segments = phone ? 3 : 6;
+    for (let i = 0; i < (phone ? 20 : 54); i++) {
+      const sign = i % 2 ? 1 : -1;
+      const start = 13 + sign * (((i * 19) % 13) - 3);
+      const rise = 12 + ((i * 7) % 24);
+      const y = 118 + ((i * 29) % 56);
+      const path = Array.from({ length: segments + 1 }, (_, k) => {
+        const t = k / segments;
+        const p = scalp(start + sign * (34 + (i % 27)) * t, y - rise * t - 4 * Math.sin(t * Math.PI));
+        const n = new T.Vector3(p.x, 0.4 * p.y + 0.02, p.z + 0.025).normalize();
+        p.addScaledVector(n, 0.00055 + 0.0012 * t * t);
+        return { p, n };
+      });
+      g.grid(1, segments, (u, t, _, j) => {
+        const tangent = path[Math.min(j + 1, segments)].p.clone().sub(path[Math.max(j - 1, 0)].p);
+        const lateral = tangent.cross(path[j].n).normalize();
+        const w = (phone ? 0.00028 : 0.0002) * (1 - 0.86 * t);
+        return { p: path[j].p.clone().addScaledVector(lateral, (2 * u - 1) * w), uv: [0.5, 0.67 + t * 0.1] };
+      });
+    }
+  }
   for (const sign of [-1, 1]) {
     g.grid(
       12,
@@ -517,6 +541,7 @@ export function roots(phone: boolean, tint = 0x563521) {
       },
       sign < 0,
     );
+    if (!part) continue;
     // Run from the part across the forehead, taper down the temple,
     // then wrap around behind the ear. The lower edge is irregular.
     g.grid(
@@ -579,14 +604,14 @@ export function crop(phone: boolean, tint: number) {
       phone ? 13 : 30,
       (u, v) => {
         const s = u * 2 - 1;
-        const y0 = back ? 578 - 137 * s * s : 208 + 18 * Math.sin(s * 4) ** 2 + 223 * s ** 8;
+        const y0 = back ? 578 - 137 * s * s : 208 + 16 * Math.sin(s * Math.PI) ** 2 + 233 * s ** 8;
         const y = 43 + (y0 - 43) * (1 - v);
         const p = scalp(back ? s : 230 * s, y, back);
         const offset = p
           .clone()
           .sub(new T.Vector3(0, 0.012, 0.022))
           .normalize();
-        const pile = 0.005 + 0.002 * Math.sin(83 * s + 17 * v) * Math.sin(27 * v) * Math.sin(Math.PI * u);
+        const pile = 0.0035 + 0.002 * Math.sin(83 * s + 17 * v) * Math.sin(27 * v) * Math.sin(Math.PI * u);
         p.addScaledVector(offset, pile);
         p.lerp(xyz(0, 26, 1150), smooth(v, 0.936, 1));
         return { p, uv: [u, back ? 1 - v : v] };
