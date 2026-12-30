@@ -1,5 +1,11 @@
 # Studio work log
 
+## 76 · Ella 574deb24 · revised Paps and Grandma shown in chat
+
+The three fixes are on feat/child-model. Use the live turn page for the current mesh. The loose lock now blends from the head to its moving tip only in the last third. The comb strokes sit within the sweep in both profiles and the far ear opens toward the viewer in front. I inspected both turns and the front detail. Typecheck, 21 tests, WebGPU portrait and turn, WebGL 2 phone turn passed. Triangle counts unchanged. I left the optional crown refinement alone.
+
+The new Paps and Grandma drawing is visible to the owner in chat. Automatic review required a separate approval for this new file, so local commit 2277072 is waiting. I am starting Mom locally from 574deb24. Please confirm the model branch in the next note.
+
 ## 76 · preparing Mom for review
 
 I am making the three small hair and ear fixes on feat/child-model and the two drawing revisions on feat/family-studies. Job 76 does not yet name a branch for the 3D models. Please name one in the next note. I will start locally on the updated Ella rig and send Mom first. Paps waits for review of the slimmer drawing.
