@@ -1,8 +1,9 @@
 /** Loads the model kits and turns them into as few draws as possible. */
 import * as THREE from 'three/webgpu';
-import { attribute, float, fract, mix, positionWorld, smoothstep, step, uniform, vec3 } from 'three/tsl';
+import { abs, attribute, clamp, float, fract, mix, mx_noise_float, normalWorld, positionWorld, smoothstep, step, uniform, vec2, vec3 } from 'three/tsl';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { AssetLibrary } from 'fresnel-engine';
+import { glass as expGlass, weathering as expWeathering } from 'fresnel-engine/experimental';
 
 export type Skin = 'paint' | 'glow' | 'glass';
 export type Parts = Partial<Record<Skin, THREE.BufferGeometry>>;
@@ -15,13 +16,35 @@ const vertexPaint = (): N => attribute('color', 'vec4');
 export const uWet = uniform(0);
 export const uTime = uniform(0);
 
-/** Painted surfaces: colour and baked shade in the vertices, roughness in their alpha. */
-export function paintMaterial(): THREE.MeshStandardNodeMaterial {
+/**
+ * Painted surfaces: colour and baked shade in the vertices, roughness in their alpha.
+ * On non-phone tiers, layers coastal weathering rules (`fresnel-engine/experimental` `weathering.WEATHER_CLIMATES.coastal`):
+ * vertical rain streaks on walls and salt-damp moss near sea level/shaded faces — zero extra textures or draws.
+ */
+export function paintMaterial(tier: 'phone' | 'low' | 'medium' | 'high' | 'ultra' = 'high', weathered = true): THREE.MeshStandardNodeMaterial {
   const m = new THREE.MeshStandardNodeMaterial({ metalness: 0 });
   m.name = 'paint';
   const c = vertexPaint();
-  m.colorNode = c.rgb.mul(mix(float(1), float(0.72), uWet));
-  m.roughnessNode = mix(c.a, c.a.mul(0.45).add(0.05), uWet);
+  const coastal = expWeathering.WEATHER_CLIMATES.coastal;
+  if (!weathered || tier === 'phone' || tier === 'low') {
+    m.colorNode = c.rgb.mul(mix(float(1), float(0.72), uWet));
+    m.roughnessNode = mix(c.a, c.a.mul(0.45).add(0.05), uWet);
+    return m;
+  }
+  const wp = positionWorld;
+  const wn = normalWorld.normalize();
+  const wallMask = float(1).sub(smoothstep(0.45, 0.85, abs(wn.y)));
+  // Vertical rain-streak grime scaled by coastal humidity + storm wetness.
+  const streakN = clamp(mx_noise_float(vec2(wp.x.add(wp.z).mul(0.85), wp.y.mul(0.16))).mul(0.65).add(0.5), float(0), float(1));
+  const streaks = smoothstep(0.48, 0.88, streakN).mul(wallMask).mul(float(coastal.rain * 0.28).add(uWet.mul(0.20)));
+  // Salt-damp coastal moss creeping upward near pier/plinth/shore elevation on shaded faces.
+  const lowBand = float(1).sub(smoothstep(0.2, 4.2, wp.y));
+  const mossNoise = clamp(mx_noise_float(wp.mul(0.55)).mul(0.7).add(0.5), float(0), float(1));
+  const mossAmt = smoothstep(0.42, 0.82, mossNoise).mul(lowBand).mul(float(coastal.humidity * 0.34));
+  const mossCol = vec3(0.09, 0.14, 0.06);
+  const aged = mix(c.rgb, mossCol, mossAmt).mul(float(1).sub(streaks.mul(0.38)));
+  m.colorNode = aged.mul(mix(float(1), float(0.72), uWet)) as N;
+  m.roughnessNode = mix(mix(c.a, float(0.92), mossAmt), c.a.mul(0.45).add(0.05), uWet) as N;
   return m;
 }
 
@@ -47,6 +70,39 @@ export function glassMaterial(): THREE.MeshStandardNodeMaterial {
   m.colorNode = vertexPaint().rgb as N;
   m.envMapIntensity = 1.4;
   return m;
+}
+
+/**
+ * Optical coastal glass (`fresnel-engine/experimental` `glass.GLASS_PRESETS`) on `MeshStandardNodeMaterial` so scene
+ * lighting, storm exposure, and horizon fog apply naturally: dark Beer-Lambert emerald edge absorption on soda-lime
+ * cabin/cottage glass and subtle chromatic dispersion glint on the rotating lighthouse crystal lens.
+ */
+export function createCoastalGlass(preset: 'clear_soda' | 'crystal_prism', thickness: number): {
+  material: THREE.MeshStandardNodeMaterial;
+  uniforms: expGlass.OpticalGlassUniforms;
+} {
+  const p = expGlass.GLASS_PRESETS[preset];
+  const uniforms = expGlass.createOpticalGlassUniforms();
+  uniforms.uThickness.value = thickness;
+  const material = new THREE.MeshStandardNodeMaterial({
+    metalness: preset === 'crystal_prism' ? 0.25 : 0.14,
+    roughness: p.roughness,
+  });
+  material.name = preset === 'crystal_prism' ? 'glass-lens-crystal' : 'glass-optical';
+  const sigma = vec3(...p.sigmaRgb).mul(thickness * 0.42);
+  // Attenuate Beer-Lambert absorption over dark marine glazing (no bright unlit mint wash!).
+  const tinted = vertexPaint().rgb.mul(vec3(Math.exp(-p.sigmaRgb[0] * 0.35), Math.exp(-p.sigmaRgb[1] * 0.35), Math.exp(-p.sigmaRgb[2] * 0.35)));
+  const edgeTint = vec3(
+    Math.exp(-p.sigmaRgb[0] * thickness * 0.5),
+    Math.exp(-p.sigmaRgb[1] * thickness * 0.5),
+    Math.exp(-p.sigmaRgb[2] * thickness * 0.5),
+  );
+  material.colorNode = mix(tinted.mul(preset === 'crystal_prism' ? 0.92 : 0.42), edgeTint.mul(0.65), float(0.28).mul(float(1).sub(abs(normalWorld.y)))) as N;
+  if (preset === 'crystal_prism') {
+    material.emissiveNode = vec3(p.causticColor[0], p.causticColor[1], p.causticColor[2]).mul(float(0.18).add(sigma.x.mul(0.0))) as N;
+  }
+  material.envMapIntensity = preset === 'crystal_prism' ? 2.2 : 1.7;
+  return { material, uniforms };
 }
 
 export class Kit {
