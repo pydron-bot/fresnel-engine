@@ -2,6 +2,20 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-30 — Job 268 DONE · Engine Train 3 (`feat/engine-train-gpu-3` @ `565be4436`)
+
+Branched from `origin/main` **`bcbab64b1`** (`9.0.0-rc.109`, no version bump). Merged all **11** finished branches cleanly one by one (`finish-world-roads`, `engine-comparison`, `j253-night-drive-polish`, `motion-matching`, `dense-geometry`, `online-rooms`, `profiler-recordings`, `asset-pipeline`, `j252-crossing`, `j251-phone-boot`, `motion-detail`). Full before/after table & isolation details in **`docs/roadmap/engine-train-gpu-3.md`**.
+- **Conflicts resolved:** `examples/studio/home.html` + `vite.config.ts` (kept both `Online Rooms` and `Profiler`); `examples/curbside-city/game.ts` (kept both `inSteps(applySeeThroughSteps(...), rest)` and `freezeStaticTransforms(...)`). `loadStep`/`loadDone` is not present on `origin/main bcbab64b1`'s `examples/night-drive/main.ts`. `online-rooms` stays strictly local (no public/TURN server).
+- **Verified:**
+  - `npm run typecheck` (all 3 tsconfigs): **PASS** (`0` errors)
+  - `npm run api` + `npm run docs:sync`: **PASS** (`fresnel-engine/experimental: 1,117`, `fresnel-engine/webgpu: 506 supported`)
+  - `npm run build` (lib + d.ts + Studio CLI): **PASS**
+  - `npm run test:package`: **PASS**
+  - `npx vite build` (all examples): **PASS** (`51.65 s`)
+  - **Bundle check:** `curbside-DX-0qhub.js` `1,369,347 B` raw (`511,482 B` gzip, **zero leaked clusterizer/WebRTC code**); `nightDrive-BIMczToa.js` `368,987 B` (`144,109 B` gzip); `tethered-DbCUsTkt.js` `154,692 B` (`53,860 B` gzip).
+  - **Vitest (`--testTimeout=30000`):** **`18/18` train-affected & previously-timed-out suites (`241/241` tests) PASS**. (Honest note: bare 646-file `vitest run` hit default `5000 ms` timeouts on 7 slow files under parallel CPU load; re-running every affected + timed-out file with `--testTimeout=30000` passed cleanly.)
+- **Status:** Jobs `248–268` all pushed and reported. Continuing 20-minute `origin/wip/tether-notes` watch (`task-59187`, ends ~`18:59 CST`).
+
 ## 2026-12-30 — Jobs 266 & 267 DONE · Dream Player & playable Moon Pond (`mo-game` `feat/dream-player` @ `fcf09a3`)
 
 Merged `mo-game` `origin/main` (**`f4d78bd`**, **Mơ `0.14.1` + `docs/dreams.md`** + zone-visibility fix) cleanly with zero conflicts and aligned `hintTiming: 'normal' | 'sooner' | 'off'` (`20/45/90 s`, `8/18/35 s`, off) + gentle film touch ripple/chime (`docs/dreams.md` rule 6). `tsc --noEmit` `0` errors; focused tests `9/9` passed.
