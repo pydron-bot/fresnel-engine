@@ -1462,6 +1462,27 @@ pool.spawnPreset(drawings.CROOKED_CAT_DRAWING);`,
     docs: [{ label: 'Short guide and budgets', href: GH + 'docs/guides/living-drawings.md' }],
     keywords: ['drawing', 'sketch', 'crayon', 'inflate', 'stroke', 'ink', 'cat', 'hand-drawn'],
   },
+  {
+    slug: 'paper',
+    title: 'Paper that folds',
+    summary: 'Data-driven crease patterns with two distinct sides, persistent folds, wind flutter, and instanced drawing in one draw call.',
+    area: 'Physics & Characters',
+    layer: 'experimental',
+    icon: '⛵',
+    tint: 'linear-gradient(145deg,#ead9be,#6f8fae)',
+    about: [
+      'Everyday folded paper shapes — boat, crane, pleated fan, and pop-up doorway — defined with fold lines as data and persistent creases that stay after unfolding.',
+      'Renders dozens of sheets per pattern in a single InstancedMesh draw call using two-sided TSL shading (`frontFacing`) and zero compiles during play.',
+    ],
+    cost: [
+      ['Draws', '1 instanced draw per pattern (up to 32 sheets on phone, 128 on high)'],
+      ['Backends', 'WebGPU and WebGL 2'],
+    ],
+    snippet: `import { paper } from 'fresnel-engine/experimental';
+const boats = new paper.InstancedPaperField({ pattern: 'boat', tier: 'phone' });`,
+    docs: [{ label: 'Short guide and budgets', href: GH + 'docs/guides/paper.md' }],
+    keywords: ['paper', 'fold', 'origami', 'boat', 'crane', 'fan', 'popup', 'crease', 'instanced'],
+  },
 ];
 
 export function featureBySlug(slug: string): FeatureInfo {

@@ -118,3 +118,4 @@ export * as portals from './portals';
 export * as glass from './glass';
 export * as filmCamera from './filmCamera';
 export * as drawings from './drawings';
+export * as paper from './paper';
