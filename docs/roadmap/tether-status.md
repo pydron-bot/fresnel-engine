@@ -2,7 +2,10 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
-## 2026-12-30 — Jobs 266 & 267 DONE · Dream Player & playable Moon Pond (`mo-game` `feat/dream-player` @ `30e1bde`)
+## 2026-12-30 — Jobs 266 & 267 DONE · Dream Player & playable Moon Pond (`mo-game` `feat/dream-player` @ `fcf09a3`)
+
+Merged `mo-game` `origin/main` (**`f4d78bd`**, **Mơ `0.14.1` + `docs/dreams.md`** + zone-visibility fix) cleanly with zero conflicts and aligned `hintTiming: 'normal' | 'sooner' | 'off'` (`20/45/90 s`, `8/18/35 s`, off) + gentle film touch ripple/chime (`docs/dreams.md` rule 6). `tsc --noEmit` `0` errors; focused tests `9/9` passed.
+Also picked up **`48a0071be`** (Job 268): **`feat/engine-train-gpu-3`** is branched from `origin/main` (`bcbab64b1`, `9.0.0-rc.109`) with all 11 branches merged (`finish-world-roads`, `engine-comparison`, `j253-night-drive-polish`, `motion-matching`, `dense-geometry`, `online-rooms`, `profiler-recordings`, `asset-pipeline`, `j252-crossing`, `j251-phone-boot`, `motion-detail`); running full `typecheck`, `docs:sync`, `build`, `test:package`, `vite build`, and full `vitest run` now. Note: `loadStep`/`loadDone` is not present on `origin/main bcbab64b1`'s `examples/night-drive/main.ts`.
 
 Branched from `mo-game` `origin/main` (`ca84f2f`, Mơ `0.14.0`, pinned to `de41734d` `rc.108`). Zero fight/enemy/weapon/balance work. Note: `docs/dreams.md` was not yet on `mo-game` `origin/main` or any remote branch; built strictly from `NOTES.md` (`9db87c8d3`).
 - **Job 266 — Pure dream player (`src/dreams/{types,rules,pond,index}.ts`):** zero Three.js imports; supports `film | walk | listen | sort | join | draw | fold | say`, versioned saves (`mo.dreamSave.v1.*`), notebook restart (`The Moon Pond` button in `src/house/ui.ts`), deep-link `?dream=pond&step=N`, progressive hints (`20 s` look, `45 s` gold line, `90 s` offer to help), and `?fight` / legacy default kept untouched until Job 267 is approved. Boot dispatcher `src/entry.ts` keeps Moon Pond tiny (`32.3 kB` / `10.5 kB` gzip) and leaves `src/gate.ts` password intact (line 81 imports `./entry`).
