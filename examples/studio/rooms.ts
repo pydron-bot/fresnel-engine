@@ -1,157 +1,204 @@
-/** Minimal two-window WebRTC P2P room demo using short room codes and binary `RTCDataChannel` packets. */
-import {
-  generateRoomCode,
-  normalizeRoomCode,
-  WebRTCRoomClient,
-  WebRTCRoomHost,
-  type RoomPeerHandle,
-} from '../../src/experimental/net/rooms';
+import { LocalPair, readPairLink, type PairPhase } from '../../src/experimental/net/localPair';
+import { beacon } from './beacon';
 
-const statusEl = document.getElementById('status')!;
-const codeEl = document.getElementById('room-code')!;
-const joinInput = document.getElementById('join-code') as HTMLInputElement;
-const canvas = document.getElementById('arena') as HTMLCanvasElement;
-const ctx = canvas.getContext('2d')!;
-
-interface Actor { x: number; y: number; color: string; label: string }
-const actors = new Map<string, Actor>();
-let myId = 'local';
-let role: 'none' | 'host' | 'client' = 'none';
-let host: WebRTCRoomHost | null = null;
-let client: WebRTCRoomClient | null = null;
-const hostPeers = new Map<string, RoomPeerHandle>();
-const keys = new Set<string>();
-let packetsRx = 0;
-
-const myActor: Actor = { x: 180 + Math.random() * 140, y: 130, color: '#4aa3ff', label: 'YOU' };
-actors.set(myId, myActor);
-
-function encodePos(id: string, x: number, y: number): Uint8Array {
-  const idBytes = new TextEncoder().encode(id.slice(0, 16));
-  const buf = new Uint8Array(9 + idBytes.length);
-  const dv = new DataView(buf.buffer);
-  dv.setFloat32(0, x, true);
-  dv.setFloat32(4, y, true);
-  buf[8] = idBytes.length;
-  buf.set(idBytes, 9);
-  return buf;
+const el = (id: string) => document.getElementById(id)!;
+const link = el('link') as HTMLTextAreaElement;
+const incoming = el('incoming') as HTMLInputElement;
+const qr = el('qr') as HTMLImageElement;
+const arena = el('arena') as HTMLCanvasElement;
+const game = beacon(arena);
+if (import.meta.env.DEV) Object.assign(window, { __beacon: game.stats });
+let room: LocalPair | undefined,
+  offer = '',
+  sender = false;
+const handoff =
+  typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('fresnel-pair-return') : undefined;
+function show(id: string, yes = true) {
+  el(id).hidden = !yes;
 }
-
-function decodePos(bytes: Uint8Array): { id: string; x: number; y: number } {
-  const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  const x = dv.getFloat32(0, true);
-  const y = dv.getFloat32(4, true);
-  const len = bytes[8] ?? 0;
-  const id = new TextDecoder().decode(bytes.subarray(9, 9 + len));
-  return { id, x, y };
+function say(title: string, message: string) {
+  el('heading').textContent = title;
+  el('status').textContent = message;
 }
-
-function setStatus(text: string, ok = false) {
-  statusEl.textContent = text;
-  statusEl.className = ok ? 'ok' : '';
+function clear() {
+  for (const id of ['start', 'entry', 'out', 'join', 'qr', 'link']) show(id, false);
+  el('error').textContent = '';
+  el('scan').textContent = 'Show QR';
+  el('copy').textContent = 'Copy link';
+  el('hint').hidden = false;
 }
-
-function startHost(code = generateRoomCode(6)) {
-  client?.close(); client = null;
-  host?.close(); hostPeers.clear();
-  role = 'host';
-  myId = 'host';
-  actors.clear();
-  myActor.color = '#46c88a';
-  myActor.label = 'HOST';
-  actors.set(myId, myActor);
-  codeEl.textContent = code;
-  joinInput.value = code;
-  host = new WebRTCRoomHost({ room: code });
-  host.onPeerJoin = (peer) => {
-    hostPeers.set(peer.id, peer);
-    setStatus(`Connected! Room ${code} · ${hostPeers.size} peer(s) over WebRTC`, true);
-  };
-  host.onPeerLeave = (id) => {
-    hostPeers.delete(id);
-    actors.delete(id);
-    setStatus(`Room ${code} · ${hostPeers.size} peer(s)`);
-  };
-  host.onMessage = (_peerId, bytes) => {
-    const p = decodePos(bytes);
-    packetsRx++;
-    actors.set(p.id, { x: p.x, y: p.y, color: '#f5b942', label: p.id.slice(-4) });
-    for (const [id, peer] of hostPeers) if (id !== _peerId) peer.send(bytes);
-  };
-  setStatus(`Hosting room ${code} — enter this code in another window.`);
+function error(e: unknown) {
+  el('error').textContent =
+    e instanceof Error && !(e instanceof DOMException)
+      ? e.message
+      : 'Could not connect. Use the same Wi-Fi, check local network access and invite again.';
 }
-
-function startJoin(rawCode: string) {
-  const code = normalizeRoomCode(rawCode);
-  if (code.length < 4) return setStatus('Enter a valid room code first.');
-  host?.close(); host = null; hostPeers.clear();
-  client?.close();
-  role = 'client';
-  codeEl.textContent = code;
-  client = new WebRTCRoomClient({ room: code });
-  myId = client.clientId;
-  actors.clear();
-  myActor.color = '#f5b942';
-  myActor.label = 'PEER';
-  actors.set(myId, myActor);
-  client.onOpen = () => setStatus(`Connected to room ${code} over WebRTC!`, true);
-  client.onClose = () => setStatus(`Disconnected from room ${code}.`);
-  client.onMessage = (bytes) => {
-    const p = decodePos(bytes);
-    packetsRx++;
-    actors.set(p.id, { x: p.x, y: p.y, color: p.id === 'host' ? '#46c88a' : '#4aa3ff', label: p.id === 'host' ? 'HOST' : p.id.slice(-4) });
-  };
-  setStatus(`Joining room ${code}…`);
+function stop(message = 'Use the same Wi-Fi. One of you starts a room and sends the other a link.') {
+  const old = room;
+  room = undefined;
+  old?.close();
+  game.attach();
+  offer = incoming.value = link.value = '';
+  qr.removeAttribute('src');
+  clear();
+  show('leave', false);
+  show('start');
+  say('Play together', message);
 }
-
-document.getElementById('btn-host')!.addEventListener('click', () => startHost());
-document.getElementById('btn-join')!.addEventListener('click', () => startJoin(joinInput.value));
-addEventListener('keydown', (e) => keys.add(e.code));
-addEventListener('keyup', (e) => keys.delete(e.code));
-canvas.addEventListener('pointerdown', (e) => {
-  const r = canvas.getBoundingClientRect();
-  myActor.x = ((e.clientX - r.left) / r.width) * canvas.width;
-  myActor.y = ((e.clientY - r.top) / r.height) * canvas.height;
-});
-
-function tick() {
-  const sp = 3.2;
-  if (keys.has('KeyA') || keys.has('ArrowLeft')) myActor.x -= sp;
-  if (keys.has('KeyD') || keys.has('ArrowRight')) myActor.x += sp;
-  if (keys.has('KeyW') || keys.has('ArrowUp')) myActor.y -= sp;
-  if (keys.has('KeyS') || keys.has('ArrowDown')) myActor.y += sp;
-  myActor.x = Math.max(18, Math.min(canvas.width - 18, myActor.x));
-  myActor.y = Math.max(18, Math.min(canvas.height - 18, myActor.y));
-
-  const pkt = encodePos(myId, myActor.x, myActor.y);
-  if (role === 'host') {
-    for (const peer of hostPeers.values()) peer.send(pkt);
-  } else if (role === 'client' && client?.connected) {
-    client.send(pkt);
+function entry(reply = false) {
+  show('entry');
+  incoming.value = '';
+  el('apply').textContent = reply ? 'Connect' : 'Open';
+  document.querySelector('label')!.textContent = reply ? 'Paste their reply' : 'Paste the invitation';
+}
+function phase(state: PairPhase) {
+  clear();
+  show('leave');
+  switch (state) {
+    case 'gathering':
+      say('Finding your phone', 'Keep this tab open while we check the local connection.');
+      break;
+    case 'invited':
+      say('Send your invitation', 'Keep this tab open. Ask your friend to tap Join and send a reply back.');
+      entry(true);
+      break;
+    case 'reply':
+      say('Send your reply', 'Share this link with the host. Stay here while they open it.');
+      break;
+    case 'connecting':
+      say('Connecting', 'Stay on the same Wi-Fi. Your boats will appear together.');
+      break;
+    case 'playing':
+      say(
+        'Together',
+        'Both boats must reach the same ring to light the next beacon. Tap the water or use the arrow keys.',
+      );
+      link.value = incoming.value = '';
+      qr.removeAttribute('src');
+      show('hint', false);
+      arena.focus({ preventScroll: true });
+      break;
+    case 'left':
+      stop('Your friend left the water. Invite them again to start a fresh round.');
+      break;
+    case 'failed':
+      stop('Check local network access. Guest Wi-Fi may block nearby devices. Start a new invitation.');
+      break;
   }
-
-  ctx.fillStyle = '#090e15';
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
-  ctx.strokeStyle = '#182436';
-  for (let x = 0; x < canvas.width; x += 40) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, canvas.height); ctx.stroke(); }
-  for (let y = 0; y < canvas.height; y += 40) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(canvas.width, y); ctx.stroke(); }
-  for (const a of actors.values()) {
-    ctx.fillStyle = a.color;
-    ctx.beginPath();
-    ctx.arc(a.x, a.y, 14, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#e7eef9';
-    ctx.font = 'bold 11px system-ui, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillText(a.label, a.x, a.y - 20);
-  }
-  requestAnimationFrame(tick);
 }
-requestAnimationFrame(tick);
-
-(window as unknown as { __rooms?: unknown }).__rooms = {
-  host: (code?: string) => startHost(code),
-  join: (code: string) => startJoin(code),
-  moveTo: (x: number, y: number) => { myActor.x = x; myActor.y = y; },
-  state: () => ({ role, room: codeEl.textContent, actors: [...actors.entries()], packetsRx, connected: role === 'host' ? hostPeers.size > 0 : Boolean(client?.connected) }),
+async function start(host: boolean) {
+  const next = (room = new LocalPair());
+  sender = host;
+  next.onPhase = (state) => {
+    if (room === next) phase(state);
+  };
+  game.attach(next, host);
+  try {
+    const address = host ? await next.invite(location.href) : await next.join(offer, location.href);
+    if (next !== room || next.phase === 'playing') return;
+    link.value = address;
+    show('out');
+    show('scan', address.length <= 1050);
+    show('share', !!navigator.share);
+  } catch (e) {
+    if (room === next) stop();
+    if (!room) error(e);
+  }
+}
+async function openLink(value: string, opened = false) {
+  const signal = await readPairLink(value);
+  if (signal.kind === 'offer') {
+    if (room) throw Error('Paste the reply your friend sent back, or leave to join a different room.');
+    offer = value;
+    clear();
+    show('join');
+    show('leave');
+    say('You’re invited', 'Tap Join on the same Wi-Fi. Then send your reply to the other player.');
+    return;
+  }
+  if (room) {
+    await room.accept(value);
+  } else if (opened) {
+    clear();
+    show('leave');
+    say(
+      'Return to your boat',
+      'Go back to the original tab. If it is still waiting, copy this link and paste it there.',
+    );
+    link.value = value;
+    show('out');
+    show('share', false);
+    show('scan', false);
+    handoff?.postMessage({ id: signal.id, value });
+  } else throw Error('Open your original invitation tab and paste this reply there.');
+}
+if (handoff)
+  handoff.onmessage = ({ data }) => {
+    if (!room || room.phase !== 'invited' || room.session !== data?.id || typeof data.value !== 'string')
+      return;
+    void room.accept(data.value).catch(error);
+  };
+el('invite').onclick = () => void start(true);
+el('join').onclick = () => void start(false);
+el('leave').onclick = () => stop();
+el('paste').onclick = () => {
+  entry();
+  incoming.focus();
 };
+(el('entry') as HTMLFormElement).onsubmit = (e) => {
+  e.preventDefault();
+  el('error').textContent = '';
+  void openLink(incoming.value).catch(error);
+};
+el('share').onclick = async () => {
+  try {
+    await navigator.share({ title: sender ? 'Join Beacon Run' : 'Beacon Run reply', url: link.value });
+  } catch (e) {
+    if (!(e instanceof DOMException && e.name === 'AbortError'))
+      el('error').textContent = 'Use Copy link instead.';
+  }
+};
+el('copy').onclick = async () => {
+  try {
+    await navigator.clipboard.writeText(link.value);
+    el('copy').textContent = 'Copied';
+  } catch {
+    show('link');
+    link.focus();
+    link.select();
+    el('error').textContent = 'Copy the selected link.';
+  }
+};
+el('scan').onclick = async () => {
+  if (!qr.hidden) {
+    show('qr', false);
+    el('scan').textContent = 'Show QR';
+    return;
+  }
+  const value = link.value;
+  try {
+    const { default: make } = await import('qrcode-generator');
+    if (link.value !== value) return;
+    const code = make(0, 'M');
+    code.addData(value, 'Byte');
+    code.make();
+    qr.src = code.createDataURL(5, 20);
+    show('qr');
+    el('scan').textContent = 'Hide QR';
+    qr.scrollIntoView({ block: 'nearest' });
+  } catch {
+    el('error').textContent = 'Use Copy link to send this invitation.';
+  }
+};
+function readAddress() {
+  if (!location.hash) return;
+  const fragment = location.hash;
+  history.replaceState(null, '', location.pathname + location.search);
+  void openLink(location.href.split('#')[0] + fragment, true).catch(error);
+}
+addEventListener('hashchange', readAddress);
+addEventListener('pagehide', () => stop());
+if (typeof RTCPeerConnection === 'undefined') {
+  show('start', false);
+  say('Direct play unavailable', 'Open this page in a browser with WebRTC and local network access.');
+} else readAddress();
