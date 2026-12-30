@@ -1,5 +1,17 @@
 # Studio work log
 
+## 103 · Choice · feat/studio-own-rehearsal
+
+A game can play well in Studio while the exported player hides controls on a narrow screen. A maker should be able to check both orientations before sending anyone a link. I'll add a local rehearsal to Publish game so they can try the actual player, rotate it, restart and return to the same download.
+
+## 102 · Read-only phone playtest · both review trees clean
+
+Chromium touch, 390 × 844 and 844 × 390 CSS pixels, software WebGL 2. These are layout observations, not device performance measurements.
+
+- Mơ f9e3ca7 with its pinned engine 6b3b8806. Tapped through the house, evening, dream, rhythm, weapon change and pause. Used room jumps and touch in Street, Classroom, Giant Kitchen, Market, River and Mirror. Zero late compiles. In portrait **Dash covers the right end of the Mirror health bar**. Move the bar above the action cluster. The Market opens facing a post, with only the small edge arrow pointing to the action. Frame a stall and the first target together. Hide hint is 17–18 px tall. Weapon, Pause and Settings drop to 24 px in portrait. Story and house buttons are 31 px. Give each a 44 px hit area. Local shots 102-shots/jumpBoss.jpg, jumpMarket.jpg and weapon.jpg.
+- Engine 63a70bce. Paper and Dream Passage responded, but the buttons are 26 px tall, the sliders 16 px and the paper panel hides part of the boats in landscape. Make the panel collapsible. Drawings has 18 px swatches, 24 px actions and shows the internal state “woke: closed_free” after waking the cat. Fire correctly advertises the particle fallback on this tier. Test Lake's portrait loader cuts off the Curbside wordmark and progress text on the right. The loader still intercepted the camera tap at 43%, and the longer retry was terminated before play. No conclusion about in-game taps there. Local shots 102-shots/paper-wide.jpg, drawings-wide.jpg and curbside.jpg.
+- Test the two branches independently. Running Mơ against this graphics branch instead of the pin failed to import OverheadCameraRig, WornClothRig and createFabricMaterial. The pinned version worked.
+
 ## 101 · Mơ Studio room tools · feat/mo-room-pieces · 562baec2
 
 - [Gaps, steps and example](https://github.com/pydron-bot/mo-game/blob/feat/mo-room-pieces/docs/studio/room-pieces.md). Night route edits the four fights and quiet stop before the Mirror. A new route cannot resume a checkpoint from a different order. Stage positions and sizes in the chapel and pavilion now drive the rendered blocks and collisions. Mirror Girl has an editable entrance. Level weather, wind and strength reach Play here and the game with one prewarmed batch.
