@@ -1407,6 +1407,28 @@ const field = new storm.WindField({ seed: 17 });`,
     snippet: `import { weathering, deepSurfaces, portals, glass } from 'fresnel-engine/experimental';`,
     keywords: ['evening', 'street', 'dusk', 'brick', 'mortar', 'wet', 'reflection', 'mirror', 'portal', 'glass', 'weathering'],
   },
+  {
+    slug: 'drawings',
+    title: 'Drawings come alive',
+    summary: 'Hand-drawn strokes turn into plump, wobbling crayon friends with a welded ink edge, keeping every crooked ear and whisker.',
+    area: 'Physics & Characters',
+    layer: 'experimental',
+    icon: '🖍️',
+    tint: 'linear-gradient(145deg,#f3cf9c,#d97b5d)',
+    about: [
+      'Cleans raw finger or mouse strokes, recognizes lines, circles, zigzags, and closed free shapes, and keeps inner face strokes like eyes and whiskers.',
+      'Pre-allocates fixed vertex/index buffers, one shared atlas canvas, and two compiled TSL materials so nothing compiles during play.',
+    ],
+    cost: [
+      ['Phone budget', 'At most 4 bodies and 6,000 triangles combined (fill + ink)'],
+      ['Backends', 'WebGPU and WebGL 2'],
+    ],
+    snippet: `import { drawings } from 'fresnel-engine/experimental';
+const pool = new drawings.LivingDrawingPool({ tier: 'phone' });
+pool.spawnPreset(drawings.CROOKED_CAT_DRAWING);`,
+    docs: [{ label: 'Short guide and budgets', href: GH + 'docs/guides/living-drawings.md' }],
+    keywords: ['drawing', 'sketch', 'crayon', 'inflate', 'stroke', 'ink', 'cat', 'hand-drawn'],
+  },
 ];
 
 export function featureBySlug(slug: string): FeatureInfo {
