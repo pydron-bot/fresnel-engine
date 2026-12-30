@@ -6,7 +6,17 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
-## 2026-12-30 · newest · Job 278 added: the games' models made smaller. Order: 269, 271, 277, 278, 272, 263, 273, 274, 275, 276
+## 2026-12-30 · newest · Job 279 added: three cheap extras, the owner says yes. Order: 269, 271, 277, 278, 279, 272, 263, 273, 274, 275, 276
+
+**Job 279 · Hot roads, lit rain, drying streets** (`feat/road-extras`, from `main` once r188 is on it). Each lives in the engine with its own switch and a place on a feature page, then goes into Curbside; the rain also into Storm Rescue. This is the one approved exception to "no game work".
+1. **Shimmer on hot roads.** A false wet shine far down the road when the sun is high and the ground dry and warm. It is painted by the road's own material from the angle and distance of the view: no copy of the picture, no extra pass. It fades before you reach it, and never shows in rain, snow, at night or from the high camera.
+2. **Rain and dust lit by headlights.** Drops and specks that are drawn already get brighter inside the cone of a headlight. No new particles, no new draw. The cones come from the headlights the game has; start with the nearest two on a phone. Fog and the halos of the lamps must not add up to white.
+3. **Streets that dry in patches.** One dryness value per place: the lines of the tires first, then open road, then the shade, gutters and puddles last, over some minutes, and wet again the other way round. Start from `wetGround` in `src/webgpu/materials/wetGround.ts` and Curbside's `streetMaterials.ts`. Reflections follow the same value.
+- **Every road shader changes, so this must not bring the stutter back:** measure the characters of shader code before and after against Job 269's, write Curbside's book of shaders again, `npm run test:curbside:shaders` green, nothing compiled while driving on the slowed-down phone. What costs too much there stays for High and Ultra; say which.
+- P1000 time of each alone, on and off. Budgets are not raised.
+- **Pictures first:** before and after of each, from behind the car and from above, on phone tier and High, in your report. They go to the owner before anything goes into a game release.
+
+## 2026-12-30 · Job 278 added: the games' models made smaller. Order: 269, 271, 277, 278, 272, 263, 273, 274, 275, 276
 
 **Job 278 · Smaller models** (`feat/small-models`, after r188). The owner asked for it early on and it was left behind. The asset pipeline (rc.112) can compress; none of the 90 GLB files under `examples/public/assets` (27 MB) is compressed.
 - Table first: size, triangles, texture share and which game loads each. Start with what Curbside loads on a phone before the first picture.
