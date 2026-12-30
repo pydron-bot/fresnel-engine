@@ -17,6 +17,19 @@
     </header>
     <main>
       <p id="status" role="status"></p>
+      <section class="game designers" aria-labelledby="designers-title">
+        <div class="lead">
+          <h2 id="designers-title">Designers</h2>
+          <p>Build a model and save it in a project.</p>
+        </div>
+        <div class="starts">
+          <button data-design="trees">Tree designer</button>
+          <button data-design="building">Building designer</button>
+          <button data-design="vehicle">Vehicle designer</button>
+          <button data-design="animal">Animal designer</button>
+        </div>
+      </section>
+      <nav class="quickTools" aria-label="Editors"></nav>
       <section class="game projects" aria-labelledby="projects-title">
         <div class="lead">
           <h2 id="projects-title">Projects</h2>
@@ -28,17 +41,6 @@
           </div>
         </div>
         <ul id="projects"></ul>
-      </section>
-      <section class="game designers" aria-labelledby="designers-title">
-        <div class="lead">
-          <h2 id="designers-title">Designers</h2>
-          <p>Make a model from a few settings. It is kept in one of your projects, and you can change it at any time.</p>
-        </div>
-        <div class="starts">
-          <button data-design="trees">Tree designer</button>
-          <button data-design="building">Building designer</button>
-          <button data-design="vehicle">Vehicle designer</button>
-        </div>
       </section>
       <section class="game curbside" aria-labelledby="curbside-title">
         <div class="lead">
@@ -63,6 +65,10 @@
         <h2 id="tools-title">More editors</h2>
         <div class="tools">
           <article>
+            <h3><a href="./languages.html">Languages</a></h3>
+            <p>Check translations, compare plural forms and exchange CSV files.</p>
+          </article>
+          <article>
             <h3><a href="./director.html">Director</a></h3>
             <p>Curbside missions, cinematics, dialogue and campaigns.</p>
             <ul id="director-projects"></ul>
@@ -83,12 +89,16 @@
             <ul id="music-projects"></ul>
           </article>
           <article>
-            <h3><a href="./rooms.html">Online Rooms</a></h3>
-            <p>Connect two browser windows directly over WebRTC using a 6-character room code.</p>
+            <h3><a href="./rooms.html">Playing together</a></h3>
+            <p>A trial: two people in one room, connected directly with a code of six characters. Nothing goes through a server of ours.</p>
           </article>
           <article>
             <h3><a href="./profiler.html">Profiler</a></h3>
             <p>Open a phone performance recording as a timeline: frame parts, stalls, compiles, memory, downloads.</p>
+          </article>
+          <article>
+            <h3><a href="./faces.html">Faces</a></h3>
+            <p>Direct a silent performance with expressions, eye movements and a written line.</p>
           </article>
         </div>
       </section>

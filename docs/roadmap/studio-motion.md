@@ -1,6 +1,6 @@
 # Walk to a bench in Studio
 
-[Workspace](studio-shell.md) · [Component scenes and prefabs](components.md) · [Animation API](animation.md) · [Model import API](model-import.md) · [Publishing](studio-publishing.md)
+[Workspace](studio-shell.md) · [Component scenes and prefabs](components.md) · [Animation API](animation.md) · [Model import API](model-import.md) · [Publishing](studio-publishing.md) · [Two-axis blends and game rigs](studio-animation-graph.md)
 
 ## Make and play a scene
 

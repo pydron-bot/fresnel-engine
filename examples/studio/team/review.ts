@@ -18,6 +18,7 @@ import { ProjectKinds, hudKind } from '../../../src/experimental/projectKinds';
 import { sha256Hex } from '../../../src/experimental/worldAssets';
 import type { ProjectContents } from '../../../src/experimental/projectStore';
 import { libraryKind, type Catalog } from './catalog';
+import { logicKind } from '../logic/graph';
 import { behaviorKind, type BehaviorFile } from '../behavior/document';
 import { motionKind } from '../motion/document';
 import { modelSetupKind, type ModelSetup } from '../../../src/experimental/imports';
@@ -141,7 +142,7 @@ export function compare(a: Snapshot, b: Snapshot) {
   return list;
 }
 
-const kinds = new ProjectKinds().with(...gameKinds, hudKind, motionKind, behaviorKind, modelSetupKind, missionKind, storyKind, libraryKind);
+const kinds = new ProjectKinds().with(...gameKinds, hudKind, motionKind, logicKind, behaviorKind, modelSetupKind, missionKind, storyKind, libraryKind);
 interface Problem {
   /** The document it is in, or null for the project itself. */
   doc: string | null;

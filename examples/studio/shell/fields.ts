@@ -82,7 +82,8 @@ export function numberField(
       e.preventDefault();
     }
   };
-  handle.onpointercancel = () => {
+  handle.onpointercancel = handle.onlostpointercapture = () => {
+    if (x === undefined) return;
     x = undefined;
     input.value = String(value);
   };

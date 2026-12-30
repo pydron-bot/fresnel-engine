@@ -1,3 +1,4 @@
+import {journey,type Route} from '../logic/session';
 import { stops } from '../guards/simulation';
 import { watch } from '../guards/play';
 import { weather } from './weather';
@@ -216,6 +217,8 @@ export async function viewport(
   }
   let guards: ReturnType<typeof watch>;
   let behaviors: ReturnType<typeof playBehaviors>;
+  let trip:ReturnType<typeof journey>|undefined;
+  let switching=false;
   let actors: ReturnType<NonNullable<typeof cast>['play']>;
   const posed:(()=>void)[]=[];
   function clearPoses(){for(const remove of posed.splice(0))remove();}
@@ -368,9 +371,11 @@ export async function viewport(
     controller?: Direction,
     runBehaviors=false,
     waitForWalk = false,
+    route:Route={},
+    nextStage?: Layout,
   ) {
     // Published games have no edit graph. Start directly from the shipped document.
-    if (game) {
+    if (game && !nextStage) {
       doc = game;
       selected.clear();
     }
@@ -384,7 +389,9 @@ export async function viewport(
     test = false;
     acc = 0;
     last = performance.now();
-    const copy = structuredClone(doc);
+    const copy = structuredClone(nextStage??doc);
+    if(runBehaviors&&!nextStage && nodes(copy).some(n=>n.behavior?.program.graph))
+      trip=journey(route,copy);
     const effects = nodes(copy).filter(n => n.effect);
     const loadFire = effects.length ? (await import('../effects/fire')).playEffects : undefined;
     const stand=trees=plant?.(nodes(copy),models,'tiles' in copy&&copy.storm===true,(text)=>log(text,undefined,'warning'));
@@ -437,7 +444,22 @@ export async function viewport(
       }
       if (runBehaviors)
         behaviors = playBehaviors(nodes(copy), (id) => play!.object(id), play.sim.collision,
-          (message, id, level) => log(message, id, level, 'behavior'));
+          (message, id, level) => log(message, id, level, 'behavior'),trip && {
+            ...trip,travel(change){
+              if(switching||!trip)return;
+              const stage=trip.next(change),before=behaviors;
+              switching=true;
+              // Release the current physics step before disposing its objects.
+              queueMicrotask(()=>{
+                if(!before||before!==behaviors)return;
+                stop(true);
+                canvas.dataset.logicStage=stage.name;
+                log('Entered '+stage.name);
+                void start(score,update,game,undefined,true,false,route,stage.layout)
+                  .catch(e=>log(String(e),undefined,'error'));
+              });
+            }
+          });
       if(cast) actors=cast.play(nodes(copy),id=>play!.object(id),activeScene,activeCamera,play.sim.collision);
     }
     if (loadFire) {
@@ -506,7 +528,12 @@ export async function viewport(
     );
     log((auto ? 'Testing the bend · ' : 'Driving · ') + label(driver), driver.id);
   }
-  function stop() {
+  function stop(transition=false) {
+    switching=false;
+    if(!transition){
+      trip?.close();trip=undefined;
+      delete canvas.dataset.logicStage;
+    }
     fires?.dispose();
     fires = undefined;
     delete canvas.dataset.campfires;

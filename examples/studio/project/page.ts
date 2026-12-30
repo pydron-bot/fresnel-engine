@@ -110,7 +110,7 @@ const open = (id: string) =>
   });
 
 /** Without an editor of their own: they open in the workspace. */
-const workspaceKinds = ['entities', 'hud', 'motion', 'model-setup', 'behavior'];
+const workspaceKinds = ['entities', 'hud', 'motion', 'model-setup', 'behavior', 'logic'];
 const playable = ['curbside-map', 'tether-map', 'campaign'];
 const play = (id: string) =>
   act(async () => {
@@ -212,14 +212,20 @@ const settle = (c: SyncConflict, choice: 'editor' | 'project' | 'both') =>
 
 async function more() {
   const link = await folderOf(project);
-  const choices: Choice<string>[] = [{ label: 'Rename', value: 'rename' }];
+  const choices: Choice<string>[] = [
+    { label: 'Rename', value: 'rename' },
+    { label: 'Check web export', note: 'Check a playable ZIP or HTML file on this device', value: 'preflight' },
+  ];
   if (canUseFolders()) {
     if (link) choices.push({ label: `Save to “${link.handle.name}”`, note: 'Also takes in what changed there', value: 'folder' });
     choices.push({ label: link ? 'Save to another folder' : 'Save to a folder', note: 'For Git, or to edit the files with other programs', value: 'another' });
   }
   choices.push({ label: 'Duplicate', value: 'duplicate' }, { label: 'Delete', note: 'You can bring it back from Studio home for 30 days', value: 'delete', danger: true });
   const what = await choose(project.manifest.name, '', choices);
-  if (what === 'rename') {
+  if (what === 'preflight') {
+    const file = await pickFile('.zip,.html,.htm');
+    if (file) await act(async () => (await import('../publish/dialog')).inspectDownload(file));
+  } else if (what === 'rename') {
     const name = await ask('Rename the project', 'Name', project.manifest.name, 'Rename');
     if (name) await act(() => commit('Renamed the project', (d) => d.set({ name })));
   } else if (what === 'folder' || what === 'another')
@@ -271,7 +277,7 @@ const GROUPS: [string, string[]][] = [
   ['Missions', ['campaign', 'studio-mission']],
   ['Scenes and prefabs', ['scene', 'entities', 'prefab']],
   ['Interfaces', ['hud']],
-  ['Behaviors', ['behavior']],
+  ['Behaviors', ['behavior','logic']],
   ['Motion and models', ['motion','model-setup']],
   ['Music', ['music']],
   ['Mixes', ['studio-mix']],

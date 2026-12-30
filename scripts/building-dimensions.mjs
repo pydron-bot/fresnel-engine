@@ -154,7 +154,7 @@ try {
         await page.goto(url + 'studio/home.html');
         await page.tap('#project-new');
         await page.getByLabel('Name', { exact: true }).fill('Overlook');
-        await page.getByLabel('Template', { exact: true }).selectOption('');
+        await page.getByRole('combobox', { name: 'Template', exact: true }).selectOption('');
         await btn('Create').tap();
         await btn('Edit in Studio').tap();
         const ready = () =>

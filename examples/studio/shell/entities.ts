@@ -150,6 +150,13 @@ export class Components {
       target.select = sample.deck;
     });
   }
+  bell(){
+    this.step('Create bell walk',async(edit,target)=>{
+      const sample=await (await import('../logic/sample')).createGate(edit,matchMedia('(max-width:600px)').matches);
+      target.document=sample.scene;
+      target.select=sample.gate;
+    });
+  }
   gate(){
     this.step('Create key walk',async(edit,target)=>{
       const sample=await (await import('../behavior/sample')).keyGate(edit);

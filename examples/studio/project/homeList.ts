@@ -28,7 +28,7 @@ export function projectsHome(status: (text: string) => void) {
   const create = async () => {
     const { templates, applyTemplate } = await import('../publish/templates');
     type Template = keyof typeof templates;
-    const choice = await sheet<{name: string; template: Template | ''}>('New project', '', (box, done) => {
+    const choice = await sheet<{name: string; template: Template | ''; edit: boolean}>('New project', '', (box, done) => {
       const form = make('form');
       const label = make('label', 'Name'), input = make('input');
       input.required = true;
@@ -51,10 +51,14 @@ export function projectsHome(status: (text: string) => void) {
       const describe = () => { hint.textContent = descriptions[select.value as Template | '']; };
       select.onchange = describe;
       describe();
-      form.append(label, starter, select, hint, make('button', 'Create', 'primary'));
+      const actions = make('div', '', 'row');
+      const edit = make('button', 'Start editing', 'primary');
+      actions.append(make('button', 'Create'), edit);
+      starter.append(select);
+      form.append(label, starter, hint, actions);
       form.onsubmit = (event) => {
         event.preventDefault();
-        if (input.value.trim()) done({name: input.value.trim(), template: select.value as Template | ''});
+        if (input.value.trim()) done({name: input.value.trim(), template: select.value as Template | '', edit: event.submitter === edit});
       };
       box.append(form);
       queueMicrotask(() => input.select());
@@ -62,7 +66,8 @@ export function projectsHome(status: (text: string) => void) {
     if (choice) await act(async () => {
       const project = await store.create(choice.name);
       if (choice.template) await applyTemplate(project, choice.template);
-      go(project);
+      if (choice.edit) location.assign('./shell.html?id=' + project.id);
+      else go(project);
     });
   };
   /** Opens a designer in the project that is to keep the model. Without a project, one is made for it. */
@@ -114,10 +119,10 @@ export function projectsHome(status: (text: string) => void) {
       text.append(make('strong', p.name), make('small', p.problem ?? parts.join(' · ')));
       const row = make('div', '', 'row');
       if (!p.problem) {
-        const link = make('a', 'Open', 'button primary');
+        const link = make('a', 'Files', 'button');
         link.href = pageOf(p.id);
         link.setAttribute('aria-label', 'Open ' + p.name);
-        const edit = make('a', 'Edit', 'button');
+        const edit = make('a', 'Edit', 'button primary');
         edit.href = './shell.html?id=' + p.id;
         edit.setAttribute('aria-label', 'Edit ' + p.name);
         row.append(link, edit, button('Export', () => act(async () => `Exported as ${await exportFile((await store.open(p.id)).project)}.`), 'Export ' + p.name), button('⋯', () => menu(p), 'More for ' + p.name, 'dots'));

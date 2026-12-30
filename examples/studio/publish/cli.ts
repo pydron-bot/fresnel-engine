@@ -13,6 +13,7 @@ import { builtins } from '../project/components';
 import { loadExtensions } from '../project/extensions';
 import { prepareGame, extensionPreset } from './game';
 import { buildSite, presets } from './site';
+import { preflight, checkDownload, exportLimit } from './preflight';
 import { merge, compare, snapshot, contents } from '../team/review';
 import { joinedHistory } from '../../../src/experimental/projectStore';
 import { display, type Change, type Answers } from '../team/fields';
@@ -52,6 +53,7 @@ async function source(path: string, strict = true) {
 }
 
 const usage =
+  'fresnel preflight <game folder or .zip or .html> [--json]\n' +
   'fresnel export <project folder or .fresnel.zip> --preset web|pwa|single [--out folder|game.zip|game.html] [--extension pack.studio.json] [--source]\n' +
   'fresnel diff <a> <b> [--json]\n' +
   'fresnel merge <base> <ours> <theirs> [--pick /path=ours|theirs] [--rest ours|theirs] [--out result.fresnel.zip | --driver] [--json]';
@@ -131,6 +133,30 @@ async function review(
     }
   } else await writeFile(options.out!, data, { flag: 'wx' });
 }
+async function checkInput(path: string) {
+  const info = await lstat(path);
+  let left = exportLimit;
+  const files = new Map<string, ArrayBuffer>();
+  async function bytes(file: string) {
+    const stat = await lstat(file);
+    if (!stat.isFile() || stat.size > left || files.size >= 4096)
+      throw Error('Choose a regular game export under 384 MiB and 4096 files. Remove links.');
+    const data = new Uint8Array(await readFile(file));
+    left -= data.byteLength;
+    return data.buffer;
+  }
+  if (!info.isDirectory()) return checkDownload(new Blob([await bytes(path)]), /\.html?$/i.test(path));
+  async function walk(dir: string) {
+    for (const item of await readdir(join(path, dir), { withFileTypes: true })) {
+      const key = dir + item.name;
+      if (item.isDirectory()) await walk(key + '/');
+      else files.set(key, await bytes(join(path, key)));
+    }
+  }
+  await walk('');
+  return preflight(files);
+}
+
 async function run() {
   const { positionals, values } = parseArgs({
     allowPositionals: true,
@@ -151,6 +177,14 @@ async function run() {
     return;
   }
   const [command, input] = positionals;
+  if (command === 'preflight' && positionals.length === 2) {
+    const findings = await checkInput(input);
+    if (values.json) console.log(JSON.stringify(findings));
+    else if (!findings.length) say('Web files checked. Test playback at the published address.');
+    else for (const f of findings) say(f.level + ' · ' + f.path + ' · ' + f.advice);
+    if (findings.some((f) => f.level === 'error')) process.exitCode = 1;
+    return;
+  }
   if (command === 'diff' || command === 'merge') return review(positionals, values);
   if (command !== 'export' || positionals.length !== 2) throw Error(usage);
   const packages = loadExtensions(
@@ -171,6 +205,9 @@ async function run() {
     used.length + ' files · ' + used.reduce((n, v) => n + v.bytes, 0) + ' source bytes · ' + skipped + ' unused',
   );
   const site = await buildSite(project.manifest, json, preset, game.hasTrees ? forestPlayer : game.hasMission ? missionPlayer : game.hasMotion ? motionPlayer : player);
+  const findings = preflight(site.files);
+  for (const f of findings) say(f.level + ' · ' + f.path + ' · ' + f.advice);
+  if (findings.some((f) => f.level === 'error')) throw Error('Fix the web files before publishing.');
   const out = values.out ?? (preset.base === 'single' ? 'game.html' : 'game');
   if (out.endsWith(site.extension)) {
     await writeFile(out, new Uint8Array(await site.blob.arrayBuffer()), { flag: 'wx' });

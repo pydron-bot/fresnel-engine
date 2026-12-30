@@ -14,8 +14,15 @@ export interface Blend {
   by: string;
   at: [number, string][];
 }
+export interface PlaneBlend {
+  by: [string, string];
+  at: [number, number, string][];
+}
+export function isPlane(blend: Blend | PlaneBlend): blend is PlaneBlend {
+  return Array.isArray(blend.by);
+}
 export interface State {
-  motion: string | Blend | null;
+  motion: string | Blend | PlaneBlend | null;
   next?: string;
   fade?: number;
 }
@@ -190,9 +197,30 @@ export function checkMotion(raw: unknown): asserts raw is MotionFile {
       name(key);
       const m = state.motion;
       if (m === null) continue;
-      if (typeof m !== 'string' && (!Array.isArray(m.at) || m.at.length > 32 || typeof m.by !== 'string'))
-        throw Error('Choose one number and up to 32 clips to blend.');
-      for (const clip of typeof m === 'string' ? [m] : m.at.map((v) => v[1]))
+      const clips: string[] = [];
+      if (typeof m === 'string') clips.push(m);
+      else {
+        const axes = isPlane(m) ? m.by : [m.by];
+        if (
+          axes.length !== (isPlane(m) ? 2 : 1) ||
+          new Set(axes).size !== axes.length ||
+          axes.some((k) => typeof k !== 'string' || typeof f.params[k] !== 'number')
+        )
+          throw Error('Choose a different number for each blend axis.');
+        if (!Array.isArray(m.at) || !m.at.length || m.at.length > 32)
+          throw Error('Choose one to 32 clips to blend.');
+        for (const row of m.at) {
+          if (
+            !Array.isArray(row) ||
+            row.length !== axes.length + 1 ||
+            !row.slice(0, axes.length).every(Number.isFinite) ||
+            typeof row[axes.length] !== 'string'
+          )
+            throw Error('Each clip needs one coordinate per axis.');
+          clips.push(row[axes.length] as string);
+        }
+      }
+      for (const clip of clips)
         if (!library.has(clip)) throw Error(l.name + ' / ' + key + ' needs the missing clip “' + clip + '”.');
     }
     for (const t of l.transitions)
@@ -220,7 +248,9 @@ export function isolated(f: MotionFile) {
     }
     for (const key of Object.keys(l.states))
       if (!reached.has(key))
-        messages.push('No path reaches “' + key + '” in ' + l.name + '. Add a transition or make it the start.');
+        messages.push(
+          'No path reaches “' + key + '” in ' + l.name + '. Add a transition or make it the start.',
+        );
   }
   return messages;
 }
@@ -231,5 +261,8 @@ export const motionKind: ProjectDocumentKind = {
   label: 'motion graph',
   check: checkMotion,
   describe: (d: MotionFile) =>
-    d.layers.reduce((n, l) => n + Object.keys(l.states).length, 0) + ' states · ' + d.layers.length + ' layers',
+    d.layers.reduce((n, l) => n + Object.keys(l.states).length, 0) +
+    ' states · ' +
+    d.layers.length +
+    ' layers',
 };
