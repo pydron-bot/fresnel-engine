@@ -14,6 +14,7 @@ import * as THREE from 'three/webgpu';
 import { texture, uniform, uv } from 'three/tsl';
 import type { RouteService, Vec3d } from '../contract';
 import type { DecodedRoute } from '../route/routeData';
+import { firstFrom, mostInSight, TREE_CHANGE, TREE_SIDE, TREE_SIGHT, type Sight } from './sight';
 import { buildHyperTextureLibrary, type HyperTextureLibrary } from '../../../src/webgpu/foliage/hyperTextures';
 import { buildHyperSpeciesGeometry } from '../../../src/webgpu/foliage/hyperTrees';
 import { buildGrassClumpGeometry, buildShrubGeometry, buildTallGrassGeometry } from '../../../src/webgpu/foliage/hyperUndergrowth';
@@ -350,14 +351,14 @@ function makeCreekBridgeTrussGeometry(): THREE.BufferGeometry {
 
 interface PropPool {
   mesh: THREE.InstancedMesh;
-  buckets: Map<number, PropRecord[]>;
-  range: number;
+  /** By station, so that one search finds the first one in sight. */
+  records: PropRecord[];
+  sight: Sight;
 }
 
 export class RoadsideInstancer {
   readonly group = new THREE.Group();
   private readonly pools: PropPool[] = [];
-  private readonly tmpObj = new THREE.Object3D();
   private readonly mats: THREE.Material[] = [];
   private readonly geos: THREE.BufferGeometry[] = [];
   private readonly texLib: HyperTextureLibrary;
@@ -765,138 +766,130 @@ export class RoadsideInstancer {
       geo: THREE.BufferGeometry,
       mat: THREE.Material,
       records: PropRecord[],
-      cap: number,
-      range: number,
+      reach: number,
+      from = 0,
     ) => {
       this.geos.push(geo);
       this.mats.push(mat);
-      const mesh = new THREE.InstancedMesh(geo, mat, Math.max(1, cap));
+      records.sort((a, b) => a.s - b.s);
+      const sight: Sight = { reach, from };
+      const mesh = new THREE.InstancedMesh(geo, mat, Math.max(1, mostInSight(records, sight)));
       mesh.name = name;
       mesh.count = 0;
       mesh.frustumCulled = false;
       this.group.add(mesh);
-      const buckets = new Map<number, PropRecord[]>();
-      for (const r of records) {
-        const bk = Math.floor(r.s * 0.001);
-        let arr = buckets.get(bk);
-        if (!arr) buckets.set(bk, (arr = []));
-        arr.push(r);
-      }
-      this.pools.push({ mesh, buckets, range });
+      this.pools.push({ mesh, records, sight });
     };
 
-    addPool('guardrails', new THREE.BoxGeometry(1, 1, 1), makeNightLitMaterial('nd-guardrail', [0.58, 0.60, 0.63], 0.19, 1.4), guardRails, phone ? 120 : 220, phone ? 520 : 900);
-    addPool('cable-posts', new THREE.BoxGeometry(1, 1, 1), makeNightLitMaterial('nd-cable-post', [0.46, 0.48, 0.50], 0.12, 0.6), cablePosts, phone ? 60 : 120, phone ? 420 : 750);
-    addPool('delineators', new THREE.BoxGeometry(1, 1, 1), makeNightLitMaterial('nd-delineator', [0.95, 0.96, 0.98], 0.10, 4.2), delins, phone ? 60 : 100, phone ? 650 : 1200);
-    addPool('rrpms', new THREE.BoxGeometry(1, 1, 1), makeNightLitMaterial('nd-rrpm', [0.96, 0.97, 0.99], 0.14, 5.5), rrpms, phone ? 60 : 100, phone ? 550 : 1000);
-    addPool('bridge-piers', new THREE.BoxGeometry(1, 1, 1), makeNightLitMaterial('nd-pier', [0.16, 0.15, 0.14], 0.015), piers, phone ? 30 : 60, 1200);
+    addPool('guardrails', new THREE.BoxGeometry(1, 1, 1), makeNightLitMaterial('nd-guardrail', [0.58, 0.60, 0.63], 0.19, 1.4), guardRails, phone ? 620 : 1000);
+    addPool('cable-posts', new THREE.BoxGeometry(1, 1, 1), makeNightLitMaterial('nd-cable-post', [0.46, 0.48, 0.50], 0.12, 0.6), cablePosts, phone ? 420 : 750);
+    addPool('delineators', new THREE.BoxGeometry(1, 1, 1), makeNightLitMaterial('nd-delineator', [0.95, 0.96, 0.98], 0.10, 4.2), delins, phone ? 650 : 1200);
+    addPool('rrpms', new THREE.BoxGeometry(1, 1, 1), makeNightLitMaterial('nd-rrpm', [0.96, 0.97, 0.99], 0.14, 5.5), rrpms, phone ? 550 : 1000);
+    addPool('bridge-piers', new THREE.BoxGeometry(1, 1, 1), makeNightLitMaterial('nd-pier', [0.16, 0.15, 0.14], 0.015), piers, 1200);
     const vColMat = new THREE.MeshBasicNodeMaterial({ vertexColors: true });
-    addPool('creek-bridge-truss', makeCreekBridgeTrussGeometry(), vColMat, bridgeTrusses, phone ? 20 : 48, 950);
-    addPool('ozark-rock-cuts', makeRockCutGeometry(), makeNightLitMaterial('nd-rock-cut', [0.24, 0.21, 0.18], 0.018), rockCuts, phone ? 22 : 52, phone ? 300 : 480);
+    addPool('creek-bridge-truss', makeCreekBridgeTrussGeometry(), vColMat, bridgeTrusses, 950);
+    addPool('ozark-rock-cuts', makeRockCutGeometry(), makeNightLitMaterial('nd-rock-cut', [0.24, 0.21, 0.18], 0.018), rockCuts, phone ? 520 : 900);
     const barnMat = new THREE.MeshBasicNodeMaterial({ vertexColors: true });
-    addPool('missouri-barns', makeMissouriBarnGeometry(), barnMat, barns, phone ? 8 : 16, 1200);
+    addPool('missouri-barns', makeMissouriBarnGeometry(), barnMat, barns, 1500);
     if (!phone) {
       const hillMat = new THREE.MeshBasicNodeMaterial({ vertexColors: true });
-      addPool('ozark-hills', makeOzarkHillGeometry(), hillMat, hills, 34, 1500);
+      addPool('ozark-hills', makeOzarkHillGeometry(), hillMat, hills, 2200);
     }
 
-    // One shared night botanical shader material across all 4 species (1 pipeline compile!).
-    const treeMat = makeNightForestMaterial(
-      'nd-ozark-tree', 'tree', this.texLib.foliageAtlas.albedo, this.texLib.bark.oak.albedo,
-      { tint: [0.62, 0.84, 0.46], alphaCut: 0.34, backScale: 0.14 },
+    // One night botanical shader across all 4 species. The far model of a tree has about 140 triangles, so the forest
+    // may reach far beyond the headlamps; the last meters dissolve instead of popping up.
+    const trees = TREE_SIGHT[phone ? 'phone' : 'high'];
+    const treeLook = { tint: [0.62, 0.84, 0.46] as [number, number, number], alphaCut: 0.34, backScale: 0.14 };
+    const fadeOut: [number, number] = [trees.reach * 0.82, trees.reach];
+    const farTreeMat = makeNightForestMaterial(
+      'nd-ozark-tree-far', 'tree', this.texLib.foliageAtlas.albedo, this.texLib.bark.oak.albedo,
+      { ...treeLook, seen: { from: trees.near ? [trees.near - TREE_CHANGE, trees.near] : undefined, to: fadeOut } },
     );
-    const oakSpec = buildHyperSpeciesGeometry('oak', 0);
-    const hickSpec = buildHyperSpeciesGeometry('maple', 1);
-    const pineSpec = buildHyperSpeciesGeometry('spruce', 0);
-    const cedarSpec = buildHyperSpeciesGeometry('spruce', 1);
-    const treeLod = phone ? 2 : 1;
-
-    addPool('ozark-oaks', oakSpec.lod[treeLod], treeMat, oaks, phone ? 20 : 52, phone ? 165 : 280);
-    addPool('ozark-pines', pineSpec.lod[treeLod], treeMat, pines, phone ? 20 : 44, phone ? 165 : 280);
-    if (!phone) {
-      addPool('ozark-hickories', hickSpec.lod[1], treeMat, hickories, 42, 260);
-      addPool('ozark-cedars', cedarSpec.lod[2], treeMat, cedars, 34, 240);
-    }
-    // Dispose unused LOD tiers so GPU/RAM stays lean.
-    for (const sp of [oakSpec, hickSpec, pineSpec, cedarSpec]) {
-      sp.lod.forEach((g, i) => {
-        const used = (!phone && sp === cedarSpec && i === 2)
-          || (!phone && (sp === oakSpec || sp === hickSpec || sp === pineSpec) && i === 1)
-          || (phone && (sp === oakSpec || sp === pineSpec) && i === 2);
-        if (!used) g.dispose();
-      });
+    const nearTreeMat = trees.near ? makeNightForestMaterial(
+      'nd-ozark-tree', 'tree', this.texLib.foliageAtlas.albedo, this.texLib.bark.oak.albedo,
+      { ...treeLook, seen: { to: [trees.near - TREE_CHANGE, trees.near] } },
+    ) : null;
+    for (const [name, species, variant, records] of [
+      ['ozark-oaks', 'oak', 0, oaks],
+      ['ozark-hickories', 'maple', 1, hickories],
+      ['ozark-pines', 'spruce', 0, pines],
+      ['ozark-cedars', 'spruce', 1, cedars],
+    ] as const) {
+      const { lod } = buildHyperSpeciesGeometry(species, variant);
+      if (nearTreeMat) addPool(name, lod[1], nearTreeMat, records, trees.near + TREE_SIDE);
+      addPool(`${name}-far`, lod[2], farTreeMat, [...records], trees.reach, trees.near ? trees.near - TREE_CHANGE - TREE_SIDE : 0);
+      // Dispose unused LOD tiers so GPU/RAM stays lean.
+      lod.forEach((g, i) => { if (i !== 2 && !(i === 1 && nearTreeMat)) g.dispose(); });
     }
 
+    const shrubReach = phone ? 210 : 320;
     const shrubMat = makeNightForestMaterial(
       'nd-ozark-shrub', 'undergrowth', this.texLib.undergrowthAtlas.albedo, null,
-      { tint: [0.28, 0.66, 0.20], alphaCut: 0.38, backScale: 0.12 },
+      { tint: [0.28, 0.66, 0.20], alphaCut: 0.38, backScale: 0.12, seen: { to: [shrubReach * 0.7, shrubReach] } },
     );
-    addPool('ozark-shrubs', buildShrubGeometry(), shrubMat, shrubs, phone ? 24 : 68, phone ? 150 : 220);
+    addPool('ozark-shrubs', buildShrubGeometry(), shrubMat, shrubs, shrubReach);
 
+    const grassReach = phone ? 150 : 240;
     const grassMat = makeNightForestMaterial(
       'nd-verge-grass', 'grass', null, null,
-      { tint: [0.30, 0.48, 0.18], backScale: 0.10 },
+      { tint: [0.30, 0.48, 0.18], backScale: 0.10, seen: { to: [grassReach * 0.65, grassReach] } },
     );
-    addPool('verge-grass', makeMeadowPatchGeometry(), grassMat, grassClumps, phone ? 44 : 112, phone ? 135 : 195);
+    addPool('verge-grass', makeMeadowPatchGeometry(), grassMat, grassClumps, grassReach);
 
+    const wallReach = phone ? 1300 : 2200;
     const wallMat = makeNightForestMaterial(
       'nd-forest-wall', 'card', this.wallTex, null,
-      { tint: [0.72, 0.84, 0.60], alphaCut: 0.42, backScale: 0.08 },
+      { tint: [0.72, 0.84, 0.60], alphaCut: 0.42, backScale: 0.08, seen: { to: [wallReach * 0.78, wallReach] } },
     );
-    addPool('ozark-forest-wall', new THREE.PlaneGeometry(1, 1), wallMat, forestWalls, phone ? 22 : 48, phone ? 360 : 620);
+    addPool('ozark-forest-wall', new THREE.PlaneGeometry(1, 1), wallMat, forestWalls, wallReach);
 
     // Town sound walls (precast ribbed panels), cobrahead lamp poles & multi-color lit-facade buildings (-1 draw!).
     const soundWallMat = new THREE.MeshBasicNodeMaterial();
     soundWallMat.name = 'nd-soundwall';
     soundWallMat.colorNode = texture(this.soundWallTex, uv()).mul(uniform(new THREE.Color(0.28, 0.24, 0.19))).mul(uExposure) as never;
-    addPool('stl-sound-walls', new THREE.BoxGeometry(1, 1, 1), soundWallMat, soundWalls, phone ? 28 : 56, phone ? 420 : 820);
-    addPool('town-lamp-poles', new THREE.BoxGeometry(1, 1, 1), makeNightLitMaterial('nd-lamp-pole', [0.40, 0.42, 0.45], 0.03), lampPoles, phone ? 16 : 36, phone ? 520 : 1200);
+    addPool('stl-sound-walls', new THREE.BoxGeometry(1, 1, 1), soundWallMat, soundWalls, phone ? 700 : 1100);
+    addPool('town-lamp-poles', new THREE.BoxGeometry(1, 1, 1), makeNightLitMaterial('nd-lamp-pole', [0.40, 0.42, 0.45], 0.03), lampPoles, phone ? 800 : 1300);
     const townMat = new THREE.MeshBasicNodeMaterial();
     townMat.name = 'nd-town-facade';
     townMat.colorNode = texture(this.facadeTex, uv()).mul(uniform(new THREE.Color(1.55, 1.42, 1.28))).mul(uExposure) as never;
-    addPool('town-buildings', new THREE.BoxGeometry(1, 1, 1), townMat, townBodies, phone ? 18 : 48, phone ? 650 : 1400);
+    addPool('town-buildings', new THREE.BoxGeometry(1, 1, 1), townMat, townBodies, phone ? 1100 : 1800);
     const townLowMat = new THREE.MeshBasicNodeMaterial();
     townLowMat.name = 'nd-town-low-facade';
     townLowMat.colorNode = texture(this.lowFacadeTex, uv()).mul(uniform(new THREE.Color(1.45, 1.32, 1.15))).mul(uExposure) as never;
-    addPool('town-low-buildings', new THREE.BoxGeometry(1, 1, 1), townLowMat, townLowBodies, phone ? 20 : 64, phone ? 650 : 1400);
+    addPool('town-low-buildings', new THREE.BoxGeometry(1, 1, 1), townLowMat, townLowBodies, phone ? 1100 : 1800);
 
     const lampMat = new THREE.MeshBasicNodeMaterial();
     lampMat.name = 'nd-exit-lamp-glow-warm';
     lampMat.colorNode = uniform(new THREE.Color(SODIUM_TINT.x * 230, SODIUM_TINT.y * 165, SODIUM_TINT.z * 85)).mul(uExposure) as never;
-    addPool('exit-lamps', new THREE.SphereGeometry(0.9, 8, 6), lampMat, exitLamps, phone ? 24 : 48, 2600);
+    addPool('exit-lamps', new THREE.SphereGeometry(0.9, 8, 6), lampMat, exitLamps, 2600);
     if (!phone) {
       const lampCoolMat = new THREE.MeshBasicNodeMaterial();
       lampCoolMat.name = 'nd-exit-lamp-glow-cool';
       lampCoolMat.colorNode = uniform(new THREE.Color(150, 235, 225)).mul(uExposure) as never;
-      addPool('exit-lamps-cool', new THREE.SphereGeometry(0.9, 8, 6), lampCoolMat, exitLampsCool, 48, 2600);
+      addPool('exit-lamps-cool', new THREE.SphereGeometry(0.9, 8, 6), lampCoolMat, exitLampsCool, 2600);
     }
   }
 
   update(origin: Vec3d, playerS: number): void {
     const ox = origin[0], oy = origin[1], oz = origin[2];
-    const obj = this.tmpObj;
-    for (const pool of this.pools) {
+    for (const { mesh, records, sight } of this.pools) {
+      const m = mesh.instanceMatrix.array as Float32Array;
+      const last = playerS + sight.reach;
+      const room = mesh.instanceMatrix.count;
       let count = 0;
-      const max = pool.mesh.instanceMatrix.count;
-      const rng = pool.range;
-      const bk0 = Math.floor((playerS - rng) * 0.001);
-      const bk1 = Math.floor((playerS + rng) * 0.001);
-      for (let bk = bk0; bk <= bk1 && count < max; bk++) {
-        const list = pool.buckets.get(bk);
-        if (!list) continue;
-        for (let i = 0; i < list.length; i++) {
-          const r = list[i];
-          if (Math.abs(r.s - playerS) > rng) continue;
-          if (count >= max) break;
-          obj.position.set(r.wx - ox, r.wy - oy, r.wz - oz);
-          obj.rotation.set(0, r.yaw, 0);
-          obj.scale.set(r.sx, r.sy, r.sz);
-          obj.updateMatrix();
-          pool.mesh.setMatrixAt(count++, obj.matrix);
-        }
+      for (let i = firstFrom(records, playerS - sight.reach); i < records.length && count < room; i++) {
+        const r = records[i];
+        if (r.s > last) break;
+        if (Math.abs(r.s - playerS) < sight.from) continue;
+        // Upright, turned about Y: written directly, there are many of them in every picture.
+        const c = Math.cos(r.yaw), t = Math.sin(r.yaw), o = count++ * 16;
+        m[o] = c * r.sx; m[o + 1] = 0; m[o + 2] = -t * r.sx; m[o + 3] = 0;
+        m[o + 4] = 0; m[o + 5] = r.sy; m[o + 6] = 0; m[o + 7] = 0;
+        m[o + 8] = t * r.sz; m[o + 9] = 0; m[o + 10] = c * r.sz; m[o + 11] = 0;
+        m[o + 12] = r.wx - ox; m[o + 13] = r.wy - oy; m[o + 14] = r.wz - oz; m[o + 15] = 1;
       }
-      pool.mesh.count = count;
-      pool.mesh.instanceMatrix.needsUpdate = true;
+      mesh.count = count;
+      if (count > 0) mesh.instanceMatrix.needsUpdate = true;
     }
   }
 
