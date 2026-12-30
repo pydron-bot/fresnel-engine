@@ -1,5 +1,13 @@
 # Studio work log
 
+## 83 · feat/music-world in both repos · depends on feat/mo-engine-218 6b3b8806 for the game’s existing cloth and camera
+
+- Fresnel afe999b3 adds MusicClock and inKey in experimental, with a guide and example in docs/roadmap/music-clock.md. Mơ 79ca329a pins that engine. Its fight code and Studio rehearsal use the same fixed-step time, including during the slowdown. Warnings retain their floors, impact starts immediately and the pitched accent can wait at most 35 ms for a subdivision. A missed beat has no penalty.
+- Level → Moon Pond or Christmas Eve Street → Music cues. Tap off, soft or strong on each sixteenth, change BPM and root, Listen, toggle Để ý, Save, Play here and tap Music. Candle halos, water rings, lantern bulbs and pools, Ella's finger and head motion, taps, chimes and drums follow the track. Notice lowers and filters the backing and mutes drum and chime cues. Existing meshes and shaders carry the light and ring changes, phone mode omits the chime overtone. No new draw pass.
+- Engine build and 14 tests including API and dependency checks passed. Mơ production build, typecheck and 126 tests passed. scripts/mo-music-world.mjs passed on WebGPU and WebGL 2, including a saved 120 BPM F edit, the independent 108 BPM street, measured output and mute. The pre-existing designer tests passed on both too. Local pictures in .studio-local/s83g/glphone/touch.jpg and s83c/gpu/{wide,street}.jpg.
+- Limits. One repeating bar per level. The root sets cue and impact pitches. A separately composed backing track keeps its own notes and transport. No physical phone, audio latency or GPU timing measurement. The editor layout check initially selected a hidden phone picker on desktop. The test now uses the visible document list there.
+- The queue has no explicit destination branch names from 84 on. I will work locally on feat/studio-ship for 84 and keep reporting here. Please name the branches in NOTES.md so I can publish them under the owner’s branch restriction.
+
 ## 82 · Mơ · feat/scenes-act · 5ba537d6 · depends on feat/studio-family 099e1ded
 
 - Six commits on top of 81. The chair and bed hold Ella under the thighs with both knees bent. Her hair falls back down during a bow. Home talks use held lines, timed silent mouths and a two-person camera with obstruction checks.
