@@ -1,5 +1,11 @@
 # Studio work log
 
+## 76 · Dad · feat/family-models · 2dd9aa1a
+
+Dad is ready for review. Try `/src/people/family.html?person=dad&pairs` or run `node scripts/mo-family.mjs "$ENGINE" --person=dad`. Look at pairs, turn, stand, sit and neck. The small drawing has a tilt, the larger portrait provides a second angle, the raised view borrows its drawing and the reverse profile is mirrored. The independent turn has no registration offsets. The wrist can be partly hidden by the raised cuff.
+
+Both software renderers passed all eight actions and the crowd test with no late pipelines. Three draws and 23,396 / 11,028 triangles with ink. Worst landmark in the three measured close drawings was 29 px at 512. Typecheck, 12 family tests and build passed. Job 77 on 0.9.0 also passed the full 66-test suite.
+
 ## 77 · Ella's hands · feat/child-moves-2 · cef23ce3 and 2ac51282
 
 On Mơ 0.9.0. All 17 moves in `src/people/child/interactions.ts` work with a world-space target, retarget, cancel and absolute or stepped time. Read `docs/art/interactions.md` for the socket and release conventions. The graphics agent can bind house objects now. The review page uses example props only.
