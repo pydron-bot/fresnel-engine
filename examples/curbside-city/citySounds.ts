@@ -7,6 +7,7 @@
  * dull what is behind them, and the sea, a stream and the traffic further off come from their own side.
  */
 import { AudioBus, SoundKit, WideSound, locate, playEngine, type Ear, type EngineLayer, type Heard, type PlayOptions, type SoundSpec } from '../../src/index';
+import { TunnelSound } from './soundDesks';
 
 const SPECS: Readonly<Record<string, SoundSpec>> = {
   pistol: { gain: 1.5, near: 10, far: 150, max: 6 },
@@ -84,6 +85,8 @@ export class CurbsideAudioBus extends AudioBus {
   readonly kit = new SoundKit(SPECS, Math.random, {});
   /** Set while the synth stands in for a recording: its gunshot is partly an impact of its own. */
   private synth = false;
+  /** The walls of a tunnel. */
+  readonly tunnel = new TunnelSound();
   /** Told of a blast and where, for the music to make room. */
   onBlast: ((x?: number, z?: number) => void) | null = null;
 
@@ -109,6 +112,7 @@ export class CurbsideAudioBus extends AudioBus {
   }
 
   override dispose(): void {
+    this.tunnel.dispose();
     this.kit.dispose();
     super.dispose();
   }
