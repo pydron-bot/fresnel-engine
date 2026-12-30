@@ -214,6 +214,7 @@ export default defineConfig({
         featGroundTracks: resolve(__dirname, 'examples/features/ground-tracks/index.html'),
         featLensLight: resolve(__dirname, 'examples/features/lens-light/index.html'),
         featLivingSound: resolve(__dirname, 'examples/features/living-sound/index.html'),
+        featListeningMix: resolve(__dirname, 'examples/features/listening-mix/index.html'),
         featSoundStudio: resolve(__dirname, 'examples/features/sound-studio/index.html'),
         featSoundSpace: resolve(__dirname, 'examples/features/sound-space/index.html'),
         featAnimation: resolve(__dirname, 'examples/features/animation/index.html'),

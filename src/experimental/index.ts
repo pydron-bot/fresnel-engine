@@ -106,6 +106,8 @@ export { snowSparkle, type SnowSparkleInputs } from '../world/snowSparkle';
 export { SpeechMeter, speechLike } from '../audio/speechMeter';
 export * from './ropes';
 export * from '../audio/living';
+// Which of a hundred sounds are heard, ears that can be hurt, and a ring that shows where a sound comes from
+export * from '../audio/listening';
 export * from './materialsShelf';
 export * from './subsurface';
 export * from './cloth';

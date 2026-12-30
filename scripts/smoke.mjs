@@ -514,6 +514,7 @@ const PAGES = [
   { name: 'feature-living-sound', path: 'features/living-sound/index.html', query: 'tier=phone&hour=22&rain=0.4', keys: ['KeyU:400', 'KeyR:900', 'KeyT:300', 'KeyT:300', 'Digit2:300'], vulkan: true, waitFrames: 2 },
   { name: 'feature-sound-space', path: 'features/sound-space/index.html', keys: ['KeyA:500', 'KeyT', 'KeyT', 'KeyM', 'KeyM', 'KeyH', 'Digit5:400'], vulkan: true, waitFrames: 2, after: soundSpaceSmoke },
   // The desk for sound: touched, as it came, and touched again. It has no graphics to wait for.
+  { name: 'feature-listening-mix', path: 'features/listening-mix/index.html', query: 'tier=medium', keys: ['KeyT:300', 'KeyB:900', 'KeyR:200'], vulkan: true, waitFrames: 2 },
   { name: 'feature-sound-studio', canvas2d: '#sound-spectrum', path: 'features/sound-studio/index.html', keys: ['KeyB:400', 'KeyB:400', 'KeyS', 'KeyS'], vulkan: true, waitFrames: 2, after: soundStudioSmoke },
   // Liquids on a phone's limits: all five, each with a crate dropped in.
   { name: 'feature-liquids', path: 'features/liquids/index.html', query: 'tier=phone', keys: [], vulkan: true, waitFrames: 4, after: liquidsSmoke },

@@ -357,6 +357,42 @@ living.umbrella(true);
 Birds wake one after the other, from 48 minutes before sunrise. Crickets chirp by the warmth (Dolbear's law) and not at all below 9 °C.
 Frogs answer the one beside them. Whoever runs is noticed from afar, whoever walks only close by; the nearest animals start again last.
 Gusts travel with the wind, so each tree speaks when they reach it. Page: `examples/features/living-sound/`.
+### A mix that listens
+
+With a hundred sounds in a street, the one that matters drowns. `ListeningMix` (`fresnel-engine/experimental`) is told how loud each
+really is, in decibels, and how much it matters. It keeps a window on that, as the ear does, gives the voices of a `SoundSpace` to
+what is heard best, and makes room for what one should notice.
+
+```ts
+import { SoundSpace } from 'fresnel-engine';
+import { Ears, ListeningMix, OutletStage, SoundRing } from 'fresnel-engine/experimental';
+
+const last = new OutletStage(audio, audio.destination, 'headphones'); // or 'phone', 'speakers'
+const ears = new Ears(audio, last.input), space = new SoundSpace(audio, ears.input, { voices: 30, loops: 30 });
+const mix = new ListeningMix(space, { voices: 26, outlet: 'headphones' }), ring = new SoundRing();
+mix.onLoud = (level, at) => ears.hit(level, at);
+
+const fan = mix.add({ buffer: hum, x: 8, y: 3, z: 0, loud: 57, loop: true });
+const phone = mix.add({ buffer: bell, x: -7, z: 14, loud: 63, loop: true, matters: 0.85, about: 'phone' });
+mix.add({ buffer: boom, x: 30, z: 5, loud: 146, far: 900, matters: 1, about: 'blast' });
+
+mix.step(dt); // each frame, once the ear is written
+ears.step(dt);
+space.frame(dt);
+ring.draw(mix.signs());
+```
+
+`loud` is what a meter would show `near` meters away (default 3): 40 a quiet room, 60 talk, 75 a car going by, 95 a siren, 130 and more a
+blast. How loud the file was made doesn't matter. From `matters` 0.6 on the others step back, by 15 dB at most.
+
+- **A blast** comes as late as sound needs to arrive. The rest steps back just before it, and comes back over some seconds.
+- **`Ears`**: from 116 dB on they ring and the world is dull for a while. `ears.ringing = 0` turns the ringing off: offer that, some
+  people have it all the time. `ears.place = 'water'`, `'helmet'` or `'car'` is how it sounds in there; what is inside with you goes to
+  `ears.inside`.
+- **`OutletStage`** makes the mix for what it is heard with. For a phone it takes out the lowest notes and puts in their overtones.
+- **`SoundRing`** shows from where a sound comes, for those who don't hear it.
+
+Page: `examples/features/listening-mix/`.
 
 ### 3D sound
 
