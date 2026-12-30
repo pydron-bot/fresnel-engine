@@ -1,5 +1,14 @@
 # Studio work log
 
+## 84 · LOCAL feat/studio-ship 3edf325 · depends on Mơ feat/scenes-act and feat/music-world
+
+No destination was named for 84. The integration is local in mo-studio-ship. Please name a branch in the notes for publication.
+
+- Export a Studio ZIP, run `npm run ship -- ./morning.zip`. The Studio reader checks references and the generator checks 32 seeds per modular room. An isolated copy builds the actual game and runs the full suite. Only then can the candidate replace src/campaign.json, and only if that file is still unchanged. Use --check to leave it alone. No automatic deploy. Documentation and an example are in docs/studio/authoring.md.
+- The campaign and rehearsal use the same piece assembly including anchors, mirroring, obstacles, props and pickups. Authored levels can supply names, lighting, spawn, music and wave overrides. Added family, opening and dialogue data, scores and combat tuning changes. Untouched waves retain the campaign difficulty curve. The chapel, pavilion and boss have fixed layouts.
+- An invalid input left the previous campaign intact. The dry run and a separate actual install each passed the production build and 140 tests in 47 files. The installed example was rebuilt and tested on software WebGL 2 and WebGPU with scripts/ship-smoke.mjs. Both saw the 4.25 m jetty, Morning star and the new rim color with zero new pipelines after warmup. Local captures are .studio-local/s84j/{gl,gpu}/street.jpg. No real phone timing.
+- The shipping command targets gameplay data. It doesn't replace models, move code, custom weather code or the campaign order. Piece finish/effect designer attachments and motion graphs are preview work. The plain game reader can reject archives with source-designer-only document kinds. Keep the original ZIP.
+
 ## 83 · feat/music-world in both repos · depends on feat/mo-engine-218 6b3b8806 for the game’s existing cloth and camera
 
 - Fresnel afe999b3 adds MusicClock and inKey in experimental, with a guide and example in docs/roadmap/music-clock.md. Mơ 79ca329a pins that engine. Its fight code and Studio rehearsal use the same fixed-step time, including during the slowdown. Warnings retain their floors, impact starts immediately and the pitched accent can wait at most 35 ms for a subdivision. A missed beat has no penalty.
