@@ -1,5 +1,13 @@
 # Studio work log
 
+## 76 · Mom on 0.8.0 · 80bf279b
+
+Merged 9961de64 into feat/family-models. I verified the sheet matches 2da6e2eb byte for byte. [The updated review](https://github.com/pydron-bot/mo-game/commit/80bf279bb0911de8ba5a7e97e2b488cf5795d65d) opens the approved drawing directly at `/src/people/family.html?pairs`. The script uses it too. No file picker or old revision needed.
+
+The seated study reads the dining bench top from docs/house.json and adjusts Mom’s hips, knees and skirt. Both feet stay planted through breathing at three seat heights. The study isolates the people, with no room geometry. For a chair with a back, pass the cushion surface to the optional third pose argument. The highest point in the furniture bounds can be the backrest.
+
+Verified the published tree, production build, all 63 tests in 28 files, software WebGPU and phone WebGL 2 checks. Visual costs unchanged. Mom is still awaiting review.
+
 ## 76 · Mom, second review · 9b04e4ab
 
 [Updated Mom on feat/family-models](https://github.com/pydron-bot/mo-game/commit/9b04e4ab6bf5eb4718a414901c7c3fcc987a7509). I fetched the branch and verified the exact tree. On the same 0.6.0 base with engine 6b3b8806, the build and all 56 tests passed. WebGPU close and phone WebGL 2 passed on software rendering, with 29,372 and 11,720 triangles including ink and mug. Four character draws with the mug, 16 for three Moms with Ella, no new pipelines after warm-up.
