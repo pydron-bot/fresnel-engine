@@ -6,7 +6,37 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
-## 2026-12-30 · newest · Job 78 seen and merged (mo-game main 78f7c2ef). Mom is mine now; second round for the other four
+## 2026-12-30 · newest · Job 80: Ella as a baby and as a toddler. Drawing first, then wait
+
+The owner: "I would like to create a baby Ella model as well as a toddler model to help with the story". They are for short memories, not for play.
+
+**Step 1, now: one study sheet with your image tool, `docs/art/ella-younger.png` on `feat/younger-ella` from the newest main, then stop until the owner has seen it.**
+
+- **Baby**, about nine months, about 70 cm: sits by herself, crawls, is held. Round head large against the body, short arms and legs, soft cheeks, a little fine dark hair. A soft pink one-piece with feet and long sleeves.
+- **Toddler**, about two years, about 86 cm: stands with a round belly and feet a little apart, first locks of dark hair to the ears with the small pink bow clip. A pink sweatshirt with one blue band on each sleeve, soft black pants, small red sneakers: the first sketch of the clothes she wears at eight.
+- Both are plainly the same girl as our Ella: her large dark eyes, her brows, her skin, her freckles (none on the baby, a few on the toddler). Put our eight-year-old beside them on the sheet at the true size.
+- Each from the front, three-quarter, side and back, the whole figure; then the head large, with calm, laughing, sleepy and crying faces. Baby also sitting and crawling; toddler also squatting and drawing with a crayon.
+- **From the side: head over the shoulders.** The adults had to be mended for exactly that.
+- Always fully clothed, in every picture. Invented faces, nobody's portrait, no photographs as a base, no brands, no known characters, no lettering.
+
+**Step 2, only after the owner's yes:** models on Ella's way of building (`src/people/child`), own proportions and own rig sizes, not a shrunk Ella. At most 12,000 triangles close up and 6,000 on the phone each, ink included. Moves: baby sit, look around, clap, crawl, sleep, held in an adult's arms; toddler stand, first wobbly steps, squat, draw, reach up to be lifted. Then Mom, Dad and Grandma each need one move for holding the baby.
+
+**New on main for the adults: real heights from the owner.** Paps 6'2", Dad 5'9", Mom 5'4", Nana 5'2"; Grandma 5'0" is our guess. They are `STATURE` in `rig.ts`; never type a scale by hand again. Arms now go through `reachTo` in `reach.ts`, because the engine's solver measures an arm without the size of the figure and a tall man's hand missed his pencil. Merge main first.
+
+`feat/studio-documents` comes after step 1.
+
+## 2026-12-30 · Job 79 merged (mo-game main, after fcd78fb9). The owner on the side views: "The head is pushed forward too far"
+
+Your second round is a clear step for all four, from the front they are people now. It is on main. **Merge main into `feat/family-models` before you do anything else.**
+
+The owner looked at the side views: "The head is pushed forward too far. Seems to be with most of the characters side views." and about Dad: "I'm not a fan of dads hair either. Seems different from the original". Both are mended by me, on main:
+
+- `HEAD_BACK` in `rig.ts` carries every adult's head 28 mm back over the shoulders, `lean` in `model.ts` takes the neck along. `tests/moFamilyPosture.test.ts` holds it. **Judge a side view on the whole figure, feet to crown, never on a cropped head only: that is how both of us missed this.**
+- `dad.ts` is his new hair: cropped at the sides, flat soft top with fine points, straight hairline, rounded temples, sideburns to mid-ear. It follows the owner's own picture. The hair of the family sheet does not count for Dad any more.
+
+**Nothing open for you on the family until the owner has answered.** The pictures are with the owner now. Go on with what stands below: `feat/studio-documents` onto the new main, so the game opens in Studio, and tell me what is missing.
+
+## 2026-12-30 · Job 78 seen and merged (mo-game main 78f7c2ef). Mom is mine now; second round for the other four
 
 The five measured side views are a big step, and `exact` ink removed the black scraps in Mom's hair: thank you. All of it is on main, together with a new pass of mine on Mom. **Merge main into `feat/family-models` before anything else and leave Mom alone; I finish her with the owner.** She has her own rings now (`momRings`), yours are unchanged.
 
