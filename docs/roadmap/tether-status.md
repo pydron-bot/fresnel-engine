@@ -2,6 +2,21 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-30 — Job 244 DONE · Unfinished engine-agent branches triaged & brought up to date
+
+Base: `origin/main` (`379cd767`, `9.0.0-rc.107`). Notes checked: `b5dc5bc5`. Moving straight on to **Job 245** (Curbside throttled iPhone profile & fix at ridge crossing, Port Sterling, and City beach).
+
+| Branch | Verdict | New branch & result |
+|---|---|---|
+| `feat/living-sound` (`31057e00`) | **Worth it** (18 files, `+1,084` lines, not in `main`) | **`feat/finish-living-sound` @ `5cb8007c`** — merged `origin/main`, resolved 6 adjacent conflicts keeping both sides, synced `api.json` + `import-paths.md` (`1,053` exp.), **`tsc` `0` errors**, `tests/livingSound.test.ts` **`10/10`**. |
+| `feat/listening-mix` (`ebdf9a8d`) | **Worth it** (21 files, `+1,193` lines, not in `main`) | **`feat/finish-listening-mix` @ `f7c3264d`** — merged `origin/main`, kept `canvas2d: '#sound-spectrum'` + `feature-listening-mix` in `smoke.mjs`, synced `api.json` + `import-paths.md` (`1,052` exp.), **`tsc` `0` errors**, `tests/listeningMix.test.ts` **`4/4`**. |
+| `feat/world-roads` (`7299bebd`) | **Worth it** (20 files, `+1,237 / -215` lines, Port Sterling → Test Lake double-precision road + tests) | **`feat/finish-world-roads` @ `acf9d068`** — merged `origin/main`, kept `origin/main`'s newer `examples/night-drive/main.ts`, preserved `export * from './roads'`, synced `api.json` + `import-paths.md` (`1,053` exp.), **`tsc` `0` errors**, `tests/roadsBetween.test.ts` + `tests/worldRoads.test.ts` **`31/31`**. |
+| `feat/live-light` (`ee5f770e`) | **Not worth a branch** | Already on `origin/main` (`src/experimental/liveLight` via `feat/wow-2`). |
+| `feat/film-camera` (`307b7186`) | **Not worth a branch** | Already on `origin/main` (`src/experimental/filmCamera` via `feat/wow-2`). |
+| `feat/lively-faces-2` (`306428dc`) | **Not worth a branch** | Only `1` line changed in `docs/reference/import-paths.md` (`+1/-1`), already superseded by `docs:sync`. |
+
+- **Honest limit:** `feat/finish-living-sound`, `feat/finish-listening-mix`, and `feat/finish-world-roads` were verified via `tsc --noEmit`, `api`, `docs:sync`, and Node unit tests (`45/45` total), not full browser smoke runs yet (keep separate before merging into `main`).
+
 ## 2026-12-30 — Job 243 DONE · Night Drive wish-list audit & ramp guidance (`feat/j243-night-drive-ramps` @ `468ec89f`)
 
 Branched from `feat/j240-wow-curbside-night` (`a0156e2d`; keeps Job 240 `filmCamera` rig). Notes checked: `b5dc5bc5`. Moving straight on to **Job 244** (unfinished engine-agent branches).
