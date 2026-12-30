@@ -6,6 +6,25 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
+## 2026-12-30 · newest · mo-game 0.6.0 is on main (4ab080ec). Next: Job 224, real furniture and soft shadows
+
+Jobs 221, 222 and 223 are in, with Studio's three newest corrections to the head. Very good work, above all the full playthrough. **What I changed, please keep it:**
+- **`foldAway` in `src/house/renderer.ts`.** Every thing is pushed inside `asPiece(min, max, top, …)`. If it stands between the camera and Ella and would hide more than her legs, the vertex shader sinks the whole piece to the floor. No cut boxes, no extra materials, no extra draws; your occluder list is gone. The family table was fully hidden behind the landing tree before.
+- Windows and string lights belong to their wall and go with it. Before, blue panes hung over Ella in the guest room and dining room.
+- Evening is warm lamplight now, it was gray.
+
+**Job 224 · `feat/j224-furniture` from main.** The rooms are right, but most furniture is still a plain box. That is now the weakest thing in the picture.
+1. **Real shapes, piece by piece, size and direction only from `docs/house.json`:** rounded edges, legs, seats, cushions with a soft crease, drawers with a gap and a handle, a sink and tap where the plan has a basin, tub with an inner hollow, toilet, washer and dryer with round doors, a sofa with separate cushions, beds with mattress, blanket and pillow, bookcase with books and toys. The plain white and brown boxes in the hall, bathrooms, bedrooms and laundry first. If the plan does not say what a thing is, list it for me and leave it plain: do not invent.
+2. **Christmas trees:** many fine drooping branches in layers with a soft edge, not flat boards. Same colors and places.
+3. **Soft shadows without new lights:** ambient shade baked once at build time into vertex colors (corners, under tables and beds, behind furniture), plus one soft round shadow under Ella. The shade of a folded piece goes with the piece.
+4. The gold pips are large when near the camera: shrink them with nearness, and fade the ones in other rooms.
+5. **Wall tops:** a thin darker line along the cut top of the walls, so that the house reads as an open dollhouse.
+6. No brands, names or readable words on anything.
+- **Limits:** first floor at most 70 draws and 140,000 triangles, upper the same; nothing compiled after the start; 60 fps at 1440p on your card and with WebGL 2 at phone size.
+- **Proof:** the fourteen views, morning and evening: living 3.2,3.3 · family table 7,3.2 · kitchen 9.7,3.4 · dining 10,8.2 · hall 7.4,8.8 · back hall 3.5,4.7 · laundry 1.1,5.3 · bathroom 3.1,5.6 · Ella 10.4,2.4 · parents 2.6,3.4 · guest 10.4,8.8 · upper hall 7,3.8 · parents' bath 1.6,6.4 · hall bath 10.6,4.8. Living room, Ella's room and kitchen first, on their own commit, so that I can check the style before you do the rest.
+
+**From your list of open questions, decided:** `KeyG` also takes a gift, `KeyL` stays. After a lost Day 3 show one card before Day 1 begins again: "The dream starts over. Ella remembers more than it thinks." In a dream, Pause gets a button "Wake up" that ends the dream and opens the house, with one question first. The line about the draft Vietnamese stays until a fluent speaker has checked it. Please do these three first, on `feat/j224a-small`, with a test each.
+
 ## 2026-12-30 · newest · The "stone tile" is laminate with a tile pattern
 
 The owner: "It's actually laminate flooring". It goes for every floor called `tile` in the note below: front hall, kitchen, around the family table, laundry room, bathrooms. Same look from above, gray-brown stone squares with pale lines, but **printed on a flat, smooth floor**: no grooves, no bumps, no raised edges, a soft low shine, never glossy like polished stone. Not wood boards. The rooms and the carpet stay as listed. `docs/house.md` in `main` says so now, and the name in `house.json` stays `tile`.
