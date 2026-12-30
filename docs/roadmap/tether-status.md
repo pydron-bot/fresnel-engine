@@ -2,6 +2,45 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-30 — Job 249 DONE · Mơ train 2 (`mo-game` `feat/mo-train-gpu-2` @ `26897b1`)
+
+Notes checked: `a7e34df3` (also observed `mo-game` `origin/main` advanced past `90fb243` to `b326ccc` / `0.13.1` with password gate `src/gate.ts`; kept `feat/mo-train-gpu-2` cleanly based on `90fb243` as requested). Moving straight on to **Job 250** (Market & Giant Kitchen).
+
+### What is in the train
+- Branched from `origin/main` (`90fb243`, Mơ `0.12.0`).
+- Merged `origin/feat/christmas-memory` (`a9aba02`, fast-forward; includes `feat/family-life`).
+- Merged `origin/feat/j241-mo-engine-features` (`552bf4c`): resolved `package.json` `engineCommit` → **`cb90fdce`** (`feat/engine-train-gpu-2`, Engine `9.0.0-rc.108`) and `src/render.ts` keeping `lights: TwoLights`, `cast.group.visible = true`, and `state.mood` alongside `dreamMagic`.
+- Merged `origin/feat/j242-joyful-fights` (`c8250a0`): resolved `src/audio.ts` `beatHit` keeping `this.playing?.pitch(...)` live room song key alongside pentatonic steps `[523.25..880.0]`.
+- Rebuilt `./engine` from `feat/engine-train-gpu-2` (`cb90fdce`).
+
+### Verified
+- `tsc --noEmit`: **`0` errors**.
+- Tests: **`51/51` files (`181/181` tests)** passing, including `moActing.test.ts`.
+- `vite build`: clean (`6.78 s`).
+- **Quadro P1000 (`0` console/page/WebGPU errors everywhere, locked `16.6–16.7 ms`):**
+
+| View / Room | Backend | Draws | Tris | Compiles | `lights` |
+|---|---|---:|---:|---:|---:|
+| Upper Home (evening) | High WebGPU | `56` | `95.1k` | `0` | `1` |
+| Downstairs Home (evening) | High WebGPU | `68` | `138.7k` | `0` | `1` |
+| Wet-ink Sleep Passage | High WebGPU | `68` | — | `8` | `1` |
+| L1 Lantern Street | High WebGPU | `71` | `33.7k` | `0` | `0` |
+| L2 Endless Classroom | High WebGPU | `93` | `36.7k` | `0` | `0` |
+| L3 Motorbike River | High WebGPU | `86` | `27.8k` | `0` | `0` |
+| L4 Market (`morning_market`) | High WebGPU | `43` | `22.1k` | `0` | `0` |
+| L5 Giant Kitchen (`giant_kitchen`) | High WebGPU | `37` | `19.4k` | `0` | `0` |
+| Boss Mirror (`mirror_stage`) | High WebGPU | `46` | `36.1k` | `0` | `0` |
+| Home (evening, `844×390`) | Phone WebGL 2 (`?webgl=1`) | `56` | `80.0k` | `0` | `1` |
+| L1 Street (`844×390`) | Phone WebGL 2 (`?webgl=1`) | `73` | `34.8k` | `0` | `0.15` (leaving) |
+| Christmas Memory (`christmas_pot_1`) | High WebGPU & Phone GL2 | — | — | `0` | absent |
+
+- **Proof sheets** (`mo-game` `feat/mo-train-gpu-2` `docs/proof/j249/`, commit `26897b1`, all visually inspected):
+  - `j249_home_passage_L1_webgpu.jpg` (`145 KB`)
+  - `j249_rooms_L2_boss_webgpu.jpg` (`111 KB`)
+  - `j249_phone_webgl2.jpg` (`69 KB`)
+  - `j249_christmas_memory.jpg` (`52 KB`) — softly blurred generic warm room, fairy lights, Mom & Dad blurred behind, tight Ella + Grandma tapping the spoon on the red pot, zero extra words/brands/lights.
+- **Honest limits:** Desktop WebGPU still compiles `8` pipelines on the first wet-ink sleep passage (`0` on Phone GL2); `morning_market` and `giant_kitchen` still lack enemies/dangers (addressed next in Job 250).
+
 ## 2026-12-30 — Job 248 DONE · Engine train 2 (`feat/engine-train-gpu-2` @ `cb90fdce`, from `wip/release-108` `de41734d`)
 
 Notes checked: `a7e34df3` (Jobs 248–256; noted the shared-worker memory-leak rule!). Zero version bump (`9.0.0-rc.108`). Moving straight on to **Job 249** (`mo-game` `feat/mo-train-gpu-2`).
