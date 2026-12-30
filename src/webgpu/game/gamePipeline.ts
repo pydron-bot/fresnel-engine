@@ -495,7 +495,6 @@ export class GamePipeline {
   private time = 0;
   private dirty = true;
   private readonly dirtyReasons: string[] = [];
-  private resizeRebuildAt = 0;
   /**
    * The governor asked for another resolution. It decides after a frame is drawn, and resizing a canvas wipes it: done
    * there, the player saw an empty frame. So the next frame resizes, just before it draws.
@@ -1226,9 +1225,8 @@ export class GamePipeline {
   /**
    * Resize the canvas/drawing buffer (automatic on window/visual-viewport changes). A no-op when neither the size nor
    * the device pixel ratio changed: iOS fires `window` and `visualViewport` resizes for one change and during toolbar
-   * animations. The post graph adapts to the drawing-buffer size by itself (every pass sizes its targets per frame),
-   * so a resize never rebuilds it — except for temporal chains (TAA / TAAU), whose history is rebuilt once the size
-   * has been stable for 250 ms (a rotation fires several resizes: one rebuild, not one per event).
+   * animations. Every pass — including temporal TAA (`TRAANode`) and `TaauNode` — resizes its own targets from the
+   * drawing buffer and resets history on dimension changes, so a resize never tears down or rebuilds the post chain.
    */
   resize(w = typeof window !== 'undefined' ? window.innerWidth : this.renderer.domElement.width, h = typeof window !== 'undefined' ? window.innerHeight : this.renderer.domElement.height): void {
     // A world still getting ready takes the canvas as it is; it measures it when it goes on screen.
@@ -1254,7 +1252,9 @@ export class GamePipeline {
     this.camera.aspect = vw / vh;
     this.camera.updateProjectionMatrix();
     this.perf.noteResize(Math.floor(vw * pr), Math.floor(vh * pr));
-    if (this.post && (taau || s.aa === 'TAA')) this.resizeRebuildAt = performanceNow() + 250;
+    // Reset temporal upsampler history immediately so the very next frame renders crisp at the new dimensions.
+    const nodes = this.post?.nodes as { taau?: { reset?(): void } | null } | undefined;
+    nodes?.taau?.reset?.();
   }
 
   /**
@@ -2022,10 +2022,6 @@ export class GamePipeline {
     if (this.resizeDue && !this.inInternalRender) {
       this.resizeDue = false;
       this.resize(this.sizeW || undefined, this.sizeH || undefined);
-    }
-    if (this.resizeRebuildAt > 0 && performanceNow() >= this.resizeRebuildAt) {
-      this.resizeRebuildAt = 0;
-      this.markDirty('resize');
     }
     if (this.dirty || !this.post) {
       const t0 = performanceNow();

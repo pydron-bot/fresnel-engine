@@ -3,15 +3,83 @@
  * (`render/island/ruralGlsl.ts`) in TSL, 1:1: the ground (`islandGround.ts`), the boulevard's median and the
  * country roads' verges (`islandPaving.ts`) all paint from these.
  */
+import * as THREE from 'three/webgpu';
 import * as TSL from 'three/tsl';
 // TSL's typings fight a shader this size (int/float/bool unions): checked by building it on both backends.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-const { cameraPosition, dot, float, floor, fwidth, If, length, max, mix, positionWorld, select, smoothstep, step, uniform, vec2, vec3 } = TSL as any;
+const { cameraPosition, clamp, dot, float, floor, fwidth, If, length, max, mix, positionWorld, select, smoothstep, step, texture, uniform, vec2, vec3 } = TSL as any;
 import { snowSparkle, worldLight } from '../../../src/kits/urban/index';
 import { islandEnv, mat2mul, srgb, ubFbm, ubHash, ubNoise, type N } from './ubTsl';
 
 /** `?snowsparkle=0` disables crystalline snow glints in Northridge and Northpass for benchmarking. */
 export const snowSparkleOn = uniform(typeof location === 'undefined' || new URLSearchParams(location.search).get('snowsparkle') !== '0' ? 1 : 0);
+
+const EMPTY_GRASS_MASK = (() => {
+  const tex = new THREE.DataTexture(new Uint8Array([0, 0, 0, 0]), 1, 1, THREE.RGBAFormat, THREE.UnsignedByteType);
+  tex.minFilter = tex.magFilter = THREE.LinearFilter;
+  tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.needsUpdate = true;
+  return tex;
+})();
+
+/**
+ * Optional world-space mask shared between `bladeGrass.ts` and `islandGrass(...)` (map-agnostic: zero town checks).
+ * When `active > 0.5`, the ground beneath curved blade grass matches the blades' average color seamlessly with zero
+ * brown patches on tended medians/lawns. All other towns stay `active = 0` and remain pixel-for-pixel unchanged.
+ */
+export const bladeGrassGround = {
+  active: uniform(0),
+  mask: texture(EMPTY_GRASS_MASK) as N,
+  origin: uniform(new THREE.Vector2()),
+  invSpan: uniform(new THREE.Vector2(1, 1)),
+  coverage: uniform(0),
+};
+
+export function setBladeGrassGround(tex: THREE.DataTexture, minX: number, minZ: number, spanX: number, spanZ: number): void {
+  bladeGrassGround.mask.value = tex;
+  bladeGrassGround.origin.value.set(minX, minZ);
+  bladeGrassGround.invSpan.value.set(1 / Math.max(1, spanX), 1 / Math.max(1, spanZ));
+  bladeGrassGround.active.value = 1;
+}
+
+export function clearBladeGrassGround(): void {
+  bladeGrassGround.active.value = 0;
+  bladeGrassGround.coverage.value = 0;
+  bladeGrassGround.mask.value = EMPTY_GRASS_MASK;
+}
+
+/**
+ * Bright, painted Curbside grass palette shared verbatim by the ground floor and blade roots (`t = 0`):
+ * - Mown lawns & tended medians (`lawn = 1`): smooth fresh manicured green, NO brown/dry stubble patches.
+ * - Verges & lake meadow (`lawn = 0`): brighter painted meadow green lifted toward the town's pastel palette,
+ *   with soft warm olive/straw drifts (never muddy brown).
+ */
+export function curbsideUnifiedGrass(w: N, lawn: N): { col: N; dryness: N } {
+  const macro = ubFbm(w.mul(0.042));
+  const hue = ubNoise(w.mul(0.021).add(3));
+  const meso = ubNoise(w.mul(0.14).add(vec2(7.3, -4.1)));
+
+  // Bright, painted Curbside greens harmonized with pastel houses & pale daylight sky (`worldSkylight` IBL lifts final brightness).
+  const lawnA = srgb(0.24, 0.46, 0.16);
+  const lawnB = srgb(0.28, 0.50, 0.18);
+  const lawnC = srgb(0.32, 0.53, 0.20);
+  const lawnBase = mix(mix(lawnA, lawnB, hue), lawnC, smoothstep(0.32, 0.78, macro).mul(0.55));
+  // Subtle broad mowing variation on lawns/medians (±4%, zero clumps, zero brown spots).
+  const stripe = smoothstep(0.25, 0.75, meso).mul(0.07).add(0.965);
+  const lawnCol = lawnBase.mul(stripe);
+
+  // Open meadow & verges: bright painted green + Job 120 olive & soft golden-straw warmth.
+  const meadowLush = mix(srgb(0.24, 0.47, 0.16), srgb(0.22, 0.45, 0.20), hue);
+  const meadowSun = srgb(0.37, 0.52, 0.20);
+  const meadowOlive = srgb(0.38, 0.48, 0.20);
+  const meadowDry = srgb(0.54, 0.54, 0.30); // lighter, softer golden-olive drift (never dead stubble!)
+  const dry = smoothstep(0.58, 0.84, ubFbm(w.mul(0.095).add(31))).mul(float(1).sub(lawn)).toVar();
+  const mCol = mix(meadowLush, meadowSun, smoothstep(0.35, 0.78, macro)).toVar();
+  mCol.assign(mix(mCol, meadowOlive, smoothstep(0.38, 0.80, meso).mul(0.36)));
+  mCol.assign(mix(mCol, meadowDry, dry.mul(0.34)));
+
+  return { col: mix(mCol, lawnCol, lawn), dryness: dry };
+}
 
 /** `islandGrass(w, sand)`: sand is the signed distance into the beach's sand (−100 well inland). */
 export function islandGrass(w: N, sand: N): N {
@@ -69,6 +137,16 @@ export function islandGrass(w: N, sand: N): N {
       const petal = select(k.lessThan(0.5), srgb(0.95, 0.93, 0.85), select(k.lessThan(0.8), srgb(0.95, 0.8, 0.25), srgb(0.75, 0.6, 0.9)));
       grass.assign(mix(grass, petal, spot.mul(float(1).sub(smoothstep(0.15, 0.3, px)))));
     });
+  });
+  If(bladeGrassGround.active.greaterThan(0.5), () => {
+    const mUv = clamp(w.sub(bladeGrassGround.origin).mul(bladeGrassGround.invSpan), 0.001, 0.999);
+    const mk = bladeGrassGround.mask.sample(mUv).level(0);
+    const unified = curbsideUnifiedGrass(w, mk.g).col;
+    // Match blade-grass floor seamlessly (suppressing mint blotches & median brown stubble where blades grow).
+    grass.assign(mix(grass, unified, smoothstep(0.02, 0.38, mk.r)));
+    // Coverage test mode paints valid grass ground pure magenta (zero green) for exact bare-ground % checks.
+    const covFloor = select(mk.r.greaterThan(0.25), vec3(1, 0, 1), vec3(0, 0, 0));
+    grass.assign(select(bladeGrassGround.coverage.greaterThan(0.5), covFloor, grass));
   });
   return grass;
 }

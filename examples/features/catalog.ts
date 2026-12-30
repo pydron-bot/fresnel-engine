@@ -96,6 +96,39 @@ fx.update(dt, camera);`,
     keywords: ['explosion', 'fire', 'smoke', 'particles', 'heat haze', 'wreck', 'late layer'],
   },
   {
+    slug: 'fire-volume',
+    title: 'Volumetric fire (experimental)',
+    summary: 'Sparse-voxel WebGPU fluid fire, self-shadowing smoke and explosions, composited in the late layer with FireFx fallback.',
+    area: 'VFX',
+    layer: 'core',
+    icon: '🔥',
+    tint: 'linear-gradient(135deg,#9a3412,#1c1917)',
+    about: [
+      '<code>FireVolume</code> runs a sparse-voxel GPU fluid solver and ray-marched blackbody flame/smoke adapted from threejs-fire-pro (MIT), lazily imported from <code>fresnel-engine/experimental</code>.',
+      'Only the nearest active fires share the global voxel budget; overflow fires, WebGL 2, and lower tiers transparently stay on <code>FireFx</code> particles.',
+      'Includes an automatic <code>f32</code> pressure fallback for GPUs without <code>shader-f16</code> (such as Pascal) and screen-space bounding-rect culling on the half-resolution depth-slice pass.',
+    ],
+    cost: [
+      ['Target tier', 'Ultra WebGPU only (stock trial exceeded ~3 ms at 1080p on Quadro P1000)'],
+      ['Budget', '384,000 fine voxels across up to 3 volumetric fires; overflow uses FireFx'],
+      ['Features', 'LateLayer zero-ghosting, scene depth, fog, time of day, FxLightSink, rain/wind'],
+    ],
+    snippet: `const { FireVolume } = await import('fresnel-engine/experimental');
+const vol = await FireVolume.create({
+  renderer: pipeline.renderer,
+  lateLayer: effects,
+  fallback: effects.fires,
+  lights: fxLights,
+});
+const h = vol?.start(x, y, z, { size: 1.9 }) ?? effects.fires.start(x, y, z);
+vol?.trigger(x, y, z, { scale: 1 });`,
+    docs: [
+      { label: 'Volumetric fire guide', href: GH + 'docs/roadmap/fire-volume.md' },
+      { label: 'Step 1 Quadro P1000 trial', href: GH + 'docs/benchmarks/j66_trial_fire_pro.md' },
+    ],
+    keywords: ['fire', 'volume', 'fluid', 'smoke', 'explosion', 'webgpu', 'experimental', 'fire-pro'],
+  },
+  {
     slug: 'colour-grade',
     title: 'Colour grade & neon',
     summary: 'A custom AgX tone curve with a seven-control grade, threshold bloom and neon that reflects on wet roads. Split-screen against the stock look.',
@@ -1406,6 +1439,71 @@ const field = new storm.WindField({ seed: 17 });`,
     ],
     snippet: `import { weathering, deepSurfaces, portals, glass } from 'fresnel-engine/experimental';`,
     keywords: ['evening', 'street', 'dusk', 'brick', 'mortar', 'wet', 'reflection', 'mirror', 'portal', 'glass', 'weathering'],
+  },
+  {
+    slug: 'drawings',
+    title: 'Drawings come alive',
+    summary: 'Hand-drawn strokes turn into plump, wobbling crayon friends with a welded ink edge, keeping every crooked ear and whisker.',
+    area: 'Physics & Characters',
+    layer: 'experimental',
+    icon: '🖍️',
+    tint: 'linear-gradient(145deg,#f3cf9c,#d97b5d)',
+    about: [
+      'Cleans raw finger or mouse strokes, recognizes lines, circles, zigzags, and closed free shapes, and keeps inner face strokes like eyes and whiskers.',
+      'Pre-allocates fixed vertex/index buffers, one shared atlas canvas, and two compiled TSL materials so nothing compiles during play.',
+    ],
+    cost: [
+      ['Phone budget', 'At most 4 bodies and 6,000 triangles combined (fill + ink)'],
+      ['Backends', 'WebGPU and WebGL 2'],
+    ],
+    snippet: `import { drawings } from 'fresnel-engine/experimental';
+const pool = new drawings.LivingDrawingPool({ tier: 'phone' });
+pool.spawnPreset(drawings.CROOKED_CAT_DRAWING);`,
+    docs: [{ label: 'Short guide and budgets', href: GH + 'docs/guides/living-drawings.md' }],
+    keywords: ['drawing', 'sketch', 'crayon', 'inflate', 'stroke', 'ink', 'cat', 'hand-drawn'],
+  },
+  {
+    slug: 'paper',
+    title: 'Paper that folds',
+    summary: 'Data-driven crease patterns with two distinct sides, persistent folds, wind flutter, and instanced drawing in one draw call.',
+    area: 'Physics & Characters',
+    layer: 'experimental',
+    icon: '⛵',
+    tint: 'linear-gradient(145deg,#ead9be,#6f8fae)',
+    about: [
+      'Everyday folded paper shapes — boat, crane, pleated fan, and pop-up doorway — defined with fold lines as data and persistent creases that stay after unfolding.',
+      'Renders dozens of sheets per pattern in a single InstancedMesh draw call using two-sided TSL shading (`frontFacing`) and zero compiles during play.',
+    ],
+    cost: [
+      ['Draws', '1 instanced draw per pattern (up to 32 sheets on phone, 128 on high)'],
+      ['Backends', 'WebGPU and WebGL 2'],
+    ],
+    snippet: `import { paper } from 'fresnel-engine/experimental';
+const boats = new paper.InstancedPaperField({ pattern: 'boat', tier: 'phone' });`,
+    docs: [{ label: 'Short guide and budgets', href: GH + 'docs/guides/paper.md' }],
+    keywords: ['paper', 'fold', 'origami', 'boat', 'crane', 'fan', 'popup', 'crease', 'instanced'],
+  },
+  {
+    slug: 'dream-passage',
+    title: 'Falling asleep without a cut',
+    summary: 'Two worlds blended through a dripping wet-ink edge expanding from any 3D spot, with the second world pre-prepared and scissored to save phone GPU cost.',
+    area: 'Post & Grade',
+    layer: 'experimental',
+    icon: '🌙',
+    tint: 'linear-gradient(145deg,#3f3138,#1b2e52)',
+    about: [
+      'Transitions continuously between two live 3D worlds (such as a warm bedroom and Moon Pond) with zero black frames and zero runtime shader compiles.',
+      'Computes a tight screen-space scissor rectangle around the spreading ink edge so phones only shade the second world inside the visible region.',
+    ],
+    cost: [
+      ['Phone RT scale', '0.72× scaled targets with scissored World B draw'],
+      ['Backends', 'WebGPU and WebGL 2'],
+    ],
+    snippet: `import { dreamPassage } from 'fresnel-engine/experimental';
+const passage = new dreamPassage.DreamPassage({ worldA, worldB, tier: 'phone', origin: [0, 0.5, 0] });
+await passage.prepare(renderer, camera);`,
+    docs: [{ label: 'Short guide and budgets', href: GH + 'docs/guides/dream-passage.md' }],
+    keywords: ['transition', 'dream', 'sleep', 'portal', 'ink', 'scissor', 'two worlds', 'crossfade'],
   },
 ];
 

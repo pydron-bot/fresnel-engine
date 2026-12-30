@@ -90,6 +90,23 @@ export interface FoliageCover {
   patches?: number;
 }
 
+export interface BladeGrassSpec {
+  /** Mown lawn blade height range around houses & medians (metres). Default [0.05, 0.08]. */
+  lawnHeight?: readonly [number, number];
+  /** Verge & open meadow blade height range (metres). Default [0.20, 0.40]. */
+  meadowHeight?: readonly [number, number];
+  /** Distance outside each house lot that counts as mown lawn (metres). Default 10. */
+  lawnMargin?: number;
+  /** Clearance inset from roads, sidewalks, walls, pads, and trails (metres). Default 0.45. */
+  inset?: number;
+  /** Clearance inset from beach sand and water (metres). Default 2.2. */
+  shoreInset?: number;
+  /** Whether boulevard grass medians also get mown blades. Default true. */
+  medianGrass?: boolean;
+  /** Optional wildflower cover multiplier when blade grass replaces card grass (keeps `?grass=old` unchanged). */
+  flowerBoost?: number;
+}
+
 export interface PlaceFoliage {
   season: FoliageSeason;
   /** Leaf brightness, colour strength and wood brightness, to sit in the place's palette (the game's own, 1.3, 0.9, 1.25, when left out). */
@@ -103,6 +120,8 @@ export interface PlaceFoliage {
   beds?: readonly FoliageBed[];
   gardens?: readonly FoliageGardens[];
   cover?: readonly FoliageCover[];
+  /** Real curved opaque blade grass replacing `grass`/`tallGrass` cover cards (opt-in per place; `?grass=old` reverts). */
+  bladeGrass?: BladeGrassSpec;
   /** How many times the ground cover a computer that can take it (high, ultra) grows. Default 1. */
   lush?: number;
   /** Its woods stand on the map's own grounds, so they are kept, and follow, when the map is edited. */

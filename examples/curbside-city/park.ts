@@ -276,12 +276,13 @@ function falls(lift: WorldLift): THREE.Mesh {
   const side = smoothstep(0, 0.18, uv().x).mul(smoothstep(1, 0.82, uv().x)), late = smoothstep(0, drop, t);
   const lipFoam = float(1).sub(smoothstep(-0.6, 0.6, t)).mul(smoothstep(-1.6, -0.5, t));
   m.colorNode = Fn(() => {
-    const body = mix(srgb(0.42, 0.62, 0.66), srgb(0.95, 0.98, 1), clamp(smoothstep(0.3, 0.62, threads).add(lipFoam.mul(0.55)), 0, 1));
+    const foam = clamp(smoothstep(0.48, 0.78, threads).add(lipFoam.mul(0.38)), 0, 1);
+    const body = mix(srgb(0.18, 0.36, 0.42), srgb(0.84, 0.90, 0.94), foam);
     const torn = smoothstep(late.mul(0.32).add(0.16), late.mul(0.2).add(0.54), threads.add(side.mul(0.24)).sub(0.08));
-    const a = max(torn.mul(side).mul(0.95), lipFoam.mul(side).mul(0.75));
-    return vec4(body.mul(ubCloudShade(positionWorld.xz)), max(a, smoothstep(-0.2, -1.4, t).mul(side).mul(0.45)));
+    const a = max(torn.mul(side).mul(0.92), lipFoam.mul(side).mul(0.68));
+    return vec4(body.mul(ubCloudShade(positionWorld.xz)), max(a, smoothstep(-0.2, -1.4, t).mul(side).mul(0.42)));
   })();
-  m.emissiveNode = worldLight.skyTint.mul(0.16).mul(float(1).sub(worldLight.night.mul(0.75)));
+  m.emissiveNode = worldLight.skyTint.mul(0.05).mul(float(1).sub(worldLight.night.mul(0.75)));
   const mesh = new THREE.Mesh(geo, m);
   mesh.name = 'northpass-falls';
   mesh.renderOrder = 3;
