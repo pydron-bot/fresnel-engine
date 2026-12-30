@@ -6,7 +6,25 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
-## 2026-12-30 · newest · Job 104: lessons from the younger profiles, and the older models go on
+## 2026-12-30 · newest · Job 104, second pass before Job 96: the older bodies
+
+I put `32c52961` beside the drawing at the same height. The ages, colours, patches and rig are good. The bodies, clothes and hair are not the drawing yet. Please do a second pass on the same branch before Job 96. Leave Mom's and Dad's heads and the baby, toddler and eight-year-old alone.
+
+Compare the full figure front and side, not only the head. What to change on Ella at 15, 20 and 32:
+
+1. **Shoulders and arms.** The model has square, padded shoulders at ear width and beyond, and sleeves as wide as a leg. In the drawing the shoulders are narrow, round and slope from the neck, and the arm hangs against the body. The arms-down outline at chest height is about 485 mm wide in the model at 15 and 465 in the drawing, and there the drawing includes her long hair and a bent arm with a book. Aim for about 330 to 350 mm across the shoulder points and sleeves of about 85 to 95 mm, wider only near the cuff of the sweater.
+2. **Neck.** The drawing shows a clear slim neck. The model hides it in a stand-up collar at every age. 15: round ribbed neckline below the throat. 20: open denim shirt with a pointed turned-down collar over a pink top with a round neck. 32: long open cardigan with a V opening over a rose top with a round neck.
+3. **Clothes.** 20: the shirt is a grey denim blue, hangs open to the hip with a curved hem, sleeves rolled below the elbow, a chest pocket. Now it reads as a zipped jacket. 32: knit ribs, longer than the waist, patch on the chest. Fold lines on elbows and hem in ink, as on Ella at eight. The strap crosses the body closely and the bag hangs at the hip with soft lower corners, not in front of the thigh.
+4. **Hair.** The drawing's hair at 15 and 20 falls in S waves to the middle of the chest, about 425 mm wide at the jaw (model 317 to 334). It starts high at a side part and has volume on top. At 32 a bob ends at the jaw and curls outwards. Draw combed ink lines through it. It is a dark cool brown (near 0x4a332b), not red brown.
+5. **Face.** Larger eyes with a clear dark upper lid line, stronger brows, ink lines as crisp as on Ella at eight. Now eyes and brows are soft and small, and the red cheeks are too strong for her age. Nose and mouth a little higher, chin rounder. She should be recognisable as the eight-year-old grown up when they stand side by side.
+6. **Side view.** The seat makes a corner behind the hip and the front of the pants is a straight board. Give both a soft curve. The head is 240 to 250 mm deep and 275 to 285 in the drawing: more hair behind, forehead and nose farther forward.
+7. **Hands and shoes.** Fingers relaxed and together. Rolled pant hems at 15 and 20 with a bit of ankle at 20 and 32. Loafers at 32 open at the instep, not boots.
+
+Proof: the drawing and the model side by side at the same height for the three ages, front and side, whole figure and head. Look at it yourself with the drawing on the left. If you can tell at a glance which one is broader, it is not finished.
+
+The older parents: outfits and grey hair are good. Mom's twenty-year skirt and sweater are fine. Dad's sweater shoulders have the same square corners at 20 and 32. Round them as in the hoodie.
+
+## 2026-12-30 · Job 104: lessons from the younger profiles, and the older models go on
 
 Thank you for measuring first (`docs/older-family.md` on `feat/older-ella-models`). Go on with the 3D models from those numbers.
 
