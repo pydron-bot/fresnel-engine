@@ -62,6 +62,27 @@ Original meshes generated in Blender 5.2.3. The source scripts in `scripts/blend
   `render-lab/textures-ktx2/*`, `render-lab/basis/*` (the Lee Perry-Smith head scan, CC BY 3.0, Infinite-Realities;
   Render Lab's own procedural textures; three.js's Basis Universal transcoder, Apache 2.0). See that file.
 
+### Horrd — Street Furniture (CC0 1.0)
+
+- Source: <https://horrd.com/assets> (`catalog.json`, all CC0 1.0 Universal; credited voluntarily)
+- Models adapted (hardware stripped, decimated to 238–1,080 triangles, aligned to `props.glb` bounds, baked into a single shared PBR atlas with 1024 px phone / 2048 px desktop maps; vending machine bottle display repainted with neutral unbranded shapes, zero logos or text):
+  - `horrd-atlas-c0001-twin-head-curbside-parking-meter-cc0` → `parking_meter`
+  - `universal-city-h205-commercial-dumpster-cc0` → `dumpster` (clean exact-bounds shell using Horrd's weathered green enamel tone)
+  - `universal-city-h415-beverage-vending-machine-cc0` → `vending_machine` (clean warm-ivory shell with unbranded backlit display)
+  - `universal-city-h432-cantilever-promenade-bench-cc0` → `bench`
+  - `universal-city-h456-concourse-litter-bin-cc0` → `trash_bin`
+  - `universal-city-h206-wheelie-bin-cc0` → `recycling_bin` (lid tinted recycling blue)
+- Files:
+  - `curbside/street_furniture.glb`
+  - `curbside/street_furniture_albedo_1024.jpg`
+  - `curbside/street_furniture_albedo_2048.jpg`
+  - `curbside/street_furniture_orm_1024.jpg`
+  - `curbside/street_furniture_orm_2048.jpg`
+  - `curbside/street_furniture_emissive_1024.jpg`
+  - `curbside/street_furniture_emissive_2048.jpg`
+  - `curbside/street_furniture_normal_1024.webp`
+  - `curbside/street_furniture_normal_2048.webp`
+
 ### octopus7 — SFX Lab (`rustlab/sfxlab`)
 
 - Author: octopus7 (<https://github.com/octopus7/rustlab>)
@@ -152,6 +173,37 @@ Original meshes generated in Blender 5.2.3. The source scripts in `scripts/blend
   > LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
   > OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
   > SOFTWARE.
+
+- **threejs-fire-pro** (Copyright (c) 2026 Daniel Greenheck, MIT License, <https://github.com/dgreenheck/threejs-fire-pro>,
+  commit `c284f0b`): sparse-voxel WebGPU fluid solver, multigrid pressure solver, volume lighting, half-resolution
+  slice marcher, and volumetric flame/smoke shaders adapted as pure TypeScript modules under
+  `src/experimental/fireVolume/` (code only; no textures, models, fonts, or images copied; `GpuProfiler` omitted;
+  `SceneLights` replaced by `FxLightSink`; `f32` fallback added for GPUs without `shader-f16`; screen-rect culling and
+  fog blending added). Full license text:
+
+  ```text
+  MIT License
+
+  Copyright (c) 2026 Daniel Greenheck
+
+  Permission is hereby granted, free of charge, to any person obtaining a copy
+  of this software and associated documentation files (the "Software"), to deal
+  in the Software without restriction, including without limitation the rights
+  to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+  copies of the Software, and to permit persons to whom the Software is
+  furnished to do so, subject to the following conditions:
+
+  The above copyright notice and this permission notice shall be included in all
+  copies or substantial portions of the Software.
+
+  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+  IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+  FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+  AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+  LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+  OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+  SOFTWARE.
+  ```
 
 - **Rapier** (Dimforge and contributors, Apache License 2.0, <https://rapier.rs>): optional, never part of the package. The
   physics playground downloads it when its solver is picked, and links to its licence

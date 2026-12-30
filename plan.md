@@ -63,6 +63,25 @@ These are proposed milestones. The [production specification](docs/roadmap/produ
 | 11 · Fidelity and simulation | Compare lighting, terrain, vegetation, water, weather, characters, vehicles, damage and effects on matched scenes. Require a measured cost and fallback for each [quality profile](docs/roadmap/production-plan.md#proposed-quality-profiles). Treat [technique ideas](docs/GDC_FEATURE_IDEAS.md) as research candidates. Move work off the main thread [in four measured steps](docs/roadmap/production-plan.md#more-than-one-thread): preparing towns, then simulation, then drawing. Try [ray traced reflections](docs/roadmap/production-plan.md#ray-tracing-trial) on Ultra, after the screen-space ones. Try [clusters of triangles for dense scenery](docs/roadmap/production-plan.md#dense-scenery-trial) on High and Ultra, with three-virtual-geometry first and three.js's own after an upgrade. |
 | 12 · Platform and teams | Prove production multiplayer, incremental updates and extension compatibility. Two people editing one project at the same moment is not built. Ask an external team to upgrade both a project and a plugin. |
 
+## Beside Unreal, Unity and Godot
+
+Asked for by the owner on December 30, 2026. The list below is a first one, from a search of this code. A comparison checked against the official documentation of the three engines comes first and may change the order.
+
+| Gap | First useful version |
+|---|---|
+| Game logic without code | Events, conditions and actions as cards in Studio, saved in the project |
+| Animation graph editor | States, blends and masks drawn in Studio, for the state machine that exists in code |
+| Menus and HUD | Layouts for phone and computer, with focus, themes and data bindings |
+| Languages | Text tables, plurals, fonts for each script, a preview in every language |
+| Faces that act | Expressions and mouth shapes on the Director's timeline |
+| Asset pipeline | One command: LODs, meshopt, KTX2, with a report of size and memory |
+| Profiler recordings | A recording from a phone, opened and compared in Studio |
+| Playing together | A room by code, with authority, reconnect and loss tests |
+| Very dense geometry | Triangle clusters picked by size on screen, with a fallback |
+| Motion matching | Natural starts, stops and turns from a small set of clips |
+
+**Detail that follows speed** is tried beside it: load ahead in the direction of travel first, then a lower resolution in fast turns, coarser effects where the picture moves fast, and a gentle LOD bias. Browsers offer no hardware variable rate shading. Each keeps its place only with a measured gain.
+
 ## Maintaining this plan
 
 Update this file when priorities or acceptance criteria change. Put detailed procedures in the [guide for that subsystem](docs/README.md), measurements in the support matrix or linked evidence, and shipped changes in the appropriate changelog. Record the owner, revision, test commands, device, playable proof, limits and rollback path for each release decision. When a plan is superseded, carry forward unresolved work here and add the old document to the [archive index](docs/archive/README.md).

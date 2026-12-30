@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { freshRoom, fitRoom, roomPlan, place } from '../examples/studio/towns/room';
-import { fresh, readTown, generate, recipe } from '../examples/studio/towns/plan';
+import { fresh, readTown, generate, recipe, fit, furnishTown, types, sizes } from '../examples/studio/towns/plan';
 
 for (const kind of ['diner', 'motel'] as const)
   for (const size of [0, 1, 2])
@@ -50,4 +50,42 @@ it('keeps attached rooms across dice rolls and refuses invalid files', () => {
   expect(() => readTown(JSON.stringify(t))).toThrow();
   h.room = freshRoom('motel', 1);
   expect(() => readTown(JSON.stringify(t))).toThrow();
+});
+
+it('fits seeded rooms once across all town types and sizes without moving streets or any existing lot', () => {
+  let count = 0;
+  for (const kind of types)
+    for (const size of sizes)
+      for (const seed of [17, 118, 399]) {
+        const town = { ...fresh(), kind, size, seed };
+        const before = fit(generate(town), town);
+        const { edits, added } = furnishTown(town);
+        expect(town.edits).toEqual({});
+        expect(furnishTown(town)).toEqual({ edits, added });
+        const saved = readTown(JSON.stringify({ ...town, edits }));
+        const after = fit(generate(saved), saved);
+        expect(after.roads).toEqual(before.roads);
+        expect(after.houses.length).toBe(before.houses.length);
+        for (const h of before.houses) {
+          const lot = after.houses.find((a) => a.id === h.id)!;
+          expect(lot).toMatchObject(h);
+          if (lot.room) expect(roomPlan(lot.room).items.length).toBeGreaterThan(5);
+        }
+        expect(furnishTown(saved).added).toEqual([]);
+        count += added.length;
+      }
+  expect(count).toBeGreaterThan(100);
+});
+
+it('skips hand edits, fitted rooms and removed lots', () => {
+  const town = fresh();
+  const [a, b, c] = furnishTown(town).added;
+  expect(c).toBeTruthy();
+  const first = furnishTown(town).edits[a]!;
+  town.edits[a] = { ...first, sign: 'VESPER' };
+  town.edits[b] = generate(town).houses.find((h) => h.id === b)!;
+  town.edits[c] = null;
+  const result = furnishTown(town);
+  expect(result.edits).toMatchObject(town.edits);
+  for (const id of [a, b, c]) expect(result.added).not.toContain(id);
 });

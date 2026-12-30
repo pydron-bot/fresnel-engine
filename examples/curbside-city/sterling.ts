@@ -3,7 +3,8 @@ import { islandEnv } from './island/ubTsl';
 import { worldNoise } from '../../src/kits/urban/index';
 import { quaySigns } from './quaySigns';
 import * as T from 'three/webgpu';
-import { attribute, float, mix, positionLocal, texture, uniform, vec2 } from 'three/tsl';
+import { attribute, clamp, float, mix, normalWorld, positionLocal, smoothstep, texture, uniform, vec2, vec3 } from 'three/tsl';
+import { WEATHER_CLIMATES } from '../../src/experimental/weathering/rules';
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { inSteps, type CollisionWorld, type Rest, type Steps } from '../../src/index';
@@ -91,9 +92,28 @@ export function buildHarbor(parent: T.Group, lots: Parameters<typeof dockShade>[
   const steel = new T.MeshStandardNodeMaterial();
   const paint = attribute('color', 'vec3');
   const dock = attribute('dockPaint', 'vec4');
+  const wowOld = typeof location !== 'undefined' && new URLSearchParams(location.search).get('wow') === 'old';
+  const coastal = WEATHER_CLIMATES.coastal;
   const streaks = worldNoise(vec2(positionLocal.x.add(positionLocal.z).mul(3.7), positionLocal.y.mul(0.37)));
-  const patina = streaks.mul(0.25).add(0.77);
-  steel.roughnessNode = float(0.85).sub(streaks.mul(0.13)).sub(islandEnv.wetness.mul(0.32));
+  const rainPatch = worldNoise(vec2(positionLocal.x.add(positionLocal.z).mul(1.25), positionLocal.y.mul(0.18)));
+  const basePatina = streaks.mul(0.25).add(0.77);
+  // Job 240: coastal weathering (rain streaks + waterline damp moss + salt rust drips), zero extra draws/textures.
+  const vertMask = clamp(float(1).sub(normalWorld.y.abs()), float(0), float(1));
+  const tideMask = clamp(float(1).sub(smoothstep(float(-0.9), float(1.15), positionLocal.y)), float(0), float(1)).mul(vertMask).mul(coastal.humidity);
+  const rainDrip = smoothstep(float(0.36), float(0.82), rainPatch).mul(vertMask).mul(coastal.rain * 0.42);
+  const rustSeam = smoothstep(float(0.55), float(0.88), streaks).mul(vertMask).mul(coastal.saltCorrosion * 0.30);
+  const upMask = clamp(normalWorld.y, float(0), float(1)).mul(coastal.uvSun * 0.14);
+  const patina = wowOld ? basePatina : basePatina.mul(float(1).sub(rainDrip)).add(upMask);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const weatherTint = (c: any) => {
+    if (wowOld) return c.mul(patina);
+    const wetBase = c.mul(patina);
+    const rusted = mix(wetBase, vec3(0.34, 0.18, 0.11), rustSeam);
+    return mix(rusted, vec3(0.11, 0.19, 0.14), tideMask.mul(0.68));
+  };
+  steel.roughnessNode = wowOld
+    ? float(0.85).sub(streaks.mul(0.13)).sub(islandEnv.wetness.mul(0.32))
+    : clamp(float(0.85).sub(streaks.mul(0.13)).sub(tideMask.mul(0.38)).sub(rainDrip.mul(0.24)).sub(islandEnv.wetness.mul(0.32)), float(0.18), float(0.96));
   steel.metalness = 0.12;
   steel.emissiveNode = paint.mul(dock.w).mul(night).mul(3.4);
   const resources = new Set<{ dispose(): void }>([steel]);
@@ -160,10 +180,10 @@ export function buildHarbor(parent: T.Group, lots: Parameters<typeof dockShade>[
       resources.add(atlas);
       atlas.colorSpace = T.SRGBColorSpace;
       atlas.anisotropy = 2;
-      steel.colorNode = mix(paint, texture(atlas, dock.xy).rgb, dock.z).mul(patina);
+      steel.colorNode = weatherTint(mix(paint, texture(atlas, dock.xy).rgb, dock.z));
       group.userData.freight = true;
     } else {
-      steel.colorNode = paint.mul(patina);
+      steel.colorNode = weatherTint(paint);
     }
     if (kit.status === 'rejected') throw kit.reason;
     const { scene } = kit.value;

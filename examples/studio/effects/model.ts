@@ -1,6 +1,12 @@
 import saved from './campfire-v1.json';
 import { CAMPFIRE_EFFECT, EFFECT_PRESETS } from '../../../src/experimental/effects/presets';
-import { validateEffectFile, type EffectFile, type EmitterSpec } from '../../../src/experimental/effects/format';
+import {
+  sampleLifeCurve,
+  sampleColorCurve,
+  validateEffectFile,
+  type EffectFile,
+  type EmitterSpec,
+} from '../../../src/experimental/effects/format';
 import { SeededRandom } from '../../../src/core/random';
 
 export const campfire = () => structuredClone(CAMPFIRE_EFFECT);
@@ -17,6 +23,7 @@ export const ceiling = (index: number, file: EffectFile = CAMPFIRE_EFFECT) =>
   Math.max(...template(file).emitters[index].size.keys.map((k) => k.v)) * 2;
 export const clamp = (x: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, x));
 const bounded = (x: number, max: number) => Number.isFinite(x) && x >= 0 && x <= max;
+export const maxKeys = 8;
 export type Track = 'size' | 'color';
 
 function shapeEqual(a: unknown, b: unknown): boolean {
@@ -46,18 +53,20 @@ export function readFire(raw: unknown): EffectFile {
     emitters: starter.emitters.map((base, i) => {
       const e = file.emitters[i];
       if (e.behaviors.length !== base.behaviors.length) fail();
-      const check = (list: readonly { t: number }[], n: number) => {
+      const check = (list: readonly { t: number }[]) => {
+        const n = list.length;
         if (
           !Array.isArray(list) ||
-          list.length !== n ||
+          n < 2 ||
+          n > maxKeys ||
           list[0].t !== 0 ||
           list[n - 1].t !== 1 ||
           list.some((p, j) => !bounded(p.t, 1) || (j && p.t - list[j - 1].t < 0.01999))
         )
           fail();
       };
-      check(e.size.keys, base.size.keys.length);
-      check(e.color.stops, base.color.stops.length);
+      check(e.size.keys);
+      check(e.color.stops);
       return {
         ...base,
         size: {
@@ -103,21 +112,55 @@ export function move(file: EffectFile, index: number, track: Track, j: number, t
       : { ...e, color: { ...e.color, stops: e.color.stops.map((k, i) => (i === j ? { ...k, t: time } : k)) } };
   });
 }
+// Split the widest interval so a newly selected point has space to move.
+export function editPoint(file: EffectFile, index: number, track: Track, remove?: number) {
+  const e = file.emitters[index];
+  const list = track === 'size' ? e.size.keys : e.color.stops;
+  const adding = remove === undefined;
+  let at = remove ?? 1;
+  if (adding) {
+    if (list.length >= maxKeys) throw Error('Track is full');
+    for (let i = 2; i < list.length; i++) if (list[i].t - list[i - 1].t > list[at].t - list[at - 1].t) at = i;
+  } else if (!Number.isInteger(at) || at < 1 || at >= list.length - 1) throw Error('Keep birth and end');
+  const t = (list[at - 1].t + list[at].t) / 2;
+  function change<T>(points: readonly T[], value: T) {
+    const copy = points.slice();
+    if (adding) copy.splice(at, 0, value);
+    else copy.splice(at, 1);
+    return copy;
+  }
+  const next = update(file, index, (emitter) =>
+    track === 'size'
+      ? { ...emitter, size: { ...e.size, keys: change(e.size.keys, { t, v: sampleLifeCurve(e.size, t) }) } }
+      : {
+          ...emitter,
+          color: { ...e.color, stops: change(e.color.stops, { t, rgb: sampleColorCurve(e.color, t) }) },
+        },
+  );
+  return { file: next, selected: adding ? at : at - 1 };
+}
+
 export function roll(file: EffectFile, index: number, seed: number) {
   const rng = new SeededRandom(seed);
+  const base = template(file).emitters[index];
   return update(file, index, (e) => ({
     ...e,
     size: {
       ...e.size,
       keys: e.size.keys.map((k, j) => ({
         ...k,
-        v: template(file).emitters[index].size.keys[j].v * rng.range(0.4, 1.85),
+        v:
+          (base.size.keys.length === e.size.keys.length ? base.size.keys[j].v : sampleLifeCurve(base.size, k.t)) *
+          rng.range(0.4, 1.85),
       })),
     },
     color: {
       ...e.color,
       stops: e.color.stops.map((k, j) => {
-        const [r, g, b] = template(file).emitters[index].color.stops[j].rgb;
+        const [r, g, b] =
+          base.color.stops.length === e.color.stops.length
+            ? base.color.stops[j].rgb
+            : sampleColorCurve(base.color, k.t);
         const tint = rng.range(0.15, 1);
         return {
           ...k,

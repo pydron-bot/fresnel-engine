@@ -60,7 +60,7 @@ async function exercise(world, touch) {
   };
   try {
     await page.goto(
-      server.resolvedUrls.local[0] + (world ? 'world.html?world=pier' : '?sample=pier') + '&proof&webgl',
+      server.resolvedUrls.local[0] + (world ? 'world.html?world=pier' : '?sample=pier') + (process.argv.includes('--webgpu') ? '&proof' : '&proof&webgl'),
     );
     await page.waitForFunction(
       () =>
@@ -129,6 +129,16 @@ async function exercise(world, touch) {
       true,
     );
     assert.deepEqual(await read(), done);
+    if (world) {
+      await press(page.locator('[data-tool=post]'));
+      await tap(...(await screen(1.55, 2.75, -0.92)));
+      const post = await page.evaluate(() => window.__pier.read().find((n) => n.name === 'Post'));
+      assert.ok(post && Math.abs(post.position[2] + 0.17) < 0.001, JSON.stringify(post));
+      assert.ok(Math.abs(post.rotation[0] - Math.SQRT1_2) < 0.001);
+      await shot('mount');
+      await press(page.locator('#undo'));
+      assert.ok(await page.evaluate(() => !window.__pier.read().some((n) => n.name === 'Post')));
+    }
     assert.deepEqual(errors, []);
     console.log(tag, elapsed.toFixed(2) + 's', 'seven placements · undo · redo · cancel');
   } catch (e) {

@@ -26,6 +26,14 @@ async function visit(phone) {
     viewport: phone ? { width: 360, height: 740 } : { width: 1280, height: 820 },
   });
   const page = await context.newPage();
+  const backend = process.argv.includes('--webgl') ? 'webgl' : 'webgpu';
+  await page.addInitScript((backend) => {
+    if (location.pathname.startsWith('/studio/')) {
+      const url = new URL(location.href);
+      url.searchParams.set('backend', backend);
+      history.replaceState(history.state, '', url);
+    }
+  }, backend);
   page.setDefaultTimeout(45000);
   const errors = [];
   page.on('console', (m) => {
@@ -132,7 +140,17 @@ async function visit(phone) {
       await panel.locator('output').filter({ hasText: /[1-9]/ }).waitFor();
       await page.keyboard.up('w');
     }
+    if (!prod) {
+      const actual = await page.evaluate(async () =>
+        (await (await import('/studio/designerRenderer.ts')).studio()).backend.isWebGPUBackend ? 'webgpu' : 'webgl',
+      );
+      assert.equal(actual, backend);
+    }
     await shot('drive');
+    await action('Side view');
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+    await shot('wheels');
+    await action('Chase view');
     await action('End drive');
     await download(panel.locator('[data-download]'), 'trial.glb');
     const file = readFileSync(join(work, 'trial.glb'));

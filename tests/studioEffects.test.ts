@@ -4,6 +4,8 @@ import {
   starters,
   campfire,
   ceiling,
+  editPoint,
+  maxKeys,
   move,
   readFire,
   roll,
@@ -55,6 +57,9 @@ it('refuses changed capacity, corrupt keys and unsupported effects before alloca
   for (const patch of [
     { maxParticles: 1e9 },
     { size: { keys: [] } },
+    {
+      size: { ...campfire().emitters[0].size, keys: Array.from({ length: 9 }, (_, i) => ({ t: i / 8, v: 0.1 })) },
+    },
     { behaviors: [] },
     { color: { stops: [{ t: 0, rgb: [1, 2, 3] }] } },
     { rate: -1 },
@@ -108,4 +113,22 @@ it('fits mixed recipes by actual draw, particle and time estimates, in nearest o
   expect(fitEffects([large, large, small, small, small], 'phone')).toEqual([large, small, small]);
   expect(fitEffects([{ cost: { ...small.cost, peakParticles: 4000 } }, small], 'phone')).toHaveLength(1);
   expect(fitEffects([{ cost: { ...small.cost, estimatedMs: 1 } }, small], 'phone')).toHaveLength(1);
+});
+
+it('splits and removes life samples without changing any preset budget or permitting arbitrary emitter data', () => {
+  for (const starter of [originalCampfire, ...starters])
+    for (const [i] of starter.emitters.entries()) {
+      let file = structuredClone(starter);
+      for (const track of ['size', 'color'] as const) {
+        const points = () => (track === 'size' ? file.emitters[i].size.keys : file.emitters[i].color.stops);
+        expect(() => editPoint(file, i, track, 0)).toThrow();
+        expect(() => editPoint(file, i, track, points().length - 1)).toThrow();
+        while (points().length < maxKeys) file = editPoint(file, i, track).file;
+        expect(() => editPoint(file, i, track)).toThrow();
+        const parsed = readFire(parseEffectFile(serializeEffectFile(roll(file, i, 34))));
+        expect(estimateEffectCost(parsed, 'phone')).toEqual(estimateEffectCost(starter, 'phone'));
+        while (points().length > 2) file = editPoint(file, i, track, 1).file;
+        expect(readFire(file)).toEqual(file);
+      }
+    }
 });

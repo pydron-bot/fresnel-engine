@@ -1,6 +1,9 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { cpus, totalmem } from 'node:os';
 import { describe, expect, it } from 'vitest';
+// Load the public entry during collection, like a game using the guide's static import.
+// Cold transformation of the full engine is independent of the archive round trip.
+import * as publicApi from 'fresnel-engine/experimental';
 import { box } from '../src/experimental/scene';
 import {
   ARCHIVE_LIMITS,
@@ -604,7 +607,6 @@ describe('two sessions saving one world', () => {
 
 describe('guide example for files and two writers', () => {
   it('runs as written in docs/roadmap/studio-worlds.md', async () => {
-    const api = await import('fresnel-engine/experimental');
     const {
       MemoryWorldStore,
       WorldConflictError,
@@ -614,7 +616,7 @@ describe('guide example for files and two writers', () => {
       importWorld,
       openWorld,
       saveWorld,
-    } = api;
+    } = publicApi;
     const store = new MemoryWorldStore();
     await createWorld(store, 'Two tiles', [emptyTile(0, 0), emptyTile(1, 0)], [0, 5]);
     const { doc } = (await openWorld(store))!;
