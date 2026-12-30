@@ -77,7 +77,7 @@ async function boot() {
   }
   let director: ReturnType<typeof createMission> | undefined;
   let blocked = false;
-  const finish = !mission && items.find((n) => n.parent === null && n.name === 'Finish');
+  let finish = !mission && items.find((n) => n.parent === null && n.name === 'Finish');
   const car = items.some((n) => n.parent === null && n.drive);
   tag.textContent = mission?.mission.title ?? (car ? 'TIME TRIAL' : 'ON FOOT');
   hint.textContent =
@@ -205,6 +205,7 @@ async function boot() {
       playing = true;
       menu = false;
       from = undefined;
+      finish = !mission && items.find((n) => n.parent === null && n.name === 'Finish');
       cover.hidden = true;
       const score = 'tiles' in game.layout ? scores.get(tileKey(...tileAt(...game.layout.spawn))) : game.music;
       if (__STUDIO_MISSION__ && mission) {
@@ -221,7 +222,13 @@ async function boot() {
           end,
         });
       } else soundtrack(score);
-      if ((await view.start(score, update, game.layout, director, !!game.behaviors,false,{stages:game.stages,first:game.first})) === undefined) return;
+      if ((await view.start(score, update, game.layout, director, !!game.behaviors,false,{
+        stages:game.stages,first:game.first,
+        entered(_name,scene){
+          from=undefined;
+          finish=nodes(scene).find(n=>n.parent===null && n.name==='Finish');
+        },
+      })) === undefined) return;
       director?.music(music);
       controls();
       if (game.hud)

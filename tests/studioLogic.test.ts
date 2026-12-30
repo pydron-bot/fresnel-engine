@@ -79,3 +79,52 @@ it('round trips through a component and the same binding in a published game', a
   expect(data.barrier).toEqual([3.8, 2.4, 0.18]);
   expect(data.behavior.source).toBeUndefined();
 });
+import { journey } from '../examples/studio/logic/session';
+it('ships linked levels once, including a return trip, and only clears keys on change level', async () => {
+  const { p, editor, graph, scene } = await build();
+  let dest = '';
+  const to = (id: string): LogicFile => ({
+    format: 'fresnel-logic-v1',
+    blocks: [
+      { id: 'enter', x: 0, y: 0, kind: 'start' },
+      { id: 'other', x: 200, y: 0, kind: 'scene', target: projectRef('entities', id) },
+    ],
+    wires: [{ from: 'enter', to: 'other', port: 'next' }],
+  });
+  await editor.edit('Create a second level', async (edit) => {
+    const d = edit.draft;
+    const back = await d.add('logic', 'Back', to(scene));
+    const beach = await edit.create('Beach', 'Scenes');
+    beach.add('Beacon', {
+      components: { transform: {}, block: {}, behavior: { graph: projectRef('logic', back) } },
+    });
+    dest = beach.id;
+    await d.write(graph, to(dest));
+  });
+  const game = JSON.parse((await prepareGame(p.contents())).json);
+  expect(Object.keys(game.stages)).toEqual([projectRef('entities', dest)]);
+  const trip = journey(game, game.layout);
+  trip.keys.add('brass');
+  expect(trip.next({ kind: 'scene', target: projectRef('entities', dest) }).name).toBe('Beach');
+  expect(trip.keys.has('brass')).toBe(true);
+  expect(trip.next({ kind: 'level', target: game.first }).layout).toBe(game.layout);
+  expect(trip.keys.size).toBe(0);
+  trip.close();
+});
+import { graphHistory } from '../examples/studio/logic/history';
+it('undo restores all cut wires together and an invalid edit preserves redo', () => {
+  const h = graphHistory(bellGate());
+  h.remove('delay');
+  expect(h.file.wires).toHaveLength(4);
+  h.undo();
+  expect(h.file).toEqual(bellGate());
+  expect(() => h.wire({ from: 'check', to: 'count', port: 'no' })).toThrow(/timer/);
+  expect(h.canRedo).toBe(true);
+  h.redo();
+  expect(h.file.blocks).toHaveLength(6);
+  h.undo();
+  h.move('open', 30, 40);
+  expect(h.canRedo).toBe(false);
+  h.undo();
+  expect(h.file).toEqual(bellGate());
+});

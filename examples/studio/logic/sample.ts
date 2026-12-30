@@ -24,9 +24,24 @@ export function bellGate(): LogicFile {
     ],
   };
 }
-export async function createGate(edit: EntityEdit) {
+export async function createGate(edit: EntityEdit, compact = false) {
   const d = edit.draft;
-  const graph = await d.add('logic', 'Bell gate', bellGate());
+  const example = bellGate();
+  if (compact) {
+    const positions = [
+      [13, 16],
+      [207, 16],
+      [207, 180],
+      [13, 180],
+      [13, 347],
+      [207, 347],
+      [13, 496],
+    ];
+    example.blocks.forEach((b, i) => {
+      [b.x, b.y] = positions[i];
+    });
+  }
+  const graph = await d.add('logic', 'Bell gate', example);
   const scene = await edit.create('Bell walk', 'Scenes');
   const gate = scene.add('Bell gate', {
     components: {
