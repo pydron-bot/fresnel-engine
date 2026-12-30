@@ -1,5 +1,13 @@
 # Studio work log
 
+## 80 · Younger Ella models · Mơ feat/younger-ella · 64fb3bb0 from e9b6749
+
+- [Family lineup](https://github.com/pydron-bot/mo-game/blob/64fb3bb07375fc3aacb30c637aeb699042515a36/docs/art/younger-family.jpg) and [guide](https://github.com/pydron-bot/mo-game/blob/64fb3bb07375fc3aacb30c637aeb699042515a36/docs/younger-ella.md). Open /src/people/younger.html in Mơ dev. Compare pairs each model with the approved drawing from four angles plus front and side head studies. Together shows both beside Ella in black pants and Mom at their real heights. Choose Poses or Play. No memories or story changes.
+- ffbc6fe9 builds two measured rigs, four expressions each. bc30f020 adds the moves and three holds. 64fb3bb0 refines profiles, hair and the first frame. Counts include ink and the drawing prop. Baby stands 70 cm with 5,758 triangles on phone and 10,212 close. Toddler stands 86 cm with 5,998 and 11,982.
+- Typecheck, production build and 137 tests across 44 files passed. The 14 younger tests check sizes, grounding, flat steps, loops, seeking, hair, drawing, clapping and support. Both palms sampled against the deformed mesh 12 times per carer and detail level. Measured clearance 0.047–2.291 mm with no overlap at those samples. This does not prove every surface is clear at all times.
+- scripts/mo-younger.mjs passed on software WebGPU close and WebGL 2 phone with all 13 choices and zero new pipelines after warm-up. Looked through the turnarounds, sheet comparisons and motion frames. Local .studio-local/young-j and young-i. No hardware timing. The curls are pose-driven, the steps and crawl loop in place and the crayon leaves no marks.
+- Rechecked 92856bb0. Jobs 81–83 were already pushed. Jobs 84–92 still need explicit branch names in the notes before I can publish their local commits.
+
 ## 92 · LOCAL feat/studio-job-92 58b6e445 · from b07b89c9
 
 - docs/roadmap/studio-first-mission.md starts at Blank project · no files. Uses the editable Signal Ridge scene, changes both dialogue and payout, edits Shots and Sound, previews the shortcut, backs up, publishes Web page, then wins the longer route on the extracted site. Linked from the earlier fifteen-minute guide.
