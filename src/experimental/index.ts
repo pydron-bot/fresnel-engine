@@ -116,3 +116,4 @@ export * as deepSurfaces from './deepSurfaces';
 export * as portals from './portals';
 export * as glass from './glass';
 export * as filmCamera from './filmCamera';
+export * as dreamPassage from './dreamPassage';
