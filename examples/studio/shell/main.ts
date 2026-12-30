@@ -1093,7 +1093,7 @@ async function boot() {
         overlay = mountHud(layer, playHud, {
           state: { music: !!soundtrack, vibration: false },
           onPage: (page) => {
-            const menu = page === 'menu';
+            const menu = page !== 'hud';
             pad.hidden = menu;
             layer.style.bottom = menu ? '0' : pad.offsetHeight + 14 + 'px';
             view.pause(menu);
@@ -1102,7 +1102,6 @@ async function boot() {
           onAction: (w, state) => {
             if (w.binding === 'music' && w.action === 'toggle') void soundtrack?.pause(!state.music).catch(error);
             log('Interface · ' + w.id);
-            if (w.action === 'back') canvas.focus();
           },
         });
       }
