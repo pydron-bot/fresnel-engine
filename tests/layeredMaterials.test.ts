@@ -60,3 +60,27 @@ it('paints and erases a bounded mask and keeps weather on top of it', () => {
   expect(weathered(layers, 40).wear).toBeGreaterThan(0);
   expect(weathered({ ...layers, wear: 1 }, 40).wear).toBe(1);
 });
+
+it('releases brush textures once and restores the original when a stack is removed', async () => {
+  const T = await import('three/webgpu');
+  const { applyCoats, releaseCoats } = await import('../tools/editor/coats');
+  const { vi } = await import('vitest');
+  const disposed = vi.spyOn(T.DataTexture.prototype, 'dispose');
+  try {
+    const mesh = new T.Mesh(new T.BoxGeometry(), new T.MeshStandardNodeMaterial());
+    const original = mesh.material;
+    const c = {
+      ...base,
+      stack: [{ ...top, mask: 'paint' as const, paint: stroke(undefined, 12, 12, 2, false) }],
+    };
+    applyCoats(mesh, [c]);
+    expect(mesh.material).not.toBe(original);
+    applyCoats(mesh, [c]);
+    releaseCoats(mesh);
+    releaseCoats(mesh);
+    expect(mesh.material).toBe(original);
+    expect(disposed).toHaveBeenCalledTimes(2);
+  } finally {
+    disposed.mockRestore();
+  }
+});
