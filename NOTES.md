@@ -10,7 +10,7 @@ Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
 **The owner has decided:** the dreams are no longer a rogue-lite. The players it is made for did not enjoy the fights. A dream is now a small story made of **scenes, puzzles and short films**. Read [docs/dreams.md](https://github.com/pydron-bot/mo-game/blob/main/docs/dreams.md) first.
 
-**Stop all work on fights, enemies, weapons, gifts and balance, now.** Your train `feat/mo-train-gpu-3` (`07aa7afe`) is tested and goes out as Mơ 0.14.1: rooms drawn one by one, sound in space, glass, snow, hair, the warmed passage. Thank you, that was exactly right. Market and kitchen stay as places for later dreams; their enemies do not.
+**Stop all work on fights, enemies, weapons, gifts and balance, now.** Your train `feat/mo-train-gpu-3` (`07aa7af4`) is tested and goes out as Mơ 0.14.1: rooms drawn one by one, sound in space, glass, snow, hair, the warmed passage. Thank you, that was exactly right. Market and kitchen stay as places for later dreams; their enemies do not.
 
 **Job 266 · A player for dreams** · mo-game `feat/dream-player`, from main. **This comes before everything else in your list.**
 - `src/dreams/`: a dream is a document, a list of steps: `film`, `walk`, `listen`, `sort`, `join`, `draw`, `fold`, `say`. Pure data and pure rules with tests, no Three.js in them, beside the old `MoSim` and not inside it. Each step knows when it is done, saves, and has three hints (she looks there after 20 s, a gold line after 45, an offer to do it for her after 90).
