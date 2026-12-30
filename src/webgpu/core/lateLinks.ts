@@ -18,6 +18,22 @@ const UNASKED_MS = 1500;
 /** Then in turns of this length, so the page can do something else in between. */
 const TURN_MS = 50;
 
+const byRenderer = new WeakMap<object, LateLinks>();
+
+/**
+ * Drain any pending WebGL 2 `linkLate` completions for `renderer` in short slices instead of sleeping
+ * `UNASKED_MS` (used by standalone `compileAhead` passes that don't have a caller loop invoking `check`).
+ * No-op on WebGPU, with `KHR_parallel_shader_compile`, or when nothing is waiting.
+ */
+export async function flushLateLinks(renderer: THREE.WebGPURenderer, sliceMs = 16): Promise<void> {
+  const links = byRenderer.get(renderer);
+  if (!links) return;
+  while (true) {
+    await new Promise<void>((r) => setTimeout(r, 0));
+    if (links.check(sliceMs)) return;
+  }
+}
+
 /**
  * WebGL 2 without `KHR_parallel_shader_compile`: ask for every program first, and how each one came out after.
  *
@@ -36,6 +52,10 @@ export function linkLate(renderer: THREE.WebGPURenderer): LateLinks {
   const check = (ms: number): boolean => {
     const until = performance.now() + ms;
     do waiting.shift()?.(); while (waiting.length && performance.now() < until);
+    if (waiting.length === 0 && timer !== undefined) {
+      clearTimeout(timer);
+      timer = undefined;
+    }
     return waiting.length === 0;
   };
   const unasked = (after: number): void => {
@@ -60,5 +80,7 @@ export function linkLate(renderer: THREE.WebGPURenderer): LateLinks {
       else delete this._completeCompile;
     }
   };
-  return { check };
+  const links: LateLinks = { check };
+  byRenderer.set(renderer, links);
+  return links;
 }
