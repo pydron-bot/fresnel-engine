@@ -2,6 +2,25 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-30 — Mơ `0.14.0` Train DONE · `0` Sleep compiles + 70% dream hold (`mo-game` `feat/mo-train-gpu-3` @ `07aa7af`)
+
+Branched directly from `origin/main` **`ca84f2f`** (Mơ `0.14.0`, pinned to `engineCommit: de41734d` `rc.108`), per `2ef1da31`.
+- Merged cleanly (zero conflicts):
+  - `feat/mo-on-engine` (`26e8d8e` — 7-zone room splitting/occlusion, `SoundSpace` spatial indoor audio, optical aquarium glass + swimming tank fish + outside window snow + hearth flicker),
+  - `feat/j254-hair-motion` (`89c0794` — damped-spring hair-end swing on Ella, `0` rest drift, `+0d / +0 tris`),
+  - `feat/j250-market-kitchen` (`d56ffb4` — 4 AM Market & Giant Kitchen finished; **`DEMO_ROOM_ORDER` stays unchanged / OFF pending owner review of frame strips**).
+- **Fixed mid-passage WebGPU compiles (`10` → `0`!!):**
+  - Root cause: `DreamMagic.warmComposite()` ran *before* `pipeline.prewarm()` and left frustum-culled/hidden dream/pond/gear variants and zero-count `InstancedMesh`es unrendered against `targetA`/`targetB` (`rgba8unorm`).
+  - Fix (`src/render.ts` + `src/dreamMagic.ts`): moved `warmComposite()` *after* `pipeline.prewarm()` and temporarily disabled frustum culling, showed hidden descendants, and bumped zero-count `InstancedMesh`es inside `try/finally` (restoring everything cleanly afterward).
+- **Fixed dream simulation & hints running under the ink (`src/main.ts`):** held `sim.step`, `tutorial.observe`, events, fight audio switch, and tutorial hint prompt until `passageProgress >= 0.70` (while `renderer.sync` continues advancing the ink transition).
+- **Fixed `moBalance1` regression caught by full 56-file suite:** eased Ella's steam slow in `giant_kitchen` (`0.78× → 0.84×`) and removed the `-0.06 s` warning cut on `morning_market`'s Crate-Drop Stomp (`sim.ts`). Now **`moBalance1` `49/60` vs `58/60`**, **`moBalance2` `58/60` (beginners `25/37/40`)**, **`moNotice` `0.033` vs `0.067` dmg/kill (`-50.7%`)**.
+- **Verified (Quadro P1000, `0` errors):**
+  - High WebGPU (`1280×720`): Home `c=0` (`82d / 157.2k`) → Ink `p=0.21` **`tick=0, c=0, hint hidden`** → Dream `p=1.0` **`c=0, tick=64, 63d / 24.7k, 16.7 ms`**.
+  - Phone WebGL 2 (`844×390`, `?webgl=1`): Home `c=0` (`84d / 145.5k`) → Ink `p=0.22` **`tick=0, c=0`** → Dream `p=1.0` **`c=0, tick=58, 60d / 24.7k, 16.7 ms`**.
+  - **`56/56` test files (`194/194` tests)** green (`moBalance1`, `moBalance2`, `moNotice`, `moMarketKitchen`, `moHairSwing`, `moHouse*`, `moActing`, `moGate`), `tsc --noEmit` `0` errors, `vite build` clean.
+  - Proof (inspected): `mo-game` `feat/mo-train-gpu-3` `docs/proof/mo-train-3/mo_train3_sleep_strip.jpg` (`55 KB`).
+- **Next:** **Job 260 · Asset pipeline** (`feat/asset-pipeline`), then **261** (profiler recordings), **262** (WebRTC rooms), **253**, **255**, **256**, **263**, **264**, **265**.
+
 ## 2026-12-30 — Job 252 DONE · Crossing between towns, once more (`feat/j252-crossing` @ `9d9e01d9`)
 
 Branched from `origin/main` (`de41734d`, `9.0.0-rc.108`).
