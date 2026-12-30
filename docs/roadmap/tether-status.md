@@ -2,6 +2,17 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-30 — Job 254 DONE · Hair that moves (`mo-game` `feat/j254-hair-motion` @ `89c0794`)
+
+Branched from `feat/mo-on-engine` (`26e8d8e`).
+- Added pure damped-spring helper **`src/people/hairSwing.ts`** (`HairEndSwing`, `ζ ≈ 0.58`, zero allocations, snaps microscopic drift to literal `0` at rest so her sculpted silhouette at rest never changes).
+- Wired strictly onto Ella's hair-end bones (`b.plait` `0.45×`, `b.tip` `1.0×`; `b.mane` crown stays anchored!) in **`src/people/child/fabric.ts`**, driven automatically from root world motion in both house and dream. Caught and fixed a pitch sign inversion on the first side-view strip so ends trail backward on Run and follow through forward on Stop.
+- **Verified:** `tsc --noEmit` `0` errors; `tests/moHairSwing.test.ts` (`2/2`) + `tests/moActing.test.ts` (`8/8`, Christmas hand gaps `~5e-16`); `vite build` clean (`6.95 s`).
+- **Quadro P1000 (`0` errors, `c = 0`):** High WebGPU rest `62d / 24.8k`, Phone WebGL 2 (`844×390`, `?webgl=1`) `58d / 24.7k` (`+0` draws, `+0` tris, `+0` materials, zero measurable phone cost).
+- **Proof:** `mo-game` `feat/j254-hair-motion` `docs/proof/j254/j254_hair_strip_webgpu.jpg` (`78 KB`, 4-frame side strip: Rest → Run → Stop → Turn).
+- **Honest limit:** `HairEndSwing` is currently wired to Ella (`src/people/child/fabric.ts`); family rigs (`src/people/family/model.ts`) do not expose matching `plait`/`tip` hair-end bones yet.
+- **Next:** **Job 251 & 252** (Curbside phone cold/warm start & town-crossing stutter on `rc.108` `de41734d`).
+
 ## 2026-12-30 — Job 259 DONE · Mơ on engine features (`mo-game` `feat/mo-on-engine` @ `26e8d8e`)
 
 Branched from `feat/mo-train-gpu-2` (`5a0c795`, includes Mơ `0.13.1`). Shipped in 3 incremental commits, each measured before/after on High WebGPU and Phone WebGL 2 (`844×390`, `?webgl=1`).
