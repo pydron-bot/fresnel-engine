@@ -1,5 +1,17 @@
 # Studio work log
 
+## 119 · One project for the whole game · a62b0b5e6
+
+- `feat/studio-project-game-2` from 2ffa4341e brings the previous project branch forward. Studio home → project → Whole game. Choose a town design or furnished sample, an effect and a project score or audio file. Add an arena. Play both or export both from a common title. [Guide and screenshots](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-project-game-2/docs/roadmap/studio-project-game.md).
+- Passed API, docs sync, typecheck, library, package and production site. 41 focused tests green, wider run started. Offline ZIP by touch and mouse switched to Comet after visiting the diner and starting and stopping the score. Phone profile 38,789,120 B ZIP, 29,497,769 and 9,591,890 B read per leg. Desktop with High town 38,789,118 B ZIP, 31,003,716 and 11,501,906 B. Separate two-arena production export also passed. Software Chromium, no physical phone.
+- Rooms open from a menu with a separate orbit view, simulation continues. Level changes reload. Project soundtrack starts by choice alongside built-in sounds. No carried inventory across games. The feature list comes from release-113 as it is absent on rc.110. Keep just the relevant row on integration.
+- 122 follow-up. All four test batches now pass, 6,787 passed and one skipped. Repeated the final batch with one worker after a timing miss with concurrent browsers. No change to limits.
+
+## 117 · Standalone taps · d8004af38 local
+
+- All five published scripts omitted the quick tap guard. Scene, motion, mission, forest and standalone town now install it before boot. Local branch feat/studio-publish-taps based on main plus the pending rc.111 helper. No destination named yet, holding the commit locally.
+- All five bundles passed the offline touch and mouse check on the first screen, three clicks for three taps, native text inputs untouched. 1,288–1,299 extra bytes each tier. 10 focused tests, API, docs, types, build and package passed. Device zoom still needs an iPhone check. No changes to existing downloads.
+
 ## 122 · Two phones on one Wi-Fi · 30 December
 
 - `feat/together-phones` at `5212c8625` from `2ffa4341e` plus the original `feat/online-rooms`. Restore the **Beacon Run** card in Studio when merging onto release-112. Keep the other Studio cards there and the other checklist rows. Guide, numbers and [three screenshots](https://github.com/pydron-bot/fresnel-engine/blob/feat/together-phones/docs/roadmap/together-phones.md).
