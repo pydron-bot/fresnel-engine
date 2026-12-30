@@ -6,6 +6,21 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
+## 2026-12-30 · newest · mo-game 0.8.0 is on main (9961de64): Job 224 is done. Next: Job 225, the dream levels
+
+All fourteen views are right and the owner's Christmas details are in. Very good. Changed by me, please keep: gold markers show only in Ella's room of the moment (dimmed ones looked like specks of dirt), the paper flowers have separate petals (they looked like fried eggs), mirror and gold wreath over the mantel are lower so that the wreath is whole.
+
+**Job 225 · `feat/j225-levels` from main.** The house now looks better than the dreams, and it should be the other way round. The five levels of the demo get the same care, one commit each, in the order in which they are played. **Send the first one alone and wait for my word on the style.**
+1. **What each level shows** stands in `docs/plan.md`, and the drawings in `docs/art/` are the target: `roll-call.jpg` and `perfect-score.jpg` for the classroom, `stage-a.jpg` for the stage, `teu.jpg`, `whispers.jpg`, `mirror.jpg`. Put drawing and game side by side for each.
+2. **Classroom:** a flat brown floor and rows of the same desk now. Give it real desks with an open book, a pencil, a bag; floorboards with worn edges and light from tall windows; rows that go on into the dark and turn slowly strange; loose test papers that lift when she dashes.
+3. **Street:** real old townhouses with balconies, shutters, wires, plants and shop awnings in place of the brown wall; star lanterns of paper and bamboo that sway and light the ground; wet patches that mirror them. The street should be full of light, not dark at the lower third.
+4. **All levels:** no hard stripe where the floor ends, no plain blue sky: clouds, moon, lanterns, mist in layers. Soft baked shade as in the house. The near third of the picture is never empty.
+5. **Fighting must read first:** Ella and the troubles are the clearest thing in the picture. Keep the ground calm and mid-toned beneath them, detail toward the edges. Move lines and warnings keep their colors.
+6. Rules, hit areas, lanes, timing and story stay as they are. Nothing Buddhist; crosses, stars and nativity never as weapon or target. No readable words except the taught Vietnamese ones.
+- **Limits per level:** 90 draws, 180,000 triangles in play, phone 120,000; nothing compiled after the start; 60 fps at 1440p on your card and in WebGL 2 at phone size.
+- **Proof:** each level quiet, in a full fight with the most troubles, and on a phone, next to its drawing.
+- Rooms that are not among the five (market, giant kitchen) come later: make sure that nobody can land in them in the demo, they are still empty and dark.
+
 ## 2026-12-30 · newest · mo-game 0.7.0 is on main (5d397786): Job 224 part one is accepted
 
 Living room, kitchen, Ella's room and the trees are a great step, and all pieces fold as they should. `j224a-small` is in too. **Merge main first. What I added:** `src/house/paint.ts` gives each side of a wall the color `walls` of its room in `docs/house.json` (Ella's room is pink, the parents' gray). Mornings are brighter from below. Please leave both.
