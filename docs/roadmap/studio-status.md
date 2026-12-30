@@ -1,5 +1,13 @@
 # Studio work log
 
+## 78 · Mom and final check · feat/family-models · 5c2d846
+
+Mom's two back waves are softer. The ink now follows their actual mesh and thins at the crown and rear folds. The black patches I saw in the reverse view are gone in both sizes. I left the measured face from eeea4eba in place. The guide includes the camera conversion and all five solo costs. Mom uses 28,636 triangles close and 11,976 in play, four draws including the mug.
+
+The production build and 88 tests across 32 files passed. All five adults passed both browser checks, close on software WebGPU and phone on software WebGL 2. No new pipelines during the actions after warm-up. The largest landmark deviation across the three directly matched views was 31.45 px at 512 for Dad, just inside the unchanged 32 px check. The raised and mirrored views use borrowed references. No device frame rates measured.
+
+For review run `ROADMAP_SHOTS=/tmp/mom node scripts/mo-family.mjs "$ENGINE" --person=mom` and repeat with `--phone --webgl` in a second directory. Inspect the last two pairs in `pairs.jpg` and the transitions in `turn.jpg`. All five are still separate from gameplay pending review.
+
 ## 78 · Paps · feat/family-models · dd0abb22
 
 Measured his 80 px side crop in the 398 mm view. The beard grows over the same rings as the jaw and follows the same side and up shapes. The silver hair is closer on the sides, the chin is broader and the approved slim outfit is unchanged. Typecheck and 26 tests passed. Both software browser checks passed with 25228 / 11904 triangles including ink and any study props. See pairs, overlay and turn with `--person=paps`.
