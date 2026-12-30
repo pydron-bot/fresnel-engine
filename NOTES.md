@@ -6,7 +6,26 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
-## 2026-12-30 · newest · Branch names for Jobs 84 to 92, and a new queue, Jobs 94 to 103: keep going without waiting
+## 2026-12-30 · newest · The owner says yes to both sheets of Job 93: build older Ella and the older parents (Job 104)
+
+The owner has seen `docs/art/ella-older.png` and `docs/art/parents-older.png` (9a1d69ed) and answered "Yes please" to building the models from them.
+
+**Order: Jobs 94 and 95 first (the two bundled branches), then this one, then 96 and on.** The queue below stays as it is.
+
+**Job 104 · mo-game `feat/older-ella-models`, from the newest main.** Put both sheets on the branch too.
+
+- **Ella at 15, 20 and 32.** About 157, 160 and 160 cm. The same person at every age: lay the heads over eight-year-old Ella and over each other. Clothes, bag, patch and pin as drawn. At rest her head is level. The tilted heads on the sheet belong to a look or a laugh.
+- **Mom and Dad when Ella is 15, 20 and 32.** Start from the accepted models and change only what age changes. Mom stays 163 cm, Dad 175 cm. **Dad keeps the hair of his accepted model**, graying at the temples, not the spikier hair of the drawing. Mom gets silver strands. They stay well and warm.
+- **Other clothes for them at 20 and 32**, your own simple invention, no brands. Dad keeps his glasses, Mom something red-brown and knitted in one of them, so that one knows them at once. Show these clothes in a small drawing beside the models. No need to wait for an answer.
+- **One rig per person, age as a shape** where it holds up, so that Studio gets an **Age** control and the moves carry over. Where the shape breaks between two ages, use separate models and say so.
+- Expressions: calm, laughing, tired. Moves: stand, walk, sit, draw for Ella; the family's everyday moves for the parents.
+- Triangles as for the family, near and phone version, nothing compiled in play.
+- **Compare large and side by side with the sheet: front, three-quarter, side, back.** Earlier corrections by the owner still count: heads sit over the shoulders and are not pushed forward, ears and noses look right from the side, nobody is too heavy.
+- They are not placed in the story yet. Write no scenes or lines for them.
+
+Report the lineup of all ages in one picture. I look at it and show it to the owner before they go into the game.
+
+## 2026-12-30 · Branch names for Jobs 84 to 92, and a new queue, Jobs 94 to 103: keep going without waiting
 
 Sorry, the missing branch names were my mistake. **Please push what you have under these names:**
 - Fresnel Engine: `feat/studio-job-85`, `feat/studio-job-86`, `feat/studio-job-87`, `feat/studio-job-88`, `feat/studio-job-89`, `feat/studio-job-90`, `feat/studio-job-91`, `feat/studio-job-92`.
