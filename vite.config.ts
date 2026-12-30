@@ -213,6 +213,8 @@ export default defineConfig({
         featScans: resolve(__dirname, 'examples/features/scans/index.html'),
         featGroundTracks: resolve(__dirname, 'examples/features/ground-tracks/index.html'),
         featLensLight: resolve(__dirname, 'examples/features/lens-light/index.html'),
+        featRoomSound: resolve(__dirname, 'examples/features/room-sound/index.html'),
+        featMaterialSound: resolve(__dirname, 'examples/features/material-sound/index.html'),
         featLivingSound: resolve(__dirname, 'examples/features/living-sound/index.html'),
         featListeningMix: resolve(__dirname, 'examples/features/listening-mix/index.html'),
         featSoundStudio: resolve(__dirname, 'examples/features/sound-studio/index.html'),

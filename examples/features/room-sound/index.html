@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="en">
 <head>
+  <link rel="icon" href="data:," />
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>Fresnel · Room Sound (Ray-Traced Acoustics)</title>
@@ -37,11 +38,19 @@
       #panel { top: 8px; left: 8px; width: 228px; padding: 8px 9px; }
       #panel .sub { display: none; }
     }
+    #panel {max-height:calc(100dvh - 24px);overflow:auto;overscroll-behavior:contain}
+    button {min-height:44px;touch-action:manipulation;font-size:12px}
+    @media(max-width:600px) {
+      #panel {width:calc(100vw - 24px);top:auto;bottom:max(8px,env(safe-area-inset-bottom));max-height:46dvh}
+      .lbl {font-size:9px}
+      .row button {flex:1}
+    }
+    @media(max-height:480px) and (min-width:601px) {#panel{width:32vw;max-height:92dvh}}
   </style>
 </head>
 <body>
   <div id="panel">
-    <h1>Room Sound · Acoustic Rays</h1>
+    <h1>Room sound · Trial</h1>
     <div class="sub">Mixer + Rack reverb · garage, tunnel, forest, small room</div>
     <div class="grid4" id="zoneBtns">
       <button data-zone="garage" class="on">Garage</button>
@@ -62,7 +71,7 @@
       <button id="btnRays" class="on">Show Rays</button>
     </div>
     <canvas id="echoPlot" width="250" height="68"></canvas>
-    <div id="stats">Click any button to enable audio…</div>
+    <div id="stats">Tap Bounce Ball to start.</div>
   </div>
   <script type="module" src="./main.ts"></script>
 </body>

@@ -2,15 +2,22 @@
  * Feature page: Things That Sound Like What They Are (Job 150).
  * 12 real recipes from `src/experimental/materialsShelf/` in 3 sizes (`small`, `medium`, `large`)
  * and 4 shapes (`plate`, `bar`, `drum`, `block`) to tap, drop, scrape, roll, crumple, break, or
- * cut in half (`Half Plank`). 100% synthesized Web Audio (0 audio files, 0 voices, max 24 voices!).
+ * cut in half (`Half Plank`). Web Audio synthesizes up to 24 simultaneous sounds.
  */
 import * as THREE from 'three/webgpu';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { createShelfMaterial } from '../../../src/experimental/materialsShelf';
 import {
-  computeModalSpec, MATERIAL_ACOUSTICS, MaterialSoundEngine, MAX_MATERIAL_VOICES,
-  measurePeakHz, renderHitToPcm,
-  type ExcitationKind, type MaterialSize, type ObjectShape, type OutputProfile,
+  computeModalSpec,
+  MATERIAL_ACOUSTICS,
+  MaterialSoundEngine,
+  MAX_MATERIAL_VOICES,
+  measurePeakHz,
+  renderHitToPcm,
+  type ExcitationKind,
+  type MaterialSize,
+  type ObjectShape,
+  type OutputProfile,
 } from '../../../src/experimental/materialSound';
 
 const params = new URLSearchParams(location.search);
@@ -26,16 +33,23 @@ const labelsEl = document.getElementById('labels')!;
 const scopeCanvas = document.getElementById('scope') as HTMLCanvasElement;
 const scopeCtx = scopeCanvas.getContext('2d')!;
 
-const engine = new MaterialSoundEngine();
-engine.setMaterialAware(materialAware);
-engine.setOutputProfile(outputProfile);
+let audio: MaterialSoundEngine | undefined;
+function startSound() {
+  audio ??= new MaterialSoundEngine();
+  audio.setMaterialAware(materialAware);
+  audio.setOutputProfile(outputProfile);
+  void audio.ensureRunning();
+  return audio;
+}
+const phone = params.get('tier') === 'phone' || matchMedia('(pointer: coarse)').matches;
+if (phone && !params.has('output')) outputProfile = 'speaker';
 
 const renderer = new THREE.WebGPURenderer({ antialias: true, forceWebGL: params.get('backend') === 'webgl' });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, phone ? 1.25 : 2));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.12;
-renderer.shadowMap.enabled = true;
+renderer.shadowMap.enabled = !phone;
 await renderer.init();
 document.body.appendChild(renderer.domElement);
 const isWebGPU = !(renderer.backend as { isWebGLBackend?: boolean })?.isWebGLBackend;
@@ -45,12 +59,29 @@ const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x141b26);
 scene.fog = new THREE.Fog(0x141b26, 16, 42);
 const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 80);
-camera.position.set(-1.1, 5.8, 10.6);
+
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
 controls.dampingFactor = 0.08;
-controls.target.set(-1.5, 0.45, 0.2);
-controls.update();
+function fitBench() {
+  const w = innerWidth,
+    h = innerHeight;
+  const narrow = w <= 600;
+  renderer.setSize(w, h);
+  camera.aspect = w / h;
+  camera.clearViewOffset();
+  if (narrow) {
+    const distance = Math.max(16, (13.7 * h) / w);
+    camera.position.set(0, distance * 0.68, distance * 0.78);
+    camera.setViewOffset(w, h, 0, h * 0.215, w, h);
+  } else {
+    camera.position.set(-1.1, 5.8, 10.6);
+  }
+  controls.target.set(narrow ? 0 : -1.5, 0.45, 0.2);
+  controls.update();
+}
+fitBench();
+window.addEventListener('resize', fitBench);
 
 // Crisp workshop studio lighting
 scene.add(new THREE.HemisphereLight(0xf1f5f9, 0x334155, 1.45));
@@ -67,10 +98,20 @@ scene.add(rim);
 const pmrem = new THREE.PMREMGenerator(renderer);
 const envScene = new THREE.Scene();
 envScene.background = new THREE.Color(0x3a4a62);
-const ePanel1 = new THREE.Mesh(new THREE.PlaneGeometry(18, 8), new THREE.MeshBasicMaterial({ color: 0xffffff }));
-ePanel1.position.set(0, 7, 10); ePanel1.lookAt(0, 0, 0); envScene.add(ePanel1);
-const ePanel2 = new THREE.Mesh(new THREE.PlaneGeometry(16, 6), new THREE.MeshBasicMaterial({ color: 0xffe4c4 }));
-ePanel2.position.set(10, 5, -6); ePanel2.lookAt(0, 0, 0); envScene.add(ePanel2);
+const ePanel1 = new THREE.Mesh(
+  new THREE.PlaneGeometry(18, 8),
+  new THREE.MeshBasicMaterial({ color: 0xffffff }),
+);
+ePanel1.position.set(0, 7, 10);
+ePanel1.lookAt(0, 0, 0);
+envScene.add(ePanel1);
+const ePanel2 = new THREE.Mesh(
+  new THREE.PlaneGeometry(16, 6),
+  new THREE.MeshBasicMaterial({ color: 0xffe4c4 }),
+);
+ePanel2.position.set(10, 5, -6);
+ePanel2.lookAt(0, 0, 0);
+envScene.add(ePanel2);
 scene.environment = pmrem.fromScene(envScene, 0.04).texture;
 pmrem.dispose();
 
@@ -105,7 +146,11 @@ const shelfMats = new Map<string, ReturnType<typeof createShelfMaterial>>();
 const itemGroup = new THREE.Group();
 scene.add(itemGroup);
 
-function buildShapeGeo(shape: ObjectShape, size: MaterialSize, cutHalf: boolean): { geo: THREE.BufferGeometry; h: number } {
+function buildShapeGeo(
+  shape: ObjectShape,
+  size: MaterialSize,
+  cutHalf: boolean,
+): { geo: THREE.BufferGeometry; h: number } {
   const s = size === 'small' ? 0.56 : size === 'large' ? 1.38 : 1.0;
   if (shape === 'drum') {
     const h = 0.85 * s;
@@ -123,7 +168,9 @@ function buildShapeGeo(shape: ObjectShape, size: MaterialSize, cutHalf: boolean)
   return { geo: new THREE.BoxGeometry(0.62 * s, h, 0.42 * s), h };
 }
 
+const shardShape = new THREE.BoxGeometry(0.16, 0.08, 0.14);
 function rebuildItems(): void {
+  for (const item of items) item.mesh.geometry.dispose();
   while (itemGroup.children.length) itemGroup.remove(itemGroup.children[0]);
   items.length = 0;
   labelsEl.innerHTML = '';
@@ -136,7 +183,11 @@ function rebuildItems(): void {
       inst = createShelfMaterial(prof.recipeId);
       shelfMats.set(prof.recipeId, inst);
     }
-    const { geo, h } = buildShapeGeo(prof.defaultShape, currentSize, halfPlank && prof.defaultShape === 'bar');
+    const { geo, h } = buildShapeGeo(
+      prof.defaultShape,
+      currentSize,
+      halfPlank && prof.defaultShape === 'bar',
+    );
     const col = i % cols;
     const row = Math.floor(i / cols);
     const x = (col - 1.5) * 2.55;
@@ -150,7 +201,7 @@ function rebuildItems(): void {
 
     const lbl = document.createElement('div');
     lbl.className = 'lbl';
-    lbl.textContent = `${prof.label} (${prof.defaultShape})`;
+    lbl.textContent = prof.label;
     labelsEl.appendChild(lbl);
 
     items.push({
@@ -171,38 +222,47 @@ function rebuildItems(): void {
   }
 }
 
-let lastStats = 'Ready — tap any object on the bench (0 / 24 voices)';
+let lastStats = 'Tap an object to hear it. Try cutting the oak plank in half.';
 let lastPeakHz = 0;
 let lastCpuMs = 0;
-let lastActionSpec = { recipeId: 'glass_clear', size: 'medium' as MaterialSize, shape: 'plate' as ObjectShape, kind: 'hit' as ExcitationKind };
+let lastActionSpec = {
+  recipeId: 'glass_clear',
+  size: 'medium' as MaterialSize,
+  shape: 'plate' as ObjectShape,
+  kind: 'hit' as ExcitationKind,
+};
 
 function triggerItem(rec: ItemRec, kind: ExcitationKind = currentAction, hitPos = 0.35): void {
-  void engine.ensureRunning();
+  const engine = startSound();
+  if (kind === 'drop') {
+    rec.dropY = 1.65;
+    rec.dropVel = 0;
+    statsEl.textContent = 'Dropping ' + rec.label + '…';
+    return;
+  }
   const lenScale = halfPlank && rec.shape === 'bar' ? 0.5 : 1.0;
   const tel = engine.trigger({
     recipeId: rec.recipeId,
     size: currentSize,
     shape: rec.shape,
     kind,
-    velocity: kind === 'drop' ? 0.96 : kind === 'break' ? 1.0 : 0.85,
+    velocity: kind === 'break' ? 1.0 : 0.85,
     hitPos,
     pan: rec.pan,
     lengthScale: lenScale,
   });
-  const spec = computeModalSpec(rec.recipeId, currentSize, rec.shape, hitPos, lenScale);
-  const measuredHz = materialAware ? Math.round(measurePeakHz(renderHitToPcm(spec, 48000, 0.25, true))) : 165;
+  const measuredHz = tel.peakHz;
   lastPeakHz = measuredHz;
   lastCpuMs = tel.cpuMs;
   lastActionSpec = { recipeId: rec.recipeId, size: currentSize, shape: rec.shape, kind };
 
-  if (kind === 'drop') { rec.dropY = 1.65; rec.dropVel = 0; }
-  else if (kind === 'break') {
+  if (kind === 'break') {
     rec.brokenTimer = 2.4;
     if (rec.shardGroup) itemGroup.remove(rec.shardGroup);
     const sg = new THREE.Group();
     sg.position.set(rec.basePos.x, 0.12, rec.basePos.z);
     const mat = shelfMats.get(rec.recipeId)!.material;
-    const sGeo = new THREE.BoxGeometry(0.16, 0.08, 0.14);
+    const sGeo = shardShape;
     for (let k = 0; k < 5; k++) {
       const a = (k / 5) * Math.PI * 2;
       const sh = new THREE.Mesh(sGeo, mat);
@@ -215,25 +275,52 @@ function triggerItem(rec: ItemRec, kind: ExcitationKind = currentAction, hitPos 
     itemGroup.add(sg);
   }
   rec.wobble = 1.0;
-  lastStats = `${rec.label} (${currentSize}${lenScale < 1 ? ' half' : ''}, ${kind}) · ${materialAware ? 'AFTER' : 'BEFORE'} · ${outputProfile} · f₀=${tel.fundamentalHz} Hz · peak=${measuredHz} Hz · voices ${tel.activeVoices}/${MAX_MATERIAL_VOICES} · CPU ${tel.cpuMs} ms`;
+  lastStats = `${rec.label} (${currentSize}${lenScale < 1 ? ' half' : ''}, ${kind}) · ${materialAware ? 'AFTER' : 'BEFORE'} · ${outputProfile} · f₀=${tel.fundamentalHz} Hz · mode=${measuredHz} Hz · voices ${tel.activeVoices}/${MAX_MATERIAL_VOICES} · CPU ${tel.cpuMs} ms`;
   statsEl.textContent = lastStats;
 }
 
 // Raycast clicking on any 3D object
 const raycaster = new THREE.Raycaster();
 const pointer = new THREE.Vector2();
-renderer.domElement.addEventListener('pointerdown', (e) => {
-  pointer.x = (e.clientX / window.innerWidth) * 2 - 1;
-  pointer.y = -(e.clientY / window.innerHeight) * 2 + 1;
-  raycaster.setFromCamera(pointer, camera);
-  const hits = raycaster.intersectObjects(items.map((it) => it.mesh), false);
-  if (hits.length > 0) {
-    const idx = hits[0].object.userData.itemIdx as number;
-    const rec = items[idx];
-    const hp = hits[0].point;
-    const hitPos = Math.max(0.08, Math.min(0.92, (hp.y - (rec.basePos.y - 0.35)) / 0.7));
-    triggerItem(rec, currentAction, hitPos);
-  }
+let drag: { id: number; rec: ItemRec; time: number; x: number; y: number; kind: ExcitationKind } | undefined;
+renderer.domElement.addEventListener(
+  'pointerdown',
+  (e) => {
+    if (drag) return;
+    pointer.x = (e.clientX / window.innerWidth) * 2 - 1;
+    pointer.y = -(e.clientY / window.innerHeight) * 2 + 1;
+    raycaster.setFromCamera(pointer, camera);
+    const hits = raycaster.intersectObjects(
+      items.map((it) => it.mesh),
+      false,
+    );
+    if (hits.length > 0) {
+      const idx = hits[0].object.userData.itemIdx as number;
+      const rec = items[idx];
+      const hp = hits[0].point;
+      const hitPos = Math.max(0.08, Math.min(0.92, (hp.y - (rec.basePos.y - 0.35)) / 0.7));
+      triggerItem(rec, currentAction, hitPos);
+      if (currentAction === 'scrape' || currentAction === 'roll') {
+        controls.enabled = false;
+        renderer.domElement.setPointerCapture(e.pointerId);
+        drag = { id: e.pointerId, rec, time: e.timeStamp, x: e.clientX, y: e.clientY, kind: currentAction };
+      }
+    }
+  },
+  true,
+);
+renderer.domElement.addEventListener('pointermove', (e) => {
+  if (!drag || e.pointerId !== drag.id || e.timeStamp - drag.time < 135 || !items.includes(drag.rec)) return;
+  if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 8) return;
+  triggerItem(drag.rec, drag.kind);
+  drag.x = e.clientX;
+  drag.y = e.clientY;
+  drag.time = e.timeStamp;
+});
+renderer.domElement.addEventListener('lostpointercapture', (e) => {
+  if (drag?.id !== e.pointerId) return;
+  drag = undefined;
+  controls.enabled = true;
 });
 
 // UI wiring
@@ -246,24 +333,80 @@ const syncUI = () => {
   document.getElementById('sMed')?.classList.toggle('active', currentSize === 'medium');
   document.getElementById('sLarge')?.classList.toggle('active', currentSize === 'large');
   document.getElementById('halfBtn')?.classList.toggle('active', halfPlank);
-  for (const [id, k] of [['actHit', 'hit'], ['actDrop', 'drop'], ['actScrape', 'scrape'], ['actRoll', 'roll'], ['actCrumple', 'crumple'], ['actBreak', 'break']] as const) {
+  for (const [id, k] of [
+    ['actHit', 'hit'],
+    ['actDrop', 'drop'],
+    ['actScrape', 'scrape'],
+    ['actRoll', 'roll'],
+    ['actCrumple', 'crumple'],
+    ['actBreak', 'break'],
+  ] as const) {
     document.getElementById(id)?.classList.toggle('active', currentAction === k);
   }
 };
 
-document.getElementById('mAfter')!.onclick = () => { materialAware = true; engine.setMaterialAware(true); syncUI(); triggerItem(items[0], 'hit'); };
-document.getElementById('mBefore')!.onclick = () => { materialAware = false; engine.setMaterialAware(false); syncUI(); triggerItem(items[0], 'hit'); };
-document.getElementById('oHP')!.onclick = () => { outputProfile = 'headphones'; engine.setOutputProfile('headphones'); syncUI(); };
-document.getElementById('oSP')!.onclick = () => { outputProfile = 'speaker'; engine.setOutputProfile('speaker'); syncUI(); };
-document.getElementById('sSmall')!.onclick = () => { currentSize = 'small'; syncUI(); rebuildItems(); triggerItem(items[0], 'hit'); };
-document.getElementById('sMed')!.onclick = () => { currentSize = 'medium'; syncUI(); rebuildItems(); triggerItem(items[0], 'hit'); };
-document.getElementById('sLarge')!.onclick = () => { currentSize = 'large'; syncUI(); rebuildItems(); triggerItem(items[1], 'hit'); };
-document.getElementById('halfBtn')!.onclick = () => { halfPlank = !halfPlank; syncUI(); rebuildItems(); triggerItem(items[5], 'hit'); };
-for (const [id, k] of [['actHit', 'hit'], ['actDrop', 'drop'], ['actScrape', 'scrape'], ['actRoll', 'roll'], ['actCrumple', 'crumple'], ['actBreak', 'break']] as const) {
-  document.getElementById(id)!.onclick = () => { currentAction = k; syncUI(); triggerItem(items[k === 'break' ? 0 : 1], k); };
+document.getElementById('mAfter')!.onclick = () => {
+  materialAware = true;
+  audio?.setMaterialAware(true);
+  syncUI();
+  triggerItem(items[0], 'hit');
+};
+document.getElementById('mBefore')!.onclick = () => {
+  materialAware = false;
+  audio?.setMaterialAware(false);
+  syncUI();
+  triggerItem(items[0], 'hit');
+};
+document.getElementById('oHP')!.onclick = () => {
+  outputProfile = 'headphones';
+  audio?.setOutputProfile('headphones');
+  syncUI();
+};
+document.getElementById('oSP')!.onclick = () => {
+  outputProfile = 'speaker';
+  audio?.setOutputProfile('speaker');
+  syncUI();
+};
+document.getElementById('sSmall')!.onclick = () => {
+  currentSize = 'small';
+  syncUI();
+  rebuildItems();
+  triggerItem(items[0], 'hit');
+};
+document.getElementById('sMed')!.onclick = () => {
+  currentSize = 'medium';
+  syncUI();
+  rebuildItems();
+  triggerItem(items[0], 'hit');
+};
+document.getElementById('sLarge')!.onclick = () => {
+  currentSize = 'large';
+  syncUI();
+  rebuildItems();
+  triggerItem(items[1], 'hit');
+};
+document.getElementById('halfBtn')!.onclick = () => {
+  halfPlank = !halfPlank;
+  syncUI();
+  rebuildItems();
+  triggerItem(items[5], 'hit');
+};
+for (const [id, k] of [
+  ['actHit', 'hit'],
+  ['actDrop', 'drop'],
+  ['actScrape', 'scrape'],
+  ['actRoll', 'roll'],
+  ['actCrumple', 'crumple'],
+  ['actBreak', 'break'],
+] as const) {
+  document.getElementById(id)!.onclick = () => {
+    currentAction = k;
+    syncUI();
+    triggerItem(items[k === 'break' ? 0 : 1], k);
+  };
 }
 document.getElementById('stormBtn')!.onclick = () => {
-  void engine.ensureRunning();
+  const engine = startSound();
   let maxActive = 0;
   let totalMs = 0;
   for (let i = 0; i < 40; i++) {
@@ -286,15 +429,25 @@ rebuildItems();
 
 // Draw spectrum + waveform bar inside HUD card (uses synthetic modal preview when AudioContext is suspended headless!)
 function drawScope(): void {
-  const w = scopeCanvas.width, h = scopeCanvas.height;
+  const w = scopeCanvas.width,
+    h = scopeCanvas.height;
   scopeCtx.fillStyle = '#040810';
   scopeCtx.fillRect(0, 0, w, h);
-  const spec = computeModalSpec(lastActionSpec.recipeId, lastActionSpec.size, lastActionSpec.shape, 0.35, halfPlank && lastActionSpec.shape === 'bar' ? 0.5 : 1.0);
+  const spec = computeModalSpec(
+    lastActionSpec.recipeId,
+    lastActionSpec.size,
+    lastActionSpec.shape,
+    0.35,
+    halfPlank && lastActionSpec.shape === 'bar' ? 0.5 : 1.0,
+  );
   // Subtle frequency grid lines (100 Hz, 1 kHz, 4 kHz)
   scopeCtx.strokeStyle = 'rgba(148,163,184,0.16)';
   for (const hz of [100, 500, 1000, 3000, 8000]) {
     const x = (Math.log(hz / 40) / Math.log(12000 / 40)) * w;
-    scopeCtx.beginPath(); scopeCtx.moveTo(x, 0); scopeCtx.lineTo(x, h); scopeCtx.stroke();
+    scopeCtx.beginPath();
+    scopeCtx.moveTo(x, 0);
+    scopeCtx.lineTo(x, h);
+    scopeCtx.stroke();
   }
   if (!materialAware) {
     // Before: single generic 165 Hz thud spike
@@ -312,7 +465,11 @@ function drawScope(): void {
   }
   scopeCtx.fillStyle = '#cbd5e1';
   scopeCtx.font = '9px ui-monospace, monospace';
-  scopeCtx.fillText(`f₀ ${Math.round(materialAware ? spec.fundamentalHz : 165)} Hz · ${materialAware ? 'MODAL' : 'GENERIC'} · ${outputProfile.toUpperCase()}`, 6, 11);
+  scopeCtx.fillText(
+    `f₀ ${Math.round(materialAware ? spec.fundamentalHz : 165)} Hz · ${materialAware ? 'MODAL' : 'GENERIC'} · ${outputProfile.toUpperCase()}`,
+    6,
+    11,
+  );
 }
 
 const tmpV = new THREE.Vector3();
@@ -328,6 +485,7 @@ function loop(): void {
       rec.dropVel -= 14 * dt;
       rec.dropY += rec.dropVel * dt;
       if (rec.dropY <= 0) {
+        if (rec.dropVel < -4) triggerItem(rec, 'hit');
         rec.dropY = 0;
         rec.dropVel = Math.abs(rec.dropVel) > 1.8 ? Math.abs(rec.dropVel) * 0.36 : 0;
         rec.wobble = 0.7;
@@ -346,7 +504,10 @@ function loop(): void {
       rec.brokenTimer -= dt;
       if (rec.brokenTimer <= 0) {
         rec.mesh.visible = true;
-        if (rec.shardGroup) { itemGroup.remove(rec.shardGroup); rec.shardGroup = null; }
+        if (rec.shardGroup) {
+          itemGroup.remove(rec.shardGroup);
+          rec.shardGroup = null;
+        }
       }
     }
     tmpV.set(rec.basePos.x, rec.baseY + rec.dropY + 0.56, rec.basePos.z).project(camera);
@@ -366,26 +527,60 @@ function loop(): void {
   const w = window as unknown as Record<string, unknown>;
   w.__ms = {
     frames,
-    activeVoices: engine.activeVoiceCount,
+    activeVoices: audio?.activeVoiceCount ?? 0,
     lastPeakHz,
     lastCpuMs,
-    set: (cfg: { size?: MaterialSize; action?: ExcitationKind; aware?: boolean; output?: OutputProfile; half?: boolean; triggerIdx?: number; storm?: boolean }) => {
-      if (cfg.size) { currentSize = cfg.size; rebuildItems(); }
+    set: (cfg: {
+      size?: MaterialSize;
+      action?: ExcitationKind;
+      aware?: boolean;
+      output?: OutputProfile;
+      half?: boolean;
+      triggerIdx?: number;
+      storm?: boolean;
+    }) => {
+      if (cfg.size) {
+        currentSize = cfg.size;
+        rebuildItems();
+      }
       if (cfg.action) currentAction = cfg.action;
-      if (typeof cfg.aware === 'boolean') { materialAware = cfg.aware; engine.setMaterialAware(cfg.aware); }
-      if (cfg.output) { outputProfile = cfg.output; engine.setOutputProfile(cfg.output); }
-      if (typeof cfg.half === 'boolean') { halfPlank = cfg.half; rebuildItems(); }
+      if (typeof cfg.aware === 'boolean') {
+        materialAware = cfg.aware;
+        audio?.setMaterialAware(cfg.aware);
+      }
+      if (cfg.output) {
+        outputProfile = cfg.output;
+        audio?.setOutputProfile(cfg.output);
+      }
+      if (typeof cfg.half === 'boolean') {
+        halfPlank = cfg.half;
+        rebuildItems();
+      }
       syncUI();
-      if (typeof cfg.triggerIdx === 'number' && items[cfg.triggerIdx]) triggerItem(items[cfg.triggerIdx], currentAction);
+      if (typeof cfg.triggerIdx === 'number' && items[cfg.triggerIdx])
+        triggerItem(items[cfg.triggerIdx], currentAction);
       if (cfg.storm) document.getElementById('stormBtn')?.click();
     },
     stats: () => statsEl.textContent,
-    measureAll: () => MATERIAL_ACOUSTICS.map((a) => ({
-      id: a.recipeId,
-      smallHz: Math.round(measurePeakHz(renderHitToPcm(computeModalSpec(a.recipeId, 'small', a.defaultShape), 48000, 0.3, true))),
-      medHz: Math.round(measurePeakHz(renderHitToPcm(computeModalSpec(a.recipeId, 'medium', a.defaultShape), 48000, 0.3, true))),
-      largeHz: Math.round(measurePeakHz(renderHitToPcm(computeModalSpec(a.recipeId, 'large', a.defaultShape), 48000, 0.3, true))),
-    })),
+    measureAll: () =>
+      MATERIAL_ACOUSTICS.map((a) => ({
+        id: a.recipeId,
+        smallHz: Math.round(
+          measurePeakHz(
+            renderHitToPcm(computeModalSpec(a.recipeId, 'small', a.defaultShape), 48000, 0.3, true),
+          ),
+        ),
+        medHz: Math.round(
+          measurePeakHz(
+            renderHitToPcm(computeModalSpec(a.recipeId, 'medium', a.defaultShape), 48000, 0.3, true),
+          ),
+        ),
+        largeHz: Math.round(
+          measurePeakHz(
+            renderHitToPcm(computeModalSpec(a.recipeId, 'large', a.defaultShape), 48000, 0.3, true),
+          ),
+        ),
+      })),
   };
   requestAnimationFrame(loop);
 }

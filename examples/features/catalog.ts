@@ -1025,6 +1025,34 @@ if (hit) fur.brush(hit.point, moved, { radius: 0.03 });`,
     keywords: ['fur', 'hair', 'strands', 'shells', 'fox', 'animal', 'brush', 'groom', 'wet', 'wind', 'kajiya', 'marschner', 'coat'],
   },
   {
+    slug: 'room-sound',
+    title: 'Rooms you can hear',
+    summary: 'Bounce a ball, then take it from a garage into a tunnel, a forest and a small room. Compare an open door with a solid wall.',
+    area: 'Sound', layer: 'experimental', icon: '🏓', tint: 'linear-gradient(135deg,#183243,#694735)',
+    about: ['Tap a place to hear its echo. Switch the room off for the dry sound. Try the same bounce with headphones and a phone speaker.',
+      'Twenty rays find nearby materials and open sky. The early reflections and decay follow the listener. This trial uses box-shaped walls.'],
+    cost: [['Acoustics','20 rays per sample'],['Output','Stereo or phone speaker']],
+    snippet: `const walls = roomSound.buildDemoAcousticWorld();
+const room = new roomSound.RoomSoundEngine(context);
+room.update(roomSound.estimateRoomAcoustics([-12, 1.6, 0], [-10, 0.5, 0], walls));
+room.playBallBounce();`,
+    docs: [{ label: 'Sound guide', href: GH + 'docs/roadmap/sound-complete.md' }],
+    keywords: ['audio','rooms','echo','reverb','rays','wall','door','tunnel'],
+  },
+  {
+    slug: 'material-sound',
+    title: 'The sound of materials',
+    summary: 'Tap glass, drop a steel drum and break a tile. Cut a plank in half and listen to the change in pitch.',
+    area: 'Sound', layer: 'experimental', icon: '🥁', tint: 'linear-gradient(135deg,#153c45,#80502c)',
+    about: ['Choose an action, then touch anything on the bench. Switch between the measured material and a single plain thud.',
+      'This trial uses twelve recipes from the material shelf. Size, shape and contact position change the ringing modes.'],
+    cost: [['Materials','12 recipes, 3 sizes'],['Simultaneous sounds','24 maximum']],
+    snippet: `const objects = new materialSound.MaterialSoundEngine(context);
+objects.trigger({recipeId: 'glass_clear', size: 'small', kind: 'hit'});`,
+    docs: [{ label: 'Sound guide', href: GH + 'docs/roadmap/sound-complete.md' }],
+    keywords: ['audio','materials','tap','roll','scrape','glass','metal','wood'],
+  },
+  {
     slug: 'living-sound',
     title: 'A place that lives by ear',
     summary: 'A pond through a night and a morning, 24 hours in two minutes: birds, crickets, frogs, wind in each kind of tree, rain by what it falls on. All of it made in code. Run, and they fall silent.',

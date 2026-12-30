@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="en">
 <head>
+  <link rel="icon" href="data:," />
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
   <title>Things That Sound Like What They Are — Fresnel Engine</title>
@@ -28,13 +29,21 @@
     .lbl { position: fixed; pointer-events: none; transform: translate(-50%, -100%); font-size: 9.5px; font-weight: 600;
       color: #f8fafc; background: rgba(8, 12, 20, 0.72); padding: 1px 5px; border-radius: 4px; white-space: nowrap; }
     .note { margin-top: 6px; font-size: 10px; color: #94a3b8; line-height: 1.35; }
-    @media (max-width: 560px) { #panel { width: calc(100vw - 24px); top: auto; bottom: 8px; } }
+
+    #panel {max-height:calc(100dvh - 24px);overflow:auto;overscroll-behavior:contain}
+    button {min-height:44px;touch-action:manipulation;font-size:12px}
+    @media(max-width:600px) {
+      #panel {width:calc(100vw - 24px);top:auto;bottom:max(8px,env(safe-area-inset-bottom));max-height:46dvh}
+      .lbl {font-size:9px}
+      .row button {flex:1}
+    }
+    @media(max-height:480px) and (min-width:601px) {#panel{width:32vw;max-height:92dvh}}
   </style>
 </head>
 <body>
   <div id="panel">
-    <h1>Material Sound <span id="backend" style="color:#38bdf8"></span></h1>
-    <div id="stats">Click any object on the bench to tap, drop, scrape or break…</div>
+    <h1>Material sound · Trial · <span id="backend" style="color:#38bdf8"></span></h1>
+    <div id="stats">Tap any object on the bench to tap, drop, scrape or break…</div>
     <div class="row">
       <button id="mAfter" class="active">After (Material)</button>
       <button id="mBefore">Before (Generic Thud)</button>
@@ -57,7 +66,7 @@
       <button id="stormBtn">Storm (40→24)</button>
     </div>
     <div id="scopeWrap"><canvas id="scope" width="300" height="64"></canvas></div>
-    <div class="note">12 recipes from <code>src/experimental/materialsShelf/</code> in 3 sizes &amp; 4 shapes. 100% synthesized in code (0 audio files, 0 voices, max 24 active).</div>
+    <div class="note">Choose Scrape or Roll and drag over an object. Try the same gesture on steel, oak and glass.</div>
   </div>
   <div id="labels"></div>
   <script type="module" src="./main.ts"></script>
