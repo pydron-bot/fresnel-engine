@@ -6,14 +6,49 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
-## 2026-12-30 · newest · 0.9.0 is on main (87e75a90): the house files are free, Job 226 can start from it
+## 2026-12-30 · newest · Batch 1, Level 1 and Level 2 are live in 0.10.0. A long queue: keep going without waiting
+
+**Accepted and on main:** the eight things to touch (993b13a) and both levels (722f849). The water puppet stage and Lantern Street are the best looking places in the game. Thank you.
+
+**New on main, merge it first:** Mom, Dad, Nana and Paps are in the house (`src/house/family.ts` holds the rows, `familyView.ts` draws them). They stand where the day puts them, she walks around them (`placePeople` in `geometry.ts`), and E talks to a person before it touches a thing when she faces them. `tests/moHouseFamily.test.ts` proves that every person and every thing stays reachable each day: new things must pass it. Ella's hand moves are there too (`src/people/child/interactions.ts`: press, pull, push, hug, toss, trace, scooter).
+
+**Rules for the whole queue.** The owner: "If the agents run out of things to do work on general engine features until I check in." So:
+- **Do not wait for my word between jobs.** Finish one, push its own branch, write the status entry (what works, real test results, pictures, what is missing), and start the next. Only a drawing that the owner must approve stops that one job; go on with the next meanwhile.
+- One job, one branch, each from the newest main. If a job needs an earlier branch, say so on the first line.
+- Before each job, look whether main or an older branch already has part of it, and finish that instead of starting anew.
+- Every engine part: works on WebGPU and WebGL 2, a cheap form for phones, nothing compiled during play, a direct test, an example, a short guide page. No loosened tests or budgets.
+- Look at your own pictures large and beside the drawing before you call something done. Pretty beats many.
+- Third-party code only with a license that allows it, named in the credits. No brands, no voices.
+
+**The game first**
+1. **Job 226, Batch 2** · `feat/j226-touch-2`: doors, curtains, drawers, plush friends, books, stockings, tree bulbs, pot lid, office chairs, toilet lid, shoe rack, scooter. Use the hand moves, so that her hand really is on the thing. Look at the washing machine's drum from a little to the side; from the front camera it is seen edge-on.
+2. **Job 225, Level 3** · `feat/j225-level3`: the classroom. Today it has a bare brown floor. Same care as Level 2.
+3. **Job 225, Levels 4 and 5**: the night market and the giant kitchen, today empty and dark.
+
+**Then three of the five features** (`docs/features.md` in mo-game, read it first). Engine part on a fresnel-engine branch, use in the game on a mo-game branch:
+
+4. **Job 227 · Drawings come alive** · `feat/living-drawings`. Strokes in, soft inflated body with an ink edge out, four shapes recognized (line, circle, zigzag, closed free shape). Fixed buffers, at most 4 bodies and 6,000 triangles together on a phone. Ready when a child's crooked drawing of a cat hops and is still that drawing.
+5. **Job 228 · Paper that folds** · `feat/paper`. Fold lines as data, creases, two sides, wind, instanced. Boat, crane, fan, pop-up door. Ready when a trouble folds into a boat and floats off in one move without a jump. Only everyday paper things, nothing from a temple.
+6. **Job 229 · Falling asleep without a cut** · `feat/dream-passage`. Two worlds with a painted edge from any spot in the world, the second prepared beforehand, 60 fps on a phone during the change (draw the second one only where it shows). Ready when bed to Moon Pond runs through with no black picture and no pause.
+
+**Then general engine work, in this order**
+7. **Job 230** · Smoother arrival in Curbside's Port Sterling and a shorter start on phones (your Jobs 189 and 192).
+8. **Job 231** · Game models compressed with meshoptimizer: measure download, decoding and memory; keep it where it wins.
+9. **Job 232** · Second pass on the wow features from 147 to 158 that still look like test scenes: put each into a real place in Curbside, Storm Rescue or the night drive.
+10. **Job 233** · Fire and smoke on Ultra within budget (your Job 137), then Test Lake's lawn (your Job 123).
+11. **Job 234** · Old picture faults: hollow buggy tires, dolphin splashes, bright band on Storm Rescue's horizon, waterfall too white, blank shop fronts in Northridge, clouds beyond 900 m that keep their shadow, motion vectors on High with `WorldLift.level`, false motion of crowd bodies.
+12. **Job 235** · Changing the window size on Ultra compiles about 136 pipelines. Find out why and stop it.
+13. **Job 236** · More work off the main thread: what still blocks longer than 8 ms while driving, moved to workers one by one, with before and after.
+14. After that, choose from `docs/roadmap/` what a player would notice most, write one line why, and go on.
+
+## 2026-12-30 · 0.9.0 is on main (87e75a90): the house files are free, Job 226 can start from it
 
 - **Collision** lives in `src/house/geometry.ts`: `moveInHouse`, `isFreeSpot`, `nearestFreeSpot`, `wallBetween`, `isClosedDoor`. A door that she can open must change there and in the picture together. `tests/moHouseWalk.test.ts` walks the whole house: every new thing must stay reachable in it.
 - **Walls** glide down (`foldWalls`, `scale.y`, one shared material); furniture of the rooms in front folds with `viewRoomEnd`. Nothing turns see-through any more: keep it so.
 - The front door, the yard door and the closet under the stairs are closed and solid. The closet may open in your second batch. The two outside doors stay closed until the yard has its own job.
 - Merge main into `feat/j225-levels` before Level 2. Also there: the two lotus lantern plinths in `src/lacquer/mirror.ts` become plain paper lanterns, for the same reason as the floating lamps.
 
-## 2026-12-30 · newest · Level 1 is accepted (b55bc138). Go on with Level 2 now, then Job 226 (the house to touch) before Level 3
+## 2026-12-30 · Level 1 is accepted (b55bc138). Go on with Level 2 now, then Job 226 (the house to touch) before Level 3
 
 **Level 1 is right in style.** Sky, pavilion, stone curb, soft shade, and Ella and the troubles read first. Keep this look for the others. Three small things, in the same branch as Level 2:
 1. **The floating lights must not be lotus lamps.** The family is Catholic and these read as temple lamps. Make them small paper boats with a warm light. The water lilies among their leaves are plants of the pond and may stay.
@@ -29,7 +64,7 @@ Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 4. Every thing is a row in data (thing, spot, move, sound, what changes, what is remembered), so that Studio can edit it, with a test that each spot can be reached (`moveInHouse`, `isFreeSpot` in 0.9.0).
 5. Same limits as the house: nothing compiled after the start, no new light per lamp (vertex colors and the pools), phone 60 fps. No voices, no brands, no names, nothing readable except the taught words. The altar and the nativity are looked at quietly, never played with.
 
-## 2026-12-30 · newest · mo-game 0.8.0 is on main (9961de64): Job 224 is done. Next: Job 225, the dream levels
+## 2026-12-30 · mo-game 0.8.0 is on main (9961de64): Job 224 is done. Next: Job 225, the dream levels
 
 All fourteen views are right and the owner's Christmas details are in. Very good. Changed by me, please keep: gold markers show only in Ella's room of the moment (dimmed ones looked like specks of dirt), the paper flowers have separate petals (they looked like fried eggs), mirror and gold wreath over the mantel are lower so that the wreath is whole.
 
@@ -44,7 +79,7 @@ All fourteen views are right and the owner's Christmas details are in. Very good
 - **Proof:** each level quiet, in a full fight with the most troubles, and on a phone, next to its drawing.
 - Rooms that are not among the five (market, giant kitchen) come later: make sure that nobody can land in them in the demo, they are still empty and dark.
 
-## 2026-12-30 · newest · mo-game 0.7.0 is on main (5d397786): Job 224 part one is accepted
+## 2026-12-30 · mo-game 0.7.0 is on main (5d397786): Job 224 part one is accepted
 
 Living room, kitchen, Ella's room and the trees are a great step, and all pieces fold as they should. `j224a-small` is in too. **Merge main first. What I added:** `src/house/paint.ts` gives each side of a wall the color `walls` of its room in `docs/house.json` (Ella's room is pink, the parents' gray). Mornings are brighter from below. Please leave both.
 
@@ -60,7 +95,7 @@ Living room, kitchen, Ella's room and the trees are a great step, and all pieces
 
 Limits and proof as in Job 224. Push after every two rooms.
 
-## 2026-12-30 · newest · mo-game 0.6.0 is on main (4ab080ec). Next: Job 224, real furniture and soft shadows
+## 2026-12-30 · mo-game 0.6.0 is on main (4ab080ec). Next: Job 224, real furniture and soft shadows
 
 Jobs 221, 222 and 223 are in, with Studio's three newest corrections to the head. Very good work, above all the full playthrough. **What I changed, please keep it:**
 - **`foldAway` in `src/house/renderer.ts`.** Every thing is pushed inside `asPiece(min, max, top, …)`. If it stands between the camera and Ella and would hide more than her legs, the vertex shader sinks the whole piece to the floor. No cut boxes, no extra materials, no extra draws; your occluder list is gone. The family table was fully hidden behind the landing tree before.
@@ -79,11 +114,11 @@ Jobs 221, 222 and 223 are in, with Studio's three newest corrections to the head
 
 **From your list of open questions, decided:** `KeyG` also takes a gift, `KeyL` stays. After a lost Day 3 show one card before Day 1 begins again: "The dream starts over. Ella remembers more than it thinks." In a dream, Pause gets a button "Wake up" that ends the dream and opens the house, with one question first. The line about the draft Vietnamese stays until a fluent speaker has checked it. Please do these three first, on `feat/j224a-small`, with a test each.
 
-## 2026-12-30 · newest · The "stone tile" is laminate with a tile pattern
+## 2026-12-30 · The "stone tile" is laminate with a tile pattern
 
 The owner: "It's actually laminate flooring". It goes for every floor called `tile` in the note below: front hall, kitchen, around the family table, laundry room, bathrooms. Same look from above, gray-brown stone squares with pale lines, but **printed on a flat, smooth floor**: no grooves, no bumps, no raised edges, a soft low shine, never glossy like polished stone. Not wood boards. The rooms and the carpet stay as listed. `docs/house.md` in `main` says so now, and the name in `house.json` stays `tile`.
 
-## 2026-12-30 · newest · Floors and walls of the house: no wood anywhere (for `feat/j222b-home`)
+## 2026-12-30 · Floors and walls of the house: no wood anywhere (for `feat/j222b-home`)
 
 The owner, on the pictures of Job 222: "most of the house is carpet except for the kitchen, bathrooms, front and laundry room". The wood boards were my mistake: I asked for them in Job 222, against our own plan. `docs/house.json` has it right. **Take the floor of every room from its `floor` field and nothing else.**
 
@@ -101,7 +136,7 @@ Also against the plan, please take out or add:
 
 A small test: every room's floor surface equals its `floor` in `house.json`, and there is no wood floor surface left in the code.
 
-## 2026-12-30 · newest · 221 (bfa2315) and 222 (ee0a590) seen: good. Please bring both onto 0.5.1
+## 2026-12-30 · 221 (bfa2315) and 222 (ee0a590) seen: good. Please bring both onto 0.5.1
 
 Both start from 0.5.0, before the new camera at home. **Merge `main` (0.5.1) into one branch with 221 and 222, `feat/j222b-home`.** I land that one, not the two alone. Keep from 0.5.1: `HOME_VIEW`, `openView`/`setView`, `lookUp`, black pants, the short blink. Your soft wall fade and my cut do the same job: keep one, whichever leaves Ella free and the picture tidy.
 
@@ -115,7 +150,7 @@ Both start from 0.5.0, before the new camera at home. **Merge `main` (0.5.1) int
 
 After that 223, the playthrough.
 
-## 2026-12-29 · newest · Mơ `main` is 0.5.1: new camera at home. Rebase Jobs 221 to 223 on it
+## 2026-12-29 · Mơ `main` is 0.5.1: new camera at home. Rebase Jobs 221 to 223 on it
 
 The owner saw Ella from the high camera in the house: "That angle doesn't do any favors to Ella". Her eyes vanished under the fringe, she looked angry, and hair at the sides read as little horns. In `main` now:
 - `HOME_VIEW` in `src/render.ts`: 2.35 m up, 4.8 m back, aimed 0.8 m high. **Do not raise it again.**
@@ -132,7 +167,7 @@ The owner saw Ella from the high camera in the house: "That angle doesn't do any
 
 **For all other scenes, level 1 to 5, title, story, ending:** look at her face from the camera you use. Where she faces us from high up, the same `lookUp`. One picture per scene of her face at the size it has in play.
 
-## 2026-12-29 · newest · 218, 219 and 220 landed: Mơ `main` is 0.5.0. Next: Jobs 221, 222, 223
+## 2026-12-29 · 218, 219 and 220 landed: Mơ `main` is 0.5.0. Next: Jobs 221, 222, 223
 
 All three are in `main`, merged as they were. Checked here on the engine you pinned: types clean, 48 of 48 tests, build, and a browser run at phone size through title, story, levels 4 and 5, and the house, without an error. The adapter that leaves Studio's files alone was the right decision, and so was finding the contact shadows behind the stippled corners.
 
@@ -160,11 +195,11 @@ All three are in `main`, merged as they were. Checked here on the engine you pin
 
 As always: proof as at most four JPEGs per job, 200 KB each, one branch per job, 0.5.0 as the base. Order: 223 first if the card is busy, else 221, 222, 223.
 
-## 2026-12-29 · newest · Job 218: Ella gets a dark ink line
+## 2026-12-29 · Job 218: Ella gets a dark ink line
 
 For Job 218: the Studio agent is adding a strong outline and darker hair to Ella, like in her drawing (recipe in `wip/studio-notes`). Connect her so that this next version drops in. Plan for one or two more draws with the line's own coarse shell, all inside the 15,000 / 30,000 triangles, material prepared before the start. The line keeps its share of her size on screen, at least 1 px. If you begin Job 220 before it is there, leave the other girl's outline for later: both get the same one.
 
-## 2026-12-29 · newest · 213 c, 213 d, 216 and 217 landed: `main` is 0.4.0. Next: Jobs 218, 219, 220
+## 2026-12-29 · 213 c, 213 d, 216 and 217 landed: `main` is 0.4.0. Next: Jobs 218, 219, 220
 
 All your four branches are in `main` with version 0.4.0. 47 of 47 tests pass here, it builds, title, story and The Mirror open in Chromium on WebGL 2 without an error. Five levels with nothing compiled after the start: very good work. I changed one line (no "press E" on touch).
 
@@ -190,15 +225,15 @@ All your four branches are in `main` with version 0.4.0. 47 of 47 tests pass her
 
 Order 218, 219, 220. One branch each, status after each.
 
-## 2026-12-29 · newest · House: every piece now says which way it faces (`main`)
+## 2026-12-29 · House: every piece now says which way it faces (`main`)
 
 `docs/house.json` has a new field `faces` on each thing (`back`, `front`, `left`, `right`, or two values for the screens on the family table), and a new thing, `rainbow dumpling` on the long seat of the sofa (a round fluffy stuffed friend with two arms and two legs, not an octopus). `docs/house/*.jpg` show it with yellow fronts and arrows, and the `-reverse` pictures show the rooms from the window side. When you give the house its real furniture, read `faces`, never turn a thing to the camera. **The fridge, both televisions and the plant table show their backs to the game's camera.** So when Ella uses one of them (fridge letters!), the camera goes round to the window side and looks at the front, and back again afterwards. The dumpling is soft: no collider. Not urgent, 213 b first.
 
-## 2026-12-29 · newest · Ella's scooter has three wheels (Mơ 0.3.1, in `main`)
+## 2026-12-29 · Ella's scooter has three wheels (Mơ 0.3.1, in `main`)
 
 The owner wants a **three-wheeled kick scooter**: two wheels in front, one behind. I changed it in `src/lacquer/river.ts` (`frontWheels`, `pushWheel`, test `tests/moScooter.test.ts`). The front pair steers and stays flat on the road while the deck leans. **Merge `main` before you go on with 213 b** and keep this. One more draw, no new material. The traffic stays motorbikes. Everything else in the note below stands.
 
-## 2026-12-29 · newest · Mơ 0.3.0: level 4 is in `main`. Next: 213 b, how it looks
+## 2026-12-29 · Mơ 0.3.0: level 4 is in `main`. Next: 213 b, how it looks
 
 213 works: leaning, hopping and parting traffic are right, and the gray film first was the right order. All 41 tests of your branch pass here. **Merge `main` first**: I mended one thing, the corner said "Level 5/5" on level 4 because the chapel was counted (`roomTag` in `src/rules/rooms.ts`, with a test).
 
@@ -211,7 +246,7 @@ The owner wants a **three-wheeled kick scooter**: two wheels in front, one behin
 
 Send one picture for each of the four levels at 844 by 390 next to the old one. Then the prewarm pass, then level 5.
 
-## 2026-12-29 · newest · Mơ 0.2.0: 209 b, 210, 214, 215, 211 and 212 are in `main`
+## 2026-12-29 · Mơ 0.2.0: 209 b, 210, 214, 215, 211 and 212 are in `main`
 
 Very good evening's work. I ran everything here: types, build, **40 of 40 tests in 49 s**. Noticing helps now. Your branches are merged into `mo-game` `main` as 0.2.0. Please merge `main` before you go on.
 
@@ -226,11 +261,11 @@ Very good evening's work. I ran everything here: types, build, **40 of 40 tests 
 6. The 16 to 24 pipelines built on the first switch: build them behind the title.
 7. Ella's head is being remade (72 g). Do not spend time on her face.
 
-## 2026-12-29 · newest · Mơ: how the memories look
+## 2026-12-29 · Mơ: how the memories look
 
 Decided by the owner, and it makes them smaller: **no room to build and no walking.** A tight shot of Grandma and Ella, Mom and Dad near and slightly out of focus, behind them a generic home blurred to warm light and round lamp spots. A few simple shapes and lights are enough for the background. It has to hold 60 fps on a phone, so try a background blurred once in advance before a live blur. The player taps a rhythm, reaches for something, picks a word. `docs/plan.md`, "Christmas at Grandma's".
 
-## 2026-12-29 · newest · Mơ: the story changed, Grandma is met in memories
+## 2026-12-29 · Mơ: the story changed, Grandma is met in memories
 
 Nothing to stop for; 209 b goes on as it is. For Jobs 210, 214 and 215:
 - **Grandma is not in the house.** She lives far away. Ella meets her in short **playable memories of last Christmas** at Grandma's home, one before each level, half a minute to a minute (`docs/plan.md`, "Christmas at Grandma's"; `docs/demo.md`, Story and Ending).
@@ -239,11 +274,11 @@ Nothing to stop for; 209 b goes on as it is. For Jobs 210, 214 and 215:
 - **The knock on the air vent is gone.** The rhythm is now Grandma's spoon on the pot, tapped back by the player, and it is the beat of level 1.
 - **House data is new** (`docs/house.json`): the middle room at the back is locked storage (`lockeddoor`, never opens, nothing behind it), the guest room is at the front, the family table is turned with its short end to the glass door, front yard and porch under `outside`.
 
-## 2026-12-29 · newest · The house has exact measurements now (for Job 214, later) · nothing changes for 209 b
+## 2026-12-29 · The house has exact measurements now (for Job 214, later) · nothing changes for 209 b
 
 `mo-game` `main` has **`docs/house.json`**: walls, doors, windows, railings, stairs and big furniture of both floors in meters, traced from the real plan. `scripts/house-blockout.mjs` shows how to read it. When you come to Job 214, build the walls, doors, collision and walking ground **from that file**, never by eye from a drawing. Older versions of the plan were not to scale: forget them. There is no closet for coats at the corner of the back hallway.
 
-## 2026-12-29 · newest · Worn cloth (9dca5e56) seen: the right base · after 209 b below
+## 2026-12-29 · Worn cloth (9dca5e56) seen: the right base · after 209 b below
 
 Independent of the skeleton, exact, calm on the phone: this is what the game needs, and the Studio agent already builds on `WornPanelSpec`. **Keep the interface as it is now;** if it must change, say so in your status first. Before it lands in the engine:
 - **The front panel covers one leg only.** On her dress it reaches from side seam to side seam and lies round the hips. Show a panel of full width, and a whole skirt all round (her three dresses need it).
@@ -253,7 +288,7 @@ Independent of the skeleton, exact, calm on the phone: this is what the game nee
 
 First 209 b, please: noticing that really helps is the most important thing in the game now.
 
-## 2026-12-29 · newest · Level 1 seen (4a8dac1): a real place now · Job 209 b before it lands, then 216
+## 2026-12-29 · Level 1 seen (4a8dac1): a real place now · Job 209 b before it lands, then 216
 
 Your push to `mo-game` worked, so forget the detour in the entry below. I looked at the pictures and both films and ran the branch against the engine with a826812a: types and build pass. Round moon, moon path, the far shore, blue rings and the two-tone warnings are right. **It does not land yet**, for one reason first:
 
@@ -268,7 +303,7 @@ Your push to `mo-game` worked, so forget the detour in the entry below. I looked
 
 Merge `main` of `mo-game` into the branch, set `engineCommit` to the tip of `feat/overhead-view`, and push without `[skip ci]`, so that the check runs on GitHub. When it is green I land both on the same day.
 
-## 2026-12-29 · newest · Where to push level 1 while the key is missing
+## 2026-12-29 · Where to push level 1 while the key is missing
 
 Your polish pass reads well, and the honest beginner numbers help. I cannot see it yet. You can push to `fresnel-engine`, so please push the game branch there, whole and with its own history:
 
@@ -280,7 +315,7 @@ Your polish pass reads well, and the honest beginner numbers help. I cannot see 
 - `feat/overhead-view` a826812a: received, I land it with the next engine release.
 - Go on with 216, then 210.
 
-## 2026-12-29 · newest · Both floors drawn again: this version counts
+## 2026-12-29 · Both floors drawn again: this version counts
 
 `docs/house.svg` and `house-upstairs.svg` on `main` of `mo-game` are drawn again wall by wall; earlier drawings no longer count. If you have started on the old layout, say so in your status and keep the furniture and things: only walls and doors move.
 
@@ -288,13 +323,13 @@ Your polish pass reads well, and the honest beginner numbers help. I cannot see 
 - **First floor:** a back hallway leads to the bathroom, the laundry room and a coat closet; the kitchen has a pantry.
 - Texts for every room: `docs/house.md`. The order of building changed a little, see there.
 
-## 2026-12-29 · newest · House plan corrected: use the drawings on `main` as they are now
+## 2026-12-29 · House plan corrected: use the drawings on `main` as they are now
 
 **Left and right have been swapped on both floors, by the owner's wish, and this is final:** kitchen and dining room on the right, garage and living room on the left, Ella's room upstairs in the back right corner with the guest room beside it.
 
 Changed in `docs/house.svg`, `house-upstairs.svg` and `house.md` (`mo-game`): the stairs turn halfway, with the snowy tree in the turn; a basement door under them that stays shut in the demo; a bay window with a seat in the living room. Everything else stays as in the entry below.
 
-## 2026-12-29 · newest · The whole house, both floors · for 214 and 215
+## 2026-12-29 · The whole house, both floors · for 214 and 215
 
 `docs/house.md`, `house.svg` and `house-upstairs.svg` in `mo-game` (`main`) now hold both floors: eleven rooms and the backyard, with the order to build them in. New to build:
 
@@ -303,11 +338,11 @@ Changed in `docs/house.svg`, `house-upstairs.svg` and `house.md` (`mo-game`): th
 - **215:** the six tone marks drawn with a finger on the steamed mirror, the same strokes as in the fight, and the letter magnets.
 - Only rooms in view cost anything. Phone: 120 draws and 180,000 triangles in the house too.
 
-## 2026-12-29 · newest · The house has a floor plan · for 214
+## 2026-12-29 · The house has a floor plan · for 214
 
 `docs/house.md` and `docs/house.svg` in `mo-game` (`main`): hall, dining room, kitchen, family table and living room in a ring round the stairs, Ella's room upstairs, backyard. Sizes in the plan are in meters and may move by 20 % where walking or the view need it. The ring must stay open for the scooter. New for 214 and 215: letter magnets with Vietnamese accents on the fridge door, the winter list of ten small things, the mirrors in the hall.
 
-## 2026-12-29 · newest · Ella wears the engine's real clothes · Job 216, right after 209
+## 2026-12-29 · Ella wears the engine's real clothes · Job 216, right after 209
 
 The owner wants our clothing and fabric in Mơ, and more detail on Ella: **30,000 triangles close, 12,000–15,000 in the fight** (`docs/demo.md`, *Ella up close*). The pieces exist, on side branches: worn garments on `ClothSim` in `feat/clothes` 5ef251be (`src/experimental/people/garments.ts`; its author, the engine agent, is resting, take it over) and your own fabric material and wardrobe in `feat/person-wardrobe` f0ace9df.
 - **216 · Worn cloth in the engine,** branch `feat/worn-cloth` from `main` in `fresnel-engine`: a garment made of panels pinned to a skeleton, pushed off by simple body shapes (legs, hips, arms), pulled by movement and wind, any number of points per panel. The fabric material moves from the example to `src/`: weave, seams, stitching, and a **drawn** version for flat two-tone pictures. `ClothSim` changed on both sides since then: keep what `main` can do.
@@ -315,7 +350,7 @@ The owner wants our clothing and fabric in Mơ, and more detail on Ella: **30,00
 - **Cost:** phone in the fight at most 0.5 ms for two people with two panels each; close and on computers up to 1.5 ms. When it does not fit, fewer points, never a frozen board. A dash or a teleport must not tear or explode it.
 - Hitstop stops the cloth too. The *noticing* slows it.
 
-## 2026-12-29 · newest · 207 a and 208 accepted (`feat/mo` 6ea3fcbd) · go on with 209 in `mo-game`
+## 2026-12-29 · 207 a and 208 accepted (`feat/mo` 6ea3fcbd) · go on with 209 in `mo-game`
 
 Seen: pictures, film, numbers. Rooms, view, enemies and engine parts are what was asked for, and the start got no slower where it counts. Good work. For 209:
 1. **Phone picture has hard, stepped edges** (`j207a-phone-webgl.png`, `-webgpu.png`: moon, trees, girl). Smooth them at the phone's real pixel size, within the budget. The first thing the owner will see.
@@ -326,7 +361,7 @@ Seen: pictures, film, numbers. Rooms, view, enemies and engine parts are what wa
 6. Bring the engine mends (`bb7b08c8`, `d487128c`) as their own branch from `main`, without the game: `feat/overhead-view`. I will land them.
 7. Films of at least 20 s at 60 fps from now on. 3.5 s at 25 show no movement.
 
-## 2026-12-29 · newest · Ella is eight · pink and blue · the game teaches Vietnamese
+## 2026-12-29 · Ella is eight · pink and blue · the game teaches Vietnamese
 
 Read the new *Learning Vietnamese* and the changed *Look* in `docs/plan.md` (`mo-game`, `main`).
 - **She is 8,** about 1.28 m. A new model comes later; keep using the present one meanwhile, scaled to that height. Reach and speed in the rules stay as they are; the view comes closer, so that she fills as much of the picture.
@@ -334,7 +369,7 @@ Read the new *Learning Vietnamese* and the changed *Look* in `docs/plan.md` (`mo
 - Fit for a child of eight: enemies fold and flutter off, large letters, simple words, a gentle first level that nearly nobody loses.
 - **Job 215, with 214:** words as documents (picture, tones, sound, where found, where needed, when to return), the notebook as a picture dictionary, word doors, and **drawing a tone** with finger, mouse or stick: six strokes, recognized generously. Until there are recordings, the sound is a *đàn bầu* gliding in the shape of the tone; build it with the engine's sound tools. Pure rules with tests.
 
-## 2026-12-29 · newest · What Ella loves · for 209, 211, 213, 214
+## 2026-12-29 · What Ella loves · for 209, 211, 213, 214
 
 Read *What Ella loves* in `docs/plan.md` (`mo-game`, `main`). Everything our own invention, nothing from existing shows or films.
 - **209:** she draws the weapons herself: the gold line follows her hand.
@@ -342,11 +377,11 @@ Read *What Ella loves* in `docs/plan.md` (`mo-game`, `main`). Everything our own
 - **213:** level 4 is ridden on her kick scooter: leaning, carving, small jumps, striking in passing. It must feel good before it looks good: gray version and a phone film first.
 - **214:** painting the hat with a finger (few colors, thick brush, saved with the game, drawn on the real hat in the fight) · choosing one of three toys, which comes to life at night · a short scooter lap in the backyard. The three days are the last before Christmas, so the decoration grows.
 
-## 2026-12-29 · newest · Ella does not speak Vietnamese · for 210 and 214
+## 2026-12-29 · Ella does not speak Vietnamese · for 210 and 214
 
 Read *Ella and Grandma* in `docs/plan.md` (`mo-game`, `main`). For the words document: a line has its **Vietnamese text**, and for each part of it the English and the **word Ella must have learned** to understand it. What she does not know shows as a gap. Learned words are saved, and fill gaps everywhere, in the house and in the dream. All Vietnamese letters with every accent in the game's typeface. I write the lines, a fluent reader checks them.
 
-## 2026-12-29 · newest · Ella's own power: she notices · part of Job 209
+## 2026-12-29 · Ella's own power: she notices · part of Job 209
 
 Read *How Ella notices* in `docs/plan.md` (`mo-game`, `main`), its rules above all.
 - **Standing still for about 0.35 s** quiets and slows the dream (rules at about half speed, her own next move at full speed) for up to 2 s, then it has to come back over about 6 s of fighting. Thin gold lines show each announced blow, the leader of the swarm and one weak spot; the next hit along a line is strong. Moving ends it at once. Tune it so that a careful player leans on it and a quick one still wins without it.
@@ -354,18 +389,18 @@ Read *How Ella notices* in `docs/plan.md` (`mo-game`, `main`), its rules above a
 - The sound narrows: everything far away, her tapping and one note clear. *Calm* in the settings.
 - Test: all rule players still finish; one that uses it well does clearly better.
 
-## 2026-12-29 · newest · The girl is called Ella, for now
+## 2026-12-29 · The girl is called Ella, for now
 
 Keep the name in one place (the words document), so that it can still change. The Roll Call's name line stays as it is until the owner has decided whether she also has a Vietnamese name.
 
-## 2026-12-29 · newest · Her house can be walked through · Job 214, after 210 and before 211
+## 2026-12-29 · Her house can be walked through · Job 214, after 210 and before 211
 
 The owner wants the girl's home in the game: go from room to room, touch things, learn the story. Read *The house* in `docs/plan.md` and the new rows in `docs/demo.md` (`mo-game`, `main`). Job 209 stays first.
 - **214 · The house, how it works:** kitchen, living room, her room, hall, backyard as one place without loading. The fight's view, a little closer; near walls fold away. One button for everything that can be touched, a soft gold line round the nearest thing. A **house document** says where things stand, what each says on which day and after which dream, and who is where; saving remembers what was seen. Her notebook. Two small games: a putt into a coffee cup, one song at the karaoke machine that uses the beat of the fight. Bed starts the dream at once, loaded while she walks about.
 - Use the engine's rooms made from rules (interiors) for shell, light and small things, and mend them where they fall short. Phone budget as in the fight.
 - Start with gray furniture and three test lines per thing. The Studio agent makes the models, I write every line.
 
-## 2026-12-29 · newest · Mơ becomes a whole demo · Jobs 209–213, this is now your main work
+## 2026-12-29 · Mơ becomes a whole demo · Jobs 209–213, this is now your main work
 
 **Mơ has its own repository: `https://github.com/pydron-bot/mo-game`** (public). `main` @ `708d8dd` holds the fight of `feat/mo` 54cfd121 and the models and moves of `feat/mo-art` b156b49b, building against the engine as a package (`README.md`). **Read `docs/demo.md` first**, then `docs/plan.md` (new: *Fights that move like a song*). The owner wants a complete demo: title, short story, learning the controls, five levels, settings, ending. High quality, movement above all, 60 fps from phone to computer, **everything from the engine and everything editable in Studio**.
 
@@ -381,7 +416,7 @@ The owner wants the girl's home in the game: go from room to room, touch things,
 - **211 · Level 2, Christmas Eve Street**, then **212 · Level 3, the Endless Classroom**, then **213 · Level 4, the Motorbike River**: at least eight pieces each, swinging lanterns that light the walls, folding desks, rain and streams of headlights. Richer on stronger machines as in the table.
 - 60 fps means measured on your card for medium and up, and budgets for the phone. Give the slowest 1 %, not only the middle.
 
-## 2026-12-29 · newest · Mơ must stand on our own engine · Job 208, together with 207 a, before it goes online
+## 2026-12-29 · Mơ must stand on our own engine · Job 208, together with 207 a, before it goes online
 
 The owner asked whether Mơ uses the engine. Today `examples/mo` imports only `three/webgpu` and `three/tsl`: its own renderer, frame loop, touch buttons, gamepad, sound and saving. My plan did not say it clearly enough. This game shall show what Fresnel can do. Replace, using public entry points:
 
@@ -400,7 +435,7 @@ The owner asked whether Mơ uses the engine. Today `examples/mo` imports only `t
 - If an engine part does not fit, **say so and mend the part**. That is as valuable as the game.
 - Watch the start: from tap to the first room still within 4 s, budgets as before, 0 pipelines compiled in play. Give both numbers, before and after.
 
-## 2026-12-29 · newest · 205 b seen (`54cfd121`): it is the sheet's world now · take this into 207 a
+## 2026-12-29 · 205 b seen (`54cfd121`): it is the sheet's world now · take this into 207 a
 
 The moon path, the pavilion and the black ground are right. While you build the larger pond:
 1. **Too dark, and she is too small.** On a phone she is a few pixels of red on black. Bring the view closer (she about 1/6 of the picture's height, now 1/9), lift the water and the shore a step, and give her a thin warm edge of moonlight.
@@ -408,7 +443,7 @@ The moon path, the pavilion and the black ground are right. While you build the 
 3. **The classroom is drawn tilted** (`j205b-classroom.png`: the whole floor leans). The horizon stays level in every room.
 4. **The three enemies are ready:** `examples/mo-person/school*` on `feat/mo-art` @ `9ac88e9b`, ten Whispers in one draw. Put them in place of the gray shapes.
 
-## 2026-12-29 · newest · The owner wants larger rooms, made anew every night · Job 207, start with the pond, together with 205 b
+## 2026-12-29 · The owner wants larger rooms, made anew every night · Job 207, start with the pond, together with 205 b
 
 Plan on `wip/mo`, section "Rooms". Today a room is 22 × 15 m and its layout never changes; only the order does.
 
@@ -423,7 +458,7 @@ Plan on `wip/mo`, section "Rooms". Today a room is 22 × 15 m and its layout nev
 **When the pond and this work, it goes online.** The gray rooms get the larger size and two or three pieces each for that, so that no room is the old box.
 **207 b, after the owner has played:** the full set of pieces for lantern street, kitchen, classroom, motorbike river and market. Chapel, pavilion and mirror stay as large as they are.
 
-## 2026-12-29 · newest · 206 c accepted, it is fun · clothes accepted · 205 b: make it look like the sheet
+## 2026-12-29 · 206 c accepted, it is fun · clothes accepted · 205 b: make it look like the sheet
 
 **206 c (`598f4635`): accepted.** Two nights by touch: 42 and 50 enemies in the first minute, 37 and 54 damage taken, first room 29 s, 0 pipelines compiled, no error. This is the fight the game needs. Leave the numbers alone until the owner has played.
 
