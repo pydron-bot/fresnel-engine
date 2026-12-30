@@ -2,6 +2,35 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-30 — Job 243 DONE · Night Drive wish-list audit & ramp guidance (`feat/j243-night-drive-ramps` @ `468ec89f`)
+
+Branched from `feat/j240-wow-curbside-night` (`a0156e2d`; keeps Job 240 `filmCamera` rig). Notes checked: `b5dc5bc5`. Moving straight on to **Job 244** (unfinished engine-agent branches).
+
+### Owner's wish-list table (`examples/night-drive/`)
+
+| Wish-list item | Status | Evidence / gap |
+|---|---|---|
+| True distance St. Louis → Springfield | **There** | `wb.length` spans `~342.9 km` (`~213 mi`, MP `292.17` to Springfield in `route/data/exits.json`). |
+| No loading | **There** | `WorldStream` (`streamMainThreadMs = 0`, `45` desktop / `12` phone resident pieces), floating origin. |
+| ≥ 15 vehicle kinds (motorcycle → semi) | **There** | **18** distinct specs in `vehicles/trafficFleet.ts` (4 drivable + 14 traffic types incl. tanker, flatbed, coach, RV, trooper). |
+| Real interiors in first person | **There** | All 4 drivables (`heroSedan.ts` + `drivableFleet.ts`) have sculpted cabins, `1024×360` gauges, screens, 5-finger hands, live rear-view mirrors on High. |
+| Believable road signs & made-up ads | **There** | `HighwaySigns` + `roadAds` (`79` boards to Springfield, `16` firefly countdown boards, `8` OFL fonts, zero real brands). |
+| Realistic light, steering & traffic | **There** | Physical `cd/m²` light + `ExitLiveRig` + `filmCamera` (J240), `RoadVehicle` (`tests/nightDriving.test.ts` `20/20`), `HighwayTraffic` (`76–94` active cars). |
+| Ramps one can take | **Half there** (improved) | Only **4** of `156` exits (`242-wb`, `240-wb`, `195` St. James, `84-wb`) have built lots/towns; open ramps were unlit at night. **Now improved** below. |
+
+### What shipped (`world/placeHost.ts`, `main.ts` — `0` extra draws, `0` extra materials, `0` compiles)
+- **Reflective ramp delineator posts & amber gore beacons:** packed into `placeHost.ts`'s existing `yellowIM` / `blackIM` / `flashIM` `InstancedMesh`es along every open off-ramp and on-ramp curve (`242-wb`, `240-wb`, `84-wb`) every ~`18 m`, with glowing amber lamps at gore entry, midpoint, and apron.
+- **Right-blinker ramp-assist & terminus banner:** signaling right (`offset > 3.15 m`) cleanly takes the open ramp without wrestling past the `4.95 m` gravel shoulder (`E` and tap prompt still work); updated prompt text and added a Springfield I-44 loop banner within `1.8 km` of the terminus.
+
+### Measured (Quadro P1000, `0` errors, `0` `compiledPipelinesDelta`, `0 ms` stream main-thread)
+- **Exit `242-wb` High WebGPU:** `201` draws, `298,907` tris, `83` vehicles, `c=0`.
+- **Exit `240-wb` High WebGPU:** `220` draws, `296,475` tris, `76` vehicles, `c=0`.
+- **Exit `84-wb` High WebGPU:** `196` draws, `391,637` tris, `94` vehicles, `c=0`.
+- **Exit `242-wb` Phone GL2 (`844×390`):** `149` draws, `204,569` tris, `82` vehicles, `c=0`.
+- **Verified:** `tsc -p tsconfig.examples.json` `0` errors, `tests/nightDriving.test.ts` **20/20 passed**.
+- **Honest limits:** `152` intermediate I-44 exits remain closed barricades (only `4` exits have full lots/towns); on Phone GL2 `844×390`, the pre-existing centered exit prompt pill sits near the horizon/windshield line (recommend moving it below the speedometer in a small CSS pass).
+- **Proof (`docs/proof/j243/`, `106 KB`):** `j243_night_drive_ramps_proof.jpg`.
+
 ## 2026-12-30 — Job 242 DONE · Joyful, musical combat feel in all five Mơ levels (`mo-game` `feat/j242-joyful-fights` @ `253b2ad`)
 
 Branched from `feat/j241-mo-engine-features` (`417e291`; keeps living drawings, folding paper boats, and wet-ink dream passage). Notes checked: `b5dc5bc5`. Moving straight on to **Job 243** (Night Drive wish list audit & missing items).
