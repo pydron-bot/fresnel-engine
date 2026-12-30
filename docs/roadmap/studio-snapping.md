@@ -2,6 +2,12 @@
 
 Try the pier in [Scene](../../examples/studio/index.html?sample=pier) or [Worlds](../../examples/studio/world.html?world=pier). Run `npm run dev` and open `/studio/index.html?sample=pier` or `/studio/world.html?world=pier`. Worlds keeps edits in its own saved world. Use a fresh browser profile to repeat the exercise from scratch.
 
+## Place a new object directly in Worlds
+
+Choose **Post** with **Fit surface** checked. Tap the teal wall beside the pier door. The post projects from the wall and a single **Undo** removes it. Try **Model** with a GLB over a table. Studio puts the centre of its bounding box base at the tap, even if its origin is elsewhere. **Solid** independently controls whether it has a collider. Pines and rocks use their planted origin. The local up axis follows the face normal, including on slopes.
+
+Uncheck **Fit surface** for the previous ground-only placement with the authored pivot. Grove painting and group stamps keep their existing terrain tools. The surface needs to be loaded. Models use the initial bounding box, so an animated or irregular base can still need manual adjustment.
+
 ## Seven placements
 
 1. Choose **Surface**, tap the left crate, turn on **Multi**, then tap the other four. Turn **Multi** off.
@@ -25,7 +31,7 @@ Try the pier in [Scene](../../examples/studio/index.html?sample=pier) or [Worlds
 
 `tools/editor/surfaceSnap.ts` owns the internal query. `SurfaceIndex` indexes mounted mesh and collider bounds once per gesture. The ray tests triangles and oriented boxes, nearest bounds first, and never lands on a face from its hidden side unless the material shows both. It ignores every selected subtree. After rounding to the grid it looks at the whole index again, so the next tile or plank may be the one that is met. Where nothing is at the grid point, the point itself stays. A footprint uses transformed local boxes, so open or curved meshes may leave a gap. Joins align world bounds along the dominant face axes. They do not weld vertices. Uneven parent scale can prevent a lean that would require shear.
 
-The solve stops after 4,096 work checks for each selected object. They are counted, not timed, so a placement that works on one device works on every other. Only the moving picture of a drag may give up after a quarter of a second. It then keeps the last pose, and letting go works the place out in full. No partial poses are committed. Only loaded surfaces participate. In Worlds a moved root and its descendants change tile together. The existing terrain-only model planting tool is unchanged.
+The solve stops after 4,096 work checks for each selected object. They are counted, not timed, so a placement that works on one device works on every other. Only the moving picture of a drag may give up after a quarter of a second. It then keeps the last pose, and letting go works the place out in full. No partial poses are committed. Only loaded surfaces participate. In Worlds a moved root and its descendants change tile together. New objects in Worlds can also snap on their first tap.
 
 Run `npm run test:studio-snapping` with `ROADMAP_SHOTS` set to an output directory for pictures. The script projects sample coordinates to pointer locations, uses real touch, mouse and keyboard events, and checks the saved poses, drop preview, undo, redo, cancellation and elapsed time. The 60 seconds include the seven placements, excluding initial load and subsequent undo checks. These timings are automation checks, not measurements of a person's speed.
 

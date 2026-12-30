@@ -2,6 +2,12 @@
 
 In **Studio → Curbside → Town designer**, select a diner or cottage and tap **Fit room**. The upper view on a phone shows what the room looks like in that street. The plan below it shows its furniture, windows in blue and doorways in mint. The arrow points in from the street.
 
+## Furnish a town in one step
+
+Choose **File → Fit rooms across town**. The designer fits each untouched diner, motel and cottage in the phone preview. It chooses a layout and finish from each lot’s seed and tries smaller rooms where space is tight. It checks neighbouring lots and pavement before accepting a room. It skips hand edits, removed lots and buildings that would need conversion.
+
+Pick an address marked **Room**, then **Edit room**. Change a booth or a bed as usual. Fitted lots survive **Roll**. A single town **Undo** immediately after fitting restores the previous layout. **Save design** keeps every fitted room. Only the selected interior is shown in detail.
+
 ## Try a diner
 
 1. Start with the diner in a new small town. Pick a size and **Cherry**. Try **Roll** twice. The layout comes from the seed shown next to the dimensions. Changing the type, size or seed starts a new layout. A finish change preserves your work.

@@ -258,3 +258,13 @@ dialog.fireDesigner {
     padding: 8px 16px;
   }
 }
+
+.fireDesigner .fxPoints {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+}
+.fireDesigner .fxPoints button {
+  min-height: 44px;
+  padding: 0 2px;
+}

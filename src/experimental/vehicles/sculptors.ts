@@ -15,7 +15,7 @@ import { buildCloseVehicle, hasCloseBody } from './closeSpline/closeVehicles';
 import { clampVehicleMeasures, getPreset, hexToLinear, stylizeCurbsideHex } from './presets';
 import type {
   GeneratedVehicle, VehicleAxleMeta, VehicleDoorMeta, VehicleKind, VehicleLampSpec,
-  VehicleLod, VehicleLook, VehicleMeasures, VehicleMeshArrays, VehicleMetadata, VehicleSeatMeta,
+  VehicleLod, VehicleLook, VehicleMeasures, VehicleMeshArrays, WheelRange, VehicleMetadata, VehicleSeatMeta,
 } from './types';
 
 interface PartEntry {
@@ -25,6 +25,7 @@ interface PartEntry {
 
 class MeshCollector {
   readonly items: PartEntry[] = [];
+  get vertexCount() { return this.items.reduce((n, item) => n + item.g.V.length, 0); }
   add(g: GeomData, hex: number, mirror = false): void {
     if (!g.F.length) return;
     const col = hexToLinear(hex);
@@ -145,7 +146,14 @@ function addWheelArch(
 function addWheel(
   B: MeshCollector, x: number, y: number, r: number, w: number,
   near: boolean, heavy: boolean, spokeCount: number, rimHex: number, tireHex: number, caliperHex: number,
+  ranges: WheelRange[], axle: number,
 ): void {
+  let first = B.vertexCount;
+  const mark = (spin: boolean) => {
+    const end = B.vertexCount;
+    ranges.push({ first, end, axle, spin });
+    first = end;
+  };
   const n = near ? 28 : 10;
   const hw = w * 0.5;
   const rr = r * (heavy ? 0.56 : 0.64);
@@ -158,7 +166,9 @@ function addWheel(
   if (near) {
     // Brake rotor & caliper peeking behind spokes
     B.add(shiftG(lathe([[1e-4, hw * 0.16], [rr * 0.72, hw * 0.16], [rr * 0.72, hw * 0.04], [1e-4, hw * 0.04]], 8, 'y', 50), [x, y, r]), 0x707882, true);
+    mark(true);
     B.add(rbox(0.08, 0.05, 0.12, 0.012, 1, 1, makeFrame([x + rr * 0.52, y + hw * 0.14, r + rr * 0.18])), caliperHex, true);
+    mark(false);
     for (let i = 0; i < spokeCount; i++) {
       const a = (i / spokeCount) * 360;
       B.add(shiftG(rotG(rbox(rr * 1.48, 0.024, heavy ? 0.046 : 0.036, 0.006, 1, 1, makeFrame([0, hw * 0.68, 0])), 'y', a), [x, y, r]), rimHex, true);
@@ -171,6 +181,7 @@ function addWheel(
       B.add(rbox(0.018, 0.024, 0.018, 0.004, 1, 1, makeFrame([x + Math.cos(a) * lr, y + hw * 0.77, r + Math.sin(a) * lr])), 0xc8d0da, true);
     }
   }
+  mark(true);
 }
 
 /** Add a plain visible interior (dashboard cowl, steering wheel, center console, seats + headrests). */
@@ -533,6 +544,7 @@ export function buildVehicle(
   const markers: [number, number, number, boolean][] = [];
   const emergency: [number, number, number, boolean][] = [];
   const axles: VehicleAxleMeta[] = [];
+  const wheelRanges: WheelRange[] = [];
   const seats: VehicleSeatMeta[] = [];
   const doors: VehicleDoorMeta[] = [];
   const mirrors: [number, number, number][] = [];
@@ -565,7 +577,7 @@ export function buildVehicle(
     }
   };
   const pushAxle = (x: number, halfTrack: number, r: number, w: number, steerable: boolean, driven: boolean, heavy: boolean, isTrailer = false) => {
-    addWheel(B, x, halfTrack, r, w, near, heavy, spokeCount, heavy ? chromeHex : satinHex, tireHex, caliperHex);
+    addWheel(B, x, halfTrack, r, w, near, heavy, spokeCount, heavy ? chromeHex : satinHex, tireHex, caliperHex, wheelRanges, axles.length);
     axles.push({ z: x, halfTrack, radius: r, width: w, steerable, driven, isTrailerAxle: isTrailer });
   };
 
@@ -1082,6 +1094,7 @@ export function buildVehicle(
     body,
     glass,
     combined,
+    wheelRanges,
     lamps: { id: kind, headLamps, tailLamps, markers, emergency },
     metadata,
   };

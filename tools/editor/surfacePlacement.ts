@@ -1,7 +1,7 @@
 import { canPick, pickIndex } from './picking';
-import { Box3, FrontSide, Vector3, type Object3D, type Mesh } from 'three';
+import { Box3, FrontSide, Matrix4, type Ray, Vector3, type Object3D, type Mesh } from 'three';
 import type { SceneNode } from '../../src/experimental/scene';
-import { SurfaceIndex, type SnapShape, type SnapPose, type SnapBody } from './surfaceSnap';
+import { snapSurface, SurfaceIndex, type SnapShape, type SnapPose, type SnapBody } from './surfaceSnap';
 import type { WorldDocument } from '../../src/experimental/worldTiles';
 
 export type SurfaceItem = { node: SceneNode; object: Object3D };
@@ -66,6 +66,27 @@ export function placement(items: SurfaceItem[], terrain: Object3D[], ids: string
     if (s) targets.push(s);
   }
   return { index: new SurfaceIndex(targets), bodies: [...roots.values()], byId };
+}
+
+/**
+ * Place a fresh, unparented item by the centre of its base, including GLBs
+ * authored with their origin away from the visible mesh. No temporary scene node.
+ */
+export function mountNew(index: SurfaceIndex, ray: Ray, node: SceneNode, grid: number, bounds?: Box3) {
+  // Planted props are authored at their foot. The post and models supply full bounds.
+  const box = bounds ?? new Box3(new Vector3(-0.01,0,-0.01), new Vector3(0.01,0.02,0.01));
+  const centre = box.getCenter(new Vector3());
+  const body: SnapBody = {
+    id: node.id,
+    world: new Matrix4(),
+    shapes: [{ matrix: new Matrix4().makeTranslation(-centre.x, 0, -centre.z), bounds: box }],
+  };
+  // New assets have no previous support. A coincidental wall at the world
+  // origin must never affect their initial rotation.
+  index.rest.set(body, new Vector3(0, 1, 0));
+  const [pose] = snapSurface(index, { bodies: [body], ray, grid, lean: true }).poses;
+  pose.position.sub(centre.setY(0).applyQuaternion(pose.rotation));
+  applyPoses([node], [pose]);
 }
 
 /** Only authored local pose fields change. Leave child transforms and link metadata in place. */

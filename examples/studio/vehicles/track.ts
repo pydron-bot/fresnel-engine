@@ -3,6 +3,7 @@ import {
   SEDAN,
   stepVehicle,
   speed,
+  forwardSpeed,
   type VehicleControls,
 } from '../../../src/physics/arcadeVehicle';
 import type { GeneratedVehicle } from '../../../src/experimental/vehicles';
@@ -20,15 +21,25 @@ export function testTrack(car: GeneratedVehicle) {
     steerResponse: SEDAN.steerResponse * agility,
     maxSpeed: Math.min(33, 42 / Math.sqrt(mass)),
   };
-  let elapsed = 0;
+  let elapsed = 0,
+    travel = 0,
+    steering = 0;
   const radius = Math.hypot(l, car.measures.width) / 2;
   return {
     body,
+    get travel() {
+      return travel;
+    },
+    get steering() {
+      return steering;
+    },
     step(dt: number, input: VehicleControls) {
       elapsed += Math.min(dt, 0.12);
       const tick = 1 / 120;
       while (elapsed >= tick) {
         stepVehicle(body, input, spec, tick);
+        travel += forwardSpeed(body) * tick;
+        steering += (-input.steer * 0.32 - steering) * Math.min(1, spec.steerResponse * tick);
         for (const [p, v] of [
           ['x', 'vx'],
           ['z', 'vz'],

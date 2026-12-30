@@ -16,6 +16,8 @@ Try **Day**, **Night** and **Rain** above the preview. These change the lighting
 4. Tap **Wind** to turn that behavior off or back on. Choose another emitter to change the smoke or sparks separately. **Roll dice** changes the size and colors of the selected emitter. **Undo** restores both.
 5. Choose **Attach & save** to store a copy on the object. Press **Play**. The fire starts half a local unit above the object's origin and follows it. **Stop** returns to the editor. Select the object and choose **Edit campfire** to adjust it or **Remove** to detach it.
 
+Try **+ Size** to split the longest gap between size points. The new point starts on the curve. Drag it down to make the flame shrink briefly before it flares. **+ Color** works the same way on the gradient. Select an interior point and use **− Size** or **− Color** to remove it. Each track holds two to eight points, including birth and death. Each addition and removal has its own undo step.
+
 On a short screen, scroll the controls for **Save file** and **Open file**. Saving a file downloads a standard [fresnel-effect v1](effects-format.md) JSON file. Open it in the designer on another object, then attach it. A file on disk and an attached copy are independent. **Cancel** leaves the object as it was.
 
 ## Trigger an effect on a world object
@@ -30,7 +32,7 @@ A tap needs a visible mesh. Walking into a solid object uses the same horizontal
 
 ## Playback and limits
 
-The designer accepts the shipped starters, the original Campfire and edits made with these controls. Each starter fixes the emitter list, forces, particle limits and number of keys. Imported data outside that set is refused. You cannot add emitters or trigger effects with story cues here.
+The designer accepts the shipped starters, the original Campfire and edits made with these controls. Each starter fixes the emitter list, forces and particle limits. Older Studio versions that require the original point count may refuse an edited file. Imported data outside that set is refused. You cannot add emitters or trigger effects with story cues here.
 
 Preview and Studio Play use the shared CPU simulation with instanced rendering on WebGPU or WebGL 2. Curves and behavior flags update on the running simulation. Play checks distance to the camera to give nearer eligible effects priority within the tier's particle, draw and estimated time limits. Unloading a tile releases its effects and clears any hit timers. This feature applies to ordinary Studio scene and world objects. Standalone game exports and component entities do not play these attachments.
 

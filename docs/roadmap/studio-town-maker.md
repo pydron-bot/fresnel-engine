@@ -1,6 +1,6 @@
 # Town designer
 
-Use [Room designer](studio-room-maker.md) to fit a diner or guest suite behind a street door.
+Use [Room designer](studio-room-maker.md) to fit a diner or guest suite behind a street door. **File → Fit rooms across town** furnishes all suitable untouched addresses in one undo step.
 
 Open **Studio → Curbside → Town designer** (`studio/towns.html`). On a phone the street plan sits below the 3D view. On a larger screen the views sit side by side.
 

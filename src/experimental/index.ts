@@ -20,6 +20,7 @@ export * from './roadConditions';
 export * from './runtime';
 export * from './scene';
 export { readMusic, validateMusic } from './sceneMusic';
+export * from './musicClock';
 export * from './spatial';
 export * from './streaming';
 export * from './timeline';

@@ -52,7 +52,7 @@ async function visit(phone) {
     await ready();
     assert.equal(await input.inputValue(), String(n));
   };
-  const walk = async (target) => {
+  const walk = async (target, arrival) => {
     const point = await btn('Forward').boundingBox();
     const cdp = await page.context().newCDPSession(page);
     if (phone)
@@ -63,6 +63,9 @@ async function visit(phone) {
     else await page.keyboard.down('w');
     try {
       await target.waitFor({ timeout: 90000 });
+      // The inspector rounds z to tenths. At -15.0 the player is still outside
+      // the gate at -16.6 (1.5 m approach). Keep moving until Play finishes.
+      if (arrival) await arrival.waitFor();
     } finally {
       if (phone) await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
       else await page.keyboard.up('w');
@@ -139,9 +142,8 @@ async function visit(phone) {
     await ready();
     await act('#play');
     await live.getByText(/Patrol · Target/).waitFor();
-    await walk(live.getByText(/Player · 0.0, -1[5-9]/));
+    await walk(live.getByText(/Player · 0\.0, -1[5-9]/), page.locator('#pad').getByText(/^Finish ·/));
     assert.match(await live.innerText(), /Patrol/);
-    await page.locator('#pad').getByText(/^Finish ·/).waitFor();
     await shot('past');
     await act(btn('Again'));
     await live.getByText(/Patrol · Target/).waitFor();
