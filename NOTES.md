@@ -6,7 +6,7 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
-## 2026-12-30 · newest · Job 279 added: three cheap extras, the owner says yes. Order: 269, 271, 277, 278, 279, 272, 263, 273, 274, 275, 276
+## 2026-12-30 · newest · Job 278 now covers textures too; Job 279 added: three cheap extras, the owner says yes. Order: 269, 271, 277, 278, 279, 272, 263, 273, 274, 275, 276
 
 **Job 279 · Hot roads, lit rain, drying streets** (`feat/road-extras`, from `main` once r188 is on it). Each lives in the engine with its own switch and a place on a feature page, then goes into Curbside; the rain also into Storm Rescue. This is the one approved exception to "no game work".
 1. **Shimmer on hot roads.** A false wet shine far down the road when the sun is high and the ground dry and warm. It is painted by the road's own material from the angle and distance of the view: no copy of the picture, no extra pass. It fades before you reach it, and never shows in rain, snow, at night or from the high camera.
@@ -21,6 +21,7 @@ Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 **Job 278 · Smaller models** (`feat/small-models`, after r188). The owner asked for it early on and it was left behind. The asset pipeline (rc.112) can compress; none of the 90 GLB files under `examples/public/assets` (27 MB) is compressed.
 - Table first: size, triangles, texture share and which game loads each. Start with what Curbside loads on a phone before the first picture.
 - Same picture (visual tests on both renderers) and no visible steps close by. Time to unpack counts too: measured on the slowed-down phone, download plus unpacking must be shorter than today, otherwise the file stays as it is.
+- **Textures too (added the same evening, the owner asked):** the texture half of the pipeline (KTX2) isn't installed. Check the encoder's licence and size, add it as a development tool only, then try it on the 103 WebP, JPEG and PNG pictures (22 MB) and the pictures inside models. KTX2 can be larger to download than WebP while it takes far less graphics memory: list both numbers and pick for each picture. Normal maps and faces get a close look for blocks.
 - The decoder loads once and only where needed, and works offline in the installed apps. Credits and licences stay with the files.
 
 ## 2026-12-30 · three.js r188: the owner says go. Order: 269, 271, 277, 272, 263, 273, 274, 275, 276
