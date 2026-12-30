@@ -2,7 +2,7 @@ import { variationPanel, copySummary } from './varyCopies';
 import { EditorRaycaster } from './picking';
 import { pierWorld, framePier } from './pier';
 import { surfaceTool } from './surfaceTool';
-import { placeAcrossTiles } from './surfacePlacement';
+import { mountNew, placement, placeAcrossTiles } from './surfacePlacement';
 import { aimAt } from './sceneTools';
 /// <reference types="vite/client" />
 import * as T from 'three/webgpu';
@@ -493,7 +493,7 @@ export async function startWorlds() {
     if (t === 'model') {
       return notify(
         selectedModel
-          ? `Tap the ground to place ${doc.asset(selectedModel)?.name ?? 'the model'}`
+          ? `Tap to place ${doc.asset(selectedModel)?.name ?? 'the model'}`
           : 'Import a GLB, or choose a model in the strip',
       );
     }
@@ -563,7 +563,16 @@ export async function startWorlds() {
     stroke.last = p.clone();
     refresh([...touched], true);
   }
-  function place(kind: 'pine' | 'rock' | 'post', p: T.Vector3) {
+  function addNew(n: SceneNode, ray?: T.Ray, bounds?: T.Box3) {
+    edit(() => {
+      if (ray) {
+        const { index } = placement(view.surfaceItems(), view.terrainMeshes(), []);
+        mountNew(index, ray, n, snapSize(), bounds);
+      }
+      return doc.apply({ kind: 'place', node: n });
+    });
+  }
+  function place(kind: 'pine' | 'rock' | 'post', p: T.Vector3, ray?: T.Ray) {
     const n: SceneNode = box(T.MathUtils.generateUUID());
     if (kind === 'post') {
       n.name = 'Post';
@@ -577,7 +586,7 @@ export async function startWorlds() {
       n.position = [p.x, p.y, p.z];
       n.surface.color = kind === 'pine' ? '#27634b' : '#878881';
     }
-    edit(() => doc.apply({ kind: 'place', node: n }));
+    addNew(n, ray, kind === 'post' ? new T.Box3().setFromCenterAndSize(new T.Vector3(), new T.Vector3(...n.scale)) : undefined);
   }
 
   // ---- Selection, group stamps and local collision bounds --------------------------------
@@ -871,7 +880,7 @@ export async function startWorlds() {
       strip.append(b);
     }
   }
-  function placeModel(p: T.Vector3) {
+  function placeModel(p: T.Vector3, ray?: T.Ray) {
     const id = selectedModel;
     if (!id) return notify('Import a GLB first, or choose a model in the strip');
     if (!models.has(id))
@@ -883,7 +892,9 @@ export async function startWorlds() {
     n.position = [p.x, p.y, p.z];
     const collider = solid.checked ? colliderFor(models.metadata(id)?.bounds) : undefined;
     if (collider) n.collider = collider;
-    edit(() => doc.apply({ kind: 'place', node: n }));
+    const b = models.metadata(id)?.bounds;
+    const bounds = b && !b.empty ? new T.Box3().setFromCenterAndSize(new T.Vector3().fromArray(b.center), new T.Vector3().fromArray(b.size)) : undefined;
+    addNew(n, ray, bounds);
   }
   /**
    * Bring a GLB into this world. The classic editor's importer parses and checks it first; only a
@@ -952,8 +963,9 @@ export async function startWorlds() {
   /** What a tap at `p` does with the tools that put something there. Nothing for a brush. */
   function putAt(p: T.Vector3): (() => void) | undefined {
     const t = tool;
-    if (t === 'pine' || t === 'rock' || t === 'post') return () => place(t, p);
-    if (t === 'model') return () => placeModel(p);
+    const ray = el<HTMLInputElement>('mountNew').checked ? raycaster.ray.clone() : undefined;
+    if (t === 'pine' || t === 'rock' || t === 'post') return () => place(t, p, ray);
+    if (t === 'model') return () => placeModel(p, ray);
     if (t === 'stamp') return () => edit(() => stampGroup(doc, clipboard!, p.x, p.z, uid).keys);
     if (t === 'spawn') return () => edit(() => doc.apply({ kind: 'spawn', x: p.x, z: p.z }));
     if (t !== 'grove') return;
@@ -989,7 +1001,9 @@ export async function startWorlds() {
       canvas.setPointerCapture(e.pointerId);
       return;
     }
-    const p = groundHit();
+    // A wall may fill the view above the horizon with no terrain behind it.
+    const mounting = el<HTMLInputElement>('mountNew').checked && ['pine','rock','post','model'].includes(tool);
+    const p = mounting ? new T.Vector3() : groundHit();
     if (!p) return;
     const put = putAt(p);
     if (put) {
