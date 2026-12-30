@@ -2,6 +2,24 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-30 — Job 234 COMPLETE · All 8 old picture faults fixed or verified (`fix/old-picture-faults` @ `4f290adb`)
+
+Base: `origin/main` (`b07b89c9`). Notes checked: still `bd190929`. Moving on to **Job 236** (profiling `> 8 ms` main-thread driving blockers).
+
+### Newly fixed & verified (separate commits: `55ec85ba` examples, `4f290adb` shared `src/`)
+- **Northridge blank shop fronts (`examples/curbside-city/island/islandBuildings.ts`, `55ec85ba`):**
+  - *Root cause:* country shops with Western false fronts (`KIND.front`, `y = l.h - 0.3 .. l.h + 1.4`) hid the pitched-roof signboards behind them from street level, and strong daytime sky wash (`skyMix = 0.30..0.94`) over dim `shopLit = 0.15` washed out display glass.
+  - *Fix:* append matching vertical painted fascia signboards (`tilt = Math.PI / 2`) onto the front face of `KIND.front` inside `islandBuildingSteps` (**0 extra draws**; `planIslandBuildings` left untouched so `curbsideBoards` and `mapIslandLook1to1` stay exact). Tuned daytime ground-floor shop `skyMix` to `0.10..0.58` and `shopLit` day floor `0.15 → 0.42`.
+  - *Verified:* `vitest` (`curbsideBuildings` 8/8, `mapIslandLook1to1` 28/28, `curbsideBoards` 11/11) **47/47 PASS**; P1000 proof `docs/proof/j234/j234_northridge_shops_fixed_webgpu.jpg` (`126 KB`) shows crisp upright `STUMP BAR` / `TRADING POST` signage and clear shelves through display glass.
+- **Over-white Northpass waterfall proof (`docs/proof/j234/j234_waterfall_toned_webgpu.jpg`, `139 KB`, `55ec85ba`):** captured from the pool overlook (`FALLS` `(470, -622)`), confirming smooth blue-teal toned threads and soft foam after `ab3ebfb3`.
+- **Storm Rescue heavy-storm horizon band (verified already fixed on `origin/main`):** captured `external/storm-rescue` on P1000 WebGPU at `stage: 'edda'` (`sea=1, rain=1, hour=20.6`) and dusk storm (`hour=18.6`): smooth dark-slate fog blends sea, stacks, lighthouse, and sky with **0 bright horizon band** and `0` errors.
+- **False motion of crowd bodies (`src/assets/characterBatch.ts`, `4f290adb`):**
+  - *Root cause:* Three.js r186 `instancedMesh()` writes `previousInstanceMatrix * positionGeometry` into `positionPrevious` inside `super.setupPosition`, which `CrowdLambertMaterial.positionNode` never updates — causing false screen-space velocity from both un-skinned bind-pose geometry and per-frame row-compaction index shifts across pedestrians.
+  - *Fix:* assign `positionPrevious.assign(p)` inside `CrowdLambertMaterial.setupPosition` when `builder.needsPreviousData()` is true (exact camera reprojection velocity, 0 extra memory/draws).
+  - *Verified:* `tsc --noEmit` + `tsc -p tsconfig.examples.json` **0 errors**; `vitest` (`characterBatch` 7/7, `curbsideNodeMaterials` 11/11, `livelyFaces` 29/29, `curbsideHeadroom` 15/15) **62/62 PASS**; P1000 WebGPU `view: 'velocity'` while stationary (`0 km/h`): `j234_crowd_vel_before_webgpu.jpg` (`31 KB`, glowing magenta/tan/green crowd silhouettes) → `j234_crowd_vel_after_webgpu.jpg` (`27 KB`, **solid zero / black** while genuine moving cars ahead keep their velocity vectors).
+
+---
+
 ## 2026-12-30 — Job 233 DONE · Fire & smoke (`feat/fire-smoke-main` @ `a116463e`) and Test Lake lawn (`feat/grass-testlake-main` @ `d63071b4`)
 
 Both branches rebase/merge cleanly against `origin/main` (`b07b89c9`); original `origin/feat/fire-smoke` and `origin/feat/grass-testlake` left untouched. Notes checked: still `bd190929`.
