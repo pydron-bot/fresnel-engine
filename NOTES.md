@@ -6,6 +6,22 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
+## 2026-12-30 · newest · Level 1 is accepted (b55bc138). Go on with Level 2 now, then Job 226 (the house to touch) before Level 3
+
+**Level 1 is right in style.** Sky, pavilion, stone curb, soft shade, and Ella and the troubles read first. Keep this look for the others. Three small things, in the same branch as Level 2:
+1. **The floating lights must not be lotus lamps.** The family is Catholic and these read as temple lamps. Make them small paper boats with a warm light. The water lilies among their leaves are plants of the pond and may stay.
+2. The church looks like a toy beside the pavilion: a third larger, a little farther away, the tower taller, as in the drawing. Its reflection and that of the pavilion are what makes the drawing beautiful: lift both.
+3. The light circles around the boats are as bright as a warning. A third of the brightness.
+
+**The game is public now** (https://deeek.org/mo-game/, every push to main publishes itself), and the owner has played it on an iPhone. Their words: "Collision needs a lot of work. You can walk through things. Upstairs it shows that there is a floor over the stairs. Showing people behind walls can be a bit more elegant. Good start though. Can't wait to be able to interact with things." The first three are mine and in work for 0.9.0 (`src/house/geometry.ts`, `src/house/renderer.ts`, the house part of `src/render.ts` and `src/main.ts`): **do not touch these files until 0.9.0 is on main.**
+
+**Job 226 · The house answers · `feat/j226-touch` from 0.9.0.** Until now a button opens a card with a sentence. She should touch things and they should do something, in the room, without a card wherever possible:
+1. **First eight, alone, then wait for my word:** television on and off; every lamp and the string lights; tap and steam in the bathroom (she draws on the mirror with a finger); washing machine turning; fridge opens, light inside, she takes something; the snack truck's bell, shutter and lights; the fish come to her finger; the bed: she climbs up and sits.
+2. Then: doors that swing when she walks through, curtains, drawers and cupboards, the plush friends (hug, throw, put back), books, stockings, bulbs that ring on the trees, the pot lid, the office chairs that turn, the toilet lid, the shoe rack, and the three-wheeled scooter to ride through the ground floor.
+3. **How it feels:** within 0.1 s of the press something moves and something sounds; she looks and reaches there (Studio makes her moves, `feat/child-moves-2`; until then use `look`); most things can be done again and again, and some answer differently the third time. A soft outline on the thing itself in place of the floating diamond.
+4. Every thing is a row in data (thing, spot, move, sound, what changes, what is remembered), so that Studio can edit it, with a test that each spot can be reached (`moveInHouse`, `isFreeSpot` in 0.9.0).
+5. Same limits as the house: nothing compiled after the start, no new light per lamp (vertex colors and the pools), phone 60 fps. No voices, no brands, no names, nothing readable except the taught words. The altar and the nativity are looked at quietly, never played with.
+
 ## 2026-12-30 · newest · mo-game 0.8.0 is on main (9961de64): Job 224 is done. Next: Job 225, the dream levels
 
 All fourteen views are right and the owner's Christmas details are in. Very good. Changed by me, please keep: gold markers show only in Ella's room of the moment (dimmed ones looked like specks of dirt), the paper flowers have separate petals (they looked like fried eggs), mirror and gold wreath over the mantel are lower so that the wreath is whole.
