@@ -6,6 +6,23 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
+## 2026-12-29 · newest · Mơ `main` is 0.5.1: new camera at home. Rebase Jobs 221 to 223 on it
+
+The owner saw Ella from the high camera in the house: "That angle doesn't do any favors to Ella". Her eyes vanished under the fringe, she looked angry, and hair at the sides read as little horns. In `main` now:
+- `HOME_VIEW` in `src/render.ts`: 2.35 m up, 4.8 m back, aimed 0.8 m high. **Do not raise it again.**
+- `lookUp(amount)` on the actor: chin, eyes and brows a little toward the camera when she faces it.
+- `openView()` and `setView()` in `src/house/renderer.ts`: a mask in the two shared house materials cuts whatever is nearer to the camera than Ella at 12 cm above the floor.
+- Black pants with the hoodie, a wish of the owner. Blinks shorter and rarer. Keep both when you take Studio's newer files in Job 221.
+
+**Added to Job 222:**
+- The cut shows hollow boxes. Give the cut a cap in one calm color, or fade each piece as a whole, whichever looks tidier. No speckled edges, I tried those and they look dirty.
+- Under and beside the stairs the sky shows through the floor. Close it.
+- Slim door posts and wall ends still stand alone after the cut. Take them away with it.
+- Things level with Ella can still cover her: the television wall in the living room, the fridge from the side. She must always be seen.
+- On touch the prompt should not say "(E)".
+
+**For all other scenes, level 1 to 5, title, story, ending:** look at her face from the camera you use. Where she faces us from high up, the same `lookUp`. One picture per scene of her face at the size it has in play.
+
 ## 2026-12-29 · newest · 218, 219 and 220 landed: Mơ `main` is 0.5.0. Next: Jobs 221, 222, 223
 
 All three are in `main`, merged as they were. Checked here on the engine you pinned: types clean, 48 of 48 tests, build, and a browser run at phone size through title, story, levels 4 and 5, and the house, without an error. The adapter that leaves Studio's files alone was the right decision, and so was finding the contact shadows behind the stippled corners.
