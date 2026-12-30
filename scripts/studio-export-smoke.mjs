@@ -96,7 +96,7 @@ try {
     await page.goto(studio.resolvedUrls.local[0] + 'studio/home.html');
     await page.tap('#project-new');
     await page.getByLabel('Name', { exact: true }).fill(name);
-    await page.getByLabel('Template', { exact: true }).selectOption(key);
+    await page.getByRole('combobox', { name: 'Template', exact: true }).selectOption(key);
     if (key === 'drive') await shot('new');
     await action('Create');
     await page.waitForURL('**/project.html?id=p-*');

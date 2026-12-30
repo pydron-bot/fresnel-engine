@@ -31,7 +31,7 @@ try {
   await page.goto(studio.resolvedUrls.local[0] + 'studio/home.html');
   await page.tap('#project-new');
   await page.getByLabel('Name', { exact: true }).fill('Harbour Sprint');
-  await page.getByLabel('Template', { exact: true }).selectOption('drive');
+  await page.getByRole('combobox', { name: 'Template', exact: true }).selectOption('drive');
   await tap('Create');
   await page.waitForURL('**/project.html?id=p-*');
   for (const label of ['Web page', 'Single file', 'Installable web app']) {
