@@ -147,6 +147,7 @@ export default defineConfig({
         studioTrees: resolve(__dirname, 'examples/studio/trees.html'),
         studioShell: resolve(__dirname, 'examples/studio/shell.html'),
         studioProject: resolve(__dirname, 'examples/studio/project.html'),
+        studioRooms: resolve(__dirname, 'examples/studio/rooms.html'),
         worlds: resolve(__dirname, 'examples/studio/world.html'),
         studio: resolve(__dirname, 'examples/studio/index.html'),
         roadmap: resolve(__dirname, 'examples/features/roadmap/index.html'),
