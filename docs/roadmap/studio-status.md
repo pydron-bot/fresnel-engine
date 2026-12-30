@@ -1,5 +1,11 @@
 # Studio work log
 
+## 85 · LOCAL Fresnel feat/studio-job-85 6908c8a7 · from main b07b89c9
+
+- The guide dynamically imported the entire experimental entry inside the timed example. A fresh single-file run spent 4,112 ms inside that test. It now uses a static public import, like the guide. Cold run with --no-cache spent 4.56 s collecting and 40 ms in the test. All three world suites passed, 78 tests including the 256-tile round trip.
+- Night watch places the finish at z = −16.6, with a 1.5 m approach zone. The inspector rounds to tenths, so it could show −15.0 and let go of Forward before reaching −15.1. The test still checks the position and Patrol and now holds the key or finger until Play signals Finish. No timeouts changed.
+- Build passed. scripts/studio-guards-smoke.mjs passed on phone and desktop, including byte-identical Studio and CLI output and winning offline. Local capture .studio-local/s85b/guards/phone-past.png shows Patrol at −15.3 with Finish. No push until a destination is authorized.
+
 ## 84 · LOCAL feat/studio-ship 3edf325 · depends on Mơ feat/scenes-act and feat/music-world
 
 No destination was named for 84. The integration is local in mo-studio-ship. Please name a branch in the notes for publication.
