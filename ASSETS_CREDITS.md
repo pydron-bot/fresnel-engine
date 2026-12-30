@@ -4,6 +4,38 @@ Every file shipped under `examples/public/assets/` is listed here (by path or gl
 from: a third-party pack and its licence, or the script that generates it. `tests/assetCredits.test.ts` fails when a
 file there has no entry.
 
+## Studio character study
+
+[Study sheet](docs/benchmarks/studio-person/study.jpg). OpenAI ImageGen, 2026-12-29 UTC. The [Terms of Use, Content](https://openai.com/policies/terms-of-use/) and [Services Agreement §4](https://openai.com/policies/services-agreement/) assign OpenAI's rights in the output to the user or customer to the extent the law permits. On that basis the project can distribute its original results under MIT to the extent it owns those rights. This does not guarantee copyright, exclusivity or clearance of third-party rights. The sheet is AI-generated, from the text below alone. No real person's likeness was requested.
+
+> Create an original digital character artist's reference sheet for modeling a 3D video game character, entirely imaginary adult woman aged 31, no resemblance to any real person. Landscape 3:2 image. Precisely TWO side-by-side aligned closeup portraits showing exactly the same person, LEFT an EXACTLY FRONTAL view looking straight at the camera with a level head, RIGHT an EXACTLY SIDE PROFILE view looking LEFT. Zero tilt, no perspective distortion, orthographic lens, same scale with eye heights matching. Portraits tightly cropped to the tops of the heads, neck and the top edge of a plain dark pine green high crewneck T-shirt. Plain warm pale grey studio background. Natural, realistic and very appealing. Woman with peach olive skin, small irregular freckles on her cheeks and across her nose, soft round cheekbones, a beautiful softly tapered oval heart-shaped face with a neat rounded chin, kind expressive olive hazel eyes, shaped medium-thick dark brown brows, fine dark eyelashes and a lightly upturned nose. Well-proportioned subtle muted rose lips CLOSED gently touching, relaxed neutral face. A hint of cheek blush, matte, natural subtle pores, no noticeable makeup. Rich chestnut brown hair swept away from the face, pulled back behind the crown, tucked behind both ears so you see both ears, full forehead jaw and hairline with scattered baby hairs exposed, NO loose strands in front of any skin. Flat bright even diffuse front studio light like a diffuse albedo reference, no harsh shadows, no dramatic highlights, pin-sharp details. No jewelry, no text, no labels, no dividing line. This is a fictional synthetic character.
+
+Only the diffuse texture baked with `scripts/studio-skin.mjs` ships to the portrait viewer.
+
+### Full-body study
+
+[Four neutral views](docs/benchmarks/studio-person/body/study.jpg). OpenAI ImageGen, 2026-12-29 UTC, text alone, same output rights as above. I chose the second returned sheet for the agreement of the cuff, hip and shoe positions. The image stays in docs. The garment uses the existing material shelf's cotton and denim in metres.
+
+> Create a clean 3D modeler's whole-body reference sheet for a fictional 31 year old adult woman 1.70 m tall. A precise lineup of FOUR full-length views aligned head to shoe soles: front view, exact left-facing side view, three-quarter front view and back view of the same person, same flat-footed neutral standing A pose with hands a little away from her hips, fingers relaxed. Same scale, long lens, plain cream backdrop, flat soft bright shadowless illumination. Tall scale ruler with simple ticks at far left. Natural realistic build, slim shoulders, soft oval face with freckles, hazel eyes, loose chestnut wavy bob, slightly off-center part. Wearing a fitted long-sleeve dark pine green crewneck jersey to the upper hip with plain ribbed cuffs, deep indigo straight-leg twill trousers with two back patch pockets, off-white leather lace-up low sneakers with gum soles. No accessories. Bare hands. Adult, fully clothed, imaginary. No logos, words, brand marks, watermarks or labels. Landscape 3:2.
+
+### Teal sedan
+
+[Selected study](docs/benchmarks/from-pictures/sedan/study.jpg). OpenAI ImageGen, 2026-12-29 UTC, text only. The Studio character study section above records the output terms. No logos or readable brands were visible in the chosen views. This sheet stays in the docs.
+
+> Industrial design turnaround sheet of ONE invented unbranded midsize four-door sedan 4.86 metres long with a long shallow hood, metallic petrol teal paint, very restrained shoulder lines, rounded sculpted wheel arches perfectly tangent to the front fender, short deck lid, slim horizontal white headlamp clusters above a broad low dark mesh grille, two narrow red tail lamps, clear untinted side glass, warm caramel leather seats and dark dashboard visible through it, silver eight spoke alloy wheels, flush body-colour handles. No emblems or ornament, plain blank license plate areas. Exactly the SAME model in four distinct panels, all wheels straight. Upper left perfectly orthographic LEFT SIDE view facing LEFT. Upper right exact FRONT VIEW, lower left FRONT THREE QUARTER looking towards left, lower right exact REAR VIEW. Long lens, plain pale gray seamless background, broad even shadowless soft white light, minimal reflections. A small black 1 m ruler with ticks below the side view. No people, no letters, no graphics, no labels or readable text anywhere, NO badges or logos. Clear spacing, landscape 3:2.
+
+### Walking shepherd
+
+[Selected study](docs/benchmarks/from-pictures/dog/study.jpg). OpenAI ImageGen, 2026-12-29 UTC, text only. The Studio character study section above records the output terms. No logos or readable brands were visible in the chosen views. This sheet stays in the docs.
+
+> Create an animal sculptor's orthographic turnaround study of a single adult sable shepherd dog, standing on all fours in a natural balanced square stance, relaxed attentive look, mouth closed. Four precisely matched views of the SAME dog on a warm off-white backdrop with even flat soft light, no dramatic shadows, long lens. Upper left is an exact full left-facing side view showing the complete dog from nose to tail tip, with a ticked scale bar showing shoulder height 62 cm just beside it. Upper right straight on front. Lower left front three-quarter with head facing left, lower right rear view. Deep black and brown saddle, cinnamon tan legs, warm eyebrows, erect triangular ears, glossy amber brown eyes, black nose and mask, strong ruff, feathery black-tipped tail relaxed down to hock. Realistic adult dog anatomy and short dense coat. No collar or harness, no humans or other animals. No words, no brands, no watermark, no logos or labels. Landscape 3:2. Leave clean negative space between views.
+
+### Diner pieces
+
+[Selected study](docs/benchmarks/from-pictures/diner/study.jpg). OpenAI ImageGen, 2026-12-29 UTC, text only. The Studio character study section above records the output terms. No logos or readable brands were visible in the chosen views. This sheet stays in the docs.
+
+> An original retro roadside diner furniture design study sheet. Landscape format, warm light gray background, perfectly flat even studio light, clean detailed product design visualization, long-lens orthographic views. Four orderly horizontal rows, three equally spaced columns. In EACH row show EXACTLY THE SAME SINGLE OBJECT three times in this order: direct front elevation from the customer side, pure right side elevation, three-quarter front product view. Rows can be at different scales to show details. A small plain line of tick marks to left for scale, no numbers. Keep all objects aligned upright, entire object visible in each cell, generous gaps. Row one: a single freestanding two-seat diner booth bench 1.32 m wide on a recessed black plinth, deep cherry red glossy vinyl upholstery, contrasting ivory piping, fluted backrest, rounded padded corners. No table. Row two: a single diner stool, 75 cm tall, one round cherry red padded disc seat with an ivory welt and chrome skirt, on one chrome pedestal with circular chrome footrest and flared round chrome base. No backrest. Row three: freestanding 1.55 m wide waist high payment counter with rounded ivory laminate slab and ribbed stainless trim, sea glass turquoise fluted front, dark wood toe kick, one small mint vintage mechanical cash register with cream buttons on the countertop, no other objects. Row four: one freestanding wall sign shown without wall, an oval midnight blue enamel backplate 90 cm wide with glowing neon line illustration of a warm ivory coffee cup with steam, turquoise oval and coral accent saucer. Give the sign a little thickness. No letters, words, digits, branding, logos, symbols besides the drawn cup, or people anywhere on the sheet. No scenery, no cast shadows. For the bench use three cream scalloped panels above the vertical ruby fluting. Keep the chrome trim horizontally aligned along the base.
+
 ## Curbside street detail
 
 Original meshes generated in Blender 5.2.3. The source scripts in `scripts/blender/` require no external art.
@@ -11,6 +43,7 @@ Original meshes generated in Blender 5.2.3. The source scripts in `scripts/blend
 - `curbside/materials/shops-*.webp` from `curbside_shops.py`. Antigravity generated the original interiors. See [shop sources and rebuild instructions](scripts/blender/shops/README.md).
 - `curbside/materials/freight.webp` from `node scripts/blender/bake-freight.mjs`. Original freight markings generated by `freightPaint.ts` with Antigravity.
 - Other `curbside/materials/*.webp` and `curbside/materials/manifest.json` from `curbside_materials.py`. Antigravity generated the six original source tiles. See [source notes and rebuild instructions](scripts/blender/source/README.md).
+- `curbside/shaders/*.json` from `node scripts/curbside-shader-book.mjs`: the game's own shaders, written down as it compiles them
 - `curbside/coachwork.glb` from `curbside_vehicles.py`
 - `curbside/canopy.glb` from `curbside_foliage.py`
 - `curbside/facades.glb` from `curbside_facades.py`
@@ -206,3 +239,27 @@ The granite, cedar and asphalt base colors in `examples/bay/` were generated wit
 ## TETHER deployment
 
 `examples/tethered/src/orbit.webp` is original generated key art for this release, created with OpenAI image generation. The in-game ringed planet, atmosphere and orbit effects use the real-time renderer.
+
+## Procedural animals, effects & Exit 195 town (`feat/night-2`)
+
+- **Animals from rules** (`src/experimental/animals/`, `examples/features/animals/`, `examples/night-drive/world/deerHost.ts`): original procedural SDF meshes, fur profiles and gait solvers written for this repository; no external models or textures.
+- **Effects system v1** (`src/experimental/effects/`, `examples/features/effects-system/`): original `EffectFile` schema, WebGPU compute / CPU runners and twelve procedural presets written for this repository; no external flipbooks or textures. Format commit `1a8c063a` matches Studio's `feat/together-3`.
+- **Exit 195 town (`St. James, MO`)** (`examples/town-study/`, `examples/night-drive/world/exitTownHost.ts`, `src/experimental/town{Plan,Blocks}.ts`): road alignment and elevation derived from the existing Overture Maps / OpenStreetMap (`ODbL 1.0`) and USGS lidar route data credited above; building layouts, shop names and signs are procedurally generated and fictional.
+
+## Showcase pages (`feat/wow-2`)
+
+- **Take hold of time (`rewind`)** (`src/experimental/rewind/`, `examples/features/rewind/`): original physics delta-tape rewind system and procedural two-car crash demo; no external models or textures.
+- **Supercell storm (`storm`)** (`src/experimental/storm/`, `examples/features/storm/`): original seeded wind field, volumetric Rankine tornado funnel, prairie farmstead, and red gambrel barn using Fresnel's procedural `buildings`, `collapse`, and `hyperTrees` modules; no external models or textures.
+- **Evening street (`evening-street`)** (`src/experimental/{weathering,deepSurfaces,portals,glass,filmCamera}/`, `examples/features/evening-street/`): original procedural brick/granite-sett parallax relief, weathering, mirror/doorway portals, refracting bar glass, and subtle 35 mm film grade using Fresnel's procedural `buildings`, `vehicles`, and `hyperTrees` modules; no external models or textures.
+
+## Studio starter texture sets
+
+The two sources below are [Poly Haven CC0 assets](https://polyhaven.com/license), checked 2026-12-29.
+Only the texture maps are included. The editor loads a set on request and saves the chosen pictures with the material.
+
+- `examples/studio/shell/sets/brick_*` comes from [Brick Wall 001](https://polyhaven.com/a/brick_wall_001). Use the original [1K JPEG files](https://api.polyhaven.com/files/brick_wall_001) named `brick_wall_001_{diffuse,nor_gl,arm,displacement}_1k.jpg`.
+- `examples/studio/shell/sets/deck_*` comes from [Wood Floor Deck](https://polyhaven.com/a/wood_floor_deck). Use the original [1K JPEG files](https://api.polyhaven.com/files/wood_floor_deck) named `wood_floor_deck_{diff,nor_gl,arm,disp}_1k.jpg`.
+
+Run `node scripts/pack-studio-textures.mjs <folder-of-originals>` to pack both sets for phones.
+Each repeat is 384 × 384 pixels. Color uses WebP. NormalGL, ORM (occlusion, roughness, metalness)
+and height use PNG to avoid adding compression artifacts between data channels.

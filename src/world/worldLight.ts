@@ -416,7 +416,7 @@ export function powerAt(xz: N): N {
 
 /** A material's own glow goes out with the power where it stands (lamp bulbs, neon). */
 export function addPowerCut(material: THREE.NodeMaterial): void {
-  fx(material).add({ id: 'power-cut', slots: { emissive: (prev) => (prev as N).mul(powerAt(positionWorld.xz)) } });
+  fx(material).add({ id: 'power-cut', shape: 'power-cut', slots: { emissive: (prev) => (prev as N).mul(powerAt(positionWorld.xz)) } });
 }
 
 /** Smoothstepped tileable UV for `worldNoise` (laid-out function so every `ubNoise` call adds 3 nodes instead of 16). */
@@ -598,8 +598,8 @@ export function streetLight(wpIn: N, nIn: N): N {
 }
 
 const wgslSirenWash = wgsl(`
-fn feSirenWash(wp: vec3<f32>, n: vec3<f32>, s0: vec4<f32>, s1: vec4<f32>, s2: vec4<f32>, s3: vec4<f32>, time: f32, night: f32) -> vec3<f32> {
-  if (s0.z <= 0.0) { return vec3<f32>(0.0); }
+fn feSirenWash(wp: vec3<f32>, n: vec3<f32>, s0: vec4<f32>, s1: vec4<f32>, s2: vec4<f32>, s3: vec4<f32>, time: f32, night: f32, mask: f32) -> vec3<f32> {
+  if (mask <= 0.5 || s0.z <= 0.0) { return vec3<f32>(0.0); }
   var sum = 0.0;
   for (var i: i32 = 0; i < ${SIREN_SLOTS}; i = i + 1) {
     var s = s0;
@@ -623,8 +623,8 @@ fn feSirenWash(wp: vec3<f32>, n: vec3<f32>, s0: vec4<f32>, s1: vec4<f32>, s2: ve
 `);
 
 const glslSirenWash = glsl(`
-vec3 feSirenWash(vec3 wp, vec3 n, vec4 s0, vec4 s1, vec4 s2, vec4 s3, float time, float night) {
-  if (s0.z <= 0.0) { return vec3(0.0); }
+vec3 feSirenWash(vec3 wp, vec3 n, vec4 s0, vec4 s1, vec4 s2, vec4 s3, float time, float night, float mask) {
+  if (mask <= 0.5 || s0.z <= 0.0) { return vec3(0.0); }
   float sum = 0.0;
   for (int i = 0; i < ${SIREN_SLOTS}; i++) {
     vec4 s = i == 0 ? s0 : (i == 1 ? s1 : (i == 2 ? s2 : s3));
@@ -648,7 +648,7 @@ vec3 feSirenWash(vec3 wp, vec3 n, vec4 s0, vec4 s1, vec4 s2, vec4 s3, float time
  * Police light bars washing what's round them red and blue (`ubSirenWash`), on the cars' own strobe (blue the first
  * half of each 0.4 s, red the second), fading out over about 20 m; brighter at night.
  */
-export function sirenWash(wpIn: N, nIn: N): N {
+export function sirenWash(wpIn: N, nIn: N, mask: N = float(1)): N {
   return new DualWorldLightNode('sirenWash', 'vec3', wgslSirenWash, glslSirenWash, [
     vec3(wpIn),
     vec3(nIn),
@@ -658,13 +658,14 @@ export function sirenWash(wpIn: N, nIn: N): N {
     worldLight.sirens.element(3),
     worldLight.time,
     worldLight.night,
+    float(mask),
   ]);
 }
 
 const wgslBlastFlash = wgsl(`
-fn feBlastFlash(wp: vec3<f32>, n: vec3<f32>, b0: vec4<f32>, b1: vec4<f32>) -> vec3<f32> {
+fn feBlastFlash(wp: vec3<f32>, n: vec3<f32>, b0: vec4<f32>, b1: vec4<f32>, mask: f32) -> vec3<f32> {
   var sum = 0.0;
-  if (b0.z > 0.0 || b1.z > 0.0) {
+  if (mask > 0.5 && (b0.z > 0.0 || b1.z > 0.0)) {
     for (var i: i32 = 0; i < ${BLAST_SLOTS}; i = i + 1) {
       let b = select(b1, b0, i == 0);
       if (b.z > 0.0) {
@@ -681,9 +682,9 @@ fn feBlastFlash(wp: vec3<f32>, n: vec3<f32>, b0: vec4<f32>, b1: vec4<f32>) -> ve
 `);
 
 const glslBlastFlash = glsl(`
-vec3 feBlastFlash(vec3 wp, vec3 n, vec4 b0, vec4 b1) {
+vec3 feBlastFlash(vec3 wp, vec3 n, vec4 b0, vec4 b1, float mask) {
   float sum = 0.0;
-  if (b0.z > 0.0 || b1.z > 0.0) {
+  if (mask > 0.5 && (b0.z > 0.0 || b1.z > 0.0)) {
     for (int i = 0; i < ${BLAST_SLOTS}; i++) {
       vec4 b = i == 0 ? b0 : b1;
       if (b.z > 0.0) {
@@ -700,12 +701,13 @@ vec3 feBlastFlash(vec3 wp, vec3 n, vec4 b0, vec4 b1) {
 `);
 
 /** An explosion's flash on what's round it (`ubBlastFlash`): hot orange-white, out to about 30 m. */
-export function blastFlash(wpIn: N, nIn: N): N {
+export function blastFlash(wpIn: N, nIn: N, mask: N = float(1)): N {
   return new DualWorldLightNode('blastFlash', 'vec3', wgslBlastFlash, glslBlastFlash, [
     vec3(wpIn),
     vec3(nIn),
     worldLight.blasts.element(0),
     worldLight.blasts.element(1),
+    float(mask),
   ]);
 }
 
@@ -982,6 +984,18 @@ export interface WorldLightOptions {
 /** The feature id `addWorldLight` adds (once per material). */
 export const WORLD_LIGHT_FEATURE = 'world-light';
 
+const worldLightMasks = new WeakMap<THREE.Material, THREE.Vector2>();
+let sharedWorldLightMask: N = null;
+function worldLightMaskUniform(): N {
+  if (!sharedWorldLightMask) {
+    const fallbackMask = new THREE.Vector2(0, 0);
+    sharedWorldLightMask = (uniform(new THREE.Vector2(0, 0)) as N)
+      .onReference(({ material }: { material: THREE.Material }) => material)
+      .onObjectUpdate(({ material }: { material: THREE.Material }) => worldLightMasks.get(material) ?? fallbackMask);
+  }
+  return sharedWorldLightMask;
+}
+
 /**
  * Light `material` by the street lamps and car headlights (and optionally the light bars and blasts) at night:
  * `emissive += albedo × light`, as the original's `totalEmissiveRadiance += diffuseColor.rgb * ubStreetLight(...)`.
@@ -992,17 +1006,18 @@ export function addWorldLight(material: THREE.NodeMaterial, opts: WorldLightOpti
   if (set.has(WORLD_LIGHT_FEATURE)) return;
   // Marked so a `material.clone()` (which keeps the composed nodes, and copies `userData`) isn't lit twice.
   material.userData.worldLight = true;
+  worldLightMasks.set(material, new THREE.Vector2(opts.sirens ? 1 : 0, opts.blasts ? 1 : 0));
   set.add({
     id: WORLD_LIGHT_FEATURE,
-    shape: () => (opts.headlightTake ? null : `${opts.sirens ? 'sirens ' : ''}${opts.blasts ? 'blasts ' : ''}${headlights === 'surface' ? 'headlights' : ''}`),
+    shape: () => (opts.headlightTake ? null : `${headlights === 'surface' ? 'headlights' : ''}`),
     slots: {
       emissive: (prev) => {
         const wp = standingPosition;
         const n = normalWorld;
+        const mask = worldLightMaskUniform();
         let light: N = streetLight(wp, n);
         if (headlights === 'surface') light = light.add(opts.headlightTake ? headlightWash(wp, n).mul(opts.headlightTake) : headlightWash(wp, n));
-        if (opts.sirens) light = light.add(sirenWash(wp, n));
-        if (opts.blasts) light = light.add(blastFlash(wp, n));
+        light = light.add(sirenWash(wp, n, mask.x)).add(blastFlash(wp, n, mask.y));
         return (prev as N).add((diffuseColor as N).rgb.mul(light));
       },
     },
@@ -1042,15 +1057,28 @@ export function addLivingWindows(material: THREE.NodeMaterial, cellsPerTile = 16
   });
 }
 
+const mistWeights = new WeakMap<THREE.Material, number>();
+let sharedMistWeight: N = null;
+function mistWeightUniform(): N {
+  if (!sharedMistWeight) {
+    sharedMistWeight = (uniform(1) as N)
+      .onReference(({ material }: { material: THREE.Material }) => material)
+      .onObjectUpdate(({ material }: { material: THREE.Material }) => mistWeights.get(material) ?? 1);
+  }
+  return sharedMistWeight;
+}
+
 /**
  * The dawn mist on a material (original `cityMesh.ts` buildings: albedo toward the mist colour by 0.42 × mist, plus
  * a faint glow), `weight` the district weight (1 in the old town and the residential streets, 0.2 elsewhere).
  */
 export function addMorningMist(material: THREE.NodeMaterial, weight: number): void {
-  // Evaluate `worldMist` once per fragment (shared node) instead of once in color and again in emissive.
-  const m = worldMist(positionWorld.xz, standingPosition.y, float(weight)).toVar();
+  mistWeights.set(material, weight);
+  // Evaluate `worldMist` once per fragment (shared node) with a per-material uniform so districts share one build.
+  const m = worldMist(positionWorld.xz, standingPosition.y, mistWeightUniform()).toVar();
   fx(material).add({
     id: 'morning-mist',
+    shape: 'uniform',
     slots: {
       color: (prev) => vec4(mix((prev as N).rgb, worldMistColour(), m.mul(0.42)), (prev as N).a),
       emissive: (prev) => (prev as N).add(worldMistColour().mul(m).mul(0.06)),

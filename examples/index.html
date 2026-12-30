@@ -18,8 +18,7 @@
       header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 14px; margin-bottom: 10px; }
       h1 { font-size: 30px; letter-spacing: 0.3px; color: #7fd8ff; }
       .ver { font-size: 13px; padding: 3px 9px; border-radius: 999px; background: rgba(127,216,255,0.16); color: #bfeaff; }
-      .sub { color: #a7bad0; font-size: 15px; margin-bottom: 26px; line-height: 1.5; }
-      .field { margin:22px 0 16px; background:#112134; border:1px solid #30465b; border-radius:18px; overflow:hidden; }
+      .field { margin:22px 0 36px; background:#112134; border:1px solid #30465b; border-radius:18px; overflow:hidden; }
       .field-feature { display:grid; grid-template-columns:minmax(0,1.65fr) minmax(280px,1fr); }
       #field-photo { display:block; width:100%; height:100%; min-height:290px; object-fit:cover; }
       .field-caption { padding:clamp(18px,2.6vw,30px); align-self:center; }
@@ -27,7 +26,7 @@
       #field-title { font:500 clamp(32px,4vw,45px)/1.1 Georgia,serif; color:#fff5dc; margin:12px 0; }
       #field-description { font-size:15px; line-height:1.55; color:#d3dfec; min-height:6.2em; }
       .field-caption .actions { margin-top:20px; }
-      .field-caption a.btn, .bay-links a.btn { display:inline-flex; align-items:center; min-height:44px; font-size:14px; padding:10px 14px; }
+      .field-caption a.btn { display:inline-flex; align-items:center; min-height:44px; font-size:14px; padding:10px 14px; }
       .field-caption a.btn.primary { background:#ffcf91; color:#112134; border-color:transparent; }
       .field-bar { display:flex; align-items:center; gap:10px; padding:12px; background:#0a1625; }
       .field-bar button { background:none; border:1px solid #45596e; width:44px; height:44px; flex:none; color:white; border-radius:50%; font:24px/1 system-ui; cursor:pointer; touch-action:manipulation; }
@@ -45,41 +44,8 @@
         .field-caption .actions { margin-top:14px; }
         .field-bar { padding:8px; gap:6px; }
         #filmstrip button { height:48px; }
-        .field-caption a.btn, .bay-links a.btn { font-size:13px; padding:10px; }
+        .field-caption a.btn { font-size:13px; padding:10px; }
       }
-      .milestones { margin: 20px 0; }
-      .milestones h2 { font-size:18px; margin-bottom:12px; }
-      .milestones ul { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,205px),1fr)); gap:8px; list-style:none; }
-      .milestones li { display:flex; align-items:center; background:#142538; border:1px solid #32465b; border-radius:9px; padding-left:12px; }
-      .milestones .older { margin-top:10px; }
-      .milestones .older summary { min-height:44px; padding:12px; cursor:pointer; color:#b9d9ee; font-size:14px; border:1px solid #32465b; border-radius:9px; }
-      .milestones .older ul { margin-top:8px; }
-      .milestones li:hover { background:#214056; }
-      .milestones span { color:#f7c882; font-size:12px; font-variant-numeric:tabular-nums; }
-      .milestones a { display:block; flex:1; padding:14px 10px; text-decoration:none; color:#f6faff; font-size:14px; }
-      .milestones a:hover { text-decoration:underline; }
-      .milestones a { min-height:44px; }
-      .milestones a + a { border-left:1px solid #32465b; }
-      .milestones h2 + ul li:nth-child(-n+2) { border-color:#668ca1; background:#18354a; }
-      @media (min-width: 681px) { .milestones li:has(a + a) { grid-column:span 2; } }
-      .milestones li:has(a + a) a { text-align:center; }
-      @media (max-width: 680px) {
-        .milestones ul { grid-template-columns:minmax(0,1fr); }
-        .milestones li, .milestones li:has(a + a) { display:grid; grid-template-columns:78px minmax(0,1fr); grid-column:auto; padding-left:12px; }
-        .milestones li span { grid-column:1; }
-        .milestones li a, .milestones li:has(a + a) a { grid-column:2; text-align:left; font-size:14px; padding:12px 10px; border-left:1px solid #32465b; overflow-wrap:break-word; }
-        .milestones a + a { border-top:1px solid #32465b; }
-      }
-      .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr)); gap: 18px; }
-      .card {
-        display: flex; flex-direction: column; justify-content: space-between;
-        background: rgba(16, 24, 38, 0.84); border: 1px solid rgba(255,255,255,0.12);
-        border-radius: 14px; padding: 20px; transition: transform 0.16s, border-color 0.16s, background 0.16s;
-      }
-      .card:hover { transform: translateY(-3px); border-color: rgba(127,216,255,0.55); background: rgba(22, 34, 54, 0.92); }
-      .tag { font-size: 11px; text-transform: uppercase; letter-spacing: 0.7px; color: #f6c478; margin-bottom: 6px; }
-      .card h2 { font-size: 18px; margin-bottom: 8px; }
-      .card p { font-size: 13px; color: #b7c6d8; line-height: 1.5; margin-bottom: 14px; }
       .actions { display: flex; gap: 8px; flex-wrap: wrap; }
       a.btn {
         text-decoration: none; font-size: 12.5px; font-weight: 600;
@@ -90,8 +56,8 @@
       a.btn.auto { background: rgba(15, 157, 120, 0.28); border-color: rgba(94, 242, 200, 0.5); color: #bfffe9; }
       a.btn:hover { filter: brightness(1.15); }
       /* What's new: CHANGELOG.md (hub/changelog.ts). */
-      .news { margin-top: 44px; }
-      .news h2.sec { font-size: 21px; color: #7fd8ff; margin-bottom: 6px; }
+      .news { scroll-margin-top:12px; }
+      .news h2.sec { font-size: 22px; margin-bottom: 6px; }
       .news .sec-sub { color: #a7bad0; font-size: 13.5px; margin-bottom: 16px; }
       .news .sec-sub a { color: #bfeaff; }
       .rels { display: flex; flex-direction: column; gap: 10px; }
@@ -131,19 +97,6 @@
         .rel-heads { flex-basis: 100%; }
         .rel-body { padding: 0 14px 14px 22px; }
       }
-      .game-pair {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin:20px 0 32px}
-      .game-pair article {min-width:0;background:#101e30;border:1px solid #32445c;border-radius:14px;overflow:hidden;display:flex;flex-direction:column}
-      .game-pair img {width:100%;aspect-ratio:16/9;object-fit:cover;display:block}
-      .game-pair h2 {margin:15px 18px 3px;font-size:21px}
-      .game-pair h2 small {color:#66dec5;font-size:13px;white-space:nowrap}
-      .game-pair p {color:#bfcede;line-height:1.5;margin:4px 18px 16px;font-size:15px;flex:1}
-      .game-pair .actions {margin:0 18px 18px;flex-wrap:wrap}
-      .game-pair .btn {white-space:normal;text-align:center}
-      @media(max-width:685px){.game-pair{grid-template-columns:1fr}.game-pair h2{font-size:19px}}
-      .tryouts { margin:0 0 32px; background:#101e30; border:1px solid #32445c; border-radius:14px; padding:18px; }
-      .tryouts-head { display:flex; flex-wrap:wrap; align-items:center; gap:6px 16px; margin-bottom:14px; }
-      .tryouts-head h2 { font-size:21px; }
-      .tryouts-head p { flex:1 1 260px; color:#bfcede; font-size:15px; line-height:1.45; }
       .tiles { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; margin-bottom:14px; }
       .tiles a { display:flex; flex-direction:column; min-width:0; text-decoration:none; color:#eef4fc; background:#0b1726; border:1px solid #32445c; border-radius:11px; overflow:hidden; }
       .tiles a:hover, .tiles a:focus-visible { border-color:#ffcf91; }
@@ -154,11 +107,48 @@
       .tiles a:first-child { grid-column:span 2; grid-row:span 2; }
       .tiles a:first-child img { flex:1 1 0; min-height:0; }
       .tiles a:first-child b { font-size:18px; }
-      .tiles .wide { grid-column:span 2; }
-      .tiles .wide img { flex:1 1 0; min-height:0; aspect-ratio:16/5; }
-      .tryouts a.btn { display:inline-flex; align-items:center; min-height:44px; font-size:13.5px; }
-      @media(max-width:860px){.tiles{grid-template-columns:repeat(2,minmax(0,1fr))}.tiles a:first-child{grid-row:auto}.tiles a:first-child img{flex:none;aspect-ratio:8/5}.tiles .wide img{flex:none}}
-      @media(max-width:420px){.tryouts{padding:14px 12px}.tiles{gap:9px}.tiles b{font-size:14px;margin:9px 9px 3px}.tiles span{margin:0 9px 10px}}
+      @media(max-width:860px){.tiles{grid-template-columns:repeat(2,minmax(0,1fr))}.tiles a:first-child{grid-row:auto}.tiles a:first-child img{flex:none;aspect-ratio:8/5}}
+      @media(max-width:420px){.tiles{gap:9px}.tiles b{font-size:14px;margin:9px 9px 3px}.tiles span{margin:0 9px 10px}}
+      header { align-items:center; margin-bottom:18px; }
+      header nav { margin-left:auto; display:flex; flex-wrap:wrap; }
+      header nav a { color:#d3e4f4; text-decoration:none; font-size:14.5px; font-weight:600; padding:12px 11px; border-radius:8px; }
+      header nav a:hover, header nav a:focus-visible { background:rgba(255,255,255,0.08); color:#fff; }
+      .part { margin:0 0 44px; scroll-margin-top:12px; }
+      .part-head { display:flex; align-items:center; gap:6px 16px; margin-bottom:14px; }
+      .part-head h2 { font-size:22px; flex:1; }
+      a.btn, .where summary { display:inline-flex; align-items:center; min-height:44px; font-size:14px; padding:9px 15px; }
+      .cards { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; }
+      .cards article { min-width:0; background:#101e30; border:1px solid #32445c; border-radius:14px; overflow:hidden; display:flex; flex-direction:column; }
+      .cards img { width:100%; height:auto; aspect-ratio:16/9; object-fit:cover; display:block; }
+      .cards h3 { margin:15px 18px 3px; font-size:20px; }
+      .cards h3 small { color:#66dec5; font-size:13px; white-space:nowrap; }
+      .cards p { color:#bfcede; line-height:1.5; margin:4px 18px 16px; font-size:15px; flex:1; }
+      .cards .actions { margin:0 18px 18px; align-items:flex-start; }
+      .where { flex:1 1 200px; }
+      .where summary { cursor:pointer; color:#b9d9ee; font-weight:600; border:1px solid rgba(255,255,255,0.16); border-radius:8px; list-style:none; }
+      .where summary::-webkit-details-marker { display:none; }
+      .where summary::after { content:'▾'; margin-left:8px; color:#7fd8ff; }
+      .where[open] { flex-basis:100%; }
+      .where[open] summary::after { content:'▴'; }
+      .where div { display:flex; flex-wrap:wrap; margin-top:8px; }
+      .where div a, .more-demos a { color:#eef4fc; text-decoration:none; }
+      .where div a { font-size:14px; padding:12px 14px 12px 0; min-height:44px; }
+      .where div a:hover { text-decoration:underline; }
+      .more-demos { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); column-gap:28px; list-style:none; }
+      .more-demos a { display:block; min-height:44px; padding:11px 2px; border-top:1px solid #26384c; }
+      .more-demos a:hover b { text-decoration:underline; }
+      .more-demos b { display:block; font-size:15px; }
+      .more-demos span { font-size:13.5px; line-height:1.4; color:#a9bace; }
+      @media(max-width:685px) {
+        body { padding:20px 16px; }
+        header { gap:4px 12px; margin-bottom:12px; }
+        header h1 { font-size:26px; }
+        header nav { margin:0 -9px; flex-basis:100%; }
+        header nav a { padding:12px 9px; }
+        .field { margin-top:0; }
+        .part { margin-bottom:36px; }
+        .cards, .more-demos { grid-template-columns:minmax(0,1fr); }
+      }
     </style>
   </head>
   <body>
@@ -166,11 +156,13 @@
       <header>
         <h1>Fresnel Engine</h1>
         <span class="ver">v%VITE_APP_VERSION%</span>
-        <a class="btn" style="margin-left:auto" href="./docs/index.html">📖 Documentation</a>
-        <a class="btn" href="./learn/index.html">API reference</a>
-        <a class="btn" href="#games">Play games</a>
-        <a class="btn" href="./replay/index.html">Replay</a>
-        <a class="btn" href="#changelog">What’s new</a>
+        <nav aria-label="On this page">
+          <a href="#games">Games</a>
+          <a href="#features">Features</a>
+          <a href="#make">Make</a>
+          <a href="./docs/index.html">Docs</a>
+          <a href="#news">News</a>
+        </nav>
       </header>
       <section class="field" id="field-guide" aria-label="Interactive engine showcase">
         <div class="field-feature">
@@ -193,340 +185,134 @@
           <button id="field-next" aria-label="Next scene">›</button>
         </div>
       </section>
-      <div class="actions bay-links">
-        <a class="btn" href="./bay/index.html">Explore Fresnel Bay</a>
-        <a class="btn" href="./bay/index.html?benchmark=1">Compare performance</a>
-        <a class="btn" href="./studio/index.html?sample=bay">Edit district</a>
-      </div>
-      <section class="game-pair" id="games" aria-label="Games built with Fresnel">
-        <article>
-          <a href="./tethered/index.html?map=nightfall"><img loading="lazy" src="./hub/field/nightfall.jpg" alt="The relay lights up inside Nightfall Array" /></a>
-          <h2>TETHER <small>0.33.0</small></h2>
-          <p>Ram a Hammer through the gates at Rift Crossing. Race 19 other pilots to the moving uplink or learn the vaults and slides on the timed course.</p>
-          <div class="actions"><a class="btn primary" href="./tethered/index.html?map=rift">Play Rift Crossing</a><a class="btn" href="./tethered/index.html?drill=course">Movement course</a><a class="btn" href="./tether/index.html">Offline edition</a></div>
-        </article>
-        <article>
-          <a href="./curbside-city/index.html?detail=1&amp;sport=1&amp;vehicle=sports&amp;hour=17.5"><img loading="lazy" src="./hub/field/sports-gt.jpg" alt="Drive the teal Sports GT past the shops in Glass Heights" /></a>
-          <h2>Curbside <small>0.112.0</small></h2>
-          <p>Visit Port Sterling’s freight yard, pick up a job from Nell or drive a fire truck in the rain. Drive 25 vehicles across seven maps or race 21 After Hours contracts.</p>
-          <div class="actions"><a class="btn primary" href="./curbside-city/index.html?detail=1&amp;sport=1&amp;vehicle=sports&amp;hour=17.5">Street Detail</a><a class="btn" href="./curbside-city/index.html?map=sterling&amp;play=1&amp;view=chase">Port Sterling</a><a class="btn" href="./curbside-city/index.html?map=sterling&amp;play=1&amp;view=chase&amp;hour=16.5&amp;quay=1">Freight yard</a><a class="btn" href="./curbside-city/index.html?map=sterling&amp;play=1&amp;view=chase&amp;hour=6.5">First light</a><a class="btn" href="./curbside-city/index.html?map=sterling&amp;play=1&amp;view=chase&amp;hour=20&amp;rain=1&amp;vehicle=firetruck">Wet shift</a><a class="btn" href="./studio/curbside.html?map=sterling">Edit Port Sterling</a><a class="btn" href="./curbside-city/index.html?course=driving">Proving Ground</a><a class="btn" href="./curbside-city/index.html?detail=1&amp;sport=1&amp;vehicle=pickup&amp;rain=1&amp;hour=18">Pickup</a><a class="btn" href="./curbside-city/index.html?afterhours=1">Play After Hours</a><a class="btn" href="./curbside-city/index.html?map=northridge&amp;afterhours=1">Northridge</a><a class="btn" href="./curbside/index.html">Offline edition</a></div>
-        </article>
+      <section class="part" id="games" aria-labelledby="games-title">
+        <div class="part-head"><h2 id="games-title">Games</h2></div>
+        <div class="cards">
+          <article>
+            <a href="./curbside-city/index.html?detail=1&amp;sport=1&amp;vehicle=sports&amp;hour=17.5"><img loading="lazy" src="./hub/field/sports-gt.jpg" alt="Drive the teal Sports GT past the shops in Glass Heights" width="960" height="540" /></a>
+            <h3>Curbside <small>0.115.0</small></h3>
+            <p>An open world to drive, from the City to the mountains and the sea. 25 vehicles, 39 jobs, storms, and the police behind you.</p>
+            <div class="actions">
+              <a class="btn primary" href="./curbside-city/index.html?detail=1&amp;sport=1&amp;vehicle=sports&amp;hour=17.5">Play</a>
+              <details class="where"><summary>Start somewhere else</summary><div>
+                <a href="./curbside-city/index.html?map=city">The City</a>
+                <a href="./curbside-city/index.html?map=sterling">Port Sterling</a>
+                <a href="./curbside-city/index.html?map=palmera">Palmera</a>
+                <a href="./curbside-city/index.html?map=lowkey">Low Key</a>
+                <a href="./curbside-city/index.html?map=northridge">Northridge</a>
+                <a href="./curbside-city/index.html?map=northpass">Northpass</a>
+                <a href="./curbside-city/index.html?map=sterling&amp;play=1&amp;view=chase&amp;hour=16.5&amp;quay=1">Freight yard</a>
+                <a href="./curbside-city/index.html?map=sterling&amp;play=1&amp;view=chase&amp;hour=20&amp;rain=1&amp;vehicle=firetruck">Fire truck in the rain</a>
+                <a href="./curbside-city/index.html?afterhours=1">After Hours</a>
+                <a href="./curbside-city/index.html?course=driving">Proving Ground</a>
+                <a href="./curbside-city/index.html?demo=auto">Watch it play</a>
+                <a href="./curbside/index.html">Offline edition</a>
+              </div></details>
+            </div>
+          </article>
+          <article>
+            <a href="./tethered/index.html?map=rift"><img loading="lazy" src="./hub/field/nightfall.jpg" alt="The relay lights up inside Nightfall Array" width="960" height="540" /></a>
+            <h3>TETHER <small>0.33.0</small></h3>
+            <p>A fast arena shooter in heavy suits. Fight for the uplink, break through the gates or race 19 pilots across the desert.</p>
+            <div class="actions">
+              <a class="btn primary" href="./tethered/index.html?map=rift">Play</a>
+              <details class="where"><summary>More ways in</summary><div>
+                <a href="./tethered/index.html">Eight arenas</a>
+                <a href="./tethered/index.html?drill=course">Movement course</a>
+                <a href="./tethered/editor.html">Arena designer</a>
+                <a href="./tethered/lab.html">Balance lab</a>
+                <a href="./tether/index.html">Offline edition</a>
+              </div></details>
+            </div>
+          </article>
+          <article>
+            <a href="./storm-rescue/index.html"><img loading="lazy" src="./docs/pictures/storm-rescue.jpg" alt="A lifeboat heads for a lighthouse through a rough sea at night" width="960" height="540" /></a>
+            <h3>Storm Rescue</h3>
+            <p>Take a lifeboat out into the storm, find the ones who called, and bring them home by the light of the tower.</p>
+            <div class="actions">
+              <a class="btn primary" href="./storm-rescue/index.html">Play</a>
+            </div>
+          </article>
+          <article>
+            <a href="./night-drive/index.html"><img loading="lazy" src="./hub/field/night-drive.jpg" alt="A dark sedan rolls between the lit pumps of a huge travel stop at night" width="960" height="540" /></a>
+            <h3>Night drive <small>first test</small></h3>
+            <p>I-44 from St. Louis to Springfield at night: 213 miles with traffic, exits and radio, and no loading.</p>
+            <div class="actions">
+              <a class="btn primary" href="./night-drive/index.html">Drive</a>
+            </div>
+          </article>
+        </div>
       </section>
-      <section class="tryouts" id="features" aria-labelledby="features-title">
-        <div class="tryouts-head">
-          <h2 id="features-title">Engine Features</h2>
-          <p>One page for each feature: a live scene, controls, what it costs and the code. New here:</p>
-          <a class="btn primary" href="./features/index.html">All features</a>
+      <section class="part" id="features" aria-labelledby="features-title">
+        <div class="part-head">
+          <h2 id="features-title">Features to try</h2>
+          <a class="btn" href="./features/index.html">All features</a>
         </div>
         <div class="tiles">
-          <a href="./night-drive/index.html"><img loading="lazy" src="./hub/field/night-drive.jpg" alt="A dark sedan rolls between the lit pumps of a huge travel stop at night" width="640" height="400" /><b>Night drive, a first test</b><span>I-44 from St. Louis to Springfield, 213 miles without loading</span></a>
           <a href="./features/fur/index.html"><img loading="lazy" src="./hub/field/fur.jpg" alt="A red fox with thick fur in golden light" width="800" height="500" /><b>Fur you can brush</b><span>Stroke the fox, wet it, let it shake itself dry, change its coat</span></a>
           <a href="./features/open-water/index.html"><img loading="lazy" src="./hub/field/open-water.jpg" alt="A boat on a rough sea" width="640" height="400" /><b>Open water</b><span>Swell, foam, wakes and what lies below</span></a>
           <a href="./features/buildings/index.html"><img loading="lazy" src="./hub/field/buildings.jpg" alt="A harbour town at dusk, mirrored in the water" width="640" height="400" /><b>Buildings from rules</b><span>A town, a skyline, a cottage: roll another one</span></a>
           <a href="./features/ground-tracks/index.html"><img loading="lazy" src="./hub/field/ground-tracks.jpg" alt="A small red car leaves tracks in deep snow" width="640" height="400" /><b>Ground that remembers</b><span>Tracks and prints in snow, sand, mud and grass</span></a>
-          <a href="./features/lens-light/index.html"><img loading="lazy" src="./hub/field/lens-light.jpg" alt="A lighthouse in front of the setting sun" width="640" height="400" /><b>Light in the lens</b><span>Flares, lamps in mist, night rain, a rainbow</span></a>
           <a href="./features/grass/index.html"><img loading="lazy" src="./hub/field/grass.jpg" alt="A car in a green meadow with flowers, in evening light" width="640" height="400" /><b>Evening meadow</b><span>Grass blade by blade, with wind, flowers and the tracks of a car</span></a>
           <a href="./features/planet/index.html"><img loading="lazy" src="./hub/field/planet.jpg" alt="The blue rim of a planet under heaped clouds, seen from space" width="960" height="300" /><b>From the street to space</b><span>One planet, from the sand under your feet to the whole ball, without a cut</span></a>
-          <a href="./features/scans/index.html"><img loading="lazy" src="./hub/field/scans.jpg" alt="A cottage garden in evening light" width="640" height="400" /><b>Your own places</b><span>A garden of soft splats, or a 3D scan of yours</span></a>
+          <a href="./features/cloth/index.html"><img loading="lazy" src="./docs/pictures/cloth.jpg" alt="Flags, washing and a red sail in the wind on a quay" width="640" height="360" /><b>Cloth</b><span>Flags, washing and sails in the wind. Take hold of them</span></a>
+          <a href="./features/liquids/index.html"><img loading="lazy" src="./docs/pictures/liquids.jpg" alt="A rubber duck floats in a glass tank" width="640" height="360" /><b>Liquids</b><span>Pour, stir and tip water, honey and more</span></a>
           <a href="./features/flocks/index.html"><img loading="lazy" src="./hub/field/flocks.jpg" alt="A cloud of starlings over a lake at dusk" width="640" height="400" /><b>Flocks</b><span>Starlings that turn as one and part before a falcon</span></a>
         </div>
-        <div class="actions">
-          <a class="btn" href="./features/fracture/index.html">Things that break</a>
-          <a class="btn" href="./features/liquids/index.html">Liquids</a>
-          <a class="btn" href="./features/faces/index.html">Lively faces</a>
-          <a class="btn" href="./features/baked-light/index.html">Baked light</a>
-          <a class="btn" href="./features/ropes/index.html">Ropes and cables</a>
-          <a class="btn" href="./features/tree-designer/index.html">30 kinds of tree</a>
-          <a class="btn" href="./features/sound-space/index.html">3D sound</a>
-          <a class="btn" href="./features/living-sound/index.html">A place that lives by ear</a>
-          <a class="btn" href="./features/sound-studio/index.html">Sound studio</a>
-          <a class="btn auto" href="./studio/world.html?world=roads">Studio: draw a road</a>
-          <a class="btn auto" href="./studio/home.html">Studio: design trees and buildings</a>
+      </section>
+      <section class="part" id="make" aria-labelledby="make-title">
+        <div class="part-head"><h2 id="make-title">Make your own</h2></div>
+        <div class="cards">
+          <article>
+            <a href="./studio/home.html"><img loading="lazy" src="./docs/pictures/tree-editor.jpg" alt="An oak in Studio's tree designer, with sliders for its age and shape" width="960" height="540" /></a>
+            <h3>Studio <small>preview</small></h3>
+            <p>Make a game in the browser, by mouse or by touch. Draw roads, raise hills, design trees and buildings, write songs, then press Play.</p>
+            <div class="actions">
+              <a class="btn primary" href="./studio/home.html">Open Studio</a>
+              <details class="where"><summary>Go straight to</summary><div>
+                <a href="./studio/world.html?world=roads">Draw a road</a>
+                <a href="./studio/curbside.html">Make a Curbside town</a>
+                <a href="./studio/music.html">Music editor</a>
+                <a href="./studio/index.html?sample=bay">Edit Fresnel Bay</a>
+              </div></details>
+            </div>
+          </article>
+          <article>
+            <a href="./docs/index.html"><img loading="lazy" src="./docs/pictures/night-round-night.jpg" alt="A car with its lights on in front of a red house in autumn woods" width="960" height="540" /></a>
+            <h3>Documentation</h3>
+            <p>Guides from the first box on the screen to a whole game, with code to copy and pages to try.</p>
+            <div class="actions">
+              <a class="btn primary" href="./docs/index.html">Read the guides</a>
+              <details class="where"><summary>Go straight to</summary><div>
+                <a href="./first-game/index.html">Night Round, the first game</a>
+                <a href="./learn/index.html">API reference</a>
+                <a href="./gpu-starter/index.html">Smallest setup</a>
+              </div></details>
+            </div>
+          </article>
         </div>
       </section>
-      <section class="milestones" id="milestones" aria-labelledby="milestone-title">
-        <h2 id="milestone-title">Engine milestones</h2>
-        <ul>
-          <li><span>9.0 RC97</span><a href="./night-drive/index.html">Night drive with traffic, crashes and sound, and a menu that folds away</a></li>
-          <li><span>9.0 RC96</span><a href="./night-drive/index.html">A first night drive down I-44</a><a href="./features/buildings/index.html">Buildings that grow instead of stretching</a><a href="./features/faces/index.html">Hair and faces</a></li>
-          <li><span>9.0 RC95</span><a href="./features/ropes/index.html">Ropes that hang, moor, light up and tow</a><a href="./features/grass/index.html">A meadow of curved blades in the evening</a><a href="./studio/curbside.html">Studio: your own models and every kind of job</a></li>
-          <li><span>9.0 RC94</span><a href="./docs/index.html">Documentation: write a game, make one in Studio, or change one of ours</a><a href="./docs/make-a-town.html">Make a town of your own, step by step</a></li>
-          <li><span>9.0 RC93</span><a href="./studio/world.html">Studio: towns that grow along your roads</a><a href="./features/faces/index.html">Lively faces</a><a href="./features/baked-light/index.html">Baked light</a></li>
-          <li><span>9.0 RC92</span><a href="./features/liquids/index.html">Liquids to play with</a><a href="./studio/curbside.html">Studio: a Curbside town of your own</a></li>
-          <li><span>9.0 RC91</span><a href="./docs/index.html">The documentation, to read on a phone</a><a href="./first-game/index.html">Night Round, the first game to build yourself</a></li>
-          <li><span>9.0 RC90</span><a href="./features/planet/index.html">From the street to space</a><a href="./features/fur/index.html">Fur you can brush</a><a href="./features/scans/index.html">A garden of splats, and your own 3D scans</a><a href="./features/open-water/index.html">Open water, also in Storm Rescue</a><a href="./features/buildings/index.html">Buildings from rules</a><a href="./features/flocks/index.html">Flocks</a></li>
-          <li><span>9.0 RC89</span><a href="./curbside-city/index.html?play=1&amp;view=chase&amp;map=city&amp;hour=22&amp;rain=1">Curbside: on Ultra, wet streets mirror cars, lights and shop windows</a></li>
-          <li><span>9.0 RC88</span><a href="./studio/music.html">Studio: a music editor with every sound setting and 42 songs</a></li>
-          <li><span>9.0 RC87</span><a href="./curbside-city/index.html?play=1&amp;view=chase&amp;map=lowkey">Curbside: tire tracks and footprints in sand, snow, grass and dirt</a></li>
-          <li><span>9.0 RC86</span><a href="./curbside-city/index.html?play=1&amp;view=chase">Curbside: rooms behind the windows, lamps that glow in the rain, now and then a rainbow</a><a href="./studio/world.html?world=roads">Studio: draw a road and drive it</a></li>
-          <li><span>9.0 RC85</span><a href="./curbside-city/index.html?play=1&amp;view=chase">Curbside: less work in every frame, for fewer small hitches</a></li>
-          <li><span>9.0 RC84</span><a href="./curbside-city/index.html?play=1&amp;view=chase">Curbside: shorter hitches on the way to the next town</a></li>
-          <li><span>9.0 RC83</span><a href="./studio/home.html">Studio: design trees, paint forests, draw patrols for guards</a><a href="./features/tree-designer/index.html">The orchard: 30 kinds of tree</a></li>
-          <li><span>9.0 RC82</span><a href="./features/fracture/index.html">Things that break</a><a href="./curbside-city/index.html?play=1&amp;map=palmera">Curbside: benches, tables and loungers break</a></li>
-          <li><span>9.0 RC81</span><a href="./curbside-city/index.html?play=1&amp;view=chase">Curbside: light in the lens, and your choice of picture quality</a><a href="./storm-rescue/index.html">Storm Rescue 1.4</a></li>
-          <li><span>9.0 RC80</span><a href="./curbside-city/index.html?play=1&amp;view=chase">Curbside: in and out by the door, feet on the ground, and arrests you can see</a></li>
-          <li><span>9.0 RC79</span><a href="./curbside-city/index.html?play=1&amp;view=chase">Curbside: hear where things are, and more life on the water</a><a href="./features/sound-space/index.html">3D sound</a><a href="./studio/home.html">Studio: motion, stories and scripts</a></li>
-          <li><span>9.0 RC78</span><a href="./curbside-city/index.html?map=palmera&amp;play=1&amp;view=chase">Curbside: bridges that hold, and calmer lightning</a></li>
-          <li><span>9.0 RC77</span><a href="./curbside-city/index.html?map=sterling&amp;play=1&amp;view=chase">Curbside: steadier driving, and a report</a></li>
-          <li><span>9.0 RC76</span><a href="./curbside-city/index.html?map=city&amp;play=1&amp;view=chase&amp;hour=22">Curbside: calm lights over the bay</a></li>
+      <section class="part" id="demos" aria-labelledby="demos-title">
+        <div class="part-head"><h2 id="demos-title">More demos</h2></div>
+        <ul class="more-demos">
+          <li><a href="./bay/index.html"><b>Fresnel Bay</b><span>A harbor to walk, sail and drive in any weather</span></a></li>
+          <li><a href="./render-lab/index.html"><b>Render Lab</b><span>Every drawing technique, each with its own switch</span></a></li>
+          <li><a href="./cloud-lab/index.html"><b>Cloud Lab</b><span>Fly through every kind of cloud</span></a></li>
+          <li><a href="./cloud-lab/formations.html"><b>Storm clouds</b><span>Fronts and tornadoes, grown before your eyes</span></a></li>
+          <li><a href="./features/explosions/index.html"><b>Explosions, fire and smoke</b><span>Blasts, embers and fire in the rain</span></a></li>
+          <li><a href="./exogenesis/index.html"><b>Exo Genesis</b><span>Build and defend a colony, to music that follows along</span></a></li>
+          <li><a href="./signoff/index.html"><b>Sign Off: Channel 0</b><span>A late-night fighting game on an old TV</span></a></li>
+          <li><a href="./tether-arena/index.html"><b>Tailings Basin</b><span>A five-against-five match</span></a></li>
+          <li><a href="./alpine-sandbox/index.html"><b>Alpine Rally</b><span>A small open world with a car, a boat and a lake</span></a></li>
+          <li><a href="./collision-arena/index.html"><b>Collision arena</b><span>Collisions, and a car that steers by its sensors</span></a></li>
+          <li><a href="./replay/index.html"><b>Replay</b><span>Play a run again, step by step</span></a></li>
         </ul>
-        <details class="older">
-          <summary>Earlier milestones</summary>
-          <ul>
-          <li><span>9.0 RC75</span><a href="./curbside-city/index.html?map=city&amp;play=1">Curbside: buttons where you press them</a></li>
-          <li><span>9.0 RC74</span><a href="./curbside-city/index.html?map=city&amp;play=1&amp;view=chase&amp;hour=21">Curbside: neon in wet streets</a></li>
-          <li><span>9.0 RC73</span><a href="./curbside-city/index.html?map=palmera&amp;play=1&amp;view=chase">Curbside: out on the water</a></li>
-          <li><span>9.0 RC72</span><a href="https://github.com/pydron-bot/fresnel-engine/blob/main/docs/roadmap/studio-teamwork.md">Work on one Studio project together</a><a href="./learn/index.html">Learn Fresnel</a></li>
-          <li><span>9.0 RC71</span><a href="./curbside-city/index.html">Curbside: on the road sooner</a></li>
-          <li><span>9.0 RC70</span><a href="./curbside-city/index.html">Curbside: controls where your thumbs are</a></li>
-          <li><span>9.0 RC69</span><a href="./curbside-city/index.html?mission=lightsout">Curbside: Lights Out</a><a href="https://github.com/pydron-bot/fresnel-engine/blob/main/docs/benchmarks/CURBSIDE_NIGHT_REPORT.md">Real headlights</a></li>
-          <li><span>9.0 RC68</span><a href="https://github.com/pydron-bot/fresnel-engine/blob/main/docs/roadmap/studio-first-game.md">Publish a game from Studio</a><a href="https://github.com/pydron-bot/fresnel-engine/blob/main/docs/roadmap/studio-missions.md">Missions</a><a href="./features/animation/index.html">Animated people</a><a href="https://github.com/pydron-bot/fresnel-engine/blob/main/docs/roadmap/model-import.md">Models that come in again</a></li>
-          <li><span>9.0 RC67</span><a href="./storm-rescue/index.html">Storm Rescue 1.2</a><a href="https://github.com/pydron-bot/fresnel-engine/blob/main/docs/GUIDE.md#hands-and-feet-on-things-that-move">Hands and feet on things that move</a></li>
-          <li><span>9.0 RC66</span><a href="https://github.com/pydron-bot/fresnel-engine/blob/main/docs/roadmap/components.md#try-the-fleet-in-studio">Components and prefabs in Studio</a><a href="./studio/home.html">Open Studio</a><a href="https://github.com/pydron-bot/fresnel-engine/blob/main/docs/GUIDE.md#14-publish-a-game-that-plays-offline">Games that install as apps</a></li>
-          <li><span>9.0 RC65</span><a href="./curbside-city/index.html?map=northpass">Curbside: Northpass</a><a href="./curbside-city/index.html?map=palmera">Palmera</a><a href="https://github.com/pydron-bot/fresnel-engine/blob/main/docs/roadmap/curbside-travel.md">Travel by road</a><a href="https://github.com/pydron-bot/fresnel-engine/blob/main/docs/curbside-events.md">Living world</a></li>
-          <li><span>9.0 RC64</span><a href="https://github.com/pydron-bot/fresnel-engine/blob/main/docs/roadmap/studio-project.md">Studio projects</a><a href="https://github.com/pydron-bot/fresnel-engine/blob/main/docs/roadmap/studio-ui.md">HUD and menu designer</a><a href="https://github.com/pydron-bot/fresnel-engine/blob/main/docs/roadmap/components.md">Components and prefabs</a></li>
-          <li><span>9.0 RC63</span><a href="https://github.com/pydron-bot/fresnel-engine/blob/main/docs/roadmap/physics-world.md">Physics on two solvers</a><a href="https://github.com/pydron-bot/fresnel-engine/blob/main/docs/roadmap/navigation.md">Navigation and senses</a></li>
-          <li><span>9.0 RC62</span><a href="https://github.com/pydron-bot/fresnel-engine/blob/main/docs/roadmap/tether-frontier.md">TETHER 0.32, the Frontier</a></li>
-          <li><span>9.0 RC61</span><a href="https://github.com/pydron-bot/fresnel-engine/blob/main/docs/roadmap/storm-polish.md">Storm Rescue 1.1, before and after</a></li>
-          <li><span>9.0 RC60</span><a href="./curbside-city/index.html?play=1&amp;view=chase">Music for every place, and nine stations</a><a href="https://github.com/pydron-bot/fresnel-engine/blob/main/docs/roadmap/curbside-music.md">How it is written</a></li>
-          <li><span>9.0 RC59</span><a href="https://github.com/pydron-bot/fresnel-engine/blob/main/external/storm-rescue/README.md">Storm Rescue, a game on the package</a><a href="https://github.com/pydron-bot/fresnel-engine/blob/main/docs/roadmap/external-game.md">How it is checked</a></li>
-          <li><span>9.0 RC58</span><a href="./curbside-city/index.html">Curbside’s new interface</a><a href="https://github.com/pydron-bot/fresnel-engine/blob/main/docs/CURBSIDE_INTERFACE.md">How it is made</a></li>
-          <li><span>9.0 RC57</span><a href="./curbside-city/index.html?map=northridge&amp;play=1&amp;view=chase">New trees on every map</a><a href="https://github.com/pydron-bot/fresnel-engine/blob/main/docs/curbside-places.md">How a place is made</a></li>
-          <li><span>9.0 RC56</span><a href="https://github.com/pydron-bot/fresnel-engine/blob/main/docs/roadmap/compatibility.md">Exports and saves you can rely on</a><a href="./studio/index.html">Drafts kept in Studio Home</a></li>
-          <li><span>9.0 RC55</span><a href="./tethered/index.html">Matches that survive lost graphics</a><a href="./curbside-city/index.html?play=1&amp;view=chase">Two thumbs at once</a></li>
-          <li><span>9.0 RC54</span><a href="./studio/world.html">Touch editing in Worlds</a><a href="https://github.com/pydron-bot/fresnel-engine/blob/main/docs/roadmap/support.md#compare-pictures">Compare pictures</a></li>
-          <li><span>9.0 RC53</span><a href="./replay/index.html">Your After Hours replays</a><a href="https://github.com/pydron-bot/fresnel-engine/blob/main/docs/roadmap/support.md">What is checked on every change</a></li>
-          <li><span>9.0 RC52</span><a href="./curbside-city/index.html?play=1&amp;view=chase">Lighter traffic and crowds</a><a href="https://github.com/pydron-bot/fresnel-engine/blob/main/docs/roadmap/simulation-cost.md">What the simulation costs</a></li>
-          <li><span>9.0 RC51</span><a href="./features/hyper-foliage/index.html">Forests, palms and undergrowth</a></li>
-          <li><span>9.0 RC50</span><a href="./curbside-city/index.html?play=1&amp;view=chase">Faster loading</a></li>
-          <li><span>9.0 RC49</span><a href="./curbside-city/index.html?play=1&amp;view=chase&amp;fresneldev=1">Loading times</a><a href="https://github.com/pydron-bot/fresnel-engine/blob/main/docs/roadmap/support.md#measure-a-device">Measure a device</a></li>
-          <li><span>9.0 RC48</span><a href="https://github.com/pydron-bot/fresnel-engine/blob/main/docs/roadmap/production-plan.md">Production plan</a><a href="./curbside-city/index.html?play=1&amp;view=chase&amp;fresneldev=1">Session report in Curbside</a></li>
-          <li><span>9.0 RC47</span><a href="./curbside-city/index.html?play=1&amp;view=chase&amp;hour=12">Emergency services by road</a><a href="./curbside-city/index.html?play=1&amp;view=chase&amp;hour=21">Recorded sound and voices</a></li>
-          <li><span>9.0 RC46</span><a href="./curbside-city/index.html?play=1&amp;view=chase&amp;hour=17">Chase camera at speed</a><a href="./curbside-city/index.html?play=1&amp;view=chase&amp;hour=21.5&amp;rain=1">Night in the rain</a></li>
-          <li><span>9.0 RC45</span><a href="./curbside-city/index.html?play=1&amp;view=chase&amp;hour=17">Kerbs and drains</a><a href="./curbside-city/index.html?play=1&amp;view=chase&amp;hour=21.5&amp;rain=1">Rain at night</a></li>
-          <li><span>9.0 RC44</span><a href="./curbside-city/index.html?play=1&amp;view=chase&amp;hour=15">New people</a><a href="./curbside-city/index.html?play=1&amp;view=chase&amp;hour=19.5">Evening crowd</a></li>
-          <li><span>9.0 RC43</span><a href="./curbside-city/index.html?play=1&amp;view=chase&amp;hour=17.6">Clear-coat cars</a><a href="./curbside-city/index.html?play=1&amp;view=chase&amp;hour=21.5">Headlights</a></li>
-          <li><span>9.0 RC42</span><a href="./curbside-city/index.html?play=1&amp;view=chase&amp;hour=18.2">Golden hour</a><a href="./curbside-city/index.html?play=1&amp;view=chase&amp;hour=22">City at night</a></li>
-          <li><span>9.0 RC41</span><a href="./curbside-city/index.html?play=1&amp;view=chase&amp;hour=16">Rooms in windows</a><a href="./curbside-city/index.html?play=1&amp;view=chase&amp;hour=20.5">Lit windows</a></li>
-          <li><span>9.0 RC40</span><a href="./studio/home.html">Studio home</a><a href="./studio/curbside.html?map=city">Edit the City</a></li>
-          <li><span>9.0 RC39</span><a href="./studio/director.html?tab=Publish">Test and publish</a><a href="./studio/director.html?map=dead-air&amp;tab=Campaign">Play Dead Air</a></li>
-          <li><span>9.0 RC38</span><a href="./studio-samples/dead-air.fdirector" download>Get .fdirector</a><a href="./studio/director.html?map=lowkey&amp;tab=Campaign">Island campaign</a></li>
-          <li><span>9.0 RC37</span><a href="./studio/director.html?tab=Sound">Mix a mission</a><a href="./studio/music.html">Write a score</a></li>
-          <li><span>9.0 RC36</span><a href="./studio/director.html?tab=Cinema">Stage the courier</a><a href="./studio/director.html">Test the opening</a></li>
-          <li><span>9.0 RC35</span><a href="./studio/director.html?tab=Cinema">Camera timeline</a><a href="./studio/director.html?map=city&amp;tab=Cinema">City stage</a></li>
-          <li><span>9.0 RC34</span><a href="./studio/director.html?tab=Story">Write dialogue</a><a href="./studio/director.html">Dead Air</a></li>
-          <li><span>9.0 RC33</span><a href="./studio/director.html">Build a mission</a><a href="./studio/director.html?map=city">City routes</a></li>
-          <li><span>9.0 RC32</span><a href="./studio/music.html">Music editor</a><a href="./studio/index.html?sample=signals">Score a scene</a></li>
-          <li><span>9.0 RC31</span><a href="./studio/curbside.html?map=city">Edit activities</a><a href="./curbside-city/index.html?play=1&amp;view=chase">City jobs</a></li>
-          <li><span>9.0 RC30</span><a href="./curbside/index.html">Installable game</a><a href="./curbside-city/index.html">Showcase game</a></li>
-          <li><span>9.0 RC29</span><a href="./curbside-city/index.html?play=1&amp;view=chase&amp;pace=battery">30 FPS</a><a href="./curbside-city/index.html?play=1&amp;view=chase&amp;pace=auto">Adaptive</a></li>
-          <li><span>9.0 RC28</span><a href="./curbside-city/index.html">Open settings</a><a href="./curbside-city/index.html?blast=1&amp;hour=16&amp;view=chase">Impact test</a></li>
-          <li><span>9.0 RC27</span><a href="./curbside-city/index.html?detail=1&amp;rain=1&amp;hour=21">Wet roads</a><a href="./curbside-city/index.html?detail=1&amp;rain=1&amp;hour=15">Afternoon rain</a></li>
-          <li><span>9.0 RC26</span><a href="./curbside-city/index.html?escape=2&amp;vehicle=tow_truck&amp;view=chase">Tow pursuit</a><a href="./curbside-city/index.html?escape=1&amp;vehicle=sedan&amp;view=chase">Sedan pursuit</a></li>
-          <li><span>9.0 RC25</span><a href="./curbside-city/index.html?escape=2&amp;vehicle=bus&amp;view=chase">Bus pursuit</a><a href="./curbside-city/index.html?escape=2&amp;vehicle=firetruck&amp;view=chase">Fire engine</a></li>
-          <li><span>9.0 RC24</span><a href="./curbside-city/index.html?play=1&amp;map=lowkey&amp;view=chase">Low Key</a><a href="./curbside-city/index.html?play=1&amp;map=northridge&amp;view=chase">Northridge</a></li>
-          <li><span>9.0 RC23</span><a href="./curbside-city/index.html?play=1&amp;view=chase&amp;hour=21">Glass Heights</a><a href="./studio/curbside.html?map=city">Edit City</a></li>
-          <li><span>9.0 RC22</span><a href="./curbside-city/index.html?play=1&amp;map=testlake&amp;view=chase&amp;hour=16">Drive Test Lake</a><a href="./studio/curbside.html?map=testlake">Edit the lake</a></li>
-          <li><span>9.0 RC21</span><a href="./studio/world.html?world=models">Model tools</a><a href="./studio/world.html?world=sample">Plant a grove</a></li>
-          <li><span>9.0 RC20</span><a href="./studio/curbside.html?map=testlake">Edit Test Lake</a><a href="./studio/world.html?world=models">Windmill ridge</a></li>
-          <li><span>9.0 RC19</span><a href="./curbside-city/index.html?escape=2&amp;view=chase&amp;seed=17">Two-star escape</a><a href="./curbside-city/index.html?blast=1&amp;view=chase&amp;hour=21&amp;seed=17">Car explosion</a></li>
-          <li><span>9.0 RC18.2</span><a href="./curbside-city/index.html?detail=1&amp;sport=1&amp;park=1&amp;hour=16.5&amp;seed=17">Park garden</a><a href="./curbside-city/index.html?detail=1&amp;sport=1&amp;collapse=1&amp;hour=16.5&amp;seed=17">Shop collapse</a></li>
-          <li><span>9.0 RC17</span><a href="./curbside-city/index.html?detail=1&amp;sport=1&amp;shop=cafe&amp;hour=16&amp;seed=17">Café</a><a href="./curbside-city/index.html?detail=1&amp;sport=1&amp;shop=records&amp;hour=21&amp;seed=17">Records at night</a></li>
-          <li><span>9.0 RC16</span><a href="./curbside-city/index.html?detail=1&amp;sport=1&amp;breeze=gust&amp;hour=16&amp;seed=17">Gusts</a><a href="./curbside-city/index.html?detail=1&amp;sport=1&amp;breeze=off&amp;hour=16&amp;seed=17">Still trees</a></li>
-          <li><span>9.0 RC15</span><a href="./studio/world.html?world=sample">Studio Worlds</a><a href="./studio-samples/trail-gates.fworld" download="trail-gates.fworld">Get .fworld</a></li>
-          <li><span>9.0 RC14</span><a href="./curbside-city/index.html?detail=1&amp;sport=1&amp;vehicle=pickup&amp;hour=16.5">Pickup</a><a href="./curbside-city/index.html?detail=1&amp;sport=1&amp;vehicle=police_suv&amp;hour=21">Police SUV</a><a href="./curbside-city/index.html?detail=1&amp;sport=1&amp;vehicle=taxi&amp;hour=18">Taxi</a><a href="./curbside-city/index.html?detail=1&amp;sport=1&amp;vehicle=wagon&amp;hour=15">Wagon</a></li>
-          <li><span>9.0 RC13</span><a href="./curbside-city/index.html?detail=1&amp;sport=1&amp;hour=16.5&amp;seed=17">Material drive</a><a href="./curbside-city/index.html?detail=1&amp;sport=1&amp;hour=16.5&amp;seed=17&amp;materials=0">Base surfaces</a></li>
-          <li><span>9.0 RC12</span><a href="./curbside-city/index.html?detail=1&amp;sport=1&amp;hour=22&amp;rain=1">Wet asphalt</a><a href="./curbside-city/index.html?detail=1&amp;sport=1&amp;hour=22&amp;rain=0">Dry asphalt</a></li>
-          <li><span>9.0 RC11</span><a href="./curbside-city/index.html?detail=1&amp;sport=1&amp;pace=battery">Battery drive</a><a href="./curbside-city/index.html?detail=1&amp;sport=1&amp;pace=fixed">Fixed detail</a></li>
-          <li><span>9.0 RC10</span><a href="./curbside-city/index.html?play=1&amp;view=chase&amp;hour=22&amp;rain=1">Rain at night</a><a href="./curbside-city/index.html?play=1&amp;view=overhead&amp;hour=22&amp;rain=1">Overhead</a></li>
-          <li><span>9.0 RC9</span><a href="./curbside-city/index.html?detail=1&amp;sport=1">Street Detail</a><a href="./curbside-city/index.html?detail=1&amp;sport=1&amp;hour=20">Neon drive</a><a href="./curbside-city/index.html?impact=1">Wall impacts</a></li>
-          <li><span>9.0 RC8</span><a href="./studio/world.html?world=sample">Studio Worlds</a><a href="./studio/world.html?world=stress&amp;n=16">256-tile world</a></li>
-          <li><span>9.0 RC7</span><a href="./curbside-city/index.html?map=city&amp;tornado=1">Tornado drive</a><a href="./curbside-city/index.html?map=city&amp;storm=1">Passing shower</a><a href="./curbside-city/index.html?map=city&amp;storm=1&amp;rain=snow">Snow drive</a></li>
-          <li><span>9.0 RC6</span><a href="./cloud-lab/formations.html?storm=1">Storm front</a><a href="./cloud-lab/index.html?storm=1&amp;at=rain">Under rain</a></li>
-          <li><span>9.0 RC5</span><a href="./cloud-lab/formations.html">Cloud generator</a></li>
-          <li><span>9.0 RC4</span><a href="./replay/index.html">Route playback</a><a href="./sync-lab/index.html#trial">Packet recovery</a></li>
-          <li><span>9.0 RC3</span><a href="./curbside-city/index.html?afterhours=1">After Hours</a><a href="./curbside/index.html">Offline edition</a></li>
-          <li><span>9.0 RC2</span><a href="./tethered/index.html?map=nightfall">Relay Control</a><a href="./tether/index.html">Offline edition</a></li>
-          <li><span>9.0 RC1</span><a href="./index.html#field-guide">Scene gallery</a></li>
-          <li><span>8.23</span><a href="./bay/index.html?benchmark=dry">Dry road</a><a href="./bay/index.html?benchmark=wet">Wet road</a></li>
-          <li><span>8.22</span><a href="./sync-lab/index.html">Relay Lab</a></li>
-          <li><span>8.21</span><a href="./stream-lab/index.html">Amber Reach</a></li>
-          <li><span>8.20</span><a href="./studio/index.html?sample=signals">Studio signals</a></li>
-          <li><span>8.19</span><a href="./bay/index.html?stop=crowd">Crossing</a></li>
-          <li><span>8.18</span><a href="./bay/index.html?stop=reach">Call station</a></li>
-          <li><span>8.17</span><a href="./bay/index.html?stop=recover">Side step</a></li>
-          <li><span>8.16</span><a href="./bay/index.html?stop=handling">Wet handling</a></li>
-          <li><span>8.15</span><a href="./bay/index.html?stop=moon">Moonrise</a></li>
-          <li><span>8.14</span><a href="./bay/index.html?stop=cove">Salt garden</a></li>
-          <li><span>8.13</span><a href="./bay/index.html?stop=cockpit">Cockpit</a><a href="./bay/index.html?stop=gloss">Changing light</a></li>
-          <li><span>8.13</span><a href="./bay/index.html?stop=facades">Façades</a><a href="./bay/index.html?stop=grove">Grove</a><a href="./bay/index.html?stop=sundown">Sundown</a></li>
-          <li><span>8.12</span><a href="./bay/index.html?stop=coupe">Coupé</a><a href="./bay/index.html?stop=market">Market</a></li>
-          <li><span>8.12</span><a href="./bay/index.html?stop=marina">Marina</a><a href="./bay/index.html?stop=beacon">Beacon</a></li>
-          <li><span>8.11</span><a href="./bay/index.html?stop=step">Take a step</a><a href="./bay/index.html?stop=fall">Fall &amp; rise</a></li>
-          <li><span>8.11</span><a href="./bay/index.html?stop=trail">Tidewalk</a><a href="./bay/index.html?stop=portrait">Portrait</a></li>
-          <li><span>8.10</span><a href="./bay/index.html?stop=reflections">Rain on the quay · compare</a></li>
-          <li><span>8.9.1</span><a href="./bay/index.html?stop=movement">Walk, jog &amp; stop</a></li>
-          <li><span>8.9</span><a href="./bay/index.html?stop=planted">Balance shove</a><a href="./bay/index.html?stop=idle">Stand for 60 s</a></li>
-          <li><span>8.8</span><a aria-label="Curbside storm" href="./curbside-city/index.html?demo=auto&amp;view=chase&amp;bay=1&amp;front=1&amp;hour=17&amp;rain=0.2&amp;governor=1&amp;budgetMs=18">Curbside storm</a><a aria-label="Tethered storm" href="./tethered/index.html?autoplay=1&amp;bay=1&amp;front=1&amp;hour=17&amp;rain=0.2&amp;governor=1&amp;budgetMs=18">Tethered storm</a></li>
-          <li><span>8.7</span><a href="./bay/index.html?stop=rooms">Shared rooms</a></li>
-          <li><span>8.6</span><a href="./bay/index.html?stop=quality&amp;governor=1">Auto quality</a></li>
-          <li><span>8.5</span><a href="./bay/index.html?stop=walk">Break the gate</a></li>
-          <li><span>8.4</span><a href="./bay/index.html?stop=damped">Damped comparison</a></li>
-          <li><span>8.3</span><a href="./bay/index.html?stop=summit">North Ridge</a></li>
-          <li><span>8.2</span><a href="./studio/index.html?sample=gate">Visual rules</a></li>
-          <li><span>8.1</span><a href="./bay/index.html?stop=promenade">Evening walk</a></li>
-          </ul>
-        </details>
       </section>
-      <p class="sub">
-        <a style="color:#7fd8ff" href="https://github.com/pydron-bot/fresnel-engine/blob/main/docs/roadmap/bay.md">Bay walkthrough and code</a>
-        · Fresnel runs on WebGPU with automatic WebGL 2 fallback. Add <code>?backend=webgl</code> to compare.
-        Explore individual systems below or try a game in Auto Demo mode.
-      </p>
-      <div class="grid">
-        <div class="card">
-          <div>
-            <div class="tag">Deep-dive lab · WebGPU / TSL · Engine modules · 1:1 port</div>
-            <h2>Render Lab (WebGPU-native)</h2>
-            <p>Render Lab rebuilt on the engine's <code>fresnel-engine/webgpu</code> modules: WebGPURenderer + TSL with automatic WebGL 2 fallback. Hillaire atmosphere, volumetric clouds &amp; froxel fog, Crest lake + stream + boat wake, CDLOD terrain + virtual texturing, forest with octahedral impostors, SH probe GI, LTC/ReSTIR lights, VSM, SSR, TRAA/FSR and more — every technique toggleable with presets Phone → Ultra.</p>
-          </div>
-          <div class="actions">
-            <a class="btn primary" href="./render-lab/index.html">Launch Render Lab</a>
-            <a class="btn" href="./render-lab/index.html?backend=webgl">WebGL 2 fallback</a>
-            <a class="btn auto" href="./render-lab/index.html?bench">Benchmark</a>
-          </div>
+      <section class="part news" id="news" aria-labelledby="news-title">
+        <div class="part-head">
+          <h2 class="sec" id="news-title">What's new</h2>
+          <a class="btn" href="./milestones/index.html">All milestones</a>
         </div>
-        <div class="card">
-          <div>
-            <div class="tag">Deep-dive lab · WebGPU / TSL · Volumetric clouds</div>
-            <h2>Cloud Lab</h2>
-            <p>Fly anywhere: from the ground up under the clouds, straight through them, and out above them over a 32 km mountain valley. Every cloud genus — cumulus, congestus, cumulonimbus towers with anvils, stratocumulus, stratus, nimbostratus, altocumulus, altostratus, cirrus, cirrocumulus and cirrostratus with its 22° halo — on three layers (low, mid, high), tuned live. Place the sun anywhere (drag it across the sky), switch lighting models (incl. dual-lobe Henyey-Greenstein), and toggle the cost controls (4×4 rays, sun light map, distance LOD, sky mask, distance-field skipping) with a step-cost heat map and a GPU timer.</p>
-          </div>
-          <div class="actions">
-            <a class="btn primary" href="./cloud-lab/formations.html?storm=1">Storm front</a>
-            <a class="btn" href="./cloud-lab/formations.html?tornado=1">Tornado</a>
-            <a class="btn" href="./cloud-lab/index.html?storm=1&amp;event=snow&amp;at=rain">Snow squall</a>
-            <a class="btn" href="./cloud-lab/formations.html">Cloud generator</a>
-            <a class="btn" href="./cloud-lab/index.html">Launch Cloud Lab</a>
-            <a class="btn" href="./cloud-lab/index.html?photo=highway">Highway, last light</a>
-            <a class="btn" href="./cloud-lab/index.html?at=above">✈ Above the clouds</a>
-            <a class="btn" href="./cloud-lab/index.html?type=Cumulonimbus&amp;at=below">⛈ Cumulonimbus</a>
-            <a class="btn auto" href="./cloud-lab/index.html?tour=1">▶ Auto tour</a>
-            <a class="btn" href="./cloud-lab/index.html?backend=webgl">WebGL 2 fallback</a>
-          </div>
-        </div>
-        <div class="card">
-          <div>
-            <div class="tag">WebGPU / TSL · Minimal game setup</div>
-            <h2>WebGPU Starter</h2>
-            <p>The smallest complete engine setup: <code>GamePipeline</code> (WebGPURenderer + full TSL post chain, WebGL 2 fallback) + <code>GameSky</code> (physical atmosphere, sun/moon shadows, IBL, volumetric clouds) + <code>QualityManager</code> adaptive tiers + <code>EngineLoop</code>. Start here when building a game.</p>
-          </div>
-          <div class="actions">
-            <a class="btn primary" href="./gpu-starter/index.html">Launch Starter</a>
-            <a class="btn" href="./gpu-starter/index.html?backend=webgl">WebGL 2 fallback</a>
-            <a class="btn auto" href="./gpu-starter/index.html?hour=21.5">Night</a>
-          </div>
-        </div>
-        <div class="card">
-          <div>
-            <div class="tag">WebGPU / TSL · Effects</div>
-            <h2>Explosions, Fire &amp; Smoke</h2>
-            <p><code>EffectsSystem</code>: flash and light pulse, noise fireball, shock ring, bouncing sparks and debris, scorch, a lingering smoke column; licking flames, embers and heat haze; soft, sky-lit smoke. One instanced draw, after TAA and motion blur.</p>
-          </div>
-          <div class="actions">
-            <a class="btn primary" href="./features/explosions/index.html">Launch Effects</a>
-            <a class="btn" href="./features/explosions/index.html?backend=webgl">WebGL 2 fallback</a>
-            <a class="btn auto" href="./features/explosions/index.html?auto=rain">Fire in rain</a>
-          </div>
-        </div>
-        <div class="card">
-          <div>
-            <div class="tag">2.5D Broadcast Fighter · VHS &amp; Formant Voice</div>
-            <h2>Sign Off: Channel 0</h2>
-            <p>Late-night 2.5D fighter (Dale Storm vs Rox Vega) showcasing 3-band cel + Fresnel rim + signal-damage wear shaders, welded screen-space outlines, zero-RT planar reflections, Broadcast VHS/CRT post-pass, FormantVoice vocals &amp; live 3:33 a.m. Living Room TV mode.</p>
-          </div>
-          <div class="actions">
-            <a class="btn primary" href="./signoff/index.html">Play Channel 0</a>
-            <a class="btn auto" href="./signoff/index.html?auto=1&tv=1">📺 3:33 AM TV Demo</a>
-          </div>
-        </div>
-        <div class="card">
-          <div>
-            <div class="tag">Colony Defense RTS · Procedural Music</div>
-            <h2>Exo Genesis: Touchdown</h2>
-            <p>Alien colony RTS featuring Exo Genesis's procedural Web Audio Music Studio (6 adaptive moods + live stem muting), 3D-print building shaders, Fresnel shield domes, dynamic flash lights &amp; 22 Blender GLB models.</p>
-          </div>
-          <div class="actions">
-            <a class="btn primary" href="./exogenesis/index.html">Play Colony RTS</a>
-            <a class="btn auto" href="./exogenesis/index.html?auto=1">▶ Auto Colony</a>
-          </div>
-        </div>
-        <div class="card">
-          <div>
-            <div class="tag">5v5 Tactical Arena FPS · GLB Models</div>
-            <h2>Tethered: Tailings Basin</h2>
-            <p>Full 5v5 First-Person &amp; Third-Person Union vs Company arena using Tethered's Blender GLB Exo-Frames, all 8 animated weapon viewmodels (with ADS), pickups, jump pads &amp; industrial props, plus 4 Role Abilities &amp; 3 capture nodes.</p>
-          </div>
-          <div class="actions">
-            <a class="btn primary" href="./tether-arena/index.html">Play 5v5 Match</a>
-            <a class="btn auto" href="./tether-arena/index.html?demo=auto">▶ Auto Match</a>
-          </div>
-        </div>
-        <div class="card">
-          <div>
-            <div class="tag">Full Game · FPS · Vehicles · Assault</div>
-            <h2>TETHER · The Frontier 0.32.0</h2>
-            <p>Fight over three moving signals in Nightfall Array, breach Deepcut Station, or take a Runner across Tailings Basin. Eight arenas, a firing range, mirrored touch controls and a local pilot career. Choose the standalone edition for offline play.</p>
-          </div>
-          <div class="actions">
-            <a class="btn primary" href="./tethered/index.html">Play TETHER</a>
-            <a class="btn" href="./tether/index.html">Standalone</a>
-            <a class="btn" href="./tethered/editor.html">Map Designer</a>
-            <a class="btn" href="./tethered/lab.html">Balance Lab</a>
-          </div>
-        </div>
-        <div class="card">
-          <div>
-            <div class="tag">WebGPU (WebGL 2 fallback) · 7 Maps, 25 Vehicles, 39 Jobs &amp; 9 Radio Stations</div>
-            <h2>Curbside · After Hours 0.112.0</h2>
-            <p>All 7 Curbside maps (<b>The City</b>, <b>Low Key Island</b>, <b>Northridge Valley</b>, <b>Test Lake</b>, <b>Port Sterling</b>, <b>Northpass National Park</b>, <b>Palmera</b> + Custom Map loader), all 25 GLB vehicles, all 12 weapons, 39 jobs, 22 Frenzies, 2:00 Chaos Run, Taxi &amp; Borrowed Blues duty, 13-item Safehouse Shop, Hot-Car Exports, nine radio stations (36 songs), a score for each place, 1–5★ Police Search Circle &amp; Roadblocks, and Talk-To Townsfolk.</p>
-          </div>
-          <div class="actions">
-            <a class="btn primary" href="./curbside-city/index.html">The City</a>
-            <a class="btn" href="./curbside-city/index.html?map=lowkey">🏝 Low Key</a>
-            <a class="btn" href="./curbside-city/index.html?map=northridge">🏔 Northridge</a>
-            <a class="btn" href="./curbside-city/index.html?map=sterling">Port Sterling</a>
-            <a class="btn" href="./curbside-city/index.html?map=northpass">Northpass</a>
-            <a class="btn" href="./curbside-city/index.html?map=palmera">Palmera</a>
-            <a class="btn auto" href="./curbside-city/index.html?demo=auto">▶ Auto Demo</a>
-          </div>
-        </div>
-        <div class="card">
-          <div>
-            <div class="tag">Open-World Vertical Slice</div>
-            <h2>Alpine Rally &amp; Lake Sandbox</h2>
-            <p>Drivable metamaterial GT Coupe with ramp jumps, 4-point Gerstner speedboat, 17-joint IK/Ragdoll explorer, campfire, pier, storm weather &amp; 8-gate timed rally.</p>
-          </div>
-          <div class="actions">
-            <a class="btn primary" href="./alpine-sandbox/index.html">Play Interactive</a>
-            <a class="btn auto" href="./alpine-sandbox/index.html?demo=auto">▶ Auto Demo</a>
-          </div>
-        </div>
-        <div class="card">
-          <div>
-            <div class="tag">Core &amp; Physics Testbed</div>
-            <h2>Collision &amp; Lidar Raycast Arena</h2>
-            <p>Spatial-hash AABB &amp; circle wall-sliding collisions, live 18-ray lidar self-driving obstacle sensors, typed EventBus impact feed, and live SceneManager switching.</p>
-          </div>
-          <div class="actions">
-            <a class="btn primary" href="./collision-arena/index.html">Play Interactive</a>
-            <a class="btn auto" href="./collision-arena/index.html?demo=auto">▶ Auto Lidar</a>
-          </div>
-        </div>
-      </div>
-      <section class="news" aria-labelledby="news-title">
-        <h2 class="sec" id="news-title">What's new</h2>
-        <p class="sec-sub">Every release, newest first, from the engine's <a href="https://github.com/pydron-bot/fresnel-engine/blob/main/CHANGELOG.md" target="_blank" rel="noopener">CHANGELOG.md</a>.</p>
         <div id="changelog"><p class="rel-loading">Loading the changelog…</p></div>
       </section>
     </div>

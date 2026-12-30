@@ -27,7 +27,7 @@ import { withFlameTrees } from '../examples/curbside-city/islandFlameTrees';
 import { LINKS, clearOfLinks, linksOf, withLinks } from '../examples/curbside-city/travel/links';
 import { clearRoom, moveTraffic, moved, plain, restorePlain } from '../examples/curbside-city/travel/carry';
 import { Midnight } from '../examples/curbside-city/travel/midnight';
-import { mostForTwo, roomFor } from '../examples/curbside-city/travel/room';
+import { mostForTwo, roomFor, roomForTwo } from '../examples/curbside-city/travel/room';
 import { FOG_FROM, COME_IN_AT, HAND_OVER_FROM, LONGEST_ROAD, STEP, STEP_BACK_AT, fogAt, onWayOut, roadAhead, stepBack, wayOut } from '../examples/curbside-city/travel/stretch';
 
 const load = (id: string): CityMapFile => JSON.parse(readFileSync(resolve(__dirname, `../examples/public/assets/curbside/maps/${id}.json`), 'utf8'));
@@ -515,6 +515,10 @@ describe('what goes over', () => {
     expect(roomFor(300 * MB, null, true)).toBe(false);
     expect(roomFor(700 * MB, 8, false)).toBe(true);
     expect(mostForTwo(4, true)).toBeLessThan(mostForTwo(4, false));
+    // The device counts, not the picture: an iPhone on High once had a computer's room, and iOS closed the game.
+    const on = (tier: string, mb: number, isPhone: boolean, isIPad = false) => roomForTwo({ tier, renderer: { info: { memory: { total: mb * MB } } } } as never, { isPhone, isIPad });
+    expect([on('phone', 150, true), on('high', 150, true), on('high', 400, true), on('ultra', 400, true)]).toEqual([true, true, false, false]);
+    expect([on('medium', 400, false, true), on('medium', 700, false, true), on('high', 700, false)]).toEqual([true, false, true]);
   });
 });
 

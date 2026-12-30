@@ -1,7 +1,7 @@
 /**
  * The landing page's "What's new": the engine's `CHANGELOG.md`, read at build time (Vite's `?raw`, its own chunk,
- * loaded after the page has painted) so it is never out of date. The newest release is open; the next few are
- * collapsed to their headlines; the rest come with "Show all".
+ * loaded after the page has painted) so it is never out of date. The newest few are collapsed to their headlines; the
+ * rest come with "Show all".
  *
  * The changelog's markdown is small: `## <version>`, `### <headline>`, bullets (`- `, nested by two spaces, wrapped
  * lines indented under them), paragraphs, `code`, **bold** and [links](docs/…). Everything is escaped before those are
@@ -131,8 +131,8 @@ export function renderMarkdown(body: string): string {
   return html.join('');
 }
 
-/** Releases open on arrival (the newest) and collapsed below it before "Show all". */
-const OPEN = 1;
+/** Releases open on arrival, and shown before "Show all". */
+const OPEN = 0;
 const SHOWN = 5;
 
 function releaseEl(r: ChangelogRelease, open: boolean): HTMLDetailsElement {

@@ -67,7 +67,13 @@ function ramp(m: Parts, y: number, a: number, h: number) {
     strip(x - sign * 0.55, x - sign * 0.45, 0.02, 0.02, 0xffefd0);
   }
 }
-export function garage(input: Partial<Design>) {
+/** The drive aisle has no post in front of it. */
+export function garagePost(r: Design, j: number, sign: number): Point | undefined {
+  const x = ((2 * j) / r.bays - 1) * (r.width / 2 - 0.32);
+  if (sign === 1 && Math.abs(x - lane) < 3) return;
+  return [x, 0, sign * (r.depth / 2 - 0.38)];
+}
+export function garage(input: Partial<Design>, separatePosts = false) {
   return parcel(design({ ...input, kind: 'garage' }), (m, site) => {
     const r = site.recipe,
       w = r.width / 2,
@@ -116,15 +122,16 @@ export function garage(input: Partial<Design>) {
           [x, y + 0.92, d],
           [x, y + 0.92, -d],
         ]);
-        if (i === 0) {
+        if (!separatePosts && i === 0) {
           for (let j = 0; j <= r.bays; j++) {
-            const u = ((2 * j) / r.bays - 1) * (w - 0.32);
-            if (sign === 1 && Math.abs(u - lane) < 3) continue;
+            const post = garagePost(r, j, sign);
+            if (!post) continue;
+            const [u] = post;
             if (m.level === 2) m.panel(concrete, u - 0.27, 0, u + 0.27, (r.floors - 1) * h, z);
             else m.block(concrete, u, ((r.floors - 1) * h) / 2, z - sign * 0.38, 0.54, (r.floors - 1) * h, 0.64);
           }
         }
-        if (!i && r.spacing && m.level !== 2) {
+        if (!separatePosts && !i && r.spacing && m.level !== 2) {
           const n = countFor(r, 2 * d);
           for (let j = 1; j < n; j++)
             m.block(

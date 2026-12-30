@@ -26,7 +26,8 @@ import {
 } from 'three/tsl';
 import type { QualityTier } from '../../src/index';
 import { CarPartMaterial, finishCar } from '../../src/kits/vehicles/index';
-import { worldFbm, worldLight, worldNoise } from '../../src/kits/urban/index';
+import { facadeKindNode, facadeWallOf, worldFbm, worldLight, worldNoise } from '../../src/kits/urban/index';
+import { registerPrewarmTextures } from '../../src/webgpu/core/prewarmTextures';
 import { fx } from '../../src/webgpu/core/shaderfx';
 import { streetFilterOf } from './tierSizes';
 import { islandEnv, type N } from './island/ubTsl';
@@ -225,9 +226,37 @@ export function applyStreetMaterials(root: T.Object3D, tiles: Tiles, options: St
           normal: (p:N) => perturbNormal(p, grit, mask.mul(.18)),
         },
       });
+    } else if (facadeWallOf(m) && (m.name === 'fe-city-bldg-pbr-ao' || m.name === 'fe-city-brick-pbr-ao' || m.name === 'fe-city-glass-pbr-ao')) {
+      // One shared facade finish (`facadeKindNode`: 0 plaster, 1 glass, 2 brick) so all three building materials share one build.
+      const mask: N = facadeWallOf(m)!;
+      const kindCode: N = facadeKindNode();
+      const isGlass: N = smoothstep(0.4, 0.6, kindCode).mul(float(1).sub(smoothstep(1.4, 1.6, kindCode)));
+      const isBrick: N = smoothstep(1.4, 1.6, kindCode);
+      const brickUv: N = uv().mul(vec2(10, 22));
+      const hasBrick = Boolean(tiles.brick);
+      if (tiles.brick) registerPrewarmTextures(m, tiles.brick);
+      const tint: N = hasBrick
+        ? clamp(texture(tiles.brick!, brickUv).rgb.div(vec3(0.4, 0.235, 0.16)), 0.33, 2)
+        : vec3(proceduralGrain(brickUv.mul(0.35), 0.38));
+      const masonryHeight: N = dot(tint, vec3(0.2126, 0.7152, 0.0722));
+      const brickMask: N = mask.mul(isBrick);
+      const dampWall: N = wet.mul(0.14).mul(brickMask);
+      const wetRoughDrop: N = wet.mul(isGlass.mul(0.3).add(isBrick.mul(0.2))).mul(mask);
+      const minRough: N = isGlass.mul(0.06).add(isBrick.mul(0.35));
+      fx(m).add({
+        id: 'street-facade',
+        shape: `${hasBrick}:${isPhone}`,
+        slots: {
+          color: (p: N) => vec4(p.rgb.mul(mix(vec3(1), tint, brickMask.mul(hasBrick ? 0.68 : 0.32))).mul(float(1).sub(dampWall)), p.a),
+          roughness: (p: N) => clamp(p.mul(float(1).sub(wetRoughDrop)), minRough, 1),
+          normal: (prev: N) => perturbNormal(prev, masonryHeight, brickMask.mul(float(isPhone ? 0.25 : 0.42)).mul(snowFree)),
+        },
+      });
+      if (m.name === 'fe-city-brick-pbr-ao') counts.masonry++;
+      if (m.name === 'fe-city-glass-pbr-ao') counts.glazing++;
     } else if (m.name === 'fe-city-brick-pbr-ao') {
-      // Facade UVs span 26 x 24 metres. Use the existing glossy pane mask to keep mortar off glass.
-      const mask: N = m.userData.facadeWall ?? (m.roughnessMap ? smoothstep(0.34, 0.76, texture(m.roughnessMap).g) : float(1));
+      // Non-procedural fallback when `facadeRooms` hasn't run.
+      const mask: N = m.roughnessMap ? smoothstep(0.34, 0.76, texture(m.roughnessMap).g) : float(1);
       const brickUv: N = uv().mul(vec2(10, 22));
       const hasBrick = Boolean(tiles.brick);
       const tint: N = hasBrick
@@ -244,13 +273,6 @@ export function applyStreetMaterials(root: T.Object3D, tiles: Tiles, options: St
         },
       });
       counts.masonry++;
-    } else if (m.name === 'fe-city-glass-pbr-ao' && m.userData.facadeWall) {
-      // The panes already mirror the sky (`src/world/facadeRooms.ts`): rain only slicks the metal between them.
-      fx(m).add({
-        id: 'street-glazing',
-        slots: { roughness: (p: N) => clamp(p.mul(float(1).sub(wet.mul(0.3).mul(m.userData.facadeWall as N))), 0.06, 1) },
-      });
-      counts.glazing++;
     } else if (m.name === 'fe-city-glass-pbr-ao' && m.roughnessMap) {
       const pane: N = float(1).sub(smoothstep(0.28, 0.66, texture(m.roughnessMap).g));
       const glassTint: N = mix(atmosTint, vec3(0.42, 0.6, 0.78), float(1).sub(worldLight.night.mul(0.65)));

@@ -3,6 +3,9 @@ import {
   Scene,
   PerspectiveCamera,
   HemisphereLight,
+  LOD,
+  Mesh,
+  MeshStandardMaterial,
   DirectionalLight,
   Vector3,
   Sphere,
@@ -17,6 +20,16 @@ import type { ModelAsset } from '../../src/experimental/project';
  * One library per model lets a world release a model when the last tile using it unloads. */
 export class ModelCatalog {
   constructor(private prepared?: WeakMap<ArrayBuffer, GlbAssetMetadata>) {}
+  private windows = new Map<string, MeshStandardMaterial>();
+  private evening = false;
+  setEvening(on: boolean) {
+    this.evening = on;
+    for (const material of this.windows.values()) this.lightRooms(material);
+  }
+  private lightRooms(material: MeshStandardMaterial) {
+    material.emissive.setScalar(this.evening ? 1.7 : 0);
+    material.color.setScalar(this.evening ? 0.34 : 1);
+  }
   readonly assets = new Map<string, ModelAsset>();
   private readonly meta = new Map<string, GlbAssetMetadata>();
   private readonly libraries = new Map<string, AssetLibrary>();
@@ -42,6 +55,28 @@ export class ModelCatalog {
       rejected.dispose();
       throw Error('Model contains no visible geometry');
     }
+    // Only a building exported with an alternate mesh opts in. Other GLBs keep
+    // their original hierarchy. The two levels share texture and material ownership.
+    const near = gltf.scene.children[0];
+    let windows: MeshStandardMaterial | undefined;
+    if (
+      gltf.asset.generator === 'Fresnel Buildings' &&
+      gltf.asset.extras?.fresnelBuildingLod === 1 &&
+      near instanceof Mesh &&
+      near.material instanceof MeshStandardMaterial &&
+      near.material.emissiveMap &&
+      gltf.parser.json.meshes?.length === 2
+    ) {
+      const far = await gltf.parser.getDependency('mesh', 1);
+      if (far instanceof Mesh && far.material === near.material) {
+        const lod = new LOD();
+        lod.addLevel(near, 0);
+        lod.addLevel(far, Math.max(42, bounds.getSize(new Vector3()).length() * 3.5), 0.12);
+        far.visible = false;
+        gltf.scene.add(lod);
+        windows = near.material;
+      }
+    }
     if (this.assets.has(id)) {
       // Added twice concurrently: keep the first copy and free this one.
       const extra = new AssetLibrary();
@@ -51,6 +86,10 @@ export class ModelCatalog {
     }
     const library = new AssetLibrary();
     library.register(id, gltf.scene, gltf.animations);
+    if (windows) {
+      this.lightRooms(windows);
+      this.windows.set(id, windows);
+    }
     this.libraries.set(id, library);
     this.assets.set(id, asset);
     this.meta.set(id, metadata);
@@ -120,6 +159,7 @@ export class ModelCatalog {
   remove(id: string) {
     this.libraries.get(id)?.dispose();
     this.libraries.delete(id);
+    this.windows.delete(id);
     this.assets.delete(id);
     this.meta.delete(id);
     this.thumbs.delete(id);
@@ -129,6 +169,7 @@ export class ModelCatalog {
     this.meta.clear();
     for (const library of this.libraries.values()) library.dispose();
     this.libraries.clear();
+    this.windows.clear();
     this.assets.clear();
   }
 }

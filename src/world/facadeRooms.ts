@@ -12,11 +12,12 @@ import { allAtOnce, type Steps } from '../core/steps';
 import * as T from 'three/webgpu';
 import {
   abs, attribute, cameraPosition, clamp, dot, float, floor, Fn, fract, fwidth, int, mat4, max, min, mix, mod,
-  normalWorldGeometry, normalize, positionWorld, pow, round, select, smoothstep, step, vec2, vec3, vec4, vertexColor,
+  normalWorldGeometry, normalize, positionWorld, pow, round, select, smoothstep, step, uniform, vec2, vec3, vec4, vertexColor,
 } from 'three/tsl';
 import { interiorRoom } from './interiorRoom';
 import { powerAt, worldLight, worldNoise } from './worldLight';
 import { fx, fxHash, type Feature } from '../webgpu/core/shaderfx';
+import { declareTwinShape } from '../webgpu/core/twinShape';
 
 /** TSL graphs mix node types; typed loosely, checked by building them on both backends. */
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -47,6 +48,25 @@ const KINDS: Readonly<Record<string, FacadeKind>> = {
 };
 /** The width each kind of window bay aims for, m (then fitted to the wall). */
 const BAY: Readonly<Record<FacadeKind, number>> = { plaster: 3.1, glass: 2.6, brick: 2.5 };
+const KIND_CODE: Readonly<Record<FacadeKind, number>> = { plaster: 0, glass: 1, brick: 2 };
+const facadeKindCodes = new WeakMap<T.Material, number>();
+const facadeWalls = new WeakMap<T.Material, N>();
+let sharedFacadeKind: N = null;
+
+/** Shared per-material uniform node (0 plaster, 1 glass, 2 brick) so all three facade kinds compile once. */
+export function facadeKindNode(): N {
+  if (!sharedFacadeKind) {
+    sharedFacadeKind = (uniform(0) as N)
+      .onReference(({ material }: { material: T.Material }) => material)
+      .onObjectUpdate(({ material }: { material: T.Material }) => facadeKindCodes.get(material) ?? 0);
+  }
+  return sharedFacadeKind;
+}
+
+/** Solid-wall mask node (1 wall, 0 glass pane) stored outside `userData` so `twinShape` can share facade builds. */
+export function facadeWallOf(m: T.Material): N | undefined {
+  return facadeWalls.get(m);
+}
 
 export interface WallLayout {
   bays: number;
@@ -117,8 +137,12 @@ export function layOutWalls(geometry: T.BufferGeometry, kind: FacadeKind, buildi
 }
 
 /** One evaluation a pixel: `[colour, roughness]`, `[emission, glass]`, as the columns of a matrix. */
-function facade(kind: FacadeKind, small: boolean): N {
+function facade(small: boolean): N {
+  const kindCode = facadeKindNode();
   return Fn(() => {
+    const isGlass = step(0.5, kindCode).mul(step(kindCode, 1.5)).toVar();
+    const isBrick = step(1.5, kindCode).toVar();
+    const isPlaster = float(1).sub(max(isGlass, isBrick)).toVar();
     const a = attribute('aFace', 'vec4') as N;
     const bay = a.y, height = a.z;
     const code = round(a.w).toVar();
@@ -157,11 +181,10 @@ function facade(kind: FacadeKind, small: boolean): N {
     const style = fract(seed.mul(0.3819)).toVar();
 
     // The opening: half width, bottom, top (m).
-    const upperHalf = kind === 'glass' ? bay.mul(0.5).sub(0.05)
-      : kind === 'brick' ? float(0.56)
-        : select(style.lessThan(0.35), bay.mul(0.5).sub(0.2), select(style.lessThan(0.7), float(0.98), float(0.74)));
-    const upperLow = kind === 'glass' ? float(0.17) : kind === 'brick' ? float(0.2) : select(style.lessThan(0.35), float(0.3), float(0.22));
-    const upperHigh = kind === 'glass' ? float(0.95) : float(0.84);
+    const plasterHalf = select(style.lessThan(0.35), bay.mul(0.5).sub(0.2), select(style.lessThan(0.7), float(0.98), float(0.74)));
+    const upperHalf = plasterHalf.mul(isPlaster).add(bay.mul(0.5).sub(0.05).mul(isGlass)).add(float(0.56).mul(isBrick));
+    const upperLow = select(style.lessThan(0.35), float(0.3), float(0.22)).mul(isPlaster).add(float(0.17).mul(isGlass)).add(float(0.2).mul(isBrick));
+    const upperHigh = mix(float(0.84), float(0.95), isGlass);
     const door = step(mod(col.add(seed), 3), 0.5).mul(ground).toVar();
     const half = mix(upperHalf, mix(float(0.5), bay.mul(0.5).sub(0.22), street), ground).toVar();
     const lo = mix(rise.mul(upperLow), mix(float(1.55), mix(float(0.5), float(0.06), door), street), ground).toVar();
@@ -170,19 +193,19 @@ function facade(kind: FacadeKind, small: boolean): N {
     const has = mix(step(0.5, floors).mul(step(up, floors.sub(0.5))), mix(step(0.55, h2), float(1), street), ground);
 
     const edge = (d: N, w: N): N => clamp(d.div(w).add(0.5), 0, 1);
-    const inside = (x: N, v: N, inset: number): N => edge(half.sub(inset).sub(abs(x)), px)
+    const inside = (x: N, v: N, inset: number | N): N => edge(half.sub(inset).sub(abs(x)), px)
       .mul(edge(v.sub(lo).sub(inset), py)).mul(edge(hi.sub(inset).sub(v), py));
     const open = inside(X, Y, 0).mul(has).toVar();
 
     // Follow the ray to the glass, set back in the wall.
-    const back = float(kind === 'glass' ? 0.1 : kind === 'brick' ? 0.24 : 0.2).mul(float(1).sub(far)).div(rz);
+    const back = float(0.2).mul(isPlaster).add(float(0.1).mul(isGlass)).add(float(0.24).mul(isBrick)).mul(float(1).sub(far)).div(rz);
     const gx = X.add(rx.mul(back)).toVar();
     const gy = Y.add(ry.mul(back)).toVar();
     const seen = inside(gx, gy, 0).toVar();
-    const bars = kind === 'brick'
-      ? edge(abs(gy.sub(lo.add(hi).mul(0.5))).sub(0.035), py)
-      : edge(abs(gx).sub(0.03), px).mul(edge(abs(gy.sub(mix(lo, hi, 0.72))).sub(0.025), py));
-    const pane = inside(gx, gy, kind === 'glass' ? 0.04 : 0.07).mul(mix(bars, float(0.93), far)).toVar();
+    const brickBars = edge(abs(gy.sub(lo.add(hi).mul(0.5))).sub(0.035), py);
+    const otherBars = edge(abs(gx).sub(0.03), px).mul(edge(abs(gy.sub(mix(lo, hi, 0.72))).sub(0.025), py));
+    const bars = mix(otherBars, brickBars, isBrick);
+    const pane = inside(gx, gy, mix(float(0.07), float(0.04), isGlass)).mul(mix(bars, float(0.93), far)).toVar();
     const glass = open.mul(pane).toVar();
 
     // --- The room: a box behind the glass, as deep as it is lit (`interiorRoom.ts`).
@@ -192,7 +215,7 @@ function facade(kind: FacadeKind, small: boolean): N {
     const lit = max(hour.mul(above), shopLit).mul(smoothstep(0.02, 0.35, night)).mul(powerAt(positionWorld.xz)).toVar();
     const rm = interiorRoom({
       gx, gy, width: bay, height: H, depth: 3.4, rx, ry, rz, h1, h2, h3, px, far, half, lo, hi, above,
-      noCurtains: kind === 'glass', blindDrop: kind === 'glass' ? 0.8 : 0.42, small,
+      noCurtains: isGlass, blindDrop: mix(float(0.42), float(0.8), isGlass), small,
       night, time, lit, dayGain: 0.11, lampGain: 0.72, lampOrb: !small,
     });
     const lampHue = rm.lampHue;
@@ -212,7 +235,7 @@ function facade(kind: FacadeKind, small: boolean): N {
     // At night it is the city's glow they mirror.
     mirror = mirror.mul(h2.mul(0.3).add(0.85)).mul(mix(float(1), mix(float(0.22), float(1), worldLight.cityGlow as N), night));
     const facing = pow(float(1).sub(rz), 3);
-    const shine = clamp(facing.mul(0.75).add(kind === 'glass' ? 0.42 : 0.2), 0, 0.92).mul(mix(float(1), float(0.4), lit));
+    const shine = clamp(facing.mul(0.75).add(mix(float(0.2), float(0.42), isGlass)), 0, 0.92).mul(mix(float(1), float(0.4), lit));
     const shade = mix(float(0.5), float(1), smoothstep(0, 0.42, hi.sub(gy)));
     const paneLight = mix(interior, mirror, shine).mul(shade);
 
@@ -221,30 +244,26 @@ function facade(kind: FacadeKind, small: boolean): N {
     const metres = vec2(a.x.mul(bay), y).toVar();
     const stain = worldNoise(vec2(metres.x.mul(0.55), y.mul(0.06)).add(seed)).mul(0.16).add(0.92);
     const mottle = worldNoise(metres.mul(0.9).add(seed)).mul(0.1).add(0.95);
-    let face: N = vec3(0.66).mul(stain).mul(mottle);
+    const baseFace: N = vec3(0.66).mul(stain).mul(mottle).toVar();
     const near = float(1).sub(smoothstep(0.012, 0.045, max(px, py)));
-    if (kind === 'brick') {
-      const row = floor(y.mul(11));
-      const across = metres.x.mul(3.6).add(mod(row, 2).mul(0.5));
-      const joint = step(0.13, fract(y.mul(11))).mul(step(0.045, fract(across)));
-      const brick = fxHash(vec2(floor(across), row)).mul(0.34).add(0.8);
-      face = face.mul(mix(float(0.95), mix(float(1.24), brick, joint), near));
-    } else if (kind === 'plaster') {
-      // Panel joints on some buildings, bare render on the others.
-      const joint = step(0.02, abs(Y.sub(0.03))).mul(step(0.012, abs(X.abs().sub(bay.mul(0.5)))));
-      face = face.mul(mix(float(1), mix(float(0.78), float(1), joint), near.mul(step(0.45, style))));
-    } else {
-      // Spandrel panels between a tower's floors, in a lighter metal.
-      face = mix(face, vec3(0.8).mul(stain), 0.6);
-    }
+    // Brick coursing, plaster panel joints, and glass tower spandrels selected by `facadeKindNode()`.
+    const row = floor(y.mul(11));
+    const across = metres.x.mul(3.6).add(mod(row, 2).mul(0.5));
+    const brickJoint = step(0.13, fract(y.mul(11))).mul(step(0.045, fract(across)));
+    const brickVal = fxHash(vec2(floor(across), row)).mul(0.34).add(0.8);
+    const brickFace = baseFace.mul(mix(float(0.95), mix(float(1.24), brickVal, brickJoint), near));
+    const panelJoint = step(0.02, abs(Y.sub(0.03))).mul(step(0.012, abs(X.abs().sub(bay.mul(0.5)))));
+    const plasterFace = baseFace.mul(mix(float(1), mix(float(0.78), float(1), panelJoint), near.mul(step(0.45, style))));
+    const glassFace = mix(baseFace, vec3(0.8).mul(stain), 0.6);
+    let face: N = plasterFace.mul(isPlaster).add(glassFace.mul(isGlass)).add(brickFace.mul(isBrick));
     // Sill and lintel, a course over the shops, and dirt washed down from both.
     const wide = edge(half.add(0.12).sub(abs(X)), px).mul(has);
     const sill = wide.mul(edge(lo.sub(Y), py)).mul(edge(Y.sub(lo.sub(0.13)), py));
     const lintel = wide.mul(edge(Y.sub(hi), py)).mul(edge(hi.add(0.14).sub(Y), py));
     const streak = wide.mul(smoothstep(0.75, 0, lo.sub(0.13).sub(Y))).mul(step(Y, lo.sub(0.13)));
-    const trimOn = kind === 'glass' ? ground : float(1);
+    const trimOn = mix(float(1), ground, isGlass);
     face = face.mul(mix(float(1), float(0.86), streak.mul(trimOn)));
-    face = mix(face, vec3(kind === 'brick' ? 0.92 : 0.86), max(sill, lintel).mul(trimOn).mul(0.85));
+    face = mix(face, vec3(mix(float(0.86), float(0.92), isBrick)), max(sill, lintel).mul(trimOn).mul(0.85));
     face = face.mul(mix(float(1), float(0.6), edge(y.sub(GROUND_FLOOR - 0.12), py).mul(edge(float(GROUND_FLOOR).sub(y), py)).mul(0.8)));
     // The stall riser under a shop's window and its painted fascia, seen past the storefront kit's reach.
     const accent = select(style.lessThan(0.25), vec3(0.02, 0.2, 0.24), select(style.lessThan(0.5), vec3(0.42, 0.06, 0.12), select(style.lessThan(0.75), vec3(0.09, 0.07, 0.3), vec3(0.6, 0.32, 0.08))));
@@ -255,13 +274,13 @@ function facade(kind: FacadeKind, small: boolean): N {
 
     // The reveal: dark under the lintel, mid at the sides, light on the sill.
     const reveal = select(gy.greaterThan(hi), float(0.3), select(gy.lessThan(lo), float(1.05), float(0.56)));
-    const bar = (kind === 'brick' ? mix(vec3(0.62, 0.58, 0.5), vec3(0.05, 0.09, 0.08), step(0.5, style))
-      : kind === 'glass' ? vec3(0.2, 0.23, 0.27)
-        : mix(vec3(0.6, 0.6, 0.58), vec3(0.035, 0.045, 0.06), step(0.5, style))).div(own);
+    const barPlaster = mix(vec3(0.6, 0.6, 0.58), vec3(0.035, 0.045, 0.06), step(0.5, style));
+    const barBrick = mix(vec3(0.62, 0.58, 0.5), vec3(0.05, 0.09, 0.08), step(0.5, style));
+    const bar = barPlaster.mul(isPlaster).add(vec3(0.2, 0.23, 0.27).mul(isGlass)).add(barBrick.mul(isBrick)).div(own);
     const hole = mix(face.mul(reveal), bar, seen);
     const solid = mix(face, hole, open);
     const colour: N = mix(solid, vec3(0.018, 0.022, 0.03).div(own), glass);
-    const rough: N = mix(mix(float(kind === 'glass' ? 0.55 : 0.88), float(0.45), max(open.mul(seen), painted.mul(0.8))), float(0.16), glass);
+    const rough: N = mix(mix(mix(float(0.88), float(0.55), isGlass), float(0.45), max(open.mul(seen), painted.mul(0.8))), float(0.16), glass);
     // A lit shop front washes its own reveal and sill.
     const spill = open.mul(float(1).sub(pane)).mul(lit).mul(0.1);
     const glow: N = paneLight.mul(glass).add(lampHue.mul(spill));
@@ -269,13 +288,14 @@ function facade(kind: FacadeKind, small: boolean): N {
   })();
 }
 
-function roomsFeature(kind: FacadeKind, small: boolean): { feature: Feature; wall: N } {
-  const f = facade(kind, small);
+function roomsFeature(small: boolean): { feature: Feature; wall: N } {
+  const f = facade(small);
   const solid = float(1).sub((f.element(int(1)) as N).w);
   return {
     wall: solid,
     feature: {
       id: FACADE_FEATURE,
+      shape: small ? 'sm' : 'lg',
       slots: {
         color: () => vec4((f.element(int(0)) as N).xyz, 1),
         roughness: () => (f.element(int(0)) as N).w,
@@ -294,10 +314,12 @@ export function finishFacadeMaterial(m: T.MeshStandardNodeMaterial, kind: Facade
   // The builder owns and disposes these textures.
   m.map = m.roughnessMap = m.bumpMap = m.emissiveMap = null;
   m.metalness = 0;
-  const { feature, wall } = roomsFeature(kind, small);
-  m.userData.facadeWall = wall;
+  facadeKindCodes.set(m, KIND_CODE[kind]);
+  const { feature, wall } = roomsFeature(small);
+  facadeWalls.set(m, wall);
   set.add(feature);
   for (const f of kept) set.add(f);
+  declareTwinShape(m, `fe-city-facade-${small ? 'sm' : 'lg'}`);
 }
 
 /** Every City wall under `root`; returns how many walls were laid out, by kind. */

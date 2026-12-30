@@ -1,0 +1,260 @@
+dialog.fireDesigner {
+  width: min(960px, 98vw);
+  height: min(680px, 96dvh);
+  max-width: none;
+  max-height: none;
+  margin: auto;
+  padding: 0;
+  color: #f0f4f6;
+  background: #13212c;
+  border: 1px solid #39505c;
+  border-radius: 16px;
+  font: 15px/1.35 system-ui;
+  overflow: hidden;
+}
+.fireDesigner[open] {
+  display: grid;
+  grid-template-columns: 1fr 406px;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+.fireDesigner::backdrop {
+  background: #03080edb;
+}
+.fireDesigner :is(button, select, input) {
+  min-height: 44px;
+  border: 1px solid #435764;
+  border-radius: 10px;
+  color: inherit;
+  background: #213440;
+  padding: 0 13px;
+  font: inherit;
+  cursor: pointer;
+  min-width: 0;
+  width: auto;
+  touch-action: manipulation;
+}
+.fireDesigner button:hover {
+  border-color: #bde5e8;
+}
+.fireDesigner button:disabled {
+  opacity: 0.48;
+}
+.fireDesigner .fxHead,
+.fireDesigner .fxFoot,
+.fireDesigner .fxRow,
+.fireDesigner .fxFiles,
+.fireDesigner .fxSwitches {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.fireDesigner .fxHead,
+.fireDesigner .fxFoot {
+  grid-column: 1/-1;
+  padding: 10px 16px;
+  background: #182b37;
+}
+.fireDesigner .fxHead select {
+  font-size: 18px;
+  letter-spacing: -0.02em;
+}
+.fireDesigner .fxHead select,
+.fireDesigner .fxFoot span {
+  margin-right: auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.fireDesigner [data-attach] {
+  color: #18160f;
+  background: #ffae68;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.fireDesigner .fxHead button {
+  flex: none;
+}
+.fireDesigner .fxWeather {
+  display: flex;
+  position: absolute;
+  top: 8px;
+  right: 10px;
+  border-radius: 12px;
+  background: #0d161fd9;
+}
+.fireDesigner .fxWeather button {
+  background: none;
+  border-color: transparent;
+}
+.fireDesigner .fxWeather [aria-pressed='true'] {
+  background: #24504e;
+  color: #c7fbec;
+  border-color: #579f96;
+}
+.fireDesigner .fxStage {
+  min-height: 0;
+  min-width: 0;
+  position: relative;
+  overflow: hidden;
+  background: #0c141e;
+}
+.fireDesigner canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.fireDesigner [data-cost] {
+  position: absolute;
+  left: 12px;
+  bottom: 10px;
+  pointer-events: none;
+  padding: 5px 8px;
+  background: #0d161fcc;
+  border-radius: 6px;
+  color: #ffe0b7;
+  font: 12px monospace;
+}
+.fireDesigner .fxTools {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 16px 22px;
+}
+.fireDesigner .fxRow {
+  font-weight: 600;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+.fireDesigner .fxRow output {
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  color: #a8c8ce;
+  margin-left: auto;
+}
+.fireDesigner .fxLegend {
+  font-size: 12px;
+  color: #a1b7be;
+}
+.fireDesigner .fxPlot,
+.fireDesigner .fxBand {
+  position: relative;
+  margin: 22px 10px;
+  height: 110px;
+  touch-action: none;
+  border-radius: 5px;
+}
+.fireDesigner .fxPlot {
+  background-color: #0d1920;
+  background-image:
+    linear-gradient(#40556370 1px, transparent 1px), linear-gradient(90deg, #40556370 1px, transparent 1px);
+  background-size: 25% 25%;
+  box-shadow: inset 0 0 0 1px #40556370;
+}
+.fireDesigner .fxPlot svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.fireDesigner .fxBand {
+  height: 20px;
+  margin: 13px 10px 12px;
+}
+.fireDesigner button[data-knob] {
+  width: 44px;
+  height: 44px;
+  position: absolute;
+  background: none;
+  border: 0;
+  padding: 0;
+  touch-action: none;
+  transform: translate(-50%, -50%);
+  cursor: grab;
+}
+.fireDesigner button[data-knob]::after {
+  content: '';
+  display: block;
+  width: 16px;
+  height: 16px;
+  margin: auto;
+  background: var(--tint);
+  border-radius: 50%;
+  border: 2px solid white;
+  box-shadow: 0 0 0 2px #14191f;
+}
+.fireDesigner button[data-knob][aria-pressed='true']::after {
+  box-shadow:
+    0 0 0 3px #14191f,
+    0 0 0 5px #75e8d9;
+}
+.fireDesigner input[type='color'] {
+  width: 50px;
+  padding: 4px;
+}
+.fireDesigner .fxFiles,
+.fireDesigner .fxSwitches {
+  flex-wrap: wrap;
+  padding: 10px 0;
+}
+.fireDesigner .fxSwitches button {
+  text-transform: capitalize;
+  font-size: 14px;
+}
+.fireDesigner .fxSwitches button[aria-pressed='true'] {
+  background: #24504e;
+  border-color: #579f96;
+  color: #c7fbec;
+}
+.fireDesigner .fxSwitches button[aria-pressed='true']::before {
+  content: '✓ ';
+}
+.fireDesigner .fxFiles {
+  border-top: 1px solid #374950;
+}
+.fireDesigner [role='status'] {
+  color: #ffcc92;
+}
+@media (max-width: 760px) and (orientation: portrait) {
+  .fireDesigner[open] {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(128px, 29%) minmax(0, 1fr) auto;
+    height: 100dvh;
+    width: 100vw;
+    border: 0;
+    border-radius: 0;
+  }
+  .fireDesigner .fxTools {
+    padding: 12px 18px;
+  }
+  .fireDesigner .fxHead,
+  .fireDesigner .fxFoot {
+    padding: 6px 10px;
+    gap: 6px;
+  }
+  .fireDesigner .fxHead {
+    padding-top: max(6px, env(safe-area-inset-top));
+  }
+  .fireDesigner .fxFoot {
+    padding-bottom: max(6px, env(safe-area-inset-bottom));
+  }
+  .fireDesigner :is(button, select) {
+    padding: 0 9px;
+    font-size: 14px;
+  }
+  .fireDesigner .fxPlot {
+    height: 85px;
+  }
+  .fireDesigner .fxHead select {
+    font-size: 14px;
+    padding: 0 3px;
+  }
+}
+@media (max-width: 820px) and (orientation: landscape) {
+  .fireDesigner[open] {
+    grid-template-columns: minmax(0, 1fr) minmax(290px, 50%);
+  }
+  .fireDesigner .fxTools {
+    padding: 8px 16px;
+  }
+}

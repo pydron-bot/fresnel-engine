@@ -498,8 +498,22 @@ label > select {
 }
 .courseHint strong, .courseHint span { display: block; }
 .courseHint strong { color: var(--accent); }
+/* A long press holds a button. It must never select its label, nor anything else beside a running game. */
+#pad,
+body.playing {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+body.playing input,
+body.playing textarea,
+body.playing #logs {
+  -webkit-user-select: text;
+  user-select: text;
+}
 #pad button {
   touch-action: none;
+  -webkit-tap-highlight-color: transparent;
 }
 #pad button:not(.primary) {
   background: #111d2df0;

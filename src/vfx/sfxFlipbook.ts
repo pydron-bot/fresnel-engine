@@ -15,9 +15,10 @@ import * as THREE from 'three/webgpu';
 import {
   attribute, cameraFar, cameraNear, clamp, cos, dot, float, floor, Fn, mix, mod,
   perspectiveDepthToViewZ, positionGeometry, positionView, sin, smoothstep, texture,
-  uv, vec2, vec3, vec4,
+  uniform, uv, vec2, vec3, vec4,
 } from 'three/tsl';
 import type { QualityTier } from '../core/quality';
+import { declareTwinShape, idOf } from '../webgpu/core/twinShape';
 import { billboardCorner } from './particles';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -701,9 +702,12 @@ export class SfxFlipbookLayer {
     const aFrame = attribute<'vec4'>('aFrame', 'vec4');
     const aTint = attribute<'vec4'>('aTint', 'vec4');
 
-    const cols = float(spec.cols);
-    const rows = float(spec.rows);
-    const softFactor = float(spec.softFactor);
+    const cols = uniform(spec.cols);
+    const rows = uniform(spec.rows);
+    const softFactor = uniform(spec.softFactor);
+    const nearLo = uniform(spec.nearFade?.[0] ?? 0.25);
+    const nearHi = uniform(spec.nearFade?.[1] ?? 1.4);
+    const mono = uniform(spec.mono ? 1 : 0);
 
     mat.positionNode = Fn(() => {
       const size = aPos.w;
@@ -734,15 +738,19 @@ export class SfxFlipbookLayer {
       const sceneZ = perspectiveDepthToViewZ(sceneDepth.r, cameraNear, cameraFar);
       const soft = clamp(aPos.w.mul(softFactor), float(0.05), float(1.4));
       const fade = clamp(positionView.z.sub(sceneZ).div(soft), 0, 1).mul(
-        smoothstep(spec.nearFade?.[0] ?? 0.25, spec.nearFade?.[1] ?? 1.4, positionView.z.negate()),
+        smoothstep(nearLo, nearHi, positionView.z.negate()),
       );
 
       // The baked WebP stores straight RGB + smooth alpha; convert to premultiplied HDR here.
       const alpha = blended.a.mul(aTint.w).mul(fade);
-      const src: N = spec.mono ? vec3(dot(blended.rgb, vec3(0.2126, 0.7152, 0.0722)).mul(1.35)) : blended.rgb;
+      const luma = vec3(dot(blended.rgb, vec3(0.2126, 0.7152, 0.0722)).mul(1.35));
+      const src: N = mix(blended.rgb, luma, mono);
       const premulRgb = src.mul(aTint.rgb).mul(alpha);
       return vec4(premulRgb, alpha);
     })();
+
+    // All flipbook kinds share one shader build; only their atlas texture and scalar parameters differ.
+    declareTwinShape(mat, `sfxlab-${idOf(sceneDepth)}`, { nodes: [texNode, cols, rows, softFactor, nearLo, nearHi, mono] });
 
     return mat;
   }

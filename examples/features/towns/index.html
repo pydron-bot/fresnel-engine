@@ -1,0 +1,241 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <link rel="icon" href="data:," />
+    <title>Exit 195 · A town from the road</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        min-height: 100dvh;
+        margin: 0;
+        background: #e3eddd;
+        color: #f7f6eb;
+        font:
+          15px/1.25 system-ui,
+          sans-serif;
+      }
+      canvas {
+        display: block;
+        position: fixed;
+        inset: 0;
+        touch-action: none;
+      }
+      header,
+      nav,
+      #loading {
+        position: fixed;
+        z-index: 1;
+        background: #102f2ef2;
+        box-shadow: 0 3px 18px #17342529;
+        display: flex;
+        align-items: center;
+        border: 1px solid #fdf9da4d;
+      }
+      header {
+        top: max(env(safe-area-inset-top), 12px);
+        left: max(env(safe-area-inset-left), 12px);
+        border-radius: 12px;
+        gap: 14px;
+        padding: 7px 9px 7px 16px;
+      }
+      h1 {
+        font:
+          500 24px Georgia,
+          serif;
+        margin: 0;
+      }
+      small {
+        color: #d6e6d9;
+        font:
+          11px/1.5 ui-monospace,
+          monospace;
+      }
+      nav {
+        left: 50%;
+        transform: translateX(-50%);
+        bottom: max(env(safe-area-inset-bottom), 14px);
+        border-radius: 30px;
+        padding: 5px;
+        gap: 1px;
+      }
+      button,
+      a {
+        cursor: pointer;
+        background: none;
+        text-decoration: none;
+        border: 0;
+        color: inherit;
+        font: 600 14px system-ui;
+        min-height: 44px;
+        min-width: 44px;
+        padding: 0 15px;
+        white-space: nowrap;
+        border-radius: 24px;
+        display: grid;
+        place-items: center;
+      }
+      a {
+        padding: 0 9px;
+      }
+      button:hover,
+      a:hover {
+        background: #355651;
+      }
+      [aria-pressed='true'],
+      a[aria-current] {
+        background: #ffe1a2;
+        color: #18352f;
+      }
+      #loading {
+        top: 48%;
+        left: 50%;
+        transform: translate(-50%, -50%);
+        border-radius: 10px;
+        padding: 18px;
+      }
+      #loading[hidden] {
+        display: none;
+      }
+      @media (max-width: 550px) {
+        header {
+          right: 12px;
+          justify-content: space-between;
+          gap: 2px;
+          padding-left: 10px;
+        }
+        h1 {
+          font-size: 20px;
+        }
+        button,
+        a {
+          padding: 0 8px;
+          font-size: 13px;
+        }
+        small {
+          font-size: 10px;
+        }
+      }
+      @media (max-width: 360px) {
+        small {
+          display: none;
+        }
+        a {
+          padding: 0 4px;
+        }
+        header {
+          padding: 5px;
+        }
+      }
+      #walk {
+        bottom: max(76px, calc(env(safe-area-inset-bottom) + 62px));
+        border-radius: 14px;
+      }
+      #walk span {
+        font-size: 12px;
+        color: #bae1d3;
+        padding: 0 8px;
+      }
+      #walk-state,
+      #pad {
+        display: none;
+      }
+      .walking #walk-state {
+        display: block;
+        background: #102f2eee;
+        position: fixed;
+        z-index: 1;
+        top: calc(86px + env(safe-area-inset-top));
+        left: 50%;
+        transform: translateX(-50%);
+        padding: 8px 16px;
+        border-radius: 20px;
+        white-space: nowrap;
+      }
+      .walking #pad {
+        display: flex;
+        position: fixed;
+        z-index: 1;
+        bottom: calc(146px + env(safe-area-inset-bottom));
+        left: max(env(safe-area-inset-left), 12px);
+        right: max(env(safe-area-inset-right), 12px);
+        gap: 8px;
+        pointer-events: none;
+      }
+      #pad button {
+        pointer-events: auto;
+        user-select: none;
+        -webkit-touch-callout: none;
+        touch-action: none;
+        border: 1px solid #fff9;
+        font-size: 22px;
+        color: white;
+        width: 54px;
+        height: 54px;
+        border-radius: 50%;
+        background: #102f2edb;
+      }
+      #pad button:active {
+        background: #3e786b;
+      }
+      #pad button:nth-child(3) {
+        margin-left: auto;
+      }
+      @media (max-height: 540px) {
+        .walking #pad {
+          bottom: 18px;
+        }
+        .walking #walk-state {
+          top: 14px;
+          left: auto;
+          right: 12px;
+          transform: none;
+        }
+        .walking #views {
+          bottom: 76px;
+        }
+        .walking #walk {
+          bottom: 14px;
+        }
+      }
+      @media (max-height: 540px) and (max-width: 555px) {
+        .walking #pad {
+          bottom: 146px;
+        }
+        .walking #walk-state {
+          display: none;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div>
+        <h1>Exit 195</h1>
+        <small id="summary">Westbound · I-44</small>
+      </div>
+      <a href="../../town-study/index.html">Plans</a>
+      <a href="?seed=4" aria-label="Seed 4">4</a><a href="?seed=17" aria-label="Seed 17">17</a
+      ><a href="?seed=39" aria-label="Seed 39">39</a>
+    </header>
+    <div id="loading" role="status">Surveying the hill…</div>
+    <nav id="walk" aria-label="Walk from the street">
+      <span>Walk to</span><button data-place="diner">Diner</button><button data-place="motel">Motel</button>
+    </nav>
+    <output id="walk-state" aria-live="polite"></output>
+    <div id="pad">
+      <button data-move="left" aria-label="Turn left">↶</button>
+      <button data-move="right" aria-label="Turn right">↷</button>
+      <button data-move="down" aria-label="Walk back">↓</button>
+      <button data-move="up" aria-label="Walk forward">↑</button>
+    </div>
+    <nav id="views" aria-label="View">
+      <button data-place="above">Above</button><button data-place="ramp">Ramp</button
+      ><button data-place="main">Main St</button><button data-place="homes">Homes</button>
+    </nav>
+    <script type="module" src="../../town-study/street.ts"></script>
+  </body>
+</html>
