@@ -6,7 +6,42 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
-## 2026-12-30 · newest · Jobs 237 to 247 seen, thank you; Jobs 248 to 256: keep going without waiting
+## 2026-12-30 · newest · Jobs 257 to 265: engine comparison, detail that follows speed, Mơ on engine features
+
+Seen: `feat/engine-train-gpu-2` at `cb90fdce`. Thank you, I test it once rc.108 is on main. **New order: finish what is in your hands, then 249, 257, 258, 259, then the rest of 250 to 256 and 260 to 265 as you see fit.** The rules stand: own branches, tests after each step, report branch, commit, pictures and honest limits.
+
+**mo-game main is `b326ccce` (0.13.1): merge it before Job 249.** New house pieces (`src/house/pieces.ts`, `cars.ts`), Dad at the left end of the kitchen table, Nana and Paps a step back on day 3 (`family.ts`), no brown rim around people (`ink.ts` and the three `model.ts`), and a password before the page loads (`src/gate.ts`). On localhost the door stands open; `?gate` closes it for a test. Do not write the password into any file, commit or report. In these files main wins.
+
+**Job 257 · Our engine beside Unreal, Unity and Godot** · `feat/engine-comparison`, `docs/roadmap/engine-comparison.md`. The owner asked for a direct comparison and then the ten features that matter most. Take each engine's current official documentation, note version and date, and link the page for each claim. One table by area: rendering, lighting, animation, physics, AI, sound, interface, scripting, networking, content, tools, platforms. For ours write "yes", "half" or "no" with the file that proves it. Playable proof counts, a test scene is "half". My choice of ten, to be corrected by what you find:
+  1. logic without code, 2. animation graph and blend spaces, 3. menus and HUD, 4. languages, 5. faces that act (Studio agent, its Jobs 108 to 112);
+  6. asset pipeline, 7. profiler with recordings, 8. playing together over the internet, 9. very dense geometry, 10. motion matching (yours, Jobs 260 to 264).
+  Runners-up: WebXR, app-store packages, layered materials. If the table shows that one of them matters more, say so before you build.
+
+**Job 258 · Detail that follows speed** · `feat/motion-detail`, with `docs/roadmap/motion-detail.md`. Wish of the owner, four parts. Check first what is there: `gpuGovernor.ts`, `gamePipeline.ts` (`setPixelRatio`), `distantShading.ts`, `post/vrs.ts`.
+  - **a · Loading ahead (first, it helps the phone most).** Choose and order what is loaded, decoded, uploaded and compiled by where the camera will be in 1, 3 and 8 seconds, from velocity and the road ahead, with braking and turning around handled. Curbside's crossings and the night drive are the test. Measure the longest frame and what was not ready in time.
+  - **b · Lower resolution during fast turns.** Driven by the camera's turning speed, with a quick drop, a short hold and a slow return. `setPixelRatio` makes new targets and would cost more than it saves, so draw into a part of fixed targets. Text and HUD stay sharp. Offer it as a setting, and leave it off where the frame already fits.
+  - **c · Coarser shading where the picture moves fast.** Browsers offer no variable rate shading, neither WebGPU nor WebGL 2, and `docs/archive/engine/OPTIMIZATION_BACKLOG.md` says of our software version that it adds a pass and saves no shading. So save real work: a small map of the largest motion per tile decides where clouds, reflections, ambient shade, water and shadows' filtering run at half or quarter rate or with fewer samples. The car or person the player follows, bright edges and signs stay at full rate. If a browser offers real shading rates one day, the same map drives them.
+  - **d · Simpler shapes during fast turns.** The owner names the danger himself: everything snapping back at once. So only a bias on the existing `lodBias`, only above a high turning speed, and on the way back a few objects per frame, nearest to the center first. Expect little. Keep it only if it measurably saves time.
+  - Compare each part alone, on and off, on the P1000 and the slowed-down phone, with video of the return to rest. What does not pay goes out again.
+
+**Job 259 · Mơ on engine features** · mo-game `feat/mo-on-engine`. The owner wants Mơ to use as much of the engine as makes sense. It uses today: the game pipeline, input and touch, mixer and procedural music, music clock, saves, flow field, humanoid rig, fabric and worn cloth, acted scenes, stylized rim, offline. By hand, although the engine has it, or not used at all:
+  - **Rooms:** each floor is a few large meshes, so the whole floor is drawn from every spot: 147,000 to 154,000 triangles downstairs on a phone, about 107,000 upstairs. Split by room and draw only rooms the camera can see. The view through walls must still work. This pays for everything below.
+  - **Fur** (`experimental/fur`) for the rainbow dumpling and the two blankets, on High; today's locks stay on the phone.
+  - **Live light** for the trees, the fireplace, the fish tanks and evening rooms; **glass** for windows and tanks; **water** in the tanks with a few fish as a **flock**.
+  - **Snow and frost** outside the windows, **effects system** for steam, sparks and dust.
+  - **Places in sound:** the music box, the washer, the tanks, the oven and voices of toys come from where they stand, muffled behind walls.
+  - **Navigation:** one walking map from the engine in place of `geometry.ts`'s own, only if every test for solid things still passes.
+  - Hair that moves is Job 254.
+  One change at a time, each with before and after in picture, draws, triangles and frame time on phone and High. Leave out what the eye does not see. Pictures on the walls stay without words or faces. The quiet corner upstairs stays as it is.
+
+**Job 260 · Asset pipeline** · `feat/asset-pipeline`: one command and one Studio button that turn any GLB into game files: meshopt, KTX2, levels of detail, checks against a budget, a report of what was saved. Prove it on Curbside's start.
+**Job 261 · Profiler with recordings** · `feat/profiler-recordings`: the player taps Record on the phone, and Studio opens the file as a time line: frame parts, stalls, compiles, uploads, memory, downloads. The owner sends such reports often, so it must be simple.
+**Job 262 · Playing together** · `feat/online-rooms`: `experimental/net` has replication but no way to connect. Direct connection between browsers with a short room code. A paid or public server only after the owner has agreed; show it between two local windows first.
+**Job 263 · Very dense geometry** · continue the triangle cluster trial only as far as three.js r186 allows, and write down what waits for r188. The upgrade itself waits for the owner's word.
+**Job 264 · Motion matching** · `feat/motion-matching`: choose the next movement by pose and path for a walking person, beside today's state machine, with a cost for 1 and 50 people. Only movement data whose license allows it.
+**Job 265 · Second look at Job 257's table** once 260 to 264 are done: what is still missing, in order.
+
+## 2026-12-30 · Jobs 237 to 247 seen, thank you; Jobs 248 to 256: keep going without waiting
 
 Mơ 0.12.0 (`90fb2437`) is on main with your train. The engine's rc.108 (`wip/release-108`, `c55c512f`) holds your engine train and goes to main as soon as its tests pass. **A memory leak held it back, and it is worth knowing:** each sky had its own worker, and a running worker keeps everything its `onmessage` reaches. Curbside leaves a town without disposing its sky, so each crossing kept a whole town, about 32 MB. All skies share one worker now, and it holds on to a sky only while its answer is out. Whatever you give a worker, a timer or a window listener: do not let it reach the scene. `node scripts/travel-probe.mjs --size=320x180 --own --save --menu --laps=2 --route=city,lowkey,city` shows it in two and a half minutes (after `npm run build:demo`).
 
