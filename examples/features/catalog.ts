@@ -1483,6 +1483,28 @@ const boats = new paper.InstancedPaperField({ pattern: 'boat', tier: 'phone' });
     docs: [{ label: 'Short guide and budgets', href: GH + 'docs/guides/paper.md' }],
     keywords: ['paper', 'fold', 'origami', 'boat', 'crane', 'fan', 'popup', 'crease', 'instanced'],
   },
+  {
+    slug: 'dream-passage',
+    title: 'Falling asleep without a cut',
+    summary: 'Two worlds blended through a dripping wet-ink edge expanding from any 3D spot, with the second world pre-prepared and scissored to save phone GPU cost.',
+    area: 'Post & Grade',
+    layer: 'experimental',
+    icon: '🌙',
+    tint: 'linear-gradient(145deg,#3f3138,#1b2e52)',
+    about: [
+      'Transitions continuously between two live 3D worlds (such as a warm bedroom and Moon Pond) with zero black frames and zero runtime shader compiles.',
+      'Computes a tight screen-space scissor rectangle around the spreading ink edge so phones only shade the second world inside the visible region.',
+    ],
+    cost: [
+      ['Phone RT scale', '0.72× scaled targets with scissored World B draw'],
+      ['Backends', 'WebGPU and WebGL 2'],
+    ],
+    snippet: `import { dreamPassage } from 'fresnel-engine/experimental';
+const passage = new dreamPassage.DreamPassage({ worldA, worldB, tier: 'phone', origin: [0, 0.5, 0] });
+await passage.prepare(renderer, camera);`,
+    docs: [{ label: 'Short guide and budgets', href: GH + 'docs/guides/dream-passage.md' }],
+    keywords: ['transition', 'dream', 'sleep', 'portal', 'ink', 'scissor', 'two worlds', 'crossfade'],
+  },
 ];
 
 export function featureBySlug(slug: string): FeatureInfo {

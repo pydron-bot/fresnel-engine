@@ -1680,6 +1680,7 @@
     "docksideTown": "function",
     "documentOf": "function",
     "drawings": "namespace",
+    "dreamPassage": "namespace",
     "driveRoad": "function",
     "dropStash": "function",
     "duplicateSubtree": "function",
