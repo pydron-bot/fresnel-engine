@@ -143,6 +143,19 @@ async function visit(phone) {
     await modal.locator('canvas[data-preset=campfire][data-sky=night]').waitFor();
     const size = modal.locator('[data-size]'),
       time = modal.locator('[data-time]');
+    for (const name of ['Size','Color']) {
+      const keys = modal.locator('[data-track=' + name.toLowerCase() + '] [data-knob]');
+      const n = await keys.count();
+      await action('+ ' + name);
+      assert.equal(await keys.count(), n+1);
+      await action('− ' + name);
+      assert.equal(await keys.count(), n);
+      await action('Undo');
+      assert.equal(await keys.count(), n+1);
+      await action('Undo');
+      assert.equal(await keys.count(), n);
+    }
+    await field('Emitter').selectOption('0');
     const before = await size.innerText();
     await drag('Size key 2', 32, -18);
     const edited = await size.innerText();

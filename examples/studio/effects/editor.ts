@@ -7,6 +7,8 @@ import {
   template,
   campfire,
   ceiling,
+  editPoint,
+  maxKeys,
   move,
   readFire,
   roll,
@@ -36,6 +38,8 @@ export async function designFire(
  <div class="fxRow">Color over life<output data-time></output><input type="color" aria-label="Selected color"></div>
  <div class="fxBand" data-track="color"></div>
  <div class="fxRow fxLegend"><span>Birth</span><span>End</span></div>
+ <div class="fxRow fxPoints"><button data-add="size">+ Size</button><button data-cut="size">− Size</button>
+ <button data-add="color">+ Color</button><button data-cut="color">− Color</button></div>
  <div class="fxSwitches" aria-label="Behaviors"></div>
  <div class="fxFiles"><button data-load>Open file</button><button data-save>Save file</button><button data-remove>Remove</button></div>
  <input type="file" hidden accept=".json" />
@@ -62,7 +66,13 @@ export async function designFire(
   let current: EffectFile;
   function sync() {
     const base = template(history.file);
-    if (current === base) return draw();
+    if (current === base) {
+      key = Math.min(key, keys().length - 1);
+      color = Math.min(color, stops().length - 1);
+      if (size.querySelectorAll('button').length !== keys().length) knobs('size');
+      if (band.querySelectorAll('button').length !== stops().length) knobs('color');
+      return draw();
+    }
     current = base;
     if (!starters.includes(base) && !preset.querySelector('[value=original]'))
       preset.add(new Option('Campfire (original)', 'original'));
@@ -153,6 +163,12 @@ export async function designFire(
     emitter().behaviors.forEach((b, i) =>
       switches.children[i].setAttribute('aria-pressed', String(b.enabled !== false)),
     );
+    for (const track of ['size', 'color'] as const) {
+      const n = track === 'size' ? keys().length : stops().length;
+      const selected = track === 'size' ? key : color;
+      get('[data-add=' + track + ']').disabled = n >= maxKeys;
+      get('[data-cut=' + track + ']').disabled = selected === 0 || selected === n - 1;
+    }
     get('[data-undo]').disabled = !history.canUndo;
     if (live) {
       live.apply(history.file);
@@ -243,6 +259,16 @@ export async function designFire(
       switches.appendChild(btn);
     });
     draw();
+  }
+  for (const track of ['size', 'color'] as const) {
+    const edit = (remove?: number) => {
+      const change = editPoint(history.file, index, track, remove);
+      if (track === 'size') key = change.selected;
+      else color = change.selected;
+      apply(change.file);
+    };
+    get('[data-add=' + track + ']').onclick = () => edit();
+    get('[data-cut=' + track + ']').onclick = () => edit(track === 'size' ? key : color);
   }
   choice.onchange = () => {
     index = choice.selectedIndex;
