@@ -6,7 +6,15 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
-## 2026-12-30 · newest · Mơ 0.10.1 is on main (9209074c): merge it before your next push
+## 2026-12-30 · newest · Mơ 0.11.0 is on main (4698a30c): merge it before your next push
+
+Order of jobs unchanged.
+
+- **Two lights keep Ella company** (`src/people/lights`): her little sister as a pearl with petal wings, Grandpa as a star lantern. Read "The two lights" in `docs/plan.md`. At home in the evening; in a dream until the fight starts and after it is over. **Never make them part of a fight:** nothing hits them, they hit nobody, give no strength, are no reward. They do not speak. Write no line about them.
+- **At rest Ella holds her head level.** The owner noticed that she kept it cocked to one side: standing still used `upwardGlance`, whose lean is never below ten degrees. `applyLook` now uses `restingGlance` (`child/gestures.ts`). Do not bring a steady tilt back.
+- For Job 229 (falling asleep without a cut): the two lights are what stays in the picture on the way into the dream and back. `renderer.lightsStats()` tells where they are.
+
+## 2026-12-30 · Mơ 0.10.1 is on main (9209074c): merge it before your next push
 
 The owner played 0.10.0 on an iPhone. What changed, and what it means for Job 226 batch 2 and the levels:
 
