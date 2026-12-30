@@ -6,7 +6,19 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
-## 2026-12-30 · newest · Two requests that were left behind: Jobs 123 and 124. Order: 118, 122, 119, 117, 123, 124, 120, 121
+## 2026-12-30 · newest · Job 125: layered materials. Order: 118, 122, 119, 117, 123, 124, 125, 120, 121
+
+**Job 125 · Layered materials** (`feat/layered-materials`, from the newest `main`). The owner asked for it. Today `materialsShelf/coats.ts` gives each part of an object one recipe with wear on top. Wanted: any of the 44 materials and own texture sets stacked on one surface, each with a mask.
+- A layer has a material, an amount, a scale and a mask: from above (snow, dust), in the corners (dirt), on the edges (worn paint), by height, by noise, or painted by hand in Studio. Layers sink into each other by their height, never as a plain fade.
+- Join it with the wear and time that exist (`weathering`, coats): one system, not a third beside them. Saved objects look the same as before.
+- Cost decides the design: at most two layers on a phone and four on High. Where an object stands still, offer to bake the stack into one set of textures. Count shader characters and compile time too; a phone already waits too long for shaders.
+- In the material editor: a list to add, reorder, hide and mask, with undo, by touch. Four examples: an old pickup, a harbor wall, a snowy bench, a painted door.
+
+**For Job 117:** the quick tap fix pressed the engine's own touch buttons twice; mended in `8bd057a8` (rc.111). Build published games on that, and test with `delegateTaps` and `onTap` buttons, not only plain ones.
+
+**Later, after the engine's list:** the engine's features go into the existing games, game by game. The list has the order. Nothing to do yet.
+
+## 2026-12-30 · Two requests that were left behind: Jobs 123 and 124. Order: 118, 122, 119, 117, 123, 124, 120, 121
 
 Both are engine work. The list of everything asked for is `docs/roadmap/requested-features.md` on `wip/release-113`.
 
