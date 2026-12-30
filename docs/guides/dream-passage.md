@@ -5,7 +5,12 @@
 ## Quick start
 
 ```ts
+import type { Camera, Scene, WebGPURenderer } from 'three/webgpu';
 import { dreamPassage } from 'fresnel-engine/experimental';
+
+// What your game already has:
+declare const bedroomScene: Scene, moonPondScene: Scene, camera: Camera, renderer: WebGPURenderer;
+declare const dt: number;
 
 const passage = new dreamPassage.DreamPassage({
   worldA: bedroomScene,

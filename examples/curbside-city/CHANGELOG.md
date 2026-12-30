@@ -1,5 +1,16 @@
 # Curbside
 
+## [0.116.0] - 2026-12-30 — Real grass at Test Lake
+
+**Lawns are lawns now.** Around the houses the grass is short and closed, by the water it is a meadow of single blades with flowers, and the ground beneath has the same green. A phone draws it too, with fewer blades.
+
+- Ultra with WebGPU: fire and explosions near you have real volume, with smoke that rises and shades itself. When the graphics card gets too slow, they go back to the usual fire on their own.
+- Northridge's shops have signs one can read from the street, and shelves behind the glass by day.
+- Northpass's waterfall is no longer plain white.
+- People standing still no longer smear on High.
+- Changing the window's size on Ultra no longer stops the picture for a moment.
+- Not tried on a real phone yet.
+
 ## [0.115.0] - 2026-12-29 — A sixth off the start
 
 **A phone gets on the road about a sixth sooner.** Measured on a computer with its processor slowed four times, in a phone's size, five starts each: 29.8 seconds instead of 35.6 on the first visit, 27.7 instead of 33.3 on the next. The picture is the same.

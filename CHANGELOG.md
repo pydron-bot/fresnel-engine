@@ -1,5 +1,19 @@
 # Changelog
 
+## 9.0.0-rc.108
+
+### Paper, drawings and dreams, and real grass at Test Lake
+
+- **[Drawings come alive](https://deeek.org/fresnel-engine/features/drawings/index.html)** (experimental): draw something with a finger, and it turns into a plump crayon friend that keeps every crooked line.
+- **[Paper that folds](https://deeek.org/fresnel-engine/features/paper/index.html)** (experimental): boats, cranes, fans and pop-up doorways that fold, unfold, keep their creases and flutter in the wind.
+- **[Falling asleep without a cut](https://deeek.org/fresnel-engine/features/dream-passage/index.html)** (experimental): one world opens inside another along a wet ink edge, with no black frame and no pause.
+- **[Volumetric fire](https://deeek.org/fresnel-engine/features/fire-volume/index.html)** (experimental): fire and smoke with real volume, for strong computers with WebGPU.
+- **Curbside 0.116.0**: short lawns and meadows of single blades at Test Lake, volumetric fire on Ultra, readable shop signs in Northridge.
+- **[Studio](https://deeek.org/fresnel-engine/studio/home.html)**: new pieces sit on the surface you tap, rooms can be furnished across a whole town at once, effects take more points for size and color, wheels roll and steer in the vehicle test drive, and the depth of a building follows the finger without jumps.
+- **[Storm Rescue](https://deeek.org/fresnel-engine/storm-rescue/)**: from Medium up, painted walls show rain and salt, and the windows have thicker, greener glass.
+- Studio guide: a [first mission](https://github.com/pydron-bot/fresnel-engine/blob/main/docs/roadmap/studio-first-mission.md) from an empty project to a page others can play. Towns and arenas can be built into a site of their own (command line).
+- Engine: changing the window's size on Ultra no longer rebuilds the picture's effects. People in a crowd no longer smear when they stand still. More of the work of loading music and of the sky is done beside the game, not in its way. New: a camera from above, a clock that follows the music (`MusicClock`), and clothes that move with a character.
+
 ## 9.0.0-rc.107
 
 ### Studio's arrows let go

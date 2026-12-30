@@ -16,7 +16,12 @@
 ## Instanced rendering
 
 ```ts
+import type { Camera, Scene, WebGPURenderer } from 'three/webgpu';
 import { paper } from 'fresnel-engine/experimental';
+
+// What your game already has:
+declare const scene: Scene, camera: Camera, renderer: WebGPURenderer;
+declare const dt: number;
 
 const boats = new paper.InstancedPaperField({ pattern: 'boat', tier: 'phone' });
 scene.add(boats.mesh);

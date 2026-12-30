@@ -14,7 +14,12 @@
 ## Quick start
 
 ```ts
+import type { Camera, Scene, WebGPURenderer } from 'three/webgpu';
 import { drawings } from 'fresnel-engine/experimental';
+
+// What your game already has:
+declare const scene: Scene, camera: Camera, renderer: WebGPURenderer;
+declare const dt: number;
 
 const pool = new drawings.LivingDrawingPool({ tier: 'phone' });
 scene.add(pool.group);
