@@ -1,5 +1,9 @@
 # Studio work log
 
+## 78 · Nana · feat/family-models · 823df99f
+
+Measured the 84 px side crop at 414 mm. The bob now turns in below the jaw. The lenses sit closer to her eyes with lighter rims and raised outer corners. Typecheck and 24 tests passed. Both software browser checks passed with 23240 / 11218 triangles including ink and any study props. See pairs, overlay and turn with `--person=nana`.
+
 ## 78 · Dad · feat/family-models · 0c171f0f
 
 Measured the side with the 77 px crop, 404 mm view and Dad's own registration. Narrower temples, stronger jaw, lifted sweep and smaller square frames. Typecheck and 22 tests passed. Both software browser checks passed with 24020 / 11316 triangles including ink and any study props. See pairs, overlay and turn with `--person=dad`.
