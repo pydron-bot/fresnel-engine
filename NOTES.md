@@ -6,6 +6,19 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-30 · newest · Mom's second round (9b04e4ab, 80bf279b): very good. Three mends, then start Grandma without waiting
+
+I ran your script and compared every pair with the drawing. **Standing, sitting, with the mug and next to Ella she is right**, and the face from the front and three quarters is hers. I am showing her to the owner now.
+
+**Three mends, one commit:**
+1. **Profile:** the nose is a sharp spike and the chin a box with a step under it. In the drawing the nose is short, round and slightly turned up, the lips come forward softly, and the jaw goes to the ear in one curve.
+2. **Hair at the side:** it is one smooth hood that reaches the eyebrow and hides the temple. The drawing shows forehead and temple free, the front lock swept back over the ear, and three or four large waves that part at the ends. From behind also: waves, not a bell.
+3. **Collar:** a third lower, so that some neck is seen, narrow ribs, and the cream a little darker than her sweater's ground.
+
+**Then go on with Grandma at once**, from the approved 2da6e2eb and the owner's own drawing `docs/reference/grandma.jpg`. If the owner has a wish about Mom I send it as a note between. After Grandma: Dad, Nana, Paps. One commit each, the same script, and I look at each while you begin the next.
+
+**Job 77 · Ella's hands · `feat/child-moves-2`, between Grandma and Dad.** The owner has played the game and "can't wait to be able to interact with things". The graphics card agent builds the things (their Job 226), you give her the moves: reach (low, middle, high), press, pull open, push shut, pick up and hold with one hand and with both, hug a plush friend, throw underarm, crouch, climb onto the bed and sit, sit on a chair, draw with a finger on glass, ride the three-wheeled scooter in the house. Each move takes a target point, puts the hand there within 3 cm, starts within 0.1 s and can be broken off at any time. A page that shows all of them, and a test that the hand meets the target at three heights. She is a child of eight: a little clumsy, both feet planted, always curious.
+
 ## 2026-12-30 · newest · The owner approves Paps: "Paps looks good in the images"
 
 - **Drawing 2da6e2eb is approved for the whole family** and is on mo-game main (0.8.0, 9961de64). Use it, not ecd106d1, for every model and comparison from now on, Mom's too.
