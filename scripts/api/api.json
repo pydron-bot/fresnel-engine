@@ -1792,6 +1792,7 @@
     "packSpz": "function",
     "packWorld": "function",
     "paintTownLand": "function",
+    "paper": "namespace",
     "parkingHeight": "function",
     "parseAck": "function",
     "parseBayPayload": "function",

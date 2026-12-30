@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <link rel="icon" href="data:," />
+    <title>Paper that folds — Fresnel Engine</title>
+    <link rel="stylesheet" href="../loader.css" />
+    <style>
+      html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #1d2c42; font-family: system-ui, -apple-system, sans-serif; }
+      canvas.webgl-host { display: block; width: 100%; height: 100%; }
+      #stats-pill {
+        position: fixed; top: 12px; left: 14px; z-index: 20;
+        padding: 6px 11px; border-radius: 999px; font-size: 11px; font-weight: 600;
+        background: rgba(24, 34, 52, 0.86); color: #f6eedc;
+        border: 1px solid rgba(255, 240, 212, 0.22); backdrop-filter: blur(8px);
+      }
+      #paper-controls {
+        position: fixed; left: 14px; bottom: 14px; z-index: 20;
+        width: 248px; padding: 10px 12px; border-radius: 14px;
+        background: rgba(24, 34, 52, 0.88); color: #f6eedc;
+        border: 1px solid rgba(255, 240, 212, 0.2); backdrop-filter: blur(8px);
+        font-size: 11px;
+      }
+      #paper-controls label { display: flex; justify-content: space-between; margin: 6px 0 2px; font-weight: 600; }
+      #paper-controls input[type="range"] { width: 100%; accent-color: #e8b878; }
+      .btn-row { display: flex; gap: 6px; margin-top: 8px; }
+      .btn {
+        flex: 1; padding: 6px 8px; border-radius: 8px; border: 1px solid rgba(255, 240, 212, 0.25);
+        background: rgba(255, 244, 222, 0.12); color: #fbf3e3; font-size: 11px; font-weight: 600; cursor: pointer;
+      }
+      .btn.primary { background: #d9825b; border-color: #b7633f; color: #fffaf2; }
+      @media (max-width: 640px) {
+        #paper-controls { width: 204px; left: 10px; bottom: 10px; }
+        #stats-pill { font-size: 10px; top: 8px; left: 8px; }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="lab-loader" role="status" aria-live="polite">
+      <div class="ll-card">
+        <div class="ll-kicker">Fresnel Engine · feature</div>
+        <div class="ll-title">Paper that folds</div>
+        <div class="ll-step">Loading…</div>
+        <div class="ll-bar"><i></i></div>
+        <ol class="ll-steps"></ol>
+      </div>
+    </div>
+
+    <div id="stats-pill">Loading…</div>
+
+    <div id="paper-controls">
+      <div style="font-weight:700;font-size:12px;margin-bottom:2px;">Trouble → boat → float</div>
+      <label><span>Transition</span><span id="lbl-t">0.56</span></label>
+      <input id="rng-t" type="range" min="0" max="1" step="0.005" value="0.56" />
+      <label><span>Wind</span><span id="lbl-wind">1.0</span></label>
+      <input id="rng-wind" type="range" min="0" max="2" step="0.05" value="1.0" />
+      <div class="btn-row">
+        <button class="btn primary" id="btn-play">Play move</button>
+        <button class="btn" id="btn-unfold">Unfold</button>
+      </div>
+    </div>
+
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>
