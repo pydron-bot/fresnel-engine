@@ -1655,6 +1655,31 @@ const wx = createWeatheringUniforms();
 const mat = makeWeatheredMaterial(wx, { recipeId: 'concrete', color: 0x9b9a94 });`,
     keywords: ['weathering', 'aging', 'rust', 'moss', 'soot', 'rain streaks', 'fade', 'dust'],
   },
+  {
+    slug: 'film-camera',
+    title: 'A camera with a hand behind it',
+    summary: 'Plays the same live highway car chase three ways: Plain, 35mm Film (director cuts, rack focus, eye adaptation, 500T), and News Helicopter.',
+    area: 'Post & Grade',
+    layer: 'experimental',
+    icon: '🎬',
+    tint: 'linear-gradient(135deg,#1c1917,#78350f)',
+    about: [
+      'Switches the exact same live chase seamlessly between <b>Plain (Before)</b>, <b>Film 35mm</b> (crane, drone, handheld, tunnel eye adaptation, 2.39:1 letterbox), and <b>News Heli</b> (telephoto chopper, reticle, live ticker).',
+      'Directly reuses <code>kelvinWhiteBalanceGain</code> and <code>applyColourSpaceAndWb</code> from <code>src/webgpu/post/cameraOptics.ts</code>.',
+      'Lit evening skyline towers and widened lamp gantries frame an unobstructed pursuit corridor.',
+    ],
+    cost: [
+      ['High (1280×720)', '16.6 ms median (WebGPU, P1000)'],
+      ['Phone (844×390)', '16.9 ms median (WebGPU, P1000)'],
+      ['Stocks', 'Neutral · 500T · Bleach Bypass · ENG'],
+      ['Status', 'Trial (`src/experimental/filmCamera`)'],
+    ],
+    snippet: `import { pickChaseDirectorShot, sampleCameraRig, adaptExposure } from 'fresnel-engine/experimental';
+
+const cut = pickChaseDirectorShot(t, nearOvertake, inTunnel);
+const pose = sampleCameraRig(cut.rig, t, targetPos, policePos, cut.focusTarget, breath);`,
+    keywords: ['camera', 'film', '35mm', 'director', 'rack focus', 'eye adaptation', 'helicopter', 'letterbox'],
+  },
 ];
 
 export function featureBySlug(slug: string): FeatureInfo {

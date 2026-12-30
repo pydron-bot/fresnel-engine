@@ -103,13 +103,13 @@ const bulbMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(3.2, 2.2, 1
 for (const side of [-1, 1]) {
   const b = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.95, 420), concMat);
   b.position.set(side * 7.9, 0.475, 120); scene.add(b);
-  for (let z = -60; z <= 320; z += 18) {
+  for (let z = -60; z <= 320; z += 28) {
     const p = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.16, 7.6, 6), poleMat);
-    p.position.set(side * 8.4, 3.8, z); scene.add(p);
-    const arm = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.14, 0.14), poleMat);
-    arm.position.set(side * 7.2, 7.55, z); scene.add(arm);
+    p.position.set(side * 10.4, 3.8, z); scene.add(p);
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.14, 0.14), poleMat);
+    arm.position.set(side * 8.5, 7.55, z); scene.add(arm);
     const lb = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.14, 0.25), bulbMat);
-    lb.position.set(side * 6.0, 7.45, z); scene.add(lb);
+    lb.position.set(side * 6.8, 7.45, z); scene.add(lb);
   }
 }
 
@@ -126,8 +126,21 @@ for (let z = 116; z <= 148; z += 8) {
   tube.position.set(0, 5.42, z); scene.add(tube);
 }
 
-// Distant sunset skyline towers framing the chase!
-const towerMat = new THREE.MeshStandardMaterial({ color: 0x3b3545, roughness: 0.72, metalness: 0.25 });
+// Distant sunset skyline towers with lit evening windows framing the chase!
+const towerC = document.createElement('canvas'); towerC.width = 128; towerC.height = 256;
+const tg = towerC.getContext('2d')!;
+tg.fillStyle = '#2d2938'; tg.fillRect(0, 0, 128, 256);
+for (let r = 0; r < 14; r++) {
+  for (let c = 0; c < 6; c++) {
+    const lit = ((r * 17 + c * 31) % 7) < 2;
+    tg.fillStyle = lit ? '#ffcf86' : '#1b1d2b';
+    tg.fillRect(10 + c * 19, 10 + r * 17, 11, 10);
+  }
+}
+const towerTex = new THREE.CanvasTexture(towerC);
+towerTex.wrapS = THREE.RepeatWrapping; towerTex.wrapT = THREE.RepeatWrapping;
+towerTex.colorSpace = THREE.SRGBColorSpace;
+const towerMat = new THREE.MeshStandardMaterial({ map: towerTex, emissiveMap: towerTex, emissive: new THREE.Color(0.55, 0.42, 0.28), roughness: 0.72, metalness: 0.25 });
 for (let i = 0; i < 20; i++) {
   const side = i % 2 === 0 ? -1 : 1;
   const h = 14 + ((i * 19) % 34);
