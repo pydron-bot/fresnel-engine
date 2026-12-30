@@ -29,3 +29,40 @@ Comparison with [Buildings made from rules](production-plan.md#buildings-made-fr
 | Tower controls | Up to 60 floors on glass towers, setbacks, glass, base, machines | No independent floor taper graph |
 | Industry controls | Docks, tanks, chimneys, yard activity, shed, hall and office placement | No arbitrary pipe network |
 | Streets and interiors | Town and room tools elsewhere in Studio | No street or furnishing editor inside this picker |
+
+## What changed
+
+Open [the cottage](../../examples/features/buildings/index.html?style=cottage), choose **Settings**, and set **Year built** and **Year viewed** to 1500. Slide the viewing date forward to 1900, 2000 and 2100. Lower **Upkeep** for ivy, increase **Wealth** for richer trim. The dates stay in order. Passing the other date moves it too. Period details come from the construction date. Age drives repairs and a projecting window bay after 45 years. A new building at the end of the slider has no centuries of wear.
+
+Studio → New → Building designer has the same controls with undo, redo and save. **Original** leaves legacy geometry and paint untouched. Moving any one control opts into the four settings. The starting values are 1900, 2000, 50 and 55. The former manual wear still controls fine stains. The history adds broader shade, repair panels over a measured roof face and growth at the street wall where a suitable surface is found. These details adapt to the actual walls. Small or complex fronts may omit them.
+
+- Key West and corner shops add a U footprint with a continuous street wall and a rear courtyard. Three slabs leave the court open, including at the roof.
+- **Civic and commercial** styles add an office tower, department store, hospital, police station, fire station, station hall and town hall.
+- **Industrial** variants add warehouse, workshop, mill, power station, refinery, silos, container yard, cement works and cold store.
+- **Road and water** add a repair garage and boathouse. Place the boathouse over the shore in Studio. It does not create water.
+
+These are fittings built on the existing structural families. The station hall has a barrel roof, clock and columns. The container yard adds a gantry, cables and suspended load. New structures share the host's walls, collision, floor layout and controls. Fittings have no separate collision or moving parts. At distance, fittings simplify or disappear when they would exceed the remaining budget. There are no new interiors or changes to towns in games. The period treatment is stylised. It does not turn a hospital into a historically accurate medieval building.
+
+```ts
+import { buildStreetHouse } from '../../src/experimental/buildings/street';
+import { useRecipe } from '../../src/experimental/buildings/uses';
+
+const station = buildStreetHouse({
+  ...useRecipe('station'),
+  history: { built: 1900, viewed: 2100, wealth: 82, upkeep: 8 },
+});
+console.log(station.counts);
+```
+
+## Check it
+
+Run `npm test -- tests/buildingAges.test.ts tests/buildingDimensions.test.ts tests/studioBuildings.test.ts` and `ROADMAP_SHOTS=/tmp/ages node scripts/building-ages.mjs`. The latter changes dates on the showcase and in Studio, undoes and redoes upkeep, saves the station hall as a GLB, places it, reloads and checks the editable settings. Use `--phone` or `--high` for separate runs.
+
+| Software Chromium | Aged cottage, full scene | Second site, full scene | Studio station hall alone |
+| --- | ---: | ---: | ---: |
+| Phone, WebGL 2, 390 × 844 | 6 draws, 52,936 triangles | Hospital, 6 draws, 16,087 triangles | 2,693 triangles |
+| High, WebGPU, 1080 × 700 | 6 draws, 52,936 triangles | Container yard, 15 draws, 11,268 triangles | 2,693 triangles |
+
+Full scenes include landscape and other props. The generator enforces 15,000 / 3,000 / 300 per building before returning the mesh. These are geometry counts on software graphics, not hardware timings.
+
+[Old cottage](building-ages/phone-cottage.png) · [Studio on phone](building-ages/phone-designer.png) · [Container crane](building-ages/high-yard.png)
