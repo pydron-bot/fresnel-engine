@@ -1,5 +1,9 @@
 # Studio work log
 
+## 79 · Paps · feat/family-models · c5785f4b
+
+The narrower head has its own rings and keeps the goatee on the skin. Both moustache halves have tapered strokes in the beard palette. The sides follow the skull and the silver wave sits above the brow. The short cut is still angular at the nape in play. Nine actions and five draws including the two study props, no new pipelines after warm-up. Study only. Typecheck and 26 tests passed. The 512 px front and three-quarter pairs were checked against the drawing. Both software browser checks passed with 22722 / 11214 triangles including ink and any study props. See pairs, overlay and turn with `--person=paps`.
+
 ## 79 · Grandma · feat/family-models · e94b79bf
 
 A separate curved lock sweeps over a rounder bob with tucked ends, a darker underside and fine low-contrast grain. Ink follows the hair mesh and thins inside the curl. The small join at the part is more faceted on the phone. Nine actions, three draws, no new pipelines after warm-up. Study only. Typecheck and 26 tests passed. The 512 px front and three-quarter pairs were checked against the drawing. Both software browser checks passed with 25276 / 11444 triangles including ink and any study props. See pairs, overlay and turn with `--person=grandma`.
