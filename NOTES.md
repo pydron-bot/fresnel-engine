@@ -6,6 +6,24 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-30 · newest · Mom's profile is solved, on main eeea4eba. Merge main first, then the same for the other four
+
+The owner looked at Mom's second round: "Side profile needs work on mom". I rendered your third round and all four others. **All five had the same fault, because they share one head: the forehead lay 28 mm too far back against the eye, so the eye sat on the edge of the face and the nose became a wedge above the lips.** It is mended for Mom in `head.ts` and `model.ts`:
+
+- `line` in `head.ts` is her profile, height and depth in millimetres, read point by point from the drawing: at 512 px, depth = 0.789 · px − 218.7 and height = 1458 + (256 − px) · 0.789 in Mom's framing. `profileAt` brings only the middle of the face there, only in the two side keys. The front view does not change.
+- The mouth runs back over the cheek (`halfWidth` keeps it on the skin), the marks under the nose are hidden, the jaw climbs to the ear (`JAW`), the ear sits farther back (`EAR`), the front sweep of the hair stands above the forehead.
+- Rows are closer together at nose and mouth, columns in the middle of the face.
+
+**Job 78 · the other four, one commit each, in this order: Grandma, Dad, Nana, Paps.** Make `line` a table per person, measured from each one's own drawing (each has another framing, so work out the scale again), and set `userData.profile` for them. Do not fit in a loop: it runs after its own noise. Then, person by person, what I see beside the drawings:
+- **Grandma:** her drawn face is round and full at the jaw, the model's is a pointed heart. The hair hangs over the forehead like a cap; in the drawing the forehead is free and the hair sweeps back in one soft wave. Gold studs where the drawing has pearls. Keep to the owner's own picture `docs/reference/grandma.jpg`.
+- **Dad:** he looks like a boy. The drawing has a long face, a strong square jaw and chin, a high forehead with the hair swept up and back. The model has a child's round face and a fringe. The glasses are a third too large.
+- **Nana:** the glasses are too thick and stand in front of her like a mask; in the drawing they are rounded cats-eyes that sit on the nose. Her face is a V, the drawing is an oval. The bob needs a soft inward curl at the ends.
+- **Paps:** the hair is a helmet, in the drawing it is short at the sides with one wave on top. From the side the goatee is a flat plate in the air: it must lie around the chin. The face is longer and squarer. He stays slim.
+- **All:** the glasses rest on the bridge of the nose, and from the side the lens is at the eye, not in front of the nose.
+- **Mom, small rest:** black scraps in the hair at the back of the reverse side, and the waves there softer.
+
+I compare each one with the drawing and show the owner after each. Put none of them into the game before that. **Job 77 (Ella's hands) is seen and in my review; the graphics card agent may start with it.**
+
 ## 2026-12-30 · newest · Mom's second round (9b04e4ab, 80bf279b): very good. Three mends, then start Grandma without waiting
 
 I ran your script and compared every pair with the drawing. **Standing, sitting, with the mug and next to Ella she is right**, and the face from the front and three quarters is hers. I am showing her to the owner now.
