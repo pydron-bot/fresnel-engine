@@ -484,7 +484,7 @@ import {
 } from '../../src/index';
 import { homeScreenReport } from '../../src/offline';
 import { NeonReflectRenderer, getMapLotHeight, onGridRoad, type MapLotDef } from '../../src/kits/urban/index';
-import { emitLampHalos, GLOW, lampHaloAmount, SeededRandom } from '../../src/index';
+import { emitLampHalos, freezeStaticTransforms, GLOW, lampHaloAmount, SeededRandom } from '../../src/index';
 import {
   atlasPlace,
   properName,
@@ -12031,6 +12031,13 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         }
         // Phase 6: the see-through cut in the City's buildings and Northridge's crowns, before they compile.
         applySeeThrough(currentMapId, [city.group, ...(cityNeon ? [cityNeon.group] : []), ...scene.children.filter((c) => c.name === 'curbside-visual-parity' || c.name === 'curbside-city-look' || c.name === 'curbside-foliage')]);
+        // Job 247: freeze static world mesh/group matrices (skipping props, doors & InstancedMeshes) to cut per-frame updateMatrixWorld CPU time.
+        for (const root of [city.group, ...scene.children.filter((c) => c.name === 'curbside-visual-parity' || c.name === 'curbside-city-look' || c.name === 'curbside-foliage')]) {
+          freezeStaticTransforms(root, {
+            skipInstanced: true,
+            shouldFreeze: (o) => o !== city.props?.group && !o.userData?.nearPropKind && !o.name.includes('door') && !o.name.includes('steam') && !o.name.includes('beacon'),
+          });
+        }
         await rest('see-through cuts');
         lightWorldFromSky();
         // 6.9.0: the effects layer's flipbook atlases, so the prewarm draws (and uploads) them.
