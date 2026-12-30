@@ -2,6 +2,30 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-30 — Job 229 · Falling asleep without a cut (`feat/dream-passage` @ `d0f59c27`, off `origin/main` `b07b89c9`)
+
+Continuing queue without waiting per `bd190929`. All three requested `mo-game` engine features (**Job 227**, **Job 228**, **Job 229**) are now built, tested, verified on P1000 WebGPU + WebGL 2 phone, and pushed! Moving straight on to **Job 230** (Port Sterling arrival & shorter phone startup, building off `main` and checking prior Jobs 189/192).
+
+### What shipped (`src/experimental/dreamPassage/`, `examples/features/dream-passage/`, `docs/guides/dream-passage.md`, `tests/dreamPassage.test.ts`)
+- **Pure-TS state, scissor culling & crossfades (`state.ts`):** `DreamPassageController` (frame-clamped `dt <= 0.1`, forward sleep / reverse wake), `computeInkScissorRect` (tight pixel scissor bbox around projected 3D origin + downward drip margin so phones only shade World B pixels where it shows!), equal-power `computePassageAudioMix` (`gainA² + gainB² === 1` + sleepy low-pass hush dip mid-passage), and `computePassageLightMix`.
+- **Two-world painted-edge renderer (`dreamPassageView.ts`):** pre-prepares BOTH worlds and the fullscreen composite pass during `prepare()` (never black, zero runtime compiles). Renders active world directly with **0 extra copies** when settled at `0` or `1`; mid-passage renders World A full + World B **scissored to `computeInkScissorRect`** (`rtScale: 0.72` on `phone`, `0.85` on `low`, `1.0` on `medium+`), then composites both with layered watercolor/wet-ink dripping tendrils + subtle gold edge rim (`sampleUv = (u, 1 - v)` matching r186 `RenderTarget` orientation on both WebGPU & WebGL 2!).
+- **Example (`examples/features/dream-passage/index.html`):** warm striped bedroom (bed origin, bedside lamp, twilight window, oak floor, rug) melting directly from Ella's bed into **Moon Pond** (crescent moon, wooden jetty, glowing everyday paper boats — zero temple/lotus items). **Fall asleep** / **Wake up** buttons + passage scrubber. Registered in `vite.config.ts`, `catalog.ts`, and `scripts/api/api.json`.
+
+### Verification (P1000 Vulkan + tests)
+- **Tests:** `tsc --noEmit` & `tsc -p tsconfig.examples.json`: **0 errors**. `vitest` (`tests/dreamPassage.test.ts` + `tests/apiSurface.test.ts`): **2/2 files / 16/16 PASS**.
+- **P1000 stats (`compiledAfterStart: 0`, `errors: []`):**
+  - Desktop `1280×720` WebGPU `high` (`p = 0.30`, `B area = 50%` scissored): `16.7 ms` median (`17.0 ms` p95)
+  - Desktop `1280×720` WebGPU `high` (`p = 0.58`, `B area = 100%`): `16.7 ms` median (`17.6 ms` p95)
+  - Desktop `1280×720` WebGPU `high` (`p = 1.00`, `worldADrawn: false`): `16.7 ms` median (`16.9 ms` p95)
+  - Phone `390×844` WebGL 2 `phone` (`rtScale = 0.72`, `p = 0.45`): **`16.7 ms` median (`17.6 ms` p95)**
+- **Proof (`docs/proof/j229/`, all inspected & ≤ 200 KB):** `j229_bed_to_pond_p038_webgpu.jpg` (`65 KB`, shows `p = 0.30` / `50%` scissored spread from bed), `j229_bed_to_pond_p058_webgpu.jpg` (`59 KB`), `j229_moon_pond_p100_webgpu.jpg` (`50 KB`), `j229_phone_webgl2_mid.jpg` (`24 KB`).
+- **Note:** `mo-game` usage branch waits until `feat/dream-passage` merges into `fresnel-engine` `main` (vendored engine stays pinned at `6b3b8806`).
+
+### Next
+- Inspecting **Job 230** (Curbside Port Sterling arrival & shorter phone startup — Jobs 189 and 192).
+
+---
+
 ## 2026-12-30 — Job 228 · Paper that folds (`feat/paper` @ `c11130f1`, off `origin/main` `b07b89c9`)
 
 Continuing queue without waiting per `bd190929`. Built the pure-TS crease/fold kinematics + single-draw instanced two-sided TSL renderer on `fresnel-engine` (`src/experimental/paper/`). Moving straight on to **Job 229 (`feat/dream-passage`)**!
