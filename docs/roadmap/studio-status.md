@@ -1,5 +1,13 @@
 # Studio work log
 
+## 125 · Layered surfaces · feat/layered-materials · 56cb30681
+
+Open Studio → Material shelf → Layers. [Guide and examples](https://github.com/pydron-bot/fresnel-engine/blob/feat/layered-materials/docs/roadmap/layered-materials.md) with a pickup, harbor wall, bench and door. 44 recipes or pictures, height-sensitive blending, six masks including hand paint, per-stroke undo/redo, age and common coats. Prior scenes keep their single materials. Phone uses the base and first visible overlay, High up to three overlays. A shared 12-map cap applies.
+
+45 focused tests passed. API, docs sync, types, library, packaged game checks and production site passed. Real touch events at 390 × 844 in software WebGL 2 and desktop mouse in software WebGPU passed save/reopen, painted mask, imported set and bake. Shader measurement for the four-material request on the two tiers was 38,252 / 63,353 characters and 48 / 3,624 ms. For the painted door, baking cut High from 45,391 to 32,269 characters and 2,905 to 365 ms in the same run. One-time bake 2.83 / 6.32 s under load. Software only. Save a copy before baking. Single static mesh with unique UVs or a box, visible colors, response and height only. Edges and corners approximate local bounds.
+
+124 package and production builds passed too. Following up on the new comparison note. 120 waits for feat/people-3 and a Studio destination. 117 remains local awaiting a named branch.
+
 ## 124 · Buildings through the ages · 462d4b6ba
 
 - `feat/building-ages` from 2ffa4341e. [Audit, example, costs and phone screenshots](https://github.com/pydron-bot/fresnel-engine/blob/feat/building-ages/docs/roadmap/building-ages.md). Try Buildings → Cottage → Settings → Year built 1500 → Year viewed 2100 with low upkeep. Both editors have four sliders. Previous designs stay unchanged unless dated. Added a U courtyard to the shop and Key West, plus 18 editable variants sharing the original structural families.
