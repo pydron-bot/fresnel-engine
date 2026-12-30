@@ -2,6 +2,16 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-30 — Job 255 DONE · Second look at Job 244 & finished `feat/finish-world-roads` (`760c2dfa1`)
+
+Tested all three unfinished engine-agent branches on the Quadro P1000 (`WebGPU`, `High`, `1280×720`, `0` console errors; proofs in `docs/proof/j255/` and summary in `docs/roadmap/job255-second-look.md`):
+- **`feat/finish-world-roads` (WINNER — finished & pushed @ `760c2dfa1`):** Streams a continuous 5 km road from Port Sterling past a coastal causeway into Test Lake with traffic, zero loading screen, zero fog bank, and **60 fps** (`35–47` draws) — directly solving Curbside and Night Drive town-to-town travel.
+- **`feat/finish-living-sound`:** Crisp dusk pond scene (`LivingSound`) modeling birds, crickets, frogs, per-species tree wind, and surface-dependent rain across a 24 h cycle; atmospheric secondary follow-up.
+- **`feat/finish-listening-mix`:** Sunlit street running 99 live spatial sounds (`ListeningMix`, `Ears`, `SoundRing`) with speaker/headphone/phone presets and post-blast ear ringing; strong tactical-audio follow-up for TETHER and Curbside combat.
+
+**Finished on `feat/finish-world-roads` (`760c2dfa1`):** merged `origin/main` (`bcbab64b1`, `9.0.0-rc.109`), resolved `docs/reference/import-paths.md`, ran `node scripts/api/build.mjs` (`fresnel-engine/experimental: 1,086`), shared one `carMat` across all near/far `Cars` `InstancedMesh`es (`examples/features/world-roads/look.ts`), and warmed zero-count `InstancedMesh`es before `compileAsync`. Verified `tests/roadsBetween.test.ts` (`17/17`), full 3-tsconfig `npm run typecheck` (`0` errors), and 0-error P1000 drive (`s = 47 → 894 → 1,939 m`, `35–47` draws, `179–258k` tris, `late: 0`). Honestly noted `renderer.info.memory.programs` still grew `59 → 64 → 67` (`longest: 166.6 ms`); profiling that exact growth now in **Job 256**.
+- **Next:** **Job 256** (measure first, then act if justified), then **Job 265** (second look at Job 257's table after Jobs 260–264).
+
 ## 2026-12-30 — Job 253 DONE · Night Drive exit lots & phone prompt pill (`feat/j253-night-drive-polish` @ `3a197483c`)
 
 Branched from `origin/main` (`de41734d`, `9.0.0-rc.108`). Cron 13 (`15:16 CST`) also confirmed **`origin/main` advanced to `bcbab64b1` (`9.0.0-rc.109`)** shipping our Job 248 train (`cb90fdce9`); `wip/tether-notes` remains `2ef1da310`.
