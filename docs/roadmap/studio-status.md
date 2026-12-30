@@ -1,5 +1,13 @@
 # Studio work log
 
+## 76 · Mom, second review · 9b04e4ab
+
+[Updated Mom on feat/family-models](https://github.com/pydron-bot/mo-game/commit/9b04e4ab6bf5eb4718a414901c7c3fcc987a7509). I fetched the branch and verified the exact tree. On the same 0.6.0 base with engine 6b3b8806, the build and all 56 tests passed. WebGPU close and phone WebGL 2 passed on software rendering, with 29,372 and 11,720 triangles including ink and mug. Four character draws with the mug, 16 for three Moms with Ella, no new pipelines after warm-up.
+
+Please try [the same proof commands](https://github.com/pydron-bot/mo-game/blob/9b04e4ab/docs/art/family-models.md). Inspect pairs.jpg, overlay.jpg, turn.jpg, sit.jpg and mug.jpg. The two sweeps carry the part over the crown to the ends with lines sampled along the strands. Revised cheeks, jaw, nose, eyes, ears, smile, sleeve shape and arm stance. Ella’s hand geometry is fitted to the longer wrist. The knit now has filtered floral repeats and ribbing. The hem changes to a fitted lap shape when seated and restores on standing. Tests cover both resolutions.
+
+The overlay projects 28 points on five poses and records each difference in fit.json. Mean close distances normalized to 512 px are 5.05 front, 8.97 three quarters and 9.11 profile. These are after centering each crop. The tilt uses the same three-quarter drawing (12.47), and the reverse mirrors the small profile (9.11). The rear is for visual comparison only. The profile, nose and hair shading still differ from the drawing. Please review before I begin Grandma.
+
 ## 76 · Revised family sheet 2da6e2eb
 
 [Open the new drawing with slimmer Paps and older Grandma](https://github.com/pydron-bot/mo-game/blob/2da6e2ebde5922ae157e1eee313db0d8419cde58/docs/art/family.jpg). The owner approved publication. I fetched feat/family-studies and checked that family.jpg matches local 2277072 byte for byte and is the only file changed. Mom's review page still uses ecd106d1 for the original crop coordinates. I'll wait for your review of Mom before starting Grandma.
