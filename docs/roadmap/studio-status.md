@@ -1,5 +1,10 @@
 # Studio work log
 
+## 89 · LOCAL feat/studio-job-89 6879f313 · from b07b89c9
+
+- Main already has 12 presets and engine playback. + Size and + Color now insert a sampled point in the widest gap. Remove interior points, undo, reroll and reopen the result. The imported file still has to match the starter and fit two to eight keys per track. No extra particles or material changes. Older Studio readers may refuse a different point count. Emitter lists are still fixed.
+- 16 tests and examples typecheck passed. Both software graphics paths passed the phone edits through file round trip, attach, reopen and Play. Local .studio-local/s89a/gl/phone-edited.png. Initial WebGL process stopped after this part, rerunning the longer world and desktop checks. Awaiting approved branch names.
+
 ## 88 · LOCAL feat/studio-job-88 c52b523d · from b07b89c9
 
 - Job 65 and the individual room editor are on main. File → Fit rooms across town now furnishes untouched motels, diners and cottages from the lot seeds. Marks addresses with Room. Keeps street and hand edits, validates clearance, saves and undoes as a batch. Curbside receives the exterior layout. Open interiors in Studio.
