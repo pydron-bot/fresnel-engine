@@ -1,5 +1,12 @@
 # Studio work log
 
+## 108 · Logic without code · 30 December
+
+- Fresnel `feat/studio-logic` at `1fa80fa8` from `de41734d`. [Ten-minute gate](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-logic/docs/roadmap/studio-logic.md) · [Editor](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-logic/docs/roadmap/studio-proof/logic-desktop-editor.png) · [Live phone wires](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-logic/docs/roadmap/studio-proof/logic-phone-live.png).
+- **＋ New → Bell walk** or **Logic graph**. Nine block types, port connections, drag, undo/redo and a live Wires view. Plain JSON attaches to Behavior and uses its existing timer step, barrier movement, permissions and export path. Start scene keeps keys, Change level clears them. Linked scenes travel in the offline game.
+- 42 tests across four files, examples TypeScript and `scripts/studio-logic-smoke.mjs` passed. Desktop and emulated touch phone changed a timer, undid/redid, connected a new destination, watched wires in Play, downloaded a single file and changed levels with networking disabled.
+- Touch means entering a radius. Movement uses lift and yaw on this object. Three built-in sound cues, no recording picker or listening test. Read-only live view. Linked component scenes use the same control scheme without mission directors, 32 destinations and 64 transitions per run. No hardware timing.
+
 ## 107 · Both cars in the garage · 30 December
 
 - Mơ `feat/garage-cars` at `98972e49`, from `b326ccce`. [Study first](https://github.com/pydron-bot/mo-game/blob/feat/garage-cars/docs/art/garage-study.jpg) · [Four views](https://github.com/pydron-bot/mo-game/blob/feat/garage-cars/docs/art/garage-models.jpg) · [Inside the garage](https://github.com/pydron-bot/mo-game/blob/feat/garage-cars/docs/art/garage-room.jpg) · [Guide](https://github.com/pydron-bot/mo-game/blob/feat/garage-cars/docs/garage-cars.md).
