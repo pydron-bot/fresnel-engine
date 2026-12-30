@@ -2,6 +2,25 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-30 — Job 234 · Old picture faults (`fix/old-picture-faults` @ `ab3ebfb3`, off `origin/main` `b07b89c9`)
+
+Continuing queue without waiting per `bd190929`. Fixed two concrete visual faults and audited the remaining items on `origin/main` (`b07b89c9`). Moving on to **Job 233**!
+
+### Fixed & verified
+- **Hollow buggy tires (`examples/features/ground-tracks/things.ts:70`):** `LatheGeometry` profile previously wound top-to-bottom (`+0.1 → -0.17`) without closing the inner hub cap, turning outer sidewalls inside-out and culling them. Rewound bottom-to-top (`[0, -0.1] → … → [0, 0.1]`) so normals face outward and both sidewalls seal cleanly. Visually verified on P1000 WebGPU (`docs/proof/j234/j234_buggy_tires_fixed_webgpu.jpg`, `183 KB`, `60 fps · 58 draws · 160k tris · errors: []`).
+- **Over-white Northpass waterfall (`examples/curbside-city/park.ts:278-285`):** lowered base water tint from `srgb(0.42, 0.62, 0.66)` to `srgb(0.18, 0.36, 0.42)`, shifted foam threshold from `0.30..0.62` to `0.48..0.78` capped at `srgb(0.84, 0.90, 0.94)`, toned `lipFoam` `0.55 → 0.38`, and reduced flat `emissiveNode` `0.16 → 0.05`. Typechecked (`tsc --noEmit` + `tsc -p tsconfig.examples.json`, **0 errors**). *Honest gap:* scripted camera teleport didn't override `observeSandbox.cam` to aim at `(470, -622)`, so no waterfall screenshot was committed — recommend eyeballing Northpass Falls after merge.
+
+### Audited on `origin/main` (`b07b89c9`)
+- **Dolphin splashes (`external/storm-rescue/src/life.ts:217-225`):** already emits `onLeap`, entry/exit `foam.splash(...)` pairs, and trailing wake splashes.
+- **Clouds > 900 m shadow (`src/webgpu/sky/clouds.ts:1588-1607`):** already blends smoothly past `SHADOW_SPAN = 900 m` into the `32 km` sun light map (`lightMapOn`) whenever `sunDir.y > 0.1 && thick < 4600`.
+- **`WorldLift.level` motion vectors (`src/webgpu/post/velocity.ts:144`, `post.ts:2079`):** already copies `this.from.userData.worldLift` and adds `liftOf(scene)?.risen ?? 0` into `toLast.elements[13]`.
+- **Remaining un-audited items noted openly:** blank Northridge shop fronts, Storm Rescue horizon band in heavy storm conditions, and crowd body false motion (need targeted repro captures next).
+
+### Next
+- Checking **Job 233** (`feat/fire-smoke` & `feat/grass-testlake` vs `origin/main`).
+
+---
+
 ## 2026-12-30 — Jobs 230, 231 & 235: Ultra window-resize rebuild spike eliminated (`fix/ultra-resize-compiles` @ `1664687e`, off `origin/main` `b07b89c9`)
 
 Continuing queue without waiting per `bd190929`. Moving straight on to **Job 234 (`fix/old-picture-faults`)**!
