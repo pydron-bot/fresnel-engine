@@ -88,6 +88,7 @@ async function audit(width, height) {
     ['trees', '.treeShop'],
     ['building', '.buildShop'],
     ['vehicle', '.vehicleStudio'],
+    ...(!baseline ? [['animal', '.animalStudio']] : []),
   ]) {
     await home();
     const designer = page.locator('[data-design=' + kind + ']');
@@ -106,7 +107,7 @@ async function audit(width, height) {
     }
     await shot(kind);
   }
-  for (const name of ['Scene', 'Worlds', 'Music', 'Director']) {
+  for (const name of ['Scene', 'Worlds', 'Music', 'Director', ...(baseline ? [] : ['Languages', 'Faces'])]) {
     await home();
     const link = page.locator(links).filter({ hasText: name });
     const url = await link.evaluate((a) => a.href);

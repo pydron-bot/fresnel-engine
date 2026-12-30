@@ -91,3 +91,7 @@ li small { color: var(--dim); font-size: 14px; }
   .projects { grid-template-columns: minmax(300px, 2fr) 3fr; }
   .projects .starts button { padding-inline: 8px; font-size: 14px; }
 }
+@media (max-width: 719px) {
+  .designers .starts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .quickTools { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
