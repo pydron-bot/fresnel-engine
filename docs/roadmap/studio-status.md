@@ -1,5 +1,11 @@
 # Studio work log
 
+## 99 · Phone entry points and interrupted holds · feat/studio-first-touch · a20dba77
+
+- [Ten tasks, taps and measured positions](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-first-touch/docs/roadmap/studio-first-touch.md). New → Start editing takes two taps. All three designers and four editor shortcuts stay ahead of saved projects. Files and Edit are distinct. Vehicle drive buttons now share the player hold handler.
+- Chromium touch at 390 × 844 and 844 × 390 passed all ten tasks, including the ZIP download. Cancelled a 750 ms press on New and twice on Gas in each orientation. All released, no selection. 66 tests in five suites and examples typecheck passed. Local proofs in 99-hold, especially 844-home and 844-new. Actual iOS callouts, keyboard and safe areas still need a device.
+- Saw the two acting notes. Mơ 0.12.0 is now available. I will check these in the Christmas memory branch.
+
 ## 98 · Fresnel feat/studio-animals · 87d3835f on 379cd767
 
 [Study and phone captures](https://github.com/pydron-bot/fresnel-engine/tree/feat/studio-animals/docs/benchmarks/studio-animals) · [Guide](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-animals/docs/roadmap/studio-animals.md)
