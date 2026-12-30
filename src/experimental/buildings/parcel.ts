@@ -1,3 +1,4 @@
+import { fittings, uses, type Use } from './uses';
 import { ageing, details, validateHistory, type Historic } from './history';
 import { measured, metricLimits, type Spacing } from './metric';
 import { sample, type Point, type BuildingBox } from './layout';
@@ -9,6 +10,7 @@ export type Kind = (typeof kinds)[number];
 export const footprints = ['straight', 'L', 'corner', 'U'] as const;
 export interface Design extends Spacing, Historic {
   kind: Kind;
+  use?: Use;
   seed: number;
   footprint: (typeof footprints)[number];
   width: number;
@@ -137,6 +139,7 @@ export function design(input: Partial<Design> = {}): Design {
   };
   if (
     !kinds.includes(r.kind) ||
+    (r.use !== undefined && (!Object.hasOwn(uses,r.use) || uses[r.use][1].kind !== r.kind)) ||
     !footprints.includes(r.footprint) ||
     typeof r.sign !== 'string' ||
     !r.sign.trim() ||
@@ -305,6 +308,18 @@ export function parcel(recipe: Design, build: (m: Parts, site: Parcel) => void) 
     const m = new Parts(i);
     build(m, site);
     if (!i) m.faces = m.faces.flatMap((f) => recess(f, site));
+    if(recipe.use){
+      const trim = new Parts(i);
+      fittings(trim, recipe, recipe.use);
+      const limit = buildingBudgets[i]-m.faces.reduce((n,f)=>n+f.p.length-2,0);
+      const cost = (faces:Face[])=>faces.reduce((n,f)=>n+f.p.length-2,0);
+      if(cost(trim.faces)<=limit) m.faces.push(...trim.faces);
+      else if(i<2) {
+        const simpler = new Parts(i+1);
+        fittings(simpler, recipe, recipe.use);
+        if(cost(simpler.faces)<=limit)m.faces.push(...simpler.faces);
+      }
+    }
     if(recipe.history) {
       const h=recipe.history;
       const { shade } = ageing(h);

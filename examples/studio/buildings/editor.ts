@@ -1,3 +1,5 @@
+import {uses,useRecipe,useKeys} from '../../../src/experimental/buildings/uses';
+import {design} from '../../../src/experimental/buildings/parcel';
 import {dates,changeHistory,clocks,type History} from '../../../src/experimental/buildings/history';
 import { measured } from '../../../src/experimental/buildings/metric';
 import { axisKey, orient, measurements, dragHandle, projectAxis, storey } from '../../buildingHandles';
@@ -57,7 +59,8 @@ export async function editBuilding(p: GameProject, id: string | undefined, commi
     name = find<HTMLInputElement>('[data-name]'),
     status = find<HTMLElement>('[role=status]'),
     save = find('[data-save]');
-  const originalName = (name.value = id ? p.manifest.assets[id].name : styles[plan.recipe.kind]);
+  const displayName=(r:Recipe)=>r.kind!=='cottage'&&r.use?uses[r.use][0]:styles[r.kind];
+  const originalName = (name.value = id ? p.manifest.assets[id].name : displayName(plan.recipe));
   const scene = new T.Scene(),
     camera = new T.PerspectiveCamera(36, 1, 0.05, 3000),
     orbit = new OrbitControls(camera, renderer.domElement);
@@ -207,7 +210,7 @@ export async function editBuilding(p: GameProject, id: string | undefined, commi
     find('[data-redo]').disabled = !redo.length;
     find('[data-dice]').disabled = locks.has('seed');
     for (const b of dialog.querySelectorAll<HTMLButtonElement>('[data-kind]'))
-      b.setAttribute('aria-pressed', String(plan.recipe.kind === b.dataset.kind));
+      b.setAttribute('aria-pressed', String((plan.recipe.kind==='cottage'?plan.recipe.kind:plan.recipe.use??plan.recipe.kind) === b.dataset.kind));
     for (const input of params.querySelectorAll<HTMLInputElement | HTMLSelectElement>('[data-key]')) {
       const k = input.dataset.key!;
       const time=Object.hasOwn(dates,k);
@@ -217,8 +220,8 @@ export async function editBuilding(p: GameProject, id: string | undefined, commi
     }
   }
   function update(next: Plan) {
-    if (plan.recipe.kind !== next.recipe.kind) {
-      if (name.value === styles[plan.recipe.kind]) name.value = styles[next.recipe.kind];
+    if (displayName(plan.recipe)!==displayName(next.recipe)) {
+      if (name.value === displayName(plan.recipe)) name.value = displayName(next.recipe);
       plan = next;
       fit = true;
       settings();
@@ -271,8 +274,15 @@ export async function editBuilding(p: GameProject, id: string | undefined, commi
     b.textContent = styles[kind];
     b.dataset.kind = kind;
     b.onclick = () => {
-      if (plan.recipe.kind !== kind) change({ ...plan, recipe: preset(kind) });
+      if (displayName(plan.recipe)!==styles[kind]) change({ ...plan, recipe: preset(kind) });
     };
+    find('.styles').append(b);
+  }
+  for(const use of useKeys){
+    const b=document.createElement('button');
+    b.textContent=uses[use][0];
+    b.dataset.kind=use;
+    b.onclick=()=>{if(displayName(plan.recipe)!==uses[use][0])change({...plan,recipe:measured(design(useRecipe(use)))})};
     find('.styles').append(b);
   }
   function grip(key: string, glyph: string, [lo, hi, step]: readonly number[]) {
