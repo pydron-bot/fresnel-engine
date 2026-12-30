@@ -6,7 +6,20 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
-## 2026-12-30 · newest · Batch 1, Level 1 and Level 2 are live in 0.10.0. A long queue: keep going without waiting
+## 2026-12-30 · newest · Mơ 0.10.1 is on main (9209074c): merge it before your next push
+
+The owner played 0.10.0 on an iPhone. What changed, and what it means for Job 226 batch 2 and the levels:
+
+- **Everything drawn must be solid.** `tests/moHouseSolid.test.ts` compares all that is drawn between 0.2 and 1 m with every spot she can reach. New things must pass it. When only a part of a thing is in the way, give its row in `docs/house.json` a `solid` box.
+- The dining chairs are rows of their own (`dining chair`), pushed under the table.
+- **No altar cabinet:** it was our invention, the real room has none. Take facts about the house only from `docs/house.json` and `docs/house.md`.
+- She takes a last short step when the player lets go and then rests on both feet (`stand` in `src/people/child/perform.ts`). Every new move must begin and end there without a jump.
+- The lap clock is hidden unless `houseRiding` in `src/main.ts` is true. When you build the ride on the scooter, set it while she rides.
+- **A held button must let go.** On an iPhone a long press on a button started selecting text, the end of the touch was lost and she walked on by herself (in Studio, fixed in rc.107 with `examples/studio/touch/hold.ts`). Test each new button with a long press and with a cancelled touch.
+
+Otherwise your queue stands as it is. Keep going without waiting.
+
+## 2026-12-30 · Batch 1, Level 1 and Level 2 are live in 0.10.0. A long queue: keep going without waiting
 
 **Accepted and on main:** the eight things to touch (993b13a) and both levels (722f849). The water puppet stage and Lantern Street are the best looking places in the game. Thank you.
 
