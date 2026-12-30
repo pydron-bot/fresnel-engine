@@ -137,17 +137,36 @@ sim.fill();
 await load.step('shaders');
 update(1 / 60);
 {
-  const saved: [THREE.InstancedMesh, number][] = [];
+  const saved: [THREE.Object3D, boolean, number | null, THREE.Matrix4 | null][] = [];
+  const hiddenMat = new THREE.Matrix4().makeScale(0, 0, 0);
   scene.traverse((o) => {
-    if (o instanceof THREE.InstancedMesh && o.count === 0) {
-      saved.push([o, 0]);
-      o.count = 1;
+    const isHiddenInst = o instanceof THREE.InstancedMesh && (!o.visible || o.count === 0);
+    const isHiddenMesh = o instanceof THREE.Mesh && !o.visible;
+    if (isHiddenInst || isHiddenMesh) {
+      const prevM = o instanceof THREE.InstancedMesh && o.count === 0 ? new THREE.Matrix4() : null;
+      if (prevM && o instanceof THREE.InstancedMesh) {
+        o.getMatrixAt(0, prevM);
+        o.setMatrixAt(0, hiddenMat);
+        o.instanceMatrix.needsUpdate = true;
+      }
+      saved.push([o, o.visible, o instanceof THREE.InstancedMesh ? o.count : null, prevM]);
+      o.visible = true;
+      if (o instanceof THREE.InstancedMesh && o.count === 0) o.count = 1;
     }
   });
   try {
     await renderer.compileAsync(scene, camera);
+    // Run one render with zero-scaled warmed instances so the directional shadow map compiles ShadowMaterial too.
+    renderer.render(scene, camera);
   } finally {
-    for (const [o, c] of saved) o.count = c;
+    for (const [o, vis, count, prevM] of saved) {
+      o.visible = vis;
+      if (count !== null && o instanceof THREE.InstancedMesh) o.count = count;
+      if (prevM && o instanceof THREE.InstancedMesh) {
+        o.setMatrixAt(0, prevM);
+        o.instanceMatrix.needsUpdate = true;
+      }
+    }
   }
 }
 renderer.render(scene, camera);
