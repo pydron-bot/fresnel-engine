@@ -2,6 +2,37 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-30 — Job 259 DONE · Mơ on engine features (`mo-game` `feat/mo-on-engine` @ `26e8d8e`)
+
+Branched from `feat/mo-train-gpu-2` (`5a0c795`, includes Mơ `0.13.1`). Shipped in 3 incremental commits, each measured before/after on High WebGPU and Phone WebGL 2 (`844×390`, `?webgl=1`).
+
+### Commits & Measured Before/After (Quadro P1000, `c = 0`, `0` errors)
+1. **Step 1 (`7309b3d`) · 7-zone room splitting & wing occlusion (`src/house/renderer.ts`):** initial per-closet split added `+29–39` draws for only `-2% to -18%` fewer triangles, so consolidated into **4 downstairs zones + 3 upstairs zones** with solid-wall wing occlusion (preserving dollhouse through-wall `foldAway` & `foldWalls`, `+0` shader compiles).
+
+| Room | Phone GL2 Before | Phone GL2 After Step 1 | High WebGPU Before | High WebGPU After Step 1 | High After Step 3 (+details) |
+|---|---:|---:|---:|---:|---:|
+| `living` | `61d / 148.1k` | `76d / 136.9k` (`-7.5%`) | `58d / 157.8k` | `71d / 146.3k` | `78d / 147.0k` (`16.6 ms`) |
+| `table` | `67d / 155.2k` | `86d / 146.4k` (`-5.7%`) | `66d / 170.1k` | `85d / 161.3k` | `89d / 161.9k` (`16.6 ms`) |
+| `kitchen` | `64d / 154.2k` | `75d / 142.1k` (`-7.9%`) | `62d / 169.2k` | `73d / 157.1k` | `76d / 157.8k` (`16.7 ms`) |
+| `ella` | `56d / 102.9k` | **`66d / 86.8k` (`-15.6%`)** | `56d / 117.9k` | `66d / 101.8k` | `66d / 101.8k` (`16.7 ms`) |
+| `parents` | `53d / 104.9k` | **`62d / 83.3k` (`-20.6%`)** | `51d / 117.5k` | `60d / 95.9k` | `60d / 95.9k` (`16.7 ms`) |
+
+2. **Step 2 (`9905019`) · Spatial indoor audio (`SoundSpace` in `src/audio.ts`, `src/main.ts`):** routes house interaction sounds through Fresnel `SoundSpace` using `wallBetween(ax, az, bx, bz, floor)` (`near: 2.2`, `far: 16.0`, `muffle: 0.9`, `ends: 0.4`). Zero extra draws/tris. Verified by `tests/moHouseSoundSpace.test.ts`.
+3. **Step 3 (`26e8d8e`) · Optical aquarium glass, swimming tank fish, window snow & hearth flicker (`src/house/livingDetails.ts`):**
+   - Optical emerald-edged glass front panes on both stacked living-room fish tanks via `fresnel-engine/experimental` `glass.makeOpticalGlassMaterial('clear_soda')`.
+   - 12 colorful tropical fish swimming inside both tanks (`1` `InstancedMesh`, boid-inspired figure-8 bounds).
+   - 72 gentle drifting winter snowflakes strictly outside the back windows (`z <= -1.2`, pixel diff `upperDiff: 4178`, **`lowerBright: 0`** — zero snow indoors).
+   - 3 flickering hearth flame tongues inside the living-room fireplace (`+4` draws, `+676` tris downstairs; `0` overhead upstairs; `c = 0`, `16.3–16.8 ms`).
+
+### Verified & Honest Limits
+- **`5/5` house suites (`24/24` tests)** pass (`moHouse`, `moHouseWalk`, `moHouseSolid`, `moHouseFamily`, `moHouseSoundSpace`).
+- **Proofs** (`mo-game` `feat/mo-on-engine` `docs/proof/j259/`, both inspected): `j259_rooms_before_after.jpg` (`126 KB`), `j259_living_details_check.jpg` (`115 KB`).
+- **Honest deferrals from Job 259:**
+  - `Flock` (`SARDINES` rules target multi-meter ocean shoals), so tank fish use a bounded 1-draw `InstancedMesh` swim inside the `0.74×0.34 m` glass.
+  - `FurCoat` on the rainbow dumpling requires custom per-vertex `furComb`/`furTone` strand attributes and shadow layer cost; left with its existing painted dumpling finish for now.
+  - Full `liveLight` emitter GI cascades and replacing `geometry.ts`'s exact solid-wall collision map were deferred to keep `moHouseSolid`/`moHouseWalk` untouched and phone frames locked at `16.3–16.8 ms`.
+- **Next:** **Job 254** (hair that moves for Mơ), then **Jobs 251 & 252** (Curbside phone start & town crossing on `rc.108` `de41734d`!).
+
 ## 2026-12-30 — Job 258 DONE · Detail that follows speed (`feat/motion-detail` @ `7eb5f9aa`)
 
 Notes checked: `dad83e99` (cron 9 also observed `fresnel-engine` `origin/main` advanced to `rc.108` `de41734d`). Zero version bump (`9.0.0-rc.107` branch).
