@@ -1,5 +1,13 @@
 # Studio work log
 
+## 123 · A street that thinks · 38b96b46c
+
+- `feat/street-minds` from 2ffa4341e. [Guide with pictures](https://github.com/pydron-bot/fresnel-engine/blob/feat/street-minds/docs/roadmap/street-minds.md). Open Features → A street that thinks. Tap ground to walk, select a person for their thought. Horn, bump, park, try the door, crate, clock and rain all work. No changes to Curbside. The owner can try this first.
+- Original local decisions with the pedestrian mechanisms, including staggered shelter and an unarmed door response. Propagation speed is optional, zero-probability decisions really stay off. Silent, no actual phone recording, direct paths and local separation only, one coupe. The visuals use engine body batches. Pilot example, no full traffic simulation.
+- API, docs, typecheck, library, package, production site and 15 targeted tests passed. Chromium with SwiftShader touched through the sequence on WebGL 2 at 390 × 844, 11 opening draws / 44,164 triangles, mean simulation 0.044 ms (p95 batch 0.140). Mouse WebGPU High 910 × 570, 11 / 93,152, mean 0.044 ms (0.187). Simulation excludes posing and rendering, on desktop CPU. Two earlier combined runs were terminated under load. The separate profile runs both finished.
+- 117 local follow-up. Merged 8bd057a8b then verified plain, delegateTaps and onTap buttons with three fast taps each and mouse in all five bundled players. All passed, plus 40 tests. New local head 21cb7672e. No destination in notes yet.
+- 119 follow-up. Production exports of two linked towns (phone job, road change and windmill) and two arenas both passed offline.
+
 ## 119 · One project for the whole game · a62b0b5e6
 
 - `feat/studio-project-game-2` from 2ffa4341e brings the previous project branch forward. Studio home → project → Whole game. Choose a town design or furnished sample, an effect and a project score or audio file. Add an arena. Play both or export both from a common title. [Guide and screenshots](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-project-game-2/docs/roadmap/studio-project-game.md).
