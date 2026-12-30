@@ -12,7 +12,8 @@ import {
 } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { person } from './actor';
-import { button, make } from '../project/sheet';
+import { fitPreview } from './rigPreview';
+import { button, make, pickFile } from '../project/sheet';
 import { stance, motions, isPlane, type Layer, type Link, type MotionFile } from './document';
 
 /** Pause, orbit or scrub. Seeking restores the same pose and replays fixed ticks up to the selected time. */
@@ -65,6 +66,52 @@ export function preview(root: HTMLElement) {
   camera.position.set(2, 1.48, 2.8);
   controls.update();
   let actor: ReturnType<typeof person> | undefined;
+  let reference: Awaited<ReturnType<typeof fitPreview>> | undefined;
+  let closed = false;
+  const picker = make('select', '', 'motionRig');
+  picker.setAttribute('aria-label', 'Preview character');
+  picker.add(new Option('Studio', 'studio'));
+  picker.add(new Option('Curbside', 'curbside'));
+  picker.add(new Option('Ella · GLB…', 'ella'));
+  root.append(picker);
+  let current = 'studio';
+  picker.onchange = async () => {
+    const next = picker.value;
+    picker.disabled = true;
+    try {
+      let rig: typeof reference;
+      if (next === 'curbside') {
+        const response = await fetch(new URL('../assets/curbside/player.glb', document.baseURI));
+        if (!response.ok) throw Error('Curbside player is unavailable.');
+        rig = await fitPreview(await response.arrayBuffer(), true);
+      } else if (next === 'ella') {
+        const file = await pickFile('.glb');
+        if (!file) return;
+        if (file.size > 16 * 1024 * 1024) throw Error('Choose a rig under 16 MiB.');
+        rig = await fitPreview(await file.arrayBuffer());
+      }
+      if (closed) {
+        rig?.dispose();
+        return;
+      }
+      reference?.dispose();
+      reference = rig;
+      current = next;
+      if (rig) scene.add(rig.model);
+      const scale = rig?.scale ?? 1;
+      chair.scale.setScalar(scale);
+      chair.position.set(0, 0.425 * scale, -stance * scale);
+      controls.target.y = next === 'ella' ? 0.64 : 0.87;
+      controls.update();
+      show();
+    } catch (error) {
+      state.textContent = error instanceof Error ? error.message : String(error);
+      running(false);
+    } finally {
+      picker.value = current;
+      picker.disabled = false;
+    }
+  };
   let time = 0,
     frames = 180,
     playing = true,
@@ -100,6 +147,8 @@ export function preview(root: HTMLElement) {
     if (!actor) return;
     // Walk in place so an arbitrarily long stride stays in the shot.
     actor.model.position.set(0, 0, 0);
+    actor.model.visible = !reference;
+    reference?.pose(actor.model);
     const view = actor.animator.inspect().find((v) => v.layer === layer)!;
     state.textContent =
       view.state +
@@ -224,6 +273,8 @@ export function preview(root: HTMLElement) {
       running(true);
     },
     dispose() {
+      closed = true;
+      reference?.dispose();
       cancelAnimationFrame(raf);
       resize.disconnect();
       actor?.dispose();

@@ -354,3 +354,13 @@
   margin-top: 14px;
   color: var(--accent);
 }
+.motionDesk .motionRig {
+  position: absolute;
+  left: 8px;
+  top: 8px;
+  width: auto;
+  max-width: 42%;
+  min-height: 44px;
+  background: #101923d9;
+  color: #bcebe4;
+}

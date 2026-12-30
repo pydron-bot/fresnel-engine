@@ -52,3 +52,33 @@ it.each([
   Object.assign(plane, bad);
   expect(() => checkMotion(file)).toThrow();
 });
+
+import { readFileSync } from 'node:fs';
+import { type SkinnedMesh } from 'three';
+import { AnimationStateMachine } from '../src/animation/stateMachine';
+import { fitPreview } from '../examples/studio/motion/rigPreview';
+import { person } from '../examples/studio/motion/actor';
+it('skins the actual Curbside player and applies authored poses through the state machine', async () => {
+  const bytes = readFileSync('examples/public/assets/curbside/player.glb');
+  const preview = await fitPreview(new Uint8Array(bytes).buffer, true);
+  const { file } = example();
+  const source = person(file);
+  const machine = AnimationStateMachine.fromGraph(source.model, motions(file), file);
+  const arm = preview.model.getObjectByName('upperArmR')!;
+  const initial = arm.quaternion.clone();
+  machine.animator.set('energy', 1);
+  for (let i = 0; i < 60; i++) machine.update(1 / 60);
+  preview.pose(source.model);
+  expect(initial.angleTo(arm.quaternion)).toBeGreaterThan(0.2);
+  let skinned = 0;
+  preview.model.traverse((o) => {
+    const m = o as SkinnedMesh;
+    if (m.isMesh) {
+      expect(m.isSkinnedMesh).toBe(true);
+      skinned++;
+    }
+  });
+  expect(skinned).toBeGreaterThan(2);
+  preview.dispose();
+  source.dispose();
+});
