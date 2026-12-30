@@ -8,13 +8,7 @@
  *   - `headphones` vs `speaker` (280 Hz phone transducer HPF + 2.4 kHz presence) output switch.
  */
 import { computeModalSpec, computeShardSpecs, MAX_MATERIAL_VOICES } from './database';
-import type {
-  ExcitationKind,
-  MaterialSize,
-  ObjectShape,
-  OutputProfile,
-  SoundEventTelemetry,
-} from './types';
+import type { ExcitationKind, MaterialSize, ObjectShape, OutputProfile, SoundEventTelemetry } from './types';
 
 interface ActiveVoice {
   stopAt: number;
@@ -36,14 +30,19 @@ export class MaterialSoundEngine {
   private freqBins = new Uint8Array(128);
   private waveBins = new Uint8Array(256);
 
-  constructor(ctx?: AudioContext | null) {
+  private readonly ownContext: boolean;
+  constructor(ctx?: AudioContext | null, output?: AudioNode) {
+    this.ownContext = !ctx;
+    if (output && output.context !== ctx) throw new Error('Choose an output from the same audio context.');
     if (typeof window === 'undefined' && !ctx) {
       this.ctx = null;
       return;
     }
-    const AC = typeof window !== 'undefined'
-      ? (window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext)
-      : null;
+    const AC =
+      typeof window !== 'undefined'
+        ? window.AudioContext ||
+          (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
+        : null;
     this.ctx = ctx ?? (AC ? new AC() : null);
     if (!this.ctx) return;
 
@@ -77,7 +76,7 @@ export class MaterialSoundEngine {
     this.presenceFilter.connect(this.limiter);
     this.limiter.connect(this.masterGain);
     this.masterGain.connect(this.analyser);
-    this.analyser.connect(this.ctx.destination);
+    this.analyser.connect(output ?? this.ctx.destination);
 
     // Reusable 1.2 s white noise buffer (zero runtime allocations!)
     const len = Math.floor(this.ctx.sampleRate * 1.2);
@@ -119,7 +118,10 @@ export class MaterialSoundEngine {
   }
 
   private pruneVoices(): void {
-    if (!this.ctx) { this.voices.length = 0; return; }
+    if (!this.ctx) {
+      this.voices.length = 0;
+      return;
+    }
     const now = this.ctx.currentTime;
     for (let i = this.voices.length - 1; i >= 0; i--) {
       if (this.voices[i].stopAt <= now) this.voices.splice(i, 1);
@@ -142,7 +144,11 @@ export class MaterialSoundEngine {
 
   async ensureRunning(): Promise<void> {
     if (this.ctx && this.ctx.state === 'suspended') {
-      try { await this.ctx.resume(); } catch { /* headless autoplay gate safe */ }
+      try {
+        await this.ctx.resume();
+      } catch {
+        /* headless autoplay gate safe */
+      }
     }
   }
 
@@ -160,13 +166,24 @@ export class MaterialSoundEngine {
     const t0 = typeof performance !== 'undefined' ? performance.now() : 0;
     const vel = Math.max(0.12, Math.min(1.0, opts.velocity ?? 0.85));
     const pan = Math.max(-0.9, Math.min(0.9, opts.pan ?? 0));
-    const spec = computeModalSpec(opts.recipeId, opts.size, opts.shape, opts.hitPos ?? 0.35, opts.lengthScale ?? 1.0);
+    const spec = computeModalSpec(
+      opts.recipeId,
+      opts.size,
+      opts.shape,
+      opts.hitPos ?? 0.35,
+      opts.lengthScale ?? 1.0,
+    );
 
     if (this.ctx && this.hpFilter) {
       if (opts.kind === 'break' && this.materialAware) {
         const shards = computeShardSpecs(opts.recipeId, opts.size, opts.shape, 5, Math.round(t0 * 100));
         shards.forEach((sh, i) => {
-          this.playModalHit(sh, vel * (0.55 + (i % 3) * 0.14), pan + (i - 2) * 0.16, 0.025 * i + Math.random() * 0.015);
+          this.playModalHit(
+            sh,
+            vel * (0.55 + (i % 3) * 0.14),
+            pan + (i - 2) * 0.16,
+            0.025 * i + Math.random() * 0.015,
+          );
         });
       } else if (opts.kind === 'scrape' || opts.kind === 'roll' || opts.kind === 'crumple') {
         this.playContinuousNoise(spec, opts.kind, vel, pan);
@@ -201,7 +218,10 @@ export class MaterialSoundEngine {
     const gainNodes: GainNode[] = [];
 
     const outNode = this.ctx.createStereoPanner ? this.ctx.createStereoPanner() : null;
-    if (outNode) { outNode.pan.value = pan; outNode.connect(this.hpFilter); }
+    if (outNode) {
+      outNode.pan.value = pan;
+      outNode.connect(this.hpFilter);
+    }
     const dest: AudioNode = outNode ?? this.hpFilter;
 
     let maxStop = start + 0.15;
@@ -215,9 +235,12 @@ export class MaterialSoundEngine {
       g.gain.setValueAtTime(0.0001, start);
       g.gain.linearRampToValueAtTime(vel * 0.42, start + 0.004);
       g.gain.exponentialRampToValueAtTime(0.0001, start + 0.16);
-      osc.connect(g); g.connect(dest);
-      osc.start(start); osc.stop(start + 0.18);
-      stopNodes.push(osc); gainNodes.push(g);
+      osc.connect(g);
+      g.connect(dest);
+      osc.start(start);
+      osc.stop(start + 0.18);
+      stopNodes.push(osc);
+      gainNodes.push(g);
       maxStop = start + 0.18;
     } else {
       for (let i = 0; i < spec.freqsHz.length; i++) {
@@ -230,9 +253,12 @@ export class MaterialSoundEngine {
         g.gain.setValueAtTime(0.0001, start);
         g.gain.linearRampToValueAtTime(Math.max(0.0002, peak), start + 0.0025);
         g.gain.exponentialRampToValueAtTime(0.0001, endT);
-        osc.connect(g); g.connect(dest);
-        osc.start(start); osc.stop(endT + 0.02);
-        stopNodes.push(osc); gainNodes.push(g);
+        osc.connect(g);
+        g.connect(dest);
+        osc.start(start);
+        osc.stop(endT + 0.02);
+        stopNodes.push(osc);
+        gainNodes.push(g);
         if (endT > maxStop) maxStop = endT;
       }
       // Short filtered attack transient click
@@ -246,18 +272,40 @@ export class MaterialSoundEngine {
         const g = this.ctx.createGain();
         g.gain.setValueAtTime(vel * spec.clickGain * 0.38, start);
         g.gain.exponentialRampToValueAtTime(0.0001, start + 0.018);
-        src.connect(flt); flt.connect(g); g.connect(dest);
+        src.connect(flt);
+        flt.connect(g);
+        g.connect(dest);
         src.start(start, Math.random() * 0.5, 0.025);
-        stopNodes.push(src); gainNodes.push(g);
+        stopNodes.push(src);
+        gainNodes.push(g);
       }
     }
     this.voices.push({
       stopAt: maxStop,
       energy: vel,
       cleanup: () => {
-        for (const n of stopNodes) { try { n.stop(); n.disconnect(); } catch { /* noop */ } }
-        for (const g of gainNodes) { try { g.disconnect(); } catch { /* noop */ } }
-        if (outNode) { try { outNode.disconnect(); } catch { /* noop */ } }
+        for (const n of stopNodes) {
+          try {
+            n.stop();
+            n.disconnect();
+          } catch {
+            /* noop */
+          }
+        }
+        for (const g of gainNodes) {
+          try {
+            g.disconnect();
+          } catch {
+            /* noop */
+          }
+        }
+        if (outNode) {
+          try {
+            outNode.disconnect();
+          } catch {
+            /* noop */
+          }
+        }
       },
     });
   }
@@ -277,8 +325,17 @@ export class MaterialSoundEngine {
     src.buffer = this.noiseBuf;
     const flt = this.ctx.createBiquadFilter();
     flt.type = 'bandpass';
-    flt.frequency.setValueAtTime(this.materialAware ? spec.fundamentalHz * (kind === 'roll' ? 0.85 : 2.2) : 650, start);
-    flt.Q.value = this.materialAware ? (kind === 'scrape' ? 4.5 - spec.grit * 2.5 : kind === 'crumple' ? 1.8 : 2.8) : 1.0;
+    flt.frequency.setValueAtTime(
+      this.materialAware ? spec.fundamentalHz * (kind === 'roll' ? 0.85 : 2.2) : 650,
+      start,
+    );
+    flt.Q.value = this.materialAware
+      ? kind === 'scrape'
+        ? 4.5 - spec.grit * 2.5
+        : kind === 'crumple'
+          ? 1.8
+          : 2.8
+      : 1.0;
 
     const g = this.ctx.createGain();
     g.gain.setValueAtTime(0.0001, start);
@@ -291,21 +348,37 @@ export class MaterialSoundEngine {
     } else {
       g.gain.linearRampToValueAtTime(vel * (0.18 + spec.grit * 0.14), start + 0.04);
       if (kind === 'roll') {
-        g.gain.linearRampToValueAtTime(vel * 0.10, start + dur * 0.5);
-        g.gain.linearRampToValueAtTime(vel * 0.20, start + dur * 0.75);
+        g.gain.linearRampToValueAtTime(vel * 0.1, start + dur * 0.5);
+        g.gain.linearRampToValueAtTime(vel * 0.2, start + dur * 0.75);
       }
     }
     g.gain.exponentialRampToValueAtTime(0.0001, start + dur);
     const panNode = this.ctx.createStereoPanner ? this.ctx.createStereoPanner() : null;
-    if (panNode) { panNode.pan.value = pan; src.connect(flt); flt.connect(g); g.connect(panNode); panNode.connect(this.hpFilter); }
-    else { src.connect(flt); flt.connect(g); g.connect(this.hpFilter); }
+    if (panNode) {
+      panNode.pan.value = pan;
+      src.connect(flt);
+      flt.connect(g);
+      g.connect(panNode);
+      panNode.connect(this.hpFilter);
+    } else {
+      src.connect(flt);
+      flt.connect(g);
+      g.connect(this.hpFilter);
+    }
     src.start(start, Math.random() * 0.3, dur + 0.02);
 
     this.voices.push({
       stopAt: start + dur + 0.02,
       energy: vel * 0.7,
       cleanup: () => {
-        try { src.stop(); src.disconnect(); g.disconnect(); if (panNode) panNode.disconnect(); } catch { /* noop */ }
+        try {
+          src.stop();
+          src.disconnect();
+          g.disconnect();
+          if (panNode) panNode.disconnect();
+        } catch {
+          /* noop */
+        }
       },
     });
   }
@@ -321,6 +394,8 @@ export class MaterialSoundEngine {
   dispose(): void {
     for (const v of this.voices) v.cleanup();
     this.voices.length = 0;
-    try { this.ctx?.close(); } catch { /* noop */ }
+    for (const node of [this.hpFilter, this.presenceFilter, this.limiter, this.masterGain, this.analyser])
+      node?.disconnect();
+    if (this.ownContext && this.ctx && this.ctx.state !== 'closed') void this.ctx.close();
   }
 }

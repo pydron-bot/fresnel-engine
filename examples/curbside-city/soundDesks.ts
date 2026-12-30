@@ -26,6 +26,7 @@ export class TunnelSound {
 
   /** Once a frame: `street` is all that is heard there, `depth` 0 outside to 1 deep under the hill. */
   step(dt: number, depth: number, context: AudioContext | null, street: AudioNode | null, low: boolean): void {
+    if (this.from && (this.from !== street || this.from.context !== context)) this.dispose();
     if (!this.desk) {
       if (!context || !street || !inTunnel(depth, false)) return;
       this.mixer = new Mixer(context, context.destination, { channels: { walls: 0 } });

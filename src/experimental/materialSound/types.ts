@@ -6,7 +6,7 @@
 
 export type MaterialSize = 'small' | 'medium' | 'large';
 export type ObjectShape = 'plate' | 'bar' | 'drum' | 'block';
-export type ExcitationKind = 'hit' | 'scrape' | 'roll' | 'crumple' | 'break';
+export type ExcitationKind = 'hit' | 'drop' | 'scrape' | 'roll' | 'crumple' | 'break';
 export type OutputProfile = 'headphones' | 'speaker';
 
 export interface MaterialAcousticProfile {
