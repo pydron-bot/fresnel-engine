@@ -2,6 +2,31 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-30 — Job 233 DONE · Fire & smoke (`feat/fire-smoke-main` @ `a116463e`) and Test Lake lawn (`feat/grass-testlake-main` @ `d63071b4`)
+
+Both branches rebase/merge cleanly against `origin/main` (`b07b89c9`); original `origin/feat/fire-smoke` and `origin/feat/grass-testlake` left untouched. Notes checked: still `bd190929`.
+
+### Part 1 — Volumetric Fire & Smoke on Ultra (`feat/fire-smoke-main` @ `a116463e`)
+- Resolved the 2 merge conflicts vs `origin/main` (`examples/curbside-city/curbsideFx.ts` and `examples/curbside-city/game.ts`), keeping both `CloudsLetThrough`/`fxAtlasesInFlight`/`sky3d.dispose(sky)` and lazy Ultra-only `FireVolume`/`curbsideFx.dispose()`.
+- **Root-cause visual fix (post-TAA smoke stipple):** P1000 `?blast=1` inspection exposed orange/black salt-and-pepper stipple across dense blast smoke from uncorrelated white-noise `fireProJitter` + high `baseSootGlow: 0.55` inside pitch-black `#14161a` smoke. Testing IGN confirmed spatial dither cannot resolve in `LateLayer` (post-TAA, no denoiser — turned into a diagonal dot grid). Switched `fireProJitter` to midpoint `0.5` sampling, lowered `baseSootGlow` `0.55 → 0.22`, and lifted `smoke.color` `#14161a → #1f2228` at the same `raySteps: 28`, `voxelSize: 0.16`, `maxVoxels: 128_000`, `halfResolution: true` budget.
+- **Verified:** `tsc --noEmit`, `tsc -p tsconfig.examples.json` **0 errors**; `vitest` (`fireVolume` 14/14, `fireVolumeLayer` 21/21, `effectsSystem` 4/4, `apiSurface` 12/12) **51/51 PASS**.
+- **P1000 WebGPU `?map=city&play=1&view=chase&blast=1&tier=ultra`:**
+  - `volfire=1` (after fix): **`0` errors, `0` mid-play compiles**, `128,000` voxels (`voxelSize: 0.16`), `27.05 MB` solver + `14.75 MB` slices, **`24.3 ms` med / `42.4 ms` p95 / `longTasks: 1 (73 ms)`** vs `volfire=0` **`22.7 ms` med / `33.9 ms` p95 / `longTasks: 1 (74 ms)`** (**`+1.6 ms` median** in full-screen close-up; driving 2 distant blasts measured `18.6` vs `16.5 ms` = `+2.1 ms`).
+  - *Honest gap:* smoke edges can still clip vertically near the `128,000`-voxel brick box ceiling in close-up blasts (kept `128_000` to stay within Ultra budget).
+  - Proofs (`docs/proof/j233/`, `101–123 KB` JPEGs): `j233_fire_on_blast.jpg`, `j233_fire_on_smoke.jpg`, `j233_fire_off_blast.jpg`, `j233_fire_off_smoke.jpg`.
+
+### Part 2 — Test Lake Lawn (`feat/grass-testlake-main` @ `d63071b4`)
+- Merged `origin/main` (`b07b89c9`) cleanly into `origin/feat/grass-testlake` (`ae1a8e64`, Job 123).
+- Fixed **3 strict Three.js r186 TSL type errors** caught by `tsconfig.examples.json`: `bladeGrass.ts:333` (`select` `vec3`/`vec4` match), `realBlade.ts:179` (`baseTan` scalar cast), `realBlade.ts:212` (`flipBladeNormal` `vec3` wrap), and `bladeGrass.ts:338` (`MeshLambertNodeMaterial.emissiveNode` typing).
+- **Verified:** `tsc --noEmit` + `tsc -p tsconfig.examples.json` **0 errors**; P1000 (`?map=testlake&play=1&view=chase&seed=42&governor=0&gputime=1`, **`0` errors, `0` mid-play compiles across all 6 runs**):
+  - WebGPU `high` day: `old` `16.5 ms` med (`19.1` p95) → `new` `20.1 ms` med (`29.7` p95, `longTasks: 4` cold spike).
+  - WebGPU `high` dusk: `old` `16.2 ms` med (`20.8` p95) → `new` **`16.3 ms` med (`20.7` p95)** (`+0.1 ms`).
+  - WebGPU `phone` (`390×844`) `new`: **`16.7 ms` med (`19.4` p95)**.
+  - WebGL 2 `high` day `new`: **`17.3 ms` med (`21.2` p95)**.
+  - Proofs (`docs/proof/j233-grass/`, `49–162 KB` JPEGs): `j233_testlake_high_day_webgpu.jpg`, `j233_testlake_high_dusk_webgpu.jpg`, `j233_testlake_phone_webgpu.jpg`, `j233_testlake_high_webgl2.jpg`.
+
+---
+
 ## 2026-12-30 — Mergeability check & Jobs 232–233 inventory (against `origin/main` `b07b89c9`)
 
 All 5 new branches pushed this pass merge cleanly into `origin/main` (`b07b89c9`) with zero conflicts (`git merge-tree --write-tree`):
