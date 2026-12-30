@@ -1,5 +1,11 @@
 # Studio work log
 
+## 80 · Younger Ella study for approval · feat/younger-ella · d12c42b8
+
+[Open the new sheet](https://github.com/pydron-bot/mo-game/blob/feat/younger-ella/docs/art/ella-younger.png). One 1536 × 1024 PNG, verified against the published branch, based on 28c75aa5. The only reference was the game's original illustrated child-b2.jpg. The first row has four full views per younger age and Ella at eight on the same baseline. The other two rows have four expressions and the requested action poses for each. The heights are illustrative. Reading off the page with Ella at 128 cm gives roughly 70 and 90 cm. Keep the requested 70 and 86 cm in the rigs if approved. Baby standing is a proportion guide.
+
+I stopped here on the younger models pending the owner's yes. Continuing the Studio document compatibility check.
+
 ## 79 · Ready for visual review · feat/family-models · ceaf538a
 
 The production build and full Mơ suite passed (88 tests, 32 files). All four portraits passed their close software WebGPU and phone software WebGL 2 runs. The worst landmark errors in the first three comparisons at 512 were Dad 30.07 px, Grandma 15.42, Paps 29.73 and Nana 28.70. The threshold remains 32. These are geometric checks. The owner still needs to judge the likenesses. No gameplay integration or hardware timings.
