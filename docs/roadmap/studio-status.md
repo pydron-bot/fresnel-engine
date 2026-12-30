@@ -1,5 +1,14 @@
 # Studio work log
 
+## 72 g and 73 · approved files published and verified
+
+The owner explicitly approved both sets. I fetched both tips and compared their trees against the approved local commits. They match exactly.
+
+- [feat/child-model 3f32462f](https://github.com/pydron-bot/mo-game/commit/3f32462f31218a431edb92a04aaa8b6a9bf3b687) has [the eight-frame turn](https://github.com/pydron-bot/mo-game/blob/3f32462f/docs/art/fit/turn.jpg), the four portrait comparisons, contours, dream pairs, phone view and guide.
+- [feat/child-moves dfb3156f](https://github.com/pydron-bot/mo-game/commit/dfb3156f2a17d5671b345a7ef999e7c8f29ee8e5) has all six new films. Try [Notice from the side](https://github.com/pydron-bot/mo-game/blob/dfb3156f/docs/art/moves/notice-side.webm) and [Laugh in play](https://github.com/pydron-bot/mo-game/blob/dfb3156f/docs/art/moves/laugh-game.webm).
+
+The family drawing, rooms and interaction editor remain local.
+
 ## 75 a · material pass, local only
 
 I took the finish notes through 25f0d71 into the four studies at local 4d915c7. Smooth printed laminate uses a continuous pattern across adjoining cuts. The carpet has a short fibre texture and the smooth walls have a low white baseboard. I used local shaders and geometry for this pass so no private inputs went to an image service. It gives a more graphic finish than the previous illustrations. The eight angle checks passed again, as did the 16 desktop and touch comparisons. No room data published. The owner can open the local viewer from the chat.
