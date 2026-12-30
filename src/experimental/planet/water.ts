@@ -4,7 +4,7 @@
  * there. What is too fine for a pixel is left out and makes the sun's path wider instead.
  */
 import * as THREE from 'three/webgpu';
-import { abs, clamp, dot, exp, float, max, sin, smoothstep, uniformArray, vec3 } from 'three/tsl';
+import { abs, clamp, dot, exp, float, If, max, sin, smoothstep, uniformArray, vec3 } from 'three/tsl';
 import { PLANET_RADIUS } from './shape';
 import { noiseAt } from './shapeNodes';
 
@@ -60,9 +60,15 @@ export class PlanetWaves {
   normal(rel: N, unit: N, pixel: N, calm: N, uneven: N): { normal: N; rough: N } {
     const slope = vec3(0).toVar(), rest = float(0.0022).toVar();
     for (let i = 0; i < WAVES; i++) {
-      const { run, k } = this.wave(i, rel, uneven), seen = smoothstep(this.long[i] * 0.3, this.long[i] * 0.06, pixel), steep = this.high[i] * 2;
-      slope.addAssign(k.mul(run.mul(seen).mul(steep)));
-      rest.addAssign(seen.oneMinus().mul((((2 * Math.PI) / this.long[i]) * steep) ** 2 * 0.1));
+      const steep = this.high[i] * 2, roughAdd = (((2 * Math.PI) / this.long[i]) * steep) ** 2 * 0.1;
+      const farFade = this.long[i] * 0.3;
+      If(pixel.lessThan(farFade), () => {
+        const { run, k } = this.wave(i, rel, uneven), seen = smoothstep(farFade, this.long[i] * 0.06, pixel);
+        slope.addAssign(k.mul(run.mul(seen).mul(steep)));
+        rest.addAssign(seen.oneMinus().mul(roughAdd));
+      }).Else(() => {
+        rest.addAssign(roughAdd);
+      });
     }
     const flat = slope.sub(unit.mul(dot(slope, unit))).mul(calm);
     return { normal: unit.sub(flat).normalize(), rough: rest };

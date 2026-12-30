@@ -24,6 +24,18 @@ const limits = [
     'On WebGPU only the middle of the flock is read back, so the page does not know where an animal is. WebGL 2 works on the page and bears about a tenth as many.',
   ],
   [
+    /^assets\/(livelyFaces|humanoid\/(face|hair))|^audio\/speechMeter/,
+    'Only the engine\'s own near bodies have a head that a lively face can stand in for. Speech opens the mouth by loudness alone. Hair is stiff, and only faces that move have its cuts.',
+  ],
+  [
+    /^experimental\/ropes\//,
+    'Ropes touch the ground and the water, but not walls, bodies or each other. Lines tied to a boat do not hold it: only a TowRope pulls. One rope has the same number of points as every other of its RopeSim.',
+  ],
+  [
+    /^experimental\/cloth\//,
+    'Cloths touch the posts, boxes and ground they are given, but not each other or themselves. All cloths of one ClothSim have the same number of points. Nothing tears.',
+  ],
+  [
     /^experimental\/fur\//,
     'Strands need multisampling to look fine. Only the brushing itself runs on the processor. Nothing keeps fur out of other objects, and strands sort by depth alone, so they are never truly transparent.',
   ],

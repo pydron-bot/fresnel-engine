@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+  <link rel="icon" href="data:," />
+  <title>Evening street — Fresnel Engine</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%; height: 100%; overflow: hidden;
+      background: #2f3b54; color: #f2f4f8;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+    canvas { display: block; width: 100vw; height: 100vh; touch-action: none; }
+
+    .pill {
+      position: fixed; top: max(12px, env(safe-area-inset-top)); z-index: 20;
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 7px 12px; border-radius: 999px;
+      background: rgba(16, 20, 30, 0.56);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+      color: #f3f5f8; font-size: 12.5px; font-weight: 500;
+      text-decoration: none; cursor: pointer;
+      transition: background 140ms ease, border-color 140ms ease;
+    }
+    .pill:hover { background: rgba(24, 30, 44, 0.78); border-color: rgba(255, 255, 255, 0.28); }
+    #backLink { left: max(12px, env(safe-area-inset-left)); }
+    #menuBtn { right: max(12px, env(safe-area-inset-right)); }
+    #menuBtn[aria-expanded="true"] { background: rgba(230, 173, 102, 0.26); border-color: rgba(240, 194, 130, 0.55); }
+
+    #menu {
+      position: fixed;
+      top: calc(max(12px, env(safe-area-inset-top)) + 42px);
+      right: max(12px, env(safe-area-inset-right));
+      z-index: 20;
+      width: 228px; max-width: calc(100vw - 24px);
+      padding: 12px;
+      border-radius: 14px;
+      background: rgba(15, 19, 29, 0.78);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.36);
+      font-size: 12px;
+    }
+    #menu[hidden] { display: none; }
+    .group { margin-bottom: 11px; }
+    .group:last-child { margin-bottom: 0; }
+    .label {
+      display: flex; justify-content: space-between; align-items: center;
+      color: rgba(232, 236, 245, 0.72); font-size: 11px; font-weight: 500;
+      margin-bottom: 5px;
+    }
+    .choices { display: flex; flex-wrap: wrap; gap: 5px; }
+    .choices button {
+      background: rgba(255, 255, 255, 0.08);
+      color: #eef1f6;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 8px;
+      padding: 5px 8px;
+      font-size: 11.5px;
+      cursor: pointer;
+      transition: background 120ms ease, border-color 120ms ease;
+    }
+    .choices button:hover { background: rgba(255, 255, 255, 0.15); }
+    .choices button.active {
+      background: #e2b475; color: #16181f;
+      border-color: #f3ce98; font-weight: 600;
+    }
+    input[type="range"] {
+      width: 100%; accent-color: #e2b475; cursor: pointer;
+    }
+    .hint {
+      padding-top: 8px; border-top: 1px solid rgba(255, 255, 255, 0.10);
+      color: rgba(220, 226, 238, 0.62); font-size: 10.5px; line-height: 1.4;
+    }
+    @media (max-width: 560px) {
+      #menu {
+        top: auto; bottom: max(12px, env(safe-area-inset-bottom));
+        left: 12px; right: 12px; width: auto;
+      }
+    }
+  </style>
+</head>
+<body>
+  <a id="backLink" class="pill" href="../index.html" aria-label="Back to features">← Features</a>
+  <button id="menuBtn" class="pill" type="button" aria-expanded="false" aria-controls="menu">Menu</button>
+
+  <aside id="menu" hidden aria-label="Street controls">
+    <div class="group">
+      <div class="label"><span>View</span></div>
+      <div class="choices" id="views">
+        <button data-view="street" class="active" type="button">Street</button>
+        <button data-view="bar" type="button">Bar window</button>
+        <button data-view="brick" type="button">Brick wall</button>
+        <button data-view="mirror" type="button">Mirror &amp; door</button>
+      </div>
+    </div>
+    <div class="group">
+      <div class="label"><span>Picture</span></div>
+      <div class="choices" id="looks">
+        <button data-look="warm" class="active" type="button">Warm film</button>
+        <button data-look="clean" type="button">Clean</button>
+      </div>
+    </div>
+    <div class="group">
+      <div class="label"><span>Detail</span></div>
+      <div class="choices" id="details">
+        <button data-detail="phone" type="button">Phone</button>
+        <button data-detail="balanced" type="button">Balanced</button>
+        <button data-detail="detailed" class="active" type="button">Detailed</button>
+      </div>
+    </div>
+    <div class="group">
+      <div class="label"><span>Brick age</span><span id="ageVal">28 years</span></div>
+      <input id="ageSlider" type="range" min="0" max="80" step="1" value="28" />
+    </div>
+    <div class="hint">Drag to look around · Scroll to zoom · Arrow keys or WASD to walk</div>
+  </aside>
+
+  <script type="module" src="./main.ts"></script>
+</body>
+</html>

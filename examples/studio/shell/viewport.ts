@@ -8,6 +8,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { flatPatch, groundAt } from '../../../src/experimental/landscape';
 import { tileAt, tileKey, tileSize } from '../../../src/experimental/worldTiles';
 import { WorldRuntime } from '../../../src/experimental/worldRuntime';
+import { pictureReady, picturesPending } from '../../../tools/editor/finishMaps';
 import { aimAt } from '../../../tools/editor/sceneTools';
 import { inspectFrame } from '../../../tools/editor/inspector';
 import { LiveObjects, PlaySession } from '../../../tools/editor/play';
@@ -118,6 +119,7 @@ export async function viewport(
   const invalidate = () => {
     dirty = true;
   };
+  pictureReady.addEventListener('change', invalidate);
   controls.addEventListener('change', invalidate);
   const resize = new ResizeObserver(invalidate);
   resize.observe(canvas);
@@ -183,7 +185,7 @@ export async function viewport(
     if (selection.visible) selection.box.expandByScalar(0.06);
     invalidate();
   }
-  function focus(opening = false) {
+  function focus(opening = false, detail = false) {
     const center = new T.Vector3(...([doc.spawn?.[0] ?? 0, 0, doc.spawn?.[1] ?? 0] as const));
     let r = 'tiles' in doc ? 24 : 9;
     if (opening && 'tiles' in doc && doc.sea === true) {
@@ -199,7 +201,7 @@ export async function viewport(
       }
       box.getCenter(center);
       const diagonal = box.getSize(new T.Vector3()).length();
-      r = Math.max(6, diagonal * 1.55);
+      r = detail ? Math.max(0.8, diagonal * 1.14) : Math.max(6, diagonal * 1.55);
       const aspect = canvas.clientWidth / Math.max(canvas.clientHeight, 1);
       if (aspect > 0 && aspect < 1) {
         const halfFov = Math.atan(Math.tan(camera.fov * Math.PI / 360) * aspect);
@@ -220,6 +222,7 @@ export async function viewport(
   let editWeather: ReturnType<typeof weather>, playWeather: ReturnType<typeof weather>, weatherTime = 0;
   function show(data: Layout, ids: Set<string>, reset: boolean, opening = false) {
     editWeather?.dispose();
+    models.setEvening(data.evening === true);
     editWeather = weather(scene, data);
     doc = data;
     selected = ids;
@@ -262,6 +265,8 @@ export async function viewport(
   canvas.addEventListener(
     'pointerdown',
     (e) => {
+      if (activeScene !== scene && fires && !paused && e.isPrimary && e.button === 0)
+        fires.hit(aimAt(ray, canvas, activeCamera, e));
       if (activeScene !== scene || brushing || e.button !== 0) return;
       if (!e.isPrimary) {
         cancel();
@@ -380,6 +385,8 @@ export async function viewport(
     acc = 0;
     last = performance.now();
     const copy = structuredClone(doc);
+    const effects = nodes(copy).filter(n => n.effect);
+    const loadFire = effects.length ? (await import('../effects/fire')).playEffects : undefined;
     const stand=trees=plant?.(nodes(copy),models,'tiles' in copy&&copy.storm===true,(text)=>log(text,undefined,'warning'));
     if (stand) {
       growing = document.createElement('div');
@@ -391,6 +398,7 @@ export async function viewport(
     }
     const cars = nodes(copy).filter((n) => n.drive && n.parent === null);
     driver = cars.find((n) => selected.has(n.id)) ?? cars[0];
+    models.setEvening(copy.evening === true);
     if ('tiles' in copy) {
       activeScene = sky();
       weatherTime = 0;
@@ -420,6 +428,7 @@ export async function viewport(
       play = new PlaySession(copy, models, canvas);
       begin = { ...play.sim.player };
       activeScene = play.scene;
+      playWeather = weather(activeScene, copy);
       activeCamera = play.camera;
       guards = watch(nodes(copy), play, canvas, !game, selected.values().next().value);
       if(stand)for(const id of stand.ids){
@@ -430,6 +439,11 @@ export async function viewport(
         behaviors = playBehaviors(nodes(copy), (id) => play!.object(id), play.sim.collision,
           (message, id, level) => log(message, id, level, 'behavior'));
       if(cast) actors=cast.play(nodes(copy),id=>play!.object(id),activeScene,activeCamera,play.sim.collision);
+    }
+    if (loadFire) {
+      fires = loadFire(activeScene, effects,
+        id => play?.object(id) ?? mounted?.instances.get(id) ?? worldView?.object(id),
+        text => log(text, undefined, 'warning'));
     }
     if (driver) {
       body = play?.object(driver.id) ?? mounted!.instances.get(driver.id)!;
@@ -493,6 +507,10 @@ export async function viewport(
     log((auto ? 'Testing the bend · ' : 'Driving · ') + label(driver), driver.id);
   }
   function stop() {
+    fires?.dispose();
+    fires = undefined;
+    delete canvas.dataset.campfires;
+    delete canvas.dataset.effects;
     trees?.dispose();
     trees=undefined;
     planting=false;
@@ -575,9 +593,10 @@ export async function viewport(
     actors?.step(keys);
     if (fired && before !== fired.size) for (const id of [...fired].slice(before)) log('Rule triggered · ' + id, id);
   }
+  let fires: ReturnType<typeof import('../effects/fire').playEffects> | undefined;
   let windTime=0;
   function render(time: number) {
-    if(planting)return;
+    if(planting || (activeScene === scene && picturesPending()))return;
     const windDt=Math.max(0,Math.min(.06,(time-windTime)/1000));
     windTime=time;
     const resized = width !== canvas.clientWidth || height !== canvas.clientHeight;
@@ -667,11 +686,17 @@ export async function viewport(
     if (activeScene === scene) editWeather?.update(activeCamera, 0);
     else playWeather?.update(activeCamera, weatherTime);
     trees?.update(activeCamera,paused?0:windDt);
+    if (fires && !paused) {
+      const runtime = walk ?? play?.sim;
+      const player = drive?.state ?? actors?.body ?? runtime?.player ?? activeCamera.position;
+      const count = fires.update(renderer, activeCamera, windDt, player, drive ? undefined : runtime?.collision, runtime?.radius);
+      canvas.dataset.effects = canvas.dataset.campfires = String(count);
+    }
     renderer.render(activeScene, activeCamera);
   }
   await renderer.setAnimationLoop(render);
   return {
-    drawPatrol, endPatrol,
+    drawPatrol, endPatrol, invalidate,
     surface: {
       canvas,
       camera,
@@ -715,6 +740,7 @@ export async function viewport(
       void renderer.setAnimationLoop(null);
       listeners.abort();
       resize.disconnect();
+      pictureReady.removeEventListener('change', invalidate);
       controls.dispose();
       stop();
       clearPoses();

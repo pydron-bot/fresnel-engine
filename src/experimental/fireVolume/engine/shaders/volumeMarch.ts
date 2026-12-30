@@ -93,15 +93,10 @@ fn fireProSceneDistance(
   return min(exit, dot(hit.xyz / hit.w - ray.origin, ray.direction));
 }
 
-// Per-pixel noise in [0, 1) that offsets each sample inside its interval.
-fn fireProJitter(pixel: vec2u, time: f32) -> f32 {
-  var seed = vec3u(pixel, u32(time * 60.0)) * 1664525u + 1013904223u;
-  seed.x += seed.y * seed.z;
-  seed.y += seed.z * seed.x;
-  seed.z += seed.x * seed.y;
-  seed ^= seed >> vec3u(16u);
-  seed.x += seed.y * seed.z;
-  return f32(seed.x >> 8u) / 16777216.0;
+// LateLayer runs after TAA with no temporal denoiser on half-res slices, so spatial
+// noise/IGN reads as stipple or screen-door dots; midpoint sampling stays smooth.
+fn fireProJitter(_pixel: vec2u, _time: f32) -> f32 {
+  return 0.5;
 }
 
 // Source radiance (scattering + emission) and extinction of one visible sample at \`cell\`,

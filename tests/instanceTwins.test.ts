@@ -674,7 +674,8 @@ describe('shareInstanceBuilds', () => {
         setHeadlightMode('surface');
         expect(r.draw(fresh(4), b).fragmentShader).toBe(buildNodeMaterial(fresh(4), scene, camera, 'wgsl', { material: b }).fragment);
         expect(r.saved()).toBe(1);
-        expect(reuse([lit(), lit({ sirens: true }), lit({ sirens: true, blasts: true })]).saved).toBe(0);
+        // Sirens and blasts are now uniform-masked per material so all combinations share one shader build.
+        expect(reuse([lit(), lit({ sirens: true }), lit({ sirens: true, blasts: true })])).toEqual({ saved: 2, differences: [] });
         expect(reuse([lit({ headlightTake: uniform(0.2) }), lit({ headlightTake: uniform(0.7) })]).saved).toBe(0);
         expect(reuse([lit({ sirens: true }), lit({ sirens: true })])).toEqual({ saved: 1, differences: [] });
       } finally { setHeadlightMode(was); }
@@ -711,4 +712,36 @@ describe('shareInstanceBuilds', () => {
     expect(wall(false)).not.toContain('discard');
     expect(wall(true)).toContain('discard');
   });
+
+  for (const language of ['wgsl', 'glsl'] as const) {
+    it(`${language}: reuses plain PBR builds across non-instanced meshes, index buffers, unused uv, and 0/non-0 uniform-only numbers`, () => {
+      const differences: string[] = [];
+      let checked = 0;
+      const r = renderer(language, { check: (ours, built) => { checked++; differences.push(...twinDifferences(ours, built)); } });
+      const mkStatic = (g: THREE.BufferGeometry, m: THREE.Material) => Object.assign(new THREE.Mesh(g, m), { material: m });
+      const indexed = new THREE.BoxGeometry();
+      const nonIdx = new THREE.BoxGeometry().toNonIndexed();
+      const noUv = new THREE.BoxGeometry().toNonIndexed();
+      noUv.deleteAttribute('uv');
+      const a = new THREE.MeshStandardNodeMaterial({ color: 0xf2f8ff, roughness: 1, metalness: 0, emissive: 0xd8f0ff });
+      const b = new THREE.MeshStandardNodeMaterial({ color: 0xe11d48, roughness: 0.35, metalness: 0.45, emissive: 0x000000 });
+      const c = new THREE.MeshStandardNodeMaterial({ color: 0x16181c, roughness: 0.88, metalness: 0.02, emissive: 0x000000, emissiveIntensity: 0, envMapIntensity: 0 });
+      r.draw(mkStatic(nonIdx, a) as any, a);
+      r.draw(mkStatic(indexed, b) as any, b);
+      r.draw(mkStatic(noUv, c) as any, c);
+      expect(checked).toBe(2);
+      expect(differences).toEqual([]);
+      expect(r.saved()).toBe(2);
+
+      // Instanced index & unused uv reuse:
+      const ic1 = new THREE.InstancedMesh(nonIdx, new THREE.MeshStandardMaterial({ metalness: 0, roughness: 0.8 }), 3);
+      const ic2 = new THREE.InstancedMesh(indexed, new THREE.MeshStandardMaterial({ metalness: 0.6, roughness: 0.2 }), 4);
+      const ic3 = new THREE.InstancedMesh(noUv, new THREE.MeshStandardMaterial({ metalness: 0, roughness: 0.5 }), 5);
+      r.draw(ic1, ic1.material as THREE.Material);
+      r.draw(ic2, ic2.material as THREE.Material);
+      r.draw(ic3, ic3.material as THREE.Material);
+      expect(differences).toEqual([]);
+      expect(r.saved()).toBe(4);
+    });
+  }
 });

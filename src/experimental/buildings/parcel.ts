@@ -1,11 +1,12 @@
+import { measured, metricLimits, type Spacing } from './metric';
 import { sample, type Point, type BuildingBox } from './layout';
 import { buildingBudgets } from './surface';
 import { recess } from './reveals';
 
-export const kinds = ['keys', 'shop', 'tower', 'brick', 'apartments', 'factory', 'stone', 'garage'] as const;
+export const kinds = ['keys', 'shop', 'tower', 'brick', 'apartments', 'factory', 'stone', 'motel', 'fuel', 'diner', 'hotel', 'row', 'church', 'cabin', 'garage'] as const;
 export type Kind = (typeof kinds)[number];
 export const footprints = ['straight', 'L', 'corner'] as const;
-export interface Design {
+export interface Design extends Spacing {
   kind: Kind;
   seed: number;
   footprint: (typeof footprints)[number];
@@ -57,6 +58,13 @@ export const ranges = {
   hall: [-2, 2, 0.5],
 } as const;
 export function limits(kind: Kind): Record<keyof typeof ranges, readonly [number, number, number]> {
+  if (kind === 'motel') return { ...ranges, ...metricLimits(kind), floors: [1, 3, 1] };
+  if (kind === 'fuel') return { ...ranges, ...metricLimits(kind), floors: [1, 1, 1] };
+  if (kind === 'diner') return { ...ranges, ...metricLimits(kind), floors: [1, 1, 1] };
+  if (kind === 'hotel') return { ...ranges, ...metricLimits(kind), floors: [3, 6, 1] };
+  if (kind === 'row') return { ...ranges, ...metricLimits(kind), floors: [2, 4, 1] };
+  if (kind === 'church') return { ...ranges, ...metricLimits(kind), floors: [1, 1, 1] };
+  if (kind === 'cabin') return { ...ranges, ...metricLimits(kind), floors: [1, 2, 1] };
   if (kind === 'garage')
     return { ...ranges, width: [34, 44, 0.5], depth: [36, 48, 0.5], floors: [2, 6, 1], bays: [5, 9, 1] };
   if (kind === 'factory') return { ...ranges, width: [30, 46, 0.5], depth: [20, 32, 0.5], bays: [3, 6, 1] };
@@ -77,6 +85,9 @@ export function limits(kind: Kind): Record<keyof typeof ranges, readonly [number
   if (kind === 'tower')
     return { ...ranges, width: [22, 40, 0.5], depth: [22, 40, 0.5], floors: [20, 60, 1], bays: [8, 16, 1] };
   return ranges;
+}
+export function authorLimits(kind: Kind): ReturnType<typeof limits> {
+  return { ...limits(kind), ...metricLimits(kind), machines: [0, 8, 1], docks: [1, 12, 1] };
 }
 export function design(input: Partial<Design> = {}): Design {
   const r: Design = {
@@ -105,6 +116,13 @@ export function design(input: Partial<Design> = {}): Design {
     shed: 0,
     office: 0,
     hall: 0,
+    ...(input.kind === 'motel' ? { width: 28, depth: 9, bays: 6, sign: 'MOTEL', palette: 1 } : {}),
+    ...(input.kind === 'fuel' ? { width: 18, depth: 10, bays: 6, floors: 1, sign: 'FUEL + MARKET', palette: 2 } : {}),
+    ...(input.kind === 'diner' ? { width: 18, depth: 8, bays: 7, floors: 1, sign: 'DINER', palette: 0 } : {}),
+    ...(input.kind === 'hotel' ? { width: 21, depth: 15, bays: 7, floors: 4, sign: 'HOTEL', palette: 3 } : {}),
+    ...(input.kind === 'row' ? { width: 6.5, depth: 12, bays: 3, floors: 3, palette: 4 } : {}),
+    ...(input.kind === 'church' ? { width: 10, depth: 20, bays: 3, floors: 1, pitch: 2.5, palette: 3, storey: 4 } : {}),
+    ...(input.kind === 'cabin' ? { width: 9, depth: 8, bays: 3, floors: 2, pitch: 2.5, porch: 1.8, palette: 3 } : {}),
     ...(input.kind === 'garage' ? { width: 36, depth: 40, floors: 4, bays: 6 } : {}),
     ...(input.kind === 'factory' ? { width: 36, depth: 24, bays: 5, pitch: 2.5 } : {}),
     ...(input.kind === 'stone'
@@ -123,12 +141,14 @@ export function design(input: Partial<Design> = {}): Design {
     r.sign.length > 24
   )
     throw Error('Invalid design');
-  for (const [name, [lo, hi, step]] of Object.entries(limits(r.kind))) {
+  for (const v of [r.spacing, r.dockSpacing, r.equipmentSpacing])
+    if (v !== undefined && (!Number.isFinite(v) || v <= 0)) throw Error('Invalid spacing');
+  for (const [name, [lo, hi, step]] of Object.entries(r.spacing ? authorLimits(r.kind) : limits(r.kind))) {
     const value = r[name as keyof typeof ranges];
     if (!Number.isFinite(value) || value < lo || value > hi || (step === 1 && !Number.isInteger(value)))
       throw Error('Invalid ' + name);
   }
-  return r;
+  return r.spacing ? measured(r) : r;
 }
 export function rollDesign(r: Design, locks: ReadonlySet<keyof Design>, dice: number) {
   const next = { ...r };
@@ -142,7 +162,11 @@ export function rollDesign(r: Design, locks: ReadonlySet<keyof Design>, dice: nu
     next.sign = ['SALT & PINE', 'HARBOR BOOKS', 'BAY COFFEE', 'LIMES', 'CORAL MARKET'][
       Math.floor(sample(dice, 998) * 5)
     ];
-  return design(next);
+  if (!r.spacing) return design(next);
+  // Dice choose fresh counts for all unlocked features, including the roof and loading docks.
+  delete next.equipmentSpacing;
+  delete next.dockSpacing;
+  return design(measured(next, locks, 'bays'));
 }
 export type Local = (x: number, y: number, z: number) => Point;
 export const xyz: Local = (x, y, z) => [x, y, z];
@@ -159,7 +183,7 @@ export interface Wall {
   bays: number;
   front: boolean;
   party: boolean;
-  finish?: 'brick' | 'apartments' | 'works' | 'shed';
+  finish?: 'brick' | 'apartments' | 'works' | 'shed' | 'landmark' | 'sign';
 }
 export interface Parcel {
   recipe: Design;

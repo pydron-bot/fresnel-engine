@@ -9,6 +9,7 @@ import type { BoxKind, PickupKind } from '../sim/map.ts';
 import type { Difficulty } from '../sim/bot.ts';
 import { TEAM_NAMES } from '../sim/world.ts';
 import { mapToTS } from './codegen.ts';
+import { arenaBytes } from '../sim/mapio.ts';
 import { blankMap, buildMap, cloneEnt, docFromMap, entBounds, entKey, findEnt, parseKey, removeEnts, translate, upgradeDoc, type AnyEnt, type EditorDoc, type EntKey, type EntType, type EPad, type ESpawn, type GenRef } from './doc.ts';
 import { fmt, heightColor, snap } from './geom.ts';
 import { heightAt } from '../sim/terrain.ts';
@@ -256,6 +257,7 @@ $<HTMLInputElement>('file-import').addEventListener('change', async (e) => {
   input.value = '';
   if (!f || !confirmDiscard()) return;
   try {
+    if (f.size > arenaBytes) throw Error('Choose a map under 2 MiB.');
     const m = parseMap(await f.text());
     const id = m.id.startsWith(CUSTOM_PREFIX) ? m.id : CUSTOM_PREFIX + slugify(m.name);
     loadDoc(docFromMap({ ...m, id }), null);

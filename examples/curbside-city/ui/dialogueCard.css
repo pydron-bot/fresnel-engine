@@ -43,6 +43,7 @@
 
 .dlg-reward:empty { display: none; }
 .dlg-card .prog-actions .mbtn { flex: 0 1 16rem; margin-left: auto; }
+.dlg-card .prog-actions .dlg-later { flex-basis: 8rem; margin-left: 0; }
 
 @media (max-height: 30rem) {
   .dlg-lines { margin-top: var(--s-3); gap: var(--s-2); }

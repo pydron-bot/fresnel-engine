@@ -15,7 +15,7 @@ import * as THREE from 'three/webgpu';
 import {
   clamp, float, Fn, length, max, smoothstep, texture, uniform, vec2, vec3,
 } from 'three/tsl';
-import { tileFbm } from '../core/tex';
+import { tileFbmGrid } from '../core/tex';
 
 /** TSL node graphs here mix many node types; typed loosely, checked by building them (both backends). */
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -55,25 +55,26 @@ function bakeWindTexture(): THREE.DataTexture {
 let windTexels: Uint8Array<ArrayBuffer> | null = null;
 function bakeWind(S: number): Uint8Array<ArrayBuffer> {
   const data = new Uint8Array(S * S * 4);
-  const eps = 1 / S;
+  // One grid for the potential (its four neighbours are just ±1 wrapped reads, 4× fewer evaluations).
+  const pot = tileFbmGrid(S, 4, 3, 71);
+  const gusts = tileFbmGrid(S, 3, 3, 19);
+  const turbs = tileFbmGrid(S, 10, 2, 53);
   for (let y = 0; y < S; y++) {
-    const v = y / S;
+    const row = y * S;
+    const rowD = (y === 0 ? S - 1 : y - 1) * S;
+    const rowU = (y + 1 === S ? 0 : y + 1) * S;
     for (let x = 0; x < S; x++) {
-      const u = x / S;
-      // Curl of scalar potential gives smooth, divergence-free swirling eddies.
-      const pL = tileFbm((u - eps + 1) % 1, v, 4, 3, 71);
-      const pR = tileFbm((u + eps) % 1, v, 4, 3, 71);
-      const pD = tileFbm(u, (v - eps + 1) % 1, 4, 3, 71);
-      const pU = tileFbm(u, (v + eps) % 1, 4, 3, 71);
+      const pL = pot[row + (x === 0 ? S - 1 : x - 1)];
+      const pR = pot[row + (x + 1 === S ? 0 : x + 1)];
+      const pD = pot[rowD + x];
+      const pU = pot[rowU + x];
       const wx = Math.max(-1, Math.min(1, (pU - pD) * 6.5));
       const wz = Math.max(-1, Math.min(1, -(pR - pL) * 6.5));
-      const gust = tileFbm(u, v, 3, 3, 19);
-      const turb = tileFbm(u, v, 10, 2, 53);
-      const idx = (y * S + x) * 4;
+      const i = row + x, idx = i * 4;
       data[idx] = Math.round((wx * 0.5 + 0.5) * 255);
       data[idx + 1] = Math.round((wz * 0.5 + 0.5) * 255);
-      data[idx + 2] = Math.round(gust * 255);
-      data[idx + 3] = Math.round(turb * 255);
+      data[idx + 2] = Math.round(gusts[i] * 255);
+      data[idx + 3] = Math.round(turbs[i] * 255);
     }
   }
   return data;

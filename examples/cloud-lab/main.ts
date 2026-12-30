@@ -17,9 +17,10 @@ import { ENGINE_VERSION, GREAT_COMETS, suspendWhenHidden, WeatherSound, WeatherS
 import { createHighway, lastLight } from './highway';
 import { createObserver } from './observe';
 import {
-  CLOUD_TYPES, CLOUD_QUALITY_CLASSIC, GpuTimer, CLOUD_QUALITY_DEFAULT, GamePipeline, GameSky, StormFront, type CloudShape, type FormationQuality,
+  CLOUD_TYPES, CLOUD_QUALITY_CLASSIC, CloudSheet, GpuTimer, CLOUD_QUALITY_DEFAULT, GamePipeline, GameSky, StormFront, type CloudShape, type FormationQuality,
   type CloudQuality, type CloudSystem, type FarFogNode, type VolumetricCloudsNode,
 } from '../../src/webgpu';
+import type { CachedSkyClouds, CachedSkyOptions } from '../../src/webgpu/sky/cachedSkyClouds';
 
 const params = new URLSearchParams(location.search);
 const scene = new THREE.Scene();
@@ -53,9 +54,114 @@ if (params.get('eclipse') === 'solar' || params.get('eclipse') === 'lunar') {
   sky.eclipseOverride = { kind: params.get('eclipse') as 'solar' | 'lunar', progress: Number(params.get('progress') ?? 0) };
 }
 const cs = sky.cloudSystem as CloudSystem;
-if (pipeline.settings.clouds !== 'volumetric') pipeline.set('clouds', 'volumetric');
-if (params.get('quality') === 'classic') Object.assign(cs.quality, CLOUD_QUALITY_CLASSIC);
-if (params.get('probes') === '0') cs.quality.skyProbes = false;
+type CloudRenderMode = 'painted' | 'painted-rich' | 'cached3d' | 'volumetric';
+const canLoadCached3d = pipeline.isWebGPU && !['phone', 'low'].includes(pipeline.tier);
+const reqCloudMode = (params.get('clouds') ?? '') as CloudRenderMode | '';
+let cloudMode: CloudRenderMode =
+  reqCloudMode === 'painted' || reqCloudMode === 'painted-rich' || reqCloudMode === 'volumetric' || reqCloudMode === 'cached3d'
+    ? (reqCloudMode === 'cached3d' && !canLoadCached3d ? 'painted' : reqCloudMode)
+    : (canLoadCached3d ? 'volumetric' : 'painted');
+const savedVolQuality: CloudQuality = { ...CLOUD_QUALITY_DEFAULT };
+let sheetBasic: CloudSheet | null = null;
+let sheetRich: CloudSheet | null = null;
+let cachedSky: CachedSkyClouds | null = null;
+let cachedSkyPromise: Promise<CachedSkyClouds | null> | null = null;
+let cachedSkyLoadErr = '';
+const cachedSkyOpts: CachedSkyOptions = {
+  ...(params.has('skyW') ? { width: Number(params.get('skyW')) } : {}),
+  ...(params.has('skyH') ? { height: Number(params.get('skyH')) } : {}),
+  ...(params.has('strips') ? { strips: Number(params.get('strips')) } : {}),
+  ...(params.has('lowSteps') ? { lowSteps: Number(params.get('lowSteps')) } : {}),
+  ...(params.has('midSteps') ? { midSteps: Number(params.get('midSteps')) } : {}),
+  ...(params.has('lightTaps') ? { lightTaps: Number(params.get('lightTaps')) } : {}),
+  ...(params.has('balance') ? { balanceStrips: params.get('balance') !== '0' } : {}),
+};
+const sheetSunColor = new THREE.Color(1, 1, 1);
+const sheetLightDir = new THREE.Vector3(0, 1, 0);
+const sheetMoonCol = new THREE.Color(0.32, 0.42, 0.65);
+
+function ensurePaintedSheet(kind: 'painted' | 'painted-rich'): CloudSheet {
+  if (kind === 'painted') {
+    if (!sheetBasic) {
+      sheetBasic = new CloudSheet({ radius: 45000, coverage: state.coverage, shading: 'default' });
+      scene.add(sheetBasic.mesh);
+    }
+    return sheetBasic;
+  }
+  if (!sheetRich) {
+    sheetRich = new CloudSheet({ radius: 45000, coverage: state.coverage, shading: 'rich' });
+    scene.add(sheetRich.mesh);
+  }
+  return sheetRich;
+}
+
+async function ensureCachedSky(): Promise<CachedSkyClouds | null> {
+  if (!canLoadCached3d) return null;
+  if (cachedSky) return cachedSky;
+  if (!cachedSkyPromise) {
+    cachedSkyPromise = import('../../src/webgpu/sky/cachedSkyClouds')
+      .then((mod) => {
+        const inst = new mod.CachedSkyClouds(cs, cachedSkyOpts);
+        scene.add(inst.mesh);
+        cachedSky = inst;
+        inst.mesh.visible = cloudMode === 'cached3d';
+        return inst;
+      })
+      .catch((err) => {
+        cachedSkyLoadErr = String(err);
+        cachedSkyPromise = null;
+        return null;
+      });
+  }
+  return cachedSkyPromise;
+}
+
+async function setCloudMode(mode: CloudRenderMode): Promise<void> {
+  const next: CloudRenderMode = mode === 'cached3d' && !canLoadCached3d ? 'painted' : mode;
+  cloudMode = next;
+  if (sheetBasic) sheetBasic.mesh.visible = false;
+  if (sheetRich) sheetRich.mesh.visible = false;
+  if (cachedSky) cachedSky.mesh.visible = false;
+  if (next === 'volumetric') {
+    sky.externalClouds = false;
+    Object.assign(cs.quality, savedVolQuality);
+    if (pipeline.settings.clouds !== 'volumetric') pipeline.set('clouds', 'volumetric');
+  } else {
+    sky.externalClouds = next === 'cached3d';
+    if (pipeline.settings.clouds !== 'off') pipeline.set('clouds', 'off');
+    if (next === 'painted' || next === 'painted-rich') {
+      cs.quality.lightMap = false;
+      cs.quality.skip = false;
+      cs.quality.skyProbes = false;
+      ensurePaintedSheet(next).mesh.visible = true;
+    } else if (next === 'cached3d') {
+      // Keep shadowRT, lightMap (far mountain shadows past ±450 m), and skyProbes live; skip SDF (unused by cachedSky).
+      cs.quality.lightMap = true;
+      cs.quality.skip = false;
+      cs.quality.skyProbes = true;
+      const inst = await ensureCachedSky();
+      if (inst && cloudMode === 'cached3d') {
+        inst.mesh.visible = true;
+        inst.invalidate();
+      }
+    }
+  }
+  refreshAll();
+}
+
+if (cloudMode === 'volumetric') {
+  if (pipeline.settings.clouds !== 'volumetric') pipeline.set('clouds', 'volumetric');
+} else {
+  if (pipeline.settings.clouds !== 'off') pipeline.set('clouds', 'off');
+}
+if (params.get('quality') === 'classic') {
+  Object.assign(cs.quality, CLOUD_QUALITY_CLASSIC);
+  Object.assign(savedVolQuality, CLOUD_QUALITY_CLASSIC);
+}
+if (params.get('probes') === '0') {
+  cs.quality.skyProbes = false;
+  savedVolQuality.skyProbes = false;
+}
 if (params.get('farfog') === '0') pipeline.set('farFog', false);
 
 // ---------------------------------------------------------------- terrain: a valley ringed by mountains (32 km)
@@ -123,6 +229,7 @@ const highwayLink = params.get('photo') === 'highway';
 let statsOn = params.has('stats') ? params.get('stats') !== '0' : !smallTouch && !highwayLink;
 const keys = new Set<string>();
 const SPOTS: Record<string, { alt: number; pitch: number }> = {
+  driver: { alt: -3, pitch: 0.14 },
   ground: { alt: 0, pitch: 0.28 },
   below: { alt: 900, pitch: 0.18 },
   inside: { alt: -1, pitch: 0.02 },
@@ -134,13 +241,14 @@ function goTo(name: string): void {
   const base = cs.uniforms.baseAlt.value as number, top = cs.uniforms.topAlt.value as number;
   const x = camera.position.x, z = camera.position.z;
   const lowT = cs.uniforms.lowT.value as number;
-  const ground = floorAt(x, z) + 30;
+  const floor = floorAt(x, z);
+  const ground = floor + 30;
   // Never under the hills: out over the ridges (up to ~2300 m) a fixed 900 m, or a low deck's base or top, is
   // inside the mountain, and the floor clamp in fly() then pins the camera 2 m above a steep slope.
-  const alt = Math.max(ground, s.alt === 0 ? ground : s.alt === -1 ? base + lowT * 0.4 : s.alt === -2 ? top + 900 : s.alt);
+  const alt = s.alt === -3 ? floor + 2.2 : Math.max(ground, s.alt === 0 ? ground : s.alt === -1 ? base + lowT * 0.4 : s.alt === -2 ? top + 900 : s.alt);
   camera.position.set(x, alt, z);
   look.pitch = s.pitch;
-  speed = name === 'ground' ? 60 : 250;
+  speed = name === 'ground' || name === 'driver' ? 40 : 250;
   syncSpeed();
 }
 camera.position.set(0, heightAt(0, 0) + 30, 0);
@@ -270,7 +378,8 @@ const state = {
   towering: 0, towerTop: 10500,
   midOn: false, midCoverage: 0.4, midType: 0.3, midDensity: 1, midAltitude: 4300, midScale: 2400, midDetail: 1,
   cirrus: 0.5, cirrocumulus: 0, cirrostratus: 0,
-  wind: 1, hour: sky.hour, rain: 0, snow: 0, haze: 0.5, timeScale: 0,
+  wind: 1, hour: sky.hour, rain: 0, snow: 0, haze: 0.5, timeScale: Number(params.get('clockScale') ?? 0),
+  turnSpeed: params.get('turn') === '1' ? 0.45 : 0,
   sunFollow: true, sunAz: 0, sunEl: 30,
   phase: 'Horizon (Nubis)', noise: 'Alligator (Nubis³)',
 };
@@ -400,6 +509,35 @@ function applyLook(): void {
 }
 var envPending = false; // eslint-disable-line no-var
 applyLook();
+function applyMood(mood: string): void {
+  if (mood === 'noon') {
+    loadType('Fair-weather mix');
+    Object.assign(state, { hour: 12.5, rain: 0, snow: 0, wind: 1, haze: 0.45, sunFollow: true });
+    look.yaw = Math.PI * 0.85;
+    goTo('driver');
+  } else if (mood === 'sunset') {
+    loadType('Fair-weather mix');
+    Object.assign(state, { coverage: 0.56, midCoverage: 0.44, cirrus: 0.72, rain: 0, snow: 0, wind: 1, haze: 0.55, sunFollow: false, sunAz: 255, sunEl: 4.5 });
+    goTo('driver');
+    look.yaw = -THREE.MathUtils.degToRad(242);
+  } else if (mood === 'night') {
+    loadType('Fair-weather mix');
+    sky.moonPhase = 0.5;
+    Object.assign(state, { hour: 23.2, rain: 0, snow: 0, wind: 1, haze: 0.35, sunFollow: true });
+    applyLook();
+    goTo('driver');
+    lookAtMoon();
+    look.pitch = THREE.MathUtils.clamp(Math.asin(sky.moonDir.y) - 0.14, 0.12, 0.65);
+  } else if (mood === 'storm') {
+    loadType('Cumulonimbus');
+    Object.assign(state, { hour: 15.0, coverage: 0.84, type: 0.86, density: 1.9, towering: 1, rain: 0.9, snow: 0, wind: 2.0, haze: 0.7, sunFollow: true });
+    look.yaw = Math.PI * 0.85;
+    goTo('driver');
+  }
+  applyLook();
+  cachedSky?.invalidate();
+}
+if (params.get('mood')) applyMood(params.get('mood')!);
 
 const panel = document.getElementById('panel')!;
 if (params.get('panel') === '0' || innerWidth < 640 || (highwayLink && !params.has('panel'))) panel.classList.add('hidden');
@@ -635,8 +773,29 @@ select('Scene', ['(none)', ...Object.keys(PHOTO_SCENES)], () => selectedPhoto ||
   }
 });
 
+h3('Cloud mode (Job 54)');
+select(
+  'Renderer',
+  canLoadCached3d ? ['painted', 'painted-rich', 'cached3d', 'volumetric'] : ['painted', 'painted-rich', 'volumetric'],
+  () => cloudMode,
+  (v) => { void setCloudMode(v as CloudRenderMode); },
+);
+buttons([
+  ['Noon', () => applyMood('noon')],
+  ['Sunset', () => applyMood('sunset')],
+  ['Night moon', () => applyMood('night')],
+  ['Storm', () => applyMood('storm')],
+  ['Turn', () => { state.turnSpeed = state.turnSpeed ? 0 : 0.45; }, () => state.turnSpeed !== 0],
+]);
+if (!canLoadCached3d) {
+  panel.insertAdjacentHTML('beforeend', '<p class="hint">WebGL 2 / phone keeps painted clouds; 3D sky picture code is not loaded.</p>');
+} else {
+  panel.insertAdjacentHTML('beforeend', '<p class="hint"><b>painted</b>: today\'s phone sheet · <b>painted-rich</b>: 3-tap shading + HG/powder + cirrus · <b>cached3d</b>: strip-renewed 3D sky panorama (63% rows in lowest 25°) · <b>volumetric</b>: live ray-march.</p>');
+}
+
 h3('Fly');
 buttons([
+  ['🚗 Driver', () => { tour = false; goTo('driver'); }],
   ['🌳 Ground', () => { tour = false; goTo('ground'); }],
   ['☁ Below deck', () => { tour = false; goTo('below'); }],
   ['🌫 Inside', () => { tour = false; goTo('inside'); }],
@@ -916,6 +1075,7 @@ const [benchBtn] = buttons([['⏱ Measure cloud GPU time', () => { void runBench
 panel.insertAdjacentHTML('beforeend', '<div id="bench">Times the cloud passes alone (40 runs, GPU-synced) for 6.11 vs 6.12 at the current view.</div>');
 const benchEl = document.getElementById('bench')!;
 refreshAll();
+void setCloudMode(cloudMode);
 
 function same(a: CloudQuality, b: Readonly<CloudQuality>): boolean {
   return a.block === b.block && a.lightMap === b.lightMap && a.lod === b.lod && a.skyMask === b.skyMask && a.skip === b.skip;
@@ -1087,18 +1247,22 @@ function updateStats(): void {
     `frame   ${fmtMs(avg)} ms avg · ${fmtMs(worst)} worst · ${(1000 / Math.max(avg, 0.01)).toFixed(0)} fps`,
   ];
   if (gpu.supported) {
-    const c = gpu.ms.get('clouds'), m = gpu.ms.get('cloud maps'), ff = pipeline.postNodes.farFog ? gpu.ms.get('far fog') : 0;
+    const c = gpu.ms.get(cloudMode === 'cached3d' ? 'cached sky' : 'clouds'), m = gpu.ms.get('cloud maps'), ff = pipeline.postNodes.farFog ? gpu.ms.get('far fog') : 0;
     lines.push(`GPU     ${fmtMs(gpu.total)} ms per frame`);
-    lines.push(`  clouds      ${fmtMs(c)} ms (march + resolve)`);
+    lines.push(`  clouds      ${fmtMs(c)} ms (${cloudMode})`);
     if (pipeline.postNodes.farFog) lines.push(`  far fog     ${fmtMs(ff)} ms (half res, 16 steps)`);
-    // The maps are redrawn only now and then (ground shadow ~15×/s, the rest on changes): their figure is the cost of
-    // one update, not a per-frame share, so it is not subtracted from the frame.
     lines.push(`  rest        ${fmtMs(Math.max(0, gpu.total - (c ?? 0) - (ff ?? 0)))} ms (scene, sky, post)`);
     lines.push(`  cloud maps  ${fmtMs(m)} ms per update (shadow / light / SDF / sky probes, not every frame)`);
   } else {
     lines.push('GPU     timestamps unavailable here (use ⏱ Measure)');
   }
-  lines.push(`rays    ${rays.toLocaleString()} / frame (1 per ${block}×${block}) · decks ${decks}`);
+  if (cloudMode === 'cached3d' && cachedSky) {
+    const disp = cachedSky.getDisplayedState();
+    lines.push(`skyPic  ${cachedSky.width}×${cachedSky.height} · ${cachedSky.stripCount} strips · ${(cachedSky.memoryBytes / (1024 * 1024)).toFixed(2)} MiB · compile ${cachedSky.compileMs.toFixed(0)} ms`);
+    lines.push(`cycle   ${cachedSky.lastCycleSeconds.toFixed(2)} s · pics ${cachedSky.completedPictures} · shadow lag ${disp.shadowDriftErrorMeters.toFixed(1)} m`);
+  } else {
+    lines.push(`rays    ${rays.toLocaleString()} / frame (1 per ${block}×${block}) · decks ${decks}`);
+  }
   lines.push(`maps    light ${cs.lightMapBuilds} · SDF ${cs.sdfBuilds} rebuilds · sky probes ${cs.skyProbeBuilds} updates · skipped ${node?.skippedFrames ?? 0} frames`);
   if (!pipeline.isWebGPU) lines.push(`backend WebGL 2 — tap the WebGL 2 badge for why`);
   lines.push(`scene   ${st.draws} draws · ${(st.triangles / 1000).toFixed(0)}k tris · ${r.width}×${r.height} · ${pipeline.backendName} ${pipeline.tier}`);
@@ -1187,12 +1351,18 @@ if (highwayLink) photoScene(highwayName);
 else if (params.get('scene')) observer.play(params.get('scene')!);
 else if (params.get('observe') === '1') observer.start();
 
+let pauseLoop = false;
 let frames = 0;
 // Sample one clock only. The first rAF timestamp can predate shader initialization.
 let last: number | undefined;
 let ema = 16.7;
 document.addEventListener('visibilitychange', () => { last = undefined; });
 function frame(now: number): void {
+  if (pauseLoop) {
+    last = undefined;
+    requestAnimationFrame(frame);
+    return;
+  }
   if (last === undefined || now <= last) {
     last = now;
     requestAnimationFrame(frame);
@@ -1238,6 +1408,9 @@ function frame(now: number): void {
     state.sunFollow = true;
     sky.sunOverride = null;
   }
+  if (state.turnSpeed !== 0) {
+    look.yaw += dt * state.turnSpeed;
+  }
   fly(dt);
   frameTimes.push(frameMs);
   if (frameTimes.length > 240) frameTimes.splice(0, 120);
@@ -1247,6 +1420,34 @@ function frame(now: number): void {
   const previousFlash = storm?.flash ?? 0;
   sky.update(camera.position, dt);
   gpu.end();
+  if (cloudMode === 'painted' || cloudMode === 'painted-rich') {
+    const sheet = cloudMode === 'painted' ? sheetBasic : sheetRich;
+    if (sheet) {
+      const moonMode = sky.night > 0.55;
+      sheetLightDir.copy(moonMode ? sky.moonDir : sky.sunDir);
+      if (moonMode) sheetSunColor.copy(sheetMoonCol).multiplyScalar(Math.max(0.25, sky.moonIllumination));
+      else sheetSunColor.copy(sky.sun.color).multiplyScalar(Math.min(1.6, Math.max(0.35, sky.sun.intensity * 0.35)));
+      sheet.coverage = state.coverage;
+      sheet.setLighting({
+        sunDir: sheetLightDir,
+        sunColor: sheetSunColor,
+        horizon: sky.skyHorizon,
+        zenith: sky.skyZenith,
+      });
+      sheet.setWeather({
+        rain: state.rain,
+        night: sky.night,
+        moonDir: sky.moonDir,
+        cirrus: Math.min(1, state.cirrus + state.cirrostratus * 0.6),
+      });
+      const flash = Math.max(cs.uniforms.lightning.value.w as number, storm?.flash ?? 0);
+      sheet.update(dt, camera.position, 0.82 * state.wind * 18, 0.57 * state.wind * 18, flash);
+    }
+  } else if (cloudMode === 'cached3d' && cachedSky) {
+    gpu.begin('cached sky');
+    cachedSky.update(pipeline.renderer as unknown as THREE.Renderer, camera.position);
+    gpu.end();
+  }
   if (storm && weatherSound && storm.flash > 0 && previousFlash === 0) {
     const cell = storm.cells.find(c => c.flash > 0)!;
     const size = storm.controls.size.value;
@@ -1312,6 +1513,94 @@ requestAnimationFrame(frame);
   timeClouds,
   setQuality: (q: Partial<CloudQuality>) => Object.assign(cs.quality, q),
   observer,
+  getCloudMode: () => cloudMode,
+  setCloudMode,
+  applyMood,
+  getCachedSky: () => cachedSky,
+  getCachedSkyError: () => cachedSkyLoadErr,
+  getGpuTimes: () => ({
+    supported: gpu.supported,
+    totalMs: gpu.total,
+    sections: Object.fromEntries(gpu.ms.entries()),
+  }),
+  clearGpuTimes: () => { gpu.ms.clear(); gpu.total = 0; },
+  measureCachedSky: async (rounds = 3) => {
+    const inst = cachedSky;
+    if (!inst) return null;
+    pauseLoop = true;
+    try {
+      await gpuSync();
+      // Compile / warm up all strips once with rAF paused so nothing else touches the queue.
+      const tComp0 = performance.now();
+      inst.buildFullNow(renderer as unknown as THREE.Renderer, camera.position);
+      await gpuSync();
+      const fullWarmMs = performance.now() - tComp0;
+
+      // Also time 1 full panorama synchronously to cross-check scissor selectivity (must be ~S× a single strip!).
+      const tFull0 = performance.now();
+      inst.buildFullNow(renderer as unknown as THREE.Renderer, camera.position);
+      await gpuSync();
+      const fullSyncMs = performance.now() - tFull0;
+
+      const stripTimesMs: number[] = new Array(inst.stripCount).fill(Infinity);
+      const useTs = gpu.supported;
+      if (useTs) await renderer.resolveTimestampsAsync(THREE.TimestampQuery.RENDER);
+      for (let r = 0; r < rounds; r++) {
+        for (let s = 0; s < inst.stripCount; s++) {
+          let ms: number;
+          if (useTs) {
+            const BATCH = 4;
+            for (let b = 0; b < BATCH; b++) inst.renderStripOnly(renderer as unknown as THREE.Renderer, s);
+            const raw = await renderer.resolveTimestampsAsync(THREE.TimestampQuery.RENDER);
+            ms = typeof raw === 'number' && isFinite(raw) && raw > 0 ? raw / BATCH : NaN;
+          } else {
+            await gpuSync();
+            const t0 = performance.now();
+            inst.renderStripOnly(renderer as unknown as THREE.Renderer, s);
+            await gpuSync();
+            ms = performance.now() - t0;
+          }
+          if (Number.isFinite(ms) && ms < stripTimesMs[s]) stripTimesMs[s] = ms;
+        }
+      }
+      const valid = stripTimesMs.map((v) => (Number.isFinite(v) ? v : 0));
+      const sorted = [...valid].sort((a, b) => a - b);
+      const medianMs = sorted[Math.floor(sorted.length / 2)];
+      let worstStripIndex = 0;
+      let worstStripMs = -1;
+      let totalMs = 0;
+      for (let i = 0; i < valid.length; i++) {
+        totalMs += valid[i];
+        if (valid[i] > worstStripMs) { worstStripMs = valid[i]; worstStripIndex = i; }
+      }
+      return {
+        method: useTs ? 'timestamp-query' : 'queue-sync',
+        width: inst.width,
+        height: inst.height,
+        stripCount: inst.stripCount,
+        balanceStrips: inst.balanceStrips,
+        warpK: inst.warpK,
+        lowSteps: inst.lowSteps,
+        midSteps: inst.midSteps,
+        lightTaps: inst.lightTaps,
+        memoryBytes: inst.memoryBytes,
+        compileMs: inst.compileMs,
+        fullWarmMs,
+        fullSyncMs,
+        medianMs,
+        meanStripMs: totalMs / valid.length,
+        worstStripMs,
+        worstStripIndex,
+        worstStripRange: inst.stripRanges[worstStripIndex],
+        fullPictureMs: totalMs,
+        cycleSecondsAt60fps: inst.stripCount / 60,
+        stripTimesMs: valid,
+        displayedState: inst.getDisplayedState(),
+      };
+    } finally {
+      pauseLoop = false;
+    }
+  },
   /** Point the view along a world direction (6.19: for screenshots of sky objects). */
   lookDir: (x: number, y: number, z: number) => {
     tour = false;

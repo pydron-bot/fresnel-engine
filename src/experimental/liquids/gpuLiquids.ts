@@ -1,5 +1,3 @@
-const NO_PUSH: LatePush = { fx: 0, fy: 0, fz: 0, around: 0, y: 0, vx: 0, vy: 0, vz: 0 };
-
 /**
  * Fresnel Engine — WebGPU MLS-MPM Liquids Engine (`src/experimental/liquids/gpuLiquids.ts`).
  *
@@ -7,7 +5,7 @@ const NO_PUSH: LatePush = { fx: 0, fy: 0, fz: 0, around: 0, y: 0, vx: 0, vy: 0, 
  * overhead caustics/shadow map + dynamic floating objects + async timestamp profiling +
  * device-lost recovery. Buffers, textures and pipelines are made at the start and none when the material changes.
  */
-import { moveFloater, type LatePush } from './latePush';
+import { liquidPush, moveFloater, NO_PUSH, particlesPerCell, type LatePush } from './latePush';
 import { LIQUID_TICK, LiquidClock } from './clock';
 import {
   browserGpu, GPUBufferUsage, GPUMapMode, GPUShaderStage, GPUTextureUsage,
@@ -29,9 +27,11 @@ import {
   type LiquidTier,
   type LiquidTierBudget,
 } from './types';
-import { MAX_FLOATERS, MLS_MPM_WGSL, SIM_PARAMS_FLOATS } from './wgslSolver';
+import { MAX_FLOATERS, MLS_MPM_WGSL, PUSH_INTS, SIM_PARAMS_FLOATS } from './wgslSolver';
 import { RENDER_WGSL } from './wgslRender';
 import { WATER_MESH_WGSL } from './waterMesh';
+
+const PUSH_BYTES = MAX_FLOATERS * PUSH_INTS * 4;
 
 function hash01(i: number): number {
   let x = (Math.imul(i ^ 0x9e3779b9, 0x85ebca6b) >>> 0);
@@ -264,19 +264,19 @@ export class WebGpuLiquids {
     this.cfBuf = mkBuf(pBytes * 6, stor);
     this.gridBuf = mkBuf(cells * 16, stor);
     this.floaterBuf = mkBuf(MAX_FLOATERS * 32, stor);
-    this.floaterForceBuf = mkBuf(MAX_FLOATERS * 16, stor | GPUBufferUsage.COPY_SRC);
+    this.floaterForceBuf = mkBuf(PUSH_BYTES, stor | GPUBufferUsage.COPY_SRC);
     const hfBytes = nx * nz * 4;
     this.waterHeightA = mkBuf(hfBytes, stor);
     this.waterHeightB = mkBuf(hfBytes, stor);
     this.waterFoamA = mkBuf(hfBytes, stor);
     this.waterFoamB = mkBuf(hfBytes, stor);
     this.waterZeroBuf = new Float32Array(nx * nz);
-    this.forceZeroBuf = mkBuf(MAX_FLOATERS * 16, GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST);
+    this.forceZeroBuf = mkBuf(PUSH_BYTES, GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST);
     this.forceMapBusy = [false, false];
     this.queryReadBusy = false;
     this.forceStage = [
-      mkBuf(MAX_FLOATERS * 16, GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST),
-      mkBuf(MAX_FLOATERS * 16, GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST),
+      mkBuf(PUSH_BYTES, GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST),
+      mkBuf(PUSH_BYTES, GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST),
     ];
 
     const stMesh = buildStaticStudioMesh();
@@ -795,8 +795,7 @@ export class WebGpuLiquids {
         latest = tick;
         const arr = new Int32Array(buf.getMappedRange());
         objects.forEach((o, fi) => {
-          const k = fi * 4;
-          this.pushes.set(o.id, { fx: arr[k] / 256, fy: arr[k + 1] / 256, fz: arr[k + 2] / 256, around: arr[k + 3] / 64, y: o.y, vx: o.vx, vy: o.vy, vz: o.vz });
+          this.pushes.set(o.id, liquidPush(arr.subarray(fi * PUSH_INTS, (fi + 1) * PUSH_INTS), o));
         });
       }
       buf.unmap();
@@ -806,10 +805,8 @@ export class WebGpuLiquids {
   /** Step rigid floaters EVERY frame at true `9.81 m/s²` gravity + resolve sphere-sphere collisions (no overlap!). */
   private integrateFloaters(dt: number): void {
     const mat = LIQUID_MATERIALS[this.materialId];
-    const { nx, ny, nz, gpuParticles } = this.budget;
-    // The liquid at rest fills about a third of the tank.
-    const perVolume = (3 * gpuParticles) / (nx * ny * nz * ((BASIN_DIMS.halfW * 2) / nx) ** 3);
-    for (const b of this.floaters) moveFloater(b, this.pushes.get(b.id) ?? NO_PUSH, mat, this.tiltX, this.tiltZ, perVolume, dt);
+    const cell = ((BASIN_DIMS.halfW * 2) / this.budget.nx) ** 3;
+    for (const b of this.floaters) moveFloater(b, this.pushes.get(b.id) ?? NO_PUSH, mat, this.tiltX, this.tiltZ, cell, dt);
     // Pairwise floater collision resolution (3 passes -> zero ball/duck/crate interpenetration!)
     for (let iter = 0; iter < 3; iter++) {
       for (let i = 0; i < this.floaters.length; i++) {
@@ -909,7 +906,7 @@ export class WebGpuLiquids {
     sd[24] = this.stirPos[0]; sd[25] = this.stirPos[1]; sd[26] = this.stirPos[2]; sd[27] = this.stirActive ? 1 : 0;
     sd[28] = this.stirVel[0]; sd[29] = this.stirVel[1]; sd[30] = this.stirVel[2]; sd[31] = 0.28;
     su[32] = this.floaters.length; su[33] = 0; su[34] = this.pendingWave ? 1 : 0; su[35] = 0;
-    sd[36] = elapsed;
+    sd[36] = elapsed; sd[37] = particlesPerCell(this.budget);
     this.pendingWave = false;
     this.device.queue.writeBuffer(this.simParamBuf, 0, sd);
 
@@ -923,7 +920,7 @@ export class WebGpuLiquids {
     this.device.queue.writeBuffer(this.floaterBuf, 0, this.floaterData);
 
     const enc = this.device.createCommandEncoder();
-    enc.copyBufferToBuffer(this.forceZeroBuf, 0, this.floaterForceBuf, 0, MAX_FLOATERS * 16);
+    enc.copyBufferToBuffer(this.forceZeroBuf, 0, this.floaterForceBuf, 0, PUSH_BYTES);
 
     const cells = nx * ny * nz;
     const wgCells = Math.ceil(cells / 256);
@@ -943,7 +940,7 @@ export class WebGpuLiquids {
     // Ask for the liquid's push on the objects. The answer comes a tick or more later, without waiting for it
     const stageIdx = this.forceMapBusy[0] ? (this.forceMapBusy[1] ? -1 : 1) : 0;
     if (stageIdx >= 0 && this.forceStage[stageIdx].mapState === 'unmapped') {
-      enc.copyBufferToBuffer(this.floaterForceBuf, 0, this.forceStage[stageIdx], 0, MAX_FLOATERS * 16);
+      enc.copyBufferToBuffer(this.floaterForceBuf, 0, this.forceStage[stageIdx], 0, PUSH_BYTES);
       this.asked[stageIdx] = { tick: ++this.ticks, objects: this.floaters.map(({ id, y, vx, vy, vz }) => ({ id, y, vx, vy, vz })) };
     }
 

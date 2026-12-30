@@ -12,7 +12,7 @@ function at(p: RoadStation, lateral: number, height = 0, along = 0) {
   return new T.Vector3(p.x - p.dz * lateral + p.dx * along, p.y + height, p.z + p.dx * lateral + p.dz * along);
 }
 // Bake all hard surfaces and furniture into one flat-shaded draw.
-class Batch {
+export class Batch {
   positions: number[] = [];
   colors: number[] = [];
   quad(a: T.Vector3, b: T.Vector3, c: T.Vector3, d: T.Vector3, color: number) {
@@ -73,7 +73,14 @@ const asphalt = 0x414958,
   white = 0xfff5d5,
   gold = 0xffc452;
 
-export function roadMesh({ layout: { roads, crossings }, source }: RoadProject) {
+export interface SignalLamp {
+  start: number;
+  end: number;
+  junction: number;
+  road: string;
+  index: number;
+}
+export function roadMesh({ layout: { roads, crossings }, source }: RoadProject, lamps: SignalLamp[] = []) {
   const batch = new Batch();
   // Keep the sample's scatter outside the graded shoulders. The source nodes
   // remain untouched, so moving the alignment also restores displaced props.
@@ -179,7 +186,8 @@ export function roadMesh({ layout: { roads, crossings }, source }: RoadProject) 
           const lateral = -w - 0.54;
           batch.box(p, lateral, 0, 0.15, 0.15, 3.55, steel);
           batch.box(p, lateral, 2.55, 0.53, 0.36, 1.17, 0x172437);
-          for (let i = 0; i < 3; i++)
+          for (let i = 0; i < 3; i++) {
+            const start = batch.colors.length / 3;
             batch.box(
               p,
               lateral,
@@ -190,6 +198,14 @@ export function roadMesh({ layout: { roads, crossings }, source }: RoadProject) 
               i === (r.id === c.arms[0].id ? 2 : 0) ? (i === 2 ? 0x45ffa1 : 0xff433b) : 0x364355,
               0.2,
             );
+            lamps.push({
+              start,
+              end: batch.colors.length / 3,
+              junction: crossings.indexOf(c),
+              road: r.id,
+              index: i,
+            });
+          }
           return [{ p, w, walk: r.style.sidewalk, angle: Math.atan2(p.dz, p.dx) }];
         });
       })
@@ -227,19 +243,19 @@ export function roadMesh({ layout: { roads, crossings }, source }: RoadProject) 
   return batch.mesh();
 }
 
-export function trialCar() {
+export function trialCar(paint = 0xeb6535) {
   const b = new Batch(),
     p: RoadStation = { x: 0, y: 0, z: 0, dx: 0, dz: 1, section: 'cut', s: 0 };
-  b.box(p, 0, 0.21, 1.8, 3.8, 0.66, 0xeb6535);
+  b.box(p, 0, 0.21, 1.8, 3.8, 0.66, paint);
   b.box(p, 0, 0.86, 1.55, 2, 0.59, 0x203143, -0.14);
   b.box(p, 0, 0.24, 1.83, 0.1, 0.17, 0x232934, -1.92);
   b.box(p, 0, 0.49, 0.47, 0.04, 0.21, white, -1.92);
   b.box(p, 0, 0.8, 1.84, 0.23, 0.1, 0x7f382f, -1.84);
-  b.box(p, 0, 1.44, 1.58, 2, 0.09, 0xff8748, -0.14);
+  b.box(p, 0, 1.44, 1.58, 2, 0.09, paint, -0.14);
   for (const d of [-0.62, 0.62]) {
     b.box(p, d, 0.54, 0.42, 0.08, 0.19, white, 1.9);
     b.box(p, d, 0.54, 0.42, 0.08, 0.19, 0xff3030, -1.9);
-    b.box(p, d * 1.55, 1, 0.22, 0.15, 0.16, 0xe66e42, 0.68);
+    b.box(p, d * 1.55, 1, 0.22, 0.15, 0.16, paint, 0.68);
     for (const z of [-1.17, 1.17]) {
       b.solid(
         new T.CylinderGeometry(0.36, 0.36, 0.28, 12).rotateZ(Math.PI / 2).translate(d * 1.32, 0.36, z),

@@ -221,49 +221,85 @@ function* edt(mask: Uint8Array, cols: number, rows: number, target: number): Ste
   const now = () => (typeof performance !== 'undefined' ? performance.now() : 0);
   let since = now();
   const g = new Float64Array(cols * rows);
-  for (let i = 0; i < g.length; i++) {
-    g[i] = mask[i] === target ? 0 : INF;
-    if ((i & 32767) === 32767 && now() - since >= 4) { yield 'the ground field: distances'; since = now(); }
-  }
   const n = Math.max(cols, rows);
-  const f = new Float64Array(n);
   const d = new Float64Array(n);
   const v = new Int32Array(n);
   const zz = new Float64Array(n + 1);
+  // Column pass reads the binary mask directly (no divisions or parabola envelope needed; bit-exact with `edt1`).
   for (let c = 0; c < cols; c++) {
-    if (now() - since >= 4) { yield 'the ground field: distances'; since = now(); }
-    for (let r = 0; r < rows; r++) f[r] = g[r * cols + c];
-    edt1(f, rows, d, v, zz);
-    for (let r = 0; r < rows; r++) g[r * cols + c] = d[r];
+    if ((c & 15) === 15 && now() - since >= 4) { yield 'the ground field: distances'; since = now(); }
+    let last = -1;
+    for (let r = 0; r < rows; r++) {
+      if (mask[r * cols + c] === target) {
+        last = r;
+        g[r * cols + c] = 0;
+      } else {
+        g[r * cols + c] = last < 0 ? INF : (r - last) * (r - last);
+      }
+    }
+    if (last < 0) continue;
+    last = -1;
+    for (let r = rows - 1; r >= 0; r--) {
+      const idx = r * cols + c;
+      if (mask[idx] === target) {
+        last = r;
+      } else if (last >= 0) {
+        const dist = (last - r) * (last - r);
+        if (dist < g[idx]) g[idx] = dist;
+      }
+    }
   }
+  const f = new Float64Array(n);
   for (let r = 0; r < rows; r++) {
-    if (now() - since >= 4) { yield 'the ground field: distances'; since = now(); }
-    for (let c = 0; c < cols; c++) f[c] = g[r * cols + c];
+    if ((r & 15) === 15 && now() - since >= 4) { yield 'the ground field: distances'; since = now(); }
+    const rowOff = r * cols;
+    let hasFinite = false, hasPos = false;
+    for (let c = 0; c < cols; c++) {
+      const val = g[rowOff + c];
+      f[c] = val;
+      if (val < INF) hasFinite = true;
+      if (val > 0) hasPos = true;
+    }
+    if (!hasFinite || !hasPos) continue;
     edt1(f, cols, d, v, zz);
-    for (let c = 0; c < cols; c++) g[r * cols + c] = d[c];
+    g.set(d.subarray(0, cols), rowOff);
   }
   return g;
 }
 
 function edt1(f: Float64Array, n: number, d: Float64Array, v: Int32Array, z: Float64Array): void {
-  let k = 0;
-  v[0] = 0;
-  z[0] = -INF;
-  z[1] = INF;
-  for (let q = 1; q < n; q++) {
-    let s = (f[q] + q * q - (f[v[k]] + v[k] * v[k])) / (2 * q - 2 * v[k]);
-    while (s <= z[k]) {
+  let k = -1;
+  for (let q = 0; q < n; q++) {
+    const fq = f[q];
+    if (fq >= INF) continue;
+    if (k < 0) {
+      k = 0;
+      v[0] = q;
+      z[0] = -INF;
+      z[1] = INF;
+      continue;
+    }
+    const q2 = fq + q * q;
+    let vk = v[k];
+    let s = (q2 - (f[vk] + vk * vk)) / (2 * q - 2 * vk);
+    while (k > 0 && s <= z[k]) {
       k--;
-      s = (f[q] + q * q - (f[v[k]] + v[k] * v[k])) / (2 * q - 2 * v[k]);
+      vk = v[k];
+      s = (q2 - (f[vk] + vk * vk)) / (2 * q - 2 * vk);
     }
     k++;
     v[k] = q;
     z[k] = s;
     z[k + 1] = INF;
   }
+  if (k < 0) {
+    d.fill(INF, 0, n);
+    return;
+  }
   k = 0;
   for (let q = 0; q < n; q++) {
     while (z[k + 1] < q) k++;
-    d[q] = (q - v[k]) * (q - v[k]) + f[v[k]];
+    const vk = v[k];
+    d[q] = (q - vk) * (q - vk) + f[vk];
   }
 }

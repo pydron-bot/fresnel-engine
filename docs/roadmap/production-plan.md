@@ -177,10 +177,10 @@ Use repeatable scenes and side-by-side captures to judge quality, frame cost and
 | Lighting and materials | Dynamic shadows, [light baking](#baked-light), probes, stable indirect light, reflection fallbacks, visual PBR graphs and decals. |
 | Terrain and vegetation | Layer painting, triplanar materials, erosion, foliage tools, wind response and seasonal variation. |
 | Water and weather | [Ground that reacts](#ground-that-reacts), shorelines, wakes, underwater views, cloud shadows, temporal reconstruction, wetness, flooding and snow. |
-| Buildings and vehicles | [Buildings made from rules](#buildings-made-from-rules), modular interiors, breakable assemblies, suspension, deformation and authored damage states. |
+| Buildings and vehicles | [Buildings made from rules](#buildings-made-from-rules), [vehicles made from rules](#vehicles-made-from-rules), modular interiors, breakable assemblies, suspension, deformation and authored damage states. |
 | Characters | [Livelier people](#livelier-people): skin, clothing, hair, facial animation, motion matching, procedural aiming and physical recovery. |
 | Soft things | [Flags, awnings, ropes and tarps](#soft-things) that hang, swing and tear loose. |
-| Effects and cameras | Visual particle authoring, cinematic rigs, exposure, lens controls and camera collision. |
+| Effects and cameras | [Effects and their designer](#an-effects-system-and-its-designer), cinematic rigs, exposure, lens controls and camera collision. |
 | Scale | Occlusion culling, hierarchical LOD, batching, streaming budgets and shader warm-up. |
 
 ### 3D sound
@@ -295,6 +295,147 @@ For city and industry also: floors up to 60, setbacks, share of glass, base heig
 
 Every type keeps the cottage's limits: 15,000 triangles close by, 3,000, 300, and a picture on the horizon. A mixed street of 40 from at least five types stays within 165 draws and 310,000 triangles.
 
+### Vehicles made from rules
+
+Chosen by the owner on December 28, 2026, for later. A vehicle designer in Studio beside the ones for trees and buildings: pick a kind, pull it longer or lower, roll the dice, and drive it.
+
+It grows out of the night drive, which needs at least 15 vehicles from motorcycles to semis. Their bodies are to be written as functions of numbers from the start, so that the designer finds rules there and not 15 finished models.
+
+1. **The rules.** Numbers and a seed in, plain arrays out, with no scene, as for buildings: wheelbase, length, width, height, roof line, nose and tail, doors, wheels, lamps, grille, paint. The same seed gives the same vehicle in Studio, in a game and on the command line. Every setting in range gives a closed body, wheels that turn without touching it, and doors where the seats are.
+2. **Ready to drive.** With the shape come mass, axles, tire size, collision, seats, the driver's eye, lamp places, mirrors and glass, so that it runs in the engine's vehicle physics and in Curbside without more work.
+3. **Kinds.** Small car, sedan, coupe, crossover, SUV, minivan, pickup, van, box truck, bus, semi with trailers, motorcycle. Later tractors, construction machines and boats.
+4. **Two looks.** Realistic, and Curbside's painted style from the same numbers.
+5. **Inside.** A plain interior seen through the glass for all, a full one for a vehicle that is driven from the driver's seat, loaded when someone gets in.
+6. **Light by design.** Four distances from one recipe. As a start: 60,000 to 120,000 triangles for the driven one on a computer, 12,000 close by, 1,500 further off, then points of light, and a phone version within Curbside's budget.
+7. **Studio.** Handles on the vehicle itself, locks, dice, undo in one step, by mouse and by touch, wear and dirt, and a test drive from the designer. Every design is ours: no real makes, badges or copies of one model.
+
+**Done when** 12 vehicles of at least six kinds are made in Studio in ten minutes, each drives in a Curbside town, and a street of 20 different ones stays within 165 draws and 310,000 triangles on the phone tier with nothing compiled in play. First comes one sedan, seen beside the night drive's own. If it looks worse, stop and write down why.
+
+### Rooms made from rules
+
+Chosen by the owner on December 28, 2026, as the first of three: rooms, towns, animals. Buildings from rules are shells, with drawn rooms behind their windows. Here the door opens.
+
+1. **The floor plan.** Same way as the shell: numbers and a seed in, plain arrays out, no scene. The rules know the footprint, the floors, where the windows, doors and stairs are, and divide each floor: entrance, hallway, stairs, then rooms by use, each with a door to the hallway, outside rooms at the windows. No room without a way in, no wall across a window. The same seed gives the same plan everywhere.
+2. **What it is for.** A diner has a counter, booths, a kitchen and restrooms; a motel room a bed, a bath and a television; a walk-up flats of one to three rooms; a shop shelves, a till and a storeroom; a house a kitchen, living room, bedrooms and a bath. Wealth, wear, year and how tidy it is are settings.
+3. **Furniture from rules.** A shared set of things (below), placed by what they need: a bed's head to a wall, chairs at a table, a sink where the pipes go up, a clear way of 0.8 m from the door to everything. Lamps are real lights where the tier allows.
+4. **No seam.** The room behind the glass from the street and the one you walk into are the same room: same plan, same colors, same lamp on. The real one is built when somebody comes near the door and goes again behind them; on a phone one building at a time.
+5. **Ready to use.** Collision, places to sit, sleep and hide, doors that open, a map for people who walk in it, rooms and openings for sound and baked light, and what holds what for collapses.
+6. **Studio.** Drag a wall, swap a room's use, roll the dice for one room or the whole floor, lock what you like, walk in.
+
+**The things in them.** About 60 to begin with, by rule and not one model each: tables, chairs, booths, beds, shelves, cupboards, counters, sinks, stoves, refrigerators, baths, lamps, televisions, curtains, rugs, pictures, plants, boxes, goods, bottles, plates, books, signs. Width, height, style, material from the shelf, wear and a seed. Each with collision, weight, what it is made of (for its sound), and three distances; the many small ones share draws. No real brands.
+
+**Budget as a start:** a furnished flat within 45 draws and 60,000 triangles on the phone tier, nothing compiled when a door opens, no frame over 25 ms while a room is made.
+
+**Done when** somebody walks from a street into a diner, a motel room, a flat on the third floor and a shop without a wait or a jump, 200 seeds of each have every room reachable, and the owner can't tell the rooms were not placed by hand. First step: the diner and one motel room, seen in pictures.
+
+### Whole towns made from rules
+
+Chosen by the owner on December 28, 2026, the second of three. It joins what is there: roads and crossings, buildings, trees, vehicles, people, and Curbside's town maker.
+
+1. **From the land.** Given a piece of ground with its hills, water and the highway that passes, plus size, year, wealth and climate, it lays the main road, then side streets that follow the land, then blocks and lots. Streets keep to a slope a car can climb, cross water at a bridge, and all connect.
+2. **Parts of town.** A main street with shops that touch, homes around it, a school, a church, a park, a gas station at the way in, industry down by the tracks or the water, farms at the edge. Each lot gets a building that fits it, facing its street, with its drive, fence and yard.
+3. **Life.** Crossings with the right signs and signals, parked cars, lamps, places for people to be by the hour, street names and shop names, all made up.
+4. **Yours afterwards.** The result is an ordinary Studio town: every road, lot and house can be moved, swapped or locked, and the dice change the rest. It saves as the file Curbside's town maker already plays.
+5. **As big as the drive needs.** Built tile by tile from the seed, so that a town of the night drive appears down the road without a load.
+
+**Done when** ten seeds each of a village, a small town and a city district are ones the owner would drive through, every address can be reached by car, a town of 200 buildings is laid out in under 5 s on a phone, and it stays within Curbside's budget there. First step: one small town at an exit of the night drive, streets and lots seen from above, before any building stands.
+
+### Animals made from rules
+
+Chosen by the owner on December 28, 2026, the third of three. One system for a dog, a deer, a horse, a cat, a cow, a crow, and animals nobody has seen.
+
+1. **The body.** Numbers and a seed: size, length and thickness of trunk, neck, legs, tail and head, how the feet stand (paw, hoof, claw), ears, horns, build, age. Out come one closed skin, its bones, weights, collision and mass. Two legs, four, six; wings later.
+2. **How it walks follows from the body.** Steps are placed on the real ground, not played back: walk, trot, gallop chosen by speed and leg length as real animals do (the ratio of speed to leg length, after Alexander), the back bends, the head stays steady. Turning, stopping, sitting, lying down, eating, looking.
+3. **The coat.** Colors, patches, stripes and spots by rule, short hair as a texture, [the engine's fur](../../examples/features/fur/) close by; feathers as cards.
+4. **A mind of small needs.** Hungry, tired, curious, afraid: graze, follow, flee, rest; herds from the flocks we have; dogs come when called. A deer at the edge of the headlights stops, looks, and runs.
+5. **Light by design.** 40 animals in view on a phone within 20 draws and 60,000 triangles, 0.5 ms for their steps.
+
+No animal is hurt for show: a car that comes too near makes them leap away.
+
+**Done when** dog, deer, horse and cow each walk, trot and run over uneven ground with no foot sliding more than 2 cm, a slider turns one into the other and it still walks, and the owner recognizes each by its shadow alone. First step: a deer and a dog, side views and steps, before any coat.
+
+### An effects system and its designer
+
+Chosen by the owner on December 28, 2026. Today there are `ParticleSystem` (soft puffs and glows, hundreds, on the processor) and `EffectsSystem` (fire, smoke and explosions, fixed recipes). What is missing is the general one: any look, any motion, large numbers, and a place to make them.
+
+1. **An effect is data.** One file: emitters, each with how many, where from (point, line, disc, sphere, box, the surface of a mesh, a path), how long, and a stack of behaviors. Same file in a game, in Studio and on the command line. The same seed gives the same start.
+2. **The look.** Built-in shapes, your own picture, a flipbook with blending between its pictures, a small mesh, a ribbon behind each one. Facing the camera, the way it flies, or lying flat. Lit by sun, sky and nearby lamps, or glowing. Soft where it meets a wall, with refraction on strong machines.
+3. **Curves over a life**, for size, color, opacity, speed, spin and light, with a range to choose from by chance.
+4. **Behaviors.** Gravity, drag, wind (the world's own), turbulence without clumping, swirl, pull and push, following a path, limits, bouncing off the ground and the picture's depth, dying in water, leaving decals, setting off another effect at birth, on a hit or at the end. Fields can be shared by several effects.
+5. **On the graphics chip.** Simulated in compute with WebGPU, drawn indirectly, sorted where it must be; nothing read back. One shader per kind of look, numbers in buffers: a new effect compiles nothing in play. Without compute (WebGL 2, and phones if it is quicker) the same file runs on the processor with fewer.
+6. **Ordered by importance.** Budgets per quality tier and per screen, far effects slower and thinner, off-screen ones asleep but in the right state when seen again. An effect says what it costs.
+7. **It fits what is there.** Drawn in the late layer, after smoothing and before bloom; sounds and lights hang on the same time line. Fire and explosions move over only when they look at least as good and cost no more. `ParticleSystem` keeps working.
+8. **Studio: the effects designer.** Start from one of the ready effects or from nothing. The effect plays all the time, in a scene to choose: day, night, rain, on a car. Curves to drag with a finger, colors along a bar, behaviors as cards that go on, off and into another order, dice for one number or all, undo in one step, cost always in view. Save it, put it on any object, start it from a rule or a story.
+
+**Twelve to begin with:** campfire, sparks from a grinder, waterfall mist, fireflies, dust in a sunbeam, falling leaves, confetti, fireworks, steam from a grate, a portal, a healing spell, a swarm of drones that forms a word. Each made with the public format only, no private code.
+
+**Budget as a start:** phone 4,000 particles in at most 6 draws and 1 ms; High 100,000 in 1.5 ms; Ultra 500,000 in 3 ms on a strong laptop card; nothing compiled and nothing allocated in play.
+
+**Done when** all twelve look like a game one would pay for, somebody who has never seen it makes a good campfire on a phone in five minutes, and the same file looks the same in Studio and in Curbside. First step: the format, the compute and processor versions side by side, and four effects: campfire, waterfall mist, fireworks, portal.
+
+### A measured body for physical characters
+
+Asked for by the owner on December 28, 2026, to come after the night drive. [DMS](../DMS.md) moves a body by physics: 21 parts, 20 joints, muscles with limits. Its proportions, weights and joint limits come from published tables and by hand, and what you see is a separate model hung on it. Can [Meta's Momentum Human Rig](https://github.com/facebookresearch/MHR) (MHR) give it a better body?
+
+**What MHR is** (read in release 1.2.2). A human body as numbers: 45 for build, head and hands, 72 for the face, and one skeleton of 127 joints with their limits. It comes at seven levels of detail. The four we opened have 9,794, 4,918, 1,938 and 1,186 triangles. Learned corrections keep elbows, shoulders and hips from collapsing when they bend. Code and model files are both under Apache 2.0, so a game may ship with them if the notice stays.
+
+**What it is not.** It has no motion, balance or reactions, and no clothes, hair or skin pictures. It will not make DMS move better by itself. It runs in Python; nothing of it is made for a browser.
+
+| DMS today | With MHR |
+|---|---|
+| One set of proportions and weights | Lengths, volume, mass and inertia of each part worked out from the body's own shape, so that a heavy and a slim person fall and catch themselves differently |
+| Joint limits by hand | Compared with MHR's limits for the same joints |
+| Shoulders, elbows and hips pinch in a ragdoll | A few dozen of its 3,000 corrections, chosen for the poses DMS really reaches |
+| Capsules guess at the flesh | Collision shapes fitted to the surface: fewer hands in thighs, better contact with the ground |
+| The same person | Many builds and heads from one file, also for the crowd |
+
+**Python stays at home.** A script turns the model into one small file per level of detail; the engine reads only that. Before anything else, the script's result is held against MHR's own output, vertex by vertex.
+
+1. **Trial.** One body at 4,918 triangles, build from a few numbers, on the 21 parts of DMS. Four skin weights in place of eight, and no more than 32 corrections. Side by side with today's: a shove, a fall down steps, getting up, kneeling, arms overhead.
+2. **Physics from the shape.** Mass, inertia, limits and collision shapes from the body. The realism score and the batch runs of DMS decide, not the eye alone. The learned balance and get-up are trained again only if they fall more often than now.
+3. **Clothes and faces.** Fit our own clothes over the shape, and compare its face with the one we have. Ours stays if it holds up as well.
+4. **Use.** Active Ragdoll Lab first, then Curbside's people, then TETHER's.
+
+**Limits.** One file under 1.5 MB as sent for the body everyone downloads. DMS stays under 0.35 ms a character. Curbside on the phone stays within 165 draws and 310,000 triangles with nothing compiled in play.
+
+**Done when** ten people of different build are pushed down the same steps, each falls in a way that fits their body, no joint pinches in the close-up, and the realism score is no worse than before. **Stop** after the trial if the corrections can't be told apart at three meters, or the file can't be made small enough, and keep only the measured masses and limits.
+
+### Materials, and light that goes under the surface
+
+Asked for by the owner on December 28, 2026, to follow the night drive.
+
+**What is there.** Studio's materials know a color, how rough and how metallic a thing is, six patterns and a graph for those who build their own. Render Lab goes much further, with car paint, thin films, four ways to shade cloth, and a scanned head with four kinds of subsurface scattering. But that code belongs to its page: no game and no Studio project can use it. Leaves and water glow against the sun with formulas of their own.
+
+**A shelf of materials.** Name one and it looks right by day, at night, wet and worn:
+
+| Family | Members of the first release |
+|---|---|
+| Metal | Steel, brushed aluminum, chrome, copper with patina, painted and chipped, rust |
+| Stone and ground | Concrete, granite, marble, brick, asphalt, ceramic tile |
+| Wood | Raw, oiled, painted, old planks |
+| Fabric and leather | Cotton, denim, wool, velvet, silk, leather, canvas |
+| Plastic and rubber | Glossy, matte, soft touch, tire |
+| Glass and film | Clear, frosted, tinted, soap film, headlamp lens |
+| Paint | Plain, metallic, pearl, matte |
+| Living and soft | Skin, wax, jade, milk, fruit, leaves, ice, snow |
+
+Each is a short recipe: patterns worked out from numbers, at true size in meters, with fine grain close by and nothing that shimmers far off. Scratches, dust, dirt in the corners, wear on the edges, wetness and frost are layers that go on any of them. No downloaded picture is needed; own pictures can be used.
+
+**Light under the surface.** One setting says how far light travels in the thing, in millimeters for each color, so that skin glows red at the ears and wax at its rim.
+
+| Quality | How |
+|---|---|
+| Phone | Light that wraps softly, from a small table; a thin part lets the lamp behind it through. No extra pass |
+| High | The same table by curvature, and thickness worked out ahead of time for each model |
+| Ultra | A blur within the surface on the screen (Burley), only where such things are seen |
+
+1. **Page.** All materials on spheres and on one real object each, in sun, shade, lamplight and rain, with a slider for each layer, and a corner for light under the surface: head, candle that burns, hand before a lamp, jade, a glass of milk, leaves.
+2. **Engine.** The recipes move out of Render Lab into `fresnel-engine/experimental`, one shader per family so that a scene with 40 materials doesn't compile 40 times, and batching still works.
+3. **Studio.** A shelf with pictures, drag onto a thing or a part of it, layers with sliders, own ones saved with the project.
+4. **Use.** The lively faces first, then the night drive's cars and hands, Curbside's cars and clothes, and the building designer's walls.
+
+**Done when** 30 materials stand side by side with good photographs and hold up, a room with 40 of them compiles at most eight shaders for them, and Curbside with skin and car paint from the shelf stays at 165 draws and 310,000 triangles with nothing compiled in play. **Costs to hold:** under 0.5 ms on the phone tier and 1.5 ms on High for the whole picture. If the blur on Ultra costs more than 1.5 ms on the P1000, the table stays for Ultra too.
+
 ### Livelier people
 
 Chosen by the owner on December 26, 2026. People are on the screen all the time in Curbside, and they are its plainest part. The engine has modelled faces, fingers, a state machine, IK, feet that stay put and eyes on somebody by turning the head. It has no eyelids that close, no mouth that moves, and clothes are stiff surfaces on the bones.
@@ -345,6 +486,60 @@ The owner's words on 27 December: five advanced graphical features that make the
 5. **Fur you can brush.** Strands that bend under a finger, move in the wind, clump when wet and shine along their length.
 
 Then the best of them go into the games: starlings over The City at dusk, the planet behind the title, fur on Curbside's dogs.
+
+### Six more to be wowed by
+
+Chosen by the owner on December 28, 2026. Townsfolk who answer with a language model on the device were turned down; [four for the ear](#four-for-the-ear) came in their place. As before: a page of its own that is good within ten seconds, a smaller form for the phone, `fresnel-engine/experimental` until reviewed, and a plain "it isn't worth it" is a good result of a first step.
+
+1. **Everything that glows lights the world.** Any surface that glows is a light: neon, a screen, a fire, headlights, a lit window. Soft shadows and bounces, live, with nothing baked. `src/webgpu/lighting/gi.ts` has probes and a screen-space part for sunlight; this gathers from many glowing surfaces instead of a list of lamps. *First step:* one room and one street at night on High and Ultra, two ways of gathering compared (cascades of radiance; sampled lights kept from picture to picture) for time, noise and lag when a lamp is shot out. Phones keep clustered lights and baked light. *Done when* the street runs within 4 ms more on High on the P1000 at 1280 x 720, and a lamp that goes out has left no light after 0.3 s.
+2. **Real hair.** Strands grown from the scalp, some hundred of them simulated and the rest led by them: they swing, lean on head and shoulders, blow, clump when wet and shine along their length. It takes the strands of `src/experimental/fur` and the cuts of `src/assets/humanoid/hair.ts`. Strands, then ribbons, then today's locks with distance; ribbons at most on a phone.
+3. **Clothes that behave like clothes.** *Cloth to look at:* denim, wool, silk, leather and rain gear with their weave close by and their sheen from afar, on the shelf of materials. *Cloth that moves:* coat, skirt, scarf and hood on `ClothSim`, held by the body, with creases at elbows and knees. Wet and dirt from the weather and the ground.
+4. **A living storm.** One field of wind that everything asks: trees, grass, flags, hair, clothes, rain, smoke, water and loose things. From a breeze to a tornado with its funnel, its dust and its debris; roofs come off by the piece and cars slide. The path comes from a seed, so that everybody in a game sees the same one. *First step:* the field alone, and one flag, tree, meadow and loose box that agree about the wind.
+5. **Buildings that really collapse.** A building from rules knows its walls, floors and pillars. `supportGraph.ts` says what holds what; pieces come from `fracture`; what stands on nothing falls, floor by floor, and lies there as rubble one can climb. *First step:* the walk-up and the garage, one pillar at a time, the same ruin from the same seed.
+6. **Take hold of time.** Pause, go back up to a minute, turn the camera round the moment, slow it down, play on from there; and a photo mode. The world is kept as states every so often and changes in between. *First step:* a car crash on a page, on the phone tier, within 60 MB a minute, and playing on from any moment without a jump.
+
+**Order:** 1; then 2 and 3 together, after the trial with a measured body, because they need its shoulders and arms; then 4, 5 and 6. Number 6 needs nothing of the others and can fill a gap. Light, storm and hair need a real graphics card; collapse and time do not.
+
+### Six more for the eye
+
+Queued on December 28, 2026, at the owner's wish, so that there is always graphics work ready. A page each, the phone's smaller form, before and after, `fresnel-engine/experimental` until reviewed.
+
+1. **Time leaves marks.** Any object, building or vehicle grows old by rule: rain streaks under the sills, moss where it stays damp and shady, rust from bolts and scratches, faded paint on the sunny side, soot over a fire, dust that the rain washes off. It asks the shape and the weather, not a painted picture, and lies as layers on the shelf of materials. *First step:* a house, a car and a bridge with a slider from new to eighty years. This is what takes the plastic look from everything made by rules.
+2. **Surfaces with real depth.** Brick, cobbles, bark, roof tiles, gravel and carved stone that stand out, shade themselves and break the outline at the edge, at no more triangles. *First step:* a wall, a street and a tree in low sun; under 1 ms on High with a third of the picture covered; the phone gets the shade of it without the depth.
+3. **Glass, ice and crystal.** Light bends through it and splits, thick glass turns green, frosted glass blurs with distance, two panes behind each other both count, and what falls through it colors the floor. *First step:* a bar shelf, a stained-glass window with the sun moving behind it, and a frozen lake. Built on `opticalEffects.ts` and the liquids.
+4. **A shadow for every light.** Fifty lamps and headlights with soft shadows of their own, only redrawn where something moved, sharp at the foot and soft farther off. `clusteredLights.ts` and `virtualShadowMaps.ts` are there; this joins them. *First step:* the night drive's oncoming traffic and a street of lamps, at most 2 ms on High more than without; on the phone the four that matter most.
+5. **Windows to elsewhere.** Mirrors that show what is really there, screens and security cameras with a live picture, and doors one looks and walks through into another world without a cut. Budgeted: each is drawn as large as it is seen, in turn if there are many. *First step:* a car's three mirrors, a wall of screens, and one door between a snowy pass and a beach.
+6. **A camera with a hand behind it.** Eyes that get used to the dark, a lens with its breath and its blur, film stocks, focus that finds what matters, a crane, a drone and a shoulder, and cuts chosen for the moment (`director.ts`). *First step:* the same car chase three ways, at the press of a button: plain, as a film, as the news from the air. The lens parts of `cameraOptics.ts` are used, not made again.
+
+**Order:** 4, 1, 2, 5, 3, 6. The night drive gains first from 4 and 5, all that is made by rules from 1 and 2.
+
+### Four for the ear
+
+Chosen on December 28, 2026: the owner wants more care for sound. All four stand on `SoundSpace`, `WideSound` and the mixer, make their sounds in code instead of loading them, and keep to one budget: at most 1 ms of processor time a frame together on a phone. No voices: the owner did not like the ones in Storm Rescue. Every page has a switch for before and after, and one for headphones or speaker.
+
+1. **Rooms you can hear.** The echo comes from the place. A few rays a frame ask how far the walls are, what they are made of and how much is open sky; from that come the first echoes with their directions and the length and color of the tail. A garage booms, snow swallows, a tunnel flutters, a street answers from the other side. Sound comes round the corner and through the open door, not through the wall. *First step:* a walk through a garage, a tunnel, a forest and a small room with a ball that bounces. *Done when* people with their eyes closed tell the four places apart, and nothing jumps in a doorway.
+2. **Things that sound like what they are.** A thing knows its material, size and shape from the shelf of materials, and what it sounds like follows: a small glass rings high, an oil drum low, and half a plank is not a whole one. Hit, scrape, roll, crumple, each by how hard and where, and each piece of a broken thing has a voice of its own size. *First step:* 12 materials in three sizes to tap, drop and drag. At most 24 ring at once.
+3. **A place that lives by ear.** What one hears follows from what is there and what hour it is: birds that wake one after the other at dawn, crickets whose beat follows the warmth, frogs by the pond, wind that sounds different in a pine, an oak and dry grass, rain by what it falls on (tin, leaves, water, an umbrella), a town that hums far off. They fall silent when somebody runs past. *First step:* a night and a morning by a pond, 24 hours in two minutes.
+4. **A mix that listens, and ears that can be hurt.** Out of a hundred sounds the ones that matter now stay clear, and the quiet ones step back before a blast instead of being drowned in it, as in a film. After a blast close by the ears ring and the world is dull for a moment; under water, behind a helmet and in a car it changes as it should. One switch each for phone speaker, headphones and big speakers. And a quiet ring on the screen shows from where a sound comes, for those who do not hear it. *First step:* a street with 100 sounds and one mission's worth of things to notice.
+
+**Order:** 1, 3, 2, 4. First into the games: rooms into Curbside's garage and tunnels, the living place into Test Lake and the night drive's rest stops. Levels and spectra can be measured here; whether it sounds good is for the owner's ears.
+
+### A sound studio
+
+Asked for by the owner on December 28, 2026: general tools for sound. Today `Mixer` has channels with a volume, ducking and a limiter; reverb, delay and chorus are built into the music engine, and echo into `SoundSpace`, where nothing else can use them. Now they become parts of the engine that any sound can go through, and a desk in Studio to work them.
+
+1. **Busses and sends.** Channels gather in groups (music, engines, weather, people, buttons), groups in groups, and each can send a part of itself to a shared effect. Mute, solo, volume, side. Games that use `Mixer` today go on unchanged and sound the same, measured.
+2. **Equalizer.** Up to eight bands: bell, shelf, low and high cut, notch; and one that follows the sound (a band that steps back only when it gets too loud).
+3. **Dynamics.** Compressor with a side input, gate, expander, limiter that looks ahead, a transient shaper, and three bands of compression for the whole mix.
+4. **Effects.** Reverb (made in code, and from an impulse of your own), delay in time with the music, chorus, flanger, phaser, tremolo, drive and tape, bit crusher, pitch shift, stereo width, filter that sweeps, and an old telephone, radio and megaphone as ready chains.
+5. **Changes over time.** Curves for any knob, and *snapshots*: the whole desk as it is in a menu, in a tunnel, under water, in slow motion, with a soft way from one to the next. Any knob can follow a value of the game, such as speed, health or rain.
+6. **Meters.** Level, true peak, loudness (the measure in `loudness.ts`), spectrum, how wide the sound is, and what each effect costs.
+7. **The desk in Studio.** Faders, an equalizer to pull with a finger over the live spectrum, a rack of effects in any order, presets, before and after, undo, save in the project. Drop in a sound of your own or a song from the music editor and hear it at once. It works on a phone held upright.
+8. **Out as a file.** The mix, or each channel by itself, as WAV.
+
+Nodes of the browser come first. An `AudioWorklet` only for what they cannot do (look-ahead, gate, pitch, crusher), loaded when it is used. An effect that is switched off is taken out of the chain and costs nothing. Three levels of quality; a phone keeps to two reverbs for everything.
+
+**Done when** the same mix sounds alike in Chromium, Safari and Firefox (within 1 dB per band where it can be measured), nothing clicks when a knob is turned, an effect comes or a snapshot changes, 32 channels with an equalizer each, eight effects and two reverbs run without a dropout on a phone, and Curbside's radio, tunnel and pause menu use it. **Order:** 1, 2, 3 and 6; then 4 and 5; then 7 and 8. [Rooms you can hear and the mix that listens](#four-for-the-ear) stand on 1 to 5.
 
 ### Better grass
 

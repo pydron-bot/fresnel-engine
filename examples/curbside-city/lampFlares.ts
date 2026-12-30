@@ -60,6 +60,9 @@ export interface CarLampsLit {
   mask: number;
 }
 
+/** What the sky's clouds let through toward `to`, 0 … 1; `painted`: what the painted ones would. */
+export type CloudsLetThrough = (to: N, painted: N) => N;
+
 export class CurbsideFlares {
   readonly lens: LensFlares;
   /** `?flares=`: 0 none, 1 as made. */
@@ -75,7 +78,7 @@ export class CurbsideFlares {
   private readonly headlight: FlareKind;
   private readonly merge: number;
 
-  constructor(tier: QualityTier, layer: EffectsSystem) {
+  constructor(tier: QualityTier, layer: EffectsSystem, private readonly clouds: CloudsLetThrough | null = null) {
     const bloom = CURBSIDE_BLOOM_TIERS[tier];
     this.headlight = bloom ? CURBSIDE_FLARES.headlightInBloom : CURBSIDE_FLARES.headlight;
     this.merge = bloom ? 0.25 : 0;
@@ -87,7 +90,8 @@ export class CurbsideFlares {
   private through(to: N): N {
     const shape = islandEnv.cloudShape;
     const cloud = smoothstep(shape.x, (shape.x as N).add(0.23), cloudColumn((this.eye as N).xz, to)).mul(smoothstep(0.025, 0.15, to.y));
-    return float(1).sub(cloud.mul(0.88));
+    const painted = float(1).sub(cloud.mul(0.88));
+    return this.clouds ? this.clouds(to, painted) : painted;
   }
 
   /**

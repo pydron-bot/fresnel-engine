@@ -1,5 +1,78 @@
 # Curbside
 
+## [0.115.0] - 2026-12-29 — A sixth off the start
+
+**A phone gets on the road about a sixth sooner.** Measured on a computer with its processor slowed four times, in a phone's size, five starts each: 29.8 seconds instead of 35.6 on the first visit, 27.7 instead of 33.3 on the next. The picture is the same.
+
+- 39 of the 206 surfaces that were prepared at the start were prepared twice or in several nearly equal kinds. They now share one.
+- The moon, the clouds, bark, leaves, shore and the shadows under things are worked out by quicker ways that give the very same result.
+- Pictures for awnings, signs, spray and smoke go to the graphics chip before the first frame needs them.
+- Not tried on a real phone yet.
+
+## [0.114.0] - 2026-12-28 — Sooner on the road, smoother into town
+
+**The start on a phone is shorter, and arriving in the next town is smoother.** Measured on a computer with its processor slowed four times, in a phone's size: 4 % less time until one can drive on the first visit, 11 % on the next (corrected; 13 and 23 % were measured with plainer cars than the game shows). The worst frame of the way from the City to Port Sterling is 67 ms instead of 150 at full speed, and 283 instead of 383 slowed.
+
+- A phone no longer prepares the big clouds, which only strong computers draw.
+- The cars, the effects and the models are fetched while the town is being built, not after it.
+- The first touch no longer builds the music, the radio and the siren in one go, and the shaders of the neighboring towns wait until the title is left.
+- On arrival the picture changes its size once at most. It changed four times: the town left behind still listened, and the new one began with a size of its own.
+- The next town's pictures go to the graphics chip beforehand and in smaller pieces, those of awnings, signs and spray too.
+- The sky's light is no longer made twice on arrival.
+- Not tried on a real phone yet.
+
+## [0.113.2] - 2026-12-28 — A phone on High is still a phone
+
+**A phone set to High could be closed by the system on the road between two towns.** Near a road out, the next town is built while the last one still plays. On High the game took an iPhone for a computer and gave the two towns four times the memory it should.
+
+- How much memory two towns may take goes by the device now, not by the picture quality. Where there isn't enough, the towns come one after the other, with a loading screen.
+- If a phone or tablet closes the game in the middle of play on a level heavier than its own, the next start is on Automatic again and says why.
+- When a level you chose is too slow for your phone, the game says so once, and where to change it.
+- The report in Settings says which picture quality was chosen, and whether the last visit ended that way.
+- An iPhone counts as a phone also with a mouse or a controller.
+- Found in a report from an iPhone. The mend has not been tried on one yet.
+
+## [0.113.1] - 2026-12-28 — Drive off at once
+
+**Drive off at once.** The first road out of the town you begin in is prepared first now, behind the loading screen. Setting off from the City to Port Sterling without a rest met 13 shaders on the way before, and held the car for 11 seconds in our test. Now it meets none, there and back.
+
+- Driven on a computer without a graphics card. Nobody has driven it on an iPhone yet.
+
+## [0.113.0] - 2026-12-28 — Towns without the wait
+
+**Driving from town to town on a phone no longer waits for shaders.** An iPhone shows nothing while it prepares one, up to two seconds each, and the road from the City to Port Sterling met 23 of them, 41 on the way back.
+
+- They are prepared behind the loading screen now, and then whenever nothing moves: on the title, in the pause menu, on the map, or standing still. What was prepared once stays for as long as the game is open.
+- After such a rest there are none left between the City, Port Sterling, Palmera, Low Key and Northridge (two were met on the way from Palmera to Low Key and into Northpass, before the last mend).
+- **Limit:** whoever drives off at once still meets 13 on the first way out. By our reckoning a phone needs about 20 seconds of rest if you begin in the City, 50 in Port Sterling and 80 in Low Key, all at once or in pieces.
+- Measured on a desktop at a phone's pace. Nobody has driven it on an iPhone yet.
+
+## [0.112.0] - 2026-12-27 — Real clouds, and jobs that wait for a race
+
+**Real clouds.** On High and Ultra the clouds have depth: they drift over the town, dim the sun, and their shadows cross the streets. In a storm they hang low and dark. (With WebGPU; phones keep the painted sky.)
+
+**Races and jobs.** You can race with a job open: the race keeps its gates, and the job waits with its marker and time as you left it.
+
+**Names on the roofs** in Northridge and Northpass are no longer sunk into them, and roof names are dark enough to read by day.
+
+**Your own towns.** Towns made in Studio can have your own models and every kind of job, with cast, talk and deadlines. **Not now** puts a call off.
+
+## [0.111.1] - 2026-12-27 — Names on the roofs
+
+**Names on the roofs.** The boards on the roofs of Low Key, Northridge, Test Lake, Port Sterling and Northpass were upside down and carried another shop's name. Now each shows its own, the right way up.
+
+**Awnings in The City** show what their shop sells, and their stripes and hem follow the awning.
+
+On every quality level.
+
+## [0.111.0] - 2026-12-27 — Lighter to draw
+
+**The same picture for less work.** The sky is worked out only where nearly everything else has left it free, and mist, police lights, puddles and snow cost nothing while there are none. It should help most on High and Ultra. The gain was not measured again after the last corrections.
+
+**Fixed.** A day that ended at the very moment you drove into the next town was not counted.
+
+On every quality level. Not timed on a real phone.
+
 ## [0.110.0] - 2026-12-27 — The road ahead
 
 **Shorter pauses on the road.** While you drive towards the next town, it gets ready in smaller steps. The game should stop less on the way, most of all towards Palmera and Northpass. The towns look the same as before.

@@ -3,6 +3,8 @@
 // sim, the browser game and Node tools (tools/botmatch.ts --map file.json) can
 // all load custom maps. No DOM, no three.js.
 
+import { readRules } from '../../../studio/arenas/rules.ts';
+export const arenaBytes = 2 * 1024 * 1024;
 import type { AssaultDef, ObjectiveKind, TurretDef } from './assault.ts';
 import type { BoxKind, GameMap, JumpPad, MapBox, PickupDef, PickupKind, SpawnPoint } from './map.ts';
 import type { Box, V3 } from './math.ts';
@@ -133,6 +135,7 @@ const ID_RE = /^[a-z0-9][a-z0-9:_-]{0,63}$/;
 export function parseMap(input: unknown): GameMap {
   let v = input;
   if (typeof v === 'string') {
+    if (v.length > arenaBytes || new TextEncoder().encode(v).length > arenaBytes) throw new MapFormatError('', 'Choose a map under 2 MiB.');
     try {
       v = JSON.parse(v);
     } catch (e) {
@@ -154,7 +157,7 @@ export function parseMap(input: unknown): GameMap {
     const p = `boxes[${i}]`;
     const b = boxOf(raw, p);
     const o = raw as Obj;
-    if (typeof o.kind !== 'string' || !(o.kind in BOX_KIND_SET)) throw new MapFormatError(`${p}.kind`, `unknown kind ${JSON.stringify(o.kind)} (one of ${BOX_KINDS.join(', ')})`);
+    if (typeof o.kind !== 'string' || !Object.hasOwn(BOX_KIND_SET, o.kind)) throw new MapFormatError(`${p}.kind`, `unknown kind ${JSON.stringify(o.kind)} (one of ${BOX_KINDS.join(', ')})`);
     const team = num(o.team, `${p}.team`, -1);
     if (team !== -1 && team !== 0 && team !== 1) throw new MapFormatError(`${p}.team`, 'expected -1 (neutral), 0 or 1');
     return { min: b.min, max: b.max, kind: o.kind as BoxKind, team };
@@ -184,7 +187,7 @@ export function parseMap(input: unknown): GameMap {
   const pickups: PickupDef[] = arr(v.pickups, 'pickups', MAX_ITEMS, true).map((raw, i) => {
     const p = `pickups[${i}]`;
     if (!isObj(raw)) throw new MapFormatError(p, 'expected {kind, pos, respawn}');
-    if (typeof raw.kind !== 'string' || !(raw.kind in PICKUP_KIND_SET)) throw new MapFormatError(`${p}.kind`, `unknown kind ${JSON.stringify(raw.kind)} (one of ${PICKUP_KINDS.join(', ')})`);
+    if (typeof raw.kind !== 'string' || !Object.hasOwn(PICKUP_KIND_SET, raw.kind)) throw new MapFormatError(`${p}.kind`, `unknown kind ${JSON.stringify(raw.kind)} (one of ${PICKUP_KINDS.join(', ')})`);
     const respawn = num(raw.respawn, `${p}.respawn`, 15);
     if (respawn <= 0 || respawn > 600) throw new MapFormatError(`${p}.respawn`, 'expected 0 < respawn <= 600 s');
     return { kind: raw.kind as PickupKind, pos: vec(raw.pos, `${p}.pos`), respawn };
@@ -229,7 +232,23 @@ export function parseMap(input: unknown): GameMap {
       return { kind: raw.kind as VehicleKind, team, pos: vec(raw.pos, `${p}.pos`), yaw: num(raw.yaw, `${p}.yaw`, 0) };
     });
   }
-  return map;
+  for (const group of ['relays', 'vehicles'] as const) {
+    map[group]?.forEach((item, i) => {
+      const pad = (v[group] as Obj[])[i];
+      const path = `${group}[${i}]`;
+      if (pad.radius !== undefined) {
+        const radius = num(pad.radius, path + '.radius');
+        if (radius < 1 || radius > 20) throw new MapFormatError(path + '.radius', 'expected 1 to 20 meters');
+        Object.assign(item, { radius });
+      }
+      if (group === 'relays' && pad.yaw !== undefined) Object.assign(item, { yaw: num(pad.yaw, path + '.yaw') });
+    });
+  }
+  try {
+    return Object.assign(map, readRules(v));
+  } catch (error) {
+    throw new MapFormatError('', (error as Error).message);
+  }
 }
 
 function parseTerrain(v: unknown): Terrain {
@@ -353,6 +372,8 @@ export function mapToJSON(map: GameMap): string {
     `  "name": ${j(map.name)}`,
     `  "teamSize": ${j(map.teamSize)}`,
     `  "scoreLimit": ${j(map.scoreLimit)}`,
+    ...(map.look ? [`  "look": ${JSON.stringify(map.look)}`] : []),
+    ...(map.arsenal ? [`  "arsenal": ${JSON.stringify(map.arsenal)}`] : []),
     ...(map.shutters ? [`  "shutters": ${j(map.shutters)}`] : []),
     ...(map.relays?[`  "relays": ${j(map.relays)}`]:[]),
     `  "killY": ${j(map.killY)}`,
@@ -377,7 +398,7 @@ export function mapToJSON(map: GameMap): string {
     out.push(`  "terrain": {"x0":${j(t.x0)},"z0":${j(t.z0)},"cell":${j(t.cell)},"nx":${t.nx},"nz":${t.nz},"h":${j(t.h)}}`);
   }
   if (map.vehicles?.length) {
-    out.push(`  "vehicles": ${lines(map.vehicles.map((v) => `{"kind":${j(v.kind)},"team":${j(v.team)},"pos":${v3s(v.pos)},"yaw":${j(v.yaw)}}`), '    ')}`);
+    out.push(`  "vehicles": ${lines(map.vehicles.map((v) => `{"kind":${j(v.kind)},"team":${j(v.team)},"pos":${v3s(v.pos)},"yaw":${j(v.yaw)}${"radius" in v ? `,"radius":${JSON.stringify(v.radius)}` : ""}}`), '    ')}`);
   }
   if (map.assault) {
     const a = map.assault;

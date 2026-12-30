@@ -34,7 +34,9 @@ export class CurbsideDialogueCard implements Panel {
   readonly nav: MenuNav;
   private readonly card: HTMLElement;
   private readonly okBtn: HTMLButtonElement;
+  private readonly laterBtn: HTMLButtonElement;
   private done: (() => void) | null = null;
+  private later: (() => void) | null = null;
 
   constructor(
     parent: HTMLElement,
@@ -51,9 +53,11 @@ export class CurbsideDialogueCard implements Panel {
     this.okBtn = menuButton('Continue', { primary: true, className: 'dlg-ok' });
     const actions = document.createElement('div');
     actions.className = 'prog-actions';
-    actions.append(this.okBtn);
+    this.laterBtn = menuButton('Not now', { className: 'dlg-later' });
+    actions.append(this.laterBtn, this.okBtn);
     card.append(body, actions);
-    this.nav.add({ el: this.okBtn, activate: () => this.back() });
+    this.nav.add({ el: this.okBtn, activate: () => this.close(this.done) });
+    this.nav.add({ el: this.laterBtn, activate: () => this.back() });
     parent.append(root);
   }
 
@@ -61,6 +65,7 @@ export class CurbsideDialogueCard implements Panel {
     return !this.root.hidden;
   }
 
+  /** `later`: the call can be turned down, with Not now, Escape or the pad's back button. */
   show(
     kicker: string,
     title: string,
@@ -69,8 +74,11 @@ export class CurbsideDialogueCard implements Panel {
     button: string,
     showFocus: boolean,
     done: () => void,
+    later: (() => void) | null = null,
   ): void {
     this.done = done;
+    this.later = later;
+    this.laterBtn.hidden = !later;
     const lineHtml = lines
       .map(
         (l) =>
@@ -93,11 +101,14 @@ export class CurbsideDialogueCard implements Panel {
   }
 
   back(): void {
+    this.close(this.later ?? this.done);
+  }
+
+  private close(then: (() => void) | null): void {
     if (this.root.hidden) return;
     this.onConfirmSound?.();
     this.root.hidden = true;
-    const d = this.done;
-    this.done = null;
-    d?.();
+    this.done = this.later = null;
+    then?.();
   }
 }

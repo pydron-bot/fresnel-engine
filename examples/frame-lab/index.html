@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Steps and pictures</title>
+    <link rel="icon" href="data:," />
+    <style>
+      * { box-sizing: border-box; margin: 0 }
+      html, body { height: 100%; overflow: hidden; background: #10161d; color: #eef4f8; font: 15px/1.45 system-ui, sans-serif }
+      #view { position: fixed; inset: 0 }
+      #back { position: fixed; top: max(10px, env(safe-area-inset-top)); left: max(12px, env(safe-area-inset-left)); padding: 8px 14px; border-radius: 999px; background: #10161dd9; color: inherit; text-decoration: none }
+      #panel { position: fixed; left: 50%; bottom: max(12px, env(safe-area-inset-bottom)); transform: translateX(-50%); width: min(560px, calc(100% - 24px)); padding: 12px 14px; border-radius: 14px; background: #10161de8 }
+      fieldset { display: grid; grid-template-columns: 7.5em 1fr 1fr 1fr; gap: 6px; align-items: center; border: 0; padding: 0; margin-bottom: 6px }
+      legend { float: left; padding: 0; color: #aebfca }
+      button { min-height: 40px; border: 1px solid #4a5b67; border-radius: 9px; background: none; color: inherit; font: inherit }
+      button[aria-pressed='true'] { background: #d9f2ec; border-color: #d9f2ec; color: #10302b; font-weight: 600 }
+      button:focus-visible, a:focus-visible { outline: 3px solid #7fd8c6; outline-offset: 2px }
+      #counts { margin-top: 8px; font-variant-numeric: tabular-nums; color: #cfdbe3; min-height: 3em }
+    </style>
+  </head>
+  <body>
+    <div id="view"></div>
+    <a id="back" href="../docs/frame.html">How a frame is made</a>
+    <div id="panel">
+      <fieldset data-set="steps"><legend>Steps a second</legend><button value="60">60</button><button value="20">20</button><button value="5">5</button></fieldset>
+      <fieldset data-set="pictures"><legend>Pictures</legend><button value="0">All</button><button value="30">30</button><button value="10">10</button></fieldset>
+      <fieldset data-set="time"><legend>Time</legend><button value="1">Normal</button><button value="0.25">Slow</button><button value="0">Pause</button></fieldset>
+      <p id="counts"></p>
+    </div>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

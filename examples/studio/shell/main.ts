@@ -196,12 +196,12 @@ async function boot() {
   }
   let designing = false;
   /** One designer at a time, however often its button is pressed. */
-  function design(id?: string, building=false) {
+  function design(id?: string, building:boolean|'vehicle'=false) {
     if (designing || playing) return;
     designing = true;
     run(async () => {
       try {
-        const saved = building
+        const saved = building==='vehicle' ? await (await import('../vehicles/editor')).editVehicle(p,id,commit) : building
           ? await (await import('../buildings/editor')).editBuilding(p, id, commit)
           : await (await import('../trees/editor')).editTree(p, id, commit);
         shelf.request(saved ?? id);
@@ -502,6 +502,8 @@ async function boot() {
       fields.append(
         make('strong', p.manifest.documents[current].name),
         make('p', 'Select an object in the tree or view.'),
+        choice('Time of day', [['day', 'Day'], ['evening', 'Evening']], layout.evening === true ? 'evening' : 'day',
+          value => edit('Set time of day', d => { if (value === 'evening') d.evening = true; else delete d.evening; })),
       );
       if ('tiles' in layout) {
         fields.append(
@@ -548,7 +550,50 @@ async function boot() {
         button('Delete', remove, '', 'danger'),
       ),
     );
-    if (ids.size === 1) properties(fields, p, layout, n, edit);
+    if (ids.size === 1) {
+      if (!n.group && !n.light) fields.append(button('Material shelf', () => {
+        drawer();
+        const doc = current;
+        run(async () => {
+          el('saved').textContent = 'Preview';
+          const result = await (await import('./finish')).finishShelf(p, view, n.id);
+          el('saved').textContent = 'Saving…';
+          if (!result) return;
+          await commit('Apply material', async (draft) => {
+            const data = (await draft.read(doc)) as Layout;
+            const target = nodes(data).find((o) => o.id === result.id);
+            if (!target) throw Error('The object was removed.');
+            delete target.preset;
+            if (result.coats) target.surface.coats = result.coats;
+            else delete target.surface.coats;
+            if (result.preset) await draft.add('material', result.preset.id, result.preset);
+            await draft.write(doc, data);
+          });
+        });
+      }, '', 'primary'));
+      fields.append(button(n.effect ? 'Edit ' + (typeof n.effect.name === 'string' ? n.effect.name.toLowerCase() : 'effect') : 'Effects designer', () => {
+        drawer();
+        const doc = current;
+        run(async () => {
+          el('saved').textContent = 'Preview';
+          const result = await (await import('../effects/editor')).designFire(n.effect, label(n));
+          if (result === undefined) return;
+          el('saved').textContent = 'Saving…';
+          await commit(result ? 'Attach effect' : 'Remove effect', async (draft) => {
+            const data = (await draft.read(doc)) as Layout;
+            const target = nodes(data).find(o => o.id === n.id);
+            if (!target) throw Error('The object was removed.');
+            if (result) target.effect = result;
+            else {
+              delete target.effect;
+              delete target.effectRule;
+            }
+            await draft.write(doc, data);
+          });
+        });
+      }));
+      properties(fields, p, layout, n, edit);
+    }
     else
       fields.append(
         make('strong', ids.size + ' selected'),
@@ -1057,6 +1102,7 @@ async function boot() {
       { label: 'Trail valley', value: 'world' },
       { label: 'Coastal island', value: 'island', note: 'Nine tiles, a jetty and a beacon' },
       { label: 'Building designer', value: 'building', note: 'Shape and save a house, shop or tower' },
+      { label: 'Vehicle designer', value: 'vehicle', note: 'Shape, test drive and save a vehicle' },
       { label: 'Tree designer', value: 'trees', note: 'Grow an editable model from a seed' },
       { label: 'Three trees', value: 'grove', note: 'Walk through a grove and paint more trees' },
       { label: 'HUD & menu', value: 'hud', note: 'Race display and settings' },
@@ -1075,6 +1121,7 @@ async function boot() {
       return;
     }
     if (kind === 'building') return design(undefined, true);
+    if (kind === 'vehicle') return design(undefined,'vehicle');
     if (kind === 'trees') return design();
     if (kind === 'grove') return run(async () => {
       const { threeTrees } = await import('../trees/sample');

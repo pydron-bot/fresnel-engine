@@ -1,12 +1,12 @@
 # Documentation: contents, rules and steps
 
-A plan. The reader at `/docs/` is built and shows 31 guides that existed already. No new page has been written: the owner sees this outline first.
+What the reader at `/docs/` holds, the rules for its pages, and what comes next. Releases 1 and 2 below are written. The phone reading check is still open.
 
 Learn stays the [API reference](learning.md). The reader is made from the Markdown in this repository; [docs/site.json](../site.json) says which files are in it and in what order. Everything here also reads on GitHub.
 
 ## Contents
 
-The number is the release of the documentation. **(there)** means the guide exists and is in the reader now. **(waits)** means a branch with the feature must land first.
+The number is the release of the documentation. Everything from releases 1 and 2 is in the reader. So is what is marked **(there)**. **(waits)** means a branch with the feature must land first.
 
 ### Start
 
@@ -20,7 +20,7 @@ The number is the release of the documentation. **(there)** means the guide exis
 | Part | 1 | 2 | 4 |
 | --- | --- | --- | --- |
 | How it works | How a frame is made, with pause and slow motion | The renderer. Architecture (there). Fresnel inside your three.js project | |
-| World | | Sky and clouds. Weather and time. Ground and plants. Water (waits). Ground that remembers (waits). Buildings from rules (waits) | Trees in code. A city from a map file. A large streamed world |
+| World | | Sky and clouds. Weather and time. Ground and plants. Open water, liquids, a planet, flocks and ground that remembers (there). Buildings from rules (there) | Trees in code. A city from a map file. A large streamed world |
 | Picture | | Write an effect. Explosions, fire and particles | Many lights. Shadows and bounced light. Lens and grade. Far objects. See the player behind walls |
 | People and vehicles | | Your own character. Animation (there). Which vehicle to use | Damage and stunts. Falls and balance |
 | Physics and AI | Walls, rays and triggers. Rigid bodies and joints (there) | Things that break (there). Finding the way, and senses (there). Traffic and crowds | People who react. Street things. Animals and flocks |
@@ -31,12 +31,12 @@ The number is the release of the documentation. **(there)** means the guide exis
 ### Make a game in Studio
 
 - 1: Which editor changes what, with the road editor inside Curbside as a column of its own.
-- 3, there now: Projects. Components and prefabs. Characters and motion. Guards. Trees. Missions. Stories. HUD and menus. Music. Work together. Publish. Export from a script.
-- 3, new: The scene editor. Worlds of many tiles. Your own script. Materials and shader graphs. Towns, land and buildings (waits).
+- 3, there now: Projects. Components and prefabs. Characters and motion. Guards. Trees. Your own script. Missions. Stories. HUD and menus. Music. Work together. Publish. Export from a script.
+- 3, new: The scene editor. Worlds of many tiles. Materials and shader graphs. Land and buildings (waits).
 
 ### Change a game
 
-- 1: Change a Curbside town and put it in the game. Make a TETHER arena.
+- 1: Make a town of your own. Change a Curbside town and put it in the game. Make a TETHER arena.
 - 3, there now: A mission in Director. Add a place, an event, a song. Roads between towns. Host TETHER rooms. TETHER on its own. Read a whole game: Storm Rescue.
 - 3, new: How Curbside is built. Jobs, races and frenzies, every field. Add a car. Add a weapon. How TETHER is built. Tune a weapon. Vehicles, roles and music.
 
@@ -73,7 +73,7 @@ Work logs, plans and reports are not in the reader. A link to one leads to GitHu
 | After the three backticks | Meaning |
 | --- | --- |
 | `ts` | Compiles by itself |
-| `ts file=path#part` | A copy of a file, or of its `// #region part` |
+| `ts file=path#part` | A copy of a file, or of its `// #region part`. `npm run typecheck` reads that file |
 | `ts with=scene` | Compiles behind `scripts/docs/setup/scene.ts`, and the page says so |
 | `ts in=examples/curbside-city` | Compiles as a file of that folder |
 | `ts nocheck: why` | Not compiled. The number of these may only fall |
@@ -83,7 +83,7 @@ Work logs, plans and reports are not in the reader. A link to one leads to GitHu
 
 `words` in `docs/site.json` leads search from other names for a thing to ours: "pathfinding" finds the page on `NavMesh`. Add a new page there when people will ask for it by another word.
 
-The 16 guides that `tests/docsSnippets.test.ts` compiles keep plain `ts` blocks until release 2 replaces that test. A link alone on its line to a live page in `site.json` becomes a card with a picture.
+The 16 existing guides keep their plain `ts` blocks for `tests/docsSnippets.test.ts`. The reader also compiles marked blocks with `tests/docsSite.test.ts`. A link alone on its line to a live page in `site.json` becomes a card with a picture.
 
 ## Checks
 
@@ -94,12 +94,12 @@ The 16 guides that `tests/docsSnippets.test.ts` compiles keep plain `ts` blocks 
 ## Steps
 
 1. **The reader.** Done, but not linked from the front page.
-2. **The first game.** Six step files, played by a test from the packed engine, before any lesson text. A step of more than about 40 new lines is split. The site offers one zip, `/get/first-game.zip`, with the engine inside; the link check must know that address.
+2. **The first game.** Ten step files, played by a test from the packed engine, before any lesson text. A step of more than about 40 new lines is split. The site offers one zip, `/get/first-game.zip`, with the engine inside; the link check must know that address.
 3. **Safe Curbside export.** Studio adds the district plants to a draft and the game adds them again, so an exported City, Low Key or Northridge has them twice. Mark the plants in Studio and in drafts people already have, export them as their own list, and test that the order of props stays. Tests read a second City file today; delete that copy first.
-4. **Write release 1.** 18 new pages and two old ones. Lessons are written from the step files after those pass. Troubleshooting is linked from the end of every lesson.
+4. **Write release 1.** Done: 19 new pages. Lessons are written from the step files after those pass. Troubleshooting is linked from the end of every lesson.
 5. **Open the doors.** After the waiting branches land: a new top of README, the front page button, a "Guides" link and "Explained in" in Learn (only when the site is built whole), and the known mistakes in the Developer Guide and the catalog.
 6. **Read it on the iPhone, then announce it.**
-7. **Release 2: the engine.** Each part of the Developer Guide moves to its page, and leaves its heading and one line behind. Names that Storm Rescue uses must stay documented. Live scenes inside pages on a computer.
+7. **Release 2 covers the engine.** The [Developer Guide](../GUIDE.md) keeps its headings and points to the new pages and detailed integration notes. On a wide screen, **Run on this page** starts one scene at a time. Run `node scripts/docs/scene-smoke.mjs` on a whole site build. The quality tables come from `scripts/docs/quality.ts` during `npm run docs:sync`.
 8. **Release 3: Studio and the games**, written with the editing work, so that each new ability changes "Which editor changes what".
 9. **Release 4: the rest.** The build prints the supported exports that no page explains. That number may only fall.
 
@@ -107,6 +107,7 @@ A feature is finished when it has a live example, a page, a cost, its limits, an
 
 ## Facts the game pages must get right
 
+- A town made in Studio is played from its draft or its file. Only code puts it in the game's menu, and models of your own cannot go into it.
 - Curbside's start point can be edited, but the shipped City and Palmera start the car from code.
 - In the City, buildings have a district style in place of a sign, and turn in quarter turns.
 - Nobody should commit a map from Curbside's own road editor: it holds the roads to other towns and lacks the added plants.

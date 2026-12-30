@@ -39,6 +39,15 @@ export class PhonePacing {
     else this.monitor.sample(frameMs);
     return this.monitor.current.resolution;
   }
+  get resolution() {
+    return this.monitor.current.resolution;
+  }
+  carry() {
+    return this.monitor.snapshot();
+  }
+  carryOn(state: ReturnType<PhonePacing['carry']>) {
+    this.monitor.restore(state);
+  }
   get range() {
     return this.monitor.current.traffic;
   }

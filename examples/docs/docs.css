@@ -674,6 +674,14 @@ article > footer {
   min-width: 0;
   overflow-wrap: anywhere;
 }
+.code figcaption i {
+  font-style: normal;
+}
+@media (max-width: 559px) {
+  .code figcaption i {
+    display: none;
+  }
+}
 .code button {
   min-height: 44px;
   min-width: 58px;
@@ -787,7 +795,7 @@ td:last-child {
 .doors {
   display: grid;
   gap: 12px;
-  margin: 1.8em 0;
+  margin: 1.3em 0 1.8em;
 }
 .door {
   display: grid;
@@ -1379,5 +1387,33 @@ mark {
   p {
     orphans: 3;
     widows: 3;
+  }
+}
+
+.inline-scene {
+  display: none;
+}
+@media screen and (min-width: 901px) {
+  .inline-scene {
+    display: grid;
+    gap: 10px;
+    margin-bottom: 1em;
+  }
+  .inline-scene button {
+    justify-self: start;
+    color: var(--link);
+    background: var(--panel);
+    border: 1px solid var(--rule);
+    border-radius: 9px;
+    padding: 0 16px;
+    min-height: 44px;
+    cursor: pointer;
+  }
+  .inline-scene iframe {
+    border: 1px solid var(--rule);
+    border-radius: 12px;
+    width: 100%;
+    height: clamp(320px, 56vh, 600px);
+    background: #101923;
   }
 }

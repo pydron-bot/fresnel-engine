@@ -216,7 +216,25 @@ const observe = new ObserveSandbox({
 });
 const night = nightBrief(new NightCircuit({ getItem: () => null, setItem: () => {}, removeItem: () => {} }, map as CurbsideMapId), () => {}, () => {});
 
-const SCREENS: Record<string, () => void> = {
+/** A test drive from Studio, with its way back to the editor. */
+async function testDrive(then: () => void): Promise<void> {
+  const here = location.href;
+  history.replaceState(null, '', '?map=custom&studio=town-quay');
+  await import('../../examples/studio/driveReturn');
+  history.replaceState(null, '', here);
+  front.pause.addCorner('Edit town', 'wrench', () => {});
+  then();
+  // It looks for its place five times a second.
+  await new Promise((done) => setTimeout(done, 300));
+}
+
+const SCREENS: Record<string, () => void | Promise<void>> = {
+  'drive-title': () => testDrive(() => SCREENS.title()),
+  'drive-car': () => testDrive(() => SCREENS['hud-busy']()),
+  'drive-foot': () => testDrive(() => SCREENS['hud-foot']()),
+  'drive-loading': () => testDrive(() => { document.body.dataset.scene = 'play'; SCREENS.loading(); }),
+  'drive-call': () => testDrive(() => { SCREENS.call(); document.body.dataset.scene = 'play'; }),
+  'drive-pause': () => testDrive(() => SCREENS.pause()),
   loading: () => { loader.show('compile'); loader.progress.set('compile', 0.4, '61 / 152'); },
   observe: () => { document.body.dataset.scene = 'play'; pad.setMode('car', false); observe.enter(new THREE.PerspectiveCamera()); },
   night: () => { document.body.dataset.scene = 'pause'; night.show(); },
@@ -285,6 +303,6 @@ function behaviour(): string[] {
 }
 
 const names = Object.keys(SCREENS);
-(window as unknown as { screens: unknown }).screens = { names, behaviour, pad, out, taps, activated, freshInsets: invalidateSafeInsets, show: (name: string) => { SCREENS[name](); paused = true; }, nav: (cmd: NavCommand) => { nav.push(cmd); front.update(); } };
+(window as unknown as { screens: unknown }).screens = { names, behaviour, pad, out, taps, activated, freshInsets: invalidateSafeInsets, show: async (name: string) => { await SCREENS[name](); paused = true; }, nav: (cmd: NavCommand) => { nav.push(cmd); front.update(); } };
 loader.hide();
 document.documentElement.dataset.ready = '1';

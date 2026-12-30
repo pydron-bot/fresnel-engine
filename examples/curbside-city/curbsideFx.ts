@@ -21,7 +21,7 @@
  */
 import * as THREE from 'three/webgpu';
 import { BlastPlume } from './blastPlume';
-import { CurbsideFlares } from './lampFlares';
+import { CurbsideFlares, type CloudsLetThrough } from './lampFlares';
 import type { FireVolume, FireVolumeExplosionOptions, FireVolumeStats } from '../../src/experimental/fireVolume';
 import {
   EffectsSystem,
@@ -211,7 +211,8 @@ export class CurbsideFx implements CurbsideFxSink {
   private calmWanted = VOLUME_CALM;
   private rng = 0x5eed1e;
 
-  constructor(tier: QualityTier) {
+  /** `clouds`: what 3D clouds let through of the sun's glare (`CurbsideSky3d.letThrough`). */
+  constructor(tier: QualityTier, clouds: CloudsLetThrough | null = null) {
     this.tier = tier;
     // Lights and scorches stay the game's own (analytic flashes, the decal batch): the effects draw, nothing else.
     this.system = new EffectsSystem({
@@ -223,7 +224,7 @@ export class CurbsideFx implements CurbsideFxSink {
       flipbooks: { capacityPerKind: tier === 'phone' ? 16 : tier === 'low' ? 20 : 32, kinds: CURBSIDE_FLIPBOOK_KINDS },
     });
     this.system.fires.maxLights = 0;
-    this.flares = new CurbsideFlares(tier, this.system);
+    this.flares = new CurbsideFlares(tier, this.system, clouds);
     this.plume = new BlastPlume(this.system.particles, this.system.settings.density);
   }
 

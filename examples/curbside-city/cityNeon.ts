@@ -13,10 +13,11 @@
  * crosses a 32 m cell to those within `range` of it, so a phone pays only for what is near.
  */
 import * as THREE from 'three/webgpu';
-import { abs, attribute, clamp, float, Fn, fract, floor, max, min, mix, mx_noise_float, positionLocal, positionWorld, select, sin, smoothstep, step, texture, uv, vec2, vec3, vec4, dot, length } from 'three/tsl';
+import { abs, attribute, clamp, float, Fn, fract, floor, max, min, mix, positionGeometry, positionLocal, positionWorld, select, sin, smoothstep, step, texture, uv, vec2, vec3, vec4, dot, length } from 'three/tsl';
 import { allAtOnce, type Steps } from '../../src/index';
+import { registerPrewarmTextures } from '../../src/webgpu/core/prewarmTextures';
 import { GROUND_FLOOR, wallLayout, getMapLotHeight, pixelGlyphRows, powerAt, worldLight, type CityMapFile, type MapLotDef } from '../../src/kits/urban/index';
-import { islandEnv } from './island/ubTsl';
+import { islandEnv, sheetV, ubNoise } from './island/ubTsl';
 import {
   AWNING_DEPTH,
   AWNING_HEIGHT,
@@ -256,11 +257,11 @@ function roofDetailMaterial(): THREE.MeshStandardNodeMaterial {
 
     // 1: Tar felt seams (0.95 m) + tar patches
     const tarSeam = float(1.0).sub(step(0.92, fract(wp.x.div(0.95))).mul(0.22));
-    const tarPatch = mx_noise_float(vec3(wp.div(3.2), 1.7)).mul(0.5).add(0.5);
+    const tarPatch = ubNoise(wp.div(3.2).add(vec2(1.7, 0.9)));
     const tarC = base.mul(tarSeam).mul(select(tarPatch.greaterThan(0.84), float(0.82), float(1.0)));
 
     // 2: Gravel speckle
-    const gravN = mx_noise_float(vec3(wp.mul(0.8), 2.3)).mul(0.5).add(0.5);
+    const gravN = ubNoise(wp.mul(0.8).add(vec2(2.3, 1.1)));
     const gravFine = fract(sin(dot(floor(wp.mul(8.0)) as N, vec2(12.9898, 78.233))).mul(43758.5453));
     const gravC = base.mul(float(0.86).add(gravN.mul(0.18)).add(gravFine.sub(0.5).mul(0.12)));
 
@@ -395,19 +396,22 @@ function shopWordAtlas(): THREE.CanvasTexture {
 function awningMaterial(atlas: THREE.Texture): THREE.MeshStandardNodeMaterial {
   const m = new THREE.MeshStandardNodeMaterial({ roughness: 1, metalness: 0 });
   m.name = 'curbside-awnings';
+  registerPrewarmTextures(m, atlas);
   m.colorNode = Fn(() => {
     const base = attribute('aTint', 'vec3') as N;
     const a = attribute('aNeon', 'vec4') as N;
-    const l = positionLocal as N;
+    // (Not `positionLocal`: that has the awning's place in the town in it by now.)
+    const l = positionGeometry as N;
     const width = a.w;
-    const stripes = fract(a.y.mul(0.5)).mul(2);
+    // (Odd is striped. Half a step off, as 2 arrives as 1.99999 at some pixels.)
+    const stripes = step(0.5, fract(a.y.add(0.5).mul(0.5)));
     const north = step(1.5, a.y);
-    const p = vec2(l.x.mul(width), l.z.mul(AWNING_DEPTH)).toVar();
+    const at = vec2(l.x.mul(width), l.z.mul(AWNING_DEPTH));
     const cream = vec3(0.8, 0.76, 0.66);
-    const c = mix(base, cream, stripes.mul(step(0.5, fract(p.x.div(0.7))))).toVar();
-    c.assign(mix(c, base.mul(0.7), step(AWNING_DEPTH * 0.5 - 0.09, p.y)));
+    const c = mix(base, cream, stripes.mul(step(0.5, fract(at.x.div(0.7))))).toVar();
+    c.assign(mix(c, base.mul(0.7), step(AWNING_DEPTH * 0.5 - 0.09, at.y)));
     // Read upright on screen: a north-facing awning's name is turned round.
-    p.assign(select(north.greaterThan(0.5), p.negate(), p));
+    const p = at.mul(select(north.greaterThan(0.5), float(-1), float(1)));
     const len = a.z;
     const cols = len.mul(6).sub(1);
     const cwid = min(float(0.1), width.sub(0.4).div(max(cols, 1)));
@@ -417,10 +421,8 @@ function awningMaterial(atlas: THREE.Texture): THREE.MeshStandardNodeMaterial {
     const inWord = step(0, x).mul(step(x, cols)).mul(step(0, y)).mul(step(y, 7)).mul(step(0.5, len)).mul(step(0.45, l.y));
     c.assign(mix(c, base, inWord.mul(stripes)));
     const ink = select(dot(base, vec3(0.3, 0.55, 0.15)).greaterThan(0.4), vec3(0.05, 0.05, 0.06), cream);
-    // The atlas: character cell = 6 columns; row = the word; flipped v (canvas top row is v = 1).
-    const u = x.div(6).div(ATLAS_CHARS);
-    const v = float(1).sub(a.x.add(float(1).sub(y.div(7))).div(SHOP_WORDS.length));
-    const glyph = texture(atlas, vec2(u, v)).r;
+    // The atlas: character cell = 6 columns; row = the word. The letters' feet are toward the street (y = 7).
+    const glyph = texture(atlas, vec2(x.div(6).div(ATLAS_CHARS), sheetV(a.x, y.div(7).oneMinus(), SHOP_WORDS.length))).r;
     c.assign(mix(c, ink, inWord.mul(smoothstep(0.35, 0.65, glyph))));
     return vec4(c, 1);
   })();
@@ -649,7 +651,7 @@ function addTrim(b: PlanBuilding, h: number, pitched: boolean, out: Item[]): voi
       const at = i * bay - (alongX ? w : d) / 2;
       const x = alongX ? cx + at : cx + ox * (w / 2 + 0.08);
       const z = alongX ? cz + oz * (d / 2 + 0.08) : cz + at;
-      out.push({ m: box(x, GROUND_FLOOR + 0.14, z, alongX ? 0.12 : 0.16, h - GROUND_FLOOR - 0.44, alongX ? 0.16 : 0.12), rgb: pale, neon: [ox, oz, 0, 0], cx, cz });
+      out.push({ m: box(x, GROUND_FLOOR + 0.14, z, alongX ? 0.12 : 0.16, h - GROUND_FLOOR - 0.44, alongX ? 0.16 : 0.12), rgb: pale, neon: [ox, oz, 1, 0], cx, cz });
     }
   }
 }
@@ -677,11 +679,13 @@ function contactMaterial(): THREE.MeshBasicNodeMaterial {
 function trimMaterial(): THREE.MeshStandardNodeMaterial {
   const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.8, metalness: 0 });
   m.name = 'curbside-building-trim';
-  // Undersides are in the shade of the ledge itself.
-  m.colorNode = Fn(() => vec4((attribute('aTint', 'vec3') as N).mul(mix(float(0.62), float(1), smoothstep(0, 0.35, positionLocal.y as N))), 1))();
+  const wall = attribute('aNeon', 'vec4') as N;
+  // A ledge is in its own shade below. (Its own height, not `positionLocal`: that has its place in the town in it.) A
+  // fin stands in the light from top to bottom.
+  const lit = max(smoothstep(0, 0.35, positionGeometry.y as N), wall.z);
+  m.colorNode = Fn(() => vec4((attribute('aTint', 'vec3') as N).mul(mix(float(0.62), float(1), lit)), 1))();
   // A ledge straddles the edge of its own wall's shadow, a texel or two wide: look the shadow up clear of the wall on
   // its sunny side and inside the building on its shaded side, or the edge shows as a row of dots.
-  const wall = attribute('aNeon', 'vec4') as N;
   const out = vec3(wall.x, 0, wall.y);
   m.receivedShadowPositionNode = (positionWorld as N).add(out.mul(select(dot(out, islandEnv.sunDir as N).greaterThan(0), float(0.3), float(-0.45)))) as N;
   return m;

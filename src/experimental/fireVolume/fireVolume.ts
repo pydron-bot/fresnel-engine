@@ -380,7 +380,7 @@ export class FireVolume {
   private rainSent = -1;
   private readonly smokeOut = new THREE.Color();
   private readonly baseBrightness = 1.15;
-  private readonly baseSootGlow = 0.55;
+  private readonly baseSootGlow = 0.22;
   private readonly baseSmokeDensity = 14.5;
 
   private constructor(options: FireVolumeOptions) {
@@ -430,7 +430,7 @@ export class FireVolume {
       },
       smoke: {
         dissipation: 0.11,
-        color: '#14161a',
+        color: '#1f2228',
         density: this.baseSmokeDensity,
         scattering: 0.22,
         shadowDensity: 8.5,

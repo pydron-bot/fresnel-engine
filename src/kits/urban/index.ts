@@ -194,12 +194,14 @@ export {
 } from '../../world/worldLight';
 export { HeadlightShadow } from '../../world/headlightShadow';
 // Hills under a flat simulation
-export { WorldLift, cullOn, liftOf, liftedGroundGeometry, standingPosition, type LiftGrid, type LiftedGroundOptions } from '../../world/worldLift';
+export { WorldLift, cullOn, isLifted, liftOf, liftedGroundGeometry, standingPosition, type LiftGrid, type LiftedGroundOptions } from '../../world/worldLift';
 // Windows with rooms behind them, and the sky's light on a world's materials
 export {
   FACADE_FEATURE,
   FRIEZE,
   GROUND_FLOOR,
+  facadeKindNode,
+  facadeWallOf,
   finishBuildings,
   finishBuildingSteps,
   finishFacadeMaterial,
@@ -412,6 +414,17 @@ export {
   type TrafficIncidentEvent,
   type PedestrianAgent,
 } from '../../ai/traffic';
+export {
+  HighwayTraffic,
+  HighwayRole,
+  HIGHWAY_STEP,
+  followAccel,
+  type HighwayRoad,
+  type HighwayRamp,
+  type HighwayKind,
+  type HighwayPlayer,
+  type HighwayOptions,
+} from '../../ai/highway';
 export {
   DEFAULT_CROWD_PROFILE,
   RAIN_THIN,

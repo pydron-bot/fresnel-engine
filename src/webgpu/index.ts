@@ -46,7 +46,13 @@ export * from './post/vrs';
 // ---- Sky: physical atmosphere, volumetric clouds, froxel fog, sky lighting
 export * from './sky/atmosphere';
 export { applyRainbow, RainbowChance, rainbowSunFactor, type RainbowChanceOptions, type RainbowStepInput } from './sky/rainbow';
-export * from './sky/clouds';
+// (By name: the panorama of clouds shares more of that file than is promised to anyone.)
+export {
+  buildCloudSystem, CLOUD_BASE, CLOUD_PRESETS, CLOUD_QUALITY_CLASSIC, CLOUD_QUALITY_DEFAULT, CLOUD_SKY_DEPTH, CLOUD_TOP, CLOUD_TYPES,
+  compositeCloudLayers, SKY_PROBE_RES, SKY_PROBE_SPACING, VolumetricCloudsNode,
+  type CloudLayer, type CloudLayerLook, type CloudPostUniforms, type CloudPresetConfig, type CloudQuality, type CloudSystem,
+  type CloudTypeLook, type CloudUniforms, type CloudUpdateOpts,
+} from './sky/clouds';
 export { Tornado } from './sky/tornado';
 export { StormBudget } from './sky/stormBudget';
 export type { StormWeather } from './sky/stormWeather';
@@ -95,11 +101,17 @@ export * from './foliage/foliageTiles';
 export * from './foliage/foliageKinds';
 export * from './foliage/foliageField';
 
-// ---- Lighting: probe GI, area/festoon lights, clustered forward lights, virtual shadow maps
+// ---- Lighting: probe GI, area/festoon lights, clustered forward lights, virtual shadow maps, baked light
 export * from './lighting/gi';
 export * from './lighting/advancedLights';
 export * from './lighting/clusteredLights';
 export * from './lighting/virtualShadowMaps';
+export * from './lighting/bakedLight';
+export {
+  type BakeBounds, type BakeBox, type BakedLightFile, type BakedProbeGridData, bakedFileGpuBytes, type BakeLamp, type BakeProbeGridSpec,
+  type BakeProbeRoom, bakeSceneHash, bakeSceneLight, type BakeSceneSpec, decodeFblt, encodeFblt, insetUvRect, isBakedLightStale,
+  probeGridReach, sampleProbeGrid,
+} from './lighting/lightBaker';
 
 // ---- Materials (Render Lab's BRDF/car/cloth/IK exhibits moved to examples/render-lab/exhibits/ in the 7.0 split)
 export * from './materials/opticalEffects';

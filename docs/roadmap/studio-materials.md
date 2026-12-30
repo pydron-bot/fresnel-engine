@@ -1,5 +1,7 @@
 # Studio Materials (Track 09)
 
+See the [Studio material shelf](studio-material-shelf.md) for the 44 finishes, face picker and weathering controls.
+
 Portable, validated material presets (`fresnel-material-v1`) and deterministic built-in procedural texture references for Fresnel Editor, Play mode, and streamed props.
 
 ## Procedural texture references

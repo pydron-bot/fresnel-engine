@@ -26,7 +26,8 @@ import { curbsideRampsFor, type RampMapSource } from '../examples/curbside-city/
 import { withFlameTrees } from '../examples/curbside-city/islandFlameTrees';
 import { LINKS, clearOfLinks, linksOf, withLinks } from '../examples/curbside-city/travel/links';
 import { clearRoom, moveTraffic, moved, plain, restorePlain } from '../examples/curbside-city/travel/carry';
-import { mostForTwo, roomFor } from '../examples/curbside-city/travel/room';
+import { Midnight } from '../examples/curbside-city/travel/midnight';
+import { mostForTwo, roomFor, roomForTwo } from '../examples/curbside-city/travel/room';
 import { FOG_FROM, COME_IN_AT, HAND_OVER_FROM, LONGEST_ROAD, STEP, STEP_BACK_AT, fogAt, onWayOut, roadAhead, stepBack, wayOut } from '../examples/curbside-city/travel/stretch';
 
 const load = (id: string): CityMapFile => JSON.parse(readFileSync(resolve(__dirname, `../examples/public/assets/curbside/maps/${id}.json`), 'utf8'));
@@ -445,6 +446,30 @@ describe('the stretch between', () => {
   });
 });
 
+describe('midnight on the way', () => {
+  it('counts each midnight once, whoever looks first', () => {
+    const m = new Midnight(22.6);
+    expect(m.passed(23.98)).toBe(false);
+    // The clock moved on, and the place is left before its next step: that look counts the day, the step no second one.
+    expect(m.passed(0.01)).toBe(true);
+    expect(m.passed(0.01)).toBe(false);
+    expect(m.passed(0.05)).toBe(false);
+  });
+  it('is not a clock set by hand or on arrival', () => {
+    const m = new Midnight(23.9);
+    m.set(0.2);
+    expect(m.passed(0.21)).toBe(false);
+    m.set(23.5);
+    expect(m.passed(6)).toBe(false);
+  });
+  it('is counted before the save is handed over', () => {
+    const game = readFileSync(resolve(__dirname, '../examples/curbside-city/game.ts'), 'utf8');
+    const store = game.slice(game.indexOf('  function store(): void {'), game.indexOf('  function carryTo('));
+    expect(store.indexOf('countDay()')).toBeGreaterThan(0);
+    expect(store.indexOf('countDay()')).toBeLessThan(store.indexOf('flushStorySave()'));
+  });
+});
+
 describe('what goes over', () => {
   it('carries numbers and switches, never the next map\'s own objects', () => {
     const car = { x: 1, vx: 12, airborne: false, body: { radius: 1 }, archetype: 'taxi', spin: NaN };
@@ -490,6 +515,10 @@ describe('what goes over', () => {
     expect(roomFor(300 * MB, null, true)).toBe(false);
     expect(roomFor(700 * MB, 8, false)).toBe(true);
     expect(mostForTwo(4, true)).toBeLessThan(mostForTwo(4, false));
+    // The device counts, not the picture: an iPhone on High once had a computer's room, and iOS closed the game.
+    const on = (tier: string, mb: number, isPhone: boolean, isIPad = false) => roomForTwo({ tier, renderer: { info: { memory: { total: mb * MB } } } } as never, { isPhone, isIPad });
+    expect([on('phone', 150, true), on('high', 150, true), on('high', 400, true), on('ultra', 400, true)]).toEqual([true, true, false, false]);
+    expect([on('medium', 400, false, true), on('medium', 700, false, true), on('high', 700, false)]).toEqual([true, false, true]);
   });
 });
 

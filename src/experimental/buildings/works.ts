@@ -1,3 +1,4 @@
+import { paneWidth } from './metric';
 import { sample, type Point } from './layout';
 import { design, parcel, tone, type Parts, type Design, type Parcel, type Wall } from './parcel';
 import { envelope } from './city';
@@ -41,10 +42,30 @@ export function factory(input: Partial<Design>) {
     envelope(m, p, { x: 0, z: r.hall, w, d, h, bays: r.docks + 1, finish: 'works' });
     envelope(m, p, { x: a + 12, z: -6 + r.shed, w: 13, d: 10, h: 6.6, bays: 3, finish: 'shed' }, 4);
     envelope(m, p, { x: -a - 10, z: 4 + r.office, w: 11, d: 9, h: 7.5, bays: 3, finish: 'shed' }, 8);
+    if (r.spacing && m.level === 2)
+      m.face(0x526876, [
+        [-a, h, z],
+        [a, h, z],
+        [a, h, z - d],
+        [-a, h, z - d],
+      ]);
     for (let j = 0; j < r.bays; j++) {
-      const x = -a + j * pitch,
-        l = x + pitch,
-        ridge = l - pitch * 0.17;
+      const tooth = r.spacing ? 5 : pitch,
+        start = -a + j * pitch,
+        x = start + (pitch - tooth) * 0.5,
+        l = x + tooth,
+        ridge = l - tooth * 0.17;
+      if (r.spacing && pitch > tooth && m.level < 2)
+        for (const [left, right] of [
+          [start, x],
+          [l, start + pitch],
+        ])
+          m.face(0x526876, [
+            [left, h, z],
+            [right, h, z],
+            [right, h, z - d],
+            [left, h, z - d],
+          ]);
       m.face(0x526876, [
         [x, h, z],
         [ridge, h + r.pitch, z],
@@ -129,14 +150,18 @@ export function millFront(c: Brush, p: Parcel, w: Wall, hour: number) {
     const left = j * pitch,
       x = left + pitch / 2;
     fill('#493d3a', left, 0, 0.21, w.height);
-    fill('#26313a', left + 0.39, 0.55, pitch - 0.76, 1.95);
+    const width = p.recipe.spacing ? paneWidth(p.recipe, false, !works) : pitch - 0.92;
+    if (p.recipe.spacing) fill('#26313a', x - width / 2 - 0.07, 0.55, width + 0.16, 1.95);
+    else fill('#26313a', left + 0.39, 0.55, pitch - 0.76, 1.95);
     // Glaze complete vertical lights. Narrow service buildings need fewer
     // uprights than an assembly bay at the same distance.
-    const panes = Math.max(2, Math.round((pitch - 0.88) / 1.18));
-    const a = (pitch - 0.88) / panes;
+    const span = p.recipe.spacing ? width + 0.04 : pitch - 0.88;
+    const panes = Math.max(2, Math.round(span / 1.18));
+    const a = span / panes,
+      start = p.recipe.spacing ? x - width / 2 : left + 0.46;
     for (let k = 0; k < panes; k++) {
       const lit = night && sample(p.recipe.seed, j * 43 + k + Math.round(w.width)) > 0.36;
-      fill(lit ? '#ffd789' : night ? '#24354e' : '#71919b', left + 0.46 + k * a, 0.66, a - 0.09, 1.72);
+      fill(lit ? '#ffd789' : night ? '#24354e' : '#71919b', start + k * a, 0.66, a - 0.09, 1.72);
     }
     if (works && w.front && j > 0) {
       fill('#22333b', x - 2.24, w.height - 5.1, 4.48, 4.13);

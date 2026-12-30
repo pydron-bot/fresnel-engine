@@ -222,14 +222,17 @@ jobs:
           - name: campaign and sound
             run: |
               npm run test:curbside:campaign
+              npm run test:curbside:race
               npm run test:curbside:sound
               npm run test:sound-space
           - name: touch
             run: |
               npm run test:curbside:detail
               npm run test:curbside:touch
-              npm run test:curbside:press -- --only hud --sizes owner,home
               npm run test:curbside:press -- --only menus --sizes owner
+          # (On its own: together with the three above, a slow machine ran out of time.)
+          - name: touch, the buttons in play
+            run: npm run test:curbside:press -- --only hud --sizes owner,home
           # What a house hides, a lamp that lies and the view from above have no glare.
           - name: lens flares
             run: npm run test:curbside:flares

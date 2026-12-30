@@ -33,7 +33,12 @@ import { NO_CUT, setShadowCut } from '../webgpu/core/shadowCut';
 import { declareTwinShape } from '../webgpu/core/twinShape';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { bakeTrack, type BakedTrack } from '../animation/bakedTrack';
-import { HUMANOID_BLEND } from './humanoid/body';
+import { characterSharedUniforms, crowdRim } from './crowdLight';
+import { LivelyFace, LivelyFaces, someFace, type FaceLook } from './livelyFaces';
+import { HUMANOID_BLEND, HUMANOID_VARIANT, variantTag } from './humanoid/body';
+import { faceFitOf, farFace, isHairPart, isHeadPart } from './humanoid/face';
+import type { HairStyle } from './humanoid/hair';
+import { FaceMotion } from './humanoid/faceMotion';
 import { HUMANOID_BONES, HUMANOID_GRIP_R, HUMANOID_UPPER_BONES } from './humanoid/rig';
 
 /** TSL node graphs mix many node types; typed loosely, checked by building them on both backends. */
@@ -567,6 +572,10 @@ export interface CharacterTemplate {
   palette: THREE.Color[];
   /** Held item's origin and axes in the `bone`'s frame (the humanoid's `gripR` node; legacy rigs: `armR`). */
   grip: { position: THREE.Vector3; quaternion: THREE.Quaternion; bone?: string };
+  /** Where a lively face goes (left out: the body has no near head it could stand in for). */
+  faceFit?: THREE.Matrix4;
+  /** The cut its own hair is nearest to, and whether what it wears there is a cap (`always`: whatever hair is picked). */
+  ownHair?: { cut: HairStyle; cap: boolean; always: boolean };
 }
 
 /**
@@ -581,6 +590,33 @@ export interface CharacterLodOptions {
   split: boolean;
   near?: number;
 }
+
+/**
+ * Lively faces in a crowd: the `count` people nearest to the eye, within `distance` m and drawn near, have a face that
+ * moves (`LivelyFaces`), all of them in one draw together; everyone else is drawn as before.
+ */
+export interface CharacterFaceOptions {
+  /** Default 4. */
+  count?: number;
+  /** Default 12. */
+  distance?: number;
+  /** Eyes, brows and a mouth for the small bodies farther off, 22 triangles each and no draw (default true). */
+  far?: boolean;
+}
+
+/** A face look's number is below this; from it on a lively face stands in for the head. */
+const LIVELY = 4;
+const HEAD_VARIANT = variantTag(HUMANOID_VARIANT.FACE, 0, 1, 2, 3);
+/** Picked by nobody: a lively face brings its own hair. */
+const NO_HAIR = 7, ANY_HAIR = variantTag(HUMANOID_VARIANT.HAIR, 0, 1, 2, 3, 4, 5, 6);
+/** `CrowdLook.hair` as a cut, and each cut as the still hair that is most like it. */
+const CUT_OF: readonly (HairStyle | null)[] = [null, 'buzz', 'curly', 'tied', 'none', 'long'];
+const STILL_OF: Readonly<Record<HairStyle, number>> = { none: 4, buzz: 1, parted: 0, curly: 2, long: 5, tied: 3, locs: 5, shaved: 0, thinning: 1 };
+/** The still head goes when a lively face stands in; what a face wears stays. */
+const withLively = (variant: number, headPart: boolean): number => {
+  if (headPart && variant < 0) return HEAD_VARIANT;
+  return variant >> 8 === HUMANOID_VARIANT.FACE ? variant | ((variant & 15) << LIVELY) : variant;
+};
 
 const nearPeople: CharacterModel[] = [];
 /** Leave only the `most` closest of the people drawn near so; who was near before keeps the place against somebody up to 10 % closer. */
@@ -599,12 +635,7 @@ function capNear(batches: readonly CharacterBatch[], most: number): void {
 export type CharacterTemplateInput = Omit<CharacterTemplate, 'bank' | 'runSpeed' | 'grip'> &
   Partial<Pick<CharacterTemplate, 'bank' | 'runSpeed' | 'grip'>> & { clips?: THREE.AnimationClip[] };
 
-/** Lighting shared by every character batch (TSL uniforms: set `.value`). */
-export const characterSharedUniforms = {
-  uNight: uniform(0),
-  uSkyTint: uniform(new THREE.Color('#bcd2ff')),
-  uLampColor: uniform(new THREE.Color('#ffb866')),
-};
+export { characterSharedUniforms };
 
 /**
  * Crowd vertex/fragment graph: bone-from-texture skinning, variant culling and the outfit / pattern / rim shading,
@@ -661,12 +692,7 @@ function buildCrowdNodes(crowdTex: N, boneCount: N, rowOffset: N): { position: N
   const vBody = varying(body);
 
   const color = vec4(crowdPattern(vPart.rgb, vAccent, vPattern, vBody).mul(vPart.a), 1);
-  const u = characterSharedUniforms;
-  const crN = normalize(vWorldN);
-  const crV = normalize(cameraPosition.sub(positionWorld));
-  const rim = pow(max(float(1).sub(clamp(dot(crN, crV), 0, 1)), 1e-6), 2.8).mul(clamp(crN.y.mul(0.5).add(0.5), 0.25, 1.0));
-  const rimCol = mix(u.uSkyTint.mul(0.14), mix(u.uSkyTint, u.uLampColor, 0.45).mul(0.28), u.uNight);
-  const emissive = vec3(vFlash).add(rimCol.mul(rim));
+  const emissive = vec3(vFlash).add(crowdRim(vWorldN));
   return { position, normal, color, emissive };
 }
 
@@ -762,6 +788,8 @@ export class CharacterBatch {
   readonly farMesh: THREE.InstancedMesh;
   /** Distance LOD (null: everyone near). */
   lod: CharacterLodOptions | null = null;
+  /** Eyes, brows and a mouth for the far bodies too. Set it before the body is loaded. */
+  farFaces = false;
   readonly models: CharacterModel[] = [];
   readonly shown: CharacterModel[] = [];
   live = 0;
@@ -1053,6 +1081,10 @@ export class CharacterBatch {
       return o ? boneAt(o) : -1;
     };
     let hand: THREE.Vector3 | null = null;
+    let faceFit: THREE.Matrix4 | undefined, farHead: { geo: THREE.BufferGeometry; bone: number } | null = null;
+    const named = (part: RegExp): boolean => meshes.some((m) => m.userData?.lod === 0 && part.test(m.name));
+    const faceMade = named(/(^|_)head$/), wears = named(/(^|_)peak$/);
+    const ownHair = { cut: (named(/(^|_)ponytail$/) ? 'tied' : named(/(^|_)hairback$/) ? 'long' : named(/(^|_)hair$/) || named(/(^|_)cap$/) ? 'parted' : 'none') as HairStyle, cap: wears, always: named(/(^|_)capband$/) };
     for (const mesh of meshes) {
       const bone = mesh.parent ?? scene;
       const b = boneAt(bone);
@@ -1072,11 +1104,26 @@ export class CharacterBatch {
         geo.computeBoundingBox();
         hand = geo.boundingBox!.getCenter(new THREE.Vector3()).applyMatrix4(local.copy(bone.matrixWorld).invert());
       }
-      const variant = typeof mesh.userData?.variant === 'number' ? mesh.userData.variant : -1;
-      tagCharacterGeometry(geo, b, slot, variant, /arm/i.test(bone.name), humanoidBone);
+      const headPart = mesh.userData?.lod === 0 && bone.name === 'head' && isHeadPart(mesh.name);
+      if (headPart && /(^|_)head$/.test(mesh.name)) {
+        geo.computeBoundingBox();
+        faceFit = faceFitOf(geo.boundingBox!, new THREE.Matrix4());
+      }
       const lod = mesh.userData?.lod;
+      if (lod === 1 && bone.name === 'head' && /(^|_)head(_far)?$/.test(mesh.name)) farHead = { geo, bone: b };
+      const tagged = withLively(typeof mesh.userData?.variant === 'number' ? mesh.userData.variant : -1, headPart);
+      // Hair without a tag, on a body with one cut only: there for every pick but none.
+      const variant = tagged < 0 && lod === 0 && faceMade && !wears && isHairPart(mesh.name) ? ANY_HAIR : tagged;
+      tagCharacterGeometry(geo, b, slot, variant, /arm/i.test(bone.name), humanoidBone);
       if (lod !== 1) nearParts.push(geo);
       if (lod !== 0) farParts.push(lod === 1 ? geo : geo.clone());
+    }
+
+    if (this.farFaces && farHead && faceFit) for (const { slot, shade, geometry } of farFace(farHead.geo, faceFit)) {
+      const count = geometry.getAttribute('position').count;
+      geometry.setAttribute('color', new THREE.BufferAttribute(new Float32Array(count * 3).fill(shade), 3));
+      tagCharacterGeometry(geometry, farHead.bone, SLOTS.indexOf(slot), -1, false);
+      farParts.push(geometry);
     }
 
     const mergeParts = (parts: THREE.BufferGeometry[]): THREE.BufferGeometry | null => {
@@ -1104,6 +1151,8 @@ export class CharacterBatch {
       runSpeed,
       palette,
       grip: gripFrame(scene, hand),
+      faceFit,
+      ownHair,
     };
 
     this.boneCount = bones.length;
@@ -1222,6 +1271,10 @@ export interface CharacterPoser {
   pose(dt: number, clips: Pose, rig: THREE.Object3D): void;
 }
 
+/** Seeds for faces: apart from any random numbers a game draws. */
+let facesMade = 1, bornSoFar = 0;
+const faceM = new THREE.Matrix4();
+
 export class CharacterModel {
   readonly root = new THREE.Group();
   readonly body = new THREE.Group();
@@ -1237,6 +1290,13 @@ export class CharacterModel {
   lodHeld = false;
   /** Distance from the LOD eye at the last flush (m). */
   lodDistance = 0;
+  /** A lively face stands in for the head this frame (set by {@link CharacterBodies.flushAll}). */
+  lively = false;
+  private motion: FaceMotion | null = null;
+  /** Its own face, besides the outfit's skin and hair. Like the outfit it stays through {@link reset}. */
+  faceLook: Omit<FaceLook, 'skin' | 'hair'> = {};
+  /** What a face has that nobody described. */
+  private born: Omit<FaceLook, 'skin' | 'hair'> | null = null;
 
   private template: CharacterTemplate | null = null;
   private rig: THREE.Object3D | null = null;
@@ -1303,6 +1363,31 @@ export class CharacterModel {
     this.idleStyle = Math.floor(this.idleTime * 37) % IDLE_CLIPS.length;
     this.root.add(this.body);
     this.setOutfit(outfit);
+  }
+
+  /** Mood, speech and where the eyes go; shown while the person is among the nearest ({@link CharacterFaceOptions}). */
+  get face(): FaceMotion {
+    return (this.motion ??= new FaceMotion(facesMade++));
+  }
+
+  /** Can a lively face stand in for this body's head? */
+  get hasFace(): boolean {
+    return this.template?.faceFit !== undefined;
+  }
+
+  /** Dress a lively face as this person and put it where the head was drawn. */
+  wearFace(face: LivelyFace): void {
+    const t = this.template, head = t?.boneNames.indexOf('head') ?? -1;
+    if (!t?.faceFit || head < 0) return;
+    face.fit.copy(t.faceFit);
+    this.born ??= someFace((bornSoFar = (bornSoFar + 1) | 0));
+    const still = this.outfit.look?.hair ?? 0, own = t.ownHair, hat = (this.outfit.look?.hat ?? 0) > 0 || !!own?.always || (!!own?.cap && still === 0);
+    face.setLook({ skin: this.palette[0], hair: this.palette[1], ...this.born, ...this.faceLook });
+    face.setHair(this.faceLook.hairStyle ?? CUT_OF[still] ?? own?.cut ?? 'none', hat ? 1 : 0);
+    face.flash = this.flashTime > 0 ? 0.9 : 0;
+    faceM.multiplyMatrices(this.instanceMatrix, this.bones[head].matrixWorld);
+    if (t.bindInverse) face.place(faceM, t.bindInverse[head]);
+    else face.matrix.multiplyMatrices(faceM, face.fit);
   }
 
   get bodyKind(): BodyKind {
@@ -1452,6 +1537,7 @@ export class CharacterModel {
 
   update(dt: number, groundSpeed: number, down = false, downLeft = Infinity, visible = true): void {
     if (!(dt > 0)) dt = 0;
+    if (!this.lively) this.motion?.wait(dt);
     this.flashTime = Math.max(0, this.flashTime - dt);
     this.staggerTime = Math.max(0, this.staggerTime - dt);
     this.hailTime = Math.max(0, this.hailTime - dt);
@@ -1727,6 +1813,8 @@ export class CharacterModel {
     this.show = null;
     this.reshow = false;
     this.poser = null;
+    this.lively = false;
+    this.motion?.reset();
     this.body.rotation.x = 0;
     this.body.position.y = 0;
   }
@@ -1762,8 +1850,10 @@ export class CharacterModel {
     }
     data[o] = this.flashTime > 0 ? 0.9 : 0;
     const look = this.outfit.look;
-    data[o + 1] = look?.hair ?? 0;
-    data[o + 2] = (look?.hat ?? 0) + 16 * (look?.face ?? 0);
+    const cut = this.faceLook.hairStyle, still = cut ? STILL_OF[cut] : (look?.hair ?? 0), own = this.template?.ownHair;
+    // (A cap in the place of hair stays on.)
+    data[o + 1] = this.lively && !(own?.cap && still === 0) ? NO_HAIR : still;
+    data[o + 2] = (look?.hat ?? 0) + 16 * ((look?.face ?? 0) + (this.lively ? LIVELY : 0));
     data[o + 3] = (look?.back ?? 0) + 8 * (look?.pattern ?? 0);
   }
 
@@ -2055,13 +2145,26 @@ export interface CharacterBodiesOptions {
   lod?: CharacterLodOptions | null;
   /** Motions a body has besides those in its file, for {@link CharacterModel.perform}. */
   moreClips?: (kind: BodyKind, rig: THREE.Object3D) => readonly THREE.AnimationClip[];
+  /** Faces that move for the people nearest (needs an eye and `dt` in `flushAll`); default none. */
+  faces?: CharacterFaceOptions | null;
 }
+
+const byDistance = (a: CharacterModel, b: CharacterModel): number => a.lodDistance * (a.lively ? 0.9 : 1) - b.lodDistance * (b.lively ? 0.9 : 1);
 
 export class CharacterBodies {
   readonly batches: Record<BodyKind, CharacterBatch>;
   readonly batchList: readonly CharacterBatch[];
   readonly heldWeapons: HeldWeapons;
   readonly contactShadows: ContactShadows;
+  /** The faces that move, when {@link CharacterBodiesOptions.faces} asks for them. A player drawn otherwise may add theirs. */
+  readonly faces: LivelyFaces | null = null;
+  private readonly crowdFaces: LivelyFace[] = [];
+  private readonly faceReach: number = 0;
+  private readonly facing: CharacterModel[] = [];
+  /** Whose each of `crowdFaces` is. */
+  private readonly wearers: (CharacterModel | undefined)[] = [];
+  /** How many of the crowd have a face that moves: up to the count asked for at the start. */
+  faceCount = 0;
 
   constructor(
     scene: THREE.Scene,
@@ -2095,6 +2198,58 @@ export class CharacterBodies {
     scene.add(this.heldWeapons.mesh);
     this.contactShadows = new ContactShadows(opts.shadowCapacity ?? 256, opts.shadowLift);
     scene.add(this.contactShadows.mesh);
+    if (opts.faces) {
+      if (opts.faces.far !== false) for (const b of this.batchList) b.farFaces = true;
+      const count = opts.faces.count ?? 4;
+      this.faceCount = count;
+      this.faceReach = opts.faces.distance ?? 12;
+      this.faces = new LivelyFaces(count + 1);
+      this.faces.mesh.castShadow = opts.castShadows ?? true;
+      for (let i = 0; i < count; i++) {
+        this.crowdFaces.push(this.faces.add(new LivelyFace({ skin: 0x808080, hair: 0x808080 })));
+        this.wearers.push(undefined);
+      }
+      scene.add(this.faces.mesh);
+    }
+  }
+
+  /** Who gets a lively face this frame: the nearest of those drawn near. */
+  private pickFaces(eye: THREE.Vector3Like | undefined): void {
+    const facing = this.facing;
+    // Who had one and is out of the picture now.
+    for (const m of facing) if (!this.batches[m.bodyKind]?.gathered.includes(m)) m.lively = false;
+    facing.length = 0;
+    for (const b of this.batchList) for (const m of b.gathered) {
+      const e = m.root.matrixWorld.elements;
+      if (eye) m.lodDistance = Math.hypot(e[12] - eye.x, e[13] - eye.y, e[14] - eye.z);
+      if (eye && !m.lodFar && m.hasFace && m.lodDistance < this.faceReach * (m.lively ? 1.1 : 1)) facing.push(m);
+      else m.lively = false;
+    }
+    facing.sort(byDistance);
+    const count = Math.min(this.faceCount, this.crowdFaces.length);
+    for (let i = count; i < facing.length; i++) facing[i].lively = false;
+    facing.length = Math.min(facing.length, count);
+    for (const m of facing) m.lively = true;
+  }
+
+  private moveFaces(dt: number): void {
+    // A person keeps the same face for as long as they have one, whoever of them is nearest: rows that changed places
+    // would look like heads that jump.
+    const { facing, wearers } = this;
+    for (let i = 0; i < this.crowdFaces.length; i++) if (wearers[i] && !facing.includes(wearers[i]!)) wearers[i] = undefined;
+    for (const m of facing) if (!wearers.includes(m)) {
+      const free = wearers.indexOf(undefined);
+      wearers[free] = m;
+      this.crowdFaces[free].fresh = true;
+    }
+    this.crowdFaces.forEach((face, i) => {
+      const m = wearers[i];
+      face.visible = m !== undefined;
+      if (!m) return;
+      m.wearFace(face);
+      m.face.update(dt, face, face.matrix);
+    });
+    this.faces!.update();
   }
 
   create(kind: BodyKind, outfit: Outfit = {}): CharacterModel {
@@ -2106,6 +2261,7 @@ export class CharacterBodies {
   }
 
   setCastShadows(cast: boolean): void {
+    if (this.faces) this.faces.mesh.castShadow = cast;
     for (const b of this.batchList) b.setCastShadows(cast);
   }
 
@@ -2122,19 +2278,23 @@ export class CharacterBodies {
 
   /**
    * Flush every character batch, held weapons, and optional extra vehicle contact shadows in one pass. `eye` (the
-   * camera's world position) drives the distance LOD; `frustum`: see {@link CharacterBatch.flush}.
+   * camera's world position) drives the distance LOD; `frustum`: see {@link CharacterBatch.flush}. `dt`: seconds since
+   * the last flush, for the faces.
    */
   flushAll(
     view?: CullBounds,
     appendExtraShadows?: (shadows: ContactShadows) => void,
     eye?: THREE.Vector3Like,
     frustum?: THREE.Frustum,
+    dt = 0,
   ): void {
     this.contactShadows.begin();
     for (const b of this.batchList) b.gather(view, eye, frustum);
     const near = this.batchList[0]?.lod?.near;
     if (eye && near !== undefined) capNear(this.batchList, near);
+    if (this.faces) this.pickFaces(eye);
     for (const b of this.batchList) b.writeRows(this.contactShadows);
+    if (this.faces) this.moveFaces(dt);
     this.heldWeapons.flush(this.batchList);
     if (appendExtraShadows) appendExtraShadows(this.contactShadows);
     this.contactShadows.end();
@@ -2144,5 +2304,6 @@ export class CharacterBodies {
     for (const b of this.batchList) b.dispose();
     this.heldWeapons.dispose();
     this.contactShadows.dispose();
+    this.faces?.dispose();
   }
 }
