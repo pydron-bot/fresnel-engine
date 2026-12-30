@@ -73,14 +73,23 @@ export function mountHud(host: HTMLElement, doc: HudDocument, options: HudOption
       el.style.outlineOffset = '';
     };
   }
+  const listValues = new WeakMap<HTMLElement, HudState[string] | undefined>();
   // Preserve focus and scroll when a live counter changes alongside a list.
   function refreshList(w: HudWidget, el: HTMLElement) {
+    const value = w.binding ? state[w.binding] : undefined;
+    if (listValues.has(el) && listValues.get(el) === value) return;
+    listValues.set(el, value);
     const rows = hudRows(w, state);
     const prior = el.querySelectorAll<HTMLElement>('[data-row]');
     if (prior.length === rows.length && rows.every((r, i) => prior[i].textContent === r)) return;
     const focused = Array.from(prior).findIndex((b) => b === document.activeElement);
     const top = el.scrollTop;
     for (const b of prior) b.remove();
+    function mark(b: HTMLElement, on: boolean) {
+      b.setAttribute('aria-pressed', String(on));
+      b.style.background = on ? '#205052' : '#142d41';
+      b.style.borderColor = on ? w.color : '#45617a';
+    }
     rows.forEach((text, index) => {
       const b = document.createElement(options.design ? 'div' : 'button');
       b.dataset.row = String(index);
@@ -91,7 +100,11 @@ export function mountHud(host: HTMLElement, doc: HudDocument, options: HudOption
       if (!options.design) {
         (b as HTMLButtonElement).type = 'button';
         highlight(b);
+        mark(b, state[w.id + '.index'] === index && state[w.id + '.label'] === text);
         b.onclick = () => {
+          const previous = el.querySelector<HTMLElement>('[aria-pressed=true]');
+          if (previous) mark(previous, false);
+          mark(b, true);
           state[w.id + '.index'] = index;
           state[w.id + '.label'] = text;
           refresh();
