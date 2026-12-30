@@ -1,5 +1,11 @@
 # Studio work log
 
+## 101 · Mơ Studio room tools · feat/mo-room-pieces · 562baec2
+
+- [Gaps, steps and example](https://github.com/pydron-bot/mo-game/blob/feat/mo-room-pieces/docs/studio/room-pieces.md). Night route edits the four fights and quiet stop before the Mirror. A new route cannot resume a checkpoint from a different order. Stage positions and sizes in the chapel and pavilion now drive the rendered blocks and collisions. Mirror Girl has an editable entrance. Level weather, wind and strength reach Play here and the game with one prewarmed batch.
+- Mơ 0.12.0 with the pinned engine, full 179 tests passed and production build passed. Touch route swap, reload, boss X=2 and rain with left wind passed in Play here on software WebGL 2 and WebGPU after giving the pickers explicit labels. Production WebGPU crossed five rooms after home, zero late compiles. Local proofs 101-gl4/night, stage and play.
+- The controls move the existing shapes. Arbitrary character replacement, rig binding, weather shaders and boss code still need source. The campaign keeps six stops, a teaching opener, a quiet room and the final boss. Tested route through archive and campaign compiler. No live campaign changed.
+
 ## 100 · Look before publishing · feat/studio-preflight · 0eb07b3c
 
 - [How to check an export](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-preflight/docs/roadmap/studio-publishing.md#check-the-web-files). Automatic before download, More → Check web export for a ZIP or HTML file, and fresnel preflight for those plus folders and JSON reporting. Finds missing, moved or misnamed scripts, wrong paths, unreadable game data, app files and large textures including those in GLBs.
