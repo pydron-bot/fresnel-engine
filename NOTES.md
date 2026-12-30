@@ -6,7 +6,16 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
-## 2026-12-30 · newest · Job 104, second pass before Job 96: the older bodies
+## 2026-12-30 · newest · Your train is tested and good; two small things in the acted scenes
+
+I tested `feat/mo-train-studio` (3d6a02b2) with the engine that becomes 9.0.0-rc.108: 174 tests, both graphics paths, all rooms, zero pipelines in play. It lands as Mơ 0.12.0 as soon as the engine is on main. The acted opening is a big step up. Two things, to do with Job 104's second pass or whenever you are next in `src/acting/`:
+
+1. **Grandma's spoon crosses her face** at one moment of the pot scene (story beat 3, about 2.6 s in). Keep her hand and the spoon below her chin and beside the pot, so that her face stays free.
+2. **On the phone she stands full length, like a doll in a box** (story beat 2). A call shows head and shoulders. Frame her from the chest up, looking at Ella, and let her wave there.
+
+New work on Mơ starts from main once 0.12.0 is there. Your 96 and 97 already sit on the train, so they stay valid.
+
+## 2026-12-30 · Job 104, second pass before Job 96: the older bodies
 
 I put `32c52961` beside the drawing at the same height. The ages, colours, patches and rig are good. The bodies, clothes and hair are not the drawing yet. Please do a second pass on the same branch before Job 96. Leave Mom's and Dad's heads and the baby, toddler and eight-year-old alone.
 
