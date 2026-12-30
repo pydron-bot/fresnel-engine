@@ -1555,6 +1555,31 @@ const shadows = createManyShadowsSystem('high');
 shadows.update(lights, movers);`,
     keywords: ['shadows', 'atlas', 'paged', 'pcss', 'headlights', 'street lamps', 'cached'],
   },
+  {
+    slug: 'portals',
+    title: 'Windows to elsewhere',
+    summary: 'Screen-size-budgeted live doorway between two worlds, 4 round-robin CCTV security screens, and 3 true planar car mirrors.',
+    area: 'Lighting',
+    layer: 'experimental',
+    icon: '🪞',
+    tint: 'linear-gradient(135deg,#0f2942,#0e7490)',
+    about: [
+      'Schedules every live mirror, CCTV feed, and walkable doorway under a strict per-frame draw budget (3/frame on High, 1/frame on Phone).',
+      'Toggle <b>After: Live / Before: Static</b> to compare frozen frames against round-robin live updates, or step straight through the snowy-pass↔beach doorway.',
+      'Surroundings use real engine spruce geometry, a roadside guardhouse, curved vehicles, and swaying palms.',
+    ],
+    cost: [
+      ['High (1280×720)', '16.7 ms median (3/f cap, door 384 px)'],
+      ['Phone (844×390)', '16.6 ms median (1/f cap, door 192 px)'],
+      ['Active views', '1 doorway + 4 CCTV + 3 planar car mirrors'],
+      ['Status', 'Trial (`src/experimental/portals`)'],
+    ],
+    snippet: `import { PortalSystem } from 'fresnel-engine/experimental';
+
+const portals = new PortalSystem('high');
+portals.renderAll(renderer, entries, Math.max(width, height), true);`,
+    keywords: ['portals', 'mirrors', 'cctv', 'rearview', 'doorway', 'budget', 'render target'],
+  },
 ];
 
 export function featureBySlug(slug: string): FeatureInfo {

@@ -14,6 +14,8 @@ import { clamp, float, Fn, positionWorld, pow, screenUV, texture, vec3, vec4 } f
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { PortalSystem, reflectPointAcrossPlane, transformThroughDoor, type PortalEntry, type PortalTier } from '../../../src/experimental/portals';
 import { buildVehicle } from '../../../src/experimental/vehicles';
+import { buildHyperTextureLibrary } from '../../../src/webgpu/foliage/hyperTextures';
+import { buildHyperSpeciesGeometry } from '../../../src/webgpu/foliage/hyperTrees';
 
 const params = new URLSearchParams(location.search);
 let tier: PortalTier = params.get('tier') === 'phone' ? 'phone' : 'high';
@@ -78,34 +80,57 @@ for (let z = -22; z <= 58; z += 6) {
   snowScene.add(d);
 }
 
-// Towering snow-capped peaks ringing the pass
-const rockMat = new THREE.MeshStandardMaterial({ color: 0x5d6c80, roughness: 0.92 });
-const capMat = new THREE.MeshStandardMaterial({ color: 0xf4f8fd, roughness: 0.85 });
+// Towering snow-capped peaks ringing the pass (multi-faceted craggy alpine ridges!)
+const rockMat = new THREE.MeshStandardMaterial({ color: 0x56677c, roughness: 0.92, flatShading: true });
+const capMat = new THREE.MeshStandardMaterial({ color: 0xf4f8fd, roughness: 0.85, flatShading: true });
 for (const [px, pz, r, h] of [
-  [-22, -32, 15, 22], [18, -36, 18, 28], [-28, 12, 16, 20], [26, 16, 15, 21],
-  [-8, 38, 19, 25], [16, 42, 14, 19], [0, -48, 22, 30],
+  [-22, -32, 16, 22], [18, -36, 20, 28], [-28, 12, 17, 20], [26, 16, 16, 21],
+  [-8, 38, 21, 25], [16, 42, 15, 19], [0, -48, 26, 30],
 ]) {
-  const m = new THREE.Mesh(new THREE.ConeGeometry(r, h, 7), rockMat);
+  const mGeo = new THREE.ConeGeometry(r, h, 11, 3);
+  const pos = mGeo.attributes.position as THREE.BufferAttribute;
+  for (let i = 0; i < pos.count; i++) {
+    const vx = pos.getX(i), vy = pos.getY(i), vz = pos.getZ(i);
+    if (vy < h * 0.45 && vy > -h * 0.48) {
+      const n = 1 + 0.14 * Math.sin(vx * 0.27 + pz) * Math.cos(vz * 0.29 + px);
+      pos.setX(i, vx * n); pos.setZ(i, vz * n);
+    }
+  }
+  mGeo.computeVertexNormals();
+  const m = new THREE.Mesh(mGeo, rockMat);
   m.position.set(px, h * 0.5 - 1, pz); snowScene.add(m);
-  const c = new THREE.Mesh(new THREE.ConeGeometry(r * 0.48, h * 0.46, 7), capMat);
+  const c = new THREE.Mesh(new THREE.ConeGeometry(r * 0.50, h * 0.44, 11), capMat);
   c.position.set(px, h * 0.74 - 1, pz); snowScene.add(c);
 }
 
-// Snow-dusted pine trees
-const pineTrunkMat = new THREE.MeshStandardMaterial({ color: 0x4b382a, roughness: 0.9 });
-const pineGreenMat = new THREE.MeshStandardMaterial({ color: 0x26483b, roughness: 0.9 });
-for (const [tx, tz, sc] of [
-  [-7.5, -6, 1.1], [8.5, -7, 1.2], [-9, 8, 1.0], [9.5, 10, 1.3],
-  [-6.8, 18, 1.15], [7.2, 22, 1.05], [-10, 28, 1.25], [10, 30, 1.1],
-  [-4.5, -14, 1.2], [6, -15, 1.1],
+// Real engine spruce trees (`buildHyperSpeciesGeometry`) + warm brick guardhouse beside the CCTV wall!
+const hyperLib = buildHyperTextureLibrary(tier === 'phone' ? 128 : 256, tier === 'phone' ? 128 : 256);
+const spruceSpec = buildHyperSpeciesGeometry('spruce', 0);
+const spruceLod = spruceSpec.lod[tier === 'phone' ? 2 : 1];
+const spruceMat = new THREE.MeshStandardMaterial({
+  map: hyperLib.foliageAtlas.albedo, alphaTest: 0.35, side: THREE.DoubleSide, roughness: 0.84,
+});
+for (const [tx, tz, sc, ry] of [
+  [-7.5, -6, 1.0, 0.2], [8.5, -7, 1.12, 1.4], [-9, 8, 0.95, 2.5], [9.5, 10, 1.18, 0.7],
+  [-6.8, 18, 1.05, 3.1], [7.2, 22, 0.98, 2.1], [-10, 28, 1.15, 0.9], [10, 30, 1.02, 4.0],
+  [-4.5, -14, 1.08, 1.8], [6, -15, 1.0, 0.4],
 ]) {
-  const tr = new THREE.Mesh(new THREE.CylinderGeometry(0.18 * sc, 0.28 * sc, 1.4 * sc, 7), pineTrunkMat);
-  tr.position.set(tx, 0.7 * sc, tz); snowScene.add(tr);
-  for (let tierI = 0; tierI < 3; tierI++) {
-    const cone = new THREE.Mesh(new THREE.ConeGeometry((1.45 - tierI * 0.34) * sc, (1.9 - tierI * 0.3) * sc, 7), tierI === 2 ? capMat : pineGreenMat);
-    cone.position.set(tx, (1.9 + tierI * 0.95) * sc, tz); snowScene.add(cone);
-  }
+  const tree = new THREE.Mesh(spruceLod, spruceMat);
+  tree.position.set(tx, 0, tz); tree.scale.setScalar(sc); tree.rotation.y = ry;
+  snowScene.add(tree);
 }
+// Roadside wooden guardhouse & timber fence posts framing the doorway and CCTV wall
+const boothTexC = document.createElement('canvas'); boothTexC.width = 256; boothTexC.height = 256;
+const bg = boothTexC.getContext('2d')!;
+bg.fillStyle = '#5c402c'; bg.fillRect(0, 0, 256, 256);
+bg.fillStyle = '#472f20'; for (let y = 0; y < 256; y += 22) bg.fillRect(0, y, 256, 3);
+bg.fillStyle = '#fbbf24'; bg.fillRect(72, 68, 112, 86);
+bg.strokeStyle = '#2d1c12'; bg.lineWidth = 8; bg.strokeRect(72, 68, 112, 86);
+const boothTex = new THREE.CanvasTexture(boothTexC); boothTex.colorSpace = THREE.SRGBColorSpace;
+const guardhouse = new THREE.Mesh(new THREE.BoxGeometry(3.4, 2.9, 3.2), new THREE.MeshStandardMaterial({ map: boothTex, roughness: 0.82 }));
+guardhouse.position.set(-4.35, 1.45, -3.4); snowScene.add(guardhouse);
+const ghRoof = new THREE.Mesh(new THREE.ConeGeometry(2.85, 1.35, 4), capMat);
+ghRoof.rotation.y = Math.PI / 4; ghRoof.position.set(-4.35, 3.52, -3.4); snowScene.add(ghRoof);
 
 // Falling snow particles
 const snowGeo = new THREE.BufferGeometry();
@@ -340,12 +365,15 @@ document.querySelectorAll('[data-view]').forEach((el) => {
   (el as HTMLButtonElement).onclick = () => applyView((el as HTMLElement).dataset.view as 'door' | 'mirrors' | 'cctv');
 });
 btnStep.onclick = stepThrough;
-btnLive.onclick = () => { liveMode = !liveMode; btnLive.textContent = liveMode ? 'Live Budgeted' : 'Static (Before)'; btnLive.className = liveMode ? 'on' : ''; };
+btnLive.onclick = () => { liveMode = !liveMode; btnLive.textContent = liveMode ? 'After: Live' : 'Before: Static'; btnLive.className = liveMode ? 'on' : ''; };
 btnTier.onclick = () => {
   tier = tier === 'high' ? 'phone' : 'high';
   portals.setTier(tier);
   btnTier.textContent = tier === 'high' ? 'Tier: High (3/f)' : 'Tier: Phone (1/f)';
 };
+btnLive.textContent = liveMode ? 'After: Live' : 'Before: Static';
+btnLive.className = liveMode ? 'on' : '';
+btnTier.textContent = tier === 'high' ? 'Tier: High (3/f)' : 'Tier: Phone (1/f)';
 applyView(currentView);
 btnStep.textContent = currentWorld === 'snow' ? 'Step → Beach' : 'Step → Snow';
 
