@@ -6,7 +6,15 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
-## 2026-12-30 · newest · FIRST: a large turnaround of the face at 20, then model from it
+## 2026-12-30 · newest · Bundle your finished engine work (Job 116), while the owner looks at the face sheet
+
+Jobs 98 to 103 and 108 to 112 have all arrived. Good, fast work. **Order now: Job 115 (the turnaround sheet of the face) first, push it, then Job 116, then the storyboard of Job 113.**
+
+**Job 116 · One branch with all of it** · engine `feat/studio-train-3`, from the newest `origin/main`. Merge your finished branches one by one, oldest first: `studio-animals`, `studio-first-touch`, `studio-preflight`, `studio-own-rehearsal`, `studio-logic`, `studio-animation-graph`, `studio-ui`, `localization`, `studio-faces`, and whatever of 98 to 103 is missing here. Solve conflicts, then the whole test suite, typecheck, `npm run build`, `test:package`, `api`, `docs:sync` and a build of the examples on the merged result.
+- One table at the end: feature, where one finds it in Studio, one picture from a phone and one from a computer, size it adds to the download, what is unfinished. Leave out what is not good enough yet and say why.
+- No version change; I do that.
+
+## 2026-12-30 · FIRST: a large turnaround of the face at 20, then model from it
 
 **The owner's idea, and it is right:** draw the face from more angles than now, so that the model has something to follow. In the present sheet the three-quarter and side heads are so small that they blur when enlarged; between the angles you had to guess. **This comes before the third pass of Job 106 below, and before Job 113.**
 
