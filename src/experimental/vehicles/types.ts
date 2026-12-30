@@ -157,7 +157,18 @@ export interface VehicleMetadata {
   wheelClearanceOk: boolean;
 }
 
+export interface WheelRange {
+  /** First vertex and exclusive end in combined, independent of the index order. */
+  first: number;
+  end: number;
+  axle: number;
+  /** Brake calipers follow steering only. */
+  spin: boolean;
+}
+
 export interface GeneratedVehicle {
+  /** Present on vehicles built by the rule generator. */
+  wheelRanges?: WheelRange[];
   kind: VehicleKind;
   look: VehicleLook;
   lod: VehicleLod;

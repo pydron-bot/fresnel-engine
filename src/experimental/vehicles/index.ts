@@ -7,3 +7,4 @@ export * from './geometry';
 export * from './presets';
 export * from './bodySurface';
 export * from './sculptors';
+export * from './wheelPose';

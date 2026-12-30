@@ -52,7 +52,7 @@ export async function editVehicle(project: GameProject, id: string | undefined, 
  <section class="bay">
  <button data-handle="length" aria-label="Length">↔</button><button data-handle="height" aria-label="Height">↕</button><button data-handle="wheelRadius" aria-label="Wheel radius">R</button>
  <div class="tools"><select aria-label="Detail"></select><button data-center>Reset view</button><button data-hide>Hide dots</button></div>
- <output hidden></output><div class="drivePad" hidden><button value="left" aria-label="Left">◀</button><button value="right" aria-label="Right">▶</button><button value="brake">Brake</button><button value="gas">Gas</button></div>
+ <output hidden></output><button data-profile hidden>Side view</button><div class="drivePad" hidden><button value="left" aria-label="Left">◀</button><button value="right" aria-label="Right">▶</button><button value="brake">Brake</button><button value="gas">Gas</button></div>
  </section>
  <aside><div class="starts"></div>
  <label>Name <input type=text maxlength=58></label>
@@ -254,6 +254,11 @@ export async function editVehicle(project: GameProject, id: string | undefined, 
   };
   const drive = find('[data-drive]');
   function setDrive(on: boolean) {
+    if (on) {
+      cancelAnimationFrame(frame);
+      frame = 0;
+      shop?.set(view(d, 'near'));
+    }
     driving = on;
     dialog.classList.toggle('driving', on);
     drive.textContent = on ? 'End drive' : 'Test drive';
