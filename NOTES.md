@@ -6,6 +6,27 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-29 · newest · The owner's answer to the family sheet: Grandma, and Ella's pants
+
+**"Grandma needs to look more Asian."** Compare with `docs/reference/grandma.jpg` in Mơ `main`, the owner's own drawing, which is there for exactly this. I had passed her, and that was wrong. She is a Vietnamese grandmother:
+
+| | Your sheet | The reference |
+|---|---|---|
+| Eyes | big, round, large dark pupils, heavy lashes | small, almond-shaped, soft lids that lie low over a narrow opening, gentle lines at the corners |
+| Nose | long, narrow, with a pointed tip | short and low, broad rounded tip, hardly any bridge |
+| Face | narrow, tapering to a pointed chin | wide, round and full, full cheeks, short round chin |
+| Hair | big loose curls standing out at the sides | smooth, neat, swept to the side, lying close, ends turned in at the jaw |
+| Neck | long and slim | short |
+| Glasses | round, black | flat rectangle with round corners, dark plum |
+
+Draw her with respect and affection: no slanted lines for eyes, no yellow skin, nothing exaggerated. She has character in her face, not a type.
+
+**Mom has the same fault**, seen by me: huge round eyes, skin too deep and orange. She is Grandma's daughter, and it should show: almond-shaped eyes with soft lids, a softer lower nose, a rounder face, warm light brown skin. Long dark waves stay. Ella stands between Mom and Dad, and her approved model stays as it is.
+
+**Ella wears black pants with the hoodie**, no blue jeans. It is in Mơ `main` 0.5.1 (`home.ts` 0x26242b, turn-up 0x3b3842, seam 0x4a4652). Take it into your model and into the sheet. The blink in `perform.ts` is shorter too (0.022).
+
+Paps, Dad and the red clip as in the note below. One new sheet with all five, and the large heads of Grandma and Mom next to each other from the front. Still no adults in 3D before the owner has said yes.
+
 ## 2026-12-29 · newest · Ella approved in direction, family sheet reviewed
 
 **Ella.** The owner on the head that changes with the angle: **"Better. Let's move on."** So the direction is settled. Build it in as described in the note below (blended morphs, the other side, dream outfit, phone), clean up the list, and then leave her alone unless the owner says something. No more rounds of measuring.
