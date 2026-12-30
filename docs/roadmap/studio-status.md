@@ -1,5 +1,16 @@
 # Studio work log
 
+## 94 · Fresnel feat/engine-train-studio · ee86fce3 from b07b89c9
+
+- Merged 85 through 92 individually, then feat/music-world including its camera and cloth dependencies. Focused tests after each merge passed (31, 3, 19, 10, 9, 4, 2, 8, 8). The first mission touch script went from blank to published ZIP, 325 points and replay. Three new direct cloth tests cover fabric materials, adaptive grid limits, colliders and a pinned skirt. The four API, learning and cloth files passed all 18 tests.
+- npm run api, docs:sync, build, test:package and typecheck passed. Typecheck needed NODE_OPTIONS=--max-old-space-size=5120 after exhausting the default 2 GiB. All 4,090 names import in the package check. No version change. rc.107 was still pending. Checking for it again later.
+- Job 95 is testing on 1a77c90b with Mơ feat/studio-ship plus the GPU branch f9e3ca73. The younger directory matches corrected main exactly.
+
+## 84 · Mơ feat/studio-ship · 6449b0a1 includes 29fc4755, 5ba537d6 and 79ca329a
+
+- Compiles the Family light settings with the project. The game reads them at launch. New from game restores them. Tested a real campaign ZIP in an isolated checkout. The installer validated nine levels and 25 pieces, built the game and passed 152 tests in 49 files before installing the candidate. The checked-in campaign is still empty.
+- Rebuilt the installed game. Both software WebGL 2 and WebGPU phone checks read back a 0.74 m radius and 8 sparks, a 4.25 m jetty, Morning star and the edited rim colour. Zero late pipelines in both runs. Local pictures in .studio-local/84-webgl/street.jpg and .studio-local/84-webgpu/street.jpg. See docs/studio/authoring.md for the trial commands.
+
 ## 94 · Integrating the engine branches · notes 1b210d21
 
 - Published the eight completed Fresnel branches named in the notes, feat/studio-job-85 through feat/studio-job-92. The commit IDs and individual checks are below. The local-only labels in those earlier entries are historical.
