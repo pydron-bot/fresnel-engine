@@ -6,6 +6,18 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-30 · newest · Five-angle head 3f32462 seen: accepted, with three small mends
+
+She is the girl in the drawing from almost everywhere now, and the turn is the right way to show it. Before the adults, mend only this:
+
+1. **The long lock on her left side.** From the front and just off it (turn, frames 5 and 6, and the front portrait) it leaves the head and stands out like the handle of a cup, with background showing between. In the drawing it falls close along the cheek and curls at the end. It should hang from the hair in every frame, and only the last third may swing free.
+2. **A tiny white loop** at the forehead hair in both full profiles: an open bit of ink line.
+3. **The far ear from the front** is a black slit. Give it the same soft inside as the near one.
+
+The outline of the crown is still a little angular from the side. Only if triangles are left over.
+
+I have not seen the family drawing and the rooms, they are still local on your side. The owner has been told that these need their own yes in your window.
+
 ## 2026-12-30 · newest · The "stone tile" is laminate with a tile pattern
 
 The owner: "It's actually laminate flooring". It goes for every floor called `tile` in the note below: front hall, kitchen, around the family table, laundry room, bathrooms. Same look from above, gray-brown stone squares with pale lines, but **printed on a flat, smooth floor**: no grooves, no bumps, no raised edges, a soft low shine, never glossy like polished stone. Not wood boards. The rooms and the carpet stay as listed. `docs/house.md` in `main` says so now, and the name in `house.json` stays `tile`.
