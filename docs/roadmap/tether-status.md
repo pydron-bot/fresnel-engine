@@ -2,6 +2,32 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-30 — `mo-game` Job 224 part two (`feat/j224-furniture` @ `62959d9`, off `0.7.0` / `5d39778`)
+
+Answering `origin/wip/tether-notes` (`a4b7e1ef`). Fast-forwarded `feat/j224-furniture` onto `0.7.0` (`5d39778`), preserving `src/house/paint.ts` (per-room wall colors from `docs/house.json`) and brighter morning hemisphere lighting completely intact.
+
+### All rooms sculpted and pushed in 2-room batches (`src/house/furniture.ts`, `src/house/furnitureRooms.ts`, `src/house/renderer.ts`, `src/house/textures.ts`)
+- **b1 (`e44ecc9`) — First 3 rooms polish + Family Table:** kitchen garland w/ red berries along upper cupboards, red hanging ribbons on wreaths, pale gray/white veined marble countertops & island, steel over-range microwave (cabinets raised cleanly above stove `z: 1.919..2.686`), unreadable colorful papers/abstract drawings & dot magnets on fridge front, potted green plants on dark `plant table`; living room **gold wreath above mirror** (never on glass) & **6 blank cream stockings** close together; family table sheer white sliding-door curtains + green garland w/ big dark red bow, candle-bulb chandelier w/ red baubles (`asPiece` `2.35 m`), lattice gray rug, sculpted wooden/office chairs, dual monitors/laptop; Ella's **corner-to-corner smooth gold east wall** w/ 5 white & gold paper flowers, gray ruffled curtains, white bow frame, round glass-drop ceiling lamp (`asPiece` `2.35 m`), **two short white wall shelves w/ plushies** & ribbon board attached to their fading walls, pink quilt & lush pink round rug.
+- **b2 (`d4012a2`) — Upstairs Hall + Parents' Bath & Toilet:** white corner bookcase w/ wordless books, red velvet chair w/ tucked teddy bear, framed glass shower enclosure, **hollow white tub**, double-sink marble vanity w/ 2 gooseneck faucets, wall-attached mirror w/ 4 frosted globes + blank paper notes + garland on fading south wall, chrome towel rack w/ folded pink & gray towels, reusable sculpted porcelain toilet.
+- **b3 (`d56c81b`) — Hall Bath + Parents' Room:** vanity/sink/faucet + hollow tub + wall-attached mirror (fading north wall), upholstered tufted bed & tall headboard w/ garland, nightstands w/ glowing lamps, chest of drawers, **heart-shaped dressing table mirror** + stool, photograph dresser w/ 2 blank sepia frames, TV cabinet & TV.
+- **b4 (`c6f0414`) — Guest Room + Mom's Closet:** gray striped bed, crystal-button white headboard, shelf desk + TV, black drawers, two wheeled pink craft carts, wall-attached tall mirror (fading south wall), 5 wrapping paper rolls in woven basket, chrome closet rods w/ hanging coats/dresses.
+- **b5 (`7661ff3`) — Front Hall + Dining Room:** bordered red doormat, glass display cabinet w/ inner dishes, plain 2-tray gray metal `small cart` (left plain per ambiguous-plan rule), dark bench, calm warm-wood `home altar` w/ brass candles & cross, bevelled dining tablecloth & 6 gray chairs.
+- **b6 (`ae3bd5d`) — Laundry + Downstairs Bath:** rounded front-loader washer & dryer w/ chrome-ring glass doors & dials, upper cabinets, 2-tier shoe rack w/ shoes & coat peg rail, downstairs vanity/sink/faucet + rose soap dish, wall-attached mirror (fading west wall), porcelain toilet.
+- **Batching (`62959d9`):** first capture caught south-edge draws over 70 (`dining 80d`, `hall 83d`, `back_hall 72d`, `bathroom 71d`, `guest 74d`, `upper_hall 74d`). Merged `dimVeils` into **1 draw/floor** (`roomIdx` + `activeRoomIdxU` in `maskNode`), merged the 3 glow pools into **1 draw**, and merged the 2 sky planes into **1 draw** — zero visual change, dropping every view **13–23 draws** below limit!
+
+### P1000 verification — ALL 14 views × Morning + Evening (`docs/proof/j224/`, 4 contact-sheet JPEGs `107–142 KB`)
+- **First floor (`1440p` WebGPU):** `48–61` draws (`≤ 70`), `113,389–114,361` tris (`≤ 140k`), `16.5–16.8 ms` median (`17.0–23.3 ms` p95), **`compiledAfterStart: 0`**, `0` errors.
+  - `living 48d 113k` · `family table 48d 113k` · `kitchen 53d 114k` · `dining 61d 114k` · `hall 60d 114k` · `back hall 53d 114k` · `laundry 50d 114k` · `bathroom 54d 114k`
+- **Upper floor (`1440p` WebGPU):** `42–52` draws (`≤ 70`), `81,076–83,302` tris (`≤ 140k`), `16.6–16.7 ms` median (`16.9–17.8 ms` p95), **`compiledAfterStart: 0`**, `0` errors.
+  - `ella 44d 81k` · `parents 42d 81k` · `guest 52d 83k` · `upper hall 52d 82k` · `parents bath 46d 81k` · `hall bath 50d 82k`
+- **Phone WebGL 2 (`844×390`):** `43–53` draws (`≤ 70`), `66,122–98,881` tris (`≤ 140k`), `16.6–16.7 ms` median (`17.1–18.9 ms` p95), **`compiledAfterStart: 0`**, `0` errors.
+- **Proof sheets (all 4 visually inspected after batching):** `j224-first-morning-1440p.jpg` (`142 KB`), `j224-first-evening-1440p.jpg` (`129 KB`), `j224-upper-morning-1440p.jpg` (`119 KB`), `j224-upper-evening-1440p.jpg` (`107 KB`).
+- **Tests & build:** `tsc --noEmit` 0 errors, `moHouse` 6/6, `moHousePaint` 2/2, `moHouseFaces` 3/3, `moChildAdapter` 1/1 (`15,000` / `14,988` / `29,990`), `vite build` `6.29 s`.
+
+Remaining on 20-minute `origin/wip/tether-notes` polling.
+
+---
+
 ## 2026-12-30 — `mo-game` Job 224: **`feat/j224a-small`** (`32e4563`) & **`feat/j224-furniture`** Commit 1 (`5126793`) (off `0.6.0` / `4ab080e`)
 
 Answering `origin/wip/tether-notes` (`ec88e2b7`). Kept all of `0.6.0`: `foldAway` + `asPiece`, windows/string lights attached to their wall, warm evening lighting, `HOME_VIEW`, `lookUp`, black pants, shorter blinks, strict `docs/house.json` carpet + flat smooth tile-patterned laminate floors, and smooth painted accent walls with low white baseboards.
