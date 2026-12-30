@@ -1,5 +1,11 @@
 # Studio work log
 
+## 114 · Dreams in Studio · 30 December
+
+- Local Fresnel `feat/studio-dreams` at `ceae2a12` from `077f8ed3`. Waiting for a named publishing destination. Studio → Dreams. Eight card types, insert and reorder, edit lines and three hints, 3D picking, play from any step, undo, redo and JSON. Guide and desktop + phone images under docs/roadmap.
+- Opened the actual game document at `fcf09a3`, preserved all its fields on save and jumped to Join in both software WebGPU and WebGL 2, on desktop and a 390 px touch viewport. 36 tests passed including the guide checks. Examples typecheck and production Vite build passed. Existing thirteen touch paths passed in both orientations.
+- Rehearsal uses markers, still captions, note playback and a local drawing. No actor tracks or game save. The three editable lines are an optional studioHints field, as the game currently supplies its own hints. A game developer still registers the JSON. The first two sheet uploads and all new modeling remain on hold.
+
 ## 113 · Moon Pond review art · 30 December
 
 - Local Mơ `feat/dream-pond-films` from `f4d78bd`, commits `5470e68` and `fa93e94`. Eight original storyboard frames and one model study sheet shown in chat. Guide with 25 s and 35 s shot timings and a proposed 130k triangle / 95 draw allocation. Verified guide links and the opening word of `grandma_loves_ella`. No runtime implementation or measured budget yet.
