@@ -1,5 +1,9 @@
 # Studio work log
 
+## 79 · Grandma · feat/family-models · e94b79bf
+
+A separate curved lock sweeps over a rounder bob with tucked ends, a darker underside and fine low-contrast grain. Ink follows the hair mesh and thins inside the curl. The small join at the part is more faceted on the phone. Nine actions, three draws, no new pipelines after warm-up. Study only. Typecheck and 26 tests passed. The 512 px front and three-quarter pairs were checked against the drawing. Both software browser checks passed with 25276 / 11444 triangles including ink and any study props. See pairs, overlay and turn with `--person=grandma`.
+
 ## 79 · Dad · feat/family-models · 54eaf485
 
 Fast-forwarded to 78f7c2ef first. Dad has an independent skull, higher open forehead, separated locks, lighter irises, softer nose and neck shadow. The first side chin error of 36 px came down to 25 without changing the camera or targets. Hair remains more angular than the drawing. Three draws with no new pipelines after warm-up. Study only. Typecheck and 26 tests passed. The 512 px front and three-quarter pairs were checked against the drawing. Both software browser checks passed with 24970 / 11614 triangles including ink and any study props. See pairs, overlay and turn with `--person=dad`.
