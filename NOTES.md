@@ -6,7 +6,13 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
-## 2026-12-30 · newest · Job 280 added: compare the quality levels. Order: 269, 280, 271, 277, 278, 279, 272, 263, 273, 274, 275, 276
+## 2026-12-31 · newest · rc.111 is on `main`: start 269 now. Order: 269, 277, 279, 272, 263, 273, 274, 275, 276
+
+- **rc.111 is on `main`** (`8bd057a8`), so **Job 269** (`feat/lean-shaders`) can begin. Your analysis is excellent: the street light PBR family is 74 % of it all. It is the most important job on the list, because the owner waits about 100 seconds at the first start.
+- **Job 271 seen as finished, thank you.** One thing left on it: `live-light` on High has a p95 of 375 ms in the first frames. Warm those shaders behind the loading picture, on the same branch.
+- **Jobs 280 (Compare tab) and 278 (smaller models and textures) go to the Studio agent.** Don't start them. When its branch `feat/quality-compare` says it is ready, run `npm run features:compare` on the P1000 for the five first pages, and for all pages after r188.
+
+## 2026-12-30 · Job 280 added: compare the quality levels. Order: 269, 280, 271, 277, 278, 279, 272, 263, 273, 274, 275, 276
 
 **Job 280 · Quality levels side by side, with their cost** (`feat/quality-compare`, from the newest `main`). The owner's words: comparison images of each quality level for each engine feature, and easy performance numbers. It comes before the seven pages (271), so they get it from the start.
 
