@@ -4,6 +4,7 @@ import { choice, numberField, textField } from '../shell/fields';
 import {
   checkMotion,
   isolated,
+  isPlane,
   motions,
   skeleton,
   walkingGraph,
@@ -13,6 +14,7 @@ import {
 } from './document';
 import { preview } from './preview';
 import { borrow } from './borrow';
+import { blendPad } from './plane';
 import './motion.css';
 
 function row(...parts: HTMLElement[]) {
@@ -157,7 +159,8 @@ export async function editMotion(project: GameProject, id?: string) {
       checkMotion(file);
       const outgoing = l.transitions.filter((t) => t.from === selected || t.from === '*');
       if (!showLink || !outgoing.includes(showLink)) showLink = outgoing[0];
-      live.load(file, l, selected, showLink);
+      const audition = tab === 'States' && s.motion && typeof s.motion === 'object' && isPlane(s.motion);
+      live.load(file, l, selected, audition ? undefined : showLink);
       error.textContent = isolated(file).join(' ');
       save.disabled = false;
     } catch (e) {
@@ -227,27 +230,81 @@ export async function editMotion(project: GameProject, id?: string) {
           ),
         ),
       );
-      const modes = ['Clip', ...(numbers.length ? ['Blend'] : []), ...(layer ? ['Pass through'] : [])];
+      const modes = [
+        'Clip',
+        ...(numbers.length ? ['Blend'] : []),
+        'Blend 2D',
+        ...(layer ? ['Pass through'] : []),
+      ];
       body.append(
-        select('Motion', modes, blend ? 'Blend' : clip ? 'Clip' : 'Pass through', (mode) =>
-          update(() => {
-            s.motion =
-              mode === 'Blend'
-                ? {
-                    by: numbers[0],
-                    at: [
-                      [0, 'Idle'],
-                      [1.6, 'Walk'],
-                    ],
-                  }
-                : mode === 'Clip'
-                  ? 'Idle'
-                  : null;
-            delete s.next;
-          }),
+        select(
+          'Motion',
+          modes,
+          blend ? (isPlane(blend) ? 'Blend 2D' : 'Blend') : clip ? 'Clip' : 'Pass through',
+          (mode) =>
+            update(() => {
+              if (mode === 'Blend 2D') {
+                while (numbers.length < 2) {
+                  const key = spare(Object.keys(file.params), numbers.length ? 'energy' : 'speed');
+                  numbers.push(key);
+                  file.params[key] = 0;
+                }
+                s.motion = {
+                  by: [numbers[0], numbers[1]],
+                  at: [
+                    [0, 0, 'Idle'],
+                    [1.6, 0, 'Walk'],
+                    [0, 1, 'Cheer'],
+                    [1.6, 1, 'Run'],
+                  ],
+                };
+              } else
+                s.motion =
+                  mode === 'Blend'
+                    ? {
+                        by: numbers[0],
+                        at: [
+                          [0, 'Idle'],
+                          [1.6, 'Walk'],
+                        ],
+                      }
+                    : mode === 'Clip'
+                      ? 'Idle'
+                      : null;
+              delete s.next;
+            }),
         ),
       );
-      if (blend) {
+      if (blend && isPlane(blend)) {
+        const axis = (n: 0 | 1) =>
+          select(
+            n ? 'Y axis' : 'X axis',
+            numbers.filter((k) => k !== blend.by[1 - n]),
+            blend.by[n],
+            (v) => update(() => (blend.by[n] = v)),
+          );
+        body.append(row(axis(0), axis(1)));
+        if (!save.disabled) body.append(blendPad(blend, file.params, live.sample));
+        body.append(make('small', 'Drag the ring to preview. Set starting values in Parameters.'));
+        blend.at.forEach(([x, y, key], i) => {
+          const id = String(i + 1);
+          const remove = button('−', () => update(() => blend.at.splice(i, 1)), 'Remove clip ' + id);
+          remove.disabled = blend.at.length === 1;
+          body.append(
+            row(
+              numberField('X ' + id, x, (v) => update(() => (blend.at[i][0] = v))),
+              numberField('Y ' + id, y, (v) => update(() => (blend.at[i][1] = v))),
+              select('Clip ' + id, clips, key, (v) => update(() => (blend.at[i][2] = v))),
+              remove,
+            ),
+          );
+        });
+        const add = button('+ Clip', () =>
+          update(() => blend.at.push([Math.max(...blend.at.map((p) => p[0])) + 1, 0, 'Run'])),
+        );
+        add.disabled = blend.at.length >= 32;
+        body.append(add);
+      } else if (blend) {
         body.append(select('Blend by', numbers, blend.by, (v) => update(() => (blend.by = v))));
         blend.at.forEach(([point, key], i) => {
           const remove = button('−', () => update(() => blend.at.splice(i, 1)), 'Remove clip ' + (i + 1));
@@ -461,7 +518,12 @@ export async function editMotion(project: GameProject, id?: string) {
                   file.layers.some(
                     (x) =>
                       x.transitions.some((t) => k in t.when) ||
-                      Object.values(x.states).some((s) => typeof s.motion === 'object' && s.motion?.by === k),
+                      Object.values(x.states).some(
+                        (s) =>
+                          s.motion &&
+                          typeof s.motion === 'object' &&
+                          (isPlane(s.motion) ? s.motion.by.includes(k) : s.motion.by === k),
+                      ),
                   )
                 )
                   throw Error('Change links and blends that use ' + k + ' first.');
