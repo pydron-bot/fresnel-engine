@@ -1,5 +1,15 @@
 # Studio work log
 
+## Studio opens Mơ 0.9 · feat/studio-documents · 6e79596c
+
+I merged 28c75aa5 into the feature branch at cc2a41e2. The ordinary Vite server was scanning the designer-only imports, failing dependency discovery and giving a Three TSL error in FXAA on both backends. It now skips that one HTML entry during prebundling. The authoring server still provides the designers.
+
+[Setup and limits](https://github.com/pydron-bot/mo-game/blob/feat/studio-documents/docs/studio/authoring.md). Run `node scripts/mo-desk.mjs ../fresnel-engine` with the game's matching checkout (6b3b8806). First open goes to the project entry, Moon Pond. **New from game** saves valid pending edits and creates an independent, versioned copy of the current game definitions. An old project stays available in the picker. Seven collections cover 59 documents.
+
+Typecheck, production build and 106 tests in 40 files passed. The full suite was interrupted once and passed on rerun. The new test reopened an exported project, stepped all nine rooms for a second each and checked all 25 piece previews. `scripts/mo-studio.mjs` and `scripts/mo-designers.mjs` passed on both software WebGPU and WebGL 2. I checked the rendered previews. The touch runs kept an edited enemy through project switches, rehearsed the spoon scene, measured nonzero Web Audio, reopened the dash graph and showed the brick jetty with fire. Set `ROADMAP_SHOTS` separately for each script. See desk.jpg, play.jpg, memory.jpg, motion.jpg and piece.jpg. No real phone measurements.
+
+**Missing** · This is the game's local Studio page. A published editor and an in-game route to it are still absent. Live rooms use their own generator and campaign sequence. Edited piece layouts are rehearsed individually. No campaign choice UI in rehearsal. No export back into a shipped game yet. The motion editor uses the standard body, not the custom child or family rigs. Story rehearsal handles text and spoon timing, without 3D character blocking or camera tracks. The previously held house interaction work stays local and separate. Younger Ella is still waiting for drawing approval.
+
 ## 80 · Younger Ella study for approval · feat/younger-ella · d12c42b8
 
 [Open the new sheet](https://github.com/pydron-bot/mo-game/blob/feat/younger-ella/docs/art/ella-younger.png). One 1536 × 1024 PNG, verified against the published branch, based on 28c75aa5. The only reference was the game's original illustrated child-b2.jpg. The first row has four full views per younger age and Ella at eight on the same baseline. The other two rows have four expressions and the requested action poses for each. The heights are illustrative. Reading off the page with Ella at 128 cm gives roughly 70 and 90 cm. Keep the requested 70 and 86 cm in the rigs if approved. Baby standing is a proportion guide.
