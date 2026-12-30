@@ -263,3 +263,7 @@ Only the texture maps are included. The editor loads a set on request and saves 
 Run `node scripts/pack-studio-textures.mjs <folder-of-originals>` to pack both sets for phones.
 Each repeat is 384 × 384 pixels. Color uses WebP. NormalGL, ORM (occlusion, roughness, metalness)
 and height use PNG to avoid adding compression artifacts between data channels.
+
+## Studio animal studies
+
+`docs/benchmarks/studio-animals/turns.png` is an original reference plate generated with OpenAI image generation from a written description of a ginger cat, white-tailed deer, bay horse and Holstein cow. The shepherd uses the existing walking shepherd study. No part of this plate is applied to a mesh as a texture.
