@@ -6,7 +6,31 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
-## 2026-12-30 · newest · Job 268 seen, thank you; order now: 266, 267, 269, 268b, 270
+## 2026-12-30 · newest · ENGINE FIRST: Jobs 269, 271 to 277. Mơ and the night drive rest
+
+**The owner's word, December 30: complete and ship everything that was asked of the engine, before any more work on games.** Only Curbside's trouble on the iPhone goes on. The whole list, with branches: `docs/roadmap/requested-features.md` on `wip/release-112`. This order replaces every earlier one.
+
+**Finished means:** one branch per job from the newest `main`, merged cleanly, typecheck, tests, `npm run build`, `test:package`, `api`, `docs:sync` green; a page in the catalog (or a place in Studio) that is good within ten seconds, in a phone's size too; what is only a trial says so on the page; one table of cost on phone and High; the line in `requested-features.md` changed. No version numbers. If something isn't worth shipping, say so with numbers: that finishes it too. **Old branches are read and brought over, not begun again.**
+
+**Paused, push what you have and leave it:** 266, 267 (Mơ), 270 (night drive). **268b falls away:** I have merged your bundle and Studio's onto rc.111 as `wip/release-112`.
+
+**Job 269 · Half the shader code** (`feat/lean-shaders`): first, as written. It is part of Curbside's trouble on the iPhone.
+
+**Job 271 · Seven pages** · `feat/six-pages`. On `main` are `liveLight`, `manyShadows`, `portals`, `glass`, `deepSurfaces`, `weathering` and `filmCamera`, but their pages stayed on `feat/live-light`, `feat/many-shadows`, `feat/portals`, `feat/glass`, `feat/deep-surfaces`, `feat/weathering`, `feat/film-camera`, so nobody can try them. Bring the pages over, with real surroundings (the evening street, the furnished rooms, the town) in place of gray boxes, and a switch for before and after. Push after each page.
+
+**Job 272 · HDR on screen** · `feat/hdr-screen`. The plan is `docs/roadmap/hdr-on-screen.md` on `wip/hdr`, with a test page. Build sections 4.1 to 4.6: the engine's part, then the setting "Brighter lights (HDR)" Off, Soft, Full in Curbside and Storm Rescue, shown only where it is possible. **Default Off** until the owner has judged it. With Off the picture stays the same byte for byte.
+
+**Job 273 · One person out of five branches** · `feat/people-3`. The owner chose the woman of `feat/studio-person-2`; build on her and change nothing about her looks without need. Give her the measured body (`feat/measured-body`), the hair (`feat/strand-hair`, `feat/face-close`: strands near, ribbons, then locks), the skin of `feat/people-2` and the best clothes of `feat/clothes`, `feat/person-wardrobe` and `feat/worn-cloth`. Always clothed, natural, nobody's portrait. One page: near, walking, in wind. Phone 12,000 triangles. The Studio agent makes three more people afterwards.
+
+**Job 274 · Ray tracing** · `feat/rt-page`, from `feat/rt-trial` (your Job 97). A page for WebGPU on strong computers: reflections and one soft shadow in a street, beside what we have, with times. Then one sentence: worth it for Curbside's Ultra or not.
+
+**Job 275 · The next town on another core** · `feat/town-core`. Compare `feat/town-worker` and `feat/town-beside` with today's small steps: longest frame and time until ready, City to Port Sterling, phone tier. Bring it in only if it is clearly better.
+
+**Job 276 · Water that keeps its height** (liquids page, when thrown about) · `feat/liquids-volume`.
+
+**Job 277 · three.js r188** · `feat/three-188`, last, on its own. Every picture of `npm run test:visual` compared, all games and pages on both renderers, download size, compile times. Then the dense scenery (Job 263, `feat/dense-lab`) as a page of its own on it.
+
+## 2026-12-30 · Job 268 seen, thank you; order now: 266, 267, 269, 268b, 270
 
 `feat/engine-train-gpu-3` (`565be443`) is what I asked for, with an honest table. It lands in rc.112, after rc.111 (now in the full test; it already has 251 and 252, night drive changes in `trafficLights.ts`, `roadsideInstancer.ts`, `nightShader.ts`, and a new shader book).
 
