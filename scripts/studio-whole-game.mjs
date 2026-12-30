@@ -20,7 +20,11 @@ const server = production
     });
 const errors = [];
 let browser;
-const phone = { viewport: { width: 390, height: 780 }, hasTouch: true, isMobile: true };
+const high = process.argv.includes('--high');
+const press = high ? 'click' : 'tap';
+const phone = high
+  ? { viewport: { width: 1080, height: 680 }, hasTouch: false, isMobile: false }
+  : { viewport: { width: 390, height: 780 }, hasTouch: true, isMobile: true };
 async function photo(page, name) {
   if (shots) await page.screenshot({ path: join(shots, name + '.png') });
 }
@@ -47,14 +51,14 @@ async function author(family) {
   const click = (name) =>
     (name === 'Whole game' ? page : page.locator('dialog'))
       .getByRole('button', { name, exact: typeof name === 'string' })
-      .tap();
+      [press]();
   const fill = async (value, next) => {
     await page.locator('dialog input').fill(value);
     await click(next);
   };
   try {
     await page.goto(server.resolvedUrls.local[0] + 'studio/home.html');
-    await page.tap('#project-new');
+    await page[press]('#project-new');
     await fill('New game', 'Create');
     await page.waitForURL('**/project.html?id=p-*');
     await click('Whole game');
@@ -111,7 +115,7 @@ async function author(family) {
     const link = page.locator('dialog a[download]');
     await link.waitFor({ timeout: 120000 });
     const download = page.waitForEvent('download');
-    await link.tap();
+    await link[press]();
     const zip = join(work, family + '.zip');
     await (await download).saveAs(zip);
     const root = join(work, family);
@@ -164,7 +168,7 @@ async function test(family, root) {
   try {
     await page.goto(pathToFileURL(join(root, 'index.html')).href);
     await photo(page, family + '-title');
-    await page.getByText('Play', { exact: true }).tap();
+    await page.getByText('Play', { exact: true })[press]();
     for (const i of driving ? [0, 1] : [1, 0]) {
       const timer = setInterval(async () => {
         try {
@@ -210,16 +214,133 @@ async function test(family, root) {
       requests.length = 0;
       await photo(page, family + '-' + i);
       if (driving && i === 0) {
-        await page.locator('.dlg-ok').tap();
-        await page.waitForFunction(() => window.curbsideDemo.getActiveJob()?.job.title === 'Take the coast road');
+        await page.locator('.dlg-ok')[press]();
+        await page.waitForFunction(
+          () => window.curbsideDemo.getActiveJob()?.job.title === 'Take the coast road',
+        );
         await photo(page, 'bay-job');
-        await page.locator('#game-road').tap();
+        await page.locator('#game-road')[press]();
       }
       if (!driving && i === 1) {
-        await page.locator('#game-levels').tap();
-        await page.getByText('Comet', { exact: true }).tap();
+        await page.locator('#game-levels')[press]();
+        await page.getByText('Comet', { exact: true })[press]();
       }
     }
+  } finally {
+    await page.close();
+  }
+}
+async function both() {
+  const page = await browser.newPage(phone);
+  log(page);
+  page.setDefaultTimeout(75000);
+  const click = async (name) =>
+    page
+      .getByRole('button', { name, exact: typeof name === 'string' })
+      .last()
+      [press]();
+  try {
+    await page.goto(server.resolvedUrls.local[0] + 'studio/home.html');
+    await page[press]('#project-new');
+    await page.getByLabel('Name', { exact: true }).fill('Crossing');
+    await page.getByLabel('Template', { exact: true }).selectOption('');
+    await click('Create');
+    const chooser = page.waitForEvent('filechooser');
+    await click('Add a file');
+    await (await chooser).setFiles('tools/editor/music/songs/day-astral-drift.json');
+    await page.getByText('Score · Astral Drift', { exact: true }).first().waitFor();
+    await click('Whole game');
+    await click(/^TETHER/);
+    await click('New arena');
+    await click('Railhead');
+    await page.locator('dialog input').fill('Comet');
+    await click('Add');
+    await click('Back to project');
+    await click('Whole game');
+    await click(/^Curbside/);
+    await click('Town and rooms');
+    await click(/^Furnished sample/);
+    await click(/^Soundtrack/);
+    await click(/^Score · Astral Drift/);
+    await click('Place effect');
+    await click('Cedar Bay');
+    await page.locator('[data-attach]')[press]();
+    await page.locator('dialog form button')[press]();
+    await page
+      .locator('dialog')
+      .getByRole('button', { name: /^Edit .* · Cedar Bay/ })
+      .waitFor();
+    await click('Back to project');
+    await page.reload();
+    await click('Whole game');
+    await click(/^Curbside/);
+    await page
+      .locator('dialog')
+      .getByRole('button', { name: /^Soundtrack · Score/ })
+      .waitFor();
+    await photo(page, 'crossing-project');
+    await click('Export both');
+    const link = page.locator('dialog a[download]');
+    await link.waitFor({ timeout: 150000 });
+    const download = page.waitForEvent('download');
+    await link[press]();
+    const zip = join(work, 'crossing.zip'),
+      root = join(work, 'crossing');
+    await (await download).saveAs(zip);
+    execFileSync('python3', ['-m', 'zipfile', '-e', zip, root]);
+    console.log('Both ZIP bytes', statSync(zip).size, 'song', statSync(join(root, 'score.js')).size);
+    const files = new Set();
+    page.on('request', (r) => {
+      if (r.url().startsWith('file:')) files.add(r.url().split('?')[0]);
+      else if (r.url().startsWith('http')) errors.push(r.url());
+    });
+    await page.context().setOffline(true);
+    await page.goto(pathToFileURL(join(root, 'index.html')).href);
+    await page.getByText('Comet', { exact: true }).waitFor();
+    await photo(page, 'both-title');
+    if (high) await page.getByText('Play', { exact: true }).evaluate((a) => (a.href += '&tier=high'));
+    console.log('Starting town');
+    await page.getByText('Play', { exact: true })[press]();
+    await ready(page, true);
+    console.log('Town loaded');
+    await page.waitForFunction(() => Number(document.body.dataset.gameEffects) > 0);
+    console.log('Game effects active');
+    assert.ok(![...files].some((x) => x.endsWith('score.js') || x.endsWith('tether-0.js')));
+    await page[press]('#game-levels');
+    await page[press]('#game-score');
+    await page.waitForFunction(
+      () => document.querySelector('#game-score').textContent === 'Stop project sound',
+    );
+    console.log('Soundtrack playing');
+    await photo(page, 'both-menu');
+    await page[press]('#game-score');
+    await page
+      .getByRole('button', { name: /^Visit / })
+      .first()
+      [press]();
+    await page.locator('#game-room canvas').waitFor();
+    await page.waitForTimeout(1500);
+    await photo(page, 'both-room');
+    await page[press]('#game-room button');
+    console.log(
+      'Town bytes',
+      [...files].reduce((n, url) => n + statSync(new URL(url)).size, 0),
+    );
+    files.clear();
+    await click('Arenas · Comet');
+    await ready(page, false);
+    assert.ok([...files].some((url) => url.endsWith('tether-0.js')));
+    console.log(
+      'Arena bytes',
+      [...files].reduce((n, url) => n + statSync(new URL(url)).size, 0),
+    );
+    await photo(page, 'both-arena');
+    await page[press]('#game-levels');
+    await page.getByRole('button', { name: 'Towns · Cedar Bay' }).waitFor();
+  } catch (e) {
+    console.error((await page.locator('body').innerText()).slice(-560));
+    await photo(page, 'both-failed');
+    throw e;
   } finally {
     await page.close();
   }
@@ -227,13 +348,15 @@ async function test(family, root) {
 try {
   if (!production) await server.listen();
   browser = await launchGpuBrowser();
-  for (const family of ['curbside', 'tether']) {
-    if (process.argv.includes('--' + (family === 'tether' ? 'curbside' : 'tether'))) continue;
-    console.log(family, 'author');
-    const root = await author(family);
-    console.log(family, 'offline');
-    await test(family, root);
-  }
+  if (process.argv.includes('--both')) await both();
+  else
+    for (const family of ['curbside', 'tether']) {
+      if (process.argv.includes('--' + (family === 'tether' ? 'curbside' : 'tether'))) continue;
+      console.log(family, 'author');
+      const root = await author(family);
+      console.log(family, 'offline');
+      await test(family, root);
+    }
   assert.deepEqual(errors, []);
 } finally {
   await browser?.close();

@@ -1,6 +1,6 @@
 # A whole game in Studio
 
-From [Studio home](../../examples/studio/home.html), create or open a project. On its project page choose **Whole game** and then **Curbside** or **TETHER**. Each includes every finished map of that kind in the project. You can keep both games in one project. Each has its own title, starting level, settings and download. An unfinished arena stays in the editor.
+From [Studio home](../../examples/studio/home.html), create or open a project. On its project page choose **Whole game** and then **Curbside** or **TETHER**. Each includes every finished map of that kind in the project. You can keep both games in one project. Each has its own title, starting level, settings and download. An unfinished arena stays in the editor. If a project has both types, use **Play both** or **Export both** to share one title screen and switch between towns and arenas.
 
 ## A coast road in two towns
 
@@ -16,6 +16,15 @@ Removing a link or placement leaves the towns and source model intact. Close the
 
 Choose **TETHER**, **New arena** and a layout to copy. Name it Comet. Add a second arena named Moon. Edit either copy with its **Edit** button. Set **Starts in** to Moon. Set **Weapons** → **weapons.carbine.spawnAmmo** to 45. **Play** starts a solo match against bots. Switch to Comet from the level button. Both matches use the same weapon settings. Tap an override's **Reset** button to return it to the game default.
 
+## A town, a room, an effect and a score
+
+1. In the **Town Designer**, save a town with a room. Keep the `.town.json` file if you want to move between devices. In **Whole game → Curbside → Town and rooms**, choose **Current town design** on the same device, **Load town file** or **Furnished sample**. This adds a copy to the project. **Save design** gives you the source back for further work in the designer.
+2. Use **Place effect**. Choose the town and tune the effect in the same designer as a scene. Choose **Attach & save**, then enter the position in metres. Start with the default near the spawn. Use **Edit** to change the recipe or position later. Runtime particles share the scene editor's distance and device limits.
+3. On the project page, import a Music editor song or a WAV with **Add a file**. You can also save a mix in [Sound desk](studio-sound-desk.md). In **Whole game**, choose **Soundtrack** and select a song, recording or mix. Changing the source changes the next preview and export. Each distinct source is included once in that soundtrack.
+4. During play, open the level menu. **Play project sound** loads and plays the track once. Stop it from the same menu. The track plays alongside the game's own sounds and ends when you switch levels. The folder contains the track only when one is selected.
+5. **Visit** opens a 3D view of a furnished address in the town. Drag to orbit and pinch to zoom. The street simulation continues underneath. Use **Back** to close the view. Rooms are separate visits. There is no free movement from the pavement into an interior.
+6. Add a finished TETHER arena to the project. Open the mode you want first, then **Export both**. The title screen lists both sets of levels. Start in the town and use **Arenas** in its level menu to switch. The arena menu offers **Towns**. Each mode keeps its own gameplay and saves.
+
 ## Sending someone the game
 
 Choose **Export** inside **Whole game** while connected to Studio, then **Download ZIP**. Unzip once and open `index.html` in a browser that supports opening local scripts. Keep the folder together. You can also serve it as a static site. A phone's file viewer may only preview the HTML. The project page's existing **Export ZIP** keeps the editable source for Studio.
@@ -29,7 +38,20 @@ Choose **Export** inside **Whole game** while connected to Studio, then **Downlo
 
 Run `npm test -- tests/studioGameBook.test.ts`, then `node scripts/studio-whole-game.mjs --shots=/tmp/game`. Add `--preview` after building the site to use its production output. The browser check uses Python's standard ZIP reader, authors both games by touch at 390 × 780, reloads the project and plays it. A fresh offline browser opens each extracted folder. The check watches which levels are requested, accepts the phone job, drives the link, looks for the placed windmill and checks the arena IDs and live carbine value.
 
-## Production check
+## One offline folder, two kinds of level
+
+Add `--both` to make Crossing, or `--both --high --preview` for the desktop run after a site build. One 4,567-byte score script loads on demand. The check selects a furnished town, adds an effect and a project score, reloads the saved project, then exports, extracts and disconnects the browser. In the town it starts and stops music, enters and leaves a diner and uses the menu to switch to Comet. The arena menu offers the return trip.
+
+| Chromium profile | ZIP bytes | Town through room visit | Arena through launch |
+| --- | ---: | ---: | ---: |
+| Phone, 390 × 780, touch, dev server | 38,789,120 | 29,497,769 B | 9,591,890 B |
+| High town, 1080 × 680, mouse, production build | 38,789,118 | 31,003,716 B | 11,501,906 B |
+
+Columns count distinct requested local files per leg, including shared resources and the title on the first leg. These measure storage and loading in software Chromium. They say nothing about GPU speed or physical phone memory.
+
+[Project](studio-project-game/crossing-project.png) · [Title](studio-project-game/both-title.png) · [Menu](studio-project-game/both-menu.png) · [Room](studio-project-game/both-room.png)
+
+## Earlier folder measurements
 
 | Export | Title HTML | Settings | Player HTML and script | Two level files | Compressed folder |
 |---|---:|---:|---:|---:|---:|
