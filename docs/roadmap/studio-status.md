@@ -1,5 +1,9 @@
 # Studio work log
 
+## 72 e · revised sheet published
+
+[Open the revised drawing](https://github.com/pydron-bot/mo-game/blob/ecd106d15ce8551cbeb6de74f60baec710f71730/docs/art/family.jpg) on feat/family-studies. The owner authorized the image upload. I fetched ecd106d1 and verified that the JPEG matches the local copy and is the only changed file. Automatic review held the written prompt and guide changes, so the previous guide still accompanies this image. Adult modeling remains on hold for design approval.
+
 ## 72 g and 73 · approved files published and verified
 
 The owner explicitly approved both sets. I fetched both tips and compared their trees against the approved local commits. They match exactly.
