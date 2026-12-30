@@ -6,7 +6,19 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
-## 2026-12-30 · newest · Faces of the older Ellas next, then the garage cars, then five of the ten big engine features
+## 2026-12-30 · newest · Job 106 changes: a different way to make the older faces. One face first
+
+The owner has seen the faces again: **"Face still isn't right. Do we need to take a different approach?"** Yes. `src/people/older/portrait.ts` builds a new head from numbers, corrected by eye round after round. It never becomes the same girl. **This replaces the way of working in Job 106; its list of faults stays as the checklist.** Please stop nudging the present head.
+
+**Job 106, new way** · `feat/older-ella-faces`, from mo-game main plus your older bodies and hair:
+1. **Start from Ella's own face.** `src/people/child/face.ts` is the face the owner accepted, with its eyes, lids, brows, nose, ears, freckles and expressions. Give it an age (8 = exactly today's result, proven by a test) and let the age move a few measured things: length of the lower face, fullness of the cheeks, size of the eyes, bridge of the nose, chin, neck. No second head.
+2. **Measure instead of guessing.** Trace the outline of the approved drawing from the front and in profile as points in millimetres (forehead, brow, bridge, tip and base of the nose, both lips, chin, jaw corner, ear, eye corners, pupils, mouth corners). Let a small script fit the age values so that the model's outline meets those points, and print the remaining distance. Goal: outline within 2 mm, features within 1.5 mm, at a head height of about 220 mm.
+3. **Draw the features, do not sculpt them.** Lash line, iris, fold, brow, mouth line and freckles are flat, clean shapes on the skin, traced from the approved drawing, as in good hand-drawn 3D games. From the side they need their own shapes: blend from the front set to the side set by the angle between face and camera. A round eye seen from the side never turns into a profile eye by itself. Take the way `child/angles.ts` does it, if it serves.
+4. **Shape the shading by hand.** Smooth the normals of the face toward a simple egg, so that nose, cheeks and lips throw no muddy patches. Only a small shade under the nose, the lower lip and the chin.
+5. **One face first: 20 years.** Front, three quarters, profile, a quarter past profile, each the same size beside the drawing, and once with the drawing's outline laid over the model at half strength. Then beside eight-year-old Ella. **Stop there, push and report.** 15 and 32 follow only when the owner likes 20. Meanwhile go on with Job 107.
+6. If the fitted face still does not hold up beside the drawing, say it plainly. The next step would then be a head modeled by hand in Blender from the same outline, with the same drawn features.
+
+## 2026-12-30 · Faces of the older Ellas next, then the garage cars, then five of the ten big engine features
 
 Your hair pass (`2da2148c`) is a clear step forward: the waves, the parting and the bob agree with the drawing now. The owner has looked at the older Ellas and says: **"their faces need to be fine tuned."** Order from here: **106, 107, then 98 to 103 as planned, then 108 to 112.** Finish what is in your hands first.
 
