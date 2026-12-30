@@ -2,6 +2,33 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-30 — Job 250 DONE · 4 AM Market & Giant Kitchen (`mo-game` `feat/j250-market-kitchen` @ `d56ffb4`)
+
+Notes checked: `dad83e99` (new order: finish what's in hand → Job 249 w/ `0.13.1` merge → 257 → 258 → 259 → rest). **`DEMO_ROOM_ORDER` stays unchanged** (neither room switched on yet until video frames are reviewed).
+
+### What changed
+- **Ground ideas (`src/rules/roomIdeas.ts`, `src/rules/pieces.ts`, `src/lacquer/market.ts`, `src/lacquer/kitchen.ts`):**
+  - `morning_market`: guarantees `≥ 3` interactive bamboo-pole stall awnings with bright golden drop-zone pads on the wet cobblestones; striking an awning drops it smoothly flat (`awning_drop` SFX + gold burst + `48` dmg + `recover >= 1.3 s` + `vulnerable >= 1.6 s`).
+  - `giant_kitchen`: guarantees `≥ 3` breathing feathered floor steam banks (7-second cycle reusing `steamIM`, `0` extra draws/materials); thick steam slows Ella (`0.78×`, dash unaffected) and troubles (`0.72×`) without suppressing windups so `Để ý` still reads every telegraph clearly.
+- **Room-specific enemy moves (`src/rules/sim.ts`):**
+  - `morning_market`: Whisper angled **Scurry-Sweep** (`±0.24`), Roll Call wide **Vendor's Calling Arc** (`2.35 rad`, pulls nearby Whispers inward toward the stall), Perfect Score alternating **Crate-Drop Stomp** (`line` / `grid`).
+  - `giant_kitchen`: Whisper long **Steam Pounce** (`3.6 m`), Roll Call heavy **Giant Spoon Sweep** (`circle`, `2.35 m`), Perfect Score wider **Boiling Lid** `+` cross stamp (`3.0×` radius).
+- **Music & light (`src/rules/song.ts`, `src/audio.ts`, `src/render.ts`, `src/schema/defaults.ts`):**
+  - `morning_market`: `116 BPM` E-pentatonic (`tonic: 4`, `MO_MARKET_MOOD`, `awningDrop()` bamboo thump), pre-dawn indigo sky `#181a30` + warm amber rim `#ffca78` (`1.62`).
+  - `giant_kitchen`: `94 BPM` G-pentatonic (`tonic: 7`, `MO_KITCHEN_MOOD`), cool rainy window hemi `#a8c0d8` vs warm amber under-cabinet rim `#ffdca0` (`1.58`).
+  - Kept `musicId: 'mo-pond-night'` on both default levels so `tests/moStudioMusic.test.ts` stays green (`audio.ts` switches moods by room when no custom Studio score exists).
+- **Opt-in alternatives (`src/rules/rooms.ts`):** `ALTERNATIVE_DEMO_SLOTS` (`1: lantern_street | morning_market`, `2: classroom | giant_kitchen`) and `buildDemoOrderWithAlternatives(rng, enabled = false)`. Fixed `roomTag()` to accept `currentRoom` and fixed `jumpMarket` / `jumpGiantKitchen` to land on steps `1` / `2` (`Level 2/5` / `Level 3/5`, never `chapel`).
+
+### Verified
+- `tsc --noEmit`: `0` errors; **`52/52` test files (`185/185` tests)** passing incl. new `tests/moMarketKitchen.test.ts` (`4/4`), `moLevels.test.ts`, `moStudioMusic.test.ts`, and `moNotice.test.ts` (`Để ý` `0.043` vs `0.048` dmg/kill).
+- `vite build`: clean (`6.79 s`).
+- **Quadro P1000 (`0` errors, `c = 0`, `lights.shown = 0` everywhere, `16.6–16.8 ms`):**
+  - High WebGPU `morning_market`: `66d / 25.3k` → `42d / 22.3k tris`, `16.8 ms`, `c = 0`, `lights = 0`.
+  - High WebGPU `giant_kitchen`: `45d / 22.5k` → `41d / 22.5k tris`, `16.6–16.7 ms`, `c = 0`, `lights = 0`.
+  - Phone WebGL 2 (`844×390`, `?webgl=1`): Market `61d / 25.2k / 16.7 ms / c = 0`, Kitchen `45d / 22.5k / 16.8 ms / c = 0`, `lights = 0`.
+- **Proof strips** (`mo-game` `feat/j250-market-kitchen` `docs/proof/j250/`, all visually inspected): `j250_market_strip_webgpu.jpg` (`100 KB`), `j250_kitchen_strip_webgpu.jpg` (`114 KB`), `j250_phone_webgl2.jpg` (`61 KB`).
+- **Honest limits:** in the single Phone GL2 Kitchen frame a defeated folding paper boat flew briefly near the lens (large diamond silhouette for 1 frame); Market & Kitchen remain disabled in `DEMO_ROOM_ORDER` pending owner review of the frame strips.
+
 ## 2026-12-30 — Job 249 DONE · Mơ train 2 (`mo-game` `feat/mo-train-gpu-2` @ `26897b1`)
 
 Notes checked: `a7e34df3` (also observed `mo-game` `origin/main` advanced past `90fb243` to `b326ccc` / `0.13.1` with password gate `src/gate.ts`; kept `feat/mo-train-gpu-2` cleanly based on `90fb243` as requested). Moving straight on to **Job 250** (Market & Giant Kitchen).
