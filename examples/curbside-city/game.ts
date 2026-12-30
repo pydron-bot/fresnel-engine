@@ -42,6 +42,7 @@ import { NightCircuit } from './nightCircuit';
 import { nightGhost } from './nightGhost';
 import { nightBrief } from './nightBrief';
 import { CUSTOM_MAP_KEY, readMap } from './workshop/roads';
+declare const __STUDIO_TOWN__: string;
 import { CustomJobs } from './customJobs';
 import { MissionCast } from './missionCast';
 import { StreetRace } from './streetRace';
@@ -698,6 +699,11 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   const SPACING = 64;
   const curbsideAssetBase = curbsideAssetUrl('curbside/');
   const urlParams = new URLSearchParams(host.search);
+  const bundled = typeof __STUDIO_TOWN__ === 'string' && !urlParams.has('map') ? __STUDIO_TOWN__ : '';
+  if (bundled) {
+    urlParams.set('map', 'custom');
+    urlParams.set('play', '1');
+  }
   const engineTools = urlParams.get('fresneldev') === '1' || urlParams.get('debug') === '1';
   document.body.toggleAttribute('data-engine-tools', engineTools);
   const stormMode = localStormMode(urlParams);
@@ -725,6 +731,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     host.skipTitle;
   const custom = (() => {
     if (mapParam !== 'custom') return null;
+    if (bundled) return readMap(bundled);
     try { return readMap(sessionStorage.getItem(CUSTOM_MAP_KEY) ?? ''); }
     catch { return null; }
   })();
@@ -6047,8 +6054,9 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     host.ifLetGo?.(() => call.remove());
     missionEngine.script = customJobs;
   }
-  let selectedCall = customJobs && urlParams.get('testdrive') === '1'
-    ? missionEngine.allJobs.find(j => j.id === urlParams.get('job'))?.id : undefined;
+  const openingJob = urlParams.get('job') ?? (bundled ? custom?.content?.jobs?.[0]?.id : undefined);
+  let selectedCall = customJobs && (bundled || urlParams.get('testdrive') === '1')
+    ? missionEngine.allJobs.find(j => j.id === openingJob)?.id : undefined;
 
   /** Where the marker of the open job stands. */
   const jobMark = { x: NaN, z: NaN };

@@ -52,7 +52,8 @@ import { bayLaunchWeather } from '../../../src/experimental/bayWeather.ts';
 import { createStormFrontFromSearch } from '../../../src/experimental/stormFront.ts';
 import type { Difficulty } from './sim/bot.ts';
 import { createCampaign, loadCampaign, recordSectorResult, saveCampaign, sectorCounts, type CampaignState } from './sim/campaign.ts';
-import { DEFAULT_MAP, MAP_META, MAPS, PRACTICE_MAPS } from './sim/map.ts';
+import { DEFAULT_MAP, MAP_META, MAPS, PRACTICE_MAPS, registerMap } from './sim/map.ts';
+declare const __STUDIO_ARENA__: string;
 import { getBuiltMaps, Match, prepareMatchMap, resolveBootTarget, setDefaultMap, type MatchOptions } from './sim/match.ts';
 import { arsenalScope } from '../../studio/arenas/rules.ts';
 import { applyPacePreset, type PacePreset } from './sim/physics.ts';
@@ -221,6 +222,13 @@ try {
   }
 } catch {
   // ignore storage errors
+}
+// Register the shipped arena after browser drafts, without writing over any of them.
+if (typeof __STUDIO_ARENA__ === 'string') {
+  const { parseMap } = await import('./sim/mapio.ts');
+  const bundled = parseMap(__STUDIO_ARENA__);
+  registerMap(bundled.id, () => structuredClone(bundled));
+  if (!params.has('map')) params.set('map', bundled.id);
 }
 const bootTarget = resolveBootTarget(params, settings.map);
 setDefaultMap(bootTarget.mode === 'course' ? params.get('map') ?? settings.map : bootTarget.map);
