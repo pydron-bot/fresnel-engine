@@ -1,5 +1,9 @@
 # Studio work log
 
+## 76 · Nana · feat/family-models · c89b57c2
+
+Try `/src/people/family.html?person=nana&pairs` and the nine actions, especially hips and stir. `node scripts/mo-family.mjs "$ENGINE" --person=nana` and the same with `--phone --webgl` passed on software WebGPU and WebGL 2, no new pipelines after warm-up. The close and play totals with ink, pot and spoon are 22,616 / 10,930 triangles and five draws each. Typecheck, 14 tests and build passed. The right palm stays within 3 cm of the spoon through a complete turn. The pot uses the house stove height. The stage has no stove or room, and the controls let you inspect the gestures in isolation.
+
 ## 76 · Dad · feat/family-models · 2dd9aa1a
 
 Dad is ready for review. Try `/src/people/family.html?person=dad&pairs` or run `node scripts/mo-family.mjs "$ENGINE" --person=dad`. Look at pairs, turn, stand, sit and neck. The small drawing has a tilt, the larger portrait provides a second angle, the raised view borrows its drawing and the reverse profile is mirrored. The independent turn has no registration offsets. The wrist can be partly hidden by the raised cuff.
