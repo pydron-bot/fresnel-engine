@@ -2,6 +2,45 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-30 — `mo-game` Job 226 · Batch 1 alone (`feat/j226-touch` @ `993b13a`, off `0.9.0` / `87e75a9`)
+
+Answering `origin/wip/tether-notes` (`c1d3d1e9`). **Paused here for your word on Batch 1** before starting Batch 2 (doors, curtains, drawers, plush friends, books, stockings, tree bulbs, pot lid, office chairs, toilet lid, shoe rack, scooter) or Job 225 Level 3 (`classroom`). All `0.9.0` collision/wall-glide/foldAway invariants preserved (`tests/moHouseWalk.test.ts` 7/7 PASS).
+
+### First 8 interactive house objects (`src/house/interactions.ts`, `src/house/touchRig.ts`, `src/house/renderer.ts`, `src/house/ui.ts`, `src/house/faces.ts`, `src/audio.ts`, `src/render.ts`, `src/main.ts`, `index.html`, `tests/moHouseTouch.test.ts`)
+1. **Television on/off** (`tv_living`): toggles live cartoon vs dark glass overlay (3rd press hops geckos extra high).
+2. **Every lamp & string lights** (`lamp_living`, `lamp_string`, `lamp_parents`, `lamp_ella`): toggles off-covers & warm glow pools (**zero new dynamic lights**); 3rd press on string lights starts a gentle twinkle wave.
+3. **Bathroom tap, steam & finger-drawn mirror** (`tap_hallbath`, `mirror_hallbath`): cyan running faucet stream, rising steam puffs & fogged mirror strictly scoped to `hallbath` (nothing floats across rooms); wiping with a finger on the steamed mirror canvas writes straight onto the 3D mirror texture.
+4. **Washing machine turning** (`washer_laundry`): high-contrast tumbling clothes & soap-foam drum spinning inside the front-loader glass (cycles off → normal → fast spin on 3rd press).
+5. **Fridge opens, light inside, takes a snack** (`fridge_kitchen`): hinged door swings wide out (`-1.82 rad`, hinged at `+X` away from Ella on `-X`), carrying the fridge magnets; recessed dark-framed warm interior w/ 3 shelves, milk carton & mandarin (merged into 2 vertex-colored geometries to stay within the 70-draw house ceiling); `kitchen_fridge` focus camera moved east of the island (`camX: 10.74, camY: 1.38, camZ: 2.18`) to clear the countertop.
+6. **Snack truck bell, shutter & lights** (`truck_living`): rings counter bell, lifts serving shutter exposing warm interior window & switches headlights on/off (matches `foldAway` so nothing floats when the truck folds).
+7. **Fish come to her finger** (`fish_living`): all 6 fish across both stacked tanks dart toward the tapped position (3rd press triggers a playful loop).
+8. **Ella's bed: climbs up & sits** (`bed_ella`): 1st press sits Ella on the west edge of the pink quilt using `applyMove('sit', ...)` (`drawX = 10.22, drawY = 0.21`) with bent knees & dangling feet; moving hops down, 2nd press starts the dream.
+
+### UX, feel & strict guardrails
+- **Soft outline on the object itself** (`EdgesGeometry` crisp gold wireframe + whisper-thin `0.04` fill) replacing the old floating diamond pips (`pipIM`).
+- **Data-driven pure TS rows** (`HOUSE_TOUCH_ROWS` in `src/house/interactions.ts`) ready for Studio editing; altar & nativity strictly excluded (looked at quietly, never played with).
+- **Immediate response:** synchronous `< 1 ms` state/sound/look reaction on `E` / tap via `houseSound` Web Audio SFX (zero voices, zero brands/names, zero in-world readable text beyond taught Vietnamese). Non-blocking `#houseToast` pill for subtle state feedback.
+- **`0.9.0` compatibility:** `touchRig.ts` mirrors `foldAway` visibility (so folded TV/fridge/truck never leave floating parts) and gates `hallbath`/`laundry` FX on `activeRoomId`.
+
+### Verification (P1000 Vulkan + unit tests)
+- **Tests:** `tsc --noEmit` 0 errors; `vite build` `6.99 s`; `vitest` (`moHouseTouch`, `moHouseWalk`, `moHouse`, `moHousePaint`, `moHouseFaces`): **5/5 files / 21/21 tests PASS** (all standing spots verified via `isFreeSpot` + `moveInHouse` from the kitchen; re-verified `moHouseTouch` + `moHouseFaces` 6/6 after `tap_hallbath` spot tweak).
+- **P1000 stats (`compiledAfterStart: 0`, `errors: []` across all 9 captures):**
+  - TV off: `54d / 114,587t / 16.7 ms` (`16.8 ms` p95)
+  - Living lamps & string twinkle: `50d / 114,229t / 16.7 ms` (`16.8 ms` p95)
+  - Fridge door open + light inside: `70d / 116,139t / 16.5 ms` (`18.4 ms` p95)
+  - Snack truck bell/shutter/lights: `58d / 114,643t / 16.7 ms` (`20.1 ms` p95)
+  - Fish darting to Ella: `52d / 114,529t / 17.0 ms` (`21.7 ms` p95)
+  - Washer spinning fast: `59d / 114,653t / 16.6 ms` (`18.7 ms` p95)
+  - Bath tap running & steam: `63d / 95,735t / 17.0 ms` (`21.3 ms` p95)
+  - Ella climbs up & sits on bed: `56d / 95,165t / 16.4 ms` (`20.3 ms` p95)
+  - Phone `844×390` WebGL 2 (fridge open): `69d / 101,041t / 16.4 ms` (`20.9 ms` p95)
+- **Proof (`docs/proof/j226/`, all inspected & ≤ 200 KB):** `j226_b1_living_kitchen.jpg` (`136 KB`), `j226_b1_laundry_upstairs.jpg` (`143 KB`), `j226_b1_phone_webgl2.jpg` (`34 KB`).
+
+### Next
+- **Waiting for owner's word on Job 226 Batch 1 (`993b13a`)** before starting Batch 2 or Job 225 Level 3 (`classroom`). Note: `washer_laundry` front-loader glass faces `+X`, so from the south gameplay camera the spinning drum is viewed near edge-on; can add a subtle east-peek focus angle in Batch 2 if you'd like. Continuing 20-minute `origin/wip/tether-notes` polling.
+
+---
+
 ## 2026-12-30 — `mo-game` Job 225: Level 1 fixes + `mirror.ts` (`812853c`) & Level 2 `lantern_street` (`722f849`) on `feat/j225-levels` (merged `0.9.0` / `87e75a9`)
 
 Answering `origin/wip/tether-notes` (`c1d3d1e9`). Merged `origin/main` `0.9.0` (`87e75a9`) cleanly into `feat/j225-levels` first (`7b59482`). Moving straight on to **Job 226 (`feat/j226-touch` from `0.9.0`)** before Level 3.
