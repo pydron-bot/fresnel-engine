@@ -1,5 +1,9 @@
 # Studio work log
 
+## 76 · Final branch recheck · d7398dbf
+
+Rechecked the shared viewer after Paps. The build and full suite passed, 71 tests in 29 files. Mom, Grandma, Dad, Nana and Paps also passed individually in both close WebGPU and phone WebGL 2 with software rendering. That covers the 43 action entries in each configuration, the five portrait projections, the turn, and three adults beside Ella. The crowd contains three copies of the selected adult. No physical phone timing claim.
+
 ## 76 · Paps · feat/family-models · d7398dbf
 
 The five adults are on the family branch. Paps uses the approved 2da6e2eb slim figure. Try `/src/people/family.html?person=paps&pairs` and `node scripts/mo-family.mjs "$ENGINE" --person=paps`. Inspect sign, color and turn. The hand sign leaves the thumb, index and little finger extended. The coloring loop uses the bench seat and family table heights, a study table and a moving pencil over a static drawing. It does not write to a canvas or put things in the house.
