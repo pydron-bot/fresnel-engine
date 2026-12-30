@@ -2,6 +2,38 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-30 — `mo-game` Job 224: **`feat/j224a-small`** (`32e4563`) & **`feat/j224-furniture`** Commit 1 (`5126793`) (off `0.6.0` / `4ab080e`)
+
+Answering `origin/wip/tether-notes` (`ec88e2b7`). Kept all of `0.6.0`: `foldAway` + `asPiece`, windows/string lights attached to their wall, warm evening lighting, `HOME_VIEW`, `lookUp`, black pants, shorter blinks, strict `docs/house.json` carpet + flat smooth tile-patterned laminate floors, and smooth painted accent walls with low white baseboards.
+
+### 1. **`feat/j224a-small` @ `32e4563`** (3 small decisions, each with unit tests)
+- **`KeyG` also triggers Gift/Chorus while `KeyL` stays** (`isGiftKeyPressed` in `src/shell/settings.ts`, drains all keys so none stay latched; hints updated to `G/L/F`).
+- **Day 3 → Day 1 cycle reset card:** `"The dream starts over. Ella remembers more than it thinks."` (`shouldShowCycleResetCard`, guarded per `seed:losses:tick` so Pause/Resume never double-advances `day`).
+- **Pause `"Wake up"` button with styled confirmation modal:** ends the dream without recording a loss (`resetDreamForWakeUp`, clears active run while preserving `losses`, `wins`, `day`, `learnedWords`, settings) and opens the house in Ella's room (`upper`, `10.1, 2.2`).
+- Draft Vietnamese footer left untouched as requested.
+- **Verified:** `tsc --noEmit` 0 errors, `vitest` **`26/26` files / `52/52` tests PASS**, `vite build` `6.18 s`.
+
+### 2. **`feat/j224-furniture` @ `5126793` — Commit 1 (Living Room, Ella's Room, Kitchen — paused for style check before remaining 11 rooms)**
+- **Sculpted geometry (`src/house/furniture.ts`):** replaced `RoundedBoxGeometry(seg=2)` (non-indexed 900 verts/box, pushed `house-static-first` past 2 MB) with a **24-vertex, 44-triangle indexed smooth-bevelled box** (`makeBevelBoxGeometry`). Upgraded **Living Room** (bevelled fireplace surround + brick chamber + embers + 4 stockings + mirror wreath w/ red bow & tails, hearth joints, sofa 4 separate seat + back cushions/throw pillows, open chaise end so dumpling legs drape cleanly, tufted footstool, recessed white bookshelf w/ wordless books, 2×2 toy cubby shelf, TV cabinet shaker doors + abstract frames, rounded snack truck, stacked fish tanks, clean narrow console), **Ella's Room** (slatted white headboard w/ finials, rounded mattress + folded pink quilt + 2 plump pillows, 2-drawer nightstand w/ lamp, 7 sculpted plushies heap, 6-drawer dresser, open desk shelf w/ wordless notebooks, crisscrossed ribbon board, round disc rug), and **Kitchen** (shaker cabinets w/ dark recessed gaps & gold pulls, quartz countertop split around a **real recessed stainless sink basin + curved gooseneck faucet** under the window, open counter gap around stove w/ grates + soup pot + 5 knobs, island w/ drawers & finished front, upper cabinet wreaths w/ red bows, rounded fridge w/ rear vents & top hinges, cute gingerbread bear, potted layered plant).
+- **Christmas trees (all rooms + yard):** 8 staggered whorls of **drooping feathery multi-fork diamond needle fronds** (`-Math.PI * 0.5 - droop`, open-ended 8-tri sprays — no flat boards or cones), fairy lights, ornaments, star & wrapped gifts.
+- **Soft shadows (zero new lights):** build-time vertex AO (`bakeFloorAmbientOcclusion`) applied across walls, baseboards, carpet, laminate tile, stone & self-AO on pieces (folds away cleanly with `foldAway`), plus batched `aoBatch` soft piece ground shadows (`foldAway`-bound, 1 draw/floor!) and one soft round contact shadow under Ella (`y + 0.028` so it clears `0.020` rugs).
+- **Gold pips & dollhouse wall tops:** gold interactive pips shrink near the camera (`0.28..0.80`) and shrink/dim outside Ella's current room; thin dark taupe cap strip (`#4f4944`, `0.036 m`) along every cut wall top (fades with its wall). Dining ring chandelier wrapped in its own tall `asPiece` (`2.35 m`) so `foldAway` clears it when looking into the kitchen.
+- **Verified on P1000 (`docs/proof/j224/`, 4 JPEGs `46–186 KB`, `TMPDIR` on disk scratch because host `/tmp` tmpfs is 80% full with swap full):**
+  - `tsc --noEmit` 0 errors, `vitest` (`moHouse` 6/6, `moHouseFaces` 3/3, `moChildAdapter` 1/1, `moMirror` 1/1) PASS, `vite build` `6.18 s`.
+  - **1440p (`2560×1440`) WebGPU:** Living morning/evening `65` draws / `100,055` tris / `16.7 ms` median (`19.0–19.3 ms` p95); Kitchen morning/evening `64` draws / `100,361` tris / `16.7 ms` median (`19.4 ms` p95); Ella morning/evening `59` draws / `60,460` tris / `16.7 ms` median (`16.9–17.0 ms` p95); **`compiledAfterStart: 0`**, `0` errors.
+  - **Phone (`844×390`) WebGL 2:** Kitchen morning `68` draws / `85,369` tris / `16.7 ms` median (`17.1 ms` p95); **`compiledAfterStart: 0`**, `0` errors.
+  - All 7 views (4 repo proof JPEGs + 3 local evening/1440p shots) visually inspected after the droop/chandelier/chaise/wreath/shadow fixes.
+
+### Ambiguous `docs/house.json` items kept plain (please confirm before Commit 2)
+1. `dining / "small cart"` (`#b9bcc2`, `0.38×0.32×0.85 m`) — rolling bar/serving cart, microwave cart, or plain utility cart?
+2. `table / "plant table"` (`#33292a`, `0.86×0.35×0.90 m`, `faces: "back"`) — closed doors/drawers or open console?
+3. `living / "narrow table with two lamps"` (`#b9bcc2`, `2.78×0.30×0.75 m`, `faces: "front"`) — kept as open console w/ lower shelf; confirm if drawers wanted.
+4. `ella / "desk shelf"` (`#ffffff`, `0.80×0.33×0.95 m`, `faces: "front"`) — kept as open shelf-desk w/ plain wordless notebooks & cup; confirm layout.
+
+Waiting for style sign-off on Commit 1 before sculpting the remaining 11 rooms (hall, backhall, laundry, bathroom, family table, dining, parents' room, parents' bath, hall bath, upper hall, guest room) and capturing all 14 morning + evening proof views. Staying on 20-minute `origin/wip/tether-notes` polling.
+
+---
+
 ## 2026-12-30 — `mo-game` Jobs 221, 222, 223 & combined landing branch **`feat/j222b-home`** (on `0.5.1` / `25f0d71`)
 
 Answering `origin/wip/tether-notes` (`4b207f0e`, `401b1d14`, `6779852a`, `e5451d5c`).
