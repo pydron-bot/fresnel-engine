@@ -1,3 +1,7 @@
+import { gameScore } from './score';
+import { generate, readTown, type Town, type House } from '../towns/plan';
+import { readFire } from '../effects/model';
+import type { EffectFile } from '../../../src/experimental/effects/format';
 import { parseProjectRef, projectRef, type ProjectRef } from '../../../src/experimental/projectManifest';
 import type { GameProject } from '../../../src/experimental/projectStore';
 import type { ProjectDocumentKind } from '../../../src/experimental/projectKinds';
@@ -15,6 +19,9 @@ export interface End {
 }
 export interface Setting {
   version: 1;
+  soundtrack?: ProjectRef;
+  designs?: { town: ProjectRef; design: Town }[];
+  effects?: { town: ProjectRef; x: number; z: number; effect: EffectFile }[];
   family: Family;
   title: string;
   first: ProjectRef;
@@ -33,7 +40,9 @@ export interface Setting {
 export const knobs = TUNABLES.filter(
   (t) =>
     (t.group === 'weapons' ||
-      /^(carbine|scatter|hydra|pistol|smg|rail|mortar|blade)\.(damage|refire|range|speed|spread)$/.test(t.path)) &&
+      /^(carbine|scatter|hydra|pistol|smg|rail|mortar|blade)\.(damage|refire|range|speed|spread)$/.test(
+        t.path,
+      )) &&
     t.def > 0,
 );
 export function validateGame(s: Setting) {
@@ -57,6 +66,31 @@ export function validateGame(s: Setting) {
     throw Error('Incomplete game settings.');
   if (s.family === 'tether' && (s.roads.length || s.props.length))
     throw Error('Roads and town models need a Curbside project.');
+  if (s.soundtrack !== undefined) {
+    const a = parseProjectRef(s.soundtrack);
+    if (!a || a.dependency || !['audio', 'music', 'studio-mix'].includes(a.kind))
+      throw Error('Choose a track or a mix in this project.');
+  }
+  for (const values of [s.designs, s.effects]) {
+    if (
+      values !== undefined &&
+      (!Array.isArray(values) || values.length > 256 || (s.family !== 'curbside' && values.length))
+    )
+      throw Error('Choose up to 256 town additions.');
+  }
+  const designed = new Set<string>();
+  for (const d of s.designs ?? []) {
+    requireRef(d.town, 'curbside-map');
+    if (designed.has(d.town)) throw Error('Only one design can belong to a town.');
+    designed.add(d.town);
+    readTown(JSON.stringify(d.design));
+  }
+  for (const e of s.effects ?? []) {
+    requireRef(e.town, 'curbside-map');
+    if (![e.x, e.z].every(Number.isFinite) || Math.max(Math.abs(e.x), Math.abs(e.z)) > 10000)
+      throw Error('Choose a position near the town.');
+    readFire(e.effect);
+  }
   const used = new Set<string>();
   for (const pair of s.roads) {
     if (!Array.isArray(pair) || pair.length !== 2 || pair[0].town === pair[1].town)
@@ -102,7 +136,8 @@ export const gameKind: ProjectDocumentKind = {
   check(data) {
     validateGame(data as Setting);
   },
-  describe: (s: Setting) => s.title + ' · ' + (s.family === 'curbside' ? s.roads.length + ' roads' : 'TETHER'),
+  describe: (s: Setting) =>
+    s.title + ' · ' + (s.family === 'curbside' ? s.roads.length + ' roads' : 'TETHER'),
 };
 export function mapsOf(p: GameProject, f: Family) {
   return Object.entries(p.manifest.documents)
@@ -111,6 +146,7 @@ export function mapsOf(p: GameProject, f: Family) {
     .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
 }
 export interface Menu {
+  soundtrack?: boolean;
   title: string;
   family: Family;
   first: number;
@@ -128,6 +164,8 @@ export interface Exit {
 export interface Level {
   map: unknown;
   exits: Exit[];
+  rooms?: House[];
+  effects?: { x: number; z: number; effect: EffectFile }[];
 }
 export function campaign(project: GameProject, s: Setting) {
   validateGame(s);
@@ -138,6 +176,7 @@ export function campaign(project: GameProject, s: Setting) {
     return n;
   };
   const menu: Menu = {
+    ...(s.soundtrack ? { soundtrack: true } : {}),
     title: s.title,
     family: s.family,
     first: index(s.first),
@@ -146,7 +185,7 @@ export function campaign(project: GameProject, s: Setting) {
     weapons: s.weapons,
   };
   for (const road of s.roads) for (const e of road) index(e.town);
-  for (const p of s.props) index(p.town);
+  for (const p of [...s.props, ...(s.designs ?? []), ...(s.effects ?? [])]) index(p.town);
   async function level(n: number): Promise<Level> {
     const doc = maps[n];
     if (!doc) throw Error('Unknown level.');
@@ -188,7 +227,15 @@ export function campaign(project: GameProject, s: Setting) {
       Object.assign(map.townModels!.at(-1)!, { heading: p.heading, scale: p.scale, solid: p.solid });
     }
     checkModels(map);
-    return { map, exits };
+    const design = s.designs?.find((d) => d.town === doc.ref)?.design;
+    const rooms = design
+      ? generate(design)
+          .houses.filter((h) => h.room && map.lots.some((l) => l.id === h.id))
+          .sort((a, b) => a.id.localeCompare(b.id, 'en', { numeric: true }))
+      : [];
+    const effects =
+      s.effects?.filter((e) => e.town === doc.ref).map(({ x, z, effect }) => ({ x, z, effect })) ?? [];
+    return { map, exits, ...(rooms.length ? { rooms } : {}), ...(effects.length ? { effects } : {}) };
   }
-  return { menu, level };
+  return { menu, level, score: () => gameScore(project, s.soundtrack!) };
 }

@@ -83,3 +83,89 @@ it('checks numbers against the TETHER registry without accepting unrelated setti
   ] as const)
     expect(() => validateGame({ ...s, weapons: { [key]: value } })).toThrow();
 });
+
+import { asMap, fresh, furnishTown, generate } from '../examples/studio/towns/plan';
+import { campfire } from '../examples/studio/effects/model';
+import { strip, wave } from '../examples/studio/desk/document';
+import { addFile } from '../examples/studio/project/files';
+import { readFileSync } from 'node:fs';
+
+it('retains designed rooms and per-town effects through an editable project round trip', async () => {
+  const { project, id, s } = await pair();
+  const design = fresh();
+  design.edits = furnishTown(design).edits;
+  const houses = generate(design).houses.filter((h) => h.room);
+  expect(houses.length).toBeGreaterThan(0);
+  await project.commit('A furnished town', async (draft) => {
+    const ref = projectRef(
+      'curbside-map',
+      await draft.add('curbside-map', design.name, JSON.parse(encodeMap(asMap(design)))),
+    );
+    await draft.write(id, {
+      ...s,
+      first: ref,
+      designs: [{ town: ref, design }],
+      effects: [{ town: ref, effect: campfire(), x: 1, z: 4 }],
+    });
+  });
+  const archive = await writeProjectArchive(project.contents());
+  const copy = await store().add(await readProjectArchive(archive.blob, { kinds: project.store.kinds }));
+  const game = campaign(copy, await copy.read(id));
+  const level = await game.level(game.menu.first);
+  expect(level.rooms).toEqual(houses.sort((a, b) => a.id.localeCompare(b.id, 'en', { numeric: true })));
+  expect(level.effects).toEqual([{ x: 1, z: 4, effect: campfire() }]);
+  const other = await game.level(game.menu.names.indexOf('Ridge'));
+  expect(other.effects).toBeUndefined();
+  expect(other.rooms).toBeUndefined();
+});
+it('resolves a song, a local recording and a mix once per distinct source on demand', async () => {
+  const { project, id, s } = await pair();
+  await addFile(
+    project,
+    new File([readFileSync('tools/editor/music/songs/day-astral-drift.json')], 'song.json'),
+  );
+  const doc = Object.keys(project.manifest.documents).find(
+    (k) => project.manifest.documents[k].kind === 'music',
+  )!;
+  const song = projectRef('music', doc);
+  expect((await campaign(project, { ...s, soundtrack: song }).score()).sources[0][0]).toBe(song);
+  const recording = wave({
+    length: 800,
+    numberOfChannels: 1,
+    sampleRate: 8000,
+    getChannelData: () => new Float32Array(800).fill(0.25),
+  });
+  await project.commit('Project soundtrack', async (draft) => {
+    const source = projectRef('audio', await draft.addAsset('audio', 'Rain', recording, 'wav'));
+    const mix = projectRef(
+      'studio-mix',
+      await draft.add('studio-mix', 'Weather', {
+        version: 1,
+        tracks: [strip(song), strip(source), strip(source)],
+      }),
+    );
+    await draft.write(id, { ...s, soundtrack: mix });
+  });
+  const game = campaign(project, await project.read(id));
+  const asset = vi.spyOn(project, 'asset');
+  await game.level(game.menu.first);
+  expect(asset).not.toHaveBeenCalled();
+  const score = await game.score();
+  expect(score.desk.tracks).toHaveLength(3);
+  expect(score.sources).toHaveLength(2);
+  expect(asset).toHaveBeenCalledTimes(1);
+  expect(score.sources[1][1]).toBe(Buffer.from(recording).toString('base64'));
+});
+it('rejects bad effect data, invalid designs and references of the wrong kind', async () => {
+  const { s } = await pair();
+  expect(() => validateGame({ ...s, soundtrack: s.first })).toThrow();
+  expect(() =>
+    validateGame({ ...s, designs: [{ town: s.first, design: { ...fresh(), size: 'No' as never } }] }),
+  ).toThrow();
+  expect(() =>
+    validateGame({ ...s, effects: [{ town: s.first, x: Infinity, z: 0, effect: campfire() }] }),
+  ).toThrow();
+  expect(() =>
+    validateGame({ ...s, effects: [{ town: s.first, x: 1, z: 0, effect: { ...campfire(), emitters: [] } }] }),
+  ).toThrow();
+});
