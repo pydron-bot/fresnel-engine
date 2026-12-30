@@ -41,6 +41,7 @@ import { GpuTimer } from '../core/timing';
 import { createWorldQuery, NO_DEPTH, TRANSMISSIVE, type WorldQuery } from '../core/world';
 import { buildPost, CHAIN_KEYS, dropRenderObjects, setPostPrewarming, type BatchEPostDeps, type Post, type PostFrame, type PostOutputOptions } from '../post/post';
 import { PerfProbe } from '../core/perfProbe';
+import { attachRecordButton, PerfRecorder } from '../core/perfRecording';
 import { InstanceCuller } from '../core/instanceCuller';
 import { distantShadingUniforms } from '../core/distantShading';
 import { BuildPieces, checkPieces } from '../core/buildPieces';
@@ -846,6 +847,18 @@ export class GamePipeline {
     if (from) this.governor = from.governor;
     else {
       const urlP = typeof location !== 'undefined' ? new URLSearchParams(location.search) : null;
+      if (urlP?.get('record') === '1') {
+        const rec = new PerfRecorder({
+          probe: this.perf,
+          backend: info.backendName,
+          tier: this._tier,
+          memoryStats: () => {
+            const mem = (info.renderer as unknown as { info?: { memory?: { geometries?: number; textures?: number } } }).info?.memory;
+            return mem ? { geometries: mem.geometries, textures: mem.textures } : null;
+          },
+        });
+        attachRecordButton(rec);
+      }
       const urlGov = urlP?.get('governor') === '1' || urlP?.get('governor') === 'true';
       const urlBudget = Number(urlP?.get('budgetMs') ?? NaN);
       this.governor = new GpuBudgetGovernor({

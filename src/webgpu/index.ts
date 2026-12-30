@@ -28,6 +28,7 @@ export * from './core/tex';
 export * from './core/assets';
 export * from './core/appInfo';
 export * from './core/perfProbe';
+export * from './core/perfRecording';
 
 // ---- Post-processing: RenderPipeline chain and its nodes
 export * from './post/post';
