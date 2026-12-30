@@ -2,6 +2,30 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-30 — `mo-game` Job 225 · Level 3 `classroom` (`feat/j225-level3` @ `a50d724`, off `0.10.0` / `fb7c91c`)
+
+Continuing queue without waiting per `bd190929`. Moving straight on to **Job 225 Levels 4 & 5 (`morning_market` + `giant_kitchen`)** on `feat/j225-levels-4-5`.
+
+### What shipped (`src/lacquer/classroom.ts`, `src/render.ts`)
+- **Worn honey-oak plank floorboards** (`CanvasTexture` w/ explicit TSL `uv().mul(vec2(14, 9))` repeat, dark seams, grain, tiny nails, pale worn highlights) running seamlessly beneath delicate inlaid brass runner hairlines so Ella & troubles pop cleanly first.
+- **Architectural framing & endless depth:** slate-blue plaster over baked-AO oak wainscoting, gold dado hairline, oak pilasters w/ warm amber brass sconces, upper mullioned clerestory & side tall windows casting cool silver-blue moonlight pools, receding velvet indigo-umber lacquer dust backdrop (`#0b0e18`), and the cream round **clock WITHOUT hands** (12 ticks, callback to home).
+- **Animated chalkboards:** ruled rows & `roll-call.jpg` bubble circles plus friendly pink `100` circle motif matching `perfect-score.jpg` (zero English words).
+- **Detailed folding wooden desks (`InstancedMesh`, 1 draw):** beveled desktop w/ pencil groove, book cubby, dark tubular legs, chair seat & curved backrest, **open ivory notebook, red-and-gold pencil, and hanging blue-and-pink satchel bag**; far outer rows skew subtly askew/larger so the endless hall feels quietly uncanny, while still folding flat in the ripple wave when struck.
+- **Loose test papers (`InstancedMesh`, 1 draw)** framing the near third and edges, lifting & fluttering upward whenever Ella dashes past (`state.dashTimer > 0`) or a desk wave hits, plus floating dust motes (`InstancedMesh`, 1 draw).
+
+### Verification (P1000 Vulkan + tests)
+- **Tests:** `tsc --noEmit` 0 errors; `vite build` `6.97 s`; `vitest` (`moClassroom`, `moLevels`): **2/2 files / 3/3 PASS**.
+- **P1000 stats (`compiledAfterStart: 0`, `errors: []`):**
+  - Quiet `1440p` WebGPU: `39d / 31,626t / 43m / 16.5 ms` (`18.4 ms` p95)
+  - Fight (18 troubles + desk-fold wave) `1440p` WebGPU: `51d / 42,992t / 43m / 16.6 ms` (`18.5 ms` p95)
+  - Fight (18 troubles) Phone `844×390` WebGL 2: `51d / 42,992t / 43m / 16.8 ms` (`17.9 ms` p95)
+- **Proof (`docs/proof/j225/`, all inspected & ≤ 200 KB):** `l3_quiet_1440p.jpg` (`92 KB`), `l3_fight_1440p.jpg` (`107 KB`), `l3_compare_roll_call.jpg` (`91 KB`), `l3_phone_webgl2.jpg` (`61 KB`).
+
+### Next
+- Building **`morning_market` (4 AM Market)** & **`giant_kitchen` (Giant Kitchen)** lacquer environments (`feat/j225-levels-4-5`, off `origin/main` `fb7c91c`).
+
+---
+
 ## 2026-12-30 — `mo-game` Job 226 · Batch 2 (`feat/j226-touch-2` @ `1d4ddba`, off `0.10.0` / `fb7c91c`)
 
 Answering `origin/wip/tether-notes` (`bd190929`). Batch 1 (`993b13a`), Level 1 & Level 2 (`722f849`) confirmed merged on `origin/main`. Moving straight on to **Job 225 Level 3 (`classroom`, `feat/j225-level3`)** without waiting.
