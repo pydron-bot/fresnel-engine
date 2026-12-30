@@ -2,6 +2,25 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-30 — Job 236 DONE · Main-thread blockers offloaded to Web Workers (`feat/worker-offload` @ `24cb25c9`)
+
+Base: `origin/main` (`b07b89c9`). Notes checked: still `bd190929`. Moving on to **Job 232** (`147–158` wow features in real game scenes).
+
+### Profiled baseline (`Curbside City`, `?map=city&play=1&view=chase&tier=high&backend=webgpu&governor=0`, P1000)
+- `Profiler.start()` itself caused the apparent 939 ms / 3.77 s initial pause; uncontended `PerformanceObserver` `longtask` runs without the profiler measured **`19.2 ms` med / `28.9 ms` p95 / `92.4 ms` max / `1` longTask (52 ms)** at `1×` desktop, and **`133.0 ms` med / `207.4 ms` p95 / `283.0 ms` max** at `4×` throttled phone CPU.
+- **2 verified non-Three.js CPU blockers moved to inline Blob Web Workers:**
+  1. **`src/audio/musicEngine.ts` (`83d5e92d`) — `hall()` reverb IR + `air()` 11 s noise loop:**
+     - *Before:* `ProceduralMusicEngine` (`168.7 ms`) + `hall` (`93.4 ms`) = **`262.1 ms` self** on `4×` phone CPU (synchronously computing up to 2.2M samples at song start).
+     - *After:* shared lazy inline Blob Worker, zero-copy transferable `Float32Array` channels, deterministic seed support, per-`AudioContext` caching, `stopped` guards, synchronous fallback for `OfflineAudioContext`/Node. **Completely gone from top 22 CPU profile** (`4×` phone `p95` `302.3 → 253.1 ms`, `max` `3,993.6 → 3,776.6 ms`; `1×` desktop `med` `22.0 → 20.3 ms`, over-25ms frames `99 → 67`).
+     - *Verified:* `tsc --noEmit` **0 errors**; `vitest` (`music`, `musicLibrary`, `audioLifecycle619`, `audioInterruption`) **60/60 PASS**.
+  2. **`src/webgpu/sky/atmosphere.ts` (`24cb25c9`) — `bakeTransmittance` + `bakeSkyView` (Hillaire 2020 LUT):**
+     - *Before:* **`107.5 ms` self** on `4×` phone CPU (`128×64×16` raymarch + float16 packing running synchronously every time `sunDir.y` moved `0.004`).
+     - *After:* initial frame-0 bake & `prepare()` stay synchronous (zero blank frames); subsequent runtime bakes run in a per-instance inline Blob Worker with zero-copy `Uint16Array` transfer, single-flight coalescing, and `dispose()` termination. **Completely gone from top 15 CPU profile**; `1×` desktop **`longTasks` `1 (52 ms) → 0`**, `p95` **`28.9 → 26.7 ms`**, `max` **`92.4 → 85.0 ms`**; `4×` phone `max` **`283.0 → 248.3 ms` (`−34.7 ms`)**, `med` **`133.0 → 131.4 ms`**.
+     - *Verified:* `tsc --noEmit` **0 errors**; `vitest` (`cachedSkyClouds`, `curbsideSky3d`, `curbsideSkyOrder`) **21/21 PASS**; P1000 day/dusk proofs (`docs/proof/j236/`, `179–188 KB` JPEGs) render cleanly with `0` errors.
+- **Honestly rejected approach (`src/ai/traffic.ts` `lookRound` spatial grid):** implemented a `32 m` moving-agent spatial hash (`sightHead`/`sightNext`/`sightStamp`, sorted ascending to preserve exact tie-breakers). All 9 traffic tests passed and `scripts/sim-bench.mjs --against` matched bit-for-bit (`f16e28a8`, `fe407f0b`), but step time only improved `1–3%` (`0.5582 → 0.5429 ms`) while garbage rose `4–15%`, so it was reverted rather than landed.
+
+---
+
 ## 2026-12-30 — Job 234 COMPLETE · All 8 old picture faults fixed or verified (`fix/old-picture-faults` @ `4f290adb`)
 
 Base: `origin/main` (`b07b89c9`). Notes checked: still `bd190929`. Moving on to **Job 236** (profiling `> 8 ms` main-thread driving blockers).
