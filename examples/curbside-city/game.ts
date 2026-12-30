@@ -4001,7 +4001,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
 
   await rest('solids');
   // What grows here (`foliage/`): the map's plants and woods, and what the place plants besides.
-  const foliage = place.foliage ? await inSteps(CurbsideFoliage.plant(custom ? editedFoliage(place.foliage) : place.foliage, { map: cityData, props: cityBuildData.props, graph: visualParity.island.graph, field: visualParity.island.field, forest: visualParity.island.forest, land: lift, own: visualParity.own }, pipeline.tier), rest) : null;
+  const foliage = place.foliage ? await inSteps(CurbsideFoliage.plant(custom ? editedFoliage(place.foliage) : place.foliage, { map: cityData, props: cityBuildData.props, graph: visualParity.island.graph, field: visualParity.island.field, forest: visualParity.island.forest, land: lift, own: visualParity.own }, pipeline.tier, { renderer: pipeline.renderer, reactGround, envMap: scene.environment }), rest) : null;
   if (foliage && lift) {
     // Past where trees are drawn as trees: plain crowns, the hills' own colour, and the lake's picture of them.
     visualParity.island.canopy?.paint(foliage.plants, place.foliage!.season);
@@ -10983,7 +10983,10 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         pedShadows: pedShadowScratch,
       });
       foliage?.update({
-        dt: paused || ended ? 0 : dt, time: simTime, camera, pixels: pipeline.renderer.domElement.height, sunDir: sky.sunDir, sunColor: sky.sunColor, night: sky.night,
+        dt: paused || ended ? 0 : dt, time: simTime, camera, pixels: pipeline.renderer.domElement.height, sunDir: sky.sunDir, sunColor: sky.sun.color,
+        sunIntensity: sky.sun.intensity, skyColor: sky.hemi.color, groundColor: sky.hemi.groundColor, hemiIntensity: sky.hemi.intensity,
+        ambientColor: ambientFill.color, ambientIntensity: ambientFill.intensity,
+        night: sky.night,
         snow: weather.snowCover, wetness: weather.wetness, still: settings.reduceMotion === true,
         windX: (localStorm?.sample.windX ?? 2.2) + (storm?.here.windX ?? 0), windZ: (localStorm?.sample.windZ ?? 0.8) + (storm?.here.windZ ?? 0),
       });
