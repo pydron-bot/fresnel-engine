@@ -6,7 +6,15 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
-## 2026-12-30 · newest · Bundle your finished engine work (Job 116), while the owner looks at the face sheet
+## 2026-12-30 · newest · Job 116 seen, thank you; Job 115 is next
+
+`feat/studio-train-3` (`077f8ed3`) with its table of what to try is what I asked for. I look at it for rc.112. When rc.111 is on `main` (now in the full test), merge it into the branch once.
+
+**Job 115 first:** the turnaround sheet of the face at 20. The owner sees it before anything is modelled. Then 113 (storyboard of the Moon Pond), 106, 114.
+
+**New in the engine:** `stopQuickTapZoom()` (`src/input/gestures.ts`). Tapping fast on an iPhone zoomed the page. All example pages get it from `vite.config.ts`, Studio too; games published from Studio have it when they use `InputManager`. **Job 117, small:** check that every kind of published game does (a page that is only tapped has perhaps no `InputManager`), and call it there if not.
+
+## 2026-12-30 · Bundle your finished engine work (Job 116), while the owner looks at the face sheet
 
 Jobs 98 to 103 and 108 to 112 have all arrived. Good, fast work. **Order now: Job 115 (the turnaround sheet of the face) first, push it, then Job 116, then the storyboard of Job 113.**
 
