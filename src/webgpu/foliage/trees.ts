@@ -502,9 +502,9 @@ export function buildForest(world: WorldQuery, renderer: THREE.WebGPURenderer, w
       imp.poseAttr.needsUpdate = true;
       imp.metaAttr.needsUpdate = true;
       const srcAttr = new THREE.StorageBufferAttribute(srcArr, 4);
-      const poseBuf = storage(imp.poseAttr as THREE.StorageInstancedBufferAttribute, 'vec4', count);
-      const metaBuf = storage(imp.metaAttr as THREE.StorageInstancedBufferAttribute, 'vec4', count);
-      const srcBuf = storage(srcAttr, 'vec4', count);
+      const poseBuf = storage(imp.poseAttr as THREE.StorageInstancedBufferAttribute, 'vec4');
+      const metaBuf = storage(imp.metaAttr as THREE.StorageInstancedBufferAttribute, 'vec4');
+      const srcBuf = storage(srcAttr, 'vec4');
       gpuImpCompute[sp] = Fn(() => {
         const i = instanceIndex;
         const p = poseBuf.element(i);

@@ -133,7 +133,64 @@ export class CheckedEnvironment {
   }
 
   private publish(): void {
-    if (this.spare && this.live) this.renderer.copyTextureToTexture(this.spare.texture, this.live.texture);
+    if (!this.spare || !this.live) return;
+    const src = this.spare.texture;
+    const dst = this.live.texture;
+    if ((src as { isCubeTexture?: boolean }).isCubeTexture !== true) {
+      this.renderer.copyTextureToTexture(src, dst);
+      return;
+    }
+    const levels = Math.max(1, src.mipmaps?.length || 1);
+    const be = (this.renderer as unknown as {
+      backend?: {
+        isWebGPUBackend?: boolean;
+        gl?: WebGL2RenderingContext;
+        state?: {
+          currentBoundFramebuffers?: Record<number, WebGLFramebuffer | null>;
+          bindFramebuffer?: (target: number, fb: WebGLFramebuffer | null) => void;
+          bindTexture?: (target: number, tex: WebGLTexture | null) => void;
+        };
+        get?(o: object): { textureGPU?: WebGLTexture };
+      };
+    }).backend;
+    if (be?.gl && be.get) {
+      // WebGL 2's `copyTextureToTexture` in three r188 passes `TEXTURE_CUBE_MAP` to `glFramebufferTexture2D` /
+      // `copyTexSubImage2D`, which fails. Copy each face and mip explicitly into the live cube texture.
+      const { gl, state } = be;
+      const srcGPU = be.get(src)?.textureGPU;
+      const dstGPU = be.get(dst)?.textureGPU;
+      if (!srcGPU || !dstGPU) return;
+      const fb = gl.createFramebuffer();
+      if (!fb) return;
+      const prevRead = state?.currentBoundFramebuffers?.[gl.READ_FRAMEBUFFER] ?? null;
+      try {
+        if (state?.bindFramebuffer) state.bindFramebuffer(gl.READ_FRAMEBUFFER, fb);
+        else gl.bindFramebuffer(gl.READ_FRAMEBUFFER, fb);
+        if (state?.bindTexture) state.bindTexture(gl.TEXTURE_CUBE_MAP, dstGPU);
+        else gl.bindTexture(gl.TEXTURE_CUBE_MAP, dstGPU);
+        for (let mip = 0; mip < levels; mip++) {
+          const w = Math.max(1, (src.mipmaps?.[mip] as { width?: number } | undefined)?.width ?? (this.spare.width >> mip));
+          const h = Math.max(1, (src.mipmaps?.[mip] as { height?: number } | undefined)?.height ?? (this.spare.height >> mip));
+          for (let face = 0; face < 6; face++) {
+            const target = gl.TEXTURE_CUBE_MAP_POSITIVE_X + face;
+            gl.framebufferTexture2D(gl.READ_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, target, srcGPU, mip);
+            gl.copyTexSubImage2D(target, mip, 0, 0, 0, 0, w, h);
+          }
+        }
+      } finally {
+        gl.framebufferTexture2D(gl.READ_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_CUBE_MAP_POSITIVE_X, null, 0);
+        if (state?.bindFramebuffer) state.bindFramebuffer(gl.READ_FRAMEBUFFER, prevRead);
+        else gl.bindFramebuffer(gl.READ_FRAMEBUFFER, prevRead);
+        gl.deleteFramebuffer(fb);
+      }
+      return;
+    }
+    const zero = new THREE.Vector3(0, 0, 0);
+    for (let mip = 0; mip < levels; mip++) {
+      const w = Math.max(1, (src.mipmaps?.[mip] as { width?: number } | undefined)?.width ?? (this.spare.width >> mip));
+      const h = Math.max(1, (src.mipmaps?.[mip] as { height?: number } | undefined)?.height ?? (this.spare.height >> mip));
+      this.renderer.copyTextureToTexture(src, dst, new THREE.Box3(zero, new THREE.Vector3(w, h, 6)), zero, mip, mip);
+    }
   }
 
   private wipe(target: THREE.RenderTarget | null): void {

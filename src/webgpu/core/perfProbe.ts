@@ -249,11 +249,19 @@ export class PerfProbe {
   private readonly liveTextures = new Map<THREE.Texture, number>();
 
   private hookTextureMemory(): void {
-    type InfoT = { createTexture?(t: THREE.Texture): void; destroyTexture?(t: THREE.Texture): void; memoryMap?: WeakMap<object, number> };
+    type InfoT = {
+      createTexture?(t: THREE.Texture, options?: unknown): void;
+      destroyTexture?(t: THREE.Texture): void;
+      memoryMap?: WeakMap<object, number | { size?: number }>;
+    };
     const info = this.renderer.info as unknown as InfoT;
     if (!info || typeof info.createTexture !== 'function' || typeof info.destroyTexture !== 'function') return;
     const create = info.createTexture, destroy = info.destroyTexture;
-    info.createTexture = (t) => { create.call(info, t); this.liveTextures.set(t, info.memoryMap?.get(t) ?? 0); };
+    info.createTexture = (t, options) => {
+      create.call(info, t, options);
+      const entry = info.memoryMap?.get(t);
+      this.liveTextures.set(t, typeof entry === 'number' ? entry : entry?.size ?? 0);
+    };
     info.destroyTexture = (t) => { destroy.call(info, t); this.liveTextures.delete(t); };
     this.restore.push(() => { info.createTexture = create; info.destroyTexture = destroy; this.liveTextures.clear(); });
   }

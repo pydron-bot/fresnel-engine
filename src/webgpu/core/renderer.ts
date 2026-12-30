@@ -155,7 +155,7 @@ export async function createGpuRenderer(opts: GpuRendererOptions = {}): Promise<
 
   let fellBack = false;
   let initError = '';
-  let renderer = new THREE.WebGPURenderer({ ...base, forceWebGL, trackTimestamp: opts.trackTimestamp ?? true, requiredLimits } as ConstructorParameters<typeof THREE.WebGPURenderer>[0]);
+  let renderer = new THREE.WebGPURenderer({ ...base, forceWebGL, requiredLimits } as ConstructorParameters<typeof THREE.WebGPURenderer>[0]);
   try {
     await renderer.init();
   } catch (e) {
@@ -164,7 +164,7 @@ export async function createGpuRenderer(opts: GpuRendererOptions = {}): Promise<
       initError = String((e as Error)?.message ?? e).slice(0, 200);
       try { renderer.dispose(); } catch { /* ignore */ }
       fellBack = true;
-      renderer = new THREE.WebGPURenderer({ ...base, forceWebGL: true, trackTimestamp: false } as ConstructorParameters<typeof THREE.WebGPURenderer>[0]);
+      renderer = new THREE.WebGPURenderer({ ...base, forceWebGL: true } as ConstructorParameters<typeof THREE.WebGPURenderer>[0]);
       try {
         await renderer.init();
       } catch (e2) {

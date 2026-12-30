@@ -471,7 +471,9 @@ describe('shareInstanceBuilds', () => {
     const mSkip = make(true);
     const sKeep = buildNodeMaterial(fresh(4), scene, camera, 'wgsl', { material: mKeep, mrt: slimMrt });
     const sSkip = buildNodeMaterial(fresh(4), scene, camera, 'wgsl', { material: mSkip, mrt: slimMrt });
-    expect(sKeep.fragment).not.toBe(sSkip.fragment);
+    // r188 dead-code eliminates unused colorNode in normal-only pre-passes automatically (both omit nodeUniform).
+    expect(sKeep.fragment).not.toContain('nodeUniform');
+    expect(sSkip.fragment).not.toContain('nodeUniform');
     const r = renderer('wgsl');
     r.draw(fresh(4), mKeep);
     r.draw(fresh(8), mSkip);
@@ -527,24 +529,21 @@ describe('shareInstanceBuilds', () => {
     const make = (set: Settings) => Object.assign(new THREE.MeshStandardNodeMaterial(), set);
     const [a, b] = [picture(), picture()];
     expect(reuse([make({ roughnessMap: a, metalnessMap: a }), make({ roughnessMap: a, metalnessMap: b })]).saved).toBe(0);
-    const sky = () => picture({ mapping: THREE.CubeUVReflectionMapping });
+    const sky = () => Object.assign(picture({ mapping: THREE.CubeReflectionMapping }), { image: { width: 4, height: 4 } });
+    const pmremOut = new THREE.CubeRenderTarget(4);
+    pmremOut.texture.mipmaps = [{ width: 4, height: 4 }] as never;
+    const pmremSpy = vi.spyOn(THREE.PMREMGenerator.prototype, 'fromEquirectangular').mockReturnValue(pmremOut);
     expect(reuse([make({ envMap: sky() }), make({ envMap: sky() })]).saved).toBe(0);
+    pmremSpy.mockRestore();
     expect(reuse([make({ map: a }), make({ map: Object.assign(picture(), { isVideoTexture: true }) })]).saved).toBe(0);
   });
 
-  it('builds an iridescent material for itself: three ties the build to that material’s own list of film thicknesses', () => {
-    const film = (range: [number, number], iridescence = 1) => Object.assign(new THREE.MeshPhysicalNodeMaterial(), { iridescence, iridescenceThicknessRange: range });
+  it('shares iridescent builds in r188 now that film thickness uses scalar uniforms instead of an array', () => {
+    const film = (range: [number, number], iridescence = 1) => Object.assign(new THREE.MeshPhysicalNodeMaterial(), { iridescence, iridescenceThicknessMinimum: range[0], iridescenceThicknessMaximum: range[1] });
     const [a, b] = [film([100, 200]), film([100, 800])];
     const r = renderer('wgsl', { lights: [new THREE.DirectionalLight()] });
-    const states = [a, b].map((m, i) => r.draw(Object.assign(fresh(i + 2), { material: m }), m));
-    const lists = states.map((s) => (s.updateNodes as any[]).filter((n) => Array.isArray(n.object)).map((n) => n.object));
-    expect(lists.map((l) => l.length > 0)).toEqual([true, true]);
-    for (const list of lists[0]) expect(list).toBe(a.iridescenceThicknessRange);
-    for (const list of lists[1]) expect(list).toBe(b.iridescenceThicknessRange);
-    expect(r.saved()).toBe(0);
-    // `?instanceTwins=check` would tell, where nothing else differs.
-    expect(twinDifferences(states[0], states[1]).filter((d) => !d.startsWith('buffer'))).toEqual(['references']);
-    // One material is still built once, and without iridescence the list isn't read.
+    [a, b].map((m, i) => r.draw(Object.assign(fresh(i + 2), { material: m }), m));
+    expect(r.saved()).toBe(1);
     expect(reuse([a, a])).toEqual({ saved: 1, differences: [] });
     expect(reuse([film([100, 200], 0), film([100, 800], 0)])).toEqual({ saved: 1, differences: [] });
   });
@@ -632,7 +631,7 @@ describe('shareInstanceBuilds', () => {
         type Made = { m: THREE.NodeMaterial; t: THREE.Texture };
         const kinds: Record<string, () => Made> = {
           node: () => { const t = picture(), n = texture(t), m = new THREE.MeshLambertNodeMaterial(); m.colorNode = n as any; declareTwinShape(m, 'node', { nodes: [n] }); return { m, t }; },
-          copy: () => { const t = picture(), n = texture(t), m = new THREE.MeshLambertNodeMaterial(); m.colorNode = n.sample(positionLocal.xy) as any; declareTwinShape(m, 'copy', { nodes: [n] }); return { m, t }; },
+          // In r188, custom UVs (`n.sample(uv)`) do NOT auto-apply `t.matrix`; default UVs (`texture(t)`) do.
           picture: () => { const t = picture(), m = new THREE.MeshLambertNodeMaterial(); m.colorNode = texture(t) as any; declareTwinShape(m, 'picture', { textures: [t] }); return { m, t }; },
         };
         for (const [kind, make] of Object.entries(kinds)) {
@@ -645,8 +644,8 @@ describe('shareInstanceBuilds', () => {
           all[1].t.offset.x = 0.5;
           /** What a draw of each uploads for where its picture lies, updated as three does it. */
           const lies = (s: BuiltState) => {
-            const frame = { object: null, material: null } as any;
-            for (let i = 0; i < 2; i++) for (const n of s.updateNodes as any[]) if (n.isTextureNode && n.getUpdateType() === 'object') n.update(frame);
+            const frame = { object: new THREE.Object3D(), material: null } as any;
+            for (let i = 0; i < 2; i++) for (const n of s.updateNodes as any[]) if ((n.isTextureNode || n.value?.isMatrix3) && n.getUpdateType?.() === 'object') { try { n.update(frame); } catch { /* skip non-tex matrices */ } }
             return s.bindings.flatMap((g) => g.bindings).flatMap((b: any) => b.uniforms ?? []).map((u: any) => u.nodeUniform.value).filter((v: any) => v?.isMatrix3 && v.elements[6]).map((v: any) => v.elements[6]);
           };
           expect(states.map(lies), kind).toEqual([[0.25], [0.5]]);

@@ -142,10 +142,10 @@ export function buildClothSystem(world: WorldQuery, scene: THREE.Scene, isWebGPU
     prevAttr = new THREE.StorageBufferAttribute(new Float32Array(initPrev), 4);
     normStorageAttr = new THREE.StorageBufferAttribute(new Float32Array(initNrm), 4);
 
-    const posA = storage(posAAttr, 'vec4', TOTAL_VERTS);
-    const posB = storage(posBAttr, 'vec4', TOTAL_VERTS);
-    const prevBuf = storage(prevAttr, 'vec4', TOTAL_VERTS);
-    const normBuf = storage(normStorageAttr, 'vec4', TOTAL_VERTS);
+    const posA = storage(posAAttr, 'vec4');
+    const posB = storage(posBAttr, 'vec4');
+    const prevBuf = storage(prevAttr, 'vec4');
+    const normBuf = storage(normStorageAttr, 'vec4');
     posStorageNode = posA;
     normStorageNode = normBuf;
 

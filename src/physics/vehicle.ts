@@ -126,7 +126,8 @@ export class VehicleActor {
       clearcoatRoughness: 0.04,
       iridescence: 0.85,
       iridescenceIOR: 1.48,
-      iridescenceThicknessRange: [240, 620],
+      iridescenceThicknessMinimum: 240,
+      iridescenceThicknessMaximum: 620,
     });
     this.bodyMat.name = 'vehicle metamaterial paint';
     const bodyMat = this.bodyMat;

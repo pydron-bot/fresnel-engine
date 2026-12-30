@@ -159,7 +159,7 @@ export function materialShape(material: THREE.Material): string | null {
     // The light of the surroundings is made from this very picture while three builds.
     (m.envMap as THREE.Texture | null)?.uuid,
     // three ties a build to this very list of the material's.
-    Number(m.iridescence) > 0 || m.iridescenceNode ? idOf(m.iridescenceThicknessRange as object) : '-',
+    // r188 moved iridescence thickness to scalar uniforms (`iridescenceThicknessMinimum`/`Maximum`), so no array key is needed.
     pictures.map((t) => pictureKey(t as THREE.Texture | null)).join(';'), alike(pictures),
   ].join('|');
 }

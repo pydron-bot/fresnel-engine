@@ -26,7 +26,7 @@ function node(...args) {
 
 try {
   const [artifact] = JSON.parse(npm(root, 'pack', '--json', '--pack-destination', consumer));
-  const deps = ['three', '@types/three', 'typescript'].map(
+  const deps = ['three', '@types/three', '@webgpu/types', 'typescript'].map(
     (name) => name + '@' + lock.packages['node_modules/' + name].version,
   );
   writeFileSync(join(consumer, 'package.json'), JSON.stringify({ private: true, type: 'module' }));
@@ -120,7 +120,7 @@ export const native = (pipeline: GamePipeline): boolean => pipeline.isWebGPU;
       target: 'ES2022',
       module,
       moduleResolution,
-      types: [],
+      types: ['@webgpu/types'],
       strict: true,
       skipLibCheck: false,
       noEmitOnError: true,

@@ -1144,11 +1144,12 @@ export class GameSky implements PipelineSkySource {
   private setEnvironmentSky(): void {
     const sky = this.envSky;
     sky.sunPosition.value.copy(this.sunDir).multiplyScalar(1000);
-    sky.turbidity.value = 2.2 + this.rain * 6;
+    const turbidity = 2.2 + this.rain * 6;
     sky.rayleigh.value = 1.4;
     // No sun disc and a weak halo: direct sun comes from the shadowed key light, not the unshadowed fill.
     sky.showSunDisc.value = 0;
-    sky.mieCoefficient.value = 0.0012;
+    // r188 deprecated `sky.turbidity`; fold it into `mieCoefficient` (`* turbidity / 2`).
+    sky.mieCoefficient.value = 0.0012 * (turbidity / 2);
     sky.mieDirectionalG.value = 0.8;
     // Ground radiance ≈ albedo × (sun + sky irradiance), scaled to the analytic sky's output range.
     const lit = 0.25 + 0.75 * THREE.MathUtils.smoothstep(this.sunDir.y, -0.05, 0.35);

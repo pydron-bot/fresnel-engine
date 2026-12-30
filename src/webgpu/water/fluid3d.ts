@@ -149,12 +149,12 @@ export function buildFluid3D(isWebGPU: boolean): Fluid3DSystem {
     prsAAttr = new THREE.StorageBufferAttribute(new Float32Array(VOXEL_COUNT * 2), 2); // x=pressure, y=div
     prsBAttr = new THREE.StorageBufferAttribute(new Float32Array(VOXEL_COUNT * 2), 2);
 
-    const velA = storage(velAAttr, 'vec4', VOXEL_COUNT);
-    const velB = storage(velBAttr, 'vec4', VOXEL_COUNT);
-    const denA = storage(denAAttr, 'vec4', VOXEL_COUNT);
-    const denB = storage(denBAttr, 'vec4', VOXEL_COUNT);
-    const prsA = storage(prsAAttr, 'vec2', VOXEL_COUNT);
-    const prsB = storage(prsBAttr, 'vec2', VOXEL_COUNT);
+    const velA = storage(velAAttr, 'vec4');
+    const velB = storage(velBAttr, 'vec4');
+    const denA = storage(denAAttr, 'vec4');
+    const denB = storage(denBAttr, 'vec4');
+    const prsA = storage(prsAAttr, 'vec2');
+    const prsB = storage(prsBAttr, 'vec2');
 
     const idx3 = (x: N, y: N, z: N): N => {
       const cx = int(clamp(float(x), float(0), float(FLUID_NX - 1)));

@@ -155,7 +155,7 @@ export class FormationNode extends THREE.TempNode {
   constructor(
     private readonly formation: CloudFormation | StormFront,
     private readonly sky: CloudSystem,
-    private readonly depth: N,
+    private readonly depthTex: N,
     private readonly camera: CloudPostUniforms,
     private readonly flat: boolean,
     withDecks = false,
@@ -273,7 +273,7 @@ export class FormationNode extends THREE.TempNode {
     const localDepth = this.rt.textures.length > 1 ? property('vec2') : undefined;
     const march = Fn(() => {
       if (localDepth) localDepth.assign(vec2(0));
-      const depth = select(this.isolated.greaterThan(0.5), float(1), this.depth.sample(screenUV).r).toVar();
+      const depth = select(this.isolated.greaterThan(0.5), float(1), this.depthTex.sample(screenUV).r).toVar();
       const vp = getViewPosition(screenUV, depth, cam.projInv);
       const ray = cam.camWorld.mul(vec4(vp, 0)).xyz.toVar();
       const rd = normalize(ray).toVar();
