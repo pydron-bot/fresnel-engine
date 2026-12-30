@@ -1,5 +1,9 @@
 # Studio work log
 
+## 79 · Dad · feat/family-models · 54eaf485
+
+Fast-forwarded to 78f7c2ef first. Dad has an independent skull, higher open forehead, separated locks, lighter irises, softer nose and neck shadow. The first side chin error of 36 px came down to 25 without changing the camera or targets. Hair remains more angular than the drawing. Three draws with no new pipelines after warm-up. Study only. Typecheck and 26 tests passed. The 512 px front and three-quarter pairs were checked against the drawing. Both software browser checks passed with 24970 / 11614 triangles including ink and any study props. See pairs, overlay and turn with `--person=dad`.
+
 ## 78 · Mom and final check · feat/family-models · 5c2d846
 
 Mom's two back waves are softer. The ink now follows their actual mesh and thins at the crown and rear folds. The black patches I saw in the reverse view are gone in both sizes. I left the measured face from eeea4eba in place. The guide includes the camera conversion and all five solo costs. Mom uses 28,636 triangles close and 11,976 in play, four draws including the mug.
