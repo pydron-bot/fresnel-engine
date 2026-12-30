@@ -144,6 +144,7 @@ export default defineConfig({
         curbsideStudio: resolve(__dirname, "examples/studio/curbside.html"),
         musicStudio: resolve(__dirname, "examples/studio/music.html"),
         studioHome: resolve(__dirname, 'examples/studio/home.html'),
+        studioLanguages: resolve(__dirname, 'examples/studio/languages.html'),
         studioTrees: resolve(__dirname, 'examples/studio/trees.html'),
         studioShell: resolve(__dirname, 'examples/studio/shell.html'),
         studioProject: resolve(__dirname, 'examples/studio/project.html'),

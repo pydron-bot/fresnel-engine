@@ -121,3 +121,4 @@ export * as filmCamera from './filmCamera';
 export * as drawings from './drawings';
 export * as paper from './paper';
 export * as dreamPassage from './dreamPassage';
+export * from '../ui/localization';

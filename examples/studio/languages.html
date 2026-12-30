@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <title>Languages · Fresnel Studio</title>
+    <link rel="stylesheet" href="./languages/work.css" />
+  </head>
+  <body>
+    <header>
+      <a href="./home.html">‹ Studio</a>
+      <h1>Languages</h1>
+      <nav>
+        <button id="open">Open file</button>
+        <button id="export">Export CSV</button>
+        <button id="json">Save JSON</button>
+      </nav>
+    </header>
+    <main>
+      <aside>
+        <div class="line">
+          <h2 id="source">Practice</h2>
+          <button id="issues">Check lines</button>
+        </div>
+        <input type="search" id="find" placeholder="Find a key or phrase" aria-label="Find a key or phrase" />
+        <div id="keys" aria-label="Text keys"></div>
+      </aside>
+      <section>
+        <div class="line">
+          <h2 id="key"></h2>
+          <button id="undo">Undo</button>
+        </div>
+        <div id="stage">
+          <div class="line">
+            <label
+              >Preview
+              <select id="locale"></select></label
+            ><label>Count <input type="number" id="count" value="2" min="0" /></label>
+          </div>
+          <div id="sentence" aria-live="polite"></div>
+        </div>
+        <div id="errors" role="alert"></div>
+        <div id="fields"></div>
+        <p id="notice" role="status"></p>
+        <details>
+          <summary>Working with files</summary>
+          <p>
+            Open a UTF-8 CSV, a saved table or Mơ’s game/UI/words.mo-words.json. Export creates a new
+            download. No file is uploaded. The first language supplies missing lines.
+          </p>
+          <p>
+            Mơ’s Vietnamese is read-only. Its dialogue is a draft for human review. Keep the source open while
+            importing a translator’s CSV to check every Vietnamese string. The English sentences are proposed
+            glosses.
+          </p>
+          <p>
+            Use {count:number} and {day:date} to test quantities and UTC dates. To start a separate review,
+            open a new tab.
+          </p>
+        </details>
+      </section>
+    </main>
+    <script type="module" src="./languages/work.ts"></script>
+  </body>
+</html>
