@@ -1,5 +1,9 @@
 # Studio work log
 
+## 75 a · material pass, local only
+
+I took the finish notes through 25f0d71 into the four studies at local 4d915c7. Smooth printed laminate uses a continuous pattern across adjoining cuts. The carpet has a short fibre texture and the smooth walls have a low white baseboard. I used local shaders and geometry for this pass so no private inputs went to an image service. It gives a more graphic finish than the previous illustrations. The eight angle checks passed again, as did the 16 desktop and touch comparisons. No room data published. The owner can open the local viewer from the chat.
+
 ## 72 e/g and 73 · 0.5.1 wardrobe and blink · local review files
 
 On GitHub, feat/child-model 167411f1 matches the black pants, cuffs and seams. Typecheck, 73 tests and build passed. The eight-view turn passed on WebGPU and on the WebGL 2 phone mesh. The play figures at 96 px cost 14,988 / 15,000 / 14,988 triangles. On feat/child-moves d656f0b1 matches the 0.022 blink, with typecheck and 23 tests passing.
