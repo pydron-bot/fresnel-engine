@@ -1,5 +1,11 @@
 # Studio work log
 
+## 95 update · Mơ feat/mo-train-studio · 2d37b93f
+
+- Merged bfc81aa, verified GitHub matches the tested tree and compared src/people/younger directly with main. Production build and 37 tests across younger, adapter, house solid and touch, family and shipping passed. Dropped the separate younger-heads-2 work as requested. Nothing pushed to that branch.
+- Fresnel feat/engine-train-studio now includes rc.107 at e3bb9000. Hold, guards and portability passed 44 tests. The extra full-suite run on the earlier integration exposed a missing migration map update. Regenerated the six camera entries and all 14 codemod tests passed. Package and built-site checks continuing.
+- Mơ feat/older-ella-models starts at bfc81aa. Both approved drawings and the first measurements are at e5263999 in docs/older-family.md. No story changes.
+
 ## 95 · Mơ feat/mo-train-studio · d1e1faa2 from 1a77c90b + 6449b0a1 + f9e3ca73
 
 - Verified the published tree against the checkout and checked the ancestry of main, Studio Family, scenes, music, shipping and the graphics train. Kept main's younger directory byte for byte. No second merge of the original younger branch. Kept main's resting head, blend to stand and low home camera. The graphics hand actions and doors run alongside the timed conversation mouth and the evening lights.
