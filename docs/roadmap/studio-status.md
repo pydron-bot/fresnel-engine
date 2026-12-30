@@ -1,8 +1,14 @@
 # Studio work log
 
-## 81 and 84 · Companion light controls in progress · notes 35dd21fe
+## 94 · Integrating the engine branches · notes 1b210d21
 
-- Merged 4698a30c locally into feat/studio-family. Working here first, then carrying the settings into the local shipping branch.
+- Published the eight completed Fresnel branches named in the notes, feat/studio-job-85 through feat/studio-job-92. The commit IDs and individual checks are below. The local-only labels in those earlier entries are historical.
+- Started feat/engine-train-studio on b07b89c9, the current GitHub main. Testing after each merge. Also finishing the light settings in the Mơ shipping worktree. The owner approved both Job 93 drawings. Job 104 follows the two integration branches.
+
+## 81 · Mơ feat/studio-family · 29fc4755 on 4698a30c
+
+- Family → Two lights edits size, movement, sparks and all five idle intervals. Play here → Evening previews them in the house. Resume visit continues the line. Reset returns to current game defaults. Each project owns its settings, including after save, undo and ZIP round trip. No dialogue or combat changes.
+- Production build, typecheck, 138 tests across 46 files and the Studio browser script on software WebGL 2 and WebGPU passed. After tightening the fade limit and adding a renderer readback I repeated typecheck and the WebGL 2 script. That check read back 0.74 m and 8 sparks. No physical phone measurement. Local captures in .studio-local/light81-final-webgl include two-lights.jpg and evening.jpg.
 
 ## 93 · Drawings for review · Mơ feat/older-ella · 9a1d69ed from 4698a30c
 
