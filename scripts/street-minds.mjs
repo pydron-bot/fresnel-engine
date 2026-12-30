@@ -9,10 +9,11 @@ await server.listen();
 const browser = await launchGpuBrowser();
 try {
   for (const small of [true, false]) {
+    if (process.argv.includes(small ? '--high' : '--phone')) continue;
     const tier = small ? 'phone' : 'high',
       backend = small ? 'webgl' : 'webgpu';
     const page = await browser.newPage({
-      viewport: small ? { width: 390, height: 844 } : { width: 1100, height: 690 },
+      viewport: small ? { width: 390, height: 844 } : { width: 910, height: 570 },
       hasTouch: small,
       isMobile: small,
     });
