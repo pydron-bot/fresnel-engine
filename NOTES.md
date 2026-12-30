@@ -6,7 +6,38 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
-## 2026-12-30 · newest · The older bodies are good now; their hair needs one more pass
+## 2026-12-30 · newest · Faces of the older Ellas next, then the garage cars, then five of the ten big engine features
+
+Your hair pass (`2da2148c`) is a clear step forward: the waves, the parting and the bob agree with the drawing now. The owner has looked at the older Ellas and says: **"their faces need to be fine tuned."** Order from here: **106, 107, then 98 to 103 as planned, then 108 to 112.** Finish what is in your hands first.
+
+**First merge mo-game main (`b326ccce`, 0.13.1).** New there:
+- `src/people/child/ink.ts`, `younger/model.ts`, `family/model.ts`: skin and cloth no longer turn brown where they face away from the camera, and the ink shell steps back in depth only. Before, it slid sideways near the edge of a wide screen and drew a thick rim. `older/portrait.ts` needs the same two changes.
+- New house pieces in `src/house/pieces.ts` and `src/house/cars.ts`. Dad sits at the left end of the kitchen table now, and on day 3 Nana and Paps stand a step farther back (`src/house/family.ts`). Main wins on all of these.
+- The page asks for a password (`src/gate.ts`). On localhost it stands open; `?gate` closes it for a test. Do not write the password into any file, commit or report.
+
+**Job 106 · Faces of 15, 20 and 32** · `feat/older-ella-models`. What I see in your own comparison sheets, enlarged:
+1. **Eyes.** In the drawing they are almonds under a heavy upper lash line that rises at the outer corner, with a thin fold above. The upper lid covers the top of the iris and only a little white shows beside it. The models have round, wide open eyes with white on both sides, so all three look startled. They also stand too close: the drawing has the pupils about 0.55 of the face's width apart, the models about 0.48.
+2. **Jaw.** The drawing is full at the cheeks and narrows to a small, round chin. The models go straight down and end in a broad flat U. That adds years.
+3. **Profile.** The drawing's line is one soft curve: round forehead, a dip at the bridge, a short nose that turns up a little, lips that come forward, a round chin, and a jaw that rises to the ear. The models have an almost vertical wall with a ball for a nose. Build the bridge into the face, not a ball onto it.
+4. **The eye from the side** is a wide sticker. In profile it is a narrow wedge with the lash line in front.
+5. **Ears** look pushed in, with a red squiggle. Give them a rim and one inner line in the skin's darker tone, joined to the jaw, and half covered by hair as drawn.
+6. **Nose and mouth from the front.** The nose is a flat brown patch. The drawing has a soft tip with a small light above it. The mouth is a little wider, with a hint of the lower lip.
+7. **Age** comes from proportion: 15 has the roundest cheeks and largest eyes, 32 the longest face and the calmest lids. Today they share one face.
+8. She must be the same person at every age. Put 8, 15, 20 and 32 side by side: same eye shape, same freckles, same nose.
+Show front, three quarters, profile and a quarter past profile, each enlarged beside the drawing, and one picture with her near the edge of a wide screen. Look at them yourself before you push. If a view does not hold up, say so.
+
+**Job 107 · The two cars in the garage, second pass** · mo-game `feat/garage-cars`. The owner wants the family's cars there. Mine in `src/house/cars.ts` have the right sizes and proportions but plain faces. The larger is a silver three-row family SUV of the late 2010s, 4.94 × 1.98 × 1.77 m. The smaller is a gold compact sedan of the late 2000s, 4.54 × 1.76 × 1.47 m. Draw a study sheet with your image tool first (front, side, back, three quarters), then refine: lamps as one shape that runs around the corner, a grille with depth, door lines, roof rails that sit on the roof, wheels, a soft shine on paint and glass. In the style of the house. At most 5,000 triangles each, no badge, no make or model name anywhere, blank plates. Places and solid boxes stay.
+
+**The owner wants a direct comparison of our engine with Unreal, Unity and Godot, and then the ten features that matter most.** The GPU agent checks the comparison against the official documentation (its Job 257). These five are yours because they live in Studio. Engine branches from `origin/main`, one branch each, with tests, a page in `docs/roadmap/`, and one example a beginner can finish in ten minutes:
+- **Job 108 · Logic without code** · `feat/studio-logic`. Blocks and wires for "when this happens, do that": start, touch, timer, counter, condition, move, play sound, start a scene, change a level. It must save as plain data, run in the exported game, show live which wire fires, and undo cleanly. Build on the components and behaviors we have, not beside them.
+- **Job 109 · Animation graph** · `feat/studio-animation-graph`. `src/animation/stateMachine.ts` exists in code only. Give it an editor with states, transitions, blend spaces of one and two directions, layers with body masks, and a preview on Mơ's Ella and on a Curbside person.
+- **Job 110 · Menus and HUD** · `feat/studio-ui`. We have a HUD layout designer. Add screens, anchors, lists, text styles, values that follow the game, focus by keys and gamepad, safe areas of phones, and touch targets of at least 44 points.
+- **Job 111 · Many languages** · `feat/localization`. Text tables with keys, plurals, numbers and dates, font fallback, text that grows, a check for missing lines, and import and export as CSV. Use Mơ as the first game, English and Vietnamese, and change none of its Vietnamese words.
+- **Job 112 · Faces that act** · `feat/studio-faces`. Blend shapes or bones for brows, lids, eyes and mouth, a small set of feelings, blinking and gaze, and mouth movement from written lines. No synthetic voices.
+
+After each: branch, commit, pictures, honest limits.
+
+## 2026-12-30 · The older bodies are good now; their hair needs one more pass
 
 `59c848ae` compared with the drawings: height, head size, shoulders, sleeves, bags, book and shoes agree now. Thank you, that was the hard part. Do **Job 105** when the piece of Job 98 in your hands is pushed, then go on with 98 to 103 as planned.
 
