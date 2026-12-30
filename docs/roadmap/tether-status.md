@@ -2,6 +2,15 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-30 — Job 263 DONE · Very dense geometry (`feat/dense-geometry` @ `de0f44e2f`)
+
+Branched from `origin/main` (`de41734d`, `9.0.0-rc.108`). Three.js stays at **`0.186.1`** (no upgrade, no Curbside or `src/webgpu/` changes).
+- Added **`src/experimental/clusters/meshletBuilder.ts`** + `tests/meshletBuilder.test.ts` (`3/3`, incl. per-triangle closed-sphere backface-cone soundness check) using existing `meshoptimizer/clusterizer` (`maxVertices = 64`, `maxTriangles = 124`, `coneWeight = 0.25`): `cliff 256×256` (`131,072` tris) builds in `123.4 ms` (`1,357` clusters, `84.8 KB` metadata, **`50.7%`** frustum+cone culled); `statue 512×128` (`131,072` tris) builds in `117.5 ms` (`1,391` clusters, `86.9 KB`, **`42.4%`** cone culled).
+- **Real Quadro P1000 WebGPU (`nvidia pascal`, `three@0.186.1`, `8 × 131k`-tri statues = `1,048,576` tris, `0` errors):** `regular` `drawIndexed` **`4.2 ms` p50 / `5.8 ms` p95** (`8` draws) vs `r186` `geometry.indirect` array `indirect_all` **`6.7 / 10.2 ms` (`+59.5%` slower)**, `indirect_culled` (`indexCount = 0`) **`6.4 / 10.6 ms` (`+52.4%` slower**, `11,128` CPU `drawIndexedIndirect` calls drown 42% triangle savings without standard `drawIndexedIndirectCount`), and CPU-`compacted` single draw **`4.0 / 5.6 ms` (`-4.8%`, excl. upload)**.
+- Documented full `r186` internal hook audit (`compileAhead.ts`, `firstDraws.ts`, `instanceTwins.ts`, `shaderCache.ts`, `gamePipeline.ts`, `topdown.ts`/`volumetric.ts`/`post.ts` `overrideMaterial`), Job 59 recap, and exact **what waits for `r188`** (`MeshletDrawingPipeline`) in **`docs/roadmap/dense-geometry.md`**.
+- **Verified:** full 3-tsconfig `npm run typecheck` (`0` errors), `tests/meshletBuilder.test.ts` (`3/3`), inspected proof `docs/proof/j263/j263_meshlet_cull_check.jpg` (`91 KB`, `0` errors).
+- **Next:** **Job 264 · Motion matching** (`feat/motion-matching`), then **Jobs 253**, **255**, **256**, and **265**.
+
 ## 2026-12-30 — Job 262 DONE · Playing together (`feat/online-rooms` @ `1c089636b`)
 
 Branched from `origin/main` (`de41734d`, `9.0.0-rc.108`).
