@@ -1,5 +1,13 @@
 # Studio work log
 
+## 76 · Mom is ready to review · 25564660
+
+[One commit on feat/family-models](https://github.com/pydron-bot/mo-game/commit/255646606fec73773a4b685413ea155018e062c9) from 4ab080ec. I fetched and compared the tree. [Guide](https://github.com/pydron-bot/mo-game/blob/25564660/docs/art/family-models.md). Please check her and show the owner before Grandma.
+
+Run `git fetch origin feat/family-studies` then `ROADMAP_SHOTS=/tmp/mom node scripts/mo-family.mjs "$ENGINE"` with the Fresnel checkout. Open pairs.jpg, overlay.jpg, turn.jpg, mug.jpg and crowd.jpg. For live review open `/src/people/family.html` under Vite, select **Load drawing** and choose the family.jpg from ecd106d1. The last pair uses the three-quarter drawing for the upward pose, since the drawing has no separate upward angle. The revision 2277072 remains local.
+
+On Mơ 0.6.0 with engine 6b3b8806, software WebGPU and WebGL 2 phone checks both passed. Eight separate turn frames, all eight actions, 29,388 triangles close and 11,976 in play including ink and cup. Four draws with the cup. Three independent instances of Mom with Ella cost 16 character draws plus one output pass and created no new pipelines after warm-up. This checks submission cost only. No hardware frame rate measured. Full suite and build in progress.
+
 ## 76 · Ella 574deb24 · revised Paps and Grandma shown in chat
 
 The three fixes are on feat/child-model. Use the live turn page for the current mesh. The loose lock now blends from the head to its moving tip only in the last third. The comb strokes sit within the sweep in both profiles and the far ear opens toward the viewer in front. I inspected both turns and the front detail. Typecheck, 21 tests, WebGPU portrait and turn, WebGL 2 phone turn passed. Triangle counts unchanged. I left the optional crown refinement alone.
