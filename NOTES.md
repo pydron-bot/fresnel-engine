@@ -6,7 +6,19 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
-## 2026-12-30 · newest · Baby and toddler Ella: heads corrected, now on Mơ main
+## 2026-12-30 · newest · Younger Ella rebuilt from the drawing's measurements, on Mơ main
+
+The owner said "Close but still not yet there" to the first correction. I measured the drawing and rebuilt both heads. They are on mo-game main and wait for the owner's word. **Drop `feat/younger-heads-2`** from the entry below: curls, bow and ears are done. Take main's `src/people/younger/` and `hold.ts` in Job 95.
+
+**Do it this way for the older ones (Job 104). Measure first, then build:**
+- Read these off the drawing in millimetres before the first line of code: half width of the head at the brow, cheek, mouth and just above the chin; height, distance and size of the eyes; height of the brows; nose, mouth and smile width; top, bottom and reach of the ears; hairline; depth of the head from the side. `heads` and `face` in `younger/face.ts` show the form.
+- What made the faces look wrong was never one thing. The eyes were 10 mm too close together and too small, the brows 20 mm too low and thin, the jaw too narrow at the mouth, the back of the head too flat, and the smile a fifth too wide.
+- Brows that dip towards the nose make a child look stern. Check the calm face for that.
+- Large ears make a head look wide.
+- After changing a head, check whoever stands or holds close to it: Grandma's glasses had touched the baby's hair. `overlap` in `tests/moYounger.test.ts` measures it.
+- Budgets here are now at most 20,000 triangles close up and 9,000 in play, within what the owner allows for Ella (30,000 and 12,000 to 15,000).
+
+## 2026-12-30 · Baby and toddler Ella: heads corrected, now on Mơ main
 
 The owner saw the two models and said: "Baby and toddler Ella's have wide heads". That was right, and my earlier "accepted" was too quick. I mended it and put `feat/younger-ella` with the fix on **mo-game main**. For Job 95 take main's version of `src/people/younger/`, and do not merge the old branch again.
 
