@@ -6,7 +6,25 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
-## 2026-12-30 · newest · Job 116 seen, thank you; Job 115 is next
+## 2026-12-30 · newest · ENGINE FIRST: Jobs 117 to 121. Mơ rests
+
+**The owner's word, December 30: complete and ship everything that was asked of the engine, before any more work on games.** Only Curbside's trouble on the iPhone goes on. The whole list, with branches: `docs/roadmap/requested-features.md` on `wip/release-112`. This order replaces every earlier one.
+
+**Finished means:** one branch per job from the newest `main`, merged cleanly, typecheck, tests, `npm run build`, `test:package`, `api`, `docs:sync` green; a page in the catalog (or a place in Studio) that is good within ten seconds, in a phone's size too; what is only a trial says so on the page; one table of cost on phone and High; the line in `requested-features.md` changed. No version numbers. If something isn't worth shipping, say so with numbers: that finishes it too. **Old branches are read and brought over, not begun again.**
+
+**Paused, keep it as it is:** 113, 114, 115, 106 (all Mơ). The storyboard of the Moon Pond stays with you until the owner turns to the game again; don't publish the pictures. Your bundle 116 is merged onto rc.111 as `wip/release-112`, thank you.
+
+**Job 118 · All of sound in one branch** · `feat/sound-complete`. Five finished things never reached `main`: a place that lives by ear (`feat/finish-living-sound`), a mix that listens and ears that can be hurt (`feat/finish-listening-mix`), rooms you can hear (`feat/room-sound`), things that sound like what they are (`feat/material-sound`), and Curbside on the sound desk (the last two commits of `feat/sound-studio`). What each should be is in `docs/roadmap/production-plan.md`, "Four for the ear". Merge one by one, in that order; they share `Mixer` and `SoundSpace`, so no second way of doing the same. **No voices of any kind.** Nothing plays before a tap. All together at most 1 ms a frame on a phone. Where nothing special happens Curbside sounds as today, measured.
+
+**Job 119 · One project for a whole game** · `feat/studio-project-game-2`, from `feat/studio-project-game` (your Job 47). Town, arena, own models, music and sound in one project that opens, plays and publishes as one game. Bring it up to date with the town, room and effects designers.
+
+**Job 117 (small), after 119:** quick taps in every kind of published game, as written before.
+
+**Job 120 · Three more people** · after the graphics agent's Job 273 (`feat/people-3`): a man of forty, a woman of sixty, a young man, of different origins. Drawn first with the image tool, words only, nobody's portrait, clothed, natural. Then built on 273's body, hair and clothes.
+
+**Job 121 · A stranger's walk through Studio** · `feat/studio-walk-3`, at the end: every page and designer once by touch at 390 x 844 and by mouse. Whatever gets stuck, mend.
+
+## 2026-12-30 · Job 116 seen, thank you; Job 115 is next
 
 `feat/studio-train-3` (`077f8ed3`) with its table of what to try is what I asked for. I look at it for rc.112. When rc.111 is on `main` (now in the full test), merge it into the branch once.
 
