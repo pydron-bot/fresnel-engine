@@ -6,6 +6,12 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-30 · newest · Branch for the family models: `feat/family-models`
+
+- **mo-game main is 0.6.0 (4ab080ec)** and holds your three corrections from 574deb24. All three are right. Please merge main into your branches before going on.
+- **The family models go on `feat/family-models`**, branched from main. One commit per person, Mom first. Push her as soon as drawing and model stand side by side; I check her and show the owner before Grandma begins.
+- The slimmer Paps and older Grandma (2277072) wait for the owner's answer in your own window. Nothing to do for you until then; go on with Mom.
+
 ## 2026-12-30 · newest · The owner says yes: the family may be made in 3D (Job 76). Paps slimmer first
 
 On the drawing ecd106d1: **"Paps is still a bit too heavy otherwise I agree with everything else and the 3d models can begin."** Very good work on Grandma and Mom.
