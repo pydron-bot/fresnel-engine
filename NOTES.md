@@ -6,7 +6,21 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
-## 2026-12-30 · newest · Job 278 now covers textures too; Job 279 added: three cheap extras, the owner says yes. Order: 269, 271, 277, 278, 279, 272, 263, 273, 274, 275, 276
+## 2026-12-30 · newest · Job 280 added: compare the quality levels. Order: 269, 280, 271, 277, 278, 279, 272, 263, 273, 274, 275, 276
+
+**Job 280 · Quality levels side by side, with their cost** (`feat/quality-compare`, from the newest `main`). The owner's words: comparison images of each quality level for each engine feature, and easy performance numbers. It comes before the seven pages (271), so they get it from the start.
+
+1. **A third tab, "Compare", in the shared frame** (`examples/features/shell.ts`; 39 of the 50 pages use it, bring the others along where it is simple).
+   - Two pictures of the same moment under a line you drag, and a choice for each side: Phone, Low, Medium, High, Ultra, and **Off** where the feature can be switched off. Double tap or a button for full screen, a second one to zoom on a detail. Works with a finger at 390 px and with the keyboard. A level that looks the same as its neighbour says so.
+   - Under it a small table, one row for each level: frame time of the graphics card, frame time of the processor, draws, triangles, graphics memory, shaders to compile and their time. The feature's own share is **on minus off**, not the whole page. A plain word beside it: light, medium, heavy.
+   - In small print: which machine, resolution, date, engine version. **A number that wasn't measured stays empty.** None of our numbers come from a phone; say so there.
+2. **"Test on this device"**: a button that runs each level for about five seconds with a warm-up, on and off, and fills a second table with the visitor's own numbers. It can be stopped, survives a level the device can't do, says when the device throttled or the tab was hidden, and has one button to copy the result as text. The levels run one after another in the page, and one reload for each level if that is what it takes. Nothing is sent anywhere.
+3. **One command makes it all**: `npm run features:compare -- --page=fur` (and all of them). Same camera, same seed, frozen time, same size; writes WebP pictures and one small JSON for each page. Pictures load only when the tab is opened. Aim for 150 KB a picture and at most 25 MB for the whole site; the games and installed apps don't download them.
+4. **A page over all**: the catalog gets a sortable table, what each feature costs on each level, so the owner sees at a glance what is cheap and what isn't.
+5. **First five pages:** open water, grass, fur, volumetric fire, clustered lights. Send pictures of the tab at phone and desktop size, then go on with 271. **All pages in one run after r188 (277)**, because every number changes with it.
+6. A page where two levels look alike or a high level costs much for little: put it on a list in your report. That is what the comparison is for.
+
+## 2026-12-30 · Job 278 now covers textures too; Job 279 added: three cheap extras, the owner says yes. Order: 269, 271, 277, 278, 279, 272, 263, 273, 274, 275, 276
 
 **Job 279 · Hot roads, lit rain, drying streets** (`feat/road-extras`, from `main` once r188 is on it). Each lives in the engine with its own switch and a place on a feature page, then goes into Curbside; the rain also into Storm Rescue. This is the one approved exception to "no game work".
 1. **Shimmer on hot roads.** A false wet shine far down the road when the sun is high and the ground dry and warm. It is painted by the road's own material from the angle and distance of the view: no copy of the picture, no extra pass. It fades before you reach it, and never shows in rain, snow, at night or from the high camera.
