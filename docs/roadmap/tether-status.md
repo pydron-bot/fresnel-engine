@@ -2,6 +2,22 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-30 — Jobs 266 & 267 DONE · Dream Player & playable Moon Pond (`mo-game` `feat/dream-player` @ `416ea9a`)
+
+Branched from `mo-game` `origin/main` (`ca84f2f`, Mơ `0.14.0`, pinned to `de41734d` `rc.108`). Zero fight/enemy/weapon/balance work. Note: `docs/dreams.md` was not yet on `mo-game` `origin/main` or any remote branch; built strictly from `NOTES.md` (`9db87c8d3`).
+- **Job 266 — Pure dream player (`src/dreams/{types,rules,pond,index}.ts`):** zero Three.js imports; supports `film | walk | listen | sort | join | draw | fold | say`, versioned saves (`mo.dreamSave.v1.*`), notebook restart (`The Moon Pond` button in `src/house/ui.ts`), deep-link `?dream=pond&step=N`, progressive hints (`20 s` look, `45 s` gold line, `90 s` offer to help), and `?fight` / legacy default kept untouched until Job 267 is approved. Boot dispatcher `src/entry.ts` keeps Moon Pond tiny (`32.3 kB` / `10.5 kB` gzip) and leaves `src/gate.ts` password intact (line 81 imports `./entry`).
+- **Job 267 — Playable Moon Pond (`src/dreams/pondView.ts`, proof `docs/proof/j267/j267_moon_pond_strip.jpg`, `50 KB`):**
+  - Minimal HUD: **Pause `‖`**, small **Hint `?`**, and **one round button** (`▶` / `✦`) — no enemies, no health, no attack buttons, no weapon in Ella's hands (`createEllaActor('pajamas')`). **Two lights** (`TwoLights`) stay quietly beside Ella the entire dream (company only, never a hint, tool, or reward).
+  - **Leaves (`listen`):** 6 humming jade lily pads synced to the `92 BPM` spoon rhythm (`tap · tap · · tap`); wrong leaf dips, Ella wobbles, frog puffs & turns away offended, zero resets.
+  - **Moon (`join`):** 5 floating gold-veined shards; drag to move, second finger or wheel to turn, auto-turns gently near target so one finger suffices; each snapped shard lights 20% more of the pond (`0.0 → 1.0`).
+  - **Puppet (`draw`):** parchment `<canvas>` sheet accepting any drawing (even 1 dot), feeding `fresnel-engine/experimental` `drawings.LivingDrawingPool` to spawn a plump ink-edged 3D puppet hopping in the pond, and saving to `localStorage` (`mo.fridgeDrawings.v1`) for the fridge at home.
+- **Verified (`844×390`, Quadro P1000, `0` console errors):**
+  - **WebGPU:** `31–38` draws (`≤ 110`), `18,047–18,495` tris (`≤ 150,000`), **`compiledAfterStart: 0`** across all 5 steps (`puppetTris: 168`).
+  - **WebGL 2:** `31–38` draws, `18,047–18,495` tris, **`compiledAfterStart: 0`** across all 5 steps.
+  - `tsc --noEmit` `0` errors, `vite build` `6.76 s`, **full `54/54` test files (`192/192` tests)** passing (incl. `tests/dreamPlayer.test.ts` `5/5`).
+- **Honest critique (what is not fun yet):** (1) the 5 moon pieces are identical pentagons rather than interlocking pie-slice wedges that close into a seamless round moon; (2) the `"Draw a friend for the pond."` caption sits behind the bottom edge of the parchment sheet on `844×390`; (3) Ella's wrong-leaf wobble tilts her body but could throw both arms out wider with outward leaf ripple rings; (4) `opening`/`ending` hold placeholder stills + text awaiting Studio Job 113 films and `docs/dreams.md`.
+- **Next:** polishing (1) seamless 5-wedge moon disc and (2) parchment prompt placement on `feat/dream-player` while keeping `task-59187` watching `origin/wip/tether-notes`.
+
 ## 2026-12-30 — Cron 14 (`9db87c8d3`) · New Mơ direction received: stopping all fight work, starting Jobs 266 & 267
 
 Fetched `origin/wip/tether-notes` **`9db87c8d3`** (*notes: Mo becomes a story game, stop all fight work, dream player and Moon Pond*).
