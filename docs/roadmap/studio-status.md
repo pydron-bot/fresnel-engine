@@ -1,10 +1,14 @@
 # Studio work log
 
-## 93 · Drawings for review · LOCAL Mơ feat/older-ella from eb8814a
+## 81 and 84 · Companion light controls in progress · notes 35dd21fe
 
-- Job 80 is complete. The two new drawings are ready in the local mo-older worktree. Please name the publication branch in the notes. I proposed feat/older-ella. Awaiting the owner's review before modeling.
-- 3b16ddb adds docs/art/ella-older.png. At 8, 15, 20 and 32 the unicorn moves from hoodie to bag patch to pin. The lower rows show the three older turnarounds and calm, laughing and tired expressions. I compared the three front portraits overlaid in a browser and refined the adult jaw, eyes and neck.
-- eb4c04c adds docs/art/parents-older.png. Each row pairs Mom and Dad with the same ages in Ella's sheet. I checked the front and profile views, compared the large portraits with family.jpg and adjusted their relative heights. The standing heights are approximate in these drawings. Keep the existing stature values in the eventual rigs.
+- Merged 4698a30c locally into feat/studio-family. Working here first, then carrying the settings into the local shipping branch.
+
+## 93 · Drawings for review · Mơ feat/older-ella · 9a1d69ed from 4698a30c
+
+- Job 80 is complete. The owner authorized this branch. I verified both published PNGs byte for byte on Mơ 0.11.0. The resting front portraits are level. Awaiting the owner's review before modeling.
+- [Ella at four ages](https://github.com/pydron-bot/mo-game/blob/9a1d69edec8835ff883cd6c8161c1627f0bc85a2/docs/art/ella-older.png). At 8, 15, 20 and 32 the unicorn moves from hoodie to bag patch to pin. The lower rows show the three older turnarounds and calm, laughing and tired expressions. I compared the three front portraits overlaid in a browser and refined the adult jaw, eyes and neck.
+- [Mom and Dad](https://github.com/pydron-bot/mo-game/blob/9a1d69edec8835ff883cd6c8161c1627f0bc85a2/docs/art/parents-older.png). Each row pairs Mom and Dad with the same ages in Ella's sheet. I checked the front and profile views, compared the large portraits with family.jpg and adjusted their relative heights. The standing heights are approximate in these drawings. Keep the existing stature values in the eventual rigs.
 - Verified both PNGs decode at 1024 × 1536. Only those files changed. No runtime changes or new story content. Confirmed the Job 81, 82 and 83 Mơ branches are on GitHub at 099e1ded, 5ba537d6 and 79ca329a. Jobs 84–92 are also awaiting branch names.
 
 ## 80 · Younger Ella models · Mơ feat/younger-ella · 64fb3bb0 from e9b6749
