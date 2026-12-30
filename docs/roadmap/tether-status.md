@@ -2,6 +2,31 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-30 — Job 242 DONE · Joyful, musical combat feel in all five Mơ levels (`mo-game` `feat/j242-joyful-fights` @ `253b2ad`)
+
+Branched from `feat/j241-mo-engine-features` (`417e291`; keeps living drawings, folding paper boats, and wet-ink dream passage). Notes checked: `b5dc5bc5`. Moving straight on to **Job 243** (Night Drive wish list audit & missing items).
+
+### What shipped (`src/render.ts`, `src/audio.ts`, `src/main.ts` — `0` extra draws, `0` extra materials, `0` compiles)
+- **Escalating strike warnings:** telegraph outer borders pulse rhythmically in gold and snap to bright warm cream (`this.mats.flash`) in the final `28%` (`calmMode` stays gentle), with eased-out vermilion fill growth across `circle`, `arc`, `grid`, and `line`.
+- **Weight in every hit, dodge & landing:** volume-preserving damped-spring squash & stretch on Ella (dash launch stretch, dash/scooter landing bounce + dust/beat puffs, attack swing lift; head stays completely level at rest) and enemies (hit recoil squash `0.78×`, windup coil `0.88×`, stomp landing bounce). Per-enemy character gaits: `whisper` flutters & jiggles nervously on windup; `roll_call` marches with a proud waddle; `perfect_score` hovers & rocks before stomping.
+- **Grand Chorus Special:** `0.82×` camera zoom, counter-rotating blossom-pink/sky-blue & gold rings, golden/pink/blue paper-petal fountain bursts every `0.16 s`, and gentle ambient key lift (`+16–28%`, no strobing).
+- **Musical pentatonic SFX (`src/audio.ts`):** `C5-D5-E5-G5-A5` bell sparkles on `hit()`/`beatHit()`, warm celebratory major-pentatonic chord shimmer on `chorusBeat(true)`, breezy bounce on `dash()`, and an ascending paper-fold chime arpeggio on `kill()` matching the paper boat unfolding.
+
+### Verified from sequential video-frame strips (Quadro P1000 WebGPU, `0` errors, `0` runtime compiles)
+
+| Level / Sequence | Draws | Tris | Frame ms | Compiled | Lights | Hero frac |
+|---|---:|---:|---:|---:|---:|---:|
+| L1 Lantern Street (35% → 86% cream flash → dash/burst → boat) | `51` | `33,466` | `16.66` | `0` | `0` | `0.153` |
+| L2 Classroom (42% → 88% + hit squash → Chorus launch → petals) | `100` | `36,859` | `16.66` | `0` | `0` | `0.189` |
+| L3 Motorbike River (scooter hop → landing squash) | `87` | `27,787` | `16.67` | `0` | `0` | `0.144` |
+| L4 4 AM Market (Chorus burst) | `81` | `22,604` | `16.67` | `0` | `0` | `0.189` |
+| L5 Giant Kitchen (dash + Chorus) | `77` | `19,916` | `16.67` | `0` | `0` | `0.180` |
+| Boss Mirror Stage (P1 85% warning → P3 peaceful `offer_hand`) | `44` | `36,252` | `16.69` | `0` | `0` | `0.154` |
+
+- **Verified:** `tsc --noEmit` `0` errors, `7/7` focused test suites (`13/13`), zero blood/horror, zero film/show borrowing.
+- **Honest limit:** sequential frame strips verify motion visually via Playwright staging (`stageFight`), and SFX tuning was verified structurally/numerically in `src/audio.ts` (headless Chromium has no human listener for subjective mix balance).
+- **Proofs (`mo-game/docs/proof/j242/`, `109–113 KB`):** `j242_strips_L1_L2_webgpu.jpg`, `j242_strips_L3_L4_L5_boss_webgpu.jpg`.
+
 ## 2026-12-30 — Job 241 DONE · Living drawings, paper boats & wet-ink dream passage in Mơ (`mo-game` `feat/j241-mo-engine-features` @ `417e291`)
 
 Engine branch: `feat/engine-train-mo` @ `38095aff` (`feat/engine-train-gpu` `63a70bce` + clean zero-conflict merge of Mơ's prior pin `origin/feat/mo-engine-218` `6b3b8806`, which carried `OverheadCameraRig`, `floatingStick`, `FlowFieldGrid.isReachable`, and `WornClothRig` that aren't in `origin/main` yet). Notes checked: `b5dc5bc5`. Moving straight on to **Job 242** (joyful, musical fights across all 5 Mơ levels).
