@@ -71,9 +71,15 @@ export function* buildSteps(builder: object): Generator<void, void> {
       for (const node of nodes) {
         if (stage === 'generate') b.flowNode(node);
         else node.build(b);
+        if (nodes.length > 1) {
+          yield;
+          pointBack(b);
+        }
       }
-      yield;
-      pointBack(b);
+      if (nodes.length <= 1) {
+        yield;
+        pointBack(b);
+      }
     }
     b.setShaderStage(SHADERS[SHADERS.length - 1]);
   }

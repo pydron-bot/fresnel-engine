@@ -570,37 +570,64 @@ const box = new THREE.Box3();
  * uniforms cut nothing. Returns how many materials took a cut.
  */
 export function applySeeThrough(mapId: string, roots: readonly THREE.Object3D[]): number {
+  const gen = applySeeThroughSteps(mapId, roots, Infinity);
+  let r = gen.next();
+  while (!r.done) r = gen.next();
+  return r.value;
+}
+
+/** Sliced companion to {@link applySeeThrough}, yielding between roots and after `budgetMs` for background map loads. */
+export function* applySeeThroughSteps(
+  mapId: string,
+  roots: readonly THREE.Object3D[],
+  budgetMs = 4,
+): Generator<string, number> {
+  const now = () => (typeof performance !== 'undefined' ? performance.now() : 0);
+  let since = now();
   const done = new Set<THREE.Material>();
   const { blocks } = placeFor(mapId).buildings;
   for (const root of roots) {
     root.updateMatrixWorld(true);
-    root.traverse((o) => {
+    if (Number.isFinite(budgetMs) && now() - since >= budgetMs) {
+      yield 'see-through cuts';
+      since = now();
+    }
+    const stack: THREE.Object3D[] = [root];
+    while (stack.length > 0) {
+      const o = stack.pop()!;
+      const children = o.children;
+      for (let i = children.length - 1; i >= 0; i--) stack.push(children[i]);
       const m = o as THREE.Mesh;
-      if (!m.isMesh || !m.geometry) return;
-      for (const mat of Array.isArray(m.material) ? m.material : [m.material]) {
-        const nm = mat as THREE.NodeMaterial;
-        if (!nm || !nm.isNodeMaterial || done.has(nm)) continue;
-        if (nm.name === 'curbside-forest') {
-          addCanopyCut(nm, canopyUniform, 1.8, canopyEyeUniform);
+      if (m.isMesh && m.geometry) {
+        for (const mat of Array.isArray(m.material) ? m.material : [m.material]) {
+          const nm = mat as THREE.NodeMaterial;
+          if (!nm || !nm.isNodeMaterial || done.has(nm)) continue;
+          if (nm.name === 'curbside-forest') {
+            addCanopyCut(nm, canopyUniform, 1.8, canopyEyeUniform);
+            done.add(nm);
+            continue;
+          }
+          if (!blocks || nm.transparent || (m as unknown as { isSkinnedMesh?: boolean }).isSkinnedMesh) continue;
+          // An instanced mesh's extent is its instances' (rooftop kit, signs, lamps), not its one model's.
+          const inst = m as THREE.InstancedMesh;
+          if (inst.isInstancedMesh) {
+            if (inst.count === 0) continue;
+            inst.computeBoundingBox();
+            box.copy(inst.boundingBox!).applyMatrix4(m.matrixWorld);
+          } else {
+            if (!m.geometry.boundingBox) m.geometry.computeBoundingBox();
+            box.copy(m.geometry.boundingBox!).applyMatrix4(m.matrixWorld);
+          }
+          if (box.max.y < CUT_MIN_TOP) continue;
+          addSeeThrough(nm, seeThroughUniforms, { opaqueShadow: true });
           done.add(nm);
-          continue;
         }
-        if (!blocks || nm.transparent || (m as unknown as { isSkinnedMesh?: boolean }).isSkinnedMesh) continue;
-        // An instanced mesh's extent is its instances' (rooftop kit, signs, lamps), not its one model's.
-        const inst = m as THREE.InstancedMesh;
-        if (inst.isInstancedMesh) {
-          if (inst.count === 0) continue;
-          inst.computeBoundingBox();
-          box.copy(inst.boundingBox!).applyMatrix4(m.matrixWorld);
-        } else {
-          if (!m.geometry.boundingBox) m.geometry.computeBoundingBox();
-          box.copy(m.geometry.boundingBox!).applyMatrix4(m.matrixWorld);
-        }
-        if (box.max.y < CUT_MIN_TOP) continue;
-        addSeeThrough(nm, seeThroughUniforms, { opaqueShadow: true });
-        done.add(nm);
       }
-    });
+      if (Number.isFinite(budgetMs) && stack.length > 0 && now() - since >= budgetMs) {
+        yield 'see-through cuts';
+        since = now();
+      }
+    }
   }
   return done.size;
 }
