@@ -120,27 +120,57 @@ export interface AtmosphereSystem {
   dispose(): void;
 }
 
-export function buildAtmosphere(scene: THREE.Scene, noDepthLayer: number): AtmosphereSystem {
-  // ---- CPU-baked Transmittance LUT (Float32 working buffer for instant Sky-View lookups, ~1 ms on change)
-  const transBuf = new Float32Array(TRANS_W * TRANS_H * 3);
-  const skyData = new Uint16Array(SKY_W * SKY_H * 4);
-  const skyViewTex = new THREE.DataTexture(skyData, SKY_W, SKY_H, THREE.RGBAFormat, THREE.HalfFloatType);
-  skyViewTex.wrapS = THREE.RepeatWrapping;
-  skyViewTex.wrapT = THREE.ClampToEdgeWrapping;
-  skyViewTex.minFilter = skyViewTex.magFilter = THREE.LinearFilter;
-  skyViewTex.generateMipmaps = false;
-  skyViewTex.name = 'Hillaire sky-view LUT';
+/** A sky to work out beside the game. `transMie`: the haze its table of the air was made for (kept through small changes of `mieScale`). */
+interface SkyJob { space: RayleighSpace; mieScale: number; transMie: number; sunX: number; sunY: number; sunZ: number }
+interface SkyMade { out: Uint16Array; hr: number; hg: number; hb: number; zr: number; zg: number; zb: number }
 
-  let lastSpace: RayleighSpace | '' = '';
-  let lastMieScale = -1;
-  let lastSunY = -99;
-  let lastSunAz = -99;
-  let disposed = false;
-  let inFlight = false;
-  let pendingJob: { needTrans: boolean; space: RayleighSpace; mieScale: number; sunX: number; sunY: number; sunZ: number } | null = null;
-  let skyWorker: Worker | null | undefined;
+/**
+ * One worker for every sky of the page. It must not know the skies: a running worker and all that its `onmessage`
+ * reaches are never collected, and a sky reaches its whole scene, so a world left without `dispose()` would stay in
+ * memory for good. A sky is held by its unanswered job alone.
+ */
+let skyWorker: Worker | null | undefined;
+let skyJobId = 0;
+const skyJobs = new Map<number, (made: SkyMade | null) => void>();
 
-  const SKY_WORKER_SRC = `
+/** Hands the job to the worker; false where there is none. `done` gets null if the worker failed. */
+function askSkyWorker(job: SkyJob, done: (made: SkyMade | null) => void): boolean {
+  const w = getSkyWorker();
+  if (!w) return false;
+  const id = ++skyJobId;
+  skyJobs.set(id, done);
+  w.postMessage({ id, ...job });
+  return true;
+}
+
+function getSkyWorker(): Worker | null {
+  if (skyWorker !== undefined) return skyWorker;
+  if (typeof Worker === 'undefined' || typeof Blob === 'undefined' || typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') {
+    return (skyWorker = null);
+  }
+  try {
+    const url = URL.createObjectURL(new Blob([skyWorkerSource()], { type: 'text/javascript' }));
+    const w = new Worker(url);
+    URL.revokeObjectURL(url);
+    w.onmessage = (e: MessageEvent<SkyMade & { id: number }>) => {
+      const done = skyJobs.get(e.data.id);
+      skyJobs.delete(e.data.id);
+      done?.(e.data);
+    };
+    w.onerror = () => {
+      w.terminate();
+      skyWorker = null;
+      const left = [...skyJobs.values()];
+      skyJobs.clear();
+      for (const done of left) done(null);
+    };
+    return (skyWorker = w);
+  } catch {
+    return (skyWorker = null);
+  }
+}
+
+const skyWorkerSource = (): string => `
 const R_PLANET = ${R_PLANET};
 const R_ATMO = ${R_ATMO};
 const H_RAYLEIGH = ${H_RAYLEIGH};
@@ -167,7 +197,7 @@ function toHalf(val) {
     return sign | ((mant + 0x1000) >> 13);
   }
   if (exp >= 31) return sign | 0x7bff;
-  return sign | (exp << 10) | ((mant + 0x1000) >> 13);
+  return sign | ((exp << 10) + ((mant + 0x1000) >> 13));
 }
 function raySphere(r, mu, radius) {
   const disc = r * r * (mu * mu - 1) + radius * radius;
@@ -175,6 +205,7 @@ function raySphere(r, mu, radius) {
 }
 function ozone(hKm) { return Math.max(0, 1 - Math.abs(hKm - 25) / 15); }
 const transBuf = new Float32Array(TRANS_W * TRANS_H * 3);
+let madeOf = '';
 const air = new Float64Array(16 * 13);
 const tSun = [1, 1, 1];
 function sampleTrans(altKm, mu) {
@@ -213,7 +244,8 @@ function bakeTrans(space, mieScale) {
 }
 self.onmessage = function (e) {
   const m = e.data;
-  if (m.needTrans) bakeTrans(m.space, m.mieScale);
+  const air0 = m.space + ' ' + m.transMie;
+  if (air0 !== madeOf) { madeOf = air0; bakeTrans(m.space, m.transMie); }
   const betaR = m.space === 'LMS' ? BETA_R_LMS : BETA_R_REC709;
   const betaMs = 0.003996 * m.mieScale, betaMe = 0.004440 * m.mieScale;
   const sunAz = Math.atan2(m.sunZ, m.sunX), sunEl = m.sunY;
@@ -279,46 +311,50 @@ self.onmessage = function (e) {
     }
   }
   const nS = SKY_W / 8;
-  self.postMessage({ out, hr: hr / nS, hg: hg / nS, hb: hb / nS, zr: zr / nS, zg: zg / nS, zb: zb / nS }, [out.buffer]);
+  self.postMessage({ id: m.id, out, hr: hr / nS, hg: hg / nS, hb: hb / nS, zr: zr / nS, zg: zg / nS, zb: zb / nS }, [out.buffer]);
 };`;
 
-  function getSkyWorker(): Worker | null {
-    if (skyWorker !== undefined) return skyWorker;
-    if (typeof Worker === 'undefined' || typeof Blob === 'undefined' || typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') {
-      return (skyWorker = null);
-    }
-    try {
-      const url = URL.createObjectURL(new Blob([SKY_WORKER_SRC], { type: 'text/javascript' }));
-      const w = new Worker(url);
-      URL.revokeObjectURL(url);
-      w.onmessage = (e: MessageEvent<{ out: Uint16Array; hr: number; hg: number; hb: number; zr: number; zg: number; zb: number }>) => {
-        inFlight = false;
-        if (disposed) return;
-        const { out, hr, hg, hb, zr, zg, zb } = e.data;
-        skyData.set(out);
-        horizonColor.setRGB(hr, hg, hb);
-        zenithColor.setRGB(zr, zg, zb);
-        skyViewTex.needsUpdate = true;
-        if (pendingJob) {
-          const next = pendingJob;
-          pendingJob = null;
-          inFlight = true;
-          w.postMessage(next);
-        }
-      };
-      w.onerror = () => {
-        inFlight = false;
-        pendingJob = null;
-        w.terminate();
-        skyWorker = null;
-      };
-      return (skyWorker = w);
-    } catch {
-      return (skyWorker = null);
-    }
-  }
+export function buildAtmosphere(scene: THREE.Scene, noDepthLayer: number): AtmosphereSystem {
+  // ---- CPU-baked Transmittance LUT (Float32 working buffer for instant Sky-View lookups, ~1 ms on change)
+  const transBuf = new Float32Array(TRANS_W * TRANS_H * 3);
+  const skyData = new Uint16Array(SKY_W * SKY_H * 4);
+  const skyViewTex = new THREE.DataTexture(skyData, SKY_W, SKY_H, THREE.RGBAFormat, THREE.HalfFloatType);
+  skyViewTex.wrapS = THREE.RepeatWrapping;
+  skyViewTex.wrapT = THREE.ClampToEdgeWrapping;
+  skyViewTex.minFilter = skyViewTex.magFilter = THREE.LinearFilter;
+  skyViewTex.generateMipmaps = false;
+  skyViewTex.name = 'Hillaire sky-view LUT';
 
-  let workerHasTrans = false;
+  let lastSpace: RayleighSpace | '' = '';
+  let lastMieScale = -1;
+  let lastSunY = -99;
+  let lastSunAz = -99;
+  let disposed = false;
+  let inFlight = false;
+  let pendingJob: SkyJob | null = null;
+  /** The haze the table of the air in use is for, and what this sky's own {@link transBuf} was made of. */
+  let transMie = 1;
+  let transMadeOf = '';
+
+  function askForSky(job: SkyJob): boolean {
+    return (inFlight = askSkyWorker(job, (made) => {
+      inFlight = false;
+      if (disposed) return;
+      if (!made) {
+        // The worker failed: worked out here in the next update.
+        pendingJob = null;
+        lastSunY = -99;
+        return;
+      }
+      skyData.set(made.out);
+      horizonColor.setRGB(made.hr, made.hg, made.hb);
+      zenithColor.setRGB(made.zr, made.zg, made.zb);
+      skyViewTex.needsUpdate = true;
+      const next = pendingJob;
+      pendingJob = null;
+      if (next) askForSky(next);
+    }));
+  }
 
   const hazeOf = (rain: number, snow: number, aerosol = 1): number => (1.0 + rain * 1.45 + snow * 0.85) * Math.max(0.2, aerosol);
 
@@ -327,6 +363,7 @@ self.onmessage = function (e) {
     const betaR = space === 'LMS' ? BETA_R_LMS : BETA_R_REC709;
     const betaM = 0.0044 * mieScale;
     const steps = 20;
+    transMadeOf = to === TRANS_H ? `${space} ${mieScale}` : '';
     for (let j = from; j < to; j++) {
       const h = (j / (TRANS_H - 1)) * (R_ATMO - R_PLANET);
       const r = R_PLANET + h;
@@ -656,17 +693,11 @@ self.onmessage = function (e) {
         lastMieScale = mieScale;
         lastSunY = sunDir.y;
         lastSunAz = sunAz;
-        const w = isInitial ? null : getSkyWorker();
-        if (w) {
-          const job = { needTrans: needTrans || !workerHasTrans, space: rayleighSpace, mieScale, sunX: sunDir.x, sunY: sunDir.y, sunZ: sunDir.z };
-          workerHasTrans = true;
-          if (inFlight) pendingJob = job;
-          else {
-            inFlight = true;
-            w.postMessage(job);
-          }
-        } else {
-          if (needTrans) bakeTransmittance(rayleighSpace, mieScale);
+        if (needTrans) transMie = mieScale;
+        const job: SkyJob = { space: rayleighSpace, mieScale, transMie, sunX: sunDir.x, sunY: sunDir.y, sunZ: sunDir.z };
+        if (inFlight) pendingJob = job;
+        else if (isInitial || !askForSky(job)) {
+          if (transMadeOf !== `${rayleighSpace} ${transMie}`) bakeTransmittance(rayleighSpace, transMie);
           bakeSkyView(sunDir, rayleighSpace, mieScale);
         }
       }
@@ -720,18 +751,13 @@ self.onmessage = function (e) {
         yield 'the sky: its colours';
       }
       lastSpace = rayleighSpace;
-      lastMieScale = haze;
+      lastMieScale = transMie = haze;
       lastSunY = sun.y;
       lastSunAz = Math.atan2(sun.z, sun.x);
     },
     dispose() {
       disposed = true;
       pendingJob = null;
-      if (skyWorker) {
-        skyWorker.onmessage = skyWorker.onerror = null;
-        skyWorker.terminate();
-        skyWorker = null;
-      }
       skyGeo.dispose();
       skyMat.dispose();
       nightSky.stars.removeFromParent();
