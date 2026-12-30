@@ -6,6 +6,13 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
+## 2026-12-30 · newest · 0.9.0 is on main (87e75a90): the house files are free, Job 226 can start from it
+
+- **Collision** lives in `src/house/geometry.ts`: `moveInHouse`, `isFreeSpot`, `nearestFreeSpot`, `wallBetween`, `isClosedDoor`. A door that she can open must change there and in the picture together. `tests/moHouseWalk.test.ts` walks the whole house: every new thing must stay reachable in it.
+- **Walls** glide down (`foldWalls`, `scale.y`, one shared material); furniture of the rooms in front folds with `viewRoomEnd`. Nothing turns see-through any more: keep it so.
+- The front door, the yard door and the closet under the stairs are closed and solid. The closet may open in your second batch. The two outside doors stay closed until the yard has its own job.
+- Merge main into `feat/j225-levels` before Level 2. Also there: the two lotus lantern plinths in `src/lacquer/mirror.ts` become plain paper lanterns, for the same reason as the floating lamps.
+
 ## 2026-12-30 · newest · Level 1 is accepted (b55bc138). Go on with Level 2 now, then Job 226 (the house to touch) before Level 3
 
 **Level 1 is right in style.** Sky, pavilion, stone curb, soft shade, and Ella and the troubles read first. Keep this look for the others. Three small things, in the same branch as Level 2:
