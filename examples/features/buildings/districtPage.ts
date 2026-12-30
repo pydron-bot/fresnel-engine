@@ -1,3 +1,4 @@
+import {historyFields} from './time';
 /**
  * Streets, towers, a skyline and a whole town by the water, out of one set of rules. Every building is in one mesh with
  * one sheet of paint, whatever it is, so the town costs one draw for its walls.
@@ -659,6 +660,7 @@ function settings() {
 function sync() {
   ui('day').textContent = isDark(hour) ? 'Day' : 'Evening';
   fields.replaceChildren();
+  if(single)historyFields(fields,()=>recipe.history,h=>{recipe={...recipe,history:h};schedule()});
   if (water) {
     const time = document.createElement('input'),
       label = document.createElement('label');

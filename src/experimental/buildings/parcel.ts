@@ -6,7 +6,7 @@ import { recess } from './reveals';
 
 export const kinds = ['keys', 'shop', 'tower', 'brick', 'apartments', 'factory', 'stone', 'motel', 'fuel', 'diner', 'hotel', 'row', 'church', 'cabin', 'garage'] as const;
 export type Kind = (typeof kinds)[number];
-export const footprints = ['straight', 'L', 'corner'] as const;
+export const footprints = ['straight', 'L', 'corner', 'U'] as const;
 export interface Design extends Spacing, Historic {
   kind: Kind;
   seed: number;
@@ -261,6 +261,14 @@ export function outline(r: Design) {
     z = r.depth / 2,
     a = x * 0.23,
     b = z * 0.13;
+  if (r.footprint === 'U') {
+    // The entrance stays on the continuous street wall. Three disjoint
+    // slabs leave a rear court open from the yard through to the sky.
+    const inner = x * 0.35;
+    const path = [[-x,z],[x,z],[x,-z],[inner,-z],[inner,b],[-inner,b],[-inner,-z],[-x,-z]];
+    const floor = [box([-x,-.18,b],[x,0,z]),box([-x,-.18,-z],[-inner,0,b]),box([inner,-.18,-z],[x,0,b])];
+    return {path, floor};
+  }
   const front = r.footprint === 'corner',
     back = r.footprint === 'L';
   const path = front

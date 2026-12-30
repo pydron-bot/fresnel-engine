@@ -1,3 +1,4 @@
+import {historyFields} from './time';
 import * as T from 'three/webgpu';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { inSteps } from '../../../src/core/steps';
@@ -215,6 +216,7 @@ function rebuild(reset = false) {
     void grow();
   }, 100);
 }
+const timeFields=historyFields(get('fields'),()=>recipe.history,h=>{recipe={...recipe,history:h};rebuild()});
 const sliders = new Map<keyof typeof cottageLimits, HTMLInputElement>();
 for (const [k, name] of Object.entries({
   width: 'Width',
@@ -246,6 +248,7 @@ for (const [k, name] of Object.entries({
   sliders.set(key, input);
 }
 function sync() {
+  timeFields();
   seed.value = String(recipe.seed);
   pattern.value = recipe.pattern;
   stack.checked = recipe.chimney;
