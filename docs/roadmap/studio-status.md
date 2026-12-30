@@ -1,5 +1,11 @@
 # Studio work log
 
+## 107 · Both cars in the garage · 30 December
+
+- Mơ `feat/garage-cars` at `98972e49`, from `b326ccce`. [Study first](https://github.com/pydron-bot/mo-game/blob/feat/garage-cars/docs/art/garage-study.jpg) · [Four views](https://github.com/pydron-bot/mo-game/blob/feat/garage-cars/docs/art/garage-models.jpg) · [Inside the garage](https://github.com/pydron-bot/mo-game/blob/feat/garage-cars/docs/art/garage-room.jpg) · [Guide](https://github.com/pydron-bot/mo-game/blob/feat/garage-cars/docs/garage-cars.md).
+- Curved lamps wrap the corners, recessed grille with projecting bars, continuous door seams, supported rails, trim, arches and new wheels. Paint and glass highlights use the existing opaque vertex colours. No extra render pass. Fixed overshoot of the old body spline. The silver car measures 4.94 × 1.98 × 1.77 m at 4,324 triangles, the gold car 4.54 × 1.76 × 1.47 m at 4,258. Mirrors project beyond the bodies. Placement, fold tags and solids unchanged.
+- Three geometry tests, typecheck, production build and both WebGL 2 and WebGPU passed. Eight views plus HouseView with review lights on software rendering. Static cars with painted reflections, no real phone timing.
+
 ## 106 · One face for review · 30 December
 
 - Mơ `feat/older-ella-faces` at `c2dca81e`, based on `b326ccce` and `2da2148c`. [Four angles](https://github.com/pydron-bot/mo-game/blob/feat/older-ella-faces/docs/art/ella20-fit.jpg) · [Trace](https://github.com/pydron-bot/mo-game/blob/feat/older-ella-faces/docs/art/ella20-trace.jpg) · [8 and 20](https://github.com/pydron-bot/mo-game/blob/feat/older-ella-faces/docs/art/ella20-recognition.jpg) · [Edge](https://github.com/pydron-bot/mo-game/blob/feat/older-ella-faces/docs/art/ella20-edge.jpg) · [Guide](https://github.com/pydron-bot/mo-game/blob/feat/older-ella-faces/docs/age-twenty.md).
