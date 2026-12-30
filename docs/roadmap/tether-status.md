@@ -2,6 +2,28 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-30 — `mo-game` Job 225 · Levels 4 & 5: `morning_market` + `giant_kitchen` (`feat/j225-levels-4-5` @ `56ae1d2`, off `0.10.0` / `fb7c91c`)
+
+Continuing queue without waiting per `bd190929`. All five `mo-game` demo levels + both deferred rooms are now built and verified on P1000 (`DEMO_ROOM_ORDER` intentionally kept intact so demo runs stay strictly inside the 5-level demo). Moving straight on to **Job 227 (`feat/living-drawings`)** on `fresnel-engine`!
+
+### What shipped (`src/lacquer/market.ts`, `src/lacquer/kitchen.ts`, `src/lacquer/index.ts`, `src/render.ts`, `src/main.ts`)
+- **`morning_market` (`4 AM Market`):** indigo-plum pre-dawn horizon sky w/ crescent moon, low amber dawn glow & drifting mist; wet stone-paver ground (`CanvasTexture` w/ explicit TSL `uv().mul(vec2(14, 9))` repeat & amber puddle sheen); flanking bamboo stalls w/ woven baskets heaped w/ produce; striped scalloped awnings (`InstancedMesh`, drop/sag on strike via `triggerAwningDrop`); sagging dark electrical cords linking overhead bare-bulb festoon strings w/ warm pools; red & blue low plastic stools + steaming phở broth pot framing the near third (soft radial-feathered steam).
+- **`giant_kitchen` (`Giant Kitchen`, matched to `docs/art/kitchen.jpg`):** Ella as small as a spoon on calm mid-toned laminate kitchen tiles; towering honey-oak base & upper cabinets w/ brass pulls & warm under-cabinet amber light; rainy slate-blue window overlooking misty trees & falling rain streaks; colossal white rice cooker w/ billowing soft feathered steam veils, blue enamel broth pot, retro teal radio w/ chrome antenna, stacked steel tiffin lunchbox (*cà mên*), wooden spoon crock, cascading rounded-leaf pothos vine, and giant resting wooden spoon framing the near third.
+- Reuses `classroom.solidMat` & `glowMat` (+0 new materials compiled during play!). Added low-angle sweeping framing in `src/render.ts` (`isMarket || isGiantKitchen`) and `window.mo.jumpMarket()` / `jumpGiantKitchen()`.
+
+### Verification (P1000 Vulkan + tests)
+- **Tests:** `tsc --noEmit` 0 errors; `vite build` `6.75 s`; `vitest` (`moLevels`, `moRooms`, `moRules`): **3/3 files / 11/11 PASS** (`DEMO_ROOM_ORDER` untouched).
+- **P1000 stats (`compiledAfterStart: 0`, `errors: []`, `43` mats):**
+  - `morning_market` quiet `1440p` WebGPU: `37d / 20,608t / 16.7 ms` (`19.8 ms` p95)
+  - `morning_market` fight Phone `844×390` WebGL 2: `47d / 24,574t / 16.6 ms` (`19.9 ms` p95)
+  - `giant_kitchen` fight `1440p` WebGPU: `39d / 21,674t / 16.7 ms` (`18.1 ms` p95)
+- **Proof (`docs/proof/j225/`, all inspected & ≤ 200 KB):** `l4_market_1440p.jpg` (`71 KB`), `l4_market_phone_webgl2.jpg` (`48 KB`), `l5_giant_kitchen_1440p.jpg` (`66 KB`), `l5_compare_kitchen.jpg` (`75 KB`).
+
+### Next
+- Building **Job 227 · Drawings come alive (`feat/living-drawings`)** on `fresnel-engine` (`origin/main` `b07b89c9`).
+
+---
+
 ## 2026-12-30 — `mo-game` Job 225 · Level 3 `classroom` (`feat/j225-level3` @ `a50d724`, off `0.10.0` / `fb7c91c`)
 
 Continuing queue without waiting per `bd190929`. Moving straight on to **Job 225 Levels 4 & 5 (`morning_market` + `giant_kitchen`)** on `feat/j225-levels-4-5`.
