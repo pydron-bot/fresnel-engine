@@ -113,6 +113,12 @@ dialog.vehicleStudio[open] {
   background: #09151cca;
   pointer-events: none;
 }
+.vehicleStudio [data-profile] {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  min-height: 44px;
+}
 .vehicleStudio output {
   top: 12px;
   bottom: auto;

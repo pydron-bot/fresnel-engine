@@ -17,7 +17,7 @@ import type {
   VehicleLampSpec,
   VehicleLook,
   VehicleMeasures,
-  VehicleMeshArrays,
+  VehicleMeshArrays, WheelRange,
   VehicleMetadata,
 } from '../types';
 import { hexToLinear, stylizeCurbsideHex } from '../presets';
@@ -954,6 +954,7 @@ function packBuckets(
   body: VehicleMeshArrays;
   glass: VehicleMeshArrays;
   combined: VehicleMeshArrays;
+  wheelRanges: WheelRange[];
   closeParts: Partial<Record<CloseMaterialRole, VehicleMeshArrays>>;
 } {
   type Acc = { pos: number[]; norm: number[]; col: number[]; idx: number[] };
@@ -992,13 +993,18 @@ function packBuckets(
   }
   // Stamp wheel/brake template onto all 4 corners (mirrored cleanly on right side)
   const wheelTemplates = buckets.filter((b) => b.part === 'wheel_L' || b.part === 'brake_L');
-  for (const w of wheels) {
+  const wheelRanges: WheelRange[] = [];
+  for (const [index, w] of wheels.entries()) {
     const flipX = w.position[0] < 0;
     for (const b of wheelTemplates) {
       const rgb = hexToLinear(roleHex(b.mat, paintHex, secondaryHex, look, trimHex));
       pushBucket(getAcc(b.mat), b, w.position, flipX, rgb);
       pushBucket(bodyAcc, b, w.position, flipX, rgb);
+      const first = combAcc.pos.length / 3;
       pushBucket(combAcc, b, w.position, flipX, rgb);
+      const axle = index >> 1, spin = b.mat !== 'caliper', prior = wheelRanges.at(-1);
+      if (prior && prior.axle === axle && prior.spin === spin) prior.end = combAcc.pos.length / 3;
+      else wheelRanges.push({ first, end: combAcc.pos.length / 3, axle, spin });
     }
   }
 
@@ -1018,6 +1024,7 @@ function packBuckets(
     body: finalize(bodyAcc),
     glass: finalize(glassAcc),
     combined: finalize(combAcc),
+    wheelRanges,
     closeParts,
   };
 }
@@ -1290,6 +1297,7 @@ export function buildCloseVehicle(
   body: VehicleMeshArrays;
   glass: VehicleMeshArrays;
   combined: VehicleMeshArrays;
+  wheelRanges: WheelRange[];
   closeParts?: Partial<Record<CloseMaterialRole, VehicleMeshArrays>>;
   lamps: VehicleLampSpec;
   metadata: VehicleMetadata;

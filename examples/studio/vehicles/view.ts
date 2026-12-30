@@ -1,6 +1,6 @@
 import * as T from 'three/webgpu';
 import { studio } from '../designerRenderer';
-import type { GeneratedVehicle } from '../../../src/experimental/vehicles';
+import { wheelPose, type GeneratedVehicle } from '../../../src/experimental/vehicles';
 import { testTrack } from './track';
 
 export async function showroom(
@@ -119,6 +119,12 @@ export async function showroom(
   const held = new Set<string>();
   const pad = host.querySelector<HTMLElement>('.drivePad')!;
   const meter = host.querySelector('output')!;
+  const profile = host.querySelector<HTMLButtonElement>('[data-profile]')!;
+  let side = false;
+  profile.onclick = () => {
+    side = !side;
+    profile.textContent = side ? 'Chase view' : 'Side view';
+  };
   for (const b of pad.querySelectorAll('button')) {
     b.onpointerdown = (e) => {
       b.setPointerCapture(e.pointerId);
@@ -227,6 +233,7 @@ export async function showroom(
     zoom = T.MathUtils.clamp(zoom + e.deltaY * 0.001, 0.65, 1.5);
     draw();
   };
+  let wheels: ReturnType<typeof wheelPose> | undefined;
   let last = 0,
     frame = 0;
   function update(t: number) {
@@ -237,14 +244,27 @@ export async function showroom(
       throttle: n('gas') - n('brake'),
       handbrake: false,
     });
+    wheels!.set(track.travel, track.steering);
+    for (const name of ['position', 'normal']) {
+      const attr = body.geometry.getAttribute(name) as T.BufferAttribute;
+      for (const range of model.wheelRanges!) attr.addUpdateRange(3 * range.first, 3 * (range.end - range.first));
+      attr.needsUpdate = true;
+    }
     last = t;
     meter.value = kph + ' km/h';
     const { x, z, heading: a } = track.body;
     vehicle.position.set(x, 0, z);
     vehicle.rotation.y = a;
     const dist = Math.max(10, model.measures.length * 1.32 + 5, 7 / cam.aspect);
-    cam.position.set(x - Math.sin(a) * dist, model.measures.height + dist * 0.31, z - Math.cos(a) * dist);
-    cam.lookAt(x + Math.sin(a) * 3, model.measures.height * 0.45, z + Math.cos(a) * 3);
+    if (side) {
+      const { length, height, width } = model.measures;
+      const offset = width / 2 + 0.61 * Math.max(length / cam.aspect, height * 1.55) / Math.tan(cam.fov * Math.PI / 360);
+      cam.position.set(x - Math.cos(a) * offset, height * 0.66, z + Math.sin(a) * offset);
+      cam.lookAt(x, height * 0.5, z);
+    } else {
+      cam.position.set(x - Math.sin(a) * dist, model.measures.height + dist * 0.31, z - Math.cos(a) * dist);
+      cam.lookAt(x + Math.sin(a) * 3, model.measures.height * 0.45, z + Math.cos(a) * 3);
+    }
     draw();
     frame = requestAnimationFrame(update);
   }
@@ -274,12 +294,23 @@ export async function showroom(
       track = on ? testTrack(model) : undefined;
       course.visible = on;
       grid.visible = !on;
-      pad.hidden = meter.hidden = !on;
+      pad.hidden = meter.hidden = profile.hidden = !on;
+      side = false;
+      profile.textContent = 'Side view';
       knobs.forEach((b) => (b.hidden = on));
       if (on) {
+        wheels = wheelPose(model);
+        // Keep the original attributes and pipeline. Only update the wheel sections.
+        (body.geometry.getAttribute('position') as T.BufferAttribute).array = wheels.positions;
+        (body.geometry.getAttribute('normal') as T.BufferAttribute).array = wheels.normals;
         last = performance.now();
         frame = requestAnimationFrame(update);
       } else {
+        wheels = undefined;
+        (body.geometry.getAttribute('position') as T.BufferAttribute).array = model.combined.positions;
+        (body.geometry.getAttribute('normal') as T.BufferAttribute).array = model.combined.normals;
+        body.geometry.getAttribute('position').needsUpdate = body.geometry.getAttribute('normal').needsUpdate =
+          true;
         vehicle.position.set(0, 0, 0);
         vehicle.rotation.y = 0;
         draw();
