@@ -2,6 +2,34 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-30 — Job 241 DONE · Living drawings, paper boats & wet-ink dream passage in Mơ (`mo-game` `feat/j241-mo-engine-features` @ `417e291`)
+
+Engine branch: `feat/engine-train-mo` @ `38095aff` (`feat/engine-train-gpu` `63a70bce` + clean zero-conflict merge of Mơ's prior pin `origin/feat/mo-engine-218` `6b3b8806`, which carried `OverheadCameraRig`, `floatingStick`, `FlowFieldGrid.isReachable`, and `WornClothRig` that aren't in `origin/main` yet). Notes checked: `b5dc5bc5`. Moving straight on to **Job 242** (joyful, musical fights across all 5 Mơ levels).
+
+### What shipped (`mo-game/src/dreamMagic.ts`, `src/render.ts`, `src/main.ts`, `package.json`)
+- **Living crayon drawings (`drawings.LivingDrawingPool`):** 3 crooked hopping crayon buddies (`crooked-cat`, `shield-circle`, `wand-line`) cheer from the visible upper edges of every dream room (`1,400` tris phone / `1,448` tris desktop combined incl. ink shell; zero interference with combat arena).
+- **Folding paper boats (`paper.InstancedPaperField`):** every beaten trouble in the same room unfolds from a crumpled scrap into a notebook-paper boat (`1` instanced draw call, `pattern: 'boat'`, zero blood/violence) and floats gently upward and away over `3.8 s`.
+- **Seamless wet-ink dream passage (`dreamPassage`):** falling asleep (`house → dream` via bed/Sleep button) and waking (`dream → house` via Wake Up) sweep a dripping indigo-and-gold wet-ink watercolor edge radiating from Ella's spot with equal-power audio hush curves (`4.1 kHz` dip mid-passage). `setHouseMode` preserves `lights.motion.shown`, and `lightsOverlayScene` draws `this.lights.group` cleanly over the threshold so **the two lights stay uninterrupted on screen (`lights=1`) throughout every change**.
+- **Prewarming fix:** added `warmComposite()` rendering `targetA`/`targetB`/`compositeScene`/`lightsOverlayScene` during load so Phone WebGL 2 hits **`0` runtime compiles** (Desktop WebGPU dropped `64 → 4`). Fixed the initial `targetB` WebGPU read/write hazard (`0` errors on both backends).
+
+### Measured (Quadro P1000, `0` console/page/WebGPU validation errors)
+
+| Scene & Backend | Draws | Tris | Med ms | Compiled | Drawings / Boats | Lights |
+|---|---:|---:|---:|---:|---|---:|
+| L1 Street (High WebGPU) | `55` | `34,626` | `16.8` | `0` | `3` / `0` | `0.44` (fade out) |
+| L1 Beaten trouble (High WebGPU) | `53` | `33,514` | `16.6` | `0` | `3` / `4` | `0` |
+| L2 Classroom (High WebGPU) | `52` | `36,261` | `16.8` | `0` | `3` / `5` | `0` |
+| L3 River (High WebGPU) | `86` | `26,786` | `16.8` | `0` | `3` / `2` | `0` |
+| House evening (High WebGPU) | `56` | `95,051` | `17.5` | `0` | hidden | `0.57` |
+| Falling asleep `p=0.62` (High WebGPU) | `56` | `95,051` | `16.2` | `4` | visible in B | **`1`** |
+| Waking up `p=0.62` (High WebGPU) | `56` | `95,051` | `17.1` | `4` | visible in A | **`1`** |
+| L1 Street (Phone `844×390` GL2) | `56` | `34,612` | `16.2` | **`0`** | `3` / `3` | `0.76` |
+| Falling asleep `p=0.60` (Phone GL2) | `60` | `80,405` | `16.5` | **`0`** | visible in B | **`1`** |
+
+- **Verified:** `fresnel-engine` `feat/engine-train-mo` `tsc` `0` errors + `8/8` (`overheadView`, `dreamPassage`); `mo-game` `tsc` `0` errors, **`45/45` test files (`134/134`)**, `vite build` OK (`7.74 s`).
+- **Honest limits:** Desktop WebGPU still reports `4` first-transition pipeline compiles (likely `lightsOverlayScene` / first-visible `targetB` variant) with zero visible hitch (`16.2 ms`); `fireVolume` and `grass` from the 5-branch engine train were **not** placed into Mơ fights (raymarched blast fire doesn't fit a cozy kid-safe dream, and grass would add unnecessary house tris where evening is already `95k–138k`).
+- **Proofs (`mo-game/docs/proof/j241/`, `75–159 KB`):** `j241_mo_drawings_boats_webgpu.jpg`, `j241_mo_passage_lights_webgpu.jpg`, `j241_mo_phone_webgl2.jpg`.
+
 ## 2026-12-30 — Job 240 DONE · Rest of Job 232 wow features in Curbside & Night Drive (`feat/j240-wow-curbside-night` @ `a0156e2d`)
 
 Base: `origin/main` (`379cd767`, `9.0.0-rc.107`). Notes checked: `b5dc5bc5` (`origin/feat/engine-train-studio` and `mo-game` `origin/feat/mo-train-studio` now both exist — queued for Job 246 read-only review!). Moving straight on to **Job 241** (five engine features inside Mơ).
