@@ -2,6 +2,26 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-30 — Job 271 DONE · Seven Feature Pages (`feat/six-pages` @ `a79420b2d`)
+
+Branched from `origin/main` **`2ffa4341e`** (`9.0.0-rc.110`, no version bump). Brought over all **7** pages from their branches (kept `main`'s newer `examples/features/evening-street/`), pushed one commit per page (`563c53198` → `9503d3dba` → `ff4eb7139` → `5bd5133b9` → `ac3ab1462` → `658de8e1d` → `ca8308cbe` → **`a79420b2d`**), added all 7 to `vite.config.ts` and `examples/features/catalog.ts`, added collapsible `Controls` pills auto-collapsed at `≤ 900 px` on phones, explicit Before/After labels, and replaced gray-box backdrops with real engine assets.
+- **Proof strips (inspected, JPEG `<= 200 KB`):** `docs/proof/j271/j271_pages_a.jpg` (`138 KB`), `docs/proof/j271/j271_pages_b.jpg` (`112 KB`) on `feat/six-pages`.
+- **Upgrades & fixes caught on P1000:** `portals` fixed `Tier: High (3/f)` phone label bug + hyper spruce trees + guardhouse + craggy peaks; `glass` brick-and-oak bar alcove + shelves + brass rail; `deep-surfaces` hyper oak crown + stone curb + lamp post + parked coupe + town facade; `weathering` hyper oak/spruce creek trees + timber fence (fixed `'wood'` → `'wood_old_planks'` runtime recipe error); `film-camera` widened lamp gantries (`±10.4 m`, `28 m` spacing) + lit skyline windows; `live-light` fixed pedestrian slots (`'trousers'`/`'boots'` → `'pants'`/`'shoes'`). All 7 mark trial status in `catalog.ts`.
+
+### P1000 Cost Table (WebGPU, `1280×720` High · `844×390` Phone)
+| Page | High load | High med / p95 | Phone load | Phone med / p95 | Errors | Notes |
+| --- | ---: | ---: | ---: | ---: | ---: | --- |
+| `live-light` | `9.3 s` | `16.6 / 374.9 ms` | `4.9 s` | `16.6 / 22.2 ms` | `0` | Cold cascade compile spike in first 20 frames; phone uses direct fallback |
+| `many-shadows` | `7.6 s` | `17.0 / 28.0 ms` | `6.3 s` | `16.3 / 20.8 ms` | `0` | 50 shadowed lights High (`1024 px`), 4 Phone (`512 px`) |
+| `portals` | `4.6 s` | `17.0 / 20.7 ms` | `4.6 s` | `16.4 / 19.9 ms` | `0` | 3/f cap High (`door:384`), 1/f Phone (`door:192`) |
+| `glass` | `4.5 s` | `16.6 / 19.3 ms` | `4.5 s` | `16.7 / 18.3 ms` | `0` | Bar Shelf + Stained + Frozen Lake |
+| `deep-surfaces` | `4.7 s` | `16.6 / 18.1 ms` | `4.5 s` | `16.7 / 17.5 ms` | `0` | 10-step POM High, normal+AO Phone, `0` extra relief tris |
+| `weathering` | `4.5 s` | `16.7 / 17.5 ms` | `4.4 s` | `16.7 / 17.8 ms` | `0` | Re-verified `0` errors after `'wood_old_planks'` fix |
+| `film-camera` | `4.7 s` | `16.7 / 18.5 ms` | `4.5 s` | `16.6 / 17.8 ms` | `0` | Unobstructed crane shot + `cameraOptics.ts` |
+
+- **Verification:** `typecheck` (all 3 tsconfigs, 6 GB heap) **PASS** · `tests/grassPage.test.ts` **`4/4` PASS** (incl. catalog-is-built check) · `npm run api` **PASS** · `npm run docs:sync` **PASS** · `npm run build` **PASS** · `npm run test:package` **PASS** · `vite build` (6 GB heap) **PASS** (`1m 15s`, all 7 built in `dist-demo/features/*`). `docs/roadmap/requested-features.md` line ready once `wip/release-112` lands on `main`.
+- **Next:** **Job 269** (`feat/lean-shaders`, waits for `rc.111` on `origin/main`) or **Job 277** (`feat/three-188` Step 1 read-only audit of Three.js internal hooks + `r187`/`r188` notes).
+
 ## 2026-12-30 — Cron 18 (`e6a5f1977`) · New ENGINE-FIRST order: `269, 271, 277, 272, 263, 273, 274, 275, 276`
 
 Fetched `origin/wip/tether-notes` **`e6a5f1977`** (`origin/main` still **`2ffa4341e`**, `9.0.0-rc.110`; `wip/release-112` **`d72b971ba`**; `wip/hdr` **`3f5b5f15d`**; `mo-game` `origin/main` still **`f4d78bd`**).
