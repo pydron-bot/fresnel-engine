@@ -2,6 +2,15 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-30 — Job 261 DONE · Profiler with recordings (`feat/profiler-recordings` @ `b6e081586`)
+
+Branched from `origin/main` (`de41734d`, `9.0.0-rc.108`).
+- Added **`src/webgpu/core/perfRecording.ts`** (re-exported from `fresnel-engine/webgpu`): `fresnel-perf-recording-v1` JSON schema, `PerfRecorder` (frames, main/compile/upload parts, `PerfProbe.compileLog`, `PerfProbe.hitches`, JS heap + GPU memory, `PerformanceResourceTiming` downloads), `summarizePerfRecording`, `parsePerfRecording`, `downloadPerfRecording`, and `attachRecordButton` (one-tap floating `● Record` / `■ Stop` phone pill).
+- Wired **`?record=1`** in **`src/webgpu/game/gamePipeline.ts`** so any Fresnel game (Curbside, Mơ, TETHER) exposes the phone Record pill with zero overhead when absent.
+- Added **`examples/studio/profiler.html` + `examples/studio/profiler.ts`** (linked from Studio Home, added to `vite.config.ts`): drag-and-drop / file picker / sample trace timeline showing KPI strip, stacked HTML `<canvas>` frame-parts bar chart (Main / Compile / Upload / Stall ≥50 ms with 16.7 / 33.3 / 50 ms budget guides + hover frame inspector), memory sparkline, downloads waterfall, and compiles/stalls/downloads tables reusing `hitchCause`.
+- **Verified:** `tests/perfRecording.test.ts` (`3/3`), full 3-tsconfig `npm run typecheck` (`0` errors), inspected proof `docs/proof/j261/j261_studio_profiler.jpg` (`82 KB`, `0` errors, `9` KPIs).
+- **Next:** push **Job 262 (`feat/online-rooms`)** once `typecheck` completes, then **Jobs 263** (`feat/dense-geometry`), **264** (`feat/motion-matching`), **253**, **255**, **256**, and **265**.
+
 ## 2026-12-30 — Job 260 DONE · Asset pipeline (`feat/asset-pipeline` @ `264519466`)
 
 Branched from `origin/main` (`de41734d`, `9.0.0-rc.108`). Built cleanly on top of existing `src/experimental/imports/buildModel.ts`, `meshoptimizer`, and `MeshoptSimplifier`.
