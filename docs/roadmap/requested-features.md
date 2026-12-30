@@ -43,11 +43,24 @@ The one list of what the owner asked of the engine, and where it stands. Checked
 | Ray tracing trial | First step in the lab: `feat/rt-trial` | A page for WebGPU on strong computers, then a decision about Ultra | Graphics | 117 |
 | People on the street who think for themselves (after a video on how pedestrians work in big city games) | On `main` since 7.42 in `src/ai/pedestrianAI.ts`. Curbside uses the part for shocks, courage and small street scenes | Sight, chains of decisions, arguments, what draws attention, places with opening hours and drivers' characters are tested, but nothing uses them. First a page to try them on, then the owner decides about Curbside | Studio | 115 |
 | Buildings through the ages (after Meadow through time) | Many types on `main`, one time each | The year as a control: periods, ivy, repairs, later additions; wealth and upkeep; the missing types and footprints of the [plan](production-plan.md) | Studio | 116 |
-| Smaller models in the games | The asset pipeline of rc.112 can do it; the 90 GLB files on the site (27 MB) are not compressed | Run them through it, same picture, less to load | Graphics | 114 |
+| Smaller models and textures in the games | The asset pipeline of rc.112 can shrink models; its texture half isn't installed. The 90 GLB files on the site (27 MB) are not compressed, and 103 pictures (22 MB) are WebP, JPEG or PNG | Install and check the texture half, then run both through it: same picture, less to load, less memory | Graphics | 114 |
+| Layered materials | One material for each part, with wear and coats, in `src/experimental/materialsShelf/` | Any materials stacked on one surface (paint over rust over steel, then dirt, then snow), each with a mask of its own; in Studio's material editor | Studio | 116 |
 | three.js r188 (go-ahead given on December 30) | – | The upgrade on its own, every picture compared, before HDR and dense scenery, which build on it | Graphics | 114 |
 | Very dense scenery | Trial: `feat/dense-geometry`, `feat/dense-lab` | On r188 | Graphics | 117 |
 | Water that keeps its height when it is thrown about | Known flaw of the liquids page | Mend | Graphics | 117 |
 | Playing together | `src/experimental/net/rooms.ts`; so far it joins only two windows of one browser | Two phones in one Wi-Fi by an invitation link, then the page goes on Studio's front page. Over the internet it needs a server: the owner's decision | Studio | 114 |
+
+## Then: the engine's features in the games
+
+Asked for on December 30, 2026. It comes after the lists above, because the owner put the engine first. For each game: a table of what it uses and what it could use, the gain and the cost, then the best few built, one release at a time, with before and after pictures, inside the phone's limits.
+
+| Game | First candidates | Who | Release |
+| --- | --- | --- | --- |
+| Curbside City | Motion matching, lively faces and better people, the finished sound, people who think, detail that follows speed, layered materials on cars | Graphics and Studio | 118 |
+| TETHER | The sound studio, effects, new water, worn metal and layered materials, playing together | Graphics and Studio | 119 |
+| Storm Rescue | The storm with one wind, new water, cloth and ropes, better people | Graphics | 119 |
+| Night drive | Live light, a shadow for every light, mirrors, lit rain, people at the stops | Graphics | 120 |
+| Mơ (its own repository) | Its table exists; continues with the dreams | Studio | 120 |
 
 ## Live
 
