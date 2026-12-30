@@ -2,6 +2,19 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-30 — Queue complete · Jobs 256 & 265 DONE (`feat/finish-world-roads` @ `346e84907`, `feat/engine-comparison` @ `c1b51517d`)
+
+- **Job 256 · Measure first, then fix hidden/shadow warmup (`feat/finish-world-roads` @ `346e84907`):**
+  - Wrapped `GPUDevice.prototype.createShaderModule`, `createRenderPipeline`, and `createRenderPipelineAsync` on the Quadro P1000 (`WebGPU`, `High`, `1280×720`, 65 s / `1.9 km` drive).
+  - **Root cause measured:** `Cars` `near` `InstancedMesh`es start with `visible: false, count: 0` (`mat44`), so `three@0.186.1`'s `compileAsync` skipped them and compiled **`9` shader modules / `8` sync render pipelines** mid-drive (`6× MeshStandardNodeMaterial_44`, `2× ShadowMaterial_74`, **`longest: 249.9 ms`**, `over20: 5`).
+  - **Step 1 (`visible = true` + `count = 1` in `compileAsync`):** `MeshStandardNodeMaterial_44` `6 → 0`, `modulesAfterStart` `9 → 3`, `pipelinesAfterStart` `8 → 2`, `over20` `5 → 2`, `longest` `249.9 → 133.4 ms` (`-46.6%`).
+  - **Step 2 (one zero-scaled warm `renderer.render(scene, camera)` inside `try/finally` so directional shadow maps warm `ShadowMaterial_74` too):** **`modulesAfterStart: 9 → 0`**, **`pipelinesAfterStart: 8 → 0`**, **`programs: 79 → 79` (`Δ 0`)**, **`over20: 5 → 1` (`-80%`)**, **`longest: 249.9 → 133.4 ms` (`-46.6%`)**, `0` console errors. `tsc -p tsconfig.examples.json` `0` errors.
+  - Honest limit: the single remaining `133.4 ms` frame spike is CPU/GPU work inside the synthetic `run(65)` fast-forward jump (zero shaders compiled).
+- **Job 265 · Second look at Job 257's table (`feat/engine-comparison` @ `c1b51517d`):**
+  - Updated `docs/roadmap/engine-comparison.md` against `origin/main` **`bcbab64b1` (`9.0.0-rc.109`)** and all pushed branches (`260`: `264519466`, `261`: `b6e081586`, `262`: `1c089636b`, `263`: `de0f44e2f`, `264`: `cc677fcfc`).
+  - Remaining gaps in priority order: (1) languages/i18n + screen-reader labels, (2) visual block/trigger rules without code, (3) app-store packaging, (4) expressive faces (Studio Jobs 108–112), (5) flagship adoption of `AnimGraph` / `MotionMatcher` / HUD designer / `?record=1` (plus `feat/finish-living-sound` & `feat/finish-listening-mix`), (6) public/TURN WebRTC server (owner approval), (7) `ktx2-encoder` dep, (8) `three.js r186 → r188+` upgrade for `MeshletDrawingPipeline` (owner approval), (9) WebXR / layered materials.
+- **Status:** All queued jobs (`248–265` + Mơ Train 3) are completed and pushed on their own branches. Continuing 20-minute `origin/wip/tether-notes` watch (`task-59187`, ends ~`18:59 CST`).
+
 ## 2026-12-30 — Job 255 DONE · Second look at Job 244 & finished `feat/finish-world-roads` (`760c2dfa1`)
 
 Tested all three unfinished engine-agent branches on the Quadro P1000 (`WebGPU`, `High`, `1280×720`, `0` console errors; proofs in `docs/proof/j255/` and summary in `docs/roadmap/job255-second-look.md`):
