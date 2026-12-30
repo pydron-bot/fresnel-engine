@@ -1,5 +1,9 @@
 # Studio work log
 
+## 78 · Dad · feat/family-models · 0c171f0f
+
+Measured the side with the 77 px crop, 404 mm view and Dad's own registration. Narrower temples, stronger jaw, lifted sweep and smaller square frames. Typecheck and 22 tests passed. Both software browser checks passed with 24020 / 11316 triangles including ink and any study props. See pairs, overlay and turn with `--person=dad`.
+
 ## 78 · Grandma · feat/family-models · 530937ed
 
 Fast-forwarded to the lead's eeea4eba before the first change. The side cameras use their own width, centre, horizontal shift and scale. In head.ts the table comes from source pixels on family.jpg, omitting the frames when tracing the skin. Grandma has the full jaw, higher wave, pearl studs and turned near rim. Try `--person=grandma`, see pairs and turn. Profile geometry tests added for both resolutions and sides. 20 tests, typecheck and both browser paths passed. 24,812 / 11,188 triangles with ink. The remaining three profiles and Mom's reverse hair follow.
