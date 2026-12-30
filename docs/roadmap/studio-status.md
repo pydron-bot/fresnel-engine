@@ -1,5 +1,13 @@
 # Studio work log
 
+## 122 · Two phones on one Wi-Fi · 30 December
+
+- `feat/together-phones` at `5212c8625` from `2ffa4341e` plus the original `feat/online-rooms`. Restore the **Beacon Run** card in Studio when merging onto release-112. Keep the other Studio cards there and the other checklist rows. Guide, numbers and [three screenshots](https://github.com/pydron-bot/fresnel-engine/blob/feat/together-phones/docs/roadmap/together-phones.md).
+- Invite → Join → copy the reply into the host tab or open it in that browser. One local data channel, empty ICE server list, gathered links in fragments. A BroadcastChannel only passes a returned link to an already open tab on the host device. No external signaling or media. Optional QR encoding lives in Studio only. Links over 1,050 characters use copy/share.
+- API, docs sync, three typechecks, build, package checks, 13 focused tests passed. Two independent Chromium contexts connected in all four scenarios, in phone portrait, rotating to landscape, and High. Actual QR images decoded to both links with local jsQR. Wrong reply, simultaneous movement, shared score, Leave and closing the other tab passed. Payload up to 120 B/s each way. Real phone cameras and routers still to check. Full suite running.
+- Changelog suggestion — In Studio, invite a friend on the same Wi-Fi to steer two boats to a beacon. No game server.
+- Job 118 follow-up — all four batches passed, 645 files, 6,797 tests and one skip. Production site build also passed.
+
 ## 118 · Combined sound · 30 December
 
 - `feat/sound-complete` at `a6348bded`, from `2ffa4341e`. Brought in the five branches in order, preserving the deferred Curbside startup. Features → Sound has all four experiments. Try Bounce Ball in the tunnel and forest, or halve the oak plank and drag on steel. The room uses the Sound Desk reverb as a diffuser and updates delay feedback when the listener moves. The synth and room can share the game's context. No recordings or speech.
