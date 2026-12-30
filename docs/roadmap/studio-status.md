@@ -1,5 +1,12 @@
 # Studio work log
 
+## 112 · Faces that act · 30 December
+
+- Fresnel `feat/studio-faces` from `de41734d` through `b4c630e9`. Studio → More editors → Faces. [Ten-minute exercise and game example](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-faces/docs/roadmap/studio-faces.md) · [Open vowel](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-faces/docs/roadmap/studio-proof/faces-open.png) · [Blink](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-faces/docs/roadmap/studio-proof/faces-blink.png) · [Phone](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-faces/docs/roadmap/studio-proof/faces-phone.png).
+- `4f91ee80` adds written takes to the characters kit with five existing moods, brows, gaze, eyelids, blinks and seekable lip shapes. `cd18c4f2` fixes a shared LivelyFaces shader bug. TSL computed the vertex address inside the right blink condition and lost later shapes with open eyes. `d79ba3f0` adds the editor and browser regression.
+- 60 tests and examples TypeScript passed. Both WebGL 2 and WebGPU software renders passed playback, gaze, blink, undo, malformed file, identical reopened frame and 390 px touch layout. The open-eye vowel test found 737 / 740 dark pixels inside the mouth versus zero for closed lips. No physical phone run.
+- One silent line per local file, with one mood and gaze. Approximate letter timing, strongest for Latin alphabets. No generated sound, imported rigs or automatic attachment to a project. Both this branch and 111 add a home link and Vite entry. Keep both when integrating.
+
 ## 111 · Many languages · 30 December
 
 - Fresnel `feat/localization` from `de41734d`, commits `78ded4fd` and `0b4d330c`. Studio → More editors → Languages. [Ten-minute exercise and game API](https://github.com/pydron-bot/fresnel-engine/blob/feat/localization/docs/roadmap/studio-languages.md) · [Vietnamese phone](https://github.com/pydron-bot/fresnel-engine/blob/feat/localization/docs/roadmap/studio-proof/languages-vi.png) · [English plurals](https://github.com/pydron-bot/fresnel-engine/blob/feat/localization/docs/roadmap/studio-proof/languages-plurals.png).
