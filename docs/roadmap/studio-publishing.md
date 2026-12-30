@@ -8,6 +8,21 @@ Open **Publish game**. Studio follows the start scene, tiled world, component sc
 
 The review shows the content size, how many files were left out and the final size with the player. Expand **Included files** to see the input paths and sizes. Presets from [extensions](studio-extensions.md) can add their own settings to that review.
 
+## Play before sending a link
+
+1. Open **Publish game**, choose a preset, then tap **Try on phone** on the download sheet. Everything stays in the browser.
+2. Tap **Play**. In the driving template, hold ↑ until the speed changes. Check that the speedometer, settings and steering buttons are visible together.
+3. Use **Rotate** while driving. The game keeps running as the view changes between 390 × 844 and 844 × 390 CSS pixels. Rotating the actual screen also changes the preview. Studio scales the frame down to fit, so check the physical size of touch targets on a real phone too.
+4. **Restart** loads a fresh copy at the title. **Back** closes the player and returns to the same download with the file list as you left it. To change a control or the starting scene, cancel the download, edit the project and publish again.
+
+The preview runs the exported player in an isolated frame. Single-file games use the prepared HTML. Web and installable games embed the same player, prepared data and preset settings in one page for this test. Studio keeps the original download intact. Any project behaviors start as they would in the downloaded game. The frame has no access to Studio storage and discards progress when closed.
+
+Check the actual hosted URL for loading paths, saved checkpoints, installation, offline use and device performance. A large game may need more memory to preview than to download. If graphics fail, use **Restart** above the frame or **Back** to get the files.
+
+To repeat the touch test from the engine checkout, run `node scripts/studio-rehearsal-smoke.mjs`. Set `ROADMAP_SHOTS` to a local directory for screenshots.
+
+## Choose a download format
+
 | Preset | Download | How to play |
 | --- | --- | --- |
 | Web page (`web`) | ZIP with HTML and a player script | Extract the files together and serve the folder at any depth. |

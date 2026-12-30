@@ -8,6 +8,7 @@ import {
 import { button, choose, download, make, sheet, size } from '../project/sheet';
 import { studioExtensions } from '../project/components';
 import { prepareGame, extensionPreset, PublishError, playable } from './game';
+import { rehearse } from './rehearsal';
 import { playerFor } from './players';
 import { buildSite, presets } from './site';
 import { checkDownload, preflight, type Finding } from './preflight';
@@ -126,6 +127,12 @@ export async function publish(project: GameProject, repair: (ref: ProjectRef) =>
       box.append(details);
       if (site.blob.size > HEAVY) box.append(make('p', 'A phone may not have the memory for a game of this size. Smaller models help.'));
       box.append(
+        button('Try on phone', () => rehearse(async () => {
+          if (preset.base === 'single') return site.blob;
+          // Preserve extension settings and the exact prepared game without running the export hooks again.
+          return (await buildSite(m, game.json, { ...preset, base: 'single' }, await playerFor(game))).blob;
+        }), '', 'wide'),
+        make('p', 'Local preview of the player and controls. Saves, hosting and installation need a separate test.'),
         button(
           'Download ' + name,
           () => {
