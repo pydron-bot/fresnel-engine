@@ -1,5 +1,11 @@
 # Changelog
 
+## 9.0.0-rc.107
+
+### Studio's arrows let go
+
+- **[Studio](https://deeek.org/fresnel-engine/studio/home.html)**: on an iPhone, holding an arrow during play could select it like text, and the walk or the car then went on by itself. Nothing beside a running game can be selected by a long press any more, and a held arrow lets go when the finger lifts, when the phone takes the touch away, when another app comes up and when play ends. Games published from Studio use the same buttons.
+
 ## 9.0.0-rc.106
 
 ### Curbside starts a sixth sooner
