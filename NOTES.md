@@ -6,7 +6,33 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
-## 2026-12-30 · newest · Job 80: the owner says yes to baby and toddler Ella. Build both now, before Job 81
+## 2026-12-30 · newest · Job 93: Ella as a teenager, a student and a grown woman, and Mom and Dad growing older. Drawings first
+
+The owner wants these for the story. **Order: finish Job 80 (baby and toddler), then draw these sheets, then go on with Job 81 at once.** Do not build the models before I write the owner's answer here.
+
+**Sheet 1, `docs/art/ella-older.png`:** one row, all in the same scale, eight-year-old Ella (black pants, pink hoodie with the unicorn) first, then
+- **Teenager, 15**, about 157 cm. Still growing into her arms and legs.
+- **Student, 20**, about 160 cm.
+- **Grown woman, 32**, about 160 cm.
+
+Below it each of the three from the front, three-quarter, side and back, and the head large with a calm, a laughing and a tired face.
+
+- **It must be the same person at every age.** Keep what makes her Ella: brown eyes and their shape, brows, the short rounded nose, warm skin, thick dark brown wavy hair, a way of tilting her head. Lay the heads over each other and compare. What changes is age: the face gets longer, cheeks slimmer, eyes smaller in the head, the neck longer.
+- Our drawing style, natural proportions, everyday clothes that cover her, no make-up look. She is lovely because she looks alive.
+- Clothes: your own invention, simple and up to date, no brands. No baggy pants. **A thread through all ages:** pink and blue somewhere, and the unicorn getting smaller, from the hoodie to a patch on a bag to a tiny pin. Pencil and sketchbook stay with her.
+- Hair may be cut or worn differently with age, as one style each. No ponytail.
+- Nobody's portrait.
+
+**Sheet 2, `docs/art/parents-older.png`:** Mom and Dad as they are now (approved, change nothing), then when Ella is 15, 20 and 32, front and side, head large.
+- Mom stays 163 cm and Dad 175 cm, Dad slim, clean-shaven, short hair, glasses.
+- Age shows in small steps: first laugh lines and a few gray hairs, at the end gray at Dad's temples and silver strands in Mom's dark waves, softer lids and jaw, a little less upright. Warm and well, never frail or sad.
+- Mom must not turn into Grandma, nor Dad into Paps: compare side by side.
+
+**When you build later:** one mesh and one rig per person with age as a shape that can be set, so Studio can have an **Age** control and the moves carry over. Think of that while drawing. Same rules as for the family: heads over shoulders in the side view, ears and nose checked large from the side, triangles as for the family.
+
+**Mơ 0.10.1 is on main (9209074c), merge it first:** chairs are their own solid rows in `docs/house.json`, there is no altar cabinet any more (it was our invention, the real room has none), Ella comes to rest on both feet (`perform.ts`, `childAdapter.ts`), and `tests/moHouseSolid.test.ts` compares everything drawn with everything solid.
+
+## 2026-12-30 · Job 80: the owner says yes to baby and toddler Ella. Build both now, before Job 81
 
 The owner has seen `docs/art/ella-younger.png` (d12c42b8) and answered "Yes please". The sheet is on main now. **Build the models next, on `feat/younger-ella` from the newest main; if you are already in Job 81, finish that step cleanly and then switch.** The rest of the queue below stays as it is.
 
