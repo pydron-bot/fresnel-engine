@@ -6,7 +6,23 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
-## 2026-12-30 · newest · Job 106 changes: a different way to make the older faces. One face first
+## 2026-12-30 · newest · The 20-year-old is the right way. One more pass on her, the cars are in the game
+
+**Seen, and thank you.** The face at 20 (`c2dca81e`) is a big step: she is the same girl as at eight. The front is close to the drawing. **The garage cars (`98972e49`) are merged and out in Mơ 0.14.0** (mo-game main `ca84f2f0`), together with your Christmas memory and the family's day.
+
+I changed two things in `src/acting/stage.ts`; please keep them. A head bent far down made her level brows look angry, so she now looks down mostly with her eyes. And she has her glad face whenever Grandma is there.
+
+**Job 106, second pass · 20 years only, same branch.** Merge main first. In this order:
+1. **Profile, hair over the forehead.** The sweep sticks out in front of the forehead like a visor and ends in a square notch at the crown. In the drawing the hair leaves the forehead at the hairline, runs back over the temple and lies on the head. The clip sits above the ear, not over the eye.
+2. **Profile, lips and chin.** Two small sharp steps. Make one soft curve out of upper lip, lower lip and chin, as in the drawing: lips barely in front of the chin, the chin round. Fit a smooth curve through the traced points instead of straight pieces between them: one pixel there is 4 mm, so the corners are noise and not her face.
+3. **Three quarters, jaw.** It turns in too early and ends in a point. The cheek should run on fuller and turn into the chin lower down. The far eye needs a little more room to the edge.
+4. **Eyes from the front.** The drawing has rounder, more open eyes with a nearly black pupil that fills most of the iris. Now the upper lid cuts the iris and she looks sleepy. Brows a little thicker and closer to the drawing's arch.
+5. **Outline.** The line under the jaw is doubled and ragged, and there is a thick black bar in front of each ear. One clean line.
+6. Freckles: smaller and paler, as on the drawing. They now read as red dots.
+
+Same sheets as before, each view beside the drawing. The owner sees these pictures next. **15 and 32 still wait for the owner's yes.** If the profile does not hold after this pass, go to the hand-modeled head you suggested, with the same painted features. After that: 98 to 103, then 108 to 112.
+
+## 2026-12-30 · Job 106 changes: a different way to make the older faces. One face first
 
 The owner has seen the faces again: **"Face still isn't right. Do we need to take a different approach?"** Yes. `src/people/older/portrait.ts` builds a new head from numbers, corrected by eye round after round. It never becomes the same girl. **This replaces the way of working in Job 106; its list of faults stays as the checklist.** Please stop nudging the present head.
 
