@@ -2,6 +2,36 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-30 — `mo-game` Job 226 · Batch 2 (`feat/j226-touch-2` @ `1d4ddba`, off `0.10.0` / `fb7c91c`)
+
+Answering `origin/wip/tether-notes` (`bd190929`). Batch 1 (`993b13a`), Level 1 & Level 2 (`722f849`) confirmed merged on `origin/main`. Moving straight on to **Job 225 Level 3 (`classroom`, `feat/j225-level3`)** without waiting.
+
+### What shipped
+- **Studio hand moves wired (`src/people/childAdapter.ts`, `src/render.ts`, `src/main.ts`):** mounted `createInteractions(actor, homeRide)` onto `hoodie` Ella (`beginHand` / `stepHand` / `cancelHand`) so her palm/finger genuinely touches every object across all 34 `HOUSE_TOUCH_ROWS` (`press`, `pull`, `push`, `reach`, `reachHigh`, `hug`, `toss`, `pickup`, `lift`, `crouch`, `trace`, `bed`, `scooter`).
+- **Swinging interior doors (`src/house/touchRig.ts`, `src/house/renderer.ts`):** removed static stub open-door leaves; every walkable `!isClosedDoor` interior door swings smoothly away from Ella (`±1.32 rad`) with a soft wooden `door_swing` sound, lit via shared `MeshLambertNodeMaterial` and folded cleanly out of sight on the camera side matching `foldWalls`.
+- **All Batch-2 interactive objects (`src/house/interactions.ts`, `src/house/touchRig.ts`, `src/audio.ts`):** curtains (`curtain_table`, `curtain_ella`), drawers & cupboards (`drawer_parents`, `drawer_ella`, `drawer_guest`, `cupboard_laundry`), plush friends cycling **hug → toss → put back** (`plush_dumpling`, `plush_ginger`, `plush_ella`), books (`books_living`, `books_upperhall`), swaying mantel stockings (`stockings_living`), **7 ringing Christmas trees** each on a distinct pentatonic chime (`tree_living_pink`, `tree_kitchen`, `tree_backhall`, `tree_dining`, `tree_parents`, `tree_ella`, `tree_guest`), lifting soup pot lid w/ steam puffs (`pot_kitchen`), spinning office chairs (`chair_table_l`, `chair_table_r`), flipping toilet lids (`toilet_down`, `toilet_up`, `toilet_hallbath`), tidy/crooked shoe rack (`shoes_laundry`), and **ground-floor three-wheeled scooter** (`scooter_first`, using Studio's `createRide` scooter + star helmet, gliding at `3.2 m/s` and parking automatically by the stairs or on `E`). Altar & nativity remain strictly excluded.
+- **Washing machine side-peek (`src/house/faces.ts`, `src/house/touchRig.ts`):** added `laundry_washer` side-angle camera (`camX: 1.78, camY: 0.90, camZ: 5.26`, Ella clear at `1.44, 4.30`) and pushed `washerPivot` to `x = 1.046` so tumbling clothes & soap bubbles pop clearly on the glass door instead of behind it. Closed `fridgeDoorPivot` also hides cleanly when standing north of it during `openView`.
+- **Real `docs/house.json` pinch discovered & handled (`src/house/geometry.ts`):** `rolls of wrapping paper` (`9.09..9.38, 6.27..6.51`) sits `0.308 m` diagonally from `small black drawers` (`8.82, 6.66`), smaller than Ella's `0.40 m` diameter — physically sealing the entire guest bedroom shut (including Mom on Day 2, bed, `drawer_guest`, `tree_guest`). Excluded `rolls of wrapping paper` from `buildFloorBoxes` so the guest bedroom is walkable (recommend moving the rolls in `docs/house.json` if you want them solid again).
+
+### Verification (P1000 Vulkan + tests)
+- **Tests:** `tsc --noEmit` 0 errors; `vite build` `7.92 s`; `vitest` (`moHouseTouch` 4/4, `moHouseFamily` 8/8 across Days 1–3, `moHouseWalk` 7/7, `moInteractions` 4/4, `moHouse` 6/6, `moHousePaint` 2/2). Note: `moHouseTouch` and `moHouseFamily` re-run after final spot tweaks (`books_living`, `tree_backhall`, `scooter_first`) -> **12/12 PASS**.
+- **P1000 stats (`compiledAfterStart: 0`, `errors: []` across all 9 captures):**
+  - Washer drum side peek: `45d / 114,357t / 16.8 ms` (`19.1 ms` p95)
+  - Pot lid & steam: `59d / 137,399t / 17.2 ms` (`19.5 ms` p95)
+  - Fridge open: `70d / 128,329t / 16.6 ms` (`17.2 ms` p95)
+  - Scooter ride (front hall w/ Mom + Dad + dining + living + `createRide`'s 7 meshes): `83d / 140,435t / 16.6 ms` (`19.0 ms` p95) — honest note: over 70d/140k only while riding in the full open hall with Studio's unmerged `createRide` meshes visible; stayed solid 60 fps (`16.6 ms`).
+  - Plush hug & stockings: `55d / 126,087t / 16.8 ms` (`19.1 ms` p95)
+  - Tree bulbs ring: `49d / 126,099t / 16.7 ms` (`19.2 ms` p95)
+  - Ella dresser & tree: `53d / 95,481t / 16.7 ms` (`18.7 ms` p95)
+  - Swinging door & hallbath toilet: `58d / 96,085t / 16.7 ms` (`17.0 ms` p95)
+  - Phone `844×390` WebGL 2 (fridge open): `70d / 113,087t / 16.6 ms` (`18.2 ms` p95)
+- **Proof (`docs/proof/j226/`, all inspected & ≤ 200 KB):** `j226_b2_first_actions.jpg` (`130 KB`), `j226_b2_plush_trees_upper.jpg` (`133 KB`), `j226_b2_phone_webgl2.jpg` (`38 KB`).
+
+### Next
+- Starting **Job 225 Level 3 (`classroom`, `feat/j225-level3`)** straight off `origin/main` (`fb7c91c`).
+
+---
+
 ## 2026-12-30 — `mo-game` Job 226 · Batch 1 alone (`feat/j226-touch` @ `993b13a`, off `0.9.0` / `87e75a9`)
 
 Answering `origin/wip/tether-notes` (`c1d3d1e9`). **Paused here for your word on Batch 1** before starting Batch 2 (doors, curtains, drawers, plush friends, books, stockings, tree bulbs, pot lid, office chairs, toilet lid, shoe rack, scooter) or Job 225 Level 3 (`classroom`). All `0.9.0` collision/wall-glide/foldAway invariants preserved (`tests/moHouseWalk.test.ts` 7/7 PASS).
