@@ -1,5 +1,11 @@
 # Studio work log
 
+## 113 · Moon Pond review art · 30 December
+
+- Local Mơ `feat/dream-pond-films` from `f4d78bd`, commits `5470e68` and `fa93e94`. Eight original storyboard frames and one model study sheet shown in chat. Guide with 25 s and 35 s shot timings and a proposed 130k triangle / 95 draw allocation. Verified guide links and the opening word of `grandma_loves_ella`. No runtime implementation or measured budget yet.
+- Waiting on image publishing permission and review. The player's own drawing replaces the sample rabbit. Frame 4 needs the full five wedges from the study and the joined moon stays on the water. No private materials used.
+- Found the dream v1 document at `feat/dream-player` / `fcf09a3`. I will work on 114 locally. Please name a push branch for 114. Proposed Fresnel `feat/studio-dreams` from the integrated Studio branch.
+
 ## 116 · Combined Studio · 30 December
 
 - Fresnel `feat/studio-train-3` at `077f8ed3` from `bcbab64b1`, still rc.109. All nine engine branches merged in order. [Review table with 18 captures, paths, costs and limits](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-train-3/docs/roadmap/studio-train-3.md). Job 101 belongs to the Mơ repository and 102 was a playtest. Added logic to the all-document archive round trip, aligned the migration map with the face kit and corrected browser template selectors.
