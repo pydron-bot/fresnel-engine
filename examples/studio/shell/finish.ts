@@ -1,3 +1,5 @@
+import { editStack } from './editStack';
+import { bakeSurface } from './bakeSurface';
 import * as T from 'three/webgpu';
 import {
   MATERIAL_FAMILIES,
@@ -17,7 +19,9 @@ import './finish.css';
 const atlas = new URL('./finishes.webp', import.meta.url).href;
 type Card = { name: string; coat: Coat; saved?: boolean };
 export async function finishShelf(p: GameProject, view: Awaited<ReturnType<typeof viewport>>, id: string) {
-  const items = view.surface.items().filter((i) => !i.node.light && !i.node.group && !i.object.userData.standIn);
+  const items = view.surface
+    .items()
+    .filter((i) => !i.node.light && !i.node.group && !i.object.userData.standIn);
   const item = items.find((i) => i.node.id === id);
   if (!item) throw Error('Load this object before editing its materials.');
   const cards: Card[] = MATERIAL_RECIPES.map((r) => ({
@@ -36,7 +40,7 @@ export async function finishShelf(p: GameProject, view: Awaited<ReturnType<typeo
  <section><select aria-label="Apply to"></select><select aria-label="Family"></select></section>
  <div class="samples"></div>
  <div class="recipe"><b></b><span></span></div>
- <section class="startEdit"><button data-edit>Edit a copy</button><button data-own>My pictures</button></section>
+ <section class="startEdit"><button data-edit>Edit a copy</button><button data-own>My pictures</button><button data-stack>Layers</button></section>
  <button data-shelf hidden>‹ Back to shelf</button>
  <div class="textureEditor" hidden></div>
  <div class="weather"></div>
@@ -89,6 +93,9 @@ export async function finishShelf(p: GameProject, view: Awaited<ReturnType<typeo
   function editMode(open: boolean) {
     get('shelf').hidden = panel.hidden = !open;
     family.hidden = samples.hidden = sheet.querySelector<HTMLElement>('.startEdit')!.hidden = open;
+    const weather = sheet.querySelector<HTMLElement>('.weather')!;
+    weather.hidden = false;
+    panel.ondrop = panel.ondragover = null;
     if (!open) {
       panel.removeAttribute('aria-busy');
       panel.replaceChildren();
@@ -102,7 +109,9 @@ export async function finishShelf(p: GameProject, view: Awaited<ReturnType<typeo
     selected = coat
       ? { ...coat, layers: { ...coat.layers }, ...(coat.finish ? { finish: { ...coat.finish } } : {}) }
       : undefined;
-    sheet.querySelector('b')!.textContent = selected ? getMaterialRecipe(selected.recipe).name : 'Choose a finish';
+    sheet.querySelector('b')!.textContent = selected
+      ? getMaterialRecipe(selected.recipe).name
+      : 'Choose a finish';
     if (selected?.finish)
       sheet.querySelector('b')!.textContent = selected.finish.plain
         ? 'Custom finish'
@@ -151,6 +160,24 @@ export async function finishShelf(p: GameProject, view: Awaited<ReturnType<typeo
       clearTimeout(timer);
       timer = window.setTimeout(() => show(copy), 120);
     });
+  };
+  get('stack').onclick = () => {
+    editMode(true);
+    sheet.querySelector<HTMLElement>('.weather')!.hidden = true;
+    editStack(
+      panel,
+      selected ?? { recipe: 'paint_plain', part: '', layers: { ...DEFAULT_LAYER_SETTINGS } },
+      show,
+      async (coat) => {
+        const meshes = new Set(
+          materialSlots(current.object)
+            .filter((slot) => !part.value || slot.part === part.value)
+            .map((slot) => slot.mesh),
+        );
+        if (meshes.size !== 1) throw Error('Select one mesh to bake.');
+        return bakeSurface(view.surface.renderer, [...meshes][0], coat);
+      },
+    );
   };
   get('edit').onclick = () => {
     if (selected) modify(selected);
