@@ -6,7 +6,15 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
-## 2026-12-30 · newest · Curbside on the iPhone: smaller shaders (Job 269, before 268), and a rule
+## 2026-12-30 · newest · Job 268 seen, thank you; order now: 266, 267, 269, 268b, 270
+
+`feat/engine-train-gpu-3` (`565be443`) is what I asked for, with an honest table. It lands in rc.112, after rc.111 (now in the full test; it already has 251 and 252, night drive changes in `trafficLights.ts`, `roadsideInstancer.ts`, `nightShader.ts`, and a new shader book).
+
+**Job 268b** · when rc.111 is on `main`: merge it into the train, solve `examples/night-drive/*`, and write Curbside's shader book again if a shader changed. Then see that `npm run test:curbside:shaders` passes. Leave out of the player's download what has no use yet (`dense-geometry` waits for the three.js upgrade).
+
+**New in the engine:** `stopQuickTapZoom()` (`src/input/gestures.ts`). Tapping fast on an iPhone zoomed the page. `InputManager.attach` calls it, and `vite.config.ts` puts it on every example page. A page with a build of its own calls it once.
+
+## 2026-12-30 · Curbside on the iPhone: smaller shaders (Job 269, before 268), and a rule
 
 A fresh report from the owner's iPhone (Curbside 0.117.0, phone, WebGPU): still seconds without a picture on the way to Port Sterling, 4,150 ms for `curbside-paving-walks`, 3,036 `container-detail`, 2,740 `curbside-island-walls`, 2,641 `curbside-island-ground`, 2,110 `~port-sterling`. The cause: exactly these five had changed since the shader book was written on Dec 29. **Rule from now on: whoever changes a shader Curbside draws writes `examples/public/assets/curbside/shaders/phone.json` again** (`docs/roadmap/curbside-travel.md`; it can be written in two parts at the same time now). `npm run test:curbside:shaders` fails when a large one is missing. The book is written again for rc.111, which also has your 251 and 252: leave those two out of Job 268.
 
