@@ -2,6 +2,31 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-30 — Jobs 230, 231 & 235: Ultra window-resize rebuild spike eliminated (`fix/ultra-resize-compiles` @ `1664687e`, off `origin/main` `b07b89c9`)
+
+Continuing queue without waiting per `bd190929`. Moving straight on to **Job 234 (`fix/old-picture-faults`)**!
+
+### Job 235 — Ultra window resize (`fix/ultra-resize-compiles` @ `1664687e`, 1 code file, +5 / −9 lines)
+- **Root cause:** `GamePipeline.resize()` (`src/webgpu/game/gamePipeline.ts:1257`) still scheduled `this.resizeRebuildAt = performanceNow() + 250` whenever `taau || s.aa === 'TAA'`, tearing down and rebuilding the entire post chain (`dropRenderObjects` + `buildPost`) 250 ms after every window resize — a stale Dec 13 workaround even though both `TaauNode.updateBefore()` (`src/webgpu/post/cameraOptics.ts:598`) and `TRAANode.updateBefore()` (`three/examples/jsm/tsl/display/TRAANode.js:384`) already resize their own history render targets and reset history on size change.
+- **Fix:** removed `resizeRebuildAt` and its `renderFrame()` rebuild trigger; call `nodes?.taau?.reset?.()` directly in `resize()` so history restarts cleanly on the very next frame with zero teardown.
+- **Measured on real P1000 WebGPU (`Curbside The City`, `tier=ultra`, `aa: TAA`, `upscaler: TAAU (temporal)`):**
+  - Resize #1 (`1280×720 → 1024×640`): `postRebuilds 1 → 0`, **`nodeBuilds 106 → 0`**, `compileMs 975.4 → 0 ms`, `pipelines 1 → 0`, **`maxFrameMs 1,042.8 → 33.3 ms`** (`hitches: 2/1/1 → 0/0/0`).
+  - Resize #2 (`1024×640 → 1600×900`): `postRebuilds 2 → 0`, **`nodeBuilds 216 → 0`** (+110 → 0), `compileMs 1,975.4 → 0 ms`, `pipelines 7 → 0`, **`maxFrameMs 1,050.2 → 37.8 ms`**, `longTasks` added `2 (2,087 ms) → 0`.
+  - Cold/non-cached backends previously paid those `106–136` `nodeBuilds` as full GPU pipeline compiles. `errors: []`.
+- **Tests:** `tsc --noEmit` 0 errors; `vitest`: `mobileBudget` (10/10), `recordFrame` (10/10), `buildPieces` (9/9), `gamePipelineEffects` (9/9) — **38/38 PASS**.
+- **Proof (`docs/proof/j235/`, inspected & ≤ 200 KB):** `j235_after_pre.jpg` (`108 KB`), `j235_after_resized.jpg` (`80 KB`) — razor-sharp, zero ghosting, zero smear.
+
+### Job 230 — Port Sterling arrival & shorter phone start (already on `origin/main`)
+- Verified both `e2a2400c` (**Job 189 `feat/arrive-smooth`**) and `974dc9d4` (**Job 192 `feat/quick-start`**) are **already merged into `origin/main` (`b07b89c9`)**, alongside **Job 203 (`9eb26d18`, `rc.106`)**. Confirmed `wakeSpray.ts` already skips GPU attribute uploads when `drawn === 0`, and `clouds: isSky3dEligible(...)`, `roadShaders.idle()` pause on title, and early `loadFleet` are all live on `main`. No duplicate work needed.
+
+### Job 231 — `meshoptimizer` compression (already audited in `docs/roadmap/model-sizes.md`)
+- `docs/roadmap/model-sizes.md` already measured all 6 games against the 20% download-reduction threshold after gzip: Curbside `7%`, Exo Genesis `11%`, SIGN-OFF `5%`, TETHER `3%`, Storm Rescue `15%`, Render Lab `2%`. None reach 20% after gzip (textures dominate SIGN-OFF/TETHER; deduping Curbside's 6 duplicate character URLs saved `680 KB` / `11%` with zero decoder). Note: `scripts/models-table.mjs` fails under Node v20 (`Map.groupBy` requires Node 22+), logged transparently.
+
+### Next
+- Auditing & fixing concrete bugs in **Job 234 (`fix/old-picture-faults`)** (starting with hollow `ground-tracks` buggy tires, Storm Rescue horizon band, cloud shadow > 900 m, and `WorldLift.level` motion vectors).
+
+---
+
 ## 2026-12-30 — Job 229 · Falling asleep without a cut (`feat/dream-passage` @ `d0f59c27`, off `origin/main` `b07b89c9`)
 
 Continuing queue without waiting per `bd190929`. All three requested `mo-game` engine features (**Job 227**, **Job 228**, **Job 229**) are now built, tested, verified on P1000 WebGPU + WebGL 2 phone, and pushed! Moving straight on to **Job 230** (Port Sterling arrival & shorter phone startup, building off `main` and checking prior Jobs 189/192).
