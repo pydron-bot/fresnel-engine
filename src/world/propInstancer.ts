@@ -115,6 +115,30 @@ export interface PropInstancerOptions {
   drawnElsewhere?: (kind: string) => boolean;
 }
 
+export interface NearFurnitureOptions {
+  /** URL of the geometry-only GLB with named prop meshes matching `props.glb` kinds. */
+  glbUrl: string;
+  /** Shared atlas URLs: sRGB albedo, linear tangent normal, linear ORM (R=AO, G=rough, B=metal), sRGB emissive. */
+  albedoUrl: string;
+  normalUrl: string;
+  ormUrl: string;
+  emissiveUrl: string;
+  /** Distance (m) within which placed props seamlessly swap to the detailed model. */
+  radius: number;
+}
+
+interface NearBatch {
+  kind: string;
+  mesh: THREE.InstancedMesh;
+  parent: GlbBatch;
+  capacity: number;
+  vis: number;
+  dyn: number;
+  lastDyn: number;
+  fullDirty: boolean;
+  mask: Uint8Array;
+}
+
 interface GlbBatch {
   kind: string;
   mesh: THREE.InstancedMesh;
@@ -183,8 +207,19 @@ export class PropInstancer implements KnockProps {
   private lampBulbMat!: THREE.MeshStandardNodeMaterial;
   private lampBulbMesh: THREE.InstancedMesh | null = null;
   private glowPropMat!: THREE.MeshStandardNodeMaterial;
+  private glowPropMesh: THREE.InstancedMesh | null = null;
+  private glowPropEntries: { kind: string; x: number; y: number; z: number; sx: number; sy: number; sz: number; rot: number }[] = [];
   private readonly glbBatches: GlbBatch[] = [];
   private readonly batchByKind = new Map<string, GlbBatch>();
+  private readonly nearBatches: NearBatch[] = [];
+  private readonly nearByKind = new Map<string, NearBatch>();
+  private nearMat: THREE.MeshStandardNodeMaterial | null = null;
+  private nearRadius = 0;
+  private nearEnterR2 = -1;
+  private lastNearX = Number.NaN;
+  private lastNearZ = Number.NaN;
+  private nearNight = 0;
+  private nearVisibleCount = 0;
   /** Per source prop: its GLB batch and index in it (after `upgradeFromGlb`). */
   private propBatch: (GlbBatch | null)[] = [];
   private propLocal = new Int32Array(0);
@@ -250,7 +285,7 @@ export class PropInstancer implements KnockProps {
     const shrubs: { p: MapPropDef; hex: number; sx: number; sy: number; sz: number }[] = [];
     const boxes: { p: MapPropDef; s: BoxSpec }[] = [];
     const cyls: { p: MapPropDef; s: CylSpec }[] = [];
-    const glows: { x: number; y: number; z: number; sx: number; sy: number; sz: number; rot: number; hex: number }[] = [];
+    const glows: { kind: string; x: number; y: number; z: number; sx: number; sy: number; sz: number; rot: number; hex: number }[] = [];
 
     for (let i = 0; i < props.length; i++) {
       if (i % 1500 === 1499) yield 'street furniture: what stands where';
@@ -300,6 +335,7 @@ export class PropInstancer implements KnockProps {
         }
         if (s.glowHex) {
           glows.push({
+            kind: p.kind,
             x: p.x,
             y: heightAt(p.x, p.z) + s.h + 0.16,
             z: p.z,
@@ -525,6 +561,8 @@ export class PropInstancer implements KnockProps {
       });
       gm.instanceMatrix.needsUpdate = true;
       if (gm.instanceColor) gm.instanceColor.needsUpdate = true;
+      this.glowPropMesh = gm;
+      this.glowPropEntries = glows;
       this.group.add(gm);
     }
 
@@ -669,6 +707,209 @@ export class PropInstancer implements KnockProps {
     return this.glbBatches.some((b) => b.kind === kind);
   }
 
+  /** Number of detailed near-camera prop kinds currently attached. */
+  get nearKindCount(): number {
+    return this.nearBatches.length;
+  }
+
+  /** Number of detailed near-camera prop instances currently in range. */
+  get nearInstanceCount(): number {
+    return this.nearVisibleCount;
+  }
+
+  /**
+   * Attach detailed near-camera street furniture models sharing ONE PBR atlas material.
+   * Within `opts.radius`, placed instances and knocked-over dynamic copies seamlessly swap
+   * from `props.glb` to the detailed mesh while colliders, places, and distant batches stay untouched.
+   */
+  async attachNearFurniture(opts: NearFurnitureOptions): Promise<number> {
+    if (this.glbBatches.length === 0 || opts.radius <= 0) return 0;
+    const gltfLoader = new GLTFLoader();
+    const texLoader = new THREE.TextureLoader();
+    const [gltf, albedoTex, normalTex, ormTex, emissiveTex] = await Promise.all([
+      gltfLoader.loadAsync(opts.glbUrl),
+      texLoader.loadAsync(opts.albedoUrl),
+      texLoader.loadAsync(opts.normalUrl),
+      texLoader.loadAsync(opts.ormUrl),
+      texLoader.loadAsync(opts.emissiveUrl),
+    ]);
+    for (const tx of [albedoTex, normalTex, ormTex, emissiveTex]) {
+      tx.flipY = false;
+      tx.wrapS = THREE.ClampToEdgeWrapping;
+      tx.wrapT = THREE.ClampToEdgeWrapping;
+      tx.generateMipmaps = true;
+      tx.minFilter = THREE.LinearMipmapLinearFilter;
+    }
+    albedoTex.colorSpace = THREE.SRGBColorSpace;
+    albedoTex.anisotropy = 4;
+    emissiveTex.colorSpace = THREE.SRGBColorSpace;
+    normalTex.colorSpace = THREE.NoColorSpace;
+    ormTex.colorSpace = THREE.NoColorSpace;
+
+    // Tear down any previous near-furniture set cleanly
+    this.disposeNearFurniture();
+
+    const mat = new THREE.MeshStandardNodeMaterial({
+      color: 0xffffff,
+      map: albedoTex,
+      normalMap: normalTex,
+      roughnessMap: ormTex,
+      roughness: 1.0,
+      metalnessMap: ormTex,
+      metalness: 1.0,
+      emissive: 0xffffff,
+      emissiveMap: emissiveTex,
+      emissiveIntensity: 0.08 + this.nearNight * 1.65,
+    });
+    mat.name = 'fe-near-street-furniture';
+    this.nearMat = mat;
+    this.nearRadius = opts.radius;
+    this.nearEnterR2 = opts.radius * opts.radius;
+
+    let added = 0;
+    gltf.scene.traverse((obj) => {
+      const m = obj as THREE.Mesh;
+      if (!m.isMesh) return;
+      const kind = m.name || m.parent?.name || '';
+      const parent = this.batchByKind.get(kind);
+      if (!parent || this.nearByKind.has(kind)) return;
+
+      const geo = m.geometry.clone();
+      for (const attr of Object.keys(geo.attributes)) {
+        if (attr !== 'position' && attr !== 'normal' && attr !== 'uv') geo.deleteAttribute(attr);
+      }
+      if (!geo.getAttribute('normal')) geo.computeVertexNormals();
+      const cap = Math.min(parent.total, 128);
+      const mesh = new THREE.InstancedMesh(geo, mat, cap + DYNAMIC_SPARE);
+      mesh.userData.nearPropKind = kind;
+      mesh.name = `near-prop-${kind}`;
+      mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      mesh.castShadow = this.allowPropShadows && parent.defaultCastShadow;
+      mesh.receiveShadow = true;
+      mesh.frustumCulled = false;
+      mesh.count = 0;
+      mesh.visible = false;
+      this.glbGroup.add(mesh);
+
+      const nb: NearBatch = {
+        kind,
+        mesh,
+        parent,
+        capacity: cap,
+        vis: 0,
+        dyn: 0,
+        lastDyn: 0,
+        fullDirty: true,
+        mask: new Uint8Array(parent.total),
+      };
+      this.nearBatches.push(nb);
+      this.nearByKind.set(kind, nb);
+      added++;
+    });
+
+    if (added === 0) {
+      this.disposeNearFurniture();
+      return 0;
+    }
+    this.lastNearX = Number.NaN;
+    this.lastNearZ = Number.NaN;
+    this.syncGlowBoxes();
+    this.recull();
+    return added;
+  }
+
+  /** Hide blocky floating top glow boxes on prop kinds whose detailed near model has its own emissive display. */
+  private syncGlowBoxes(): void {
+    const gm = this.glowPropMesh;
+    if (!gm) return;
+    const dm = this.cullDummy;
+    let dirty = false;
+    for (let i = 0; i < this.glowPropEntries.length; i++) {
+      const g = this.glowPropEntries[i];
+      if (!this.nearByKind.has(g.kind) && g.kind !== 'vending_machine') continue;
+      const hide = this.nearByKind.has(g.kind);
+      dm.position.set(g.x, g.y, g.z);
+      dm.rotation.set(0, g.rot, 0);
+      if (hide) dm.scale.set(0, 0, 0);
+      else dm.scale.set(g.sx, g.sy, g.sz);
+      dm.updateMatrix();
+      gm.setMatrixAt(i, dm.matrix);
+      dirty = true;
+    }
+    if (dirty) gm.instanceMatrix.needsUpdate = true;
+  }
+
+  private disposeNearFurniture(): void {
+    for (const nb of this.nearBatches) {
+      nb.mesh.removeFromParent();
+      nb.mesh.geometry.dispose();
+    }
+    this.nearBatches.length = 0;
+    this.nearByKind.clear();
+    this.syncGlowBoxes();
+    if (this.nearMat) {
+      this.nearMat.map?.dispose();
+      this.nearMat.normalMap?.dispose();
+      this.nearMat.roughnessMap?.dispose();
+      this.nearMat.emissiveMap?.dispose();
+      this.nearMat.dispose();
+      this.nearMat = null;
+    }
+    this.nearRadius = 0;
+    this.nearEnterR2 = -1;
+    this.nearVisibleCount = 0;
+  }
+
+  private isNear(b: GlbBatch, i: number): boolean {
+    const nb = this.nearByKind.get(b.kind);
+    return !!nb && nb.mask[i] === 1;
+  }
+
+  /** Refresh which placed instances fall within `nearRadius` of `(cx, cz)`. Returns true if membership changed. */
+  private refreshNearMasks(cx: number, cz: number): boolean {
+    if (this.nearBatches.length === 0) return false;
+    const r2 = this.nearEnterR2;
+    let changed = false;
+    let totalVis = 0;
+    const dm = this.cullDummy;
+    for (let k = 0; k < this.nearBatches.length; k++) {
+      const nb = this.nearBatches[k];
+      const b = nb.parent;
+      const d = b.data;
+      const hidden = b.hidden;
+      const mask = nb.mask;
+      let vis = 0;
+      for (let i = 0; i < b.total; i++) {
+        let want = 0;
+        if (!hidden[i] && vis < nb.capacity) {
+          const dx = d[i * 5] - cx;
+          const dz = d[i * 5 + 2] - cz;
+          if (dx * dx + dz * dz <= r2) want = 1;
+        }
+        if (mask[i] !== want) {
+          mask[i] = want;
+          changed = true;
+        }
+        if (want === 1) {
+          dm.position.set(d[i * 5], d[i * 5 + 1], d[i * 5 + 2]);
+          dm.rotation.set(0, d[i * 5 + 3], 0);
+          dm.scale.setScalar(d[i * 5 + 4]);
+          dm.updateMatrix();
+          nb.mesh.setMatrixAt(vis++, dm.matrix);
+        }
+      }
+      nb.vis = vis;
+      nb.mesh.count = vis + nb.dyn;
+      nb.mesh.visible = vis + nb.dyn > 0;
+      nb.fullDirty = true;
+      nb.mesh.instanceMatrix.clearUpdateRanges();
+      if (vis > 0) nb.mesh.instanceMatrix.needsUpdate = true;
+      totalVis += vis;
+    }
+    this.nearVisibleCount = totalVis;
+    return changed;
+  }
+
   /**
    * Draw every kind of street furniture as one mesh instead of a batch each: a street corner has twenty kinds in view
    * and hardly five of any, a draw per kind for fifty triangles. Follow the instancer with
@@ -765,7 +1006,7 @@ export class PropInstancer implements KnockProps {
    */
   private fillMerged(into: IndexBatch, cx: number, cz: number, r2: number): void {
     const { geometry } = into.mesh, { mergedSpheres: spheres, mergedRanges: ranges, mergedFree: free } = this;
-    const within = (b: GlbBatch, i: number) => !b.hidden[i] && (b.data[i * 5] - cx) ** 2 + (b.data[i * 5 + 2] - cz) ** 2 <= r2;
+    const within = (b: GlbBatch, i: number) => !b.hidden[i] && !this.isNear(b, i) && (b.data[i * 5] - cx) ** 2 + (b.data[i * 5 + 2] - cz) ** 2 <= r2;
     const all = this.glbBatches.filter((b) => this.mergeable(b));
     // First whoever leaves, then whoever comes.
     for (const b of all) {
@@ -860,6 +1101,10 @@ export class PropInstancer implements KnockProps {
       const b = this.glbBatches[i];
       b.mesh.castShadow = enabled && b.defaultCastShadow;
     }
+    for (let i = 0; i < this.nearBatches.length; i++) {
+      const nb = this.nearBatches[i];
+      nb.mesh.castShadow = enabled && nb.parent.defaultCastShadow;
+    }
   }
 
   /**
@@ -867,7 +1112,17 @@ export class PropInstancer implements KnockProps {
    * Dirty-skipped unless camera moves `> 16m` or radius changes (~94% triangle reduction on mobile!).
    */
   updateCulling(cx: number, cz: number, radius: number): void {
+    let nearChanged = false;
     if (
+      this.nearBatches.length > 0 &&
+      (!Number.isFinite(this.lastNearX) || (cx - this.lastNearX) ** 2 + (cz - this.lastNearZ) ** 2 >= 4 * 4 || this.lastCullR !== radius)
+    ) {
+      this.lastNearX = cx;
+      this.lastNearZ = cz;
+      nearChanged = this.refreshNearMasks(cx, cz);
+    }
+    if (
+      !nearChanged &&
       this.lastCullR === radius &&
       Number.isFinite(this.lastCullX) &&
       (cx - this.lastCullX) * (cx - this.lastCullX) + (cz - this.lastCullZ) * (cz - this.lastCullZ) < 16 * 16
@@ -890,7 +1145,7 @@ export class PropInstancer implements KnockProps {
       const hidden = batch.hidden;
       const own = !merged || !this.mergeable(batch);
       for (let i = 0; own && i < batch.total; i++) {
-        if (hidden[i]) continue;
+        if (hidden[i] || this.isNear(batch, i)) continue;
         const px = d[i * 5];
         const pz = d[i * 5 + 2];
         const dx = px - cx;
@@ -962,6 +1217,7 @@ export class PropInstancer implements KnockProps {
       if (b.hidden[this.propLocal[id]] === v) return;
       b.hidden[this.propLocal[id]] = v;
       // A knock is an event, not a frame.
+      this.lastNearX = Number.NaN;
       this.recull();
     }
     const bulb = this.lampBulbIndex[id];
@@ -981,10 +1237,21 @@ export class PropInstancer implements KnockProps {
   /** Start this frame's dynamic copies. */
   beginDynamic(): void {
     for (let i = 0; i < this.glbBatches.length; i++) this.glbBatches[i].dyn = 0;
+    for (let i = 0; i < this.nearBatches.length; i++) this.nearBatches[i].dyn = 0;
   }
 
   /** One copy of `kind` drawn with `m` this frame (dropped past `DYNAMIC_SPARE` or for a kind with no GLB batch). */
   addMatrix(kind: string, m: THREE.Matrix4): void {
+    const nb = this.nearByKind.get(kind);
+    if (nb && nb.dyn < DYNAMIC_SPARE) {
+      const e = m.elements;
+      const nearOk = !Number.isFinite(this.lastNearX) || (e[12] - this.lastNearX) ** 2 + (e[14] - this.lastNearZ) ** 2 <= (this.nearRadius + 20) ** 2;
+      if (nearOk) {
+        nb.mesh.setMatrixAt(nb.vis + nb.dyn, m);
+        nb.dyn++;
+        return;
+      }
+    }
     const b = this.batchByKind.get(kind);
     if (!b || b.dyn >= DYNAMIC_SPARE) return;
     b.mesh.setMatrixAt(b.vis + b.dyn, m);
@@ -1012,12 +1279,32 @@ export class PropInstancer implements KnockProps {
       b.lastDyn = b.dyn;
       b.fullDirty = false;
     }
+    for (let i = 0; i < this.nearBatches.length; i++) {
+      const nb = this.nearBatches[i];
+      if (nb.dyn === 0 && nb.lastDyn === 0) {
+        nb.fullDirty = false;
+        continue;
+      }
+      nb.mesh.count = nb.vis + nb.dyn;
+      nb.mesh.visible = nb.mesh.count > 0;
+      if (nb.dyn > 0) {
+        const attr = nb.mesh.instanceMatrix;
+        if (!nb.fullDirty) {
+          attr.clearUpdateRanges();
+          attr.addUpdateRange(nb.vis * 16, nb.dyn * 16);
+        }
+        attr.needsUpdate = true;
+      }
+      nb.lastDyn = nb.dyn;
+      nb.fullDirty = false;
+    }
   }
 
   /** Dynamic copies drawn this frame (all batches). */
   get dynamicCount(): number {
     let n = 0;
     for (let i = 0; i < this.glbBatches.length; i++) n += this.glbBatches[i].dyn;
+    for (let i = 0; i < this.nearBatches.length; i++) n += this.nearBatches[i].dyn;
     return n;
   }
 
@@ -1027,9 +1314,12 @@ export class PropInstancer implements KnockProps {
     this.lampBulbMat.emissiveIntensity = lampGlow * 5.4;
     if (this.lampBulbMesh) this.lampBulbMesh.visible = lampGlow > 0.02;
     this.glowPropMat.emissiveIntensity = 0.25 + night * 3.8;
+    this.nearNight = night;
+    if (this.nearMat) this.nearMat.emissiveIntensity = 0.1 + night * 1.65;
   }
 
   dispose(): void {
+    this.disposeNearFurniture();
     this.group.removeFromParent();
     this.group.traverse((o) => {
       if ((o as THREE.Mesh).isMesh) {

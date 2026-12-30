@@ -1228,6 +1228,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     if (city.props) {
       cull.follow(city.props);
       cull.watch(city.props.group, (m) => {
+        if (m.userData?.nearPropKind) return false;
         const tris = m.geometry.index ? m.geometry.index.count / 3 : (m.geometry.attributes.position?.count ?? 0) / 3;
         return tris >= 80
           ? { pad: 0.6, lod: { autoLevels: [{ maxPx: 22, ratio: 0.35 }], cullPx: 3.0, hysteresis: 1.15, minSavedTriangles: LOD_WORTH_A_DRAW } }
@@ -3910,6 +3911,19 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         // v6.6.0: what props.glb draws can now be knocked flying or snapped (the original's `look.props.loaded`).
         streetDamage.propsLoaded();
         if (city.props) {
+          // Detailed near-camera Horrd CC0 street furniture (shared atlas: 1024 phone / 2048 desktop; ?furniture=old disables for A/B).
+          if (urlParams.get('furniture') !== 'old') {
+            const atlasSz = isPhoneTier ? '1024' : '2048';
+            const q = `?v=${encodeURIComponent(CURBSIDE_VERSION)}`;
+            await city.props.attachNearFurniture({
+              glbUrl: `${curbsideAssetBase}street_furniture.glb${q}`,
+              albedoUrl: `${curbsideAssetBase}street_furniture_albedo_${atlasSz}.jpg${q}`,
+              normalUrl: `${curbsideAssetBase}street_furniture_normal_${atlasSz}.webp${q}`,
+              ormUrl: `${curbsideAssetBase}street_furniture_orm_${atlasSz}.jpg${q}`,
+              emissiveUrl: `${curbsideAssetBase}street_furniture_emissive_${atlasSz}.jpg${q}`,
+              radius: isPhoneTier ? 28 : 38,
+            }).catch((e) => console.warn('[Curbside] near street furniture skipped:', e));
+          }
           canopyWind?.attach(city.props.glbGroup);
           if (place.weatheredLogs) {
             // Soften raw bright cut-log end caps (wood_end) on sawmill decks/piles so they don't blow out white in sunlight.
