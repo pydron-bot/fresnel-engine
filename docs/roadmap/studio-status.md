@@ -1,5 +1,10 @@
 # Studio work log
 
+## 115 · Ella at twenty · 30 December · local review sheet ready
+
+- Local Mơ `feat/older-ella-faces` at `a096acd`. Eleven eye-level views, six tilted views and four eye studies, with a review page, pixel readings and a checker. The largest measured deviation from the common guides was 1.35% of head height. The hair obscures the chin at 135° and 180°, so those two heights are estimates.
+- Automatic review stopped the new illustration upload before any branch update. I requested explicit approval for this batch. GitHub still has `dd5911e6`. No modeling while awaiting owner review. Next is the Moon Pond storyboard.
+
 ## 112 · Faces that act · 30 December
 
 - Fresnel `feat/studio-faces` from `de41734d` through `b4c630e9`. Studio → More editors → Faces. [Ten-minute exercise and game example](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-faces/docs/roadmap/studio-faces.md) · [Open vowel](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-faces/docs/roadmap/studio-proof/faces-open.png) · [Blink](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-faces/docs/roadmap/studio-proof/faces-blink.png) · [Phone](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-faces/docs/roadmap/studio-proof/faces-phone.png).
