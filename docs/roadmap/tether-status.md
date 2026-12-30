@@ -2,6 +2,30 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-30 — Job 246 DONE · Read-only second pair of eyes for Studio (`e3bb9000` & `3d6a02b`)
+
+Neither Studio branch was modified. Notes checked: `b5dc5bc5`. Moving straight on to **Job 247** (final job in queue: own choice `freezeStaticTransforms`).
+
+### `fresnel-engine` `origin/feat/engine-train-studio` @ `e3bb9000` (Quadro P1000, `0` errors, `0` warnings)
+
+| Page | Load ms | Med / p95 ms | Draws / Tris | Visual notes |
+|---|---:|---:|---:|---|
+| Studio Home (`studio/home.html`) | `8,330` | `16.7 / 18.1` | — | Crisp dark slate layout; projects, 3 designers & all 7 Curbside maps clean. |
+| Studio World (`studio/world.html?world=roads`) | `7,193` | `16.7 / 17.6` | — | Trail Valley renders cleanly with bezier handles, arrows & toolbar; outer terrain square edge slightly harsh against horizon. |
+| Studio Curbside (`studio/curbside.html`) | `6,228` | `16.7 / 16.7` | — | Port Sterling (`88 props · 77 buildings · 20 junctions`) clean; bottom-left hint text is very faint low-contrast gray. |
+| Curbside City Phone GL2 (`844×390`) | `17,137` | `16.7 / 19.0` | `96` / `182.9k` | Well under `165d / 310k` budget; Glass Heights crisp & readable. |
+
+### `mo-game` `origin/feat/mo-train-studio` @ `3d6a02b` (exact pinned `afe999b3`, built offline, `0` errors)
+
+| Scene | Med / p95 ms | Draws / Tris | Compiled | Lights | Visual notes |
+|---|---:|---:|---:|---:|---|
+| House evening (High WebGPU) | `16.6 / 27.2` | `56` / `95.1k` | `0` | **`1`** | Level head (`restingGlance`), both lights visible, minor first-frame `27.2 ms` p95 spike. |
+| L1 Lantern Street | `16.7 / 19.0` | `67` / `33.4k` | `0` | `0.17` | Smoothly exiting as fight starts; crisp lanterns & street cart. |
+| Boss Mirror Stage | `16.7 / 17.5` | `40` / `34.7k` | `0` | **`0`** | Clean lacquer gold & mirror reflections. |
+| Mơ · Fresnel Studio (`src/studio/index.html`) | — | — | — | — | `0` errors, clean `Moon Pond` editor (`Music cues · 108 BPM · D`, Mood swatches). `Intro Line` text input truncates `"Moon pond — listen for your fingers ta"` slightly on `1280px`. |
+
+- **Proofs (`docs/proof/j246/`, `129–138 KB`):** `j246_engine_studio_check.jpg`, `j246_mo_studio_check.jpg`.
+
 ## 2026-12-30 — Job 245 DONE · Curbside 4× CPU-throttled phone profile & fixes (`feat/j245-iphone-perf`)
 
 Base: `origin/main` (`379cd767`, `9.0.0-rc.107`). Notes checked: `b5dc5bc5`. Moving straight on to **Job 246** (read-only P1000 second pair of eyes for Studio branches `e3bb9000` & `3d6a02b`).
