@@ -229,6 +229,7 @@ export default defineConfig({
         featPortals: resolve(__dirname, 'examples/features/portals/index.html'),
         featGlass: resolve(__dirname, 'examples/features/glass/index.html'),
         featDeepSurfaces: resolve(__dirname, 'examples/features/deep-surfaces/index.html'),
+        featWeathering: resolve(__dirname, 'examples/features/weathering/index.html'),
         townStreet: resolve(__dirname, 'examples/town-study/street.html'),
         townStudy: resolve(__dirname, 'examples/town-study/index.html'),
         nightDrive: resolve(__dirname, 'examples/night-drive/index.html'),

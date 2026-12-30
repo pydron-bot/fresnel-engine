@@ -16,6 +16,8 @@ import {
   type WeatherClimate,
 } from '../../../src/experimental/weathering';
 import { buildVehicle } from '../../../src/experimental/vehicles';
+import { buildHyperTextureLibrary } from '../../../src/webgpu/foliage/hyperTextures';
+import { buildHyperSpeciesGeometry } from '../../../src/webgpu/foliage/hyperTrees';
 
 const params = new URLSearchParams(location.search);
 let ageYears = Number(params.get('age') ?? 0);
@@ -182,6 +184,30 @@ for (let i = 0; i < 24; i++) {
   r.castShadow = true; r.receiveShadow = true;
   scene.add(r);
 }
+// Real engine oak & spruce trees framing the house, driveway & creek banks
+const wxHyper = buildHyperTextureLibrary(isPhone ? 128 : 256, isPhone ? 128 : 256);
+const wxOak = buildHyperSpeciesGeometry('oak', 0).lod[isPhone ? 2 : 1];
+const wxSpruce = buildHyperSpeciesGeometry('spruce', 0).lod[isPhone ? 2 : 1];
+const wxLeafMat = new THREE.MeshStandardMaterial({
+  map: wxHyper.foliageAtlas.albedo, alphaTest: 0.35, side: THREE.DoubleSide, roughness: 0.85,
+});
+for (const [tx, tz, sc, ry, spruce] of [
+  [-14.5, -5.5, 0.98, 0.4, false], [-15.0, 4.5, 0.9, 2.2, true], [16.5, -6.5, 1.05, 1.3, false],
+  [17.5, 5.2, 0.92, 0.8, true], [3.6, -13.5, 1.12, 2.8, true], [13.5, -14.5, 0.96, 1.9, false],
+  [-6.2, -13.5, 1.04, 0.6, true], [21.0, -1.0, 0.88, 3.1, false],
+] as [number, number, number, number, boolean][]) {
+  const tr = new THREE.Mesh(spruce ? wxSpruce : wxOak, wxLeafMat);
+  tr.position.set(tx, 0, tz); tr.scale.setScalar(sc); tr.rotation.y = ry;
+  scene.add(tr);
+}
+// Low timber fence along the driveway edge
+const fenceMat = makeWeatheredMaterial(wx, { recipeId: 'wood', color: 0x7b634a, groundY: 0, rustBandY: -99, phone: isPhone });
+for (let fz = -1.5; fz <= 8.5; fz += 2.5) {
+  const post = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.95, 0.14), fenceMat);
+  post.position.set(-7.1, 0.475, fz); scene.add(post);
+}
+const rail = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.1, 10.2), fenceMat);
+rail.position.set(-7.1, 0.72, 3.5); scene.add(rail);
 const water = new THREE.Mesh(
   new THREE.PlaneGeometry(6.8, 54),
   new THREE.MeshPhysicalMaterial({ color: 0x2e7594, roughness: 0.08, metalness: 0.12, transparent: true, opacity: 0.76 }),

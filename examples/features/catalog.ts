@@ -1630,6 +1630,31 @@ const pack = createDeepSurfaceTextures('brick', 256);
 const mat = makeDeepSurfaceMaterial(pack, createDeepSurfaceUniforms('pom', 0.085));`,
     keywords: ['parallax', 'pom', 'bump', 'brick', 'cobbles', 'bark', 'relief', 'self-shadow'],
   },
+  {
+    slug: 'weathering',
+    title: 'Time leaves marks',
+    summary: 'Continuously age a brick house, curved sedan, timber fence, and steel truss bridge from 0 to 80 years across Temperate, Coastal, Arid, and Industrial climates.',
+    area: 'Materials',
+    layer: 'experimental',
+    icon: '🌧️',
+    tint: 'linear-gradient(135deg,#2e3b30,#7f5539)',
+    about: [
+      'Drives window-sill rain streaks, shady north moss, chimney soot, sun-faded paint, rusty bolts, and dust wash in real time without swapping textures.',
+      'Jump between <b>0 yr (New)</b> and <b>20 / 50 / 80 yr</b> or switch climates for instant before-and-after inspection.',
+      'Surrounded by real engine oak and spruce trees flanking a stone-lined creek.',
+    ],
+    cost: [
+      ['High (1280×720)', '16.7 ms median (WebGPU, P1000)'],
+      ['Phone (844×390)', '16.3 ms median (WebGPU, P1000)'],
+      ['Climates', 'Temperate · Coastal · Arid · Industrial'],
+      ['Status', 'Trial (`src/experimental/weathering`)'],
+    ],
+    snippet: `import { createWeatheringUniforms, makeWeatheredMaterial } from 'fresnel-engine/experimental';
+
+const wx = createWeatheringUniforms();
+const mat = makeWeatheredMaterial(wx, { recipeId: 'concrete', color: 0x9b9a94 });`,
+    keywords: ['weathering', 'aging', 'rust', 'moss', 'soot', 'rain streaks', 'fade', 'dust'],
+  },
 ];
 
 export function featureBySlug(slug: string): FeatureInfo {
