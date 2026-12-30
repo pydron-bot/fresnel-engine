@@ -2,6 +2,15 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-30 — Job 253 DONE · Night Drive exit lots & phone prompt pill (`feat/j253-night-drive-polish` @ `3a197483c`)
+
+Branched from `origin/main` (`de41734d`, `9.0.0-rc.108`). Cron 13 (`15:16 CST`) also confirmed **`origin/main` advanced to `bcbab64b1` (`9.0.0-rc.109`)** shipping our Job 248 train (`cb90fdce9`); `wip/tether-notes` remains `2ef1da310`.
+- **Row 1 ("Ramps one can take" — `examples/night-drive/world/placeHost.ts`):** expanded `INTEGRATED_EXITS` from **`3 → 10`** full Studio lots (`247-wb` Union US 50, `242-wb`, `240-wb`, `239-wb` St. Clair MO 30, `225-wb` Sullivan, `208-wb` Cuba MO 19, `159-wb` Waynesville Truck Stop, `130-wb` Lebanon MO 32, `100-wb` Marshfield Truck Stop, `84-wb` Glimmerjack's — plus `195` St. James Town = **`11` open exits** across the 213-mile I-44 corridor), with clear `EXIT_LABELS`. Zero edits inside `exits/` or `ads/`.
+- **Row 2 (Phone exit-prompt pill — `examples/night-drive/index.html`):** overrode `driving/controls.ts:187`'s `body:has(#drive-touch) #prompt { top: 46% }` so `.touch #prompt` now sits flush right-aligned beneath `#speedbox` (`y = 96..131 px`, `speedRect.bottom = 85 px`), completely clear of the horizon and touch buttons.
+- **Verified (Quadro P1000, `0` console errors, `stream 0.00 ms`):** all 7 new lots loaded cleanly on High WebGPU (`247`: `204d / 283,805 tris`; `239`: `200d / 279,367 tris`; `225`: `203d / 286,145 tris`; `208`: `197d / 268,339 tris`; `159`: `195d / 283,477 tris`; `130`: `200d / 280,851 tris`; `100`: `195d / 282,519 tris`); Phone GL2 `844×390` stayed under budget (`247` highway `154d / 218,529 tris`, lot `150d / 192,155 tris`). `tsc -p tsconfig.examples.json` `0` errors, `tests/nightDriving.test.ts` **`20/20`**. Inspected proofs `docs/proof/j253/{high_247_lot,high_159_lot,phone_247_lot}.jpg` (`37–79 KB`).
+- **Honest limits:** remaining intermediate I-44 exits still show closed barricades; the pre-existing centered `#fillBtn` (`Fill`) remains visible in lots even away from pumps.
+- **Next:** **Job 255 · Second look at Job 244** (`feat/finish-living-sound`, `feat/finish-listening-mix`, `feat/finish-world-roads`), then **Job 256** and **Job 265**.
+
 ## 2026-12-30 — Job 264 DONE · Motion matching (`feat/motion-matching` @ `cc677fcfc`)
 
 Branched from `origin/main` (`de41734d`, `9.0.0-rc.108`). **100% first-party procedural clips** (`buildHumanoidClips`); zero third-party/copyrighted mocap bundled.
