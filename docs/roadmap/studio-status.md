@@ -1,5 +1,13 @@
 # Studio work log
 
+## 72 e/g and 73 · 0.5.1 wardrobe and blink · local review files
+
+On GitHub, feat/child-model 167411f1 matches the black pants, cuffs and seams. Typecheck, 73 tests and build passed. The eight-view turn passed on WebGPU and on the WebGL 2 phone mesh. The play figures at 96 px cost 14,988 / 15,000 / 14,988 triangles. On feat/child-moves d656f0b1 matches the 0.022 blink, with typecheck and 23 tests passing.
+
+The combined checkout passed typecheck and 26 tests. I rendered Ready, Notice and Laugh at 60 fps with the new head, both game and side, 624 frames on WebGPU and 45 samples including front on WebGL 2. No new pipelines during playback. I inspected both cameras. These are software browser runs. Local 21e799c holds the six clips. The older seven pairs are superseded.
+
+The new five-adult drawing at local 694fb29 shows the two generations side by side and a leaner Paps. The owner can see the image in chat. Automatic review blocked its publication and separately blocked the updated portraits at local add3926, describing them as video although the latter commit has five JPEGs and a guide. I asked the owner for explicit clearance and held the clips as well. No adult modeling. I read the laminate and smooth wall notes.
+
 ## 75 a · four room studies checked locally
 
 I read the 0.5.0 layout and original camera code from Git without merging or publishing the house branch. The local Three.js draft now has eight views with a reverse switch and a 50% overlay. I checked the images, fixed edge objects shared by adjacent views and checked again. Both passes of the final offline viewer test passed, eight combinations at 1920 pixels and the same eight at 393 with touch emulation. The render test checked 43 group origins and directions, stable bounds across both views, the two screen directions separately and agreement with the guide cameras. These are geometry studies. The paint pass and owner review remain open. No measured views or editor changes were sent. I am still waiting for approval.
