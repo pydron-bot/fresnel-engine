@@ -174,7 +174,7 @@ import { chaseRate, cornerLead, driveMode, RoadFeedback, stickStyle } from './dr
 import { SportDrive, usesSportDrive, sportCars } from './sportDrive';
 import { attachSportWheels } from './sportWheels';
 import { CurbsideCarFx, WHEELS, applyBodyPose, type CarFxFrame } from './carFx';
-import { CurbsideFx, type CurbsideFxSink } from './curbsideFx';
+import { CurbsideFx, VolumeFireLight, type CurbsideFxSink } from './curbsideFx';
 import { CurbsideFlourishes, type PedShadowInput } from './curbsideFlourishes';
 import { boxRound, groundInView, LOD_WORTH_A_DRAW, VIEW_CULLED, viewFrustum } from './viewCull';
 import { onePart, onePartMaterial } from './onePart';
@@ -2554,6 +2554,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   };
   smallShadows();
   const flashes = new DynamicFlashLights();
+  const volFireLight = new VolumeFireLight(flashes);
+  const allowVolFire = urlParams.get('volfire') !== '0';
   /**
    * 6.9.0: explosions, fire, smoke, sparks and muzzle flashes on the engine's effects layer (`./curbsideFx.ts`:
    * `EffectsSystem` + the SFX Lab flipbooks), drawn after TAA and motion blur, before bloom and the grade. One per tier
@@ -2583,6 +2585,9 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         console.warn('[Curbside] KTX2 unavailable, the effects use the WebP atlases:', err);
       }
       await fx.loadAtlases(fxAtlasBase, ktx2);
+      if (allowVolFire && fx.tier === 'ultra') {
+        await fx.loadFireVolume(pipeline.renderer, volFireLight, camera);
+      }
       // The transcoder's workers are for this alone: not kept through play (nor two maps' at once on the way across).
       endMapAssets(pipeline);
       fxAtlasesFor = fx;
@@ -8429,6 +8434,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         carDebris.update(dt);
       }
       debris.update(dt, collision);
+      volFireLight.step();
       flashes.update(camera, dt, simTime);
 
       const activePos = onFoot ? player.position : car.position;
@@ -10929,6 +10935,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         }
       }
       // 6.9.0: the effects layer this frame: the sky's light on its smoke, the wind the rain falls in, the rain on fires.
+      curbsideFx.ease(pipeline.governor.enabled && pipeline.governor.level > 0, paused || ended ? 0 : dt);
       curbsideFx.frame(paused || ended ? 0 : dt, camera, sky.sunDir, sky.sunColor, sky.skyZenith, sky.night, ((localStorm?.sample.windX ?? 2.2) + (storm?.here.windX ?? 0)) * 0.5, ((localStorm?.sample.windZ ?? 0.8) + (storm?.here.windZ ?? 0)) * 0.5, weather.rainIntensity);
       // Update Curbside inexpensive visual flourishes (exhaust, footsteps, litter, casings, steam, motes, lens drops, ped shadows)
       if (!paused && !ended) {
@@ -11333,6 +11340,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         fpLookState.idle = 0;
       },
       /** v6.6.2 (benchmark): rockets on the `n` nearest cars (they burn, blow up and set off their neighbours). */
+      volumeStats: () => curbsideFx.volumeStats(),
       blastNearestCars: (n: number) => {
         const at = onFoot ? player.position : car.position;
         const near = traffic.agents
@@ -12103,7 +12111,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   return { loop, scene, halt: () => { halted = true; loop.stop(); }, levelSet: () => levelChange.atPipeline(), ready: prewarmCurbside(), gate: (from, d) => gateOf(crossing.roads, from, d), standAt, get settling() { return sky.bakingEnvironment; }, get resting() { return resting(); }, get onTitle() { return frontDoor.inTitle; }, leaving, store, takeUpSave, carry: carryTo, carryOn, hush: () => audio.fadeOut(0.35), note: (kind, detail) => { const { x, z } = (onFoot ? player : car).position; debugDiag.session?.event(kind, `${detail} at (${Math.round(x)}, ${Math.round(z)})`); }, disposeDetail: (rest) => letGoOf([
     // The page's and the player's first, together; then what holds the GPU's memory, one by one.
     () => { releaseTierHold(); debugDiag.dispose(); resetSportCar(); worldLight.lampColor.value.copy(initialLampColor); trackEmitter.reset(); reactGround.dispose(); },
-    () => sky3d.dispose(sky), () => localStorm?.dispose(), () => headlights.dispose(), () => playerBody?.dispose(), () => boats?.dispose(), () => causeways.dispose(),
+    () => curbsideFx.dispose(), () => sky3d.dispose(sky), () => localStorm?.dispose(), () => headlights.dispose(), () => playerBody?.dispose(), () => boats?.dispose(), () => causeways.dispose(),
     () => curbsideSea?.dispose(), () => events.dispose(), () => phase6.dispose(), () => foliage?.dispose(), () => roadSigns.dispose(),
     () => observeSandbox.dispose(), () => flourishes.dispose(), () => director?.dispose(), () => spentFilm?.dispose(), () => fracture?.dispose(),
     () => ownPieces?.dispose(), () => fronts?.dispose(), () => void tilePack.then((pack) => pack?.dispose()), () => void parkPack.then((pack) => pack?.dispose()),

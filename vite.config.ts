@@ -187,6 +187,7 @@ export default defineConfig({
         featClustered: resolve(__dirname, 'examples/features/clustered-lighting/index.html'),
         featFur: resolve(__dirname, 'examples/features/fur/index.html'),
         featExplosions: resolve(__dirname, 'examples/features/explosions/index.html'),
+        featFireVolume: resolve(__dirname, 'examples/features/fire-volume/index.html'),
         featGrade: resolve(__dirname, 'examples/features/colour-grade/index.html'),
         featWeather: resolve(__dirname, 'examples/features/weather-wet-streets/index.html'),
         featWater: resolve(__dirname, 'examples/features/water-interaction/index.html'),

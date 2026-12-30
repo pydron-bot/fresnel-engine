@@ -115,7 +115,7 @@ export class EffectsSystem implements LateLayer {
   readonly smoke: SmokeFx;
   readonly fires: FireFx;
   readonly explosions: ExplosionFx;
-  private readonly extras: LateLayerExtra[] = [];
+  private extras: LateLayerExtra[] = [];
   private readonly lighting = { sunDir: new THREE.Vector3(0.4, 0.8, 0.3).normalize(), sunColor: new THREE.Color(1, 0.95, 0.88), ambient: new THREE.Color(0.32, 0.36, 0.42) };
   private time = 0;
 
@@ -148,6 +148,11 @@ export class EffectsSystem implements LateLayer {
   addExtra(extra: LateLayerExtra, object?: THREE.Object3D): void {
     this.extras.push(extra);
     if (object) this.scene.add(object);
+  }
+
+  /** Take an extra out again (it is not disposed). */
+  removeExtra(extra: LateLayerExtra): void {
+    this.extras = this.extras.filter((e) => e !== extra);
   }
 
   /** Anything to draw this frame (`LateLayer`). */
