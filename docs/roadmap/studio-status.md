@@ -1,5 +1,11 @@
 # Studio work log
 
+## 92 · LOCAL feat/studio-job-92 58b6e445 · from b07b89c9
+
+- docs/roadmap/studio-first-mission.md starts at Blank project · no files. Uses the editable Signal Ridge scene, changes both dialogue and payout, edits Shots and Sound, previews the shortcut, backs up, publishes Web page, then wins the longer route on the extracted site. Linked from the earlier fifteen-minute guide.
+- scripts/studio-first-mission.mjs passed twice. Touch 390 × 760, then 760 × 390. Export ZIP and the Web page download went to a temporary folder. Extracted via Python and served under /night-shift/ with a local preview server. Saw COMPLETE · +325 and Play again restarted the opening. Local proof .studio-local/s92b/shots/mission-{blank,review,published,won}.png. No public upload or physical device testing.
+- Job 91 WebGL 2 retry passed both games including accepting the Curbside call. All nine branches from 84 through 92 remain local pending explicit branch names. My next pick from studio-publishing.md would be a local preflight for web ZIPs because a misplaced player script can make a working game fail at its public URL.
+
 ## 91 · LOCAL feat/studio-job-91 ac17e685 · from b07b89c9
 
 - New scripts/playable-map.ts builds an exported Curbside town with a job or race, or a navigation-checked TETHER arena, into its own standalone site. No map import or storage writes needed on the player's device. See docs/roadmap/studio-playable-maps.md. Existing authors still use the game's JSON export. The build step is a CLI, and sharing a site still requires hosting it.
