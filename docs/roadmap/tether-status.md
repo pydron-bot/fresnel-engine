@@ -2,6 +2,33 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-30 — Job 240 DONE · Rest of Job 232 wow features in Curbside & Night Drive (`feat/j240-wow-curbside-night` @ `a0156e2d`)
+
+Base: `origin/main` (`379cd767`, `9.0.0-rc.107`). Notes checked: `b5dc5bc5` (`origin/feat/engine-train-studio` and `mo-game` `origin/feat/mo-train-studio` now both exist — queued for Job 246 read-only review!). Moving straight on to **Job 241** (five engine features inside Mơ).
+
+### What shipped (both toggleable with `?wow=old` for A/B)
+- **Curbside — Port Sterling (`examples/curbside-city/sterling.ts`):** wired `WEATHER_CLIMATES.coastal` (`src/experimental/weathering/rules.ts`) into the shared harbour `steel` node material — vertical rain streaks, salt-corrosion rust seams, green-slate waterline dampness along container/quay bases (`y < 1.15 m`), and sun-faded upward faces, with **0 extra draws and 0 extra textures**. Clearly visible on the `SALT` / `NORTHSTAR` / `KESTREL` containers and cranes on both High WebGPU and Phone GL2.
+- **Night Drive (`examples/night-drive/main.ts`):** wired `adaptExposure` & `updateRackFocus` (`src/experimental/filmCamera/rigs.ts`) into the live highway loop — subtle speed FOV breathing (`~0.8°` at `70 mph`), gentle steering bank roll, road micro-sway, and asymmetric pupil adaptation (fast glare clamp, slower dark open); skipped on `prefers-reduced-motion` or `?wow=old`.
+
+### Measured before vs after (Quadro P1000, `0` console/page errors, `0` runtime compiles)
+
+| Scene & Config | Draws | Tris | Med / p95 ms | Notes |
+|---|---:|---:|---:|---|
+| Port Sterling High Day BEFORE | `246` | `689,361` | `17.0 / 20.5` | `?quay=1` (`?wow=old`) |
+| Port Sterling High Day AFTER | `246` | `689,047` | `17.1 / 20.4` | Coastal weathering active |
+| Port Sterling High Dusk BEFORE | `244` | `683,009` | `16.9 / 20.9` | `?quay=1` (`?wow=old`) |
+| Port Sterling High Dusk AFTER | `244` | `682,861` | `16.3 / 21.2` | Specular wet streaks catch dusk |
+| Port Sterling Phone GL2 BEFORE | `62` | `103,255` | `16.5 / 19.8` | `844×390`, well under `165d / 310k` |
+| Port Sterling Phone GL2 AFTER | `62` | `103,257` | `16.7 / 19.3` | `0` extra draws/tris |
+| Night Drive High WebGPU BEFORE | `183` | `291,979` | `16.7 / 17.1` | `70 mph` straight cruise |
+| Night Drive High WebGPU AFTER | `185` | `295,861` | `16.7 / 17.6` | Slight dynamic FOV/exposure shift |
+| Night Drive Phone GL2 BEFORE | `131` | `208,339` | `16.6 / 17.4` | `844×390` |
+| Night Drive Phone GL2 AFTER | `130` | `208,315` | `16.7 / 17.1` | `0` extra compiles |
+
+- **Verified:** `tsc -p tsconfig.examples.json` **0 errors**, `vitest` **11/11** (`filmCamera`, `deepSurfaces`, `weathering`).
+- **Honest limit:** on a straight-ahead Night Drive still (`70 mph`), `filmCamera` FOV breathing (`~0.8°`) and exposure adaptation are intentionally subtle (strongest when turning, overtaking, or passing exit glare) rather than dramatic.
+- **Proofs (`docs/proof/j240/`, `85–167 KB`):** `j240_sterling_high_before_after.jpg`, `j240_sterling_phone_before_after.jpg`, `j240_night_drive_before_after.jpg`.
+
 ## 2026-12-30 — Job 239 DONE · Better street furniture in Curbside (`feat/street-furniture`)
 
 Base: `origin/main` (`379cd767`, `9.0.0-rc.107`). Notes checked: `b5dc5bc5` (`mo-game` `origin/main` advanced to `c9e48d5` with younger Ella profiles). Moving straight on to **Job 240** (rest of Job 232 wow features in Curbside & Night Drive).
