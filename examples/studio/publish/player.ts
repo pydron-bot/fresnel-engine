@@ -283,7 +283,8 @@ async function boot() {
     e.preventDefault();
   });
   window.addEventListener('keyup', (e) => moves[e.code] && view.key(moves[e.code], false));
-  start.focus();
+  // In a frame on somebody else's page (or in Studio's trial) the focus isn't ours before they have touched the game.
+  if (window.parent === window) start.focus();
   installable(cover);
 }
 void boot().catch(failed);

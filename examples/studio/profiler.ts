@@ -266,7 +266,7 @@ function show(rec: PerfRecording) {
   renderTables(rec);
 }
 
-framesCanvas.addEventListener('pointermove', (e) => {
+const inspect = (e: PointerEvent) => {
   if (!current || !current.frames.length) return;
   const rect = framesCanvas.getBoundingClientRect();
   const px = ((e.clientX - rect.left) / rect.width) * framesCanvas.width;
@@ -275,11 +275,18 @@ framesCanvas.addEventListener('pointermove', (e) => {
   const f = current.frames[idx];
   if (!f) return;
   inspector.textContent = `Frame #${f.frame} @ ${(f.atMs / 1000).toFixed(2)}s · total ${f.intervalMs} ms | main ${f.mainMs} ms · compile ${f.compileMs} ms (${f.pipelines}p/${f.nodeBuilds}n) · upload ${f.uploadMs} ms (${f.textures}t/${f.buffers}b)`;
-});
+};
+// A finger only taps: it sends no move.
+framesCanvas.addEventListener('pointerdown', inspect);
+framesCanvas.addEventListener('pointermove', inspect);
 
 const fileInput = el<HTMLInputElement>('file-input');
 el('btn-open').addEventListener('click', () => fileInput.click());
-el('btn-sample').addEventListener('click', () => show(makeSampleRecording()));
+const example = () => {
+  show(makeSampleRecording());
+  metaEl.textContent = `Example, not a real phone · ${metaEl.textContent}`;
+};
+el('btn-sample').addEventListener('click', example);
 fileInput.addEventListener('change', async () => {
   const file = fileInput.files?.[0];
   if (!file) return;
@@ -306,4 +313,4 @@ drop.addEventListener('drop', async (e) => {
 });
 
 // Show a realistic sample trace immediately so the page is self-explanatory on first open.
-show(makeSampleRecording());
+example();

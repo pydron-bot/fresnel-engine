@@ -37,10 +37,10 @@
   </head>
   <body id="drop">
     <header>
-      <a href="./home.html" aria-label="Studio home">◈</a>
-      <h1>Profiler Recordings</h1>
+      <a href="./home.html">‹ Studio</a>
+      <h1>Profiler</h1>
       <span id="meta" style="color:var(--muted);font-size:12px">Drop a recording .json anywhere or open one below</span>
-      <button id="btn-sample">Load sample trace</button>
+      <button id="btn-sample">Example</button>
       <button class="primary" id="btn-open">Open recording…</button>
       <input hidden type="file" id="file-input" accept=".json,application/json" />
     </header>
@@ -57,7 +57,7 @@
           </div>
         </h2>
         <canvas id="frames-canvas" width="1360" height="220"></canvas>
-        <div id="inspector">Hover any frame bar to inspect exact timing breakdown.</div>
+        <div id="inspector">Tap a bar to see what the frame was spent on.</div>
       </section>
       <section class="grid2">
         <div class="card">

@@ -11,7 +11,7 @@ The one list of what the owner asked of the engine, and where it stands. Checked
 | Tapping fast doesn't zoom, everywhere | `main` with rc.111 | Tried on a phone by the owner | – | 111 |
 | Curbside's stutter on the way to the next town | rc.111 | A report from the owner's phone | – | 111 |
 | Curbside's long first start on a phone | `feat/lean-shaders` | Half the shader code, the same picture | Graphics | 113 |
-| Ten features beside Unreal, Unity and Godot: logic without code, animation graphs, screens, languages, faces, smaller files, recordings, playing together, motion matching | `wip/release-112` | Review; very dense scenery is the tenth, below | Main | 112 |
+| Ten features beside Unreal, Unity and Godot: logic without code, animation graphs, screens, languages, faces, smaller files, recordings, motion matching | `wip/release-112` | Review; very dense scenery is the tenth, below | Main | 112 |
 | Detail that follows speed, loading ahead | `wip/release-112` | Review; variable shading isn't offered by browsers | Main | 112 |
 | A road between two towns without a cut | `wip/release-112` | Review | Main | 112 |
 | Rigged animals in Studio, checks before publishing | `wip/release-112` | Review | Main | 112 |
@@ -43,7 +43,7 @@ The one list of what the owner asked of the engine, and where it stands. Checked
 | three.js r188 | – | The upgrade, every picture compared | Graphics | 117 |
 | Very dense scenery | Trial: `feat/dense-geometry`, `feat/dense-lab` | With r188 | Graphics | 117 |
 | Water that keeps its height when it is thrown about | Known flaw of the liquids page | Mend | Graphics | 116 |
-| Playing together over the internet | Works directly between two browsers | A server for those who can't connect directly: the owner's decision, it costs money | Owner | – |
+| Playing together | `src/experimental/net/rooms.ts`; so far it joins only two windows of one browser | Two phones in one Wi-Fi by an invitation link, then the page goes on Studio's front page. Over the internet it needs a server: the owner's decision | Studio | 114 |
 
 ## Live
 
