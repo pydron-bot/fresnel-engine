@@ -2,6 +2,22 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-30 — Job 232 (part 1) · Storm Rescue coastal weathering & optical glass (`feat/j232-wow-in-games` @ `d2504f44`)
+
+Base: `origin/main` (`b07b89c9`). Notes checked: still `bd190929`.
+
+### Inventory of features `147–158` on `origin/main`
+- Already present in `src/experimental/` on `origin/main` (`b07b89c9`): `vehicles`, `glass`, `weathering`, `deepSurfaces`, `filmCamera`, `liveLight`, `manyShadows`, `portals`, `storm` (`manyShadows` + `liveLight` already wired in `examples/night-drive/light/exitLiveRig.ts`; `stormFront` already wired in Curbside).
+- Not yet on `origin/main`: `materialSound`, `roomSound`, `strandHair`.
+
+### Integrated into Storm Rescue (`external/storm-rescue/src/{kit,world,boat}.ts`)
+- **`weathering` (`WEATHER_CLIMATES.coastal`):** vertical rain streaks on vertical walls and green-grey salt-damp moss creeping upward near sea level (`y < 4.2 m`) across Skarv's cottages, concrete quay walls, pier pilings, sea stacks, and lighthouse — zero extra textures or draw calls; skipped on `phone`/`low` and excluded from Rescue Seven's maintained orange hull & charcoal outboard motors (`boatPaint`).
+- **`glass` (`GLASS_PRESETS.clear_soda` & `crystal_prism`):** Beer-Lambert emerald edge tint on cabin/cottage/buoy glazing and crystal dispersion glint on the rotating lighthouse lens on `high`/`ultra` (`phone` keeps opaque glazing). Uses lit `MeshStandardNodeMaterial` rather than unlit `makeOpticalGlassMaterial` after visual inspection caught an unlit mint wash on the harbour title shot.
+- **Verified:** Quadro P1000 WebGPU `high` (`104–126` draws, `0` errors) across harbour title, close-up boat/golden hour, and heavy storm `edda` (`sea=1, rain=1`); `phone` (`844×390`) WebGL 2 (`87` draws, `243,932` tris, `0` errors).
+- **Proofs (`docs/proof/j232/`, `36–113 KB` JPEGs):** `j232_storm_harbour_webgpu.jpg`, `j232_storm_heavy_webgpu.jpg`, `j232_storm_boat_glass_webgpu.jpg`, `j232_storm_phone_webgl2.jpg`.
+
+---
+
 ## 2026-12-30 — Job 236 DONE · Main-thread blockers offloaded to Web Workers (`feat/worker-offload` @ `24cb25c9`)
 
 Base: `origin/main` (`b07b89c9`). Notes checked: still `bd190929`. Moving on to **Job 232** (`147–158` wow features in real game scenes).
