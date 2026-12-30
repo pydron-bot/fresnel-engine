@@ -6,6 +6,21 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-30 · newest · Paint pass on the rooms: floors and walls
+
+The owner: "most of the house is carpet except for the kitchen, bathrooms, front and laundry room". **No wood floor anywhere.** Before you paint the rooms:
+
+| Floor | Rooms |
+|---|---|
+| **Beige carpet**, short and soft | living room, dining room, back hallway, stairs, upstairs hall, Ella's room, parents' room, Mom's closet, guest room |
+| **Gray-brown stone tile**, square, pale joints | front hall, kitchen, around the family table, laundry room, every bathroom |
+| Concrete | garage |
+| Plain carpet-colored floor | closets, pantry, locked storage room |
+
+All walls are smooth and painted, the red one in the dining room and the gold one in Ella's room too: no panels, no rails, a low white baseboard. It stands in `docs/house.md` in `main`.
+
+On the sheet: the owner says of Paps as well, "way too heavy". The note below has the correction.
+
 ## 2026-12-30 · newest · Sheet ef8a27fa and the five-angle head seen
 
 **Sheet ef8a27fa** came before the note below about Grandma and Mom, so both still need redrawing as described there. The rest:
