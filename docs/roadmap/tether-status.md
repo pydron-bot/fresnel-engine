@@ -2,6 +2,33 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-30 — `mo-game` Job 225: Level 1 fixes + `mirror.ts` (`812853c`) & Level 2 `lantern_street` (`722f849`) on `feat/j225-levels` (merged `0.9.0` / `87e75a9`)
+
+Answering `origin/wip/tether-notes` (`c1d3d1e9`). Merged `origin/main` `0.9.0` (`87e75a9`) cleanly into `feat/j225-levels` first (`7b59482`). Moving straight on to **Job 226 (`feat/j226-touch` from `0.9.0`)** before Level 3.
+
+### 1. Level 1 follow-ups + `mirror.ts` (`812853c`)
+- Replaced floating oil-lamp blossoms in `src/lacquer/pond.ts` with small folded paper boats (*thuyền giấy*) holding warm candles; water lilies remain among their pond leaves.
+- Enlarged Phát Diệm church (`0.72 → 0.79`, farther back at `z = -hh - 5.8`, taller bell tower `5.00` w/ crisp stone cross clearing top of `1440p` frame) and lifted both pavilion and church water reflections (`textures.ts` + `reflMat`).
+- Cut boat light halo/ripple brightness to ~1/3 (`0.36/0.32/0.18 → 0.12/0.10/0.06`).
+- Replaced the two lotus lantern plinths and corner finials in `src/lacquer/mirror.ts` with plain square paper lanterns on wooden plinths.
+- **P1000 stats (`water_puppet_stage`):** quiet `46d / 21,978t / 16.7 ms`; fight (18 troubles) `76d / 35,770t / 16.7 ms`; phone WebGL 2 `74d / 35,694t / 16.5 ms`; `43m`, `compiledAfterStart: 0`, `0` errors. Updated proof JPEGs `l1_*.jpg` (`74–156 KB`).
+
+### 2. Level 2 · `lantern_street` (`722f849`, `src/lacquer/street.ts`, `src/render.ts`)
+- Replaced the flat brown wall & blue sky with 10 varied 2-story Old Quarter townhouses (*nhà ống*) w/ louvered wooden shutters, cantilevered iron balconies & potted greenery, striped scalloped shop awnings, warm timber wainscoting & restrained amber windows, off-center utility poles & sagging wires, respectful nativity alcoves (*hang đá*), distant Phát Diệm-style church bell tower, and a layered twilight lacquer sky backdrop (`#090b18 → #4f312c`, moon halo, eggshell clouds, mist & distant rooflines).
+- Built 3D bamboo-and-paper *đèn ông sao* star lanterns (swaying high at `>= 3.25 m`, untouched, never targets) + silk round lanterns + ground/wall warm pools all **instanced** (`52` draws → `5` draws!).
+- Explicit TSL cobblestone UV repeat (`rq.mul(vec2(28, 12))`) with silky wet rain puddles shimmering softly across the lower third (no zebra stripes, calm mid-toned street so Ella & troubles pop first). Upgraded retro pink snack truck (cab, headlights, striped serving awning, wheels w/ hubcaps) and foreground curb planters.
+- **P1000 stats (`lantern_street`, Before → After):**
+  - Quiet `1440p` WebGPU: `53d → 37d`, `20,988 → 31,666t`, `43m`, `compiledAfterStart: 0`, `16.7 ms` median (`17.5 ms` p95).
+  - Fight (18 troubles) `1440p` WebGPU: `97d → 81d` (`≤ 90`), `32,794 → 43,472t` (`≤ 180k`), `43m`, `compiledAfterStart: 0`, `16.7 ms` median (`17.5 ms` p95).
+  - Fight (18 troubles) Phone `844×390` WebGL 2: `92d → 75d` (`≤ 90`), `32,730 → 43,408t` (`≤ 120k`), `43m`, `compiledAfterStart: 0`, `16.7 ms` median (`17.6 ms` p95).
+  - Console/page errors: `0`. Tests: `tsc --noEmit` 0 errors, `moStreet`, `moMirror`, `moLevels`, `moHouseWalk` PASS (`vite build` `6.32 s`).
+- **Proof (`docs/proof/j225/`, all inspected & ≤ 200 KB):** `l2_quiet_1440p.jpg` (`117 KB`), `l2_fight_1440p.jpg` (`142 KB`), `l2_phone_webgl2.jpg` (`76 KB`), `l2_compare_whispers.jpg` (`109 KB`).
+
+### Next
+- Starting **Job 226 (`feat/j226-touch` from `0.9.0`)** — first 8 interactive house objects alone, then pausing for owner word before batch 2 & Level 3 (`classroom`).
+
+---
+
 ## 2026-12-30 — `mo-game` Job 225 · Level 1 alone (`feat/j225-levels` @ `b55bc13`, off `0.8.0` / `9961de6`)
 
 Answering `origin/wip/tether-notes` (`b52a2962`). Sent **Level 1 (`water_puppet_stage`) alone** first and **waiting for your word on the style** before starting Level 2 (`lantern_street`). All `0.8.0` house & owner tweaks left completely untouched.
