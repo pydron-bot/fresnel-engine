@@ -51,14 +51,14 @@ For a byte check against Studio, compare the game ZIP from **Publish game** to t
 
 Publish again to pick up the fix. The standalone player now installs the same quick-tap handler as the site, before it reads the game. This covers the loading screen, menus and games that never construct an InputManager. Repeated taps still count separately. Text fields keep their usual selection behaviour.
 
-Run `node scripts/studio-publish-taps.mjs` to build the scripts used by Studio and the CLI and open them offline in Chromium. This deliberately omits the world payload so it checks the first screen independently of gameplay. Each of five scripts got three clicks from three quick touches, prevented the second and third touch defaults, left both input taps alone and also delivered three mouse clicks. This checks event handling in emulation. Test browser zoom on an iPhone separately.
+Run `node scripts/studio-publish-taps.mjs` to build the scripts used by Studio and the CLI and open them offline in Chromium. This deliberately omits the world payload so it checks the first screen independently of gameplay. Each of five scripts got three clicks from three quick touches on each of a plain button, a delegateTaps group and an onTap control, prevented the second and third touch defaults, left both input taps alone and also delivered three mouse clicks. This checks event handling in emulation. Test browser zoom on an iPhone separately.
 
 | Change in minified player bytes | Phone, touch | High, mouse |
 | --- | ---: | ---: |
-| Scene | +1,288 | +1,288 |
-| Motion | +1,295 | +1,295 |
-| Mission | +1,295 | +1,295 |
-| Forest | +1,299 | +1,299 |
-| Town | +1,288 | +1,288 |
+| Scene | +1,327 | +1,327 |
+| Motion | +1,335 | +1,335 |
+| Mission | +1,335 | +1,335 |
+| Forest | +1,335 | +1,335 |
+| Town | +1,378 | +1,378 |
 
 Both tiers download the same script. The two listeners run on touch events only. They add no frame loop.
