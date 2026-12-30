@@ -177,6 +177,7 @@
     "test:hostiles": "node scripts/hostiles.mjs",
     "bench:sim": "node scripts/sim-bench.mjs",
     "model": "vite-node scripts/import-model.ts --",
+    "asset:pack": "vite-node scripts/asset-pipeline.ts --",
     "bench:physics": "vite-node scripts/physics-bench.ts --",
     "bench:navigation": "vite-node scripts/navigation-bench.ts",
     "bench:replication": "vite-node scripts/replication-bench.ts",
