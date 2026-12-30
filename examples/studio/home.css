@@ -29,7 +29,15 @@ button, .button {
   border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--text);
   font: inherit; font-size: 15px; text-decoration: none; white-space: nowrap; cursor: pointer;
 }
-button:hover, .button:hover { border-color: var(--dim); }
+@media (hover: hover) {
+  button:hover, .button:hover { border-color: var(--dim); }
+}
+[hidden] { display: none !important; }
+@media (pointer: coarse) {
+  body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  input, textarea, [contenteditable], pre, code { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
+  button, a, summary { touch-action: manipulation; }
+}
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 #status { padding: 12px 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
 #status:empty { display: none; }
@@ -37,7 +45,7 @@ button:hover, .button:hover { border-color: var(--dim); }
 .projects { --accent: #6bfadd; }
 .curbside, .tether { padding-top: 32px; border-top: 1px solid var(--line); }
 .tether { --accent: #7fd8ff; }
-.designers { padding-top: 32px; border-top: 1px solid var(--line); --accent: #c9e27a; }
+.designers { --accent: #c9e27a; }
 .designers .starts { align-content: start; }
 .lead { display: grid; gap: 10px; align-content: start; }
 .lead h2 { color: var(--accent); }
@@ -61,4 +69,25 @@ li small { color: var(--dim); font-size: 14px; }
   .game { grid-template-columns: minmax(260px, 2fr) 3fr; gap: 40px; }
   li { grid-template-columns: 1fr auto; align-items: center; }
   .tools { grid-template-columns: 1fr 1fr; gap: 28px 40px; }
+}
+
+.quickTools { display: none; }
+@media (max-width: 940px) {
+  main:not(.project) { padding-top: 16px; gap: 16px; }
+  .designers { gap: 8px; grid-template-columns: 1fr; }
+  .designers .lead { gap: 4px; }
+  .designers h2, .projects h2 { font-size: 20px; }
+  .designers p, .projects .lead p { font-size: 14px; }
+  .designers .starts, .quickTools { display: flex; flex-wrap: wrap; gap: 6px; }
+  .designers button, .quickTools a { flex: 1; font-size: 14px; padding: 4px 6px; white-space: normal; }
+  .designers button { flex-basis: max-content; color: var(--accent); background: #222b25; border-color: #3b4935; }
+  .projects { padding-top: 16px; border-top: 1px solid var(--line); gap: 14px; }
+  .projects li { grid-template-columns: minmax(0, 1fr); }
+}
+@media (min-width: 720px) and (max-width: 940px) {
+  .designers { grid-template-columns: 2fr 3fr; gap: 14px; }
+  .designers .starts { margin: 0; }
+  .designers p { font-size: 13px; }
+  .projects { grid-template-columns: minmax(300px, 2fr) 3fr; }
+  .projects .starts button { padding-inline: 8px; font-size: 14px; }
 }
