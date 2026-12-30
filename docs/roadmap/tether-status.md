@@ -2,6 +2,26 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-30 — Job 257 DONE & Job 249 UPDATED (`Mơ 0.13.1` merged @ `5a0c795`)
+
+Notes checked: `dad83e99` (new priority order: finish current → Job 249 w/ `0.13.1` → 257 → 258 → 259 → rest).
+
+### Job 257 · Engine comparison (`feat/engine-comparison` @ `7359d405`)
+- Added `docs/roadmap/engine-comparison.md` audited against `origin/main` (`379cd767`, `9.0.0-rc.107`), beside **Unreal Engine 5.6** (2025-06-03), **Unity 6.0 LTS** (`6000.0`, 2024-10-17), and **Godot 4.5** (2025-09-15), with official documentation links across all 12 areas (`yes` / `half` / `no` + exact repo proof files).
+- **Key corrections to the draft Top 10:** `src/animation/graph.ts` already implements `AnimGraph`, 1D (`AnimBlend`), and 2D (`AnimBlend2`) blend spaces with `examples/studio/motion/` (so **#2 is `half`, not greenfield**), and `src/ui/hudLayout.ts` / `hudRuntime.ts` / `hudScreens.ts` already power playable HUDs (**#3 is `half → yes`**). True `no` gaps: **languages/i18n + screen-reader labels**, **motion matching**, **very dense geometry**, **WebXR**, and **app-store packages** (recommend promoting app-store packages ahead of dense geometry if distribution beyond URLs is near-term).
+
+### Job 249 update · Merged `Mơ 0.13.1` (`b326ccc`) into `mo-game` `feat/mo-train-gpu-2` @ `5a0c795`
+- Took `origin/main` for the requested house/people/ink/gate files (`src/house/family.ts` rows, `pieces.ts`, `cars.ts`, `ink.ts`, three `model.ts`, `src/gate.ts` — zero password written anywhere). Retained `'type'` in the `HouseMove` union type so `familyView.ts` & Studio keep compiling, and kept `engineCommit: cb90fdce`. Updated `tests/moFamilyLife.test.ts` to test `typing()` on a seated table fixture (`room === 'table'`, `seat: 0.47`) alongside `main`'s day-2 rows.
+- **Verified:** `tsc --noEmit` `0` errors; **`52/52` test files (`184/184` tests)** passing incl. `moGate.test.ts`, `moHouseWalk.test.ts`, `moHouseSolid.test.ts`, `moHouseFamily.test.ts`, `moFamilyLife.test.ts`; `vite build` clean (`6.92 s`).
+- **Quadro P1000 (`0` errors, `c = 0`, `?gate` verified closed `{ hasInput: true, hasMo: false }`):**
+  - High WebGPU Downstairs eve: `66d / 170.1k tris` (`lights = 0.83 → 1`, no brown rim, Dad at left end of kitchen table).
+  - High WebGPU Living-room view (camera stopped at `(2.4, 3.2)` before garage wall; `cars.ts` merged cleanly): `57d / 157.7k tris` (`lights = 1`).
+  - High WebGPU Upper eve: `51d / 117.5k tris` (`lights = 1`).
+  - High WebGPU L1 Street: `50d / 33.4k tris` (`lights = 0`).
+  - Phone WebGL 2 (`844×390`, `?webgl=1`): Home eve `67d / 155.2k tris` (`lights = 0.83`), L1 Street `63d / 33.5k tris` (`lights = 0`).
+- **Refreshed proofs** (`mo-game` `feat/mo-train-gpu-2` `docs/proof/j249/`, all inspected): `j249_home_passage_L1_webgpu.jpg` (`143 KB`), `j249_phone_webgl2.jpg` (`83 KB`).
+- **Next:** **Job 258** (`feat/motion-detail`, P1000 + 4× throttled phone measurements of Parts a–d), then **Job 259** (`mo-game` `feat/mo-on-engine` — splitting the house by room directly addresses the `155–170k` downstairs triangles measured above!).
+
 ## 2026-12-30 — Job 250 DONE · 4 AM Market & Giant Kitchen (`mo-game` `feat/j250-market-kitchen` @ `d56ffb4`)
 
 Notes checked: `dad83e99` (new order: finish what's in hand → Job 249 w/ `0.13.1` merge → 257 → 258 → 259 → rest). **`DEMO_ROOM_ORDER` stays unchanged** (neither room switched on yet until video frames are reviewed).
