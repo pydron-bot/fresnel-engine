@@ -2,6 +2,41 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-30 — Job 237 DONE · One branch for Mơ (`feat/mo-train-gpu` @ `f9e3ca7`)
+
+Base: `mo-game` `origin/main` (`4698a30`, Mơ **0.11.0**). Notes checked: **`b5dc5bc5`** (*Jobs 237 to 247*). Moving straight on to **Job 238** (`feat/engine-train-gpu`).
+
+### Prerequisite branch merges onto Mơ 0.11.0 (`4698a30`)
+- **`feat/j226-touch-2` @ `4d54295`:** resolved 6 conflicts keeping 0.10.1/0.11.0 rules — two lights (`src/people/lights`), `restingGlance` level head, `isFolded` outline collapse, dining chairs, no altar cabinet, `tinyBells()`, and `houseRiding = true` while riding the scooter (lap clock stays hidden on foot). Fixed `btnHouseAct` tap handler to park scooter when away from `scooter_first`, added `user-select: none; -webkit-touch-callout: none` on buttons (phone long-press + `pointercancel` verified: `selectionAfterHold: ""`, `tvChangedOnCancel: false`). To keep `rolls of wrapping paper` solid (`moHouseSolid`) while unblocking the `0.308 m` guest doorway pinch (`< 0.40 m`), tucked the basket 35 cm east beside the guest closet (`[9.45, 6.271]..[9.739, 6.512]`); shifted `plush_dumpling.spot` to `[3.56, 2.92]` outside its new `solid` box. Verified `45/45` test files (`134/134`), `tsc`, `vite build`, P1000 (`docs/proof/j226/j226_b2_v0110_check.jpg`, `132 KB`, `0` errors).
+- **`feat/j225-level3` @ `ae41c6b`:** clean merge, `7/7` test files (`30/30`), `tsc` `0` errors.
+- **`feat/j225-levels-4-5` @ `5957780`:** clean merge, `7/7` test files (`31/31`), `tsc` `0` errors, `vite build` OK.
+
+### Bundled branch `feat/mo-train-gpu` @ `f9e3ca7`
+- Branched from `4698a30` and merged all three cleanly (0 conflicts). Caught and fixed stale river `lanes` warning rectangles left visible in `L4 Market` / `L5 Giant Kitchen` by clearing `lanes`/`riverBikes`/`traps`/`projectiles`/`decoys`/`obstacles` inside `jumpMarket()` / `jumpGiantKitchen()`.
+- Verified: **`45/45` test files (`134/134` tests)**, `tsc --noEmit` `0` errors, `vite build` OK.
+- **Measured playthrough (Quadro P1000, `0` console/page errors, `0` pipelines compiled after start):**
+
+| Scene | Backend | Draws (start/fight/after) | Tris (fight) | Med / p95 ms | Lights (start/fight/after) |
+|---|---|---:|---:|---:|---:|
+| House evening | WebGPU 1440p | `65` | `138,139` | `16.7 / 19.3` | `1.0` |
+| L1 Street | WebGPU 1440p | `47 / 43 / 38` | `31,988` | `16.8 / 20.0` | `0.5 / 0 / 1` |
+| L2 Classroom | WebGPU 1440p | `52 / 41 / 37` | `34,645` | `16.9 / 20.8` | `1 / 0 / 1` |
+| L3 River | WebGPU 1440p | `77 / 64 / 54` | `23,783` | `16.6 / 19.5` | `1 / 0 / 1` |
+| L4 Market | WebGPU 1440p | `40 / 38 / 37` | `22,248` | `16.4 / 20.3` | `1 / 0 / 1` |
+| L5 Giant Kitchen | WebGPU 1440p | `36 / 34 / 33` | `18,981` | `16.6 / 19.5` | `1 / 0 / 1` |
+| Boss Mirror Stage | WebGPU 1440p | `47 / 38 / 27` | `34,688` | `16.6 / 20.1` | `1 / 0 / 1` |
+| House evening | WebGL 2 `390×844` | `56` | `122,549` | `16.7 / 19.3` | `1.0` |
+| L1 Street | WebGL 2 `390×844` | `39` | `29,892` | `16.9 / 19.0` | `0` |
+| L2 Classroom | WebGL 2 `390×844` | `41` | `34,609` | `16.4 / 21.0` | `0` |
+| L3 River | WebGL 2 `390×844` | `56` | `23,755` | `16.6 / 18.7` | `0` |
+| L4 Market | WebGL 2 `390×844` | `33` | `22,130` | `16.7 / 19.2` | `0` |
+| L5 Giant Kitchen | WebGL 2 `390×844` | `30` | `18,883` | `16.7 / 19.8` | `0` |
+
+- **Honest note:** house evening on phone WebGL 2 is `122,549` tris (slightly over the `120k` fight-level cap, though locked at `16.7 ms` / `56` draws); all five dream levels and Mirror Stage are `18.9k–34.7k` tris.
+- **Proofs (`docs/proof/j237/`, `114–166 KB` JPEGs):** `j237_levels_1_3_webgpu.jpg`, `j237_levels_4_5_boss_webgpu.jpg`, `j237_house_and_title_webgpu.jpg`, `j237_phone_webgl2.jpg`.
+
+---
+
 ## 2026-12-30 — Job 232 (part 1) · Storm Rescue coastal weathering & optical glass (`feat/j232-wow-in-games` @ `d2504f44`)
 
 Base: `origin/main` (`b07b89c9`). Notes checked: still `bd190929`.
