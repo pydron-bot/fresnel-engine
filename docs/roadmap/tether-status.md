@@ -2,6 +2,14 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-30 — Job 262 DONE · Playing together (`feat/online-rooms` @ `1c089636b`)
+
+Branched from `origin/main` (`de41734d`, `9.0.0-rc.108`).
+- Added **`src/experimental/net/rooms.ts`** (re-exported from `src/experimental/net/index.ts`): unambiguous 6-character room codes (`generateRoomCode`, `normalizeRoomCode`), compact base64url copy/paste SDP signaling (`encodeSignalToken`, `decodeSignalToken`), local `BroadcastChannel` signaling for same-device windows, and `WebRtcRoom` wrapping `RTCPeerConnection` + `RTCDataChannel` with host/join state callbacks and clean disconnect/dispose. No paid or public signaling server added (waits for owner approval).
+- Added **`examples/studio/rooms.html` + `examples/studio/rooms.ts`** (linked from `examples/studio/home.html`, added to `vite.config.ts`): create/join a room by short code, optional copy/paste offer/answer token box for cross-device testing, live peer state + ping/packet counters, and chat/state probe.
+- **Verified:** `tests/onlineRooms.test.ts` (`2/2`), full 3-tsconfig `npm run typecheck` (`0` errors), **live two-window Chromium WebRTC `RTCDataChannel` proof** (room `PP4K72`, both windows `connected: true`, `packetsRx: 22` each way, `0` console errors), inspected proof `docs/proof/j262/j262_webrtc_rooms.jpg` (`41 KB`).
+- **Next:** **Job 263 · Very dense geometry** (`feat/dense-geometry`), then **Jobs 264** (`feat/motion-matching`), **253**, **255**, **256**, and **265**.
+
 ## 2026-12-30 — Job 261 DONE · Profiler with recordings (`feat/profiler-recordings` @ `b6e081586`)
 
 Branched from `origin/main` (`de41734d`, `9.0.0-rc.108`).
