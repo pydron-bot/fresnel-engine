@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { isBrowserClick } from '../src/core/browserClick';
 import { stopQuickTapZoom } from '../src/input/gestures';
 
 class Click extends Event { constructor(type: string, readonly init: Record<string, unknown>) { super(type, init); } }
@@ -36,6 +37,14 @@ describe('stopQuickTapZoom', () => {
     expect(clicks).toHaveLength(3); // the first one's comes from the browser
     expect(doubles).toHaveLength(2);
     expect((clicks[0] as Click).init).toMatchObject({ clientX: 50, clientY: 50, bubbles: true, cancelable: true });
+  });
+
+  it('sends clicks that a button pressed on touch knows for the same press', () => {
+    const { tap, clicks } = page();
+    tap(0);
+    tap(150);
+    expect(clicks.map(isBrowserClick)).toEqual([true]);
+    expect(isBrowserClick(new Event('click'))).toBe(false); // from a script
   });
 
   it('leaves slow taps, taps elsewhere, drags, long presses and two fingers to the browser', () => {

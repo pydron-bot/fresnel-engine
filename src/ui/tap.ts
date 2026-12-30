@@ -15,6 +15,7 @@
  * A button on a game's driving display (`onTap(..., { hud: true })`) is pressed by a thumb in motion, next to a stick:
  * it answers beside itself too, and gives a thumb that turns out to steer to what lies beneath.
  */
+import { isBrowserClick } from '../core/browserClick';
 import { eventTime } from '../core/eventTime';
 import { FingerWatch } from '../input/fingers';
 
@@ -660,7 +661,7 @@ export function delegateTaps(root: HTMLElement, selector = 'button'): () => void
     if (el && !('disabled' in el && el.disabled)) pressDown(el, e);
   };
   const onClick = (e: MouseEvent) => {
-    if (!e.isTrusted || !controlOf(e) || !domTracker.trailingClick(e.clientX, e.clientY, eventTime(e))) return;
+    if (!isBrowserClick(e) || !controlOf(e) || !domTracker.trailingClick(e.clientX, e.clientY, eventTime(e))) return;
     e.preventDefault();
     e.stopImmediatePropagation();
   };
@@ -694,7 +695,7 @@ function bindHud(el: HTMLElement, press?: () => void): () => void {
 export function onTap(el: HTMLElement, fn: (e: Event) => void, opts: OnTapOptions = {}): () => void {
   bindTapListeners();
   const onClick = (e: MouseEvent) => {
-    if (e.isTrusted && domTracker.trailingClick(e.clientX, e.clientY, eventTime(e))) {
+    if (isBrowserClick(e) && domTracker.trailingClick(e.clientX, e.clientY, eventTime(e))) {
       e.preventDefault();
       e.stopImmediatePropagation();
       return;
