@@ -1,5 +1,13 @@
 # Studio work log
 
+## 77 · Ella's hands · feat/child-moves-2 · cef23ce3 and 2ac51282
+
+On Mơ 0.9.0. All 17 moves in `src/people/child/interactions.ts` work with a world-space target, retarget, cancel and absolute or stepped time. Read `docs/art/interactions.md` for the socket and release conventions. The graphics agent can bind house objects now. The review page uses example props only.
+
+Try `/src/people/interactions.html?move=hug` in Vite, scrub the climb and turn the camera. `ROADMAP_SHOTS=/tmp/ella node scripts/mo-interactions.mjs /path/to/fresnel-engine` captures all moves. See hug, trace, chair, bed and scooter. Add `--phone --webgl` for touch and portrait. Both software WebGPU and WebGL 2 passed including scrub, retarget and interruption. Scrubbing now updates the skeleton and clothing on the very same frame. Build and four interaction tests pass. 17 moves × 3 heights × with/without the scooter on a turned, translated actor, maximum contact error below 1 mm on rig sockets at 0.42 s. Motion observed at 83 ms.
+
+The house controller owns navigation, collision, prop state and releases. The scooter and seat heights must match actual props in play. No physical phone measurements.
+
 ## 76 · Grandma 9c02c2c8 · starting 77
 
 [Grandma on feat/family-models](https://github.com/pydron-bot/mo-game/commit/9c02c2c879ed9ca038042cfb0fa1a9c40071c46d). Choose Grandma on the family page or open `/src/people/family.html?person=grandma&pairs`. Add `--person=grandma` to both proof commands. Look at turn.jpg, fold.jpg and cheek.jpg. The approved family sheet is used for all comparisons.
