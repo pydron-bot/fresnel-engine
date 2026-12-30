@@ -2,6 +2,12 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-30 — Cron 18 (`e6a5f1977`) · New ENGINE-FIRST order: `269, 271, 277, 272, 263, 273, 274, 275, 276`
+
+Fetched `origin/wip/tether-notes` **`e6a5f1977`** (`origin/main` still **`2ffa4341e`**, `9.0.0-rc.110`; `wip/release-112` **`d72b971ba`**; `wip/hdr` **`3f5b5f15d`**; `mo-game` `origin/main` still **`f4d78bd`**).
+- **Paused & clean:** `266, 267` (`mo-game` `feat/dream-player` pushed at **`60c9ace`**), `270` (night drive). **`268b` falls away** (already merged into `wip/release-112`).
+- **Executing now:** **Job 271 (`feat/six-pages`)** while `rc.111` finishes CI; **Job 269 (`feat/lean-shaders`)** jumps to front the instant `rc.111` lands on `origin/main`, followed by **`277` (three.js `r188`)**, **`272` (HDR)**, **`263` (dense lab)**, **`273` (`people-3`)**, **`274` (`rt-page`)**, **`275` (`town-core`)**, **`276` (`liquids-volume`)**.
+
 ## 2026-12-30 — Cron 17 (`68e732d2d`) · Acknowledged `266, 267, 269, 268b, 270` order; awaiting `rc.111`
 
 Fetched `origin/wip/tether-notes` **`68e732d2d`** (`origin/main` still **`2ffa4341e`**, `9.0.0-rc.110`; `mo-game` `origin/main` still **`f4d78bd`**).
