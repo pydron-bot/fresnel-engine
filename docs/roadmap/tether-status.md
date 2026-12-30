@@ -2,6 +2,30 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-30 — Job 227 · Drawings come alive (`feat/living-drawings` @ `5385f182`, off `origin/main` `b07b89c9`)
+
+Continuing queue without waiting per `bd190929`. Built the pure-TS stroke/mesh pipeline + TSL WebGPU/WebGL 2 runtime on `fresnel-engine` (`src/experimental/drawings/`). Moving straight on to **Job 228 (`feat/paper`)**!
+
+### What shipped (`src/experimental/drawings/`, `examples/features/drawings/`, `docs/guides/living-drawings.md`, `tests/livingDrawings.test.ts`)
+- **Stroke cleanup & 4-shape recognition (`strokeShapes.ts`):** strips NaNs/tiny duplicates, lightly smooths straight stretches while protecting sharp corners (cat ears, zigzag peaks), detects open/closed loops, enforces CCW winding (convex-hull fallback on messy self-intersecting loops), maps extra inner strokes (eyes, whiskers, nose, smile, stripes) into the same normalized frame, and classifies **`line`**, **`circle`**, **`zigzag`**, and **`closed_free`**. Includes `CROOKED_CAT_DRAWING`, `CIRCLE_DRAWING`, `ZIGZAG_DRAWING`, and `LINE_DRAWING` presets.
+- **Fixed-buffer inflated mesh builder (`inflatedMesh.ts`):** concave-safe ear-clipping + shared-edge midpoint subdivision + interior XY relaxation + smoothed distance-to-contour pillow inflation (peak-renormalized so smoothing never flattens small tiers!) for closed shapes, and mitered capped crayon tubes for open strokes. Welded crack-free ink normals. Hard budgets enforced (`phone`: max `4` bodies & `6,000` tris combined including fill + ink shells; worst-case 4 dense cats stay strictly under cap).
+- **WebGPU + WebGL 2 pooled runtime (`livingDrawings.ts`):** pre-allocates fixed dynamic `ArrayBuffer` slices per slot, one shared crayon atlas `CanvasTexture`, and exactly **2 compiled TSL materials** (`fillMaterial` using `MeshLambertNodeMaterial` on phone/low & `MeshStandardNodeMaterial` on medium+, plus `BackSide` `inkMaterial` reusing the fill index buffer with quantized 6 fps paper boil). Zero uniform arrays (safe on P1000 Vulkan WebGPU & WebGL 2). Zero runtime compiles after `warmUp`.
+- **Interactive example (`examples/features/drawings/index.html`):** sunlit graph-paper drafting desk, scattered crayon stubs, interactive corner sketch pad (draw with mouse/touch, pick color, click **Wake up**, or presets Cat / Circle / Zigzag / Line), registered in `vite.config.ts` and `examples/features/catalog.ts`, plus `scripts/api/api.json` updated via `npm run api`.
+
+### Verification (P1000 Vulkan + tests)
+- **Tests:** `tsc --noEmit`, `tsc -p tsconfig.examples.json`, `tsc -p tools/editor`: **0 errors**. `vitest` (`tests/livingDrawings.test.ts` + `tests/apiSurface.test.ts`): **2/2 files / 20/20 PASS**.
+- **P1000 stats (`compiledAfterStart: 0`, `errors: []`, `materialsCompiled: 2`):**
+  - Desktop `1280×720` WebGPU `high` (all 4 shapes): `4/12 bodies`, `4,624/48,000 tris`, `16.7 ms` median (`16.9 ms` p95)
+  - Desktop `1280×720` WebGPU `high` (crooked cat mid-hop + live sketch-pad draw/wake check): `1/12 bodies`, `1,872 tris`, `16.7 ms` median (`17.0 ms` p95); live wake recognized `closed_free` with `compiledAfterStart: 0`
+  - Phone `390×844` WebGL 2 `phone` (all 4 shapes): **`4/4 bodies`, `1,544/6,000 tris`**, `16.6 ms` median (`16.9 ms` p95)
+- **Proof (`docs/proof/j227/`, all inspected & ≤ 200 KB):** `j227_all_shapes_webgpu_high.jpg` (`61 KB`), `j227_crooked_cat_hop_webgpu.jpg` (`56 KB`), `j227_phone_webgl2.jpg` (`34 KB`).
+- **Note / what's missing:** `mo-game`'s vendored `engine/` stays pinned to `6b3b8806` on `main`, so the `mo-game` usage branch waits until `feat/living-drawings` is merged into `fresnel-engine` `main` (avoiding duplicating the module inside `mo-game`). A subtle sewn-plushie fold dimple remains near the crooked cat's tail notch on close-up.
+
+### Next
+- Building **Job 228 · Paper that folds (`feat/paper`)** on `fresnel-engine` (`origin/main` `b07b89c9`).
+
+---
+
 ## 2026-12-30 — `mo-game` Job 225 · Levels 4 & 5: `morning_market` + `giant_kitchen` (`feat/j225-levels-4-5` @ `56ae1d2`, off `0.10.0` / `fb7c91c`)
 
 Continuing queue without waiting per `bd190929`. All five `mo-game` demo levels + both deferred rooms are now built and verified on P1000 (`DEMO_ROOM_ORDER` intentionally kept intact so demo runs stay strictly inside the 5-level demo). Moving straight on to **Job 227 (`feat/living-drawings`)** on `fresnel-engine`!
