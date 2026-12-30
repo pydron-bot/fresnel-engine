@@ -33,15 +33,22 @@
       margin-top: 6px; padding-top: 6px; border-top: 1px solid rgba(148, 163, 184, 0.22);
       font-family: ui-monospace, Menlo, monospace; font-size: 10px; color: #cbd5e1; white-space: pre-line;
     }
-    @media (max-width: 600px) {
-      #panel { top: 8px; left: 8px; width: 220px; padding: 8px 9px; }
+    @media (max-width: 900px) {
+      #panel { top: 8px; left: 8px; width: auto; max-width: calc(100vw - 16px); padding: 6px 10px; }
       #panel .sub { display: none; }
+      #panel.collapsed .body { display: none; }
+      #panelToggle { display: inline-block; }
     }
+    #panelToggle { display: none; margin-left: 8px; padding: 2px 7px; font-size: 10px; }
   </style>
 </head>
 <body>
   <div id="panel">
-    <h1>Glass, Ice &amp; Crystal</h1>
+    <div style="display:flex;align-items:center;justify-content:space-between">
+      <h1>Glass, Ice &amp; Crystal</h1>
+      <button id="panelToggle" type="button" onclick="this.closest('#panel').classList.toggle('collapsed')">Controls</button>
+    </div>
+    <div class="body">
     <div class="sub">Beer-Lambert green · dispersion · double-pane · caustics</div>
     <div class="grid3" id="sceneBtns">
       <button data-scene="bar" class="on">Bar Shelf</button>
@@ -49,7 +56,7 @@
       <button data-scene="lake">Frozen Lake</button>
     </div>
     <div class="grid2">
-      <button id="btnOpt" class="on">Optical: On</button>
+      <button id="btnOpt" class="on">After: Optical</button>
       <button id="btnAuto">Sweep Sun</button>
     </div>
     <div class="lblRow"><span>Sun Angle</span><span id="sunLbl">18°</span></div>
@@ -57,7 +64,9 @@
     <div class="lblRow"><span>Thickness</span><span id="thLbl">1.15×</span></div>
     <input id="thSlider" type="range" min="0.4" max="2.4" step="0.05" value="1.15" />
     <div id="stats">Loading WebGPU…</div>
+    </div>
   </div>
+  <script>if (window.innerWidth <= 900) document.getElementById('panel').classList.add('collapsed');</script>
   <script type="module" src="./main.ts"></script>
 </body>
 </html>

@@ -1580,6 +1580,31 @@ const portals = new PortalSystem('high');
 portals.renderAll(renderer, entries, Math.max(width, height), true);`,
     keywords: ['portals', 'mirrors', 'cctv', 'rearview', 'doorway', 'budget', 'render target'],
   },
+  {
+    slug: 'glass',
+    title: 'Glass, ice and crystal',
+    summary: 'Physical Beer-Lambert green edges, rainbow prism dispersion, staggered double-pane dividers, stained-glass caustics, and parallax glacial ice.',
+    area: 'Materials',
+    layer: 'experimental',
+    icon: '🥂',
+    tint: 'linear-gradient(135deg,#0f3443,#34a0a4)',
+    about: [
+      'Three scenes: a backlit brick-and-oak <b>Bar Shelf</b>, a Gothic <b>Stained Glass</b> window casting colored floor caustics, and a <b>Frozen Lake</b> with deep internal fractures.',
+      'Toggle <b>After: Optical / Before: Plain</b> and sweep sun angle or thickness to inspect colored Beer-Lambert attenuation and dispersion live.',
+      'Works on both WebGPU and WebGL 2 at 60 fps on desktop and phone sizes.',
+    ],
+    cost: [
+      ['High (1280×720)', '16.7 ms median (WebGPU, P1000)'],
+      ['Phone (844×390)', '16.6 ms median (WebGPU, P1000)'],
+      ['Scenes', 'Bar Shelf · Stained Glass · Frozen Lake'],
+      ['Status', 'Trial (`src/experimental/glass`)'],
+    ],
+    snippet: `import { createOpticalGlassUniforms, makeOpticalGlassMaterial } from 'fresnel-engine/experimental';
+
+const u = createOpticalGlassUniforms();
+const glassMat = makeOpticalGlassMaterial('clear_soda', u, { thickness: 1.85 });`,
+    keywords: ['glass', 'ice', 'crystal', 'refraction', 'dispersion', 'caustics', 'stained glass', 'beer-lambert'],
+  },
 ];
 
 export function featureBySlug(slug: string): FeatureInfo {

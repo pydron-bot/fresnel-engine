@@ -106,18 +106,44 @@ barScene.add(new THREE.HemisphereLight(0xffe4b8, 0x2c1b12, 0.95));
 const barKey = new THREE.DirectionalLight(0xffdfb0, 2.2);
 barKey.position.set(4, 7, 5); barScene.add(barKey);
 
-// Warm backlit shelf alcove
-const woodMat = new THREE.MeshStandardMaterial({ color: 0x452b1a, roughness: 0.56 });
-const counter = new THREE.Mesh(new THREE.BoxGeometry(10.5, 0.35, 3.6), woodMat);
-counter.position.set(0, -0.175, 0); barScene.add(counter);
-const backPanel = new THREE.Mesh(new THREE.PlaneGeometry(10.5, 4.4), new THREE.MeshStandardMaterial({ color: 0x261a12, roughness: 0.85 }));
-backPanel.position.set(0, 2.0, -1.75); barScene.add(backPanel);
+// Warm backlit brick-and-oak bar room alcove (replaces flat dark void!)
+const woodMat = new THREE.MeshStandardMaterial({ color: 0x4b2f1d, roughness: 0.54 });
+const counter = new THREE.Mesh(new THREE.BoxGeometry(11.5, 0.38, 3.8), woodMat);
+counter.position.set(0, -0.19, 0); barScene.add(counter);
+const brickC = document.createElement('canvas'); brickC.width = 512; brickC.height = 512;
+const bg = brickC.getContext('2d')!;
+bg.fillStyle = '#3b2c25'; bg.fillRect(0, 0, 512, 512);
+for (let r = 0; r < 16; r++) {
+  const off = (r % 2) * 42;
+  for (let c = -1; c < 7; c++) {
+    const h = (r * 37 + c * 61) % 24;
+    bg.fillStyle = `rgb(${98 + h}, ${56 + Math.floor(h * 0.5)}, ${42 + Math.floor(h * 0.4)})`;
+    bg.fillRect(c * 84 + off + 3, r * 32 + 3, 78, 26);
+  }
+}
+const brickTex = new THREE.CanvasTexture(brickC);
+brickTex.wrapS = THREE.RepeatWrapping; brickTex.wrapT = THREE.RepeatWrapping;
+brickTex.repeat.set(3, 1.5); brickTex.colorSpace = THREE.SRGBColorSpace;
+const backPanel = new THREE.Mesh(new THREE.PlaneGeometry(11.5, 5.2), new THREE.MeshStandardMaterial({ map: brickTex, roughness: 0.88 }));
+backPanel.position.set(0, 2.3, -1.75); barScene.add(backPanel);
+for (const sx of [-4.6, 4.6]) {
+  const sideWall = new THREE.Mesh(new THREE.BoxGeometry(0.4, 5.2, 4.4), new THREE.MeshStandardMaterial({ color: 0x2e1f17, roughness: 0.82 }));
+  sideWall.position.set(sx, 2.3, 0.2); barScene.add(sideWall);
+}
+// Recessed oak back-bar shelf & brass rail framing the backlit glass
+const lowerShelf = new THREE.Mesh(new THREE.BoxGeometry(8.8, 0.14, 0.8), woodMat);
+lowerShelf.position.set(0, 0.62, -1.42); barScene.add(lowerShelf);
+const upperShelf = new THREE.Mesh(new THREE.BoxGeometry(8.8, 0.14, 0.72), woodMat);
+upperShelf.position.set(0, 2.42, -1.42); barScene.add(upperShelf);
+const brassMat = new THREE.MeshStandardMaterial({ color: 0xc89d4c, roughness: 0.28, metalness: 0.82 });
+const brassRail = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 8.6, 8), brassMat);
+brassRail.rotation.z = Math.PI / 2; brassRail.position.set(0, 0.84, -1.06); barScene.add(brassRail);
 // Warm amber shelf strip backlighting all bottles!
-const stripMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.6, 1.8, 0.95) });
-const backStrip = new THREE.Mesh(new THREE.BoxGeometry(8.6, 0.26, 0.08), stripMat);
-backStrip.position.set(0, 0.65, -1.68); barScene.add(backStrip);
-const upperStrip = new THREE.Mesh(new THREE.BoxGeometry(8.6, 0.14, 0.08), new THREE.MeshBasicMaterial({ color: new THREE.Color(1.4, 1.8, 2.4) }));
-upperStrip.position.set(0, 2.45, -1.68); barScene.add(upperStrip);
+const stripMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.4, 1.65, 0.88) });
+const backStrip = new THREE.Mesh(new THREE.BoxGeometry(8.5, 0.20, 0.06), stripMat);
+backStrip.position.set(0, 0.72, -1.68); barScene.add(backStrip);
+const upperStrip = new THREE.Mesh(new THREE.BoxGeometry(8.5, 0.12, 0.06), new THREE.MeshBasicMaterial({ color: new THREE.Color(1.3, 1.7, 2.2) }));
+upperStrip.position.set(0, 2.52, -1.68); barScene.add(upperStrip);
 
 // Glowing vertical test stripe behind frosted & double-pane panes so refraction/blur/stacking is unmistakable!
 for (const [sx, col] of [[-1.5, 0xfbbf24], [0.0, 0x38bdf8], [1.5, 0xe11d48], [2.85, 0x10b981]] as [number, number][]) {
@@ -264,7 +290,7 @@ btnOpt.onclick = () => {
   opticalOn = !opticalOn;
   u.uOptical.value = opticalOn ? 1 : 0;
   causticsGroup.visible = opticalOn;
-  btnOpt.textContent = opticalOn ? 'Optical: On' : 'Plain Alpha';
+  btnOpt.textContent = opticalOn ? 'After: Optical' : 'Before: Plain';
   btnOpt.className = opticalOn ? 'on' : '';
   applyScene(currentScene);
 };
@@ -306,7 +332,7 @@ window.addEventListener('resize', () => {
 const win = window as unknown as Record<string, unknown>;
 win.__glSet = (opts: Partial<{ scene: GlassSceneId; optical: boolean; sun: number; thickness: number }>) => {
   autoSweep = false;
-  if (opts.optical !== undefined) { opticalOn = opts.optical; u.uOptical.value = opticalOn ? 1 : 0; causticsGroup.visible = opticalOn; btnOpt.textContent = opticalOn ? 'Optical: On' : 'Plain Alpha'; btnOpt.className = opticalOn ? 'on' : ''; }
+  if (opts.optical !== undefined) { opticalOn = opts.optical; u.uOptical.value = opticalOn ? 1 : 0; causticsGroup.visible = opticalOn; btnOpt.textContent = opticalOn ? 'After: Optical' : 'Before: Plain'; btnOpt.className = opticalOn ? 'on' : ''; }
   if (opts.sun !== undefined) { sunAngleDeg = opts.sun; sunSlider.value = String(sunAngleDeg); sunLbl.textContent = `${sunAngleDeg}°`; updateSun(); }
   if (opts.thickness !== undefined) { thicknessMul = opts.thickness; thSlider.value = String(thicknessMul); thLbl.textContent = `${thicknessMul.toFixed(2)}×`; u.uThickness.value = thicknessMul; }
   if (opts.scene) applyScene(opts.scene);
