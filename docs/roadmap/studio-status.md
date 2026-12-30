@@ -1,5 +1,12 @@
 # Studio work log
 
+## 116 · Combined Studio · 30 December
+
+- Fresnel `feat/studio-train-3` at `077f8ed3` from `bcbab64b1`, still rc.109. All nine engine branches merged in order. [Review table with 18 captures, paths, costs and limits](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-train-3/docs/roadmap/studio-train-3.md). Job 101 belongs to the Mơ repository and 102 was a playtest. Added logic to the all-document archive round trip, aligned the migration map with the face kit and corrected browser template selectors.
+- The first suite process was interrupted. Re-ran in four batches with up to three workers, 60 s test timeout. Verified 647 distinct test files, 6,867 passing tests and one intentional assault map symmetry skip. All three TypeScript checks, library build, test:package, api, docs:sync and the production Vite examples build passed. No generated diff. Large chunk warnings remain.
+- Chromium software rendering passed [phone home](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-train-3/docs/roadmap/studio-proof/train/phone-home.jpg), deer designer, publish checks and rehearsal on desktop and touch. Thirteen home tasks passed both ways round. +85.73 KiB gzip across Studio including lazy editors, excluding virtual players. No physical phone test. The last five picture pairs come from their feature checks.
+- Job 115 remains local pending explicit image upload approval. Proceeding to the Moon Pond storyboard and model studies only.
+
 ## 115 · Ella at twenty · 30 December · local review sheet ready
 
 - Local Mơ `feat/older-ella-faces` at `a096acd`. Eleven eye-level views, six tilted views and four eye studies, with a review page, pixel readings and a checker. The largest measured deviation from the common guides was 1.35% of head height. The hair obscures the chin at 135° and 180°, so those two heights are estimates.
