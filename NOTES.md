@@ -16,6 +16,8 @@ Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry o
 
 **For Job 117:** the quick tap fix pressed the engine's own touch buttons twice; mended in `8bd057a8` (rc.111). Build published games on that, and test with `delegateTaps` and `onTap` buttons, not only plain ones.
 
+**For every feature page from now on** (123, 124 and the sound pages where it makes sense): the graphics agent builds a Compare tab with pictures and costs of each quality level in the shared frame (Job 280, `feat/quality-compare`). Use `createLab` from `examples/features/shell.ts`, pass the tier, keep the start view and seed fixed and give the feature a real off switch, so the tab works without extra effort.
+
 **Later, after the engine's list:** the engine's features go into the existing games, game by game. The list has the order. Nothing to do yet.
 
 ## 2026-12-30 · Two requests that were left behind: Jobs 123 and 124. Order: 118, 122, 119, 117, 123, 124, 120, 121
