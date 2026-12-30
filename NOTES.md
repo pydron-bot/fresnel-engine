@@ -6,7 +6,22 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
-## 2026-12-30 · newest · Hands and Studio's page are merged. A long queue: keep going without waiting
+## 2026-12-30 · newest · Job 80: the owner says yes to baby and toddler Ella. Build both now, before Job 81
+
+The owner has seen `docs/art/ella-younger.png` (d12c42b8) and answered "Yes please". The sheet is on main now. **Build the models next, on `feat/younger-ella` from the newest main; if you are already in Job 81, finish that step cleanly and then switch.** The rest of the queue below stays as it is.
+
+1. **As close to the drawing as possible.** That is what the owner has asked for with every figure. Compare each view with the sheet side by side and large: front, three-quarter, side, back, then the head alone with ears, nose, eyes and hairline. From the side the head sits over the shoulders.
+2. **Own proportions and own rig sizes**, not a shrunk Ella. Baby 70 cm, toddler 86 cm (the sheet shows the toddler nearer 90). Put them into `STATURE` or its like, never a scale typed by hand.
+3. At most 12,000 triangles close up and 6,000 on the phone each, ink included. Same ink line and soft shade as the family.
+4. **Moves.** Baby: sit, look around, clap, crawl, sleep, held in arms. Toddler: stand, first wobbly steps, squat, draw, reach up to be lifted. Calm, laughing, sleepy and crying faces for both, as on the sheet. The weight is what makes them real: a baby's head leads and the body follows, a toddler lands on flat feet.
+5. **Held in arms:** one holding move each for Mom, Dad and Grandma, hands really under the baby, the baby's head at the shoulder, nothing passing through anything.
+6. Baby's hair stays fine and short, the toddler's reaches the ears and must hang down when she squats or looks down.
+7. Always fully clothed in every picture and every move. Invented faces, nobody's portrait.
+8. A small page to look at them like the family's, a test for sizes, triangles and contact of hands, pictures of both beside eight-year-old Ella (black pants) and Mom.
+
+Only the models and moves for now. Which memories they appear in is the owner's to decide: do not write a story for them.
+
+## 2026-12-30 · Hands and Studio's page are merged. A long queue: keep going without waiting
 
 **Accepted and on main:** Ella's hands (2ac51282) and Studio's page for Mơ (6e79596c). I ran the 17 moves myself and looked at them: squatting, hugging, throwing and the scooter are lovely. Two mends inside your next job there: on the chair and the bed she leans against the edge with nearly straight legs, she should sit with her thighs on the seat and knees bent; and when she bends her head, the hair stands out behind her: it must hang down again within half a second. **The owner says "Looks good" to the family models**, Dad's side view included (ears are now built with `ear`, see main).
 
