@@ -2,6 +2,29 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-30 — Job 228 · Paper that folds (`feat/paper` @ `c11130f1`, off `origin/main` `b07b89c9`)
+
+Continuing queue without waiting per `bd190929`. Built the pure-TS crease/fold kinematics + single-draw instanced two-sided TSL renderer on `fresnel-engine` (`src/experimental/paper/`). Moving straight on to **Job 229 (`feat/dream-passage`)**!
+
+### What shipped (`src/experimental/paper/`, `examples/features/paper/`, `docs/guides/paper.md`, `tests/paperFold.test.ts`)
+- **Fold lines as data & persistent creases (`foldSheet.ts`):** declarative `FoldLine[]` (`a`, `b`, `kind: 'mountain' | 'valley'`, `targetAngle`, `start`, `end`, `moveSide`, `vertexMask`, `creaseStrength`), Rodrigues hinge math, baked crease weights, and 4 everyday shapes only (zero temple/lotus motifs): **`boat`** (notebook-lined cream outer / slate-blue inner, flared hull, pointed bow & stern, tall central sail peak), **`crane`** (blush/cream swept wings, neck/beak, tail), **`fan`** (8 alternating mountain/valley Rodrigues pleats), and **`popup_door`** (open folio with arched rising doorway & twin swinging doors).
+- **Continuous trouble → boat → float move (`evaluateTroubleToBoatMove`):** `C1` smoothstep glide from crumpled floating scrap (`t=0`) → folded boat (`t=0.58`) → settled onto pond & drifting downstream (`t=1.0`) with strictly monotonic `creaseMemory` (`0.45 → 1.0`) and zero jumps (`maxRootJump < 0.06`, `maxVertexJump < 0.05` across 120 samples).
+- **Single-draw instanced WebGPU + WebGL 2 renderer (`paperInstanced.ts`):** 1 `InstancedMesh` draw call per pattern (up to 32 sheets on `phone`, 128 on `high`, 256 on `ultra`). Packs mid/fold/crease/wind into one static `InterleavedBuffer` and per-instance state/pos/rot into one `InstancedInterleavedBuffer` (**5 vertex buffer slots total**, well under WebGPU's 8-buffer hardware limit, including shadow passes!). Works around r186 `NodeMaterial.positionNode` overwriting `instanceMatrix` via portable explicit `vec4` Euler transforms. Distinct outer/inner sides via TSL `frontFacing`, wind flutter weighted by `aWindMask`, persistent crease shading, zero runtime shader compiles after `warmUp`.
+- **Example (`examples/features/paper/index.html`):** calm evening garden pond + planked wooden dock, all 4 instanced patterns rendered together (21 sheets in **4 draws total** on high, 15 in **4 draws** on phone), Transition scrubber, Wind slider, Replay & Unfold buttons showing persistent creases. Fixed directional shadow acne via `bias = -0.0008, normalBias = 0.028`. Registered in `vite.config.ts`, `catalog.ts`, and `scripts/api/api.json`.
+
+### Verification (P1000 Vulkan + tests)
+- **Tests:** `tsc --noEmit` & `tsc -p tsconfig.examples.json`: **0 errors**. `vitest` (`tests/paperFold.test.ts` + `tests/apiSurface.test.ts`): **2/2 files / 17/17 PASS**.
+- **P1000 stats (`compiledAfterStart: 0`, `errors: []`):**
+  - Desktop `1280×720` WebGPU `high` (21 sheets, 4 draws, 672 tris): `16.5–16.7 ms` median (`17.7–18.7 ms` p95)
+  - Phone `390×844` WebGL 2 `phone` (15 sheets, 4 draws, 480 tris): `16.7 ms` median (`17.6 ms` p95)
+- **Proof (`docs/proof/j228/`, all inspected & ≤ 200 KB):** `j228_all_shapes_webgpu_high.jpg` (`68 KB`), `j228_boat_closeup_webgpu.jpg` (`72 KB`), `j228_unfolded_creases_webgpu.jpg` (`61 KB`), `j228_phone_webgl2.jpg` (`29 KB`).
+- **Note:** `mo-game` usage branch waits until `feat/paper` merges into `fresnel-engine` `main` (vendored engine stays pinned at `6b3b8806`).
+
+### Next
+- Building **Job 229 · Falling asleep without a cut (`feat/dream-passage`)** on `fresnel-engine` (`origin/main` `b07b89c9`).
+
+---
+
 ## 2026-12-30 — Job 227 · Drawings come alive (`feat/living-drawings` @ `5385f182`, off `origin/main` `b07b89c9`)
 
 Continuing queue without waiting per `bd190929`. Built the pure-TS stroke/mesh pipeline + TSL WebGPU/WebGL 2 runtime on `fresnel-engine` (`src/experimental/drawings/`). Moving straight on to **Job 228 (`feat/paper`)**!
