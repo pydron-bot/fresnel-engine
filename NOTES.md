@@ -6,6 +6,25 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-30 · newest · The owner says yes: the family may be made in 3D (Job 76). Paps slimmer first
+
+On the drawing ecd106d1: **"Paps is still a bit too heavy otherwise I agree with everything else and the 3d models can begin."** Very good work on Grandma and Mom.
+
+**First, two changes on the drawing:**
+- **Paps:** slim to medium. Body no wider than Dad's in the same row height, the front of the hoodie falls straight, no belly in the side view, a normal neck clearly narrower than his jaw, no fold under the chin, cheeks a little leaner. Keep his jaw square, the goatee, glasses, hair, hoodie color. The large heads and the small figures must show the same man.
+- **Grandma:** she looks fifteen years too young. A few soft lines at the eyes, from nose to mouth and on the forehead, eyelids a little lower. Same face otherwise.
+
+**Then the models, one after another, each on its own commit so that I can show the owner:** Mom, Grandma, Dad, Nana, **Paps last**, and Paps only after the owner has seen the slimmer drawing.
+
+- Built the way Ella is: same rig and bone names, same materials, weighted ink line, five angle shapes for the head, blinking, glancing, a mouth that opens. Adult proportions from the sheet, next to Ella at the right height.
+- Up to 30,000 triangles close up with ink, up to 12,000 in play. Home and memory scenes show up to three people with Ella: at most 6 draws a person, no new pipelines after the start, phone included.
+- Clothes as drawn, cloth only where it shows: Mom's skirt and hair, hood strings, Nana's shirt tails. Glasses are real frames with a faint highlight, no reflections that hide the eyes.
+- Calm moves first, 60 fps: stand, breathe, look, talk, laugh, sit, walk. Then one of their own each: Mom holds her mug, Dad rubs his neck, Nana hands on hips and stirring a pot, Paps his hand sign and coloring at the table, Grandma folds her hands and reaches for Ella's cheek.
+- Proof for each: drawing beside model from the front, three quarters, side and looking up, with the contour laid over, then the eight-frame turn. Send Mom first, before you build the others, so that a fault in the method shows only once.
+- Nobody's portrait, words and our own drawing only, as always.
+
+Ella's three small mends from the note below come before all this.
+
 ## 2026-12-30 · newest · Five-angle head 3f32462 seen: accepted, with three small mends
 
 She is the girl in the drawing from almost everywhere now, and the turn is the right way to show it. Before the adults, mend only this:
