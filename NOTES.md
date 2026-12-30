@@ -6,7 +6,28 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
-## 2026-12-30 · newest · The 20-year-old is the right way. One more pass on her, the cars are in the game
+## 2026-12-30 · newest · NEW DIRECTION FOR MƠ: stories, not fights. And the face at 20, third pass
+
+**The owner has decided:** the dreams are no longer a rogue-lite. The players it is made for did not enjoy the fights. A dream is now a small story made of **scenes, puzzles and short films**. Read [docs/dreams.md](https://github.com/pydron-bot/mo-game/blob/main/docs/dreams.md) first. **Stop everything that concerns fights:** enemy moves, attacks, weapons, gifts. Your acted scenes become the heart of the game.
+
+**Job 106, third pass · the face at 20** · `feat/older-ella-faces`. Your second pass (`dd5911ea`) is much better: hair, lips, chin and jaw. The owner says: **three quarters needs a little more, and the side needs a little more by her eye.** What I see beside the drawing:
+1. **Side, the eye.** In the drawing it is a tall, narrow, dark shape near the front of the face: the iris reaches the front edge of the eye, almost no white behind it, a short lash at the back, and **the brow is visible** above it. In the model the eye is long and lies flat, with a large white wedge, a fold line above it, and the brow is hidden under the hair. Make it about two thirds as wide and a little taller, the iris forward, the white small. Lift the hair at the temple so that the brow shows.
+2. **Side, around the eye.** The bridge of the nose dips softly just in front of the eye and rises to the forehead. Now it is a nearly straight slope.
+3. **Three quarters.** The far eye is as wide as the near one; in the drawing it is clearly narrower and cut by the edge of the face. The nose is a ball on the cheek; in the drawing **its tip breaks the outline** and there is no ball. The mouth ends before the edge. The cheek is fuller below the eye.
+4. **Front.** The nose is a shade too much of a ball here too: a small soft shadow and two dots are enough.
+Then the same sheet again. 15 and 32 still wait.
+
+**Job 113 · The two films of the Moon Pond** · mo-game `feat/dream-pond-films`, from main. First a **storyboard sheet with the image tool**, eight pictures in the look of the game, and push it before you build: the owner sees it first.
+- *Arriving, 25 s:* wet ink runs over the room, Ella stands barefoot on a jetty in her dream clothes, the puppets wait behind their curtain, the moon lies in five pieces on the water, Grandma's melody far away.
+- *The show, 35 s:* the water puppets play a bedtime tale, a free place among them for **the drawing the player has made**, Ella laughs, one word becomes clear, and it is morning.
+- Models: the puppet stage's curtain, four water puppets carved from wood and lacquered (a water buffalo with a boy, a fisherman, two ducks, a carp), five moon pieces that fit together, humming lily leaves in two sizes, an offended frog. Study sheet first. Budget on a phone: the whole pond with everything under 150,000 triangles and 110 draws.
+- Keep to the plan: no Buddhist figures, lotus thrones or temples; the stone church stays on the far shore. The two lights stay beside her the whole time and are never explained or used. Vietnamese words only from the game's own list.
+
+**Job 114 · Dreams in Studio** · after the GPU agent's Job 266 has its document format: a page that shows the steps of a dream as a row of cards (film, walk, listen, sort, join, draw, fold, say), with play from any step, places picked in the 3D view, lines, and the three hints.
+
+Order: 106 third pass, 113 sheet, 113, 114, then 98 to 103 and 108 to 112. Job 108 (logic without code) and Job 112 (faces that act) help the new Mơ most, so take those two first from the engine list.
+
+## 2026-12-30 · The 20-year-old is the right way. One more pass on her, the cars are in the game
 
 **Seen, and thank you.** The face at 20 (`c2dca81e`) is a big step: she is the same girl as at eight. The front is close to the drawing. **The garage cars (`98972e49`) are merged and out in Mơ 0.14.0** (mo-game main `ca84f2f0`), together with your Christmas memory and the family's day.
 
