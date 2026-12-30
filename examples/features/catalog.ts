@@ -1605,6 +1605,31 @@ const u = createOpticalGlassUniforms();
 const glassMat = makeOpticalGlassMaterial('clear_soda', u, { thickness: 1.85 });`,
     keywords: ['glass', 'ice', 'crystal', 'refraction', 'dispersion', 'caustics', 'stained glass', 'beer-lambert'],
   },
+  {
+    slug: 'deep-surfaces',
+    title: 'Surfaces with real depth',
+    summary: 'Brick, cobbles, bark, roof tiles, gravel, and carved stone rendered with parallax occlusion, grazing self-shadow, and silhouette clipping at 0 extra triangles.',
+    area: 'Materials',
+    layer: 'experimental',
+    icon: '🧱',
+    tint: 'linear-gradient(135deg,#432818,#99582a)',
+    about: [
+      'Swaps 6 procedural height/albedo/normal packs onto a 12-triangle brick wall, 2-triangle cobble street, and oak trunk topped with real hyper foliage.',
+      'Compare <b>Flat (Before)</b>, <b>Phone</b> (normal + AO), and <b>High POM</b> (10-step parallax + grazing self-shadow + silhouette clip).',
+      'Adds a corner curb, lamp post, parked coupe, and town backdrop with zero extra geometry added to the relief surfaces.',
+    ],
+    cost: [
+      ['High (1280×720)', '17.0 ms median (10-step POM + SH, P1000)'],
+      ['Phone (844×390)', '16.6 ms median (normal + AO fallback)'],
+      ['Added triangles', '0 extra triangles on relief meshes'],
+      ['Status', 'Trial (`src/experimental/deepSurfaces`)'],
+    ],
+    snippet: `import { createDeepSurfaceTextures, createDeepSurfaceUniforms, makeDeepSurfaceMaterial } from 'fresnel-engine/experimental';
+
+const pack = createDeepSurfaceTextures('brick', 256);
+const mat = makeDeepSurfaceMaterial(pack, createDeepSurfaceUniforms('pom', 0.085));`,
+    keywords: ['parallax', 'pom', 'bump', 'brick', 'cobbles', 'bark', 'relief', 'self-shadow'],
+  },
 ];
 
 export function featureBySlug(slug: string): FeatureInfo {

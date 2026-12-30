@@ -19,6 +19,9 @@ import {
   type DeepSurfaceMode,
   type DeepSurfacePack,
 } from '../../../src/experimental/deepSurfaces';
+import { buildVehicle } from '../../../src/experimental/vehicles';
+import { buildHyperTextureLibrary } from '../../../src/webgpu/foliage/hyperTextures';
+import { buildHyperSpeciesGeometry } from '../../../src/webgpu/foliage/hyperTrees';
 
 const params = new URLSearchParams(location.search);
 let currentMode: DeepSurfaceMode =
@@ -129,18 +132,49 @@ const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.48, 3.6, 16, 1),
 trunk.position.set(2.35, 1.8, -0.85);
 scene.add(trunk);
 
-const leafMat = new THREE.MeshStandardMaterial({ color: 0x3b582c, roughness: 0.88 });
+const hyperLib = buildHyperTextureLibrary(isPhone ? 128 : 256, isPhone ? 128 : 256);
+const oakSpec = buildHyperSpeciesGeometry('oak', 0);
+const oakCanopy = new THREE.Mesh(
+  oakSpec.lod[isPhone ? 2 : 1],
+  new THREE.MeshStandardMaterial({
+    map: hyperLib.foliageAtlas.albedo, alphaTest: 0.35, side: THREE.DoubleSide, roughness: 0.84,
+  }),
+);
+oakCanopy.position.set(2.35, 1.05, -0.85);
+oakCanopy.scale.set(0.88, 0.72, 0.88);
+scene.add(oakCanopy);
 const sunLeaf = new THREE.DirectionalLight(0xffcb88, 1.8);
 sunLeaf.position.set(12, 5, 10);
 scene.add(sunLeaf);
-scene.add(new THREE.HemisphereLight(0x9fb8e0, 0x334022, 0.7));
-for (const [lx, ly, lz, r] of [
-  [2.35, 4.25, -0.85, 1.38], [1.55, 3.85, -0.55, 0.92], [3.05, 3.9, -1.05, 1.02], [2.2, 4.65, -0.15, 0.85],
-]) {
-  const puff = new THREE.Mesh(new THREE.DodecahedronGeometry(r, 1), leafMat);
-  puff.position.set(lx, ly, lz);
-  scene.add(puff);
-}
+scene.add(new THREE.HemisphereLight(0x9fb8e0, 0x334022, 0.75));
+// Street-corner surroundings: stone curb, warm corner lamp post, and parked coupe
+const curbMat = new THREE.MeshStandardMaterial({ color: 0x8e8a80, roughness: 0.9 });
+const curb = new THREE.Mesh(new THREE.BoxGeometry(18, 0.14, 0.36), curbMat);
+curb.position.set(0, 0.07, -1.52); scene.add(curb);
+const poleMat = new THREE.MeshStandardMaterial({ color: 0x343a44, roughness: 0.45, metalness: 0.7 });
+const lampPole = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.075, 4.1, 8), poleMat);
+lampPole.position.set(-4.6, 2.05, -1.52); scene.add(lampPole);
+const lampHead = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.12, 0.24), new THREE.MeshBasicMaterial({ color: new THREE.Color(2.2, 1.8, 1.2) }));
+lampHead.position.set(-4.42, 4.08, -1.35); scene.add(lampHead);
+const parked = buildVehicle('coupe', { paintHex: 0x2c527a, seed: 155 }, { look: 'realistic', lod: isPhone ? 'far' : 'near' });
+const pGeo = new THREE.BufferGeometry();
+pGeo.setAttribute('position', new THREE.BufferAttribute(parked.body.positions, 3));
+pGeo.setAttribute('normal', new THREE.BufferAttribute(parked.body.normals, 3));
+pGeo.setAttribute('color', new THREE.BufferAttribute(parked.body.colors, 3));
+pGeo.setIndex(new THREE.BufferAttribute(parked.body.indices, 1));
+const parkedMesh = new THREE.Mesh(pGeo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.28, metalness: 0.55 }));
+parkedMesh.position.set(5.4, 0.02, -4.4);
+parkedMesh.rotation.y = -Math.PI * 0.46;
+scene.add(parkedMesh);
+// Soft atmospheric sky backdrop behind the gravel verge
+const bgWallC = document.createElement('canvas'); bgWallC.width = 256; bgWallC.height = 256;
+const bwg = bgWallC.getContext('2d')!;
+bwg.fillStyle = '#8b7e6d'; bwg.fillRect(0, 0, 256, 256);
+bwg.fillStyle = '#6f6254'; for (let y = 0; y < 256; y += 32) bwg.fillRect(0, y, 256, 3);
+bwg.fillStyle = '#f5d491'; for (let x = 24; x < 230; x += 68) { bwg.fillRect(x, 60, 42, 62); bwg.fillRect(x, 152, 42, 62); }
+const bgHouseTex = new THREE.CanvasTexture(bgWallC); bgHouseTex.colorSpace = THREE.SRGBColorSpace;
+const bgHouse = new THREE.Mesh(new THREE.BoxGeometry(10.5, 6.2, 4.0), new THREE.MeshStandardMaterial({ map: bgHouseTex, roughness: 0.88 }));
+bgHouse.position.set(-2.5, 3.1, -8.2); scene.add(bgHouse);
 
 // ── Controls & Verification Hooks ──
 const sunSlider = document.getElementById('sunSlider') as HTMLInputElement;
