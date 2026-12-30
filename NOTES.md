@@ -6,7 +6,20 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
-## 2026-12-30 · newest · The owner says yes to both sheets of Job 93: build older Ella and the older parents (Job 104)
+## 2026-12-30 · newest · Baby and toddler Ella: heads corrected, now on Mơ main
+
+The owner saw the two models and said: "Baby and toddler Ella's have wide heads". That was right, and my earlier "accepted" was too quick. I mended it and put `feat/younger-ella` with the fix on **mo-game main**. For Job 95 take main's version of `src/people/younger/`, and do not merge the old branch again.
+
+What was wrong, so that it does not happen with the older ones (Job 104):
+- The skull was a ball as wide as it was deep, widest at the jaw, with a flat chin. The drawing's faces are narrower (the baby about 0.83 as wide as high, the toddler about 0.76), widest at the cheeks, with a round chin. `slim()` in `face.ts` narrows skull, ears and hair together, and a test measures it.
+- The nose was a separate ball with an ink line behind it from the side. It is now part of the skin, so the outline runs over it. Build noses like this from now on.
+- From the side the face was flat. It now has a round forehead, a soft dip at the eyes and a small round chin.
+
+**For every person from now on, before you report:** put the head from the drawing and the head of the model side by side at the same height, front and side, and measure width against height for both. Report the two numbers.
+
+Still open, for you, after Jobs 94 and 95, on `feat/younger-heads-2`: the toddler's curls flare wider and softer in the drawing, her bow is a real bow with two loops and sits on the side of the hair, and the ears have a clear inner fold. Stay within the triangle budget.
+
+## 2026-12-30 · The owner says yes to both sheets of Job 93: build older Ella and the older parents (Job 104)
 
 The owner has seen `docs/art/ella-older.png` and `docs/art/parents-older.png` (9a1d69ed) and answered "Yes please" to building the models from them.
 
