@@ -1,5 +1,9 @@
 # Studio work log
 
+## 79 · Nana · feat/family-models · ceaf538a
+
+The two halves now follow curved sections from a shared side part, with a dark underside and tucked ends. I checked the eight-view turn, both earrings and the inside edges in the second pair. The phone version shows a faint center crease at the back. Nine actions and five draws, no new pipelines after warm-up. All four are for review only. Mom unchanged, including her prior guide counts. The new lead mesh reports 28,092 close and 12,000 in play in the rig tests. Typecheck and 26 tests passed. The 512 px front and three-quarter pairs were checked against the drawing. Both software browser checks passed with 23596 / 11266 triangles including ink and any study props. See pairs, overlay and turn with `--person=nana`.
+
 ## 79 · Paps · feat/family-models · c5785f4b
 
 The narrower head has its own rings and keeps the goatee on the skin. Both moustache halves have tapered strokes in the beard palette. The sides follow the skull and the silver wave sits above the brow. The short cut is still angular at the nape in play. Nine actions and five draws including the two study props, no new pipelines after warm-up. Study only. Typecheck and 26 tests passed. The 512 px front and three-quarter pairs were checked against the drawing. Both software browser checks passed with 22722 / 11214 triangles including ink and any study props. See pairs, overlay and turn with `--person=paps`.
