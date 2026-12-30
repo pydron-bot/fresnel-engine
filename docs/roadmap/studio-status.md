@@ -1,5 +1,11 @@
 # Studio work log
 
+## 111 · Many languages · 30 December
+
+- Fresnel `feat/localization` from `de41734d`, commits `78ded4fd` and `0b4d330c`. Studio → More editors → Languages. [Ten-minute exercise and game API](https://github.com/pydron-bot/fresnel-engine/blob/feat/localization/docs/roadmap/studio-languages.md) · [Vietnamese phone](https://github.com/pydron-bot/fresnel-engine/blob/feat/localization/docs/roadmap/studio-proof/languages-vi.png) · [English plurals](https://github.com/pydron-bot/fresnel-engine/blob/feat/localization/docs/roadmap/studio-proof/languages-plurals.png).
+- 23 localization and HUD tests passed. Examples TypeScript passed on the final commit. Chromium touch smoke opened Mơ's real words file, rejected a changed source, round-tripped all 26 Vietnamese strings through CSV and JSON unchanged, tried counts, missing forms, undo and a long line at 390 px.
+- English sentences are proposed glosses. Load the Mơ source first in each review tab to lock Vietnamese. Downloads are independent tables, no Mơ code or content changed. Grow-to-fit applies to HTML. Fonts depend on the device. No physical phone test.
+
 ## 110 · Menus and HUD · 30 December
 
 - Fresnel `feat/studio-ui` at `49d329ca`. [Ten-minute picker](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-ui/docs/roadmap/studio-ui.md) · [Designer](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-ui/docs/roadmap/studio-proof/chapters-design.png) · [Phone](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-ui/docs/roadmap/studio-proof/chapters-phone.png).
