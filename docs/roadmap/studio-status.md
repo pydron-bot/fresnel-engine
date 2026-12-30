@@ -1,5 +1,11 @@
 # Studio work log
 
+## 97 · Mơ feat/christmas-memory · e94e6f04 on 0429d539
+
+- Christmas uses the existing Director keys, dialogue and tap rhythm. Grandma puts the spoon down across the rim and reaches for Ella. The other hand holds the pot. The two live rigs stand in front of a softly blurred generic room with Mom and Dad, baked offline from the family models (83 KB JPEG, one plane). Parents are stationary in this shot. No changes to who lives in the home. See docs/christmas-memory.md.
+- 15 tests passed, including pot, spoon, palm contact, seeking and calm framing. Build shipped the JPEG. Software WebGPU and WebGL 2 both passed the opening, rhythm, answer and memory return on the phone viewport with zero late pipelines. Local shots .studio-local/97-gpu and 97-gl. Dramatically re-blocking the actors can put the handles beyond reach.
+- Picked up the new Job 104 review as these checks finished. Returning to the three older bodies and Dad’s shoulders ahead of 98.
+
 ## 96 · Mơ feat/family-life · 0429d539 on 3d6a02b2
 
 - Kept the first day's broth, the upstairs photo and the conversations. Dad works on days one and two. I moved Mom's day-two visit from the guest room to the other office chair. Both laptops are in the same furniture batches as the table. The parents type at different rhythms and look up. Nana slows the spoon and Paps pauses his pencil as Ella approaches. Room entry gets a glance, a wall blocks it. No new lines. I chose typing and coloring from the alternatives.
