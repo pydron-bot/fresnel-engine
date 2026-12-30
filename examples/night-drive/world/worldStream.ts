@@ -88,9 +88,11 @@ export class WorldStream {
       piece: PIECE_M,
       wb: copyWay(route.wb),
       eb: copyWay(route.eb),
-      flattenPads: flattenPads.map((p) => ({
-        ox: p.ox, oy: p.oy, oz: p.oz, yaw: p.yaw, cx: p.cx, cz: p.cz, hx: p.hx, hz: p.hz, fade: p.fade,
-      })),
+      flattenPads: flattenPads
+        .filter((p) => !p.noFlatten)
+        .map((p) => ({
+          ox: p.ox, oy: p.oy, oz: p.oz, yaw: p.yaw, cx: p.cx, cz: p.cz, hx: p.hx, hz: p.hz, fade: p.fade,
+        })),
     });
 
     this.stream = new RibbonStream(

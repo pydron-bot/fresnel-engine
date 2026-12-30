@@ -41,7 +41,7 @@ export function streetFront(c: Brush, p: Parcel, w: Wall, hour: number) {
   rect(ink, 0, h - 0.26, a, 0.26);
   for (let f = 0; f < r.floors; f++) {
     const y = h - (f + 1) * s;
-    const shop = !keys && !f && (front || !w.party);
+    const shop = !keys && !f && front;
     rect('#39151540', 0, y, a, 0.18);
     rect(light, 0, y, a, 0.08);
     if (w.party) continue;
@@ -85,13 +85,13 @@ export function streetFront(c: Brush, p: Parcel, w: Wall, hour: number) {
       if (!door) rect(light, x, t + d * 0.41, width, 0.047);
     }
     if (shop) {
-      rect(ink, 0, y + 0.06, a, 0.76);
-      for (const v of [0.11, 0.74]) rect('#efc28a', 0.05, y + v, a - 0.1, 0.024);
+      rect(dark ? '#14171d' : ink, 0, y + 0.06, a, 0.82);
+      for (const v of [0.1, 0.79]) rect('#efc28a', 0.05, y + v, a - 0.1, 0.03);
       c.save();
-      c.translate(a / 2, y + 0.45);
+      c.translate(a / 2, y + 0.47);
       c.scale(0.01, 0.01);
-      c.font = 'bold 46px serif';
-      c.fillStyle = '#fff2c5';
+      c.font = 'bold 54px sans-serif';
+      c.fillStyle = dark ? '#ffe6a8' : '#fff2c5';
       c.textAlign = 'center';
       c.textBaseline = 'middle';
       c.fillText(r.sign, 0, 0, (a - 0.48) * 100);

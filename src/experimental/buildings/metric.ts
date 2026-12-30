@@ -20,6 +20,13 @@ const sizes: Record<Style, readonly [number, number, number, number, number]> = 
   tower: [22, 48, 22, 46, 2.55],
   stone: [22, 42, 22, 40, 2.25],
   factory: [30, 84, 20, 54, 5],
+  motel: [13, 54, 7, 19, 4.1],
+  fuel: [10, 38, 6, 22, 2.65],
+  diner: [9, 32, 6, 16, 2.45],
+  hotel: [12, 38, 10, 26, 2.7],
+  row: [5.5, 12, 7, 21, 2.05],
+  church: [7, 18, 10, 36, 2.8],
+  cabin: [6, 17, 6, 18, 2.4],
   garage: [34, 72, 36, 64, 4.5],
 };
 export function metricLimits(style: Style) {
@@ -70,6 +77,13 @@ export const balconyGroups = (width: number) => Math.max(2, 2 * Math.floor(width
 
 export function paneWidth(r: Design, ground: boolean, shed = false) {
   switch (r.kind) {
+    case 'motel': return 1.62;
+    case 'fuel': return 2.12;
+    case 'diner': return 1.96;
+    case 'hotel': return 1.62;
+    case 'row': return 1.15;
+    case 'church': return 1.27;
+    case 'cabin': return 1.28;
     case 'brick':
       return 1.36;
     case 'apartments':

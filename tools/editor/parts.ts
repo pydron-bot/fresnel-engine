@@ -1,3 +1,5 @@
+import { tintObject, releaseTint } from './copyColor';
+import { applyCoats, releaseCoats } from './coats';
 import * as T from 'three/webgpu';
 import type { SceneNode, Surface } from '../../src/experimental/scene';
 import { createStudioMaterial, disposeSurfaceMaterial } from './materials';
@@ -36,6 +38,12 @@ export function modelStandIn(state: 'loading' | 'failed') {
   return g;
 }
 export function createObject(n: SceneNode, catalog: ModelCatalog, missing?: (id: string) => 'loading' | 'failed'): T.Object3D {
+  const object = rawObject(n, catalog, missing);
+  applyCoats(object,n.surface.coats);
+  tintObject(object, n);
+  return object;
+}
+function rawObject(n: SceneNode, catalog: ModelCatalog, missing?: (id: string) => 'loading' | 'failed'): T.Object3D {
   if (n.prop) {
     const g = new T.Group();
     for (const part of propParts(n)) {
@@ -67,6 +75,9 @@ export function createObject(n: SceneNode, catalog: ModelCatalog, missing?: (id:
   return obj;
 }
 export function releaseObject(obj: T.Object3D) {
+  if (obj.userData.sharedFinish) return;
+  releaseTint(obj);
+  releaseCoats(obj);
   if (obj instanceof T.Mesh) disposeSurfaceMaterial(obj.material);
   else if (obj.userData.prop) {
     for (const m of obj.children) disposeSurfaceMaterial((m as T.Mesh<T.BufferGeometry, T.Material>).material);

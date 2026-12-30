@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <link rel="icon" href="data:," />
+  <title>From pictures · Studio</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      padding: 1rem;
+      background: #18212a;
+      color: #f3ece4;
+      font: 16px/1.4 system-ui;
+    }
+    main {
+      max-width: 1100px;
+      margin: auto;
+    }
+    h1 {
+      font-size: clamp(1.2rem, 3vw, 2rem);
+      font-weight: 500;
+      margin: 0.3em 0;
+    }
+    nav,
+    footer {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin: 0.6rem 0;
+    }
+    button,
+    select {
+      font: inherit;
+      color: inherit;
+      background: #263543;
+      border: 1px solid #68747a;
+      border-radius: 9px;
+      min-height: 44px;
+      padding: 0 0.7rem;
+    }
+    button[aria-pressed='true'] {
+      background: #147669;
+    }
+    canvas {
+      width: 100%;
+      display: block;
+      touch-action: none;
+    }
+    output {
+      font-size: 0.9rem;
+      color: #a8e0d3;
+      margin-left: auto;
+    }
+  </style>
+  <main>
+    <h1>From a picture to a model</h1>
+    <nav>
+      <select aria-label="Subject" id="subject">
+        <option>Sedan</option>
+        <option>Shepherd</option>
+        <option>Diner</option>
+        <option>Booth</option>
+        <option>Stool</option>
+        <option>Counter</option>
+        <option>Cup sign</option>
+      </select>
+      <select aria-label="Version" id="version">
+        <option>Study</option>
+        <option>Current</option><option>Current · Study</option>
+      </select>
+      <select aria-label="Detail" id="quality">
+        <option>Near</option>
+        <option>Phone</option>
+        <option>Middle</option>
+        <option>Far</option>
+      </select>
+      <select aria-label="Lighting" id="lighting">
+        <option>Studio</option>
+        <option>Sun</option>
+        <option>Lamp</option>
+        <option>Dusk</option>
+      </select>
+    </nav>
+    <canvas aria-label="Model, drag to rotate"></canvas>
+    <footer>
+      <button id="front">Front</button><button id="side">Side</button><button id="three">¾</button
+      ><button id="back">Back</button><button id="open" aria-pressed="false">Doors</button
+      ><button id="play" aria-pressed="false">Play</button><output></output>
+    </footer>
+  </main>
+  <script type="module" src="./main.ts"></script>
+</html>

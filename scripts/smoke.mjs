@@ -2,7 +2,7 @@
 /**
  * Headless smoke test for every demo page (run after `npm run build:demo`).
  *
- *   node scripts/smoke.mjs [--backend=webgpu|webgl|both] [--seconds=10] [--shots=DIR] [--only=curbside] [--shard=1/2] [--viewport=640x360] [--port=4199]
+ *   node scripts/smoke.mjs [--backend=webgpu|webgl|both] [--seconds=10] [--shots=DIR] [--only=curbside] [--shard=1/2] [--viewport=640x360] [--phone] [--port=4199]
  *
  * Serves dist-demo/ with `vite preview`, opens each page in Chromium (WebGPU via SwiftShader when no
  * hardware adapter exists), drives a short scripted input sequence, and fails on any console error,
@@ -212,6 +212,76 @@ async function ropesSmoke(page, _vp, errors) {
   const cast = await after('cast', 12);
   if (cast.awake > 8) errors.push(`${cast.awake} of ${cast.ropes} ropes awake`);
   if (!(cast.free < 1.02)) errors.push(`the line cast off is stretched: ${cast.free}`);
+}
+
+async function materialsSmoke(page, _vp, errors) {
+  const result = await page.evaluate(() => {
+    const shelf = window.matLab;
+    const start = shelf.getStats().layers;
+    shelf.setLayers({ wear: 0.6, dust: 0.2, wetness: 0.7 });
+    shelf.renderOnce();
+    const { layers, calls, triangles } = shelf.getStats();
+    shelf.setLayers(start);
+    return { recipes: new Set(shelf.recipes.map((r) => r.id)).size, layers, calls, triangles };
+  });
+  const { layers, recipes, calls, triangles } = result;
+  if (recipes < 44 || layers.wear !== 0.6 || layers.dust !== 0.2 || layers.wetness !== 0.7 || !calls || !triangles)
+    errors.push('Material layers: ' + JSON.stringify(result));
+}
+
+async function subsurfaceSmoke(page, _vp, errors) {
+  const results = await page.evaluate(() => {
+    const lab = window.sssLab;
+    return [undefined, 'off', 'wrap', 'lut'].map((mode) => {
+      if (mode) lab.setMode(mode);
+      lab.renderOnce();
+      return lab.getStats();
+    });
+  });
+  if (results.map((s) => s.mode).join() !== 'lut,off,wrap,lut' ||
+      results.some((s) => s.usePostBlur || s.burleyEnabled || !s.draws || !s.triangles))
+    errors.push('Subsurface modes: ' + JSON.stringify(results));
+}
+
+async function animalsSmoke(page, _vp, errors) {
+  await page.waitForFunction(() => Boolean(globalThis.__animals), null, { timeout: 90_000, polling: 200 }).catch(() => {
+    errors.push('animals: __animals never initialized');
+  });
+  const s = await page.evaluate(() => globalThis.__animals?.stats?.());
+  if (!s?.animals?.length || !s.animals[0].tris) errors.push('animals: empty mesh stats ' + JSON.stringify(s));
+}
+
+async function effectsSystemSmoke(page, _vp, errors) {
+  await page.waitForFunction(() => Boolean(globalThis.__fxReady), null, { timeout: 90_000, polling: 200 }).catch(() => {
+    errors.push('effects-system: __fxReady never initialized');
+  });
+  const s = await page.evaluate(() => {
+    const r = globalThis.__fxReady;
+    r?.stepFrames?.(4);
+    return r ? { backend: r.backend, particles: r.particles, draws: r.draws, compilesAtReady: r.compilesAtReady } : null;
+  });
+  if (!s || !s.particles) errors.push('effects-system: invalid stats ' + JSON.stringify(s));
+}
+
+/** Cloth: all are drawn, the truck drives with its tarpaulin, a finger takes hold of the flag, and in still air everything goes to sleep. */
+async function clothSmoke(page, _vp, errors) {
+  const after = (js, seconds) => page.evaluate(([o, s]) => {
+    const f = globalThis.__fresnel, c = f.waving.cloths, id = f.waving.flags[0];
+    if (o === 'quay') { f.go('quay'); f.waving.wind = 7; f.waving.driving = true; }
+    if (o === 'hold') c.hold(id, c.columns * 3 - 1, -9, 6, 0);
+    if (o === 'calm') { c.letGo(id); f.waving.wind = 0; f.waving.driving = false; f.go('quay'); }
+    f.run(s);
+    const k = (id * c.columns * c.rows + c.columns * 3 - 1) * 3;
+    return { ...f.stats(), all: f.clothView.mesh.count, z: c.now[k + 2], whole: c.now.every(Number.isFinite) };
+  }, [js, seconds]);
+  const start = await after('quay', 0.5), driven = await after('', 1);
+  if (start.all < 3 || start.awake < 2) errors.push(`${start.all} cloths drawn, ${start.awake} awake`);
+  if (Math.abs(driven.truck - start.truck) < 3) errors.push(`the truck went from ${start.truck} to ${driven.truck}`);
+  const held = await after('hold', 1);
+  if (!(held.z > -2)) errors.push(`the flag taken hold of is at ${held.z}`);
+  const calm = await after('calm', 15);
+  // The boat rocks on, and its sail with it.
+  if (calm.awake > 1 || !calm.whole) errors.push(`in still air ${calm.awake} of ${calm.cloths} are awake`);
 }
 
 /** Fur, on a phone's limits: a stroke over the fox leaves its mark and rises again, water darkens it and it shakes itself dry. */
@@ -433,6 +503,8 @@ const PAGES = [
   // Ropes: tow, stern line off, the hook swings; then from the start again.
   { name: 'night-drive', path: 'night-drive/index.html', query: 'tier=phone&view=chase', keys: [], vulkan: true, click: false, after: nightDriveSmoke },
   { name: 'feature-ropes', path: 'features/ropes/index.html', query: 'tier=phone', keys: ['KeyT:900', 'KeyC:500', 'KeyH:500', 'KeyR'], vulkan: true, waitFrames: 2, after: ropesSmoke },
+  // Cloth: through its views, the truck past, then held, and at rest in still air.
+  { name: 'feature-cloth', path: 'features/cloth/index.html', query: 'tier=phone', keys: ['Digit2:300', 'Digit3:300', 'Digit4:300', 'Digit5:600', 'KeyB:300', 'KeyB'], vulkan: true, waitFrames: 2, after: clothSmoke },
   // Fur: every coat, wind, water, then a stroke, wet and dry again.
   { name: 'feature-fur', path: 'features/fur/index.html', query: 'tier=phone&coat=silky', keys: ['KeyW:600', 'KeyS:900', 'KeyR', 'KeyV'], vulkan: true, waitFrames: 2, after: furSmoke },
   // Animated people: walk to the car and get in, with the bones shown, then wave.
@@ -441,12 +513,14 @@ const PAGES = [
   { name: 'feature-sound-space', path: 'features/sound-space/index.html', keys: ['KeyA:500', 'KeyT', 'KeyT', 'KeyM', 'KeyM', 'KeyH', 'Digit5:400'], vulkan: true, waitFrames: 2, after: soundSpaceSmoke },
   // The desk for sound: touched, as it came, and touched again. It has no graphics to wait for.
   { name: 'feature-listening-mix', path: 'features/listening-mix/index.html', query: 'tier=medium', keys: ['KeyT:300', 'KeyB:900', 'KeyR:200'], vulkan: true, waitFrames: 2 },
-  { name: 'feature-sound-studio', path: 'features/sound-studio/index.html', keys: ['KeyB:400', 'KeyB:400', 'KeyS', 'KeyS'], vulkan: true, waitFrames: 2, after: soundStudioSmoke },
+  { name: 'feature-sound-studio', canvas2d: '#sound-spectrum', path: 'features/sound-studio/index.html', keys: ['KeyB:400', 'KeyB:400', 'KeyS', 'KeyS'], vulkan: true, waitFrames: 2, after: soundStudioSmoke },
   // Liquids on a phone's limits: all five, each with a crate dropped in.
   { name: 'feature-liquids', path: 'features/liquids/index.html', query: 'tier=phone', keys: [], vulkan: true, waitFrames: 4, after: liquidsSmoke },
   // Baked light in its garage and room, on and off, at three hours and in a blackout.
   { name: 'feature-baked-light', path: 'features/baked-light/index.html', query: 'tier=phone', keys: [], vulkan: true, waitFrames: 2, after: bakedLightSmoke },
   // The meadow: the grass off and on again, then through all its cameras.
+  { name: 'feature-materials', path: 'features/materials/index.html', keys: [], click: false, vulkan: true, waitFrames: 2, after: materialsSmoke },
+  { name: 'feature-subsurface', path: 'features/subsurface/index.html', keys: [], click: false, vulkan: true, waitFrames: 2, after: subsurfaceSmoke },
   { name: 'feature-grass', path: 'features/grass/index.html', query: 'tier=phone', keys: ['KeyG', 'KeyG'], vulkan: true, waitFrames: 2, after: grassSmoke },
   { name: 'feature-terrain', path: 'features/terrain/index.html', keys: ['Digit3', 'KeyF', 'KeyV', 'Digit2'], vulkan: true, waitFrames: 2 },
   // Shadows & GI: the before/after wipe on and off, then GI flipped off (a post-chain rebuild).
@@ -460,6 +534,16 @@ const PAGES = [
   { name: 'render-lab', path: 'render-lab/index.html', query: 'preset=Low', keys: ['KeyG', 'KeyD'], vulkan: true, waitFrames: 2 },
   // The orchard: 30 kinds grown and their distance pictures taken while it loads.
   { name: 'feature-tree-designer', path: 'features/tree-designer/index.html', query: 'tier=phone', keys: [], vulkan: true, waitFrames: 2 },
+  // Animals from rules: continuous SDF quadruped skin, projected eyes/nose, Froude gait and coat.
+  { name: 'feature-animals', path: 'features/animals/index.html', query: 'tier=phone&species=deer&view=coat', keys: [], click: false, vulkan: true, after: animalsSmoke },
+  // Effects system v1: validated EffectFile presets on WebGPU compute or CPU fallback.
+  { name: 'feature-effects-system', path: 'features/effects-system/index.html', query: 'tier=phone&mode=all12', keys: [], click: false, vulkan: true, after: effectsSystemSmoke },
+  // Take hold of time: deterministic physics replay tape with two crashing cars.
+  { name: 'feature-rewind', path: 'features/rewind/index.html', query: 'tier=phone', keys: [], vulkan: true, waitFrames: 2 },
+  // Supercell storm: seeded wind field, prairie farmstead, barn collapse and funnel.
+  { name: 'feature-storm', path: 'features/storm/index.html', query: 'tier=phone', keys: [], vulkan: true, waitFrames: 2 },
+  { name: 'feature-evening-street', path: 'features/evening-street/index.html', query: 'tier=phone', keys: [], vulkan: true, waitFrames: 2 },
+  // Evening street: weathering, deep setts, portals, refracting glass and 35mm film grade.
 ]
   .filter((p) => !args.only || p.name.includes(args.only))
   .filter((_, idx) => !shardArg || (idx % shardArg[1]) === (shardArg[0] - 1));
@@ -531,7 +615,10 @@ for (const backend of backends) {
   for (const pg of PAGES) {
     const b = await launch(pg.vulkan ? 'vulkan' : 'swiftshader');
     const vp = viewportOverride ?? (pg.vulkan ? { width: 960, height: 540 } : { width: 1280, height: 720 });
-    const ctx = await b.newContext({ viewport: vp });
+    const ctx = await b.newContext({
+      viewport: vp,
+      ...(args.phone === 'true' && { hasTouch: true, isMobile: true, deviceScaleFactor: 1 }),
+    });
     const page = await ctx.newPage();
     const errors = [];
     page.on('pageerror', (e) => errors.push(`pageerror: ${e.message.split('\n')[0]}`));
@@ -579,10 +666,10 @@ for (const backend of backends) {
       if (shots) await page.screenshot({ path: `${shots}/${pg.name}-${backend}.png`, timeout: 240_000 });
       // `--blank` puts the scene out, HUD and loop left running, to see this very check fail.
       if (blank) await page.addStyleTag({ content: 'canvas{filter:brightness(0)!important}' });
-      const scene = await checkScene(page);
+      const scene = await checkScene(page, pg.canvas2d);
       if (scene.state === 'lost') errors.push(`renderer lost: ${scene.why}`);
       if (scene.state === 'blank') errors.push(`blank scene: ${scene.colours} colours, spread ${scene.spread.toFixed(1)}`);
-      if (scene.state === 'none' && pg.vulkan) errors.push('no 3D canvas on the page');
+      if (scene.state === 'none' && pg.vulkan) errors.push(pg.canvas2d ? 'no spectrum canvas on the page' : 'no 3D canvas on the page');
       if (scene.state === 'drawn') console.log(`     scene: ${scene.colours} colours, spread ${scene.spread.toFixed(1)}`);
       const status = errors.length ? 'FAIL' : 'ok  ';
       console.log(`${status} [${backend}] ${pg.name} (${((Date.now() - t0) / 1000).toFixed(1)}s)${info ? ` ${JSON.stringify(info)}` : ''}`);

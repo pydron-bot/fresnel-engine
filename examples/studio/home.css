@@ -37,6 +37,8 @@ button:hover, .button:hover { border-color: var(--dim); }
 .projects { --accent: #6bfadd; }
 .curbside, .tether { padding-top: 32px; border-top: 1px solid var(--line); }
 .tether { --accent: #7fd8ff; }
+.designers { padding-top: 32px; border-top: 1px solid var(--line); --accent: #c9e27a; }
+.designers .starts { align-content: start; }
 .lead { display: grid; gap: 10px; align-content: start; }
 .lead h2 { color: var(--accent); }
 .lead p, .tools p, .note { color: var(--dim); }

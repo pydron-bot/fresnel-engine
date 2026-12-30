@@ -1,5 +1,6 @@
 import { decodeAsset } from '../../../src/experimental/worldAssets';
 import { tileAt, tileKey } from '../../../src/experimental/worldTiles';
+import { hold } from '../touch/hold';
 import { mountHud } from '../../../src/ui/hudRuntime';
 import { SceneMusic } from '../../../tools/editor/music/playback';
 import { nodes } from '../shell/document';
@@ -156,16 +157,7 @@ async function boot() {
       button.setAttribute('aria-pressed', String(down));
       view.key(code, down);
     };
-    button.onpointerdown = (e) => {
-      e.preventDefault();
-      button.setPointerCapture(e.pointerId);
-      press(true);
-    };
-    button.onlostpointercapture = button.onpointercancel = button.onpointerup = () => press(false);
-    button.onkeydown = (e) => {
-      if (e.key === ' ' || e.key === 'Enter') press(true);
-    };
-    button.onkeyup = button.onblur = () => press(false);
+    hold(button, press);
   }
   broken = (e) => {
     if (e === GRAPHICS_LOST) director?.keep();

@@ -80,7 +80,8 @@ export class CurbsideCauseways {
   private readonly low = new Set<THREE.Mesh>();
   private readonly rails: Rail[] = [];
   private readonly pieces: Piece[] = Array.from({ length: PIECES }, () => ({ on: false, still: false, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, rx: 0, ry: 0, rz: 0, turn: 0, wet: false }));
-  private pieceMesh: THREE.InstancedMesh | null = null;
+  private pieceGeo: THREE.BufferGeometry | null = null;
+  private pieceMeshes: THREE.Mesh[] = [];
   private gullMesh: THREE.InstancedMesh | null = null;
   private readonly gulls: Gull[] = [];
   private readonly anglers: { body: Angler; x: number; z: number }[] = [];
@@ -112,7 +113,17 @@ export class CurbsideCauseways {
     if (this.rails.length) {
       const m = new Mesher();
       barrierPiece(m, RAIL / 2);
-      this.pieceMesh = this.pool(m, 'pieces', PIECES);
+      // Plain meshes reuse the static bridge material's shader build instead of compiling a duplicate instanced variant.
+      this.pieceGeo = meshOf(m, this.material, '').geometry;
+      this.pieceMeshes = Array.from({ length: PIECES }, (_, i) => {
+        const mesh = new THREE.Mesh(this.pieceGeo!, this.material);
+        mesh.name = `curbside-causeway-piece-${i}`;
+        mesh.frustumCulled = false;
+        mesh.visible = false;
+        mesh.receiveShadow = true;
+        this.group.add(mesh);
+        return mesh;
+      });
     }
     if (!phone) for (const b of plan.bridges) for (const [k, l] of b.lamps.entries()) if (l.gull) this.gulls.push({ x: l.hx, z: l.hz, rot: k * 1.7, own: k * 2.399 + b.edge, up: -1, fx: 0, fz: 0 });
     if (this.gulls.length) this.gullMesh = this.pool(gull(), 'gulls', this.gulls.length);
@@ -321,7 +332,7 @@ export class CurbsideCauseways {
       for (const r of this.rails) if (r.pieces >= 0 && Math.hypot(r.x - f.x, r.z - f.z) > MENDED) this.mend(r);
     }
     for (const a of this.anglers) a.body.update(f.dt, 0, false, Infinity, true);
-    if (this.pieceMesh) this.fall(f, this.pieceMesh);
+    if (this.pieceMeshes.length) this.fall(f);
     if (this.gullMesh) this.fly(f, this.gullMesh);
     if (f.spray && f.storm > 0.32 && (this.sprayIn -= f.dt) <= 0) {
       this.sprayIn = 0.08 + (1 - f.storm) * 0.22;
@@ -329,7 +340,7 @@ export class CurbsideCauseways {
     }
   }
 
-  private fall(f: CausewaysFrame, mesh: THREE.InstancedMesh): void {
+  private fall(f: CausewaysFrame): void {
     let n = 0;
     for (const p of this.pieces) {
       if (!p.on) continue;
@@ -350,12 +361,13 @@ export class CurbsideCauseways {
         if (p.y < -4) { p.on = false; continue; }
       }
       // What is left standing is a short end of it.
-      mesh.setMatrixAt(n++, M.compose(P.set(p.x, p.y, p.z), Q.setFromEuler(E.set(p.rx, p.ry, p.rz)), S.set(1, p.still ? 0.86 : 1, p.still ? 0.16 : 1)));
+      const mesh = this.pieceMeshes[n++];
+      mesh.position.set(p.x, p.y, p.z);
+      mesh.rotation.set(p.rx, p.ry, p.rz, 'YXZ');
+      mesh.scale.set(1, p.still ? 0.86 : 1, p.still ? 0.16 : 1);
+      mesh.visible = true;
     }
-    S.set(1, 1, 1);
-    mesh.count = n;
-    mesh.visible = n > 0;
-    if (n) mesh.instanceMatrix.needsUpdate = true;
+    for (let i = n; i < this.pieceMeshes.length; i++) this.pieceMeshes[i].visible = false;
   }
 
   private fly(f: CausewaysFrame, mesh: THREE.InstancedMesh): void {
@@ -404,16 +416,17 @@ export class CurbsideCauseways {
   /** Shows one of everything once, so that nothing compiles later. `update` puts it right. */
   showAll(): void {
     for (const m of this.stretches) m.visible = true;
-    for (const m of [this.pieceMesh, this.gullMesh]) if (m) { m.count = 1; m.visible = true; }
+    if (this.gullMesh) { this.gullMesh.count = 1; this.gullMesh.visible = true; }
   }
 
   dispose(): void {
     for (const a of [...this.anglers]) this.leave(a);
     this.group.removeFromParent();
-    for (const m of [...this.stretches, this.pieceMesh, this.gullMesh]) {
+    for (const m of [...this.stretches, this.gullMesh]) {
       m?.geometry.dispose();
       if (m instanceof THREE.InstancedMesh) m.dispose();
     }
+    this.pieceGeo?.dispose();
     this.material.dispose();
   }
 }

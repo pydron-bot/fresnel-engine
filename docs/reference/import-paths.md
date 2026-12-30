@@ -39,15 +39,15 @@ Counted from the [export list](../../scripts/api/api.json) that ships with the p
 | Import path | Supported | Experimental |
 | --- | --- | --- |
 | `fresnel-engine` | 911 | 19 |
-| `fresnel-engine/webgpu` | 478 | 123 |
+| `fresnel-engine/webgpu` | 479 | 126 |
 | `fresnel-engine/characters` | 432 | 19 |
 | `fresnel-engine/vehicles` | 412 | 0 |
-| `fresnel-engine/urban` | 521 | 5 |
+| `fresnel-engine/urban` | 524 | 5 |
 | `fresnel-engine/combat` | 39 | 0 |
 | `fresnel-engine/stylized` | 36 | 0 |
 | `fresnel-engine/offline` | 21 | 0 |
 | `fresnel-engine/vite` | 7 | 0 |
-| `fresnel-engine/experimental` | 0 | 995 |
+| `fresnel-engine/experimental` | 0 | 1,052 |
 
 **Supported** means that the name stays. Before it goes, a release marks it deprecated and says what to use instead. It then keeps working until the next major version. A test fails when a supported name disappears without that notice.
 

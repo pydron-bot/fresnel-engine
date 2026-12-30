@@ -6,6 +6,7 @@
 import * as THREE from 'three/webgpu';
 import { backendFromUrl, bindViewportResize, gpu, tierFromUrlOrDevice } from '../../../src/index';
 import { FACE_MOODS, HAIR_STYLES, someFace, type FaceMood, type HairStyle } from 'fresnel-engine/characters';
+import { setFaceSss } from '../../../src/assets/livelyFaces';
 import { SpeechMeter, speechLike } from 'fresnel-engine/experimental';
 import { FormantVoice } from '../../../src/kits/stylized/index';
 import { STAGE, startLoading } from '../loading';
@@ -55,6 +56,8 @@ let view: View = query.get('view') === 'crowd' ? 'crowd' : 'face', gaze: Look = 
 let yaw = 0.32, pitch = 0.02, far = 1.05;
 const asked = query.get('mood') as FaceMood | null;
 if (asked && FACE_MOODS.includes(asked)) one.motion.mood = asked;
+const sssParam = (query.get('sss') as 'off' | 'wrap' | 'lut' | null) ?? 'lut';
+setFaceSss(sssParam, { strength: 1.0, lightDir: sunWay.clone().normalize() });
 
 // ---- The voice: the engine's own, and what is heard opens the mouth.
 let sound: { voice: FormantVoice; meter: SpeechMeter; next: number; ctx: AudioContext } | null = null;
@@ -106,6 +109,8 @@ const lab = createLab('faces', [
   { kind: 'select', id: 'gaze', label: 'Looks at', value: gaze, options: [{ value: 'you', label: 'You' }, { value: 'finger', label: 'Your finger or mouse' }, { value: 'about', label: 'Nothing much' }], onChange: (v) => { gaze = v as Look; } },
   { kind: 'buttons', label: 'Do something', buttons: [{ id: 'who', label: 'Somebody else', hotkey: 'KeyN', onClick: another }, { id: 'blink', label: 'Blink', hotkey: 'KeyB', onClick: () => one.motion.blink() }] },
   { kind: 'toggle', id: 'lively', label: 'Faces that move', value: true, hotkey: 'KeyL', onChange: (v) => { lively = v; } },
+  { kind: 'select', id: 'sss', label: 'Skin SSS (mm [12, 4, 2.2])', value: sssParam, options: [{ value: 'off', label: 'Off' }, { value: 'wrap', label: 'Wrap' }, { value: 'lut', label: 'Pre-integrated LUT' }], onChange: (v) => setFaceSss(v as 'off' | 'wrap' | 'lut') },
+  { kind: 'slider', id: 'sssStr', label: 'SSS strength', min: 0, max: 2, step: 0.05, value: 1.0, onInput: (v) => setFaceSss(String(lab.get('sss')) as 'off' | 'wrap' | 'lut', { strength: v }) },
 ], { tier });
 lab.setBackend(info.backendName);
 
@@ -192,6 +197,8 @@ await load.done();
 (globalThis as { __fresnel?: unknown }).__fresnel = {
   stats: () => ({ backend: info.backendName, frames, draws: renderer.info.render.drawCalls, triangles: renderer.info.render.triangles, lively: crowd.lively(), shapes: Array.from(one.face.shapes), look: [one.face.lookX, one.face.lookY], mood: one.motion.mood, cost }),
   one, crowd, lab, renderer, scene, camera, setView, wear, another,
+  setSss: (m: 'off' | 'wrap' | 'lut', s = 1.0) => setFaceSss(m, { strength: s }),
+  renderOnce: (dt = 0.016) => { update(dt); renderer.info.reset(); renderer.render(scene, camera); },
   view: (y: number, p: number, d: number) => { yaw = y; pitch = p; far = d; },
   set: (o: { mood?: FaceMood; gaze?: Look; talk?: boolean; lively?: boolean; pointer?: [number, number] }) => {
     if (o.mood) one.motion.mood = o.mood;

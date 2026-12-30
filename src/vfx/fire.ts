@@ -48,7 +48,7 @@ export class FireFx {
   /** Heat haze above flames (needs a scene-colour late layer). */
   haze = false;
   private readonly batch: FxParticleBatch;
-  private readonly lights: FxLightSink | null;
+  private readonly lights: Pick<FxLightSink, 'frameLight'> | null;
   private readonly fires: Fire[];
   private readonly e = fxEmit();
   private rng = 0x51ab37;
@@ -56,7 +56,7 @@ export class FireFx {
   /** Most fires given a light in one frame. */
   maxLights = 4;
 
-  constructor(batch: FxParticleBatch, lights: FxLightSink | null, maxFires = 16) {
+  constructor(batch: FxParticleBatch, lights: Pick<FxLightSink, 'frameLight'> | null, maxFires = 16) {
     this.batch = batch;
     this.lights = lights;
     this.fires = Array.from({ length: maxFires }, () => ({

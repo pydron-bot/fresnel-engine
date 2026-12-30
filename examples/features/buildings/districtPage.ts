@@ -105,7 +105,7 @@ let strength: (dark: boolean) => void = () => {};
 makeGlow();
 
 let recipe = design({
-  kind: (['tower', 'stone', 'garage', 'factory', 'brick', 'apartments', 'shop'].includes(style)
+  kind: (['motel', 'fuel', 'diner', 'hotel', 'row', 'church', 'cabin', 'tower', 'stone', 'garage', 'factory', 'brick', 'apartments', 'shop'].includes(style)
     ? style
     : skyline
       ? 'tower'
@@ -366,8 +366,8 @@ function fit() {
         ? ((recipe.width + 2) * 5.4) / aspect
         : residential
           ? Math.max(Math.hypot(recipe.width, recipe.depth) * 1.85, recipe.storey * recipe.floors * 1.97) * Math.max(1, 0.82 / aspect)
-          : Math.max(20, Math.hypot(recipe.width, recipe.depth) * 1.9, recipe.floors * recipe.storey * 2.5) * Math.max(1, 0.8 / aspect);
-    orbit.target.set(0, recipe.storey * recipe.floors * 0.45, z);
+          : Math.max(20, Math.hypot(recipe.width, recipe.depth + (style === 'fuel' ? 13 : 0)) * 1.9, recipe.floors * recipe.storey * 2.5) * Math.max(1, 0.8 / aspect);
+    orbit.target.set(0, recipe.storey * recipe.floors * 0.45, z+(style==='fuel'?6:0));
     camera.position.set(
       comparison ? 0 : distance * (style === 'shop' ? 0.45 : -0.42),
       distance * (residential ? 0.1 : 0.16) + 1.6,
@@ -543,6 +543,15 @@ function nav() {
     !many && !tower && !ride && { id: 'compare', label: 'Four distances', run: compare(true), on: comparison },
     tower && !skyline && { id: 'house', label: 'Block', run: sidewalk(false), on: !pavement },
     tower && !skyline && { id: 'compare', label: 'Sidewalk', run: sidewalk(true), on: pavement },
+    (style === 'brick' || style === 'garage') && {
+      id: 'collapse',
+      label: 'Collapse',
+      run: () => {
+        query.set('collapse', '1');
+        query.set('seed', String(recipe.seed));
+        location.search = query.toString();
+      },
+    },
     ride && { id: 'house', label: 'Outside', run: ride.leave },
     ride && { id: 'compare', label: 'Drive up', run: ride.up },
     ride && { id: 'village', label: 'Reverse', run: ride.down },
@@ -608,6 +617,17 @@ function settings() {
     drop = (...keys: (keyof Design)[]) => keys.forEach((k) => delete labels[k]);
   if (recipe.kind === 'keys') drop('awning', 'sign');
   else drop('porch', 'pitch');
+  if(recipe.kind==='diner') drop('footprint','floors');
+  if(recipe.kind==='fuel') drop('footprint','awning','floors');
+  if(recipe.kind==='hotel') drop('footprint','awning');
+  if(recipe.kind==='row') drop('footprint','awning','sign');
+  if(recipe.kind==='church') {drop('footprint','awning','sign','floors'); labels.pitch='Roof rise, m';}
+  if(recipe.kind==='cabin') {drop('footprint','awning','sign');labels.pitch='Roof rise, m';labels.porch='Porch, m';}
+  if(recipe.kind==='motel') {
+    drop('footprint','awning');
+    labels.porch = 'Gallery depth, m';
+    labels.sign = 'Roof sign';
+  }
   if (factory) {
     drop('wear', 'footprint', 'sign', 'awning', 'palette', 'floors');
     Object.assign(labels, {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three/webgpu';
 import { attribute } from 'three/tsl';
-import { WorldLift, cullOn, liftOf } from '../src/kits/urban/index';
+import { WorldLift, cullOn, isLifted, liftOf } from '../src/kits/urban/index';
 import { GameCameraRig } from '../src/core/camera';
 import { compileNodeMaterial } from './fixtures/nodeShaders';
 
@@ -159,6 +159,52 @@ describe('WorldLift', () => {
     renderer._renderScene(scene);
     stop();
     expect(seen).toEqual([['quad', true], ['scene', false], ['quad', true], ['scene', false]]);
+    l.dispose();
+  });
+
+  it('writes the same shader for the land of another town, and gives it that town\'s grid', () => {
+    const other = new WorldLift({ minX: -300, minZ: 12, cell: 6, cols: 3, rows: 2, heights: new Float32Array(6) });
+    const plain = (code: string) => code.replace(/\b(NodeBuffer_|buffer)\d+/g, '$1');
+    for (const backend of ['wgsl', 'glsl'] as const) {
+      const codes = [hill(), other].map((l) => {
+        const scene = new THREE.Scene(), renderer = { _nodes: null, _renderScene() {} };
+        l.install(scene, renderer as unknown as THREE.WebGPURenderer);
+        const ground = new THREE.MeshStandardNodeMaterial(), geometry = new THREE.PlaneGeometry(20, 20);
+        geometry.setAttribute('aCell', new THREE.BufferAttribute(new Float32Array(4), 1));
+        l.asGround(ground);
+        const code = [new THREE.MeshStandardNodeMaterial(), ground].map((m) => {
+          const mesh = new THREE.Mesh(geometry, m);
+          scene.add(mesh);
+          const { vertex, fragment } = compileNodeMaterial(mesh, scene, new THREE.PerspectiveCamera(), backend);
+          return plain(vertex + fragment);
+        });
+        l.dispose();
+        return code;
+      });
+      expect(codes[1], backend).toEqual(codes[0]);
+    }
+    const { uFrom, uGrid } = other as unknown as { uFrom: { value: THREE.Vector2 }; uGrid: { value: THREE.Vector3 } };
+    expect([...uFrom.value.toArray(), ...uGrid.value.toArray()]).toEqual([-300, 12, 6, 3, 2]);
+  });
+
+  it('writes the shaders of the hills for a level scene too, which nobody else takes for one on hills', () => {
+    const plain = (code: string) => code.replace(/\b(NodeBuffer_|buffer)\d+/g, '$1');
+    const l = hill(), hills = new THREE.Scene(), level = new THREE.Scene(), bare = new THREE.Scene();
+    l.install(hills, { _nodes: null, _renderScene() {} } as unknown as THREE.WebGPURenderer);
+    WorldLift.level(level);
+    expect([hills, level, bare].map((s) => [liftOf(s) !== null, isLifted(s)])).toEqual([[true, true], [false, true], [false, false]]);
+    for (const backend of ['wgsl', 'glsl'] as const) {
+      const [a, b, c] = [hills, level, bare].map((scene) => {
+        const mesh = new THREE.Mesh(new THREE.PlaneGeometry(20, 20), new THREE.MeshStandardNodeMaterial());
+        scene.add(mesh);
+        const { vertex, fragment } = compileNodeMaterial(mesh, scene, new THREE.PerspectiveCamera(), backend);
+        return plain(vertex + fragment);
+      });
+      expect(b, backend).toBe(a);
+      expect(c, backend).not.toBe(a);
+    }
+    const { grid } = level.userData.levelLift as WorldLift;
+    expect(Math.max(...grid.heights.map(Math.abs))).toBe(0);
     l.dispose();
   });
 

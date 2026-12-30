@@ -1,0 +1,430 @@
+* {
+  box-sizing: border-box;
+}
+:root {
+  color-scheme: dark;
+  background: #0e1a22;
+  color: #e6f0ef;
+  font: 15px/1.35 system-ui;
+  --mint: #91ebce;
+  --edge: #344955;
+  --well: #1b2f3c;
+}
+body {
+  margin: 0;
+  height: 100dvh;
+  display: grid;
+  grid-template-rows: auto auto minmax(300px, 1fr) auto auto;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
+    env(safe-area-inset-left);
+}
+header,
+.line,
+.bar,
+.tools,
+.edit,
+footer,
+form,
+label {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  min-width: 0;
+}
+header,
+.bar,
+.edit,
+footer {
+  padding: 10px 18px;
+}
+h1,
+h2 {
+  font-size: 19px;
+  margin: 0 auto 0 0;
+  letter-spacing: -0.03em;
+}
+.bar {
+  border-top: 1px solid var(--edge);
+  background: #142630;
+}
+button,
+a,
+select,
+input {
+  min-height: 44px;
+  border: 1px solid var(--edge);
+  background: var(--well);
+  font: inherit;
+  font-weight: 550;
+  color: inherit;
+  padding: 0 13px;
+  border-radius: 10px;
+  min-width: 0;
+  touch-action: manipulation;
+}
+button,
+a,
+select {
+  cursor: pointer;
+  white-space: nowrap;
+}
+button:hover,
+select:hover {
+  border-color: var(--mint);
+}
+button:disabled {
+  opacity: 0.4;
+}
+a {
+  color: var(--mint);
+  display: grid;
+  place-items: center;
+  padding: 0 6px;
+  border: 0;
+  background: none;
+}
+.primary {
+  color: #10302b;
+  background: var(--mint);
+  border: 0;
+}
+#roll span {
+  font-size: 22px;
+  vertical-align: middle;
+  color: var(--mint);
+}
+#budget,
+#saved {
+  margin-left: auto;
+  color: var(--mint);
+  font-size: 13px;
+  text-align: right;
+}
+#budget.warn,
+#status.warn,
+#remove {
+  color: #ffc08a;
+}
+main {
+  display: grid;
+  grid-template-columns: 36% minmax(0, 1fr);
+  gap: 2px;
+  background: #2c4450;
+  min-width: 0;
+}
+#plan,
+#view {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  min-height: 0;
+  min-width: 0;
+}
+#plan {
+  background: #102834;
+}
+#paper,
+canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+}
+#paper {
+  background-image: radial-gradient(#466474 1px, transparent 1px);
+  background-size: 21px 21px;
+  cursor: grab;
+}
+#paper:active {
+  cursor: grabbing;
+}
+.tools,
+#aerial,
+#legend,
+#building {
+  position: absolute;
+  right: 10px;
+  top: 10px;
+}
+.tools {
+  left: 10px;
+  right: auto;
+  gap: 3px;
+  top: auto;
+  bottom: 10px;
+}
+.tools button,
+#aerial,
+#legend,
+#building {
+  background: #0c202de6;
+  border-radius: 10px;
+}
+.tools button,
+#prev,
+#next,
+#close {
+  min-width: 44px;
+}
+#legend,
+#building {
+  right: auto;
+  left: 10px;
+  max-width: 65%;
+  padding: 7px 12px;
+  pointer-events: none;
+}
+#legend strong {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+small {
+  color: var(--mint);
+}
+#building {
+  top: auto;
+  bottom: 10px;
+}
+#view[data-ready]:not([data-busy]) #building {
+  display: none;
+}
+.edit {
+  flex-wrap: wrap;
+  background: #142630;
+}
+#address {
+  width: 175px;
+}
+#sign {
+  width: 152px;
+}
+#use {
+  width: 136px;
+}
+#x,
+#z {
+  width: 86px;
+  padding: 0 6px;
+}
+#coords {
+  margin-left: auto;
+}
+#street {
+  flex: 1;
+}
+#pull {
+  flex: 1;
+  accent-color: var(--mint);
+}
+footer {
+  color: #adc4ce;
+  font-size: 13px;
+}
+#saved {
+  white-space: nowrap;
+}
+dialog {
+  width: min(400px, 95vw);
+  border: 1px solid var(--edge);
+  border-radius: 16px;
+  background: #11232e;
+  color: inherit;
+}
+dialog::backdrop {
+  background: #060e16bb;
+}
+dialog label {
+  margin: 16px 0;
+}
+dialog input {
+  flex: 1;
+}
+[hidden] {
+  display: none !important;
+}
+@media (max-width: 880px) {
+  body {
+    font-size: 14px;
+  }
+  header,
+  .bar,
+  .edit,
+  footer {
+    padding: 6px 9px;
+  }
+  header,
+  .bar,
+  .edit,
+  .line {
+    gap: 5px;
+  }
+  button,
+  select,
+  input {
+    padding: 0 8px;
+  }
+  h1 {
+    font-size: 16px;
+  }
+  #budget {
+    font-size: 12px;
+  }
+  #address,
+  #use,
+  #sign {
+    flex: 1;
+    width: 1px;
+  }
+  .edit .line {
+    width: 100%;
+  }
+  #coords {
+    width: auto;
+    margin: 0;
+  }
+  #kind,
+  #size {
+    flex: 1;
+  }
+  .bar {
+    flex-wrap: wrap;
+  }
+  #budget {
+    width: 100%;
+    text-align: left;
+  }
+  #legend {
+    padding: 4px 7px;
+  }
+  #prev,
+  #next {
+    font-size: 18px;
+  }
+}
+@media (max-width: 760px) and (orientation: portrait) {
+  main {
+    grid-template-rows: 50% minmax(0, 1fr);
+    grid-template-columns: 100%;
+  }
+  #view {
+    grid-row: 1;
+  }
+  h1 {
+    font-size: 14px;
+    max-width: 80px;
+    line-height: 1.1;
+  }
+  #status {
+    font-size: 12px;
+  }
+  #saved {
+    font-size: 11px;
+  }
+}
+@media (max-height: 520px) and (orientation: landscape) {
+  body {
+    display: block;
+    overflow: auto;
+  }
+  header {
+    float: right;
+  }
+  .bar {
+    display: block;
+  }
+  #budget {
+    display: block;
+    margin: 4px 0 0;
+  }
+  main {
+    height: 64dvh;
+    clear: both;
+    grid-template-columns: 48% 52%;
+  }
+  .edit .line {
+    width: 48%;
+    flex-grow: 1;
+  }
+}
+
+body:not(.fitting) .rooms,
+body.fitting :is(header, .bar, .edit):not(.rooms),
+body.fitting :is(#paper, .tools, #legend, #aerial, #saved) {
+  display: none;
+}
+#floor {
+  width: 100%;
+  height: 100%;
+  display: block;
+  touch-action: none;
+}
+#floor [data-piece] {
+  cursor: grab;
+}
+#angle {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  background: #0c202de6;
+}
+#area {
+  margin-left: auto;
+  color: var(--mint);
+}
+#px,
+#pz {
+  width: 80px;
+}
+#room {
+  color: var(--mint);
+}
+#detach {
+  color: #ffc39b;
+}
+.rooms.edit .line:last-child {
+  margin-left: auto;
+}
+@media (max-width: 880px) {
+  .rooms.bar select,
+  .rooms.edit .line > * {
+    flex: 1;
+    min-width: 0;
+  }
+  .rooms.edit #piece {
+    flex: 0.8;
+  }
+  .rooms.edit select,
+  .rooms.edit input {
+    width: 1px;
+    flex: 1;
+  }
+  .rooms.bar select {
+    width: 1px;
+    flex: auto;
+  }
+  #area {
+    width: 100%;
+    font-size: 12px;
+  }
+  #x,
+  #z {
+    width: 70px;
+  }
+  .rooms.bar {
+    display: flex;
+  }
+}
+@media (max-height: 520px) and (orientation: landscape) {
+  .rooms.bar {
+    max-width: 49%;
+  }
+  .rooms.edit .line {
+    width: 100%;
+  }
+  body.fitting header {
+    max-width: 50%;
+  }
+}

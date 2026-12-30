@@ -1,5 +1,165 @@
 # Changelog
 
+## 9.0.0-rc.107
+
+### Studio's arrows let go
+
+- **[Studio](https://deeek.org/fresnel-engine/studio/home.html)**: on an iPhone, holding an arrow during play could select it like text, and the walk or the car then went on by itself. Nothing beside a running game can be selected by a long press any more, and a held arrow lets go when the finger lifts, when the phone takes the touch away, when another app comes up and when play ends. Games published from Studio use the same buttons.
+- **The designers are on Studio's front page.** Tree designer, Building designer and Vehicle designer open with one tap and ask which project keeps the model. Before, they were found only under ＋ New inside a project.
+
+## 9.0.0-rc.106
+
+### Curbside starts a sixth sooner
+
+- **Curbside 0.115.0**: about 16 % less time until one can drive, on the first visit and the next, measured on a slowed-down computer in a phone's size. The picture is the same.
+- **[Night drive](https://deeek.org/fresnel-engine/night-drive/index.html)** (experimental): street lamps and the station's canopy shine on the sedan's paint.
+- Engine: materials that differ only in numbers share one shader build more often, textures used inside shader functions can be uploaded beforehand (`prewarmTextures`), and building shaders creates less garbage.
+
+## 9.0.0-rc.105
+
+### An evening street, and a diner from the Fifties
+
+- **[Evening street](https://deeek.org/fresnel-engine/features/evening-street/index.html)** (experimental): a city block at dusk with old brick, a wet street that mirrors the windows and the cars, a bar behind real glass, a mirror that shows the street, and a doorway that opens onto the sea.
+- **[Studio's room designer](https://deeek.org/fresnel-engine/studio/towns.html)** (preview): choose **Fifties** for a diner with red booths, chrome stools, a mint counter with a till, and a glowing cup sign. Your floor plan stays as it is when you change the style, and the new pieces cost a phone less than the plain ones.
+
+## 9.0.0-rc.104
+
+### Your own pictures as materials in Studio, and copies that are not all alike
+
+**[Studio](https://deeek.org/fresnel-engine/studio/index.html)** (preview)
+
+- **My pictures** in the material shelf: put your own texture set on a box, one of its faces or one part of an imported model. Pick a photo, a whole set or a ZIP; Studio sorts color, normal, roughness, metalness, occlusion, height, glow and opacity by their names. Two free sets, brick and deck boards, are there to begin with.
+- **Edit a copy** of any of the 44 shelf materials, with every setting of the surface: clear coat, sheen, transmission, thickness, iridescence and more. The memory a set needs is shown beside it, and a phone leaves the height picture out. Everything travels with a game published as a single file.
+- **[Vary copies](https://deeek.org/fresnel-engine/studio/world.html?world=copies)** gives repeated objects their own color, brightness and wear, by a dice number and with one step to undo. Equal parts are drawn together: a yard with 300 objects of six models needs 127 draws for them instead of 1,450.
+
+## 9.0.0-rc.103
+
+### Build your own town and furnish its rooms in Studio
+
+**Studio** (preview)
+
+- **[Town designer](https://deeek.org/fresnel-engine/studio/towns.html):** choose a highway stop, a small town, a port or a suburb, pull its streets, move, turn and swap the buildings and name the shops. Throwing the dice again keeps what you changed by hand. A copy opens in Curbside's map editor, to drive through; it uses the game's own, simpler buildings.
+- **Room designer:** choose **Fit room** on a building for a furnished diner, a motel room or a cottage behind its door. Move and swap the furniture; the ways through stay clear, and rooms are saved with the town.
+
+**New to try** (experimental)
+
+- **[Take hold of time](https://deeek.org/fresnel-engine/features/rewind/index.html):** two cars crash. Hold time, go back, and brake this time.
+- **[Supercell storm](https://deeek.org/fresnel-engine/features/storm/index.html):** one wind moves the grass, the trees, a flag and a tornado that takes down the barn.
+
+**Corrected:** the start of Curbside 0.114.0 is 4 to 11 % shorter than before it, not 13 to 23 %. The first measurement was made with plainer cars than the game shows.
+
+## 9.0.0-rc.102
+
+### A town beside the highway, rooms to walk into, animals and effects
+
+**[Night drive](https://deeek.org/fresnel-engine/night-drive/index.html)** (experimental)
+
+- Leave I-44 at Exit 195 and drive through a town of 49 houses, with a motel, a diner, shops and street lamps. It is built while you drive, without a loading screen.
+- Deer stand at the edge of the forest in four places.
+- A phone stays within its limits on the whole 343 km: 156 draws at the most, before 197. The brown glow behind the car is gone.
+
+**Curbside 0.114.0**
+
+- Sooner on the road on a phone, and smoother into the next town. On a slowed computer in a phone's size the start takes 4 to 11 % less time.
+
+**New to try** (experimental)
+
+- **[A town from rules](https://deeek.org/fresnel-engine/features/towns/index.html):** three plans for Exit 195 to look at from above and from the street. Walk into the diner and the motel.
+- **[Rooms](https://deeek.org/fresnel-engine/features/rooms/index.html):** furnished rooms made from rules.
+- **[Animals](https://deeek.org/fresnel-engine/features/animals/index.html):** dogs, a horse, a cow, a cat and deer, with coats.
+- **[Effects](https://deeek.org/fresnel-engine/features/effects-system/index.html):** twelve effects from one small format, among them a campfire, a waterfall, steam and a portal.
+
+**Studio** (preview)
+
+- **Effects designer:** start from one of the twelve effects, change its size, colors and behavior, throw the dice, and look at it by day, by night and in rain. In a world it can start when somebody comes near, or when it is tapped or walked into.
+
+## 9.0.0-rc.101
+
+### Design a vehicle in Studio, a better looking night drive, and guides you can try on the page
+
+**Studio** (preview)
+
+- **Vehicle designer:** pick one of 18 kinds, pull its length, roof and wheels, choose paint and trim, drive it through a slalom, put it into your scene or save it as a GLB with its collision box, lamps and levels of detail.
+
+**[Night drive](https://deeek.org/fresnel-engine/night-drive/index.html)** (experimental)
+
+- The other vehicles are the shaped ones now, near and far: sedans, coupes, police, compacts, crossovers, SUVs, minivans, pickups, vans and trucks. The dents over the wheels are gone.
+- The roadside has Missouri's meadows, rock cuts, barns, a creek and wooded hills. Trees, bushes and grass are green in the headlights instead of gray. The black band beside the shoulder is gone.
+- On stronger computers the lamps at two exits cast shadows, and their light bounces.
+- No shader is prepared while driving, and a phone draws 148 to 154 times a frame at Exit 247.
+
+**Curbside 0.113.2**
+
+- A phone on the High picture quality no longer gets a computer's share of memory on the road between two towns, where iOS closed the game. If it is closed in play all the same, the next start is on Automatic and says why.
+
+**[Documentation](https://deeek.org/fresnel-engine/docs/index.html)**
+
+- Search the guides, and run a live example in the page.
+- New chapters on input, picking, cameras, panels, damage, saving, rendering, weather, terrain, effects, rigged models, traffic, road physics, music that adapts, measuring, offline builds, testing and upgrades.
+
+**Engine** (experimental)
+
+- `vehicleRules`: ten bodies with a close level, a new `traffic` level of 3,200 to 6,100 triangles, and a trim color of your own.
+- `createHyperTreeMaterial` for single trees outside a forest. The spruce is fuller and costs more: 1,152, 350 and 138 triangles instead of 756, 194 and 94.
+- `detectDevice` takes an iPhone for a phone also with a mouse or a controller.
+- Cloth over corners no longer shakes itself awake: the cause is gone, on top of the rule from release 100.
+
+**Limits**
+
+- Timed on a Quadro P1000, not on a phone. Around the big interchanges of the night drive a phone was once seen at 195 draws, over the limit of 165.
+
+## 9.0.0-rc.100
+
+### Curbside: drive off at once, without the wait
+
+**Curbside 0.113.1**
+
+- On a phone, what the first road out of town needs is prepared before the rest, behind the loading screen. Setting off at once from the City to Port Sterling met 13 shaders on the road; now it is none in either direction.
+- **Limit:** driven in a software browser. Not yet tried on an iPhone.
+
+**Engine**
+
+- Cloth comes to rest in still air wherever what it hangs on stops. The tarpaulin of a parked truck could tremble for ever and keep the page busy.
+- `ShaderAhead.next` can leave out what another level needs as well, for games that prepare a road before a whole town.
+- Plan: an effects system with a designer in Studio.
+
+## 9.0.0-rc.99
+
+### Forty-four materials, light under the surface, cloth, a sound studio, and buildings that come down
+
+**New pages** (experimental)
+
+- **[Materials shelf](https://deeek.org/fresnel-engine/features/materials/index.html):** 44 finishes in eight families, from marble to rubber, with wear, dust, wetness and frost.
+- **[Light under the surface](https://deeek.org/fresnel-engine/features/subsurface/index.html):** how far light travels inside skin, wax and jade, in millimeters.
+- **[Cloth](https://deeek.org/fresnel-engine/features/cloth/index.html):** flags, washing, awnings, sails and the tarpaulin of a moving truck, in the wind. Cloth far away uses fewer points.
+- **[Sound studio](https://deeek.org/fresnel-engine/features/sound-studio/index.html):** groups, equalizer, compressors, gate, limiter, rooms and echoes, meters, and snapshots that change the whole mix softly.
+
+**Studio** (preview)
+
+- **Material shelf:** put any of the finishes on an object or on one of its parts, by mouse or by touch, and save your own.
+- **Sound desk:** mix sound effects and songs, hear before and after, and save the mix or one channel as a stereo WAV.
+- **Buildings:** seven more kinds that change their dimensions, lights that come on at dusk, and simple ones far away. Cut the supports of the walk-up or the garage, watch the floors fall, and walk over the rubble.
+
+**This site**
+
+- **[The front page](https://deeek.org/fresnel-engine/)** is about half as long on a phone: four games with one Play button each, nine features, Studio and the guides, then the other demos as a list. The milestones have [a page of their own](https://deeek.org/fresnel-engine/milestones/index.html).
+
+**Limits:** tried in a software browser only, on phone and desktop sizes. Collapse knows two kinds of building.
+
+## 9.0.0-rc.98
+
+### Curbside: no more waiting for shaders between towns, after a short rest
+
+**Curbside 0.113.0**
+
+- On a phone, the shaders of the towns nearby are prepared behind the loading screen and whenever nothing moves. City to Port Sterling and back met 23 and 41 of them on the road; after about 20 seconds on the title, the map or at a curb it is none.
+- **Limit:** somebody who drives off at once still meets 13 on the first way out. Not yet tried on an iPhone.
+
+**Engine**
+
+- Render pipelines stay when the last object drawn with them goes, up to 400, so that a place you come back to compiles nothing again. `?keepShaders=0` turns it off.
+- The same shader is written the same way in every world, so that more of them are shared.
+
 ## 9.0.0-rc.97
 
 ### Night drive: traffic to share the road with, cars that crash, a menu that folds away

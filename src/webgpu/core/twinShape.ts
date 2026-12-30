@@ -8,6 +8,7 @@
  */
 import * as THREE from 'three/webgpu';
 import { fxOf, SLOTS, type Slot } from './shaderfx';
+import { isWholeShadowColor } from './shadowCut';
 
 /** What differs between two materials of one shape. Everything else their nodes read is the same object in both. */
 export interface TwinSlots {
@@ -68,6 +69,13 @@ const STOCK = new Set<unknown>(['Basic', 'Lambert', 'Phong', 'Standard', 'Physic
 }).filter(Boolean));
 let stock: object | undefined;
 
+/** Numeric PBR settings that Three.js r186 always reads as uniforms (never branched on `0` vs non-`0`). */
+export const UNIFORM_ONLY_NUMBERS = new Set(['roughness', 'metalness', 'emissiveIntensity', 'envMapIntensity']);
+
+const isPbrStandard = (m: Props): boolean =>
+  m.isMeshStandardNodeMaterial === true || m.isMeshStandardMaterial === true
+  || m.isMeshPhysicalNodeMaterial === true || m.isMeshPhysicalMaterial === true;
+
 const PICTURES = [
   'map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap', 'aoMap', 'bumpMap', 'alphaMap', 'envMap', 'lightMap',
   'specularMap', 'specularColorMap', 'specularIntensityMap', 'displacementMap', 'transmissionMap', 'thicknessMap',
@@ -103,8 +111,13 @@ const turned = (t: unknown) => {
 export function materialShape(material: THREE.Material): string | null {
   const m = material as unknown as Props;
   const said = declared.get(material);
-  // A light's own shadow material is given the nodes of each thing it draws.
-  if (m.isShadowPassMaterial === true) return null;
+  // A light's own shadow material is mutated per mesh with `(colorNode, depthNode, positionNode)` object refs.
+  if (m.isShadowPassMaterial === true) {
+    if (material.transparent || material.alphaHash || Number(material.alphaTest) > 0 || m.alphaTestNode || m.maskNode || m.maskShadowNode) return null;
+    if (isWholeShadowColor(m.colorNode) && !m.depthNode && !m.positionNode) return `shadow-whole|${material.side}|${material.depthWrite}|${material.depthTest}`;
+    const refId = (n: unknown) => (n && typeof n === 'object' ? idOf(n) : '-');
+    return `shadow|${material.side}|${material.depthWrite}|${material.depthTest}|${refId(m.colorNode)}|${refId(m.depthNode)}|${refId(m.positionNode)}`;
+  }
   if (!said && !STOCK.has(material.constructor)) return null;
   const set = fxOf(material);
   const features: string[] = [];
@@ -121,6 +134,7 @@ export function materialShape(material: THREE.Material): string | null {
   for (const [k, value] of Object.entries(m)) {
     if (typeof value === 'function') return null;
     if (typeof value !== 'number' || k === 'version' || k === 'opacity') continue;
+    if (isPbrStandard(m) && UNIFORM_ONLY_NUMBERS.has(k)) continue;
     // three leaves out what does nothing (no clearcoat, no sheen) and hands its own numbers over for each object.
     numbers.push(k in stock ? `${k}${value === 0 ? '-' : '+'}` : `${k}=${value}`);
   }

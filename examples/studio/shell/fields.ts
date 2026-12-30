@@ -99,6 +99,27 @@ export function properties(panel: HTMLElement, project: GameProject, doc: Layout
       ),
     );
   }
+  if (n.effect) {
+    const rule = n.effectRule;
+    const set = (value?: Item['effectRule']) => change('Set effect rule', (o) => {
+      if (value) o.effectRule = value;
+      else delete o.effectRule;
+    });
+    panel.append(choice('Start effect', [
+      ['always', 'Always'], ['near', 'When near'], ['hit', 'When hit'],
+    ], rule?.when ?? 'always', (v) =>
+      set(v === 'near' ? { when: 'near', radius: 4 } : v === 'hit' ? { when: 'hit', seconds: 3 } : undefined),
+    ));
+    if (rule?.when === 'near') {
+      panel.append(numberField('Radius (m)', Number.isFinite(rule.radius) ? rule.radius : 4,
+        (radius) => set({ when: 'near', radius }), 0.5, 0.5, 100),
+        make('p', 'Plays while the player is inside this radius.'));
+    } else if (rule?.when === 'hit') {
+      panel.append(numberField('Duration (s)', Number.isFinite(rule.seconds) ? rule.seconds : 3,
+        (seconds) => set({ when: 'hit', seconds }), 0.5, 0.5, 30),
+        make('p', 'Tap the object in Play or walk into its solid collider. Each hit restarts the effect.'));
+    }
+  }
   const count = subtree(doc, new Set([n.id])).length - 1;
   panel.append(
     textField('Name', label(n), (v) => change('Rename object', (m) => (m.name = v))),

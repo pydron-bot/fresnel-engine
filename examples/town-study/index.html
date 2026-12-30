@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Exit 195 · Fresnel town study</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: #f6f4eb;
+        color: #163734;
+        font:
+          15px/1.4 system-ui,
+          sans-serif;
+      }
+      main {
+        max-width: 1260px;
+        margin: auto;
+        padding: 24px clamp(16px, 3vw, 44px);
+      }
+      header,
+      section,
+      footer,
+      figcaption,
+      nav,
+      aside {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 12px;
+        flex-wrap: wrap;
+      }
+      header {
+        border-bottom: 1px solid #a7b5a5;
+        padding-bottom: 16px;
+      }
+      small,
+      button,
+      figcaption,
+      aside,
+      footer {
+        font:
+          600 12px/1.4 ui-monospace,
+          monospace;
+      }
+      small {
+        text-transform: uppercase;
+        letter-spacing: 0.15em;
+        color: #357466;
+      }
+      h1 {
+        font:
+          normal clamp(30px, 3.7vw, 54px)/1.1 Georgia,
+          serif;
+        letter-spacing: -0.04em;
+        margin: 6px 0 0;
+      }
+      button {
+        padding: 0 16px;
+        min-height: 44px;
+        border: 1px solid #215449;
+        border-radius: 24px;
+        background: transparent;
+        color: #215449;
+        cursor: pointer;
+      }
+      button:last-child {
+        background: #194f47;
+        color: #fff;
+      }
+      button:hover {
+        box-shadow: 0 0 0 3px #12705824;
+      }
+      nav {
+        gap: 8px;
+      }
+      section {
+        padding: 14px 0 18px;
+      }
+      aside {
+        justify-content: flex-start;
+        gap: 8px 16px;
+        font-weight: 500;
+      }
+      i {
+        display: inline-block;
+        vertical-align: middle;
+        width: 20px;
+        height: 6px;
+        border: 1px solid #465e51;
+        background: #f5b15c;
+        margin-right: 6px;
+      }
+      #plans {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 16px;
+      }
+      figure {
+        margin: 0;
+        border: 1px solid #96ad98;
+        background: #eef0e5;
+        border-radius: 12px;
+        overflow: hidden;
+      }
+      figcaption {
+        background: #163e39;
+        color: #ebf0e7;
+        padding: 12px 16px;
+      }
+      strong {
+        font:
+          500 22px/1.3 Georgia,
+          serif;
+      }
+      figcaption span {
+        color: #fcdeac;
+      }
+      svg {
+        display: block;
+        width: 100%;
+        height: clamp(435px, 65vh, 790px);
+      }
+      footer {
+        padding-top: 14px;
+        font-weight: 400;
+        color: #4a6055;
+      }
+      @media (max-width: 810px) {
+        #plans {
+          grid-template-columns: 1fr;
+        }
+        svg {
+          height: clamp(460px, 74svh, 760px);
+        }
+        main {
+          max-width: 520px;
+        }
+        header {
+          gap: 16px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <div>
+          <small>Fresnel &nbsp;/&nbsp; Night Drive &nbsp;·&nbsp; 01</small>
+          <h1>Westbound at Exit 195</h1>
+        </div>
+        <nav>
+          <a href="../features/towns/index.html" style="color: #163e39; font-weight: bold; padding: 12px 0">Explore in 3D ↗</a
+          ><button id="reset">Original three</button><button id="next">Three more &nbsp;↻</button>
+        </nav>
+      </header>
+      <section>
+        <div>Same ground, three street plans</div>
+        <aside>
+          <span><i></i>Main street</span><span><i style="background: white"></i>Side street</span
+          ><span><i style="background: #a8c8b9; height: 12px"></i>Lot</span><span>● Access</span>
+        </aside>
+      </section>
+      <div id="plans" aria-live="polite">Reading the route survey…</div>
+      <footer>
+        <span>I-44 · Westbound up · 0.5 m contours · Peak grades shown</span
+        ><span>USGS elevations · © OpenStreetMap contributors, Overture Maps Foundation</span>
+      </footer>
+    </main>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

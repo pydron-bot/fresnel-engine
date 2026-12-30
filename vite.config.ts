@@ -1,6 +1,6 @@
 import { tetherArenas } from './scripts/tether-arenas.ts';
 import { tetherRoomVersion } from './scripts/tether-room-version.ts';
-import { resolve } from 'node:path';
+import { dirname, relative, resolve } from 'node:path';
 import { readFileSync } from 'node:fs';
 import { defineConfig } from 'vite';
 import { townPlayer } from './scripts/town-player.mjs';
@@ -14,6 +14,41 @@ export default defineConfig({
   root: 'examples',
   base: './',
   plugins: [docsDev(), townPlayer(), tetherArenas(resolve(__dirname, 'examples/tethered')), {
+    // Studio visits three entries for each new project. Resolving the full engine
+    // one module at a time can exhaust Chromium's request queue on return.
+    // Bundle their static code from source. Vite still loads the tools on demand.
+    name: 'studio-entries-dev',
+    apply: 'serve',
+    enforce: 'pre',
+    async load(id) {
+      if (!['home', 'project/page', 'shell/main'].some(entry => id === resolve(__dirname, 'examples/studio', entry + '.ts'))) return;
+      const { build } = await import('esbuild');
+      const result = await build({
+        absWorkingDir: __dirname,
+        entryPoints: [id],
+        tsconfig: 'tsconfig.examples.json',
+        target: 'es2022',
+        format: 'esm',
+        packages: 'external',
+        plugins: [{
+          name: 'defer-to-vite',
+          setup(builder) {
+            builder.onResolve({ filter: /^\./ }, args => {
+              if (args.kind !== 'dynamic-import' && !/\.css$/.test(args.path)) return;
+              const file = resolve(args.resolveDir, args.path);
+              return { path: './' + relative(dirname(id), file).split('\\').join('/'), external: true };
+            });
+          },
+        }],
+        bundle: true,
+        write: false,
+        metafile: true,
+        sourcemap: 'inline',
+      });
+      for (const source of Object.keys(result.metafile.inputs)) this.addWatchFile(resolve(__dirname, source));
+      return result.outputFiles[0].text;
+    },
+  }, {
     name: 'reference-dev',
     configureServer(server) {
       let pages: Map<string, string> | undefined;
@@ -105,6 +140,7 @@ export default defineConfig({
         replayLab: resolve(__dirname, 'examples/replay/index.html'),
         syncLab: resolve(__dirname, 'examples/sync-lab/index.html'),
         directorStudio: resolve(__dirname, "examples/studio/director.html"),
+        townDesigner: resolve(__dirname, 'examples/studio/towns.html'),
         curbsideStudio: resolve(__dirname, "examples/studio/curbside.html"),
         musicStudio: resolve(__dirname, "examples/studio/music.html"),
         studioHome: resolve(__dirname, 'examples/studio/home.html'),
@@ -115,6 +151,7 @@ export default defineConfig({
         studio: resolve(__dirname, 'examples/studio/index.html'),
         roadmap: resolve(__dirname, 'examples/features/roadmap/index.html'),
         hub: resolve(__dirname, 'examples/index.html'),
+        milestones: resolve(__dirname, 'examples/milestones/index.html'),
         tether: resolve(__dirname, 'examples/tether-arena/index.html'),
         tethered: resolve(__dirname, 'examples/tethered/index.html'),
         tetheredEditor: resolve(__dirname, 'examples/tethered/editor.html'),
@@ -139,6 +176,12 @@ export default defineConfig({
         sfxlab: resolve(__dirname, 'examples/vfx-sfxlab/index.html'),
         clusteredLighting: resolve(__dirname, 'examples/clustered-lighting/index.html'),
         features: resolve(__dirname, 'examples/features/index.html'),
+        featMaterials: resolve(__dirname, 'examples/features/materials/index.html'),
+        featSubsurface: resolve(__dirname, 'examples/features/subsurface/index.html'),
+        featVehicles: resolve(__dirname, 'examples/features/vehicles/index.html'),
+        roomStudy: resolve(__dirname, 'examples/room-study/index.html'),
+        featRooms: resolve(__dirname, 'examples/features/rooms/index.html'),
+        featTowns: resolve(__dirname, 'examples/features/towns/index.html'),
         featBuildings: resolve(__dirname, 'examples/features/buildings/index.html'),
         featTrees: resolve(__dirname, 'examples/features/tree-designer/index.html'),
         featClustered: resolve(__dirname, 'examples/features/clustered-lighting/index.html'),
@@ -163,15 +206,23 @@ export default defineConfig({
         featPlanet: resolve(__dirname, 'examples/features/planet/index.html'),
         featFaces: resolve(__dirname, 'examples/features/faces/index.html'),
         featRopes: resolve(__dirname, 'examples/features/ropes/index.html'),
+        featCloth: resolve(__dirname, 'examples/features/cloth/index.html'),
         featFlocks: resolve(__dirname, 'examples/features/flocks/index.html'),
         featFracture: resolve(__dirname, 'examples/features/fracture/index.html'),
         featScans: resolve(__dirname, 'examples/features/scans/index.html'),
         featGroundTracks: resolve(__dirname, 'examples/features/ground-tracks/index.html'),
         featLensLight: resolve(__dirname, 'examples/features/lens-light/index.html'),
-        featSoundSpace: resolve(__dirname, 'examples/features/sound-space/index.html'),
         featListeningMix: resolve(__dirname, 'examples/features/listening-mix/index.html'),
         featSoundStudio: resolve(__dirname, 'examples/features/sound-studio/index.html'),
+        featSoundSpace: resolve(__dirname, 'examples/features/sound-space/index.html'),
         featAnimation: resolve(__dirname, 'examples/features/animation/index.html'),
+        featAnimals: resolve(__dirname, 'examples/features/animals/index.html'),
+        featEffectsSystem: resolve(__dirname, 'examples/features/effects-system/index.html'),
+        featRewind: resolve(__dirname, 'examples/features/rewind/index.html'),
+        featStorm: resolve(__dirname, 'examples/features/storm/index.html'),
+        featEveningStreet: resolve(__dirname, 'examples/features/evening-street/index.html'),
+        townStreet: resolve(__dirname, 'examples/town-study/street.html'),
+        townStudy: resolve(__dirname, 'examples/town-study/index.html'),
         nightDrive: resolve(__dirname, 'examples/night-drive/index.html'),
       },
     },

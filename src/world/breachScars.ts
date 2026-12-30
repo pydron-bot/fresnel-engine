@@ -381,6 +381,7 @@ export function addBreaches(material: THREE.NodeMaterial): void {
   const usesVertexColors = (material as THREE.Material & { vertexColors?: boolean }).vertexColors === true;
   set.add({
     id: BREACH_FEATURE,
+    shape: usesVertexColors ? 'vc' : 'plain',
     slots: {
       color: (prev) => {
         const m = maps.element(int(0)) as N;

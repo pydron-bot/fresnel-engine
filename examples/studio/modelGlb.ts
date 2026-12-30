@@ -10,6 +10,7 @@ export function modelGlb(
   extras: object,
   name: string,
   planted = false,
+  building?: { distant: BufferGeometry; light: Uint8Array },
 ) {
   if (g.attributes.position.count > 65535) throw Error('Too many vertices in this design.');
   const parts: Uint8Array[] = [],
@@ -79,6 +80,49 @@ export function modelGlb(
     bufferViews: views,
     buffers: [{ byteLength: size }],
   };
+  // glTF viewers use the ordinary daytime mesh. Studio can ask the loader for
+  // a second mesh sharing exactly the same material and UV sheet.
+  if (building) {
+    const far = building.distant;
+    far.computeBoundingBox();
+    far.computeVertexNormals();
+    const first = json.accessors.length;
+    json.accessors.push(
+      {
+        ...floats(far.attributes.position.array, 3),
+        min: far.boundingBox!.min.toArray(),
+        max: far.boundingBox!.max.toArray(),
+      },
+      floats(far.attributes.normal.array, 3),
+      floats(far.attributes.uv.array, 2),
+      floats(far.attributes.color.array, 3),
+      {
+        bufferView: view(new Uint16Array(far.index!.array)),
+        type: 'SCALAR',
+        componentType: 5123,
+        count: far.index!.count,
+      },
+    );
+    json.meshes.push({
+      primitives: [
+        {
+          attributes: { POSITION: first, NORMAL: first + 1, TEXCOORD_0: first + 2, COLOR_0: first + 3 },
+          indices: first + 4,
+          material: 0,
+          extras: undefined,
+        },
+      ],
+    });
+    json.images.push({ bufferView: view(building.light), mimeType: 'image/png' });
+    json.textures.push({ source: 1 });
+    Object.assign(json.materials[0], { emissiveTexture: { index: 1 }, emissiveFactor: [0, 0, 0] });
+    Object.assign(json.asset.extras, { fresnelBuildingLod: 1 });
+    json.buffers[0].byteLength = size;
+  }
+  return packGlb(json, parts, views, size);
+}
+
+export function packGlb(json: object, parts: Uint8Array[], views: { byteOffset: number }[], size: number) {
   const text = new TextEncoder().encode(JSON.stringify(json));
   const len = (text.length + 3) & ~3;
   const buf = new ArrayBuffer(28 + len + size);

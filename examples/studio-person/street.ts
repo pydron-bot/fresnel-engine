@@ -1,0 +1,430 @@
+import { createShelfMaterial } from '../../src/experimental/materialsShelf/shelfMaterial';
+import { getMaterialRecipe } from '../../src/experimental/materialsShelf/recipes';
+import * as T from 'three/webgpu';
+import { buildHumanoidRig, humanoidDims, HUMANOID_BONES, type HumanoidBone } from '../../src/assets/humanoid/rig';
+import { buildHumanoidClips } from '../../src/assets/humanoid/clips';
+import { createRouteLocomotion } from '../../src/kits/characters/routeLocomotion';
+import { Surface, smooth, type Pose } from './mesh';
+
+const dims = humanoidDims({ height: 1.7 / 1.77, shoulders: 0.81, limbs: 0.87, hips: 1.04 });
+const clips = buildHumanoidClips(dims, []);
+type Piece = ReturnType<Surface['build']>;
+type Weight = [HumanoidBone, HumanoidBone, number];
+type Ring = [
+  height: number,
+  halfWidth: number,
+  halfDepth: number,
+  centerX: number,
+  centerZ: number,
+  tint?: number,
+];
+const blue = 0x282a42,
+  pine = 0x30493e,
+  peach = 0xcf9274,
+  leather = 0xeee3cb,
+  gum = 0x9d7044;
+
+// Loft contours read in millimetres from the turn sheet. The same profiles
+// lose the small folds, seams and separate fingers at street distances.
+function clothing(level: number) {
+  const high = level === 0,
+    near = level < 2,
+    tiny = level === 3;
+  const g = new Surface(),
+    weights: Weight[] = [];
+  const count = high ? 34 : near ? 12 : tiny ? 6 : 9;
+  const twill: number[] = [];
+  function rings(sign: number, rows: Ring[], weight: (height: number) => Weight, n = count) {
+    const start = g.indices.length;
+    g.grid(
+      n,
+      rows.length - 1,
+      (u, v, i, j) => {
+        const a = (u - 0.5) * 2 * Math.PI;
+        const [h, w, d, x, z, tint = blue] = rows[j];
+        const pleat = tint === blue && !tiny ? Math.sin(4 * a + j) * 1.9 : 0;
+        weights.push(weight(h));
+        return {
+          p: new T.Vector3(
+            sign * (x + (w + pleat) * Math.sin(a)),
+            h,
+            z - (d + pleat) * Math.cos(a),
+          ).multiplyScalar(0.001),
+          color: new T.Color(tint).multiplyScalar(0.92 - 0.08 * Math.cos(a)),
+        };
+      },
+      sign < 0,
+    );
+    if (near && rows[0][5] === undefined) twill.push(...g.indices.splice(start));
+  }
+  const fixed = (key: HumanoidBone) => (): Weight => [key, key, 0];
+  rings(
+    1,
+    [
+      [1060, 114, 74, 0, 0],
+      [1010, 139, 92, 0, -3],
+      [946, 162, 105, 0, 0],
+      [890, 169, 110, 0, 0],
+      [839, 157, 91, 0, 0],
+      [816, 132, 62, 0, 0],
+      [809, 19, 23, 0, 0],
+    ],
+    fixed('hips'),
+  );
+  for (const sign of [1, -1]) {
+    const s = sign === 1 ? 'L' : 'R';
+    const thigh: HumanoidBone = ('thigh' + s) as HumanoidBone,
+      shin: HumanoidBone = ('shin' + s) as HumanoidBone,
+      foot: HumanoidBone = ('foot' + s) as HumanoidBone;
+    const leg = (y: number): Weight =>
+      y > 720 ? ['hips', thigh, 1 - smooth(y, 774, 939)] : [thigh, shin, 1 - smooth(y, 395, 530)];
+    const rows: Ring[] = [
+      [935, 73, 79, 78, 0],
+      [874, 86, 94, 84, -4],
+      [821, 86, 99, 84, -5],
+      [766, 85, 96, 85, 0],
+      [656, 78, 89, 86, 4],
+      [530, 65, 78, 85, 6],
+      [477, 63, 70, 85, 9],
+      [451, 64, 65, 85, 7],
+      [426, 60, 65, 85, 8],
+      [381, 65, 76, 84, -3],
+      [295, 61, 74, 84, -8],
+      [160, 58, 63, 84, -6],
+      [125, 59, 66, 84, -5],
+      [106, 62, 65, 84, -2],
+      [97, 61, 64, 84, -2, 0x1c2133],
+      [91, 61, 65, 84, -3],
+    ];
+    rings(
+      sign,
+      rows.filter((_, j) => near || [0, 2, 4, 6, 9, 11, 15].includes(j)),
+      leg,
+    );
+    rings(
+      sign,
+      [
+        [122, 38, 54, 83, 0, leather],
+        [86, 48, 79, 83, 12, leather],
+        [62, 51, 115, 83, 47, leather],
+        [46, 53, 132, 83, 63, leather],
+        [28, 54, 132, 83, 63, leather],
+        [26, 55, 133, 83, 63, gum],
+        [4, 54, 131, 83, 63, gum],
+        [2, 1, 1, 83, 62, gum],
+      ],
+      fixed(foot),
+    );
+    const hand: HumanoidBone = s === 'L' ? 'handL' : 'handR';
+    const palm = [
+      [879, 18, 18, 195, -5],
+      [815, 21, 25, 201, -5],
+      [789, 22, 35, 211, 0],
+      [748, 21, 38, 215, -2],
+      [732, 18, 34, 215, 0],
+      [near ? 725 : 673, near ? 1 : 14, near ? 1 : 24, 206, 0],
+    ] as Ring[];
+    rings(
+      sign,
+      palm.map(([y, w, d, x, z]) => [y, w, d, x, z, peach]),
+      fixed(hand),
+      near ? 10 : 6,
+    );
+    if (near) {
+      for (let k = 0; k < 4; k++) {
+        const z = k * 18 - 28,
+          y = [687, 670, 663, 671][k];
+        rings(
+          sign,
+          [
+            [751, 9, 9, 214, z, peach],
+            [726, 9, 9, 214, z, peach],
+            [(y + 724) / 2, 8, 8, 210, z, peach],
+            [y + 5, 7, 7, 199, z + 1, peach],
+            [y, 1, 1, 194, z + 2, peach],
+          ],
+          fixed(hand),
+          high ? 12 : 5,
+        );
+      }
+      rings(
+        sign,
+        [
+          [805, 12, 12, 205, 21, peach],
+          [774, 14, 14, 196, 33, peach],
+          [751, 11, 11, 188, 44, peach],
+          [730, 9, 9, 183, 44, peach],
+          [724, 1, 1, 181, 44, peach],
+        ],
+        fixed(hand),
+        high ? 14 : 6,
+      );
+      for (let l = 0; l < (high ? 6 : 4); l++) {
+        g.grid(4, 2, (u, v) => {
+          weights.push([foot, foot, 0]);
+          const y = 94 - l * 7 + (high ? 0 : -l * 3);
+          return {
+            p: new T.Vector3(
+              sign * (83 + (u - 0.5) * 57),
+              y - 7 * v + Math.sin(Math.PI * u) * 7,
+              94 + l * (high ? 13 : 18) + v * 7,
+            ).multiplyScalar(0.001),
+            color: new T.Color(v === 0 ? 0xa58a67 : 0xfff9e7),
+          };
+        });
+      }
+      const seams = [-1, 1];
+      for (const side of seams)
+        g.grid(1, rows.length - 1, (u, v, i, j) => {
+          const [h, w, , , z] = rows[j];
+          weights.push(leg(h));
+          return {
+            p: new T.Vector3(sign * (rows[j][3] + side * (w + 2)), h, z + u * 3).multiplyScalar(0.001),
+            color: new T.Color(0x595368),
+          };
+        });
+      g.grid(4, 3, (u, v) => {
+        const y = 929 - v * (78 + 12 * Math.sin(Math.PI * u));
+        weights.push(['hips', 'hips', 0]);
+        return {
+          p: new T.Vector3(
+            sign * (32 + u * 86),
+            y,
+            -Math.sqrt(1 - ((32 + 86 * u) / 168) ** 2) * (110 + 4 * Math.sin(v * 3)),
+          ).multiplyScalar(0.001),
+          color: new T.Color(v === 0 ? 0x69617a : 0x35344b),
+        };
+      });
+    } else {
+      const arm: HumanoidBone = s === 'L' ? 'upperArmL' : 'upperArmR',
+        lower: HumanoidBone = s === 'L' ? 'lowerArmL' : 'lowerArmR';
+      rings(
+        sign,
+        [
+          [1391, 3, 5, 141, -6, pine],
+          [1342, 46, 61, 162, -6, pine],
+          [1250, 47, 57, 174, -4, pine],
+          [1087, 38, 42, 187, -5, pine],
+          [1027, 39, 40, 192, 0, pine],
+          [835, 29, 31, 203, 0, pine],
+          [814, 27, 30, 205, 0, pine],
+        ],
+        (y) => (y > 1230 ? ['chest', arm, 1 - smooth(y, 1250, 1400)] : [arm, lower, 1 - smooth(y, 1020, 1137)]),
+      );
+    }
+  }
+  if (!near) {
+    rings(
+      1,
+      [
+        [1420, 55, 63, 0, 0, pine],
+        [1383, 148, 77, 0, 0, pine],
+        [1331, 161, 86, 0, 0, pine],
+        [1227, 138, 117, 0, 14, pine],
+        [1100, 119, 84, 0, 0, pine],
+        [973, 155, 102, 0, 0, pine],
+        [965, 150, 97, 0, 0, pine],
+      ],
+      (h) => ['hips', 'chest', smooth(h, 990, 1290)],
+      tiny ? 8 : 14,
+    );
+    rings(
+      1,
+      [
+        [1540, 39, 46, 0, 0, peach],
+        [1391, 47, 57, 0, 0, peach],
+      ],
+      () => ['chest', 'neck', 0.6],
+    );
+    rings(
+      1,
+      [
+        [1691, 2, 3, 0, 0, peach],
+        [1641, 69, 80, 0, 0, peach],
+        [1580, 71, 94, 0, 12, peach],
+        [1518, 65, 89, 0, 21, peach],
+        [1471, 45, 45, 0, 51, peach],
+        [1463, 8, 8, 0, 60, peach],
+      ],
+      fixed('head'),
+      12,
+    );
+    const dark = 0x42291f;
+    g.grid(13, 6, (u, v) => {
+      const angle = (u - 0.5) * 4.9;
+      const f = Math.min(1, Math.sin(v * 3.14) * 1.5 + 0.45);
+      weights.push(['head', 'head', 0]);
+      return {
+        p: new T.Vector3(Math.sin(angle) * 106 * f, 1704 - v * 253, Math.cos(angle) * 123 * f - 12).multiplyScalar(
+          0.001,
+        ),
+        color: new T.Color(dark),
+      };
+    });
+    rings(
+      1,
+      [
+        [1708, 1, 1, 0, 0, dark],
+        [1681, 79, 93, 0, 0, dark],
+        [1633, 92, 103, 0, 0, dark],
+      ],
+      fixed('head'),
+      12,
+    );
+    for (const s of [1, -1])
+      rings(
+        s,
+        [
+          [1585, 13, 5, 31, 101, 0x44342d],
+          [1577, 13, 4, 31, 102, 0x44342d],
+        ],
+        fixed('head'),
+        6,
+      );
+  }
+  const plainCount = g.indices.length;
+  g.indices.push(...twill);
+  const geometry = g.build(
+    new T.MeshStandardMaterial({ vertexColors: true, side: T.DoubleSide, roughness: 0.86 }),
+    'Street clothes',
+    0,
+  ).mesh;
+  if (twill.length) {
+    geometry.geometry.addGroup(0, plainCount, 0);
+    geometry.geometry.addGroup(plainCount, twill.length, 1);
+    const denim = createShelfMaterial({
+      ...getMaterialRecipe('denim'),
+      tileMeters: 0.032,
+      relief: 0.07,
+      baseColor: blue,
+      altColor: 0x434562,
+      accentColor: 0x191b2a,
+    });
+    (geometry as T.Mesh).material = [geometry.material, denim.material];
+  }
+  return { geometry, weights };
+}
+
+export function street(level: number, portrait: Piece[]) {
+  const group = new T.Group(),
+    actor = new T.Group();
+  const rig = buildHumanoidRig(dims);
+  actor.add(rig.root);
+  group.add(actor);
+  const bones = HUMANOID_BONES.map((key) => rig.bones[key] as T.Bone);
+  const skeleton = new T.Skeleton(bones);
+  function bind(mesh: T.Mesh, weights: Weight[]) {
+    const geo = mesh.geometry;
+    const ids = weights.flatMap(([a, b]) => [HUMANOID_BONES.indexOf(a), HUMANOID_BONES.indexOf(b), 0, 0]);
+    geo.setAttribute('skinIndex', new T.Uint16BufferAttribute(ids, 4));
+    geo.setAttribute(
+      'skinWeight',
+      new T.Float32BufferAttribute(
+        weights.flatMap(([, , t]) => [1 - t, t, 0, 0]),
+        4,
+      ),
+    );
+    const part = new T.SkinnedMesh(geo, mesh.material);
+    part.frustumCulled = false;
+    part.name = mesh.name;
+    part.bind(skeleton, new T.Matrix4());
+    group.add(part);
+  }
+  const { geometry, weights } = clothing(level);
+  bind(geometry, weights);
+  const origin = new T.Vector3(0, 1.566, -0.009),
+    scale = 0.94;
+  const head = new T.Group();
+  head.position.copy(origin).sub(rig.bones.head.getWorldPosition(new T.Vector3()));
+  head.scale.setScalar(scale);
+  rig.bones.head.add(head);
+  const moving: Piece[] = [];
+  for (const piece of portrait) {
+    const { mesh } = piece;
+    if (mesh.name === 'Pine jersey' || mesh.name === 'Neck') {
+      const geo = mesh.geometry;
+      geo.scale(scale, scale, scale).translate(origin.x, origin.y, origin.z);
+      const pos = geo.attributes.position,
+        arms = geo.attributes.armWeight;
+      const ties: Weight[] = [];
+      for (let i = 0; i < pos.count; i++) {
+        const y = pos.getY(i),
+          left = pos.getX(i) > 0;
+        const upper = left ? 'upperArmL' : 'upperArmR',
+          lower = left ? 'lowerArmL' : 'lowerArmR';
+        const w = arms?.getX(i) ?? 0;
+        ties.push(
+          w === 1
+            ? [upper, lower, 1 - smooth(y, 1.02, 1.14)]
+            : w > 0
+              ? ['chest', upper, w]
+              : y > 1.4
+                ? ['chest', 'head', smooth(y, 1.4, 1.51)]
+                : ['hips', 'chest', smooth(y, 1, 1.24)],
+        );
+      }
+      bind(mesh, ties);
+    } else {
+      head.add(mesh);
+      moving.push(piece);
+    }
+  }
+  const hair = moving.find((p) => p.mesh.name === 'Chestnut waves')?.mesh.geometry.attributes.position;
+  const rest = level === 0 ? hair?.array.slice() : null;
+  const mixer = new T.AnimationMixer(rig.root);
+  let mode = '',
+    elapsed = 0;
+  let path: ReturnType<typeof createRouteLocomotion> | undefined;
+  function play(key: string, seconds: number, pose: Pose) {
+    if (key !== mode || (key === 'Turn' && (seconds < elapsed || path?.report().done))) {
+      path?.dispose();
+      path = undefined;
+      mixer.stopAllAction();
+      actor.position.set(0, 0, 0);
+      actor.quaternion.identity();
+      for (const name of HUMANOID_BONES) {
+        rig.bones[name].position.copy(dims.offsets[name]);
+        rig.bones[name].quaternion.identity();
+      }
+      elapsed = 0;
+      mode = key;
+      if (mode === 'Turn') {
+        path = createRouteLocomotion(
+          actor,
+          rig,
+          { dims, clips, parts: [], name: 'Study', ground: [] },
+          {
+            points: [
+              { x: 0, z: 0 },
+              { x: 0, z: 0.95 },
+              { x: 0.34, z: 1.95 },
+              { x: 1.5, z: 2.22 },
+              { x: 2.3, z: 2.2 },
+            ],
+            heightAt: () => 0,
+          },
+        );
+      } else if (mode === 'Rest') {
+        rig.bones.upperArmL.rotation.z = 0.106;
+        rig.bones.upperArmR.rotation.z = -0.106;
+      } else mixer.clipAction(clips.find((c) => c.name === mode)!).play();
+    }
+    if (path) {
+      const dt = seconds - elapsed;
+      path.update(dt > path.report().duration ? dt % path.report().duration : dt);
+      actor.position.set(0, 0, 0);
+    } else mixer.setTime(seconds);
+    elapsed = seconds;
+    for (const p of moving) p.pose({ ...pose, turn: 0 });
+    if (rest && hair) {
+      const swing =
+        mode === 'Rest' ? 0 : Math.sin(seconds * (mode === 'Run' ? 10 : 6.28)) * (mode === 'Idle' ? 0.001 : 0.009);
+      for (let i = 0; i < hair.count; i++) {
+        const t = 1 - smooth(rest[i * 3 + 1], -0.14, 0);
+        hair.setX(i, rest[i * 3] + t * t * swing);
+      }
+      hair.needsUpdate = true;
+    }
+  }
+  return { group, play };
+}

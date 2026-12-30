@@ -1,3 +1,4 @@
+import { copyVariation } from '../../src/experimental/copyVariation';
 import { flatPatch, segments, span, stride } from '../../src/experimental/landscape';
 import { box, type SceneNode, type Triple } from '../../src/experimental/scene';
 import { extractGlbMetadata } from '../../src/experimental/assetMetadata';
@@ -48,6 +49,34 @@ function scatter(tile: StudioTile, count: number, seed: number) {
     const kind = r() < 0.7 ? 'pine' : 'rock';
     tile.nodes.push(prop(`${kind}-${tile.x}_${tile.z}-${i}`, kind, x, z, 0.8 + r() * 0.6));
   }
+}
+
+/** Three rings around a gravel path. One cell and one stone geometry. */
+export function stoneGarden() {
+  const tile: StudioTile = { x: 0, z: 0, terrain: flatPatch(), nodes: [] };
+  const r = rng(173);
+  for (let row = 0; row <= segments; row++) {
+    for (let col = 0; col <= segments; col++) {
+      const x = (col / segments - .5) * span, z = (row / segments - .5) * span;
+      const radius = Math.hypot(x, z);
+      const gravel = Math.abs(x + Math.sin(z * .5)) < 1 || Math.abs(radius - 9) < 1;
+      tile.terrain.paint[row * stride + col] = gravel ? 0xd6ba8c : radius < 3 ? 0x5d8073 : 0x758d58;
+    }
+  }
+  for (const [radius, count] of [[4.4, 24], [6.6, 40], [11, 56]]) {
+    for (let i = 0; i < count; i++) {
+      const a = ((i + .5) / count) * Math.PI * 2;
+      const d = radius + r() * .4;
+      const n = prop('stone-' + tile.nodes.length, 'rock', d * Math.cos(a), d * Math.sin(a));
+      n.position[1] = 0;
+      n.surface.color = '#e5ddcb';
+      n.rotation = [0, Math.sin(a/2), 0, Math.cos(a/2)];
+      n.scale = [.6 + r() * .5, .8 + r() * 1.8, .62 + r() * .4];
+      n.variation = copyVariation(n.id, { palette: ['#ffcf97', '#c4c4e4', '#93cacb', '#f3977b'], seed: 17, wear: .3, amount: .8 });
+      tile.nodes.push(n);
+    }
+  }
+  return { name: 'Stone garden', tiles: [tile], spawn: [0, 0] as [number, number] };
 }
 
 /** Nine tiles around the origin: rolling hills, a painted trail across every border and a
