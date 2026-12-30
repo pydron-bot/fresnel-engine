@@ -2,6 +2,32 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-30 — Job 251 DONE · Curbside's start on a phone (`feat/j251-phone-boot` @ `a77cd6af`)
+
+Branched from `origin/main` (`de41734d`, `9.0.0-rc.108`). Measured standalone `dist-curbside/` (`npm run build:curbside`) at Phone WebGL 2 (`844×390`, `4×` CPU throttle) cold first visit and cached second visit on the Quadro P1000, plus Phone WebGPU sanity check.
+
+### Where the seconds went (baseline `4×` CPU Phone WebGL 2, cold `33,711 ms`, warm `33,067 ms`)
+1. **`prewarm`: `13,737–14,017 ms`** (`main-thread build`: **`11,945–12,178 ms`** across `178` `NodeBuilder.build()` calls, `144` pipelines; `compile wait`: `569 ms`; `first frames`: `282 ms`; `GPU wait`: `107 ms`; `hashShaderSource` string-concat FNV-1a was `~234 ms` self-time).
+2. **`fx atlases, see-through, lights`: `6,505–6,565 ms` cold / `6,482 ms` warm** (`5.2 s` of pure `(idle)`!). Root cause: `src/webgpu/core/lateLinks.ts` slept `UNASKED_MS = 1500 ms` **four times sequentially** inside standalone `compileAhead()` calls (`reactGround.prepareSteps` × 3 + `foliage.prepareSteps` × 1) on WebGL 2 without `KHR_parallel_shader_compile`. KTX2 transcoding finished at `13,892 ms` (only `608 ms` after `wait for assets`).
+- Next steps: `world: systems, HUD, wiring` (`2.90 s`), `world: look, edges, collision` (`2.34 s`), `wait for assets` (`2.31 s`), `world: sky` (`1.41 s`, incl. `bakeMoonTexture(512, 256)` ~`520–648 ms` self-time), `page + modules` (`1.34 s`), `world: city builder` (`0.97 s`).
+- Also spotted: `roadShaders.open('phone')` fetched & parsed the `3.8 MB` WGSL-only `shaders/phone.json` (`3,691 ms` download/parse on WebGL 2) even though `ShaderAhead.of` returns `null` on WebGL 2 (`sw.js` still precaches all `49 MB` of `dist-curbside/` in the background for offline use).
+
+### Fixes & Measured Before/After (`4×` CPU, `dist-curbside/`, `0` errors)
+- `src/webgpu/core/lateLinks.ts` + `src/webgpu/core/compileAhead.ts`: registered `LateLinks` per renderer, cleared idle `timer` once empty, exported `flushLateLinks(renderer, sliceMs = 16)`, and drained standalone `compileAhead` passes in short slices instead of sleeping `UNASKED_MS = 1500 ms` each.
+- `examples/curbside-city/main.ts`: guarded `roadShaders?.open(tier)` with `?backend !== 'webgl' && 'gpu' in navigator` so WebGL 2 phones skip main-thread fetch/parse of `3.8 MB` `shaders/phone.json`.
+- `src/webgpu/core/shaderCache.ts`: zero-concat streaming `hashShaderPair()` in `recordBuild()` (byte-identical 16-hex FNV-1a).
+
+| Metric (`4×` CPU, Phone WebGL 2) | Before | After | Delta |
+|---|---:|---:|---:|
+| `fx atlases, see-through, lights` | `6,565 ms` | **`966 ms`** | **`-5,599 ms` (`-85.3%`)** |
+| First visit (cold) | `33,711 ms` | **`29,602 ms`** (`29,114 ms` step dump) | **`-4,109 ms` (`-12.2%`)** |
+| Second visit (warm cached) | `33,067 ms` | **`28,636 ms`** | **`-4,431 ms` (`-13.4%`)** |
+| Phone WebGPU sanity check | `27,764–31,317 ms` | `29,005 ms` (`fx/lights: 1,475 ms`, `168` pipelines, `142` shared) | unchanged / clean |
+
+- **Verified:** `5/5` vitest suites (`28/28` tests, incl. new `flushLateLinks` test in `tests/lateLinks.test.ts`), full 3-tsconfig `npm run typecheck` (`0` errors), `build:curbside` (`11.68 s`), inspected proof `docs/proof/j251/j251_phone_boot_check.jpg` (`70 KB`).
+- **Honest limits:** `prewarm: main-thread build` stayed inside run-to-run variance (`11.9–13.0 s` before vs `12.5–13.5 s` after), so the big remaining win on both WebGL 2 and WebGPU is cutting `NodeBuilder.build()` count across `178` unique material variants (and `sw.js`'s `49 MB` first-visit precache, which still downloads `phone.json` in the worker for offline install).
+- **Next:** **Job 252** (crossing between towns on `rc.108` `de41734d`: `crossing-probe.mjs` + `travel-probe.mjs` 2-lap memory/stutter check).
+
 ## 2026-12-30 — Job 254 DONE · Hair that moves (`mo-game` `feat/j254-hair-motion` @ `89c0794`)
 
 Branched from `feat/mo-on-engine` (`26e8d8e`).
