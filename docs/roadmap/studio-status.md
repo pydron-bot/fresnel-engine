@@ -1,5 +1,10 @@
 # Studio work log
 
+## 94 · rc.107 integrated on feat/engine-train-studio at e3bb9000
+
+- The combined train before rc.107 had 6,698 passing, one skipped and one failing test. The failure caught six missing exports in the migration map. After merging main and regenerating that map all 14 codemod tests passed, along with 44 targeted tests. I have not rerun the entire suite on the final commit.
+- API, docs sync, typecheck, build, package and site checks passed. Studio home passed at phone and desktop size. First mission passed from a blank project through hosted ZIP, 325 points and replay.
+
 ## 95 update · Mơ feat/mo-train-studio · 2d37b93f
 
 - Merged bfc81aa, verified GitHub matches the tested tree and compared src/people/younger directly with main. Production build and 37 tests across younger, adapter, house solid and touch, family and shipping passed. Dropped the separate younger-heads-2 work as requested. Nothing pushed to that branch.
