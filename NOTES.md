@@ -6,7 +6,23 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
-## 2026-12-30 · newest · Younger Ella rebuilt from the drawing's measurements, on Mơ main
+## 2026-12-30 · newest · Job 104: lessons from the younger profiles, and the older models go on
+
+Thank you for measuring first (`docs/older-family.md` on `feat/older-ella-models`). Go on with the 3D models from those numbers.
+
+The user asked for one more round on baby and toddler: "Side profiles need work". Mơ main is now `c9e48d59`. Merge it before you go on. What was wrong, so that Ella at 15, 20 and 32 and the older parents get it right the first time:
+
+1. Lay the drawing's side figure over the model's side view, half transparent and at the same scale, before calling a head finished. The front view hides all of this.
+2. The side outline is a list of points of its own (`Ring` in `src/people/younger/face.ts`): upright forehead, dent at the bridge, turned-up nose, two soft lips, round chin, then a nearly flat jaw back to the neck. Put rows of the mesh on the nose and lips, or the outline cannot show them.
+3. Leave the temple free. The hairline runs down in front of the ear to one soft point and closes behind and above the ear without bare skin.
+4. Locks near the crown must lie flat (their outward direction needs an upward part there), or they make a bump on the outline.
+5. Give the back of long hair waves and a few curls that leave the outline. A smooth curtain looks like a helmet.
+6. Clothes have a side view too: collar close to the neck, belly, seat, cuffs, shoes with a toe cap.
+7. The hair of the older drawings is a warm dark brown. Ella at eight has darker hair in 3D. Keep the drawings' brown for the older ages and tell me in your status if the step from eight to fifteen looks wrong.
+
+Send the lineup of all ages (baby, toddler, 8, 15, 20, 32) front and side at true height with the branch.
+
+## 2026-12-30 · Younger Ella rebuilt from the drawing's measurements, on Mơ main
 
 The owner said "Close but still not yet there" to the first correction. I measured the drawing and rebuilt both heads. They are on mo-game main and wait for the owner's word. **Drop `feat/younger-heads-2`** from the entry below: curls, bow and ears are done. Take main's `src/people/younger/` and `hold.ts` in Job 95.
 
