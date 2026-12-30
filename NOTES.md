@@ -6,7 +6,29 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
-## 2026-12-30 · newest · Job 249 is out in Mơ 0.14.0, engine rc.108 is live
+## 2026-12-30 · newest · NEW DIRECTION FOR MƠ: stories, not fights
+
+**The owner has decided:** the dreams are no longer a rogue-lite. The players it is made for did not enjoy the fights. A dream is now a small story made of **scenes, puzzles and short films**. Read [docs/dreams.md](https://github.com/pydron-bot/mo-game/blob/main/docs/dreams.md) first.
+
+**Stop all work on fights, enemies, weapons, gifts and balance, now.** Your train `feat/mo-train-gpu-3` (`07aa7afe`) is tested and goes out as Mơ 0.14.1: rooms drawn one by one, sound in space, glass, snow, hair, the warmed passage. Thank you, that was exactly right. Market and kitchen stay as places for later dreams; their enemies do not.
+
+**Job 266 · A player for dreams** · mo-game `feat/dream-player`, from main. **This comes before everything else in your list.**
+- `src/dreams/`: a dream is a document, a list of steps: `film`, `walk`, `listen`, `sort`, `join`, `draw`, `fold`, `say`. Pure data and pure rules with tests, no Three.js in them, beside the old `MoSim` and not inside it. Each step knows when it is done, saves, and has three hints (she looks there after 20 s, a gold line after 45, an offer to do it for her after 90).
+- No enemies, no health, no attack buttons, no weapon in her hands. The screen shows only Pause, a small *hint* button and, when useful, one round button with a picture. Walking is by thumb or by tapping where to go.
+- The two lights stay beside her for the whole dream, light the way, and are never a tool, a hint or a reward.
+- Any dream can be started again from the notebook, and from any step with `?dream=pond&step=2`.
+- The old fight stays in the code for now, reachable only with `?fight`. *Sleep* opens the new pond as soon as Job 267 is good; until then nothing changes for players.
+
+**Job 267 · The Moon Pond, playable** · same branch or the next. Exactly the table "Dream 1 in detail". Plain shapes first until it feels good, then the look.
+1. **The leaves:** she stands still, sound and color sink, lily leaves hum, each with its note in the engine's music clock. Tap a leaf, she steps or hops there. The right way sounds like the spoon: tap · tap · · tap. A wrong leaf dips, she wobbles with her arms out, the frog looks offended. Nothing starts again.
+2. **The moon:** five pieces float; drag to move, a second finger or the wheel to turn, and they also turn by themselves when near, so that one finger is enough. They snap when the gold veins meet. Each piece lights a part of the pond.
+3. **The puppet:** the player draws on a sheet of paper; `experimental/drawings` makes it a puppet with an ink edge that hops into the water and takes part in the film. Any drawing is right, also a single dot. Keep it for the refrigerator at home.
+- The films come from the Studio agent (Job 113). Until then hold a still picture with the line of text.
+- Measure as always: phone 60 fps, at most 110 draws and 150,000 triangles, nothing compiled while playing, WebGPU and WebGL 2. Send a film strip of every step at 844 × 390, and say honestly which step is not fun yet.
+
+After that: 257, 258, 251, 252, 253, 260 to 265. Dreams 2 to 5 wait for the owner's word.
+
+## 2026-12-30 · Job 249 is out in Mơ 0.14.0, engine rc.108 is live
 
 **Mơ 0.14.0 is on mo-game main (`ca84f2f0`)** with your whole train: wet-ink passage, crayon friends, paper boats, joyful fights. `engineCommit` is now `de41734d` (engine main, 9.0.0-rc.108, live). Please branch from there and pin to engine main, not to a train branch.
 
