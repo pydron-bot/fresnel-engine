@@ -8,18 +8,6 @@ Open **Publish game**. Studio follows the start scene, tiled world, component sc
 
 The review shows the content size, how many files were left out and the final size with the player. Expand **Included files** to see the input paths and sizes. Presets from [extensions](studio-extensions.md) can add their own settings to that review.
 
-| Preset | Download | How to play |
-| --- | --- | --- |
-| Web page (`web`) | ZIP with HTML and a player script | Extract the files together and serve the folder at any depth. |
-| Installable web app (`pwa`) | ZIP with the same game, icons, manifest and offline worker | Serve over HTTPS or localhost. The start screen says when the game is **Ready to play offline**, and offers **Install** where the browser can. On an iPhone it shows the way through **Share**. |
-| Single file (`single`) | HTML with the player and game embedded | Open locally in a browser that permits scripts in downloaded HTML, or host the file. Mobile file preview apps may only show the markup. |
-
-Use a separate folder per game. Keep all filenames unchanged. Serve JavaScript as JavaScript and `.webmanifest` as `application/manifest+json`. Avoid a host that rewrites every file to HTML or forbids the inline data, styles or scripts your preset uses. Clearing site data removes offline copies.
-
-To update an installable game, publish the same project again and replace the whole folder. A window that is open keeps the version it started with and says that an update is ready. The next launch opens it, with or without a network. Browsers know the installed game by its project. A copy of the project in a second folder of the same address counts as the same app, so make a new project for a different game.
-
-Models and recordings can come to 200 MB together. A phone gives up much earlier: Studio warns from 60 MB. Names and dialogue are displayed as text. [Behaviors](studio-behaviors.md) are project code. Publishing type-checks them and includes their compiled instructions.
-
 ## Play before sending a link
 
 1. Open **Publish game**, choose a preset, then tap **Try on phone** on the download sheet. Everything stays in the browser.
@@ -32,6 +20,20 @@ The preview runs the exported player in an isolated frame. Single-file games use
 Check the actual hosted URL for loading paths, saved checkpoints, installation, offline use and device performance. A large game may need more memory to preview than to download. If graphics fail, use **Restart** above the frame or **Back** to get the files.
 
 To repeat the touch test from the engine checkout, run `node scripts/studio-rehearsal-smoke.mjs`. Set `ROADMAP_SHOTS` to a local directory for screenshots.
+
+## Choose a download format
+
+| Preset | Download | How to play |
+| --- | --- | --- |
+| Web page (`web`) | ZIP with HTML and a player script | Extract the files together and serve the folder at any depth. |
+| Installable web app (`pwa`) | ZIP with the same game, icons, manifest and offline worker | Serve over HTTPS or localhost. The start screen says when the game is **Ready to play offline**, and offers **Install** where the browser can. On an iPhone it shows the way through **Share**. |
+| Single file (`single`) | HTML with the player and game embedded | Open locally in a browser that permits scripts in downloaded HTML, or host the file. Mobile file preview apps may only show the markup. |
+
+Use a separate folder per game. Keep all filenames unchanged. Serve JavaScript as JavaScript and `.webmanifest` as `application/manifest+json`. Avoid a host that rewrites every file to HTML or forbids the inline data, styles or scripts your preset uses. Clearing site data removes offline copies.
+
+To update an installable game, publish the same project again and replace the whole folder. A window that is open keeps the version it started with and says that an update is ready. The next launch opens it, with or without a network. Browsers know the installed game by its project. A copy of the project in a second folder of the same address counts as the same app, so make a new project for a different game.
+
+Models and recordings can come to 200 MB together. A phone gives up much earlier: Studio warns from 60 MB. Names and dialogue are displayed as text. [Behaviors](studio-behaviors.md) are project code. Publishing type-checks them and includes their compiled instructions.
 
 ## Command line and CI
 
