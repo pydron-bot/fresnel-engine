@@ -1,6 +1,6 @@
 /** Without `KHR_parallel_shader_compile`: every program asked for first, looked at after, and nobody waits forever. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { linkLate } from '../src/webgpu/core/lateLinks';
+import { flushLateLinks, linkLate } from '../src/webgpu/core/lateLinks';
 
 /** three's WebGL 2 backend, as far as a program goes: linked, then asked for its result. */
 class Backend {
@@ -67,5 +67,19 @@ describe('linkLate', () => {
     expect(late(backend).check(0)).toBe(true);
     backend.createRenderPipeline('a', []);
     expect(backend.log).toEqual(['link a', 'ask a']);
+  });
+
+  it('flushLateLinks drains queued standalone compiles without waiting UNASKED_MS', async () => {
+    const backend = new Backend();
+    const renderer = { backend } as never;
+    linkLate(renderer);
+    const promises: Promise<unknown>[] = [];
+    for (const name of ['clear', 'stamp', 'decay']) backend.createRenderPipeline(name, promises);
+    expect(backend.log).toEqual(['link clear', 'link stamp', 'link decay']);
+    const flushed = flushLateLinks(renderer, 16);
+    await vi.advanceTimersByTimeAsync(1);
+    await flushed;
+    await Promise.all(promises);
+    expect(backend.log).toEqual(['link clear', 'link stamp', 'link decay', 'ask clear', 'ask stamp', 'ask decay']);
   });
 });
