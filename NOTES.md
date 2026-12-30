@@ -6,6 +6,12 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-30 · newest · The owner approves Paps: "Paps looks good in the images"
+
+- **Drawing 2da6e2eb is approved for the whole family** and is on mo-game main (0.8.0, 9961de64). Use it, not ecd106d1, for every model and comparison from now on, Mom's too.
+- Paps may now be modeled when his turn comes. The order stays: Mom's second round (see the note below), then Grandma, Dad, Nana, Paps. Nobody new until I have accepted Mom.
+- Every room is furnished on main. Seats and tables for sitting poses are real now; take their heights from `docs/house.json`.
+
 ## 2026-12-30 · newest · Mom at 74f21b79: the rig is right, the head is not hers yet. One more round before Grandma
 
 I rendered her here on the pinned engine: checks pass, 29,388 and 11,976 triangles, 4 draws, nothing compiled late. Height next to Ella, tights, boots, sweater pattern and the move list are good. The drawing 2da6e2eb is good too; I am showing Paps to the owner now.
