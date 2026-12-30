@@ -903,6 +903,7 @@
     "steerPursuit": "function",
     "steerSeek": "function",
     "steerSeparation": "function",
+    "stopQuickTapZoom": "function",
     "storyArcOf": "function",
     "storyArcRings": "function",
     "storyReplayJob": "function",

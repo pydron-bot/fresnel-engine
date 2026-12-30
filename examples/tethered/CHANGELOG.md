@@ -6,6 +6,10 @@ The game shows these entries under **What's new**. The Fresnel library has its o
 
 Entry format: `## x.y.z — YYYY-MM-DD — Title`, then `- ` bullet lines (plain text, `**bold**` allowed).
 
+## 0.33.1 — 2026-12-30 — Tap as fast as you like
+
+- Tapping fast on a phone no longer zooms the page.
+
 ## 0.33.0 — 2026-12-26 — Hear where they are
 
 - **3D sound.** Shots, engines and steps come from their own side and are muffled behind walls. With headphones on a computer you hear a shot on its side from its first moment.

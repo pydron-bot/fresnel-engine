@@ -25,6 +25,8 @@ export const BOOKS: readonly string[] = ['phone'];
 const TOGETHER = 6;
 /** Nobody has touched anything for this long, ms... */
 const QUIET_MS = 1500;
+/** ...at the title for longer: whoever wants to play taps soon, and a compile would keep that tap waiting. */
+const QUIET_TITLE_MS = 4000;
 /** ...and between two compiles the page answers for this long, ms. */
 const REST_MS = 400;
 /** Of this town's own pages at least this share must have been asked for by the town: else the book is an old one. */
@@ -98,8 +100,9 @@ export class RoadShaders {
     this.touched = this.d.now();
   }
 
-  /** From here on, whenever nothing moves (`still`) in the town they are in (`map`). */
-  idle(map: () => string | null, still: () => boolean): void {
+  /** From here on, whenever nothing moves (`still`) in the town they are in (`map`), also at the title (`title`). */
+  idle(map: () => string | null, still: () => boolean, title: () => boolean = () => false): void {
+    this.touched = this.d.now();
     this.loaded();
     const { ahead } = this;
     if (!ahead) return;
@@ -112,7 +115,7 @@ export class RoadShaders {
     const look = async (): Promise<void> => {
       const at = map();
       if (!this.ahead) return;
-      if (at && still() && this.d.now() - this.touched >= QUIET_MS) {
+      if (at && still() && this.d.now() - this.touched >= (title() ? QUIET_TITLE_MS : QUIET_MS)) {
         const p = ahead.next(nearestFirst(at));
         if (!p) {
           this.count(ahead, at);

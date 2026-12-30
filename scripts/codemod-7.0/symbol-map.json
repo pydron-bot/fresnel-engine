@@ -1784,6 +1784,7 @@
       "stepVehicle": "fresnel-engine/vehicles",
       "stingerAcross": "fresnel-engine/vehicles",
       "stingerTouches": "fresnel-engine/vehicles",
+      "stopQuickTapZoom": "fresnel-engine",
       "storyArcOf": "fresnel-engine",
       "storyArcRings": "fresnel-engine",
       "storyReplayJob": "fresnel-engine",
