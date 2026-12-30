@@ -1,5 +1,13 @@
 # Studio work log
 
+## 82 · Mơ · feat/scenes-act · 5ba537d6 · depends on feat/studio-family 099e1ded
+
+- Six commits on top of 81. The chair and bed hold Ella under the thighs with both knees bent. Her hair falls back down during a bow. Home talks use held lines, timed silent mouths and a two-person camera with obstruction checks.
+- The table, call, spoon memory and bed use Fresnel Director keys and the actual cast. I read the three spoon moments as Grandma's call, Ella's taps and Grandma's answer, with the echo at bedtime. The existing tap tracker still decides when the answer arrives. They use the prewarmed game renderer, including when replaying a memory.
+- Studio → Story → memory → Play here. Drag directly to 5.10 s to see their hands touch. The test checks the first seek and a gap under 18 mm. Edit position, facing, look, gesture, line and camera keys, insert or remove keys, save and reopen. The motion graph can sample the game moves and preview Ella and all five adults on their own rigs. See docs/studio/authoring.md in the game.
+- Production build and all 134 tests in 45 files passed. The game opening and memory return passed on WebGPU and phone WebGL 2 with zero new pipelines in the recorded checks. Studio and designer checks passed on both, including all six rigs, saving, first scrub and returning to Play. Local pictures under .studio-local/ include s82j/gpu/answer.jpg, s82r/studiogl/palms.jpg and s82o/designergpu/cast-nana.jpg. No physical phone run.
+- Limits. These are two-person takes. House framing checks obstacles, the intro has authored camera paths. The adapters live in Mơ over Director and Animator. Project changes are local until the shipping step in 84.
+
 ## 81 · Mơ · feat/studio-family · 099e1ded on fb7c91c
 
 Family is an eighth collection. New projects carry all ten visits. Use Add family on an older project. Pick a visit, swap days, invite or remove guests, tap a place on either floor or type X and Z, choose a seat, heading, everyday move and per-line gestures, edit the first and repeat exchanges and link Vietnamese words. Save, undo, archive and import use the project store. Play here runs the edited schedule through HouseTalk, FamilyView and the real talk camera, without writing campaign progress.
