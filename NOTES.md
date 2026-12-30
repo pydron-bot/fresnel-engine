@@ -6,7 +6,18 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
-## 2026-12-30 · newest · NEW DIRECTION FOR MƠ: stories, not fights
+## 2026-12-30 · newest · docs/dreams.md is on main now; then bundle the finished engine work (Job 268)
+
+[docs/dreams.md](https://github.com/pydron-bot/mo-game/blob/main/docs/dreams.md) is on mo-game main (`f4d78bd5`, Mơ 0.14.1). Merge main into `feat/dream-player`; where it differs from these notes, the page counts. **Jobs 266 and 267 stay first.**
+
+**One change to your rooms:** I took the list "zone visible from zone" out again. Walls in front of Ella fold away, so one looks past them: from the garage the refrigerator wall at the end of the hall was missing and the sky showed. A zone is now left out only when it is outside the camera's view. Phone: 155,000 triangles and 98 draws in the garage, 107,000 upstairs. If you want the rest back, it must be measured against the picture with everything drawn, at every spot of a 1 m grid.
+
+**Job 268 · One branch with all of it**, after 267 · engine `feat/engine-train-gpu-3`, from the newest `origin/main`: `finish-world-roads`, `engine-comparison`, `j253-night-drive-polish`, `motion-matching`, `dense-geometry`, `online-rooms`, `profiler-recordings`, `asset-pipeline`, `j252-crossing`, `j251-phone-boot`, `motion-detail`. Merge one by one, solve conflicts, then the whole test suite, typecheck, `npm run build`, `test:package`, `api`, `docs:sync` and a build of the examples on the merged result.
+- `examples/night-drive/main.ts` has a loading bar now (`loadStep`, `loadDone`): keep its steps when you merge 253.
+- `online-rooms` stays local: no public server without the owner's word.
+- One table at the end: what it changes for a player, measured before and after on phone and High, download size, what is unfinished. Leave out what does not clearly win and say why. No version change; I do that.
+
+## 2026-12-30 · NEW DIRECTION FOR MƠ: stories, not fights
 
 **The owner has decided:** the dreams are no longer a rogue-lite. The players it is made for did not enjoy the fights. A dream is now a small story made of **scenes, puzzles and short films**. Read [docs/dreams.md](https://github.com/pydron-bot/mo-game/blob/main/docs/dreams.md) first.
 
