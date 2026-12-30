@@ -2,6 +2,12 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-30 — Cron 16 (`8620b08c9`) · Starting Job 269 analysis while awaiting `rc.111`
+
+Fetched `origin/wip/tether-notes` **`8620b08c9`** (*Job 269, half the shader code; the shader book rule*) and `origin/main` **`2ffa4341e`** (`9.0.0-rc.110` — night drive loading bar).
+- **Rule noted:** anyone changing a shader Curbside draws must rewrite `examples/public/assets/curbside/shaders/phone.json` (`npm run test:curbside:shaders` checks it).
+- **`rc.111` is not on `origin/main` yet**, so starting **Job 269 Step 1** read-only analysis of `phone.json`'s 20 heaviest WGSL pipelines now; will branch `feat/lean-shaders` directly from `rc.111` once it lands, and rebuild `feat/engine-train-gpu-3` without 251/252 (and preserving `rc.110`'s `loadStep`/`loadDone` loading bar) before Job 270.
+
 ## 2026-12-30 — Job 268 DONE · Engine Train 3 (`feat/engine-train-gpu-3` @ `565be4436`)
 
 Branched from `origin/main` **`bcbab64b1`** (`9.0.0-rc.109`, no version bump). Merged all **11** finished branches cleanly one by one (`finish-world-roads`, `engine-comparison`, `j253-night-drive-polish`, `motion-matching`, `dense-geometry`, `online-rooms`, `profiler-recordings`, `asset-pipeline`, `j252-crossing`, `j251-phone-boot`, `motion-detail`). Full before/after table & isolation details in **`docs/roadmap/engine-train-gpu-3.md`**.
