@@ -1,3 +1,4 @@
+import {allItems} from '../logic/session';
 import type { ProjectContents } from '../../../src/experimental/projectStore';
 import { projectRef } from '../../../src/experimental/projectManifest';
 import { button, choose, make } from '../project/sheet';
@@ -23,7 +24,7 @@ export async function tryGame(source: ProjectContents) {
     manifest: { ...source.manifest, entry: projectRef(source.manifest.documents[id].kind, id) },
   });
   const game = JSON.parse(compiled.json);
-  if(game.behaviors && !(await (await import('../behavior/permission')).permit(source.manifest.id,game.layout.nodes)))return;
+  if(game.behaviors && !(await (await import('../behavior/permission')).permit(source.manifest.id,allItems(game.layout,game.stages))))return;
   if (game.mission) game.mission.previewAt = 0;
   const { blob } = await buildSite(
     { id: source.manifest.id, name: source.manifest.documents[id].name },

@@ -109,7 +109,7 @@ const open = (id: string) =>
   });
 
 /** Without an editor of their own: they open in the workspace. */
-const workspaceKinds = ['entities', 'hud', 'motion', 'model-setup', 'behavior'];
+const workspaceKinds = ['entities', 'hud', 'motion', 'model-setup', 'behavior', 'logic'];
 const playable = ['curbside-map', 'tether-map', 'campaign'];
 const play = (id: string) =>
   act(async () => {
@@ -276,7 +276,7 @@ const GROUPS: [string, string[]][] = [
   ['Missions', ['campaign', 'studio-mission']],
   ['Scenes and prefabs', ['scene', 'entities', 'prefab']],
   ['Interfaces', ['hud']],
-  ['Behaviors', ['behavior']],
+  ['Behaviors', ['behavior','logic']],
   ['Motion and models', ['motion','model-setup']],
   ['Music', ['music']],
   ['Mixes', ['studio-mix']],

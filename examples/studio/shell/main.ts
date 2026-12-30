@@ -633,6 +633,10 @@ async function boot() {
       });
       return;
     }
+    if(entry.kind==='logic'){
+      run(async()=>(await import('../logic/editor')).editLogic(p,id));
+      return;
+    }
     if(entry.kind==='behavior'){
       const names=layout?nodes(layout).filter(n=>n.behavior?.ref===projectRef('behavior',id)).map(n=>n.name??n.id):[];
       run(async()=>(await import('../behavior/editor')).editBehavior(p,id,undefined,names));
@@ -748,7 +752,7 @@ async function boot() {
       b.title = title ?? 'Nothing here';
     }
     const entries = Object.entries(m.documents).filter(
-      ([, d]) => localKinds.includes(d.kind) || d.kind === 'motion' || d.kind==='behavior' || d.kind===missionKind || d.kind==='studio-story' || sync.editorFor(d.kind),
+      ([, d]) => localKinds.includes(d.kind) || d.kind === 'motion' || d.kind==='logic' || d.kind==='behavior' || d.kind===missionKind || d.kind==='studio-story' || sync.editorFor(d.kind),
     );
     const local = entries.filter(([, d]) => localKinds.includes(d.kind));
     // A game that starts with a mission is edited here in the mission's own scene.
@@ -866,14 +870,22 @@ async function boot() {
   }).observe(el('pad'));
   let playHud: HudDocument | undefined, overlay: ReturnType<typeof mountHud> | undefined;
   let score: MusicDef | undefined, soundtrack: SceneMusic | undefined;
+  let monitor:import('../logic/editor').SignalMonitor|undefined;
+  let liveItems:Item[]=[];
   const liveCode=el<HTMLButtonElement>('liveCode');
   liveCode.onclick=async()=>{
     if(!playing||!layout)return;
-    const active=nodes(layout).filter(n=>n.behavior);
+    const active=liveItems.filter(n=>n.behavior);
     const refs=[...new Set(active.map(n=>n.behavior!.ref))];
     const ref=refs.length===1?refs[0]:await choose('Edit in Play','Choose a behavior.',refs.map(r=>({value:r,label:p.manifest.documents[parseProjectRef(r)!.id].name})));
     if(!ref)return;
     try{
+      const graph=active.find(n=>n.behavior?.ref===ref)?.behavior?.program.graph;
+      if(graph&&monitor){
+        await (await import('../logic/editor')).editLogic(p,parseProjectRef(ref)!.id,{monitor,file:graph});
+        canvas.focus();
+        return;
+      }
       const objects=active.filter(n=>n.behavior!.ref===ref).map(n=>n.name??n.id);
       const result=await (await import('../behavior/editor')).editBehavior(p,parseProjectRef(ref)!.id,view.replaceBehavior,objects);
       if(result!==undefined){changedDuringPlay=true;log(result);warn(result);}
@@ -894,7 +906,7 @@ async function boot() {
     soundtrack?.dispose();
     soundtrack = undefined;
     playing = false;
-    liveCode.hidden=true;
+    liveCode.hidden=true;monitor=undefined;liveItems=[];
     document.body.classList.remove('playing');
     play.textContent = '▶ Play';
     el('pad').hidden = true;
@@ -945,6 +957,7 @@ async function boot() {
     if (!layout && !designer.active) return;
     try {
       const approvedLayout=layout;
+      const route:import('../logic/session').Route={};
       view.endPatrol();
       if (components.active && layout) checkGuards(nodes(layout));
       if(components.active&&components.codeIssue)throw Error(components.codeIssue);
@@ -953,11 +966,32 @@ async function boot() {
         if(asking)return;
         asking=true;
         try{
-          if(!await (await import('../behavior/permission')).permit(p.id,nodes(layout)))return;
+          liveItems=nodes(layout);
+          let approval=liveItems;
+          if(liveItems.some(n=>n.behavior?.program.graph)){
+            const {targets,allItems}=await import('../logic/session');
+            monitor=new (await import('../logic/editor')).SignalMonitor();
+            route.trace=monitor.send;
+            route.entered=(name,scene)=>{
+              liveItems=nodes(scene);
+              liveCode.hidden=!liveItems.some(n=>n.behavior);
+              liveCode.textContent=liveItems.some(n=>n.behavior?.program.graph)?'Wires':'Code';
+            };
+            if(targets(layout).size){
+              const snapshot=p.contents();
+              snapshot.manifest.entry=projectRef('entities',current);
+              const game=JSON.parse((await (await import('../publish/game')).prepareGame(snapshot)).json) as import('../publish/game').Game;
+              route.first=game.first;
+              route.stages=game.stages;
+              approval=allItems(layout,game.stages);
+            }
+          }
+          if(!await (await import('../behavior/permission')).permit(p.id,approval))return;
         }finally{
           asking=false;
         }
         if(pending||playing||approvedLayout!==layout)return;
+        liveCode.textContent=liveItems.some(n=>n.behavior?.program.graph)?'Wires':'Code';
         liveCode.hidden=false;
       }
       drawer();
@@ -974,7 +1008,12 @@ async function boot() {
         log('Play interface');
         return;
       }
-      const course = layout && courseOf(layout);
+      let course = layout && courseOf(layout);
+      const entered=route.entered;
+      if(entered)route.entered=(name,scene)=>{
+        course=courseOf(scene);
+        entered(name,scene);
+      };
       const trail = course && !course.car;
       let testing = false,
         over = false;
@@ -991,7 +1030,7 @@ async function boot() {
           view.home();
           lost.textContent = 'That was the edge. Back at the start.';
         }
-      }, undefined, undefined, components.active, !!trail);
+      }, undefined, undefined, components.active, !!trail,route);
       if (car === undefined) return;
       if (score) {
         soundtrack = new SceneMusic(score);
@@ -1113,6 +1152,8 @@ async function boot() {
       { label: 'Fleet workshop', value: 'fleet', note: 'Shared vehicle and police variant' },
       { label: 'Night watch', value: 'watch', note: 'Slip past two guards to the gold gate' },
       { label: 'Lift ride', value: 'lift', note: 'Step on a platform and edit its script' },
+      { label:'Bell walk',value:'bell',note:'Wire a rising gate without code' },
+      { label:'Logic graph',value:'logic',note:'Connect events and actions for a Behavior' },
       { label: 'Key walk', value:'keygate',note:'A gate prefab, a key and editable TypeScript' },
       { label: 'TypeScript behavior', value:'behavior',note:'Write a component in the project' },
       { label: 'Motion graph', value: 'motion', note: 'States, blends and imported clips' },
@@ -1134,6 +1175,8 @@ async function boot() {
     if (kind === 'motion') return run(async () => (await import('../motion/editor')).editMotion(p));
     if (kind === 'watch') return components.watch();
     if (kind === 'lift') return components.lift();
+    if(kind==='bell')return components.bell();
+    if(kind==='logic')return run(async()=>(await import('../logic/editor')).editLogic(p));
     if(kind==='keygate')return components.gate();
     if(kind==='behavior')return run(async()=>(await import('../behavior/editor')).editBehavior(p));
     if (kind === 'park') return components.park();
@@ -1291,7 +1334,7 @@ async function boot() {
   if (import.meta.env.DEV && params.has('check')) Object.assign(window, { studioMemory: view.memory });
   const initial = current;
   run(pull);
-  if (['motion', 'model-setup','behavior'].includes(p.manifest.documents[initial]?.kind)) visit(initial);
+  if (['motion', 'model-setup','behavior','logic'].includes(p.manifest.documents[initial]?.kind)) visit(initial);
   // Straight from Studio home into a designer, once: a reload shows the project.
   const wanted = params.get('design');
   if (wanted) {
