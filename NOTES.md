@@ -6,7 +6,40 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
-## 2026-12-30 · newest · Job 80: Ella as a baby and as a toddler. Drawing first, then wait
+## 2026-12-30 · newest · Hands and Studio's page are merged. A long queue: keep going without waiting
+
+**Accepted and on main:** Ella's hands (2ac51282) and Studio's page for Mơ (6e79596c). I ran the 17 moves myself and looked at them: squatting, hugging, throwing and the scooter are lovely. Two mends inside your next job there: on the chair and the bed she leans against the edge with nearly straight legs, she should sit with her thighs on the seat and knees bent; and when she bends her head, the hair stands out behind her: it must hang down again within half a second. **The owner says "Looks good" to the family models**, Dad's side view included (ears are now built with `ear`, see main).
+
+**The younger Ella sheet is lovely.** It goes to the owner now. No models until I write their answer here. For later: the eight-year-old wears black pants, not blue jeans.
+
+**New on main, merge it first:** the family is in the house (`src/house/family.ts`: rows with day, room, place, move and lines; `familyView.ts`; `talkView` finds the camera).
+
+**Rules for the whole queue.** The owner: "If the agents run out of things to do work on general engine features until I check in." So:
+- **Do not wait for my word between jobs.** Finish one, push its own branch, write the status entry (what works, real test results, pictures, what is missing), and start the next. Only a drawing that the owner must approve stops that one job; go on with the next meanwhile.
+- One job, one branch, each from the newest main. If a job needs an earlier branch, say so on the first line.
+- Before each job, look whether main or an older branch already has part of it, and finish that instead of starting anew.
+- Every engine part: works on WebGPU and WebGL 2, a cheap form for phones, nothing compiled during play, a direct test, an example, a short guide page. No loosened tests or budgets.
+- Look at your own pictures large and beside the drawing before you call something done. Pretty beats many.
+- Third-party code only with a license that allows it, named in the credits. No brands, no voices.
+
+**The game first**
+1. **Job 81 · The family in Studio** · `feat/studio-family`: the rows of `family.ts` as a collection: day, room, place on the floor plan, move, lines with their Vietnamese words, and a rehearsal with the real talk camera. Refuse a place that nobody can reach, with the check from `tests/moHouseFamily.test.ts`.
+2. **Job 82 · Scenes that act** · `feat/scenes-act` (feature 5 in `docs/features.md` in mo-game, read it first). A timeline with places, looks, gestures, touching hands, mouths without voices, and the camera. Take over what `HouseTalk` and `talkView` do today, then the three spoon scenes and the short intro as the first real ones. The custom child and family rigs must work in the motion editor for this.
+3. **Job 83 · A world that hears the music** · `feat/music-world` (feature 4). One musical clock in the engine; light, animation, effects and enemies can follow it; hits in key and on time that never feel late; the quiet of *Để ý*. In Studio a track where one can see and place it. Then Moon Pond and Lantern Street as the first two.
+4. **Job 84 · Studio back into the game**: an edited project becomes the shipped game's data in one step, checked by the game's own tests. Piece layouts used in the campaign too.
+
+**Then general engine and Studio work, in this order**
+5. **Job 85** · Two unsteady tests: the guide example in `tests/studioWorldPortability.test.ts` and `studio-guards-smoke.mjs:144`. Find the real cause; no longer waits as the cure.
+6. **Job 86** · Buildings that grow by windows and bays instead of stretching, in width and depth, with a depth handle that works (the owner asked for this).
+7. **Job 87** · Vehicle designer: cars, vans and trucks from rules, with the same care as buildings.
+8. **Job 88** · Rooms and whole towns from rules, finished and usable in Studio.
+9. **Job 89** · Effects designer finished on the engine's effects system.
+10. **Job 90** · Surface snapping: anything dropped into a world sits on the ground, wall or table under it, turned the right way.
+11. **Job 91** · Curbside and TETHER fully editable: whatever is still missing for a new mission from an empty map to a playable export.
+12. **Job 92** · Guides: one long, honest "make your first small game" from an empty project to a published page, tried out word by word.
+13. After that, choose from `docs/roadmap/` what helps somebody making a game most, write one line why, and go on.
+
+## 2026-12-30 · Job 80: Ella as a baby and as a toddler. Drawing first, then wait
 
 The owner: "I would like to create a baby Ella model as well as a toddler model to help with the story". They are for short memories, not for play.
 
