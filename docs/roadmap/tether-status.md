@@ -2,7 +2,7 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
-## 2026-12-30 — Jobs 266 & 267 DONE · Dream Player & playable Moon Pond (`mo-game` `feat/dream-player` @ `416ea9a`)
+## 2026-12-30 — Jobs 266 & 267 DONE · Dream Player & playable Moon Pond (`mo-game` `feat/dream-player` @ `30e1bde`)
 
 Branched from `mo-game` `origin/main` (`ca84f2f`, Mơ `0.14.0`, pinned to `de41734d` `rc.108`). Zero fight/enemy/weapon/balance work. Note: `docs/dreams.md` was not yet on `mo-game` `origin/main` or any remote branch; built strictly from `NOTES.md` (`9db87c8d3`).
 - **Job 266 — Pure dream player (`src/dreams/{types,rules,pond,index}.ts`):** zero Three.js imports; supports `film | walk | listen | sort | join | draw | fold | say`, versioned saves (`mo.dreamSave.v1.*`), notebook restart (`The Moon Pond` button in `src/house/ui.ts`), deep-link `?dream=pond&step=N`, progressive hints (`20 s` look, `45 s` gold line, `90 s` offer to help), and `?fight` / legacy default kept untouched until Job 267 is approved. Boot dispatcher `src/entry.ts` keeps Moon Pond tiny (`32.3 kB` / `10.5 kB` gzip) and leaves `src/gate.ts` password intact (line 81 imports `./entry`).
@@ -15,7 +15,7 @@ Branched from `mo-game` `origin/main` (`ca84f2f`, Mơ `0.14.0`, pinned to `de417
   - **WebGPU:** `31–38` draws (`≤ 110`), `18,047–18,495` tris (`≤ 150,000`), **`compiledAfterStart: 0`** across all 5 steps (`puppetTris: 168`).
   - **WebGL 2:** `31–38` draws, `18,047–18,495` tris, **`compiledAfterStart: 0`** across all 5 steps.
   - `tsc --noEmit` `0` errors, `vite build` `6.76 s`, **full `54/54` test files (`192/192` tests)** passing (incl. `tests/dreamPlayer.test.ts` `5/5`).
-- **Honest critique (what is not fun yet):** (1) the 5 moon pieces are identical pentagons rather than interlocking pie-slice wedges that close into a seamless round moon; (2) the `"Draw a friend for the pond."` caption sits behind the bottom edge of the parchment sheet on `844×390`; (3) Ella's wrong-leaf wobble tilts her body but could throw both arms out wider with outward leaf ripple rings; (4) `opening`/`ending` hold placeholder stills + text awaiting Studio Job 113 films and `docs/dreams.md`.
+- **Honest critique (what is not fun yet):** (1) **Fixed in follow-up polish** — the 5 moon pieces are now interlocking 72° curved wedges with glowing gold radial kintsugi seams closing into a seamless round full moon, and `"Draw a friend for the pond."` now sits cleanly inside the top of the parchment card (`31–43` draws, `18.0–19.5k` tris, `compiledAfterStart: 0`, `0` errors); (2) Ella's wrong-leaf wobble tilts her body but could throw both arms out wider with outward leaf ripple rings; (3) `opening`/`ending` hold placeholder stills + text awaiting Studio Job 113 films and `docs/dreams.md`.
 - **Next:** polishing (1) seamless 5-wedge moon disc and (2) parchment prompt placement on `feat/dream-player` while keeping `task-59187` watching `origin/wip/tether-notes`.
 
 ## 2026-12-30 — Cron 14 (`9db87c8d3`) · New Mơ direction received: stopping all fight work, starting Jobs 266 & 267
