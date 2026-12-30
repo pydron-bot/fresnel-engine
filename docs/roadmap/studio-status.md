@@ -1,5 +1,13 @@
 # Studio work log
 
+## 109 · Animation graph · 30 December
+
+- Fresnel `feat/studio-animation-graph` at `4f7c3473`. [Ten-minute guide](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-animation-graph/docs/roadmap/studio-animation-graph.md) · [Curbside](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-animation-graph/docs/roadmap/studio-proof/motion-desktop-curbside.png) · [Ella](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-animation-graph/docs/roadmap/studio-proof/motion-phone-ella.png).
+- Kept the existing state cards, transition editor, 1D blends, layers and subtree masks. Added a two-axis sampler with live weights, validation, undo, named rig binding through AnimationStateMachine.fromGraph and previews on both game rigs.
+- 99 tests across five suites passed. Examples type check passed. After building the missing CLI, the full studio-motion-smoke with ELLA_GLB passed on desktop and touch Chromium. Edited, reopened, tested Play, changed bench, played offline. Studio and CLI matched byte for byte on both (2,197,126 bytes). Software rendering, no hardware timing.
+- Curbside uses the actual player GLB with joint blends and simplified materials. Ella is an optional local export from a trusted Mơ checkout with the hoodie and portrait, without cloth simulation or camera correctives. Neither preview changes the game's avatar. Park walk drives speed and seated. Other axes use the saved defaults until the game sets them.
+- Received the second review of age twenty and merged Mơ 0.14.0 onto the face branch, preserving stage.ts.
+
 ## 108 · Logic without code · 30 December
 
 - Fresnel `feat/studio-logic` at `1fa80fa8` from `de41734d`. [Ten-minute gate](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-logic/docs/roadmap/studio-logic.md) · [Editor](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-logic/docs/roadmap/studio-proof/logic-desktop-editor.png) · [Live phone wires](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-logic/docs/roadmap/studio-proof/logic-phone-live.png).
