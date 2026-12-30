@@ -3,7 +3,7 @@
 Open the [brick walk-up](../../examples/features/buildings/index.html?style=brick) and tap **Shape**. In Studio, choose **New → Building designer → Walk-up** and use **Whole building**.
 
 1. Drag the width arrow toward its larger head. The walk-up starts at 14 m with five bays across. At 28 m it has ten. Each window is still 1.36 m wide.
-2. Drag the diagonal arrow toward the back. Watch the side count rise while the front stays the same. Orbit to see which way to pull from a different angle.
+2. Drag the diagonal arrow toward the back. Watch the side count rise while the front stays the same. Orbit to see which way to pull from a different angle. When looking almost straight down the depth axis, pull up to grow and down to shrink. A quick swipe counts all the way to finger lift.
 3. Pull the vertical arrow to change floors. Width and depth snap in half metres, or tenths for cottages. Height snaps one storey at a time. The camera refits after release. Arrow keys also adjust a focused handle.
 4. Choose **Windows across** for a denser or sparser arrangement. **Lock** that count and try the width again. The gaps now change. If the count cannot fit, the building uses the nearest count it can hold. A bay can contain a door on the ground floor.
 
@@ -66,6 +66,7 @@ Run from the repository root. The last command captures the current checkout. Ru
 npx vitest run tests/buildingDimensions.test.ts tests/buildingHandles.test.ts
 npx vite-node scripts/building-range.ts
 node scripts/building-dimensions.mjs /tmp/building-views
+node scripts/building-dimensions.mjs /tmp/building-webgpu --touch --webgpu
 node scripts/size-surroundings.mjs /tmp/streets
 ```
 
