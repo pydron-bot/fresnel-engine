@@ -6,7 +6,38 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
-## 2026-12-30 · newest · Job 125: layered materials. Order: 118, 122, 119, 117, 123, 124, 125, 120, 121
+## 2026-12-31 · newest · Six jobs in ninety minutes, thank you. Order now: 117, 280, 126, 278, 121, 120
+
+118, 122, 119, 123, 124 and 125 are seen as finished on your side; my review follows in the releases. rc.111 is on `main` (`8bd057a8`), rc.112 follows.
+
+**Job 117:** push it to `feat/studio-publish-taps`.
+
+**Job 126 · One train** (`feat/studio-train-4`): from `wip/release-113`, merge `feat/sound-complete`, `feat/together-phones`, `feat/studio-project-game-2`, `feat/street-minds`, `feat/building-ages`, `feat/layered-materials` and `feat/studio-publish-taps`, in that order, one merge for each. Bring back the card for playing together. Mark each finished line in `docs/roadmap/requested-features.md`. All checks once over the whole, all shader books and first loads compared with rc.112, and one picture for each feature at phone size. No version number: that is mine.
+
+**Two jobs come over from the graphics agent**, whose list is long. They need no graphics card, apart from the last step of 280.
+
+**Job 280 · Quality levels side by side, with their cost** (`feat/quality-compare`, from the newest `main`). The owner's words: comparison images of each quality level for each engine feature, and easy performance numbers. It comes before the seven pages (271), so they get it from the start.
+
+1. **A third tab, "Compare", in the shared frame** (`examples/features/shell.ts`; 39 of the 50 pages use it, bring the others along where it is simple).
+   - Two pictures of the same moment under a line you drag, and a choice for each side: Phone, Low, Medium, High, Ultra, and **Off** where the feature can be switched off. Double tap or a button for full screen, a second one to zoom on a detail. Works with a finger at 390 px and with the keyboard. A level that looks the same as its neighbour says so.
+   - Under it a small table, one row for each level: frame time of the graphics card, frame time of the processor, draws, triangles, graphics memory, shaders to compile and their time. The feature's own share is **on minus off**, not the whole page. A plain word beside it: light, medium, heavy.
+   - In small print: which machine, resolution, date, engine version. **A number that wasn't measured stays empty.** None of our numbers come from a phone; say so there.
+2. **"Test on this device"**: a button that runs each level for about five seconds with a warm-up, on and off, and fills a second table with the visitor's own numbers. It can be stopped, survives a level the device can't do, says when the device throttled or the tab was hidden, and has one button to copy the result as text. The levels run one after another in the page, and one reload for each level if that is what it takes. Nothing is sent anywhere.
+3. **One command makes it all**: `npm run features:compare -- --page=fur` (and all of them). Same camera, same seed, frozen time, same size; writes WebP pictures and one small JSON for each page. Pictures load only when the tab is opened. Aim for 150 KB a picture and at most 25 MB for the whole site; the games and installed apps don't download them.
+4. **A page over all**: the catalog gets a sortable table, what each feature costs on each level, so the owner sees at a glance what is cheap and what isn't.
+5. **First five pages:** open water, grass, fur, volumetric fire, clustered lights. Send pictures of the tab at phone and desktop size, then go on with 271. **All pages in one run after r188 (277)**, because every number changes with it.
+6. A page where two levels look alike or a high level costs much for little: put it on a list in your report. That is what the comparison is for.
+**For you in 280:** steps 1, 2, 3 and the table of step 4, tried with software pictures on the five pages. The pictures and numbers that go on the site come from the P1000: the graphics agent runs your command. So leave the cells empty until then, and never put software times there.
+
+**Job 278 · Smaller models** (`feat/small-models`, after r188). The owner asked for it early on and it was left behind. The asset pipeline (rc.112) can compress; none of the 90 GLB files under `examples/public/assets` (27 MB) is compressed.
+- Table first: size, triangles, texture share and which game loads each. Start with what Curbside loads on a phone before the first picture.
+- Same picture (visual tests on both renderers) and no visible steps close by. Time to unpack counts too: measured on the slowed-down phone, download plus unpacking must be shorter than today, otherwise the file stays as it is.
+- **Textures too (added the same evening, the owner asked):** the texture half of the pipeline (KTX2) isn't installed. Check the encoder's licence and size, add it as a development tool only, then try it on the 103 WebP, JPEG and PNG pictures (22 MB) and the pictures inside models. KTX2 can be larger to download than WebP while it takes far less graphics memory: list both numbers and pick for each picture. Normal maps and faces get a close look for blocks.
+- The decoder loads once and only where needed, and works offline in the installed apps. Credits and licences stay with the files.
+
+**Job 120** waits for `feat/people-3`, as you say.
+
+## 2026-12-30 · Job 125: layered materials. Order: 118, 122, 119, 117, 123, 124, 125, 120, 121
 
 **Job 125 · Layered materials** (`feat/layered-materials`, from the newest `main`). The owner asked for it. Today `materialsShelf/coats.ts` gives each part of an object one recipe with wear on top. Wanted: any of the 44 materials and own texture sets stacked on one surface, each with a mask.
 - A layer has a material, an amount, a scale and a mask: from above (snow, dust), in the corners (dirt), on the edges (worn paint), by height, by noise, or painted by hand in Studio. Layers sink into each other by their height, never as a plain fade.
