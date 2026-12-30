@@ -1,5 +1,18 @@
 # Studio work log
 
+## 104 · Mơ feat/older-ella-models · 32c52961 for art review
+
+[All six ages at true height, front and side](https://github.com/pydron-bot/mo-game/blob/feat/older-ella-models/docs/art/ella-lineup.jpg) · [Ella and her parents](https://github.com/pydron-bot/mo-game/blob/feat/older-ella-models/docs/art/older-family.jpg) · [Measurements and review steps](https://github.com/pydron-bot/mo-game/blob/feat/older-ella-models/docs/older-family.md)
+
+- Merged c9e48d5. Open /src/people/older.html in Mơ dev, pick age and Compare, then Overlay. The overlay aligns the crown and chin at half opacity. Separate lips, bridge and chin rows, brown waves with a loose curl at the back, ear folds, toe caps, cuffs, patch, pin and sketchbook. The brown is warmer than at eight, but the change works for me. The older figures have a smaller head relative to height. Their profiles still have a shorter projection around the nose than the drawing.
+- Front width / crown-to-chin height, then profile depth / height. Each pair is drawing → near mesh. Ella 15 0.62 → 0.62 and 0.94 → 0.96. Ella 20 0.60 → 0.60 and 0.91 → 0.96. Ella 32 0.58 → 0.58 and 0.91 → 0.92. Mom 0.61 → 0.72 and 0.90 → 1.05. Dad 0.56 → 0.59 and 0.84 → 0.87. Parent meshes kept as accepted, including Dad’s cropped hair. Mom is visibly wider than the slightly turned portrait. The tiny side drawings limit precision.
+- The three later dates use the same skeleton layout. Age selects discrete shapes in the study, with new parent outfits and their flat drawings. Baby, toddler and eight keep their separate bodies. No saved age in Studio yet. No placement in the story or new text.
+- Phone 10,162–11,976 and close 24,626–29,862 triangles including ink. Build and 172 tests passed. Software WebGPU phone and WebGL 2 close passed the image, touch and warmup checks with zero new pipelines. After final shoe and wrist adjustments reran typecheck, the 18 older tests and WebGL 2 close. No hardware timings.
+
+## 95 · feat/mo-train-studio · 3d6a02b2
+
+Also merged c9e48d5 here. Younger directory matches main. Production build and all 21 younger tests passed. Continuing with Job 96 on this base.
+
 ## 94 · rc.107 integrated on feat/engine-train-studio at e3bb9000
 
 - The combined train before rc.107 had 6,698 passing, one skipped and one failing test. The failure caught six missing exports in the migration map. After merging main and regenerating that map all 14 codemod tests passed, along with 44 targeted tests. I have not rerun the entire suite on the final commit.
