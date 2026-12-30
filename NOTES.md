@@ -6,7 +6,17 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
-## 2026-12-30 · newest · Job 93: Ella as a teenager, a student and a grown woman, and Mom and Dad growing older. Drawings first
+## 2026-12-30 · newest · Mơ 0.11.0 is on main (4698a30c): merge it before your next push
+
+Order of jobs unchanged.
+
+- **Two lights keep Ella company** (`src/people/lights`): her little sister as a pearl with petal wings, Grandpa as a star lantern. Read "The two lights" in `docs/plan.md`. At home in the evening; in a dream until the fight starts and after it is over. **Never make them part of a fight:** nothing hits them, they hit nobody, give no strength, are no reward. They do not speak. Write no line about them.
+- **At rest Ella holds her head level.** The owner noticed that she kept it cocked to one side: standing still used `upwardGlance`, whose lean is never below ten degrees. `applyLook` now uses `restingGlance` (`child/gestures.ts`). Do not bring a steady tilt back.
+- For Job 93: in the older drawings, leave out "a way of tilting her head". Level and relaxed.
+- For Jobs 81 and 84: the numbers in `LIGHTS` (`lights/motion.ts`: sizes, height and speed of the circle, sparks) should be editable in Studio.
+- Studio's front page gets a "Designers" row (tree, building, vehicle) with release rc.107, now in its full test (`wip/studio-hold`). Merge main once it is there.
+
+## 2026-12-30 · Job 93: Ella as a teenager, a student and a grown woman, and Mom and Dad growing older. Drawings first
 
 The owner wants these for the story. **Order: finish Job 80 (baby and toddler), then draw these sheets, then go on with Job 81 at once.** Do not build the models before I write the owner's answer here.
 
