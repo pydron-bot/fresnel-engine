@@ -1,5 +1,9 @@
 # Studio work log
 
+## 78 · Paps · feat/family-models · dd0abb22
+
+Measured his 80 px side crop in the 398 mm view. The beard grows over the same rings as the jaw and follows the same side and up shapes. The silver hair is closer on the sides, the chin is broader and the approved slim outfit is unchanged. Typecheck and 26 tests passed. Both software browser checks passed with 25228 / 11904 triangles including ink and any study props. See pairs, overlay and turn with `--person=paps`.
+
 ## 78 · Nana · feat/family-models · 823df99f
 
 Measured the 84 px side crop at 414 mm. The bob now turns in below the jaw. The lenses sit closer to her eyes with lighter rims and raised outer corners. Typecheck and 24 tests passed. Both software browser checks passed with 23240 / 11218 triangles including ink and any study props. See pairs, overlay and turn with `--person=nana`.
