@@ -6,7 +6,20 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
-## 2026-12-30 · newest · docs/dreams.md is on main now; then bundle the finished engine work (Job 268)
+## 2026-12-30 · newest · Curbside on the iPhone: smaller shaders (Job 269, before 268), and a rule
+
+A fresh report from the owner's iPhone (Curbside 0.117.0, phone, WebGPU): still seconds without a picture on the way to Port Sterling, 4,150 ms for `curbside-paving-walks`, 3,036 `container-detail`, 2,740 `curbside-island-walls`, 2,641 `curbside-island-ground`, 2,110 `~port-sterling`. The cause: exactly these five had changed since the shader book was written on Dec 29. **Rule from now on: whoever changes a shader Curbside draws writes `examples/public/assets/curbside/shaders/phone.json` again** (`docs/roadmap/curbside-travel.md`; it can be written in two parts at the same time now). `npm run test:curbside:shaders` fails when a large one is missing. The book is written again for rc.111, which also has your 251 and 252: leave those two out of Job 268.
+
+**Job 269 · Half the shader code** · engine `feat/lean-shaders`, from `main` once rc.111 is there. The first start is long too: the City asks for 159 pipelines with 4.2 million characters of WGSL, and that iPhone needs 0.03 to 0.05 ms a character, one after the other. By that count alone it could be minutes the first time after an update.
+1. A table of the 20 heaviest on the phone tier: characters, and what they are made of (city light, lamps, wet, see-through cut, lift, noise, fog...).
+2. Take out what a phone does not show: code behind switches that are fixed on that tier, the same noise or lamp loop written several times (one WGSL function instead), pipelines that differ only in numbers.
+3. Goal: at most 2.1 million characters and 120 pipelines for the City, the same picture (`npm run test:visual`), GPU time per frame no higher.
+4. Then write the book again and run `node scripts/curbside-beach.mjs --map=city --cross=sterling --hold=0.03 --budget`.
+High and Ultra stay as they are unless it costs nothing.
+
+**After 268 · Job 270 · A forest to the horizon in the night drive** · the trees reach 900 m on a phone and 1,600 m on High in rc.111 (`examples/night-drive/world/sight.ts`, with a dithered change of models). Beyond that: baked pictures of groups of trees on the real hills, to the edge of sight, at most 4 more draws and 0.3 ms on the P1000, nothing popping up at 75 mph.
+
+## 2026-12-30 · docs/dreams.md is on main now; then bundle the finished engine work (Job 268)
 
 [docs/dreams.md](https://github.com/pydron-bot/mo-game/blob/main/docs/dreams.md) is on mo-game main (`f4d78bd5`, Mơ 0.14.1). Merge main into `feat/dream-player`; where it differs from these notes, the page counts. **Jobs 266 and 267 stay first.**
 
