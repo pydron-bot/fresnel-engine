@@ -1,5 +1,10 @@
 # Studio work log
 
+## 91 · LOCAL feat/studio-job-91 ac17e685 · from b07b89c9
+
+- New scripts/playable-map.ts builds an exported Curbside town with a job or race, or a navigation-checked TETHER arena, into its own standalone site. No map import or storage writes needed on the player's device. See docs/roadmap/studio-playable-maps.md. Existing authors still use the game's JSON export. The build step is a CLI, and sharing a site still requires hosting it.
+- Examples typecheck, both direct tests and both production builds passed (12 MiB Beacon and 49 MiB New Harbor on disk). Started from newCurbsideTown + addActivity and blankMap. Fresh touch phone on software WebGPU deployed into custom:beacon (one per team, goal seven) and accepted job1. Local .studio-local/s91w/play/curbside.png and tether.png. WebGL 2 deployment passed, process interrupted during Curbside and retrying. No full match win or physical phone test. The longer Job 90 model smoke now passed. Publication awaits a branch name.
+
 ## 90 · LOCAL feat/studio-job-90 e71e5da9 · from b07b89c9
 
 - Main had Surface for existing selections. Added Fit surface for new World models, posts and single pine/rock taps, including a wall above the horizon. GLB uses the centre of its bounding base, Solid is independent. Uncheck for the old pivot placement. Group stamps and groves retain their terrain tools.
