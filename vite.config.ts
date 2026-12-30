@@ -225,6 +225,7 @@ export default defineConfig({
         featPaper: resolve(__dirname, 'examples/features/paper/index.html'),
         featDreamPassage: resolve(__dirname, 'examples/features/dream-passage/index.html'),
         featLiveLight: resolve(__dirname, 'examples/features/live-light/index.html'),
+        featManyShadows: resolve(__dirname, 'examples/features/many-shadows/index.html'),
         townStreet: resolve(__dirname, 'examples/town-study/street.html'),
         townStudy: resolve(__dirname, 'examples/town-study/index.html'),
         nightDrive: resolve(__dirname, 'examples/night-drive/index.html'),

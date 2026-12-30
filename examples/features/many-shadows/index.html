@@ -39,15 +39,22 @@
     }
     #legend span { display: inline-flex; align-items: center; gap: 4px; margin-right: 9px; }
     #legend i { display: inline-block; width: 9px; height: 9px; border-radius: 2px; }
-    @media (max-width: 600px) {
-      #panel { top: 8px; left: 8px; width: 208px; padding: 8px 9px; }
+    @media (max-width: 900px) {
+      #panel { top: 8px; left: 8px; width: auto; max-width: calc(100vw - 16px); padding: 6px 10px; }
       #panel .sub { display: none; }
+      #panel.collapsed .body { display: none; }
+      #panelToggle { display: inline-block; }
     }
+    #panelToggle { display: none; margin-left: 8px; padding: 2px 7px; font-size: 10px; }
   </style>
 </head>
 <body>
   <div id="panel">
-    <h1>Many Shadows · Paged Atlas</h1>
+    <div style="display:flex;align-items:center;justify-content:space-between">
+      <h1>Many Shadows · Paged Atlas</h1>
+      <button id="panelToggle" type="button" onclick="this.closest('#panel').classList.toggle('collapsed')">Controls</button>
+    </div>
+    <div class="body">
     <div class="sub">50 lamps &amp; headlights · cached PCSS contact-hardening</div>
     <div class="row">
       <button id="btnShadows" class="on">Shadows: On</button>
@@ -58,12 +65,14 @@
       <button id="btnAtlas">Atlas: Hidden</button>
     </div>
     <div id="stats">Initializing WebGPU…</div>
+    </div>
   </div>
   <div id="legend">
     <span><i style="background:#f59e0b"></i>Cached (0 redraw)</span>
     <span><i style="background:#22c55e"></i>Baked</span>
     <span><i style="background:#38bdf8"></i>Moving</span>
   </div>
+  <script>if (window.innerWidth <= 900) document.getElementById('panel').classList.add('collapsed');</script>
   <script type="module" src="./main.ts"></script>
 </body>
 </html>

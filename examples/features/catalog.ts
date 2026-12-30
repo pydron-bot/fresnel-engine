@@ -1530,6 +1530,31 @@ const pack = createLiveLightUniforms();
 const mat = makeLiveLitMaterial(pack, { color: 0xbab6b0, roughness: 0.88 });`,
     keywords: ['gi', 'emissive', 'radiance cascades', 'restir', 'neon', 'dynamic lighting', 'soft shadows'],
   },
+  {
+    slug: 'many-shadows',
+    title: 'A shadow for every light',
+    summary: '50 shadowed street lamps and moving car headlights backed by a cached paged shadow atlas — static tiles cost 0 redraws when traffic freezes.',
+    area: 'Lighting',
+    layer: 'experimental',
+    icon: '🌒',
+    tint: 'linear-gradient(135deg,#0f172a,#334155)',
+    about: [
+      'Packs up to 64 local shadowed lights into a single paged HalfFloat atlas with PCSS contact-hardening shadows.',
+      'Toggle <b>Shadows: On/Off</b> for before and after, or <b>Traffic: Freeze</b> to see static lamp tiles drop to 0 redraws per frame.',
+      'Phone tier keeps the 4 highest-priority local shadowed lights inside a 512 px atlas.',
+    ],
+    cost: [
+      ['High (1280×720)', '16.5 ms median (50 shadowed lights, 1.60 ms CPU)'],
+      ['Phone (844×390)', '17.3 ms median (4 shadowed lights, 0.80 ms CPU)'],
+      ['Static tiles', '0 redraws per frame once cached'],
+      ['Status', 'Trial (`src/experimental/manyShadows`)'],
+    ],
+    snippet: `import { createManyShadowsSystem } from 'fresnel-engine/experimental';
+
+const shadows = createManyShadowsSystem('high');
+shadows.update(lights, movers);`,
+    keywords: ['shadows', 'atlas', 'paged', 'pcss', 'headlights', 'street lamps', 'cached'],
+  },
 ];
 
 export function featureBySlug(slug: string): FeatureInfo {
