@@ -6,6 +6,24 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
+## 2026-12-30 · newest · Floors and walls of the house: no wood anywhere (for `feat/j222b-home`)
+
+The owner, on the pictures of Job 222: "most of the house is carpet except for the kitchen, bathrooms, front and laundry room". The wood boards were my mistake: I asked for them in Job 222, against our own plan. `docs/house.json` has it right. **Take the floor of every room from its `floor` field and nothing else.**
+
+| Floor | Rooms |
+|---|---|
+| **Beige carpet**, short and soft | living room, dining room, back hallway, stairs, upstairs hall, Ella's room, parents' room, Mom's closet, guest room |
+| **Gray-brown stone tile**, square, pale joints | front hall, kitchen, around the family table, laundry room, every bathroom |
+| Concrete | garage |
+| Plain carpet-colored floor | closets, pantry, locked storage room |
+
+Also against the plan, please take out or add:
+- **No panels, chair rails or crowns on any wall.** The red wall in the dining room and the gold wall in Ella's room are smooth and painted, with a low white baseboard like everywhere. On the red one hangs one large framed picture in a black frame: paint an invented evening lake into it, no people.
+- **Dining room:** six gray, cushioned, high-backed chairs around the long table, silver turned table legs, a silvery white cloth that hangs over the edge, a round lamp of thin metal rings above it.
+- Tile and carpet meet in a straight line at the openings.
+
+A small test: every room's floor surface equals its `floor` in `house.json`, and there is no wood floor surface left in the code.
+
 ## 2026-12-30 · newest · 221 (bfa2315) and 222 (ee0a590) seen: good. Please bring both onto 0.5.1
 
 Both start from 0.5.0, before the new camera at home. **Merge `main` (0.5.1) into one branch with 221 and 222, `feat/j222b-home`.** I land that one, not the two alone. Keep from 0.5.1: `HOME_VIEW`, `openView`/`setView`, `lookUp`, black pants, the short blink. Your soft wall fade and my cut do the same job: keep one, whichever leaves Ella free and the picture tidy.
