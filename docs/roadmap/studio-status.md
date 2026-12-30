@@ -1,5 +1,11 @@
 # Studio work log
 
+## 79 · Ready for visual review · feat/family-models · ceaf538a
+
+The production build and full Mơ suite passed (88 tests, 32 files). All four portraits passed their close software WebGPU and phone software WebGL 2 runs. The worst landmark errors in the first three comparisons at 512 were Dad 30.07 px, Grandma 15.42, Paps 29.73 and Nana 28.70. The threshold remains 32. These are geometric checks. The owner still needs to judge the likenesses. No gameplay integration or hardware timings.
+
+For each of `dad grandma paps nana` run `ROADMAP_SHOTS=/tmp/$person node scripts/mo-family.mjs "$ENGINE" --person=$person` and inspect the first row of `pairs.jpg`, then `turn.jpg`. Use `--webgl --phone` with a separate output directory for the smaller mesh. The individual entries below list remaining differences.
+
 ## 79 · Nana · feat/family-models · ceaf538a
 
 The two halves now follow curved sections from a shared side part, with a dark underside and tucked ends. I checked the eight-view turn, both earrings and the inside edges in the second pair. The phone version shows a faint center crease at the back. Nine actions and five draws, no new pipelines after warm-up. All four are for review only. Mom unchanged, including her prior guide counts. The new lead mesh reports 28,092 close and 12,000 in play in the rig tests. Typecheck and 26 tests passed. The 512 px front and three-quarter pairs were checked against the drawing. Both software browser checks passed with 23596 / 11266 triangles including ink and any study props. See pairs, overlay and turn with `--person=nana`.
