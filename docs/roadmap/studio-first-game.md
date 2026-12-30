@@ -1,5 +1,7 @@
 # First game in fifteen minutes
 
+For a walkthrough from a blank project to a hosted mission, follow [Make your first small game](studio-first-mission.md).
+
 Make a short driving game, test it on the phone and keep an editable copy. No code or account is needed.
 
 ## Minutes 0–3 · Create a project
