@@ -1,5 +1,10 @@
 # Studio work log
 
+## 86 · LOCAL feat/studio-job-86 62bb5568 · from b07b89c9
+
+- Job 52 already supplies metric bays and fixed-size windows on main. Fixed near end-on drags amplifying a finger tremor into a jump and quick releases losing the final sample. The same handler drives Studio and the example. The release and cancellation paths have direct tests.
+- 43 tests passed, examples typecheck passed. Ran scripts/building-dimensions.mjs --touch with and without --webgpu. It now checks which backend both pages actually used. At 390 × 844 on software WebGL 2 and WebGPU, Studio went from 14 × 12 m (five bays) to 17.5 × 21.5 m (six across, eight side). The example went to 18 × 24 m. Local views .studio-local/s86d/{gl,gpu}/studio-depth.jpg. No physical phone. Awaiting named branch permission as for 84–85.
+
 ## 85 · LOCAL Fresnel feat/studio-job-85 6908c8a7 · from main b07b89c9
 
 - The guide dynamically imported the entire experimental entry inside the timed example. A fresh single-file run spent 4,112 ms inside that test. It now uses a static public import, like the guide. Cold run with --no-cache spent 4.56 s collecting and 40 ms in the test. All three world suites passed, 78 tests including the 256-tile round trip.
