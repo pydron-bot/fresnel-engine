@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <link rel="icon" href="data:," />
+    <title>Profiler · Fresnel Studio</title>
+    <style>
+      :root { color-scheme: dark; --bg: #0b1018; --panel: #121a26; --line: #243247; --fg: #e7eef9; --muted: #8ea0b8; --accent: #4aa3ff; --ok: #46c88a; --warn: #f5b942; --bad: #ee5c6a; --comp: #a47bff; --up: #34c2cf; }
+      * { box-sizing: border-box; }
+      body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.45 system-ui, -apple-system, sans-serif; }
+      header { display: flex; align-items: center; gap: 12px; padding: 14px 20px; border-bottom: 1px solid var(--line); background: #0d1420; flex-wrap: wrap; }
+      header a { color: var(--accent); text-decoration: none; font-size: 18px; }
+      header h1 { margin: 0; font-size: 18px; font-weight: 700; margin-right: auto; }
+      button, .btn { padding: 8px 14px; border-radius: 8px; border: 1px solid var(--line); background: #192435; color: var(--fg); font: 600 13px/1 system-ui, sans-serif; cursor: pointer; }
+      button.primary { background: var(--accent); color: #07111d; border-color: transparent; }
+      main { padding: 18px 20px 36px; max-width: 1440px; margin: 0 auto; display: grid; gap: 16px; }
+      .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+      .kpi { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+      .kpi small { display: block; color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .04em; }
+      .kpi strong { font-size: 20px; font-variant-numeric: tabular-nums; }
+      .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px; }
+      .card h2 { margin: 0 0 10px; font-size: 13px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); display: flex; justify-content: space-between; align-items: center; }
+      .legend { display: flex; gap: 14px; font-size: 12px; color: var(--muted); text-transform: none; letter-spacing: 0; flex-wrap: wrap; }
+      .legend span::before { content: ''; display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: middle; background: var(--c); }
+      canvas { width: 100%; display: block; background: #0b111a; border-radius: 8px; border: 1px solid #1b2738; }
+      #inspector { margin-top: 8px; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; min-height: 18px; }
+      .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+      @media (max-width: 900px) { .grid2 { grid-template-columns: 1fr; } }
+      table { width: 100%; border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; }
+      th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid #1c2839; }
+      th { color: var(--muted); font-weight: 600; }
+      #drop.over { outline: 2px dashed var(--accent); outline-offset: -4px; }
+      .badge-bad { color: var(--bad); font-weight: 700; }
+      .badge-warn { color: var(--warn); font-weight: 700; }
+    </style>
+  </head>
+  <body id="drop">
+    <header>
+      <a href="./home.html" aria-label="Studio home">◈</a>
+      <h1>Profiler Recordings</h1>
+      <span id="meta" style="color:var(--muted);font-size:12px">Drop a recording .json anywhere or open one below</span>
+      <button id="btn-sample">Load sample trace</button>
+      <button class="primary" id="btn-open">Open recording…</button>
+      <input hidden type="file" id="file-input" accept=".json,application/json" />
+    </header>
+    <main>
+      <section class="kpis" id="kpis"></section>
+      <section class="card">
+        <h2>
+          Frame Timeline (frame parts &amp; stalls)
+          <div class="legend">
+            <span style="--c:var(--ok)">Main</span>
+            <span style="--c:var(--comp)">Compile</span>
+            <span style="--c:var(--up)">Upload</span>
+            <span style="--c:var(--bad)">Stall (&ge;50 ms)</span>
+          </div>
+        </h2>
+        <canvas id="frames-canvas" width="1360" height="220"></canvas>
+        <div id="inspector">Hover any frame bar to inspect exact timing breakdown.</div>
+      </section>
+      <section class="grid2">
+        <div class="card">
+          <h2>Memory (Heap MB &amp; GPU Resources)</h2>
+          <canvas id="mem-canvas" width="660" height="140"></canvas>
+        </div>
+        <div class="card">
+          <h2>Downloads Waterfall</h2>
+          <canvas id="dl-canvas" width="660" height="140"></canvas>
+        </div>
+      </section>
+      <section class="grid2">
+        <div class="card">
+          <h2>Compiles &amp; Stalls</h2>
+          <table id="stalls-table"><thead><tr><th>When</th><th>Kind</th><th>Detail</th><th>ms</th></tr></thead><tbody></tbody></table>
+        </div>
+        <div class="card">
+          <h2>Slowest Downloads</h2>
+          <table id="dl-table"><thead><tr><th>Asset</th><th>Type</th><th>Size</th><th>ms</th></tr></thead><tbody></tbody></table>
+        </div>
+      </section>
+    </main>
+    <script type="module" src="./profiler.ts"></script>
+  </body>
+</html>
