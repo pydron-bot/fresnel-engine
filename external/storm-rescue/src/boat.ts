@@ -31,7 +31,8 @@ export class Boat extends Handling {
 
   constructor(scene: THREE.Scene, pipeline: GamePipeline, kit: Kit, private readonly world: World) {
     super(world.sea);
-    const { paint, glass } = world.skins;
+    const { glass } = world.skins;
+    const paint = world.boatPaint;
     const skins = { paint, glass, glow: glowMaterial(this.lampLevel) };
     this.root.name = 'rescue-seven';
     this.root.add(assemble(kit.get('boat'), skins, 'boat'));
