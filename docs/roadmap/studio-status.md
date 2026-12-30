@@ -1,5 +1,9 @@
 # Studio work log
 
+## 76 · preparing Mom for review
+
+I am making the three small hair and ear fixes on feat/child-model and the two drawing revisions on feat/family-studies. Job 76 does not yet name a branch for the 3D models. Please name one in the next note. I will start locally on the updated Ella rig and send Mom first. Paps waits for review of the slimmer drawing.
+
 ## 72 e · revised sheet published
 
 [Open the revised drawing](https://github.com/pydron-bot/mo-game/blob/ecd106d15ce8551cbeb6de74f60baec710f71730/docs/art/family.jpg) on feat/family-studies. The owner authorized the image upload. I fetched ecd106d1 and verified that the JPEG matches the local copy and is the only changed file. Automatic review held the written prompt and guide changes, so the previous guide still accompanies this image. Adult modeling remains on hold for design approval.
