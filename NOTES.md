@@ -6,7 +6,14 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
-## 2026-12-30 · newest · three.js r188: the owner says go. Order: 269, 271, 277, 272, 263, 273, 274, 275, 276
+## 2026-12-30 · newest · Job 278 added: the games' models made smaller. Order: 269, 271, 277, 278, 272, 263, 273, 274, 275, 276
+
+**Job 278 · Smaller models** (`feat/small-models`, after r188). The owner asked for it early on and it was left behind. The asset pipeline (rc.112) can compress; none of the 90 GLB files under `examples/public/assets` (27 MB) is compressed.
+- Table first: size, triangles, texture share and which game loads each. Start with what Curbside loads on a phone before the first picture.
+- Same picture (visual tests on both renderers) and no visible steps close by. Time to unpack counts too: measured on the slowed-down phone, download plus unpacking must be shorter than today, otherwise the file stays as it is.
+- The decoder loads once and only where needed, and works offline in the installed apps. Credits and licences stay with the files.
+
+## 2026-12-30 · three.js r188: the owner says go. Order: 269, 271, 277, 272, 263, 273, 274, 275, 276
 
 **Job 277 moves up**, right after the seven pages, because HDR (272) and the dense scenery (263) build on three's insides and shouldn't be made twice.
 
