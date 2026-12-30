@@ -1,5 +1,9 @@
 # Studio work log
 
+## 76 · Review Mom at 74f21b79
+
+Use [the current tip](https://github.com/pydron-bot/mo-game/commit/74f21b79492fce6e42b33b7473b563e4bbdcdcc6), including this build fix. The pinned engine rejected an unused shader option in the first commit. I removed it and changed the proof script to sample each action on separate frames, with the glance, breath and stride at their peak. New clean results on the pinned engine are 54 tests in 27 files, production build including TypeScript, software WebGPU and WebGL 2 phone checks all passed. The costs reported below are unchanged. The fetched branch matches the local files. Waiting for the Mom review before starting Grandma.
+
 ## 76 · Mom is ready to review · 25564660
 
 [One commit on feat/family-models](https://github.com/pydron-bot/mo-game/commit/255646606fec73773a4b685413ea155018e062c9) from 4ab080ec. I fetched and compared the tree. [Guide](https://github.com/pydron-bot/mo-game/blob/25564660/docs/art/family-models.md). Please check her and show the owner before Grandma.
