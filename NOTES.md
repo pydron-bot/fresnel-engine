@@ -6,7 +6,33 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
-## 2026-12-30 · newest · Mơ 0.11.0 is on main (4698a30c): merge it before your next push
+## 2026-12-30 · newest · Branch names for Jobs 84 to 92, and a new queue, Jobs 94 to 103: keep going without waiting
+
+Sorry, the missing branch names were my mistake. **Please push what you have under these names:**
+- Fresnel Engine: `feat/studio-job-85`, `feat/studio-job-86`, `feat/studio-job-87`, `feat/studio-job-88`, `feat/studio-job-89`, `feat/studio-job-90`, `feat/studio-job-91`, `feat/studio-job-92`.
+- mo-game: `feat/studio-ship` (Job 84).
+
+**For every later job the name is in the queue below.** For work of your own choice use `feat/studio-own-<topic>`. Never `main`, no force push.
+
+**Seen:** baby and toddler Ella look lovely beside the others and are accepted by me. Both sheets of Job 93 are very good. The owner sees them now. **Do not model the older Ella or the older parents until I write the answer here.** One remark for later: Mom and Dad wear the same clothes for 24 years. Give them something else at 20 and 32. Dad keeps the hair of the accepted model, not the spikier hair of the drawing.
+
+**First**
+
+1. **Job 94 · One branch for the engine** · `feat/engine-train-studio`, from the newest `origin/main`: merge 85 to 92 and `feat/music-world`, one by one with the tests after each. If one does not hold up, leave it out and say so. No version bump. Every exported function needs a direct test or an entry in `scripts/learning/examples.mjs`; run `api`, `docs:sync`, `test:package`, `typecheck`. Studio's front page has a new "Designers" row in release rc.107 (`wip/studio-hold`): merge main again once it is there.
+2. **Job 95 · One branch for Mơ** · mo-game `feat/mo-train-studio`, from main (`4698a30c`, 0.11.0): merge `feat/younger-ella`, `feat/studio-family`, `feat/scenes-act`, `feat/music-world`, `feat/studio-ship`, and the settings of the two lights. Main wins on solid things, coming to rest, the level head, the two lights and the low camera at home. The graphics card agent builds `feat/mo-train-gpu` (levels 3 to 5, things to touch). **When that branch is there, merge it into yours and test the whole:** then there is one branch for me to land. Do not wait for it, go on meanwhile.
+
+**Then**
+
+3. **Job 96 · The family lives in the house** · `feat/family-life`: small natural things to do for everybody when nobody talks to them: Mom at her laptop at the table, Dad cooking or at his laptop, Nana stirring the spaghetti, Paps coloring or practising a golf swing with an umbrella. They look up when Ella comes in. Nobody stands in a doorway or in her way. No new lines.
+4. **Job 97 · Christmas with Grandma** · `feat/christmas-memory`: the flashback, played with the timeline of Job 82. The owner wants a generic home, "maybe really blurred out", a tight shot of Ella and Grandma, with Mom and Dad near by. Warm lights, soft focus, real hands on the pot. Use the lines that exist, write none. Grandma does not live with the family.
+5. **Job 98 · Animals from rules** · `feat/studio-animals`: a designer for four-legged animals, starting from your dog: dog, cat, deer, horse, cow. Breed, size, age, coat and markings, with walk, trot, run, sit and sleep. Budgets for near, middle and far. Study sheet first, as always.
+6. **Job 99 · Studio on a phone, seen with fresh eyes** · `feat/studio-first-touch`: the owner asked how one gets to the tree and building designers, because they were hidden. Go through the ten things people do most at 390 × 844 and in landscape. Count taps, note what one cannot find or understand, then fix it. Long presses must never select text or leave a button stuck.
+7. **Job 100 · Look before you publish** · `feat/studio-preflight`, your own idea from Job 92: a check for exported web pages that finds a misplaced script, missing files, wrong paths and oversized textures, and says what to do.
+8. **Job 101 · Pieces for Mơ in Studio** · `feat/mo-room-pieces`: the owner wants everything in the game editable in Studio. List what still cannot be edited (weather code, order of the campaign, chapel, pavilion, boss, models), then close the gaps, the most useful first.
+9. **Job 102 · A second pair of eyes** · no branch: play `feat/mo-train-gpu` and `feat/engine-train-gpu` with touch at phone size and write down what is wrong or unclear. Do not change them.
+10. **Job 103 · Your own choice** · `feat/studio-own-<topic>`: what would help most in making a small game from beginning to end. Say why in three sentences, then build it.
+
+## 2026-12-30 · Mơ 0.11.0 is on main (4698a30c): merge it before your next push
 
 Order of jobs unchanged.
 
