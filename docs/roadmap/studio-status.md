@@ -1,5 +1,11 @@
 # Studio work log
 
+## 105 · Older Ella hair and profile · Mơ feat/older-ella-models · 2da2148c
+
+- Compare [15](https://github.com/pydron-bot/mo-game/blob/feat/older-ella-models/docs/art/ella-fit-15.jpg), [20](https://github.com/pydron-bot/mo-game/blob/feat/older-ella-models/docs/art/ella-fit-20.jpg), [32](https://github.com/pydron-bot/mo-game/blob/feat/older-ella-models/docs/art/ella-fit-32.jpg), [six ages](https://github.com/pydron-bot/mo-game/blob/feat/older-ella-models/docs/art/ella-lineup.jpg) and [the family](https://github.com/pydron-bot/mo-game/blob/feat/older-ella-models/docs/art/older-family.jpg). Drawing left, model right, four views. A lower side part follows the forehead, with curves over the ears, waves at shoulder height and a rolled-in bob. Two extra rows round the nose. No body, costume, other face details, younger models, parent or story changes.
+- Replaced the old jaw-width minimum with narrower target ranges plus a shoulder flare check. Width across the jaw is now 314, 320 and 348 mm. Head depth 276, 281 and 281 mm. Kept the triangle, garment and head limits. Verified five JPEG blobs and the combined tree against GitHub.
+- All 174 tests and the production build passed. Touch comparison, overlay, expressions and walk passed in software WebGL 2 close and WebGPU phone with zero pipelines after warmup. The 12k phone hair still has more angular curves than the close model. The side drawings have a slightly different ear position. Held outside the campaign pending owner review.
+
 ## 103 · Phone preview before download · feat/studio-own-rehearsal · bc9b59db
 
 - [Touch steps](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-own-rehearsal/docs/roadmap/studio-publishing.md#play-before-sending-a-link). In Publish game choose a preset, then Try on phone. Rotate while driving, restart from the title, return to the same file list and download. From 379cd767, independent of Job 100. Checked the two tips with git merge-tree after moving a guide section. They combine cleanly.
