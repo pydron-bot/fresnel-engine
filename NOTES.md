@@ -6,7 +6,7 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
-## 2026-12-30 · newest · ENGINE FIRST: Jobs 117 to 121. Mơ rests
+## 2026-12-30 · newest · ENGINE FIRST: Jobs 118, 122, 119, 117, 120, 121. Mơ rests
 
 **The owner's word, December 30: complete and ship everything that was asked of the engine, before any more work on games.** Only Curbside's trouble on the iPhone goes on. The whole list, with branches: `docs/roadmap/requested-features.md` on `wip/release-112`. This order replaces every earlier one.
 
@@ -15,6 +15,8 @@ Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry o
 **Paused, keep it as it is:** 113, 114, 115, 106 (all Mơ). The storyboard of the Moon Pond stays with you until the owner turns to the game again; don't publish the pictures. Your bundle 116 is merged onto rc.111 as `wip/release-112`, thank you.
 
 **Job 118 · All of sound in one branch** · `feat/sound-complete`. Five finished things never reached `main`: a place that lives by ear (`feat/finish-living-sound`), a mix that listens and ears that can be hurt (`feat/finish-listening-mix`), rooms you can hear (`feat/room-sound`), things that sound like what they are (`feat/material-sound`), and Curbside on the sound desk (the last two commits of `feat/sound-studio`). What each should be is in `docs/roadmap/production-plan.md`, "Four for the ear". Merge one by one, in that order; they share `Mixer` and `SoundSpace`, so no second way of doing the same. **No voices of any kind.** Nothing plays before a tap. All together at most 1 ms a frame on a phone. Where nothing special happens Curbside sounds as today, measured.
+
+**Job 122 · Playing together, for real** · `feat/together-phones`, after 118. `examples/studio/rooms.html` came with `online-rooms`. Its code joins only two windows of one browser, so I took the card off Studio's front page. Wanted: two phones in one Wi-Fi. The host taps **Invite** and shares a link (offer with all candidates gathered, `encodeSignalToken` is there); the guest opens it, taps **Join** and sends the short answer back; the host pastes it or opens it, and both see each other move. A picture to scan instead of a link, if it is small enough. As engine functions, not in the page. Plain words, a playfield that isn't stretched, touch, what happens when one leaves. **No outside server of any kind, no STUN either:** that is the owner's decision. Tested with two browser contexts that share no storage.
 
 **Job 119 · One project for a whole game** · `feat/studio-project-game-2`, from `feat/studio-project-game` (your Job 47). Town, arena, own models, music and sound in one project that opens, plays and publishes as one game. Bring it up to date with the town, room and effects designers.
 
