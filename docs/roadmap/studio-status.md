@@ -1,5 +1,10 @@
 # Studio work log
 
+## 90 · LOCAL feat/studio-job-90 e71e5da9 · from b07b89c9
+
+- Main had Surface for existing selections. Added Fit surface for new World models, posts and single pine/rock taps, including a wall above the horizon. GLB uses the centre of its bounding base, Solid is independent. Uncheck for the old pivot placement. Group stamps and groves retain their terrain tools.
+- Editor typecheck, 19 tests and scripts/studio-snapping-smoke.mjs passed on phone and desktop, WebGL 2 and --webgpu in software. Inspect .studio-local/s90a/gpu/snap-phone-world-mount.png. Windmill touch import, placement, tile crossing and Play passed before the longer model run was interrupted and restarted. Both full Job 89 browser runs also passed through removal. Branch publication awaits names.
+
 ## 89 · LOCAL feat/studio-job-89 6879f313 · from b07b89c9
 
 - Main already has 12 presets and engine playback. + Size and + Color now insert a sampled point in the widest gap. Remove interior points, undo, reroll and reopen the result. The imported file still has to match the starter and fit two to eight keys per track. No extra particles or material changes. Older Studio readers may refuse a different point count. Emitter lists are still fixed.
