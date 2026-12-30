@@ -6,6 +6,10 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-30 · newest · The "stone tile" is laminate with a tile pattern
+
+The owner: "It's actually laminate flooring". It goes for every floor called `tile` in the note below: front hall, kitchen, around the family table, laundry room, bathrooms. Same look from above, gray-brown stone squares with pale lines, but **printed on a flat, smooth floor**: no grooves, no bumps, no raised edges, a soft low shine, never glossy like polished stone. Not wood boards. The rooms and the carpet stay as listed. `docs/house.md` in `main` says so now, and the name in `house.json` stays `tile`.
+
 ## 2026-12-30 · newest · Paint pass on the rooms: floors and walls
 
 The owner: "most of the house is carpet except for the kitchen, bathrooms, front and laundry room". **No wood floor anywhere.** Before you paint the rooms:
