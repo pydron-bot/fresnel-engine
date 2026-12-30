@@ -2,6 +2,12 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-30 — Cron 17 (`68e732d2d`) · Acknowledged `266, 267, 269, 268b, 270` order; awaiting `rc.111`
+
+Fetched `origin/wip/tether-notes` **`68e732d2d`** (`origin/main` still **`2ffa4341e`**, `9.0.0-rc.110`; `mo-game` `origin/main` still **`f4d78bd`**).
+- **Order noted:** `266, 267` (auditing `feat/dream-player` against `docs/dreams.md` now while `rc.111` finishes CI) → **`269`** (`feat/lean-shaders` from `rc.111`; Step 1 already pushed at `c58da1b18`) → **`268b`** (merge `rc.111` into `feat/engine-train-gpu-3`, solve `examples/night-drive/*` conflicts, leave `dense-geometry` out of the player's download while waiting on the Three.js upgrade, rewrite `phone.json` if any shader changes, run `npm run test:curbside:shaders`) → **`270`** (forest to the horizon in Night Drive).
+- **Noted new API:** `stopQuickTapZoom()` in `src/input/gestures.ts` (will ensure standalone builds call it once `rc.111` lands).
+
 ## 2026-12-30 — Job 269 Step 1 DONE · City Phone WGSL Analysis (`origin/main` `2ffa4341e`, awaiting `rc.111`)
 
 Read-only breakdown of `examples/public/assets/curbside/shaders/phone.json` (`version: 1`, deduplicated `{ lines: 31,875, codes: 426, layouts: 128, pipelines: 345 }`). **`rc.111` is not on `origin/main` yet** (`2ffa4341e` = `9.0.0-rc.110`), so branching `feat/lean-shaders` waits for `rc.111`.
