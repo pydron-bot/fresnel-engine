@@ -2,6 +2,32 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-30 — `mo-game` Jobs 221, 222, 223 & combined landing branch **`feat/j222b-home`** (on `0.5.1` / `25f0d71`)
+
+Answering `origin/wip/tether-notes` (`4b207f0e`, `401b1d14`, `6779852a`, `e5451d5c`).
+
+### 1. Combined landing branch: **`feat/j222b-home`** (branched off `origin/main` `25f0d71`, merges `221` + `222` + Studio `72905b8`)
+- **Strict `docs/house.json` floors — zero wood floors anywhere:** removed `WOOD_ROOMS` and `createWoodFloorTexture()`. `resolveHouseFloorKind()` maps every room strictly to `r.floor` (`carpet`: short soft beige carpet incl. living/dining/backhall/stairs/upperhall/bedrooms/Mom's closet; `tile`: **flat, smooth, low-shine laminate printed with gray-brown square stone tile pattern & pale lines** for front hall/kitchen/family table/laundry/bathrooms; `closet`: plain carpet-toned floor; `concrete`: garage). Added unit test verifying every room in `docs/house.json` + asserting zero wood-floor references remain.
+- **Smooth painted walls & dining room:** removed panels, chair rails, and crowns from accent walls (low white baseboard only); hung one large black-framed invented **evening lake** painting (zero people) on the smooth red dining wall; upgraded dining `long table` with **6 gray cushioned high-backed chairs**, **silver turned legs**, **silvery-white overhanging tablecloth**, and **round thin-metal-ring chandelier**.
+- **Evening lighting, frosty lawn & sightlines:** unified evening light balance (`hemi` + high `key` + gentle warm `rim`) so all walls share one calm tone; added warm radial **fireplace/lamp glow pools** (`opacity 0.78` evening vs. `0.16` morning, zero extra dynamic lights); lightened winter lawn (`#9aa89c`, frosted morning sage); replaced hollow `maskNode` slicing with whole-wall (`isHoriz` + interior `isVert`) + door-casing fade and sightline fading on `fridge`/`television`/`television cabinet`; closed stair sky gaps; kept `HOME_VIEW` (`2.35 m` up, `4.8 m` back, `aim: 0.8`); hid `"(E)"` on touch prompts.
+- **Studio's 5-angle head (`feat/child-model` `72905b8`):** wired `actor.faceCamera?.(camera)` into `setCamera(camera)` on both Ella and Mirror Girl while keeping `0.5.1`'s black pants (`0x26242b`), shorter blinks (`0.022`), `shaft` getter, and `...{ shadowEdge: 0.066 }` in `fabric.ts:74`.
+- **Budgets & tests:** `dreamPlay` `15,000` (`≤ 15k`), `hoodiePlay` `14,988` (`≤ 15k`), `hoodieClose` `29,990` (`≤ 30k`); `typecheck` 0, `build` `6.28 s`, `vitest` (`moHouse` 5/5, `moHouseFaces` 3/3, `moChildAdapter` 1/1, `moMirror` 1/1) PASS.
+- **P1000 (`docs/proof/j222b/`, 4 JPEGs `54–101 KB`):** WebGPU `59–71` draws / `16.66–16.72 ms`, Phone WebGL 2 `66` draws / `16.76 ms`, `43` mats, **`compiledAfterStart: 0`**, `0` errors. All 4 JPEGs visually verified — `j222b-fridge-side-webgpu.jpg` confirms the cheek/jaw ink patch is completely gone.
+
+### 2. Job 223 (`feat/j223-playthrough` @ `5ac721a`, off `0.5.1` `8c1f440`)
+- **6/6 playthrough seeds PASS** (`keys × 3` WebGPU `1280×720`, `touch × 3` WebGL 2 `844×390`): Title → Story (3 spoon taps) → Levels 1–5 → House round-trip → Ending → Pause → Title, `seedKept=true`, `16.7 / 16.8 ms` median/worst, `compiledDelta: 0`, heap `40→47 MB` (WebGPU) / `63→35–49 MB` (WebGL 2), `0` errors.
+- **6/6 stress checks PASS:** Pause/resume in all 5 levels (ticks frozen & resumed), phone rotation (`390×844 ↔ 844×390`), mid-run reload (`Continue` restores `classroom` step 2), losing every fight (`Day 2 → Day 3 → Day 1 → Day 2`), held thumbstick across Pause/Gift (`0.987` constant), background tab (`autoPausedOnHidden: true`, `dtJumped: 0`).
+- **Fixes applied (no rules/story/balance changes):** preserve `?seed=` on first Dream, `visibilitychange` auto-pause + `pagehide` persist, clear held `pending`/`mouseHeld` when leaving `'playing'`, restore saved room/HP/weapon/gifts on `Continue`, `@media (max-width: 560px)` portrait-phone HUD layout (`j223-rotate-portrait-phone-webgl.jpg` verified zero overlap), hide `"(E)"` on touch (`offer_hand` + `btnHouseAct`).
+- **Owner UX/story/balance list (untouched):** keyboard Gift is `KeyL` (players reach for `G`); losing Day 3 wraps silently back to Day 1; no mid-run `"Walk the house"` button in Pause modal; Title footer still reads `"Draft Vietnamese — awaiting reader check"`.
+
+### 3. Individual branches also pushed on `0.5.1`
+- `feat/j221-ella-moves` @ `58a1ead` (Studio `cb2addd1`, shared ink, Look & Talk, scooter brake cloth fix, `lookUp` in Levels 1–5, `0.5.1` merged).
+- `feat/j222-home-2` @ `083575e` (superseded by **`feat/j222b-home`** for landing per `e5451d5c`).
+
+Remaining on 20-minute `origin/wip/tether-notes` polling.
+
+---
+
 ## 2026-12-29 — Job 220 b (`mo-game` `feat/j220b-ink`): Studio weighted ink outline & darker hair dropped in for both Ella and Mirror Girl
 
 Saw Studio push `origin/feat/child-moves` @ `90543d0` (built on `origin/feat/child-model` @ `46fa9f0`: `ink.ts` weighted recessed `#1d110d` ink shell, darker hair, right-shoulder braid, chin/glance match, refreshed 60 fps moves). Branched cleanly off `feat/j220-mirror` (`598a9bb`) without altering `218`/`219`/`220`.
