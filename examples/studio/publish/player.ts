@@ -228,7 +228,7 @@ async function boot() {
           state: { music, vibration },
           gamepad: false, // The game reads it, for the HUD as well.
           onPage: (page) => {
-            menu = page === 'menu';
+            menu = page !== 'hud';
             controls();
             view.pause(menu);
             // The HUD focuses its first button after onPage. Restore driving keys once that navigation finishes.
