@@ -1,5 +1,11 @@
 # Studio work log
 
+## 106 · Second review at twenty · 30 December
+
+- Mơ `feat/older-ella-faces` at `dd5911e6`. Merged ca84f2f0 first. stage.ts and child/ink.ts match Mơ 0.14.0. [Side by side](https://github.com/pydron-bot/mo-game/blob/feat/older-ella-faces/docs/art/ella20-fit.jpg) · [Overlay](https://github.com/pydron-bot/mo-game/blob/feat/older-ella-faces/docs/art/ella20-trace.jpg) · [Eight and twenty](https://github.com/pydron-bot/mo-game/blob/feat/older-ella-faces/docs/art/ella20-recognition.jpg) · [Wide frame](https://github.com/pydron-bot/mo-game/blob/feat/older-ella-faces/docs/art/ella20-edge.jpg).
+- Fitted sweep and barrette, smooth cubic lip and chin profile, fuller lower cheek, more space at far eye, darker pupils, taller eye openings, stronger brows and paler freckles. Projected the actual head contour onto the face texture to draw one jaw line without the depth gap at the neck.
+- Full suite 211 passed and production build passed. Profile 1.65 mm maximum measured error, front 1.18 mm, eye controls 1.30 mm. Child fingerprints pass. Software WebGL 2 close (30,000 triangles) and WebGPU phone (11,990) passed including movement, expressions and warmup. I would keep the profile. Remaining differences include the angular hair on phone, the partially hidden clip from the front and the far eye near the edge in three quarters. Camera projection assumes a distant view. Awaiting owner review before 15 and 32.
+
 ## 109 · Animation graph · 30 December
 
 - Fresnel `feat/studio-animation-graph` at `4f7c3473`. [Ten-minute guide](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-animation-graph/docs/roadmap/studio-animation-graph.md) · [Curbside](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-animation-graph/docs/roadmap/studio-proof/motion-desktop-curbside.png) · [Ella](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-animation-graph/docs/roadmap/studio-proof/motion-phone-ella.png).
