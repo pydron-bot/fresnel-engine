@@ -1,5 +1,10 @@
 # Studio work log
 
+## Acting follow-up · Mơ feat/christmas-memory · a9aba02a
+
+- Merged 0.12.0 (90fb243). Beat 2 frames Grandma from her chest, turns her towards Ella and folds the waving elbow under the wrist. Beat 3 taps beside the pot and lowers the handle straight to the rim. No story or line changes.
+- Verified with the exact pinned engine build a78da0f8. 23 acting and Studio tests passed, including screen-space spoon and palm clearance every 50 ms until 4.4 s at both pulse extremes, and the call frame. Production build passed. Both WebGL 2 and WebGPU phone runs on software passed through memory and return, zero new pipelines. I checked the landscape screenshots in 97-end-gl and 97-end-gpu. This uses the existing 3D stage and a handset bezel, with no separate video feed.
+
 ## 99 · Phone entry points and interrupted holds · feat/studio-first-touch · a20dba77
 
 - [Ten tasks, taps and measured positions](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-first-touch/docs/roadmap/studio-first-touch.md). New → Start editing takes two taps. All three designers and four editor shortcuts stay ahead of saved projects. Files and Edit are distinct. Vehicle drive buttons now share the player hold handler.
