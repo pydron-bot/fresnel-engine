@@ -27,22 +27,22 @@ The one list of what the owner asked of the engine, and where it stands. Checked
 | Curbside on the sound desk: radio in a tunnel, streets that answer | `feat/sound-studio` (last 2 commits) | the same; the mix unchanged where nothing happens | Studio | 113 |
 | One project for a whole game | `feat/studio-project-game` | Bring up to date with the towns and arenas on `main` | Studio | 114 |
 | Pages for what is on `main` without one: live light, a shadow for every light, windows to elsewhere, glass, surfaces with real depth, time leaves marks, a camera with a hand behind it | `feat/live-light`, `many-shadows`, `portals`, `glass`, `deep-surfaces`, `weathering`, `film-camera` | A page each that is good within ten seconds, a phone's form | Graphics | 114 |
-| A measured body (Meta's MHR) | `feat/measured-body` | Join with the four lines below | Graphics | 115 |
-| Real hair | `feat/strand-hair`, `feat/face-close` | On the chosen woman; strands, ribbons, locks | Graphics | 115 |
-| Clothes that behave like clothes | `feat/clothes`, `feat/person-wardrobe`, `feat/worn-cloth` | The best of the three, as one | Graphics | 115 |
-| Skin with more detail, close-up faces | `feat/face-close`, `feat/people-2` | On the chosen woman | Graphics | 115 |
-| Natural looking people | `feat/studio-person-2` (chosen by the owner) | The body, hair and clothes above on her, then three more people | Studio and Graphics | 115 |
-| The next town built on another core | `feat/town-worker`, `feat/town-beside` | Measure against today's small steps; bring in only if better | Graphics | 116 |
+| A measured body (Meta's MHR) | `feat/measured-body` | Join with the four lines below | Graphics | 116 |
+| Real hair | `feat/strand-hair`, `feat/face-close` | On the chosen woman; strands, ribbons, locks | Graphics | 116 |
+| Clothes that behave like clothes | `feat/clothes`, `feat/person-wardrobe`, `feat/worn-cloth` | The best of the three, as one | Graphics | 116 |
+| Skin with more detail, close-up faces | `feat/face-close`, `feat/people-2` | On the chosen woman | Graphics | 116 |
+| Natural looking people | `feat/studio-person-2` (chosen by the owner) | The body, hair and clothes above on her, then three more people | Studio and Graphics | 116 |
+| The next town built on another core | `feat/town-worker`, `feat/town-beside` | Measure against today's small steps; bring in only if better | Graphics | 117 |
 
 ## Begun, or not begun
 
 | Asked for | Where it is | What is left | Who | Release |
 | --- | --- | --- | --- | --- |
-| HDR on HDR screens | A plan and a test page: `wip/hdr` | Build it; off until the owner has judged it | Graphics | 114 |
-| Ray tracing trial | First step in the lab: `feat/rt-trial` | A page for WebGPU on strong computers, then a decision about Ultra | Graphics | 116 |
-| three.js r188 | – | The upgrade, every picture compared | Graphics | 117 |
-| Very dense scenery | Trial: `feat/dense-geometry`, `feat/dense-lab` | With r188 | Graphics | 117 |
-| Water that keeps its height when it is thrown about | Known flaw of the liquids page | Mend | Graphics | 116 |
+| HDR on HDR screens | A plan and a test page: `wip/hdr` | Build it on r188; off until the owner has judged it | Graphics | 115 |
+| Ray tracing trial | First step in the lab: `feat/rt-trial` | A page for WebGPU on strong computers, then a decision about Ultra | Graphics | 117 |
+| three.js r188 (go-ahead given on December 30) | – | The upgrade on its own, every picture compared, before HDR and dense scenery, which build on it | Graphics | 114 |
+| Very dense scenery | Trial: `feat/dense-geometry`, `feat/dense-lab` | On r188 | Graphics | 117 |
+| Water that keeps its height when it is thrown about | Known flaw of the liquids page | Mend | Graphics | 117 |
 | Playing together | `src/experimental/net/rooms.ts`; so far it joins only two windows of one browser | Two phones in one Wi-Fi by an invitation link, then the page goes on Studio's front page. Over the internet it needs a server: the owner's decision | Studio | 114 |
 
 ## Live
