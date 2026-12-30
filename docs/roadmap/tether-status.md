@@ -2,6 +2,27 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-30 — Job 248 DONE · Engine train 2 (`feat/engine-train-gpu-2` @ `cb90fdce`, from `wip/release-108` `de41734d`)
+
+Notes checked: `a7e34df3` (Jobs 248–256; noted the shared-worker memory-leak rule!). Zero version bump (`9.0.0-rc.108`). Moving straight on to **Job 249** (`mo-game` `feat/mo-train-gpu-2`).
+
+### What is in the train
+- Merged cleanly (`0` conflicts): `feat/street-furniture` (`396f4ca6`), `feat/j240-wow-curbside-night` (`a0156e2d`), `feat/j243-night-drive-ramps` (`468ec89f`).
+- **From `feat/j245-iphone-perf`:** took **`src/webgpu/water/stormSea.ts` ONLY** (skipped `atmosphere.ts` deadband widening because `rc.108` runs skies in the shared worker). Added **`tests/stormSeaDamping.test.ts`** (`2/2`) proving `< 1.5 cm` max height step / `< 0.03` normal step across `damp = 0.25` in full storm (`steepness = 1.0`, `state = 1.0`).
+- **From `feat/j247-static-transforms` (`aea8e78d`):** **KEPT** — cleared the `≥ 0.5 ms` bar on `City Beach` (`50.8 → 49.3 ms` med, **`-1.5 ms`**, `max 81.2 → 63.8 ms`, `over50ms 37 → 26`; `Port Sterling` & `Ridge Crossing` p95 both `-4.4 ms`).
+- Synced `scripts/api/api.json` and `docs/reference/import-paths.md` (`923` supported, `1,069` experimental).
+
+### Measured before vs after (Quadro P1000, 4× CPU-throttled Phone WebGL 2, `0` errors)
+
+| Place | `baseline-rc108` (`de41734d`) | `train-no-j247` (`ea09bf8d`) | **`train-with-j247` (`cb90fdce`)** |
+|---|---:|---:|---:|
+| City Beach | `51.4 / 61.9 / 67.5 ms` (`35`) | `50.8 / 63.2 / 81.2 ms` (`37`) | **`49.3 / 62.2 / 63.8 ms` (`26`)** |
+| Port Sterling | `45.3 / 51.4 / 54.7 ms` (`6`) | `46.6 / 61.3 / 66.0 ms` (`14`) | `46.6 / 56.9 / 68.3 ms` (`15`) |
+| Ridge Crossing | `45.3 / 74.0 / 89.9 ms` (`15`) | `46.0 / 74.9 / 83.9 ms` (`17`) | `46.3 / 70.5 / 81.8 ms` (`19`) |
+
+- **Verified:** full `npm run typecheck` (`0` errors across all 3 tsconfigs), **`9/9` focused suites (`62/62` tests)** incl. `stormSeaDamping`, `staticTransforms`, `propNearFurniture`, `assetCredits`, `nightDriving`, `waterWakes`.
+- **Honest limit:** single-run variance under 4× CDP CPU throttling on Vite dev is roughly `±1 ms`; `Port Sterling` ran `+1.3 ms` vs `baseline-rc108` (`45.3 → 46.6 ms`) while `City Beach` improved `-2.1 ms` and `Ridge Crossing` p95 improved `-3.5 ms` (`max -8.1 ms`).
+
 ## 2026-12-30 — Job 247 DONE · Own choice: `freezeStaticTransforms` (`feat/j247-static-transforms` @ `aea8e78d`) — ALL Jobs 237–247 complete!
 
 Base: `origin/main` (`379cd767`, `9.0.0-rc.107`). Notes checked: `b5dc5bc5` (`mo-game` `origin/main` just advanced to **`90fb243` — Mơ `0.12.0`**, merging `feat/mo-train-gpu` `f9e3ca7` and `feat/mo-train-studio` `3d6a02b`!). Continuing the 20-minute notes watch (`~6h 20m` remaining).
