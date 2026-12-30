@@ -1,5 +1,11 @@
 # Studio work log
 
+## 100 · Look before publishing · feat/studio-preflight · 0eb07b3c
+
+- [How to check an export](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-preflight/docs/roadmap/studio-publishing.md#check-the-web-files). Automatic before download, More → Check web export for a ZIP or HTML file, and fresnel preflight for those plus folders and JSON reporting. Finds missing, moved or misnamed scripts, wrong paths, unreadable game data, app files and large textures including those in GLBs.
+- Examples typecheck, CLI build and 99 tests passed. Touch export smoke passed, including a ZIP recheck, missing player in extracted folders, identical browser and CLI web, PWA and single-file bytes, offline update, play, finish and replay. Local screenshot 100-smoke/publish-review.png.
+- Checks Studio markup and image headers locally. The 2048 px phone warning is advisory. Rechecking downloads has a 384 MiB cap. Host configuration and gameplay still need testing at the final URL.
+
 ## Acting follow-up · Mơ feat/christmas-memory · a9aba02a
 
 - Merged 0.12.0 (90fb243). Beat 2 frames Grandma from her chest, turns her towards Ella and folds the waving elbow under the wrist. Beat 3 taps beside the pot and lowers the handle straight to the rim. No story or line changes.
