@@ -2,6 +2,34 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-30 — `mo-game` Job 225 · Level 1 alone (`feat/j225-levels` @ `b55bc13`, off `0.8.0` / `9961de6`)
+
+Answering `origin/wip/tether-notes` (`b52a2962`). Sent **Level 1 (`water_puppet_stage`) alone** first and **waiting for your word on the style** before starting Level 2 (`lantern_street`). All `0.8.0` house & owner tweaks left completely untouched.
+
+### Visual overhaul (`src/lacquer/pond.ts`, `src/lacquer/textures.ts`, matched to `docs/art/stage-a.jpg`)
+- **Sky, moon & layered atmosphere:** velvet umber-black lacquer sky with warm amber halo behind the round eggshell moon (100% unobstructed, clear of trees & clouds), fine gold/eggshell dust, faint distant misty ridge & treeline silhouettes, low horizon mist veil, and 5 instanced billowing dark-cracked eggshell clouds.
+- **Thủy đình pavilion:** recessed 3-bay split-bamboo blinds w/ vertical binding cords, dark eaves soffit & soft interior amber lantern spill, 4 vermilion pillars w/ base plinths, sculpted double-pitched terracotta tile roof (`ngói mũi hài` texture) w/ raised tile ribs, ridge beam, upturned corner eaves & rippled red/olive water reflection.
+- **Phát Diệm stone church:** rotated `+0.50 rad` (so all 4 arched side nave windows face camera-left like `stage-a.jpg`), corner pilasters, arched dark oak front door + steps, gable oculus, square bell tower w/ cornice bands, arched belfry openings holding a bronze bell silhouette, pyramidal cap & crisp upright stone cross (landmark only, never weapon/target), grounded on a sculpted curved mossy islet with zero tree blocking it.
+- **Shoreline & trees:** undulating mossy berms kept strictly north of the gold-flecked stone pond curb (no hard ruler stripe and never covers reflections), lush mossy shoreline shrubs & wispy reeds, crossed arched banana-frond clumps flanking the pavilion, and gnarled curved overhanging boughs framing upper-left & far right.
+- **Near-third framing & readability:** corner & lower-edge notched deep-olive lily pads (`MeshBasicNodeMaterial` matched to `waterMat` lacquer exposure, zero light washout) with 3D pale-ivory water-lily blooms & pointed buds + 5 sculpted floating paper oil-lamp blossoms w/ delicate concentric golden ripples (replaces plain yellow spheres & bare cones). Center water remains calm mid-toned olive-jade so Ella and all troubles/move lines read first.
+- **Soft baked shade:** build-time vertex AO across pond curb, pavilion, church, islet, tree limbs, and lily pads (zero new lights).
+- **Non-demo rooms guard (`src/rules/rooms.ts`, `src/main.ts`, `tests/moLevels.test.ts`):** added `isDemoRoomOrder()` and checked it on `resumeRun` so even an older save cannot place a demo player in `giant_kitchen` or `morning_market`; unit test verifies all demo transitions stay inside `DEMO_ROOM_ORDER`.
+
+### Draw-call & perf budget (`src/lacquer/pond.ts`, `src/render.ts`)
+- Merged static pond world by material (`mergeGeos`) + converted prop pools to `InstancedMesh`, and in `src/render.ts` batched `rippleRings` (3→1), `noticeLines` (8→1), `hpBarBg`/`hpBarFill` (2×N→2) and removed the two tiny camera-corner leaf squares (`-2` draws).
+- **P1000 Vulkan measurements — Before (`9961de6`) vs After (`b55bc13`):**
+  - Quiet `1440p` WebGPU: `89d → 46d` (`≤ 90`), `17,902 → 21,984 tris`, `43 mats`, `compiledAfterStart: 0`, **`16.6 ms` median** (`21.7 ms` p95).
+  - Full fight (18 troubles: 10 Whispers, 4 Roll Calls, 4 Perfect Scores + active line/grid telegraphs) `1440p` WebGPU: `112d → 76d` (`≤ 90`), `31,170 → 35,648 tris` (`≤ 180k`), `43 mats`, `compiledAfterStart: 0`, **`16.7 ms` median** (`17.3 ms` p95).
+  - Full fight (18 troubles) Phone `844×390` WebGL 2: `128d → 74d` (`≤ 90`), `31,622 → 35,700 tris` (`≤ 120k`), `43 mats`, `compiledAfterStart: 0`, **`16.6 ms` median** (`17.9 ms` p95).
+  - Console & page errors: **`0`**.
+- **Tests & build:** `tsc --noEmit` 0 errors, `vitest` (`moLevels`, `moRooms`, `moRules`, `moShell`): `4/4` files / `19/19` tests PASS, `vite build` `6.34 s`.
+- **Proof (`docs/proof/j225/`, all inspected & ≤ 200 KB):** `l1_compare_stage_a.jpg` (`156 KB`), `l1_quiet_1440p.jpg` (`106 KB`), `l1_fight_1440p.jpg` (`133 KB`), `l1_phone_webgl2.jpg` (`74 KB`).
+
+### Next
+- **Waiting for style approval on Level 1 (`b55bc13`)** before starting Level 2 (`lantern_street`). Note for next pass if desired: church water reflection can be lifted further once we confirm your preferred reflection contrast alongside the moon path. Remaining on 20-minute `origin/wip/tether-notes` polling.
+
+---
+
 ## 2026-12-30 — `mo-game` Job 224 part two (`feat/j224-furniture` @ `62959d9`, off `0.7.0` / `5d39778`)
 
 Answering `origin/wip/tether-notes` (`a4b7e1ef`). Fast-forwarded `feat/j224-furniture` onto `0.7.0` (`5d39778`), preserving `src/house/paint.ts` (per-room wall colors from `docs/house.json`) and brighter morning hemisphere lighting completely intact.
