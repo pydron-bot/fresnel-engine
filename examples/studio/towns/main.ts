@@ -1,5 +1,6 @@
 import {
   asMap,
+  furnishTown,
   generate,
   fit,
   over,
@@ -223,7 +224,9 @@ function render() {
     ...plan.houses
       .slice()
       .sort((a, b) => Number(a.id.slice(3)) - Number(b.id.slice(3)))
-      .map((h) => new Option(Number(h.id.slice(3)) + 1 + ' · ' + labels[h.kind], h.id)),
+      .map(
+        (h) => new Option(Number(h.id.slice(3)) + 1 + ' · ' + labels[h.kind] + (h.room ? ' · Room' : ''), h.id),
+      ),
     ...Array.from(new Set(plan.roads.map((r) => r.id)), (k) => new Option(street(k), k)),
   );
   controls();
@@ -437,6 +440,15 @@ paper.onpointerdown = (e) => {
 };
 const dialog = document.querySelector('dialog')!;
 el('file').onclick = () => dialog.showModal();
+el('furnish').onclick = () => {
+  dialog.close();
+  const { edits, added } = furnishTown(town);
+  if (!added.length) return status('No untouched diners, cottages or motels have space for a room.');
+  change(
+    (next) => (next.edits = edits),
+    'Fitted ' + added.length + '. Choose an address marked Room, then Edit room.',
+  );
+};
 input('name').onchange = () => change((t) => (t.name = input('name').value.trim()));
 el('save').onclick = () => {
   const a = document.createElement('a');

@@ -1,4 +1,4 @@
-import { fitRoom, roomPlan, type RoomDesign } from './room';
+import { fitRoom, roomPlan, freshRoom, styles, type RoomDesign } from './room';
 import { SeededRandom } from '../../../src/core/random';
 import { townBlocks } from '../../../src/experimental/townBlocks';
 import { design } from '../../../src/experimental/buildings/parcel';
@@ -293,6 +293,29 @@ export function fit(p: Plan, t: Town) {
   }
   if (over(out)) throw Error('Choose a smaller town.');
   return out;
+}
+
+// Work only on the visible, phone-sized town. Check the full plan including
+// optional roads and previously fitted neighbours before expanding a shell.
+export function furnishTown(t: Town) {
+  const raw = generate(t);
+  const edits = { ...t.edits };
+  const added: string[] = [];
+  for (const h of fit(raw, t).houses) {
+    if (Object.hasOwn(edits, h.id) || !['motel', 'cabin', 'diner'].includes(h.kind)) continue;
+    const base = freshRoom(h.kind === 'diner' ? 'diner' : 'motel', h.seed);
+    const style = styles[h.seed % (h.kind === 'diner' ? styles.length : styles.length - 1)];
+    const neighbours = { ...raw, houses: raw.houses.filter((other) => other !== h) };
+    for (let size = (h.seed >>> 8) % 3; size >= 0; size--) {
+      const candidate = { ...h, room: { ...base, style, size } };
+      if (issue(neighbours, candidate)) continue;
+      edits[h.id] = candidate;
+      raw.houses[raw.houses.indexOf(h)] = candidate;
+      added.push(h.id);
+      break;
+    }
+  }
+  return { edits, added };
 }
 
 export function readTown(text: string): Town {
