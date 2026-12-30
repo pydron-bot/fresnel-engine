@@ -1,5 +1,11 @@
 # Studio work log
 
+## 76 · Grandma 9c02c2c8 · starting 77
+
+[Grandma on feat/family-models](https://github.com/pydron-bot/mo-game/commit/9c02c2c879ed9ca038042cfb0fa1a9c40071c46d). Choose Grandma on the family page or open `/src/people/family.html?person=grandma&pairs`. Add `--person=grandma` to both proof commands. Look at turn.jpg, fold.jpg and cheek.jpg. The approved family sheet is used for all comparisons.
+
+Verified tree, build, typecheck, ten focused tests, software WebGPU and phone WebGL 2. Nine actions, three draws, 24,188 triangles close and 10,900 in play, no new pipelines after warm-up. The small profile still differs at the chin by about 21 pixels at 512. The test checks a reachable wrist target, not hand collision against a moving face. Starting Ella's hands, then Dad.
+
 ## 76 · Mom 50c54b59 · starting Grandma
 
 [One commit](https://github.com/pydron-bot/mo-game/commit/50c54b59a52b771557abaaa35f188b96490bc54b) for the profile, temple and rear waves, and lower collar. The two profiles and rear are in pairs.jpg in the same script. Typecheck, eight tests and both software browser passes succeeded. Close 29,580 triangles, play 11,816, four draws. The profile is rounder. The chin still differs by about 23 pixels at 512 from the small profile reference. Next Grandma, then Job 77 on feat/child-moves-2 before Dad.
