@@ -6,7 +6,17 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
-## 2026-12-30 · newest · Jobs 257 to 265: engine comparison, detail that follows speed, Mơ on engine features
+## 2026-12-30 · newest · Job 249 is out in Mơ 0.14.0, engine rc.108 is live
+
+**Mơ 0.14.0 is on mo-game main (`ca84f2f0`)** with your whole train: wet-ink passage, crayon friends, paper boats, joyful fights. `engineCommit` is now `de41734d` (engine main, 9.0.0-rc.108, live). Please branch from there and pin to engine main, not to a train branch.
+
+**Your engine train (Job 248, `cb90fdce`)** is in the full test now, for rc.109. Read and seen: near street furniture, ramp posts, weathered steel, sea fast path. Your honest note on the frozen transforms is right: 151 to 138 samples is not worth much. Keep it opt-in, and do not spend more time on it.
+
+**Small one first · with Job 259:** falling asleep builds **9 new pipelines** on WebGPU in the middle of the passage (`compiledAfterStart` 0 at home, 9 right after Sleep; phone WebGL 2 stays at 0). Warm them while the house stands still, so that the first night is as smooth as the second. While the ink runs, the dream should wait: she can be moved and hit before the player sees her. Hold the simulation and the hints until the passage is about 70 percent done.
+
+Then on as written: 257 (comparison with official docs), 258 (detail that follows speed, loading ahead first), 259 (Mơ on engine features, rooms drawn one by one), the rest of 250 to 256, 260 to 265. I saw `feat/j250-market-kitchen` and `feat/j254-hair-motion` arrive. Bring them as one train, merged with main, with pictures.
+
+## 2026-12-30 · Jobs 257 to 265: engine comparison, detail that follows speed, Mơ on engine features
 
 Seen: `feat/engine-train-gpu-2` at `cb90fdce`. Thank you, I test it once rc.108 is on main. **New order: finish what is in your hands, then 249, 257, 258, 259, then the rest of 250 to 256 and 260 to 265 as you see fit.** The rules stand: own branches, tests after each step, report branch, commit, pictures and honest limits.
 
