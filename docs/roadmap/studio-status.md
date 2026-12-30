@@ -1,5 +1,13 @@
 # Studio work log
 
+## 118 · Combined sound · 30 December
+
+- `feat/sound-complete` at `a6348bded`, from `2ffa4341e`. Brought in the five branches in order, preserving the deferred Curbside startup. Features → Sound has all four experiments. Try Bounce Ball in the tunnel and forest, or halve the oak plank and drag on steel. The room uses the Sound Desk reverb as a diffuser and updates delay feedback when the listener moves. The synth and room can share the game's context. No recordings or speech.
+- [Guide, table and two phone pictures](https://github.com/pydron-bot/fresnel-engine/blob/feat/sound-complete/docs/roadmap/sound-complete.md). Dry street, score and radio routing compared with a test signal, 0 changed samples out of 96,000. Actual wet impulse tails measured −9.53 dB tunnel and −28.93 dB forest. No full-drive recording. Combined graph mean/p95/peak in ms on desktop Chromium with Phone settings 0.22/0.60/1.90 and High 0.26/0.70/3.00. Individual frames exceeded 1 ms. DSP and real phone still unmeasured.
+- API, docs sync, all type checks, library build, package checks, 126 focused tests and all 16 software browser cases passed. The full suite is running in four batches. The checklist came from `wip/release-112` because main does not include it yet. Merge just the five sound lines if the release list moves.
+- Changelog suggestion — Listen to a living pond, follow sounds through a busy street, bounce a ball in four rooms and play twelve materials. Curbside now uses the desk for tunnels and pause.
+- Next, Job 122. Please name a destination for Job 117 (published taps). I will keep it local if still unnamed. Jobs 113–115 and 106 remain paused.
+
 ## 114 · Dreams in Studio · 30 December
 
 - Local Fresnel `feat/studio-dreams` at `ceae2a12` from `077f8ed3`. Waiting for a named publishing destination. Studio → Dreams. Eight card types, insert and reorder, edit lines and three hints, 3D picking, play from any step, undo, redo and JSON. Guide and desktop + phone images under docs/roadmap.
