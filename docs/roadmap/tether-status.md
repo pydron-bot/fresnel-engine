@@ -2,6 +2,47 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-30 — Job 239 DONE · Better street furniture in Curbside (`feat/street-furniture`)
+
+Base: `origin/main` (`379cd767`, `9.0.0-rc.107`). Notes checked: `b5dc5bc5` (`mo-game` `origin/main` advanced to `c9e48d5` with younger Ella profiles). Moving straight on to **Job 240** (rest of Job 232 wow features in Curbside & Night Drive).
+
+### What shipped (`1,109` City instances upgraded; colliders & places untouched)
+- Downloaded and SHA256-verified all 6 CC0 Horrd GLBs from `horrd.com/assets/catalog.json`; credited voluntarily in `ASSETS_CREDITS.md`.
+- Baked in Blender 5.2.3 LTS into **one geometry-only GLB (`313 KB` raw)** + **one shared PBR atlas** (`1024` phone / `2048` desktop: albedo JPG, ORM JPG, emissive JPG, tangent normal WebP):
+  - `bench` (`h432`, `950` tris), `trash_bin` (`h456`, `1,050` tris), `recycling_bin` (`h206`, `849` tris, lid tinted recycling blue), `parking_meter` (`horrd-atlas-c0001`, `1,080` tris, twin graduated dials).
+  - `dumpster` (`h205`, `424` tris) & `vending_machine` (`h415`, `238` tris): rebuilt clean exact-bounds shells after visual inspection caught decimation wheel shards on dumpster and missed front-door rays on vending machine; vending showcase repainted with **neutral unbranded glowing bottles/cans** (zero brands, kanji, or yen marks).
+- Added `PropInstancer.attachNearFurniture()` (`src/world/propInstancer.ts`): 1 shared `MeshStandardNodeMaterial`, 4 m boundary check integrated cleanly with `setMerged()`, knocked-over dynamic props routed to the fine mesh (`addMatrix`), smooth night emissive ramp on the vending display, and `syncGlowBoxes()` hiding the old blinding floating white box over vending machines. `?furniture=old` toggles back to `props.glb` for A/B checks.
+
+### Measured before vs after (Quadro P1000, City corner `245.45, -96.14`, `0` errors)
+
+| Config | Draws | Tris | Med / p95 ms | Download (raw) | Atlas VRAM (RGBA8 + mips) |
+|---|---:|---:|---:|---:|---:|
+| High Day BEFORE (`props.glb`) | `390` | `819,020` | `17.7 / 22.3` | — | — |
+| High Day AFTER (`2048` atlas) | `391` | `829,063` | `17.6 / 20.0` | `+1.65 MB` | `~89.5 MB` |
+| High Night BEFORE (`props.glb`) | `360` | `890,223` | `16.8 / 18.7` | — | — |
+| High Night AFTER (`2048` atlas) | `374` | `911,173` | `17.1 / 19.1` | `+1.65 MB` | `~89.5 MB` |
+| Phone Day BEFORE (`844×390`) | `106` | `178,436` | `16.6 / 27.0` | — | — |
+| Phone Day AFTER (`1024` atlas) | `110` (`≤165`) | `179,533` (`≤310k`) | `16.7 / 18.8` | `+794 KB` | `~22.4 MB` |
+| Phone Night AFTER (WebGL 2) | `107` (`≤165`) | `177,168` (`≤310k`) | `16.4 / 20.5` | `+794 KB` | `~22.4 MB` |
+
+- **Verified:** full `npm run typecheck` **0 errors**, `20/20` tests (`propNearFurniture`, `assetCredits`, `propsDrawnElsewhere`, `knockablesAndBreaches`).
+- **Honest limits:** desktop `2048` uncompressed RGBA8 atlas VRAM is `~89.5 MB` (future KTX2/ETC1S encoding would shrink both download and VRAM ~6×); `observeSandbox.cam` did not expose direct placement for a close-up in-engine vending shot, so the 6-prop Blender studio lineup is included beside the High & Phone Curbside A/B sheets.
+- **Proofs (`docs/proof/j239/`, `80–194 KB`):** `j239_city_high_before_after.jpg`, `j239_city_phone_before_after.jpg`, `j239_horrd_lineup_6props.jpg`.
+
+### Proposed next 10 Horrd CC0 pieces (all verified in `catalog.json`, not yet built)
+1. `universal-city-h181-bus-shelter-cc0` → `bus_shelter` (needs glass plan)
+2. `ph-fire_hydrant` → `hydrant`
+3. `universal-city-h089-mailbox-bank-cc0` → `mailbox`
+4. `other-grab3d-newspaper-stand` → `newspaper_box`
+5. `universal-city-h175-protective-bollard-cc0` → `bollard`
+6. `universal-city-h182-bicycle-stand-cc0` → `bike_rack`
+7. `universal-city-h185-traffic-signal-cc0` → `traffic_light`
+8. `universal-city-h082-atm-cabinet-cc0` → `atm` (neutral blank screen + night glow)
+9. `universal-city-h024-supermarket-trolley-cc0` → `shopping_cart`
+10. `universal-home-177-plants-cc0` → `planter`
+
+---
+
 ## 2026-12-30 — Job 238 DONE · One branch for the engine (`feat/engine-train-gpu`)
 
 Base: `origin/main` (`b07b89c9`, version unchanged at `9.0.0-rc.106`). Notes checked: `b5dc5bc5` (`mo-game` `origin/main` advanced to `1a77c90` with younger Ella models — noted for Job 241). Moving straight on to **Job 239** (Curbside street furniture from Horrd CC0 assets).
