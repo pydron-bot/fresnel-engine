@@ -132,6 +132,19 @@ try {
     if (key === 'drive') await shot('review');
     await save(key + suffix, () => page.locator('dialog button.primary').tap());
     const expected = readFileSync(join(work, key + suffix));
+    const check = (path) =>
+      spawnSync(process.execPath, [cli, 'preflight', path, '--json'], { cwd: work, encoding: 'utf8' });
+    const result = check(key + suffix);
+    assert.equal(result.status, 0, result.stderr);
+    assert.deepEqual(JSON.parse(result.stdout), []);
+    if (key === 'drive') {
+      await action('More');
+      const picker = page.waitForEvent('filechooser');
+      await page.locator('dialog button', { hasText: 'Check web export' }).tap();
+      await (await picker).setFiles(join(work, key + suffix));
+      await page.getByText('Web files checked', { exact: true }).waitFor();
+      await action('Done');
+    }
     const extract = (zip, dir) => execFileSync('python3', ['-m', 'zipfile', '-e', zip, dir], { cwd: work });
     extract(input, key + '-source');
     for (const from of [input, key + '-source']) {
@@ -144,6 +157,13 @@ try {
       extract(key + suffix, key);
       if (key === 'drive') assert.ok(readFileSync(join(work, key, 'index.html'), 'utf8').includes('"grip":1.15'));
       exportGame(input, preset, key + '-folder');
+      const root = join(work, key + '-folder');
+      assert.equal(check(root).status, 0);
+      renameSync(join(root, 'player.js'), join(root, 'Moved.js'));
+      const broken = check(root);
+      assert.equal(broken.status, 1);
+      assert.ok(JSON.parse(broken.stdout).some((f) => f.path === 'player.js'));
+      renameSync(join(root, 'Moved.js'), join(root, 'player.js'));
       assert.ok(
         readFileSync(join(work, key, 'index.html')).equals(
           readFileSync(join(work, key + '-folder', 'index.html')),

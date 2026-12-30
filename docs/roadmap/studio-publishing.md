@@ -20,6 +20,35 @@ To update an installable game, publish the same project again and replace the wh
 
 Models and recordings can come to 200 MB together. A phone gives up much earlier: Studio warns from 60 MB. Names and dialogue are displayed as text. [Behaviors](studio-behaviors.md) are project code. Publishing type-checks them and includes their compiled instructions.
 
+## Check the web files
+
+**Publish game** checks the finished files before offering the download. In project files,
+choose **More → Check web export** to inspect a ZIP or single HTML file again after a move
+or a transfer. Choose the playable download. The editable project ZIP belongs in Import ZIP.
+The check reads files locally and never starts the supplied player.
+
+Run the same check from a checkout on a ZIP, single HTML game or extracted folder.
+
+```sh
+node dist/cli.mjs preflight game.zip
+node dist/cli.mjs preflight game.html
+node dist/cli.mjs preflight ./game --json
+```
+
+A clean JSON result is `[]`. Each finding gives a level, path and repair advice. Errors give
+exit code 1 and block a new export. Warnings allow publishing. If Studio finds a misplaced
+player, put `index.html` and `player.js` together at the root of the ZIP, matching case.
+For an installable game, keep its manifest, icons and worker from the same export.
+For a texture warning, resize the source PNG, JPEG or WebP and re-export its model.
+The 2048 pixel long-edge threshold is a phone recommendation.
+
+The checker understands the markup emitted by Studio. It checks paths, player placement,
+game data, embedded GLB images and app files. It reads image headers, so a damaged image
+with an intact header can still pass. It cannot check a host’s redirects, headers, offline
+cache, script behavior or frame rate. Try the published URL on a phone. Rechecking a file
+or folder is limited to 384 MiB, including uncompressed ZIP contents. Use the desktop CLI
+for large games.
+
 ## Command line and CI
 
 Use Node 24 and the same engine build that serves Studio. In an engine checkout run `npm ci` and `npm run build`. The command there is `node dist/cli.mjs`. A project that installs the engine package gets `node_modules/.bin/fresnel`. For a private build, run `npm pack` after building and install the resulting tarball with Three.js in the consumer.

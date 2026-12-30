@@ -10,6 +10,25 @@ import { studioExtensions } from '../project/components';
 import { prepareGame, extensionPreset, PublishError, playable } from './game';
 import { playerFor } from './players';
 import { buildSite, presets } from './site';
+import { checkDownload, preflight, type Finding } from './preflight';
+
+function showChecks(box: HTMLElement, findings: Finding[]) {
+  const problems = findings.some((f) => f.level === 'error');
+  const heading = problems ? 'Fix before uploading' : findings.length ? 'Check texture sizes' : 'Web files checked';
+  box.append(make('h3', heading));
+  for (const f of findings.slice(0, 20)) {
+    const line = make('p', f.path + ' · ' + f.advice, 'note');
+    box.append(line);
+  }
+  if (findings.length > 20) box.append(make('p', 'And ' + (findings.length - 20) + ' more. Check again after repairs.'));
+  if (!findings.length) box.append(make('p', 'Open the published link on your phone to check playback.', 'note'));
+  return !problems;
+}
+
+export async function inspectDownload(file: File) {
+  const findings = await checkDownload(file, /\.html?$/i.test(file.name));
+  await sheet('Check web export', file.name, (box) => showChecks(box, findings), 'Done');
+}
 
 /** From here on the reader is told that a phone may give up. */
 const HEAVY = 60e6;
@@ -94,11 +113,13 @@ export async function publish(project: GameProject, repair: (ref: ProjectRef) =>
   const item = studioExtensions.find((e) => e.output.id === answer);
   const preset = item ? await extensionPreset(source, game, item) : presets.find((p) => p.id === (answer==='with-source'?'single':answer))!;
   const site = await buildSite(m, game.json, preset, await playerFor(game));
+  const findings = preflight(site.files);
   const name = fileNameFor(m.name) + site.extension;
   const saved = await sheet<boolean>(
     preset.label,
     `Download size ${size(site.blob.size)}, including the player and ${size(game.used.reduce((total, f) => total + f.bytes, 0))} of game files.`,
     (box, done) => {
+      if (!showChecks(box, findings)) return;
       const details = make('details');
       details.append(make('summary', 'Included files (' + game.used.length + ')'));
       for (const f of game.used) details.append(make('p', f.name + ' · ' + size(f.bytes)));
