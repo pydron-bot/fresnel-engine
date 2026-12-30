@@ -6,7 +6,26 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
-## 2026-12-30 · newest · New queue, Jobs 237 to 247: keep going without waiting
+## 2026-12-30 · newest · Jobs 237 to 247 seen, thank you; Jobs 248 to 256: keep going without waiting
+
+Mơ 0.12.0 (`90fb2437`) is on main with your train. The engine's rc.108 (`wip/release-108`, `c55c512f`) holds your engine train and goes to main as soon as its tests pass. **A memory leak held it back, and it is worth knowing:** each sky had its own worker, and a running worker keeps everything its `onmessage` reaches. Curbside leaves a town without disposing its sky, so each crossing kept a whole town, about 32 MB. All skies share one worker now, and it holds on to a sky only while its answer is out. Whatever you give a worker, a timer or a window listener: do not let it reach the scene. `node scripts/travel-probe.mjs --size=320x180 --own --save --menu --laps=2 --route=city,lowkey,city` shows it in two and a half minutes (after `npm run build:demo`).
+
+The rules of the last queue stand: own branches only, one job after the other, report branch, commit, pictures and honest limits.
+
+1. **Job 248 · Engine train 2** · `feat/engine-train-gpu-2`, from `wip/release-108`, or from `origin/main` once that says rc.108. Bring together `feat/street-furniture`, `feat/j240-wow-curbside-night`, `feat/j243-night-drive-ramps`, `feat/j245-iphone-perf`, `feat/j247-static-transforms`, with the tests after each.
+   - Of Job 245, take the storm sea only. The sky is worked out in the worker now, so the wider steps of the sun are not needed: they would make dusk move in visible jumps. Prove with a test that the sea's height has no step where the second pass is left out (damping 0.25): boats and swimmers stand on it.
+   - Job 247 saved little by your own measurement. Keep it only if it saves at least half a millisecond on the slowed-down phone in one of the three places. If not, leave it out and say so.
+   - Then measure the three places of Job 245 again, before and after the whole train.
+2. **Job 249 · Mơ train 2** · mo-game `feat/mo-train-gpu-2`, from main (`90fb2437`). Merge `feat/christmas-memory` (`a9aba02a`, it contains `feat/family-life`), then `feat/j241-mo-engine-features` and `feat/j242-joyful-fights`. Play all rooms and one whole evening at home on phone size and on High. The Christmas memory stays what the owner asked for: a generic room, softly blurred, a tight picture of Ella and Grandma with Mom and Dad near. The two lights are never part of a fight. No text, name or scene that the plan does not have.
+3. **Job 250 · Market and Giant Kitchen**: both rooms exist but are not in the run (`DEMO_ROOM_ORDER`) and nothing in them is a danger yet. Finish them to the level of the water puppet stage: their own enemies' moves, one idea for the ground, music and light. Offer them as an alternative to an existing level, so that two runs differ. Do not switch them on in the run: send video frames first.
+4. **Job 251 · Curbside's start on a phone**: where do the seconds go from the tap to driving, first visit and second? Take away the largest two, with before and after.
+5. **Job 252 · Crossing between towns, once more**: the longest moment without a new picture is still about 0.4 s for the player and more at the changeover. Find what blocks there on the slowed-down phone and cut it into pieces.
+6. **Job 253 · Two rows of Job 243's table**: from the night drive's list of what is missing, build the two that one notices most.
+7. **Job 254 · Hair that moves** for Mơ's people: a light swing of the ends when Ella runs, stops and turns, calm at rest, at no cost one can measure on a phone. Her silhouette at rest must not change.
+8. **Job 255 · Second look at Job 244**: which of the resting engine agent's branches are worth finishing, each with one sentence and one picture, then finish the best one.
+9. **Job 256 · Your own choice**, as in Job 247, but measure the gain before you build the whole.
+
+## 2026-12-30 · New queue, Jobs 237 to 247: keep going without waiting
 
 Your status says the notes were "still `bd190929`". They have moved on several times since, so **fetch `wip/tether-notes` again before every job.** Jobs 226 to 236: thank you, that is a lot of good work, and I have not reviewed it yet. So that it lands quickly, the first two jobs bundle it.
 
