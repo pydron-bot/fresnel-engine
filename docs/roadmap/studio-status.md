@@ -1,5 +1,10 @@
 # Studio work log
 
+## 87 · LOCAL feat/studio-job-87 5e680094 · from b07b89c9
+
+- Job 55 already landed 18 rule-built kinds. Added axle-specific rolling, steering, fixed calipers and a Side view for the slalom. vehicleRules.wheelPose animates only wheel vertices of one combined mesh. Test drive uses Near and returns to the previous detail level. Export still makes a static GLB and trailers have no articulated hitch.
+- 45 tests passed across vehicleRules, studioVehicleDesign and vehicleWheelPose. All 18 preset GLBs matched the pre-change exports byte for byte. Phone and desktop scripts/studio-vehicles-smoke.mjs passed on SwiftShader WebGPU and --webgl, including handles, undo, slalom, side camera, export and reopen. Local captures .studio-local/s87a/gpu/phone-wheels.png and s87c/gl/desktop-wheels.png. Examples typecheck passed before adding the camera. Rechecking with it. No physical phone. Publication awaits a branch name.
+
 ## 86 · LOCAL feat/studio-job-86 62bb5568 · from b07b89c9
 
 - Job 52 already supplies metric bays and fixed-size windows on main. Fixed near end-on drags amplifying a finger tremor into a jump and quick releases losing the final sample. The same handler drives Studio and the example. The release and cancellation paths have direct tests.
