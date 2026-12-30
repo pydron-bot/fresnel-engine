@@ -20,6 +20,19 @@ To update an installable game, publish the same project again and replace the wh
 
 Models and recordings can come to 200 MB together. A phone gives up much earlier: Studio warns from 60 MB. Names and dialogue are displayed as text. [Behaviors](studio-behaviors.md) are project code. Publishing type-checks them and includes their compiled instructions.
 
+## Play before sending a link
+
+1. Open **Publish game**, choose a preset, then tap **Try on phone** on the download sheet. Everything stays in the browser.
+2. Tap **Play**. In the driving template, hold ↑ until the speed changes. Check that the speedometer, settings and steering buttons are visible together.
+3. Use **Rotate** while driving. The game keeps running as the view changes between 390 × 844 and 844 × 390 CSS pixels. Rotating the actual screen also changes the preview. Studio scales the frame down to fit, so check the physical size of touch targets on a real phone too.
+4. **Restart** loads a fresh copy at the title. **Back** closes the player and returns to the same download with the file list as you left it. To change a control or the starting scene, cancel the download, edit the project and publish again.
+
+The preview runs the exported player in an isolated frame. Single-file games use the prepared HTML. Web and installable games embed the same player, prepared data and preset settings in one page for this test. Studio keeps the original download intact. Any project behaviors start as they would in the downloaded game. The frame has no access to Studio storage and discards progress when closed.
+
+Check the actual hosted URL for loading paths, saved checkpoints, installation, offline use and device performance. A large game may need more memory to preview than to download. If graphics fail, use **Restart** above the frame or **Back** to get the files.
+
+To repeat the touch test from the engine checkout, run `node scripts/studio-rehearsal-smoke.mjs`. Set `ROADMAP_SHOTS` to a local directory for screenshots.
+
 ## Command line and CI
 
 Use Node 24 and the same engine build that serves Studio. In an engine checkout run `npm ci` and `npm run build`. The command there is `node dist/cli.mjs`. A project that installs the engine package gets `node_modules/.bin/fresnel`. For a private build, run `npm pack` after building and install the resulting tarball with Three.js in the consumer.

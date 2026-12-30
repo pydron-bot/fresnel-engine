@@ -27,6 +27,13 @@ function failed(e: unknown) {
   cover.hidden = false;
   tag.textContent = 'COULD NOT PLAY';
   hint.textContent = e instanceof Error ? e.message : String(e);
+  // A srcdoc has no address to reload with ?backend=webgl. Its host can
+  // replace the entire frame, including a lost graphics device.
+  if (location.href === 'about:srcdoc') {
+    start.hidden = true;
+    hint.append(' Use Restart above the preview, or go back to download the game.');
+    return;
+  }
   start.hidden = false;
   const simpler = e !== GRAPHICS_LOST && !new URLSearchParams(location.search).has('backend');
   start.textContent = simpler ? 'Try WebGL 2' : 'Try again';

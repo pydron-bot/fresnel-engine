@@ -90,8 +90,9 @@ try {
             box.y + box.height <= viewport.height + 1,
         );
         const forward = game.getByRole('button', { name: 'Forward' });
+        await forward.evaluate((el) => el.removeAttribute('aria-pressed'));
         await touch(forward);
-        await page.waitForTimeout(150);
+        await game.locator('[aria-label=Forward][aria-pressed=false]').waitFor({ timeout: 5000 });
         assert.equal(await forward.getAttribute('aria-pressed'), 'false');
       };
       await check(portrait);
@@ -106,6 +107,19 @@ try {
       const old = await iframe.elementHandle();
       await tap('Restart');
       await old.waitForElementState('hidden');
+      await ready();
+      // Exercise the player's error screen in an embedded page. Fail while
+      // copying the driving scene for play, after the renderer is ready.
+      await game.locator('body').evaluate(() => {
+        window.structuredClone = () => {
+          throw Error('Simulated start failure');
+        };
+      });
+      await touch(game.locator('#start'));
+      await game.getByText('COULD NOT PLAY', { exact: true }).waitFor({ timeout: 15000 });
+      assert.match(await game.locator('#hint').textContent(), /Restart above/);
+      assert.equal(await game.locator('#start').isVisible(), false);
+      await tap('Restart');
       await ready();
     }
     await tap('Back to download');

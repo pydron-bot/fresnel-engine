@@ -12,6 +12,7 @@ export function rehearse(page: () => Promise<Blob>) {
   const bar = make('div', '', 'rehearsal-bar');
   const size = make('output', 'Preparing…');
   const stage = make('div', '', 'rehearsal-stage');
+  stage.append(make('p', 'Preparing the player…'));
   const orientation = matchMedia('(orientation: landscape)');
   let wide = orientation.matches;
   const rotate = button('Rotate', () => resize(!wide));
@@ -57,11 +58,13 @@ export function rehearse(page: () => Promise<Blob>) {
     .then((blob) => blob.text())
     .then((text) => {
       if (!dialog.open) return;
-      html = text.replace('<meta charset="utf-8">', '$&' + localOnly);
+      const charset = '<meta charset="utf-8">';
+      if (!text.includes(charset)) throw Error('Missing page header.');
+      html = text.replace(charset, charset + localOnly);
       load();
     })
     .catch(() => {
       if (dialog.open)
-        stage.append(make('p', 'Could not prepare the preview. Go back to download the game.'));
+        stage.replaceChildren(make('p', 'Could not prepare the preview. Go back to download the game.'));
     });
 }
