@@ -32,6 +32,7 @@ import { roadAds, signPainter } from './ads/index';
 import { NightDriving } from './driving/index';
 import { NightSound } from './sound/index';
 import { NightTraffic } from './traffic/index';
+import { adaptExposure, updateRackFocus } from '../../src/experimental/filmCamera/rigs';
 
 const params = new URLSearchParams(location.search);
 const wantWebGL = params.get('backend') === 'webgl' || params.get('backend') === 'webgl2';
@@ -39,6 +40,12 @@ const tierParam = (params.get('tier') ?? (Math.min(innerWidth, innerHeight) <= 5
 const phone = tierParam === 'phone' || tierParam === 'low';
 const FINGERS = matchMedia('(pointer: coarse)').matches;
 if (FINGERS) document.body.classList.add('touch');
+const wowOld = params.get('wow') === 'old';
+const reducedMotion = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+let filmFocusDist = 24;
+let filmGain = 1.0;
+let filmRoll = 0;
+let filmBaseFov = 62;
 let viewMode: 'eye' | 'chase' = params.get('view') === 'chase' ? 'chase' : 'eye';
 let autoDrive = params.get('auto') !== '0';
 let highBeam = params.get('beam') === 'high';
@@ -958,6 +965,23 @@ function step(now: number): void {
   if (camOvr) {
     camera.position.set(camOvr.eye[0], camOvr.eye[1], camOvr.eye[2]);
     camera.lookAt(camOvr.look[0], camOvr.look[1], camOvr.look[2]);
+  } else if (!wowOld && !reducedMotion && driveMode === 'highway') {
+    // Job 240: physical filmCamera rig — speed FOV breathing, gentle corner bank roll & road micro-sway (0 extra draws).
+    const spdNorm = Math.min(1.2, Math.abs(speed) / 36);
+    const tSec = now * 0.001;
+    const rack = updateRackFocus(filmFocusDist, 26 - spdNorm * 11, dt);
+    filmFocusDist = rack.dist;
+    const wantFov = filmBaseFov + rack.breathFovDeltaDeg * (viewMode === 'eye' ? 0.85 : 1.15);
+    if (Math.abs(camera.fov - wantFov) > 0.02) {
+      camera.fov = wantFov;
+      camera.updateProjectionMatrix();
+    }
+    const swayY = (Math.sin(tSec * 2.1) * 0.012 + Math.sin(tSec * 6.3) * 0.004) * spdNorm;
+    const swayX = Math.sin(tSec * 1.35) * 0.010 * spdNorm;
+    camera.position.addScaledVector(vUp, swayY).addScaledVector(vRight, swayX);
+    const targetRoll = Math.max(-0.024, Math.min(0.024, -driving.driver.car.steer * 0.04 * spdNorm));
+    filmRoll += (targetRoll - filmRoll) * Math.min(1, dt * 6);
+    camera.rotation.z += filmRoll;
   }
   skyDome.position.copy(camera.position);
 
@@ -979,8 +1003,16 @@ function step(now: number): void {
   }
   rearGlow.position.set(0, 0, 0).addScaledVector(vFwd, -3.1).addScaledVector(vUp, 0.95);
   frontBounce.position.set(0, 0, 0).addScaledVector(vFwd, 4.1).addScaledVector(vUp, 0.65);
-  const targetExp = exposureFor(adaptation(highBeam ? 0.9 : 0.45, nearExit ? 0.8 : 0.0, trafficLights.veil)) * (fullMoon ? 1.48 : 1.0);
-  uExposure.value += (targetExp - uExposure.value) * Math.min(1, dt * 2.4);
+  const rawTargetExp = exposureFor(adaptation(highBeam ? 0.9 : 0.45, nearExit ? 0.8 : 0.0, trafficLights.veil)) * (fullMoon ? 1.48 : 1.0);
+  if (!wowOld) {
+    // Job 240: asymmetric filmCamera eye/pupil adaptation (fast glare clamp, slower dark open!).
+    const sceneLum = Math.max(0.18, Math.min(2.6, 0.52 + trafficLights.veil * 1.8 + (nearExit ? 0.42 : 0) + (highBeam ? 0.25 : 0)));
+    filmGain = adaptExposure(filmGain, sceneLum, dt);
+    const blended = rawTargetExp * (0.86 + 0.14 * filmGain);
+    uExposure.value += (blended - uExposure.value) * Math.min(1, dt * 2.8);
+  } else {
+    uExposure.value += (rawTargetExp - uExposure.value) * Math.min(1, dt * 2.4);
+  }
 
   if (currentVeh === 'sedan') {
     const lot = driveMode === 'lot' && activeExitId ? placeHost.getPlace(activeExitId) : undefined;
