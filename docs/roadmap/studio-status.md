@@ -1,5 +1,11 @@
 # Studio work log
 
+## 95 · Mơ feat/mo-train-studio · d1e1faa2 from 1a77c90b + 6449b0a1 + f9e3ca73
+
+- Verified the published tree against the checkout and checked the ancestry of main, Studio Family, scenes, music, shipping and the graphics train. Kept main's younger directory byte for byte. No second merge of the original younger branch. Kept main's resting head, blend to stand and low home camera. The graphics hand actions and doors run alongside the timed conversation mouth and the evening lights.
+- Production build passed and 171 tests passed in 50 files. Ran node scripts/mo-train-smoke.mjs ../fresnel-wt/studio-shell --phone with and without --webgl against that build. Software WebGL 2 and WebGPU both reached evening by touch, triggered the curtain pull, visited street, classroom, market, giant kitchen and mirror, checked for stale lanes and traps and recorded no new pipelines after warmup. Room transitions use test controls. This is not a full campaign playthrough or a hardware timing. Local proof in .studio-local/95-webgl and .studio-local/95-webgpu, especially home.jpg and classroom.jpg.
+- Next up is feat/younger-heads-2, then 104.
+
 ## 94 · Fresnel feat/engine-train-studio · ee86fce3 from b07b89c9
 
 - Merged 85 through 92 individually, then feat/music-world including its camera and cloth dependencies. Focused tests after each merge passed (31, 3, 19, 10, 9, 4, 2, 8, 8). The first mission touch script went from blank to published ZIP, 325 points and replay. Three new direct cloth tests cover fabric materials, adaptive grid limits, colliders and a pinned skirt. The four API, learning and cloth files passed all 18 tests.
