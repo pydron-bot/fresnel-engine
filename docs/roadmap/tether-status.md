@@ -2,6 +2,18 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-30 — Job 264 DONE · Motion matching (`feat/motion-matching` @ `cc677fcfc`)
+
+Branched from `origin/main` (`de41734d`, `9.0.0-rc.108`). **100% first-party procedural clips** (`buildHumanoidClips`); zero third-party/copyrighted mocap bundled.
+- Added **`src/animation/motionMatcher.ts`** (exported from `src/animation/index.ts`): shared `MotionDatabase` (`30 Hz` sampling into flat normalized `Float32Array` rows: future trajectory `[+0.2, +0.4, +0.6 s]` `(x, z, dirX, dirZ)` + FK bone positions & velocities for hips/feet/hands, group-balanced RMS weights so steering isn't drowned by pose dims) + zero-alloc `MotionMatcher` runtime (`10 Hz` default query, early-reject L2 scan, `continuationBias = 0.85` with `-0.02` floor discount eliminating idle chatter: `Idle` `sw 0` vs `8` before fix, `0.16 s` `quatNlerp` crossfade) + `buildDesiredTrajectory`.
+- **CPU cost comparison (`228` frames, `42` dims, `39.1 KB`, `13.0 ms` build, Node 20):**
+  - `AnimGraph` / `Animator` baseline: `1` person **`0.0150 ms/f`**, `50` people **`0.1630 ms/f`** (`1.0%` of `16.7 ms`).
+  - `MotionMatcher` (`10 Hz` search): `1` person **`0.0109 ms/f`**, `50` people **`0.3435 ms/f`** (`2.1%` of `16.7 ms` — `2.1×` `AnimGraph`, no KD-tree needed at `< 5k` frames).
+  - `MotionMatcher` (`60 Hz` search): `1` person `0.0296 ms/f`, `50` people `1.5037 ms/f` (`9.0%`).
+- **Verified:** full 3-tsconfig `npm run typecheck` (`0` errors), `tests/motionMatcher.test.ts` (`2/2`), `tests/animation.test.ts` (`46/46`), inspected proof `docs/proof/j264/j264_motion_matching_strip.jpg` (`51 KB`, `0` errors; `Idle sw 0 → Walk sw 1 → Run sw 2 → TurnRight → Idle`).
+- **Honest limits:** `TurnLeft`/`TurnRight` use name-inferred yaw until clips carry curved root `path` tracks (hence `TurnRight` pose jumps `sw 2 → 12` on cloned `Walk` poses); `AnimOffset` inertialization integration is next once real multi-clip locomotion assets are chosen.
+- **Next:** **Job 253 · Two rows of Job 243's Night Drive table** (`feat/j253-night-drive-polish`), then **Jobs 255**, **256**, and **265**.
+
 ## 2026-12-30 — Job 263 DONE · Very dense geometry (`feat/dense-geometry` @ `de0f44e2f`)
 
 Branched from `origin/main` (`de41734d`, `9.0.0-rc.108`). Three.js stays at **`0.186.1`** (no upgrade, no Curbside or `src/webgpu/` changes).
