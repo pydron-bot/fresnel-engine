@@ -1,5 +1,13 @@
 # Studio work log
 
+## 98 · Fresnel feat/studio-animals · 87d3835f on 379cd767
+
+[Study and phone captures](https://github.com/pydron-bot/fresnel-engine/tree/feat/studio-animals/docs/benchmarks/studio-animals) · [Guide](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-animals/docs/roadmap/studio-animals.md)
+
+- Study sheet first (d4627c70). Used the accepted shepherd measurements and the engine's quadruped builder and gait solver. Eleven builds across five species, three ages, size, colours and six marking options. Studio home, New, Assets → Edit animal. Touch orbit, zoom, angles, undo/redo and GLB import/export. Save writes one 25-bone skin with all six clips. Sit for hoofed animals folds the legs underneath.
+- Near / middle / far limits 20,000 / 8,500 / 3,000 triangles. One level per file. Vertex colours, no strand fur. Legs and faces at Far can be angular. Simple breathing rest loops and in-place locomotion. The designer doesn't add game AI.
+- 36 focused tests and the examples typecheck passed. Both browser runs (actual backend asserted, software WebGPU and WebGL 2) exercised portrait, landscape, GLB round-trip, replacing after reload. Refit the face on reduced meshes and fixed stale framing and button overlap after visual checks. No physical device performance claim.
+
 ## 104 second fitting · Mơ feat/older-ella-models · a6debb57 + 59c848ae
 
 [15](https://github.com/pydron-bot/mo-game/blob/feat/older-ella-models/docs/art/ella-fit-15.jpg) · [20](https://github.com/pydron-bot/mo-game/blob/feat/older-ella-models/docs/art/ella-fit-20.jpg) · [32](https://github.com/pydron-bot/mo-game/blob/feat/older-ella-models/docs/art/ella-fit-32.jpg) · [All ages](https://github.com/pydron-bot/mo-game/blob/feat/older-ella-models/docs/art/ella-lineup.jpg) · [Family](https://github.com/pydron-bot/mo-game/blob/feat/older-ella-models/docs/art/older-family.jpg)
