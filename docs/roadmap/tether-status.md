@@ -2,6 +2,13 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-30 — Cron 14 (`9db87c8d3`) · New Mơ direction received: stopping all fight work, starting Jobs 266 & 267
+
+Fetched `origin/wip/tether-notes` **`9db87c8d3`** (*notes: Mo becomes a story game, stop all fight work, dream player and Moon Pond*).
+- **All work on fights, enemies, weapons, gifts, and balance is stopped immediately.**
+- Note: `docs/dreams.md` is not yet present on `mo-game` `origin/main` (`ca84f2f`) or any remote branch; building **Job 266 (`feat/dream-player`)** and **Job 267 (The Moon Pond)** strictly from `NOTES.md`'s full spec and noting anything to double-check once `docs/dreams.md` lands.
+- `origin/main` remains `bcbab64b1` (`9.0.0-rc.109`) on `fresnel-engine` and `ca84f2f` (Mơ `0.14.0`) on `mo-game`.
+
 ## 2026-12-30 — Queue complete · Jobs 256 & 265 DONE (`feat/finish-world-roads` @ `346e84907`, `feat/engine-comparison` @ `c1b51517d`)
 
 - **Job 256 · Measure first, then fix hidden/shadow warmup (`feat/finish-world-roads` @ `346e84907`):**
