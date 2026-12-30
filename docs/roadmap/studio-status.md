@@ -1,5 +1,11 @@
 # Studio work log
 
+## 76 · Paps · feat/family-models · d7398dbf
+
+The five adults are on the family branch. Paps uses the approved 2da6e2eb slim figure. Try `/src/people/family.html?person=paps&pairs` and `node scripts/mo-family.mjs "$ENGINE" --person=paps`. Inspect sign, color and turn. The hand sign leaves the thumb, index and little finger extended. The coloring loop uses the bench seat and family table heights, a study table and a moving pencil over a static drawing. It does not write to a canvas or put things in the house.
+
+WebGPU and phone WebGL 2 in software passed all nine actions, crowd, pipeline and portrait checks. At most five draws and 24,648 / 11,672 triangles with ink and props. The family tests check the pencil grip through 60 samples. Both builds of the model stayed within the comparison limit on the first three drawings. As before, the upward comparison uses a borrowed drawing. The game build passed.
+
 ## 76 · Nana · feat/family-models · c89b57c2
 
 Try `/src/people/family.html?person=nana&pairs` and the nine actions, especially hips and stir. `node scripts/mo-family.mjs "$ENGINE" --person=nana` and the same with `--phone --webgl` passed on software WebGPU and WebGL 2, no new pipelines after warm-up. The close and play totals with ink, pot and spoon are 22,616 / 10,930 triangles and five draws each. Typecheck, 14 tests and build passed. The right palm stays within 3 cm of the spoon through a complete turn. The pot uses the house stove height. The stage has no stove or room, and the controls let you inspect the gestures in isolation.
