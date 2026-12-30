@@ -9,6 +9,7 @@
  */
 import * as THREE from 'three/webgpu';
 import { attribute, Discard, float, Fn, select, texture, uniform, uv, vec2, vec4 } from 'three/tsl';
+import { registerPrewarmTextures } from '../webgpu/core/prewarmTextures';
 
 /**
  * `spill` / `spillBrick` (v6.6.0, original Curbside `fxDecals.ts` DECAL.spill): rubble at the foot of a breached wall,
@@ -251,6 +252,7 @@ export class DecalSystem {
       polygonOffsetUnits: -4,
     });
     mat.name = 'fresnel-instanced-decal';
+    registerPrewarmTextures(mat, this.atlasTex);
     mat.lights = false;
     const atlasOff = attribute<'vec2'>('aAtlasOff', 'vec2');
     const decalAlpha = attribute<'float'>('aDecalAlpha', 'float');

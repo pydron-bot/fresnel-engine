@@ -625,6 +625,7 @@ export function addUnderside(M: MeshCollector, ctx: BodyContext, detail = 3): vo
 export interface BuildSedanBodyOpts {
   D?: number;
   gaps?: boolean;
+  darkEdges?: boolean;
   detail?: 1 | 2 | 3;
 }
 
@@ -640,8 +641,8 @@ export function buildSedanBody(specInput?: PartialVehicleBodySpec, opts?: BuildS
   const gaps = opts?.gaps ?? detail >= 3;
 
   const M = new MeshCollector();
-  const LL = buildExterior(M, ctx, D, gaps, detail);
-  const GG = buildGreenhouse(M, ctx, D, detail);
+  const LL = buildExterior(M, ctx, D, gaps, detail, opts?.darkEdges);
+  const GG = buildGreenhouse(M, ctx, D, detail, opts?.darkEdges);
   const headlampOrigins = addHeadlamps(M, ctx, LL);
   const taillampOrigins = addTaillamps(M, ctx, LL);
   addOpenings(M, ctx, LL, detail >= 3);

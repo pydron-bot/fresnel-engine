@@ -11,12 +11,13 @@
  *   - Guardrails, median cable barrier posts, delineators, RRPM studs, bridge piers, exit lamps.
  */
 import * as THREE from 'three/webgpu';
-import { uniform } from 'three/tsl';
+import { texture, uniform, uv } from 'three/tsl';
 import type { RouteService, Vec3d } from '../contract';
 import type { DecodedRoute } from '../route/routeData';
 import { buildHyperTextureLibrary, type HyperTextureLibrary } from '../../../src/webgpu/foliage/hyperTextures';
 import { buildHyperSpeciesGeometry } from '../../../src/webgpu/foliage/hyperTrees';
-import { buildShrubGeometry, buildTallGrassGeometry } from '../../../src/webgpu/foliage/hyperUndergrowth';
+import { buildGrassClumpGeometry, buildShrubGeometry, buildTallGrassGeometry } from '../../../src/webgpu/foliage/hyperUndergrowth';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { makeNightForestMaterial, makeNightLitMaterial, SODIUM_TINT } from '../light/nightShader';
 import { uExposure } from '../light/units';
 import type { FlattenPad } from './placeHost';
@@ -39,7 +40,125 @@ export interface TreeClearZone {
   readonly radius: number;
 }
 
-/** Paint a crisp layered Ozark tree-line silhouette strip (overlapping oak/hickory/pine/cedar crowns). */
+/** Paint precast acoustic sound-wall panels (vertical H-posts, recessed fluted slabs, grime base, coping cap). */
+function makeSoundWallTexture(): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 512; c.height = 256;
+  const g = c.getContext('2d')!;
+  g.fillStyle = '#8b8375'; g.fillRect(0, 0, 512, 256);
+  // Recessed horizontal acoustic ribs / precast courses
+  for (let row = 0; row < 6; row++) {
+    const ry = 18 + row * 38;
+    g.fillStyle = row % 2 === 0 ? '#7f776a' : '#857d70';
+    g.fillRect(0, ry, 512, 34);
+    g.fillStyle = 'rgba(255,250,240,0.10)'; g.fillRect(0, ry, 512, 2);
+    g.fillStyle = 'rgba(20,18,16,0.28)'; g.fillRect(0, ry + 32, 512, 4);
+  }
+  // Vertical H-beam posts every 128 px
+  for (let px = 0; px < 512; px += 128) {
+    g.fillStyle = '#5f5950'; g.fillRect(px, 0, 14, 256);
+    g.fillStyle = '#a0988a'; g.fillRect(px + 2, 0, 3, 256);
+    g.fillStyle = '#403c36'; g.fillRect(px + 12, 0, 3, 256);
+  }
+  // Concrete coping cap & road-splash weathering at bottom
+  g.fillStyle = '#aba396'; g.fillRect(0, 0, 512, 16);
+  const grime = g.createLinearGradient(0, 190, 0, 256);
+  grime.addColorStop(0, 'rgba(30,26,22,0)');
+  grime.addColorStop(1, 'rgba(22,19,16,0.48)');
+  g.fillStyle = grime; g.fillRect(0, 190, 512, 66);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping; tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.anisotropy = 4;
+  return tex;
+}
+
+/** Paint a crisp multi-story architectural facade with dark mullions and varied warm/cool lit office windows. */
+function makeTownFacadeTexture(): THREE.CanvasTexture {
+  const w = 512, h = 512;
+  const cv = document.createElement('canvas');
+  cv.width = w; cv.height = h;
+  const ctx = cv.getContext('2d')!;
+  ctx.fillStyle = '#181d26';
+  ctx.fillRect(0, 0, w, h);
+  const cols = 10, rows = 14;
+  const cw = w / cols, ch = h / rows;
+  const litPal = ['#ffd27f', '#ffe5b0', '#ffaa55', '#bfe0ff', '#a8f0e4', '#ffd0c4'];
+  let seed = 1337;
+  const rnd = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 0xffffffff; };
+  for (let r = 0; r < rows; r++) {
+    // Structural spandrel band every floor.
+    ctx.fillStyle = r % 4 === 0 ? '#232a36' : '#1b222e';
+    ctx.fillRect(0, r * ch, w, ch * 0.36);
+    for (let c = 0; c < cols; c++) {
+      const lit = rnd() < (r === rows - 1 ? 0.62 : 0.34);
+      const wx = c * cw + cw * 0.14;
+      const wy = r * ch + ch * 0.38;
+      const ww = cw * 0.72;
+      const wh = ch * 0.50;
+      if (lit) {
+        const col = litPal[Math.floor(rnd() * litPal.length)];
+        const alpha = 0.55 + rnd() * 0.42;
+        ctx.fillStyle = col;
+        ctx.globalAlpha = alpha;
+        ctx.fillRect(wx, wy, ww, wh);
+        // Subtle blind / interior silhouette division.
+        ctx.globalAlpha = 0.25;
+        ctx.fillStyle = '#111520';
+        if (rnd() < 0.4) ctx.fillRect(wx, wy, ww, wh * (0.28 + rnd() * 0.3));
+        ctx.globalAlpha = 1;
+      } else {
+        ctx.fillStyle = '#0d121a';
+        ctx.fillRect(wx, wy, ww, wh);
+      }
+    }
+  }
+  const tex = new THREE.CanvasTexture(cv);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  return tex;
+}
+
+/** Paint a crisp 1–2 story small-town commercial / motel facade (wide ground storefronts + parapet, never skyscraper rows!). */
+function makeTownLowFacadeTexture(): THREE.CanvasTexture {
+  const w = 512, h = 256;
+  const cv = document.createElement('canvas');
+  cv.width = w; cv.height = h;
+  const ctx = cv.getContext('2d')!;
+  ctx.fillStyle = '#25211e';
+  ctx.fillRect(0, 0, w, h);
+  ctx.fillStyle = '#332d29';
+  ctx.fillRect(0, 0, w, 26);
+  ctx.fillStyle = '#403428';
+  ctx.fillRect(0, 122, w, 18);
+  const cols = 6;
+  const cw = w / cols;
+  const litPal = ['#ffd280', '#ffe3a8', '#ffb366', '#d8f0ff'];
+  let seed = 4242;
+  const rnd = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 0xffffffff; };
+  for (let c = 0; c < cols; c++) {
+    const lit = rnd() < 0.36;
+    ctx.fillStyle = lit ? litPal[Math.floor(rnd() * litPal.length)] : '#11151d';
+    ctx.globalAlpha = lit ? 0.58 + rnd() * 0.32 : 1;
+    ctx.fillRect(c * cw + 14, 42, cw - 28, 62);
+    ctx.globalAlpha = 1;
+  }
+  for (let c = 0; c < cols; c++) {
+    const lit = rnd() < 0.65;
+    ctx.fillStyle = lit ? litPal[Math.floor(rnd() * litPal.length)] : '#10141c';
+    ctx.globalAlpha = lit ? 0.68 + rnd() * 0.25 : 1;
+    ctx.fillRect(c * cw + 8, 152, cw - 16, 86);
+    ctx.globalAlpha = 1;
+  }
+  const tex = new THREE.CanvasTexture(cv);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  return tex;
+}
+
+/** Paint a crisp jagged Ozark ridge & Missouri pine/oak tree-line silhouette strip (zero flat cartoon circles!). */
 function makeForestWallTexture(): THREE.CanvasTexture {
   const w = 512, h = 256;
   const cv = document.createElement('canvas');
@@ -47,53 +166,56 @@ function makeForestWallTexture(): THREE.CanvasTexture {
   const ctx = cv.getContext('2d')!;
   ctx.clearRect(0, 0, w, h);
 
-  // Dark solid lower brush/trunk floor so forest wall meets ground cleanly without a floating gap.
-  const floorGrad = ctx.createLinearGradient(0, h, 0, h * 0.56);
-  floorGrad.addColorStop(0.0, 'rgba(30, 36, 22, 1.0)');
-  floorGrad.addColorStop(1.0, 'rgba(36, 48, 26, 0.96)');
-  ctx.fillStyle = floorGrad;
-  ctx.fillRect(0, h * 0.58, w, h * 0.42);
+  // Dark solid undulating hill/ridge floor silhouette grounded cleanly to terrain
+  ctx.fillStyle = 'rgba(18, 26, 18, 1.0)';
+  ctx.beginPath();
+  ctx.moveTo(0, h);
+  for (let x = 0; x <= w; x += 16) {
+    const ry = h * (0.58 + Math.sin(x * 0.018) * 0.09 + Math.cos(x * 0.043) * 0.05);
+    ctx.lineTo(x, ry);
+  }
+  ctx.lineTo(w, h);
+  ctx.closePath();
+  ctx.fill();
 
-  // Paint overlapping pine/cedar spires and broad oak/hickory puffs across the card width.
-  for (let i = 0; i < 36; i++) {
-    const cx = (i / 36) * w + (hash(i, 3) - 0.5) * 18;
-    const isConifer = hash(i, 9) > 0.58;
-    const baseY = h * 0.98;
-    const topH = h * (0.48 + hash(i, 5) * 0.46);
-    const shade = 28 + Math.floor(hash(i, 7) * 26);
+  // Layered Missouri shortleaf pines and rounded deciduous oak crowns with natural Ozark proportions
+  for (let i = 0; i < 42; i++) {
+    const cx = (i / 42) * w + (hash(i, 3) - 0.5) * 14;
+    const isConifer = hash(i, 9) > 0.52;
+    const baseY = h * 0.99;
+    const topH = h * (0.28 + hash(i, 5) * 0.36);
+    const s = 18 + Math.floor(hash(i, 7) * 20);
     if (isConifer) {
-      const halfW = 14 + hash(i, 11) * 16;
-      ctx.fillStyle = `rgb(${Math.round(shade * 0.85)}, ${Math.round(shade * 1.15)}, ${Math.round(shade * 0.72)})`;
-      for (let tier = 0; tier < 5; tier++) {
-        const t = tier / 4;
-        const ty = baseY - topH * (0.35 + t * 0.65);
-        const tw = halfW * (1.0 - t * 0.72);
-        const th = topH * 0.24;
+      const halfW = 16 + hash(i, 11) * 14;
+      ctx.fillStyle = `rgb(${Math.round(s * 0.72)}, ${Math.round(s * 1.12)}, ${Math.round(s * 0.70)})`;
+      for (let tier = 0; tier < 4; tier++) {
+        const t = tier / 3;
+        const ty = baseY - topH * (0.26 + t * 0.68);
+        const tw = halfW * (1.0 - t * 0.68);
+        const th = topH * 0.30;
         ctx.beginPath();
-        ctx.moveTo(cx, ty - th * 0.7);
-        ctx.lineTo(cx - tw, ty + th * 0.55);
-        ctx.lineTo(cx + tw, ty + th * 0.55);
+        ctx.moveTo(cx, ty - th * 0.85);
+        ctx.lineTo(cx - tw, ty + th * 0.45);
+        ctx.lineTo(cx + tw, ty + th * 0.45);
         ctx.closePath();
         ctx.fill();
       }
     } else {
-      const rx = 20 + hash(i, 13) * 26;
-      const ry = topH * 0.44;
-      const cy = baseY - topH * 0.58;
-      // Trunk peeking below canopy
-      ctx.fillStyle = 'rgb(28, 22, 16)';
-      ctx.fillRect(cx - 2.5, cy, 5, baseY - cy);
-      // Clustered organic puffs
-      for (let b = 0; b < 5; b++) {
-        const ox = (hash(i * 7 + b, 17) - 0.5) * rx * 0.95;
-        const oy = (hash(i * 7 + b, 23) - 0.5) * ry * 0.68;
-        const br = (0.42 + hash(i * 7 + b, 29) * 0.34) * rx;
-        const g = shade + b * 4;
-        ctx.fillStyle = `rgb(${Math.round(g * 0.92)}, ${Math.round(g * 1.22)}, ${Math.round(g * 0.68)})`;
-        ctx.beginPath();
-        ctx.arc(cx + ox, cy + oy, br, 0, Math.PI * 2);
-        ctx.fill();
+      const wTree = 20 + hash(i, 13) * 20;
+      const topY = baseY - topH;
+      ctx.fillStyle = `rgb(${Math.round(s * 0.82)}, ${Math.round(s * 1.14)}, ${Math.round(s * 0.66)})`;
+      ctx.beginPath();
+      ctx.moveTo(cx - wTree * 0.9, baseY);
+      ctx.lineTo(cx - wTree * 0.95, topY + topH * 0.36);
+      for (let k = -4; k <= 4; k++) {
+        const px = cx + (k / 4) * wTree * 0.95;
+        const py = topY + Math.pow(Math.abs(k) / 4, 1.8) * 18 + (hash(i * 5 + k, 19) - 0.5) * 10;
+        ctx.lineTo(px, py);
       }
+      ctx.lineTo(cx + wTree * 0.95, topY + topH * 0.36);
+      ctx.lineTo(cx + wTree * 0.9, baseY);
+      ctx.closePath();
+      ctx.fill();
     }
   }
   const tex = new THREE.CanvasTexture(cv);
@@ -102,6 +224,128 @@ function makeForestWallTexture(): THREE.CanvasTexture {
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.needsUpdate = true;
   return tex;
+}
+
+/** Paint vertex colors onto a non-indexed BufferGeometry (clean helper for single-draw merged props). */
+function paintPropGeo(raw: THREE.BufferGeometry, hex: number, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0): THREE.BufferGeometry {
+  const g = raw.index ? raw.toNonIndexed() : raw.clone();
+  raw.dispose();
+  if (rx) g.rotateX(rx);
+  if (ry) g.rotateY(ry);
+  if (rz) g.rotateZ(rz);
+  if (x || y || z) g.translate(x, y, z);
+  for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal') g.deleteAttribute(k);
+  if (!g.attributes.normal) g.computeVertexNormals();
+  const c = new THREE.Color(hex);
+  const n = g.attributes.position.count;
+  const cols = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) { cols[i * 3] = c.r; cols[i * 3 + 1] = c.g; cols[i * 3 + 2] = c.b; }
+  g.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+  return g;
+}
+
+/** Multi-tuft Missouri verge meadow patch (6 tall clumps + 2 short tufts merged into 1 draw!). */
+function makeMeadowPatchGeometry(): THREE.BufferGeometry {
+  const parts: THREE.BufferGeometry[] = [];
+  const baseTall = buildTallGrassGeometry();
+  const baseShort = buildGrassClumpGeometry(6, 0.34, 0.048, 0.42, 0.32);
+  const offsets: [number, number, number, number, boolean][] = [
+    [-1.1, -0.5, 0.2, 1.05, true],
+    [-0.2, 0.4, 1.4, 1.18, true],
+    [0.9, -0.3, 2.7, 0.96, true],
+    [1.3, 0.6, 4.1, 1.10, true],
+    [-0.7, 0.7, 5.0, 0.92, false],
+    [0.4, -0.7, 3.2, 1.08, false],
+  ];
+  for (const [ox, oz, ry, sc, tall] of offsets) {
+    const g = (tall ? baseTall : baseShort).clone();
+    g.scale(sc, sc * (tall ? 1.15 : 1.0), sc);
+    g.rotateY(ry);
+    g.translate(ox, 0, oz);
+    parts.push(g.index ? g.toNonIndexed() : g);
+  }
+  baseTall.dispose();
+  baseShort.dispose();
+  const merged = mergeGeometries(parts, false);
+  for (const p of parts) p.dispose();
+  return merged!;
+}
+
+/** Faceted stratified Ozark limestone/sandstone rock-cut ledge formation (1 draw total). */
+function makeRockCutGeometry(): THREE.BufferGeometry {
+  const parts: THREE.BufferGeometry[] = [];
+  const b1 = new THREE.DodecahedronGeometry(1.0, 0);
+  b1.scale(2.2, 1.15, 3.8);
+  parts.push(paintPropGeo(b1, 0x887f74, 0, 0.65, 0, 0.08, 0.22, -0.05));
+  const b2 = new THREE.DodecahedronGeometry(1.0, 0);
+  b2.scale(1.8, 0.95, 2.8);
+  parts.push(paintPropGeo(b2, 0x6f685f, -0.8, 1.55, 0.9, -0.1, 0.6, 0.08));
+  const b3 = new THREE.DodecahedronGeometry(1.0, 0);
+  b3.scale(1.4, 0.68, 2.2);
+  parts.push(paintPropGeo(b3, 0x998e80, 0.7, 0.35, -1.5, 0.05, -0.4, 0.04));
+  const m = mergeGeometries(parts, false);
+  for (const p of parts) p.dispose();
+  return m!;
+}
+
+/** Classic Missouri red wooden gambrel barn + corrugated silver grain silo + glowing amber farmhouse windows! */
+function makeMissouriBarnGeometry(): THREE.BufferGeometry {
+  const parts: THREE.BufferGeometry[] = [];
+  // Barn lower body (deep weathered Missouri barn red) + white corner trim + gambrel roof tiers
+  parts.push(paintPropGeo(new THREE.BoxGeometry(10.5, 5.2, 14.0), 0x7a2420, 0, 2.6, 0));
+  parts.push(paintPropGeo(new THREE.BoxGeometry(11.1, 2.4, 14.6), 0x262930, 0, 5.9, 0));
+  parts.push(paintPropGeo(new THREE.BoxGeometry(7.2, 1.8, 14.7), 0x21242b, 0, 7.6, 0));
+  // White barn door X-trim facing highway (+X/-X)
+  parts.push(paintPropGeo(new THREE.BoxGeometry(10.65, 3.0, 0.22), 0xd8dce0, 0, 1.6, 2.0));
+  parts.push(paintPropGeo(new THREE.BoxGeometry(10.65, 3.0, 0.22), 0xd8dce0, 0, 1.6, -2.0));
+  // Glowing warm amber farmhouse/hayloft windows (readable far off in the dark!)
+  parts.push(paintPropGeo(new THREE.BoxGeometry(10.72, 1.15, 1.35), 0xffc864, 0, 4.1, 0));
+  parts.push(paintPropGeo(new THREE.BoxGeometry(10.72, 0.95, 1.05), 0xffbf52, 0, 2.4, 4.5));
+  parts.push(paintPropGeo(new THREE.BoxGeometry(10.72, 0.95, 1.05), 0xffbf52, 0, 2.4, -4.5));
+  // Corrugated silver cylindrical grain silo + domed cap right beside the barn
+  parts.push(paintPropGeo(new THREE.CylinderGeometry(2.3, 2.3, 11.2, 12), 0x9aa4b0, 6.8, 5.6, -4.2));
+  parts.push(paintPropGeo(new THREE.SphereGeometry(2.32, 12, 6, 0, Math.PI * 2, 0, Math.PI * 0.5), 0xb8c2ce, 6.8, 11.1, -4.2));
+  const m = mergeGeometries(parts, false);
+  for (const p of parts) p.dispose();
+  return m!;
+}
+
+/** Soft distant rolling Ozark bluff dome hill silhouetted against the moonlit sky horizon. */
+function makeOzarkHillGeometry(): THREE.BufferGeometry {
+  const parts: THREE.BufferGeometry[] = [];
+  const h1 = new THREE.SphereGeometry(46, 12, 7, 0, Math.PI * 2, 0, Math.PI * 0.55);
+  h1.scale(1.15, 0.34, 2.5);
+  parts.push(paintPropGeo(h1, 0x0b121b, 0, -2, 0, 0, 0.12, 0));
+  const h2 = new THREE.SphereGeometry(40, 12, 7, 0, Math.PI * 2, 0, Math.PI * 0.55);
+  h2.scale(1.05, 0.28, 2.1);
+  parts.push(paintPropGeo(h2, 0x243448, -8, -2, 42, 0, -0.22, 0));
+  // Subtle distant ridge-top farmhouse window pinpoints
+  parts.push(paintPropGeo(new THREE.BoxGeometry(1.4, 1.0, 1.4), 0xffc86e, -32, 9.5, 8));
+  parts.push(paintPropGeo(new THREE.BoxGeometry(1.1, 0.8, 1.1), 0xffb250, -28, 7.6, 40));
+  const m = mergeGeometries(parts, false);
+  for (const p of parts) p.dispose();
+  return m!;
+}
+
+/** Creek bridge weathered steel side truss + dark creek water sheet glint (1 draw total). */
+function makeCreekBridgeTrussGeometry(): THREE.BufferGeometry {
+  const parts: THREE.BufferGeometry[] = [];
+  for (const sx of [-1, 1]) {
+    const x = sx * 6.8;
+    parts.push(paintPropGeo(new THREE.BoxGeometry(0.32, 0.36, 16.2), 0x45505c, x, 2.6, 0));
+    parts.push(paintPropGeo(new THREE.BoxGeometry(0.34, 0.42, 16.2), 0x3b444e, x, 0.25, 0));
+    for (let z = -7.2; z <= 7.2; z += 3.6) {
+      parts.push(paintPropGeo(new THREE.BoxGeometry(0.24, 2.6, 0.24), 0x45505c, x, 1.35, z));
+      if (z < 7.2) {
+        parts.push(paintPropGeo(new THREE.BoxGeometry(0.20, 3.6, 0.20), 0x3d4752, x, 1.4, z + 1.8, 0.90, 0, 0));
+      }
+    }
+  }
+  // Subtle dark creek water strip gleaming far below the span
+  parts.push(paintPropGeo(new THREE.BoxGeometry(62, 0.2, 16.0), 0x0b1a28, 0, -7.8, 0));
+  const m = mergeGeometries(parts, false);
+  for (const p of parts) p.dispose();
+  return m!;
 }
 
 interface PropPool {
@@ -118,6 +362,9 @@ export class RoadsideInstancer {
   private readonly geos: THREE.BufferGeometry[] = [];
   private readonly texLib: HyperTextureLibrary;
   private readonly wallTex: THREE.CanvasTexture;
+  private readonly facadeTex: THREE.CanvasTexture;
+  private readonly lowFacadeTex: THREE.CanvasTexture;
+  private readonly soundWallTex: THREE.CanvasTexture;
 
   constructor(
     route: DecodedRoute,
@@ -133,12 +380,19 @@ export class RoadsideInstancer {
     // Compact shared engine botanical textures (~3 MB total VRAM, 1 texture atlas bind for all 4 species!).
     this.texLib = buildHyperTextureLibrary(128, 256);
     this.wallTex = makeForestWallTexture();
+    this.facadeTex = makeTownFacadeTexture();
+    this.lowFacadeTex = makeTownLowFacadeTexture();
+    this.soundWallTex = makeSoundWallTexture();
 
     const guardRails: PropRecord[] = [];
     const cablePosts: PropRecord[] = [];
     const delins: PropRecord[] = [];
     const rrpms: PropRecord[] = [];
     const piers: PropRecord[] = [];
+    const bridgeTrusses: PropRecord[] = [];
+    const rockCuts: PropRecord[] = [];
+    const barns: PropRecord[] = [];
+    const hills: PropRecord[] = [];
     const oaks: PropRecord[] = [];
     const hickories: PropRecord[] = [];
     const pines: PropRecord[] = [];
@@ -147,10 +401,12 @@ export class RoadsideInstancer {
     const grassClumps: PropRecord[] = [];
     const forestWalls: PropRecord[] = [];
     const exitLamps: PropRecord[] = [];
+    const exitLampsCool: PropRecord[] = [];
+    const isCoolLampZone = (s: number): boolean => s < 28_000 || (s > 168_000 && s < 176_000);
     const soundWalls: PropRecord[] = [];
     const lampPoles: PropRecord[] = [];
     const townBodies: PropRecord[] = [];
-    const townWins: PropRecord[] = [];
+    const townLowBodies: PropRecord[] = [];
 
     // Real Missouri town corridors along I-44 `[sStart, sEnd, isMetro]`:
     //   St. Louis metro gets sound walls + tall sodium poles every 60 m + skyline blocks;
@@ -167,7 +423,7 @@ export class RoadsideInstancer {
       [212_000, 217_500, false], // Waynesville / Ft. Leonard Wood
       [258_500, 265_000, false], // Lebanon
       [306_500, 310_500, false], // Marshfield
-      [330_500, 342_500, true],  // Strafford / Springfield / Exit 84
+      [330_500, 342_500, false], // Strafford / Exit 84 (small-town scale: 1–3 stories, zero 10-story towers!)
     ];
     const inTownZone = (s: number): [boolean, boolean] => {
       for (const [a, b, metro] of TOWN_ZONES) if (s >= a && s <= b) return [true, metro];
@@ -268,15 +524,18 @@ export class RoadsideInstancer {
         });
       }
 
-      // Bridge concrete piers beneath real bridges
-      if (f.bridge && s % 32 === 0) {
-        for (const lat of [-3.5, 3.5]) {
-          piers.push({
-            wx: f.position[0] + f.right[0] * lat,
-            wy: f.position[1] - 5.5,
-            wz: f.position[2] + f.right[2] * lat,
-            yaw, sx: 1.15, sy: 10.5, sz: 1.15, s,
-          });
+      // Bridge concrete piers + weathered steel creek truss rails & dark water sheet
+      if (f.bridge && s % 16 === 0) {
+        bridgeTrusses.push({ wx: f.position[0], wy: f.position[1], wz: f.position[2], yaw, sx: 1, sy: 1, sz: 1, s });
+        if (s % 32 === 0) {
+          for (const lat of [-3.5, 3.5]) {
+            piers.push({
+              wx: f.position[0] + f.right[0] * lat,
+              wy: f.position[1] - 5.5,
+              wz: f.position[2] + f.right[2] * lat,
+              yaw, sx: 1.15, sy: 10.5, sz: 1.15, s,
+            });
+          }
         }
       }
 
@@ -324,43 +583,83 @@ export class RoadsideInstancer {
         }
       }
 
-      // Verge brush / woodland shrubs & arching tall grass right at the forest edge.
+      // Stratified Ozark rock cuts & bluff outcrops hugging cut embankments & scenic corridors
+      if (s % (phone ? 48 : 24) === 0 && s > 28_000) {
+        for (const side of [1, -1]) {
+          const rLat = side * (14.5 + hash(s, side + 61) * 5.0);
+          const gy = service.groundOffsetY('wb', s, rLat);
+          const scenicCut = gy > 0.7 || (s > 166_000 && s < 179_000) || (s > 328_000 && s < 338_000);
+          if (scenicCut && hash(s + side * 7, 93) > 0.42) {
+            const rwx = f.position[0] + f.right[0] * rLat;
+            const rwz = f.position[2] + f.right[2] * rLat;
+            if (!isBlocked(s, rLat, rwx, rwz)) {
+              const sc = 0.85 + hash(s, side + 67) * 0.95;
+              rockCuts.push({ wx: rwx, wy: f.position[1] + gy - 0.5, wz: rwz, yaw: yaw + (hash(s, side) - 0.5) * 0.4, sx: sc, sy: sc * 1.1, sz: sc * 1.4, s });
+            }
+          }
+        }
+      }
+
+      // Distant rolling Ozark ridge hills silhouetted against the moonlit sky (far beyond shoulder!)
+      if (s % 160 === 0 && s > 26_000) {
+        for (const side of [1, -1]) {
+          const hLat = side * (250 + hash(s, side + 111) * 75);
+          const hwx = f.position[0] + f.right[0] * hLat;
+          const hwz = f.position[2] + f.right[2] * hLat;
+          const hs = 1.05 + hash(s, side + 113) * 0.95;
+          hills.push({ wx: hwx, wy: f.position[1] - 4, wz: hwz, yaw: yaw + (hash(s, side) - 0.5) * 0.35, sx: hs, sy: hs * (0.85 + hash(s, side + 119) * 0.65), sz: hs, s });
+        }
+      }
+
+      // Classic Missouri red wooden barns, grain silos & distant warm farmhouse windows (pasture/rural/Exit 130/Exit 84!)
+      if (s % 224 === 0 && s > 48_000 && hash(s, 141) > 0.36) {
+        const side = hash(s, 143) > 0.5 ? 1 : -1;
+        const bLat = side * (56 + hash(s, 149) * 46);
+        const bwx = f.position[0] + f.right[0] * bLat;
+        const bwz = f.position[2] + f.right[2] * bLat;
+        if (!isBlocked(s, bLat, bwx, bwz)) {
+          const gy = service.groundOffsetY('wb', s, bLat);
+          if (Math.abs(gy) < 24) {
+            barns.push({ wx: bwx, wy: f.position[1] + gy - 0.3, wz: bwz, yaw: yaw + (hash(s, 151) - 0.5) * 0.5, sx: 1, sy: 1, sz: 1, s });
+          }
+        }
+      }
+
+      // Verge brush / woodland shrubs & lush multi-tuft meadow grass RIGHT at the edge (both Phone & High!).
       if (s % (phone ? 24 : 8) === 0) {
         for (const side of [1, -1]) {
-          const sDist = 11.8 + hash(s + side * 13, 21) * 11.5;
+          const sDist = 11.4 + hash(s + side * 13, 21) * 11.0;
           const sLat = side * sDist;
           const swx = f.position[0] + f.right[0] * sLat;
           const swz = f.position[2] + f.right[2] * sLat;
           if (!isBlocked(s, sLat, swx, swz)) {
             const gy = service.groundOffsetY('wb', s, sLat);
             if (Math.abs(gy) < 18) {
-              const sc = 1.05 + hash(s, side + 9) * 1.15;
+              const sc = 1.15 + hash(s, side + 9) * 1.25;
               shrubs.push({
                 wx: swx,
                 wy: f.position[1] + gy - 0.08,
                 wz: swz,
                 yaw: hash(s + 3, side) * 6.28,
-                sx: sc * 1.15, sy: sc, sz: sc * 1.15, s,
+                sx: sc * 1.2, sy: sc, sz: sc * 1.2, s,
               });
             }
           }
-          if (!phone) {
-            const gDist = 9.2 + hash(s + side * 17, 31) * 6.8;
-            const gLat = side * gDist;
-            const gwx = f.position[0] + f.right[0] * gLat;
-            const gwz = f.position[2] + f.right[2] * gLat;
-            if (!isBlocked(s, gLat, gwx, gwz)) {
-              const gy = service.groundOffsetY('wb', s, gLat);
-              if (Math.abs(gy) < 16) {
-                const gs = 0.85 + hash(s + 5, side) * 0.65;
-                grassClumps.push({
-                  wx: gwx,
-                  wy: f.position[1] + gy - 0.03,
-                  wz: gwz,
-                  yaw: hash(s + 11, side) * 6.28,
-                  sx: gs, sy: gs * 0.9, sz: gs, s,
-                });
-              }
+          const gDist = 9.0 + hash(s + side * 17, 31) * 7.2;
+          const gLat = side * gDist;
+          const gwx = f.position[0] + f.right[0] * gLat;
+          const gwz = f.position[2] + f.right[2] * gLat;
+          if (!isBlocked(s, gLat, gwx, gwz)) {
+            const gy = service.groundOffsetY('wb', s, gLat);
+            if (Math.abs(gy) < 16) {
+              const gs = 0.90 + hash(s + 5, side) * 0.72;
+              grassClumps.push({
+                wx: gwx,
+                wy: f.position[1] + gy - 0.03,
+                wz: gwz,
+                yaw: hash(s + 11, side) * 6.28,
+                sx: gs, sy: gs * 1.05, sz: gs, s,
+              });
             }
           }
         }
@@ -369,7 +668,8 @@ export class RoadsideInstancer {
       // Town architecture (St. Louis sound walls + cobrahead lamps every 60 m + lit commercial/office buildings!).
       const [inTown, isMetro] = inTownZone(s);
       if (inTown && !f.bridge) {
-        if (isMetro && s % 16 === 0) {
+        // Sound walls only along urban residential stretches (keep highway exits like Glimmerjack's Exit 84 open!).
+        if (isMetro && s < 28_000 && s % 16 === 0) {
           for (const side of [1, -1]) {
             const wLat = side * (rightEdge + 5.8);
             const wxW = f.position[0] + f.right[0] * wLat;
@@ -388,34 +688,29 @@ export class RoadsideInstancer {
           const lwz = f.position[2] + f.right[2] * lLat;
           if (!isBlocked(s, lLat, lwx, lwz)) {
             lampPoles.push({ wx: lwx, wy: f.position[1] + 5.5, wz: lwz, yaw, sx: 0.22, sy: 11.0, sz: 0.22, s });
-            exitLamps.push({ wx: lwx - f.right[0] * 1.4, wy: f.position[1] + 10.9, wz: lwz - f.right[2] * 1.4, yaw: 0, sx: 0.9, sy: 0.32, sz: 0.9, s });
+            const target = !phone && isCoolLampZone(s) ? exitLampsCool : exitLamps;
+            target.push({ wx: lwx - f.right[0] * 1.4, wy: f.position[1] + 10.9, wz: lwz - f.right[2] * 1.4, yaw: 0, sx: 0.55, sy: 0.24, sz: 0.55, s });
           }
         }
         if (s % (isMetro ? 48 : 64) === 0 && (!phone || s % 96 === 0)) {
           for (const side of [1, -1]) {
-            const bDist = (isMetro ? 24 : 26) + hash(s, side + 81) * 18;
+            const bDist = (isMetro ? 34 : 36) + hash(s, side + 81) * 20;
             const bLat = side * bDist;
             const bwx = f.position[0] + f.right[0] * bLat;
             const bwz = f.position[2] + f.right[2] * bLat;
             if (isBlocked(s, bLat, bwx, bwz)) continue;
             const gy = service.groundOffsetY('wb', s, bLat);
             if (Math.abs(gy) > 20) continue;
-            const bW = 14 + hash(s + 5, side) * 14;
-            const bD = 12 + hash(s + 9, side) * 12;
-            const bH = isMetro ? (14 + hash(s + 13, side) * 28) : (6 + hash(s + 13, side) * 8);
+            const bW = 12 + hash(s + 5, side) * 12;
+            const bD = 10 + hash(s + 9, side) * 10;
             const by = f.position[1] + gy;
-            townBodies.push({ wx: bwx, wy: by + bH * 0.5, wz: bwz, yaw, sx: bW, sy: bH, sz: bD, s });
-            // Warm glowing window band strips facing the highway.
-            const rows = isMetro ? 3 : 1;
-            for (let r = 0; r < rows; r++) {
-              const wyWin = by + (isMetro ? (4 + r * (bH - 6) / 3) : bH * 0.56);
-              const faceOff = -side * (bW * 0.5 + 0.08);
-              townWins.push({
-                wx: bwx + f.right[0] * faceOff,
-                wy: wyWin,
-                wz: bwz + f.right[2] * faceOff,
-                yaw, sx: 0.12, sy: isMetro ? 1.15 : 0.90, sz: bD * 0.56, s,
-              });
+            if (isMetro) {
+              const bH = 16 + hash(s + 13, side) * 30;
+              townBodies.push({ wx: bwx, wy: by + bH * 0.5, wz: bwz, yaw, sx: bW, sy: bH, sz: bD, s });
+            } else {
+              // Small towns (no building-height column in OSM/route map): strictly 1–3 stories (3.8–9.6 m)!
+              const bH = 3.8 + Math.floor(hash(s + 13, side) * 3) * 2.9;
+              townLowBodies.push({ wx: bwx, wy: by + bH * 0.5, wz: bwz, yaw, sx: bW, sy: bH, sz: bD, s });
             }
           }
         }
@@ -442,16 +737,25 @@ export class RoadsideInstancer {
       }
     }
 
-    // Distant interchange pole/canopy lamps at exits NOT served by real `exits/` lots (avoids double lights!).
-    const m1Exits = service.exitsInRange(sMin - 500, sMax + 500).filter((e) => e.way === 'wb' && !realExitNumbers.has(e.number));
+    // Interchange pole + sodium lamp clusters (both highway shoulder & ramp apron — never one lonely floating bulb!).
+    const m1Exits = service.exitsInRange(sMin - 500, sMax + 500).filter((e) => e.way === 'wb');
     for (const ex of m1Exits) {
-      const count = ex.hasGas ? 8 : 4;
+      const hasLot = realExitNumbers.has(ex.number);
+      const count = ex.hasGas || hasLot ? 8 : 6;
       for (let i = 0; i < count; i++) {
-        const sL = ex.s + 40 + i * 38;
-        const fl = service.sample({ way: 'wb', s: sL, offset: 22 + (i % 2) * 18 });
-        exitLamps.push({
-          wx: fl.position[0], wy: fl.position[1] + 9.5, wz: fl.position[2],
-          yaw: 0, sx: 1.0, sy: 0.4, sz: 1.0, s: sL,
+        const sL = ex.s - 120 + i * 38;
+        const fl = service.sample({ way: 'wb', s: sL, offset: 0 });
+        const rightEdge = fl.lanes * 0.5 * fl.laneWidth + fl.shoulderRight;
+        const lat = i % 2 === 0 ? rightEdge + 1.8 : -(fl.lanes * 0.5 * fl.laneWidth + fl.shoulderLeft + 2.4);
+        const lwx = fl.position[0] + fl.right[0] * lat;
+        const lwz = fl.position[2] + fl.right[2] * lat;
+        if (hasLot && isInPad(sL, lwx, lwz)) continue;
+        lampPoles.push({ wx: lwx, wy: fl.position[1] + 5.5, wz: lwz, yaw: fl.heading, sx: 0.22, sy: 11.0, sz: 0.22, s: sL });
+        const armSign = lat > 0 ? -1.2 : 1.2;
+        const target = !phone && isCoolLampZone(sL) ? exitLampsCool : exitLamps;
+        target.push({
+          wx: lwx + fl.right[0] * armSign, wy: fl.position[1] + 10.9, wz: lwz + fl.right[2] * armSign,
+          yaw: 0, sx: 0.55, sy: 0.26, sz: 0.55, s: sL,
         });
       }
     }
@@ -486,11 +790,20 @@ export class RoadsideInstancer {
     addPool('delineators', new THREE.BoxGeometry(1, 1, 1), makeNightLitMaterial('nd-delineator', [0.95, 0.96, 0.98], 0.10, 4.2), delins, phone ? 60 : 100, phone ? 650 : 1200);
     addPool('rrpms', new THREE.BoxGeometry(1, 1, 1), makeNightLitMaterial('nd-rrpm', [0.96, 0.97, 0.99], 0.14, 5.5), rrpms, phone ? 60 : 100, phone ? 550 : 1000);
     addPool('bridge-piers', new THREE.BoxGeometry(1, 1, 1), makeNightLitMaterial('nd-pier', [0.16, 0.15, 0.14], 0.015), piers, phone ? 30 : 60, 1200);
+    const vColMat = new THREE.MeshBasicNodeMaterial({ vertexColors: true });
+    addPool('creek-bridge-truss', makeCreekBridgeTrussGeometry(), vColMat, bridgeTrusses, phone ? 20 : 48, 950);
+    addPool('ozark-rock-cuts', makeRockCutGeometry(), makeNightLitMaterial('nd-rock-cut', [0.24, 0.21, 0.18], 0.018), rockCuts, phone ? 22 : 52, phone ? 300 : 480);
+    const barnMat = new THREE.MeshBasicNodeMaterial({ vertexColors: true });
+    addPool('missouri-barns', makeMissouriBarnGeometry(), barnMat, barns, phone ? 8 : 16, 1200);
+    if (!phone) {
+      const hillMat = new THREE.MeshBasicNodeMaterial({ vertexColors: true });
+      addPool('ozark-hills', makeOzarkHillGeometry(), hillMat, hills, 34, 1500);
+    }
 
     // One shared night botanical shader material across all 4 species (1 pipeline compile!).
     const treeMat = makeNightForestMaterial(
       'nd-ozark-tree', 'tree', this.texLib.foliageAtlas.albedo, this.texLib.bark.oak.albedo,
-      { tint: [0.58, 0.70, 0.44], alphaCut: 0.32, backScale: 0.048 },
+      { tint: [0.62, 0.84, 0.46], alphaCut: 0.34, backScale: 0.14 },
     );
     const oakSpec = buildHyperSpeciesGeometry('oak', 0);
     const hickSpec = buildHyperSpeciesGeometry('maple', 1);
@@ -516,37 +829,47 @@ export class RoadsideInstancer {
 
     const shrubMat = makeNightForestMaterial(
       'nd-ozark-shrub', 'undergrowth', this.texLib.undergrowthAtlas.albedo, null,
-      { tint: [0.46, 0.56, 0.34], alphaCut: 0.34, backScale: 0.044 },
+      { tint: [0.28, 0.66, 0.20], alphaCut: 0.38, backScale: 0.12 },
     );
     addPool('ozark-shrubs', buildShrubGeometry(), shrubMat, shrubs, phone ? 24 : 68, phone ? 150 : 220);
 
-    if (!phone) {
-      const grassMat = makeNightForestMaterial(
-        'nd-verge-grass', 'grass', null, null,
-        { tint: [0.30, 0.36, 0.18], backScale: 0.036 },
-      );
-      addPool('verge-grass', buildTallGrassGeometry(), grassMat, grassClumps, 90, 180);
-    }
+    const grassMat = makeNightForestMaterial(
+      'nd-verge-grass', 'grass', null, null,
+      { tint: [0.30, 0.48, 0.18], backScale: 0.10 },
+    );
+    addPool('verge-grass', makeMeadowPatchGeometry(), grassMat, grassClumps, phone ? 44 : 112, phone ? 135 : 195);
 
     const wallMat = makeNightForestMaterial(
       'nd-forest-wall', 'card', this.wallTex, null,
-      { tint: [0.78, 0.84, 0.66], alphaCut: 0.42, backScale: 0.026 },
+      { tint: [0.72, 0.84, 0.60], alphaCut: 0.42, backScale: 0.08 },
     );
     addPool('ozark-forest-wall', new THREE.PlaneGeometry(1, 1), wallMat, forestWalls, phone ? 22 : 48, phone ? 360 : 620);
 
-    // Town sound walls, cobrahead lamp poles, building shells & warm glowing window bands (`0` extra pipelines!).
-    addPool('stl-sound-walls', new THREE.BoxGeometry(1, 1, 1), makeNightLitMaterial('nd-soundwall', [0.28, 0.27, 0.25], 0.038), soundWalls, phone ? 28 : 56, phone ? 420 : 820);
+    // Town sound walls (precast ribbed panels), cobrahead lamp poles & multi-color lit-facade buildings (-1 draw!).
+    const soundWallMat = new THREE.MeshBasicNodeMaterial();
+    soundWallMat.name = 'nd-soundwall';
+    soundWallMat.colorNode = texture(this.soundWallTex, uv()).mul(uniform(new THREE.Color(0.28, 0.24, 0.19))).mul(uExposure) as never;
+    addPool('stl-sound-walls', new THREE.BoxGeometry(1, 1, 1), soundWallMat, soundWalls, phone ? 28 : 56, phone ? 420 : 820);
     addPool('town-lamp-poles', new THREE.BoxGeometry(1, 1, 1), makeNightLitMaterial('nd-lamp-pole', [0.40, 0.42, 0.45], 0.03), lampPoles, phone ? 16 : 36, phone ? 520 : 1200);
-    addPool('town-buildings', new THREE.BoxGeometry(1, 1, 1), makeNightLitMaterial('nd-town-bldg', [0.14, 0.14, 0.16], 0.024), townBodies, phone ? 20 : 64, phone ? 650 : 1400);
-    const winMat = new THREE.MeshBasicNodeMaterial();
-    winMat.name = 'nd-town-windows';
-    winMat.colorNode = uniform(new THREE.Color(SODIUM_TINT.x * 11, SODIUM_TINT.y * 8.5, SODIUM_TINT.z * 4.8)).mul(uExposure) as never;
-    addPool('town-windows', new THREE.BoxGeometry(1, 1, 1), winMat, townWins, phone ? 32 : 120, phone ? 650 : 1400);
+    const townMat = new THREE.MeshBasicNodeMaterial();
+    townMat.name = 'nd-town-facade';
+    townMat.colorNode = texture(this.facadeTex, uv()).mul(uniform(new THREE.Color(1.55, 1.42, 1.28))).mul(uExposure) as never;
+    addPool('town-buildings', new THREE.BoxGeometry(1, 1, 1), townMat, townBodies, phone ? 18 : 48, phone ? 650 : 1400);
+    const townLowMat = new THREE.MeshBasicNodeMaterial();
+    townLowMat.name = 'nd-town-low-facade';
+    townLowMat.colorNode = texture(this.lowFacadeTex, uv()).mul(uniform(new THREE.Color(1.45, 1.32, 1.15))).mul(uExposure) as never;
+    addPool('town-low-buildings', new THREE.BoxGeometry(1, 1, 1), townLowMat, townLowBodies, phone ? 20 : 64, phone ? 650 : 1400);
 
     const lampMat = new THREE.MeshBasicNodeMaterial();
-    lampMat.name = 'nd-exit-lamp-glow';
-    lampMat.colorNode = uniform(new THREE.Color(SODIUM_TINT.x * 190, SODIUM_TINT.y * 185, SODIUM_TINT.z * 170)).mul(uExposure) as never;
-    addPool('exit-lamps', new THREE.SphereGeometry(0.85, 8, 6), lampMat, exitLamps, phone ? 24 : 56, 2600);
+    lampMat.name = 'nd-exit-lamp-glow-warm';
+    lampMat.colorNode = uniform(new THREE.Color(SODIUM_TINT.x * 230, SODIUM_TINT.y * 165, SODIUM_TINT.z * 85)).mul(uExposure) as never;
+    addPool('exit-lamps', new THREE.SphereGeometry(0.9, 8, 6), lampMat, exitLamps, phone ? 24 : 48, 2600);
+    if (!phone) {
+      const lampCoolMat = new THREE.MeshBasicNodeMaterial();
+      lampCoolMat.name = 'nd-exit-lamp-glow-cool';
+      lampCoolMat.colorNode = uniform(new THREE.Color(150, 235, 225)).mul(uExposure) as never;
+      addPool('exit-lamps-cool', new THREE.SphereGeometry(0.9, 8, 6), lampCoolMat, exitLampsCool, 48, 2600);
+    }
   }
 
   update(origin: Vec3d, playerS: number): void {
@@ -583,5 +906,8 @@ export class RoadsideInstancer {
     for (const m of this.mats) { if (!seen.has(m)) { seen.add(m); m.dispose(); } }
     this.texLib.dispose();
     this.wallTex.dispose();
+    this.facadeTex.dispose();
+    this.lowFacadeTex.dispose();
+    this.soundWallTex.dispose();
   }
 }

@@ -56,7 +56,15 @@ export class NightDriving {
       lights: { low: true, high: false, brake: false, left: false, right: false, hazard: false, reverse: false },
     };
     this.note = document.createElement('div');
-    this.note.style.cssText = 'position:fixed;left:50%;bottom:64px;transform:translateX(-50%);z-index:9;pointer-events:none;color:#a7b4c8;font:600 12px system-ui;letter-spacing:.03em;text-shadow:0 1px 3px #000;white-space:nowrap';
+    this.note.className = 'drive-note';
+    this.note.style.cssText = 'position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:9;pointer-events:none;color:#a7b4c8;font:600 12px system-ui;letter-spacing:.03em;text-shadow:0 1px 3px #000;white-space:nowrap';
+    // Keep the driving hint well clear of the touch slider, Cruise/Lane row, BRAKE & GAS buttons on phones.
+    if (!document.getElementById('drive-note-style')) {
+      const noteStyle = document.createElement('style');
+      noteStyle.id = 'drive-note-style';
+      noteStyle.textContent = 'body:has(#drive-touch) .drive-note{bottom:calc(210px + env(safe-area-inset-bottom))!important}@media (max-height:520px){body:has(#drive-touch) .drive-note{bottom:auto!important;top:14px}}';
+      document.head.append(noteStyle);
+    }
     this.veil = document.createElement('div');
     this.veil.style.cssText = 'position:fixed;inset:0;z-index:7;background:#02030a;opacity:0;pointer-events:none;transition:opacity .5s';
     document.body.append(this.veil, this.note);

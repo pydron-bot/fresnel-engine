@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, it } from 'vitest';
 import {
-  ROAD_VEHICLE_STEP, RoadVehicle, dryRoad, moveAlongRoad, moveInPlane, steerFor, type RoadVehicleInput, type RoadVehicleSpec,
+  ROAD_VEHICLE_STEP, RoadVehicle, dryRoad, moveAlongRoad, moveInPlane, steerFor, torqueAt, type RoadVehicleInput, type RoadVehicleSpec,
 } from '../src/physics/roadVehicle';
 import type { DrivableModelId, RouteService } from '../examples/night-drive/contract';
 import { isWheel, PedalAxis } from '../examples/night-drive/driving/controls';
@@ -299,6 +299,13 @@ describe('the drive on the real road', () => {
     expect(steerFor(SEDAN, 3, turnLimit('sedan', 3))).toBe(SEDAN.lock);
     expect(steerFor(SEDAN, 33, turnLimit('sedan', 33))).toBeLessThan(0.03);
   });
+});
+
+it('reads the torque between two points of its curve, and none past the last', () => {
+  const curve = [1000, 200, 4000, 380, 6500, 300];
+  expect(torqueAt(curve, 800)).toBe(200);
+  expect(torqueAt(curve, 2500)).toBeCloseTo(290);
+  expect(torqueAt(curve, 7000)).toBe(0);
 });
 
 it('knows a steering wheel by its name and a pedal by where it rests', () => {

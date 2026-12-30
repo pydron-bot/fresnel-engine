@@ -189,36 +189,30 @@ function hash(n: number): number {
   return s - Math.floor(s);
 }
 /** `hash` at whole numbers, remembered: a bake asks for the same few thousand over and over. */
-const LATTICE = 1 << 16;
+const LATTICE = 1 << 18;
+const LATTICE_HALF = LATTICE >> 1;
 let lattice: Float64Array | null = null;
-function latticeHash(n: number): number {
-  const i = n + LATTICE / 2;
-  if (i < 0 || i >= LATTICE) return hash(n);
-  lattice ??= new Float64Array(LATTICE).fill(-1);
-  return lattice[i] >= 0 ? lattice[i] : (lattice[i] = hash(n));
+function ensureLattice(): Float64Array {
+  return lattice ?? (lattice = new Float64Array(LATTICE).fill(-1));
 }
-function vnoise(x: number, y: number): number {
+function latticeHash(n: number, lat: Float64Array): number {
+  const i = n + LATTICE_HALF;
+  if ((i >>> 0) >= LATTICE) return hash(n);
+  const v = lat[i];
+  return v >= 0 ? v : (lat[i] = hash(n));
+}
+function vnoise(x: number, y: number, lat: Float64Array): number {
   const xi = Math.floor(x), yi = Math.floor(y), fx = x - xi, fy = y - yi;
   const u = fx * fx * (3 - 2 * fx), v = fy * fy * (3 - 2 * fy);
-  const h = (i: number, j: number) => latticeHash(i * 57 + j * 131);
-  const a = h(xi, yi), b = h(xi + 1, yi), c = h(xi, yi + 1), d = h(xi + 1, yi + 1);
+  const base = xi * 57 + yi * 131;
+  const a = latticeHash(base, lat), b = latticeHash(base + 57, lat), c = latticeHash(base + 131, lat), d = latticeHash(base + 188, lat);
   return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
 }
-function fbm(x: number, y: number, oct: number): number {
+function fbm(x: number, y: number, oct: number, lat: Float64Array): number {
   let s = 0, a = 0.5, f = 1;
-  for (let o = 0; o < oct; o++) { s += a * vnoise(x * f + o * 13.1, y * f - o * 7.7); a *= 0.5; f *= 2.1; }
+  for (let o = 0; o < oct; o++) { s += a * vnoise(x * f + o * 13.1, y * f - o * 7.7, lat); a *= 0.5; f *= 2.1; }
   return s;
 }
-/** Great-circle distance and bearing (deg) from (lat1, lon1) to (lat2, lon2). */
-function arc(lat1: number, lon1: number, lat2: number, lon2: number): [number, number] {
-  const r = Math.PI / 180;
-  const p1 = lat1 * r, p2 = lat2 * r, dl = (lon2 - lon1) * r;
-  const c = Math.sin(p1) * Math.sin(p2) + Math.cos(p1) * Math.cos(p2) * Math.cos(dl);
-  const d = Math.acos(Math.max(-1, Math.min(1, c))) / r;
-  const brg = Math.atan2(Math.sin(dl) * Math.cos(p2), Math.cos(p1) * Math.sin(p2) - Math.sin(p1) * Math.cos(p2) * Math.cos(dl));
-  return [d, brg];
-}
-
 /** `arc`'s distance from every texel of a map to fixed spots, its sines and cosines worked out once. */
 function distances(spots: readonly (readonly [number, number, number])[], reach: number, width: number, latOf: (j: number) => number, lonOf: (i: number) => number) {
   const r = Math.PI / 180;
@@ -289,46 +283,110 @@ function bakeMoonTextureUncached(width = 512, height = 256): THREE.DataTexture {
       }
     }
   }
+  const lat = ensureLattice();
+  const rayWeights = rays.map((arr, ci) => Float64Array.from(arr, (a) => 0.45 + 0.55 * hash(ci * 7 + a * 13)));
+  const rayS2 = RAYED.map(([clat]) => Math.sin(clat * deg));
+  const rayC2 = RAYED.map(([clat]) => Math.cos(clat * deg));
+  const rayCosDl = RAYED.map(([, clon]) => Float64Array.from({ length: width }, (_, i) => Math.cos((lonOf(i) - clon) * deg)));
+  const raySinDl = RAYED.map(([, clon]) => Float64Array.from({ length: width }, (_, i) => Math.sin((lonOf(i) - clon) * deg)));
+  const rayMinCos = RAYED.map(([, , , len]) => Math.cos(Math.min(180, len * 1.2) * deg) - 1e-9);
+  const makeOctTable = (len: number, scale: number, oct: number, shift: number, mul: number, vals: Float64Array) => {
+    const bx = new Int32Array(len * oct), u = new Float64Array(len * oct);
+    let f = 1;
+    for (let o = 0; o < oct; o++) {
+      const off = o * len, sh = o * shift;
+      for (let k = 0; k < len; k++) {
+        const p = vals[k] * scale * f + sh;
+        const pi = Math.floor(p), fp = p - pi;
+        bx[off + k] = pi * mul;
+        u[off + k] = fp * fp * (3 - 2 * fp);
+      }
+      f *= 2.1;
+    }
+    return { bx, u };
+  };
+  const nxs = new Float64Array(width), nys = new Float64Array(height);
+  for (let i = 0; i < width; i++) nxs[i] = lonOf(i) / 9;
+  for (let j = 0; j < height; j++) nys[j] = latOf(j) / 9;
+  const hx = makeOctTable(width, 4, 4, 13.1, 57, nxs), hy = makeOctTable(height, 4, 4, -7.7, 131, nys);
+  const rx = makeOctTable(width, 9, 3, 13.1, 57, nxs), ry = makeOctTable(height, 9, 3, -7.7, 131, nys);
+  const mareIdx = new Int32Array(MARIA.length);
+  const mareDist = new Float64Array(MARIA.length);
   for (let j = 0; j < height; j++) {
-    const lat = latOf(j);
+    const latDeg = latOf(j);
+    const sLat = Math.sin(latDeg * deg), cLat = Math.cos(latDeg * deg);
     toMare.row(j);
     const rowOff = j * width;
+    const ny = nys[j];
+    const hy0 = hy.bx[j], hy1 = hy.bx[height + j], hy2 = hy.bx[2 * height + j], hy3 = hy.bx[3 * height + j];
+    const hv0 = hy.u[j], hv1 = hy.u[height + j], hv2 = hy.u[2 * height + j], hv3 = hy.u[3 * height + j];
+    const ry0 = ry.bx[j], ry1 = ry.bx[height + j], ry2 = ry.bx[2 * height + j];
+    const rv0 = ry.u[j], rv1 = ry.u[height + j], rv2 = ry.u[2 * height + j];
     for (let i = 0; i < width; i++) {
       const lon = lonOf(i);
-      const nx = lon / 9, ny = lat / 9;
-      // Mare coverage, edges broken up by noise.
-      const edgeN = fbm(nx * 1.7, ny * 1.7, 4) - 0.5;
-      let mare = 0;
+      const nx = nxs[i];
+      // Only compute mare edge noise when at least one mare is within 1.6× radius, and mottled albedo when mare > 0.
+      let mareHits = 0;
       for (let k = 0; k < MARIA.length; k++) {
         const mr = MARIA[k][2];
         const d = toMare.to(k, i);
         if (d > mr * 1.6) continue;
-        mare = Math.max(mare, 1 - THREE.MathUtils.smoothstep(d + edgeN * mr * 0.45, mr * 0.7, mr * 1.12));
+        mareIdx[mareHits] = k;
+        mareDist[mareHits] = d;
+        mareHits++;
       }
-      // Highland brightness and texture; maria darker, slightly mottled.
-      const hi = 0.92 + (fbm(nx * 4, ny * 4, 4) - 0.5) * 0.22;
-      const mo = 0.5 + (fbm(nx * 2.5 + 40, ny * 2.5, 3) - 0.5) * 0.14;
+      let mare = 0;
+      if (mareHits > 0) {
+        const edgeN = fbm(nx * 1.7, ny * 1.7, 4, lat) - 0.5;
+        for (let h = 0; h < mareHits; h++) {
+          const mr = MARIA[mareIdx[h]][2];
+          mare = Math.max(mare, 1 - THREE.MathUtils.smoothstep(mareDist[h] + edgeN * mr * 0.45, mr * 0.7, mr * 1.12));
+        }
+      }
+      // Highland brightness and texture (using row/column precomputed octave tables); maria darker, slightly mottled.
+      let b, a, bb, c, d, u, s = 0;
+      b = hx.bx[i] + hy0; u = hx.u[i]; a = latticeHash(b, lat); bb = latticeHash(b + 57, lat); c = latticeHash(b + 131, lat); d = latticeHash(b + 188, lat);
+      s += 0.5 * (a + (bb - a) * u + (c - a) * hv0 + (a - bb - c + d) * u * hv0);
+      b = hx.bx[width + i] + hy1; u = hx.u[width + i]; a = latticeHash(b, lat); bb = latticeHash(b + 57, lat); c = latticeHash(b + 131, lat); d = latticeHash(b + 188, lat);
+      s += 0.25 * (a + (bb - a) * u + (c - a) * hv1 + (a - bb - c + d) * u * hv1);
+      b = hx.bx[2 * width + i] + hy2; u = hx.u[2 * width + i]; a = latticeHash(b, lat); bb = latticeHash(b + 57, lat); c = latticeHash(b + 131, lat); d = latticeHash(b + 188, lat);
+      s += 0.125 * (a + (bb - a) * u + (c - a) * hv2 + (a - bb - c + d) * u * hv2);
+      b = hx.bx[3 * width + i] + hy3; u = hx.u[3 * width + i]; a = latticeHash(b, lat); bb = latticeHash(b + 57, lat); c = latticeHash(b + 131, lat); d = latticeHash(b + 188, lat);
+      s += 0.0625 * (a + (bb - a) * u + (c - a) * hv3 + (a - bb - c + d) * u * hv3);
+      const hi = 0.92 + (s - 0.5) * 0.22;
       const w = 1 - mare * 0.75;
-      let albedo = hi + (mo - hi) * mare + cAlbedo[rowOff + i] * w;
-      const relief = 0.5 + (fbm(nx * 9, ny * 9, 3) - 0.5) * 0.6 * (1 - mare * 0.7) + cRelief[rowOff + i] * w;
-      // Ray systems (skip far latitudes before spherical arc/atan2).
+      let albedo = (mare > 0 ? hi + (0.5 + (fbm(nx * 2.5 + 40, ny * 2.5, 3, lat) - 0.5) * 0.14 - hi) * mare : hi) + cAlbedo[rowOff + i] * w;
+      s = 0;
+      b = rx.bx[i] + ry0; u = rx.u[i]; a = latticeHash(b, lat); bb = latticeHash(b + 57, lat); c = latticeHash(b + 131, lat); d = latticeHash(b + 188, lat);
+      s += 0.5 * (a + (bb - a) * u + (c - a) * rv0 + (a - bb - c + d) * u * rv0);
+      b = rx.bx[width + i] + ry1; u = rx.u[width + i]; a = latticeHash(b, lat); bb = latticeHash(b + 57, lat); c = latticeHash(b + 131, lat); d = latticeHash(b + 188, lat);
+      s += 0.25 * (a + (bb - a) * u + (c - a) * rv1 + (a - bb - c + d) * u * rv1);
+      b = rx.bx[2 * width + i] + ry2; u = rx.u[2 * width + i]; a = latticeHash(b, lat); bb = latticeHash(b + 57, lat); c = latticeHash(b + 131, lat); d = latticeHash(b + 188, lat);
+      s += 0.125 * (a + (bb - a) * u + (c - a) * rv2 + (a - bb - c + d) * u * rv2);
+      const relief = 0.5 + (s - 0.5) * 0.6 * (1 - mare * 0.7) + cRelief[rowOff + i] * w;
+      // Ray systems (precomputed spherical trig + ray weights; exact match with `arc`).
       for (let ci = 0; ci < RAYED.length; ci++) {
-        const [clat, clon, cr, len, bright] = RAYED[ci];
+        const [clat, , cr, len, bright] = RAYED[ci];
         const maxRay = len * 1.2;
-        if (Math.abs(lat - clat) > maxRay) continue;
-        const [d, brg] = arc(clat, clon, lat, lon);
+        if (Math.abs(latDeg - clat) > maxRay) continue;
+        const c2 = rayC2[ci], s2 = rayS2[ci], cosDl = rayCosDl[ci][i];
+        const cc = s2 * sLat + c2 * cLat * cosDl;
+        if (cc < rayMinCos[ci]) continue;
+        const d = Math.acos(Math.max(-1, Math.min(1, cc))) / deg;
         if (d > maxRay) continue;
         if (d < cr * 1.6) { albedo += bright * 1.2 * (1 - d / (cr * 1.6)); continue; }
+        const brg = Math.atan2(raySinDl[ci][i] * cLat, c2 * sLat - s2 * cLat * cosDl);
         let s = 0;
         const rayAngles = rays[ci];
+        const weights = rayWeights[ci];
+        const invDenom = 1 / (0.25 + d * 0.035);
         for (let ri = 0; ri < rayAngles.length; ri++) {
-          const a = rayAngles[ri];
-          let da = Math.abs(brg - a);
+          let da = Math.abs(brg - rayAngles[ri]);
           if (da > Math.PI) da = Math.PI * 2 - da;
           const perp = Math.sin(da > Math.PI / 2 ? Math.PI / 2 : da) * d;
-          s = Math.max(s, Math.exp(-(perp * perp) / (0.25 + d * 0.035)) * (0.45 + 0.55 * hash(ci * 7 + a * 13)));
+          s = Math.max(s, Math.exp(-(perp * perp) * invDenom) * weights[ri]);
         }
-        albedo += bright * 0.7 * s * Math.exp(-d / (len * 0.45)) * (0.4 + 0.9 * vnoise(d * 1.3, ci * 5 + brg * 3));
+        albedo += bright * 0.7 * s * Math.exp(-d / (len * 0.45)) * (0.4 + 0.9 * vnoise(d * 1.3, ci * 5 + brg * 3, lat));
         albedo += bright * 0.35 * Math.exp(-(d - cr) / 1.5); // ejecta blanket
       }
       const o = (j * width + i) * 4;

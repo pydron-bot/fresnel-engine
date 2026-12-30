@@ -53,13 +53,15 @@ try {
   });
   if (!process.argv.includes('--touch')) {
     await page.goto(url + 'review.html');
-    const sheet = await page.evaluate(async () => {
+    const sheet = await page.evaluate(async (only) => {
       const { T, model, preset, styles, plot, measured, metricLimits } = await import('/review.js');
+      const rows = Object.entries(styles).filter(([kind])=>!only || only.includes(kind));
+      if (!rows.length) throw Error('Unknown building styles');
       const w = 320,
         h = 220,
         canvas = document.createElement('canvas');
       canvas.width = w * 6;
-      canvas.height = 52 + (h + 38) * 9;
+      canvas.height = 52 + (h + 38) * rows.length;
       const ctx = canvas.getContext('2d');
       ctx.fillStyle = '#142c36';
       ctx.fillRect(0, 0, canvas.width, canvas.height);
@@ -78,7 +80,7 @@ try {
         site = plot(scene),
         camera = new T.PerspectiveCamera(35, w / h, 0.05, 4000);
       let row = 0;
-      for (const [kind, label] of Object.entries(styles)) {
+      for (const [kind, label] of rows) {
         const range = metricLimits(kind),
           base = preset(kind);
         for (let i = 0; i < 3; i++) {
@@ -126,7 +128,7 @@ try {
       site.dispose();
       renderer.dispose();
       return canvas.toDataURL('image/jpeg', 0.93).split(',')[1];
-    });
+    }, process.env.BUILDING_STYLES?.split(','));
     writeFileSync(join(dir, 'sizes.jpg'), Buffer.from(sheet, 'base64'));
   }
   if (!process.argv.includes('--sheet')) {

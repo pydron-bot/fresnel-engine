@@ -65,6 +65,18 @@ try {
     assert.ok(wide <= 0, `${name} scrolls sideways by ${wide}px`);
     for (const box of await page.locator('button:visible, .button:visible').evaluateAll((els) => els.map((e) => e.getBoundingClientRect().height)))
       assert.ok(box >= 44, 'touch target ' + box);
+
+    // The designers: the first one makes a project, the next asks which project keeps the model.
+    for (const [title, kind] of [['Tree designer', 'trees'], ['Building designer', 'building'], ['Vehicle designer', 'vehicle']]) {
+      await page.goto(home);
+      if (kind !== 'trees') await page.locator('#projects').getByText('My models').waitFor();
+      await page.locator(`[data-design=${kind}]`).click();
+      if (kind !== 'trees') await page.locator('dialog .choices button', { hasText: 'My models' }).first().click();
+      await page.waitForURL(/shell\.html/);
+      await page.getByRole('dialog', { name: title }).waitFor({ timeout: 60000 });
+      assert.ok(!page.url().includes('design='), 'a reload shows the project');
+      if (shots) await page.screenshot({ path: `${shots}/${name}-${kind}.png` });
+    }
     assert.deepEqual(errors, []);
     console.log(name, 'ok');
     await context.close();

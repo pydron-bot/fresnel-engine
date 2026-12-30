@@ -61,6 +61,8 @@ export interface TravelCarry {
   /** The cars in traffic near them. */
   traffic: ArrivingCar[];
   police: CarriedUnit[];
+  /** Carried phone dynamic-resolution level so crossings don't bounce canvas size. */
+  pacing?: { index: number; patience: number; restoredFor: number | null; cooldown: number };
 }
 
 /** Cars this near the player are on the same stretch of road, and in view or about to be, m. */

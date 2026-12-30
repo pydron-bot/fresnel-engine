@@ -206,6 +206,12 @@ interface Layer {
   last: number;
 }
 
+/**
+ * `list` with zeros behind it up to a round number: how long a table is stands in the shader, so two woods with other
+ * numbers of kinds would each compile their own.
+ */
+const filled = (list: readonly THREE.Vector4[], round: number): THREE.Vector4[] => [...list, ...Array.from({ length: (round - (list.length % round)) % round }, () => new THREE.Vector4())];
+
 export class FoliageField {
   readonly group = new THREE.Group();
   materials: readonly THREE.NodeMaterial[] = [];
@@ -263,7 +269,7 @@ export class FoliageField {
     const trees = this.kinds.filter((k) => k.tree).length;
     this.bands = Array.from({ length: 4 + (this.kinds.length - trees) * 2 }, () => new THREE.Vector4());
     this.far = this.bands.map(() => 0);
-    this.uBands = uniformArray(this.bands, 'vec4');
+    this.uBands = uniformArray(filled(this.bands, 32), 'vec4');
     this.setBands();
     if (!bare) allAtOnce(this.fill(o));
   }
@@ -722,7 +728,7 @@ export class FoliageField {
     const material = new THREE.MeshLambertNodeMaterial({ side: THREE.DoubleSide });
     material.name = `${o.name ?? 'foliage'}-pictures`;
     const pose: N = attribute('aPose', 'vec4'), form: N = attribute('aForm', 'vec4'), tint: N = attribute('aTint', 'vec4');
-    const seed = fract(form.w), frames = uniformArray(atlas.frames, 'vec4');
+    const seed = fract(form.w), frames = uniformArray(filled(atlas.frames, 16), 'vec4');
     const frame: N = frames.element(floor(form.w).add(0.5).toInt());
     const far = length(this.uEye.xz.sub(pose.xz));
     const centre = pose.xyz.add(vec3(0, frame.x.mul(form.y), 0));

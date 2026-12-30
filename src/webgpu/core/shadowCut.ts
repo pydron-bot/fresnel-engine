@@ -11,6 +11,8 @@ const cuts = new WeakMap<THREE.Material, () => void>();
 export const NO_CUT = (): void => {};
 /** Casts a shadow wherever it is: one node, so that all such materials have the same shadow shader. */
 let whole: N;
+/** Whether `colorNode` is the shared constant `NO_CUT` shadow node (reads no vertex attributes or textures). */
+export const isWholeShadowColor = (node: unknown): boolean => whole !== undefined && node === whole;
 
 /**
  * Say all that `material`'s colour does to its shadow: `cut` discards what casts none. three's shadow pass otherwise
@@ -28,6 +30,7 @@ export function installShadowCuts(renderer: THREE.WebGPURenderer): void {
   const original = r._getShadowNodes;
   if (typeof original !== 'function') return;
   const slim = new WeakMap<ShadowNodes, ShadowNodes>();
+  const cutColors = new WeakMap<() => void, N>();
   r._getShadowNodes = function (material) {
     // three keeps one per material version, so ours is as stable as that.
     const nodes = original.call(this, material);
@@ -35,7 +38,12 @@ export function installShadowCuts(renderer: THREE.WebGPURenderer): void {
     if (!cut || !nodes.colorNode || !castsWhole(material as THREE.NodeMaterial)) return nodes;
     let ours = slim.get(nodes);
     if (!ours) {
-      ours = { ...nodes, colorNode: cut === NO_CUT ? (whole ??= vec4(0, 0, 0, 1)) : Fn(() => { cut(); return vec4(0, 0, 0, 1); })() };
+      let colorNode = cut === NO_CUT ? (whole ??= vec4(0, 0, 0, 1)) : cutColors.get(cut);
+      if (!colorNode) {
+        colorNode = Fn(() => { cut(); return vec4(0, 0, 0, 1); })();
+        cutColors.set(cut, colorNode);
+      }
+      ours = { ...nodes, colorNode };
       slim.set(nodes, ours);
     }
     return ours;

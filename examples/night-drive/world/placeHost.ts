@@ -32,6 +32,8 @@ export interface FlattenPad {
   readonly hz: number;
   readonly fade: number;
   readonly exitS: number;
+  /** Clear roadside trees/props without flat-flattening sloped town terrain. */
+  readonly noFlatten?: boolean;
 }
 
 interface ActivePlace {

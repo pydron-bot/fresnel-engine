@@ -1,0 +1,691 @@
+{
+  "format": "fresnel-effect",
+  "version": 1,
+  "id": "campfire",
+  "name": "Campfire",
+  "description": "Licking wood-fire flames, rising sparks, warm core glow, and soft lit smoke.",
+  "seed": 1337,
+  "defaultWind": [
+    0.45,
+    0,
+    0.18
+  ],
+  "tierScale": {
+    "phone": 0.35,
+    "low": 0.55,
+    "medium": 0.8,
+    "high": 1,
+    "ultra": 1.5
+  },
+  "fields": [
+    {
+      "id": "draft",
+      "kind": "turbulence",
+      "enabled": true,
+      "strength": 1.15,
+      "frequency": 1.8
+    }
+  ],
+  "emitters": [
+    {
+      "id": "flames",
+      "name": "Flame tongues",
+      "enabled": true,
+      "offset": [
+        0,
+        0.08,
+        0
+      ],
+      "maxParticles": 96,
+      "rate": 56,
+      "duration": 0,
+      "loop": true,
+      "prewarm": 1.5,
+      "shape": {
+        "kind": "disc",
+        "radius": 0.34,
+        "normal": [
+          0,
+          1,
+          0
+        ]
+      },
+      "life": [
+        0.42,
+        0.82
+      ],
+      "direction": [
+        0,
+        1,
+        0
+      ],
+      "speed": [
+        0.85,
+        1.55
+      ],
+      "spread": 0.24,
+      "rotation": [
+        -0.2,
+        0.2
+      ],
+      "spin": {
+        "keys": [
+          {
+            "t": 0,
+            "v": -0.35
+          },
+          {
+            "t": 1,
+            "v": 0.35
+          }
+        ],
+        "range": [
+          0.6,
+          1.2
+        ]
+      },
+      "size": {
+        "keys": [
+          {
+            "t": 0,
+            "v": 0.42
+          },
+          {
+            "t": 0.35,
+            "v": 0.58
+          },
+          {
+            "t": 1,
+            "v": 0.18
+          }
+        ],
+        "range": [
+          0.78,
+          1.22
+        ]
+      },
+      "color": {
+        "stops": [
+          {
+            "t": 0,
+            "rgb": [
+              2.35,
+              1.55,
+              0.55
+            ]
+          },
+          {
+            "t": 0.28,
+            "rgb": [
+              2.05,
+              0.68,
+              0.1
+            ]
+          },
+          {
+            "t": 0.68,
+            "rgb": [
+              1.35,
+              0.2,
+              0.02
+            ]
+          },
+          {
+            "t": 1,
+            "rgb": [
+              0.22,
+              0.03,
+              0.005
+            ]
+          }
+        ],
+        "jitter": [
+          0.85,
+          1.15
+        ]
+      },
+      "opacity": {
+        "keys": [
+          {
+            "t": 0,
+            "v": 0
+          },
+          {
+            "t": 0.14,
+            "v": 0.82
+          },
+          {
+            "t": 0.62,
+            "v": 0.62
+          },
+          {
+            "t": 1,
+            "v": 0
+          }
+        ]
+      },
+      "look": {
+        "kind": "shape",
+        "shape": "flame",
+        "orientation": "camera",
+        "shading": "glow",
+        "blend": "additive",
+        "softDepthFade": 0.16,
+        "noiseSpeed": 2.3,
+        "noiseErosion": 0.72
+      },
+      "behaviors": [
+        {
+          "kind": "gravity",
+          "accel": [
+            0,
+            3.4,
+            0
+          ]
+        },
+        {
+          "kind": "drag",
+          "amount": 1.4
+        },
+        {
+          "kind": "wind",
+          "influence": 0.28
+        },
+        {
+          "kind": "turbulence",
+          "strength": 0.95,
+          "frequency": 2.4,
+          "speed": 1.8,
+          "divergenceFree": true,
+          "fieldId": "draft"
+        },
+        {
+          "kind": "attractor",
+          "position": [
+            0,
+            1.05,
+            0
+          ],
+          "strength": 0.85,
+          "radius": 1.2,
+          "falloff": 1
+        }
+      ],
+      "light": {
+        "color": [
+          1,
+          0.46,
+          0.14
+        ],
+        "offset": [
+          0,
+          0.48,
+          0
+        ],
+        "intensity": {
+          "keys": [
+            {
+              "t": 0,
+              "v": 3.4
+            },
+            {
+              "t": 0.5,
+              "v": 4.1
+            },
+            {
+              "t": 1,
+              "v": 3.2
+            }
+          ]
+        },
+        "range": 9.5,
+        "flicker": 0.22
+      }
+    },
+    {
+      "id": "core_glow",
+      "name": "Ember bed glow",
+      "enabled": true,
+      "offset": [
+        0,
+        0.22,
+        0
+      ],
+      "maxParticles": 16,
+      "rate": 9,
+      "duration": 0,
+      "loop": true,
+      "prewarm": 1.2,
+      "shape": {
+        "kind": "disc",
+        "radius": 0.26,
+        "normal": [
+          0,
+          1,
+          0
+        ]
+      },
+      "life": [
+        0.6,
+        1.1
+      ],
+      "direction": [
+        0,
+        1,
+        0
+      ],
+      "speed": [
+        0.15,
+        0.35
+      ],
+      "spread": 0.3,
+      "size": {
+        "keys": [
+          {
+            "t": 0,
+            "v": 0.95
+          },
+          {
+            "t": 0.5,
+            "v": 1.22
+          },
+          {
+            "t": 1,
+            "v": 0.85
+          }
+        ],
+        "range": [
+          0.85,
+          1.15
+        ]
+      },
+      "color": {
+        "stops": [
+          {
+            "t": 0,
+            "rgb": [
+              1.75,
+              0.72,
+              0.18
+            ]
+          },
+          {
+            "t": 0.5,
+            "rgb": [
+              1.45,
+              0.42,
+              0.08
+            ]
+          },
+          {
+            "t": 1,
+            "rgb": [
+              0.65,
+              0.15,
+              0.02
+            ]
+          }
+        ]
+      },
+      "opacity": {
+        "keys": [
+          {
+            "t": 0,
+            "v": 0
+          },
+          {
+            "t": 0.25,
+            "v": 0.16
+          },
+          {
+            "t": 0.75,
+            "v": 0.14
+          },
+          {
+            "t": 1,
+            "v": 0
+          }
+        ]
+      },
+      "look": {
+        "kind": "shape",
+        "shape": "glow",
+        "orientation": "camera",
+        "shading": "glow",
+        "blend": "additive",
+        "softDepthFade": 0.45
+      },
+      "behaviors": [
+        {
+          "kind": "drag",
+          "amount": 1.8
+        }
+      ]
+    },
+    {
+      "id": "embers",
+      "name": "Sparks & embers",
+      "enabled": true,
+      "offset": [
+        0,
+        0.25,
+        0
+      ],
+      "maxParticles": 120,
+      "rate": 32,
+      "duration": 0,
+      "loop": true,
+      "prewarm": 2,
+      "shape": {
+        "kind": "disc",
+        "radius": 0.32,
+        "normal": [
+          0,
+          1,
+          0
+        ]
+      },
+      "life": [
+        1.4,
+        2.9
+      ],
+      "direction": [
+        0,
+        1,
+        0
+      ],
+      "speed": [
+        1.6,
+        3.3
+      ],
+      "spread": 0.42,
+      "size": {
+        "keys": [
+          {
+            "t": 0,
+            "v": 0.045
+          },
+          {
+            "t": 0.65,
+            "v": 0.032
+          },
+          {
+            "t": 1,
+            "v": 0.008
+          }
+        ],
+        "range": [
+          0.65,
+          1.45
+        ]
+      },
+      "color": {
+        "stops": [
+          {
+            "t": 0,
+            "rgb": [
+              4.2,
+              2.5,
+              0.9
+            ]
+          },
+          {
+            "t": 0.45,
+            "rgb": [
+              3.2,
+              0.95,
+              0.12
+            ]
+          },
+          {
+            "t": 1,
+            "rgb": [
+              0.9,
+              0.16,
+              0.02
+            ]
+          }
+        ],
+        "jitter": [
+          0.8,
+          1.3
+        ]
+      },
+      "opacity": {
+        "keys": [
+          {
+            "t": 0,
+            "v": 0
+          },
+          {
+            "t": 0.08,
+            "v": 1
+          },
+          {
+            "t": 0.72,
+            "v": 0.92
+          },
+          {
+            "t": 1,
+            "v": 0
+          }
+        ]
+      },
+      "look": {
+        "kind": "shape",
+        "shape": "spark",
+        "orientation": "velocity",
+        "shading": "glow",
+        "blend": "additive",
+        "velocityStretch": 2.6
+      },
+      "behaviors": [
+        {
+          "kind": "gravity",
+          "accel": [
+            0,
+            0.9,
+            0
+          ]
+        },
+        {
+          "kind": "drag",
+          "amount": 0.75
+        },
+        {
+          "kind": "wind",
+          "influence": 0.95
+        },
+        {
+          "kind": "turbulence",
+          "strength": 1.9,
+          "frequency": 1.4,
+          "speed": 1.1,
+          "divergenceFree": true,
+          "fieldId": "draft"
+        },
+        {
+          "kind": "swirl",
+          "strength": 1.35,
+          "axis": [
+            0,
+            1,
+            0
+          ],
+          "center": [
+            0,
+            0.5,
+            0
+          ],
+          "radius": 1.8
+        }
+      ]
+    },
+    {
+      "id": "smoke",
+      "name": "Wood smoke",
+      "enabled": true,
+      "offset": [
+        0,
+        0.75,
+        0
+      ],
+      "maxParticles": 64,
+      "rate": 12,
+      "duration": 0,
+      "loop": true,
+      "prewarm": 4,
+      "shape": {
+        "kind": "disc",
+        "radius": 0.24,
+        "normal": [
+          0,
+          1,
+          0
+        ]
+      },
+      "life": [
+        3.2,
+        5.2
+      ],
+      "direction": [
+        0,
+        1,
+        0
+      ],
+      "speed": [
+        0.9,
+        1.5
+      ],
+      "spread": 0.25,
+      "rotation": [
+        0,
+        6.283
+      ],
+      "spin": {
+        "keys": [
+          {
+            "t": 0,
+            "v": -0.25
+          },
+          {
+            "t": 1,
+            "v": 0.25
+          }
+        ],
+        "range": [
+          -1,
+          1
+        ]
+      },
+      "size": {
+        "keys": [
+          {
+            "t": 0,
+            "v": 0.36
+          },
+          {
+            "t": 0.5,
+            "v": 1.05
+          },
+          {
+            "t": 1,
+            "v": 1.95
+          }
+        ],
+        "range": [
+          0.8,
+          1.25
+        ]
+      },
+      "color": {
+        "stops": [
+          {
+            "t": 0,
+            "rgb": [
+              0.42,
+              0.22,
+              0.12
+            ]
+          },
+          {
+            "t": 0.22,
+            "rgb": [
+              0.22,
+              0.19,
+              0.17
+            ]
+          },
+          {
+            "t": 1,
+            "rgb": [
+              0.16,
+              0.16,
+              0.18
+            ]
+          }
+        ],
+        "jitter": [
+          0.85,
+          1.15
+        ]
+      },
+      "opacity": {
+        "keys": [
+          {
+            "t": 0,
+            "v": 0
+          },
+          {
+            "t": 0.18,
+            "v": 0.38
+          },
+          {
+            "t": 0.65,
+            "v": 0.26
+          },
+          {
+            "t": 1,
+            "v": 0
+          }
+        ]
+      },
+      "look": {
+        "kind": "shape",
+        "shape": "smoke",
+        "orientation": "camera",
+        "shading": "lit",
+        "blend": "normal",
+        "softDepthFade": 0.55,
+        "sort": true,
+        "noiseSpeed": 0.45,
+        "noiseErosion": 0.6
+      },
+      "behaviors": [
+        {
+          "kind": "gravity",
+          "accel": [
+            0,
+            0.65,
+            0
+          ]
+        },
+        {
+          "kind": "drag",
+          "amount": 0.55
+        },
+        {
+          "kind": "wind",
+          "influence": 1.15
+        },
+        {
+          "kind": "turbulence",
+          "strength": 0.65,
+          "frequency": 0.7,
+          "speed": 0.5,
+          "divergenceFree": true
+        }
+      ]
+    }
+  ]
+}

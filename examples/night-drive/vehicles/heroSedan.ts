@@ -17,7 +17,7 @@
 import * as THREE from 'three/webgpu';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { uniform } from 'three/tsl';
+import { lights, uniform } from 'three/tsl';
 import { uExposure } from '../light/units';
 import { makeCabinMaterial } from '../light/cabinLighting';
 import { makeClusterDrawer, makeInfotainmentTexture, makeStitchedLeatherTexture } from './heroTextures';
@@ -59,6 +59,7 @@ export interface HeroSedan {
     leftTurn?: boolean,
     rightTurn?: boolean,
   ): void;
+  setWiperAngle?(rad: number): void;
   updateMirrors?(
     renderer: THREE.WebGPURenderer,
     scene: THREE.Scene,
@@ -191,6 +192,8 @@ function makeSeat(stitchMat: THREE.Material, leatherMat: THREE.Material, alumMat
 
 function batchStaticGroup(root: THREE.Group, dynamicRoots: Set<THREE.Object3D>): number {
   root.updateMatrixWorld(true);
+  const invRoot = new THREE.Matrix4().copy(root.matrixWorld).invert();
+  const relMat = new THREE.Matrix4();
   const isDyn = (o: THREE.Object3D) => {
     let c: THREE.Object3D | null = o;
     while (c && c !== root) {
@@ -205,7 +208,8 @@ function batchStaticGroup(root: THREE.Group, dynamicRoots: Set<THREE.Object3D>):
     const m = o as THREE.Mesh;
     if (!m.isMesh || isDyn(m)) return;
     const g = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone();
-    g.applyMatrix4(m.matrixWorld);
+    relMat.multiplyMatrices(invRoot, m.matrixWorld);
+    g.applyMatrix4(relMat);
     for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal' && k !== 'uv') g.deleteAttribute(k);
     if (!g.attributes.normal) g.computeVertexNormals();
     if (!g.attributes.uv) g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));
@@ -238,6 +242,7 @@ export function createHeroSedan(opts?: {
   phone?: boolean;
   showroom?: boolean;
   paint?: SedanPaintId;
+  paintLights?: THREE.Light[];
   envMap?: THREE.Texture | null;
   spec?: PartialVehicleBodySpec;
 }): HeroSedan {
@@ -341,6 +346,7 @@ export function createHeroSedan(opts?: {
   const body = buildSedanBody(opts?.spec, {
     D: showroom ? 1.48 : phone ? 2.85 : 2.38,
     gaps: !phone,
+    darkEdges: !!opts?.paintLights,
     detail: showroom ? 3 : 2,
   });
 
@@ -581,10 +587,31 @@ export function createHeroSedan(opts?: {
     const gaugeLight = new THREE.PointLight(0xaad2ff, 0.95, 1.85, 1.4);
     gaugeLight.position.set(0.36, 0.95, 0.44);
     root.add(gaugeLight);
+    if (opts?.paintLights) paintMat.lightsNode = lights([...opts.paintLights, gaugeLight]);
   }
 
-  // Batch static interior & exterior pieces by shared material to keep Phone well under 165 draws!
-  const dyn = new Set<THREE.Object3D>([wheelGroup, ...wheels, mirrorCenter]);
+  // Animated windshield wipers synced with `sound/cabin.ts` rain strokes (visible from driver seat & chase!).
+  const wiperMat = new THREE.MeshStandardNodeMaterial({ color: 0x0b0d10, roughness: 0.65, metalness: 0.35 });
+  const wiperPivots: THREE.Group[] = [];
+  for (const wx of [0.58, -0.10]) {
+    const pv = new THREE.Group();
+    pv.position.set(wx, 0.96, 0.95);
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.014, 0.018), wiperMat);
+    arm.position.set(-0.23, 0.01, 0);
+    pv.add(arm);
+    const blade = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.018, 0.012), wiperMat);
+    blade.position.set(-0.34, 0.016, 0.012);
+    pv.add(blade);
+    root.add(pv);
+    wiperPivots.push(pv);
+  }
+
+  // Batch static body AND internal meshes inside each dynamic sub-group (steering wheel+hands, wheels, wipers)
+  // in local space — cuts hero-sedan from ~91 draws to ~28 draws with zero visual or animation change!
+  batchStaticGroup(wheelGroup, new Set());
+  for (const wg of wheels) batchStaticGroup(wg, new Set());
+  for (const pv of wiperPivots) batchStaticGroup(pv, new Set());
+  const dyn = new Set<THREE.Object3D>([wheelGroup, ...wheels, mirrorCenter, ...wiperPivots]);
   root.traverse((o) => {
     if (o.name === 'mirror_L' || o.name === 'mirror_R') dyn.add(o);
   });
@@ -622,6 +649,9 @@ export function createHeroSedan(opts?: {
         brake ? 0.5 : showroom ? 0.08 : 0.35,
         brake ? 0.25 : showroom ? 0.05 : 0.20,
       );
+    },
+    setWiperAngle(rad: number) {
+      for (const pv of wiperPivots) pv.rotation.z = rad;
     },
     updateMirrors(renderer, scene, carQuat, carPos, _vFwd, vUp, _vRight, nowMs) {
       if (!mCam || !mirrorTargets.length) return;

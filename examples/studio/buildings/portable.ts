@@ -47,7 +47,7 @@ function cast(
 
 // Use the same 1536 × 922 texture allocation as the old cropped district tile.
 // Reuse the lower strip for surfacing otherwise untextured faces.
-export function portable(site: Parcel) {
+export function portable(site: Parcel, withDistance = false) {
   const canvas = document.createElement('canvas');
   const width = (canvas.width = 1536),
     height = (canvas.height = 922);
@@ -143,37 +143,40 @@ export function portable(site: Parcel) {
     if (a[1] === b[1] && a[1] === d[1] && a[1] > 0.1) return felt;
     return plain;
   }
-  const positions: number[] = [],
-    colors: number[] = [],
-    uv: number[] = [],
-    indices: number[] = [];
-  const ink = new T.Color();
-  for (const f of faces) {
-    const start = positions.length / 3;
-    const deck =
-      !mill &&
-      f.tile === undefined &&
-      f.p.every(
-        (v) =>
-          Math.abs(v[1] - top) < 0.005 && Math.abs(v[0]) <= rw / 2 + 0.001 && Math.abs(v[2]) <= rd / 2 + 0.001,
-      ) &&
-      span(f.p[0], f.p[1]) > 1;
-    const [x, y, w, h] = deck ? roof : surface(f);
-    const [l, b, right, t] = f.uv ?? [0, 0, 1, 1];
-    ink.setHex(f.color);
-    for (const [j, v] of f.p.entries()) {
-      const sun = f.pane ? (j < 2 ? 0.76 : 1) : f.tile === undefined && v[1] <= 0.22 ? 0.64 : 1;
-      positions.push(...v);
-      colors.push(ink.r * sun, ink.g * sun, ink.b * sun);
-      if (deck) uv.push((x + (0.5 + v[0] / rw) * w) / width, (y + (0.5 + v[2] / rd) * h) / height);
-      else uv.push((x + (j === 0 || j === 3 ? l : right) * w) / width, (y + (1 - (j < 2 ? b : t)) * h) / height);
-      if (j >= 2) indices.push(start, start + j - 1, start + j);
+  function bake(level: Face[]) {
+    const positions: number[] = [],
+      colors: number[] = [],
+      uv: number[] = [],
+      indices: number[] = [];
+    const ink = new T.Color();
+    for (const f of level) {
+      const start = positions.length / 3;
+      const deck =
+        !mill &&
+        f.tile === undefined &&
+        f.p.every(
+          (v) =>
+            Math.abs(v[1] - top) < 0.005 && Math.abs(v[0]) <= rw / 2 + 0.001 && Math.abs(v[2]) <= rd / 2 + 0.001,
+        ) &&
+        span(f.p[0], f.p[1]) > 1;
+      const [x, y, w, h] = deck ? roof : surface(f);
+      const [l, b, right, t] = f.uv ?? [0, 0, 1, 1];
+      ink.setHex(f.color);
+      for (const [j, v] of f.p.entries()) {
+        const sun = f.pane ? (j < 2 ? 0.76 : 1) : f.tile === undefined && v[1] <= 0.22 ? 0.64 : 1;
+        positions.push(...v);
+        colors.push(ink.r * sun, ink.g * sun, ink.b * sun);
+        if (deck) uv.push((x + (0.5 + v[0] / rw) * w) / width, (y + (0.5 + v[2] / rd) * h) / height);
+        else uv.push((x + (j === 0 || j === 3 ? l : right) * w) / width, (y + (1 - (j < 2 ? b : t)) * h) / height);
+        if (j >= 2) indices.push(start, start + j - 1, start + j);
+      }
     }
+    const geometry = new T.BufferGeometry();
+    geometry.setIndex(indices);
+    geometry.setAttribute('position', new T.Float32BufferAttribute(positions, 3));
+    geometry.setAttribute('color', new T.Float32BufferAttribute(colors, 3));
+    geometry.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
+    return geometry;
   }
-  const geometry = new T.BufferGeometry();
-  geometry.setIndex(indices);
-  geometry.setAttribute('position', new T.Float32BufferAttribute(positions, 3));
-  geometry.setAttribute('color', new T.Float32BufferAttribute(colors, 3));
-  geometry.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
-  return { geometry, canvas };
+  return { geometry: bake(faces), canvas, distant: withDistance ? bake(site.levels[2]) : undefined };
 }

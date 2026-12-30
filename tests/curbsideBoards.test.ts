@@ -63,6 +63,7 @@ function value(n: N, at: Record<string, number[]>): number[] {
   switch (n.type) {
     case 'VarNode': case 'ConvertNode': return value(n.node, at);
     case 'ConstNode': return [n.value];
+    case 'UniformNode': { const u = n.value as unknown as number | THREE.Vector2; return typeof u === 'number' ? [u] : u.toArray(); }
     case 'AttributeNode': return at[n._attributeName!];
     case 'JoinNode': return n.nodes.flatMap((k) => value(k, at));
     case 'SplitNode': { const v = value(n.node, at); return [...n.components].map((c) => v['xyzw'.indexOf(c)]); }

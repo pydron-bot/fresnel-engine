@@ -124,6 +124,7 @@ export function addWetAsphalt(material: THREE.NodeMaterial, u: CityShadingUnifor
 export function addGroundAo(material: THREE.NodeMaterial): void {
   fx(material).add({
     id: 'city-ground-ao',
+    shape: '1',
     slots: {
       color: (prev) => {
         const ao = mix(float(0.68), float(1.0), smoothstep(0.0, 5.2, positionWorld.y));

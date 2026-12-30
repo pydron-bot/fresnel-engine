@@ -9,7 +9,8 @@ import {
   type TileKey,
 } from '../../src/experimental/worldTiles';
 import { nodeAssets } from '../../src/experimental/worldAssets';
-import { createObject, releaseObject } from './parts';
+import { CopyGroups } from './copyGroups';
+import { releaseObject } from './parts';
 import type { ModelCatalog } from './models';
 import type { DetailBinding, WorldLod } from './worldLod';
 import type { ModelResidency } from './worldModels';
@@ -39,7 +40,9 @@ const index = (() => {
  * buffers alive.
  */
 export function forget(root: T.Object3D) {
-  root.traverse((o) => (o as unknown as T.EventDispatcher<{ dispose: object }>).dispatchEvent({ type: 'dispose' }));
+  root.traverse((o) =>
+    (o as unknown as T.EventDispatcher<{ dispose: object }>).dispatchEvent({ type: 'dispose' }),
+  );
 }
 interface View {
   tile: StudioTile;
@@ -50,6 +53,7 @@ interface View {
   models: string[];
   mixers: T.AnimationMixer[];
   details: DetailBinding[];
+  copies?: CopyGroups;
 }
 export interface WorldViewOptions {
   /** Shared model residency. Each shown tile holds the models it uses under `${user}:${key}`. */
@@ -64,6 +68,26 @@ export interface WorldViewOptions {
 export class WorldView {
   readonly root = new T.Group();
   private readonly views = new Map<TileKey, View>();
+  private editing = new Set<string>();
+  editCopies(ids: string[]) {
+    const next = new Set(ids);
+    for (const v of this.views.values()) {
+      if (v.tile.nodes.some((n) => (n.prop || n.model) && this.editing.has(n.id) !== next.has(n.id)))
+        this.buildObjects(v, next);
+    }
+    this.editing = next;
+  }
+  get copyStats() {
+    const counts = { copies: 0, before: 0, draws: 0 };
+    for (const v of this.views.values())
+      if (v.copies) {
+        const stats = v.copies.stats;
+        counts.copies += stats.copies;
+        counts.before += stats.before;
+        counts.draws += stats.draws;
+      }
+    return counts;
+  }
   private readonly unsubscribe?: () => void;
   constructor(
     private readonly models: ModelCatalog,
@@ -84,7 +108,10 @@ export class WorldView {
   detail(eye: T.Vector3) {
     this.savedTriangles = 0;
     if (this.options.lod)
-      for (const v of this.views.values()) this.savedTriangles += this.options.lod.update(v.details, eye);
+      for (const v of this.views.values()) {
+        this.savedTriangles += this.options.lod.update(v.details, eye);
+        v.copies?.sync();
+      }
   }
   /** Advance model animation (Play). */
   update(dt: number) {
@@ -202,6 +229,8 @@ export class WorldView {
       m.uncacheRoot(m.getRoot());
     }
     v.mixers = [];
+    v.copies?.dispose();
+    v.copies = undefined;
     this.options.lod?.release(v.details);
     const all: T.Object3D[] = [];
     v.objects.traverse((o) => o !== v.objects && o.userData.node && all.push(o));
@@ -224,7 +253,7 @@ export class WorldView {
     this.suspended = suspended;
     for (const v of this.views.values()) this.buildObjects(v);
   }
-  private buildObjects(v: View) {
+  private buildObjects(v: View, editing = this.editing) {
     this.clearObjects(v);
     if (this.suspended) {
       this.hold(v, []);
@@ -234,9 +263,10 @@ export class WorldView {
     this.hold(v, nodeAssets(v.tile.nodes));
     const residency = this.options.residency;
     const missing = (id: string) => (!residency || residency.state(id) === 'failed' ? 'failed' : 'loading');
+    const copies = (v.copies = new CopyGroups(v.objects, this.models, v.tile.nodes, editing));
     const made = new Map<string, T.Object3D>();
     for (const n of v.tile.nodes) {
-      const obj = createObject(n, this.models, missing);
+      const obj = copies.make(n, missing);
       if (n.model && !obj.userData.standIn) this.options.lod?.bind(obj, v.details);
       if (n.model && this.options.animate && !obj.userData.standIn) {
         const clip = this.models.clips(n.model)[0];
@@ -257,6 +287,7 @@ export class WorldView {
       (n.parent === null ? v.objects : made.get(n.parent)!).add(made.get(n.id)!);
       if (n.parent === null) v.ids.set(n.id, made.get(n.id)!);
     }
+    copies.mount();
   }
   hide(key: TileKey) {
     const v = this.views.get(key);
