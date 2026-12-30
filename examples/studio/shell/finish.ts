@@ -250,6 +250,9 @@ export async function finishShelf(p: GameProject, view: Awaited<ReturnType<typeo
       b.onpointermove = (v) => {
         if (Math.hypot(v.clientX - e.clientX, v.clientY - e.clientY) > 9) moved = true;
       };
+      b.onpointercancel = b.onlostpointercapture = () => {
+        b.onpointermove = b.onpointerup = null;
+      };
       b.onpointerup = (v) => {
         b.onpointermove = null;
         if (moved) drop(v, coat);

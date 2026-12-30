@@ -66,3 +66,9 @@ li small { overflow-wrap: anywhere; }
   #actions .primary { grid-column: span 2; }
   #actions button:last-child { grid-column: span 2; }
 }
+
+.sheet form .row button { flex: 1; }
+@media (max-height: 480px) and (min-width: 610px) {
+  .sheet:has(#project-template) { width: min(720px, 92vw); max-height: 94dvh; margin: auto; padding: 14px; }
+  .sheet form:has(#project-template) { grid-template-columns: 1fr 1fr; align-items: center; }
+}

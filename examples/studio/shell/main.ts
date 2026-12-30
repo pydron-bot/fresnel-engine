@@ -723,6 +723,10 @@ async function boot() {
   window.addEventListener('pointerdown', (e) => (pressed = e.button === 0), { capture: true });
   for (const type of ['pointerup', 'pointercancel', 'dragend']) window.addEventListener(type, release, { capture: true });
   window.addEventListener('blur', release);
+  window.addEventListener('pagehide', release);
+  document.addEventListener('visibilitychange', () => document.hidden && release());
+  for (const type of ['touchcancel', 'touchend'] as const)
+    window.addEventListener(type, (e) => !e.touches.length && release(), { capture: true });
   // The list of a select may keep the release to itself.
   window.addEventListener('change', (e) => e.target instanceof HTMLSelectElement && release(), { capture: true });
   window.addEventListener('pointermove', (e) => !e.buttons && release(), { capture: true });
