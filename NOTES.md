@@ -6,11 +6,27 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
-## 2026-12-30 · newest · NEW DIRECTION FOR MƠ: stories, not fights. And the face at 20, third pass
+## 2026-12-30 · newest · FIRST: a large turnaround of the face at 20, then model from it
+
+**The owner's idea, and it is right:** draw the face from more angles than now, so that the model has something to follow. In the present sheet the three-quarter and side heads are so small that they blur when enlarged; between the angles you had to guess. **This comes before the third pass of Job 106 below, and before Job 113.**
+
+**Job 115 · Turnaround of Ella at 20** · `feat/older-ella-faces`, with the image tool. Same girl, same hair, clip and earrings as in the approved drawing, neutral light, calm face with a small smile, head level, fully clothed.
+1. **Eight around, eyes level:** 0° (front), 22°, 45°, 67°, 90° (side), 112°, 135°, 180° (back). At 45°, 67° and 90° draw the side with the clip and the other side as well, because the parting is not in the middle.
+2. **Six tilted:** from 20° above and from 20° below, each at 0°, 45° and 90°. The game's camera looks down on her, and talks look up.
+3. **Four close-ups:** the eye with its brow at 0°, 45°, 67° and 90°. That is where the owner still sees the fault.
+4. **Size:** each head at least 1000 pixels high, one picture per angle, no enlarging afterwards. Then one overview sheet.
+5. **They must agree with each other,** which pictures from an image tool often do not. Lay the same level lines through all eight: top of the head, brow, upper and lower lid, tip of the nose, mouth, chin, ear. A line may be off by at most 1.5 % of the head's height. Draw an angle again when it does not fit; do not average two different faces. Write the measured numbers into a small table beside the sheet.
+6. **Push and report. Do not model yet:** the owner sees the sheet first.
+
+**Then the third pass of Job 106:** fit the model to every angle at once, not one after the other, and show drawing and model side by side for all of them. Points 1 to 4 below stay as the checklist.
+
+If it helps, this becomes the way for every face: the same turnaround for 15 and 32, and for older Mom and Dad, before any of them is modelled again. While the owner looks at the sheet, go on with the storyboard of Job 113.
+
+## 2026-12-30 · NEW DIRECTION FOR MƠ: stories, not fights. And the face at 20, third pass
 
 **The owner has decided:** the dreams are no longer a rogue-lite. The players it is made for did not enjoy the fights. A dream is now a small story made of **scenes, puzzles and short films**. Read [docs/dreams.md](https://github.com/pydron-bot/mo-game/blob/main/docs/dreams.md) first. **Stop everything that concerns fights:** enemy moves, attacks, weapons, gifts. Your acted scenes become the heart of the game.
 
-**Job 106, third pass · the face at 20** · `feat/older-ella-faces`. Your second pass (`dd5911ea`) is much better: hair, lips, chin and jaw. The owner says: **three quarters needs a little more, and the side needs a little more by her eye.** What I see beside the drawing:
+**Job 106, third pass · the face at 20** · `feat/older-ella-faces`. Your second pass (`dd5911e6`) is much better: hair, lips, chin and jaw. The owner says: **three quarters needs a little more, and the side needs a little more by her eye.** What I see beside the drawing:
 1. **Side, the eye.** In the drawing it is a tall, narrow, dark shape near the front of the face: the iris reaches the front edge of the eye, almost no white behind it, a short lash at the back, and **the brow is visible** above it. In the model the eye is long and lies flat, with a large white wedge, a fold line above it, and the brow is hidden under the hair. Make it about two thirds as wide and a little taller, the iris forward, the white small. Lift the hair at the temple so that the brow shows.
 2. **Side, around the eye.** The bridge of the nose dips softly just in front of the eye and rises to the forehead. Now it is a nearly straight slope.
 3. **Three quarters.** The far eye is as wide as the near one; in the drawing it is clearly narrower and cut by the edge of the face. The nose is a ball on the cheek; in the drawing **its tip breaks the outline** and there is no ball. The mouth ends before the edge. The cheek is fuller below the eye.
@@ -25,7 +41,7 @@ Then the same sheet again. 15 and 32 still wait.
 
 **Job 114 · Dreams in Studio** · after the GPU agent's Job 266 has its document format: a page that shows the steps of a dream as a row of cards (film, walk, listen, sort, join, draw, fold, say), with play from any step, places picked in the 3D view, lines, and the three hints.
 
-Order: 106 third pass, 113 sheet, 113, 114, then 98 to 103 and 108 to 112. Job 108 (logic without code) and Job 112 (faces that act) help the new Mơ most, so take those two first from the engine list.
+Order: 115, 106 third pass, 113 sheet, 113, 114, then 98 to 103 and 108 to 112. Job 108 (logic without code) and Job 112 (faces that act) help the new Mơ most, so take those two first from the engine list.
 
 ## 2026-12-30 · The 20-year-old is the right way. One more pass on her, the cars are in the game
 
