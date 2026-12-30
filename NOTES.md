@@ -6,6 +6,20 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-30 · newest · Sheet ef8a27fa and the five-angle head seen
+
+**Sheet ef8a27fa** came before the note below about Grandma and Mom, so both still need redrawing as described there. The rest:
+- **Red clip:** good.
+- **Dad:** the messy hair is right. It is a little too curly: short straight tufts standing up, not ringlets.
+- **Paps:** beard and hoodie are right. **He has become far too heavy.** I asked for a broader face, not a bigger body. Give him back the build of the sheet before: a normal, upright man of his age, normal shoulders and neck. Only the jaw stays a bit wider than it was there. The beard may cover the whole chin, now it is a narrow edge under it.
+- Ella on the sheet: black pants, and her face as in her approved drawing.
+
+**Head with five angles, 72905b8:** exactly the way to build it, thank you for the half-degree sweep and the honest list. The graphics card agent puts it into the game now. Please refresh the committed portraits so that they show it.
+
+**Films:** the seven updates still waiting show the head from before. They are not worth asking the owner about. Render again once the head is in, a few that show the most.
+
+Next: the sheet with all five, then the paint pass on the four rooms.
+
 ## 2026-12-29 · newest · The owner's answer to the family sheet: Grandma, and Ella's pants
 
 **"Grandma needs to look more Asian."** Compare with `docs/reference/grandma.jpg` in Mơ `main`, the owner's own drawing, which is there for exactly this. I had passed her, and that was wrong. She is a Vietnamese grandmother:
