@@ -2,6 +2,25 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-30 — Mergeability check & Jobs 232–233 inventory (against `origin/main` `b07b89c9`)
+
+All 5 new branches pushed this pass merge cleanly into `origin/main` (`b07b89c9`) with zero conflicts (`git merge-tree --write-tree`):
+- **`origin/feat/living-drawings` @ `5385f182`** (Job 227) — CLEAN MERGE
+- **`origin/feat/paper` @ `c11130f1`** (Job 228) — CLEAN MERGE
+- **`origin/feat/dream-passage` @ `d0f59c27`** (Job 229) — CLEAN MERGE
+- **`origin/fix/ultra-resize-compiles` @ `1664687e`** (Job 235) — CLEAN MERGE
+- **`origin/fix/old-picture-faults` @ `ab3ebfb3`** (Job 234) — CLEAN MERGE
+
+### Job 233 — Fire & smoke (`feat/fire-smoke`) and Test Lake lawn (`feat/grass-testlake`)
+- **`origin/feat/grass-testlake` @ `ae1a8e64` (Job 123):** already complete & **CLEAN MERGE** into `origin/main` (`b07b89c9`).
+- **`origin/feat/fire-smoke` @ `ba15c9c9` (Job 137):** already complete, **2 merge conflicts** vs `origin/main`: `examples/curbside-city/curbsideFx.ts` and `examples/curbside-city/game.ts`.
+
+### Job 232 — Wow features `147–158` merge status
+- Already in `origin/main`: **`feat/vehicle-rules`** (Job 151).
+- Unmerged on `origin/`: `feat/strand-hair` (`56556b46`), `feat/storm` (`e75553a0`), `feat/room-sound` (`32ac902c`), `feat/material-sound` (`f050e5b4`), `feat/live-light` (`ee5f770e`), `feat/many-shadows` (`294c22a3`), `feat/weathering` (`9b2f8920`), `feat/deep-surfaces` (`bc7b4c16`), `feat/portals` (`de0773b9`), `feat/glass` (`61403665`), `feat/film-camera` (`307b7186`).
+
+---
+
 ## 2026-12-30 — Job 234 · Old picture faults (`fix/old-picture-faults` @ `ab3ebfb3`, off `origin/main` `b07b89c9`)
 
 Continuing queue without waiting per `bd190929`. Fixed two concrete visual faults and audited the remaining items on `origin/main` (`b07b89c9`). Moving on to **Job 233**!
