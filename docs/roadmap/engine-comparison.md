@@ -64,3 +64,29 @@ The draft list in `NOTES.md` (`dad83e99`) is mostly right, **with three importan
 
 - Audited against `origin/main` (`379cd767`, `9.0.0-rc.107`); branches pending merge (`wip/release-108` sky worker leak fix, `feat/engine-train-gpu-2`, Studio's active Jobs 108–112) were noted where relevant rather than credited as shipped on `main`.
 - Unreal 5.6, Unity 6.0 LTS, and Godot 4.5 feature summaries rely on official documentation indexed on `2026-12-30`; newer minor point releases (e.g. Unity `6.3 LTS`, Godot `4.6` previews, Unreal `5.7`) should be re-checked on Job 265's second pass.
+
+---
+
+## Job 265 — Second Look (2026-12-30, After Jobs 260–264, `origin/main` @ `bcbab64b1` `9.0.0-rc.109`)
+
+All five engine-gap jobs (**260–264**) are now implemented and pushed on their own branches, alongside `rc.109` landing on `origin/main` (`bcbab64b1`, shipping Job 248's train). All five are graded **`half`** until merged into `main` and exercised in a shipping game; each row lists the exact branch, proof, and what remains.
+
+| # | Item | Before (Job 257) | After (Job 265) | Branch & Proof | Remaining Gap |
+|---|---|---|---|---|---|
+| 1 | **Asset pipeline** (Job 260) | `half` | **`half → ready to ship`** | `feat/asset-pipeline` (`264519466`) · `src/experimental/imports/assetPipeline.ts`, `npm run asset:pack`, Studio `Optimize GLB…`, proven on 15 Curbside GLBs (`-16.8%` raw / `-17.5%` gzip) | `ktx2-encoder` is not installed in repo deps, so `--ktx2` warns and skips transcoding; tiny GLBs `< 110 KB` should skip meshopt. |
+| 2 | **Profiler with recordings** (Job 261) | `half` | **`half → ready to ship`** | `feat/profiler-recordings` (`b6e081586`) · `src/webgpu/core/perfRecording.ts`, `?record=1` pill in `gamePipeline.ts`, Studio `profiler.html` (`3/3` tests, proof JPEG) | Needs real iPhone/Android trace round-trip after merging to `main`. |
+| 3 | **Playing together** (Job 262) | `half` | **`half → local P2P proven`** | `feat/online-rooms` (`1c089636b`) · `src/experimental/net/rooms.ts`, Studio `rooms.html`, live 2-window WebRTC `RTCDataChannel` proof (`PP4K72`, `22/22` packets) | No public/TURN signaling server yet (waits for owner approval); not yet wired into TETHER/Curbside lobbies. |
+| 4 | **Motion matching** (Job 264) | `no` | **`half`** | `feat/motion-matching` (`cc677fcfc`) · `src/animation/motionMatcher.ts` (`2/2` + `46/46` tests, `Idle sw 0`, `0.34 ms` vs `0.16 ms` `AnimGraph` for 50 people, strip JPEG) | Uses first-party procedural clips only (no curved `travel: 'path'` mocap yet); not yet paired with `AnimOffset` inertialization or `AnimCharacter`. |
+| 5 | **Very dense geometry** (Job 263) | `no` | **`no → blocked on r188`** | `feat/dense-geometry` (`de0f44e2f`) · `src/experimental/clusters/meshletBuilder.ts`, `docs/roadmap/dense-geometry.md`, P1000 proof (`-4.8%` compacted, `+52.4%` slower multi-indirect loop) | `three@0.186.1` lacks `MeshletDrawingPipeline` and standard `drawIndexedIndirectCount`; awaits owner approval to upgrade `three` to `r188+`. |
+
+### What Is Still Missing, in Priority Order
+
+1. **Languages / localization (`i18n`, RTL) + basic screen-reader labels (`no`):** highest unaddressed gap — zero engine-level dictionary/locale/plural/RTL layer (`mo-game` hand-rolled its own English/Vietnamese table) and no AccessKit-style UI labels.
+2. **Logic without code (`half`):** Studio has `behavior/compiler.ts` (sandboxed TS subset) and `directorStory.ts`; still missing a visual block/trigger graph targeting that safe bytecode.
+3. **App-store packages (`no`):** iOS / Android / Desktop shells (Capacitor / Tauri / signed store bundles) remain unbuilt — promoted ahead of dense geometry for shipping reach.
+4. **Faces that act (`half`):** owned by the Studio agent (Jobs 108–112) on top of `src/assets/livelyFaces.ts`.
+5. **Flagship adoption of existing systems (`half`):** wire `AnimGraph`, `MotionMatcher`, Studio HUD designer, and `perfRecording` (`?record=1`) into Curbside, TETHER, and Mơ (plus finish `feat/finish-living-sound` and `feat/finish-listening-mix` from Job 255).
+6. **Public/TURN WebRTC signaling server (`blocked on owner`):** needed once `feat/online-rooms` moves from same-device / copy-paste SDP testing to real cross-network play.
+7. **`ktx2-encoder` dependency for `asset:pack`:** closes the texture-compression half of Job 260.
+8. **`three.js r186 → r188+` upgrade (`blocked on owner`):** unlocks `MeshletDrawingPipeline` (Job 263) once the 6 internal-hook files listed in `docs/roadmap/dense-geometry.md` are audited against `r188`.
+9. **WebXR & full layered materials (`runner-up`):** keep deferred until a VR/AR title or richer material-stack target demands them.
