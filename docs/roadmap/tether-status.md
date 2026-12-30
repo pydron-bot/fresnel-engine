@@ -2,6 +2,32 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-30 — Job 258 DONE · Detail that follows speed (`feat/motion-detail` @ `7eb5f9aa`)
+
+Notes checked: `dad83e99` (cron 9 also observed `fresnel-engine` `origin/main` advanced to `rc.108` `de41734d`). Zero version bump (`9.0.0-rc.107` branch).
+
+### Built (`src/webgpu/core/motionDetail.ts`, exported via `fresnel-engine/webgpu`)
+- **Part a · `orderLookAheadWork` / `predictLookAheadHorizons`:** schedules load/decode/upload/compile around predicted **1 s / 3 s / 8 s** camera horizons, compresses horizons under braking (`-200 m → -70 m`), holds a `28 m` safety bubble, flips priority on U-turn, **zero scene references**.
+- **Part b · `TurnResolutionScaler`:** fast drop, `0.25 s` hold, `0.75 s` smooth return inside **fixed-size render target sub-rect** (never calls `setPixelRatio`). Off by default where budget fits.
+- **Part c · `MotionTileMap`:** compact `16×9` RGBA8 `DataTexture` (`576 B`, **`24.1 µs`** CPU/frame) tracking per-tile motion, pinned subject/sign mask, and effect sample rates (ready for future hardware VRS).
+- **Part d · `TurnLodBiasController`:** raises `lodBias` only above `1.8 rad/s`, restores bounded objects per frame nearest-to-center first.
+
+### Measured (`docs/roadmap/motion-detail.md`, Quadro P1000, `0` errors)
+- **Part a (sim, `25 m/s`, 10 chunks ahead, 6 slots):** FIFO **`10/10` missed** → Look-ahead **`4/10` missed (`-60%`)**.
+- **Parts b–d (live Curbside City, `45` frames each):**
+
+| Mode | P1000 WebGPU (`1280×720`) med / p95 / max | 4× Phone GL2 (`844×390`) med / p95 / max | Verdict |
+|---|---|---|---|
+| Baseline | `18.3 / 24.7 / 32.1 ms` | `73.2 / 114.5 / 141.8 ms` | Reference |
+| Part b control (`setPixelRatio` churn) | `17.8 / 21.3 / 22.3 ms` | **`76.0`**` / 110.2 / 118.9 ms` (`+2.8 ms` worse) | Rejected |
+| **Part b (`0.70×` fixed sub-rect)** | **`17.2 / 22.5 / 25.6 ms`** | **`70.8 / 105.9 / 129.8 ms`** (`-2.4 ms`) | **Keep (opt-in)** |
+| **Part c (`MotionTileMap`)** | `17.2 / 20.5 / 22.2 ms` (`24.1 µs`) | `71.9 / 96.9 / 106.3 ms` (`avgRate 0.27`) | **Keep** |
+| Part d (external `lodBias = 1.55`) | `17.4 / 19.9 / 26.6 ms` | `63.9 / 98.5 / 105.7 ms` (caveat below) | Not wired in default pipeline |
+
+- **Honest limit:** `GamePipeline.render()` (`gamePipeline.ts:2079`) resets `instanceCuller.lodBias` every frame when `governor` is off, so external script writes did not cleanly isolate Part d inside Curbside's render pass; Part d stays opt-in in `motionDetail.ts` until a dedicated in-pipeline A/B run proves real savings. Proof: `docs/proof/j258/j258_curbside_motion_check.jpg` (`181 KB`).
+- **Verified:** full 3-tsconfig `npm run typecheck` (`0` errors) + `tests/motionDetail.test.ts` (`4/4`).
+- **Next:** finishing **Job 259** (`mo-game` `feat/mo-on-engine` — 7-zone room culling + engine features!).
+
 ## 2026-12-30 — Job 257 DONE & Job 249 UPDATED (`Mơ 0.13.1` merged @ `5a0c795`)
 
 Notes checked: `dad83e99` (new priority order: finish current → Job 249 w/ `0.13.1` → 257 → 258 → 259 → rest).
