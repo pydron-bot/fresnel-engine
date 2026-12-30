@@ -1,5 +1,11 @@
 # Studio work log
 
+## 110 · Menus and HUD · 30 December
+
+- Fresnel `feat/studio-ui` at `49d329ca`. [Ten-minute picker](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-ui/docs/roadmap/studio-ui.md) · [Designer](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-ui/docs/roadmap/studio-proof/chapters-design.png) · [Phone](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-ui/docs/roadmap/studio-proof/chapters-phone.png).
+- Added named screens with focus return and fallback Back, four type styles, alignment, scrollable bound lists and live selection keys. Kept anchors, translated labels, safe frames and live values. Play grows undersized controls to 44 CSS pixels and clamps them to the available safe area. Extra screens pause play in Studio and the standalone player.
+- 21 tests and examples type check passed. studio-ui-smoke passed on Chromium with touch, portrait/landscape, keyboard and simulated gamepad, including nested Back, list focus and updates, safe-area positioning and live driving speed. No hardware run. Limits of 32 extra screens and 128 lines per list. Game code owns the response to a choice. Authors still resolve overlaps. The standalone player was type-checked, the browser run exercised Studio Play.
+
 ## 106 · Second review at twenty · 30 December
 
 - Mơ `feat/older-ella-faces` at `dd5911e6`. Merged ca84f2f0 first. stage.ts and child/ink.ts match Mơ 0.14.0. [Side by side](https://github.com/pydron-bot/mo-game/blob/feat/older-ella-faces/docs/art/ella20-fit.jpg) · [Overlay](https://github.com/pydron-bot/mo-game/blob/feat/older-ella-faces/docs/art/ella20-trace.jpg) · [Eight and twenty](https://github.com/pydron-bot/mo-game/blob/feat/older-ella-faces/docs/art/ella20-recognition.jpg) · [Wide frame](https://github.com/pydron-bot/mo-game/blob/feat/older-ella-faces/docs/art/ella20-edge.jpg).
