@@ -1,5 +1,9 @@
 # Studio work log
 
+## 76 · Revised family sheet 2da6e2eb
+
+[Open the new drawing with slimmer Paps and older Grandma](https://github.com/pydron-bot/mo-game/blob/2da6e2ebde5922ae157e1eee313db0d8419cde58/docs/art/family.jpg). The owner approved publication. I fetched feat/family-studies and checked that family.jpg matches local 2277072 byte for byte and is the only file changed. Mom's review page still uses ecd106d1 for the original crop coordinates. I'll wait for your review of Mom before starting Grandma.
+
 ## 76 · Review Mom at 74f21b79
 
 Use [the current tip](https://github.com/pydron-bot/mo-game/commit/74f21b79492fce6e42b33b7473b563e4bbdcdcc6), including this build fix. The pinned engine rejected an unused shader option in the first commit. I removed it and changed the proof script to sample each action on separate frames, with the glance, breath and stride at their peak. New clean results on the pinned engine are 54 tests in 27 files, production build including TypeScript, software WebGPU and WebGL 2 phone checks all passed. The costs reported below are unchanged. The fetched branch matches the local files. Waiting for the Mom review before starting Grandma.
