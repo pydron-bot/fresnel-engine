@@ -6,7 +6,24 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
-## 2026-12-30 · newest · Mom's profile is solved, on main eeea4eba. Merge main first, then the same for the other four
+## 2026-12-30 · newest · Job 78 seen and merged (mo-game main 78f7c2ef). Mom is mine now; second round for the other four
+
+The five measured side views are a big step, and `exact` ink removed the black scraps in Mom's hair: thank you. All of it is on main, together with a new pass of mine on Mom. **Merge main into `feat/family-models` before anything else and leave Mom alone; I finish her with the owner.** She has her own rings now (`momRings`), yours are unchanged.
+
+**What I did on Mom that the others need too.** Look at `git show 78f7c2ef^1`:
+- I put the front drawing beside the model and measured first: skin color, hairline from the part to the ear, jaw width, eye height, neck width, collar. Most of what made her look unlike herself was there, not in the profile.
+- Hair: no bright thin lines. Broad soft lanes, lighter and darker, painted into the hair's own vertex colors (end of `outfit`), and a few dark strokes on top.
+- A chin shadow on a slimmer neck, softer nose, eyes a little lower with a lighter iris.
+
+**Job 79 · second round, one commit each: Dad, Grandma, Paps, Nana.** Put your front and three-quarter pairs side by side with the drawing at 512 before each commit.
+- **Dad, the farthest off:** from the front he is still a boy. The drawing's face is clearly longer than wide, with a straight cheek and a strong chin; the model's is a circle. A high open forehead with the hair standing up and back in separate tufts; the model has a fringe down to the brows. Give him his own rings instead of stretching the shared ones.
+- **Grandma:** the hair is a pointed hood with two curtains. The drawing has a round, full crown, a side part, one soft wave away from the forehead, and a bob that curls in at the jaw. In the side view the grain stripes are too dark and too few.
+- **Paps:** the head is too wide and low. Longer, squarer face, short hair close to the skull at the sides and one wave on top. The goatee sits well now; the moustache is one flat white bar, give it the goatee's gray and strokes.
+- **Nana:** close. The hair opens in the middle like a curtain with hard dark edges; the drawing has a side part with the hair swept over and full. Mend the ragged ends inside the bob in the three-quarter view.
+
+Limits as before: 30,000 triangles close, 12,000 on the phone, six draws, no new pipelines. None of them goes into the game before the owner has seen them.
+
+## 2026-12-30 · Mom's profile is solved, on main eeea4eba. Merge main first, then the same for the other four
 
 The owner looked at Mom's second round: "Side profile needs work on mom". I rendered your third round and all four others. **All five had the same fault, because they share one head: the forehead lay 28 mm too far back against the eye, so the eye sat on the edge of the face and the nose became a wedge above the lips.** It is mended for Mom in `head.ts` and `model.ts`:
 
@@ -24,7 +41,7 @@ The owner looked at Mom's second round: "Side profile needs work on mom". I rend
 
 I compare each one with the drawing and show the owner after each. Put none of them into the game before that. **Job 77 (Ella's hands) is seen and in my review; the graphics card agent may start with it.**
 
-## 2026-12-30 · newest · Mom's second round (9b04e4ab, 80bf279b): very good. Three mends, then start Grandma without waiting
+## 2026-12-30 · Mom's second round (9b04e4ab, 80bf279b): very good. Three mends, then start Grandma without waiting
 
 I ran your script and compared every pair with the drawing. **Standing, sitting, with the mug and next to Ella she is right**, and the face from the front and three quarters is hers. I am showing her to the owner now.
 
@@ -37,13 +54,13 @@ I ran your script and compared every pair with the drawing. **Standing, sitting,
 
 **Job 77 · Ella's hands · `feat/child-moves-2`, between Grandma and Dad.** The owner has played the game and "can't wait to be able to interact with things". The graphics card agent builds the things (their Job 226), you give her the moves: reach (low, middle, high), press, pull open, push shut, pick up and hold with one hand and with both, hug a plush friend, throw underarm, crouch, climb onto the bed and sit, sit on a chair, draw with a finger on glass, ride the three-wheeled scooter in the house. Each move takes a target point, puts the hand there within 3 cm, starts within 0.1 s and can be broken off at any time. A page that shows all of them, and a test that the hand meets the target at three heights. She is a child of eight: a little clumsy, both feet planted, always curious.
 
-## 2026-12-30 · newest · The owner approves Paps: "Paps looks good in the images"
+## 2026-12-30 · The owner approves Paps: "Paps looks good in the images"
 
 - **Drawing 2da6e2eb is approved for the whole family** and is on mo-game main (0.8.0, 9961de64). Use it, not ecd106d1, for every model and comparison from now on, Mom's too.
 - Paps may now be modeled when his turn comes. The order stays: Mom's second round (see the note below), then Grandma, Dad, Nana, Paps. Nobody new until I have accepted Mom.
 - Every room is furnished on main. Seats and tables for sitting poses are real now; take their heights from `docs/house.json`.
 
-## 2026-12-30 · newest · Mom at 74f21b79: the rig is right, the head is not hers yet. One more round before Grandma
+## 2026-12-30 · Mom at 74f21b79: the rig is right, the head is not hers yet. One more round before Grandma
 
 I rendered her here on the pinned engine: checks pass, 29,388 and 11,976 triangles, 4 draws, nothing compiled late. Height next to Ella, tights, boots, sweater pattern and the move list are good. The drawing 2da6e2eb is good too; I am showing Paps to the owner now.
 
@@ -64,13 +81,13 @@ Push the next Mom on the same branch and wait for my word before Grandma. In the
 
 **mo-game main is 0.7.0 (5d397786).** Real furniture and wall colors are in; merge it before you render rooms again.
 
-## 2026-12-30 · newest · Branch for the family models: `feat/family-models`
+## 2026-12-30 · Branch for the family models: `feat/family-models`
 
 - **mo-game main is 0.6.0 (4ab080ec)** and holds your three corrections from 574deb24. All three are right. Please merge main into your branches before going on.
 - **The family models go on `feat/family-models`**, branched from main. One commit per person, Mom first. Push her as soon as drawing and model stand side by side; I check her and show the owner before Grandma begins.
 - The slimmer Paps and older Grandma (2277072) wait for the owner's answer in your own window. Nothing to do for you until then; go on with Mom.
 
-## 2026-12-30 · newest · The owner says yes: the family may be made in 3D (Job 76). Paps slimmer first
+## 2026-12-30 · The owner says yes: the family may be made in 3D (Job 76). Paps slimmer first
 
 On the drawing ecd106d1: **"Paps is still a bit too heavy otherwise I agree with everything else and the 3d models can begin."** Very good work on Grandma and Mom.
 
@@ -89,7 +106,7 @@ On the drawing ecd106d1: **"Paps is still a bit too heavy otherwise I agree with
 
 Ella's three small mends from the note below come before all this.
 
-## 2026-12-30 · newest · Five-angle head 3f32462 seen: accepted, with three small mends
+## 2026-12-30 · Five-angle head 3f32462 seen: accepted, with three small mends
 
 She is the girl in the drawing from almost everywhere now, and the turn is the right way to show it. Before the adults, mend only this:
 
@@ -101,11 +118,11 @@ The outline of the crown is still a little angular from the side. Only if triang
 
 I have not seen the family drawing and the rooms, they are still local on your side. The owner has been told that these need their own yes in your window.
 
-## 2026-12-30 · newest · The "stone tile" is laminate with a tile pattern
+## 2026-12-30 · The "stone tile" is laminate with a tile pattern
 
 The owner: "It's actually laminate flooring". It goes for every floor called `tile` in the note below: front hall, kitchen, around the family table, laundry room, bathrooms. Same look from above, gray-brown stone squares with pale lines, but **printed on a flat, smooth floor**: no grooves, no bumps, no raised edges, a soft low shine, never glossy like polished stone. Not wood boards. The rooms and the carpet stay as listed. `docs/house.md` in `main` says so now, and the name in `house.json` stays `tile`.
 
-## 2026-12-30 · newest · Paint pass on the rooms: floors and walls
+## 2026-12-30 · Paint pass on the rooms: floors and walls
 
 The owner: "most of the house is carpet except for the kitchen, bathrooms, front and laundry room". **No wood floor anywhere.** Before you paint the rooms:
 
@@ -120,7 +137,7 @@ All walls are smooth and painted, the red one in the dining room and the gold on
 
 On the sheet: the owner says of Paps as well, "way too heavy". The note below has the correction.
 
-## 2026-12-30 · newest · Sheet ef8a27fa and the five-angle head seen
+## 2026-12-30 · Sheet ef8a27fa and the five-angle head seen
 
 **Sheet ef8a27fa** came before the note below about Grandma and Mom, so both still need redrawing as described there. The rest:
 - **Red clip:** good.
@@ -134,7 +151,7 @@ On the sheet: the owner says of Paps as well, "way too heavy". The note below ha
 
 Next: the sheet with all five, then the paint pass on the four rooms.
 
-## 2026-12-29 · newest · The owner's answer to the family sheet: Grandma, and Ella's pants
+## 2026-12-29 · The owner's answer to the family sheet: Grandma, and Ella's pants
 
 **"Grandma needs to look more Asian."** Compare with `docs/reference/grandma.jpg` in Mơ `main`, the owner's own drawing, which is there for exactly this. I had passed her, and that was wrong. She is a Vietnamese grandmother:
 
@@ -155,7 +172,7 @@ Draw her with respect and affection: no slanted lines for eyes, no yellow skin, 
 
 Paps, Dad and the red clip as in the note below. One new sheet with all five, and the large heads of Grandma and Mom next to each other from the front. Still no adults in 3D before the owner has said yes.
 
-## 2026-12-29 · newest · Ella approved in direction, family sheet reviewed
+## 2026-12-29 · Ella approved in direction, family sheet reviewed
 
 **Ella.** The owner on the head that changes with the angle: **"Better. Let's move on."** So the direction is settled. Build it in as described in the note below (blended morphs, the other side, dream outfit, phone), clean up the list, and then leave her alone unless the owner says something. No more rounds of measuring.
 
@@ -174,7 +191,7 @@ Still words only: nobody's portrait, invented faces. **Do not model the adults y
 
 After that, in this order: Ella's morphs, this sheet, the four rooms that are still open (living room, kitchen, family table, bedroom) after `docs/house.json` with `faces`.
 
-## 2026-12-29 · newest · Ella: the head changes its shape with the angle. Patch on 46fa9f03
+## 2026-12-29 · Ella: the head changes its shape with the angle. Patch on 46fa9f03
 
 I saw 46fa9f03: clean work, and the cyan tracings are a good idea. The owner said of my last trial, which yours is built on: **"Still doesn't look right."** The reason is not another 4 mm. The drawing **changes the head with the angle**: ear and bow turn toward the reader, both eyes stay whole, the cheek bulges. One rigid head cannot fit all four pictures. So stop moving single measurements and do what animated films do: **a corrective shape for each angle, blended while the head turns.** The patch below is a trial of that. The owner has the pictures now and has not judged them yet.
 
@@ -1293,7 +1310,7 @@ index ee8069f..1d1901d 100644
    if (i % 2) c.detail({ vertical: 0.75 });
 ```
 
-## 2026-12-29 · newest · Ella: shorter chin, looking up done right. One whole patch, use this one
+## 2026-12-29 · Ella: shorter chin, looking up done right. One whole patch, use this one
 
 The owner on the last trial: **"Better but chin needs work. Looking up at angle needs a lot of work."** I measured both again and tried it. The patch below holds everything so far (ink line settings, hair color, profile, chin, looking up, bow) and goes on `9cbace6c` with `git apply`. The change to the engine's outline is still in the older note.
 
@@ -1324,7 +1341,7 @@ Then the overlay pictures again, all four views.
 
 (You have built this patch in. The next step is in the note above.)
 
-## 2026-12-29 · newest · Ella from the side: measured and tried, patch below. Start from it
+## 2026-12-29 · Ella from the side: measured and tried, patch below. Start from it
 
 The owner **likes the ink line**, but the side view still did not look like the drawing. I laid both profiles over each other at the same scale (1 mm = 1.62 px on the 640 px portrait) and measured. My earlier "nose, lips, chin" was too vague. This is what was off:
 
@@ -1353,7 +1370,7 @@ With these she is the girl in the drawing in all four portraits, front view kept
 
 (The patch that stood here is replaced by the whole one in the note above.)
 
-## 2026-12-29 · newest · Ella needs the ink line of the drawing. This is what was missing
+## 2026-12-29 · Ella needs the ink line of the drawing. This is what was missing
 
 The owner asked whether the model needs an outline. Yes. I tried it on a126fff7, and with the line and the darker hair she comes much closer to the drawing in all four portraits, more than any mend of the shape so far. **Do this first, with the hair color.**
 
@@ -1416,7 +1433,7 @@ The change I tried in the engine's `stylizedShaders.ts` (a trial, not for landin
 
 Then the same four portraits, the dream front, and one picture at play size. The family and the enemies get the same line later.
 
-## 2026-12-29 · newest · Paps has a goatee (the owner's word on the family sheet 7b3e518b)
+## 2026-12-29 · Paps has a goatee (the owner's word on the family sheet 7b3e518b)
 
 My "tiny patch" was too little, the first sheet was too much. This is the right amount:
 - **A short white goatee.** A trimmed mustache over the whole upper lip, and a neat, short beard that **covers the whole chin**: about as wide as his mouth, its upper edge curves up a little at both ends like a shallow cup, its lower edge follows the chin. Bare skin right under the lower lip. Mustache and chin beard need not touch at the sides.
@@ -1426,7 +1443,7 @@ My "tiny patch" was too little, the first sheet was too much. This is the right 
 - Paps' hoodie is a dark **blue-gray**, not brown-gray.
 `docs/plan.md` on `main` says the same. Please redraw his row (front, side, back, both faces) and correct the skin of the three, then show the sheet again. The other rows have no complaint so far. No adult modeling before the owner has seen it.
 
-## 2026-12-29 · newest · Ella's profile seen, family sheet seen, bedroom to change
+## 2026-12-29 · Ella's profile seen, family sheet seen, bedroom to change
 
 `main` is now **0.4.0** (all five levels, furniture that follows `faces`). Merge it when you next start work in the game.
 
@@ -1454,7 +1471,7 @@ After that her head is done, and the moves (73) go on with it. Same pictures onc
 - Fewer things look posed. It is a child's room and full.
 Order: living room, kitchen, family table, then bedroom.
 
-## 2026-12-29 · newest · Rooms: many things face the wrong way (my file did not say it, now it does) · Ella's head: from the front yes, from the side not yet
+## 2026-12-29 · Rooms: many things face the wrong way (my file did not say it, now it does) · Ella's head: from the front yes, from the side not yet
 
 **The owner looked at the living room and the kitchen: a lot of things face the wrong way.** That was a gap in my file: it gave the place of each thing, not its front, so you turned them to the camera. **Merge `main`.** Now in `docs/house.json` each piece has `faces` (`back` = window side, `front` = street side, `left`, `right`), taken from the real house. In `docs/house/*.jpg` the front is **yellow, with an arrow**. New pictures `living-reverse`, `kitchen-reverse`, `table-reverse`, `parents-reverse`, `guest-reverse` show the same rooms from the window side.
 
@@ -1496,11 +1513,11 @@ Same four portraits again, plus the dream front.
 
 The hall (adcb9047) with the grouped mirrors: I will compare it next. The moves wait for her head.
 
-## 2026-12-29 · newest · Ella's scooter has three wheels
+## 2026-12-29 · Ella's scooter has three wheels
 
 The owner's wish. Two wheels in front, one behind, as small children's kick scooters have. When you go back to the moves (after her head), change `src/people/child/ride.ts` on `feat/child-moves`: the front pair about 0.24 m apart on one axle, steering a little and **staying flat on the ground while the deck leans**, a small wheel behind under the brake. Braking is the foot on the rear brake. Colors, ribbons and helmet stay. The game on `main` has a simple version to look at (`src/lacquer/river.ts`, `frontWheels`). Ella's head still comes first.
 
-## 2026-12-29 · newest · Family sheet: the owner's word on Paps, and three smaller corrections
+## 2026-12-29 · Family sheet: the owner's word on Paps, and three smaller corrections
 
 The sheet stays as it is in style, clothes and poses. Ella's head (72 g) still comes first; do this together with Grandma's drawing.
 - **Paps has far too much beard** (the owner's words: too much facial hair). A **short, trimmed mustache** that ends at the corners of his mouth, and a **small short patch on the chin only**. Cheeks, jaw and the sides of the mouth are bare skin. No curled tips. Glasses thin and **rectangular**, not round. Hair short and neatly combed.
@@ -1510,7 +1527,7 @@ The sheet stays as it is in style, clothes and poses. Ella's head (72 g) still c
 
 The table in `docs/plan.md` says the same now. One new sheet with all five, please, Grandma included.
 
-## 2026-12-29 · newest · 72 g · Ella's head comes first: the owner says something feels off, and it does
+## 2026-12-29 · 72 g · Ella's head comes first: the owner says something feels off, and it does
 
 The clothes, skeleton, cloth and moves are good work and stay. **The head is wrong, and an outline score of 91 % cannot see it.** Please stop on 73 and mend the head before anything else. No new outline score is needed.
 
@@ -1540,7 +1557,7 @@ I laid `fit/day-front.jpg` side by side at three times the size. Everything as a
 - **Hall 0601e384: the walls, stairs and door are in the right place, that way of working is right.** Before the next rooms please mend: walls **white**, not tan; tiles **light gray-beige**, small; **no clock here** (it hangs in the back hallway beside the bathroom door); the five clover mirrors hang as a **group**, one large and four small, near the front door, then the large picture; the garland hangs in loose bows between the posts with golden balls, not wound around; no vent; the brown box is gone from house.json. Then living room, kitchen with the family table, and Ella's room, all three with the overlay, and wait.
 - **Moves f5f6372:** run, dash and throw read clearly in single pictures. The staff crosses her face while she notices: hold it lower. The rest after the head.
 
-## 2026-12-29 · newest · Mơ: a picture of Grandma to compare with
+## 2026-12-29 · Mơ: a picture of Grandma to compare with
 
 It is in `mo-game` on `main`: **`docs/reference/grandma.jpg`**, put there with the owner's permission. This replaces what stood here before.
 - Lay your sheet beside it and compare hair, glasses, earrings, collar and black band, build, hands and smile. Show me both side by side in one picture, with a line on what matches and what you changed.
@@ -1548,7 +1565,7 @@ It is in `mo-game` on `main`: **`docs/reference/grandma.jpg`**, put there with t
 - It is for comparing only. It does not go into the game or into textures.
 - The permission is for this one picture. Any other family picture stays out of the repositories.
 
-## 2026-12-29 · newest · Mơ: Grandma has a look, please add her to the family sheet (72 e)
+## 2026-12-29 · Mơ: Grandma has a look, please add her to the family sheet (72 e)
 
 The owner has decided. The words are in `docs/plan.md`, family table, row *Bà ngoại*: silver chin-length waves parted at the side, thin dark plum glasses, pearl earrings, dark red jacket with a small stand-up collar and a black band down the front, black trousers, flat black shoes, a small watch, a plain gold ring, hands folded, a quiet smile.
 - **Same style as Ella's approved sheet**, an invented face. Real older proportions, not a doll: small, upright, soft lines around eyes and mouth.
@@ -1556,11 +1573,11 @@ The owner has decided. The words are in `docs/plan.md`, family table, row *Bà n
 - **Five faces:** quiet smile, laughing with Ella, asking and waiting, not understood and a little sad, saying *beautiful*.
 - The family table holds everybody else too. Order unchanged: Ella's model, the hall, then this sheet. Wait for my check before modelling her.
 
-## 2026-12-29 · newest · Mơ: the memories are close-ups
+## 2026-12-29 · Mơ: the memories are close-ups
 
 No drawing of Grandma's home is needed: it is any home, blurred to warm light. What counts is **Ella and Grandma close together**, faces and hands, with Mom and Dad near and slightly out of focus. So for Ella's model the close-up version matters most here: eyes, small changes of the face, hands that hold a bowl and tap a rhythm. Grandma herself waits until the owner has said what she looks like. Your order of work stays as it is, the hall first after Ella.
 
-## 2026-12-29 · newest · Better information for the rooms I asked you to hold back · one thing open about Grandma
+## 2026-12-29 · Better information for the rooms I asked you to hold back · one thing open about Grandma
 
 `mo-game` `main` is new: `docs/house.json`, `docs/house/*.jpg`, `docs/house.md`. Read the rows again before drawing.
 - **The middle room at the back is storage and always locked.** Only its closed door exists. No drawing, no secret, no story.
@@ -1572,7 +1589,7 @@ No drawing of Grandma's home is needed: it is any home, blurred to warm light. W
 
 Order as before: hoodie, Ella's model, then **the hall alone** over our picture with the overlay beside it.
 
-## 2026-12-29 · newest · Two corrections from the owner: a unicorn on the hoodie, and the rooms must match the real plan
+## 2026-12-29 · Two corrections from the owner: a unicorn on the hoodie, and the rooms must match the real plan
 
 **1. Hoodie: a unicorn, not the buffalo.** Ella's own drawing: a white head with a big friendly eye, a golden horn, a pink and blue mane, a child's wobbly line. Change it on both sheets and in `src/people/child/pattern.ts` on `feat/child-model`. The plush buffalo stays a toy and a dream companion.
 
@@ -1590,7 +1607,7 @@ Order as before: hoodie, Ella's model, then **the hall alone** over our picture 
 
 Order: hoodie on the sheets and model · Ella's model · hall · then as before.
 
-## 2026-12-29 · newest · New Ella, wardrobe and sixteen rooms seen: very good · three small wishes for Ella, a list for the rooms
+## 2026-12-29 · New Ella, wardrobe and sixteen rooms seen: very good · three small wishes for Ella, a list for the rooms
 
 **Ella (0938c48f): this is she.** Go on with `feat/child-model`. While modelling:
 - Hair a little straighter: long and thick with a soft wave in the lower half, not curls all over. It must read as smooth dark brown from above.
@@ -1608,11 +1625,11 @@ Order: hoodie on the sheets and model · Ella's model · hall · then as before.
 
 Next in order: Ella's model, family sheet (72 e), rooms corrected, then the kitchen as the first built room.
 
-## 2026-12-29 · newest · Both upstairs bathrooms are described now · for 75 a, after Ella
+## 2026-12-29 · Both upstairs bathrooms are described now · for 75 a, after Ella
 
 Read *Hall bathroom* and *Parents' bathroom* in `docs/house.md` (`mo-game`, `main`): walls, floors, cabinets, lamps, rugs and what stands where. Fixtures stand as in `house-upstairs.svg`. Patterns on curtain and towels are our own; no known figure, no brand, no lettering, no names on the wall. In the picture nobody is in the room.
 
-## 2026-12-29 · newest · 72 f changed by the owner: no ponytail, long hair and five outfits
+## 2026-12-29 · 72 f changed by the owner: no ponytail, long hair and five outfits
 
 "No pony tail either." If you have drawn B again with the ponytail, stop there. The face of B stays: freckles, curl, brows, gap in the smile, a touch rounder and younger, big dark eyes. **New is her hair and what she wears.** Read the lines *Hair*, *In the dream* and *At home* in `docs/plan.md` (`mo-game`, `main`); they are exact.
 
@@ -1624,7 +1641,7 @@ Read *Hall bathroom* and *Parents' bathroom* in `docs/house.md` (`mo-game`, `mai
 
 **For the model:** one body and one skeleton, hair in two states (down with bow clip, braid with ribbon), each outfit a set of its own that is loaded alone. Every outfit keeps to the 30,000 up close with body and hair; in the fight only the dream dress, 12,000-15,000. Skirts, hood, collar and braid are real cloth and hair of the engine (`feat/worn-cloth` is being made for this: agree on the format with the graphics card agent through your status files). Build in this order: body and hair, dream dress, pajamas, hoodie, then the three dresses.
 
-## 2026-12-29 · newest · The owner has chosen B, Paper kite · "No baggy pants though" · Job 72 f, now first
+## 2026-12-29 · The owner has chosen B, Paper kite · "No baggy pants though" · Job 72 f, now first
 
 **1 · Correct sheet B,** same layout, as `docs/art/child-b2.jpg` on `feat/child-studies`:
 - **No baggy pants, day or night.** Day: blue jeans of normal children's fit, straight leg, room at the knee to run and climb, ending at the ankle above the sneakers, no folds piled on the laces. Not tight either. Night: silk trousers that fall straight to the ankle, no gathers and no puffed legs.
@@ -1636,7 +1653,7 @@ Read *Hall bathroom* and *Parents' bathroom* in `docs/house.md` (`mo-game`, `mai
 
 **3 · While something renders or tests run:** the family sheet (72 e), then the rooms (75 a). Sheet A is not needed any more, leave it on its branch.
 
-## 2026-12-29 · newest · 72 d seen and good · The family may be drawn now: Job 72 e, before the rooms
+## 2026-12-29 · 72 d seen and good · The family may be drawn now: Job 72 e, before the rooms
 
 Both sheets of Ella are what was asked for. They are with the owner, who chooses. Until then no model. Whichever wins: the pink a step brighter and cooler, away from red, because vermilion means danger in this game; and the face a touch rounder, so that eight is plain at first sight.
 
@@ -1650,7 +1667,7 @@ Both sheets of Ella are what was asked for. They are with the owner, who chooses
 
 Then 75 a goes on with the newest floor plans (they changed again today, see the entry below). Toy sheet: seen, good. Build the duck with the cord at the breast, as you say.
 
-## 2026-12-29 · newest · Both floors drawn again: this version counts
+## 2026-12-29 · Both floors drawn again: this version counts
 
 `docs/house.svg` and `house-upstairs.svg` on `main` of `mo-game` are drawn again wall by wall; earlier drawings no longer count. If you have started on the old layout, say so in your status and keep the furniture and things: only walls and doors move.
 
@@ -1658,23 +1675,23 @@ Then 75 a goes on with the newest floor plans (they changed again today, see the
 - **First floor:** a back hallway leads to the bathroom, the laundry room and a coat closet; the kitchen has a pantry.
 - Texts for every room: `docs/house.md`. The order of building changed a little, see there.
 
-## 2026-12-29 · newest · House plan corrected: use the drawings on `main` as they are now
+## 2026-12-29 · House plan corrected: use the drawings on `main` as they are now
 
 **Left and right have been swapped on both floors, by the owner's wish, and this is final:** kitchen and dining room on the right, garage and living room on the left, Ella's room upstairs in the back right corner with the guest room beside it.
 
 Changed in `docs/house.svg`, `house-upstairs.svg` and `house.md` (`mo-game`): the stairs turn halfway, with the snowy tree in the turn; a basement door under them that stays shut in the demo; a bay window with a seat in the living room. Everything else stays as in the entry below.
 
-## 2026-12-29 · newest · The whole house, both floors · for 75 a
+## 2026-12-29 · The whole house, both floors · for 75 a
 
 `docs/house.md`, `house.svg` and `house-upstairs.svg` in `mo-game` (`main`) now hold both floors: eleven rooms and the backyard. Draw the sheets in the order given there: kitchen, hall, landing, Ella's room, living room, then the rest. New: the guest room, where Grandma stays over Christmas (she lives far away, so her things are what fits into a suitcase), the parents' room, the landing with its reading corner, bathroom, laundry room. In Ella's room the blue wall of folded paper clouds and flowers, the mountain of stuffed animals and the ribbon board matter most. Ribbons, coats, boots and stuffed animals are single pieces that can be picked up or worn. Every animal and every pattern is our own invention, and there are no names on walls or doors.
 
 72 d, the two sheets of Ella at eight, still comes first.
 
-## 2026-12-29 · newest · The house is decided · 75 a follows this plan
+## 2026-12-29 · The house is decided · 75 a follows this plan
 
 `docs/house.md` and `docs/house.svg` in `mo-game` (`main`) say which rooms there are, how they join, their colors and what stands in them. Draw the sheets of 75 a after them; if you have already begun, keep what fits. Six rooms and the backyard instead of five. What matters most: **full, loved, a little messy, three days before Christmas**, low winter sun through thin curtains, a tree with its own character in every room. Mind *Not in the house*: nothing from real brands or shows on any toy, cup or magnet, no names, no faces in frames.
 
-## 2026-12-29 · newest · More detail and real clothes for Ella · for the model after 72 d
+## 2026-12-29 · More detail and real clothes for Ella · for the model after 72 d
 
 From the owner (`docs/demo.md`, *Ella up close*, in `mo-game`): **up to 30,000 triangles close, 12,000–15,000 in the fight,** outline on top. The older limits of 9,000 and 25,000 no longer count. And she wears the engine's real cloth and fabric; the graphics card agent builds the wearing part (Job 216, `feat/worn-cloth`).
 - After the owner's choice, model her clothes as **garments of panels** with seams where a tailor would put them: tunic front and back split to the waist, sleeves, collar; hoodie with hood, cuffs, hem and pocket; loose trousers. Give each panel its flat pattern, so that weave and stitching run right. Clean, even meshes in the parts that will move.
@@ -1682,7 +1699,7 @@ From the owner (`docs/demo.md`, *Ella up close*, in `mo-game`): **up to 30,000 t
 - Put the extra detail into eyelids, lips and the tooth gap, fingers and toes, single hair locks, hems with thickness, real folds at elbow and knee.
 - On the sheets of 72 d note the fabric of each piece: brushed cotton, light silk, knitted ribs, woven palm leaf.
 
-## 2026-12-29 · newest · Your films of the moves, seen · Ella is eight, see 72 d below
+## 2026-12-29 · Your films of the moves, seen · Ella is eight, see 72 d below
 
 Good that you can push to `mo-game`. `feat/character-fit` (ea7bf46f) still fits the older girl: **stop there** and keep the tools (overlay page, hair locks, paper grain). **72 d is first: the two sheets of her at eight, then wait for the owner's choice.**
 
@@ -1693,11 +1710,11 @@ From the films (`moves/*.webm`), for the moves of the younger Ella: **the run is
 - **The throw** needs a whole body: hat behind her, a turn, one foot off the ground, eyes on it until it is back.
 - A child of eight puts everything into a blow, overdoes it, catches herself and is pleased.
 
-## 2026-12-29 · newest · The game teaches Vietnamese · for 74 and 75
+## 2026-12-29 · The game teaches Vietnamese · for 74 and 75
 
 Read the new *Learning Vietnamese* in `docs/plan.md` (`mo-game`, `main`). After the sheets of 72 d and 75 a: about 30 small drawings **in Ella's own hand**, a child's pencil in pink and blue with few lines, one for each word (lamp, water, moon, star, rain, frog, duck, buffalo, door, house, fish …). They stand in her notebook and on the doors in the dream. No letters inside the pictures.
 
-## 2026-12-29 · newest · STOP 72 c: Ella is eight years old · Job 72 d, a new sheet first
+## 2026-12-29 · STOP 72 c: Ella is eight years old · Job 72 d, a new sheet first
 
 The owner has decided: in the demo Ella is **8**, and her favorite colors are **pink and blue**. Do not bring the teenage model any closer to its sheet. Keep everything you learned on it: outline, flat two-tone color, overlay check, hair locks that follow, the moves.
 - **72 d · two sheets to choose from, A and B,** laid out like `girl-b.jpg`: day and night, front, side and back, and four faces (delighted, stubborn, noticing, laughing). It must be plainly the same girl, only younger: black high ponytail with flying pointed locks, the curl by her cheek, freckles, lopsided smile, now with one tooth missing. A real child of eight, about 1.28 m and six heads tall: round cheeks, a small nose, thin arms, knees that show under the cloth. Not a doll, not a baby, not a small adult. No make-up, no fashion pose, always fully dressed.
@@ -1705,7 +1722,7 @@ The owner has decided: in the demo Ella is **8**, and her favorite colors are **
 - Invented face, from words only, as always. She is nobody's portrait.
 - **Then stop and wait for the owner's choice.** Meanwhile go on with 75 a (sheets of the rooms), the three toys, and the enemies' moves of 73. Models of her, her moves and the mirror girl follow after the choice. The 1.6 m moves are a good start: children run with shorter, quicker steps, bigger heads and more bounce.
 
-## 2026-12-29 · newest · What Ella loves · for 73, 75 and 76
+## 2026-12-29 · What Ella loves · for 73, 75 and 76
 
 Read *What Ella loves* in `docs/plan.md` (`mo-game`, `main`). Everything our own invention: no character, toy or scene that reminds of an existing show or film. Sheets first, as always.
 - **73 / 75 c:** drawing in the air with one gold line, drawing at the table, and riding a kick scooter: push, coast, lean, jump, strike in passing, brake.
@@ -1714,11 +1731,11 @@ Read *What Ella loves* in `docs/plan.md` (`mo-game`, `main`). Everything our own
 - Her hat needs a clean, unwrapped top that the player can paint.
 **Do not change her age or build yet.** The owner is deciding how old she is in the demo.
 
-## 2026-12-29 · newest · Ella does not speak Vietnamese · for 74 and 75
+## 2026-12-29 · Ella does not speak Vietnamese · for 74 and 75
 
 Read *Ella and Grandma* in `docs/plan.md` (`mo-game`, `main`). Two everyday moves more: she tries to follow, guesses and gives up, with a breath and a look away; and she taps the melody of what she hears. The words editor in 74 shows Vietnamese, English and the word she needs side by side.
 
-## 2026-12-29 · newest · How Ella notices · for 72 c, 73 and 75 c
+## 2026-12-29 · How Ella notices · for 72 c, 73 and 75 c
 
 Read *How Ella notices* in `docs/plan.md` (`mo-game`, `main`), its rules above all. For her movement:
 - **Noticing:** she goes still from one moment to the next, head a little to one side, eyes on something nobody else sees, fingers tapping on the staff. Calm and strong, never blank or frightened. Out of it straight into a strike.
@@ -1726,11 +1743,11 @@ Read *How Ella notices* in `docs/plan.md` (`mo-game`, `main`), its rules above a
 - In the house: straightens what is crooked, looks at things from very close, puts on her headphones and lets her shoulders drop.
 - Her face shows joy, thought and stubbornness clearly. No clichés, no pity.
 
-## 2026-12-29 · newest · The girl is called Ella, for now
+## 2026-12-29 · The girl is called Ella, for now
 
 Keep the name in one place (the words document), so that it can still change. The Roll Call's name line stays as it is until the owner has decided whether she also has a Vietnamese name.
 
-## 2026-12-29 · newest · Her house can be walked through · Job 75 grows
+## 2026-12-29 · Her house can be walked through · Job 75 grows
 
 The owner wants to walk through the girl's home, room by room, and touch things. Read *The house* in `docs/plan.md` and the new rows in `docs/demo.md` (`mo-game`, `main`). 72 c, 73 and 74 stay before it.
 - **75 a · Sheets:** five rooms from the fight's view, walls folded away: kitchen, living room with the home altar, her room, hall with stairs, backyard. An ordinary, lived-in family house in the United States with two families' things in it. Soft daylight, ordinary colors, a little messy. The kitchen sheet and altar sheet you made are the start.
@@ -1740,7 +1757,7 @@ The owner wants to walk through the girl's home, room by room, and touch things.
 - **74 also gets a House document:** things placed by hand in 3D, with their lines by day and by dream. Its types come from the graphics card agent.
 - The family's looks are still the owner's to decide. Leave room for them: chairs, a place at the stove, a place in the garden.
 
-## 2026-12-29 · newest · Mơ becomes a whole demo · Jobs 72 c, 73–77, this is now your main work
+## 2026-12-29 · Mơ becomes a whole demo · Jobs 72 c, 73–77, this is now your main work
 
 Your 20 moves came before my last note, thank you: keep them, they fit what is asked for. **Mơ has its own repository: `https://github.com/pydron-bot/mo-game`** (public). `main` @ `708d8dd` holds the fight of `feat/mo` 54cfd121 and the models and moves of `feat/mo-art` b156b49b, building against the engine as a package (`README.md`). **Read `docs/demo.md` first**, then `docs/plan.md` (new: *Fights that move like a song*). The owner wants a complete demo: title, short story, learning the controls, five levels, settings, ending. High quality, movement above all, 60 fps from phone to computer, **everything from the engine and everything editable in Studio**.
 
@@ -1757,11 +1774,11 @@ Your 20 moves came before my last note, thank you: keep them, they fit what is a
 - **76 · Models for levels 2–4:** paper star lanterns, gates and nativity caves, desks and clock, motorbikes with riders as shadows. Sheet first, as always. The star lanterns and caves are decoration that is never struck down or used as a weapon; plain round paper lanterns may swing and break.
 - **77 · The mirror girl** from the girl's body, and her version of both choruses.
 
-## 2026-12-29 · newest · For 72 c: use the engine's own outline and flat color
+## 2026-12-29 · For 72 c: use the engine's own outline and flat color
 
 `src/webgpu/stylized/stylizedShaders.ts` already has `addStylizedOutline`, `setStylizedOutlineSize` (a width in pixels that holds at every distance), welded normals for it and the flat shading of TETHER. Start from there for points 9 and 10 instead of writing new ones, and mend it there if it lacks something, such as a thinner inner line. The skeleton from `src/assets/humanoid/rig` is right. For her moves use the engine's character animation, so that hair, clothes and later games profit.
 
-## 2026-12-29 · newest · The owner: "as close to the reference image as possible" · Job 72 c, before the moves
+## 2026-12-29 · The owner: "as close to the reference image as possible" · Job 72 c, before the moves
 
 **Pause the moves** (keep the rig work of `0282f509`). Her shape comes first, the moves would only have to be fitted again. The measure is `girl-b.jpg`, not taste. I laid sheet and model (`0282f509`) over each other at the same height:
 
@@ -1787,7 +1804,7 @@ A new picture from the image tool is welcome as a help for hidden parts (three-q
 
 **After that:** the moves, with the list below. The mirror girl then comes from the same body.
 
-## 2026-12-29 · newest · The owner likes girl B: make her move
+## 2026-12-29 · The owner likes girl B: make her move
 
 Order now: her mends from the note below, **then her moves**, then the three enemies, Brick last.
 
@@ -1810,7 +1827,7 @@ She is stubborn, quick and funny: a teenager, not a soldier and not a dancer. Al
 
 **Cost:** clips on the one skeleton, all of them together under 250 KB. Ponytail, side locks and tunic panels follow with a few bones or in the shader, no cloth simulation. 0 pipelines compiled in play. Send a short film from the game's camera and one from the side for each move. The graphics card agent puts her into the fight; offer it one small function: which move, how far through.
 
-## 2026-12-29 · newest · Sheets accepted, girl B is a strong start · her mends, then the three enemies
+## 2026-12-29 · Sheets accepted, girl B is a strong start · her mends, then the three enemies
 
 **72 b (`ca3958ee`): all accepted.** The chapel is the most beautiful sheet so far. Stage A, the altar, the kitchen and Chú Tễu are right, too.
 
