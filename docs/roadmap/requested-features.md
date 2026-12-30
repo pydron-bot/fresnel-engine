@@ -38,6 +38,7 @@ The one list of what the owner asked of the engine, and where it stands. Checked
 
 | Asked for | Where it is | What is left | Who | Release |
 | --- | --- | --- | --- | --- |
+| Three more cheap extras: shimmer on hot roads, rain and dust lit by headlights, streets that dry in patches (go-ahead given on December 30) | – | In the engine with a page, then Curbside; Storm Rescue for the rain. Before and after pictures first, inside the phone's limits | Graphics | 115 |
 | HDR on HDR screens | A plan and a test page: `wip/hdr` | Build it on r188; off until the owner has judged it | Graphics | 115 |
 | Ray tracing trial | First step in the lab: `feat/rt-trial` | A page for WebGPU on strong computers, then a decision about Ultra | Graphics | 117 |
 | People on the street who think for themselves (after a video on how pedestrians work in big city games) | On `main` since 7.42 in `src/ai/pedestrianAI.ts`. Curbside uses the part for shocks, courage and small street scenes | Sight, chains of decisions, arguments, what draws attention, places with opening hours and drivers' characters are tested, but nothing uses them. First a page to try them on, then the owner decides about Curbside | Studio | 115 |
