@@ -6,7 +6,22 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
-## 2026-12-30 · newest · ENGINE FIRST: Jobs 118, 122, 119, 117, 120, 121. Mơ rests
+## 2026-12-30 · newest · Two requests that were left behind: Jobs 123 and 124. Order: 118, 122, 119, 117, 123, 124, 120, 121
+
+Both are engine work. The list of everything asked for is `docs/roadmap/requested-features.md` on `wip/release-113`.
+
+**Job 123 · A street that thinks** (`feat/street-minds`, from the newest `main`). `src/ai/pedestrianAI.ts` holds eleven mechanisms; a game uses four. Not used anywhere: `checkSightCone`, `evaluateDecisionRules` with `PedTaskChainRunner`, `AngerMeter`, `selectAttentionTarget`, `shouldStopForFlashyCarPhoto`, `shouldFilmCrash`, `ScenarioPointManager`, `createDriverPersonality`, the despawn rules, `resolveCarjackReaction`. The background: `docs/archive/curbside/PEDESTRIAN_AI_TODO.md`.
+- A feature page with one lively street corner and about 24 people of the engine. The visitor walks, bumps into someone, honks, parks a beautiful car, lets a crate fall, turns the clock and the rain on. Each person's thought can be shown over their head (sees, heard, decides, does).
+- Reactions run through the street as a wave, never all at once. No voices, no weapons on this page, no names or tables from any existing game.
+- What turns out weak in use is mended in the engine, with tests. Phone budget as always.
+- **Curbside itself stays as it is**: the owner decides after trying the page.
+
+**Job 124 · Buildings through the ages** (`feat/building-ages`, after 123). The goal page was https://files.threepipe.org/s/meadow-eras-01/?r=10&era=1500 ; ours has the types, not the time.
+- First a table: each type, footprint and control of "Buildings made from rules" in `docs/roadmap/production-plan.md` against what the designer offers today. Honest, with what is missing.
+- Then a year of building and a year of viewing: at least 1500, 1900, 2000 and 2100, with ivy, patched roofs and later additions; wealth and upkeep as single controls. A slider through the years on the buildings page, and in Studio's designer.
+- Then the missing footprints and types, most useful first. Limits as before: 15,000 triangles close by, 3,000, 300.
+
+## 2026-12-30 · ENGINE FIRST: Jobs 118, 122, 119, 117, 120, 121. Mơ rests
 
 **The owner's word, December 30: complete and ship everything that was asked of the engine, before any more work on games.** Only Curbside's trouble on the iPhone goes on. The whole list, with branches: `docs/roadmap/requested-features.md` on `wip/release-112`. This order replaces every earlier one.
 
