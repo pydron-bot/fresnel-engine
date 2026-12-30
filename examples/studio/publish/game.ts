@@ -1,7 +1,9 @@
 import { checkGuards } from '../guards/simulation';
 import {parseGlb} from '../../../src/experimental/glb';
 import { bind } from '../behavior/bind';
+import type { LogicFile } from '../logic/graph';
 import type { BehaviorFile } from '../behavior/document';
+import { logicKind } from '../logic/graph';
 import { behaviorKind } from '../behavior/document';
 import { motionKind } from '../motion/document';
 import { prepareModel, setups } from '../motion/models';
@@ -52,7 +54,7 @@ export class PublishError extends Error {
   }
 }
 export const playable = ['scene', 'world', 'entities', missionKind.kind, storyKind.kind];
-const kinds = new ProjectKinds().with(hudKind, missionKind, storyKind, motionKind, behaviorKind);
+const kinds = new ProjectKinds().with(hudKind, missionKind, storyKind, motionKind, logicKind, behaviorKind);
 
 /** Models and recordings together, in bytes. They travel inside the page as text, and a browser can't open one much longer. */
 const GAME_LIMIT = 200 << 20;
@@ -116,7 +118,7 @@ export async function prepareGame(source: ProjectContents, types: ComponentTypes
       const data = JSON.parse(text);
       if (kind === 'entities') entities.set(id, readEntities(data, types));
       else {
-        if (!['scene', 'world', 'music', 'hud', 'motion', 'behavior', missionKind.kind, storyKind.kind].includes(kind))
+        if (!['scene', 'world', 'music', 'hud', 'motion', 'behavior', 'logic', missionKind.kind, storyKind.kind].includes(kind))
           throw Error('This file needs its own game player.');
         kinds.documents.get(kind)!.check(data);
       }
@@ -165,7 +167,7 @@ export async function prepareGame(source: ProjectContents, types: ComponentTypes
     layout = entityLayout(resolved, documents);
     try{
       checkGuards(nodes(layout));
-      await bind(nodes(layout),resolved,m,async ref=>documents.get(ref) as BehaviorFile,includeSource);
+      await bind(nodes(layout),resolved,m,async ref=>documents.get(ref) as BehaviorFile|LogicFile,includeSource);
     }catch(error){throw new PublishError((error as Error).message,start.id);}
   } else layout = saved(documents.get(setting) as Layout);
   try {
