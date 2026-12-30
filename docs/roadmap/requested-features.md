@@ -40,6 +40,9 @@ The one list of what the owner asked of the engine, and where it stands. Checked
 | --- | --- | --- | --- | --- |
 | HDR on HDR screens | A plan and a test page: `wip/hdr` | Build it on r188; off until the owner has judged it | Graphics | 115 |
 | Ray tracing trial | First step in the lab: `feat/rt-trial` | A page for WebGPU on strong computers, then a decision about Ultra | Graphics | 117 |
+| People on the street who think for themselves (after a video on how pedestrians work in big city games) | On `main` since 7.42 in `src/ai/pedestrianAI.ts`. Curbside uses the part for shocks, courage and small street scenes | Sight, chains of decisions, arguments, what draws attention, places with opening hours and drivers' characters are tested, but nothing uses them. First a page to try them on, then the owner decides about Curbside | Studio | 115 |
+| Buildings through the ages (after Meadow through time) | Many types on `main`, one time each | The year as a control: periods, ivy, repairs, later additions; wealth and upkeep; the missing types and footprints of the [plan](production-plan.md) | Studio | 116 |
+| Smaller models in the games | The asset pipeline of rc.112 can do it; the 90 GLB files on the site (27 MB) are not compressed | Run them through it, same picture, less to load | Graphics | 114 |
 | three.js r188 (go-ahead given on December 30) | – | The upgrade on its own, every picture compared, before HDR and dense scenery, which build on it | Graphics | 114 |
 | Very dense scenery | Trial: `feat/dense-geometry`, `feat/dense-lab` | On r188 | Graphics | 117 |
 | Water that keeps its height when it is thrown about | Known flaw of the liquids page | Mend | Graphics | 117 |
@@ -54,6 +57,8 @@ The one list of what the owner asked of the engine, and where it stands. Checked
 - **Materials and effects:** 44 materials, own texture sets with every PBR setting, twelve effects.
 - **Sound:** 3D sound, mixer, equalizer, dynamics, effects, music editor with 42 songs.
 - **Studio:** surface snapping, quick picking, designers for trees, buildings, vehicles, effects, towns and rooms, roads, missions, guards, TypeScript behaviors, towns and arenas of one's own.
+- **Copies that differ:** color, brightness and wear for each of many copies drawn together (after a video on instanced meshes in Unreal), [Vary copies](https://deeek.org/fresnel-engine/studio/world.html?world=copies) in Studio.
+- **Night sky:** planets, comets, meteors, eclipses of sun and moon.
 - **Paper, drawings that come alive, falling asleep without a cut.**
 - **On other cores:** the sky, the echo of music, the ground of long roads, scans.
 - **Documentation:** reader, guides, examples one can change, the first game.
