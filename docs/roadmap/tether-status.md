@@ -2,6 +2,29 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-30 — Job 238 DONE · One branch for the engine (`feat/engine-train-gpu`)
+
+Base: `origin/main` (`b07b89c9`, version unchanged at `9.0.0-rc.106`). Notes checked: `b5dc5bc5` (`mo-game` `origin/main` advanced to `1a77c90` with younger Ella models — noted for Job 241). Moving straight on to **Job 239** (Curbside street furniture from Horrd CC0 assets).
+
+### Merged one by one with tests after each (ALL 9 kept, 0 dropped)
+1. `fix/ultra-resize-compiles` (`1664687e`) — `gamePipelineEffects` `9/9` pass.
+2. `fix/old-picture-faults` (`4f290adb`) — `characterBatch`, `curbsideBuildings`, `mapIslandLook1to1`, `curbsideBoards` `54/54` pass.
+3. `feat/worker-offload` (`24cb25c9`) — `music`, `musicLibrary`, `audioLifecycle619`, `audioInterruption`, `cachedSkyClouds`, `curbsideSky3d`, `curbsideSkyOrder` `81/81` pass.
+4. `feat/fire-smoke-main` (`a116463e`) — `fireVolume`, `fireVolumeLayer`, `effectsSystem`, `apiSurface` pass.
+5. `feat/grass-testlake-main` (`d63071b4`) — `curbsidePlaces`, `apiSurface` `21/21` pass.
+6. `feat/living-drawings` (`5385f182`) — `livingDrawings`, `apiSurface` `20/20` pass.
+7. `feat/paper` (`c11130f1`) — resolved 3 adjacent-line conflicts (`catalog.ts`, `src/experimental/index.ts`, `vite.config.ts`); `paperFold`, `apiSurface` `17/17` pass.
+8. `feat/dream-passage` (`d0f59c27`) — resolved 4 adjacent-line conflicts (`catalog.ts`, `scripts/api/api.json`, `src/experimental/index.ts`, `vite.config.ts`); `dreamPassage`, `apiSurface` `16/16` pass.
+9. `feat/j232-wow-in-games` (`d2504f44`) — clean merge.
+
+### Bundled checks (`feat/engine-train-gpu`)
+- **`npm run typecheck`** (`tsc --noEmit && tsc -p tsconfig.examples.json && tsc -p tools/editor`): **0 errors**.
+- **`npm run api`**: `911` supported, `1,051` experimental (`+15` vs `main`, all covered by direct tests).
+- **`npm run docs:sync`**: updated `docs/reference/import-paths.md` (`1,036 → 1,051`).
+- **`npm run build && npm run test:package`**: **PASS** — NodeNext & Bundler strict checks, `10` entry points, `4,081` type exports, Pit Kit build, standalone browser bundle.
+
+---
+
 ## 2026-12-30 — Job 237 DONE · One branch for Mơ (`feat/mo-train-gpu` @ `f9e3ca7`)
 
 Base: `mo-game` `origin/main` (`4698a30`, Mơ **0.11.0**). Notes checked: **`b5dc5bc5`** (*Jobs 237 to 247*). Moving straight on to **Job 238** (`feat/engine-train-gpu`).
