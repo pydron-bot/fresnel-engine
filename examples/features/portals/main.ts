@@ -10,7 +10,7 @@
  *   3. **Car cockpit with all 3 true live mirrors** (left, right, center rearview) showing traffic behind!
  */
 import * as THREE from 'three/webgpu';
-import { clamp, float, Fn, positionWorld, pow, screenUV, texture, vec3, vec4 } from 'three/tsl';
+import { clamp, float, Fn, mix, positionWorld, pow, screenUV, texture, vec3, vec4 } from 'three/tsl';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { PortalSystem, reflectPointAcrossPlane, transformThroughDoor, type PortalEntry, type PortalTier } from '../../../src/experimental/portals';
 import { buildVehicle } from '../../../src/experimental/vehicles';
@@ -51,7 +51,7 @@ function makeSkyDome(horizonHex: [number, number, number], zenithHex: [number, n
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   (m as any).colorNode = Fn(() => {
     const h = positionWorld.y.div(65.0).clamp(0.0, 1.0);
-    return vec4(vec3(...horizonHex).mix(vec3(...zenithHex), pow(h, float(0.6))), 1.0);
+    return vec4(mix(vec3(...horizonHex), vec3(...zenithHex), pow(h, float(0.6))), 1.0);
   })();
   return new THREE.Mesh(new THREE.SphereGeometry(110, 20, 12), m);
 }

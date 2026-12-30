@@ -7,7 +7,7 @@
  * to **0 redraws/frame** when traffic freezes; moving headlights only invalidate overlapping tiles!
  */
 import * as THREE from 'three/webgpu';
-import { abs, cameraPosition, dot, float, Fn, normalWorld, positionWorld, pow, smoothstep, uv, vec3, vec4 } from 'three/tsl';
+import { abs, cameraPosition, dot, float, Fn, mix, normalWorld, positionWorld, pow, smoothstep, uv, vec3, vec4 } from 'three/tsl';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import {
   createManyShadowsSystem,
@@ -48,7 +48,7 @@ skyMat.lights = false;
   const h = positionWorld.y.div(80.0).clamp(0.0, 1.0);
   const horizon = vec3(0.08, 0.13, 0.24);
   const zenith = vec3(0.015, 0.025, 0.06);
-  return vec4(horizon.mix(zenith, pow(h, float(0.6))), 1.0);
+  return vec4(mix(horizon, zenith, pow(h, float(0.6))), 1.0);
 })();
 const skyDome = new THREE.Mesh(new THREE.SphereGeometry(190, 20, 12), skyMat);
 scene.add(skyDome);
@@ -663,7 +663,7 @@ win.__msSet = (opts: Partial<{ shadows: boolean; flipY: number; tier: ManyShadow
 win.__msBench = async (runs = 20) => {
   // Honest un-vsynced GPU timing via queue.onSubmittedWorkDone()!
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const dev: GPUDevice | undefined = (renderer as any).backend?.device;
+  const dev = (renderer as { backend?: { device?: { queue: { onSubmittedWorkDone(): Promise<unknown> } } } }).backend?.device;
   const runMode = async (mode: 'off' | 'on_cached' | 'on_moving') => {
     const prevSh = shadowsOn;
     const prevFr = freezeTraffic;

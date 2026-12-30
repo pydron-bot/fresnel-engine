@@ -328,7 +328,7 @@ function addPedestrian(pos: [number, number, number], rotY: number, coatHex: num
   const matHair = track(makeLiveLitMaterial(pack, { color: 0x261c16, roughness: 0.88, gain: 1.45 }));
   for (const p of parts) {
     if (p.lod !== 0 || p.variant !== undefined) continue;
-    const mat = p.slot === 'trousers' || p.slot === 'boots' ? matPants
+    const mat = p.slot === 'pants' || p.slot === 'shoes' ? matPants
       : p.slot === 'skin' ? matSkin
         : p.slot === 'hair' ? matHair
           : matCoat;
@@ -958,7 +958,7 @@ function loop(): void {
   const w = window as unknown as Record<string, unknown>;
   w.__llFrames = frames;
   w.__llBenchGpu = async (mode: LiveLightMode, runs = 20) => {
-    const dev = (renderer.backend as { device?: GPUDevice }).device;
+    const dev = (renderer.backend as { device?: { queue: { onSubmittedWorkDone(): Promise<unknown> } } }).device;
     const prevMode = currentMode;
     currentMode = mode;
     pack.setMode(mode);

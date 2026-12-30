@@ -7,7 +7,7 @@
  * all aged continuously from **0 → 80 years** via rule-based TSL layers on `materialsShelf`.
  */
 import * as THREE from 'three/webgpu';
-import { float, Fn, positionWorld, pow, vec3, vec4 } from 'three/tsl';
+import { float, Fn, mix, positionWorld, pow, vec3, vec4 } from 'three/tsl';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import {
   computeWeatheringProfile,
@@ -84,7 +84,7 @@ skyMat.lights = false;
   const h = positionWorld.y.div(110.0).clamp(0.0, 1.0);
   const horizon = vec3(0.78, 0.85, 0.93);
   const zenith = vec3(0.20, 0.44, 0.78);
-  return vec4(horizon.mix(zenith, pow(h, float(0.62))), 1.0);
+  return vec4(mix(horizon, zenith, pow(h, float(0.62))), 1.0);
 })();
 scene.add(new THREE.Mesh(new THREE.SphereGeometry(200, 24, 14), skyMat));
 
@@ -201,7 +201,7 @@ for (const [tx, tz, sc, ry, spruce] of [
   scene.add(tr);
 }
 // Low timber fence along the driveway edge
-const fenceMat = makeWeatheredMaterial(wx, { recipeId: 'wood', color: 0x7b634a, groundY: 0, rustBandY: -99, phone: isPhone });
+const fenceMat = makeWeatheredMaterial(wx, { recipeId: 'wood_old_planks', color: 0x7b634a, groundY: 0, rustBandY: -99, phone: isPhone });
 for (let fz = -1.5; fz <= 8.5; fz += 2.5) {
   const post = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.95, 0.14), fenceMat);
   post.position.set(-7.1, 0.475, fz); scene.add(post);

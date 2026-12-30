@@ -9,7 +9,7 @@
  * Compares `Flat (Before)` vs `Phone (Shade only)` vs `High (10-step POM + Self-Shadow + Silhouette Clip)`.
  */
 import * as THREE from 'three/webgpu';
-import { float, Fn, positionWorld, pow, vec3, vec4 } from 'three/tsl';
+import { float, Fn, mix, positionWorld, pow, vec3, vec4 } from 'three/tsl';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import {
   createDeepSurfaceTextures,
@@ -66,7 +66,7 @@ skyMat.lights = false;
   const h = positionWorld.y.div(55.0).clamp(0.0, 1.0);
   const hor = vec3(0.96, 0.64, 0.36);
   const zen = vec3(0.20, 0.36, 0.68);
-  return vec4(hor.mix(zen, pow(h, float(0.55))), 1.0);
+  return vec4(mix(hor, zen, pow(h, float(0.55))), 1.0);
 })();
 scene.add(new THREE.Mesh(new THREE.SphereGeometry(95, 24, 14), skyMat));
 
@@ -140,8 +140,8 @@ const oakCanopy = new THREE.Mesh(
     map: hyperLib.foliageAtlas.albedo, alphaTest: 0.35, side: THREE.DoubleSide, roughness: 0.84,
   }),
 );
-oakCanopy.position.set(2.35, 1.05, -0.85);
-oakCanopy.scale.set(0.88, 0.72, 0.88);
+oakCanopy.position.set(2.35, 1.75, -0.85);
+oakCanopy.scale.set(0.82, 0.72, 0.82);
 scene.add(oakCanopy);
 const sunLeaf = new THREE.DirectionalLight(0xffcb88, 1.8);
 sunLeaf.position.set(12, 5, 10);
@@ -256,7 +256,7 @@ win.__dsSet = (opts: Partial<{ mode: DeepSurfaceMode; wall: DeepSurfaceKind; sun
 win.__dsBench = async (runs = 30) => {
   // Honest un-vsynced GPU timing (`queue.onSubmittedWorkDone()`, bracketed flat/shade/pom/flat2!)
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const dev: GPUDevice | undefined = (renderer as any).backend?.device;
+  const dev = (renderer as { backend?: { device?: { queue: { onSubmittedWorkDone(): Promise<unknown> } } } }).backend?.device;
   const runMode = async (m: DeepSurfaceMode) => {
     u.setMode(m);
     for (let w = 0; w < 6; w++) renderer.render(scene, camera);

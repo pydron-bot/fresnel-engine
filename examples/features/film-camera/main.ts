@@ -12,7 +12,7 @@
  */
 import * as THREE from 'three/webgpu';
 import {
-  clamp, dot, float, Fn, fract, pass, positionWorld, pow, screenUV, sin, smoothstep, uniform, vec2, vec3, vec4,
+  clamp, dot, float, Fn, fract, mix, pass, positionWorld, pow, screenUV, sin, smoothstep, uniform, vec2, vec3, vec4,
 } from 'three/tsl';
 import { applyColourSpaceAndWb, kelvinWhiteBalanceGain } from '../../../src/webgpu/post/cameraOptics';
 import {
@@ -55,7 +55,7 @@ skyMat.side = THREE.BackSide; skyMat.depthWrite = false; skyMat.lights = false;
   const h = positionWorld.y.div(110.0).clamp(0.0, 1.0);
   const hor = vec3(0.98, 0.62, 0.34);
   const zen = vec3(0.16, 0.34, 0.68);
-  return vec4(hor.mix(zen, pow(h, float(0.58))), 1.0);
+  return vec4(mix(hor, zen, pow(h, float(0.58))), 1.0);
 })();
 scene.add(new THREE.Mesh(new THREE.SphereGeometry(260, 24, 14), skyMat));
 
@@ -212,7 +212,7 @@ const postNode = Fn(() => {
   const mapped = clamp(wbCol.div(wbCol.add(0.85)), vec3(0.0), vec3(1.0)).pow(float(1.0 / 1.38)).toVar();
   const contrasted = clamp(mapped.sub(0.5).mul(uContrast).add(0.5), vec3(0.0), vec3(1.0)).toVar();
   const luma = dot(contrasted, vec3(0.299, 0.587, 0.114));
-  const satCol = clamp(vec3(luma).mix(contrasted, uSat), vec3(0.0), vec3(1.0)).toVar();
+  const satCol = clamp(mix(vec3(luma), contrasted, uSat), vec3(0.0), vec3(1.0)).toVar();
   const tinted = satCol
     .add(uShTint.mul(float(1.0).sub(smoothstep(0.0, 0.55, luma))))
     .add(uHiTint.mul(smoothstep(0.45, 1.0, luma)));
