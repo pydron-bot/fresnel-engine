@@ -1,5 +1,10 @@
 # Studio work log
 
+## 88 · LOCAL feat/studio-job-88 c52b523d · from b07b89c9
+
+- Job 65 and the individual room editor are on main. File → Fit rooms across town now furnishes untouched motels, diners and cottages from the lot seeds. Marks addresses with Room. Keeps street and hand edits, validates clearance, saves and undoes as a batch. Curbside receives the exterior layout. Open interiors in Studio.
+- 22 tests passed, including 452 rooms across 36 towns. Examples typecheck passed, also confirmed for 87 after adding Side view. Both studio-town-maker.mjs and studio-room-maker.mjs passed on phone WebGL 2 and desktop WebGPU in software, including driving in Curbside, undoing the batch, reloading and editing a generated suite. Local .studio-local/s88d/room/phone-generated-room.png used 71 draws and 52,959 triangles. No hardware timings or approved branch name yet.
+
 ## 87 · LOCAL feat/studio-job-87 5e680094 · from b07b89c9
 
 - Job 55 already landed 18 rule-built kinds. Added axle-specific rolling, steering, fixed calipers and a Side view for the slalom. vehicleRules.wheelPose animates only wheel vertices of one combined mesh. Test drive uses Near and returns to the previous detail level. Export still makes a static GLB and trailers have no articulated hitch.
