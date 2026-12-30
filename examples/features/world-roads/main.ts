@@ -136,7 +136,20 @@ update(1 / 60);
 sim.fill();
 await load.step('shaders');
 update(1 / 60);
-await renderer.compileAsync(scene, camera);
+{
+  const saved: [THREE.InstancedMesh, number][] = [];
+  scene.traverse((o) => {
+    if (o instanceof THREE.InstancedMesh && o.count === 0) {
+      saved.push([o, 0]);
+      o.count = 1;
+    }
+  });
+  try {
+    await renderer.compileAsync(scene, camera);
+  } finally {
+    for (const [o, c] of saved) o.count = c;
+  }
+}
 renderer.render(scene, camera);
 lab.apply();
 bindViewportResize(renderer.domElement, (w, h) => { camera.aspect = w / h; camera.updateProjectionMatrix(); renderer.setSize(w, h, false); });

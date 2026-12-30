@@ -170,8 +170,10 @@ export class Cars {
   private readonly m = new THREE.Matrix4();
   private readonly colour = new THREE.Color();
   constructor(private readonly sim: HighwayTraffic, private readonly sight: number) {
+    // Share one material across all near/far car archetypes so spawning new vehicle kinds never compiles a shader mid-drive.
+    const carMat = new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.42, metalness: 0.25 });
     const make = (lod: 'near' | 'far', most: number): THREE.InstancedMesh[] => KINDS.map((k) => {
-      const mesh = new THREE.InstancedMesh(buildTrafficArchetype({ ...FLEET_BY_ID.get(k)!, paintHex: 0xffffff }, lod), new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.42, metalness: 0.25 }), most);
+      const mesh = new THREE.InstancedMesh(buildTrafficArchetype({ ...FLEET_BY_ID.get(k)!, paintHex: 0xffffff }, lod), carMat, most);
       mesh.frustumCulled = false;
       mesh.castShadow = lod === 'near';
       mesh.setColorAt(0, this.colour.set(0xffffff));
