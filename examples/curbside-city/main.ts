@@ -384,7 +384,10 @@ async function bootHere(map: string, from: GamePipeline | null, timer?: BootTime
  */
 function createPipeline(scene: THREE.Scene, camera: THREE.PerspectiveCamera, bloomStrength: number | undefined, bloomThreshold: boolean | undefined, toneMap: boolean, deferredLight: boolean, movers: boolean, renderer: CurbsidePipelineOptions['renderer']): Promise<GamePipeline> {
   const tier = picture.start();
-  roadShaders?.open(tier);
+  // The shader book (`shaders/phone.json`, ~3.8 MB) is WGSL only (`ShaderAhead.of` returns null on WebGL 2).
+  const mayUseWebGpu = new URLSearchParams(location.search).get('backend') !== 'webgl'
+    && typeof navigator !== 'undefined' && 'gpu' in navigator;
+  if (mayUseWebGpu) roadShaders?.open(tier);
   return GamePipeline.create(scene, camera, {
     tier,
     // Whole frames, not the GPU's share of them: that is what the player sees, and timestamps cost some themselves.

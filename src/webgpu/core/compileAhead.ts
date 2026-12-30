@@ -1,4 +1,5 @@
 import type * as THREE from 'three/webgpu';
+import { flushLateLinks } from './lateLinks';
 
 type Handle = (...a: unknown[]) => void;
 interface Internals {
@@ -41,5 +42,7 @@ export function compileAhead(renderer: THREE.WebGPURenderer, draw: () => void): 
     if (own) r._renderObjectDirect = previous;
     else delete r._renderObjectDirect;
   }
-  return Promise.allSettled(promises).then(() => {});
+  if (promises.length === 0) return Promise.resolve();
+  const settled = Promise.allSettled(promises);
+  return flushLateLinks(renderer).then(() => settled).then(() => {});
 }
