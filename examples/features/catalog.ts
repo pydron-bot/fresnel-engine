@@ -1505,6 +1505,31 @@ await passage.prepare(renderer, camera);`,
     docs: [{ label: 'Short guide and budgets', href: GH + 'docs/guides/dream-passage.md' }],
     keywords: ['transition', 'dream', 'sleep', 'portal', 'ink', 'scissor', 'two worlds', 'crossfade'],
   },
+  {
+    slug: 'live-light',
+    title: 'Everything that glows lights the world',
+    summary: 'Any glowing surface (neon, screen, fire, windows, headlights, tube lamps) lights the night street or room live with soft shadows — Radiance Cascades vs GPU sampled lights.',
+    area: 'Lighting',
+    layer: 'experimental',
+    icon: '💡',
+    tint: 'linear-gradient(135deg,#1d243b,#7a2658)',
+    about: [
+      'Gathers diffuse bounce and soft occluder shadows directly from glowing emissive surfaces instead of a manual point-light list, with nothing baked.',
+      'Compares <b>GPU Cascades</b> against <b>Sampled Lights (RIS)</b> and <b>Off (direct)</b> on a Night Street, Rest Stop, and Night Room built with real buildings, vehicles, and trees.',
+      'Click <b>Shoot Out Lamp</b> to verify decay clears immediately. Phone tier falls back to direct/clustered light only.',
+    ],
+    cost: [
+      ['High (1280×720)', '16.5 ms median (~60 fps, WebGPU, P1000)'],
+      ['Phone (844×390)', '16.2 ms median (direct fallback, 0 ms GI)'],
+      ['Baked maps', 'None — dynamic fire, headlights & shot lamps'],
+      ['Status', 'Trial (`src/experimental/liveLight`)'],
+    ],
+    snippet: `import { createGpuRadianceCascades, createLiveLightUniforms, makeLiveLitMaterial } from 'fresnel-engine/experimental';
+
+const pack = createLiveLightUniforms();
+const mat = makeLiveLitMaterial(pack, { color: 0xbab6b0, roughness: 0.88 });`,
+    keywords: ['gi', 'emissive', 'radiance cascades', 'restir', 'neon', 'dynamic lighting', 'soft shadows'],
+  },
 ];
 
 export function featureBySlug(slug: string): FeatureInfo {

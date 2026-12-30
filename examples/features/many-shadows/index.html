@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Fresnel · Many Shadows (50 Cached Local Lights)</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { width: 100%; height: 100%; overflow: hidden; background: #04070f; font-family: system-ui, -apple-system, sans-serif; color: #eef2ff; }
+    canvas { display: block; width: 100%; height: 100%; }
+    #panel {
+      position: fixed; top: 12px; left: 12px; z-index: 10;
+      width: 248px; max-width: calc(100vw - 24px);
+      background: rgba(8, 12, 22, 0.78); backdrop-filter: blur(10px);
+      border: 1px solid rgba(148, 163, 184, 0.24); border-radius: 10px;
+      padding: 11px 12px; font-size: 12px; line-height: 1.35;
+      transition: opacity 0.2s ease;
+    }
+    #panel h1 { font-size: 13px; font-weight: 700; letter-spacing: 0.02em; color: #f8fafc; margin-bottom: 2px; }
+    #panel .sub { font-size: 11px; color: #94a3b8; margin-bottom: 9px; }
+    .row { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 6px; }
+    button {
+      background: rgba(30, 41, 59, 0.85); color: #e2e8f0;
+      border: 1px solid rgba(148, 163, 184, 0.28); border-radius: 6px;
+      padding: 6px 8px; font-size: 11px; font-weight: 600; cursor: pointer;
+    }
+    button:hover { background: rgba(51, 65, 85, 0.92); }
+    button.on { background: rgba(245, 158, 11, 0.22); border-color: rgba(251, 191, 36, 0.75); color: #fef3c7; }
+    button.good { background: rgba(16, 185, 129, 0.22); border-color: rgba(52, 211, 153, 0.72); color: #d1fae5; }
+    #stats {
+      margin-top: 8px; padding-top: 7px; border-top: 1px solid rgba(148, 163, 184, 0.2);
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 10.5px; color: #cbd5e1;
+      white-space: pre-line;
+    }
+    #legend {
+      position: fixed; right: 12px; bottom: 12px; z-index: 10; display: none;
+      background: rgba(8, 12, 22, 0.82); border: 1px solid rgba(148, 163, 184, 0.25);
+      border-radius: 8px; padding: 6px 9px; font-size: 10.5px; color: #e2e8f0;
+    }
+    #legend span { display: inline-flex; align-items: center; gap: 4px; margin-right: 9px; }
+    #legend i { display: inline-block; width: 9px; height: 9px; border-radius: 2px; }
+    @media (max-width: 600px) {
+      #panel { top: 8px; left: 8px; width: 208px; padding: 8px 9px; }
+      #panel .sub { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <div id="panel">
+    <h1>Many Shadows · Paged Atlas</h1>
+    <div class="sub">50 lamps &amp; headlights · cached PCSS contact-hardening</div>
+    <div class="row">
+      <button id="btnShadows" class="on">Shadows: On</button>
+      <button id="btnTier">Tier: High (50)</button>
+    </div>
+    <div class="row">
+      <button id="btnFreeze">Traffic: Live</button>
+      <button id="btnAtlas">Atlas: Hidden</button>
+    </div>
+    <div id="stats">Initializing WebGPU…</div>
+  </div>
+  <div id="legend">
+    <span><i style="background:#f59e0b"></i>Cached (0 redraw)</span>
+    <span><i style="background:#22c55e"></i>Baked</span>
+    <span><i style="background:#38bdf8"></i>Moving</span>
+  </div>
+  <script type="module" src="./main.ts"></script>
+</body>
+</html>

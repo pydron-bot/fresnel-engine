@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Fresnel · Glass, Ice &amp; Crystal</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { width: 100%; height: 100%; overflow: hidden; background: #0c121e; font-family: system-ui, -apple-system, sans-serif; color: #f8fafc; }
+    canvas { display: block; width: 100%; height: 100%; }
+    #panel {
+      position: fixed; top: 12px; left: 12px; z-index: 10;
+      width: 262px; max-width: calc(100vw - 24px);
+      background: rgba(10, 14, 24, 0.80); backdrop-filter: blur(10px);
+      border: 1px solid rgba(148, 163, 184, 0.25); border-radius: 10px;
+      padding: 11px 12px; font-size: 12px; line-height: 1.35;
+      transition: opacity 0.2s ease;
+    }
+    #panel h1 { font-size: 13px; font-weight: 700; margin-bottom: 2px; }
+    #panel .sub { font-size: 11px; color: #cbd5e1; margin-bottom: 8px; }
+    .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; margin-bottom: 7px; }
+    .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; margin-bottom: 7px; }
+    .lblRow { display: flex; justify-content: space-between; font-size: 11px; margin-bottom: 2px; color: #e2e8f0; }
+    input[type="range"] { width: 100%; accent-color: #38bdf8; margin-bottom: 7px; cursor: pointer; }
+    button {
+      background: rgba(30, 41, 59, 0.88); color: #e2e8f0;
+      border: 1px solid rgba(148, 163, 184, 0.28); border-radius: 6px;
+      padding: 5px 6px; font-size: 11px; font-weight: 600; cursor: pointer;
+    }
+    button:hover { background: rgba(51, 65, 85, 0.95); }
+    button.on { background: rgba(56, 189, 248, 0.26); border-color: rgba(125, 211, 252, 0.84); color: #e0f2fe; }
+    #stats {
+      margin-top: 6px; padding-top: 6px; border-top: 1px solid rgba(148, 163, 184, 0.22);
+      font-family: ui-monospace, Menlo, monospace; font-size: 10px; color: #cbd5e1; white-space: pre-line;
+    }
+    @media (max-width: 600px) {
+      #panel { top: 8px; left: 8px; width: 220px; padding: 8px 9px; }
+      #panel .sub { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <div id="panel">
+    <h1>Glass, Ice &amp; Crystal</h1>
+    <div class="sub">Beer-Lambert green · dispersion · double-pane · caustics</div>
+    <div class="grid3" id="sceneBtns">
+      <button data-scene="bar" class="on">Bar Shelf</button>
+      <button data-scene="stained">Stained</button>
+      <button data-scene="lake">Frozen Lake</button>
+    </div>
+    <div class="grid2">
+      <button id="btnOpt" class="on">Optical: On</button>
+      <button id="btnAuto">Sweep Sun</button>
+    </div>
+    <div class="lblRow"><span>Sun Angle</span><span id="sunLbl">18°</span></div>
+    <input id="sunSlider" type="range" min="-55" max="55" step="1" value="18" />
+    <div class="lblRow"><span>Thickness</span><span id="thLbl">1.15×</span></div>
+    <input id="thSlider" type="range" min="0.4" max="2.4" step="0.05" value="1.15" />
+    <div id="stats">Loading WebGPU…</div>
+  </div>
+  <script type="module" src="./main.ts"></script>
+</body>
+</html>
