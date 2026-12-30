@@ -2,6 +2,63 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-30 — Job 269 Step 1 DONE · City Phone WGSL Analysis (`origin/main` `2ffa4341e`, awaiting `rc.111`)
+
+Read-only breakdown of `examples/public/assets/curbside/shaders/phone.json` (`version: 1`, deduplicated `{ lines: 31,875, codes: 426, layouts: 128, pipelines: 345 }`). **`rc.111` is not on `origin/main` yet** (`2ffa4341e` = `9.0.0-rc.110`), so branching `feat/lean-shaders` waits for `rc.111`.
+
+### City Phone Totals (`157` pipelines, `4,191,517` WGSL chars)
+- **VS:** `638,438` c (`15.2%`) · **FS:** `3,553,079` c (`84.8%`: `main()` `1,767,908` c `42.2%`, helper fns `836,347` c `20.0%`, header/structs/bindings `948,824` c `22.6%`)
+- **By bucket:**
+  - `feStreetLight` city PBR (`60` pipelines): **`3,109,248` c (`74.2%`, avg `51,821` c!)**
+  - Other opaque `rgba16float` (`27` pipelines): `539,838` c (avg `19,994` c — incl. 4 skinned `35.7–38.4K` c + 8 PBR `30.3–35.4K` c)
+  - Transparent + blend (`50` pipelines): `436,391` c (avg `8,728` c — incl. `pi=111/110` `36.7K` c each `fxHash` sky/atmosphere!)
+  - Post / UI `rgba8unorm` (`20` pipelines): `106,040` c (avg `5,302` c — incl. `pi=154` `21.7K` c post-grade)
+- **Structural overhead across ALL 157 City pipelines:**
+  - `var<private>` decls: **`751,236` c (`17.9%`)**
+  - `nodeVar` / `nodeUniform` / `nodeVarying` identifier length: `702,070` c (`16.7%`)
+  - Repeated WGSL lines in `≥ 50` of 60 PBR shaders: **`731,707` c** (`≥ 30`: **`932,212` c**)
+  - `struct` blocks: `324,598` c (`7.7%`) · whitespace/tabs/parens: `275,356` c (`6.6%`) · `@binding` lines: `87,470` c (`2.1%`)
+- **Feature presence (`157` City phone pipelines):** `feStreetLight` `60`, `feHeadlightTerm` `60`, `feSirenWash` `60`, `feBlastFlash` `60`, `fePowerAt` `63`, `PMREM×4` (`getFace`/`getUV`/`roughnessToMip`) `70`, `dfgSafe` `68`, `vWorldLift` `57`, `vogelDiskSample` shadow PCF `43`, `discard` cut/dither `26`, `feWorldNoiseUv` `12`, `clearcoat`/`evalIridescence` `4`, `mx_perlin` `4`, **fog `0`**.
+- **Top duplicated helper functions (total chars across City pipelines):** `feHeadlightTerm` **`213,420` c** (`60× 3,557` — written as TSL `Fn`, NOT handwritten `wgslFn`, AND loops `i < 6` on phone!), `feStreetLight` `109,440` c (`60× 1,824`), `getUV` `75,740` c (`70× 1,082`), `getFace` `65,240` c (`70× 932`), `fePowerAt` `62,937` c (`63× 999`), `feSirenWash` `57,480` c (`60× 958`), `roughnessToMip` `52,768` c (`68× 776`), `VS:tsl_inverse_mat3` `45,570` c (`70× 651`), `feBlastFlash` `35,220` c (`60× 587`), `V_GGX_SmithCorrelated` `22,508` c (`68× 331`), `D_GGX` `17,952` c (`68× 264`), `feLampTerm` `17,940` c (`60× 299`).
+
+### Top 20 Heaviest City Phone Pipelines (`1,316,997` c = `31.4%`; Top 60 = `3,130,856` c = `74.7%`)
+| # | `pi` | Total c (V / F) | `nodeVar` | `smp` | Material / Source Hint | Features |
+|---:|---:|---:|---:|---:|---|---|
+| 1 | 108 | **98,096** (4,678 / 93,418) | 438 | 87 | `curbside-island-ground` (`islandGround.ts`) | cityLight/lamps, headlights, sirens, blasts, outage, cut/dither, lift, **`noise×68`**, shadowPCF, PMREM×4 |
+| 2 | 105 | **93,260** (4,275 / 88,985) | 359 | 42 | paving/roads + nat asphalt + puddles (`pavingNative.ts`/`puddles.ts`) | cityLight/lamps, headlights, sirens, blasts, outage, wet/puddles, **`noise×32`**, shadowPCF, PMREM×4, natRoad, wear |
+| 3 | 38 | **87,225** (4,872 / 82,353) | 423 | 24 | breachable walls, `v16` (`breachScars.ts`) | cityLight/lamps, headlights, sirens, blasts, outage, cut/dither, lift, `noise×5`, shadowPCF, PMREM×4, breach |
+| 4 | 107 | **78,370** (4,020 / 74,350) | 339 | 54 | `curbside-paving-walks` (`islandPaving.ts`/`puddles.ts`) | cityLight/lamps, headlights, sirens, blasts, outage, wet/puddles, **`noise×43`**, shadowPCF, PMREM×4 |
+| 5 | 47 | **77,270** (8,901 / 68,369) | 339 | 36 | instanced vehicles (`carShading.ts`) | cityLight/lamps, headlights, sirens, blasts, outage, lift, shadowPCF, PMREM×4, `carParts` (`vCarPartKind` ×55) |
+| 6 | 60 | **76,531** (8,130 / 68,401) | 339 | 36 | hero vehicle + decals (`carShading.ts`) | cityLight/lamps, headlights, sirens, blasts, outage, lift, shadowPCF, PMREM×4, `carParts` |
+| 7 | 106 | **71,748** (4,136 / 67,612) | 284 | 27 | road surface + wear (`streetWear.ts`/`roadSurfaceDetail.ts`) | cityLight/lamps, headlights, sirens, blasts, outage, **`noise×17`**, shadowPCF, PMREM×4, natRoad, wear |
+| 8 | 39 | **71,121** (4,930 / 66,191) | 336 | 22 | breachable walls/props, `v8` (`breachScars.ts`) | cityLight/lamps, headlights, sirens, blasts, outage, cut/dither, lift, `noise×3`, shadowPCF, PMREM×4, breach |
+| 9 | 77 | **67,448** (4,661 / 62,787) | 297 | 34 | `curbside-island-walls` (`islandBuildings.ts`) | cityLight/lamps, headlights, sirens, blasts, outage, lift, **`noise×20`**, shadowPCF, PMREM×4 |
+| 10 | 101 | **62,918** (4,439 / 58,479) | 273 | 13 | clearcoat + iridescence PBR `[v12,v12]` | cityLight/lamps, headlights, sirens, blasts, outage, lift, shadowPCF, PMREM×4, **iridescence, clearcoat** |
+| 11 | 30 | **61,170** (4,653 / 56,517) | 248 | 21 | world-noise + `islHash` PBR | cityLight/lamps, headlights, sirens, blasts, outage, lift, `noise×11`, shadowPCF, PMREM×4 |
+| 12 | 79 | **58,373** (5,661 / 52,712) | 251 | 12 | world-noise + see-through cut PBR | cityLight/lamps, headlights, sirens, blasts, outage, cut/dither, lift, `noise×2`, shadowPCF, PMREM×4 |
+| 13 | 99 | **56,261** (4,139 / 52,122) | 243 | 8 | clearcoat + iridescence PBR `[v12,v12]` | cityLight/lamps, headlights, sirens, blasts, outage, lift, PMREM×4, **iridescence, clearcoat** |
+| 14 | 54 | **53,545** (6,344 / 47,201) | 225 | 11 | vehicle body/trim (`carShading.ts`) | cityLight/lamps, headlights, sirens, blasts, outage, lift, shadowPCF, PMREM×4, `carParts` |
+| 15 | 103 | **52,112** (4,225 / 47,887) | 239 | 8 | clearcoat PBR `[v12,v12]` | cityLight/lamps, headlights, sirens, blasts, outage, lift, PMREM×4, **clearcoat** |
+| 16 | 65 | **51,425** (5,384 / 46,041) | 218 | 5 | opaque city PBR `[v12,v12,i12,v8,i16]` | cityLight/lamps, headlights, sirens, blasts, outage, lift, PMREM×4 |
+| 17 | 102 | **50,720** (4,073 / 46,647) | 233 | 8 | clearcoat PBR `[v12,v12]` | cityLight/lamps, headlights, sirens, blasts, outage, lift, PMREM×4, **clearcoat** |
+| 18 | 37 | **50,343** (4,511 / 45,832) | 220 | 15 | see-through cut PBR `[v12,v8,v12,v12]` | cityLight/lamps, headlights, sirens, blasts, outage, cut/dither, lift, shadowPCF, PMREM×4 |
+| 19 | 66 | **50,024** (5,555 / 44,469) | 216 | 11 | opaque city PBR `[v12,v12,i12,i16]` | cityLight/lamps, headlights, sirens, blasts, outage, lift, shadowPCF, PMREM×4 |
+| 20 | 69 | **49,037** (5,475 / 43,562) | 210 | 10 | instanced see-through cut PBR `[v12,v12,i12]` | cityLight/lamps, headlights, sirens, blasts, outage, cut/dither, lift, shadowPCF, PMREM×4 |
+
+### Cross-Map Recompilation & Pipeline Duplicates
+- **Every map compiles its own unique `96K–125K` c `islGroundGlow` / `feNatRoad` / `islGlow` shaders** (`sterling` `141` / `3.53M`, `19` unique incl. `101.8K` + `99.3K` + `76.7K`; `palmera` `143` / `3.66M`, `24` unique incl. `124.6K` + `119.5K`; `lowkey` `133` / `3.27M`, `13` unique; `northridge` `132` / `3.40M`, `17` unique; `northpass` `144` / `3.85M`, `27` unique). Parameterizing map differences via uniforms will cut travel compiles sharply too.
+- **Exact VS+FS duplicate pairs (`7`):** `4:5` (depth write/compare), `74:223` / `74:224` / `270:271` (alpha vs additive blend), `219:220` (depthWrite), `36:37` / `32:33` (`cullMode: none` vs `back`).
+- **Numeric-only duplicate FS (`1` extra large):** `pi=55,78` (`38,932` c each).
+- **Exact `(fmt|blend|cull|dw|attr)` state groups:** **`60` extra pipelines** (`19×` `rgba16float|OPQ|back|dw|v12,v12`, `8×` `v12,v12,i12`, `5×` `v12,v8,v12,v12`, `4×` `v12,v12,v12`).
+
+### Planned Cuts on `feat/lean-shaders` (once `rc.111` lands)
+1. Rewrite `feHeadlightTerm` as a compact `wgslFn` (~`600` c instead of `3,557` c TSL `Fn`, saving `~178K` c alone!) and specialize phone-tier `worldLight.ts` (drop unshown outage/siren/blast/headlight branches or wrap in a single compact `wgslFn` + 3 headlight slots instead of 6).
+2. Factor repeated `feWorldNoiseUv` fBM octave sequences (`68×` in `islandGround.ts`, `43×` in `islandPaving.ts`, `32×` in `pavingNative.ts`, `20×` in `islandBuildings.ts`) into a single WGSL helper `fn feFbm3(...)` + drop phone-invisible fine octaves (`~300K–500K` c + major `nodeVar`/ALU win!).
+3. Drop `clearcoat` / `evalIridescence` (`pi=99,101,102,103`, `222K` c) on phone tier.
+4. Collapse `vCarPartKind` repeated `if` chains in `carShading.ts` (`pi=47,60,54`) into one `wgslFn` / `select` lookup.
+5. Check `shadowPCF` (`vogelDiskSample`, `43` pipelines), `PMREM×4` (`70` pipelines), and sky `pi=110/111` (`73K` c) for clean phone-tier simplifications without changing look (`npm run test:visual`).
+6. Consolidate duplicate material variants across the `19×`/`8×`/`5×`/`4×` identical-state groups to hit **`≤ 120` pipelines** (from `157`) and **`≤ 2.1M` chars** (from `4.19M`), rewrite `phone.json`, run `npm run test:curbside:shaders` and `node scripts/curbside-beach.mjs --map=city --cross=sterling --hold=0.03 --budget`.
+
 ## 2026-12-30 — Cron 16 (`8620b08c9`) · Starting Job 269 analysis while awaiting `rc.111`
 
 Fetched `origin/wip/tether-notes` **`8620b08c9`** (*Job 269, half the shader code; the shader book rule*) and `origin/main` **`2ffa4341e`** (`9.0.0-rc.110` — night drive loading bar).
