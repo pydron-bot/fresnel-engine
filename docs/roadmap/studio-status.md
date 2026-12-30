@@ -1,5 +1,11 @@
 # Studio work log
 
+## 103 · Phone preview before download · feat/studio-own-rehearsal · bc9b59db
+
+- [Touch steps](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-own-rehearsal/docs/roadmap/studio-publishing.md#play-before-sending-a-link). In Publish game choose a preset, then Try on phone. Rotate while driving, restart from the title, return to the same file list and download. From 379cd767, independent of Job 100. Checked the two tips with git merge-tree after moving a guide section. They combine cleanly.
+- Examples typecheck passed with a 6 GiB Node heap. All 33 export, mission and director tests passed. scripts/studio-rehearsal-smoke.mjs passed on software Chromium touch. Checked 390 × 844 and 844 × 390, real pad taps in the scaled frame, viewport rotation, a simulated start failure and recovery, isolated origin, retained file list and downloads of all three formats. Local screens 103-start/cover.png, drive.png and wide.png.
+- A local preview uses the single-file player with the chosen export data and settings. It cannot check an actual host, installation, saved progress or device speed. The test forced the scene copy to fail at Play. Denying graphics directly didn't reliably trigger the error screen, so actual device loss in the preview is unverified.
+
 ## 103 · Choice · feat/studio-own-rehearsal
 
 A game can play well in Studio while the exported player hides controls on a narrow screen. A maker should be able to check both orientations before sending anyone a link. I'll add a local rehearsal to Publish game so they can try the actual player, rotate it, restart and return to the same download.
