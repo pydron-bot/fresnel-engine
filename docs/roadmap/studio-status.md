@@ -1,5 +1,11 @@
 # Studio work log
 
+## 96 · Mơ feat/family-life · 0429d539 on 3d6a02b2
+
+- Kept the first day's broth, the upstairs photo and the conversations. Dad works on days one and two. I moved Mom's day-two visit from the guest room to the other office chair. Both laptops are in the same furniture batches as the table. The parents type at different rhythms and look up. Nana slows the spoon and Paps pauses his pencil as Ella approaches. Room entry gets a glance, a wall blocks it. No new lines. I chose typing and coloring from the alternatives.
+- Studio now distinguishes left and right chairs. Type is a seated move for the parents. Older Sit schedules still work. See docs/family-life.md.
+- Typecheck, build and 17 focused tests passed. The walk checks cover all three days, every person and every interaction. New tests sample the wrists and switch between legacy and new schedules. Production mo-train-smoke passed in software WebGPU and WebGL 2 at 844 × 390 with no new pipelines. It visits by position controls. Local proofs in .studio-local/96-gl and 96-gpu, especially desk.jpg and color.jpg. The camera can still put a doorframe partly across Nana from the kitchen entrance.
+
 ## 104 · Mơ feat/older-ella-models · 32c52961 for art review
 
 [All six ages at true height, front and side](https://github.com/pydron-bot/mo-game/blob/feat/older-ella-models/docs/art/ella-lineup.jpg) · [Ella and her parents](https://github.com/pydron-bot/mo-game/blob/feat/older-ella-models/docs/art/older-family.jpg) · [Measurements and review steps](https://github.com/pydron-bot/mo-game/blob/feat/older-ella-models/docs/older-family.md)
