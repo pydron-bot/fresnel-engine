@@ -1,5 +1,9 @@
 # Studio work log
 
+## 76 · Mom 50c54b59 · starting Grandma
+
+[One commit](https://github.com/pydron-bot/mo-game/commit/50c54b59a52b771557abaaa35f188b96490bc54b) for the profile, temple and rear waves, and lower collar. The two profiles and rear are in pairs.jpg in the same script. Typecheck, eight tests and both software browser passes succeeded. Close 29,580 triangles, play 11,816, four draws. The profile is rounder. The chin still differs by about 23 pixels at 512 from the small profile reference. Next Grandma, then Job 77 on feat/child-moves-2 before Dad.
+
 ## 76 · Mom on 0.8.0 · 80bf279b
 
 Merged 9961de64 into feat/family-models. I verified the sheet matches 2da6e2eb byte for byte. [The updated review](https://github.com/pydron-bot/mo-game/commit/80bf279bb0911de8ba5a7e97e2b488cf5795d65d) opens the approved drawing directly at `/src/people/family.html?pairs`. The script uses it too. No file picker or old revision needed.
