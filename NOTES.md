@@ -6,7 +6,20 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
-## 2026-12-30 · newest · ENGINE FIRST: Jobs 269, 271 to 277. Mơ and the night drive rest
+## 2026-12-30 · newest · three.js r188: the owner says go. Order: 269, 271, 277, 272, 263, 273, 274, 275, 276
+
+**Job 277 moves up**, right after the seven pages, because HDR (272) and the dense scenery (263) build on three's insides and shouldn't be made twice.
+
+`feat/three-188`, from the newest `main`, and nothing else on the branch:
+1. Read the release notes and migration guide of r187 and r188. Then a list of every place where we reach into three's insides or mend it (search for `backend`, `_nodes`, `getRenderCacheKey`, `sharedPipelines`, `keptPipelines`, `installGpuLeakWorkarounds`, `lateLinks`, `shaderBook`): still needed, changed, or fixed by three itself. Take out what three mends now.
+2. `three` and `@types/three` together, exact versions, also in the peer range, the starter, the docs and what Studio publishes.
+3. Every picture of `npm run test:visual` on both renderers. A changed picture needs its reason; no limit is raised to get green.
+4. All games, all feature pages, Studio: no error, no warning that wasn't there. P1000 times and compile times for the City, the night drive, the planet and Storm Rescue, before and after, and download size.
+5. Curbside's shader book is written again (every shader changes) and `npm run test:curbside:shaders` is green.
+6. If r188 makes something worse on the phone, stop and say what; a newer patch release or a mend of ours decides then.
+Mơ stays on its engine version until this is on `main`.
+
+## 2026-12-30 · ENGINE FIRST: Jobs 269, 271 to 277. Mơ and the night drive rest
 
 **The owner's word, December 30: complete and ship everything that was asked of the engine, before any more work on games.** Only Curbside's trouble on the iPhone goes on. The whole list, with branches: `docs/roadmap/requested-features.md` on `wip/release-112`. This order replaces every earlier one.
 
