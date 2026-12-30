@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover" />
+  <title>Night Drive — I-44</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { width: 100%; height: 100%; overflow: hidden; background: #02030a; color: #e2e8f0; font-family: system-ui, -apple-system, sans-serif; }
+    canvas { display: block; width: 100%; height: 100%; }
+    html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+    .panel {
+      background: rgba(5, 8, 18, 0.78); border: 1px solid rgba(148, 163, 184, 0.22);
+      border-radius: 12px; padding: 10px 12px; backdrop-filter: blur(8px); font-size: 12px; line-height: 1.45;
+    }
+    .controls { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+    button, select {
+      background: rgba(30, 41, 59, 0.85); color: #f1f5f9; border: 1px solid rgba(148, 163, 184, 0.3);
+      border-radius: 8px; padding: 4px 9px; min-height: 30px; font-size: 12px; cursor: pointer;
+    }
+    button:hover { background: rgba(51, 65, 85, 0.95); }
+    /* The menu folds away behind its button; on a phone it starts folded. */
+    #menuBtn {
+      position: fixed; z-index: 31; top: calc(10px + env(safe-area-inset-top)); left: calc(10px + env(safe-area-inset-left));
+      min-width: 44px; height: 44px; padding: 0 14px; border-radius: 12px; font-size: 14px; font-weight: 600;
+      background: rgba(5, 8, 18, 0.72); touch-action: manipulation;
+    }
+    #menu {
+      position: fixed; z-index: 30; top: calc(62px + env(safe-area-inset-top)); left: calc(10px + env(safe-area-inset-left));
+      width: min(430px, calc(100vw - 20px - env(safe-area-inset-left) - env(safe-area-inset-right)));
+      max-height: calc(100dvh - 72px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); overflow-y: auto; overscroll-behavior: contain;
+      font-variant-numeric: tabular-nums;
+    }
+    #menu[hidden] { display: none; }
+    #menu > .controls { display: grid; grid-template-columns: repeat(3, 1fr); }
+    #menu > .controls > * { min-width: 0; }
+    #menu > .controls > select { grid-column: span 2; }
+    #menuSound { margin-top: 12px; padding-top: 12px; border-top: 1px solid rgba(148, 163, 184, 0.18); }
+    /* (sound/ and driving/ place their boxes themselves: here the sound belongs to the menu.) */
+    #menu #soundbox { position: static !important; max-width: none !important; border: 0; padding: 0; background: none; backdrop-filter: none; }
+    #menu #soundbox input { display: block !important; flex: 1 1 90px; min-width: 74px; }
+    .touch #menu { font-size: 13px; }
+    /* Held upright, it opens below the speed. */
+    @media (max-width: 520px) { #menu { top: calc(92px + env(safe-area-inset-top)); max-height: calc(100dvh - 102px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); } }
+    .touch #menu button, .touch #menu select { min-height: 44px; padding: 6px 13px; font-size: 14px; }
+    .touch #menu .controls { gap: 8px; }
+    #stats { margin-top: 8px; color: #7c8aa0; font-size: 11px; }
+    .credit, .credit a { font-size: 11px; color: #8391a7; }
+    .credit { margin-top: 4px; }
+    #speedbox {
+      position: fixed; z-index: 9; top: calc(10px + env(safe-area-inset-top)) !important; bottom: auto !important; right: calc(10px + env(safe-area-inset-right));
+      background: rgba(5, 8, 18, 0.72); border: 1px solid rgba(148, 163, 184, 0.22); border-radius: 12px; padding: 7px 12px;
+      text-align: right; pointer-events: none; font-variant-numeric: tabular-nums;
+    }
+    #mph { font-size: 24px; font-weight: 700; color: #f8fafc; line-height: 1; }
+    #exitline { font-size: 11px; color: #94a3b8; margin-top: 3px; }
+    #prompt {
+      position: fixed; bottom: 52px; left: 50%; transform: translateX(-50%);
+      background: rgba(12, 18, 34, 0.88); border: 1px solid rgba(56, 189, 248, 0.45);
+      border-radius: 999px; padding: 9px 18px; font-size: 13px; font-weight: 600;
+      color: #f8fafc; z-index: 25; pointer-events: none; display: none;
+    }
+    .touch #prompt { padding: 14px 20px; }
+    #fillBtn {
+      position: fixed; z-index: 26; left: 50%; top: calc(46% - 66px); transform: translateX(-50%); min-width: 130px; height: 54px;
+      border-radius: 999px; font-size: 16px; font-weight: 700; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+    }
+    .touch canvas { touch-action: none; }
+    #loading {
+      position: fixed; inset: 0; background: #02030a; display: flex; align-items: center; justify-content: center;
+      color: #cbd5e1; font-size: 14px; z-index: 50; letter-spacing: 0.04em; text-align: center; padding: 24px;
+    }
+    .fleet-lbl {
+      position: fixed; transform: translate(-50%, 0); pointer-events: none; z-index: 20;
+      font-size: 11px; font-weight: 600; color: #f1f5f9; background: rgba(8, 12, 22, 0.80);
+      border: 1px solid rgba(148, 163, 184, 0.30); border-radius: 4px; padding: 2px 6px; white-space: nowrap;
+    }
+  </style>
+</head>
+<body>
+  <div id="loading"><div>Loading I-44 corridor (St. Louis → Springfield)…<div class="credit">Map data © OpenStreetMap contributors, Overture Maps Foundation</div></div></div>
+  <div id="prompt"></div>
+  <button id="menuBtn" aria-controls="menu" aria-expanded="true">☰ Menu</button>
+  <div id="menu" class="panel" role="group" aria-label="Menu">
+      <div><strong>NIGHT DRIVE · I-44</strong> <span id="backend" style="color:#38bdf8"></span></div>
+      <div class="controls">
+        <select id="startSel" title="Jump to exit">
+          <option value="292">St. Louis · Start (MP 292)</option>
+          <option value="275">Kirkwood · I-270 (MP 275)</option>
+          <option value="247">Union · Exit 247 (US 50)</option>
+          <option value="242">St. Clair W · Exit 242 (MO AH)</option>
+          <option value="240">St. Clair · Exit 240 (MO 47)</option>
+          <option value="239">St. Clair · Exit 239 (MO 30)</option>
+          <option value="225">Sullivan · Exit 225</option>
+          <option value="208">Cuba · Exit 208 (MO 19)</option>
+          <option value="195">St. James Town · Exit 195</option>
+          <option value="185">Rolla · Exit 185 (MO E)</option>
+          <option value="159">Waynesville · Exit 159</option>
+          <option value="130">Lebanon · Exit 130 (MO 32)</option>
+          <option value="100">Marshfield · Exit 100</option>
+          <option value="84">Glimmerjack's · Exit 84</option>
+        </select>
+        <button id="dirBtn">Dir: WB (X)</button>
+        <select id="vehSel" title="Choose drivable vehicle">
+          <option value="sedan">Sedan</option>
+          <option value="pickup">Pickup</option>
+          <option value="semi">Semi + 53ft</option>
+          <option value="motorcycle">Motorcycle</option>
+        </select>
+        <button id="camBtn">View: Eye (V)</button>
+        <button id="beamBtn">Beam: Low (H)</button>
+        <button id="moonBtn">Moon: Full (N)</button>
+        <button id="rainBtn">Rain: Off (R)</button>
+        <button id="autoBtn">Auto: On (T)</button>
+      </div>
+      <div id="menuSound"></div>
+      <div id="stats">initializing…</div>
+      <div class="credit">Map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>, <a href="https://overturemaps.org" target="_blank" rel="noopener">Overture Maps Foundation</a> · businesses are made up</div>
+  </div>
+  <button id="fillBtn" style="display:none">Fill</button>
+  <div id="speedbox">
+    <div id="mph">70 mph</div>
+    <div id="exitline">I-44 W · MP 246.6</div>
+    <div id="fuelline" style="font-size:11px;color:#38bdf8;margin-top:2px;">FUEL 52.0 / 65 L</div>
+  </div>
+  <script type="module" src="./main.ts"></script>
+</body>
+</html>

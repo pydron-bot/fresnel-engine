@@ -284,3 +284,97 @@ describe('a change of level in play', () => {
     expect(p.settings.exposure).toBe(1.1);
   });
 });
+
+describe('a phone on a level too heavy for it', () => {
+  const kept = (m: ReturnType<typeof machine>) => JSON.parse(m.kept.get('curbside.quality')!) as { choice: string; inPlay?: string };
+  const onHigh = (m: ReturnType<typeof machine>) => {
+    m.open().choose('high');
+    const q = m.open();
+    expect(q.start()).toBe('high');
+    q.playing();
+    return q;
+  };
+
+  it('goes back to Automatic after the page was taken in the middle of play, and says so once', () => {
+    const m = machine('phone');
+    onHigh(m).frame(40, 'high', 1, true);
+    const next = m.open();
+    expect(next.start()).toBe('phone');
+    expect(next.choice).toBe('auto');
+    expect(next.takeNews()).toContain('High was too much');
+    expect(next.takeNews()).toBeNull();
+    expect(next.line('phone')).toContain('High was too much');
+    expect(next.report).toBe('chosen auto, starts on phone, was closed in play on high last time');
+    next.playing();
+    expect([m.open().start(), kept(m).inPlay]).toEqual(['phone', undefined]);
+  });
+
+  it('keeps the choice when the page was left, hidden or closed by the player', () => {
+    const m = machine('phone'), q = onHigh(m);
+    expect(kept(m).inPlay).toBe('high');
+    q.hidden();
+    expect(kept(m).inPlay).toBeUndefined();
+    q.shown();
+    expect(kept(m).inPlay).toBe('high');
+    q.hidden();
+    const next = m.open();
+    expect([next.start(), next.choice, next.takeNews()]).toEqual(['high', 'high', null]);
+  });
+
+  it('counts a lost graphics device, and a level changed to in play', () => {
+    const m = machine('phone'), q = onHigh(m);
+    q.lost();
+    q.hidden();
+    expect(m.open().start()).toBe('phone');
+    const n = machine('phone'), r = n.open();
+    r.start();
+    r.playing();
+    expect(kept(n).inPlay).toBeUndefined();
+    r.choose('medium');
+    r.frame(20, r.settle()!, 1, true);
+    expect(n.open().start()).toBe('phone');
+  });
+
+  it('may be chosen again, and starting on the own level after two failed starts is no heavy level', () => {
+    const m = machine('phone');
+    onHigh(m);
+    m.open().start();
+    expect(onHigh(m).choice).toBe('high');
+    const n = machine('phone');
+    n.open().choose('ultra');
+    n.open().start();
+    n.open().start();
+    const q = n.open();
+    expect(q.start()).toBe('phone');
+    q.playing();
+    expect([kept(n).inPlay, kept(n).choice]).toEqual([undefined, 'ultra']);
+  });
+
+  it('says that a chosen level is heavy, once, and nothing where it runs well or on Automatic', () => {
+    const run = (home: QualityTier, choice: QualityChoice, ms: number) => {
+      const m = machine(home);
+      m.open().choose(choice);
+      const q = m.open(), tier = q.start();
+      q.playing();
+      const said: string[] = [];
+      for (let t = 0; t < 120_000; t += ms) {
+        q.frame(ms, tier, 1, true);
+        const news = q.takeNews();
+        if (news) said.push(news);
+      }
+      return said;
+    };
+    expect(run('phone', 'high', 40)).toEqual(['High is heavy for this device: 25 pictures a second. Smoother: Settings, Picture quality, Automatic.']);
+    expect([run('phone', 'high', 16.7), run('phone', 'auto', 40), run('high', 'ultra', 40)]).toEqual([[], [], []]);
+  });
+
+  it('leaves a computer alone: it has more than one window, and the memory', () => {
+    const m = machine('high');
+    m.open().choose('ultra');
+    const q = m.open();
+    q.start();
+    q.playing();
+    q.frame(30, 'ultra', 1, true);
+    expect(m.open().start()).toBe('ultra');
+  });
+});

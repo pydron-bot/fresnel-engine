@@ -67,13 +67,18 @@ export function measure(page, png) {
 
 export const isBlank = (m) => m.colours < BLANK.colours && m.spread < BLANK.spread;
 
-export async function checkScene(page) {
-  const found = await page.evaluate(() => {
+// A page drawn entirely in Canvas 2D must name its canvas explicitly. A game HUD
+// must never substitute for a missing or blank WebGPU or WebGL scene.
+export async function checkScene(page, canvas2d) {
+  const found = await page.evaluate((selector) => {
     const seen = window.__scene;
     // The one the game is played on: the biggest in view.
     let best = null;
     let area = 0;
-    for (const c of seen?.canvases ?? []) {
+    const canvases = selector
+      ? Array.from(document.querySelectorAll(selector)).filter((c) => c instanceof HTMLCanvasElement && c.getContext('2d'))
+      : seen?.canvases ?? [];
+    for (const c of canvases) {
       const r = c.getBoundingClientRect();
       const w = Math.min(r.right, innerWidth) - Math.max(r.left, 0);
       const h = Math.min(r.bottom, innerHeight) - Math.max(r.top, 0);
@@ -85,10 +90,15 @@ export async function checkScene(page) {
       }
     }
     return { lost: seen?.lost ?? null, clip: best };
-  });
+  }, canvas2d);
   if (found.lost) return { state: 'lost', why: found.lost };
   if (!found.clip) return { state: 'none' };
-  const style = await page.addStyleTag({ content: '*{visibility:hidden!important}[data-scene-check]{visibility:visible!important}' });
+  // Transparent gaps in a 2D drawing must not reveal the page behind it,
+  // especially in the deliberately blacked-out smoke run.
+  const backdrop = canvas2d ? 'background:black!important;' : '';
+  const style = await page.addStyleTag({
+    content: '*{visibility:hidden!important}[data-scene-check]{visibility:visible!important;' + backdrop + '}',
+  });
   try {
     const png = await page.screenshot({ clip: found.clip, timeout: 240_000 });
     const m = await measure(page, png);
@@ -114,6 +124,21 @@ async function selfTest() {
   ];
   let failed = 0;
   try {
+    const spectrum = await browser.newPage({ viewport: { width: 640, height: 360 } });
+    await watchScene(spectrum);
+    await spectrum.goto('data:text/html,<body style="margin:0"><canvas width=640 height=360 id=spectrum></canvas></body>');
+    await spectrum.evaluate(() => {
+      const g = document.querySelector('canvas').getContext('2d');
+      g.fillStyle = 'orange';
+      g.fillRect(0, 180, 640, 180);
+    });
+    const states = [(await checkScene(spectrum)).state, (await checkScene(spectrum, '#spectrum')).state];
+    await spectrum.addStyleTag({ content: 'canvas { filter: brightness(0) }' });
+    states.push((await checkScene(spectrum, '#spectrum')).state);
+    const correct = states.join() === 'none,drawn,blank';
+    console.log(correct ? 'ok' : 'FAIL', '2D spectrum as HUD, as scene and blanked', states);
+    if (!correct) failed++;
+    await spectrum.close();
     for (const [name, draw, want] of cases) {
       const page = await browser.newPage({ viewport: { width: 640, height: 360 } });
       await watchScene(page);

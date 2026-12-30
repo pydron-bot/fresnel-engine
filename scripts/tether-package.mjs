@@ -20,6 +20,9 @@ for (const file of [
   'scripts/tether-pilots.mjs',
   'examples/tethered/release.json',
   'examples/tethered/src/sim',
+  ...['doc', 'symmetry', 'geom', 'validate'].map((file) => 'examples/tethered/src/editor/' + file + '.ts'),
+  ...['file', 'publish', 'rules', 'stock'].map((file) => 'examples/studio/arenas/' + file + '.ts'),
+  'examples/studio/arenas/maps',
   'examples/tethered/src/client/roomProtocol.ts',
 ]) {
   cpSync(file, join(output, file), { recursive: true });

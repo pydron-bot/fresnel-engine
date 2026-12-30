@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+  <title>A Living Storm — Shared Wind Field — Fresnel Engine</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { width: 100%; height: 100%; overflow: hidden; background: #0f172a; color: #f1f5f9; font-family: system-ui, -apple-system, sans-serif; font-size: 12px; }
+    canvas { display: block; width: 100%; height: 100%; }
+    #panel {
+      position: fixed; top: 12px; left: 12px; width: 320px; background: rgba(9, 13, 22, 0.84);
+      border: 1px solid rgba(148, 163, 184, 0.28); border-radius: 10px; padding: 10px 12px;
+      backdrop-filter: blur(10px); z-index: 10; font-variant-numeric: tabular-nums;
+    }
+    #panel h1 { font-size: 13px; font-weight: 700; color: #f8fafc; }
+    #stats { color: #cbd5e1; font-size: 11px; margin-top: 3px; font-family: ui-monospace, monospace; line-height: 1.45; }
+    .row { display: flex; gap: 5px; flex-wrap: wrap; margin-top: 7px; align-items: center; }
+    button {
+      background: rgba(30, 41, 59, 0.92); color: #f1f5f9; border: 1px solid rgba(148, 163, 184, 0.32);
+      border-radius: 6px; padding: 4px 8px; font-size: 11px; cursor: pointer;
+    }
+    button:hover { background: rgba(51, 65, 85, 0.96); }
+    button.active { background: #2563eb; border-color: #60a5fa; color: #fff; }
+    button.danger { background: rgba(153, 27, 27, 0.85); border-color: rgba(248, 113, 113, 0.45); }
+    input[type="range"] { flex: 1; accent-color: #38bdf8; }
+    input[type="number"] { width: 64px; background: #0f172a; color: #f8fafc; border: 1px solid #475569; border-radius: 5px; padding: 3px 5px; font-size: 11px; }
+    .note { margin-top: 6px; font-size: 10.5px; color: #94a3b8; line-height: 1.35; }
+    @media (max-width: 560px) { #panel { width: calc(100vw - 24px); top: auto; bottom: 8px; } }
+  </style>
+</head>
+<body>
+  <div id="panel">
+    <h1>A Living Storm <span id="backend" style="color:#38bdf8"></span></h1>
+    <div id="stats">initializing…</div>
+    <div class="row">
+      <button id="pBreeze">Breeze</button>
+      <button id="pGale">Gale</button>
+      <button id="pStorm">Storm</button>
+      <button id="pTor" class="danger active">Tornado!</button>
+    </div>
+    <div class="row">
+      <span>Intensity</span>
+      <input id="intSlider" type="range" min="0" max="1" step="0.01" value="0.95" />
+      <span id="intVal">95%</span>
+    </div>
+    <div class="row">
+      <span>Seed</span>
+      <input id="seedInp" type="number" value="44" />
+      <button id="arrowsBtn" class="active">Wind Arrows</button>
+      <button id="resetBoxBtn">Reset Box</button>
+      <button id="phoneBtn">Phone</button>
+    </div>
+    <div class="note">One seeded <code>WindField</code> queried identically by the cloth flag, oak tree, grass meadow, loose crate, rain streaks, dust column, and tornado debris.</div>
+  </div>
+  <script type="module" src="./main.ts"></script>
+</body>
+</html>

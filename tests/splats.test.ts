@@ -8,6 +8,7 @@ import { ORDER_STEPS, orderSplats, SplatSorter } from '../src/experimental/splat
 import { half, packSplats } from '../src/experimental/splats/pack';
 import { solidSplats } from '../src/experimental/splats/solid';
 import { openScan, ScanOpener, serveScans, type WorkerScope } from '../src/experimental/splats/scan';
+import { SplatShadows } from '../src/experimental/splats/shadows';
 
 function dice(seed: number): () => number {
   return () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
@@ -207,6 +208,13 @@ describe('order', () => {
     const d = [...out].map((i) => Math.hypot(c.position[i * 3] - eye[0], c.position[i * 3 + 1] - eye[1], c.position[i * 3 + 2] - eye[2]));
     for (let i = 1; i < d.length; i++) expect(d[i]).toBeLessThanOrEqual(d[i - 1] + 0.001);
   });
+  it('still tells far things apart: a line of trees 20 times as far as the place is big', () => {
+    // Backwards in the file, half a metre apart, 100 to 200 m away, in a place of 10 m.
+    const n = 200, p = new Float32Array(n * 3), out = new Uint32Array(n);
+    for (let i = 0; i < n; i++) p[i * 3] = 100 + i * 0.5;
+    orderSplats(p, n, 0, 0, 0, 5, out, new Uint16Array(n), new Uint32Array(ORDER_STEPS));
+    expect([...out]).toEqual(Array.from({ length: n }, (_, i) => n - 1 - i));
+  });
   it('asks again only when the eye has moved, not when it turns', () => {
     let orders = 0;
     const s = new SplatSorter(some(100).position, 3, () => orders++, false);
@@ -216,6 +224,45 @@ describe('order', () => {
     expect(orders).toBe(2);
     expect(s.inWorker).toBe(false);
     s.dispose();
+  });
+  it('sorts for the last place when the eye moved while the worker was busy, and then rests', () => {
+    type Sent = { id: number; x: number; out: Uint32Array };
+    const sent: Sent[] = [], real = globalThis.Worker;
+    let worker!: { onmessage: ((e: object) => void) | null };
+    globalThis.Worker = class { onmessage = null; constructor() { worker = this; } postMessage(m: Sent): void { if (m.id) sent.push({ ...m }); } terminate(): void {} } as never;
+    const answer = (): void => worker.onmessage!({ data: { out: sent.at(-1)!.out, ms: 5 } });
+    try {
+      let orders = 0;
+      const s = new SplatSorter(new Float32Array([0, 0, 1, 0, 0, 3]), 1, () => orders++, true);
+      expect(s.busy).toBe(false);
+      expect(s.look(0, 0, 0, 0.01)).toBe(true);
+      for (let x = 1; x <= 5; x++) expect(s.look(x, 0, 0, 0.01)).toBe(false);
+      expect(sent.map((m) => m.x)).toEqual([0]);
+      // Nobody looks again from here on, as on a page that stopped drawing: one more order, for the last place, and no other.
+      answer();
+      expect(sent.map((m) => m.x)).toEqual([0, 5]);
+      expect(s.busy).toBe(true);
+      answer();
+      expect(s.busy).toBe(false);
+      for (let i = 0; i < 100; i++) expect(s.look(5, 0, 0, 0.01)).toBe(false);
+      expect([sent.length, orders, s.sorts]).toEqual([2, 2, 2]);
+      // There and back again while it sorts: the order on its way is the right one.
+      s.look(7, 0, 0, 0.01);
+      s.look(8, 0, 0, 0.01);
+      s.look(7, 0, 0, 0.01);
+      answer();
+      expect([s.busy, sent.at(-1)!.x, sent.length]).toEqual([false, 7, 3]);
+      // Asked for at any rate, as before a jump is shown, even while another one is on its way.
+      s.look(9, 0, 0, 0.01);
+      s.look(9, 0, 0, -1);
+      answer();
+      expect(s.busy).toBe(true);
+      s.look(20, 0, 0, 0.01);
+      s.dispose();
+      expect([worker.onmessage, s.busy, sent.length]).toEqual([null, false, 5]);
+    } finally {
+      globalThis.Worker = real;
+    }
   });
   it('goes on by itself when the worker is not allowed to start', () => {
     const made: { onerror?: (e: object) => void; terminate(): void }[] = [], real = globalThis.Worker;
@@ -232,6 +279,20 @@ describe('order', () => {
     } finally {
       globalThis.Worker = real;
     }
+  });
+});
+
+describe('shadows of solid things', () => {
+  it('are looked up in the same spot on WebGPU and WebGL', () => {
+    const on = (coordinateSystem: number): number[] => {
+      const shadows = new SplatShadows(64, 2), splats = { shadowMatrix: { value: new THREE.Matrix4() } };
+      shadows.render({ coordinateSystem, getRenderTarget: () => null, setRenderTarget() {}, render() {} } as never, new THREE.Vector3(1, 0, 2), splats as never);
+      // Half a meter up in the picture that the sun sees is fewer rows from its top.
+      return new THREE.Vector3(1, 0.5, 2).applyMatrix4(splats.shadowMatrix.value).toArray();
+    };
+    const gpu = on(THREE.WebGPUCoordinateSystem), gl = on(THREE.WebGLCoordinateSystem);
+    expect(gpu[1]).toBeLessThan(0.5);
+    gpu.forEach((v, i) => expect(gl[i]).toBeCloseTo(v, 6));
   });
 });
 

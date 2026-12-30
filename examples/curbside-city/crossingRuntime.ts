@@ -88,6 +88,8 @@ export interface Gate {
 export interface RoadAhead {
   /** The place being got ready, or ready; null: none. */
   begun(): WorldId | null;
+  /** True while the next place is actively using frame budget behind this one. */
+  building?(): boolean;
   /** Start on `to`, or keep at it; whatever else was being got ready is let go. */
   prepare(to: WorldId, need: Need): void;
   /** They aren't going there just now: what is done stays, and nothing more is done till {@link prepare} asks again. */

@@ -10,6 +10,7 @@ The original samples are:
 | --- | --- | --- |
 | Trail valley 3 × 3 | `world.html?world=sample` | Nine 40 m tiles, a painted trail across every border and a marker post one meter from the east border of tile 0,0. |
 | Windmill ridge 3 × 3 | `world.html?world=models` | The same valley with five windmills from one Blender GLB, stored once. One stands half a meter from the east border of tile 0,0; others are turned and scaled. They are solid and turn in Play. See [Models in worlds](#models-in-worlds). |
+| Stone garden | `world.html?world=copies` | [Vary copies](studio-copies.md) on 120 rocks in one tile. |
 | Stress | `world.html?world=stress&n=16` | n × n tiles (default 256) with about 40 props and a collider post per tile, for load and memory measurements. |
 
 Each world has its own IndexedDB slot in a separate `fresnel-worlds` database. Add `&reset` to regenerate a sample, and `&webgl` to force WebGL 2. Single-scene projects, their drafts and the classic editor at `index.html` are unchanged.

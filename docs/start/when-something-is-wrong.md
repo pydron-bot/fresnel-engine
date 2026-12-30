@@ -71,3 +71,27 @@ The console warns about "Multiple instances of Three.js being imported", and lam
 You uploaded a new version, and the game still shows the old one. A game with `offlineApp` starts from the files it has stored. It fetches the new version while you play the old one, and shows it at the next start. Open the game twice.
 
 If it stays old after that, your host may tell browsers to keep `sw.js` for a long time. Look in the host's settings for the caching of that file, and switch it off.
+
+## The buttons work over a black picture
+
+The page and the renderer can fail separately. Check the canvas rectangle after the page opens and again after rotating. A zero dimension needs a resize after layout. Check the backend badge and the first GPU error. If a lost renderer never draws again, keep the save and rebuild the view. Compare the same position in the [starter](../guides/renderer.md) on both backends.
+
+## A character sinks or floats
+
+Check the imported origin against a metre cube. Then compare the ground height at the actor's world X and Z with its collision shape. After a respawn, reset vertical velocity, water state, interpolation history and camera follow together. A correct body with an offset mesh needs a visual origin change. A displaced collider needs a simulation fix.
+
+## A tap fires twice or takes several tries
+
+Look for overlapping controls, a transparent panel above the game or two handlers on the same button. Remove decorative layers from pointer picking. Release a held action on cancellation and blur. Test with another finger holding a control. See [Input and touch](../guides/input.md).
+
+## There is no sound after returning to the game
+
+Check the audio context state during a tap. Resume it from the handler and play a single dry effect. If that works, check bus levels, the listener position and the distance to the source. A hidden tab may have suspended scheduling. Clear a mute left over from the pause screen.
+
+## A scene slows down on each visit
+
+Take the same route six times, recording draw calls and live resources at the start of each lap. Stop background loops and detach listeners. Release instance buffers, materials and render targets owned by the old view. Keep shared assets alive until the last user releases them. If resource counts stay level but pauses remain, [measure the cold and warm frames separately](../guides/measure.md).
+
+## An export is missing or a save vanished
+
+Confirm the origin and browser profile first. The development server and the published game have separate storage. Look at the storage error before trying to save again. Export the current project to a different file. Clear site data only after verifying a backup. A service worker cache of the game cannot restore the player's data.

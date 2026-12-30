@@ -1,3 +1,4 @@
+import { canonicalCoats } from './materialsShelf/coats';
 import { formatVersion, refuseNewer } from './formatVersion';
 import { canonicalGraph, type SurfaceGraph } from './shaderGraph';
 import type { SceneDocument, Surface } from './scene';
@@ -28,7 +29,7 @@ export interface MaterialPresetDocument {
 
 const HEX_COLOR = /^#[0-9a-f]{6}$/i;
 const TEXTURE_KEYS = new Set(['pattern', 'scale', 'seed', 'colorA', 'colorB', 'strength']);
-const SURFACE_KEYS = new Set(['color', 'metalness', 'roughness', 'map', 'roughnessMap', 'shader']);
+const SURFACE_KEYS = new Set(['color', 'metalness', 'roughness', 'map', 'roughnessMap', 'shader', 'coats']);
 const PRESET_KEYS = new Set(['format', 'id', 'surface']);
 const MAX_SCALE = 64;
 const MAX_SEED = 1_000_000_000;
@@ -76,6 +77,7 @@ export function validateSurface(surface: unknown): asserts surface is Surface {
   ) {
     throw Error('Invalid material');
   }
+  if (surface.coats !== undefined) canonicalCoats(surface.coats);
   if (surface.shader !== undefined) canonicalGraph(surface.shader as SurfaceGraph);
   if (surface.map !== undefined) validateTextureRef(surface.map);
   if (surface.roughnessMap !== undefined) validateTextureRef(surface.roughnessMap);
@@ -91,6 +93,7 @@ export function cloneSurface(surface: Surface): Surface {
     metalness: surface.metalness,
     roughness: surface.roughness,
   };
+  if (surface.coats !== undefined) out.coats = canonicalCoats(surface.coats);
   if (surface.shader !== undefined) out.shader = canonicalGraph(surface.shader);
   if (surface.map !== undefined) out.map = cloneTextureRef(surface.map);
   if (surface.roughnessMap !== undefined) out.roughnessMap = cloneTextureRef(surface.roughnessMap);
@@ -115,6 +118,7 @@ export function canonicalSurface(surface: Surface): Surface {
     metalness: surface.metalness,
     roughness: surface.roughness,
   };
+  if (surface.coats !== undefined) out.coats = canonicalCoats(surface.coats);
   if (surface.shader !== undefined) out.shader = canonicalGraph(surface.shader);
   if (surface.map !== undefined) out.map = canonicalTextureRef(surface.map);
   if (surface.roughnessMap !== undefined) out.roughnessMap = canonicalTextureRef(surface.roughnessMap);
@@ -130,6 +134,7 @@ export function textureRefsEqual(a?: TextureRef, b?: TextureRef): boolean {
 export function surfacesEqual(a: Surface, b: Surface): boolean {
   return (
     a.color.toLowerCase() === b.color.toLowerCase() &&
+    JSON.stringify(a.coats && canonicalCoats(a.coats)) === JSON.stringify(b.coats && canonicalCoats(b.coats)) &&
     a.metalness === b.metalness &&
     a.roughness === b.roughness &&
     JSON.stringify(a.shader && canonicalGraph(a.shader)) === JSON.stringify(b.shader && canonicalGraph(b.shader)) &&

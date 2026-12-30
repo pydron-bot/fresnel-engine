@@ -8,6 +8,9 @@
  * become smaller or some weeks have passed. It never picks Ultra, and leaves a phone on the phone's level: there how the
  * game ran is only for Settings to tell, so it is written down once, when the page is hidden, and never in play.
  *
+ * On a phone or a tablet, a level heavier than its own that ends with the page gone in the middle of play (the system
+ * takes it when memory runs out, without a word) was too much: the next start is on Automatic again, and says why.
+ *
  * Within a session the frame-time governor (`GpuBudgetGovernor`, `effectsFirst`) holds the picture smooth.
  */
 import type { QualityTier } from '../../src/index';
@@ -110,6 +113,8 @@ interface Kept {
   ran: Runs;
   /** Starts in a row that never got to play. */
   starts: number;
+  /** A level heavier than the device's own, in play and in sight right now. Still there at a start: the page was taken. */
+  inPlay?: QualityTier;
   /** Optional upward-retry state keyed by the higher tier to re-probe. */
   retry?: Retries;
 }
@@ -120,6 +125,7 @@ function keptIn(text: string | null): Kept {
     const raw = JSON.parse(text ?? 'null') as Partial<Kept> | null;
     if (QUALITY_CHOICES.includes(raw?.choice as QualityChoice)) out.choice = raw!.choice!;
     if (Number.isInteger(raw?.starts) && raw!.starts! > 0) out.starts = raw!.starts!;
+    if (raw?.inPlay && Object.hasOwn(NAMES, raw.inPlay)) out.inPlay = raw.inPlay;
     for (const t of Object.keys(NAMES) as QualityTier[]) {
       const r = raw?.ran?.[t];
       if (r && [r.ms, r.scale, r.pixels, r.at].every((v) => Number.isFinite(v) && v > 0)) out.ran[t] = { ms: r.ms, scale: r.scale, pixels: r.pixels, at: r.at, ...(r.good === true ? { good: true } : {}) };
@@ -152,9 +158,18 @@ export class PictureQuality {
   private readonly now: () => number;
   /** This start is not on the level chosen: that one didn't get to play, twice. */
   private gaveUp: QualityTier | null = null;
+  /** The level the page was taken on last time. */
+  private taken: QualityTier | null = null;
+  /** To tell the player, once. */
+  private news: string | null = null;
+  private toldSlow = false;
+  /** Play has begun; the graphics device was lost on this page. */
+  private begun = false;
+  private lostHere = false;
   /** Chosen, and Settings is still open. */
   private pending = false;
   private tier: QualityTier | null = null;
+  private started: QualityTier | null = null;
   private wait = WARM_FRAMES;
   private settling = SETTLE_MS;
   private sum = 0;
@@ -180,7 +195,8 @@ export class PictureQuality {
       try { return localStorage; } catch { return null; }
     })();
     const picture = new PictureQuality({ search: location.search, home, pixels: () => innerWidth * innerHeight * devicePixelRatio ** 2, storage });
-    document.addEventListener('visibilitychange', () => { if (document.hidden) picture.hidden(); });
+    document.addEventListener('visibilitychange', () => (document.hidden ? picture.hidden() : picture.shown()));
+    addEventListener('pagehide', () => picture.hidden());
     return picture;
   }
 
@@ -200,7 +216,7 @@ export class PictureQuality {
 
   choose(choice: QualityChoice): void {
     this.kept = { ...this.read(), choice, starts: 0 };
-    this.gaveUp = null;
+    this.gaveUp = this.taken = this.news = null;
     this.pending = true;
     this.write();
   }
@@ -215,6 +231,15 @@ export class PictureQuality {
   /** The level to start this page on. Until {@link playing}, the start counts as one that failed. */
   start(): QualityTier {
     if (this.asked) return this.asked;
+    const { inPlay } = this.kept;
+    if (inPlay) {
+      delete this.kept.inPlay;
+      if (this.heavy(inPlay)) {
+        this.taken = inPlay;
+        this.kept.choice = 'auto';
+        this.news = `${NAMES[inPlay]} was too much for this device, and the game was closed. Picture quality is on Automatic again.`;
+      }
+    }
     let level = this.level;
     const base = this.kept.choice === 'auto' ? automaticLevel(this.o.home, this.kept.ran, this.o.pixels(), this.now()) : this.kept.choice;
     if (this.kept.choice === 'auto' && level !== base && this.kept.retry?.[level]?.armed) {
@@ -230,20 +255,58 @@ export class PictureQuality {
     }
     this.kept.starts++;
     this.write();
-    return level;
+    return (this.started = level);
   }
 
   /** The start went well. */
   playing(): void {
-    if (this.asked || !this.kept.starts) return;
-    this.kept = { ...this.read(), starts: 0 };
+    if (this.asked) return;
+    this.begun = true;
+    if (this.kept.starts) {
+      this.kept = { ...this.read(), starts: 0 };
+      this.write();
+    }
+    this.shown();
+  }
+
+  /** Heavier than what this phone or tablet starts on? (A computer has the memory, and more than one window.) */
+  private heavy(tier: QualityTier): boolean {
+    const order = Object.keys(NAMES);
+    return this.o.home !== 'high' && order.indexOf(tier) > order.indexOf(this.o.home);
+  }
+
+  /** In sight, on `tier`: noted while it is a heavy one, for a page that is taken can't say so itself. */
+  shown(tier = this.tier ?? this.started): void {
+    if (!this.begun || this.asked || !tier) return;
+    const kept = this.read(), now = this.heavy(tier) ? tier : undefined;
+    if (kept.inPlay === now) return;
+    this.kept = { ...kept, inPlay: now };
     this.write();
+  }
+
+  /** The graphics device was lost: the page is about to start again, and a heavy level counts as too much. */
+  lost(): void {
+    this.lostHere = true;
+  }
+
+  /** What the player should hear, once. */
+  takeNews(): string | null {
+    const { news } = this;
+    this.news = null;
+    return news;
+  }
+
+  /** For the report. */
+  get report(): string {
+    return `${this.asked ? `address asks for ${this.asked}` : `chosen ${this.kept.choice}`}, starts on ${this.o.home}${this.taken ? `, was closed in play on ${this.taken} last time` : ''}${this.gaveUp ? `, ${this.gaveUp} didn't load twice` : ''}`;
   }
 
   /** The page is out of sight, perhaps for good: time to write. */
   hidden(): void {
-    if (!this.unwritten) return;
+    const gone = !!this.kept.inPlay && !this.lostHere;
+    if (!this.unwritten && !gone) return;
     this.kept = this.read();
+    if (gone) delete this.kept.inPlay;
     this.write();
   }
 
@@ -254,6 +317,7 @@ export class PictureQuality {
   frame(ms: number, tier: QualityTier, scale: number, counts: boolean): void {
     if (tier !== this.tier) {
       this.tier = tier;
+      this.shown(tier);
       this.last = null;
       this.settling = SETTLE_MS;
       this.sum = this.frames = this.scales = this.smoothBlockMs = 0;
@@ -279,6 +343,10 @@ export class PictureQuality {
     this.last = { ms: last ? (last.ms + ms) / 2 : ms, scale: last ? (last.scale + scale) / 2 : scale, pixels: this.o.pixels(), at: this.now() };
     this.sum = this.frames = this.scales = this.smoothBlockMs = 0;
     if (this.asked) return;
+    if (this.kept.choice !== 'auto' && this.heavy(tier) && !smooth(this.last) && !this.toldSlow) {
+      this.toldSlow = true;
+      this.news = `${NAMES[tier]} is heavy for this device: ${Math.round(1000 / this.last.ms)} pictures a second. Smoother: Settings, Picture quality, Automatic.`;
+    }
     if (ladderOf(this.o.home).length === 1) {
       // Nothing to choose from: writing blocks the frame, and stutter is what a phone can least afford.
       this.unwritten = { ...this.unwritten, [tier]: this.last };
@@ -320,6 +388,7 @@ export class PictureQuality {
     const about = choice !== 'auto' ? (home === 'phone' ? PHONE_LINES : LINES)[choice] : home === 'phone' ? 'Made for phones: the lightest and smoothest.' : 'Goes by how smoothly the game ran here.';
     if (this.asked) return `${about} This page’s address asks for ${NAMES[this.asked]} at each start.`;
     if (this.pending && level !== now) return `${about} Changes${choice === 'auto' ? ` to ${NAMES[level]}` : ''} when you close Settings.`;
+    if (this.taken) return `${about} ${NAMES[this.taken]} was too much for this device, and the game was closed.`;
     if (this.gaveUp) return `${about} ${NAMES[this.gaveUp]} didn’t finish loading twice, so this is ${NAMES[now]}.`;
     const ran = this.kept.ran[now], bit = ran && ran.scale < 0.97 ? `, ${Math.round(ran.scale * 100)}% sharp` : '';
     const here = ran ? ` ${choice === 'auto' ? `${NAMES[now]} ran` : 'Ran'} here at ${Math.min(999, Math.round(1000 / ran.ms))} pictures a second${bit}.` : choice === 'auto' && home !== 'phone' ? ` Now ${NAMES[now]}.` : '';

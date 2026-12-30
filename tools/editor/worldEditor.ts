@@ -1,3 +1,4 @@
+import { variationPanel, copySummary } from './varyCopies';
 import { EditorRaycaster } from './picking';
 import { pierWorld, framePier } from './pier';
 import { surfaceTool } from './surfaceTool';
@@ -59,7 +60,7 @@ import { ModelCatalog } from './models';
 import { ModelResidency } from './worldModels';
 import { IndexedWorldStore, deleteWorld, holdSession, listWorlds, liveSessions, sweepAbandoned } from './worldStore';
 import { WorldView } from './worldView';
-import { colliderFor, modelWorld, sampleWorld, stressWorld } from './worldSamples';
+import { colliderFor, modelWorld, sampleWorld, stoneGarden, stressWorld } from './worldSamples';
 import windmillUrl from '../../examples/public/studio-samples/trail-windmill.glb?url';
 
 import { captureGroup, grove, snap, stampGroup, transform, type GroupStamp } from './worldAuthoring';
@@ -75,7 +76,7 @@ const mib = (b: number) => Math.round((b / 1048576) * 100) / 100;
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
 /** World slots made by Import world or Save a copy. */
 const userSlot = (s: string) => /^w-[0-9a-z-]{4,40}$/.test(s);
-const BUILT_IN = ['sample', 'models', 'stress', 'pier', 'imported'];
+const BUILT_IN = ['sample', 'models', 'stress', 'pier', 'imported', 'copies'];
 
 /** A bottom sheet with large buttons: progress, confirmations and the World menu. One at a time. */
 interface SheetAction {
@@ -186,7 +187,7 @@ export async function startWorlds() {
       metrics.initialSaveMs = Math.round(created.report.ms);
     } else {
       const g0 = performance.now();
-      const s = which === 'stress' ? stressWorld(stressN) : which === 'pier' ? pierWorld() : sampleWorld();
+      const s = which === 'stress' ? stressWorld(stressN) : which === 'pier' ? pierWorld() : which === 'copies' ? stoneGarden() : sampleWorld();
       metrics.generateMs = Math.round(performance.now() - g0);
       const created = await createWorld(store, s.name, s.tiles, s.spawn);
       metrics.initialSaveMs = Math.round(created.report.ms);
@@ -233,6 +234,7 @@ export async function startWorlds() {
   const [sx, sz] = doc.manifest.spawn;
   orbit.target.set(sx, 0, sz);
   camera.position.set(sx + 26, 30, sz + 34);
+  if (which === 'copies') camera.position.set(7, 17, 17);
   if (which === 'pier')
     framePier(camera, orbit.target, canvas, () => [...doc.tiles.values()].flatMap(t => t.nodes), 20);
   orbit.update();
@@ -257,6 +259,7 @@ export async function startWorlds() {
   const modelErrors = new Map<string, string>();
   metrics.modelErrors = modelErrors.size;
   residency.subscribe((id, state) => {
+    invalidate();
     if (state === 'failed') {
       const why = residency.failed.get(id)!;
       modelErrors.set(id, why);
@@ -532,6 +535,7 @@ export async function startWorlds() {
     }
   }
   function resetPreview() {
+    view.editCopies([]);
     for (const id of selection) view.object(id)?.position.fromArray(doc.node(id)!.position);
     showSelection();
   }
@@ -578,6 +582,10 @@ export async function startWorlds() {
 
   // ---- Selection, group stamps and local collision bounds --------------------------------
   let selection: string[] = [];
+  const copyTools = variationPanel(doc, view, () => selection, (keys) => {
+    refresh(keys);
+    schedule();
+  }, notify);
   let clipboard: GroupStamp | undefined;
   const uid = () => T.MathUtils.generateUUID();
   const snapSize = () => Number(el<HTMLSelectElement>('snap').value);
@@ -588,10 +596,11 @@ export async function startWorlds() {
   multi.onclick = () => multi.setAttribute('aria-pressed', String(!multiple()));
   function showSelection() {
     invalidate();
-    selection = selection.filter((id) => !!view.object(id) && !!doc.node(id));
+    if (!play) selection = selection.filter((id) => !!view.object(id) && !!doc.node(id));
     const n = selection.length;
     const active = tool === 'move' && n > 0 && !play;
     el('selection').hidden = !active;
+    if (active) copyTools();
     el('groveControls').hidden = tool !== 'grove';
     el<HTMLButtonElement>('bounds').disabled = n !== 1;
     el('selected').textContent = n === 1 ? (doc.node(selection[0])!.name ?? 'Object') : n + ' objects';
@@ -622,6 +631,7 @@ export async function startWorlds() {
     terrain: () => view.terrainMeshes(),
     selection: () => [...selection],
     choose: select,
+    editing: (ids) => view.editCopies(ids),
     grid: snapSize,
     allowed: () => !play && !stroke && !dragging,
     toggle(on) {
@@ -1013,6 +1023,7 @@ export async function startWorlds() {
         }
         return;
       }
+      if (!dragging.dx && !dragging.dz) view.editCopies(selection);
       const [ax, , az] = doc.node(dragging.id)!.position;
       dragging.dx = p.x - ax;
       dragging.dz = p.z - az;
@@ -1043,6 +1054,7 @@ export async function startWorlds() {
     }
     if (dragging?.pointer === e.pointerId) {
       const { id, dx, dz, deselect } = dragging;
+      view.editCopies([]);
       dragging = undefined;
       if (!dx && !dz) {
         if (deselect) select(selection.filter((other) => other !== id));
@@ -1397,10 +1409,16 @@ export async function startWorlds() {
     el('tools').inert = true;
     showSelection();
     await sim.whenReady();
+    if (play?.sim !== sim) return;
+    view.suspendObjects(true);
+    residency.use('palette', []);
     metrics.playReadyMs = Math.round(performance.now() - play.t0);
   }
   function stopPlay() {
     if (!play) return;
+    // Reacquire shared models before dropping the Play view's last reference.
+    view.suspendObjects(false);
+    residency.use('palette', selectedModel ? [selectedModel] : []);
     play.sim.dispose();
     play.view.dispose();
     play.scene.clear();
@@ -1474,6 +1492,7 @@ export async function startWorlds() {
       // Trouble first: a phone shows two lines.
       (saveError ? ' · last save failed' : '') +
       (conflict ? ' · not saving: another tab saved first' : '') +
+      (view.copyStats.copies ? ' · ' + copySummary(view) : '') +
       ` · ${doc.manifest.tiles.length} tiles · ${doc.tiles.size} in memory · ${view.size} shown` +
       (listed || models.size ? ` · ${plural(listed, 'model')}, ${residency.resident} loaded` : '') +
       last;

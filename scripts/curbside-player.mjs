@@ -59,6 +59,11 @@ try {
     P.run = (seconds) => {
       for (let n = Math.round(seconds * P.fps); n > 0; n--) {
         d.loop.step((P.t += 1000 / P.fps));
+        // Let go by the police or the hospital: they stand on its steps at once, and the body may be a frame behind.
+        const caught = d.life.machine.phase !== 'alive';
+        if (P.caught && !caught) P.steps = 2;
+        P.caught = caught;
+        if (P.steps > 0) { P.steps--; P.last = null; }
         const b = d.playerBody, m = b?.model;
         if (!m?.visible) { P.last = null; continue; }
         const e = m.getObjectByName('hips');

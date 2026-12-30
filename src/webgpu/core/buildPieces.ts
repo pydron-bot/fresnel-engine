@@ -129,6 +129,7 @@ export class BuildPieces {
   private readonly nodes: Nodes | null;
   private readonly begun = new WeakMap<object, Begun>();
   private more: (() => boolean) | null = null;
+  private remaining: (() => number) | null = null;
   /** Builds that took more than one slice, and pieces they went on in. */
   readonly stats = { cut: 0, pieces: 0 };
 
@@ -142,7 +143,7 @@ export class BuildPieces {
     const pieces = this;
     const original = this.nodes.getForRender;
     this.nodes.getForRender = function (r, useAsync) {
-      const { more } = pieces;
+      const { more, remaining } = pieces;
       if (!more || useAsync || this.get(r).nodeBuilderState !== undefined) return original.call(this, r, useAsync);
       const key = this.getForRenderCacheKey(r);
       if (this.nodeBuilderCache.has(key)) return original.call(this, r);
@@ -152,6 +153,7 @@ export class BuildPieces {
       if (goesOn) pieces.stats.pieces++;
       // What is built on the way (a pass of a node's own, drawn while it is set up) is built whole.
       pieces.more = null;
+      pieces.remaining = null;
       let state: object | null = null;
       try {
         if (!goesOn) {
@@ -159,8 +161,13 @@ export class BuildPieces {
           if (typeof builder.prebuild !== 'function' || typeof builder.buildUpdateNodes !== 'function') return original.call(this, r);
           pieces.begun.set(r, (b = { key, material, version: material.version, builder, steps: buildSteps(builder) }));
         }
+        let stepStart = performance.now();
         while (!b!.steps.next().done) {
-          if (more()) continue;
+          const took = performance.now() - stepStart;
+          if (more() && (remaining === null || took < 2 || remaining() >= took * 1.15)) {
+            stepStart = performance.now();
+            continue;
+          }
           if (!goesOn) pieces.stats.cut++;
           throw UNFINISHED;
         }
@@ -173,6 +180,7 @@ export class BuildPieces {
         pieces.begun.delete(r);
       } finally {
         pieces.more = more;
+        pieces.remaining = remaining;
       }
       if (state) check?.(r, state, goesOn);
       return original.call(this, r);
@@ -189,13 +197,17 @@ export class BuildPieces {
   }
 
   /**
-   * Go on building the shader of `r` for as long as `more()` says there is time, a piece at the least. True where it is
-   * there and there is time for more; false: ask again, the next time the renderer comes to `r`.
+   * Go on building the shader of `r` for as long as `more()` says there is time, a piece at the least. With
+   * `remaining`, also stops before starting another step if the previous heavy step suggests it would overshoot the
+   * slice budget. True where it is there and there is time for more; false: ask again, the next time the renderer
+   * comes to `r`.
    */
-  build(r: object, more: () => boolean): boolean {
+  build(r: object, more: () => boolean, remaining?: () => number): boolean {
     if (!this.nodes || this.nodes.get(r).nodeBuilderState !== undefined) return true;
     const before = this.more;
+    const beforeRem = this.remaining;
     this.more = more;
+    this.remaining = remaining ?? null;
     try {
       void this.nodes.getForRender(r as RenderObject);
       return more();
@@ -204,6 +216,7 @@ export class BuildPieces {
       throw e;
     } finally {
       this.more = before;
+      this.remaining = beforeRem;
     }
   }
 }

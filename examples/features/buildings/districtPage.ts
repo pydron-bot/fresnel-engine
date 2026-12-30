@@ -11,7 +11,7 @@ import { districtSteps, type Lot } from '../../../src/experimental/buildings/dis
 import {
   design,
   footprints,
-  limits,
+  authorLimits,
   ranges,
   rollDesign,
   type Design,
@@ -25,6 +25,7 @@ import { air, isDark } from './air';
 import { avenue, waterfront } from './avenue';
 import { garageRide } from './garageRide';
 import { contactShade, facets, groundMesh, lampLight } from './ground';
+import { measured } from '../../../src/experimental/buildings/metric';
 import { handles } from './handles';
 import { kindOf, phone, places, query, setNav, ui, viewShift } from './page';
 import { SEA, QUAY, townGround, townLots } from './town';
@@ -104,13 +105,14 @@ let strength: (dark: boolean) => void = () => {};
 makeGlow();
 
 let recipe = design({
-  kind: (['tower', 'stone', 'garage', 'factory', 'brick', 'apartments', 'shop'].includes(style)
+  kind: (['motel', 'fuel', 'diner', 'hotel', 'row', 'church', 'cabin', 'tower', 'stone', 'garage', 'factory', 'brick', 'apartments', 'shop'].includes(style)
     ? style
     : skyline
       ? 'tower'
       : 'keys') as Kind,
   footprint: style === 'shop' ? 'corner' : 'straight',
 });
+if (!many) recipe = measured(recipe);
 if (/^\d+$/.test(query.get('seed') ?? '')) recipe.seed = Math.min(4294967295, Number(query.get('seed')));
 let hour = query.has('evening') || ((town || skyline) && !query.has('noon')) ? 19 : 13,
   version = 0,
@@ -177,7 +179,7 @@ function layout() {
           z: -front - recipe.depth / 2,
           force,
         });
-    else lots.push({ building, x: 0, z: -front - recipe.depth / 2 });
+    else lots.push({ building, force: 0, x: 0, z: -front - recipe.depth / 2 });
   }
   return { lots, cottages };
 }
@@ -204,7 +206,7 @@ async function create() {
     : tower
       ? waterfront(dark, skyline)
       : avenue(
-          factory && comparison ? 400 : city ? 504 : mixed ? 336 : 96,
+          factory && comparison ? 400 : city ? 504 : mixed ? 336 : Math.max(96, recipe.width + (factory ? 44 : 10)),
           front,
           mixed ? 21 : Math.max(18, recipe.depth + 4),
         );
@@ -343,13 +345,13 @@ function fit() {
     orbit.target.set(0, H * 0.42, z);
     camera.position.set(-0.72 * H, 0.26 * H, z + Math.max(1.75, 1.25 / aspect) * H);
   } else if (factory) {
-    const range = comparison ? Math.max(105, ((recipe.width + 42) * 5.25) / aspect) : Math.max(66, 52 / aspect),
+    const range = comparison ? Math.max(105, ((recipe.width + 42) * 5.25) / aspect) : Math.max(66, 52 / aspect, Math.hypot(recipe.width+32,recipe.depth+15)*1.25/Math.min(1,aspect)),
       // On a tall screen from the end of the yard: near enough for its modelled walls, not the flat card for a distance.
       tall = aspect < 0.8;
     orbit.target.set(0, 7, z);
     camera.position.set(comparison ? 0 : -range * (tall ? 0.7 : 0.42), range * (tall ? 0.3 : 0.36), z + range * (tall ? 0.64 : 0.88));
   } else if (style === 'garage') {
-    const range = comparison ? (recipe.width * 5.6) / aspect : Math.max(66, 62 / aspect);
+    const range = comparison ? (recipe.width * 5.6) / aspect : Math.max(66, 62 / aspect, Math.hypot(recipe.width,recipe.depth)*1.35/Math.min(1,aspect));
     orbit.target.set(0, 5, z);
     camera.position.set(comparison ? 0 : -range * 0.5, range * 0.42, z + range * 0.8);
   } else if (city) {
@@ -363,9 +365,9 @@ function fit() {
       distance = comparison
         ? ((recipe.width + 2) * 5.4) / aspect
         : residential
-          ? Math.max(recipe.width * 1.47, recipe.storey * recipe.floors * 1.97) * Math.max(1, 0.82 / aspect)
-          : Math.max(20, recipe.width * 2.2, recipe.floors * recipe.storey * 2.5) * Math.max(1, 0.8 / aspect);
-    orbit.target.set(0, recipe.storey * recipe.floors * 0.45, z);
+          ? Math.max(Math.hypot(recipe.width, recipe.depth) * 1.85, recipe.storey * recipe.floors * 1.97) * Math.max(1, 0.82 / aspect)
+          : Math.max(20, Math.hypot(recipe.width, recipe.depth + (style === 'fuel' ? 13 : 0)) * 1.9, recipe.floors * recipe.storey * 2.5) * Math.max(1, 0.8 / aspect);
+    orbit.target.set(0, recipe.storey * recipe.floors * 0.45, z+(style==='fuel'?6:0));
     camera.position.set(
       comparison ? 0 : distance * (style === 'shop' ? 0.45 : -0.42),
       distance * (residential ? 0.1 : 0.16) + 1.6,
@@ -405,7 +407,7 @@ async function rebuild() {
       district = next;
       warm = true;
       sky.set(hour, town ? 0.0011 : tower ? 0.0009 : factory || city ? 0.0019 : 0.0026);
-      const reach = town ? 290 : skyline ? 430 : mixed ? 190 : tower ? recipe.floors * recipe.storey * 1.1 : factory || style === 'garage' ? 78 : 42;
+      const reach = town ? 290 : skyline ? 430 : mixed ? 190 : tower ? recipe.floors * recipe.storey * 1.1 : factory || style === 'garage' ? 78 : Math.max(42, recipe.width);
       sky.aim(town ? 0 : 0, town ? -120 : skyline ? -150 : mixed ? 0 : -front - recipe.depth / 2, reach, many || tower ? 120 : 30);
       strength(dark);
       document.body.classList.toggle('night', dark);
@@ -433,19 +435,28 @@ function schedule() {
   clearTimeout(timer);
   timer = window.setTimeout(() => void rebuild(), 110);
 }
-const single = !many && !factory;
+function refit() {
+  const dir = camera.position.clone().sub(orbit.target).normalize();
+  fit();
+  if (comparison) return;
+  camera.position.copy(dir.multiplyScalar(camera.position.distanceTo(orbit.target)).add(orbit.target));
+  orbit.update();
+}
+const single = !many;
 const shape = handles(
   camera,
   () => recipe,
-  -8,
+  -front,
   (key, delta, base) => {
-    const [a, b, step] = limits(recipe.kind)[key];
-    const value = Math.max(a, Math.min(b, base + step * Math.round(delta / (key === 'floors' ? 34 : 12))));
+    const [a, b, step] = authorLimits(recipe.kind)[key];
+    const value = Math.max(a, Math.min(b, base[key] + step * Math.round(delta / step)));
     if (value === recipe[key]) return;
-    recipe = design({ ...recipe, [key]: value });
+    recipe = design(measured({ ...base, [key]: value }, locks, key));
     sync();
     schedule();
   },
+  refit,
+  halt,
 );
 let last = performance.now(),
   clock = 0,
@@ -532,6 +543,15 @@ function nav() {
     !many && !tower && !ride && { id: 'compare', label: 'Four distances', run: compare(true), on: comparison },
     tower && !skyline && { id: 'house', label: 'Block', run: sidewalk(false), on: !pavement },
     tower && !skyline && { id: 'compare', label: 'Sidewalk', run: sidewalk(true), on: pavement },
+    (style === 'brick' || style === 'garage') && {
+      id: 'collapse',
+      label: 'Collapse',
+      run: () => {
+        query.set('collapse', '1');
+        query.set('seed', String(recipe.seed));
+        location.search = query.toString();
+      },
+    },
     ride && { id: 'house', label: 'Outside', run: ride.leave },
     ride && { id: 'compare', label: 'Drive up', run: ride.up },
     ride && { id: 'village', label: 'Reverse', run: ride.down },
@@ -561,6 +581,7 @@ ui('day').onclick = () => {
 };
 ui('reset').onclick = () => {
   recipe = design({ kind: recipe.kind, footprint: style === 'shop' ? 'corner' : 'straight' });
+  if (!many) recipe = measured(recipe);
   locks.clear();
   sync();
   fit();
@@ -596,6 +617,17 @@ function settings() {
     drop = (...keys: (keyof Design)[]) => keys.forEach((k) => delete labels[k]);
   if (recipe.kind === 'keys') drop('awning', 'sign');
   else drop('porch', 'pitch');
+  if(recipe.kind==='diner') drop('footprint','floors');
+  if(recipe.kind==='fuel') drop('footprint','awning','floors');
+  if(recipe.kind==='hotel') drop('footprint','awning');
+  if(recipe.kind==='row') drop('footprint','awning','sign');
+  if(recipe.kind==='church') {drop('footprint','awning','sign','floors'); labels.pitch='Roof rise, m';}
+  if(recipe.kind==='cabin') {drop('footprint','awning','sign');labels.pitch='Roof rise, m';labels.porch='Porch, m';}
+  if(recipe.kind==='motel') {
+    drop('footprint','awning');
+    labels.porch = 'Gallery depth, m';
+    labels.sign = 'Roof sign';
+  }
   if (factory) {
     drop('wear', 'footprint', 'sign', 'awning', 'palette', 'floors');
     Object.assign(labels, {
@@ -654,22 +686,27 @@ function sync() {
     else if (key === 'sign') input.maxLength = 24;
     else if (key === 'seed') Object.assign(input, { type: 'number', min: 0, max: 4294967295, inputMode: 'numeric' });
     else {
-      const [min, max, step] = limits(recipe.kind)[key as keyof typeof ranges];
+      const [min, max, step] = authorLimits(recipe.kind)[key as keyof typeof ranges];
       Object.assign(input, { type: 'range', min, max, step });
       value.textContent = String(recipe[key]);
     }
     input.setAttribute('aria-label', name);
     input.value = String(recipe[key]);
-    input.onchange = () => {
+    input.dataset.key = key;
+    input.onchange = (event) => {
       const v = input instanceof HTMLSelectElement || key === 'sign' ? input.value : Number(input.value);
       try {
-        recipe = design({ ...recipe, [key]: v });
+        const edited = { ...recipe, [key]: v };
+        recipe = design(many ? edited : measured(edited, locks, key));
       } catch {
         input.value = String(recipe[key]);
         return;
       }
-      if (input.type === 'range') value.textContent = String(v);
-      if (['width', 'depth', 'floors', 'storey'].includes(key)) fit();
+      for (const field of fields.querySelectorAll<HTMLInputElement>('input[type=range][data-key]')) {
+        field.value = String(recipe[field.dataset.key as keyof Design]);
+        field.previousElementSibling!.textContent = field.value;
+      }
+      if (event.type === 'change' && ['width', 'depth', 'floors', 'storey'].includes(key)) refit();
       schedule();
     };
     if (input.type === 'range') input.oninput = input.onchange;

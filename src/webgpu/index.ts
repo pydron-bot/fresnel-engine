@@ -46,7 +46,13 @@ export * from './post/vrs';
 // ---- Sky: physical atmosphere, volumetric clouds, froxel fog, sky lighting
 export * from './sky/atmosphere';
 export { applyRainbow, RainbowChance, rainbowSunFactor, type RainbowChanceOptions, type RainbowStepInput } from './sky/rainbow';
-export * from './sky/clouds';
+// (By name: the panorama of clouds shares more of that file than is promised to anyone.)
+export {
+  buildCloudSystem, CLOUD_BASE, CLOUD_PRESETS, CLOUD_QUALITY_CLASSIC, CLOUD_QUALITY_DEFAULT, CLOUD_SKY_DEPTH, CLOUD_TOP, CLOUD_TYPES,
+  compositeCloudLayers, SKY_PROBE_RES, SKY_PROBE_SPACING, VolumetricCloudsNode,
+  type CloudLayer, type CloudLayerLook, type CloudPostUniforms, type CloudPresetConfig, type CloudQuality, type CloudSystem,
+  type CloudTypeLook, type CloudUniforms, type CloudUpdateOpts,
+} from './sky/clouds';
 export { Tornado } from './sky/tornado';
 export { StormBudget } from './sky/stormBudget';
 export type { StormWeather } from './sky/stormWeather';

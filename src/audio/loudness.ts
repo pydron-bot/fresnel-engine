@@ -19,17 +19,22 @@ function biquad(d: Float32Array, b0: number, b1: number, b2: number, a1: number,
   return out;
 }
 
-/** The standard's weighting for how the ear hears level: a high shelf, then a high-pass. */
-export function kWeighted(d: Float32Array, rate: number): Float32Array {
+/** The standard's weighting for how the ear hears level: a high shelf, then a high-pass. Each b0 b1 b2 a1 a2. */
+export function kWeights(rate: number): [number, number, number, number, number][] {
   let k = Math.tan((Math.PI * 1681.974450955533) / rate);
   let q = 0.7071752369554196;
   const vh = 10 ** (3.999843853973347 / 20), vb = vh ** 0.4996667741545416;
   let a0 = 1 + k / q + k * k;
-  const shelf = biquad(d, (vh + (vb * k) / q + k * k) / a0, (2 * (k * k - vh)) / a0, (vh - (vb * k) / q + k * k) / a0, (2 * (k * k - 1)) / a0, (1 - k / q + k * k) / a0);
+  const shelf: [number, number, number, number, number] = [(vh + (vb * k) / q + k * k) / a0, (2 * (k * k - vh)) / a0, (vh - (vb * k) / q + k * k) / a0, (2 * (k * k - 1)) / a0, (1 - k / q + k * k) / a0];
   k = Math.tan((Math.PI * 38.13547087602444) / rate);
   q = 0.5003270373238773;
   a0 = 1 + k / q + k * k;
-  return biquad(shelf, 1, -2, 1, (2 * (k * k - 1)) / a0, (1 - k / q + k * k) / a0);
+  return [shelf, [1, -2, 1, (2 * (k * k - 1)) / a0, (1 - k / q + k * k) / a0]];
+}
+
+export function kWeighted(d: Float32Array, rate: number): Float32Array {
+  const [shelf, cut] = kWeights(rate);
+  return biquad(biquad(d, ...shelf), ...cut);
 }
 
 const lufs = (power: number): number => -0.691 + 10 * Math.log10(Math.max(1e-12, power));
@@ -87,15 +92,15 @@ export function measureLoudness(channels: Channels, rate: number): Loudness {
     shortTerm: levels[levels.length - 1] ?? -120,
     range: levels.length ? levels[Math.floor(levels.length * 0.95)] - levels[Math.floor(levels.length * 0.1)] : 0,
     peak: 20 * Math.log10(Math.max(1e-9, peak)),
-    truePeak: 20 * Math.log10(Math.max(1e-9, peak, ...channels.map((d) => between(d, peak * 0.7)))),
+    truePeak: 20 * Math.log10(Math.max(1e-9, peak, ...channels.map((d) => betweenSamples(d, peak * 0.7)))),
     silence,
   };
 }
 
-/** Peaks between samples, near the samples already above `from` (a 12-point windowed sinc). */
-function between(d: Float32Array, from: number): number {
+/** Peaks between samples, near the samples already above `from` (a 12-point windowed sinc), from sample `start` on. */
+export function betweenSamples(d: Float32Array, from: number, start = 0): number {
   let top = 0;
-  for (let i = 6; i < d.length - 6; i++) {
+  for (let i = Math.max(6, start - 6); i < d.length - 6; i++) {
     if (Math.abs(d[i]) < from) continue;
     for (const f of [0.25, 0.5, 0.75]) {
       let s = 0;

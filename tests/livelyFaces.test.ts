@@ -5,8 +5,9 @@ import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { AnimCharacter, Animator, speechLike, SpeechMeter } from '../src/experimental/index';
-import { FACE_AT, FACE_HEAD, FACE_PART, faceFitOf, faceGeometry } from '../src/assets/humanoid/face';
-import { buildHumanoid, buildHumanoidRig, CharacterBodies, dropHeadParts, FACE_MOODS, FACE_SHAPES, FaceMotion, faceSurface, LivelyFace, type FaceShape, HUMANOID_BODY, humanoidDims, humanoidHead, HUMANOID_BONES, type CharacterModel } from '../src/kits/characters/index';
+import { FACE_AT, FACE_HEAD, FACE_PART, faceFitOf, faceGeometry, isHeadPart } from '../src/assets/humanoid/face';
+import { HAIR_COUNT, hairIndex, hairTables } from '../src/assets/humanoid/hair';
+import { buildHumanoid, buildHumanoidRig, CharacterBodies, dropHeadParts, FACE_MOODS, FACE_SHAPES, FaceMotion, faceSurface, HAIR_STYLES, someFace, LivelyFace, type FaceShape, HUMANOID_BODY, humanoidDims, humanoidHead, HUMANOID_BONES, type CharacterModel } from '../src/kits/characters/index';
 import { GRAPH, makeLibrary } from '../examples/features/animation/visit';
 
 const face = faceGeometry(), index = Array.from(face.geometry.index!.array), part = face.geometry.getAttribute('aPart'), at = face.geometry.getAttribute('aAt');
@@ -305,12 +306,15 @@ describe('lively faces in a crowd', () => {
     expect(who(lively.people.filter((m) => m.lively))).toEqual(who(nearest));
     // Faces take nothing from the game's chances, and nobody else's row is any different.
     expect(lively.drawn()).toBe(plain.drawn());
-    let different = 0;
+    // (Theirs: the still head put away, 64, and the still hair, as pick 7 that no part answers to.)
+    const different: number[] = [];
     for (const kind of KINDS) {
       const a = rowsOf(plain.bodies, kind), b = rowsOf(lively.bodies, kind);
-      for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) { different++; expect(b[i] - a[i]).toBe(64); }
+      for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) different.push(b[i] - a[i]);
     }
-    expect(different).toBe(4);
+    expect(different.filter((d) => d === 64)).toHaveLength(4);
+    expect(different.filter((d) => d !== 64)).toHaveLength(4);
+    expect(Math.max(...different.filter((d) => d !== 64))).toBeLessThanOrEqual(7);
   });
 
   it('takes the still head away under a lively face only, and leaves its glasses on', async () => {
@@ -410,4 +414,97 @@ it('a body can put its still head away', () => {
   expect(dropHeadParts(rig.root)).toBe(12);
   expect(parts()).toBe(before - 12);
   expect(HUMANOID_BONES).toContain('head');
+});
+
+describe('hair', () => {
+  const index = hairIndex(), tables = hairTables(index), cuts = HAIR_STYLES.slice(1);
+  const at = (t: Float32Array, i: number): THREE.Vector3 => new THREE.Vector3(t[i * 12], t[i * 12 + 1], t[i * 12 + 2]).multiplyScalar(1000);
+
+  it('has eight cuts of the same corners, all of them numbers, and no two alike', () => {
+    expect(cuts).toHaveLength(8);
+    expect(Math.max(...index)).toBeLessThan(HAIR_COUNT);
+    expect(index.length / 3).toBeLessThan(5600);
+    tables.forEach((t, i) => {
+      expect(t.length).toBe(HAIR_COUNT * 12);
+      expect(t.every(Number.isFinite)).toBe(true);
+      for (let j = 0; j < i; j++) expect(t.some((v, k) => Math.abs(v - tables[j][k]) > 0.005)).toBe(true);
+    });
+    expect(hairTables(index)[3]).toEqual(tables[3]);
+  });
+
+  it('leaves the eyes, the nose and the mouth free', () => {
+    tables.forEach((t, c) => {
+      for (let i = 0; i < HAIR_COUNT; i++) {
+        const p = at(t, i);
+        // Under the brows and before the face; the long side of `shaved` may hang beside the eye.
+        if (p.z > 80 && p.y < 24 && p.y > -110) expect(Math.abs(p.x), `${cuts[c]} ${p.toArray().map(Math.round)}`).toBeGreaterThan(44);
+      }
+    });
+  });
+
+  it('looks outward: the faces of a lock are not inside out', () => {
+    // A closed tube with its faces outward holds a volume above zero.
+    const a = new THREE.Vector3(), b = new THREE.Vector3(), first = 40 * 13 + 1;
+    tables.forEach((t, c) => {
+      if (cuts[c] === 'buzz') return;
+      let volume = 0;
+      for (let i = 0; i < index.length; i += 3) if (index[i] >= first) volume += a.copy(at(t, index[i])).dot(b.copy(at(t, index[i + 1])).cross(at(t, index[i + 2])));
+      expect(volume, cuts[c]).toBeGreaterThan(0);
+    });
+  });
+
+  it('is taken off a body that is given a cut, with the still head', () => {
+    const asset = buildHumanoid('Somebody', { palette: {}, hair: 'default' }), root = new THREE.Group();
+    for (const p of asset.parts) if (p.lod === 0) { const m = new THREE.Mesh(p.geometry); m.name = p.name; root.add(m); }
+    const bald = root.clone(), all = root.children.length;
+    expect(all - (dropHeadParts(root), root.children.length)).toBe(asset.parts.filter((p) => p.lod === 0 && isHeadPart(p.name)).length);
+    dropHeadParts(bald, true);
+    expect(bald.children.some((m) => /hair$/.test(m.name))).toBe(false);
+    expect(root.children.some((m) => /hair$/.test(m.name))).toBe(true);
+  });
+
+  it('is the cut the outfit asks for, pressed under a hat, and gone from the still head only while the face is there', () => {
+    const face = new LivelyFace({ skin: 0, hair: 0, hairStyle: 'locs' });
+    expect(face.hair[0]).toBe(HAIR_STYLES.indexOf('locs'));
+    face.setHair('long', 1);
+    expect(Array.from(face.hair.slice(0, 2))).toEqual([HAIR_STYLES.indexOf('long'), 1]);
+    face.setHair('none');
+    expect(face.hair.every((v) => v === 0)).toBe(true);
+  });
+});
+
+describe('who a face belongs to', () => {
+  it('is the same person for the same number, and seldom like the next', () => {
+    expect(someFace(4)).toEqual(someFace(4));
+    const wide = Array.from({ length: 40 }, (_, i) => { const f = someFace(i); return (f.full ?? 0) - (f.slim ?? 0); });
+    expect(wide.filter((w) => w > 0.3).length).toBeGreaterThan(6);
+    expect(wide.filter((w) => w < -0.3).length).toBeGreaterThan(6);
+    for (let i = 0; i < 40; i++) for (const v of [someFace(i).full, someFace(i).slim, someFace(i).old, someFace(i).long]) { expect(v).toBeGreaterThanOrEqual(0); expect(v).toBeLessThanOrEqual(1); }
+  });
+
+  it('has no smile turned down at rest', () => {
+    const calm = new FaceMotion(3), out = new LivelyFace({ skin: 0, hair: 0 });
+    for (let i = 0; i < 60; i++) calm.update(1 / 60, out);
+    const p = shaped(Object.fromEntries(FACE_SHAPES.map((s, i) => [s, out.shapes[i]])));
+    let corner = -Infinity, middle = 0;
+    for (let i = 0; i < face.count; i++) if (Math.round(part.getX(i)) === FACE_PART.MOUTH && Math.abs(at.getY(i) - FACE_AT.mouth.y) < 0.1) {
+      if (Math.abs(at.getX(i)) > 23) corner = Math.max(corner, p[i * 3 + 1]);
+      if (Math.abs(at.getX(i)) < 1) middle = p[i * 3 + 1];
+    }
+    expect(corner).toBeGreaterThan(middle + 1.5);
+  });
+
+  it('in pain shuts the eyes hard for a moment, again and again, with the teeth together', () => {
+    const hurt = new FaceMotion(3), out = new LivelyFace({ skin: 0, hair: 0 }), lids: number[] = [];
+    hurt.mood = 'hurt';
+    for (let i = 0; i < 1200; i++) { hurt.update(1 / 60, out); if (i > 60) { lids.push(out.shapes[0]); expect(out.shapes[FACE_SHAPES.indexOf('open')]).toBeLessThan(0.01); } }
+    const shut = lids.filter((l) => l > 0.97).length / lids.length;
+    expect(shut).toBeGreaterThan(0.12);
+    expect(shut).toBeLessThan(0.45);
+  });
+
+  it('is there far off too, as 22 triangles on the surface of the small head, for a crowd with faces only', async () => {
+    const plain = await crowd(false), lively = await crowd(true), tris = (b: CharacterBodies): number => b.batches.player.farMesh.geometry.index!.count / 3;
+    expect(tris(lively.bodies) - tris(plain.bodies)).toBe(22);
+  });
 });

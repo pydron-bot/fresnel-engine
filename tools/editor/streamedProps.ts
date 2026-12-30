@@ -5,16 +5,20 @@ import { PropCells } from '../../src/experimental/propCells';
 import { encodeScene } from '../../src/experimental/scene';
 import type { SceneDocument, SceneNode, Surface } from '../../src/experimental/scene';
 import { createStudioMaterial, disposeSurfaceMaterial } from './materials';
+import { paintInstances, propFinish, type CopyPart } from './copyColor';
 import { propParts } from './parts';
 
 const cellSize = 6;
-type Batch = { geometry: T.BufferGeometry; surface: Surface; matrices: T.Matrix4[] };
+type Batch = { geometry: T.BufferGeometry; surface: Surface; parts: CopyPart[] };
 type PropCell = { nodes: SceneNode[]; batches: Map<string, Batch> };
 export class StreamedProps {
   readonly index: PropCells;
   private readonly revision: string;
   private readonly stream: CellStream<PropCell>;
-  private readonly materials = new Map<string, { material: ReturnType<typeof createStudioMaterial>; users: number }>();
+  private readonly materials = new Map<
+    string,
+    { material: ReturnType<typeof createStudioMaterial>; users: number }
+  >();
   private readonly active = new Map<string, SceneNode[]>();
   private readonly undo: string[] = [];
   private cx = NaN;
@@ -46,10 +50,10 @@ export class StreamedProps {
               new T.Vector3(...n.scale),
             );
             for (const part of propParts(n)) {
-              const k = JSON.stringify([part.geometry.uuid, surfaceKey(part.surface)]);
-              if (!batches.has(k))
-                batches.set(k, { geometry: part.geometry, surface: part.surface, matrices: [] });
-              batches.get(k)!.matrices.push(transform.clone().multiply(part.local));
+              const { surface, color } = propFinish(n, part.surface);
+              const k = JSON.stringify([part.geometry.uuid, surfaceKey(surface)]);
+              if (!batches.has(k)) batches.set(k, { geometry: part.geometry, surface, parts: [] });
+              batches.get(k)!.parts.push({ matrix: transform.clone().multiply(part.local), color });
             }
           }
           return { nodes, batches };
@@ -85,10 +89,9 @@ export class StreamedProps {
             this.materials.delete(id);
           }
         });
-        const mesh = new T.InstancedMesh(batch.geometry, shared.material, batch.matrices.length);
+        const mesh = new T.InstancedMesh(batch.geometry, shared.material, batch.parts.length);
         cleanup.push(() => mesh.dispose());
-        batch.matrices.forEach((m, i) => mesh.setMatrixAt(i, m));
-        mesh.instanceMatrix.needsUpdate = true;
+        paintInstances(mesh, batch.parts);
         group.add(mesh);
       }
       this.scene.add(group);

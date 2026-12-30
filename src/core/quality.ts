@@ -20,7 +20,8 @@ export function detectDevice(): DeviceInfo {
   const isIPad = /iPad/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   const isIOS = /iPhone|iPod/.test(ua) || isIPad;
   const coarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
-  const isPhone = !isIPad && coarse && Math.min(screen.width, screen.height) < 900;
+  // An iPhone says what it is, whatever it is pointed with (a mouse or a controller makes its pointer a fine one).
+  const isPhone = !isIPad && (isIOS || (coarse && Math.min(screen.width, screen.height) < 900));
   return { isIPad, isIOS, isPhone, dpr: window.devicePixelRatio || 1 };
 }
 

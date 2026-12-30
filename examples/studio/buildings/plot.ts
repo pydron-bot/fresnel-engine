@@ -25,7 +25,7 @@ export function plot(scene: T.Scene) {
   const material = new T.MeshBasicNodeMaterial();
   material.colorNode = mix(yard, haze, smoothstep(40, 900, away));
   const ground = new T.Mesh(new T.CircleGeometry(2800, 48).rotateX(-Math.PI / 2), material);
-  ground.position.y = -0.2;
+  ground.position.y = -0.012;
   scene.add(ground);
   return {
     under(b: T.Box3) {
