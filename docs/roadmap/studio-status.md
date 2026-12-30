@@ -1,5 +1,12 @@
 # Studio work log
 
+## 104 second fitting · Mơ feat/older-ella-models · a6debb57 + 59c848ae
+
+[15](https://github.com/pydron-bot/mo-game/blob/feat/older-ella-models/docs/art/ella-fit-15.jpg) · [20](https://github.com/pydron-bot/mo-game/blob/feat/older-ella-models/docs/art/ella-fit-20.jpg) · [32](https://github.com/pydron-bot/mo-game/blob/feat/older-ella-models/docs/art/ella-fit-32.jpg) · [All ages](https://github.com/pydron-bot/mo-game/blob/feat/older-ella-models/docs/art/ella-lineup.jpg) · [Family](https://github.com/pydron-bot/mo-game/blob/feat/older-ella-models/docs/art/older-family.jpg)
+
+- Compared five iterations with the drawings left of the model. Fixed the standing comparison to align crown and soles. New sloped shoulders, slimmer sleeves, visible neck, sweater ribbing, open denim with pocket and rolled sleeves, longer cardigan, turned-up pants, exposed ankles and lower loafers. Bag at the hip. Reworked eyes, cheek wash, jaw, nose, brows, hair part, S waves and bob. Dad’s two older sweaters have rounded shoulders. Parent heads and the three younger models are unchanged.
+- Near shoulders 335 / 342 / 342 mm, sleeves 90 / 91 / 91, head depth 275 / 281 / 282 and hair at the jaw 420 / 427 / 396. Both meshes have regression tests. The outlined figures stay within 12k / 30k. 174 tests, build and both browser runs passed (WebGPU phone and WebGL 2 near, software, no late pipelines). The elbow uses the two-bone solver. Free hand beside the hip, not tucked into the pocket. Hair curls, shoe edges and elbows remain more angular than the painting. For review only.
+
 ## 97 · Mơ feat/christmas-memory · e94e6f04 on 0429d539
 
 - Christmas uses the existing Director keys, dialogue and tap rhythm. Grandma puts the spoon down across the rim and reaches for Ella. The other hand holds the pot. The two live rigs stand in front of a softly blurred generic room with Mom and Dad, baked offline from the family models (83 KB JPEG, one plane). Parents are stationary in this shot. No changes to who lives in the home. See docs/christmas-memory.md.
