@@ -1679,6 +1679,7 @@
     "districtSteps": "function",
     "docksideTown": "function",
     "documentOf": "function",
+    "drawings": "namespace",
     "driveRoad": "function",
     "dropStash": "function",
     "duplicateSubtree": "function",
