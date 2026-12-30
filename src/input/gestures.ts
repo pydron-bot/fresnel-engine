@@ -1,3 +1,5 @@
+import { standForBrowser } from '../core/browserClick';
+
 /**
  * Fresnel Engine — keep iOS Safari's own gestures out of a game (`src/input/gestures.ts`, Original
  * Curbside's `ui/gestures.ts`): pinch-zoom (ignored maximum-scale), double-tap zoom, the text loupe and
@@ -92,10 +94,10 @@ export function stopQuickTapZoom(doc: Document | undefined = globalThis.document
     if (!twice || from.start.defaultPrevented || e.defaultPrevented || !e.cancelable || !el?.closest || el.closest(WRITING)) return;
     // Without its default the touch brings no click either, so the page gets one from here, and its double click.
     e.preventDefault();
-    const say = (type: string) => el.dispatchEvent(new MouseEvent(type, {
+    const say = (type: string) => el.dispatchEvent(standForBrowser(new MouseEvent(type, {
       bubbles: true, cancelable: true, composed: true, detail: count, view: doc.defaultView,
       clientX: t.clientX, clientY: t.clientY, screenX: t.screenX, screenY: t.screenY,
-    }));
+    })));
     say('click');
     if (count % 2 === 0) say('dblclick');
   }, { passive: false });
