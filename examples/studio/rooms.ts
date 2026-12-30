@@ -101,8 +101,10 @@ async function start(host: boolean) {
     show('scan', address.length <= 1050);
     show('share', !!navigator.share);
   } catch (e) {
-    if (room === next) stop();
-    if (!room) error(e);
+    if (room === next) {
+      stop();
+      error(e);
+    }
   }
 }
 async function openLink(value: string, opened = false) {

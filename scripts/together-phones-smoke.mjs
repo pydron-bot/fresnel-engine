@@ -53,6 +53,25 @@ try {
     };
     const playing = (p) =>
       p.waitForFunction(() => window.__beacon().received >= 3, undefined, { timeout: 22000 });
+    const checkQR = async (page, expected) => {
+      if (expected.length > 1050) return;
+      await hit(page, '#scan');
+      await page.waitForFunction(() => document.querySelector('#qr').naturalWidth > 100);
+      // Optional local decoder. Never store the active code in screenshots or send it to a service.
+      if (process.env.QR_DECODER) {
+        await page.addScriptTag({ path: process.env.QR_DECODER });
+        const matches = await page.evaluate((link) => {
+          const img = document.querySelector('#qr');
+          const c = document.createElement('canvas');
+          const w = (c.width = c.height = img.naturalWidth);
+          const g = c.getContext('2d');
+          g.drawImage(img, 0, 0);
+          return window.jsQR(g.getImageData(0, 0, w, w).data, w, w)?.data === link;
+        }, expected);
+        assert.ok(matches, 'QR code did not decode to its local link');
+      }
+      await hit(page, '#scan');
+    };
     const steer = async (p, x, y) => {
       const r = await p.locator('#arena').boundingBox();
       assert.ok(Math.abs(r.width / r.height - 5 / 3) < 0.012);
@@ -71,12 +90,7 @@ try {
         const invite = await host.inputValue('#link'),
           t1 = Date.now();
         assert.ok(invite.startsWith(url + '#pair1='));
-        if (!round && invite.length <= 1050) {
-          await hit(host, '#scan');
-          await host.waitForFunction(() => document.querySelector('#qr').naturalWidth > 100);
-          await shot(host, 'qr');
-          await hit(host, '#scan');
-        }
+        if (!round) await checkQR(host, invite);
         await guest.goto(round ? url : invite);
         if (round) {
           await hit(guest, '#paste');
@@ -92,6 +106,7 @@ try {
         await guest.waitForSelector('#out');
         const answer = await guest.inputValue('#link'),
           t3 = Date.now();
+        if (!round) await checkQR(guest, answer);
         let extra;
         if (!round) {
           await host.fill('#incoming', invite);
@@ -120,6 +135,13 @@ try {
         await steer(guest, 483, 290);
         await host.waitForFunction(() => window.__beacon().peerX >= 480);
         await shot(host, 'playing');
+        if (phone && !round) {
+          await host.setViewportSize({ width: 844, height: 390 });
+          await shot(host, 'landscape');
+          await steer(host, 265, 120);
+          await guest.waitForFunction(() => Math.abs(window.__beacon().peerX - 265) < 4);
+          await host.setViewportSize(config.viewport);
+        }
         const sample = await host.evaluate(async () => {
           const start = window.__beacon(),
             t = performance.now();
