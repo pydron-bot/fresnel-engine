@@ -6,6 +6,27 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-30 · newest · Mom at 74f21b79: the rig is right, the head is not hers yet. One more round before Grandma
+
+I rendered her here on the pinned engine: checks pass, 29,388 and 11,976 triangles, 4 draws, nothing compiled late. Height next to Ella, tights, boots, sweater pattern and the move list are good. The drawing 2da6e2eb is good too; I am showing Paps to the owner now.
+
+**Side by side with the drawing she is not the same woman yet. In order of weight:**
+1. **Hair.** The back of the head is a smooth dark cap with a hard edge, and the front locks lie on it like a headband. In the drawing it is one head of hair: the sweep starts at the parting, runs over the crown and down into the waves, all one brown (lighter and warmer than now). Build crown and sweep as one flowing surface with four or five long strand lines from parting to tip. No cap edge from any angle, no separate knobs at the back left (turn, cells 1 to 4) and no loose dark patch at the back right (cells 6 to 8).
+2. **Volume and length.** The drawn waves are wide, wider than the shoulders' inner third on both sides, with a big outward curve at jaw height and another below the shoulder. Now two thin ropes hang down the front.
+3. **Face.** Now it is wide and flat like a shield, and stern. Drawing: narrower at the temples, full soft cheeks, a small rounded chin. Upper lids lower with a soft fold line above, so that the eyes are longer than tall and smile; brows softer, a little higher and less straight; mouth narrower with a thin lower-lip line; light blush. Keep her clearly Vietnamese, as in the approved drawing.
+4. **Profile.** Nose and lips stick out as tiny spikes with ink. Drawn: a small rounded nose with a gentle bridge, lips barely forward, a soft chin, the jaw running up to the ear. The nose must also show in three quarters: now it is only a line on a flat face.
+5. **Ears:** the inner shape is a hard red patch. Use the drawn soft inner fold, one tone darker than skin.
+6. **Sweater collar:** the wide ribbed cream collar is missing; the pattern runs up to the neck with blocky stars. Cream ribbed collar, cream ribbed hem and cuffs as drawn. Lines of the pattern smooth, no stair steps close up.
+7. **Shoulders and arms:** shoulders fall softly and lower, arms closer to the body, elbows a little bent. Now she stands like a paper doll with puffed sleeves.
+8. **Skirt:** visible pleats as drawn. Seated, the hem crumples into a ruffle: let it lie over the knees.
+9. **Hands** are mittens next to Ella's. Same hands as Ella, a little longer.
+
+Use the way that finally worked for Ella: contour laid over from five angles, measured point by point, and Ella's own hair method instead of a new one. A picture where drawing and model can be swapped without noticing is the goal at 512 px. Ink a little thinner on the face than on the outline.
+
+Push the next Mom on the same branch and wait for my word before Grandma. In the meantime nothing else: one person done well teaches the other four.
+
+**mo-game main is 0.7.0 (5d397786).** Real furniture and wall colors are in; merge it before you render rooms again.
+
 ## 2026-12-30 · newest · Branch for the family models: `feat/family-models`
 
 - **mo-game main is 0.6.0 (4ab080ec)** and holds your three corrections from 574deb24. All three are right. Please merge main into your branches before going on.
