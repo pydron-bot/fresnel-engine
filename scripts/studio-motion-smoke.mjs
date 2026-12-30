@@ -44,7 +44,8 @@ try {
     const ready = () =>
       page.waitForFunction(
         () =>
-          document.querySelector('#saved')?.textContent === '✓ Saved' && !document.body.hasAttribute('aria-busy'),
+          document.querySelector('#saved')?.textContent === '✓ Saved' &&
+          !document.body.hasAttribute('aria-busy'),
       );
     const download = async (button, name) => {
       const pending = page.waitForEvent('download');
@@ -87,6 +88,42 @@ try {
       await page.keyboard.press('Home');
       await page.keyboard.press('PageUp');
       await shot('graph');
+      await page.getByLabel('Motion', { exact: true }).selectOption('Blend 2D');
+      const pad = page.locator('.motionPad');
+      await act(pad);
+      await pad.focus();
+      await page.keyboard.press('ArrowUp');
+      await page.locator('.motionLive output').filter({ hasText: /Cheer/ }).waitFor();
+      const picker = page.getByLabel('Preview character');
+      const rig = async (name) => {
+        const pick = name === 'ella' ? page.waitForEvent('filechooser') : null;
+        await picker.selectOption(name);
+        if (pick) await (await pick).setFiles(process.env.ELLA_GLB);
+        await page.waitForFunction(() => !document.querySelector('.motionRig').disabled);
+        assert.equal(await picker.inputValue(), name, await page.locator('.motionLive').innerText());
+        await page.waitForTimeout(400);
+        await shot(name);
+      };
+      await rig('curbside');
+      if (process.env.ELLA_GLB) await rig('ella');
+      await act(btn('Layers'));
+      await act(btn('Add layer'));
+      assert.equal(await page.getByLabel('Root bone').inputValue(), 'chest');
+      await act(btn('Undo graph edit'));
+      await act(btn('States'));
+      await act(btn('Undo graph edit'));
+      assert.equal(await page.getByLabel('Motion', { exact: true }).inputValue(), 'Blend');
+      await rig('studio');
+      await page.getByLabel('Motion', { exact: true }).selectOption('Blend 2D');
+      await act(btn('Save graph'));
+      await ready();
+      await graph();
+      assert.equal(await page.getByLabel('Y axis').inputValue(), 'energy');
+      if (process.argv.includes('--graph-only')) {
+        assert.deepEqual(errors, []);
+        console.log(device, 'graph passed');
+        continue;
+      }
       if (phone) {
         await page.setViewportSize({ width: 750, height: 390 });
         await page.waitForTimeout(300);
