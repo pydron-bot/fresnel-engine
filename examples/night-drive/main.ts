@@ -862,15 +862,20 @@ function step(now: number): void {
 
     const nearTownExit = exitTown.nearbyExit(player.s);
     const nearPlaceExit = placeHost.nearbyExit(player.s);
+    const signalRight = driving.state.lights.right;
+    const distToEndM = travelWay === 'wb' ? service.range[1] - player.s : player.s - service.range[0];
     if (nearTownExit) {
       promptEl.style.display = 'block';
-      promptEl.textContent = `Exit ${nearTownExit.number} · ${nearTownExit.label} — ${FINGERS ? 'tap here' : 'press E'} to pull off`;
-      if (!autoDrive && laneOffset > 4.95) enterTown('ramp');
+      promptEl.textContent = `Exit ${nearTownExit.number} · ${nearTownExit.label} — ${FINGERS ? 'tap here' : 'steer right / press E'} to take ramp`;
+      if (!autoDrive && (laneOffset > 4.95 || (signalRight && laneOffset > 3.15))) enterTown('ramp');
     } else if (nearPlaceExit) {
       promptEl.style.display = 'block';
-      promptEl.textContent = `Exit ${nearPlaceExit.number} · ${nearPlaceExit.label} — ${FINGERS ? 'tap here' : 'press E'} to pull off`;
-      // Also allow seamless manual pull-off past shoulder onto exit apron!
-      if (!autoDrive && laneOffset > 4.95) void enterLot(nearPlaceExit.exitId, false);
+      promptEl.textContent = `Exit ${nearPlaceExit.number} · ${nearPlaceExit.label} — ${FINGERS ? 'tap here' : 'steer right / press E'} to take ramp`;
+      // Seamless manual pull-off past shoulder OR signaling right into the exit lane!
+      if (!autoDrive && (laneOffset > 4.95 || (signalRight && laneOffset > 3.15))) void enterLot(nearPlaceExit.exitId, false);
+    } else if (travelWay === 'wb' && distToEndM < 1800) {
+      promptEl.style.display = 'block';
+      promptEl.textContent = `Springfield, MO · ${(distToEndM / 1609.344).toFixed(1)} mi to I-44 loop`;
     } else {
       promptEl.style.display = 'none';
     }
