@@ -1,5 +1,12 @@
 # Studio work log
 
+## 124 · Buildings through the ages · 462d4b6ba
+
+- `feat/building-ages` from 2ffa4341e. [Audit, example, costs and phone screenshots](https://github.com/pydron-bot/fresnel-engine/blob/feat/building-ages/docs/roadmap/building-ages.md). Try Buildings → Cottage → Settings → Year built 1500 → Year viewed 2100 with low upkeep. Both editors have four sliders. Previous designs stay unchanged unless dated. Added a U courtyard to the shop and Key West, plus 18 editable variants sharing the original structural families.
+- 66 tests passed, plus API, docs and types. Package and site checks in progress. Browser run on both backends changes years and upkeep in the example and Studio, undo/redo, saves, places and reopens the station hall with settings intact. Software phone WebGL 2 hospital 6 draws / 16,087 triangles. High WebGPU container yard 15 / 11,268. Cottage with meadow 6 / 52,936 on both. Station hall itself 2,693.
+- Fittings are decorative, no separate collision, interiors, moving cranes, fluid or harbour simulation. Periods are stylised, not historical reconstruction. Flat plans do not acquire a U unless selected. Keep only the feature's own tracker row at integration.
+- 119 wider run complete. 6,780 passed, one skipped, all 642 files passed across four batches.
+
 ## 123 · A street that thinks · 38b96b46c
 
 - `feat/street-minds` from 2ffa4341e. [Guide with pictures](https://github.com/pydron-bot/fresnel-engine/blob/feat/street-minds/docs/roadmap/street-minds.md). Open Features → A street that thinks. Tap ground to walk, select a person for their thought. Horn, bump, park, try the door, crate, clock and rain all work. No changes to Curbside. The owner can try this first.
