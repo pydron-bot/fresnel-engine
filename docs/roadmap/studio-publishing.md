@@ -46,3 +46,19 @@ For a byte check against Studio, compare the game ZIP from **Publish game** to t
 - Existing Studio Play limits still apply. Curbside and TETHER JSON files need their games. [Build the map with its game](studio-playable-maps.md) to distribute a standalone folder. The driving preview does not simulate traffic. HUD buttons with game-specific custom actions need their game integration.
 - A phone may stop a game's graphics while it is out of sight. The game then says so and offers **Try again**, which loads the page anew.
 - To diagnose a graphics problem on a hosted build, try `?backend=webgl`. For a headless regression run, use `npm run test:studio-export` with Playwright Chromium and Python 3 available. The test compares the actual downloads with CLI output from both kinds of input, runs a nested host and exercises offline reload, touch and replay.
+
+## Fast taps in downloaded games
+
+Publish again to pick up the fix. The standalone player now installs the same quick-tap handler as the site, before it reads the game. This covers the loading screen, menus and games that never construct an InputManager. Repeated taps still count separately. Text fields keep their usual selection behaviour.
+
+Run `node scripts/studio-publish-taps.mjs` to build the scripts used by Studio and the CLI and open them offline in Chromium. This deliberately omits the world payload so it checks the first screen independently of gameplay. Each of five scripts got three clicks from three quick touches, prevented the second and third touch defaults, left both input taps alone and also delivered three mouse clicks. This checks event handling in emulation. Test browser zoom on an iPhone separately.
+
+| Change in minified player bytes | Phone, touch | High, mouse |
+| --- | ---: | ---: |
+| Scene | +1,288 | +1,288 |
+| Motion | +1,295 | +1,295 |
+| Mission | +1,295 | +1,295 |
+| Forest | +1,299 | +1,299 |
+| Town | +1,288 | +1,288 |
+
+Both tiers download the same script. The two listeners run on touch events only. They add no frame loop.
