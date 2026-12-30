@@ -60,7 +60,18 @@
       border-radius: 999px; padding: 9px 18px; font-size: 13px; font-weight: 600;
       color: #f8fafc; z-index: 25; pointer-events: none; display: none;
     }
-    .touch #prompt { padding: 14px 20px; }
+    .touch #prompt,
+    body:has(#drive-touch) #prompt {
+      top: calc(96px + env(safe-area-inset-top)) !important;
+      bottom: auto !important;
+      right: calc(10px + env(safe-area-inset-right)) !important;
+      left: auto !important;
+      transform: none !important;
+      max-width: min(300px, calc(100vw - 24px)) !important;
+      padding: 8px 12px;
+      font-size: 12px;
+      text-align: right !important;
+    }
     #fillBtn {
       position: fixed; z-index: 26; left: 50%; top: calc(46% - 66px); transform: translateX(-50%); min-width: 130px; height: 54px;
       border-radius: 999px; font-size: 16px; font-weight: 700; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;

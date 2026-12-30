@@ -502,6 +502,7 @@ const PAGES = [
   { name: 'feature-faces', path: 'features/faces/index.html', query: 'tier=phone', keys: ['KeyC:600', 'KeyB:300', 'KeyT:600', 'KeyO'], vulkan: true, waitFrames: 2, after: facesSmoke },
   // Ropes: tow, stern line off, the hook swings; then from the start again.
   { name: 'night-drive', path: 'night-drive/index.html', query: 'tier=phone&view=chase', keys: [], vulkan: true, click: false, after: nightDriveSmoke },
+  { name: 'feature-world-roads', path: 'features/world-roads/index.html', query: 'tier=phone', keys: ['KeyW:800', 'KeyD:300', 'KeyT'], vulkan: true, waitFrames: 2 },
   { name: 'feature-ropes', path: 'features/ropes/index.html', query: 'tier=phone', keys: ['KeyT:900', 'KeyC:500', 'KeyH:500', 'KeyR'], vulkan: true, waitFrames: 2, after: ropesSmoke },
   // Cloth: through its views, the truck past, then held, and at rest in still air.
   { name: 'feature-cloth', path: 'features/cloth/index.html', query: 'tier=phone', keys: ['Digit2:300', 'Digit3:300', 'Digit4:300', 'Digit5:600', 'KeyB:300', 'KeyB'], vulkan: true, waitFrames: 2, after: clothSmoke },

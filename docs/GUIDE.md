@@ -224,6 +224,38 @@
 
 [Cloth](roadmap/cloth.md)
 
+### 6.9 A road between two places
+
+`RoadPlaces`, `RoadLine` and `RibbonView` (`fresnel-engine/experimental`) let one drive from one town to the next in one scene, without a
+loading screen. The next town is built beside the game while one drives to it.
+
+```ts
+import { RibbonView, RoadLine, RoadPlaces, roadSpot } from 'fresnel-engine/experimental';
+
+const line = new RoadLine([{ x: 500, z: 0 }, { x: 2000, z: 400, y: 20 }, { x: 4000, z: 0 }], { before: 300, after: 300 });
+const spot = line.at(1200, 3.5, roadSpot()); // 1200 m along, 3.5 m to the right: where, which way, how steep
+
+const places = new RoadPlaces([
+  { id: 'harbor', x: 0, y: 0, z: 0, reach: 480 }, // its own zero, and how far it goes from there
+  { id: 'lake', x: 4500, y: 0, z: 0, reach: 330 },
+], { sight: 650 }, (place) => void buildTown(place.id).then((seconds) => places.done(place.id, seconds)), (place) => dropTown(place.id));
+
+if (places.update(spot.x, spot.y, spot.z, speed)) {
+  // The scene counts from another place now. Move what stays in it, and tell the road.
+  camera.position.add(places.shift as THREE.Vector3);
+  ribbon.count(places.zero);
+}
+if (places.late) brake(); // it ought to be seen, and isn't there yet
+```
+
+A town begins to be built `sight + speed × seconds to build × 1.6` before it is reached. Two places must be at least twice the sight
+apart, or both could be seen at once: `RoadPlaces` says so when it is made.
+
+`RibbonView` draws the road in pieces, finer close by. You write each piece into buffers that are made once; nothing is allocated on the
+way. For the cars, `HighwayTraffic` has roads with `open: true`, where people come in at the start, and `onEnd` for whoever leaves.
+
+Page: `examples/features/world-roads/`. What it takes to do this in a whole game: [A real road between places](roadmap/world-roads.md).
+
 ## 7. Assets and animation
 
 [Load your own model](guides/models.md)
