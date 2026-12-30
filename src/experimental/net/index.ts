@@ -3,3 +3,8 @@ export { ReplicationClient, type ReplicationClientOptions, type ReplicationState
 export { replicated, type ReplicatedComponent, type ReplicatedFieldOptions } from './fields';
 export { MemoryLink, type MemoryLinkOptions } from './link';
 export type { RefusedReason } from './protocol';
+export {
+  BroadcastChannelSignaling, decodeSignalToken, encodeSignalToken, generateRoomCode, normalizeRoomCode,
+  WebRTCRoomClient, WebRTCRoomHost,
+  type RoomPeerHandle, type RoomSignalMessage, type SignalingAdapter, type WebRTCRoomOptions,
+} from './rooms';
