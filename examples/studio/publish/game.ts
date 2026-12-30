@@ -1,3 +1,4 @@
+import {targets,type Stages} from '../logic/session';
 import { checkGuards } from '../guards/simulation';
 import {parseGlb} from '../../../src/experimental/glb';
 import { bind } from '../behavior/bind';
@@ -37,6 +38,8 @@ import { unpackCampaign } from '../../../src/experimental/projectPack';
 
 export interface Game {
   behaviors?: boolean;
+  stages?:Stages;
+  first?:string;
   mission?: MissionGame;
   name: string;
   layout: Layout;
@@ -135,8 +138,8 @@ export async function prepareGame(source: ProjectContents, types: ComponentTypes
   const story=start.kind===storyKind.kind?documents.get(m.entry!) as StoryFile:undefined;
   const setting=story?.scene??file?.scene??m.entry!;
   const location=parseProjectRef(setting)!;
-  if (location.kind === 'entities') {
-    const resolved = new EntityResolver((id) => entities.get(id), types).resolve(location.id);
+  async function componentScene(id:string){
+    const resolved = new EntityResolver((id) => entities.get(id), types).resolve(id);
     const problem = resolved.issues[0];
     if (problem)
       throw new PublishError(
@@ -151,25 +154,45 @@ export async function prepareGame(source: ProjectContents, types: ComponentTypes
       );
     // The first root with a package component overrides that package’s project settings.
     for (const entity of resolved.entities)
-      if (entity.parent === null)
+      if (id===location.id && entity.parent === null)
         for (const [name, data] of Object.entries(entity.components))
           if (name.includes('/') && !overrides.has(name)) overrides.set(name, data);
     for (const entity of resolved.entities) {
       const { walker, prop } = entity.components;
-      if (walker && !walker.graph) throw new PublishError('Choose a motion graph for ' + entity.name + '.', start.id);
-      if (prop && !prop.model) throw new PublishError('Choose a model for ' + entity.name + '.', start.id);
+      if (walker && !walker.graph) throw new PublishError('Choose a motion graph for ' + entity.name + '.', id);
+      if (prop && !prop.model) throw new PublishError('Choose a model for ' + entity.name + '.', id);
       if (prop?.seat) {
         const setup=setupFiles.get(String(prop.model))?.setup;
         if(!setup || !Object.entries(setup.set.parts).some(([key,part])=>part.points?.seat&&!setup.parts[key].gone))
-          throw new PublishError('Set a seat point on the model for '+entity.name+'.',start.id);
+          throw new PublishError('Set a seat point on the model for '+entity.name+'.',id);
       }
     }
-    layout = entityLayout(resolved, documents);
+    const layout = entityLayout(resolved, documents);
     try{
       checkGuards(nodes(layout));
       await bind(nodes(layout),resolved,m,async ref=>documents.get(ref) as BehaviorFile|LogicFile,includeSource);
-    }catch(error){throw new PublishError((error as Error).message,start.id);}
-  } else layout = saved(documents.get(setting) as Layout);
+    }catch(error){throw new PublishError((error as Error).message,id);}
+    return layout;
+  }
+  layout=location.kind==='entities'?await componentScene(location.id):saved(documents.get(setting) as Layout);
+  // The manifest walk above already read and checked each reachable file and asset.
+  // Resolve each level once, even for a round trip to the start.
+  const stages:Stages=Object.create(null);
+  const pendingStages=targets(layout);
+  if(pendingStages.size && (file||story))throw new PublishError('Use a standalone component scene for level changes.',start.id);
+  if(pendingStages.size){
+    const driving=(l:Layout)=>nodes(l).some(n=>n.parent===null && n.drive);
+    for(const ref of pendingStages){
+      if(pendingStages.size>32)throw new PublishError('Use up to 32 linked scenes.',start.id);
+      if(ref===setting)continue;
+      const id=parseProjectRef(ref)!.id;
+      const other=await componentScene(id);
+      if(driving(other)!==driving(layout))throw new PublishError('Keep the same walking or driving controls across linked scenes.',id);
+      for(const n of nodes(other))if(n.drive)spec(n.drive);
+      stages[ref]={name:m.documents[id].name,layout:other};
+      for(const next of targets(other))pendingStages.add(next);
+    }
+  }
   try {
     for (const item of nodes(layout)) if (item.drive) spec(item.drive);
     if (layout.hud && parseProjectRef(layout.hud)?.kind !== 'hud') throw Error('Choose a valid interface.');
@@ -180,6 +203,7 @@ export async function prepareGame(source: ProjectContents, types: ComponentTypes
     typeof value === 'string' ? (documents.get(value) as MusicDef) : value;
   const game: Omit<Game, 'models'> = {
     name: m.name,
+    ...(pendingStages.size && {first:setting,stages}),
     ...(location.kind==='entities' && nodes(layout).some(n=>n.behavior||n.pickup) && {behaviors:true}),
     layout,
     hud: layout.hud ? (documents.get(layout.hud) as HudDocument) : undefined,
@@ -243,7 +267,7 @@ export async function prepareGame(source: ProjectContents, types: ComponentTypes
     hasBehaviors: !!game.behaviors,
     hasTrees,
     hasMission: !!game.mission,
-    hasMotion: nodes(layout).some(n=>!!n.person),
+    hasMotion: [layout,...Object.values(stages).map(s=>s.layout)].some(l=>nodes(l).some(n=>!!n.person)),
     used,
     overrides,
     skipped: Object.keys(m.documents).length + Object.keys(m.assets).length - used.length,

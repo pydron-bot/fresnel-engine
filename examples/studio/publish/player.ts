@@ -1,3 +1,4 @@
+import {allItems} from '../logic/session';
 import { decodeAsset } from '../../../src/experimental/worldAssets';
 import { tileAt, tileKey } from '../../../src/experimental/worldTiles';
 import { hold } from '../touch/hold';
@@ -195,7 +196,7 @@ async function boot() {
   }
   offerResume();
   if(game.behaviors) {
-    const names = [...new Set(items.flatMap(n=>n.behavior?[n.behavior.name]:[]))];
+    const names = [...new Set(allItems(game.layout,game.stages).flatMap(n=>n.behavior?[n.behavior.name]:[]))];
     if(names.length) hint.append(document.createTextNode(' Start runs project behaviors · '+names.join(', ')));
   }
   start.onclick = () => begin();
@@ -220,7 +221,7 @@ async function boot() {
           end,
         });
       } else soundtrack(score);
-      if ((await view.start(score, update, game.layout, director, !!game.behaviors)) === undefined) return;
+      if ((await view.start(score, update, game.layout, director, !!game.behaviors,false,{stages:game.stages,first:game.first})) === undefined) return;
       director?.music(music);
       controls();
       if (game.hud)
