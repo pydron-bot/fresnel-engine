@@ -1,5 +1,13 @@
 # Changelog
 
+## 9.0.0-rc.109
+
+### Better things to stand beside
+
+- **Curbside 0.117.0**: benches, bins, dumpsters, parking meters and drink machines are detailed models when you are near them, and Port Sterling's containers and cranes show rain, rust and moss.
+- **[Night drive](https://deeek.org/fresnel-engine/night-drive/index.html)** (experimental): every open ramp has yellow reflector posts and an amber light where it splits off. With the right blinker on, the game helps you onto the ramp. The camera breathes with speed and leans a little in bends.
+- Engine: `StormSea` does less work per wave query; in sheltered water heights may differ by up to a centimeter. New and opt-in: `freezeStaticTransforms` for scenery that never moves. It saves little by itself.
+
 ## 9.0.0-rc.108
 
 ### Paper, drawings and dreams, and real grass at Test Lake
