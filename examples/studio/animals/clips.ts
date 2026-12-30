@@ -19,8 +19,8 @@ export function animalClips(d: Design) {
       breath = Math.sin(phase * Math.PI * 2) * 0.009;
     const paws = p.footBlend > 0.5;
     const low = sleep || !paws;
-    const hip = h * 0.29;
-    const spine = low ? -0.04 : -0.55;
+    const hip = h * (paws ? 0.21 : 0.28);
+    const spine = low ? -0.04 : -0.68;
     const base = bind[0].clone();
     base.y = hip;
     const xAxis = new Vector3(1, 0, 0);
@@ -43,7 +43,7 @@ export function animalClips(d: Design) {
     world[5].makeRotationX(sleep ? 0.18 : 0).setPosition(head);
     // Tail rests along the ground. The joints follow the slope of the dock.
     for (let i = 6; i < 9; i++) {
-      pivot(i, parents[i], i === 6 ? 0 : -0.72);
+      pivot(i, parents[i], i === 6 ? 0 : -p.tailPitchRad - 0.28);
       const tail = new Vector3().setFromMatrixPosition(world[i]);
       tail.y = Math.max(tail.y, p.tailWidth * 1.2);
       world[i].setPosition(tail);
@@ -63,7 +63,7 @@ export function animalClips(d: Design) {
           const offset = front && paws ? [0, 0.04, 0.36, 0.52] : [0, -0.19, 0.09, -0.14];
           pt.z = start.z + h * dir * offset[k];
           pt.y = [0, 0.14, 0.071, 0][k] * h;
-          pt.x *= 1.12;
+          pt.x *= front ? 1.12 : 1.38;
         } else {
           pt.y *= start.y / bind[first].y;
           pt.z += start.z - bind[first].z;

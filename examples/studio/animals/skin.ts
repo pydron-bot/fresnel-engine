@@ -1,4 +1,13 @@
-import { Color, Vector3 } from 'three/webgpu';
+import {
+  BufferAttribute,
+  BufferGeometry,
+  Color,
+  DoubleSide,
+  Mesh,
+  MeshBasicMaterial,
+  Raycaster,
+  Vector3,
+} from 'three/webgpu';
 import {
   ANIMAL_COAT_PROFILES,
   buildAnimalMesh,
@@ -35,7 +44,9 @@ function reduce(m: AnimalFeatureMesh, cell: number) {
       c = remap[m.indices[i + 2]];
     if (a !== b && b !== c && a !== c) index.push(a, b, c);
   }
-  function copy<T extends Float32Array | Uint8Array>(arr: T, n: number) {
+  function copy(arr: Float32Array, n: number): Float32Array;
+  function copy(arr: Uint8Array, n: number): Uint8Array;
+  function copy(arr: Float32Array | Uint8Array, n: number): Float32Array | Uint8Array {
     const result = arr.slice(0, n * source.length);
     source.forEach((v, i) => result.set(arr.subarray(v * n, v * n + n), i * n));
     return result;
@@ -80,6 +91,29 @@ export function animalSkin(
     color = new Color();
   const sample = {} as AnimalGroomSample;
   const q = new Vector3();
+  // Pin the eyes and nose to the actual reduced surface. The default
+  // sockets can be under the coat on dogs and horses, particularly at distance.
+  const body = pieces[0]!;
+  const geo = new BufferGeometry();
+  geo.setAttribute('position', new BufferAttribute(body.positions, 3));
+  geo.setIndex(new BufferAttribute(body.indices, 1));
+  const probe = new Mesh(geo, new MeshBasicMaterial({ side: DoubleSide }));
+  const { eyeLeft, eyeRight, noseTip, eyeRadius } = mesh.skeleton;
+  const offsets = [noseTip, eyeRight, eyeLeft].map((origin, i) => {
+    const target = new Vector3().copy(origin);
+    const direction = new Vector3(
+      (i === 1 ? -1 : i === 2 ? 1 : 0) * (p.footBlend ? 0.78 : 1.6),
+      0,
+      1,
+    ).normalize();
+    const ray = new Raycaster(target.clone().addScaledVector(direction, height), direction.clone().negate());
+    const point = ray.intersectObject(probe, false)[0]?.point;
+    return point && point.distanceTo(target) < p.headLength * 0.6
+      ? point.sub(target).addScaledVector(direction, i ? -eyeRadius * 0.25 : -p.headWidth * 0.1)
+      : new Vector3();
+  });
+  geo.dispose();
+  probe.material.dispose();
   let v = 0,
     ix = 0;
   pieces.forEach((m, part) => {
@@ -91,6 +125,15 @@ export function animalSkin(
     for (let i = 0; i < m.positions.length; i += 3, v++) {
       q.fromArray(m.positions, i);
       const { x, y, z } = q;
+      if (part === 1) {
+        const center = x > 0 ? eyeLeft : eyeRight;
+        q.set(
+          center.x + 1.22 * (x - center.x),
+          center.y + 1.1 * (y - center.y),
+          center.z + 1.22 * (z - center.z),
+        );
+        q.add(offsets[x > 0 ? 2 : 1]);
+      } else if (part === 2) q.add(offsets[0]);
       q.multiplyScalar(scale).toArray(positions, 3 * v);
       if (part === 0) {
         evaluateAnimalGroom(
@@ -142,6 +185,13 @@ export function animalSkin(
                   ? coat.antlerColor
                   : coat.hoofColor,
         );
+      if (part === 1) {
+        const side = m.normals[i] * Math.sign(x),
+          front = m.normals[i + 2],
+          up = m.normals[i + 1];
+        if (side * 0.7 + front * 0.7 > 0.8) color.setHex(0x100e0d);
+        if (up > 0.35 && up < 0.77 && front > 0.48 && side > 0.4) color.setHex(0xffedd3);
+      }
       color.toArray(colors, v * 3);
     }
   });

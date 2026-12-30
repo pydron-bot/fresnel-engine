@@ -197,14 +197,16 @@ async function boot() {
   }
   let designing = false;
   /** One designer at a time, however often its button is pressed. */
-  function design(id?: string, building:boolean|'vehicle'=false) {
+  function design(id?: string, kind: boolean | 'vehicle' | 'animal' = false) {
     if (designing || playing) return;
     designing = true;
     run(async () => {
       try {
-        const saved = building==='vehicle' ? await (await import('../vehicles/editor')).editVehicle(p,id,commit) : building
-          ? await (await import('../buildings/editor')).editBuilding(p, id, commit)
-          : await (await import('../trees/editor')).editTree(p, id, commit);
+        const edit = kind === 'animal' ? (await import('../animals/editor')).editAnimal
+          : kind === 'vehicle' ? (await import('../vehicles/editor')).editVehicle
+          : kind ? (await import('../buildings/editor')).editBuilding
+          : (await import('../trees/editor')).editTree;
+        const saved = await edit(p, id, commit);
         shelf.request(saved ?? id);
       } finally {
         designing = false;
@@ -1098,6 +1100,7 @@ async function boot() {
       { label: 'Trail valley', value: 'world' },
       { label: 'Coastal island', value: 'island', note: 'Nine tiles, a jetty and a beacon' },
       { label: 'Building designer', value: 'building', note: 'Shape and save a house, shop or tower' },
+      { label: 'Animal designer', value: 'animal', note: 'Breed, coat and six motions' },
       { label: 'Vehicle designer', value: 'vehicle', note: 'Shape, test drive and save a vehicle' },
       { label: 'Tree designer', value: 'trees', note: 'Grow an editable model from a seed' },
       { label: 'Three trees', value: 'grove', note: 'Walk through a grove and paint more trees' },
@@ -1117,6 +1120,7 @@ async function boot() {
       return;
     }
     if (kind === 'building') return design(undefined, true);
+    if (kind === 'animal') return design(undefined,'animal');
     if (kind === 'vehicle') return design(undefined,'vehicle');
     if (kind === 'trees') return design();
     if (kind === 'grove') return run(async () => {
@@ -1290,6 +1294,7 @@ async function boot() {
     params.delete('design');
     history.replaceState(null, '', url);
     if (wanted === 'trees') design();
+    else if (wanted === 'animal') design(undefined,'animal');
     else if (wanted === 'building' || wanted === 'vehicle') design(undefined, wanted === 'vehicle' ? 'vehicle' : true);
   }
 }

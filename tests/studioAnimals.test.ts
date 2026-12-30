@@ -75,7 +75,7 @@ describe('Studio animal designer', () => {
             mesh.getVertexPosition(j, pt);
             if (!Number.isFinite(pt.length())) throw Error('Invalid deformation');
           }
-          poses.add(mesh.skeleton.boneMatrices.join(','));
+          poses.add(mesh.skeleton.boneMatrices!.join(','));
           for (const track of clip.tracks) {
             const n = track.getValueSize();
             const first = track.values.slice(0, n),
