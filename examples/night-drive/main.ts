@@ -8,6 +8,7 @@
  */
 import { SedanLamps } from './light/sedanLamps';
 import * as THREE from 'three/webgpu';
+import { loadDone, loadStep } from './loadingBar';
 import { clamp, dot, float, Fn, max, positionLocal, pow, normalize, uniform, vec3 } from 'three/tsl';
 import { CONTRACT_VERSION, type DrivableModelId, type NightDriveTelemetry, type QualityTier, type RoadPlace, type Vec3d } from './contract';
 import { loadI44Route } from './route/routeData';
@@ -80,6 +81,7 @@ renderer.setSize(innerWidth, innerHeight);
 renderer.toneMapping = THREE.AgXToneMapping;
 renderer.toneMappingExposure = 1.0; // Pre-exposed in linear cd/m2 shaders via uExposure!
 document.body.appendChild(renderer.domElement);
+await loadStep('graphics');
 await renderer.init();
 
 // Auto lower-res scale on High for P1000-class GPUs (28.9 ms at full 1080p accepted; RTX 5070 stays 100%).
@@ -239,7 +241,9 @@ if (isShowroom) {
 }
 
 // ----- LIVE I-44 DRIVE -----
+await loadStep('route');
 const { route, service } = await loadI44Route({ binUrl, manifest, rawExits } as never);
+await loadStep('world');
 scene.environment = makeNightHighwayEnvironment(renderer);
 // Restrained moonlight hemisphere + gentle tail-lamp rear glow (1/3 of M1) + soft road bounce on the nose.
 scene.add(new THREE.HemisphereLight(0x6e88b0, 0x1a1e26, 0.14));
@@ -309,6 +313,7 @@ const forestDeer = new ForestEdgeDeerHost(service, clearZones, allClearPads);
 scene.add(forestDeer.group);
 (window as unknown as { __nightDriveDeerSites?: unknown }).__nightDriveDeerSites = forestDeer.sites;
 
+await loadStep('signs');
 const highwaySigns = await HighwaySigns.create(service);
 scene.add(highwaySigns.group);
 
@@ -577,6 +582,7 @@ const mphEl = document.getElementById('mph')!;
 const exitEl = document.getElementById('exitline')!;
 
 // Pre-seed initial pieces + any nearby exit lot (`?exit=...&lot=1`, `?town=1`, or Exit 84 Glimmerjack's!).
+await loadStep('places');
 if (startInTown) {
   enterTown(townStopParam);
 } else if (startInLot && exitParam) {
@@ -600,6 +606,7 @@ adBoards.update(player.s, initOrigin, highBeam);
 placeHost.update(player.s, initOrigin);
 exitTown.update(player.s, initOrigin, camera);
 await adBoards.ready();
+await loadStep('shaders');
 // Pre-warm and pin dynamically-streamed material variants (`ads/` faces & frames, `exits/` solids, glazing & scatter,
 // plus `placeHost` ramp/barricade mats) behind the startup loader so `RenderPipelines` refCount never hits 0 and `pipeD === 0`!
 const prewarmGroup = new THREE.Group();
@@ -660,6 +667,7 @@ const vUp = new THREE.Vector3();
 const vEye = new THREE.Vector3();
 const vLook = new THREE.Vector3();
 
+await loadStep('view');
 // Aim camera at both the starting view AND eye view (plus live mirrors) behind #loading -> 0 compiles on first V switch!
 {
   const f0 = service.sample(player);
@@ -708,7 +716,7 @@ for (const [obj, vis, cnt, fc] of savedVis) {
 }
 // One final pre-release render with real visibility states so `basePipes` strictly measures driving compiles.
 renderer.render(scene, camera);
-document.getElementById('loading')!.remove();
+loadDone();
 const seedCommitMs = worldStream.stream.stats.maxCommitMs;
 worldStream.stream.stats.maxCommitMs = 0;
 (window as unknown as { __nightDriveSeedCommitMs?: number }).__nightDriveSeedCommitMs = seedCommitMs;

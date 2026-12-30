@@ -1,5 +1,11 @@
 # Changelog
 
+## 9.0.0-rc.110
+
+### The night drive shows how far it has loaded
+
+- **[Night drive](https://deeek.org/fresnel-engine/night-drive/index.html)** (experimental): a loading bar with the step it is at. If the start fails, the page says so and offers to try again.
+
 ## 9.0.0-rc.109
 
 ### Better things to stand beside
