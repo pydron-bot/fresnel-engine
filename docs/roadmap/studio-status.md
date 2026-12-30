@@ -1,5 +1,9 @@
 # Studio work log
 
+## 78 · Grandma · feat/family-models · 530937ed
+
+Fast-forwarded to the lead's eeea4eba before the first change. The side cameras use their own width, centre, horizontal shift and scale. In head.ts the table comes from source pixels on family.jpg, omitting the frames when tracing the skin. Grandma has the full jaw, higher wave, pearl studs and turned near rim. Try `--person=grandma`, see pairs and turn. Profile geometry tests added for both resolutions and sides. 20 tests, typecheck and both browser paths passed. 24,812 / 11,188 triangles with ink. The remaining three profiles and Mom's reverse hair follow.
+
 ## 76 · Final branch recheck · d7398dbf
 
 Rechecked the shared viewer after Paps. The build and full suite passed, 71 tests in 29 files. Mom, Grandma, Dad, Nana and Paps also passed individually in both close WebGPU and phone WebGL 2 with software rendering. That covers the 43 action entries in each configuration, the five portrait projections, the turn, and three adults beside Ella. The crowd contains three copies of the selected adult. No physical phone timing claim.
