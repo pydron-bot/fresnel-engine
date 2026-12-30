@@ -2,6 +2,17 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-30 — Job 260 DONE · Asset pipeline (`feat/asset-pipeline` @ `264519466`)
+
+Branched from `origin/main` (`de41734d`, `9.0.0-rc.108`). Built cleanly on top of existing `src/experimental/imports/buildModel.ts`, `meshoptimizer`, and `MeshoptSimplifier`.
+- Added **`src/experimental/imports/assetPipeline.ts`** (re-exported via `fresnel-engine/experimental`): `ASSET_BUDGETS`, `inspectGlbStats` (handles `EXT_meshopt_compression` fallback buffers), `checkAssetBudget`, `runAssetPipeline`, and `formatAssetReportMarkdown`.
+- Added CLI **`scripts/asset-pipeline.ts`** (`npm run asset:pack -- <file.glb|dir>... [--out=DIR] [--tier=phone] [--lods=0.5,0.25] [--ktx2] [--json=FILE] [--md=FILE]`).
+- Added Studio button **`Optimize GLB…`** in **`examples/studio/project/page.ts`** with summary dialog (before/after size, LOD ladder, phone budget PASS/FAIL) and `.opt.glb` / `.report.json` downloads.
+- **Proven on all 15 Curbside start GLBs** (`docs/roadmap/asset-pipeline.md`): raw **`7,759.0 KB → 6,456.0 KB` (`-16.8%`)**, gzip **`1,369.4 KB → 1,130.0 KB` (`-17.5%`)**; best gzip wins: `ped_slim.glb` `-27.0%`, `ped_coat.glb` `-25.7%`, `player.glb` `-24.5%`, `coachwork.glb` `-17.7%` (raw `-27.0%`). All character GLBs pass phone budget; multi-item packs (`coachwork`, `props`, `vehicles`, `pickups`, `weapons`) trip aggregate material/triangle counts.
+- **Honest limits:** `ktx2-encoder` is not installed in repo deps, so `--ktx2` cleanly logs a warning and skips texture transcoding; tiny GLBs `< 110 KB` (`heli`, `weapons`, `facades`, `fracture`) grew slightly after gzip due to `EXT_meshopt_compression` / `MSFT_lod` metadata overhead and should stay uncompressed.
+- **Verified:** `tests/assetPipeline.test.ts` (`2/2`), full 3-tsconfig `npm run typecheck` (`0` errors).
+- **Next:** **Job 261 · Profiler with recordings** (`feat/profiler-recordings`).
+
 ## 2026-12-30 — Mơ `0.14.0` Train DONE · `0` Sleep compiles + 70% dream hold (`mo-game` `feat/mo-train-gpu-3` @ `07aa7af`)
 
 Branched directly from `origin/main` **`ca84f2f`** (Mơ `0.14.0`, pinned to `engineCommit: de41734d` `rc.108`), per `2ef1da31`.
