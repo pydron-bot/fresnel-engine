@@ -7,6 +7,7 @@ import { Components } from './entities';
 import { Designer } from './designer';
 import { rallyHud } from './hudSample';
 import type { HudDocument } from 'fresnel-engine/experimental';
+import { hold } from '../touch/hold';
 import { delegateTaps } from '../../../src/ui/tap';
 import { FILE_TYPES } from '../project/files';
 import {
@@ -873,8 +874,12 @@ async function boot() {
     }catch(e){error(e);}
     canvas.focus();
   };
+  /** The preview's arrows. Each lets go when play ends. */
+  let held: (() => void)[] = [];
   function stop() {
     if (!playing) return;
+    for (const end of held) end();
+    held = [];
     overlay?.dispose();
     overlay = undefined;
     el('telemetry').hidden = false;
@@ -1020,16 +1025,7 @@ async function boot() {
           () => {},
           code === 'KeyW' ? 'Forward' : code === 'KeyS' ? 'Back' : name === '◀' ? 'Left' : 'Right',
         );
-        b.onpointerdown = (e) => {
-          e.preventDefault();
-          b.setPointerCapture(e.pointerId);
-          view.key(code, true);
-        };
-        b.onlostpointercapture = () => view.key(code, false);
-        b.onkeydown = (e) => {
-          if (e.key === ' ' || e.key === 'Enter') view.key(code, true);
-        };
-        b.onkeyup = b.onblur = () => view.key(code, false);
+        held.push(hold(b, (down) => view.key(code, down)));
         pad.append(b);
       }
       if (car)
@@ -1288,6 +1284,14 @@ async function boot() {
   const initial = current;
   run(pull);
   if (['motion', 'model-setup','behavior'].includes(p.manifest.documents[initial]?.kind)) visit(initial);
+  // Straight from Studio home into a designer, once: a reload shows the project.
+  const wanted = params.get('design');
+  if (wanted) {
+    params.delete('design');
+    history.replaceState(null, '', url);
+    if (wanted === 'trees') design();
+    else if (wanted === 'building' || wanted === 'vehicle') design(undefined, wanted === 'vehicle' ? 'vehicle' : true);
+  }
 }
 boot().catch((e) => {
   warn(String(e));
