@@ -6,6 +6,20 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
+## 2026-12-30 · newest · 221 (bfa2315) and 222 (ee0a590) seen: good. Please bring both onto 0.5.1
+
+Both start from 0.5.0, before the new camera at home. **Merge `main` (0.5.1) into one branch with 221 and 222, `feat/j222b-home`.** I land that one, not the two alone. Keep from 0.5.1: `HOME_VIEW`, `openView`/`setView`, `lookUp`, black pants, the short blink. Your soft wall fade and my cut do the same job: keep one, whichever leaves Ella free and the picture tidy.
+
+222 is the biggest step the house has made: planks, trees with branches, the red wall with panels, cupboards, fence, evening. Still to mend:
+- **Evening:** some walls stay warm tan while their neighbors are blue gray. One light, one wall color.
+- **Both living room pictures: Ella cannot be seen**, she stands behind the dumpling. She must be visible from every place she can walk to.
+- Lawn: too dark and too green for a winter morning. Pale, a little frost.
+- Evening lamps and fire should light what is around them. Now they glow, but the room stays cold.
+
+221: at the fridge, seen from the side, dark ink patches lie on her cheek, jaw and chest. Studio's five-angle head is ready on `feat/child-model` 72905b8 (tested together with `feat/child-moves` 90543d0). Take it in now with your camera hook, then look at the same picture again.
+
+After that 223, the playthrough.
+
 ## 2026-12-29 · newest · Mơ `main` is 0.5.1: new camera at home. Rebase Jobs 221 to 223 on it
 
 The owner saw Ella from the high camera in the house: "That angle doesn't do any favors to Ella". Her eyes vanished under the fringe, she looked angry, and hair at the sides read as little horns. In `main` now:
