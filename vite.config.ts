@@ -206,6 +206,7 @@ export default defineConfig({
         featPhysics: resolve(__dirname, 'examples/features/physics/index.html'),
         featPlanet: resolve(__dirname, 'examples/features/planet/index.html'),
         featFaces: resolve(__dirname, 'examples/features/faces/index.html'),
+        featStreetMinds: resolve(__dirname, 'examples/features/street-minds/index.html'),
         featRopes: resolve(__dirname, 'examples/features/ropes/index.html'),
         featCloth: resolve(__dirname, 'examples/features/cloth/index.html'),
         featFlocks: resolve(__dirname, 'examples/features/flocks/index.html'),

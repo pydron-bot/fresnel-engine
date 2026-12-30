@@ -61,6 +61,7 @@ export class Walker {
   away = 0;
   age = 10;
   signal = '';
+  focus: 'beingHassled' | 'flashyCar' | 'crash' = 'crash';
   decision = '';
   activity = 'walking';
   arrived = false;
@@ -153,9 +154,9 @@ export class Street {
     this.goal = { x: clamp(x, -10, 10), z: clamp(z, -4, 4) };
   }
   bump() {
-    this.approach = this.people
-      .filter((w) => !w.away)
-      .reduce((a, b) => (distance(this.player, a) < distance(this.player, b) ? a : b));
+    const choices = this.people.filter((w) => !w.away);
+    if (!choices.length) return;
+    this.approach = choices.reduce((a, b) => (distance(this.player, a) < distance(this.player, b) ? a : b));
     this.message = 'Walking towards a neighbour';
   }
   private emit(kind: 'honk' | 'crash' | 'bump' | 'carAlarm', at: Point) {
@@ -223,6 +224,7 @@ export class Street {
     this.release(w);
     w.age = 0;
     w.target = e;
+    w.focus = e.kind === 'bump' ? 'beingHassled' : e.kind === 'carAlarm' ? 'flashyCar' : 'crash';
     const what = { honk: 'horn', bump: 'bump', crash: 'crate', carAlarm: 'coupe' }[
       e.kind as 'honk' | 'bump' | 'crash' | 'carAlarm'
     ];
@@ -300,6 +302,26 @@ export class Street {
         this.release(w);
       }
       this.updateWalker(w, dt);
+      // The market stays passable while somebody stops for a picture.
+      this.avoid(w, me, 0.68);
+      for (let j = 0; j < w.id; j++) this.avoid(w, this.people[j], 0.54);
+      if (this.drop >= 0.8) this.avoid(w, crate, 0.61);
+      this.avoidCar(w);
+    }
+    this.avoidCar(me);
+  }
+  private avoid(w: Walker, p: Point, r: number) {
+    const dx = w.x - p.x,
+      dz = w.z - p.z;
+    if (Math.abs(dx) >= r || Math.abs(dz) >= r) return;
+    const d = Math.hypot(dx, dz);
+    if (d >= r) return;
+    w.x += d ? ((r - d) * dx) / d : r;
+    w.z = clamp(w.z + (d ? ((r - d) * dz) / d : 0), -4.35, 4.35);
+  }
+  private avoidCar(w: Point) {
+    if (this.car.state !== 'away' && Math.abs(this.car.x - w.x) < 2.48 && Math.abs(w.z - this.car.z) < 1.26) {
+      w.z = this.car.z + Math.sign(w.z - this.car.z || 1) * 1.26;
     }
   }
   private updateWalker(w: Walker, dt: number) {
@@ -334,8 +356,7 @@ export class Street {
             x: w.target.x,
             z: w.target.z,
             y: 1,
-            activity:
-              w.decision === 'annoyed' ? 'beingHassled' : w.signal.includes('coupe') ? 'flashyCar' : 'crash',
+            activity: w.focus,
           },
         ]);
       const at = select || w.target;
