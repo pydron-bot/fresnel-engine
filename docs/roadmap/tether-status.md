@@ -2,6 +2,34 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-30 — Job 252 DONE · Crossing between towns, once more (`feat/j252-crossing` @ `9d9e01d9`)
+
+Branched from `origin/main` (`de41734d`, `9.0.0-rc.108`).
+
+### Memory-leak check (`rc.108` `de41734d`, exact command from notes)
+- `node scripts/travel-probe.mjs --size=320x180 --own --save --menu --laps=2 --route=city,lowkey,city` → **`Every leg arrived.`**, **`0` compiled in play on all 4 legs**.
+- After 2 crossings vs after 4 crossings: **`geometries: 571 → 571`, `textures: 95 → 95`, `mb: 169 → 169`, `pipelines: 195 → 195`, `nodes: 1481 → 1481`, `renderTargets: 14 → 14`, `uniformBuffers: 3637 → 3637`** (`heapMB: 146 → 150`). Zero town memory leak!
+
+### Road-crossing slices (`4×` throttled CPU, Phone WebGPU, Quadro P1000, `--own --share=0.05`)
+- **Removed duplicate coast baking** (`src/webgpu/water/stormSea.ts` + `examples/curbside-city/curbsideSea.ts`): `CurbsideSea.build` already sliced `n × n` coast sampling by `ROWS = 8`, then `new StormSea()` looped `n × n` again synchronously doing `262,144` `toHalfFloat` calls. Added optional `prebakedCoast` so `StormSea` reuses the already-sliced `Float32Array` + `Uint16Array` directly (`the sea near the shore` `133 ms` / `79 ms` eliminated).
+- **Sliced `world light on scene`** (`src/world/worldLight.ts` `addWorldLightSteps` + `game.ts`): yields every `4 ms` via `inSteps(..., rest)` instead of one `94 ms` synchronous scene traverse.
+- **Sliced `see-through cuts`** (`examples/curbside-city/curbsidePhase6.ts` `applySeeThroughSteps` + `game.ts`): yields between roots and every `4 ms` instead of one `94 ms` synchronous `updateMatrixWorld` + `computeBoundingBox` traverse.
+- **Finer shader step yields** (`src/webgpu/core/buildPieces.ts`): yields between individual flow nodes when `nodes.length > 1` so `BuildPieces.build()` can stop mid-stage when the frame budget expires.
+
+| Leg & Metric (`4×` CPU, P1000 WebGPU) | Before (w/ `--profile`) | After (no `--profile`) | Delta |
+|---|---:|---:|---:|
+| `city → lowkey` · `still` (on the way / going over) | `2,900` / `1,417 ms` | `283` / `250 ms` | note below |
+| `city → lowkey` · `work` / `ready in` | `19,657 ms` / `90 s` | **`18,335 ms` / `83 s`** | **`-1,322 ms` / `-7 s`** |
+| `city → lowkey` · `task` (hand-over) / `slice` | `158` / `144 ms` | **`129` / `126 ms`** | **`-29` / `-18 ms`** |
+| `lowkey → city` · `still` (on the way / going over) | `2,417` / `1,550 ms` | `283` / `333 ms` | note below |
+| `lowkey → city` · `work` / `ready in` | `23,404 ms` / `95 s` | **`22,549 ms` / `86 s`** | **`-855 ms` / `-9 s`** |
+| `lowkey → city` · `fx atlases, see-through, lights` | `2,678 ms` | **`2,254 ms`** | **`-424 ms`** |
+| `compiled in play` | `0` | **`0`** | clean |
+
+- **Honest caveats:** the baseline run had `--profile=...` enabled, which inflates `still` times in software/driver sampling — so the clean apples-to-apples wins are the disappeared `133/79 ms` `the sea near the shore`, `94 ms` `see-through cuts`, `94 ms` `world light on scene`, `-1.3 s` / `-0.9 s` total `work`, and `-7 s` / `-9 s` `ready in` (still `0` compiles in play, `Every leg went by road, still driving`). Remaining blockers to note honestly: `209 ms` `shaders: RenderPipeline: what is drawn on the way to it` (`110×`, `3,025 ms` total re-walking the scene across slices), `126–134 ms` single shader flow nodes (`curbside-island-walls`, `scene-cones`), `129–134 ms` `takeOver` hand-over task, and `94 ms` `the sky: dome, clouds, lights`.
+- **Verified:** `4/4` vitest suites (`49/49` tests: `buildPieces`, `stormSea`, `stormSeaShader`, `worldLightDual`), full 3-tsconfig `npm run typecheck` (`0` errors), `vite build` (`1m 4s`), P1000 road probe passed both legs.
+- **Next:** **Mơ `0.14.0` train** per `2ef1da31` (warm the 9 WebGPU wet-ink passage pipelines + hold dream sim/hints until ~70% ink progress + merge `feat/mo-on-engine`, `feat/j254-hair-motion`, `feat/j250-market-kitchen` onto `ca84f2f` pinned to `de41734d`).
+
 ## 2026-12-30 — Job 251 DONE · Curbside's start on a phone (`feat/j251-phone-boot` @ `a77cd6af`)
 
 Branched from `origin/main` (`de41734d`, `9.0.0-rc.108`). Measured standalone `dist-curbside/` (`npm run build:curbside`) at Phone WebGL 2 (`844×390`, `4×` CPU throttle) cold first visit and cached second visit on the Quadro P1000, plus Phone WebGPU sanity check.
