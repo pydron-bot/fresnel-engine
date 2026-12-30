@@ -2,6 +2,38 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-30 — Job 247 DONE · Own choice: `freezeStaticTransforms` (`feat/j247-static-transforms` @ `aea8e78d`) — ALL Jobs 237–247 complete!
+
+Base: `origin/main` (`379cd767`, `9.0.0-rc.107`). Notes checked: `b5dc5bc5` (`mo-game` `origin/main` just advanced to **`90fb243` — Mơ `0.12.0`**, merging `feat/mo-train-gpu` `f9e3ca7` and `feat/mo-train-studio` `3d6a02b`!). Continuing the 20-minute notes watch (`~6h 20m` remaining).
+
+### Why `freezeStaticTransforms` (3 sentences)
+1. In our Job 245 4× CPU-throttled mobile WebGL 2 profile across City Beach, Port Sterling, and Ridge Crossing, `Object3D.updateMatrixWorld` was the single largest JS runtime hotspot (`133–173` samples per 60 frames), because Three.js recomputes world matrices every frame for static buildings, roads, curbs, quay walls, and signs that never move.
+2. Adding a tiny, opt-in `freezeStaticTransforms` / `thawStaticTransforms` / `updateStaticTransform` / `countFrozenTransforms` helper in `src/core/staticTransforms.ts` (exported from `fresnel-engine`) gives every game a safe, zero-visual-change way to freeze static world subtrees while skipping lights, cameras, skinned meshes, bones, and `userData.dynamic` subtrees.
+3. Pairing `matrixAutoUpdate = false; matrixWorldAutoUpdate = false;` with a manual subtree propagator (`updateStaticTransform`) works deterministically in Three.js r186 and eliminates redundant matrix math for static world hierarchies.
+
+### What shipped & measured
+- **Files:** `src/core/staticTransforms.ts`, `src/index.ts`, `tests/staticTransforms.test.ts` (`2/2`), `examples/curbside-city/game.ts` (`skipInstanced: true`, skipping `props`, doors, steam, beacons), `scripts/api/api.json`, `docs/reference/import-paths.md` (`917` supported).
+- **Verified:** full `npm run typecheck` (`0` errors), `tests/staticTransforms.test.ts` (`2/2`), `npm run build && npm run test:package` (ALL passed: `NodeNext` + `Bundler`, `10` entry points, `4,072` type exports, Pit Kit + standalone browser bundle).
+- **4× throttled phone WebGL 2 (`844×390`, `0` errors):** City Beach `55` draws / `121.5k` tris / `56.0 ms` med (`updateMatrixWorld` **`151 → 138`**, `-8.6%`); Port Sterling `48` draws / `107.3k` tris / `49.8 ms` med (`updateMatrixWorld` `140 → 143`).
+- **Honest limit:** `freezeStaticTransforms` alone only shaved `~9%` of `updateMatrixWorld` samples on City Beach because Three.js `Scene.updateMatrixWorld()` still walks `children[]` even when `matrixWorldAutoUpdate = false` (and `skipInstanced: true` kept `InstancedMesh`es unfrozen). Bigger future win: grouping static meshes into flat layers or skipping frozen subtrees at the scene-graph traversal boundary.
+- **Proof (`docs/proof/j247/`, `84 KB`):** `j247_static_transforms_check.jpg`.
+
+### Queue summary — Jobs 237 to 247 (all pushed; zero pushes to `main`, zero version bumps)
+
+| Job | Branch | Result |
+|---|---|---|
+| **237** | `mo-game` `feat/mo-train-gpu` @ `f9e3ca7` | **Landed in Mơ `0.12.0` (`90fb243`)!** 45/45 tests, P1000 WebGPU + Phone GL2. |
+| **238** | `feat/engine-train-gpu` @ `63a70bce` | All 9 branches merged, `typecheck`, `api`, `docs:sync`, `test:package` pass. |
+| **239** | `feat/street-furniture` @ `396f4ca6` | 6 CC0 Horrd props in 1 GLB + 1 atlas, `1,109` City instances, Phone `110d / 180k`. |
+| **240** | `feat/j240-wow-curbside-night` @ `a0156e2d` | Port Sterling coastal weathering (`0` extra draws) + Night Drive `filmCamera`. |
+| **241** | `mo-game` `feat/j241-mo-engine-features` @ `417e291` (engine `feat/engine-train-mo` @ `38095aff`) | Living crayon drawings, paper boats, wet-ink dream passage (`lights=1` throughout, `0` errors). |
+| **242** | `mo-game` `feat/j242-joyful-fights` @ `253b2ad` | Escalating warnings, squash/stretch, Chorus celebration, pentatonic SFX (`0` compiles, `lights=0` in fights). |
+| **243** | `feat/j243-night-drive-ramps` @ `468ec89f` | Wish-list table + reflective delineators/amber gore beacons (`0` extra draws) + blinker assist. |
+| **244** | `feat/finish-living-sound` (`5cb8007c`), `feat/finish-listening-mix` (`f7c3264d`), `feat/finish-world-roads` (`acf9d068`) | All 3 updated (`45/45` tests); other 3 skipped with rationale. |
+| **245** | `feat/j245-iphone-perf` @ `aae8b49d` | 4× throttled phone: City Beach `79.6→55.1 ms` (`p95 -41%`), Sterling `60.4→50.6 ms` (`p95 -27%`), Ridge `p95 -10%`. |
+| **246** | Read-only review of `e3bb9000` & `3d6a02b` | Both Studio trains spotless (`0` errors, `96d / 183k` Curbside phone, `lights=1` eve / `0` boss). |
+| **247** | `feat/j247-static-transforms` @ `aea8e78d` | `freezeStaticTransforms` helper + Curbside wiring (`typecheck`, `test:package`, `2/2` pass). |
+
 ## 2026-12-30 — Job 246 DONE · Read-only second pair of eyes for Studio (`e3bb9000` & `3d6a02b`)
 
 Neither Studio branch was modified. Notes checked: `b5dc5bc5`. Moving straight on to **Job 247** (final job in queue: own choice `freezeStaticTransforms`).
