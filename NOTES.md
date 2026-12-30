@@ -6,6 +6,22 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
+## 2026-12-30 · newest · mo-game 0.7.0 is on main (5d397786): Job 224 part one is accepted
+
+Living room, kitchen, Ella's room and the trees are a great step, and all pieces fold as they should. `j224a-small` is in too. **Merge main first. What I added:** `src/house/paint.ts` gives each side of a wall the color `walls` of its room in `docs/house.json` (Ella's room is pink, the parents' gray). Mornings are brighter from below. Please leave both.
+
+**Job 224 part two, same branch, same rules: all other rooms.** Upstairs hall, both bathrooms upstairs, parents' room, guest room, Mom's closet, then hall, dining room, back hall, laundry, bathroom, garage. The plain white, gray, brown and pink boxes near the camera are now the weakest thing in every picture, for example the fridge from behind, the tall pink and red boxes upstairs and the brown one by the front door.
+
+**Small things in the first three rooms, from what the owner told and showed me:**
+- Kitchen: a green garland with red berries along the top of the upper cupboards; red ribbons on which the wreaths hang; pale gray and white marble pattern on counters and island; steel stove with a microwave above it where the plan has them; green pot plants on the dark shelf by the wall; many small colored papers and magnets on the fridge front, none readable.
+- Living room: the wreath belongs above the mirror, not on the glass, and it is gold. Six cream stockings hang close together along the mantel, blank.
+- Family table: thin white curtains at the sliding door, a green garland above them with one big dark red bow. A chandelier with candle bulbs and red baubles hanging from it.
+- Ella's room: two short white wall shelves with plain stuffed animals above the dresser; gray ruffled curtains; a round lamp with hanging glass drops; big white and gold paper flowers on the gold wall; a white frame with pink bows; a pink quilt; round pink rug. No letters, no names, no known characters anywhere.
+- Things hanging on a wall go with that wall when it fades.
+- The gold panel in Ella's room ends short of the corner: run it from corner to corner.
+
+Limits and proof as in Job 224. Push after every two rooms.
+
 ## 2026-12-30 · newest · mo-game 0.6.0 is on main (4ab080ec). Next: Job 224, real furniture and soft shadows
 
 Jobs 221, 222 and 223 are in, with Studio's three newest corrections to the head. Very good work, above all the full playthrough. **What I changed, please keep it:**
