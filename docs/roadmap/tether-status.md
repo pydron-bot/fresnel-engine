@@ -2,6 +2,32 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-30 — Job 245 DONE · Curbside 4× CPU-throttled phone profile & fixes (`feat/j245-iphone-perf`)
+
+Base: `origin/main` (`379cd767`, `9.0.0-rc.107`). Notes checked: `b5dc5bc5`. Moving straight on to **Job 246** (read-only P1000 second pair of eyes for Studio branches `e3bb9000` & `3d6a02b`).
+
+### Bottlenecks found (4× CDP CPU-throttled WebGL 2, `844×390`, `dpr 2`)
+- **Cold boot (`33.2–39.3 s` throttled):** `prewarm: main-thread build` (`10.8–11.6 s`, `33%` of total), `fx atlases, see-through, lights` (`6.5 s`), `asset: vehicles.glb` (`9.4–10.1 s` parallel).
+- **Runtime CPU hotspots:** `updateMatrixWorld` (`133–151` hits — queued as **Job 247**!), `onFixedUpdate` (`116–215`), `stormSea.displace` / `stormSea.sample` (`92–100`), `lookRound` traffic (`65–94`), `sky/atmosphere.update` (`68` on Ridge Crossing).
+
+### Fixes shipped (2 small shared `src/` files; `0` visual changes)
+- `src/webgpu/water/stormSea.ts`: pre-cached `waveAmps` across state/scale/swell updates; short-circuit flat/sheltered water (`damp < 1e-4`); skip 2nd Newton-Gerstner iteration when `damp < 0.25`; skip `nx/nz/ny/jac` trig inside `heightAt()`.
+- `src/webgpu/sky/atmosphere.ts`: widened `bakeSkyView` re-bake deadband from `(0.004, 0.015)` to `(0.012, 0.04)` (`~0.7°` el / `2.3°` az) to avoid frequent `131k`-step main-thread LUT bakes.
+
+### Measured before vs after (Quadro P1000, 4× CPU-throttled Phone WebGL 2, `0` errors)
+
+| Place | Boot s | Med ms | p95 ms | Max ms | `>50 ms` / 60 | Draws / Tris |
+|---|---:|---:|---:|---:|---:|---:|
+| City Beach BEFORE | `39.3` | `79.6` | `123.4` | `146.2` | `60` | `55 / 125.6k` |
+| **City Beach AFTER** | **`36.2`** | **`55.1` (`-31%`)** | **`72.4` (`-41%`)** | **`76.8` (`-47%`)** | **`47`** | `57 / 128.6k` |
+| Port Sterling BEFORE | `34.6` | `60.4` | `91.2` | `108.7` | `57` | `46 / 101.6k` |
+| **Port Sterling AFTER** | **`30.3`** | **`50.6` (`-16%`)** | **`66.2` (`-27%`)** | **`71.1` (`-35%`)** | **`30` (`-47%`)** | `46 / 101.3k` |
+| Ridge Crossing BEFORE | `33.2` | `52.0` | `85.2` | `103.1` | `36` | `51 / 118.7k` |
+| **Ridge Crossing AFTER** | **`31.9`** | **`50.6`** | **`77.0` (`-10%`)** | **`80.8` (`-22%`)** | **`33`** | `49 / 116.3k` |
+
+- **Verified:** `tsc --noEmit` `0` errors, `6/6` sea/water/sky test suites (`41/41` passed).
+- **Honest limits:** on 4× CPU throttling (note: also includes host-side Vite dev transform cost on cold boot), `prewarm: main-thread build` (`10.0–11.9 s`) and `updateMatrixWorld` (`137–173` hits) remain the biggest levers; `onFixedUpdate` / `traffic.lookRound` still account for significant JS time. **Not verified on a real physical iPhone.** Also note `feat/worker-offload` (`24cb25c9`) will offload `bakeSkyView` completely off the main thread once merged.
+
 ## 2026-12-30 — Job 244 DONE · Unfinished engine-agent branches triaged & brought up to date
 
 Base: `origin/main` (`379cd767`, `9.0.0-rc.107`). Notes checked: `b5dc5bc5`. Moving straight on to **Job 245** (Curbside throttled iPhone profile & fix at ridge crossing, Port Sterling, and City beach).
