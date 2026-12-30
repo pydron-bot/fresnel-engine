@@ -1,3 +1,4 @@
+import { ageing, details, validateHistory, type Historic } from './history';
 import { measured, metricLimits, type Spacing } from './metric';
 import { sample, type Point, type BuildingBox } from './layout';
 import { buildingBudgets } from './surface';
@@ -6,7 +7,7 @@ import { recess } from './reveals';
 export const kinds = ['keys', 'shop', 'tower', 'brick', 'apartments', 'factory', 'stone', 'motel', 'fuel', 'diner', 'hotel', 'row', 'church', 'cabin', 'garage'] as const;
 export type Kind = (typeof kinds)[number];
 export const footprints = ['straight', 'L', 'corner'] as const;
-export interface Design extends Spacing {
+export interface Design extends Spacing, Historic {
   kind: Kind;
   seed: number;
   footprint: (typeof footprints)[number];
@@ -90,6 +91,7 @@ export function authorLimits(kind: Kind): ReturnType<typeof limits> {
   return { ...limits(kind), ...metricLimits(kind), machines: [0, 8, 1], docks: [1, 12, 1] };
 }
 export function design(input: Partial<Design> = {}): Design {
+  if (input.history !== undefined) validateHistory(input.history);
   const r: Design = {
     kind: 'keys',
     seed: 17,
@@ -295,6 +297,14 @@ export function parcel(recipe: Design, build: (m: Parts, site: Parcel) => void) 
     const m = new Parts(i);
     build(m, site);
     if (!i) m.faces = m.faces.flatMap((f) => recess(f, site));
+    if(recipe.history) {
+      const h=recipe.history;
+      const { shade } = ageing(h);
+      for (const face of m.faces) face.color=tone(face.color,shade);
+      const budget = buildingBudgets[i]-m.faces.reduce((n,f)=>n+f.p.length-2,0);
+      m.at=xyz;
+      details(h,recipe.seed,i,budget,m.faces.map(f=>f.p),(p,_,k,c)=>m.face(tone(c,k),p));
+    }
     const count = m.faces.reduce((n, f) => n + f.p.length - 2, 0);
     if (count > buildingBudgets[i]) throw Error(recipe.kind + ' detail ' + i + ' costs ' + count);
     site.levels.push(m.faces);
