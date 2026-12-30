@@ -52,6 +52,13 @@ describe('a button that is held', () => {
     }
   });
 
+  it('leaves a touch alone that belongs to a scroll', () => {
+    const e = new Event('touchstart', { cancelable: false });
+    const cancel = vi.spyOn(e, 'preventDefault');
+    b.dispatchEvent(e);
+    expect(cancel).not.toHaveBeenCalled();
+  });
+
   it('stays down while another finger does something else', () => {
     press();
     win.dispatchEvent(event('pointerup', { pointerId: 2 }));

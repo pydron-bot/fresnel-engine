@@ -65,6 +65,19 @@ export function projectsHome(status: (text: string) => void) {
       go(project);
     });
   };
+  /** Opens a designer in the project that is to keep the model. Without a project, one is made for it. */
+  const design = (kind: string, title: string) =>
+    act(async () => {
+      const live = (await store.list()).filter((p) => p.deleted === undefined && !p.problem);
+      const id = live.length
+        ? await choose(title, 'Which project keeps the model?', [
+            ...live.map((p) => ({ label: p.name, note: `Saved ${when(p.savedAt)}`, value: p.id })),
+            { label: 'New project', note: 'Named “My models”', value: '' },
+          ])
+        : '';
+      if (id === undefined) return;
+      location.assign(`./shell.html?id=${id || (await store.create('My models')).id}&design=${kind}`);
+    });
   const bring = (file: File) => act(async () => arrive(await importFile(store, file)));
 
   async function menu(p: ProjectInfo) {
@@ -123,6 +136,7 @@ export function projectsHome(status: (text: string) => void) {
   }
 
   el('project-new').onclick = () => void create();
+  for (const b of document.querySelectorAll<HTMLButtonElement>('[data-design]')) b.onclick = () => void design(b.dataset.design!, b.textContent!);
   el('project-import').onclick = async () => {
     const file = await pickFile('.zip,application/zip,application/x-zip-compressed');
     if (file) await bring(file);

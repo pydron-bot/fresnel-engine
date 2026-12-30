@@ -5,6 +5,7 @@
 ### Studio's arrows let go
 
 - **[Studio](https://deeek.org/fresnel-engine/studio/home.html)**: on an iPhone, holding an arrow during play could select it like text, and the walk or the car then went on by itself. Nothing beside a running game can be selected by a long press any more, and a held arrow lets go when the finger lifts, when the phone takes the touch away, when another app comes up and when play ends. Games published from Studio use the same buttons.
+- **The designers are on Studio's front page.** Tree designer, Building designer and Vehicle designer open with one tap and ask which project keeps the model. Before, they were found only under ＋ New inside a project.
 
 ## 9.0.0-rc.106
 

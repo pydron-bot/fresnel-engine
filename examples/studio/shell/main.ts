@@ -1284,6 +1284,14 @@ async function boot() {
   const initial = current;
   run(pull);
   if (['motion', 'model-setup','behavior'].includes(p.manifest.documents[initial]?.kind)) visit(initial);
+  // Straight from Studio home into a designer, once: a reload shows the project.
+  const wanted = params.get('design');
+  if (wanted) {
+    params.delete('design');
+    history.replaceState(null, '', url);
+    if (wanted === 'trees') design();
+    else if (wanted === 'building' || wanted === 'vehicle') design(undefined, wanted === 'vehicle' ? 'vehicle' : true);
+  }
 }
 boot().catch((e) => {
   warn(String(e));

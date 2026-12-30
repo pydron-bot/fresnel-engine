@@ -20,8 +20,9 @@ export function hold(button: HTMLElement, press: (down: boolean) => void): () =>
   const off = new AbortController();
   const { signal } = off;
   const still = { signal, passive: false } as const;
-  // Safari begins a selection from the touch itself, whatever becomes of the pointer event.
-  button.addEventListener('touchstart', (e) => e.preventDefault(), still);
+  // Safari begins a selection from the touch itself, whatever becomes of the pointer event. A touch during a scroll
+  // cannot be cancelled any more, and Chrome complains about the attempt.
+  button.addEventListener('touchstart', (e) => e.cancelable && e.preventDefault(), still);
   button.addEventListener('contextmenu', (e) => e.preventDefault(), still);
   button.addEventListener('selectstart', (e) => e.preventDefault(), still);
   button.addEventListener(
