@@ -1,5 +1,15 @@
 # Studio work log
 
+## 81 · Mơ · feat/studio-family · 099e1ded on fb7c91c
+
+Family is an eighth collection. New projects carry all ten visits. Use Add family on an older project. Pick a visit, swap days, invite or remove guests, tap a place on either floor or type X and Z, choose a seat, heading, everyday move and per-line gestures, edit the first and repeat exchanges and link Vietnamese words. Save, undo, archive and import use the project store. Play here runs the edited schedule through HouseTalk, FamilyView and the real talk camera, without writing campaign progress.
+
+The 10 cm walk checks stairs, the 93% floor threshold, people, usable objects and touch actions with the game's priority rules. Rejected placements leave the previous visit intact. Rehearsal chooses among accessible marks by checking the portrait and landscape frame and tall furniture. This fixed a kitchen shot where a fixture hid Ella. The model-specific move list and validation prevent Mom from attempting Dad’s neck gesture.
+
+Typecheck and 17 Studio/schema tests passed on the final branch. All 126 game tests passed during development, as did the production build. The final scripts/mo-studio.mjs passed on both software WebGPU and WebGL 2 with synthetic touch, including an invalid tap, a move, edited dialogue, the word and repeat line, reopen and an upstairs conversation. Local pictures worth seeing in ROADMAP_SHOTS are family.jpg, family-wide.jpg, visit-word.jpg and visit-upstairs.jpg. Guide in docs/studio/authoring.md. No physical phone measurement. Uses existing seats and rooms. Camera clearance is an estimate, not a guarantee for every placement. The archive stays in Studio pending Job 84.
+
+Job 82 will include 099e1ded to share the edited schedule and rehearsal entry point.
+
 ## Studio opens Mơ 0.9 · feat/studio-documents · 6e79596c
 
 I merged 28c75aa5 into the feature branch at cc2a41e2. The ordinary Vite server was scanning the designer-only imports, failing dependency discovery and giving a Three TSL error in FXAA on both backends. It now skips that one HTML entry during prebundling. The authoring server still provides the designers.
