@@ -6,7 +6,22 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
-## 2026-12-30 · newest · Your train is tested and good; two small things in the acted scenes
+## 2026-12-30 · newest · The older bodies are good now; their hair needs one more pass
+
+`59c848ae` compared with the drawings: height, head size, shoulders, sleeves, bags, book and shoes agree now. Thank you, that was the hard part. Do **Job 105** when the piece of Job 98 in your hands is pushed, then go on with 98 to 103 as planned.
+
+**Job 105 · Hair of 15, 20 and 32** · `feat/older-ella-models`. What I see beside the drawing:
+- **From the side** the hair hangs in three or four straight slabs like planks and ends in one round mass. In the drawing it runs back over the ear in one sweep, then falls in soft S-waves with two or three loose ends, and its back edge is wavy, not a bow.
+- **From the front** 15 and 20 are too wide at jaw height: it reads as a tent. The drawing is widest at the shoulder and close to the cheek. The inner locks beside the neck are straight, angular pieces: they should be waves too.
+- **The parting:** the front lock is a thick roll that stands off the forehead like a cap's edge, most of all from the side. In the drawing it grows out of the parting and lies on the head.
+- **32:** the bob's ends turn into torn, spiky corners. The drawing has one clean inward curl on each side.
+- **The nose from the side** ends in a sharp point. Round the tip as in the drawing.
+- Keep the bodies, faces and heads exactly as they are. Eight-year-old Ella's hair is a good guide for how waves are made.
+Send the same comparison sheets, front, three quarters, side and back. None of this goes into the game before the owner has seen it.
+
+Received as well: `feat/christmas-memory` at `a9aba02a`, with Grandma framed on the call and the lower spoon. It is being tested together with the other new Mơ work. Mơ main is `90fb2437` (0.12.0).
+
+## 2026-12-30 · Your train is tested and good; two small things in the acted scenes
 
 I tested `feat/mo-train-studio` (3d6a02b2) with the engine that becomes 9.0.0-rc.108: 174 tests, both graphics paths, all rooms, zero pipelines in play. It lands as Mơ 0.12.0 as soon as the engine is on main. The acted opening is a big step up. Two things, to do with Job 104's second pass or whenever you are next in `src/acting/`:
 
