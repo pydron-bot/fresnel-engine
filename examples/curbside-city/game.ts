@@ -198,7 +198,8 @@ import { boulevardPlants, upgradeCanopy } from './canopy';
 import { CurbsideFracture } from './fracture';
 import type { StreetPieces } from './ownPieces';
 import { CurbsideStorm, localStormMode, stormGrip, windForce } from './localStorm';
-import { CurbsidePhase6World, CurbsideWeather, aimSeeThrough, applySeeThrough, rainAfterSky, rainBeforeSky, seeThroughOn, sprayLight, type CurbsideWeatherMode } from './curbsidePhase6';
+import { addWorldLightSteps } from '../../src/world/worldLight';
+import { CurbsidePhase6World, CurbsideWeather, aimSeeThrough, applySeeThroughSteps, rainAfterSky, rainBeforeSky, seeThroughOn, sprayLight, type CurbsideWeatherMode } from './curbsidePhase6';
 import { BoatBoarding } from './boatBoarding';
 import { BoatChase } from './boatChase';
 import { coastalSea, lakeOf, lakeShoreSteps, type SeaField } from './seaField';
@@ -466,7 +467,7 @@ import { CURBSIDE_TUNE_KEY, CurbsideInput } from './controls/curbsideInput';
 import { mountCurbsidePad, type IconWeapon, type ToolKind } from './controls/curbsidePad';
 import { ICONS } from './controls/icons';
 import { createCurbsideLoader } from './loader';
-import { BootTimer } from './bootTimings';
+import { BootTimer, startReport } from './bootTimings';
 import { endMapAssets, mapKtx2 } from './pageAssets';
 import { trackFetchProgress } from '../../src/index';
 import {
@@ -5467,6 +5468,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       propsGlb: city.props?.glbKindsLoaded ?? 0,
       picture: host.picture.report,
       homeScreen: homeScreenReport(),
+      start: startReport(),
     }),
     where: () => {
       const at = onFoot ? player.position : car.position;
@@ -12015,8 +12017,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         // The district landmarks are downloaded: in a town reached by road they were there for the sirens' light above
         // (`curbside-visual-parity`), at the first start they weren't, and the two compiled as two shaders.
         const landmarks = scene.getObjectByName('district-landmarks');
-        if (landmarks) addWorldLightTo(landmarks, { sirens: true, blasts: true });
-        addWorldLightTo(scene);
+        if (landmarks) await inSteps(addWorldLightSteps(landmarks, { sirens: true, blasts: true }), rest);
+        await inSteps(addWorldLightSteps(scene), rest);
         await rest('world light on scene');
         addWorldLightTo(weaponsPrewarm);
         for (const step of foliage?.prepareSteps(pipeline.renderer) ?? []) {
@@ -12030,13 +12032,14 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
           await rest('ground tracks');
         }
         // Phase 6: the see-through cut in the City's buildings and Northridge's crowns, before they compile.
-        applySeeThrough(currentMapId, [city.group, ...(cityNeon ? [cityNeon.group] : []), ...scene.children.filter((c) => c.name === 'curbside-visual-parity' || c.name === 'curbside-city-look' || c.name === 'curbside-foliage')]);
+        await inSteps(applySeeThroughSteps(currentMapId, [city.group, ...(cityNeon ? [cityNeon.group] : []), ...scene.children.filter((c) => c.name === 'curbside-visual-parity' || c.name === 'curbside-city-look' || c.name === 'curbside-foliage')]), rest);
         // Job 247: freeze static world mesh/group matrices (skipping props, doors & InstancedMeshes) to cut per-frame updateMatrixWorld CPU time.
         for (const root of [city.group, ...scene.children.filter((c) => c.name === 'curbside-visual-parity' || c.name === 'curbside-city-look' || c.name === 'curbside-foliage')]) {
           freezeStaticTransforms(root, {
             skipInstanced: true,
             shouldFreeze: (o) => o !== city.props?.group && !o.userData?.nearPropKind && !o.name.includes('door') && !o.name.includes('steam') && !o.name.includes('beacon'),
           });
+          await rest('still parts');
         }
         await rest('see-through cuts');
         lightWorldFromSky();

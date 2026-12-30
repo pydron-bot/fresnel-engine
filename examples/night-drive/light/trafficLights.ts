@@ -1,7 +1,7 @@
 /**
  * Job 127 + 128 — Real-scale I-44 night traffic river featuring ALL 18 unbadged vehicle classes
  * (`VEHICLE_FLEET_SPECS` from `vehicles/trafficFleet.ts`):
- *   - Near vehicles (< 220 m): sculpted vertex-colored multi-part archetypes (`InstancedMesh` per model,
+ *   - Near vehicles, the nearest first: sculpted vertex-colored multi-part archetypes (`InstancedMesh` per model,
  *     only non-empty pools draw!) softly lit by moonlight, town glow & our oncoming headlamp beam.
  *   - State Trooper (`police`): alternating red/blue strobe bar sprites visible down the interstate!
  *   - All vehicles out to 2,200 m: headlamp & taillamp glare billboards (`AdditiveBlending`, 1 lamp on motorcycle).
@@ -9,7 +9,8 @@
  *     `nightState.lampAt`/`lampCol`, 4 nearest passing lamps into `cabinLightState`, and oncoming `veil` glare!
  */
 import * as THREE from 'three/webgpu';
-import { attribute, clamp, dot, exp, max, normalize, normalWorld, positionLocal, texture, uniform, uv, vec3 } from 'three/tsl';
+import { attribute, clamp, dot, exp, max, normalize, normalWorld, positionWorld, smoothstep, texture, uniform, uv, vec3 } from 'three/tsl';
+import { BODY_REACH, cameraInside, chooseBodies, type BodyWish } from './bodyChoice';
 import type { RouteService, Vec3d } from '../contract';
 import { AIR, uExposure } from './units';
 import { cabinLightState, CABIN_LAMPS } from './cabinLighting';
@@ -23,6 +24,8 @@ interface TrafficCar {
   speed: number;
   specIdx: number;
   spec: TrafficBlueprint;
+  /** The camera is inside it: neither body nor lamps are drawn. */
+  hidden?: boolean;
 }
 
 const hash = (i: number, k = 1): number => {
@@ -73,6 +76,9 @@ export class TrafficLights {
   private readonly cars: TrafficCar[] = [];
   private readonly bodyMeshes: THREE.InstancedMesh[] = [];
   private readonly farBodyMeshes: THREE.InstancedMesh[] = [];
+  private readonly reach: (typeof BODY_REACH)['phone' | 'high'];
+  private readonly wishes: BodyWish[] = [];
+  private readonly wishPool: BodyWish[] = [];
   private readonly headSpriteMesh: THREE.InstancedMesh;
   private readonly tailSpriteMesh: THREE.InstancedMesh;
   private readonly strobeRedMesh: THREE.InstancedMesh;
@@ -81,6 +87,7 @@ export class TrafficLights {
   private readonly markerRedMesh: THREE.InstancedMesh;
   private readonly tmpObj = new THREE.Object3D();
   private readonly qCar = new THREE.Quaternion();
+  private readonly qInv = new THREE.Quaternion();
   private readonly mBasis = new THREE.Matrix4();
   private readonly vFwd = new THREE.Vector3();
   private readonly vRight = new THREE.Vector3();
@@ -131,31 +138,30 @@ export class TrafficLights {
     const nW = normalize(normalWorld);
     const moonDiff = max(dot(nW, nightState.moonDir), 0.14);
     const skyHem = max(nW.y, 0.0).mul(0.48).add(0.22);
-    const headHit = max(dot(normalize(positionLocal.negate()), nightState.lampFwd), 0.0);
+    // Our own headlamps: what lies ahead of us and faces us, fading with the distance.
+    const fromUs = normalize(positionWorld);
+    const headHit = smoothstep(0.80, 0.985, dot(fromUs, nightState.lampFwd)).mul(max(dot(nW, fromUs.negate()), 0.0))
+      .mul(exp(positionWorld.length().mul(-1 / 55))).mul(nightState.headlampsOn);
     const skyAmb = vec3(0.14, 0.17, 0.24).add(nightState.townGlow.mul(1.8));
     // Softly lift very dark linear paints (navy/charcoal) while preserving hue, and tame bright trailer whites.
     const adaptedCol = vCol.mul(0.76).add(vec3(0.032, 0.038, 0.050));
     const lit = skyAmb.add(vec3(0.32, 0.36, 0.44).mul(skyHem))
       .add(vec3(0.36, 0.40, 0.48).mul(moonDiff))
-      .add(vec3(1.15, 1.08, 0.96).mul(headHit.mul(0.55)));
+      .add(vec3(1.15, 1.08, 0.96).mul(headHit.mul(1.1)));
     bodyMat.colorNode = adaptedCol.mul(lit).mul(clamp(uExposure.mul(2.8), 0.55, 1.38)) as never;
 
-    const maxNearPerType = phone ? 2 : 6;
-    const maxFarPerType = phone ? 0 : 8;
+    this.reach = phone ? BODY_REACH.phone : BODY_REACH.high;
     for (const spec of VEHICLE_FLEET_SPECS) {
       // Phone uses the curve-derived ~5k `traffic` LOD (zero old boxy bodies!), High uses close-derived `near`!
-      const nearGeo = buildTrafficArchetype(spec, phone ? 'traffic' : 'near');
-      const im = new THREE.InstancedMesh(nearGeo, bodyMat, maxNearPerType);
-      im.count = 0; im.frustumCulled = false;
-      this.bodyMeshes.push(im);
-      this.group.add(im);
-
-      if (!phone) {
-        const farGeo = buildTrafficArchetype(spec, 'far');
-        const fim = new THREE.InstancedMesh(farGeo, bodyMat, maxFarPerType);
-        fim.count = 0; fim.frustumCulled = false;
-        this.farBodyMeshes.push(fim);
-        this.group.add(fim);
+      // Farther off both use `far` (2-3k).
+      for (const [lod, room, list] of [
+        [phone ? 'traffic' : 'near', this.reach.nearPerKind, this.bodyMeshes],
+        ['far', this.reach.farPerKind, this.farBodyMeshes],
+      ] as const) {
+        const im = new THREE.InstancedMesh(buildTrafficArchetype(spec, lod), bodyMat, room);
+        im.count = 0; im.frustumCulled = false;
+        list.push(im);
+        this.group.add(im);
       }
     }
 
@@ -237,8 +243,7 @@ export class TrafficLights {
     const aheadBoxes: { d: number; cx: number; cy: number; cz: number; hx: number; hy: number; hz: number }[] = [];
     const nearLamps: { d: number; x: number; y: number; z: number; cd: number; r: number; g: number; b: number }[] = [];
     const cabinCands: { d: number; lx: number; ly: number; lz: number; cd: number; r: number; g: number; b: number }[] = [];
-    const counts = new Uint16Array(this.bodyMeshes.length);
-    const farCounts = new Uint16Array(this.farBodyMeshes.length);
+    this.wishes.length = 0;
     let headN = 0, tailN = 0, sRedN = 0, sBlueN = 0, mkAmberN = 0, mkRedN = 0;
     let veilSum = 0;
     const flashRed = Math.sin(this.elapsed * 14.0) > 0;
@@ -255,9 +260,8 @@ export class TrafficLights {
       const f = service.sample({ way: c.way, s: c.s, offset: c.offset });
       const rx = f.position[0] - ox, ry = f.position[1] - oy, rz = f.position[2] - oz;
       const dist = Math.hypot(rx, ry, rz);
-      if (dist > 2200 || dist < 6.0) continue;
-      // Never allow an overtaking box truck / semi / coach to clip directly through the chase camera!
-      if (Math.hypot(rx - camPos.x, ry + 1.5 - camPos.y, rz - camPos.z) < 9.5) continue;
+      c.hidden = false;
+      if (dist > 2200) continue;
 
       const fx = f.forward[0], fy = f.forward[1], fz = f.forward[2];
       const rvx = f.right[0], rvy = f.right[1], rvz = f.right[2];
@@ -270,34 +274,40 @@ export class TrafficLights {
       this.mBasis.makeBasis(this.vRight.clone().negate(), this.vUp, this.vFwd);
       this.qCar.setFromRotationMatrix(this.mBasis);
 
-      // Near sculpted multi-part vehicle body (< 130 m) & far LOD (130..360 m on desktop; 145 m on Phone to stay < 310k tris!).
-      if (dist < (this.farBodyMeshes.length ? 360 : 145)) {
-        const useNear = !this.farBodyMeshes.length || (dist < 130 && counts[c.specIdx] < this.bodyMeshes[c.specIdx].instanceMatrix.count);
-        const pool = useNear ? this.bodyMeshes[c.specIdx] : this.farBodyMeshes[c.specIdx];
-        const cntArr = useNear ? counts : farCounts;
-        if (cntArr[c.specIdx] < pool.instanceMatrix.count) {
-          this.tmpObj.position.set(rx, ry, rz);
-          this.tmpObj.quaternion.copy(this.qCar);
-          this.tmpObj.scale.set(1, 1, 1);
-          this.tmpObj.updateMatrix();
-          pool.setMatrixAt(cntArr[c.specIdx]++, this.tmpObj.matrix);
+      // The camera behind our car may end up inside a truck that follows closely. Only then is it left out, with its
+      // lamps. A car beside or right in front of us is always drawn.
+      if (dist < 40) {
+        this.vWorld.set(camPos.x - rx, camPos.y - ry, camPos.z - rz).applyQuaternion(this.qInv.copy(this.qCar).invert());
+        if (cameraInside(this.vWorld, lamps.collisionBox)) { c.hidden = true; continue; }
+      }
 
-          // Upper/lower clearance & marker lamps for recognizable 50–600 m silhouettes!
-          if (dist < 520) {
-            const mkScale = Math.min(1.4, 0.24 + dist * 0.0014);
-            for (const [mx, my, mz, isRed] of lamps.markers) {
-              const target = isRed ? this.markerRedMesh : this.markerAmberMesh;
-              const idx = isRed ? mkRedN : mkAmberN;
-              if (idx >= target.instanceMatrix.count) continue;
-              this.vWorld.set(mx, my, mz).applyQuaternion(this.qCar);
-              this.tmpObj.position.set(rx + this.vWorld.x, ry + this.vWorld.y, rz + this.vWorld.z);
-              this.tmpObj.quaternion.setFromRotationMatrix(this.mBasis.lookAt(this.tmpObj.position, camPos, this.vUp.set(0, 1, 0)));
-              this.tmpObj.scale.set(mkScale, mkScale * 0.85, 1);
-              this.tmpObj.updateMatrix();
-              target.setMatrixAt(idx, this.tmpObj.matrix);
-              if (isRed) mkRedN++; else mkAmberN++;
-            }
-          }
+      if (dist < this.reach.far) {
+        const n = this.wishes.length;
+        const w = this.wishPool[n] ?? (this.wishPool[n] = { dist: 0, kind: 0, far: false, matrix: new THREE.Matrix4() });
+        w.dist = dist;
+        w.kind = c.specIdx;
+        this.tmpObj.position.set(rx, ry, rz);
+        this.tmpObj.quaternion.copy(this.qCar);
+        this.tmpObj.scale.set(1, 1, 1);
+        this.tmpObj.updateMatrix();
+        w.matrix.copy(this.tmpObj.matrix);
+        this.wishes.push(w);
+      }
+
+      // Upper/lower clearance & marker lamps for recognizable 50–600 m silhouettes!
+      if (dist < 520) {
+        const mkScale = Math.min(1.4, 0.24 + dist * 0.0014);
+        for (const [mx, my, mz, isRed] of lamps.markers) {
+          const target = isRed ? this.markerRedMesh : this.markerAmberMesh;
+          const idx = isRed ? mkRedN : mkAmberN;
+          if (idx >= target.instanceMatrix.count) continue;
+          this.vWorld.set(mx, my, mz).applyQuaternion(this.qCar);
+          this.tmpObj.position.set(rx + this.vWorld.x, ry + this.vWorld.y, rz + this.vWorld.z);
+          this.tmpObj.quaternion.setFromRotationMatrix(this.mBasis.lookAt(this.tmpObj.position, camPos, this.vUp.set(0, 1, 0)));
+          this.tmpObj.scale.set(mkScale, mkScale * 0.85, 1);
+          this.tmpObj.updateMatrix();
+          target.setMatrixAt(idx, this.tmpObj.matrix);
+          if (isRed) mkRedN++; else mkAmberN++;
         }
       }
 
@@ -436,13 +446,13 @@ export class TrafficLights {
       }
     }
 
-    for (let i = 0; i < this.bodyMeshes.length; i++) {
-      this.bodyMeshes[i].count = counts[i];
-      if (counts[i] > 0) this.bodyMeshes[i].instanceMatrix.needsUpdate = true;
-      if (this.farBodyMeshes[i]) {
-        this.farBodyMeshes[i].count = farCounts[i];
-        if (farCounts[i] > 0) this.farBodyMeshes[i].instanceMatrix.needsUpdate = true;
-      }
+    for (const m of this.bodyMeshes) m.count = 0;
+    for (const m of this.farBodyMeshes) m.count = 0;
+    chooseBodies(this.wishes, this.reach, this.bodyMeshes.length);
+    for (const w of this.wishes) {
+      const pool = (w.far ? this.farBodyMeshes : this.bodyMeshes)[w.kind];
+      pool.setMatrixAt(pool.count++, w.matrix);
+      pool.instanceMatrix.needsUpdate = true;
     }
     this.headSpriteMesh.count = headN; this.headSpriteMesh.instanceMatrix.needsUpdate = true;
     this.tailSpriteMesh.count = tailN; this.tailSpriteMesh.instanceMatrix.needsUpdate = true;

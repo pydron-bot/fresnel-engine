@@ -1,5 +1,14 @@
 # Curbside
 
+## [0.118.0] - 2026-12-30 — No standing still on the way to the next town
+
+**An iPhone stood still up to four seconds at a time on the bridge to Port Sterling.** Ground, walls, walks, containers and buildings had new shaders since 0.115.0, and the book that prepares them was not written again. It is now, and a release fails when one of its large shaders is missing.
+
+- At the title the shaders of the other neighboring towns are prepared again once nobody has touched the screen for four seconds.
+- Building the next town behind the one you play takes shorter turns: its coast, its lights and what is cut away in front of the camera.
+- The performance report says how long the start took, on what, and how well the book of shaders fits.
+- Not tried on a real phone yet.
+
 ## [0.117.0] - 2026-12-30 — Better things to stand beside
 
 **Street furniture is detailed up close.** Benches, bins, recycling bins, dumpsters, parking meters and drink machines change to finer models within 28 meters on a phone and 38 on a computer. They still fall over as before. Six models by Horrd, CC0.

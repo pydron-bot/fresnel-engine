@@ -16,6 +16,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { uniform } from 'three/tsl';
 import { uExposure } from '../light/units';
 import { makeCabinMaterial } from '../light/cabinLighting';
+import { wheelTurn } from './wheelTurn';
 import { makeClusterDrawer, makeInfotainmentTexture, makeStitchedLeatherTexture } from './heroTextures';
 import { makeFlakeNormalTexture, makeGrainBumpTexture } from './headstart/envAndTex';
 import type { RawMeshBucket, V3 } from './headstart/geo';
@@ -366,7 +367,7 @@ export function createHeroPickup(opts?: { phone?: boolean; showroom?: boolean })
     triangleCount: tris,
     setTelemetry(mph, rpm, steer, highBeam, brake, milepost, l = false, r = false) {
       cluster.update(mph, rpm, highBeam, l, r, milepost);
-      wheelGroup.rotation.z = -steer * 1.4;
+      wheelGroup.rotation.z = wheelTurn(steer);
       uTailCol.value.setRGB(brake ? 46 : showroom ? 2.4 : 26, brake ? 0.5 : 0.35, brake ? 0.25 : 0.20);
     },
     updateMirrors: attachMirrorUpdater(root, mirrors.mCam, mirrors.targets),
@@ -461,7 +462,7 @@ export function createHeroSemi(opts?: { phone?: boolean; showroom?: boolean }): 
     triangleCount: tris,
     setTelemetry(mph, rpm, steer, highBeam, brake, milepost, l = false, r = false) {
       cluster.update(mph, rpm, highBeam, l, r, milepost);
-      wheelGroup.rotation.z = -steer * 1.4;
+      wheelGroup.rotation.z = wheelTurn(steer);
       uTailCol.value.setRGB(brake ? 46 : showroom ? 2.4 : 26, brake ? 0.5 : 0.35, brake ? 0.25 : 0.20);
     },
     updateMirrors: attachMirrorUpdater(root, mirrors.mCam, mirrors.targets),

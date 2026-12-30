@@ -94,6 +94,10 @@ export default defineConfig({
           : html;
       },
     },
+  }, {
+    // Every page, also those written from another file above: tapping fast doesn't zoom it.
+    name: 'quick-taps',
+    transformIndexHtml: { order: 'pre', handler: (html) => html.replace('</body>', '<script type="module" src="/quickTaps.ts"></script></body>') },
   }],
   define: {
     __TETHER_RULES__: JSON.stringify(tetherRoomVersion()),

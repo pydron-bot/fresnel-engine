@@ -21,6 +21,8 @@ export interface LitCar {
   speed: number;
   specIdx: number;
   spec: TrafficBlueprint;
+  /** The camera is inside it: its lamps are left out too. */
+  hidden?: boolean;
 }
 
 export interface NightTrafficOptions {
@@ -204,7 +206,7 @@ export class NightTraffic {
       c.specIdx = this.specOf[kind];
       c.spec = VEHICLE_FLEET_SPECS[c.specIdx];
       const l = v.lights;
-      if (Math.abs(d) > LAMPS_TO || !(l.brake || l.high || ((l.left || l.right || l.hazard) && blink))) continue;
+      if (c.hidden || Math.abs(d) > LAMPS_TO || !(l.brake || l.high || ((l.left || l.right || l.hazard) && blink))) continue;
       const f = this.route.sample(v.place);
       const x = f.position[0] - origin[0];
       const y = f.position[1] - origin[1];

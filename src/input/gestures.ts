@@ -48,3 +48,55 @@ function scrollableTarget(t: EventTarget | null): boolean {
     if (el === list) return false;
   }
 }
+
+/** Two taps this close together, in time (ms) and place (CSS px), are what a phone takes for "zoom in here". */
+const TWICE_MS = 500;
+const TWICE_PX = 48;
+/** A finger that moved farther than this scrolled or dragged, and one that stayed longer than this held: no tap. */
+const MOVED_PX = 12;
+const HELD_MS = 700;
+/** Here a second tap has a meaning of its own (it marks a word, puts the cursor), and the browser keeps it. */
+const WRITING = 'textarea, select, [contenteditable=""], [contenteditable="true"], input:not([type="button"], [type="submit"], [type="reset"], [type="checkbox"], [type="radio"], [type="range"], [type="color"])';
+const HELD_BACK = Symbol.for('fresnel-engine.quickTaps');
+
+/**
+ * Tapping fast doesn't zoom the page: a phone takes the second of two quick taps for "zoom in here", also on a button
+ * and in spite of `user-scalable=no`, and there is no easy way back out. For any page: unlike {@link blockBrowserGestures}
+ * it leaves scrolling, pinching and long presses alone. Every tap still counts, with one `click` each.
+ *
+ * Once per document however often it is called ({@link InputManager} does), and for as long as the page lives.
+ */
+export function stopQuickTapZoom(doc: Document | undefined = globalThis.document): void {
+  const flags = doc as unknown as Record<symbol, boolean> | undefined;
+  if (!doc?.addEventListener || flags![HELD_BACK]) return;
+  flags![HELD_BACK] = true;
+  let down: { id: number; x: number; y: number; at: number; start: Event } | null = null;
+  let last: { x: number; y: number; at: number; count: number } | null = null;
+  doc.addEventListener('touchstart', (e) => {
+    const t = e.touches.length === 1 ? e.changedTouches[0] : null;
+    down = t && { id: t.identifier, x: t.clientX, y: t.clientY, at: e.timeStamp, start: e };
+  }, { passive: true, capture: true });
+  // Not caught on the way in: a game that takes the touch for itself (`preventDefault`) has said what it means.
+  doc.addEventListener('touchend', (e) => {
+    const t = e.changedTouches[0], from = down;
+    down = null;
+    if (!from || e.touches.length > 0 || t?.identifier !== from.id
+      || Math.hypot(t.clientX - from.x, t.clientY - from.y) > MOVED_PX || e.timeStamp - from.at > HELD_MS) {
+      last = null;
+      return;
+    }
+    const twice = last !== null && from.at - last.at < TWICE_MS && Math.hypot(t.clientX - last.x, t.clientY - last.y) < TWICE_PX;
+    const count = twice ? last!.count + 1 : 1;
+    last = { x: t.clientX, y: t.clientY, at: e.timeStamp, count };
+    const el = e.target as HTMLElement | null;
+    if (!twice || from.start.defaultPrevented || e.defaultPrevented || !e.cancelable || !el?.closest || el.closest(WRITING)) return;
+    // Without its default the touch brings no click either, so the page gets one from here, and its double click.
+    e.preventDefault();
+    const say = (type: string) => el.dispatchEvent(new MouseEvent(type, {
+      bubbles: true, cancelable: true, composed: true, detail: count, view: doc.defaultView,
+      clientX: t.clientX, clientY: t.clientY, screenX: t.screenX, screenY: t.screenY,
+    }));
+    say('click');
+    if (count % 2 === 0) say('dblclick');
+  }, { passive: false });
+}

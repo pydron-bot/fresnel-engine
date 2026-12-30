@@ -1,5 +1,13 @@
 # Changelog
 
+## 9.0.0-rc.111
+
+### No shader on the road, again
+
+- **Curbside 0.118.0**: on an iPhone the way into the next town stood still for up to four seconds at a time. The largest shaders had changed since they were last prepared; they are prepared again, and a release now fails when one is missing. The start of a performance report says how long the start took, and on what.
+- **[Night drive](https://deeek.org/fresnel-engine/night-drive/index.html)** (experimental): a vehicle beside you is there, not only its lights. The steering wheel turns the way you steer. The forest reaches 900 meters on a phone and 1,600 on High, and dissolves into view.
+- Tapping fast on a phone no longer zooms the page, in every game with the engine's `InputManager`, on every feature page, in Studio and in TETHER (0.33.1). New: `stopQuickTapZoom()` for pages without one. Pinching and scrolling stay.
+
 ## 9.0.0-rc.110
 
 ### The night drive shows how far it has loaded

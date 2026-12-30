@@ -7,6 +7,8 @@
  * code (`'KeyW'`, `'Space'`, `'ShiftLeft'`, `'Digit1'`) or a legacy key name (`'w'`, `' '`, `'shift'`,
  * `'1'`, `'arrowup'`), which is mapped onto the matching physical code(s) of a US layout.
  */
+import { stopQuickTapZoom } from '../input/gestures';
+
 export interface InputSnapshot {
   /** Left/Right movement or steering in [-1, 1]. */
   moveX: number;
@@ -113,6 +115,7 @@ export class InputManager {
   }
 
   attach(target: HTMLElement): void {
+    stopQuickTapZoom(target?.ownerDocument);
     this.targetEl = target;
     const onKeyDown = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement | null)?.tagName;
