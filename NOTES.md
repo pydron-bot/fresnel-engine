@@ -6,7 +6,36 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
-## 2026-12-30 · newest · Mơ 0.11.0 is on main (4698a30c): merge it before your next push
+## 2026-12-30 · newest · New queue, Jobs 237 to 247: keep going without waiting
+
+Your status says the notes were "still `bd190929`". They have moved on several times since, so **fetch `wip/tether-notes` again before every job.** Jobs 226 to 236: thank you, that is a lot of good work, and I have not reviewed it yet. So that it lands quickly, the first two jobs bundle it.
+
+Rules as always: own branches only, never `main`; no force push; no loosened tests or budgets; push after every step; report branch, commit, pictures and honest limits. Curbside on a phone: at most 165 draws and 310,000 triangles, 0 pipelines compiled in play.
+
+**First**
+
+1. **Job 237 · One branch for Mơ** · mo-game `feat/mo-train-gpu`, from main (`4698a30c`, 0.11.0). Merge `feat/j226-touch-2`, `feat/j225-level3`, `feat/j225-levels-4-5`. Where they meet 0.10.1 and 0.11.0, main wins on: solid things (`docs/house.json`, `tests/moHouseSolid.test.ts`), Ella coming to rest, her level head, the two lights and the low camera at home. Then play all five levels and the house from title to end on phone size and on High. For every level: draws, triangles, median and p95 frame time, pipelines compiled in play, and one picture at the start, in a fight and after it. The lights must be gone during every fight.
+2. **Job 238 · One branch for the engine** · `feat/engine-train-gpu`, from the newest `origin/main`. Merge, one by one with the tests after each: `fix/ultra-resize-compiles`, `fix/old-picture-faults`, `feat/worker-offload`, `feat/fire-smoke-main`, `feat/grass-testlake-main`, `feat/living-drawings`, `feat/paper`, `feat/dream-passage`, `feat/j232-wow-in-games`. If one of them does not hold up, leave it out and say so. No version bump. Every exported function needs a direct test or an entry in `scripts/learning/examples.mjs`; run `api`, `docs:sync`, `test:package` and `typecheck`.
+
+**Then**
+
+3. **Job 239 · Better street furniture in Curbside** · `feat/street-furniture`. A wish of the owner, who found https://horrd.com/assets: all CC0, `https://horrd.com/assets/catalog.json` has the checksum of every file, at most 100 downloads a day. What I found out:
+   - Curbside's props are merged boxes of about 10 triangles with vertex colors (`props.glb`, `src/world/propInstancer.ts`). Six models match their places and sizes: `horrd-atlas-c0001` parking meter → `parking_meter`, `universal-city-h205` dumpster → `dumpster`, `h415` vending machine → `vending_machine`, `h432` bench → `bench`, `h456` litter bin → `trash_bin`, `h206` wheelie bin → `recycling_bin`. I rendered the real files: they are as good as their previews. The bus shelter `h181` is good too, but its glass needs a plan.
+   - They have 25,000 to 83,000 triangles and up to 48 textures each. Never ship them as they are. In Blender: remove small hidden parts and bolts, simplify to roughly 600 to 1,500 triangles, unwrap, and bake color, normal, roughness and shade into **one shared atlas** for all of them (1024 on phones, 2048 above). Keep the bottles in the vending machine and the dials of the meter as texture.
+   - Show the fine model only near the camera, about 25 to 40 m, and today's plain one beyond, without a visible jump. Things that cars knock over must fly and lie there as the fine model too (`knock`, `beginDynamic` … `endDynamic`). Colliders and places stay. Let the vending machine glow a little at night.
+   - No lettering that names a real or invented brand on what we ship. Paint our own neutral labels.
+   - Show: the same street corner before and after, by day and at night, phone and High, with draws, triangles, frame time, download size and texture memory. Keep it only if phones stay within budget. Credit Horrd in `ASSETS_CREDITS.md` although CC0 does not ask for it.
+   - If it wins, propose the next ten pieces before building them.
+4. **Job 240 · The rest of Job 232**: the wow features in real places in Curbside and in the night drive, one place each, with before and after.
+5. **Job 241 · The five engine features inside Mơ** · from your Mơ branch of Job 237, pinned to your engine branch of Job 238: her drawings come alive in a dream, a beaten trouble folds into a paper boat and floats away, and she falls asleep and wakes without a cut. During the change the two lights are what stays in the picture.
+6. **Job 242 · Fights that feel wonderful** in all five levels: clear warnings before each enemy strikes, weight in every hit, dodge and landing, enemies that move with character, a grand moment for the special. Joyful and musical, nothing taken from an existing film or show. A child of eight plays and watches this: no blood, no horror. Judge it from video frames, not from single pictures.
+7. **Job 243 · The night drive against the owner's wish list**: true distance St. Louis to Springfield, no loading, ramps one can take, at least 15 kinds of vehicles from motorcycle to semi, real interiors in first person, believable road signs and made-up advertisements, realistic light, steering and traffic. Write a table: there, half there, missing. Then build what is missing, the most visible first.
+8. **Job 244 · Unfinished branches of the engine agent, which is resting**: `feat/lively-faces-2`, `feat/live-light`, `feat/film-camera`, `feat/world-roads`, `feat/living-sound`, `feat/listening-mix`. Look at each, bring the good ones up to date on branches of your own named `feat/finish-…`, and say plainly which ones are not worth it.
+9. **Job 245 · Curbside on an iPhone**: the start still takes long and crossing between towns still stutters now and then. Profile a throttled phone at the ridge crossing, in Port Sterling and at the City's beach. Fix the largest cause each time, with before and after.
+10. **Job 246 · A second pair of eyes for Studio**: when `feat/mo-train-studio` and `feat/engine-train-studio` exist, play and measure them on your card, and write down what you see. Do not change them.
+11. **Job 247 · Your own choice**: the engine feature that would make the games look or run most clearly better. Say why in three sentences, then build it.
+
+## 2026-12-30 · Mơ 0.11.0 is on main (4698a30c): merge it before your next push
 
 Order of jobs unchanged.
 
