@@ -330,12 +330,12 @@ function makeGrassLayerMaterial(
     const snowCol = srgb(0.92, 0.94, 0.98).mul(ubNoise(vW.xz.mul(1.7)).mul(0.05).add(0.97));
     const cloudShade = ubCloudShade(vW.xz);
     const baseAlb = mix(vCol.mul(wetDark), snowCol, vSnowM).mul(cloudShade).mul(mix(vSunMod, float(1.0), vLawn));
-    return select(u.uCoverage.greaterThan(0.5), vec3(0, 0, 0), vec4(baseAlb, 1)).rgb;
+    return select(u.uCoverage.greaterThan(0.5), vec3(0, 0, 0), baseAlb);
   })();
 
   // Matches `islandGround`'s dielectric envMap sky sheen (achromatic F0=0.04 lift, NOT albedo-multiplied!)
   // via live sky + sun radiance so blades match ground RGB across day, dusk, rain & snow at zero PMREM cost.
-  mat.emissiveNode = Fn(() => {
+  (mat as unknown as { emissiveNode: N }).emissiveNode = Fn(() => {
     const viewDir = normalize(cameraPosition.sub(vW));
     const back = pow(clamp(dot(viewDir.negate(), u.uSunDir), 0, 1), 2.8);
     const cloudShade = ubCloudShade(vW.xz);

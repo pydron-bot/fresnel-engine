@@ -176,9 +176,9 @@ export function evalRealBladeVertex(inp: BladeEvalInput): BladeEvalOutput {
     windXZ.y.mul(t.mul(2)).add(pushDir.y.mul(press.mul(height).mul(0.88))),
   );
   const tangent = normalize(vec3(
-    baseTan.x.mul(height).add(windSlope.x),
-    max(baseTan.y.mul(height).mul(flatFactor), 0.015),
-    baseTan.z.mul(height).add(windSlope.z),
+    (baseTan as N).x.mul(height).add(windSlope.x),
+    max((baseTan as N).y.mul(height).mul(flatFactor), 0.015),
+    (baseTan as N).z.mul(height).add(windSlope.z),
   )).toVar();
 
   const centerWorld = rootPos.add(spine).toVar();
@@ -209,5 +209,6 @@ export function evalRealBladeVertex(inp: BladeEvalInput): BladeEvalOutput {
 }
 
 export function flipBladeNormal(n: N): N {
-  return normalize(select(frontFacing, n, n.negate()));
+  const vn = vec3(n);
+  return normalize(select(frontFacing, vn, vn.negate()));
 }
