@@ -332,24 +332,41 @@ export class CurbsideSea {
     yield 'the sea: its coast';
     const n = CURBSIDE_SEA_TIERS[opts.tier].coastRes, cell = coast.coastSize / n;
     const samples = new Float64Array(n * n * 4);
+    const bakedCoast = new Float32Array(n * n * 2);
+    const bakedHalf = new Uint16Array(n * n * 4);
     for (let j = 0; j < n; j++) {
       const z = (j + 0.5) * cell - coast.coastSize / 2;
       for (let i = 0; i < n; i++) {
-        const x = (i + 0.5) * cell - coast.coastSize / 2, o = (j * n + i) * 4;
-        samples[o] = coast.depthAt(x, z);
-        samples[o + 1] = coast.shelterAt(x, z);
-        samples[o + 2] = coast.collarAt?.(x, z) ?? 0;
-        samples[o + 3] = coast.deckMaskAt?.(x, z) ?? 1;
+        const x = (i + 0.5) * cell - coast.coastSize / 2, idx = j * n + i, o = idx * 4;
+        const rawDepth = coast.depthAt(x, z);
+        const rawShelter = coast.shelterAt(x, z);
+        const rawCollar = coast.collarAt?.(x, z) ?? 0;
+        const rawDeck = coast.deckMaskAt?.(x, z) ?? 1;
+        samples[o] = rawDepth;
+        samples[o + 1] = rawShelter;
+        samples[o + 2] = rawCollar;
+        samples[o + 3] = rawDeck;
+        // Clamp matches `StormSea`'s MAX_DEPTH (24 m) and floor (-8 m).
+        const depth = THREE.MathUtils.clamp(rawDepth, -8, 24);
+        const shelter = THREE.MathUtils.clamp(rawShelter, 0, 1);
+        const collar = THREE.MathUtils.clamp(rawCollar, 0, 1);
+        const deck = THREE.MathUtils.clamp(rawDeck, 0, 1);
+        bakedCoast[idx * 2] = depth;
+        bakedCoast[idx * 2 + 1] = shelter;
+        bakedHalf[o] = THREE.DataUtils.toHalfFloat(depth);
+        bakedHalf[o + 1] = THREE.DataUtils.toHalfFloat(shelter);
+        bakedHalf[o + 2] = THREE.DataUtils.toHalfFloat(collar);
+        bakedHalf[o + 3] = THREE.DataUtils.toHalfFloat(deck);
       }
       if (j % ROWS === ROWS - 1) yield 'the sea: its coast';
     }
     const at = (k: number) => (x: number, z: number) => samples[(Math.round((z / coast.coastSize + 0.5) * n - 0.5) * n + Math.round((x / coast.coastSize + 0.5) * n - 0.5)) * 4 + k];
-    const sea = new CurbsideSea(opts, { ...coast, depthAt: at(0), shelterAt: at(1), collarAt: coast.collarAt && at(2), deckMaskAt: coast.deckMaskAt && at(3) });
+    const sea = new CurbsideSea(opts, { ...coast, depthAt: at(0), shelterAt: at(1), collarAt: coast.collarAt && at(2), deckMaskAt: coast.deckMaskAt && at(3) }, { res: n, coast: bakedCoast, half: bakedHalf });
     yield 'the sea near the shore';
     return sea;
   }
 
-  constructor(opts: CurbsideSeaOptions, coast = readCoast(opts)) {
+  constructor(opts: CurbsideSeaOptions, coast = readCoast(opts), prebakedCoast?: { res: number; coast: Float32Array; half: Uint16Array }) {
     const spec = CURBSIDE_SEA_TIERS[opts.tier];
     const { coastSize, collars, collarAt, deckMaskAt, lift } = coast;
     this.collars = collars;
@@ -392,6 +409,7 @@ export class CurbsideSea {
       collarAt: collarAt ?? undefined,
       deckMaskAt: deckMaskAt ?? undefined,
       shelterAt: coast.shelterAt,
+      prebakedCoast,
     });
     this.sea.state = this.seaState;
     this.sea.setColors(this.deepDay, this.scatterDay, this.bottomDay);

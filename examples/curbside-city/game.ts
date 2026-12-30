@@ -198,7 +198,8 @@ import { boulevardPlants, upgradeCanopy } from './canopy';
 import { CurbsideFracture } from './fracture';
 import type { StreetPieces } from './ownPieces';
 import { CurbsideStorm, localStormMode, stormGrip, windForce } from './localStorm';
-import { CurbsidePhase6World, CurbsideWeather, aimSeeThrough, applySeeThrough, rainAfterSky, rainBeforeSky, seeThroughOn, sprayLight, type CurbsideWeatherMode } from './curbsidePhase6';
+import { addWorldLightSteps } from '../../src/world/worldLight';
+import { CurbsidePhase6World, CurbsideWeather, aimSeeThrough, applySeeThroughSteps, rainAfterSky, rainBeforeSky, seeThroughOn, sprayLight, type CurbsideWeatherMode } from './curbsidePhase6';
 import { BoatBoarding } from './boatBoarding';
 import { BoatChase } from './boatChase';
 import { coastalSea, lakeOf, lakeShoreSteps, type SeaField } from './seaField';
@@ -12001,8 +12002,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         // The district landmarks are downloaded: in a town reached by road they were there for the sirens' light above
         // (`curbside-visual-parity`), at the first start they weren't, and the two compiled as two shaders.
         const landmarks = scene.getObjectByName('district-landmarks');
-        if (landmarks) addWorldLightTo(landmarks, { sirens: true, blasts: true });
-        addWorldLightTo(scene);
+        if (landmarks) await inSteps(addWorldLightSteps(landmarks, { sirens: true, blasts: true }), rest);
+        await inSteps(addWorldLightSteps(scene), rest);
         await rest('world light on scene');
         addWorldLightTo(weaponsPrewarm);
         for (const step of foliage?.prepareSteps(pipeline.renderer) ?? []) {
@@ -12016,7 +12017,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
           await rest('ground tracks');
         }
         // Phase 6: the see-through cut in the City's buildings and Northridge's crowns, before they compile.
-        applySeeThrough(currentMapId, [city.group, ...(cityNeon ? [cityNeon.group] : []), ...scene.children.filter((c) => c.name === 'curbside-visual-parity' || c.name === 'curbside-city-look' || c.name === 'curbside-foliage')]);
+        await inSteps(applySeeThroughSteps(currentMapId, [city.group, ...(cityNeon ? [cityNeon.group] : []), ...scene.children.filter((c) => c.name === 'curbside-visual-parity' || c.name === 'curbside-city-look' || c.name === 'curbside-foliage')]), rest);
         await rest('see-through cuts');
         lightWorldFromSky();
         // 6.9.0: the effects layer's flipbook atlases, so the prewarm draws (and uploads) them.

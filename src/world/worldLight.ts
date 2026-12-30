@@ -1363,3 +1363,33 @@ export function addWorldLightTo(root: THREE.Object3D, opts: WorldLightOptions = 
   });
   return n;
 }
+
+/** Sliced companion to {@link addWorldLightTo}, yielding between chunks of `budgetMs` for background map loads. */
+export function* addWorldLightSteps(
+  root: THREE.Object3D,
+  opts: WorldLightOptions = {},
+  budgetMs = 4,
+): Generator<string, number> {
+  const now = () => (typeof performance !== 'undefined' ? performance.now() : 0);
+  let since = now();
+  let n = 0;
+  const stack: THREE.Object3D[] = [root];
+  while (stack.length > 0) {
+    const o = stack.pop()!;
+    const children = o.children;
+    for (let i = children.length - 1; i >= 0; i--) stack.push(children[i]);
+    const mat = (o as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined;
+    if (mat && (o as THREE.Mesh).isMesh) {
+      for (const m of Array.isArray(mat) ? mat : [mat]) {
+        if (!isLitNodeMaterial(m) || m.userData.noWorldLight || m.userData.worldLight || fx(m).has(WORLD_LIGHT_FEATURE)) continue;
+        addWorldLight(m, opts);
+        n++;
+      }
+    }
+    if (stack.length > 0 && now() - since >= budgetMs) {
+      yield 'world light on scene';
+      since = now();
+    }
+  }
+  return n;
+}
