@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <title>Faces · Fresnel Studio</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="./faces/look.css" />
+  </head>
+  <body>
+    <header>
+      <a href="./home.html">‹ Studio</a>
+      <h1>Faces</h1>
+      <nav>
+        <button id="undo" disabled>Undo</button><button id="open">Open</button
+        ><button id="save">Save take</button>
+      </nav>
+    </header>
+    <main>
+      <section aria-label="Performance">
+        <div id="stage"><span id="backend" role="status">Preparing face…</span><span id="cue"></span></div>
+        <div>
+          <div class="transport">
+            <button id="play">Play</button>
+            <input id="time" type="range" aria-label="Time in seconds" min="0" step="0.001" />
+            <output id="stamp"></output>
+          </div>
+          <div id="track" aria-hidden="true"></div>
+          <div class="row"><label for="text">Written line</label><span>Silent preview</span></div>
+          <textarea id="text" rows="2" maxlength="320" dir="auto"></textarea>
+          <div id="status" role="status">Save a take to keep a local JSON copy.</div>
+        </div>
+      </section>
+      <aside>
+        <h2>Expression</h2>
+        <div id="moods" aria-label="Feeling"></div>
+        <div id="expression"></div>
+        <h2>Eyes</h2>
+        <div id="eyes"></div>
+        <div class="row">
+          <label class="check"><input type="checkbox" id="autoBlink" />Auto blink</label>
+          <button id="blink">Add blink</button>
+        </div>
+        <div id="markers"></div>
+        <h2>Reading</h2>
+        <div id="reading"></div>
+      </aside>
+    </main>
+    <script type="module" src="./faces/work.ts"></script>
+  </body>
+</html>
