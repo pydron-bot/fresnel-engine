@@ -1,10 +1,11 @@
+import { scoreControl, type Score } from './score';
 import { mount, script } from './folder';
 import type { campaign, Family, Level, Menu, Exit } from './book';
 import type { ModelTown } from '../townModels';
 
 declare let studioLocal: Storage, studioSession: Storage;
 type Host = ReturnType<typeof campaign>;
-type Files = { gameMenu: Menu & { assets: string[] }; gameLevel: Level };
+type Files = { gameScore: Score; gameMenus: (Menu & { assets: string[] })[]; gameLevel: Level };
 
 // Keep overrides out of both the stock game and the browser's storage quota.
 function storage(prefix: string, kind: 'local' | 'session', initial: Record<string, string>): Storage {
@@ -51,15 +52,21 @@ export async function boot(family: Family) {
     n = Number(params.get('level'));
   const preview = params.has('preview');
   const files = window as unknown as Files;
-  const host = preview ? (parent as unknown as { studioPreview: Host }).studioPreview : null;
-  if (!host) await script('../settings.js');
-  const menu = host?.menu ?? files.gameMenu;
+  const hosts = preview ? (parent as unknown as { studioPreview: Host[] }).studioPreview : null;
+  if (!hosts) await script('../settings.js');
+  const menus = hosts?.map((h) => h.menu) ?? files.gameMenus;
+  const part = menus.findIndex((m) => m.family === family);
+  if (part < 0) throw Error('This game does not include this player.');
+  const host = hosts?.[part],
+    menu = menus[part],
+    other = menus[1 - part];
+  const prefixFile = part ? family + '-' : '';
   if (menu.family !== family || !Number.isInteger(n) || !menu.names[n]) throw Error('Unknown level.');
   let level: Level;
   if (host) level = await host.level(n);
   else {
-    mount(files.gameMenu.assets);
-    await script('../levels/' + n + '.js');
+    mount(files.gameMenus[part].assets);
+    await script('../levels/' + prefixFile + n + '.js');
     level = files.gameLevel;
   }
   const local: Record<string, string> = {},
@@ -112,8 +119,40 @@ export async function boot(family: Family) {
     document.body.append(box);
     box.textContent = menu.title;
     button('Resume', () => box.close());
+    if (menu.soundtrack) {
+      const control = button('Play project sound', () => {});
+      control.id = 'game-score';
+      scoreControl(control, async () => {
+        if (host) return host.score();
+        await script('../' + prefixFile + 'score.js');
+        return files.gameScore;
+      });
+    }
+    if (other)
+      button((other.family === 'tether' ? 'Arenas · ' : 'Towns · ') + other.names[other.first], () => {
+        const dest = new URL('./' + other.family + '.html', location.href);
+        dest.searchParams.set('map', other.family === 'tether' ? 'custom:stage-' + other.first : 'custom');
+        dest.searchParams.set('level', String(other.first));
+        dest.searchParams.set('play', '1');
+        dest.searchParams.set('view', 'chase');
+        if (preview) dest.searchParams.set('preview', '1');
+        location.replace(dest.href);
+      });
     menu.names.forEach((name, i) => button((i === n ? 'Restart · ' : '') + name, () => go(i)));
     if (!preview) button('Title screen', () => location.replace('../index.html'));
+    for (const h of level.rooms ?? []) {
+      button('Visit ' + (h.sign || h.kind) + ' · ' + h.id, async () => {
+        try {
+          const { visit } = await import('./visit');
+          await visit(h);
+        } catch {
+          const error = document.createElement('p');
+          error.textContent = 'This room could not open. Try closing other tabs.';
+          error.role = 'alert';
+          box.prepend(error);
+        }
+      });
+    }
     const picker = button('☰ ' + menu.names[n], () => box.showModal(), true);
     picker.id = 'game-levels';
     if (family === 'curbside') {

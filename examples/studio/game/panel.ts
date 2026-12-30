@@ -1,3 +1,4 @@
+import { asMap, readTown, fresh, furnishTown, generate } from '../towns/plan';
 import type { GameProject } from '../../../src/experimental/projectStore';
 import { projectRef, parseProjectRef, type ProjectRef } from '../../../src/experimental/projectManifest';
 import { encodeMap } from '../../curbside-city/workshop/roads';
@@ -8,8 +9,83 @@ import { makeMap, MAP_META } from '../../tethered/src/sim/map';
 import { mapToData } from '../../tethered/src/sim/mapio';
 import { addFile } from '../project/files';
 import { ask, button, choose, make, pickFile, sheet, size } from '../project/sheet';
-import { campaign, kind, mapsOf, mapKind, knobs, validateGame, type Setting, type Family, type End } from './book';
+import {
+  campaign,
+  kind,
+  mapsOf,
+  mapKind,
+  knobs,
+  validateGame,
+  type Setting,
+  type Family,
+  type End,
+} from './book';
 import { preview, publish } from './publish';
+
+async function addDesign(
+  project: GameProject,
+  maps: ReturnType<typeof mapsOf>,
+  existing?: Setting,
+  docId?: string,
+) {
+  const source = await choose(
+    'Town and rooms',
+    'Use the current design, load a saved .town.json, or start with a furnished town.',
+    [
+      { label: 'Current town design', value: 'current' },
+      { label: 'Load town file', value: 'file' },
+      { label: 'Furnished sample', value: 'example' },
+    ],
+  );
+  if (!source) return;
+  let town = fresh();
+  if (source === 'current') {
+    const text = localStorage.getItem('studio:town-design:1');
+    if (!text) throw Error('Save a town in Town Designer first, or load a town file.');
+    town = readTown(text);
+  } else if (source === 'file') {
+    const file = await pickFile('.json');
+    if (!file) return;
+    if (file.size > 400000) throw Error('Choose a town design under 400 KB.');
+    town = readTown(await file.text());
+  } else town.edits = furnishTown(town).edits;
+  const ids = new Set<string>();
+  for (const m of maps) ids.add((await project.read<MapFile>(m.id)).id);
+  const map = asMap(town, generate(town), (id) => ids.has(id));
+  let saved = docId;
+  await project.commit('Add designed town and rooms', async (draft) => {
+    draft.needs('curbside');
+    const ref = projectRef(
+      'curbside-map',
+      await draft.add('curbside-map', town.name, JSON.parse(encodeMap(map))),
+    );
+    const s: Setting = existing
+      ? structuredClone(existing)
+      : {
+          version: 1,
+          title: project.manifest.name.slice(0, 80),
+          family: 'curbside',
+          first: ref,
+          props: [],
+          roads: [],
+          weapons: {},
+        };
+    (s.designs ??= []).push({ town: ref, design: town });
+    validateGame(s);
+    if (docId) await draft.write(docId, s);
+    else saved = await draft.add(kind, s.title, s);
+  });
+  return saved;
+}
+function sounds(project: GameProject) {
+  return [...Object.entries(project.manifest.documents), ...Object.entries(project.manifest.assets)]
+    .filter(([, a]) => ['music', 'studio-mix', 'audio'].includes(a.kind))
+    .map(([id, a]) => ({
+      label: a.name,
+      note: a.kind === 'studio-mix' ? 'Sound desk mix' : a.kind === 'audio' ? 'Recording' : 'Song',
+      value: projectRef(a.kind, id),
+    }));
+}
 
 async function newMap(project: GameProject, f: Family) {
   const driving = f === 'curbside';
@@ -65,7 +141,7 @@ async function end(project: GameProject, maps: Maps, title: string): Promise<End
   if (node) return { town: m.ref, node };
 }
 
-async function position(name: string, x: number, z: number, model = false) {
+async function position(name: string, x: number, z: number, model = false, action = 'Add job') {
   return sheet<{ x: number; z: number; heading: number; scale: number; solid: boolean }>(
     name,
     'In metres from the map centre. Negative values go west and north.',
@@ -93,7 +169,7 @@ async function position(name: string, x: number, z: number, model = false) {
         label.append(solid);
         form.append(label);
       }
-      const submit = make('button', model ? 'Place model' : 'Add job', 'primary');
+      const submit = make('button', model ? 'Place model' : action, 'primary');
       form.onsubmit = (e) => {
         e.preventDefault();
         done({
@@ -163,7 +239,7 @@ async function weapon(s: Setting) {
   if (Number(n) === spec.def) delete s.weapons[spec.path];
   else s.weapons[spec.path] = Number(n);
 }
-async function exportGame(game: ReturnType<typeof campaign>) {
+async function exportGame(game: ReturnType<typeof campaign>, other?: ReturnType<typeof campaign>) {
   const dialog = make('dialog', '', 'sheet'),
     status = make('p', 'Gathering levels…');
   dialog.append(make('h2', 'Export game'), status);
@@ -175,11 +251,12 @@ async function exportGame(game: ReturnType<typeof campaign>) {
     const zip = await publish(
       game,
       ({ done, total }) => (status.textContent = 'Packing file ' + done + ' of ' + total),
+      other,
     );
     status.textContent = 'Unzip the folder and open index.html. Keep all its files together.';
     const a = make('a', 'Download ZIP · ' + size(zip.size), 'button primary');
     a.href = url = URL.createObjectURL(zip);
-    a.download = game.menu.family + '-game.zip';
+    a.download = other ? 'whole-game.zip' : game.menu.family + '-game.zip';
     a.style.cssText = 'display:block;padding:16px;text-align:center';
     dialog.append(
       a,
@@ -193,7 +270,10 @@ async function exportGame(game: ReturnType<typeof campaign>) {
   }
 }
 
-export async function openGame(project: GameProject, checkOut: (id: string) => Promise<string | undefined>) {
+export async function openGame(
+  project: GameProject,
+  checkOut: (id: string) => Promise<string | undefined>,
+): Promise<void> {
   const family = await choose<Family>('Whole game', 'Each game includes all its levels in this project.', [
     { label: 'Curbside', note: 'Towns, roads, jobs and models', value: 'curbside' },
     { label: 'TETHER', note: 'Arenas and weapons', value: 'tether' },
@@ -212,12 +292,19 @@ export async function openGame(project: GameProject, checkOut: (id: string) => P
     try {
       const maps = mapsOf(project, family);
       if (!maps.length) {
-        if (
-          !(await choose('First ' + unit, note || 'Add a level or bring one in from the project page.', [
-            { label: 'New ' + unit, value: true },
-          ]))
-        )
-          return;
+        const first = await choose(
+          'First ' + unit,
+          note || 'Add a level or bring one in from the project page.',
+          [
+            { label: 'New ' + unit, value: 'new' },
+            ...(driving ? [{ label: 'Town and rooms', value: 'design' }] : []),
+          ],
+        );
+        if (!first) return;
+        if (first === 'design') {
+          id = (await addDesign(project, maps, id ? await project.read<Setting>(id) : undefined, id)) ?? id;
+          continue;
+        }
         await newMap(project, family);
         if (!mapsOf(project, family).length) return;
         continue;
@@ -233,6 +320,8 @@ export async function openGame(project: GameProject, checkOut: (id: string) => P
             props: [],
             weapons: {},
           };
+      const altFamily = driving ? 'tether' : 'curbside';
+      const alt = mapsOf(project, altFamily);
       const before = JSON.stringify(s);
       const name = (ref: ProjectRef) => maps.find((m) => m.ref === ref)?.name ?? 'Missing ' + unit;
       const action = await sheet<string>(
@@ -248,13 +337,31 @@ export async function openGame(project: GameProject, checkOut: (id: string) => P
           }
           add('Play', 'play');
           add('Export', 'export');
+          if (alt.length) {
+            add('Play both', 'playBoth');
+            add('Export both', 'both');
+          }
           add('Title', 'title');
           add('New ' + unit, 'new');
+          add(
+            'Soundtrack · ' +
+              (sounds(project).find((v) => v.value === s.soundtrack)?.label ??
+                (s.soundtrack ? 'Missing' : 'Off')),
+            'sound',
+          );
           box.append(row);
           const list = make('div', '', 'choices');
           add('Starts in · ' + name(s.first), 'first', list);
           for (const m of maps) add('Edit ' + m.name, 'edit:' + m.id, list);
           if (driving) {
+            add('Town and rooms', 'design');
+            add('Place effect', 'effect');
+            s.effects?.forEach((e, i) => {
+              add('Edit ' + e.effect.name + ' · ' + name(e.town), 'change:' + i, list);
+              add('Remove ' + e.effect.name + ' · ' + name(e.town), 'discard:' + i, list);
+            });
+            for (const d of s.designs ?? [])
+              add('Save design · ' + name(d.town), 'saveDesign:' + s.designs!.indexOf(d), list);
             add('Link towns', 'road');
             add('Add job', 'job');
             add('Place model', 'model');
@@ -321,6 +428,45 @@ export async function openGame(project: GameProject, checkOut: (id: string) => P
           s.roads.push([a, b]);
         }
       }
+      if (key === 'design') {
+        id = (await addDesign(project, maps, s, id)) ?? id;
+        continue;
+      }
+      if (key === 'saveDesign') {
+        const d = s.designs![Number(arg)].design;
+        const { download } = await import('../project/sheet');
+        download(new Blob([JSON.stringify(d)], { type: 'application/json' }), d.name + '.town.json');
+      }
+      if (key === 'sound') {
+        const pick = await choose<string>(
+          'Soundtrack',
+          'Choose a song, a WAV or a saved mix. Add files on the project page. Start it from the level menu during Play.',
+          [...sounds(project), { label: 'Off', value: 'off' }],
+        );
+        if (pick === 'off') delete s.soundtrack;
+        else if (pick) s.soundtrack = pick as ProjectRef;
+      }
+      if (key === 'discard') s.effects!.splice(Number(arg), 1);
+      if (key === 'effect' || key === 'change') {
+        const old = key === 'change' ? s.effects![Number(arg)] : undefined;
+        const m = old ? maps.find((m) => m.ref === old.town) : await selectMap(maps, 'Place in town');
+        if (!m) continue;
+        const { designFire } = await import('../effects/editor');
+        const effect = await designFire(old?.effect, m.name);
+        if (!effect) continue;
+        const spawn = (await project.read<MapFile>(m.id)).places.spawn;
+        const p = await position(
+          effect.name,
+          old?.x ?? (spawn?.x ?? 0) + 3,
+          old?.z ?? spawn?.z ?? 0,
+          false,
+          'Place effect',
+        );
+        if (!p) continue;
+        const next = { town: m.ref, x: p.x, z: p.z, effect };
+        if (old) s.effects![Number(arg)] = next;
+        else (s.effects ??= []).push(next);
+      }
       if (key === 'job') await job(project, maps);
       if (key === 'model') {
         if (arg !== undefined) s.props.splice(Number(arg), 1);
@@ -328,6 +474,29 @@ export async function openGame(project: GameProject, checkOut: (id: string) => P
       }
       if (key === 'weapons') await weapon(s);
       if (key === 'reset') delete s.weapons[arg];
+      if (key === 'both' || key === 'playBoth') {
+        let second: Setting = {
+          version: 1,
+          family: altFamily,
+          title: s.title,
+          first: alt[0].ref,
+          props: [],
+          roads: [],
+          weapons: {},
+        };
+        for (const [otherId, d] of Object.entries(project.manifest.documents)) {
+          if (d.kind !== kind) continue;
+          const config = await project.read<Setting>(otherId);
+          if (config.family === altFamily) {
+            second = config;
+            break;
+          }
+        }
+        const a = campaign(project, s),
+          b = campaign(project, second);
+        if (key === 'both') await exportGame(a, b);
+        else await preview(a, b);
+      }
       if (key === 'play') await preview(campaign(project, s));
       if (key === 'export') await exportGame(campaign(project, s));
       if (before !== JSON.stringify(s)) {

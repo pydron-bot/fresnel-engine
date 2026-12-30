@@ -33,6 +33,15 @@ export async function gameKit(family) {
       {
         name: 'release-text',
         setup(b) {
+          // The offline player reads GLBs from the adjacent packed scripts. Native
+          // preload links would request a second copy that does not exist on disk.
+          b.onLoad({ filter: /curbside-city[\\/]game\.ts$/ }, ({ path }) => ({
+            contents: readFileSync(path, 'utf8').replace(
+              'document.head.appendChild(link);',
+              "if (link.rel !== 'preload' || link.as !== 'fetch') document.head.appendChild(link);",
+            ),
+            loader: 'ts',
+          }));
           b.onResolve({ filter: /\.md\?raw$/ }, (args) => ({
             path: resolve(args.resolveDir, args.path.split('?')[0]),
             namespace: 'text',
@@ -114,7 +123,8 @@ export function studioGameKits() {
           const files = await cached.get(match[1]);
           res.setHeader(
             'Content-Type',
-            { js: 'text/javascript', html: 'text/html', json: 'application/json' }[match[2]] + '; charset=utf-8',
+            { js: 'text/javascript', html: 'text/html', json: 'application/json' }[match[2]] +
+              '; charset=utf-8',
           );
           res.end(files[match[0].slice(1)]);
         } catch (e) {
