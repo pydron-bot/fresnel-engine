@@ -469,7 +469,8 @@ export function buildAtmosphere(scene: THREE.Scene, noDepthLayer: number): Atmos
         bakeTransmittance(rayleighSpace, mieScale);
       }
       const sunAz = Math.atan2(sunDir.z, sunDir.x);
-      if (needTrans || Math.abs(sunDir.y - lastSunY) > 0.004 || Math.abs(sunAz - lastSunAz) > 0.015) {
+      // Widen re-bake deadband slightly (~0.7 deg el / 2.3 deg az) so throttled phones skip redundant 131k-step CPU bakes.
+      if (needTrans || Math.abs(sunDir.y - lastSunY) > 0.012 || Math.abs(sunAz - lastSunAz) > 0.04) {
         lastSunY = sunDir.y;
         lastSunAz = sunAz;
         bakeSkyView(sunDir, rayleighSpace, mieScale);
