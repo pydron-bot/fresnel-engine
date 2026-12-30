@@ -32,12 +32,14 @@ export function projectAxis(camera: Camera, at: Vector3, key: Axis, w: number, h
   const c = at.clone().applyMatrix4(camera.matrixWorldInverse);
   const d = dir.transformDirection(camera.matrixWorldInverse);
   const m = camera.projectionMatrix.elements;
-  const z = Math.max(0.001, m[11] * c.z + m[15]),
-    k = (m[11] * d.z) / z;
+  const z = Math.max(0.001, m[11] * c.z + m[15]);
+  let k = (m[11] * d.z) / z;
   let x = (w * 0.5 * m[0] * (d.x - k * c.x)) / z,
     y = (-h * 0.5 * m[5] * (d.y - k * c.y)) / z;
-  // Exactly end on, the axis projects to a point. Use a screen-plane ruler.
-  if (Math.hypot(x, y) < 0.01) {
+  // Near end-on a tiny finger movement can span the whole allowed range.
+  // Below 10% of face-on scale use a linear screen ruler in both directions.
+  if (Math.hypot(d.x - k * c.x, d.y - k * c.y) < 0.1) {
+    k = 0;
     x = key === 'width' ? (w * 0.5 * m[0]) / z : 0;
     y = x ? 0 : (-h * 0.5 * m[5]) / z;
   }
@@ -54,4 +56,30 @@ export function orient(button: HTMLButtonElement, projection: ReturnType<typeof 
     button.innerHTML =
       '<svg aria-hidden="true" width="28" height="28" viewBox="0 0 32 32" style="display:block;margin:auto;pointer-events:none"><path stroke="currentColor" fill="none" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" d="M3 16h26M8 11l-5 5 5 5M21 8l8 8-8 8"/></svg>';
   (button.firstElementChild as SVGElement).style.transform = 'rotate(' + projection.angle + 'rad)';
+}
+
+export function dragHandle(
+  b: HTMLButtonElement,
+  start: PointerEvent,
+  move: (p: PointerEvent) => void,
+  end: (p: PointerEvent) => void,
+) {
+  b.setPointerCapture(start.pointerId);
+  let last = start;
+  const sample = (p: PointerEvent) => {
+    if (p.pointerId !== start.pointerId || (p.clientX === last.clientX && p.clientY === last.clientY)) return;
+    last = p;
+    move(p);
+  };
+  b.onpointermove = sample;
+  b.onpointerup =
+    b.onpointercancel =
+    b.onlostpointercapture =
+      (p) => {
+        if (p.pointerId !== start.pointerId) return;
+        b.onpointermove = b.onpointerup = b.onpointercancel = b.onlostpointercapture = null;
+        // A quick pull may end before the browser delivers a move at the release position.
+        if (p.type === 'pointerup') sample(p);
+        end(p);
+      };
 }

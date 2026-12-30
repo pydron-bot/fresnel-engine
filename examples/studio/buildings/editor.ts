@@ -1,5 +1,5 @@
 import { measured } from '../../../src/experimental/buildings/metric';
-import { axisKey, orient, measurements, projectAxis, storey } from '../../buildingHandles';
+import { axisKey, orient, measurements, dragHandle, projectAxis, storey } from '../../buildingHandles';
 import * as T from 'three/webgpu';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import type { GameProject } from 'fresnel-engine/experimental';
@@ -289,28 +289,27 @@ export async function editBuilding(p: GameProject, id: string | undefined, commi
       const axis = projections.get(key);
       readout.hidden = !axis;
       readout.textContent = measurements(before.recipe);
-      b.setPointerCapture(e.pointerId);
-      b.onpointermove = (p) => {
-        if (p.pointerId !== e.pointerId) return;
-        const dx = p.clientX - e.clientX,
-          dy = p.clientY - e.clientY;
-        const increment = key === 'floors' ? storey(before.recipe) : step;
-        move(
-          before,
-          Math.round(
-            axis ? axis.metres(dx, dy) / increment : -dy / Math.max(3, Math.min(24, (180 * step) / (hi - lo))),
-          ),
-        );
-      };
-      const end = (p: PointerEvent) => {
-        if (p.pointerId !== e.pointerId) return;
-        b.onpointermove = b.onlostpointercapture = b.onpointercancel = b.onpointerup = null;
-        if (p.type === 'pointercancel') update(before);
-        else record(before);
-        readout.hidden = true;
-        if (axis) refit();
-      };
-      b.onpointerup = b.onpointercancel = b.onlostpointercapture = end;
+      dragHandle(
+        b,
+        e,
+        (p) => {
+          const dx = p.clientX - e.clientX,
+            dy = p.clientY - e.clientY;
+          const increment = key === 'floors' ? storey(before.recipe) : step;
+          move(
+            before,
+            Math.round(
+              axis ? axis.metres(dx, dy) / increment : -dy / Math.max(3, Math.min(24, (180 * step) / (hi - lo))),
+            ),
+          );
+        },
+        (p) => {
+          if (p.type === 'pointercancel') update(before);
+          else record(before);
+          readout.hidden = true;
+          if (axis) refit();
+        },
+      );
     };
     b.onkeydown = (e) => {
       if (e.key.startsWith('Arrow')) {
@@ -424,7 +423,8 @@ export async function editBuilding(p: GameProject, id: string | undefined, commi
       if (axisKey(key) || glyph[key]) grip(key, glyph[key] ?? '', bounds);
     }
     if (r.kind === 'keys' || r.kind === 'shop') field('footprint', ['straight', 'L', 'corner']);
-    if (r.kind === 'motel' || r.kind === 'fuel' || r.kind === 'diner' || r.kind === 'hotel' || r.kind === 'shop') field('sign');
+    if (r.kind === 'motel' || r.kind === 'fuel' || r.kind === 'diner' || r.kind === 'hotel' || r.kind === 'shop')
+      field('sign');
     if (r.kind === 'cottage') {
       field('pattern', ['plain', 'braces', 'cross']);
       field('chimney', ['true', 'false']);
