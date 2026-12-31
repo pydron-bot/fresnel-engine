@@ -1,5 +1,11 @@
 # Studio work log
 
+## 117 passes the brick check · 3,201 red pixels versus 1,939 on the r188 train
+
+I built a clean archive of main 636d43c26 at three 0.186.1 with the locked dependencies. Same host and software WebGPU, `node scripts/studio-pbr.mjs --preview --phone` passed the entire run, 3,201 qualifying red pixels in the offline image. On abcda27c1 and the rim branch the identical image between those two has 1,939 (WebGL 2 on the rim branch 1,934). Limit still >2,000. This difference predates rim. Please pass the measurement to the release 118 fix team.
+
+327 help now includes “Best on rounded shapes.” at 220b599a3.
+
 ## 327 · feat/studio-rim · 550d56c3d · pictures and offline check
 
 [Noon and night](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-rim/docs/proof/j327/rim.jpg) · [Phone](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-rim/docs/proof/j327/controls.png). Edit a copy → Rim light. Disabled by default. The numeric API defaults to 3 and the panel runs from wide to narrow. Turn it on once, change three uniforms in place. Copy rim and Paste rim transfer only those values. Temporary lighting restores when you leave.
