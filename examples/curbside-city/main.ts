@@ -241,6 +241,8 @@ const COVERED_MS = 450;
 async function switchMap(to: string, how: 'crossing' | 'switch'): Promise<void> {
   if (switching || !now || to === now.map) return;
   switching = true;
+  await roadShaders?.hold();
+  try {
   if (ahead.place && ahead.place.map !== to) ahead.letGo(true);
   let covered = false;
   if (how === 'switch') {
@@ -278,6 +280,9 @@ async function switchMap(to: string, how: 'crossing' | 'switch'): Promise<void> 
   }
   ahead.letGo(true);
   await replace(to, how);
+  } finally {
+    roadShaders?.release();
+  }
 }
 
 /** The old way: the running map goes first, then the next one boots in its place. */
@@ -369,6 +374,7 @@ function restoreAttrs(el: Element, attrs: [string, string][]): void {
  */
 async function bootHere(map: string, last: { pipeline: GamePipeline | null } | null, timer?: BootTimer): Promise<void> {
   let pipeline = null as GamePipeline | null;
+  let pacedShaders = false;
   const booted = bootCurbside({
     ...services,
     skipTitle: last !== null,
@@ -376,6 +382,8 @@ async function bootHere(map: string, last: { pipeline: GamePipeline | null } | n
     timer: timer && (() => timer),
     breathe: yieldToPaint,
     wait: (p) => Promise.resolve(p),
+    holdShaders: () => (pacedShaders && roadShaders ? roadShaders.hold() : Promise.resolve()),
+    releaseShaders: () => { if (pacedShaders) roadShaders?.release(); },
     whenLive: (fn) => fn(),
     async pipeline(scene, camera, opts) {
       const from = last?.pipeline;
@@ -387,7 +395,13 @@ async function bootHere(map: string, last: { pipeline: GamePipeline | null } | n
         // Made outside the session's records: its device, its canvas and what listens on them stay.
         first = opts;
         pipeline = await scope.pause(() => createPipeline(scene, camera, opts.bloomStrength, opts.bloomThreshold, !!opts.toneMapNode, !!opts.deferredLightNode, !!opts.movers, opts.renderer));
-        void roadShaders?.begin(pipeline.renderer, map);
+        const holdParam = Number(new URLSearchParams(location.search).get('holdBehind')) || 0;
+        pacedShaders = pipeline.isWebGPU && (pipeline.tier === 'phone' || holdParam > 0);
+        void roadShaders?.begin(pipeline.renderer, map, pacedShaders ? {
+          paced: true,
+          batchSize: 1,
+          waitGpu: () => pipeline!.graphicsCaughtUp(),
+        } : undefined);
       }
       return pipeline;
     },
