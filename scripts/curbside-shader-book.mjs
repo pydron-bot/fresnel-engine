@@ -8,7 +8,7 @@
  *   npx vite build --config vite.curbside.config.ts --outDir DIR
  *   npx vite-node scripts/curbside-shader-book.mjs --dir=DIR [--tier=phone] [--maps=city,sterling,...] [--check]
  *
- * In parts, at the same time: `--maps=city,palmera,lowkey --part=a.json` and `--maps=sterling,northridge,northpass
+ * In parts, at the same time: `--maps=city,palmera,lowkey --part=a.json` and `--maps=sterling,northridge,northpass,testlake
  * --part=b.json`, then `--from=a.json,b.json` writes the book of both.
  *
  * Each town is noted twice: as a GPU that filters 32-bit float textures has it, and as one that doesn't (many phones).
@@ -24,7 +24,7 @@ import { bookOf, NO_FLOAT_FILTER } from '../src/webgpu/core/shaderBook.ts';
 
 const args = Object.fromEntries(process.argv.slice(2).filter((a) => a.startsWith('--')).map((a) => { const [k, ...v] = a.slice(2).split('='); return [k, v.join('=') || 'true']; }));
 const tier = args.tier ?? 'phone';
-const maps = (args.maps ?? 'city,sterling,palmera,lowkey,northridge,northpass').split(',');
+const maps = (args.maps ?? 'city,palmera,lowkey,sterling,northridge,northpass,testlake').split(',');
 /** What the second GPU lacks: the first of these is what counts, the others go with it. */
 const WITHOUT = ['float32-filterable', 'float32-blendable', 'subgroups', 'texture-formats-tier1', 'texture-formats-tier2', 'texture-compression-bc', 'dual-source-blending'];
 /** A shader of so many characters takes a phone long enough to be seen. */
