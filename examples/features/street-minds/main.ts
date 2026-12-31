@@ -1,3 +1,4 @@
+import { measuring, meter } from '../compare/measure';
 import * as T from 'three/webgpu';
 import { backendFromUrl, bindViewportResize, gpu, tierFromUrlOrDevice } from '../../../src/index';
 import { CharacterBodies } from 'fresnel-engine/characters';
@@ -238,10 +239,10 @@ await renderer.compileAsync(scene, camera);
 renderer.render(scene, camera);
 overlay();
 await load.done();
-let last = performance.now(),
+let last = measuring ? 0 : performance.now(),
   labelsAt = 0;
-renderer.setAnimationLoop(() => {
-  const now = performance.now(),
+function frame(stamp: number) {
+  const now = measuring ? stamp : performance.now(),
     dt = Math.min(0.08, (now - last) * 0.001);
   last = now;
   update(dt);
@@ -252,7 +253,9 @@ renderer.setAnimationLoop(() => {
     labelsAt = now + 90;
   }
   frames++;
-});
+}
+if (measuring) meter({ renderer })!(frame);
+else renderer.setAnimationLoop(frame);
 if (new URLSearchParams(location.search).has('probe')) {
   Object.assign(window, {
     streetProof: {

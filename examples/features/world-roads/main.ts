@@ -1,3 +1,4 @@
+import { measuring, meter } from '../compare/measure';
 /**
  * Feature page: a road between two towns, without a loading screen (`fresnel-engine/experimental`: `RoadLine`,
  * `RibbonView`, `RoadPlaces`; `HighwayTraffic`). Port Sterling and Test Lake, Curbside's two smallest maps, five
@@ -173,11 +174,11 @@ renderer.render(scene, camera);
 lab.apply();
 bindViewportResize(renderer.domElement, (w, h) => { camera.aspect = w / h; camera.updateProjectionMatrix(); renderer.setSize(w, h, false); });
 
-let last = performance.now(), told = 0, fps = 60;
+let last = measuring ? 0 : performance.now(), told = 0, fps = 60;
 const still = query.has('still');
 renderer.info.autoReset = false;
 function frame(now: number): void {
-  requestAnimationFrame(frame);
+  if (!measuring) requestAnimationFrame(frame);
   if (still) return;
   const gap = now - last, dt = Math.min(0.05, Math.max(0.001, gap / 1000)), from = performance.now();
   last = now;
@@ -197,7 +198,8 @@ function frame(now: number): void {
   const next = player.way > 0 ? TOWNS[1] : TOWNS[0], seen = places.places.find((p) => p.seen);
   lab.setStats(`${fps.toFixed(0)} fps · ${(player.speed * 3.6).toFixed(0)} km/h · ${seen && seen.far === 0 ? (seen.place as Town).name : `${next.name} ${(Math.abs(line.along(next.x, next.z, next === TOWNS[0] ? 0 : line.length) - player.s) / 1000).toFixed(1)} km`}`);
 }
-requestAnimationFrame(frame);
+if (measuring) meter({ renderer })!(frame);
+else requestAnimationFrame(frame);
 await load.done();
 
 (globalThis as { __fresnel?: unknown }).__fresnel = {

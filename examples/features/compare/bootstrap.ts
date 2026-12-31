@@ -15,6 +15,8 @@ if (['test', 'photo'].includes(query.get('qualityRun') ?? '')) {
     'furnishings',
     'liquids',
     'paper',
+    'material-sound',
+    'room-sound',
     'roadmap',
     'rooms',
     'storm',
