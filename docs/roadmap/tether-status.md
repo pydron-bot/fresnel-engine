@@ -2,6 +2,10 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-31 · 09:45 CST — Noted Release Renumbering (`123d57153`)
+
+Acknowledged `origin/wip/tether-notes` (`123d57153`): r188 and merged batch shift to **116**; **279**, **272**, and **290** shift to **117** (and subsequent items by one). Branch names stay unchanged. All queued jobs (`290`, `279` pass 3, `281` pass 2, `272`, `263`, `274`, `276`, `275`, `273`) remain complete and pushed; continuing 12-hour watch (`20-min` polls until ~`21:28 CST`).
+
 ## 2026-12-31 · 06:20 CST — Stopping 10-Hour Watch (Queue Clear, No New Notes)
 
 The 10-hour watch (started `2026-12-30T20:26 CST`, ended `2026-12-31T06:20 CST`) is stopping cleanly. Polling `origin/wip/tether-notes:NOTES.md` every 20 minutes after clearing the queue showed no new notes beyond `279 second pass (73bf4ac2) seen`.
