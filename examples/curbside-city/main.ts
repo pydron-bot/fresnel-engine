@@ -243,43 +243,43 @@ async function switchMap(to: string, how: 'crossing' | 'switch'): Promise<void> 
   switching = true;
   await roadShaders?.hold();
   try {
-  if (ahead.place && ahead.place.map !== to) ahead.letGo(true);
-  let covered = false;
-  if (how === 'switch') {
-    // Once it covers the town, the town stops: all the time goes to the next one.
-    const { session } = now;
-    session.hush();
-    services.radio.brace();
-    scope.outside(() => {
-      passage.open(to);
-      setTimeout(() => {
-        if (!switching) return;
-        session.halt();
-        covered = true;
-        ahead.place?.alone();
-      }, COVERED_MS);
-    });
-  }
-  if (how === 'switch') {
-    // (A picture quality chosen just before is still on its way to the pipeline, which the next town's is made from.)
-    await now.session.levelSet();
-    await ahead.cleared();
-  }
-  if (how === 'switch' && (ahead.place || ahead.can(to))) {
-    const place = ahead.place ?? ahead.begin(to, false);
-    if (covered) place.alone();
-    else place.hurry('now');
-    scope.outside(() => passage.follow(() => place.progress));
-    await place.done;
-    if (place.ready) {
-      await passage.arrived();
-      takeOver(place, how, null);
-      passage.close();
-      return;
+    if (ahead.place && ahead.place.map !== to) ahead.letGo(true);
+    let covered = false;
+    if (how === 'switch') {
+      // Once it covers the town, the town stops: all the time goes to the next one.
+      const { session } = now;
+      session.hush();
+      services.radio.brace();
+      scope.outside(() => {
+        passage.open(to);
+        setTimeout(() => {
+          if (!switching) return;
+          session.halt();
+          covered = true;
+          ahead.place?.alone();
+        }, COVERED_MS);
+      });
     }
-  }
-  ahead.letGo(true);
-  await replace(to, how);
+    if (how === 'switch') {
+      // (A picture quality chosen just before is still on its way to the pipeline, which the next town's is made from.)
+      await now.session.levelSet();
+      await ahead.cleared();
+    }
+    if (how === 'switch' && (ahead.place || ahead.can(to))) {
+      const place = ahead.place ?? ahead.begin(to, false);
+      if (covered) place.alone();
+      else place.hurry('now');
+      scope.outside(() => passage.follow(() => place.progress));
+      await place.done;
+      if (place.ready) {
+        await passage.arrived();
+        takeOver(place, how, null);
+        passage.close();
+        return;
+      }
+    }
+    ahead.letGo(true);
+    await replace(to, how);
   } finally {
     roadShaders?.release();
   }
@@ -399,8 +399,7 @@ async function bootHere(map: string, last: { pipeline: GamePipeline | null } | n
         pacedShaders = pipeline.isWebGPU && (pipeline.tier === 'phone' || holdParam > 0);
         void roadShaders?.begin(pipeline.renderer, map, pacedShaders ? {
           paced: true,
-          batchSize: 1,
-          waitGpu: () => pipeline!.graphicsCaughtUp(),
+          batchSize: 2,
         } : undefined);
       }
       return pipeline;

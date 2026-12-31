@@ -214,12 +214,12 @@ fn feNatRoadAsphaltDetail(cIn: vec3<f32>, w: vec2<f32>, nMacro: f32, nMid: f32, 
   let detailFade = 1.0 - smoothstep(0.032, 0.12, px);
   var tarGloss = 0.0;
 
-  let cellSize = 9.5;
-  let cell = floor(w / cellSize);
+  let cw = w / 9.5;
+  let cell = floor(cw);
   let ch = feNatRoadHash(cell);
   let ch2 = feNatRoadHash(cell + vec2<f32>(17.3, 41.7));
   let hasPatch = step(ch, 0.13) * wearAmt;
-  let local = fract(w / cellSize) - 0.5;
+  let local = fract(cw) - 0.5;
   let offset = vec2<f32>(ch2 - 0.5, fract(ch * 13.7) - 0.5) * 0.28;
   let halfSz = vec2<f32>(mix(0.09, 0.22, ch2), mix(0.10, 0.25, fract(ch2 * 7.1)));
   let wobble = (nMid - 0.5) * 0.09;
