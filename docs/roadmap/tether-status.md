@@ -2,6 +2,20 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-31 — Job 294 Done & Pushed (`feat/lean-memory` @ `66a0d8acb`)
+
+Merged `origin/wip/release-115` (`beed71c4f`) into `feat/lean-memory` and passed all five ship gates. Full details in `docs/roadmap/lean-memory.md`; furniture proof sheet in `docs/proof/j294/j294_furniture_512_proof.jpg` (`141.9 KB`, `0` errors).
+
+- **Bugs found & fixed:**
+  - `characterBatch.ts` dynamic bone table (`81×2+` `FloatType`) was being wiped by `dropCpuData.ts`, causing `writeTexture: Overload resolution failed`. Flagged `keepCpuData = true` on `characterBatch.ts`, `livelyFaces.ts`, `advancedLights.ts`, `clusteredLights.ts`, `gi.ts`, `motionDetail.ts`, `bakeOnce.ts` (shared `clouds-*` / `moon` source across maps), and `atmosphere.ts` (`Hillaire sky-view LUT` `rgba16float`).
+  - Hardened `dropCpuData.ts` to skip `FloatType`, `HalfFloatType` (unless `staticCpuData === true`, set on `islandGround.ts:fieldTexture`), and `updateRanges.length > 0`; `scene.traverse` skips already-tracked textures.
+- **Reliability (`scripts/reliability-curbside.mjs`):** **WebGPU 5/5 passed** (`open 32.8s`, `loss 35.7s`, `title 107.3s`); **WebGL 2 5/5 passed** (`open 23.1s`, `loss 25.6s`, `title 75.9s`). Reload recovery cleanly rebuilds released CPU copies and stops cleanly on a second immediate loss.
+- **7-town round (`city → sterling → palmera → lowkey → northridge → northpass → testlake → city`, `ERRORS_COUNT 0`, `lost 0`):** `292 → 241 → 301 → 230 → 297 → 284 → 208 → 305 MiB` (`tex 76→76`, `buf 45→45`, `arrays 89→92`; `+10 MiB` heap from `368→625` cached pipelines).
+- **Crossing peak under `400 MiB`:** added `releaseDeadSceneCpuArrays(oldScene)`, awaited `old.session.disposeDetail?.()`, yielded for GC, disabled phone `earlyFleet`/preload stacking, sequenced `takeInAssets`/`upgradeFromGlb`/`loadManifest`/`loadIslandModels` and the 4 `street_furniture` atlas shrinks, and ran the first `sweep()` before `loop.start()`. **Live post-GC peaks (`ERRORS 0`):** `city 325 MiB` (`settled 291`), `sterling 346 MiB` (`settled 238`), **`palmera 390 MiB`** (`settled 297`, down from `492 MiB`).
+- **Street furniture `512 px` vs `1024 px`:** visually indistinguishable on phone chase camera beside City bench + bins (`-16 MiB` GPU).
+- **Shaders & tests:** `npm run test:curbside:shaders` passed 6/6 towns (`city 120`, `sterling 108`, `palmera 111`, `lowkey 100`, `northridge 102`, `northpass 113`). Full `npx vitest run` ran under multi-agent contention (`649/671` files, `6,973/7,001` tests, 22 timeout failures); all 11 affected suites (`127/127` tests, incl. `tethered/sim.test.ts`) passed cleanly with `--maxWorkers=2 --testTimeout=30000`.
+- **Starting next:** **Job 295 (`feat/engine-train-gpu-4`)**, then 296, 297, 298, 299, 300, 306.
+
 ## 2026-12-31 · 09:45 CST — Noted Release Renumbering (`123d57153`)
 
 Acknowledged `origin/wip/tether-notes` (`123d57153`): r188 and merged batch shift to **116**; **279**, **272**, and **290** shift to **117** (and subsequent items by one). Branch names stay unchanged. All queued jobs (`290`, `279` pass 3, `281` pass 2, `272`, `263`, `274`, `276`, `275`, `273`) remain complete and pushed; continuing 12-hour watch (`20-min` polls until ~`21:28 CST`).
