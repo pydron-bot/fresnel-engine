@@ -2,6 +2,20 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-31 — Job 277 Complete (`feat/three-188`) — Ready for Owner Review
+
+- **`feat/three-188` pushed** (report: `docs/roadmap/three-188.md`; proofs: `docs/proof/j277/{j277_curbside_and_bay,j277_games_and_studio,j277_visual_diffs}.jpg`, all `<= 140 KB`).
+- Merged `origin/wip/release-113` (`8e416591a`, incl. `e3d7927f` & `0.118.1`) and `origin/feat/lean-shaders` (`1764b3204`, Job 269) so Curbside's rewritten shader book matches shipped lean shaders cleanly (only 3 conflicts: `package.json`, `package-lock.json`, `src/physics/vehicle.ts`).
+- **Removed r186 workarounds fixed natively in r188:** `worldSlot.ts` (`handOver`, `forgetGroups`, interleaved `backend.delete`, `_geometryDisposeListeners` → `_tracked`), `worldSwap.ts` (interleaved delete, `_tracked`), `quietFrames.ts` (`Bindings._update`, `_getBufferForType`), `renderer.ts` (`installVertexArrayCleanup`), `openWaterPro.ts` (duplicate `dispose` listener on `ViewportTextureNode`). Kept `MaterialNode.getCache` watch, `attributeUploads`, `CSMShadowNode` / `getSharedContext`, `quietRanges`, `keepLightKeys`, `keepObjectKeys`, `flatSwizzles`, `leanWgsl`, `stableShaders` (extended for `getSharedBindGroup`).
+- Converted all 18 `TempNode` subclasses (14 files) → `THREE.Node` + `smaaInline.ts` (zero `TempNode` warnings anywhere). Updated `instanceTwins.ts` for r188 `ReferenceBufferAttributeNode` and fixed `GpuTimer.onSample` raw delta reporting + `debugDiagnostics.ts` `typeof navigator` guard.
+- **P1000 WebGPU (`nvidia pascal`):** City High `205` pipes / `1,826,352` WGSL chars (`-62.0%` vs rc.110, `-28.8%` vs 269, `0` errors), City Phone `122` pipes / `1,316,692` chars (`-69.1%` vs rc.110, `-26.9%` vs 269, `0` errors; WebGL 2 `0` errors), Night Drive `146` pipes (`med 28.7 / p95 55.8 ms`, live mirrors/gauges, 1 pre-existing `index count of 0` warning), Planet `23` pipes / `371,673` chars (`0` errors), Storm Rescue `96` pipes / `641,072` chars (`0` errors), Bay `74` pipes (`0` errors), Studio `13` pipes (`0` errors). **53/54 feature pages clean** (`active-ragdoll` logged a 404 only).
+- **Curbside `phone.json` shader book rewritten for r188:** `3.5 MB` (`369` shaders) → **`2.66 MB` (`354` shaders, `-24%`)**; `test:curbside:shaders` **100% hit rate** across all 6 towns.
+- **`test:visual -- --backend=both`:** 50 baseline diffs (identical on WebGPU & WebGL 2, `0.00%` on `bay-marina`/`bay-moon`/`studio-world`) caused by r188's native `CubeRenderTarget` `PMREMGenerator` + `DFGLUT` multiscattering BRDF (`render-lab-plaza` dark shadow smudge under red knot is fixed). **Baselines left unapproved and no limits raised** for owner review.
+- **Verification:** `typecheck` (all 3), `build`, `test:package`, `api`, `docs:sync`, `build:site` (`vite build` + `build:learn`), `build:storm-rescue`, Curbside standalone build, and all r188-affected `vitest` suites **PASS**. Local Node v20 notes: `build:docs` and `tethered/landing.test.ts` require Node 22+ strip-types; 7 heavy sim tests exceeded 5 s default timeout under local CPU speed.
+- **Starting next:** **Job 287 (`feat/quality-compare`)** — `FRESNEL_GPU=1 npm run features:compare -- --page=first --publish --machine=P1000` with r188.
+
+---
+
 ## 2026-12-31 — Job 269 Updated to `wip/release-113` (`8e416591a` / incl. `e3d7927f`) · `live-light` Prewarm Pushed
 
 Acknowledged `origin/wip/tether-notes` **`9676818f6`** (new order: **`269, 277, 287, 279, 286, 281, 272, 263, 273, 274, 275, 276`**).
