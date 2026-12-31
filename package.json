@@ -168,6 +168,7 @@
     "build:demo": "npm run typecheck && npm run build:site",
     "preview": "vite preview --host",
     "test": "vitest run",
+    "test:memory": "node scripts/memory/heap.test.mjs && node scripts/memory-check.mjs",
     "test:smoke": "node scripts/smoke.mjs",
     "test:scene": "node scripts/scene-check.mjs",
     "test:lighting": "node scripts/lighting-check.mjs",

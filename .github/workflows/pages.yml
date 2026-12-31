@@ -207,6 +207,19 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # One heap check, split across independent runners. Keep the three-town drive in one browser.
+          - name: memory drive webgl
+            run: npm run test:memory -- webgl towns
+          - name: memory drive webgpu
+            run: npm run test:memory -- webgpu towns
+          - name: memory scanned places webgl
+            run: npm run test:memory -- webgl scans
+          - name: memory scanned places webgpu
+            run: npm run test:memory -- webgpu scans
+          - name: memory changing worlds webgl
+            run: npm run test:memory -- webgl labs
+          - name: memory changing worlds webgpu
+            run: npm run test:memory -- webgpu labs
           - name: editors
             run: |
               npm run test:showcase

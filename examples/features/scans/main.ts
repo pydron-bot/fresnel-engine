@@ -883,7 +883,7 @@ Object.assign(window, {
   __fresnel: { stats: () => ({ frames, draws: drawn.all, triangles: drawn.triangles, splats: splats.count, given: scan.given, sorts: splats.sorter.sorts, sortMs: splats.sorter.took, worker: splats.sorter.inWorker, pipelines: pipelines(), madeAtStart, backend, tier, size: [target.width, target.height], roomy, mode, x: drive.x, z: drive.z }) },
   __scans: {
     /** `n` steps, and a picture of the last. */
-    step: (dt: number, n = 1) => { stopped = true; for (let i = 1; i < n; i++) { live(dt); moveCamera(dt); } step(dt); }, live, open, drive, setMode, lab, camera, eye, aimed,
+    step: (dt: number, n = 1) => { stopped = true; for (let i = 1; i < n; i++) { live(dt); moveCamera(dt); } step(dt); }, live, open, back, drive, setMode, lab, camera, eye, aimed,
     /** For pictures: a camera held still. */
     from(e: number[], a: number[], hour = hourNow) { stopped = true; hourNow = hourWant = hour; tourDay = false; mode = 'tour'; reveal = 1; live(0); camera.position.set(e[0], e[1], e[2]); camera.lookAt(a[0], a[1], a[2]); camera.updateMatrixWorld(); render(); },
     get renderer() { return renderer; }, get splats() { return splats; }, get ground() { return ground; }, get scan() { return scan; },

@@ -26,6 +26,7 @@ function observe() {
     // These labs reuse their visible geometry or pool meshes. Sample the
     // old simulation or resource owner, even if no mesh is detached.
     const owners = {
+      'world-roads': () => window.__fresnel.towns.there.values().next().value.group,
       physics: () => window.__fresnel.world,
       'tree-designer': () => window.__orchard.forest,
       scans: () => window.__scans.splats,
@@ -33,6 +34,7 @@ function observe() {
     };
     const read = owners[name.split('_')[0]];
     if (read) {
+      if (read === owners.scans) window.__placeCheck.mark(name + '_cloud', window.__scans.scan);
       const previous = new WeakRef(read());
       window.__placeCheck.mark(name, previous.deref());
       window.hasRemoved = () => previous.deref() !== read();
@@ -64,12 +66,18 @@ const labs = {
     query: '&style=cottage&seed=17',
     ready: () => !!window.__cottages?.ready,
     async change(page, out) {
-      await page.evaluate(() => document.getElementById('roll').click());
-      await settled(page, this.ready);
-      if (!out) {
-        await page.evaluate(() => document.getElementById('reset').click());
-        await settled(page, this.ready);
-      }
+      // The control debounces for 100 ms. The previous generation is still ready then.
+      const previous = await page.evaluate(
+        (seed) => {
+          const before = window.__cottages.built;
+          const input = document.getElementById('seed');
+          input.value = String(seed);
+          input.dispatchEvent(new Event('change'));
+          return before;
+        },
+        out ? 18 : 17,
+      );
+      await settled(page, (n) => window.__cottages.built > n && window.__cottages.ready, previous);
     },
   },
   rooms: {
@@ -101,38 +109,42 @@ const labs = {
     },
   },
   scans: {
+    query: '&hold=1&reveal=1',
     ready: () => !!window.__scans?.scan,
-    async change(page) {
-      await page.evaluate(async () => {
-        const url = performance.getEntriesByType('resource').find((r) => r.name.endsWith('.spz')).name;
-        const file = await (await fetch(url)).blob();
-        const old = window.__scans.scan;
-        await window.__scans.open(new File([file], 'garden.spz'));
-        if (old === window.__scans.scan) throw Error('Scan did not change');
-      });
+    async change(page, out) {
+      await page.evaluate(async (out) => {
+        const api = window.__scans;
+        const old = api.scan;
+        if (out) {
+          const url = performance.getEntriesByType('resource').find((r) => r.name.endsWith('.spz')).name;
+          const file = await (await fetch(url)).blob();
+          await api.open(new File([file], 'garden.spz'));
+        } else await api.back();
+        if (old === api.scan) throw Error('Scan did not change');
+        api.step(1 / 60);
+      }, out);
     },
   },
   'world-roads': {
     query: '&s=40&still=1',
-    ready: () => !!window.__fresnel?.go,
+    ready: () => !!window.__fresnel?.go && window.__fresnel.towns.there.has('sterling'),
     async change(page, out) {
-      await page.evaluate(
-        (s) => {
-          window.__fresnel.go(s);
-          window.__fresnel.run(1);
-        },
-        out ? 2500 : 40,
-      );
+      await page.evaluate((out) => {
+        const f = window.__fresnel;
+        // Still mode has no gameplay frames. Let construction use the time between explicit draws.
+        f.towns.pacer.nonstop();
+        f.go(out ? f.line.length - 40 : 40);
+        f.run(1);
+      }, out);
       await settled(
         page,
-        (onRoad) => {
-          const f = window.__fresnel;
-          return onRoad
-            ? f.events.some((e) => e.includes('is let go'))
-            : f.events.filter((e) => e.includes('is ready')).length >= 2;
+        (id) => {
+          const loaded = window.__fresnel.towns.there;
+          return loaded.size === 1 && loaded.get(id)?.unseen.length === 0;
         },
-        out,
+        out ? 'testlake' : 'sterling',
       );
+      await page.evaluate(() => window.__fresnel.run(1 / 60));
     },
   },
 };
