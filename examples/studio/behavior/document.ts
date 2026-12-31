@@ -34,7 +34,7 @@ export function update(game: Game): void {
 export type Value = string | number | boolean;
 export type Values = Record<string, Value>;
 export type Instruction = { line: number; op: string; arg?: Value };
-export type Program = { defaults: Values; code: Instruction[] };
+export type Program = { graph?:import('../logic/graph').LogicFile; defaults: Values; code: Instruction[] };
 export type Binding = {
   ref: string;
   revision: string;

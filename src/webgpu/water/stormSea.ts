@@ -890,6 +890,7 @@ export class StormSea {
     }
     if (this.clipLand) {
       material.side = THREE.DoubleSide;
+      material.forceSinglePass = true;
       const landDrop: N = smoothstep(this.softShore ? -0.65 : -0.2, this.softShore ? -2.0 : -1.2, vDepth).mul(-4.0);
       material.positionNode = positionGeometry.add(offset).add(vec3(0, landDrop, 0));
     } else {

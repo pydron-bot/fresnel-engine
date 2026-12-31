@@ -137,3 +137,14 @@
     margin-right: 0;
   }
 }
+#fields textarea[aria-label$='rows'] {
+  width: 100%;
+  min-height: 88px;
+  font: inherit;
+  color: inherit;
+  background: #101b27;
+  border: 1px solid #425368;
+  border-radius: 8px;
+  padding: 8px;
+  resize: vertical;
+}

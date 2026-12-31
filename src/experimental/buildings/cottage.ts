@@ -1,3 +1,4 @@
+import { ageing, details } from './history';
 import { allAtOnce, type Steps } from '../../core/steps';
 import { cottageRecipe, frame, timberPlan, type CottageRecipe, type HouseLayout } from './layout';
 import { buildingBudgets, Surfaces, type BuildingStyle, type Distance, type HouseMesh } from './surface';
@@ -20,6 +21,12 @@ function* timber(r: CottageRecipe, p: HouseLayout, level: Distance): Steps<House
       }
     yield 'floor and walls';
     thatch(m, r, level);
+    if (r.history) {
+      const { shade } = ageing(r.history);
+      for (const f of m.data.panels) f.tone *= shade;
+      details(r.history,r.seed,level,buildingBudgets[level]-m.data.triangles,m.data.panels.map(f=>f.corners),
+        (points,paint,k)=>m.face(paint,points,k));
+    }
     yield 'roof';
   }
   if (m.data.triangles > buildingBudgets[level]) throw Error('House exceeds distance budget ' + level);

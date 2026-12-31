@@ -1544,15 +1544,16 @@ requestAnimationFrame(frame);
 
       const stripTimesMs: number[] = new Array(inst.stripCount).fill(Infinity);
       const useTs = gpu.supported;
-      if (useTs) await renderer.resolveTimestampsAsync(THREE.TimestampQuery.RENDER);
+      const stripTimer = useTs ? new THREE.GPUTimer(renderer) : null;
       for (let r = 0; r < rounds; r++) {
         for (let s = 0; s < inst.stripCount; s++) {
           let ms: number;
-          if (useTs) {
+          if (stripTimer) {
             const BATCH = 4;
+            stripTimer.begin();
             for (let b = 0; b < BATCH; b++) inst.renderStripOnly(renderer as unknown as THREE.Renderer, s);
-            const raw = await renderer.resolveTimestampsAsync(THREE.TimestampQuery.RENDER);
-            ms = typeof raw === 'number' && isFinite(raw) && raw > 0 ? raw / BATCH : NaN;
+            const res = await stripTimer.end();
+            ms = res && typeof res.delta === 'number' && isFinite(res.delta) && res.delta > 0 ? res.delta / BATCH : NaN;
           } else {
             await gpuSync();
             const t0 = performance.now();

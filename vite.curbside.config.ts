@@ -1,3 +1,4 @@
+import { gameAsset } from './scripts/assets/ship.mjs';
 import { readdirSync, readFileSync } from 'node:fs';
 import { relative, resolve, sep } from 'node:path';
 import { defineConfig, type Plugin } from 'vite';
@@ -54,7 +55,7 @@ function standalone(): Plugin {
           this.emitFile({
             type: 'asset',
             fileName: relative(base, path).split(sep).join('/'),
-            source: readFileSync(path),
+            source: gameAsset(relative(base, path).split(sep).join('/'), path),
           });
         }
       }

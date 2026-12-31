@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <link rel="icon" href="data:," />
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+  <title>Things That Sound Like What They Are — Fresnel Engine</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { width: 100%; height: 100%; overflow: hidden; background: #0e131c; color: #f1f5f9; font-family: system-ui, -apple-system, sans-serif; font-size: 12px; }
+    canvas.gl { display: block; width: 100%; height: 100%; }
+    #panel {
+      position: fixed; top: 12px; left: 12px; width: 332px; background: rgba(9, 13, 22, 0.86);
+      border: 1px solid rgba(148, 163, 184, 0.28); border-radius: 10px; padding: 10px 12px;
+      backdrop-filter: blur(10px); z-index: 10; font-variant-numeric: tabular-nums;
+    }
+    #panel h1 { font-size: 13px; font-weight: 700; color: #f8fafc; }
+    #stats { color: #cbd5e1; font-size: 11px; margin-top: 3px; font-family: ui-monospace, monospace; line-height: 1.45; }
+    .row { display: flex; gap: 5px; flex-wrap: wrap; margin-top: 7px; }
+    button {
+      background: rgba(30, 41, 59, 0.92); color: #f1f5f9; border: 1px solid rgba(148, 163, 184, 0.32);
+      border-radius: 6px; padding: 4px 8px; font-size: 11px; cursor: pointer;
+    }
+    button:hover { background: rgba(51, 65, 85, 0.96); }
+    button.active { background: #2563eb; border-color: #60a5fa; color: #fff; }
+    button.warn { background: rgba(180, 83, 9, 0.85); border-color: rgba(251, 191, 36, 0.5); }
+    #scopeWrap { margin-top: 8px; background: rgba(2, 6, 12, 0.85); border: 1px solid rgba(100, 116, 139, 0.3); border-radius: 6px; padding: 4px; }
+    #scope { display: block; width: 100%; height: 64px; }
+    .lbl { position: fixed; pointer-events: none; transform: translate(-50%, -100%); font-size: 9.5px; font-weight: 600;
+      color: #f8fafc; background: rgba(8, 12, 20, 0.72); padding: 1px 5px; border-radius: 4px; white-space: nowrap; }
+    .note { margin-top: 6px; font-size: 10px; color: #94a3b8; line-height: 1.35; }
+
+    #panel {max-height:calc(100dvh - 24px);overflow:auto;overscroll-behavior:contain}
+    button {min-height:44px;touch-action:manipulation;font-size:12px}
+    @media(max-width:600px) {
+      #panel {width:calc(100vw - 24px);top:auto;bottom:max(8px,env(safe-area-inset-bottom));max-height:46dvh}
+      .lbl {font-size:9px}
+      .row button {flex:1}
+    }
+    @media(max-height:480px) and (min-width:601px) {#panel{width:32vw;max-height:92dvh}}
+  </style>
+</head>
+<body>
+  <div id="panel">
+    <h1>Material sound · Trial · <span id="backend" style="color:#38bdf8"></span></h1>
+    <div id="stats">Tap any object on the bench to tap, drop, scrape or break…</div>
+    <div class="row">
+      <button id="mAfter" class="active">After (Material)</button>
+      <button id="mBefore">Before (Generic Thud)</button>
+      <button id="oHP" class="active">Headphones</button>
+      <button id="oSP">Phone Speaker</button>
+    </div>
+    <div class="row">
+      <button id="sSmall">Small</button>
+      <button id="sMed" class="active">Medium</button>
+      <button id="sLarge">Large</button>
+      <button id="halfBtn">Half Plank</button>
+    </div>
+    <div class="row">
+      <button id="actHit" class="active">Tap / Hit</button>
+      <button id="actDrop">Drop</button>
+      <button id="actScrape">Scrape</button>
+      <button id="actRoll">Roll</button>
+      <button id="actCrumple">Crumple</button>
+      <button id="actBreak" class="warn">Break</button>
+      <button id="stormBtn">Storm (40→24)</button>
+    </div>
+    <div id="scopeWrap"><canvas id="scope" width="300" height="64"></canvas></div>
+    <div class="note">Choose Scrape or Roll and drag over an object. Try the same gesture on steel, oak and glass.</div>
+  </div>
+  <div id="labels"></div>
+  <script type="module" src="./main.ts"></script>
+</body>
+</html>

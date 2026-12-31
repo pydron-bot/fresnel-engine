@@ -143,8 +143,8 @@ export function buildProbe(opts: ProbeOptions): Probe {
   function filter(renderer: THREE.WebGPURenderer, now = false): boolean {
     pmrem ??= new THREE.PMREMGenerator(renderer);
     const filterInto = pmrem;
-    // Prefilter into the same two targets by turns (no allocation per refresh), one of them always the one in use.
-    env ??= new CheckedEnvironment(renderer, (into) => filterInto.fromCubemap(cubeRT.texture, into));
+    // Prefilter into the same two CubeRenderTargets by turns (no allocation per refresh), one of them always the one in use.
+    env ??= new CheckedEnvironment(renderer, (into) => filterInto.fromCubemap(cubeRT.texture, into as THREE.CubeRenderTarget | null));
     if (!env.bake(now)) return false;
     scene.environment = env.texture;
     captures++;

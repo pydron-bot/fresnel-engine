@@ -2,7 +2,7 @@
  * Two worlds in one renderer, neither knowing of the other: the one being played, and the next one getting ready
  * behind it (`GamePipeline.fork`).
  *
- * three r186's renderer keeps what it draws in three books: its render objects (one per object, material and pass,
+ * three r188's renderer keeps what it draws in three books: its render objects (one per object, material and pass,
  * each with its shader build and bind groups), its render contexts and its render lists. A {@link WorldSlot} is a
  * set of those books of its own. {@link WorldSlot.run} puts them in the renderer for one task: everything built or
  * uploaded in it is that world's. What costs most is shared all the same: compiled pipelines, shader programs and the
@@ -11,13 +11,24 @@
  * When a world ends, {@link WorldSlot.free} lets go of exactly what was its own: its render objects, and the
  * geometries, textures, storage buffers and render targets no other world has used.
  *
- * Reaches into three r186's internals (as `worldSwap.ts` does). {@link WorldSlot.supported} says whether it found
+ * Fixed upstream in r188 and removed here:
+ *  - `handOver()` (`Geometries.initGeometry(geometry)` no longer captures the render object, and `_geometryDisposeListeners`
+ *    was replaced by `_tracked`, a `Set<WeakRef<BufferGeometry>>` cleaned by a `FinalizationRegistry`).
+ *  - `forgetGroups()` (`Bindings._destroyBindings` now removes each destroyed bind group from every texture in
+ *    `groupData.textures` and deletes its key from `_sharedBindGroups`).
+ *  - Interleaved attribute `backend.delete(a.data)` workaround (`destroyAttribute` now calls `backend.getBufferAttribute`).
+ *
+ * Still needed on r188: `watchMaterialReads()` / `forgetMaterials()` (`MaterialNode.getCache` still keeps nodes in a
+ * global `_propertyCache`).
+ *
+ * Reaches into three r188's internals (as `worldSwap.ts` does). {@link WorldSlot.supported} says whether it found
  * them; a renderer without them can only hold one world at a time.
  */
+import { MaterialNode } from 'three/webgpu';
 import type * as THREE from 'three/webgpu';
 import { textureRoots, type FreedWorld } from './worldSwap';
 
-interface RenderObjectLike { geometry?: THREE.BufferGeometry | null; dispose(): void }
+interface RenderObjectLike { geometry?: THREE.BufferGeometry | null; material?: unknown; dispose(): void }
 interface RenderObjectsLike { _renderObjects: Set<RenderObjectLike>; dispose(): void }
 interface Books { objects: RenderObjectsLike; contexts: object; lists: object }
 interface RendererInternals {
@@ -26,11 +37,15 @@ interface RendererInternals {
   _renderLists?: object | null;
   _currentRenderContext?: unknown;
   _nodes?: object;
-  _geometries?: { attributeCall?: WeakMap<object, number>; _geometryDisposeListeners?: Map<THREE.BufferGeometry, unknown> };
+  _geometries?: {
+    attributeCall?: WeakMap<object, number>;
+    _tracked?: Set<WeakRef<THREE.BufferGeometry>>;
+    info?: { memory: { geometries: number } };
+  };
   _pipelines?: object;
-  _bindings?: object;
+  _bindings?: { has?(group: object): boolean };
   _attributes?: { update?(a: THREE.BufferAttribute, type: number): unknown; delete?(a: THREE.BufferAttribute): unknown };
-  _textures?: { updateTexture?(t: THREE.Texture, o?: unknown): unknown; updateRenderTarget?(rt: THREE.RenderTarget, l?: number): unknown };
+  _textures?: { has?(t: THREE.Texture): boolean; updateTexture?(t: THREE.Texture, o?: unknown): unknown; updateRenderTarget?(rt: THREE.RenderTarget, l?: number): unknown };
   _frameBufferTargets?: Map<unknown, THREE.RenderTarget>;
   backend?: { isWebGPUBackend?: boolean; delete?(o: object): void };
   info?: object;
@@ -71,6 +86,22 @@ export function bytesOfPicture(t: { image?: unknown; width?: number; height?: nu
 }
 
 /** The slot in use on each renderer, and every slot alive on it. */
+/** Every node three made to read a material's property (see `forgetMaterials`). */
+const materialReads = new Set<{ reference?: unknown }>();
+let readsWatched = false;
+/** Note those nodes as they are asked for: three keeps them in a map of its own. */
+function watchMaterialReads(): void {
+  const proto = (MaterialNode as unknown as { prototype?: { getCache?(property: string, type: string): { reference?: unknown } } } | undefined)?.prototype;
+  if (readsWatched || !proto?.getCache) return;
+  readsWatched = true;
+  const { getCache } = proto;
+  proto.getCache = function (property, type) {
+    const node = getCache.call(this, property, type);
+    materialReads.add(node);
+    return node;
+  };
+}
+let slots = 0;
 const slotsOf = new WeakMap<object, { current: WorldSlot; all: Set<WorldSlot> }>();
 
 function internals(renderer: THREE.WebGPURenderer): RendererInternals {
@@ -82,6 +113,8 @@ function make(proto: object | null | undefined, ...args: unknown[]): object {
 }
 
 export class WorldSlot {
+  /** @internal */
+  readonly id = ++slots;
   private books: Books;
   /** What this world has uploaded or drawn into. */
   private readonly textures = new Noted<THREE.Texture>();
@@ -241,24 +274,24 @@ export class WorldSlot {
       return b;
     };
     // Every geometry the renderer holds that no other world draws: this one's, and any whose last object went before.
+    const tracked: THREE.BufferGeometry[] = [];
+    if (r._geometries?._tracked) {
+      for (const ref of r._geometries._tracked) {
+        const g = ref.deref();
+        if (g) tracked.push(g);
+      }
+    }
     let n = 0;
-    for (const g of new Set([...mine.geometries, ...(r._geometries?._geometryDisposeListeners?.keys() ?? [])])) {
+    for (const g of new Set([...mine.geometries, ...tracked])) {
       if (elsewhere.geometries.has(g)) continue;
       out.geometries++;
-      const interleaved = [...Object.values(g.attributes), g.index].filter((a): a is THREE.InterleavedBufferAttribute => !!(a as THREE.InterleavedBufferAttribute | null)?.isInterleavedBufferAttribute);
       g.dispose();
-      // three r186's WebGPU backend forgets an interleaved attribute's destroyed buffer under the attribute only, not
-      // under its InterleavedBuffer (every Sprite shares one): forget it there too, so it is made again.
-      for (const a of interleaved) {
-        r.backend?.delete?.(a.data);
-        r._geometries?.attributeCall?.delete(a);
-        r._geometries?.attributeCall?.delete(a.data);
-      }
       if (enough([...Object.values(g.attributes), g.index].reduce((sum, a) => sum + (a?.array?.byteLength ?? 0), 0))) {
         yield freed();
         elsewhere = others();
       }
     }
+    this.forgetMaterials();
     const own = new Set(r._frameBufferTargets?.values() ?? []);
     for (const rt of mine.targets) {
       if (elsewhere.targets.has(rt) || own.has(rt) || (rt as { isCanvasTarget?: boolean }).isCanvasTarget) continue;
@@ -300,10 +333,22 @@ export class WorldSlot {
     }
     return out;
   }
+
+  /**
+   * three r188 has one node for each property of a material (`envMap`, `clearcoat`...), for all worlds, and it keeps the
+   * last material it was read for: of a property few have, that is one of this world's, and a material's own functions
+   * may hold all of the game that made it.
+   */
+  private forgetMaterials(): void {
+    const drawn = new Set<unknown>();
+    for (const s of slotsOf.get(this.renderer)!.all) if (s !== this) for (const ro of s.books.objects._renderObjects) drawn.add(ro.material);
+    for (const node of materialReads) if (node.reference && !drawn.has(node.reference)) node.reference = null;
+  }
 }
 
 /** Tell the current slot of each texture, storage buffer and instanced attribute the renderer uploads and each render target it draws into. */
 function watchUploads(renderer: THREE.WebGPURenderer): void {
+  watchMaterialReads();
   const textures = internals(renderer)._textures;
   if (!textures?.updateTexture || !textures.updateRenderTarget) return;
   const updateTexture = textures.updateTexture.bind(textures);

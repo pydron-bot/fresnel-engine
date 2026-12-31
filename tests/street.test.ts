@@ -20,7 +20,7 @@ it('keeps footprint edges closed and both new styles under all four budgets', ()
           expect(h.walls[2].min[1]).toBeGreaterThan(2);
           expect(h.walls[1].min[0] - h.walls[0].max[0]).toBeCloseTo(1.1);
           expect(h.facades.some((w) => w.party)).toBe(kind === 'shop');
-          expect(h.floors.length).toBe(footprint === 'straight' ? 1 : 2);
+          expect(h.floors).toHaveLength({ straight: 1, L: 2, corner: 2, U: 3 }[footprint]);
           expect(h.levels.flat().every((f) => f.p.flat().every(Number.isFinite))).toBe(true);
           expect(JSON.stringify(buildStreetHouse(h.recipe))).toBe(JSON.stringify(h));
         }

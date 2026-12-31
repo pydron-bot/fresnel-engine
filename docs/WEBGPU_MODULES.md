@@ -1,6 +1,6 @@
 # WebGPU / TSL modules (`fresnel-engine/webgpu`)
 
-The engine's rendering is **WebGPU-native**: three r186 `WebGPURenderer` + TSL node materials, with three's built-in
+The engine's rendering is **WebGPU-native**: three r188 `WebGPURenderer` + TSL node materials, with three's built-in
 WebGL 2 backend (`forceWebGL`) as automatic fallback. The modules under `src/webgpu/` are a 1:1 port of
 [Render Lab](https://deeek.org/render-lab/) (v1.8.2), decoupled from its scene. The demo
 `examples/render-lab/` reproduces Render Lab on top of them.
@@ -47,7 +47,7 @@ const settings = { ...DEFAULTS, ...PRESETS.High };
 ```
 
 `createGpuRenderer` negotiates up to 32 sampled textures / samplers per stage (clamped to the adapter), retries
-on the WebGL 2 backend when WebGPU init fails, reports device / context loss, and installs the three r186 leak
+on the WebGL 2 backend when WebGPU init fails, reports device / context loss, and installs the three r188 leak
 workarounds (`installGpuLeakWorkarounds`, idempotent; opt out with `leakWorkarounds: false`).
 
 ## World coupling: `WorldQuery`

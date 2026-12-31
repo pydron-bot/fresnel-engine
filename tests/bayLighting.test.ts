@@ -9,7 +9,7 @@ import { coastLighting } from '../examples/bay/coast';
 vi.mock('../src/webgpu/core/textureCheck', () => ({ checkTexture: async () => 'good' }));
 
 function recorder() {
-  const result = new T.RenderTarget();
+  const result = new T.CubeRenderTarget(16);
   vi.spyOn(T.PMREMGenerator.prototype, 'fromCubemap').mockReturnValue(result);
   const at: number[] = [];
   const xr = { enabled: true };

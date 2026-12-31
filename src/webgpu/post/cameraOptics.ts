@@ -42,7 +42,7 @@ const DOF_TAPS: [number, number, number, number][] = [];
   }
 }
 
-export class CinematicDofNode extends THREE.TempNode {
+export class CinematicDofNode extends THREE.Node {
   static get type(): string { return 'CinematicDofNode'; }
   private readonly rtGather: THREE.RenderTarget;
   private readonly matGather = new THREE.NodeMaterial();
@@ -194,7 +194,7 @@ export class CinematicDofNode extends THREE.TempNode {
 
 // ---------------------------------------------------------------- I2: Local Tonemapping (Ghost of Tsushima Bilateral Grid)
 
-export class LocalTonemapNode extends THREE.TempNode {
+export class LocalTonemapNode extends THREE.Node {
   static get type(): string { return 'LocalTonemapNode'; }
   private readonly rtH: THREE.RenderTarget;
   private readonly rtV: THREE.RenderTarget;
@@ -382,7 +382,7 @@ export function applyColourSpaceAndWb(rgb: N, uToneSpace: N, uWbGain: N): N {
 
 // ---------------------------------------------------------------- I4: FSR 1 (EASU Directional Upscale + RCAS Sharpening)
 
-export class Fsr1Node extends THREE.TempNode {
+export class Fsr1Node extends THREE.Node {
   static get type(): string { return 'Fsr1Node'; }
   private readonly rtEasu: THREE.RenderTarget;
   private readonly matEasu = new THREE.NodeMaterial();
@@ -539,7 +539,7 @@ const HALTON_16: [number, number][] = (() => {
   return arr;
 })();
 
-export class TaauNode extends THREE.TempNode {
+export class TaauNode extends THREE.Node {
   static get type(): string { return 'TaauNode'; }
   private readonly histRTs: [THREE.RenderTarget, THREE.RenderTarget];
   private readonly mat = new THREE.NodeMaterial();

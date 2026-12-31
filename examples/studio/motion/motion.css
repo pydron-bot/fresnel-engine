@@ -312,3 +312,55 @@
     display: none;
   }
 }
+.motionPad {
+  padding: 18px 20px 6px;
+  border: 1px solid #38576a;
+  background: #10232e;
+  border-radius: 10px;
+  touch-action: none;
+  cursor: crosshair;
+}
+.motionPad div {
+  position: relative;
+  height: 124px;
+  background:
+    linear-gradient(#5c839144 1px, transparent 1px), linear-gradient(90deg, #5c839144 1px, transparent 1px);
+  background-size: 25% 25%;
+  border: 1px solid #608195;
+}
+.motionPad span,
+.motionPad i {
+  position: absolute;
+  transform: translate(-50%, 50%);
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  font-size: 13px;
+  background: #315a74;
+  border: 1px solid #97c9ee;
+  border-radius: 50%;
+}
+.motionPad i {
+  background: #65ffd221;
+  border: 3px solid var(--accent);
+  width: 32px;
+  height: 32px;
+}
+.motionPad output {
+  display: block;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  margin-top: 14px;
+  color: var(--accent);
+}
+.motionDesk .motionRig {
+  position: absolute;
+  left: 8px;
+  top: 8px;
+  width: auto;
+  max-width: 42%;
+  min-height: 44px;
+  background: #101923d9;
+  color: #bcebe4;
+}

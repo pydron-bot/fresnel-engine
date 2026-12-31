@@ -39,7 +39,7 @@ describe('InlineSmaaNode (6.21.0)', () => {
   it('draws edges and weights only: the blend is its value, not a pass', () => {
     const { r, passes } = fakeRenderer();
     new InlineSmaaNode(src).updateBefore({ renderer: r } as never);
-    expect(passes.map((p) => p.target)).toEqual(['SMAANode.edges', 'SMAANode.weights']);
+    expect(passes.map((p) => p.target)).toEqual(['SMAA / Edges', 'SMAA / Weights']);
   });
   it('keeps edges and weights in 8 bits and its unused blend target at a pixel', () => {
     const n = new InlineSmaaNode(src) as unknown as Record<string, THREE.RenderTarget>;

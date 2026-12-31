@@ -33,7 +33,7 @@ function initialDoc(): { doc: EditorDoc; savedId: string | null; note: string; d
   const q = params.get('map');
   if (params.has('new')) {
     // Studio home's New: once, so a reload restores the work instead of starting over.
-    history.replaceState(null, '', location.pathname);
+    history.replaceState(null, '', location.pathname + (params.get('tools') === '1' ? '?tools=1' : ''));
     const taken = loadStoredMaps().maps;
     let n = 1;
     while (taken[`${CUSTOM_PREFIX}new-arena-${n}`]) n++;
@@ -895,3 +895,4 @@ preview.rebuild();
 
 // For tools/editor-smoke.mjs and the console.
 (window as unknown as { __editor: unknown }).__editor = { st, plan, preview, save, validate, runTest, buildMap: () => buildMap(st.doc).map };
+document.documentElement.removeAttribute('data-opening');

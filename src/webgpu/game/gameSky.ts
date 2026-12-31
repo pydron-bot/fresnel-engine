@@ -166,6 +166,8 @@ export interface GameSkyOptions {
   lightning?: { rate?: number | 'auto'; groundAt?: (x: number, z: number) => number; seed?: number };
   /** 6.19 — snow in the air, 0..1 (hazier, whiter light; the falling flakes are `WeatherSystem`'s). */
   snow?: number;
+  /** Add comets, meteors and contrail meshes to the scene (default true; disable on phone top-down views to save pipelines). */
+  skyExtras?: boolean;
 }
 
 const smoothstep = THREE.MathUtils.smoothstep;
@@ -540,7 +542,7 @@ export class GameSky implements PipelineSkySource {
     this.snow = opts.snow ?? 0;
     scene.add(this.lightning.mesh);
     this.contrailRenderer = buildContrailRenderer(NO_DEPTH);
-    scene.add(this.contrailRenderer.mesh, this.contrailRenderer.heads, this.contrailRenderer.aircraft);
+    if (opts.skyExtras !== false) scene.add(this.contrailRenderer.mesh, this.contrailRenderer.heads, this.contrailRenderer.aircraft);
     const pp = new Map<PlanetName, BodyPosition>();
     for (const name of PLANETS) {
       const pos = createBodyPosition();
@@ -574,7 +576,7 @@ export class GameSky implements PipelineSkySource {
 
     this.fog = new THREE.FogExp2(0x9ab0c8, GameSky.BASE_FOG_DENSITY);
 
-    this.atmosphere = buildAtmosphere(scene, NO_DEPTH);
+    this.atmosphere = buildAtmosphere(scene, NO_DEPTH, { skyExtras: opts.skyExtras });
     this.cloudSystem = opts.clouds === false ? null : buildCloudSystem(scene);
     const cs = this.cloudSystem;
     // The part of a bolt in front of the clouds, which the post chain's cloud composite adds back over them.
@@ -1144,11 +1146,12 @@ export class GameSky implements PipelineSkySource {
   private setEnvironmentSky(): void {
     const sky = this.envSky;
     sky.sunPosition.value.copy(this.sunDir).multiplyScalar(1000);
-    sky.turbidity.value = 2.2 + this.rain * 6;
+    const turbidity = 2.2 + this.rain * 6;
     sky.rayleigh.value = 1.4;
     // No sun disc and a weak halo: direct sun comes from the shadowed key light, not the unshadowed fill.
     sky.showSunDisc.value = 0;
-    sky.mieCoefficient.value = 0.0012;
+    // r188 deprecated `sky.turbidity`; fold it into `mieCoefficient` (`* turbidity / 2`).
+    sky.mieCoefficient.value = 0.0012 * (turbidity / 2);
     sky.mieDirectionalG.value = 0.8;
     // Ground radiance ≈ albedo × (sun + sky irradiance), scaled to the analytic sky's output range.
     const lit = 0.25 + 0.75 * THREE.MathUtils.smoothstep(this.sunDir.y, -0.05, 0.35);

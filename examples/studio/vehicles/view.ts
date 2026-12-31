@@ -1,6 +1,7 @@
 import * as T from 'three/webgpu';
 import { studio } from '../designerRenderer';
 import { wheelPose, type GeneratedVehicle } from '../../../src/experimental/vehicles';
+import { hold } from '../touch/hold';
 import { testTrack } from './track';
 
 export async function showroom(
@@ -125,13 +126,13 @@ export async function showroom(
     side = !side;
     profile.textContent = side ? 'Chase view' : 'Side view';
   };
-  for (const b of pad.querySelectorAll('button')) {
-    b.onpointerdown = (e) => {
-      b.setPointerCapture(e.pointerId);
-      held.add(b.value);
-    };
-    b.onlostpointercapture = () => held.delete(b.value);
-  }
+  const releasePads = Array.from(pad.querySelectorAll('button'), (b) =>
+    hold(b, (down) => {
+      b.setAttribute('aria-pressed', String(down));
+      if (down) held.add(b.value);
+      else held.delete(b.value);
+    }),
+  );
   const arrows: Record<string, string> = {
     a: 'left',
     d: 'right',
@@ -274,6 +275,7 @@ export async function showroom(
       cancelAnimationFrame(frame);
       observer.disconnect();
       controller.abort();
+      for (const release of releasePads) release();
       canvas.onpointerdown = canvas.onpointermove = canvas.onlostpointercapture = canvas.onwheel = null;
       canvas.remove();
       const resources = new Set<T.Material | T.BufferGeometry>();

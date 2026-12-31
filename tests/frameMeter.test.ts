@@ -44,26 +44,33 @@ describe('frame meter', () => {
     expect(resolveTimestampsAsync).not.toHaveBeenCalled();
   });
   it('ignores pending samples across off/on and emits raw values independent of smoothing', async () => {
-    const backend = { trackTimestamp: true, disjoint: {} };
-    const resolveTimestampsAsync = vi
+    let resolveFirst!: (v: { start: number; end: number; delta: number }) => void;
+    const endTimer = vi
       .fn()
-      .mockResolvedValueOnce(100)
-      .mockResolvedValueOnce(8)
-      .mockResolvedValueOnce(3);
-    const timer = new GpuTimer({ backend, resolveTimestampsAsync } as unknown as WebGPURenderer);
+      .mockImplementationOnce(() => new Promise((r) => { resolveFirst = r; }))
+      .mockResolvedValueOnce({ start: 0, end: 8, delta: 8 })
+      .mockResolvedValueOnce({ start: 0, end: 3, delta: 3 });
+    const backend = { isWebGPUBackend: true, beginTimer: () => ({}), endTimer };
+    const timer = new GpuTimer({ backend } as unknown as WebGPURenderer);
     const readings: number[] = [];
     timer.onSample = (ms) => readings.push(ms);
-    timer.poll();
+    timer.begin('main');
+    timer.end();
     timer.setEnabled(false);
-    timer.poll();
-    expect(backend.trackTimestamp).toBe(false);
-    timer.setEnabled(true);
+    expect(timer.enabled).toBe(false);
+    resolveFirst({ start: 0, end: 100, delta: 100 });
     await Promise.resolve();
+    timer.poll();
     expect(timer.total).toBe(0);
-    timer.poll();
+    timer.setEnabled(true);
+    timer.begin('main');
+    timer.end();
     await Promise.resolve();
     timer.poll();
+    timer.begin('main');
+    timer.end();
     await Promise.resolve();
+    timer.poll();
     expect(readings).toEqual([8, 3]);
     expect(timer.total).toBeCloseTo(7.5);
   });

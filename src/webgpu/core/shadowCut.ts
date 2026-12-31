@@ -34,8 +34,11 @@ export function installShadowCuts(renderer: THREE.WebGPURenderer): void {
   r._getShadowNodes = function (material) {
     // three keeps one per material version, so ours is as stable as that.
     const nodes = original.call(this, material);
-    const cut = cuts.get(material);
-    if (!cut || !nodes.colorNode || !castsWhole(material as THREE.NodeMaterial)) return nodes;
+    const mat = material as THREE.NodeMaterial & { alphaMap?: unknown; opacityNode?: unknown; displacementMap?: unknown; colorNode?: unknown; fragmentNode?: unknown; isNodeMaterial?: boolean; isMeshStandardNodeMaterial?: boolean };
+    const autoWhole = !cuts.has(material) && castsWhole(mat) && !mat.alphaMap && !mat.opacityNode && !mat.displacementMap
+      && (!mat.isNodeMaterial || (Boolean(mat.isMeshStandardNodeMaterial) && !mat.colorNode && !mat.fragmentNode));
+    const cut = cuts.get(material) ?? (autoWhole ? NO_CUT : undefined);
+    if (!cut || !nodes.colorNode || !castsWhole(mat)) return nodes;
     let ours = slim.get(nodes);
     if (!ours) {
       let colorNode = cut === NO_CUT ? (whole ??= vec4(0, 0, 0, 1)) : cutColors.get(cut);

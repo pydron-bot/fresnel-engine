@@ -122,7 +122,7 @@ export const fogPhase = (cosT: N, mode: N): N => {
 /**
  * E2: Two-pass 3D Froxel Volumetric Fog node (`inject` + `integrate` in `512×144` RGBA16F packed tile atlases).
  */
-export class FroxelFogNode extends THREE.TempNode {
+export class FroxelFogNode extends THREE.Node {
   static get type(): string { return 'FroxelFogNode'; }
   private readonly injectRT: THREE.RenderTarget;
   private readonly accumRT: THREE.RenderTarget;

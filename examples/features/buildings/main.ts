@@ -1,4 +1,5 @@
 import { measuring, meter } from '../compare/measure';
+import {historyFields} from './time';
 import * as T from 'three/webgpu';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { inSteps } from '../../../src/core/steps';
@@ -65,7 +66,7 @@ let frame = 0,
   request = 0,
   building = false;
 function layout() {
-  const base = buildCottage(recipe);
+  const base = buildCottage(comparisonLab ? comparisonLab.forView(recipe) : recipe);
   if (mode === 'house') return [{ house: base, x: 0, y: 0, z: 0 }];
   if (mode === 'compare')
     return ([0, 1, 2, 3] as const).map((force, i) => ({
@@ -216,6 +217,11 @@ function rebuild(reset = false) {
     void grow();
   }, 100);
 }
+const comparisonLab = mode !== 'village' ? (await import('./ageLab')).ageLab(
+  (renderer.backend as {isWebGPUBackend?:boolean}).isWebGPUBackend?'WebGPU':'WebGL 2',
+  ()=>{timeFields();rebuild()}
+) : undefined;
+const timeFields=historyFields(get('fields'),()=>comparisonLab?comparisonLab.current(recipe.history):recipe.history,h=>{comparisonLab?.enable();recipe={...recipe,history:h};rebuild()});
 const sliders = new Map<keyof typeof cottageLimits, HTMLInputElement>();
 for (const [k, name] of Object.entries({
   width: 'Width',
@@ -247,6 +253,7 @@ for (const [k, name] of Object.entries({
   sliders.set(key, input);
 }
 function sync() {
+  timeFields();
   seed.value = String(recipe.seed);
   pattern.value = recipe.pattern;
   stack.checked = recipe.chimney;

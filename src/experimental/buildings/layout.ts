@@ -1,3 +1,4 @@
+import { validateHistory, type Historic } from './history';
 import { countFor, measured, metricLimits } from './metric';
 import type { Steps } from '../../core/steps';
 
@@ -26,7 +27,7 @@ export interface HouseLayout {
   openings: Opening[];
   sides: { side: Elevation; length: number; bays: number; pitch: number }[];
 }
-export interface CottageRecipe {
+export interface CottageRecipe extends Historic {
   spacing?: number;
   seed: number;
   width: number;
@@ -68,6 +69,11 @@ const defaults: CottageRecipe = {
 export function cottageRecipe(input: Partial<CottageRecipe> = {}): CottageRecipe {
   const r = { ...defaults };
   for (const [key, v] of Object.entries(input)) {
+    if (key === 'history') {
+      validateHistory(input.history!);
+      r.history = { ...input.history! };
+      continue;
+    }
     if (key === 'spacing') {
       if (typeof v !== 'number' || !Number.isFinite(v) || v <= 0) throw Error('Invalid spacing');
       r.spacing = v;

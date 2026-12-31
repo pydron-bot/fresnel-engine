@@ -833,7 +833,7 @@ export function buildGiSystem(world: WorldQuery, scene: THREE.Scene, sdf: Global
 const giQuad = new THREE.QuadMesh(new THREE.NodeMaterial());
 let giState = undefined as unknown as THREE.RendererUtils.RendererState;
 
-export class ScreenSpaceGiNode extends THREE.TempNode {
+export class ScreenSpaceGiNode extends THREE.Node {
   static get type(): string { return 'ScreenSpaceGiNode'; }
   private readonly rtTrace: THREE.RenderTarget;
   private readonly rtDenoise: THREE.RenderTarget;

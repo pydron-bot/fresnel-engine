@@ -483,10 +483,10 @@ function createGpuEmitter(spec: EmitterSpec, count: number, seed: number, wind: 
   const uSizeSpin: N = uniformArray(ssVecs as never, 'vec4');
 
   // WebGPU compute simulation kernel (zero CPU readback!).
-  const posW: N = storage(posLifeBuf as never, 'vec4', count);
-  const velW: N = storage(velSeedBuf as never, 'vec4', count);
-  const spPosR: N = storage(spawnPosBuf as never, 'vec4', count).toReadOnly();
-  const spVelR: N = storage(spawnVelBuf as never, 'vec4', count).toReadOnly();
+  const posW: N = storage(posLifeBuf as never, 'vec4');
+  const velW: N = storage(velSeedBuf as never, 'vec4');
+  const spPosR: N = storage(spawnPosBuf as never, 'vec4').toReadOnly();
+  const spVelR: N = storage(spawnVelBuf as never, 'vec4').toReadOnly();
 
   const computeNode = Fn(() => {
     const idx = instanceIndex;
@@ -562,8 +562,8 @@ function createGpuEmitter(spec: EmitterSpec, count: number, seed: number, wind: 
     void uint;
   })().compute(count);
 
-  const posR: N = storage(posLifeBuf as never, 'vec4', count).toReadOnly();
-  const velR: N = storage(velSeedBuf as never, 'vec4', count).toReadOnly();
+  const posR: N = storage(posLifeBuf as never, 'vec4').toReadOnly();
+  const velR: N = storage(velSeedBuf as never, 'vec4').toReadOnly();
   const material = buildParticleMaterial(
     posR.element(instanceIndex),
     velR.element(instanceIndex),

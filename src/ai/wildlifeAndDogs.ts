@@ -8,7 +8,7 @@
  *    procedural fallback), dawn/dusk road crossings, rearing species, perching fliers, nighttime retro-reflective headlight
  *    eye-shine, freeze-in-headlights, and non-lethal car knockdown tumble & bolt.
  */
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { RoadGraph } from './roadGraph';
@@ -181,7 +181,7 @@ export class DogPackSystem {
     opts: { rng?: () => number } = {},
   ) {
     this.externalRng = opts.rng ?? null;
-    const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.78, metalness: 0.05 });
+    const mat = new THREE.MeshStandardNodeMaterial({ color: 0xffffff, roughness: 0.78, metalness: 0.05 });
     this.standMesh = new THREE.InstancedMesh(buildLowPolyDogGeometry(false), mat, count);
     this.strideMesh = new THREE.InstancedMesh(buildLowPolyDogGeometry(true), mat, count);
     this.standMesh.name = 'dogs-standing';
@@ -199,7 +199,7 @@ export class DogPackSystem {
     leashGeo.setAttribute('position', new THREE.BufferAttribute(this.leashPositions, 3).setUsage(THREE.DynamicDrawUsage));
     this.leashLines = new THREE.LineSegments(
       leashGeo,
-      new THREE.LineBasicMaterial({ color: 0xe2e8f0, transparent: true, opacity: 0.7 }),
+      new THREE.LineBasicMaterial({ color: 0xe2e8f0, transparent: true, opacity: 0.7, depthWrite: false }),
     );
     this.leashLines.frustumCulled = false;
     scene.add(this.leashLines);
@@ -540,7 +540,7 @@ export class SeagullFlockSystem {
 
     this.mesh = new THREE.InstancedMesh(
       geo,
-      new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.55 }),
+      new THREE.MeshStandardNodeMaterial({ color: 0xf8fafc, roughness: 0.55 }),
       count,
     );
     this.mesh.name = 'seagulls';
@@ -613,13 +613,13 @@ export class OffshorePredatorSystem {
     this.safeDistance = opts.safeDistance ?? DEFAULT_PREDATOR_SAFE_DISTANCE;
     const fin = new THREE.Mesh(
       new THREE.ConeGeometry(0.38, 0.95, 4),
-      new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.35 }),
+      new THREE.MeshStandardNodeMaterial({ color: 0x334155, roughness: 0.35 }),
     );
     fin.position.y = 0.36;
     fin.rotation.x = -0.28;
     const body = new THREE.Mesh(
       new THREE.CapsuleGeometry(0.42, 2.1, 6, 10),
-      new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.42 }),
+      new THREE.MeshStandardNodeMaterial({ color: 0x475569, roughness: 0.42 }),
     );
     body.rotation.x = Math.PI * 0.5;
     body.position.y = -0.32;
@@ -886,7 +886,7 @@ export class WildlifeHerdSystem {
     const cap = enabled ? Math.max(1, this.species.reduce((n, sp) => n + sp.herdSize, 0)) : 1;
     this.fallbackMesh = new THREE.InstancedMesh(
       buildLowPolyDogGeometry(false),
-      new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.82 }),
+      new THREE.MeshStandardNodeMaterial({ color: 0xffffff, roughness: 0.82 }),
       cap,
     );
     ownColours(this.fallbackMesh);
@@ -897,7 +897,7 @@ export class WildlifeHerdSystem {
 
     this.eyeShineMesh = new THREE.InstancedMesh(
       new THREE.SphereGeometry(0.055, 6, 6),
-      new THREE.MeshBasicMaterial({ color: 0xd9f99d, fog: false }),
+      new THREE.MeshBasicMaterial({ color: 0xd9f99d }),
       cap * 2,
     );
     this.eyeShineMesh.frustumCulled = false;

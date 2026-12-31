@@ -365,4 +365,4 @@ try {
 world.value = params.get('map') || 'testlake';
 if (!world.value) world.value = 'testlake';
 prior = world.value;
-void open();
+void open().then(() => document.documentElement.removeAttribute('data-opening'));
