@@ -218,7 +218,13 @@ async function visit(phone) {
       if (project) await choice('Shore');
       await act(btn(button).last());
       await wait(btn('Save ' + (name === 'trees' ? 'tree' : name)).last());
-      if (name !== 'vehicle') await wait('.treeShop:not([aria-busy=true])');
+      if (name !== 'vehicle') {
+        await wait('.treeShop:not([aria-busy=true])');
+        // Shared tree CSS can collapse the building viewport only in bundled pages.
+        const pane = await page.locator('.treeShop[open] .treePane').boundingBox();
+        assert.ok(pane && pane.height >= 165 && pane.width >= 300, JSON.stringify(pane));
+        console.log(tier, name, 'viewport', pane.width, pane.height);
+      }
     });
   }
   for (const tool of ['Missions', 'Stories', 'Sound desk', 'Extensions', 'Teamwork', 'Publish game']) {
@@ -309,6 +315,7 @@ try {
     if (!process.argv.includes(phone ? '--high' : '--phone')) await visit(phone);
 } finally {
   await browser.close();
-  await server.close();
+  if (built) server.httpServer.close();
+  else await server.close();
 }
 assert.deepEqual(bad, []);
