@@ -4,7 +4,8 @@
 
 **A town took 400 MB on a phone.** Counted on the test computer, The City now takes about 300, and the most at any moment of a crossing is 400 instead of 490.
 
-- If the game is cut short, the report in the menu now says how: closed by the device or its graphics stopped, in which town, and at which step. An iPhone was measured to give a page about 1.9 GB, so memory alone may not be what stopped it.
+- On an iPhone or iPad the game no longer hands the graphics a whole town at once. Safari shuts them down when they fall three seconds behind, and an iPhone's reports had waits of 3.1 and 3.4 seconds. That may be what stopped the game on the way to a third town; it isn't proven.
+- If the game is cut short, the report in the menu now says how: closed by the device or its graphics stopped, in which town, at which step, and how far the graphics were behind. An iPhone was measured to give a page 1.9 GB, so memory alone doesn't explain it.
 - What the graphics chip already has is no longer kept a second time by the page.
 - The models are unpacked one after another instead of all at once. They still arrive together, so the start takes about a second longer at most.
 - Street furniture seen close is drawn from pictures half as wide on a phone.

@@ -462,7 +462,7 @@ function createPipeline(scene: THREE.Scene, camera: THREE.PerspectiveCamera, blo
   },
 };
 
-keepMoments(() => (switching ? null : now?.map ?? null));
+keepMoments(() => (switching ? null : now?.map ?? null), () => now?.pipeline.takeGraphicsWait() ?? null);
 scope.open();
 // Not a top-level await: the module's async frame would keep the first session (its result) for good.
 if (new URLSearchParams(location.search).get('course') === 'driving') {

@@ -129,10 +129,12 @@ const storage = (): Store | null => {
 export const moments = new LastMoments(storage());
 
 /** Keep it while the page is open. `playing`: the town being played, or null while one is on its way. */
-export function keepMoments(playing: () => string | null, page: Window = window, doc: Document = document): void {
+export function keepMoments(playing: () => string | null, /** How far the graphics were behind, ms. */ behind: () => number | null = () => null, page: Window = window, doc: Document = document): void {
   setInterval(() => {
     const town = playing();
-    if (town && doc.visibilityState !== 'hidden') moments.doing('playing', town);
+    if (!town || doc.visibilityState === 'hidden') return;
+    const ms = behind();
+    moments.doing(ms === null ? 'playing' : `playing, graphics at most ${ms} ms behind`, town);
   }, EVERY);
   doc.addEventListener('visibilitychange', () => moments.away(doc.visibilityState === 'hidden'));
   page.addEventListener('pagehide', () => moments.left());

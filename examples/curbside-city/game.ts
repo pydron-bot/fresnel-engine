@@ -12118,11 +12118,13 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
           const ready = step();
           if (ready) await host.wait(ready);
           await rest('tree pictures');
+          await host.wait(pipeline.graphicsCaughtUp());
         }
         for (const step of reactGround.prepareSteps(pipeline.renderer)) {
           const ready = step();
           if (ready) await host.wait(ready);
           await rest('ground tracks');
+          await host.wait(pipeline.graphicsCaughtUp());
         }
         // Phase 6: the see-through cut in the City's buildings and Northridge's crowns, before they compile.
         await inSteps(applySeeThroughSteps(currentMapId, [city.group, ...(cityNeon ? [cityNeon.group] : []), ...(searchlightHousings ? [searchlightHousings] : []), ...scene.children.filter((c) => c.name === 'curbside-visual-parity' || c.name === 'curbside-city-look' || c.name === 'curbside-foliage')]), rest);
@@ -12159,6 +12161,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         skyFog.color.setRGB(sky.skyState.fogColor[0], sky.skyState.fogColor[1], sky.skyState.fogColor[2], THREE.SRGBColorSpace);
         await host.wait(sky3d.prepare(pipeline.tier, camera, sky, islandSky, skyFog, stormSky, currentMapId, clock.hour, weather.rainIntensity, weather.snowIntensity, curbsideWeather.mode, worldLight.cityGlow.value as number, sky.skyState.lightDir, () => host.breathe()));
         curbsideSea?.setSkyCloudWeight(sky3d.isActive ? 1 : 0);
+        await host.wait(pipeline.graphicsCaughtUp());
         if (firstPrewarm && sky3d.isActive) timer.lap('sky3d prepare');
         loadProgress.begin('shaders');
         await host.breathe();
