@@ -69,6 +69,7 @@ export function cloudSheetTexture(): THREE.DataTexture {
   billows.magFilter = THREE.LinearFilter;
   billows.generateMipmaps = true;
   billows.anisotropy = 4;
+  billows.userData.keepCpuData = true;
   billows.needsUpdate = true;
   return billows;
 }

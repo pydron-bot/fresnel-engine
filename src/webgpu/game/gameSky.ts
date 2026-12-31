@@ -1122,7 +1122,7 @@ export class GameSky implements PipelineSkySource {
 
   /** Begin to bake the sky as it is now, to go on a step each {@link update}. False: the last one is still looked at. */
   private beginBake(): boolean {
-    const bake = (this.envBake ??= new EnvironmentBake(this.pipeline.renderer));
+    const bake = (this.envBake ??= new EnvironmentBake(this.pipeline.renderer, undefined, this.pipeline.tier === 'phone' ? 128 : 256));
     const into = this.env.begin(() => bake.allocate());
     if (!into) return false;
     this.setEnvironmentSky();
@@ -1133,7 +1133,7 @@ export class GameSky implements PipelineSkySource {
 
   /** Bake the sky as it is now, at once. */
   private bakeEnvironment(into: THREE.RenderTarget | null): THREE.RenderTarget {
-    const bake = (this.envBake ??= new EnvironmentBake(this.pipeline.renderer));
+    const bake = (this.envBake ??= new EnvironmentBake(this.pipeline.renderer, undefined, this.pipeline.tier === 'phone' ? 128 : 256));
     this.setEnvironmentSky();
     const disc = this.atmosphere.sunDisc.value;
     if (this.envSource === 'atmosphere') this.atmosphere.sunDisc.value = 0;

@@ -125,6 +125,8 @@ export interface NearFurnitureOptions {
   emissiveUrl: string;
   /** Distance (m) within which placed props seamlessly swap to the detailed model. */
   radius: number;
+  /** Optional max texture edge length (e.g. `512` on phone) to downscale the atlas into releasable `DataTexture`s. */
+  maxAtlasSize?: number;
 }
 
 interface NearBatch {
@@ -726,25 +728,66 @@ export class PropInstancer implements KnockProps {
     if (this.glbBatches.length === 0 || opts.radius <= 0) return 0;
     const gltfLoader = new GLTFLoader();
     const texLoader = new THREE.TextureLoader();
-    const [gltf, albedoTex, normalTex, ormTex, emissiveTex] = await Promise.all([
+    const [gltf, albedoRaw, normalRaw, ormRaw, emissiveRaw] = await Promise.all([
       gltfLoader.loadAsync(opts.glbUrl),
       texLoader.loadAsync(opts.albedoUrl),
       texLoader.loadAsync(opts.normalUrl),
       texLoader.loadAsync(opts.ormUrl),
       texLoader.loadAsync(opts.emissiveUrl),
     ]);
-    for (const tx of [albedoTex, normalTex, ormTex, emissiveTex]) {
-      tx.flipY = false;
-      tx.wrapS = THREE.ClampToEdgeWrapping;
-      tx.wrapT = THREE.ClampToEdgeWrapping;
-      tx.generateMipmaps = true;
-      tx.minFilter = THREE.LinearMipmapLinearFilter;
-    }
-    albedoTex.colorSpace = THREE.SRGBColorSpace;
-    albedoTex.anisotropy = 4;
-    emissiveTex.colorSpace = THREE.SRGBColorSpace;
-    normalTex.colorSpace = THREE.NoColorSpace;
-    ormTex.colorSpace = THREE.NoColorSpace;
+    const cap = opts.maxAtlasSize;
+    const shrink = (raw: THREE.Texture, colorSpace: THREE.ColorSpace, anisotropy = 1): THREE.Texture => {
+      const img = raw.image as { width?: number; height?: number } | null;
+      if (!cap || !img?.width || !img?.height || (img.width <= cap && img.height <= cap) || typeof document === 'undefined') {
+        raw.flipY = false;
+        raw.wrapS = THREE.ClampToEdgeWrapping;
+        raw.wrapT = THREE.ClampToEdgeWrapping;
+        raw.generateMipmaps = true;
+        raw.minFilter = THREE.LinearMipmapLinearFilter;
+        raw.colorSpace = colorSpace;
+        raw.anisotropy = anisotropy;
+        return raw;
+      }
+      const scale = Math.min(1, cap / Math.max(img.width, img.height));
+      const w = Math.max(1, Math.round(img.width * scale));
+      const h = Math.max(1, Math.round(img.height * scale));
+      const c = document.createElement('canvas');
+      c.width = w;
+      c.height = h;
+      const ctx = c.getContext('2d');
+      if (!ctx) {
+        raw.flipY = false;
+        raw.wrapS = THREE.ClampToEdgeWrapping;
+        raw.wrapT = THREE.ClampToEdgeWrapping;
+        raw.generateMipmaps = true;
+        raw.minFilter = THREE.LinearMipmapLinearFilter;
+        raw.colorSpace = colorSpace;
+        raw.anisotropy = anisotropy;
+        return raw;
+      }
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(raw.image as CanvasImageSource, 0, 0, w, h);
+      const id = ctx.getImageData(0, 0, w, h);
+      c.width = 0;
+      c.height = 0;
+      raw.dispose();
+      const dt = new THREE.DataTexture(new Uint8Array(id.data.buffer), w, h, THREE.RGBAFormat, THREE.UnsignedByteType);
+      dt.flipY = false;
+      dt.wrapS = THREE.ClampToEdgeWrapping;
+      dt.wrapT = THREE.ClampToEdgeWrapping;
+      dt.generateMipmaps = true;
+      dt.minFilter = THREE.LinearMipmapLinearFilter;
+      dt.magFilter = THREE.LinearFilter;
+      dt.colorSpace = colorSpace;
+      dt.anisotropy = anisotropy;
+      dt.needsUpdate = true;
+      return dt;
+    };
+    const albedoTex = shrink(albedoRaw, THREE.SRGBColorSpace, 4);
+    const emissiveTex = shrink(emissiveRaw, THREE.SRGBColorSpace);
+    const normalTex = shrink(normalRaw, THREE.NoColorSpace);
+    const ormTex = shrink(ormRaw, THREE.NoColorSpace);
 
     // Tear down any previous near-furniture set cleanly
     this.disposeNearFurniture();
@@ -985,9 +1028,10 @@ export class PropInstancer implements KnockProps {
     if (vertices === 0) return null;
     this.merged?.dispose();
     const g = new THREE.BufferGeometry();
-    for (const [name, size] of [['position', 3], ['normal', 3], ['uv', 2], ['color', 3]] as const) {
-      g.setAttribute(name, new THREE.BufferAttribute(new Float32Array(vertices * size), size).setUsage(THREE.DynamicDrawUsage));
-    }
+    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(vertices * 3), 3).setUsage(THREE.DynamicDrawUsage));
+    g.setAttribute('normal', new THREE.BufferAttribute(new Int8Array(vertices * 4), 4, true).setUsage(THREE.DynamicDrawUsage));
+    g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(vertices * 2), 2).setUsage(THREE.DynamicDrawUsage));
+    g.setAttribute('color', new THREE.BufferAttribute(new Uint8Array(vertices * 4), 4, true).setUsage(THREE.DynamicDrawUsage));
     this.merged = new IndexBatch(g, this.furnitureMat!, vertices, Infinity, true);
     this.merged.mesh.name = 'street-furniture';
     this.merged.mesh.receiveShadow = true;
@@ -1079,19 +1123,30 @@ export class PropInstancer implements KnockProps {
   /** Write placed instance `i` of `b` into the merged mesh's vertices from `at` on. */
   private standAt(geometry: THREE.BufferGeometry, b: GlbBatch, i: number, at: number): void {
     const src = b.mesh.geometry, d = b.data, o = i * 5;
-    const [pos, nrm, tex, col] = ['position', 'normal', 'uv', 'color'].map((n) => geometry.getAttribute(n).array as Float32Array);
-    const [sPos, sNrm, sTex, sCol] = ['position', 'normal', 'uv', 'color'].map((n) => src.getAttribute(n).array as Float32Array);
+    const pos = geometry.getAttribute('position').array as Float32Array;
+    const nrm = geometry.getAttribute('normal').array as Int8Array;
+    const tex = geometry.getAttribute('uv').array as Float32Array;
+    const col = geometry.getAttribute('color').array as Uint8Array;
+    const sPosAttr = src.getAttribute('position'), sNrmAttr = src.getAttribute('normal'), sTexAttr = src.getAttribute('uv'), sColAttr = src.getAttribute('color');
+    const sPos = sPosAttr.array as Float32Array;
+    const sTex = sTexAttr.array as Float32Array;
     const x = d[o], y = d[o + 1], z = d[o + 2], s = d[o + 4], cos = Math.cos(d[o + 3]), sin = Math.sin(d[o + 3]);
-    for (let a = 0, t = at * 3; a < sPos.length; a += 3, t += 3) {
+    const vc = sPosAttr.count;
+    for (let v = 0, a = 0, t = at * 3, p4 = at * 4; v < vc; v++, a += 3, t += 3, p4 += 4) {
       pos[t] = x + s * (cos * sPos[a] + sin * sPos[a + 2]);
       pos[t + 1] = y + s * sPos[a + 1];
       pos[t + 2] = z + s * (cos * sPos[a + 2] - sin * sPos[a]);
-      nrm[t] = cos * sNrm[a] + sin * sNrm[a + 2];
-      nrm[t + 1] = sNrm[a + 1];
-      nrm[t + 2] = cos * sNrm[a + 2] - sin * sNrm[a];
+      const nx = sNrmAttr.getX(v), ny = sNrmAttr.getY(v), nz = sNrmAttr.getZ(v);
+      nrm[p4] = Math.max(-127, Math.min(127, Math.round((cos * nx + sin * nz) * 127)));
+      nrm[p4 + 1] = Math.max(-127, Math.min(127, Math.round(ny * 127)));
+      nrm[p4 + 2] = Math.max(-127, Math.min(127, Math.round((cos * nz - sin * nx) * 127)));
+      nrm[p4 + 3] = 0;
+      col[p4] = Math.max(0, Math.min(255, Math.round(sColAttr.getX(v) * 255)));
+      col[p4 + 1] = Math.max(0, Math.min(255, Math.round(sColAttr.getY(v) * 255)));
+      col[p4 + 2] = Math.max(0, Math.min(255, Math.round(sColAttr.getZ(v) * 255)));
+      col[p4 + 3] = 255;
     }
     tex.set(sTex, at * 2);
-    col.set(sCol, at * 3);
   }
 
   /** Toggle shadow casting on GLB props (disable on `phone` tier to cut shadow-pass draws & tris in half!). */
