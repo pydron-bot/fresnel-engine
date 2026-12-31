@@ -127,7 +127,7 @@ export const shots: Record<string, [string, number, string]> = {
   physics: ['at=sensor', 15, 'Compare the moving bodies.'],
   planet: ['', 8, 'Check the surface toward the horizon.'],
   'post-optics': ['', 8, 'Compare the highlights and out-of-focus detail.'],
-  rewind: ['at=2.5', 6, 'Check the recorded scene at 2.5 seconds.'],
+  rewind: ['at=1.66', 6, 'Compare the cars just after impact.'],
   roadmap: ['', 14, 'Follow the fragments as the scout starts across the gap.'],
   rooms: ['', 6, 'The walk starts inside the diner.'],
   ropes: ['', 14, 'Look at the curves between anchors.'],
