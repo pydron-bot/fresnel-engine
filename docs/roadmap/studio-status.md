@@ -1,5 +1,11 @@
 # Studio work log
 
+## 301 · 42 lighting pictures ready for the lead · feat/r188-pictures · f8ae89f29
+
+[Audit, list of filenames and lawn close-ups](https://github.com/pydron-bot/fresnel-engine/blob/feat/r188-pictures/docs/roadmap/r188-fixes.md). All four foliage views passed twice against the unchanged originals. Reviewed all 68 frames. The same 42 lighting views flagged as in 291, with the four foliage faults gone. No other reference changed. Replaying the 68 PNG captures against the 26 originals and 42 proposed WebPs matched under the existing limits. All four final Test Lake PNGs have zero isolated bright pixels in the sample. The new check fails on the earlier r188 captures.
+
+Typecheck, library, package, site, API and docs sync passed. Vitest in four shards passed 7,019 with one existing skip. Studio browser checks still running. The shader book and full new capture against the proposed references follow on the train.
+
 ## 301 · Fixes pushed for review · feat/r188-pictures · 709a62396
 
 5fe909acd shares leaf and distance masks with shadows. The four foliage views passed against the original pictures on Linux with SwiftShader. b3075ff64 covers the field fades, wall cuts and construction cut as well. 709a62396 matches the opaque Test Lake blades to the ground's rough material and supplies view-space normals. The day and night WebGPU probes went from 88 and 267 bright outliers in 2,279 pixels to zero. Both WebGL 2 probes also reached zero. Same four draws, more work per fragment. Hardware cost unknown.
