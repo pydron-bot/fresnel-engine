@@ -1,4 +1,5 @@
 // Run locally by default. Only an explicitly requested hardware run writes into public.
+import { createHash } from 'node:crypto';
 import { createServer, preview } from 'vite';
 import { launchGpuBrowser, realGpu } from './headless-gpu.mjs';
 import {
@@ -20,6 +21,10 @@ if (!publish && root.startsWith(resolve('examples/public')))
 if (publish && (!realGpu || !option('machine', '')))
   throw Error('Use FRESNEL_GPU=1 and --machine=... on the reference GPU');
 const built = process.argv.includes('--built');
+// Cache raw samples outside the gallery only for an opt-in, repeatable software build.
+const resume = process.argv.includes('--resume');
+if (resume && (!built || publish || realGpu || process.argv.includes('--time')))
+  throw Error('Resume requires --built with untimed software previews');
 const server = built
   ? await preview({ preview: { port: 0, host: '127.0.0.1' }, logLevel: 'error' })
   : await createServer({ server: { host: '127.0.0.1', port: 0, hmr: false }, logLevel: 'error' });
@@ -73,12 +78,40 @@ try {
       rows: {},
     };
     const pictures = new Map();
+    const cache = join(root + '.progress', slug);
+    if (resume) mkdirSync(cache, { recursive: true });
+    const buildKey = resume
+      ? createHash('sha256')
+          .update(readFileSync(join('dist-demo/features', slug, 'index.html')))
+          .update(JSON.stringify([width, height, version, process.argv.includes('--webgl')]))
+          .digest('hex')
+      : '';
     let last;
     for (const tier of tiers) {
       const pair = (report.rows[tier] = {});
       for (const off of offSwitch[slug] ? [false, true] : [false]) {
         const key = off ? 'off' : 'on',
           picture = tier + '-' + key + '.webp';
+        const save = (buffer, sample, reading) => {
+          const same =
+            last &&
+            !off &&
+            sample.reduce((s, v, i) => s + Math.abs(v - last.sample[i]), 0) / sample.length < 1.4
+              ? last.tier
+              : undefined;
+          if (!off) last = { tier, sample };
+          pair[key] = { ...reading, picture, same, software: !realGpu || undefined };
+          pictures.set(picture, buffer);
+        };
+        const checkpoint = join(cache, picture + '.json');
+        if (resume && existsSync(checkpoint)) {
+          const cached = JSON.parse(readFileSync(checkpoint, 'utf8'));
+          if (cached.buildKey === buildKey) {
+            save(Buffer.from(cached.data, 'base64'), cached.sample, {});
+            console.log(slug, tier, key, 'resumed');
+            continue;
+          }
+        }
         const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: 1 });
         page.setDefaultTimeout(Number(option('timeout', '90000')));
         const errors = [];
@@ -154,16 +187,16 @@ try {
               throw Error('Hardware WebGPU required');
           }
           const reading = publish || process.argv.includes('--time') ? await run('test') : {};
-          const same =
-            last &&
-            !off &&
-            sample.reduce((s, v, i) => s + Math.abs(v - last.sample[i]), 0) / sample.length < 1.4
-              ? last.tier
-              : undefined;
-          if (!off) last = { tier, sample };
-          pair[key] = { ...reading, picture, same, software: !realGpu || undefined };
-          pictures.set(picture, buffer);
-          console.log(slug, tier, key, photo.backend, buffer.length, same ? 'looks like ' + same : '');
+          save(buffer, sample, reading);
+          if (resume) json(checkpoint, { buildKey, sample, data });
+          console.log(
+            slug,
+            tier,
+            key,
+            photo.backend,
+            buffer.length,
+            pair[key].same ? 'looks like ' + pair[key].same : '',
+          );
         } catch (e) {
           pair[key] = { error: String(errors[0] || e.message).slice(0, 150) };
           console.error(slug, tier, key, pair[key].error);

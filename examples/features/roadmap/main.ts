@@ -1,3 +1,4 @@
+import { measuring, meter } from '../compare/measure';
 import * as T from 'three/webgpu';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GamePipeline, tierFromUrlOrDevice } from '../../../src/webgpu/game/gamePipeline';
@@ -23,6 +24,7 @@ async function launch() {
     camera = new T.PerspectiveCamera(44, 1, 0.05, 100);
   camera.position.set(5, 5.9, 9.7);
   const pipeline = await GamePipeline.create(scene, camera, {
+    ...(measuring ? { renderer: { trackTimestamp: true } } : {}),
     container: null,
     autoResize: false,
     tier: new URLSearchParams(location.search).has('tier') ? tierFromUrlOrDevice() : 'phone',
@@ -43,7 +45,8 @@ async function launch() {
     camera.updateProjectionMatrix();
     pipeline.resize(view.clientWidth, view.clientHeight);
   });
-  resize.observe(view);
+  if (measuring) pipeline.resize(innerWidth, innerHeight);
+  else resize.observe(view);
   scene.background = new T.Color(0x1e3447);
   scene.fog = new T.FogExp2(0x1e3447, 0.035);
   const sun = new T.DirectionalLight(0xffefd8, 3);
@@ -153,12 +156,11 @@ async function launch() {
   refresh();
   for (const id of ['save', 'sync', 'reset']) input(id).disabled = false;
   const times = new ScopeCapture('submit', 120);
-  let last = performance.now(),
+  let last = measuring ? 0 : performance.now(),
     acc = 0,
     frame = 0;
-  pipeline.renderer.setAnimationLoop(() => {
-    const now = performance.now(),
-      dt = Math.min(0.1, (now - last) / 1000);
+  const draw = (now: number) => {
+    const dt = Math.min(0.1, (now - last) / 1000);
     last = now;
     acc += dt;
     let feet = 0;
@@ -188,7 +190,12 @@ async function launch() {
         ' draws · ' +
         (frame <= 30 ? 'Warming up' : times.report().p95.toFixed(1) + ' ms CPU p95');
     }
-  });
+  };
+  if (measuring) {
+    range.hit();
+    refresh();
+    meter(pipeline)!(draw);
+  } else pipeline.renderer.setAnimationLoop(() => draw(performance.now()));
   window.addEventListener('pagehide', (event) => {
     if (event.persisted) return;
     pipeline.renderer.setAnimationLoop(null);

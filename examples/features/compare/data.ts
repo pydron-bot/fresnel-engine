@@ -128,6 +128,7 @@ export const shots: Record<string, [string, number, string]> = {
   planet: ['', 8, 'Check the surface toward the horizon.'],
   'post-optics': ['', 8, 'Compare the highlights and out-of-focus detail.'],
   rewind: ['at=2.5', 6, 'Check the recorded scene at 2.5 seconds.'],
+  roadmap: ['', 14, 'Follow the fragments as the scout starts across the gap.'],
   rooms: ['', 6, 'The walk starts inside the diner.'],
   ropes: ['', 14, 'Look at the curves between anchors.'],
   scans: ['reveal=1', 8, 'Compare the density of the reconstructed scene.'],

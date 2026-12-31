@@ -1,6 +1,6 @@
 # Compare feature quality
 
-Open **Compare** in a feature's controls or choose **Compare costs** in the catalog. Pick a level for each side and drag the divider, or use its arrow keys. Choose Off to compare against the opposite level with that effect disabled. The full-screen control works inside the page even without the browser Fullscreen API.
+Open **Compare** in a feature's controls or choose **Compare costs** in the catalog. You can also append `?tab=compare` to a lab URL. Pick a level for each side and drag the divider, or use its arrow keys. Choose Off to compare against the opposite level with that effect disabled. The full-screen control works inside the page even without the browser Fullscreen API.
 
 [Phone preview](quality-compare/phone-compare.png) · [Desktop preview](quality-compare/high-compare.png) · [Catalog](quality-compare/high-table.png)
 
@@ -22,9 +22,27 @@ npm run features:compare -- --page=first --levels=phone,high --width=480
 node scripts/features-compare-smoke.mjs --sample
 ```
 
-The default output is under `node_modules/.quality`. Add `--time` for local timing. The smoke uses that directory as a private reference and exercises touch, keyboard, sorting, a local reading and cancellation. The checked-in public index starts empty. Reference pictures load on demand.
+The default output is under `node_modules/.quality`. Add `--time` for local timing. The smoke uses that directory as a private reference and exercises touch, keyboard, sorting, a local reading and cancellation. Pictures load on demand. The catalog lists a software preview next to every feature that still needs hardware measurements. Those entries have pictures and similarity notes only.
 
-Only the hardware operator should generate the site assets. Review the output and its size before committing. Rebuild the full set after r188.
+### Inspect software previews
+
+Build first for faster local loads. Use the same viewport for every level. Review each picture before staging. For a smaller batch add, for example, `--page=towns,roadmap` to the capture command and use its own empty output directory.
+
+```sh
+node_modules/.bin/vite build
+npm run features:compare -- --built --resume --width=480 --timeout=150000 --out=node_modules/.preview
+node_modules/.bin/vite-node scripts/features-previews.ts node_modules/.preview
+node_modules/.bin/vite build
+node scripts/features-gallery-smoke.mjs
+```
+
+If interrupted, run the capture command again. The optional `--resume` flag reuses samples from the same built page and size in a sibling `.progress` folder. Use a fresh directory when changing external assets or capture logic.
+
+The staging command accepts several directories. The last report for each page wins. All five levels must be present, with matching Off pictures where supported. It drops measurements, marks the source and refuses to replace a hardware report. The last command checks a complete built catalog at phone size. It opens every comparison by touch, decodes both sides and checks that the software rows show no numbers.
+
+### Measure on the reference machine
+
+Run the hardware pass again after r188. Review the output and its size before committing.
 
 ```sh
 FRESNEL_GPU=1 npm run features:compare -- --page=first --publish --machine=P1000
@@ -33,16 +51,11 @@ FRESNEL_GPU=1 npm run features:compare -- --publish --machine=P1000
 
 The site pass checks hardware WebGPU, uses a 960 × 540 viewport and five tiers and preserves a feature's old references if a pass fails. WebP encoding targets 150 kB per picture. The command exits with an error for incomplete runs or a collection over 25 MiB. A Phone preset on a workstation is still a workstation measurement.
 
-The first five labs have explicit baselines and fixed steps for captures. For a new lab, connect its render function to `meter`, skip its ordinary animation loop while measuring, register its Off query in `compare/data.ts`, and exclude it from the generic hook in `compare/bootstrap.ts`. The fallback watches animated Three.js render calls. It cannot guarantee a fixed simulation for a custom clock or measure a page with no animation callback. It leaves GPU time and compile time blank. Verify such pages individually before publishing.
+## Adding a lab
 
-## Software capture check
+1. Register it in `examples/features/catalog.ts` and the site build. Use the shared lab frame or add the slug to the custom controls in `examples/features/compare/bootstrap.ts`.
+2. Connect its render function to `meter` in `compare/measure.ts`. It owns the animation clock only in a measurement or capture. Pass the renderer or game pipeline, and use the supplied timestamp for simulation. Start any demonstration action before the first measured frame.
+3. Choose the camera, query, frame number and a short viewing tip in `compare/data.ts`. If the effect has a real baseline add its query to `offSwitch`. The same camera, seed and preset apply on both sides. Labs with a single fixed rendering path can show five matching pictures.
+4. Check the five pictures and all applicable baselines. A quiet image can hide a meaningful change in motion or sound. The mixer measures its display alone. For audio tests listen in the live lab.
 
-These are transfer sizes of the on pictures in bytes at 480 × 270, with no hardware performance claims.
-
-| Lab | Phone | High |
-|---|---:|---:|
-| open-water | 12900 | 34244 |
-| grass | 28256 | 47740 |
-| fur | 34318 | 37622 |
-| fire-volume | 3340 | 19602 |
-| clustered-lighting | 5910 | 24786 |
+Run `npx vitest run tests/featureCompare.test.ts` to check the catalog and query pairs.
