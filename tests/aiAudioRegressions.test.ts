@@ -77,11 +77,11 @@ function minMovingPairDistance(agents: readonly TrafficAgent[]): number {
 }
 
 /** Counts 'dispose' events fired by every InstancedMesh currently in `root`. */
-function watchInstancedDispose(root: THREE.Object3D): { meshes: THREE.InstancedMesh[]; count: () => number } {
+function watchInstancedDispose(root: THREE.Object3D, known: THREE.InstancedMesh[] = []): { meshes: THREE.InstancedMesh[]; count: () => number } {
   const meshes: THREE.InstancedMesh[] = [];
   let n = 0;
   root.traverse((o) => {
-    if ((o as THREE.InstancedMesh).isInstancedMesh) {
+    if ((o as THREE.InstancedMesh).isInstancedMesh && !known.includes(o as THREE.InstancedMesh)) {
       const m = o as THREE.InstancedMesh;
       meshes.push(m);
       m.addEventListener('dispose', () => n++);
@@ -490,15 +490,19 @@ describe('dispose() frees instanced GL buffers and cancels async continuations',
     const scene = new THREE.Scene();
     const g = RoadGraph.createGrid({ cols: 3, rows: 3 });
     const traffic = new TrafficSystem(scene, g, 6, () => 0, { parkedCount: 2 });
+    // The boxes leave the scene when the cars come, and must be freed all the same.
+    const boxes = watchInstancedDispose(scene);
+    expect(boxes.meshes.length).toBe(4);
     traffic.attachVehicleArchetypes(new Map([['car', new THREE.BoxGeometry()]]));
+    expect(boxes.meshes.every((m) => m.parent === null)).toBe(true);
     const crowd = new CrowdSystem(scene, g, 6);
-    const w = watchInstancedDispose(scene);
-    // Job 269 removes the 4 hidden fallback box meshes from the scene once archetypes load (11 -> 7).
-    expect(w.meshes.length).toBeGreaterThanOrEqual(7);
+    const w = watchInstancedDispose(scene, boxes.meshes);
+    expect(boxes.meshes.length + w.meshes.length).toBeGreaterThan(8);
     traffic.dispose();
     traffic.dispose();
     crowd.dispose();
     crowd.dispose();
+    expect(boxes.count()).toBe(4);
     expect(w.count()).toBe(w.meshes.length);
     expect(scene.children.length).toBe(0);
   });

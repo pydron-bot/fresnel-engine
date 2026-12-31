@@ -10,21 +10,21 @@ The one list of what the owner asked of the engine, and where it stands. Checked
 | --- | --- | --- | --- | --- |
 | Tapping fast doesn't zoom, everywhere | rc.111 and exported players in Studio train 4 | Owner confirmed the main fix. Review the offline player guard | – | 111 |
 | Curbside's stutter on the way to the next town | rc.111 | A report from the owner's phone | – | 111 |
-| Curbside's long first start on a phone | `feat/lean-shaders` | Half the shader code, the same picture | Graphics | 113 |
-| Ten features beside Unreal, Unity and Godot: logic without code, animation graphs, screens, languages, faces, smaller files, recordings, motion matching | `wip/release-112` | Review; very dense scenery is the tenth, below | Main | 112 |
-| Detail that follows speed, loading ahead | `wip/release-112` | Review; variable shading isn't offered by browsers | Main | 112 |
-| A road between two towns without a cut | `wip/release-112` | Review | Main | 112 |
-| Rigged animals in Studio, checks before publishing | `wip/release-112` | Review | Main | 112 |
+| Curbside's long first start on a phone | `wip/release-113`: 120 kinds of drawing instead of 162, 1.8 million characters instead of 4.3 | A report from the owner's phone | – | 113 |
+| Ten features beside Unreal, Unity and Godot: logic without code, animation graphs, screens, languages, faces, smaller files, recordings, motion matching | rc.112 | Live; very dense scenery is the tenth, below | – | 112 |
+| Detail that follows speed, loading ahead | rc.112 | Live; variable shading isn't offered by browsers | – | 112 |
+| A road between two towns without a cut | rc.112 | Live | – | 112 |
+| Rigged animals in Studio, checks before publishing | rc.112 | Live | – | 112 |
 | A place that lives by ear | [Studio train 4](sound-complete.md) | Weather, creatures and footsteps. Review | Studio | 113 |
 | A mix that listens, ears that can be hurt | [Studio train 4](sound-complete.md) | Mix limits, listening and ringing. Review | Studio | 113 |
 | Rooms you can hear | [Studio train 4](sound-complete.md) | Rooms and effects. Review | Studio | 113 |
 | Things that sound like what they are | [Studio train 4](sound-complete.md) | Impact and scrape. Review | Studio | 113 |
 | Curbside on the sound desk: radio in a tunnel, streets that answer | [Studio train 4](sound-complete.md) | Tunnel radio and street response. Review | Studio | 113 |
-| One project for a whole game | [Studio train 4](studio-project-game.md) | Play and publish both games. Review | Studio | 114 |
-| People on the street who think for themselves (after a video on how pedestrians work in big city games) | [Studio train 4](street-minds.md) | Street decisions and gestures. Owner to decide about Curbside. Review | Studio | 115 |
-| Buildings through the ages (after Meadow through time) | [Studio train 4](building-ages.md) | Period, type, upkeep and repairs. Review | Studio | 116 |
-| Layered materials | [Studio train 4](layered-materials.md) | Masks and painted layers in the editor. Review | Studio | 116 |
-| Playing together | [Studio train 4](together-phones.md) | Beacon Run on Studio home. Test two physical phones on Wi-Fi. Internet relay awaits a decision. Review | Studio | 114 |
+| One project for a whole game | [Studio train 4](studio-project-game.md) | Play and publish both games. Review | Studio | 113 |
+| People on the street who think for themselves (after a video on how pedestrians work in big city games) | [Studio train 4](street-minds.md) | Street decisions and gestures. Owner to decide about Curbside. Review | Studio | 113 |
+| Buildings through the ages (after Meadow through time) | [Studio train 4](building-ages.md) | Period, type, upkeep and repairs. Review | Studio | 113 |
+| Layered materials | [Studio train 4](layered-materials.md) | Masks and painted layers in the editor. Review | Studio | 113 |
+| Playing together | [Studio train 4](together-phones.md) | Beacon Run on Studio home. Test two physical phones on Wi-Fi. Internet relay awaits a decision. Review | Studio | 113 |
 
 ## Built, never brought in
 
@@ -45,7 +45,7 @@ The one list of what the owner asked of the engine, and where it stands. Checked
 | Three more cheap extras: shimmer on hot roads, rain and dust lit by headlights, streets that dry in patches (go-ahead given on December 30) | – | In the engine with a page, then Curbside; Storm Rescue for the rain. Before and after pictures first, inside the phone's limits | Graphics | 115 |
 | HDR on HDR screens | A plan and a test page: `wip/hdr` | Build it on r188; off until the owner has judged it | Graphics | 115 |
 | Ray tracing trial | First step in the lab: `feat/rt-trial` | A page for WebGPU on strong computers, then a decision about Ultra | Graphics | 117 |
-| Smaller models and textures in the games | [10 measured models](small-models.md) on `feat/small-models` save 348,010 gzip bytes. [Texture trials](texture-inventory.md) cover 103 files and 78 embedded pictures with the development encoder. | Review for release. Existing texture paths retained after size, loading and detail comparisons. Check a physical phone. | Studio | 114 |
+| Smaller models and textures in the games | Taken back from 113: rounding the numbers lost dark windows and raised blank slabs in the City. [10 measured models](small-models.md) on `feat/small-models` save 348,010 gzip bytes. [Texture trials](texture-inventory.md) cover 103 files and 78 embedded pictures with the development encoder. | Review for release. Existing texture paths retained after size, loading and detail comparisons. Check a physical phone. | Studio | 114 |
 | Quality levels side by side on every feature page, with what each costs | [Compare](https://github.com/pydron-bot/fresnel-engine/blob/feat/quality-compare/docs/roadmap/feature-compare.md) on `feat/quality-compare` | Review the controls, device test and catalog. Graphics to capture the first five on the P1000 and run all pages after r188 | Studio, measured by Graphics | 114, 115 |
 | three.js r188 (go-ahead given on December 30) | – | The upgrade on its own, every picture compared, before HDR and dense scenery, which build on it | Graphics | 114 |
 | Very dense scenery | Trial: `feat/dense-geometry`, `feat/dense-lab` | On r188 | Graphics | 117 |

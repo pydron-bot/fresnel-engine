@@ -871,7 +871,8 @@ export function addWorldLight(material: THREE.NodeMaterial, opts: WorldLightOpti
         let light: N = streetLight(wp, n);
         if (headlights === 'surface') light = light.add(opts.headlightTake ? headlightWash(wp, n).mul(opts.headlightTake) : headlightWash(wp, n));
         light = light.add(sirenWash(wp, n, mask.x)).add(blastFlash(wp, n, mask.y));
-        return own.add((diffuseColor as N).rgb.mul(light));
+        // The light first: it builds the shared normal, which must not come after `own`'s branch.
+        return (diffuseColor as N).rgb.mul(light).add(own);
       },
     },
   });

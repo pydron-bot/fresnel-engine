@@ -164,7 +164,7 @@ async function visit(phone) {
   });
   await run('world', async ({ go, act, wait }) => {
     await go();
-    await act('[href*="world.html?world=sample"]');
+    await act('[href*="world.html?world=sample"]:visible >> nth=0');
     await act('#worldMenu');
     await wait('[data-action=export]');
   });
