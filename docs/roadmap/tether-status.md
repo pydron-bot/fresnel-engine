@@ -2,6 +2,14 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-31 — Job 297 Done & Pushed (`feat/surfaces-gemini` @ `db92a0c9a`)
+
+Re-derived `height.webp`, `normal.webp`, `roughness.webp`, and `hollows.webp` for all 6 seamless `2048×2048` valley sets using a toroidal **2-layer height model (90% broad shape + 10% fine grain)** and **~1/4 normal strength (`0.65–1.15`)**, eliminating the raking-light popcorn look across every surface. Every set shrank **2–5×**: `plaster` `948 KB`, `stone` `1.6 MB`, `brick` `1.2 MB`, `oak` `620 KB`, `mud` `784 KB`, `cobbles` `1.1 MB`.
+
+- **Surface physics:** `plaster` wide trowel waves + sparse hairline cracks (`roughness 0.82–0.92`); `stone` flat calm faces + recessed joints (`0.66–1.00`); `brick` calm kiln clay + recessed mortar (`0.62–0.94`); `oak` anisotropic long horizontal grain (`rx=44, ry=1`, `0.53–0.99`); `mud` gentle ruts with damp-vs-dry contrast (`0.33–0.80`); `cobbles` smooth domed crowns + gritty matte joints (`0.29–0.78`).
+- **Proof sheets (`docs/proof/j297/` on `feat/surfaces-gemini`, visually inspected):** `j297_3d_sidelit_high.jpg` (`143.3 KB`) and `j297_3d_noon_high.jpg` (`152.5 KB`). Full table in `docs/roadmap/surfaces-gemini.md`.
+- **Starting next:** **Job 298 (`feat/dense-r188` — rocky gorge, 8M tris)**, then 299, 300, 306.
+
 ## 2026-12-31 — Job 308 Done & Pushed (`feat/arrival-work` @ `f376748c6`)
 
 Merged `wip/release-116` (`222d5a0ff`) into `feat/engine-train-gpu-4` (`ee1bfaf82`, keeping `SIZE = 256` on `environmentBake.ts`, all 3 typechecks + `57/57` tests passed), then measured and split `queue.submit` bursts on Quadro P1000 (Chrome 153, Linux Vulkan WebGPU, phone tier `844×390`, `dpr 2`). Full tables in `docs/roadmap/arrival-work.md` on `feat/arrival-work`.
