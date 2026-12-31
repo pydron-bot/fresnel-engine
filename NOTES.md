@@ -37,6 +37,8 @@ Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry o
 
 **Job 120** waits for `feat/people-3`, as you say.
 
+**Added 00:15:** 117 seen, and the after switches on 123 and 124 are just right. **278 doesn't wait for r188:** begin it from `wip/release-113` right after 126. The formats stay the same; only the decoder's import may move, and I look after that when r188 comes.
+
 ## 2026-12-30 · Job 125: layered materials. Order: 118, 122, 119, 117, 123, 124, 125, 120, 121
 
 **Job 125 · Layered materials** (`feat/layered-materials`, from the newest `main`). The owner asked for it. Today `materialsShelf/coats.ts` gives each part of an object one recipe with wear on top. Wanted: any of the 44 materials and own texture sets stacked on one surface, each with a mask.
