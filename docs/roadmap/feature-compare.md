@@ -2,7 +2,7 @@
 
 Open **Compare** in a feature's controls or choose **Compare pictures** in the catalog. A page without pictures offers **Test on this device** instead. The catalog shows **Compare costs** as soon as it has measurements. Tables show only measured metrics for the selected view. When all four steps look similar, as in the current Rooms, Towns and Buildings previews, the page opens with one Phone picture. Choose **Compare side by side** for all five levels. You can also append `?tab=compare` to a lab URL. Pick a level for each side and drag the divider, or use its arrow keys. Choose Off to compare against the opposite level with that effect disabled. The full-screen control works inside the page even without the browser Fullscreen API.
 
-[Phone preview](quality-compare/phone-compare.png) · [Desktop preview](quality-compare/high-compare.png) · [Catalog](quality-compare/high-table.png)
+[Similar levels](quality-compare/phone-similar.png) · [Before pictures arrive](quality-compare/phone-local.png) · [Phone preview](quality-compare/phone-compare.png) · [Desktop preview](quality-compare/high-compare.png) · [Catalog](quality-compare/high-table.png)
 
 **Test on this device** runs each tier in its own same-origin frame, sequentially, at 640 × 360 CSS pixels. It defers the parent lab's animation while testing. The actual render resolution and backend appear under the table. Each instrumented lab warms up for at least three frames and 700 ms, then samples for about five seconds per side. Closing the dialog cancels the test. Stop retains completed results. Copy result copies JSON locally. Nothing is uploaded.
 

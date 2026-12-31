@@ -176,7 +176,7 @@ export function comparison(slug: string, title: string, base = '../../quality/')
     pair.classList.toggle('single', !!single);
     cue.hidden = !pictures;
     cue.textContent = single
-      ? 'Phone shown. Each step up to Ultra looks much the same in this view.'
+      ? 'Phone shown. All five levels look similar here.'
       : (shots[slug]?.[2] ?? '');
     if (!pictures) {
       pair.hidden = true;
@@ -192,7 +192,7 @@ export function comparison(slug: string, title: string, base = '../../quality/')
       const r = report?.rows[tier]?.[value === 'off' ? 'off' : 'on'];
       const img = images[i];
       img.alt = title + ' · ' + tier + (value === 'off' ? ' off' : '');
-      if (r?.software) notes.add('Software preview');
+      if (r?.software && report?.device !== 'Software preview') notes.add('Software preview');
       if (r?.picture) img.src = base + slug + '/' + encodeURIComponent(r.picture);
       else img.removeAttribute('src');
       if (r?.same && value !== 'off') notes.add(tier + ' looks like ' + r.same);

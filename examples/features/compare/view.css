@@ -238,6 +238,7 @@
     font-size: 16px;
   }
 }
+.quality-view [role="status"]:empty,
 .quality-view [hidden],
 .quality-list [hidden] {
   display: none !important;

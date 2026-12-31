@@ -58,9 +58,10 @@ try {
     if (similar) {
       assert.equal(await dialog.locator('img[src]').count(), 1);
       assert.equal(await dialog.locator('img:visible').count(), 1);
-      assert.match(await dialog.innerText(), /Each step up to Ultra/);
+      assert.match(await dialog.innerText(), /All five levels look similar/);
       if (process.env.ROADMAP_SHOTS && slug === 'rooms') {
         await dialog.locator('img[src]').evaluate((img) => img.decode());
+        await page.waitForTimeout(500); // Let the touch highlight fade for the proof.
         await page.screenshot({ path: process.env.ROADMAP_SHOTS + '/phone-similar.png' });
       }
       await dialog.locator('[data-more]').tap();
