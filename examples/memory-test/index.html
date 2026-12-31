@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#0b1017" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
-    <title>Memory test · Fresnel Engine</title>
+    <title>Memory and graphics test · Fresnel Engine</title>
     <style>
       * { box-sizing: border-box; margin: 0; }
       [hidden] { display: none !important; }
@@ -41,7 +41,7 @@
   <body>
     <main>
       <nav><a href="../index.html">← Fresnel Engine</a></nav>
-      <h1>How much memory does your browser allow?</h1>
+      <h1>How much does your browser allow?</h1>
       <p id="news" role="status" hidden></p>
       <section id="run" aria-label="Test running">
         <h2 id="kind"></h2>
@@ -51,8 +51,15 @@
         <button id="stop" type="button">Stop</button>
       </section>
       <section class="rest pick">
+        <h2>How long may graphics work take?</h2>
+        <p>The test gives the graphics longer and longer work, from 1 to 10 seconds, until the browser stops them. <b>The screen may stand still for a few seconds at a time.</b> That is the test, and it harms nothing.</p>
+        <button class="first" data-kind="line" type="button">Many short jobs in line<small>As when a game loads a town. Start with this one.</small></button>
+        <button data-kind="long" type="button">One long job<small>The same work in one piece</small></button>
+      </section>
+      <section class="rest pick">
+        <h2>How much memory?</h2>
         <p>The test fills memory step by step until the browser closes the page. <b>That is supposed to happen, and it harms nothing.</b> Other open tabs may load again, so finish anything you are writing there first.</p>
-        <button class="first" data-kind="both" type="button">Both, like a game<small>Half in the page, half in graphics. Start with this one.</small></button>
+        <button data-kind="both" type="button">Both, like a game<small>Half in the page, half in graphics</small></button>
         <button data-kind="page" type="button">Page memory<small>What the game's own code and data may take</small></button>
         <button data-kind="graphics" type="button">Graphics memory<small>What textures and models may take</small></button>
         <p>It ends by itself at <span id="top"></span>. Each test takes up to a minute or two. If the browser shows an error instead of this page, open the page again.</p>

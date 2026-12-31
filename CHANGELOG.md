@@ -6,6 +6,7 @@
 
 **Curbside 0.119.2**
 - On a phone, what the graphics chip already has is no longer kept a second time by the page, and the models are unpacked one after another. On the test computer The City takes about 300 MB instead of 410, and the most in memory on the way to Palmera is 400 instead of 490.
+- **[Memory and graphics test](https://deeek.org/fresnel-engine/memory-test/index.html):** two new tests give the graphics longer and longer work, in one piece or as many short jobs in line, and say when the browser stops them.
 - Safari ends its graphics process when work isn't done three seconds after it was sent. On an iPhone or iPad a game now waits for the graphics between the steps of its loading, and leaves frames out while they are behind (`GamePipelineOptions.holdBehindMs`). Whether that is what stopped Curbside isn't known yet.
 - The report from the menu says how the game was last cut short: closed by the device or its graphics stopped, in which town, and at which step.
 - Ground maps and curbs are stored in a quarter to half of the room, on every device. The picture is the same.
