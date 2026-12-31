@@ -1,5 +1,15 @@
 # Studio work log
 
+## Job 282 · three close-ups, six new galleries, three P1000 reports
+
+`feat/quality-compare-2` at `f559c0361` combines the release and r188 changes with the hardware captures for **grass, open water and fur**. Fire volume and clustered lighting have no reference pictures until the corrected night views arrive. The other 50 pages have software pictures and no invented costs.
+
+[390 px proof](https://github.com/pydron-bot/fresnel-engine/blob/feat/quality-compare-2/docs/roadmap/quality-compare/phone-detail.png). The slider now opens on the duck by the cascade, the paper shapes in Dream Passage and the blue ball in Water Interaction. With 24 bodies in the water instead of three, the wake beside that ball appears on High. Tap Zoom to return to the whole photograph. The similarity check samples the same detail as the slider.
+
+On 21 pages the levels still look similar in this frame. These open with one picture and a line explaining why. Rooms, Towns, Buildings, Terrain, Wet Streets, Night Streets, World Roads, Baked Light, Vehicles, Colour Grade, Animals, Faces, Animation, Physics, Ropes and the six sound pages. The shadow edges in Animation and Physics differ so little even enlarged that I kept the wide view. On the audio pages compare by listening in the live lab.
+
+The r188 build passed all three type checks, 8 Compare tests and a touch pass decoding all 350 pictures on 53 available pages. The collection uses 8,841,318 bytes. The earlier full run of the Studio scripts preceded this integration. Memory checks are continuing on the restored release 113 models.
+
 ## Job 282 finished · Job 283 on the release branch for review
 
 `feat/quality-compare-2` at `1cf6b73db` is ready. All 30 local Studio scripts passed, including project, export, story, music and music controls. The music scripts needed `npm run build:studio`. The gallery test passed with `--all`. No hardware measurements or release changes.
