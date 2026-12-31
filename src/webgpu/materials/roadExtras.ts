@@ -85,19 +85,21 @@ export function hotRoadShimmerCpu(input: {
   const camH = Math.abs(dy);
   // Hidden from high / overhead cameras (>= 22 m above road).
   const lowCam = 1 - ss(6, 22, camH);
-  // Crisp rippling lower meniscus edge (~34..38 m ahead): disappears completely before reaching the patch.
-  const edgeDist =
-    35 +
-    Math.sin(input.worldX * 0.24 + input.time * 2.4) * 3.0 +
-    Math.sin(input.worldX * 0.61 - input.time * 3.1) * 1.4;
-  const distFade = ss(edgeDist - 1.0, edgeDist + 2.0, dist) * (1 - ss(155, 255, dist));
+  // Broken, drifting tongues along x & z (no ruler-straight edge): faint wisps deepen gradually farther down the road.
+  const tongue =
+    Math.sin(input.worldX * 0.21 + input.time * 1.15 + Math.sin(input.worldZ * 0.085 - input.time * 0.55) * 2.1) * 10.5 +
+    Math.sin(input.worldX * 0.47 - input.time * 1.65 + input.worldZ * 0.12) * 5.8 +
+    Math.sin(input.worldX * 0.93 + input.time * 2.4 - input.worldZ * 0.19) * 2.8;
+  const edgeDist = 42 + tongue;
+  const distFade = ss(edgeDist - 10, edgeDist + 22, dist) * (1 - ss(155, 255, dist));
+  const wisp = 0.55 + 0.45 * Math.sin(input.worldX * 0.34 - input.worldZ * 0.07 + input.time * 1.4);
   const ndv = clamp01(dy / Math.max(dist, 0.01));
   const grazing = 1 - ss(0.032, 0.22, ndv);
   const wave =
     0.66 +
     0.22 * Math.sin(input.worldZ * 0.48 - input.time * 6.0 + Math.sin(input.worldX * 0.31 + input.time * 2.8) * 2.4) +
     0.12 * Math.sin(input.worldZ * 1.15 - input.time * 9.5 + input.worldX * 0.52);
-  return clamp01(input.heat * upFace * lowCam * distFade * grazing * wave) * 0.92;
+  return clamp01(input.heat * upFace * lowCam * distFade * grazing * wave * (0.65 + 0.35 * wisp)) * 0.92;
 }
 
 export interface MirageCarRefl {
@@ -183,11 +185,12 @@ export function hotRoadShimmerNode(
       const dist = length(toCam);
       const camH = abs(toCam.y);
       const lowCam = float(1).sub(smoothstep(6.0, 22.0, camH));
-      // Rippling water-line leading edge: sharp meniscus (~35 m ahead), completely gone up close!
-      const edgeDist = float(35.0)
-        .add(sin(worldPos.x.mul(0.24).add(u.uTime.mul(2.4))).mul(3.0))
-        .add(sin(worldPos.x.mul(0.61).sub(u.uTime.mul(3.1))).mul(1.4));
-      const nearCut = smoothstep(edgeDist.sub(1.0), edgeDist.add(2.0), dist);
+      // Long uneven drifting tongues along x & z (no horizontal ruler edge): faint translucent wisps deepen into the pool.
+      const tongue = sin(worldPos.x.mul(0.21).add(u.uTime.mul(1.15)).add(sin(worldPos.z.mul(0.085).sub(u.uTime.mul(0.55))).mul(2.1))).mul(10.5)
+        .add(sin(worldPos.x.mul(0.47).sub(u.uTime.mul(1.65)).add(worldPos.z.mul(0.12))).mul(5.8))
+        .add(sin(worldPos.x.mul(0.93).add(u.uTime.mul(2.4)).sub(worldPos.z.mul(0.19))).mul(2.8));
+      const edgeDist = float(42.0).add(tongue);
+      const nearCut = smoothstep(edgeDist.sub(10.0), edgeDist.add(22.0), dist);
       const farCut = float(1).sub(smoothstep(155.0, 255.0, dist));
       const ndv = clamp(toCam.y.div(max(dist, 0.01)), 0.0, 1.0);
       const grazing = float(1).sub(smoothstep(0.032, 0.22, ndv));
@@ -198,13 +201,14 @@ export function hotRoadShimmerNode(
         .mul(0.5).add(0.5);
       const wob2 = sin(worldPos.z.mul(1.15).sub(u.uTime.mul(9.5)).add(worldPos.x.mul(0.52)))
         .mul(0.5).add(0.5);
-      const poolDepth = clamp(dist.sub(edgeDist).div(52.0), 0.0, 1.0);
-      const rimBand = smoothstep(0.0, 0.14, poolDepth).mul(float(1).sub(smoothstep(0.14, 0.36, poolDepth)));
+      const wisp = sin(worldPos.x.mul(0.34).sub(worldPos.z.mul(0.07)).add(u.uTime.mul(1.4))).mul(0.5).add(0.5);
+      const poolDepth = clamp(dist.sub(edgeDist.sub(4.0)).div(56.0), 0.0, 1.0);
+      const rimBand = smoothstep(0.05, 0.26, poolDepth).mul(float(1).sub(smoothstep(0.26, 0.56, poolDepth))).mul(wisp);
       const rippleTone = mix(float(0.62), float(1.18), wob1.mul(0.65).add(wob2.mul(0.35)));
-      // Deep mirrored sky blue inside the mirage pool + bright shimmering horizon glint along the meniscus edge.
-      const skyRefl = mix(vec3(sky).mul(vec3(0.32, 0.56, 1.15)), vec3(sky).mul(vec3(0.76, 0.96, 1.38)), wob1);
-      const edgeGlint = vec3(1.08, 1.02, 0.90).mul(rimBand.mul(wob2.mul(0.6).add(0.4)));
-      const col = skyRefl.mul(rippleTone).add(edgeGlint.mul(0.62)).toVar('hrsBaseCol');
+      // Deep mirrored sky blue inside the mirage pool with broken subtle shimmering glint wisps (no pale slab).
+      const skyRefl = mix(vec3(sky).mul(vec3(0.30, 0.54, 1.12)), vec3(sky).mul(vec3(0.72, 0.94, 1.35)), wob1);
+      const edgeGlint = vec3(1.04, 1.00, 0.92).mul(rimBand.mul(wob2.mul(0.6).add(0.4)));
+      const col = skyRefl.mul(rippleTone).add(edgeGlint.mul(0.24)).toVar('hrsBaseCol');
 
       // Mirror inverted wavering colored streaks from up to 2 cars ahead across the shimmering water surface.
       if (u.uReflPos && u.uReflCol) {
@@ -226,7 +230,7 @@ export function hotRoadShimmerNode(
         }
       }
 
-      const waveMask = mix(float(0.58), float(1.0), wob1.mul(0.7).add(wob2.mul(0.3)));
+      const waveMask = mix(float(0.58), float(1.0), wob1.mul(0.7).add(wob2.mul(0.3))).mul(mix(float(0.65), float(1.0), wisp));
       outAmt.assign(clamp(u.uHeat.mul(upFace).mul(lowCam).mul(nearCut).mul(farCut).mul(grazing).mul(waveMask), 0.0, 1.0).mul(strength));
       outCol.assign(col);
     });

@@ -118,10 +118,12 @@ export class WeatherSystem {
   private driven = false;
 
   private readonly fine: boolean;
+  private readonly twinCones: boolean;
   private readonly scatter: HeadlightScatterUniforms | null;
 
   constructor(scene: THREE.Scene, rainDrops = 480, snowFlakes = 360, opts: WeatherOptions = {}) {
     const fine = (this.fine = opts.rainStyle === 'fine');
+    this.twinCones = !!opts.twinCones;
     const coneCap = opts.headlightCones ?? MAX_SCATTER_CONES_PHONE;
     this.scatter = coneCap > 0 ? createHeadlightScatterUniforms(coneCap) : null;
     // Drops and flakes start in the same places each time: a picture of the rain can be taken again.
@@ -163,8 +165,12 @@ export class WeatherSystem {
       // Widened across the streak as seen (seen end-on from above, a streak along the camera's right would vanish).
       const across = normalize(cross(streak, cameraPosition.sub(along)).add(billboardCorner(vec3(0, 0, 0), vec2(1e-3, 0))));
       const away = length(cameraPosition.sub(along));
-      // Near drops get no wider than three or four pixels, or they'd be planks. Fine ones never get so thin that they break into dashes.
-      const width = fine ? clamp(away.mul(0.00145), 0.0065, 0.028) : min(this.uRainWidth, away.mul(0.0044)).add(this.uRainPx.mul(away));
+      // Near drops get no wider than three or four pixels, or they'd be planks. Twin-cone rain uses razor-thin streaks.
+      const width = fine
+        ? clamp(away.mul(0.00145), 0.0065, 0.028)
+        : this.twinCones
+          ? min(this.uRainWidth, away.mul(0.0024)).add(this.uRainPx.mul(away))
+          : min(this.uRainWidth, away.mul(0.0044)).add(this.uRainPx.mul(away));
       const drop = along.add(across.mul(positionGeometry.x.mul(width)));
       // A splash ring: the quad flat on the ground round it.
       const ring = head.xyz.add((vec3 as any)(positionGeometry.x.mul(ringR).mul(2), 0, positionGeometry.y.mul(ringR).mul(-2))); // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -185,10 +191,24 @@ export class WeatherSystem {
       const ringA = exp(k.mul(k).negate()).mul(fade).mul(0.33).mul(opacity.mul(2.2));
       const baseA = select(ringR.greaterThan(0), ringA, streakA);
       if (!this.scatter) return vec4(this.uRainColor, baseA);
-      const lit = headlightScatterNode(positionWorld, this.scatter, { twinHalfWidth: opts.twinCones ? 0.78 : 0 });
-      const litCore = float(1).sub(across).mul(mix(float(0.38), float(1.0), t));
+      const lit = headlightScatterNode(positionWorld, this.scatter, { twinHalfWidth: this.twinCones ? 0.78 : 0 });
+      const litCore = float(1).sub(across).mul(mix(float(0.32), float(1.0), t));
+      const nearFade = smoothstep(0.5, 2.4, length(cameraPosition.sub(positionWorld)));
+      if (this.twinCones) {
+        // Keep unlit night drops nearly lost in the dark so only drops inside the twin headlight beams blaze brightly.
+        const darkMul = mix(float(1.0), float(0.12), clamp(this.scatter.uGain, 0.0, 1.0));
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const dimBaseA: any = select(ringR.greaterThan(0), ringA, streakA.mul(darkMul));
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const litBoostA: any = litCore.mul(lit.boost).mul(max(float(0.75), opacity.mul(3.2))).mul(nearFade);
+        const amb = vec3(this.uRainColor.r, this.uRainColor.g, this.uRainColor.b);
+        const rgb = min(amb.mul(darkMul).add(lit.rgb.mul(2.35)), vec3(HEADLIGHT_SCATTER_MAX_RGB + 0.55));
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const litA: any = min(max(dimBaseA, litBoostA), float(HEADLIGHT_SCATTER_MAX_ALPHA));
+        return vec4(rgb, select(lit.boost.greaterThan(0.001), litA, dimBaseA));
+      }
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const litBoostA: any = litCore.mul(lit.boost).mul(opacity.mul(3.4)).mul(smoothstep(0.5, 2.4, length(cameraPosition.sub(positionWorld))));
+      const litBoostA: any = litCore.mul(lit.boost).mul(opacity.mul(3.4)).mul(nearFade);
       const rgb = min(vec3(this.uRainColor.r, this.uRainColor.g, this.uRainColor.b).add(lit.rgb.mul(2.15)), vec3(HEADLIGHT_SCATTER_MAX_RGB + 0.45));
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const litA: any = min(max(baseA, litBoostA), float(HEADLIGHT_SCATTER_MAX_ALPHA));
@@ -284,12 +304,16 @@ export class WeatherSystem {
       if (this.fine) {
         const k = 0.88 - 0.16 * night;
         this.uRainColor.value.setRGB(k * 0.84, k * 0.91, k);
+      } else if (this.twinCones) {
+        // Thin streaks nearly lost in the dark so only drops passing through headlight cones light up cleanly.
+        const k = 1.0 - 0.84 * night;
+        this.uRainColor.value.setRGB(0.76 * k, 0.85 * k, 0.98 * k);
       } else {
         // Dim unlit night rain so drops inside headlight / searchlight cones stand out cleanly.
         const k = 1.0 - 0.62 * night;
         this.uRainColor.value.setRGB(0.76 * k, 0.85 * k, 0.98 * k);
       }
-      this.uRainWidth.value = 0.036;
+      this.uRainWidth.value = this.twinCones ? 0.014 : 0.036;
       this.uRainPx.value = 0;
       this.snow.size.value = 0.075;
       this.animate(cameraPos, windX, windZ);
@@ -402,9 +426,18 @@ export class WeatherSystem {
       const slantX = windX * (fine ? 0.045 : 0.14);
       const slantZ = windZ * (fine ? 0.045 : 0.14);
       const len = fine ? 0.16 + this.rainIntensity * 0.14 : 0.82 + this.rainIntensity * 0.42;
-      const box = fine ? 28 : 26;
-      const height = fine ? 15 : 12;
-      const yMin = cameraPos.y - (fine ? 3.5 : 4.2);
+      const box = fine ? 28 : this.twinCones ? 26 : this.rainBox;
+      const height = fine ? 15 : this.twinCones ? 12 : this.rainHeight;
+      const useConeBox = this.twinCones && this.scatter && this.scatter.uGain.value > 0.01;
+      const c0p = useConeBox ? this.scatter!.uPosRange[0].value : null;
+      const c0d = useConeBox ? this.scatter!.uDirCos[0].value : null;
+      const anchorX = c0p && c0d && c0p.w > 0 ? c0p.x + c0d.x * 10 : cameraPos.x;
+      const anchorZ = c0p && c0d && c0p.w > 0 ? c0p.z + c0d.z * 10 : cameraPos.z;
+      const yMin = fine
+        ? cameraPos.y - 3.5
+        : c0p && c0p.w > 0
+          ? Math.max(-0.2, c0p.y - 1.2)
+          : cameraPos.y - 4.2;
       const seedScale = box / this.rainBox;
       const yScale = height / this.rainHeight;
 
@@ -412,8 +445,8 @@ export class WeatherSystem {
         const sx = this.rainSeeds[i * 3] * seedScale + this.driftX * (fine ? 1.15 : 1.4);
         const sy = this.rainSeeds[i * 3 + 1] * yScale - this.rainFall * (fine ? 0.85 : 1);
         const sz = this.rainSeeds[i * 3 + 2] * seedScale + this.driftZ * (fine ? 1.15 : 1.4);
-        const x = wrap(sx, cameraPos.x, box);
-        const z = wrap(sz, cameraPos.z, box);
+        const x = wrap(sx, anchorX, box);
+        const z = wrap(sz, anchorZ, box);
         let y = (sy - yMin) % height;
         if (y < 0) y += height;
         y += yMin;

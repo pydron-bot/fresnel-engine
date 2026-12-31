@@ -283,7 +283,7 @@ const leadCar = makeCar('suv', 0x2f3c46);
 leadCar.position.set(-2.5, 0, -64.0);
 leadCar.rotation.y = Math.PI;
 
-const weatherSys = new WeatherSystem(scene, 1480, 260, { rainStyle: 'classic', headlightCones: 2, twinCones: true });
+const weatherSys = new WeatherSystem(scene, 1680, 260, { rainStyle: 'classic', headlightCones: 2, twinCones: true });
 const dustSys = new ParticleSystem(scene, 140, 16, { headlightCones: 2 });
 
 // Car-slot midpoints (twinCones splits each into crisp left + right cones!).
@@ -302,7 +302,7 @@ pGrad.addColorStop(1, 'rgba(0,0,0,0)');
 pg.fillStyle = pGrad; pg.fillRect(0, 0, 128, 256);
 const poolTex = new THREE.CanvasTexture(poolC); poolTex.colorSpace = THREE.SRGBColorSpace;
 const hlPoolGeo = new THREE.PlaneGeometry(5.6, 22);
-const hlPoolMat = new THREE.MeshBasicMaterial({ map: poolTex, transparent: true, opacity: 0.48, depthWrite: false, blending: THREE.AdditiveBlending });
+const hlPoolMat = new THREE.MeshBasicMaterial({ map: poolTex, transparent: true, opacity: 0.30, depthWrite: false, blending: THREE.AdditiveBlending });
 const hlCones: THREE.Mesh[] = [];
 for (const c of demoCones) {
   const pool = new THREE.Mesh(hlPoolGeo, hlPoolMat);

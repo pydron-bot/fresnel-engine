@@ -3,6 +3,24 @@
 Branch: `feat/road-extras` (based on `feat/three-188` @ `1fd03a0e3`, which carries `wip/release-113` @ `8b107ba50` and `feat/lean-shaders` @ `1764b3204`).
 Hardware measured: Quadro P1000 (`nvidia pascal`), Chromium Vulkan WebGPU + WebGL 2 (`FRESNEL_GPU=1 xvfb-run -a`).
 
+## Third Pass (2026-12-31)
+
+Addressed all five critiques from `NOTES.md` (`99654dc8b`):
+
+1. **Mirage near edge broken into uneven drifting tongues (`src/webgpu/materials/roadExtras.ts`):**
+   - Replaced the sharp horizontal line (`edgeDist = 35 ± 3`, `smoothstep(edgeDist - 1, edgeDist + 2)`) with multi-frequency drifting tongues along both `x` and `z` (`edgeDist = 42 ± 19 m`, gradual `smoothstep(edgeDist - 10, edgeDist + 22)` onset) and broken wispy glint (`edgeGlint * 0.24 * wisp`) in both `hotRoadShimmerNode` and `hotRoadShimmerCpu`. Kept `farCut` at `155..255`.
+   - Proof: [j279_pass3_shimmer_strip.jpg](../proof/j279/j279_pass3_shimmer_strip.jpg) (`162.9 KB`, Palmera Skyway `0.0 / 0.5 / 1.0 / 1.5 s` + `OFF`) and [j279_pass3_wet_streets.jpg](../proof/j279/j279_pass3_wet_streets.jpg) (`124.1 KB`, midday mirage on `weather-wet-streets` with no pale slab or ruler edge).
+2. **Thin night rain streaks & dark contrast (`src/vfx/weather.ts`):**
+   - When `twinCones` is set: narrowed streak width (`uRainWidth: 0.036 → 0.014 m`, distance cap `away * 0.0044 → 0.0024` so streaks stay razor-thin and continuous without dashing on 390 px tall phone screens), dimmed unlit night drops (`k = 1 - 0.84 * night` and `darkMul = mix(1, 0.12, uGain)`), and anchored the `26×26×12 m` box to the ground and 10 m ahead along cone 0 when active so elevated chase cameras keep drops inside the headlight cones instead of floating 8 m above them.
+   - Proof: [j279_pass3_wet_streets.jpg](../proof/j279/j279_pass3_wet_streets.jpg) — razor-thin rain streaks nearly lost in the pitch-black night, blazing brightly only inside both cars' twin headlight cones on High and Phone.
+3. **Rain box restored for every other game (`src/vfx/weather.ts`):**
+   - Restored the classic `44×44×26 m` wrap box whenever `twinCones` is not set (only `twinCones: true` uses `26×26×12 m`).
+4. **Honest frozen same-frame Port Sterling High & Phone pairs (`examples/curbside-city/game.ts`):**
+   - Discovered and eliminated a Chromium pre-stop compositor flush where shot 1 after `loop.stop()` read `+17..28` RGB brighter even with `uGain` untouched (`[98.3, 104.7, 122.7]` on shot 1 vs `[70.3, 84.8, 105.6]` identically on shots 2–4). Adding a throwaway flush capture before `ON` and `OFF` yields pixel-exact identical cars, lamps, and raindrops.
+   - Proof: [j279_pass3_sterling_pairs.jpg](../proof/j279/j279_pass3_sterling_pairs.jpg) (`152.5 KB`):
+     - **High (`560` drops):** `ON` vs `OFF` mean RGB `[127.59, 131.68, 149.75]` vs `[127.59, 131.68, 149.75]` — under Curbside's elevated `y = 13 m` chase view and bright harbor lamps, headlight rain cones remain very subtle.
+     - **Phone (`179` drops):** `OFF by default` vs `Forced ON` mean RGB `[66.34, 80.36, 99.18]` vs `[66.32, 80.34, 99.17]` — `179` drops are too sparse to read as twin cones without raising the phone budget, so Curbside now disables `litRain` on the `phone` tier (`!isPhoneTier`) while keeping `weather-wet-streets` (`1,680` drops at eye height) and desktop tiers unchanged.
+
 ## Second Pass (2026-12-31)
 
 Kept patchy drying unchanged and rebuilt shimmer, twin headlight rain cones, and `weather-wet-streets` following `NOTES.md` (`058b91c6a`):

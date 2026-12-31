@@ -4495,9 +4495,9 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     headlights.sees(sky.hemi, sky.sun);
     const carDust = Math.min(1, Math.abs(car.speed) / 36) * 0.25;
     headlights.end(dt, { rain: weather.rainIntensity, fog: eventFog, dust: carDust });
-    // Job 279: brighten drawn rain & dust inside the nearest 2 active headlight cones (zero new particles/draws).
+    // Job 279: brighten drawn rain & dust inside the nearest 2 active headlight cones (desktop tiers only; phone's 179 drops are too sparse without raising its budget).
     scatterOut.length = 0;
-    if (litRainSwitch && sky.night > 0.02) {
+    if (litRainSwitch && !isPhoneTier && sky.night > 0.02) {
       const cap = Math.min(2, headlights.slots.slots.length);
       for (let i = 0; i < cap; i++) {
         const st = headlights.slots.slots[i];
