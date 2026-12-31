@@ -5,7 +5,7 @@ import { attribute, smoothstep } from 'three/tsl';
 
 // Keep the mission ring and booth silhouette recognizable at street speed.
 // Both faces have a handset so callers can approach from either side.
-export function phoneKiosk(lean = false) {
+export function phoneKiosk() {
   const { parts, box } = paintedBoxes(1.175);
   const navy = 0x173248,
     enamel = 0x107eb6,
@@ -30,9 +30,7 @@ export function phoneKiosk(lean = false) {
   const geometry = mergeGeometries(parts);
   for (const part of parts) part.dispose();
   const material = new T.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.62, metalness: 0.24 });
-  if (!lean) {
-    const paint = attribute('color', 'vec3');
-    material.emissiveNode = paint.mul(smoothstep(0.76, 0.94, paint.g)).mul(1.5);
-  }
+  const paint = attribute('color', 'vec3');
+  material.emissiveNode = paint.mul(smoothstep(0.76, 0.94, paint.g)).mul(1.5);
   return { geometry, material };
 }

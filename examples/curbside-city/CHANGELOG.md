@@ -5,7 +5,7 @@
 **Less to prepare before you drive.** On a phone The City needs 120 kinds of drawing instead of 162, and less than half the shader text. On the test computer the towns came 0.5 to 3 seconds sooner; how much an iPhone gains is not measured yet.
 
 - The radio breaks up in a tunnel, walls answer the street, and music comes from next door behind the pause sheet.
-- On a phone, small things far from the camera are drawn more simply: glowing signs, the helicopter's stand-in, dust in the air.
+- On a phone, small things are drawn more simply: glowing signs, and no dust in the air.
 - Not tried on a real phone yet.
 
 ## [0.118.1] - 2026-12-31 — The town you leave is really gone

@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest';
+import * as THREE from 'three/webgpu';
+import { CurbsideRampMesh } from '../examples/curbside-city/rampMesh';
 import {
   brakePoolParams,
   LITTER_LIES,
   stepLitterParticles,
   stepShellCasings,
+  withBack,
   type LitterPieceState,
   type ShellCasingState,
 } from '../examples/curbside-city/curbsideFlourishes';
@@ -15,6 +18,27 @@ import {
 } from '../examples/curbside-city/firstPersonLook';
 
 describe('Curbside flourishes & third-person touch overhaul', () => {
+  it('a piece of litter is there from both sides, though each triangle is drawn from one', () => {
+    const geo = withBack(new THREE.PlaneGeometry(0.24, 0.16));
+    const piece = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ side: THREE.FrontSide }));
+    for (const z of [1, -1]) {
+      const [hit] = new THREE.Raycaster(new THREE.Vector3(0.03, 0.02, z), new THREE.Vector3(0, 0, -z)).intersectObject(piece);
+      expect(hit?.face?.normal.z).toBeCloseTo(z);
+      expect(hit.normal?.z ?? z).toBeCloseTo(z);
+    }
+  });
+
+  it('the arrows before a ramp are seen from above and point at it', () => {
+    const scene = new THREE.Scene();
+    new CurbsideRampMesh(scene, [{ x: 0, z: 0, heading: 0, width: 4, length: 6, height: 1.5 } as ConstructorParameters<typeof CurbsideRampMesh>[1][number]]);
+    const arrows = scene.getObjectByName('ramp-chevrons') as THREE.InstancedMesh;
+    const at = new THREE.Vector3(), m = new THREE.Matrix4();
+    arrows.getMatrixAt(0, m);
+    at.setFromMatrixPosition(m);
+    const look = (dz: number) => new THREE.Raycaster(new THREE.Vector3(at.x, 5, at.z + dz), new THREE.Vector3(0, -1, 0)).intersectObject(arrows)[0];
+    expect(look(0.2)?.uv?.y).toBeGreaterThan(look(-0.2)!.uv!.y);
+  });
+
   it('brakePoolParams computes rear-aligned glow pools scaling with wetness and night', () => {
     expect(brakePoolParams(0, 0, 0, 0.05, 0, 0)).toBeNull();
     const dryDay = brakePoolParams(10, 20, 0, 1, 0, 0)!;

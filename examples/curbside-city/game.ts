@@ -2853,9 +2853,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   // One instanced draw for the booths and one for their rings.
   {
     const n = Math.max(1, payphoneDefs.length);
-    const kiosk = phoneKiosk(phoneArcade);
+    const kiosk = phoneKiosk();
     const booths = new THREE.InstancedMesh(kiosk.geometry, kiosk.material, n);
-    if (phoneArcade) booths.receiveShadow = true;
     const rings = new THREE.InstancedMesh(
       new THREE.RingGeometry(1.6, 2.2, 18).rotateX(-Math.PI * 0.5),
       new THREE.MeshBasicMaterial({ color: 0x38e8ff, side: THREE.DoubleSide, transparent: true, opacity: 0.65, forceSinglePass: true, depthWrite: false }),

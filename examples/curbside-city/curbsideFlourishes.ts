@@ -318,7 +318,9 @@ export class CurbsideFlourishes {
     const { leaves } = placeFor(opts.mapId).air;
     const litterCount = (isPhone ? 36 : isLow ? 56 : 96) * (leaves && !isPhone ? 2 : 1);
     this.litterHalfSpan = isPhone ? 18 : 26;
-    const litterGeo = leaves ? leafShape() : new THREE.PlaneGeometry(0.24, 0.16);
+    const oneSided = leaves ? leafShape() : new THREE.PlaneGeometry(0.24, 0.16);
+    // On a phone a piece has a back of its own: one-sided materials share a pipeline, and it still turns over in the wind.
+    const litterGeo = isPhone ? withBack(oneSided) : oneSided;
     const litterMat = new THREE.MeshStandardNodeMaterial({ vertexColors: false, roughness: 0.82, side: isPhone ? THREE.FrontSide : THREE.DoubleSide });
     this.litterMesh = new THREE.InstancedMesh(litterGeo, litterMat, litterCount);
     this.litterMesh.frustumCulled = false;
@@ -723,4 +725,22 @@ export class CurbsideFlourishes {
     for (const d of this.disposables) d.dispose();
     this.group.removeFromParent();
   }
+}
+
+/** The flat `front` with a back: its triangles once more, the other way round and lit from the other side. */
+export function withBack(front: THREE.BufferGeometry): THREE.BufferGeometry {
+  const flat = front.index ? front.toNonIndexed() : front, out = new THREE.BufferGeometry();
+  for (const [name, a] of Object.entries(flat.attributes) as [string, THREE.BufferAttribute][]) {
+    const n = a.itemSize, half = a.count * n, both = new Float32Array(half * 2), sign = name === 'normal' ? -1 : 1;
+    both.set(a.array.subarray(0, half) as Float32Array);
+    for (let v = 0; v < a.count; v++) {
+      // The corners of each triangle in reverse.
+      const from = v - (v % 3) + (2 - (v % 3));
+      for (let k = 0; k < n; k++) both[half + v * n + k] = a.array[from * n + k] * sign;
+    }
+    out.setAttribute(name, new THREE.BufferAttribute(both, n, a.normalized));
+  }
+  if (flat !== front) flat.dispose();
+  front.dispose();
+  return out;
 }
