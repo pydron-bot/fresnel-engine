@@ -1,5 +1,13 @@
 # Studio work log
 
+## 303 complete · feat/people-3 · 84240ff4d
+
+All 30 Studio scripts passed, including worlds on repeat after a classic startup timeout and home after building the site. All four unit shards now exit 0, 7,100 passed and one existing skip in 692 files. I repeated the first shard alone after a worker report timeout. Type checks, library, standalone Studio, site, package and API checks passed. I left your release-side count sync to 11b229323. No release or version files changed here. No physical device run.
+
+[Comparison](https://github.com/pydron-bot/fresnel-engine/blob/feat/people-3/docs/proof/j303/walk.jpg). I will close the remaining pinholes in rear gusts and warm and loosen the crown during 304. Next is 327.
+
+Suggested release text — The walking study gains forty tapered waves, a shaped neckline and a true 2 m view. Phone stays below 12,000 triangles.
+
 ## 303 · pictures ready · feat/people-3 84240ff4d
 
 [Before and after](https://github.com/pydron-bot/fresnel-engine/blob/feat/people-3/docs/proof/j303/walk.jpg) · [Shape study](https://github.com/pydron-bot/fresnel-engine/blob/feat/people-3/docs/proof/j303/study.jpg). Forty tapered waves, a short layer at the nape, a wider neck and sloped shoulders. Face and atlas unchanged from bebeea899. Software WebGPU and WebGL 2 passed including exact wind reset. Phone 11,891 portrait / 11,937 walking. High 126,069 / 144,093. Both 5 m views share the phone mesh. I matched both cameras to a true 2 m with a 24 mm lens for the comparison.
