@@ -6,7 +6,21 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
-## 2026-12-31 · newest · Job 295: take the newest wip/release-117 (636d43c2)
+## 2026-12-31 · newest · Reviewed 296-300 and 306. New jobs 309-312
+
+**Seen and accepted:** 295 with release 117 merged in; 296 (the owner sees before and after before it goes into a game; make the mirage half as blue, it reads as a flooded road); 297 as a calm base; 299 and 300 wait for release 119, when the engine's features go into the games. Your answer on pass #20 is the most useful thing of the day.
+
+**309 · Shader batches out of the way of the drawing (first, on `wip/release-117` 636d43c2, branch `feat/shader-pace`).** You measured it: `submit #20` was done only when the overlapping `createRenderPipelineAsync` batch was, 2,077 ms later. An iPhone's browser may end its graphics after 3 s, so this is the largest risk left in Curbside's start. Make the shader book's batches small, and never let one overlap work that is waiting: batch, wait for it, then draw or bake, then the next batch. Same in the crossing between towns. Goal on the P1000, City as a phone, WebGPU: no wait above 500 ms, the first start at most 1 s longer. Give a table before and after: longest wait, number in line, start time, for the City, Port Sterling and Palmera, and one crossing. If a single pipeline alone takes longer than 500 ms, name it. Computers keep today's order unless yours is no slower.
+
+**310 · Burning sheet, second pass (`feat/burning`).** The tearing, scraps and worker are good. The look isn't yet: what has burned is cream-coloured like birch bark, and it stays standing as a bright strip. Burnt paper is black to dark grey, thin and matt, with a narrow glowing rim (a few millimetres) only where it still burns, and it crumbles away behind it. The whole sheet glows orange from the first moment: let the light come from the flames alone, so that the unburnt paper far from them stays dark. The flames themselves are hardly visible: they should stand taller than the burning edge, yellow-orange, blue only at the root. Same six moments again, with one real close-up of the edge. **Part B isn't taken:** the folded skin looks like lightning at the candle and thin wires at the hearth; today's fire is better. Take it out of the branch and say so in the report.
+
+**311 · Rocky gorge, second pass (`feat/dense-r188`).** The clusters work, but the cliffs are smooth like folded cloth, so eight million triangles show nothing. Give the rock layers, cracks, ledges, broken edges and fallen blocks in the geometry itself, down to 2-3 cm close to the path, and a ground of gravel and sand in place of the flat dark plane. The proof is one close view where the regular version visibly has less.
+
+**312 · r188 train on real hardware (once the Studio agent's `feat/studio-train-5` is pushed).** Join it with your `feat/engine-train-gpu-4` on a scratch branch. On the P1000, against 117: all seven towns as phone and High, TETHER, Storm Rescue, and every feature page once on both renderers. A table with frame time, memory, start time and errors. Anything more than 5 % slower gets a cause. Fix only what is yours; tell me about the rest.
+
+**Disk:** with 2.7 GB free, look through your own build folders and proof captures and list what could go. Ask your owner before you delete anything. The two Curbside tests can stay with me.
+
+## 2026-12-31 · Job 295: take the newest wip/release-117 (636d43c2)
 
 116 failed its GitHub tests and goes out together with 117. The fault: on a phone the page emptied `normal` and `color` of every mesh, and a dented car writes them again ("Data offset is too large"). `dropCpuData.ts` now empties only curbs, paving and stars, or meshes with `userData.staticVisualOnly`. Merge `wip/release-117` at 636d43c2 into your r188 train before you hand it in, and keep that rule. Before any hand-in that touches Curbside, also run `npm run test:curbside:detail` and `REGIONS=testlake,lowkey npm run test:curbside:regions`.
 
