@@ -63,6 +63,17 @@ Asked for on December 30, 2026. It comes after the lists above, because the owne
 | Night drive | Live light, a shadow for every light, mirrors, lit rain, people at the stops | Graphics | 120 |
 | Mơ (its own repository) | Its table exists; continues with the dreams | Studio | 120 |
 
+## The finale: a demo for strong computers
+
+Asked for on December 31, 2026: one demo at the highest quality that shows what the engine can do on the right hardware.
+
+- **What it is:** a guided film of about three minutes, drawn live, that the visitor can stop at any moment to walk about, turn the clock and the weather, and switch each effect off and on to see what it adds. The place is the owner's choice.
+- **What it's made of:** only features of this list, together in one scene for the first time. So it comes after r188, HDR, dense scenery, the people, the sound and the ray tracing trial. Whatever that trial says decides whether rays are in it.
+- **Measure:** 60 frames a second on an RTX 5070 Laptop GPU with 8 GB, in WebGPU, at 1440p with the picture drawn smaller and scaled up if need be. Graphics memory below 6 GB. No stutter: everything is compiled and loaded behind the title.
+- **Everybody else:** a phone or a weak computer isn't sent away. It gets a recording of the demo and a link to the feature pages, and may try a smaller version.
+- **Limits:** the P1000 can only check that it is correct, not that it is fast. The speed is judged on the owner's laptop, with "Test on this device".
+- **Release:** after 117, before or beside the work in the games. First one still picture of the place at full quality, for the owner to judge; then the film.
+
 ## Live
 
 - **Light and picture:** lens flares and bloom for any light, baked light, light under the surface, clustered lights, volumetric fire (experimental), 3D clouds, wet streets that mirror, reflections, aurora, rainbow, lamp halos.
