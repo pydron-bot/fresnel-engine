@@ -25,3 +25,31 @@ Create an exact same-camera photographic re-shoot of this fictional valley, 3:2 
 ### door
 
 Move in very close to the front door of the very same little thatched cottage from the reference. One edge-to-edge 3:2 natural architectural detail photograph at human height, 40 mm, oblique angle across about ten square meters of threshold and wet garden path in 1500, no people. Preserve the same narrow weathered oak vertical plank door, iron strap hinges, worn stone step and rough stone base, cracked warm lime plaster with old oak post, thatch fringe. Fill left two thirds with this doorway. See individual wet blades of grass, tiny gravel and a half hoof print pressed into soft mud in the foreground, slight reflection of the sky in a puddle. At right edge the forked oak just behind the path through luminous early morning mist, natural low grazing sidelight. Fine irregularities, no staged decor, marks, text, signs, or watermark. Documentary photograph, no painting, no CGI.
+
+## Material sources
+
+OpenAI ImageGen · 31 December 2026 UTC. All six sources are 1254 px square. Each name matches one directory in sets. Its prompt covers the color source from which all five technical maps were derived.
+
+### plaster
+
+A single square seamless repeatable 2048x2048 PBR albedo texture of exactly a two metre by two metre patch. Pale warm ochre lime plaster on buried horizontal laths, irregular trowel ridges, scattered small chips showing a few thin fibres, very fine hairline cracks widely and evenly distributed. No beams. Perfectly orthographic straight on, texture fills the entire frame. Photorealistic cross-polarized material scan aesthetic. Diffuse base color only, absolutely flat ambient lighting, no shading or cast shadows, no gradients, no vignetting, no hot spots. Matching seamless opposite edges on both axes. Very even distribution of fine detail, restrained color variations, no focal features even when tiled 4 by 4. No text, scale markers, seams, border, watermark or inset.
+
+### stone
+
+A single square seamless repeatable 2048x2048 PBR albedo texture of exactly a two metre by two metre patch. Ancient temperate fieldstone dry wall closely laid without mortar. Uneven charcoal grey and buff limestone rough blocks of many sizes averaging 30 cm by 16 cm in irregular courses. Soft low green moss in irregular crevices and specks of lichen distributed throughout. Perfectly orthographic straight on, texture fills the entire frame. Photorealistic cross-polarized material scan aesthetic. Diffuse base color only, absolutely flat ambient lighting, no shading or cast shadows, no gradients, no vignetting, no hot spots. Matching seamless opposite edges on both axes. Very even distribution of fine detail, restrained color variations, no focal features even when tiled 4 by 4. No text, scale markers, seams, border, watermark or inset.
+
+### mud
+
+A single square seamless repeatable 2048x2048 PBR albedo texture of exactly a two metre by two metre patch. Brown damp compacted muddy path, a scattering of small uneven cut cloven cattle hoof impressions 10 cm long at mixed angles, a few crushed bits of straw and tiny grey pebbles. Low contrast. No wheel tracks or grass or standing water. Perfectly orthographic straight on, texture fills the entire frame. Photorealistic cross-polarized material scan aesthetic. Diffuse base color only, absolutely flat ambient lighting, no shading or cast shadows, no gradients, no vignetting, no hot spots. Matching seamless opposite edges on both axes. Very even distribution of fine detail, restrained color variations, no focal features even when tiled 4 by 4. No text, scale markers, seams, border, watermark or inset.
+
+### oak
+
+A single square seamless repeatable 2048x2048 PBR albedo texture of exactly a two metre by two metre patch. Weather-beaten vertical straight-grained oak planks of a cottage door, 12 boards running top to bottom in subtly different widths, greyed warm dark brown, tiny splits. No crossbars, fittings, nails, frame or metal. Perfectly orthographic straight on, texture fills the entire frame. Photorealistic cross-polarized material scan aesthetic. Diffuse base color only, absolutely flat ambient lighting, no shading or cast shadows, no gradients, no vignetting, no hot spots. Matching seamless opposite edges on both axes. Very even distribution of fine detail, restrained color variations, no focal features even when tiled 4 by 4. No text, scale markers, seams, border, watermark or inset.
+
+### brick
+
+A single square seamless repeatable 2048x2048 PBR albedo texture of exactly a two metre by two metre patch. Sooty industrial 1900 handmade fired brick wall with many varied dark oxblood and sepia bricks, running bond 25 regular horizontal courses, 9 bricks per course, worn thin dark grey lime mortar. Soot evenly distributed, no larger patches. Perfectly orthographic straight on, texture fills the entire frame. Photorealistic cross-polarized material scan aesthetic. Diffuse base color only, absolutely flat ambient lighting, no shading or cast shadows, no gradients, no vignetting, no hot spots. Matching seamless opposite edges on both axes. Very even distribution of fine detail, restrained color variations, no focal features even when tiled 4 by 4. No text, scale markers, seams, border, watermark or inset.
+
+### cobbles
+
+A single square seamless repeatable 2048x2048 PBR albedo texture of exactly a two metre by two metre patch. Wet grey-brown granite street cobblestones, slightly rounded rectangular small quarried stone setts about 16 by 12 cm with dark joints, in staggered continuous horizontal courses. Naturally darkened by rain but matte with no reflections. Perfectly orthographic straight on, texture fills the entire frame. Photorealistic cross-polarized material scan aesthetic. Diffuse base color only, absolutely flat ambient lighting, no shading or cast shadows, no gradients, no vignetting, no hot spots. Matching seamless opposite edges on both axes. Very even distribution of fine detail, restrained color variations, no focal features even when tiled 4 by 4. No text, scale markers, seams, border, watermark or inset.

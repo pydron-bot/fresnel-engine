@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="2000" height="1200" viewBox="0 0 1000 600" font-family="sans-serif" fill="#193b37">
+<title>1900 · Crossing plan in metres</title>
+<defs><pattern id="grid" width="70" height="70" patternUnits="userSpaceOnUse" x="350" y="480"><path d="M0 70V0H70" fill="none" stroke="#1a342c" opacity=".29"/></pattern></defs>
+<rect width="1000" height="600" fill="#f9f6eb"/>
+<rect x="70" y="60" width="560" height="490" fill="#dce3c9"/>
+<g transform="translate(350,480) scale(7,-7)">
+<path d="M-40 45 Q-20 24 0 24 T40 17" stroke="#72b4c9" stroke-width="12" fill="none"/>
+<path d="M2 -10L2 3 Q2 9 2 15 L2 32 Q2 36 7 43 T6 60" stroke="#be9b72" stroke-width="3" fill="none"/>
+<rect x="0.5" y="16" width="3" height="16" fill="#634f48"/>
+<path d="M-40 43L40 51" stroke="#333730" stroke-width="2" stroke-dasharray=".5 .22"/>
+<rect x="-20" y="6.5" width="16" height="7" fill="#a95c41" stroke="#743e30" stroke-width=".3"/><rect x="-28" y="33.5" width="20" height="7" fill="#a95c41" stroke="#743e30" stroke-width=".3"/><rect x="6" y="32" width="18" height="6" fill="#a95c41" stroke="#743e30" stroke-width=".3"/><rect x="8" y="40.5" width="30" height="5" fill="#a95c41" stroke="#743e30" stroke-width=".3"/><rect x="-31.5" y="50.5" width="27" height="7" fill="#a95c41" stroke="#743e30" stroke-width=".3"/>
+
+<path d="M-2 2L-1.8 10L-1.65 13" stroke="#3b4541" stroke-width=".65" fill="none"/>
+<circle cx="-3" cy="4" r="2.42" fill="#32644b"/>
+<path d="M-1 -1L0 1L1 -1Z" fill="#0e2521"/>
+</g>
+<rect x="70" y="60" width="560" height="490" fill="url(#grid)"/>
+<g font-size="13"><text x="70" y="573" text-anchor="middle">-40</text><text x="140" y="573" text-anchor="middle">-30</text><text x="210" y="573" text-anchor="middle">-20</text><text x="280" y="573" text-anchor="middle">-10</text><text x="350" y="573" text-anchor="middle">0</text><text x="420" y="573" text-anchor="middle">10</text><text x="490" y="573" text-anchor="middle">20</text><text x="560" y="573" text-anchor="middle">30</text><text x="630" y="573" text-anchor="middle">40</text><text x="50" y="65" text-anchor="end">60</text><text x="50" y="135" text-anchor="end">50</text><text x="50" y="205" text-anchor="end">40</text><text x="50" y="275" text-anchor="end">30</text><text x="50" y="345" text-anchor="end">20</text><text x="50" y="415" text-anchor="end">10</text><text x="50" y="485" text-anchor="end">0</text><text x="50" y="555" text-anchor="end">-10</text></g>
+<text x="70" y="38" font-size="15" letter-spacing="2">N ↑   /   METRES</text><text x="630" y="38" font-size="15" text-anchor="end">Twin peaks ↗</text>
+<g transform="translate(350,480)"><circle r="10" fill="#152b28"/><text y="4" fill="white" font-size="12" text-anchor="middle">1</text></g><g transform="translate(329,452)"><circle r="10" fill="#152b28"/><text y="4" fill="white" font-size="12" text-anchor="middle">2</text></g><g transform="translate(338.45,389)"><circle r="10" fill="#152b28"/><text y="4" fill="white" font-size="12" text-anchor="middle">3</text></g><g transform="translate(364,312)"><circle r="10" fill="#152b28"/><text y="4" fill="white" font-size="12" text-anchor="middle">4</text></g><g transform="translate(266,410)"><circle r="10" fill="#152b28"/><text y="4" fill="white" font-size="12" text-anchor="middle">5</text></g><g transform="translate(455,235)"><circle r="10" fill="#152b28"/><text y="4" fill="white" font-size="12" text-anchor="middle">6</text></g><g transform="translate(560,130)"><circle r="10" fill="#152b28"/><text y="4" fill="white" font-size="12" text-anchor="middle">7</text></g>
+<text x="670" y="110" font-size="58" font-weight="bold">1900</text>
+<text x="670" y="166" font-size="18">1    /    Camera · 1.6 m / 28 mm</text><text x="670" y="206" font-size="18">2    /    Oak</text><text x="670" y="246" font-size="18">3    /    Stone wall end</text><text x="670" y="286" font-size="18">4    /    Iron bridge</text><text x="670" y="326" font-size="18">5    /    Textile works</text><text x="670" y="366" font-size="18">6    /    Terraces</text><text x="670" y="406" font-size="18">7    /    Railway</text>
+<path d="M670 488v8h70v-8" stroke="#193b37" stroke-width="3" fill="none"/><text x="753" y="501">10 m</text>
+<text x="670" y="542" font-size="14">Concept plan · local coordinates</text></svg>
