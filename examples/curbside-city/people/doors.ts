@@ -5,7 +5,7 @@
  * in, move the stick and they are off.
  */
 import * as THREE from 'three/webgpu';
-import { clipOfPoses, type AnimCharacter, type AnimPose, type AnimSkeleton, type AnimSpot, type AnimTarget } from '../../../src/animation/index';
+import { clipOfPoses, type AnimCharacter, type AnimPose, type AnimSkeleton, type AnimSource, type AnimSpot, type AnimTarget } from '../../../src/animation/index';
 import { humanoidDims, HumanoidPoser, type HumanoidBone, type PoseKey } from '../../../src/assets/humanoid/index';
 import { CarDoor, doorOf, type DoorPlace, type Side } from './carDoor';
 
@@ -172,7 +172,7 @@ export function groundIn(m: THREE.Matrix4, ground: number, x: number, z: number)
 
 /** What the body does while this moves it. */
 interface Body {
-  readonly character: AnimCharacter;
+  readonly character: AnimCharacter<AnimSource>;
   /** Into the seat or up out of it through the left door or the right; or on its feet. */
   board(side: Side, up: boolean): void;
   feet(speed: number): void;
@@ -469,7 +469,7 @@ export class InAndOut {
   }
 
   /** The last of the way into the seat begins here. */
-  private begins(c: AnimCharacter): void {
+  private begins(c: AnimCharacter<AnimSource>): void {
     const at = this.local(this.car!, c.x, c.y, c.z);
     this.from.yaw = wrap(c.yaw - this.facing(0));
     this.from.x = at.x;

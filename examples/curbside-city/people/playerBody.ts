@@ -5,9 +5,10 @@
  * push, and nothing jumps from one thing to the next: from a fall, a climb, a seat, back onto the feet.
  */
 import * as THREE from 'three/webgpu';
-import { AnimCharacter, AnimLibrary, Animator, type AnimDriver, type AnimGraph, type AnimPose } from '../../../src/animation/index';
+import { AnimCharacter, AnimLibrary, Animator, type AnimDriver, type AnimGraph, type AnimPose, type AnimSource } from '../../../src/animation/index';
 import { CarDoor } from './carDoor';
 import { AT_REST, boardClips, InAndOut, smooth, type Car } from './doors';
+import { canMotionMatchLibrary, PlayerMotionSource } from './playerMotion';
 import { Shove } from './shove';
 import { BODY, bodySkeleton } from './skeleton';
 import { PEOPLE_RUN_SPEED, PEOPLE_WALK_SPEED } from '../peopleSpec';
@@ -117,7 +118,7 @@ class Led implements AnimDriver {
   lift = 0;
   private bones: (THREE.Object3D | null)[] = [];
   private of: THREE.Object3D | null = null;
-  constructor(private readonly body: AnimCharacter) {}
+  constructor(private readonly body: AnimCharacter<AnimSource>) {}
 
   /** Bones where they are now. */
   look(rig: THREE.Object3D): void {
@@ -171,8 +172,9 @@ export function playerLibrary(model: THREE.Object3D, clips: readonly THREE.Anima
 }
 
 export class PlayerBody {
-  readonly character: AnimCharacter;
+  readonly character: AnimCharacter<AnimSource>;
   readonly animator: Animator<Params>;
+  readonly motionSource: PlayerMotionSource | null;
   private readonly bones: readonly (THREE.Object3D | null)[];
   private readonly led: Led;
   /** Whether it has been seen since it was last put somewhere. */
@@ -216,9 +218,18 @@ export class PlayerBody {
    * `model` stands in the scene by itself. `tread`: how high somebody stands at a place, `underfoot`: the same for a
    * shoe, with the kerbs. `door`: the one that opens, if the game keeps it.
    */
-  constructor(readonly model: THREE.Object3D, library: AnimLibrary, readonly tread: (x: number, z: number) => number, underfoot: (x: number, z: number) => number, door = new CarDoor(new THREE.MeshBasicNodeMaterial())) {
+  constructor(
+    readonly model: THREE.Object3D,
+    library: AnimLibrary,
+    readonly tread: (x: number, z: number) => number,
+    underfoot: (x: number, z: number) => number,
+    door = new CarDoor(new THREE.MeshBasicNodeMaterial()),
+    options: { motionMatch?: boolean } = {},
+  ) {
     this.animator = new Animator(library, GRAPH);
-    this.character = new AnimCharacter(this.animator, { body: BODY, groundAt: underfoot });
+    const useMatch = (options.motionMatch ?? true) && canMotionMatchLibrary(library);
+    this.motionSource = useMatch ? new PlayerMotionSource(this.animator, library) : null;
+    this.character = new AnimCharacter(this.motionSource ?? this.animator, { body: BODY, groundAt: underfoot });
     this.bones = library.skeleton.bind(model);
     this.led = new Led(this.character);
     this.cars = new InAndOut(door);
@@ -239,6 +250,7 @@ export class PlayerBody {
     c.tipLeft = tipLeft;
     c.twist = twist;
     c.look(null);
+    this.motionSource?.softSuspend();
     this.state = 'door';
   }
 
@@ -257,6 +269,7 @@ export class PlayerBody {
     c.look(null);
     this.rests();
     this.fresh = false;
+    this.motionSource?.softSuspend();
     this.state = 'door';
   }
 
@@ -410,6 +423,7 @@ export class PlayerBody {
     }
     this.state = 'led';
     this.rising = 0;
+    this.motionSource?.softSuspend();
     c.carry(s);
     c.update(dt);
   }
@@ -456,6 +470,7 @@ export class PlayerBody {
         c.glide(s, Math.max(0.36, gap / 8));
       }
       c.look(null);
+      this.motionSource?.softSuspend();
       this.state = 'seat';
     }
     if (!c.gliding) c.carry(s);
@@ -471,6 +486,7 @@ export class PlayerBody {
       c.look(null);
       c.ride(null, 0);
       c.feet = true;
+      this.motionSource?.softSuspend();
     }
     this.coming += dt;
     const way = Math.atan2(dx, dz), v = Math.min(RUNS_UP, 2 + 24 * this.coming, 2.5 + 5 * (far - MOUNTS));
@@ -587,8 +603,11 @@ export class PlayerBody {
     if (this.rising > 0) this.rising = Math.max(0, this.rising - dt / 0.85);
     // As it is seen to go: somebody who runs into a wall stands there.
     const k = 1 - Math.exp(-dt / 0.03), ox = this.vx, oz = this.vz;
-    this.vx += ((this.at.x - this.drawn.x) / dt - this.vx) * k;
-    this.vz += ((this.at.z - this.drawn.z) / dt - this.vz) * k;
+    const rawVx = (this.at.x - this.drawn.x) / dt;
+    const rawVz = (this.at.z - this.drawn.z) / dt;
+    this.vx += (rawVx - this.vx) * k;
+    this.vz += (rawVz - this.vz) * k;
+    const rawSpeed = Math.hypot(rawVx, rawVz);
     const speed = Math.hypot(this.vx, this.vz), goes = speed > STILL && on !== 'kneel', way = goes ? Math.atan2(this.vx, this.vz) : now.yaw;
     const acting = a.state('act') !== 'none' && a.state('act') !== 'stagger', used = now.aims || acting || (this.holds !== undefined && now.hold !== this.holds);
     this.idle = used ? 0 : this.idle + dt;
@@ -621,6 +640,11 @@ export class PlayerBody {
     a.set('pace', this.back ? -pace : pace);
     // The lean: into what changes the way, and with a push until it is caught.
     const sn = Math.sin(s.yaw), cs = Math.cos(s.yaw), ax = (this.vx - ox) / dt, az = (this.vz - oz) / dt, soft = 1 - Math.exp(-dt / 0.09);
+    if (this.motionSource) {
+      const eligible = on === 'ground' && this.rising <= 0 && !this.back && this.cars.step === 'none';
+      const turnRate = wrap(s.yaw - c.yaw) / dt;
+      this.motionSource.setIntent(rawVx, rawVz, turnRate, on === 'ground' ? rawSpeed : 0, eligible);
+    }
     const firm = on === 'ground' && this.rising <= 0 ? LEAN : 0;
     this.lead += (limit((ax * sn + az * cs) * firm, MOST_LEAN) - this.lead) * soft;
     this.side += (limit((ax * cs - az * sn) * firm, MOST_LEAN) - this.side) * soft;

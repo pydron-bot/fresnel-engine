@@ -3722,7 +3722,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     let library = playerLibraries.get(name);
     if (!library) playerLibraries.set(name, (library = playerLibrary(sk, charAssets.getAnimations(name))));
     playerBody?.dispose();
-    playerBody = new PlayerBody(sk, library, treadHeight, (x, z) => Math.max(footHeight(x, z), visualParity.island.laid.underfoot(x, z)), playerDoor);
+    playerBody = new PlayerBody(sk, library, treadHeight, (x, z) => Math.max(footHeight(x, z), visualParity.island.laid.underfoot(x, z)), playerDoor, { motionMatch: urlParams.get('motion') !== '0' });
     playerModel?.removeFromParent();
     sk.visible = false;
     scene.add(sk);
