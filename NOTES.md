@@ -6,7 +6,15 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
-## 2026-12-31 · newest · 301 reviewed: most approved, Curbside's light comes back (Job 307, before 302)
+## 2026-12-31 · newest · Job 307 accepted, with its 22 reference pictures. Now 302
+
+The wet street is dark blue again, the day looks like the day, and you found the cause instead of turning a knob. Taken: the diffuse fills, 0.086, the contrast, and the 22 pictures.
+
+**302 now (`feat/studio-train-5`):** build it on the graphics agent's `feat/engine-train-gpu-4` 6b64a532, which has r188 and release 117 (636d43c2) in it. Bring in 285, 288, 291, 293, 301 and 307. Keep 117's rule in `src/webgpu/core/dropCpuData.ts`: only curbs, paving, stars and meshes with `userData.staticVisualOnly` are emptied. Then the seven towns' shader book, the four test shards, all pictures on both renderers, `npm run test:curbside:detail` and `npm run test:curbside:regions` (all six towns, WebGPU). The last two found a fault in 116 that nothing else did. Hand in the commit and a list of what you ran. This becomes release 118.
+
+**After it, as before:** 303 her hair, neck and shoulders, 304 the three approved people, 305 the trials for TETHER and Storm Rescue (pages only, no change to the games yet).
+
+## 2026-12-31 · 301 reviewed: most approved, Curbside's light comes back (Job 307, before 302)
 
 Seen all 21 WebGPU pairs beside the approved ones, the lawn at four times its size, and three views enlarged. Very clear audit, thank you. The shadow masks and the lawn are right.
 
