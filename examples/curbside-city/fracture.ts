@@ -102,7 +102,19 @@ export class CurbsideFracture {
     )
       return false;
     for (const [i, k] of kinds.entries()) {
-      const pool = new Pool(k, meshes[i]!.geometry.clone(), this.phone);
+      const geo = meshes[i]!.geometry.clone();
+      // Normalize GLB vertex color to Float32x3 so it shares one WebGPU pipeline with other vertex-colored instanced meshes.
+      const colAttr = geo.getAttribute('color');
+      if (colAttr && !(colAttr.array instanceof Float32Array && colAttr.itemSize === 3)) {
+        const out = new Float32Array(colAttr.count * 3);
+        for (let v = 0; v < colAttr.count; v++) {
+          out[v * 3] = colAttr.getX(v);
+          out[v * 3 + 1] = colAttr.getY(v);
+          out[v * 3 + 2] = colAttr.getZ(v);
+        }
+        geo.setAttribute('color', new THREE.BufferAttribute(out, 3));
+      }
+      const pool = new Pool(k, geo, this.phone);
       this.scene.add(pool.mesh);
       this.pools.set(k, pool);
     }

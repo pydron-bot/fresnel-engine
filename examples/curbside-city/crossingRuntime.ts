@@ -68,6 +68,8 @@ const OUTWARD = 0.3;
 const GOING_BACK_AFTER = 1;
 /** ...or at once this near its end, m. */
 const NO_TIME_WITHIN = 80;
+/** ...or, however slowly, once they are this much nearer its end than they have been, m. */
+const CREPT_BACK = 25;
 /** From this far off nobody sees a road's end, m; and how fast the view there shuts and opens, m/s. */
 const CLEAR = 1300;
 const OPENS = 260;
@@ -232,7 +234,7 @@ export class Crossing {
   goOn(world: WorldId): void {
     this.phase = 'roam';
     this.from = world;
-    this.outward = this.vx = this.vz = 0;
+    this.outward = this.vx = this.vz = this.inmost = 0;
     this.wasX = NaN;
     this.out = 0;
     this.level = this.bank(0);
@@ -258,6 +260,7 @@ export class Crossing {
     const known = this.since > 0 && !Number.isNaN(this.wasX) && Math.hypot(p.x - this.wasX, p.z - this.wasZ) < this.since * FASTEST;
     this.vx = known ? (p.x - this.wasX) / this.since : 0;
     this.vz = known ? (p.z - this.wasZ) / this.since : 0;
+    if (!known) this.inmost = 0;
     this.wasX = p.x;
     this.wasZ = p.z;
     this.since = 0;
@@ -273,14 +276,16 @@ export class Crossing {
     this.going(p, dt);
     // (Paused, nobody is going anywhere.)
     const vx = dt > 0 ? this.vx : 0, vz = dt > 0 ? this.vz : 0;
-    if (this.from && Math.hypot(vx, vz) > DRIVING) {
+    if (this.from) {
       const back = roads.find((r) => r.to === this.from);
-      const w = back && wayOut(back, p.x, p.z, vx, vz, this.back);
+      // (Where they were seen last: a step to somewhere else is only known to be one with the next look.)
+      const w = back && wayOut(back, this.wasX, this.wasZ, vx, vz, this.back);
+      if (w) this.inmost = Math.max(this.inmost, w.left);
       // Neither across the road nor a car spun round by a rail, whose nose points back while it slides on: a phone had
       // the town just left built again behind it for that, on top of the one it was in and the one it drove to.
-      this.outward = w && w.coming && w.along > OUTWARD ? this.outward + dt : 0;
-      if (!back || this.outward >= GOING_BACK_AFTER || (this.outward > 0 && w!.off === 0 && w!.left < NO_TIME_WITHIN)) this.from = null;
-    } else this.outward = 0;
+      this.outward = w && Math.hypot(vx, vz) > DRIVING && w.coming && w.along > OUTWARD ? this.outward + dt : 0;
+      if (!w || this.outward >= GOING_BACK_AFTER || (w.off === 0 && ((this.outward > 0 && w.left < NO_TIME_WITHIN) || this.inmost - w.left > CREPT_BACK))) this.from = null;
+    }
     // (`from`: just come from there, and still on its road.)
     const begun = road.begun(), ahead = roadAhead(roads, p.x, p.z, vx, vz, begun, this.from, this.ahead);
     const to = (free ?? !this.d.busy()) && ahead.road ? ahead.road.to : null;
@@ -294,6 +299,8 @@ export class Crossing {
   }
   /** How long they have been driving back out by the road they came in on, s. */
   private outward = 0;
+  /** The farthest from its end they have been since, m. */
+  private inmost = 0;
   private readonly back: WayOut = { left: 0, off: 0, coming: false, sure: false, maybe: false, along: 0 };
   private readonly ahead: Ahead = { road: null, street: false, sure: false, left: 0, nearest: 0 };
   /** Where they have been making for since, and for how long, s. */

@@ -274,7 +274,157 @@ Page: `examples/features/world-roads/`. What it takes to do this in a whole game
 
 ### A desk for sound
 
-[Effects and 3D sound](guides/sound.md) · [Detailed notes](details/sound.md)
+**`Mixer`** is a mixing desk. Channels can gather in groups and groups in groups. Every one has a volume, a side, mute,
+solo and a rack for effects, and can send a part of itself to other groups. Try it on the page
+[Sound studio](https://deeek.org/fresnel-engine/features/sound-studio/index.html).
+
+```ts
+const mixer = new Mixer(context, context.destination, {
+  channels: { score: { into: 'music' }, radio: { into: 'music' }, engine: 1, rain: 0.6 },
+  groups: { music: 0.8 },
+});
+sound.connect(mixer.channel('engine'));
+
+// Less of what drones, and a band that steps back only while there is too much of it.
+mixer.rackOf('engine').add(new Equalizer(context, [
+  { kind: 'low cut', hz: 45, slope: 24 },
+  { kind: 'bell', hz: 320, gain: -5 },
+  { kind: 'bell', hz: 2400, follow: { above: -24, most: 6 } },
+]));
+// The music makes room for the engine, and comes back.
+mixer.rackOf('music').add(new Compressor(context, { threshold: -30, ratio: 4, release: 0.35, side: mixer.tap('engine') }));
+// The whole mix, louder but never over -1 dB.
+mixer.rack.add(new Limiter(context, { gain: 4, ceiling: -1 }));
+```
+
+| Effect | What for |
+| --- | --- |
+| `Equalizer` | Up to eight bands: `bell`, `low shelf`, `high shelf`, `low cut`, `high cut` (12, 24 or 48 dB an octave) and `notch`. `follow` makes a bell or a shelf step back by itself. |
+| `Compressor` | Evens out loud and quiet. `side` listens to another sound, `mix` leaves some of it as it was, `ahead` sees peaks coming. |
+| `Gate`, `Expander` | Hiss and rumble between the sounds: gone, or quieter. |
+| `Limiter` | Nothing gets over its ceiling, between the samples either. The sound comes about 4 ms later. |
+| `TransientShaper` | Sharper or softer strokes, longer or drier ones. |
+| `ThreeBands` | Low, middle and high compressed each by itself, for a whole mix. |
+| `Reverb` | A room: made in code from its length and brightness, or from a recording (`impulse`). |
+| `Delay` | Echoes, by seconds or in `beats` of the music's `bpm`, on one side or from side to side. |
+| `Chorus`, `Flanger`, `Phaser`, `Tremolo` | What sways: thicker, a jet passing over, wandering notches, louder and quieter or from side to side. |
+| `Drive`, `Tape`, `Crusher` | Dirt: warm to broken, a worn tape machine, an old game. |
+| `PitchShift` | Higher or lower at the same speed, up to two octaves. |
+| `StereoWidth`, `Sweep` | Narrower or wider with the lows in the middle; a filter that moves. |
+
+A rack takes them in any order: `add(effect, place)`, `move`, `turn(effect, false)`, `remove`. What is off isn't in the
+chain and costs nothing. Every change is a short crossfade, and every knob (`equalizer.band(1, { gain: -3 })`,
+`compressor.set({ ratio: 6 })`) glides, so nothing clicks. Anything with an `input`, an `output` and `dispose()` fits in
+beside them.
+
+For a room that many sounds share, give a group a `Reverb` with `mix: 1` and send to it:
+`mixer.setSend('engine', 'hall', 0.3)`. That costs one reverb, not one a sound.
+
+**`SoundDesk`** has the whole desk as data (`desk.state` is plain JSON) and moves it while the game runs:
+
+```ts
+const desk = new SoundDesk(mixer, {
+  strips: { engine: { rack: [{ id: 'tone', effect: 'sweep', settings: { hz: 4000 } }] } },
+}, {
+  // Snapshots say only what is different. What they leave out stays.
+  menu: { strips: { music: { volume: 0.5, rack: SOUND_CHAINS.nextRoom }, engine: { volume: 0 } } },
+  tunnel: { strips: { engine: { rack: SOUND_CHAINS.tunnel }, rain: { volume: 0 } } },
+}, phone ? 'low' : 'high');
+
+desk.go('tunnel', 0.8); // softly, in 0.8 s; desk.go('') comes back
+desk.follow('engine/tone/hz', () => car.speed, [[0, 900], [50, 9000]]); // m/s to Hz
+desk.play('music/volume', [[0, 0.8], [2, 0.2], [6, 0.8]]); // a curve over time
+function eachFrame(dt: number) {
+  desk.step(dt);
+}
+```
+
+`SOUND_CHAINS` has `telephone`, `radio`, `megaphone`, `underWater`, `tunnel` and `nextRoom` ready. `EFFECTS` lists every
+effect with its knobs, their ends and units, for an editor. On `'low'` no more than two reverbs run at once, whatever the
+desk asks for, and rooms are shorter.
+
+**`SoundMeter`** listens at one point. Call `read()` once a frame for level, peak, true peak, loudness (LUFS) and width,
+and `readSpectrum()` for a picture. `measureSoundCost((context) => new Limiter(context))` says what share of a processor
+core an effect takes on this device.
+
+**Recipe: a mix that isn't mud**
+
+1. Give each kind of sound a channel, and what belongs together a group.
+2. Cut the lows of everything that isn't a bass, a drum or an engine: `low cut` at 100 to 200 Hz.
+3. Where two sounds are in each other's way, take 3 to 5 dB off one of them there (often 200 to 500 Hz) rather than
+   turning the other up.
+4. Let the music step back for what matters now, with `side` or with `mixer.duck`.
+5. Watch `integrated` on a meter at `mixer.output` over a minute of play. About -16 LUFS suits a phone's loudspeaker,
+   about -23 a living room.
+
+`Gate`, `Expander`, `Limiter`, `TransientShaper`, `Flanger`, `Crusher`, `PitchShift` and a compressor with `side` or `ahead` run in an `AudioWorklet`, which
+browsers have only on `https` pages and `localhost`. Elsewhere, and until their code is loaded, sound goes past them
+unchanged; `await effect.ready` tells which. The other effects are the browser's own nodes.
+
+### A place that lives by ear
+
+`LivingSound` (`fresnel-engine/experimental`) fills a `SoundSpace` with what is there: animals, foliage, roofs that rain falls on, a town
+far off. You say where they are; the hour, the warmth, the wind and the rain say what is heard. All of it is made in code.
+
+```ts
+import { SoundSpace } from 'fresnel-engine';
+import { LivingSound } from 'fresnel-engine/experimental';
+
+const space = new SoundSpace(audio, out), living = new LivingSound(space, { voices: phone ? 6 : 12, seed: 7 });
+living.place.add('blackbird', 24, 7, -12);
+living.place.add('treeFrog', 9, 0.4, 5);
+living.addFoliage('pine', -26, -6, 9); // broadleaf, grass, reeds
+living.addRoof('tin', 14, 24, 3); // leaves, water; 'ground' without a place goes along with the ear
+living.addTown(0, -900);
+await living.prepare(); // while loading, or each sound is made when it is first heard
+
+Object.assign(living.state, { hour: 5.4, sunrise: 6, sunset: 20, warmth: 14, wind: 3, rain: 0 }); // each frame
+living.step(dt);
+space.frame(dt);
+
+living.place.disturb(x, z, 40); // a shot: all within 40 m fall silent for a while
+living.umbrella(true);
+```
+
+Birds wake one after the other, from 48 minutes before sunrise. Crickets chirp by the warmth (Dolbear's law) and not at all below 9 °C.
+Frogs answer the one beside them. Whoever runs is noticed from afar, whoever walks only close by; the nearest animals start again last.
+Gusts travel with the wind, so each tree speaks when they reach it. Page: `examples/features/living-sound/`.
+### A mix that listens
+
+With a hundred sounds in a street, the one that matters drowns. `ListeningMix` (`fresnel-engine/experimental`) is told how loud each
+really is, in decibels, and how much it matters. It keeps a window on that, as the ear does, gives the voices of a `SoundSpace` to
+what is heard best, and makes room for what one should notice.
+
+```ts
+import { SoundSpace } from 'fresnel-engine';
+import { Ears, ListeningMix, OutletStage, SoundRing } from 'fresnel-engine/experimental';
+
+const last = new OutletStage(audio, audio.destination, 'headphones'); // or 'phone', 'speakers'
+const ears = new Ears(audio, last.input), space = new SoundSpace(audio, ears.input, { voices: 30, loops: 30 });
+const mix = new ListeningMix(space, { voices: 26, outlet: 'headphones' }), ring = new SoundRing();
+mix.onLoud = (level, at) => ears.hit(level, at);
+
+const fan = mix.add({ buffer: hum, x: 8, y: 3, z: 0, loud: 57, loop: true });
+const phone = mix.add({ buffer: bell, x: -7, z: 14, loud: 63, loop: true, matters: 0.85, about: 'phone' });
+mix.add({ buffer: boom, x: 30, z: 5, loud: 146, far: 900, matters: 1, about: 'blast' });
+
+mix.step(dt); // each frame, once the ear is written
+ears.step(dt);
+space.frame(dt);
+ring.draw(mix.signs());
+```
+
+`loud` is what a meter would show `near` meters away (default 3): 40 a quiet room, 60 talk, 75 a car going by, 95 a siren, 130 and more a
+blast. How loud the file was made doesn't matter. From `matters` 0.6 on the others step back, by 15 dB at most.
+
+- **A blast** comes as late as sound needs to arrive. The rest steps back just before it, and comes back over some seconds.
+- **`Ears`**: from 116 dB on they ring and the world is dull for a while. `ears.ringing = 0` turns the ringing off: offer that, some
+  people have it all the time. `ears.place = 'water'`, `'helmet'` or `'car'` is how it sounds in there; what is inside with you goes to
+  `ears.inside`.
+- **`OutletStage`** makes the mix for what it is heard with. For a phone it takes out the lowest notes and puts in their overtones.
+- **`SoundRing`** shows from where a sound comes, for those who don't hear it.
+
+Page: `examples/features/listening-mix/`.
 
 ### 3D sound
 

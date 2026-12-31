@@ -1,8 +1,9 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-opening>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <style>html[data-opening] :is(button, input, select, textarea) { visibility: hidden !important }</style>
     <link rel="icon" href="data:," />
     <title>Town designer · Fresnel Studio</title>
     <link rel="stylesheet" href="./towns/design.css" />
@@ -95,7 +96,7 @@
         ><label>Z <input id="z" aria-label="Position Z" type="number" step=".5" /></label>
       </div>
     </section>
-    <footer><span role="status" id="status"></span><span id="saved"></span></footer>
+    <footer><span role="status" id="status">Opening town…</span><span id="saved"></span></footer>
     <dialog>
       <form method="dialog">
         <h2>Town file</h2>

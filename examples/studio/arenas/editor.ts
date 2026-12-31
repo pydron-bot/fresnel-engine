@@ -217,5 +217,7 @@ export function mount({ st, plan, preview }: Host) {
       if (kind === 'watch') u.searchParams.set('watch', '1');
       if (!window.open(u, 'tether-playtest')) say('Allow pop-ups to open the game.');
     });
+  // Studio phone links land on the touch plan once its tools and the host map are ready.
+  if (new URLSearchParams(location.search).get('tools') === '1') launch.click();
 }
 mount((window as unknown as { __editor: Host }).__editor);

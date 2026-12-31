@@ -57,21 +57,8 @@ const loadMeshopt = async (): Promise<MeshPacker | undefined> => {
 
 const loadKtx2 = async (): Promise<TexturePacker | undefined> => {
   if (!wantKtx2) return undefined;
-  try {
-    const modName = 'ktx2-encoder';
-    const mod = await import(/* @vite-ignore */ modName);
-    const encodeToKTX2 = (mod as { encodeToKTX2?: (data: Uint8Array, o: unknown) => Promise<Uint8Array> }).encodeToKTX2;
-    if (typeof encodeToKTX2 !== 'function') return undefined;
-    return {
-      id: 'ktx2-encoder-auto-v1',
-      async pack(picture, opts) {
-        return await encodeToKTX2(picture, { isSRGB: opts.color, isNormalMap: opts.normal, generateMipmaps: true });
-      },
-    };
-  } catch {
-    console.warn('[asset-pipeline] ktx2-encoder not installed: textures stay embedded as-is (install ktx2-encoder to enable KTX2 encoding)');
-    return undefined;
-  }
+  const { ktx2 } = await import('./assets/texture.mjs');
+  return ktx2;
 };
 
 const files: string[] = [];

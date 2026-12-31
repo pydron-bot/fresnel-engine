@@ -26,6 +26,7 @@ export interface PictureSurface {
   textures: Partial<Record<MapName, T.Texture>>;
   /** Local meters spanned by the model's UVs, or zero for shelf projection. */
   uvMeters: number;
+  bakedChart?: N;
 }
 
 export function copyRecipe(r: MaterialRecipe, f: Finish): MaterialRecipe {
@@ -90,7 +91,7 @@ export function paint(
   height: N,
 ) {
   const { finish: f, textures, uvMeters } = surface;
-  const p = turn(uvMeters ? uv().mul(abs(modelScale.x).mul(uvMeters).div(tile)) : metric, f.rotation);
+  const p = surface.bakedChart ?? turn(uvMeters ? uv().mul(abs(modelScale.x).mul(uvMeters).div(tile)) : metric, f.rotation);
   const sample = (key: MapName): N => (textures[key] ? texture(textures[key]!, p) : undefined);
   const orm = sample('orm'),
     albedo = sample('color'),

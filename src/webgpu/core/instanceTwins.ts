@@ -38,7 +38,7 @@ export interface BuiltState {
   updateNodes: object[]; updateBeforeNodes: object[]; updateAfterNodes: object[];
   observer: unknown; hardwareClipping: boolean; transforms: unknown[]; usedTimes: number;
 }
-interface RenderObject { object: THREE.Mesh; material: THREE.Material; geometry?: THREE.BufferGeometry; getCacheKey(): number }
+interface RenderObject { object: THREE.Mesh; material: THREE.Material; geometry?: THREE.BufferGeometry; scene?: THREE.Scene; getCacheKey(): number }
 interface Nodes {
   get(o: object): { nodeBuilderState?: BuiltState };
   nodeBuilderCache: Map<unknown, BuiltState>;
@@ -418,7 +418,7 @@ export function twinState(state: BuiltState, from: THREE.InstancedMesh, to: THRE
 }
 
 /** Everything three goes by, but for which mesh it is; and what that covered for: the parts a mesh may lack. */
-function twinKey(r: RenderObject, isWebGPU: boolean, shape: string | null, stripUv = false): string {
+function twinKey(r: RenderObject, isWebGPU: boolean, shape: string | null, stripUv = false, sceneEnv: THREE.Texture | null = null): string {
   const { object, material } = r;
   const inst = object as THREE.InstancedMesh;
   const { uuid } = object;
@@ -438,10 +438,12 @@ function twinKey(r: RenderObject, isWebGPU: boolean, shape: string | null, strip
   const isPbr = matProps.isMeshStandardNodeMaterial === true || matProps.isMeshStandardMaterial === true
     || matProps.isMeshPhysicalNodeMaterial === true || matProps.isMeshPhysicalMaterial === true;
   const savedNums: [string, number][] = [];
+  const swapEnv = shape !== null && isPbr && matProps.envMap == null && sceneEnv !== null;
   let key: number;
   object.uuid = '';
   if (isShadow) object.receiveShadow = false;
   if (swapped) swapped.customProgramCacheKey = () => '';
+  if (swapEnv) matProps.envMap = sceneEnv;
   // Neither WGSL/GLSL nor pipeline descriptors depend on index buffers.
   if (savedIdx) geom!.index = null;
   if (savedUv !== undefined) delete attrs!.uv;
@@ -473,6 +475,7 @@ function twinKey(r: RenderObject, isWebGPU: boolean, shape: string | null, strip
     if (isShadow) object.receiveShadow = savedReceiveShadow;
     // (Its own would have been a reason not to share: `materialShape`.)
     if (swapped) delete swapped.customProgramCacheKey;
+    if (swapEnv) matProps.envMap = null;
     if (savedIdx) geom!.index = savedIdx;
     if (savedUv !== undefined) attrs!.uv = savedUv;
     for (const [prop, val] of savedNums) matProps[prop] = val;
@@ -627,14 +630,15 @@ export function shareInstanceBuilds(renderer: THREE.WebGPURenderer, check?: (our
     if (this.get(r).nodeBuilderState !== undefined || (useAsync && isInst && !isWebGPUBackend)) return original.call(this, r, useAsync);
     const cacheKey = this.getForRenderCacheKey(r);
     if (this.nodeBuilderCache.has(cacheKey)) return original.call(this, r, useAsync);
-    const shape = Array.isArray(r.material) ? null : materialShape(r.material);
+    const sceneEnv = r.scene?.environment ?? null;
+    const shape = Array.isArray(r.material) ? null : materialShape(r.material, sceneEnv);
     if (!isInst && !eligibleStatic(r, shape)) return original.call(this, r, useAsync);
     if (isInst) freeWithMesh?.(r.object as THREE.InstancedMesh);
     if (isInst && isWebGPUBackend) stabilizeInstances(r.object as THREE.InstancedMesh);
-    const key = twinKey(r, !!isWebGPUBackend, shape);
+    const key = twinKey(r, !!isWebGPUBackend, shape, false, sceneEnv);
     const geom = r.geometry ?? r.object.geometry;
     const hasUv = !!geom?.attributes?.uv;
-    const keyNoUv = shape !== null && hasUv ? twinKey(r, !!isWebGPUBackend, shape, true) : key;
+    const keyNoUv = shape !== null && hasUv ? twinKey(r, !!isWebGPUBackend, shape, true, sceneEnv) : key;
     let known = first.get(key);
     let viaNoUv = false;
     if (!known && keyNoUv !== key) {

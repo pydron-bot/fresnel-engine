@@ -166,6 +166,8 @@ export interface GameSkyOptions {
   lightning?: { rate?: number | 'auto'; groundAt?: (x: number, z: number) => number; seed?: number };
   /** 6.19 — snow in the air, 0..1 (hazier, whiter light; the falling flakes are `WeatherSystem`'s). */
   snow?: number;
+  /** Add comets, meteors and contrail meshes to the scene (default true; disable on phone top-down views to save pipelines). */
+  skyExtras?: boolean;
 }
 
 const smoothstep = THREE.MathUtils.smoothstep;
@@ -540,7 +542,7 @@ export class GameSky implements PipelineSkySource {
     this.snow = opts.snow ?? 0;
     scene.add(this.lightning.mesh);
     this.contrailRenderer = buildContrailRenderer(NO_DEPTH);
-    scene.add(this.contrailRenderer.mesh, this.contrailRenderer.heads, this.contrailRenderer.aircraft);
+    if (opts.skyExtras !== false) scene.add(this.contrailRenderer.mesh, this.contrailRenderer.heads, this.contrailRenderer.aircraft);
     const pp = new Map<PlanetName, BodyPosition>();
     for (const name of PLANETS) {
       const pos = createBodyPosition();
@@ -574,7 +576,7 @@ export class GameSky implements PipelineSkySource {
 
     this.fog = new THREE.FogExp2(0x9ab0c8, GameSky.BASE_FOG_DENSITY);
 
-    this.atmosphere = buildAtmosphere(scene, NO_DEPTH);
+    this.atmosphere = buildAtmosphere(scene, NO_DEPTH, { skyExtras: opts.skyExtras });
     this.cloudSystem = opts.clouds === false ? null : buildCloudSystem(scene);
     const cs = this.cloudSystem;
     // The part of a bolt in front of the clouds, which the post chain's cloud composite adds back over them.

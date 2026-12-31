@@ -502,3 +502,4 @@ else {
   status('Drag a street or building on the plan. Drag the view to orbit.');
   persist();
 }
+document.documentElement.removeAttribute('data-opening');

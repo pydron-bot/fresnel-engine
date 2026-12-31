@@ -116,7 +116,7 @@ export class CurbsideRampMesh {
     quadGeo.rotateX(Math.PI / 2);
     const n = ramps.length * CHEVRONS;
     const kAttr = new THREE.InstancedBufferAttribute(new Float32Array(Math.max(1, n)), 1);
-    const cmat = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, fog: false });
+    const cmat = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.FrontSide, blending: THREE.AdditiveBlending, fog: false });
     cmat.name = 'curbside-ramp-chevrons';
     const k = attribute('aChevron', 'float');
     // Chevron pointing to +v (the original's glow shape 3).
