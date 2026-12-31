@@ -11,18 +11,17 @@ function observe() {
   window.watchRemoval = (name) => {
     // These labs reuse their visible geometry or pool meshes. Sample the
     // old simulation or resource owner, even if no mesh is detached.
-    const owner = name.startsWith('physics_')
-      ? window.__fresnel.world
-      : name.startsWith('tree-designer_')
-        ? window.__orchard.forest
-        : name.startsWith('scans_')
-          ? window.__scans.splats
-          : name.startsWith('buildings_')
-            ? window.__cottages.sites
-            : null;
-    if (owner) {
-      window.__placeCheck.mark(name, owner);
-      window.hasRemoved = undefined;
+    const owners = {
+      physics: () => window.__fresnel.world,
+      'tree-designer': () => window.__orchard.forest,
+      scans: () => window.__scans.splats,
+      buildings: () => window.__cottages.sites,
+    };
+    const read = owners[name.split('_')[0]];
+    if (read) {
+      const previous = new WeakRef(read());
+      window.__placeCheck.mark(name, previous.deref());
+      window.hasRemoved = () => previous.deref() !== read();
       return;
     }
     let tagged = false;
@@ -48,6 +47,7 @@ const labs = {
     },
   },
   buildings: {
+    query: '&style=cottage&seed=17',
     ready: () => !!window.__cottages?.ready,
     async change(page, out) {
       await page.evaluate(() => document.getElementById('roll').click());
@@ -134,6 +134,7 @@ export const labCases = Object.fromEntries(
           '?tier=phone&backend=' + backend + (backend === 'webgl' ? '&webgl=1' : '') + (lab.query ?? '');
         await page.goto(base + 'features/' + slug + '/index.html' + q, { waitUntil: 'domcontentloaded' });
         await settled(page, lab.ready);
+        if (slug === 'rooms') await page.evaluate(() => document.getElementById('walk').click());
         await page.evaluate(draw);
         const label = backend + ' ' + slug;
         const cold = await sample(tab, label);
@@ -141,10 +142,13 @@ export const labCases = Object.fromEntries(
           await page.evaluate((name) => window.watchRemoval(name), slug + (out ? '_out' : '_back'));
           await lab.change(page, out);
           await page.evaluate(draw);
-          if (!(await page.evaluate(() => window.hasRemoved?.() ?? true)))
+          if (!(await page.evaluate(() => window.hasRemoved())))
             throw Error(label + ' did not retire a scene object');
         }
         await sample(tab, label + ' return', cold);
+      } catch (error) {
+        if (tab.errors.length) console.error(slug, tab.errors.slice(0, 3));
+        throw error;
       } finally {
         await page.close();
       }

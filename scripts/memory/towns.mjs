@@ -77,10 +77,31 @@ export async function towns(browser, base, backend) {
       console.log('Driving to', map);
       await page.evaluate(approach, map);
       await page.keyboard.down('KeyW');
-      await page.waitForFunction((map) => window.curbsidePage.map === map, map, {
-        timeout: 150000,
-        polling: 120,
-      });
+      const since = performance.now();
+      while (true) {
+        const { current, goal, progress, phase, health, going } = await page.evaluate(() => {
+          const p = window.curbsidePage,
+            d = window.curbsideDemo;
+          return {
+            current: p.map,
+            goal: p.next?.map,
+            progress: p.next?.progress,
+            phase: d?.crossing.phase,
+            health: d?.carHealth,
+            going: p.going,
+          };
+        });
+        if (current === map) break;
+        if (tab.errors.length || performance.now() - since > 150000)
+          throw Error(
+            'Road to ' +
+              map +
+              ' stalled ' +
+              JSON.stringify({ current, goal, progress, phase, health, going, errors: tab.errors }),
+          );
+        if (process.env.TRACE_ROAD) console.log(current, phase, goal, progress?.toFixed(2), health, going);
+        await page.waitForTimeout(200);
+      }
       await page.keyboard.up('KeyW');
       await waitForTown(page, map);
       console.log('Arrival', await page.evaluate(() => window.curbsidePage.crossings.at(-1)?.how));

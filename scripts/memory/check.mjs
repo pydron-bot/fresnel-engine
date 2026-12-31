@@ -27,6 +27,12 @@ export async function trackedPage(browser) {
   await page.addInitScript(install);
   const cdp = await page.context().newCDPSession(page);
   const errors = [];
+  if (process.env.TRACE_ROAD) {
+    page.on('pageerror', (e) => console.error(e.stack?.slice(0, 320)));
+    page.on('console', (m) => {
+      if (m.type() === 'error') console.error(m.text().slice(0, 120));
+    });
+  }
   page.on('pageerror', (err) => errors.push(err.message));
   page.on('console', (msg) => {
     if (msg.type() === 'error' && !msg.location().url.endsWith('/favicon.ico'))

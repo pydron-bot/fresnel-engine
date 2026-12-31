@@ -13,7 +13,12 @@ function replace(tier) {
     window.__placeCheck.mark(old.name + '-camera', pipe.camera);
   }
   scene.name = 'probe-' + tier;
-  pipe.resetWorld(scene, camera);
+  const registered = pipe.resetWorld(scene, camera);
+  if (old.name.startsWith('probe-')) {
+    if (!registered.includes(old)) throw Error('Lost a registered prewarm root');
+    window.__fresnel.freeWorld(pipe.renderer, [old, ...registered.filter((r) => r !== old)]);
+  }
+  pipe.registerPrewarm(scene);
   pipe.setQuality(tier);
   for (let i = 0; i < 3; i++) pipe.render(1 / 60);
   if (pipe.tier !== tier || pipe.scene !== scene || pipe.camera !== camera)
@@ -29,6 +34,7 @@ export async function reset(browser, base, backend) {
     });
     const name = await page.evaluate(() => window.__fresnel.pipeline.backendName);
     if (name !== (backend === 'webgl' ? 'WebGL 2' : 'WebGPU')) throw Error('Unexpected renderer ' + name);
+    await page.evaluate(() => window.__fresnel.loop.stop());
     await page.evaluate(replace, 'phone');
     const cold = await sample(tab, backend + ' phone world');
     await page.evaluate(replace, 'low');
