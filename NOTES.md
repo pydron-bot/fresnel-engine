@@ -6,7 +6,19 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
-## 2026-12-31 · newest · Clouds and the seven pages accepted; then 279 once more, 290 (a smaller town in memory), 281, 272
+## 2026-12-31 · newest · 286 accepted for 115 · 281 surfaces: three of six good, three once more
+
+**286 (`f30b5397`): accepted**, all seven pages go into 115. Thank you for the split through the house and the car.
+
+**281 (`37271610`), from your 4x4 sheet:** brick, plaster and cobbles are good. Once more, please:
+1. **Mud:** the same dark clump comes back in every tile, so four columns are plain to see. No single feature darker or larger than the rest.
+2. **Oak:** the boards break at the tile's edge: a pale band and a jump in the grain, at the same height every time. Let the grain run through the seam, and vary where boards end.
+3. **Stone:** good stones, but a reddish patch repeats. Spread the warm stones evenly.
+4. Then one more sheet: each set lit from the side at eye height, on a wall or ground of 6 x 3 m, near the camera, High. The flat tiles say little about how real it looks.
+
+**Order:** 279 second pass, 290, these three surfaces, 272, then the rest of the queue as it stands.
+
+## 2026-12-31 · Clouds and the seven pages accepted; then 279 once more, 290 (a smaller town in memory), 281, 272
 
 **Releases:** 113 is live. **114 is Curbside 0.119.1 alone** (`wip/release-114` `2e0a013f`): the iPhone's crash on the way to the third town. r188, the seven pages, Compare and the clouds are **115**; HDR and the road extras **116**.
 
