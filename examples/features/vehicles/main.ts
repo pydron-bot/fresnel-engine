@@ -136,7 +136,16 @@ const disposables: THREE.BufferGeometry[] = [];
 const labelItems: { el: HTMLDivElement; pos: THREE.Vector3 }[] = [];
 
 function clearSceneGroup(): void {
-  while (rootGroup.children.length) rootGroup.remove(rootGroup.children[0]);
+  // Shared paint and lamp materials survive the swap. Release each mesh's
+  // render object too, or those materials keep the entire old lineup alive.
+  rootGroup.traverse((child) => {
+    if (child instanceof THREE.Mesh) child.dispatchEvent({ type: 'dispose' } as never);
+  });
+  rootGroup.clear();
+  // Three's geometry dispose listener closes over its first render object.
+  // Upload these two small shared shapes afresh when the next car needs them.
+  aoGeo.dispose();
+  lampGeo.dispose();
   while (disposables.length) disposables.pop()!.dispose();
   labelsEl.innerHTML = '';
   labelItems.length = 0;

@@ -328,5 +328,6 @@ await load.done();
 
 (globalThis as { __fresnel?: unknown }).__fresnel = {
   stats: () => ({ backend: info.backendName, frames, draws: renderer.info.render.drawCalls, triangles: renderer.info.render.triangles, solver, note, passed, inside, tick: world.tick, ...world.stats() }),
+  get world() { return world; },
   lab, go, walker: () => yard.walker.position.toArray(), look: (y: number, p: number, d: number) => { yaw = y; pitch = p; far = seen = d; },
 };

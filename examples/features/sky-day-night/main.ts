@@ -7,7 +7,7 @@
  */
 import * as THREE from 'three/webgpu';
 import { EngineLoop } from '../../../src/index';
-import { GamePipeline, GameSky } from '../../../src/webgpu';
+import { GamePipeline, GameSky, freeWorld } from '../../../src/webgpu';
 import { createLab } from '../shell';
 import { STAGE, startLoading } from '../loading';
 
@@ -268,7 +268,7 @@ loop.start();
 await load.done();
 
 (globalThis as { __fresnel?: unknown }).__fresnel = {
-  pipeline, sky, lab,
+  pipeline, sky, lab, freeWorld, loop,
   stats: () => ({
     frames, ...pipeline.stats, hour: sky.hour, night: sky.night, moon: sky.moonPhaseName,
     contrails: sky.contrails.trails.length, lightningFlash: sky.lightningFlash,

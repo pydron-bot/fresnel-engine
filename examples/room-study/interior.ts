@@ -259,7 +259,10 @@ export function interior(
       retro?.dispose();
       for (const map of signs) map.dispose();
       for (const m of materials.values()) m.dispose();
+      // Light nodes may outlive this room in the renderer. Sever their
+      // parent links so a retired light cannot hold the room's meshes.
       group.removeFromParent();
+      group.clear();
     },
   };
 }

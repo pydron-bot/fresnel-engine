@@ -172,3 +172,15 @@ The probe draws in software, so its times say whether the work is well divided, 
 By road nothing was compiled in play, and after ten crossings the GPU held exactly what it held after two (155 MB); the page's own memory went from 99 to 106 MB.
 
 On WebGL 2, drivers with `KHR_parallel_shader_compile` compile beside the page; the software renderer has no such driver, so that case hasn't been seen either.
+
+## Keeping the test car on its route
+
+Run the same turn and save check locally after building the site.
+
+```sh
+npm run test:curbside:travel -- --size=320x180 --own --save --turnback=0.4 --laps=2 --route=city,lowkey,city
+```
+
+The [test driver](../../scripts/travel-drive.mjs) follows the exit named in the route. If a collision takes the car past the kerb, a `[travel]` warning gives the leg, distance from the centre and speed. Within 30 m it rejoins that lane. Further away it returns to the last point on that road so it cannot take a nearer exit or jump ahead across the cut. The car keeps its actual speed. A stalled car stays stalled. The test never restarts a leg, repairs a failed arrival or resets the timer.
+
+Run `npm test -- tests/travelDrive.test.ts` for a controlled push onto a parallel exit and checks of the stall and handover cases.
