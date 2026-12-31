@@ -92,7 +92,7 @@ export function rimPanel(
     comparison.append(choice);
   }
   panel.append(make('summary', 'Rim light'), row, sliders,
-    make('small', 'Width runs from wide to narrow. Keep strength low for realism. Edges glow in dark corners too.'),
+    make('small', 'Width runs from wide to narrow. Keep strength low for realism. Edges glow in dark corners too. Best on rounded shapes.'),
     transfer, comparison);
   return panel;
 }
