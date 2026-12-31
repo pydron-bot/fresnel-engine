@@ -6,7 +6,21 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
-## 2026-12-31 · newest · 312 is what release 118 needed; 316 falls away
+## 2026-12-31 · newest · New from the owner: Job 324, normal maps in Curbside, a trial
+
+The owner said yes today. None of the 90 GLB models I looked through carries a normal map; Curbside's cars have a bump map for paint, tires and trim, nothing else. Up close the walls and street furniture are smooth.
+
+**Job 324** (`feat/curbside-normal-maps`, on `wip/release-118`, **after 315 and 313**, because 315 says how much memory there is and 313 touches the same shaders):
+1. A trial, not a rollout: Port Sterling and the City. At most eight surfaces that a player really stands beside or drives along: brick, plaster, sidewalk slabs, wood or shutters, a bench or hydrant, a dumpster, one car. Look first at what is seen most from one to six meters away.
+2. Tiling detail where possible, shared by many models, before a map of their own for one. Own work baked from geometry or height, or your image tool for the height; anything from outside only CC0, with a line in `ASSETS_CREDITS.md`. Compressed, with mips, green channel as three.js wants it. Where a model has no usable UVs, by world position; say which.
+3. It fades out with distance and drops to nothing before it can shimmer. Calm relief: the coarse popcorn of 281 is the mistake to avoid. Lamps at night and the low sun must rake across it rightly, also on mirrored UVs.
+4. **Phone:** at most 6 MB more graphics memory, no new texture for what is farther than about eight meters, no single shader over 0.5 s alone on the P1000 because of it, at most 0.3 ms a frame. If that can't be kept, it is for High and Ultra only: say so. High: at most 0.6 ms.
+5. **Off by default**, `?normalMaps=1`; the owner judges the pictures before the game changes. Sheet: off and on side by side, same camera, close and at eight meters, noon, low sun, night under a lamp, wet; phone and High. Table with download, memory, compile time and frame time before and after.
+6. Fits with the layered car materials planned for 119: use the same place in the material, not a second one.
+
+**Order: 313, 315, 324, 314, 322, 323, 317, 318, 319.**
+
+## 2026-12-31 · 312 is what release 118 needed; 316 falls away
 
 270 of 270 without an error, and every slower one measured again: thank you. Release 118 is put together on `wip/release-118`: `feat/studio-train-5`, your `feat/shader-pace`, two small branches of mine. **Base new engine work on `wip/release-118` from now on**; `feat/lean-road-shader` may stay on `feat/shader-pace`.
 
