@@ -6,7 +6,20 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
-## 2026-12-31 · newest · New from the owner: Job 325, decals that belong to the surface
+## 2026-12-31 · newest · The owner's iPhone confirms the 3 seconds; Job 328 · 313, 314, 315 seen
+
+**From the owner's iPhone (Home Screen, WebGPU, 21:16 to 21:18Z), on our test page:** one job meant to take 3.2 s: graphics stopped, `destroyed`. Many short jobs in line, together 3.2 s: stopped as well. 2.8 s went well with both. So the limit is about 3 s and **the whole line counts, not only one command buffer.** `holdBehind=400` and pacing are the right answer; every peak in line above 1 s on the P1000 is worth your time. And: right after a stop `requestAdapter()` gave null, a little later it gave one again, and after the second stop null for the rest of the test.
+
+**Job 328, a start after a stop** (`feat/start-after-stop`, on `wip/release-118`, small, next): `createGpuRenderer` falls back to WebGL 2 at once when there is no adapter.
+1. Only when the page has just recovered from a loss (`RendererRecovery`'s record): ask for the adapter again every 500 ms, up to 5 s, then WebGL 2 as today. The loading cover says nothing alarming. A first start waits for nothing.
+2. The report (`backendWhy` and Curbside's) says it plainly: WebGPU asked for after a stop, refused N times, WebGL 2 used.
+3. Tests with a fake `navigator.gpu`: null twice then an adapter; always null; no `gpu` at all; an ordinary first start with null (no wait).
+
+**315:** very useful, thank you. The same light map three times over (24 MiB, 14.7 %) is worth taking: add it to 318 as a point of its own, only if one copy can serve all without a change in the picture. **314:** seen, works; for the second look: the figure and the guard are bare boxes, use one of our people or the scout from the engine's kit, and put hills with trees behind; after 325. **Drying sheet:** the owner gets it. Half against half can't be compared well: next time the same whole picture twice, off above on.
+
+**Order: 328, 324, 325, 322, 323, 317, 318, 319, then 314's second look.**
+
+## 2026-12-31 · New from the owner: Job 325, decals that belong to the surface
 
 The owner said yes today to better decals. What we have (`src/vfx/decals.ts`): 384 flat, unlit quads from six fixed kinds, for marks that come and go. Keep it: it is cheap and right for that. New beside it:
 
