@@ -1,5 +1,9 @@
 # Studio work log
 
+## 301 complete · feat/r188-pictures · f8ae89f29
+
+All 30 local test:studio scripts passed, including Dry Dock, the six-editor project, two interrupted saves and the two-tab conflict. Interrupted processes were rerun. The other results and review list are below. Suggested release note – Light passes between leaves again, and the grass on Test Lake's median blends into the ground by day and night.
+
 ## 301 · 42 lighting pictures ready for the lead · feat/r188-pictures · f8ae89f29
 
 [Audit, list of filenames and lawn close-ups](https://github.com/pydron-bot/fresnel-engine/blob/feat/r188-pictures/docs/roadmap/r188-fixes.md). All four foliage views passed twice against the unchanged originals. Reviewed all 68 frames. The same 42 lighting views flagged as in 291, with the four foliage faults gone. No other reference changed. Replaying the 68 PNG captures against the 26 originals and 42 proposed WebPs matched under the existing limits. All four final Test Lake PNGs have zero isolated bright pixels in the sample. The new check fails on the earlier r188 captures.
