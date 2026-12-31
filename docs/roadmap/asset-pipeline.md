@@ -16,6 +16,8 @@ Open **Studio → Project → Optimize GLB…** (`examples/studio/project/page.t
 
 ## Delivery choices
 
+For Curbside, run the [model review](small-models.md) again after changing a source or packing rule. Keep the authored GLBs full size. Both builds use the smaller bytes only when the source and output match their approved fingerprints. The review checks the proposed set together in every town on both renderers before writing the list. A standalone model viewer cannot show which windows disappear down a street.
+
 See the [90-model inventory](model-inventory.md), [tested Curbside models](small-models.md) and [181 texture trials](texture-inventory.md). The GLB packer now uses Sharp to decode images for the Node KTX2 encoder. `--ktx2` includes mipmaps and handles color and normal maps separately. The receiver must support KHR_texture_basisu. Test the **actual game loader** before switching assets. For example, from a fresh development install run
 
 ```sh

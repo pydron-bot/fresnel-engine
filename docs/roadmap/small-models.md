@@ -6,23 +6,37 @@ Each row compares four uncached, alternating downloads per variant with a fresh 
 
 Each source and candidate is rendered to 512 × 512 in software WebGL 2 and WebGPU, once from a distance and once on the largest mesh. The vehicle view selects the RV because all 25 bodies share one origin. This checks geometry, materials and skinning at rest, without game lighting or animation. Tests reject changed names, transforms, skin weights, indices and clip summaries. The pixel column is the worst fraction with any RGB channel more than 12 levels apart. The acceptance limits are 0.5%, mean error 0.2/255, coordinate difference 0.5 mm and a shorter combined time.
 
-| Model | Gzip bytes saved | Total ms before → after | Parse ms before → after | Max change, mm | Pixels | Choice |
-|---|---:|---:|---:|---:|---:|---|
-| curbside/coachwork.glb | 87628 | 478.5 → 375.2 | 117.0 → 87.2 | 0.122 | 0.368% | Round |
-| curbside/cop.glb | 18808 | 149.6 → 127.6 | 22.2 → 16.5 | 0.015 | 0.014% | Round |
-| curbside/landmarks.glb | 11164 | 83.4 → 75.3 | 3.4 → 2.9 | 0.241 | 0.439% | Round |
-| curbside/ped_coat.glb | 30494 | 183.3 → 151.5 | 27.4 → 20.4 | 0.015 | 0.024% | Round |
-| curbside/ped_slim.glb | 33022 | 180.8 → 147.2 | 24.7 → 18.2 | 0.015 | 0.031% | Round |
-| curbside/ped_stocky.glb | 27858 | 179.5 → 148.1 | 24.5 → 17.8 | 0.015 | 0.014% | Round |
-| curbside/player_f.glb | 28318 | 178.8 → 148.1 | 24.9 → 17.8 | 0.015 | 0.026% | Round |
-| curbside/player.glb | 28705 | 176.6 → 144.9 | 23.9 → 16.8 | 0.015 | 0.035% | Round |
-| curbside/props.glb | 24561 | 264.8 → 216.3 | 98.4 → 72.7 | 0.477 | 0.060% | Round |
-| curbside/street_furniture.glb | 57452 | 197.0 → 150.6 | 3.0 → 3.5 | 0.031 | 0.018% | Round |
+The game check runs the proposed set together. Day and night in all seven Phone towns, plus five High views each of City and Northridge, on both software backends. A single failed picture stops publication. The Towns column counts pictures for the whole set, including any models kept at source precision. It does not imply each object is visible in every view.
+
+| Model | Gzip bytes saved | Total ms before → after | Parse ms before → after | Max change, mm | Pixels | Choice | Towns |
+|---|---:|---:|---:|---:|---:|---|---:|
+| curbside/coachwork.glb | 73616 | 516.8 → 424.5 | 144.7 → 106.0 | 0.000 | 0.000% | Keep positions | 48/48 |
+| curbside/cop.glb | 18808 | 166.1 → 137.5 | 28.6 → 21.1 | 0.015 | 0.014% | Round | 48/48 |
+| curbside/landmarks.glb | 11164 | 92.4 → 79.5 | 5.8 → 3.1 | 0.241 | 0.439% | Round | 48/48 |
+| curbside/ped_coat.glb | 30494 | 193.9 → 155.4 | 32.2 → 21.0 | 0.015 | 0.024% | Round | 48/48 |
+| curbside/ped_slim.glb | 33022 | 186.4 → 154.8 | 28.8 → 20.5 | 0.015 | 0.031% | Round | 48/48 |
+| curbside/ped_stocky.glb | 27858 | 190.6 → 160.8 | 31.5 → 19.4 | 0.015 | 0.014% | Round | 48/48 |
+| curbside/player_f.glb | 28318 | 189.7 → 161.7 | 31.5 → 22.3 | 0.015 | 0.026% | Round | 48/48 |
+| curbside/player.glb | 28705 | 183.2 → 155.5 | 28.1 → 22.8 | 0.015 | 0.035% | Round | 48/48 |
+| curbside/props.glb | 20948 | 281.1 → 246.8 | 109.4 → 86.3 | 0.000 | 0.000% | Keep positions | 48/48 |
+| curbside/street_furniture.glb | 44484 | 205.2 → 169.1 | 4.4 → 4.7 | 0.000 | 0.000% | Keep positions | 48/48 |
+
+The selected set saves 317417 gzip bytes. Keep positions preserves every POSITION accessor and its bounds. Normals and texture coordinates can still be rounded. Rounding positions changed the City High street even with the original file layout. Preserving normals alone did not fix it. Keeping the three named models’ positions did.
+
+City High, first WebGPU view. Compare the windows at the far left and the end of the street. Each strip shows the reference, the trial and the difference. These are diagnostic captures, separate from the all-town run.
+
+![Earlier rounding lost the windows](small-models/before.png)
+![Windows restored with exact positions](small-models/after.png)
+
+On Linux check that system-ui resolves to DejaVu Sans before comparing the shop lettering in Northridge. A different font failed the original and smaller models alike. Keep the reference images and limits unchanged.
 
 Reproduce in order. The final command regenerates this report and the proposed fingerprint list. Review both diffs before accepting any new assets.
 
 ```sh
 node scripts/assets/inventory.mjs
 node scripts/assets/measure.mjs
+npm run build:demo
 node scripts/assets/decide.mjs
 ```
+
+The last command runs npm run test:visual -- --only=curbside in shards against a private copy of dist-demo. After an interruption add --resume to the last command to reuse completed shards with the same site, asset scripts, visual scripts and reference pictures.
