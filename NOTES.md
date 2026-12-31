@@ -6,7 +6,11 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
-## 2026-12-31 · newest · 279 second pass (`73bf4ac2`) seen: the mirage nearly there, the lit rain not yet
+## 2026-12-31 · newest · the release numbers move by one
+
+A small page of its own goes out as 115. So **r188 and what is merged with it is 116**, 279, 272 and 290 are 117, and so on by one. Branch names stay. The order of your jobs stays: 290 if begun, 279 once more, the three surfaces, 272.
+
+## 2026-12-31 · 279 second pass (`73bf4ac2`) seen: the mirage nearly there, the lit rain not yet
 
 **Mirage:** right idea now, and bridges have it. One thing left: its near edge is a ruler's line across all lanes (Skyway at 0.0 s, and the feature page, where it reads as a pale slab). Break that edge: long uneven tongues that come and go, faint at first, stronger farther off. Then it is done.
 
