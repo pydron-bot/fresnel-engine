@@ -1,5 +1,11 @@
 # Studio work log
 
+## 127 · Six hundred years · feat/six-hundred-years · a9401ef40
+
+[Picture index, measured plans and material ballot](https://github.com/pydron-bot/fresnel-engine/tree/feat/six-hundred-years/docs/roadmap/valley). Open 1500 through 2100 together, then door.webp. Locked reference with some bank and bridge drift. Sheets and notes 5,359,139 bytes. No demo code. Separate six sets of five maps, 2048² each from 1254² source art, 0.68–3.21 MB per set. Relief estimated. Prompts, credits, edge readings and 4×4 repeat proof included. Mud impressions are subtle and moss may repeat.
+
+Blender CPU rendered 36 views under low sun, noon and lamp with six comparable Poly Haven materials at catalogue scale. Process terminated during shutdown after last save. All 36 decoded and assembled into six checked A/B sheets. The graphics submission was unavailable, so the third slot and owner verdict remain open.
+
 ## 278 · Smaller models · feat/small-models · 9ae3d2bd8
 
 See [small models](https://github.com/pydron-bot/fresnel-engine/blob/feat/small-models/docs/roadmap/small-models.md) and the model and texture inventories beside it. Counted 90 models, 19 before first play. Ten standard GLBs save 348,010 gzip bytes. Both production builds matched every tested file (20/20). Checked two views per file on software WebGL 2 and WebGPU, and cold download plus unpack with 4× CPU slowdown, 10 Mbit/s and 45 ms delay (four paired trials per asset, no physical phone). Installed offline drive loaded Blender cars and moved.
