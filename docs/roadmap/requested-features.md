@@ -38,7 +38,7 @@ The one list of what the owner asked of the engine, and where it stands. Checked
 | Clothes that behave like clothes | `feat/clothes`, `feat/person-wardrobe`, `feat/worn-cloth` | The best of the three, as one | Graphics | 118 |
 | Skin with more detail, close-up faces | `feat/face-close`, `feat/people-2` | On the chosen woman | Graphics | 118 |
 | Natural looking people | `feat/studio-person-2` (chosen by the owner) | The body, hair and clothes above on her, then three more people | Studio and Graphics | 118 |
-| The next town built on another core | `feat/town-worker`, `feat/town-beside` | Measure against today's small steps; bring in only if better | Graphics | 119 |
+| The next town built on another core | `feat/town-core`, measured on December 31 | It isn't worth it: longest frozen frame 367 ms against 150 ms with today's small steps, and one second slower until ready | – | not taken |
 
 ## Begun, or not begun
 
@@ -46,7 +46,8 @@ The one list of what the owner asked of the engine, and where it stands. Checked
 | --- | --- | --- | --- | --- |
 | Three more cheap extras: shimmer on hot roads, rain and dust lit by headlights, streets that dry in patches (go-ahead given on December 30) | – | In the engine with a page, then Curbside; Storm Rescue for the rain. Before and after pictures first, inside the phone's limits | Graphics | 117 |
 | HDR on HDR screens | A plan and a test page: `wip/hdr` | Build it on r188; off until the owner has judged it | Graphics | 117 |
-| Ray tracing trial | First step in the lab: `feat/rt-trial` | A page for WebGPU on strong computers, then a decision about Ultra | Graphics | 119 |
+| Ray tracing trial | `feat/rt-page` | The page. The answer for Curbside's Ultra is no: 2.31 ms against 0.42 ms for today's reflections and shadow, in a street of 1,368 triangles. Look again when browsers offer the graphics card's own ray tracing | Graphics | with r188 |
+| Fire that burns things away: paper, cloth and leaves catch fire, blacken, curl, tear and leave embers (asked for on December 31, after [Burn After Viewing](https://github.com/nk412/burn), MIT) | Read and tried. Our volumetric fire is for Ultra and leaves what burns unchanged | A trial: a burning sheet with a page, a phone's form, and its thinner, folded flames for candles and hearths | Graphics | 119 |
 | Smaller models and textures in the games | Taken back from 113: rounding the numbers lost dark windows and raised blank slabs in the City. [10 measured models](small-models.md) on `feat/small-models` save 348,010 gzip bytes. [Texture trials](texture-inventory.md) cover 103 files and 78 embedded pictures with the development encoder. | Review for release. Existing texture paths retained after size, loading and detail comparisons. Check a physical phone. | Studio | 116 |
 | Quality levels side by side on every feature page, with what each costs | [Compare](https://github.com/pydron-bot/fresnel-engine/blob/feat/quality-compare/docs/roadmap/feature-compare.md) on `feat/quality-compare` | Review the controls, device test and catalog. Graphics to capture the first five on the P1000 and run all pages after r188 | Studio, measured by Graphics | 114, 116 |
 | three.js r188 (go-ahead given on December 30) | – | The upgrade on its own, every picture compared, before HDR and dense scenery, which build on it | Graphics | 116 |
