@@ -5,7 +5,7 @@
 **An iPhone closed the game on the way to the third town, and 0.118.1 did not cure it.** Counted whole this time, with shapes, code and every texture: one town takes about 400 MB, and two at once took 660. Now the most held at any moment is one town.
 
 - On an iPhone the town you leave goes before the next one comes. The crossing is a short card in the mist instead of a road that runs on. Computers, iPads and Android devices with memory to spare keep the seamless road.
-- While the next town was loading, the last one was still kept whole in memory. It isn't any more.
+- While the next town was loading, the last one was still kept whole in memory, twice over: by the page, and by the lens flares of a town with hills. It isn't any more.
 - If the device closes the game all the same, it opens again where you were, with the same car, health and stars, and says so. A job under way is lost. It does so once: closed again soon after, it opens at the title.
 - Not tried on a real phone yet.
 

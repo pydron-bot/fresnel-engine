@@ -1,5 +1,11 @@
 # Changelog
 
+## 9.0.0-rc.115
+
+### How much memory a phone gives a game
+
+- **[Memory test](https://deeek.org/fresnel-engine/memory-test/index.html):** fills memory step by step until the browser closes the page, and says on the next visit how far it got. Page memory, graphics memory, or both together like a game.
+
 ## 9.0.0-rc.114
 
 ### Curbside: one town at a time on an iPhone

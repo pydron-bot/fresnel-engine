@@ -2,10 +2,10 @@
  * The phone closes the page for its memory (a user's iPhone, on its second crossing between towns): what play was is
  * taken up again, once, and only when the page didn't go the ordinary way.
  */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { HANDOFF_VERSION, type Handoff, type HandoffStores } from '../examples/curbside-city/crossing';
 import { playToTakeUp } from '../examples/curbside-city/crossingRuntime';
-import { PLAYING_KEY, TAKEN_UP_KEY, endsPages, forgetPlay, playLeftBehind, writePlay } from '../examples/curbside-city/playKept';
+import { PLAYING_KEY, TAKEN_UP_KEY, endsPages, forgetPlay, keepPlayWhileOpen, playLeftBehind, writePlay } from '../examples/curbside-city/playKept';
 
 const store = () => {
   const mem = new Map<string, string>();
@@ -89,5 +89,26 @@ describe('ended in the first moment of a crossing', () => {
     s.session.mem.clear();
     const h = playToTakeUp('lowkey', s, () => true)!;
     expect([h.from, h.to, h.health, h.resume]).toEqual(['city', 'lowkey', 61, undefined]);
+  });
+});
+
+describe('a page on its way out', () => {
+  it('writes nothing any more, whatever it is told after it was left; back from the browser\'s memory it does', () => {
+    vi.useFakeTimers();
+    const on: Record<string, (e?: unknown) => void> = {}, s = two(), doc = { visibilityState: 'visible', addEventListener: (k: string, f: () => void) => void (on[k] = f) };
+    keepPlayWhileOpen({ stores: s, snapshot: () => at('city'), quiet: () => false }, { addEventListener: (k: string, f: () => void) => void (on[k] = f) } as never, doc as never);
+    const kept = () => s.local.mem.has(PLAYING_KEY);
+    expect(kept()).toBe(true);
+    on.pagehide();
+    on.visibilitychange();
+    vi.advanceTimersByTime(10_000);
+    expect(kept()).toBe(false);
+    on.pageshow({ persisted: true });
+    expect(kept()).toBe(true);
+    doc.visibilityState = 'hidden';
+    on.visibilitychange();
+    vi.advanceTimersByTime(10_000);
+    expect(kept()).toBe(false);
+    vi.useRealTimers();
   });
 });

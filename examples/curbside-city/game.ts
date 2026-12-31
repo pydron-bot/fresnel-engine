@@ -292,7 +292,7 @@ import { COME_IN_AT, FOG_FROM, onWayOut, stretchAir } from './travel/stretch';
 import { RoadSigns } from './travel/roadSigns';
 import { PlaceTitle } from './travel/placeTitle';
 import { keepPlay, recoverFromGpuLoss, showGpuLost } from './gpuRecovery';
-import { KEEP_EVERY, endsPages, forgetPlay, writePlay } from './playKept';
+import { endsPages, forgetPlay, keepPlayWhileOpen } from './playKept';
 import { LOAD_SIZES, PHONE_DRAW_DISTANCE, PHONE_PICKUP_DISTANCE, PHONE_PROP_DISTANCE, PHONE_PROP_REACH, PhoneWeatherBudget, loadSizesOf, streetLoad, roadMetresOf, FAR_CROWNS, sunShadowOf } from './tierSizes';
 import { CurbsideRampMesh } from './rampMesh';
 import { CurbsideStreetDamage, KNOCKABLE, type CarKnockContext } from './streetDamage';
@@ -12043,15 +12043,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   /** This place is being left ({@link CurbsideSession.halt}). */
   let halted = false;
   // The page itself ended by the phone, without a word to it: play goes on from the last few seconds (`playKept.ts`).
-  if (endsPages(detectDevice()) && !autoDemo && !urlParams.has('smoke') && !urlParams.has('bench')) host.whenLive(() => {
-    const keep = (): void => {
-      if (!halted && !crossing.left && document.visibilityState !== 'hidden') writePlay(kept.snapshot(), crossingStores);
-    };
-    keep();
-    setInterval(keep, KEEP_EVERY);
-    window.addEventListener('pagehide', () => forgetPlay(crossingStores));
-    document.addEventListener('visibilitychange', () => (document.visibilityState === 'hidden' ? forgetPlay(crossingStores) : keep()));
-  });
+  if (endsPages(detectDevice()) && !autoDemo && !urlParams.has('smoke') && !urlParams.has('bench')) host.whenLive(() => keepPlayWhileOpen({ stores: crossingStores, snapshot: kept.snapshot, quiet: () => halted || crossing.left }));
   /** How much of a warm-up is over once its shaders are built, and only their compiles are waited for. */
   const BUILT = 0.8;
   /** The prewarm in flight: a re-warm (tier change mid-load) waits for it instead of interleaving with it. */
