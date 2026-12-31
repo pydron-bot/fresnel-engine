@@ -2,6 +2,24 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-31 — Job 279 Pass 3 (`feat/road-extras`) & Job 281 Pass 2 (`feat/surfaces-gemini` @ `fff308c9d`) Pushed
+
+### Job 281 Second Pass (`feat/surfaces-gemini` @ `fff308c9d`)
+- Kept `brick` (`2.02 MB`), `plaster` (`3.55 MB`), and `cobbles` (`3.63 MB`) untouched.
+- Redid **`mud`** (`3.28 MB`, uniform damp packed earth, zero repeating dark clumps/columns), **`oak`** (`2.93 MB`, edge delta `0.0082 / 0.0168`, 7 horizontal weathered oak boards with continuous grain straight across the X seam, staggered butt joints, zero pale edge band), and **`stone`** (`3.55 MB`, coursed fieldstone/sandstone with warm stones evenly interspersed, zero reddish patch). Updated each `source.json`.
+- Added 3D eye-height side-lit High proof sheet: `docs/proof/j281/j281_3d_sidelit_high.jpg` (`181.2 KB`, `6×3 m` walls and ground slabs at `2×2 m` tile scale with `240×120` displacement, OpenGL normals, roughness, cavity AO, and raking `2048²` shadows). Also updated `j281_repeat_4x4.jpg` (`175.1 KB`) and `j281_maps_grid.jpg` (`175.6 KB`). Hygiene clean.
+
+### Job 279 Third Pass (`feat/road-extras`, `6fc698322`)
+Addressed all five items from `NOTES.md` (`99654dc8b`):
+- **Mirage near edge:** replaced sharp horizontal edge (`35 ± 3 m`) with long uneven drifting tongues along `x` and `z` (`42 ± 19 m`, `smoothstep(edgeDist - 10, edgeDist + 22)` onset) and broken wispy glint (`* 0.24 * wisp`). Kept `farCut` at `155..255`. Proof: `docs/proof/j279/j279_pass3_shimmer_strip.jpg` (`162.9 KB`) and `j279_pass3_wet_streets.jpg` (`124.1 KB`).
+- **Thin night rain streaks & dark contrast:** when `twinCones` is set, narrowed streaks (`0.036 → 0.014 m`, distance cap `0.0044 → 0.0024`), dimmed unlit night rain (`k = 1 - 0.84 * night`, `darkMul = mix(1, 0.12, uGain)`), and anchored the `26×26×12 m` box to the ground and 10 m ahead of cone 0 so elevated chase cameras keep drops inside the headlight cones instead of floating 8 m above them. Proof: `j279_pass3_wet_streets.jpg` shows thin continuous streaks nearly lost in darkness outside the beams, blazing inside both cars' twin beams on High and Phone.
+- **Rain box restored:** `44×44×26 m` is restored whenever `twinCones` is not set, leaving plain rain in every other game untouched.
+- **Honest frozen same-frame Port Sterling pairs (`docs/proof/j279/j279_pass3_sterling_pairs.jpg`, `152.5 KB`):** caught and removed Chromium's shot-1 pre-stop compositor flush (`+17..28` RGB even with `uGain` untouched; shots 2–4 matched identically). With identical cars, lamps, and raindrops:
+  - **High (`560` drops):** `ON` vs `OFF` mean RGB `[127.59, 131.68, 149.75]` vs `[127.59, 131.68, 149.75]` — very subtle under Curbside's elevated `y = 13 m` chase view and bright harbor lamps.
+  - **Phone (`179` drops):** `OFF by default` vs `Forced ON` `[66.34, 80.36, 99.18]` vs `[66.32, 80.34, 99.17]` — too sparse without raising phone budget, so Curbside now disables `litRain` on `phone` tier (`!isPhoneTier`).
+- **Gates:** `tsc --noEmit` (`tsconfig.json` + `tsconfig.examples.json`), `vitest run tests/roadExtras.test.ts` (`7/7`), `phone.json` rebuilt (`+0` pipelines: `city 118, sterling 109, palmera 111, lowkey 101, northridge 103, northpass 112`; `300 pipelines, 358 shaders, 2708 KB`). Hygiene clean.
+- **Starting next:** **Job 272 (`feat/hdr-screen` on r188)**.
+
 ## 2026-12-31 — Job 290 Done & Pushed (`feat/lean-memory` @ `34a66d12c`)
 
 Branched from `origin/wip/release-114` (`2e0a013f9`, r186). Settled City phone memory reduced from **`408 MiB` → `298 MiB`** (**`−110 MiB`**, `gpu.mjs city cold`, Vulkan WebGPU, P1000). Full measured step table, crossing fixes, and what was tried/left out are in `docs/roadmap/lean-memory.md`; proof sheet in `docs/proof/j290/j290_phone_proof.jpg` (`148.1 KB`, `errs=0`).
