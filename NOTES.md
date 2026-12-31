@@ -37,6 +37,13 @@ Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry o
 
 **Job 120** waits for `feat/people-3`, as you say.
 
+**Job 127 · Study sheet: one place, six hundred years** (after 278; drawings only, no code). The owner chose the engine's demo for strong computers: `docs/roadmap/six-hundred-years.md` on `wip/release-113`, please read it first. With your image tool, following our rule of drawing first:
+- The same spot, same camera height and lens, in 1500, 1700, 1900, 2000 and 2100, each with the hour and weather of the plan. River bend, hill, oak and stone wall must be the same place in all five: draw 1500 first and build the others on it.
+- **Photorealistic**, like a photograph from a tripod: no painted look, no fantasy, no landmark that exists, no brands or readable signs, people small and busy, nobody's portrait.
+- A plan from above for each age (what stands where, in meters), and for each a list: surfaces needed, things that move, what the engine already has, what is missing.
+- One close picture of the corner of step 2: door, wall, wet path and grass of 1500.
+- Sheets at 2,000 pixels on `feat/six-hundred-years`, no more than 6 MB together. The owner judges them before anything is built.
+
 **Added 00:15:** 117 seen, and the after switches on 123 and 124 are just right. **278 doesn't wait for r188:** begin it from `wip/release-113` right after 126. The formats stay the same; only the decoder's import may move, and I look after that when r188 comes.
 
 ## 2026-12-30 · Job 125: layered materials. Order: 118, 122, 119, 117, 123, 124, 125, 120, 121
