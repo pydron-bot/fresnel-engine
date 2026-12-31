@@ -2,6 +2,25 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-31 — Job 273 Done & Pushed (`feat/people-3` @ `bebeea899`) · Queue Complete
+
+Built on the chosen woman of `origin/feat/studio-person-2` (`d0d6c55c0`) with her face, atlas, proportions, and default likeness untouched. Full synthesis report in `docs/roadmap/people-3.md`; proof sheet in `docs/proof/j273/j273_people3_proof.jpg` (`173 KB`, `0` errors on Quadro P1000 WebGPU Vulkan, `tsc --strict` clean).
+
+- **Integrated:**
+  - **Body & proportions:** preserves `studio-person-2`'s sculpted body/garment loft at `humanoidDims({ height: 1.7 / 1.77, shoulders: 0.81, limbs: 0.87, hips: 1.04 })` (`1.70 m`), noting `src/experimental/people/measuredPerson.ts` on `feat/measured-body` (`c334fbed6`) for future 127-joint DMS variants.
+  - **Hair & wind:** lock + flyaway bundles, feathered roots/part, distance LODs (`lod 0–3`), plus continuous root-anchored traveling gust wind (`#wind` slider `0..100`, default `0`) across both portrait and walking views with clean rest-buffer restore at `0%`.
+  - **Skin:** `skinLook.ts` Burley SSS + pore relief + light tracking (already consolidated from `feat/people-2` `0fa38001a`).
+  - **Clothes:** graduated `src/experimental/cloth/fabricMaterial.ts` from `feat/worn-cloth` (`b7c51f06e`) with `#outfit` presets (`Cotton + Denim` default shelf material, `Wool Coat + Twill`, `Ribbed Knit + Indigo`).
+- **Fixes discovered on Quadro P1000:**
+  - Clamped `minEdge` `edgeD >= 0` and added `seams?: boolean` (`seams: false` for continuous garments) in `fabricMaterial.ts` to eliminate black sleeves caused by `exp(-28 * edgeD)` overflowing on tiled UVs outside `[0, 1]`.
+  - Added explicit UVs to `trousers()` and pockets in `street.ts`, defaulted `Surface.build()` `v.uv ?? [0, 0]` in `mesh.ts`, and passed `outfit` into `clothing()` (avoiding shadowing the DOM `<select id="outfit">` global).
+  - Retained `lastTime`/`lastAngle` on `#outfit`/`#wind` updates, restored portrait hair rest positions at `wind = 0`, and updated `group.updateMatrixWorld(true)` after `mixer.setTime(seconds)`.
+- **Triangle & draw call verification (`720×720`, WebGPU Vulkan, `0` errors):**
+  - Portrait `50 cm` High: `105,173` tris (`7` draws); `Front` High: `111,477` tris (`8` draws).
+  - Full body `Walk` High (Wool + Twill / Knit + Indigo): `130,789` tris (`10` draws).
+  - **Phone budgets (strictly `≤ 12,000` tris):** `Walk` / `Idle` Phone **`9,113` tris** (`10` draws, down from `24,085`), `Front` Phone **`8,167` tris** (`8` draws, down from `24,945`), `50 cm` Phone **`6,207` tris** (`7` draws, down from `21,537`), `5 m` **`9,113` tris** (`10` draws), `15 m` `1,447` tris (`2` draws), `40 m` `1,105` tris (`2` draws).
+- **Queue status:** All queued jobs (`290`, `279` pass 3, `281` pass 2, `272`, `263`, `274`, `276`, `275`, `273`) are now complete and pushed. Polling `origin/wip/tether-notes` every 20 minutes for the remainder of the 10-hour window (until ~`06:26 CST`).
+
 ## 2026-12-31 — Job 275 Done & Pushed (`feat/town-core` — Decision: Do NOT Merge Worker)
 
 Measured `origin/feat/town-worker` (`fd13fb99a`, same `BesideWork` design as `origin/feat/town-beside` `1265806f9` minus 7 lines in `ahead.ts`/`coast.ts`) against main-thread small steps (`--alone`, no worker) on **City → Port Sterling (`phone` tier, WebGPU Vulkan, Quadro P1000)**. Full report in `docs/roadmap/town-core.md`.
