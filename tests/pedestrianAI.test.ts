@@ -186,3 +186,28 @@ describe('GTA V-class Pedestrian AI (P1-P11 & C1-C4)', () => {
     expect(sent.map((x) => x.type)).toEqual(['headLook', 'threat']);
   });
 });
+
+describe('a ripple down the street', () => {
+  it('adds travel time to personal delay only when requested and keeps the emission distance', () => {
+    for (const speed of [undefined, 0, -1, 4]) {
+      const bus = new ShockEventBus(1, { honk: { delayMin: 0.25, delayMax: 0.25, propagationSpeed: speed } });
+      const people = [1, 2].map((id) => ({ id, x: id * 4, z: 0, yaw: 0 }));
+      bus.rebuildIndex(people);
+      expect(bus.emit('honk', 0, 0)).toBe(2);
+      people[0].x = 80;
+      if (speed === 4) {
+        expect(bus.tick(1)).toHaveLength(0);
+        expect(bus.tick(0.25).map((p) => p.pedId)).toEqual([1]);
+        expect(bus.tick(1).map((p) => p.pedId)).toEqual([2]);
+      } else expect(bus.tick(0.25)).toHaveLength(2);
+    }
+  });
+  it('a disabled decision can never fire, even when the first random sample is zero', () => {
+    const bus = new ShockEventBus();
+    bus.rebuildIndex([{ id: 1, x: 1, z: 1, yaw: 0 }]);
+    bus.emit('honk', 0, 0);
+    expect(evaluateDecisionRules(bus.tick(2)[0], 'calm', false, {
+      honk: [{ maxDist: 2, chance: 0, chain: [{ kind: 'stare', duration: 2 }] }],
+    }, () => 0)[0].kind).toBe('ignore');
+  });
+});

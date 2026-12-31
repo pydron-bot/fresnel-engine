@@ -31,7 +31,15 @@ import {
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
 
+/** Linear channels, sampled before the shared weather pass. */
+export interface ShelfSample {
+  col: N;
+  rough: N;
+  metal: N;
+  height: N;
+}
 export interface ShelfMaterialOptions {
+  compose?: (sample: ShelfSample) => ShelfSample;
   /** Initial weathering layers (`wear`, `dust`, `wetness`, `frost`). */
   layers?: Partial<MaterialLayerSettings>;
   /** Opt in to physical screen-space transmission copy pass on glass (heavier on mobile; off by default). */
@@ -117,7 +125,7 @@ export function createShelfMaterial(
   optsOrLayers: ShelfMaterialOptions | Partial<MaterialLayerSettings> = {},
 ): ShelfMaterialInstance {
   const source = typeof recipeOrId === 'string' ? getMaterialRecipe(recipeOrId) : recipeOrId;
-  const isOpts = 'picture' in optsOrLayers || 'layers' in optsOrLayers || 'enableTransmission' in optsOrLayers;
+  const isOpts = 'compose' in optsOrLayers || 'picture' in optsOrLayers || 'layers' in optsOrLayers || 'enableTransmission' in optsOrLayers;
   const opts: ShelfMaterialOptions = isOpts ? (optsOrLayers as ShelfMaterialOptions) : { layers: optsOrLayers as Partial<MaterialLayerSettings> };
   const picture = opts.picture;
   const recipe = picture ? copyRecipe(source, picture.finish) : source;
@@ -416,6 +424,8 @@ export function createShelfMaterial(
 
   const painted = picture && paint(picture, mat, metricCoord(uTile, float(1)), uTile, col, rough, metal, height);
   if (painted) ({ col, rough, metal, height } = painted);
+
+  if (opts.compose) ({ col, rough, metal, height } = opts.compose({ col, rough, metal, height }));
 
   // ---- Universal weathering layers: WEAR, DUST, WETNESS, FROST ----
   const wearMask = smoothstep(0.26, 0.66, macroN.mul(0.62).add(fres.mul(0.64))).mul(uWear);

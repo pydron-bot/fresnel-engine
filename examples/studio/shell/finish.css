@@ -242,3 +242,9 @@
   padding: 6px 0;
   z-index: 1;
 }
+.finishes [data-stack] { color: var(--accent); }
+.finishes .weather[hidden] { display:none; }
+.finishes .textureEditor select { min-width:0; width:100%; align-self:center; }
+.finishes .stackLayer { border-top:1px solid #465668; padding-top:10px; display:grid; gap:7px; }
+.finishes .stackLayer strong { color:var(--accent); flex:0 0 auto; }
+.finishes .stackLayer canvas { width:min(100%,220px); height:auto; touch-action:none; justify-self:center; image-rendering:pixelated; border:1px solid #456477; }

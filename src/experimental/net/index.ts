@@ -8,3 +8,4 @@ export {
   WebRTCRoomClient, WebRTCRoomHost,
   type RoomPeerHandle, type RoomSignalMessage, type SignalingAdapter, type WebRTCRoomOptions,
 } from './rooms';
+export { LocalPair, pairLink, readPairLink, type PairPhase, type PairSignal } from './localPair';

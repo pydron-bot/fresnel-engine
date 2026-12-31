@@ -31,6 +31,19 @@ const GH = 'https://github.com/pydron-bot/fresnel-engine/blob/main/';
 
 export const FEATURES: FeatureInfo[] = [
   {
+    slug: 'street-minds', title: 'A street that thinks', area: 'Physics & Characters', layer: 'kit:urban',
+    icon: '◎', tint: 'linear-gradient(125deg,#175753,#a24f2a)',
+    summary: 'Walk a market street. Drop a crate, watch who notices first and see what each person decides.',
+    about: ['Try the horn behind somebody. They hear it before turning. A quiet car only catches eyes facing its way.',
+      'Each walker has a sight cone, a temperament and a sequence of tasks. Rain sends people looking for cover a few at a time.'],
+    cost: [['People', '24 walkers and a visitor'], ['Rendering', 'Batched character models']],
+    snippet: `const bus = new ShockEventBus(78, { honk: { propagationSpeed: 5 } });
+bus.rebuildIndex(people);
+bus.emit('honk', x, z);
+for (const r of bus.tick(dt)) react(r);`,
+    keywords: ['street', 'pedestrian', 'crowd', 'AI', 'attention', 'people'],
+  },
+  {
     slug: 'clustered-lighting',
     title: 'Clustered local lighting',
     summary: 'Up to 254 dynamic point and spot lights on any PBR material, with no shader recompiles when lights come and go.',
@@ -1051,6 +1064,64 @@ if (hit) fur.brush(hit.point, moved, { radius: 0.03 });`,
     keywords: ['fur', 'hair', 'strands', 'shells', 'fox', 'animal', 'brush', 'groom', 'wet', 'wind', 'kajiya', 'marschner', 'coat'],
   },
   {
+    slug: 'room-sound',
+    title: 'Rooms you can hear',
+    summary: 'Bounce a ball, then take it from a garage into a tunnel, a forest and a small room. Compare an open door with a solid wall.',
+    area: 'Sound', layer: 'experimental', icon: '🏓', tint: 'linear-gradient(135deg,#183243,#694735)',
+    about: ['Tap a place to hear its echo. Switch the room off for the dry sound. Try the same bounce with headphones and a phone speaker.',
+      'Twenty rays find nearby materials and open sky. The early reflections and decay follow the listener. This trial uses box-shaped walls.'],
+    cost: [['Acoustics','20 rays per sample'],['Output','Stereo or phone speaker']],
+    snippet: `const walls = roomSound.buildDemoAcousticWorld();
+const room = new roomSound.RoomSoundEngine(context);
+room.update(roomSound.estimateRoomAcoustics([-12, 1.6, 0], [-10, 0.5, 0], walls));
+room.playBallBounce();`,
+    docs: [{ label: 'Sound guide', href: GH + 'docs/roadmap/sound-complete.md' }],
+    keywords: ['audio','rooms','echo','reverb','rays','wall','door','tunnel'],
+  },
+  {
+    slug: 'material-sound',
+    title: 'The sound of materials',
+    summary: 'Tap glass, drop a steel drum and break a tile. Cut a plank in half and listen to the change in pitch.',
+    area: 'Sound', layer: 'experimental', icon: '🥁', tint: 'linear-gradient(135deg,#153c45,#80502c)',
+    about: ['Choose an action, then touch anything on the bench. Switch between the measured material and a single plain thud.',
+      'This trial uses twelve recipes from the material shelf. Size, shape and contact position change the ringing modes.'],
+    cost: [['Materials','12 recipes, 3 sizes'],['Simultaneous sounds','24 maximum']],
+    snippet: `const objects = new materialSound.MaterialSoundEngine(context);
+objects.trigger({recipeId: 'glass_clear', size: 'small', kind: 'hit'});`,
+    docs: [{ label: 'Sound guide', href: GH + 'docs/roadmap/sound-complete.md' }],
+    keywords: ['audio','materials','tap','roll','scrape','glass','metal','wood'],
+  },
+  {
+    slug: 'living-sound',
+    title: 'A place that lives by ear',
+    summary: 'A pond through a night and a morning, 24 hours in two minutes: birds, crickets, frogs, wind in each kind of tree, rain by what it falls on. All of it made in code. Run, and they fall silent.',
+    area: 'Sound',
+    layer: 'experimental',
+    icon: '🐸',
+    tint: 'linear-gradient(135deg,#14283a,#4c6a3a)',
+    about: [
+      'What you hear follows from what is there and what hour it is. Birds wake one after the other from 48 minutes before sunrise; crickets chirp by the warmth, 177 times a minute at 20 °C; a frog answers the one next to it.',
+      'Gusts travel, so one tree speaks after the other. Pine needles sing higher the faster the wind; leaves rustle; dry grass hisses. A drop on water rings by the size of the bubble it takes under.',
+      'Everything has its place in a <a href="../sound-space/index.html">SoundSpace</a>. No recordings are loaded.',
+    ],
+    cost: [
+      ['Sounds', 'made in code, nothing to download'],
+      ['Voices', '12 calls at once, 6 on a phone'],
+      ['Backends', 'WebGPU and WebGL 2'],
+    ],
+    snippet: `const living = new LivingSound(space); // a SoundSpace
+living.place.add('treeFrog', 9, 0.4, 5);
+living.addFoliage('pine', -26, -6, 9);
+living.addRoof('tin', 14, 24, 3);
+await living.prepare(); // while loading
+// each frame
+Object.assign(living.state, { hour, warmth, wind, rain });
+living.step(dt);
+space.frame(dt);`,
+    docs: [{ label: 'Guide: a place that lives by ear', href: GH + 'docs/GUIDE.md' }],
+    keywords: ['sound', 'audio', 'ambience', 'birds', 'crickets', 'frogs', 'rain', 'wind', 'nature', 'night', 'dawn'],
+  },
+  {
     slug: 'sound-space',
     title: '3D sound',
     summary: 'Sounds come from where they are: a side, a distance, a height, muffled behind walls, falling in pitch as they pass.',
@@ -1083,6 +1154,37 @@ kit.loop('siren-1', 'siren', { x: car.x, z: car.z, vx: car.vx, vz: car.vz });
 kit.space?.room(0.2 * kit.space.enclosed);`,
     docs: [{ label: 'Guide: 3D sound', href: GH + 'docs/GUIDE.md#3d-sound' }],
     keywords: ['sound', 'audio', '3d', 'spatial', 'panning', 'doppler', 'occlusion', 'walls', 'echo', 'reverb', 'hrtf', 'headphones', 'voices', 'siren'],
+  },
+  {
+    slug: 'listening-mix',
+    title: 'A mix that listens',
+    summary: 'A street with a hundred sounds in which what matters stays clear, ears that ring after a blast, and a ring on the screen that shows from where a sound comes.',
+    area: 'Sound',
+    layer: 'experimental',
+    icon: '👂',
+    tint: 'linear-gradient(135deg,#6a3d22,#2a4a66)',
+    about: [
+      'Tap once so that the browser lets sound play, then listen: within a minute a phone rings, a parcel ticks, glass breaks on a roof, a drone comes over, a car comes from behind and a key beeps. Turn <b>the mix that listens</b> off and try again.',
+      'Every sound says how loud it really is, in decibels. The ear has a window on that. A blast is not made louder than a speaker can play: everything else steps back, a moment before it.',
+      '<b>Blast close by</b>: the world goes dull and the ears ring, for some seconds. The ringing can be turned off on its own.',
+      'Three switches for what it comes out of. A phone cannot play low notes, so it gets their overtones, from which the ear makes them up again.',
+    ],
+    cost: [
+      ['Weighing a hundred sounds', 'see the counter in the bar; 25 times a second'],
+      ['Voices', '26, on a phone 14; the others cost nothing but their place in the list'],
+      ['Backends', 'Web Audio, no graphics involved but the ring, a canvas'],
+    ],
+    snippet: `const ears = new Ears(context, context.destination);
+const space = new SoundSpace(context, ears.input, { voices: 12, loops: 12 });
+const mix = new ListeningMix(space, { voices: 10 });
+mix.onLoud = (level, at) => ears.hit(level, at);
+const phone = mix.add({ buffer: bell, x: 6, z: 4, loud: 60, loop: true });
+phone.matters = 0.9;
+// every frame:
+mix.step(dt);
+ears.step(dt);
+space.frame(dt);`,
+    keywords: ['sound', 'audio', 'mix', 'loudness', 'decibel', 'ears', 'ringing', 'blast', 'phone', 'headphones', 'priority', 'voices'],
   },
   {
     slug: 'sound-studio',

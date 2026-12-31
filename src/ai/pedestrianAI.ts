@@ -58,6 +58,8 @@ export interface ShockEventSpec {
   readonly seenRange: number;
   readonly delayMin: number;
   readonly delayMax: number;
+  /** Additional distance delay in metres per second, for a readable ripple. Omit for immediate propagation. */
+  readonly propagationSpeed?: number;
   /** Higher priority overrides lower-priority pending reactions. */
   readonly priority: number;
 }
@@ -283,7 +285,7 @@ export class ShockEventBus {
         seen: per.seen,
         heard: per.heard,
         dist: per.dist,
-        triggerAt: this.time + delay,
+        triggerAt: this.time + delay + (spec.propagationSpeed && spec.propagationSpeed > 0 ? per.dist / spec.propagationSpeed : 0),
       });
       queued++;
     }
@@ -534,7 +536,7 @@ export function evaluateDecisionRules(
     if (r.inVehicle !== undefined && r.inVehicle !== inVehicle) continue;
     if (r.playerSourceOnly && !reaction.event.isPlayerSource) continue;
     if (r.bravery && !r.bravery.includes(braveryId)) continue;
-    if (r.chance !== undefined && rand() > r.chance) continue;
+    if (r.chance !== undefined && rand() >= r.chance) continue;
     return r.chain;
   }
   return [{ kind: 'ignore', duration: 0 }];
