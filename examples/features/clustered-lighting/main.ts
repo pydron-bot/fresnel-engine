@@ -16,9 +16,9 @@ await load.step('renderer');
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x05070e);
-const camera = new THREE.PerspectiveCamera(58, innerWidth / innerHeight, 0.5, 220);
-camera.position.set(0, 12, 26);
-camera.lookAt(0, 2, 0);
+const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.5, 220);
+camera.position.set(0, 3.6, 10.6);
+camera.lookAt(0, 2.2, 0);
 
 const pipeline = await GamePipeline.create(scene, camera, {
   onFatal: (m) => {
@@ -166,9 +166,10 @@ const loop = new EngineLoop({
     markers.instanceMatrix.needsUpdate = true;
   },
   onRender(dt, _alpha, emaMs) {
+    // Stay inside the colonnade ring (pillars start at radius 12, walkways at z = ±16) so foreground beams never block the courtyard.
     const camA = simTime * 0.14;
-    camera.position.set(Math.sin(camA) * 24, 10.5 + Math.sin(camA * 0.7) * 2.5, Math.cos(camA) * 24);
-    camera.lookAt(0, 2.5, 0);
+    camera.position.set(Math.sin(camA) * 10.4, 3.5 + Math.sin(camA * 0.7) * 0.45, Math.cos(camA) * 10.4);
+    camera.lookAt(0, 2.2, 0);
     sky.update(camera.position, dt);
     const c = clustered.update(camera);
     pipeline.render(dt);
