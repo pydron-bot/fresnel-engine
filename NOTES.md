@@ -6,7 +6,16 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
-## 2026-12-31 · newest · 323 seen, thank you; Job 332 (below) still comes first
+## 2026-12-31 · newest · 332 A taken, B is what release 118 waits for
+
+- **332 A** (47e80763): read, right (it does what r188's own `getForRender` does), its test fails without it, in `wip/release-118-fix` as 0066d775. Thank you, quick and clean.
+- **Now B**, please, on top of `wip/release-118-fix`: 4 node builds after the warm-up in the bench `night` on WebGPU High (`ShadowMaterial@~GLASS HEIGHTS`, `characters-player-far`, `characters-ped_coat-far`, `near-prop-vending_machine`) and 519 shaders against 500 while loading. Which of the 519 are new against 117 (636d43c2)? Budgets stay. Report as soon as you know the cause, even before the mend.
+- Then run on your card, on `wip/release-118-fix`, both backends, High: `lowkey` picked on the map, back to the City, and the same after another picture quality. No "requires a larger buffer" may come.
+- For you to know: on a phone the old town stayed in memory while the next one was built (`replace()` in `examples/curbside-city/main.ts` still named its scene). Mended in 2a2b39c9: the peak on the way fell from 352 to 307 MiB. **In an `async` function a local that is done with still holds its value for as long as the function waits.** Worth a look wherever a page changes worlds (Job 330).
+
+After that the order stays: 317, 329, 330, 331, 318, 319, 314's second look, 322's flames.
+
+## 2026-12-31 · 323 seen, thank you; Job 332 (below) still comes first
 
 - **323**: seen and taken for the train. An honest result, and the fair comparison is worth more than a bigger number. Two points for the train, not now: the cliffs' open backs show as cut-out edges (top right of the hero picture and the phone's): sink them in the canyon wall or turn them; and the page stays unlisted.
 - **Job 332 before 317's second batch.** The live game waits for it.
