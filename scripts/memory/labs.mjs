@@ -4,6 +4,20 @@ import { trackedPage, sample } from './check.mjs';
 // exporting probe-only world handles from the labs. Keep only weak references.
 function observe() {
   window.__THREE_DEVTOOLS__ = new EventTarget();
+  // Check the canvas that actually got a context, including silent adapter fallbacks.
+  const contexts = new WeakMap();
+  const get = HTMLCanvasElement.prototype.getContext;
+  HTMLCanvasElement.prototype.getContext = function (type, ...args) {
+    const context = get.call(this, type, ...args);
+    if (context && (type === 'webgpu' || type === 'webgl2')) contexts.set(this, type);
+    return context;
+  };
+  window.renderBackend = () => {
+    const surfaces = [...document.querySelectorAll('canvas')].filter((c) => contexts.has(c));
+    const area = (c) => c.clientWidth * c.clientHeight;
+    const primary = surfaces.sort((a, b) => area(b) - area(a))[0];
+    return primary && area(primary) ? contexts.get(primary) : 'no visible GPU canvas';
+  };
   const scenes = [];
   window.__THREE_DEVTOOLS__.addEventListener('observe', (e) => {
     if (e.detail.isScene) scenes.push(new WeakRef(e.detail));
@@ -137,6 +151,8 @@ export const labCases = Object.fromEntries(
         if (slug === 'rooms') await page.evaluate(() => document.getElementById('walk').click());
         await page.evaluate(draw);
         const label = backend + ' ' + slug;
+        const actual = await page.evaluate(() => window.renderBackend());
+        if (actual !== (backend === 'webgl' ? 'webgl2' : 'webgpu')) throw Error(label + ' got ' + actual);
         const cold = await sample(tab, label);
         for (const out of [true, false]) {
           await page.evaluate((name) => window.watchRemoval(name), slug + (out ? '_out' : '_back'));

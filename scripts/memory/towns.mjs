@@ -73,11 +73,14 @@ export async function towns(browser, base, backend) {
     { page } = tab;
   try {
     await sample(tab, backend + ' city');
+    let from = 'city';
     for (const map of route) {
       console.log('Driving to', map);
       await page.evaluate(approach, map);
       await page.keyboard.down('KeyW');
       const since = performance.now();
+      let lastProgress = since,
+        best = 0;
       while (true) {
         const { current, goal, progress, phase, health, going } = await page.evaluate(() => {
           const p = window.curbsidePage,
@@ -92,19 +95,31 @@ export async function towns(browser, base, backend) {
           };
         });
         if (current === map) break;
-        if (tab.errors.length || performance.now() - since > 150000)
+        // A software GPU can spend minutes compiling the next town. Detect a stopped
+        // loader independently of wall time, and bound the whole crossing as well.
+        const now = performance.now();
+        if (goal === map && progress > best) {
+          best = progress;
+          lastProgress = now;
+          if (process.env.TRACE_ROAD) console.log(current, phase, goal, progress.toFixed(3), health, going);
+        }
+        if (tab.errors.length || now - lastProgress > 150000 || now - since > 420000)
           throw Error(
             'Road to ' +
               map +
               ' stalled ' +
               JSON.stringify({ current, goal, progress, phase, health, going, errors: tab.errors }),
           );
-        if (process.env.TRACE_ROAD) console.log(current, phase, goal, progress?.toFixed(2), health, going);
         await page.waitForTimeout(200);
       }
       await page.keyboard.up('KeyW');
       await waitForTown(page, map);
-      console.log('Arrival', await page.evaluate(() => window.curbsidePage.crossings.at(-1)?.how));
+      const arrival = await page.evaluate(() => window.curbsidePage.crossings.at(-1));
+      assert.equal(arrival?.how, 'crossing', 'Expected the live road handover');
+      assert.equal(arrival.from, from);
+      assert.equal(arrival.to, map);
+      console.log('Arrival', from, map, Math.round(arrival.readyInMs), 'ms to prepare');
+      from = map;
       await sample(tab, backend + ' after road to ' + map, cold[map]);
     }
   } finally {

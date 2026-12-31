@@ -7,6 +7,12 @@ const server = await preview({ preview: { port: 0, host: '127.0.0.1' }, logLevel
 const start = performance.now();
 const cases = { towns, reset, ...labCases };
 const selected = process.argv.slice(2);
+for (const arg of selected) {
+  if (!['webgpu', 'webgl'].includes(arg) && !Object.hasOwn(cases, arg)) {
+    server.httpServer.close();
+    throw Error('Unknown memory check ' + arg);
+  }
+}
 let failed = 0;
 try {
   for (const backend of ['webgpu', 'webgl']) {
