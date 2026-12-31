@@ -128,7 +128,7 @@ async function visit(phone) {
     await page.waitForFunction(() => document.querySelector('.setMemory').textContent.includes('MiB'));
     await page.waitForTimeout(1300);
     await shot('maps');
-    await act('.textureEditor summary');
+    await act(page.locator('.textureEditor summary', { hasText: /^More$/ }));
     await slider('Clear coat', 0.25);
     await slider('Normal strength', 0.83);
     await field('Clear coat').scrollIntoViewIfNeeded();

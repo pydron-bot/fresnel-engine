@@ -54,6 +54,7 @@ export function rimPanel(
   };
   const strength = slider('Strength', settings.strength, 0, 4, (v) => (settings.strength = v));
   const width = slider('Width', 10.5 - settings.exponent, 0.5, 10, (v) => (settings.exponent = 10.5 - v));
+  width.dir = 'rtl';
   const transfer = make('section');
   const copy = button('Copy rim', () => {
     copied = { ...settings };
@@ -91,7 +92,7 @@ export function rimPanel(
     comparison.append(choice);
   }
   panel.append(make('summary', 'Rim light'), row, sliders,
-    make('small', 'Slide right for a wider edge. Edges glow in dark corners too, so keep strength low for realism.'),
+    make('small', 'Width runs from wide to narrow. Keep strength low for realism. Edges glow in dark corners too.'),
     transfer, comparison);
   return panel;
 }

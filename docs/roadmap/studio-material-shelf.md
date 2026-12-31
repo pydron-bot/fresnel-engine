@@ -11,6 +11,14 @@ Open a scene or a tiled world in Studio. Add a box from **Tree → +**, select i
 
 [Phone shelf](studio-materials/phone-shelf.png) · [After a drop](studio-materials/phone-drop.png) · [Offline game](studio-materials/phone-offline.png)
 
+## Rim light
+
+Choose a finish, then open **Edit a copy → Rim light**. Turn it on and compare **Noon** and **Night**. **Scene** restores your lighting, as does closing the shelf. For a soft warm edge, try a pale amber color, strength 0.33 and width 7.5. Move width left for a broader glow or right for a narrow line. The edge glows even in dark corners, so keep strength low for a realistic look.
+
+**Copy rim** remembers just these settings in the current tab. Return to the shelf, choose a different finish, then open **Edit a copy → Rim light → Paste rim**. Its texture and other settings stay intact. Use **Apply** for this object or **Save & apply** to keep a named finish. Undo, reopening the project and publishing a single-file game all preserve the setting.
+
+[Phone controls](../proof/j327/controls.png) · [Figure and crate at noon and night](../proof/j327/rim.jpg)
+
 ## Storage and rendering
 
 A surface can hold an optional list of coats. The empty part key covers the whole object. More specific keys identify a box face or a mesh by its child path and material index. For example, `0:4` is a box front. On models, reordering meshes or material slots in an external tool can change what a key addresses. Load the model before painting it. The picker targets visible meshes, excluding child scene objects, lights and placeholders. Each object owns its new materials. It never writes to the shared model catalog.
@@ -22,3 +30,9 @@ Projects without coats keep their previous representation. Named copies use Stud
 - `npm test -- tests/studioCoats.test.ts tests/materialsShelf.test.ts tests/subsurface.test.ts`
 - `node scripts/studio-materials-smoke.mjs` exercises 390 × 844 touch, inspects pixels, reopens the project, and runs the published file offline. Use `--webgl` for the WebGL 2 fallback. Use `--preview` after building the site.
 - After changing recipes, run `node scripts/studio-materials-sheet.mjs` to render and check the 44 previews in one atlas. Studio downloads the compressed sheet when opening the shelf. Only selected finishes need live shaders.
+
+The optional rim applies to the completed surface. It adds to existing glow. With the switch off, the material has no rim feature. Once on, color, strength and width change live through uniforms.
+
+- `node scripts/studio-rim-smoke.mjs` uses touch, copies a rim to a second material and checks the downloaded game offline.
+- `node scripts/studio-rim-sheet.mjs` checks both subjects at noon and night and counts pipeline builds while changing soft to strong. The proof uses the same coating code as the editor, with a fixed camera on test geometry.
+- Repeat with `--webgl` for WebGL 2. Set `ROADMAP_SHOTS` to an output directory to keep the pictures.
