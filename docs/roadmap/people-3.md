@@ -52,3 +52,19 @@ Nothing about the chosen woman's face, atlas, proportions, or default likeness w
 
 - `FRESNEL_GPU=1 xvfb-run -a node /tmp/j273_verify.mjs` → `ERRORS_COUNT 0` (Quadro P1000 Vulkan, WebGPU).
 - `npx tsc --noEmit --target ES2022 --module ESNext --moduleResolution bundler --strict --skipLibCheck --types vite/client --lib ES2022,DOM src/experimental/cloth/fabricMaterial.ts examples/studio-person/main.ts` → `TSC_EXIT=0`.
+
+## Walking study, release 118 · Job 303
+
+[Shape study](../proof/j303/study.jpg) · [Before and after](../proof/j303/walk.jpg)
+
+Open `/studio-person/index.html` and use the first person in the picker. Select **Full body · 2 m**, **Walk** and move **Wind** to 90%. Compare **High** and **Phone**. Then select **5 m**. Both tiers deliberately share the lighter mesh there.
+
+Forty waves overlap above a short layer covering the nape. The ends turn at different heights. On Phone, the larger curves get extra samples near the crown, and the two edges of each UV seam share a normal. In the shadows under the jaw the neck widens toward the back of the collar first, with two shallow ridges running down toward the clavicles. The shoulder seam still meets the moving sleeve. The face sculpt and color atlas are unchanged.
+
+| Rendered triangles | Before High | After High | Before Phone | After Phone |
+| --- | ---: | ---: | ---: | ---: |
+| Portrait | 111,477 | 126,069 | 8,167 | 11,891 |
+| 2 m, standing or walking | 130,789 | 144,093 | 9,113 | 11,937 |
+| 5 m | 9,113 | 11,937 | 9,113 | 11,937 |
+
+Run `node scripts/studio-walk.mjs` and repeat with `--webgl`. Set `ROADMAP_SHOTS` to a separate output folder for each pass to save the frames. The browser checks the selected backend, visible pixels, draw and triangle budgets, wind response and an exact return to the resting portrait. The comparison uses the same 24 mm lens at 2 m on both sides, including the earlier geometry from b61b05707. Previously the full-body camera stood at 2.56 m with a 31 mm lens. The final two rows crop the walking frames to show the movement. At portrait distance the Phone outline still shows straighter segments than High. Software rendering verifies the images and counts, not device frame times.
