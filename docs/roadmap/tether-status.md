@@ -2,6 +2,22 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-31 · 06:20 CST — Stopping 10-Hour Watch (Queue Clear, No New Notes)
+
+The 10-hour watch (started `2026-12-30T20:26 CST`, ended `2026-12-31T06:20 CST`) is stopping cleanly. Polling `origin/wip/tether-notes:NOTES.md` every 20 minutes after clearing the queue showed no new notes beyond `279 second pass (73bf4ac2) seen`.
+
+- **Completed & pushed branches this session:**
+  - `feat/lean-memory` (`34a66d12c`) — Job 290
+  - `feat/road-extras` (`6fc698322`) — Job 279 pass 3
+  - `feat/surfaces-gemini` (`fff308c9d`) — Job 281 pass 2
+  - `feat/hdr-screen` (`4ef6c7065`) — Job 272 (r188)
+  - `feat/dense-r188` (`405136a00`) — Job 263 (r188)
+  - `feat/rt-page` (`217be5e19`) — Job 274
+  - `feat/liquids-volume` (`9a6f35596`) — Job 276
+  - `feat/town-core` (`8e3e6576c`) — Job 275 (verdict: do NOT merge worker)
+  - `feat/people-3` (`bebeea899`) — Job 273 (Phone `≤ 12,000` tris)
+- **Polls after queue clear:** `05:00`, `05:20`, `05:40`, `06:00`, `06:20 CST` — all unchanged. Stopping now until new notes are posted.
+
 ## 2026-12-31 — Job 273 Done & Pushed (`feat/people-3` @ `bebeea899`) · Queue Complete
 
 Built on the chosen woman of `origin/feat/studio-person-2` (`d0d6c55c0`) with her face, atlas, proportions, and default likeness untouched. Full synthesis report in `docs/roadmap/people-3.md`; proof sheet in `docs/proof/j273/j273_people3_proof.jpg` (`173 KB`, `0` errors on Quadro P1000 WebGPU Vulkan, `tsc --strict` clean).
