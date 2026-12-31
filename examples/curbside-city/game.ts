@@ -531,7 +531,7 @@ import { withFlameTrees } from './islandFlameTrees';
 import { roofColour, wallColour } from './cityPlan';
 import { islandFlyer } from './island/ubTsl';
 import { Fireworks, Flyovers, ParkSpray, buildSearchlightHousings, drawSearchlights, planParkWater, planSearchlights, type ParkWaterMap } from './worldFx';
-import { CURBSIDE_AMBIENT, CURBSIDE_NEON_NEAR, CURBSIDE_VIGNETTE_CSS, curbsideBloomForNight, curbsideGradeExposure, curbsideLookSettings, curbsideRuntimeEffects } from './curbsideLook';
+import { CURBSIDE_SKYLIGHT, curbsideFill, CURBSIDE_AMBIENT, CURBSIDE_NEON_NEAR, CURBSIDE_VIGNETTE_CSS, curbsideBloomForNight, curbsideGradeExposure, curbsideLookSettings, curbsideRuntimeEffects } from './curbsideLook';
 import { graphFromMap } from './island/islandMap';
 import { cliffWallSteps, hillPull, terrainSteps } from './island/terrain';
 import { createFarWoods, treesTo } from './island/mountainLand';
@@ -1247,12 +1247,13 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
    * The sky lights the world as well as the cars: `worldSkylight` (again at the prewarm, for what loaded since).
    */
   const ambientFill = new THREE.AmbientLight(CURBSIDE_AMBIENT.colour, CURBSIDE_AMBIENT.intensity);
+  curbsideFill(sky.hemi, ambientFill);
   scene.add(ambientFill);
   const blackout = new BlackoutLook(scene, sky, ambientFill);
   const lightWorldFromSky = () => {
     // (The props' group too: the street furniture and forest.glb's farm and lodge lit as the rest of the world.)
     for (const o of [city.group, ...(city.props ? [city.props.group] : []), ...scene.children.filter((c) => /^(curbside-(visual-parity|city-look|boats-marks|fracture-|flourishes)|scene-(boxes|cones)|fresnel-debris|searchlight|dogs-|seagulls|district-)/.test(c.name))]) {
-      worldSkylight(o as unknown as Parameters<typeof worldSkylight>[0], scene.environment);
+      worldSkylight(o as unknown as Parameters<typeof worldSkylight>[0], scene.environment, CURBSIDE_SKYLIGHT);
     }
   };
   lightWorldFromSky();

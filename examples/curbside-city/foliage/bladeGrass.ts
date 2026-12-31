@@ -13,7 +13,7 @@ import * as THREE from 'three/webgpu';
 import * as TSL from 'three/tsl';
 import type { QualityTier } from '../../../src/index';
 import type { ReactingGround } from '../../../src/webgpu/terrain/reactingGround';
-import { WORLD_SKYLIGHT } from '../../../src/kits/urban/index';
+import { CURBSIDE_SKYLIGHT } from '../curbsideLook';
 import { bladeGrassGround, curbsideUnifiedGrass } from '../island/grassTsl';
 import { Y_PAVE } from '../island/islandPaving';
 import { srgb, ubCloudShade, ubFbm, ubNoise } from '../island/ubTsl';
@@ -155,7 +155,7 @@ function makeGrassLayerMaterial(
   // A mown verge and the surface in its gaps are the same rough dielectric.
   const mat = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide, roughness: 1, metalness: 0 });
   mat.envMap = envMap ?? null;
-  mat.envMapIntensity = WORLD_SKYLIGHT;
+  mat.envMapIntensity = CURBSIDE_SKYLIGHT;
   mat.name = name;
   mat.userData.noWorldLight = true;
   mat.userData.worldSkylight = true;

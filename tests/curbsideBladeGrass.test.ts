@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import * as THREE from 'three/webgpu';
 import { CurbsideBladeGrass } from '../examples/curbside-city/foliage/bladeGrass';
-import { WORLD_SKYLIGHT } from '../src/kits/urban/index';
+import { CURBSIDE_SKYLIGHT } from '../examples/curbside-city/curbsideLook';
 import { compileNodeMaterial } from './fixtures/nodeShaders';
 
 it.each(['glsl', 'wgsl'] as const)('lights all four grass layers with the ground material on %s', (backend) => {
@@ -26,7 +26,7 @@ it.each(['glsl', 'wgsl'] as const)('lights all four grass layers with the ground
       const material = (object as THREE.Mesh).material as THREE.MeshStandardNodeMaterial;
       expect(material).toBeInstanceOf(THREE.MeshStandardNodeMaterial);
       expect(material.envMap).toBe(sky);
-      expect(material.envMapIntensity).toBe(WORLD_SKYLIGHT);
+      expect(material.envMapIntensity).toBe(CURBSIDE_SKYLIGHT);
       expect(material.roughness).toBe(1);
       expect(material.metalness).toBe(0);
       expect(material.positionNode).toBeTruthy();

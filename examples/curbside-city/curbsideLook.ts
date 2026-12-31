@@ -16,6 +16,44 @@
  */
 import { DEFAULT_AGX_GRADE_TUNING, sampleSky, createSkyState, SKY_KEYS, type AgxGradeTuning, type SkyKey, type QualityTier, type SkyState } from '../../src/index';
 
+import { AmbientLightNode, HemisphereLightNode, type AmbientLight, type HemisphereLight, type Node, type NodeBuilder } from 'three/webgpu';
+import { mix, normalWorld } from 'three/tsl';
+
+/** The world and the blades among its surfaces share one sky. Car paint has its own reflections. */
+export const CURBSIDE_SKYLIGHT = 0.10;
+
+// Curbside already has a reflected sky. Since r188 a hemisphere and an ambient light also reflect
+// in every surface. This adds a second sky, particularly visible at grazing angles on soaked asphalt.
+// Keep the dynamic colours and intensities of both fills, with just their diffuse contribution.
+type FillContext = { irradiance: Node<'vec3'> };
+class SkyFillNode extends HemisphereLightNode {
+  declare colorNode: Node<'vec3'>;
+
+  override setup(builder: NodeBuilder) {
+    const up = normalWorld.dot(this.lightDirectionNode as Node<'vec3'>).mul(0.5).add(0.5);
+    const light = mix(this.groundColorNode as Node<'vec3'>, this.colorNode, up);
+    (builder.context as FillContext).irradiance.addAssign(light);
+    return null;
+  }
+}
+
+class AmbientFillNode extends AmbientLightNode {
+  declare colorNode: Node<'vec3'>;
+
+  override setup(builder: NodeBuilder) {
+    (builder.context as FillContext).irradiance.addAssign(this.colorNode);
+    return null;
+  }
+}
+
+/** Bind before first render. Scope the r188 light-node mapping to these two instances only. */
+export function curbsideFill(hemi: HemisphereLight, ambient: AmbientLight): void {
+  // LightsNode reads this field on the instance. Light.registerNode on three's base classes
+  // would also change every other game and Studio viewport on the page.
+  Object.assign(hemi, { _lightNode: SkyFillNode });
+  Object.assign(ambient, { _lightNode: AmbientFillNode });
+}
+
 /** The grade's sliders as Curbside ships them. */
 export const CURBSIDE_GRADE_TUNING: Readonly<AgxGradeTuning> = {
   ...DEFAULT_AGX_GRADE_TUNING,
