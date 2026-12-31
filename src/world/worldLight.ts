@@ -392,9 +392,21 @@ export function powerAt(xz: N): N {
   ]);
 }
 
+const powerCutMats = new WeakSet<THREE.Material>();
 /** A material's own glow goes out with the power where it stands (lamp bulbs, neon). */
 export function addPowerCut(material: THREE.NodeMaterial): void {
-  fx(material).add({ id: 'power-cut', shape: 'power-cut', slots: { emissive: (prev) => (prev as N).mul(powerAt(positionWorld.xz)) } });
+  powerCutMats.add(material);
+  const existing = worldLightMasks.get(material);
+  if (existing) {
+    existing.z = 1;
+    const set = fx(material);
+    if (set.has('power-cut')) set.remove('power-cut');
+    return;
+  }
+  const set = fx(material);
+  if (!set.has('power-cut')) {
+    set.add({ id: 'power-cut', shape: 'power-cut', slots: { emissive: (prev) => (prev as N).mul(powerAt(positionWorld.xz)) } });
+  }
 }
 
 /** Smoothstepped tileable UV for `worldNoise` (laid-out function so every `ubNoise` call adds 3 nodes instead of 16). */
@@ -815,12 +827,12 @@ export interface WorldLightOptions {
 /** The feature id `addWorldLight` adds (once per material). */
 export const WORLD_LIGHT_FEATURE = 'world-light';
 
-const worldLightMasks = new WeakMap<THREE.Material, THREE.Vector2>();
+const worldLightMasks = new WeakMap<THREE.Material, THREE.Vector3>();
 let sharedWorldLightMask: N = null;
 function worldLightMaskUniform(): N {
   if (!sharedWorldLightMask) {
-    const fallbackMask = new THREE.Vector2(0, 0);
-    sharedWorldLightMask = (uniform(new THREE.Vector2(0, 0)) as N)
+    const fallbackMask = new THREE.Vector3(0, 0, 0);
+    sharedWorldLightMask = (uniform(new THREE.Vector3(0, 0, 0)) as N)
       .onReference(({ material }: { material: THREE.Material }) => material)
       .onObjectUpdate(({ material }: { material: THREE.Material }) => worldLightMasks.get(material) ?? fallbackMask);
   }
@@ -835,9 +847,12 @@ function worldLightMaskUniform(): N {
 export function addWorldLight(material: THREE.NodeMaterial, opts: WorldLightOptions = {}): void {
   const set = fx(material);
   if (set.has(WORLD_LIGHT_FEATURE)) return;
+  // Fold any prior standalone `power-cut` feature into `worldLightMask.z` so power-cut and plain materials share one pipeline.
+  const hasPowerCut = powerCutMats.has(material) || set.has('power-cut');
+  if (set.has('power-cut')) set.remove('power-cut');
   // Marked so a `material.clone()` (which keeps the composed nodes, and copies `userData`) isn't lit twice.
   material.userData.worldLight = true;
-  worldLightMasks.set(material, new THREE.Vector2(opts.sirens ? 1 : 0, opts.blasts ? 1 : 0));
+  worldLightMasks.set(material, new THREE.Vector3(opts.sirens ? 1 : 0, opts.blasts ? 1 : 0, hasPowerCut ? 1 : 0));
   set.add({
     id: WORLD_LIGHT_FEATURE,
     shape: () => (opts.headlightTake ? null : `${headlights === 'surface' ? 'headlights' : ''}`),
@@ -846,10 +861,17 @@ export function addWorldLight(material: THREE.NodeMaterial, opts: WorldLightOpti
         const wp = standingPosition;
         const n = normalWorld;
         const mask = worldLightMaskUniform();
+        const own = Fn(() => {
+          const base = (prev as N).toVar();
+          If(mask.z.greaterThan(0.5), () => {
+            base.mulAssign(powerAt(positionWorld.xz));
+          });
+          return base;
+        })();
         let light: N = streetLight(wp, n);
         if (headlights === 'surface') light = light.add(opts.headlightTake ? headlightWash(wp, n).mul(opts.headlightTake) : headlightWash(wp, n));
         light = light.add(sirenWash(wp, n, mask.x)).add(blastFlash(wp, n, mask.y));
-        return (prev as N).add((diffuseColor as N).rgb.mul(light));
+        return own.add((diffuseColor as N).rgb.mul(light));
       },
     },
   });

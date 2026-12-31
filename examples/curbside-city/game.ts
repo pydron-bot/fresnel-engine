@@ -3857,6 +3857,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       placeCivicBatched(cityData.places.hospital?.bays, 'ambulance', 0xf8fafc);
       if (placedFleet > 0 && city.civicFleetFallbackMesh) {
         city.civicFleetFallbackMesh.visible = false;
+        city.civicFleetFallbackMesh.removeFromParent();
         city.civicFleetFallbackMesh.geometry.dispose();
       }
     })(), rest)).catch((e) => console.warn('[Curbside] vehicles.glb load failed, keeping procedural cars:', e)),
@@ -12058,6 +12059,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
           if (fallbackBody) fallbackBody.receiveShadow = false;
           const debrisMesh = scene.getObjectByName('fresnel-debris');
           if (debrisMesh) debrisMesh.receiveShadow = false;
+          const rubbleMesh = scene.getObjectByName('rubble');
+          if (rubbleMesh) rubbleMesh.receiveShadow = false;
           const parity = scene.getObjectByName('curbside-visual-parity');
           parity?.traverse((o) => {
             if ((o as THREE.InstancedMesh).isInstancedMesh && (o as THREE.InstancedMesh).count <= 2 && o.receiveShadow) o.receiveShadow = false;

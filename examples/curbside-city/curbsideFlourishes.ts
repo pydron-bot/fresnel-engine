@@ -445,6 +445,7 @@ export class CurbsideFlourishes {
       map: this.pedShadowTex,
       transparent: true,
       depthWrite: false,
+      fog: false,
       opacity: 0.68,
     });
     const maxPedShadows = isPhone ? 48 : 112;
