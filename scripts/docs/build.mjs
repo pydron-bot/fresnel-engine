@@ -113,6 +113,9 @@ function article(page, { site, pages, exampleCard }) {
   const head =
     `<p class="meta"><span>${KINDS[page.kind]}</span>${badge ? `<span class="${page.status}" title="${meaning}">${badge}</span>` : ''}<span>Version ${version()}</span></p>\n` +
     (page.status === 'experimental' ? `<p class="standing">${meaning}</p>\n` : '') +
+    (page.exercise
+      ? `<section class="try" aria-label="Interactive example" data-exercise="${escape(page.exercise)}" hidden><button type="button" aria-expanded="false">Run on this page</button></section>\n`
+      : '') +
     (page.live?.length ? `<div class="cards">${page.live.map(exampleCard).join('')}</div>\n` : '') +
     (list ? `<details class="contents"><summary>On this page</summary><ul>${list}</ul></details>\n` : '');
   const names = [...page.imports].sort(([a], [b]) => a.localeCompare(b));

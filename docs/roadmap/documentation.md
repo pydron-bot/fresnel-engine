@@ -89,6 +89,7 @@ The 16 existing guides keep their plain `ts` blocks for `tests/docsSnippets.test
 
 - `tests/docsSite.test.ts` needs no browser: pages, links, headings, code, statuses, named source files, and the checks themselves on wrong samples.
 - `npm run test:docs` opens the built site: every page at 390 px, others at 320, 740 × 355 and 1280 px, light and dark, menu, search, copy, wrap, print, one page without JavaScript, and three unopened pages offline. It runs in CI beside the API reference.
+- After `npm run build:docs`, run `node scripts/docs/exercises-smoke.mjs`. It opens, edits, resets and closes all nine Studio examples at 390, 320 and 1280 pixels. Set `DOCS_SHOTS` to a folder to keep the phone pictures. The reader test also opens the animation example for the first time offline.
 - By hand, each release: read the new pages on an iPhone, play *Night Round* there from the published address, and follow one lesson on a clean computer. None of this has been done yet.
 
 ## Steps
@@ -100,6 +101,7 @@ The 16 existing guides keep their plain `ts` blocks for `tests/docsSnippets.test
 5. **Open the doors.** After the waiting branches land: a new top of README, the front page button, a "Guides" link and "Explained in" in Learn (only when the site is built whole), and the known mistakes in the Developer Guide and the catalog.
 6. **Read it on the iPhone, then announce it.**
 7. **Release 2 covers the engine.** The [Developer Guide](../GUIDE.md) keeps its headings and points to the new pages and detailed integration notes. On a wide screen, **Run on this page** starts one scene at a time. Run `node scripts/docs/scene-smoke.mjs` on a whole site build. The quality tables come from `scripts/docs/quality.ts` during `npm run docs:sync`.
+   The [Studio examples](../studio/which-editor.md#try-a-change-here) run even at phone width. Each page names an `exercise` in `docs/site.json`. Its entry in `examples/docs/try/start.ts` loads the example when you choose **Run on this page**. Use **Reset** to restore the initial values or **Close example** to discard them. No project or graphics device is required.
 8. **Release 3: Studio and the games**, written with the editing work, so that each new ability changes "Which editor changes what".
 9. **Release 4: the rest.** The build prints the supported exports that no page explains. That number may only fall.
 
@@ -119,3 +121,13 @@ A feature is finished when it has a live example, a page, a cost, its limits, an
 2. Should the engine go to npm? Until then the zip is the way in, and it costs nothing to change later.
 3. Should the peer range of three.js stop below 0.187 until a newer one is tested?
 4. Where do questions and bug reports go?
+
+## Examples at 390 pixels
+
+| [Stride at 0.8 m/s](../studio/blend-walk.md) | [A short line at double speed](../studio/mouth-cues.md) |
+| --- | --- |
+| ![The graph mixes Idle and Walk equally](studio-proof/guides/motion.jpg) | ![Four mouth shapes in the word Moon](studio-proof/guides/faces.jpg) |
+
+| [A house at 150 years](../studio/age-a-house.md) | [Six slow frames](../studio/read-stalls.md) |
+| --- | --- |
+| ![Darkened wall at low upkeep](studio-proof/guides/ages.jpg) | ![Six long intervals raise p95 to 96 milliseconds](studio-proof/guides/recording.jpg) |
