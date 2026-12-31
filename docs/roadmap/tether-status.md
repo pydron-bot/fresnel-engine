@@ -2,6 +2,29 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-31 — Job 279 Second Pass Pushed (`feat/road-extras` @ `73bf4ac2d`)
+
+Addressed every critique from `NOTES.md` (`058b91c6a`) while keeping patchy drying unchanged and zero extra pipelines or phone draw budget increases. Proofs: `docs/proof/j279/{j279_pass2_rain_and_storm,j279_pass2_shimmer_strip,j279_pass2_wet_streets}.jpg` (`121.6 KB`, `161.6 KB`, `121.2 KB`).
+
+- **Hot road shimmer (water-like mirage + crisp lower edge + car reflections):**
+  - Replaced flat pale sky mix in `src/webgpu/materials/roadExtras.ts` with a sharp rippling meniscus edge (`edgeDist ≈ 35 m`, vanishes cleanly up close), dual-frequency horizontal refraction ripples, cool blue sky reflection with horizon meniscus glint, and optional inverted wavering reflection streaks for up to 2 cars ahead (`islandEnv.miragePos` / `mirageCol` from `traffic.agents`).
+  - Removed the `mode !== 'decks'` guard in `examples/curbside-city/island/islandPaving.ts` (keeping `kind.lessThan(1.5)` strictly on asphalt roadway) so bridge decks like **Palmera's Skyway** shimmer cleanly.
+  - Verified on a **4-frame Palmera Skyway strip (`0.5 s` apart) vs `OFF`** (`j279_pass2_shimmer_strip.jpg`): unmistakable rippling blue mirage pool with crisp lower edge vanishing near the car and completely absent when off.
+- **Twin headlight rain cones (same draw & particle budget):**
+  - Added opt-in `twinCones?: boolean` on `WeatherOptions` (`src/vfx/weather.ts`; `true` in Curbside, `false` in Storm Rescue): splits each car slot inside `headlightScatterNode` into left/right beams (`±0.78 m`, `dc.w + 0.025` ≈ `16°` half-angle) with zero extra uniforms, particles, or draw calls.
+  - Tightened eye-level `classic` rain wrap box from `44×44×26 m` to `26×26×12 m` (~6.2× denser in the same drop count & 1 draw call) and dimmed unlit night rain (`0.38×`).
+  - Verified in **Storm Rescue `1.5.0` at night in pouring rain with searchlight ON** (`rig.set('chase', 0)` stern view) and **Port Sterling harbor phone-tier `ON` vs `OFF`** (`j279_pass2_rain_and_storm.jpg`). Note honestly: Curbside's phone tier draws `560 × tier.weather` drops total (lower density than `weather-wet-streets`'s `1480`), so Sterling's cones read softer than the feature page while holding the phone budget strictly unchanged.
+- **`weather-wet-streets` (`j279_pass2_wet_streets.jpg`):**
+  - Rebuilt on a real urban street (urban PBR sidewalks, kerbs, brick/stone facades, textured dark-interior lit storefronts, awnings, streetlamps, `createHyperTreeMaterial` oaks, curved `buildVehicle` cars), eye height (`y = 1.72 m`), panel collapsed by default, cutout off by default. Both `high` and `phone` show twin blazing cones of glowing rain streaks; midday shows crisp blue mirage reflecting red/blue cars.
+- **Gates:**
+  - `tsc --noEmit` (`tsconfig.json` + `tsconfig.examples.json`), `npm run build`, `npm run build:storm-rescue` (`1.5.0`), `npm run api`, `node scripts/codemod-7.0/build-map.mjs` (`2,542` names): PASS.
+  - `phone.json` rebuilt and checked (`+0` pipelines across all 6 towns: `city 118/118`, `sterling 109/109`, `palmera 111/111`, `lowkey 101/101`, `northridge 103/103`, `northpass 112/112`; `city` `1,369k` chars, `2,706 KB`).
+  - `vitest`: `664/670` passed (`6,986/6,994` tests) in full run; after restoring `farCut` to `155..255` and regenerating `api.json` + `symbol-map.json`, re-ran `roadExtras` (`7/7`), `codemod70` (`14/14`), and `apiSurface` (`12/12`) — all PASS. Remaining 3 pre-existing items unchanged (`studioStand` 5 s timeout under CPU load, `vehicleVisualsAudio` r188 `cos(` folding, `tethered/landing` Node 20 `.ts` import).
+  - `test:visual -- --only=curbside --backend=both`: all 12 G-buffer checks PASS (`0.04%–0.50%`); 36 color checks show the existing unapproved r188 PMREM/BRDF shift (`mean 0.010–0.029`) plus the intended distant shimmer strip on `city-day` and lit wet rain on `city-high-wet-night`. No baselines changed.
+- **Starting next:** **Job 290 (`feat/lean-memory`, based on `wip/release-114` @ `2e0a013f9`)** — profiling settled City phone memory toward `≤ 300 MiB`.
+
+---
+
 ## 2026-12-31 — Job 281 Pushed (`feat/surfaces-gemini` @ `372716103`) & Job 286 Final 3 Fixes Pushed (`feat/six-pages` @ `f30b53977`)
 
 Read `origin/wip/tether-notes` (`058b91c6a`). Night clouds accepted, Job 286 accepted for 115 pending 3 fixes (all done below), and Job 281 finished and pushed. Moving straight to **Job 279 second pass (`feat/road-extras`)**, then **Job 290 (`feat/lean-memory`)**, then **Job 272** and the remaining queue.
