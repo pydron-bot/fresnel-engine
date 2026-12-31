@@ -2,6 +2,17 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-31 — Job 300 Done & Pushed (`feat/curbside-contact-sound` @ `3a2512a66`) + `#20` Answer + Release 117 Merged into r188 Train (`6b64a5320`)
+
+- **Job 300 (`feat/curbside-contact-sound` @ `3a2512a66`, base `origin/wip/release-117` `636d43c26`):** Added zero-asset, zero-render-pass car door contact sounds (`examples/curbside-city/people/doorContactSound.ts`) against **`metal_post`** (`640→620 Hz` + `1,490 Hz` ring, `200 ms`), **`wooden_fence`** (`215→142 Hz` + `465 Hz` knock, `135 ms`), and **`wall`** (`102→56 Hz` + `190 Hz` thump, `120 ms`). Reuses `AudioContext` + `audio.output`; strictly **1 short voice at a time** (`maxConcurrentVoices === 1`, `140 ms` cooldown), gain capped at **`0.18 * sfxVol`** (below speech) and ducked **`× 0.35`** whenever `citySounds.onVoice` reports active speech/dialogue/barks. Wired via optional `InAndOut.onSwing` hook in `doors.ts` and `game.ts` (`propsAt` + `collision.resolveCircle`). Checks: `tests/curbsideDoorContactSound.test.ts` (`4/4`), `tsc --noEmit`, `tsc -p tsconfig.examples.json` (`0` errors).
+- **Note on `test:curbside:detail` / `test:curbside:regions` (`950727c10`):** both scripts expect a built `dist/` (`vite preview`). With disk at **`2.7–3.3 GiB` free (`99%`)**, building `dist/` risked filling the disk; dev-server `detail` timed out on `waitUntil: 'load'`. Ready to run on GitHub Actions or after freeing disk space.
+- **`#20` GGX question answered (`wip/release-117`, City phone WebGPU, P1000, `?holdBehind=400`):** **Not** a synchronous GGX pipeline compile (`syncCount = 8` total, none at `#20`). Exact GPU-process timestamps:
+  - `submit #20`: `t0 = 14,417.9 ms`, `before = 0`, `syncMs = 0.1 ms`, `doneMs = 2,077.1 ms` → finished at **`16,495.0 ms`**.
+  - Concurrent **`createRenderPipelineAsync("from the shader book")`** batch: kicked off `t0 = 14,293.8–14,417.1 ms`, **every one returned at `16,495.0 ms`** (and the next batch started at `16,495.3 ms`).
+  - Pre-compiling GGX alone won't remove that wait; keeping shader-book `createRenderPipelineAsync` batches from overlapping active `queue.submit()` calls (or pacing smaller batches) is what removes it.
+- **Release 117 merged into r188 train (`feat/engine-train-gpu-4` @ `6b64a5320`):** zero conflicts merging `origin/wip/release-117` (`636d43c26`). Kept **both** the new `STATIC_MESHES` / `userData.staticVisualOnly` rule in `src/webgpu/core/dropCpuData.ts` **and** r188 `...args` forwarding on `info.createTexture`/`info.destroyTexture`. Checks: `tsc --noEmit`, `tsc -p tsconfig.examples.json`, `dropCpuData` + `skyLightSteps` + `codemod70` + `curbsideInterface` (**`55/55` passed**).
+- **In progress:** **Job 306 (`feat/burning`, branched from `6b64a5320`)** — P1000 proof capture running now (`burningSheet.test.ts` passed all 3×3 presets/sizes).
+
 ## 2026-12-31 — Job 299 Done & Pushed (`feat/curbside-motion` @ `58f027856`, shared `src/` @ `3f44799b7`)
 
 Added player-only motion matching (`examples/curbside-city/people/playerMotion.ts`, `?motion=0` fallback, default **ON**) reusing `player.glb`'s existing `Idle`, `Walk`, `Run` clips (`MotionDatabase` at `30 Hz`, **`40,008` B / `39.1 KB`**, **`0` extra downloads**). Feeds `AnimCharacter<AnimSource>` directly so foot locking, kerb IK, trunk twist, eye gaze, and hand IK stay unchanged; uses `MotionMatcher` with `blendDurationSec: 0` + Fresnel's `AnimOffset` inertializer (fixed mid-blend drops, `getIn` hand jump via `softSuspend()`, and `chest` velocity double-carry).
