@@ -54,6 +54,7 @@ import type { FreedWorld } from './worldSwap';
 import { installSingleBranchBuilds } from '../core/branchBuilds';
 import { installFastNodeBuild } from '../core/fastNodeBuild';
 import { installStableShaderCode } from '../core/stableShaders';
+import { installLeanWgsl } from '../core/leanWgsl';
 import { linkLate, type LateLinks } from '../core/lateLinks';
 import { sendFilledRows } from '../core/filledRows';
 
@@ -590,6 +591,7 @@ export class GamePipeline {
     installSingleBranchBuilds();
     installFastNodeBuild();
     if ((opts.stableShaders ?? true) && urlParams?.get('stableShaders') !== '0') installStableShaderCode();
+    if (urlParams?.get('leanWgsl') !== '0') installLeanWgsl();
     const urlGovOn = urlParams?.get('governor') === '1' || urlParams?.get('governor') === 'true';
     const wantTimestamps = opts.renderer?.trackTimestamp ?? (urlGovOn || opts.governor?.enabled === true ? true : false);
     const info = await createGpuRenderer({

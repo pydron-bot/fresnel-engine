@@ -314,7 +314,7 @@ self.onmessage = function (e) {
   self.postMessage({ id: m.id, out, hr: hr / nS, hg: hg / nS, hb: hb / nS, zr: zr / nS, zg: zg / nS, zb: zb / nS }, [out.buffer]);
 };`;
 
-export function buildAtmosphere(scene: THREE.Scene, noDepthLayer: number): AtmosphereSystem {
+export function buildAtmosphere(scene: THREE.Scene, noDepthLayer: number, opts?: { skyExtras?: boolean }): AtmosphereSystem {
   // ---- CPU-baked Transmittance LUT (Float32 working buffer for instant Sky-View lookups, ~1 ms on change)
   const transBuf = new Float32Array(TRANS_W * TRANS_H * 3);
   const skyData = new Uint16Array(SKY_W * SKY_H * 4);
@@ -545,7 +545,8 @@ export function buildAtmosphere(scene: THREE.Scene, noDepthLayer: number): Atmos
   const uRainbow = uniform(0.0);
 
   const nightSky = buildNightSky(skyViewTex, noDepthLayer);
-  scene.add(nightSky.stars, nightSky.planets, nightSky.comets, nightSky.meteors);
+  scene.add(nightSky.stars, nightSky.planets);
+  if (opts?.skyExtras !== false) scene.add(nightSky.comets, nightSky.meteors);
   const fallbackMoon = new THREE.Vector3();
   const fallbackCelestial: number[] = new Array(9);
   const fallbackNight: NightSkyUpdate = {
