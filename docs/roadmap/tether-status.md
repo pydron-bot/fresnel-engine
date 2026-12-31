@@ -2,6 +2,23 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-31 — Night Clouds Fixed (`feat/night-clouds` @ `3135c03cf`) & Compare Re-taken (`feat/quality-compare-r188` @ `3cc7690c5`)
+
+Fixed the `4×4` black night cloud blocks reported in `wip/tether-notes` (`154880497`), fixed `clustered-lighting`'s camera, verified all 5 named apps side by side, and re-published the `fire-volume` and `clustered-lighting` Compare references (`examples/public/quality/`, total `3,355,497 bytes`, max WebP `88.6 KB`). Report: `docs/roadmap/night-clouds.md`. Proof sheets: `docs/proof/j288/{j288_before_after_clouds,j288_camera_and_tiers,j288_five_apps_night}.jpg`.
+
+- **Which branch has it:** **Both `wip/release-113` (`three 0.186.1`) and `feat/three-188` (`three 0.188`)** show identical `4×4` dark blocks at `frame = 6`. Not an r188 regression.
+- **Exact root cause:** During `pipeline.prewarm()`, record frames set `warming.on = true` and shadow `renderer._renderObjectDirect = record`, skipping draws while compiling pipelines. `VolumetricCloudsNode.render()` still ran, leaving `marchRT` and `histRTs[0..1]` unwritten (WebGPU zero-initializes them to **`(0, 0, 0, 0)` = 100% opaque pure black** because `a` is transmittance), yet marked `uValid = 1` and bumped `frameIdx`. `src/webgpu/post/post.ts` invalidated `volShadow` when `warming.on` was true, **but never reset `cloudsNode`**. On live frames, `resolveMat`'s component-wise `clamp(histRaw, mn, mx)` at cloud edges (`mn.rgb ≈ 0` from sky, `mn.a ≈ 0` from thick cloud) passed `(0, 0, 0, 0)` straight through; at `block = 4` (`BAYER4`), 15/16 pixels decayed only every 16 frames (~40–60 frames visible).
+- **Fix & test:**
+  - `src/webgpu/post/post.ts`: call `if (warming.on) cloudsNode?.reset();` in `render()`'s `finally` block (covers both `depthZero` and `updateBefore` paths).
+  - `examples/features/clustered-lighting/main.ts`: moved camera inside the colonnade ring (`radius = 10.4`, `y = 3.5 ± 0.45`, `lookAt(0, 2.2, 0)`, initial `(0, 3.6, 10.6)`, `fov = 60`) so the `z = ±16` walkways no longer block the lower half.
+  - `tests/cloudHistory.test.ts`: added regression test calling `buildPost()` with `setPostPrewarming(true)` -> `post.render()` -> verifying `uValid === 0` and `frameIdx === 0`. Confirmed **failing without the fix** (`expected 1 to be +0`) and **passing `4/4`** with it. `npm run typecheck` passed across all 3 projects.
+- **P1000 measurements (`clustered-lighting` `high`, `960×540`):** `darkMCount = 0` (zero dark-opaque marched rays, zero NaNs), while `histRTs[cur]` dropped from **`dark = 8,057–9,044` (`darkCloud = 2,184`)** before fix to **`dark = 14–25`, `darkCloud = 0`, `nans = 0`** from frame 1 across `medium`, `high`, and `ultra` (and clean WebGL 2). `fire-volume` `medium`/`high`/`ultra` are silky smooth from frame 1.
+- **Five-app night audit (`j288_five_apps_night.jpg`):** Curbside (smooth), Storm Rescue v1.5.0 (smooth evening; forces `quality.block = 2`), Fresnel Bay (smooth), Night Drive I-44 (clear starfield, no volumetric clouds), `sky-day-night` `23:00` (smooth).
+- **Incidental observation (not changed):** With the closer `clustered-lighting` camera, sharp dark rectangular cell boundaries appear on the left sphere and floor (`max/cell` cap at `12–16` lights/cell — separate from clouds).
+- **Next:** finishing **Job 286 (`feat/six-pages`)** polish pass and proof captures right now.
+
+---
+
 ## 2026-12-31 — Job 279 Complete (`feat/road-extras` @ `420ece5f2`) — Hot Roads, Lit Rain & Dust, Patchy Drying
 
 Implemented all three cheap road/weather extras in `src/webgpu/materials/roadExtras.ts` (re-exported via `src/webgpu/index.ts` and `src/index.ts`), `src/webgpu/materials/wetGround.ts` (opt-in `patchy: true`), `src/world/puddles.ts` (`evalPuddleWetNode`), `src/vfx/weather.ts` (`setHeadlightCones`), `src/vfx/particles.ts` (`setHeadlightCones`, opt-in `{ headlightCones: 2 }`), the interactive `weather-wet-streets` feature page, Curbside (`ubTsl.ts`, `islandPaving.ts`, `streetMaterials.ts`, `game.ts`), and Storm Rescue (`effects.ts`, searchlight cone into `WeatherSystem`). Report: `docs/roadmap/road-extras.md`.
