@@ -11,7 +11,7 @@ export type FaceMood = 'calm' | 'happy' | 'angry' | 'afraid' | 'hurt';
 export const FACE_MOODS: readonly FaceMood[] = ['calm', 'happy', 'angry', 'afraid', 'hurt'];
 
 /** How much of each shape a mood is, how often it blinks (against calm), how far its lids hang, and how hard it presses them shut now and then. */
-const MOODS: Readonly<Record<FaceMood, { readonly shapes: Partial<Record<FaceShape, number>>; readonly blinks: number; readonly lids: number; readonly press?: number }>> = {
+export const MOODS: Readonly<Record<FaceMood, { readonly shapes: Partial<Record<FaceShape, number>>; readonly blinks: number; readonly lids: number; readonly press?: number }>> = {
   calm: { shapes: { smile: 0.36, browUp: 0.2, wide: 0.2 }, blinks: 1, lids: 0 },
   happy: { shapes: { smile: 1, squint: 0.5, browUp: 0.25, stretch: 0.3 }, blinks: 1.1, lids: 0 },
   angry: { shapes: { browDown: 1, squint: 0.4, frown: 0.6 }, blinks: 0.6, lids: 0 },

@@ -1155,6 +1155,7 @@ export class TrafficSystem {
     const bodyGeo = buildFallbackCarBodyGeo();
     const bodyMat = new THREE.MeshStandardNodeMaterial({ color: 0xffffff, roughness: 0.26, metalness: 0.62 });
     this.bodyMesh = new THREE.InstancedMesh(bodyGeo, bodyMat, n);
+    this.bodyMesh.name = 'traffic-fallback-body';
     this.bodyMesh.castShadow = true;
     this.bodyMesh.receiveShadow = true;
     this.bodyMesh.frustumCulled = false;
@@ -1352,10 +1353,15 @@ export class TrafficSystem {
     if (buckets.size === 0) return;
     for (const kind of this.guests?.archetypes ?? []) if (geometries.has(kind) && !buckets.has(kind)) buckets.set(kind, []);
 
+    // Remove hidden fallback boxes from the scene so shader prewarm doesn't compile unused pipelines.
     this.bodyMesh.visible = false;
     this.cabinMesh.visible = false;
     this.headLightMesh.visible = false;
     this.tailLightMesh.visible = false;
+    this.bodyMesh.removeFromParent();
+    this.cabinMesh.removeFromParent();
+    this.headLightMesh.removeFromParent();
+    this.tailLightMesh.removeFromParent();
 
     // One for every model: what differs from car to car comes from its attributes. (One each: a shader build each.)
     const mat = this.createArchetypeMaterial(decalsTex);

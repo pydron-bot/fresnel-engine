@@ -150,12 +150,12 @@ export function buildComputeGpu(renderer: THREE.WebGPURenderer, scene: THREE.Sce
   let fetchTriCol: (idx: N) => N;
 
   if (isWebGPU) {
-    const nMinBuf = storage(new THREE.StorageBufferAttribute(bvh.nodeMin, 4), 'vec4', bvh.nodeCount);
-    const nMaxBuf = storage(new THREE.StorageBufferAttribute(bvh.nodeMax, 4), 'vec4', bvh.nodeCount);
-    const tV0Buf = storage(new THREE.StorageBufferAttribute(bvh.triV0, 4), 'vec4', bvh.triCount);
-    const tE1Buf = storage(new THREE.StorageBufferAttribute(bvh.triE1, 4), 'vec4', bvh.triCount);
-    const tE2Buf = storage(new THREE.StorageBufferAttribute(bvh.triE2, 4), 'vec4', bvh.triCount);
-    const tColBuf = storage(new THREE.StorageBufferAttribute(bvh.triCol, 4), 'vec4', bvh.triCount);
+    const nMinBuf = storage(new THREE.StorageBufferAttribute(bvh.nodeMin, 4), 'vec4');
+    const nMaxBuf = storage(new THREE.StorageBufferAttribute(bvh.nodeMax, 4), 'vec4');
+    const tV0Buf = storage(new THREE.StorageBufferAttribute(bvh.triV0, 4), 'vec4');
+    const tE1Buf = storage(new THREE.StorageBufferAttribute(bvh.triE1, 4), 'vec4');
+    const tE2Buf = storage(new THREE.StorageBufferAttribute(bvh.triE2, 4), 'vec4');
+    const tColBuf = storage(new THREE.StorageBufferAttribute(bvh.triCol, 4), 'vec4');
     fetchNodeMin = (i: N) => nMinBuf.element(i);
     fetchNodeMax = (i: N) => nMaxBuf.element(i);
     fetchTriV0 = (i: N) => tV0Buf.element(i);
@@ -427,7 +427,7 @@ export function buildComputeGpu(renderer: THREE.WebGPURenderer, scene: THREE.Sce
 
   if (isWebGPU) {
     ptAccumAttr = new THREE.StorageBufferAttribute(new Float32Array(PT_W * PT_H * 4), 4);
-    const accumBuf = storage(ptAccumAttr, 'vec4', PT_W * PT_H);
+    const accumBuf = storage(ptAccumAttr, 'vec4');
     ptStorageTex = new THREE.StorageTexture(PT_W, PT_H);
     ptStorageTex.minFilter = THREE.LinearFilter;
     ptStorageTex.magFilter = THREE.LinearFilter;
@@ -516,8 +516,8 @@ export function buildComputeGpu(renderer: THREE.WebGPURenderer, scene: THREE.Sce
     }
     swarmPosAttr = new THREE.StorageInstancedBufferAttribute(initPos, 4);
     swarmVelAttr = new THREE.StorageInstancedBufferAttribute(initVel, 4);
-    const posBuf = storage(swarmPosAttr, 'vec4', SWARM_COUNT);
-    const velBuf = storage(swarmVelAttr, 'vec4', SWARM_COUNT);
+    const posBuf = storage(swarmPosAttr, 'vec4');
+    const velBuf = storage(swarmVelAttr, 'vec4');
 
     // WebGPU Compute Shader: advects all 4,096 particles by wind + campfire vortex AND GPU-culls against camera frustum!
     swarmComputeNode = Fn(() => {
@@ -588,7 +588,7 @@ export function buildComputeGpu(renderer: THREE.WebGPURenderer, scene: THREE.Sce
   let probeOutAttr: THREE.StorageBufferAttribute | null = null;
   if (isWebGPU) {
     probeOutAttr = new THREE.StorageBufferAttribute(new Float32Array(PROBE_COUNT * 4), 4);
-    const probeBuf = storage(probeOutAttr, 'vec4', PROBE_COUNT);
+    const probeBuf = storage(probeOutAttr, 'vec4');
     probeComputeNode = Fn(() => {
       const idx = instanceIndex;
       const iy = idx.div(64);

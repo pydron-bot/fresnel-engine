@@ -1,3 +1,5 @@
+import {runGraph} from '../logic/graph';
+import type {Channel} from '../logic/session';
 import { Vector3, type Object3D } from 'three';
 import type { Item } from '../shell/document';
 import { compatible, type Binding, type Value, type Program } from './document';
@@ -176,10 +178,11 @@ export function playBehaviors(
   object: (id: string) => Object3D | undefined,
   collision: import('../../../src/physics/collision').CollisionWorld,
   log: (s: string, id?: string, level?: 'error') => void,
+  channel?:Channel,
 ) {
   const active = items.filter((n) => n.behavior || n.pickup);
   if (!active.length) return;
-  const keys = new Set<string>();
+  const keys = channel?.keys ?? new Set<string>();
   /** Returns about how many squares of the collision grid it had to touch. */
   function syncBarrier(item: Item, node: Object3D, raised: number) {
     if (!item.barrier) return 0;
@@ -198,7 +201,7 @@ export function playBehaviors(
     const platform = item.behavior?.program.code.some((i) => i.op === 'standing') ? item.platform : undefined;
     // A live edit belongs to this session. Keep the scene's approved source and program together.
     const binding = item.behavior && { ...item.behavior };
-    return { item, binding, node, platform, y: node.position.y, heading: node.rotation.y, state: 0, failed: false, lift: 0 };
+    return { item, binding, node, graph:binding?.program.graph && runGraph(binding.program.graph), platform, y: node.position.y, heading: node.rotation.y, state: 0, failed: false, lift: 0 };
   });
   /** Barriers that moved, longest waiting first. Each is put where its block is by the time its turn comes. */
   const moved = new Set<(typeof slots)[number]>();
@@ -243,7 +246,13 @@ export function playBehaviors(
       if (!binding) continue;
       try {
         const standing = !!walker && !!s.platform && onDeck(walker, node, s.platform);
-        const out = tick(binding, { dt: 1 / 60, time, state: s.state, distance, keys, standing, seesPlayer: sees?.(item.id) }, scene);
+        const out:Output=s.graph?{state:s.state}:tick(binding, { dt: 1 / 60, time, state: s.state, distance, keys, standing, seesPlayer: sees?.(item.id) }, scene);
+        if(s.graph)out.state=s.graph(time,distance,{
+          move(height,degrees){out.lift=height;out.turn=degrees;},
+          sound(cue){channel?.sound(cue);},
+          travel(change){channel?.travel(change);},
+          pulse(p){channel?.trace?.(binding.ref,p);},
+        },scene);
         s.state = out.state;
         // A guard's visible heading and position must agree with its eyes and navigation.
         if (out.say && until - time <= 0.4) show(out.say, 0.35);

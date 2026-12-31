@@ -1,8 +1,9 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three/webgpu';
+import { float, vec4 } from 'three/tsl';
 import { sharePipelines } from '../src/webgpu/core/sharedPipelines';
-import { installShadowCuts, NO_CUT, setShadowCut } from '../src/webgpu/core/shadowCut';
+import { installShadowCuts, isWholeShadowColor, NO_CUT, setShadowCut } from '../src/webgpu/core/shadowCut';
 import { bakeMoonTexture } from '../src/webgpu/sky/nightSky';
 
 function fakeDevice() {
@@ -94,10 +95,22 @@ describe('setShadowCut', () => {
     expect(colourOf({ ...whole, colorNode: null as unknown as string }, NO_CUT)).toBeNull();
   });
 
-  it('leaves a material alone whose alpha shapes its shadow, or that never asked', () => {
-    expect(nodesFor((m) => { m.alphaTest = 0.5; })[0]).toBe(whole);
-    expect(nodesFor((m) => { m.transparent = true; })[0]).toBe(whole);
-    expect(nodesFor(() => {}, false)[0]).toBe(whole);
+  it('leaves a material alone whose alpha shapes its shadow, or whose own colour could cut holes and that never asked', () => {
+    for (const asked of [true, false]) {
+      expect(nodesFor((m) => { m.alphaTest = 0.5; }, asked)[0]).toBe(whole);
+      expect(nodesFor((m) => { m.transparent = true; }, asked)[0]).toBe(whole);
+      expect(nodesFor((m) => { m.alphaHash = true; }, asked)[0]).toBe(whole);
+    }
+    expect(nodesFor((m) => { m.colorNode = vec4(1, 1, 1, 1); }, false)[0]).toBe(whole);
+    expect(nodesFor((m) => { m.opacityNode = float(1); }, false)[0]).toBe(whole);
+    expect(nodesFor((m) => { m.fragmentNode = vec4(1, 1, 1, 1); }, false)[0]).toBe(whole);
+    expect(nodesFor((m) => { m.alphaMap = new THREE.Texture(); }, false)[0]).toBe(whole);
+  });
+
+  it('a plain opaque material casts whole without being asked, picture or not', () => {
+    const [plain] = nodesFor(() => {}, false), [pictured] = nodesFor((m) => { m.map = new THREE.Texture(); }, false);
+    expect(isWholeShadowColor(plain.colorNode)).toBe(true);
+    expect(isWholeShadowColor(pictured.colorNode)).toBe(true);
   });
 });
 

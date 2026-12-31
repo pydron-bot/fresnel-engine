@@ -433,7 +433,7 @@ export class DebugDiagnostics {
 
   /** What fingers did: the page against the glass, and each control's presses, those that did nothing by why. */
   private touchLines(): string[] {
-    if (typeof window === 'undefined' || !(navigator.maxTouchPoints > 0)) return [];
+    if (typeof window === 'undefined' || typeof navigator === 'undefined' || !(navigator.maxTouchPoints > 0)) return [];
     const v = pageView();
     return [
       `page: ${v.width}×${v.height}, margins ${v.margins.join(' ')}, scrolled ${v.scrolled}, seen from ${v.seenFrom} at ${v.scale.toFixed(2)}×${v.fromHomeScreen ? ', from the Home Screen' : ''}`,

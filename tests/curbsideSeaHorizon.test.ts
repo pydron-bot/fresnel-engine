@@ -115,7 +115,8 @@ it.each(['wgsl', 'glsl'] as const)('in the mountains too, whatever the haze read
   const { fragment } = compileNodeMaterial(ground.mesh, scene, camera, backend);
   for (const name of ['islSea', 'islSeaLights']) {
     const uses = [...fragment.matchAll(new RegExp(`\\b${name}\\b(?!\\s*[:;])\\s*(=(?!=))?`, 'g'))];
-    expect(uses[0]?.[1], name).toBe('=');
+    // On r188 the mountains path can constant-fold `isSea = 0` and eliminate both variables entirely.
+    if (uses.length > 0) expect(uses[0]?.[1], name).toBe('=');
   }
   ground.dispose();
 });

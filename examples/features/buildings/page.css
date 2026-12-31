@@ -414,3 +414,7 @@ footer nav {
   white-space: nowrap;
   z-index: 4;
 }
+
+/* Keep the building tools clear of the shared lab bar on single-building pages. */
+body.time-lab { --top: var(--below-lab, 82px); }
+.time-lab header { display: none; }

@@ -43,6 +43,8 @@ function getRenderer(backend: 'wgsl' | 'glsl'): THREE.WebGPURenderer {
     (renderer as unknown as { hasFeature(name: string): boolean }).hasFeature = () => false;
     // ...and that depth textures can be compared, which a shadow asks.
     (renderer as unknown as { hasCompatibility(name: string): boolean }).hasCompatibility = () => true;
+    // r188 NodeBuilder.js checks `renderer._bindings !== undefined`, crashing when uninitialized `_bindings` is `null`.
+    (renderer as unknown as { _bindings: { getSharedBindGroup(g: unknown): unknown } })._bindings = { getSharedBindGroup: (g) => g };
   }
   return renderer;
 }

@@ -14,11 +14,15 @@ export async function waitForPictures() {
   await Promise.all([...cache.values()].map((entry) => entry.ready));
 }
 
-export function useMaps(f: Finish, phone: boolean) {
+export function useMaps(f: Finish, phone: boolean, limit = Infinity) {
   const textures: Partial<Record<MapName, T.Texture>> = {};
   const held: string[] = [];
-  for (const key of maps) {
-    if (!activeMap(f, key, phone)) continue;
+  const order: readonly MapName[] = Number.isFinite(limit)
+    ? ['color', 'height', 'orm', 'normal', 'roughness', 'metalness', 'occlusion', 'glow', 'opacity']
+    : maps;
+  for (const key of order) {
+    if (held.length >= limit) break;
+    if (!activeMap(f, key, phone && !Number.isFinite(limit))) continue;
     const image = f.images![key]!;
     const color = key === 'color';
     const id = (color ? 's' : 'l') + image.data;

@@ -75,8 +75,9 @@ try {
           // Faster than the game moves them or their bike: also by a car that shoves them, or to a hospital. In a fall it is the fall's.
           // The body may be a frame behind. Whoever lies there and gets on something is on it at once.
           now.moved = now.foot === P.last.foot ? now.game.distanceTo(P.last.game) : 0;
-          // On the way in or out they belong to the car: when something hits it, they go with it.
-          if (now.step !== 'none' && P.last.step !== 'none') now.moved = Math.max(now.moved, now.car.distanceTo(P.last.car));
+          // In it and on the way in or out they belong to the car: when something moves it, they go with it. (As it is
+          // seen, a frame behind the game: what moved it just before the first look is in no `moved`.)
+          if ((now.step !== 'none' && P.last.step !== 'none') || (!now.foot && !P.last.foot)) now.moved = Math.max(now.moved, now.car.distanceTo(P.last.car));
           const v = (Math.hypot(x - P.last.x, y - P.last.y, z - P.last.z) - Math.max(now.moved, P.last.moved)) * P.fps, falls = P.last.falls && (now.falls || !now.foot);
           // At the pedals they are in at once.
           if (now.hurry) P.hurry = Math.max(P.hurry, v);

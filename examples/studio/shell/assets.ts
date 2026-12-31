@@ -26,7 +26,7 @@ export class Shelf {
     private place: (id: string, tree: boolean) => void,
     private building: (id: string, vary: boolean) => void,
     private paint: (ref: string) => void,
-    private design: (id: string, building?: boolean | 'vehicle') => void,
+    private design: (id: string, building?: boolean | 'vehicle' | 'animal') => void,
     private commit: Commit,
     private inspect: () => void,
     private warn: (s: string) => void,
@@ -173,6 +173,7 @@ export class Shelf {
       preview.alt = 'Preview of ' + name;
       f.prepend(preview);
       const asset = parseGlb(this.models.assets.get(ref)!.data).doc.asset as { generator?: string };
+      if (asset?.generator === 'Fresnel Animals') f.append(button('Edit animal', () => this.design(id, 'animal')));
       if(asset?.generator==='Fresnel Vehicles') f.append(button('Edit vehicle',()=>this.design(id,'vehicle')));
       const building = asset?.generator === 'Fresnel Buildings';
       if (building) f.append(

@@ -268,7 +268,7 @@ function falls(lift: WorldLift): THREE.Mesh {
     const spread = 1 + Math.max(0, t) * 0.06;
     return [x + dx * out + dz * u * spread, y + Math.cos((u / wide) * Math.PI) * 0.5, z + dz * out - dx * u * spread];
   }, (px, pz) => lift.height(px, pz));
-  const m = new THREE.MeshStandardNodeMaterial({ transparent: true, depthWrite: false, roughness: 0.55, side: THREE.DoubleSide });
+  const m = new THREE.MeshStandardNodeMaterial({ transparent: true, depthWrite: false, roughness: 0.55, side: THREE.DoubleSide, forceSinglePass: true });
   m.name = 'northpass-falls';
   const t = uv().y.mul(drop + 1.6).sub(1.6), across = uv().x.mul(wide), when = uTime.sub(t);
   // Noise by when the water left the lip: it holds together, and stretches as it speeds up.
@@ -314,7 +314,7 @@ function vapour(lift: WorldLift, phone: boolean): THREE.Mesh {
   g.setAttribute('aPuff', new THREE.InstancedBufferAttribute(new Float32Array(puffs.flatMap((p) => [p[0], p[1], p[2], p[3]])), 4));
   g.setAttribute('aGo', new THREE.InstancedBufferAttribute(new Float32Array(puffs.flatMap((p) => [p[4], p[5], p[6], p[7] * (p[8] ? -1 : 1)])), 4));
   g.instanceCount = puffs.length;
-  const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide });
+  const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true });
   m.name = 'northpass-vapour';
   m.userData.unlifted = true;
   const at: N = attribute('aPuff', 'vec4'), go: N = attribute('aGo', 'vec4');
@@ -392,7 +392,7 @@ function shafts(count: number, map: CityMapFile, lift: WorldLift): THREE.Mesh | 
   g.attributes.uv = quad.attributes.uv;
   g.setAttribute('aShaft', new THREE.InstancedBufferAttribute(new Float32Array(at), 4));
   g.instanceCount = count;
-  const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, fog: false });
+  const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, blending: THREE.AdditiveBlending, fog: false });
   m.name = 'northpass-shafts';
   m.userData.unlifted = true;
   const s: N = attribute('aShaft', 'vec4'), sun = islandEnv.sunDir;

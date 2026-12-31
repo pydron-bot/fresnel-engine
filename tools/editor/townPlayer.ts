@@ -1,3 +1,4 @@
+import { stopQuickTapZoom } from '../../src/input/gestures';
 import { unpackTown } from './townSite';
 import { RoadProject } from './roadProject';
 import { roadView } from './roadView';
@@ -42,4 +43,6 @@ async function boot() {
     view.canvas.focus();
   };
 }
+// Standalone exports run without the site shell and may never create an InputManager.
+stopQuickTapZoom();
 void boot().catch((error) => fail(error.message));

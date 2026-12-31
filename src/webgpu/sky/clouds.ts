@@ -2031,7 +2031,7 @@ export interface CloudPostUniforms {
  * for wind and parallax correction, with a separate channel for high ice clouds.
  * Outputs `vec4(inScatterRgb, transmittance)` — or a step-cost heat map when `debugCost` is enabled.
  */
-export class VolumetricCloudsNode extends THREE.TempNode {
+export class VolumetricCloudsNode extends THREE.Node {
   static get type(): string { return 'VolumetricCloudsNode'; }
 
   readonly prevViewProj = uniform(new THREE.Matrix4());

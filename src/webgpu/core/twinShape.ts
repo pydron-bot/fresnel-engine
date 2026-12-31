@@ -108,7 +108,7 @@ const turned = (t: unknown) => {
  * A text two materials have in common only where one's shader, with the other's numbers and pictures put in, is what
  * three would build for the other; null where that isn't known. `customProgramCacheKey()` isn't part of it.
  */
-export function materialShape(material: THREE.Material): string | null {
+export function materialShape(material: THREE.Material, sceneEnv?: THREE.Texture | null): string | null {
   const m = material as unknown as Props;
   const said = declared.get(material);
   // A light's own shadow material is mutated per mesh with `(colorNode, depthNode, positionNode)` object refs.
@@ -140,14 +140,18 @@ export function materialShape(material: THREE.Material): string | null {
   }
   const notes: string[] = [];
   for (const [k, value] of Object.entries(material.userData ?? {})) {
+    // `worldSkylight` only says who set `envMap`. (`onGround` is no such mark: `worldLift` places by it.)
+    if (k === 'worldSkylight') continue;
     if (value !== null && (typeof value === 'object' || typeof value === 'function')) return null;
     notes.push(`${k}=${String(value)}`);
   }
   const slots = twinSlotsOf(material);
   const slotted = slots.nodes.map((n) => ((n as NodeLike).isTextureNode ? (n as NodeLike).value : null));
   if ([...slotted, ...slots.textures].some(turned)) return null;
+  // When `sceneEnv` is set, a PBR material with `envMap === null` samples `scene.environment`, matching `envMap === sceneEnv`.
+  const effEnv = (m.envMap as THREE.Texture | null) ?? (isPbrStandard(m) && sceneEnv ? sceneEnv : null);
   // One picture (or uniform) in two places is read once: which are the same is part of the code.
-  const pictures = [...PICTURES.map((k) => m[k] ?? null), ...slotted, ...slots.textures];
+  const pictures = [...PICTURES.map((k) => (k === 'envMap' ? effEnv : (m[k] ?? null))), ...slotted, ...slots.textures];
   const alike = (list: readonly unknown[]) => list.map((x) => (x ? list.indexOf(x) : -1)).join();
   const p = material as THREE.MeshStandardMaterial;
   return [
@@ -157,9 +161,9 @@ export function materialShape(material: THREE.Material): string | null {
     material.premultipliedAlpha, material.vertexColors, p.flatShading, p.fog, material.toneMapped, p.wireframe, material.dithering, material.polygonOffset,
     m.normalMapType, m.combine, slots.nodes.map((n) => (n as NodeLike).type ?? 'node').join(), alike(slots.nodes),
     // The light of the surroundings is made from this very picture while three builds.
-    (m.envMap as THREE.Texture | null)?.uuid,
+    effEnv?.uuid,
     // three ties a build to this very list of the material's.
-    Number(m.iridescence) > 0 || m.iridescenceNode ? idOf(m.iridescenceThicknessRange as object) : '-',
+    // r188 moved iridescence thickness to scalar uniforms (`iridescenceThicknessMinimum`/`Maximum`), so no array key is needed.
     pictures.map((t) => pictureKey(t as THREE.Texture | null)).join(';'), alike(pictures),
   ].join('|');
 }

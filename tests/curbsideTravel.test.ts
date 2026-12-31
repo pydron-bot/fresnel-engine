@@ -661,6 +661,65 @@ describe('driving out of town and into the next', () => {
     expect(t.log.went.length).toBeGreaterThan(0);
   });
 
+  it('stopping behind the bridge does not build the town they have just left; driving back to it does', () => {
+    for (const [world, list] of roads) for (const road of list) {
+      const me = { driving: true, x: 0, z: 0, heading: 0, speed: 0 }, begun: string[] = [];
+      const c = new Crossing({
+        world: world as never, roads: list, stores: { session: { getItem: () => null, setItem: () => {}, removeItem: () => {} }, local: null },
+        mist: { set: () => {}, setNight: () => {}, card: () => {}, open: () => {}, patch: () => {}, colour: [1, 2, 3] } as unknown as CrossingMist,
+        name: (w: string) => w, player: (o: object) => Object.assign(o, me), carry: () => ({}), night: () => 0, playing: () => true, busy: () => false,
+        place: () => {}, takeCar: () => {}, restore: () => {}, leave: () => {}, notice: () => {},
+        road: { begun: () => null, prepare: (to: string) => void begun.push(to), rest: () => {}, forget: () => {}, state: () => 'preparing', go: () => true },
+      } as never);
+      const at = (d: number, out = false): void => {
+        const p = pointIn(road, d, 0);
+        Object.assign(me, { x: p.x, z: p.z, heading: p.heading + (out ? Math.PI : 0) });
+      };
+      // Where the town had its player before play came over to it: the jump from there is no driving back.
+      const inward = pointIn(road, COME_IN_AT, 0), way = [Math.sin(inward.heading), Math.cos(inward.heading)];
+      Object.assign(me, { x: inward.x + way[0] * 900, z: inward.z + way[1] * 900 });
+      for (let i = 0; i < 20; i++) c.update(1 / 30);
+      begun.length = 0;
+      at(COME_IN_AT);
+      c.goOn(road.to);
+      const end = Math.min(240, road.ds[road.ds.length - 1] - 30);
+      for (let d = COME_IN_AT; d < end; d += 1) {
+        at(d);
+        c.update(1 / 30);
+        if (Math.round(d) % 40 === 0) for (let i = 0; i < 60; i++) c.update(1 / 30);
+        // Spun round by the rail, sliding on; and across the road.
+        if (Math.round(d) % 50 === 0) for (let i = 0; i < 20; i++) {
+          at(d += 0.5, true);
+          c.update(1 / 30);
+        }
+        if (Math.round(d) % 70 === 0) for (const side of [1, 2, 3, 4, 3, 2, 1, 0, -1, -2, -3, -4, -3, -2, -1, 0]) {
+          const p = pointIn(road, d, side * 1.5);
+          Object.assign(me, { x: p.x, z: p.z, heading: p.heading + Math.PI / 2 });
+          c.update(1 / 30);
+        }
+      }
+      expect(begun.filter((to) => to === road.to), `${world} from ${road.to}`).toEqual([]);
+      for (let d = end; d > 60; d -= 1) {
+        at(d, true);
+        c.update(1 / 30);
+      }
+      expect(begun, `${world} back to ${road.to}`).toContain(road.to);
+      // Put on it with the nose out and left standing there, nobody drives anywhere; creeping back out they do.
+      for (const speed of [0, 2]) {
+        begun.length = 0;
+        at(COME_IN_AT);
+        c.goOn(road.to);
+        for (let i = 0; i < 20; i++) c.update(1 / 30);
+        for (let i = 0; i < 30 * 20; i++) {
+          at(end - (i / 30) * speed, true);
+          c.update(1 / 30);
+        }
+        if (speed) expect(begun, `${world} creeping back to ${road.to}`).toContain(road.to);
+        else expect(begun.filter((to) => to === road.to), `${world} standing before ${road.to}`).toEqual([]);
+      }
+    }
+  });
+
   it('lets the next place go when they are far from every way out', () => {
     const t = drive('preparing');
     t.me.x = -500;

@@ -108,16 +108,20 @@ function isWebGPURenderer(renderer: THREE.WebGPURenderer | null | undefined): bo
  * `ViewportTextureNode`, and never frees one: here each goes with its target, and all of them with the water.
  */
 class PicturesByTarget extends WeakMap<object, THREE.Texture> {
-  readonly all: THREE.Texture[] = [];
+  readonly all = new Set<THREE.Texture>();
   override set(target: object, picture: THREE.Texture): this {
-    this.all.push(picture);
-    // (A target says so when it changes its size too: the picture is made again when it is next needed.)
-    (target as Partial<THREE.RenderTarget>).addEventListener?.('dispose', () => picture.dispose());
+    this.all.add(picture);
+    // r188's ViewportTextureNode attaches `_onReferenceDispose` natively; avoid double-disposing on target dispose.
     return super.set(target, picture);
+  }
+  override delete(target: object): boolean {
+    const picture = this.get(target);
+    if (picture) this.all.delete(picture);
+    return super.delete(target);
   }
   dispose(): void {
     for (const p of this.all) p.dispose();
-    this.all.length = 0;
+    this.all.clear();
   }
 }
 

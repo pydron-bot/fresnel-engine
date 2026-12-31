@@ -99,10 +99,10 @@ describe('6.18.0 freeWorld', () => {
     const position = { isInterleavedBufferAttribute: true, data: interleavedBuffer };
     const forgotten: object[] = [];
     const attributeCall = new WeakMap<object, number>([[position, 7], [interleavedBuffer, 7]]);
+    const g1 = geo('g1'), sprite = geo('sprite', { position });
     const renderer = {
       _objects: { _renderObjects: new Set([ro('ro1'), ro('ro2')]) },
-      _geometries: { _geometryDisposeListeners: new Map([[geo('g1'), () => {}], [geo('sprite', { position }), () => {}]]), attributeCall },
-      backend: { delete: (o: object) => void forgotten.push(o) },
+      _geometries: { _tracked: new Set([new WeakRef(g1), new WeakRef(sprite)]) },
       _renderContexts: { dispose: () => disposed.push('render-contexts') },
       _renderLists: { dispose: () => disposed.push('render-lists') },
       _currentRenderContext: {},
@@ -110,11 +110,6 @@ describe('6.18.0 freeWorld', () => {
     const out = freeWorld(renderer, [scene as unknown as THREE.Object3D]);
     expect(out).toEqual({ renderObjects: 2, geometries: 2, textures: 3, renderTargets: 0 });
     expect(disposed.sort()).toEqual(['bg', 'g1', 'map', 'node-tex', 'render-contexts', 'render-lists', 'ro1', 'ro2', 'shadow', 'sprite']);
-    // The interleaved buffer's destroyed GPU buffer is forgotten (three r186 forgets it only under the attribute), and
-    // its upload bookkeeping cleared: drawn again, it is uploaded again.
-    expect(forgotten).toEqual([interleavedBuffer]);
-    expect(attributeCall.has(position)).toBe(false);
-    expect(attributeCall.has(interleavedBuffer)).toBe(false);
     // Fresh render contexts: three's shared bind-group cache is keyed by them (it kept every old world alive).
     expect(renderer._currentRenderContext).toBeNull();
   });

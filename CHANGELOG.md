@@ -1,5 +1,61 @@
 # Changelog
 
+## 9.0.0-rc.113
+
+### Sound, playing together, and a shorter start for Curbside
+
+**New to try** (experimental)
+- **[A place that lives by ear](https://deeek.org/fresnel-engine/features/living-sound/index.html):** dawn, crickets, frogs, wind in the leaves, and rain by what it falls on.
+- **[A mix that listens](https://deeek.org/fresnel-engine/features/listening-mix/index.html):** a hundred sounds in a street, and what matters stays clear. A blast close by leaves the ears ringing.
+- **[Rooms you can hear](https://deeek.org/fresnel-engine/features/room-sound/index.html):** bounce a ball in a garage, a tunnel, a forest and a small room.
+- **[Things that sound like what they are](https://deeek.org/fresnel-engine/features/material-sound/index.html):** tap, drop, scrape and break twelve materials.
+- **[A street that thinks](https://deeek.org/fresnel-engine/features/street-minds/index.html):** drop a crate and see who notices, and what each person decides.
+- **[Buildings](https://deeek.org/fresnel-engine/features/buildings/index.html) grow old:** the year, upkeep, repairs and later additions.
+
+**[Studio](https://deeek.org/fresnel-engine/studio/home.html)** (preview)
+- **Layered materials** in the material shelf: paint, rust, dirt and moss over one another, with masks you can paint by hand.
+- **Whole games:** towns and arenas in one project, with one menu, saved as a folder that plays offline.
+- **[Beacon Run](https://deeek.org/fresnel-engine/studio/rooms.html):** two devices on the same Wi-Fi play together through a link or a QR code, without a server.
+- Tapping fast no longer zooms the page in games saved from Studio.
+
+**Engine**
+- Shaders for WebGPU are shorter: same result, less text for the browser to read. `?leanWgsl=0` turns it off.
+
+**Curbside 0.119.0**
+- A shorter start on a phone: 120 kinds of drawing in The City instead of 162. The radio breaks up in a tunnel, and walls answer the street.
+
+**Limits**
+- Nothing here has been tried on a real phone, and Beacon Run not between two real devices. The rooms you hear are made of boxes. How people on Curbside's streets behave has not changed.
+
+## 9.0.0-rc.112
+
+### Studio: logic without code, and much that the big engines have
+
+**[Studio](https://deeek.org/fresnel-engine/studio/home.html)** (preview)
+- **Logic without code:** connect "when" to "then" with wires, and see them light up while you play. Start with ＋ → Bell walk.
+- **Animation graphs:** which movement follows which, and how softly. Start with ＋ → Park walk.
+- **Screens:** menus, pages and lists for your game, arranged by touch.
+- **Languages:** one table for every text in your game, with plurals, and files to hand to a translator.
+- **Faces:** expressions, looks and a written line on a time line. Silent.
+- **Animal designer:** dogs, cats, horses, cows and deer with bones and four gaits, saved as a GLB.
+- **Before you publish:** a check of the files, and a try in a phone's frame.
+- **Profiler:** record in a game with `?record=1` in its address and see on a time line where a phone lost time.
+- Studio's front page has its designers and editors on top on a phone.
+
+**New to try** (experimental)
+- **[A road between two towns](https://deeek.org/fresnel-engine/features/world-roads/index.html):** five kilometers from Port Sterling to Test Lake, without a loading screen.
+- **[Night drive](https://deeek.org/fresnel-engine/night-drive/index.html):** seven more exits you can take.
+
+**Engine** (experimental, and off until a game asks for it)
+- `npm run asset:pack` makes models smaller for games: the first 15 of Curbside by 17 %.
+- `MotionMatcher` chooses the next step from many movements. Detail that follows speed: load ahead, and draw less finely what rushes past.
+
+**Curbside 0.118.1**
+- On an iPhone the graphics stopped on the way to the third town: the first one was still in memory, whole. A town you leave is let go now, and the next is not begun before that. The same goes for every game that prepares a world with `GamePipeline.fork()`.
+
+**Limits**
+- Nothing here has been tried on a real phone. A graph has three sounds to choose from. Playing together joins only two windows of one browser so far, so it has no page yet. [The whole list of what was asked for](https://github.com/pydron-bot/fresnel-engine/blob/main/docs/roadmap/requested-features.md) says what is still open.
+
 ## 9.0.0-rc.111
 
 ### No shader on the road, again

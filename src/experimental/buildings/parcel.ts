@@ -1,3 +1,5 @@
+import { fittings, uses, type Use } from './uses';
+import { ageing, details, validateHistory, type Historic } from './history';
 import { measured, metricLimits, type Spacing } from './metric';
 import { sample, type Point, type BuildingBox } from './layout';
 import { buildingBudgets } from './surface';
@@ -5,9 +7,10 @@ import { recess } from './reveals';
 
 export const kinds = ['keys', 'shop', 'tower', 'brick', 'apartments', 'factory', 'stone', 'motel', 'fuel', 'diner', 'hotel', 'row', 'church', 'cabin', 'garage'] as const;
 export type Kind = (typeof kinds)[number];
-export const footprints = ['straight', 'L', 'corner'] as const;
-export interface Design extends Spacing {
+export const footprints = ['straight', 'L', 'corner', 'U'] as const;
+export interface Design extends Spacing, Historic {
   kind: Kind;
+  use?: Use;
   seed: number;
   footprint: (typeof footprints)[number];
   width: number;
@@ -90,6 +93,7 @@ export function authorLimits(kind: Kind): ReturnType<typeof limits> {
   return { ...limits(kind), ...metricLimits(kind), machines: [0, 8, 1], docks: [1, 12, 1] };
 }
 export function design(input: Partial<Design> = {}): Design {
+  if (input.history !== undefined) validateHistory(input.history);
   const r: Design = {
     kind: 'keys',
     seed: 17,
@@ -135,6 +139,7 @@ export function design(input: Partial<Design> = {}): Design {
   };
   if (
     !kinds.includes(r.kind) ||
+    (r.use !== undefined && (!Object.hasOwn(uses,r.use) || uses[r.use][1].kind !== r.kind)) ||
     !footprints.includes(r.footprint) ||
     typeof r.sign !== 'string' ||
     !r.sign.trim() ||
@@ -259,6 +264,14 @@ export function outline(r: Design) {
     z = r.depth / 2,
     a = x * 0.23,
     b = z * 0.13;
+  if (r.footprint === 'U') {
+    // The entrance stays on the continuous street wall. Three disjoint
+    // slabs leave a rear court open from the yard through to the sky.
+    const inner = x * 0.35;
+    const path = [[-x,z],[x,z],[x,-z],[inner,-z],[inner,b],[-inner,b],[-inner,-z],[-x,-z]];
+    const floor = [box([-x,-.18,b],[x,0,z]),box([-x,-.18,-z],[-inner,0,b]),box([inner,-.18,-z],[x,0,b])];
+    return {path, floor};
+  }
   const front = r.footprint === 'corner',
     back = r.footprint === 'L';
   const path = front
@@ -295,6 +308,26 @@ export function parcel(recipe: Design, build: (m: Parts, site: Parcel) => void) 
     const m = new Parts(i);
     build(m, site);
     if (!i) m.faces = m.faces.flatMap((f) => recess(f, site));
+    if(recipe.use){
+      const trim = new Parts(i);
+      fittings(trim, recipe, recipe.use);
+      const limit = buildingBudgets[i]-m.faces.reduce((n,f)=>n+f.p.length-2,0);
+      const cost = (faces:Face[])=>faces.reduce((n,f)=>n+f.p.length-2,0);
+      if(cost(trim.faces)<=limit) m.faces.push(...trim.faces);
+      else if(i<2) {
+        const simpler = new Parts(i+1);
+        fittings(simpler, recipe, recipe.use);
+        if(cost(simpler.faces)<=limit)m.faces.push(...simpler.faces);
+      }
+    }
+    if(recipe.history) {
+      const h=recipe.history;
+      const { shade } = ageing(h);
+      for (const face of m.faces) face.color=tone(face.color,shade);
+      const budget = buildingBudgets[i]-m.faces.reduce((n,f)=>n+f.p.length-2,0);
+      m.at=xyz;
+      details(h,recipe.seed,i,budget,m.faces.map(f=>f.p),(p,_,k,c)=>m.face(tone(c,k),p));
+    }
     const count = m.faces.reduce((n, f) => n + f.p.length - 2, 0);
     if (count > buildingBudgets[i]) throw Error(recipe.kind + ' detail ' + i + ' costs ' + count);
     site.levels.push(m.faces);

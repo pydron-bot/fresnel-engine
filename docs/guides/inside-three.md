@@ -4,7 +4,7 @@ Open the before and after example. Start with the same viewpoint on both sides. 
 
 ## Change the owner of the canvas
 
-Keep one copy of three. The tested version is `0.186.1`. [Get the engine](../start/get-the-engine.md) shows the installation. Stop the old render loop and remove its canvas before you hand the scene over. Release the old renderer and targets. Keep the camera, controls, meshes and mixers that your game still uses.
+Keep one copy of three. The tested version is `0.188.0`. [Get the engine](../start/get-the-engine.md) shows the installation. Stop the old render loop and remove its canvas before you hand the scene over. Release the old renderer and targets. Keep the camera, controls, meshes and mixers that your game still uses.
 
 Here `scene` and `camera` are your existing scene and perspective camera. Connect your controls to the new canvas.
 

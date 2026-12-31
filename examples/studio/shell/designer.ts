@@ -1,5 +1,6 @@
 import {
   hudLayout,
+  hudPages,
   hudText,
   mountHud,
   type HudBox,
@@ -100,10 +101,38 @@ export class Designer {
       this.page = 'hud';
       this.state = { ...previewState };
     }
+    if (!hudPages(doc).some(([id]) => id === this.page)) this.page = 'hud';
     if (jump) this.id = jump;
     if (this.currentWidget) this.page = this.currentWidget.page;
     else this.id = doc.widgets.find((w) => w.page === this.page)?.id ?? '';
     this.render();
+  }
+  private async newScreen() {
+    const name = (await ask('New screen', 'Screen name', 'Chapters', 'Create'))?.trim();
+    if (!name || !this.doc) return;
+    if (
+      name.length > 48 ||
+      (this.doc.screens?.length ?? 0) >= 32 ||
+      hudPages(this.doc).some(([, label]) => label.toLowerCase() === name.toLowerCase())
+    ) {
+      this.log(
+        'Use a unique screen name up to 48 characters. A HUD can have 32 extra screens.',
+        undefined,
+        'error',
+      );
+      return;
+    }
+    const page: HudPage = `screen:${name}`;
+    const back = widget(uid(), 'button', page, 'Back');
+    back.action = 'back';
+    back.box = { horizontal: 'left', vertical: 'top', x: 12, y: 12, width: 96, height: 44 };
+    this.page = page;
+    this.id = back.id;
+    this.search.value = '';
+    this.edit('Create screen', (d) => {
+      (d.screens ??= []).push(name);
+      d.widgets.push(back);
+    });
   }
   private screen(page: HudPage) {
     this.page = page;
@@ -128,15 +157,12 @@ export class Designer {
       ? document.activeElement?.getAttribute('aria-label')
       : null;
     this.controls.replaceChildren(
-      picker(
-        'Screen',
-        [
-          ['hud', 'HUD'],
-          ['menu', 'Menu'],
-        ],
-        this.page,
-        (v) => this.screen(v as HudPage),
-      ),
+      picker('Screen', [...hudPages(doc), ['add', '＋ New screen…']], this.page, (v) => {
+        if (v === 'add') {
+          this.controls.querySelector('select')!.value = this.page;
+          void this.newScreen();
+        } else this.screen(v as HudPage);
+      }),
       picker(
         'Preview device',
         [
@@ -165,7 +191,9 @@ export class Designer {
     const { width, height, safe: edges } = this.frame;
     Object.assign(this.board.style, { width: width + 'px', height: height + 'px' });
     this.outline.hidden = !this.safe;
-    this.outline.style.inset = [edges.top, edges.right, edges.bottom, edges.left].map((n) => (n ?? 0) + 'px').join(' ');
+    this.outline.style.inset = [edges.top, edges.right, edges.bottom, edges.left]
+      .map((n) => (n ?? 0) + 'px')
+      .join(' ');
     this.fit();
     this.player?.dispose();
     this.player = mountHud(this.runtimeHost, doc, {
@@ -217,7 +245,10 @@ export class Designer {
         });
         b.dataset.widget = w.id;
         b.setAttribute('aria-pressed', String(w.id === this.id));
-        const mark = make('span', w.type === 'button' ? '▣' : w.type === 'meter' ? '▰' : 'T');
+        const mark = make(
+          'span',
+          w.type === 'button' ? '▣' : w.type === 'meter' ? '▰' : w.type === 'list' ? '☷' : 'T',
+        );
         mark.ariaHidden = 'true';
         b.prepend(mark);
         return b;
@@ -299,15 +330,27 @@ export class Designer {
   async add() {
     const type = await choose<HudWidget['type']>(
       'Add widget',
-      'To the ' + (this.page === 'hud' ? 'HUD' : 'settings menu'),
+      'On ' + hudPages(this.doc!).find(([id]) => id === this.page)![1],
       [
         { label: 'Text', value: 'text' },
         { label: 'Meter', value: 'meter' },
         { label: 'Button', value: 'button' },
+        { label: 'List', value: 'list' },
       ],
     );
     if (!type) return;
-    const next = widget(uid(), type, this.page, type === 'button' ? 'Action' : type === 'meter' ? 'Energy' : 'Label');
+    const next = widget(
+      uid(),
+      type,
+      this.page,
+      type === 'button' ? 'Action' : type === 'meter' ? 'Energy' : 'Label',
+    );
+    if (type === 'list') {
+      next.text.en = 'Chapters';
+      next.rows = ['Harbour', 'Lighthouse', 'Cliff path'];
+      next.align = 'start';
+      next.box = { ...next.box, width: 256, height: 154 };
+    }
     this.id = next.id;
     this.search.value = '';
     this.fields.replaceChildren(make('p', 'Adding widget…'));
@@ -338,6 +381,18 @@ export class Designer {
       f.append(make('p', 'Showing 12 of ' + issues.length + ' warnings. Fix these to reveal more.'));
     const w = this.currentWidget;
     if (!w) {
+      const page = this.page;
+      if (page.startsWith('screen:')) {
+        const remove = button('Delete empty screen', () =>
+          this.edit('Remove screen', (d) => {
+            d.screens = d.screens?.filter((s) => 'screen:' + s !== page);
+          }),
+        );
+        remove.disabled = this.doc!.widgets.some((w) => w.target === page);
+        f.append(remove);
+        if (remove.disabled)
+          f.append(make('p', 'Change the buttons that open this screen before deleting it.'));
+      }
       f.append(button('Add widget', () => this.add(), '', 'primary'));
       return;
     }
@@ -348,12 +403,21 @@ export class Designer {
     const setBox = (patch: Partial<HudBox>) =>
       set('Adjust layout', (item) => Object.assign(item.overrides?.[profile] ?? item.box, patch));
     const dimension = (name: string, key: 'x' | 'y' | 'width' | 'height') =>
-      numberField(name, box[key], (v) => setBox({ [key]: v }), 1, key === 'x' || key === 'y' ? -10000 : 1, 10000);
+      numberField(
+        name,
+        box[key],
+        (v) => setBox({ [key]: v }),
+        1,
+        key === 'x' || key === 'y' ? -10000 : 1,
+        10000,
+      );
     f.append(
-      make('strong', { meter: 'Meter', text: 'Text', button: 'Button' }[w.type]),
+      make('strong', { meter: 'Meter', text: 'Text', button: 'Button', list: 'List' }[w.type]),
       make(
         'p',
-        local ? 'Editing only ' + profile + '.' : 'Shared layout · applies to every device without an override.',
+        local
+          ? 'Editing only ' + profile + '.'
+          : 'Shared layout · applies to every device without an override.',
       ),
       button(
         local ? 'Reset ' + profile + ' layout' : 'Customize ' + profile,
@@ -427,14 +491,65 @@ export class Designer {
         'subtle',
       ),
     );
+    f.append(
+      line(
+        choice(
+          'Text style',
+          [
+            ['body', 'Body'],
+            ['title', 'Title'],
+            ['caption', 'Caption'],
+            ['number', 'Number'],
+          ],
+          w.style ?? 'body',
+          (v) => set('Style text', (item) => (item.style = v as HudWidget['style'])),
+        ),
+        choice(
+          'Align',
+          [
+            ['start', 'Start'],
+            ['center', 'Center'],
+            ['end', 'End'],
+          ],
+          w.align ?? 'center',
+          (v) => set('Align text', (item) => (item.align = v as HudWidget['align'])),
+        ),
+      ),
+    );
+    if (w.type === 'list') {
+      const rows = make('textarea');
+      rows.setAttribute('aria-label', 'List rows');
+      rows.value = w.rows!.join('\n');
+      rows.rows = 5;
+      rows.onchange = () =>
+        set(
+          'Edit list',
+          (item) =>
+            (item.rows = rows.value
+              .split(/\r?\n/)
+              .map((s) => s.trim())
+              .filter(Boolean)),
+        );
+      f.append(
+        field('List rows', rows),
+        make(
+          'p',
+          'One choice per line. The selected label is available as ' +
+            w.id +
+            '.label and the zero-based index as ' +
+            w.id +
+            '.index.',
+        ),
+      );
+    }
     f.append(make('h3', 'Game state'));
     if (w.type === 'button')
       f.append(
         choice(
           'On press',
           [
-            ['open', 'Open settings'],
-            ['back', 'Return to HUD'],
+            ['open', 'Open screen'],
+            ['back', 'Go back'],
             ['toggle', 'Toggle value'],
             ['emit', 'Send action'],
           ],
@@ -442,10 +557,17 @@ export class Designer {
           (v) =>
             set('Set button action', (item) => {
               item.action = v as HudWidget['action'];
+              if (v !== 'open') delete item.target;
               if (v === 'toggle' && !item.binding) item.binding = item.id;
             }),
         ),
         make('p', 'Action ID · ' + w.id),
+      );
+    if (w.type === 'button' && w.action === 'open')
+      f.append(
+        choice('Destination', hudPages(this.doc!).slice(1), w.target ?? 'menu', (v) =>
+          set('Link screen', (item) => (item.target = v as HudWidget['target'])),
+        ),
       );
     f.append(
       textField('Binding', w.binding ?? '', (v) =>
@@ -454,12 +576,26 @@ export class Designer {
           else delete item.binding;
         }),
       ),
-      make('p', 'Use {value} in a label to show a bound value.'),
+      make(
+        'p',
+        w.type === 'list'
+          ? 'A game value with one choice per line replaces the list.'
+          : 'Use {value} in a label to show a bound value.',
+      ),
     );
     const key = w.binding;
     if (key) {
       const sample = this.state[key] ?? (w.action === 'toggle' ? false : 0);
-      if (w.action === 'toggle')
+      if (w.type === 'list') {
+        const live = make('textarea');
+        live.setAttribute('aria-label', 'Preview rows');
+        live.value = String(this.state[key] ?? w.rows!.join('\n'));
+        live.onchange = () => {
+          this.state[key] = live.value;
+          this.render();
+        };
+        f.append(field('Preview rows', live));
+      } else if (w.action === 'toggle')
         f.append(
           choice(
             'Preview value',
@@ -483,7 +619,9 @@ export class Designer {
         );
     }
     if (w.type === 'meter')
-      f.append(numberField('Maximum', w.max ?? 100, (v) => set('Set maximum', (item) => (item.max = v)), 1, 1));
+      f.append(
+        numberField('Maximum', w.max ?? 100, (v) => set('Set maximum', (item) => (item.max = v)), 1, 1),
+      );
     const color = make('input');
     color.type = 'color';
     color.value = w.color;
@@ -549,7 +687,11 @@ export class Designer {
       longest: this.locale === 'longest',
       onAction: (w, state) =>
         this.log(
-          w.action === 'toggle' ? w.binding + ' · ' + state[w.binding!] : hudText(w, this.locale, state).label,
+          w.type === 'list'
+            ? String(state[w.id + '.label'])
+            : w.action === 'toggle'
+              ? w.binding + ' · ' + state[w.binding!]
+              : hudText(w, this.locale, state).label,
           w.id,
         ),
     });

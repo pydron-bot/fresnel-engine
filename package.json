@@ -1,6 +1,6 @@
 {
   "name": "fresnel-engine",
-  "version": "9.0.0-rc.111",
+  "version": "9.0.0-rc.113",
   "license": "MIT",
   "type": "module",
   "description": "Fresnel Engine — modular Three.js (WebGPU/TSL + WebGL 2) physically-based rendering and game-runtime engine.",
@@ -179,6 +179,7 @@
     "test:hostiles": "node scripts/hostiles.mjs",
     "bench:sim": "node scripts/sim-bench.mjs",
     "model": "vite-node scripts/import-model.ts --",
+    "asset:pack": "vite-node scripts/asset-pipeline.ts --",
     "bench:physics": "vite-node scripts/physics-bench.ts --",
     "bench:navigation": "vite-node scripts/navigation-bench.ts",
     "bench:replication": "vite-node scripts/replication-bench.ts",
@@ -197,7 +198,7 @@
   },
   "peerDependencies": {
     "@dimforge/rapier3d-deterministic-compat": ">=0.21.0 <0.22.0",
-    "three": ">=0.186.0"
+    "three": ">=0.188.0"
   },
   "peerDependenciesMeta": {
     "@dimforge/rapier3d-deterministic-compat": {
@@ -207,16 +208,20 @@
   "devDependencies": {
     "@dimforge/rapier3d-deterministic-compat": "0.21.0",
     "@types/node": "^24.19.2",
-    "@types/three": "^0.186.0",
+    "@types/three": "0.188.0",
+    "@webgpu/types": "0.1.64",
+    "esbuild": "0.25.12",
+    "ktx2-encoder": "0.6.0",
     "marked": "18.4.4",
     "playwright": "1.63.0",
-    "three": "^0.186.1",
+    "qrcode-generator": "2.0.4",
+    "sharp": "0.35.6",
+    "three": "0.188.0",
     "three-mesh-bvh": "0.10.1",
     "typescript": "^5.8.3",
     "vite": "^6.2.0",
     "vitest": "^3.1.4",
-    "ws": "8.21.3",
-    "esbuild": "0.25.12"
+    "ws": "8.21.3"
   },
   "files": [
     "dist",

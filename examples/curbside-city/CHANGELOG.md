@@ -1,5 +1,22 @@
 # Curbside
 
+## [0.119.0] - 2026-12-31 — A shorter start, and streets that answer
+
+**Less to prepare before you drive.** On a phone The City needs 120 kinds of drawing instead of 162, and less than half the shader text. On the test computer the towns came 0.5 to 3 seconds sooner; how much an iPhone gains is not measured yet.
+
+- The radio breaks up in a tunnel, walls answer the street, and music comes from next door behind the pause sheet.
+- On a phone, small things are drawn more simply: glowing signs, and no dust in the air.
+- Not tried on a real phone yet.
+
+## [0.118.1] - 2026-12-31 — The town you leave is really gone
+
+**An iPhone stopped the graphics on the way to the third town.** The town you had left stayed in memory whole, so the third came on top of two others.
+
+- What a town takes up is let go once you have left it, also what it shared with the next one.
+- The next town is not begun before the last one has gone.
+- Stopping behind a bridge no longer builds the town you have just come from once more.
+- Not tried on a real phone yet.
+
 ## [0.118.0] - 2026-12-30 — No standing still on the way to the next town
 
 **An iPhone stood still up to four seconds at a time on the bridge to Port Sterling.** Ground, walls, walks, containers and buildings had new shaders since 0.115.0, and the book that prepares them was not written again. It is now, and a release fails when one of its large shaders is missing.

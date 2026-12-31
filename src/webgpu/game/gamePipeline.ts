@@ -41,6 +41,7 @@ import { GpuTimer } from '../core/timing';
 import { createWorldQuery, NO_DEPTH, TRANSMISSIVE, type WorldQuery } from '../core/world';
 import { buildPost, CHAIN_KEYS, dropRenderObjects, setPostPrewarming, type BatchEPostDeps, type Post, type PostFrame, type PostOutputOptions } from '../post/post';
 import { PerfProbe } from '../core/perfProbe';
+import { attachRecordButton, PerfRecorder } from '../core/perfRecording';
 import { InstanceCuller } from '../core/instanceCuller';
 import { distantShadingUniforms } from '../core/distantShading';
 import { BuildPieces, checkPieces } from '../core/buildPieces';
@@ -54,6 +55,7 @@ import type { FreedWorld } from './worldSwap';
 import { installSingleBranchBuilds } from '../core/branchBuilds';
 import { installFastNodeBuild } from '../core/fastNodeBuild';
 import { installStableShaderCode } from '../core/stableShaders';
+import { installLeanWgsl } from '../core/leanWgsl';
 import { linkLate, type LateLinks } from '../core/lateLinks';
 import { sendFilledRows } from '../core/filledRows';
 
@@ -458,6 +460,18 @@ interface OnRenderer {
   early: string | null;
 }
 
+/**
+ * What the governor calls, for every world of a renderer. Made here and not where the first pipeline is, since the
+ * governor goes on to every {@link GamePipeline.fork}: it would hold that first world for as long as the page is open.
+ */
+function resizeOf(shared: OnRenderer, told: GpuBudgetGovernorOptions['onChange']): NonNullable<GpuBudgetGovernorOptions['onChange']> {
+  return (budget, level, reason) => {
+    // The world on screen by then, which may be a fork.
+    shared.live?.dueResize();
+    told?.(budget, level, reason);
+  };
+}
+
 export class GamePipeline {
   readonly renderer: THREE.WebGPURenderer;
   readonly info: GpuRendererInfo;
@@ -500,6 +514,10 @@ export class GamePipeline {
    * there, the player saw an empty frame. So the next frame resizes, just before it draws.
    */
   private resizeDue = false;
+  /** @internal The governor chose another scale. */
+  dueResize(): void {
+    this.resizeDue = true;
+  }
   private phoneFraction = 1;
 
   /** Temporary scale after the phone DPR cap, independent of saved presets and UI dimensions. */
@@ -590,6 +608,7 @@ export class GamePipeline {
     installSingleBranchBuilds();
     installFastNodeBuild();
     if ((opts.stableShaders ?? true) && urlParams?.get('stableShaders') !== '0') installStableShaderCode();
+    if (urlParams?.get('leanWgsl') !== '0') installLeanWgsl();
     const urlGovOn = urlParams?.get('governor') === '1' || urlParams?.get('governor') === 'true';
     const wantTimestamps = opts.renderer?.trackTimestamp ?? (urlGovOn || opts.governor?.enabled === true ? true : false);
     const info = await createGpuRenderer({
@@ -846,17 +865,26 @@ export class GamePipeline {
     if (from) this.governor = from.governor;
     else {
       const urlP = typeof location !== 'undefined' ? new URLSearchParams(location.search) : null;
+      if (urlP?.get('record') === '1') {
+        const rec = new PerfRecorder({
+          probe: this.perf,
+          backend: info.backendName,
+          tier: this._tier,
+          memoryStats: () => {
+            const mem = (info.renderer as unknown as { info?: { memory?: { geometries?: number; textures?: number } } }).info?.memory;
+            return mem ? { geometries: mem.geometries, textures: mem.textures } : null;
+          },
+        });
+        attachRecordButton(rec);
+      }
       const urlGov = urlP?.get('governor') === '1' || urlP?.get('governor') === 'true';
       const urlBudget = Number(urlP?.get('budgetMs') ?? NaN);
+      const heard = resizeOf(shared, opts.governor?.onChange);
       this.governor = new GpuBudgetGovernor({
         ...opts.governor,
         enabled: opts.governor?.enabled ?? urlGov,
         targetMs: Number.isFinite(urlBudget) && urlBudget >= 4 ? urlBudget : opts.governor?.targetMs,
-        onChange: (budget, level, reason) => {
-          // The world on screen by then, which may be a fork.
-          (shared.live ?? this).resizeDue = true;
-          opts.governor?.onChange?.(budget, level, reason);
-        },
+        onChange: heard,
       });
     }
     // `?fresneldev`: expose only the live pipeline (a forked background world takes it over in `activate()`).

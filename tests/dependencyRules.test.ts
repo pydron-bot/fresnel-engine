@@ -100,6 +100,7 @@ const KIT_CHARACTERS = new Set([
   'kits/characters/balanceTrial.ts',
   'kits/characters/routeLocomotion.ts',
   'kits/characters/reach.ts',
+  'kits/characters/faceTake.ts',
   'kits/characters/animatedPerson.ts',
   'kits/characters/fallRecovery.ts',
   'kits/characters/crowdImpact.ts',

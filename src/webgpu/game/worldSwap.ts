@@ -2,11 +2,14 @@
  * Swapping one world for another in the same renderer (an in-page level or map switch), without losing the compiled
  * shaders.
  *
- * three r186's node renderer frees a render pipeline and a shader program as soon as nothing uses it any more (`usedTimes` reaches 0 when the last render object drawing with it is disposed). So disposing the
+ * three r188's node renderer frees a render pipeline and a shader program as soon as nothing uses it any more (`usedTimes` reaches 0 when the last render object drawing with it is disposed). So disposing the
  * old world before building the new one would throw every compiled pipeline away, and the new world's prewarm would
  * compile them all again, though most are the same shaders (cars, people, roads, the post chain). And not disposing
- * it leaks the whole world: the renderer holds every render object it ever drew in a Set, and every geometry it drew
- * in a Map, until they are disposed.
+ * it leaks the whole world: the renderer holds every render object it ever drew in a Set until they are disposed.
+ *
+ * Fixed upstream in r188 and removed here:
+ *  - `_geometryDisposeListeners` → `_tracked` (`Set<WeakRef<BufferGeometry>>` cleaned by a `FinalizationRegistry`).
+ *  - Interleaved attribute `backend.delete(a.data)` workaround (`destroyAttribute` now calls `backend.getBufferAttribute`).
  *
  * {@link holdShaderCaches} pins what is compiled now, {@link freeWorld} frees the old world (its render objects,
  * geometries, textures and shadow maps), and once the new world has been prewarmed (it found its pipelines already
@@ -26,7 +29,7 @@ interface PipelinesInternals {
 interface RendererInternals {
   _pipelines?: PipelinesInternals | null;
   _objects?: { _renderObjects?: Set<{ dispose(): void }> } | null;
-  _geometries?: { _geometryDisposeListeners?: Map<THREE.BufferGeometry, unknown>; attributeCall?: WeakMap<object, number> } | null;
+  _geometries?: { _tracked?: Set<WeakRef<THREE.BufferGeometry>>; attributeCall?: WeakMap<object, number> } | null;
   backend?: { delete?(o: object): void } | null;
   _renderContexts?: { dispose?(): void } | null;
   _renderLists?: { dispose?(): void } | null;
@@ -203,22 +206,11 @@ export function freeWorld(renderer: THREE.WebGPURenderer, roots: readonly THREE.
     out.renderObjects = ros.size;
     for (const ro of [...ros]) ro.dispose();
   }
-  const geos = r._geometries?._geometryDisposeListeners;
-  if (geos) {
-    out.geometries = geos.size;
-    const calls = r._geometries?.attributeCall;
-    for (const g of [...geos.keys()]) {
-      const interleaved = [...Object.values(g.attributes), g.index].filter((a): a is THREE.InterleavedBufferAttribute => !!(a as THREE.InterleavedBufferAttribute | null)?.isInterleavedBufferAttribute);
-      g.dispose();
-      // three r186's WebGPU backend destroys an interleaved attribute's buffer but forgets it under the attribute,
-      // not under its InterleavedBuffer: drawn again (a Sprite: every Sprite shares one geometry), the buffer it finds
-      // is the destroyed one ("used in submit while destroyed"). Forget it there too, so it is made again.
-      for (const a of interleaved) {
-        r.backend?.delete?.(a.data);
-        calls?.delete(a);
-        calls?.delete(a.data);
-      }
-    }
+  const tracked = r._geometries?._tracked;
+  if (tracked) {
+    const geos = [...tracked].map((ref) => ref.deref()).filter((g): g is THREE.BufferGeometry => !!g);
+    out.geometries = geos.length;
+    for (const g of geos) g.dispose();
   }
   // And everything the world uploaded or drew into (`logGpuUse`), wherever it was kept: a texture shared with the next
   // world is uploaded again when it draws it. The renderer's own output targets stay.

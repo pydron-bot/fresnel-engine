@@ -66,7 +66,7 @@ export class VehicleActor {
   private wheelSpin = 0;
   private pitch = 0;
   private roll = 0;
-  private readonly bodyMat: THREE.MeshPhysicalNodeMaterial;
+  private readonly bodyMat: THREE.MeshStandardNodeMaterial;
 
   private readonly bodyTilt = new THREE.Group();
   private readonly proceduralRoot = new THREE.Group();
@@ -88,7 +88,9 @@ export class VehicleActor {
     private readonly heightAt: (x: number, z: number) => number,
     startPos = new THREE.Vector3(0, 0, 0),
     private readonly waterLevel = -0.2,
+    opts?: { simpleMaterials?: boolean },
   ) {
+    const simple = opts?.simpleMaterials === true;
     this.position.set(startPos.x, Math.max(waterLevel + 0.1, heightAt(startPos.x, startPos.z)), startPos.z);
     this.group.position.copy(this.position);
     this.group.add(this.bodyTilt);
@@ -118,25 +120,30 @@ export class VehicleActor {
     const bodyGeo = mergeGeometries(bodyParts)!;
     for (const g of bodyParts) g.dispose();
 
-    this.bodyMat = new THREE.MeshPhysicalNodeMaterial({
-      color: 0x0b6b66,
-      metalness: 0.82,
-      roughness: 0.16,
-      clearcoat: 1.0,
-      clearcoatRoughness: 0.04,
-      iridescence: 0.85,
-      iridescenceIOR: 1.48,
-      iridescenceThicknessRange: [240, 620],
-    });
+    this.bodyMat = simple
+      ? new THREE.MeshStandardNodeMaterial({ color: 0x0b6b66, metalness: 0.82, roughness: 0.22 })
+      : new THREE.MeshPhysicalNodeMaterial({
+          color: 0x0b6b66,
+          metalness: 0.82,
+          roughness: 0.16,
+          clearcoat: 1.0,
+          clearcoatRoughness: 0.04,
+          iridescence: 0.85,
+          iridescenceIOR: 1.48,
+          iridescenceThicknessMinimum: 240,
+          iridescenceThicknessMaximum: 620,
+        });
     this.bodyMat.name = 'vehicle metamaterial paint';
     const bodyMat = this.bodyMat;
     const uSunDir = this.uSunDir, uPaintMode = this.uPaintMode, uNight = this.uNight;
-    fx(bodyMat).add({
-      id: 'metamaterial-paint',
-      slots: {
-        color: (prev) => vec4(metamaterialPaintColor({ sunDir: uSunDir, paintMode: uPaintMode, customColor: prev.rgb, flakeScale: 68 }), prev.a),
-      },
-    });
+    if (!simple) {
+      fx(bodyMat).add({
+        id: 'metamaterial-paint',
+        slots: {
+          color: (prev) => vec4(metamaterialPaintColor({ sunDir: uSunDir, paintMode: uPaintMode, customColor: prev.rgb, flakeScale: 68 }), prev.a),
+        },
+      });
+    }
     const bodyMesh = new THREE.Mesh(bodyGeo, bodyMat);
     bodyMesh.castShadow = true;
     bodyMesh.receiveShadow = true;
@@ -149,7 +156,10 @@ export class VehicleActor {
     for (const sx of [-1, 1]) {
       const sw = new THREE.BoxGeometry(0.05, 0.28, 1.24); sw.rotateZ(sx * 0.16); sw.translate(sx * 0.91, 1.07, -0.14); gParts.push(prep(sw));
     }
-    const glassMesh = new THREE.Mesh(mergeGeometries(gParts)!, new THREE.MeshPhysicalNodeMaterial({ color: 0x0a131f, roughness: 0.06, metalness: 0.6, clearcoat: 1.0, clearcoatRoughness: 0.03, iridescence: 0.4, iridescenceIOR: 1.38 }));
+    const glassMat = simple
+      ? new THREE.MeshStandardNodeMaterial({ color: 0x0a131f, roughness: 0.1, metalness: 0.6 })
+      : new THREE.MeshPhysicalNodeMaterial({ color: 0x0a131f, roughness: 0.06, metalness: 0.6, clearcoat: 1.0, clearcoatRoughness: 0.03, iridescence: 0.4, iridescenceIOR: 1.38 });
+    const glassMesh = new THREE.Mesh(mergeGeometries(gParts)!, glassMat);
     for (const g of gParts) g.dispose();
     this.proceduralRoot.add(glassMesh);
 
@@ -173,7 +183,10 @@ export class VehicleActor {
         aParts.push(prep(pipe));
       }
     }
-    const aeroMesh = new THREE.Mesh(mergeGeometries(aParts)!, new THREE.MeshPhysicalNodeMaterial({ color: 0x16191f, roughness: 0.28, metalness: 0.35, clearcoat: 0.6, clearcoatRoughness: 0.12 }));
+    const aeroMat = simple
+      ? new THREE.MeshStandardNodeMaterial({ color: 0x16191f, roughness: 0.32, metalness: 0.35 })
+      : new THREE.MeshPhysicalNodeMaterial({ color: 0x16191f, roughness: 0.28, metalness: 0.35, clearcoat: 0.6, clearcoatRoughness: 0.12 });
+    const aeroMesh = new THREE.Mesh(mergeGeometries(aParts)!, aeroMat);
     for (const g of aParts) g.dispose();
     aeroMesh.castShadow = true;
     this.proceduralRoot.add(aeroMesh);
@@ -184,14 +197,18 @@ export class VehicleActor {
       const st = new THREE.BoxGeometry(0.03, 0.10, 2.0); st.translate(sx * 0.97, 0.46, 0.02); rParts.push(prep(st));
     }
     const rp = new THREE.BoxGeometry(0.48, 0.14, 0.03); rp.translate(0, 0.48, -2.33); rParts.push(prep(rp));
-    const retroMat = new THREE.MeshPhysicalNodeMaterial({ color: 0xf4c531, roughness: 0.22, metalness: 0.2, clearcoat: 1.0, clearcoatRoughness: 0.05 });
+    const retroMat = simple
+      ? new THREE.MeshStandardNodeMaterial({ color: 0xf4c531, roughness: 0.26, metalness: 0.2 })
+      : new THREE.MeshPhysicalNodeMaterial({ color: 0xf4c531, roughness: 0.22, metalness: 0.2, clearcoat: 1.0, clearcoatRoughness: 0.05 });
     retroMat.name = 'vehicle retroreflective stripes';
-    fx(retroMat).add({
-      id: 'retroreflect',
-      slots: {
-        emissive: (prev) => prev.add(retroreflectEmissive({ sunDir: uSunDir, night: uNight, baseColor: materialColor.rgb.mul(0.42), prismScale: 42 })),
-      },
-    });
+    if (!simple) {
+      fx(retroMat).add({
+        id: 'retroreflect',
+        slots: {
+          emissive: (prev) => prev.add(retroreflectEmissive({ sunDir: uSunDir, night: uNight, baseColor: materialColor.rgb.mul(0.42), prismScale: 42 })),
+        },
+      });
+    }
     this.proceduralRoot.add(new THREE.Mesh(mergeGeometries(rParts)!, retroMat));
     for (const g of rParts) g.dispose();
 

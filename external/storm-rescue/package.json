@@ -14,10 +14,10 @@
   },
   "dependencies": {
     "fresnel-engine": "^9.0.0-rc.81",
-    "three": "^0.186.1"
+    "three": "0.188.0"
   },
   "devDependencies": {
-    "@types/three": "^0.186.0",
+    "@types/three": "0.188.0",
     "typescript": "^5.8.3",
     "vite": "^6.2.0"
   }

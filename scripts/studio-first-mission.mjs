@@ -59,7 +59,7 @@ try {
   await page.goto(studio.resolvedUrls.local[0] + 'studio/home.html');
   await page.tap('#project-new');
   await field('Name').fill('Night shift');
-  await field('Template').selectOption('');
+  await page.getByRole('combobox', { name: 'Template', exact: true }).selectOption('');
   await act('Create');
   await page.waitForURL('**/project.html?id=p-*');
   await shot('blank');

@@ -189,13 +189,17 @@ export class Splats {
 
   /** Before each frame: sends the lamps, and asks for a new order when the eye has moved by `moved` metres. */
   update(camera: THREE.Camera, moved = 0.01): void {
+    const lampAtArr = this.lampAt.array as THREE.Vector4[];
+    const lampColorArr = this.lampColor.array as THREE.Vector4[];
+    const lampWayArr = this.lampWay.array as THREE.Vector4[];
+    const contactAtArr = this.contactAt.array as THREE.Vector4[];
     for (let i = 0; i < SPLAT_LAMPS; i++) {
       const l = this.lamps[i];
-      (this.lampAt.array[i] as THREE.Vector4).set(l.position.x, l.position.y, l.position.z, l.reach);
-      (this.lampColor.array[i] as THREE.Vector4).set(l.color.r, l.color.g, l.color.b, l.cone);
-      (this.lampWay.array[i] as THREE.Vector4).set(l.direction.x, l.direction.y, l.direction.z, 0);
+      lampAtArr[i].set(l.position.x, l.position.y, l.position.z, l.reach);
+      lampColorArr[i].set(l.color.r, l.color.g, l.color.b, l.cone);
+      lampWayArr[i].set(l.direction.x, l.direction.y, l.direction.z, 0);
     }
-    for (let i = 0; i < SPLAT_CONTACTS; i++) (this.contactAt.array[i] as THREE.Vector4).copy(this.contacts[i]);
+    for (let i = 0; i < SPLAT_CONTACTS; i++) contactAtArr[i].copy(this.contacts[i]);
     this.mesh.updateMatrixWorld();
     this.eye.setFromMatrixPosition(camera.matrixWorld).applyMatrix4(this.back.copy(this.mesh.matrixWorld).invert());
     this.sorter.look(this.eye.x, this.eye.y, this.eye.z, moved / Math.max(1e-6, this.mesh.matrixWorld.getMaxScaleOnAxis()));

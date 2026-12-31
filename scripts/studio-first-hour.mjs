@@ -76,7 +76,7 @@ async function audit(phone) {
     if (key === 'drive') await shot('home');
     await act('#project-new');
     await page.getByLabel('Name', { exact: true }).fill(name);
-    await page.getByLabel('Template', { exact: true }).selectOption(key);
+    await page.getByRole('combobox', { name: 'Template', exact: true }).selectOption(key);
     if (key === 'drive') await shot('create');
     await act(btn('Create'));
     await btn('Edit in Studio').waitFor();

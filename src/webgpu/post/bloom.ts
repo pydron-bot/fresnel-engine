@@ -8,7 +8,7 @@
  * bright things bloom because they are bright, not because they pass a cut-off,
  * so there is no threshold to tune between day and night.
  *
- * Built as a TSL TempNode like three's BloomNode: the passes are drawn in updateBefore(), and the node's value is
+ * Built as a TSL Node like three's BloomNode: the passes are drawn in updateBefore(), and the node's value is
  * the frame lerped toward the bloom.
  *
  * `mode: 'threshold'` is the same pyramid as Curbside's `EnergyBloomPass` draws it: every level down with the 13-tap
@@ -33,7 +33,7 @@ const safe = (sample: N): N => {
   return select(t.greaterThanEqual(0).and(t.lessThan(1.0e30)), clamp(c, 0, 6.0e4), vec3(0));
 };
 
-export class EnergyBloomNode extends THREE.TempNode {
+export class EnergyBloomNode extends THREE.Node {
   static get type(): string { return 'EnergyBloomNode'; }
   readonly strength = uniform(0.06);
   /** 'threshold' mode: the soft threshold's radiance, its knee, the firefly cap, and the upsample's spread (texels). */

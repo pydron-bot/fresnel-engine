@@ -666,14 +666,14 @@ export class CurbsideWeapons {
   private makeRocket(): THREE.Object3D {
     return this.cloneTemplate('rocket') ?? new THREE.Mesh(
       new THREE.CylinderGeometry(0.08, 0.08, 0.65, 8).rotateX(Math.PI * 0.5),
-      new THREE.MeshStandardMaterial({ color: 0xd97706, emissive: 0xff5722, emissiveIntensity: 1.5 }),
+      new THREE.MeshStandardNodeMaterial({ color: 0xd97706, emissive: 0xff5722, emissiveIntensity: 1.5 }),
     );
   }
 
   private makeThrown(spec: WeaponSpec): THREE.Object3D {
     return this.cloneTemplate(spec.glbName) ?? new THREE.Mesh(
       new THREE.SphereGeometry(0.14, 10, 8),
-      new THREE.MeshStandardMaterial({ color: spec.tracerColor, emissive: spec.tracerColor, emissiveIntensity: 0.7 }),
+      new THREE.MeshStandardNodeMaterial({ color: spec.tracerColor, emissive: spec.tracerColor, emissiveIntensity: 0.7 }),
     );
   }
 
@@ -681,17 +681,17 @@ export class CurbsideWeapons {
     const g = new THREE.Group();
     const base = new THREE.Mesh(
       new THREE.BoxGeometry(4.8, 0.06, 0.36),
-      new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.5, metalness: 0.7 }),
+      new THREE.MeshStandardNodeMaterial({ color: 0x1e293b, roughness: 0.5, metalness: 0.7 }),
     );
     base.position.y = 0.04;
     const stripe = new THREE.Mesh(
       new THREE.BoxGeometry(4.82, 0.07, 0.08),
-      new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xfacc15, emissiveIntensity: 1.4 }),
+      new THREE.MeshStandardNodeMaterial({ color: 0xfacc15, emissive: 0xfacc15, emissiveIntensity: 1.4 }),
     );
     stripe.position.y = 0.05;
     g.add(base, stripe);
     const spikeGeo = new THREE.ConeGeometry(0.055, 0.18, 4);
-    const spikeMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.9, roughness: 0.2 });
+    const spikeMat = new THREE.MeshStandardNodeMaterial({ color: 0xe2e8f0, metalness: 0.9, roughness: 0.2 });
     for (let i = -8; i <= 8; i++) {
       const sp = new THREE.Mesh(spikeGeo, spikeMat);
       sp.position.set(i * 0.28, 0.12, 0);
@@ -701,12 +701,12 @@ export class CurbsideWeapons {
   }
 
   private makeTracer(color: number): { mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial } {
-    const mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.92, blending: THREE.AdditiveBlending, depthWrite: false });
+    const mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.92, side: THREE.DoubleSide, forceSinglePass: true, blending: THREE.AdditiveBlending, depthWrite: false });
     return { mesh: new THREE.Mesh(this.tracerGeo, mat), mat };
   }
 
   private makeRing(color: number): { mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial } {
-    const mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.85, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false });
+    const mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.85, side: THREE.DoubleSide, forceSinglePass: true, blending: THREE.AdditiveBlending, depthWrite: false });
     return { mesh: new THREE.Mesh(this.ringGeo, mat), mat };
   }
 
@@ -714,7 +714,7 @@ export class CurbsideWeapons {
     const g = new THREE.Group();
     const m = this.cloneTemplate('sticky_charge') ?? new THREE.Mesh(
       new THREE.BoxGeometry(0.28, 0.14, 0.22),
-      new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.5 }),
+      new THREE.MeshStandardNodeMaterial({ color: 0x334155, roughness: 0.5 }),
     );
     m.scale.setScalar(1.4);
     const ledMat = new THREE.MeshBasicMaterial({ color: 0xff2e55 });
