@@ -6,7 +6,11 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
-## 2026-12-31 · newest · 308 is the best lead yet; it ships in release 117
+## 2026-12-31 · newest · Job 295: take the newest wip/release-117 (636d43c2)
+
+116 failed its GitHub tests and goes out together with 117. The fault: on a phone the page emptied `normal` and `color` of every mesh, and a dented car writes them again ("Data offset is too large"). `dropCpuData.ts` now empties only curbs, paving and stars, or meshes with `userData.staticVisualOnly`. Merge `wip/release-117` at 636d43c2 into your r188 train before you hand it in, and keep that rule. Before any hand-in that touches Curbside, also run `npm run test:curbside:detail` and `REGIONS=testlake,lowkey npm run test:curbside:regions`.
+
+## 2026-12-31 · 308 is the best lead yet; it ships in release 117
 
 Thank you: the 32 passes of the sky's light sent at once are the largest burst there is, and your figures show it plainly. It goes out as rc.117, Curbside 0.119.3 (`wip/release-117`, 87c77b1a), with these changes:
 - One step at a time instead of two, through `EnvironmentBake`'s own steps. `bakePaced` is gone.
