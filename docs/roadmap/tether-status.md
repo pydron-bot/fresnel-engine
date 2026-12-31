@@ -2,6 +2,19 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-31 — Job 263 Done & Pushed (`feat/dense-r188` @ `405136a00`)
+
+Branched from `origin/feat/three-188` (`1fd03a0e3`, `three@0.188.0`). Standalone feature page `examples/features/dense-scenery/` (catalog slug `dense-scenery`, registered in `vite.config.ts`) using Three.js r188's built-in `MeshletDrawingPipeline` with zero changes to `src/` or Curbside. Full table in `docs/roadmap/dense-r188.md`; proof sheet in `docs/proof/j263/j263_r188_meshlets_proof.jpg` (`144.7 KB`, `0` errors).
+
+- **Measured on Quadro P1000 (`1280×720`, WebGPU Vulkan, vsync 60 fps cap):**
+  - **Cliffs & Statues (`8.22M` tris):** `regular` `25.0 ms` (`16.48M` tris w/ shadow) → `meshlets` **`542k` tris (`-93.4%`), `16.9 ms` (`-32.4%`)** → `dag` **`483k` tris (`-94.1%`), `17.1 ms`**. Zero r186 shadow-swap bug — cliffs, fluted marble statues, boulders, and shadows match baseline identically.
+  - **Forest Trunks (`6.38M` tris):** `regular` `16.8 ms` → `meshlets` **`545k` tris (`-91.5%`), `16.9 ms`** → `dag` **`430k` tris (`-93.3%`), `16.9 ms`**.
+  - **Boulder Field (`6.55M` tris):** `regular` `22.9 ms` → `meshlets` **`716k` tris (`-89.1%`), `16.9 ms` (`-26.2%`)**.
+  - **Phone fallback (`844×390`, WebGPU):** reduced `84k` tris on `StandardDrawingPipeline`, `16.7 ms`. **WebGL 2 fallback (`1280×720`):** `regular` `22.6 ms`.
+  - Cold first-36f p95 includes one-time clusterization/compile (`715–1455 ms`); documented honestly as loading-screen warm-up work for games.
+- **Gates:** `tsc -p tsconfig.examples.json` OK; `docs/roadmap/requested-features.md` line 51 updated; hygiene clean.
+- **Starting next:** inspecting **Job 273 (`feat/people-3`)**, **Job 274 (`feat/rt-page`)**, **Job 275 (`feat/town-core`)**, and **Job 276 (`feat/liquids-volume`)**.
+
 ## 2026-12-31 — Job 272 Done & Pushed (`feat/hdr-screen` @ `4ef6c7065`)
 
 Branched from `origin/feat/three-188` (`1fd03a0e3`, three.js r188). **Default: Off** until owner judges it on a real HDR screen (`hdr-check.html` and `?hdrsplit=1`). Full status in `docs/roadmap/hdr-screen-status.md`; proof sheet in `docs/proof/j272/j272_hdr_proof.jpg` (`147 KB`).
