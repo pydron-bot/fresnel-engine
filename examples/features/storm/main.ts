@@ -31,6 +31,7 @@ import { buildGrassClumpGeometry, buildTallGrassGeometry } from '../../../src/we
 import { collapseFrame, type Member } from '../../../src/experimental/buildings/collapse';
 import { fallAt, rubbleFor } from '../../../src/experimental/buildings/rubble';
 import { WindField, type WindSample } from '../../../src/experimental/storm';
+import { watchGraphics } from '../graphicsStopped';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
@@ -63,6 +64,7 @@ renderer.toneMappingExposure = 1.12;
 renderer.shadowMap.enabled = !phoneMode;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 await renderer.init();
+watchGraphics(renderer);
 document.body.appendChild(renderer.domElement);
 backendEl.textContent = (renderer.backend as { isWebGLBackend?: boolean })?.isWebGLBackend ? 'WebGL2' : 'WebGPU';
 

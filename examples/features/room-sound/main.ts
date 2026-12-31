@@ -15,6 +15,7 @@ import {
   type AcousticZoneId,
   type RoomAcousticEstimate,
 } from '../../../src/experimental/roomSound';
+import { watchGraphics } from '../graphicsStopped';
 
 const params = new URLSearchParams(location.search);
 const phone = params.get('tier') === 'phone' || matchMedia('(pointer: coarse)').matches;
@@ -41,6 +42,7 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.1;
 document.body.appendChild(renderer.domElement);
 await renderer.init();
+watchGraphics(renderer);
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x162235);

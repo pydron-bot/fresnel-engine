@@ -15,6 +15,7 @@ import {
   type FurnishPart,
 } from '../../../src/experimental/furnishings';
 import { getMaterialRecipe } from '../../../src/experimental/materialsShelf/recipes';
+import { watchGraphics } from '../graphicsStopped';
 
 const params = new URLSearchParams(location.search);
 let activeKind: FurnishingKind | 'rooms' = (FURNISHING_KINDS.includes(params.get('kind') as FurnishingKind)
@@ -33,6 +34,7 @@ renderer.toneMappingExposure = 1.06;
 renderer.shadowMap.enabled = !phoneMode;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 await renderer.init();
+watchGraphics(renderer);
 document.body.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();

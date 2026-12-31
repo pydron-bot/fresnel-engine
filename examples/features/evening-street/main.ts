@@ -27,6 +27,7 @@ import {
 } from '../../../src/experimental/deepSurfaces';
 import { PortalSystem } from '../../../src/experimental/portals';
 import { createOpticalGlassUniforms, makeOpticalGlassMaterial } from '../../../src/experimental/glass';
+import { watchGraphics } from '../graphicsStopped';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
@@ -122,6 +123,7 @@ const pixelRatioFor = (d: DetailLevel) => (d === 'detailed' ? Math.min(window.de
 renderer.setPixelRatio(pixelRatioFor(detail));
 renderer.setSize(window.innerWidth, window.innerHeight, true);
 await renderer.init();
+watchGraphics(renderer);
 const maxAniso = Math.min(4, renderer.getMaxAnisotropy?.() || 1);
 document.body.appendChild(renderer.domElement);
 

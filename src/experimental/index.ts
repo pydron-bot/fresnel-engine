@@ -128,3 +128,5 @@ export * as drawings from './drawings';
 export * as paper from './paper';
 export * as dreamPassage from './dreamPassage';
 export * from '../ui/localization';
+// Jumps that forgive, blows with weight, attacks that are announced, fair chances, and help only for the lost
+export * as gameFeel from './gameFeel';

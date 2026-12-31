@@ -43,10 +43,7 @@ const pipeline = await GamePipeline.create(scene, camera, {
   ...(measuring ? {renderer:{trackTimestamp:true}} : {}),
   tier,
   settings: { giMode: initGi, shadows: initShadows, view: initView === 'GI probes' ? 'final' : initView },
-  onFatal: (m) => {
-    load.fail(m);
-    document.body.insertAdjacentHTML('beforeend', `<pre style="position:fixed;inset:auto 10px 10px 10px;color:#fca5a5;white-space:pre-wrap">${m}</pre>`);
-  },
+  onFatal: load.fail,
 });
 await load.step('scene');
 const sky = new GameSky(scene, pipeline, { clouds: false });

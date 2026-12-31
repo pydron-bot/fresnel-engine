@@ -23,6 +23,7 @@ import {
   type EffectRuntimeHandle,
   type EffectTier,
 } from '../../../src/experimental/effects';
+import { graphicsStopped } from '../graphicsStopped';
 
 const query = new URLSearchParams(location.search);
 type Mode = 'grid' | 'parity' | 'firecompare' | 'single' | 'all12' | 'bench';
@@ -33,7 +34,7 @@ const wantBackend = backendFromUrl();
 const benchCount = Number(query.get('count') ?? 10000);
 const benchRunner = (query.get('runner') as EffectRunnerMode | null) ?? (tier === 'phone' ? 'cpu' : 'gpu');
 
-const info = await gpu.createGpuRenderer({ forceWebGL: wantBackend === 'webgl', antialias: true });
+const info = await gpu.createGpuRenderer({ forceWebGL: wantBackend === 'webgl', antialias: true, onLost: graphicsStopped });
 const renderer = info.renderer;
 const isWebGpu = info.backendName === 'WebGPU';
 

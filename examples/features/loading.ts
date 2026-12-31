@@ -18,6 +18,7 @@
  */
 import { LoadProgress, trackFetchProgress, yieldToPaint, type LoadStage } from '../../src/index';
 import { featureBySlug } from './catalog';
+import { graphicsStopped } from './graphicsStopped';
 import './loader.css';
 
 /** The steps pages pick from (ids are what `step()` takes). Weights are rough shares of the bar. */
@@ -40,7 +41,10 @@ export interface PageLoader {
   trackDownloads(id?: string): () => void;
   /** For `GamePipeline.prewarm({ onProgress })`: reports the shader build and compile into the `shaders` step. */
   readonly prewarmProgress: (done: number, total: number, phase: 'build' | 'compile') => void;
-  /** Show an error on the overlay (it stays up unless the page still reaches `done()`). Safe to pass as `onFatal`. */
+  /**
+   * Show an error on the overlay (it stays up unless the page still reaches `done()`). Safe to pass as `onFatal`: once
+   * the page runs, lost graphics are told on a card of their own (`graphicsStopped.ts`).
+   */
   readonly fail: (message: string) => void;
   /** Finish: wait for the first frames to be drawn, then fade the overlay out. */
   done(): Promise<void>;
@@ -48,7 +52,8 @@ export interface PageLoader {
 
 const FADE_MS = 350;
 
-export function startLoading(slug: string, stages: readonly LoadStage[]): PageLoader {
+/** `recovers`: the page starts its graphics again by itself, or says itself that they stopped. */
+export function startLoading(slug: string, stages: readonly LoadStage[], { recovers = false } = {}): PageLoader {
   const title = featureBySlug(slug).title;
   const root = document.getElementById('lab-loader') ?? createOverlay();
   const titleEl = root.querySelector<HTMLElement>('.ll-title');
@@ -87,7 +92,11 @@ export function startLoading(slug: string, stages: readonly LoadStage[]): PageLo
   });
 
   const fail = (message: string): void => {
-    if (finished || failed) return;
+    if (finished) {
+      if (!recovers && /\b(device|context) lost\b/i.test(message)) graphicsStopped(message);
+      return;
+    }
+    if (failed) return;
     failed = true;
     root.classList.add('ll-failed');
     if (stepEl) stepEl.textContent = 'This page could not start';

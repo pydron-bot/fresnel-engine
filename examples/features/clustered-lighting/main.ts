@@ -23,10 +23,7 @@ camera.lookAt(0, 2.2, 0);
 
 const pipeline = await GamePipeline.create(scene, camera, {
   ...(measuring ? {renderer:{trackTimestamp:true}} : {}),
-  onFatal: (m) => {
-    load.fail(m);
-    document.body.insertAdjacentHTML('beforeend', `<pre style="position:fixed;inset:auto 10px 10px 10px;color:#fca5a5;white-space:pre-wrap">${m}</pre>`);
-  },
+  onFatal: load.fail,
 });
 await load.step('scene');
 const sky = new GameSky(scene, pipeline, { hour: 23.0 });

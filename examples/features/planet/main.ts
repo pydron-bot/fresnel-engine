@@ -13,7 +13,7 @@ import { createLab } from '../shell';
 import { PLACES, type Stop } from './places';
 import { makeControls } from './controls';
 
-const load = startLoading('planet', [STAGE.renderer, STAGE.scene, STAGE.shaders]), query = new URLSearchParams(location.search);
+const load = startLoading('planet', [STAGE.renderer, STAGE.scene, STAGE.shaders], { recovers: true }), query = new URLSearchParams(location.search);
 await load.step('renderer');
 const tier = tierFromUrlOrDevice(), small = tier === 'phone' || tier === 'low';
 async function rendererFor(): Promise<{ renderer: THREE.WebGPURenderer; name: string; webgpu: boolean }> {

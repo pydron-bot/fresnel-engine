@@ -24,7 +24,7 @@ import { buildWind } from '../../../src/webgpu/foliage/wind';
 type CamMode = 'chase' | 'eye' | 'three' | 'backlit' | 'high' | 'closeup';
 
 const params = new URLSearchParams(location.search);
-const load = startLoading('grass', [STAGE.renderer, STAGE.scene, STAGE.shaders, STAGE.warm]);
+const load = startLoading('grass', [STAGE.renderer, STAGE.scene, STAGE.shaders, STAGE.warm], { recovers: true });
 await load.step('renderer');
 
 const scene = new THREE.Scene();
