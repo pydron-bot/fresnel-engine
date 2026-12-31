@@ -10,6 +10,7 @@
  *   3. **News Helicopter** — orbiting `22°` telephoto chopper with rotor jitter, crisp `7600 K` ENG
  *      look, blinking `REC` live feed, targeting reticle & lower-third news ticker!
  */
+import { measuring, meter } from '../compare/measure';
 import * as THREE from 'three/webgpu';
 import {
   clamp, dot, float, Fn, fract, mix, pass, positionWorld, pow, screenUV, sin, smoothstep, uniform, vec2, vec3, vec4,
@@ -335,10 +336,10 @@ let simT = 0;
 let expGain = 1.0;
 let focusDist = 10.0;
 let frames = 0;
-let lastNow = performance.now();
+let lastNow = measuring ? 0 : performance.now();
 
-function tick(): void {
-  const now = performance.now();
+function tick(ms: number): void {
+  const now = measuring ? ms : performance.now();
   const dt = Math.min(0.05, (now - lastNow) * 0.001);
   lastNow = now;
   simT += dt;
@@ -399,7 +400,7 @@ function tick(): void {
       `optics : focus ${focusDist.toFixed(1)}m (${pose.focusLabel}) · EV ${expGain.toFixed(2)}`;
   }
   (window as unknown as Record<string, unknown>).__fcFrames = frames;
-  requestAnimationFrame(tick);
+  if (!measuring) requestAnimationFrame(tick);
 }
 
 window.addEventListener('resize', () => {
@@ -418,4 +419,5 @@ win.__fcSet = (opts: Partial<{ pres: ChasePresentation; rig: CameraRigId | 'auto
   if (opts.stock) applyStock(opts.stock);
 };
 win.__fcReady = true;
-requestAnimationFrame(tick);
+if (measuring) meter({ renderer })!(tick);
+else requestAnimationFrame(tick);

@@ -12,6 +12,7 @@
  *   - Night Drive Rest Stop trial (`?scene=reststop`) with fuel canopy, pumps, store, sedan & semi
  *   - Shootable lamp proving 1-frame live darkness drop (`~0.016 s << 0.3 s`)
  */
+import { measuring, meter } from '../compare/measure';
 import * as THREE from 'three/webgpu';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import {
@@ -932,10 +933,10 @@ try {
 }
 
 let frames = 0;
-let lastMs = performance.now();
+let lastMs = measuring ? 0 : performance.now();
 let avgMs = 16.6;
-function loop(): void {
-  const now = performance.now();
+function loop(ms: number): void {
+  const now = measuring ? ms : performance.now();
   const dt = Math.min(0.1, (now - lastMs) / 1000);
   const frameMs = now - lastMs;
   lastMs = now;
@@ -1034,6 +1035,7 @@ function loop(): void {
     controls.update();
   };
   void dt;
-  requestAnimationFrame(loop);
+  if (!measuring) requestAnimationFrame(loop);
 }
-requestAnimationFrame(loop);
+if (measuring) meter({ renderer })!(loop);
+else requestAnimationFrame(loop);

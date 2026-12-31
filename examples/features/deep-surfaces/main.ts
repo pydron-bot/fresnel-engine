@@ -8,6 +8,7 @@
  *   - Slanted Awning / Roof (`roof_tiles`) + carved plinth (`carved_stone`)
  * Compares `Flat (Before)` vs `Phone (Shade only)` vs `High (10-step POM + Self-Shadow + Silhouette Clip)`.
  */
+import { measuring, meter } from '../compare/measure';
 import * as THREE from 'three/webgpu';
 import { float, Fn, mix, positionWorld, pow, vec3, vec4 } from 'three/tsl';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
@@ -245,7 +246,7 @@ function tick(): void {
   renderer.render(scene, camera);
   frames++;
   (window as unknown as Record<string, unknown>).__dsFrames = frames;
-  requestAnimationFrame(tick);
+  if (!measuring) requestAnimationFrame(tick);
 }
 
 window.addEventListener('resize', () => {
@@ -295,4 +296,5 @@ win.__dsBench = async (runs = 30) => {
   };
 };
 win.__dsReady = true;
-requestAnimationFrame(tick);
+if (measuring) meter({ renderer })!(tick);
+else requestAnimationFrame(tick);

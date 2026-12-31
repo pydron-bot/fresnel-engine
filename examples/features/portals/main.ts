@@ -9,6 +9,7 @@
  *   2. **Wall of 4 live CCTV security screens** updating round-robin in turn
  *   3. **Car cockpit with all 3 true live mirrors** (left, right, center rearview) showing traffic behind!
  */
+import { measuring, meter } from '../compare/measure';
 import * as THREE from 'three/webgpu';
 import { clamp, float, Fn, mix, positionWorld, pow, screenUV, texture, vec3, vec4 } from 'three/tsl';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
@@ -427,7 +428,7 @@ btnStep.textContent = currentWorld === 'snow' ? 'Step → Beach' : 'Step → Sno
 // ── Main Render Loop ──
 let frames = 0;
 let simT = 0;
-let lastNow = performance.now();
+let lastNow = measuring ? 0 : performance.now();
 
 function buildEntries(): PortalEntry[] {
   const otherScene = currentWorld === 'snow' ? beachScene : snowScene;
@@ -489,8 +490,8 @@ function buildEntries(): PortalEntry[] {
   return entries;
 }
 
-function tick(): void {
-  const now = performance.now();
+function tick(ms: number): void {
+  const now = measuring ? ms : performance.now();
   const dt = Math.min(0.05, (now - lastNow) * 0.001);
   lastNow = now;
   simT += dt;
@@ -524,7 +525,7 @@ function tick(): void {
       `sizes : ${resStr}`;
   }
   (window as unknown as Record<string, unknown>).__ptFrames = frames;
-  requestAnimationFrame(tick);
+  if (!measuring) requestAnimationFrame(tick);
 }
 
 window.addEventListener('resize', () => {
@@ -544,4 +545,5 @@ win.__ptSet = (opts: Partial<{ view: 'door' | 'mirrors' | 'cctv'; world: 'snow' 
 };
 win.__ptStats = () => ({ ...portals.lastStats, currentWorld, currentView, tier, liveMode });
 win.__ptReady = true;
-requestAnimationFrame(tick);
+if (measuring) meter({ renderer })!(tick);
+else requestAnimationFrame(tick);

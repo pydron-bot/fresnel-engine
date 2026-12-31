@@ -7,6 +7,7 @@
  *   2. **Stained Glass**: Gothic rose + lancet window with **moving sun** casting vivid colored caustics across the stone floor
  *   3. **Frozen Lake**: deep parallax glacial ice with fractures, frozen bubbles & specular glint
  */
+import { measuring, meter } from '../compare/measure';
 import * as THREE from 'three/webgpu';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import {
@@ -372,9 +373,9 @@ thSlider.oninput = () => { thicknessMul = Number(thSlider.value); thLbl.textCont
 applyScene(currentScene);
 
 let frames = 0;
-let lastNow = performance.now();
-function tick(): void {
-  const now = performance.now();
+let lastNow = measuring ? 0 : performance.now();
+function tick(ms: number): void {
+  const now = measuring ? ms : performance.now();
   const dt = Math.min(0.05, (now - lastNow) * 0.001);
   lastNow = now;
   u.uTime.value += dt;
@@ -397,7 +398,7 @@ function tick(): void {
   renderer.render(active, camera);
   frames++;
   (window as unknown as Record<string, unknown>).__glFrames = frames;
-  requestAnimationFrame(tick);
+  if (!measuring) requestAnimationFrame(tick);
 }
 
 window.addEventListener('resize', () => {
@@ -416,4 +417,5 @@ win.__glSet = (opts: Partial<{ scene: GlassSceneId; optical: boolean; sun: numbe
   if (opts.scene) applyScene(opts.scene);
 };
 win.__glReady = true;
-requestAnimationFrame(tick);
+if (measuring) meter({ renderer })!(tick);
+else requestAnimationFrame(tick);

@@ -6,6 +6,7 @@
  * HalfFloat atlas on High; top 4 highest-priority lights on Phone). Static lamp tiles stay cached
  * to **0 redraws/frame** when traffic freezes; moving headlights only invalidate overlapping tiles!
  */
+import { measuring, meter } from '../compare/measure';
 import * as THREE from 'three/webgpu';
 import { abs, cameraPosition, dot, float, Fn, mix, normalWorld, positionWorld, pow, smoothstep, uv, vec3, vec4 } from 'three/tsl';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
@@ -573,7 +574,7 @@ btnAtlas.onclick = () => { showAtlas = !showAtlas; syncButtons(); };
 // ── Main Loop & Honest Un-VSynced GPU Benchmark Hook ──
 let frames = 0;
 let simTime = 0;
-let lastNow = performance.now();
+let lastNow = measuring ? 0 : performance.now();
 
 function renderOneFrame(dt: number): void {
   if (!freezeTraffic) {
@@ -616,8 +617,8 @@ function renderOneFrame(dt: number): void {
   }
 }
 
-function tick(): void {
-  const now = performance.now();
+function tick(ms: number): void {
+  const now = measuring ? ms : performance.now();
   const dt = Math.min(0.05, Math.max(0.001, (now - lastNow) * 0.001));
   lastNow = now;
   controls.update();
@@ -632,7 +633,7 @@ function tick(): void {
       `atlas         : ${st.atlasPx}px (${st.tilePx}px tiles) · ${st.cpuMs.toFixed(2)} ms CPU`;
   }
   (window as unknown as Record<string, unknown>).__msFrames = frames;
-  requestAnimationFrame(tick);
+  if (!measuring) requestAnimationFrame(tick);
 }
 
 // Pre-warm all 50 atlas tiles across initial frames before setting __msReady!
@@ -704,4 +705,5 @@ win.__msBench = async (runs = 20) => {
 };
 
 win.__msReady = true;
-requestAnimationFrame(tick);
+if (measuring) meter({ renderer })!(tick);
+else requestAnimationFrame(tick);

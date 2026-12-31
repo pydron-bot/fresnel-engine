@@ -6,6 +6,7 @@
  * a riveted steel truss bridge over a creek (bolt rust tears, mossy concrete piers, soffit soot),
  * all aged continuously from **0 → 80 years** via rule-based TSL layers on `materialsShelf`.
  */
+import { measuring, meter } from '../compare/measure';
 import * as THREE from 'three/webgpu';
 import { float, Fn, mix, positionWorld, pow, vec3, vec4 } from 'three/tsl';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
@@ -577,9 +578,9 @@ function setSplitPass(aged: boolean): void {
   carGrp.rotation.z = flat ? -0.048 : 0;
 }
 let frames = 0;
-let lastNow = performance.now();
-function tick(): void {
-  const now = performance.now();
+let lastNow = measuring ? 0 : performance.now();
+function tick(ms: number): void {
+  const now = measuring ? ms : performance.now();
   const dt = Math.min(0.05, (now - lastNow) * 0.001);
   lastNow = now;
   if (autoPlay) {
@@ -608,7 +609,7 @@ function tick(): void {
   }
   frames++;
   (window as unknown as Record<string, unknown>).__wxFrames = frames;
-  requestAnimationFrame(tick);
+  if (!measuring) requestAnimationFrame(tick);
 }
 
 window.addEventListener('resize', () => {
@@ -630,4 +631,5 @@ win.__wxSet = (opts: Partial<{ age: number; climate: WeatherClimate; rainWash: n
 };
 win.__wxStats = () => computeWeatheringProfile(ageYears, climate, { rainWash: rainOverride ?? undefined });
 win.__wxReady = true;
-requestAnimationFrame(tick);
+if (measuring) meter({ renderer })!(tick);
+else requestAnimationFrame(tick);
