@@ -1210,7 +1210,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       const m = o as THREE.Mesh;
       if (!m.isMesh || (m as THREE.InstancedMesh).isInstancedMesh) return;
       const mat = m.material as THREE.MeshStandardNodeMaterial;
-      if (mat?.isMeshStandardMaterial && !mat.map && !mat.vertexColors && mat.emissiveIntensity >= 5) {
+      if ((mat?.isMeshStandardNodeMaterial || (mat as unknown as { isMeshStandardMaterial?: boolean })?.isMeshStandardMaterial) && !mat.map && !mat.vertexColors && mat.emissiveIntensity >= 5) {
         beaconMeshes.push(m);
       }
     });
@@ -1570,7 +1570,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   // ---- Exact 4 Pay 'n' Spray Bays from city.json!
   const SPRAY_BAYS = (cityData.places.sprays ?? [{ x: -224, z: -144, heading: Math.PI }]).map((s) => ({ x: s.x, z: s.z, heading: s.heading }));
   const phoneArcade = pipeline.tier === 'phone';
-  const arcadeNeon = (color: number, emissive: number, emissiveIntensity: number, roughness = 0.3, metalness = 0): THREE.Material =>
+  const arcadeNeon = (color: number, emissive: number, emissiveIntensity: number, roughness = 0.3, metalness = 0): THREE.MeshStandardNodeMaterial | THREE.MeshBasicMaterial =>
     phoneArcade
       ? new THREE.MeshBasicMaterial({ color: emissive })
       : new THREE.MeshStandardNodeMaterial({ color, emissive, emissiveIntensity, roughness, metalness });
@@ -3012,8 +3012,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     doors.position.set(0, 0.54, -0.05);
     const cab = new THREE.Mesh(new THREE.BoxGeometry(1.62, 0.50, 2.0), phoneArcade ? new THREE.MeshBasicMaterial({ color: POLICE_PAINT_HEX }) : new THREE.MeshStandardNodeMaterial({ color: POLICE_PAINT_HEX, roughness: 0.3, metalness: 0.2 }));
     cab.position.set(0, 1.02, -0.18);
-    const barL = (phoneArcade ? new THREE.MeshBasicMaterial({ color: 0x3b82f6 }) : new THREE.MeshStandardNodeMaterial({ color: 0x3b82f6, emissive: 0x3b82f6, emissiveIntensity: 6.0 })) as THREE.MeshStandardMaterial;
-    const barR = (phoneArcade ? new THREE.MeshBasicMaterial({ color: 0xef4444 }) : new THREE.MeshStandardNodeMaterial({ color: 0xef4444, emissive: 0xef4444, emissiveIntensity: 6.0 })) as THREE.MeshStandardMaterial;
+    const barL = (phoneArcade ? new THREE.MeshBasicMaterial({ color: 0x3b82f6 }) : new THREE.MeshStandardNodeMaterial({ color: 0x3b82f6, emissive: 0x3b82f6, emissiveIntensity: 6.0 })) as unknown as THREE.MeshStandardMaterial;
+    const barR = (phoneArcade ? new THREE.MeshBasicMaterial({ color: 0xef4444 }) : new THREE.MeshStandardNodeMaterial({ color: 0xef4444, emissive: 0xef4444, emissiveIntensity: 6.0 })) as unknown as THREE.MeshStandardMaterial;
     const bl = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.14, 0.24), barL);
     bl.position.set(-0.34, 1.35, -0.15);
     const br = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.14, 0.24), barR);
@@ -7767,7 +7767,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     raceRing.visible=false;
     raceRing.scale.setScalar(1);
     raceRing.material.color.setHex(0x38e8ff);
-    raceRing.material.emissive.setHex(0x38e8ff);
+    if ('emissive' in raceRing.material) raceRing.material.emissive.setHex(0x38e8ff);
     beaconGroup.visible=true;
     routeBack();
     controls.resetAll();
@@ -7781,7 +7781,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     raceRing.position.set(x,y+.16,z);
     raceRing.scale.setScalar(1.86);
     raceRing.material.color.setHex(run.stopGate ? 0xffb334 : run.speedGate ? 0xff317c : 0x53f6ff);
-    raceRing.material.emissive.copy(raceRing.material.color);
+    if ('emissive' in raceRing.material) raceRing.material.emissive.copy(raceRing.material.color);
     raceRing.rotation.y=Math.atan2(x-car.position.x,z-car.position.z);
     beaconGroup.visible=false;
   }
@@ -10457,7 +10457,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       beaconRing.scale.setScalar(1 + Math.sin(simTime * 5) * 0.12);
       // In the dark it needs less to be seen by, and the van is not behind it once they are close.
       const beacon = 0.3 + 0.7 * (1 - blackout.dark);
-      beaconRingMat.emissiveIntensity = 3.2 * beacon;
+      if ('emissiveIntensity' in beaconRingMat) beaconRingMat.emissiveIntensity = 3.2 * beacon;
+      else beaconRingMat.color.setHex(0xff4fd8).multiplyScalar(beacon);
       beaconBeamMat.color.set(0xff4fd8).multiplyScalar(beacon);
       const job = lightsOut?.phase;
       beaconRing.visible = job !== 'finale';

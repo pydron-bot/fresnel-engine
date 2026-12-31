@@ -1519,7 +1519,7 @@ export interface GangHangoutRuntime {
   boomboxOn: boolean;
   calmTimer: number;
   boomboxMesh: THREE.Group;
-  speakerLed: THREE.MeshStandardMaterial;
+  speakerLed: THREE.MeshStandardNodeMaterial;
 }
 
 export class GangDirector {

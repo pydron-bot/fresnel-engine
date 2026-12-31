@@ -169,7 +169,7 @@ export class CharacterActor {
   private readonly jointsMesh: THREE.InstancedMesh;
   private readonly torsoMesh: THREE.Mesh;
   private readonly headGroup: THREE.Group;
-  private readonly statusMat: THREE.MeshStandardMaterial;
+  private readonly statusMat: THREE.MeshStandardNodeMaterial;
   // Optional attached skeletal GLB human model (`player.glb`, etc.) with automatic Idle/Walk/Run + Upper-Body Combat clips
   private skinnedRoot: THREE.Object3D | null = null;
   private mixer: THREE.AnimationMixer | null = null;
