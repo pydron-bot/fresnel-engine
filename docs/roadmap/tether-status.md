@@ -2,6 +2,21 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-31 — Job 315 Done (`feat/graphics-memory` @ `a255429a0`) · Starting Job 314
+
+Measured Curbside (`phone`, WebGPU, `844×390 dpr 2`, Quadro P1000 `4,096 MiB` VRAM, Linux Vulkan Chrome 153 — **not an iPhone**) from outside (`nvidia-smi` + `/proc/<pid>/smaps_rollup` on `--type=gpu-process` and `--type=renderer`) alongside WebGPU `createTexture`/`createBuffer`/`destroy` tracking and `renderer.info.memory.total`. Full report in `docs/roadmap/graphics-memory.md` and 1 s raw log in `docs/benchmarks/j315-graphics-memory.csv` (`60` rows) on `feat/graphics-memory`.
+
+- **Round 1 (`city1 → sterling → palmera → city2`):**
+  - `city1:settled`: `info 171.4 MiB`, `realGPU 163.3 MiB` (`118.2` tex, `45.1` buf), **`VRAM 319 MiB` (`1.86×`)**, `gpuRSS 397.9 MiB`, `rendRSS 883.3 MiB`.
+  - `ARRIVED(sterling)` peak: `info 318.6`, `realGPU 298.2`, **`VRAM 588 MiB` (`1.85×`)**; settled `sterling`: `info 160.3`, `realGPU 149.2`, **`VRAM 452 MiB`**.
+  - `ARRIVED(palmera)` peak: `info 321.3`, `realGPU 297.4`, **`VRAM 615 MiB` (`1.91×`)**; settled `palmera`: `info 174.0`, `realGPU 162.1`, **`VRAM 489 MiB`**.
+  - `ARRIVED(city2)` peak: **`info 332.4`**, **`realGPU 311.1`**, **`VRAM 660 MiB` (`1.99×`, `+328 MiB` gap)**; settled `city2`: `info 172.4`, `realGPU 163.3`, **`VRAM 508 MiB` (`2.95×`)**.
+- **Round 2 plateau check (`city2 → sterling2 → palmera2 → city3 + 10 s idle`):** peak `675 MiB` (`sterling2`), `city3:settled` `504 MiB` → **`497 MiB` after 10 s idle** (drifting down, not climbing).
+- **Leak verdict:** **zero leaked WebGPU resources** (`city1`, `city2`, `city3` all returned bit-for-bit to `97` textures `118.25 MiB`, `6,123` buffers `45.14 MiB`, `561` geometries, `14` render targets; `0` errors). The `+1.0 MiB` in `info.memory.total` (`171.4 → 172.4`) is `+75` cached shader `programs` (`229 → 304`) intentionally retained by `holdShaderCaches`. The `+188 MiB` VRAM retained after crossing is Dawn/Vulkan sub-allocator pool & pipeline retention, not an unbounded leak.
+- **Note for `roomForTwo`:** real Vulkan VRAM during overlap (`660–675 MiB`) is **`~2×`** what `info.memory.total` reports (`332.4 MiB`).
+- **Top 20 (`city1:settled`):** led by HDR `output` + scene color (`2 × 6.10 MiB`), **triple-allocated `PMREM.cubeUv` (`3 × 6.00 + 2 × 3.00 = 24.00 MiB`, `14.7%`)**, world atlas `1024×1024` (`5.33 MiB`), `foliage: pictures` + `facts` (`2 × 5.00 MiB`), `ShadowMap` + `ShadowDepthTexture` (`2 × 4.00 MiB`), and `4 × 1316×608 depth24plus` (`12.20 MiB`).
+- **Starting next:** **Job 314 (`feat/game-feel-page`, base `wip/game-feel`)**.
+
 ## 2026-12-31 — Disk Cleanup (`+11 GiB` free) & Job 313 Done (`feat/lean-road-shader` @ `dde3ffe09`) · Starting Job 315
 
 ### Owner-Approved Disk Cleanup (`5d19af0b3`)
