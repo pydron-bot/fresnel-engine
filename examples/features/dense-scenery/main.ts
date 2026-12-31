@@ -13,12 +13,13 @@
  *  - `?backend=webgl`
  */
 import * as THREE from 'three/webgpu';
-import { cos, float, fract, mix, normalWorld, positionWorld, sin, smoothstep, vec3 } from 'three/tsl';
+import { cos, float, floor, fract, mix, normalWorld, positionWorld, sin, smoothstep, vec2, vec3 } from 'three/tsl';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { backendFromUrl, bindViewportResize, gpu, tierFromUrlOrDevice } from '../../../src/index';
 import { createLab } from '../shell';
 import { STAGE, startLoading } from '../loading';
+import { loadRockScans, type RockScanPack } from './scans';
 
 type SceneKind = 'gorge' | 'forest' | 'rocks';
 type DrawMode = 'regular' | 'meshlets' | 'dag' | 'clusters';
@@ -230,25 +231,37 @@ function buildGorgeTerrain(): THREE.Mesh {
   }
   geo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
   geo.computeVertexNormals();
-  // Rich organic dry gravel & braided sand stream bed (multi-scale fbm noise patches, ZERO regular stripes!).
-  const mat = new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.94, metalness: 0.0 });
-  const gp = positionWorld;
-  const finePeb = fract(sin(gp.x.mul(31.3).add(gp.z.mul(47.9))).mul(43758.5));
-  const medGravel = fract(sin(gp.x.mul(9.7).sub(gp.z.mul(13.1)).add(finePeb.mul(0.9))).mul(19283.7));
-  // Organic 2D warped patches for braided sandbars vs coarser grey-buff gravel channels.
-  const n1 = sin(gp.x.mul(0.21).add(sin(gp.z.mul(0.17)).mul(1.8))).mul(cos(gp.z.mul(0.29).sub(sin(gp.x.mul(0.13)).mul(1.6))));
-  const n2 = sin(gp.x.mul(0.67).sub(gp.z.mul(0.53)).add(n1.mul(2.1))).mul(cos(gp.z.mul(0.81).add(gp.x.mul(0.41))));
-  const patch = smoothstep(float(-0.45), float(0.55), n1.mul(0.65).add(n2.mul(0.35)));
-  const sandTone = mix(vec3(0.42, 0.35, 0.25), vec3(0.56, 0.47, 0.35), medGravel.mul(0.42).add(patch.mul(0.58)));
-  const gravelTone = mix(vec3(0.28, 0.25, 0.22), vec3(0.44, 0.39, 0.33), finePeb.mul(0.55).add(medGravel.mul(0.45)));
-  const floorMask = smoothstep(float(2.4), float(0.20), gp.y);
-  const bankStrata = smoothstep(float(0.15), float(0.85), sin(gp.y.mul(1.65).add(sin(gp.z.mul(0.16)).mul(1.4))).mul(0.5).add(0.5));
-  const bankRock = mix(vec3(0.36, 0.26, 0.19), vec3(0.24, 0.20, 0.16), bankStrata);
-  const bankMix = mix(bankRock, gravelTone, smoothstep(float(6.2), float(1.3), gp.y));
-  const groundCol = mix(bankMix, mix(gravelTone, sandTone, patch), floorMask);
-  const microSpeck = finePeb.mul(0.18).add(0.91);
-  mat.colorNode = groundCol.mul(microSpeck);
-  mat.roughnessNode = mix(float(0.96), float(0.84), floorMask.mul(patch));
+  // Organic dry desert sand, silt & pebble floor (zero atlas seam rectangles, palette-matched to Namaqualand scans).
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const h2 = (p: any) => fract(sin(p.x.mul(127.1).add(p.y.mul(311.7))).mul(43758.5453));
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const v2 = (p: any) => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const i: any = floor(p);
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const f: any = fract(p);
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const u: any = f.mul(f).mul(float(3.0).sub(f.mul(2.0)));
+    return mix(
+      mix(h2(i), h2(i.add(vec2(1.0, 0.0))), u.x),
+      mix(h2(i.add(vec2(0.0, 1.0))), h2(i.add(vec2(1.0, 1.0))), u.x),
+      u.y,
+    );
+  };
+  const mat = new THREE.MeshStandardNodeMaterial({ vertexColors: false, roughness: 0.94, metalness: 0.0 });
+  const wz = positionWorld.xz;
+  const nMacro = v2(wz.mul(0.06));
+  const nMid = v2(wz.mul(0.32));
+  const nFine = v2(wz.mul(1.8));
+  const nGrit = v2(wz.mul(7.5));
+  const blend = nMacro.mul(0.45).add(nMid.mul(0.32)).add(nFine.mul(0.23));
+  const drySand = mix(vec3(0.24, 0.17, 0.11), vec3(0.40, 0.30, 0.21), blend);
+  const darkBank = mix(vec3(0.14, 0.10, 0.07), vec3(0.26, 0.19, 0.13), nMid.mul(0.6).add(nFine.mul(0.4)));
+  const slopeRock = smoothstep(float(0.95), float(0.70), normalWorld.y);
+  const highBank = smoothstep(float(2.0), float(9.0), positionWorld.y);
+  const tone = mix(drySand, darkBank, slopeRock.mul(0.75).add(highBank.mul(0.35)).clamp(0, 1));
+  mat.colorNode = tone.mul(nGrit.mul(0.22).add(0.89));
+  mat.roughnessNode = mix(float(0.96), float(0.86), nFine);
   const mesh = new THREE.Mesh(geo, mat);
   mesh.receiveShadow = true;
   mesh.name = 'dense-gorge-terrain';
@@ -576,6 +589,10 @@ const rockMat = new THREE.MeshStandardNodeMaterial({ color: 0x9c8f7d, roughness:
 }
 
 await load.step('scene');
+const scanPack: RockScanPack | null = await loadRockScans().catch((err) => {
+  console.warn('[dense-scenery] Rock scan load failed, using procedural fallback:', err);
+  return null;
+});
 
 let currentScene: SceneKind = initialScene;
 let currentView: CamView = initialView;
@@ -598,8 +615,8 @@ function clearSceneGroup(): void {
   ownedGeos.length = 0;
 }
 
-function addInstanced(group: THREE.Group, name: string, geo: THREE.BufferGeometry, mat: THREE.Material, mats: THREE.Matrix4[], castShadow = true, countInto: 'high' | 'low' = 'high'): void {
-  ownedGeos.push(geo);
+function addInstanced(group: THREE.Group, name: string, geo: THREE.BufferGeometry, mat: THREE.Material, mats: THREE.Matrix4[], castShadow = true, countInto: 'high' | 'low' = 'high', ownsGeo = true): void {
+  if (ownsGeo) ownedGeos.push(geo);
   const im = new THREE.InstancedMesh(geo, mat, mats.length);
   im.name = name;
   im.castShadow = castShadow;
@@ -645,6 +662,78 @@ function buildScene(kind: SceneKind): void {
     const rockGeo = makeBoulderGeometry(phone ? 6 : 26, 2.7, false);
     addInstanced(g, 'dense-trunks', trunkGeo, barkMat, scatterRing(phone ? 90 : 420, 5101, 6, 88, [0.9, 1.55], -0.25));
     addInstanced(g, 'dense-forest-rocks', rockGeo, rockVCMat, scatterRing(phone ? 40 : 180, 5102, 4, 84, [1.0, 2.6], 0.15));
+  } else if (scanPack) {
+    // Job 323: REAL CC0 Poly Haven photogrammetry scans (~8.6M full-density tris!) set into the winding gorge
+    // at varied turns and sizes with real scanned ground. Fair `regular` side = the EXACT same 3 scans
+    // reduced with `meshopt_simplifier.simplifyWithAttributes` WITH their baked normal/albedo/ARM maps!
+    const hi = new THREE.Group();
+    hi.name = 'dense-gorge-high';
+    const lo = new THREE.Group();
+    lo.name = 'dense-gorge-regular-budget';
+
+    const rand = mulberry32(3230);
+    const q = new THREE.Quaternion(), e = new THREE.Euler(), pos = new THREE.Vector3(), scl = new THREE.Vector3();
+    const mk = (x: number, y: number, z: number, rx: number, ry: number, rz: number, sx: number, sy: number, sz: number) => {
+      const m = new THREE.Matrix4();
+      pos.set(x, y, z); q.setFromEuler(e.set(rx, ry, rz)); scl.set(sx, sy, sz);
+      m.compose(pos, q, scl);
+      return m;
+    };
+
+    const cliffMats: THREE.Matrix4[] = [];
+    const nCliffs = phone ? 20 : 28;
+    for (let i = 0; i < nCliffs; i++) {
+      const side = i % 2 === 0 ? -1 : 1;
+      const z = -96 + (i / Math.max(1, nCliffs - 1)) * 192 + (rand() - 0.5) * 6;
+      const hw = gorgeHalfWidth(z);
+      const x = gorgeCenterX(z) + side * (hw + 3.0 + rand() * 8.0);
+      const sc = 0.85 + rand() * 0.72;
+      cliffMats.push(mk(x, gorgeHeightAt(x, z) - 4.2 * sc, z, (rand() - 0.5) * 0.12, rand() * Math.PI * 2, (rand() - 0.5) * 0.12, sc, sc * (0.9 + rand() * 0.45), sc * (0.9 + rand() * 0.3)));
+    }
+
+    const boulderMats: THREE.Matrix4[] = [];
+    // Place hero close-up boulder cluster right beside the `closeup` camera target (z = 19.5)!
+    const hz = 19.5;
+    const hcx = gorgeCenterX(hz);
+    boulderMats.push(mk(hcx + 2.8, gorgeHeightAt(hcx + 2.8, hz) - 0.55, hz, 0.04, -0.65, -0.05, 1.05, 1.0, 1.05));
+    const nBoulders = phone ? 18 : 35;
+    for (let i = 0; i < nBoulders; i++) {
+      const side = rand() < 0.5 ? -1 : 1;
+      const z = -88 + rand() * 176;
+      const hw = gorgeHalfWidth(z);
+      const x = gorgeCenterX(z) + side * (hw * 0.36 + rand() * hw * 0.65);
+      const sc = 0.55 + Math.pow(rand(), 1.3) * 1.15;
+      boulderMats.push(mk(x, gorgeHeightAt(x, z) - 0.55 * sc, z, (rand() - 0.5) * 0.2, rand() * Math.PI * 2, (rand() - 0.5) * 0.2, sc * (0.9 + rand() * 0.25), sc * (0.78 + rand() * 0.35), sc * (0.9 + rand() * 0.25)));
+    }
+
+    const faceMats: THREE.Matrix4[] = [];
+    // Hero close-up rock-face ledge directly behind the close-up boulder for silhouette + normal-map comparison!
+    faceMats.push(mk(hcx + 5.8, gorgeHeightAt(hcx + 5.8, hz - 3.5) - 1.1, hz - 3.5, 0.06, -1.2, 0.02, 1.15, 1.05, 1.0));
+    const nFaces = phone ? 18 : 43;
+    for (let i = 0; i < nFaces; i++) {
+      const side = i % 2 === 0 ? -1 : 1;
+      const z = -94 + rand() * 188;
+      const hw = gorgeHalfWidth(z);
+      const x = gorgeCenterX(z) + side * (hw * 0.72 + rand() * 7.5);
+      const sc = 0.62 + rand() * 0.9;
+      faceMats.push(mk(x, gorgeHeightAt(x, z) - 1.4 * sc, z, (rand() - 0.5) * 0.22, rand() * Math.PI * 2, (rand() - 0.5) * 0.18, sc * (0.9 + rand() * 0.3), sc * (0.85 + rand() * 0.4), sc));
+    }
+
+    // Desktop Meshlet path uses FULL-density Poly Haven scans; Phone uses the UV/normal-preserved reduced twins!
+    addInstanced(hi, 'scan-cliffs-hi', phone ? scanPack.cliff.lowGeo : scanPack.cliff.highGeo, scanPack.cliff.material, cliffMats, true, 'high', false);
+    addInstanced(hi, 'scan-boulders-hi', phone ? scanPack.boulders.lowGeo : scanPack.boulders.highGeo, scanPack.boulders.material, boulderMats, true, 'high', false);
+    addInstanced(hi, 'scan-faces-hi', phone ? scanPack.face.lowGeo : scanPack.face.highGeo, scanPack.face.material, faceMats, true, 'high', false);
+
+    if (!phone && !rawRegular) {
+      addInstanced(lo, 'scan-cliffs-lo', scanPack.cliff.lowGeo, scanPack.cliff.material, cliffMats, true, 'low', false);
+      addInstanced(lo, 'scan-boulders-lo', scanPack.boulders.lowGeo, scanPack.boulders.material, boulderMats, true, 'low', false);
+      addInstanced(lo, 'scan-faces-lo', scanPack.face.lowGeo, scanPack.face.material, faceMats, true, 'low', false);
+    }
+
+    highLayer = hi;
+    lowLayer = lo;
+    activeGroup = g;
+    syncBudgetVisibility();
   } else {
     // Hero Rocky Gorge v2 (~8.3M tris): fractured strata ledges, sharp cracks, fallen angular blocks,
     // close-up hero outcrops with 2–3 cm carved rock detail, and dry-stream gravel pebbles right on the path.
@@ -875,6 +964,7 @@ const lab = createLab('dense-scenery', [
   },
 ], { tier });
 lab.setBackend(isWebGPU ? 'WebGPU' : 'WebGL 2');
+if (!params.has('tab')) lab.panel.classList.add('collapsed');
 
 let frameMs = 16.7;
 let cpuMs = 0;
