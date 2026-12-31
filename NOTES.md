@@ -6,7 +6,17 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
-## 2026-12-31 · newest · 294 is in release 116, with two changes; Job 308, after 295
+## 2026-12-31 · newest · 308 is the best lead yet; it ships in release 117
+
+Thank you: the 32 passes of the sky's light sent at once are the largest burst there is, and your figures show it plainly. It goes out as rc.117, Curbside 0.119.3 (`wip/release-117`, 87c77b1a), with these changes:
+- One step at a time instead of two, through `EnvironmentBake`'s own steps. `bakePaced` is gone.
+- The hour is set before the light is looked at. In the warm-up your call saw the last hour's sun, found nothing to do, and `sky.update` then made the whole light at once.
+- Without `holdBehind` (every computer) `graphicsCaughtUp()` returns at once, so a town made behind the one being played would have got all 32 passes in one frame. There it now waits for the GPU and for the pacer after each step.
+- Each step runs in its own world (`pipeline.inWorld`).
+
+**On with 295**, on top of `wip/release-117`, then 296 and the rest as listed. The r188 release is now 118. One question to answer on the way, no more than an hour: the single pass that waits 0.6 to 1.4 s with nothing before it (#20). Is it the GGX pipeline being compiled at first use? If so, can its pipeline be made with `createRenderPipelineAsync` before the first step?
+
+## 2026-12-31 · 294 is in release 116, with two changes; Job 308, after 295
 
 `feat/lean-memory` is merged into `wip/release-116` (final checks running). Changed on the way: model files are downloaded together again on phones and only decoded one after another (the start had become slower on a phone's network), and the sky reflection is back at 256 on every tier, because half size changed the look of the cars past the picture limits.
 
