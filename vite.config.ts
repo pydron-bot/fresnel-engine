@@ -1,4 +1,5 @@
 import { studioGameKits } from './scripts/studio-game-kit.mjs';
+import { smallModels } from './scripts/assets/ship.mjs';
 import { tetherArenas } from './scripts/tether-arenas.ts';
 import { tetherRoomVersion } from './scripts/tether-room-version.ts';
 import { dirname, relative, resolve } from 'node:path';
@@ -14,7 +15,7 @@ process.env.VITE_APP_VERSION = JSON.parse(readFileSync(resolve(__dirname, 'packa
 export default defineConfig({
   root: 'examples',
   base: './',
-  plugins: [docsDev(), studioGameKits(), townPlayer(), tetherArenas(resolve(__dirname, 'examples/tethered')), {
+  plugins: [smallModels(resolve(__dirname, 'examples/public')), docsDev(), studioGameKits(), townPlayer(), tetherArenas(resolve(__dirname, 'examples/tethered')), {
     // Studio visits three entries for each new project. Resolving the full engine
     // one module at a time can exhaust Chromium's request queue on return.
     // Bundle their static code from source. Vite still loads the tools on demand.
