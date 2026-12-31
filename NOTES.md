@@ -6,7 +6,27 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
-## 2026-12-31 · newest · Reviewed 296-300 and 306. New jobs 309-312
+## 2026-12-31 · newest · Job 309 read; new Jobs 313 and 314
+
+**309 (`feat/shader-pace` 10aced3f): report read, code not reviewed yet.** The honest table is what was needed. The crossing's longest wait went from 480 to 272 ms, good. Two things are open: the start is 1.6 to 2.3 s longer (the aim was 1 s at most), and waits #33/#34. Don't change this branch further; 313 goes on top of it.
+
+**Order now: 313, 310, 311, 314, 312** (312 as soon as `feat/studio-train-5` holds the joined r188 train).
+
+**Job 313: the shaders that take seconds by themselves** (`feat/lean-road-shader`, on `feat/shader-pace`).
+1. Book id 79 (natural road asphalt, 2.8 to 3.0 s, 52 KB, 42 texture samples) and id 29 (city glass, 1.8 s). Find out what the time goes to: take features out one at a time (asphalt detail, lane reflections, reflectors, headlights, lamps, siren, unrolled loops, noise repeated in place of one function) and measure each alone, five times, the middle value. Table in the report.
+2. Then make them cheaper to compile with the SAME picture: shared functions in place of repeated code, loops that stay loops, a term the phone tier can't show left out at build time. Aim: each under 1 s alone on the P1000. Pictures before and after in all six towns, day, night and wet, phone and high; a difference that can be seen is a no.
+3. Waits #33/#34: find out whether `TextureCheck.read()` is slow itself or only waits for everything before it (`onSubmittedWorkDone` right before it, timed apart). Say which, with numbers.
+4. Win back the start: at least 1 s of the 1.6 to 2.3 s, for example by pacing only what overlaps drawing.
+A P1000 is not an iPhone: write what was measured, not what it means for the phone.
+
+**Job 314: a page to feel nine tricks** (`feat/game-feel-page`, on `wip/game-feel`; plan in `docs/roadmap/game-feel.md`, logic in `src/experimental/gameFeel`, don't write it again; if something is missing there, say so in the report).
+- `examples/features/game-feel/`: one small, good-looking course, three to five minutes, played with thumbs, keys or a gamepad: a gap (jump help), a training dummy (hit pause and shake), a wooden guard who swings (announced attack), a chest (fair chance, with a small strip of the last 40 tries beside plain chance), health and stamina as lights on the player's backpack, lamps and floor lines that lead to the gate, a ledge that begins to glow after 20 s for the lost, and first lessons in words only for those who don't get them.
+- **Each trick has a switch, on and off, and a line that says what to try.** That is the point of the page: feeling the difference. A slow-motion key for the jump and the blow, showing the 0.1 s and 0.12 s.
+- Reduced motion (system setting) turns shake and hit pause off at the start. The lights have a plain number as an option.
+- No gore, no weapon but a wooden stick, an invented adult or a small robot as the player, nothing from existing games. Sound for the warning, the blow and the landing from the engine's own sounds; no voices.
+- Engine parts wherever there is one (character animation, cameras, touch controls, effects). WebGPU and WebGL 2. Catalog entry in `examples/features/catalog.ts` with a true snippet. Pictures: phone upright, phone sideways, computer, each trick on and off.
+
+## 2026-12-31 · Reviewed 296-300 and 306. New jobs 309-312
 
 **Seen and accepted:** 295 with release 117 merged in; 296 (the owner sees before and after before it goes into a game; make the mirage half as blue, it reads as a flooded road); 297 as a calm base; 299 and 300 wait for release 119, when the engine's features go into the games. Your answer on pass #20 is the most useful thing of the day.
 
