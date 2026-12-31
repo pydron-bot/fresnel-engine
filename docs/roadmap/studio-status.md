@@ -1,5 +1,9 @@
 # Studio work log
 
+## 291 and 293 · Wider checks complete · feat/r188-pictures · 7d7fd8451
+
+All 30 Studio browser scripts passed, including the six-editor project in 138 seconds on its own. Unit tests in four shards passed 7,015 with one existing skip across 674 files. One worker timed out and the DMS timing test exceeded budget during parallel graphics work. The affected shards passed with a single worker, unchanged budget. Interrupted runs were repeated. The unchanged eight Compare tests also passed separately on the final gallery. This leaves the [46 visual differences](https://github.com/pydron-bot/fresnel-engine/blob/feat/r188-pictures/docs/roadmap/r188-pictures.md) for review, including the four faulty shadow pictures. No pictures approved.
+
 ## 293 · Seven galleries ready · feat/r188-pictures · 7d7fd8451
 
 [Phone screenshots and the seven Off settings](https://github.com/pydron-bot/fresnel-engine/blob/feat/r188-pictures/docs/roadmap/feature-compare.md#try-the-seven-new-comparisons). All 70 new WebPs are from r188, software WebGPU at 480 × 270. I reviewed all pairs and retook Live Light and Time leaves marks with the same camera across levels. In Live Light the Phone setting uses direct light on both sides. All 55 previous reports are unchanged. Five have hardware readings and 57 are software previews. No hardware timings claimed.
