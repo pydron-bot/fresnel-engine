@@ -1,5 +1,9 @@
 # Studio work log
 
+## 117 · feat/studio-publish-taps · 21cb7672e
+
+Pushed to the assigned branch. All five exported player paths exercised with native click, delegateTaps and onTap, rapid taps and mouse, text inputs intact. Based on the corrected guard at 8bd057a8b. Now working through 280, 126, 278 when r188 is available, the remaining 121 checks and 120 when available.
+
 ## 123 and 124 · quality comparison follow-up
 
 Street minds 390fb9e66 and Building ages 376b5fbf4 now use createLab with tier, repeatable starts and an after toggle (T). Walkers remain on screen while decisions are disabled. Aging off rebuilds the same house without history, then restores your dates. I fixed the first off-state rebuild and a collision between the phone bar and Settings. Phone WebGL 2 and High WebGPU software browser checks and examples types passed. Street tests 20 passed, still 11 draws. The sound pages for living weather and the listening mix already have the tier and after switch. The actual Compare tab awaits the graphics branch.
