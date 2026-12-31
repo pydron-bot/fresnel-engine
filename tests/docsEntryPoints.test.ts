@@ -6,10 +6,10 @@ import { entryPointsPage, makePage, PAGE, PURPOSES } from '../scripts/docs/entry
 const manifest = {
   name: 'fresnel-engine',
   exports: Object.fromEntries(['.', './webgpu', './package.json'].map((path) => [path, {}])),
-  peerDependencies: { three: '>=0.186.0' },
+  peerDependencies: { three: '>=0.188.0' },
 };
 const api = {
-  three: '0.186.1',
+  three: '0.188.0',
   entries: {
     'fresnel-engine': { supported: { EngineLoop: 'class', Early: 'class' }, experimental: {} },
     'fresnel-engine/webgpu': { supported: { GamePipeline: 'class' }, experimental: { Soon: 'type', Later: 'type' } },

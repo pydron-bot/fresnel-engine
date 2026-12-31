@@ -32,10 +32,10 @@ The engine is not on npm. Pack it in its repository, as [Storm Rescue](../extern
 install that file with the three.js it is tested with:
 
 ```bash
-npm install <path to>/fresnel-engine-<version>.tgz three@0.186.1
+npm install <path to>/fresnel-engine-<version>.tgz three@0.188.0
 ```
 
-`three` stays a peer dependency (`>=0.186.0`).
+`three` stays a peer dependency (`>=0.188.0`).
 
 The kit paths are package `exports` subpaths. TypeScript only sees them when `moduleResolution` is `bundler`,
 `node16` or `nodenext`. The old `node` (`node10`) setting ignores `exports`, so `fresnel-engine/urban` won't

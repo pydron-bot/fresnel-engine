@@ -61,8 +61,11 @@ function spoilBakes(n) {
     if (backend.device) backend.device.queue.writeTexture({ texture: backend.get(target.texture).texture }, nan, { bytesPerRow: width * 8 }, [width, height]);
     else {
       const { gl } = backend;
-      backend.state.bindTexture(gl.TEXTURE_2D, backend.get(target.texture).textureGPU);
-      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, width, height, gl.RGBA, gl.HALF_FLOAT, nan);
+      // (A cube since three r187: one face of it, as above. Bound as a flat picture it takes nothing, and nothing is spoilt.)
+      const cube = target.texture.isCubeTexture;
+      backend.state.bindTexture(cube ? gl.TEXTURE_CUBE_MAP : gl.TEXTURE_2D, backend.get(target.texture).textureGPU);
+      gl.texSubImage2D(cube ? gl.TEXTURE_CUBE_MAP_POSITIVE_X : gl.TEXTURE_2D, 0, 0, 0, width, height, gl.RGBA, gl.HALF_FLOAT, nan);
+      if (gl.getError()) throw Error('the bake could not be spoilt');
     }
     return look.call(this, target);
   };
