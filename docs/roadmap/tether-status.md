@@ -2,6 +2,22 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-31 — Job 277 Synced with `wip/release-113` (`8b107ba50`) · Patch Status on r188
+
+Acknowledged `origin/wip/tether-notes` **`ad5b87c1f`** (269 accepted into `rc.113`). Merged `origin/wip/release-113` (`8b107ba50`: `leanWgsl` 32-bit float precision + spaces, `twinShape` `onGround`, `rampMesh` arrows, `curbsideFlourishes` litter back, `payphone` glowing panel, `worldLight` ordering, model rollback) into `feat/three-188` and rewrote `examples/public/assets/curbside/shaders/phone.json` (`300` pipes, `356` shaders, **`2,673 KB`**, **100% hit rate** across all 6 towns: `city` `118/118` `1,358k`, `sterling` `109/109` `1,147k`, `palmera` `111/111` `1,235k`, `lowkey` `101/101` `1,048k`, `northridge` `103/103` `1,161k`, `northpass` `112/112` `1,321k`). Re-ran affected `vitest` suites (`leanWgsl`, `smoothTimeOfDay`, `curbsideFlourishesAndTouch`, `aiAudioRegressions`, `loadingWork`, `instanceTwins`, `quietFrames`, `worldSlot`): **8/8 PASS**.
+
+**Status of the 5 named patches to three.js internals on r188:**
+- **`installLeanWgsl` (`leanWgsl.ts`)** — **STILL HOLDS** (runs cleanly after `stableShaders` & `flatSwizzles` in `WGSLNodeBuilder.buildCode`; now with r113's exact 32-bit float shortening and `=`/`>=`/`/ *` spacing).
+- **`stableShaders` (`stableShaders.ts`)** — **STILL HOLDS (extended)** (r188's `NodeBuilderState.createBindings()` also calls `renderer._bindings.getSharedBindGroup()`, which re-sorts shared uniform groups by `node.id`; patched once per WebGPU backend to keep deterministic name order).
+- **`flatSwizzles` (`flatSwizzles.ts`)** — **STILL HOLDS** (`tests/flatSwizzles.test.ts` 4/4 PASS; prevents Chrome 153 `swizzle view instruction` lowering errors on hyper-impostor trees).
+- **`instanceTwins` (`instanceTwins.ts`)** — **PARTIALLY SUPERSEDED / UPDATED** (r188 natively shares `InstancedMesh` shaders via `ReferenceAttributeNode` / `ReferenceBufferAttributeNode` whenever `attrs + instanceBuffers <= 8`; `partsOf()` now recognizes and leaves those reference nodes untouched so `RenderObject.getObjectAttribute()` binds per draw. Our `staticTwinState` / `twinShape` sharing and the `> 8` vertex-buffer WebGL 2 fallback still hold; `instanceTwins.test.ts` 41/41 PASS).
+- **`shadowCut` (`shadowCut.ts`)** — **STILL HOLDS** (`loadingWork.test.ts` 8/8 PASS with r113's updated `autoWhole` tests verifying plain opaque materials cast whole and custom `colorNode`/`opacityNode`/`fragmentNode`/`alphaMap` materials keep their shadow).
+
+Also note (from `r113` merge): `worldSlot.ts` (`handOver`, `forgetGroups`, interleaved delete, `_tracked`), `worldSwap.ts`, `quietFrames.ts` (`Bindings._update`, `_getBufferForType`), `renderer.ts` (`installVertexArrayCleanup`), and `openWaterPro.ts` (duplicate `ViewportTextureNode` listener) remain removed because r188 fixed them natively.
+- **Starting next:** **Job 287** (`FRESNEL_GPU=1 npm run features:compare -- --page=first --publish --machine=P1000` on a fresh `feat/quality-compare-r188` branch merged with `feat/three-188`, keeping the existing `quality-compare` worktree untouched).
+
+---
+
 ## 2026-12-31 — Job 277 Complete (`feat/three-188`) — Ready for Owner Review
 
 - **`feat/three-188` pushed** (report: `docs/roadmap/three-188.md`; proofs: `docs/proof/j277/{j277_curbside_and_bay,j277_games_and_studio,j277_visual_diffs}.jpg`, all `<= 140 KB`).
