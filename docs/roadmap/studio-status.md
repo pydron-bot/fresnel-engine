@@ -1,5 +1,13 @@
 # Studio work log
 
+## 285 · Nine hands-on guides · feat/docs-2 · 9661cdb2c
+
+[Which editor changes what](https://github.com/pydron-bot/fresnel-engine/blob/feat/docs-2/docs/studio/which-editor.md#try-a-change-here) links to all nine. In the built reader open Make a game in Studio, then Try it on this page. Edit the bell gate, stride mix, route screen, translated trip count, speech cues, road links, pickup finish, a century of wear or a frame recording. **Run on this page** loads a small example backed by the editor or engine. It runs without a renderer. Reset, close or leave the page to discard the changes. A picture of the finish or the house is a diagram. The recording uses made-up intervals.
+
+[Phone pictures](https://github.com/pydron-bot/fresnel-engine/blob/feat/docs-2/docs/roadmap/documentation.md#examples-at-390-pixels). All nine examples passed open, edit, reset and close at 320, 390 and 1280 in Chromium. The 111-page reader passed including a first use of the graph offline. I fixed a search regression found by that test. All 44 docs tests passed in the first pass. Typecheck passed. Whole site, package and broader checks still in progress. No iPhone or Safari measurement.
+
+288 checks continue. Studio projects reached both town runs then timed out waiting for Dry Dock. I will run it again with less contention. There is still no feat/people-3 for 120.
+
 ## 284 · Four game tables and the first trials
 
 [Decision guide](https://github.com/pydron-bot/fresnel-engine/blob/feat/games-table/docs/roadmap/games-table.md) on `feat/games-table` at `3a4fa0904`. Documents only, based on 113 and checked against main through `6360a9ea6`. One table each for Curbside, TETHER, Storm Rescue and Night Drive. Each gives 120 capabilities, visible or audible gain, current use, estimated cost on Phone and High, and the work for the first trial. Separate implementations are marked. The plans for 115 to 117 are identified as plans.
