@@ -25,7 +25,9 @@ const SEEDS = [11, 29, 53] as const;
 
 const renderer = new THREE.WebGPURenderer({ antialias: !phoneMode, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, phoneMode ? 1.5 : 2));
-renderer.setSize(phoneMode ? 390 : window.innerWidth, phoneMode ? 844 : window.innerHeight, !phoneMode);
+// Keep the same landscape framing at every quality while capturing.
+const portrait = phoneMode && !measuring;
+renderer.setSize(portrait ? 390 : window.innerWidth, portrait ? 844 : window.innerHeight, !portrait);
 renderer.toneMapping = THREE.AgXToneMapping;
 renderer.toneMappingExposure = 1.06;
 renderer.shadowMap.enabled = !phoneMode;
@@ -37,7 +39,7 @@ const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x2d2926);
 scene.fog = new THREE.Fog(0x2d2926, 16, 42);
 
-const camera = new THREE.PerspectiveCamera(34, (phoneMode ? 390 : window.innerWidth) / (phoneMode ? 844 : window.innerHeight), 0.1, 80);
+const camera = new THREE.PerspectiveCamera(34, (portrait ? 390 : window.innerWidth) / (portrait ? 844 : window.innerHeight), 0.1, 80);
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
 controls.dampingFactor = 0.08;

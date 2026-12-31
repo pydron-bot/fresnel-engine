@@ -55,7 +55,9 @@ seedInp.value = String(seed);
 
 const renderer = new THREE.WebGPURenderer({ antialias: !phoneMode, forceWebGL: params.get('backend') === 'webgl' });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, phoneMode ? 1.5 : 2));
-renderer.setSize(phoneMode ? 390 : window.innerWidth, phoneMode ? 844 : window.innerHeight, !phoneMode);
+// Keep the same landscape framing at every quality while capturing.
+const portrait = phoneMode && !measuring;
+renderer.setSize(portrait ? 390 : window.innerWidth, portrait ? 844 : window.innerHeight, !portrait);
 renderer.toneMapping = THREE.AgXToneMapping;
 renderer.toneMappingExposure = 1.12;
 renderer.shadowMap.enabled = !phoneMode;
@@ -68,17 +70,17 @@ const scene = new THREE.Scene();
 const fog = new THREE.FogExp2(0x4b5c58, 0.0085);
 scene.fog = fog;
 const camera = new THREE.PerspectiveCamera(
-  phoneMode ? 56 : 44,
-  (phoneMode ? 390 : window.innerWidth) / (phoneMode ? 844 : window.innerHeight),
+  portrait ? 56 : 44,
+  (portrait ? 390 : window.innerWidth) / (portrait ? 844 : window.innerHeight),
   0.15,
   420,
 );
-if (phoneMode) camera.position.set(14.0, 7.2, 54.0);
+if (portrait) camera.position.set(14.0, 7.2, 54.0);
 else camera.position.set(22.0, 5.8, 39.0);
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
 controls.dampingFactor = 0.08;
-controls.target.set(phoneMode ? -10.5 : -9.8, 5.4, -7.8);
+controls.target.set(portrait ? -10.5 : -9.8, 5.4, -7.8);
 controls.maxPolarAngle = Math.PI * 0.49;
 controls.update();
 

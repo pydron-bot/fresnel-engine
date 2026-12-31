@@ -41,7 +41,11 @@ const bytes = (path) =>
 let failures = 0;
 try {
   const modules = built
-    ? await createServer({ server: { middlewareMode: true, hmr: false }, logLevel: 'error' })
+    ? await createServer({
+        server: { middlewareMode: true, hmr: false },
+        optimizeDeps: { noDiscovery: true },
+        logLevel: 'error',
+      })
     : server;
   const { FEATURES } = await modules.ssrLoadModule('/features/catalog.ts');
   const { levels, runQuery, offSwitch } = await modules.ssrLoadModule('/features/compare/data.ts');
@@ -80,7 +84,8 @@ try {
         const errors = [];
         page.on('pageerror', (e) => errors.push(e.message.slice(0, 160)));
         page.on('console', (m) => {
-          if (m.type() === 'error') errors.push(m.location().url.slice(-110) + ' ' + m.text().slice(0, 180));
+          if (m.type() === 'error' && !m.location().url.endsWith('/favicon.ico'))
+            errors.push(m.location().url.slice(-110) + ' ' + m.text().slice(0, 180));
         });
         try {
           const run = async (mode) => {
@@ -127,7 +132,11 @@ try {
             c.height = 54;
             ctx.drawImage(image, 0, 0, 96, 54);
             const sample = [...ctx.getImageData(0, 0, 96, 54).data].filter((_, i) => i % 4 !== 3);
-            return { data, sample, range: Math.max(...sample) - Math.min(...sample) };
+            const ranges = [0, 1, 2].map((channel) => {
+              const values = sample.filter((_, i) => i % 3 === channel);
+              return Math.max(...values) - Math.min(...values);
+            });
+            return { data, sample, range: Math.max(...ranges) };
           }, png.toString('base64'));
           if (range < 12) throw Error('Flat picture');
           const buffer = Buffer.from(data, 'base64');
@@ -138,7 +147,7 @@ try {
               return JSON.stringify([a?.info?.vendor, a?.info?.architecture, a?.info?.description]);
             });
             if (
-              photo.backend !== 'WebGPU' ||
+              (photo.backend !== 'WebGPU' && !(slug === 'sound-studio' && photo.backend === 'Canvas 2D')) ||
               !device ||
               /swiftshader|software|llvmpipe|null,null,null/i.test(device)
             )

@@ -248,12 +248,14 @@ const loop = new EngineLoop({
     }
   },
 });
-if(captureFrames)captureFrames(ms=>loop!.step(ms));
+const auto = params.get('auto');
+if (captureFrames) {
+  if (auto) trigger(auto);
+  captureFrames(ms => loop.step(ms));
+}
 else loop.start();
 await load.done();
-
-const auto = params.get('auto');
-if (auto) trigger(auto);
+if (!captureFrames && auto) trigger(auto);
 
 (globalThis as { __fresnel?: unknown }).__fresnel = {
   stats: () => ({ backend: pipeline.backendName, frames, tier: pipeline.tier, particles: fx.particles.drawnCount, fxActive: fx.active, ...pipeline.stats }),

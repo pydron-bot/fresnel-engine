@@ -33,7 +33,15 @@ export async function index(relative: string): Promise<Index> {
   return r.json();
 }
 function rows(root: HTMLElement, report: Report) {
-  const caption = el('h3', report.device.startsWith('This browser') ? 'Your device' : 'Reference machine');
+  const preview = Object.values(report.rows).some((p) => p.on?.software);
+  const caption = el(
+    'h3',
+    preview
+      ? 'Software preview · timings pending'
+      : report.device.startsWith('This browser')
+        ? 'Your device'
+        : 'Reference machine',
+  );
   const view = choices(
     ['feature share', 'whole page', 'off baseline'],
     'Measurement',
@@ -151,6 +159,7 @@ export function comparison(slug: string, title: string, base = '../../quality/')
       const r = report?.rows[tier]?.[value === 'off' ? 'off' : 'on'];
       const img = images[i];
       img.alt = title + ' · ' + tier + (value === 'off' ? ' off' : '');
+      if (r?.software) notes.add('Software preview');
       if (r?.picture) img.src = base + slug + '/' + encodeURIComponent(r.picture);
       else img.removeAttribute('src');
       if (r?.same && value !== 'off') notes.add(tier + ' looks like ' + r.same);
