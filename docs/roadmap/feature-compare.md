@@ -22,6 +22,8 @@ In **Compare pictures**, put High on the left and Off on the right. Move the div
 
 These are software previews. Some labs use the same settings for several levels. The previews keep the same camera across levels even when the live lab usually reframes the scene on a phone.
 
+Phone previews of [the doorway](quality-compare/phone-r188-portals.png), [the aged house](quality-compare/phone-r188-weathering.png) and [the shop lights](quality-compare/phone-r188-live-light.png).
+
 ## Reading the results
 
 * **Feature share** subtracts the baseline at the same tier, resolution and backend. **Whole page** and **Off baseline** show the raw observations. Blank cells mean no comparable measurement. Negative deltas can occur with noise and overlapping work.
