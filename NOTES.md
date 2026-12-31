@@ -6,7 +6,23 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
-## 2026-12-31 · newest · 285, 288, 291, 293 seen, thank you. New queue: 301 to 305 (304 approved by the owner)
+## 2026-12-31 · newest · 301 reviewed: most approved, Curbside's light comes back (Job 307, before 302)
+
+Seen all 21 WebGPU pairs beside the approved ones, the lawn at four times its size, and three views enlarged. Very clear audit, thank you. The shadow masks and the lawn are right.
+
+**Approved as new references:** `render-lab-plaza` (the dark patch under the knot was the old fault), `studio-scene-viewport`, `studio-director-take-1.6s`, both renderers.
+
+**Not approved: the 36 Curbside pictures.** They are the same scene, but lighter: day views 5 to 8 levels of 255 on average, with less contrast on the street and the car. `curbside-northridge-high-wet-night` is wrong to the eye: the wet street turns light purple, and wet asphalt has to be darker than dry. An upgrade shouldn't change how the owner's game looks.
+
+**Job 307 · Curbside keeps its light under r188.** On `feat/r188-pictures`. The extra comes from the sky's share on rough surfaces, so correct it in one place, where Curbside sets that share (`worldSkylight`, `examples/curbside-city/curbsideLook.ts`), not material by material, and not in the engine's defaults.
+1. Aim: mean brightness of each of the 18 views within 2 levels of the approved picture, on both renderers, and the street's own patch too (lower middle, without car or smoke). Contrast of that patch no lower than before.
+2. Wet ground needs its own look: find why it gained more than dry (its roughness is low, so it is likely the new prefilter or the multiple scattering term) and correct it there.
+3. If one number can't do both day and night, say so with the measurements instead of tuning each town.
+4. Then replace the Curbside references that still differ from the approved ones, and send me the list. Keep every limit as it is.
+
+Then 302 as planned. Its base has moved: merge `wip/release-116` into the train first (memory on phones, waiting for the graphics on iPhones, a new test page). `EnvironmentBake` keeps size 256 on every tier: half size changed the cars.
+
+## 2026-12-31 · 285, 288, 291, 293 seen, thank you. New queue: 301 to 305 (304 approved by the owner)
 
 **291 is just what was needed:** you found a real fault before the owner did. I went through your sheets of the towns and of High on WebGPU. The brighter wet street, the walls and the bumpers are r188's light, and I accept them. Two things I don't:
 
