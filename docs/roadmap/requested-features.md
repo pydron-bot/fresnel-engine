@@ -48,7 +48,7 @@ The one list of what the owner asked of the engine, and where it stands. Checked
 | Smaller models and textures in the games | Taken back from 113: rounding the numbers lost dark windows and raised blank slabs in the City. [10 measured models](small-models.md) on `feat/small-models` save 348,010 gzip bytes. [Texture trials](texture-inventory.md) cover 103 files and 78 embedded pictures with the development encoder. | Review for release. Existing texture paths retained after size, loading and detail comparisons. Check a physical phone. | Studio | 114 |
 | Quality levels side by side on every feature page, with what each costs | [Compare](https://github.com/pydron-bot/fresnel-engine/blob/feat/quality-compare/docs/roadmap/feature-compare.md) on `feat/quality-compare` | Review the controls, device test and catalog. Graphics to capture the first five on the P1000 and run all pages after r188 | Studio, measured by Graphics | 114, 115 |
 | three.js r188 (go-ahead given on December 30) | – | The upgrade on its own, every picture compared, before HDR and dense scenery, which build on it | Graphics | 114 |
-| Very dense scenery | Trial: `feat/dense-geometry`, `feat/dense-lab` | On r188 | Graphics | 117 |
+| Very dense scenery | Feature page on `feat/dense-r188` (r188 `MeshletDrawingPipeline`: `8.22M → 542k` tris, `-32%` frame time on P1000, zero shadow bugs) | Review for release 117; measure un-capped frame times on RTX 5070 Laptop | Graphics | 117 |
 | Water that keeps its height when it is thrown about | Known flaw of the liquids page | Mend | Graphics | 117 |
 
 ## Then: the engine's features in the games

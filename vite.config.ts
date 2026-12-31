@@ -207,6 +207,7 @@ export default defineConfig({
         featSky: resolve(__dirname, 'examples/features/sky-day-night/index.html'),
         featFoliage: resolve(__dirname, 'examples/features/foliage-wind/index.html'),
         featHyperFoliage: resolve(__dirname, 'examples/features/hyper-foliage/index.html'),
+        featDenseScenery: resolve(__dirname, 'examples/features/dense-scenery/index.html'),
         featGrass: resolve(__dirname, 'examples/features/grass/index.html'),
         featBakedLight: resolve(__dirname, 'examples/features/baked-light/index.html'),
         featTerrain: resolve(__dirname, 'examples/features/terrain/index.html'),
