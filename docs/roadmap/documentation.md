@@ -100,6 +100,7 @@ The 16 existing guides keep their plain `ts` blocks for `tests/docsSnippets.test
 5. **Open the doors.** After the waiting branches land: a new top of README, the front page button, a "Guides" link and "Explained in" in Learn (only when the site is built whole), and the known mistakes in the Developer Guide and the catalog.
 6. **Read it on the iPhone, then announce it.**
 7. **Release 2 covers the engine.** The [Developer Guide](../GUIDE.md) keeps its headings and points to the new pages and detailed integration notes. On a wide screen, **Run on this page** starts one scene at a time. Run `node scripts/docs/scene-smoke.mjs` on a whole site build. The quality tables come from `scripts/docs/quality.ts` during `npm run docs:sync`.
+   The [Studio examples](../studio/which-editor.md#try-a-change-here) run even at phone width. Each page names an `exercise` in `docs/site.json`. Its entry in `examples/docs/try/start.ts` loads the example when you choose **Run on this page**. Use **Reset** to restore the initial values or **Close example** to discard them. No project or graphics device is required.
 8. **Release 3: Studio and the games**, written with the editing work, so that each new ability changes "Which editor changes what".
 9. **Release 4: the rest.** The build prints the supported exports that no page explains. That number may only fall.
 
