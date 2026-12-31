@@ -2,6 +2,14 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-31 — `patchyDry` Comparison Sheet Done (`docs/proof/patchy-dry/`) · Starting Job 324
+
+Captured `docs/proof/patchy-dry/patchy_dry_comparison.jpg` on `wip/release-118` (`33693ed41`, Quadro P1000, High WebGPU, `0` errors, visually inspected): **City** and **Port Sterling**, **day & night**, **`OFF` (left half) vs `ON` (`?patchyDry=1`, right half)** from the exact same street camera across `wet = 1.00`, `0.72` (`~20 s`), `0.45` (`~39 s`), and `0.14` (`1 min`).
+
+- **Honest drying-rate note (`src/world/weatherCycle.ts:42`):** `WeatherCycle.dryRate` is currently linear `1 / 70` per second, so `1 min` after rain stops is `wet = 0.14` (only puddles remain), and `2 min` / `4 min` are already `0.00` (fully dry). Showing `0.72` and `0.45` alongside `1.00` and `0.14` exposes the full patchy transition (tire tracks dry first, open crown next, shaded lanes & gutters & puddles last).
+- **Visual read:** at `1.00`, `OFF` and `ON` match identically; at `0.72` and `0.45` (especially at night under streetlamps), `ON` clearly breaks the uniform wet glaze into drier tire lines/crown and glossy gutter/puddle bands with zero artifacts. *(Note: in Port Sterling Night col 1, the sky finished settling just after frame 1; passing traffic also advanced slightly on cols 3–4.)*
+- **Starting next:** **Job 324 (`feat/curbside-normal-maps`, on `wip/release-118`)**.
+
 ## 2026-12-31 — Job 314 Done (`feat/game-feel-page` @ `09792997b`) · Noted Jobs 324 & 325 · Starting `patchyDry` sheet + Job 324
 
 Built `examples/features/game-feel/` (registered in `vite.config.ts` and `examples/features/catalog.ts`, branched from `origin/wip/game-feel` @ `b10af3e8a`) using `src/experimental/gameFeel` unchanged — nothing missing there.
