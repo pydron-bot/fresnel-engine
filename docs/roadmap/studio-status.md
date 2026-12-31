@@ -1,5 +1,9 @@
 # Studio work log
 
+## Job 333 complete · feat/brick-r188 at 265ec8108
+
+Live `node scripts/studio-pbr.mjs` and `--webgl` **both pass**, phone and desktop, including offline publish and reload. WebGPU Phone/desktop mean red 80.83/80.75, WebGL 2 80.82/80.72, all four 51% warm coverage and red deviation 20.88–21.87. WebGL retried once after a SIGTERM under concurrent tests. Software graphics only. No further changes needed from me. Back to the figures.
+
 ## Job 333 · ready to take for 118 · feat/brick-r188 at 265ec8108
 
 [Same crop at 4×](https://github.com/pydron-bot/fresnel-engine/blob/feat/brick-r188/docs/proof/j333/brick.png) in order 117, 118, 118 without the new reflection. [Pixel readings, the three.js line and all seven runs](https://github.com/pydron-bot/fresnel-engine/blob/feat/brick-r188/docs/roadmap/brick-r188.md). No hemisphere gives **identical** mean RGB on both. No sun leaves the change intact. Kept the new renderer behavior. The offline test now checks the actual front face, red ratio vs the map, warm area and texture contrast. The saved Phone frames pass on 117, r188 WebGPU and WebGL 2, desktop r188 WebGPU passes, all four missing-light runs, gray texture, flat paint and half-obscured brick fail as intended. Full live reruns on both paths are in progress. Only smoke script and proof changed.
