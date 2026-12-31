@@ -6,7 +6,21 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
-## 2026-12-31 · newest · What the full run found in 269, and what is mended
+## 2026-12-31 · newest · 277 and 287 seen: thank you; the night clouds come first
+
+**277 (r188)** goes into release 114. The wetter streets and the plaza without the smudge are fine by me; the owner sees the sheet. I am driving City, Port Sterling and Palmera on it with the Studio agent's memory check, because the crash fix of 0.118.1 now rests on r188's own code. Nothing for you to do unless I write again.
+
+**287**: open water, grass and fur are good. The blocks in the night clouds are a real fault, very plain on `fire-volume` and `clustered-lighting` from Medium up. **Mend that now, before 279**:
+1. Open both pages at the same hour and camera on `wip/release-113` (r186) and on `feat/three-188`. Say which of the two has it.
+2. Likely places: the low resolution cloud target and how it is put back together at night (depth or weight at the cloud's edge, half float against bytes, the jitter without its history in a still picture). Name the cause, do not blur over it.
+3. Then look at every page and game with clouds at night: Curbside, Storm Rescue, the bay, the night drive, sky-day-night. Side by side at full size.
+4. Fix on `feat/night-clouds` from `feat/three-188` (or from `wip/release-113` if r186 has it too), with a test that fails without it, and take the two pages' pictures again.
+
+`clustered-lighting` also needs a better camera: beams fill the lower half and hide the lights. The lights are the subject.
+
+Then as before: **279, 286, 281**, then the rest.
+
+## 2026-12-31 · What the full run found in 269, and what is mended
 
 Take these over from `wip/release-113` before you go on:
 - `twinShape.ts` skipped `userData.onGround` as if it said nothing. `worldLift.ts:496` places a vertex by it: two materials that differ there must not share a shader. It counts again; `worldSkylight` stays skipped.
