@@ -62,6 +62,20 @@ Original meshes generated in Blender 5.2.3. The source scripts in `scripts/blend
   `render-lab/textures-ktx2/*`, `render-lab/basis/*` (the Lee Perry-Smith head scan, CC BY 3.0, Infinite-Realities;
   Render Lab's own procedural textures; three.js's Basis Universal transcoder, Apache 2.0). See that file.
 
+### Poly Haven — Rock & Cliff Scans for Dense Scenery (CC0 1.0)
+
+- Source: <https://polyhaven.com/models/nature/rocks> (all CC0 1.0 Universal Public Domain Dedication; loaded **only** by `examples/features/dense-scenery/`, total `10.71 MB` across all three 1k glTF scans + albedo, OpenGL `+Y` normal, and ARM roughness/AO maps):
+  - `namaqualand_cliff_01` ("Namaqualand Cliff 01", `176,938` tris, by Jenelle van Heerden & Rico Cilliers) — <https://polyhaven.com/a/namaqualand_cliff_01>
+  - `namaqualand_boulders_01` ("Namaqualand Boulders 01", `76,590` tris, by Greg Zaal & Jenelle van Heerden) — <https://polyhaven.com/a/namaqualand_boulders_01>
+  - `rock_face_01` ("Rock Face 01", `20,174` tris, by Dario Barresi) — <https://polyhaven.com/a/rock_face_01>
+- Files:
+  - `dense-scenery/namaqualand_cliff_01/*`
+  - `dense-scenery/namaqualand_cliff_01/textures/*`
+  - `dense-scenery/namaqualand_boulders_01/*`
+  - `dense-scenery/namaqualand_boulders_01/textures/*`
+  - `dense-scenery/rock_face_01/*`
+  - `dense-scenery/rock_face_01/textures/*`
+
 ### Horrd — Street Furniture (CC0 1.0)
 
 - Source: <https://horrd.com/assets> (`catalog.json`, all CC0 1.0 Universal; credited voluntarily)
