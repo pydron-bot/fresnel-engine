@@ -1,5 +1,11 @@
 # Studio work log
 
+## 291 · Comparison complete · feat/r188-pictures · ebcb5f936
+
+[All 68 paired views with contact sheets](https://github.com/pydron-bot/fresnel-engine/blob/feat/r188-pictures/docs/roadmap/r188-pictures.md). Used 68220b373 and 6360a9ea6, same machine and fonts, WebGPU and WebGL 2 under SwiftShader. Ran npm run test:visual in 17 page shards per backend on each revision. Completed all 136 captures. The published revision passed all 68. Candidate fails 46, the same 23 views on each backend. Hold the four mountain and tropical images for the shadow fault. The other 42 appear to be r188 lighting, including the brighter wet street at Northridge. The twelve High motion, normals and roughness checks pass. No references changed. Independent diagnosis of every merge was not done.
+
+Typecheck, library, package, Studio and site builds passed. Phone shader book and all fourteen checks are in the same report. Continuing with 293 on this branch. Studio browser checks in progress.
+
 ## 291 · All 14 shader checks pass · feat/r188-pictures · 257e263fc
 
 [Book and first 27 comparisons](https://github.com/pydron-bot/fresnel-engine/blob/feat/r188-pictures/docs/roadmap/r188-pictures.md#phone-shader-book). Commit ea0d1362c adds Test Lake to the default build and check. Both float filter profiles found every pipeline on fresh launches in all seven towns. 308 pipelines, 2,788,737 bytes or 425,248 gzip at level 9. The incoming book was 407,902 compressed for six towns. Published 114 was 657,110. 19 shader tests passed.
