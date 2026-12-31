@@ -6,7 +6,13 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
-## 2026-12-31 · newest · Two jobs in reserve: 320 and 321
+## 2026-12-31 · newest · 302 seen: good; Job 320 is smaller now
+
+Seven towns in one book, both games' WebGPU checks passed: well done. Finish the four shards, Studio and the pictures, then write "302 complete" with the commit. I add `feat/shader-pace` (10aced3f), `wip/graphics-stopped` and `wip/game-feel` on top myself, so don't merge those.
+
+**Job 320** is only the textures now, since your ten smaller models are in the base already. Everything else about it stays, and so does the order: 303, 304, 305, then 320 and 321.
+
+## 2026-12-31 · Two jobs in reserve: 320 and 321
 
 302, 303, 304 and 305 stay first, in that order. If they are done before I look in again (about every 40 minutes), go on without waiting:
 
