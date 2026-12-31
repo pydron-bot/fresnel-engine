@@ -841,6 +841,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   }
   const sky3d = new CurbsideSky3d(pipeline.renderer, pipeline.isWebGPU, pipeline.tier, !!host.pace);
   host.ifLetGo?.(() => sky3d.dispose());
+  let sterlingDecals: import('./streetDecals').SterlingDecalTrial | null = null;
+  host.ifLetGo?.(() => sterlingDecals?.dispose());
   headlights.setTier(pipeline.tier);
   /**
    * Real reflections in the wet streets: Ultra on WebGPU only (`?wetSsr=0`: off). They cost a Quadro P1000 1.5 to 2 ms a
@@ -11057,6 +11059,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         trackSnap.focusX = fx;
         trackSnap.focusZ = fz;
         trackSnap.wetness = Math.max(placeFor(currentMapId).ground.tracks?.damp ?? 0, weather.wetness);
+        sterlingDecals?.setWetness(weather.wetness);
         trackSnap.snowRate = Math.max(weather.snowIntensity * 0.35, 0);
         if (playerCarOnGround) {
           trackPlayerCar.x = car.position.x; trackPlayerCar.z = car.position.z; trackPlayerCar.yaw = car.yaw;
@@ -11387,6 +11390,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     curbsideDemo: {
       get foliage() { return foliage; },
       get flares() { return curbsideFx.flares; },
+      decals: () => sterlingDecals?.stats() ?? null,
       lift, waterQuery,
       scene, camera, pipeline, sky, city, cityNeon, graph, collision, traffic, crowd, particles, weather, car, player, radar, debugDiag,
       controls,
@@ -12204,6 +12208,15 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
           parity?.traverse((o) => {
             if ((o as THREE.InstancedMesh).isInstancedMesh && !o.name.startsWith('island-model-') && (o as THREE.InstancedMesh).count <= 2 && o.receiveShadow) o.receiveShadow = false;
           });
+        }
+        if (urlParams.get('decals') === '1' && currentMapId === 'sterling' && !sterlingDecals) {
+          const { installSterlingDecalTrial } = await import('./streetDecals');
+          const decalRoots = [
+            city.group,
+            ...scene.children.filter((c) => /^curbside-(island-look|city-look|visual-parity)/.test(c.name)),
+          ];
+          sterlingDecals = installSterlingDecalTrial(scene, decalRoots, car.position.x, car.position.z, car.yaw);
+          sterlingDecals.setWetness(weather.wetness);
         }
         // 6.9.0: the effects layer's flipbook atlases, so the prewarm draws (and uploads) them.
         if (pipeline.tier === 'phone') cpuTextureTrackerOf(pipeline.renderer);

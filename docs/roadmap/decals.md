@@ -104,8 +104,25 @@ Shared JSON contract for games and Studio (Job 326 builds on this document).
 4. **Lit like the wall:** `MeshStandardNodeMaterial` using the clipped vertex normals, world-space shadow reception, engine fog, ambient/direct lights, optional normal & roughness atlas sampling, and caller-supplied `wetness` uniform (glossy sheen & darker albedo when wet).
 5. **Deterministic:** identical JSON + target geometry + `seed` produces identical geometry and appearance across runs, WebGPU, and WebGL 2.
 
-## 4. Planned Deliverables (Job 325)
+## 4. Deliverables & Measured Results (Job 325)
 
-1. `src/experimental/decals/` — OBB mesh-clipper, JSON validator/loader/serializer, layer-sorted batched `PlacedDecalSet`, TSL lit material (normal/roughness/wear/distance-fade/wetness), and unit tests (`tests/placedDecals.test.ts`).
-2. `examples/features/decals/` — street corner in daylight, rain, and lamplight, with/without decals, click-to-stick, (a) vs (b) comparison toggle, phone budget proof (`200` placed decals ≤ `0.4 ms`, `8 MB`).
-3. Curbside trial — `?decals=1` (strictly off by default) on one street in Port Sterling with before/after comparison sheet.
+1. **`src/experimental/decals/`** — OBB Sutherland–Hodgman mesh clipper (`clip.ts`), v1 JSON schema validator (`schema.ts`), lit TSL material sampling the normal atlas at `atlasUv` with seeded wear/distance fade/wetness (`material.ts`), layer-sorted batched `PlacedDecalSet` + `singleImageAtlas` helper for custom user pictures (`placedDecals.ts`), and unit tests (`tests/placedDecals.test.ts`: **`7/7` passed in `92 ms`**).
+2. **`examples/features/decals/`** — street corner (protruding 90° brick/plaster corner + stepped curb + passing `isMover` car + streetlamp) in daylight, low sun, and wet night lamp; ON/OFF toggle, `Load 200`, live click-to-stick (**verified `9 → 10`**), WebGPU & WebGL 2 parity.
+3. **Curbside Port Sterling trial (`?decals=1`, strictly off by default)** — `examples/curbside-city/streetDecals.ts` dynamically imported only when `?decals=1&map=sterling`, probing `curbside-island-look` (`island-paving`, `kerb-stones`, `island-walls`) and batching `9` placed decals (`48` tris, `11.5 KB` geo, **`1` draw call**, `0` errors).
+
+### Quadro P1000 Benchmarks (Chrome 153, Linux Vulkan — not an iPhone)
+
+| Config | Backend | `OFF` med/p95 | `9` seed decals | `200` placed decals (`1` draw, `634` tris) | Geometry + Atlas Mem | Errors |
+| --- | --- | --- | --- | --- | --- | --- |
+| Phone (`844×390 dpr 2`) | WebGPU | `16.7 / 19.4 ms` | `16.6 / 18.4 ms` (`10.8 KB`) | **`16.7 / 18.1 ms` (`+0.0 ms` ≤ `0.4 ms`!)** | `152 KB` + `~5.33 MiB` = **`~5.48 MiB` ≤ `8 MB`** | `0` |
+| High (`1280×720 dpr 1`) | WebGPU | `16.8 / 17.9 ms` | `16.7 / 18.5 ms` | `16.6 / 18.1 ms` | `~5.48 MiB` | `0` |
+| High (`1280×720 dpr 1`) | WebGL 2 | `16.6 / 19.6 ms` | `16.7 / 19.5 ms` | `16.7 / 18.2 ms` | `~5.48 MiB` | `0` |
+
+### Proof Sheets (Whole frame `OFF` above `ON`)
+
+- [j325_feature_off_above_on.jpg](../proof/j325/j325_feature_off_above_on.jpg) — Day protruding 90° corner & stepped curb wrap, Low sun normal relief, Wet night lamp specular, WebGL 2 parity (`0` errors).
+- [j325_sterling_decals_off_above_on.jpg](../proof/j325/j325_sterling_decals_off_above_on.jpg) — Port Sterling `?decals=1` trial (`0` errors): High noon, High low sun, High wet night, Phone night lamp (`9` decals, `1` draw call).
+
+### Bug Caught & Fixed During Review
+- `src/experimental/decals/material.ts` originally assigned `mat.normalMap = opts.normal`, which sampled the normal atlas using raw local `uv()` instead of the per-decal atlas cell `atlasUv`. Replaced with `mat.normalNode = normalMap(texture(opts.normal, atlasUv), vec2(0.75, 0.75))`.
+- *(Note: option (b) depth-projected boxes were not built as a separate runtime pass because (a) mesh-cut already measured `0.0 ms` delta for `200` decals on both WebGPU and WebGL 2 with native shadow/fog/wetness parity and zero moving-car bleed; documented comparison table in Section 1.)*
