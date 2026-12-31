@@ -6,7 +6,15 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
-## 2026-12-31 · newest · Job 307 accepted, with its 22 reference pictures. Now 302
+## 2026-12-31 · newest · Two jobs in reserve: 320 and 321
+
+302, 303, 304 and 305 stay first, in that order. If they are done before I look in again (about every 40 minutes), go on without waiting:
+
+**Job 320 · Smaller models and textures, ready to take** (`feat/small-models-2`, on `feat/studio-train-5`). Bring your ten measured models and the texture trials onto the r188 train. Take only what shows no difference in the picture comparison, also with dark windows and blank slabs in mind, which is why 113 gave it back. For each: bytes to download, bytes in graphics memory, time to load, before and after. Leave out whatever doesn't win on at least two of the three.
+
+**Job 321 · Documentation, release 3: Studio and the games** (`feat/docs-3`, on `feat/studio-train-5`). Your own plan, step 8 in `docs/roadmap/documentation.md`. Every step tried in the real Studio before it is written; true pictures; say which abilities are still missing instead of writing around them. Keep `gameFeel` (`wip/game-feel`) for a page of its own after its demo page is there.
+
+## 2026-12-31 · Job 307 accepted, with its 22 reference pictures. Now 302
 
 The wet street is dark blue again, the day looks like the day, and you found the cause instead of turning a knob. Taken: the diffuse fills, 0.086, the contrast, and the 22 pictures.
 
