@@ -342,6 +342,7 @@ Object.assign(window, {
       else if (engine) setMaterial(engine.materialId);
     },
     setCam: (yaw: number, pitch: number, dist: number) => { if (engine) Object.assign(engine, { camYaw: yaw, camPitch: pitch, camDist: dist }); },
+    measureHeight: async () => (engine instanceof WebGpuLiquids ? engine.measureHeight() : null),
   },
 });
 
