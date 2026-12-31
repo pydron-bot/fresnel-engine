@@ -801,15 +801,16 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     onLost: (m) => onGpuLost(m),
   }));
   timer.lap('renderer');
-  // Overlap initial fleet + GLB downloads/parses with CPU world building on first boot.
-  const earlyFleet = !host.rest
+  // Overlap initial fleet + GLB downloads/parses with CPU world building on desktop tiers;
+  // on phone, decode one model at a time inside takeInAssets so peak RAM stays under 400 MiB.
+  const earlyFleet = !host.rest && pipeline.tier !== 'phone'
     ? timer.span('asset: vehicles.glb', loadFleet(
       useCoachwork, curbsideAssetBase, CURBSIDE_VERSION, pipeline.tier === 'phone' || pipeline.tier === 'low',
     ))
     : null;
   // (Whoever takes it later deals with a failure; until then it is not an uncaught one.)
   earlyFleet?.catch(() => {});
-  if (!host.rest && typeof document !== 'undefined') {
+  if (!host.rest && pipeline.tier !== 'phone' && typeof document !== 'undefined') {
     for (const f of ['props.glb', 'facades.glb', 'fracture.glb', 'pickups.glb', 'debris.glb', 'weapons.glb', 'player.glb', 'player_f.glb', 'ped_coat.glb', 'ped_slim.glb', 'ped_stocky.glb', 'cop.glb', 'heli.glb']) {
       const link = document.createElement('link');
       link.rel = 'preload';
@@ -3811,20 +3812,18 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   let throughBoot = (): void => {};
   const through = new Promise<void>((r) => (throughBoot = r));
   const bootThrough = host.rest ? through : null;
-  const takeInAssets = () => Promise.all([
-    tilePack,
-    parkPack.then(pack => { if (pack) setParkTiles(scene, pack.tiles); }),
-    fronts ? timer.span('asset: storefronts', new GLTFLoader().loadAsync(`${curbsideAssetBase}facades.glb?v=${CURBSIDE_VERSION}`)
+  const takeInAssets = async () => {
+    const loadParkPack = () => parkPack.then(pack => { if (pack) setParkTiles(scene, pack.tiles); });
+    const loadFronts = () => fronts ? timer.span('asset: storefronts', new GLTFLoader().loadAsync(`${curbsideAssetBase}facades.glb?v=${CURBSIDE_VERSION}`)
       .then(async g => {
         const atlas = urlParams.get('materials') === '0' ? undefined :
           await new THREE.TextureLoader().loadAsync(`${curbsideAssetBase}materials/shops-${materialSize}.webp?v=${CURBSIDE_VERSION}`)
             .catch(e => { console.warn('[Curbside] using plain shop glazing', e); return undefined; });
         fronts.install(g.scene, atlas);
-      }).catch(e => console.warn('[Curbside] optional storefronts unavailable', e))) : Promise.resolve(),
-    fracture ? timer.span('asset: fracture', new GLTFLoader().loadAsync(`${curbsideAssetBase}fracture.glb?v=${CURBSIDE_VERSION}`)
-      .then(g => { if (fracture.setParts(g.scene)) pipeline.registerPrewarm(...fracture.meshes); }).catch(e => console.warn('[Curbside] optional fracture detail unavailable', e))) : Promise.resolve(),
-    // (Asked for at the start, the cars can be there before the rest of this function is through.)
-    (earlyFleet ? through.then(() => earlyFleet) : timer.span('asset: vehicles.glb', loadFleet(
+      }).catch(e => console.warn('[Curbside] optional storefronts unavailable', e))) : Promise.resolve();
+    const loadFracture = () => fracture ? timer.span('asset: fracture', new GLTFLoader().loadAsync(`${curbsideAssetBase}fracture.glb?v=${CURBSIDE_VERSION}`)
+      .then(g => { if (fracture.setParts(g.scene)) pipeline.registerPrewarm(...fracture.meshes); }).catch(e => console.warn('[Curbside] optional fracture detail unavailable', e))) : Promise.resolve();
+    const loadVehicles = () => (earlyFleet ? through.then(() => earlyFleet) : timer.span('asset: vehicles.glb', loadFleet(
       useCoachwork, curbsideAssetBase, CURBSIDE_VERSION, pipeline.tier === 'phone' || pipeline.tier === 'low', rest,
     ))).then(({ lib, coachwork: installed }) => inSteps((function* (): Steps<void> {
       coachwork = installed;
@@ -3898,9 +3897,9 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         city.civicFleetFallbackMesh.removeFromParent();
         city.civicFleetFallbackMesh.geometry.dispose();
       }
-    })(), rest)).catch((e) => console.warn('[Curbside] vehicles.glb load failed, keeping procedural cars:', e)),
+    })(), rest)).catch((e) => console.warn('[Curbside] vehicles.glb load failed, keeping procedural cars:', e));
 
-    timer.span('asset: characters', charAssets.loadManifest(curbsideAssetBase, ['heli', 'player', 'player_f', 'ped_coat', 'ped_slim', 'ped_stocky', 'cop', 'pigeon', 'crow'], CURBSIDE_VERSION).then(() => {
+    const loadChars = () => timer.span('asset: characters', charAssets.loadManifest(curbsideAssetBase, ['heli', 'player', 'player_f', 'ped_coat', 'ped_slim', 'ped_stocky', 'cop', 'pigeon', 'crow'], CURBSIDE_VERSION, isPhoneTier ? { sequential: true } : undefined).then(() => {
       // Upgrade 5★ Police Helicopter (`heli.glb`) — bind BOTH `heli_rotor_main` (Y spin) & `heli_rotor_tail` (X spin) + strobes!
       const hModel = charAssets.clone('heli', { cloneMaterials: true, castShadow: false, receiveShadow: false });
       if (hModel) {
@@ -3952,8 +3951,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
           phase: i * 0.9,
         });
       }
-    })),
-    timer.span('asset: props', (city.props ? upgradeCanopy(city.props, curbsideAssetBase, CURBSIDE_VERSION, currentMapId, detail || (useCoachwork && (!place.buildings.blocks || !isPhoneTier)), rest) : undefined)
+    }));
+    const loadProps = () => timer.span('asset: props', (city.props ? upgradeCanopy(city.props, curbsideAssetBase, CURBSIDE_VERSION, currentMapId, detail || (useCoachwork && (!place.buildings.blocks || !isPhoneTier)), rest, isPhoneTier) : undefined)
       ?.then(async () => {
         // The ramp and kicker models replace the painted wedges (as in the original), once they're drawn.
         if (city.props?.hasGlbKind('ramp') || city.props?.hasGlbKind('kicker')) rampMesh.useGlbModels();
@@ -3996,14 +3995,14 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
           if (useCoachwork) ownPieces = await makeOwnPieces(pipeline.tier, host.rest ? rest : nowAndThen(() => host.breathe()), !host.rest);
         }
       })
-      .catch((e) => console.warn('[Curbside] props.glb load failed, keeping procedural props:', e)) ?? Promise.resolve()),
-    timer.span('asset: wildlife', wildlife.upgradeFromGlb(`${curbsideAssetBase}${WILDLIFE_GLB}?v=${CURBSIDE_VERSION}`)),
-    timer.span('asset: weapons', weapons.loadGlb(`${curbsideAssetBase}weapons.glb?v=${CURBSIDE_VERSION}`).catch((e) =>
+      .catch((e) => console.warn('[Curbside] props.glb load failed, keeping procedural props:', e)) ?? Promise.resolve());
+    const loadWildlife = () => timer.span('asset: wildlife', wildlife.upgradeFromGlb(`${curbsideAssetBase}${WILDLIFE_GLB}?v=${CURBSIDE_VERSION}`));
+    const loadWeapons = () => timer.span('asset: weapons', weapons.loadGlb(`${curbsideAssetBase}weapons.glb?v=${CURBSIDE_VERSION}`).catch((e) =>
       console.warn('[Curbside] weapons.glb load failed:', e),
-    )),
+    ));
     // The original's dressing models (boats, lighthouse, firehouse: `island/islandModels.ts`).
-    timer.span('asset: island models', visualParity.ready),
-    timer.span('asset: pickups', new GLTFLoader().loadAsync(`${curbsideAssetBase}pickups.glb?v=${CURBSIDE_VERSION}`).then((gltf) => {
+    const loadIsland = () => timer.span('asset: island models', visualParity.ready);
+    const loadPickups = () => timer.span('asset: pickups', new GLTFLoader().loadAsync(`${curbsideAssetBase}pickups.glb?v=${CURBSIDE_VERSION}`).then((gltf) => {
       const byName = new Map<string, THREE.Object3D>();
       for (const c of gltf.scene.children) byName.set(c.name, c);
       // One mesh a crate, one material for them all (crate PBR detail over the parts' own colours).
@@ -4026,14 +4025,43 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         pk.fallback.visible = false;
         pk.group.add(crate);
       }
-    }).catch((e) => console.warn('[Curbside] pickups.glb load failed:', e))),
+    }).catch((e) => console.warn('[Curbside] pickups.glb load failed:', e)));
     // v6.3.0: blown-up cars shed debris.glb's parts (door, hood, bumper, wheel, panels) in their paint.
-    timer.span('asset: debris', new GLTFLoader().loadAsync(`${curbsideAssetBase}debris.glb?v=${CURBSIDE_VERSION}`).then((gltf) => {
+    const loadDebris = () => timer.span('asset: debris', new GLTFLoader().loadAsync(`${curbsideAssetBase}debris.glb?v=${CURBSIDE_VERSION}`).then((gltf) => {
       if (!carDebris.setParts(gltf.scene)) console.warn('[Curbside] debris.glb is missing car parts: blasts throw chunks only.');
-    }).catch((e) => console.warn('[Curbside] debris.glb load failed:', e))),
-  ]).then(() => {
+    }).catch((e) => console.warn('[Curbside] debris.glb load failed:', e)));
+    if (isPhoneTier) {
+      // On phone, decode/install models one after another so transient GLB + texture buffers never stack.
+      await tilePack;
+      await loadParkPack();
+      await loadIsland();
+      await loadVehicles();
+      await loadProps();
+      await loadChars();
+      await loadFronts();
+      await loadFracture();
+      await loadWildlife();
+      await loadWeapons();
+      await loadPickups();
+      await loadDebris();
+    } else {
+      await Promise.all([
+        tilePack,
+        loadParkPack(),
+        loadFronts(),
+        loadFracture(),
+        loadVehicles(),
+        loadChars(),
+        loadProps(),
+        loadWildlife(),
+        loadWeapons(),
+        loadIsland(),
+        loadPickups(),
+        loadDebris(),
+      ]);
+    }
     glbModelsLoaded = true;
-  });
+  };
   const curbsideAssetsReady = bootThrough ? bootThrough.then(takeInAssets) : takeInAssets();
 
   const wearColour = new THREE.Color();
@@ -12190,7 +12218,6 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
             setTimeout(run, 150);
           }
           if (!halted) {
-            loop.start();
             if (pipeline.tier === 'phone') {
               const tr = cpuTextureTrackerOf(pipeline.renderer);
               const sweep = () => {
@@ -12199,9 +12226,11 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
                 tr.release(scene);
                 releaseUploadedCpuAttributes(scene, pipeline.renderer);
               };
+              sweep();
               setTimeout(sweep, 400);
               setTimeout(sweep, 1200);
             }
+            loop.start();
           }
         });
       }

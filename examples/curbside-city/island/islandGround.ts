@@ -123,6 +123,7 @@ function* fieldTexture(f: IslandField): Steps<THREE.DataTexture> {
     data[i * 2 + 1] = THREE.DataUtils.toHalfFloat(Math.max(-200, Math.min(200, f.sand.length === 1 ? f.sand[0] : f.sand[i])));
   }
   const tex = new THREE.DataTexture(data, f.cols, f.rows, THREE.RGFormat, THREE.HalfFloatType);
+  tex.userData.staticCpuData = true;
   tex.minFilter = tex.magFilter = THREE.LinearFilter;
   tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
   tex.generateMipmaps = false;

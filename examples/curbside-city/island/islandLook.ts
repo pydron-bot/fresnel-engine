@@ -242,7 +242,7 @@ export function* islandLookSteps(map: CityMapFile, opts: IslandLookOptions = {})
   const q = opts.assetQuery ?? '';
   const loads: Promise<void>[] = [];
   if (placements.length > 0 && opts.assetBase) {
-    loads.push(loadIslandModels([`${opts.assetBase}props.glb${q}`, `${opts.assetBase}island.glb${q}`], placements, opts.rest)
+    loads.push(loadIslandModels([`${opts.assetBase}props.glb${q}`, `${opts.assetBase}island.glb${q}`], placements, opts.rest, true)
       .then((models) => {
         group.add(models);
         models.traverse((o) => {

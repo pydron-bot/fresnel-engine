@@ -49,9 +49,10 @@ export async function upgradeCanopy(
   map: string,
   enabled: boolean,
   rest?: Rest,
+  sequential = false,
 ): Promise<number> {
   const asset = (name: string) => base + name + '.glb?v=' + encodeURIComponent(version);
-  const load = (urls: string[]) => (rest ? props.upgradeFromGlb(urls, rest) : props.upgradeFromGlb(urls));
+  const load = (urls: string[]) => (rest || sequential ? props.upgradeFromGlb(urls, rest, sequential ? { sequential: true } : undefined) : props.upgradeFromGlb(urls));
   const stock = placeFor(map).forestProps ? [asset('props'), asset('forest')] : [asset('props')];
   if (enabled) {
     try {

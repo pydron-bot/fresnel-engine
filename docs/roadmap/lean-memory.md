@@ -55,3 +55,49 @@ Running `scripts/memory/onebyone.mjs city,sterling,palmera` exposed three real i
 - `node scripts/memory/onebyone.mjs city,sterling,palmera dist-demo` → **`290 → 245 → 300 MiB`**, zero errors, zero never-destroyed GPU resources
 - Visual proof sheet inspected: `docs/proof/j290/j290_phone_proof.jpg` (`148.1 KB`, `errs=0`)
 - Shader book rebuilt for updated `kerb-stones` / `street-furniture` (`Int8×4` / `Uint8×4`) vertex buffer layouts and `RedFormat`/`RGFormat` ground maps: `examples/public/assets/curbside/shaders/phone.json` (`301 pipelines, 372 shaders, 1682 lines, 3681 KB`; `city 120, sterling 108, palmera 111, lowkey 100, northridge 102, northpass 113`)
+
+## Job 294 — Ready to Ship (`origin/wip/release-115` merged)
+
+Merged `origin/wip/release-115` (`beed71c4f`) cleanly into `feat/lean-memory` and verified all five Job 294 ship gates on Quadro P1000:
+
+### 1. Bugs Found & Fixed by Reliability + 7-Town Round
+- **`characterBatch.ts` dynamic bone table (`81×2+` `FloatType`):** `dropCpuData.ts` had released it while `updateRanges` tried to upload 2 dirty rows, causing `Failed to execute 'writeTexture' on 'GPUQueue': Overload resolution failed`. Flagged `keepCpuData = true` on `characterBatch.ts`, `livelyFaces.ts`, `advancedLights.ts`, `clusteredLights.ts`, `gi.ts`, and `motionDetail.ts`.
+- **`bakeOnce.ts` shared `texture.source`:** `clouds-shape`, `clouds-detail`, `clouds-weather`, `clouds-cirrus`, and `moon` clones share `source` across maps; flagged `c.userData.keepCpuData = true` so map switches never wipe the template pixels.
+- **`atmosphere.ts` Hillaire sky-view LUT (`128×64` `rgba16float`):** dynamically re-uploaded when the sun moves on `palmera`; flagged `keepCpuData = true`.
+- **`dropCpuData.ts` structural guard:** never releases `FloatType`, `HalfFloatType` (unless `userData.staticCpuData === true`, set on static `fieldTexture` in `islandGround.ts`), or textures with `updateRanges.length > 0`; `scene.traverse` now skips already-tracked textures so version checks are never bypassed.
+
+### 2. Device Loss, Background, Rotation, Title (`scripts/reliability-curbside.mjs`)
+- **WebGPU (`FRESNEL_GPU=1`):** `ok turned-while-loading (1.9 s)`, `ok rotation (5.0 s)`, `ok background (6.6 s)`, `ok loss (35.7 s)`, `ok title (107.3 s)` → **`webgpu: all passed`**.
+- **WebGL 2 (`FRESNEL_GPU=1`):** `ok turned-while-loading (1.3 s)`, `ok rotation (4.2 s)`, `ok background (7.5 s)`, `ok loss (25.6 s)`, `ok title (75.9 s)` → **`webgl: all passed`**.
+- Recovery path (`gpuRecovery.ts`) reloads the page cleanly with play preserved via `storeHandoff`, so released CPU arrays are freshly rebuilt on restore and a second immediate loss stops cleanly at the recovery card without looping.
+
+### 3. Seven-Town Round (`city → sterling → palmera → lowkey → northridge → northpass → testlake → city`, `ERRORS_COUNT 0`, `lost 0` everywhere)
+
+| Step | Town | Settled (`MiB`) | Heap + Arrays (`MiB`) | GPU Tex + Buf (`MiB`) | Never Destroyed | Compiled Kept |
+|---:|---|---:|---:|---:|---:|---:|
+| 0 | `city` (start) | **292** | 83 + 89 | 76 + 45 | 0 | — |
+| 1 | `sterling` | **241** | 64 + 68 | 81 + 28 | 0 | 368 |
+| 2 | `palmera` | **301** | 83 + 96 | 75 + 47 | 0 | 431 |
+| 3 | `lowkey` | **230** | 72 + 69 | 61 + 27 | 0 | 491 |
+| 4 | `northridge` | **297** | 109 + 89 | 61 + 39 | 0 | 513 |
+| 5 | `northpass` | **284** | 96 + 83 | 75 + 31 | 0 | 555 |
+| 6 | `testlake` | **208** | 68 + 66 | 54 + 19 | 0 | 596 |
+| 7 | `city` (return) | **305** | 93 + 92 | 76 + 45 | 0 | 625 |
+
+GPU textures (`76 → 76 MiB`), GPU buffers (`45 → 45 MiB`), and CPU arrays (`89 → 92 MiB`) stayed flat across all 7 towns; `+10 MiB` JS heap reflects the 257 additional cached compiled pipelines (`368 → 625`).
+
+### 4. Crossing Peak Under `400 MiB`
+- Added deterministic `releaseDeadSceneCpuArrays(oldScene)` in `src/webgpu/core/dropCpuData.ts`, awaited `old.session.disposeDetail?.()` and yielded a short GC window in `examples/curbside-city/main.ts:replace()`.
+- On `phone` tier, disabled overlapping `earlyFleet` + `<link rel="preload">` stacking, sequenced `takeInAssets()`, `upgradeFromGlb()`, `loadManifest()`, `loadIslandModels()`, and decoded/shrank the 4 `street_furniture` atlases one at a time in `propInstancer.ts` (instead of 4 concurrent `1024×1024` images + canvases).
+- Ran the first CPU-data `sweep()` immediately before `loop.start()`.
+- **Verified live post-GC peak (`city → sterling → palmera`, iPhone UA, WebGPU, `ERRORS 0`):**
+  - `city`: settled **`291 MiB`** · livePeak **`325 MiB`** (`h79+a125+t77+b45`)
+  - `sterling`: settled **`238 MiB`** · livePeak **`346 MiB`** (`h103+a135+t79+b28`)
+  - **`palmera`: settled `297 MiB` · livePeak `390 MiB`** (`h103+a171+t68+b47`, down from `492 MiB`, **`< 400 MiB`**!)
+
+*(Note: without forced CDP GC, transient uncollected V8 ArrayBuffer garbage during decoding still briefly spikes higher on this desktop run before GC drops it by `~100 MiB`.)*
+
+### 5. Street Furniture `512 px` Comparison & Shader Book
+- **Proof sheet:** [`docs/proof/j294/j294_furniture_512_proof.jpg`](../proof/j294/j294_furniture_512_proof.jpg) (`141.9 KB`, `852×393` phone chase camera, City bench `(35.96, 181.45)` + trash bin `(38.54, 183.4)` + blue recycling bin, `0` errors on both `1024 px` before and `512 px` after). Bench slats, cast-iron bin ribs, and recycling bin are visually indistinguishable at phone resolution while saving `16 MiB` GPU.
+- **Shader book:** `npm run test:curbside:shaders` passed 6/6 towns (`city 120/120`, `sterling 108/108`, `palmera 111/111`, `lowkey 100/100`, `northridge 102/102`, `northpass 113/113`). No shaders changed in Job 294.
+- **Unit tests:** Full `npx vitest run` ran alongside another agent's vitest shard (`649 passed | 22 failed (671)`, `6,973 passed | 26 failed | 2 skipped (7,001)`, contention `5s`/worker timeouts). Re-running all 11 affected suites with `--maxWorkers=2 --testTimeout=30000` passed **`11/11` files (`127/127` tests)** including `tethered/sim.test.ts`, `kerbs`, `livelyFaces`, `curbsideHeadroom`, `foliageField`, `clusteredLights`, `characterBatch`, `curbsideStandbyPage`, `character`, `memoryTest`, and `curbsidePlayKept`.

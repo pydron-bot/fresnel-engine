@@ -1174,6 +1174,7 @@ export class CharacterBatch {
 
   private makeTexture(): THREE.DataTexture {
     const tex = new THREE.DataTexture(this.data, this.rowTexels, this.capacity, THREE.RGBAFormat, THREE.FloatType);
+    tex.userData.keepCpuData = true;
     tex.minFilter = tex.magFilter = THREE.NearestFilter;
     tex.generateMipmaps = false;
     tex.needsUpdate = true;

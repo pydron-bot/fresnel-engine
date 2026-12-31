@@ -36,6 +36,7 @@ function tryReleaseTex(t: Any, backend: Any, uploadedVersion: number | undefined
   if (!t || t.userData?.keepCpuData || t.userData?.cpuReleased) return 0;
   if (t.isRenderTargetTexture || t.isDepthTexture || t.isFramebufferTexture || t.isCanvasTexture || t.isVideoTexture) return 0;
   if (!t.isDataTexture && !t.isDataArrayTexture && !t.isData3DTexture && !t.isCompressedTexture) return 0;
+  if (t.type === THREE.FloatType || (t.type === THREE.HalfFloatType && !t.userData?.staticCpuData) || (Array.isArray(t.updateRanges) && t.updateRanges.length > 0)) return 0;
   if (uploadedVersion !== undefined && t.version !== uploadedVersion) return 0;
   if (backend?.has && !backend.has(t)) return 0;
   let texFreed = 0;
@@ -113,7 +114,9 @@ export function trackUploadedCpuTextures(renderer: THREE.WebGPURenderer): CpuTex
           for (const m of list) {
             if (!m) continue;
             for (const v of Object.values(m)) {
-              if (v && (v as Any).isTexture) freed += tryReleaseTex(v, backend, undefined, minBytes);
+              if (v && (v as Any).isTexture && !seen.has(v as THREE.Texture)) {
+                freed += tryReleaseTex(v, backend, undefined, minBytes);
+              }
             }
           }
         });
@@ -165,6 +168,70 @@ export function releaseUploadedCpuAttributes(scene: THREE.Scene, renderer: THREE
       freed += a.array.byteLength;
       const Ctor = a.array.constructor as new (len: number) => ArrayBufferView;
       a.array = new Ctor(0);
+    }
+  });
+  return freed;
+}
+
+/**
+ * Deterministically drops non-shared CPU typed arrays and DataTexture payloads from a scene that has
+ * already been retired (`pipeline.retire([scene])`) so ArrayBuffer memory drops before the next town
+ * begins decoding — without waiting for V8/JavaScriptCore GC heuristics. Skips `keepCpuData` resources.
+ */
+export function releaseDeadSceneCpuArrays(scene: THREE.Scene, minBytes = MIN_TEX_BYTES): number {
+  let freed = 0;
+  const done = new WeakSet<object>();
+  scene.traverse((obj) => {
+    const g = (obj as THREE.Mesh).geometry as THREE.BufferGeometry | undefined;
+    if (g && !g.userData?.keepCpuData) {
+      if (g.index && !done.has(g.index)) {
+        const idx = g.index as Any;
+        if (idx.array && ArrayBuffer.isView(idx.array) && idx.array.byteLength >= minBytes) {
+          done.add(g.index);
+          freed += idx.array.byteLength;
+          const Ctor = idx.array.constructor as new (len: number) => ArrayBufferView;
+          idx.array = new Ctor(0);
+        }
+      }
+      for (const attr of Object.values(g.attributes)) {
+        const a = attr as Any;
+        if (!a || a.isInterleavedBufferAttribute || done.has(a)) continue;
+        if (a.array && ArrayBuffer.isView(a.array) && a.array.byteLength >= minBytes) {
+          done.add(a);
+          freed += a.array.byteLength;
+          const Ctor = a.array.constructor as new (len: number) => ArrayBufferView;
+          a.array = new Ctor(0);
+        }
+      }
+    }
+    const mats = (obj as Any).material;
+    if (!mats) return;
+    const list = Array.isArray(mats) ? mats : [mats];
+    for (const m of list) {
+      if (!m) continue;
+      for (const v of Object.values(m)) {
+        const t = v as Any;
+        if (!t || !t.isTexture || done.has(t) || t.userData?.keepCpuData || t.userData?.cpuReleased) continue;
+        if (t.isRenderTargetTexture || t.isDepthTexture || t.isFramebufferTexture || t.isCanvasTexture || t.isVideoTexture) continue;
+        if (!t.isDataTexture && !t.isDataArrayTexture && !t.isData3DTexture && !t.isCompressedTexture) continue;
+        if (t.type === THREE.FloatType || (t.type === THREE.HalfFloatType && !t.userData?.staticCpuData)) continue;
+        done.add(t);
+        const srcData = t.source?.data as Any;
+        if (srcData?.data && ArrayBuffer.isView(srcData.data) && srcData.data.byteLength >= minBytes) {
+          freed += srcData.data.byteLength;
+          t.source.data = {
+            data: null,
+            width: srcData.width,
+            height: srcData.height,
+            ...(srcData.depth !== undefined ? { depth: srcData.depth } : {}),
+          };
+          t.userData.cpuReleased = true;
+        }
+        if (Array.isArray(t.mipmaps) && t.mipmaps.length > 0) {
+          for (const mm of t.mipmaps) if (mm?.data && ArrayBuffer.isView(mm.data)) freed += mm.data.byteLength;
+          t.mipmaps = [];
+        }
+      }
     }
   });
   return freed;

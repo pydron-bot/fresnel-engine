@@ -585,10 +585,16 @@ export class PropInstancer implements KnockProps {
    * biome packs like `forest.glb` / `island.glb`, 1 instanced draw call per active prop kind).
    * Returns number of distinct prop kinds upgraded. `rest`: called after each kind; what it returns is waited for.
    */
-  async upgradeFromGlb(propsGlbUrl: string | readonly string[], rest?: Rest): Promise<number> {
+  async upgradeFromGlb(propsGlbUrl: string | readonly string[], rest?: Rest, opts?: { sequential?: boolean }): Promise<number> {
     const urls = Array.isArray(propsGlbUrl) ? propsGlbUrl : [propsGlbUrl];
     const loader = new GLTFLoader();
-    const gltfs = await Promise.all(urls.map((u) => loader.loadAsync(u)));
+    const gltfs = opts?.sequential
+      ? await (async () => {
+          const list = [];
+          for (const u of urls) list.push(await loader.loadAsync(u));
+          return list;
+        })()
+      : await Promise.all(urls.map((u) => loader.loadAsync(u)));
     return inSteps(this.takeIn(gltfs.flatMap((g) => [...g.scene.children])), rest);
   }
 
@@ -728,13 +734,6 @@ export class PropInstancer implements KnockProps {
     if (this.glbBatches.length === 0 || opts.radius <= 0) return 0;
     const gltfLoader = new GLTFLoader();
     const texLoader = new THREE.TextureLoader();
-    const [gltf, albedoRaw, normalRaw, ormRaw, emissiveRaw] = await Promise.all([
-      gltfLoader.loadAsync(opts.glbUrl),
-      texLoader.loadAsync(opts.albedoUrl),
-      texLoader.loadAsync(opts.normalUrl),
-      texLoader.loadAsync(opts.ormUrl),
-      texLoader.loadAsync(opts.emissiveUrl),
-    ]);
     const cap = opts.maxAtlasSize;
     const shrink = (raw: THREE.Texture, colorSpace: THREE.ColorSpace, anisotropy = 1): THREE.Texture => {
       const img = raw.image as { width?: number; height?: number } | null;
@@ -784,10 +783,32 @@ export class PropInstancer implements KnockProps {
       dt.needsUpdate = true;
       return dt;
     };
-    const albedoTex = shrink(albedoRaw, THREE.SRGBColorSpace, 4);
-    const emissiveTex = shrink(emissiveRaw, THREE.SRGBColorSpace);
-    const normalTex = shrink(normalRaw, THREE.NoColorSpace);
-    const ormTex = shrink(ormRaw, THREE.NoColorSpace);
+    let gltf: Awaited<ReturnType<GLTFLoader['loadAsync']>>;
+    let albedoTex: THREE.Texture;
+    let emissiveTex: THREE.Texture;
+    let normalTex: THREE.Texture;
+    let ormTex: THREE.Texture;
+    if (cap) {
+      // On constrained devices, decode and shrink one atlas image at a time so 4 full-res images + canvases never coexist.
+      albedoTex = shrink(await texLoader.loadAsync(opts.albedoUrl), THREE.SRGBColorSpace, 4);
+      emissiveTex = shrink(await texLoader.loadAsync(opts.emissiveUrl), THREE.SRGBColorSpace);
+      normalTex = shrink(await texLoader.loadAsync(opts.normalUrl), THREE.NoColorSpace);
+      ormTex = shrink(await texLoader.loadAsync(opts.ormUrl), THREE.NoColorSpace);
+      gltf = await gltfLoader.loadAsync(opts.glbUrl);
+    } else {
+      const [g, albedoRaw, normalRaw, ormRaw, emissiveRaw] = await Promise.all([
+        gltfLoader.loadAsync(opts.glbUrl),
+        texLoader.loadAsync(opts.albedoUrl),
+        texLoader.loadAsync(opts.normalUrl),
+        texLoader.loadAsync(opts.ormUrl),
+        texLoader.loadAsync(opts.emissiveUrl),
+      ]);
+      gltf = g;
+      albedoTex = shrink(albedoRaw, THREE.SRGBColorSpace, 4);
+      emissiveTex = shrink(emissiveRaw, THREE.SRGBColorSpace);
+      normalTex = shrink(normalRaw, THREE.NoColorSpace);
+      ormTex = shrink(ormRaw, THREE.NoColorSpace);
+    }
 
     // Tear down any previous near-furniture set cleanly
     this.disposeNearFurniture();
