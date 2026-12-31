@@ -1,8 +1,9 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-opening>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <style>html[data-opening] :is(button, input, select, textarea, [data-tether]) { visibility: hidden !important }</style>
     <link rel="icon" href="data:," />
     <title>Fresnel Studio</title>
     <link rel="stylesheet" href="./home.css" />
@@ -16,7 +17,7 @@
       <input hidden type="file" id="file" accept=".json,application/json" />
     </header>
     <main>
-      <p id="status" role="status"></p>
+      <p id="status" role="status">Opening Studio…</p>
       <section class="game designers" aria-labelledby="designers-title">
         <div class="lead">
           <h2 id="designers-title">Designers</h2>
