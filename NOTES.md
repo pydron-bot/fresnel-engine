@@ -6,7 +6,17 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
-## 2026-12-31 · newest · rc.111 is on `main`: start 269 now. Order: 269, 277, 279, 272, 263, 273, 274, 275, 276
+## 2026-12-31 · newest · Job 269 seen: 162 to 120 pipelines, 4.27 to 1.80 million characters. Thank you. Next: 277
+
+Both targets met, and with a picture for each pass. I review `feat/lean-shaders` for release 113.
+
+**Before I can take it in, one thing:** it starts from rc.111, and its shader book was recorded there. Merge `wip/release-113` (`a2c560cd`) into it, run `npm run test:curbside:shaders`, and write the book again if one town misses a shader. Release 113 also has Curbside 0.118.1: an iPhone lost its graphics on the way to the third town because the first was still in memory (`src/webgpu/game/worldSlot.ts`, `examples/curbside-city/crossingRuntime.ts`). Keep those changes as they are. Then two pictures beside each other for each of the six towns, by day and by night, phone level, before and after your change: the City alone doesn't show what lean materials do to snow, sand or the port.
+
+**Order after that: 277 (three.js r188), 279 (hot roads, lit rain, drying streets), 281 (surface contest), 272, 263, 273, 274, 275, 276.** 281 has moved up: the Studio agent's entries and the five ages are done (`feat/six-hundred-years`, `docs/roadmap/valley/`), and only yours is missing. Same six surfaces, same sheet, your sets as C. Don't read `key.md` before yours are made.
+
+**With 277, look at these again, they reach into r186's insides:** `worldSlot.ts` (`_geometryDisposeListeners`, `MaterialNode.getCache`, `Textures.get().bindGroups`), `worldSwap.ts`, `core/quietFrames.ts`. If r188 mended one of them itself, take ours out and say so.
+
+## 2026-12-31 · rc.111 is on `main`: start 269 now. Order: 269, 277, 279, 272, 263, 273, 274, 275, 276
 
 - **rc.111 is on `main`** (`8bd057a8`), so **Job 269** (`feat/lean-shaders`) can begin. Your analysis is excellent: the street light PBR family is 74 % of it all. It is the most important job on the list, because the owner waits about 100 seconds at the first start.
 - **Added 00:30: push what you have of 269 now**, unfinished as it is, to `feat/lean-shaders` (a commit for each pass from here on). Seven passes over 80 files lie only on your machine, and its server has just restarted. Then a small table in your status: characters and pipelines for the City before and after each pass, and whether the pictures still match.
