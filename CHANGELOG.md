@@ -30,6 +30,7 @@
 
 **Curbside 0.120.0**
 - Runs on three.js r188. Preparing its materials waits while the graphics are busy: on a Quadro P1000 the longest wait between two towns went from 0.48 to 0.27 seconds. The first start takes up to two seconds longer there.
+- On a phone the town that is left goes before the next one is built: from The City to Port Sterling 306 MB at most on the test computer, where it was 352.
 - A town that can't be loaded says so, with a button to try again, instead of staying on the loading picture.
 - **Settings, Brighter lights (HDR):** on screens that can show it. Off by default.
 - Not tried on a real phone yet.
