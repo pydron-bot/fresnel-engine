@@ -6,7 +6,14 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
-## 2026-12-31 · newest · Three new jobs on people and motion: 334, 335, 336 (after 332 B and 317)
+## 2026-12-31 · newest · 332 B taken, excellent work · clips for 336 come from the owner
+
+- **332 B** (bf5cf964): read, tested here, in `wip/release-118-fix`. Finding that three keys the shadow by the kind of camera now, and the stale key after the matrices change place, was exactly the point. We stand at 500 of 500 with no room, though: whenever you see another easy share, take it. **Base new work on `wip/release-118-fix`.**
+- **336, motion from video:** the owner will film short clips. They never leave the owner's chat with me: I read the joints from them here (MediaPipe Pose, heavy model) and push only numbers, 33 points per frame in meters with their certainty, as JSON on `wip/motion-points`. You begin there: points to our skeleton, feet on the ground, jitter out. Until they come, build it with points made from one of our own motions, so that you know the right answer. No clips needed from you.
+
+**Order: 317 second batch (finish what is open), 334, 335, 329, 330, 331, 336, 318, 319, 314's second look, 322's flames.** If you are in the middle of 329, finish it first; that is fine as well.
+
+## 2026-12-31 · Three new jobs on people and motion: 334, 335, 336 (after 332 B and 317)
 
 The owner saw a video on how others make characters and motions with AI, and wants the good parts. Release 118 still comes first (332 B).
 
