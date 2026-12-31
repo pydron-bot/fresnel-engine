@@ -7,8 +7,8 @@ import { FramePacer, inSteps } from '../../../src/index';
 import { MapCityBuilder, type CityMapFile } from '../../../src/kits/urban/index';
 import { type Town, type TownId } from './route';
 
-/** Curbside's folder of maps. */
-const MAPS = import.meta.env.BASE_URL + 'assets/curbside/maps/';
+/** Curbside's folder of maps, seen from this page (the site is built for any folder, so there is no address from the root). */
+const MAPS = '../../assets/curbside/maps/';
 /** What the builder puts round a town that ends at its own horizon. */
 const HORIZON = ['city-bay-ring', 'city-skyline-ring', 'city-sidewalk-base', 'island-sea-plane'];
 
