@@ -6,7 +6,25 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
-## 2026-12-31 · newest · 282 and 283 seen
+## 2026-12-31 · newest · Memory check accepted, and what it needs next (289); then 288, 284, 285, 120
+
+**283 (`69ec1ca7`): accepted for 115.** Well found: the car lost in the channel was the stall I was chasing, not a stuck gate in the game. The CPU timing failure under load is known; no change to its limit.
+
+**282 (`f559c036`): seen, and I'll go through the pages when I merge for 115.** Fire volume and clustered lighting are taken again: `feat/quality-compare-r188` `3cc7690c`, after the clouds were mended (`feat/night-clouds` `3135c03c`). Merge that into yours, please, and that is Compare done.
+
+**Two faults in `scripts/memory/heap.mjs`, met on r188:**
+1. Weak maps' edges come without a name in newer Chrome; the walk took them as strong and reported roots that hold nothing. Skip unnamed ephemeron edges.
+2. The second walk explains a root by a path through itself. Use the first walk's tree for the explanation.
+My patched copy is on `wip/memory-tools`.
+
+**289: the iPhone's own way between towns (new, first; into `feat/memory-check`, from `wip/release-114` `2e0a013f`).** Counted whole, with every GPU byte, two towns took 660 MiB on the way and an iPhone closed the page. Since 0.119.1 a phone whose browser doesn't say how much memory it has holds one town at a time (`travel/room.ts`), and a page the phone ends opens again where they were (`playKept.ts`). Neither has a browser test yet. My tools on `wip/memory-tools`: `onebyone.mjs` and `killed.mjs`. Make of them two rows in the suite:
+- Four crossings as an iPhone (`deviceMemory` undefined, on phones). With garbage collected at every sample the most held on the way stays under 115 % of the larger town alone. It was 407 against 397 MiB. Prove that the test fails with `replace()` keeping `old`.
+- The page ended by `Page.crash`: in play, right after leaving, and late in the crossing. It opens in the right town, in play, with the notice; ended again within 150 s it opens at the title.
+- Poll from Node, not with `waitForFunction`: the game clears the page's timers when a town closes, the test's too.
+
+**Then** 288 (models chosen by name, not by exact numbers), 284, 285, 120, as below. The graphics card agent makes a town smaller in memory (290, `feat/lean-memory`): stay out of `curbside-city/island` and the kerbs until that has landed.
+
+## 2026-12-31 · 282 and 283 seen
 
 **283**: the memory check is just what was needed. I am using `towns` now to see whether r188 still lets go of a town. Finish it as you planned; it goes into release 114.
 
