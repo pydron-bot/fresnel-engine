@@ -1,5 +1,14 @@
 # Curbside
 
+## [0.118.1] - 2026-12-31 — The town you leave is really gone
+
+**An iPhone stopped the graphics on the way to the third town.** The town you had left stayed in memory whole, so the third came on top of two others.
+
+- What a town takes up is let go once you have left it, also what it shared with the next one.
+- The next town is not begun before the last one has gone.
+- Stopping behind a bridge no longer builds the town you have just come from once more.
+- Not tried on a real phone yet.
+
 ## [0.118.0] - 2026-12-30 — No standing still on the way to the next town
 
 **An iPhone stood still up to four seconds at a time on the bridge to Port Sterling.** Ground, walls, walks, containers and buildings had new shaders since 0.115.0, and the book that prepares them was not written again. It is now, and a release fails when one of its large shaders is missing.

@@ -5,6 +5,9 @@
  *    (footsteps, weapon hit-frames, muzzle sync, vocal barks).
  */
 import * as THREE from 'three';
+import { Animator } from './animator';
+import type { AnimGraph, AnimParams } from './graph';
+import type { AnimLibrary } from './motion';
 
 export interface AnimEventDef {
   /** Normalized time in `[0, 1]` when the callback fires during clip playback. */
@@ -30,6 +33,24 @@ interface StateEntry {
 }
 
 export class AnimationStateMachine {
+  /**
+   * Bind a Studio graph to a named rig. Graphs use the layered Animator, so there is
+   * no second mixer overwriting the pose. Drive animator.set/go, then call update.
+   * With AnimCharacter, use its update/write instead to include foot IK and travel.
+   */
+  static fromGraph<P extends AnimParams>(root: THREE.Object3D, library: AnimLibrary, graph: AnimGraph<P>) {
+    const animator = new Animator(library, graph);
+    const bones = library.skeleton.bind(root);
+    return {
+      animator,
+      bones,
+      update(dt: number) {
+        animator.update(dt);
+        library.skeleton.write(animator.pose, bones);
+      },
+    };
+  }
+
   readonly mixer: THREE.AnimationMixer;
   private readonly states = new Map<string, StateEntry>();
   private current: string | null = null;

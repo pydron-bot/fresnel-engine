@@ -285,3 +285,16 @@ export function night() {
     terms: [transmission.isNode, lookup.isNode],
   };
 }
+
+/** Put a Record button on a page you test on a phone. Its second tap saves a file for Studio's Profiler. */
+export function record() {
+  const recorder = new g.PerfRecorder({ backend: 'WebGPU', tier: 'phone' });
+  const takeAway = g.attachRecordButton(recorder, { corner: 'bl' });
+  document.querySelector<HTMLButtonElement>('[data-fresnel-record]')?.click();
+  const recording = recorder.recording;
+  // Or without the button, at a moment of your own:
+  const trace = recorder.stop();
+  g.downloadPerfRecording(trace, 'my-game');
+  takeAway();
+  return { recording, format: trace.format };
+}

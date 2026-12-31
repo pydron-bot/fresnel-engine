@@ -46,6 +46,7 @@ export const builtins = new ComponentTypes([
     fields: {
       barrier: field.boolean(false,{label:'Block walking',hint:'A block lets the player through once it rises 1.8 m.'}),
       script: field.ref('behavior', { label: 'TypeScript file' }),
+      graph: field.ref('logic', {label:'Logic graph',hint:'Choose a graph or a TypeScript file, one at a time.'}),
       numbers: field.map(field.number(0)),
       flags: field.map(field.boolean(false)),
       words: field.map(field.text('', { max: 160 })),

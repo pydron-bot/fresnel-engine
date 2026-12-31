@@ -59,7 +59,7 @@ try {
       await page.goto(host.resolvedUrls.local[0] + 'studio/home.html');
       await click(page.locator('#project-new'));
       await page.getByLabel('Name', { exact: true }).fill('Night bus');
-      await page.getByLabel('Template', { exact: true }).selectOption('');
+      await page.getByRole('combobox', { name: 'Template', exact: true }).selectOption('');
       await button('Create');
       const chooser = page.waitForEvent('filechooser');
       await button('Add a file');

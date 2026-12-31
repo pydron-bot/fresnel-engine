@@ -1,5 +1,6 @@
 import { Group, Mesh, MeshStandardMaterial, type Object3D } from 'three';
-import { Animator, AnimCharacter } from '../../../src/animation';
+import { AnimationStateMachine } from '../../../src/animation/stateMachine';
+import { AnimCharacter } from '../../../src/animation';
 import { HUMANOID_BODY } from '../../../src/kits/characters/animatedPerson';
 import {
   buildHumanoidBody,
@@ -7,7 +8,7 @@ import {
   mergeRigidParts,
   type HumanoidSlot,
 } from '../../../src/assets/humanoid';
-import { dims, motions, skeleton, type MotionFile } from './document';
+import { dims, motions, type MotionFile } from './document';
 
 const palette: Record<HumanoidSlot, number> = {
   hair: 0x30212b,
@@ -31,15 +32,17 @@ export function person(file: MotionFile) {
     const vertexColors = !!part.geometry.getAttribute('color');
     const id = part.slot + vertexColors;
     if (!materials.has(id))
-      materials.set(id, new MeshStandardMaterial({ color: palette[part.slot], roughness: 0.82, vertexColors }));
+      materials.set(
+        id,
+        new MeshStandardMaterial({ color: palette[part.slot], roughness: 0.82, vertexColors }),
+      );
     const mesh = new Mesh(part.geometry, materials.get(id)!);
     mesh.name = part.name;
     rig.bones[part.bone].add(mesh);
   }
   const skin = mergeRigidParts(model);
   for (const part of parts) part.geometry.dispose();
-  const bones = skeleton.bind(model);
-  const animator = new Animator(motions(file), file);
+  const { bones, animator } = AnimationStateMachine.fromGraph(model, motions(file), file);
   const body = new AnimCharacter(animator, { body: HUMANOID_BODY });
   const step = (dt: number) => {
     body.update(dt);

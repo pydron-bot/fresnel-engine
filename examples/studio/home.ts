@@ -29,6 +29,11 @@ function link(text: string, href: string, className = 'button') {
   a.href = href;
   return a;
 }
+// Reuse the editor destinations. Their descriptions and saved drafts stay further down.
+for (const a of document.querySelectorAll<HTMLAnchorElement>('.tools h3 a')) {
+  document.querySelector('.quickTools')!.append(link(a.textContent!, a.href));
+}
+
 function download(name: string, text: string) {
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([text], { type: 'application/json' }));

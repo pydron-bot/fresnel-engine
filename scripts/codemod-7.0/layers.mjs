@@ -82,6 +82,7 @@ export const KIT_FILES = {
     'kits/characters/balanceTrial.ts',
     'kits/characters/routeLocomotion.ts',
     'kits/characters/reach.ts',
+    'kits/characters/faceTake.ts',
     'kits/characters/fallRecovery.ts',
     'kits/characters/animatedPerson.ts',
     'kits/characters/crowdImpact.ts',

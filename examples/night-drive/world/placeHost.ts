@@ -18,7 +18,31 @@ import { makeNightLitMaterial, SODIUM_TINT } from '../light/nightShader';
 import { uExposure } from '../light/units';
 
 /** Exit IDs that receive full Studio lots (`exits/`). */
-export const INTEGRATED_EXITS = ['242-wb', '240-wb', '84-wb'] as const;
+export const INTEGRATED_EXITS = [
+  '247-wb',
+  '242-wb',
+  '240-wb',
+  '239-wb',
+  '225-wb',
+  '208-wb',
+  '159-wb',
+  '130-wb',
+  '100-wb',
+  '84-wb',
+] as const;
+
+const EXIT_LABELS: Readonly<Record<string, string>> = {
+  '247': 'Union · US 50 Services',
+  '242': 'St. Clair West Services',
+  '240': 'St. Clair Services',
+  '239': 'St. Clair · MO 30 Services',
+  '225': 'Sullivan Services',
+  '208': 'Cuba · MO 19 Services',
+  '159': 'Waynesville Truck Stop',
+  '130': 'Lebanon · MO 32 Services',
+  '100': 'Marshfield Truck Stop',
+  '84': "Glimmerjack's Travel Center",
+};
 
 export interface FlattenPad {
   readonly exitId: string;
@@ -300,7 +324,7 @@ export class PlaceHost {
         const place = this.active.get(pad.exitId)?.place;
         if (!place) continue;
         const num = pad.exitId.split('-')[0];
-        const label = num === '84' ? "Glimmerjack's Travel Center" : num === '242' ? 'St. Clair West Services' : 'St. Clair Services';
+        const label = EXIT_LABELS[num] ?? `Exit ${num} Services`;
         return { exitId: pad.exitId, place, number: num, label };
       }
     }

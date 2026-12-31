@@ -9,6 +9,7 @@ import {
   projectRef,
   ProjectError,
   projectUnpacker,
+  runAssetPipeline,
   unpackCampaign,
   type CampaignProjectDocument,
   type GameProject,
@@ -109,7 +110,7 @@ const open = (id: string) =>
   });
 
 /** Without an editor of their own: they open in the workspace. */
-const workspaceKinds = ['entities', 'hud', 'motion', 'model-setup', 'behavior'];
+const workspaceKinds = ['entities', 'hud', 'motion', 'model-setup', 'behavior', 'logic'];
 const playable = ['curbside-map', 'tether-map', 'campaign'];
 const play = (id: string) =>
   act(async () => {
@@ -211,14 +212,20 @@ const settle = (c: SyncConflict, choice: 'editor' | 'project' | 'both') =>
 
 async function more() {
   const link = await folderOf(project);
-  const choices: Choice<string>[] = [{ label: 'Rename', value: 'rename' }];
+  const choices: Choice<string>[] = [
+    { label: 'Rename', value: 'rename' },
+    { label: 'Check web export', note: 'Check a playable ZIP or HTML file on this device', value: 'preflight' },
+  ];
   if (canUseFolders()) {
     if (link) choices.push({ label: `Save to “${link.handle.name}”`, note: 'Also takes in what changed there', value: 'folder' });
     choices.push({ label: link ? 'Save to another folder' : 'Save to a folder', note: 'For Git, or to edit the files with other programs', value: 'another' });
   }
   choices.push({ label: 'Duplicate', value: 'duplicate' }, { label: 'Delete', note: 'You can bring it back from Studio home for 30 days', value: 'delete', danger: true });
   const what = await choose(project.manifest.name, '', choices);
-  if (what === 'rename') {
+  if (what === 'preflight') {
+    const file = await pickFile('.zip,.html,.htm');
+    if (file) await act(async () => (await import('../publish/dialog')).inspectDownload(file));
+  } else if (what === 'rename') {
     const name = await ask('Rename the project', 'Name', project.manifest.name, 'Rename');
     if (name) await act(() => commit('Renamed the project', (d) => d.set({ name })));
   } else if (what === 'folder' || what === 'another')
@@ -270,7 +277,7 @@ const GROUPS: [string, string[]][] = [
   ['Missions', ['campaign', 'studio-mission']],
   ['Scenes and prefabs', ['scene', 'entities', 'prefab']],
   ['Interfaces', ['hud']],
-  ['Behaviors', ['behavior']],
+  ['Behaviors', ['behavior','logic']],
   ['Motion and models', ['motion','model-setup']],
   ['Music', ['music']],
   ['Mixes', ['studio-mix']],
@@ -419,6 +426,47 @@ async function drawContents() {
     button('Add a file', async () => {
       const file = await pickFile(FILE_TYPES);
       if (file) await act(async () => `Added “${(await addFile(project, file)).name}”.`);
+    }, '', 'wide'),
+    button('Optimize GLB…', async () => {
+      const file = await pickFile('.glb');
+      if (!file) return;
+      await act(async () => {
+        const bytes = await file.arrayBuffer();
+        const res = await runAssetPipeline(bytes, {
+          fileName: file.name,
+          tier: 'phone',
+          quantize: true,
+          lods: [{ share: 0.5, error: 0.01 }, { share: 0.25, error: 0.03 }],
+        });
+        const r = res.report;
+        const summary = [
+          `${r.fileName}: ${(r.before.rawBytes / 1024).toFixed(1)} KB → ${(r.after.rawBytes / 1024).toFixed(1)} KB (${r.rawSavedPct}% saved)`,
+          `LOD triangles: ${r.lodTriangles.join(' / ')}`,
+          `Phone budget: ${r.budget.passed ? 'PASS' : 'FAIL — ' + r.budget.violations.map((v) => `${v.metric} ${v.actual}/${v.limit}`).join(', ')}`,
+          ...(r.issues.length ? [`Notes: ${r.issues.join('; ')}`] : []),
+        ].join('\n');
+        const choice = await choose('Optimized GLB ready', summary, [
+          { label: 'Download GLB', value: 'glb' },
+          { label: 'Download Report (.json)', value: 'json' },
+          { label: 'Close', value: 'close' },
+        ]);
+        if (choice === 'glb') {
+          const url = URL.createObjectURL(new Blob([res.glb], { type: 'model/gltf-binary' }));
+          const aEl = document.createElement('a');
+          aEl.href = url;
+          aEl.download = file.name.replace(/\.glb$/i, '') + '.opt.glb';
+          aEl.click();
+          setTimeout(() => URL.revokeObjectURL(url), 1000);
+        } else if (choice === 'json') {
+          const url = URL.createObjectURL(new Blob([JSON.stringify(r, null, 2)], { type: 'application/json' }));
+          const aEl = document.createElement('a');
+          aEl.href = url;
+          aEl.download = file.name.replace(/\.glb$/i, '') + '.report.json';
+          aEl.click();
+          setTimeout(() => URL.revokeObjectURL(url), 1000);
+        }
+        return `Optimized ${r.fileName} (${r.rawSavedPct}% saved).`;
+      });
     }, '', 'wide'),
   );
   out.push(box);

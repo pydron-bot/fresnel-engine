@@ -1,0 +1,225 @@
+dialog.logicDesk {
+  width: min(1080px, 98vw);
+  height: min(760px, 95dvh);
+  max-width: 100vw;
+  max-height: 100dvh;
+  color: #e7ecf6;
+  background: #171e2b;
+  border: 1px solid #465674;
+  border-radius: 16px;
+  padding: 0;
+}
+.logicDesk[open] {
+  display: grid;
+  grid-template-rows: auto 1fr auto auto;
+  overflow: hidden;
+}
+.logicDesk::backdrop {
+  background: #050912cc;
+}
+.logicDesk :is(button, select, input) {
+  font: inherit;
+  min-height: 44px;
+  padding: 7px 11px;
+  border-radius: 9px;
+  background: #27334a;
+  color: #eef4fa;
+  border: 1px solid #425375;
+}
+.logicDesk button.primary,
+.logicDesk button[data-armed='true'] {
+  background: #76e5be;
+  color: #102522;
+}
+.logicTop,
+.logicDetails {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px;
+  overflow: auto;
+}
+.logicTop > *,
+.logicDetails > * {
+  flex: none;
+}
+.logicTop strong {
+  max-width: 14rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #90f1ce;
+}
+.logicTop select {
+  margin-left: auto;
+}
+.logicScroll {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  background:
+    radial-gradient(#273448 1.4px, transparent 1.5px) 0 0/18px 18px,
+    #111622;
+}
+.logicBoard {
+  position: relative;
+  min-width: 100%;
+  min-height: 100%;
+}
+.logicBoard svg {
+  width: 100%;
+  height: 100%;
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.logicBoard .lead {
+  stroke: #6aa8f7;
+  stroke-width: 2.3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  fill: none;
+}
+.logicBoard .lead.no {
+  stroke: #df94aa;
+}
+.logicBoard .lead[data-fired='yes'] {
+  stroke: #71e7c1;
+}
+.logicTile {
+  position: absolute;
+  width: 165px;
+  border-radius: 13px;
+  background: #1d283c;
+  box-shadow:
+    0 6px 20px #0003,
+    0 0 0 1px #536689;
+}
+.logicTile[data-active='true'] {
+  box-shadow: 0 0 0 2px #71e7c1;
+}
+.logicDesk .logicName {
+  width: 100%;
+  background: none;
+  border: 0;
+  text-align: left;
+  line-height: 1.2;
+  font-weight: 650;
+  min-height: 52px;
+  padding-right: 37px;
+}
+.logicName small {
+  display: block;
+  color: #acc4e4;
+  margin-top: 4px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.logicGrip {
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: grid;
+  place-items: center;
+  height: 46px;
+  width: 36px;
+  font-size: 22px;
+  color: #a6bcda;
+  touch-action: none;
+  cursor: move;
+  user-select: none;
+}
+.logicDesk .logicPort {
+  display: block;
+  width: 100%;
+  text-align: right;
+  background: #263550;
+  color: #a1d3ff;
+  min-height: 42px;
+  border: 0;
+  border-top: 1px solid #374a65;
+}
+.logicPort:disabled {
+  opacity: 1;
+}
+.logicDetails:empty {
+  display: none;
+}
+.logicDetails label {
+  display: grid;
+  gap: 4px;
+  color: #bdcce0;
+  font-size: 13px;
+}
+.logicDetails input {
+  width: 95px;
+}
+.logicDetails select {
+  max-width: 184px;
+}
+.logicMessage {
+  padding: 6px 12px 12px;
+  color: #bbd1ee;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 700px), (max-height: 510px) {
+  dialog.logicDesk {
+    height: 100dvh;
+    width: 100vw;
+    border-radius: 0;
+  }
+  .logicTop,
+  .logicDetails {
+    padding: 5px 8px;
+  }
+  .logicTop strong {
+    max-width: 90px;
+  }
+  .logicMessage {
+    font-size: 12px;
+    padding: 4px 8px max(5px, env(safe-area-inset-bottom));
+  }
+}
+.logicDesk .logicName {
+  display: block;
+  padding: 6px 30px 6px 11px;
+  height: 52px;
+  white-space: nowrap;
+  font-size: 13px;
+}
+.logicTile[data-family='event'] .logicName {
+  color: #8cf0c9;
+}
+.logicTile[data-family='test'] .logicName {
+  color: #ffce80;
+}
+.logicTile[data-family='action'] .logicName {
+  color: #b8cfff;
+}
+.logicDesk .logicPort {
+  min-height: 44px;
+}
+.logicDesk .logicPort:last-child {
+  border-radius: 0 0 13px 13px;
+}
+.logicDesk .logicPort:not(:last-child) {
+  border-radius: 0;
+}
+@media (max-width: 660px) and (min-height: 520px) {
+  .logicTop {
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+  .logicTop > :is(button, select) {
+    padding: 6px 9px;
+  }
+  .logicTop strong {
+    margin-right: auto;
+    max-width: 74px;
+  }
+  .logicTop select {
+    margin: 0;
+    flex: 1 0 50%;
+  }
+}

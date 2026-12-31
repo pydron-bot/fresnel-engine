@@ -1,6 +1,10 @@
 /** Two worlds on one renderer (`GamePipeline.fork`): what each draws and uploads is its own, and goes with it alone. */
 import { describe, expect, it, vi } from 'vitest';
 import type * as THREE from 'three/webgpu';
+// @ts-expect-error three's own, not in its types
+import Geometries from 'three/src/renderers/common/Geometries.js';
+import { BoxGeometry } from 'three';
+import { MaterialNode } from 'three/webgpu';
 import { WorldSlot } from '../src/webgpu/game/worldSlot';
 
 const gone: string[] = [];
@@ -177,5 +181,77 @@ describe('WorldSlot', () => {
     }
     // A big buffer at a time, then the target, then each picture (bytes, things).
     expect(went).toEqual([3, 1, 3, 1, 3, 1, 3, 1, 12, 1, 4, 1, 4, 1, 4, 1, 4, 1]);
+  });
+
+  it('hands what frees a shared geometry over to the world that is left, or it would hold the whole old one', () => {
+    const { renderer, r } = fake();
+    const deleted: unknown[] = [], info = { memory: { geometries: 0 } };
+    const geos = new Geometries({ delete: (a: unknown) => void deleted.push(a) }, info);
+    (r as { _geometries: unknown })._geometries = geos;
+    const asked: string[] = [];
+    const draw = (world: string, geometry: BoxGeometry) => {
+      const books = r._objects, own = { of: world };
+      const ro = { geometry, getAttributes: () => (asked.push(world), [own]), dispose: () => void books._renderObjects.delete(ro) };
+      books._renderObjects.add(ro);
+      if (!geos.has(ro)) geos.initGeometry(ro);
+      return ro;
+    };
+    const first = WorldSlot.current(renderer), next = WorldSlot.open(renderer);
+    const sprite = new BoxGeometry(), town = new BoxGeometry();
+    // (Drawn once and dropped again long before the town goes.)
+    draw('town', sprite).dispose();
+    draw('town', town);
+    next.run(() => draw('island', sprite));
+    next.adopt();
+    first.free();
+    expect(info.memory.geometries).toBe(1);
+    asked.length = deleted.length = 0;
+    sprite.dispose();
+    expect(asked).toEqual(['island']);
+    expect(deleted).toContainEqual({ of: 'island' });
+    expect(info.memory.geometries).toBe(0);
+    // Once, and only once.
+    sprite.dispose();
+    expect(info.memory.geometries).toBe(0);
+  });
+
+  it('has three forget the materials only it drew, and none the other world still draws', () => {
+    const { renderer, r } = fake();
+    const first = WorldSlot.current(renderer), next = WorldSlot.open(renderer);
+    // What a build does with a property: the same node for every material, of every world.
+    const read = (property: string, material: object) => {
+      const node = (new (MaterialNode as unknown as new (scope: string) => { getCache(p: string, t: string): { reference: unknown; updateReference(s: object): unknown } })('x')).getCache(property, 'float');
+      node.updateReference({ material });
+      return node;
+    };
+    const draw = (material: object) => {
+      const books = r._objects, ro = { geometry: thing('g'), material, dispose: () => void books._renderObjects.delete(ro) };
+      books._renderObjects.add(ro);
+    };
+    const old = { name: 'glass' }, kept = { name: 'paint' };
+    draw(old);
+    draw(kept);
+    next.run(() => draw(kept));
+    const rare = read('ior', old), common = read('roughness', kept);
+    next.adopt();
+    first.free();
+    expect(rare.reference).toBeNull();
+    expect(common.reference).toBe(kept);
+  });
+
+  it('takes the bind groups that went with it off the list of a texture the other world keeps', () => {
+    const { renderer, r } = fake();
+    const alive = new Set<object>(), lists = new Map<unknown, { bindGroups: Set<object> }>();
+    Object.assign(r, { _bindings: { has: (g: object) => alive.has(g) } });
+    Object.assign(r._textures, { has: (t: unknown) => lists.has(t), get: (t: unknown) => lists.get(t) });
+    const first = WorldSlot.current(renderer), next = WorldSlot.open(renderer);
+    const paint = thing('paint'), gone = { of: 'town' }, here = { of: 'island' };
+    lists.set(paint, { bindGroups: new Set([gone, here]) });
+    r._textures.updateTexture(paint);
+    next.run(() => r._textures.updateTexture(paint));
+    alive.add(here);
+    next.adopt();
+    first.free();
+    expect([...lists.get(paint)!.bindGroups]).toEqual([here]);
   });
 });

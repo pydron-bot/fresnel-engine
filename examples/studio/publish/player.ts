@@ -1,3 +1,4 @@
+import {allItems} from '../logic/session';
 import { decodeAsset } from '../../../src/experimental/worldAssets';
 import { tileAt, tileKey } from '../../../src/experimental/worldTiles';
 import { hold } from '../touch/hold';
@@ -27,6 +28,13 @@ function failed(e: unknown) {
   cover.hidden = false;
   tag.textContent = 'COULD NOT PLAY';
   hint.textContent = e instanceof Error ? e.message : String(e);
+  // A srcdoc has no address to reload with ?backend=webgl. Its host can
+  // replace the entire frame, including a lost graphics device.
+  if (location.href === 'about:srcdoc') {
+    start.hidden = true;
+    hint.append(' Use Restart above the preview, or go back to download the game.');
+    return;
+  }
   start.hidden = false;
   const simpler = e !== GRAPHICS_LOST && !new URLSearchParams(location.search).has('backend');
   start.textContent = simpler ? 'Try WebGL 2' : 'Try again';
@@ -76,7 +84,7 @@ async function boot() {
   }
   let director: ReturnType<typeof createMission> | undefined;
   let blocked = false;
-  const finish = !mission && items.find((n) => n.parent === null && n.name === 'Finish');
+  let finish = !mission && items.find((n) => n.parent === null && n.name === 'Finish');
   const car = items.some((n) => n.parent === null && n.drive);
   tag.textContent = mission?.mission.title ?? (car ? 'TIME TRIAL' : 'ON FOOT');
   hint.textContent =
@@ -195,7 +203,7 @@ async function boot() {
   }
   offerResume();
   if(game.behaviors) {
-    const names = [...new Set(items.flatMap(n=>n.behavior?[n.behavior.name]:[]))];
+    const names = [...new Set(allItems(game.layout,game.stages).flatMap(n=>n.behavior?[n.behavior.name]:[]))];
     if(names.length) hint.append(document.createTextNode(' Start runs project behaviors · '+names.join(', ')));
   }
   start.onclick = () => begin();
@@ -204,6 +212,7 @@ async function boot() {
       playing = true;
       menu = false;
       from = undefined;
+      finish = !mission && items.find((n) => n.parent === null && n.name === 'Finish');
       cover.hidden = true;
       const score = 'tiles' in game.layout ? scores.get(tileKey(...tileAt(...game.layout.spawn))) : game.music;
       if (__STUDIO_MISSION__ && mission) {
@@ -220,7 +229,13 @@ async function boot() {
           end,
         });
       } else soundtrack(score);
-      if ((await view.start(score, update, game.layout, director, !!game.behaviors)) === undefined) return;
+      if ((await view.start(score, update, game.layout, director, !!game.behaviors,false,{
+        stages:game.stages,first:game.first,
+        entered(_name,scene){
+          from=undefined;
+          finish=nodes(scene).find(n=>n.parent===null && n.name==='Finish');
+        },
+      })) === undefined) return;
       director?.music(music);
       controls();
       if (game.hud)
@@ -228,7 +243,7 @@ async function boot() {
           state: { music, vibration },
           gamepad: false, // The game reads it, for the HUD as well.
           onPage: (page) => {
-            menu = page === 'menu';
+            menu = page !== 'hud';
             controls();
             view.pause(menu);
             // The HUD focuses its first button after onPage. Restore driving keys once that navigation finishes.
@@ -268,7 +283,8 @@ async function boot() {
     e.preventDefault();
   });
   window.addEventListener('keyup', (e) => moves[e.code] && view.key(moves[e.code], false));
-  start.focus();
+  // In a frame on somebody else's page (or in Studio's trial) the focus isn't ours before they have touched the game.
+  if (window.parent === window) start.focus();
   installable(cover);
 }
 void boot().catch(failed);

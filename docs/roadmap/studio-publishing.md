@@ -8,6 +8,21 @@ Open **Publish game**. Studio follows the start scene, tiled world, component sc
 
 The review shows the content size, how many files were left out and the final size with the player. Expand **Included files** to see the input paths and sizes. Presets from [extensions](studio-extensions.md) can add their own settings to that review.
 
+## Play before sending a link
+
+1. Open **Publish game**, choose a preset, then tap **Try on phone** on the download sheet. Everything stays in the browser.
+2. Tap **Play**. In the driving template, hold ↑ until the speed changes. Check that the speedometer, settings and steering buttons are visible together.
+3. Use **Rotate** while driving. The game keeps running as the view changes between 390 × 844 and 844 × 390 CSS pixels. Rotating the actual screen also changes the preview. Studio scales the frame down to fit, so check the physical size of touch targets on a real phone too.
+4. **Restart** loads a fresh copy at the title. **Back** closes the player and returns to the same download with the file list as you left it. To change a control or the starting scene, cancel the download, edit the project and publish again.
+
+The preview runs the exported player in an isolated frame. Single-file games use the prepared HTML. Web and installable games embed the same player, prepared data and preset settings in one page for this test. Studio keeps the original download intact. Any project behaviors start as they would in the downloaded game. The frame has no access to Studio storage and discards progress when closed.
+
+Check the actual hosted URL for loading paths, saved checkpoints, installation, offline use and device performance. A large game may need more memory to preview than to download. If graphics fail, use **Restart** above the frame or **Back** to get the files.
+
+To repeat the touch test from the engine checkout, run `node scripts/studio-rehearsal-smoke.mjs`. Set `ROADMAP_SHOTS` to a local directory for screenshots.
+
+## Choose a download format
+
 | Preset | Download | How to play |
 | --- | --- | --- |
 | Web page (`web`) | ZIP with HTML and a player script | Extract the files together and serve the folder at any depth. |
@@ -19,6 +34,35 @@ Use a separate folder per game. Keep all filenames unchanged. Serve JavaScript a
 To update an installable game, publish the same project again and replace the whole folder. A window that is open keeps the version it started with and says that an update is ready. The next launch opens it, with or without a network. Browsers know the installed game by its project. A copy of the project in a second folder of the same address counts as the same app, so make a new project for a different game.
 
 Models and recordings can come to 200 MB together. A phone gives up much earlier: Studio warns from 60 MB. Names and dialogue are displayed as text. [Behaviors](studio-behaviors.md) are project code. Publishing type-checks them and includes their compiled instructions.
+
+## Check the web files
+
+**Publish game** checks the finished files before offering the download. In project files,
+choose **More → Check web export** to inspect a ZIP or single HTML file again after a move
+or a transfer. Choose the playable download. The editable project ZIP belongs in Import ZIP.
+The check reads files locally and never starts the supplied player.
+
+Run the same check from a checkout on a ZIP, single HTML game or extracted folder.
+
+```sh
+node dist/cli.mjs preflight game.zip
+node dist/cli.mjs preflight game.html
+node dist/cli.mjs preflight ./game --json
+```
+
+A clean JSON result is `[]`. Each finding gives a level, path and repair advice. Errors give
+exit code 1 and block a new export. Warnings allow publishing. If Studio finds a misplaced
+player, put `index.html` and `player.js` together at the root of the ZIP, matching case.
+For an installable game, keep its manifest, icons and worker from the same export.
+For a texture warning, resize the source PNG, JPEG or WebP and re-export its model.
+The 2048 pixel long-edge threshold is a phone recommendation.
+
+The checker understands the markup emitted by Studio. It checks paths, player placement,
+game data, embedded GLB images and app files. It reads image headers, so a damaged image
+with an intact header can still pass. It cannot check a host’s redirects, headers, offline
+cache, script behavior or frame rate. Try the published URL on a phone. Rechecking a file
+or folder is limited to 384 MiB, including uncompressed ZIP contents. Use the desktop CLI
+for large games.
 
 ## Command line and CI
 

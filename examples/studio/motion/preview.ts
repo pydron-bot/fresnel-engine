@@ -12,8 +12,9 @@ import {
 } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { person } from './actor';
-import { button, make } from '../project/sheet';
-import { stance, motions, type Layer, type Link, type MotionFile } from './document';
+import { fitPreview } from './rigPreview';
+import { button, make, pickFile } from '../project/sheet';
+import { stance, motions, isPlane, type Layer, type Link, type MotionFile } from './document';
 
 /** Pause, orbit or scrub. Seeking restores the same pose and replays fixed ticks up to the selected time. */
 export function preview(root: HTMLElement) {
@@ -65,6 +66,52 @@ export function preview(root: HTMLElement) {
   camera.position.set(2, 1.48, 2.8);
   controls.update();
   let actor: ReturnType<typeof person> | undefined;
+  let reference: Awaited<ReturnType<typeof fitPreview>> | undefined;
+  let closed = false;
+  const picker = make('select', '', 'motionRig');
+  picker.setAttribute('aria-label', 'Preview character');
+  picker.add(new Option('Studio', 'studio'));
+  picker.add(new Option('Curbside', 'curbside'));
+  picker.add(new Option('Ella · GLB…', 'ella'));
+  root.append(picker);
+  let current = 'studio';
+  picker.onchange = async () => {
+    const next = picker.value;
+    picker.disabled = true;
+    try {
+      let rig: typeof reference;
+      if (next === 'curbside') {
+        const response = await fetch(new URL('../assets/curbside/player.glb', document.baseURI));
+        if (!response.ok) throw Error('Curbside player is unavailable.');
+        rig = await fitPreview(await response.arrayBuffer(), true);
+      } else if (next === 'ella') {
+        const file = await pickFile('.glb');
+        if (!file) return;
+        if (file.size > 16 * 1024 * 1024) throw Error('Choose a rig under 16 MiB.');
+        rig = await fitPreview(await file.arrayBuffer());
+      }
+      if (closed) {
+        rig?.dispose();
+        return;
+      }
+      reference?.dispose();
+      reference = rig;
+      current = next;
+      if (rig) scene.add(rig.model);
+      const scale = rig?.scale ?? 1;
+      chair.scale.setScalar(scale);
+      chair.position.set(0, 0.425 * scale, -stance * scale);
+      controls.target.y = next === 'ella' ? 0.64 : 0.87;
+      controls.update();
+      show();
+    } catch (error) {
+      state.textContent = error instanceof Error ? error.message : String(error);
+      running(false);
+    } finally {
+      picker.value = current;
+      picker.disabled = false;
+    }
+  };
   let time = 0,
     frames = 180,
     playing = true,
@@ -81,22 +128,32 @@ export function preview(root: HTMLElement) {
     toggle.textContent = on ? 'Pause' : 'Play';
     toggle.setAttribute('aria-label', toggle.textContent + ' preview');
   }
+  let audition: Record<string, number> = {};
   function seek(frame: number) {
     if (!actor) return;
     if (frame <= time) {
       restore();
       time = 0;
     }
+    for (const [name, v] of Object.entries(audition)) actor.set(name, v);
     while (time < frame) {
       if (time === 30) changed();
       actor.step(1 / 60);
       time++;
     }
+    show();
+  }
+  function show() {
+    if (!actor) return;
     // Walk in place so an arbitrarily long stride stays in the shot.
     actor.model.position.set(0, 0, 0);
+    actor.model.visible = !reference;
+    reference?.pose(actor.model);
     const view = actor.animator.inspect().find((v) => v.layer === layer)!;
     state.textContent =
-      view.state + ' · ' + view.motions.map((v) => v.name + ' ' + Math.round(v.weight * 100) + '%').join(' + ');
+      view.state +
+      ' · ' +
+      view.motions.map((v) => v.name + ' ' + Math.round(v.weight * 100) + '%').join(' + ');
     chair.visible = view.motions.some((m) => ['Sit down', 'Stand up', 'Seated'].includes(m.name));
     now.textContent = (time / 60).toFixed(2) + ' s';
     scrub.value = String(time);
@@ -140,7 +197,16 @@ export function preview(root: HTMLElement) {
   resize.observe(mount);
   raf = requestAnimationFrame(draw);
   return {
+    sample(values: Record<string, number>) {
+      audition = values;
+      if (actor) {
+        for (const [key, v] of Object.entries(values)) actor.set(key, v);
+        actor.step(0);
+        show();
+      }
+    },
     load(file: MotionFile, l: Layer, selected: string, edge?: Link) {
+      audition = {};
       actor?.dispose();
       // Isolate this link so another condition cannot send the preview elsewhere.
       // Keep the other layers running, with the original document untouched.
@@ -152,6 +218,13 @@ export function preview(root: HTMLElement) {
               transitions: edge ? [{ ...edge, from: selected }] : [],
             },
       );
+      const source = l.states[selected].motion;
+      if (!edge && source && typeof source !== 'string' && isPlane(source)) {
+        // The pad shows the exact mixed pose, including while paused at zero.
+        const copy = layers.find((v) => v.name === l.name)!;
+        const direct = { ...source, follow: 0 };
+        copy.states = { ...copy.states, [selected]: { ...l.states[selected], motion: direct } };
+      }
       actor = person({ ...file, layers });
       scene.add(actor.model);
       const { body, animator } = actor;
@@ -160,7 +233,11 @@ export function preview(root: HTMLElement) {
       expected = edge?.to ?? s.next ?? '';
       title.textContent = layer + '  /  ' + selected + (expected ? ' → ' + expected : '');
       const fade = edge?.fade ?? s.fade ?? 0.2;
-      const begin = edge ? 0.5 : s.next && typeof s.motion === 'string' ? motions(file).get(s.motion).duration : 0;
+      const begin = edge
+        ? 0.5
+        : s.next && typeof s.motion === 'string'
+          ? motions(file).get(s.motion).duration
+          : 0;
       frames = Math.max(180, Math.ceil((begin + Math.min(10, fade) + 1) * 60));
       scrub.max = String(frames);
       rail.style.setProperty('--start', (100 * begin * 60) / frames + '%');
@@ -196,6 +273,8 @@ export function preview(root: HTMLElement) {
       running(true);
     },
     dispose() {
+      closed = true;
+      reference?.dispose();
       cancelAnimationFrame(raf);
       resize.disconnect();
       actor?.dispose();
