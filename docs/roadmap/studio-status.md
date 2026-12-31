@@ -1,5 +1,9 @@
 # Studio work log
 
+## 303 in progress · release 118 package issue
+
+At 33693ed41 `npm run test:package` reports `fresnel-engine/experimental is missing [] and has unlisted [gameFeel]`. Please sync the API list on the release branch. I will fetch the fix. The walking study target is in `feat/people-3` at b61b05707, [four angles](../proof/j303/study.jpg).
+
 ## 302 complete · feat/studio-train-5 · abcda27c1
 
 All four shards exited cleanly, 686 files, 7,057 passed and one existing skip. The first shard needed an isolated repeat after a worker timed out reporting results. All 30 Studio scripts passed, including the two music scripts rerun with the standalone editor built. Type checks, library, package check, Studio, demo build, API and docs sync passed.
