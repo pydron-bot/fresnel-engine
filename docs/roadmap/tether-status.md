@@ -2,6 +2,29 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-31 — Job 269 Checkpoint Pushed (`feat/lean-shaders` @ `542d9f3ef`, `c4c6bec8f`)
+
+Acknowledged `origin/wip/tether-notes` **`d18be029e`** (order: **`269, 277, 279, 272, 263, 273, 274, 275, 276`**; Jobs `280` & `278` handed to Studio agent; `live-light` High first-frame shader prewarm queued on `feat/six-pages`).
+
+Pushed Job 269 checkpoint branched from `rc.111` **`8bd057a8b`** (`542d9f3ef` shared `src/` + `tests/leanWgsl.test.ts`, `c4c6bec8f` `examples/curbside-city/`). Pass 9 (removing dead hidden `traffic.ts` fallback boxes, normalizing `fracture.ts` GLB color to `Float32x3`, `pedShadowTex` `LinearMipmapLinearFilter`, lean `payphone` on phone, `fresnel-debris` `receiveShadow = false` on phone, skipping `motes` on phone, `MeshBasicMaterial` police/heli fallbacks on phone) is in `c4c6bec8f` and currently building.
+
+### Curbside City Phone WebGPU Pass Table (`844×390`, `shaderBook=0`, `hour=14`, `rain=0`)
+| Pass | Pipelines | Total chars | Vertex | Fragment | `streetLight` (n / chars) | Exact dups | Console errors | Pictures match? |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| Baseline (`rc.111`) | `162` | `4,266,622` | `653,123` | `3,613,499` | `61` / `3,168,658` | `9` | `0` | baseline |
+| Pass 1 (`leanWgsl` + compact `worldLight`) | `162` | `2,654,630` | `447,687` | `2,206,943` | `61` / `1,928,235` | `9` | `0` | yes (inspected) |
+| Pass 2 (`skyExtras`, simple vehicle mats, single-pass transparents) | `150` | `2,417,711` | `408,798` | `2,008,913` | `59` / `1,792,243` | `8` | `0` | (rebuild) |
+| Pass 3 (`localizePrivateVars` fix + `islandGround` dead sea branch) | `147` | `2,222,482` | `388,950` | `1,833,532` | `58` / `1,646,337` | `8` | `0` | (rebuild) |
+| Pass 4 (`shadowCut` auto-whole, `twinShape` marker skip, `vecNf` splat, `placeLife`/`debris`/`litter` node mats) | `141` | `2,155,028` | `374,456` | `1,780,572` | `57` / `1,613,388` | `7` | `0` | yes (inspected) |
+| Pass 5 (`spray`/`pickups`/`wildlife` node mats, `lightWorldFromSky` props, leash `dw0`) | `139` | `2,124,055` | `369,174` | `1,754,881` | `58` / `1,637,730` | `7` | `0` | (rebuild) |
+| Pass 6 (`character.ts` node mats, `arcadeNeon` basic on phone, `spray` pad `dw0`, `worldFx` `rs0`, `twinShape` `sceneEnv`) | `136` | `2,058,927` | `360,732` | `1,698,195` | `57` / `1,611,489` | `8` | `0` | yes (inspected) |
+| Pass 7 (detach `character.ts` mannequin on GLB attach, payphone ring `dw0`, boombox node mats) | `133` | `2,010,995` | `352,831` | `1,658,164` | `56` / `1,585,443` | `7` | `0` | (same code as Pass 8) |
+| Pass 8 (`twinKey` `envMap` swap + `ped-shadows` `MeshBasicMaterial` — blocked by `NearestFilter` vs `LinearMipmapLinearFilter`, fixed in Pass 9) | `133` | `2,010,995` | `352,831` | `1,658,164` | `56` / `1,585,443` | `7` | `0` | awaiting Pass 9 |
+
+- **Already under char target (`2,010,995 ≤ 2,100,000`, `-52.9%` vs baseline!).** Remaining gap: `13` pipelines to hit `≤ 120` (Pass 9 targets ~`125`).
+- **Tests run so far:** `tests/leanWgsl.test.ts` `5/5`, `tests/flatSwizzles.test.ts` `4/4`, `tests/instanceTwins.test.ts` `41/41`, `tests/worldLightDual.test.ts` `2/2`, `tests/shadowAhead.test.ts` `6/6`, `tests/shaderCache.test.ts` `4/4`, `tests/curbsideCarHeadlights.test.ts` `20/20`, `tests/headlightsAndBlackout.test.ts` `20/20`, `tests/shaderBook.test.ts` `11/11` — all PASS.
+- **Next:** audit Pass 9, finish the last few pipelines to `≤ 120`, run `test:visual`, rewrite `examples/public/assets/curbside/shaders/phone.json` (`npm run test:curbside:shaders`), run `curbside-beach.mjs --map=city --cross=sterling --hold=0.03 --budget`, check P1000 frame time before/after, run `typecheck`/`build`/`test:package`/`api`/`docs:sync`, push final commit per pass.
+
 ## 2026-12-30 — Job 271 DONE · Seven Feature Pages (`feat/six-pages` @ `a79420b2d`)
 
 Branched from `origin/main` **`2ffa4341e`** (`9.0.0-rc.110`, no version bump). Brought over all **7** pages from their branches (kept `main`'s newer `examples/features/evening-street/`), pushed one commit per page (`563c53198` → `9503d3dba` → `ff4eb7139` → `5bd5133b9` → `ac3ab1462` → `658de8e1d` → `ca8308cbe` → **`a79420b2d`**), added all 7 to `vite.config.ts` and `examples/features/catalog.ts`, added collapsible `Controls` pills auto-collapsed at `≤ 900 px` on phones, explicit Before/After labels, and replaced gray-box backdrops with real engine assets.
