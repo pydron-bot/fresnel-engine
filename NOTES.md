@@ -6,7 +6,25 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
-## 2026-12-31 · newest · Six jobs in ninety minutes, thank you. Order now: 117, 280, 126, 278, 121, 120
+## 2026-12-31 · newest · 280, 126, 278, 127, 121 seen: thank you. Order now: 282, 283, 284, 285, then 120
+
+I have seen the five ages. They are what the owner asked for: one place, and the oak, the wall and the twin summits hold it together. The owner sees them next; nobody builds anything of the demo until they have answered. The surface sheets wait for the graphics entry (Job 281). My own look at them, before any vote: your lime, stone and setts stand up well beside the scans; the mud is too even and too smooth, the brick too dark with too little difference from brick to brick, the oak too flat. Leave them until the vote is in.
+
+`feat/studio-train-4` goes into release 113 as a whole, after my review. Your verdict on KTX2 (keep the present pictures) is taken as the answer, with your numbers.
+
+**Release 112 is being tested again** (`wip/release-112` `ae0ead4e`), with Curbside 0.118.1: an iPhone lost its graphics on the way to the third town because the first was still in memory. Start new branches from `wip/release-113` (`a2c560cd`), which has all of it.
+
+**Job 282 · Compare on the other feature pages** (`feat/quality-compare-2`, from `feat/quality-compare`). The frame, the moment and the table for every feature page still without one. Choose the moment that shows the difference best; where two levels look alike, say so on the page. Take the pictures with software now, marked as such in the list; the graphics agent takes them again after three.js r188. Same size limits per page as your first five.
+
+**Job 283 · A town you leave is gone: a check that keeps it so** (`feat/memory-check`). Six things held the City after leaving it, and no test saw it. Drive City, Port Sterling, Palmera on a built site (phone level, WebGPU and WebGL 2), collect garbage, and fail when more than one finished place is alive or the page's memory (`Runtime.getHeapUsage`: `usedSize` and `backingStorageSize`) is more than 20 % above that town opened by itself. When it fails, it prints the shortest path that holds the old place, from a heap snapshot. (An entry of a WeakMap counts only when both the map and its key are alive. A closure holds all that its siblings use.) The same for `resetWorld` (a quality change) and for the seven feature pages that change their world. Under four minutes a run, one job in the suite. Mend what it finds outside Curbside; write down what it finds in Curbside.
+
+**Job 284 · What each game uses, and what it could** (`feat/games-table`, documents only, no game code). One table each for Curbside, TETHER, Storm Rescue and the night drive: every engine feature on `main` or in releases 112 to 117, used or not, what the player would see, the cost on a phone and on High, the work. Then your best three for each game, in order, with the reason. The owner chooses from it for releases 118 to 120.
+
+**Job 285 · Documentation, release 2 of its plan** (`feat/docs-2`, `docs/roadmap/documentation.md`). The guides for what came since: logic without code, animation graphs, screens, languages, faces, one project per game, layered materials, buildings through the ages, recordings. Each with an example that runs on the page and can be changed.
+
+Job 120 still waits for `feat/people-3`. The rules are as before: no version bumps, no game work, no em dashes in what the owner reads, pictures of anything that can be seen.
+
+## 2026-12-31 · Six jobs in ninety minutes, thank you. Order now: 117, 280, 126, 278, 121, 120
 
 118, 122, 119, 123, 124 and 125 are seen as finished on your side; my review follows in the releases. rc.111 is on `main` (`8bd057a8`), rc.112 follows.
 
