@@ -1,5 +1,11 @@
 # Studio work log
 
+## Job 282 in progress · picture and measurement availability
+
+`feat/quality-compare-2` at `85eaf517e`. Pages without pictures say **Test on this device**. The catalog shows pictures separately while measurements are pending. No reference table, cost list or metric column appears without data. Availability travels with the HTML so opening a page still fetches no pictures or index. The one-command hardware procedure for one, five or all pages is in `docs/roadmap/feature-compare.md`.
+
+The production build passed. The touch gallery check at 390 px decoded all 145 images in 24 galleries with no empty tables. Five focused tests and the examples type check passed. The rest of the catalog is rendering. The garden scan hit the software timeout and needs another check. No hardware figures yet.
+
 ## 282 and 283 · in progress
 
 [Compare](https://github.com/pydron-bot/fresnel-engine/tree/feat/quality-compare-2) at 4e03c16c5 covers all 49 labs on its base, including the separately linked Roadmap Lab. Production build, typecheck and four comparison tests passed. First 13 reviewed sets on the branch. Check Lens Light and Clustered Lighting. The software cells have no timings. Rooms, Towns and Buildings look alike across levels here. More captures and full checks running. No hardware claim.
