@@ -10,7 +10,8 @@
  *  - Only renames `nodeVar\d+`, `nodeConst\d+`, and `nodeUniform\d+` when no matching `_v\d+`/`_c\d+`/`_u\d+`
  *    identifier already appears in the shader (or its paired stage: `vertexShader` and `fragmentShader` are
  *    scanned together so shared uniform struct member names stay identical).
- *  - Preserves `diagnostic(...)` directives and avoids merging `- -` into `--`.
+ *  - Preserves `diagnostic(...)` directives and never joins two signs into another: not `- -`, `> =` or `/ *`.
+ *  - A shortened number is the same 32-bit float.
  *  - Uses standard WGSL 1.0 shorthand aliases (`vec2f`, `vec3f`, `vec4f`, `mat2x2f`, `mat3x3f`, `mat4x4f`).
  *  - Idempotent; runs after `stableShaders` and `flatSwizzles` inside `WGSLNodeBuilder.prototype.buildCode`.
  */
@@ -36,12 +37,16 @@ const TYPE_ALIASES: ReadonlyArray<readonly [RegExp, string]> = [
 const FLOAT_LONG_RE = /\b(\d+\.\d{7,})\b/g;
 const PRIV_VAR_DECL_RE = /^var<private> ?([A-Za-z_]\w*):([^;]+);$/;
 
-/** Trim overly long decimal float literals (f32 has ~7 significant digits). */
+/** The fewest digits that are still the same 32-bit number: rounding any further would move noise made with `sin(x) * 43758.5453`. */
 function trimFloat(m: string): string {
   const n = Number(m);
   if (!Number.isFinite(n)) return m;
-  const s = n.toPrecision(6);
-  if (s.includes('e') || s.includes('E')) return m;
+  let s = '';
+  for (let digits = 6; digits <= 9; digits++) {
+    s = n.toPrecision(digits);
+    if (Math.fround(Number(s)) === Math.fround(n)) break;
+  }
+  if (s.includes('e') || Math.fround(Number(s)) !== Math.fround(n)) return m;
   const trimmed = s.replace(/(\.\d*?[1-9])0+$/, '$1').replace(/\.0+$/, '.0');
   return trimmed.length < m.length ? trimmed : m;
 }
@@ -106,7 +111,9 @@ export function compactWgsl(
 
   // Remove redundant spaces around punctuation/operators while keeping `- -` separate (WGSL forbids `--`).
   out = out.replace(/[ \t]+/g, ' ');
-  out = out.replace(/ ?([,;(){}[\]=*/<>!&|:+]) ?/g, '$1');
+  // `vec3<f32> = x` keeps its space (else a reader has to split `>=`), and so does `a / *p` (else a comment begins).
+  out = out.replace(/> = ?/g, '>\u0001=').replace(/\/ \*/g, '/\u0001*');
+  out = out.replace(/ ?([,;(){}[\]=*/<>!&|:+]) ?/g, '$1').replace(/\u0001/g, ' ');
   out = out.replace(/([^-\s]) - ([^-\s])/g, '$1-$2');
   out = out.replace(/ ?-> ?/g, '->');
   out = out.replace(/--/g, '- -');

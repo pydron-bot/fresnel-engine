@@ -80,8 +80,24 @@ describe('compactWgsl', () => {
   it('trims overly long decimal float literals without touching scientific notation or short literals', () => {
     const src = 'let a = 0.31830988618; let b = 1.25; let c = 1.23456789e-5;';
     const out = compactWgsl(src);
-    expect(out).toContain('let a=0.31831;');
+    expect(out).toContain('let a=0.318309886;');
     expect(out).toContain('let b=1.25;');
     expect(out).toContain('1.23456789e-5');
+  });
+
+  it('keeps every number the same 32-bit float', () => {
+    for (const n of ['43758.5453123', '0.15915494309189535', '0.30000000000000004', '12.98980001', '3.141592653589793', '0.3333333333333333', '1.0000001192']) {
+      const out = compactWgsl(`let a = ${n};`).slice(6, -1);
+      expect(Math.fround(Number(out)), n).toBe(Math.fround(Number(n)));
+      expect(out.length).toBeLessThanOrEqual(n.length);
+    }
+  });
+
+  it('joins no two signs into another', () => {
+    const out = compactWgsl('let a : array<f32, 3> = b;\nlet c = d / *p;\nif (e >= f) { g(); }');
+    expect(out).toContain('array<f32,3> =b');
+    expect(out).toContain('d/ *p');
+    expect(out).toContain('e>=f');
+    expect(compactWgsl(out)).toBe(out);
   });
 });

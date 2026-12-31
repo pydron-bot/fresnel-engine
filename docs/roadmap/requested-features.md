@@ -10,21 +10,21 @@ The one list of what the owner asked of the engine, and where it stands. Checked
 | --- | --- | --- | --- | --- |
 | Tapping fast doesn't zoom, everywhere | rc.111 and exported players in Studio train 4 | Owner confirmed the main fix. Review the offline player guard | – | 111 |
 | Curbside's stutter on the way to the next town | rc.111 | A report from the owner's phone | – | 111 |
-| Curbside's long first start on a phone | `feat/lean-shaders` | Half the shader code, the same picture | Graphics | 113 |
-| Ten features beside Unreal, Unity and Godot: logic without code, animation graphs, screens, languages, faces, smaller files, recordings, motion matching | `wip/release-112` | Review; very dense scenery is the tenth, below | Main | 112 |
-| Detail that follows speed, loading ahead | `wip/release-112` | Review; variable shading isn't offered by browsers | Main | 112 |
-| A road between two towns without a cut | `wip/release-112` | Review | Main | 112 |
-| Rigged animals in Studio, checks before publishing | `wip/release-112` | Review | Main | 112 |
+| Curbside's long first start on a phone | `wip/release-113`: 120 kinds of drawing instead of 162, 1.8 million characters instead of 4.3 | A report from the owner's phone | – | 113 |
+| Ten features beside Unreal, Unity and Godot: logic without code, animation graphs, screens, languages, faces, smaller files, recordings, motion matching | rc.112 | Live; very dense scenery is the tenth, below | – | 112 |
+| Detail that follows speed, loading ahead | rc.112 | Live; variable shading isn't offered by browsers | – | 112 |
+| A road between two towns without a cut | rc.112 | Live | – | 112 |
+| Rigged animals in Studio, checks before publishing | rc.112 | Live | – | 112 |
 | A place that lives by ear | [Studio train 4](sound-complete.md) | Weather, creatures and footsteps. Review | Studio | 113 |
 | A mix that listens, ears that can be hurt | [Studio train 4](sound-complete.md) | Mix limits, listening and ringing. Review | Studio | 113 |
 | Rooms you can hear | [Studio train 4](sound-complete.md) | Rooms and effects. Review | Studio | 113 |
 | Things that sound like what they are | [Studio train 4](sound-complete.md) | Impact and scrape. Review | Studio | 113 |
 | Curbside on the sound desk: radio in a tunnel, streets that answer | [Studio train 4](sound-complete.md) | Tunnel radio and street response. Review | Studio | 113 |
-| One project for a whole game | [Studio train 4](studio-project-game.md) | Play and publish both games. Review | Studio | 114 |
-| People on the street who think for themselves (after a video on how pedestrians work in big city games) | [Studio train 4](street-minds.md) | Street decisions and gestures. Owner to decide about Curbside. Review | Studio | 115 |
-| Buildings through the ages (after Meadow through time) | [Studio train 4](building-ages.md) | Period, type, upkeep and repairs. Review | Studio | 116 |
-| Layered materials | [Studio train 4](layered-materials.md) | Masks and painted layers in the editor. Review | Studio | 116 |
-| Playing together | [Studio train 4](together-phones.md) | Beacon Run on Studio home. Test two physical phones on Wi-Fi. Internet relay awaits a decision. Review | Studio | 114 |
+| One project for a whole game | [Studio train 4](studio-project-game.md) | Play and publish both games. Review | Studio | 113 |
+| People on the street who think for themselves (after a video on how pedestrians work in big city games) | [Studio train 4](street-minds.md) | Street decisions and gestures. Owner to decide about Curbside. Review | Studio | 113 |
+| Buildings through the ages (after Meadow through time) | [Studio train 4](building-ages.md) | Period, type, upkeep and repairs. Review | Studio | 113 |
+| Layered materials | [Studio train 4](layered-materials.md) | Masks and painted layers in the editor. Review | Studio | 113 |
+| Playing together | [Studio train 4](together-phones.md) | Beacon Run on Studio home. Test two physical phones on Wi-Fi. Internet relay awaits a decision. Review | Studio | 113 |
 
 ## Built, never brought in
 
