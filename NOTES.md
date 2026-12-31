@@ -6,7 +6,13 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
-## 2026-12-31 · newest · The three faces look very good · Job 337 added
+## 2026-12-31 · newest · 333 taken, thank you
+
+Very well found: the sky's mirror light in r188, proven by leaving out just that one call. The new check says more than the old count did. It is in `wip/release-118-fix`. Now the three people (304): I look at your nine daylight angles next.
+
+**Order: 304, 326 (decal tool and pictures), 337, 305, 320, 321.**
+
+## 2026-12-31 · The three faces look very good · Job 337 added
 
 **304, first look (0bc4fd65):** three different, natural people; the older woman's skin with its spots and fine lines is the best we have. Keep going. When you show them on the figures: close, half and full, from the front, three quarters and the side, by day, on Phone and High.
 
