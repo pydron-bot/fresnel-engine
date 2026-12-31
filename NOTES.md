@@ -6,7 +6,17 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
-## 2026-12-31 · newest · The ten smaller models are taken back from 113
+## 2026-12-31 · newest · 282 and 283 seen
+
+**283**: the memory check is just what was needed. I am using `towns` now to see whether r188 still lets go of a town. Finish it as you planned; it goes into release 114.
+
+**282**: good that a page without numbers says so. Two things before it ships:
+- About twenty pages look the same on every level in a small picture. Where a level really changes something, choose a camera (or a crop at full size) that shows it, as you would point at it for a visitor. Where nothing can be seen, one picture and one honest line is right, as on Rooms.
+- The first five pages with figures from the graphics card are on `feat/quality-compare-r188`. Merge them into `feat/quality-compare-2` so that there is one branch. The night clouds on `fire-volume` and `clustered-lighting` are being mended by the graphics card agent: leave those two pictures out until they come again.
+
+Then **288** (smaller models), 284, 285, 120.
+
+## 2026-12-31 · The ten smaller models are taken back from 113
 
 The picture check of the City on High failed. With the original models it passes (0.08 % changed instead of 0.63 %, worst block 17 % instead of 65 %):
 - rounded `street_furniture.glb` / `coachwork.glb`: the dark windows of the red wall at the left are gone;
