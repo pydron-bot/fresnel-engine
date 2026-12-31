@@ -4,8 +4,6 @@ import { DONE_KEY, KINDS, cutShort, runs, size, told, type Kind, type Run } from
 const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
 const store = localStorage;
 let now: Filling | null = null;
-/** The name of what held the pictures last. */
-let drawn = '';
 
 const app = matchMedia('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone === true;
 
@@ -30,8 +28,8 @@ function news(run: Run | null): void {
 function report(): string {
   return [
     `Memory test, Fresnel Engine ${import.meta.env.VITE_APP_VERSION}`,
-    ...runs(store).map((r) => `${KINDS[r.kind]}: ${told(r)}${r.asked && ['closed', 'refused', 'lost'].includes(r.end ?? '') ? ` (asking for ${size(r.asked)} more)` : ''}, ${new Date(r.at).toISOString().slice(0, 16)}Z`),
-    `${app ? 'Home Screen' : 'Browser'}, ${screen.width}x${screen.height} at ${devicePixelRatio}${drawn ? `, ${drawn}` : ''}`,
+    ...runs(store).map((r) => `${KINDS[r.kind]}${r.api ? `, ${r.api}` : ''}: ${told(r)}${r.asked && ['closed', 'refused', 'lost'].includes(r.end ?? '') ? ` (asking for ${size(r.asked)} more)` : ''}, ${new Date(r.at).toISOString().slice(0, 16)}Z`),
+    `${app ? 'Home Screen' : 'Browser'}, ${screen.width}x${screen.height} at ${devicePixelRatio}`,
     navigator.userAgent,
   ].join('\n');
 }
@@ -46,7 +44,6 @@ function begin(kind: Kind): void {
   document.body.dataset.running = '1';
   $('kind').textContent = KINDS[kind];
   now = new Filling(kind, store, (run) => {
-    drawn = now?.graphics?.name ?? drawn;
     now = null;
     delete document.body.dataset.running;
     news(run);

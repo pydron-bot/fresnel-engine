@@ -120,6 +120,7 @@ export class Filling {
     const { run } = this;
     note(this.store, run);
     if (run.kind !== 'page') this.graphics = (await webgpu()) ?? webgl();
+    run.api = this.graphics?.name;
     if (run.kind !== 'page' && !this.graphics) return this.stop('refused');
     for (let step = 1; !this.over; step++) {
       if (document.visibilityState === 'hidden') {

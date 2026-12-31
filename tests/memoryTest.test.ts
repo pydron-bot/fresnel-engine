@@ -11,10 +11,11 @@ describe('what a memory test leaves behind', () => {
   it('a page closed without a word: the next visit says how far it got, once', () => {
     const s = store();
     note(s, run(640));
-    note(s, run(672));
+    note(s, run(672, { api: 'WebGPU' }));
     expect(told(cutShort(s)!)).toBe('The browser closed the page after 672 MB');
     expect(cutShort(s)).toBeNull();
     expect(runs(s)).toHaveLength(1);
+    expect(runs(s)[0].api).toBe('WebGPU');
   });
 
   it('closed while nobody saw it is no result', () => {

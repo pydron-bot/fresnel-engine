@@ -8,6 +8,8 @@ export interface Run {
   held: number;
   asked: number;
   at: number;
+  /** What held the pictures. */
+  api?: string;
   end?: Ending;
   /** Not seen just now: the test rests. */
   away?: boolean;
@@ -36,7 +38,7 @@ export const runs = (store: Store): Run[] => {
 export const note = (store: Store, run: Run): void => store.setItem(NOW_KEY, JSON.stringify(run));
 
 export function finish(store: Store, run: Run, end: Ending): Run {
-  const done: Run = { kind: run.kind, held: run.held, asked: run.asked, at: run.at, end };
+  const done: Run = { kind: run.kind, held: run.held, asked: run.asked, at: run.at, api: run.api, end };
   store.setItem(DONE_KEY, JSON.stringify([done, ...runs(store)].slice(0, KEPT)));
   store.removeItem(NOW_KEY);
   return done;
