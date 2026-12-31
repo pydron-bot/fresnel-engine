@@ -1,0 +1,85 @@
+import { Filling, top } from './fill';
+import { DONE_KEY, KINDS, cutShort, runs, size, told, type Kind, type Run } from './runs';
+
+const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
+const store = localStorage;
+let now: Filling | null = null;
+/** The name of what held the pictures last. */
+let drawn = '';
+
+const app = matchMedia('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone === true;
+
+function list(): void {
+  const all = runs(store);
+  $('results').hidden = !all.length;
+  $('list').replaceChildren(...all.map((r) => {
+    const li = document.createElement('li'), b = document.createElement('b'), t = document.createElement('span');
+    b.textContent = KINDS[r.kind];
+    t.textContent = told(r);
+    li.append(b, t);
+    li.dataset.end = r.end;
+    return li;
+  }));
+}
+
+function news(run: Run | null): void {
+  $('news').hidden = !run;
+  if (run) $('news').textContent = `${KINDS[run.kind]}: ${told(run)}.`;
+}
+
+function report(): string {
+  return [
+    `Memory test, Fresnel Engine ${import.meta.env.VITE_APP_VERSION}`,
+    ...runs(store).map((r) => `${KINDS[r.kind]}: ${told(r)}${r.asked && ['closed', 'refused', 'lost'].includes(r.end ?? '') ? ` (asking for ${size(r.asked)} more)` : ''}, ${new Date(r.at).toISOString().slice(0, 16)}Z`),
+    `${app ? 'Home Screen' : 'Browser'}, ${screen.width}x${screen.height} at ${devicePixelRatio}${drawn ? `, ${drawn}` : ''}`,
+    navigator.userAgent,
+  ].join('\n');
+}
+
+function show(run: Run): void {
+  $('held').textContent = size(run.held);
+  $('bar').style.width = `${Math.min(100, (run.held / top()) * 100)}%`;
+}
+
+function begin(kind: Kind): void {
+  news(null);
+  document.body.dataset.running = '1';
+  $('kind').textContent = KINDS[kind];
+  now = new Filling(kind, store, (run) => {
+    drawn = now?.graphics?.name ?? drawn;
+    now = null;
+    delete document.body.dataset.running;
+    news(run);
+    list();
+  });
+  show(now.run);
+  void now.go(show);
+}
+
+for (const b of document.querySelectorAll<HTMLButtonElement>('[data-kind]')) b.addEventListener('click', () => !now && begin(b.dataset.kind as Kind));
+$('stop').addEventListener('click', () => now?.stop('stopped'));
+$('copy').addEventListener('click', async () => {
+  const text = report(), area = $<HTMLTextAreaElement>('text');
+  try {
+    await navigator.clipboard.writeText(text);
+    $('copy').textContent = 'Copied';
+    setTimeout(() => ($('copy').textContent = 'Copy the results'), 2000);
+  } catch {
+    // (No clipboard: the text itself, to be copied by hand.)
+    area.hidden = false;
+    area.value = text;
+    area.select();
+  }
+});
+$('clear').addEventListener('click', () => {
+  store.removeItem(DONE_KEY);
+  news(null);
+  list();
+});
+document.addEventListener('visibilitychange', () => now?.seen(document.visibilityState !== 'hidden'));
+// Left the ordinary way: that is said, being closed isn't.
+addEventListener('pagehide', () => now?.stop('left'));
+
+$('top').textContent = size(top());
+news(cutShort(store));
+list();

@@ -10,6 +10,7 @@ The one list of what the owner asked of the engine, and where it stands. Checked
 | --- | --- | --- | --- | --- |
 | Tapping fast doesn't zoom, everywhere | rc.111 and exported players in Studio train 4 | Owner confirmed the main fix. Review the offline player guard | – | 111 |
 | Curbside closes on an iPhone on the way to the third town | rc.114, Curbside 0.119.1: one town in memory at a time, and play goes on where it was if the phone closes the page | The owner's drive, City to Port Sterling to a third town | – | 114 |
+| How much memory an iPhone's browser gives a game (asked for on December 31) | rc.115: [Memory test](https://deeek.org/fresnel-engine/memory-test/index.html) | The owner's results, in the browser and from the Home Screen. Then a budget for bigger games | – | 115 |
 | Curbside's stutter on the way to the next town | rc.111 | A report from the owner's phone | – | 111 |
 | Curbside's long first start on a phone | `wip/release-113`: 120 kinds of drawing instead of 162, 1.8 million characters instead of 4.3 | A report from the owner's phone | – | 113 |
 | Ten features beside Unreal, Unity and Godot: logic without code, animation graphs, screens, languages, faces, smaller files, recordings, motion matching | rc.112 | Live; very dense scenery is the tenth, below | – | 112 |
@@ -31,26 +32,26 @@ The one list of what the owner asked of the engine, and where it stands. Checked
 
 | Asked for | Branch | What is left | Who | Release |
 | --- | --- | --- | --- | --- |
-| Pages for what is on `main` without one: live light, a shadow for every light, windows to elsewhere, glass, surfaces with real depth, time leaves marks, a camera with a hand behind it | `feat/live-light`, `many-shadows`, `portals`, `glass`, `deep-surfaces`, `weathering`, `film-camera` | A page each that is good within ten seconds, a phone's form | Graphics | 115 |
-| A measured body (Meta's MHR) | `feat/measured-body` | Join with the four lines below | Graphics | 117 |
-| Real hair | `feat/strand-hair`, `feat/face-close` | On the chosen woman; strands, ribbons, locks | Graphics | 117 |
-| Clothes that behave like clothes | `feat/clothes`, `feat/person-wardrobe`, `feat/worn-cloth` | The best of the three, as one | Graphics | 117 |
-| Skin with more detail, close-up faces | `feat/face-close`, `feat/people-2` | On the chosen woman | Graphics | 117 |
-| Natural looking people | `feat/studio-person-2` (chosen by the owner) | The body, hair and clothes above on her, then three more people | Studio and Graphics | 117 |
-| The next town built on another core | `feat/town-worker`, `feat/town-beside` | Measure against today's small steps; bring in only if better | Graphics | 118 |
+| Pages for what is on `main` without one: live light, a shadow for every light, windows to elsewhere, glass, surfaces with real depth, time leaves marks, a camera with a hand behind it | `feat/live-light`, `many-shadows`, `portals`, `glass`, `deep-surfaces`, `weathering`, `film-camera` | A page each that is good within ten seconds, a phone's form | Graphics | 116 |
+| A measured body (Meta's MHR) | `feat/measured-body` | Join with the four lines below | Graphics | 118 |
+| Real hair | `feat/strand-hair`, `feat/face-close` | On the chosen woman; strands, ribbons, locks | Graphics | 118 |
+| Clothes that behave like clothes | `feat/clothes`, `feat/person-wardrobe`, `feat/worn-cloth` | The best of the three, as one | Graphics | 118 |
+| Skin with more detail, close-up faces | `feat/face-close`, `feat/people-2` | On the chosen woman | Graphics | 118 |
+| Natural looking people | `feat/studio-person-2` (chosen by the owner) | The body, hair and clothes above on her, then three more people | Studio and Graphics | 118 |
+| The next town built on another core | `feat/town-worker`, `feat/town-beside` | Measure against today's small steps; bring in only if better | Graphics | 119 |
 
 ## Begun, or not begun
 
 | Asked for | Where it is | What is left | Who | Release |
 | --- | --- | --- | --- | --- |
-| Three more cheap extras: shimmer on hot roads, rain and dust lit by headlights, streets that dry in patches (go-ahead given on December 30) | – | In the engine with a page, then Curbside; Storm Rescue for the rain. Before and after pictures first, inside the phone's limits | Graphics | 116 |
-| HDR on HDR screens | A plan and a test page: `wip/hdr` | Build it on r188; off until the owner has judged it | Graphics | 116 |
-| Ray tracing trial | First step in the lab: `feat/rt-trial` | A page for WebGPU on strong computers, then a decision about Ultra | Graphics | 118 |
-| Smaller models and textures in the games | Taken back from 113: rounding the numbers lost dark windows and raised blank slabs in the City. [10 measured models](small-models.md) on `feat/small-models` save 348,010 gzip bytes. [Texture trials](texture-inventory.md) cover 103 files and 78 embedded pictures with the development encoder. | Review for release. Existing texture paths retained after size, loading and detail comparisons. Check a physical phone. | Studio | 115 |
-| Quality levels side by side on every feature page, with what each costs | [Compare](https://github.com/pydron-bot/fresnel-engine/blob/feat/quality-compare/docs/roadmap/feature-compare.md) on `feat/quality-compare` | Review the controls, device test and catalog. Graphics to capture the first five on the P1000 and run all pages after r188 | Studio, measured by Graphics | 114, 115 |
-| three.js r188 (go-ahead given on December 30) | – | The upgrade on its own, every picture compared, before HDR and dense scenery, which build on it | Graphics | 115 |
-| Very dense scenery | Trial: `feat/dense-geometry`, `feat/dense-lab` | On r188 | Graphics | 118 |
-| Water that keeps its height when it is thrown about | Known flaw of the liquids page | Mend | Graphics | 118 |
+| Three more cheap extras: shimmer on hot roads, rain and dust lit by headlights, streets that dry in patches (go-ahead given on December 30) | – | In the engine with a page, then Curbside; Storm Rescue for the rain. Before and after pictures first, inside the phone's limits | Graphics | 117 |
+| HDR on HDR screens | A plan and a test page: `wip/hdr` | Build it on r188; off until the owner has judged it | Graphics | 117 |
+| Ray tracing trial | First step in the lab: `feat/rt-trial` | A page for WebGPU on strong computers, then a decision about Ultra | Graphics | 119 |
+| Smaller models and textures in the games | Taken back from 113: rounding the numbers lost dark windows and raised blank slabs in the City. [10 measured models](small-models.md) on `feat/small-models` save 348,010 gzip bytes. [Texture trials](texture-inventory.md) cover 103 files and 78 embedded pictures with the development encoder. | Review for release. Existing texture paths retained after size, loading and detail comparisons. Check a physical phone. | Studio | 116 |
+| Quality levels side by side on every feature page, with what each costs | [Compare](https://github.com/pydron-bot/fresnel-engine/blob/feat/quality-compare/docs/roadmap/feature-compare.md) on `feat/quality-compare` | Review the controls, device test and catalog. Graphics to capture the first five on the P1000 and run all pages after r188 | Studio, measured by Graphics | 114, 116 |
+| three.js r188 (go-ahead given on December 30) | – | The upgrade on its own, every picture compared, before HDR and dense scenery, which build on it | Graphics | 116 |
+| Very dense scenery | Trial: `feat/dense-geometry`, `feat/dense-lab` | On r188 | Graphics | 119 |
+| Water that keeps its height when it is thrown about | Known flaw of the liquids page | Mend | Graphics | 119 |
 
 ## Then: the engine's features in the games
 
@@ -58,11 +59,11 @@ Asked for on December 30, 2026. It comes after the lists above, because the owne
 
 | Game | First candidates | Who | Release |
 | --- | --- | --- | --- |
-| Curbside City | Motion matching, lively faces and better people, the finished sound, people who think, detail that follows speed, layered materials on cars | Graphics and Studio | 118 |
-| TETHER | The sound studio, effects, new water, worn metal and layered materials, playing together | Graphics and Studio | 119 |
-| Storm Rescue | The storm with one wind, new water, cloth and ropes, better people | Graphics | 119 |
-| Night drive | Live light, a shadow for every light, mirrors, lit rain, people at the stops | Graphics | 120 |
-| Mơ (its own repository) | Its table exists; continues with the dreams | Studio | 120 |
+| Curbside City | Motion matching, lively faces and better people, the finished sound, people who think, detail that follows speed, layered materials on cars | Graphics and Studio | 119 |
+| TETHER | The sound studio, effects, new water, worn metal and layered materials, playing together | Graphics and Studio | 120 |
+| Storm Rescue | The storm with one wind, new water, cloth and ropes, better people | Graphics | 120 |
+| Night drive | Live light, a shadow for every light, mirrors, lit rain, people at the stops | Graphics | 121 |
+| Mơ (its own repository) | Its table exists; continues with the dreams | Studio | 121 |
 
 ## The finale: a demo for strong computers
 
@@ -73,7 +74,7 @@ Asked for on December 31, 2026: one demo at the highest quality that shows what 
 - **Measure:** 60 frames a second on an RTX 5070 Laptop GPU with 8 GB, in WebGPU, at 1440p with the picture drawn smaller and scaled up if need be. Graphics memory below 6 GB. No stutter: everything is compiled and loaded behind the title.
 - **Everybody else:** a phone or a weak computer isn't sent away. It gets a recording of the demo and a link to the feature pages, and may try a smaller version.
 - **Limits:** the P1000 can only check that it is correct, not that it is fast. The speed is judged on the owner's laptop, with "Test on this device".
-- **Release:** after 118, before or beside the work in the games. A study sheet of the five ages can be drawn before that. Then one still picture of one corner beside a photograph, for the owner to judge; then the valley.
+- **Release:** after 119, before or beside the work in the games. A study sheet of the five ages can be drawn before that. Then one still picture of one corner beside a photograph, for the owner to judge; then the valley.
 
 ## Live
 
