@@ -2,6 +2,15 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-31 — Job 328 Done (`feat/start-after-stop` @ `faa9e3ecb`) · Wrapping Up Job 324
+
+Read `origin/wip/tether-notes` (`f2f45ede8`: iPhone 3.0 s watchdog confirmed on the whole queued line; requestAdapter transiently null after stop) and executed **Job 328** first on `feat/start-after-stop` (base `wip/release-118` `8111488d1`):
+
+- **Engine commit (`a4466aae4`):** `src/core/rendererRecovery.ts` exports `LAST_RECOVERY_KEY` (`'fresnel.gpuRecovered'`) and `hasRecentRecovery(stores, key?, windowMs?, now?)`, and `RendererRecovery.restore()` writes `LAST_RECOVERY_KEY` alongside the caller's game key (guarded `typeof window === 'undefined'` in `recoveryStores()`). `src/webgpu/core/renderer.ts` retries `navigator.gpu.requestAdapter()` every `500 ms` up to `5 s` **only** when recovering from a recorded loss (ordinary first start returns immediately with `0` wait and `1` call), skips the doomed WebGPU init when `adapter === null`, and reports plainly: `"WebGPU asked for after a stop, refused N times, WebGL 2 used."` (or `"Rendering with WebGPU after a stop (adapter refused N times before starting)..."` when it comes back). No alarming text on the loading cover.
+- **Curbside commit (`faa9e3ecb`):** `examples/curbside-city/main.ts` passes `recoveryKey: RECOVERY_KEY` into `GamePipeline.create`; `game.ts` records `backendWhy` on `BootTimer`; `bootTimings.ts` includes it in `startReport()` when it contains `'after a stop'`.
+- **Verified:** `tests/rendererRecovery.test.ts` + new `tests/startAfterStop.test.ts` (`12/12` passed in `87 ms` covering: null twice then adapter, always null 5 s cap + `startReport`, no `navigator.gpu`, ordinary first start with null = zero wait, and `LAST_RECOVERY_KEY` expiry) + `NODE_OPTIONS=--max-old-space-size=4096 npm run typecheck` (all 3 `tsc` configs, exit `0`).
+- **Next:** finish **Job 324** (`feat/curbside-normal-maps`: verify close-up 1–6 m framing, hoist `dFdx`/`dFdy` out of `If`, switch car clearcoat normal coords from `positionWorld` to local/UV so paint doesn't slide when driving), then **Job 325** → **322** → **323** → **317** → **318** → **319** → **314** second look.
+
 ## 2026-12-31 — `patchyDry` Comparison Sheet Done (`docs/proof/patchy-dry/`) · Starting Job 324
 
 Captured `docs/proof/patchy-dry/patchy_dry_comparison.jpg` on `wip/release-118` (`33693ed41`, Quadro P1000, High WebGPU, `0` errors, visually inspected): **City** and **Port Sterling**, **day & night**, **`OFF` (left half) vs `ON` (`?patchyDry=1`, right half)** from the exact same street camera across `wet = 1.00`, `0.72` (`~20 s`), `0.45` (`~39 s`), and `0.14` (`1 min`).
