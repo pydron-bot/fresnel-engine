@@ -2,6 +2,21 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-31 — Job 286 Complete (`feat/six-pages` @ `85fd6a4cc`) — Second Polish Pass Across All 7 Feature Pages
+
+Addressed every visual critique from `NOTES.md` across `glass`, `portals`, `weathering`, `film-camera`, `live-light`, `deep-surfaces`, and `many-shadows` on **`feat/six-pages`**, verified zero WebGPU/JS errors across all 14 P1000 captures, and passed `typecheck` across all 3 projects (`src`, `examples`, `tools/editor`). Proof sheets: `docs/proof/j286/j286_pages_a.jpg` (`192.8 KB`), `docs/proof/j286/j286_pages_b.jpg` (`165.1 KB`).
+
+- **Shared collapsible frame (`examples/features/sharedBar.css`):** added a `shell.css`-styled top pill bar (`← Features`, title, `Controls`) collapsed by default on desktop and phone across all 7 pages so no panel obstructs the hero subject on open.
+- **Glass (`examples/features/glass/main.ts`, `src/experimental/glass/material.ts`):** rendered the live bar backdrop into an offscreen `HalfFloatType` `barBgRT` and passed `refractTex` to every vessel and both double-pane dividers; added crisp window/softbox reflection bands, thin Fresnel rim, Beer-Lambert grazing edge darkening, 5-tap frosted diffusion blur, sculpted shouldered amber decanter and open-top frosted tumbler (no flat white lid caps), restrained rainbow dispersion to the crystal prism/stopper, and replaced radial smear circles with focused glass-shaped caustics with bright inner filaments.
+- **Windows to elsewhere (`examples/features/portals/main.ts`):** switched spruce trees to canonical `createHyperTreeMaterial` (eliminating black cutouts), enabled shadow mapping with sculpted undulating snowdrifts and tree shadows, centered and moved the doorway closer (`DOOR_POS = [0, 0, -1.9]`, `screenFraction = 0.68` → crisp `512px` budgeted RT), and upgraded the beach with an aqua shallow lagoon band, curved 9-frond coconut palms, red-and-cream striped umbrella, deckchair, and towel.
+- **Time leaves marks (`examples/features/weathering/main.ts`):** switched oaks and spruces to `createHyperTreeMaterial`, moved the camera closer (`z = 16.2`), and defaulted to a live `scissor` side-by-side split (`0 yrs · New` left vs `65 yrs · temperate` right) cutting across the sedan, driveway, house, and mossy/rust-streaked steel truss bridge.
+- **Film camera (`examples/features/film-camera/main.ts`):** replaced the empty brown desert with a sunset tree-lined boulevard (wet-sheen clearcoat asphalt, `createHyperTreeMaterial` oaks, crosswalk bars), lifted `Kodak 500T` midtones so shadows remain rich and readable, and added a labeled live `Plain digital` vs `35mm Kodak 500T` split right across the getaway coupe and police car.
+- **Live light (`examples/features/live-light/main.ts`):** reframed the `phone` (`390×844`) view directly onto the brick storefront corner bathed in pink-magenta neon light (`HOTEL` sign above, red car hood below).
+- **Deep surfaces (`examples/features/deep-surfaces/main.ts`):** moved the full engine oak cleanly behind the brick wall (removing the flared wooden skirt on the hero bark cylinder) and finished the parked coupe with clearcoat metallic paint, tinted glass canopy, glowing lamps, and grounded shadow pad.
+- **Starting next:** **Job 281 (`feat/surfaces-gemini`)** — 6 seamless `2048×2048` PBR sets matching `docs/roadmap/valley/{1500,1700,door}.webp`.
+
+---
+
 ## 2026-12-31 — Night Clouds Fixed (`feat/night-clouds` @ `3135c03cf`) & Compare Re-taken (`feat/quality-compare-r188` @ `3cc7690c5`)
 
 Fixed the `4×4` black night cloud blocks reported in `wip/tether-notes` (`154880497`), fixed `clustered-lighting`'s camera, verified all 5 named apps side by side, and re-published the `fire-volume` and `clustered-lighting` Compare references (`examples/public/quality/`, total `3,355,497 bytes`, max WebP `88.6 KB`). Report: `docs/roadmap/night-clouds.md`. Proof sheets: `docs/proof/j288/{j288_before_after_clouds,j288_camera_and_tiers,j288_five_apps_night}.jpg`.
