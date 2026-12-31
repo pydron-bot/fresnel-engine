@@ -1,3 +1,5 @@
+import { killed } from './memory/killed.mjs';
+import { onebyone } from './memory/onebyone.mjs';
 import { existsSync } from 'node:fs';
 import { labCases } from './memory/labs.mjs';
 import { preview } from 'vite';
@@ -7,12 +9,17 @@ import { reset } from './memory/reset.mjs';
 if (!existsSync('dist-demo/curbside-city/index.html')) throw Error('Build the site with Vite first');
 const server = await preview({ preview: { port: 0, host: '127.0.0.1' }, logLevel: 'error' });
 const start = performance.now();
-const cases = { towns, reset, ...labCases };
+const cases = { killed, onebyone, towns, reset, ...labCases };
 const selected = process.argv
   .slice(2)
   .flatMap((arg) =>
     arg === 'labs' ? ['reset', ...Object.keys(labCases).filter((k) => k !== 'scans')] : [arg],
   );
+const phoneTests = new Set(['onebyone', 'killed']);
+if (selected.includes('webgl') && !selected.includes('webgpu') && selected.some((x) => phoneTests.has(x))) {
+  server.httpServer.close();
+  throw Error('The phone recovery and allocation checks require WebGPU');
+}
 for (const arg of selected) {
   if (!['webgpu', 'webgl'].includes(arg) && !Object.hasOwn(cases, arg)) {
     server.httpServer.close();
@@ -26,6 +33,7 @@ try {
     const browser = await launchGpuBrowser(backend === 'webgl' ? 'swiftshader' : 'vulkan');
     try {
       for (const [name, run] of Object.entries(cases)) {
+        if (backend === 'webgl' && phoneTests.has(name)) continue;
         if (selected.some((arg) => arg in cases) && !selected.includes(name)) continue;
         const clock = performance.now();
         try {

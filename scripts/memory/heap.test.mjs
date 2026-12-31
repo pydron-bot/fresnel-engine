@@ -79,3 +79,35 @@ test('counts external arrays once and includes their cost in the 20% ceiling', (
   assert.ok(memoryRatio({ ...cold, usedSize: 301 }, cold) > 1.2);
   assert.throws(() => memoryRatio({ usedSize: 200 }, cold));
 });
+
+import { textureBytes } from './onebyone.mjs';
+test('GPU allocation counts samples and mips and shrinks only the depth of volumes', () => {
+  const t = {
+    format: 'rgba16float',
+    dimension: '2d',
+    mipLevelCount: 3,
+    width: 4,
+    height: 2,
+    depthOrArrayLayers: 4,
+    sampleCount: 1,
+  };
+  assert.equal(textureBytes(t), (8 + 2 + 1) * 4 * 8);
+  assert.equal(textureBytes({ ...t, dimension: '3d' }), (8 * 4 + 2 * 2 + 1) * 8);
+  assert.equal(
+    textureBytes({ ...t, format: 'depth24plus', sampleCount: 4, mipLevelCount: 1 }),
+    8 * 4 * 4 * 4,
+  );
+});
+test('compressed textures round each mip to a whole block', () => {
+  const t = {
+    format: 'bc1-rgba-unorm',
+    mipLevelCount: 2,
+    width: 7,
+    height: 5,
+    depthOrArrayLayers: 1,
+    sampleCount: 1,
+  };
+  assert.equal(textureBytes(t), (4 + 1) * 8);
+  assert.equal(textureBytes({ ...t, format: 'astc-8x5-unorm-srgb' }), 2 * 16);
+  assert.throws(() => textureBytes({ ...t, format: 'unrecognised' }), /Unaccounted/);
+});

@@ -220,6 +220,10 @@ jobs:
             run: npm run test:memory -- webgl labs
           - name: memory changing worlds webgpu
             run: npm run test:memory -- webgpu labs
+          - name: memory one town at a time on a phone
+            run: npm run test:memory -- webgpu onebyone
+          - name: memory return after a phone closes the page
+            run: npm run test:memory -- webgpu killed
           - name: editors
             run: |
               npm run test:showcase
