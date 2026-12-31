@@ -20,9 +20,9 @@ export const FILM_STOCKS: Readonly<Record<FilmStockId, FilmStockSpec>> = {
     letterbox: 0.0,
     lensSoftness: 0.0,
   },
-  kodak_500t: {
-    id: 'kodak_500t',
-    label: '35mm 500T',
+  tungsten_500: {
+    id: 'tungsten_500',
+    label: '35 mm film, tungsten 500',
     kelvin: 5600,
     toneSpaceIndex: 2,
     contrast: 1.08,

@@ -1633,6 +1633,181 @@ await passage.prepare(renderer, camera);`,
     docs: [{ label: 'Short guide and budgets', href: GH + 'docs/guides/dream-passage.md' }],
     keywords: ['transition', 'dream', 'sleep', 'portal', 'ink', 'scissor', 'two worlds', 'crossfade'],
   },
+  {
+    slug: 'live-light',
+    title: 'Everything that glows lights the world',
+    summary: 'Any glowing surface (neon, screen, fire, windows, headlights, tube lamps) lights the night street or room live with soft shadows — Radiance Cascades vs GPU sampled lights.',
+    area: 'Lighting',
+    layer: 'experimental',
+    icon: '💡',
+    tint: 'linear-gradient(135deg,#1d243b,#7a2658)',
+    about: [
+      'Gathers diffuse bounce and soft occluder shadows directly from glowing emissive surfaces instead of a manual point-light list, with nothing baked.',
+      'Compares <b>GPU Cascades</b> against <b>Sampled Lights (RIS)</b> and <b>Off (direct)</b> on a Night Street, Rest Stop, and Night Room built with real buildings, vehicles, and trees.',
+      'Click <b>Shoot Out Lamp</b> to verify decay clears immediately. Phone tier falls back to direct/clustered light only.',
+    ],
+    cost: [
+      ['High (1280×720)', '16.5 ms median (~60 fps, WebGPU, P1000)'],
+      ['Phone (844×390)', '16.2 ms median (direct fallback, 0 ms GI)'],
+      ['Baked maps', 'None — dynamic fire, headlights & shot lamps'],
+      ['Status', 'Trial (`src/experimental/liveLight`)'],
+    ],
+    snippet: `import { createGpuRadianceCascades, createLiveLightUniforms, makeLiveLitMaterial } from 'fresnel-engine/experimental';
+
+const pack = createLiveLightUniforms();
+const mat = makeLiveLitMaterial(pack, { color: 0xbab6b0, roughness: 0.88 });`,
+    keywords: ['gi', 'emissive', 'radiance cascades', 'restir', 'neon', 'dynamic lighting', 'soft shadows'],
+  },
+  {
+    slug: 'many-shadows',
+    title: 'A shadow for every light',
+    summary: '50 shadowed street lamps and moving car headlights backed by a cached paged shadow atlas — static tiles cost 0 redraws when traffic freezes.',
+    area: 'Lighting',
+    layer: 'experimental',
+    icon: '🌒',
+    tint: 'linear-gradient(135deg,#0f172a,#334155)',
+    about: [
+      'Packs up to 64 local shadowed lights into a single paged HalfFloat atlas with PCSS contact-hardening shadows.',
+      'Toggle <b>Shadows: On/Off</b> for before and after, or <b>Traffic: Freeze</b> to see static lamp tiles drop to 0 redraws per frame.',
+      'Phone tier keeps the 4 highest-priority local shadowed lights inside a 512 px atlas.',
+    ],
+    cost: [
+      ['High (1280×720)', '16.5 ms median (50 shadowed lights, 1.60 ms CPU)'],
+      ['Phone (844×390)', '17.3 ms median (4 shadowed lights, 0.80 ms CPU)'],
+      ['Static tiles', '0 redraws per frame once cached'],
+      ['Status', 'Trial (`src/experimental/manyShadows`)'],
+    ],
+    snippet: `import { createManyShadowsSystem } from 'fresnel-engine/experimental';
+
+const shadows = createManyShadowsSystem('high');
+shadows.update(lights, movers);`,
+    keywords: ['shadows', 'atlas', 'paged', 'pcss', 'headlights', 'street lamps', 'cached'],
+  },
+  {
+    slug: 'portals',
+    title: 'Windows to elsewhere',
+    summary: 'Screen-size-budgeted live doorway between two worlds, 4 round-robin CCTV security screens, and 3 true planar car mirrors.',
+    area: 'Lighting',
+    layer: 'experimental',
+    icon: '🪞',
+    tint: 'linear-gradient(135deg,#0f2942,#0e7490)',
+    about: [
+      'Schedules every live mirror, CCTV feed, and walkable doorway under a strict per-frame draw budget (3/frame on High, 1/frame on Phone).',
+      'Toggle <b>After: Live / Before: Static</b> to compare frozen frames against round-robin live updates, or step straight through the snowy-pass↔beach doorway.',
+      'Surroundings use real engine spruce geometry, a roadside guardhouse, curved vehicles, and swaying palms.',
+    ],
+    cost: [
+      ['High (1280×720)', '16.7 ms median (3/f cap, door 384 px)'],
+      ['Phone (844×390)', '16.6 ms median (1/f cap, door 192 px)'],
+      ['Active views', '1 doorway + 4 CCTV + 3 planar car mirrors'],
+      ['Status', 'Trial (`src/experimental/portals`)'],
+    ],
+    snippet: `import { PortalSystem } from 'fresnel-engine/experimental';
+
+const portals = new PortalSystem('high');
+portals.renderAll(renderer, entries, Math.max(width, height), true);`,
+    keywords: ['portals', 'mirrors', 'cctv', 'rearview', 'doorway', 'budget', 'render target'],
+  },
+  {
+    slug: 'glass',
+    title: 'Glass, ice and crystal',
+    summary: 'Physical Beer-Lambert green edges, rainbow prism dispersion, staggered double-pane dividers, stained-glass caustics, and parallax glacial ice.',
+    area: 'Lighting',
+    layer: 'experimental',
+    icon: '🥂',
+    tint: 'linear-gradient(135deg,#0f3443,#34a0a4)',
+    about: [
+      'Three scenes: a backlit brick-and-oak <b>Bar Shelf</b>, a Gothic <b>Stained Glass</b> window casting colored floor caustics, and a <b>Frozen Lake</b> with deep internal fractures.',
+      'Toggle <b>After: Optical / Before: Plain</b> and sweep sun angle or thickness to inspect colored Beer-Lambert attenuation and dispersion live.',
+      'Works on both WebGPU and WebGL 2 at 60 fps on desktop and phone sizes.',
+    ],
+    cost: [
+      ['High (1280×720)', '16.7 ms median (WebGPU, P1000)'],
+      ['Phone (844×390)', '16.6 ms median (WebGPU, P1000)'],
+      ['Scenes', 'Bar Shelf · Stained Glass · Frozen Lake'],
+      ['Status', 'Trial (`src/experimental/glass`)'],
+    ],
+    snippet: `import { createOpticalGlassUniforms, makeOpticalGlassMaterial } from 'fresnel-engine/experimental';
+
+const u = createOpticalGlassUniforms();
+const glassMat = makeOpticalGlassMaterial('clear_soda', u, { thickness: 1.85 });`,
+    keywords: ['glass', 'ice', 'crystal', 'refraction', 'dispersion', 'caustics', 'stained glass', 'beer-lambert'],
+  },
+  {
+    slug: 'deep-surfaces',
+    title: 'Surfaces with real depth',
+    summary: 'Brick, cobbles, bark, roof tiles, gravel, and carved stone rendered with parallax occlusion, grazing self-shadow, and silhouette clipping at 0 extra triangles.',
+    area: 'Weather & World',
+    layer: 'experimental',
+    icon: '🧱',
+    tint: 'linear-gradient(135deg,#432818,#99582a)',
+    about: [
+      'Swaps 6 procedural height/albedo/normal packs onto a 12-triangle brick wall, 2-triangle cobble street, and oak trunk topped with real hyper foliage.',
+      'Compare <b>Flat (Before)</b>, <b>Phone</b> (normal + AO), and <b>High POM</b> (10-step parallax + grazing self-shadow + silhouette clip).',
+      'Adds a corner curb, lamp post, parked coupe, and town backdrop with zero extra geometry added to the relief surfaces.',
+    ],
+    cost: [
+      ['High (1280×720)', '17.0 ms median (10-step POM + SH, P1000)'],
+      ['Phone (844×390)', '16.6 ms median (normal + AO fallback)'],
+      ['Added triangles', '0 extra triangles on relief meshes'],
+      ['Status', 'Trial (`src/experimental/deepSurfaces`)'],
+    ],
+    snippet: `import { createDeepSurfaceTextures, createDeepSurfaceUniforms, makeDeepSurfaceMaterial } from 'fresnel-engine/experimental';
+
+const pack = createDeepSurfaceTextures('brick', 256);
+const mat = makeDeepSurfaceMaterial(pack, createDeepSurfaceUniforms('pom', 0.085));`,
+    keywords: ['parallax', 'pom', 'bump', 'brick', 'cobbles', 'bark', 'relief', 'self-shadow'],
+  },
+  {
+    slug: 'weathering',
+    title: 'Time leaves marks',
+    summary: 'Continuously age a brick house, curved sedan, timber fence, and steel truss bridge from 0 to 80 years across Temperate, Coastal, Arid, and Industrial climates.',
+    area: 'Weather & World',
+    layer: 'experimental',
+    icon: '🌧️',
+    tint: 'linear-gradient(135deg,#2e3b30,#7f5539)',
+    about: [
+      'Drives window-sill rain streaks, shady north moss, chimney soot, sun-faded paint, rusty bolts, and dust wash in real time without swapping textures.',
+      'Jump between <b>0 yr (New)</b> and <b>20 / 50 / 80 yr</b> or switch climates for instant before-and-after inspection.',
+      'Surrounded by real engine oak and spruce trees flanking a stone-lined creek.',
+    ],
+    cost: [
+      ['High (1280×720)', '16.7 ms median (WebGPU, P1000)'],
+      ['Phone (844×390)', '16.3 ms median (WebGPU, P1000)'],
+      ['Climates', 'Temperate · Coastal · Arid · Industrial'],
+      ['Status', 'Trial (`src/experimental/weathering`)'],
+    ],
+    snippet: `import { createWeatheringUniforms, makeWeatheredMaterial } from 'fresnel-engine/experimental';
+
+const wx = createWeatheringUniforms();
+const mat = makeWeatheredMaterial(wx, { recipeId: 'concrete', color: 0x9b9a94 });`,
+    keywords: ['weathering', 'aging', 'rust', 'moss', 'soot', 'rain streaks', 'fade', 'dust'],
+  },
+  {
+    slug: 'film-camera',
+    title: 'A camera with a hand behind it',
+    summary: 'Plays the same live highway car chase three ways: Plain, 35mm Film (director cuts, rack focus, eye adaptation, tungsten 500), and News Helicopter.',
+    area: 'Post & Grade',
+    layer: 'experimental',
+    icon: '🎬',
+    tint: 'linear-gradient(135deg,#1c1917,#78350f)',
+    about: [
+      'Switches the exact same live chase seamlessly between <b>Plain (Before)</b>, <b>Film 35mm</b> (crane, drone, handheld, tunnel eye adaptation, 2.39:1 letterbox), and <b>News Heli</b> (telephoto chopper, reticle, live ticker).',
+      'Directly reuses <code>kelvinWhiteBalanceGain</code> and <code>applyColourSpaceAndWb</code> from <code>src/webgpu/post/cameraOptics.ts</code>.',
+      'Lit evening skyline towers and widened lamp gantries frame an unobstructed pursuit corridor.',
+    ],
+    cost: [
+      ['High (1280×720)', '16.6 ms median (WebGPU, P1000)'],
+      ['Phone (844×390)', '16.9 ms median (WebGPU, P1000)'],
+      ['Stocks', 'Neutral · Tungsten 500 · Bleach Bypass · ENG'],
+      ['Status', 'Trial (`src/experimental/filmCamera`)'],
+    ],
+    snippet: `import { pickChaseDirectorShot, sampleCameraRig, adaptExposure } from 'fresnel-engine/experimental';
+
+const cut = pickChaseDirectorShot(t, nearOvertake, inTunnel);
+const pose = sampleCameraRig(cut.rig, t, targetPos, policePos, cut.focusTarget, breath);`,
+    keywords: ['camera', 'film', '35mm', 'director', 'rack focus', 'eye adaptation', 'helicopter', 'letterbox'],
+  },
 ];
 
 export function featureBySlug(slug: string): FeatureInfo {

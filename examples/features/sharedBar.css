@@ -1,0 +1,21 @@
+/* Compact collapsible bar styled identically to shell.css for standalone WebGPU feature pages. */
+.lab-top {
+  position: fixed; top: max(10px, env(safe-area-inset-top, 10px)); left: max(10px, env(safe-area-inset-left, 10px));
+  right: 10px; z-index: 25; display: flex; flex-wrap: nowrap; gap: 6px; align-items: center; pointer-events: none;
+}
+.lab-top > * { pointer-events: auto; }
+.lab-pill {
+  background: rgba(10, 15, 24, 0.82); backdrop-filter: blur(10px);
+  border: 1px solid rgba(255, 255, 255, 0.16); color: #eef4fc;
+  border-radius: 999px; padding: 6px 11px; font: 600 12px/1.2 system-ui, -apple-system, sans-serif;
+  cursor: pointer; text-decoration: none; white-space: nowrap;
+}
+.lab-pill:hover { filter: brightness(1.15); }
+.lab-pill.on { background: #2674d8; border-color: #79beff; }
+#panel {
+  top: 50px !important; left: max(10px, env(safe-area-inset-left, 10px)) !important;
+  border-radius: 14px !important; border-color: rgba(255, 255, 255, 0.14) !important;
+  background: rgba(10, 15, 26, 0.86) !important; backdrop-filter: blur(14px) !important;
+}
+#panel.collapsed { display: none !important; }
+#panelToggle { display: none !important; }

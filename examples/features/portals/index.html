@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Fresnel · Portals (Mirrors, Screens &amp; Walkable Doorway)</title>
+  <link rel="stylesheet" href="../sharedBar.css" />
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { width: 100%; height: 100%; overflow: hidden; background: #101b2c; font-family: system-ui, -apple-system, sans-serif; color: #f8fafc; }
+    canvas { display: block; width: 100%; height: 100%; }
+    #panel {
+      position: fixed; top: 12px; left: 12px; z-index: 10;
+      width: 266px; max-width: calc(100vw - 24px);
+      background: rgba(10, 16, 28, 0.80); backdrop-filter: blur(10px);
+      border: 1px solid rgba(148, 163, 184, 0.25); border-radius: 10px;
+      padding: 11px 12px; font-size: 12px; line-height: 1.35;
+      transition: opacity 0.2s ease;
+    }
+    #panel h1 { font-size: 13px; font-weight: 700; margin-bottom: 2px; }
+    #panel .sub { font-size: 11px; color: #cbd5e1; margin-bottom: 8px; }
+    .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; margin-bottom: 6px; }
+    button {
+      background: rgba(30, 41, 59, 0.88); color: #e2e8f0;
+      border: 1px solid rgba(148, 163, 184, 0.28); border-radius: 6px;
+      padding: 5px 6px; font-size: 11px; font-weight: 600; cursor: pointer;
+    }
+    button:hover { background: rgba(51, 65, 85, 0.95); }
+    button.on { background: rgba(56, 189, 248, 0.25); border-color: rgba(125, 211, 252, 0.82); color: #e0f2fe; }
+    button.step { background: rgba(245, 158, 11, 0.26); border-color: rgba(251, 191, 36, 0.85); color: #fef3c7; }
+    #stats {
+      margin-top: 6px; padding-top: 6px; border-top: 1px solid rgba(148, 163, 184, 0.22);
+      font-family: ui-monospace, Menlo, monospace; font-size: 10px; color: #cbd5e1; white-space: pre-line;
+    }
+    @media (max-width: 900px) {
+      #panel { top: 8px; left: 8px; width: auto; max-width: calc(100vw - 16px); padding: 6px 10px; }
+      #panel .sub { display: none; }
+      #panel.collapsed .body { display: none; }
+      #panelToggle { display: inline-block; }
+    }
+    #panelToggle { display: none; margin-left: 8px; padding: 2px 7px; font-size: 10px; }
+  </style>
+</head>
+<body>
+  <div class="lab-top">
+    <a class="lab-pill" href="../index.html">← Features</a>
+    <span class="lab-pill" style="cursor:default">Windows to Elsewhere</span>
+    <button class="lab-pill" id="labCtlBtn" type="button" onclick="const p=document.getElementById('panel');this.classList.toggle('on',!p.classList.toggle('collapsed'))">Controls</button>
+  </div>
+  <div id="panel" class="collapsed">
+    <div style="display:flex;align-items:center;justify-content:space-between">
+      <h1>Portals · Windows to Elsewhere</h1>
+      <button id="panelToggle" type="button" onclick="this.closest('#panel').classList.toggle('collapsed')">Controls</button>
+    </div>
+    <div class="body">
+    <div class="sub">3 car mirrors · 4 live CCTV screens · walkable snowy↔beach door</div>
+    <div class="grid2" id="viewBtns">
+      <button data-view="door" class="on">Door + Wall</button>
+      <button data-view="mirrors">Car 3 Mirrors</button>
+      <button data-view="cctv">CCTV Wall</button>
+      <button id="btnStep" class="step">Step Through →</button>
+    </div>
+    <div class="grid2">
+      <button id="btnLive" class="on">After: Live</button>
+      <button id="btnTier">Tier: High (3/f)</button>
+    </div>
+    <div id="stats">Loading WebGPU…</div>
+    </div>
+  </div>
+  <script>if (window.innerWidth <= 900) document.getElementById('panel').classList.add('collapsed');</script>
+  <script type="module" src="./main.ts"></script>
+</body>
+</html>

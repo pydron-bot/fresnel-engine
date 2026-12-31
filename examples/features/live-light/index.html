@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+  <title>Everything That Glows Lights the World — Fresnel Engine</title>
+  <link rel="stylesheet" href="../sharedBar.css" />
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { width: 100%; height: 100%; overflow: hidden; background: #03050a; color: #e2e8f0; font-family: system-ui, -apple-system, sans-serif; font-size: 12px; }
+    canvas { display: block; width: 100%; height: 100%; }
+    #panel {
+      position: fixed; top: 12px; left: 12px; width: 320px; background: rgba(7, 11, 20, 0.84);
+      border: 1px solid rgba(148, 163, 184, 0.25); border-radius: 10px; padding: 10px 12px;
+      backdrop-filter: blur(10px); z-index: 10; font-variant-numeric: tabular-nums;
+    }
+    #panel h1 { font-size: 13px; font-weight: 700; color: #f8fafc; }
+    #stats { color: #94a3b8; font-size: 11px; margin-top: 3px; line-height: 1.45; font-family: ui-monospace, monospace; }
+    .row { display: flex; gap: 5px; flex-wrap: wrap; margin-top: 8px; }
+    button {
+      background: rgba(30, 41, 59, 0.9); color: #f1f5f9; border: 1px solid rgba(148, 163, 184, 0.3);
+      border-radius: 6px; padding: 4px 8px; font-size: 11px; cursor: pointer;
+    }
+    button:hover { background: rgba(51, 65, 85, 0.95); }
+    button.active { background: #2563eb; border-color: #60a5fa; color: #fff; }
+    button.danger { background: rgba(153, 27, 27, 0.85); border-color: rgba(248, 113, 113, 0.45); }
+    .note { margin-top: 7px; font-size: 10.5px; color: #94a3b8; line-height: 1.35; }
+    @media (max-width: 900px) {
+      #panel { width: auto; max-width: calc(100vw - 16px); top: 8px; left: 8px; padding: 6px 10px; }
+      #panel.collapsed .body { display: none; }
+      #panelToggle { display: inline-block; }
+    }
+    #panelToggle { display: none; margin-left: 8px; padding: 2px 7px; font-size: 10px; }
+    #loading {
+      position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
+      background: radial-gradient(circle at 50% 42%, #0e172a 0%, #03050a 75%); color: #e2e8f0; z-index: 50;
+      transition: opacity 0.25s ease;
+    }
+    #loading.hidden { opacity: 0; pointer-events: none; }
+    #loading .spinner {
+      width: 28px; height: 28px; border: 2.5px solid rgba(56, 189, 248, 0.22); border-top-color: #38bdf8;
+      border-radius: 50%; animation: ll-spin 0.8s linear infinite;
+    }
+    #loading .msg { font-size: 12px; color: #94a3b8; font-family: ui-monospace, monospace; }
+    @keyframes ll-spin { to { transform: rotate(360deg); } }
+  </style>
+</head>
+<body>
+  <div id="loading" aria-live="polite">
+    <div class="spinner"></div>
+    <div class="msg" id="loadingMsg">Warming live-light shaders…</div>
+  </div>
+  <div class="lab-top">
+    <a class="lab-pill" href="../index.html">← Features</a>
+    <span class="lab-pill" style="cursor:default">Live Emissive GI</span>
+    <button class="lab-pill" id="labCtlBtn" type="button" onclick="const p=document.getElementById('panel');this.classList.toggle('on',!p.classList.toggle('collapsed'))">Controls</button>
+  </div>
+  <div id="panel" class="collapsed">
+    <div style="display:flex;align-items:center;justify-content:space-between">
+      <h1>Live Emissive GI <span id="backend" style="color:#38bdf8"></span></h1>
+      <button id="panelToggle" type="button" onclick="this.closest('#panel').classList.toggle('collapsed')">Controls</button>
+    </div>
+    <div class="body">
+    <div id="stats">initializing…</div>
+    <div class="row">
+      <button id="scStreet" class="active">Night Street</button>
+      <button id="scRest">Rest Stop</button>
+      <button id="scRoom">Night Room</button>
+    </div>
+    <div class="row">
+      <button id="tierPhone">Phone</button>
+      <button id="tierHigh" class="active">High</button>
+      <button id="tierUltra">Ultra</button>
+    </div>
+    <div class="row">
+      <button id="mOff">Off (direct)</button>
+      <button id="mCasc" class="active">GPU Cascades</button>
+      <button id="mRis">Sampled (RIS)</button>
+    </div>
+    <div class="row">
+      <button id="shootBtn" class="danger">Shoot Out Lamp</button>
+      <button id="restoreBtn">Restore Lamp</button>
+    </div>
+    <div class="note">Every glowing mesh (neon, screen, fire, windows, headlights, tube lamps) lights the world live with soft occluder shadows — zero baked lightmaps, zero point lights. Phones keep direct/clustered light only.</div>
+    </div>
+  </div>
+  <script>if (window.innerWidth <= 900) document.getElementById('panel').classList.add('collapsed');</script>
+  <script type="module" src="./main.ts"></script>
+</body>
+</html>
