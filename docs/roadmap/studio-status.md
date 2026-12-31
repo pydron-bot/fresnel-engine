@@ -1,5 +1,11 @@
 # Studio work log
 
+## 291 · Hold the foliage pictures · feat/r188-pictures · 2f31b165f
+
+[Fault and diagnostic](https://github.com/pydron-bot/fresnel-engine/blob/feat/r188-pictures/docs/roadmap/r188-pictures.md). The palms cast solid wedges. At src/webgpu/foliage/hyperTrees.ts lines 1471 to 1487 the tree discards gaps inside the colour node. Three 0.188.0 Renderer.js lines 3867 to 3871 now omits that node in the shadow pass on opaque materials. In a separate browser I restored just the old hasColorNode guard in memory. Tropical changed area on WebGPU fell from 9.66% to 0.0054%, worst block from 100% to 2.08%. Check maskShadowNode with the same leaf and LOD mask. I have left the fix to the owner of that code. No approvals or changes to the suite.
+
+Comparisons still running on both revisions. The reader changes are at 9661cdb2c on feat/docs-2. Full site, exercises, offline reader, Frame Lab, types, build and package pass. The last test shard hit a DMS CPU budget under load and a worker timeout. I will repeat that shard separately and finish the Studio runs following 291 and 293.
+
 ## 285 · Nine hands-on guides · feat/docs-2 · 9661cdb2c
 
 [Which editor changes what](https://github.com/pydron-bot/fresnel-engine/blob/feat/docs-2/docs/studio/which-editor.md#try-a-change-here) links to all nine. In the built reader open Make a game in Studio, then Try it on this page. Edit the bell gate, stride mix, route screen, translated trip count, speech cues, road links, pickup finish, a century of wear or a frame recording. **Run on this page** loads a small example backed by the editor or engine. It runs without a renderer. Reset, close or leave the page to discard the changes. A picture of the finish or the house is a diagram. The recording uses made-up intervals.
