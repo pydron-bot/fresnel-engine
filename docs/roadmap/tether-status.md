@@ -2,6 +2,34 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-31 — Disk Cleanup (`+11 GiB` free) & Job 313 Done (`feat/lean-road-shader` @ `dde3ffe09`) · Starting Job 315
+
+### Owner-Approved Disk Cleanup (`5d19af0b3`)
+Pre-checked every listed folder from `c3d06e82` (`git status --short --ignored`, `git fetch && git branch -r --contains HEAD`, running processes, `node_modules` symlinks), removed via `git worktree remove` without `--force` (no `rm -rf`).
+- **Removed (23 of 26):** `j287-quality-compare`, `j288-night-clouds`, `j306-burning`, `j281-surfaces`, `j299-curbside-motion`, `j300-contact-sound`, `j308-arrival-work`, `j263-dense-r188`, `j272-hdr`, `j271-six-pages`, `j268-train`, `j244-finish`, `j248-train2`, `j261-profiler`, `j262-rooms`, `j264-motion-matching`, `j253-night`, `j252-crossing`, `j251-boot`, `j263-clusters`, `j260-assets`, `j240-wow`, `j232-wow`.
+- **Stayed (3 of 26):**
+  - `j269-lean-shaders`: ignored `visual-diffs/` (`2.5 MB`, Dec 30 21:10) — left per rule (not saved elsewhere).
+  - `j279-road-extras`: ignored `visual-diffs/` (`23 MB`, Dec 31 01:35) — left per rule (not saved elsewhere).
+  - `j309-shader-pace`: active working folder for Jobs 313 & 318 (will remove once Job 318 finishes and is pushed).
+- **Kept (all 5 "Keep" folders untouched):** `j290-lean-memory` (`0.186.1`), `j277-three-188` (`0.188.0`), `j273-people-3`, `tether-aaa`, `j295-train-gpu-4`.
+- **Disk free:** **`2.0 GiB` (100%) → `13 GiB` available (`95%` used)**.
+
+### Job 313 — Lean road & breach shaders + cold-boot recovery (`feat/lean-road-shader` @ `dde3ffe09`, base `10aced3f1`)
+Full ablation tables, byte breakdowns, and cold-boot results in `docs/roadmap/lean-road-shader.md` on `feat/lean-road-shader`. Separate commits: `600b90f76` (`src/world/breachScars.ts`), `57d13a3d1` (`src/webgpu/game/gamePipeline.ts`), `dde3ffe09` (`examples/` + rebuilt `phone.json` + proof + doc).
+- **Hardware note:** Quadro P1000 (`nvidia / pascal`, Chrome 153, Linux Vulkan WebGPU) — **not an iPhone**; measurements only.
+- **True-cold 5× median ablation (`--disable-gpu-shader-disk-cache`, warm tiny shader first, semantic salt):**
+  - `id=79` (`curbside-paving-streets`, `51,657 B` → **`51,441 B`**): **`653.8 ms`** baseline vs **`606.2 ms` `stub main()`** (`92.7%` Dawn/Tint parse+IR+validate of WGSL source).
+  - `id=29` (`fe-city-glass-pbr-ao`, `44,798 B` → **`43,198 B`**, **`-1,600 B`**): **`475.1 ms`** baseline vs **`464.5 ms` `stub main()`** (`97.8%` Dawn/Tint parse+IR+validate).
+  - Job 309's `2.83–3.01 s` / `1.78–1.88 s` included `~2.2 s` of one-time cold NVIDIA Vulkan compiler init on the first complex shader of a fresh GPU process.
+  - Job 318 baselines (driver-warmed true cold): `id=81` `421.1 ms`, `id=63` `363.2 ms`, `id=21` `309.5 ms`, `id=65` `307.5 ms`, `id=41` `284.7 ms`.
+- **`#33`/`#34` `TextureCheck.read()` split:** `768×1024` PMREM: **`preWaitMs = 1,450.8 ms`**, **`readMs = 1,055.8 ms`** (`good`) — **both** waiting behind `EnvironmentBake` and slow readback itself; `16×16` DFG: `124.5 ms` / `4.9 ms`.
+- **Changes (zero visual change):** `breachScars.ts` reuses `worldNoise(p)` (`feWorldNoiseUv`, explicit LOD 0) + caches `rimBase`; `islandPaving.ts` hoists `nMacroR`/`nMidR` out of `If/Else` in `emitCityStreets()`; `roadSurfaceDetail.ts` hoists `cw = w / 9.5`; `main.ts` indents `switchMap` `try` body (`bfc9893f2` nit) and drops serial `waitGpu` from `RoadShaders.begin` (`batchSize: 2`); `gamePipeline.ts` wakes cold-boot `PACED_COMPILES = 2` via `Promise.race(pending)` instead of `setTimeout(0)`.
+- **Cold-boot recovery (`phone`, WebGPU, `?holdBehind=400`, Vite dev server):** `pre>500 = 0` across all 3 towns (`maxPre`: City `468.1 ms`, Sterling `459.1 ms`, Palmera `439.7 ms`). City `prewarm` dropped `8,108 → 6,888 ms` (`-1.22 s`) and City `total` dropped `16,677 → 15,647 ms` (`-1.03 s` vs Job 309); Sterling `14,414 ms` and Palmera `16,085 ms` still wait `~3.3–3.9 s` behind `PACED_COMPILES = 2` (unlimited caused `pre>500 = 6 / 2 / 17`, rejected).
+- **Rebuilt shader book (`phone.json`, `3,678 KB`):** `--check --one` passed **100%** (`city` `120/120`, `sterling` `108/108`, `palmera` `111/111`, `lowkey` `100/100`, `northridge` `102/102`, `northpass` `113/113`).
+- **Visual proof (`docs/proof/j313/j313_roads_unchanged.jpg`, `166 KB`, `0` errors, visually inspected):** all 6 towns (day, night, wet, phone & high).
+- **Checks:** `npm run typecheck` (all 3), `vitest` (`31/31`), `vite build` (`dist-demo`), `npm run test:curbside:detail` (passed), `REGIONS=testlake,lowkey npm run test:curbside:regions` (`6/6` won & saved). *(Note: `build:docs` fails under Node 20 `.ts` extension import.)*
+- **Starting next:** **Job 315 (`feat/graphics-memory`, base `wip/release-117`)**.
+
 ## 2026-12-31 — Job 312 Done (`r188` `e1fe633e4` vs `117` `636d43c26` on P1000: `270/270`, `0` errors, `0` real regressions) · Starting Job 313
 
 Joined `origin/feat/studio-train-5` (`e1fe633e4`, already a clean fast-forward descendant of `feat/engine-train-gpu-4` `6b64a5320`) on scratch branch `tmp/j312-r188-check` (not pushed) and measured against `origin/wip/release-117` (`636d43c26`) on Quadro P1000 (`nvidia / pascal`, Chrome 153, Linux Vulkan WebGPU + WebGL 2).
