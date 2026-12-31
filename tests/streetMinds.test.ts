@@ -58,3 +58,19 @@ it('impact waits for the crate and the driver can leave or surrender the seat', 
     expect(s.people.every((w) => Math.abs(w.x) < 50 && Math.abs(w.z) < 5)).toBe(true);
   }
 });
+it('switches off the decision loop without stopping the visitor or queuing new alarms', () => {
+  const s = new Street();
+  s.thinking = false;
+  const positions = () => s.people.map((w) => [w.x, w.z]);
+  const start = positions(),
+    x = s.player.x;
+  s.walk(x + 1, s.player.z);
+  s.honk();
+  run(s, 1);
+  expect(s.player.x).not.toBe(x);
+  expect(positions()).toEqual(start);
+  s.thinking = true;
+  run(s, 2);
+  expect(s.people.some((w) => w.signal.includes('horn'))).toBe(false);
+  expect(positions()).not.toEqual(start);
+});

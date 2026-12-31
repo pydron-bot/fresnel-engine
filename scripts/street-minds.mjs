@@ -48,6 +48,10 @@ try {
       );
       assert.match(initial.backend, small ? /gl/i : /gpu/i);
       await photo('market');
+      await page.keyboard.press('t');
+      await page.waitForFunction(() => !streetProof.street.thinking);
+      await page.keyboard.press('t');
+      await page.waitForFunction(() => streetProof.street.thinking);
       await click('honk');
       await page.waitForFunction(() => streetProof.street.people.some((p) => p.signal.includes('horn')));
       await click('bump');

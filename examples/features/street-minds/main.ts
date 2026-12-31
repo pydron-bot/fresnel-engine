@@ -1,6 +1,7 @@
 import * as T from 'three/webgpu';
 import { backendFromUrl, bindViewportResize, gpu, tierFromUrlOrDevice } from '../../../src/index';
 import { CharacterBodies } from 'fresnel-engine/characters';
+import { createLab } from '../shell';
 import { STAGE, startLoading } from '../loading';
 import { market } from './market';
 import { Street, Walker } from './street';
@@ -14,7 +15,8 @@ const info = await gpu.createGpuRenderer({
 });
 const renderer = info.renderer,
   canvas = renderer.domElement;
-const small = ['phone', 'low'].includes(tierFromUrlOrDevice());
+const tier = tierFromUrlOrDevice();
+const small = ['phone', 'low'].includes(tier);
 document.body.prepend(canvas);
 renderer.setPixelRatio(Math.min(devicePixelRatio, small ? 1.3 : 2));
 const scene = new T.Scene(),
@@ -25,6 +27,28 @@ const get = (id: string) => document.getElementById(id)!;
 const button = (id: string) => get(id) as HTMLButtonElement;
 let thoughts = true,
   selected = -1;
+const lab = createLab(
+  'street-minds',
+  [
+    {
+      kind: 'toggle',
+      id: 'after',
+      label: 'Walker decisions and reactions',
+      value: true,
+      hotkey: 'KeyT',
+      onChange: (on) => {
+        street.thinking = on;
+        selected = -1;
+        button('thought').disabled = !on;
+        get('thought').setAttribute('aria-pressed', String(on && thoughts));
+      },
+    },
+  ],
+  { tier },
+);
+lab.setBackend(info.backendName);
+if (!new URLSearchParams(location.search).has('tab')) lab.panel.classList.add('collapsed');
+lab.apply();
 button('thought').onclick = () => {
   thoughts = !thoughts;
   get('thought').setAttribute('aria-pressed', String(thoughts));
@@ -58,7 +82,7 @@ const ray = new T.Raycaster(),
   spot = new T.Vector3();
 canvas.addEventListener('pointerdown', (e) => {
   selected = -1;
-  if (thoughts) {
+  if (thoughts && street.thinking) {
     let near = 23;
     for (const w of street.people) {
       spot.set(w.x, 1.1, w.z).project(camera);
@@ -150,7 +174,7 @@ function update(dt: number) {
       if (p.activity === 'gesturing') model.hail(0.9);
       if (p.activity === 'phone out') model.hail(3);
     }
-    model.update(dt, p.speed);
+    model.update(dt, !street.thinking && p instanceof Walker ? 0 : p.speed);
   }
   crowd.flushAll(undefined, undefined, camera.position, frustum, dt);
 }
@@ -181,6 +205,7 @@ function overlay() {
     const width = text.length * 7 + 20;
     const left = Math.max(5, Math.min(x - width / 2, innerWidth - width - 5));
     const visible =
+      street.thinking &&
       thoughts &&
       x > 7 &&
       x < innerWidth - 6 &&
@@ -197,7 +222,9 @@ function overlay() {
     label.style.transform = 'translate(' + left + 'px,' + y + 'px)';
   }
   const reacted = street.people.filter((p) => p.age < 4).length;
-  get('now').textContent = reacted ? reacted + ' of 24 reacting' : 'Market Street · 24';
+  lab.setStats(
+    !street.thinking ? 'Decisions off' : reacted ? reacted + ' of 24 reacting' : 'Market Street · 24',
+  );
 }
 bindViewportResize(canvas, (w, h) => {
   camera.aspect = w / h;

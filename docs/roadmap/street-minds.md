@@ -35,3 +35,5 @@ Run `npm test -- tests/pedestrianAI.test.ts tests/streetMinds.test.ts tests/gras
 | High 910 × 570, WebGPU | 11 | 93,152 | 0.044 | 0.187 |
 
 [After impact on phone](street-minds/phone-impact.png) · [Rain at night](street-minds/phone-night.png) · [The crowd on High](street-minds/high-impact.png)
+
+Use the shared lab bar to change tier. In Panel, switch **Walker decisions and reactions** off, or press T. The 24 walkers stay present for a baseline and the visitor can still move. With decisions off, walkers stop navigating, new events do not enter their queue and the thought labels disappear. Switch back on to resume the same street. The comparison starts at the same seed and camera on each reload.

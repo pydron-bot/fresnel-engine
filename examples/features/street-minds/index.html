@@ -25,19 +25,12 @@
         height: 100%;
         touch-action: none;
       }
-      header,
       footer {
         position: fixed;
         z-index: 3;
         display: flex;
         align-items: center;
         gap: 6px;
-      }
-      header {
-        top: max(12px, env(safe-area-inset-top));
-        left: max(12px, env(safe-area-inset-left));
-        right: max(12px, env(safe-area-inset-right));
-        justify-content: space-between;
       }
       footer {
         bottom: max(12px, env(safe-area-inset-bottom));
@@ -47,13 +40,12 @@
         border-radius: 22px;
         background: #112428f2;
         flex-wrap: wrap;
-        width: min(734px, 94vw);
+        width: min(824px, 94vw);
         box-shadow: 0 4px 24px #15333344;
       }
-      button,
-      a,
-      label,
-      #now {
+      footer button,
+      #notes button,
+      footer label {
         border: 0;
         text-decoration: none;
         padding: 0 13px;
@@ -69,36 +61,29 @@
         cursor: pointer;
         touch-action: manipulation;
       }
-      #now {
-        background: #14292beb;
-        font-size: 13px;
-        cursor: default;
-        max-width: 60vw;
-        text-align: center;
-      }
-      button {
+      footer button {
         flex: 1;
         white-space: nowrap;
         background: #294549;
       }
-      button:active,
-      button[aria-pressed='true'],
+      footer button:active,
+      footer button[aria-pressed='true'],
       #crate {
         background: #ffcc78;
         color: #25180f;
       }
-      button:disabled {
+      footer button:disabled {
         opacity: 0.5;
       }
-      label {
+      footer label {
         flex: auto;
         font-variant-numeric: tabular-nums;
       }
-      input {
+      footer input {
         width: 88px;
         accent-color: #ffcc78;
       }
-      aside {
+      footer aside {
         position: fixed;
         bottom: calc(100% + 9px);
         left: 50%;
@@ -147,35 +132,23 @@
           flex: 1 1 20%;
           padding: 0 7px;
         }
-        label {
+        footer label {
           padding: 0 7px;
-        }
-        header a {
-          font-size: 13px;
-          padding: 0 10px;
-        }
-        #now {
-          font-size: 12px;
-          max-width: 44vw;
-          padding: 4px 8px;
         }
       }
       @media (max-height: 480px) {
-        header {
-          top: 5px;
-        }
         footer {
           bottom: 5px;
           width: 96vw;
           max-width: 740px;
           padding: 4px;
         }
-        button,
-        label {
+        footer button,
+        footer label {
           font-size: 12px;
           padding: 0 7px;
         }
-        input {
+        footer input {
           width: 74px;
         }
       }
@@ -191,13 +164,9 @@
         <ol class="ll-steps"></ol>
       </div>
     </div>
-    <header>
-      <a href="../index.html">‹ Features</a>
-      <div id="now">Market Street</div>
-      <button id="thought" aria-pressed="true" style="flex: none">Thoughts</button>
-    </header>
     <div id="notes"></div>
     <footer>
+      <button id="thought" aria-pressed="true">Thoughts</button>
       <aside id="hint" role="status">Tap the pavement to walk</aside>
       <button id="honk">Honk</button><button id="bump">Bump</button><button id="crate">Drop crate</button
       ><button id="park">Park car</button><button id="door" disabled>Try door</button

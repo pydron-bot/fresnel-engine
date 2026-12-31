@@ -99,6 +99,7 @@ const stops = Array.from({ length: 10 }, (_, id) => ({
   activity: id % 2 ? ('chat' as const) : ('phone' as const),
 }));
 export class Street {
+  thinking = true;
   readonly people: Walker[] = [];
   readonly player = { x: 0, z: 1.7, yaw: Math.PI, speed: 0 };
   goal: Point = { ...this.player };
@@ -160,6 +161,7 @@ export class Street {
     this.message = 'Walking towards a neighbour';
   }
   private emit(kind: 'honk' | 'crash' | 'bump' | 'carAlarm', at: Point) {
+    if (!this.thinking) return;
     this.bus.rebuildIndex(this.people);
     this.bus.emit(kind, at.x, at.z, {
       isPlayerSource: true,
@@ -290,6 +292,10 @@ export class Street {
         this.message = 'Bump · give them some space';
         this.walk(me.x, me.z);
       }
+    }
+    if (!this.thinking) {
+      this.avoidCar(me);
+      return;
     }
     for (const event of this.bus.tick(dt)) this.react(event);
     this.rainSlots += this.places.consumeRainSwitchAllowance(dt, +this.rain);
