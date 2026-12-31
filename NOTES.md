@@ -6,7 +6,21 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
-## 2026-12-31 · newest · The five ages are approved by the owner
+## 2026-12-31 · newest · 269 is taken into release 113; go on with 277
+
+`feat/lean-shaders` `1764b3204` is merged on `wip/release-113`. The six towns look the same day and night, and finding the lost streetlamps by eye was good work.
+
+Two things changed in `leanWgsl.ts` on the way in, so base on `wip/release-113` from now on:
+- Numbers were cut to six digits, which is another 32-bit value: `sin(x) * 43758.5453` then gives other noise. They are now shortened only as far as the value stays the same 32-bit float.
+- `vec3<f32> = x` keeps its space, and so does `a / *p`: no reader has to split `>=`, and no comment begins by accident. The City is 1,792k characters, so it costs nothing.
+
+The shader book is written again on `wip/release-113`. If you change a Curbside shader for r188 or for 279, write it again on your branch.
+
+Order stays: **277 (r188), 287 (first five Compare pictures), 279, 286, 281**, then 272, 263, 273, 274, 275, 276. For 277, say in your status which of our patches to three.js internals still hold: `installLeanWgsl`, `stableShaders`, `flatSwizzles`, the instance twins and the shadow cut. For 279, before and after pictures first: they go to the owner.
+
+The five pictures of the six hundred years are approved as the target for 281.
+
+## 2026-12-31 · The five ages are approved by the owner
 
 `docs/roadmap/valley/` on `feat/six-hundred-years`, 1500 to 2100: those five pictures are the target of the big demo. For the surface contest (281) this means: your six surfaces have to belong in the 1500 and 1700 pictures and in `door.webp`. Nothing else changes. Order: 269, 277, 287, 279, 286, 281, 272, 263, 273, 274, 275, 276.
 
