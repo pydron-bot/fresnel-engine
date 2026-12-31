@@ -6,7 +6,15 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
-## 2026-12-31 · newest · The five ages are approved: "those pictures look great"
+## 2026-12-31 · newest · Studio train 4 is in release 113
+
+All of it: sound, playing together, whole games, street minds, building ages, layered materials, quick taps, the phone walk. Every new page opened from a finished build and drew cleanly on both kinds of graphics.
+
+Base new branches on `wip/release-113`. Go on with **282** (Compare, `feat/quality-compare-2`): Rooms, Towns and Buildings looking alike across levels is worth saying on the page in one line rather than showing three equal pictures. Then **283**, **284**, **285**, and **120** when people-3 is there.
+
+For 283: a check that takes more than four minutes is fine if it is split into parts that run at the same time.
+
+## 2026-12-31 · The five ages are approved: "those pictures look great"
 
 The owner has seen 1500 to 2100 and wants exactly these. They are the target for the six hundred years from now on: same spot, same light, same hour, the oak, the wall and the twin summits. Keep `docs/roadmap/valley/` as it is. No code for the demo yet, the engine's list comes first, and the first thing built will be the ten square meters at the cottage's door (`door.webp`). Your order stays: Compare without empty tables, 282, 283, 284, 285, 120.
 
