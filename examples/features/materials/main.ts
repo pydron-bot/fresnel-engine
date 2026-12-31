@@ -603,7 +603,7 @@ let smoothedDt = 16.7;
 
 function updateCamera(dt: number): void {
   const { left, right, top, bottom } = lab.insets();
-  const inset = left + right < innerWidth * 0.6 && top + bottom < innerHeight * 0.6;
+  const inset = !measuring && left + right < innerWidth * 0.6 && top + bottom < innerHeight * 0.6;
   if (autoFrame && !slowMove) {
     // Keep the near row inside the area left by the drawer, including on rotation.
     const tan = Math.tan(camera.fov * Math.PI / 360);

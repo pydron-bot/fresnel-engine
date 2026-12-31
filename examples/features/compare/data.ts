@@ -141,7 +141,7 @@ export const shots: Record<string, [string, number, string]> = {
   terrain: ['', 7, 'Check the ground texture in the distance.'],
   towns: ['view=main', 4, 'Look down Main Street from the same junction.'],
   'tree-designer': ['forest=200', 6, 'Compare gaps in the leaves.'],
-  vehicles: ['lineup=1&night=1', 5, 'Look at the body panels under night lighting.'],
+  vehicles: ['kind=crossover', 5, 'The vehicle lab sets mesh detail separately. Check the panel edges.'],
   'water-interaction': ['', 12, 'Compare ripples around the objects.'],
   'weather-wet-streets': ['', 9, 'Look at reflections on the street.'],
 };
