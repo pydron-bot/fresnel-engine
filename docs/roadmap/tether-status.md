@@ -2,6 +2,27 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-31 — Job 272 Done & Pushed (`feat/hdr-screen` @ `4ef6c7065`)
+
+Branched from `origin/feat/three-188` (`1fd03a0e3`, three.js r188). **Default: Off** until owner judges it on a real HDR screen (`hdr-check.html` and `?hdrsplit=1`). Full status in `docs/roadmap/hdr-screen-status.md`; proof sheet in `docs/proof/j272/j272_hdr_proof.jpg` (`147 KB`).
+
+- **Commits:**
+  - `3c1e71f97`: `src/webgpu/post/hdrOutput.ts` (exported from `src/webgpu/index.ts`), optional `keepAlpha` on `Fsr1Node` (`cameraOptics.ts`), opt-in `hdr` headroom-in-alpha transport in `post.ts` & `gamePipeline.ts` (`hdrLift`, `hdr`, zero-recompile `setHdr`), `examples/public/hdr-check.html`, Curbside (`parityUi.ts`, `settingsSections.ts`, `island/sky.ts` sun/moon disc lift, `game.ts`, `main.ts` & `travel/nextPlace.ts` `fork` forwarding), Storm Rescue (`save.ts`, `index.html`, `ui.ts`, `world.ts`, `game.ts`, `main.ts`), `tests/hdrOutput.test.ts`, `docs/roadmap/requested-features.md` line 46, `docs/roadmap/hdr-screen-status.md`, and `docs/proof/j272/j272_hdr_proof.jpg`.
+  - `4ef6c7065`: `scripts/api/api.json` updated for `hdrOutput` exports.
+- **Bugs caught & fixed during verification:**
+  - `configureHdrCanvas` now switches BOTH canvas `format` (`'rgba16float'` / preferred SDR format via `WeakMap` fallback) and `toneMapping.mode` (`'extended'` / `'standard'`), updates `backend.parameters.outputType`, and restores `'standard'` SDR immediately after probing so default Off stays SDR.
+  - `Fsr1Node` `easu = true` path now preserves alpha when `keepAlpha = true`.
+  - `hdrExposureViewNode` scalar `x` node typed explicitly for r188 `select()`, and `navigator.gpu` guarded without `@webgpu/types`.
+- **Measured on Quadro P1000 (WebGPU Vulkan, `copyTextureToBuffer` on `rgba16float`):**
+  - `hdr-check.html`: `L = 0.999×`, `R = 4.999×` (`rgba16float` / `extended`, `2.956% > 1.0`).
+  - Curbside City Noon High (overhead): `max = 1.00×` (`0.000% > 1.0` — white walls/roads stay calm). Chase sky view: `1.30×` (`0.003% > 1.0`).
+  - Curbside City Night High (overhead): `max = 1.92×` (`0.416% > 1.0`, `0.107% > 1.25`); frozen same-frame `min(HDR, 1)` vs `rgba8unorm` SDR: **`mean 0.001 / 255, max 1 / 255`**.
+  - Curbside City Noon Phone (overhead): `max = 1.00×` (`mean 0.031 / 255, max 1 / 255`). Night Phone: `max = 1.02×` (`0.003% > 1.0` — confirms §4.3 step 5 follow-up to wire `hdrLift` into headlight/lighthouse flare cores).
+  - Frame time (vsync 60 fps cap): Phone Noon `16.7 ms` med / `33.2 ms` p95 SDR vs `16.7 / 16.7 ms` HDR; High Noon `16.7 / 33.3 ms` SDR vs `16.7 / 16.8 ms` HDR.
+  - 20× live `setHdr(0)` ↔ `setHdr(1)` toggle: alternated `rgba8unorm` ↔ `rgba16float` cleanly, textures `98 → 98`, 0 errors.
+- **Gates:** `tsc --noEmit` (`tsconfig.json` + `tsconfig.examples.json`) OK; `vitest run tests/hdrOutput.test.ts` `7/7`; `npm run build`, `npm run api`, `npm run test:package` OK; `npm run build:storm-rescue` OK (`Storm Rescue 1.5.0: 21 files, 6.6 MB`); `curbside-shader-book.mjs --check --one` `city 118/118`, `sterling 109/109`. Hygiene clean.
+- **Starting next:** **Job 263 (`feat/dense-lab` on r188)**.
+
 ## 2026-12-31 — Job 279 Pass 3 (`feat/road-extras`) & Job 281 Pass 2 (`feat/surfaces-gemini` @ `fff308c9d`) Pushed
 
 ### Job 281 Second Pass (`feat/surfaces-gemini` @ `fff308c9d`)
