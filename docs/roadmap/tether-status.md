@@ -2,6 +2,20 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-31 — Job 276 Done & Pushed (`feat/liquids-volume` @ `9a6f35596`)
+
+Branched from `origin/feat/liquids` (`0bb04d7a3`, Round 3). Fixed water losing height/volume when thrown about (`addWave()` + heavy `±28°` sloshing) with zero extra GPU passes, zero extra buffers, and zero changes to Honey, Slime, Snow, or Sand. Full report in `docs/roadmap/liquids-volume.md`; proof sheet in `docs/proof/j276/j276_liquids_volume_proof.jpg` (`89 KB`, `0` errors, `0` NaNs).
+
+- **Root causes & fix:**
+  - `src/experimental/liquids/wgslSolver.ts` (`matKind == 0` only): raised Tait pressure cap `64 → 140` and accumulated grid density `rho` inside `g2p`'s existing 3×3×3 loop to gently anchor `J` toward `rho0 / rho` (`mix = 0.15`).
+  - `src/experimental/liquids/waterMesh.ts`: scaled threshold to `rho0 * 0.14`, included `iy = 1`, computed exact mass-conserving column depth `massH = (mSum / rho0) * dx`, and blended `mix(massH, topH, 0.18)` so mean depth tracks total mass while dry floor cells remain dry.
+  - `src/experimental/liquids/gpuLiquids.ts`: passed `rho0` / `restHeight` in `P.pad0.yz` + added on-demand zero-cost `measureHeight()`.
+- **Measured on Quadro P1000 (`1280×720`, High, WebGPU, `65,536` pts):**
+  - `BEFORE`: `0.3898 → 0.3877 → 0.2701 (-30.7%) → 0.3380 → 0.3212 → 0.2905 (-25.5%)`.
+  - `AFTER`: `0.3942 → 0.3887 (98.6%) → 0.3765 (95.5%) → 0.3828 (97.1%) → 0.3700 (93.9%) → 0.3959 (+0.4%)` (`4.30–4.82 ms` total GPU).
+- **Tests:** `vitest run tests/liquids.test.ts` `4/4`. Hygiene clean.
+- **Starting next:** **Job 275 (`feat/town-core`)**, then **Job 273 (`feat/people-3`)**.
+
 ## 2026-12-31 — Job 274 Done & Pushed (`feat/rt-page` @ `217be5e19`)
 
 Branched from `origin/feat/rt-trial` (`4e0e552a3`, Job 97). Upgraded `src/experimental/rtTrial/streetBvhRt.ts` and `examples/features/rt-trial/main.ts` with one 4-tap stratified cone RT soft shadow aligned to the `2048×2048` `PCFSoftShadowMap` light, Schlick Fresnel clearcoat on car roofs, cached WebGPU bind groups (zero per-frame allocations), and live `Split (L Today | R RT)` compare mode. Full report in `docs/roadmap/rt-page.md`; proof sheet in `docs/proof/j274/j274_rt_page_proof.jpg` (`136 KB`, `0` errors).
