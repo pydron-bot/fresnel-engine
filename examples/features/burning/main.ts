@@ -1,0 +1,182 @@
+/**
+ * Feature page: scale-free burning sheet (`src/experimental/burning`) — paper, cloth & dry leaf presets,
+ * letter (0.28 m), poster (0.91 m), and flag (2.0 m) sizes, WebGPU + WebGL 2, phone form.
+ *
+ * URL switches: `?preset=paper|cloth|dryLeaf`, `?size=letter|poster|flag`, `?tier=phone|high`,
+ * `?backend=webgpu|webgl`, `?autoBurn=1`, `?dark=0..1`, `?worker=0|1`.
+ */
+import * as THREE from 'three/webgpu';
+import { EngineLoop } from '../../../src/index';
+import { GamePipeline, tierFromUrlOrDevice } from '../../../src/webgpu';
+import { BurningSheet, BURN_PRESETS, BURN_SIZES, type BurnPresetId, type BurnSizeId } from '../../../src/experimental/burning';
+import { createLab } from '../shell';
+import { STAGE, startLoading } from '../loading';
+import { makeBurnArtwork } from './artwork';
+
+const load = startLoading('burning', [STAGE.renderer, STAGE.scene, STAGE.shaders, STAGE.warm]);
+await load.step('renderer');
+
+const params = new URLSearchParams(location.search);
+let presetId = (params.get('preset') as BurnPresetId) || 'paper';
+if (!(presetId in BURN_PRESETS)) presetId = 'paper';
+let sizeId = (params.get('size') as BurnSizeId) || 'letter';
+if (!(sizeId in BURN_SIZES)) sizeId = 'letter';
+const tierParam = params.get('tier');
+const tier: 'phone' | 'high' = tierParam === 'phone' || (!tierParam && tierFromUrlOrDevice() === 'phone') ? 'phone' : 'high';
+const darkMode = params.has('dark') ? Number(params.get('dark')) : 0.85;
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(darkMode > 0.5 ? 0x101116 : 0x625a4f);
+const camera = new THREE.PerspectiveCamera(42, innerWidth / innerHeight, 0.02, 40);
+
+const pipeline = await GamePipeline.create(scene, camera, {
+  tier,
+  onFatal: (m) => {
+    load.fail(m);
+    document.body.insertAdjacentHTML('beforeend', `<pre style="position:fixed;inset:auto 10px 10px 10px;color:#fca5a5">${m}</pre>`);
+  },
+});
+await load.step('scene');
+
+const ambient = new THREE.HemisphereLight(0xd9e1ec, 0x3b2d22, darkMode > 0.5 ? 0.35 : 0.95);
+scene.add(ambient);
+const key = new THREE.DirectionalLight(0xfff1dc, darkMode > 0.5 ? 0.65 : 1.4);
+key.position.set(2.4, 3.0, 2.8);
+key.castShadow = tier !== 'phone';
+scene.add(key);
+
+const wallMat = new THREE.MeshStandardNodeMaterial({ color: darkMode > 0.5 ? 0x26242a : 0x8e7d62, roughness: 0.94, metalness: 0.0 });
+const wall = new THREE.Mesh(new THREE.PlaneGeometry(16, 10), wallMat);
+wall.receiveShadow = true;
+scene.add(wall);
+
+const artTex = new Map<BurnPresetId, THREE.CanvasTexture>();
+const getArt = (id: BurnPresetId) => {
+  let t = artTex.get(id);
+  if (!t) artTex.set(id, (t = makeBurnArtwork(id)));
+  return t;
+};
+
+const burning = new BurningSheet({
+  preset: presetId,
+  size: sizeId,
+  texture: getArt(presetId),
+  tier,
+  darkMode,
+  useWorker: params.get('worker') !== '0',
+});
+scene.add(burning.group);
+
+function placeCamera(): void {
+  const s = BURN_SIZES[sizeId];
+  const d = s.cameraDistM;
+  camera.position.set(d * 0.22, s.heightM * 0.06, d);
+  camera.lookAt(0, s.heightM * 0.06, 0);
+  wall.position.set(0, 0, -Math.max(0.08, s.heightM * 0.28));
+}
+placeCamera();
+
+if (params.get('autoBurn') !== '0') {
+  burning.ignite(0.5, 0.08, 0.11, 1.45);
+}
+
+const lab = createLab('burning', [
+  {
+    kind: 'select',
+    id: 'preset',
+    label: 'Material',
+    value: presetId,
+    options: Object.values(BURN_PRESETS).map((p) => ({ value: p.id, label: p.label })),
+    onChange: (v: string) => {
+      presetId = v as BurnPresetId;
+      burning.setPreset(presetId, getArt(presetId));
+      burning.ignite(0.5, 0.08, 0.11, 1.45);
+    },
+  },
+  {
+    kind: 'select',
+    id: 'size',
+    label: 'Size',
+    value: sizeId,
+    options: Object.values(BURN_SIZES).map((s) => ({ value: s.id, label: s.label })),
+    onChange: (v: string) => {
+      sizeId = v as BurnSizeId;
+      burning.setSize(sizeId);
+      placeCamera();
+      burning.ignite(0.5, 0.08, 0.11, 1.45);
+    },
+  },
+  {
+    kind: 'buttons',
+    label: 'Actions',
+    buttons: [
+      { id: 'ignite', label: 'Ignite', hotkey: 'Digit1', onClick: () => burning.ignite(0.5, 0.08, 0.11, 1.45) },
+      { id: 'reset', label: 'Reset', hotkey: 'Digit0', onClick: () => burning.reset() },
+    ],
+  },
+], { tier: pipeline.tier });
+lab.setBackend(pipeline.backendName);
+
+// Tap/click sheet to ignite any spot.
+const raycaster = new THREE.Raycaster();
+const pointer = new THREE.Vector2();
+pipeline.renderer.domElement.addEventListener('pointerdown', (e) => {
+  const r = pipeline.renderer.domElement.getBoundingClientRect();
+  pointer.x = ((e.clientX - r.left) / r.width) * 2 - 1;
+  pointer.y = -((e.clientY - r.top) / r.height) * 2 + 1;
+  raycaster.setFromCamera(pointer, camera);
+  const hits = raycaster.intersectObject(burning.sheetMesh);
+  if (hits.length && hits[0].uv) {
+    burning.ignite(hits[0].uv.x, hits[0].uv.y, 0.08, 1.45);
+  }
+});
+
+Object.assign(window, {
+  burningDemo: {
+    burning,
+    pipeline,
+    camera,
+    scene,
+    setPreset: (id: BurnPresetId) => {
+      presetId = id;
+      burning.setPreset(id, getArt(id));
+      placeCamera();
+    },
+    setSize: (id: BurnSizeId) => {
+      sizeId = id;
+      burning.setSize(id);
+      placeCamera();
+    },
+    ignite: (u = 0.5, v = 0.08, r = 0.11, amt = 1.45) => burning.ignite(u, v, r, amt),
+    step: (seconds: number) => {
+      const steps = Math.max(1, Math.round(seconds / (1 / 30)));
+      for (let i = 0; i < steps; i++) burning.update(1 / 30);
+    },
+    stats: () => burning.getStats(),
+  },
+});
+
+await load.step('shaders');
+await load.step('warm');
+lab.apply();
+
+let frameMs = 0;
+let frames = 0;
+const loop = new EngineLoop({
+  probe: pipeline.perf,
+  onFixedUpdate() {},
+  onRender(dt, _alpha, emaMs) {
+    const t0 = performance.now();
+    burning.update(dt);
+    frameMs = frameMs * 0.9 + (performance.now() - t0) * 0.1;
+    pipeline.render(dt);
+    frames++;
+    if (frames % 10 === 0) {
+      const st = burning.getStats();
+      lab.setStats(`${(1000 / Math.max(1, emaMs)).toFixed(0)} fps · ${st.gridNx}×${st.gridNy} · ${Math.round(st.burntFraction * 100)}% burnt · ${st.lastSimMs.toFixed(1)} ms sim${st.workerActive ? ' (worker)' : ''} · ${frameMs.toFixed(1)} ms cpu`);
+    }
+  },
+});
+loop.start();
+await load.done();
+addEventListener('beforeunload', () => { loop.stop(); burning.dispose(); pipeline.dispose(); });
