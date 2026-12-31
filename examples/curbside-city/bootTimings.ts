@@ -6,6 +6,8 @@
  * Steps run one after another (`lap`: the time since the last lap) except the asset downloads, which run alongside
  * the world build (`span`: its own start and end, not counted in the laps).
  */
+import { moments } from './lastMoments';
+
 export interface BootStep {
   /** The step's name (`world: traffic`, `asset: vehicles.glb`). */
   step: string;
@@ -63,6 +65,8 @@ export class BootTimer {
     const t = performance.now();
     this.record.steps.push({ step, ms: t - this.last, at: t - this.t0 });
     this.last = t;
+    // (Ready behind the town being played, it is still that town that is played.)
+    if (this.record.how !== 'ahead') moments.doing(`${this.record.how}, after ${step}`, this.record.map);
     this.onDone?.(step);
   }
 
@@ -74,6 +78,7 @@ export class BootTimer {
   /** Time `p` as a step that runs alongside the laps (from now until it settles). */
   span<T>(step: string, p: Promise<T>): Promise<T> {
     const start = performance.now();
+    if (this.record.how !== 'ahead') moments.doing(`${this.record.how}, ${step} begun`, this.record.map);
     const done = (): void => {
       const t = performance.now();
       this.record.steps.push({ step, ms: t - start, at: t - this.t0, parallel: true });

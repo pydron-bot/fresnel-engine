@@ -469,6 +469,7 @@ import { mountCurbsidePad, type IconWeapon, type ToolKind } from './controls/cur
 import { ICONS } from './controls/icons';
 import { createCurbsideLoader } from './loader';
 import { BootTimer, startReport } from './bootTimings';
+import { moments } from './lastMoments';
 import { endMapAssets, mapKtx2 } from './pageAssets';
 import { cpuTextureTrackerOf, releaseUploadedCpuAttributes } from '../../src/webgpu/core/dropCpuData';
 import { detectDevice, trackFetchProgress } from '../../src/index';
@@ -5549,6 +5550,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       picture: host.picture.report,
       homeScreen: homeScreenReport(),
       start: startReport(),
+      cutShort: moments.told,
     }),
     where: () => {
       const at = onFoot ? player.position : car.position;
@@ -12028,7 +12030,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     snapshot: () => (!arrivalDone ? arrival : titleAhead || frontDoor.inTitle ? null : crossing.snapshot()),
     save: () => flushStorySave(),
   };
-  onGpuLost = (why) => (host.picture.lost(), recoverFromGpuLoss(why, {
+  onGpuLost = (why) => (moments.lost(why), host.picture.lost(), recoverFromGpuLoss(why, {
     loop, pipeline, ...kept,
     cover: () => (document.querySelectorAll('.curbside-fatal').forEach((e) => e.remove()), loader.show('renderer')),
     reload: () => location.reload(),

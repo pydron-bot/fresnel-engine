@@ -5,7 +5,8 @@
 ### Curbside needs a quarter less memory on a phone
 
 **Curbside 0.119.2**
-- On a phone, what the graphics chip already has is no longer kept a second time by the page, and the models are unpacked one after another. On the test computer The City takes about 300 MB instead of 410, and the most in memory on the way to Palmera is 390 instead of 490.
+- On a phone, what the graphics chip already has is no longer kept a second time by the page, and the models are unpacked one after another. On the test computer The City takes about 300 MB instead of 410, and the most in memory on the way to Palmera is 400 instead of 490.
+- The report from the menu says how the game was last cut short: closed by the device or its graphics stopped, in which town, and at which step.
 - Ground maps and curbs are stored in a quarter to half of the room, on every device. The picture is the same.
 - Not tried on a real phone yet.
 

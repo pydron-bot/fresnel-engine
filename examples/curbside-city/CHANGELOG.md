@@ -2,8 +2,9 @@
 
 ## [0.119.2] - 2026-12-31 — A quarter less memory on a phone
 
-**A town took 400 MB on a phone, and an iPhone may not give a game much more.** Counted on the test computer, The City now takes about 300, and the most at any moment of a crossing is 390 instead of 490.
+**A town took 400 MB on a phone.** Counted on the test computer, The City now takes about 300, and the most at any moment of a crossing is 400 instead of 490.
 
+- If the game is cut short, the report in the menu now says how: closed by the device or its graphics stopped, in which town, and at which step. An iPhone was measured to give a page about 1.9 GB, so memory alone may not be what stopped it.
 - What the graphics chip already has is no longer kept a second time by the page.
 - The models are unpacked one after another instead of all at once. They still arrive together, so the start takes about a second longer at most.
 - Street furniture seen close is drawn from pictures half as wide on a phone.
