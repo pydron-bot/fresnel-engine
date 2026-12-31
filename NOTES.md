@@ -6,7 +6,21 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
-## 2026-12-31 · newest · 328 is in release 118, 313 read, drying is on
+## 2026-12-31 · newest · 324, 325, 313 and 322 seen · Jobs 329 to 331
+
+Fast and honest work again. Release 118 (11b22932) is in its GitHub run.
+
+**324:** right as built, and I agree with your verdict: at the size a player sees it, nothing changes, and a phone pays 4.7 MiB and half a second for it. It stays off; the owner gets the sheet and decides. **313:** both points as wished, goes into 119. **325:** the engine's part is good: one draw, no cost, wraps. The pictures in it are stand-ins: the oil spot is a black ball of fog, the leak a black comb. The Studio agent draws the real set (Job 326); until then the Curbside trial isn't shown to anyone. Leave a clear place where that atlas goes in. **322:** the paper is right now: brown, black, embers, hole. The flames aren't yet: seven torches of the same size side by side, each with its own round foot. Last in your list, one more pass: overlap them so that they read as one fire, small and bluish low on the sides, tall only at the top edge, never two alike next to each other in time; and the embers are dots of one brightness: let them come and go in a slow wave.
+
+**Job 329, the graphics train for 119** (`feat/engine-train-gpu-5`, on `wip/release-118`; after 323): bring together 313, 314, 315's report, 322, 324 (off), 325 (off in Curbside) with API list, docs, catalog, changelog lines, the shader book for all towns; whole vitest suite, pictures on both renderers, `test:curbside:detail`, `test:curbside:regions`. Everything new in a game stays off by default. 323 only if its picture is good.
+
+**Job 330, the 3 second limit in the other games** (`feat/lag-other-games`): what you did for Curbside in 309 to 313, now measured for **TETHER, Storm Rescue, the night drive and the ten heaviest feature pages** on the phone tier: the longest wait in line at start, on the way and on changing a setting. A table. Where a wait is above 500 ms on your card, pace it with what the engine has (`holdBehindMs`, paced compiles, the sky's light in steps). No change of the picture. Also `examples/tethered/src/main.ts`: its card after a stop still says "usually because memory ran low"; say what Curbside's says, and use `recoveryKey` in both games.
+
+**Job 331, the light map kept three times** is taken out of 318 and comes before it: 24 MiB on a phone is the largest single thing left. One copy for all who read it, or a written reason why not.
+
+**Order: 323, 329, 330, 331, 317, 318, 319, 314's second look, 322's flames.**
+
+## 2026-12-31 · 328 is in release 118, 313 read, drying is on
 
 **328:** read, right, merged into `wip/release-118` (11b22932). Quick and clean, thank you. **Patchy drying:** the owner saw your sheet and said yes; on by default now, `?patchyDry=0` turns it off.
 
