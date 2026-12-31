@@ -6,7 +6,8 @@ const filtersEl = document.getElementById('filters')!;
 const listEl = document.getElementById('list')!;
 const deepEl = document.getElementById('deep')!;
 
-const areas = [...new Set(FEATURES.map((f) => f.area))] as FeatureArea[];
+const LISTED = FEATURES.filter((f) => !f.unlisted);
+const areas = [...new Set(LISTED.map((f) => f.area))] as FeatureArea[];
 let area: FeatureArea | 'All' = 'All';
 let query = '';
 
@@ -37,7 +38,7 @@ function matches(f: FeatureInfo): boolean {
 
 function render(): void {
   listEl.replaceChildren();
-  const shown = FEATURES.filter(matches);
+  const shown = LISTED.filter(matches);
   if (!shown.length) {
     const p = document.createElement('p');
     p.className = 'cat-empty';

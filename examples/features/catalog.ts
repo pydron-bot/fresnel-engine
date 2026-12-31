@@ -25,6 +25,8 @@ export interface FeatureInfo {
   snippet: string;
   docs?: { label: string; href: string }[];
   keywords: string[];
+  /** Opens by its address, but isn't in the catalog yet. */
+  unlisted?: true;
 }
 
 const GH = 'https://github.com/pydron-bot/fresnel-engine/blob/main/';
@@ -529,6 +531,7 @@ ash.dispose();`,
   },
   {
     slug: 'dense-scenery',
+    unlisted: true,
     title: 'Dense scenery & GPU meshlets',
     summary: 'Millions of triangles driven on the GPU by three.js r188 MeshletDrawingPipeline: 64-triangle cluster LOD, DAG mode, HZB occlusion culling, and cluster-color view.',
     area: 'Weather & World',

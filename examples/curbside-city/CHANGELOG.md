@@ -1,5 +1,14 @@
 # Curbside
 
+## [0.120.0] - 2026-12-31 — On three.js r188
+
+**The new three.js underneath.** The picture was matched to the old one in every town, by day, by night and in the rain. On a Quadro P1000 no town runs slower.
+
+- Preparing materials in the background waits while the graphics have other work. The longest wait on the way from The City to Port Sterling went from 0.48 to 0.27 seconds on that card. The price is a first start that takes up to two seconds longer there.
+- If a town can't be loaded, the game says so and offers to try again. It goes on by itself when the connection is back.
+- New in Settings on screens that can show it: brighter lights (HDR), soft or full. Off by default.
+- Not tried on a real phone yet.
+
 ## [0.119.3] - 2026-12-31 — The sky's light, a step at a time
 
 **The longest line for the graphics came from the sky.** On a real graphics card, lighting a town by its sky was 32 pieces of work sent at once, and the last of them waited up to two seconds. A slower phone could come near the three seconds after which Safari shuts the graphics down.
