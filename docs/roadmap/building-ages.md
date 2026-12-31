@@ -66,3 +66,7 @@ Run `npm test -- tests/buildingAges.test.ts tests/buildingDimensions.test.ts tes
 Full scenes include landscape and other props. The generator enforces 15,000 / 3,000 / 300 per building before returning the mesh. These are geometry counts on software graphics, not hardware timings.
 
 [Old cottage](building-ages/phone-cottage.png) · [Studio on phone](building-ages/phone-designer.png) · [Container crane](building-ages/high-yard.png)
+
+## Compare the same building
+
+Open a single building or the cottage. The shared lab bar switches quality while keeping the style and seed. Use Panel → Age, maintenance and repairs or T to compare with the original unaged geometry. This demonstration starts with a century of wear. Edited dates return when the switch comes back on. The switch and default dates belong to the example. Undated scenes in Studio retain their original appearance.

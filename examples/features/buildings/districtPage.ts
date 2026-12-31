@@ -175,7 +175,7 @@ function layout() {
       lots.push({ building: buildStreetHouse(r), x, z: -side * (front + r.depth / 2), turn });
     }
   } else {
-    const building = buildStreetHouse(recipe);
+    const building = buildStreetHouse(comparisonLab ? comparisonLab.forView(recipe) : recipe);
     if (comparison)
       for (const force of [0, 1, 2, 3] as const)
         lots.push({
@@ -448,6 +448,10 @@ function refit() {
   orbit.update();
 }
 const single = !many;
+const comparisonLab = single ? (await import('./ageLab')).ageLab(
+  (renderer.backend as {isWebGPUBackend?:boolean}).isWebGPUBackend?'WebGPU':'WebGL 2',
+  ()=>{sync();schedule()}
+) : undefined;
 const shape = handles(
   camera,
   () => recipe,
@@ -664,7 +668,7 @@ function settings() {
 function sync() {
   ui('day').textContent = isDark(hour) ? 'Day' : 'Evening';
   fields.replaceChildren();
-  if(single)historyFields(fields,()=>recipe.history,h=>{recipe={...recipe,history:h};schedule()});
+  if(single)historyFields(fields,()=>comparisonLab?comparisonLab.current(recipe.history):recipe.history,h=>{comparisonLab?.enable();recipe={...recipe,history:h};schedule()});
   if (water) {
     const time = document.createElement('input'),
       label = document.createElement('label');

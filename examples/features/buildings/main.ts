@@ -65,7 +65,7 @@ let frame = 0,
   request = 0,
   building = false;
 function layout() {
-  const base = buildCottage(recipe);
+  const base = buildCottage(comparisonLab ? comparisonLab.forView(recipe) : recipe);
   if (mode === 'house') return [{ house: base, x: 0, y: 0, z: 0 }];
   if (mode === 'compare')
     return ([0, 1, 2, 3] as const).map((force, i) => ({
@@ -216,7 +216,11 @@ function rebuild(reset = false) {
     void grow();
   }, 100);
 }
-const timeFields=historyFields(get('fields'),()=>recipe.history,h=>{recipe={...recipe,history:h};rebuild()});
+const comparisonLab = mode !== 'village' ? (await import('./ageLab')).ageLab(
+  (renderer.backend as {isWebGPUBackend?:boolean}).isWebGPUBackend?'WebGPU':'WebGL 2',
+  ()=>{timeFields();rebuild()}
+) : undefined;
+const timeFields=historyFields(get('fields'),()=>comparisonLab?comparisonLab.current(recipe.history):recipe.history,h=>{comparisonLab?.enable();recipe={...recipe,history:h};rebuild()});
 const sliders = new Map<keyof typeof cottageLimits, HTMLInputElement>();
 for (const [k, name] of Object.entries({
   width: 'Width',

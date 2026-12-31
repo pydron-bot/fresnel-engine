@@ -61,7 +61,24 @@ try {
         console.log(tier, style, metrics);
         assert.equal(metrics.backend, backend);
         assert.ok(metrics.drawCalls > 0 && metrics.triangles > 100);
+        assert.ok(await page.evaluate(()=>document.querySelector("#edit").getBoundingClientRect().top >= document.querySelector(".lab-bar").getBoundingClientRect().bottom));
         await shot(style);
+        await page.keyboard.press('t');
+        await page.waitForFunction(() => new URLSearchParams(location.search).get('after') === '0');
+        await page.waitForTimeout(350);
+        await ready();
+        await click('#edit');
+        assert.equal(
+          await field('Year viewed').evaluate((e) => e.previousElementSibling.textContent),
+          'Original',
+        );
+        await click('#close');
+        await page.keyboard.press('t');
+        await page.waitForTimeout(350);
+        await ready();
+        await click('#edit');
+        assert.equal(await field('Year viewed').inputValue(), '2100');
+        await click('#close');
       }
       await page.goto(base + 'studio/home.html');
       await click('#project-new');
