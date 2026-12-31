@@ -223,6 +223,9 @@ export class InAndOut {
   private readonly grasp = { x: 0, y: 0, z: 0 } satisfies AnimTarget;
   private readonly spot: Spot = { x: 0, y: 0, z: 0, yaw: 0 };
 
+  /** Optional callback fired each frame the door swings (Job 300 door contact sounds). */
+  onSwing: ((angle: number, prevAngle: number, car: Car, place: DoorPlace) => void) | null = null;
+
   constructor(readonly door: CarDoor) {}
 
   /** The car this is about, while it is about one. */
@@ -298,8 +301,11 @@ export class InAndOut {
     const { door } = this;
     if (!this.car || dt <= 0) return;
     if (this.left >= 0 && ((this.left += dt) > WAITS || this.gone)) this.wants = 0;
-    const left = this.wants - door.angle, most = (this.step === 'out' ? PUSHES : SWINGS) * dt;
-    door.open(door.angle + Math.max(-most, Math.min(most, left)));
+    const prev = door.angle;
+    const left = this.wants - prev, most = (this.step === 'out' ? PUSHES : SWINGS) * dt;
+    const next = prev + Math.max(-most, Math.min(most, left));
+    door.open(next);
+    if (this.place) this.onSwing?.(door.angle, prev, this.car, this.place);
     if (this.step === 'none' && door.angle < 0.01) {
       door.off();
       this.car = this.place = null;

@@ -159,6 +159,7 @@ import { ARREST_HAUL_SECONDS, CurbsideLife, curbsideLifeSpawns } from './lifeRes
 import { HUMANOID_GRIP_R } from '../../src/assets/humanoid/rig';
 import { holdInCustody } from './people/custody';
 import { CarDoor, doorOf } from './people/carDoor';
+import { DOOR_CONTACT_MIN_ANGLE, DoorContactSound, probeDoorContact } from './people/doorContactSound';
 import { Crew, type Held } from './people/crew';
 import { AT_REST, boardClips, type Car as DoorCar } from './people/doors';
 import { NearPeople } from './people/near';
@@ -3732,6 +3733,33 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     if (!library) playerLibraries.set(name, (library = playerLibrary(sk, charAssets.getAnimations(name))));
     playerBody?.dispose();
     playerBody = new PlayerBody(sk, library, treadHeight, (x, z) => Math.max(footHeight(x, z), visualParity.island.laid.underfoot(x, z)), playerDoor);
+    playerBody.cars.onSwing = (angle, prev, targetCar, place) => {
+      if (angle < 0.05) {
+        doorContact.reset();
+        return;
+      }
+      const opening = angle > prev + 0.002 && angle > DOOR_CONTACT_MIN_ANGLE;
+      if (!opening) return;
+      targetCar.root.updateWorldMatrix(true, false);
+      const len = place.front - place.rear;
+      const sx = Math.sin(angle) * place.side;
+      const cz = Math.cos(angle);
+      doorProbePts[0].set(place.out * place.side + sx * (len * 0.55), 0, place.front - cz * (len * 0.55)).applyMatrix4(targetCar.root.matrixWorld);
+      doorProbePts[1].set(place.out * place.side + sx * len, 0, place.front - cz * len).applyMatrix4(targetCar.root.matrixWorld);
+      doorProbeCoords[0].x = doorProbePts[0].x;
+      doorProbeCoords[0].z = doorProbePts[0].z;
+      doorProbeCoords[1].x = doorProbePts[1].x;
+      doorProbeCoords[1].z = doorProbePts[1].z;
+      const hit = probeDoorContact(
+        doorProbeCoords,
+        (x, z) => propsAt.get(`${Math.floor(x / PROP_CELL)},${Math.floor(z / PROP_CELL)}`),
+        (x, z, r) => {
+          const res = collision.resolveCircle(x, z, r);
+          return Math.hypot(res.x - x, res.z - z) > 0.02;
+        },
+      );
+      doorContact.observeContact(hit, true);
+    };
     playerModel?.removeFromParent();
     sk.visible = false;
     scene.add(sk);
@@ -4739,7 +4767,13 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     m.afterHours = nightRun?.active === true;
     return m;
   }
-  citySounds.onVoice = (seconds, scanner) => radioAudio.makeRoom(scanner ? 'scanner' : 'voice', seconds);
+  const doorContact = new DoorContactSound(() => audio.context, () => (audio.isEnabled ? settings.sfxVol : 0), () => audio.output);
+  const doorProbePts = [new THREE.Vector3(), new THREE.Vector3()] as const;
+  const doorProbeCoords: { x: number; z: number }[] = [{ x: 0, z: 0 }, { x: 0, z: 0 }];
+  citySounds.onVoice = (seconds, scanner) => {
+    radioAudio.makeRoom(scanner ? 'scanner' : 'voice', seconds);
+    doorContact.noteSpeech(seconds);
+  };
   audio.onBlast = (x, z) => {
     const at = onFoot ? player.position : car.position;
     radioAudio.makeRoom('blast', 0.35, 1 - Math.hypot((x ?? at.x) - at.x, (z ?? at.z) - at.z) / 160);
@@ -11677,6 +11711,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       triggerRagdoll: () => { lastSnap.ragdollPressed = true; },
       get glbModelsLoaded() { return glbModelsLoaded; },
       get onFoot() { return onFoot; },
+      get doorContact() { return doorContact; },
       get playerBody() { return playerBody; },
       /** Test hook: where the player and their car are, and the player's state. */
       get pose() {
@@ -12280,7 +12315,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   return { loop, scene, halt: () => { halted = true; loop.stop(); }, levelSet: () => levelChange.atPipeline(), ready: prewarmCurbside(), gate: (from, d) => gateOf(crossing.roads, from, d), standAt, get settling() { return sky.bakingEnvironment; }, get resting() { return resting(); }, get onTitle() { return frontDoor.inTitle; }, leaving, store, takeUpSave, carry: carryTo, carryOn, hush: () => audio.fadeOut(0.35), note: (kind, detail) => { const { x, z } = (onFoot ? player : car).position; debugDiag.session?.event(kind, `${detail} at (${Math.round(x)}, ${Math.round(z)})`); }, disposeDetail: (rest) => letGoOf([
     // The page's and the player's first, together; then what holds the GPU's memory, one by one.
     () => { releaseTierHold(); debugDiag.dispose(); resetSportCar(); worldLight.lampColor.value.copy(initialLampColor); trackEmitter.reset(); reactGround.dispose(); },
-    () => curbsideFx.dispose(), () => sky3d.dispose(sky), () => sky.dispose(), () => localStorm?.dispose(), () => headlights.dispose(), () => playerBody?.dispose(), () => boats?.dispose(), () => causeways.dispose(),
+    () => curbsideFx.dispose(), () => sky3d.dispose(sky), () => sky.dispose(), () => localStorm?.dispose(), () => headlights.dispose(), () => doorContact.dispose(), () => playerBody?.dispose(), () => boats?.dispose(), () => causeways.dispose(),
     () => curbsideSea?.dispose(), () => events.dispose(), () => phase6.dispose(), () => foliage?.dispose(), () => roadSigns.dispose(),
     () => observeSandbox.dispose(), () => flourishes.dispose(), () => director?.dispose(), () => spentFilm?.dispose(), () => fracture?.dispose(),
     () => ownPieces?.dispose(), () => fronts?.dispose(), () => void tilePack.then((pack) => pack?.dispose()), () => void parkPack.then((pack) => pack?.dispose()),
