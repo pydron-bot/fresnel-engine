@@ -72,25 +72,6 @@ export class EnvironmentBake {
     return this.target!;
   }
 
-  /**
-   * Same passes as {@link bake} into the exact same target, but pauses after every `every` steps so WebGPU never
-   * receives all 32 PMREM cube/filter command buffers in one synchronous burst (`gpuLag.ts`).
-   */
-  async bakePaced(
-    scene: THREE.Scene,
-    into = this.target,
-    pause: () => Promise<void> = () => this.idle(this.renderer),
-    every = 2,
-  ): Promise<THREE.RenderTarget> {
-    this.start(scene, into);
-    let done = 0;
-    while (this.left.length) {
-      this.step();
-      if (++done % Math.max(1, every) === 0 && this.left.length) await pause();
-    }
-    return this.target!;
-  }
-
   /** Begin again with `scene` as it is now: {@link step} does the work. */
   start(scene: THREE.Scene, into = this.target): void {
     const p = this.pmrem as unknown as Passes;

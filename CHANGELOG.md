@@ -1,5 +1,14 @@
 # Changelog
 
+## 9.0.0-rc.117
+
+### Curbside's sky no longer holds up the graphics
+
+**Curbside 0.119.3**
+- A town's first sky light was the most the graphics were handed at once: 32 passes in one go, two seconds of waiting on a Quadro P1000. It now comes a step at a time. In one start of The City on the test computer at most 12 jobs waited in line instead of 32, and the longest wait was halved.
+- New for games: `GameSkyOptions.paceEnv` and `GameSky.prepareEnvironment(pause)` make the light of a sky in steps before it is needed.
+- Not tried on a real phone yet.
+
 ## 9.0.0-rc.116
 
 ### Curbside needs a quarter less memory on a phone

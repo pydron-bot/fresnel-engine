@@ -472,6 +472,7 @@ import { BootTimer, startReport } from './bootTimings';
 import { moments } from './lastMoments';
 import { endMapAssets, mapKtx2 } from './pageAssets';
 import { cpuTextureTrackerOf, releaseUploadedCpuAttributes } from '../../src/webgpu/core/dropCpuData';
+import { gpuIdle } from '../../src/webgpu/core/gpuIdle';
 import { detectDevice, trackFetchProgress } from '../../src/index';
 import {
   agxGradeNode,
@@ -981,7 +982,13 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     skyKeys,
     paceEnv: true,
   }), rest);
-  await host.wait(sky.prepareEnvironment(() => pipeline.graphicsCaughtUp()));
+  /** The sky's light, no more of it at a time than the graphics and a world being played meanwhile can take. */
+  const skyLight = (): Promise<void> => host.wait(sky.prepareEnvironment(async () => {
+    if (pipeline.isWaiting && !pipeline.alone) await gpuIdle(pipeline.renderer);
+    else await pipeline.graphicsCaughtUp();
+    await rest("the sky's light");
+  }));
+  await skyLight();
   /**
    * v6.5.0: the original's game clock (`TimeOfDay`: a day in `CYCLE_SECONDS`), advanced on the render frame's dt (not
    * the sim step) and copied into `sky.hour`; the TIME button glides it (`slewTo`) instead of snapping.
@@ -12158,7 +12165,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         await host.wait(loadFxAtlases());
         if (firstPrewarm) timer.lap('fx atlases, see-through, lights');
         sky.hour = clock.hour;
-        await host.wait(sky.prepareEnvironment(() => pipeline.graphicsCaughtUp()));
+        await skyLight();
         sky.update(camera.position, 0);
         const skyFog = scene.fog as THREE.Fog;
         skyFog.color.setRGB(sky.skyState.fogColor[0], sky.skyState.fogColor[1], sky.skyState.fogColor[2], THREE.SRGBColorSpace);

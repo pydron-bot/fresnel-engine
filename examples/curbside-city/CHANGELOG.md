@@ -1,5 +1,12 @@
 # Curbside
 
+## [0.119.3] - 2026-12-31 — The sky's light, a step at a time
+
+**The longest line for the graphics came from the sky.** On a real graphics card, lighting a town by its sky was 32 pieces of work sent at once, and the last of them waited up to two seconds. A slower phone could come near the three seconds after which Safari shuts the graphics down.
+
+- The light of the sky is now made one step at a time, each after the last is done, at the first start and on the way to the next town. It looks the same.
+- Not tried on a real phone yet, and it isn't proven that this is what stopped the game.
+
 ## [0.119.2] - 2026-12-31 — A quarter less memory on a phone
 
 **A town took 400 MB on a phone.** Counted on the test computer, The City now takes about 300, and the most at any moment of a crossing is 400 instead of 490.

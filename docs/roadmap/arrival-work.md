@@ -30,6 +30,8 @@ Instrumented `GPUQueue.prototype.submit` + `onSubmittedWorkDone()` across **City
 
 ## 2. Surgical Split (`EnvironmentBake.bakePaced` + `GameSky.prepareEnvironment`)
 
+> As shipped in rc.117 the steps are `EnvironmentBake`'s own, one at a time, inside `GameSky.prepareEnvironment(pause)`; `bakePaced` is gone. The hour is set before the light is looked at, and a town made behind the one being played takes its steps between frames.
+
 Added `EnvironmentBake.bakePaced(scene, into, pause, every = 2)` (`src/webgpu/game/environmentBake.ts`), `GameSky.prepareEnvironment()` + `paceEnv?: boolean` (`src/webgpu/game/gameSky.ts`), and enabled `paceEnv: true` in Curbside (`examples/curbside-city/game.ts`), awaiting `sky.prepareEnvironment(() => pipeline.graphicsCaughtUp())` right after `GameSky.build()` and before `sky.update()` in `prewarmCurbside()`. Identical passes and `256×256` target — zero visual change.
 
 ### Before → After (`?holdBehind=400`, WebGPU phone tier)
