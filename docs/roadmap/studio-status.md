@@ -1,5 +1,9 @@
 # Studio work log
 
+## Job 333 · ready to take for 118 · feat/brick-r188 at 265ec8108
+
+[Same crop at 4×](https://github.com/pydron-bot/fresnel-engine/blob/feat/brick-r188/docs/proof/j333/brick.png) in order 117, 118, 118 without the new reflection. [Pixel readings, the three.js line and all seven runs](https://github.com/pydron-bot/fresnel-engine/blob/feat/brick-r188/docs/roadmap/brick-r188.md). No hemisphere gives **identical** mean RGB on both. No sun leaves the change intact. Kept the new renderer behavior. The offline test now checks the actual front face, red ratio vs the map, warm area and texture contrast. The saved Phone frames pass on 117, r188 WebGPU and WebGL 2, desktop r188 WebGPU passes, all four missing-light runs, gray texture, flat paint and half-obscured brick fail as intended. Full live reruns on both paths are in progress. Only smoke script and proof changed.
+
 ## Job 333 · found the brick change on release 118
 
 Three r188 adds filtered sky and ground **specular** light at `src/nodes/lighting/HemisphereLightNode.js:102`. Same offline Phone scene, camera, player and maps, suppressing just the new call to `indirectRadiance` in a local esbuild probe takes the old red count from 1,939 back to 3,223 (117 was 3,201). Middle RGB goes from 80.83/63.40/55.80 back to 77.92/58.88/49.40 (117 was 77.75/58.82/49.38). I'll keep the shading and check the central face against the original brick color and texture contrast, with a side-by-side proof and reruns on both paths. No changes to Three or the game.
