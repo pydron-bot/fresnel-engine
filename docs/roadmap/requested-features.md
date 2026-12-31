@@ -9,47 +9,48 @@ The one list of what the owner asked of the engine, and where it stands. Checked
 | Asked for | Where it is | What is left | Who | Release |
 | --- | --- | --- | --- | --- |
 | Tapping fast doesn't zoom, everywhere | rc.111 and exported players in Studio train 4 | Owner confirmed the main fix. Review the offline player guard | – | 111 |
+| Curbside closes on an iPhone on the way to the third town | rc.114, Curbside 0.119.1: one town in memory at a time, and play goes on where it was if the phone closes the page | The owner's drive, City to Port Sterling to a third town | – | 114 |
 | Curbside's stutter on the way to the next town | rc.111 | A report from the owner's phone | – | 111 |
 | Curbside's long first start on a phone | `wip/release-113`: 120 kinds of drawing instead of 162, 1.8 million characters instead of 4.3 | A report from the owner's phone | – | 113 |
 | Ten features beside Unreal, Unity and Godot: logic without code, animation graphs, screens, languages, faces, smaller files, recordings, motion matching | rc.112 | Live; very dense scenery is the tenth, below | – | 112 |
 | Detail that follows speed, loading ahead | rc.112 | Live; variable shading isn't offered by browsers | – | 112 |
 | A road between two towns without a cut | rc.112 | Live | – | 112 |
 | Rigged animals in Studio, checks before publishing | rc.112 | Live | – | 112 |
-| A place that lives by ear | [Studio train 4](sound-complete.md) | Weather, creatures and footsteps. Review | Studio | 113 |
-| A mix that listens, ears that can be hurt | [Studio train 4](sound-complete.md) | Mix limits, listening and ringing. Review | Studio | 113 |
-| Rooms you can hear | [Studio train 4](sound-complete.md) | Rooms and effects. Review | Studio | 113 |
-| Things that sound like what they are | [Studio train 4](sound-complete.md) | Impact and scrape. Review | Studio | 113 |
-| Curbside on the sound desk: radio in a tunnel, streets that answer | [Studio train 4](sound-complete.md) | Tunnel radio and street response. Review | Studio | 113 |
-| One project for a whole game | [Studio train 4](studio-project-game.md) | Play and publish both games. Review | Studio | 113 |
-| People on the street who think for themselves (after a video on how pedestrians work in big city games) | [Studio train 4](street-minds.md) | Street decisions and gestures. Owner to decide about Curbside. Review | Studio | 113 |
-| Buildings through the ages (after Meadow through time) | [Studio train 4](building-ages.md) | Period, type, upkeep and repairs. Review | Studio | 113 |
-| Layered materials | [Studio train 4](layered-materials.md) | Masks and painted layers in the editor. Review | Studio | 113 |
-| Playing together | [Studio train 4](together-phones.md) | Beacon Run on Studio home. Test two physical phones on Wi-Fi. Internet relay awaits a decision. Review | Studio | 113 |
+| A place that lives by ear | [Studio train 4](sound-complete.md) | Live. Weather, creatures and footsteps | – | 113 |
+| A mix that listens, ears that can be hurt | [Studio train 4](sound-complete.md) | Live. Mix limits, listening and ringing | – | 113 |
+| Rooms you can hear | [Studio train 4](sound-complete.md) | Live. Rooms and effects | – | 113 |
+| Things that sound like what they are | [Studio train 4](sound-complete.md) | Live. Impact and scrape | – | 113 |
+| Curbside on the sound desk: radio in a tunnel, streets that answer | [Studio train 4](sound-complete.md) | Live. Tunnel radio and street response | – | 113 |
+| One project for a whole game | [Studio train 4](studio-project-game.md) | Live. Play and publish both games | – | 113 |
+| People on the street who think for themselves (after a video on how pedestrians work in big city games) | [Studio train 4](street-minds.md) | Live. Street decisions and gestures. Owner to decide about Curbside | – | 113 |
+| Buildings through the ages (after Meadow through time) | [Studio train 4](building-ages.md) | Live. Period, type, upkeep and repairs | – | 113 |
+| Layered materials | [Studio train 4](layered-materials.md) | Live. Masks and painted layers in the editor | – | 113 |
+| Playing together | [Studio train 4](together-phones.md) | Beacon Run on Studio home. Test two physical phones on Wi-Fi. Internet relay awaits a decision | – | 113 |
 
 ## Built, never brought in
 
 | Asked for | Branch | What is left | Who | Release |
 | --- | --- | --- | --- | --- |
-| Pages for what is on `main` without one: live light, a shadow for every light, windows to elsewhere, glass, surfaces with real depth, time leaves marks, a camera with a hand behind it | `feat/live-light`, `many-shadows`, `portals`, `glass`, `deep-surfaces`, `weathering`, `film-camera` | A page each that is good within ten seconds, a phone's form | Graphics | 114 |
-| A measured body (Meta's MHR) | `feat/measured-body` | Join with the four lines below | Graphics | 116 |
-| Real hair | `feat/strand-hair`, `feat/face-close` | On the chosen woman; strands, ribbons, locks | Graphics | 116 |
-| Clothes that behave like clothes | `feat/clothes`, `feat/person-wardrobe`, `feat/worn-cloth` | The best of the three, as one | Graphics | 116 |
-| Skin with more detail, close-up faces | `feat/face-close`, `feat/people-2` | On the chosen woman | Graphics | 116 |
-| Natural looking people | `feat/studio-person-2` (chosen by the owner) | The body, hair and clothes above on her, then three more people | Studio and Graphics | 116 |
-| The next town built on another core | `feat/town-worker`, `feat/town-beside` | Measure against today's small steps; bring in only if better | Graphics | 117 |
+| Pages for what is on `main` without one: live light, a shadow for every light, windows to elsewhere, glass, surfaces with real depth, time leaves marks, a camera with a hand behind it | `feat/live-light`, `many-shadows`, `portals`, `glass`, `deep-surfaces`, `weathering`, `film-camera` | A page each that is good within ten seconds, a phone's form | Graphics | 115 |
+| A measured body (Meta's MHR) | `feat/measured-body` | Join with the four lines below | Graphics | 117 |
+| Real hair | `feat/strand-hair`, `feat/face-close` | On the chosen woman; strands, ribbons, locks | Graphics | 117 |
+| Clothes that behave like clothes | `feat/clothes`, `feat/person-wardrobe`, `feat/worn-cloth` | The best of the three, as one | Graphics | 117 |
+| Skin with more detail, close-up faces | `feat/face-close`, `feat/people-2` | On the chosen woman | Graphics | 117 |
+| Natural looking people | `feat/studio-person-2` (chosen by the owner) | The body, hair and clothes above on her, then three more people | Studio and Graphics | 117 |
+| The next town built on another core | `feat/town-worker`, `feat/town-beside` | Measure against today's small steps; bring in only if better | Graphics | 118 |
 
 ## Begun, or not begun
 
 | Asked for | Where it is | What is left | Who | Release |
 | --- | --- | --- | --- | --- |
-| Three more cheap extras: shimmer on hot roads, rain and dust lit by headlights, streets that dry in patches (go-ahead given on December 30) | – | In the engine with a page, then Curbside; Storm Rescue for the rain. Before and after pictures first, inside the phone's limits | Graphics | 115 |
-| HDR on HDR screens | A plan and a test page: `wip/hdr` | Build it on r188; off until the owner has judged it | Graphics | 115 |
-| Ray tracing trial | First step in the lab: `feat/rt-trial` | A page for WebGPU on strong computers, then a decision about Ultra | Graphics | 117 |
-| Smaller models and textures in the games | Taken back from 113: rounding the numbers lost dark windows and raised blank slabs in the City. [10 measured models](small-models.md) on `feat/small-models` save 348,010 gzip bytes. [Texture trials](texture-inventory.md) cover 103 files and 78 embedded pictures with the development encoder. | Review for release. Existing texture paths retained after size, loading and detail comparisons. Check a physical phone. | Studio | 114 |
+| Three more cheap extras: shimmer on hot roads, rain and dust lit by headlights, streets that dry in patches (go-ahead given on December 30) | – | In the engine with a page, then Curbside; Storm Rescue for the rain. Before and after pictures first, inside the phone's limits | Graphics | 116 |
+| HDR on HDR screens | A plan and a test page: `wip/hdr` | Build it on r188; off until the owner has judged it | Graphics | 116 |
+| Ray tracing trial | First step in the lab: `feat/rt-trial` | A page for WebGPU on strong computers, then a decision about Ultra | Graphics | 118 |
+| Smaller models and textures in the games | Taken back from 113: rounding the numbers lost dark windows and raised blank slabs in the City. [10 measured models](small-models.md) on `feat/small-models` save 348,010 gzip bytes. [Texture trials](texture-inventory.md) cover 103 files and 78 embedded pictures with the development encoder. | Review for release. Existing texture paths retained after size, loading and detail comparisons. Check a physical phone. | Studio | 115 |
 | Quality levels side by side on every feature page, with what each costs | [Compare](https://github.com/pydron-bot/fresnel-engine/blob/feat/quality-compare/docs/roadmap/feature-compare.md) on `feat/quality-compare` | Review the controls, device test and catalog. Graphics to capture the first five on the P1000 and run all pages after r188 | Studio, measured by Graphics | 114, 115 |
-| three.js r188 (go-ahead given on December 30) | – | The upgrade on its own, every picture compared, before HDR and dense scenery, which build on it | Graphics | 114 |
-| Very dense scenery | Trial: `feat/dense-geometry`, `feat/dense-lab` | On r188 | Graphics | 117 |
-| Water that keeps its height when it is thrown about | Known flaw of the liquids page | Mend | Graphics | 117 |
+| three.js r188 (go-ahead given on December 30) | – | The upgrade on its own, every picture compared, before HDR and dense scenery, which build on it | Graphics | 115 |
+| Very dense scenery | Trial: `feat/dense-geometry`, `feat/dense-lab` | On r188 | Graphics | 118 |
+| Water that keeps its height when it is thrown about | Known flaw of the liquids page | Mend | Graphics | 118 |
 
 ## Then: the engine's features in the games
 
@@ -72,7 +73,7 @@ Asked for on December 31, 2026: one demo at the highest quality that shows what 
 - **Measure:** 60 frames a second on an RTX 5070 Laptop GPU with 8 GB, in WebGPU, at 1440p with the picture drawn smaller and scaled up if need be. Graphics memory below 6 GB. No stutter: everything is compiled and loaded behind the title.
 - **Everybody else:** a phone or a weak computer isn't sent away. It gets a recording of the demo and a link to the feature pages, and may try a smaller version.
 - **Limits:** the P1000 can only check that it is correct, not that it is fast. The speed is judged on the owner's laptop, with "Test on this device".
-- **Release:** after 117, before or beside the work in the games. A study sheet of the five ages can be drawn before that. Then one still picture of one corner beside a photograph, for the owner to judge; then the valley.
+- **Release:** after 118, before or beside the work in the games. A study sheet of the five ages can be drawn before that. Then one still picture of one corner beside a photograph, for the owner to judge; then the valley.
 
 ## Live
 

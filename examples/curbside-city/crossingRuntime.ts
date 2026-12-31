@@ -44,6 +44,7 @@ import { graphFromMap } from './island/islandMap';
 import type { CityMapFile } from '../../src/kits/urban/index';
 import { placeFor } from './places/index';
 import { deckMoved } from './travel/deck';
+import { playLeftBehind, writePlay } from './playKept';
 
 /** The mist closes this fast before the reload, s. */
 const CLOSE_TIME = 0.35;
@@ -174,6 +175,12 @@ export function waitingHandoff(world: WorldId, stores: HandoffStores, known: (ar
   return readHandoff(text, world, now ?? pageClock(text), { archetype: known });
 }
 
+/** The play a page the phone ended left behind for this world (`playKept.ts`; read once), or null. */
+export function playToTakeUp(world: WorldId, stores: HandoffStores, known: (archetype: string) => boolean): Handoff | null {
+  const text = playLeftBehind(stores, world);
+  return readHandoff(text, world, pageClock(text), { archetype: known });
+}
+
 /**
  * The time to judge a hand-off's age by: when this page began to load, or when it was written if this page wrote it.
  * Not the time it is read, near the end of a boot: a phone short of memory can take over a minute to get there, and
@@ -219,6 +226,11 @@ export class Crossing {
    * until they are off it: whoever stopped behind the bridge had the town they had just left built once more.
    */
   private from: WorldId | null = null;
+
+  /** On the way to another map: its hand-off is written, and this one's play is over. */
+  get left(): boolean {
+    return this.phase === 'leaving';
+  }
 
   /** Crossing or arriving right now (the mist's up). */
   get busy(): boolean {
@@ -453,6 +465,8 @@ export class Crossing {
       d.notice('THE MIST WON’T LET YOU THROUGH (STORAGE BLOCKED)');
       return;
     }
+    // (Should the phone end the page before the other map has read it: `playKept.ts`.)
+    writePlay(h, d.stores);
     this.phase = 'leaving';
     this.t = 0;
     this.to = road.to;

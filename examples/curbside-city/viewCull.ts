@@ -44,6 +44,8 @@ export function groundInView(camera: THREE.Camera, x: number, z: number, range: 
     out.maxZ = Math.max(out.maxZ, hit.z);
     hits++;
   }
+  // (It would keep the camera, and with it the whole town, after they have left it.)
+  ray.camera = null as unknown as THREE.Camera;
   return hits >= 3;
 }
 
