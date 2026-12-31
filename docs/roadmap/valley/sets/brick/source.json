@@ -1,0 +1,17 @@
+{
+  "surface": "brick",
+  "set": "C",
+  "date": "2026-12-31",
+  "tool": "image-generator (Nano Banana) albedo + circular toroidal PBR derivation (sharp)",
+  "scaleMeters": [2, 2],
+  "resolution": [2048, 2048],
+  "normalConvention": "OpenGL tangent space (+X right, +Y up, +Z out)",
+  "maps": {
+    "color": "color.webp (sRGB, shadow-free flat albedo)",
+    "height": "height.webp (linear grayscale, recessed lime mortar joints)",
+    "normal": "normal.webp (OpenGL tangent-space)",
+    "roughness": "roughness.webp (linear grayscale, 0.76–0.94; mortar & soot matte)",
+    "hollows": "hollows.webp (linear grayscale cavity AO)"
+  },
+  "prompt": "Flat straight-on orthographic 1:1 seamless PBR albedo scan (2m x 2m) of sooty weathered red brick wall of a 1900 industrial mill town (burnt terracotta-oxblood bricks #6d3a2c–#4a2820, subtle coal-soot patina, pale ash-grey lime mortar, ~20 running courses vertically). Diffuse overcast shadowless lighting, uniform tone across all 4 quadrants, aligned seamless horizontal courses."
+}

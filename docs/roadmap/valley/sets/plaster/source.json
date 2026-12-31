@@ -1,0 +1,17 @@
+{
+  "surface": "plaster",
+  "set": "C",
+  "date": "2026-12-31",
+  "tool": "image-generator (Nano Banana) albedo + circular toroidal PBR derivation (sharp)",
+  "scaleMeters": [2, 2],
+  "resolution": [2048, 2048],
+  "normalConvention": "OpenGL tangent space (+X right, +Y up, +Z out)",
+  "maps": {
+    "color": "color.webp (sRGB, shadow-free flat albedo)",
+    "height": "height.webp (linear grayscale, recessed cracks & grit)",
+    "normal": "normal.webp (OpenGL tangent-space)",
+    "roughness": "roughness.webp (linear grayscale, 0.80–0.96 matte limewash)",
+    "hollows": "hollows.webp (linear grayscale cavity AO)"
+  },
+  "prompt": "Flat straight-on orthographic 1:1 seamless PBR albedo texture (2m x 2m) of aged lime plaster over wooden laths with fine cracks matching a historic 1500 English/European rural cottage wall (warm buff-ochre limewash #ccb388–#b49669). Diffuse overcast shadowless lighting, zero perspective/vignette/glare, hand-troweled limewash grit, faint straw flecks, delicate hairline craze cracks, and subtle small weathered flakes. Uniform distribution across all 4 quadrants with no standout repeating crack or hole."
+}

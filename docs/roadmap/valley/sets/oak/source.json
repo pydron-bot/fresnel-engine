@@ -1,0 +1,17 @@
+{
+  "surface": "oak",
+  "set": "C",
+  "date": "2026-12-31",
+  "tool": "image-generator (Nano Banana) albedo + circular toroidal PBR derivation (sharp)",
+  "scaleMeters": [2, 2],
+  "resolution": [2048, 2048],
+  "normalConvention": "OpenGL tangent space (+X right, +Y up, +Z out)",
+  "maps": {
+    "color": "color.webp (sRGB, shadow-free flat albedo)",
+    "height": "height.webp (linear grayscale, vertical seams & splits)",
+    "normal": "normal.webp (OpenGL tangent-space)",
+    "roughness": "roughness.webp (linear grayscale, 0.60–0.88)",
+    "hollows": "hollows.webp (linear grayscale cavity AO)"
+  },
+  "prompt": "Flat straight-on orthographic 1:1 seamless PBR albedo scan (2m x 2m) of old weathered vertical oak planks of a cottage door matching a 1500–1700 European oak door (#66523e–#4d3e2f, varied board widths with partial edge boards for horizontal tiling, tight vertical grain, fine splits, small muted knots, zero hardware/hinges/shadows)."
+}

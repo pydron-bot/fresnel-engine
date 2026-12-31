@@ -1,0 +1,17 @@
+{
+  "surface": "mud",
+  "set": "C",
+  "date": "2026-12-31",
+  "tool": "image-generator (Nano Banana) albedo + circular toroidal PBR derivation (sharp)",
+  "scaleMeters": [2, 2],
+  "resolution": [2048, 2048],
+  "normalConvention": "OpenGL tangent space (+X right, +Y up, +Z out)",
+  "maps": {
+    "color": "color.webp (sRGB, shadow-free flat albedo)",
+    "height": "height.webp (linear grayscale, recessed hoof prints & ruts)",
+    "normal": "normal.webp (OpenGL tangent-space)",
+    "roughness": "roughness.webp (linear grayscale, 0.20–0.85; damp prints glossy)",
+    "hollows": "hollows.webp (linear grayscale cavity AO)"
+  },
+  "prompt": "Flat straight-on orthographic top-down 1:1 seamless PBR albedo scan (2m x 2m) of damp muddy country lane with subtle hoof prints matching a 1500–1700 rural ford track (rich chocolate-brown soil #4d3b2b–#6a5540, tiny gravel grit, sparse pressed straw flecks, subtle horseshoe/cattle hoof impressions). Diffuse overcast shadowless lighting, zero painted sky reflections or specular glints, evenly distributed across all 4 quadrants."
+}

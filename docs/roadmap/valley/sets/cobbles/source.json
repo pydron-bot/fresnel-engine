@@ -1,0 +1,17 @@
+{
+  "surface": "cobbles",
+  "set": "C",
+  "date": "2026-12-31",
+  "tool": "image-generator (Nano Banana) albedo + circular toroidal PBR derivation (sharp)",
+  "scaleMeters": [2, 2],
+  "resolution": [2048, 2048],
+  "normalConvention": "OpenGL tangent space (+X right, +Y up, +Z out)",
+  "maps": {
+    "color": "color.webp (sRGB, shadow-free flat albedo)",
+    "height": "height.webp (linear grayscale, crowned setts & gritty joints)",
+    "normal": "normal.webp (OpenGL tangent-space)",
+    "roughness": "roughness.webp (linear grayscale, 0.18–0.80; wet crowns glossy)",
+    "hollows": "hollows.webp (linear grayscale cavity AO)"
+  },
+  "prompt": "Flat straight-on orthographic top-down 1:1 seamless PBR albedo scan (2m x 2m) of wet dark granite cobblestone street setts of a 1900 mill town (charcoal, slate-grey, muted blue-grey stone setts #43464b–#5e5d58 in tight running rows with gritty damp recessed joints). Diffuse overcast shadowless lighting, zero painted specular highlights or sky reflections, uniform across all 4 quadrants."
+}
