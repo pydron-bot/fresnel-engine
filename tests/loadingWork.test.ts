@@ -112,6 +112,49 @@ describe('setShadowCut', () => {
     expect(isWholeShadowColor(plain.colorNode)).toBe(true);
     expect(isWholeShadowColor(pictured.colorNode)).toBe(true);
   });
+
+  it('shares one wrapped shadow colorNode across opaque materials reusing the same maskShadowNode', () => {
+    const mask = float(1).greaterThan(0);
+    const matA = new THREE.MeshStandardNodeMaterial();
+    const matB = new THREE.MeshStandardNodeMaterial();
+    matA.maskShadowNode = mask;
+    matB.maskShadowNode = mask;
+    const renderer = { _getShadowNodes: (_m: THREE.Material) => ({ ...whole, colorNode: vec4(0, 0, 0, 1) }) };
+    installShadowCuts(renderer as unknown as THREE.WebGPURenderer);
+    const cA = renderer._getShadowNodes(matA).colorNode;
+    const cB = renderer._getShadowNodes(matB).colorNode;
+    expect(cA).toBe(cB);
+    expect(isWholeShadowColor(cA)).toBe(false);
+  });
+
+  it('normalizes shadow-pass RenderObject buildKey across orthographic and perspective cameras', () => {
+    class FakeRO {
+      initialCacheKey = 0;
+      constructor(public material: any, public context: any, public renderer: any) {
+        this.initialCacheKey = this.getCacheKey();
+      }
+      getCacheKey() {
+        return this.context.buildKey;
+      }
+    }
+    const objects = {
+      createRenderObject: (m: any, ctx: any, r: any) => new FakeRO(m, ctx, r),
+    };
+    installShadowCuts({ _objects: objects } as unknown as THREE.WebGPURenderer);
+    const mat = { isShadowPassMaterial: true, depthNode: null };
+    const r = { logarithmicDepthBuffer: false };
+    const orthoCtx = { buildKey: '0:undefined:undefined:true:false-default-orthographic' };
+    const perspCtx = { buildKey: '0:undefined:undefined:true:false-default-perspective' };
+    const roOrtho = objects.createRenderObject(mat, orthoCtx, r);
+    const roPersp = objects.createRenderObject(mat, perspCtx, r);
+    expect(roOrtho.initialCacheKey).toBe('0:undefined:undefined:true:false-default-shadow');
+    expect(roPersp.initialCacheKey).toBe(roOrtho.initialCacheKey);
+    expect(orthoCtx.buildKey).toBe('0:undefined:undefined:true:false-default-orthographic');
+    expect(perspCtx.buildKey).toBe('0:undefined:undefined:true:false-default-perspective');
+    // Lit materials keep their camera-type suffix.
+    const litRO = objects.createRenderObject({ isShadowPassMaterial: false }, orthoCtx, r);
+    expect(litRO.initialCacheKey).toBe('0:undefined:undefined:true:false-default-orthographic');
+  });
 });
 
 it('the moon is the one it always was', () => {
