@@ -45,6 +45,7 @@ import { comeInAt } from './travel/stretch';
 import { CURBSIDE_STANDALONE, curbsideAssetUrl } from './curbsideRelease';
 import { fillHomeScreen } from '../../src/offline';
 import { shiftSky3dOrigin } from './sky3d';
+import { RECOVERY_KEY } from './gpuRecovery';
 
 const MIST_ID = 'crossing-mist';
 /** URL settings for one map only (a debug look-at, a fixed hour or weather): not carried to the next. */
@@ -434,8 +435,8 @@ function createPipeline(scene: THREE.Scene, camera: THREE.PerspectiveCamera, blo
     tier,
     // Whole frames, not the GPU's share of them: that is what the player sees, and timestamps cost some themselves.
     ...(picture.adapts ? { governor: { enabled: tier !== 'phone', effectsFirst: true, targetMs: SMOOTH_MS, lowWatermark: 0.96, minScale: 0.6 } } : {}),
-    // The renderer's own options (`?gputime`'s `trackTimestamp`): plain data, nothing of the session's.
-    ...(renderer || picture.adapts ? { renderer: { ...(picture.adapts ? { trackTimestamp: false } : {}), ...renderer } } : {}),
+    // The renderer's own options (`?gputime`'s `trackTimestamp`): check Curbside's recovery key after a stop.
+    renderer: { ...(picture.adapts ? { trackTimestamp: false } : {}), recoveryKey: RECOVERY_KEY, ...renderer },
     maxPixelRatioByTier: weatherPixelRatioCaps(location.search),
     bloomStrength,
     bloomThreshold,
