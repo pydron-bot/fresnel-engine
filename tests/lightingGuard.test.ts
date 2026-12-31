@@ -156,6 +156,15 @@ describe('the environment in use', () => {
     expect(warn.mock.calls.at(-1)![0]).toContain('refused');
   });
 
+  it('thrown away, it holds on to nothing by the textures a material may keep', () => {
+    const { env } = setUp();
+    env.bake();
+    const target = env.texture!.renderTarget as unknown as { _listeners?: { dispose?: unknown[] } };
+    expect(target._listeners?.dispose?.length).toBeGreaterThan(0);
+    env.dispose();
+    expect(target._listeners?.dispose ?? []).toEqual([]);
+  });
+
   it('is wiped when the first is bad, and one that is bad every time is not baked for ever', async () => {
     const { env, renderer, copied } = setUp();
     env.bake();

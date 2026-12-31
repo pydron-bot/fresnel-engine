@@ -207,15 +207,17 @@ let going = 0;
 /** The old map goes, a little each frame. */
 async function retire(old: Running): Promise<void> {
   going++;
+  // (Kept out of the new session's records: should they go on to a third place meanwhile, this still ends.)
+  const pacer = scope.keep(new FramePacer({ share: 0.2, minMs: 2, maxMs: 8, onStep: (ms) => now?.pipeline.perf.noteBehind(ms, `${old.map}: let go`) }));
+  const done = letGo(old, pacer);
+  ahead.behind(done, pacer);
   try {
-    await letGo(old);
+    await done;
   } finally {
     going--;
   }
 }
-async function letGo(old: Running): Promise<void> {
-  // (Kept out of the new session's records: should they go on to a third place meanwhile, this still ends.)
-  const pacer = scope.keep(new FramePacer({ share: 0.2, minMs: 2, maxMs: 8, onStep: (ms) => now?.pipeline.perf.noteBehind(ms, `${old.map}: let go`) }));
+async function letGo(old: Running, pacer: FramePacer): Promise<void> {
   await new Promise<void>((r) => scope.outside(() => setTimeout(r, RETIRE_AFTER_MS)));
   await pacer.next();
   await old.session.disposeDetail?.(() => pacer.next());
@@ -374,8 +376,13 @@ async function bootHere(map: string, from: GamePipeline | null, timer?: BootTime
   const session = await booted;
   now = { map, session, pipeline: pipeline! };
   await session.ready;
-  if (!from) scope.outside(() => roadShaders?.idle(() => (switching ? null : now?.map ?? null), () => !!now?.session.resting && !ahead.place, () => !!now?.session.onTitle));
+  if (!from) lookInTheBook();
   picture.playing();
+}
+
+/** From now on, for as long as the page is open: so out here, or it held the first town's pipeline (see {@link create}). */
+function lookInTheBook(): void {
+  scope.outside(() => roadShaders?.idle(() => (switching ? null : now?.map ?? null), () => !!now?.session.resting && !ahead.place, () => !!now?.session.onTitle));
 }
 
 /**

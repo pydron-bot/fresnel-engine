@@ -14,10 +14,11 @@
  * Reaches into three r186's internals (as `worldSwap.ts` does). {@link WorldSlot.supported} says whether it found
  * them; a renderer without them can only hold one world at a time.
  */
+import { MaterialNode } from 'three/webgpu';
 import type * as THREE from 'three/webgpu';
 import { textureRoots, type FreedWorld } from './worldSwap';
 
-interface RenderObjectLike { geometry?: THREE.BufferGeometry | null; dispose(): void }
+interface RenderObjectLike { geometry?: THREE.BufferGeometry | null; material?: unknown; dispose(): void }
 interface RenderObjectsLike { _renderObjects: Set<RenderObjectLike>; dispose(): void }
 interface Books { objects: RenderObjectsLike; contexts: object; lists: object }
 interface RendererInternals {
@@ -26,11 +27,16 @@ interface RendererInternals {
   _renderLists?: object | null;
   _currentRenderContext?: unknown;
   _nodes?: object;
-  _geometries?: { attributeCall?: WeakMap<object, number>; _geometryDisposeListeners?: Map<THREE.BufferGeometry, unknown> };
+  _geometries?: {
+    attributeCall?: WeakMap<object, number>;
+    _geometryDisposeListeners?: Map<THREE.BufferGeometry, (e?: unknown) => void>;
+    initGeometry?(ro: RenderObjectLike): void;
+    info?: { memory: { geometries: number } };
+  };
   _pipelines?: object;
-  _bindings?: object;
+  _bindings?: { has?(group: object): boolean };
   _attributes?: { update?(a: THREE.BufferAttribute, type: number): unknown; delete?(a: THREE.BufferAttribute): unknown };
-  _textures?: { updateTexture?(t: THREE.Texture, o?: unknown): unknown; updateRenderTarget?(rt: THREE.RenderTarget, l?: number): unknown };
+  _textures?: { has?(t: THREE.Texture): boolean; get?(t: THREE.Texture): { bindGroups?: Set<object> }; updateTexture?(t: THREE.Texture, o?: unknown): unknown; updateRenderTarget?(rt: THREE.RenderTarget, l?: number): unknown };
   _frameBufferTargets?: Map<unknown, THREE.RenderTarget>;
   backend?: { isWebGPUBackend?: boolean; delete?(o: object): void };
   info?: object;
@@ -71,6 +77,24 @@ export function bytesOfPicture(t: { image?: unknown; width?: number; height?: nu
 }
 
 /** The slot in use on each renderer, and every slot alive on it. */
+/** Every node three made to read a material's property (see `forgetMaterials`). */
+const materialReads = new Set<{ reference?: unknown }>();
+let readsWatched = false;
+/** Note those nodes as they are asked for: three keeps them in a map of its own. */
+function watchMaterialReads(): void {
+  const proto = (MaterialNode as unknown as { prototype?: { getCache?(property: string, type: string): { reference?: unknown } } } | undefined)?.prototype;
+  if (readsWatched || !proto?.getCache) return;
+  readsWatched = true;
+  const { getCache } = proto;
+  proto.getCache = function (property, type) {
+    const node = getCache.call(this, property, type);
+    materialReads.add(node);
+    return node;
+  };
+}
+/** The world whose render object three's function that frees a geometry holds (see `handOver`), by its number: a geometry of the page's own outlives it. */
+const firstDrawnIn = new WeakMap<THREE.BufferGeometry, number>();
+let slots = 0;
 const slotsOf = new WeakMap<object, { current: WorldSlot; all: Set<WorldSlot> }>();
 
 function internals(renderer: THREE.WebGPURenderer): RendererInternals {
@@ -82,6 +106,8 @@ function make(proto: object | null | undefined, ...args: unknown[]): object {
 }
 
 export class WorldSlot {
+  /** @internal */
+  readonly id = ++slots;
   private books: Books;
   /** What this world has uploaded or drawn into. */
   private readonly textures = new Noted<THREE.Texture>();
@@ -259,6 +285,9 @@ export class WorldSlot {
         elsewhere = others();
       }
     }
+    this.handOver();
+    this.forgetMaterials();
+    this.forgetGroups(elsewhere.textures);
     const own = new Set(r._frameBufferTargets?.values() ?? []);
     for (const rt of mine.targets) {
       if (elsewhere.targets.has(rt) || own.has(rt) || (rt as { isCanvasTarget?: boolean }).isCanvasTarget) continue;
@@ -300,10 +329,72 @@ export class WorldSlot {
     }
     return out;
   }
+
+  /**
+   * three r186 lists under every texture the bind groups that have it, and takes a destroyed one off the list of the
+   * texture it had last: put another in its place meanwhile, and the first, when the next world draws it too, keeps the
+   * group, its other textures and whatever listens to those.
+   */
+  private forgetGroups(kept: Iterable<THREE.Texture>): void {
+    const { _bindings: bindings, _textures: textures } = internals(this.renderer);
+    if (!bindings?.has || !textures?.has || !textures.get) return;
+    for (const t of kept) {
+      if (!textures.has(t)) continue;
+      const { bindGroups } = textures.get(t);
+      if (bindGroups) for (const g of bindGroups) if (!bindings.has(g)) bindGroups.delete(g);
+    }
+  }
+
+  /**
+   * three r186 has one node for each property of a material (`envMap`, `clearcoat`...), for all worlds, and it keeps the
+   * last material it was read for: of a property few have, that is one of this world's, and a material's own functions
+   * may hold all of the game that made it.
+   */
+  private forgetMaterials(): void {
+    const drawn = new Set<unknown>();
+    for (const s of slotsOf.get(this.renderer)!.all) if (s !== this) for (const ro of s.books.objects._renderObjects) drawn.add(ro.material);
+    for (const node of materialReads) if (node.reference && !drawn.has(node.reference)) node.reference = null;
+  }
+
+  /**
+   * The geometries of this world that another one draws too stay, and with them, in three r186, the function that is to
+   * free them: it holds the render object that drew them first, so its scene, so this whole world (some 70 MB of a
+   * phone's memory a town). Have it made again for a render object of the world that is left.
+   */
+  private handOver(): void {
+    const geos = internals(this.renderer)._geometries, listeners = geos?._geometryDisposeListeners;
+    if (!geos?.initGeometry || !listeners) return;
+    // By who drew it first, not by what this world still drew at the end: it may have dropped its own object long before.
+    const left = new Set<THREE.BufferGeometry>();
+    for (const g of listeners.keys()) if ((firstDrawnIn.get(g) ?? this.id) === this.id) left.add(g);
+    if (!left.size) return;
+    for (const s of slotsOf.get(this.renderer)!.all) {
+      if (s === this) continue;
+      for (const ro of s.books.objects._renderObjects) {
+        const g = ro.geometry;
+        if (!g || !left.delete(g)) continue;
+        g.removeEventListener('dispose', listeners.get(g)! as never);
+        const count = geos.info?.memory.geometries;
+        geos.initGeometry(ro);
+        firstDrawnIn.set(g, s.id);
+        // (It counts the geometry once more.)
+        if (count !== undefined) geos.info!.memory.geometries = count;
+      }
+    }
+  }
 }
 
 /** Tell the current slot of each texture, storage buffer and instanced attribute the renderer uploads and each render target it draws into. */
 function watchUploads(renderer: THREE.WebGPURenderer): void {
+  watchMaterialReads();
+  const geos = internals(renderer)._geometries;
+  if (geos?.initGeometry) {
+    const init = geos.initGeometry.bind(geos);
+    geos.initGeometry = (ro) => {
+      init(ro);
+      if (ro.geometry) firstDrawnIn.set(ro.geometry, slotsOf.get(renderer)!.current.id);
+    };
+  }
   const textures = internals(renderer)._textures;
   if (!textures?.updateTexture || !textures.updateRenderTarget) return;
   const updateTexture = textures.updateTexture.bind(textures);

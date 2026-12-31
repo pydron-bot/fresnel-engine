@@ -43,6 +43,31 @@ function page() {
 }
 
 describe('the place ahead', () => {
+  it('is not begun while the town they have come from is still in memory, and the road stays open', async () => {
+    const { ahead, log } = page();
+    let gone!: () => void;
+    const pacer = { hurry: vi.fn() };
+    ahead.behind(new Promise<void>((r) => (gone = r)), pacer);
+    ahead.prepare('palmera', 'soon');
+    expect(log.made).toEqual([]);
+    expect(ahead.state('palmera')).toBe('preparing');
+    // Picked on the map: somebody waits for it.
+    const cleared = ahead.cleared();
+    expect(pacer.hurry).toHaveBeenCalled();
+    gone();
+    await cleared;
+    ahead.prepare('palmera', 'soon');
+    expect(log.made).toEqual(['palmera']);
+  });
+
+  it('a town that could not be freed whole does not shut every road', async () => {
+    const { ahead, log } = page();
+    ahead.behind(Promise.reject(new Error('no')), { hurry: vi.fn() });
+    await ahead.cleared();
+    ahead.prepare('palmera', 'soon');
+    expect(log.made).toEqual(['palmera']);
+  });
+
   it('let go, it is freed a piece at a time, and the next one is not begun before the last piece', async () => {
     const { ahead, log, turn } = page();
     ahead.prepare('palmera', 'street');

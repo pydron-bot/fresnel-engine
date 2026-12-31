@@ -23,6 +23,9 @@
 - `npm run asset:pack` makes models smaller for games: the first 15 of Curbside by 17 %.
 - `MotionMatcher` chooses the next step from many movements. Detail that follows speed: load ahead, and draw less finely what rushes past.
 
+**Curbside 0.118.1**
+- On an iPhone the graphics stopped on the way to the third town: the first one was still in memory, whole. A town you leave is let go now, and the next is not begun before that. The same goes for every game that prepares a world with `GamePipeline.fork()`.
+
 **Limits**
 - Nothing here has been tried on a real phone. A graph has three sounds to choose from. Playing together joins only two windows of one browser so far, so it has no page yet. [The whole list of what was asked for](https://github.com/pydron-bot/fresnel-engine/blob/main/docs/roadmap/requested-features.md) says what is still open.
 
