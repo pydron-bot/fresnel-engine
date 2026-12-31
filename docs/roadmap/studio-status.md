@@ -1,5 +1,9 @@
 # Studio work log
 
+## 288 · Dry Dock passed · feat/small-models-2 · 419c05b28
+
+The unchanged test:studio-project passed in 152 seconds running alone. All six editors reopened their part in 28 seconds, both games played by 145 seconds, and the file and conflict checks completed. Two earlier runs under concurrent load timed out waiting for Dry Dock at scripts/studio-project-smoke.mjs line 242. All 30 Studio suites now have passing runs. No changes to the [ten accepted models](https://github.com/pydron-bot/fresnel-engine/blob/feat/small-models-2/docs/roadmap/small-models.md), the checks or the project timeout.
+
 ## 291 and 293 · Wider checks complete · feat/r188-pictures · 7d7fd8451
 
 All 30 Studio browser scripts passed, including the six-editor project in 138 seconds on its own. Unit tests in four shards passed 7,015 with one existing skip across 674 files. One worker timed out and the DMS timing test exceeded budget during parallel graphics work. The affected shards passed with a single worker, unchanged budget. Interrupted runs were repeated. The unchanged eight Compare tests also passed separately on the final gallery. This leaves the [46 visual differences](https://github.com/pydron-bot/fresnel-engine/blob/feat/r188-pictures/docs/roadmap/r188-pictures.md) for review, including the four faulty shadow pictures. No pictures approved.
