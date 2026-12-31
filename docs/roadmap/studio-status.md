@@ -1,5 +1,11 @@
 # Studio work log
 
+## Job 333 · found the brick change on release 118
+
+Three r188 adds filtered sky and ground **specular** light at `src/nodes/lighting/HemisphereLightNode.js:102`. Same offline Phone scene, camera, player and maps, suppressing just the new call to `indirectRadiance` in a local esbuild probe takes the old red count from 1,939 back to 3,223 (117 was 3,201). Middle RGB goes from 80.83/63.40/55.80 back to 77.92/58.88/49.40 (117 was 77.75/58.82/49.38). I'll keep the shading and check the central face against the original brick color and texture contrast, with a side-by-side proof and reruns on both paths. No changes to Three or the game.
+
+304 checkpoint `308253740` on `feat/people-4` has all three figures on WebGPU. I'll finish those after 333.
+
 ## 327 complete · feat/studio-rim · 220b599a3
 
 All 30 Studio scripts passed. Four unit shards clean, 691 files, 7,090 passed and one existing skip. The first shard needed a repeat with more young-generation heap after the worker timed out posting results. Library, package, standalone Studio, type checks, site, API and documentation sync passed. Both renderer-specific rim tests and pictures passed on software. The separate r188 offline brick regression remains as reported, untouched here.
