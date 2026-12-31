@@ -186,6 +186,7 @@ import { PhonePacing } from './phonePacing';
 import { setParkTiles } from './island/cityGround';
 import { Y_STREET_LIGHT, Y_STREET_SHADOW } from './island/islandPaving';
 import { applyStreetMaterials, loadStreetTiles, parkSurfaces } from './streetMaterials';
+import { loadStreetNormals } from './streetNormals';
 import { portFronts, StreetFronts } from './facades';
 import { WorldLift, cullOn, finishBuildingSteps, hasPower, setPowerCut, worldSkylight, type MapPropDef } from '../../src/kits/urban/index';
 import { loadFleet, weatherPlayerCar } from './coachwork';
@@ -3845,6 +3846,11 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   const roadFinish = portDetail || detail || (useCoachwork && (!isPhoneTier || !!stormMode || urlParams.get('rain') === '1'));
   const tilePack = roadFinish && urlParams.get('materials') !== '0'
     ? timer.span('asset: street materials', loadStreetTiles(curbsideAssetBase, materialSize, CURBSIDE_VERSION, undefined, undefined, pipeline.tier))
+    : Promise.resolve(null);
+  // Job 324: calm tiling normal maps trial, strictly OFF by default (?normalMaps=1 enables).
+  const useNormalMaps = urlParams.get('normalMaps') === '1';
+  const normalsPack = useNormalMaps
+    ? timer.span('asset: street normals', loadStreetNormals(curbsideAssetBase, CURBSIDE_VERSION, pipeline.tier))
     : Promise.resolve(null);
   let finishes: ReturnType<typeof applyStreetMaterials> | null = null;
   /**
@@ -12144,10 +12150,11 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
           loadProgress.begin('assets');
           await host.wait(curbsideAssetsReady);
           const pack = await host.wait(tilePack);
+          const nPack = await host.wait(normalsPack);
           // A clear coat and glass that mirror the street, on every tier (`src/assets/carFinish.ts`).
-          if (useCoachwork) finishCars(scene, { night: worldLight.night, skyTint: worldLight.skyTint, cloudSample: sky3d.mirroredClouds });
+          if (useCoachwork) finishCars(scene, { night: worldLight.night, skyTint: worldLight.skyTint, cloudSample: sky3d.mirroredClouds, coatNormal: nPack?.maps.carCoat ?? null });
           await rest('finish cars');
-          if (pack) finishes = applyStreetMaterials(scene, pack.tiles, { tier: pipeline.tier });
+          if (pack || nPack) finishes = applyStreetMaterials(scene, pack?.tiles ?? {}, { tier: pipeline.tier, normals: nPack?.maps ?? null });
           untrackDownloads();
           timer.lap('wait for assets');
         }
@@ -12334,6 +12341,6 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     () => curbsideFx.dispose(), () => sky3d.dispose(sky), () => sky.dispose(), () => localStorm?.dispose(), () => headlights.dispose(), () => playerBody?.dispose(), () => boats?.dispose(), () => causeways.dispose(),
     () => curbsideSea?.dispose(), () => events.dispose(), () => phase6.dispose(), () => foliage?.dispose(), () => roadSigns.dispose(),
     () => observeSandbox.dispose(), () => flourishes.dispose(), () => director?.dispose(), () => spentFilm?.dispose(), () => fracture?.dispose(),
-    () => ownPieces?.dispose(), () => fronts?.dispose(), () => void tilePack.then((pack) => pack?.dispose()), () => void parkPack.then((pack) => pack?.dispose()),
+    () => ownPieces?.dispose(), () => fronts?.dispose(), () => void tilePack.then((pack) => pack?.dispose()), () => void normalsPack.then((pack) => pack?.dispose()), () => void parkPack.then((pack) => pack?.dispose()),
   ], rest) };
 }

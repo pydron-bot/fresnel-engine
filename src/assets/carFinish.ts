@@ -19,7 +19,7 @@ import { idOf } from '../webgpu/core/twinShape';
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-const { abs, cameraPosition, clamp, dot, float, floor, Fn, fract, max, mix, normalize, normalWorldGeometry, positionWorld, pow, reflect, select, sin, smoothstep, step, vec2, vec3, vec4 } = TSL as any;
+const { abs, cameraPosition, clamp, cross, dFdx, dFdy, dot, float, floor, Fn, fract, If, inversesqrt, length, log2, max, mix, normalize, normalWorldGeometry, positionLocal, positionView, positionWorld, pow, reflect, select, sin, smoothstep, step, texture, vec2, vec3, vec4 } = TSL as any;
 
 /** The hour the coat mirrors, as shader nodes: the urban kit's `worldLight` fits, or a game's own uniforms. */
 export interface CarSky {
@@ -29,6 +29,8 @@ export interface CarSky {
   skyTint: N;
   /** Optional 3D cloud panorama sampler (`dir -> vec4(inScatterRgb, transmittance)`) for reflecting live sky clouds. */
   cloudSample?: ((dir: N) => N) | null;
+  /** Optional calm tiling clearcoat micro-normal map (applied only on paint inside 8 m; defaults off). */
+  coatNormal?: THREE.Texture | null;
 }
 
 export const CAR_FINISH = 'car-coat';
@@ -107,15 +109,49 @@ export function finishCar(m: CarPartMaterial, sky: CarSky): boolean {
     const amount = select(glass, edge.mul(0.5).add(0.3), select(paint, edge.mul(0.6).add(0.14), float(0))).mul(intact);
     return streetAround(reflect(v.negate(), n), positionWorld, sky).mul(amount);
   })();
+  const coatNormalTex = sky.coatNormal ?? null;
+  const applyCoatNormal = (prev: N): N => {
+    if (!coatNormalTex) return prev;
+    const texDim = float((coatNormalTex.image as { width?: number } | undefined)?.width ?? 256);
+    const texScale2 = texDim.mul(texDim);
+    return Fn(() => {
+      const out = vec3(prev).toVar();
+      // Object-local coords so clearcoat orange-peel stays locked to a moving car body.
+      const coords = positionLocal.xz.add(positionLocal.y.mul(0.73)).mul(4.5).toVar();
+      // Compute derivatives outside `If` for strict WGSL uniform control flow (Safari WebGPU).
+      const dp1 = dFdx(positionView).toVar();
+      const dp2 = dFdy(positionView).toVar();
+      const duv1 = dFdx(coords).toVar();
+      const duv2 = dFdy(coords).toVar();
+      const dist = length(cameraPosition.sub(positionWorld));
+      const fade = smoothstep(8.0, 2.0, dist).mul(select(paint, intact, float(0))).toVar();
+      If(fade.greaterThan(0.001), () => {
+        const n = normalize(prev).toVar();
+        const grad2 = max(dot(duv1, duv1), dot(duv2, duv2));
+        const lod = log2(max(grad2.mul(texScale2), 1.0)).mul(0.5);
+        const mapN = texture(coatNormalTex, coords).level(lod).xyz.mul(2).sub(1).toVar();
+        const s = fade.mul(0.45);
+        const m = vec3(mapN.x.mul(s), mapN.y.mul(s), mapN.z).toVar();
+        const dp2p = cross(dp2, n);
+        const dp1p = cross(n, dp1);
+        const T = dp2p.mul(duv1.x).add(dp1p.mul(duv2.x));
+        const B = dp2p.mul(duv1.y).add(dp1p.mul(duv2.y));
+        const inv = inversesqrt(max(dot(T, T), dot(B, B)).max(1e-8));
+        out.assign(normalize(T.mul(inv).mul(m.x).add(B.mul(inv).mul(m.y)).add(n.mul(m.z))));
+      });
+      return out;
+    })();
+  };
   fx(m).add({
     id: CAR_FINISH,
     // (`intact` has the roughness written in where no node says it.)
-    shape: `${idOf(sky.night)} ${idOf(sky.skyTint)}${sky.cloudSample ? ' sky3d' : ''} ${m.roughnessNode ? '' : m.roughness}`,
+    shape: `${idOf(sky.night)} ${idOf(sky.skyTint)}${sky.cloudSample ? ' sky3d' : ''}${coatNormalTex ? ' cnorm' : ''} ${m.roughnessNode ? '' : m.roughness}`,
     slots: {
       // Glass is dark behind its reflections; the coat deepens the paint under it.
       color: (p: N) => vec4(p.rgb.mul(select(glass, float(0.55), select(paint, float(1).sub(intact.mul(0.12)), float(1)))), p.a),
       roughness: (p: N) => p.mul(select(paint, float(1).sub(intact.mul(0.35)), float(1))),
       metalness: (p: N) => select(glass, p.mul(0.17), p),
+      ...(coatNormalTex ? { normal: applyCoatNormal } : {}),
       emissive: (p: N) => p.add(coat),
     },
   });
