@@ -343,3 +343,9 @@ and height use PNG to avoid adding compression artifacts between data channels.
 ## Studio animal studies
 
 `docs/benchmarks/studio-animals/turns.png` is an original reference plate generated with OpenAI image generation from a written description of a ginger cat, white-tailed deer, bay horse and Holstein cow. The shepherd uses the existing walking shepherd study. No part of this plate is applied to a mesh as a texture.
+
+### Studio walking study
+
+[Hair and shoulders](docs/proof/j303/study.jpg) · OpenAI ImageGen, 2026-12-31 UTC. Words only. Modeling reference, no texture samples.
+
+> Original character modeling reference painting, landscape professional animation turnaround sheet on warm ivory paper. Four clean equal chest-up studies of the SAME fictional woman in her early thirties, clear three-quarter face, exact side profile, rear, and a three-quarter view walking in a side wind. Chestnut brown irregular wavy short bob, side part, swept up gently from forehead, jaw to nape length, about 32 soft groups of naturally overlapping locks with irregular tapered wisps. Wind lifts some ends to one side but the roots stay still. Show full silhouette with generous air at all sides. Small freckles, warm light skin, hazel eyes, neutral expression. Anatomically realistic adult proportions. Study the smooth slope of trapezius and shoulders as neck widens to meet the collar, subtle rotated neck muscles and clavicle, in a dark forest green long sleeve cotton crewneck. Realistic understated gouache, precise anatomy and warm reflected light, restrained studio shadows. No text, logos, frames, arrows or accessories.
