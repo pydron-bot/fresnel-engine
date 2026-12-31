@@ -6,7 +6,20 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
-## 2026-12-31 · newest · New from the owner: Job 324, normal maps in Curbside, a trial
+## 2026-12-31 · newest · New from the owner: Job 325, decals that belong to the surface
+
+The owner said yes today to better decals. What we have (`src/vfx/decals.ts`): 384 flat, unlit quads from six fixed kinds, for marks that come and go. Keep it: it is cheap and right for that. New beside it:
+
+**Job 325, the engine's part** (`feat/decals`, on `wip/release-118`, `src/experimental/decals/`; after 324, whose normal maps it can use):
+1. **Placed decals that wrap:** around a corner, over a curb, on a car body, on uneven ground. Try the two usual ways and say which wins on the P1000 and on the phone tier: (a) cut from the mesh below when placed, once, then drawn in batches; (b) projected boxes over the depth picture. My guess is (a) for what stays, since it costs nothing per frame and works on WebGL 2 as well.
+2. **Lit like the wall:** color, roughness and a normal map from an atlas, sun, lamps, shadow, fog and wetness of the surface it is on. No shimmer from afar, no z-fighting, soft fade with distance, nothing on people or cars that drive through the box unless asked.
+3. Own pictures as input, order of layers, tint, wear, opacity, seeded variation. A plain JSON for a list of decals, so that Studio and games share it: write it down FIRST and push it early (`docs/roadmap/decals.md`); the Studio agent builds on it (Job 326).
+4. A page: a street corner in daylight, rain and lamplight, with and without decals; click to stick one on. Phone: 200 placed decals within 0.4 ms and 8 MB.
+5. **Curbside as a trial only**, `?decals=1`, one street in Port Sterling, off by default, pictures before and after for the owner.
+
+**Order: 313, 315, 324, 325, 314, 322, 323, 317, 318, 319.**
+
+## 2026-12-31 · New from the owner: Job 324, normal maps in Curbside, a trial
 
 The owner said yes today. None of the 90 GLB models I looked through carries a normal map; Curbside's cars have a bump map for paint, tires and trim, nothing else. Up close the walls and street furniture are smooth.
 
