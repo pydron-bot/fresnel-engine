@@ -537,6 +537,11 @@ export class MotionMatcher {
     }
   }
 
+  /** Force a database query on the next `update()` (e.g. stand-to-move or sharp turn). */
+  requestSearch(): void {
+    this.searchTimer = 0;
+  }
+
   /** Advance animation playback, optionally query the database, and write `this.pose`. */
   update(dt: number, desiredTrajectory: readonly TrajectoryPoint[]): void {
     const db = this.database;
