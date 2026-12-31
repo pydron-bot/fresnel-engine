@@ -79,6 +79,21 @@ try {
     }
     const left = dialog.getByLabel('Left quality'),
       right = dialog.getByLabel('Right quality');
+    if (slug === 'liquids' && !similar) {
+      const zoom = dialog.locator('[data-zoom]');
+      assert.equal(await zoom.innerText(), 'Zoom 4×');
+      const images = dialog.locator('img');
+      const origins = await images.evaluateAll(async (els) => {
+        await Promise.all(els.map((e) => e.decode()));
+        return els.map((e) => [e.style.transformOrigin, e.style.transform]);
+      });
+      assert.deepEqual(origins[0], origins[1]);
+      assert.equal(origins[0][1], 'scale(4)');
+      if (process.env.ROADMAP_SHOTS)
+        await page.screenshot({ path: process.env.ROADMAP_SHOTS + '/phone-detail.png' });
+      await zoom.tap();
+      assert.equal(await zoom.innerText(), 'Zoom 1×');
+    }
     if (tiers.phone.off) await right.selectOption('off');
     for (const [tier, pair] of Object.entries(tiers)) {
       await left.selectOption(tier);

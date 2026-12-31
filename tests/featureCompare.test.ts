@@ -86,3 +86,25 @@ it('collapses only complete chains of similar images', () => {
   expect(similarSteps({ ...rows, high: undefined })).toBe(false);
   expect(similarSteps({ ...rows, high: { on: { picture: 'detail.webp' } } })).toBe(false);
 });
+
+import { detailRect, rightTier } from '../examples/features/compare/data';
+it('shows and compares the same part of the full photograph at either resolution', () => {
+  for (const name of ['liquids', 'water-interaction', 'dream-passage']) {
+    const a = detailRect(name, 1, 1)!;
+    const b = detailRect(name, 960, 540)!;
+    expect(b.x).toBeCloseTo(a.x * 960, 9);
+    expect(b.y).toBeCloseTo(a.y * 540, 9);
+    expect([b.w, b.h]).toEqual([240, 135]);
+    expect(a.x).toBeGreaterThanOrEqual(0);
+    expect(a.x + a.w).toBeLessThanOrEqual(1);
+    expect(a.y).toBeGreaterThanOrEqual(0);
+    expect(a.y + a.h).toBeLessThanOrEqual(1);
+  }
+  expect(detailRect('rooms', 1, 1)).toBeUndefined();
+});
+it('starts with Ultra only when the first visible change is there', () => {
+  const same = Object.fromEntries(levels.map((t, i) => [t, { on: { same: levels[i - 1], picture: t } }]));
+  expect(rightTier(same)).toBe('high');
+  expect(rightTier({ ...same, ultra: { on: { picture: 'u' } } })).toBe('ultra');
+  expect(rightTier({ ...same, high: { on: { picture: 'h' } } })).toBe('high');
+});

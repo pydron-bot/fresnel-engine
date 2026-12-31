@@ -97,14 +97,14 @@ export const offSwitch: Record<string, string> = {
 export const shots: Record<string, [string, number, string]> = {
   'active-ragdoll': ['auto=blast', 16, 'Watch the shoulders after the blast.'],
   animals: ['mode=lineup', 6, 'Compare the outlines of the animals.'],
-  animation: ['', 12, 'Look at the joints in motion.'],
+  animation: ['', 12, 'Look at the shadow on the pavement by the rear wheel.'],
   'baked-light': ['time=dusk&view=garage&freeze=1', 5, 'Compare the indirect light under the car at dusk.'],
   buildings: ['evening=1', 6, 'Check the roofline and windows.'],
   cloth: ['', 14, 'Follow the folds as the fabric settles.'],
   'clustered-lighting': ['', 6, 'Compare the overlapping pools of light.'],
   'colour-grade': ['split=0', 6, 'Look at the dark tones and bright edges.'],
   drawings: ['preset=all', 6, 'Look at the edges of the strokes.'],
-  'dream-passage': ['p=0.44', 6, 'Compare the two worlds at the opening.'],
+  'dream-passage': ['p=0.44', 6, 'Look at the edges of the little paper peaks in the opening.'],
   'effects-system': ['mode=grid', 14, 'Compare the particle shapes across the grid.'],
   'evening-street': ['look=warm&age=28', 7, 'Compare the street finish and reflected highlights.'],
   explosions: ['auto=car', 15, 'Compare the fireball, debris and haze.'],
@@ -119,12 +119,12 @@ export const shots: Record<string, [string, number, string]> = {
   'ground-tracks': ['', 18, 'Follow the tracks behind the wheels.'],
   'hyper-foliage': ['scene=tropical&atmo=golden', 6, 'Compare the canopy and ground cover.'],
   'lens-light': ['moment=sunset', 8, 'Look around the sun at the edge of the frame.'],
-  liquids: ['tilt=15&drop=duck', 12, 'Compare the moving waterline.'],
+  liquids: ['tilt=15&drop=duck', 12, 'Follow the duck over the edge of the cascade.'],
   materials: ['light=rain&wetness=0.75', 6, 'Look at highlights in the wet finish.'],
   'night-streets': ['', 8, 'Check the lamps and their streaks.'],
   'open-water': ['', 6, 'Compare wave crests at the horizon.'],
   paper: ['phase=0.62', 6, 'Look at the edges of the fold.'],
-  physics: ['at=sensor', 15, 'Compare the moving bodies.'],
+  physics: ['at=sensor', 15, 'Compare the edges of the shadows cast by the poles.'],
   planet: ['', 8, 'Check the surface toward the horizon.'],
   'post-optics': ['', 8, 'Compare the highlights and out-of-focus detail.'],
   rewind: ['at=1.78', 6, 'Compare the cars just after impact.'],
@@ -148,7 +148,11 @@ export const shots: Record<string, [string, number, string]> = {
   towns: ['view=main', 4, 'Look down Main Street from the same junction.'],
   'tree-designer': ['forest=200', 6, 'Compare gaps in the leaves.'],
   vehicles: ['kind=crossover', 5, 'The vehicle lab sets mesh detail separately. Check the panel edges.'],
-  'water-interaction': ['', 12, 'Compare ripples around the objects.'],
+  'water-interaction': [
+    'extra=21&orbit=1.7',
+    27,
+    'Look for the wake beside the blue ball. The simulation follows the nearest 4, 6, 10, 16 or 24 bodies as the tier rises.',
+  ],
   'weather-wet-streets': ['', 9, 'Look at reflections on the street.'],
 };
 export function runQuery(slug: string, tier: string, off: boolean, mode: 'photo' | 'test') {
@@ -180,4 +184,28 @@ export function similarSteps(rows: Report['rows']) {
     const reading = rows[tier]?.on;
     return !!reading?.picture && (!i || reading.same === levels[i - 1]);
   });
+}
+
+// Points of interest on the 480 × 270 framing grid. Preserve the full photograph
+// for zooming out and compare the same area that the visitor sees first.
+const details: Partial<Record<string, [number, number]>> = {
+  'dream-passage': [290, 159],
+  liquids: [225, 122],
+  'water-interaction': [318, 206],
+};
+export function detailRect(slug: string, width: number, height: number) {
+  const point = details[slug];
+  if (!point) return;
+  const w = width / 4,
+    h = height / 4;
+  const x = Math.min(width - w, Math.max(0, (width * point[0]) / 480 - w / 2));
+  const y = Math.min(height - h, Math.max(0, (height * point[1]) / 270 - h / 2));
+  return { x, y, w, h };
+}
+export function rightTier(rows: Report['rows']): Tier {
+  return rows.ultra?.on?.picture &&
+    !rows.ultra.on.same &&
+    levels.slice(1, 4).every((t, i) => rows[t]?.on?.same === levels[i])
+    ? 'ultra'
+    : 'high';
 }

@@ -53,7 +53,8 @@ try {
       })
     : server;
   const { FEATURES } = await modules.ssrLoadModule('/features/catalog.ts');
-  const { levels, runQuery, offSwitch } = await modules.ssrLoadModule('/features/compare/data.ts');
+  const { levels, runQuery, offSwitch, detailRect } =
+    await modules.ssrLoadModule('/features/compare/data.ts');
   const { ENGINE_VERSION: version } = await modules.ssrLoadModule(
     '/@fs/' + process.cwd() + '/src/version.ts',
   );
@@ -80,10 +81,19 @@ try {
     const pictures = new Map();
     const cache = join(root + '.progress', slug);
     if (resume) mkdirSync(cache, { recursive: true });
+    const area = detailRect(slug, width, height);
     const buildKey = resume
       ? createHash('sha256')
           .update(readFileSync(join('dist-demo/features', slug, 'index.html')))
-          .update(JSON.stringify([width, height, version, process.argv.includes('--webgl')]))
+          .update(
+            JSON.stringify([
+              width,
+              height,
+              version,
+              process.argv.includes('--webgl'),
+              ...(area ? [area] : []),
+            ]),
+          )
           .digest('hex')
       : '';
     let last;
@@ -147,30 +157,34 @@ try {
           });
           await canvas.waitFor();
           const png = await page.screenshot({ type: 'png' });
-          const { data, sample, range } = await page.evaluate(async (encoded) => {
-            const image = new Image();
-            image.src = 'data:image/png;base64,' + encoded;
-            await image.decode();
-            const c = document.createElement('canvas');
-            c.width = image.width;
-            c.height = image.height;
-            const ctx = c.getContext('2d', { willReadFrequently: true });
-            ctx.drawImage(image, 0, 0);
-            let data;
-            for (let q = 0.91; q > 0.29; q -= 0.08) {
-              data = c.toDataURL('image/webp', q).split(',')[1];
-              if (data.length <= 200000) break;
-            }
-            c.width = 96;
-            c.height = 54;
-            ctx.drawImage(image, 0, 0, 96, 54);
-            const sample = [...ctx.getImageData(0, 0, 96, 54).data].filter((_, i) => i % 4 !== 3);
-            const ranges = [0, 1, 2].map((channel) => {
-              const values = sample.filter((_, i) => i % 3 === channel);
-              return Math.max(...values) - Math.min(...values);
-            });
-            return { data, sample, range: Math.max(...ranges) };
-          }, png.toString('base64'));
+          const { data, sample, range } = await page.evaluate(
+            async ({ encoded, area }) => {
+              const image = new Image();
+              image.src = 'data:image/png;base64,' + encoded;
+              await image.decode();
+              const c = document.createElement('canvas');
+              c.width = image.width;
+              c.height = image.height;
+              const ctx = c.getContext('2d', { willReadFrequently: true });
+              ctx.drawImage(image, 0, 0);
+              let data;
+              for (let q = 0.91; q > 0.29; q -= 0.08) {
+                data = c.toDataURL('image/webp', q).split(',')[1];
+                if (data.length <= 200000) break;
+              }
+              c.width = 96;
+              c.height = 54;
+              if (area) ctx.drawImage(image, area.x, area.y, area.w, area.h, 0, 0, 96, 54);
+              else ctx.drawImage(image, 0, 0, 96, 54);
+              const sample = [...ctx.getImageData(0, 0, 96, 54).data].filter((_, i) => i % 4 !== 3);
+              const ranges = [0, 1, 2].map((channel) => {
+                const values = sample.filter((_, i) => i % 3 === channel);
+                return Math.max(...values) - Math.min(...values);
+              });
+              return { data, sample, range: Math.max(...ranges) };
+            },
+            { encoded: png.toString('base64'), area },
+          );
           if (range < 12) throw Error('Flat picture');
           const buffer = Buffer.from(data, 'base64');
           if (buffer.length > 150000) throw Error('Picture exceeds 150 kB');

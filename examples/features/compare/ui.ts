@@ -6,6 +6,8 @@ import {
   valueFor,
   hasPictures,
   similarSteps,
+  detailRect,
+  rightTier,
   type Basis,
   burden,
   captions,
@@ -175,9 +177,7 @@ export function comparison(slug: string, title: string, base = '../../quality/')
     more.hidden = !single;
     pair.classList.toggle('single', !!single);
     cue.hidden = !pictures;
-    cue.textContent = single
-      ? 'Phone shown. All five levels look similar here.'
-      : (shots[slug]?.[2] ?? '');
+    cue.textContent = single ? 'Phone shown. All five levels look similar here.' : (shots[slug]?.[2] ?? '');
     if (!pictures) {
       pair.hidden = true;
       get('header small').textContent = 'LOCAL TEST';
@@ -264,6 +264,11 @@ export function comparison(slug: string, title: string, base = '../../quality/')
       const r = await fetch(base + slug + '/report.json');
       if (r.ok) {
         report = (await r.json()) as Report;
+        right.value = rightTier(report.rows);
+        const detail = detailRect(slug, 1, 1);
+        if (detail && !similarSteps(report.rows)) {
+          magnify(1 / detail.w, (100 * detail.x) / (1 - detail.w), (100 * detail.y) / (1 - detail.h));
+        }
         rows(get('[data-reference]'), report);
         get('[data-reading]').hidden = !columns(report.rows, 'whole page').length;
       }

@@ -27,9 +27,9 @@ for (const { slug } of FEATURES) {
     device !== 'Software preview' ||
     version !== ENGINE_VERSION ||
     !/^\d{4}-\d\d-\d\d$/.test(date) ||
-    size !== '480 × 270'
+    (size !== '480 × 270' && size !== '960 × 540')
   )
-    throw Error('Expected current software previews at 480 × 270 for ' + slug);
+    throw Error('Expected current software previews at 480 × 270 or 960 × 540 for ' + slug);
   const clean: Report = { device, date, size, version, rows: {} };
   for (const [i, tier] of levels.entries()) {
     const pair: Pair = {};
