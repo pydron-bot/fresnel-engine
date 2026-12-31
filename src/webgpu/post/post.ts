@@ -2154,6 +2154,9 @@ export function buildPost(
         movers?.render(renderer, !!runPrePassDepthZero);
         pipeline.render();
       } finally {
+        // Prewarm record frames skip draws, leaving marchRT/histRTs zero-initialized (opaque black).
+        // Reset cloud history so the first live frame seeds cleanly from the marched rays.
+        if (warming.on) cloudsNode?.reset();
         if (taauNode) {
           camera.projectionMatrix.elements[8] = savedM8;
           camera.projectionMatrix.elements[9] = savedM9;
