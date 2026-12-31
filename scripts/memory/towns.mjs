@@ -1,0 +1,92 @@
+import assert from 'node:assert/strict';
+import { trackedPage, sample } from './check.mjs';
+
+async function boot(browser, base, backend, map) {
+  const session = await trackedPage(browser),
+    { page } = session;
+  const q = new URLSearchParams({ map, play: '1', tier: 'phone', backend });
+  console.log('Opening', backend, map);
+  await page.goto(base + 'curbside-city/index.html?' + q, { waitUntil: 'domcontentloaded' });
+  await waitForTown(page, map);
+  const identity = await page.evaluate(() => [
+    window.curbsideDemo.pipeline.backendName,
+    window.curbsideDemo.pipeline.tier,
+  ]);
+  assert.deepEqual(identity, [backend === 'webgl' ? 'WebGL 2' : 'WebGPU', 'phone']);
+  return session;
+}
+async function waitForTown(page, map) {
+  await page.waitForFunction(
+    (map) =>
+      window.curbsidePage?.map === map &&
+      !window.curbsidePage.switching &&
+      window.curbsideDemo?.loop?.isRunning,
+    map,
+    { timeout: 150000, polling: 150 },
+  );
+  await page.evaluate(() => {
+    window.curbsideDemo.teleport(0, 0);
+    window.curbsidePage.letGo();
+  });
+  await page.waitForFunction(() => !window.curbsidePage.going && !window.curbsidePage.next, null, {
+    timeout: 90000,
+    polling: 150,
+  });
+  await page.evaluate(
+    () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
+  );
+}
+
+// Start in the last lane of the connecting road. Cross its handover line
+// under throttle, using the real approach, streaming, arrival and retirement.
+function approach(to) {
+  const d = window.curbsideDemo;
+  const from = window.curbsidePage.map;
+  for (const key of ['city', 'scene', 'pipeline']) window.__placeCheck.mark(from + '_' + key, d[key]);
+  const { xs, zs, ds } = d.crossing.roads.find((r) => r.to === to);
+  const distance = -10;
+  const k = ds.findIndex((v) => v > distance);
+  if (k < 1) throw Error('Missing road to ' + to);
+  const len = ds[k] - ds[k - 1],
+    x = (xs[k - 1] - xs[k]) / len,
+    z = (zs[k - 1] - zs[k]) / len;
+  d.teleport(
+    xs[k] + x * (ds[k] - distance) - 3.2 * z,
+    zs[k] + z * (ds[k] - distance) + 3.2 * x,
+    Math.atan2(x, z),
+  );
+  d.playerPhys.vx = x * 19;
+  d.playerPhys.vz = z * 19;
+}
+export async function towns(browser, base, backend) {
+  const route = ['sterling', 'palmera'];
+  const cold = {};
+  for (const map of route) {
+    const tab = await boot(browser, base, backend, map);
+    try {
+      cold[map] = await sample(tab, backend + ' ' + map);
+    } finally {
+      await tab.page.close();
+    }
+  }
+  const tab = await boot(browser, base, backend, 'city'),
+    { page } = tab;
+  try {
+    await sample(tab, backend + ' city');
+    for (const map of route) {
+      console.log('Driving to', map);
+      await page.evaluate(approach, map);
+      await page.keyboard.down('KeyW');
+      await page.waitForFunction((map) => window.curbsidePage.map === map, map, {
+        timeout: 150000,
+        polling: 120,
+      });
+      await page.keyboard.up('KeyW');
+      await waitForTown(page, map);
+      console.log('Arrival', await page.evaluate(() => window.curbsidePage.crossings.at(-1)?.how));
+      await sample(tab, backend + ' after road to ' + map, cold[map]);
+    }
+  } finally {
+    await page.close();
+  }
+}

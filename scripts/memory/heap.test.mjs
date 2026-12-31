@@ -61,3 +61,11 @@ test('replays breadth first after both WeakMap endpoints were reached', () => {
 test('a sibling in the closure context holds references', () => {
   assert.match(graph({ table: false, via: true })[0], /Context.*\n.*context session/);
 });
+
+import { memoryRatio } from './check.mjs';
+test('counts external arrays once and includes their cost in the 20% ceiling', () => {
+  const cold = { usedSize: 200, backingStorageSize: 300 };
+  assert.equal(memoryRatio({ ...cold, backingStorageSize: 400 }, cold), 1.2);
+  assert.ok(memoryRatio({ ...cold, usedSize: 301 }, cold) > 1.2);
+  assert.throws(() => memoryRatio({ usedSize: 200 }, cold));
+});
