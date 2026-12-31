@@ -2,6 +2,14 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-31 — Job 275 Done & Pushed (`feat/town-core` — Decision: Do NOT Merge Worker)
+
+Measured `origin/feat/town-worker` (`fd13fb99a`, same `BesideWork` design as `origin/feat/town-beside` `1265806f9` minus 7 lines in `ahead.ts`/`coast.ts`) against main-thread small steps (`--alone`, no worker) on **City → Port Sterling (`phone` tier, WebGPU Vulkan, Quadro P1000)**. Full report in `docs/roadmap/town-core.md`.
+
+- **Verdict:** **Do NOT bring `feat/town-worker` or `feat/town-beside` into `main`.** Today's small steps on the page beat the worker on both longest frozen frame (**`150 ms` vs `367 ms`**, `2.45×` better) and time until ready (**`23 s` vs `24 s`**), with identical `17 / 17 ms` median frames.
+- **Why:** worker spin-up/transfer (`355 + 428 = 783 ms`) dwarfs Port Sterling's calculation (`36 + 81 = 117 ms`), while `prewarm` (`10.5–11.9 s`) and model decoding (`3.9 s`) dominate total crossing time. `origin/main` (`6360a9ea6`) already ships Release 114's one-town-at-a-time iPhone crossing path.
+- **Starting next:** **Job 273 (`feat/people-3`)** — final job in the queue.
+
 ## 2026-12-31 — Job 276 Done & Pushed (`feat/liquids-volume` @ `9a6f35596`)
 
 Branched from `origin/feat/liquids` (`0bb04d7a3`, Round 3). Fixed water losing height/volume when thrown about (`addWave()` + heavy `±28°` sloshing) with zero extra GPU passes, zero extra buffers, and zero changes to Honey, Slime, Snow, or Sand. Full report in `docs/roadmap/liquids-volume.md`; proof sheet in `docs/proof/j276/j276_liquids_volume_proof.jpg` (`89 KB`, `0` errors, `0` NaNs).
