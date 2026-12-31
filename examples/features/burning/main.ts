@@ -24,9 +24,11 @@ if (!(sizeId in BURN_SIZES)) sizeId = 'letter';
 const tierParam = params.get('tier');
 const tier: 'phone' | 'high' = tierParam === 'phone' || (!tierParam && tierFromUrlOrDevice() === 'phone') ? 'phone' : 'high';
 const darkMode = params.has('dark') ? Number(params.get('dark')) : 0.85;
+const showFlames = params.get('flames') !== '0';
+const fireLightScale = params.has('firelight') ? Number(params.get('firelight')) : 0.22;
 
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(darkMode > 0.5 ? 0x101116 : 0x625a4f);
+scene.background = new THREE.Color(darkMode > 0.5 ? 0x0e0f12 : 0x5c5b59);
 const camera = new THREE.PerspectiveCamera(42, innerWidth / innerHeight, 0.02, 40);
 
 const pipeline = await GamePipeline.create(scene, camera, {
@@ -38,17 +40,31 @@ const pipeline = await GamePipeline.create(scene, camera, {
 });
 await load.step('scene');
 
-const ambient = new THREE.HemisphereLight(0xcbd6e6, 0x1a1410, darkMode > 0.5 ? 0.08 : 0.88);
+// Neutral grey-white lamp so burnt paper char, sepia scorch, hole, and clean paper read accurately.
+const ambient = new THREE.HemisphereLight(0xe4e8ee, 0x26282c, darkMode > 0.5 ? 0.58 : 0.92);
 scene.add(ambient);
-const key = new THREE.DirectionalLight(0xfff1dc, darkMode > 0.5 ? 0.10 : 1.35);
-key.position.set(2.4, 3.0, 2.8);
+const key = new THREE.DirectionalLight(0xf5f7fa, darkMode > 0.5 ? 0.95 : 1.35);
+key.position.set(1.8, 2.4, 3.2);
 key.castShadow = tier !== 'phone';
+key.shadow.bias = -0.0005;
+key.shadow.normalBias = 0.01;
 scene.add(key);
 
-const wallMat = new THREE.MeshStandardNodeMaterial({ color: darkMode > 0.5 ? 0x26242a : 0x8e7d62, roughness: 0.94, metalness: 0.0 });
+const wallMat = new THREE.MeshStandardNodeMaterial({ color: darkMode > 0.5 ? 0x111216 : 0x3b3c40, roughness: 0.96, metalness: 0.0 });
 const wall = new THREE.Mesh(new THREE.PlaneGeometry(16, 10), wallMat);
 wall.receiveShadow = true;
 scene.add(wall);
+
+// Reuse the engine's own 8×8 premultiplied fire flipbook (`sfxlab/burning-128|256.webp`) — zero crossed blade planes.
+const flameFile = tier === 'phone' ? 'burning-128.webp' : 'burning-256.webp';
+const flameAtlas = await new THREE.TextureLoader()
+  .loadAsync(`../../assets/vfx/sfxlab/${flameFile}`)
+  .catch(() => null);
+if (flameAtlas) {
+  flameAtlas.colorSpace = THREE.SRGBColorSpace;
+  flameAtlas.wrapS = flameAtlas.wrapT = THREE.ClampToEdgeWrapping;
+  flameAtlas.needsUpdate = true;
+}
 
 const artTex = new Map<BurnPresetId, THREE.CanvasTexture>();
 const getArt = (id: BurnPresetId) => {
@@ -63,6 +79,9 @@ const burning = new BurningSheet({
   texture: getArt(presetId),
   tier,
   darkMode,
+  showFlames,
+  fireLightScale,
+  flameAtlas,
   useWorker: params.get('worker') !== '0',
 });
 scene.add(burning.group);
@@ -107,6 +126,20 @@ const lab = createLab('burning', [
     },
   },
   {
+    kind: 'toggle',
+    id: 'flames',
+    label: 'Flipbook flames',
+    value: showFlames,
+    onChange: (v: boolean) => burning.setShowFlames(v),
+  },
+  {
+    kind: 'toggle',
+    id: 'firelight',
+    label: 'Weak firelight',
+    value: fireLightScale > 0,
+    onChange: (v: boolean) => burning.setFireLightScale(v ? 0.22 : 0),
+  },
+  {
     kind: 'buttons',
     label: 'Actions',
     buttons: [
@@ -116,6 +149,7 @@ const lab = createLab('burning', [
   },
 ], { tier: pipeline.tier });
 lab.setBackend(pipeline.backendName);
+if (!params.has('tab')) lab.panel.classList.add('collapsed');
 
 // Tap/click sheet to ignite any spot.
 const raycaster = new THREE.Raycaster();
@@ -148,6 +182,8 @@ Object.assign(window, {
       placeCamera();
     },
     ignite: (u = 0.5, v = 0.08, r = 0.11, amt = 1.45) => burning.ignite(u, v, r, amt),
+    setShowFlames: (on: boolean) => burning.setShowFlames(on),
+    setFireLightScale: (s: number) => burning.setFireLightScale(s),
     step: (seconds: number) => {
       const steps = Math.max(1, Math.round(seconds / (1 / 30)));
       for (let i = 0; i < steps; i++) burning.update(1 / 30);
@@ -179,4 +215,4 @@ const loop = new EngineLoop({
 });
 loop.start();
 await load.done();
-addEventListener('beforeunload', () => { loop.stop(); burning.dispose(); pipeline.dispose(); });
+addEventListener('beforeunload', () => { loop.stop(); flameAtlas?.dispose(); burning.dispose(); pipeline.dispose(); });

@@ -35,8 +35,23 @@ The standalone Phone tier runs at **`~60 fps` (`16.1 ms` median / `22.5 ms` p95)
 
 *(Prior Job 306 sheets remain under `docs/proof/j306/` only for before/after comparison.)*
 
+## Third-pass redo (Job 322)
+
+Replaced the crossed procedural blade shells and orange floodlight in response to the Job 310 visual review:
+
+1. **Step 1 — Char, hole, scorch, ember & scraps alone (flames OFF, firelight OFF, neutral grey-white lamp):**
+   - `burnField.ts`: tightened heat-staining (`Y`) threshold (`t > 0.07`, ramp `0.32`) and soot (`S`) (`t > 0.11`) for a crisp `5–15 mm` roasted brown halo outside the `3–8 mm` black char (`charLimitShare = 0.024 ≈ 5.2 mm` on letter).
+   - `burnMaterial.ts`: removed the green-grey sine `ashMottle` and wide cream-white glow band. Used linear warm sepia (`0.50, 0.27, 0.085` mul) → dark roasted brown → dead matte soot black (`0.004–0.010` linear), jagged `alphaTest: 0.5` cutout showing the dark room straight through the hole, and thin broken deep-orange ember threads (`valueNoise2` breakup, strictly inside the black char rim).
+   - `createScrapMaterial()`: matte dead-black ash centers (`0.008`) with broken deep-orange glowing outer borders only (zero pink).
+   - Fixed diagonal self-shadow acne triangles on thin deforming paper (`sheetMesh.receiveShadow = false`, `shadow.bias = -0.0005`, `normalBias = 0.01`; sheet still casts hole shadows onto the wall behind).
+   - Standalone proof: [`docs/proof/j322/j322_step1_no_flames.jpg`](../proof/j322/j322_step1_no_flames.jpg) (`76 KB`, `0` errors).
+2. **Step 2 — Engine fire flipbooks along the burning edge (zero blades):**
+   - Reuses the engine's `8×8` premultiplied fire flipbook (`examples/public/assets/vfx/sfxlab/burning-128.webp` phone / `burning-256.webp` high) via `createFlipbookFlameMaterial(...)` (`CustomBlending` `One, OneMinusSrcAlpha`, X-mirrored alternating sprites, height scaled by active block `power`, subtle blue hint strictly at the foot).
+3. **Step 3 — Weak local firelight (`fireLightScale = 0.22`):**
+   - Keeps unburnt cream paper genuinely paper-colored at the top.
+   - Stages proof: [`docs/proof/j322/j322_burning_stages.jpg`](../proof/j322/j322_burning_stages.jpg) (`86 KB`, `0` errors across Step 1, Step 2, Step 3, Phone WebGPU `0.7 ms` sim, and High WebGL 2 parity).
+
 ## Verification
 
 - `npx vitest run tests/burningSheet.test.ts`
-- `NODE_OPTIONS=--max-old-space-size=4096 npx tsc --noEmit`
-- `NODE_OPTIONS=--max-old-space-size=4096 npx tsc -p tsconfig.examples.json`
+- `NODE_OPTIONS=--max-old-space-size=4096 npm run typecheck`

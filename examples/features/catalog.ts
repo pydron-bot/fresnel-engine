@@ -144,7 +144,7 @@ vol?.trigger(x, y, z, { scale: 1 });`,
   {
     slug: 'burning',
     title: 'Burning sheet (experimental)',
-    summary: 'Scale-free heat, scorch, char, curl, tearing scraps, measured flickering firelight, and folded glowing flame skins on WebGPU & WebGL 2.',
+    summary: 'Scale-free heat, roasted brown scorch, matte black char, broken ember threads, curling scraps, fire-flipbook edge flames, and weak firelight on WebGPU & WebGL 2.',
     area: 'VFX',
     layer: 'core',
     icon: '🔥',
@@ -152,7 +152,7 @@ vol?.trigger(x, y, z, { scale: 1 });`,
     about: [
       '<code>BurningSheet</code> simulates heat, fuel, solid char, scorch, yellow-to-brown staining, distance-to-hole cracking, and coarse upward plume heating off the main thread in a Web Worker.',
       'Physical dimensions are completely free (letter 0.28 m, poster 0.91 m, flag 2.0 m) across paper, cloth, and dry leaf presets.',
-      'Folded thin glowing flame skin shells and wispy ribbon smoke run cleanly on both WebGPU and WebGL 2 using TSL node materials with zero external images or fonts.',
+      'Places the engine’s 8×8 premultiplied fire flipbooks (<code>sfxlab/burning-128|256.webp</code>) along active burning blocks with weak local firelight so unburnt top paper stays paper-coloured.',
     ],
     cost: [
       ['Grid', '76×96 phone / 128×166 high (worker core, transferable buffers)'],
