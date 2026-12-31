@@ -1483,8 +1483,23 @@ export class GamePipeline {
               // On a cold loading screen (`!opts.pace`), wake immediately on `Promise.race` instead of polling a 4 ms timer clamp.
               while ((opts.pace || this.lag) && !this.alone && pending.size > PACED_COMPILES && !this.disposed) {
                 this.links.check(1);
-                if (opts.pace) await yieldNow('shaders: checking on them');
-                else await Promise.race(pending);
+                if (opts.pace) {
+                  await yieldNow('shaders: checking on them');
+                } else {
+                  let timedOut = false;
+                  let timer: ReturnType<typeof setTimeout> | undefined;
+                  await Promise.race([
+                    ...pending,
+                    new Promise<void>((r) => {
+                      timer = setTimeout(() => {
+                        timedOut = true;
+                        r();
+                      }, 1000);
+                    }),
+                  ]);
+                  clearTimeout(timer);
+                  if (timedOut) break;
+                }
               }
             }
             opts.onProgress?.(b + 1, batches, 'build');
