@@ -801,6 +801,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   const hdrForce = hdrParam === 'force' || hdrParam === '1' || hdrParam === 'soft' || hdrParam === 'full';
   const hdrView = urlParams.get('hdrview') === '1';
   const hdrSplit = urlParams.get('hdrsplit') === '1';
+  /** What the device says (asked once: every question makes a list of its own in the browser). */
+  const lessMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   const pipeline = await host.wait(host.pipeline(scene, camera, {
     // `?gputime`: GPU timestamp queries for profiling scripts (scripts/occlusion-probe.mjs); off in play.
     ...(urlParams.has('gputime') ? { renderer: { trackTimestamp: true } } : {}),
@@ -1433,7 +1435,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   const stampsSet = new Set<string>(save.data.stamps ?? []);
   const savedSettings = (): CurbsideSettings => ({
     sound: save.data.settings?.sound !== false,
-    reduceMotion: save.data.settings?.reduceMotion ?? window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+    reduceMotion: save.data.settings?.reduceMotion ?? lessMotion.matches,
     batterySaver: save.data.settings?.batterySaver === true,
     musicVol: save.data.settings?.musicVol ?? 0.42,
     sfxVol: save.data.settings?.sfxVol ?? 0.65,
@@ -10826,8 +10828,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
             : settings.hdr === 'soft'
               ? 0.5
               : 0;
-      const sysReduce = typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-      pipeline.setHdr(hdrStrengthNow, { night: sky.night, reducedMotion: !!settings.reduceMotion || sysReduce, exposureNoFlash: expNoFlash });
+      pipeline.setHdr(hdrStrengthNow, { night: sky.night, reducedMotion: !!settings.reduceMotion || lessMotion.matches, exposureNoFlash: expNoFlash });
       const bloomNow = curbsideBloomForNight(sky.night);
       pipeline.setBloomStrength(bloomNow.strength * (1 - 0.18 * blackoutDark));
       pipeline.setBloomThreshold(bloomNow.threshold + 0.45 * blackoutDark);
