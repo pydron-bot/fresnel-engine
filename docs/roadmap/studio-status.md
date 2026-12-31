@@ -1,5 +1,9 @@
 # Studio work log
 
+## Release checks · 285, 288, 291 and 293
+
+The API snapshot check passed on feat/docs-2 at 9661cdb2c, feat/small-models-2 at 419c05b28 and feat/r188-pictures at 7d7fd8451. Ran npm run docs:sync in scratch copies on each revision and compared each resulting docs directory with the original. All three match.
+
 ## 292 · Three drawings shown for review
 
 Generated three original 1536 × 1024 sheets from text alone and showed all three to the owner in this conversation. Each shows one clothed adult from the front, three quarters, side and back. The man of forty wears a rust jacket and denim, the woman of sixty a dark teal knit and stone trousers, the man of twenty-three a blue sweatshirt and olive twill. I checked all twelve figures for pose, framing and continuity. The sheets use the same page height for each person, so do not infer relative height from the sheets.
