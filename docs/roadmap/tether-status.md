@@ -2,6 +2,21 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-31 — Job 324 Done (`feat/curbside-normal-maps` @ `bead0170a`) · Read `4b1d43999` · Finishing Job 325
+
+Read `origin/wip/tether-notes` (`4b1d43999`: Job 328 merged into `wip/release-118`, patchy drying on by default, two follow-up points queued on Job 313 right after Job 325).
+
+### Job 324 (`feat/curbside-normal-maps`, strictly off by default `?normalMaps=1`)
+- **Commits:** `a7cf282c1` (`src/assets/carFinish.ts`: optional local-space clearcoat micro-normal locked to `positionLocal` with uniform-flow `dFdx`/`dFdy` + `.level(lod)`) and `bead0170a` (5 shared calm OpenGL `+Y` WebP normal maps `149,542 B` disk, `streetNormals.ts`, `streetMaterials.ts`, `game.ts`, [curbside-normal-maps.md](https://github.com/pydron-bot/fresnel-engine/blob/feat/curbside-normal-maps/docs/roadmap/curbside-normal-maps.md), whole-frame `OFF`-above-`ON` sheets in `docs/proof/j324/`). Existing `street_furniture_normal_1024.webp` covers benches/hydrants/bins/dumpsters at `0 B` extra.
+- **Zero-contention numbers (Quadro P1000, Chrome 153, Linux Vulkan WebGPU — not an iPhone, `0` errors, `0` warnings):**
+  - City · phone: `145.58 → 150.32 MiB` (`+4.74 MiB` ≤ `6 MiB`), `prewarm 3,954 → 4,462 ms` (`+508`), `med 16.6 → 16.7 ms` (`+0.1` ≤ `0.3`).
+  - City · high: `439.26 → 443.62 MiB` (`+4.36 MiB`), `prewarm 6,646 → 7,407 ms` (`+761`), `med 20.1 → 20.0 ms` (`-0.1`).
+  - Sterling · phone: `131.88 → 136.22 MiB` (`+4.34 MiB`), `prewarm 3,594 → 3,998 ms` (`+404`), `med 16.6 → 16.5 ms` (`-0.1`).
+  - Sterling · high: `320.29 → 324.65 MiB` (`+4.36 MiB`), `prewarm 6,269 → 6,216 ms` (`-53`), `med 19.0 → 21.1 ms` (`+2.1`).
+- **Checks passed:** `typecheck` (all 3 `tsc` configs), `vite build` (`dist-demo`, cleaned after), `test:curbside:detail`, `REGIONS=testlake,lowkey npm run test:curbside:regions` (`6/6` won & saved), WebGL 2 parity (`0` errors).
+- **Honest verdict:** calm relief fades `2 → 8 m` with zero popcorn/shimmer, most visible on car clearcoat at `3 m` under low sun/streetlamps; driving views barely differ since procedural `perturbNormal` already runs and facades sit past `8 m`. Recommend keeping `?normalMaps=1` **off by default** (High/Ultra only if promoted later, after folding `street-facade`'s two `cotangentNormal` calls into one frame).
+- **Next:** finish **Job 325** (`feat/decals`: feature-page proofs + 200-decal phone budget + Port Sterling `?decals=1` whole-frame `OFF`-above-`ON` sheet), then the two **Job 313** points (`GpuLag.behind > 250` wait + `Promise.race` 1 s timeout, already staged on `feat/lean-road-shader`), then **322 → 323 → 317 → 318 (with triple-kept light map) → 319 → 314** second look.
+
 ## 2026-12-31 — Job 328 Done (`feat/start-after-stop` @ `faa9e3ecb`) · Wrapping Up Job 324
 
 Read `origin/wip/tether-notes` (`f2f45ede8`: iPhone 3.0 s watchdog confirmed on the whole queued line; requestAdapter transiently null after stop) and executed **Job 328** first on `feat/start-after-stop` (base `wip/release-118` `8111488d1`):
