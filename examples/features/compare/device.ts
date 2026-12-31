@@ -53,12 +53,7 @@ async function measure(url: URL, signal: AbortSignal): Promise<Reading> {
     document.removeEventListener('visibilitychange', flag);
   }
 }
-export async function runLocal(
-  slug: string,
-  report: Report,
-  signal: AbortSignal,
-  show: (status: string) => void,
-) {
+async function series(slug: string, report: Report, signal: AbortSignal, show: (status: string) => void) {
   const url = new URL(
     (location.pathname.endsWith('/features/index.html') || location.pathname.endsWith('/features/')
       ? './'
@@ -76,5 +71,28 @@ export async function runLocal(
       pair[off ? 'off' : 'on'] = await measure(url, signal).catch(() => ({ error: 'Level unavailable' }));
       if (signal.aborted) return;
     }
+  }
+}
+
+// Prevent the original lab from competing for GPU time with its test frame.
+// Only defer this page's next frame. The iframe has its own clock.
+export async function runLocal(...args: Parameters<typeof series>) {
+  const request = window.requestAnimationFrame,
+    cancel = window.cancelAnimationFrame;
+  const paused = new Map<number, FrameRequestCallback>();
+  let id = -1;
+  window.requestAnimationFrame = (fn) => {
+    paused.set(--id, fn);
+    return id;
+  };
+  window.cancelAnimationFrame = (handle) => {
+    if (!paused.delete(handle)) cancel.call(window, handle);
+  };
+  try {
+    await series(...args);
+  } finally {
+    window.requestAnimationFrame = request;
+    window.cancelAnimationFrame = cancel;
+    for (const fn of paused.values()) request.call(window, fn);
   }
 }

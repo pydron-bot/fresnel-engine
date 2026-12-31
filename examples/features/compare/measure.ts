@@ -85,7 +85,11 @@ export function meter(source: Source) {
           if (Number.isFinite(tr)) triangles.push(tr);
           if (gpu?.supported && gpu.total > 0) device.push(gpu.total);
         }
-        if (mode === 'photo' ? frame < 6 : !record || now - record < 5000) {
+        if (
+          mode === 'photo'
+            ? frame < (location.pathname.includes('fire-volume') ? 24 : 6)
+            : !record || now - record < 5000
+        ) {
           requestAnimationFrame(next);
           return;
         }

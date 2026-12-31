@@ -10,11 +10,12 @@ const server = await createServer({ server: { host: '127.0.0.1', port: 0, hmr: f
 await server.listen();
 const browser = await launchGpuBrowser();
 try {
-  for (const phone of [true, false]) {
+  for (const phone of [false, true]) {
     const p = await browser.newPage({
       hasTouch: phone,
       isMobile: phone,
-      viewport: phone ? { width: 390, height: 844 } : { width: 1280, height: 800 },
+      deviceScaleFactor: phone ? 1 : 0.75,
+      viewport: phone ? { width: 390, height: 844 } : { width: 1100, height: 720 },
     });
     p.setDefaultTimeout(60000);
     const errors = [],
@@ -56,10 +57,28 @@ try {
     await act(btn('Exit full screen'));
     await act(btn('Test on this device'));
     await p.waitForSelector('iframe[title="Local quality measurement"]', { state: 'attached' });
+    if (!phone && process.argv.includes('--sample')) {
+      await p.waitForFunction(
+        () => document.querySelector('[data-progress]').innerText.includes('phone · off'),
+        null,
+        { polling: 200, timeout: 76000 },
+      );
+    }
     await act(btn('Stop test'));
     await p.waitForFunction(
       () => !document.querySelector('iframe') && document.querySelector('[data-copy]')?.disabled === false,
     );
+    if (!phone && process.argv.includes('--sample')) {
+      await p.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+      await act(btn('Copy result'));
+      await p.waitForFunction(
+        () => document.querySelector('[data-progress]').textContent === 'Result copied.',
+      );
+      const row = await p.evaluate(async () => JSON.parse(await navigator.clipboard.readText()).rows.phone);
+      console.log(row);
+      assert.ok(row.on.frames > 0 && row.on.draws > 0);
+      assert.equal(row.off.error, 'Stopped');
+    }
     await act(btn('Close'));
     await p.goto(home + 'index.html');
     await act(p.locator('summary', { hasText: 'Compare costs' }));

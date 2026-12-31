@@ -14,6 +14,12 @@ export default defineConfig({
   root: 'examples',
   base: './',
   plugins: [docsDev(), townPlayer(), tetherArenas(resolve(__dirname, 'examples/tethered')), {
+    name: 'quality-run',
+    transformIndexHtml: { order: 'pre', handler: (html, ctx) =>
+      /\/features\/[^/]+\/index\.html$/.test(ctx.filename)
+        ? html.replace('<head>', '<head><script type="module" src="/features/compare/bootstrap.ts"></script>')
+        : html },
+  }, {
     // Studio visits three entries for each new project. Resolving the full engine
     // one module at a time can exhaust Chromium's request queue on return.
     // Bundle their static code from source. Vite still loads the tools on demand.

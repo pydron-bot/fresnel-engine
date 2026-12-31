@@ -62,6 +62,7 @@ function rows(root: HTMLElement, report: Report) {
         const r = p?.[side];
         if (!r) continue;
         const info = [r.error, ...(r.notes ?? [])].filter(Boolean);
+        if (r.resolution && side === 'on') info.unshift([r.backend, r.resolution].filter(Boolean).join(' '));
         if (info.length) notes.push(tier + ' ' + side + ' · ' + info.join(', '));
       }
     }

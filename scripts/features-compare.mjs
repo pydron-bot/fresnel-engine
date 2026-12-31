@@ -11,7 +11,6 @@ import {
   statSync,
 } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { hostname } from 'node:os';
 const option = (key, fallback) =>
   process.argv.find((a) => a.startsWith('--' + key + '='))?.slice(key.length + 3) ?? fallback;
 const publish = process.argv.includes('--publish');
@@ -54,12 +53,13 @@ try {
     const dir = join(root, slug);
     mkdirSync(dir, { recursive: true });
     const report = {
-      device: publish ? option('machine') : 'Software preview · ' + hostname(),
+      device: publish ? option('machine') : 'Software preview',
       date: new Date().toISOString().slice(0, 10),
       version,
       size: width + ' × ' + height,
       rows: {},
     };
+    const pictures = new Map();
     let last;
     for (const tier of tiers) {
       const pair = (report.rows[tier] = {});
@@ -86,10 +86,17 @@ try {
             return r;
           };
           const photo = await run('photo');
-          const canvas = page.locator('body > canvas').first();
+          // Keep overlays, hidden texture canvases and diagnostics out of the reference.
+          await page.evaluate(() => {
+            const area = (c) => c.clientWidth * c.clientHeight;
+            const largest = [...document.querySelectorAll('canvas')].sort((a, b) => area(b) - area(a))[0];
+            if (!largest || !area(largest)) throw Error('No visible scene canvas');
+            largest.dataset.reference = '1';
+          });
+          const canvas = page.locator('canvas[data-reference]');
           await page.addStyleTag({
             content:
-              'body > :not(canvas){visibility:hidden!important}body > canvas{position:fixed!important;inset:0!important;width:100vw!important;height:100vh!important}',
+              'body *{visibility:hidden!important}body canvas[data-reference]{visibility:visible!important;position:fixed!important;inset:0!important;width:100vw!important;height:100vh!important}',
           });
           await canvas.waitFor();
           const png = await page.screenshot({ type: 'png' });
@@ -136,7 +143,7 @@ try {
               : undefined;
           if (!off) last = { tier, sample };
           pair[key] = { ...reading, picture, same };
-          writeFileSync(join(dir, picture), buffer);
+          pictures.set(picture, buffer);
           console.log(slug, tier, key, photo.backend, buffer.length, same ? 'looks like ' + same : '');
         } catch (e) {
           pair[key] = { error: String(errors[0] || e.message).slice(0, 150) };
@@ -147,8 +154,11 @@ try {
         }
       }
     }
-    if (publish && Object.values(report.rows).some((p) => p.on?.error || p.off?.error))
-      throw Error('Incomplete reference capture for ' + slug);
+    if (publish && Object.values(report.rows).some((p) => p.on?.error || p.off?.error)) {
+      console.error('Incomplete capture, preserving previous reference for ' + slug);
+      continue;
+    }
+    for (const [picture, buffer] of pictures) writeFileSync(join(dir, picture), buffer);
     json(join(dir, 'report.json'), report);
     index[slug] = report.rows;
     json(indexFile, index);
