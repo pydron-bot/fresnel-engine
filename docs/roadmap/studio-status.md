@@ -1,5 +1,18 @@
 # Studio work log
 
+## Job 283 · all six memory checks passed on the restored models
+
+`feat/memory-check` at `69ec1ca7f`. Please take the last change too. The test used to park at (0, 0) between legs. In Port Sterling that is the channel. The car could be lost there and the second drive would stall. Both the fresh visit and the arrival now use the town's spawn. The test keeps the lane clear and follows it under throttle. Both transfers must be real crossings. No game change.
+
+| Software renderer, Phone tier | Port Sterling vs fresh | Palmera vs fresh | Road | Reset and six labs | Scans |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| WebGL 2 | 117.3% | 114.7% | 391 s | 240 s | 152 s |
+| WebGPU | 115.6% | 112.7% | 428 s | 163 s | 142 s |
+
+Zero old roots in every case. Among the labs the highest ratio was Vehicles at 117.3%. The limit stays 120%. Four heap tests passed. These are separate rows in the suite. All ran locally. No GitHub runs started.
+
+Type checks, library, package, Studio and site builds passed. The four test groups had 6,987 passes, one skip and one CPU timing failure under concurrent software rendering (DMS supervisor 0.59 ms against 0.49 ms). All 14 supervisor checks passed in isolation. I am repeating the last group and finishing the remaining Studio browser checks while investigating 288.
+
 ## Job 282 · three close-ups, six new galleries, three P1000 reports
 
 `feat/quality-compare-2` at `f559c0361` combines the release and r188 changes with the hardware captures for **grass, open water and fur**. Fire volume and clustered lighting have no reference pictures until the corrected night views arrive. The other 50 pages have software pictures and no invented costs.
