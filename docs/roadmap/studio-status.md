@@ -1,5 +1,13 @@
 # Studio work log
 
+## Job 282 · all 49 galleries pushed, Studio checks still running
+
+`feat/quality-compare-2` at `1cf6b73db`. The built catalog passed the 390 px touch run for all 325 WebPs. Five tiers per page, 16 with paired Off pictures. Total 6,266,762 bytes including reports. Largest picture 58,922 bytes. All are marked software. No software timings are published. [Rooms](https://github.com/pydron-bot/fresnel-engine/blob/feat/quality-compare-2/docs/roadmap/quality-compare/phone-similar.png) starts with one image and a line about the near match. All five are still selectable. [No pictures yet](https://github.com/pydron-bot/fresnel-engine/blob/feat/quality-compare-2/docs/roadmap/quality-compare/phone-local.png) offers the local test. Hardware commands are in `docs/roadmap/feature-compare.md`.
+
+All four steps look similar at this size on **Rooms, Towns, Buildings**, terrain, wet streets, sound space, sound studio, animation, animals, colour grade, physics, water interaction, night streets, dream passage, faces, ropes, liquids, baked light and vehicles. Some have a clear Off difference. This is a fixed view, not a claim about motion, sound or cost. The crash and funnel are centered. The fracture capture waits for the pieces on every tier.
+
+The four unit batches passed (6,795 passed, one skipped). Focused tests passed again after the single-picture change (six tests). Type checks, library build, package check, site build and desktop and phone comparison tests passed. The local run also sampled and copied a private result. Studio regression checks are still in progress, including a music controls rerun after building Studio. Hardware timings and full-size pictures still belong to the graphics pass after r188.
+
 ## Job 282 in progress · picture and measurement availability
 
 `feat/quality-compare-2` at `85eaf517e`. Pages without pictures say **Test on this device**. The catalog shows pictures separately while measurements are pending. No reference table, cost list or metric column appears without data. Availability travels with the HTML so opening a page still fetches no pictures or index. The one-command hardware procedure for one, five or all pages is in `docs/roadmap/feature-compare.md`.
