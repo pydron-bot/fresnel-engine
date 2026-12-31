@@ -899,6 +899,31 @@ document.getElementById('restoreBtn')!.onclick = () => {
 syncUI();
 rebuildScene();
 
+// Pre-warm shaders & GPU radiance cascades behind the loading picture so the first live frames don't spike.
+const loadingEl = document.getElementById('loading');
+const loadingMsg = document.getElementById('loadingMsg');
+try {
+  if (loadingMsg) loadingMsg.textContent = currentTier !== 'phone' && currentMode === 'cascades' ? 'Warming radiance cascades & shaders…' : 'Warming shaders…';
+  pack.syncEmitters(emitters, occluders, bounds);
+  if (currentTier !== 'phone' && currentMode === 'cascades') {
+    gpuCascades.update(renderer);
+  }
+  await renderer.compileAsync(scene, camera);
+  if (currentTier !== 'phone' && currentMode === 'cascades') {
+    gpuCascades.update(renderer);
+  }
+  renderer.render(scene, camera);
+  const dev = (renderer.backend as { device?: { queue?: { onSubmittedWorkDone?: () => Promise<unknown> } } }).device;
+  if (dev?.queue?.onSubmittedWorkDone) await dev.queue.onSubmittedWorkDone();
+} catch (err) {
+  console.warn('[live-light] warmup warning:', err);
+} finally {
+  if (loadingEl) {
+    loadingEl.classList.add('hidden');
+    setTimeout(() => loadingEl.remove(), 300);
+  }
+}
+
 let frames = 0;
 let lastMs = performance.now();
 let avgMs = 16.6;
