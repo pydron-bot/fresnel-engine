@@ -47,6 +47,17 @@ describe('how far the graphics are behind', () => {
     expect(r.lag.behind).toBe(20);
   });
 
+  it('lets no more frames in line than a screen needs', async () => {
+    const r = rig();
+    // Work sent, and a frame after it: one question for each.
+    for (let i = 0; i < 4; i++) { r.queue.submit([i]); r.lag.frame(); }
+    r.pass(50); expect(r.lag.tooMuch(400)).toBe(false);
+    r.pass(60); expect(r.lag.tooMuch(400)).toBe(true);
+    const all = r.open.splice(0); all.slice(1).forEach((f) => f()); await Promise.resolve();
+    expect(r.lag.tooMuch(400)).toBe(false);
+    r.pass(300); expect(r.lag.tooMuch(400)).toBe(true);
+  });
+
   it('is one for each queue, and none on WebGL 2', () => {
     const queue = { submit() {}, onSubmittedWorkDone: () => Promise.resolve() }, r = { backend: { device: { queue } } } as never;
     expect(gpuLagOf(r)).toBe(gpuLagOf(r));

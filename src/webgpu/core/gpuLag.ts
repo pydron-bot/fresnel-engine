@@ -15,6 +15,8 @@ export interface WorkQueue {
 
 /** A browser that never answers isn't waited for longer than this, ms. */
 const GIVE_UP = 5000;
+/** A screen that keeps up has two or three frames under way. */
+const FRAMES_IN_LINE = 4;
 
 export class GpuLag {
   private since: number | null = null;
@@ -22,6 +24,7 @@ export class GpuLag {
   private last = { ms: 0, at: -Infinity };
   private most = 0;
   private turn = 0;
+  private frames = 0;
 
   constructor(private readonly queue: WorkQueue, private readonly now: () => number = () => performance.now()) {
     const submit = queue.submit;
@@ -59,6 +62,19 @@ export class GpuLag {
   get behind(): number {
     const ms = this.since === null ? 0 : this.now() - this.since;
     return ms < GIVE_UP ? ms : 0;
+  }
+
+  /** A frame of the game has been sent. */
+  frame(): void {
+    this.frames++;
+    const done = (): void => void (this.frames = Math.max(0, this.frames - 1));
+    this.queue.onSubmittedWorkDone().then(done, done);
+  }
+
+  /** Better no new frame now: the work is `ms` behind, or several frames wait in line that should long be over. */
+  tooMuch(ms: number): boolean {
+    const { behind } = this;
+    return behind > ms || (behind > 100 && this.frames >= FRAMES_IN_LINE);
   }
 
   /** The longest wait since this was last asked, ms. */

@@ -49,7 +49,7 @@ export class EnvironmentBake {
   private busy = false;
 
   /** `idle` resolves when the GPU is through with what it was given ({@link turn}). */
-  constructor(private readonly renderer: THREE.WebGPURenderer, private readonly idle: (r: THREE.WebGPURenderer) => Promise<void> = gpuIdle, private readonly size = SIZE) {
+  constructor(private readonly renderer: THREE.WebGPURenderer, private readonly idle: (r: THREE.WebGPURenderer) => Promise<void> = gpuIdle) {
     this.pmrem = new THREE.PMREMGenerator(renderer);
   }
 
@@ -61,7 +61,7 @@ export class EnvironmentBake {
   /** A target of the size and kind the steps draw into. */
   allocate(): THREE.RenderTarget {
     const p = this.pmrem as unknown as Passes;
-    p._setSize(this.size);
+    p._setSize(SIZE);
     return p._allocateTarget(true);
   }
 
@@ -75,7 +75,7 @@ export class EnvironmentBake {
   /** Begin again with `scene` as it is now: {@link step} does the work. */
   start(scene: THREE.Scene, into = this.target): void {
     const p = this.pmrem as unknown as Passes;
-    p._setSize(this.size);
+    p._setSize(SIZE);
     const target = (this.target = into ?? this.allocate());
     p._init(target);
     this.left = FACES.map((_, i) => () => this.face(p, target, scene, i));

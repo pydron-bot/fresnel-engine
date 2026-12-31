@@ -1499,13 +1499,15 @@ export class GamePipeline {
         compileWaitMs = performanceNow() - tw;
       }
       const td = performanceNow();
-      const frames = Math.max(opts.pace ? 0 : 1, opts.frames ?? 2);
+      // Where the graphics must not fall behind, the first draws of everything come a share at a time: `batch` of them more.
+      const shares = this.lag && !opts.pace ? 4 : 1;
+      const frames = Math.max(opts.pace ? 0 : 1, opts.frames ?? 2) + shares - 1;
       for (let i = 0; i < frames && !this.disposed; i++) {
         if (opts.pace) await yieldNow();
         else await this.graphicsCaughtUp();
         if (this.disposed) break;
         // Force, render and restore within one task: the game's own frames may run between prewarm frames.
-        const restore = this.forcePrewarmState(!!opts.includeHidden);
+        const restore = this.forcePrewarmState(!!opts.includeHidden, i < shares - 1 ? { batch: i, batches: shares } : undefined);
         setPostPrewarming(true);
         try {
           this.advanceNodeFrame();
@@ -2028,7 +2030,7 @@ export class GamePipeline {
     // While an async settings-change prewarm (or explicit prewarm) is running, hold the last clean frame on screen
     // instead of synchronously stalling the main thread on uncompiled pipelines.
     if ((this.applying || this.inPrewarm) && !this.inInternalRender) return;
-    if (this.lag && !this.inInternalRender && this.lag.behind > this.holdBehindMs) return;
+    if (this.lag && !this.inInternalRender && this.lag.tooMuch(this.holdBehindMs)) return;
     if (this.dirty && this.post && this.hasPrewarmed && this.asyncApply && !this.inPrewarm && !this.inInternalRender) {
       void this.startAsyncApply();
       return;
@@ -2050,6 +2052,7 @@ export class GamePipeline {
       this.lastDraws = d1 >= d0 ? d1 - d0 : d1;
       this.lastTriangles = t1 >= t0 ? t1 - t0 : t1;
       if (!this.waiting) this.perf.renderEnd();
+      if (!this.inInternalRender) this.lag?.frame();
       // The first game frames after a prewarm are still loading (see `prewarm`'s `settleFrames`): warm after them.
       if (this.warmSettleFrames > 0 && --this.warmSettleFrames === 0) this.perf.markWarm();
       if (this.clearHoldAfterNextRender) {
