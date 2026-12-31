@@ -319,6 +319,7 @@ export function buildAtmosphere(scene: THREE.Scene, noDepthLayer: number, opts?:
   const transBuf = new Float32Array(TRANS_W * TRANS_H * 3);
   const skyData = new Uint16Array(SKY_W * SKY_H * 4);
   const skyViewTex = new THREE.DataTexture(skyData, SKY_W, SKY_H, THREE.RGBAFormat, THREE.HalfFloatType);
+  skyViewTex.userData.keepCpuData = true;
   skyViewTex.wrapS = THREE.RepeatWrapping;
   skyViewTex.wrapT = THREE.ClampToEdgeWrapping;
   skyViewTex.minFilter = skyViewTex.magFilter = THREE.LinearFilter;

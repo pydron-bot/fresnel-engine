@@ -26,6 +26,7 @@ import { PageScope } from './pageScope';
 import { StandbyPage } from './standbyPage';
 import { BootTimer } from './bootTimings';
 import { endMapAssets, finishLoads, keepVersionedDownloads, separateLoads } from './pageAssets';
+import { releaseDeadSceneCpuArrays } from '../../src/webgpu/core/dropCpuData';
 import { CurbsideAudioController } from './radioAudio';
 import type { Gate } from './crossingRuntime';
 import type { ShaderBook } from '../../src/webgpu/core/shaderBook';
@@ -296,7 +297,7 @@ async function replace(to: string, how: 'crossing' | 'switch'): Promise<void> {
   endMapAssets(old.pipeline);
   // Out of the frame that asked (a crossing's `leave` runs mid-frame): nothing of it runs after this.
   await new Promise<void>((r) => setTimeout(r, 0));
-  void old.session.disposeDetail?.();
+  await old.session.disposeDetail?.();
   timer.lap('teardown: loop, listeners');
 
   // The page: everything the session put in it goes (but the canvas and what covers the change); the markup comes
@@ -311,16 +312,22 @@ async function replace(to: string, how: 'crossing' | 'switch'): Promise<void> {
 
   // The renderer: the old world freed, its compiled pipelines held for the new one.
   const hold = holdShaderCaches(pipeline.renderer);
-  const freed = pipeline.retire([old.session.scene]);
+  const oldScene = old.session.scene;
+  const freed = pipeline.retire([oldScene]);
+  const droppedBytes = pipeline.tier === 'phone' ? releaseDeadSceneCpuArrays(oldScene) : 0;
   first = {};
   // Nothing here names it any more, so that its shapes and pictures can go before the next map's come.
   old = now = null;
   for (const probe of ['curbsideDemo', '__fresnel']) delete (window as unknown as Record<string, unknown>)[probe];
   timer.lap('teardown: free old world');
+  if (pipeline.tier === 'phone') {
+    await yieldToPaint();
+    await new Promise<void>((r) => setTimeout(r, 80));
+  }
   console.info(
     `[Curbside] to ${to} in this page: ${took.listeners} listeners, ${took.timers} timers, ${took.audio} audio off; ` +
       `${freed.renderObjects} render objects, ${freed.geometries} geometries, ${freed.textures} textures, ` +
-      `${freed.renderTargets} render targets freed; ${hold.held} compiled kept`,
+      `${freed.renderTargets} render targets freed (${(droppedBytes / 1048576).toFixed(1)} MB cpu arrays dropped); ${hold.held} compiled kept`,
   );
 
   scope.open();

@@ -249,6 +249,7 @@ function* foamSteps(): Steps<THREE.DataTexture> {
   t.magFilter = THREE.LinearFilter;
   t.generateMipmaps = true;
   t.anisotropy = 4;
+  t.userData.keepCpuData = true;
   t.needsUpdate = true;
   // (Another sea may have needed it meanwhile.)
   return (foamTexture ??= t);
@@ -291,6 +292,7 @@ function* rippleSteps(): Steps<THREE.DataTexture> {
   t.generateMipmaps = true;
   t.minFilter = THREE.LinearMipmapLinearFilter;
   t.magFilter = THREE.LinearFilter;
+  t.userData.keepCpuData = true;
   t.needsUpdate = true;
   return (rippleTexture ??= t);
 }

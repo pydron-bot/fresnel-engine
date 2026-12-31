@@ -268,6 +268,7 @@ export default defineConfig({
         townStreet: resolve(__dirname, 'examples/town-study/street.html'),
         townStudy: resolve(__dirname, 'examples/town-study/index.html'),
         nightDrive: resolve(__dirname, 'examples/night-drive/index.html'),
+        memoryTest: resolve(__dirname, 'examples/memory-test/index.html'),
       },
     },
   },

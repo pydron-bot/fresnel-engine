@@ -58,6 +58,7 @@ export function getSfxLabNoise3DTexture(): THREE.Data3DTexture {
   tex.minFilter = THREE.LinearFilter;
   tex.magFilter = THREE.LinearFilter;
   tex.generateMipmaps = false;
+  tex.userData.keepCpuData = true;
   tex.needsUpdate = true;
   sharedNoise3D = tex;
   return tex;

@@ -242,7 +242,7 @@ export function* islandLookSteps(map: CityMapFile, opts: IslandLookOptions = {})
   const q = opts.assetQuery ?? '';
   const loads: Promise<void>[] = [];
   if (placements.length > 0 && opts.assetBase) {
-    loads.push(loadIslandModels([`${opts.assetBase}props.glb${q}`, `${opts.assetBase}island.glb${q}`], placements, opts.rest)
+    loads.push(loadIslandModels([`${opts.assetBase}props.glb${q}`, `${opts.assetBase}island.glb${q}`], placements, opts.rest, true)
       .then((models) => {
         group.add(models);
         models.traverse((o) => {
@@ -472,9 +472,8 @@ function* contactShadows(rects: ReadonlyArray<{ minX: number; minZ: number; maxX
     rowX0.set(nextX0);
     rowX1.set(nextX1);
   }
-  const data = new Uint8Array(total * 4);
-  const out32 = new Uint32Array(data.buffer);
-  out32.fill(0xff0000ff);
+  const data = new Uint8Array(total);
+  data.fill(0xff);
   for (let z = 0; z < n; z++) {
     if (z % 128 === 127) yield NAME;
     const rx1 = rowX1[z];
@@ -483,10 +482,10 @@ function* contactShadows(rects: ReadonlyArray<{ minX: number; minZ: number; maxX
     const x1 = rx1;
     for (let i = rowX0[z]; i <= x1; i++) {
       const v = a[at + i];
-      if (v !== MAX) out32[at + i] = 0xff000000 | ((v + 128) >> 8);
+      if (v !== MAX) data[at + i] = (v + 128) >> 8;
     }
   }
-  const tex = new THREE.DataTexture(data, n, n, THREE.RGBAFormat, THREE.UnsignedByteType);
+  const tex = new THREE.DataTexture(data, n, n, THREE.RedFormat, THREE.UnsignedByteType);
   tex.minFilter = tex.magFilter = THREE.LinearFilter;
   tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
   tex.generateMipmaps = false;

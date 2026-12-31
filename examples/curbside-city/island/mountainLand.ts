@@ -43,6 +43,7 @@ export class Canopy {
     this.cols = Math.ceil(((cols - 1) * cell) / CANOPY_CELL);
     this.rows = Math.ceil(((rows - 1) * cell) / CANOPY_CELL);
     this.texture = new THREE.DataTexture(new Uint8Array(this.cols * this.rows * 4), this.cols, this.rows, THREE.RGBAFormat, THREE.UnsignedByteType);
+    this.texture.userData.keepCpuData = true;
     this.texture.name = 'canopy';
     this.texture.minFilter = this.texture.magFilter = THREE.LinearFilter;
     this.texture.generateMipmaps = false;

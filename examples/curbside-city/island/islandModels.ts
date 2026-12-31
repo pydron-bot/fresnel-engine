@@ -280,13 +280,19 @@ function mergeModel(root: THREE.Object3D, smoothRock = false): THREE.BufferGeome
 }
 
 /** The placed models, loaded from `urls` (the first file holding a kind wins): resolves to their group. */
-export async function loadIslandModels(urls: readonly string[], placements: readonly LandmarkPlacement[], rest?: Rest): Promise<THREE.Group> {
+export async function loadIslandModels(urls: readonly string[], placements: readonly LandmarkPlacement[], rest?: Rest, sequential = false): Promise<THREE.Group> {
   const group = new THREE.Group();
   group.name = 'island-models';
   if (placements.length === 0) return group;
   const kinds = new Set(placements.map((p) => p.kind));
   const loader = new GLTFLoader();
-  const gltfs = await Promise.all(urls.map((u) => loader.loadAsync(u).catch(() => null)));
+  const gltfs = sequential
+    ? await (async () => {
+        const list: Array<{ scene: THREE.Object3D } | null> = [];
+        for (const u of urls) list.push(await loader.loadAsync(u).catch(() => null));
+        return list;
+      })()
+    : await Promise.all(urls.map((u) => loader.loadAsync(u).catch(() => null)));
   await inSteps(place(group, kinds, gltfs, placements), rest);
   return group;
 }

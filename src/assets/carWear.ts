@@ -74,6 +74,7 @@ export function carNoiseTexture(): THREE.DataTexture {
     tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
     tex.generateMipmaps = false;
     tex.name = 'fe-car-noise';
+    tex.userData.keepCpuData = true;
     tex.needsUpdate = true;
     noiseTex = tex;
   }

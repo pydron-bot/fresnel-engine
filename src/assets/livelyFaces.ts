@@ -140,6 +140,7 @@ function sharedFace(): Shared {
     }
   }
   const tex = new THREE.DataTexture(data, PER_LINE * STEP, lines, THREE.RGBAFormat, THREE.FloatType);
+  tex.userData.keepCpuData = true;
   tex.minFilter = tex.magFilter = THREE.NearestFilter;
   tex.generateMipmaps = false;
   tex.needsUpdate = true;
@@ -147,6 +148,7 @@ function sharedFace(): Shared {
   const index = hairIndex(), tables = hairTables(index), cuts = new Float32Array(PER_LINE * 3 * HAIR_LINES * tables.length * 4);
   tables.forEach((t, i) => cuts.set(t, i * PER_LINE * 3 * HAIR_LINES * 4));
   const hair = new THREE.DataTexture(cuts, PER_LINE * 3, HAIR_LINES * tables.length, THREE.RGBAFormat, THREE.FloatType);
+  hair.userData.keepCpuData = true;
   hair.minFilter = hair.magFilter = THREE.NearestFilter;
   hair.generateMipmaps = false;
   hair.needsUpdate = true;
@@ -371,6 +373,7 @@ export class LivelyFaces {
     const { geometry, shapes, hair, count } = sharedFace();
     this.data = new Float32Array(ROW * capacity * 4);
     this.table = new THREE.DataTexture(this.data, ROW, capacity, THREE.RGBAFormat, THREE.FloatType);
+    this.table.userData.keepCpuData = true;
     this.table.minFilter = this.table.magFilter = THREE.NearestFilter;
     this.table.generateMipmaps = false;
     this.table.needsUpdate = true;

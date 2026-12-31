@@ -410,6 +410,7 @@ export function buildGiSystem(world: WorldQuery, scene: THREE.Scene, sdf: Global
   // HalfFloatType (rgba16float) is universally filterable on WebGPU (including Safari/Metal without float32-filterable) and WebGL 2!
   const data = new Uint16Array(TEX_W * TEX_H * 4);
   const gridTex = new THREE.DataTexture(data, TEX_W, TEX_H, THREE.RGBAFormat, THREE.HalfFloatType);
+  gridTex.userData.keepCpuData = true;
   gridTex.minFilter = THREE.NearestFilter;
   gridTex.magFilter = THREE.NearestFilter;
   gridTex.generateMipmaps = false;
