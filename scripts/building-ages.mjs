@@ -1,12 +1,16 @@
 import assert from 'node:assert/strict';
 import { mkdirSync } from 'node:fs';
-import { createServer } from 'vite';
+import { createServer, preview } from 'vite';
 import { launchGpuBrowser } from './headless-gpu.mjs';
 
 const shots = process.env.ROADMAP_SHOTS;
 if (shots) mkdirSync(shots, { recursive: true });
-const host = await createServer({ server: { host: '127.0.0.1', port: 0, hmr: false }, logLevel: 'error' });
-await host.listen();
+const built = process.argv.includes('--preview');
+const local = { host: '127.0.0.1', port: 0 };
+const host = built
+  ? await preview({ preview: local })
+  : await createServer({ server: { ...local, hmr: false }, logLevel: 'error' });
+if (!built) await host.listen();
 const browser = await launchGpuBrowser();
 try {
   for (const phone of [true, false]) {
@@ -42,7 +46,7 @@ try {
       await field('Upkeep').fill('8');
     };
     try {
-      for (const style of ['cottage', phone ? 'hospital' : 'yard']) {
+      for (const style of process.argv.includes('--studio-only') ? [] : ['cottage', phone ? 'hospital' : 'yard']) {
         await page.goto(
           base + 'features/buildings/index.html?style=' + style + '&tier=' + tier + '&backend=' + backend,
         );
@@ -83,7 +87,7 @@ try {
       await page.goto(base + 'studio/home.html');
       await click('#project-new');
       await field('Name').fill('Through time');
-      await field('Template').selectOption('');
+      await page.getByRole('combobox', { name: 'Template', exact: true }).selectOption('');
       await click(btn('Create'));
       await click(btn('Edit in Studio'));
       const ready = () =>
@@ -103,6 +107,10 @@ try {
       await ready();
       await click('#new');
       await choice('Building designer');
+      // A late shared tree stylesheet used to assign the preview row to the style strip.
+      await page.locator('.buildShop[open]').waitFor();
+      const pane = await page.locator('.buildShop .treePane').boundingBox();
+      assert.ok(pane && pane.height >= 165 && pane.width >= 300, JSON.stringify(pane));
       await grown();
       await click('[data-kind=station]');
       await grown();
@@ -140,5 +148,6 @@ try {
   }
 } finally {
   await browser.close();
-  await host.close();
+  if (built) host.httpServer.close();
+  else await host.close();
 }

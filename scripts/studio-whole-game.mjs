@@ -243,7 +243,7 @@ async function both() {
     await page.goto(server.resolvedUrls.local[0] + 'studio/home.html');
     await page[press]('#project-new');
     await page.getByLabel('Name', { exact: true }).fill('Crossing');
-    await page.getByLabel('Template', { exact: true }).selectOption('');
+    await page.getByRole('combobox', { name: 'Template', exact: true }).selectOption('');
     await click('Create');
     const chooser = page.waitForEvent('filechooser');
     await click('Add a file');
