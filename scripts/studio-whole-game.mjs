@@ -148,7 +148,18 @@ async function ready(frame, driving) {
   await frame.waitForFunction(
     driving
       ? () => window.__fresnel?.stats?.().frames >= 3
-      : () => window.__tether?.match?.world?.map?.id?.startsWith('custom:'),
+      : () => {
+          // The custom map ID is assigned while the old view may still cover the arena.
+          const app = window.__tether;
+          return (
+            app?.match?.world?.map?.id?.startsWith('custom:') &&
+            app.match.world.time > 1 &&
+            !app.renderer.busy &&
+            !app.recovery.active &&
+            !app.recovery.gaveUp &&
+            document.querySelector('#view-status')?.hidden
+          );
+        },
     null,
     { timeout: 180000 },
   );

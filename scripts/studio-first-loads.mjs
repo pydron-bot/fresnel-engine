@@ -5,8 +5,8 @@ import { stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import assert from 'node:assert/strict';
 
-const [before, after = 'dist-curbside', list = 'city,sterling,palmera,lowkey,northridge,northpass'] =
-  process.argv.slice(2);
+const towns = ['city', 'sterling', 'palmera', 'lowkey', 'northridge', 'northpass'];
+const [before, after = 'dist-curbside', list = towns.join(',')] = process.argv.slice(2);
 if (!before) throw Error('Pass the baseline dist-curbside directory, then optionally the candidate and maps');
 async function first(dir, map) {
   await stat(join(dir, 'index.html'));
@@ -65,12 +65,12 @@ async function first(dir, map) {
     server.close();
   }
 }
-for (const [index, map] of list.split(',').entries()) {
+for (const map of list.split(',')) {
   // Alternate order to spread the effect of a busy host.
   const builds = [
     ['baseline', before],
     ['candidate', after],
   ];
-  if (index % 2) builds.reverse();
+  if (towns.indexOf(map) % 2 === 1) builds.reverse();
   for (const [label, dir] of builds) console.log(JSON.stringify({ label, ...(await first(dir, map)) }));
 }
