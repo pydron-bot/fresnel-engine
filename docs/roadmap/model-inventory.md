@@ -2,13 +2,13 @@
 
 Each path starts under `examples/public/assets`. The first column names the consumer by asset folder. The opening group was observed in a fresh Curbside City chase start on rc.112 with the Phone preset and seed 17. Other rows identify asset ownership, including optional and legacy files. They do not imply a boot download.
 
-Triangles count each mesh primitive once, before instancing. Texture share is the fraction of raw bytes in embedded pictures. Gzip columns use level 9. Rounded retains floats at reduced precision. Packed adds meshopt coding. Neither estimate includes a decoder.
+Triangles count each mesh primitive once, before instancing. Texture share is the fraction of raw bytes in embedded pictures. Gzip columns use level 9. Rounded uses the delivery precision policy, including exact positions for coachwork, street furniture and props. Packed estimates full rounding with meshopt coding. Neither estimate includes a decoder.
 
 ## City before play
 
 | Asset | Bytes | Triangles | Texture bytes | Share | Gzip | Rounded gzip | Packed gzip |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| curbside/coachwork.glb | 2124920 | 32156 | 0 | 0.0% | 330763 | 243135 | 245572 |
+| curbside/coachwork.glb | 2124920 | 32156 | 0 | 0.0% | 330763 | 257147 | 245572 |
 | curbside/cop.glb | 370644 | 3816 | 0 | 0.0% | 88465 | 69657 | 67760 |
 | curbside/crow.glb | 10100 | 42 | 0 | 0.0% | 2533 | 2391 | 3033 |
 | curbside/debris.glb | 28152 | 258 | 0 | 0.0% | 6645 | 5528 | 6785 |
@@ -24,8 +24,8 @@ Triangles count each mesh primitive once, before instancing. Texture share is th
 | curbside/pigeon.glb | 8756 | 34 | 0 | 0.0% | 2270 | 2147 | 2779 |
 | curbside/player_f.glb | 473416 | 5687 | 0 | 0.0% | 118506 | 90188 | 89306 |
 | curbside/player.glb | 465788 | 5707 | 0 | 0.0% | 117962 | 89257 | 87466 |
-| curbside/props.glb | 1011416 | 8155 | 0 | 0.0% | 118551 | 93990 | 117713 |
-| curbside/street_furniture.glb | 320132 | 4591 | 0 | 0.0% | 170831 | 113379 | 83774 |
+| curbside/props.glb | 1011416 | 8155 | 0 | 0.0% | 118551 | 97603 | 117713 |
+| curbside/street_furniture.glb | 320132 | 4591 | 0 | 0.0% | 170831 | 126347 | 83774 |
 | curbside/weapons.glb | 107764 | 950 | 0 | 0.0% | 12692 | 11162 | 14318 |
 
 ## Other models

@@ -52,3 +52,37 @@ it('encodes an embedded picture in Node with a complete mip chain', async () => 
     1 + Math.floor(Math.log2(Math.max(b.readUInt32LE(start + 20), b.readUInt32LE(start + 24)))),
   );
 }, 30000);
+
+import { candidate, exactPositions } from '../scripts/assets/model-policy.mjs';
+import { read } from '../scripts/models-table.mjs';
+
+it('preserves every position and bound in the three street models, even when buffers are regrouped', () => {
+  expect([...exactPositions].sort()).toEqual([
+    'curbside/coachwork.glb',
+    'curbside/props.glb',
+    'curbside/street_furniture.glb',
+  ]);
+  function positions(b: Buffer) {
+    const length = b.readUInt32LE(12);
+    const gltf = JSON.parse(b.toString('utf8', 20, 20 + length));
+    const data: Buffer[] = [];
+    for (const mesh of gltf.meshes)
+      for (const primitive of mesh.primitives) {
+        const a = gltf.accessors[primitive.attributes.POSITION];
+        const view = gltf.bufferViews[a.bufferView];
+        if (a.componentType !== 5126 || a.type !== 'VEC3' || a.sparse)
+          throw Error('Expected float positions');
+        const first = 28 + length + (view.byteOffset ?? 0) + (a.byteOffset ?? 0);
+        data.push(Buffer.from(JSON.stringify([a.count, a.min, a.max])));
+        const stride = view.byteStride ?? 12;
+        for (let i = 0; i < a.count; i++) data.push(b.subarray(first + i * stride, first + i * stride + 12));
+      }
+    return Buffer.concat(data);
+  }
+  for (const name of exactPositions) {
+    const model = read('examples/public/assets/' + name);
+    const bytes = candidate(name, model);
+    expect(positions(model.file).equals(positions(bytes)), name).toBe(true);
+    expect(gzipSync(bytes, { level: 9 }).length).toBeLessThan(gzipSync(model.file, { level: 9 }).length);
+  }
+});

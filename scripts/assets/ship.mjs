@@ -2,7 +2,8 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { read, make } from '../models-table.mjs';
+import { candidate } from './model-policy.mjs';
+import { read } from '../models-table.mjs';
 import approved from './approved-models.json' with { type: 'json' };
 const hash = (data) => createHash('sha256').update(data).digest('hex');
 export function gameAsset(name, path) {
@@ -10,8 +11,8 @@ export function gameAsset(name, path) {
   if (!name.startsWith('assets/')) return source;
   const test = approved[name.slice('assets/'.length)];
   if (!test || hash(source) !== test[0]) return source;
-  const candidate = make(read(path), 'rounded');
-  return hash(candidate) === test[1] ? candidate : source;
+  const bytes = candidate(name.slice('assets/'.length), read(path));
+  return hash(bytes) === test[1] ? bytes : source;
 }
 /** @returns {import("vite").Plugin} */
 export function smallModels(publicDir) {

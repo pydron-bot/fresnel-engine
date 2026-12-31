@@ -83,7 +83,8 @@ function rounded(values, bits) {
 }
 
 /** The model again in one of the three ways. */
-function make(model, way) {
+function make(model, way, { exactPositions = false } = {}) {
+  if (exactPositions && way !== 'rounded') throw new Error('Exact positions require standard GLB output');
   const json = structuredClone(model.json), role = roles(json), groups = new Map();
   for (const [i, a] of json.accessors?.entries() ?? []) {
     if (a.sparse) continue; // Morph targets: few numbers, carried over as they are below.
@@ -103,8 +104,9 @@ function make(model, way) {
     } else if (float && way === 'smallest' && r === 'uv' && v.every((x) => x >= 0 && x <= 1)) {
       (bytes = Uint16Array.from(v, (x) => Math.round(x * 65535))), (item = 4), (a.componentType = 5123), (a.normalized = true);
     } else {
-      if (float && BITS[r]) v = rounded(v, BITS[r]);
-      if (r === 'positions') for (const [key, pick] of [['min', Math.min], ['max', Math.max]]) if (a[key]) a[key] = a[key].map((_, k) => { let m = v[k]; for (let j = k; j < v.length; j += n) m = pick(m, v[j]); return m; });
+      const preserve = exactPositions && r === 'positions';
+      if (float && BITS[r] && !preserve) v = rounded(v, BITS[r]);
+      if (r === 'positions' && !preserve) for (const [key, pick] of [['min', Math.min], ['max', Math.max]]) if (a[key]) a[key] = a[key].map((_, k) => { let m = v[k]; for (let j = k; j < v.length; j += n) m = pick(m, v[j]); return m; });
       item = n * v.BYTES_PER_ELEMENT;
       bytes = v;
       if (float && BITS[r] && way !== 'rounded') (bytes = MeshoptEncoder.encodeFilterExp(v, a.count, item, BITS[r], 'SharedComponent')), (filter = 'EXPONENTIAL');

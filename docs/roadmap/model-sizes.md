@@ -6,7 +6,7 @@ All sizes are after gzip. The showcase site sends GLB files gzipped, and that al
 
 ## Current Curbside decision
 
-The [new first-load comparison](small-models.md) uses ten rounded standard GLBs in the production builds. The broader meshopt estimate below uses the earlier release and its old whole-game threshold.
+The [new first-load comparison](small-models.md) covers ten compact standard GLBs in the production builds. The street furniture, props and coachwork retain their full position data and bounds. All ten together save 317,417 gzip bytes. The table includes the check of 48 game views. The broader meshopt estimate below uses the earlier release and its old whole-game threshold.
 
 ## Was whole-game meshopt compression worth it in rc.77?
 
