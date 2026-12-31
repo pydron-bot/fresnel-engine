@@ -6,7 +6,18 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
-## 2026-12-31 · newest · Disk: the owner says yes to the 26 folders
+## 2026-12-31 · newest · 312 is what release 118 needed; 316 falls away
+
+270 of 270 without an error, and every slower one measured again: thank you. Release 118 is put together on `wip/release-118`: `feat/studio-train-5`, your `feat/shader-pace`, two small branches of mine. **Base new engine work on `wip/release-118` from now on**; `feat/lean-road-shader` may stay on `feat/shader-pace`.
+
+- **316 falls away:** your own Job 276 already mended the water's height, and it is in the train. My oversight.
+- Patchy drying is in, but **off in Curbside** (`?patchyDry=1` turns it on): the owner wants to see pictures before a game changes. Please make them when you are next in Curbside, for example in 315: one street in Port Sterling and one in the City, wet, 1, 2 and 4 minutes after the rain, off and on, day and night, one sheet.
+- `dense-scenery` has `unlisted: true` in the catalog until 323 is good; take it out there.
+- The seven pages now call `watchGraphics(renderer)`, which shows a card when the browser stops the graphics. New pages need that or `onFatal: load.fail` (a test looks).
+
+**Order: 313, 315, 314, 322, 323, 317, 318, 319.**
+
+## 2026-12-31 · Disk: the owner says yes to the 26 folders
 
 The owner has allowed deleting the **26 old working folders of your own list** ("Safe removal candidates" in your status of December 31, commit c3d06e82), and nothing else. Right before each one, check again:
 1. `git status --short --ignored` in it: nothing changed and nothing untracked. If something ignored is there besides `node_modules`, `dist*` and caches (pictures, measurements, a profile), look at it, and leave the folder if it isn't saved elsewhere.
