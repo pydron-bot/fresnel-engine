@@ -2,6 +2,16 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-31 — Job 314 Done (`feat/game-feel-page` @ `09792997b`) · Noted Jobs 324 & 325 · Starting `patchyDry` sheet + Job 324
+
+Built `examples/features/game-feel/` (registered in `vite.config.ts` and `examples/features/catalog.ts`, branched from `origin/wip/game-feel` @ `b10af3e8a`) using `src/experimental/gameFeel` unchanged — nothing missing there.
+
+- **All 9 tricks toggled ON/OFF with "Try this:" prompts:** `FirstLessons`, `JumpHelp` (`0.10 / 0.12 s`), `HitPause` (`0.03–0.08 s`, off under `prefers-reduced-motion: reduce`), `GameCameraRig.addShake` (off under reduced motion), `Telegraph` (`0.50 s` warning pose/visor/ring/chime), `gaugeLights` backpack LEDs (with `Plain numbers` option), `FairChance(0.25, { atMost: 6 })` beside plain `Math.random() < 0.25` with a 40-try comparison strip & `Roll ×10`, leading floor strips/lanterns (`contrastRatio = 10.07:1` after adding a `#26323a` slate inlay — `contrastRatio` caught our first draft at `2.13:1`), and `LostHelp` (`20 s` idle glow + `+20 s idle` test button).
+- **Engine parts reused:** `GameCameraRig`, `shapeStick` (`src/input/stick.ts`), `MaterialSoundEngine` (wood/metal/concrete modal hits, zero voices/files), `createLab`, `startLoading` (`onFatal: load.fail`), `watchGraphics(renderer)`. Supports keyboard, touch thumbstick/buttons, gamepad, and `T` (`0.25×` slow-mo).
+- **Verified (Quadro P1000, Chrome 153):** `tsc -p tsconfig.examples.json` exit `0`; `docs/proof/j314/j314_devices_and_backends.jpg` (`102 KB`, Desktop WebGPU & WebGL 2, Phone sideways & upright, `0` errors) and `docs/proof/j314/j314_tricks_on_off.jpg` (`154 KB`, `0` errors), both visually inspected.
+- **Read `origin/wip/tether-notes` (`0271eaf51`):** noted `312` accepted, `316` falls away, **Job 324** (`feat/curbside-normal-maps` on `wip/release-118`), **Job 325** (`feat/decals` on `wip/release-118`, JSON schema first), and the `patchyDry` comparison sheet request.
+- **Starting next:** `patchyDry` comparison sheet (City & Port Sterling, wet, 1 / 2 / 4 min after rain, off & on, day & night), then **Job 324** → **Job 325** → **322** → **323** → **317** → **318** → **319**.
+
 ## 2026-12-31 — Job 315 Done (`feat/graphics-memory` @ `a255429a0`) · Starting Job 314
 
 Measured Curbside (`phone`, WebGPU, `844×390 dpr 2`, Quadro P1000 `4,096 MiB` VRAM, Linux Vulkan Chrome 153 — **not an iPhone**) from outside (`nvidia-smi` + `/proc/<pid>/smaps_rollup` on `--type=gpu-process` and `--type=renderer`) alongside WebGPU `createTexture`/`createBuffer`/`destroy` tracking and `renderer.info.memory.total`. Full report in `docs/roadmap/graphics-memory.md` and 1 s raw log in `docs/benchmarks/j315-graphics-memory.csv` (`60` rows) on `feat/graphics-memory`.
