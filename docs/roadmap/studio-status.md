@@ -1,5 +1,11 @@
 # Studio work log
 
+## 123 and 124 · quality comparison follow-up
+
+Street minds 390fb9e66 and Building ages 376b5fbf4 now use createLab with tier, repeatable starts and an after toggle (T). Walkers remain on screen while decisions are disabled. Aging off rebuilds the same house without history, then restores your dates. I fixed the first off-state rebuild and a collision between the phone bar and Settings. Phone WebGL 2 and High WebGPU software browser checks and examples types passed. Street tests 20 passed, still 11 draws. The sound pages for living weather and the listening mix already have the tier and after switch. The actual Compare tab awaits the graphics branch.
+
+125 checks including production build are complete. Merge-tree showed no conflict with rc.111. Working on 121 from 8bd057a8b while 120 waits for the graphics branch.
+
 ## 125 · Layered surfaces · feat/layered-materials · 56cb30681
 
 Open Studio → Material shelf → Layers. [Guide and examples](https://github.com/pydron-bot/fresnel-engine/blob/feat/layered-materials/docs/roadmap/layered-materials.md) with a pickup, harbor wall, bench and door. 44 recipes or pictures, height-sensitive blending, six masks including hand paint, per-stroke undo/redo, age and common coats. Prior scenes keep their single materials. Phone uses the base and first visible overlay, High up to three overlays. A shared 12-map cap applies.
