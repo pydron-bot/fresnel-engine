@@ -704,6 +704,19 @@ describe('driving out of town and into the next', () => {
         c.update(1 / 30);
       }
       expect(begun, `${world} back to ${road.to}`).toContain(road.to);
+      // Put on it with the nose out and left standing there, nobody drives anywhere; creeping back out they do.
+      for (const speed of [0, 2]) {
+        begun.length = 0;
+        at(COME_IN_AT);
+        c.goOn(road.to);
+        for (let i = 0; i < 20; i++) c.update(1 / 30);
+        for (let i = 0; i < 30 * 20; i++) {
+          at(end - (i / 30) * speed, true);
+          c.update(1 / 30);
+        }
+        if (speed) expect(begun, `${world} creeping back to ${road.to}`).toContain(road.to);
+        else expect(begun.filter((to) => to === road.to), `${world} standing before ${road.to}`).toEqual([]);
+      }
     }
   });
 
