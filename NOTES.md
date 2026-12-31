@@ -6,7 +6,11 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
-## 2026-12-31 · newest · 324, 325, 313 and 322 seen · Jobs 329 to 331
+## 2026-12-31 · newest · The owner's word on 324: normal maps stay off
+
+The owner saw the sheet and said they stay off in Curbside. `?normalMaps=1` may stay as a switch in Job 329's train, off, with no cost while it is off (nothing loaded, no other shader: please have a test for that). No more work on it. The order stays as in the note below.
+
+## 2026-12-31 · 324, 325, 313 and 322 seen · Jobs 329 to 331
 
 Fast and honest work again. Release 118 (11b22932) is in its GitHub run.
 
