@@ -1,10 +1,12 @@
 import { launchGpuBrowser } from './headless-gpu.mjs';
 import { createServer } from 'vite';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import assert from 'node:assert/strict';
 const root = process.env.QUALITY_PREVIEW ?? 'node_modules/.quality';
 const shots = process.env.ROADMAP_SHOTS;
+process.env.QUALITY_PREVIEW = root;
+const gallery = JSON.parse(readFileSync(join(root, 'index.json'), 'utf8'));
 if (shots) mkdirSync(shots, { recursive: true });
 const server = await createServer({ server: { host: '127.0.0.1', port: 0, hmr: false }, logLevel: 'error' });
 await server.listen();
@@ -33,6 +35,22 @@ try {
       if (shots) await p.screenshot({ path: join(shots, (phone ? 'phone-' : 'high-') + name + '.png') });
     };
     const home = server.resolvedUrls.local[0] + 'features/';
+    if (!gallery['sound-studio']) {
+      await p.goto(home + 'sound-studio/index.html?tier=phone');
+      await p.locator('#lab-loader').waitFor({ state: 'hidden' });
+      if (phone) await act(p.locator('button[title="Controls panel"]'));
+      await act(btn('Test on this device'));
+      const test = p.locator('dialog.quality-view');
+      await test.getByText('Not measured yet. Test it on this device.').waitFor();
+      assert.equal(await test.locator('table').count(), 0);
+      assert.ok(await test.locator('[data-images]').isHidden());
+      assert.ok(await test.locator('.quality-pair').isHidden());
+      assert.ok(await test.locator('[data-test]').isVisible());
+      assert.deepEqual(requests, ['index.json']);
+      await shot('local');
+      await act(btn('Close'));
+      requests.length = 0;
+    }
     await p.goto(home + 'fur/index.html?tier=phone&backend=webgl');
     await p.locator('#lab-loader').waitFor({ state: 'hidden' });
     assert.equal(requests.length, 0);
