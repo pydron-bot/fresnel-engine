@@ -1,5 +1,13 @@
 # Studio work log
 
+## 302 complete · feat/studio-train-5 · abcda27c1
+
+All four shards exited cleanly, 686 files, 7,057 passed and one existing skip. The first shard needed an isolated repeat after a worker timed out reporting results. All 30 Studio scripts passed, including the two music scripts rerun with the standalone editor built. Type checks, library, package check, Studio, demo build, API and docs sync passed.
+
+I checked all 68 views on software WebGPU and WebGL 2. The 36 Curbside light comparisons and Test Lake lawn test passed. Curbside detail and all six regions passed on WebGPU. Seven towns passed all 14 shader book checks with and without float32 filtering. The release 117 CPU data rule is intact. No threshold changes, no physical device measurements. No further patch needed here. Starting 303 from wip/release-118.
+
+Suggested release text — Updated the seven-town phone shader cache for r188, repaired foliage shadows and lawn flecks, and kept the wet streets dark.
+
 ## 302 · abcda27c1 · WebGPU routes and detail passed, wider checks running
 
 Integrated on 6b64a5320. Kept the graphics branch's measured seven Compare pages and their matching settings where both agents captured them. The 293 guide, previews and focused cues are in. The ten smaller models were already in the base. The rule in dropCpuData still admits only kerb-stones, island-paving, Star field and staticVisualOnly meshes. No change there.
