@@ -1,5 +1,11 @@
 # Studio work log
 
+## Job 304 · all three figures ready for visual review · feat/people-4 at 2d96f972c
+
+In [the proof folder](https://github.com/pydron-bot/fresnel-engine/tree/feat/people-4/docs/proof/j304) open **sienna.jpg**, **petrol.jpg** and **cornflower.jpg**. Each includes the approved drawing and all nine requested daylight angles at each quality plus 2 m, 5 m and walking. **gust.png** shows the earlier bob before/after, High then Phone. The bright flecks were specular. That rear patch now has zero on both. I kept all previous people available. The three new figures have fitted shoulders, sleeves, trouser cut, hair and different faces. The work jacket still has flat pockets and the source skin still carries light, for 337.
+
+WebGPU software passed all 96 frames. At 2 m High/Phone triangle counts are 105,789/11,929, 144,021/11,977 and 144,213/11,977 respectively. All under budget with the new exposed ears. 29 focused tests and typecheck pass. WebGL 2 and broader checks still running. Suggested changelog wording — Studio Person adds three walking adults with distinct ages, builds, hair and outfits, and softer highlights on hair at street distance.
+
 ## Job 333 complete · feat/brick-r188 at 265ec8108
 
 Live `node scripts/studio-pbr.mjs` and `--webgl` **both pass**, phone and desktop, including offline publish and reload. WebGPU Phone/desktop mean red 80.83/80.75, WebGL 2 80.82/80.72, all four 51% warm coverage and red deviation 20.88–21.87. WebGL retried once after a SIGTERM under concurrent tests. Software graphics only. No further changes needed from me. Back to the figures.
