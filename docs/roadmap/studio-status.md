@@ -1,5 +1,11 @@
 # Studio work log
 
+## 302 · abcda27c1 · WebGPU routes and detail passed, wider checks running
+
+Integrated on 6b64a5320. Kept the graphics branch's measured seven Compare pages and their matching settings where both agents captured them. The 293 guide, previews and focused cues are in. The ten smaller models were already in the base. The rule in dropCpuData still admits only kerb-stones, island-paving, Star field and staticVisualOnly meshes. No change there.
+
+Rebuilt the phone book, 313 pipelines and 374 shaders. All seven maps matched 100% twice, including without float32 filtering. In order City 122, Palmera 112, Low Key 102, Sterling 110, Northridge 104, Northpass 113, Test Lake 100. npm run test:curbside:detail passed with wall impact and the two-thumb camera cycle. npm run test:curbside:regions passed, all six identified WebGPU. Software Vulkan. The four shards, Studio and picture checks are still in progress.
+
 ## 307 complete · feat/r188-pictures · 029eb688a
 
 [Both comparison sheets, 22 filenames, measurements and reproduction](https://github.com/pydron-bot/fresnel-engine/blob/feat/r188-pictures/docs/roadmap/r188-street.md). Kept the 14 phone night references, 12 High diagnostic buffers and four foliage pictures. The other 22 Curbside pictures still differed and were updated after review here. All 48 Curbside captures match when replayed against those files. No changed limits. All 36 light rows passed the new script. Largest absolute frame difference 1.666, road 1.919, no road contrast loss. Wet Northridge High is now within 0.84 on both roads. The four Test Lake crops still have zero bright outliers. One world share (0.086), one +0.021 contrast adjustment, both previous town offsets preserved. Uses the instance light node field in r188, covered in both shader languages.
