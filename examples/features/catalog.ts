@@ -144,6 +144,33 @@ vol?.trigger(x, y, z, { scale: 1 });`,
     keywords: ['fire', 'volume', 'fluid', 'smoke', 'explosion', 'webgpu', 'experimental', 'fire-pro'],
   },
   {
+    slug: 'burning',
+    title: 'Burning sheet (experimental)',
+    summary: 'Scale-free heat, roasted brown scorch, matte black char, broken ember threads, curling scraps, fire-flipbook edge flames, and weak firelight on WebGPU & WebGL 2.',
+    area: 'VFX',
+    layer: 'core',
+    icon: '🔥',
+    tint: 'linear-gradient(135deg,#c2410c,#18181b)',
+    about: [
+      '<code>BurningSheet</code> simulates heat, fuel, solid char, scorch, yellow-to-brown staining, distance-to-hole cracking, and coarse upward plume heating off the main thread in a Web Worker.',
+      'Physical dimensions are completely free (letter 0.28 m, poster 0.91 m, flag 2.0 m) across paper, cloth, and dry leaf presets.',
+      'Places the engine’s 8×8 premultiplied fire flipbooks (<code>sfxlab/burning-128|256.webp</code>) along active burning blocks with weak local firelight so unburnt top paper stays paper-coloured.',
+    ],
+    cost: [
+      ['Grid', '76×96 phone / 128×166 high (worker core, transferable buffers)'],
+      ['Target tier', 'Phone & desktop WebGPU / WebGL 2 (0 downloads in unrelated games)'],
+      ['Attribution', 'Algorithmic inspiration: nk412/burn (MIT, ASSETS_CREDITS.md)'],
+    ],
+    snippet: `const { BurningSheet } = await import('../../../src/experimental/burning');
+const sheet = new BurningSheet({ preset: 'paper', size: 'letter', texture });
+sheet.ignite(0.5, 0.08);
+sheet.update(dt);`,
+    docs: [
+      { label: 'Burning sheet report', href: GH + 'docs/roadmap/burning.md' },
+    ],
+    keywords: ['burning', 'paper', 'cloth', 'leaf', 'fire', 'char', 'curl', 'smoke', 'webgpu', 'webgl'],
+  },
+  {
     slug: 'colour-grade',
     title: 'Colour grade & neon',
     summary: 'A custom AgX tone curve with a seven-control grade, threshold bloom and neon that reflects on wet roads. Split-screen against the stock look.',
