@@ -79,6 +79,8 @@ lines.push(
   '![Earlier rounding lost the windows](small-models/before.png)',
   '![Windows restored with exact positions](small-models/after.png)',
   '',
+  'On Linux check that system-ui resolves to DejaVu Sans before comparing the shop lettering in Northridge. A different font failed the original and smaller models alike. Keep the reference images and limits unchanged.',
+  '',
   'Reproduce in order. The final command regenerates this report and the proposed fingerprint list. Review both diffs before accepting any new assets.',
   '',
   '```sh',

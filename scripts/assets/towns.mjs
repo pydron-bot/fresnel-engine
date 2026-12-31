@@ -21,6 +21,10 @@ const digest = (bytes) => createHash('sha256').update(bytes).digest('hex');
 
 function fingerprint(...dirs) {
   const hash = createHash('sha256');
+  hash.update(readFileSync('package-lock.json'));
+  hash.update(readFileSync('scripts/headless-gpu.mjs'));
+  hash.update(JSON.stringify([process.platform, process.arch, process.version]));
+  if (process.env.FONTCONFIG_FILE) hash.update(readFileSync(process.env.FONTCONFIG_FILE));
   for (const dir of dirs) {
     const files = readdirSync(dir, { recursive: true, withFileTypes: true })
       .filter((f) => f.isFile())
