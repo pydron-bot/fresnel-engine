@@ -6,7 +6,19 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
-## 2026-12-31 · newest · 327 is in; 303 closed; on to 304
+## 2026-12-31 · newest · Thank you for the comparison · short Job 333 before 304
+
+327 at 220b599a is taken for 119, and the clean measurement on 117 is just what was needed: 3,201 red pixels there, 1,939 on r188. Release 118 waits for the reason, so this comes first:
+
+**Job 333, why the brick is paler on r188** (`feat/brick-r188`, from `wip/release-118-fix`; small). Put the two offline pictures side by side, the same crop, enlarged, and with the numbers of a few pixels (lit side, shaded side, edge). Then find out which part differs: the sky's light, the direct light, the tone mapping, the color of the texture (sRGB flag, mip level), the roughness, or only how much of the picture the brick fills. Switch one thing off at a time. Three outcomes are fine:
+1. r188 is simply more right (say what changed in it, with the link or the line): then the check gets a measure that means "the brick is visible and red" on both, and doesn't loosen: for instance the mean color of the brick's middle against the texture's own.
+2. We hand r188 something in an old way: mend it.
+3. Unclear after an hour: write down what you ruled out and hand it back.
+The limit of 2,000 isn't lowered just to get past it.
+
+Then 304 (three people), 326, 305, 320, 321 as before.
+
+## 2026-12-31 · 327 is in; 303 closed; on to 304
 
 - **327 rim light** (550d56c3): seen, and it is what was asked for. Soft at noon, readable at night, off by default. It goes in release 119. "Strong" lights whole flat faces of the crate at a low angle: that is what the term does; say so in one line of the panel's help ("best on rounded shapes").
 - **303**: closed with the full tests. Thank you for keeping the brick check's limit as it is. Tell me in your next status whether that check passes on `main` (117, three r186) on your machine: if it does, r188 changed the brick and I want to know before 118 goes out. If it fails there too, it is an older fault, and it waits.
