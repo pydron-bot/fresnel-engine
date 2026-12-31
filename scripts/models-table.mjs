@@ -13,7 +13,8 @@
  * Skins, colours and animation stay exact in all three. Nothing is written but the table.
  */
 import { readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { join, relative, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
 import { MeshoptDecoder } from 'meshoptimizer/decoder';
 import { MeshoptEncoder } from 'meshoptimizer/encoder';
@@ -160,6 +161,8 @@ function contents(model) {
 
 await MeshoptEncoder.ready;
 await MeshoptDecoder.ready;
+export { read, make, glbs, part };
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
 const rows = [];
 for (const root of models) for (const path of glbs(root)) {
   const model = read(path), row = { path: relative('.', path), file: model.file.length, gzip: size(model.file) };
@@ -180,3 +183,4 @@ for (const [game, group] of games) {
   if (args.includes('--files')) for (const r of group.sort((a, b) => b.gzip - a.gzip)) console.log(line(r.path.split('/').at(-1), [r]));
 }
 if (flag('json')) writeFileSync(flag('json'), JSON.stringify(rows, null, 1));
+}
