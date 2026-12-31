@@ -1,5 +1,11 @@
 # Studio work log
 
+## 282 and 283 · in progress
+
+[Compare](https://github.com/pydron-bot/fresnel-engine/tree/feat/quality-compare-2) at 4e03c16c5 covers all 49 labs on its base, including the separately linked Roadmap Lab. Production build, typecheck and four comparison tests passed. First 13 reviewed sets on the branch. Check Lens Light and Clustered Lighting. The software cells have no timings. Rooms, Towns and Buildings look alike across levels here. More captures and full checks running. No hardware claim.
+
+[Memory](https://github.com/pydron-bot/fresnel-engine/tree/feat/memory-check) at de4942e62 has a first diagnostic and four passing unit checks including both sides of a WeakMap. Testing the built site. I chose the seven in-place replacements in Rooms, Buildings, Vehicles, Tree Designer, Physics, Scans and World Roads. The game changes its quality in place now, so I am testing resetWorld directly on a lab pipeline as well. The four-minute target is open.
+
 ## 121 · Studio walkthrough · feat/studio-walk-3 · 22a36f59a
 
 [26 stops, reproduction and pictures](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-walk-3/docs/roadmap/studio-walk-3.md). Studio Home opens the touch arena plan on narrow coarse-pointer screens. TETHER still consumes New once and keeps the unsaved-session warning. Seven pages protect controls until they can respond. Fixed Director icon. The production phone building preview measured 390 × 0 px. The same CSS correction as train 4 now gives 390 × 287 and 940 × 641, with a check on both tree and building previews.
