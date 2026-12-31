@@ -562,6 +562,8 @@ export class CurbsideFx implements CurbsideFxSink {
 
   dispose(): void {
     this.disposed = true;
+    // (A material compiled for the lens outlives the town, and would keep all of it through this.)
+    this.flares.land = null;
     this.system.dispose(); // (The volume in it too.)
     this.volume = this.volumeLight = null;
   }

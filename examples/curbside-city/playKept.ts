@@ -59,3 +59,25 @@ export function playLeftBehind(stores: HandoffStores, world: WorldId, now = Date
   each(stores, (s) => (s.setItem(TAKEN_UP_KEY, String(now)), true));
   return text;
 }
+
+/**
+ * Write play down while the page is open and seen, and take it away when it goes the ordinary way. Once it is left it
+ * writes no more: what a browser still tells a page on its way out (that it is hidden, or seen) wrote it back.
+ */
+export function keepPlayWhileOpen(d: { stores: HandoffStores; snapshot(): Handoff | null; /** Nothing of this page's to say just now. */ quiet(): boolean }, page: Pick<Window, 'addEventListener'> = window, doc: Pick<Document, 'addEventListener' | 'visibilityState'> = document): void {
+  let left = false;
+  const keep = (): void => {
+    if (!left && doc.visibilityState !== 'hidden' && !d.quiet()) writePlay(d.snapshot(), d.stores);
+  };
+  const go = (): void => ((left = true), forgetPlay(d.stores));
+  keep();
+  setInterval(keep, KEEP_EVERY);
+  page.addEventListener('pagehide', go);
+  // (Back again as it was, from the browser's memory.)
+  page.addEventListener('pageshow', (e) => {
+    if (!(e as PageTransitionEvent).persisted) return;
+    left = false;
+    keep();
+  });
+  doc.addEventListener('visibilitychange', () => (doc.visibilityState === 'hidden' ? forgetPlay(d.stores) : keep()));
+}
