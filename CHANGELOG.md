@@ -20,7 +20,6 @@
 
 **Engine**
 - Shaders for WebGPU are shorter: same result, less text for the browser to read. `?leanWgsl=0` turns it off.
-- Ten of Curbside's models are smaller, with the same look.
 
 **Curbside 0.119.0**
 - A shorter start on a phone: 120 kinds of drawing in The City instead of 162. The radio breaks up in a tunnel, and walls answer the street.

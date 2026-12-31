@@ -140,8 +140,8 @@ export function materialShape(material: THREE.Material, sceneEnv?: THREE.Texture
   }
   const notes: string[] = [];
   for (const [k, value] of Object.entries(material.userData ?? {})) {
-    // Pure bookkeeping markers set by `worldSkylight` and boat placement; they emit zero shader code.
-    if (k === 'worldSkylight' || k === 'onGround') continue;
+    // `worldSkylight` only says who set `envMap`. (`onGround` is no such mark: `worldLift` places by it.)
+    if (k === 'worldSkylight') continue;
     if (value !== null && (typeof value === 'object' || typeof value === 'function')) return null;
     notes.push(`${k}=${String(value)}`);
   }
