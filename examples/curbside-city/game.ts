@@ -4797,8 +4797,9 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       tunnelIn = 0.25;
       tunnel = 1 - signalAt(at.x, at.z);
     }
-    // Houses close on both sides give the street a little echo, a tunnel more.
-    audio.kit.space?.room(Math.max(0.2 * audio.kit.space.enclosed, 0.35 * tunnel));
+    // Houses close on both sides give the street a little echo; a tunnel has walls of its own (`soundDesks.ts`).
+    audio.kit.space?.room(0.2 * audio.kit.space.enclosed * (1 - tunnel));
+    audio.tunnel.step(dt, tunnel, audio.context, audio.output, pipeline.tier === 'phone' || pipeline.tier === 'low');
     citySounds.frame(heard);
     for (const sc of livingCity.activeScenes) {
       if (live && sc.kind === 'fire_call' && sc.phase === 'onsite') audio.kit.loop('hose', 'hose', spot(sc.x, sc.z));
