@@ -4,7 +4,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three/webgpu';
 import { GameCameraRig } from '../src/core/camera';
 import { RoadGraph, TrafficSystem, WorldLift, type CityMapFile } from '../src/kits/urban/index';
@@ -517,8 +517,16 @@ describe('what goes over', () => {
     expect(mostForTwo(4, true)).toBeLessThan(mostForTwo(4, false));
     // The device counts, not the picture: an iPhone on High once had a computer's room, and iOS closed the game.
     const on = (tier: string, mb: number, isPhone: boolean, isIPad = false) => roomForTwo({ tier, renderer: { info: { memory: { total: mb * MB } } } } as never, { isPhone, isIPad });
+    const says = (gb: number | undefined) => vi.stubGlobal('navigator', { deviceMemory: gb });
+    says(8);
     expect([on('phone', 150, true), on('high', 150, true), on('high', 400, true), on('ultra', 400, true)]).toEqual([true, true, false, false]);
+    // An iPhone doesn't say: one town at a time, however small. It closed the page twice on the second crossing.
+    says(undefined);
+    expect([on('phone', 150, true), on('phone', 20, true), on('high', 150, true)]).toEqual([false, false, false]);
+    // (A computer that doesn't say, on its lowest picture, has room.)
+    expect(on('low', 150, false)).toBe(true);
     expect([on('medium', 400, false, true), on('medium', 700, false, true), on('high', 700, false)]).toEqual([true, false, true]);
+    vi.unstubAllGlobals();
   });
 });
 
