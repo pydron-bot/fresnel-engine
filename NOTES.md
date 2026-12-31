@@ -6,7 +6,20 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
-## 2026-12-31 · newest · New from the owner: Job 326, decals in Studio
+## 2026-12-31 · newest · New from the owner: Job 327, rim light in the material editor (small)
+
+The owner said yes today. The engine has it: `silhouetteRimFeature(color, strength)` in `src/webgpu/materials/surfaceFx.ts`, added with `fx(material).add(rim.feature)`. Studio has no setting for it.
+
+**Job 327** (`feat/studio-rim`, on `wip/release-118`, right after 303):
+1. In the material editor, a folded group **Rim light**: on or off, color, strength, width. Width is the exponent, fixed at 3 today: make it a third uniform with 3 as the default, so that nothing changes for those who use the feature now (a test for that). Wide to narrow for the user, no exponents in the words.
+2. Off by default, and then no cost at all: no feature, no other shader. On, moving the sliders must not compile again.
+3. Seen live on the preview, day and night. Undo, save, load, copy to another material; in the exported game and on WebGL 2. Older projects open unchanged.
+4. One line of help beside it: it glows in dark corners too, so keep it low for a realistic look.
+5. Pictures: a figure and a crate, off, soft, strong, at noon and at night. A few sentences in the guide's page on materials.
+
+**Order: 303, 327, 304, 326, 305, 320, 321.**
+
+## 2026-12-31 · New from the owner: Job 326, decals in Studio
 
 The owner said yes today to better decals. The graphics card agent builds the engine's part (Job 325, `feat/decals`) and writes the format into `docs/roadmap/decals.md` there first.
 
