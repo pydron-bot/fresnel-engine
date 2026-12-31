@@ -4,7 +4,7 @@
  */
 
 export type ChasePresentation = 'plain' | 'film' | 'news';
-export type FilmStockId = 'plain' | 'kodak_500t' | 'bleach_bypass' | 'news_eng';
+export type FilmStockId = 'plain' | 'tungsten_500' | 'bleach_bypass' | 'news_eng';
 export type CameraRigId = 'locked' | 'crane' | 'drone' | 'shoulder' | 'helicopter';
 
 export interface FilmStockSpec {

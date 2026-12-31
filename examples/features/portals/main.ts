@@ -211,7 +211,7 @@ const palms: THREE.Group[] = [];
 const palmTrunkMat = new THREE.MeshStandardMaterial({ color: 0x8a623c, roughness: 0.92 });
 const frondMat = new THREE.MeshStandardMaterial({ color: 0x268a38, roughness: 0.58, side: THREE.DoubleSide });
 const nutMat = new THREE.MeshStandardMaterial({ color: 0x5c3a1e, roughness: 0.85 });
-for (const [px, pz, tilt] of [[-2.6, -7.8, 0.20], [1.7, -8.6, -0.18], [5.4, -7.6, 0.16], [-5.8, -11.5, -0.18]]) {
+for (const [px, pz, tilt] of [[-6.8, -10.5, 0.14], [4.2, -10.5, -0.16], [6.2, -8.5, 0.14], [-8.8, -12.0, -0.18]]) {
   const pg = new THREE.Group();
   pg.position.set(px, 0, pz);
   pg.rotation.z = tilt;

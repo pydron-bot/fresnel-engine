@@ -45,13 +45,13 @@ scene.background = new THREE.Color(0x98bddf);
 scene.fog = new THREE.Fog(0xbfd4e8, 52, 165);
 
 const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.25, 260);
-const initCamZ = isPhone ? 20.5 : 16.2;
-camera.position.set(isPhone ? -1.4 : -2.4, isPhone ? 5.1 : 4.5, initCamZ);
+const initCamZ = isPhone ? 20.5 : 15.6;
+camera.position.set(isPhone ? -2.2 : -2.2, isPhone ? 4.4 : 3.65, initCamZ);
 
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
 controls.dampingFactor = 0.06;
-controls.target.set(isPhone ? -1.5 : -2.2, 2.25, -0.5);
+controls.target.set(-2.2, 2.3, -1.6);
 controls.maxPolarAngle = Math.PI * 0.488;
 controls.minDistance = 4;
 controls.maxDistance = 60;
@@ -89,8 +89,23 @@ skyMat.lights = false;
 })();
 scene.add(new THREE.Mesh(new THREE.SphereGeometry(200, 24, 14), skyMat));
 
-// ── Shared Weathering Uniform Pack ──
+// ── Shared Weathering Uniform Packs (separate packs avoid WebGPU shared-uniform race across split scissor passes!) ──
 const wx = createWeatheringUniforms();
+const wxNew = createWeatheringUniforms();
+const dualPairs: { mesh: THREE.Mesh; matNew: THREE.Material; matAged: THREE.Material }[] = [];
+function makeDualWeathered(
+  opts: Parameters<typeof makeWeatheredMaterial>[1],
+  agedOpts?: Partial<Parameters<typeof makeWeatheredMaterial>[1]>,
+): { matNew: THREE.MeshStandardNodeMaterial; matAged: THREE.MeshStandardNodeMaterial } {
+  return {
+    matNew: makeWeatheredMaterial(wxNew, opts),
+    matAged: makeWeatheredMaterial(wx, agedOpts ? { ...opts, ...agedOpts } : opts),
+  };
+}
+function trackDual(mesh: THREE.Mesh, pair: { matNew: THREE.Material; matAged: THREE.Material }): THREE.Mesh {
+  dualPairs.push({ mesh, ...pair });
+  return mesh;
+}
 
 // ── Procedural crisp base textures (brick courses, slate roof, timber planks, concrete) ──
 function makeBrickTex(): THREE.CanvasTexture {
@@ -154,15 +169,15 @@ ground.rotation.x = -Math.PI / 2;
 ground.receiveShadow = true;
 scene.add(ground);
 
-const driveMat = makeWeatheredMaterial(wx, { recipeId: 'concrete', color: 0x9b9a94, phone: isPhone, groundY: 0, rustBandY: -99 });
-const drive = new THREE.Mesh(new THREE.BoxGeometry(9.2, 0.08, 11.2), driveMat);
-drive.position.set(-2.2, 0.02, 3.8);
+const driveDual = makeDualWeathered({ recipeId: 'concrete', color: 0x9b9a94, phone: isPhone, groundY: 0, rustBandY: -99 });
+const drive = trackDual(new THREE.Mesh(new THREE.BoxGeometry(9.6, 0.08, 12.2), driveDual.matAged), driveDual);
+drive.position.set(-2.2, 0.02, 3.6);
 drive.receiveShadow = true;
 scene.add(drive);
 
 // Gravel lane segments connecting driveway onto both concrete bridge abutments
 const gravelMat = new THREE.MeshStandardMaterial({ color: 0x7c7465, roughness: 0.98 });
-for (const [lx, lw] of [[0.4, 7.6], [17.8, 9.6]] as [number, number][]) {
+for (const [lx, lw] of [[1.4, 6.2], [17.8, 9.6]] as [number, number][]) {
   const lane = new THREE.Mesh(new THREE.PlaneGeometry(lw, 3.8), gravelMat);
   lane.rotation.x = -Math.PI / 2;
   lane.position.set(lx, 0.015, -0.6);
@@ -175,10 +190,10 @@ const creekBed = new THREE.Mesh(new THREE.PlaneGeometry(8.2, 54), new THREE.Mesh
 creekBed.rotation.x = -Math.PI / 2;
 creekBed.position.set(8.2, 0.03, 0);
 scene.add(creekBed);
-const bankRockMat = makeWeatheredMaterial(wx, { recipeId: 'granite', color: 0x77746d, groundY: 0.05, susceptibility: { mossGain: 1.0, rustGain: 0 }, phone: isPhone });
+const bankRockDual = makeDualWeathered({ recipeId: 'granite', color: 0x77746d, groundY: 0.05, susceptibility: { mossGain: 1.0, rustGain: 0 }, phone: isPhone });
 for (let i = 0; i < 24; i++) {
   const side = i % 2 === 0 ? -1 : 1;
-  const r = new THREE.Mesh(new THREE.DodecahedronGeometry(0.45 + ((i * 19) % 5) * 0.14, 0), bankRockMat);
+  const r = trackDual(new THREE.Mesh(new THREE.DodecahedronGeometry(0.45 + ((i * 19) % 5) * 0.14, 0), bankRockDual.matAged), bankRockDual);
   r.position.set(8.2 + side * (3.75 + ((i * 11) % 3) * 0.25), 0.12, -16 + i * 1.45);
   r.scale.set(1.2, 0.55, 1.0);
   r.rotation.set(i * 0.7, i * 1.3, 0);
@@ -192,9 +207,9 @@ const wxSpruce = buildHyperSpeciesGeometry('spruce', 0).lod[isPhone ? 2 : 1];
 const wxOakMat = createHyperTreeMaterial('oak', wxHyper, { sunDir: sunDirVec, sunColor: 0xfff0d4, sssStrength: 1.0, aoFloor: 0.54 });
 const wxSpruceMat = createHyperTreeMaterial('spruce', wxHyper, { sunDir: sunDirVec, sunColor: 0xfff0d4, sssStrength: 0.95, aoFloor: 0.56 });
 for (const [tx, tz, sc, ry, spruce] of [
-  [-14.5, -5.5, 0.98, 0.4, false], [-15.0, 4.5, 0.9, 2.2, true], [16.5, -6.5, 1.05, 1.3, false],
-  [17.5, 5.2, 0.92, 0.8, true], [3.6, -13.5, 1.12, 2.8, true], [13.5, -14.5, 0.96, 1.9, false],
-  [-6.2, -13.5, 1.04, 0.6, true], [21.0, -1.0, 0.88, 3.1, false],
+  [-11.8, -5.5, 0.98, 0.4, false], [-13.5, 4.5, 0.9, 2.2, true], [16.5, -6.5, 1.05, 1.3, false],
+  [17.5, 5.2, 0.92, 0.8, true], [4.6, -13.5, 1.12, 2.8, true], [13.5, -14.5, 0.96, 1.9, false],
+  [-8.2, -13.5, 1.04, 0.6, true], [21.0, -1.0, 0.88, 3.1, false],
 ] as [number, number, number, number, boolean][]) {
   const tr = new THREE.Mesh(spruce ? wxSpruce : wxOak, spruce ? wxSpruceMat.material : wxOakMat.material);
   tr.position.set(tx, 0, tz); tr.scale.setScalar(sc); tr.rotation.y = ry;
@@ -202,12 +217,12 @@ for (const [tx, tz, sc, ry, spruce] of [
   scene.add(tr);
 }
 // Low timber fence along the driveway edge
-const fenceMat = makeWeatheredMaterial(wx, { recipeId: 'wood_old_planks', color: 0x7b634a, groundY: 0, rustBandY: -99, phone: isPhone });
+const fenceDual = makeDualWeathered({ recipeId: 'wood_old_planks', color: 0x7b634a, groundY: 0, rustBandY: -99, phone: isPhone });
 for (let fz = -1.5; fz <= 8.5; fz += 2.5) {
-  const post = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.95, 0.14), fenceMat);
+  const post = trackDual(new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.95, 0.14), fenceDual.matAged), fenceDual);
   post.position.set(-7.1, 0.475, fz); scene.add(post);
 }
-const rail = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.1, 10.2), fenceMat);
+const rail = trackDual(new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.1, 10.2), fenceDual.matAged), fenceDual);
 rail.position.set(-7.1, 0.72, 3.5); scene.add(rail);
 const water = new THREE.Mesh(
   new THREE.PlaneGeometry(6.8, 54),
@@ -217,49 +232,50 @@ water.rotation.x = -Math.PI / 2;
 water.position.set(8.2, 0.12, 0);
 scene.add(water);
 
-// ── 1. BRICK HOUSE (x = -8.2, z = -1.6) — Sill Rain Streaks, Shady Moss & Chimney Soot! ──
+// ── 1. BRICK HOUSE (x = -2.2, z = -2.6) — Split Line Cuts Straight Down the Front! ──
 const houseGrp = new THREE.Group();
-houseGrp.position.set(-8.2, 0, -1.6);
+houseGrp.position.set(-2.2, 0, -2.6);
 scene.add(houseGrp);
 
-const brickMat = makeWeatheredMaterial(wx, {
+const brickDual = makeDualWeathered({
   recipeId: 'brick',
   color: 0xffffff,
   map: makeBrickTex(),
   dripLineY: 2.38, // streaks anchor cleanly beneath the upper window sills!
-  sootOrigin: [-8.2 + 1.9, 6.2, -1.6 - 0.5],
-  sootRadius: 2.6,
+  sootOrigin: [-2.2 + 1.9, 6.2, -2.6 - 0.5],
+  sootRadius: 3.1,
+  susceptibility: { mossGain: 1.35, streakGain: 1.45, sootGain: 1.35, fadeGain: 1.0 },
   phone: isPhone,
 });
-const roofMat = makeWeatheredMaterial(wx, {
+const roofDual = makeDualWeathered({
   recipeId: 'concrete',
   color: 0xffffff,
   map: makeSlateTex(),
-  sootOrigin: [-8.2 + 1.9, 5.2, -1.6 - 0.5],
-  sootRadius: 3.6,
-  susceptibility: { mossGain: 1.0, fadeGain: 0.85, sootGain: 1.0, rustGain: 0 },
+  sootOrigin: [-2.2 + 1.9, 5.2, -2.6 - 0.5],
+  sootRadius: 4.0,
+  susceptibility: { mossGain: 1.35, fadeGain: 1.0, sootGain: 1.35, rustGain: 0 },
   phone: isPhone,
 });
-const plinthMat = makeWeatheredMaterial(wx, {
+const plinthDual = makeDualWeathered({
   recipeId: 'concrete',
   color: 0xa2a09a,
-  susceptibility: { mossGain: 1.0, streakGain: 0.95, rustGain: 0 },
+  susceptibility: { mossGain: 1.35, streakGain: 1.25, rustGain: 0 },
   phone: isPhone,
 });
-const trimMat = makeWeatheredMaterial(wx, {
+const trimDual = makeDualWeathered({
   recipeId: 'wood_painted',
   color: 0xebe6db,
-  susceptibility: { fadeGain: 0.82, mossGain: 0.65, streakGain: 0.85, rustGain: 0 },
+  susceptibility: { fadeGain: 1.0, mossGain: 0.95, streakGain: 1.15, rustGain: 0 },
   phone: isPhone,
 });
-const doorMat = makeWeatheredMaterial(wx, { recipeId: 'wood_old_planks', color: 0x6f4024, phone: isPhone });
+const doorDual = makeDualWeathered({ recipeId: 'wood_old_planks', color: 0x6f4024, phone: isPhone });
 const glassMat = new THREE.MeshPhysicalMaterial({ color: 0x1c3248, roughness: 0.08, metalness: 0.4, reflectivity: 0.9 });
 
-const hBase = new THREE.Mesh(new THREE.BoxGeometry(7.6, 0.55, 6.2), plinthMat);
+const hBase = trackDual(new THREE.Mesh(new THREE.BoxGeometry(7.6, 0.55, 6.2), plinthDual.matAged), plinthDual);
 hBase.position.y = 0.275; hBase.castShadow = true; hBase.receiveShadow = true;
 houseGrp.add(hBase);
 
-const hWalls = new THREE.Mesh(new THREE.BoxGeometry(7.2, 4.4, 5.8), brickMat);
+const hWalls = trackDual(new THREE.Mesh(new THREE.BoxGeometry(7.2, 4.4, 5.8), brickDual.matAged), brickDual);
 hWalls.position.y = 2.75; hWalls.castShadow = true; hWalls.receiveShadow = true;
 houseGrp.add(hWalls);
 
@@ -271,23 +287,23 @@ roofShape.lineTo(4.15, 0);
 roofShape.closePath();
 const roofGeo = new THREE.ExtrudeGeometry(roofShape, { depth: 6.7, bevelEnabled: false });
 roofGeo.translate(0, 0, -3.35);
-const roof = new THREE.Mesh(roofGeo, roofMat);
+const roof = trackDual(new THREE.Mesh(roofGeo, roofDual.matAged), roofDual);
 roof.position.y = 4.9; roof.castShadow = true; roof.receiveShadow = true;
 houseGrp.add(roof);
 
-// Brick chimney with dark flue + soot plume origin on roof slope!
-const chimney = new THREE.Mesh(new THREE.BoxGeometry(1.05, 2.3, 1.05), brickMat);
+// Brick chimney with dark flue + soot plume origin on roof slope (right = 65 yrs half!)
+const chimney = trackDual(new THREE.Mesh(new THREE.BoxGeometry(1.05, 2.3, 1.05), brickDual.matAged), brickDual);
 chimney.position.set(1.9, 6.35, -0.5); chimney.castShadow = true; chimney.receiveShadow = true;
 houseGrp.add(chimney);
-const cap = new THREE.Mesh(new THREE.BoxGeometry(1.25, 0.16, 1.25), plinthMat);
+const cap = trackDual(new THREE.Mesh(new THREE.BoxGeometry(1.25, 0.16, 1.25), plinthDual.matAged), plinthDual);
 cap.position.set(1.9, 7.55, -0.5);
 houseGrp.add(cap);
 
 // Front door & protruding sill windows (rain streaks pour straight below sills!)
-const door = new THREE.Mesh(new THREE.BoxGeometry(1.05, 2.15, 0.12), doorMat);
+const door = trackDual(new THREE.Mesh(new THREE.BoxGeometry(1.05, 2.15, 0.12), doorDual.matAged), doorDual);
 door.position.set(0, 1.62, 2.91);
 houseGrp.add(door);
-const step = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.24, 1.05), plinthMat);
+const step = trackDual(new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.24, 1.05), plinthDual.matAged), plinthDual);
 step.position.set(0, 0.12, 3.35); step.receiveShadow = true;
 houseGrp.add(step);
 for (const wxPos of [-2.2, 2.2]) {
@@ -295,15 +311,15 @@ for (const wxPos of [-2.2, 2.2]) {
     const win = new THREE.Mesh(new THREE.BoxGeometry(1.15, 1.08, 0.08), glassMat);
     win.position.set(wxPos, wyPos, 2.91);
     houseGrp.add(win);
-    const frame = new THREE.Mesh(new THREE.BoxGeometry(1.28, 1.20, 0.04), trimMat);
+    const frame = trackDual(new THREE.Mesh(new THREE.BoxGeometry(1.28, 1.20, 0.04), trimDual.matAged), trimDual);
     frame.position.set(wxPos, wyPos, 2.90);
     houseGrp.add(frame);
-    const sill = new THREE.Mesh(new THREE.BoxGeometry(1.38, 0.12, 0.22), plinthMat);
+    const sill = trackDual(new THREE.Mesh(new THREE.BoxGeometry(1.38, 0.12, 0.22), plinthDual.matAged), plinthDual);
     sill.position.set(wxPos, wyPos - 0.56, 2.97); sill.castShadow = true;
     houseGrp.add(sill);
-    const barV = new THREE.Mesh(new THREE.BoxGeometry(0.05, 1.08, 0.06), trimMat);
+    const barV = trackDual(new THREE.Mesh(new THREE.BoxGeometry(0.05, 1.08, 0.06), trimDual.matAged), trimDual);
     barV.position.set(wxPos, wyPos, 2.94); houseGrp.add(barV);
-    const barH = new THREE.Mesh(new THREE.BoxGeometry(1.16, 0.05, 0.06), trimMat);
+    const barH = trackDual(new THREE.Mesh(new THREE.BoxGeometry(1.16, 0.05, 0.06), trimDual.matAged), trimDual);
     barH.position.set(wxPos, wyPos, 2.94); houseGrp.add(barH);
   }
 }
@@ -313,16 +329,16 @@ for (const side of [-1, 1]) {
     const win = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.05, 1.1), glassMat);
     win.position.set(side * 3.61, 2.8, wz);
     houseGrp.add(win);
-    const sill = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.12, 1.32), plinthMat);
+    const sill = trackDual(new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.12, 1.32), plinthDual.matAged), plinthDual);
     sill.position.set(side * 3.67, 2.24, wz);
     houseGrp.add(sill);
   }
 }
 
-// ── 2. REAL JOB 151 CURVED SEDAN (x = -1.1, z = 4.4) — Sun-Faded Paint, Rocker Rust & Dust! ──
+// ── 2. REAL JOB 151 CURVED SEDAN (x = -2.2, z = 4.6) — Split: New Gloss vs Dull Paint, Sill Rust & Flat Tire! ──
 const carGrp = new THREE.Group();
-carGrp.position.set(-1.1, 0.06, 4.4);
-carGrp.rotation.y = Math.PI * 0.62;
+carGrp.position.set(-2.2, 0.06, 4.6);
+carGrp.rotation.y = Math.PI * 0.54;
 scene.add(carGrp);
 
 const carGen = buildVehicle('sedan', { paintHex: 0xc22a26, seed: 154 }, { look: 'realistic', lod: isPhone ? 'far' : 'near' });
@@ -331,20 +347,29 @@ carGeo.setAttribute('position', new THREE.BufferAttribute(carGen.body.positions,
 carGeo.setAttribute('normal', new THREE.BufferAttribute(carGen.body.normals, 3));
 carGeo.setAttribute('color', new THREE.BufferAttribute(carGen.body.colors, 3));
 carGeo.setIndex(new THREE.BufferAttribute(carGen.body.indices, 1));
-const carBodyMat = makeWeatheredMaterial(wx, {
-  recipeId: 'paint_metallic',
-  color: 0xffffff,
-  useVertexColors: true,
-  groundY: 0.06,
-  rustBandY: 0.48, // rocker panel & wheel-well edge rust!
-  sootOrigin: [-1.1 - 1.8, 0.35, 4.4 + 0.9],
-  sootRadius: 1.2,
-  susceptibility: { fadeGain: 1.0, rustGain: 1.0, dustGain: 0.95 },
-  roughnessOverride: 0.18,
-  metalnessOverride: 0.45,
-  phone: isPhone,
-});
-const carMesh = new THREE.Mesh(carGeo, carBodyMat);
+const carBodyDual = makeDualWeathered(
+  {
+    recipeId: 'paint_metallic',
+    color: 0xffffff,
+    useVertexColors: true,
+    groundY: 0.06,
+    rustBandY: 0.48,
+    sootOrigin: [-2.2 + 1.4, 0.35, 4.6 + 0.4],
+    sootRadius: 1.5,
+    susceptibility: { fadeGain: 1.0, rustGain: 1.0, dustGain: 0.95 },
+    roughnessOverride: 0.14,
+    metalnessOverride: 0.52,
+    phone: isPhone,
+  },
+  {
+    color: 0xd8a69e, // visibly chalky sun-faded clearcoat next to crisp showroom red on 0 yrs half!
+    rustBandY: 0.62, // bold oxidized rust bleeding along lower sills, rockers & wheel wells!
+    susceptibility: { fadeGain: 1.85, rustGain: 2.35, dustGain: 1.55, streakGain: 1.35 },
+    roughnessOverride: 0.90, // dull oxidized paint on the 65-yr side!
+    metalnessOverride: 0.04,
+  },
+);
+const carMesh = trackDual(new THREE.Mesh(carGeo, carBodyDual.matAged), carBodyDual);
 carMesh.castShadow = true; carMesh.receiveShadow = true;
 carGrp.add(carMesh);
 if (carGen.glass.triangleCount > 0) {
@@ -354,13 +379,31 @@ if (carGen.glass.triangleCount > 0) {
   cg.setIndex(new THREE.BufferAttribute(carGen.glass.indices, 1));
   carGrp.add(new THREE.Mesh(cg, new THREE.MeshPhysicalMaterial({ color: 0x0b1624, roughness: 0.06, metalness: 0.35, transparent: true, opacity: 0.72, depthWrite: false, side: THREE.DoubleSide })));
 }
+// Visible deflated flat rubber tire & slumped alloy rim on the aged front-right axle (`carGen.metadata.axles[0]`)!
+const frontAxle = carGen.metadata.axles[0];
+const flatTireGrp = new THREE.Group();
+flatTireGrp.position.set(frontAxle.halfTrack + 0.03, frontAxle.radius * 0.58, frontAxle.z);
+const flatRubber = new THREE.Mesh(
+  new THREE.CylinderGeometry(frontAxle.radius * 1.04, frontAxle.radius * 1.04, frontAxle.width * 1.15, 18),
+  new THREE.MeshStandardMaterial({ color: 0x161618, roughness: 0.96 }),
+);
+flatRubber.rotation.z = Math.PI / 2;
+flatRubber.scale.set(0.54, 1.0, 1.22); // visibly squashed flat along vertical axis!
+const flatRim = new THREE.Mesh(
+  new THREE.CylinderGeometry(frontAxle.radius * 0.56, frontAxle.radius * 0.56, frontAxle.width * 1.2, 14),
+  new THREE.MeshStandardMaterial({ color: 0x8b7e72, roughness: 0.62, metalness: 0.45 }),
+);
+flatRim.rotation.z = Math.PI / 2;
+flatRim.position.y = -0.02;
+flatTireGrp.add(flatRubber, flatRim);
+carGrp.add(flatTireGrp);
 
 // ── 3. RIVETED STEEL TRUSS BRIDGE (x = 8.2, z = -0.6) — Bolt Rust Tears, Pier Moss & Deck Soot! ──
 const bridgeGrp = new THREE.Group();
 bridgeGrp.position.set(8.2, 0, -0.6);
 scene.add(bridgeGrp);
 
-const bridgeSteelMat = makeWeatheredMaterial(wx, {
+const bridgeSteelDual = makeDualWeathered({
   recipeId: 'steel',
   color: 0x3b6e78, // crisp painted steel teal-slate at 0 yr -> rusty oxidized iron at 80 yr!
   rustBandY: 2.05, // rust bleeds downward from bolt gusset plates & bottom chord!
@@ -370,7 +413,7 @@ const bridgeSteelMat = makeWeatheredMaterial(wx, {
   metalnessOverride: 0.85,
   phone: isPhone,
 });
-const bridgeConcMat = makeWeatheredMaterial(wx, {
+const bridgeConcDual = makeDualWeathered({
   recipeId: 'concrete',
   color: 0xb6b4ac,
   dripLineY: 2.02, // streaks drip directly off the bridge deck slab!
@@ -379,26 +422,26 @@ const bridgeConcMat = makeWeatheredMaterial(wx, {
   susceptibility: { mossGain: 1.0, streakGain: 1.0, rustGain: 0 },
   phone: isPhone,
 });
-const bridgeDeckMat = makeWeatheredMaterial(wx, { recipeId: 'wood_old_planks', color: 0x876a4a, phone: isPhone });
+const bridgeDeckDual = makeDualWeathered({ recipeId: 'wood_old_planks', color: 0x876a4a, phone: isPhone });
 
 // Concrete abutments & shaded creek piers
 for (const side of [-1, 1]) {
-  const pier = new THREE.Mesh(new THREE.BoxGeometry(1.7, 2.3, 5.2), bridgeConcMat);
+  const pier = trackDual(new THREE.Mesh(new THREE.BoxGeometry(1.7, 2.3, 5.2), bridgeConcDual.matAged), bridgeConcDual);
   pier.position.set(side * 4.5, 1.05, 0); pier.castShadow = true; pier.receiveShadow = true;
   bridgeGrp.add(pier);
   // Wing wall steps
-  const ramp = new THREE.Mesh(new THREE.BoxGeometry(2.6, 1.75, 4.4), bridgeConcMat);
+  const ramp = trackDual(new THREE.Mesh(new THREE.BoxGeometry(2.6, 1.75, 4.4), bridgeConcDual.matAged), bridgeConcDual);
   ramp.position.set(side * 6.4, 0.85, 0); ramp.receiveShadow = true;
   bridgeGrp.add(ramp);
 }
 
 // Timber & asphalt bridge deck
-const deck = new THREE.Mesh(new THREE.BoxGeometry(10.8, 0.38, 4.4), bridgeDeckMat);
+const deck = trackDual(new THREE.Mesh(new THREE.BoxGeometry(10.8, 0.38, 4.4), bridgeDeckDual.matAged), bridgeDeckDual);
 deck.position.set(0, 2.05, 0); deck.castShadow = true; deck.receiveShadow = true;
 bridgeGrp.add(deck);
 
 // Pratt steel side trusses with raised gusset plates & bolt heads!
-const boltMat = makeWeatheredMaterial(wx, {
+const boltDual = makeDualWeathered({
   recipeId: 'steel',
   color: 0x4c5864,
   rustBandY: 2.1,
@@ -409,34 +452,34 @@ const boltGeo = new THREE.CylinderGeometry(0.06, 0.06, 0.14, 6);
 boltGeo.rotateX(Math.PI / 2);
 
 for (const tz of [-2.12, 2.12]) {
-  const botChord = new THREE.Mesh(new THREE.BoxGeometry(10.2, 0.28, 0.28), bridgeSteelMat);
+  const botChord = trackDual(new THREE.Mesh(new THREE.BoxGeometry(10.2, 0.28, 0.28), bridgeSteelDual.matAged), bridgeSteelDual);
   botChord.position.set(0, 2.02, tz); botChord.castShadow = true;
   bridgeGrp.add(botChord);
-  const topChord = new THREE.Mesh(new THREE.BoxGeometry(7.2, 0.26, 0.26), bridgeSteelMat);
+  const topChord = trackDual(new THREE.Mesh(new THREE.BoxGeometry(7.2, 0.26, 0.26), bridgeSteelDual.matAged), bridgeSteelDual);
   topChord.position.set(0, 4.35, tz); topChord.castShadow = true;
   bridgeGrp.add(topChord);
 
   for (let i = -3; i <= 3; i++) {
     const px = i * 1.45;
     if (Math.abs(i) < 3) {
-      const post = new THREE.Mesh(new THREE.BoxGeometry(0.20, 2.35, 0.22), bridgeSteelMat);
+      const post = trackDual(new THREE.Mesh(new THREE.BoxGeometry(0.20, 2.35, 0.22), bridgeSteelDual.matAged), bridgeSteelDual);
       post.position.set(px, 3.18, tz); post.castShadow = true;
       bridgeGrp.add(post);
     }
     // Diagonal truss struts
     if (i < 3) {
-      const d = new THREE.Mesh(new THREE.BoxGeometry(0.16, 2.82, 0.18), bridgeSteelMat);
+      const d = trackDual(new THREE.Mesh(new THREE.BoxGeometry(0.16, 2.82, 0.18), bridgeSteelDual.matAged), bridgeSteelDual);
       d.position.set(px + 0.725, 3.18, tz);
       d.rotation.z = i >= 0 ? 0.56 : -0.56;
       d.castShadow = true;
       bridgeGrp.add(d);
     }
     // Riveted gusset plate + bolts
-    const gusset = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.44, 0.34), bridgeSteelMat);
+    const gusset = trackDual(new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.44, 0.34), bridgeSteelDual.matAged), bridgeSteelDual);
     gusset.position.set(px, 2.12, tz);
     bridgeGrp.add(gusset);
     for (const bx of [-0.14, 0.14]) {
-      const bolt = new THREE.Mesh(boltGeo, boltMat);
+      const bolt = trackDual(new THREE.Mesh(boltGeo, boltDual.matAged), boltDual);
       bolt.position.set(px + bx, 2.12, tz + Math.sign(tz) * 0.18);
       bridgeGrp.add(bolt);
     }
@@ -444,7 +487,7 @@ for (const tz of [-2.12, 2.12]) {
 }
 // Overhead steel portal cross-braces
 for (const px of [-3.4, 0, 3.4]) {
-  const beam = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.22, 4.4), bridgeSteelMat);
+  const beam = trackDual(new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.22, 4.4), bridgeSteelDual.matAged), bridgeSteelDual);
   beam.position.set(px, 4.35, 0); beam.castShadow = true;
   bridgeGrp.add(beam);
 }
@@ -495,11 +538,11 @@ btnPlay.onclick = () => {
 };
 
 const CAM_PRESETS: Record<string, { p: [number, number, number]; t: [number, number, number] }> = {
-  overview: { p: [-2.6, 4.2, 14.5], t: [-2.6, 2.2, -0.5] },
-  house: { p: [-4.0, 3.5, 7.6], t: [-8.2, 3.0, -1.6] },
-  car: { p: [2.6, 1.9, 8.0], t: [-1.1, 0.9, 4.4] },
+  overview: { p: [-2.2, 3.65, 15.6], t: [-2.2, 2.3, -1.6] },
+  house: { p: [-2.2, 3.4, 8.6], t: [-2.2, 2.8, -2.6] },
+  car: { p: [2.2, 1.85, 8.4], t: [-2.2, 0.9, 4.6] },
   bridge: { p: [9.8, 3.4, 9.6], t: [8.2, 2.3, -0.6] },
-  phone: { p: [-1.5, 5.0, 19.5], t: [-1.8, 2.2, -0.5] },
+  phone: { p: [-2.2, 4.4, 20.5], t: [-2.2, 2.3, -1.6] },
 };
 function setCam(id: string): void {
   const c = CAM_PRESETS[id] ?? CAM_PRESETS.overview;
@@ -524,6 +567,15 @@ splitLblR.style.cssText = 'position:fixed;bottom:14px;left:calc(50% + 10px);padd
 document.body.append(splitLine, splitLblL, splitLblR);
 
 const profileNew = computeWeatheringProfile(0, climate, { rainWash: 0, sunDir: [sunDirVec.x, sunDirVec.y, sunDirVec.z] });
+wxNew.applyProfile(profileNew);
+function setSplitPass(aged: boolean): void {
+  for (const p of dualPairs) p.mesh.material = aged ? p.matAged : p.matNew;
+  const flat = aged && ageYears >= 25;
+  flatTireGrp.visible = flat;
+  carGrp.position.y = flat ? -0.025 : 0.06;
+  carGrp.rotation.x = flat ? 0.032 : 0;
+  carGrp.rotation.z = flat ? -0.048 : 0;
+}
 let frames = 0;
 let lastNow = performance.now();
 function tick(): void {
@@ -544,13 +596,14 @@ function tick(): void {
     const mid = Math.floor(w * 0.5);
     renderer.setScissorTest(true);
     renderer.setScissor(0, 0, mid, h);
-    wx.applyProfile(profileNew);
+    setSplitPass(false);
     renderer.render(scene, camera);
     renderer.setScissor(mid, 0, w - mid, h);
-    wx.applyProfile(computeWeatheringProfile(ageYears, climate, { rainWash: rainOverride ?? undefined, sunDir: [sunDirVec.x, sunDirVec.y, sunDirVec.z] }));
+    setSplitPass(true);
     renderer.render(scene, camera);
     renderer.setScissorTest(false);
   } else {
+    setSplitPass(true);
     renderer.render(scene, camera);
   }
   frames++;

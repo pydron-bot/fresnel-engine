@@ -4,7 +4,7 @@
  * Plays the **EXACT same live car chase** three completely different ways at the press of a button:
  *   1. **Plain** — neutral locked chase camera, flat Rec.709 digital image
  *   2. **Film (35mm)** — moment-driven director cuts (`crane`, `drone`, `shoulder`), rack focus with
- *      lens breathing, eye adaptation through a concrete tunnel, `kodak_500t` stock, 2.39:1 letterbox,
+ *      lens breathing, eye adaptation through a concrete tunnel, `tungsten_500` stock, 2.39:1 letterbox,
  *      subtle grain & vignette — **directly reusing `kelvinWhiteBalanceGain` & `applyColourSpaceAndWb`
  *      from `src/webgpu/post/cameraOptics.ts`!**
  *   3. **News Helicopter** — orbiting `22°` telephoto chopper with rotor jitter, crisp `7600 K` ENG
@@ -34,7 +34,7 @@ let presentation: ChasePresentation =
   params.get('mode') === 'plain' ? 'plain' : params.get('mode') === 'news' ? 'news' : 'film';
 let splitCompare = params.get('split') !== '0';
 let rigOverride: CameraRigId | 'auto' = 'auto';
-let stockId: FilmStockId = presentation === 'plain' ? 'plain' : presentation === 'news' ? 'news_eng' : 'kodak_500t';
+let stockId: FilmStockId = presentation === 'plain' ? 'plain' : presentation === 'news' ? 'news_eng' : 'tungsten_500';
 const isPhone = params.get('tier') === 'phone';
 
 const renderer = new THREE.WebGPURenderer({ antialias: !isPhone, powerPreference: 'high-performance' });
@@ -272,7 +272,7 @@ const fcSplitLblL = document.createElement('div');
 fcSplitLblL.textContent = 'Plain digital';
 fcSplitLblL.style.cssText = 'position:fixed;bottom:14px;right:calc(55% + 10px);padding:3px 8px;border-radius:4px;background:rgba(10,14,22,0.78);color:#e2e8f0;font:600 12px/1.2 system-ui,sans-serif;pointer-events:none;z-index:10;';
 const fcSplitLblR = document.createElement('div');
-fcSplitLblR.textContent = '35mm Kodak 500T';
+fcSplitLblR.textContent = '35 mm film, tungsten 500';
 fcSplitLblR.style.cssText = 'position:fixed;bottom:14px;left:calc(45% + 10px);padding:3px 8px;border-radius:4px;background:rgba(10,14,22,0.78);color:#fde68a;font:600 12px/1.2 system-ui,sans-serif;pointer-events:none;z-index:10;';
 document.body.append(fcSplitLblL, fcSplitLblR);
 
@@ -301,7 +301,7 @@ function applyPresentation(p: ChasePresentation): void {
     applyStock('news_eng');
   } else {
     rigOverride = 'auto';
-    applyStock('kodak_500t');
+    applyStock('tungsten_500');
   }
   newsHud.style.display = p === 'news' ? 'block' : 'none';
   filmTag.style.display = p === 'film' ? 'block' : 'none';

@@ -1658,7 +1658,7 @@ const mat = makeWeatheredMaterial(wx, { recipeId: 'concrete', color: 0x9b9a94 })
   {
     slug: 'film-camera',
     title: 'A camera with a hand behind it',
-    summary: 'Plays the same live highway car chase three ways: Plain, 35mm Film (director cuts, rack focus, eye adaptation, 500T), and News Helicopter.',
+    summary: 'Plays the same live highway car chase three ways: Plain, 35mm Film (director cuts, rack focus, eye adaptation, tungsten 500), and News Helicopter.',
     area: 'Post & Grade',
     layer: 'experimental',
     icon: '🎬',
@@ -1671,7 +1671,7 @@ const mat = makeWeatheredMaterial(wx, { recipeId: 'concrete', color: 0x9b9a94 })
     cost: [
       ['High (1280×720)', '16.6 ms median (WebGPU, P1000)'],
       ['Phone (844×390)', '16.9 ms median (WebGPU, P1000)'],
-      ['Stocks', 'Neutral · 500T · Bleach Bypass · ENG'],
+      ['Stocks', 'Neutral · Tungsten 500 · Bleach Bypass · ENG'],
       ['Status', 'Trial (`src/experimental/filmCamera`)'],
     ],
     snippet: `import { pickChaseDirectorShot, sampleCameraRig, adaptExposure } from 'fresnel-engine/experimental';

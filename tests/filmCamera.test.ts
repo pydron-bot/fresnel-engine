@@ -32,7 +32,7 @@ describe('src/experimental/filmCamera (Job 158: a camera with a hand behind it)'
     expect(heli.fovDeg).toBeLessThan(26);
     expect(crane.position[1]).toBeLessThan(8);
     expect(sh.focusLabel).toBe('Police Interceptor');
-    expect(FILM_STOCKS.kodak_500t.letterbox).toBeGreaterThan(0.08);
+    expect(FILM_STOCKS.tungsten_500.letterbox).toBeGreaterThan(0.08);
     expect(FILM_STOCKS.plain.grain).toBe(0);
     expect(updateRackFocus(20, 4, 0.5).breathFovDeltaDeg).toBeGreaterThan(0.5);
   });
