@@ -46,8 +46,9 @@ scene.background = new THREE.Color(0x98bddf);
 scene.fog = new THREE.Fog(0xbfd4e8, 52, 165);
 
 const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.25, 260);
-const initCamZ = isPhone ? 20.5 : 15.6;
-camera.position.set(isPhone ? -2.2 : -2.2, isPhone ? 4.4 : 3.65, initCamZ);
+// Compare from the same spot so a change of framing cannot look like extra wear.
+const wideTour = isPhone && !measuring;
+camera.position.set(-2.2, wideTour ? 4.4 : 3.65, wideTour ? 20.5 : 15.6);
 
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;

@@ -835,7 +835,10 @@ function applyTier(): void {
   phoneLightL.intensity = isPhone ? 155 : 0;
   phoneLightR.intensity = isPhone ? 140 : 0;
   phoneLightF.intensity = isPhone ? 115 : 0;
-  if (isPhone) {
+  if (measuring) {
+    // All comparisons share the capture viewport and street camera. Phone still uses direct light.
+    pack.setMode(isPhone ? 'off' : currentMode);
+  } else if (isPhone) {
     renderer.setSize(390, 844, false);
     camera.aspect = 390 / 844;
     if (currentScene === 'street') {

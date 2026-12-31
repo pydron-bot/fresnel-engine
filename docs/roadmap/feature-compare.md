@@ -6,6 +6,22 @@ Open **Compare** in a feature's controls or choose **Compare pictures** in the c
 
 **Test on this device** runs each tier in its own same-origin frame, sequentially, at 640 × 360 CSS pixels. It defers the parent lab's animation while testing. The actual render resolution and backend appear under the table. Each instrumented lab warms up for at least three frames and 700 ms, then samples for about five seconds per side. Closing the dialog cancels the test. Stop retains completed results. Copy result copies JSON locally. Nothing is uploaded.
 
+## Try the seven new comparisons
+
+In **Compare pictures**, put High on the left and Off on the right. Move the divider over the detail you want to check. Off keeps the left side's quality level.
+
+| Lab | What to look for |
+| --- | --- |
+| Everything that glows lights the world | Look for colour spilling onto the shop wall. On Phone both sides use direct light. |
+| A shadow for every light | Check the pool of light under the white car. Off disables shadows from the local lights. |
+| Windows to elsewhere | Look for the beach through the door in the snow. Off leaves the static panels. |
+| Glass, ice and crystal | Follow the light through the bottles. Off uses plain glass. |
+| Surfaces with real depth | Look along the cobbles. Phone uses shading, higher settings add relief and Off shows the flat material. |
+| Time leaves marks | Compare 65 years of wear on the brickwork and car with the same view at year zero. |
+| A camera with a hand behind it | Compare the opening shot with the chase view behind the car. |
+
+These are software previews. Some labs use the same settings for several levels. The previews keep the same camera across levels even when the live lab usually reframes the scene on a phone.
+
 ## Reading the results
 
 * **Feature share** subtracts the baseline at the same tier, resolution and backend. **Whole page** and **Off baseline** show the raw observations. Blank cells mean no comparable measurement. Negative deltas can occur with noise and overlapping work.

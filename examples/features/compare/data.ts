@@ -102,13 +102,13 @@ export const offSwitch: Record<string, string> = {
 };
 // Scene query, fixed step to photograph, and the cue shown beside the divider.
 export const shots: Record<string, [string, number, string]> = {
-  'live-light': ['scene=street', 6, 'Look at the light on the wall near the fire barrel.'],
-  'many-shadows': ['freeze=1', 6, 'Follow the shadows under the vehicles and across the road.'],
-  portals: ['view=door&world=snow', 6, 'Look through the doorway at the snowy ground beyond the frame.'],
-  glass: ['scene=bar', 6, 'Compare the light bending through the bottles on the shelf.'],
-  'deep-surfaces': ['', 6, 'Follow the edges of the raised surface at a shallow angle.'],
-  weathering: ['age=65&split=0', 6, 'Compare 65 years of wear with the same scene at year zero.'],
-  'film-camera': ['split=0', 9, 'Check the focus on the lead car against the road behind it.'],
+  'live-light': ['scene=street', 6, 'Look above the coffee sign. Phone always uses direct light, even with bounce enabled.'],
+  'many-shadows': ['freeze=1', 6, 'Look under the white car on the right. Switch to Off and check the pool of light.'],
+  portals: ['view=door&world=snow', 6, 'Look through the snowy doorway at the beach umbrella. Choose Off for static panels.'],
+  glass: ['scene=bar', 6, 'Follow the bar lights through the bottles and prism. Try Off for flat glass.'],
+  'deep-surfaces': ['', 6, 'Compare the cobbles in front of the brick wall. Phone shades them and higher settings add relief.'],
+  weathering: ['age=65&split=0', 6, 'Compare the bricks and the red car at 65 years with Off at year zero.'],
+  'film-camera': ['split=0', 9, 'Compare the opening shot with Off for the plain chase camera behind the car.'],
   'active-ragdoll': ['auto=blast', 16, 'Watch the shoulders after the blast.'],
   animals: ['mode=lineup', 6, 'Compare the outlines of the animals.'],
   animation: ['', 12, 'Look at the shadow on the pavement by the rear wheel.'],
