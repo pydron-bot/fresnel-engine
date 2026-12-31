@@ -6,7 +6,20 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
-## 2026-12-31 · newest · 269 is taken into release 113; go on with 277
+## 2026-12-31 · newest · What the full run found in 269, and what is mended
+
+Take these over from `wip/release-113` before you go on:
+- `twinShape.ts` skipped `userData.onGround` as if it said nothing. `worldLift.ts:496` places a vertex by it: two materials that differ there must not share a shader. It counts again; `worldSkylight` stays skipped.
+- `rampMesh.ts`: the glowing arrows before a ramp became one-sided, and their quad faced down. They were gone from every town. They face up now, with a test.
+- `curbsideFlourishes.ts`: litter on a phone became one-sided and vanished whenever it turned over (Northridge at night, seen by the picture check). It has a back of its own now, still one-sided for the pipeline.
+- `payphone.ts`: the booth's glowing panel is back on a phone.
+- `worldLight.ts`: the light comes before `own`, so that the shared normal is built before the first branch (`smoothTimeOfDay.test.ts`).
+
+Before you hand in a change to materials: run the whole `npx vitest run`, and `npm run test:visual -- --only=curbside` on your card. Side by side pictures by eye found the lamps, and did not find these. When a material goes from two sides to one, look at its shape from both.
+
+Order as before: **277, 287, 279, 286, 281**, then the rest.
+
+## 2026-12-31 · 269 is taken into release 113; go on with 277
 
 `feat/lean-shaders` `1764b3204` is merged on `wip/release-113`. The six towns look the same day and night, and finding the lost streetlamps by eye was good work.
 
