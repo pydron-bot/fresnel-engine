@@ -1,5 +1,15 @@
 # Studio work log
 
+## 284 · Four game tables and the first trials
+
+[Decision guide](https://github.com/pydron-bot/fresnel-engine/blob/feat/games-table/docs/roadmap/games-table.md) on `feat/games-table` at `3a4fa0904`. Documents only, based on 113 and checked against main through `6360a9ea6`. One table each for Curbside, TETHER, Storm Rescue and Night Drive. Each gives 120 capabilities, visible or audible gain, current use, estimated cost on Phone and High, and the work for the first trial. Separate implementations are marked. The plans for 115 to 117 are identified as plans.
+
+First choices are a pedestrian who reacts to a parcel, a capture warning you can hear through a fight, one gust that moves spray, birds and trees together, and rain in the beams. Each game has two further choices and checks for all three. No changes to a game or measurement claims for unbuilt features.
+
+Verified all 480 rows, the same 55 feature pages per game, 12 ranked trials and 703 local link occurrences. The documentation site, game guide and roadmap game suites passed, 39 tests. The broader checks on the same base continue with 288.
+
+Suggested release text. A new guide compares what the four games use and what each could try next.
+
 ## 288 · All seven towns and both production builds passed
 
 `feat/small-models-2` at `419c05b28` saves **317,417 gzip bytes** across ten opening GLBs. The [table and two diagnostic pictures](https://github.com/pydron-bot/fresnel-engine/blob/feat/small-models-2/docs/roadmap/small-models.md) show the City windows. I took the exact-data option. The build recognises coachwork, props and street furniture by name and keeps every position and bound in them. Preserving only normals, or keeping the old buffer layout, still lost windows. This isolates the affected attributes without assuming which game comparison reads them.
