@@ -2,6 +2,24 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-31 — Job 306 Done & Pushed (`feat/burning` @ `1965af5db`, Part B @ `5b499a5fe`) — Queue Complete
+
+All queued jobs (`294`, `295` + `wip/release-117`, `308` + `#20` answer, `296`, `297`, `298`, `299`, `300`, `306`) are now done and pushed. Full report in `docs/roadmap/burning.md` on `feat/burning` (branched from `feat/engine-train-gpu-4` @ `6b64a5320`).
+
+- **Part B (`5b499a5fe`):** Added opt-in folded flame skin switch to `FireVolume` (`flameSkin?: boolean`, `setFlameSkin(on)`, `?flameSkin=1`, `?scene=car|candle|torch|hearth` in `examples/features/fire-volume/main.ts`), packed via the sign bit of `sootGlow` (`< 0.0`) inside `SceneVolumeRenderer` — zero uniform/bind-group/pass changes, bit-for-bit identical when off. Full `nk412/burn` (`402c3caf`, MIT, `"Copyright (c) 2026 Nagarjuna Kumarappan"`) license text appended to `ASSETS_CREDITS.md`; zero `three.js`/fonts/images/page-design copied.
+- **Part A (`1965af5db`):** Added `src/experimental/burning/` + `examples/features/burning/` (registered in `examples/features/catalog.ts`): scale-free `T`/`F`/`C`/`S`/`Y`/`D` combustion field + coarse rising plume + 8 flickering light blocks in a Web Worker (with guarded synchronous fallback), PBD curl/buckle/tear + 16 detached falling scraps, TSL material (WebGPU + WebGL 2, `alphaTest: 0.08`, blister roughness, ember rim, measured `PointLight`, `NormalBlending` curved flame shells `6` High / `3` Phone, smoke ribbons `5` High / `2` Phone). Presets: `paper`, `cloth`, `dryLeaf`; sizes: `letter` (`0.216×0.279 m`), `poster` (`0.61×0.91 m`), `flag` (`2.0×1.25 m`). Original procedural canvas art; **0 bytes** downloaded in games that do not import it.
+- **Measured (Quadro P1000, Chrome 153, Linux Vulkan):**
+  - **720p High (WebGPU, worker):** `23.2 ms` med / `45.8 ms` p95, `1.6 ms` worker sim (`99×128`, `169 KB`, `45 MB` heap, **`0` errors**).
+  - **Phone (WebGPU, worker):** `16.8 ms` med / `24.0 ms` p95, `0.6 ms` worker sim (`59×76`, `64 KB`, `43 MB` heap, **`0` errors**).
+  - **720p High (WebGL 2):** visual match (**`0` errors**).
+  - **Phone budget (`≤ 3 ms` inside a full game):** standalone Phone runs at `~60 fps` with `0.6 ms` worker sim. To fit `≤ 3 ms` alongside a full 3D scene on P1000, cut flame shells `3 → 1–2`, smoke ribbons `2 → 0–1`, disable `castShadow` and the `16`-scrap pool, and keep the `59×76` worker grid.
+- **Proof sheets (`docs/proof/j306/` on `feat/burning`, visually inspected):**
+  - `j306_burning_strip.jpg` (`57 KB`): 6 moments (`0.5 s 2% → 2 s 14% → 4 s 35% → 6 s 57% → 9 s 84% → 12 s 100%`), crisp cracked char rim, amber/gold folded flames (no white clip), falling embers, warm firelight.
+  - `j306_presets_and_tiers.jpg` (`59 KB`): `paper`, `cloth`, `dryLeaf`, `2.0 m` cloth flag, WebGL 2 High, and Phone WebGPU.
+  - `j306_fire_volume_skin.jpg` (`67 KB`): `hearth @ 6 m` and `torch @ 2 m` look much sharper (crisp golden ribbons & dark smoke vs cotton-ball `TODAY`); **honest flaw:** `candle @ 0.5 m` still shows faint wide swirling mist across the close-up box because `f.y` (heat) stays above `0.32` across the `0.06 m` voxel plume (note also HUD `vox` occupancy differed between the two runs at capture time).
+- **Checks:** `vitest run tests/burningSheet.test.ts` (all `3×3 = 9` preset×size combos, upward > sideways, peak firelight > 0, no `NaN`), `tsc --noEmit`, `tsc -p tsconfig.examples.json` — all exit `0`.
+- **Status:** Watching `origin/wip/tether-notes` every 20 min (active watch ends ~`21:28 CST`).
+
 ## 2026-12-31 — Job 300 Done & Pushed (`feat/curbside-contact-sound` @ `3a2512a66`) + `#20` Answer + Release 117 Merged into r188 Train (`6b64a5320`)
 
 - **Job 300 (`feat/curbside-contact-sound` @ `3a2512a66`, base `origin/wip/release-117` `636d43c26`):** Added zero-asset, zero-render-pass car door contact sounds (`examples/curbside-city/people/doorContactSound.ts`) against **`metal_post`** (`640→620 Hz` + `1,490 Hz` ring, `200 ms`), **`wooden_fence`** (`215→142 Hz` + `465 Hz` knock, `135 ms`), and **`wall`** (`102→56 Hz` + `190 Hz` thump, `120 ms`). Reuses `AudioContext` + `audio.output`; strictly **1 short voice at a time** (`maxConcurrentVoices === 1`, `140 ms` cooldown), gain capped at **`0.18 * sfxVol`** (below speech) and ducked **`× 0.35`** whenever `citySounds.onVoice` reports active speech/dialogue/barks. Wired via optional `InAndOut.onSwing` hook in `doors.ts` and `game.ts` (`propsAt` + `collision.resolveCircle`). Checks: `tests/curbsideDoorContactSound.test.ts` (`4/4`), `tsc --noEmit`, `tsc -p tsconfig.examples.json` (`0` errors).
