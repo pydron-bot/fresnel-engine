@@ -470,6 +470,7 @@ import { ICONS } from './controls/icons';
 import { createCurbsideLoader } from './loader';
 import { BootTimer, startReport } from './bootTimings';
 import { endMapAssets, mapKtx2 } from './pageAssets';
+import { cpuTextureTrackerOf, releaseUploadedCpuAttributes } from '../../src/webgpu/core/dropCpuData';
 import { detectDevice, trackFetchProgress } from '../../src/index';
 import {
   agxGradeNode,
@@ -3970,6 +3971,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
               ormUrl: `${curbsideAssetBase}street_furniture_orm_${atlasSz}.jpg${q}`,
               emissiveUrl: `${curbsideAssetBase}street_furniture_emissive_${atlasSz}.jpg${q}`,
               radius: isPhoneTier ? 28 : 38,
+              ...(isPhoneTier ? { maxAtlasSize: 512 } : {}),
             }).catch((e) => console.warn('[Curbside] near street furniture skipped:', e));
           }
           canopyWind?.attach(city.props.glbGroup);
@@ -12124,6 +12126,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
           });
         }
         // 6.9.0: the effects layer's flipbook atlases, so the prewarm draws (and uploads) them.
+        if (pipeline.tier === 'phone') cpuTextureTrackerOf(pipeline.renderer);
         await host.wait(loadFxAtlases());
         if (firstPrewarm) timer.lap('fx atlases, see-through, lights');
         sky.hour = clock.hour;
@@ -12194,7 +12197,20 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
             pendingPiecesPrepare = null;
             setTimeout(run, 150);
           }
-          if (!halted) loop.start();
+          if (!halted) {
+            loop.start();
+            if (pipeline.tier === 'phone') {
+              const tr = cpuTextureTrackerOf(pipeline.renderer);
+              const sweep = () => {
+                if (halted) return;
+                endMapAssets(pipeline);
+                tr.release(scene);
+                releaseUploadedCpuAttributes(scene, pipeline.renderer);
+              };
+              setTimeout(sweep, 400);
+              setTimeout(sweep, 1200);
+            }
+          }
         });
       }
     });

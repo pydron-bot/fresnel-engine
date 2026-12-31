@@ -116,14 +116,13 @@ export function* mapFieldSteps(map: CityMapFile, graph: RoadGraph): Steps<Island
 }
 
 function* fieldTexture(f: IslandField): Steps<THREE.DataTexture> {
-  const data = new Uint16Array(f.cols * f.rows * 4);
+  const data = new Uint16Array(f.cols * f.rows * 2);
   for (let i = 0; i < f.cols * f.rows; i++) {
     if (i % 16384 === 16383) yield 'the ground';
-    data[i * 4] = THREE.DataUtils.toHalfFloat(Math.max(-200, Math.min(200, f.coast[i])));
-    data[i * 4 + 1] = THREE.DataUtils.toHalfFloat(Math.max(-200, Math.min(200, f.sand.length === 1 ? f.sand[0] : f.sand[i])));
-    data[i * 4 + 3] = THREE.DataUtils.toHalfFloat(1);
+    data[i * 2] = THREE.DataUtils.toHalfFloat(Math.max(-200, Math.min(200, f.coast[i])));
+    data[i * 2 + 1] = THREE.DataUtils.toHalfFloat(Math.max(-200, Math.min(200, f.sand.length === 1 ? f.sand[0] : f.sand[i])));
   }
-  const tex = new THREE.DataTexture(data, f.cols, f.rows, THREE.RGBAFormat, THREE.HalfFloatType);
+  const tex = new THREE.DataTexture(data, f.cols, f.rows, THREE.RGFormat, THREE.HalfFloatType);
   tex.minFilter = tex.magFilter = THREE.LinearFilter;
   tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
   tex.generateMipmaps = false;
@@ -132,12 +131,11 @@ function* fieldTexture(f: IslandField): Steps<THREE.DataTexture> {
 }
 
 function ruralTexture(f: IslandField): THREE.DataTexture {
-  const data = new Uint8Array(f.cols * f.rows * 4);
+  const data = new Uint8Array(f.cols * f.rows);
   for (let i = 0; i < f.cols * f.rows; i++) {
-    data[i * 4] = f.rural![i];
-    data[i * 4 + 3] = 255;
+    data[i] = f.rural![i];
   }
-  const tex = new THREE.DataTexture(data, f.cols, f.rows, THREE.RGBAFormat, THREE.UnsignedByteType);
+  const tex = new THREE.DataTexture(data, f.cols, f.rows, THREE.RedFormat, THREE.UnsignedByteType);
   tex.minFilter = tex.magFilter = THREE.NearestFilter;
   tex.generateMipmaps = false;
   tex.needsUpdate = true;
@@ -206,12 +204,11 @@ export interface IslandGround {
 
 /** Which field cells are a city ground (`IslandField.urban`), read unfiltered. */
 function urbanTexture(f: IslandField): THREE.DataTexture {
-  const data = new Uint8Array(f.cols * f.rows * 4);
+  const data = new Uint8Array(f.cols * f.rows);
   for (let i = 0; i < f.cols * f.rows; i++) {
-    data[i * 4] = f.urban![i] > 0 ? 255 : 0;
-    data[i * 4 + 3] = 255;
+    data[i] = f.urban![i] > 0 ? 255 : 0;
   }
-  const tex = new THREE.DataTexture(data, f.cols, f.rows, THREE.RGBAFormat, THREE.UnsignedByteType);
+  const tex = new THREE.DataTexture(data, f.cols, f.rows, THREE.RedFormat, THREE.UnsignedByteType);
   tex.minFilter = tex.magFilter = THREE.NearestFilter;
   tex.generateMipmaps = false;
   tex.needsUpdate = true;
