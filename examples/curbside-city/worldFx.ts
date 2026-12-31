@@ -96,7 +96,7 @@ export function buildSearchlightHousings(lights: readonly SearchlightSpec[]): TH
   for (const [o, name] of [[base, 'searchlight bases'], [lamp, 'searchlight lamps']] as const) {
     o.name = name;
     o.castShadow = true;
-    o.receiveShadow = true;
+    o.receiveShadow = false;
     o.computeBoundingSphere();
     group.add(o);
   }

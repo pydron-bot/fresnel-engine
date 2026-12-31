@@ -319,7 +319,7 @@ export class CurbsideFlourishes {
     const litterCount = (isPhone ? 36 : isLow ? 56 : 96) * (leaves && !isPhone ? 2 : 1);
     this.litterHalfSpan = isPhone ? 18 : 26;
     const litterGeo = leaves ? leafShape() : new THREE.PlaneGeometry(0.24, 0.16);
-    const litterMat = new THREE.MeshStandardNodeMaterial({ vertexColors: false, roughness: 0.82, side: THREE.DoubleSide });
+    const litterMat = new THREE.MeshStandardNodeMaterial({ vertexColors: false, roughness: 0.82, side: isPhone ? THREE.FrontSide : THREE.DoubleSide });
     this.litterMesh = new THREE.InstancedMesh(litterGeo, litterMat, litterCount);
     this.litterMesh.frustumCulled = false;
     this.litterMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -379,6 +379,7 @@ export class CurbsideFlourishes {
       depthWrite: false,
       blending: THREE.AdditiveBlending,
       side: THREE.DoubleSide,
+      forceSinglePass: true,
     });
     // Round, with a soft edge: a bare square looks like a square star against the night sky. Gone before one drifts across the lens.
     moteMat.opacityNode = materialOpacity.mul(smoothstep(0.2, 0.5, uv().sub(0.5).length()).oneMinus()).mul(smoothstep(float(0.8), 2.4, positionView.z.negate()));
@@ -386,16 +387,18 @@ export class CurbsideFlourishes {
     this.motesMesh.frustumCulled = false;
     this.motesMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.motesMesh.name = 'flourish:motes';
-    for (let i = 0; i < moteCount; i++) {
-      this.motes.push({
-        x: ((i * 23.1) % 34) - 17,
-        y: 0.8 + ((i * 0.9) % 5.5),
-        z: ((i * 41.3) % 34) - 17,
-        phase: i * 2.39996,
-        speed: 0.5 + (i % 5) * 0.22,
-      });
+    if (!isPhone) {
+      for (let i = 0; i < moteCount; i++) {
+        this.motes.push({
+          x: ((i * 23.1) % 34) - 17,
+          y: 0.8 + ((i * 0.9) % 5.5),
+          z: ((i * 41.3) % 34) - 17,
+          phase: i * 2.39996,
+          speed: 0.5 + (i % 5) * 0.22,
+        });
+      }
+      this.group.add(this.motesMesh);
     }
-    this.group.add(this.motesMesh);
     this.disposables.push(moteGeo, moteMat);
 
     // ---- 8. Screen-space rain lens droplets overlay (DOM/CSS, 0 GPU draws)
@@ -432,10 +435,13 @@ export class CurbsideFlourishes {
       }
     }
     this.pedShadowTex = new THREE.DataTexture(texData, S, S, THREE.RGBAFormat, THREE.UnsignedByteType);
+    this.pedShadowTex.minFilter = THREE.LinearMipmapLinearFilter;
+    this.pedShadowTex.magFilter = THREE.LinearFilter;
+    this.pedShadowTex.generateMipmaps = true;
     this.pedShadowTex.needsUpdate = true;
     const psGeo = new THREE.PlaneGeometry(1.15, 1.15);
     psGeo.rotateX(-Math.PI / 2);
-    const psMat = new THREE.MeshBasicNodeMaterial({
+    const psMat = new THREE.MeshBasicMaterial({
       map: this.pedShadowTex,
       transparent: true,
       depthWrite: false,
@@ -657,7 +663,7 @@ export class CurbsideFlourishes {
     const golden = Math.max(0, 1 - Math.abs(opts.sunDir.y - 0.22) * 3.5);
     const moteVis = Math.max(golden * 0.45, opts.night * 0.34) * (1 - opts.rain * 0.8);
     moteMat.opacity = moteVis;
-    this.motesMesh.visible = moteVis > 0.04;
+    this.motesMesh.visible = this.motes.length > 0 && moteVis > 0.04;
     if (this.motesMesh.visible) {
       moteMat.color.setHex(opts.night > 0.45 ? 0xffe49c : 0xfff0c8);
       for (let i = 0; i < this.motes.length; i++) {

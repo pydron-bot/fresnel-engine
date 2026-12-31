@@ -4,7 +4,7 @@
  * Sterling, campers and mill hands on Northridge. After the original's `scenes/roadCrews.ts`, `doubleParking.ts`,
  * `vendors.ts`, `seaside.ts` and `northridgeScenes.ts`.
  */
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import type { SidewalkCrowdSim, SidewalkPed, TrafficAgent, TrafficSystem } from '../../src/kits/urban/index';
 import type { Outfit as CharacterOutfit } from '../../src/kits/characters/index';
 import type { ActiveCityScene, CityLifeStepDeps, CurbsideMapId } from './livingCity';
@@ -64,7 +64,7 @@ export class SceneProps {
   private nCone = 0;
 
   constructor(scene: THREE.Scene) {
-    const mat = () => new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.75 });
+    const mat = () => new THREE.MeshStandardNodeMaterial({ color: 0xffffff, roughness: 0.75 });
     this.boxes = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), mat(), 40);
     this.cones = new THREE.InstancedMesh(new THREE.ConeGeometry(0.21, 0.72, 10).translate(0, 0.36, 0), mat(), CONES * 2);
     this.boxes.name = 'scene-boxes';

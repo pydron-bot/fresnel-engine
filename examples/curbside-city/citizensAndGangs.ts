@@ -1546,8 +1546,8 @@ export class GangDirector {
 
       g.hangouts.forEach((h, hi) => {
         const grp = new THREE.Group();
-        const bodyMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.4, metalness: 0.6 });
-        const speakerLed = new THREE.MeshStandardMaterial({
+        const bodyMat = new THREE.MeshStandardNodeMaterial({ color: 0x1e293b, roughness: 0.4, metalness: 0.6 });
+        const speakerLed = new THREE.MeshStandardNodeMaterial({
           color: shirtHex,
           emissive: shirtHex,
           emissiveIntensity: 2.2,

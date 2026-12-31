@@ -289,14 +289,14 @@ export class LivingCityDirector {
       (traffic, x, z, archetype) => this.borrowFarCar(traffic, x, z, archetype, true), () => this.rand());
     this.suspectRing = new THREE.Mesh(
       new THREE.RingGeometry(0.55, 0.78, 24).rotateX(-Math.PI * 0.5),
-      new THREE.MeshBasicMaterial({ color: 0xef4444, transparent: true, opacity: 0.88, side: THREE.DoubleSide, depthWrite: false }),
+      new THREE.MeshBasicMaterial({ color: 0xef4444, transparent: true, opacity: 0.88, side: THREE.DoubleSide, forceSinglePass: true, depthWrite: false }),
     );
     this.suspectRing.visible = false;
     scene.add(this.suspectRing);
 
     this.droppedBagMesh = new THREE.Mesh(
       new THREE.BoxGeometry(0.38, 0.28, 0.24),
-      new THREE.MeshStandardMaterial({ color: 0xf59e0b, emissive: 0xf59e0b, emissiveIntensity: 2.2, roughness: 0.4 }),
+      new THREE.MeshStandardNodeMaterial({ color: 0xf59e0b, emissive: 0xf59e0b, emissiveIntensity: 2.2, roughness: 0.4 }),
     );
     this.droppedBagMesh.visible = false;
     scene.add(this.droppedBagMesh);
