@@ -2,6 +2,16 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-31 — Job 299 Done & Pushed (`feat/curbside-motion` @ `58f027856`, shared `src/` @ `3f44799b7`)
+
+Added player-only motion matching (`examples/curbside-city/people/playerMotion.ts`, `?motion=0` fallback, default **ON**) reusing `player.glb`'s existing `Idle`, `Walk`, `Run` clips (`MotionDatabase` at `30 Hz`, **`40,008` B / `39.1 KB`**, **`0` extra downloads**). Feeds `AnimCharacter<AnimSource>` directly so foot locking, kerb IK, trunk twist, eye gaze, and hand IK stay unchanged; uses `MotionMatcher` with `blendDurationSec: 0` + Fresnel's `AnimOffset` inertializer (fixed mid-blend drops, `getIn` hand jump via `softSuspend()`, and `chest` velocity double-carry).
+
+- **Same 6 s stick trace (`tests/curbsidePlayerMotion.test.ts`):** stick-to-first-step latency **`100.0 → 83.3 ms` (`-16.7 ms`)**; mean planted foot slip **`122.2 → 103.2 cm/s` (`-15.5%`)**; peak single-frame slip **`18.2 → 13.7 cm` (`-24.5%`)**; total slip **`256.6 → 215.0 cm` (`-16.2%`)**; `135°` sharp turn **`56.4 → 27.4 cm` (`-51.4%`)**; curb run **`159.7 → 86.1 cm` (`-46.1%`)**; CPU avg/p95 `0.188/0.393 → 0.189/0.245 ms`.
+- **Honest caveat:** `player.glb` only has 3 straight-ahead steady-speed clips (`Idle`, `Walk`, `Run`), so hard accel slip stays higher (`100.7 vs 40.2 cm`); `hasTurnClips` already auto-enables curved trajectory queries once turn clips exist.
+- **Live phone tier (P1000 WebGPU `844×390`, `dpr 2`):** Today `16.8 / 27.0 ms` (`391 MB`) vs Match **`16.7 / 25.8 ms`** (`347 MB`), **`0` errors**. Proof sheet: `docs/proof/j299/j299_player_motion_strip.jpg` (`111 KB`, visually inspected).
+- **Checks:** `tsc --noEmit`, `tsc -p tsconfig.examples.json`, `curbsidePlayerMotion` + `curbsidePeople` + `motionMatcher` (**`36/36` passed**).
+- **Starting next:** merge newest `origin/wip/release-117` (`636d43c26`) into `feat/engine-train-gpu-4` + answer `#20` GGX pipeline question, then **Job 300 (`feat/curbside-contact-sound`)**, then **Job 306 (`feat/burning`)**.
+
 ## 2026-12-31 — Job 298 Done & Pushed (`feat/dense-r188` @ `3c9d5678f`)
 
 Replaced the white torus knots in `examples/features/dense-scenery/main.ts` with a procedural **`8.07M`-triangle Rocky Gorge** (`scene=gorge`, default): winding dry gravel stream bed, `64` craggy sandstone cliff buttresses, `160` river-worn boulders, `140` angular slabs, `32` gnarled bank-hugging exposed tree root clusters, and `760` talus scree chips, with a slow Catmull-Rom canyon camera path (`view=path`) and **Cluster view** switch (`?clusters=1`).
