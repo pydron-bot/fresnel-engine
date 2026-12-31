@@ -1,5 +1,11 @@
 # Studio work log
 
+## 307 complete · feat/r188-pictures · 029eb688a
+
+[Both comparison sheets, 22 filenames, measurements and reproduction](https://github.com/pydron-bot/fresnel-engine/blob/feat/r188-pictures/docs/roadmap/r188-street.md). Kept the 14 phone night references, 12 High diagnostic buffers and four foliage pictures. The other 22 Curbside pictures still differed and were updated after review here. All 48 Curbside captures match when replayed against those files. No changed limits. All 36 light rows passed the new script. Largest absolute frame difference 1.666, road 1.919, no road contrast loss. Wet Northridge High is now within 0.84 on both roads. The four Test Lake crops still have zero bright outliers. One world share (0.086), one +0.021 contrast adjustment, both previous town offsets preserved. Uses the instance light node field in r188, covered in both shader languages.
+
+Typecheck, build, package, API, docs sync, 30 Studio commands and four Vitest shards passed (7,021 tests, one skipped). Repeated the first shard after a worker reporting timeout and teamwork after the CLI build completed. The full run overlapped the grade adjustment. Reran the 21 focused tests and examples typecheck afterward. Clean branch. Suggested note — Curbside keeps the detail in daytime streets and the dark blue wet asphalt under the new sky lighting.
+
 ## 307 · Both sky contributions isolated · feat/r188-pictures · 28ca5e408
 
 Restored all 36 Curbside targets first in aa46f599a. The daytime environment share now uses 0.091 across all towns. A second cause matters on wet roads. Three r188 now contributes specular radiance from HemisphereLightNode and AmbientLightNode. Curbside already has the baked sky. Its two fills now provide diffuse irradiance alone, as on r186. The shader test verifies the fills and also checks that a separate scene still gets both reflections. No engine or other game defaults changed.
