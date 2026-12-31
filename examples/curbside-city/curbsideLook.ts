@@ -20,7 +20,7 @@ import { AmbientLightNode, HemisphereLightNode, type AmbientLight, type Hemisphe
 import { mix, normalWorld } from 'three/tsl';
 
 /** The world and the blades among its surfaces share one sky. Car paint has its own reflections. */
-export const CURBSIDE_SKYLIGHT = 0.091;
+export const CURBSIDE_SKYLIGHT = 0.086;
 
 // Curbside already has a reflected sky. Since r188 a hemisphere and an ambient light also reflect
 // in every surface. This adds a second sky, particularly visible at grazing angles on soaked asphalt.
@@ -58,7 +58,7 @@ export function curbsideFill(hemi: HemisphereLight, ambient: AmbientLight): void
 export const CURBSIDE_GRADE_TUNING: Readonly<AgxGradeTuning> = {
   ...DEFAULT_AGX_GRADE_TUNING,
   // Keep road detail with the r188 sky. Individual looks retain their offsets.
-  contrast: 1.144,
+  contrast: 1.151,
   saturation: 1.08,
   darkSaturation: 1.12,
   pinkMids: 0.2,

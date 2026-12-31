@@ -45,30 +45,12 @@ The last command samples 43 × 53 pixels on the lower left. For each colour chan
 
 ![The same strip at four times its size with previous and shared lighting](r188-review/testlake-after.png)
 
-## Lighting references for review
+## Lighting references after review
 
-All four mountain and tropical foliage images passed against the old files on both runs. The complete second run matched 26 original images, including all twelve High diagnostic passes. The other 42 files below are the lighting candidates in [the visual reference directory](../../scripts/visual/approved/). They were captured on Linux after the foliage check and compared with the lossless frames using the existing limits. Each row is one view on the two renderers. No foliage file or threshold changed.
+All four foliage images passed twice against their original files. The first review covered 42 lighting changes. The lead accepted the following six and asked to bring the towns closer to their original light. The [second Curbside review](r188-street.md) lists the remaining changes. Its new measurements supersede the first grass readings above.
 
 | WebGPU | WebGL 2 |
 | --- | --- |
-| `curbside-city-day-webgpu.webp` | `curbside-city-day-webgl.webp` |
-| `curbside-city-high-drive-webgpu.webp` | `curbside-city-high-drive-webgl.webp` |
-| `curbside-city-high-wet-night-webgpu.webp` | `curbside-city-high-wet-night-webgl.webp` |
-| `curbside-city-night-webgpu.webp` | `curbside-city-night-webgl.webp` |
-| `curbside-lowkey-day-webgpu.webp` | `curbside-lowkey-day-webgl.webp` |
-| `curbside-lowkey-night-webgpu.webp` | `curbside-lowkey-night-webgl.webp` |
-| `curbside-northpass-day-webgpu.webp` | `curbside-northpass-day-webgl.webp` |
-| `curbside-northpass-night-webgpu.webp` | `curbside-northpass-night-webgl.webp` |
-| `curbside-northridge-day-webgpu.webp` | `curbside-northridge-day-webgl.webp` |
-| `curbside-northridge-high-drive-webgpu.webp` | `curbside-northridge-high-drive-webgl.webp` |
-| `curbside-northridge-high-wet-night-webgpu.webp` | `curbside-northridge-high-wet-night-webgl.webp` |
-| `curbside-northridge-night-webgpu.webp` | `curbside-northridge-night-webgl.webp` |
-| `curbside-palmera-day-webgpu.webp` | `curbside-palmera-day-webgl.webp` |
-| `curbside-palmera-night-webgpu.webp` | `curbside-palmera-night-webgl.webp` |
-| `curbside-sterling-day-webgpu.webp` | `curbside-sterling-day-webgl.webp` |
-| `curbside-sterling-night-webgpu.webp` | `curbside-sterling-night-webgl.webp` |
-| `curbside-testlake-day-webgpu.webp` | `curbside-testlake-day-webgl.webp` |
-| `curbside-testlake-night-webgpu.webp` | `curbside-testlake-night-webgl.webp` |
 | `render-lab-plaza-webgpu.webp` | `render-lab-plaza-webgl.webp` |
 | `studio-director-take-1.6s-webgpu.webp` | `studio-director-take-1.6s-webgl.webp` |
 | `studio-scene-viewport-webgpu.webp` | `studio-scene-viewport-webgl.webp` |
