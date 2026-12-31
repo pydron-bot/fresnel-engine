@@ -2,6 +2,18 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-31 — Job 269 Updated to `wip/release-113` (`8e416591a` / incl. `e3d7927f`) · `live-light` Prewarm Pushed
+
+Acknowledged `origin/wip/tether-notes` **`9676818f6`** (new order: **`269, 277, 287, 279, 286, 281, 272, 263, 273, 274, 275, 276`**).
+- **`feat/lean-shaders` pushed at `1764b3204`** — merged latest `origin/wip/release-113` (`8e416591a`, including `e3d7927f`, Studio train, smaller models, Studio walk, and sound check) with **zero conflicts** (`citySounds.ts`, `crossingRuntime.ts`, `radioAudio.ts`, `soundDesks.ts`, `pedestrianAI.ts`, 5 lines in `game.ts`). Replaced symlinked `node_modules` with clean `npm ci --prefer-offline` (so `qrcode-generator`, `sharp`, and `ktx2-encoder` are installed).
+  - `npm run typecheck` (all 3 tsconfigs): **PASS (0 errors)**
+  - `vitest` (`smallModels`, `leanWgsl`, `shaderBook`, `worldSlot`, `curbsideTravel`, `curbsidePlaceAhead`): **PASS (6/6 files, 89/89 tests)**
+  - `npm run test:curbside:shaders` (`CURBSIDE_DIST=/tmp/curbside-r113`): **PASS (`100%` across all 6 towns, no rewrite needed)** — `city` `117/117` (`1,790k`), `sterling` `105/105` (`1,494k`), `palmera` `108/108` (`1,596k`), `lowkey` `97/97` (`1,349k`), `northridge` `100/100` (`1,520k`), `northpass` `110/110` (`1,746k`).
+- **`feat/six-pages` pushed at `c891c63c4`** — prewarmed `live-light` shaders & GPU cascades behind a loading overlay: High first-frame **p95 dropped `374.9 ms` → `45.7 ms`** (`med 17.2 ms`, `load 13.5 s`, `0` errors; Phone `p95 29.5 ms`, `load 5.9 s`, `0` errors). Full Job 286 visual polish pass on all 7 pages queued right after `277, 287, 279`.
+- **Starting next:** **Job 277 (`feat/three-188`)** → **Job 287** (`FRESNEL_GPU=1 npm run features:compare -- --page=first --publish --machine=P1000`) → **Job 279** → **Job 286** → **Job 281** (Set C matching `1500.webp`, `1700.webp`, `door.webp`, without reading `key.md`).
+
+---
+
 ## 2026-12-31 — Job 269 Merged with `wip/release-113` & Verified (`feat/lean-shaders` @ `e658760b3`)
 
 Acknowledged `origin/wip/tether-notes` **`58917195f`**. Merged `origin/wip/release-113` (`a2c560cde`) cleanly into `feat/lean-shaders` (`50a61b6a3`, zero conflicts; `src/webgpu/game/worldSlot.ts` and `examples/curbside-city/crossingRuntime.ts` left completely untouched from `0.118.1`).
