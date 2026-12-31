@@ -20,7 +20,7 @@ function chestnut(tint?: number) {
       const x = rand() * 540 - 14;
       const w = 0.5 + rand() * 2.3;
       const swish = rand() * 6;
-      const glow = 0.42 + rand() * 0.85 + 0.07 * Math.sin(0.17 * x) + 0.04 * Math.sin(0.48 * x);
+      const glow = 0.46 + rand() * 0.98 + 0.07 * Math.sin(0.17 * x) + 0.04 * Math.sin(0.48 * x);
       const offset = 0.036 * Math.sin(x * 0.032) + 0.02 * rand();
       const g = c.createLinearGradient(0, 0, 0, 1024);
       for (const [f, b] of [
@@ -35,10 +35,10 @@ function chestnut(tint?: number) {
         [0.88, 0.55],
         [1, 0.35],
       ]) {
-        const h = glow * b;
+        const h = glow * b * (i % 9 === 0 ? 1.37 : 1);
         g.addColorStop(
           T.MathUtils.clamp(f + offset, 0, 1),
-          'rgb(' + base.r * h + ',' + base.g * h + ',' + base.b * h + ')',
+          'rgb(' + base.r * h * (tint ? 1 : 1.12) + ',' + base.g * h * (tint ? 1 : 1.055) + ',' + base.b * h + ')',
         );
       }
       c.strokeStyle = g;
@@ -96,6 +96,7 @@ export function hair(phone: boolean, street = false, tint?: number) {
     const offset = n * 0.354;
     function center(v: number) {
       const t = guide.getPointAt(v);
+      t.y -= 0.007 * smooth(t.y, 0.064, 0.14);
       // Sweep adjacent locks across one another below the ear. Keep the
       // front of the part fixed and turn a few ends out at the nape.
       const bend = smooth(v, 0.24, 0.72);
@@ -141,8 +142,8 @@ export function hair(phone: boolean, street = false, tint?: number) {
       locks.grid(1, steps, (u, v, i, j) => {
         const t = a + 0.045 * Math.sin(v * 7 + a);
         const height = (3 + 7 * smooth(v, 0.25, 0.47)) * (1 + Math.sin(v * 7 + a)) * (1 - smooth(v, 0.76, 0.95));
-        const p = strand(t + u * (street ? 0.023 : 0.006), v, j, street ? height * 0.58 : height);
-        p.x += Math.sin(a) * smooth(v, 0.78, 1) * 0.002;
+        const p = strand(t + u * (street ? 0.023 : 0.006), v, j, street ? height : height * 1.65);
+        p.x += Math.sin(a) * smooth(v, 0.56, 1) * 0.008;
         p.y += Math.cos(a) * smooth(v, 0.74, 1) * 0.003;
         return { p, uv: [t, 1 - v], color: new T.Color().setScalar(0.68 + 0.43 * Math.sin(a)) };
       });
@@ -468,14 +469,31 @@ export function hair(phone: boolean, street = false, tint?: number) {
       ring(804 + 60 * Math.cos(phase), 307 + 38 * Math.cos(phase), 0.13),
     ], 30 + 7 * Math.sin(phase), 24, 0.95 + 0.16 * Math.cos(phase), 1.4, true);
   }
+  // Fine escape strands catch sky light between the part and temple.
+  // They stay in the same mesh and use the same wind displacement as the locks.
+  for (const s of [-1, 1]) {
+    const arch = new T.CatmullRomCurve3([
+      xyz(18, 98, 959), xyz(s * 125, s > 0 ? 39 : 2, 947),
+      xyz(s * 251, 124, 906), xyz(s * 329, 254, 967),
+      xyz(s * 306, 385, 990), xyz(s * 355, 515, 1038),
+      xyz(s * 298, 641, 1058),
+    ]);
+    locks.grid(1, phone ? 10 : 30, (u, v) => {
+      const p = arch.getPoint(v);
+      p.x += (u - 0.5) * (street ? 0.0022 : 0.001) * (1 - v * v);
+      return { p, uv: [0.32 + u * 0.008, 1 - v], color: new T.Color().setScalar(1.44) };
+    });
+  }
   const waves = locks.build(
-    new T.MeshStandardMaterial({
+    // A glancing microfacet on a subpixel strand flashes white in a gust.
+    // The fibre map carries the broad sheen. Use diffuse lighting at street scale.
+    new (street ? T.MeshLambertMaterial : T.MeshStandardMaterial)({
       map: chestnut(tint),
       vertexColors: true,
       side: T.DoubleSide,
-      roughness: 0.68,
-      alphaTest: 0.35,
-      alphaToCoverage: true,
+      ...(!street && { roughness: 0.68 }),
+      alphaTest: street ? 0 : 0.35,
+      alphaToCoverage: !street,
     }),
     'Chestnut waves',
   );
