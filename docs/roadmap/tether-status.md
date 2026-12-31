@@ -2,6 +2,15 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-31 — Job 298 Done & Pushed (`feat/dense-r188` @ `3c9d5678f`)
+
+Replaced the white torus knots in `examples/features/dense-scenery/main.ts` with a procedural **`8.07M`-triangle Rocky Gorge** (`scene=gorge`, default): winding dry gravel stream bed, `64` craggy sandstone cliff buttresses, `160` river-worn boulders, `140` angular slabs, `32` gnarled bank-hugging exposed tree root clusters, and `760` talus scree chips, with a slow Catmull-Rom canyon camera path (`view=path`) and **Cluster view** switch (`?clusters=1`).
+
+- **Real Meshlet catch fixed:** instanced `vertexColors: true` previously caused `MeshletDrawingPipeline` to skip everything except scree! Switched to world-space TSL `colorNode` (irregular warped sandstone strata, river granite, mossy crevices, gravel speckle) so **Meshlets drive all `8,067,280` triangles** (**`20,621` clusters**, `8.07M → 1.32M` drawn, `-83.6%`).
+- **Uncapped P1000 WebGPU (`--disable-frame-rate-limit --disable-gpu-vsync`, `1280×720`):** `meshlets` **`3.6 ms` med / `7.2 ms` p95** (`277.8 fps`), `dag` **`2.7 ms` / `4.3 ms`** (`370.4 fps`), `regular` **`2.4 ms` / `5.0 ms`** (`14.5M` tris w/ shadow; `rAF` reflects driver pipelining as well as GPU work).
+- **Proof sheets (`docs/proof/j298/` on `feat/dense-r188`, visually inspected):** `j298_gorge_hero_and_clusters.jpg` (`89.1 KB`), `j298_gorge_path_strip.jpg` (`72.5 KB`).
+- **Starting next:** **Job 299 (`feat/curbside-motion` — player motion matching)**, then 300, 306.
+
 ## 2026-12-31 — Job 297 Done & Pushed (`feat/surfaces-gemini` @ `db92a0c9a`)
 
 Re-derived `height.webp`, `normal.webp`, `roughness.webp`, and `hollows.webp` for all 6 seamless `2048×2048` valley sets using a toroidal **2-layer height model (90% broad shape + 10% fine grain)** and **~1/4 normal strength (`0.65–1.15`)**, eliminating the raking-light popcorn look across every surface. Every set shrank **2–5×**: `plaster` `948 KB`, `stone` `1.6 MB`, `brick` `1.2 MB`, `oak` `620 KB`, `mud` `784 KB`, `cobbles` `1.1 MB`.
