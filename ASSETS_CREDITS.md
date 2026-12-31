@@ -319,3 +319,33 @@ and height use PNG to avoid adding compression artifacts between data channels.
 ## Studio animal studies
 
 `docs/benchmarks/studio-animals/turns.png` is an original reference plate generated with OpenAI image generation from a written description of a ginger cat, white-tailed deer, bay horse and Holstein cow. The shepherd uses the existing walking shepherd study. No part of this plate is applied to a mesh as a texture.
+
+## Code attributions
+
+### nk412/burn (algorithmic inspiration — `src/experimental/burning/`, `FireVolume` folded flame skin)
+
+The combustion field (`T`/`F`/`C`/`S`/`Y`/`D` + coarse upward plume), PBD curl/buckle/tear sheet deformation, and thin folded glowing flame skin model are re-implemented in TypeScript, TSL, and WGSL (with original procedural canvas artwork; zero `three.js` vendor files, fonts, images, or page design copied) after studying <https://github.com/nk412/burn> at commit `402c3caf`:
+
+```text
+MIT License
+
+Copyright (c) 2026 Nagarjuna Kumarappan
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```

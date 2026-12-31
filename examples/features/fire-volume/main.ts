@@ -21,10 +21,19 @@ const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(48, innerWidth / innerHeight, 0.1, 800);
 /** Where the fire is seen from: the same way at any distance, m. */
 let distance = Number(params.get('distance') ?? 15);
+const scenePreset = (params.get('scene') ?? 'car') as 'car' | 'candle' | 'torch' | 'hearth';
+let flameSkin = params.get('flameSkin') === '1';
+const PRESET_SPEC = {
+  car: { size: 1.9, y: 0.9, z: 0.7, lookY: 1.6, intensity: 1.0 },
+  candle: { size: 0.28, y: 0.95, z: 0.0, lookY: 1.08, intensity: 0.75 },
+  torch: { size: 0.55, y: 1.15, z: 0.0, lookY: 1.4, intensity: 1.0 },
+  hearth: { size: 1.3, y: 0.45, z: 0.0, lookY: 0.9, intensity: 1.2 },
+} as const;
+const activeSpec = PRESET_SPEC[scenePreset] ?? PRESET_SPEC.car;
 function lookFrom(d: number): void {
   distance = d;
-  camera.position.set(0, 1.6, 0).addScaledVector(new THREE.Vector3(8.5, 2.4, 12).normalize(), d);
-  camera.lookAt(0, 1.6, 0);
+  camera.position.set(0, activeSpec.lookY, 0).addScaledVector(new THREE.Vector3(8.5, 2.2, 12).normalize(), d);
+  camera.lookAt(0, activeSpec.lookY, 0);
 }
 lookFrom(distance);
 
@@ -57,9 +66,22 @@ const body = new THREE.Mesh(
   new THREE.MeshStandardNodeMaterial({ color: 0x8e2e26, roughness: 0.42, metalness: 0.35 }),
 );
 body.position.set(0, 0.675, -0.5);
+body.visible = scenePreset === 'car';
 body.castShadow = true;
 body.receiveShadow = true;
 scene.add(body);
+
+// Minimal prop stand for candle / torch / hearth comparisons (Job 306 Part B).
+if (scenePreset !== 'car') {
+  const standH = scenePreset === 'candle' ? 0.9 : scenePreset === 'torch' ? 1.1 : 0.35;
+  const standW = scenePreset === 'candle' ? 0.09 : scenePreset === 'torch' ? 0.14 : 1.15;
+  const stand = new THREE.Mesh(
+    new THREE.CylinderGeometry(standW * 0.5, standW * 0.6, standH, 16),
+    new THREE.MeshStandardNodeMaterial({ color: scenePreset === 'candle' ? 0xe8dfd0 : 0x3b3530, roughness: 0.78 }),
+  );
+  stand.position.set(0, standH * 0.5, 0);
+  scene.add(stand);
+}
 
 const fxLights = new FxPointLights(scene, 4);
 const effects = new EffectsSystem({ tier: pipeline.tier, lights: fxLights });
@@ -75,7 +97,9 @@ if (pipeline.tier === 'ultra' && backend?.isWebGPUBackend) {
     lateLayer: effects,
     fallback: effects.fires,
     lights: fxLights,
+    flameSkin,
     ...FIRE_VOLUME_PAGE,
+    ...(scenePreset !== 'car' ? { voxelSize: scenePreset === 'candle' ? 0.06 : scenePreset === 'torch' ? 0.08 : 0.12 } : {}),
   });
 }
 
@@ -101,8 +125,8 @@ function syncEnv(): void {
 function lightCar(): void {
   if (fireHandle >= 0) return;
   fireHandle = volume
-    ? volume.start(0, 0.9, 0.7, { size: 1.9, intensity: 1.0 })
-    : effects.fires.start(0, 0.9, 0.7, { size: 1.9, intensity: 1.0 });
+    ? volume.start(0, activeSpec.y, activeSpec.z, { size: activeSpec.size, intensity: activeSpec.intensity })
+    : effects.fires.start(0, activeSpec.y, activeSpec.z, { size: activeSpec.size, intensity: activeSpec.intensity });
 }
 
 function extinguish(): void {
@@ -119,7 +143,8 @@ function blast(): void {
 
 const measure = meter(pipeline);
 const lab = createLab('fire-volume', [
-  {kind:'toggle',id:'burning',label:'Burning car',value:params.get('auto')!=='none',onChange:v=>{if(!v){extinguish();volume?.clear()}else lightCar()}},
+  {kind:'toggle',id:'burning',label:'Burning',value:params.get('auto')!=='none',onChange:v=>{if(!v){extinguish();volume?.clear()}else lightCar()}},
+  {kind:'toggle',id:'flameSkin',label:'Folded flame skin',value:flameSkin,onChange:v=>{flameSkin=v;volume?.setFlameSkin(v);}},
   {
     kind: 'buttons',
     label: 'Scenarios',
@@ -130,7 +155,7 @@ const lab = createLab('fire-volume', [
     ],
   },
   // (From 40 m on the fire is particles, and nothing of the volume is worked out or kept.)
-  { kind: 'slider', id: 'distance', label: 'Distance', min: 8, max: 100, step: 1, value: distance, unit: ' m', onInput: lookFrom },
+  { kind: 'slider', id: 'distance', label: 'Distance', min: 0.5, max: 100, step: 0.5, value: distance, unit: ' m', onInput: lookFrom },
   { kind: 'section', label: 'Environment' },
   { kind: 'slider', id: 'hour', label: 'Time of day', min: 0, max: 24, step: 0.25, value: dayHour, unit: ' h', onInput: (v: number) => { dayHour = v; syncEnv(); } },
   { kind: 'slider', id: 'wind', label: 'Wind', min: 0, max: 14, step: 0.5, value: windStrength, unit: ' m/s', onInput: (v: number) => { windStrength = v; syncEnv(); } },
@@ -156,7 +181,9 @@ let time = 0;
   get frames() { return frames; },
   get time() { return time; },
   play(what: string) { if (what === 'burn') lightCar(); else if (what === 'blast') blast(); else if (what === 'far') { lookFrom(80); lightCar(); } else if (what === 'mid') lookFrom(35); else if (what === 'close') lookFrom(10); else if (what === 'end') { lookFrom(35); extinguish(); } else if (what === 'out') { extinguish(); volume?.clear(); } },
-  look: () => ({ volume: !!volume, drawn: effects.active, voxels: volume?.stats().activeVoxels ?? 0, voxelSize: volume?.stats().voxelSize ?? 0, burning: volume?.stats().volumetricFires ?? 0, memory: volume?.stats().estimatedMemoryBytes ?? 0, slices: volume?.stats().sliceBytes ?? 0 }),
+  setFlameSkin(on: boolean) { flameSkin = on; volume?.setFlameSkin(on); },
+  lookFrom,
+  look: () => ({ volume: !!volume, flameSkin, drawn: effects.active, voxels: volume?.stats().activeVoxels ?? 0, voxelSize: volume?.stats().voxelSize ?? 0, burning: volume?.stats().volumetricFires ?? 0, memory: volume?.stats().estimatedMemoryBytes ?? 0, slices: volume?.stats().sliceBytes ?? 0 }),
 };
 const loop = new EngineLoop({
   probe: pipeline.perf,

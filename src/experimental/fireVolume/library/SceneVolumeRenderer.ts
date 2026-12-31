@@ -113,6 +113,7 @@ export class SceneVolumeRenderer extends Mesh<BoxGeometry, NodeMaterial> {
   private readonly smoke = uniform(new Vector4());
   private readonly fire = uniform(new Vector4());
   private readonly sootGlow = uniform(0.25);
+  flameSkin = false;
   private readonly sampling = uniform(new Vector2());
   private readonly viewport = uniform(new Vector2());
   private readonly sceneLight = uniform(new Vector4());
@@ -535,7 +536,8 @@ export class SceneVolumeRenderer extends Mesh<BoxGeometry, NodeMaterial> {
     );
     this.smoke.value.set(...settings.smokeColor, settings.flameOpacity);
     this.fire.value.set(...settings.fireColor, settings.temperature);
-    this.sootGlow.value = settings.sootGlow;
+    const packedSoot = this.flameSkin ? -Math.max(0.001, settings.sootGlow) : settings.sootGlow;
+    this.sootGlow.value = packedSoot;
     this.sampling.value.set(effectiveSteps, simulation.time);
     if (camera) {
       this.inverseVP.value.copy(camera.matrixWorld).multiply(camera.projectionMatrixInverse);
@@ -566,7 +568,7 @@ export class SceneVolumeRenderer extends Mesh<BoxGeometry, NodeMaterial> {
           [40, this.ambient.value],
         ] as const)
           p.set([value.x, value.y, value.z, value.w], offset);
-        p.set([effectiveSteps, simulation.time, this.reconstructionFilter.value, settings.sootGlow], 44);
+        p.set([effectiveSteps, simulation.time, this.reconstructionFilter.value, packedSoot], 44);
         p.set(rect, 48);
         p.set([halfW, halfH, 0, 0], 52);
         this.sliceBounds.value.set(
