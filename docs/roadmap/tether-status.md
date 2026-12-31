@@ -2,6 +2,19 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-31 — Job 325 Done (`feat/decals` @ `0bdc77aa3`) · Finishing Two Job 313 Points
+
+- **Engine commit (`3e4480a63`):** `src/experimental/decals/{schema,clip,material,placedDecals,index}.ts`, exported as `placedDecals` from `src/experimental/index.ts`, plus `singleImageAtlas(...)` helper for standalone custom pictures and `tests/placedDecals.test.ts` (**`7/7` passed in `92 ms`**). Keeps `src/vfx/decals.ts` untouched. Fixed `material.ts` bug where `mat.normalMap = opts.normal` ignored the atlas cell (`atlasUv`) — replaced with `mat.normalNode = normalMap(texture(opts.normal, atlasUv), vec2(0.75, 0.75))`.
+- **Examples & trial commit (`0bdc77aa3`):**
+  - `examples/features/decals/` (registered in `vite.config.ts` & `examples/features/catalog.ts`): protruding 90° brick/plaster corner + stepped curb + passing `isMover` car + streetlamp in daylight, low sun, and wet night lamp; ON/OFF, `Load 200`, live click-to-stick (**verified `9 → 10`**), WebGPU & WebGL 2 parity.
+  - Port Sterling `?decals=1` trial (`examples/curbside-city/streetDecals.ts`, dynamically imported **strictly off by default**, probing `curbside-island-look`: `island-paving`, `kerb-stones`, `island-walls`): **`9` decals, `48` tris, `11.5 KB` geo, `1` draw call, `0` errors**.
+- **Quadro P1000 numbers (Chrome 153, Linux Vulkan — not an iPhone, `0` errors):**
+  - Phone (`844×390 dpr 2`, WebGPU): `OFF 16.7 / 19.4 ms` vs `200 decals` (`1` draw, `634` tris) **`16.7 / 18.1 ms` (`+0.0 ms` ≤ `0.4 ms`)**, `152 KB` geo + `~5.33 MiB` mipped atlas = **`~5.48 MiB` ≤ `8 MB`**.
+  - High WebGPU: `16.8 → 16.6 ms`; High WebGL 2: `16.6 → 16.7 ms`.
+- **Proof sheets (whole frame `OFF` above `ON`):** `docs/proof/j325/j325_feature_off_above_on.jpg` (`123 KB`, `0` errors) and `docs/proof/j325/j325_sterling_decals_off_above_on.jpg` (`202 KB`, `0` errors), both visually inspected. Schema & report: [decals.md](https://github.com/pydron-bot/fresnel-engine/blob/feat/decals/docs/roadmap/decals.md).
+- **Checks passed:** `tests/placedDecals.test.ts` (`7/7`), `NODE_OPTIONS=--max-old-space-size=4096 npm run typecheck` (all 3 `tsc` configs, exit `0`).
+- **In progress:** the two **Job 313** follow-ups on `feat/lean-road-shader` (`16/16` tests passed, `typecheck` running). Next: **322 → 323 → 317 → 318 (with triple-kept light map) → 319 → 314** second look.
+
 ## 2026-12-31 — Job 324 Done (`feat/curbside-normal-maps` @ `bead0170a`) · Read `4b1d43999` · Finishing Job 325
 
 Read `origin/wip/tether-notes` (`4b1d43999`: Job 328 merged into `wip/release-118`, patchy drying on by default, two follow-up points queued on Job 313 right after Job 325).
