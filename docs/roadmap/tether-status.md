@@ -2,6 +2,58 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-31 — Job 269 Merged with `wip/release-113` & Verified (`feat/lean-shaders` @ `e658760b3`)
+
+Acknowledged `origin/wip/tether-notes` **`58917195f`**. Merged `origin/wip/release-113` (`a2c560cde`) cleanly into `feat/lean-shaders` (`50a61b6a3`, zero conflicts; `src/webgpu/game/worldSlot.ts` and `examples/curbside-city/crossingRuntime.ts` left completely untouched from `0.118.1`).
+
+### Critical Bug Caught & Fixed by 6-Town Visual Inspection (`e658760b3`)
+Side-by-side comparison of `r113` (`a2c560cde`) vs `feat/lean-shaders` caught **missing streetlamps & merged `street-furniture`** across `city`, `northridge`, and `northpass`: converting `IndexBatch` to an `InstancedMesh` in Pass 11 caused `cull.watch(city.props.group, ...)` at `examples/curbside-city/game.ts:1270` to grab `street-furniture` (whose initial vertex buffer is empty, `bs: 0`) and hide it behind empty `view culled` / `LOD1` children. Fixed with a 1-line exclusion (`if (m.userData?.nearPropKind || m.name === 'street-furniture') return false;`) — **all streetlamps, poles, bins, and furniture are restored identically across all 6 towns while keeping `120` pipelines / `1,800,512` chars!**
+
+### 6-Town Day & Night Side-by-Side Proofs (`<= 200 KB` JPEG, inspected on `feat/lean-shaders`)
+- `docs/proof/j269/j269_towns_a_day.jpg` (`175.8 KB`) — `city`, `sterling`, `palmera` @ `14:00`
+- `docs/proof/j269/j269_towns_a_night.jpg` (`183.8 KB`) — `city`, `sterling`, `palmera` @ `23:00`
+- `docs/proof/j269/j269_towns_b_day.jpg` (`187.8 KB`) — `lowkey`, `northridge`, `northpass` @ `14:00`
+- `docs/proof/j269/j269_towns_b_night.jpg` (`175.1 KB`) — `lowkey`, `northridge`, `northpass` @ `23:00`
+(`j269_city_phone_pass12.jpg` removed to keep `docs/proof/j269/` at exactly 4 JPEGs.)
+
+### P1000 Uncontended Phone WebGPU Load & Frame Times (`844×390`, `shaderBook=0`, `0` errors on all 24 runs)
+| Town / Hour | `r113` Before load | `lean-shaders` After load | Δ Load | Before med / p95 | After med / p95 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `city` Day (`14:00`) | `14.0 s` | **`12.9 s`** | `-1.1 s` | `16.6 / 20.6 ms` | `16.5 / 21.3 ms` |
+| `city` Night (`23:00`) | `12.9 s` | **`11.6 s`** | `-1.3 s` | `16.7 / 23.0 ms` | `16.7 / 20.9 ms` |
+| `sterling` Day (`14:00`) | `11.7 s` | **`10.4 s`** | `-1.3 s` | `16.5 / 31.9 ms` | `16.5 / 22.6 ms` |
+| `sterling` Night (`23:00`) | `12.8 s` | **`9.8 s`** | `-3.0 s` | `16.8 / 20.0 ms` | `16.6 / 18.8 ms` |
+| `palmera` Day (`14:00`) | `14.1 s` | **`13.4 s`** | `-0.7 s` | `16.9 / 20.2 ms` | `16.7 / 19.6 ms` |
+| `palmera` Night (`23:00`) | `13.5 s` | **`13.0 s`** | `-0.5 s` | `16.8 / 19.5 ms` | `16.8 / 19.9 ms` |
+| `lowkey` Day (`14:00`) | `11.3 s` | **`10.5 s`** | `-0.8 s` | `17.0 / 21.6 ms` | `16.3 / 20.8 ms` |
+| `lowkey` Night (`23:00`) | `11.3 s` | **`10.8 s`** | `-0.5 s` | `16.5 / 25.8 ms` | `16.5 / 22.7 ms` |
+| `northridge` Day (`14:00`) | `12.4 s` | **`11.0 s`** | `-1.4 s` | `16.3 / 23.8 ms` | `16.7 / 19.3 ms` |
+| `northridge` Night (`23:00`) | `12.0 s` | **`11.1 s`** | `-0.9 s` | `16.5 / 26.4 ms` | `16.6 / 24.2 ms` |
+| `northpass` Day (`14:00`) | `13.8 s` | **`12.0 s`** | `-1.8 s` | `16.3 / 21.3 ms` | `16.9 / 21.5 ms` |
+| `northpass` Night (`23:00`) | `14.4 s` | **`13.4 s`** | `-1.0 s` | `16.9 / 23.6 ms` | `16.7 / 20.8 ms` |
+
+### All Job 269 Gates Run After `wip/release-113` Merge
+- **Shader book (`npm run test:curbside:shaders`):** **PASS `100%` (no rewrite needed!)** — `city` `117/117` (`1,790k`), `sterling` `105/105` (`1,494k`), `palmera` `108/108` (`1,596k`), `lowkey` `97/97` (`1,349k`), `northridge` `100/100` (`1,520k`), `northpass` `110/110` (`1,746k`).
+- **Final audit (`dist-demo`):** phone **`120` pipelines / `1,800,512` chars** (`48` `streetLight` / `1,395,772`, `5` exact dups, `0` errors); high **`222` pipelines / `2,563,729` chars** (`57` `streetLight` / `1,518,841`, `7` exact dups, `0` errors).
+- **Crossing budget (`curbside-beach.mjs --map=city --cross=sterling --hold=0.03 --budget`):** **PASS (exit `0`)** — **`0` pipelines compiled on the way (`0 ms` held), `0` compiled in play**, `69` median draws (`89` max), `120k` median tris (`145k` max), `142 MB` GPU memory.
+- **Full build & packaging:** `npm run typecheck` (3 tsconfigs) **PASS**, `vitest` (`worldSlot`, `curbsideTravel`, `curbsidePlaceAhead`, `gamePipelineGovernor`, `lightingGuard`, `leanWgsl`, `instanceTwins`, `shaderBook`) **PASS**, `npm run build` **PASS**, `npm run test:package` **PASS**, `npm run api` **PASS**, `npm run docs:sync` **PASS**.
+- **Visual regression (`npm run test:visual -- --backend=both` on all 9 Curbside suites):** **`44/48` PASS**, including `curbside-city`, `curbside-lowkey`, `curbside-testlake`, `curbside-sterling`, `curbside-northpass`, `curbside-palmera` (`0.00–0.07%`), plus `curbside-city-high` and `curbside-northridge-high` (`drive`, `wet-night`, `velocity`, `normals`, `roughness`) on **both WebGPU and WebGL 2**.
+  - **4 unapproved diffs left for reviewer (NOT approved blindly):** `curbside-northridge-{day,night}-{webgpu,webgl}` (`0.15% / 0.26%`, `mean 0.0042 / 0.0050`, identical on both renderers):
+    1. `BAR` sign text rasterization (`0.15%`, day & night) differs from `de41734de` (approved on GitHub's runner); matches `r113` locally.
+    2. A tiny `~16×4 px` dark brown moving streak in `northridge-night` (`0.11%`) visible in `de41734de` and in `r113-before` across frames `5–15` (`(0,112) → (14,117) → (19,121)`), absent by frame `20` and absent in `feat/lean-shaders` on both renderers. Recommend checking `northridge` on GitHub's runner.
+
+### Preview for Next Job (`277 · three.js r188`) — Read-Only Internals Audit Done
+Inspected `three@0.188.0` `three.webgpu.js` / `three.nodes.js` for the items flagged in `58917195f`:
+- **`_geometryDisposeListeners` / `WorldSlot.handOver()`** → **Fixed natively in `r188`** (`Geometries._tracked` WeakRef `Set` + `FinalizationRegistry`; `initGeometry(geometry)` no longer captures `renderObject`).
+- **Interleaved attribute delete bug (`r.backend.delete(a.data)`)** → **Fixed natively in `r188`** (`this.attributes.delete(this.backend.getBufferAttribute(attribute))`).
+- **`Textures.get().bindGroups` / `WorldSlot.forgetGroups()`** → **Fixed natively in `r188`** (`bindGroupData.textures` tracks and removes from all textures on `_destroyBindings`, and cleans `_sharedBindGroups`).
+- **`Bindings._update` cache key string allocation (`quietFrames.ts` #1)** → **Fixed natively in `r188`** (reuses `_cacheKeyIds` and only calls `.join(',')` inside `if (needsBindingsUpdate === true)`).
+- **Still needed in `r188`:** `MaterialNode.getCache` (`three.nodes.js`, still caches in `_propertyCache`), `LightsNode.getCacheKey(force, ignores)`, `UniformsGroup._addedIndices`/`_getBufferForType`, `RenderObject.getDynamicCacheKey`.
+
+**Next:** `live-light` High shader prewarm on `feat/six-pages` → **Job 277 (`feat/three-188`)** → **Job 279 (`feat/road-extras`)** → **Job 281 (`feat/surfaces-gemini`, Set C, without reading `key.md`!)** → `272, 263, 273, 274, 275, 276`.
+
+---
+
 ## 2026-12-31 — Job 269 Targets Met & Shader Book Rewritten (`feat/lean-shaders` @ `3364cb045`) · End of 8-Hour Watch
 
 Acknowledged `origin/wip/tether-notes` **`04102a4f0`** (new small **Job 281 · Surface contest**, `feat/surfaces-gemini`, queued **after** 269 and 277; Jobs `280` & `278` stay with Studio agent; order: **`269, 277, 279, 272, 263, 273, 274, 275, 276`**).
