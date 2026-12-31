@@ -1,3 +1,4 @@
+import { canonicalStack, type Stratum } from './stack';
 import { canonicalFinish, type Finish } from './pictures';
 import { getMaterialRecipe, DEFAULT_LAYER_SETTINGS, type MaterialLayerSettings } from './recipes';
 
@@ -7,6 +8,9 @@ export interface Coat {
   recipe: string;
   layers: MaterialLayerSettings;
   finish?: Finish;
+  stack?: Stratum[];
+  years?: number;
+  baked?: 'box' | 'uv';
   /** Slots restored to their imported material under a whole-object coat. */
   original?: string[];
 }
@@ -24,12 +28,23 @@ export function canonicalCoats(value: unknown): Coat[] {
       )
         throw Error('Invalid or duplicate material part');
       seen.add(c.part);
+      if (c.years !== undefined && (!Number.isFinite(c.years) || c.years < 0 || c.years > 80))
+        throw Error('Invalid material age');
+      if (c.baked !== undefined && (!['box', 'uv'].includes(c.baked) || !c.finish?.images?.color))
+        throw Error('Invalid baked material');
+      const stack = c.stack === undefined ? [] : canonicalStack(c.stack);
       const { id } = getMaterialRecipe(c.recipe);
       const layers = { ...DEFAULT_LAYER_SETTINGS };
       if (
         !c.layers ||
         Object.keys(c.layers).length !== 4 ||
-        Object.keys(c).length !== 3 + Number(c.finish !== undefined) + Number(c.original !== undefined)
+        Object.keys(c).length !==
+          3 +
+            Number(c.finish !== undefined) +
+            Number(c.original !== undefined) +
+            Number(c.stack !== undefined) +
+            Number(c.years !== undefined) +
+            Number(c.baked !== undefined)
       )
         throw Error('Invalid material layers');
       for (const key of Object.keys(layers) as (keyof MaterialLayerSettings)[]) {
@@ -52,6 +67,9 @@ export function canonicalCoats(value: unknown): Coat[] {
         part: c.part,
         ...(c.original?.length ? { original: [...c.original].sort() } : {}),
         recipe: id,
+        ...(stack.length ? { stack } : {}),
+        ...(c.years ? { years: c.years } : {}),
+        ...(c.baked ? { baked: c.baked } : {}),
         layers,
         ...(c.finish === undefined ? {} : { finish: canonicalFinish(c.finish) }),
       };

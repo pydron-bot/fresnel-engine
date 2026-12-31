@@ -1,4 +1,5 @@
 import {allItems} from '../logic/session';
+import { stopQuickTapZoom } from '../../../src/input/gestures';
 import { decodeAsset } from '../../../src/experimental/worldAssets';
 import { tileAt, tileKey } from '../../../src/experimental/worldTiles';
 import { hold } from '../touch/hold';
@@ -287,4 +288,6 @@ async function boot() {
   if (window.parent === window) start.focus();
   installable(cover);
 }
+// Standalone exports run without the site shell and may never create an InputManager.
+stopQuickTapZoom();
 void boot().catch(failed);

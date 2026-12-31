@@ -70,6 +70,7 @@ export class FakeAudio {
   createWaveShaper = () => this.node('shaper');
   createConvolver = () => this.node('convolver');
   createChannelMerger = () => this.node('merger');
+  createChannelSplitter = () => this.node('splitter');
   createPeriodicWave = () => ({});
   createBuffer = (channels: number, length: number, sampleRate: number) => {
     const data = Array.from({ length: channels }, () => new Float32Array(length));

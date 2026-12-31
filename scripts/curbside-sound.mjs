@@ -73,13 +73,22 @@ try {
     assert.deepEqual([to.voices, to.loops], [16, 10]);
     assert.ok(to.playing > 0 && to.playing <= 16);
   };
+  /**
+   * The effects and the radio, wherever their outputs come among the others: two that go on for more than a moment.
+   * (After a reload the menus' output is there before the radio's, and a click of theirs was taken for it, if it was caught.)
+   */
   const audible = async () => {
+    await page.evaluate(() => (window.heard = []));
     await page.waitForFunction(
-      () =>
-        window
-          .levels()
-          .slice(0, 2)
-          .filter((v) => v > 0.00001).length === 2,
+      () => {
+        const now = performance.now();
+        window.levels().forEach((v, i) => {
+          if (v > 0.00001) (window.heard[i] ??= [now, now])[1] = now;
+        });
+        return window.heard.filter((h) => h && h[1] - h[0] > 1500).length >= 2;
+      },
+      null,
+      { polling: 50 },
     );
     console.log('Effects and radio', await levels());
   };

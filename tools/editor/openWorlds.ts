@@ -10,8 +10,10 @@ const drawn = ['roads', 'town', 'blank', 'dockside'];
  */
 export function openWorlds(): void {
   const roads = drawn.includes(new URLSearchParams(location.search).get('world') ?? '');
-  void (roads ? import('./roadEditor').then((m) => m.startRoads()) : startWorlds()).catch((error) => {
-    console.error(error);
-    document.getElementById('msg')!.textContent = String(error);
-  });
+  void (roads ? import('./roadEditor').then((m) => m.startRoads()) : startWorlds())
+    .then(() => document.documentElement.removeAttribute('data-opening'))
+    .catch((error) => {
+      console.error(error);
+      document.getElementById('msg')!.textContent = String(error);
+    });
 }

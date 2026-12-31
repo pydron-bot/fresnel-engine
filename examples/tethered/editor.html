@@ -1,10 +1,11 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-opening>
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#0b0c10" />
     <title>TETHER · Map designer</title>
+    <style>html[data-opening] :is(button, input, select, textarea) { visibility: hidden !important }</style>
     <link rel="icon" href="../assets/tethered/icons/favicon.svg" type="image/svg+xml" />
   </head>
   <body class="editor">
@@ -90,7 +91,7 @@
       </aside>
       <section id="plan-wrap">
         <canvas id="plan" tabindex="0"></canvas>
-        <div id="status"></div>
+        <div id="status" role="status">Opening arena…</div>
       </section>
       <div id="splitter" title="Drag to resize"></div>
       <aside id="side">

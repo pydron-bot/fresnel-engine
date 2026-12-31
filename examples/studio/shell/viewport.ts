@@ -725,6 +725,7 @@ export async function viewport(
   return {
     drawPatrol, endPatrol, invalidate,
     surface: {
+      renderer,
       canvas,
       camera,
       items: () => view.surfaceItems().filter(({node}) => !(node as Item).visualOf),

@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="../loader.css" />
+    <title>A street that thinks · Fresnel</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        overflow: hidden;
+        color: #fff9e6;
+        font:
+          15px system-ui,
+          sans-serif;
+      }
+      canvas {
+        position: fixed;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        touch-action: none;
+      }
+      footer {
+        position: fixed;
+        z-index: 3;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+      }
+      footer {
+        bottom: max(12px, env(safe-area-inset-bottom));
+        left: 50%;
+        transform: translateX(-50%);
+        padding: 8px;
+        border-radius: 22px;
+        background: #112428f2;
+        flex-wrap: wrap;
+        width: min(824px, 94vw);
+        box-shadow: 0 4px 24px #15333344;
+      }
+      footer button,
+      #notes button,
+      footer label {
+        border: 0;
+        text-decoration: none;
+        padding: 0 13px;
+        min-height: 44px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        background: #1b3439;
+        color: inherit;
+        border-radius: 15px;
+        font: 600 14px system-ui;
+        cursor: pointer;
+        touch-action: manipulation;
+      }
+      footer button {
+        flex: 1;
+        white-space: nowrap;
+        background: #294549;
+      }
+      footer button:active,
+      footer button[aria-pressed='true'],
+      #crate {
+        background: #ffcc78;
+        color: #25180f;
+      }
+      footer button:disabled {
+        opacity: 0.5;
+      }
+      footer label {
+        flex: auto;
+        font-variant-numeric: tabular-nums;
+      }
+      footer input {
+        width: 88px;
+        accent-color: #ffcc78;
+      }
+      footer aside {
+        position: fixed;
+        bottom: calc(100% + 9px);
+        left: 50%;
+        padding: 8px 13px;
+        transform: translateX(-50%);
+        background: #10222be6;
+        border-radius: 10px;
+        width: max-content;
+        max-width: 92vw;
+        text-align: center;
+        font-size: 13px;
+        pointer-events: none;
+      }
+      #notes {
+        position: fixed;
+        inset: 0;
+        pointer-events: none;
+        z-index: 2;
+      }
+      #notes button {
+        pointer-events: auto;
+        position: absolute;
+        left: 0;
+        top: 0;
+        min-height: 0;
+        font-size: 12px;
+        background: #0f2531e8;
+        color: #fff8ec;
+        padding: 5px 9px;
+        border-radius: 10px 10px 10px 1px;
+        font-weight: 500;
+      }
+      #notes button[hidden] {
+        display: none;
+      }
+      #notes button.fresh {
+        color: #222019;
+        background: #ffe0a0;
+        font-weight: bold;
+      }
+      @media (max-width: 670px) {
+        footer {
+          max-width: 430px;
+        }
+        footer button {
+          flex: 1 1 20%;
+          padding: 0 7px;
+        }
+        footer label {
+          padding: 0 7px;
+        }
+      }
+      @media (max-height: 480px) {
+        footer {
+          bottom: 5px;
+          width: 96vw;
+          max-width: 740px;
+          padding: 4px;
+        }
+        footer button,
+        footer label {
+          font-size: 12px;
+          padding: 0 7px;
+        }
+        footer input {
+          width: 74px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="lab-loader" role="status" aria-live="polite">
+      <div class="ll-card">
+        <div class="ll-kicker">Fresnel Engine · feature</div>
+        <div class="ll-title">A street that thinks</div>
+        <div class="ll-step">Loading…</div>
+        <div class="ll-bar"><i></i></div>
+        <ol class="ll-steps"></ol>
+      </div>
+    </div>
+    <div id="notes"></div>
+    <footer>
+      <button id="thought" aria-pressed="true">Thoughts</button>
+      <aside id="hint" role="status">Tap the pavement to walk</aside>
+      <button id="honk">Honk</button><button id="bump">Bump</button><button id="crate">Drop crate</button
+      ><button id="park">Park car</button><button id="door" disabled>Try door</button
+      ><button id="rain" aria-pressed="false">Rain</button>
+      <label
+        ><span id="clock">15:00</span
+        ><input type="range" id="hour" aria-label="Hour" min="0" max="23" value="15"
+      /></label>
+    </footer>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

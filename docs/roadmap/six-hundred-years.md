@@ -55,7 +55,7 @@ The owner's idea: the Studio agent and the graphics agent each have a tool that 
 
 ## Steps
 
-1. **Study sheet and surface contest.** The five ages drawn from the same spot, so the owner can judge place, mood and what stays the same. Drawings only, before any code.
+1. **Study sheet and surface contest.** The five ages drawn from the same spot, so the owner can judge place, mood and what stays the same. Drawings only, before any code. **The five pictures are the target: approved by the owner on December 31, 2026** ([1500 to 2100, plans and notes](https://github.com/pydron-bot/fresnel-engine/tree/feat/six-hundred-years/docs/roadmap/valley)). The surface contest still waits for the graphics agent's entry.
 2. **One corner, one still.** Ten square meters of 1500: the cottage's door, wall, wet path, grass, the oak behind. Beside a photograph. **If this corner isn't convincing, we stop and find out why**, before building a valley.
 3. **1500 whole**, by day and in mist, at 60 frames a second.
 4. **The change** from 1500 to 1700, the riskiest part of the technique.

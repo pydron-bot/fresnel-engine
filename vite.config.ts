@@ -1,3 +1,5 @@
+import { studioGameKits } from './scripts/studio-game-kit.mjs';
+import { smallModels } from './scripts/assets/ship.mjs';
 import { tetherArenas } from './scripts/tether-arenas.ts';
 import { tetherRoomVersion } from './scripts/tether-room-version.ts';
 import { dirname, relative, resolve } from 'node:path';
@@ -13,7 +15,7 @@ process.env.VITE_APP_VERSION = JSON.parse(readFileSync(resolve(__dirname, 'packa
 export default defineConfig({
   root: 'examples',
   base: './',
-  plugins: [docsDev(), townPlayer(), tetherArenas(resolve(__dirname, 'examples/tethered')), {
+  plugins: [smallModels(resolve(__dirname, 'examples/public')), docsDev(), studioGameKits(), townPlayer(), tetherArenas(resolve(__dirname, 'examples/tethered')), {
     // Studio visits three entries for each new project. Resolving the full engine
     // one module at a time can exhaust Chromium's request queue on return.
     // Bundle their static code from source. Vite still loads the tools on demand.
@@ -215,6 +217,7 @@ export default defineConfig({
         featPlanet: resolve(__dirname, 'examples/features/planet/index.html'),
         featWorldRoads: resolve(__dirname, 'examples/features/world-roads/index.html'),
         featFaces: resolve(__dirname, 'examples/features/faces/index.html'),
+        featStreetMinds: resolve(__dirname, 'examples/features/street-minds/index.html'),
         featRopes: resolve(__dirname, 'examples/features/ropes/index.html'),
         featCloth: resolve(__dirname, 'examples/features/cloth/index.html'),
         featFlocks: resolve(__dirname, 'examples/features/flocks/index.html'),
@@ -222,6 +225,10 @@ export default defineConfig({
         featScans: resolve(__dirname, 'examples/features/scans/index.html'),
         featGroundTracks: resolve(__dirname, 'examples/features/ground-tracks/index.html'),
         featLensLight: resolve(__dirname, 'examples/features/lens-light/index.html'),
+        featRoomSound: resolve(__dirname, 'examples/features/room-sound/index.html'),
+        featMaterialSound: resolve(__dirname, 'examples/features/material-sound/index.html'),
+        featLivingSound: resolve(__dirname, 'examples/features/living-sound/index.html'),
+        featListeningMix: resolve(__dirname, 'examples/features/listening-mix/index.html'),
         featSoundStudio: resolve(__dirname, 'examples/features/sound-studio/index.html'),
         featSoundSpace: resolve(__dirname, 'examples/features/sound-space/index.html'),
         featAnimation: resolve(__dirname, 'examples/features/animation/index.html'),
