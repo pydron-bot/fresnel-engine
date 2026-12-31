@@ -2,6 +2,7 @@
 import { writeFileSync, mkdirSync } from 'node:fs';
 import { dirname, relative, join } from 'node:path';
 import { gzipSync } from 'node:zlib';
+import { candidate } from './model-policy.mjs';
 import { glbs, read, make, part } from '../models-table.mjs';
 
 export const root = 'examples/public/assets';
@@ -49,7 +50,7 @@ export function collect() {
     const pictures = embedded(model).reduce((n, img) => n + img.data.length, 0);
     const row = { name, first: first.has(name), triangles, pictures, bytes: file.length, gzip: gzip(file) };
     for (const way of ['rounded', 'packed']) {
-      const buf = make(model, way),
+      const buf = way === 'rounded' ? candidate(name, model) : make(model, way),
         dest = join(cache, way, name);
       mkdirSync(dirname(dest), { recursive: true });
       writeFileSync(dest, buf);
@@ -67,7 +68,7 @@ if (process.argv[1]?.endsWith('/assets/inventory.mjs')) {
     '',
     'Each path starts under `examples/public/assets`. The first column names the consumer by asset folder. The opening group was observed in a fresh Curbside City chase start on rc.112 with the Phone preset and seed 17. Other rows identify asset ownership, including optional and legacy files. They do not imply a boot download.',
     '',
-    'Triangles count each mesh primitive once, before instancing. Texture share is the fraction of raw bytes in embedded pictures. Gzip columns use level 9. Rounded retains floats at reduced precision. Packed adds meshopt coding. Neither estimate includes a decoder.',
+    'Triangles count each mesh primitive once, before instancing. Texture share is the fraction of raw bytes in embedded pictures. Gzip columns use level 9. Rounded uses the delivery precision policy, including exact positions for coachwork, street furniture and props. Packed estimates full rounding with meshopt coding. Neither estimate includes a decoder.',
     '',
   ];
   for (const [title, group] of [
