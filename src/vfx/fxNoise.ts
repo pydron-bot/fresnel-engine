@@ -98,6 +98,7 @@ export function getFxNoiseTexture(): THREE.DataTexture {
   tex.generateMipmaps = true;
   tex.colorSpace = THREE.NoColorSpace;
   tex.name = 'vfx: noise';
+  tex.userData.keepCpuData = true;
   tex.needsUpdate = true;
   shared = tex;
   return tex;

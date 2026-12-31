@@ -140,6 +140,7 @@ export class WaterDisturbers {
     this.texture.wrapS = this.texture.wrapT = THREE.ClampToEdgeWrapping;
     this.texture.generateMipmaps = false;
     this.texture.needsUpdate = true;
+    this.texture.userData.keepCpuData = true;
 
     this.wake = {
       textureNode: texture(this.texture),
@@ -330,6 +331,7 @@ export class WaterDisturbers {
     this.activeUniform.value = maxEnergy > 1e-4 ? 1 : 0;
     this.idle = selected.length === 0 && maxEnergy <= 1e-4;
     this.texture.needsUpdate = true;
+    this.texture.userData.keepCpuData = true;
   }
 
   clear(): void {
@@ -342,6 +344,7 @@ export class WaterDisturbers {
     this.bodies.clear();
     this.activeUniform.value = 0;
     this.texture.needsUpdate = true;
+    this.texture.userData.keepCpuData = true;
   }
 
   dispose(): void {

@@ -400,6 +400,7 @@ export class ClusteredLightManager {
       THREE.RGBAFormat,
       THREE.FloatType,
     );
+    this.lightDataTex.userData.keepCpuData = true;
     this.lightDataTex.minFilter = THREE.NearestFilter;
     this.lightDataTex.magFilter = THREE.NearestFilter;
     this.lightDataTex.generateMipmaps = false;
@@ -418,6 +419,7 @@ export class ClusteredLightManager {
       THREE.RGBAFormat,
       THREE.UnsignedByteType,
     );
+    this.clusterGridTex.userData.keepCpuData = true;
     this.clusterGridTex.minFilter = THREE.NearestFilter;
     this.clusterGridTex.magFilter = THREE.NearestFilter;
     this.clusterGridTex.generateMipmaps = false;

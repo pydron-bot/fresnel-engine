@@ -289,6 +289,7 @@ export class MotionTileMap {
     this.rows = Math.max(3, Math.floor(rows));
     this.data = new Uint8Array(this.cols * this.rows * 4);
     this.texture = new THREE.DataTexture(this.data, this.cols, this.rows, THREE.RGBAFormat);
+    this.texture.userData.keepCpuData = true;
     this.texture.minFilter = THREE.NearestFilter;
     this.texture.magFilter = THREE.NearestFilter;
     this.texture.generateMipmaps = false;

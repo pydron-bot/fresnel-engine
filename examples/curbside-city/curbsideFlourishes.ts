@@ -437,6 +437,7 @@ export class CurbsideFlourishes {
       }
     }
     this.pedShadowTex = new THREE.DataTexture(texData, S, S, THREE.RGBAFormat, THREE.UnsignedByteType);
+    this.pedShadowTex.userData.keepCpuData = true;
     this.pedShadowTex.minFilter = THREE.LinearMipmapLinearFilter;
     this.pedShadowTex.magFilter = THREE.LinearFilter;
     this.pedShadowTex.generateMipmaps = true;

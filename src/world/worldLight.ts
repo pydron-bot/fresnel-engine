@@ -62,6 +62,7 @@ export function makeWorldNoiseTexture(): THREE.DataTexture {
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
   tex.generateMipmaps = false;
   tex.needsUpdate = true;
+  tex.userData.keepCpuData = true;
   return tex;
 }
 
@@ -71,6 +72,7 @@ function emptyLampGrid(): THREE.DataTexture {
   tex.minFilter = tex.magFilter = THREE.NearestFilter;
   tex.generateMipmaps = false;
   tex.needsUpdate = true;
+  tex.userData.keepCpuData = true;
   return tex;
 }
 
@@ -88,6 +90,7 @@ function emptyPowerGrid(): THREE.DataTexture {
   tex.minFilter = tex.magFilter = THREE.NearestFilter;
   tex.generateMipmaps = false;
   tex.needsUpdate = true;
+  tex.userData.keepCpuData = true;
   return tex;
 }
 
@@ -165,6 +168,7 @@ export const worldLight = {
 /** Light the world from the map's lamp table (the shaders' texture). Call before the first frame. */
 export function useLampField(field: LampField): THREE.DataTexture {
   const tex = new THREE.DataTexture(field.slots, field.cols * (LAMP_FIELD_SLOTS / 2), field.rows, THREE.RGBAFormat, THREE.FloatType);
+  tex.userData.keepCpuData = true;
   tex.minFilter = tex.magFilter = THREE.NearestFilter;
   tex.generateMipmaps = false;
   tex.needsUpdate = true;
@@ -262,6 +266,7 @@ export function setPowerGrid(minX: number, minZ: number, cell: number, cols: num
       rgba[o + 3] = 255;
     }
     const next = new THREE.DataTexture(rgba, cols, rows, THREE.RGBAFormat, THREE.UnsignedByteType);
+    next.userData.keepCpuData = true;
     next.minFilter = next.magFilter = THREE.NearestFilter;
     next.generateMipmaps = false;
     next.needsUpdate = true;

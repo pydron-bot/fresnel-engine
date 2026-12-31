@@ -811,6 +811,8 @@ class Atlas {
   readonly cell: number;
   readonly bytes: number;
   private readonly targets: [THREE.RenderTarget, THREE.RenderTarget];
+  private readonly bakeDepth: THREE.DepthTexture;
+  private depthDropped = false;
   private readonly scene = new THREE.Scene();
   private readonly camera: THREE.OrthographicCamera;
   private readonly materials: [THREE.MeshBasicNodeMaterial, THREE.MeshBasicNodeMaterial];
@@ -821,8 +823,10 @@ class Atlas {
     const across = sitters.length > 2 ? 2 : 1, down = Math.ceil(sitters.length / across);
     const cols = across * ROUND, rows = down * HEIGHTS.length;
     this.step = [1 / cols, 1 / rows];
+    this.bakeDepth = new THREE.DepthTexture(cols * cell, rows * cell);
+    this.bakeDepth.type = THREE.UnsignedIntType;
     const target = (name: string) => {
-      const t = new THREE.RenderTarget(cols * cell, rows * cell, { type: THREE.UnsignedByteType, depthBuffer: true, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter });
+      const t = new THREE.RenderTarget(cols * cell, rows * cell, { type: THREE.UnsignedByteType, depthBuffer: true, depthTexture: this.bakeDepth, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter });
       t.texture.name = name;
       t.texture.colorSpace = THREE.NoColorSpace;
       return t;
@@ -895,7 +899,7 @@ class Atlas {
     this.targets.forEach((t, i) => {
       for (let at = 0; at < sitters.length; at += ROUND) out.push(() => this.shoot(renderer, t, sitters.slice(at, at + ROUND), this.materials[i], at === 0));
     });
-    out.push(() => this.leave());
+    out.push(() => this.leave(renderer));
     return out;
   }
 
@@ -922,11 +926,21 @@ class Atlas {
     }
   }
 
-  /** The sitters are only needed once. */
-  private leave(): void {
+  /** The sitters and bake depth buffer are only needed once. */
+  private leave(renderer?: THREE.WebGPURenderer): void {
     this.scene.clear();
     for (const s of this.sitters) s.geometry.dispose();
     for (const m of this.materials) m.dispose();
+    if (!this.depthDropped) {
+      this.depthDropped = true;
+      for (const t of this.targets) t.depthTexture = null;
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const b = (renderer as any)?.backend;
+      if (b?.has?.(this.bakeDepth)) {
+        try { b.destroyTexture(this.bakeDepth); } catch { /* ignore */ }
+      }
+      this.bakeDepth.dispose();
+    }
   }
 
   dispose(): void {
