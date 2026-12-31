@@ -2,6 +2,19 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-31 — Job 323 Done (`feat/dense-r188` @ `933c4d106`) · Running Job 317
+
+- **Three CC0 1.0 Poly Haven rock/cliff scans (`10.71 MB` disk / `10.88 MB` HTTP ≤ `12 MB`, loaded ONLY on `examples/features/dense-scenery/`, credited in `ASSETS_CREDITS.md`):** `namaqualand_cliff_01` (`176,938` tris), `namaqualand_boulders_01` (`76,590` tris), `rock_face_01` (`20,174` tris).
+- **Fair comparison (`examples/features/dense-scenery/scans.ts`):** full `5.11M`-tri gorge on `Meshlets + HZB` / `DAG` vs the **exact same 3 scans** simplified to `403k` tris via `three`'s `meshopt_simplifier.simplifyWithAttributes` **WITH their baked `1k` albedo, OpenGL `+Y` normal, and ARM maps**. Added `DoubleSide` (photogrammetry open backs) and a clean world-XZ desert sand/rock ground shader (removed UV-atlas border rectangles).
+- **Quadro P1000 results (`0` errors across all 10 configs, `60 fps` everywhere):**
+  - `Meshlets + HZB`: Ground **`406,848` tris (`-92.0%`, `16.6 ms`)**, Close-up **`178,240` tris (`-96.5%`, `16.7 ms`)**, Overhead **`455,936` tris (`-91.1%`, `16.7 ms`)**.
+  - `Meshlets (DAG)`: Ground **`332,736` tris (`-93.5%`, `16.7 ms`)**.
+  - `Regular` (fair reduced + baked normal map): `920,905` renderTris incl. terrain+shadows (`16.7 ms`).
+  - Phone WebGPU (`16.7 ms`) & High WebGL 2 (`16.7 ms`): `0` errors.
+- **Honest result:** with baked normal maps on the reduced twins, visual differences are genuinely small at ground, overhead, and most close-up views (subtle silhouette sharpness gains at close-up ridges/overhangs). The practical win of `MeshletDrawingPipeline` is zero manual LOD authoring while cutting drawn triangles `-91% to -96.5%`. *(Note: `Phone · WebGPU` still shows one open-back cliff edge meeting the curved canyon floor. `unlisted: true` isn't on `feat/dense-r188` — drop it in `wip/release-118` once merged.)*
+- **Proof sheets (visually inspected):** [j323_scans_regular_above_meshlets.jpg](https://github.com/pydron-bot/fresnel-engine/blob/feat/dense-r188/docs/proof/j323/j323_scans_regular_above_meshlets.jpg) (`127 KB`) and [j323_scans_overview.jpg](https://github.com/pydron-bot/fresnel-engine/blob/feat/dense-r188/docs/proof/j323/j323_scans_overview.jpg) (`87 KB`). Verified `tests/assetCredits.test.ts` (`2/2`) + `tsc` exit `0`.
+- **In progress:** **Job 317 (`feat/quality-compare-p1000`, from `feat/studio-train-5`)** — `15` pages already hardware-measured, `49` software-only; batch 1 (`10` missing pages) running on P1000 (`16 MiB` → staying under `25 MiB`).
+
 ## 2026-12-31 — Job 322 Done (`feat/burning` @ `9c92ab1bc`) · Starting Job 323
 
 - **Commits on `feat/burning`:** `27712e3f2` (`src/experimental/burning/`: `burnField.ts`, `burnMaterial.ts`, `burningSheet.ts`, `index.ts`) and `9c92ab1bc` (`examples/features/burning/main.ts`, `catalog.ts`, `docs/roadmap/burning.md`, `docs/proof/j322/`).
