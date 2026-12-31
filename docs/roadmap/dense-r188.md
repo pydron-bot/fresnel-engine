@@ -31,3 +31,24 @@ Standalone feature page: [`examples/features/dense-scenery/`](../../examples/fea
 - **No extra package needed:** `MeshletDrawingPipeline` ships directly inside `three@0.188.0/examples/jsm/pipelines/` (uses bundled `meshopt_clusterizer`).
 - **DAG mode cuts another 11–21%:** on Forest (`545k → 430k`, `-21%`) and Cliffs (`542k → 483k`, `-11%`) with `transitionClusters: 0`.
 - **Next step:** measure uncapped GPU timestamp cost at `1440p` / `1080p` on the owner's RTX 5070 Laptop GPU (`?gputime=1`) to confirm scaling for the 600-year valley finale.
+
+## Job 298 — Rocky Gorge (`8.07M` Triangles, Slow Path, Cluster Switch, Uncapped P1000)
+
+Replaced the white torus knots in `examples/features/dense-scenery/main.ts` with a procedural **Rocky Gorge (`scene=gorge`, default)**:
+- **Composition (`8,067,280` triangles, desktop, `buildMs: 385.1 ms`):** winding dry gravel stream bed (`220×260`), `64` craggy sandstone cliff buttresses, `160` river-worn rounded boulders, `140` angular fractured slabs, `32` gnarled bank-hugging exposed tree root clusters, and `760` talus scree chips pouring down cliff chutes.
+- **Key fix discovered visually:** removed `vertexColors: true` from instanced rock/cliff/root materials and moved shading to world-space TSL `colorNode` (irregular warped sandstone strata, river-granite boulders, mossy crevices, gravel speckle). Previously `vertexColors: true` caused `MeshletDrawingPipeline` to skip everything except scree! Now **`MeshletDrawingPipeline` drives all `8.07M` triangles** (**`20,621` clusters**, `8.07M → 1.32M` drawn, `-83.6%`).
+- **Controls:** slow Catmull-Rom canyon camera path (`view=path`, pauses on user drag), **Cluster view** toggle switch (`?clusters=1` / `mode=clusters`).
+- **Uncapped Quadro P1000 WebGPU (`--disable-frame-rate-limit --disable-gpu-vsync`, `1280×720`):**
+
+| Mode | Scene Tris | Drawn Tris | Clusters | Med ms (fps) | p95 ms | CPU ms |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| `regular` | `8,067,280` | `14,501,121` (w/ shadow) | — | `2.4` (`416.7`) | `5.0` | `0.8` |
+| `meshlets` | `8,067,280` | **`1,319,744`** (`-83.6%`) | `20,621` | `3.6` (`277.8`) | `7.2` | `2.1` |
+| `dag` | `8,067,280` | *(pipeline `info` reports 0 in DAG switch)* | — | `2.7` (`370.4`) | `4.3` | `1.0` |
+
+*(Note: `rAF` without GPU sync reflects driver pipelining as well as GPU cost; `?gputime=1` measures hardware GPU timestamps directly. On `t = 0.06` of the path strip, one near buttress crowds the right edge; `0.30 / 0.54 / 0.78` sweep cleanly down the winding channel.)*
+
+Proof sheets (visually inspected):
+- [j298_gorge_hero_and_clusters.jpg](../proof/j298/j298_gorge_hero_and_clusters.jpg) (`89.1 KB` — hero, closeup roots/boulders/scree, cluster view, overhead)
+- [j298_gorge_path_strip.jpg](../proof/j298/j298_gorge_path_strip.jpg) (`72.5 KB` — 4 slow-path moments)
+
