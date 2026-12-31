@@ -148,11 +148,14 @@ export function dress(atlas: T.Texture, phone: boolean, street = false, straight
     if (look) {
       const waist = smooth(y, 1280, 1630);
       const edge = look === 'sienna' ? 14 * Math.exp(-(((Math.abs(u - 0.5) - 0.05) / 0.028) ** 2)) : 0;
-      const ruffle = waist * (7 * Math.sin(0.037 * y + 4 * a) + 5 * Math.cos(0.022 * y - 6 * a));
+      const hem = smooth(y, 2230, 2430);
+      const bunch = ridge(2228 - x * 0.21, 64) - 0.55 * ridge(2300 - x * 0.21, 49);
+      const ruffle = waist * (5 * Math.sin(0.007 * y + 7 * a) + (look === 'cornflower' ? 21 : 9) * bunch);
+      const drop = hem * (48 + 12 * Math.sin(3 * a) + 11 * Math.cos(5 * a));
       return {
-        p: xyz(x, y, z - edge - f * ruffle),
+        p: xyz(x + Math.sin(a) * ruffle, y + drop, z - edge - f * ruffle),
         uv: [u, 1 - (y - 870) / 1650],
-        color: new T.Color().setScalar((j < 4 ? 0.72 : 1) * (1 + 0.013 * ruffle)),
+        color: new T.Color().setScalar((j < 4 ? 0.72 : 1) * (1 + 0.007 * ruffle - 0.09 * hem)),
       };
     }
     const color = new T.Color(j < 3 ? 0x244640 : j === 3 ? 0x162f28 : 0x31584f).multiplyScalar(0.78 + 0.22 * f);
@@ -248,6 +251,12 @@ export function dress(atlas: T.Texture, phone: boolean, street = false, straight
         [674, 2935, 92, 100, 0],
         [674, 2943, 58, 60, 0],
       );
+    // Add ease below the shoulder seam and gather the fabric into the cuff.
+    if (look) for (const row of sections) {
+      const puff = smooth(row[1], 1190, 1580) * (1 - smooth(row[1], 2650, 2890));
+      row[2] *= 1 + (look === 'cornflower' ? 0.34 : 0.26) * puff;
+      row[3] *= 1 + 0.19 * puff;
+    }
     const sleeve = street ? (phone ? sections : refine(sections, 4)) : sections;
     const n = rim.length;
     top.grid(

@@ -79,7 +79,7 @@ export function hair(phone: boolean, street = false, tint?: number, style: 'bob'
     if (curl) {
       t.x += 0.011 * Math.sin(wave * 1.9) + side * 0.006;
       t.z += 0.013 * Math.cos(wave * 2.1);
-      t.y += 0.014 * Math.sin(phase + t.z * 71) + 0.011;
+      t.y += 0.012 * Math.sin(phase + t.z * 71) + 0.009 + low * 0.036;
     } else {
       t.x += 0.004 * Math.sin(wave) + 0.009 * smooth(t.y, 0.032, 0.118);
       t.z += 0.006 * Math.sin(phase + t.y * 30);
@@ -500,7 +500,7 @@ export function hair(phone: boolean, street = false, tint?: number, style: 'bob'
       lock([
         [x, 90, 1020], [x + 15, 49, 955], [x - 60, 92, 850],
         [x - 43, 155, 801], [x + 32, 211, 812],
-        [x + (curled ? 49 : -60), curled ? 300 + 44 * Math.sin(k * 4) : 158 + k * 13, 837],
+        [x + (curled ? 49 : -60), curled ? 269 + 39 * Math.sin(k * 4) : 158 + k * 13, 837],
       ], 31, 28, 1.15 + 0.29 * Math.cos(k), 1.6, true);
     }
   }

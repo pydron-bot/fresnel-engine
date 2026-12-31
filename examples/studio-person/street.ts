@@ -47,7 +47,7 @@ const blue = 0x202934,
 // Each pattern piece runs from the inseam to the outside of the leg.
 // Above the fork it joins the opposite leg instead. Reuse boundary indices
 // so the normals and joint weights agree even at full stride.
-function trousers(g: Surface, weights: Weight[], high: boolean) {
+function trousers(g: Surface, weights: Weight[], high: boolean, ease = 0) {
   const cols = high ? 23 : 6;
   const shared = new Map<string, number>();
   const pelvis = [
@@ -78,6 +78,11 @@ function trousers(g: Surface, weights: Weight[], high: boolean) {
     [98, 63, 68, -2],
     [92, 61, 66, -2],
   ];
+  for (const row of leg) {
+    const room = ease * (1 - smooth(row[0], 435, 795));
+    row[1] += room;
+    row[2] += room * 0.74;
+  }
   const heights = leg.map((r) => -r[0]);
   const profiles = [1, 2, 3].map((i) => leg.map((r) => r[i]));
   const lower = high
@@ -246,7 +251,7 @@ function clothing(level: number, id?: Adult, outfit: OutfitPreset = 'default') {
   }
   const fixed = (key: HumanoidBone) => (): Weight => [key, key, 0];
   if (near) {
-    trousers(g, weights, high);
+    trousers(g, weights, high, look === wardrobe.cornflower ? 13 : look ? 9 : 0);
     twill.push(...g.indices.splice(0));
   } else
     rings(

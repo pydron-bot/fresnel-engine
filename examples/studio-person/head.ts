@@ -190,7 +190,7 @@ export function scalp(s: number, y: number, back = false) {
   const d = 1200 - contour(230, y, false).p.z * 3200;
   return xyz(width(y) * Math.sin(a), y, d + Math.cos(a) * reachAt(y));
 }
-export function face(phone: boolean, street = false) {
+export function face(phone: boolean, street = false, ears = false) {
   const g = new Surface(),
     n = phone ? 1 : 2;
   const xx = phone ? phoneXlines : split(xlines, n);
@@ -241,6 +241,24 @@ export function face(phone: boolean, street = false) {
       }
     }
     prev = row;
+  }
+  // The short crop exposes the ear from the front. Lift the rim off the
+  // profile, rolling both edges into the head, and use the side UV throughout.
+  if (ears) {
+    for (const sign of [-1, 1]) {
+      g.grid(phone ? 9 : 20, phone ? 8 : 22, (u, v) => {
+        const t = 2 * v - 1;
+        const section = Math.sqrt(1 - t * t);
+        const d = 1228 + (u - 0.5) * 148 * section - 23 * t;
+        const y = 500 + 111 * t;
+        const rim = Math.sin(u * Math.PI) * section;
+        const flare = 1 - 0.32 * t - 0.35 * Math.cos(2 * Math.PI * (u - 0.38));
+        const x = width(y) - 24 + 70 * rim * flare;
+        const p = skin(sign * x, y, d, 0, y);
+        p.side![2] = 1;
+        return p;
+      }, sign < 0);
+    }
   }
   return g;
 }

@@ -109,7 +109,7 @@ export function fitPoint(point: T.Vector3, id: Adult) {
   if (id === 'sienna') {
     point.x *= 1 + 0.046 * bell((y + 46) / 28);
     point.z += 0.009 * under * front + 0.004 * bell((y + 60) / 13) * front;
-    point.y -= 0.004 * smooth(y, 26, 120);
+    point.y -= 0.011 * smooth(y, 26, 120);
   } else if (id === 'petrol') {
     const fullness = bell((y + 47) / 39);
     point.x *= 1 + 0.06 * fullness;

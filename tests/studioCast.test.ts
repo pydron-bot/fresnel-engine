@@ -7,7 +7,7 @@ import { Surface } from '../examples/studio-person/mesh';
 
 describe.each(Object.keys(people) as Adult[])('Shared character fit · %s', (id) => {
   it('preserves the topology and transfers the smiling blink to its fitted endpoint', () => {
-    const mesh = face(true);
+    const mesh = face(true, false, id === 'sienna');
     const reference = mesh.vertices.map((v) => {
       const end = v.p.clone();
       for (const d of [v.smile, v.blink, v.seal]) if (d) end.add(d);

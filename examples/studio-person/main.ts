@@ -61,7 +61,7 @@ const closeSkin = new Map<boolean, StudioSkinHandle>();
 function create(phone: boolean, street = false, outfit: OutfitPreset = 'default') {
   const cropped = id === 'brick' || id === 'sienna';
   const ocular = eyes(phone, adult?.iris, adult?.brows);
-  const skin = face(phone, street);
+  const skin = face(phone, street, id === 'sienna');
   // Reserve the close skin shader for portrait distances. The walking
   // model keeps its simpler material, including the two near levels.
   const handle = street
@@ -147,9 +147,10 @@ function render(
     visible = levels.get(lk)!;
     scene.add(visible.group);
     visible.play(motion.value, time, { turn: 0, blink: 0, look: 0, smile: Number(smiling), ...extra }, wind);
-    const radius = [2, 5, 15, 40][distance];
-    camera.setFocalLength(distance === 0 ? 24 : 31);
-    const aim = 0.855 * (adult?.height ?? 1);
+    const height = adult?.height ?? 1;
+    const radius = inspection?.distance ?? [2, 5, 15, 40][distance];
+    camera.setFocalLength(distance === 0 ? 24 / Math.max(1, height) : 31);
+    const aim = (inspection ? 1.32 : 0.865) * height;
     camera.position.set(radius * Math.sin(angle), aim, radius * Math.cos(angle));
     camera.lookAt(0, aim, 0);
   } else {
@@ -243,6 +244,13 @@ Object.assign(window, {
     motion.value = key;
     rig.selectedIndex = 0;
     return render({}, seconds, angle);
+  },
+  halfFigure: (phone: boolean, angle: number) => {
+    tier.selectedIndex = Number(phone);
+    view.selectedIndex = 5;
+    motion.value = 'Rest';
+    rig.selectedIndex = 0;
+    return render({}, 0, angle, { distance: 1.1, azimuth: angle, bare: false });
   },
   hairline: (phone: boolean, distance: number, azimuth: number, bare: boolean, light = 0) => {
     tier.selectedIndex = Number(phone);
