@@ -6,7 +6,11 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
-## 2026-12-31 · newest · 115's unit tests: seven Compare pages missing
+## 2026-12-31 · newest · the release numbers move by one
+
+A small page of its own goes out as 115. So **`wip/release-115-r188` is release 116**, and so on by one. Its name stays. The order of your jobs stays: 291, 293, the end of 288 and 285, then 292.
+
+## 2026-12-31 · 115's unit tests: seven Compare pages missing
 
 All unit tests of `wip/release-115-r188` (now `ac016039`) pass but one, and that one is right: `featureCompare` wants a picture and a cue for each of the **seven new pages** (live light, many shadows, windows to elsewhere, glass, deep surfaces, time leaves marks, film camera).
 
