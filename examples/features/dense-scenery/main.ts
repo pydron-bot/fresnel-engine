@@ -13,9 +13,9 @@
  *  - `?backend=webgl`
  */
 import * as THREE from 'three/webgpu';
-import { float, fract, mix, normalWorld, positionWorld, sin, smoothstep, vec3 } from 'three/tsl';
+import { cos, float, fract, mix, normalWorld, positionWorld, sin, smoothstep, vec3 } from 'three/tsl';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { backendFromUrl, bindViewportResize, gpu, tierFromUrlOrDevice } from '../../../src/index';
 import { createLab } from '../shell';
 import { STAGE, startLoading } from '../loading';
@@ -38,6 +38,7 @@ const initialView: CamView =
 const initErr = Number(params.get('error') ?? '1');
 let lodError = Number.isFinite(initErr) && initErr > 0 ? initErr : 1.0;
 let occEnabled = params.get('occ') !== '0';
+const rawRegular = params.get('rawRegular') === '1';
 const wantTimestamp = params.get('gputime') === '1';
 
 const info = await gpu.createGpuRenderer({
@@ -122,10 +123,10 @@ controls.maxPolarAngle = Math.PI * 0.56;
   scene.add(sky);
 }
 
-// Golden-hour sun slanting down the canyon axis + warm sandstone bounce so walls & floor read richly.
-scene.add(new THREE.HemisphereLight(0xd4e8ff, 0xa27e5a, 1.15));
-const sun = new THREE.DirectionalLight(0xffe6bd, 3.35);
-sun.position.set(34, 78, 92);
+// Golden-hour sun raking obliquely across the canyon walls so every strata ledge, crack & block casts crisp shadows.
+scene.add(new THREE.HemisphereLight(0xd8ebff, 0xaf8c66, 1.05));
+const sun = new THREE.DirectionalLight(0xffe7c0, 3.65);
+sun.position.set(68, 56, 74);
 sun.castShadow = true;
 sun.shadow.mapSize.set(phone ? 1024 : 2048, phone ? 1024 : 2048);
 sun.shadow.camera.near = 8;
@@ -135,8 +136,8 @@ sun.shadow.camera.left = -span;
 sun.shadow.camera.right = span;
 sun.shadow.camera.top = span;
 sun.shadow.camera.bottom = -span;
-sun.shadow.bias = -0.0005;
-sun.shadow.normalBias = 0.045;
+sun.shadow.bias = -0.00035;
+sun.shadow.normalBias = 0.025;
 scene.add(sun);
 
 // Winding rocky gorge centerline & terrain elevation shared by every asset layer.
@@ -229,11 +230,25 @@ function buildGorgeTerrain(): THREE.Mesh {
   }
   geo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
   geo.computeVertexNormals();
-  const mat = new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.96, metalness: 0.0 });
+  // Rich organic dry gravel & braided sand stream bed (multi-scale fbm noise patches, ZERO regular stripes!).
+  const mat = new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.94, metalness: 0.0 });
   const gp = positionWorld;
-  const pebble = fract(sin(gp.x.mul(7.3).add(gp.z.mul(11.1))).mul(43758.5)).mul(0.14).add(0.86);
-  const streak = sin(gp.x.mul(0.9).add(sin(gp.z.mul(0.12)).mul(2.4))).mul(0.06).add(0.97);
-  mat.colorNode = vec3(0.34, 0.28, 0.21).mul(pebble).mul(streak);
+  const finePeb = fract(sin(gp.x.mul(31.3).add(gp.z.mul(47.9))).mul(43758.5));
+  const medGravel = fract(sin(gp.x.mul(9.7).sub(gp.z.mul(13.1)).add(finePeb.mul(0.9))).mul(19283.7));
+  // Organic 2D warped patches for braided sandbars vs coarser grey-buff gravel channels.
+  const n1 = sin(gp.x.mul(0.21).add(sin(gp.z.mul(0.17)).mul(1.8))).mul(cos(gp.z.mul(0.29).sub(sin(gp.x.mul(0.13)).mul(1.6))));
+  const n2 = sin(gp.x.mul(0.67).sub(gp.z.mul(0.53)).add(n1.mul(2.1))).mul(cos(gp.z.mul(0.81).add(gp.x.mul(0.41))));
+  const patch = smoothstep(float(-0.45), float(0.55), n1.mul(0.65).add(n2.mul(0.35)));
+  const sandTone = mix(vec3(0.42, 0.35, 0.25), vec3(0.56, 0.47, 0.35), medGravel.mul(0.42).add(patch.mul(0.58)));
+  const gravelTone = mix(vec3(0.28, 0.25, 0.22), vec3(0.44, 0.39, 0.33), finePeb.mul(0.55).add(medGravel.mul(0.45)));
+  const floorMask = smoothstep(float(2.4), float(0.20), gp.y);
+  const bankStrata = smoothstep(float(0.15), float(0.85), sin(gp.y.mul(1.65).add(sin(gp.z.mul(0.16)).mul(1.4))).mul(0.5).add(0.5));
+  const bankRock = mix(vec3(0.36, 0.26, 0.19), vec3(0.24, 0.20, 0.16), bankStrata);
+  const bankMix = mix(bankRock, gravelTone, smoothstep(float(6.2), float(1.3), gp.y));
+  const groundCol = mix(bankMix, mix(gravelTone, sandTone, patch), floorMask);
+  const microSpeck = finePeb.mul(0.18).add(0.91);
+  mat.colorNode = groundCol.mul(microSpeck);
+  mat.roughnessNode = mix(float(0.96), float(0.84), floorMask.mul(patch));
   const mesh = new THREE.Mesh(geo, mat);
   mesh.receiveShadow = true;
   mesh.name = 'dense-gorge-terrain';
@@ -241,43 +256,147 @@ function buildGorgeTerrain(): THREE.Mesh {
   return mesh;
 }
 
-// Craggy angular sandstone cliff buttress (uses TSL world-space strata, NO vertexColors so Meshlets drive it 100%).
-function makeCliffButtress(detail: number, seed: number): THREE.BufferGeometry {
-  const g = new THREE.IcosahedronGeometry(1.0, detail);
+// Smoothstep helper for sharp geological bedding steps.
+function stepRamp(t: number, lo: number, hi: number): number {
+  const x = THREE.MathUtils.clamp((t - lo) / Math.max(1e-5, hi - lo), 0, 1);
+  return x * x * (3 - 2 * x);
+}
+
+// Deterministic sharp ridged multifractal noise (breaks folded-cloth smoothness into broken edges!).
+function ridged3(x: number, y: number, z: number): number {
+  const a = 1 - Math.abs(Math.sin(x * 1.9 + Math.cos(z * 1.7 + y * 1.1)));
+  const b = 1 - Math.abs(Math.sin(y * 3.7 - x * 2.9 + Math.sin(z * 3.3)));
+  const c = 1 - Math.abs(Math.sin(z * 7.8 + x * 6.9 - y * 7.4));
+  const d = 1 - Math.abs(Math.sin(x * 17.3 + y * 14.1 - z * 16.5));
+  return a * a * 0.45 + b * b * 0.28 + c * c * 0.17 + d * d * 0.10;
+}
+
+// Quantized horizontal sedimentary rock layer offset + crisp undercut shale seams.
+function strataLedge(h: number, seed: number, layers = 11): number {
+  const s = h * layers + Math.sin(seed * 2.7) * 0.35;
+  const idx = Math.floor(s);
+  const f = s - idx;
+  const ledgeOut = (hash3(idx, seed, 3.1) - 0.35) * 0.18;
+  // Steep rock face with sharp recessed horizontal undercut groove between adjacent strata beds.
+  const groove = Math.exp(-Math.pow((f - 0.08) / 0.055, 2)) * -0.14;
+  const lip = stepRamp(f, 0.12, 0.28) * (1 - stepRamp(f, 0.88, 0.99)) * 0.08;
+  return ledgeOut + groove + lip;
+}
+
+// Craggy fractured sedimentary sandstone cliff buttress (welded indexed Box -> mesa top, real stepped shelves & V-cracks).
+function makeCliffButtress(seg: number, seed: number, microDetail = true): THREE.BufferGeometry {
+  const box = new THREE.BoxGeometry(2.0, 2.0, 2.0, seg, seg, seg);
+  const g = mergeVertices(box, 1e-4);
+  box.dispose();
   const p = g.attributes.position as THREE.BufferAttribute;
   for (let i = 0; i < p.count; i++) {
     let x = p.getX(i), y = p.getY(i), z = p.getZ(i);
-    // Stretch vertically into a chunky faceted rock pillar with flat stepped benches & sharp vertical joints.
+    // Round box corners slightly into a blocky irregular pillar, keeping a FLAT eroded mesa plateau on top!
+    const lenXZ = Math.max(1e-4, Math.hypot(x, z));
+    const roundXZ = Math.min(1.0, lenXZ / 1.25);
+    const sx = x / Math.max(1, Math.max(Math.abs(x), Math.abs(z)));
+    const sz = z / Math.max(1, Math.max(Math.abs(x), Math.abs(z)));
+    x = THREE.MathUtils.lerp(x, x * (0.86 + 0.14 * (1 - roundXZ)), 0.42);
+    z = THREE.MathUtils.lerp(z, z * (0.86 + 0.14 * (1 - roundXZ)), 0.42);
     const rawH = (y + 1) * 0.5;
-    const ridge = 1 - Math.abs(Math.sin(x * 2.7 + z * 2.1 + seed));
-    const strata = Math.sin(rawH * 19 + x * 1.4 + seed) * 0.08 + Math.cos(rawH * 41 - z * 1.8) * 0.04;
-    const fracture = Math.sin(x * 5.2 - z * 4.8 + y * 2.1 + seed * 1.3) * 0.14;
-    const block = 0.86 + ridge * 0.24 + fracture + fbm3(x * 2.3 + seed, y * 1.6, z * 2.3 - seed) * 0.22;
-    const taper = 1.24 - rawH * 0.34;
-    x = x * 11.8 * taper * block;
-    z = z * 10.2 * taper * block;
-    y = (y * 12.5 + strata * 2.8) + (y > 0.4 ? -Math.pow(y - 0.4, 2) * 3.5 : 0);
-    // Flatten underside slightly to seat firmly inside the canyon slope.
-    if (y < -10.5) y = -10.5;
-    p.setXYZ(i, x, y + 10.0, z);
+    const ang = Math.atan2(z, x);
+    // Authentic horizontal sandstone bedding planes (subtle stepped ledges, NOT accordion bellows!).
+    const warpY = rawH + Math.sin(sx * 1.6 + sz * 1.3 + seed) * 0.04;
+    const shelf = strataLedge(warpY, seed, 8) * 0.72 + strataLedge(warpY, seed + 4.3, 19) * 0.24;
+    // Vertical columnar jointing / deep fracture fissures cutting cleanly down the face.
+    const jA = Math.abs(Math.sin(ang * 3.5 + seed * 1.7 + warpY * 0.55));
+    const jB = Math.abs(Math.sin(ang * 7.0 - seed * 0.9 - warpY * 0.35));
+    const crack = Math.exp(-Math.pow(jA / 0.11, 2)) * -0.20 + Math.exp(-Math.pow(jB / 0.08, 2)) * -0.10;
+    const chip = (ridged3(x * 1.9 + seed, warpY * 2.6, z * 1.9 - seed) - 0.38) * 0.22;
+    const micro = microDetail
+      ? (Math.abs(Math.sin(x * 32.0 + y * 44.0 - z * 35.0 + seed)) - 0.5) * 0.018
+        + (Math.abs(Math.cos(y * 74.0 + x * 52.0 + z * 49.0)) - 0.5) * 0.009
+      : 0;
+    const topMask = 1 - stepRamp(rawH, 0.88, 1.0);
+    const r = Math.max(0.50, 1.0 + (shelf + crack + chip + micro) * (0.28 + 0.72 * topMask));
+    const taper = 1.20 - rawH * 0.22;
+    const rx = x * 9.8 * taper * r;
+    const rz = z * 8.6 * taper * r;
+    // Flat eroded mesa plateau with subtle rocky shelves instead of a domed cupcake top!
+    const mesaTop = rawH > 0.85 ? (ridged3(x * 2.2 + seed, 1.4, z * 2.2) - 0.4) * 0.65 : 0;
+    let ry = y * 11.8 + mesaTop + shelf * 0.45 * topMask;
+    if (ry < -10.5) ry = -10.5;
+    p.setXYZ(i, rx, ry + 10.0, rz);
   }
   g.computeVertexNormals();
   return g;
 }
 
-// Sculpted river boulder (rounded & water-worn) or angular fractured slab (NO vertexColors for 100% Meshlet support).
-function makeBoulderGeometry(detail: number, seed: number, angular: boolean): THREE.BufferGeometry {
-  const g = new THREE.IcosahedronGeometry(1.0, detail);
+// High-detail fractured close-up rock block beside the path (welded Box -> true angular strata, cracks & 2–3 cm chips!).
+function makeHeroOutcrop(seg: number, seed: number, microDetail = true): THREE.BufferGeometry {
+  const box = new THREE.BoxGeometry(2.0, 2.0, 2.0, seg, seg, seg);
+  const g = mergeVertices(box, 1e-4);
+  box.dispose();
   const p = g.attributes.position as THREE.BufferAttribute;
   for (let i = 0; i < p.count; i++) {
-    const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
-    const n = fbm3(x * 1.6 + seed, y * 1.8 - seed, z * 1.6 + seed * 0.5);
-    const strata = angular ? Math.sin(y * 8.5 + seed) * 0.08 : Math.sin(y * 3.5 + seed) * 0.03;
-    const facet = angular ? -Math.pow(Math.abs(Math.sin(x * 3.1 + y * 2.2 + z * 2.7 + seed)), 2.5) * 0.18 : 0;
-    const micro = (hash3(Math.round(x * 16), Math.round(y * 16), Math.round(z * 16)) - 0.5) * 0.025;
-    const r = 0.88 + n * (angular ? 0.22 : 0.14) + strata + facet + micro;
-    const sx = angular ? 1.32 : 1.18;
-    const sy = angular ? 0.66 : 0.74;
+    let x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+    // Natural broken sandstone block proportions: flat top slab, broad stepped face, sharp diagonal fracture cut.
+    const h = (y + 1) * 0.5;
+    const diagCut = x * 0.45 + z * 0.55 - y * 0.35;
+    if (diagCut > 0.88) {
+      const push = (diagCut - 0.88) * 0.65;
+      x -= push * 0.45; z -= push * 0.55; y += push * 0.35;
+    }
+    const tilt = h + x * 0.055 - z * 0.035;
+    const strata = strataLedge(tilt, seed, 7) * 0.55 + strataLedge(tilt, seed + 2.9, 17) * 0.22;
+    const vCrack = Math.exp(-Math.pow(Math.abs(Math.sin(x * 3.1 + z * 2.2 + seed)) / 0.11, 2)) * -0.19;
+    const dCrack = Math.exp(-Math.pow(Math.abs(Math.sin(x * 6.8 - y * 4.5 + z * 5.1)) / 0.09, 2)) * -0.09;
+    const chip = (ridged3(x * 2.3 + seed, y * 3.1, z * 2.3) - 0.40) * 0.18;
+    // 2–3 cm fractured rock grit on a ~3.2 m face (~0.008–0.013 in unit space = 2.5–4.1 cm!).
+    const micro = microDetail
+      ? (ridged3(x * 16.0 + seed, y * 22.0, z * 16.0) - 0.45) * 0.042
+        + (Math.abs(Math.sin(y * 76.0 + x * 54.0 - z * 48.0)) - 0.5) * 0.012
+      : 0;
+    const s = Math.max(0.55, 1.0 + strata + vCrack + dCrack + chip + micro);
+    const flatTop = h > 0.82 ? (ridged3(x * 3.0, 0.7, z * 3.0) - 0.4) * 0.12 : 0;
+    p.setXYZ(i, x * 2.85 * s, (y * 1.85 + flatTop + strata * 0.20) + 1.35, z * 2.05 * s);
+  }
+  g.computeVertexNormals();
+  return g;
+}
+
+// Welded smooth river boulder or angular flat-cleaved fallen sandstone block (NO flat triangle confetti!).
+function makeBoulderGeometry(detail: number, seed: number, angular: boolean, microDetail = true): THREE.BufferGeometry {
+  const raw = new THREE.IcosahedronGeometry(1.0, detail);
+  const g = mergeVertices(raw, 1e-4);
+  raw.dispose();
+  const p = g.attributes.position as THREE.BufferAttribute;
+  const planes: [number, number, number, number][] = [];
+  if (angular) {
+    const pr = mulberry32(Math.round(seed * 571) + 9);
+    for (let k = 0; k < 8; k++) {
+      const a = (k / 8) * Math.PI * 2 + (pr() - 0.5) * 0.5;
+      const ny = (pr() - 0.5) * 0.95;
+      const inv = 1 / Math.hypot(Math.cos(a), ny, Math.sin(a));
+      planes.push([Math.cos(a) * inv, ny * inv, Math.sin(a) * inv, 0.58 + pr() * 0.22]);
+    }
+  }
+  for (let i = 0; i < p.count; i++) {
+    let x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+    if (angular) {
+      for (let k = 0; k < planes.length; k++) {
+        const [nx, ny, nz, d] = planes[k];
+        const dotP = x * nx + y * ny + z * nz;
+        if (dotP > d) {
+          const push = (dotP - d) * 0.85;
+          x -= nx * push; y -= ny * push; z -= nz * push;
+        }
+      }
+    }
+    const n = fbm3(x * 1.8 + seed, y * 2.1 - seed, z * 1.8 + seed * 0.5);
+    const strata = angular ? strataLedge((y + 1) * 0.5, seed, 6) * 0.42 : Math.sin(y * 5.0 + seed) * 0.02;
+    const crack = angular ? Math.exp(-Math.pow(Math.abs(Math.sin(x * 4.5 + y * 3.1 + z * 3.8 + seed)) / 0.12, 2)) * -0.09 : 0;
+    const micro = microDetail
+      ? (ridged3(x * 9.0 + seed, y * 9.0, z * 9.0) - 0.45) * (angular ? 0.055 : 0.026)
+      : 0;
+    const r = Math.max(0.55, 0.95 + n * (angular ? 0.14 : 0.10) + strata + crack + micro);
+    const sx = angular ? 1.38 : 1.18;
+    const sy = angular ? 0.60 : 0.72;
     p.setXYZ(i, x * r * sx, y * r * sy, z * r * 1.05);
   }
   g.computeVertexNormals();
@@ -461,7 +580,10 @@ await load.step('scene');
 let currentScene: SceneKind = initialScene;
 let currentView: CamView = initialView;
 let activeGroup: THREE.Group | null = null;
+let highLayer: THREE.Group | null = null;
+let lowLayer: THREE.Group | null = null;
 let fullDetailTris = 0;
+let regularBudgetTris = 0;
 let buildMs = 0;
 const ownedGeos: THREE.BufferGeometry[] = [];
 
@@ -470,11 +592,13 @@ function clearSceneGroup(): void {
     scene.remove(activeGroup);
     activeGroup = null;
   }
+  highLayer = null;
+  lowLayer = null;
   for (const g of ownedGeos) g.dispose();
   ownedGeos.length = 0;
 }
 
-function addInstanced(group: THREE.Group, name: string, geo: THREE.BufferGeometry, mat: THREE.Material, mats: THREE.Matrix4[], castShadow = true): void {
+function addInstanced(group: THREE.Group, name: string, geo: THREE.BufferGeometry, mat: THREE.Material, mats: THREE.Matrix4[], castShadow = true, countInto: 'high' | 'low' = 'high'): void {
   ownedGeos.push(geo);
   const im = new THREE.InstancedMesh(geo, mat, mats.length);
   im.name = name;
@@ -483,13 +607,28 @@ function addInstanced(group: THREE.Group, name: string, geo: THREE.BufferGeometr
   for (let i = 0; i < mats.length; i++) im.setMatrixAt(i, mats[i]);
   im.instanceMatrix.needsUpdate = true;
   group.add(im);
-  fullDetailTris += triCount(geo) * mats.length;
+  const t = triCount(geo) * mats.length;
+  if (countInto === 'high') fullDetailTris += t;
+  else regularBudgetTris += t;
+}
+
+function syncBudgetVisibility(): void {
+  if (!activeGroup || !highLayer || !lowLayer) return;
+  const useLow = !rawRegular && activeMode === 'regular' && currentScene === 'gorge' && !phone;
+  if (useLow) {
+    if (highLayer.parent === activeGroup) activeGroup.remove(highLayer);
+    if (lowLayer.parent !== activeGroup) activeGroup.add(lowLayer);
+  } else {
+    if (lowLayer.parent === activeGroup) activeGroup.remove(lowLayer);
+    if (highLayer.parent !== activeGroup) activeGroup.add(highLayer);
+  }
 }
 
 function buildScene(kind: SceneKind): void {
   const t0 = performance.now();
   clearSceneGroup();
   fullDetailTris = 0;
+  regularBudgetTris = 0;
   currentScene = kind;
   const g = new THREE.Group();
   g.name = `dense-scene-${kind}`;
@@ -507,27 +646,93 @@ function buildScene(kind: SceneKind): void {
     addInstanced(g, 'dense-trunks', trunkGeo, barkMat, scatterRing(phone ? 90 : 420, 5101, 6, 88, [0.9, 1.55], -0.25));
     addInstanced(g, 'dense-forest-rocks', rockGeo, rockVCMat, scatterRing(phone ? 40 : 180, 5102, 4, 84, [1.0, 2.6], 0.15));
   } else {
-    // Hero Rocky Gorge: ~8.1M triangles on desktop (cliffs + boulders + slabs + twisted roots + talus scree + terrain).
-    // Note: IcosahedronGeometry(detail) has 20*(detail+1)^2 tris; detail 48 = 48,020 tris!
-    const cliffGeo = makeCliffButtress(phone ? 10 : 48, 1.7);
-    const boulderGeo = makeBoulderGeometry(phone ? 6 : 22, 3.1, false);
-    const slabGeo = makeBoulderGeometry(phone ? 6 : 20, 5.7, true);
-    const rootGeo = makeRootClusterGeometry(phone ? 16 : 54, phone ? 6 : 25, 298);
-    const screeGeo = makeBoulderGeometry(phone ? 3 : 9, 8.3, true);
+    // Hero Rocky Gorge v2 (~8.3M tris): fractured strata ledges, sharp cracks, fallen angular blocks,
+    // close-up hero outcrops with 2–3 cm carved rock detail, and dry-stream gravel pebbles right on the path.
+    const hi = new THREE.Group();
+    hi.name = 'dense-gorge-high';
+    const lo = new THREE.Group();
+    lo.name = 'dense-gorge-regular-budget';
 
     const p = buildGorgePlacements(
       2980,
-      phone ? 16 : 64,   // ~3.07M tris
-      phone ? 40 : 160,  // ~1.55M tris
-      phone ? 32 : 140,  // ~1.12M tris
-      phone ? 10 : 32,   // ~1.09M tris
-      phone ? 120 : 760, // ~1.37M tris
+      phone ? 16 : 56,   // fractured cliff buttresses
+      phone ? 40 : 140,  // river-worn boulders
+      phone ? 32 : 120,  // angular flat-cleaved fallen blocks
+      phone ? 10 : 28,   // gnarled bank roots
+      phone ? 140 : 720, // talus scree chips
     );
-    addInstanced(g, 'dense-cliffs', cliffGeo, cliffVCMat, p.cliffMats);
-    addInstanced(g, 'dense-boulders', boulderGeo, rockVCMat, p.boulderMats);
-    addInstanced(g, 'dense-slabs', slabGeo, slabVCMat, p.slabMats);
-    addInstanced(g, 'dense-roots', rootGeo, rootVCMat, p.rootMats);
-    addInstanced(g, 'dense-scree', screeGeo, rockMat, p.screeMats, false);
+
+    // Close-up fractured outcrops placed directly along the path (hero close-up at z=20!).
+    const outcropMats: THREE.Matrix4[] = [];
+    const gravelMats: THREE.Matrix4[] = [];
+    const rand = mulberry32(3110);
+    const q = new THREE.Quaternion(), e = new THREE.Euler(), pos = new THREE.Vector3(), scl = new THREE.Vector3();
+    for (let i = 0; i < (phone ? 6 : 16); i++) {
+      const z = i === 0 ? 19.5 : (-82 + (i / 15) * 164);
+      const side = i === 0 ? 1 : (i % 2 === 0 ? -1 : 1);
+      const hw = gorgeHalfWidth(z);
+      const x = gorgeCenterX(z) + side * (i === 0 ? 3.2 : hw * 0.42 + rand() * 5.0);
+      const sc = i === 0 ? 1.15 : (0.72 + rand() * 0.65);
+      const m = new THREE.Matrix4();
+      pos.set(x, gorgeHeightAt(x, z) - 0.55 * sc, z);
+      q.setFromEuler(e.set(0, i === 0 ? -0.65 : rand() * Math.PI * 2, 0));
+      scl.set(sc, sc * (0.95 + rand() * 0.3), sc);
+      m.compose(pos, q, scl);
+      outcropMats.push(m);
+    }
+    // Dense 3–16 cm rounded & angular gravel pebbles hugging the winding dry stream bed right beside the camera!
+    for (let i = 0; i < (phone ? 160 : 1800); i++) {
+      const z = -90 + rand() * 180;
+      const spread = (rand() - 0.5) * gorgeHalfWidth(z) * 1.15;
+      const x = gorgeCenterX(z) + spread;
+      const sc = 0.045 + Math.pow(rand(), 1.8) * 0.14;
+      const m = new THREE.Matrix4();
+      pos.set(x, gorgeHeightAt(x, z) - sc * 0.18, z);
+      q.setFromEuler(e.set(rand() * Math.PI, rand() * Math.PI, rand() * Math.PI));
+      scl.set(sc * (1.0 + rand() * 0.45), sc * 0.52, sc * (0.85 + rand() * 0.3));
+      m.compose(pos, q, scl);
+      gravelMats.push(m);
+    }
+
+    // Note: BoxGeometry(seg, seg, seg) has 12 * seg^2 tris; seg 66 = 52,272 tris (welded)!
+    const cliffGeo = makeCliffButtress(phone ? 10 : 62, 1.7, true);
+    const boulderGeo = makeBoulderGeometry(phone ? 6 : 20, 3.1, false, true);
+    const slabGeo = makeBoulderGeometry(phone ? 6 : 20, 5.7, true, true);
+    const rootGeo = makeRootClusterGeometry(phone ? 16 : 50, phone ? 6 : 22, 298);
+    const screeGeo = makeBoulderGeometry(phone ? 3 : 8, 8.3, true, true);
+    const outcropGeo = makeHeroOutcrop(phone ? 8 : 68, 3.11, true);
+    const gravelGeo = makeBoulderGeometry(phone ? 2 : 5, 11.7, true, false);
+
+    addInstanced(hi, 'dense-cliffs', cliffGeo, cliffVCMat, p.cliffMats, true, 'high');
+    addInstanced(hi, 'dense-boulders', boulderGeo, rockVCMat, p.boulderMats, true, 'high');
+    addInstanced(hi, 'dense-slabs', slabGeo, slabVCMat, p.slabMats, true, 'high');
+    addInstanced(hi, 'dense-roots', rootGeo, rootVCMat, p.rootMats, true, 'high');
+    addInstanced(hi, 'dense-scree', screeGeo, rockMat, p.screeMats, false, 'high');
+    addInstanced(hi, 'dense-hero-outcrops', outcropGeo, cliffVCMat, outcropMats, true, 'high');
+    addInstanced(hi, 'dense-pebbles', gravelGeo, rockMat, gravelMats, false, 'high');
+
+    // Same-frame-budget regular-pipeline LOD (~230k tris): visibly loses 2–3 cm ledges, cracks & path gravel!
+    if (!phone && !rawRegular) {
+      const cliffLo = makeCliffButtress(8, 1.7, false);
+      const boulderLo = makeBoulderGeometry(3, 3.1, false, false);
+      const slabLo = makeBoulderGeometry(3, 5.7, true, false);
+      const rootLo = makeRootClusterGeometry(10, 5, 298);
+      const screeLo = makeBoulderGeometry(1, 8.3, true, false);
+      const outcropLo = makeHeroOutcrop(5, 3.11, false);
+      const gravelLo = makeBoulderGeometry(1, 11.7, true, false);
+      addInstanced(lo, 'dense-cliffs-lo', cliffLo, cliffVCMat, p.cliffMats, true, 'low');
+      addInstanced(lo, 'dense-boulders-lo', boulderLo, rockVCMat, p.boulderMats, true, 'low');
+      addInstanced(lo, 'dense-slabs-lo', slabLo, slabVCMat, p.slabMats, true, 'low');
+      addInstanced(lo, 'dense-roots-lo', rootLo, rootVCMat, p.rootMats, true, 'low');
+      addInstanced(lo, 'dense-scree-lo', screeLo, rockMat, p.screeMats.slice(0, 180), false, 'low');
+      addInstanced(lo, 'dense-hero-outcrops-lo', outcropLo, cliffVCMat, outcropMats, true, 'low');
+      addInstanced(lo, 'dense-pebbles-lo', gravelLo, rockMat, gravelMats.slice(0, 320), false, 'low');
+    }
+
+    highLayer = hi;
+    lowLayer = lo;
+    activeGroup = g;
+    syncBudgetVisibility();
   }
 
   scene.add(g);
@@ -569,10 +774,12 @@ function setView(v: CamView): void {
     camera.position.set(16, 68, 72);
     controls.target.set(0, 4, -8);
   } else if (v === 'closeup') {
-    const z = 24;
+    // Frame the hero fractured outcrop at z=19.5 (right beside the path) + dry gravel & sand floor!
+    const z = 19.5;
     const cx = gorgeCenterX(z);
-    camera.position.set(cx - 5.5, gorgeHeightAt(cx, z) + 2.1, z);
-    controls.target.set(cx + 8.5, gorgeHeightAt(cx + 8.5, z - 8) + 2.4, z - 8);
+    const gy = gorgeHeightAt(cx + 3.2, z);
+    camera.position.set(cx - 2.6, gy + 1.85, z + 5.6);
+    controls.target.set(cx + 2.9, gy + 1.35, z - 0.1);
   } else {
     const z = 54;
     const cx = gorgeCenterX(z);
@@ -585,6 +792,7 @@ function setView(v: CamView): void {
 async function applyMode(mode: DrawMode): Promise<void> {
   if (mode !== 'regular' && !meshletsAllowed) mode = 'regular';
   activeMode = mode;
+  syncBudgetVisibility();
   if (mode === 'regular') {
     renderer.drawingPipeline = standardPipeline;
     return;
@@ -704,8 +912,9 @@ function tick(): void {
   const mi = currentInfo();
   const drawn = mi ? mi.triangles : renderer.info.render.triangles;
   const cut = fullDetailTris > 0 && mi ? Math.max(0, (1 - drawn / fullDetailTris) * 100) : 0;
+  const regLabel = !rawRegular && currentScene === 'gorge' && !phone ? `${fmtM(regularBudgetTris)} budget` : `${fmtM(drawn)} tris`;
   lab.setStats(
-    `${activeMode} · ${mi ? `${fmtM(drawn)}/${fmtM(fullDetailTris)} (-${cut.toFixed(0)}%) · ${mi.clusters} cl` : `${fmtM(drawn)} tris`} · ${frameMs.toFixed(1)} ms (${Math.round(1000 / Math.max(1, frameMs))} fps)`,
+    `${activeMode} · ${mi ? `${fmtM(drawn)}/${fmtM(fullDetailTris)} (-${cut.toFixed(0)}%) · ${mi.clusters} cl` : regLabel} · ${frameMs.toFixed(1)} ms (${Math.round(1000 / Math.max(1, frameMs))} fps)`,
   );
 }
 
@@ -731,7 +940,7 @@ Object.assign(window, {
       const sorted = [...frameHistory].sort((a, b) => a - b);
       return {
         isWebGPU, phone, scene: currentScene, mode: activeMode, view: currentView,
-        lodError, occEnabled, fullDetailTris, buildMs: Number(buildMs.toFixed(1)),
+        lodError, occEnabled, fullDetailTris, regularBudgetTris, buildMs: Number(buildMs.toFixed(1)),
         renderTris: renderer.info.render.triangles,
         renderCalls: renderer.info.render.calls,
         meshletInfo: mi ? { ...mi } : null,

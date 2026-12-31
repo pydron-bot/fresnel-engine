@@ -52,3 +52,28 @@ Proof sheets (visually inspected):
 - [j298_gorge_hero_and_clusters.jpg](../proof/j298/j298_gorge_hero_and_clusters.jpg) (`89.1 KB` — hero, closeup roots/boulders/scree, cluster view, overhead)
 - [j298_gorge_path_strip.jpg](../proof/j298/j298_gorge_path_strip.jpg) (`72.5 KB` — 4 slow-path moments)
 
+## Job 311 — Rocky Gorge v2 (`8.65M` Tris, Fractured Geology, Gravel & Sand Floor, Close-Up Compare)
+
+Rebuilt `examples/features/dense-scenery/main.ts` so the `8.65M` triangles show real close-up canyon geology instead of smooth folded cloth:
+- **Flat eroded mesa cliffs (`makeCliffButtress`):** replaced unindexed `IcosahedronGeometry` with welded `mergeVertices(BoxGeometry(2,2,2, 62,62,62))` featuring flat eroded mesa plateaus, quantized sedimentary bedding shelves with undercut shale seams, vertical columnar jointing fissures, sharp ridged multifractal chipping, and cm-scale micro-relief.
+- **Close-up hero fractured outcrops (`makeHeroOutcrop`, `seg = 68`):** placed directly beside the path (`z = 19.5`), with diagonal fracture cuts, layered bedding shelves, deep V-cracks, and true `2–3 cm` carved rock detail (`0.008–0.013` normalized on a `~3.2 m` block).
+- **Angular flat-cleaved fallen blocks (`makeBoulderGeometry`) + `1,800` dry-stream gravel pebbles (`3–16 cm`):** welded indexed geometry (`0` flat-triangle confetti) plus `720` talus scree chips.
+- **Dry gravel & braided sand floor (`buildGorgeTerrain`):** removed the dark flat `vec3(0.34, 0.28, 0.21)` override and built organic warped sandbar/gravel/bank shading with micro-speckle and roughness contrast (zero zebra striping).
+- **Dual-budget `regular` comparison (`!rawRegular`):** switching between `meshlets` and `regular` swaps `highLayer` (**`8,648,976` tris**) for a same-frame-budget `lowLayer` (**`185,008` tris**), visibly showing the stripped ledges, cracks, and pebble relief at the exact same camera and lighting (`?rawRegular=1` keeps uncapped `8.65M` regular for perf runs).
+
+### Uncapped Quadro P1000 WebGPU (`1280×720`, `buildMs: 443.4 ms`, `0` errors)
+
+| View / Mode | Source Tris | Drawn Tris | Clusters | Med ms | p95 ms | CPU ms |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `closeup` · `meshlets` | `8,648,976` | **`696,320`** (`-91.9%`) | `10,880` | **`2.6`** | `5.2` | `1.4` |
+| `closeup` · `regular` budget | `185,008` | `445,377` (w/ shadow) | — | `1.9` | `5.5` | `1.0` |
+| `ground` · `meshlets` | `8,648,976` | **`601,984`** (`-93.0%`) | `9,406` | **`4.0`** | `4.6` | `1.8` |
+| `ground` · `clusters` | `8,648,976` | `601,984` | `9,406` | `2.1` | `3.9` | `1.0` |
+| `path` · `meshlets` | `8,648,976` | `2,110,912` (`-75.6%`) | `32,983` | `2.8` | `6.9` | `1.2` |
+| `overhead` · `meshlets` | `8,648,976` | `1,048,384` (`-87.9%`) | `16,381` | `3.6` | `7.5` | `2.0` |
+
+### Proof sheets (`docs/proof/j311/`, visually inspected)
+
+- [j311_gorge_v2_closeup_compare.jpg](../proof/j311/j311_gorge_v2_closeup_compare.jpg) (`110 KB`) — exact same `view=closeup` + `2.7×` zoom: `Meshlets` (`8.65M src → 0.70M drawn`, `2.6 ms`, `10,880` clusters) vs `Regular` (`185k` budget, `1.9 ms`).
+- [j311_gorge_v2_hero_and_clusters.jpg](../proof/j311/j311_gorge_v2_hero_and_clusters.jpg) (`153 KB`) — `Overlook`, `Cluster View`, `Dry Gravel Path`, and `Overhead`. *(Honest note: the foreground `BoxGeometry`-derived outcrop blocks still show slightly square outer silhouettes from the overlook; tapering/beveling those corners is an easy follow-up if needed.)*
+
