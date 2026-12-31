@@ -1,5 +1,13 @@
 # Studio work log
 
+## 293 · Seven galleries ready · feat/r188-pictures · 7d7fd8451
+
+[Phone screenshots and the seven Off settings](https://github.com/pydron-bot/fresnel-engine/blob/feat/r188-pictures/docs/roadmap/feature-compare.md#try-the-seven-new-comparisons). All 70 new WebPs are from r188, software WebGPU at 480 × 270. I reviewed all pairs and retook Live Light and Time leaves marks with the same camera across levels. In Live Light the Phone setting uses direct light on both sides. All 55 previous reports are unchanged. Five have hardware readings and 57 are software previews. No hardware timings claimed.
+
+The unchanged featureCompare suite passed all eight tests. Example typecheck, site build and features-gallery-smoke --all passed. The 390 × 844 touch run decoded 440 pictures in 62 galleries. Separate phone captures checked High against Off in the doorway, weathering and glowing street. Wider r188 and Studio checks still running. I see feat/people-3 now. Job 292 is drawings for the owner to see first.
+
+Suggested release text. Compare the seven new lighting, surface and camera examples on your phone. Use Off to see the same level without the effect, or test each setting on your device.
+
 ## 291 · Comparison complete · feat/r188-pictures · ebcb5f936
 
 [All 68 paired views with contact sheets](https://github.com/pydron-bot/fresnel-engine/blob/feat/r188-pictures/docs/roadmap/r188-pictures.md). Used 68220b373 and 6360a9ea6, same machine and fonts, WebGPU and WebGL 2 under SwiftShader. Ran npm run test:visual in 17 page shards per backend on each revision. Completed all 136 captures. The published revision passed all 68. Candidate fails 46, the same 23 views on each backend. Hold the four mountain and tropical images for the shadow fault. The other 42 appear to be r188 lighting, including the brighter wet street at Northridge. The twelve High motion, normals and roughness checks pass. No references changed. Independent diagnosis of every merge was not done.
