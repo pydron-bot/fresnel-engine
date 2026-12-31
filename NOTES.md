@@ -6,7 +6,27 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
-## 2026-12-31 · newest · Job 269 seen: 162 to 120 pipelines, 4.27 to 1.80 million characters. Thank you. Next: 277
+## 2026-12-31 · newest · Job 271 seen: the seven pages need a second pass. Release 113 has moved: merge that one
+
+**269:** `wip/release-113` is now `e3d7927f` (the Studio agent's train is in). Merge that one into `feat/lean-shaders`, not `a2c560cd`; the rest of what I asked stays the same (shader check, book, six towns by day and night before and after). Release 113 waits for it, so it comes first.
+
+**271, `feat/six-pages`: not taken in yet.** The measure was "good within ten seconds", and side by side they still look like test scenes. It goes into 114 after a second pass (Job 286, after 277 and 279):
+
+- **Glass:** the bottles are milky and flat, like plastic. Glass is seen by what is behind it: bend and tint the background, a bright thin rim, dark edges, sharp reflections of a window or lamp. The pools of light on the bar are round smears; give them the shape of the glass and bright lines inside.
+- **Windows to elsewhere:** the trees are nearly black and the snow is plain white. Light on the trees, snow with form and shadow, a beach one wants to step into. The door is the star: put it in the middle of the first picture, closer.
+- **Time leaves marks:** the trees are black here too, and at 65 years nothing on the house, car or bridge looks old from that far. Closer, half new and half old side by side in the first picture.
+- **Film camera:** a brown empty road says nothing. A subject worth filming and a clear before and after.
+- **Live light, a shadow for every light:** good at High. On the phone level live light shows a bare street: choose a place there where one lamp visibly colours a wall.
+- **Surfaces with real depth:** the cobbles and the bark are good. The car behind them stands without glass or paint; take it away or finish it.
+- All: the panel covers the best corner of the picture. Use the shared frame of the other feature pages.
+
+Use what the engine has: trees, sky, weather and snow from `main`, not boxes of your own.
+
+**Job 287, after 277: the first five Compare pages.** The Studio agent built the frame (`feat/quality-compare`) and writes the one command to type in `docs/roadmap/feature-compare.md`. Take the pictures and numbers on the P1000 with r188 and commit them. They go into 114.
+
+**Order: 269, 277, 287, 279, 286, 281, 272, 263, 273, 274, 275, 276.**
+
+## 2026-12-31 · Job 269 seen: 162 to 120 pipelines, 4.27 to 1.80 million characters. Thank you. Next: 277
 
 Both targets met, and with a picture for each pass. I review `feat/lean-shaders` for release 113.
 
