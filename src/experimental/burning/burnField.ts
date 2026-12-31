@@ -423,14 +423,15 @@ export class BurnField {
             change += 0.65 * eaten;
           }
         }
-        if (t > 0.22 && S[k] < 1) {
-          const s = Math.min(1, (t - 0.22) * (t - 0.22) * 14);
-          S[k] += (1 - S[k]) * dt * 15 * s;
+        if (t > 0.11 && S[k] < 1) {
+          const s = Math.min(1, (t - 0.11) * (t - 0.11) * 18);
+          S[k] += (1 - S[k]) * dt * 16 * s;
         }
-        if (t > 0.03) {
-          const bx = Math.min(1, (t - 0.03) / 0.48);
-          const brown = bx * (1.6 - 0.6 * bx);
-          if (brown > Y[k]) Y[k] += (brown - Y[k]) * Math.min(1, dt * 14);
+        // 5-15 mm roasted brown heat-scorch halo ahead of char without staining clean top paper.
+        if (t > 0.07) {
+          const bx = Math.min(1, (t - 0.07) / 0.32);
+          const brown = bx * (1.5 - 0.5 * bx);
+          if (brown > Y[k]) Y[k] += (brown - Y[k]) * Math.min(1, dt * 16);
         }
         t = Math.max(0, Math.min(HEAT_RANGE, t + change));
         nextT[k] = t;

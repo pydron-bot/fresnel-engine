@@ -10,7 +10,7 @@
  */
 import * as THREE from 'three/webgpu';
 import { BurnField, PLUME_BLOCK, type BurnLightBlock, type BurnSmokeSpot } from './burnField';
-import { createBurnSheetMaterial, createFlameSkinMaterial, createSmokeRibbonMaterial, type BurnMaterialUniforms } from './burnMaterial';
+import { createBurnSheetMaterial, createFlipbookFlameMaterial, createScrapMaterial, createSmokeRibbonMaterial, type BurnMaterialUniforms, type FlipbookFlameUniforms } from './burnMaterial';
 import { BurnSheet, type DetachedBurnPiece } from './burnSheet';
 import { BURN_PRESETS, BURN_SIZES, type BurnPreset, type BurnPresetId, type BurnSize, type BurnSizeId } from './presets';
 
@@ -28,6 +28,12 @@ export interface BurningSheetOptions {
   useWorker?: boolean;
   /** Dark viewing mode boosts glowing flame folds (default `0.85`). */
   darkMode?: number;
+  /** Render flipbook flames along the burning edge (default `true`). */
+  showFlames?: boolean;
+  /** Scale for flickering firelight fill & point light (`0` disables firelight completely). */
+  fireLightScale?: number;
+  /** Optional 8×8 premultiplied fire flipbook texture (`sfxlab/burning-128|256.webp`). */
+  flameAtlas?: THREE.Texture | null;
   seed?: number;
 }
 
@@ -61,8 +67,10 @@ export class BurningSheet {
   private field!: BurnField;
   private sheet!: BurnSheet;
   private matInfo!: BurnMaterialUniforms;
-  private flameUniforms!: ReturnType<typeof createFlameSkinMaterial>;
+  private flameAtlas: THREE.Texture | null = null;
+  private flameSprites: { mesh: THREE.Mesh; u: FlipbookFlameUniforms; phase: number }[] = [];
   private smokeUniforms!: ReturnType<typeof createSmokeRibbonMaterial>;
+  private scrapMatInfo: { time: { value: number }; material: THREE.MeshStandardNodeMaterial };
   private burnTex!: THREE.DataTexture;
   private brownTex!: THREE.DataTexture;
   private sootTex!: THREE.DataTexture;
@@ -71,8 +79,9 @@ export class BurningSheet {
   private scrapMat: THREE.MeshStandardNodeMaterial;
   private scrapGeo: THREE.PlaneGeometry;
 
-  private flameShells: THREE.Mesh[] = [];
   private smokeRibbons: THREE.Mesh[] = [];
+  private showFlames = true;
+  private fireLightScale = 0.25;
 
   private worker: Worker | null = null;
   private workerReady = false;
@@ -122,29 +131,28 @@ export class BurningSheet {
     this.tier = opts.tier ?? 'high';
     this.useWorker = opts.useWorker ?? true;
     this.darkMode = opts.darkMode ?? 0.85;
+    this.showFlames = opts.showFlames ?? true;
+    this.fireLightScale = opts.fireLightScale ?? 0.25;
+    this.flameAtlas = opts.flameAtlas ?? null;
     this.seed = opts.seed ?? 7;
     this.tex = opts.texture;
 
     this.sheetMesh = new THREE.Mesh();
     this.sheetMesh.castShadow = true;
-    this.sheetMesh.receiveShadow = true;
+    // Avoid diagonal self-shadow acne triangles on thin deforming paper; sheet still casts holes onto wall behind.
+    this.sheetMesh.receiveShadow = false;
     this.group.add(this.sheetMesh);
     this.group.add(this.flameGroup);
     this.group.add(this.smokeGroup);
     this.group.add(this.scrapGroup);
 
-    // Measured point light positioned dynamically from the active burning cells (tight falloff so far paper stays dark).
-    this.fireLight = new THREE.PointLight(0xff8c2a, 0, Math.max(this.widthM, this.heightM) * 2.2, 2);
+    // Weak local point light positioned from active burning cells (`fireLightScale = 0` turns it off completely).
+    this.fireLight = new THREE.PointLight(0xff9442, 0, Math.max(this.widthM, this.heightM) * 1.4, 2);
     this.group.add(this.fireLight);
 
     this.scrapGeo = new THREE.PlaneGeometry(1, 1, 2, 2);
-    this.scrapMat = new THREE.MeshStandardNodeMaterial({
-      color: 0x110e0c,
-      emissive: 0xd93808,
-      emissiveIntensity: 0.75,
-      roughness: 0.96,
-      side: THREE.DoubleSide,
-    });
+    this.scrapMatInfo = createScrapMaterial();
+    this.scrapMat = this.scrapMatInfo.material;
     for (let i = 0; i < 16; i++) {
       const m = new THREE.Mesh(this.scrapGeo, this.scrapMat);
       m.visible = false;
@@ -152,8 +160,6 @@ export class BurningSheet {
       this.scrapMeshes.push(m);
     }
 
-    this.flameUniforms = createFlameSkinMaterial();
-    this.flameUniforms.darkMode.value = this.darkMode;
     this.smokeUniforms = createSmokeRibbonMaterial();
 
     this.rebuildResources();
@@ -168,30 +174,42 @@ export class BurningSheet {
   }
 
   private buildFlameShells(): void {
-    for (const m of this.flameShells) {
-      m.geometry.dispose();
-      this.flameGroup.remove(m);
+    for (const s of this.flameSprites) {
+      s.mesh.geometry.dispose();
+      s.u.material.dispose();
+      this.flameGroup.remove(s.mesh);
     }
-    this.flameShells.length = 0;
-    const count = this.tier === 'phone' ? 3 : 6;
-    const geo = new THREE.PlaneGeometry(1, 1, 10, 14);
-    // Curve each shell gently so edge-on folded flame silhouettes glow around any view angle.
-    const pos = geo.getAttribute('position') as THREE.BufferAttribute;
-    for (let i = 0; i < pos.count; i++) {
-      const x = pos.getX(i);
-      const y = pos.getY(i) + 0.5; // shift pivot to bottom edge (0..1)
-      pos.setY(i, y);
-      pos.setZ(i, Math.sin(x * Math.PI * 1.4) * 0.14);
-    }
-    geo.computeVertexNormals();
+    this.flameSprites.length = 0;
+    if (!this.flameAtlas) return;
+    const count = this.tier === 'phone' ? 5 : 8;
     for (let i = 0; i < count; i++) {
-      const m = new THREE.Mesh(geo, this.flameUniforms.material);
-      const angle = (i / count) * Math.PI;
-      m.rotation.y = angle;
+      const geo = new THREE.PlaneGeometry(1, 1);
+      geo.translate(0, 0.44, 0); // anchor flame root right on the burning edge!
+      const phase = (i * 0.37) % 1;
+      const u = createFlipbookFlameMaterial(this.flameAtlas, phase, 26 + (i % 3) * 4, i % 2 === 1);
+      const m = new THREE.Mesh(geo, u.material);
       m.visible = false;
       m.renderOrder = 10 + i;
       this.flameGroup.add(m);
-      this.flameShells.push(m);
+      this.flameSprites.push({ mesh: m, u, phase });
+    }
+  }
+
+  setFlameAtlas(atlas: THREE.Texture | null): void {
+    this.flameAtlas = atlas;
+    this.buildFlameShells();
+  }
+
+  setShowFlames(on: boolean): void {
+    this.showFlames = on;
+    if (!on) for (const s of this.flameSprites) s.mesh.visible = false;
+  }
+
+  setFireLightScale(scale: number): void {
+    this.fireLightScale = Math.max(0, scale);
+    if (this.fireLightScale === 0) {
+      this.matInfo.lightPower.value = 0;
+      this.fireLight.intensity = 0;
     }
   }
 
@@ -400,12 +418,10 @@ export class BurningSheet {
 
   setDarkMode(dark: number): void {
     this.darkMode = dark;
-    this.flameUniforms.darkMode.value = dark;
   }
 
   setWind(w: number): void {
     this.wind = w;
-    this.flameUniforms.wind.value = w;
   }
 
   setPreset(presetId: BurnPresetId, texture?: THREE.Texture): void {
@@ -435,7 +451,7 @@ export class BurningSheet {
     const stepDt = Math.min(0.05, Math.max(0.001, dt));
     this.simTime += stepDt;
     this.matInfo.time.value = this.simTime;
-    this.flameUniforms.time.value = this.simTime;
+    this.scrapMatInfo.time.value = this.simTime;
     this.smokeUniforms.time.value = this.simTime;
 
     if (this.worker) {
@@ -499,44 +515,59 @@ export class BurningSheet {
     }
     const refArea = Math.max(0.01, this.widthM * this.heightM);
     const normPow = Math.min(1.4, (totalPow / refArea) * 16.0);
-    if (totalPow > 0) {
+    if (totalPow > 0 && this.fireLightScale > 0) {
       const lx = wx / totalPow;
       const ly = wy / totalPow;
-      const lz = Math.min(this.widthM, this.heightM) * 0.24;
+      const lz = Math.min(this.widthM, this.heightM) * 0.20;
       this.matInfo.lightPos.value.set(lx, ly, lz);
-      this.matInfo.lightPower.value = normPow * refArea * 0.85;
+      this.matInfo.lightPower.value = normPow * refArea * 0.55 * this.fireLightScale;
       this.fireLight.position.set(lx, ly, lz);
-      this.fireLight.intensity = normPow * Math.max(0.08, Math.min(this.widthM, this.heightM) * 0.62);
+      this.fireLight.intensity = normPow * Math.max(0.04, Math.min(this.widthM, this.heightM) * 0.36) * this.fireLightScale;
+    } else if (this.fireLightScale <= 0) {
+      this.matInfo.lightPower.value = 0;
+      this.fireLight.intensity = 0;
     } else {
       this.matInfo.lightPower.value *= 0.85;
       this.fireLight.intensity *= 0.85;
     }
 
-    // Update folded flame skin shells to stand clearly taller than the active burning edge.
-    const flameVisible = this.hot && normPow > 0.02;
-    const activeW = Math.max(this.widthM * 0.15, (this.flameMaxX - this.flameMinX) * 0.86 + this.widthM * 0.08);
-    const activeH = Math.max(activeW * 1.25, (this.flameMaxY - this.flameMinY) * 1.0 + this.heightM * 0.25) * this.preset.flameScale;
-    this.flameUniforms.intensity.value = Math.min(1.05, normPow * 0.9 + (this.lit ? 0.12 : 0));
-    for (let i = 0; i < this.flameShells.length; i++) {
-      const m = this.flameShells[i];
-      m.visible = flameVisible;
-      if (!flameVisible) continue;
-      m.position.set(this.flameCenterX, this.flameMinY - this.heightM * 0.015, 0.018 * Math.min(this.widthM, this.heightM));
-      m.scale.set(activeW * (0.86 + (i % 2) * 0.20), activeH * (0.90 + (i % 3) * 0.12), activeW);
+    // Place small 8×8 fire-flipbook sprites directly along active burning edge blocks (height follows block power).
+    const activeBlocks = this.blocks
+      .filter((b) => b.power > 0)
+      .sort((a, b) => b.power - a.power);
+    const flameVisible = this.showFlames && this.hot && activeBlocks.length > 0 && this.flameSprites.length > 0;
+    const minSide = Math.min(this.widthM, this.heightM);
+    for (let i = 0; i < this.flameSprites.length; i++) {
+      const s = this.flameSprites[i];
+      s.u.time.value = this.simTime;
+      const blk = flameVisible ? activeBlocks[i] : undefined;
+      s.mesh.visible = !!blk;
+      if (!blk) continue;
+      const share = Math.min(1.25, Math.max(0.32, Math.sqrt((blk.power / refArea) * 42.0)));
+      const wM = minSide * (0.14 + 0.10 * share);
+      const hM = wM * (1.15 + 0.55 * share) * this.preset.flameScale;
+      s.mesh.position.set(
+        blk.u * this.widthM,
+        blk.v * this.heightM,
+        0.012 * minSide + (i % 3) * 0.004 * minSide,
+      );
+      s.mesh.rotation.z = -this.wind * 0.25 + Math.sin(this.simTime * 5.0 + i * 2.1) * 0.08;
+      s.mesh.scale.set(wM, hM, 1);
+      s.u.intensity.value = Math.min(0.95, 0.55 + share * 0.4);
     }
 
-    // Update wispy folded smoke ribbons anchored to glowing char spots.
-    const smokeH = this.heightM * 0.65;
-    const smokeW = this.widthM * 0.14;
-    this.smokeUniforms.opacity.value = this.preset.smokeDensity * 0.42;
-    this.smokeUniforms.fireGlow.value = Math.min(1, normPow * 1.2);
+    // Smoke ribbons only visible when flames are active (keeps Step 1 neutral check completely clear).
+    const smokeH = this.heightM * 0.52;
+    const smokeW = this.widthM * 0.12;
+    this.smokeUniforms.opacity.value = this.showFlames ? this.preset.smokeDensity * 0.28 : 0;
+    this.smokeUniforms.fireGlow.value = this.fireLightScale > 0 ? Math.min(0.45, normPow * 0.5 * this.fireLightScale) : 0;
     for (let i = 0; i < this.smokeRibbons.length; i++) {
       const m = this.smokeRibbons[i];
       const sp = this.spots[i];
-      m.visible = !!sp && this.hot;
+      m.visible = this.showFlames && !!sp && this.hot;
       if (!m.visible || !sp) continue;
-      m.position.set(sp.x, sp.y, 0.02 * Math.min(this.widthM, this.heightM));
-      m.scale.set(smokeW, smokeH * (0.75 + (i % 3) * 0.18), smokeW);
+      m.position.set(sp.x, sp.y, 0.02 * minSide);
+      m.scale.set(smokeW, smokeH * (0.7 + (i % 3) * 0.16), smokeW);
     }
 
     // Update falling detached burning scraps.
@@ -577,9 +608,11 @@ export class BurningSheet {
     this.sheetMesh.geometry.dispose();
     this.scrapGeo.dispose();
     this.scrapMat.dispose();
-    this.flameUniforms.material.dispose();
     this.smokeUniforms.material.dispose();
-    for (const m of this.flameShells) m.geometry.dispose();
+    for (const s of this.flameSprites) {
+      s.mesh.geometry.dispose();
+      s.u.material.dispose();
+    }
     for (const m of this.smokeRibbons) m.geometry.dispose();
     // Avoid unused warning on exported constant
     void PLUME_BLOCK;
