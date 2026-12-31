@@ -4,6 +4,27 @@ import { smooth, type Surface } from './mesh';
 // Offsets in mm, scales about the eye line. Keep each difference local:
 // changing the jaw should not also move the temples or the shoulders.
 export const people = {
+  sienna: {
+    width: 1.093, jaw: 0.098, chin: 0.04, eye: -0.22, brow: 3.5, cheek: 4,
+    bridge: -6, nose: 0.45, neck: 1.28, shoulders: 1.21, headSize: 1.065,
+    depth: 1.28, height: 1.013, hips: 1.13,
+    skin: 0x814b32, hair: 0x261f1d, brows: 0x37251d,
+    iris: ['#48291b', '#362218', '#241616'],
+  },
+  petrol: {
+    width: 1.074, jaw: 0.052, chin: -0.036, eye: -0.25, brow: -2, cheek: 5,
+    bridge: -5, nose: 0.14, neck: 1.09, shoulders: 1.05, headSize: 1.035,
+    depth: 1.2, height: 0.919, hips: 1.19,
+    skin: 0xd29775, hair: 0xb6aea0, brows: 0x5c4737,
+    iris: ['#613d29', '#422319', '#261910'],
+  },
+  cornflower: {
+    width: 0.992, jaw: -0.032, chin: 0.058, eye: -0.151, brow: 4, cheek: 3,
+    bridge: 6, nose: 0.015, neck: 1.01, shoulders: 1.057, headSize: 1.055,
+    depth: 1.034, height: 1.086, hips: 1.003,
+    skin: 0xb4734d, hair: 0x281d17, brows: 0x2f1e18,
+    iris: ['#634029', '#452719', '#211310'],
+  },
   brick: {
     width: 1.09,
     jaw: 0.13,
@@ -83,6 +104,22 @@ export function fitPoint(point: T.Vector3, id: Adult) {
     point.x *= 1 - 0.05 * smooth(y, 0, 43) + 0.102 * smooth(y, 27, 104);
     point.y -= 0.008 * smooth(y, 22, 119);
   }
+  // Work around the eye line, so the eyelid, iris and brow rigs stay
+  // registered with the animated face under the same deformation.
+  if (id === 'sienna') {
+    point.x *= 1 + 0.046 * bell((y + 46) / 28);
+    point.z += 0.009 * under * front + 0.004 * bell((y + 60) / 13) * front;
+    point.y -= 0.004 * smooth(y, 26, 120);
+  } else if (id === 'petrol') {
+    const fullness = bell((y + 47) / 39);
+    point.x *= 1 + 0.06 * fullness;
+    point.z += front * (0.007 * fullness - 0.004 * orbit * bell(y / 16));
+    point.y += 0.003 * bell((Math.abs(x) - 31) / 10) * bell((y + 73) / 9) * front;
+  } else if (id === 'cornflower') {
+    point.z += front * (0.007 * bell((y + 17) / 22) * bell(x / 12) -
+      0.005 * bell((y + 52) / 13) * orbit);
+    point.x *= 1 + 0.048 * bell((y + 23) / 20) - 0.05 * bell((y + 59) / 20);
+  }
   point.y *= 1 + a.chin * smooth(-y, 0, 81) + a.eye * orbit * bell(y / 13);
   point.z +=
     0.001 *
@@ -107,6 +144,16 @@ export function fitPiece(piece: ReturnType<Surface['build']>, id: Adult, street:
         geo.attributes.uv.setXY(i, (760 + 760 * u) / 1536, 1 - Math.min(1008, 790 - 980 * v.p.y) / 1024);
       }
       const collar = 1 - smooth(-v.p.y, 0.13, 0.29);
+      if (top && id === 'petrol') {
+        const waist = bell((v.p.y + 0.456) / 0.159) * (1 - (v.arm ?? 0));
+        v.p.x *= 1 + waist * 0.28;
+        v.p.z += 0.033 * waist * smooth(v.p.z, 0, 0.09);
+      }
+      if (top && (id === 'sienna' || id === 'cornflower')) {
+        const drape = bell((v.p.y + 0.466) / 0.19) * (1 - (v.arm ?? 0));
+        v.p.x *= 1 + drape * (id === 'sienna' ? 0.23 : 0.14);
+        v.p.z *= 1 + drape * 0.15;
+      }
       // During walks the skeleton group supplies the shoulder scale.
       const w = street ? 1 : a.shoulders,
         d = street ? 1 : a.depth;

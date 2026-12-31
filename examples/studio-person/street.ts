@@ -1,3 +1,4 @@
+import { wardrobe } from './wardrobe';
 import { createShelfMaterial } from '../../src/experimental/materialsShelf/shelfMaterial';
 import { getMaterialRecipe } from '../../src/experimental/materialsShelf/recipes';
 import { createFabricMaterial } from '../../src/experimental/cloth/fabricMaterial';
@@ -207,6 +208,7 @@ function trousers(g: Surface, weights: Weight[], high: boolean) {
 // lose the small folds, seams and separate fingers at street distances.
 function clothing(level: number, id?: Adult, outfit: OutfitPreset = 'default') {
   const adult = id && people[id];
+  const look = outfit === 'default' && (id === 'sienna' || id === 'petrol' || id === 'cornflower') ? wardrobe[id] : undefined;
   const skin = adult?.skin ?? peach;
   const high = level === 0,
     near = level < 2,
@@ -227,7 +229,8 @@ function clothing(level: number, id?: Adult, outfit: OutfitPreset = 'default') {
         // Taper the fingers about the wrist, darken each crease and warm the knuckles.
         const scale = hand ? lerp(0.89, 1, smooth(h, 781, 845)) : 1;
         const knuckle = hand && (h === 748 || h === 728 || h === 774);
-        const shade = hand && !adult ? (knuckle ? 0xbb775c : 0xc9896b) : tint === peach ? skin : tint;
+        const cloth = look && tint === blue ? look.trousers : look && tint === pine ? look.top : tint;
+        const shade = hand && !adult ? (knuckle ? 0xbb775c : 0xc9896b) : tint === peach ? skin : cloth;
         const light = hand ? 0.89 + 0.17 * Math.sin(a) - 0.08 * Math.cos(a) : 0.92 - 0.08 * Math.cos(a);
         return {
           p: new T.Vector3(
@@ -302,7 +305,7 @@ function clothing(level: number, id?: Adult, outfit: OutfitPreset = 'default') {
         [26, 55, 133, 83, 63, 0xbc9463],
         [4, 54, 131, 83, 63, gum],
         [2, 1, 1, 83, 62, gum],
-      ].map(([y, w, d, x, z, t]) => [y * 0.95, w * 0.819, d * 0.837, x, z * 0.837, t] as Ring),
+      ].map(([y, w, d, x, z, t]) => [y * 0.95, w * 0.819, d * 0.837, x, z * 0.837, look ? (y < 28 ? look.sole : look.shoes) : t] as Ring),
       fixed(foot),
     );
     const hand: HumanoidBone = s === 'L' ? 'handL' : 'handR';
@@ -352,7 +355,7 @@ function clothing(level: number, id?: Adult, outfit: OutfitPreset = 'default') {
         high ? 14 : 4,
         true,
       );
-      for (let l = 0; l < (high ? 6 : 0); l++) {
+      for (let l = 0; l < (high && id !== 'petrol' ? 6 : 0); l++) {
         g.grid(4, 2, (u, v) => {
           weights.push([foot, foot, 0]);
           const y = 94 - l * 7 + (high ? 0 : -l * 3);
@@ -362,7 +365,7 @@ function clothing(level: number, id?: Adult, outfit: OutfitPreset = 'default') {
               y * 0.95 - 7 * v + Math.sin(Math.PI * u) * 7,
               (85 + l * (high ? 11.7 : 16.2) + v * 6) * 0.93,
             ).multiplyScalar(0.001),
-            color: new T.Color(v === 0 ? 0xa58a67 : 0xfff9e7),
+            color: new T.Color(look === wardrobe.sienna ? 0x38251d : v === 0 ? 0xa58a67 : 0xfff9e7),
           };
         });
       }
@@ -428,7 +431,7 @@ function clothing(level: number, id?: Adult, outfit: OutfitPreset = 'default') {
       return {
         p: new T.Vector3(
           Math.sin(angle) * 106 * f,
-          1704 - v * (id === 'brick' ? 126 : 253),
+          1704 - v * (id === 'brick' || id === 'sienna' ? 126 : id === 'petrol' || id === 'cornflower' ? 185 : 253),
           Math.cos(angle) * 123 * f - 12,
         ).multiplyScalar(0.001),
         color: new T.Color(dark),
@@ -474,9 +477,9 @@ function clothing(level: number, id?: Adult, outfit: OutfitPreset = 'default') {
               ...getMaterialRecipe('denim'),
               tileMeters: 0.032,
               relief: 0.07,
-              baseColor: blue,
-              altColor: 0x40526a,
-              accentColor: 0x101a26,
+              baseColor: look?.trousers ?? blue,
+              altColor: look ? new T.Color(look.trousers).multiplyScalar(1.3).getHex() : 0x40526a,
+              accentColor: look ? new T.Color(look.trousers).multiplyScalar(0.6).getHex() : 0x101a26,
               sheen: 0.13,
             }).material;
     if (outfit === 'default') trousersMat.vertexColors = true;
@@ -490,6 +493,9 @@ function clothing(level: number, id?: Adult, outfit: OutfitPreset = 'default') {
 const posture = {
   // Spine pitch, shoulder turn, shoulder drop, chin, relaxed arm spread,
   // and elbow bends (degrees, left then right).
+  sienna: [1.6, -2, 1, 0.8, 6, 6, 5],
+  petrol: [3, 2.3, 0.9, -2, 6.7, 8, 9],
+  cornflower: [-1, 6.1, -2, -0.6, 2.2, 4, 11],
   brick: [2, -6, 2, 2, 4, 5, 3],
   sage: [7, 4, -1, -6, 2.5, 17, 11],
   indigo: [-2, 9, 4, -1, 3, 2, 15],

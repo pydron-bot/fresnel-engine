@@ -39,7 +39,7 @@ picker.value = url.searchParams.get('person') ?? '';
 if (picker.selectedIndex < 0) picker.selectedIndex = 0;
 const id = picker.value as Adult | '';
 const adult = id ? people[id] : undefined;
-const atlases = import.meta.glob<string>(['./brick.jpg', './indigo.jpg', './sage.jpg'], {
+const atlases = import.meta.glob<string>(['./brick.jpg', './indigo.jpg', './sage.jpg', './sienna.jpg', './petrol.jpg', './cornflower.jpg'], {
   query: '?url',
   import: 'default',
 });
@@ -59,6 +59,7 @@ bareButton.onclick = () => {
 const live = document.querySelector<HTMLButtonElement>('#live')!;
 const closeSkin = new Map<boolean, StudioSkinHandle>();
 function create(phone: boolean, street = false, outfit: OutfitPreset = 'default') {
+  const cropped = id === 'brick' || id === 'sienna';
   const ocular = eyes(phone, adult?.iris, adult?.brows);
   const skin = face(phone, street);
   // Reserve the close skin shader for portrait distances. The walking
@@ -68,17 +69,18 @@ function create(phone: boolean, street = false, outfit: OutfitPreset = 'default'
     : createStudioSkinMaterial(atlas, {
         phone,
         delight: 0,
-        relief: id === 'sage' ? 0.88 : 0.65,
-        crease: id === 'sage' ? 1.2 : 0,
+        relief: id === 'sage' || id === 'petrol' ? 0.88 : 0.65,
+        crease: id === 'sage' ? 1.2 : id === 'petrol' ? 0.65 : 0,
       });
   const head = skin.build(handle?.material ?? complexion(atlas), 'Face');
   const pieces = [
     head,
     ocular.eyes,
     smile(ocular.lashes, phone),
-    ...dress(atlas, phone, street, id === 'brick', outfit),
-    id === 'brick' ? crop(phone, people.brick.hair) : hair(phone, street, adult?.hair),
-    roots(phone, adult?.brows, id !== 'brick'),
+    ...dress(atlas, phone, street, cropped || id === 'cornflower', outfit, outfit === 'default' && (id === 'sienna' || id === 'petrol' || id === 'cornflower') ? id : undefined),
+    cropped ? crop(phone, people[id].hair, id === 'sienna') : hair(phone, street, adult?.hair,
+      id === 'petrol' ? 'silver' : id === 'cornflower' ? 'curl' : 'bob'),
+    roots(phone, adult?.brows, !cropped),
   ];
   if (id) for (const part of pieces) fitPiece(part, id, street);
   if (handle) {

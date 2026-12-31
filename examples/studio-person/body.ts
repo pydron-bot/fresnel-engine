@@ -1,3 +1,4 @@
+import { outerwear, type Look } from './wardrobe';
 import { createShelfMaterial } from '../../src/experimental/materialsShelf/shelfMaterial';
 import { getMaterialRecipe } from '../../src/experimental/materialsShelf/recipes';
 import { createFabricMaterial } from '../../src/experimental/cloth/fabricMaterial';
@@ -7,7 +8,7 @@ import { Surface, xyz, smooth, lerp, curve, canvasMap } from './mesh';
 
 export type OutfitPreset = 'default' | 'wool' | 'jersey';
 
-export function dress(atlas: T.Texture, phone: boolean, street = false, straight = false, outfit: OutfitPreset = 'default') {
+export function dress(atlas: T.Texture, phone: boolean, street = false, straight = false, outfit: OutfitPreset = 'default', look?: Look) {
   const neck = new Surface(),
     top = new Surface();
   const rings = phone ? 18 : 76;
@@ -34,7 +35,7 @@ export function dress(atlas: T.Texture, phone: boolean, street = false, straight
     };
   });
   const base = neck.build(complexion(atlas, true), 'Neck');
-  const fabric = street
+  const fabric = street || look
     ? null
     : canvasMap(128, 128, (c) => {
         c.fillStyle = '#fcfcfc';
@@ -144,6 +145,16 @@ export function dress(atlas: T.Texture, phone: boolean, street = false, straight
       Math.sin(x * 0.053 + v * 4) * smooth(y, 1460, 1860) * 6 +
       Math.sin(a * 29 + (2 * y) / 100) * Math.exp(-(((y - 1130) / 124) ** 2)) * 2;
     const z = 1170 - (d + fold) * f - (straight ? 4 : 51) * Math.exp(-(((y - 1360) / 173) ** 2)) * Math.max(f, 0);
+    if (look) {
+      const waist = smooth(y, 1280, 1630);
+      const edge = look === 'sienna' ? 14 * Math.exp(-(((Math.abs(u - 0.5) - 0.05) / 0.028) ** 2)) : 0;
+      const ruffle = waist * (7 * Math.sin(0.037 * y + 4 * a) + 5 * Math.cos(0.022 * y - 6 * a));
+      return {
+        p: xyz(x, y, z - edge - f * ruffle),
+        uv: [u, 1 - (y - 870) / 1650],
+        color: new T.Color().setScalar((j < 4 ? 0.72 : 1) * (1 + 0.013 * ruffle)),
+      };
+    }
     const color = new T.Color(j < 3 ? 0x244640 : j === 3 ? 0x162f28 : 0x31584f).multiplyScalar(0.78 + 0.22 * f);
     if (street) {
       const pinch = (line: number, width = 36) =>
@@ -267,8 +278,8 @@ export function dress(atlas: T.Texture, phone: boolean, street = false, straight
         return {
           p,
           arm: smooth(j, 0, 4),
-          uv: [u * 2, 1 - v * 3],
-          color: street
+          uv: look ? [0.02 + u * 0.21, 1 - v] : [u * 2, 1 - v * 3],
+          color: street || look
             ? new T.Color().setScalar((j === 0 ? 0.68 : y >= 2770 ? 0.76 : 1) * (1 + crease * 0.013))
             : new T.Color(0x31584f).multiplyScalar(
                 (j === 0 ? 0.62 : j >= 15 ? 0.74 : 0.93) - 0.17 * Math.sin(a) + 0.15 * Math.cos(a),
@@ -278,8 +289,9 @@ export function dress(atlas: T.Texture, phone: boolean, street = false, straight
       sign < 0,
     );
   }
-  const shirt: T.Material =
-    outfit === 'wool'
+  const shirt: T.Material = look
+    ? new T.MeshStandardMaterial({ map: outerwear(look, phone), vertexColors: true, side: T.DoubleSide, roughness: 0.89 })
+    : outfit === 'wool'
       ? createFabricMaterial({ color: 0x3b4840, accentColor: 0x26312a, weave: 'coating', uvScale: 8, seams: false })
       : outfit === 'jersey'
         ? createFabricMaterial({ color: 0x2b4e44, accentColor: 0x1b332c, weave: 'knit', uvScale: 10, seams: false })

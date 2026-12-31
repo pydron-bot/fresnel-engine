@@ -64,8 +64,30 @@ function chestnut(tint?: number) {
   return map;
 }
 
-export function hair(phone: boolean, street = false, tint?: number) {
+export function hair(phone: boolean, street = false, tint?: number, style: 'bob' | 'silver' | 'curl' = 'bob') {
   const locks = new Surface();
+  // Lift the ends behind the ear and roll them in towards the nape.
+  // The young man's curls fall forward across his forehead instead.
+  function cut(t: T.Vector3, phase: number) {
+    if (style === 'bob') return t;
+    const curl = style === 'curl';
+    const low = smooth(-t.y, -0.067, 0.142);
+    const front = smooth(t.z, -0.015, 0.068);
+    const wave = 41 * t.y + phase;
+    const side = Math.tanh(t.x * 40);
+    t.y += low * (0.041 + 0.06 * front);
+    if (curl) {
+      t.x += 0.011 * Math.sin(wave * 1.9) + side * 0.006;
+      t.z += 0.013 * Math.cos(wave * 2.1);
+      t.y += 0.014 * Math.sin(phase + t.z * 71) + 0.011;
+    } else {
+      t.x += 0.004 * Math.sin(wave) + 0.009 * smooth(t.y, 0.032, 0.118);
+      t.z += 0.006 * Math.sin(phase + t.y * 30);
+    }
+    t.x *= 1 - 0.19 * low;
+    t.z -= low * front * 0.052;
+    return t;
+  }
   const seams: [number, number][] = [];
   let index = 0;
   function lock(path: number[][], w: number, h: number, light: number, twist: number, fly = false) {
@@ -108,7 +130,7 @@ export function hair(phone: boolean, street = false, tint?: number) {
       t.z += bend * 0.007 * Math.cos(wave + phase);
       t.x += end * (0.007 * Math.sin(phase) + 0.002 * outer);
       t.y += end * (0.007 * Math.cos(phase) + 0.006);
-      return t;
+      return cut(t, phase);
     }
     function strand(u: number, v: number, j: number, extra = 0) {
       const t = center(v);
@@ -162,7 +184,7 @@ export function hair(phone: boolean, street = false, tint?: number) {
     const x = (rx + ripple) * Math.sin(angle);
     const z = 1172 + (rz + ripple) * Math.cos(angle);
     return {
-      p: xyz(x, y + 15 * Math.sin(29 * u) * v, z),
+      p: cut(xyz(x, y + 15 * Math.sin(29 * u) * v, z), 0),
       color: new T.Color().setScalar(0.34),
       uv: [u * 2, 1 - v * 0.9],
     };
@@ -451,8 +473,9 @@ export function hair(phone: boolean, street = false, tint?: number) {
   );
   // Eight shorter surface waves turn back into the eleven deeper
   // ones. Offset the crests so there is no level shelf across the back.
-  for (let i = 0; i < 8; i++) {
-    const a = (i - 3.5) * 0.45;
+  const count = style === 'bob' ? 8 : 3;
+  for (let i = 0; i < count; i++) {
+    const a = (i / (count - 1) - 0.5) * 3.15;
     const phase = i * 2.4;
     function ring(y: number, radius: number, drift: number) {
       const b = a + drift + 0.08 * Math.sin(phase);
@@ -469,6 +492,18 @@ export function hair(phone: boolean, street = false, tint?: number) {
       ring(804 + 60 * Math.cos(phase), 307 + 38 * Math.cos(phase), 0.13),
     ], 30 + 7 * Math.sin(phase), 24, 0.95 + 0.16 * Math.cos(phase), 1.4, true);
   }
+  if (style !== 'bob') {
+    // A few front locks break the part. Their roots sit below the crown.
+    for (let k = 0; k < 5; k++) {
+      const x = (k - 2) * 69;
+      const curled = style === 'curl';
+      lock([
+        [x, 90, 1020], [x + 15, 49, 955], [x - 60, 92, 850],
+        [x - 43, 155, 801], [x + 32, 211, 812],
+        [x + (curled ? 49 : -60), curled ? 300 + 44 * Math.sin(k * 4) : 158 + k * 13, 837],
+      ], 31, 28, 1.15 + 0.29 * Math.cos(k), 1.6, true);
+    }
+  }
   // Fine escape strands catch sky light between the part and temple.
   // They stay in the same mesh and use the same wind displacement as the locks.
   for (const s of [-1, 1]) {
@@ -479,7 +514,7 @@ export function hair(phone: boolean, street = false, tint?: number) {
       xyz(s * 298, 641, 1058),
     ]);
     locks.grid(1, phone ? 10 : 30, (u, v) => {
-      const p = arch.getPoint(v);
+      const p = cut(arch.getPoint(v), s);
       p.x += (u - 0.5) * (street ? 0.0022 : 0.001) * (1 - v * v);
       return { p, uv: [0.32 + u * 0.008, 1 - v], color: new T.Color().setScalar(1.44) };
     });
@@ -682,7 +717,7 @@ export function roots(phone: boolean, tint = 0x563521, part = true) {
 
 // A close cut follows the same transverse sections as the scalp. Short
 // stippled curls cover the crown without carrying the bob's long locks.
-export function crop(phone: boolean, tint: number) {
+export function crop(phone: boolean, tint: number, silver = false) {
   const cap = new Surface();
   let seed = 67;
   const rand = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
@@ -739,7 +774,7 @@ export function crop(phone: boolean, tint: number) {
     ctx.fillStyle = '#' + tint.toString(16).padStart(6, '0');
     ctx.fillRect(0, 0, 512, 512);
     for (let i = 0; i < 33000; i++) {
-      ctx.strokeStyle = i % 7 ? '#08060690' : '#ac958b49';
+      ctx.strokeStyle = silver && i % 4 === 0 ? '#afada248' : i % 7 ? '#08060690' : '#ac958b49';
       ctx.beginPath();
       ctx.arc(512 * rand(), 512 * rand(), 1 + rand() * 2, rand() * 6, rand() * 6);
       ctx.stroke();

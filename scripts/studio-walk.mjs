@@ -50,7 +50,7 @@ try {
         const { channels } = await sharp(png).stats();
         assert.ok(channels[0].stdev > 5, key + ' ' + name + ' blank');
         if (name === 'portrait') portrait = png;
-        if (name === 'wind') assert.ok(!portrait.equals(png), key + ' hair never moved');
+        if (name === 'wind') assert.equal(portrait.equals(png), id === 'brick' || id === 'sienna', key + ' wind response');
         if (name === 'reset') assert.ok(portrait.equals(png), key + ' hair drifted at rest');
         if (out) writeFileSync(out + '/' + key + '-' + name + '.png', png);
       }

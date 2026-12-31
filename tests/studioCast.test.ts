@@ -83,7 +83,7 @@ it('varies the resting shoulders and elbows without changing the gait or leaking
     expect(run.foot).toEqual(base.run.foot);
   }
   for (const key of ['chest', 'arm'] as const) {
-    expect(new Set(bodies.map((b) => b.idle[key].join(','))).size).toBe(3);
+    expect(new Set(bodies.map((b) => b.idle[key].join(','))).size).toBe(bodies.length);
   }
   expect(sample()).toEqual(base);
 });
