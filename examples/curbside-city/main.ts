@@ -207,15 +207,17 @@ let going = 0;
 /** The old map goes, a little each frame. */
 async function retire(old: Running): Promise<void> {
   going++;
+  // (Kept out of the new session's records: should they go on to a third place meanwhile, this still ends.)
+  const pacer = scope.keep(new FramePacer({ share: 0.2, minMs: 2, maxMs: 8, onStep: (ms) => now?.pipeline.perf.noteBehind(ms, `${old.map}: let go`) }));
+  const done = letGo(old, pacer);
+  ahead.behind(done, pacer);
   try {
-    await letGo(old);
+    await done;
   } finally {
     going--;
   }
 }
-async function letGo(old: Running): Promise<void> {
-  // (Kept out of the new session's records: should they go on to a third place meanwhile, this still ends.)
-  const pacer = scope.keep(new FramePacer({ share: 0.2, minMs: 2, maxMs: 8, onStep: (ms) => now?.pipeline.perf.noteBehind(ms, `${old.map}: let go`) }));
+async function letGo(old: Running, pacer: FramePacer): Promise<void> {
   await new Promise<void>((r) => scope.outside(() => setTimeout(r, RETIRE_AFTER_MS)));
   await pacer.next();
   await old.session.disposeDetail?.(() => pacer.next());
@@ -374,8 +376,13 @@ async function bootHere(map: string, from: GamePipeline | null, timer?: BootTime
   const session = await booted;
   now = { map, session, pipeline: pipeline! };
   await session.ready;
-  if (!from) scope.outside(() => roadShaders?.idle(() => (switching ? null : now?.map ?? null), () => !!now?.session.resting && !now?.session.onTitle && !ahead.place));
+  if (!from) lookInTheBook();
   picture.playing();
+}
+
+/** From now on, for as long as the page is open: so out here, or it held the first town's pipeline (see {@link create}). */
+function lookInTheBook(): void {
+  scope.outside(() => roadShaders?.idle(() => (switching ? null : now?.map ?? null), () => !!now?.session.resting && !ahead.place, () => !!now?.session.onTitle));
 }
 
 /**
@@ -384,7 +391,10 @@ async function bootHere(map: string, from: GamePipeline | null, timer?: BootTime
  */
 function createPipeline(scene: THREE.Scene, camera: THREE.PerspectiveCamera, bloomStrength: number | undefined, bloomThreshold: boolean | undefined, toneMap: boolean, deferredLight: boolean, movers: boolean, renderer: CurbsidePipelineOptions['renderer']): Promise<GamePipeline> {
   const tier = picture.start();
-  roadShaders?.open(tier);
+  // The shader book (`shaders/phone.json`, ~3.8 MB) is WGSL only (`ShaderAhead.of` returns null on WebGL 2).
+  const mayUseWebGpu = new URLSearchParams(location.search).get('backend') !== 'webgl'
+    && typeof navigator !== 'undefined' && 'gpu' in navigator;
+  if (mayUseWebGpu) roadShaders?.open(tier);
   return GamePipeline.create(scene, camera, {
     tier,
     // Whole frames, not the GPU's share of them: that is what the player sees, and timestamps cost some themselves.

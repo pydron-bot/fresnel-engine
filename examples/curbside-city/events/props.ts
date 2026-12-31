@@ -92,7 +92,7 @@ export class EventProps {
 
   /** A column of water and cloud turning on itself: wide at the sky, narrow at the sea. */
   private spoutMaterial(): THREE.MeshBasicNodeMaterial {
-    const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide });
+    const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true });
     m.name = 'event-spout';
     // How far up it, 0 to 1. `positionLocal` already has the instance's size and place in it, so it bends in metres.
     const t = this.time as N, y = positionGeometry.y as N;

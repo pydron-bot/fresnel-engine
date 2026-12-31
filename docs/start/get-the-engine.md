@@ -38,8 +38,8 @@ The engine is not on npm: `npm install fresnel-engine` finds nothing. Install th
 2. Install it together with three.js. The engine is tested with exactly this version of three.js, and a new one often needs changes in the engine. `-E` stops npm from taking a newer one:
 
 ```sh
-npm install -E ./vendor/fresnel-engine.tgz three@0.186.1
-npm install -D -E typescript @types/three@0.186.0
+npm install -E ./vendor/fresnel-engine.tgz three@0.188.0
+npm install -D -E typescript @types/three@0.188.0
 ```
 
 3. Set the build target in `vite.config.ts`. A new project may not have this file. Then make it, beside `package.json`:

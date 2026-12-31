@@ -1,5 +1,42 @@
 # Changelog
 
+## 9.0.0-rc.112
+
+### Studio: logic without code, and much that the big engines have
+
+**[Studio](https://deeek.org/fresnel-engine/studio/home.html)** (preview)
+- **Logic without code:** connect "when" to "then" with wires, and see them light up while you play. Start with ＋ → Bell walk.
+- **Animation graphs:** which movement follows which, and how softly. Start with ＋ → Park walk.
+- **Screens:** menus, pages and lists for your game, arranged by touch.
+- **Languages:** one table for every text in your game, with plurals, and files to hand to a translator.
+- **Faces:** expressions, looks and a written line on a time line. Silent.
+- **Animal designer:** dogs, cats, horses, cows and deer with bones and four gaits, saved as a GLB.
+- **Before you publish:** a check of the files, and a try in a phone's frame.
+- **Profiler:** record in a game with `?record=1` in its address and see on a time line where a phone lost time.
+- Studio's front page has its designers and editors on top on a phone.
+
+**New to try** (experimental)
+- **[A road between two towns](https://deeek.org/fresnel-engine/features/world-roads/index.html):** five kilometers from Port Sterling to Test Lake, without a loading screen.
+- **[Night drive](https://deeek.org/fresnel-engine/night-drive/index.html):** seven more exits you can take.
+
+**Engine** (experimental, and off until a game asks for it)
+- `npm run asset:pack` makes models smaller for games: the first 15 of Curbside by 17 %.
+- `MotionMatcher` chooses the next step from many movements. Detail that follows speed: load ahead, and draw less finely what rushes past.
+
+**Curbside 0.118.1**
+- On an iPhone the graphics stopped on the way to the third town: the first one was still in memory, whole. A town you leave is let go now, and the next is not begun before that. The same goes for every game that prepares a world with `GamePipeline.fork()`.
+
+**Limits**
+- Nothing here has been tried on a real phone. A graph has three sounds to choose from. Playing together joins only two windows of one browser so far, so it has no page yet. [The whole list of what was asked for](https://github.com/pydron-bot/fresnel-engine/blob/main/docs/roadmap/requested-features.md) says what is still open.
+
+## 9.0.0-rc.111
+
+### No shader on the road, again
+
+- **Curbside 0.118.0**: on an iPhone the way into the next town stood still for up to four seconds at a time. The largest shaders had changed since they were last prepared; they are prepared again, and a release now fails when one is missing. The start of a performance report says how long the start took, and on what.
+- **[Night drive](https://deeek.org/fresnel-engine/night-drive/index.html)** (experimental): a vehicle beside you is there, not only its lights. The steering wheel turns the way you steer. The forest reaches 900 meters on a phone and 1,600 on High, and dissolves into view.
+- Tapping fast on a phone no longer zooms the page, in every game with the engine's `InputManager`, on every feature page, in Studio and in TETHER (0.33.1). New: `stopQuickTapZoom()` for pages without one. Pinching and scrolling stay.
+
 ## 9.0.0-rc.110
 
 ### The night drive shows how far it has loaded

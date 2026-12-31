@@ -248,6 +248,11 @@ jobs:
             run: CURBSIDE_DIST=dist-demo/curbside npm run test:curbside:phone -- --backend=webgl --only=turned-while-loading,thumbs,report,rotation,background,loss
           - name: phone Curbside, from the title
             run: CURBSIDE_DIST=dist-demo/curbside npm run test:curbside:phone -- --backend=webgpu --only=title
+          # What this book lacks, an iPhone compiles on the road, with nothing moving for seconds.
+          - name: the book of shaders fits, 1
+            run: CURBSIDE_DIST=dist-demo/curbside npm run test:curbside:shaders -- --maps=city,sterling,palmera
+          - name: the book of shaders fits, 2
+            run: CURBSIDE_DIST=dist-demo/curbside npm run test:curbside:shaders -- --maps=lowkey,northridge,northpass
           - name: landmarks
             run: npm run test:curbside:landmarks
           - name: regions 1

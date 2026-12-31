@@ -5,7 +5,7 @@
  *  - Player-controlled walking/sprinting/jumping OR idle reactive look-at mode
  *  - Full 17-particle Velocity-Verlet/PBD ragdoll physics with smooth cubic stand-up recovery!
  */
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import type { CollisionWorld, ResolveResult } from './collision';
 import { InterpolatedPose } from './interpolation';
 import { HUMANOID_GRIP_R, HUMANOID_RAGDOLL, HUMANOID_UPPER_BONES, isHumanoidRig, type HumanoidBone } from '../assets/humanoid/rig';
@@ -169,7 +169,7 @@ export class CharacterActor {
   private readonly jointsMesh: THREE.InstancedMesh;
   private readonly torsoMesh: THREE.Mesh;
   private readonly headGroup: THREE.Group;
-  private readonly statusMat: THREE.MeshStandardMaterial;
+  private readonly statusMat: THREE.MeshStandardNodeMaterial;
   // Optional attached skeletal GLB human model (`player.glb`, etc.) with automatic Idle/Walk/Run + Upper-Body Combat clips
   private skinnedRoot: THREE.Object3D | null = null;
   private mixer: THREE.AnimationMixer | null = null;
@@ -242,11 +242,11 @@ export class CharacterActor {
   ) {
     this.position.set(startPos.x, heightAt(startPos.x, startPos.z), startPos.z);
 
-    const suitMat = new THREE.MeshStandardMaterial({ color: 0x2b3c4f, roughness: 0.72, metalness: 0.08 });
-    const jointMat = new THREE.MeshStandardMaterial({ color: 0xcda262, roughness: 0.32, metalness: 0.8 });
-    const skinMat = new THREE.MeshStandardMaterial({ color: 0xdab294, roughness: 0.55, metalness: 0.0 });
-    const visorMat = new THREE.MeshStandardMaterial({ color: 0x0e1824, roughness: 0.08, metalness: 0.9 });
-    this.statusMat = new THREE.MeshStandardMaterial({ color: 0x38d8ff, emissive: 0x38d8ff, emissiveIntensity: 1.8 });
+    const suitMat = new THREE.MeshStandardNodeMaterial({ color: 0x2b3c4f, roughness: 0.72, metalness: 0.08 });
+    const jointMat = new THREE.MeshStandardNodeMaterial({ color: 0xcda262, roughness: 0.32, metalness: 0.8 });
+    const skinMat = new THREE.MeshStandardNodeMaterial({ color: 0xdab294, roughness: 0.55, metalness: 0.0 });
+    const visorMat = new THREE.MeshStandardNodeMaterial({ color: 0x0e1824, roughness: 0.08, metalness: 0.9 });
+    this.statusMat = new THREE.MeshStandardNodeMaterial({ color: 0x38d8ff, emissive: 0x38d8ff, emissiveIntensity: 1.8 });
 
     this.limbsMesh = new THREE.InstancedMesh(new THREE.CapsuleGeometry(1, 1, 5, 10), suitMat, this.LIMBS.length);
     this.limbsMesh.castShadow = true;
@@ -269,7 +269,7 @@ export class CharacterActor {
     const belt = new THREE.Mesh(new THREE.CylinderGeometry(0.148, 0.148, 0.055, 14), visorMat);
     belt.scale.set(1.16, 1.0, 0.74);
     belt.position.set(0, -0.22, 0);
-    const pack = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.30, 0.11), new THREE.MeshStandardMaterial({ color: 0x1b2430, roughness: 0.72 }));
+    const pack = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.30, 0.11), new THREE.MeshStandardNodeMaterial({ color: 0x1b2430, roughness: 0.72 }));
     pack.position.set(0, 0.02, -0.15);
     pack.castShadow = true;
     this.torsoMesh.add(collar, belt, pack);
@@ -281,7 +281,7 @@ export class CharacterActor {
     cranium.castShadow = true;
     const hair = new THREE.Mesh(
       new THREE.SphereGeometry(0.116, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.56),
-      new THREE.MeshStandardMaterial({ color: 0x221b16, roughness: 0.85 }),
+      new THREE.MeshStandardNodeMaterial({ color: 0x221b16, roughness: 0.85 }),
     );
     hair.scale.set(0.92, 1.08, 1.02);
     hair.position.set(0, 0.032, -0.008);
@@ -901,6 +901,9 @@ export class CharacterActor {
     this.oneShotTimer = 0;
     this.handMountCache = null;
     this.skinnedRoot = root;
+    // Detach the procedural capsule mannequin while a GLB character is attached so shader prewarm doesn't compile it.
+    if (root) this.group.remove(this.limbsMesh, this.jointsMesh, this.torsoMesh, this.headGroup);
+    else this.group.add(this.limbsMesh, this.jointsMesh, this.torsoMesh, this.headGroup);
     this.humanoid = null;
     this.humanoidAxis.clear();
     this.ragdollLocal.clear();

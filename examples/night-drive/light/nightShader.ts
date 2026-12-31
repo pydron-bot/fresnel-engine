@@ -14,7 +14,7 @@
 import * as THREE from 'three/webgpu';
 import {
   abs, atan, attribute, clamp, dot, exp, float, Fn, fract, length, Loop, max, min, mix,
-  normalWorld, positionWorld, pow, reflect, screenUV, select, sin, smoothstep, texture, uniform,
+  normalWorld, positionWorld, pow, reflect, screenCoordinate, screenUV, select, sin, smoothstep, texture, uniform,
   uniformArray, uv, vec2, vec3,
 } from 'three/tsl';
 import { beamCandela } from './beams';
@@ -311,12 +311,33 @@ export function makeNightLitMaterial(
  *   - `'grass'`: vertex-colored arching wild verge grass clumps!
  *   - `'card'`: distant Ozark ridge tree-line silhouette wall behind the 3D trees!
  */
+/**
+ * Where a plant is seen, in meters from our car: it dissolves in over `from`, and out over `to`. A dither, so two
+ * models of one tree change places without a jump, and nothing has to be sorted.
+ */
+export interface SeenBetween {
+  readonly from?: readonly [number, number];
+  readonly to?: readonly [number, number];
+}
+
+/** 1 where the pixel stays, 0 where it is left out. */
+function seenBetween(seen: SeenBetween): N {
+  const d = length(positionWorld);
+  const px = screenCoordinate.xy.floor();
+  const noise = fract(fract(px.x.mul(0.06711056).add(px.y.mul(0.00583715))).mul(52.9829189));
+  // Both sides of a change use the same threshold, one the other way round: together they always fill the tree.
+  let keep: N = float(1);
+  if (seen.from) keep = keep.mul(select(smoothstep(seen.from[0], seen.from[1], d).greaterThan(noise), float(1), float(0)));
+  if (seen.to) keep = keep.mul(select(smoothstep(seen.to[0], seen.to[1], d).greaterThan(noise), float(0), float(1)));
+  return keep;
+}
+
 export function makeNightForestMaterial(
   name: string,
   mode: 'tree' | 'undergrowth' | 'grass' | 'card',
   atlasTex: THREE.Texture | null,
   barkTex: THREE.Texture | null,
-  opts?: { tint?: [number, number, number]; alphaCut?: number; backScale?: number },
+  opts?: { tint?: [number, number, number]; alphaCut?: number; backScale?: number; seen?: SeenBetween },
 ): THREE.MeshBasicNodeMaterial {
   const mat = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide });
   mat.name = name;
@@ -366,13 +387,18 @@ export function makeNightForestMaterial(
     return ditherNight(clamp(mix(sum, horizonCol, clamp(fogT, 0.0, 0.88)).mul(uExposure), 0.0, HALF_MAX));
   })();
 
+  let cover: N = null;
   if (mode === 'tree') {
     const fol: N = attribute('aFoliage', 'vec4');
-    const aTex = texture(atlasTex!, uv()).a;
-    mat.opacityNode = select(fol.x.greaterThan(0.5), aTex, float(1.0)) as never;
+    cover = select(fol.x.greaterThan(0.5), texture(atlasTex!, uv()).a, float(1.0));
   } else if (mode !== 'grass') {
-    mat.opacityNode = texture(atlasTex!, uv()).a as never;
+    cover = texture(atlasTex!, uv()).a;
   }
+  if (opts?.seen) {
+    cover = seenBetween(opts.seen).mul(cover ?? 1);
+    if (mode === 'grass') mat.alphaTest = 0.5;
+  }
+  if (cover) mat.opacityNode = cover as never;
   return mat;
 }
 

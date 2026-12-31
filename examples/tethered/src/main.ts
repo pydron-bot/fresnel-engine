@@ -5,6 +5,7 @@ import { detectDevice } from '../../../src/core/quality.ts';
 import { retryFetch } from '../../../src/core/retryFetch.ts';
 import { FirstPicture } from '../../../src/core/firstPicture.ts';
 import { RendererRecovery, recoveryStores, releaseGpu, showRendererLost } from '../../../src/core/rendererRecovery.ts';
+import { stopQuickTapZoom } from '../../../src/input/gestures.ts';
 import { delegateTaps } from '../../../src/ui/tap.ts';
 import { pilotPanel } from './client/quick.ts';
 import { connectTetherRoom } from './client/room.ts';
@@ -784,6 +785,7 @@ if (TOUCH && !params.has('touch')) {
   window.addEventListener('pointermove', follow, { capture: true, passive: true });
 }
 // Every menu and HUD button answers a second thumb while the other is still on the stick or the trigger.
+stopQuickTapZoom();
 delegateTaps(ui);
 input.onTouchPause = pause;
 document.addEventListener('visibilitychange', () => {

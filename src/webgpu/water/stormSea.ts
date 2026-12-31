@@ -82,6 +82,11 @@ export interface StormSeaOptions {
   softShore?: boolean;
   /** Scale on close-up micro-wave ripple facets and sun glitter readability from low viewpoints (default `1`). */
   facetScale?: number;
+  /**
+   * Optional pre-baked coast texture buffers (from a sliced loader) matching `coastResolution`, avoiding a second
+   * synchronous `n × n` pass + `toHalfFloat` conversion in the constructor.
+   */
+  prebakedCoast?: { res: number; coast: Float32Array; half: Uint16Array };
 }
 
 export interface StormSeaMeshOptions {
@@ -424,24 +429,30 @@ export class StormSea {
     this.coastSize = this.uCoastSize.value = opts.coastSize ?? 1400;
     this.res = opts.coastResolution ?? 256;
     const n = this.res;
-    this.coast = new Float32Array(n * n * 2);
-    const half = new Uint16Array(n * n * 4);
-    const cell = this.coastSize / n;
-    for (let j = 0; j < n; j++) {
-      for (let i = 0; i < n; i++) {
-        const x = (i + 0.5) * cell - this.coastSize / 2;
-        const z = (j + 0.5) * cell - this.coastSize / 2;
-        const depth = opts.depthAt ? THREE.MathUtils.clamp(opts.depthAt(x, z), -8, MAX_DEPTH) : MAX_DEPTH;
-        const shelter = opts.shelterAt ? THREE.MathUtils.clamp(opts.shelterAt(x, z), 0, 1) : 1;
-        const collar = opts.collarAt ? THREE.MathUtils.clamp(opts.collarAt(x, z), 0, 1) : 0;
-        const deck = opts.deckMaskAt ? THREE.MathUtils.clamp(opts.deckMaskAt(x, z), 0, 1) : 1;
-        const o = j * n + i;
-        this.coast[o * 2] = depth;
-        this.coast[o * 2 + 1] = shelter;
-        half[o * 4] = THREE.DataUtils.toHalfFloat(depth);
-        half[o * 4 + 1] = THREE.DataUtils.toHalfFloat(shelter);
-        half[o * 4 + 2] = THREE.DataUtils.toHalfFloat(collar);
-        half[o * 4 + 3] = THREE.DataUtils.toHalfFloat(deck);
+    let half: Uint16Array;
+    if (opts.prebakedCoast && opts.prebakedCoast.res === n && opts.prebakedCoast.coast.length === n * n * 2 && opts.prebakedCoast.half.length === n * n * 4) {
+      this.coast = opts.prebakedCoast.coast;
+      half = opts.prebakedCoast.half;
+    } else {
+      this.coast = new Float32Array(n * n * 2);
+      half = new Uint16Array(n * n * 4);
+      const cell = this.coastSize / n;
+      for (let j = 0; j < n; j++) {
+        for (let i = 0; i < n; i++) {
+          const x = (i + 0.5) * cell - this.coastSize / 2;
+          const z = (j + 0.5) * cell - this.coastSize / 2;
+          const depth = opts.depthAt ? THREE.MathUtils.clamp(opts.depthAt(x, z), -8, MAX_DEPTH) : MAX_DEPTH;
+          const shelter = opts.shelterAt ? THREE.MathUtils.clamp(opts.shelterAt(x, z), 0, 1) : 1;
+          const collar = opts.collarAt ? THREE.MathUtils.clamp(opts.collarAt(x, z), 0, 1) : 0;
+          const deck = opts.deckMaskAt ? THREE.MathUtils.clamp(opts.deckMaskAt(x, z), 0, 1) : 1;
+          const o = j * n + i;
+          this.coast[o * 2] = depth;
+          this.coast[o * 2 + 1] = shelter;
+          half[o * 4] = THREE.DataUtils.toHalfFloat(depth);
+          half[o * 4 + 1] = THREE.DataUtils.toHalfFloat(shelter);
+          half[o * 4 + 2] = THREE.DataUtils.toHalfFloat(collar);
+          half[o * 4 + 3] = THREE.DataUtils.toHalfFloat(deck);
+        }
       }
     }
     // Half floats filter linearly everywhere; 32-bit ones need an optional feature on both backends.
@@ -879,6 +890,7 @@ export class StormSea {
     }
     if (this.clipLand) {
       material.side = THREE.DoubleSide;
+      material.forceSinglePass = true;
       const landDrop: N = smoothstep(this.softShore ? -0.65 : -0.2, this.softShore ? -2.0 : -1.2, vDepth).mul(-4.0);
       material.positionNode = positionGeometry.add(offset).add(vec3(0, landDrop, 0));
     } else {

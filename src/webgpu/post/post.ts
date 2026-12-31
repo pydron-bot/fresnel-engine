@@ -267,7 +267,7 @@ function withoutClear<T>(node: T): T {
 }
 
 /** {@link PostOutputOptions.deferredLight}, drawn at half the picture's size each frame. */
-class HalfResLightNode extends THREE.TempNode {
+class HalfResLightNode extends THREE.Node {
   static get type(): string { return 'HalfResLightNode'; }
   private readonly rt: THREE.RenderTarget;
   private readonly mat = new THREE.NodeMaterial();
@@ -320,7 +320,7 @@ class HalfResLightNode extends THREE.TempNode {
   }
 }
 
-class BilateralAoNode extends THREE.TempNode {
+class BilateralAoNode extends THREE.Node {
   static get type(): string { return 'BilateralAoNode'; }
   private readonly rtH: THREE.RenderTarget;
   private readonly rtV: THREE.RenderTarget;
@@ -447,7 +447,7 @@ class BilateralAoNode extends THREE.TempNode {
  * E9: Half-resolution 8-step screen-space contact shadows toward the sun (isolated RenderTarget pass like GodRaysNode:
  * 4× faster, never re-evaluated by downstream nodes, strictly clamped to [0.58, 1.0], uniform WGSL/GLSL control flow).
  */
-class ContactShadowsNode extends THREE.TempNode {
+class ContactShadowsNode extends THREE.Node {
   static get type(): string { return 'ContactShadowsNode'; }
   private readonly rt: THREE.RenderTarget;
   private readonly mat = new THREE.NodeMaterial();
@@ -552,7 +552,7 @@ class ContactShadowsNode extends THREE.TempNode {
  * Runs at W/2×H/2 (~6.7× fewer depth fetches than 40 full-res steps) and skips GPU execution entirely when
  * the sun is off-screen or below the horizon (`uGodStrength <= 0.001`).
  */
-class GodRaysNode extends THREE.TempNode {
+class GodRaysNode extends THREE.Node {
   static get type(): string { return 'GodRaysNode'; }
   private readonly rt: THREE.RenderTarget;
   private readonly mat = new THREE.NodeMaterial();

@@ -988,7 +988,7 @@ export class PropInstancer implements KnockProps {
     for (const [name, size] of [['position', 3], ['normal', 3], ['uv', 2], ['color', 3]] as const) {
       g.setAttribute(name, new THREE.BufferAttribute(new Float32Array(vertices * size), size).setUsage(THREE.DynamicDrawUsage));
     }
-    this.merged = new IndexBatch(g, this.furnitureMat!, vertices);
+    this.merged = new IndexBatch(g, this.furnitureMat!, vertices, Infinity, true);
     this.merged.mesh.name = 'street-furniture';
     this.merged.mesh.receiveShadow = true;
     this.mergedSpheres = new Float32Array(items * 4);

@@ -427,7 +427,7 @@ export function buildExtraLights(world: WorldQuery, scene: THREE.Scene): ExtraLi
 let restirState: N;
 const restirQuad = new THREE.QuadMesh(new THREE.NodeMaterial());
 
-export class RestirDiNode extends THREE.TempNode {
+export class RestirDiNode extends THREE.Node {
   static get type(): string { return 'RestirDiNode'; }
   public readonly prevViewProj = uniform(new THREE.Matrix4());
   private readonly rtResA: THREE.RenderTarget;

@@ -1,6 +1,10 @@
 /** Two worlds on one renderer (`GamePipeline.fork`): what each draws and uploads is its own, and goes with it alone. */
 import { describe, expect, it, vi } from 'vitest';
 import type * as THREE from 'three/webgpu';
+// @ts-expect-error three's own, not in its types
+import Geometries from 'three/src/renderers/common/Geometries.js';
+import { BoxGeometry } from 'three';
+import { MaterialNode } from 'three/webgpu';
 import { WorldSlot } from '../src/webgpu/game/worldSlot';
 
 const gone: string[] = [];
@@ -15,10 +19,10 @@ class Lists { dispose(): void {} }
 
 function fake() {
   gone.length = 0;
-  const held = new Map<unknown, unknown>();
+  const tracked = new Set<WeakRef<{ dispose(): void }>>();
   const r = {
     _objects: new Objects(), _renderContexts: new Contexts(), _renderLists: new Lists(), _currentRenderContext: null as unknown,
-    _geometries: { _geometryDisposeListeners: held, attributeCall: new WeakMap() },
+    _geometries: { _tracked: tracked, attributeCall: new WeakMap() },
     _textures: { updateTexture: () => {}, updateRenderTarget: () => {} } as { updateTexture(t: unknown): void; updateRenderTarget(t: unknown): void },
     _frameBufferTargets: new Map(), backend: { delete: () => {} },
   };
@@ -27,9 +31,10 @@ function fake() {
     const books = r._objects;
     const ro = { geometry, dispose: () => void books._renderObjects.delete(ro) };
     books._renderObjects.add(ro);
-    held.set(geometry, () => {});
+    const ref = new WeakRef(geometry);
+    tracked.add(ref);
     const { dispose } = geometry;
-    geometry.dispose = () => { held.delete(geometry); dispose(); };
+    geometry.dispose = () => { tracked.delete(ref); dispose(); };
     if (texture) r._textures.updateTexture(texture);
   };
   return { renderer: r as unknown as THREE.WebGPURenderer, r, draw };
@@ -177,5 +182,43 @@ describe('WorldSlot', () => {
     }
     // A big buffer at a time, then the target, then each picture (bytes, things).
     expect(went).toEqual([3, 1, 3, 1, 3, 1, 3, 1, 12, 1, 4, 1, 4, 1, 4, 1, 4, 1]);
+  });
+
+  it('uses r188 Geometries.initGeometry(geometry) without holding a render object', () => {
+    const deleted: unknown[] = [], info = { memory: { geometries: 0 } };
+    const attrs = { delete: (a: unknown) => void deleted.push(a) };
+    const geos = new Geometries({ getBufferAttribute: (a: unknown) => a }, attrs, info);
+    const sprite = new BoxGeometry();
+    geos.initGeometry(sprite);
+    expect(info.memory.geometries).toBe(1);
+    expect(geos._tracked.size).toBe(1);
+    sprite.dispose();
+    expect(info.memory.geometries).toBe(0);
+    expect(geos._tracked.size).toBe(0);
+    expect(deleted.length).toBeGreaterThan(0);
+  });
+
+  it('has three forget the materials only it drew, and none the other world still draws', () => {
+    const { renderer, r } = fake();
+    const first = WorldSlot.current(renderer), next = WorldSlot.open(renderer);
+    // What a build does with a property: the same node for every material, of every world.
+    const read = (property: string, material: object) => {
+      const node = (new (MaterialNode as unknown as new (scope: string) => { getCache(p: string, t: string): { reference: unknown; updateReference(s: object): unknown } })('x')).getCache(property, 'float');
+      node.updateReference({ material });
+      return node;
+    };
+    const draw = (material: object) => {
+      const books = r._objects, ro = { geometry: thing('g'), material, dispose: () => void books._renderObjects.delete(ro) };
+      books._renderObjects.add(ro);
+    };
+    const old = { name: 'glass' }, kept = { name: 'paint' };
+    draw(old);
+    draw(kept);
+    next.run(() => draw(kept));
+    const rare = read('ior', old), common = read('roughness', kept);
+    next.adopt();
+    first.free();
+    expect(rare.reference).toBeNull();
+    expect(common.reference).toBe(kept);
   });
 });

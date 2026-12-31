@@ -16,6 +16,7 @@ export class GpuTimer {
   readonly supported: boolean;
   /** Smoothed milliseconds per section. */
   readonly ms = new Map<string, number>();
+  private readonly raw = new Map<string, number>();
   /** Smoothed milliseconds for the whole frame. */
   total = 0;
   private busy = false;
@@ -35,6 +36,7 @@ export class GpuTimer {
     this.generation++;
     this.total = 0;
     this.ms.clear();
+    this.raw.clear();
     this.label = null;
     this.sectionActive = false;
   }
@@ -76,6 +78,7 @@ export class GpuTimer {
       p.then((res) => {
         if (generation !== this.generation || !res || typeof res.delta !== 'number' || !isFinite(res.delta) || res.delta <= 0) return;
         const prev = this.ms.get(lbl);
+        this.raw.set(lbl, res.delta);
         this.ms.set(lbl, prev === undefined ? res.delta : prev * 0.9 + res.delta * 0.1);
       }, () => {});
     } catch { /* ignore */ }
@@ -86,8 +89,9 @@ export class GpuTimer {
     if (!this.enabled || this.busy) return;
     this.busy = true;
     let sum = 0;
-    for (const v of this.ms.values()) sum += v;
+    for (const v of this.raw.values()) sum += v;
     if (sum > 0) {
+      this.raw.clear();
       this.total = this.total ? this.total * 0.9 + sum * 0.1 : sum;
       this.onSample?.(sum);
     }

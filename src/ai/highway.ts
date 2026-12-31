@@ -46,6 +46,11 @@ export interface HighwayRoad {
   /** Vehicles per kilometer to aim for. */
   density(x: number): number;
   readonly ramps: readonly HighwayRamp[];
+  /**
+   * Its ends lead somewhere, a town perhaps: people come in at the start as often as the road is used, also in view of
+   * the player, and the traffic is only as thick as the road that is there. Left out, nobody comes from past an end.
+   */
+  readonly open?: boolean;
 }
 
 export interface HighwayKind {
@@ -70,6 +75,11 @@ export interface HighwayOptions {
   /** How far ahead and behind the player they exist, m. */
   readonly ahead?: number;
   readonly behind?: number;
+  /**
+   * Somebody has come to the end of their road, and is let go of after this: a town's own traffic can take them in.
+   * Those that leave because the player is far away aren't told of.
+   */
+  readonly onEnd?: (vehicle: number) => void;
 }
 
 /** What a vehicle's place in the arrays holds. */
@@ -155,6 +165,7 @@ export class HighwayTraffic {
   private readonly aheadM: number;
   private readonly behindM: number;
   private readonly nextIn: Float32Array;
+  private readonly startIn: Float32Array;
   private readonly rampClock: Float32Array[];
   private readonly spotCell: Int32Array;
   private rng: number;
@@ -188,6 +199,7 @@ export class HighwayTraffic {
     this.order = opts.roads.map(() => new Int16Array(n + 1));
     this.ordered = new Int32Array(opts.roads.length);
     this.nextIn = new Float32Array(opts.roads.length);
+    this.startIn = new Float32Array(opts.roads.length);
     this.rampClock = opts.roads.map((r) => new Float32Array(r.ramps.length));
     this.spotCell = new Int32Array(opts.roads.length).fill(-1);
     this.rng = ((opts.seed ?? 1) * 2654435761) >>> 0 || 1;
@@ -346,6 +358,7 @@ export class HighwayTraffic {
       const r = this.road[i];
       const d = this.x[i] - this.playerOn(r);
       const waits = this.lane[i] < 0 && this.leaves[i] !== NONE && this.v[i] < 0.5 && Math.abs(d) > 700;
+      if (this.x[i] > roads[r].length - 4 && this.lane[i] >= 0) this.opts.onEnd?.(i);
       if (d > this.reach(r, 1) + 60 || d < -this.reach(r, -1) - 60 || this.x[i] > roads[r].length - 4 || waits) {
         this.role[i] = HighwayRole.Free;
         this.count--;
@@ -353,13 +366,14 @@ export class HighwayTraffic {
     }
     for (let r = 0; r < roads.length; r++) {
       this.nextIn[r] -= dt;
+      if (roads[r].open) this.fromStart(r, dt);
       const at = this.playerOn(r);
       const mine = r === this.player.road;
       this.spots(r, at);
       this.fromRamps(r, at, dt);
       if (this.nextIn[r] > 0) continue;
       this.nextIn[r] = 0.25 + this.random() * 0.5;
-      const span = (this.reach(r, 1) + this.reach(r, -1)) / 1000;
+      const span = (roads[r].open ? Math.max(0, Math.min(roads[r].length, at + this.reach(r, 1)) - Math.max(0, at - this.reach(r, -1))) : this.reach(r, 1) + this.reach(r, -1)) / 1000;
       if (this.ordered[r] >= roads[r].density(at) * span) continue;
       // Who is faster than the player comes from behind, who is slower is caught up with.
       const kind = this.pick();
@@ -370,6 +384,30 @@ export class HighwayTraffic {
       const lane = Math.min(lanes - 1, Math.floor(this.random() * this.random() * lanes * 1.3));
       this.enter(r, x, lane, kind);
     }
+  }
+
+  /** Out of the town at the road's start, as many as the road is used by there. */
+  private fromStart(road: number, dt: number): void {
+    const r = this.opts.roads[road], at = this.playerOn(road);
+    if (at - this.reach(road, -1) > 0 || at + this.reach(road, 1) < 0) return;
+    this.startIn[road] -= dt;
+    if (this.startIn[road] > 0) return;
+    // Vehicles a second: so many a meter, at the speed they go.
+    const often = (r.density(6) / 1000) * r.limit(6);
+    this.startIn[road] = (0.4 + this.random() * 1.2) / Math.max(1e-3, often);
+    this.enter(road, 6, Math.floor(this.random() * r.lanes(6)));
+  }
+
+  /**
+   * Somebody who comes from elsewhere, such as a town's own traffic: at `x` in `lane`, going `speed`. Their number, or
+   * -1 where there is no room for them yet.
+   */
+  admit(road: number, x: number, lane: number, speed: number, kind?: number): number {
+    if (!this.opts.roads[road] || !Number.isFinite(x + lane + speed) || (kind !== undefined && !this.opts.kinds[kind])) throw new RangeError('HighwayTraffic: no such road, place or kind');
+    this.sort();
+    const i = this.enter(road, x, Math.max(0, Math.min(this.opts.roads[road].lanes(x) - 1, Math.round(lane))), kind);
+    if (i !== NONE) this.v[i] = Math.max(0, speed);
+    return i;
   }
 
   /** Somebody broken down, somebody watching: their places belong to the road, not to chance. */

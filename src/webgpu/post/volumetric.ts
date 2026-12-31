@@ -170,7 +170,7 @@ export function volumetricFull(u: VolUniforms, sunMap: N, depth: N): N {
  * averages the blue-noise jitter away even while the camera moves, and the node's value is the light upsampled to
  * full resolution by depth.
  */
-export class VolumetricLightNode extends THREE.TempNode {
+export class VolumetricLightNode extends THREE.Node {
   static get type(): string { return 'VolumetricLightNode'; }
   readonly history: TemporalHistory;
   private readonly march = new THREE.RenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false });

@@ -29,6 +29,11 @@ function link(text: string, href: string, className = 'button') {
   a.href = href;
   return a;
 }
+// Reuse the editor destinations. Their descriptions and saved drafts stay further down.
+for (const a of document.querySelectorAll<HTMLAnchorElement>('.tools h3 a')) {
+  document.querySelector('.quickTools')!.append(link(a.textContent!, a.href));
+}
+
 function download(name: string, text: string) {
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
@@ -39,6 +44,13 @@ function download(name: string, text: string) {
 
 /** The TETHER designer keeps one unsaved session: opening another map and editing it takes its place. */
 function guardTether(a: HTMLAnchorElement) {
+  const replacing = a.search.length > 0;
+  if (matchMedia('(pointer: coarse) and (max-width: 640px)').matches) {
+    const url = new URL(a.href);
+    url.searchParams.set('tools', '1');
+    a.href = url.href;
+  }
+  if (!replacing) return;
   a.addEventListener('click', (e) => {
     const unsaved = tetherUnsaved(localStorage);
     if (unsaved && !confirm(`“${unsaved}” has unsaved changes, and editing another map replaces them. Open anyway?`)) e.preventDefault();
@@ -54,7 +66,7 @@ function show(id: string, projects: StudioProject[], empty: string) {
     if (p.edit) {
       const a = link('Edit', p.edit, 'button primary');
       a.setAttribute('aria-label', 'Edit ' + p.name);
-      if (p.edit.includes('tethered/editor.html?')) guardTether(a);
+      if (p.edit.includes('tethered/editor.html')) guardTether(a);
       row.append(a);
     }
     if (p.play) {
@@ -138,7 +150,9 @@ el<HTMLInputElement>('file').onchange = async () => {
   }
 };
 
+status('');
 const home = projectsHome(status);
+document.documentElement.removeAttribute('data-opening');
 refreshLocal();
 void refreshDatabases();
 // Back from an editor (possibly out of the page cache), or edited in another tab.

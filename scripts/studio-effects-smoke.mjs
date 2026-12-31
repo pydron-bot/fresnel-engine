@@ -82,7 +82,7 @@ async function visit(phone) {
     await page.goto(host.resolvedUrls.local[0] + 'studio/home.html');
     await act('#project-new');
     await field('Name').fill('Fire');
-    await field('Template').selectOption('');
+    await page.getByRole('combobox', { name: 'Template', exact: true }).selectOption('');
     await act(btn('Create'));
     await act(btn('Edit in Studio'));
     await ready();

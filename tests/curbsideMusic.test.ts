@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { MUSIC_LAYERS, songSeconds, type MusicDef } from '../src/index';
+import { MUSIC_LAYERS, songSeconds, type MusicDef, type SoundDesk } from '../src/index';
+import { TunnelSound } from '../examples/curbside-city/soundDesks';
 import { checkPiece, likeness, writtenNotes } from '../scripts/audio/score-check';
 import { onAir } from '../examples/curbside-city/music/carRadio';
 import { allMusic } from '../examples/curbside-city/music/catalogue';
@@ -321,6 +322,47 @@ describe('CurbsideAudioController', () => {
     play(4, scene(driving));
     expect(radio.playing.radio).not.toBeNull();
     expect(hiss(radio)).toBeLessThan(0.001);
+  });
+
+  it('breaks the station up in a tunnel and puts the music next door behind the pause sheet, and mends both', () => {
+    const { ctx, radio, play } = setup();
+    const desk = (): SoundDesk => (radio as unknown as { desk: SoundDesk }).desk;
+    const rack = (strip: string): string[] => (desk().state.strips![strip].rack ?? []).map((e) => e.id);
+    play(4, scene(driving));
+    const volume = desk().state.strips!.radio.volume;
+    expect([desk().at, rack('radio')]).toEqual(['', []]);
+    play(2, scene({ car: { open: false, speed: 10, signal: 0.2 } }));
+    expect([desk().at, rack('radio')]).toEqual(['tunnel', ['case', 'worn', 'one']]);
+    expect(desk().state.strips!.radio.volume).toBe(volume);
+    // Waiting in the mouth: neither in nor out.
+    play(1, scene({ car: { open: false, speed: 0, signal: 0.8 } }));
+    expect(desk().at).toBe('tunnel');
+    play(2, scene(driving));
+    expect([desk().at, rack('radio')]).toEqual(['', []]);
+    radio.setPlayback(null);
+    radio.setVolumes(0.2, 0.65);
+    ctx.currentTime += 0.6;
+    vi.advanceTimersByTime(600);
+    expect([desk().at, rack('radio'), rack('score')]).toEqual(['paused', ['wall'], ['wall']]);
+    radio.setPlayback(ctx.context);
+    play(1, scene(driving));
+    expect([desk().at, rack('radio')]).toEqual(['', []]);
+    // The slider moved behind the sheet, and stays where it was put.
+    expect(desk().state.strips!.radio.volume).toBeCloseTo(volume! * (0.2 / 0.42), 5);
+  });
+
+  it('gives the street the walls of a tunnel, and nothing before the first one', () => {
+    const ctx = new FakeAudio(), street = ctx.createGain(), tunnel = new TunnelSound(), nodes = ctx.nodes.length;
+    const go = (seconds: number, depth: number): void => { for (let t = 0; t < seconds; t += 0.05) tunnel.step(0.05, depth, ctx.context, street as unknown as AudioNode, true); };
+    street.to.add(ctx.destination);
+    go(1, 0);
+    expect(ctx.nodes).toHaveLength(nodes);
+    go(1.5, 0.9);
+    expect([tunnel.at, street.to.size, street.to.has(ctx.destination)]).toEqual(['tunnel', 2, true]);
+    go(2, 0);
+    expect(tunnel.at).toBe('');
+    tunnel.dispose();
+    expect([...street.to]).toEqual([ctx.destination]);
   });
 
   it('goes on after a pause where it stopped', () => {

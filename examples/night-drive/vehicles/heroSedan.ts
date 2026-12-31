@@ -20,6 +20,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { lights, uniform } from 'three/tsl';
 import { uExposure } from '../light/units';
 import { makeCabinMaterial } from '../light/cabinLighting';
+import { wheelTurn } from './wheelTurn';
 import { makeClusterDrawer, makeInfotainmentTexture, makeStitchedLeatherTexture } from './heroTextures';
 import type { RawMeshBucket, V3 } from './headstart/geo';
 import type { PartialVehicleBodySpec } from './headstart/sedanBody';
@@ -643,7 +644,7 @@ export function createHeroSedan(opts?: {
     triangleCount: tris,
     setTelemetry(mph, rpm, steer, highBeam, brake, milepost, leftTurn = false, rightTurn = false) {
       cluster.update(mph, rpm, highBeam, leftTurn, rightTurn, milepost);
-      wheelGroup.rotation.z = -steer * 1.4;
+      wheelGroup.rotation.z = wheelTurn(steer);
       uTailCol.value.setRGB(
         brake ? 46 : showroom ? 2.4 : 26,
         brake ? 0.5 : showroom ? 0.08 : 0.35,

@@ -35,7 +35,10 @@ try {
     page.waitForFunction(() => {
       if (document.getElementById('saved')?.textContent === 'Check console')
         throw Error(document.getElementById('logs').innerText);
-      return document.getElementById('saved')?.textContent === '✓ Saved' && !document.body.hasAttribute('aria-busy');
+      return (
+        document.getElementById('saved')?.textContent === '✓ Saved' &&
+        !document.body.hasAttribute('aria-busy')
+      );
     });
   const action = (name) => page.getByRole('button', { name, exact: true }).click();
   const edit = async (name, v) => {
@@ -140,7 +143,8 @@ try {
   });
   const pad = async (n) =>
     page.evaluate(async (k) => {
-      const tick = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      const tick = () =>
+        new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
       window.pressed = k;
       await tick();
       window.pressed = -1;
@@ -194,6 +198,70 @@ try {
   await page.locator('#fields').getByText('Meter', { exact: true }).waitFor();
   await shot('drawer');
   await page.setViewportSize({ width: 1400, height: 920 });
+  await preview('Screen', 'add');
+  await action('Create');
+  await page.locator('.hudBoard [data-page="screen:Chapters"]').waitFor();
+  await ready();
+  await page.click('#add');
+  await action('List');
+  await page.getByLabel('List rows').waitFor();
+  await ready();
+  const rows = page.getByLabel('List rows', { exact: true });
+  await rows.fill('Harbour\nPier lights\nBridge\nOld town\nHillside');
+  await rows.press('Tab');
+  await ready();
+  await preview('Text style', 'number');
+  await ready();
+  await edit('Binding', 'chapters');
+  await page.locator('[data-list] [data-row="4"]').waitFor({ state: 'attached' });
+  await shot('chapter-design');
+  await page.click('#add');
+  await action('Text');
+  await page.locator('#fields strong', { hasText: /^Text$/ }).waitFor();
+  await ready();
+  await edit('Text · en', 'Choose a route');
+  await preview('Text style', 'title');
+  await ready();
+  await edit('Width', '256');
+  await edit('Y', '-112');
+  await preview('Screen', 'menu');
+  await page.click('#add');
+  await action('Button');
+  await page.locator('#fields strong', { hasText: /^Button$/ }).waitFor();
+  await ready();
+  await edit('Text · en', 'Chapters');
+  await preview('On press', 'open');
+  await ready();
+  await preview('Destination', 'screen:Chapters');
+  await ready();
+  await edit('Width', '134');
+  await edit('Y', '-150');
+  await preview('Screen', 'hud');
+  await ready();
+  await page.setViewportSize({ width: 393, height: 700 });
+  await page.tap('#play');
+  await widget('settings').tap();
+  const chapters = page.locator('.hudBoard button', { hasText: 'Chapters' });
+  await chapters.tap();
+  const row = page.locator('.hudBoard [data-row]');
+  await row.first().waitFor();
+  assert.equal(await row.count(), 5);
+  assert.ok((await row.first().boundingBox()).height >= 44);
+  await row.first().focus();
+  await pad(13);
+  await pad(13);
+  await page.keyboard.press('ArrowDown');
+  assert.equal(await page.evaluate(() => document.activeElement.textContent), 'Old town');
+  await pad(0);
+  assert.equal(await row.nth(3).getAttribute('aria-pressed'), 'true');
+  await shot('chapters');
+  await pad(1);
+  assert.equal(await page.evaluate(() => document.activeElement.textContent), 'Chapters');
+  await page.keyboard.press('Escape');
+  await widget('settings').waitFor();
+  await page.tap('#play');
+  await page.setViewportSize({ width: 1400, height: 920 });
+  console.log('Custom nested screen, scrolling list and focus return passed');
   await page.click('#new');
   await action('Test track');
   await page.getByRole('button', { name: 'Clear selection', exact: true }).waitFor();
@@ -204,29 +272,69 @@ try {
   await page.click('#play');
   await action('Test turn');
   const speed = page.locator('.gameHud [data-widget=speed]');
-  await page.waitForFunction(() => parseInt(document.querySelector('.gameHud [data-widget=speed]')?.textContent) > 0);
+  await page.waitForFunction(
+    () => parseInt(document.querySelector('.gameHud [data-widget=speed]')?.textContent) > 0,
+  );
   await page.locator('.gameHud [data-widget=settings]').click();
   await page.locator('.gameHud [data-widget=resume]').click();
   await speed.waitFor();
-  await page.waitForFunction(() => parseInt(document.querySelector('.gameHud [data-widget=speed]')?.textContent) > 0);
+  await page.waitForFunction(
+    () => parseInt(document.querySelector('.gameHud [data-widget=speed]')?.textContent) > 0,
+  );
   await shot('drive');
   await page.click('#play');
   await speed.waitFor({ state: 'detached' });
   console.log('Project reference and live speed passed');
   // Previously saved menus that have no Back action must still be escapable with a finger.
   await page.setViewportSize({ width: 393, height: 700 });
-  await page.evaluate(async (url) => {
-    const { mountHud } = await import(url);
-    const host = document.createElement('div');
-    host.id = 'legacyMenu';
-    host.style.cssText = 'position:fixed;inset:0;z-index:10000';
-    document.body.append(host);
-    window.legacyHud = mountHud(host, { version: 1, widgets: [] }, { page: 'menu' });
-  }, '/@fs/' + process.cwd() + '/src/ui/hudRuntime.ts');
+  await page.evaluate(
+    async (url) => {
+      const { mountHud } = await import(url);
+      const host = document.createElement('div');
+      host.id = 'legacyMenu';
+      host.style.cssText = 'position:fixed;inset:0;z-index:10000';
+      document.body.append(host);
+      window.legacyHud = mountHud(host, { version: 1, widgets: [] }, { page: 'menu' });
+    },
+    '/@fs/' + process.cwd() + '/src/ui/hudRuntime.ts',
+  );
   await page.locator('#legacyMenu').getByRole('button', { name: 'Back' }).tap();
   await page.locator('#legacyMenu [data-page=hud]').waitFor({ state: 'attached' });
   assert.equal(await page.locator('#legacyMenu button').count(), 0);
-  await page.evaluate(() => window.legacyHud.dispose());
+  const live = await page.evaluate(
+    async (url) => {
+      window.legacyHud.dispose();
+      const { mountHud } = await import(url);
+      const host = document.getElementById('legacyMenu');
+      const list = {
+        id: 'spots',
+        page: 'hud',
+        type: 'list',
+        binding: 'places',
+        rows: ['A', 'B'],
+        animation: 'none',
+        color: '#f0efef',
+        text: { en: 'Locations' },
+        box: { horizontal: 'center', vertical: 'center', x: 0, y: 0, width: 160, height: 112 },
+      };
+      let pick;
+      const hud = mountHud(
+        host,
+        { version: 1, widgets: [list] },
+        { onPick: (_, i, label) => (pick = [i, label]) },
+      );
+      host.querySelectorAll('button')[1].focus();
+      hud.update({ places: 'One\nTwo\nThree' });
+      document.activeElement.click();
+      hud.update({ score: 3 });
+      const result = [pick, document.activeElement.textContent];
+      hud.dispose();
+      return result;
+    },
+    '/@fs/' + process.cwd() + '/src/ui/hudRuntime.ts',
+  );
+  assert.deepEqual(live, [[1, 'Two'], 'Two']);
+
   assert.deepEqual(errors, []);
   console.log('Touch, rotation and inspector passed');
 } finally {

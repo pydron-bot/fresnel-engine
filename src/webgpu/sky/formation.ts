@@ -141,7 +141,7 @@ function interval(origin: N, dir: N) {
 }
 
 /** Scene-linear scattering and background transmission, before fog and tone mapping. */
-export class FormationNode extends THREE.TempNode {
+export class FormationNode extends THREE.Node {
   static get type() {
     return 'FormationNode';
   }

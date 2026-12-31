@@ -20,6 +20,7 @@ export * from './core/occlusion';
 export * from './core/instanceCuller';
 export * from './core/meshLod';
 export * from './core/distantShading';
+export * from './core/motionDetail';
 export * from './core/shaderCache';
 export * from './core/uniformUploads';
 export * from './core/attributeUploads';
@@ -28,6 +29,7 @@ export * from './core/tex';
 export * from './core/assets';
 export * from './core/appInfo';
 export * from './core/perfProbe';
+export * from './core/perfRecording';
 
 // ---- Post-processing: RenderPipeline chain and its nodes
 export * from './post/post';

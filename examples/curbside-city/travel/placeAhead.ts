@@ -46,7 +46,7 @@ export class PlaceAhead<P extends PlaceToBe> {
   place: P | null = null;
   /** Couldn't be got ready on the way: the old way goes there. */
   private readonly failed = new Set<WorldId>();
-  /** What a place let go of made is still being freed. */
+  /** What a place let go of made, or the place they have just left, is still being freed. */
   private leaving: { done: Promise<unknown>; pacer: { hurry(share: number, maxMs?: number): void } } | null = null;
   private toldAside = -Infinity;
   private aside = false;
@@ -145,6 +145,21 @@ export class PlaceAhead<P extends PlaceToBe> {
       pacer,
       done: freeing.then((f) => d.freed(f)).catch((e) => console.warn('[Curbside] the next place let go, but not all of it freed:', e)).finally(() => {
         pacer.settle();
+        if (this.leaving === over) this.leaving = null;
+      }),
+    };
+    this.leaving = over;
+  }
+
+  /**
+   * The place they have come from is being freed (`done`, at `pacer`'s pace): nothing is begun until it has gone. A
+   * phone closed the game with the last town, this one and the next in its memory at once.
+   */
+  behind(done: Promise<unknown>, pacer: { hurry(share: number, maxMs?: number): void }): void {
+    const before = this.leaving?.done;
+    const over = {
+      pacer,
+      done: Promise.all([done, before]).catch(() => {}).finally(() => {
         if (this.leaving === over) this.leaving = null;
       }),
     };

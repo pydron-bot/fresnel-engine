@@ -94,10 +94,11 @@ describe('setShadowCut', () => {
     expect(colourOf({ ...whole, colorNode: null as unknown as string }, NO_CUT)).toBeNull();
   });
 
-  it('leaves a material alone whose alpha shapes its shadow, or that never asked', () => {
+  it('leaves a material alone whose alpha shapes its shadow, or that never asked with a custom node', () => {
     expect(nodesFor((m) => { m.alphaTest = 0.5; })[0]).toBe(whole);
     expect(nodesFor((m) => { m.transparent = true; })[0]).toBe(whole);
-    expect(nodesFor(() => {}, false)[0]).toBe(whole);
+    // Plain opaque MeshStandardNodeMaterial without colorNode/fragmentNode automatically gets shared NO_CUT (Job 203 C7).
+    expect(nodesFor((m) => { (m as THREE.NodeMaterial).colorNode = {} as never; }, false)[0]).toBe(whole);
   });
 });
 

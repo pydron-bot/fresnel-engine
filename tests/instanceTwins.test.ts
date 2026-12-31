@@ -135,10 +135,14 @@ describe('shareInstanceBuilds', () => {
     if (colours) m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(count * 3), 3);
     return m;
   };
-  /** Everything of a mesh's own that a state reads, by its numbers: storage and uniform buffers, instanced attributes. */
-  const reads = (s: BuiltState) => new Set<unknown>([
+  /** Everything of a mesh's own that a state reads, by its numbers: storage and uniform buffers, instanced attributes (resolving r188 ReferenceBufferAttributeNode against `owner`). */
+  const reads = (s: BuiltState, owner?: THREE.Object3D) => new Set<unknown>([
     ...s.bindings.flatMap((g) => g.bindings.map((b: any) => (b.isStorageBuffer ? b.nodeUniform.value.array : b.nodeUniform?.value))),
-    ...s.nodeAttributes.map((a) => (a.node?.attribute as any)?.array),
+    ...s.nodeAttributes.map((a) => {
+      const n = a.node as any;
+      if (n?.isReferenceBufferAttributeNode && owner) return n.getObjectAttribute(owner)?.array;
+      return n?.attribute?.array;
+    }),
   ]);
   const event = (s: BuiltState, type: string) => [...s.updateBeforeNodes, ...s.updateAfterNodes].filter((n: any) => n.eventType === type) as { callback(frame?: object): void }[];
 
@@ -154,8 +158,8 @@ describe('shareInstanceBuilds', () => {
         expect(all.map((m) => [m.uuid, m.instanceMatrix.count, Object.keys(m.instanceMatrix).includes('clone')])).toEqual(before);
         states.forEach((s, i) => {
           all.forEach((m, j) => {
-            expect(reads(s).has(m.instanceMatrix.array)).toBe(i === j);
-            expect(reads(s).has(m.instanceColor!.array)).toBe(i === j);
+            expect(reads(s, all[i]).has(m.instanceMatrix.array)).toBe(i === j);
+            expect(reads(s, all[i]).has(m.instanceColor!.array)).toBe(i === j);
           });
         });
         // Each reused state against three's own build for that very mesh.
@@ -172,7 +176,7 @@ describe('shareInstanceBuilds', () => {
       const r = renderer(language, { velocity: true });
       const all = [fresh(2), fresh(3)];
       const states = all.map((m) => r.draw(m));
-      const lastOf = (s: BuiltState, m: THREE.InstancedMesh) => [...reads(s)].filter((x): x is Float32Array => x instanceof Float32Array && x.length === m.count * 16 && x !== m.instanceMatrix.array)[0];
+      const lastOf = (s: BuiltState, m: THREE.InstancedMesh) => [...reads(s, m)].filter((x): x is Float32Array => x instanceof Float32Array && x.length === m.count * 16 && x !== m.instanceMatrix.array)[0];
       expect(lastOf(states[1], all[1])[13]).toBe(3);
       all[1].setMatrixAt(0, new THREE.Matrix4().makeTranslation(7, 8, 9));
       all[1].instanceMatrix.needsUpdate = true;
@@ -312,9 +316,18 @@ describe('shareInstanceBuilds', () => {
     }
   });
 
+  /** A geometry exceeding r188's MAX_VERTEX_BUFFERS (8) so WebGL 2 takes the non-reference column-view fallback path. */
+  const wideGeo = () => {
+    const g = new THREE.BoxGeometry();
+    const n = g.attributes.position.count;
+    for (let i = 0; i < 5; i++) g.setAttribute(`aExtra${i}`, new THREE.BufferAttribute(new Float32Array(n), 1));
+    return g;
+  };
+
   it('on WebGL 2, uploads what changed since the mesh was last drawn, however its shaders take turns', () => {
     const r = renderer('glsl');
-    const [a, b] = [fresh(4), fresh(9)];
+    const wg = wideGeo();
+    const [a, b] = [fresh(4, false, wg), fresh(9, false, wg)];
     const states = [r.draw(a), r.draw(b)];
     const buffer = (s: BuiltState) => (s.nodeAttributes.find((x: any) => x.node?.attribute?.isInterleavedBufferAttribute)!.node!.attribute as any).data;
     const frame = (s: BuiltState) => (s.updateBeforeNodes as { callback(): void }[]).forEach((e) => e.callback());
@@ -341,8 +354,9 @@ describe('shareInstanceBuilds', () => {
 
   it('on WebGL 2, a mesh moved between two renders of one frame is drawn where it is, and last frame’s matrices stay', () => {
     const r = renderer('glsl', { velocity: true });
-    r.draw(fresh(4, true));
-    const m = fresh(9, true);
+    const wg = wideGeo();
+    r.draw(fresh(4, true, wg));
+    const m = fresh(9, true, wg);
     const s = r.draw(m);
     const versions = () => [...new Set(instanced(s).map((a) => a.data ?? a))].map((a) => [a.array === m.instanceMatrix.array ? 'matrices' : a.array === m.instanceColor!.array ? 'colours' : 'last', a.version]);
     m.instanceMatrix.needsUpdate = true;
@@ -357,7 +371,8 @@ describe('shareInstanceBuilds', () => {
 
   it('on WebGL 2, frees what stands in for a mesh’s matrices with the last mesh that has them', () => {
     const r = renderer('glsl', { velocity: true });
-    const [a, b, c] = [fresh(4, true), fresh(4, true), fresh(9, true)];
+    const wg = wideGeo();
+    const [a, b, c] = [fresh(4, true, wg), fresh(4, true, wg), fresh(9, true, wg)];
     b.instanceMatrix = a.instanceMatrix;
     const states = [a, b, c].map((m) => r.draw(m));
     for (const s of states) for (const x of instanced(s)) r.uploaded.add(x);
@@ -375,7 +390,7 @@ describe('shareInstanceBuilds', () => {
 
   it('on WebGL 2, uploads a mesh’s matrices again after three freed them with a geometry', () => {
     const r = renderer('glsl');
-    const m = fresh(4);
+    const m = fresh(4, false, wideGeo());
     const columns = instanced(r.draw(m));
     for (const x of columns) {
       r.uploaded.add(x);

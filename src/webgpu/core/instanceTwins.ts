@@ -38,7 +38,7 @@ export interface BuiltState {
   updateNodes: object[]; updateBeforeNodes: object[]; updateAfterNodes: object[];
   observer: unknown; hardwareClipping: boolean; transforms: unknown[]; usedTimes: number;
 }
-interface RenderObject { object: THREE.Mesh; material: THREE.Material; geometry?: THREE.BufferGeometry; getCacheKey(): number }
+interface RenderObject { object: THREE.Mesh; material: THREE.Material; geometry?: THREE.BufferGeometry; scene?: THREE.Scene; getCacheKey(): number }
 interface Nodes {
   get(o: object): { nodeBuilderState?: BuiltState };
   nodeBuilderCache: Map<unknown, BuiltState>;
@@ -189,12 +189,13 @@ const own = (group: Group) => group.bindings[0]?.groupNode?.shared !== true;
 const valueOf = (b: Binding) => b.nodeUniform?.value as (Attribute & Record<string, unknown>) | undefined;
 
 /** What in `state` belongs to the mesh it was built for (what is read, where); null where that is more than can be put in for another. */
-function partsOf(state: BuiltState, mesh: THREE.InstancedMesh): { bindings: Map<Binding, 'now' | 'last'>; attributes: Set<NodeAttribute> } | null {
+function partsOf(state: BuiltState, mesh: THREE.InstancedMesh): { bindings: Map<Binding, 'now' | 'last'>; attributes: Set<NodeAttribute>; refPrev: boolean } | null {
   const matrices = matricesOf(mesh);
   const last = lastMatrices.get(matrices);
   const bindings = new Map<Binding, 'now' | 'last'>();
   const attributes = new Set<NodeAttribute>();
   const columns = { now: 0, last: 0 };
+  let refPrev = false;
   for (const group of state.bindings) {
     if (!own(group)) continue;
     for (const b of group.bindings) {
@@ -208,8 +209,16 @@ function partsOf(state: BuiltState, mesh: THREE.InstancedMesh): { bindings: Map<
     }
   }
   for (const a of state.nodeAttributes) {
-    const attribute = a.node?.attribute;
-    if (!attribute || (a.node as { isReferenceBufferAttributeNode?: boolean }).isReferenceBufferAttributeNode) continue;
+    const node = a.node as { attribute?: Attribute; isReferenceBufferAttributeNode?: boolean; referenceNode?: { property?: string } } | null | undefined;
+    if (node?.isReferenceBufferAttributeNode) {
+      const prop = node.referenceNode?.property;
+      if (prop === 'instanceMatrix') columns.now++;
+      else if (prop === 'previousInstanceMatrix') { columns.last++; refPrev = true; }
+      // `instanceColor` (and any other ReferenceBufferAttributeNode) is bound dynamically per object by r188's RenderObject.
+      continue;
+    }
+    const attribute = node?.attribute;
+    if (!attribute) continue;
     if (viewOf(attribute, mesh)) {
       attributes.add(a);
       if (attribute.array === matrices.array) columns.now++;
@@ -217,9 +226,9 @@ function partsOf(state: BuiltState, mesh: THREE.InstancedMesh): { bindings: Map<
     } else if (attribute.isInstancedBufferAttribute) return null;
   }
   const { events, own: [three] } = afterDraw(state);
-  if (three ? events.length > 1 || !last : events.length > 0 || columns.last > 0) return null;
+  if (three ? events.length > 1 || (!last && !refPrev) : events.length > 0 || columns.last > 0) return null;
   const colours = attributes.size - [...attributes].filter((a) => a.node!.attribute!.isInterleavedBufferAttribute).length;
-  return columns.now === 4 && (columns.last === 4 || columns.last === 0) && colours <= 1 ? { bindings, attributes } : null;
+  return columns.now === 4 && (columns.last === 4 || columns.last === 0) && colours <= 1 ? { bindings, attributes, refPrev } : null;
 }
 
 interface UniformEntry {
@@ -455,13 +464,13 @@ export function twinState(state: BuiltState, from: THREE.InstancedMesh, to: THRE
   const swapList = (list: object[]) => (!nodeSwap.size ? list : list.map((n) => nodeSwap.get(n) ?? n));
   const State = state.constructor as new (...a: unknown[]) => BuiltState;
   const twin = new State(state.vertexShader, state.fragmentShader, state.computeShader, nodeAttributes, bindings, swapList(state.updateNodes),
-    swapList(state.updateBeforeNodes), keepingLast(state, now), state.observer, state.hardwareClipping, state.transforms);
+    swapList(state.updateBeforeNodes), parts.refPrev ? state.updateAfterNodes : keepingLast(state, now), state.observer, state.hardwareClipping, state.transforms);
   twin.updateBeforeNodes = [...keepUpEvents(twin, to), ...swapList(state.updateBeforeNodes)];
   return twin;
 }
 
 /** Everything three goes by, but for which mesh it is; and what that covered for: the parts a mesh may lack. */
-function twinKey(r: RenderObject, isWebGPU: boolean, shape: string | null, stripUv = false): string {
+function twinKey(r: RenderObject, isWebGPU: boolean, shape: string | null, stripUv = false, sceneEnv: THREE.Texture | null = null): string {
   const { object, material } = r;
   const inst = object as THREE.InstancedMesh;
   const { uuid } = object;
@@ -481,10 +490,12 @@ function twinKey(r: RenderObject, isWebGPU: boolean, shape: string | null, strip
   const isPbr = matProps.isMeshStandardNodeMaterial === true || matProps.isMeshStandardMaterial === true
     || matProps.isMeshPhysicalNodeMaterial === true || matProps.isMeshPhysicalMaterial === true;
   const savedNums: [string, number][] = [];
+  const swapEnv = shape !== null && isPbr && matProps.envMap == null && sceneEnv !== null;
   let key: number;
   (object as { uuid: string }).uuid = '';
   if (isShadow) object.receiveShadow = false;
   if (swapped) swapped.customProgramCacheKey = () => '';
+  if (swapEnv) matProps.envMap = sceneEnv;
   // Neither WGSL/GLSL nor pipeline descriptors depend on index buffers.
   if (savedIdx) geom!.index = null;
   if (savedUv !== undefined) delete attrs!.uv;
@@ -516,6 +527,7 @@ function twinKey(r: RenderObject, isWebGPU: boolean, shape: string | null, strip
     if (isShadow) object.receiveShadow = savedReceiveShadow;
     // (Its own would have been a reason not to share: `materialShape`.)
     if (swapped) delete swapped.customProgramCacheKey;
+    if (swapEnv) matProps.envMap = null;
     if (savedIdx) geom!.index = savedIdx;
     if (savedUv !== undefined) attrs!.uv = savedUv;
     for (const [prop, val] of savedNums) matProps[prop] = val;
@@ -670,14 +682,15 @@ export function shareInstanceBuilds(renderer: THREE.WebGPURenderer, check?: (our
     if (this.get(r).nodeBuilderState !== undefined || (useAsync && isInst && !isWebGPUBackend)) return original.call(this, r, useAsync);
     const cacheKey = this.getForRenderCacheKey(r);
     if (this.nodeBuilderCache.has(cacheKey)) return original.call(this, r, useAsync);
-    const shape = Array.isArray(r.material) ? null : materialShape(r.material);
+    const sceneEnv = r.scene?.environment ?? null;
+    const shape = Array.isArray(r.material) ? null : materialShape(r.material, sceneEnv);
     if (!isInst && !eligibleStatic(r, shape)) return original.call(this, r, useAsync);
     if (isInst) freeWithMesh?.(r.object as THREE.InstancedMesh);
     if (isInst && isWebGPUBackend) stabilizeInstances(r.object as THREE.InstancedMesh);
-    const key = twinKey(r, !!isWebGPUBackend, shape);
+    const key = twinKey(r, !!isWebGPUBackend, shape, false, sceneEnv);
     const geom = r.geometry ?? r.object.geometry;
     const hasUv = !!geom?.attributes?.uv;
-    const keyNoUv = shape !== null && hasUv ? twinKey(r, !!isWebGPUBackend, shape, true) : key;
+    const keyNoUv = shape !== null && hasUv ? twinKey(r, !!isWebGPUBackend, shape, true, sceneEnv) : key;
     let known = first.get(key);
     let viaNoUv = false;
     if (!known && keyNoUv !== key) {
@@ -763,7 +776,13 @@ export function twinDifferences(ours: BuiltState, built: BuiltState): string[] {
   ours.nodeAttributes.forEach((a, i) => {
     const b = built.nodeAttributes[i];
     same(`attribute ${a.name}`, `${a.name} ${a.type}`, `${b?.name} ${b?.type}`);
-    same(`attribute ${a.name} data`, a.node?.attribute?.array, b?.node?.attribute?.array);
+    const aRef = (a.node as { isReferenceBufferAttributeNode?: boolean; referenceNode?: { property?: string } } | null | undefined);
+    const bRef = (b?.node as { isReferenceBufferAttributeNode?: boolean; referenceNode?: { property?: string } } | null | undefined);
+    if (aRef?.isReferenceBufferAttributeNode || bRef?.isReferenceBufferAttributeNode) {
+      same(`attribute ${a.name} ref`, aRef?.referenceNode?.property, bRef?.referenceNode?.property);
+    } else {
+      same(`attribute ${a.name} data`, a.node?.attribute?.array, b?.node?.attribute?.array);
+    }
   });
   same('groups', ours.bindings.map((g) => `${g.name} ${g.bindings.length}`).join(), built.bindings.map((g) => `${g.name} ${g.bindings.length}`).join());
   ours.bindings.forEach((g, i) => {

@@ -1,5 +1,6 @@
 import { strip } from '../examples/studio/desk/document';
 import { addPass } from '../examples/studio/mission/pass';
+import { createGate } from '../examples/studio/logic/sample';
 import { keyGate } from '../examples/studio/behavior/sample';
 import { park } from '../examples/studio/motion/sample';
 import { packLibrary, updateLibrary } from '../examples/studio/team/library';
@@ -193,6 +194,10 @@ it('keeps the original game project whole, then transports a HUD alongside all i
   await fleet.edit('Add a gate behavior', async (edit) => {
     gate = await keyGate(edit);
   });
+  let logic!: Awaited<ReturnType<typeof createGate>>;
+  await fleet.edit('Add a gate with a logic graph', async (edit) => {
+    logic = await createGate(edit);
+  });
   let walk!: Awaited<ReturnType<typeof park>>;
   await fleet.edit('Add a walking character', async (edit) => {
     walk = await park(edit, new Uint8Array(readFileSync('examples/public/studio-samples/park-bench.glb')).buffer);
@@ -204,6 +209,14 @@ it('keeps the original game project whole, then transports a HUD alongside all i
   await p.commit('Add a mix', async (draft) => {
     mixId = await draft.add('studio-mix', 'Radio', mix);
   });
+  const town = Object.keys(p.manifest.documents).find((key) => p.manifest.documents[key].kind === 'curbside-map')!;
+  let game = '';
+  await p.commit('Connect the starting town', async (draft) => {
+    game = await draft.add('studio-game', 'Road trip', {
+      version: 1, family: 'curbside', title: 'Road trip', first: projectRef('curbside-map', town),
+      roads: [], props: [], weapons: {},
+    });
+  });
   const { blob } = await writeProjectArchive(p.contents());
   const other = workspaceStore(new MemoryProjectBackend());
   const saved = await other.add(await readProjectArchive(blob, { kinds: other.kinds }));
@@ -214,7 +227,10 @@ it('keeps the original game project whole, then transports a HUD alongside all i
   expect(await saved.read(shared)).toEqual(doc);
   expect(await saved.read(mixId)).toEqual(mix);
   expect(await saved.read(story)).toEqual(await p.read(story));
+  expect(await saved.read(game)).toEqual(await p.read(game));
   expect(saved.manifest.entry).toBe(projectRef('studio-story', story));
+  expect(await saved.read(logic.graph)).toEqual(await p.read(logic.graph));
+  expect(await new EntityEditor(saved, studioTypes).resolve(logic.scene)).toEqual(await fleet.resolve(logic.scene));
   expect(await saved.read(gate.script)).toEqual(await p.read(gate.script));
   expect(await new EntityEditor(saved, studioTypes).resolve(gate.scene)).toEqual(await fleet.resolve(gate.scene));
   expect(await saved.read(walk.graph)).toEqual(await p.read(walk.graph));

@@ -21,7 +21,6 @@ import { installUniformUploadMerge } from './uniformUploads';
 import { installQuietFrames } from './quietFrames';
 import { installGpuLeakWorkarounds } from './gpuLeaks';
 import { guardTimerQueries } from './timing';
-import { installVertexArrayCleanup } from './vertexArrays';
 
 export interface GpuRendererOptions {
   /** Force three's WebGL 2 backend (Render Lab: `?backend=webgl`). */
@@ -45,7 +44,7 @@ export interface GpuRendererOptions {
   mergeUniformUploads?: boolean;
   /** Send a vertex or instance buffer only when its `version` changed (default true; `attributeUploads.ts`). */
   skipUnchangedAttributes?: boolean;
-  /** Apply the three r186 leak workarounds (`installGpuLeakWorkarounds`, `vertexArrays.ts`). Default true. */
+  /** Apply the remaining three r188 leak workarounds (`installGpuLeakWorkarounds`). Default true. */
   leakWorkarounds?: boolean;
   /** Extra `WebGPURenderer` parameters. */
   rendererParams?: Record<string, unknown>;
@@ -187,8 +186,7 @@ export async function createGpuRenderer(opts: GpuRendererOptions = {}): Promise<
   watchDfgTable(renderer, () => released.has(renderer));
   // WebGL 2: one GPU timer query at a time (three's render and compute pools each start their own; v6.6.2).
   if (!isWebGPU) guardTimerQueries(renderer.backend);
-  // WebGL 2: a disposed geometry's memory is given back (`vertexArrays.ts`).
-  if (!isWebGPU && opts.leakWorkarounds !== false) installVertexArrayCleanup(renderer.backend);
+  // Note: `vertexArrays.ts` is no longer needed on three r188 (WebGLBackend.releaseBuffer deletes VAOs via `vaoKeys`).
   // Surface GPU device loss or WebGL context loss immediately instead of leaving a silent black screen (not for a
   // renderer released on purpose: `releaseGpuRenderer`).
   let lostOnce = false;

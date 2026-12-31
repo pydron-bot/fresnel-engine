@@ -8,3 +8,8 @@ export {
 } from './modelSetup';
 export { firstImport, planReimport, type CarriedSetting, type PartChange, type PartMatch, type PartQuestion, type ReimportPlan } from './reimport';
 export { buildProjectModel, importModel, ProjectUses, setupForFile, type ImportedModel } from './projectModels';
+export {
+  ASSET_BUDGETS, checkAssetBudget, formatAssetReportMarkdown, inspectGlbStats, runAssetPipeline,
+  type AssetBudget, type AssetPipelineOptions, type AssetPipelineReport, type AssetPipelineResult,
+  type BudgetCheckResult, type BudgetViolation, type GlbStats,
+} from './assetPipeline';

@@ -58,14 +58,29 @@ export interface ShaderWarmupCacheOptions {
 
 /** Fast deterministic dual-32-bit FNV-1a hex hash (16 hex chars) for shader source strings. */
 export function hashShaderSource(source: string): string {
+  return hashShaderPair(source);
+}
+
+const FS_SEP = '\n//---FS---\n';
+
+/** Stream-hash vertex+fragment sources identically to `hashShaderSource(vs + '\n//---FS---\n' + fs)` without allocating the combined string. */
+function hashShaderPair(vertexShader?: string, fragmentShader?: string): string {
   let h1 = 0x811c9dc5;
   let h2 = 0x9e3779b9;
-  for (let i = 0; i < source.length; i++) {
-    const c = source.charCodeAt(i);
-    h1 ^= c;
-    h1 = Math.imul(h1, 0x01000193);
-    h2 ^= c + (i & 0xff);
-    h2 = Math.imul(h2, 0x01000193);
+  let idx = 0;
+  const feed = (s: string): void => {
+    for (let i = 0; i < s.length; i++, idx++) {
+      const c = s.charCodeAt(i);
+      h1 ^= c;
+      h1 = Math.imul(h1, 0x01000193);
+      h2 ^= c + (idx & 0xff);
+      h2 = Math.imul(h2, 0x01000193);
+    }
+  };
+  if (vertexShader !== undefined) feed(vertexShader);
+  if (fragmentShader !== undefined) {
+    feed(FS_SEP);
+    feed(fragmentShader);
   }
   return (h1 >>> 0).toString(16).padStart(8, '0') + (h2 >>> 0).toString(16).padStart(8, '0');
 }
@@ -113,7 +128,7 @@ export class ShaderWarmupCache {
   recordBuild(name: string, buildMs: number, vertexShader?: string, fragmentShader?: string): void {
     const key = name || 'unnamed';
     const hash = vertexShader !== undefined || fragmentShader !== undefined
-      ? hashShaderSource(`${vertexShader ?? ''}\n//---FS---\n${fragmentShader ?? ''}`)
+      ? hashShaderPair(vertexShader ?? '', fragmentShader ?? '')
       : '';
     const prev = this.timings.get(key);
     if (prev) {

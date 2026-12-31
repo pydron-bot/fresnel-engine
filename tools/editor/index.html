@@ -1,5 +1,6 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-opening>
+  <style>html[data-opening] :is(button, input, select, textarea) { visibility: hidden !important }</style>
   <link rel="icon" href="data:," />
   <meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1" /><title>
     Fresnel Studio
@@ -132,7 +133,7 @@
   <aside id="props"></aside>
   <footer>
     <button id="probe" hidden>Ray</button><button id="snapshot" hidden>JSON</button
-    ><span id="msg">Initializing viewport…</span>
+    ><span id="msg" role="status">Initializing viewport…</span>
     <button
       id="draftReview"
       aria-haspopup="dialog"

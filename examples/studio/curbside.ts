@@ -1098,5 +1098,5 @@ async function launch() {
   draw();
   status('Back from test drive');
 }
-void launch();
+void launch().then(() => document.documentElement.removeAttribute('data-opening'));
 el('director').onclick = () => location.assign('./director.html?map=' + source);

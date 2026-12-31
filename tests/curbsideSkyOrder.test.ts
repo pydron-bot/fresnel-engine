@@ -20,9 +20,13 @@ describe('the sky drawn after the scene', () => {
     const sky = createIslandSky(null, undefined, 'northpass'), scene = new THREE.Scene();
     scene.add(sky.mesh);
     const { vertex } = compileNodeMaterial(sky.mesh, scene, new THREE.PerspectiveCamera(), backend);
-    const clip = vertex.match(backend === 'wgsl' ? /builtinClipSpace = (\w+);/ : /gl_Position = (\w+);/)![1];
-    // z is w: a depth of 1, whatever the renderer's range.
-    expect(vertex).toMatch(new RegExp(`\\b${clip} = vec4(<f32>)?\\( (\\w+)\\.xy, \\2\\.w, \\2\\.w \\);`));
+    const target = backend === 'wgsl' ? 'builtinClipSpace' : 'gl_Position';
+    const inline = vertex.match(new RegExp(`\\b${target} = vec4(<f32>)?\\( (\\w+)\\.xy, \\2\\.w, \\2\\.w \\);`));
+    if (!inline) {
+      const clip = vertex.match(new RegExp(`\\b${target} = (\\w+);`))![1];
+      // z is w: a depth of 1, whatever the renderer's range.
+      expect(vertex).toMatch(new RegExp(`\\b${clip} = vec4(<f32>)?\\( (\\w+)\\.xy, \\2\\.w, \\2\\.w \\);`));
+    }
     const mat = sky.mesh.material as THREE.Material;
     expect([mat.depthTest, mat.depthWrite, mat.transparent, mat.depthFunc]).toEqual([true, false, false, THREE.LessEqualDepth]);
     sky.dispose();

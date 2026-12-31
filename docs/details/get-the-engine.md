@@ -20,11 +20,11 @@ npm pack --ignore-scripts   # writes fresnel-engine-<version>.tgz
 Then, in your project:
 
 ```bash
-npm install <path to>/fresnel-engine-<version>.tgz three@0.186.1
-npm install -D vite@6.4.6 typescript@5.9.3 @types/three@0.186.0
+npm install <path to>/fresnel-engine-<version>.tgz three@0.188.0
+npm install -D vite@6.4.6 typescript@5.9.3 @types/three@0.188.0
 ```
 
-`three >= 0.186.0` is a peer dependency. The package is ESM-only and ships `dist/` with type declarations. Since 7.0
+`three >= 0.188.0` is a peer dependency. The package is ESM-only and ships `dist/` with type declarations. Since 7.0
 it has a core, five opt-in genre kits, an entry point for parts that may still change, and two for publishing a game.
 [Import paths and what is promised](../reference/import-paths.md) lists them with the promise for each (6.x code: [MIGRATION_7_0.md](../MIGRATION_7_0.md)):
 

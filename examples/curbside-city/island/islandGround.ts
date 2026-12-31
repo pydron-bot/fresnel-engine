@@ -381,7 +381,7 @@ export function* islandGroundSteps(map: CityMapFile, graph: RoadGraph, tier: str
         sheen.assign(wet.mul(0.35).add(fresh.mul(0.6)).mul(beach));
       });
       const sea = vec3(0).toVar();
-      If(seaK.greaterThan(0), () => {
+      if (!hasStormSea) If(seaK.greaterThan(0), () => {
         const off = coast.negate().toVar();
         const d = max(off, 0).mul(0.18).add(smoothstep(30, 65, off).mul(14)).toVar();
         // Off a quay it is deep at once: no sand shows through.

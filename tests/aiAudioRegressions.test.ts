@@ -493,7 +493,8 @@ describe('dispose() frees instanced GL buffers and cancels async continuations',
     traffic.attachVehicleArchetypes(new Map([['car', new THREE.BoxGeometry()]]));
     const crowd = new CrowdSystem(scene, g, 6);
     const w = watchInstancedDispose(scene);
-    expect(w.meshes.length).toBeGreaterThan(8);
+    // Job 269 removes the 4 hidden fallback box meshes from the scene once archetypes load (11 -> 7).
+    expect(w.meshes.length).toBeGreaterThanOrEqual(7);
     traffic.dispose();
     traffic.dispose();
     crowd.dispose();

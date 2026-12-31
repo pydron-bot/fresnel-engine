@@ -141,6 +141,17 @@ describe('RoadShaders', () => {
     expect(road.told).toMatchObject({ loading: 3, idle: 1, fits: 1, near: 0, left: 0 });
   });
 
+  it('goes on at the title too, once nobody has touched it for a while', async () => {
+    const { road, begun, compiled, finish, tick } = await started(true);
+    await finish();
+    await begun;
+    road.idle(() => 'city', () => true, () => true);
+    await tick(3500);
+    expect(compiled).toHaveLength(3);
+    await tick(1500);
+    expect(compiled).toEqual(['s', 'c', 'l', 'p']);
+  });
+
   it('puts a book away that this town had no use for', async () => {
     const { road, begun, compiled, finish, tick, timers } = await started(false);
     await finish();

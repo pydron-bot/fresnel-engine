@@ -203,7 +203,10 @@ export class CheckedEnvironment {
   dispose(): void {
     this.disposed = true;
     this.drop();
-    this.live?.dispose();
-    this.spare?.dispose();
+    for (const rt of [this.live, this.spare, this.open]) {
+      rt?.dispose();
+      // (A material somewhere may keep the texture, so its target: not this, and the world `draw` belongs to, as well.)
+      rt?.removeEventListener('dispose', this.drop);
+    }
   }
 }
