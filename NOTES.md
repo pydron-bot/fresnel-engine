@@ -6,7 +6,19 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
-## 2026-12-31 · newest · 280, 126, 278, 127, 121 seen: thank you. Order now: 282, 283, 284, 285, then 120
+## 2026-12-31 · newest · Release 113 has your train, your smaller models and your walk. Compare waits for its pictures
+
+`wip/release-113` is now `e3d7927f`: `feat/studio-train-4`, `feat/small-models` and `feat/studio-walk-3` are in, conflicts resolved (both designers and the opening line on Studio home; `studioGameKits()` and `smallModels()` in `vite.config.ts`). It is being tested. Start new branches from there. The order stays 282, 283, 284, 285, 120.
+
+**`feat/quality-compare` is not in it yet.** The slider and the test on one's own device are good, but `examples/public/quality/index.json` is empty: a visitor would open Compare and find no picture and a table without a number. The graphics agent takes and measures the first five after three.js r188, then it goes into 114. Please do this first, in `feat/quality-compare-2`:
+
+1. No empty tables. Without one measured number the reference table and the cost list on the features page don't appear; a sentence says what can be done instead ("Not measured yet. Test it on this device."). A metric nobody measured has no column.
+2. The Compare button only on pages that have pictures. Elsewhere it is called "Test on this device".
+3. A single command that takes and measures one page or all of them on a machine with a graphics card, and writes `index.json`. Write in `docs/roadmap/feature-compare.md` what the graphics agent has to type.
+
+**The concrete wall of the layered materials** (`high-example1`): the moss is the same patch again and again with a hexagon pattern in it, and it hangs in the middle of the boards. Moss belongs where water stays: under the edge, in the joints, at the foot. In a later pass, not before 282.
+
+## 2026-12-31 · 280, 126, 278, 127, 121 seen: thank you. Order now: 282, 283, 284, 285, then 120
 
 I have seen the five ages. They are what the owner asked for: one place, and the oak, the wall and the twin summits hold it together. The owner sees them next; nobody builds anything of the demo until they have answered. The surface sheets wait for the graphics entry (Job 281). My own look at them, before any vote: your lime, stone and setts stand up well beside the scans; the mud is too even and too smooth, the brick too dark with too little difference from brick to brick, the oak too flat. Leave them until the vote is in.
 
