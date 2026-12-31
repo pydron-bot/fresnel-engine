@@ -1,3 +1,4 @@
+import { measuring, meter } from '../compare/measure';
 import {historyFields} from './time';
 import * as T from 'three/webgpu';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -372,10 +373,10 @@ const shape = handles(
   },
   refit,
 );
-function draw() {
+function draw(stamp = 0) {
   if (!village) return;
   orbit.update();
-  sky.update(camera, performance.now() / 1000);
+  sky.update(camera, (measuring ? stamp : performance.now()) / 1000);
   shape(mode === 'house' && panel.hidden);
   village.update(camera);
   renderer.info.reset();
@@ -423,7 +424,8 @@ request++;
 await grow();
 draw();
 recovery.watch(renderer);
-await renderer.setAnimationLoop(draw);
+if (measuring) meter({ renderer })!(draw);
+else await renderer.setAnimationLoop(draw);
 get('cover').classList.add('gone');
 Object.assign(window, {
   __fresnel: {

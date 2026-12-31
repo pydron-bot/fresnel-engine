@@ -1,3 +1,4 @@
+import { measuring, meter } from '../compare/measure';
 /**
  * Feature page: sky, day & night. One `GameSky` (physical Hillaire atmosphere, sun/moon key light, IBL, volumetric
  * clouds, the real night sky, meteors, lightning, contrails) driven by a single time-of-day slider, over a plain
@@ -21,6 +22,7 @@ const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.6, 30
 camera.position.set(0, 1.7, 0);
 
 const pipeline = await GamePipeline.create(scene, camera, {
+  ...(measuring ? {renderer:{trackTimestamp:true}} : {}),
   onFatal: (m) => {
     load.fail(m);
     document.body.insertAdjacentHTML('beforeend', `<pre style="position:fixed;inset:auto 10px 10px 10px;color:#fca5a5;white-space:pre-wrap">${m}</pre>`);
@@ -121,6 +123,7 @@ function hhmm(h: number): string {
 const PRESETS: [string, number][] = [['dawn', 5.95], ['noon', 12.5], ['sunset', 17.75], ['night', 22.5]];
 const time = (hour: number) => () => { lab.set('hour', hour); };
 
+const captureFrames=meter(pipeline);
 const lab = createLab('sky-day-night', [
   {
     kind: 'buttons', label: 'Time of day',
@@ -264,7 +267,8 @@ const loop = new EngineLoop({
     }
   },
 });
-loop.start();
+if(captureFrames)captureFrames(ms=>loop!.step(ms));
+else loop.start();
 await load.done();
 
 (globalThis as { __fresnel?: unknown }).__fresnel = {

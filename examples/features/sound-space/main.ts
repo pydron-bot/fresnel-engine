@@ -1,3 +1,4 @@
+import { measuring, meter } from '../compare/measure';
 /**
  * Feature page: sounds in a place (`SoundSpace`, `WideSound`, played by `SoundKit`). Walk round a small square: a bar
  * with one door, a fire behind a house, a siren that drives by, a coast along one side and an alley that echoes. A line
@@ -303,7 +304,7 @@ function view(dt: number): void {
   camera.setViewOffset(innerWidth, innerHeight, (right - left) / 2, (bottom - top) / 2, innerWidth, innerHeight);
 }
 
-let frames = 0, last = performance.now(), told = 0;
+let frames = 0, last = measuring ? 0 : performance.now(), told = 0;
 function update(dt: number): void {
   move(dt);
   walk(dt);
@@ -313,7 +314,7 @@ function update(dt: number): void {
   view(dt);
 }
 function frame(now: number): void {
-  requestAnimationFrame(frame);
+  if (!measuring) requestAnimationFrame(frame);
   const dt = Math.min(0.1, Math.max(0.001, (now - last) / 1000));
   last = now;
   frames++;
@@ -336,8 +337,9 @@ bindViewportResize(canvas, (w, h) => {
   camera.updateProjectionMatrix();
   renderer.setSize(w, h, false);
 });
-last = performance.now();
-requestAnimationFrame(frame);
+last = measuring ? 0 : performance.now();
+if (measuring) meter({ renderer })!(frame);
+else requestAnimationFrame(frame);
 await load.done();
 
 (globalThis as { __fresnel?: unknown }).__fresnel = {

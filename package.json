@@ -160,6 +160,7 @@
     "build:games": "vite build --config vite.tether.config.ts --outDir ../../dist-demo/tether && vite build --config vite.curbside.config.ts --outDir ../../dist-demo/curbside",
     "build:learn": "vite build --config vite.learn.config.ts",
     "build:docs": "vite build --config vite.docs.config.ts",
+    "features:compare": "node scripts/features-compare.mjs",
     "docs:sync": "node scripts/docs/entry-points.mjs && vite-node scripts/docs/quality.ts && node scripts/docs/blocks.mjs",
     "test:docs": "npm run build:docs && node scripts/docs/smoke.mjs",
     "build:site": "vite build && npm run build:learn && npm run build:docs && npm run build:games",

@@ -1,3 +1,4 @@
+import { measuring, meter } from '../compare/measure';
 /**
  * Showcase & benchmark harness for Job 174 (`feat/effects-system`):
  *   ?mode=grid         All 4 effects (`campfire`, `waterfall_mist`, `fireworks`, `portal`) on WebGPU compute
@@ -451,13 +452,15 @@ async function runBenchmark(nFrames = 30): Promise<{ frameMs: number; simAndDraw
 }
 
 const still = query.has('still');
-requestAnimationFrame(function loop(): void {
-  requestAnimationFrame(loop);
+function loop(): void {
+  if (!measuring) requestAnimationFrame(loop);
   if (still) return;
   stepAll(1 / 60);
   renderer.info.reset();
   renderer.render(scene, camera);
-});
+}
+if (measuring) meter({ renderer })!(loop);
+else requestAnimationFrame(loop);
 
 window.addEventListener('resize', () => {
   camera.aspect = innerWidth / innerHeight;

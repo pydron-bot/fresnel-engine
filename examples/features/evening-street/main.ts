@@ -1,3 +1,4 @@
+import { measuring, meter } from '../compare/measure';
 /**
  * Walkable blue-hour evening street feature page (`examples/features/evening-street/`).
  *
@@ -1165,7 +1166,7 @@ ageSlider.oninput = () => {
 };
 
 const fwd = new THREE.Vector3(), right = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
-let frames = 0, lastMs = performance.now();
+let frames = 0, lastMs = measuring ? 0 : performance.now();
 
 function updateMirrorCamera(): void {
   const mPos = mirrorMesh.position;
@@ -1177,8 +1178,8 @@ function updateMirrorCamera(): void {
   reflectCam.updateMatrixWorld();
 }
 
-function loop(): void {
-  const now = performance.now();
+function loop(stamp: number): void {
+  const now = measuring ? stamp : performance.now();
   const dt = Math.min(0.05, Math.max(0.001, (now - lastMs) / 1000));
   lastMs = now;
   uTime.value = now * 0.001;
@@ -1268,6 +1269,7 @@ function loop(): void {
       applyAge(y);
     },
   };
-  requestAnimationFrame(loop);
+  if (!measuring) requestAnimationFrame(loop);
 }
-requestAnimationFrame(loop);
+if (measuring) meter({ renderer })!(loop);
+else requestAnimationFrame(loop);

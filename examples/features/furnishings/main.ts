@@ -1,3 +1,4 @@
+import { measuring, meter } from '../compare/measure';
 /**
  * Job 166 Showcase: 15 rule-based diner & motel furnishings (`examples/features/furnishings/`).
  *
@@ -19,12 +20,14 @@ const params = new URLSearchParams(location.search);
 let activeKind: FurnishingKind | 'rooms' = (FURNISHING_KINDS.includes(params.get('kind') as FurnishingKind)
   ? (params.get('kind') as FurnishingKind)
   : params.get('mode') === 'rooms' ? 'rooms' : 'booth');
-const phoneMode = params.get('phone') === '1' || Math.min(window.innerWidth, window.innerHeight) <= 520;
+const phoneMode = params.has('phone') ? params.get('phone') === '1' : Math.min(window.innerWidth, window.innerHeight) <= 520;
 const SEEDS = [11, 29, 53] as const;
 
 const renderer = new THREE.WebGPURenderer({ antialias: !phoneMode, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, phoneMode ? 1.5 : 2));
-renderer.setSize(phoneMode ? 390 : window.innerWidth, phoneMode ? 844 : window.innerHeight, !phoneMode);
+// Keep the same landscape framing at every quality while capturing.
+const portrait = phoneMode && !measuring;
+renderer.setSize(portrait ? 390 : window.innerWidth, portrait ? 844 : window.innerHeight, !portrait);
 renderer.toneMapping = THREE.AgXToneMapping;
 renderer.toneMappingExposure = 1.06;
 renderer.shadowMap.enabled = !phoneMode;
@@ -36,7 +39,7 @@ const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x2d2926);
 scene.fog = new THREE.Fog(0x2d2926, 16, 42);
 
-const camera = new THREE.PerspectiveCamera(34, (phoneMode ? 390 : window.innerWidth) / (phoneMode ? 844 : window.innerHeight), 0.1, 80);
+const camera = new THREE.PerspectiveCamera(34, (portrait ? 390 : window.innerWidth) / (portrait ? 844 : window.innerHeight), 0.1, 80);
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
 controls.dampingFactor = 0.08;
@@ -325,6 +328,7 @@ function loop(): void {
     tris: renderer.info.render.triangles,
     setKind: (k: FurnishingKind | 'rooms') => showStage(k),
   };
-  requestAnimationFrame(loop);
+  if (!measuring) requestAnimationFrame(loop);
 }
-requestAnimationFrame(loop);
+if (measuring) meter({ renderer })!(loop);
+else requestAnimationFrame(loop);

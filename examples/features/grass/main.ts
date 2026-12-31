@@ -1,3 +1,4 @@
+import { measuring, meter } from '../compare/measure';
 /**
  * Feature page: Evening meadow grass.
  * One sunlit evening meadow with a moving car leaving real tire-press tracks, thin curved blades
@@ -39,6 +40,7 @@ grade.setExposure(0.32);
 
 let loop: EngineLoop | null = null;
 const pipeline = await GamePipeline.create(scene, camera, {
+  ...(measuring ? {renderer:{trackTimestamp:true}} : {}),
   settings: { froxelFog: false, clouds: 'off', bloom: 'energy-conserving', lens: false, ao: false, contactShadows: false },
   bloomStrength: 0.16,
   toneMapNode: (hdr) => agxGradeNode(hdr, grade),
@@ -209,6 +211,7 @@ function updateCamera(): void {
   camera.lookAt(look);
 }
 
+const measure = meter(pipeline);
 const lab = createLab('grass', [
   { kind: 'toggle', id: 'grass', label: 'Grass blades', value: grassOn, hotkey: 'KeyG', onChange: (v) => { grassOn = v; meadow.setVisible(v); } },
   {
@@ -296,7 +299,8 @@ loop = new EngineLoop({
     }
   },
 });
-loop.start();
+if(measure)measure(ms=>loop!.step(ms));
+else loop.start();
 await load.done();
 
 (globalThis as Record<string, unknown>).__fresnel = (globalThis as Record<string, unknown>).__grass = {

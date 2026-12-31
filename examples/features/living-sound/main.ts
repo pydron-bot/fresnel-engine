@@ -1,3 +1,4 @@
+import { measuring, meter } from '../compare/measure';
 /**
  * Feature page: a place that lives by ear (`LivingSound`, `fresnel-engine/experimental`). A pond with a night and a morning, 24
  * hours in two minutes: birds that wake one after the other, crickets that keep the beat of the warmth, frogs that answer,
@@ -269,9 +270,9 @@ if (asked) go(Number(asked));
 update(1 / 60);
 await renderer.compileAsync(scene, camera);
 bindViewportResize(canvas, (w, h) => { camera.aspect = w / h; camera.updateProjectionMatrix(); renderer.setSize(w, h, false); });
-let frames = 0, last = performance.now(), told = 0;
-requestAnimationFrame(function each(t: number): void {
-  requestAnimationFrame(each);
+let frames = 0, last = measuring ? 0 : performance.now(), told = 0;
+function each(t: number): void {
+  if (!measuring) requestAnimationFrame(each);
   const dt = Math.min(0.1, Math.max(0.001, (t - last) / 1000));
   last = t;
   frames++;
@@ -281,7 +282,9 @@ requestAnimationFrame(function each(t: number): void {
   if (t - told < 250) return;
   told = t;
   lab.setStats(!audio ? `${clockAt(now.hour)} · tap or press a key to hear it` : `${clockAt(now.hour)} · awake: ${waking()} · ${living?.playing ?? 0} voices · ${script.toFixed(2)} ms`);
-});
+}
+if (measuring) meter({ renderer })!(each);
+else requestAnimationFrame(each);
 await load.done();
 
 (globalThis as { __fresnel?: unknown }).__fresnel = {

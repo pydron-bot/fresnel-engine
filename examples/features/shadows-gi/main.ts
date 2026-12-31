@@ -1,3 +1,4 @@
+import { measuring, meter } from '../compare/measure';
 /**
  * Feature page: virtual shadow maps (`buildVirtualShadowMap`) and probe + screen-space global illumination
  * (`buildGiSystem` with a scene-specific `GlobalSdf`), wired through `GamePipeline`'s `deps`.
@@ -39,6 +40,7 @@ const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(52, innerWidth / innerHeight, 0.3, 600);
 
 const pipeline = await GamePipeline.create(scene, camera, {
+  ...(measuring ? {renderer:{trackTimestamp:true}} : {}),
   tier,
   settings: { giMode: initGi, shadows: initShadows, view: initView === 'GI probes' ? 'final' : initView },
   onFatal: (m) => {
@@ -188,6 +190,7 @@ let split = false;
 let splitX = 0.5;
 const GI_UNIFORM: Record<GiMode, number> = { off: 0, 'sky visibility': 1, 'probes only': 2, 'SSGI + probes': 3 };
 
+const captureFrames=meter(pipeline);
 const lab = createLab('shadows-gi', [
   { kind: 'section', label: 'Sun' },
   { kind: 'slider', id: 'az', label: 'Sun azimuth', min: 0, max: 360, step: 1, value: 140, unit: '°', onInput: (v) => { sky.sunOverride = { azimuth: v, elevation: sky.sunOverride?.elevation ?? 55 }; } },
@@ -297,7 +300,8 @@ const loop = new EngineLoop({
     }
   },
 });
-loop.start();
+if(captureFrames)captureFrames(ms=>loop!.step(ms));
+else loop.start();
 await load.done();
 
 addEventListener('resize', () => {

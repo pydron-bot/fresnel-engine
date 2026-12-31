@@ -1,3 +1,4 @@
+import { measuring, meter } from '../compare/measure';
 /**
  * Feature page: grass, trees and wind. Render Lab's foliage stack on a small valley: `buildGrass` (instanced meadow
  * blades in 24 m chunks), `buildForest` (two species, LOD0 → LOD1 → octahedral impostors) and `buildWind` (the shared
@@ -283,10 +284,10 @@ function grassCount(): number {
 
 let frames = 0;
 let elapsed = 0;
-let last = performance.now();
+let last = measuring ? 0 : performance.now();
 let fpsEma = 60;
 function frame(now: number): void {
-  requestAnimationFrame(frame);
+  if (!measuring) requestAnimationFrame(frame);
   const dt = Math.min(0.05, Math.max(0.001, (now - last) / 1000));
   fpsEma += (1 / dt - fpsEma) * 0.05;
   last = now;
@@ -309,7 +310,8 @@ function frame(now: number): void {
     lab.setStats(`${fpsEma.toFixed(0)} fps · ${renderer.info.render.drawCalls} draws · ${(renderer.info.render.triangles / 1e6).toFixed(2)}M tris · grass ${(grassCount() / 1000).toFixed(0)}k${trees}`);
   }
 }
-requestAnimationFrame(frame);
+if (measuring) meter({ renderer })!(frame);
+else requestAnimationFrame(frame);
 await load.done();
 
 (globalThis as { __fresnel?: unknown }).__fresnel = {

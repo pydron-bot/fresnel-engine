@@ -1,3 +1,4 @@
+import { measuring, meter } from '../compare/measure';
 /**
  * Feature page: Procedural Materials Shelf (`src/experimental/materialsShelf/`).
  * Shows the hero 12 recipes (spanning all 8 families) first, with toggles for all 44 / single family,
@@ -91,6 +92,7 @@ const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(36, innerWidth / innerHeight, 0.08, 180);
 const grade = createAgxGradeUniforms({ ...AGX_GRADE_PRESETS.neutral, exposure: 1.0 });
 const pipeline = await GamePipeline.create(scene, camera, {
+  ...(measuring ? {renderer:{trackTimestamp:true}} : {}),
   tier,
   backend: backendFromUrl(),
   maxPixelRatioByTier: { phone: 1.5, low: 1, medium: 1.25, high: 1.5, ultra: 2 },
@@ -470,6 +472,7 @@ function focusRecipe(id: string | null): void {
   updateBadge();
 }
 
+const captureFrames=meter(pipeline);
 const lab = createLab('materials', [
   {
     kind: 'select',
@@ -600,7 +603,7 @@ let smoothedDt = 16.7;
 
 function updateCamera(dt: number): void {
   const { left, right, top, bottom } = lab.insets();
-  const inset = left + right < innerWidth * 0.6 && top + bottom < innerHeight * 0.6;
+  const inset = !measuring && left + right < innerWidth * 0.6 && top + bottom < innerHeight * 0.6;
   if (autoFrame && !slowMove) {
     // Keep the near row inside the area left by the drawer, including on rotation.
     const tan = Math.tan(camera.fov * Math.PI / 360);
@@ -707,4 +710,5 @@ loop = new EngineLoop({
     if (!still || frames < 2) stepFrame(dt);
   },
 });
-loop.start();
+if(captureFrames)captureFrames(ms=>loop!.step(ms));
+else loop.start();

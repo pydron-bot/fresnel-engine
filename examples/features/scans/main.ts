@@ -1,3 +1,4 @@
+import { measuring, meter } from '../compare/measure';
 /** A captured place made of soft splats, with solid things of the engine standing in it, or a scan of the visitor's own. */
 import * as THREE from 'three/webgpu';
 import { clamp, float, Fn, fract, length, lights, max, min, pmremTexture, select, sin, dot, smoothstep, texture, uniform, uv, vec2, vec3, vec4, screenCoordinate, mix } from 'three/tsl';
@@ -814,7 +815,7 @@ const pipelines = (): number => (renderer as N)._pipelines?.caches?.size ?? -1;
 const madeAtStart = pipelines();
 await loading.done();
 
-let then = performance.now(), statAt = 0, stopped = params.has('hold');
+let then = measuring ? 0 : performance.now(), statAt = 0, stopped = params.has('hold');
 function step(dt: number): void {
   live(dt);
   moveCamera(dt);
@@ -876,7 +877,8 @@ async function heal(): Promise<THREE.WebGPURenderer> {
 }
 lost = () => { ready = false; };
 recovery.watch(renderer);
-await renderer.setAnimationLoop(animate);
+if (measuring) meter({ renderer })!(animate);
+else await renderer.setAnimationLoop(animate);
 if (scan.given > scan.cloud.count) say(`The garden has ${count(scan.given)} splats. This device draws the ${count(scan.cloud.count)} that matter most.`, 7);
 Object.assign(window, {
   done: true,

@@ -1,3 +1,4 @@
+import { measuring, meter } from '../compare/measure';
 /**
  * Feature page: General Subsurface Scattering (`src/experimental/subsurface/`).
  * Shows a backlit sculpted 5-finger articulated driver's hand (matching Night Drive `heroSedan.ts` proportions!)
@@ -66,6 +67,7 @@ const camera = new THREE.PerspectiveCamera(34, innerWidth / innerHeight, 0.06, 8
 const grade = createAgxGradeUniforms({ ...AGX_GRADE_PRESETS.neutral, exposure: 1.05 });
 
 const pipeline = await GamePipeline.create(scene, camera, {
+  ...(measuring ? {renderer:{trackTimestamp:true}} : {}),
   tier,
   backend: backendFromUrl(),
   maxPixelRatioByTier: { phone: 1.5, low: 1, medium: 1.25, high: 1.5, ultra: 1.5 },
@@ -282,6 +284,7 @@ function setMode(mode: SssModeName): void {
 }
 setMode(currentMode);
 
+const captureFrames=meter(pipeline);
 const lab = createLab('subsurface', [
   {
     kind: 'select',
@@ -339,7 +342,7 @@ function stepFrame(dt: number): void {
   movers[4].rotation.z = Math.sin(t * 0.85) * 0.08;
 
   const { left, right, top, bottom } = lab.insets();
-  const inset = left + right < innerWidth * 0.6 && top + bottom < innerHeight * 0.6;
+  const inset = !measuring && left + right < innerWidth * 0.6 && top + bottom < innerHeight * 0.6;
   const aspect = (innerWidth - (inset ? left + right : 0)) / innerHeight;
   const effDist = dist * Math.max(1, (camera.aspect < 1 ? 1.55 : 1.34) / Math.max(0.35, aspect));
   camera.position.set(
@@ -396,4 +399,5 @@ loop = new EngineLoop({
     if (!still || frames < 2) stepFrame(dt);
   },
 });
-loop.start();
+if(captureFrames)captureFrames(ms=>loop!.step(ms));
+else loop.start();

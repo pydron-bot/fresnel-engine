@@ -1,3 +1,4 @@
+import { measuring, meter } from '../compare/measure';
 /**
  * Feature page: Things That Sound Like What They Are (Job 150).
  * 12 real recipes from `src/experimental/materialsShelf/` in 3 sizes (`small`, `medium`, `large`)
@@ -474,9 +475,9 @@ function drawScope(): void {
 
 const tmpV = new THREE.Vector3();
 let frames = 0;
-let prevT = performance.now();
-function loop(): void {
-  const now = performance.now();
+let prevT = measuring ? 0 : performance.now();
+function loop(stamp: number): void {
+  const now = measuring ? stamp : performance.now();
   const dt = Math.min(0.05, (now - prevT) / 1000);
   prevT = now;
 
@@ -582,6 +583,7 @@ function loop(): void {
         ),
       })),
   };
-  requestAnimationFrame(loop);
+  if (!measuring) requestAnimationFrame(loop);
 }
-requestAnimationFrame(loop);
+if (measuring) meter({ renderer })!(loop);
+else requestAnimationFrame(loop);

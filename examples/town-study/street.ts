@@ -1,3 +1,4 @@
+import { measuring, meter } from '../features/compare/measure';
 import { landmark } from '../../src/experimental/buildings/landmarks';
 import { doorway } from './doorway';
 import { openRooms, walk } from './walk';
@@ -169,6 +170,7 @@ async function open() {
   for (const button of buttons) button.onclick = () => view(button.dataset.place!);
   window.addEventListener('resize', () => view(place, true));
   view(query.get('view') ?? 'above');
+  if (measuring) meter({ renderer })!(draw);
 }
 open().catch((e) => {
   loading.textContent = 'Could not open town. ' + e.message;

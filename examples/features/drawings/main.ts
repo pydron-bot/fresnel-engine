@@ -1,3 +1,4 @@
+import { measuring, meter } from '../compare/measure';
 /**
  * Feature page: Living drawings (`fresnel-engine/experimental` -> `drawings`).
  *
@@ -414,11 +415,11 @@ bindViewportResize(renderer.domElement, (w, h) => {
   renderer.setSize(w, h, false);
 });
 
-let lastTime = performance.now();
+let lastTime = measuring ? 0 : performance.now();
 let rafId = 0;
 let frameCount = 0;
 function tick(now: number): void {
-  rafId = requestAnimationFrame(tick);
+  if (!measuring) rafId = requestAnimationFrame(tick);
   const dt = Math.min((now - lastTime) * 0.001, 0.05);
   lastTime = now;
   controls.update();
@@ -427,7 +428,8 @@ function tick(now: number): void {
   frameCount++;
   if (frameCount % 30 === 0) updateStats();
 }
-rafId = requestAnimationFrame(tick);
+if (measuring) meter({ renderer })!(tick);
+else rafId = requestAnimationFrame(tick);
 
 // Expose deterministic inspection hook for automated captures.
 (window as unknown as Record<string, unknown>).livingDrawings = {

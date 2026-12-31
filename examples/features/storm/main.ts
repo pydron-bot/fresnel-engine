@@ -1,3 +1,4 @@
+import { measuring, meter } from '../compare/measure';
 /**
  * Feature page: Job 163 — A Living Supercell Storm over a Real Midwestern Farmstead (`feat/storm`).
  *
@@ -39,7 +40,7 @@ let intensity = params.has('intensity') ? Number(params.get('intensity')) : 0.92
 let seed = params.has('seed') ? Number(params.get('seed')) : 44;
 // Arrows OFF by default per `NOTES.md 2026-12-28 12:25 UTC` (toggleable anytime).
 let showArrows = params.get('arrows') === '1';
-let phoneMode = params.get('phone') === '1' || Math.min(window.innerWidth, window.innerHeight) <= 520;
+let phoneMode = params.has('phone') ? params.get('phone') === '1' : Math.min(window.innerWidth, window.innerHeight) <= 520;
 const wantCollapsed = params.get('collapse') === '1';
 
 const field = new WindField({ seed, intensity, baseAngleRad: 0.25, tornadoEnabled: true });
@@ -54,7 +55,9 @@ seedInp.value = String(seed);
 
 const renderer = new THREE.WebGPURenderer({ antialias: !phoneMode, forceWebGL: params.get('backend') === 'webgl' });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, phoneMode ? 1.5 : 2));
-renderer.setSize(phoneMode ? 390 : window.innerWidth, phoneMode ? 844 : window.innerHeight, !phoneMode);
+// Keep the same landscape framing at every quality while capturing.
+const portrait = phoneMode && !measuring;
+renderer.setSize(portrait ? 390 : window.innerWidth, portrait ? 844 : window.innerHeight, !portrait);
 renderer.toneMapping = THREE.AgXToneMapping;
 renderer.toneMappingExposure = 1.12;
 renderer.shadowMap.enabled = !phoneMode;
@@ -67,17 +70,22 @@ const scene = new THREE.Scene();
 const fog = new THREE.FogExp2(0x4b5c58, 0.0085);
 scene.fog = fog;
 const camera = new THREE.PerspectiveCamera(
-  phoneMode ? 56 : 44,
-  (phoneMode ? 390 : window.innerWidth) / (phoneMode ? 844 : window.innerHeight),
+  portrait ? 56 : 44,
+  (portrait ? 390 : window.innerWidth) / (portrait ? 844 : window.innerHeight),
   0.15,
   420,
 );
-if (phoneMode) camera.position.set(14.0, 7.2, 54.0);
+if (portrait) camera.position.set(14.0, 7.2, 54.0);
 else camera.position.set(22.0, 5.8, 39.0);
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
 controls.dampingFactor = 0.08;
-controls.target.set(phoneMode ? -10.5 : -9.8, 5.4, -7.8);
+controls.target.set(portrait ? -10.5 : -9.8, 5.4, -7.8);
+// The seeded funnel passes between the buildings here, clear of the tree on the right.
+if (measuring) {
+  camera.position.set(-4, 7, 32);
+  controls.target.set(-9, 7, -3);
+}
 controls.maxPolarAngle = Math.PI * 0.49;
 controls.update();
 
@@ -783,7 +791,7 @@ const tmpDir = new THREE.Vector3();
 const upVec = new THREE.Vector3(0, 1, 0);
 const fBasePos = (flagGeo.attributes.position as THREE.BufferAttribute).array.slice() as Float32Array;
 const axisTmp = new THREE.Vector3();
-let simT = 0, lastMs = performance.now(), frames = 0;
+let simT = measuring ? 16.6 : 0, lastMs = measuring ? 0 : performance.now(), frames = 0;
 
 if (wantCollapsed) triggerRoofCollapse(true);
 
@@ -801,8 +809,8 @@ function updateGrass(mesh: THREE.InstancedMesh, data: GrassRec[], gain: number):
   mesh.instanceMatrix.needsUpdate = true;
 }
 
-function loop(): void {
-  const now = performance.now();
+function loop(stamp: number): void {
+  const now = measuring ? stamp : performance.now();
   const dt = Math.min(0.05, (now - lastMs) / 1000);
   lastMs = now;
   simT += dt;
@@ -997,6 +1005,7 @@ function loop(): void {
     },
     stats: () => statsEl.textContent,
   };
-  requestAnimationFrame(loop);
+  if (!measuring) requestAnimationFrame(loop);
 }
-requestAnimationFrame(loop);
+if (measuring) meter({ renderer })!(loop);
+else requestAnimationFrame(loop);

@@ -1,3 +1,4 @@
+import { measuring, meter } from '../compare/measure';
 /**
  * Feature page: clustered local lighting (`ClusteredLightManager` + `addClusteredLighting`).
  * A colonnade courtyard with a fleet of orbiting point and spot lights. URL: `?lights=`, `?intensity=`, `?radius=`,
@@ -21,6 +22,7 @@ camera.position.set(0, 3.6, 10.6);
 camera.lookAt(0, 2.2, 0);
 
 const pipeline = await GamePipeline.create(scene, camera, {
+  ...(measuring ? {renderer:{trackTimestamp:true}} : {}),
   onFatal: (m) => {
     load.fail(m);
     document.body.insertAdjacentHTML('beforeend', `<pre style="position:fixed;inset:auto 10px 10px 10px;color:#fca5a5;white-space:pre-wrap">${m}</pre>`);
@@ -101,7 +103,7 @@ function setLightCount(count: number): void {
     const handle = clustered.addLight({
       kind: isSpot ? 'spot' : 'point', position: [bx, by, bz], direction: [0, -1, 0], color: hex,
       intensity: isSpot ? 22 : 10 + rng.range(0, 5), radius: baseRadius * radiusScale, innerAngle: 0.25, outerAngle: 0.55,
-      enabled: !spotsOnly || isSpot,
+      enabled: lightsOn && (!spotsOnly || isSpot),
     });
     tmpColor.setHex(hex);
     markers.setColorAt(idx, tmpColor);
@@ -117,7 +119,10 @@ function setLightCount(count: number): void {
 }
 
 // ---- the lab
+const measure = meter(pipeline);
+let lightsOn=true;
 const lab = createLab('clustered-lighting', [
+  {kind:'toggle',id:'lightsOn',label:'Clustered lights',value:true,onChange:v=>{lightsOn=v;for(const f of fleet)f.handle.enabled=v&&(!spotsOnly||f.isSpot);markers.visible=v}},
   { kind: 'section', label: 'Lights' },
   {
     kind: 'select', id: 'lights', label: 'Light count', value: '128',
@@ -131,7 +136,7 @@ const lab = createLab('clustered-lighting', [
   },
   {
     kind: 'toggle', id: 'spots', label: 'Spot lights only (S)', value: false, hotkey: 'KeyS',
-    onChange: (v) => { spotsOnly = v; for (const f of fleet) f.handle.enabled = !v || f.isSpot; },
+    onChange: (v) => { spotsOnly = v; for (const f of fleet) f.handle.enabled = lightsOn && (!v || f.isSpot); },
   },
   { kind: 'section', label: 'View' },
   { kind: 'toggle', id: 'heatmap', label: 'Lights-per-cluster heatmap (H)', value: false, hotkey: 'KeyH', onChange: (v) => clustered.setDebugHeatmap(v ? 0.72 : 0) },
@@ -180,7 +185,8 @@ const loop = new EngineLoop({
     }
   },
 });
-loop.start();
+if(measure)measure(ms=>loop!.step(ms));
+else loop.start();
 await load.done();
 
 (globalThis as { __fresnel?: unknown }).__fresnel = {

@@ -1,3 +1,4 @@
+import { measuring, meter } from '../features/compare/measure';
 import { windowLight, roomShell, roomFloor } from './shell';
 import { interior } from './interior';
 import * as T from 'three/webgpu';
@@ -291,13 +292,15 @@ async function init() {
   };
   new ResizeObserver(size).observe(stage);
   change(kind, seed);
-  let last = performance.now();
+  if (measuring) one('#walk').click();
+  let last = measuring ? 0 : performance.now();
   function loop(now: number) {
     step(Math.min((now - last) / 1000, 0.05));
     last = now;
-    requestAnimationFrame(loop);
+    if (!measuring) requestAnimationFrame(loop);
   }
-  requestAnimationFrame(loop);
+  if (measuring) meter({ renderer })!(loop);
+  else requestAnimationFrame(loop);
 }
 drawPlan();
 init().catch((e) => {

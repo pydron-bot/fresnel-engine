@@ -1,3 +1,4 @@
+import { measuring, meter } from '../compare/measure';
 /**
  * Job 149 demo: Rooms you can hear (`examples/features/room-sound/`).
  *
@@ -278,10 +279,10 @@ let lastEst: RoomAcousticEstimate = estimateRoomAcoustics(
   [playerX + 2.5, 0.5, 0],
   worldBoxes,
 );
-let lastNow = performance.now();
+let lastNow = measuring ? 0 : performance.now();
 
-function tick(): void {
-  const now = performance.now();
+function tick(stamp: number): void {
+  const now = measuring ? stamp : performance.now();
   const dt = Math.min(0.05, (now - lastNow) * 0.001);
   lastNow = now;
 
@@ -371,7 +372,7 @@ function tick(): void {
       `path    : ${est.occluded ? `OCCLUDED (${est.occlusionHz}Hz)` : 'OPEN DOORWAY'} · flutter ${est.flutterMs}ms`;
   }
   (window as unknown as Record<string, unknown>).__rsFrames = frames;
-  requestAnimationFrame(tick);
+  if (!measuring) requestAnimationFrame(tick);
 }
 
 window.addEventListener('resize', () => {
@@ -420,4 +421,5 @@ win.__rsMeasureAllZones = () => {
   return out;
 };
 win.__rsReady = true;
-requestAnimationFrame(tick);
+if (measuring) meter({ renderer })!(tick);
+else requestAnimationFrame(tick);

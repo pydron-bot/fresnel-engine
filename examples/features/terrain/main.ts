@@ -1,3 +1,4 @@
+import { measuring, meter } from '../compare/measure';
 /**
  * Feature page: large-scale terrain. A 1.4 km landscape drawn by the CDLOD quadtree (`buildQuadtreeTerrain`: one
  * instanced draw of 16×16-cell patches, geomorphed between levels), shaded by the layered PBR surface
@@ -288,12 +289,12 @@ bindViewportResize(renderer.domElement, (w, h) => {
 });
 
 let frames = 0;
-let last = performance.now();
+let last = measuring ? 0 : performance.now();
 let fpsEma = 60;
 let bakedTotal = 0;
 const TRIS_PER_PATCH = 16 * 16 * 2 + 4 * 16 * 2; // the tile grid plus its four skirts (terrainLod.ts buildTileGeometry)
 function frame(now: number): void {
-  requestAnimationFrame(frame);
+  if (!measuring) requestAnimationFrame(frame);
   const dt = Math.min(0.05, Math.max(0.001, (now - last) / 1000));
   fpsEma += (1 / dt - fpsEma) * 0.05;
   last = now;
@@ -316,7 +317,8 @@ function frame(now: number): void {
     lab.setStats(`${fpsEma.toFixed(0)} fps · ${qt.leafCount} patches · ${((qt.leafCount * TRIS_PER_PATCH) / 1000).toFixed(0)}k terrain tris · ${renderer.info.render.drawCalls} draws · ${vtText}`);
   }
 }
-requestAnimationFrame(frame);
+if (measuring) meter({ renderer })!(frame);
+else requestAnimationFrame(frame);
 await load.done();
 
 (globalThis as { __fresnel?: unknown }).__fresnel = {

@@ -1,3 +1,4 @@
+import { measuring, meter } from '../compare/measure';
 /**
  * Feature page: Rule-based Parametric Vehicles (`src/experimental/vehicles/`).
  * Drag physical measures (metres), roll deterministic seeds, switch Realistic vs Curbside looks,
@@ -515,6 +516,7 @@ function loop(): void {
       frameCamera();
     }
   };
-  requestAnimationFrame(loop);
+  if (!measuring) requestAnimationFrame(loop);
 }
-requestAnimationFrame(loop);
+if (measuring) meter({ renderer })!(loop);
+else requestAnimationFrame(loop);

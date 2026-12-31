@@ -1,3 +1,4 @@
+import { measuring, meter } from '../compare/measure';
 /**
  * Feature page: take hold of time (`fresnel-engine/experimental`: `Rewind`). Two cars crash at a crossing. Hold time,
  * go back, turn round the moment, slow it down, take a picture, and play on from any moment: brake this time.
@@ -59,6 +60,7 @@ function run(dt: number): void {
 // ---- The camera: round the crossing by itself, until somebody takes it.
 const aim = new THREE.Vector3(1.5, 0.9, 0), goal = new THREE.Vector3(), ray = new THREE.Raycaster(), floor = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), spot = new THREE.Vector3();
 let yaw = 2.35, pitch = 0.27, far = innerWidth < innerHeight ? 17 : 12.5, own = false, lens = 42, roll = 0, taking = false;
+if (measuring) { yaw = 3.47; pitch = 0.32; far = 8.5; }
 const fingers = new Map<number, { x: number; y: number; moved: number }>();
 const dom = renderer.domElement;
 dom.addEventListener('pointerdown', (e) => { dom.setPointerCapture(e.pointerId); fingers.set(e.pointerId, { x: e.clientX, y: e.clientY, moved: 0 }); });
@@ -89,7 +91,9 @@ function watch(dt: number): void {
   // Between the two, near the crossing.
   if (!aimed) { goal.copy(a).add(b).multiplyScalar(0.5).setY(0.9); if (goal.length() > 12) goal.setLength(12); goal.y = 0.9; }
   const ease = 1 - Math.exp(-dt * 3.2);
-  aim.lerp(goal, ease);
+  // Seeking into the crash starts the shot on the collision, without the pan from the cars’ starting line.
+  if (measuring) aim.copy(goal);
+  else aim.lerp(goal, ease);
   if (!own) yaw += dt * (time.held ? 0.05 : 0.13);
   camera.position.set(aim.x + Math.sin(yaw) * Math.cos(pitch) * far, aim.y + Math.sin(pitch) * far, aim.z + Math.cos(yaw) * Math.cos(pitch) * far);
   // Not into a house.
@@ -148,11 +152,11 @@ lab.apply();
 bindViewportResize(dom, (w, h) => { camera.aspect = w / h; camera.updateProjectionMatrix(); renderer.setSize(w, h, false); });
 { const at = Number(query.get('at')); if (query.has('at') && Number.isFinite(at)) { while (time.last < Math.min(30, at + 0.05)) crash.world.advance(); show(at); own = true; } }
 
-let last = performance.now(), told = 0, fps = 60, busy = false, frames = 0;
+let last = measuring ? 0 : performance.now(), told = 0, fps = 60, busy = false, frames = 0;
 renderer.info.autoReset = false;
 function step(dt: number): void { run(dt); watch(dt); look.draw(time.time, camera); }
 function frame(now: number): void {
-  requestAnimationFrame(frame);
+  if (!measuring) requestAnimationFrame(frame);
   if (busy) return;
   const gap = now - last, dt = Math.min(0.05, Math.max(0.001, gap / 1000));
   last = now;
@@ -162,12 +166,13 @@ function frame(now: number): void {
   renderer.render(scene, camera);
   frames++;
   bar.draw(time);
-  if (taking) { taking = false; busy = true; void photograph().finally(() => { busy = false; last = performance.now(); }); }
+  if (taking) { taking = false; busy = true; void photograph().finally(() => { busy = false; last = measuring ? 0 : performance.now(); }); }
   if (now - told < 200) return;
   told = now;
   lab.setStats(now < noted ? note : `${fps.toFixed(0)} fps · ${time.time.toFixed(2)} s · ${time.held ? (time.rate ? `${time.rate}x` : 'held') : `${time.rate}x`} · ${(time.bytes / 1e6).toFixed(1)} MB for ${(time.last - time.first).toFixed(0)} s · ${cost.toFixed(1)} ms`);
 }
-requestAnimationFrame(frame);
+if (measuring) meter({ renderer })!(frame);
+else requestAnimationFrame(frame);
 await load.done();
 say('Hold time with the space bar or the bar below. Go back, hold B, and it never happens', 8);
 

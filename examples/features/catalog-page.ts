@@ -71,3 +71,23 @@ function renderFilters(): void {
 renderFilters();
 render();
 for (const d of DEEP_DIVES) deepEl.append(card(d.href, d.icon, d.tint, d.title, d.summary, [d.href.startsWith('http') ? 'read' : 'open']));
+
+const measurements = !!document.querySelector('meta[name="quality-costs"]');
+const previews = !!document.querySelector('meta[name="quality-pictures"]');
+const sub = document.querySelector('.cat-sub')!;
+if (!measurements) {
+  const tip = document.createElement('p');
+  tip.textContent = 'Not measured yet. Open a feature to test it on this device.';
+  sub.after(tip);
+}
+if (previews || measurements) {
+  const costs = document.createElement('details');
+  costs.className = 'quality-list';
+  const summary = document.createElement('summary');
+  summary.textContent = measurements ? 'Compare costs by quality level' : 'Compare pictures by quality level';
+  costs.append(summary);
+  sub.after(costs);
+  costs.addEventListener('toggle', async () => {
+    if (costs.open) await (await import('./compare/catalog')).showCosts(costs);
+  }, { once: true });
+}

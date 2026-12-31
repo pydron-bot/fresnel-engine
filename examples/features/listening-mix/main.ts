@@ -1,3 +1,4 @@
+import { measuring, meter } from '../compare/measure';
 /**
  * Feature page: a mix that listens and ears that can be hurt (`ListeningMix`, `Ears`, `fresnel-engine/experimental`). A street with a hundred
  * sounds and one errand's worth of things to notice: a phone that rings, a parcel that ticks, a drone, glass on a roof, a
@@ -246,9 +247,9 @@ update(1 / 60);
 for (const b of CUES) if (b.mesh) b.mesh.visible = true;
 await renderer.compileAsync(scene, camera);
 bindViewportResize(canvas, (w, h) => { camera.aspect = w / h; camera.updateProjectionMatrix(); renderer.setSize(w, h, false); });
-let frames = 0, last = performance.now(), told = 0;
-requestAnimationFrame(function each(t: number): void {
-  requestAnimationFrame(each);
+let frames = 0, last = measuring ? 0 : performance.now(), told = 0;
+function each(t: number): void {
+  if (!measuring) requestAnimationFrame(each);
   const dt = Math.min(0.1, Math.max(0.001, (t - last) / 1000));
   last = t;
   frames++;
@@ -258,7 +259,9 @@ requestAnimationFrame(function each(t: number): void {
   if (t - told < 250) return;
   told = t;
   lab.setStats(!audio ? `${things.length + 1} sounds · tap or press a key to hear them` : `${noticing()} · ${sound?.mix.sounds.length ?? 0} sounds, ${sound?.mix.playing ?? 0} heard · window up to ${(sound?.mix.window.top ?? 0).toFixed(0)} dB · ${script.toFixed(2)} ms`);
-});
+}
+if (measuring) meter({ renderer })!(each);
+else requestAnimationFrame(each);
 await load.done();
 
 (globalThis as { __fresnel?: unknown }).__fresnel = {

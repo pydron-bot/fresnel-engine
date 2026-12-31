@@ -1,3 +1,4 @@
+import { measuring, meter } from '../compare/measure';
 import { observeLoss, restoreView } from '../restoreView';
 import * as T from 'three/webgpu';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -352,7 +353,7 @@ function draw(dt: number) {
 lab.apply();
 draw(0);
 await loading.done();
-let last = performance.now(),
+let last = measuring ? 0 : performance.now(),
   frames = 0;
 const animate = (t: number) => {
   frames++;
@@ -380,7 +381,8 @@ const recovery = restoreView('orchard', document.body, async () => {
   return next;
 });
 recovery.watch(renderer);
-await renderer.setAnimationLoop(animate);
+if (measuring) meter({ renderer })!(animate);
+else await renderer.setAnimationLoop(animate);
 Object.assign(window, {
   __fresnel: { stats: () => ({ frames, ...state }) },
   __orchard: {
