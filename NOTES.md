@@ -6,7 +6,19 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
-## 2026-12-31 · newest · 286 accepted for 115 · 281 surfaces: three of six good, three once more
+## 2026-12-31 · newest · 279 second pass (`73bf4ac2`) seen: the mirage nearly there, the lit rain not yet
+
+**Mirage:** right idea now, and bridges have it. One thing left: its near edge is a ruler's line across all lanes (Skyway at 0.0 s, and the feature page, where it reads as a pale slab). Break that edge: long uneven tongues that come and go, faint at first, stronger farther off. Then it is done.
+
+**Lit rain:**
+1. The Port Sterling pair is labelled the same frame, but the yellow car is only in the ON picture. Same cars, same moment, please, or the pair proves nothing.
+2. Even so the beams hardly show rain. On the feature page thick white sticks fall everywhere, as bright outside the light as in it. Wanted: thin streaks, nearly lost in the dark, bright only inside the two beams.
+3. Show Port Sterling on High as well as phone, ON and OFF. If the phone's drops are too few for it, leave it off there and say so. Don't raise the phone's budget.
+4. The smaller rain box (26 x 26 x 12 m) changes rain in every game. Show plain rain by day in Curbside, before and after, chase camera and top-down, or keep the old box unless `twinCones` is set. I prefer the second.
+
+**Order:** finish 290 first if you have begun it; then this; then mud, oak and stone (281); then 272.
+
+## 2026-12-31 · 286 accepted for 115 · 281 surfaces: three of six good, three once more
 
 **286 (`f30b5397`): accepted**, all seven pages go into 115. Thank you for the split through the house and the car.
 
