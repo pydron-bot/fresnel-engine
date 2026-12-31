@@ -23,6 +23,8 @@ import { bootCurbside, type CurbsideHost, type CurbsidePipelineOptions, type Cur
 import { weatherPixelRatioCaps } from './roadmapWeather';
 import { PictureQuality, SMOOTH_MS } from './pictureQuality';
 import { PageScope } from './pageScope';
+import { showNotLoaded } from './notLoaded';
+import { placeFor } from './places/index';
 import { StandbyPage } from './standbyPage';
 import { BootTimer } from './bootTimings';
 import { endMapAssets, finishLoads, keepVersionedDownloads, separateLoads } from './pageAssets';
@@ -471,5 +473,9 @@ if (new URLSearchParams(location.search).get('course') === 'driving') {
     document.body.textContent = 'The course could not load. Go back to return to Curbside.';
   });
 } else {
-  void bootHere((new URLSearchParams(location.search).get('map') ?? 'city').toLowerCase(), null);
+  const map = (new URLSearchParams(location.search).get('map') ?? 'city').toLowerCase();
+  void bootHere(map, null).catch((error) => {
+    showNotLoaded(window, placeFor(map).meta.name, error, () => location.reload());
+    throw error;
+  });
 }

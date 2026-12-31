@@ -751,7 +751,10 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   if (custom) {
     cityData = mapAsMade = custom as unknown as CityMapFile;
   } else {
-    mapAsMade = await host.wait(fetch(`${curbsideAssetBase}maps/${currentMapId}.json?v=${CURBSIDE_VERSION}`).then((r) => r.json() as Promise<CityMapFile>));
+    mapAsMade = await host.wait(fetch(`${curbsideAssetBase}maps/${currentMapId}.json?v=${CURBSIDE_VERSION}`).then((r) => {
+      if (!r.ok) throw Error(`maps/${currentMapId}.json: ${r.status} ${r.statusText}`);
+      return r.json() as Promise<CityMapFile>;
+    }));
     cityData = withLinks(mapAsMade);
   }
   const mapContent = (cityData as CityMapFile & { content?: MapContent }).content ?? {};
