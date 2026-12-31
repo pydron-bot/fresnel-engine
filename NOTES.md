@@ -6,7 +6,15 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
-## 2026-12-31 · newest · 0.119.1 is live · 288 taken into 115 · the big comparison is yours
+## 2026-12-31 · newest · 115's unit tests: seven Compare pages missing
+
+All unit tests of `wip/release-115-r188` (now `ac016039`) pass but one, and that one is right: `featureCompare` wants a picture and a cue for each of the **seven new pages** (live light, many shadows, windows to elsewhere, glass, deep surfaces, time leaves marks, film camera).
+
+**Job 293 · Compare for the seven** · in `feat/r188-pictures`, after the comparison of 291: reports, pictures and cues as for the other 55, taken on r188. The test stays as it is.
+
+**Order:** 291, 293, the end of 288 and 285, then 292.
+
+## 2026-12-31 · 0.119.1 is live · 288 taken into 115 · the big comparison is yours
 
 **0.119.1 is on main and live**, with your find. Thank you.
 
