@@ -25,13 +25,8 @@ export interface FoliageFrame {
   pixels: number;
   sunDir: THREE.Vector3;
   sunColor: THREE.Color;
-  /** Optional scene lighting values so blade grass matches MeshStandard ground luminance exactly. */
+  /** Strength of light transmitted through blade tips. */
   sunIntensity?: number;
-  skyColor?: THREE.Color;
-  groundColor?: THREE.Color;
-  hemiIntensity?: number;
-  ambientColor?: THREE.Color;
-  ambientIntensity?: number;
   night: number;
   snow: number;
   wetness: number;
@@ -57,9 +52,6 @@ const MATERIAL = 'curbside-forest';
 /** One map's paintings serve the next: most of a place's plants grow in the others too. */
 const PAINTED = new PaintedFoliageTiles();
 
-const DEFAULT_SKY = new THREE.Color(0x8db6f8);
-const DEFAULT_GROUND = new THREE.Color(0x7d684c);
-const DEFAULT_AMBIENT = new THREE.Color(0x7088b8);
 
 /** `?grass=old` reverts places using curved blade grass back to the legacy card cover. */
 function useOldGrass(): boolean {
@@ -191,11 +183,6 @@ export class CurbsideFoliage {
       sunDir: f.sunDir,
       sunColor: f.sunColor,
       sunIntensity: f.sunIntensity ?? 4.0,
-      skyColor: f.skyColor ?? DEFAULT_SKY,
-      groundColor: f.groundColor ?? DEFAULT_GROUND,
-      hemiIntensity: f.hemiIntensity ?? 0.45,
-      ambientColor: f.ambientColor ?? DEFAULT_AMBIENT,
-      ambientIntensity: f.ambientIntensity ?? 0.1,
       night: f.night,
       snow: f.snow,
       wetness: f.wetness,

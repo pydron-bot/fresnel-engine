@@ -11059,8 +11059,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       });
       foliage?.update({
         dt: paused || ended ? 0 : dt, time: simTime, camera, pixels: pipeline.renderer.domElement.height, sunDir: sky.sunDir, sunColor: sky.sun.color,
-        sunIntensity: sky.sun.intensity, skyColor: sky.hemi.color, groundColor: sky.hemi.groundColor, hemiIntensity: sky.hemi.intensity,
-        ambientColor: ambientFill.color, ambientIntensity: ambientFill.intensity,
+        sunIntensity: sky.sun.intensity,
         night: sky.night,
         snow: weather.snowCover, wetness: weather.wetness, still: settings.reduceMotion === true,
         windX: (localStorm?.sample.windX ?? 2.2) + (storm?.here.windX ?? 0), windZ: (localStorm?.sample.windZ ?? 0.8) + (storm?.here.windZ ?? 0),

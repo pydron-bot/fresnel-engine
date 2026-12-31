@@ -3,8 +3,8 @@
  *
  * - WebGPU: 5 compute passes -> 4 indirect draws (7-seg near, 3-seg mid, 5-blade opaque tuft far, 5-blade undergrowth).
  * - WebGL 2: 4 CPU-culled instanced draws reading the exact same `BladeGrassMask`.
- * - ZERO alphaTest; `mat.colorNode` only (Ultra MRT velocity target clean).
- * - Matches Curbside's brighter painted `islandGrass` palette, live sky sun/hemi/ambient Lambertian 1/PI lighting,
+ * - Opaque geometry with no alpha test.
+ * - Matches Curbside's brighter painted `islandGrass` palette, rough ground material and sky reflection,
  *   cloud shadows (`ubCloudShade`), horizon fog (`seaHorizon`), weather wind, rain wetness sheen, snow cover,
  *   and `ReactingGround` tire/foot flattening + outward splay!
  * - Short mown lawns (e.g. 5–8 cm) around houses & medians; taller verges & open meadow (e.g. 20–40 cm).
@@ -13,7 +13,7 @@ import * as THREE from 'three/webgpu';
 import * as TSL from 'three/tsl';
 import type { QualityTier } from '../../../src/index';
 import type { ReactingGround } from '../../../src/webgpu/terrain/reactingGround';
-import { worldLight } from '../../../src/kits/urban/index';
+import { WORLD_SKYLIGHT } from '../../../src/kits/urban/index';
 import { bladeGrassGround, curbsideUnifiedGrass } from '../island/grassTsl';
 import { Y_PAVE } from '../island/islandPaving';
 import { srgb, ubCloudShade, ubFbm, ubNoise } from '../island/ubTsl';
@@ -37,11 +37,6 @@ export interface BladeGrassFrame {
   sunDir: THREE.Vector3;
   sunColor: THREE.Color;
   sunIntensity: number;
-  skyColor: THREE.Color;
-  groundColor: THREE.Color;
-  hemiIntensity: number;
-  ambientColor: THREE.Color;
-  ambientIntensity: number;
   night: number;
   snow: number;
   wetness: number;
@@ -67,9 +62,6 @@ interface SharedUniforms {
   uWindAmp: N;
   uSunDir: N;
   uSunRad: N;
-  uSkyRad: N;
-  uGroundRad: N;
-  uAmbRad: N;
   uWet: N;
   uSnow: N;
   uNight: N;
@@ -155,14 +147,15 @@ function makeGrassLayerMaterial(
   mask: BladeGrassMask,
   noiseTex: THREE.DataTexture,
   reactGround: ReactingGround | null | undefined,
-  _envMap: THREE.Texture | null | undefined,
+  envMap: THREE.Texture | null | undefined,
   u: SharedUniforms,
   opts: { isTuft: boolean; isUndergrowth: boolean; isFar: boolean; maxDist: number },
   getBlade: () => { rootPos: N; height: N; width: N; yaw: N; lean: N; meta: N },
-): THREE.MeshLambertNodeMaterial {
-  // Pure Lambertian diffuse shares `islandGround`'s exact sun/hemi/ambient/fog/AgX lighting
-  // without GGX specular, grazing blue Fresnel sheen, or PMREM cost per overlapping blade!
-  const mat = new THREE.MeshLambertNodeMaterial({ side: THREE.DoubleSide });
+): THREE.MeshStandardNodeMaterial {
+  // A mown verge and the surface in its gaps are the same rough dielectric.
+  const mat = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide, roughness: 1, metalness: 0 });
+  mat.envMap = envMap ?? null;
+  mat.envMapIntensity = WORLD_SKYLIGHT;
   mat.name = name;
   mat.userData.noWorldLight = true;
   mat.userData.worldSkylight = true;
@@ -181,7 +174,8 @@ function makeGrassLayerMaterial(
   const aUv: N = attribute('bladeUv', 'vec2');
   const aTuft: N = opts.isTuft ? attribute('tuftMeta', 'vec4') : null;
 
-  mat.vertexNode = Fn(() => {
+  // The group has an identity transform. Let three derive view position for lighting and fog.
+  mat.positionNode = Fn(() => {
     const bd = getBlade();
     const baseRoot = bd.rootPos.toVar();
     const yaw0 = bd.yaw.toVar();
@@ -315,13 +309,14 @@ function makeGrassLayerMaterial(
     vLawn.assign(lawn);
     vCovMask.assign(covIn);
 
-    return (TSL.cameraProjectionMatrix as N).mul((TSL.cameraViewMatrix as N).mul(vec4(ev.worldPos, 1)));
+    return ev.worldPos;
   })();
 
-  // Blend normals toward world-up (0,1,0) so sunlit meadow & mown lawn match the floor without dark/cool vertical cast!
+  // Short blades follow the floor. NodeMaterial expects normals in view space.
   mat.normalNode = Fn(() => {
     const nRaw = flipBladeNormal(vN);
-    return normalize(mix(nRaw, vec3(0, 1, 0), mix(float(0.84), float(0.96), vLawn)));
+    const up = mix(nRaw, vec3(0, 1, 0), mix(float(0.84), float(0.99), vLawn));
+    return normalize((TSL.cameraViewMatrix as N).mul(vec4(up, 0)).xyz);
   })();
 
   // Identical albedo & cloud-shade path as `islandGround.ts` (zero hand-tuned RGB drift!).
@@ -330,30 +325,24 @@ function makeGrassLayerMaterial(
     const snowCol = srgb(0.92, 0.94, 0.98).mul(ubNoise(vW.xz.mul(1.7)).mul(0.05).add(0.97));
     const cloudShade = ubCloudShade(vW.xz);
     const baseAlb = mix(vCol.mul(wetDark), snowCol, vSnowM).mul(cloudShade).mul(mix(vSunMod, float(1.0), vLawn));
-    return select(u.uCoverage.greaterThan(0.5), vec3(0, 0, 0), baseAlb);
+    return baseAlb;
   })();
 
-  // Matches `islandGround`'s dielectric envMap sky sheen (achromatic F0=0.04 lift, NOT albedo-multiplied!)
-  // via live sky + sun radiance so blades match ground RGB across day, dusk, rain & snow at zero PMREM cost.
   (mat as unknown as { emissiveNode: N }).emissiveNode = Fn(() => {
     const viewDir = normalize(cameraPosition.sub(vW));
     const back = pow(clamp(dot(viewDir.negate(), u.uSunDir), 0, 1), 2.8);
     const cloudShade = ubCloudShade(vW.xz);
-    const sunLift = clamp(u.uSunDir.y.mul(2.2), 0.22, 1.0);
-    const envSheen = u.uSkyRad.mul(0.072).add(u.uSunRad.mul(0.0062)).add(u.uAmbRad.mul(0.11))
-      .mul(sunLift)
-      .mul(mix(float(1.0), cloudShade, 0.35))
-      .mul(float(1.0).sub(vSnowM.mul(0.8)));
     const trans = back.mul(pow(vT, 1.5)).mul(mix(1.0, 0.2, vPress)).mul(cloudShade)
       .mul(opts.isUndergrowth ? 0.04 : mix(0.28, 0.0, smoothstep(22, 74, vDist)))
       .mul(mix(1.0, 0.14, vLawn))
       .mul(float(1).sub(vSnowM.mul(0.9)))
       .mul(float(1).sub(u.uNight));
-    const transCol = u.uSunRad.mul(vCol.mul(0.32)).mul(trans).add(envSheen);
-    const covCol = select(vCovMask.greaterThan(0.5), vec3(0, 1, 0), vec3(0, 0, 0));
-    return select(u.uCoverage.greaterThan(0.5), covCol, transCol);
+    return u.uSunRad.mul(vCol.mul(0.32)).mul(trans);
   })();
 
+  // Keep reflections out of the binary ground-coverage diagnostic.
+  const coverage = select(vCovMask.greaterThan(0.5), vec4(0, 1, 0, 1), vec4(0, 0, 0, 1));
+  mat.outputNode = select(u.uCoverage.greaterThan(0.5), coverage, TSL.output);
   return mat;
 }
 
@@ -409,9 +398,6 @@ export class CurbsideBladeGrass {
       uWindAmp: uniform(0.7),
       uSunDir: uniform(new THREE.Vector3(0.4, 0.7, 0.5).normalize()),
       uSunRad: uniform(new THREE.Color(4, 3.6, 3)),
-      uSkyRad: uniform(new THREE.Color(0.6, 0.8, 1.0)),
-      uGroundRad: uniform(new THREE.Color(0.3, 0.25, 0.2)),
-      uAmbRad: uniform(new THREE.Color(0.05, 0.06, 0.08)),
       uWet: uniform(0),
       uSnow: uniform(0),
       uNight: uniform(0),
@@ -741,11 +727,7 @@ export class CurbsideBladeGrass {
     if (speed > 0.05) this.u.uWindDir.value.set(f.windX / speed, f.windZ / speed);
     this.u.uWindAmp.value = f.still ? 0.08 : Math.min(2.1, 0.35 + 0.32 * Math.pow(speed, 0.78));
     this.u.uSunDir.value.copy(f.sunDir).normalize();
-    const dayMul = Math.max(0.08, 1 - f.night * 0.85);
     this.u.uSunRad.value.copy(f.sunColor).multiplyScalar(f.sunIntensity * (1 - f.night * 0.8));
-    this.u.uSkyRad.value.copy(f.skyColor).multiplyScalar(f.hemiIntensity * dayMul);
-    this.u.uGroundRad.value.copy(f.groundColor).multiplyScalar(f.hemiIntensity * dayMul);
-    this.u.uAmbRad.value.copy(f.ambientColor).multiplyScalar(f.ambientIntensity);
     this.u.uWet.value = f.wetness;
     this.u.uSnow.value = f.snow;
     this.u.uNight.value = f.night;
@@ -886,5 +868,3 @@ export class CurbsideBladeGrass {
     this.mask.dispose();
   }
 }
-
-void worldLight;
