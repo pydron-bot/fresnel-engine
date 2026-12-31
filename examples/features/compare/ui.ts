@@ -1,0 +1,224 @@
+import {
+  levels,
+  metrics,
+  burden,
+  cost,
+  captions,
+  offSwitch,
+  label,
+  type Index,
+  type Pair,
+  type Report,
+  type Tier,
+} from './data';
+import { localReport, runLocal } from './device';
+import './view.css';
+
+export const el = <K extends keyof HTMLElementTagNameMap>(tag: K, text = '') => {
+  const e = document.createElement(tag);
+  e.textContent = text;
+  return e;
+};
+export function choices(items: readonly string[], name: string, value: string) {
+  const s = el('select');
+  s.setAttribute('aria-label', name);
+  for (const v of items) s.add(new Option(v[0].toUpperCase() + v.slice(1), v));
+  s.value = value;
+  return s;
+}
+export async function index(relative: string): Promise<Index> {
+  const r = await fetch(relative + 'index.json');
+  if (!r.ok) throw Error('Comparison index unavailable');
+  return r.json();
+}
+function rows(root: HTMLElement, report: Report) {
+  const caption = el('h3', report.device.startsWith('This browser') ? 'Your device' : 'Reference machine');
+  const view = choices(
+    ['feature share', 'whole page', 'off baseline'],
+    'Measurement',
+    Object.values(report.rows).some((p) => p.off) ? 'feature share' : 'whole page',
+  );
+  const scroll = el('div'),
+    legend = el('small');
+  scroll.className = 'quality-scroll';
+  const table = el('table');
+  scroll.append(table);
+  const meta = el('small', [report.device, report.size, report.date, report.version].join(' · '));
+  const rebuild = () => {
+    table.replaceChildren();
+    const head = table.createTHead().insertRow();
+    head.append(...['Tier', 'Cost', ...metrics.map((k) => captions[k])].map((t) => el('th', t)));
+    const body = table.createTBody();
+    const notes: string[] = [];
+    for (const tier of levels) {
+      const p = report.rows[tier];
+      const v: Pair | undefined = view.value === 'off baseline' ? { on: p?.off } : p;
+      const tr = body.insertRow();
+      tr.append(el('th', tier));
+      const share = view.value === 'feature share';
+      tr.insertCell().textContent = share ? burden(p) : '';
+      for (const k of metrics) tr.insertCell().textContent = label(cost(v, k, share));
+      for (const side of ['on', 'off'] as const) {
+        const r = p?.[side];
+        if (!r) continue;
+        const info = [r.error, ...(r.notes ?? [])].filter(Boolean);
+        if (info.length) notes.push(tier + ' ' + side + ' · ' + info.join(', '));
+      }
+    }
+    legend.textContent = notes.join(' / ');
+  };
+  rebuild();
+  view.onchange = rebuild;
+  root.replaceChildren(caption, view, scroll, legend, meta);
+}
+
+export function comparison(slug: string, title: string, base = '../../quality/') {
+  const d = el('dialog');
+  d.className = 'quality-view';
+  d.setAttribute('aria-label', 'Compare ' + title);
+  d.innerHTML = `<header><div><small>QUALITY COMPARISON</small><h2></h2></div><button data-close>Close</button></header>
+ <section class="quality-controls"><label>Left </label><label>Right </label><button data-zoom>Zoom 1×</button><button data-full>Full screen</button></section>
+ <div class="quality-pair"><div><img alt=""></div><div><img alt=""></div><i></i><input type="range" aria-label="Image divider" min="0" max="100" value="50"></div>
+ <p role="status">Loading pictures…</p>
+ <div data-reference></div>
+ <p>No reference numbers come from a phone. Feature share subtracts the off pass at the same tier. Empty cells mean unmeasured. Light is under 1 ms, Medium under 4 ms, Heavy 4 ms or more, using the larger measured time.</p>
+ <section class="quality-controls"><button data-test>Test on this device</button><button data-copy disabled>Copy result</button></section>
+ <p data-progress aria-live="polite">About five seconds per pass after warm-up, one tier at a time. Results stay in this browser.</p>
+ <div data-device></div>`;
+  const get = (s: string) => d.querySelector<HTMLElement>(s)!;
+  get('h2').textContent = title;
+  const pair = get('.quality-pair'),
+    range = pair.querySelector('input')!,
+    images = pair.querySelectorAll('img'),
+    message = get('[role=status]');
+  const options = offSwitch[slug] ? [...levels, 'off'] : levels;
+  const left = choices(options, 'Left quality', 'phone'),
+    right = choices(options, 'Right quality', 'high');
+  const labels = d.querySelectorAll('label');
+  labels[0].append(left);
+  labels[1].append(right);
+  const split = () => pair.style.setProperty('--split', range.value + '%');
+  range.oninput = split;
+  let zoom = 1;
+  const magnify = (factor: number, x = 50, y = 50) => {
+    zoom = factor;
+    for (const image of images) {
+      image.style.transformOrigin = x + '% ' + y + '%';
+      image.style.transform = 'scale(' + factor + ')';
+    }
+    get('[data-zoom]').textContent = 'Zoom ' + zoom + '×';
+  };
+  get('[data-zoom]').onclick = () => magnify(zoom === 4 ? 1 : zoom * 2, range.valueAsNumber);
+  function full() {
+    const active = d.classList.toggle('wide');
+    get('[data-full]').textContent = active ? 'Exit full screen' : 'Full screen';
+    if (active) void d.requestFullscreen?.().catch(() => {});
+    else if (document.fullscreenElement === d) void document.exitFullscreen().catch(() => {});
+  }
+  get('[data-full]').onclick = full;
+  let lastTap = 0,
+    origin = 0;
+  range.onpointerdown = (e) => {
+    origin = e.clientX;
+  };
+  range.onpointerup = (e) => {
+    if (Math.abs(e.clientX - origin) > 6) return;
+    const now = performance.now();
+    if (lastTap && now - lastTap < 330) {
+      full();
+      lastTap = 0;
+      return;
+    }
+    lastTap = now;
+    if (zoom !== 1) {
+      const r = pair.getBoundingClientRect();
+      magnify(zoom, (100 * (e.clientX - r.left)) / r.width, (100 * (e.clientY - r.top)) / r.height);
+    }
+  };
+  let report: Report | undefined;
+  function refresh() {
+    const notes = new Set<string>();
+    const choices = [left.value, right.value];
+    const slots = choices.map((value, i) => {
+      const tier = (value === 'off' ? (choices[1 - i] === 'off' ? 'high' : choices[1 - i]) : value) as Tier;
+      const r = report?.rows[tier]?.[value === 'off' ? 'off' : 'on'];
+      const img = images[i];
+      img.alt = title + ' · ' + tier + (value === 'off' ? ' off' : '');
+      if (r?.picture) img.src = base + slug + '/' + encodeURIComponent(r.picture);
+      else img.removeAttribute('src');
+      if (r?.same) notes.add(tier + ' looks like ' + r.same);
+      if (value === 'off') notes.add((slug === 'open-water' ? 'Plain water' : 'Off') + ' at ' + tier);
+      return !!r?.picture;
+    });
+    pair.hidden = !slots.every(Boolean);
+    message.textContent = pair.hidden
+      ? 'No reference pictures for this pair yet. Try the local test below.'
+      : Array.from(notes).join(' · ') ||
+        'Drag the divider or use the arrow keys. Double tap to fill the screen.';
+  }
+  for (const img of images)
+    img.onerror = () => {
+      pair.hidden = true;
+      message.textContent = 'This picture is unavailable.';
+    };
+  left.onchange = right.onchange = refresh;
+  pair.hidden = true;
+  let current: AbortController | undefined, local: Report;
+  const test = get('[data-test]'),
+    copy = get('[data-copy]') as HTMLButtonElement,
+    progress = get('[data-progress]');
+  test.onclick = async () => {
+    if (current) {
+      current.abort();
+      return;
+    }
+    current = new AbortController();
+    local = localReport();
+    test.textContent = 'Stop test';
+    copy.disabled = true;
+    const show = (s: string) => {
+      progress.textContent = s;
+      rows(get('[data-device]'), local);
+    };
+    try {
+      await runLocal(slug, local, current.signal, show);
+      show(current.signal.aborted ? 'Stopped.' : 'Test complete.');
+    } finally {
+      current = undefined;
+      test.textContent = 'Test on this device';
+      copy.disabled = false;
+    }
+  };
+  copy.onclick = async () => {
+    const text = JSON.stringify({ feature: slug, ...local }, null, 2);
+    try {
+      await navigator.clipboard.writeText(text);
+      progress.textContent = 'Result copied.';
+    } catch {
+      const t = el('textarea');
+      t.value = text;
+      progress.replaceChildren(t);
+      t.select();
+    }
+  };
+  get('[data-close]').onclick = () => d.close();
+  d.onkeydown = (e) => e.stopPropagation();
+  d.onclose = () => {
+    current?.abort();
+    d.remove();
+  };
+  document.body.append(d);
+  d.showModal();
+  void index(base)
+    .then(async (entries) => {
+      if (!Object.hasOwn(entries, slug)) return;
+      const r = await fetch(base + slug + '/report.json');
+      if (r.ok) {
+        report = (await r.json()) as Report;
+        rows(get('[data-reference]'), report);
+      }
+    })
+    .catch(() => {})
+    .finally(refresh);
+  return d;
+}

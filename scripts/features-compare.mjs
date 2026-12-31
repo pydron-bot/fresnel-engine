@@ -1,0 +1,163 @@
+// Run locally by default. Only an explicitly requested hardware run writes into public.
+import { createServer } from 'vite';
+import { launchGpuBrowser, realGpu } from './headless-gpu.mjs';
+import {
+  readFileSync,
+  existsSync,
+  mkdirSync,
+  writeFileSync,
+  renameSync,
+  readdirSync,
+  statSync,
+} from 'node:fs';
+import { join, resolve } from 'node:path';
+import { hostname } from 'node:os';
+const option = (key, fallback) =>
+  process.argv.find((a) => a.startsWith('--' + key + '='))?.slice(key.length + 3) ?? fallback;
+const publish = process.argv.includes('--publish');
+const root = resolve(publish ? 'examples/public/quality' : option('out', 'node_modules/.quality'));
+if (!publish && root.startsWith(resolve('examples/public')))
+  throw Error('A preview belongs outside the public folder');
+if (publish && (!realGpu || !option('machine', '')))
+  throw Error('Use FRESNEL_GPU=1 and --machine=... on the reference GPU');
+const server = await createServer({ server: { host: '127.0.0.1', port: 0, hmr: false }, logLevel: 'error' });
+await server.listen();
+const browser = await launchGpuBrowser();
+const width = publish ? 960 : Number(option('width', '640')),
+  height = Math.round((width * 9) / 16);
+const first = ['open-water', 'grass', 'fur', 'fire-volume', 'clustered-lighting'];
+const json = (file, data) => {
+  writeFileSync(file + '.part', JSON.stringify(data) + '\n');
+  renameSync(file + '.part', file);
+};
+const bytes = (path) =>
+  readdirSync(path).reduce((n, f) => {
+    const p = join(path, f),
+      s = statSync(p);
+    return n + (s.isDirectory() ? bytes(p) : s.size);
+  }, 0);
+let failures = 0;
+try {
+  const { FEATURES } = await server.ssrLoadModule('/features/catalog.ts');
+  const { levels, runQuery, offSwitch } = await server.ssrLoadModule('/features/compare/data.ts');
+  const { ENGINE_VERSION: version } = await server.ssrLoadModule('/@fs/' + process.cwd() + '/src/version.ts');
+  const request = option('page', 'all');
+  const slugs = FEATURES.map((f) => f.slug);
+  const pages = request === 'all' ? slugs : request === 'first' ? first : request.split(',');
+  if (!pages.every((s) => slugs.includes(s))) throw Error('Unknown feature');
+  const tiers = publish ? levels : option('levels', levels.join(',')).split(',');
+  if (!tiers.every((s) => levels.includes(s))) throw Error('Unknown quality');
+  mkdirSync(root, { recursive: true });
+  const indexFile = join(root, 'index.json');
+  const index = existsSync(indexFile) ? JSON.parse(readFileSync(indexFile, 'utf8')) : {};
+  for (const slug of pages) {
+    const dir = join(root, slug);
+    mkdirSync(dir, { recursive: true });
+    const report = {
+      device: publish ? option('machine') : 'Software preview · ' + hostname(),
+      date: new Date().toISOString().slice(0, 10),
+      version,
+      size: width + ' × ' + height,
+      rows: {},
+    };
+    let last;
+    for (const tier of tiers) {
+      const pair = (report.rows[tier] = {});
+      for (const off of offSwitch[slug] ? [false, true] : [false]) {
+        const key = off ? 'off' : 'on',
+          picture = tier + '-' + key + '.webp';
+        const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: 1 });
+        page.setDefaultTimeout(90000);
+        const errors = [];
+        page.on('pageerror', (e) => errors.push(e.message.slice(0, 160)));
+        page.on('console', (m) => {
+          if (m.type() === 'error') errors.push(m.location().url.slice(-110) + ' ' + m.text().slice(0, 180));
+        });
+        try {
+          const run = async (mode) => {
+            const q = runQuery(slug, tier, off, mode);
+            if (!publish && process.argv.includes('--webgl')) q.set('backend', 'webgl');
+            await page.goto(server.resolvedUrls.local[0] + 'features/' + slug + '/index.html?' + q, {
+              waitUntil: 'domcontentloaded',
+            });
+            const result = await page.waitForFunction(() => window.__qualityResult, null, { polling: 150 });
+            const r = await result.jsonValue();
+            if (errors.length || r.error) throw Error(errors[0] || r.error);
+            return r;
+          };
+          const photo = await run('photo');
+          const canvas = page.locator('body > canvas').first();
+          await page.addStyleTag({
+            content:
+              'body > :not(canvas){visibility:hidden!important}body > canvas{position:fixed!important;inset:0!important;width:100vw!important;height:100vh!important}',
+          });
+          await canvas.waitFor();
+          const png = await page.screenshot({ type: 'png' });
+          const { data, sample, range } = await page.evaluate(async (encoded) => {
+            const image = new Image();
+            image.src = 'data:image/png;base64,' + encoded;
+            await image.decode();
+            const c = document.createElement('canvas');
+            c.width = image.width;
+            c.height = image.height;
+            const ctx = c.getContext('2d', { willReadFrequently: true });
+            ctx.drawImage(image, 0, 0);
+            let data;
+            for (let q = 0.91; q > 0.29; q -= 0.08) {
+              data = c.toDataURL('image/webp', q).split(',')[1];
+              if (data.length <= 200000) break;
+            }
+            c.width = 96;
+            c.height = 54;
+            ctx.drawImage(image, 0, 0, 96, 54);
+            const sample = [...ctx.getImageData(0, 0, 96, 54).data].filter((_, i) => i % 4 !== 3);
+            return { data, sample, range: Math.max(...sample) - Math.min(...sample) };
+          }, png.toString('base64'));
+          if (range < 12) throw Error('Flat picture');
+          const buffer = Buffer.from(data, 'base64');
+          if (publish) {
+            const device = await page.evaluate(async () => {
+              const a = await navigator.gpu?.requestAdapter();
+              return JSON.stringify([a?.info?.vendor, a?.info?.architecture, a?.info?.description]);
+            });
+            if (
+              photo.backend !== 'WebGPU' ||
+              !device ||
+              /swiftshader|software|llvmpipe|null,null,null/i.test(device)
+            )
+              throw Error('Hardware WebGPU required');
+          }
+          const reading = publish || process.argv.includes('--time') ? await run('test') : {};
+          const same =
+            last &&
+            !off &&
+            sample.reduce((s, v, i) => s + Math.abs(v - last.sample[i]), 0) / sample.length < 1.4
+              ? last.tier
+              : undefined;
+          if (!off) last = { tier, sample };
+          pair[key] = { ...reading, picture, same };
+          writeFileSync(join(dir, picture), buffer);
+          console.log(slug, tier, key, photo.backend, buffer.length, same ? 'looks like ' + same : '');
+        } catch (e) {
+          pair[key] = { error: String(errors[0] || e.message).slice(0, 150) };
+          console.error(slug, tier, key, pair[key].error);
+          failures++;
+        } finally {
+          await page.close();
+        }
+      }
+    }
+    if (publish && Object.values(report.rows).some((p) => p.on?.error || p.off?.error))
+      throw Error('Incomplete reference capture for ' + slug);
+    json(join(dir, 'report.json'), report);
+    index[slug] = report.rows;
+    json(indexFile, index);
+  }
+  const size = bytes(root);
+  console.log(root, size, 'bytes');
+  if (size > 25 * 1024 * 1024) throw Error('Comparison data over 25 MiB');
+  if (failures) process.exitCode = 1;
+} finally {
+  await browser.close();
+  await server.close();
+}

@@ -1,3 +1,4 @@
+import { measuring, meter } from '../compare/measure';
 /**
  * Feature page: open water (`OpenWaterPro`, `fresnel-engine/experimental`). A bay with a beach, and a tour of it: a
  * trawler in the swell, a boat and its wake, the surf, and down to a wreck. It goes by itself until somebody touches it.
@@ -49,6 +50,7 @@ const grade = createAgxGradeUniforms({ exposure: 0.3, contrast: 1.16, saturation
 const balance = uniform(new THREE.Vector4(1, 1, 1, 1));
 const lens = new WaterOnLens({ glass: camera.near, bend: n.clouds });
 const pipeline = await GamePipeline.create(scene, camera, {
+  ...(measuring ? {renderer:{trackTimestamp:true}} : {}),
   tier, backend: backendFromUrl(), maxPixelRatioByTier: { [tier]: n.pixelRatio }, bloomStrength: 0.07, toneMapNode: (hdr) => agxGradeNode(hdr.mul(balance), grade), waterline: lens.line, waterKind: lens.kind,
   world: createWorldQuery({ waterY: 0 }), settings: { lens: false, contactShadows: false, horizonHaze: true }, governor: { enabled: !still, targetMs: n.clouds ? 1000 / 60 : 1000 / 30 }, onFatal: lost, onLost: lost,
 });
@@ -119,6 +121,7 @@ const movers: Movers = { boat: { x: 0, y: 0, z: 0, yaw: 0 }, trawler: { x: trawl
 
 const HOURS = { dawn: 6.6, morning: 9, noon: 12, golden: 17.35, dusk: 18.35, night: 21.5 };
 const SEAS = { calm: 0.04, breeze: 0.3, rough: 0.62, storm: 1 };
+const measure = meter(pipeline);
 const lab = createLab('open-water', [
   { kind: 'select', id: 'water', label: 'Water', value: 'new', options: [{ value: 'new', label: 'New' }, { value: 'plain', label: 'As it was' }], onChange: (v) => { water.group.visible = v === 'new'; plain.group.visible = !water.group.visible; } },
   { kind: 'select', id: 'hour', label: 'Time of day', value: 'place', options: [{ value: 'place', label: 'Each place its own' }, { value: 'dawn', label: 'Sunrise' }, { value: 'morning', label: 'Morning' }, { value: 'noon', label: 'Noon' }, { value: 'golden', label: 'Late afternoon' }, { value: 'dusk', label: 'Sunset' }, { value: 'night', label: 'Night' }], onChange: (v) => { hour = HOURS[v as keyof typeof HOURS] ?? NaN; settle(); } },
@@ -430,7 +433,8 @@ await load.step('shaders');
 dark = 1;
 since = 0;
 loop = new EngineLoop({ fixedStep: 1 / 60, onFixedUpdate: steer, onRender: show });
-if (!still) loop.start();
+if (measure) measure(ms=>loop!.step(ms));
+else if (!still) loop.start();
 else show(1 / 60, 1, 16);
 void load.done();
 

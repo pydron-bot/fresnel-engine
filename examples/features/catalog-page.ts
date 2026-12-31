@@ -71,3 +71,9 @@ function renderFilters(): void {
 renderFilters();
 render();
 for (const d of DEEP_DIVES) deepEl.append(card(d.href, d.icon, d.tint, d.title, d.summary, [d.href.startsWith('http') ? 'read' : 'open']));
+
+const costs = document.createElement('details');
+costs.className = 'quality-list';
+costs.innerHTML = '<summary>Compare costs by quality level</summary>';
+document.querySelector('.cat-sub')!.after(costs);
+costs.addEventListener('toggle',async()=>{if(costs.open)(await import('./compare/catalog')).showCosts(costs)},{once:true});

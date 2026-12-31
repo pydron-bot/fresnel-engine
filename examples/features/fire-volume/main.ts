@@ -1,3 +1,4 @@
+import { measuring, meter } from '../compare/measure';
 /**
  * Feature page: experimental WebGPU volumetric fire, smoke & explosions (`FireVolume`).
  *
@@ -30,6 +31,7 @@ lookFrom(distance);
 // A computer shows what the page is about; a phone, a tablet and `?tier=` keep their own level.
 const tier = params.has('tier') || params.has('preset') || tierFromUrlOrDevice() !== 'high' ? tierFromUrlOrDevice() : 'ultra';
 const pipeline = await GamePipeline.create(scene, camera, {
+  ...(measuring ? {renderer:{trackTimestamp:true}} : {}),
   tier,
   onFatal: (m) => {
     load.fail(m);
@@ -115,7 +117,9 @@ function blast(): void {
   if (!volume || volume.trigger(0, 0.4, 1.0, { scale: 1.0 }) < 0) effects.explosions.spawn(0, 0.4, 1.0, { scale: 1.0, ground: 0 });
 }
 
+const measure = meter(pipeline);
 const lab = createLab('fire-volume', [
+  {kind:'toggle',id:'burning',label:'Burning car',value:params.get('auto')!=='none',onChange:v=>{if(!v){extinguish();volume?.clear()}else lightCar()}},
   {
     kind: 'buttons',
     label: 'Scenarios',
@@ -142,7 +146,7 @@ await pipeline.prewarm({ onProgress: load.prewarmProgress, includeHidden: true }
 lab.apply();
 
 const auto = params.get('auto');
-if (auto !== 'none') lightCar();
+
 if (auto === 'blast') blast();
 
 let frames = 0;
@@ -175,6 +179,7 @@ const loop = new EngineLoop({
     }
   },
 });
-loop.start();
+if(measure)measure(ms=>loop!.step(ms));
+else loop.start();
 await load.done();
 addEventListener('beforeunload', () => { loop.stop(); effects.dispose(); pipeline.dispose(); });

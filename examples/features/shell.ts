@@ -155,7 +155,14 @@ export function createLab(slug: string, controls: ControlSpec[], opts: LabOption
   const tabs = el('div', 'lab-tabs');
   const tabControls = el('button', 'on', 'Controls');
   const tabAbout = el('button', undefined, 'About');
-  tabs.append(tabControls, tabAbout);
+  const tabCompare = el('button', undefined, 'Compare');
+  const compare = async () => {
+    const { comparison } = await import('./compare/ui');
+    if (!document.querySelector('.quality-view')) comparison(slug, info.title);
+  };
+  tabCompare.onclick = compare;
+  if (params.get('tab') === 'compare') void compare();
+  tabs.append(tabControls, tabAbout, tabCompare);
   const bodyControls = el('div', 'lab-body');
   const bodyAbout = el('div', 'lab-body about');
   bodyAbout.hidden = true;
