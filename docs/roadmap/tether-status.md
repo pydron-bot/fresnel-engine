@@ -2,6 +2,26 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-31 — Job 295 Done & Pushed (`feat/engine-train-gpu-4` @ `23014ad3b`)
+
+Built the single three.js r188 train branch `feat/engine-train-gpu-4` from `origin/wip/release-115-r188` (`ac0160395`). Merged `feat/hdr-screen` (`e46dd5d0c`, HDR stays Off by default), `feat/dense-r188` (`7e03d5e18`), `feat/liquids-volume` water-volume fix cherry-pick (`f11af75cf`), `feat/rt-page` (`2cb6c0b28`), `feat/lean-memory` (`22fbaa199`), and extracted **only patchy drying streets** from `feat/road-extras` into `src/world/puddles.ts` + `src/webgpu/materials/wetGround.ts` (zero `hotRoadShimmer`, zero `litRain`). Left foliage shadow fault on r188 to Studio (Job 301).
+
+- **Real r188 & merge bugs caught & fixed:**
+  - `src/webgpu/core/dropCpuData.ts`: forwarded `...args` in `renderer.info.createTexture`/`destroyTexture` wrappers (r188 passes `options` `{ width, height, ... }`; without it WebGPU crashed on Curbside load with `Cannot destructure property 'width' of 'e' as it is undefined`).
+  - `src/experimental/rtTrial/streetBvhRt.ts` & `examples/features/rt-trial/main.ts`: replaced bare WebGPU DOM globals with `fireVolume/engine/gpuTypes.ts` structural types so `typecheck` passes cleanly without `@webgpu/types`.
+  - `examples/curbside-city/game.ts`: restored `hdr` in `savedSettings()` (default `'off'`, caught by `tests/curbsideInterface.test.ts`), and dropped redundant `pipeline.tier === 'phone'` check inside `pipeline.tier !== 'phone'` guard.
+  - `scripts/codemod-7.0/symbol-map.json`, `docs/reference/import-paths.md`, `scripts/api/api.json`: updated for new exports; added runnable recipes for `evalPuddleWetNode`, `hdrGainNode`, `hdrExpandNode`, `hdrExposureViewNode` in `examples/learn/recipes/outdoors.ts`.
+- **Compare captures (`examples/public/quality/`, Quadro P1000 WebGPU, `15.2 MiB` / `25 MiB`):** wired `meter()`, Compare entries, and phone-friendly `rt-trial` HUD, and captured all 10 pages (`dense-scenery`, `rt-trial`, `deep-surfaces`, `film-camera`, `glass`, `live-light`, `many-shadows`, `portals`, `weathering`, `liquids`). Visually inspected every hero frame (`0` black frames, `0` errors).
+- **Curbside r188 shader book (`examples/public/assets/curbside/shaders/phone.json`):** rebuilt & verified **6/6 towns 100%** (float32-filterable & non): `city 119`, `sterling 110`, `palmera 112`, `lowkey 102`, `northridge 104`, `northpass 113` (`302 pipelines, 357 shaders, 2,677 KB`).
+- **Gates:**
+  - `typecheck` (`tsc --noEmit`, `tsconfig.examples.json`, `tools/editor`, 4 GB heap): **passed**.
+  - `npm run build`, `npm run api`, `npm run docs:sync`, `npm run test:package`: **passed** (`4,275` type names, 10 ESM entry points).
+  - `npm run build:learn` & `node scripts/learning/check.mjs`: **passed** (`1,682` typed examples, `2,936` supported entries).
+  - `scripts/features-gallery-smoke.mjs --all` (phone `390×844` touch): **passed** (`64` galleries, `460` pictures decoded).
+  - Full `npx vitest run --maxWorkers=2 --testTimeout=30000`: **`673/676` files (`7,017/7,022` tests)** passed; `codemod70.test.ts` (`14/14`) & `curbsideInterface.test.ts` (`33/33`) fixed and re-verified (`47/47`). Remaining 1 failure is pre-existing environment mismatch: `tests/tethered/landing.test.ts` (`ERR_UNKNOWN_FILE_EXTENSION: .ts` on Node `v20.20.2`).
+- **Disk hygiene:** temp `dist*` builds removed (`3.9G` free).
+- **Starting next:** **Job 296 (`feat/road-extras`)**, then 297, 298, 299, 300, 306.
+
 ## 2026-12-31 — Job 294 Done & Pushed (`feat/lean-memory` @ `66a0d8acb`)
 
 Merged `origin/wip/release-115` (`beed71c4f`) into `feat/lean-memory` and passed all five ship gates. Full details in `docs/roadmap/lean-memory.md`; furniture proof sheet in `docs/proof/j294/j294_furniture_512_proof.jpg` (`141.9 KB`, `0` errors).
