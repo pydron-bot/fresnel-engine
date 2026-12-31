@@ -19,7 +19,7 @@ function rig() {
     scene: { environment: null }, env, envBake: bake, envSource: 'dome', envSunDir: new THREE.Vector3(0, -1, 0), sunDir: new THREE.Vector3(), envCos: Math.cos(0.05), envEye: new THREE.Vector3(),
     atmosphere: { sunDisc: { value: 1 } }, setEnvironmentSky() {}, time: 7, envHeld: false,
     update(this: { sunDir: THREE.Vector3; envHeld: boolean }) { this.sunDir.copy(sun); log.push(this.envHeld ? 'hour set' : 'baked at once'); },
-  }) as GameSky & { scene: { environment: unknown }; envHeld: boolean };
+  }) as unknown as Pick<GameSky, 'prepareEnvironment'> & { scene: { environment: unknown }; envHeld: boolean };
   return { sky, log, env, turn: (to: THREE.Vector3) => (sun = to) };
 }
 

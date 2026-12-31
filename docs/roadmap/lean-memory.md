@@ -101,3 +101,9 @@ GPU textures (`76 → 76 MiB`), GPU buffers (`45 → 45 MiB`), and CPU arrays (`
 - **Proof sheet:** [`docs/proof/j294/j294_furniture_512_proof.jpg`](../proof/j294/j294_furniture_512_proof.jpg) (`141.9 KB`, `852×393` phone chase camera, City bench `(35.96, 181.45)` + trash bin `(38.54, 183.4)` + blue recycling bin, `0` errors on both `1024 px` before and `512 px` after). Bench slats, cast-iron bin ribs, and recycling bin are visually indistinguishable at phone resolution while saving `16 MiB` GPU.
 - **Shader book:** `npm run test:curbside:shaders` passed 6/6 towns (`city 120/120`, `sterling 108/108`, `palmera 111/111`, `lowkey 100/100`, `northridge 102/102`, `northpass 113/113`). No shaders changed in Job 294.
 - **Unit tests:** Full `npx vitest run` ran alongside another agent's vitest shard (`649 passed | 22 failed (671)`, `6,973 passed | 26 failed | 2 skipped (7,001)`, contention `5s`/worker timeouts). Re-running all 11 affected suites with `--maxWorkers=2 --testTimeout=30000` passed **`11/11` files (`127/127` tests)** including `tethered/sim.test.ts`, `kerbs`, `livelyFaces`, `curbsideHeadroom`, `foliageField`, `clusteredLights`, `characterBatch`, `curbsideStandbyPage`, `character`, `memoryTest`, and `curbsidePlayKept`.
+
+## By the mesh, not by the attribute (9.0.0-rc.117)
+
+`releaseUploadedCpuAttributes` used to empty `normal`, `color`, `uv` and others of every mesh in the town. A car's `color` and `normal` are written again when it is dented or gets dirty, and an emptied array is then an error of the GPU ("Data offset is too large") in the middle of play. It now empties only the meshes in `STATIC_MESHES` (curbs, paving, stars) and those with `userData.staticVisualOnly`: 12 of the 18 MB. A picture whose pixels were let go gets them back when its owner sets `needsUpdate`.
+
+After a change here run `npm run test:curbside:detail` and `npm run test:curbside:regions` (WebGPU): they hit a wall.

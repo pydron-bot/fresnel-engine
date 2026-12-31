@@ -5,6 +5,7 @@
 **The longest line for the graphics came from the sky.** On a real graphics card, lighting a town by its sky was 32 pieces of work sent at once, and the last of them waited up to two seconds. A slower phone could come near the three seconds after which Safari shuts the graphics down.
 
 - The light of the sky is now made one step at a time, each after the last is done, at the first start and on the way to the next town. It looks the same.
+- 0.119.2 never went out on its own and comes with this one. Its tests stopped at a dented car on a phone: the page had let go of shapes that still change. It now lets go only of those that never do: curbs, paving and stars.
 - Not tried on a real phone yet, and it isn't proven that this is what stopped the game.
 
 ## [0.119.2] - 2026-12-31 — A quarter less memory on a phone
