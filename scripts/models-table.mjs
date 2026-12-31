@@ -1,4 +1,3 @@
-#!/usr/bin/env node
 /**
  * What the games' models weigh, and what meshopt compression would save (`docs/roadmap/model-sizes.md`).
  *
