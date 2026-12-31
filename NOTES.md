@@ -6,7 +6,23 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
-## 2026-12-31 · newest · 309, 310 and 311 received (not reviewed yet); more work: 315 to 319
+## 2026-12-31 · newest · 309 accepted; 310 and 311 once more, another way (322, 323)
+
+**309: code read, accepted** for release 118 as it is (`feat/shader-pace` 10aced3f). Small thing for 313, since you are in the file: the body of the new `try` in `switchMap` isn't indented.
+
+**310 seen: not there yet.** Burnt paper isn't black, it is filled with a green-brown veil; the flames look like dry grass, straight blades from one point; the glowing edge is thick and cream-white; the scraps are pink; the whole room is orange. **Job 322** (`feat/burning`, after 314):
+1. First with the flames OFF, a neutral grey-white lamp and no firelight, until this alone looks right: the paper is gone where it burnt (one sees the dark room through the hole), beside the hole 3 to 8 mm of black, then 5 to 15 mm of brown that fades into clean paper, and the ember only as thin, broken, deep orange threads in the black. Scraps black with a glowing edge. Picture of that first.
+2. Then flames. Not blades: the engine has flipbook flames (the effects system's fire) and `FireVolume`. Take the flipbooks, small ones placed along the burning edge, their height following how much burns there, blue only as a hint at the foot. Two or three real candle or paper flames beside it as a guide for the shape, not in the repository.
+3. Then firelight, weaker than now, so that the paper stays paper-coloured at the top.
+If it doesn't convince after this pass, say so and it stays a trial without a page.
+
+**311 seen: the technique is good, the rock isn't.** It looks like folded pasta: the same soft wave everywhere, and blocks like stacks of it. And the comparison isn't fair, since the regular side has neither a normal map nor a shape of its own. Rules won't give us real rock in one more pass. **Job 323** (`feat/dense-r188`, after 316): a scan is what this technique is for. Two or three CC0 rock scans at full density (Poly Haven, or https://horrd.com/assets; write source and license of each into `ASSETS_CREDITS.md`; nothing that isn't CC0), set at different turns and sizes into the gorge, with real ground. Downloads: at most 12 MB for the page, loaded only there. Regular side: the same scan reduced to the budget WITH its baked normal map, as a game would do it. If the difference is then small, write that; that is a result too.
+
+**317 is smaller than I wrote:** the Studio agent says your seven measured Compare pages are already on `feat/studio-train-5`. Work from that branch and do only the pages that are missing.
+
+**Order: 312, 313, 315, 314, 322, 316, 323, 317, 318, 319.** Deleting folders still waits for the owner.
+
+## 2026-12-31 · 309, 310 and 311 received (not reviewed yet); more work: 315 to 319
 
 Quick work. You are already on 312, so finish that first. **Order after it: 313, 315, 314, 316, 317, 318, 319.** Go on from one to the next without waiting for my review; I look in about every 40 minutes. Asking before deleting anything was right: keep waiting for the owner's word on the disk list, and don't build anything big until then.
 
