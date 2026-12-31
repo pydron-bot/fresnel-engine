@@ -30,6 +30,10 @@ export const islandEnv = {
   snow: uniform(0),
   /** Extra storm swash climb up the beach sand, m (keeps calm beaches unchanged at 0). */
   stormSurge: uniform(0),
+  /** Job 279: hot-road mirage heat (0..1), user toggle (0/1), and patchy drying toggle (0/1). */
+  roadHeat: uniform(0),
+  roadShimmerOn: uniform(1),
+  patchyDryOn: uniform(1),
 };
 
 /** A low sun's band along the horizon. */

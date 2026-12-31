@@ -118,7 +118,7 @@ export {
   type ParticleEmitOptions,
   type ParticleBurstOptions,
 } from './vfx/particles';
-export { WeatherSystem, type WeatherMode } from './vfx/weather';
+export { WeatherSystem, type WeatherMode, type WeatherOptions, type WeatherViewOptions, type WeatherGround } from './vfx/weather';
 export { DecalSystem, type DecalKind, type DecalSpawnOptions } from './vfx/decals';
 export {
   EffectsSystem,
@@ -621,9 +621,11 @@ export {
   tyreSprayRate,
   createPuddleUniforms,
   evalPuddleMaskNode,
+  evalPuddleWetNode,
   puddleOverlayNode,
   type PuddleUniforms,
   type PuddleNoise,
+  type PuddlePatchyOptions,
 } from './world/puddles';
 export {
   SEE_THROUGH_STUB,

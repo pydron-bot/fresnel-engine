@@ -11,6 +11,14 @@ import { abs, attribute, cameraPosition, clamp, cross, exp, float, Fn, length, m
 import { SeededRandom } from '../core/random';
 import { billboardCorner, PointSpriteCloud } from './particles';
 import { keepSceneVelocity } from '../webgpu/post/velocity';
+import {
+  createHeadlightScatterUniforms,
+  HEADLIGHT_SCATTER_MAX_ALPHA,
+  headlightScatterNode,
+  MAX_SCATTER_CONES_PHONE,
+  type HeadlightScatterCone,
+  type HeadlightScatterUniforms,
+} from '../webgpu/materials/roadExtras';
 
 export type WeatherMode = 'clear' | 'rain' | 'storm' | 'snow';
 
@@ -42,6 +50,8 @@ export interface WeatherViewOptions {
 export interface WeatherOptions {
   /** 'classic' (default) or 'fine': many shorter, thinner streaks of varied brightness, for rain seen from eye height. */
   rainStyle?: 'classic' | 'fine';
+  /** Maximum active headlight cones that brighten drawn rain drops (default 2, 0 disables the scatter shader code). */
+  headlightCones?: number;
 }
 
 /** Brightness (0.16 to 1.1, mostly faint) and length (0.45 to 0.9) for each fine drop. Not from `Math.random`, which a seeded game counts on. */
@@ -105,9 +115,12 @@ export class WeatherSystem {
   private driven = false;
 
   private readonly fine: boolean;
+  private readonly scatter: HeadlightScatterUniforms | null;
 
   constructor(scene: THREE.Scene, rainDrops = 480, snowFlakes = 360, opts: WeatherOptions = {}) {
     const fine = (this.fine = opts.rainStyle === 'fine');
+    const coneCap = opts.headlightCones ?? MAX_SCATTER_CONES_PHONE;
+    this.scatter = coneCap > 0 ? createHeadlightScatterUniforms(coneCap) : null;
     // Drops and flakes start in the same places each time: a picture of the rain can be taken again.
     const random = new SeededRandom();
     this.rainCount = rainDrops;
@@ -167,7 +180,12 @@ export class WeatherSystem {
       const k = r.sub(0.75).mul(9);
       const fade = float(1).sub(ringR.sub(0.06).div(0.21)).clamp(0, 1);
       const ringA = exp(k.mul(k).negate()).mul(fade).mul(0.33).mul(opacity.mul(2.2));
-      return vec4(this.uRainColor, select(ringR.greaterThan(0), ringA, streakA));
+      const baseA = select(ringR.greaterThan(0), ringA, streakA);
+      if (!this.scatter) return vec4(this.uRainColor, baseA);
+      const lit = headlightScatterNode(positionWorld, this.scatter);
+      const rgb = this.uRainColor.add(lit.rgb.mul(0.95));
+      const litA = baseA.mul(float(1).add(lit.boost.mul(1.1))).min(HEADLIGHT_SCATTER_MAX_ALPHA);
+      return vec4(rgb, select(lit.boost.greaterThan(0.001), litA, baseA));
     })();
     this.rainMesh = new THREE.InstancedMesh(this.rainGeo, this.rainMat, rainDrops);
     this.rainMesh.name = 'rain';
@@ -199,6 +217,14 @@ export class WeatherSystem {
     this.snowActive = Math.max(1, Math.round(this.snowCount * k));
     this.rainMesh.count = this.rainActive;
     this.snow.count = this.snowActive;
+  }
+
+  /**
+   * Brighten already-drawn rain drops inside up to `headlightCones` (default 2) headlight/searchlight cones.
+   * Zero new particles and zero new draws; soft-clamped against fog + lamp-halo whiteout.
+   */
+  setHeadlightCones(cones: readonly HeadlightScatterCone[], options?: { gain?: number; fog?: number }): void {
+    this.scatter?.setCones(cones, options);
   }
 
   setMode(mode: WeatherMode, instant = false): void {

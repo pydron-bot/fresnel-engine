@@ -20,13 +20,27 @@ import {
 } from 'three/tsl';
 import { type Feature, fxNoise } from '../core/shaderfx';
 import { rainRippleSlope } from '../water/ripples';
+import { patchyWetnessNode } from './roadExtras';
 
 /**
  * Porous ground with a thin rain film and sky glints. Attach via fx(material).add(ground.feature).
  * Uses world metres and Y up. Lamp positions are fixed at construction. Supply up to four
  * visible emitters for highlights without a reflection pass. The sky is an analytic approximation.
+ * Set `patchy: true` to drive colour, roughness, normal flattening, sky sheen, and lamp reflections
+ * from a single local drying value (tire tracks first -> open road -> shade -> gutters -> puddles last).
  */
-export function wetGround(options: { lamps?: readonly Vector3[]; ripples?: 0 | 1 | 2 } = {}) {
+export function wetGround(options: {
+  lamps?: readonly Vector3[];
+  ripples?: 0 | 1 | 2;
+  /** Enable patchy drying/wetting driven by one shared local wetness per point. */
+  patchy?: boolean;
+  /** Optional 0..1 tire-track node (dries first, wets last) when `patchy` is enabled. */
+  tire?: Node<'float'>;
+  /** Optional 0..1 shade node (dries after open road) when `patchy` is enabled. */
+  shade?: Node<'float'>;
+  /** Optional 0..1 gutter node (dries after shade) when `patchy` is enabled. */
+  gutter?: Node<'float'>;
+} = {}) {
   const lamps = options.lamps ?? [];
   if (lamps.length > 4) throw new RangeError('Expected at most four lamps');
   const wet = uniform(0),
@@ -39,14 +53,22 @@ export function wetGround(options: { lamps?: readonly Vector3[]; ripples?: 0 | 1
     .mul(0.6)
     .add(fxNoise(p.mul(2.3).add(17)).mul(0.4));
   const mask = smoothstep(0.55, 0.95, normalWorld.y);
-  const pool = smoothstep(0.61, 0.78, field.add(wet.mul(0.43)))
-    .mul(wet)
-    .mul(mask);
-  const film = wet.mul(0.28).mul(mask).add(pool.mul(0.72));
+  const rawPool = smoothstep(0.61, 0.78, field.add(wet.mul(0.43))).mul(mask);
+  const localWet = options.patchy
+    ? patchyWetnessNode(wet, {
+        tire: options.tire,
+        shade: options.shade,
+        gutter: options.gutter,
+        puddle: rawPool,
+        noise: field,
+      })
+    : wet;
+  const pool = rawPool.mul(localWet);
+  const film = localWet.mul(0.28).mul(mask).add(pool.mul(0.72));
   const slope =
     options.ripples === 0
       ? null
-      : rainRippleSlope(p, time, wet, length(view), options.ripples === 1 ? 10 : 20, options.ripples);
+      : rainRippleSlope(p, time, localWet, length(view), options.ripples === 1 ? 10 : 20, options.ripples);
   const surface = slope ? normalize(vec3(slope.x, 1, slope.y)) : vec3(0, 1, 0);
   const reflection = reflect(v.negate(), surface);
   const fresnel = pow(float(1).sub(clamp(dot(v, surface), 0, 1)), 5)
@@ -74,6 +96,8 @@ export function wetGround(options: { lamps?: readonly Vector3[]; ripples?: 0 | 1
   };
   return {
     feature,
+    /** Single local wetness node (0..1) shared by colour, roughness, normals, ripples, sky sheen, and lamp highlights. */
+    localWet,
     update(seconds: number, rain: number, daylight: number) {
       time.value = seconds;
       wet.value = Math.min(1, Math.max(0, rain));

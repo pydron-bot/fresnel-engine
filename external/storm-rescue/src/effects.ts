@@ -31,10 +31,13 @@ export class Effects {
   private boatRain = 0;
   private drift = 0;
   private smoke = 0;
+  private readonly searchCones = [{
+    x: 0, y: 0, z: 0, dx: 0, dy: 0, dz: 1, range: 58, cosOuter: Math.cos(0.32), r: 0.92, g: 0.96, b: 1, strength: 1.0,
+  }];
 
   constructor(private readonly scene: THREE.Scene, pipeline: GamePipeline, private readonly tier: Tier) {
     this.particles = new ParticleSystem(scene, tier.spray, 48);
-    this.weather = new WeatherSystem(scene, tier.rain, 1, { rainStyle: 'fine' });
+    this.weather = new WeatherSystem(scene, tier.rain, 1, { rainStyle: 'fine', headlightCones: 1 });
     scene.add(this.halos.mesh);
     pipeline.hideFromPrePass(this.halos.mesh, this.weather.rainMesh, ...this.particles.meshes);
   }
@@ -77,6 +80,16 @@ export class Effects {
     const blow = 2 + n.sea * 9;
     this.particles.update(dt, WIND.x * blow * 0.5, WIND.z * blow * 0.5);
     this.weather.drive({ rain: n.rain, snow: 0, wetness: 0, cover: 0 });
+    const sl = boat.searchlight;
+    if (sl.on > 0.02 && n.rain > 0.02) {
+      const c0 = this.searchCones[0];
+      c0.x = sl.at.x; c0.y = sl.at.y; c0.z = sl.at.z;
+      c0.dx = sl.dir.x; c0.dy = sl.dir.y; c0.dz = sl.dir.z;
+      c0.strength = sl.on * 1.15;
+      this.weather.setHeadlightCones(this.searchCones, { gain: Math.min(1, 0.35 + world.dusk * 0.85), fog: n.rain * 0.45 });
+    } else {
+      this.weather.setHeadlightCones([], { gain: 0 });
+    }
     this.weather.update(dt, this.eye, WIND.x * blow, WIND.z * blow, { night: world.dusk, heightPx, fovDeg: camera.fov });
     this.glow(world, boat);
   }

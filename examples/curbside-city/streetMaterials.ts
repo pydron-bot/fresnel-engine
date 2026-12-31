@@ -29,6 +29,7 @@ import { CarPartMaterial, finishCar } from '../../src/kits/vehicles/index';
 import { facadeKindNode, facadeWallOf, worldFbm, worldLight, worldNoise } from '../../src/kits/urban/index';
 import { registerPrewarmTextures } from '../../src/webgpu/core/prewarmTextures';
 import { fx } from '../../src/webgpu/core/shaderfx';
+import { patchyWetnessNode } from '../../src/webgpu/materials/roadExtras';
 import { streetFilterOf } from './tierSizes';
 import { islandEnv, type N } from './island/ubTsl';
 
@@ -124,14 +125,17 @@ export function applyStreetMaterials(root: T.Object3D, tiles: Tiles, options: St
 
   // Low-frequency wet puddle variation so soaked streets show slick mirror patches beside damp aggregate.
   // Phone tier uses a cheaper single-octave noise check to preserve mobile frame budget.
+  // Reuses the single noise sample for patchy drying (`localWet` = .x, `pool` = .y) with zero extra fetches.
   // Guarded behind `wet > 0.001` so sunny dry frames (and normals pre-pass) skip the 3-octave fBm completely.
   const makeWetPool = (): N => Fn(() => {
-    const out = float(0).toVar();
+    const out = vec2(0, 0).toVar();
     If(wet.greaterThan(0.001), () => {
       const n: N = isPhone
         ? worldNoise(positionWorld.xz.mul(0.14).add(vec2(7.3, 19.1)))
         : worldFbm(positionWorld.xz.mul(0.12).add(vec2(7.3, 19.1)));
-      out.assign(smoothstep(0.34, 0.72, n).mul(wet));
+      const rawPool: N = smoothstep(0.34, 0.72, n);
+      const localWet: N = mix(wet, patchyWetnessNode(wet, { puddle: rawPool, noise: n }), islandEnv.patchyDryOn);
+      out.assign(vec2(localWet, rawPool.mul(localWet)));
     });
     return out;
   })().toVar();
@@ -148,9 +152,12 @@ export function applyStreetMaterials(root: T.Object3D, tiles: Tiles, options: St
         : proceduralGrain(coords, walks ? 0.42 : 0.58);
       const strength: N = snowFree.mul(walks ? 0.67 : 0.52);
       // Standing water pools darken stone/asphalt, lower roughness toward slick sheen, and flatten micro-normals.
-      const wetPool: N = makeWetPool();
+      // All responses read the single shared `localWet` (.x) and `wetPool` (.y) so drying stays coherent.
+      const wetState: N = makeWetPool();
+      const localWet: N = wetState.x;
+      const wetPool: N = wetState.y;
       const poolStrength: N = walks ? wetPool.mul(0.45) : wetPool;
-      const wetDark: N = float(1).sub(wet.mul(walks ? 0.08 : 0.14)).sub(poolStrength.mul(walks ? 0.08 : 0.16));
+      const wetDark: N = float(1).sub(localWet.mul(walks ? 0.08 : 0.14)).sub(poolStrength.mul(walks ? 0.08 : 0.16));
       const normalAmt: N = strength
         .mul(float(walks ? 0.55 : 0.75))
         .mul(float(1).sub(poolStrength.mul(0.78)))
@@ -160,7 +167,7 @@ export function applyStreetMaterials(root: T.Object3D, tiles: Tiles, options: St
         ? float(0)
         : Fn(() => {
             const out = float(0).toVar();
-            If(rain.greaterThan(0.001).and(wet.greaterThan(0.001)), () => {
+            If(rain.greaterThan(0.001).and(localWet.greaterThan(0.001)), () => {
               out.assign(
                 sin(positionWorld.x.mul(17).add(worldLight.time.mul(9.5)))
                   .mul(sin(positionWorld.z.mul(19).sub(worldLight.time.mul(8.2))))
@@ -176,16 +183,16 @@ export function applyStreetMaterials(root: T.Object3D, tiles: Tiles, options: St
         slots: {
           color: (p: N) => Fn(() => {
             const grained: N = p.rgb.mul(mix(float(1), g, strength)).mul(wetDark).toVar();
-            If(wet.greaterThan(0.001), () => {
+            If(localWet.greaterThan(0.001), () => {
               const wetSheen: N = grazing
-                .mul(wet.mul(walks ? 0.12 : 0.22).add(poolStrength.mul(walks ? 0.16 : 0.34)))
+                .mul(localWet.mul(walks ? 0.12 : 0.22).add(poolStrength.mul(walks ? 0.16 : 0.34)))
                 .mul(float(isPhone ? 0.68 : 1));
               grained.assign(mix(grained, atmosTint, clamp(wetSheen, 0, 0.55)));
             });
             return vec4(grained, p.a);
           })(),
           roughness: (p: N) => {
-            const wetDrop: N = wet.mul(walks ? 0.31 : 0.58).add(poolStrength.mul(walks ? 0.14 : 0.24));
+            const wetDrop: N = localWet.mul(walks ? 0.31 : 0.58).add(poolStrength.mul(walks ? 0.14 : 0.24));
             const minRough: N = walks ? float(0.24) : mix(float(0.28), float(0.1), poolStrength);
             return clamp(
               p.mul(float(1).sub(clamp(wetDrop, 0, 0.82))).add(g.sub(1).mul(strength).mul(0.19)),
