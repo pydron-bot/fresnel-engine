@@ -130,3 +130,5 @@ export * as dreamPassage from './dreamPassage';
 export * from '../ui/localization';
 // Jumps that forgive, blows with weight, attacks that are announced, fair chances, and help only for the lost
 export * as gameFeel from './gameFeel';
+// Persistent lit surface-wrapping decals (docs/roadmap/decals.md)
+export * as placedDecals from './decals';
