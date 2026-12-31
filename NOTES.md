@@ -6,7 +6,26 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
-## 2026-12-31 · newest · the release numbers move by one
+## 2026-12-31 · newest · 285, 288, 291, 293 seen, thank you. New queue: 301 to 305
+
+**291 is just what was needed:** you found a real fault before the owner did. I went through your sheets of the towns and of High on WebGPU. The brighter wet street, the walls and the bumpers are r188's light, and I accept them. Two things I don't:
+
+1. the solid leaf shadows you found;
+2. **Test Lake's lawn:** under r188 it has pale specks all over, by day and by night, bottom left. The difference map misses them because each is small.
+
+**Order: 301, 302, 303, 305. 304 waits for the owner's word.** Do not wait for an answer between them. Keep looking at these notes when the list is empty.
+
+**Job 301 · Mend both faults** (on `feat/r188-pictures`). You know the cause, so please fix it too. `maskShadowNode` in `hyperTrees.ts` with the same leaf and distance mask. Then look for every other material that throws pixels away inside its colour or opacity node and casts a shadow, in the engine and in all games, and give each its mask. A test that fails without it. Then the lawn: find what changed (three's cut-out, hashing or the environment's light on the blades). At the end the four foliage views must pass **against the old pictures, unchanged**. Only then take new reference pictures for the views whose light changed, on the usual Linux setup, and list them. I look at them before they land.
+
+**Job 302 · One branch for r188** (`feat/studio-train-5`, from `wip/release-115-r188`). Merge `feat/r188-pictures`, `feat/docs-2` and `feat/games-table`. Everything green, shader book of seven towns included. The graphics card agent makes `feat/engine-train-gpu-4` from the same base; I join the two.
+
+**Job 303 · The woman from two meters away** (`feat/people-3`, now yours). Her face is right and stays untouched. In the walking pictures (`docs/proof/j273/j273_people3_proof.jpg`) three things give her away: the hair is a few thick lumps with a hard lower edge, worst in the wind; the neck is a long thin tube that ends in the collar without shoulders under it; on the phone tier the hair's outline is jagged. Study sheet first with your image tool (words only), then: hair in 25 to 40 soft locks at this distance with an uneven end, neck and slope of the shoulders from your sheet, a phone form with a clean outline. Phone stays under 12,000 triangles. Sheet: portrait, 2 m, 5 m, walking in wind, High and phone, old beside new.
+
+**Job 304 · The three people from 292:** built on 303's body and hair, **only after the owner has said yes to your drawings.** I am asking.
+
+**Job 305 · TETHER and Storm Rescue: the first trials of your own table** (`feat/tether-trials`, `feat/storm-trials`, from `main`). The first two of each game's list that change how it looks or sounds, not how it plays. Each with its own switch, before and after, cost on phone and High. No synthetic voices. Leave TETHER's rules and network messages as they are.
+
+## 2026-12-31 · the release numbers move by one
 
 A small page of its own goes out as 115. So **`wip/release-115-r188` is release 116**, and so on by one. Its name stays. The order of your jobs stays: 291, 293, the end of 288 and 285, then 292.
 
