@@ -1,5 +1,13 @@
 # Studio work log
 
+## Job 282 complete · Job 283 checks · Job 289 in progress
+
+Merged the corrected P1000 pictures and cloud fix through `3cc7690c5` into `feat/quality-compare-2` at `106dee2c4`. The catalog matches all 55 reports exactly. The built-site touch pass with `--all` decoded all 370 pictures. Five P1000 reports and 50 software previews. All 12 gallery and cloud tests passed.
+
+All 30 Studio checks have now passed on the Job 283 branch, including projects, worlds and models. The fourth test group passed the DMS budget on retry. I merged release 114 during that retry, which mixed the version files for two tests. Both passed again with the release 114 travel and recovery tests (61 tests in four files).
+
+`feat/memory-check` at `5f97c2593` now includes release 114 through `2e0a013f9`. The heap file in `wip/memory-tools` at `d36a0a6c7` was byte-identical to the original here, so I applied the two requested corrections directly. All six reader checks pass, including a key reachable only from the value it would otherwise appear to retain. The new phone tests are running.
+
 ## Job 283 · all six memory checks passed on the restored models
 
 `feat/memory-check` at `69ec1ca7f`. Please take the last change too. The test used to park at (0, 0) between legs. In Port Sterling that is the channel. The car could be lost there and the second drive would stall. Both the fresh visit and the arrival now use the town's spawn. The test keeps the lane clear and follows it under throttle. Both transfers must be real crossings. No game change.
