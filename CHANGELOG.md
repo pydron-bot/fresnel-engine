@@ -17,6 +17,7 @@
 
 **Engine**
 - three.js r188. Games built on the engine need it too. On a Quadro P1000 all games and pages ran without errors, and none was slower when measured twice.
+- With r188 a hemisphere light (sky above, ground below) is also mirrored a little by what it lights. Rough walls and grass look slightly paler where such a light is used, as in Studio's games.
 - Bright lights beyond white on HDR screens (`hdr` in `GamePipelineOptions`), off by default. Try your screen on the [HDR check](https://deeek.org/fresnel-engine/hdr-check.html).
 - Water in the liquids page keeps its height when it is thrown about.
 - The 3D clouds no longer keep a trace of the loading frames when a scene starts.
