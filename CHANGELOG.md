@@ -1,5 +1,14 @@
 # Changelog
 
+## 9.0.0-rc.114
+
+### Curbside: one town at a time on an iPhone
+
+**Curbside 0.119.1**
+- An iPhone closed the game on the way to the third town. It now holds one town at a time: the most in memory at once is about 400 MB, down from 660 on the test computer.
+- If a phone or tablet closes the game all the same, it opens again where you were instead of at the title.
+- Not tried on a real phone yet.
+
 ## 9.0.0-rc.113
 
 ### Sound, playing together, and a shorter start for Curbside

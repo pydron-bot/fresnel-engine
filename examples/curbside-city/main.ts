@@ -280,7 +280,9 @@ async function switchMap(to: string, how: 'crossing' | 'switch'): Promise<void> 
 
 /** The old way: the running map goes first, then the next one boots in its place. */
 async function replace(to: string, how: 'crossing' | 'switch'): Promise<void> {
-  const old = now!;
+  // (Not a `const`: whatever still names it while the next map boots keeps the whole old one in memory beside it.)
+  let old: Running | null = now!;
+  let pipeline: GamePipeline | null = old.pipeline;
   const timer = new BootTimer(to, how);
   old.session.halt();
   old.session.store();
@@ -308,9 +310,12 @@ async function replace(to: string, how: 'crossing' | 'switch'): Promise<void> {
   timer.lap('teardown: page markup');
 
   // The renderer: the old world freed, its compiled pipelines held for the new one.
-  const hold = holdShaderCaches(old.pipeline.renderer);
-  const freed = old.pipeline.retire([old.session.scene]);
+  const hold = holdShaderCaches(pipeline.renderer);
+  const freed = pipeline.retire([old.session.scene]);
   first = {};
+  // Nothing here names it any more, so that its shapes and pictures can go before the next map's come.
+  old = now = null;
+  for (const probe of ['curbsideDemo', '__fresnel']) delete (window as unknown as Record<string, unknown>)[probe];
   timer.lap('teardown: free old world');
   console.info(
     `[Curbside] to ${to} in this page: ${took.listeners} listeners, ${took.timers} timers, ${took.audio} audio off; ` +
@@ -320,7 +325,10 @@ async function replace(to: string, how: 'crossing' | 'switch'): Promise<void> {
 
   scope.open();
   try {
-    await bootHere(to, old.pipeline, timer);
+    // (Handed over, not kept: `bootHere` lets go of it as soon as the next one's is made from it.)
+    const booted = bootHere(to, { pipeline }, timer);
+    pipeline = null;
+    await booted;
   } catch (e) {
     // Couldn't come up in this page: a reload (the URL says the new map; a crossing's hand-off is waiting).
     console.error(e);
@@ -346,23 +354,26 @@ function restoreAttrs(el: Element, attrs: [string, string][]): void {
   for (const [k, v] of attrs) el.setAttribute(k, v);
 }
 
-/** A session on the page itself, waited for: the first (`from` null), or one after another went ({@link replace}). */
-async function bootHere(map: string, from: GamePipeline | null, timer?: BootTimer): Promise<void> {
+/**
+ * A session on the page itself, waited for: the first (`last` null), or one after another went ({@link replace}).
+ * `last` is a box, emptied here: a function that waits keeps its arguments to its end, and a bare pipeline would keep
+ * the whole last town while this one's made.
+ */
+async function bootHere(map: string, last: { pipeline: GamePipeline | null } | null, timer?: BootTimer): Promise<void> {
   let pipeline = null as GamePipeline | null;
   const booted = bootCurbside({
     ...services,
-    skipTitle: from !== null,
-    search: from ? searchFor(map) : location.search,
+    skipTitle: last !== null,
+    search: last ? searchFor(map) : location.search,
     timer: timer && (() => timer),
     breathe: yieldToPaint,
     wait: (p) => Promise.resolve(p),
     whenLive: (fn) => fn(),
     async pipeline(scene, camera, opts) {
+      const from = last?.pipeline;
       if (from) {
-        // (Let go of after: the session keeps this function, and would keep every world before it.)
-        const last = from;
-        from = null;
-        pipeline = last.fork(scene, camera, { bloomStrength: opts.bloomStrength, bloomThreshold: opts.bloomThreshold, toneMapNode: opts.toneMapNode, deferredLightNode: opts.deferredLightNode, movers: opts.movers, onFatal: opts.onFatal, onLost: opts.onLost });
+        last!.pipeline = null;
+        pipeline = from.fork(scene, camera, { bloomStrength: opts.bloomStrength, bloomThreshold: opts.bloomThreshold, toneMapNode: opts.toneMapNode, deferredLightNode: opts.deferredLightNode, movers: opts.movers, onFatal: opts.onFatal, onLost: opts.onLost });
         pipeline.activate();
       } else {
         // Made outside the session's records: its device, its canvas and what listens on them stay.
@@ -376,7 +387,7 @@ async function bootHere(map: string, from: GamePipeline | null, timer?: BootTime
   const session = await booted;
   now = { map, session, pipeline: pipeline! };
   await session.ready;
-  if (!from) lookInTheBook();
+  if (!last) lookInTheBook();
   picture.playing();
 }
 

@@ -283,7 +283,7 @@ import { SIGNS } from './island/islandBuildings';
 import { withCausewayShapeNodes, withLiveLinks } from './bridges';
 import { crossingRoads } from './crossing';
 import { BOOKS } from './roadShaders';
-import { createCrossing, gateOf, handoffStores, waitingHandoff, type Gate, type RoadAhead } from './crossingRuntime';
+import { createCrossing, gateOf, handoffStores, playToTakeUp, waitingHandoff, type Gate, type RoadAhead } from './crossingRuntime';
 import { CARRIED_CARS, CARRY_WITHIN, guestCars, moved, moveTraffic, plain, restorePlain, type Arrival, type TravelCarry } from './travel/carry';
 import { clearOfLinks, withLinks } from './travel/links';
 import { letGoOf } from './travel/lettingGo';
@@ -292,6 +292,7 @@ import { COME_IN_AT, FOG_FROM, onWayOut, stretchAir } from './travel/stretch';
 import { RoadSigns } from './travel/roadSigns';
 import { PlaceTitle } from './travel/placeTitle';
 import { keepPlay, recoverFromGpuLoss, showGpuLost } from './gpuRecovery';
+import { KEEP_EVERY, endsPages, forgetPlay, writePlay } from './playKept';
 import { LOAD_SIZES, PHONE_DRAW_DISTANCE, PHONE_PICKUP_DISTANCE, PHONE_PROP_DISTANCE, PHONE_PROP_REACH, PhoneWeatherBudget, loadSizesOf, streetLoad, roadMetresOf, FAR_CROWNS, sunShadowOf } from './tierSizes';
 import { CurbsideRampMesh } from './rampMesh';
 import { CurbsideStreetDamage, KNOCKABLE, type CarKnockContext } from './streetDamage';
@@ -469,7 +470,7 @@ import { ICONS } from './controls/icons';
 import { createCurbsideLoader } from './loader';
 import { BootTimer, startReport } from './bootTimings';
 import { endMapAssets, mapKtx2 } from './pageAssets';
-import { trackFetchProgress } from '../../src/index';
+import { detectDevice, trackFetchProgress } from '../../src/index';
 import {
   agxGradeNode,
   AreaCardWidget,
@@ -11974,13 +11975,19 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   });
   (window as unknown as { curbsideDemo: Record<string, unknown> }).curbsideDemo.crossing = crossing;
   // Arriving over the bridge: on the far road once the car models are in (before the warm-up, which compiles the car).
-  const arrival = waitingHandoff(currentMapId, crossingStores, (a) => a in VEHICLE_SPECS);
+  const known = (a: string): boolean => a in VEHICLE_SPECS;
+  const crossed = waitingHandoff(currentMapId, crossingStores, known);
+  const arrival = crossed ?? playToTakeUp(currentMapId, crossingStores, known);
+  if (crossed) forgetPlay(crossingStores);
   let arrivalDone = !arrival;
   /** The title is still to come, so there is no play to keep yet. Whoever arrives goes straight on playing instead. */
   let titleAhead = !skipFrontDoor;
   if (arrival) void curbsideAssetsReady.then(() => {
     arrivalDone = true;
     if (crossing.arrive(arrival)) titleAhead = false;
+    if (crossed) return;
+    showToast('Your device closed the game to free memory. You are back where you were');
+    debugDiag.session?.event('page', 'closed by the device; play taken up again');
   });
   // 6.14.1: the GPU lost (or a frame threw): stop, and reload once into this map with play kept (`gpuRecovery.ts`).
   const kept = {
@@ -12033,6 +12040,16 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   let firstPrewarm = true;
   /** This place is being left ({@link CurbsideSession.halt}). */
   let halted = false;
+  // The page itself ended by the phone, without a word to it: play goes on from the last few seconds (`playKept.ts`).
+  if (endsPages(detectDevice()) && !autoDemo && !urlParams.has('smoke') && !urlParams.has('bench')) host.whenLive(() => {
+    const keep = (): void => {
+      if (!halted && !crossing.left && document.visibilityState !== 'hidden') writePlay(kept.snapshot(), crossingStores);
+    };
+    keep();
+    setInterval(keep, KEEP_EVERY);
+    window.addEventListener('pagehide', () => forgetPlay(crossingStores));
+    document.addEventListener('visibilitychange', () => (document.visibilityState === 'hidden' ? forgetPlay(crossingStores) : keep()));
+  });
   /** How much of a warm-up is over once its shaders are built, and only their compiles are waited for. */
   const BUILT = 0.8;
   /** The prewarm in flight: a re-warm (tier change mid-load) waits for it instead of interleaving with it. */
