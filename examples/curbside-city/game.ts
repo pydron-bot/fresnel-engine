@@ -1267,7 +1267,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     if (city.props) {
       cull.follow(city.props);
       cull.watch(city.props.group, (m) => {
-        if (m.userData?.nearPropKind) return false;
+        if (m.userData?.nearPropKind || m.name === 'street-furniture') return false;
         const tris = m.geometry.index ? m.geometry.index.count / 3 : (m.geometry.attributes.position?.count ?? 0) / 3;
         return tris >= 80
           ? { pad: 0.6, lod: { autoLevels: [{ maxPx: 22, ratio: 0.35 }], cullPx: 3.0, hysteresis: 1.15, minSavedTriangles: LOD_WORTH_A_DRAW } }
