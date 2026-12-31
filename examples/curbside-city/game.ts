@@ -548,7 +548,7 @@ import { SMOOTH_MS, type PictureQuality } from './pictureQuality';
 import { BlackoutLook } from './blackoutLook';
 
 /** The renderer options a session asks for (the rest are the host's). */
-export type CurbsidePipelineOptions = Pick<GamePipelineOptions, 'renderer' | 'bloomStrength' | 'bloomThreshold' | 'toneMapNode' | 'deferredLightNode' | 'movers' | 'skyDither' | 'onFatal' | 'onLost'>;
+export type CurbsidePipelineOptions = Pick<GamePipelineOptions, 'renderer' | 'bloomStrength' | 'bloomThreshold' | 'toneMapNode' | 'deferredLightNode' | 'movers' | 'skyDither' | 'hdr' | 'onFatal' | 'onLost'>;
 
 /** What a session needs from the page that outlives it (`main.ts`). */
 export interface CurbsideHost {
@@ -784,6 +784,10 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     for (const o of scene.children) if (o.userData.moves || ((o as THREE.Mesh).material as THREE.Material | undefined)?.name?.startsWith('fe-glb-traffic')) blurred.push(o);
     return blurred;
   };
+  const hdrParam = urlParams.get('hdr');
+  const hdrForce = hdrParam === 'force' || hdrParam === '1' || hdrParam === 'soft' || hdrParam === 'full';
+  const hdrView = urlParams.get('hdrview') === '1';
+  const hdrSplit = urlParams.get('hdrsplit') === '1';
   const pipeline = await host.wait(host.pipeline(scene, camera, {
     // `?gputime`: GPU timestamp queries for profiling scripts (scripts/occlusion-probe.mjs); off in play.
     ...(urlParams.has('gputime') ? { renderer: { trackTimestamp: true } } : {}),
@@ -791,6 +795,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     bloomThreshold: true,
     toneMapNode: (hdr) => agxGradeNode(hdr, curbsideGrade),
     skyDither: urlParams.get('skydither') !== '0',
+    hdr: { peak: { day: 4.0, night: 2.5 }, force: hdrForce, view: hdrView, split: hdrSplit },
     deferredLightNode: (depth, normal, projInv, camWorld, camPos) =>
       headlights.light(depth, normal, projInv, camWorld, camPos),
     movers,
@@ -1182,6 +1187,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   const islandSky = createCurbsideSky(scene, sky.atmosphere.skyMesh, { tuning, uniforms: curbsideGrade }, nightCity?.sky, currentMapId, {
     cloud3d: sky3d.cloudSample,
     richClouds: wantsRichPaintedClouds(pipeline.isWebGPU, pipeline.tier, urlParams.get('richClouds')),
+    hdrLift: hdrForce || pipeline.hdr.possible ? pipeline.hdrLift : undefined,
   });
   host.whenLive(() => sky3d.activate(sky, islandSky));
   await rest('the sky dome');
@@ -7317,6 +7323,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       urlParams.delete('pace');
       applyCurbsideSettingsPatch({ batterySaver: on });
     },
+    hdrPossible: () => pipeline.hdr.possible,
     testSound: () => {
       const btn = frontDoorSettingsSheet.root.querySelector('[data-setting="testSound"] button');
       const result = sound.test();
@@ -10738,9 +10745,22 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       exposureFlash *= Math.exp(-dt / 0.065);
       const phoneNightScale = pipeline.tier === 'phone' ? 1 - 0.18 * sky.night : 1;
       const blackoutDark = blackout.apply(sky.night);
+      const expNoFlash = curbsideGradeExposure(clock.hour, { flash: 0, rain: weather.rainIntensity, snow: weather.snowIntensity }, skyKeys) * phoneNightScale * (1 - 0.68 * blackoutDark)
+        * (1 - 0.3 * stormSky.cloud * (1 - sky.night));
       curbsideGrade.setExposure(curbsideGradeExposure(clock.hour, { flash: exposureFlash, rain: weather.rainIntensity, snow: weather.snowIntensity }, skyKeys) * phoneNightScale * (1 - 0.68 * blackoutDark)
         // A storm's cloud takes the daylight (the lamps have the night to themselves), and lightning gives some back.
         * (1 - 0.3 * stormSky.cloud * (1 - sky.night)) * (1 + 0.3 * stormSky.flash));
+      const hdrStrengthNow = hdrParam === 'full' || hdrParam === '1' || hdrParam === 'force'
+        ? 1
+        : hdrParam === 'soft'
+          ? 0.5
+          : settings.hdr === 'full'
+            ? 1
+            : settings.hdr === 'soft'
+              ? 0.5
+              : 0;
+      const sysReduce = typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      pipeline.setHdr(hdrStrengthNow, { night: sky.night, reducedMotion: !!settings.reduceMotion || sysReduce, exposureNoFlash: expNoFlash });
       const bloomNow = curbsideBloomForNight(sky.night);
       pipeline.setBloomStrength(bloomNow.strength * (1 - 0.18 * blackoutDark));
       pipeline.setBloomThreshold(bloomNow.threshold + 0.45 * blackoutDark);

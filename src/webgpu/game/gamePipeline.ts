@@ -23,7 +23,7 @@
  * - Everything it creates is released by `dispose()` (idempotent).
  */
 import * as THREE from 'three/webgpu';
-import { convertToTexture, sRGBTransferEOTF, sRGBTransferOETF } from 'three/tsl';
+import { convertToTexture, sRGBTransferEOTF, sRGBTransferOETF, uniform } from 'three/tsl';
 import { FirstDraws } from '../core/firstDraws';
 import { gpuIdle } from '../core/gpuIdle';
 import { dropSpareCanvas, holdCanvas } from '../core/holdCanvas';
@@ -40,6 +40,18 @@ import { createGpuRenderer, releaseGpuRenderer, type GpuRendererInfo, type GpuRe
 import { GpuTimer } from '../core/timing';
 import { createWorldQuery, NO_DEPTH, TRANSMISSIVE, type WorldQuery } from '../core/world';
 import { buildPost, CHAIN_KEYS, dropRenderObjects, setPostPrewarming, type BatchEPostDeps, type Post, type PostFrame, type PostOutputOptions } from '../post/post';
+import {
+  configureHdrCanvas,
+  HDR_PEAK_DAY_DEFAULT,
+  HDR_PEAK_NIGHT_DEFAULT,
+  HdrAreaLimiter,
+  hdrPeakK,
+  probeHdrSupport,
+  resolveHdrPeak,
+  type HdrPeakRange,
+  type HdrPipelineOptions,
+  type HdrState,
+} from '../post/hdrOutput';
 import { PerfProbe } from '../core/perfProbe';
 import { attachRecordButton, PerfRecorder } from '../core/perfRecording';
 import { InstanceCuller } from '../core/instanceCuller';
@@ -394,6 +406,8 @@ export interface GamePipelineOptions {
   toneMapNode?: (hdr: PostNode) => PostNode;
   /** Triangular-PDF 8-bit dithering against dark-sky banding on every tier (default true). */
   skyDither?: boolean;
+  /** Optional HDR headroom transport in alpha (`docs/roadmap/hdr-on-screen.md`). Absent = exact SDR chain. */
+  hdr?: HdrPipelineOptions;
   /**
    * Energy bloom with a soft threshold and an additive composite (`EnergyBloomNode` 'threshold' mode): `bloomStrength`
    * is then the composite's gain as is, and {@link GamePipeline.setBloomThreshold} sets the threshold (uniforms).
@@ -442,7 +456,7 @@ export interface GamePipelineOptions {
 }
 
 /** What a {@link GamePipeline.fork} takes besides its world: a session's own look and what it hears of the GPU. */
-export type ForkOptions = Pick<GamePipelineOptions, 'settings' | 'exposure' | 'bloomStrength' | 'toneMapNode' | 'skyDither' | 'bloomThreshold' | 'deferredLightNode' | 'movers' | 'waterline' | 'waterKind' | 'world' | 'deps' | 'onFatal' | 'onLost' | 'onApplyingChange' | 'maxPixelRatioByTier'>;
+export type ForkOptions = Pick<GamePipelineOptions, 'settings' | 'exposure' | 'bloomStrength' | 'toneMapNode' | 'skyDither' | 'hdr' | 'bloomThreshold' | 'deferredLightNode' | 'movers' | 'waterline' | 'waterKind' | 'world' | 'deps' | 'onFatal' | 'onLost' | 'onApplyingChange' | 'maxPixelRatioByTier'>;
 
 /** The pictures of a waiting world go to the GPU so many bytes a turn, while another is played. */
 const PICTURE_BYTES_AT_ONCE = 256 * 1024;
@@ -521,6 +535,32 @@ export class GamePipeline {
   private phoneFraction = 1;
 
   /** Temporary scale after the phone DPR cap, independent of saved presets and UI dimensions. */
+  private readonly hdrLiftUniform = uniform(0);
+  private readonly hdrKUniform = uniform(0);
+  private readonly hdrExposureUniform = uniform(1);
+  private readonly hdrSplitUniform = uniform(0);
+  private readonly hdrSplitXUniform = uniform(0.5);
+  private readonly hdrLimiter = new HdrAreaLimiter();
+  private hdrOpts: HdrPipelineOptions | null = null;
+  private hdrPeakRange: HdrPeakRange = { day: HDR_PEAK_DAY_DEFAULT, night: HDR_PEAK_NIGHT_DEFAULT };
+  private hdrSupport: { possible: boolean; reason: string } = { possible: false, reason: 'disabled' };
+  private hdrStrength = 0;
+  private hdrPeakNow = 1;
+
+  /** Shared HDR lift factor (`0` in SDR, `0..1` when HDR is active) for sun disc / headlight / lighthouse cores. */
+  get hdrLift() { return this.hdrLiftUniform; }
+
+  /** Current HDR capability and active state (`possible`, `on`, `strength`, `peak`). */
+  get hdr(): HdrState {
+    return {
+      possible: this.hdrSupport.possible,
+      on: this.hdrSupport.possible && this.hdrStrength > 0,
+      strength: this.hdrStrength,
+      peak: this.hdrPeakNow,
+      reason: this.hdrSupport.reason,
+    };
+  }
+
   setPhoneResolution(fraction: number): void {
     if (!Number.isFinite(fraction) || fraction < 0.5 || fraction > 1) throw new RangeError('Invalid phone resolution fraction');
     if (fraction === this.phoneFraction) return;
@@ -900,7 +940,27 @@ export class GamePipeline {
     this.world = opts.world ?? createWorldQuery();
     this.deps = opts.deps ?? null;
     this.bloomStrength = opts.bloomStrength ?? 0.4;
-    this.output = { toneMap: opts.toneMapNode ?? null, bloomThreshold: opts.bloomThreshold === true, deferredLight: opts.deferredLightNode ?? null, movers: opts.movers ?? null, waterline: opts.waterline ?? null, waterKind: opts.waterKind ?? null, spareMover: (o) => this.instanceCuller.spare(o), skyDither: opts.skyDither !== false };
+    this.hdrOpts = opts.hdr ?? null;
+    if (opts.hdr) {
+      this.hdrPeakRange = opts.hdr.peak ?? { day: HDR_PEAK_DAY_DEFAULT, night: HDR_PEAK_NIGHT_DEFAULT };
+      this.hdrSupport = probeHdrSupport(this.renderer, { force: opts.hdr.force });
+      this.hdrSplitUniform.value = opts.hdr.split ? 1 : 0;
+      if (typeof opts.hdr.exposure === 'number') this.hdrExposureUniform.value = opts.hdr.exposure;
+    }
+    const hdrPost = opts.hdr && (this.hdrSupport.possible || opts.hdr.view || opts.hdr.split)
+      ? {
+          exposureNoFlash: opts.hdr.exposure && typeof opts.hdr.exposure !== 'number' && typeof opts.hdr.exposure !== 'function'
+            ? opts.hdr.exposure
+            : this.hdrExposureUniform,
+          uK: this.hdrKUniform,
+          start: opts.hdr.start,
+          top: opts.hdr.top,
+          view: opts.hdr.view,
+          uSplit: this.hdrSplitUniform,
+          uSplitX: this.hdrSplitXUniform,
+        }
+      : null;
+    this.output = { toneMap: opts.toneMapNode ?? null, bloomThreshold: opts.bloomThreshold === true, deferredLight: opts.deferredLightNode ?? null, movers: opts.movers ?? null, waterline: opts.waterline ?? null, waterKind: opts.waterKind ?? null, spareMover: (o) => this.instanceCuller.spare(o), skyDither: opts.skyDither !== false, hdr: hdrPost };
     Object.assign(this.userOverrides, opts.settings ?? {});
     this.settings = { ...DEFAULTS, ...PRESETS[TIER_PRESET[this._tier]], ...GAME_SETTING_OVERRIDES, ...this.userOverrides };
     if (opts.exposure !== undefined) this.settings.exposure = opts.exposure;
@@ -1047,6 +1107,34 @@ export class GamePipeline {
 
   setExposure(v: number): void {
     this.set('exposure', v);
+  }
+
+  /**
+   * Update HDR output strength (`0` = byte-for-byte SDR, `0.5` = Soft, `1` = Full) without recompiling pipelines.
+   * Safe when HDR is unsupported: stays Off cleanly.
+   */
+  setHdr(strength: number, opts?: { night?: number; reducedMotion?: boolean; areaMean?: number; dt?: number; exposureNoFlash?: number; splitX?: number }): void {
+    const s = Math.max(0, Math.min(1, Number.isFinite(strength) ? strength : 0));
+    if (opts?.exposureNoFlash !== undefined) this.hdrExposureUniform.value = opts.exposureNoFlash;
+    if (opts?.splitX !== undefined) this.hdrSplitXUniform.value = Math.max(0, Math.min(1, opts.splitX));
+    if (!this.hdrOpts || !this.hdrSupport.possible) {
+      this.hdrStrength = 0;
+      this.hdrPeakNow = 1;
+      this.hdrKUniform.value = 0;
+      this.hdrLiftUniform.value = 0;
+      return;
+    }
+    const prevOn = this.hdrStrength > 0;
+    this.hdrStrength = s;
+    const nextOn = s > 0;
+    if (prevOn !== nextOn) {
+      configureHdrCanvas(this.renderer, nextOn);
+    }
+    const areaScale = opts?.areaMean !== undefined ? this.hdrLimiter.step(opts.areaMean, opts.dt ?? 0.016) : this.hdrLimiter.scale;
+    const peak = resolveHdrPeak(s, opts?.night ?? 0, Boolean(opts?.reducedMotion), this.hdrPeakRange);
+    this.hdrPeakNow = peak;
+    this.hdrKUniform.value = nextOn ? hdrPeakK(peak) * areaScale : 0;
+    this.hdrLiftUniform.value = nextOn ? s * areaScale : 0;
   }
 
   /** Bloom on/off by strength (energy-conserving bloom has no separate gain; 0 disables it). */

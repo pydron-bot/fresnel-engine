@@ -113,6 +113,10 @@ export class Ui {
       act.set({ quality });
       el('apply').hidden = this.bootQuality !== null && quality === this.bootQuality;
     });
+    el<HTMLSelectElement>('set-hdr').addEventListener('change', (e) => {
+      const v = (e.target as HTMLSelectElement).value;
+      act.set({ hdr: v === 'full' ? 'full' : v === 'soft' ? 'soft' : 'off' });
+    });
     // ActionInput ignores keys on range/select/checkbox inputs, so handle Esc here for both title and pause settings.
     addEventListener('keydown', (e) => {
       if (e.code === 'Escape' && this.panel === 'settings') {
@@ -190,7 +194,11 @@ export class Ui {
     el<HTMLInputElement>('set-music').value = String(Math.round(s.music * 100));
     el<HTMLInputElement>('set-effects').value = String(Math.round(s.effects * 100));
     el<HTMLSelectElement>('set-quality').value = s.quality;
+    el<HTMLSelectElement>('set-hdr').value = s.hdr ?? 'off';
     for (const id of ['haptics', 'shake', 'leftHanded'] as const) el<HTMLInputElement>(`set-${id}`).checked = s[id];
+  }
+  hdrPossible(on: boolean): void {
+    el('row-hdr').hidden = !on;
   }
   private openSettings(): void {
     this.before = this.panel;
