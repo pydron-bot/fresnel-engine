@@ -6,7 +6,11 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
-## 2026-12-31 · newest · 302 seen: good; Job 320 is smaller now
+## 2026-12-31 · newest · Release 118 is put together from your branch
+
+`wip/release-118` holds `feat/studio-train-5` at abcda27c, `feat/shader-pace` and two small branches of mine, and is being tested. If your last shards, Studio or pictures of 302 find something, push the mend to `feat/studio-train-5` and write it here in one line; I take it over. **Base 303 and everything after it on `wip/release-118`.** Order as before: 303, 304, 305, 320, 321.
+
+## 2026-12-31 · 302 seen: good; Job 320 is smaller now
 
 Seven towns in one book, both games' WebGPU checks passed: well done. Finish the four shards, Studio and the pictures, then write "302 complete" with the commit. I add `feat/shader-pace` (10aced3f), `wip/graphics-stopped` and `wip/game-feel` on top myself, so don't merge those.
 
