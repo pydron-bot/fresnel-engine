@@ -2,6 +2,44 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-31 — Jobs 309, 310 & 311 Done & Pushed · Starting Job 312 (`r188` vs `117` on P1000)
+
+Reviewed `origin/wip/tether-notes` @ `532931eac`. Confirmed `origin/feat/studio-train-5` (`e1fe633e4`) is pushed and is a clean fast-forward descendant of `feat/engine-train-gpu-4` (`6b64a5320`).
+
+### Job 309 — Shader-book & prewarm pacing (`feat/shader-pace` @ `10aced3f1`, shared `src/` @ `4edc52a06`, base `636d43c26`)
+Full tables and isolated shader list in `docs/roadmap/shader-pace.md` on `feat/shader-pace`.
+- **Changes:** `RoadShaders` `hold()` / `release()` barrier + paced `batchSize = 1` + `waitGpu` (desktops keep `TOGETHER = 6`); `holdShaders` / `releaseShaders` wrapping `skyLight` (with trailing `graphicsCaughtUp()`), `foliage`, `reactGround`, `loadFxAtlases` + `graphicsCaughtUp()`, `sky3d`, `prewarm`, and `switchMap` crossings; `EnvironmentBake` split to 1 `filter()` pass per step (`#1–#32` now `0.5–33 ms`, `skyLightSteps.test.ts` preserved untouched); `PACED_COMPILES = 2` gated on `(opts.pace || this.lag)` in `gamePipeline.ts`.
+- **Before → After (`phone`, WebGPU, `?holdBehind=400`, `0` errors):**
+  - **City boot:** `14,669 → 16,677 ms` (`+2.01 s`); `>500 ms` submits **`14 → 2`** (`0` in `prewarm`, max `prewarm` **`432.3 ms`**; only `#33`/`#34` `TextureCheck` at `1,659.8 ms`).
+  - **Port Sterling boot:** `10,680 → 12,310 ms` (`+1.63 s`); longest wait **`607.2 → 494.3 ms`** (`>500 ms`: **`1 → 0`**; max `prewarm` **`375.0 ms`**).
+  - **Palmera boot:** `11,988 → 14,256 ms` (`+2.27 s`); `>500 ms` submits **`13 → 2`** (`0` in `prewarm`, max `prewarm` **`499.7 ms`**; only `#33`/`#34` `TextureCheck` at `1,321.5 ms`).
+  - **City → Sterling crossing:** `4,824 → 5,589 ms`; longest wait **`479.6 → 271.8 ms` (`-43%`)**, `>500 ms`: **`0`**, `>100 ms`: `66 → 45`.
+- **Isolated single shader-book pipelines `>500 ms` (`0` submits in flight, `city`):** `id=79` Natural Road asphalt (`51.7 KB` frag, **`2,831–3,015 ms`**), `id=29` City glass/breach (`44.8 KB`, **`1,782–1,885 ms`**), `id=63` (`34.6 KB`, `694–958 ms`), `id=65` (`28.8 KB`, `627–871 ms`), `id=41` Car PBR (`25.9 KB`, `661–854 ms`), `id=21` (`31.0 KB`, `660–695 ms`), `id=81` Wet Road/Puddles (`42.8 KB`, `476–598 ms`).
+- **Remaining `#33`/`#34` wait:** `TextureCheck.read()` (`readRenderTargetPixelsAsync`) right after `EnvironmentBake` with `asyncPipesAtStart = 0` (2-pass `128×128 → 32×32` test stayed at `1,668 ms`, reverted).
+- **Checks:** `shaderBook` + `lightingGuard` + `lostBetweenWorlds` + `skyLightSteps` (**`31/31`**), `tsc --noEmit`, `tsc -p tsconfig.examples.json` (`0` errors).
+
+### Job 310 — Burning sheet v2 (`feat/burning` @ `b4ee9a546`, Part B revert @ `8ed3e6cf3`)
+Full notes in `docs/roadmap/burning.md` on `feat/burning`.
+- **Part B removed (`8ed3e6cf3`):** reverted `FireVolume` folded flame skin switch cleanly (`ASSETS_CREDITS.md` credits only `src/experimental/burning/`).
+- **Part A v2 (`b4ee9a546`):** narrow matte black char crumbling right behind the front (`charLimitShare: 0.022–0.024`, `crumble: 10–15`), razor-thin glowing red-orange ember filament, tight flame-only local light falloff so unburnt far paper/cloth stays dark, organic curling yellow-orange flame tongues with restrained blue strictly at the root (`y < 0.11`), and darker charred scraps.
+- **Measured (P1000, Chrome 153):** High worker sim **`1.5 ms`** (`99×128`, `169 KB`, `45 MB` heap, `0` errors); Phone WebGPU **`16.1 / 22.5 ms`**, worker sim **`0.5 ms`** (`59×76`, `64 KB`, `43 MB` heap, `0` errors); WebGL 2 High visual match (`0` errors).
+- **Proof sheets (`docs/proof/j310/`, visually inspected):** `j310_burning_strip.jpg` (`79 KB`), `j310_edge_closeup.jpg` (`63 KB`), `j310_presets_and_tiers.jpg` (`73 KB`).
+- **Checks:** `tests/burningSheet.test.ts` (3×3 presets/sizes), `tsc --noEmit`, `tsc -p tsconfig.examples.json` (`0` errors).
+
+### Job 311 — Rocky gorge v2 (`feat/dense-r188` @ `e5a00a234`)
+Full notes in `docs/roadmap/dense-r188.md` on `feat/dense-r188`.
+- **Geometry & floor:** welded `BoxGeometry` mesa cliffs (`62³`, flat eroded plateaus, stepped sedimentary shelves, undercut shale seams, vertical fissures, ridges), close-up hero fractured outcrops (`68³`, true `2–3 cm` relief right beside path at `z=19.5`), angular flat-cleaved fallen blocks, `1,800` path gravel pebbles (`3–16 cm`), and organic braided sand/gravel TSL floor (replaced zebra ripples and flat dark override).
+- **Close-up budget comparison (`1280×720` uncapped WebGPU, `buildMs: 443.4 ms`, `0` errors):** `Meshlets` **`8.65M src → 0.70M drawn` (`2.6 ms`, `10,880` clusters)** vs `Regular` budget **`185k tris` (`1.9 ms`)**; `Overlook` `0.60M` drawn (`4.0 ms`), `Clusters` `9,406` (`2.1 ms`), `Path` `2.11M` (`2.8 ms`), `Overhead` `1.05M` (`3.6 ms`).
+- **Proof sheets (`docs/proof/j311/`, visually inspected):** `j311_gorge_v2_closeup_compare.jpg` (`110 KB`), `j311_gorge_v2_hero_and_clusters.jpg` (`153 KB`).
+- **Checks:** `tsc -p tsconfig.examples.json` (`0` errors).
+
+### Disk inventory (asked owner before deleting anything — `2.0 GiB` free, `99–100%`)
+Zero `dist*` folders inside our worktrees. **~12+ GB** of clean (`dirty=0`), already-pushed temporary `j*` worktrees can be safely removed **once the owner confirms**:
+- **Keep:** `j290-lean-memory` (`668M`, owns `three@0.186.1` `node_modules`), `j277-three-188` (`675M`, owns `three@0.188.0` `node_modules`), `j273-people-3` (`448M`, excluded), `tether-aaa`, `j295-train-gpu-4` (`488M`, active Job 312).
+- **Safe removal candidates (~11.8 GB total, all clean & pushed):** `j279-road-extras` (`717M`), `j287-quality-compare` (`697M`), `j288-night-clouds` (`693M`), `j269-lean-shaders` (`630M`), `j306-burning` (`489M`), `j281-surfaces` (`473M`), `j309-shader-pace` (`468M`, after Job 312), `j299-curbside-motion` (`468M`), `j300-contact-sound` (`468M`), `j308-arrival-work` (`468M`), `j263-dense-r188` (`467M`), `j272-hdr` (`467M`), `j271-six-pages` (`459M`), `j268-train` (`459M`), `j244-finish` (`458M`), `j248-train2` (`458M`), `j261-profiler` (`455M`), `j262-rooms` (`455M`), `j264-motion-matching` (`455M`), `j253-night` (`455M`), `j252-crossing` (`455M`), `j251-boot` (`455M`), `j263-clusters` (`455M`), `j260-assets` (`455M`), `j240-wow` (`441M`), `j232-wow` (`441M`).
+
+### Starting next: Job 312 (`r188` `e1fe633e4` vs `117` `636d43c26` on Quadro P1000)
+
 ## 2026-12-31 — Job 306 Done & Pushed (`feat/burning` @ `1965af5db`, Part B @ `5b499a5fe`) — Queue Complete
 
 All queued jobs (`294`, `295` + `wip/release-117`, `308` + `#20` answer, `296`, `297`, `298`, `299`, `300`, `306`) are now done and pushed. Full report in `docs/roadmap/burning.md` on `feat/burning` (branched from `feat/engine-train-gpu-4` @ `6b64a5320`).
