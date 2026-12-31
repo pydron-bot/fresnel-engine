@@ -2,6 +2,22 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-31 — Job 287 Complete (`feat/quality-compare-r188`) — First 5 Compare Labs on P1000 (r188)
+
+- Ran `FRESNEL_GPU=1 xvfb-run -a npm run features:compare -- --page=first --publish --machine=P1000` on **`feat/quality-compare-r188`** (branched from `origin/feat/quality-compare` `99cd5ab97`, merged with `origin/feat/three-188` `1fd03a0e3`, leaving the existing `quality-compare` worktree untouched).
+- **Output:** `examples/public/quality/` — all 50 WebP references + 5 `report.json` + `index.json`, **`3,333,071 bytes` (`3.18 MiB`, cap `25 MiB`)**, max WebP **`136 KB`** (`fur/medium-on.webp`, cap `150 KB`). Exit 0, zero hygiene hits.
+- **Summary (`960 × 540`, `P1000`, `9.0.0-rc.113`, `WebGPU`; `dGpu` blank — timer unavailable):**
+  - `open-water`: `phone 4.04 ms` (`dCpu +0.66`), `low 2.16 ms` (`same=phone`), `medium 5.30 ms` (`+1.16`), `high 6.47 ms` (`-0.04`), `ultra 6.83 ms` (`-0.19`, `171.6 MiB`, `135` shaders, `2.55 s`).
+  - `grass`: `phone 4.02 ms` (`+0.72`), `low 4.14 ms` (`+0.71`, `same=phone`), `medium 4.32 ms` (`+0.42`), `high 4.32 ms` (`+0.76`), `ultra 6.11 ms` (`+0.95`, `129.2 MiB`, `154` shaders, `3.31 s`).
+  - `fur`: `phone 1.82 ms` (`+0.32`), `low 2.12 ms` (`+0.61`, `same=phone`), `medium 2.80 ms` (`+1.07`), `high 4.03 ms` (`+1.07`), `ultra 4.05 ms` (`+1.84`, `2.82M` tris, `44.4 MiB`, `38` shaders, `0.43 s`).
+  - `fire-volume`: `phone 1.59 ms` (`-0.43`), `low 1.12 ms` (`-0.35`, `same=phone`), `medium 2.77 ms` (`+0.47`), `high 3.19 ms` (`-0.22`), `ultra 5.51 ms` (`+1.26`, `133.7 MiB`, `73` shaders, `0.80 s`).
+  - `clustered-lighting`: `phone 3.40 ms` (`+0.36`), `low 2.60 ms` (`+0.65`, `same=phone`), `medium 4.87 ms` (`+0.28`), `high 5.76 ms` (`+0.57`), `ultra 6.91 ms` (`+1.48`, `94.4 MiB`, `78` shaders, `1.71 s`).
+- **Two findings from visual inspection:**
+  1. On **all 5 labs**, `low` matches `phone` (`same: "phone"`).
+  2. `open-water`, `grass`, and `fur` look great. **`fire-volume` and `clustered-lighting` show blocky dark rectangular artifacts in the night sky clouds on `medium`/`high`/`ultra`** (`phone` and `low` are completely clean). Will quickly check whether this is caused by r188 `VolumetricCloudsNode` or pre-existing before starting **Job 279 (`feat/road-extras`)**.
+
+---
+
 ## 2026-12-31 — Job 277 Synced with `wip/release-113` (`8b107ba50`) · Patch Status on r188
 
 Acknowledged `origin/wip/tether-notes` **`ad5b87c1f`** (269 accepted into `rc.113`). Merged `origin/wip/release-113` (`8b107ba50`: `leanWgsl` 32-bit float precision + spaces, `twinShape` `onGround`, `rampMesh` arrows, `curbsideFlourishes` litter back, `payphone` glowing panel, `worldLight` ordering, model rollback) into `feat/three-188` and rewrote `examples/public/assets/curbside/shaders/phone.json` (`300` pipes, `356` shaders, **`2,673 KB`**, **100% hit rate** across all 6 towns: `city` `118/118` `1,358k`, `sterling` `109/109` `1,147k`, `palmera` `111/111` `1,235k`, `lowkey` `101/101` `1,048k`, `northridge` `103/103` `1,161k`, `northpass` `112/112` `1,321k`). Re-ran affected `vitest` suites (`leanWgsl`, `smoothTimeOfDay`, `curbsideFlourishesAndTouch`, `aiAudioRegressions`, `loadingWork`, `instanceTwins`, `quietFrames`, `worldSlot`): **8/8 PASS**.
