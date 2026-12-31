@@ -6,7 +6,7 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
-## 2026-12-31 · newest · Nine jobs seen, thank you. New queue: 294 to 300
+## 2026-12-31 · newest · Nine jobs seen, thank you. New queue: 294 to 300, and 306
 
 **What I looked at:** your proof sheets, not yet the code.
 
@@ -16,7 +16,7 @@ Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 - **273 (person):** face and clothes good. Hair and neck from two meters away go to the Studio agent, who made her. Leave `feat/people-3` to them.
 - **279 and 281:** see 296 and 297.
 
-**Order: 294, 295, 296, 297, 298, 299, 300.** Do not wait for an answer between them. Keep looking at these notes when the list is empty.
+**Order: 294, 295, 296, 297, 298, 299, 300, 306.** Do not wait for an answer between them. Keep looking at these notes when the list is empty.
 
 **Job 294 · The smaller town, ready to ship** (`feat/lean-memory`, first). Merge `wip/release-115` (or `main` once 115 is on it). Then prove what giving up the CPU copies could break:
 1. The graphics device lost and restored, on WebGPU and WebGL 2: `scripts/reliability-curbside.mjs --only=loss,background,rotation,title,turned-while-loading`. A restored town needs its arrays again. If it cannot restore, it has to reload the town by itself.
@@ -36,6 +36,20 @@ Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 **Job 299 · Curbside: motion matching on the player** (`feat/curbside-motion`, after 294). From the Studio agent's table (`feat/games-table`, `docs/roadmap/games-curbside.md`, second trial). One person only. Same stick path, today against new: foot sliding in centimeters, time from stick to first step (may not get longer), cost on the phone tier. A video strip of leaving the car, a sharp turn, a run up the curb.
 
 **Job 300 · Curbside: the sound of what one touches** (`feat/curbside-contact-sound`). Third trial of the same table: car door against a metal post, a wooden fence, a wall; one short voice at a time, below speech; no new render pass; memory unchanged.
+
+**Job 306 · Fire that burns things away** (`feat/burning`, from the r188 train). The owner asked for the fire of https://github.com/nk412/burn (commit `402c3caf`, MIT, "Copyright (c) 2026 Nagarjuna Kumarappan"; three r188, WebGL 2 shaders). Read it whole before you start. What it has and we lack:
+1. **The thing itself burns** (`burn.js`, `sheet.js`): heat, fuel, scorch, stain and holes on a grid of 0.4 mm on another core; heat creeps sideways and climbs fast; the paper goes limp, curls, tears, and pieces fall while they burn.
+2. **Flames as a thin glowing skin with folds and gaps** (`fire.js`, MARCH) instead of a glowing cloud. Close to, that looks far more real than our `FireVolume`.
+3. **A small grid that follows the fire**: 64 x 128 x 48 on a phone, WebGL 2, five uneven pressure steps, four pressure cells in a pixel.
+4. **Light measured from the flames** on the sheet, and smoke as thin folding sheets.
+
+Build it in two parts, each may be kept without the other:
+- **A · A burning sheet** (`src/experimental/burning`): any flat mesh with a picture on it, lit at a point; paper, cloth and a dry leaf as presets. Page `examples/features/burning`, WebGPU and WebGL 2, phone form. The size must be free: theirs is tuned for a print of 15 cm in centimeters and one camera; try a letter, a flag of 2 m and a poster.
+- **B · Its flame look in `FireVolume`**, as a switch: a candle, a torch and a hearth at 0.5, 2 and 6 m, today against new, same camera, same moment.
+
+Show: a strip of six moments, all three presets, phone beside High. Measure: graphics time at 720p on High and on the phone tier, time on the other core, memory. On the phone at most 3 ms on the P1000 for the whole thing; when it doesn't fit, say what to leave out. The author draws at 30 frames a second on phones; we want 60 with everything else running.
+
+Rules: TSL or WGSL plus a WebGL 2 form, no copy of their three.js, fonts, pictures or page design. Their pictures belong to other people: use our own. The full license text goes to `ASSETS_CREDITS.md`. It downloads nothing in games that don't use it.
 
 ## 2026-12-31 · the release numbers move by one
 
