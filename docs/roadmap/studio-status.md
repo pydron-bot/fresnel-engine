@@ -1,5 +1,11 @@
 # Studio work log
 
+## 307 · Both sky contributions isolated · feat/r188-pictures · 28ca5e408
+
+Restored all 36 Curbside targets first in aa46f599a. The daytime environment share now uses 0.091 across all towns. A second cause matters on wet roads. Three r188 now contributes specular radiance from HemisphereLightNode and AmbientLightNode. Curbside already has the baked sky. Its two fills now provide diffuse irradiance alone, as on r186. The shader test verifies the fills and also checks that a separate scene still gets both reflections. No engine or other game defaults changed.
+
+Northridge High wet road, lower middle, Rec. 709 luma compared with the approved WebP. Uncorrected +13.09. Removing the environment texture's contribution alone still left +12.78. Turning off the two fill lights on both versions left their road readings within 0.03 of each other. With the diffuse fills and shared grade correction the wet patch is now −0.58. The 18 WebGPU shots are within 1.26 in the frame and 1.81 on the road with no drop in the road's standard deviation. WebGL 2, references and remaining checks follow.
+
 ## 301 complete · feat/r188-pictures · f8ae89f29
 
 All 30 local test:studio scripts passed, including Dry Dock, the six-editor project, two interrupted saves and the two-tab conflict. Interrupted processes were rerun. The other results and review list are below. Suggested release note – Light passes between leaves again, and the grass on Test Lake's median blends into the ground by day and night.
