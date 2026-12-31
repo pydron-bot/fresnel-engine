@@ -2,6 +2,10 @@
 
 The candidate is `68220b373` with three 0.188.0. The control is the published revision `6360a9ea6` built locally with 0.186.1. Both use the same unchanged visual tests, approved pictures, Chromium, SwiftShader and DejaVu Sans. This is a correctness check. It says nothing about hardware speed. No replacement pictures have been approved.
 
+**Result.** All 68 control pictures passed. The candidate passed 22. Of 46 flags, four show the shadow fault below and 42 look like changes to lighting. The same views failed on WebGPU and WebGL 2. Do not accept the four foliage pictures. Review the lighting separately, especially wet Northridge. It changed across a quarter of the frame on both backends, concentrated on the road.
+
+The twelve High diagnostic frames for motion, surface normals and roughness passed. Neither the day nor night samples suggest a missing model. The [small model check](small-models.md) also tested the selected models before the renderer upgrade. The cloud fix resets history after prewarming, whereas the largest night change here is below the horizon. I found no separate missing asset or black sky in these captures. I have not isolated every merged branch independently.
+
 ## Hold the foliage shadows
 
 In the tropical scene, look along the bottom right. A solid wedge covers ground where light reached between the palm leaves. The palm itself still has gaps. The columns below show the approved view, the candidate and the difference.
@@ -57,7 +61,7 @@ Repeat with `npm run build:games`, then `npx vite-node scripts/curbside-shader-b
 
 ## Comparison table
 
-51 of 68 paired views documented.
+68 of 68 paired views documented.
 
 | View | 114 (%) | 115 (%) | Block (%) | Direct (%) | Finding |
 | --- | ---: | ---: | ---: | ---: | --- |
@@ -100,15 +104,32 @@ Repeat with `npm run build:games`, then `npx vite-node scripts/curbside-shader-b
 | curbside-city-high-velocity · WebGPU | 0.40 | 0.40 | 51.39 | 0.00 | Pass |
 | curbside-city-high-normals · WebGPU | 0.07 | 0.07 | 12.50 | 0.00 | Pass |
 | curbside-city-high-roughness · WebGPU | 0.47 | 0.47 | 59.72 | 0.00 | Pass |
+| [curbside-city-high-drive · WebGL 2](r188-review/high-webgl-1.jpg) | 0.08 | 3.39 | 100.00 | 3.26 | Light. Drift plume over the road arrow, rear of the car and shop trim |
+| [curbside-city-high-wet-night · WebGL 2](r188-review/high-webgl-1.jpg) | 0.01 | 4.28 | 100.00 | 4.21 | Light. Shop reflections on wet asphalt at the right |
+| curbside-city-high-velocity · WebGL 2 | 0.25 | 0.25 | 25.00 | 0.00 | Pass |
+| curbside-city-high-normals · WebGL 2 | 0.07 | 0.07 | 12.50 | 0.00 | Pass |
+| curbside-city-high-roughness · WebGL 2 | 0.46 | 0.46 | 59.72 | 0.00 | Pass |
 | [curbside-northridge-high-drive · WebGPU](r188-review/high-webgpu-1.jpg) | 0.07 | 2.57 | 100.00 | 2.44 | Light. Smoke, wall and arch posts |
 | [curbside-northridge-high-wet-night · WebGPU](r188-review/high-webgpu-1.jpg) | 0.02 | 25.41 | 100.00 | 25.09 | Light. Much brighter wet street, especially beneath the arch |
 | curbside-northridge-high-velocity · WebGPU | 0.27 | 0.27 | 47.92 | 0.00 | Pass |
 | curbside-northridge-high-normals · WebGPU | 0.05 | 0.05 | 11.11 | 0.00 | Pass |
 | curbside-northridge-high-roughness · WebGPU | 0.00 | 0.00 | 0.69 | 0.00 | Pass |
+| [curbside-northridge-high-drive · WebGL 2](r188-review/high-webgl-1.jpg) | 0.07 | 2.85 | 100.00 | 2.73 | Light. Smoke, wall and arch posts |
+| [curbside-northridge-high-wet-night · WebGL 2](r188-review/high-webgl-1.jpg) | 0.02 | 25.40 | 100.00 | 25.20 | Light. Much brighter wet street, especially beneath the arch |
+| curbside-northridge-high-velocity · WebGL 2 | 0.09 | 0.09 | 26.39 | 0.00 | Pass |
+| curbside-northridge-high-normals · WebGL 2 | 0.05 | 0.05 | 11.11 | 0.00 | Pass |
+| curbside-northridge-high-roughness · WebGL 2 | 0.00 | 0.00 | 0.69 | 0.00 | Pass |
 | tether-match · WebGPU | 0.02 | 0.05 | 11.11 | 0.01 | Pass |
+| tether-match · WebGL 2 | 0.02 | 0.06 | 13.19 | 0.01 | Pass |
 | bay-marina · WebGPU | 0.00 | 0.00 | 0.00 | 0.00 | Pass |
 | bay-moon · WebGPU | 0.00 | 0.00 | 0.00 | 0.00 | Pass |
+| bay-marina · WebGL 2 | 0.00 | 0.00 | 0.00 | 0.00 | Pass |
+| bay-moon · WebGL 2 | 0.00 | 0.00 | 0.00 | 0.00 | Pass |
 | [studio-scene-viewport · WebGPU](r188-review/lab-webgpu-1.jpg) | 0.00 | 0.76 | 66.67 | 0.60 | Light. Upper windows catch more light, street and pier stay aligned |
+| [studio-scene-viewport · WebGL 2](r188-review/lab-webgl-1.jpg) | 0.00 | 0.76 | 71.53 | 0.60 | Light. Upper windows catch more light, street and pier stay aligned |
 | studio-world-viewport · WebGPU | 0.00 | 0.00 | 0.00 | 0.00 | Pass |
+| studio-world-viewport · WebGL 2 | 0.00 | 0.00 | 0.00 | 0.00 | Pass |
 | [studio-director-take-1.6s · WebGPU](r188-review/lab-webgpu-1.jpg) | 0.00 | 0.92 | 72.92 | 0.92 | Light. Windshield, bonnet and roof of the green car brighten |
 | studio-director-take-4.4s · WebGPU | 0.00 | 0.05 | 19.44 | 0.05 | Pass |
+| [studio-director-take-1.6s · WebGL 2](r188-review/lab-webgl-1.jpg) | 0.00 | 0.96 | 70.83 | 0.92 | Light. Windshield, bonnet and roof of the green car brighten |
+| studio-director-take-4.4s · WebGL 2 | 0.00 | 0.04 | 20.14 | 0.05 | Pass |
