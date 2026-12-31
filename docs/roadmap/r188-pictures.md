@@ -1,5 +1,7 @@
 # Release 115 picture review
 
+See the [shadow and grass follow-up](r188-fixes.md) for the repairs and how to check them.
+
 The candidate is `68220b373` with three 0.188.0. The control is the published revision `6360a9ea6` built locally with 0.186.1. Both use the same unchanged visual tests, approved pictures, Chromium, SwiftShader and DejaVu Sans. This is a correctness check. It says nothing about hardware speed. No replacement pictures have been approved.
 
 **Result.** All 68 control pictures passed. The candidate passed 22. Of 46 flags, four show the shadow fault below and 42 look like changes to lighting. The same views failed on WebGPU and WebGL 2. Do not accept the four foliage pictures. Review the lighting separately, especially wet Northridge. It changed across a quarter of the frame on both backends, concentrated on the road.
