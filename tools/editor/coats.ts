@@ -1,3 +1,5 @@
+import { fx } from '../../src/webgpu/core/shaderfx';
+import { silhouetteRimFeature } from '../../src/webgpu/materials/surfaceFx';
 import { chartMeters, useMaps, phonePictures } from './finishMaps';
 import * as T from 'three/webgpu';
 import { blendSurface, paintMap, chart, localBounds } from '../../src/experimental/materialsShelf/blend';
@@ -83,9 +85,12 @@ export function finishMaterial(c: Coat, uvMeters = 0, phone = phonePictures(), g
     ) as never;
   if (handle.recipe.sssMm.some((v) => v > 0))
     attachSubsurface(handle.material, { mode: 'lut', mfpMm: handle.recipe.sssMm });
+  const rim = c.rim && silhouetteRimFeature(c.rim.color, c.rim.strength, c.rim.exponent);
+  if (rim) fx(handle.material).add(rim.feature);
   handle.material.name = handle.recipe.name;
   return {
     ...handle,
+    rim,
     surface,
     dispose() {
       handle.dispose();
@@ -137,8 +142,15 @@ export function applyCoats(root: T.Object3D, coats?: Coat[]) {
     for (const [mesh, old] of originals) mesh.material = old;
     for (const group of handles.values()) for (const handle of group.values()) handle.dispose();
   });
-  return (part: string, layers: Coat['layers']) => {
+  return (part: string, layers: Coat['layers'], rim?: Coat['rim']) => {
     const assignment = assignments.get(part);
-    if (assignment) handles.get(assignment)?.forEach((h) => h.setLayers(weathered(layers, assignment.years)));
+    if (assignment) handles.get(assignment)?.forEach((h) => {
+      h.setLayers(weathered(layers, assignment.years));
+      if (h.rim && rim) {
+        h.rim.color.value.set(rim.color);
+        h.rim.strength.value = rim.strength;
+        h.rim.exponent.value = rim.exponent;
+      }
+    });
   };
 }
