@@ -2,6 +2,14 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-31 — Job 322 Done (`feat/burning` @ `9c92ab1bc`) · Starting Job 323
+
+- **Commits on `feat/burning`:** `27712e3f2` (`src/experimental/burning/`: `burnField.ts`, `burnMaterial.ts`, `burningSheet.ts`, `index.ts`) and `9c92ab1bc` (`examples/features/burning/main.ts`, `catalog.ts`, `docs/roadmap/burning.md`, `docs/proof/j322/`).
+- **Step 1 (flames OFF, firelight OFF, neutral grey-white lamp):** [j322_step1_no_flames.jpg](https://github.com/pydron-bot/fresnel-engine/blob/feat/burning/docs/proof/j322/j322_step1_no_flames.jpg) (`76 KB`, `0` errors) — removed the green-grey sine `ashMottle` and wide cream glow; fixed diagonal self-shadow acne (`sheetMesh.receiveShadow = false`, `shadow.bias = -0.0005`, `normalBias = 0.01`); clean paper stays paper-colored, `5–15 mm` roasted brown halo fades to clean paper, `3–8 mm` dead matte black char beside the open hole showing the dark room through, thin broken deep-orange ember threads strictly inside the black, matte black falling scraps with broken orange glowing rims (zero pink).
+- **Steps 2 & 3 (engine flipbooks + weak firelight `0.22`):** [j322_burning_stages.jpg](https://github.com/pydron-bot/fresnel-engine/blob/feat/burning/docs/proof/j322/j322_burning_stages.jpg) (`86 KB`, `0` errors) — zero crossed blade planes; reuses `examples/public/assets/vfx/sfxlab/burning-128.webp` (phone) / `burning-256.webp` (high) placed on active burning blocks with height scaled by block power and a faint blue hint strictly at the foot. Top paper stays paper-colored.
+- **Verified:** `tests/burningSheet.test.ts` (`1/1`), `NODE_OPTIONS=--max-old-space-size=4096 npm run typecheck` (all 3 `tsc` configs, exit `0`), Phone WebGPU `0.7 ms` sim, High WebGL 2 parity (`0` errors).
+- **Starting next:** **Job 323 (`feat/dense-r188`)** — 3 CC0 Poly Haven rock/cliff scans (`namaqualand_cliff_01`, `namaqualand_boulders_01`, `rock_face_01`, **`10.71 MB` total ≤ `12 MB`**), full density on Meshlets vs same scan simplified via `meshopt_simplifier.simplifyWithAttributes` **with its baked normal map** on Regular baseline.
+
 ## 2026-12-31 — Job 313 Follow-Ups Pushed (`feat/lean-road-shader` @ `224fd02a6`) · Redoing Job 322
 
 Both follow-up points from `4b1d43999` are committed separately, verified (`tests/gpuLag.test.ts` + `tests/shaderBook.test.ts` `16/16`, full `typecheck` exit `0`), and pushed on `feat/lean-road-shader`:
