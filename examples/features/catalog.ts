@@ -1884,6 +1884,29 @@ rt.dispatch(renderer, gPosTex, gNormTex, sceneColTex, depthTex, camera, 'ssr+rt'
     docs: [{ label: 'Job 274 — Ray tracing verdict & timings', href: GH + 'docs/roadmap/rt-page.md' }],
     keywords: ['ray tracing', 'bvh', 'ssr', 'reflections', 'soft shadow', 'webgpu', 'ultra', 'compute'],
   },
+  {
+    slug: 'decals',
+    title: 'Placed lit decals',
+    summary: 'Persistent surface-wrapping oil stains, grime drips, curb paint, posters and tags clipped to corners and curbs, lit like the wall.',
+    area: 'VFX',
+    layer: 'experimental',
+    icon: '🏷️',
+    tint: 'linear-gradient(135deg,#3b4552,#a86f38)',
+    about: [
+      'Clips each decal once against target static meshes via a 6-plane OBB Sutherland–Hodgman clipper and merges all stamps sharing an atlas into a single lit PBR draw call.',
+      'Lives beside the ephemeral <code>DecalSystem</code> (<code>src/vfx/decals.ts</code>): receives sun, lamps, shadows, fog and wetness, skips moving cars unless tagged, and supports plain v1 JSON shared with Studio.',
+    ],
+    cost: [
+      ['Draws', '1 per atlas (200 placed decals in a single draw)'],
+      ['Budget', 'Mesh-cut static geometry, 0 depth copies, WebGPU and WebGL 2'],
+    ],
+    snippet: `import { placedDecals } from 'fresnel-engine/experimental';
+const set = new placedDecals.PlacedDecalSet(atlas, { albedo, normal, roughness });
+set.loadJSON(jsonDoc, [streetGroup]);
+scene.add(set.mesh);`,
+    docs: [{ label: 'JSON schema & design', href: GH + 'docs/roadmap/decals.md' }],
+    keywords: ['decals', 'graffiti', 'oil', 'stains', 'posters', 'curb', 'pbr', 'clip', 'studio'],
+  },
 ];
 
 export function featureBySlug(slug: string): FeatureInfo {
