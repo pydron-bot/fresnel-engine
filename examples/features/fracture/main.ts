@@ -354,7 +354,15 @@ bindViewportResize(canvas, (w, h) => {
   camera.updateProjectionMatrix();
   renderer.setSize(w, h, false);
 });
-if (measuring && new URLSearchParams(location.search).get('break') === '1') all();
+if (measuring && new URLSearchParams(location.search).get('break') === '1') {
+  all();
+  // Finish slicing before the comparison clock starts. A slower machine otherwise shows an intact object.
+  while (work.waiting) {
+    work.frame(6);
+    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+  }
+  if (!made) throw Error('No fragments for comparison');
+}
 last = measuring ? 0 : performance.now();
 if (measuring) meter({ renderer })!(frame);
 else requestAnimationFrame(frame);

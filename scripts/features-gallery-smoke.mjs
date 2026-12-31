@@ -53,6 +53,19 @@ try {
       .evaluate((el) => new URL(el.src).pathname.split('/').at(-2));
     const tiers = index[slug];
     assert.ok(tiers, slug);
+    const similar = ['low', 'medium', 'high', 'ultra'].every((tier) => tiers[tier].on.same);
+    assert.equal(await dialog.locator('[data-more]').isVisible(), similar, slug);
+    if (similar) {
+      assert.equal(await dialog.locator('img[src]').count(), 1);
+      assert.equal(await dialog.locator('img:visible').count(), 1);
+      assert.match(await dialog.innerText(), /Each step up to Ultra/);
+      if (process.env.ROADMAP_SHOTS && slug === 'rooms') {
+        await dialog.locator('img[src]').evaluate((img) => img.decode());
+        await page.screenshot({ path: process.env.ROADMAP_SHOTS + '/phone-similar.png' });
+      }
+      await dialog.locator('[data-more]').tap();
+      await dialog.getByLabel('Left quality').waitFor();
+    }
     assert.ok(!visited.has(slug), slug);
     visited.add(slug);
     assert.equal(Object.keys(tiers).length, 5);

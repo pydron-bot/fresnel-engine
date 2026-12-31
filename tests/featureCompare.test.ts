@@ -63,7 +63,7 @@ it('has one reproducible photograph and cue for every catalog entry', () => {
   }
 });
 
-import { columns, hasPictures } from '../examples/features/compare/data';
+import { columns, hasPictures, similarSteps } from '../examples/features/compare/data';
 it('keeps an image-only gallery free of empty metrics', () => {
   const photos = {
     phone: { on: { software: true, picture: 'a.webp' } },
@@ -76,4 +76,13 @@ it('keeps an image-only gallery free of empty metrics', () => {
   expect(columns(measured, 'feature share')).toEqual(['gpu']);
   expect(columns(measured, 'whole page')).toEqual(['gpu', 'cpu']);
   expect(columns(measured, 'off baseline')).toEqual(['gpu']);
+});
+
+it('collapses only complete chains of similar images', () => {
+  const rows = Object.fromEntries(
+    levels.map((t, i) => [t, { on: { picture: t + '.webp', same: levels[i - 1] } }]),
+  );
+  expect(similarSteps(rows)).toBe(true);
+  expect(similarSteps({ ...rows, high: undefined })).toBe(false);
+  expect(similarSteps({ ...rows, high: { on: { picture: 'detail.webp' } } })).toBe(false);
 });

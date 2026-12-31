@@ -1,6 +1,6 @@
 # Compare feature quality
 
-Open **Compare** in a feature's controls or choose **Compare pictures** in the catalog. A page without pictures offers **Test on this device** instead. The catalog shows **Compare costs** as soon as it has measurements. Tables show only measured metrics for the selected view. You can also append `?tab=compare` to a lab URL. Pick a level for each side and drag the divider, or use its arrow keys. Choose Off to compare against the opposite level with that effect disabled. The full-screen control works inside the page even without the browser Fullscreen API.
+Open **Compare** in a feature's controls or choose **Compare pictures** in the catalog. A page without pictures offers **Test on this device** instead. The catalog shows **Compare costs** as soon as it has measurements. Tables show only measured metrics for the selected view. When all four steps look similar, as in the current Rooms, Towns and Buildings previews, the page opens with one Phone picture. Choose **Compare side by side** for all five levels. You can also append `?tab=compare` to a lab URL. Pick a level for each side and drag the divider, or use its arrow keys. Choose Off to compare against the opposite level with that effect disabled. The full-screen control works inside the page even without the browser Fullscreen API.
 
 [Phone preview](quality-compare/phone-compare.png) · [Desktop preview](quality-compare/high-compare.png) · [Catalog](quality-compare/high-table.png)
 
@@ -31,7 +31,7 @@ Build first for faster local loads. Use the same viewport for every level. Revie
 
 ```sh
 node_modules/.bin/vite build
-npm run features:compare -- --built --resume --width=480 --timeout=150000 --out=node_modules/.preview
+npm run features:compare -- --built --resume --width=480 --timeout=600000 --out=node_modules/.preview
 node_modules/.bin/vite-node scripts/features-previews.ts node_modules/.preview
 node_modules/.bin/vite build
 node scripts/features-gallery-smoke.mjs --all
@@ -58,6 +58,6 @@ The site pass checks hardware WebGPU, uses a 960 × 540 viewport and five tiers 
 1. Register it in `examples/features/catalog.ts` and the site build. Use the shared lab frame or add the slug to the custom controls in `examples/features/compare/bootstrap.ts`.
 2. Connect its render function to `meter` in `compare/measure.ts`. It owns the animation clock only in a measurement or capture. Pass the renderer or game pipeline, and use the supplied timestamp for simulation. Start any demonstration action before the first measured frame.
 3. Choose the camera, query, frame number and a short viewing tip in `compare/data.ts`. If the effect has a real baseline add its query to `offSwitch`. The same camera, seed and preset apply on both sides. Labs with a single fixed rendering path can show five matching pictures.
-4. Check the five pictures and all applicable baselines. A quiet image can hide a meaningful change in motion or sound. The mixer measures its display alone. For audio tests listen in the live lab.
+4. Check the five pictures and all applicable baselines. A quiet image can hide a meaningful change in motion or sound. The fracture comparison starts after the objects have been cut and measures the falling pieces. The mixer measures its display alone. For audio tests listen in the live lab.
 
 Run `npx vitest run tests/featureCompare.test.ts` to check the catalog and query pairs.

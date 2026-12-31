@@ -5,6 +5,7 @@ import {
   bases,
   valueFor,
   hasPictures,
+  similarSteps,
   type Basis,
   burden,
   captions,
@@ -78,10 +79,11 @@ function rows(root: HTMLElement, report: Report) {
         if (info.length) notes.push(tier + ' ' + side + ' · ' + info.join(', '));
       }
     }
-    for (const tier of levels) {
-      const same = report.rows[tier]?.on?.same;
-      if (same) notes.push(tier + ' looks like ' + same + ' in this view');
-    }
+    if (!similarSteps(report.rows))
+      for (const tier of levels) {
+        const same = report.rows[tier]?.on?.same;
+        if (same) notes.push(tier + ' looks like ' + same + ' in this view');
+      }
     legend.textContent = notes.join(' / ');
   };
   rebuild();
@@ -98,6 +100,7 @@ export function comparison(slug: string, title: string, base = '../../quality/')
   d.innerHTML = `<header><div><small>QUALITY COMPARISON</small><h2></h2></div><button data-close>Close</button></header>
  <section class="quality-controls" data-images hidden><label>Left </label><label>Right </label><button data-zoom>Zoom 1×</button><button data-full>Full screen</button></section>
  <div class="quality-pair"><div><img alt=""></div><div><img alt=""></div><i></i><input type="range" aria-label="Image divider" min="0" max="100" value="50"></div>
+ <button data-more hidden>Compare side by side</button>
  <p role="status">Loading pictures…</p>
  <div data-reference></div>
  <p data-reading hidden>No reference numbers come from a phone. Feature share subtracts the off pass at the same tier. Empty cells mean unmeasured. Light is under 1 ms, Medium under 4 ms, Heavy 4 ms or more, using the larger measured time.</p>
@@ -158,9 +161,23 @@ export function comparison(slug: string, title: string, base = '../../quality/')
     }
   };
   let report: Report | undefined;
+  const more = get('[data-more]');
+  let expanded = false;
+  more.onclick = () => {
+    expanded = true;
+    refresh();
+    left.focus();
+  };
   function refresh() {
     const pictures = hasPictures(report?.rows);
-    get('[data-images]').hidden = cue.hidden = !pictures;
+    const single = !expanded && report && similarSteps(report.rows);
+    get('[data-images]').hidden = !pictures || !!single;
+    more.hidden = !single;
+    pair.classList.toggle('single', !!single);
+    cue.hidden = !pictures;
+    cue.textContent = single
+      ? 'Phone shown. Each step up to Ultra looks much the same in this view.'
+      : (shots[slug]?.[2] ?? '');
     if (!pictures) {
       pair.hidden = true;
       get('header small').textContent = 'LOCAL TEST';
@@ -169,7 +186,7 @@ export function comparison(slug: string, title: string, base = '../../quality/')
       return;
     }
     const notes = new Set<string>();
-    const choices = [left.value, right.value];
+    const choices = single ? ['phone'] : [left.value, right.value];
     const slots = choices.map((value, i) => {
       const tier = (value === 'off' ? (choices[1 - i] === 'off' ? 'high' : choices[1 - i]) : value) as Tier;
       const r = report?.rows[tier]?.[value === 'off' ? 'off' : 'on'];
@@ -186,7 +203,7 @@ export function comparison(slug: string, title: string, base = '../../quality/')
     message.textContent = pair.hidden
       ? 'No reference pictures for this pair yet. Try the local test below.'
       : Array.from(notes).join(' · ') ||
-        'Drag the divider or use the arrow keys. Double tap to fill the screen.';
+        (single ? '' : 'Drag the divider or use the arrow keys. Double tap to fill the screen.');
   }
   for (const img of images)
     img.onerror = () => {

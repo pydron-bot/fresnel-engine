@@ -81,6 +81,11 @@ const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
 controls.dampingFactor = 0.08;
 controls.target.set(portrait ? -10.5 : -9.8, 5.4, -7.8);
+// The seeded funnel passes between the buildings here, clear of the tree on the right.
+if (measuring) {
+  camera.position.set(-4, 7, 32);
+  controls.target.set(-9, 7, -3);
+}
 controls.maxPolarAngle = Math.PI * 0.49;
 controls.update();
 
@@ -786,7 +791,7 @@ const tmpDir = new THREE.Vector3();
 const upVec = new THREE.Vector3(0, 1, 0);
 const fBasePos = (flagGeo.attributes.position as THREE.BufferAttribute).array.slice() as Float32Array;
 const axisTmp = new THREE.Vector3();
-let simT = 0, lastMs = measuring ? 0 : performance.now(), frames = 0;
+let simT = measuring ? 16.6 : 0, lastMs = measuring ? 0 : performance.now(), frames = 0;
 
 if (wantCollapsed) triggerRoofCollapse(true);
 

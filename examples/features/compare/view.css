@@ -247,3 +247,12 @@
   gap: 3px;
   text-align: left;
 }
+.quality-pair.single > :not(:first-child) {
+  display: none;
+}
+.quality-pair.single > div:first-child {
+  clip-path: none;
+}
+.quality-view [data-more] {
+  margin-top: 10px;
+}

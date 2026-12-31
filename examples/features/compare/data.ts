@@ -112,7 +112,7 @@ export const shots: Record<string, [string, number, string]> = {
   'fire-volume': ['', 24, 'Look inside the plume.'],
   flocks: ['scene=lake&warm=12', 6, 'Compare the density of the flock.'],
   'foliage-wind': ['', 10, 'Compare the crowns against the sky.'],
-  fracture: ['break=1', 16, 'Check the breaks between pieces.'],
+  fracture: ['break=1', 16, 'Compare the falling pieces after the cut.'],
   fur: ['', 6, 'Look along the edge of the coat.'],
   furnishings: ['mode=rooms', 5, 'Compare the small fittings.'],
   grass: ['', 6, 'Compare the near blades and the distant ground.'],
@@ -127,7 +127,7 @@ export const shots: Record<string, [string, number, string]> = {
   physics: ['at=sensor', 15, 'Compare the moving bodies.'],
   planet: ['', 8, 'Check the surface toward the horizon.'],
   'post-optics': ['', 8, 'Compare the highlights and out-of-focus detail.'],
-  rewind: ['at=1.66', 6, 'Compare the cars just after impact.'],
+  rewind: ['at=1.78', 6, 'Compare the cars just after impact.'],
   roadmap: ['', 14, 'Follow the fragments as the scout starts across the gap.'],
   rooms: ['', 6, 'The walk starts inside the diner.'],
   ropes: ['', 14, 'Look at the curves between anchors.'],
@@ -166,4 +166,12 @@ export function columns(rows: Report['rows'], basis: Basis) {
 }
 export function hasPictures(rows?: Report['rows']) {
   return levels.filter((t) => rows?.[t]?.on?.picture).length >= 2;
+}
+
+/** Neighbour comparisons only. Small steps can still add up across several levels. */
+export function similarSteps(rows: Report['rows']) {
+  return levels.every((tier, i) => {
+    const reading = rows[tier]?.on;
+    return !!reading?.picture && (!i || reading.same === levels[i - 1]);
+  });
 }

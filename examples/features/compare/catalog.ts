@@ -4,6 +4,7 @@ import {
   metrics,
   columns,
   hasPictures,
+  similarSteps,
   valueFor,
   type Basis,
   captions,
@@ -22,6 +23,7 @@ export async function showCosts(root: HTMLElement) {
     if (!hasPictures(entries)) continue;
     const b = el('button', f.title);
     if (Object.values(entries).some((p) => p.on?.software)) b.append(el('small', 'Software preview'));
+    if (similarSteps(entries)) b.append(el('small', 'Little change between levels'));
     b.onclick = () => comparison(f.slug, f.title, '../quality/');
     gallery.append(b);
   }

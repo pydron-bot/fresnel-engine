@@ -60,6 +60,7 @@ function run(dt: number): void {
 // ---- The camera: round the crossing by itself, until somebody takes it.
 const aim = new THREE.Vector3(1.5, 0.9, 0), goal = new THREE.Vector3(), ray = new THREE.Raycaster(), floor = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), spot = new THREE.Vector3();
 let yaw = 2.35, pitch = 0.27, far = innerWidth < innerHeight ? 17 : 12.5, own = false, lens = 42, roll = 0, taking = false;
+if (measuring) { yaw = 3.47; pitch = 0.32; far = 8.5; }
 const fingers = new Map<number, { x: number; y: number; moved: number }>();
 const dom = renderer.domElement;
 dom.addEventListener('pointerdown', (e) => { dom.setPointerCapture(e.pointerId); fingers.set(e.pointerId, { x: e.clientX, y: e.clientY, moved: 0 }); });
@@ -90,7 +91,9 @@ function watch(dt: number): void {
   // Between the two, near the crossing.
   if (!aimed) { goal.copy(a).add(b).multiplyScalar(0.5).setY(0.9); if (goal.length() > 12) goal.setLength(12); goal.y = 0.9; }
   const ease = 1 - Math.exp(-dt * 3.2);
-  aim.lerp(goal, ease);
+  // Seeking into the crash starts the shot on the collision, without the pan from the cars’ starting line.
+  if (measuring) aim.copy(goal);
+  else aim.lerp(goal, ease);
   if (!own) yaw += dt * (time.held ? 0.05 : 0.13);
   camera.position.set(aim.x + Math.sin(yaw) * Math.cos(pitch) * far, aim.y + Math.sin(pitch) * far, aim.z + Math.cos(yaw) * Math.cos(pitch) * far);
   // Not into a house.
