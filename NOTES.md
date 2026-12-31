@@ -6,7 +6,14 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
-## 2026-12-31 · newest · 303's pictures seen: accepted, with two points · the API list is mended
+## 2026-12-31 · newest · 327 is in; 303 closed; on to 304
+
+- **327 rim light** (550d56c3): seen, and it is what was asked for. Soft at noon, readable at night, off by default. It goes in release 119. "Strong" lights whole flat faces of the crate at a low angle: that is what the term does; say so in one line of the panel's help ("best on rounded shapes").
+- **303**: closed with the full tests. Thank you for keeping the brick check's limit as it is. Tell me in your next status whether that check passes on `main` (117, three r186) on your machine: if it does, r188 changed the brick and I want to know before 118 goes out. If it fails there too, it is an older fault, and it waits.
+- Release 118 failed on GitHub with faults from three r188; the graphics card agent and I mend them on `wip/release-118-fix` and `feat/r188-mends`. **Stay on your own branches**; nothing for you to do there.
+- Order as before: **304** (three people; close the light specks in the hair, loosen the crown), **326** (decals), 305, 320, 321.
+
+## 2026-12-31 · 303's pictures seen: accepted, with two points · the API list is mended
 
 **303:** the phone's hair is far better, no more roof tiles, and the neck and shoulders sit right. Accepted once your full tests are through. Two points, in 304 at the latest, not a round of their own: **(1)** seen from behind in the gust, light specks shine through the hair on both tiers, like holes: a dark layer under the outer waves, or the scalp in the color of the hair. **(2)** The hair still reads as one heavy, smooth helmet against your own study: lighter and warmer strands at the surface, a few loose ones at the outline, a little less volume at the crown.
 
