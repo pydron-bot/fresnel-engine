@@ -57,13 +57,16 @@ Repeat with `npm run build:games`, then `npx vite-node scripts/curbside-shader-b
 
 ## Comparison table
 
-27 of 68 paired views documented.
+37 of 68 paired views documented.
 
 | View | 114 (%) | 115 (%) | Block (%) | Direct (%) | Finding |
 | --- | ---: | ---: | ---: | ---: | --- |
 | [render-lab-plaza · WebGPU](r188-review/lab-webgpu-1.jpg) | 0.00 | 0.70 | 96.53 | 0.66 | Light. Dark patch under the knot clears, plaza reflections shift |
+| [render-lab-plaza · WebGL 2](r188-review/lab-webgl-1.jpg) | 0.00 | 0.71 | 95.14 | 0.66 | Light. Dark patch under the knot clears, plaza reflections shift |
 | [foliage-mountain-hero · WebGPU](r188-review/foliage-webgpu-1.jpg) | 0.00 | 2.55 | 98.61 | 2.55 | Fault. Solid leaf shadows on the ground |
+| [foliage-mountain-hero · WebGL 2](r188-review/foliage-webgl-1.jpg) | 0.00 | 2.56 | 98.61 | 2.56 | Fault. Solid leaf shadows on the ground |
 | [foliage-tropical-hero · WebGPU](r188-review/foliage-webgpu-1.jpg) | 0.00 | 9.66 | 100.00 | 9.61 | Fault. Solid palm shadows on the sand |
+| [foliage-tropical-hero · WebGL 2](r188-review/foliage-webgl-1.jpg) | 0.00 | 9.67 | 100.00 | 9.61 | Fault. Solid palm shadows on the sand |
 | [curbside-city-day · WebGPU](r188-review/town-webgpu-1.jpg) | 0.01 | 2.56 | 82.64 | 2.32 | Light. Car trim and right-hand glass |
 | [curbside-city-night · WebGPU](r188-review/town-webgpu-1.jpg) | 0.04 | 0.47 | 54.17 | 0.39 | Light. Rear window and lit shop fronts |
 | [curbside-lowkey-day · WebGPU](r188-review/town-webgpu-1.jpg) | 0.01 | 2.86 | 100.00 | 2.73 | Light. Rear trim and pale house on the right |
@@ -88,3 +91,10 @@ Repeat with `npm run build:games`, then `npx vite-node scripts/curbside-shader-b
 | curbside-northridge-high-velocity · WebGPU | 0.27 | 0.27 | 47.92 | 0.00 | Pass |
 | curbside-northridge-high-normals · WebGPU | 0.05 | 0.05 | 11.11 | 0.00 | Pass |
 | curbside-northridge-high-roughness · WebGPU | 0.00 | 0.00 | 0.69 | 0.00 | Pass |
+| tether-match · WebGPU | 0.02 | 0.05 | 11.11 | 0.01 | Pass |
+| bay-marina · WebGPU | 0.00 | 0.00 | 0.00 | 0.00 | Pass |
+| bay-moon · WebGPU | 0.00 | 0.00 | 0.00 | 0.00 | Pass |
+| [studio-scene-viewport · WebGPU](r188-review/lab-webgpu-1.jpg) | 0.00 | 0.76 | 66.67 | 0.60 | Light. Upper windows catch more light, street and pier stay aligned |
+| studio-world-viewport · WebGPU | 0.00 | 0.00 | 0.00 | 0.00 | Pass |
+| [studio-director-take-1.6s · WebGPU](r188-review/lab-webgpu-1.jpg) | 0.00 | 0.92 | 72.92 | 0.92 | Light. Windshield, bonnet and roof of the green car brighten |
+| studio-director-take-4.4s · WebGPU | 0.00 | 0.05 | 19.44 | 0.05 | Pass |
