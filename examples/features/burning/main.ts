@@ -38,9 +38,9 @@ const pipeline = await GamePipeline.create(scene, camera, {
 });
 await load.step('scene');
 
-const ambient = new THREE.HemisphereLight(0xd9e1ec, 0x3b2d22, darkMode > 0.5 ? 0.35 : 0.95);
+const ambient = new THREE.HemisphereLight(0xcbd6e6, 0x1a1410, darkMode > 0.5 ? 0.08 : 0.88);
 scene.add(ambient);
-const key = new THREE.DirectionalLight(0xfff1dc, darkMode > 0.5 ? 0.65 : 1.4);
+const key = new THREE.DirectionalLight(0xfff1dc, darkMode > 0.5 ? 0.10 : 1.35);
 key.position.set(2.4, 3.0, 2.8);
 key.castShadow = tier !== 'phone';
 scene.add(key);

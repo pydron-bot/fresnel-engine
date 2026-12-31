@@ -414,13 +414,13 @@ export class BurnField {
             if (j > fMaxJ) fMaxJ = j;
           }
         }
-        if (f < 0.45 && t > 0.18) {
+        if (f < 0.45 && (t > 0.05 || D[k] > limit[k])) {
           glowCount++;
           const over = D[k] - limit[k];
           if (over > 0) {
-            const eaten = Math.min(c, preset.crumble * dt * Math.min(1, over * 20));
-            C[k] = c - eaten < 0.03 ? 0 : c - eaten;
-            change += 1.05 * eaten;
+            const eaten = Math.min(c, preset.crumble * dt * Math.min(1, over * 38));
+            C[k] = c - eaten < 0.05 ? 0 : c - eaten;
+            change += 0.65 * eaten;
           }
         }
         if (t > 0.22 && S[k] < 1) {

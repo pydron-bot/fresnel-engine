@@ -133,16 +133,16 @@ export class BurningSheet {
     this.group.add(this.smokeGroup);
     this.group.add(this.scrapGroup);
 
-    // Measured point light positioned dynamically from the active burning cells.
-    this.fireLight = new THREE.PointLight(0xff7d28, 0, Math.max(this.widthM, this.heightM) * 4.5, 2);
+    // Measured point light positioned dynamically from the active burning cells (tight falloff so far paper stays dark).
+    this.fireLight = new THREE.PointLight(0xff8c2a, 0, Math.max(this.widthM, this.heightM) * 2.2, 2);
     this.group.add(this.fireLight);
 
     this.scrapGeo = new THREE.PlaneGeometry(1, 1, 2, 2);
     this.scrapMat = new THREE.MeshStandardNodeMaterial({
-      color: 0x1a1410,
-      emissive: 0xff5a12,
-      emissiveIntensity: 1.8,
-      roughness: 0.92,
+      color: 0x110e0c,
+      emissive: 0xd93808,
+      emissiveIntensity: 0.75,
+      roughness: 0.96,
       side: THREE.DoubleSide,
     });
     for (let i = 0; i < 16; i++) {
@@ -502,27 +502,27 @@ export class BurningSheet {
     if (totalPow > 0) {
       const lx = wx / totalPow;
       const ly = wy / totalPow;
-      const lz = Math.min(this.widthM, this.heightM) * 0.34;
+      const lz = Math.min(this.widthM, this.heightM) * 0.24;
       this.matInfo.lightPos.value.set(lx, ly, lz);
-      this.matInfo.lightPower.value = normPow * refArea * 0.65;
+      this.matInfo.lightPower.value = normPow * refArea * 0.85;
       this.fireLight.position.set(lx, ly, lz);
-      this.fireLight.intensity = normPow * Math.max(0.18, Math.min(this.widthM, this.heightM) * 1.45);
+      this.fireLight.intensity = normPow * Math.max(0.08, Math.min(this.widthM, this.heightM) * 0.62);
     } else {
-      this.matInfo.lightPower.value *= 0.9;
-      this.fireLight.intensity *= 0.9;
+      this.matInfo.lightPower.value *= 0.85;
+      this.fireLight.intensity *= 0.85;
     }
 
-    // Update folded flame skin shells to wrap the active burning region.
-    const flameVisible = this.hot && normPow > 0.025;
-    const activeW = Math.max(this.widthM * 0.14, (this.flameMaxX - this.flameMinX) * 0.85 + this.widthM * 0.12);
-    const activeH = Math.max(activeW * 1.05, (this.flameMaxY - this.flameMinY) * 0.95 + this.heightM * 0.24) * this.preset.flameScale;
-    this.flameUniforms.intensity.value = Math.min(1.1, normPow * 0.95 + (this.lit ? 0.12 : 0));
+    // Update folded flame skin shells to stand clearly taller than the active burning edge.
+    const flameVisible = this.hot && normPow > 0.02;
+    const activeW = Math.max(this.widthM * 0.15, (this.flameMaxX - this.flameMinX) * 0.86 + this.widthM * 0.08);
+    const activeH = Math.max(activeW * 1.25, (this.flameMaxY - this.flameMinY) * 1.0 + this.heightM * 0.25) * this.preset.flameScale;
+    this.flameUniforms.intensity.value = Math.min(1.05, normPow * 0.9 + (this.lit ? 0.12 : 0));
     for (let i = 0; i < this.flameShells.length; i++) {
       const m = this.flameShells[i];
       m.visible = flameVisible;
       if (!flameVisible) continue;
-      m.position.set(this.flameCenterX, this.flameMinY - this.heightM * 0.04, 0.015 * Math.min(this.widthM, this.heightM));
-      m.scale.set(activeW * (0.9 + (i % 2) * 0.22), activeH * (0.88 + (i % 3) * 0.12), activeW);
+      m.position.set(this.flameCenterX, this.flameMinY - this.heightM * 0.015, 0.018 * Math.min(this.widthM, this.heightM));
+      m.scale.set(activeW * (0.86 + (i % 2) * 0.20), activeH * (0.90 + (i % 3) * 0.12), activeW);
     }
 
     // Update wispy folded smoke ribbons anchored to glowing char spots.

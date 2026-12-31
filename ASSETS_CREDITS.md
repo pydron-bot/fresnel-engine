@@ -322,9 +322,9 @@ and height use PNG to avoid adding compression artifacts between data channels.
 
 ## Code attributions
 
-### nk412/burn (algorithmic inspiration — `src/experimental/burning/`, `FireVolume` folded flame skin)
+### nk412/burn (algorithmic inspiration — `src/experimental/burning/`)
 
-The combustion field (`T`/`F`/`C`/`S`/`Y`/`D` + coarse upward plume), PBD curl/buckle/tear sheet deformation, and thin folded glowing flame skin model are re-implemented in TypeScript, TSL, and WGSL (with original procedural canvas artwork; zero `three.js` vendor files, fonts, images, or page design copied) after studying <https://github.com/nk412/burn> at commit `402c3caf`:
+The combustion field (`T`/`F`/`C`/`S`/`Y`/`D` + coarse upward plume), PBD curl/buckle/tear sheet deformation, and thin folded glowing flame skin model are re-implemented in TypeScript and TSL (with original procedural canvas artwork; zero `three.js` vendor files, fonts, images, or page design copied) after studying <https://github.com/nk412/burn> at commit `402c3caf`:
 
 ```text
 MIT License

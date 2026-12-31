@@ -64,7 +64,6 @@ export function createBurnSheetMaterial(
   const heat = b.r.mul(2.0);
   const fuel = b.g;
   const solid = b.b;
-  const scorchAndDist = b.a;
   const brown = texture(brownTex, uvNode).r;
   const soot = texture(sootTex, uvNode).r;
   const art = texture(artTex, uvNode).rgb;
@@ -77,37 +76,41 @@ export function createBurnSheetMaterial(
     alphaTest: 0.08,
   });
 
-  // Progressive colour: clean art → yellow/brown heat stain → scorched brown → black char → soot tip streaks.
-  const yellowTint = color(0.76, 0.56, 0.22);
-  const stained = mix(art, art.mul(yellowTint).mul(0.85), smoothstep(0.05, 0.45, brown).mul(0.85));
-  const scorched = mix(stained, scorchColor, smoothstep(0.35, 0.85, brown));
-  const charredFactor = smoothstep(0.95, 0.12, fuel);
+  // Progressive colour: clean art → narrow dark amber scorch → dead matte black/dark-grey char → soot streaks.
+  const scorchTint = color(0.32, 0.18, 0.07);
+  const stained = mix(art, art.mul(scorchTint), smoothstep(0.06, 0.48, brown).mul(0.92));
+  const scorched = mix(stained, scorchColor, smoothstep(0.30, 0.72, brown));
+  const charredFactor = smoothstep(0.96, 0.52, fuel);
   const baseCol = mix(scorched, charColor, charredFactor);
-  const sooted = mix(baseCol, vec3(0.025, 0.022, 0.02), clamp(soot.mul(0.72), 0.0, 0.78));
+  const ashMottle = float(0.75).add(float(0.45).mul(sin(uvNode.x.mul(145.0)).mul(sin(uvNode.y.mul(173.0)))));
+  const charTone = baseCol.mul(mix(float(1.0), ashMottle, charredFactor));
+  const sooted = mix(charTone, vec3(0.012, 0.011, 0.012), clamp(soot.mul(0.88), 0.0, 0.90));
   mat.colorNode = sooted;
 
-  // Glossy coating blisters slightly right ahead of the char line (`coatGloss`), then turns dead matte ash.
-  const blisterBand = smoothstep(0.28, 0.55, brown).mul(smoothstep(0.95, 0.35, charredFactor));
+  // Glossy coating blisters slightly right ahead of the char line (`coatGloss`), then turns dead matte black ash.
+  const blisterBand = smoothstep(0.28, 0.52, brown).mul(smoothstep(0.95, 0.55, charredFactor));
   mat.roughnessNode = clamp(
-    mix(float(0.68), float(0.24), blisterBand.mul(coatGloss)).add(charredFactor.mul(0.32)),
-    0.18,
+    mix(float(0.80), float(0.34), blisterBand.mul(coatGloss)).add(charredFactor.mul(0.28)),
+    0.28,
     0.99,
   );
 
-  // Smouldering ember edge measured from the remaining fuel, heat, and distance-to-hole.
-  const rim = smoothstep(0.42, 0.04, fuel).mul(smoothstep(0.16, 0.72, heat));
-  const flicker = float(0.85).add(float(0.15).mul(sin(time.mul(17.0).add(uvNode.x.mul(29.0)).add(uvNode.y.mul(23.0)))));
-  const emberGlow = glowColor.mul(rim.mul(2.4).mul(flicker));
+  // Razor-thin glowing red-orange ember filament (few mm wide!) strictly along the active burning front.
+  const edgeFront = smoothstep(0.68, 0.24, fuel).mul(smoothstep(0.02, 0.20, fuel));
+  const activeHeat = smoothstep(0.22, 0.70, heat);
+  const emberBreak = float(0.72).add(float(0.28).mul(sin(uvNode.x.mul(67.0).add(uvNode.y.mul(53.0)).add(time.mul(14.0)))));
+  const rim = edgeFront.mul(activeHeat).mul(emberBreak);
+  const emberGlow = glowColor.mul(rim.mul(4.2));
 
-  // Direct firelight measured from the active burning field (`lightPos`, `lightPower`), kept saturated without clipping paper white.
+  // Tight local flame illumination — falls steeply to zero away from the burning front so unburnt paper stays dark.
   const toLight = lightPos.sub(positionLocal);
-  const d2 = dot(toLight, toLight).add(0.03);
-  const measuredFill = color(1.0, 0.36, 0.06).mul(clamp(lightPower.div(d2).mul(0.14), 0.0, 0.85));
-  const fireWrap = sooted.mul(measuredFill).mul(0.65);
+  const d2 = dot(toLight, toLight);
+  const falloff = float(1.0).div(d2.mul(380.0).add(1.0));
+  const localReach = smoothstep(0.055, 0.0, d2);
+  const measuredFill = color(1.0, 0.44, 0.08).mul(clamp(lightPower.mul(falloff).mul(localReach).mul(2.1), 0.0, 0.58));
+  const fireWrap = sooted.mul(measuredFill);
 
-  // Subtle translucent amber warmth along scorched dry-leaf/paper rim.
-  const rimHeat = smoothstep(0.26, 0.56, scorchAndDist).mul(smoothstep(0.85, 0.35, charredFactor)).mul(heat.mul(0.18));
-  mat.emissiveNode = emberGlow.add(fireWrap).add(glowColor.mul(rimHeat));
+  mat.emissiveNode = emberGlow.add(fireWrap);
   mat.opacityNode = smoothstep(0.06, 0.14, solid);
 
   return {
@@ -153,40 +156,44 @@ export function createFlameSkinMaterial(): FlameSkinUniforms {
   const x = p.x.sub(0.5).mul(2.0);
   const y = p.y; // 0 = base, 1 = tip
 
-  // Lean and sway upward with wind.
-  const leanX = x.sub(wind.mul(y).mul(0.55)).sub(sin(y.mul(7.0).sub(time.mul(6.8))).mul(0.14).mul(y));
-  const waveA = sin(leanX.mul(10.5).add(sin(y.mul(6.0).sub(time.mul(8.2))).mul(1.8)));
-  const waveB = sin(leanX.mul(22.0).sub(y.mul(9.5)).add(time.mul(11.4)));
-  const ribbons = smoothstep(-0.25, 0.72, waveA.mul(0.65).add(waveB.mul(0.35)));
+  // Organic billowing flickering tongues (curling sway + strong taper into tips, blue strictly at the root).
+  const sway = sin(y.mul(5.8).sub(time.mul(6.4))).mul(0.24).mul(pow(y, 1.15))
+    .add(sin(y.mul(11.5).sub(time.mul(9.2)).add(x.mul(3.5))).mul(0.11).mul(y));
+  const leanX = x.sub(wind.mul(y).mul(0.5)).sub(sway);
+  const warpY = y.add(sin(leanX.mul(5.2).add(time.mul(4.0))).mul(0.09));
+  const waveA = sin(leanX.mul(6.8).add(sin(warpY.mul(6.4).sub(time.mul(7.6))).mul(2.2)));
+  const waveB = sin(leanX.mul(13.5).sub(warpY.mul(10.2)).add(time.mul(10.4)));
+  const tongues = smoothstep(-0.15, 0.78, waveA.mul(0.58).add(waveB.mul(0.42)));
 
-  // Envelope tapers smoothly from wide base to flickering tongues.
-  const taper = max(float(0.08), float(1.0).sub(pow(y, 1.35)).mul(1.12));
+  // Envelope widens organically near the burning rim and pinches cleanly to jagged flickering tips (`y = 0.7..1`).
+  const taper = max(float(0.04), float(1.0).sub(pow(y, 1.18)).mul(1.02)).mul(float(0.88).add(tongues.mul(0.32)));
   const radial = abs(leanX).div(taper);
-  const rawHeat = clamp(float(1.0).sub(radial).add(ribbons.mul(0.45).mul(y)).mul(smoothstep(1.02, 0.08, y)), 0.0, 1.6);
+  const tipCut = smoothstep(1.0, 0.56, y.add(abs(waveA).mul(0.18)));
+  const rawHeat = clamp(float(1.0).sub(radial).add(tongues.mul(0.42).mul(smoothstep(0.08, 0.62, y))).mul(tipCut), 0.0, 1.65);
 
-  // Analytic thin-skin band centered at `SKIN = 0.44` + edge-on view boost (folded sheets!).
-  const skinDist = abs(rawHeat.sub(0.44));
-  const skin = exp(skinDist.mul(skinDist).mul(-18.0));
-  const foldLine = exp(abs(waveA.mul(0.6).add(waveB.mul(0.4))).mul(-7.5)).mul(smoothstep(0.22, 0.65, rawHeat));
+  // Analytic thin-skin band + folded edge-on view boost.
+  const skinDist = abs(rawHeat.sub(0.40));
+  const skin = exp(skinDist.mul(skinDist).mul(-16.0));
+  const foldLine = exp(abs(waveA.mul(0.58).add(waveB.mul(0.42))).mul(-5.8)).mul(smoothstep(0.20, 0.62, rawHeat));
+  const core = smoothstep(0.34, 0.90, rawHeat).mul(smoothstep(0.75, 0.14, y));
 
   const facing = abs(dot(normalView, positionViewDirection));
-  const edgeBoost = float(1.0).add(float(1.65).mul(pow(float(1.0).sub(facing), 1.8)));
+  const edgeBoost = float(1.0).add(float(1.25).mul(pow(float(1.0).sub(facing), 1.6)));
 
-  // Colours: faint blue foot → deep red-orange rim → amber body → warm gold folds (saturated, never white-clipped!).
-  const blueRoot = color(0.05, 0.16, 0.55).mul(smoothstep(0.18, 0.0, y)).mul(smoothstep(0.22, 0.65, rawHeat)).mul(0.42);
-  const orangeRim = color(0.95, 0.16, 0.018);
-  const amberBody = color(1.0, 0.38, 0.055);
-  const yellowFold = color(1.0, 0.72, 0.22);
-  const flameEnergy = skin.mul(0.95).add(foldLine.mul(1.15)).mul(edgeBoost).mul(smoothstep(0.0, 0.12, y)).mul(smoothstep(1.0, 0.28, y));
-  const bodyCol = mix(orangeRim, amberBody, smoothstep(0.25, 0.85, rawHeat));
-  const rgb = mix(bodyCol, yellowFold, clamp(foldLine.mul(0.95).add(skin.mul(0.2)), 0.0, 0.88))
-    .mul(flameEnergy)
-    .mul(mix(float(0.48), float(0.68), darkMode))
-    .add(blueRoot)
-    .mul(intensity);
+  // Colours: restrained blue ONLY at pyrolysis root (`y < 0.11`), rich yellow-orange tongues & dark gaps.
+  const blueRoot = color(0.06, 0.24, 0.92).mul(smoothstep(0.11, 0.0, y)).mul(smoothstep(0.30, 0.78, rawHeat)).mul(0.85);
+  const deepOrange = color(1.0, 0.20, 0.012);
+  const amber = color(1.0, 0.44, 0.045);
+  const brightGold = color(1.0, 0.80, 0.18);
+  const flameEnergy = clamp(skin.mul(0.78).add(foldLine.mul(0.95)).add(core.mul(0.35)).mul(edgeBoost), 0.0, 1.25)
+    .mul(smoothstep(0.0, 0.06, y))
+    .mul(smoothstep(0.96, 0.18, y));
+  const bodyCol = mix(deepOrange, amber, smoothstep(0.18, 0.76, rawHeat));
+  const flameRgb = mix(bodyCol, brightGold, clamp(foldLine.mul(0.68).add(core.mul(0.34)).mul(smoothstep(0.78, 0.16, y)), 0.0, 0.88));
+  const rgb = flameRgb.mul(flameEnergy).mul(mix(float(0.72), float(0.92), darkMode)).add(blueRoot).mul(intensity);
 
-  // Wispy alpha keeping individual ribbon gaps clearly visible.
-  const alpha = clamp(flameEnergy.mul(0.58).mul(intensity).add(blueRoot.b.mul(0.28)), 0.0, 0.86);
+  // Keep tongues clearly visible yet semi-sheer near the rim so the black char & glowing ember line read right behind!
+  const alpha = clamp(flameEnergy.mul(0.68).mul(intensity).add(blueRoot.b.mul(0.38)), 0.0, 0.84);
 
   const mat = new THREE.MeshBasicNodeMaterial({
     transparent: true,
