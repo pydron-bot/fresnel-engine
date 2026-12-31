@@ -119,6 +119,7 @@ export {
   type ParticleBurstOptions,
 } from './vfx/particles';
 export { WeatherSystem, type WeatherMode, type WeatherOptions, type WeatherViewOptions, type WeatherGround } from './vfx/weather';
+export { BeamLitRain, sampleBeamStreakLocal, type BeamLitRainOptions, type BeamPairInput } from './vfx/beamLitRain';
 export { DecalSystem, type DecalKind, type DecalSpawnOptions } from './vfx/decals';
 export {
   EffectsSystem,

@@ -323,6 +323,7 @@ import {
   createTuningPanel,
   groundUnderCursor,
   WeatherSystem,
+  BeamLitRain,
   type QualityTier,
   TimeOfDay,
   CYCLE_SECONDS,
@@ -2822,6 +2823,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   // and follow the same per-tier particle fraction as the normal launch.
   await rest('street damage, car effects');
   const weather = new WeatherSystem(scene, stormMode ? 1680 : 560, stormMode ? 1320 : 280, { twinCones: true });
+  // Job 296: dedicated small volume of 200 streaks strictly inside the nearest car's twin headlight beams (2-16 m).
+  const beamRain = new BeamLitRain(scene, { streaks: 200, minRange: 2.0, maxRange: 16.0, halfAngleDeg: 13.5, minWidthPx: 1.6 });
   // Phase 6: the original's timed weather cycle drives the rain and snow (`curbsidePhase6.ts`); the button holds a mode.
   const curbsideWeather = new CurbsideWeather(currentMapId);
   const defaultWeather: CurbsideWeatherMode = 'auto';
@@ -4521,11 +4524,36 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       }
     }
     const scatterFog = eventFog + weather.rainIntensity * 0.3;
+    // Job 296: keep global WeatherSystem rain completely untouched (no sparse scatter); drive dedicated 200-streak beam volume.
+    weather.setHeadlightCones(EMPTY_SCATTER_CONES, { gain: 0 });
+    const heroBeam = scatterOut[0];
+    beamRain.update(
+      paused ? 0 : dt,
+      litRainSwitch && heroBeam && weather.rainIntensity > 0.05 && sky.night > 0.05
+        ? {
+            x: heroBeam.x,
+            y: heroBeam.y,
+            z: heroBeam.z,
+            dx: heroBeam.dx,
+            dy: heroBeam.dy,
+            dz: heroBeam.dz,
+            r: heroBeam.r,
+            g: heroBeam.g,
+            b: heroBeam.b,
+            strength: heroBeam.strength,
+          }
+        : null,
+      {
+        rain: weather.rainIntensity,
+        night: sky.night,
+        gain: litRainSwitch && heroBeam ? weather.rainIntensity * sky.night * heroBeam.strength * 0.98 : 0,
+        heightPx: pipeline.renderer.domElement.height || 720,
+        fovDeg: camera.fov || 55,
+      },
+    );
     if (scatterOut.length > 0) {
-      weather.setHeadlightCones(scatterOut, { gain: sky.night * Math.max(0.28, weather.rainIntensity + weather.snowIntensity + eventFog * 0.4), fog: scatterFog });
       particles.setHeadlightCones(scatterOut, { gain: sky.night * (0.65 + carDust * 0.8), fog: scatterFog });
     } else {
-      weather.setHeadlightCones(EMPTY_SCATTER_CONES, { gain: 0 });
       particles.setHeadlightCones(EMPTY_SCATTER_CONES, { gain: 0 });
     }
   }
@@ -11405,7 +11433,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       get foliage() { return foliage; },
       get flares() { return curbsideFx.flares; },
       lift, waterQuery,
-      scene, camera, pipeline, sky, city, cityNeon, graph, collision, traffic, crowd, particles, weather, car, player, radar, debugDiag,
+      scene, camera, pipeline, sky, city, cityNeon, graph, collision, traffic, crowd, particles, weather, beamRain, car, player, radar, debugDiag,
+      setRoadShimmer: (on: boolean) => { islandEnv.roadShimmerOn.value = on ? 1 : 0; },
       controls,
       // 6.10.1: per-step times of the last tier change, and the change itself (await it).
       tierStepMs, applyTier,

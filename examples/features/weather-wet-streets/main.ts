@@ -25,6 +25,7 @@ import {
   SNOW_SHARE,
   WeatherCycle,
   WeatherSystem,
+  BeamLitRain,
 } from '../../../src/index';
 import {
   createBrickFacadePbrMaps,
@@ -284,6 +285,7 @@ leadCar.position.set(-2.5, 0, -64.0);
 leadCar.rotation.y = Math.PI;
 
 const weatherSys = new WeatherSystem(scene, 1680, 260, { rainStyle: 'classic', headlightCones: 2, twinCones: true });
+const beamRain = new BeamLitRain(scene, { streaks: 200, minRange: 2.0, maxRange: 16.0, halfAngleDeg: 13.5, minWidthPx: 1.8 });
 const dustSys = new ParticleSystem(scene, 140, 16, { headlightCones: 2 });
 
 // Car-slot midpoints (twinCones splits each into crisp left + right cones!).
@@ -450,7 +452,14 @@ function frame(now: number): void {
   const conesVisible = litRainOn && night > 0.2;
   for (const m of hlCones) m.visible = conesVisible;
   weatherSys.drive({ rain: weather.rain, snow: weather.snow, wetness: weather.wetness, cover: weather.cover });
-  weatherSys.setHeadlightCones(conesVisible ? demoCones : [], { gain: night * Math.max(0.55, weather.rain), fog: 0.08 });
+  weatherSys.setHeadlightCones([], { gain: 0 });
+  beamRain.update(
+    dt,
+    conesVisible && weather.rain > 0.05
+      ? { x: demoCones[1].x, y: demoCones[1].y, z: demoCones[1].z, dx: demoCones[1].dx, dy: demoCones[1].dy, dz: demoCones[1].dz, r: demoCones[1].r, g: demoCones[1].g, b: demoCones[1].b, strength: 1.2 }
+      : null,
+    { rain: weather.rain, night, gain: conesVisible ? Math.max(0.4, weather.rain) * night * 1.2 : 0, heightPx: renderer.domElement.height || 720, fovDeg: camera.fov || 55 },
+  );
   weatherSys.update(dt, tmpPos, 1.3, 0.35, { night });
 
   dustTimer += dt * 16;

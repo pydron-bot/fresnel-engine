@@ -129,3 +129,18 @@ Measured on Curbside `city` (`?shaderBook=0`, 40 frames after load, `0` console 
 - Fixed during capture: `urlParams.get('rain') === '0'` previously ran late in `game.ts` and cleared `?wet=` back to `0`; restored `wetParam` right after `rainMode`.
 - Pre-existing Curbside observations (untouched): overhead road text `SLOW` renders mirrored (`MOTS`), and a faint horizontal road seam appears behind the car in overhead City shots.
 - Storm Rescue `1.5.0` starts in a calm opening harbour before the storm rolls in, so the screenshot in `j279_feature_and_storm.jpg` verifies clean load and zero errors rather than mid-storm searchlight streaks (unit tests and `weather-wet-streets` cover live cone scattering).
+
+## Job 296 — Final Lit Rain Volume (`BeamLitRain`) & Same-Camera 3× Mirage Proof
+
+- **Root cause of earlier subtle ON/OFF:** brightening drops scattered across the `44 × 44 × 26 m` world box put `< 0.3` drops inside a single `2–16 m` headlamp cone on average.
+- **New approach (`src/vfx/beamLitRain.ts`):** dedicated `BeamLitRain` instanced mesh (`200` streaks, `100` per headlamp, `1` draw call, additive blending, `depthWrite: false`, hidden when dry/daytime/off). Streaks stay strictly inside the twin forward cones `2–16 m` ahead (`halfAngleDeg: 13.5`, `minWidthPx: 1.6` screen-space minimum width). Global `WeatherSystem` rain stays untouched (`setHeadlightCones(..., { gain: 0 })`).
+- **Port Sterling High chase camera (exact same frozen frame, `docs/proof/j296/j296_lit_rain_proof.jpg`, `161 KB`):**
+  - Core beam crop (`160×110`): **`57.73` ON vs `54.20` OFF (`Δ +3.52` luma)**
+  - Context box (`420×260`): `50.67` ON vs `50.06` OFF (`Δ +0.61` luma)
+  - Outside-beam control patch (`220×140`): **`28.06` ON vs `28.06` OFF (`Δ 0.00`)**
+  - **Verdict:** clearly visible at a glance strictly inside the beams — **kept in Curbside** (desktop tiers) and on `weather-wet-streets` (`docs/proof/j296/j296_demo_beam_rain.jpg`, `80 KB`).
+- **Palmera Skyway mirage (exact same camera & frame, 3× zoom, `docs/proof/j296/j296_mirage_proof.jpg`, `163 KB`):**
+  - Far avenue crop (`213×100 → 639×300`): **`146.74` ON vs `138.89` OFF (`Δ +7.85` luma, `ΔRGB [+4.28, +8.22, +14.71]`)**.
+  - Unmistakable blue watery shimmering mirage tongues in ON vs clean dry grey asphalt in OFF. (Faint horizontal wave bands visible under 3× zoom; can be softened if desired.)
+- **Tests:** `tests/beamLitRain.test.ts` + `tests/roadExtras.test.ts` (`9/9` passed), `tsc --noEmit` passed.
+
