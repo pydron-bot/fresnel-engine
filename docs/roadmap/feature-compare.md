@@ -1,6 +1,6 @@
 # Compare feature quality
 
-Open **Compare** in a feature's controls or choose **Compare costs** in the catalog. You can also append `?tab=compare` to a lab URL. Pick a level for each side and drag the divider, or use its arrow keys. Choose Off to compare against the opposite level with that effect disabled. The full-screen control works inside the page even without the browser Fullscreen API.
+Open **Compare** in a feature's controls or choose **Compare pictures** in the catalog. A page without pictures offers **Test on this device** instead. The catalog shows **Compare costs** as soon as it has measurements. Tables show only measured metrics for the selected view. You can also append `?tab=compare` to a lab URL. Pick a level for each side and drag the divider, or use its arrow keys. Choose Off to compare against the opposite level with that effect disabled. The full-screen control works inside the page even without the browser Fullscreen API.
 
 [Phone preview](quality-compare/phone-compare.png) · [Desktop preview](quality-compare/high-compare.png) · [Catalog](quality-compare/high-table.png)
 
@@ -19,10 +19,11 @@ Open **Compare** in a feature's controls or choose **Compare costs** in the cata
 ```sh
 npm run features:compare -- --page=fur
 npm run features:compare -- --page=first --levels=phone,high --width=480
-node scripts/features-compare-smoke.mjs --sample
+npm run features:compare -- --page=fur --levels=phone,high --width=480 --time
+QUALITY_PREVIEW=node_modules/.quality node scripts/features-compare-smoke.mjs --sample
 ```
 
-The default output is under `node_modules/.quality`. Add `--time` for local timing. The smoke uses that directory as a private reference and exercises touch, keyboard, sorting, a local reading and cancellation. Pictures load on demand. The catalog lists a software preview next to every feature that still needs hardware measurements. Those entries have pictures and similarity notes only.
+The default output is under `node_modules/.quality`. Add `--time` for local timing. The smoke uses that directory as a private reference after a timed run and exercises touch, keyboard, sorting, a local reading and cancellation. Pictures load on demand. The catalog lists a software preview next to every feature that still needs hardware measurements. Those entries have pictures and similarity notes only.
 
 ### Inspect software previews
 
@@ -33,7 +34,7 @@ node_modules/.bin/vite build
 npm run features:compare -- --built --resume --width=480 --timeout=150000 --out=node_modules/.preview
 node_modules/.bin/vite-node scripts/features-previews.ts node_modules/.preview
 node_modules/.bin/vite build
-node scripts/features-gallery-smoke.mjs
+node scripts/features-gallery-smoke.mjs --all
 ```
 
 If interrupted, run the capture command again. The optional `--resume` flag reuses samples from the same built page and size in a sibling `.progress` folder. Use a fresh directory when changing external assets or capture logic.
@@ -42,10 +43,11 @@ The staging command accepts several directories. The last report for each page w
 
 ### Measure on the reference machine
 
-Run the hardware pass again after r188. Review the output and its size before committing.
+After upgrading to three.js r188 run **one** of these commands at the repository root. Each captures WebP pictures, runs the timing passes, and writes the per-page reports and `examples/public/quality/index.json`. The first command measures just the five initial pages. The second measures one named page. The last covers the whole catalog. Use the real device label in place of P1000 if it differs. Review the output and size before committing.
 
 ```sh
 FRESNEL_GPU=1 npm run features:compare -- --page=first --publish --machine=P1000
+FRESNEL_GPU=1 npm run features:compare -- --page=fur --publish --machine=P1000
 FRESNEL_GPU=1 npm run features:compare -- --publish --machine=P1000
 ```
 

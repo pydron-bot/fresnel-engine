@@ -155,3 +155,15 @@ export function runQuery(slug: string, tier: string, off: boolean, mode: 'photo'
   q.set('seed', '17');
   return q;
 }
+
+export const bases = ['feature share', 'whole page', 'off baseline'] as const;
+export type Basis = (typeof bases)[number];
+export function valueFor(pair: Pair | undefined, metric: Metric, basis: Basis) {
+  return cost(basis === 'off baseline' ? { on: pair?.off } : pair, metric, basis === 'feature share');
+}
+export function columns(rows: Report['rows'], basis: Basis) {
+  return metrics.filter((key) => levels.some((tier) => valueFor(rows[tier], key, basis) !== undefined));
+}
+export function hasPictures(rows?: Report['rows']) {
+  return levels.filter((t) => rows?.[t]?.on?.picture).length >= 2;
+}

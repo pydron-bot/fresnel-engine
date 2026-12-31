@@ -238,3 +238,12 @@
     font-size: 16px;
   }
 }
+.quality-view [hidden],
+.quality-list [hidden] {
+  display: none !important;
+}
+.quality-gallery button {
+  display: grid;
+  gap: 3px;
+  text-align: left;
+}

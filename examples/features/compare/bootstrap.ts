@@ -29,7 +29,7 @@ if (['test', 'photo'].includes(query.get('qualityRun') ?? '')) {
   };
   const button = document.createElement('button');
   button.type = 'button';
-  button.textContent = 'Compare';
+  button.textContent = document.querySelector('meta[name="quality-pictures"]') ? 'Compare' : 'Test on this device';
   button.setAttribute('aria-haspopup', 'dialog');
   button.className = 'quality-open';
   button.style.cssText =

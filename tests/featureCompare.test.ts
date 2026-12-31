@@ -62,3 +62,18 @@ it('has one reproducible photograph and cue for every catalog entry', () => {
     }
   }
 });
+
+import { columns, hasPictures } from '../examples/features/compare/data';
+it('keeps an image-only gallery free of empty metrics', () => {
+  const photos = {
+    phone: { on: { software: true, picture: 'a.webp' } },
+    high: { on: { software: true, picture: 'b.webp' } },
+  };
+  expect(hasPictures({})).toBe(false);
+  expect(hasPictures(photos)).toBe(true);
+  expect(columns(photos, 'whole page')).toEqual([]);
+  const measured = { high: { on: { cpu: 0, gpu: 8 }, off: { gpu: 3 } } };
+  expect(columns(measured, 'feature share')).toEqual(['gpu']);
+  expect(columns(measured, 'whole page')).toEqual(['gpu', 'cpu']);
+  expect(columns(measured, 'off baseline')).toEqual(['gpu']);
+});

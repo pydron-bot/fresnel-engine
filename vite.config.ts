@@ -1,7 +1,8 @@
 import { tetherArenas } from './scripts/tether-arenas.ts';
 import { tetherRoomVersion } from './scripts/tether-room-version.ts';
 import { dirname, relative, resolve } from 'node:path';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
+import { hasPictures, columns, type Index } from './examples/features/compare/data';
 import { defineConfig } from 'vite';
 import { townPlayer } from './scripts/town-player.mjs';
 import { playerModule } from './scripts/studio-player.mjs';
@@ -15,10 +16,18 @@ export default defineConfig({
   base: './',
   plugins: [docsDev(), townPlayer(), tetherArenas(resolve(__dirname, 'examples/tethered')), {
     name: 'quality-run',
-    transformIndexHtml: { order: 'pre', handler: (html, ctx) =>
-      /\/features\/[^/]+\/index\.html$/.test(ctx.filename)
-        ? html.replace('<head>', '<head><script type="module" src="/features/compare/bootstrap.ts"></script>')
-        : html },
+    transformIndexHtml: { order: 'pre', handler(html, ctx) {
+      const lab = /\/features\/(?:([^/]+)\/)?index\.html$/.exec(ctx.filename);
+      if (!lab) return html;
+      // Inline availability alone. Opening a lab fetches no picture, report or index.
+      const file = resolve(process.env.QUALITY_PREVIEW ?? 'examples/public/quality', 'index.json');
+      const index: Index = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {};
+      const pics = lab[1] ? hasPictures(index[lab[1]]) : Object.values(index).some(hasPictures);
+      const measured = !lab[1] && Object.values(index).some(rows => columns(rows, 'whole page').length);
+      return html.replace('<head>', '<head>' + (pics ? '<meta name="quality-pictures" content="yes">' : '') +
+        (measured ? '<meta name="quality-costs" content="yes">' : '') +
+        (lab[1] ? '<script type="module" src="/features/compare/bootstrap.ts"></script>' : ''));
+    } },
   }, {
     // Studio visits three entries for each new project. Resolving the full engine
     // one module at a time can exhaust Chromium's request queue on return.

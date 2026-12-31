@@ -1,4 +1,5 @@
 // Run against the built site. The gallery must work without starting a scene or a GPU.
+import { readdirSync, readFileSync, existsSync } from 'node:fs';
 import { preview } from 'vite';
 import { chromium } from 'playwright';
 import assert from 'node:assert/strict';
@@ -20,21 +21,32 @@ try {
   });
   await page.goto(server.resolvedUrls.local[0] + 'features/index.html');
   assert.deepEqual(requests, []);
-  await page.locator('summary', { hasText: 'Compare costs' }).tap();
-  const entries = page.locator('.quality-list tbody tr');
+  await page.locator('summary', { hasText: 'Compare' }).tap();
+  const entries = page.locator('.quality-gallery button');
   await entries.first().waitFor();
   assert.equal(requests.filter((url) => url.endsWith('.webp')).length, 0);
   const index = await page.evaluate(async () => (await fetch('../quality/index.json')).json());
+  const labs = readdirSync('dist-demo/features').filter((name) =>
+    existsSync('dist-demo/features/' + name + '/index.html'),
+  );
+  for (const name of labs) {
+    const html = readFileSync('dist-demo/features/' + name + '/index.html', 'utf8');
+    assert.equal(html.includes('name="quality-pictures"'), !!index[name], name + ' picture availability');
+  }
   const count = await entries.count();
+  if (process.argv.includes('--all')) assert.deepEqual(Object.keys(index).sort(), labs.sort());
   assert.equal(count, Object.keys(index).length, 'Every feature needs a report');
+  if (Object.values(index).every((t) => t.phone.on.software)) {
+    assert.equal(await page.locator('.quality-list table').count(), 0);
+    assert.match(await page.locator('body').innerText(), /Not measured yet/);
+  }
   const visited = new Set();
   let pictures = 0;
   for (let i = 0; i < count; i++) {
     const row = entries.nth(i);
-    await row.locator('button').tap();
+    await row.tap();
     const dialog = page.locator('dialog.quality-view');
-    await dialog.locator('[data-reference] tbody').waitFor();
-    assert.equal(await dialog.locator('[data-reference] tbody tr').count(), 5);
+    await dialog.locator('.quality-pair').waitFor();
     const slug = await dialog
       .locator('img')
       .first()
@@ -46,8 +58,10 @@ try {
     assert.equal(Object.keys(tiers).length, 5);
     if (tiers.phone.on.software) {
       assert.match(await row.innerText(), /Software preview/);
-      assert.equal((await row.locator('td').allTextContents()).join(''), '');
-      assert.equal((await dialog.locator('[data-reference] td').allTextContents()).join(''), '');
+      assert.equal(await dialog.locator('[data-reference] table').count(), 0);
+      assert.match(await dialog.locator('[data-reference]').innerText(), /Not measured yet/);
+    } else {
+      assert.equal(await dialog.locator('[data-reference] tbody tr').count(), 5);
     }
     const left = dialog.getByLabel('Left quality'),
       right = dialog.getByLabel('Right quality');

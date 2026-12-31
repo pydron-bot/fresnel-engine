@@ -1,14 +1,16 @@
 import {
   levels,
   shots,
-  metrics,
+  columns,
+  bases,
+  valueFor,
+  hasPictures,
+  type Basis,
   burden,
-  cost,
   captions,
   offSwitch,
   label,
   type Index,
-  type Pair,
   type Report,
   type Tier,
 } from './data';
@@ -42,11 +44,9 @@ function rows(root: HTMLElement, report: Report) {
         ? 'Your device'
         : 'Reference machine',
   );
-  const view = choices(
-    ['feature share', 'whole page', 'off baseline'],
-    'Measurement',
-    Object.values(report.rows).some((p) => p.off) ? 'feature share' : 'whole page',
-  );
+  const supported = bases.filter((b) => columns(report.rows, b).length);
+  const view = choices(supported, 'Measurement', supported[0] ?? '');
+  view.hidden = supported.length < 2;
   const scroll = el('div'),
     legend = el('small');
   scroll.className = 'quality-scroll';
@@ -55,18 +55,21 @@ function rows(root: HTMLElement, report: Report) {
   const meta = el('small', [report.device, report.size, report.date, report.version].join(' · '));
   const rebuild = () => {
     table.replaceChildren();
+    const basis = view.value as Basis;
+    const keys = columns(report.rows, basis);
+    const weight = basis === 'feature share' && (keys.includes('cpu') || keys.includes('gpu'));
     const head = table.createTHead().insertRow();
-    head.append(...['Tier', 'Cost', ...metrics.map((k) => captions[k])].map((t) => el('th', t)));
+    head.append(
+      ...['Tier', ...(weight ? ['Cost'] : []), ...keys.map((k) => captions[k])].map((t) => el('th', t)),
+    );
     const body = table.createTBody();
     const notes: string[] = [];
     for (const tier of levels) {
       const p = report.rows[tier];
-      const v: Pair | undefined = view.value === 'off baseline' ? { on: p?.off } : p;
       const tr = body.insertRow();
       tr.append(el('th', tier));
-      const share = view.value === 'feature share';
-      tr.insertCell().textContent = share ? burden(p) : '';
-      for (const k of metrics) tr.insertCell().textContent = label(cost(v, k, share));
+      if (weight) tr.insertCell().textContent = burden(p);
+      for (const k of keys) tr.insertCell().textContent = label(valueFor(p, k, basis));
       for (const side of ['on', 'off'] as const) {
         const r = p?.[side];
         if (!r) continue;
@@ -83,7 +86,9 @@ function rows(root: HTMLElement, report: Report) {
   };
   rebuild();
   view.onchange = rebuild;
-  root.replaceChildren(caption, view, scroll, legend, meta);
+  if (supported.length) root.replaceChildren(caption, view, scroll, legend, meta);
+  else if (report.device.startsWith('This browser')) root.replaceChildren(legend);
+  else root.replaceChildren(el('p', 'Not measured yet. Test it on this device.'), legend, meta);
 }
 
 export function comparison(slug: string, title: string, base = '../../quality/') {
@@ -91,17 +96,19 @@ export function comparison(slug: string, title: string, base = '../../quality/')
   d.className = 'quality-view';
   d.setAttribute('aria-label', 'Compare ' + title);
   d.innerHTML = `<header><div><small>QUALITY COMPARISON</small><h2></h2></div><button data-close>Close</button></header>
- <section class="quality-controls"><label>Left </label><label>Right </label><button data-zoom>Zoom 1×</button><button data-full>Full screen</button></section>
+ <section class="quality-controls" data-images hidden><label>Left </label><label>Right </label><button data-zoom>Zoom 1×</button><button data-full>Full screen</button></section>
  <div class="quality-pair"><div><img alt=""></div><div><img alt=""></div><i></i><input type="range" aria-label="Image divider" min="0" max="100" value="50"></div>
  <p role="status">Loading pictures…</p>
  <div data-reference></div>
- <p>No reference numbers come from a phone. Feature share subtracts the off pass at the same tier. Empty cells mean unmeasured. Light is under 1 ms, Medium under 4 ms, Heavy 4 ms or more, using the larger measured time.</p>
+ <p data-reading hidden>No reference numbers come from a phone. Feature share subtracts the off pass at the same tier. Empty cells mean unmeasured. Light is under 1 ms, Medium under 4 ms, Heavy 4 ms or more, using the larger measured time.</p>
  <section class="quality-controls"><button data-test>Test on this device</button><button data-copy disabled>Copy result</button></section>
  <p data-progress aria-live="polite">About five seconds per pass after warm-up, one tier at a time. Results stay in this browser.</p>
  <div data-device></div>`;
   const get = (s: string) => d.querySelector<HTMLElement>(s)!;
   get('h2').textContent = title;
-  if (shots[slug]) get('.quality-pair').before(el('p', shots[slug][2]));
+  const cue = el('p', shots[slug]?.[2]);
+  cue.hidden = true;
+  get('.quality-pair').before(cue);
   const pair = get('.quality-pair'),
     range = pair.querySelector('input')!,
     images = pair.querySelectorAll('img'),
@@ -152,6 +159,15 @@ export function comparison(slug: string, title: string, base = '../../quality/')
   };
   let report: Report | undefined;
   function refresh() {
+    const pictures = hasPictures(report?.rows);
+    get('[data-images]').hidden = cue.hidden = !pictures;
+    if (!pictures) {
+      pair.hidden = true;
+      get('header small').textContent = 'LOCAL TEST';
+      d.setAttribute('aria-label', 'Test ' + title);
+      message.textContent = report ? '' : 'Not measured yet. Test it on this device.';
+      return;
+    }
     const notes = new Set<string>();
     const choices = [left.value, right.value];
     const slots = choices.map((value, i) => {
@@ -232,6 +248,7 @@ export function comparison(slug: string, title: string, base = '../../quality/')
       if (r.ok) {
         report = (await r.json()) as Report;
         rows(get('[data-reference]'), report);
+        get('[data-reading]').hidden = !columns(report.rows, 'whole page').length;
       }
     })
     .catch(() => {})

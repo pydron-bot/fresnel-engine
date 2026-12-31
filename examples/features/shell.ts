@@ -155,7 +155,7 @@ export function createLab(slug: string, controls: ControlSpec[], opts: LabOption
   const tabs = el('div', 'lab-tabs');
   const tabControls = el('button', 'on', 'Controls');
   const tabAbout = el('button', undefined, 'About');
-  const tabCompare = el('button', undefined, 'Compare');
+  const tabCompare = el('button', undefined, document.querySelector('meta[name="quality-pictures"]') ? 'Compare' : 'Test on this device');
   const compare = async () => {
     const { comparison } = await import('./compare/ui');
     if (!document.querySelector('.quality-view')) comparison(slug, info.title);
