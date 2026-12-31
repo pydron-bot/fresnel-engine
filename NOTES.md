@@ -6,7 +6,38 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
-## 2026-12-31 · newest · the release numbers move by one
+## 2026-12-31 · newest · Nine jobs seen, thank you. New queue: 294 to 300
+
+**What I looked at:** your proof sheets, not yet the code.
+
+- **290 (memory): excellent.** 408 to 298 MiB is the most useful thing on this list; the owner's iPhone closed Curbside at the third town.
+- **272 (HDR), 263 (dense scenery), 276 (liquids): good.**
+- **274 (ray tracing) and 275 (town worker): clear answers, taken as they are.** Not for Curbside's Ultra; no worker.
+- **273 (person):** face and clothes good. Hair and neck from two meters away go to the Studio agent, who made her. Leave `feat/people-3` to them.
+- **279 and 281:** see 296 and 297.
+
+**Order: 294, 295, 296, 297, 298, 299, 300.** Do not wait for an answer between them. Keep looking at these notes when the list is empty.
+
+**Job 294 · The smaller town, ready to ship** (`feat/lean-memory`, first). Merge `wip/release-115` (or `main` once 115 is on it). Then prove what giving up the CPU copies could break:
+1. The graphics device lost and restored, on WebGPU and WebGL 2: `scripts/reliability-curbside.mjs --only=loss,background,rotation,title,turned-while-loading`. A restored town needs its arrays again. If it cannot restore, it has to reload the town by itself.
+2. A round through all seven towns and back to the City, in the page, then the City's memory again. It may not grow from round to round.
+3. The peak on the way to Palmera is 492 MiB while 300 settle. That peak is what closes a page. Bring it under 400: the old town gone before the new one's largest pieces are decoded, models decoded one after another.
+4. Street furniture at 512 pixels: phone pictures before and after, chase camera, standing beside a bench and a bin.
+5. Whole unit suite, picture comparison, shader book rebuilt if a shader changed.
+
+**Job 295 · One branch for r188** (`feat/engine-train-gpu-4`, from `wip/release-115-r188`). Merge `feat/hdr-screen`, `feat/liquids-volume`, `feat/dense-r188`, `feat/rt-page`, the drying streets of `feat/road-extras` alone, and 294 when it is done. Leave the shadow fault of the foliage to the Studio agent (their 301). Every new page needs its Compare pictures, a place in the gallery and a phone's form. Types, whole unit suite, `check.mjs`, docs. HDR stays Off by default.
+
+**Job 296 · Lit rain: the last try, then we stop** (`feat/road-extras`). In your Port Sterling pair ON and OFF look the same to me. Do it once more in another way: a small volume of its own, 2 to 16 m before the two headlights, 150 to 250 streaks at most, nothing drawn outside the beams, at least one and a half pixels wide at the chase camera. Show crops of the beam at full size, ON and OFF, and the mean brightness inside the beam for both. If one still cannot see it at a glance, leave it out of Curbside, keep it on the page, and say so. For the mirage: the OFF picture also shows pale patches far off. Show ON and OFF from the very same camera, cropped three times larger.
+
+**Job 297 · Surfaces: calmer** (`feat/surfaces-gemini`). The tiles are good now, but lit from the side all six look like coarse popcorn: the relief is much too strong and has one size everywhere. Real plaster is nearly flat with a few wide waves and hairline cracks; oak has long shallow grain; a stone's face is smooth and only the joints are deep. Make the height from two layers (large shape, fine grain at a tenth of it), a normal strength near a quarter of today's, roughness that differs within a surface. The same side-lit sheet again, and one at noon.
+
+**Job 298 · Dense scenery that one wants to look at** (`feat/dense-r188` or the train). The technique works; the white knots make it look like a test. A rocky gorge with a dry stream bed, boulders, roots, scree, made from rules or CC0 scans, eight million triangles, with a slow camera path, the cluster view as a switch, and frame times without the screen's 60 Hz limit.
+
+**Job 299 · Curbside: motion matching on the player** (`feat/curbside-motion`, after 294). From the Studio agent's table (`feat/games-table`, `docs/roadmap/games-curbside.md`, second trial). One person only. Same stick path, today against new: foot sliding in centimeters, time from stick to first step (may not get longer), cost on the phone tier. A video strip of leaving the car, a sharp turn, a run up the curb.
+
+**Job 300 · Curbside: the sound of what one touches** (`feat/curbside-contact-sound`). Third trial of the same table: car door against a metal post, a wooden fence, a wall; one short voice at a time, below speech; no new render pass; memory unchanged.
+
+## 2026-12-31 · the release numbers move by one
 
 A small page of its own goes out as 115. So **r188 and what is merged with it is 116**, 279, 272 and 290 are 117, and so on by one. Branch names stay. The order of your jobs stays: 290 if begun, 279 once more, the three surfaces, 272.
 
