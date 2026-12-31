@@ -2,7 +2,7 @@
 
 ## 9.0.0-rc.118
 
-### three.js r188, nine pages to try, and quality levels side by side
+### three.js r188, eight pages to try, and quality levels side by side
 
 **New to try** (experimental)
 - **[Light from what glows](https://deeek.org/fresnel-engine/features/live-light/index.html):** neon and headlights light the street around them as they move.
@@ -10,7 +10,7 @@
 - **[Glass, ice and crystal](https://deeek.org/fresnel-engine/features/glass/index.html):** bottles that bend what is behind them and throw colored light on the table.
 - **[Surfaces with real depth](https://deeek.org/fresnel-engine/features/deep-surfaces/index.html):** bricks, bark and cobbles whose edges stand out.
 - **[Windows to elsewhere](https://deeek.org/fresnel-engine/features/portals/index.html):** a summer beach behind a door in the snow.
-- **[Time leaves marks](https://deeek.org/fresnel-engine/features/weathering/index.html):** age a house, a bridge and a car by up to a hundred years.
+- **[Time leaves marks](https://deeek.org/fresnel-engine/features/weathering/index.html):** age a house, a bridge and a car by up to 80 years.
 - **[A camera with a hand behind it](https://deeek.org/fresnel-engine/features/film-camera/index.html):** drone, crane or shoulder, with the look of film.
 - **[Ray tracing trial](https://deeek.org/fresnel-engine/features/rt-trial/index.html):** reflections and soft shadows by rays, beside today's. Too dear for the games for now.
 - **Compare:** every feature page shows two quality levels side by side with what each costs, and can measure them on your device. Some pictures are still from a software renderer, and say so.
