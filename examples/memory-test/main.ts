@@ -1,9 +1,10 @@
 import { Filling, top } from './fill';
-import { DONE_KEY, KINDS, cutShort, runs, size, told, type Kind, type Run } from './runs';
+import { DONE_KEY, KINDS, cutShort, isWait, runs, seconds, size, told, type Kind, type Run } from './runs';
+import { TRIES, Waiting } from './wait';
 
 const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
 const store = localStorage;
-let now: Filling | null = null;
+let now: Filling | Waiting | null = null;
 
 const app = matchMedia('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone === true;
 
@@ -28,13 +29,18 @@ function news(run: Run | null): void {
 function report(): string {
   return [
     `Memory test, Fresnel Engine ${import.meta.env.VITE_APP_VERSION}`,
-    ...runs(store).map((r) => `${KINDS[r.kind]}${r.api ? `, ${r.api}` : ''}: ${told(r)}${r.asked && ['closed', 'refused', 'lost'].includes(r.end ?? '') ? ` (asking for ${size(r.asked)} more)` : ''}, ${new Date(r.at).toISOString().slice(0, 16)}Z`),
+    ...runs(store).map((r) => `${KINDS[r.kind]}${r.api ? `, ${r.api}` : ''}: ${told(r)}${!isWait(r.kind) && r.asked && ['closed', 'refused', 'lost'].includes(r.end ?? '') ? ` (asking for ${size(r.asked)} more)` : ''}${r.why ? ` [${r.why}]` : ''}, ${new Date(r.at).toISOString().slice(0, 16)}Z`),
     `${app ? 'Home Screen' : 'Browser'}, ${screen.width}x${screen.height} at ${devicePixelRatio}`,
     navigator.userAgent,
   ].join('\n');
 }
 
 function show(run: Run): void {
+  if (isWait(run.kind)) {
+    $('held').textContent = seconds(run.asked || run.held);
+    $('bar').style.width = `${Math.min(100, ((run.asked || run.held) / TRIES[TRIES.length - 1]) * 100)}%`;
+    return;
+  }
   $('held').textContent = size(run.held);
   $('bar').style.width = `${Math.min(100, (run.held / top()) * 100)}%`;
 }
@@ -43,12 +49,13 @@ function begin(kind: Kind): void {
   news(null);
   document.body.dataset.running = '1';
   $('kind').textContent = KINDS[kind];
-  now = new Filling(kind, store, (run) => {
+  const ended = (run: Run): void => {
     now = null;
     delete document.body.dataset.running;
     news(run);
     list();
-  });
+  };
+  now = kind === 'long' || kind === 'line' ? new Waiting(kind, store, ended) : new Filling(kind, store, ended);
   show(now.run);
   void now.go(show);
 }

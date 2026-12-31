@@ -87,7 +87,7 @@ export function showGpuLost(doc: Document, why: string, again: () => void, light
   showRendererLost(doc, {
     id: 'curbside-gpu-lost',
     title: 'THE GRAPHICS STOPPED',
-    text: 'The browser took the GPU away, usually because memory ran low. Your cash and progress are saved, and you’ll be back where you were.',
+    text: 'The browser shut the game’s graphics down. Your cash and progress are saved, and you’ll be back where you were.',
     why,
     actions: [
       { label: 'START AGAIN', run: again },

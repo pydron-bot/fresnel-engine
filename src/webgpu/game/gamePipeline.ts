@@ -36,6 +36,7 @@ import { lightingHealth, type LightingHealth } from '../../core/lightingHealth';
 import { bindViewportResize, computeSafePixelRatio, detectDevice, type QualityTier } from '../../core/quality';
 import { cappedPixelRatio, GpuBudgetGovernor, type GpuBudgetGovernorOptions } from '../../core/gpuGovernor';
 import { DEFAULTS, PRESETS, type Settings } from '../core/features';
+import { gpuLagOf, type GpuLag } from '../core/gpuLag';
 import { createGpuRenderer, releaseGpuRenderer, type GpuRendererInfo, type GpuRendererOptions } from '../core/renderer';
 import { GpuTimer } from '../core/timing';
 import { createWorldQuery, NO_DEPTH, TRANSMISSIVE, type WorldQuery } from '../core/world';
@@ -449,6 +450,12 @@ export interface GamePipelineOptions {
    * asynchronously behind a short "Applying graphics settings…" state instead of freezing live frames at ~1 fps.
    */
   asyncApply?: boolean;
+  /**
+   * Leave frames out while the graphics are this many ms behind, and wait for them between the steps of `prewarm`
+   * (`gpuLag.ts`: Safari ends its graphics process at 3000). WebGPU only. Default: 400 on an iPhone or iPad, elsewhere 0
+   * (never).
+   */
+  holdBehindMs?: number;
   /** Called when an async settings-change prewarm starts, progresses, or finishes. */
   onApplyingChange?: (applying: boolean, progress?: { done: number; total: number; phase: 'build' | 'compile' }) => void;
   /** Extra renderer construction options. */
@@ -582,6 +589,8 @@ export class GamePipeline {
   private readonly onApplyingChange?: (applying: boolean, progress?: { done: number; total: number; phase: 'build' | 'compile' }) => void;
   private applying = false;
   private inPrewarm = false;
+  private readonly lag: GpuLag | null;
+  private readonly holdBehindMs: number;
   /** True only during synchronous internal prewarm/apply render calls; never held across an `await`. */
   private inInternalRender = false;
   /** An internal frame that draws only what play would ({@link rehearse}). */
@@ -841,6 +850,8 @@ export class GamePipeline {
     // Whichever world drew the frame that failed, the game on screen is the one that has to know.
     if (this.waiting && this.shared.live) this.shared.live.fail(message, report);
     if (this.failedWhy) return;
+    // How long the graphics had been behind by then: it tells a browser that gave up on them from one short of memory.
+    if (this.lag) message = `${message || 'GPU lost'} · the oldest work had waited ${Math.round(this.lag.atTheEnd)} ms`;
     this.failedWhy = message || 'GPU lost';
     if (report) this.onFatal(message);
     try {
@@ -869,6 +880,9 @@ export class GamePipeline {
     this.info = info;
     this.renderer = info.renderer;
     this.shared = shared;
+    const askedHold = typeof location === 'undefined' ? null : new URLSearchParams(location.search).get('holdBehind');
+    this.holdBehindMs = from ? from.holdBehindMs : askedHold !== null ? Number(askedHold) || 0 : opts.holdBehindMs ?? (detectDevice().isIOS ? 400 : 0);
+    this.lag = this.holdBehindMs > 0 ? gpuLagOf(info.renderer) : null;
     if (from) {
       // The renderer's own instruments are on it already: this world only reads them.
       this.sharedPipelines = from.sharedPipelines;
@@ -1506,10 +1520,12 @@ export class GamePipeline {
           bytes += nextBytes;
           if (performanceNow() - since < sliceMs && (!paced || (bytes < PICTURE_BYTES_AT_ONCE && took < 3))) continue;
           await yieldNow('its pictures, to the GPU');
+          if (!opts.pace) await this.graphicsCaughtUp();
           since = performanceNow();
           bytes = 0;
         }
         if (opts.pace) await yieldNow('its pictures, to the GPU');
+        else await this.graphicsCaughtUp();
         // Nobody draws during `prewarm` (`inPrewarm` guards `render()`), so with one batch show everything once
         // across all slices and update world matrices once instead of re-traversing the scene on every slice.
         const shown = (opts.pace && this.waiting) || batches === 1 ? this.forcePrewarmState(!!opts.includeHidden) : null;
@@ -1571,12 +1587,15 @@ export class GamePipeline {
         compileWaitMs = performanceNow() - tw;
       }
       const td = performanceNow();
-      const frames = Math.max(opts.pace ? 0 : 1, opts.frames ?? 2);
+      // Where the graphics must not fall behind, the first draws of everything come a share at a time: `batch` of them more.
+      const shares = this.lag && !opts.pace ? 4 : 1;
+      const frames = Math.max(opts.pace ? 0 : 1, opts.frames ?? 2) + shares - 1;
       for (let i = 0; i < frames && !this.disposed; i++) {
         if (opts.pace) await yieldNow();
+        else await this.graphicsCaughtUp();
         if (this.disposed) break;
         // Force, render and restore within one task: the game's own frames may run between prewarm frames.
-        const restore = this.forcePrewarmState(!!opts.includeHidden);
+        const restore = this.forcePrewarmState(!!opts.includeHidden, i < shares - 1 ? { batch: i, batches: shares } : undefined);
         setPostPrewarming(true);
         try {
           this.advanceNodeFrame();
@@ -2099,6 +2118,7 @@ export class GamePipeline {
     // While an async settings-change prewarm (or explicit prewarm) is running, hold the last clean frame on screen
     // instead of synchronously stalling the main thread on uncompiled pipelines.
     if ((this.applying || this.inPrewarm) && !this.inInternalRender) return;
+    if (this.lag && !this.inInternalRender && this.lag.tooMuch(this.holdBehindMs)) return;
     if (this.dirty && this.post && this.hasPrewarmed && this.asyncApply && !this.inPrewarm && !this.inInternalRender) {
       void this.startAsyncApply();
       return;
@@ -2120,6 +2140,7 @@ export class GamePipeline {
       this.lastDraws = d1 >= d0 ? d1 - d0 : d1;
       this.lastTriangles = t1 >= t0 ? t1 - t0 : t1;
       if (!this.waiting) this.perf.renderEnd();
+      if (!this.inInternalRender) this.lag?.frame();
       // The first game frames after a prewarm are still loading (see `prewarm`'s `settleFrames`): warm after them.
       if (this.warmSettleFrames > 0 && --this.warmSettleFrames === 0) this.perf.markWarm();
       if (this.clearHoldAfterNextRender) {
@@ -2127,6 +2148,16 @@ export class GamePipeline {
         this.removeHoldFrame();
       }
     }
+  }
+
+  /** Wait until the graphics are done with what they were sent, where that is watched ({@link GamePipelineOptions.holdBehindMs}). */
+  async graphicsCaughtUp(): Promise<void> {
+    await this.lag?.caughtUp();
+  }
+
+  /** The longest the graphics were behind since this was last asked, ms; null where that isn't watched. */
+  takeGraphicsWait(): number | null {
+    return this.lag && Math.round(this.lag.takeMost());
   }
 
   private lastDraws = 0;

@@ -26,6 +26,7 @@ import { PageScope } from './pageScope';
 import { StandbyPage } from './standbyPage';
 import { BootTimer } from './bootTimings';
 import { endMapAssets, finishLoads, keepVersionedDownloads, separateLoads } from './pageAssets';
+import { keepMoments } from './lastMoments';
 import { releaseDeadSceneCpuArrays } from '../../src/webgpu/core/dropCpuData';
 import { CurbsideAudioController } from './radioAudio';
 import type { Gate } from './crossingRuntime';
@@ -462,6 +463,7 @@ function createPipeline(scene: THREE.Scene, camera: THREE.PerspectiveCamera, blo
   },
 };
 
+keepMoments(() => (switching ? null : now?.map ?? null), () => now?.pipeline.takeGraphicsWait() ?? null);
 scope.open();
 // Not a top-level await: the module's async frame would keep the first session (its result) for good.
 if (new URLSearchParams(location.search).get('course') === 'driving') {

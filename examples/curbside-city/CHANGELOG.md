@@ -1,5 +1,17 @@
 # Curbside
 
+## [0.119.2] - 2026-12-31 — A quarter less memory on a phone
+
+**A town took 400 MB on a phone.** Counted on the test computer, The City now takes about 300, and the most at any moment of a crossing is 400 instead of 490.
+
+- On an iPhone or iPad the game no longer hands the graphics a whole town at once. Safari shuts them down when they fall three seconds behind, and an iPhone's reports had waits of 3.1 and 3.4 seconds. That may be what stopped the game on the way to a third town; it isn't proven.
+- If the game is cut short, the report in the menu now says how: closed by the device or its graphics stopped, in which town, at which step, and how far the graphics were behind. An iPhone was measured to give a page 1.9 GB, so memory alone doesn't explain it.
+- What the graphics chip already has is no longer kept a second time by the page.
+- The models are unpacked one after another instead of all at once. They still arrive together, so the start takes about a second longer at most.
+- Street furniture seen close is drawn from pictures half as wide on a phone.
+- Computers keep everything as it was, but for ground maps and curbs, which take less room for the same picture.
+- Not tried on a real phone yet.
+
 ## [0.119.1] - 2026-12-31 — One town at a time on an iPhone
 
 **An iPhone closed the game on the way to the third town, and 0.118.1 did not cure it.** Counted whole this time, with shapes, code and every texture: one town takes about 400 MB, and two at once took 660. Now the most held at any moment is one town.

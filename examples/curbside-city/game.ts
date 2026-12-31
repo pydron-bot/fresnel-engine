@@ -469,6 +469,7 @@ import { mountCurbsidePad, type IconWeapon, type ToolKind } from './controls/cur
 import { ICONS } from './controls/icons';
 import { createCurbsideLoader } from './loader';
 import { BootTimer, startReport } from './bootTimings';
+import { moments } from './lastMoments';
 import { endMapAssets, mapKtx2 } from './pageAssets';
 import { cpuTextureTrackerOf, releaseUploadedCpuAttributes } from '../../src/webgpu/core/dropCpuData';
 import { detectDevice, trackFetchProgress } from '../../src/index';
@@ -808,8 +809,9 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     onLost: (m) => onGpuLost(m),
   }));
   timer.lap('renderer');
-  // Overlap initial fleet + GLB downloads/parses with CPU world building on desktop tiers;
-  // on phone, decode one model at a time inside takeInAssets so peak RAM stays under 400 MiB.
+  // The fleet's download and decoding overlap with building the world, but not on a phone: there `takeInAssets`
+  // decodes one model at a time, so that they never lie in memory together. The files themselves are small and
+  // come together on every tier, so that nobody waits for the network once per model.
   const earlyFleet = !host.rest && pipeline.tier !== 'phone'
     ? timer.span('asset: vehicles.glb', loadFleet(
       useCoachwork, curbsideAssetBase, CURBSIDE_VERSION, pipeline.tier === 'low',
@@ -817,8 +819,9 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     : null;
   // (Whoever takes it later deals with a failure; until then it is not an uncaught one.)
   earlyFleet?.catch(() => {});
-  if (!host.rest && pipeline.tier !== 'phone' && typeof document !== 'undefined') {
-    for (const f of ['props.glb', 'facades.glb', 'fracture.glb', 'pickups.glb', 'debris.glb', 'weapons.glb', 'player.glb', 'player_f.glb', 'ped_coat.glb', 'ped_slim.glb', 'ped_stocky.glb', 'cop.glb', 'heli.glb']) {
+  if (!host.rest && typeof document !== 'undefined') {
+    const first = pipeline.tier === 'phone' ? ['coachwork.glb', 'island.glb'] : [];
+    for (const f of [...first, 'props.glb', 'facades.glb', 'fracture.glb', 'pickups.glb', 'debris.glb', 'weapons.glb', 'player.glb', 'player_f.glb', 'ped_coat.glb', 'ped_slim.glb', 'ped_stocky.glb', 'cop.glb', 'heli.glb']) {
       const link = document.createElement('link');
       link.rel = 'preload';
       link.as = 'fetch';
@@ -5556,6 +5559,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       picture: host.picture.report,
       homeScreen: homeScreenReport(),
       start: startReport(),
+      cutShort: moments.told,
     }),
     where: () => {
       const at = onFoot ? player.position : car.position;
@@ -12049,7 +12053,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     snapshot: () => (!arrivalDone ? arrival : titleAhead || frontDoor.inTitle ? null : crossing.snapshot()),
     save: () => flushStorySave(),
   };
-  onGpuLost = (why) => (host.picture.lost(), recoverFromGpuLoss(why, {
+  onGpuLost = (why) => (moments.lost(why), host.picture.lost(), recoverFromGpuLoss(why, {
     loop, pipeline, ...kept,
     cover: () => (document.querySelectorAll('.curbside-fatal').forEach((e) => e.remove()), loader.show('renderer')),
     reload: () => location.reload(),
@@ -12137,11 +12141,13 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
           const ready = step();
           if (ready) await host.wait(ready);
           await rest('tree pictures');
+          await host.wait(pipeline.graphicsCaughtUp());
         }
         for (const step of reactGround.prepareSteps(pipeline.renderer)) {
           const ready = step();
           if (ready) await host.wait(ready);
           await rest('ground tracks');
+          await host.wait(pipeline.graphicsCaughtUp());
         }
         // Phase 6: the see-through cut in the City's buildings and Northridge's crowns, before they compile.
         await inSteps(applySeeThroughSteps(currentMapId, [city.group, ...(cityNeon ? [cityNeon.group] : []), ...(searchlightHousings ? [searchlightHousings] : []), ...scene.children.filter((c) => c.name === 'curbside-visual-parity' || c.name === 'curbside-city-look' || c.name === 'curbside-foliage')]), rest);
@@ -12178,6 +12184,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         skyFog.color.setRGB(sky.skyState.fogColor[0], sky.skyState.fogColor[1], sky.skyState.fogColor[2], THREE.SRGBColorSpace);
         await host.wait(sky3d.prepare(pipeline.tier, camera, sky, islandSky, skyFog, stormSky, currentMapId, clock.hour, weather.rainIntensity, weather.snowIntensity, curbsideWeather.mode, worldLight.cityGlow.value as number, sky.skyState.lightDir, () => host.breathe()));
         curbsideSea?.setSkyCloudWeight(sky3d.isActive ? 1 : 0);
+        await host.wait(pipeline.graphicsCaughtUp());
         if (firstPrewarm && sky3d.isActive) timer.lap('sky3d prepare');
         loadProgress.begin('shaders');
         await host.breathe();

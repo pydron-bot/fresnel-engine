@@ -52,7 +52,7 @@ export class EnvironmentBake {
   private busy = false;
 
   /** `idle` resolves when the GPU is through with what it was given ({@link turn}). */
-  constructor(private readonly renderer: THREE.WebGPURenderer, private readonly idle: (r: THREE.WebGPURenderer) => Promise<void> = gpuIdle, private readonly size = SIZE) {
+  constructor(private readonly renderer: THREE.WebGPURenderer, private readonly idle: (r: THREE.WebGPURenderer) => Promise<void> = gpuIdle) {
     this.pmrem = new THREE.PMREMGenerator(renderer);
   }
 
@@ -64,7 +64,7 @@ export class EnvironmentBake {
   /** A target of the size and kind the steps draw into. */
   allocate(): THREE.RenderTarget {
     const p = this.pmrem as unknown as Passes & { _allocateTarget(depth?: boolean): THREE.RenderTarget };
-    p._setSize(this.size);
+    p._setSize(SIZE);
     return typeof p._init === 'function'
       ? p._allocateTarget(true)
       : p._allocateTarget();
@@ -80,7 +80,7 @@ export class EnvironmentBake {
   /** Begin again with `scene` as it is now: {@link step} does the work. */
   start(scene: THREE.Scene, into = this.target): void {
     const p = this.pmrem as unknown as Passes;
-    p._setSize(this.size);
+    p._setSize(SIZE);
     const target = (this.target = into ?? this.allocate());
     if (typeof p._init !== 'function') {
       // r187+ rebuilt PMREMGenerator onto native CubeRenderTargets without `_init` / `_lodMeshes`, and
@@ -114,7 +114,7 @@ export class EnvironmentBake {
         return;
       }
       this.left = [() => {
-        this.pmrem.fromScene(scene, 0, NEAR, FAR, { size: this.size });
+        this.pmrem.fromScene(scene, 0, NEAR, FAR, { size: SIZE });
       }];
       return;
     }
