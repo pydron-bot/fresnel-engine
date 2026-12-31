@@ -132,7 +132,13 @@ export async function onebyone(browser, base) {
         to = route[i];
       let peak,
         samples = 0,
-        replacing = 0;
+        replacing = 0,
+        both = 0;
+      // The town that is left has to go before the next one is there, not with the last line of what brought it.
+      await page.evaluate(() => {
+        const { city, scene } = window.curbsideDemo;
+        window.__left = [new WeakRef(city), new WeakRef(scene)];
+      });
       await leave(page, to);
       await until(
         'arrival in ' + to,
@@ -141,8 +147,11 @@ export async function onebyone(browser, base) {
           assert.ok(!s.next, 'Two towns on a phone');
           assert.equal(navigations, 0, 'A page reload masked the replacement');
           assert.deepEqual(errors, []);
-          if (s.switching && s.path === to) replacing++;
           const reading = await sample(cdp);
+          if (s.switching && s.path === to) {
+            replacing++;
+            both = (await page.evaluate(() => window.__left.some((ref) => ref.deref()))) ? both + 1 : 0;
+          }
           if (process.env.TRACE_ROAD) print((s.switching ? 'changing' : 'driving') + ' ' + s.path, reading);
           samples++;
           if (!peak || reading.total > peak.total) peak = reading;
@@ -175,6 +184,7 @@ export async function onebyone(browser, base) {
         peak,
       );
       assert.ok(replacing > 0, 'Missed replacement');
+      assert.equal(both, 0, from + ' was still in memory when ' + to + ' was ready');
       assert.ok(
         ratio < 1.15,
         from + ' to ' + to + ' peak reached ' + (ratio * 100).toFixed(2) + '% of larger town',

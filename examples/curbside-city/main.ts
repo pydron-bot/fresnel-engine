@@ -17,7 +17,7 @@
  * and the next one boots under the crossing's solid mist or the passage.
  */
 import * as THREE from 'three/webgpu';
-import { FramePacer, bindTapListeners, retryFetch, yieldToPaint } from '../../src/index';
+import { FramePacer, MenuNav, bindTapListeners, retryFetch, yieldToPaint } from '../../src/index';
 import { GamePipeline, holdShaderCaches, tierFromUrlOrDevice, type FreedWorld } from '../../src/webgpu';
 import { bootCurbside, type CurbsideHost, type CurbsidePipelineOptions, type CurbsideSession } from './game';
 import { weatherPixelRatioCaps } from './roadmapWeather';
@@ -247,30 +247,14 @@ async function switchMap(to: string, how: 'crossing' | 'switch'): Promise<void> 
   await roadShaders?.hold();
   try {
     if (ahead.place && ahead.place.map !== to) ahead.letGo(true);
-    let covered = false;
+    const cover = how === 'switch' ? coverTown(to) : null;
     if (how === 'switch') {
-      // Once it covers the town, the town stops: all the time goes to the next one.
-      const { session } = now;
-      session.hush();
-      services.radio.brace();
-      scope.outside(() => {
-        passage.open(to);
-        setTimeout(() => {
-          if (!switching) return;
-          session.halt();
-          covered = true;
-          ahead.place?.alone();
-        }, COVERED_MS);
-      });
-    }
-    if (how === 'switch') {
-      // (A picture quality chosen just before is still on its way to the pipeline, which the next town's is made from.)
-      await now.session.levelSet();
+      await levelSet();
       await ahead.cleared();
     }
     if (how === 'switch' && (ahead.place || ahead.can(to))) {
       const place = ahead.place ?? ahead.begin(to, false);
-      if (covered) place.alone();
+      if (cover?.done) place.alone();
       else place.hurry('now');
       scope.outside(() => passage.follow(() => place.progress));
       await place.done;
@@ -288,11 +272,47 @@ async function switchMap(to: string, how: 'crossing' | 'switch'): Promise<void> 
   }
 }
 
-/** The old way: the running map goes first, then the next one boots in its place. */
-async function replace(to: string, how: 'crossing' | 'switch'): Promise<void> {
-  // (Not a `const`: whatever still names it while the next map boots keeps the whole old one in memory beside it.)
-  let old: Running | null = now!;
-  let pipeline: GamePipeline | null = old.pipeline;
+/** The passage goes over the town. Once it covers it, the town stops: all the time goes to the next one. */
+function coverTown(to: string): { done: boolean } {
+  const cover = { done: false };
+  const { session } = now!;
+  session.hush();
+  services.radio.brace();
+  scope.outside(() => {
+    passage.open(to);
+    setTimeout(() => {
+      if (!switching) return;
+      session.halt();
+      cover.done = true;
+      ahead.place?.alone();
+    }, COVERED_MS);
+  });
+  return cover;
+}
+
+/** A picture quality chosen just before is still on its way to the pipeline, which the next town's is made from. */
+async function levelSet(): Promise<void> {
+  await now!.session.levelSet();
+}
+
+/** What a town leaves to the next one in its place. */
+interface Left {
+  /** Whoever makes the next town's pipeline from it takes it out of here. */
+  last: { pipeline: GamePipeline | null };
+  timer: BootTimer;
+  hold: ReturnType<typeof holdShaderCaches>;
+  phone: boolean;
+}
+
+/**
+ * The running map goes, all of it, before the next one boots in its place ({@link replace}).
+ *
+ * A function of its own, for memory: an async function that waits keeps every local it ever had, also those it is done
+ * with. Whoever waits for the next map must never have named anything of this one, or the phone holds both.
+ */
+async function leaveTown(to: string, how: 'crossing' | 'switch'): Promise<Left> {
+  const old = now!;
+  const { pipeline } = old;
   const timer = new BootTimer(to, how);
   old.session.halt();
   old.session.store();
@@ -325,26 +345,29 @@ async function replace(to: string, how: 'crossing' | 'switch'): Promise<void> {
   const freed = pipeline.retire([oldScene]);
   const droppedBytes = pipeline.tier === 'phone' ? releaseDeadSceneCpuArrays(oldScene) : 0;
   first = {};
-  // Nothing here names it any more, so that its shapes and pictures can go before the next map's come.
-  old = now = null;
+  MenuNav.feedback = null;
+  now = null;
   for (const probe of ['curbsideDemo', '__fresnel']) delete (window as unknown as Record<string, unknown>)[probe];
   timer.lap('teardown: free old world');
-  if (pipeline.tier === 'phone') {
-    await yieldToPaint();
-    await new Promise<void>((r) => setTimeout(r, 80));
-  }
   console.info(
     `[Curbside] to ${to} in this page: ${took.listeners} listeners, ${took.timers} timers, ${took.audio} audio off; ` +
       `${freed.renderObjects} render objects, ${freed.geometries} geometries, ${freed.textures} textures, ` +
       `${freed.renderTargets} render targets freed (${(droppedBytes / 1048576).toFixed(1)} MB cpu arrays dropped); ${hold.held} compiled kept`,
   );
+  return { last: { pipeline }, timer, hold, phone: pipeline.tier === 'phone' };
+}
 
+/** The old way: the running map goes first, then the next one boots in its place. */
+async function replace(to: string, how: 'crossing' | 'switch'): Promise<void> {
+  const { last, timer, hold, phone } = await leaveTown(to, how);
+  if (phone) {
+    // Its shapes and pictures go before the next map's come.
+    await yieldToPaint();
+    await new Promise<void>((r) => setTimeout(r, 80));
+  }
   scope.open();
   try {
-    // (Handed over, not kept: `bootHere` lets go of it as soon as the next one's is made from it.)
-    const booted = bootHere(to, { pipeline }, timer);
-    pipeline = null;
-    await booted;
+    await bootHere(to, last, timer);
   } catch (e) {
     // Couldn't come up in this page: a reload (the URL says the new map; a crossing's hand-off is waiting).
     console.error(e);
