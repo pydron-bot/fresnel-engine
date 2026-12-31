@@ -479,11 +479,13 @@ function twinKey(r: RenderObject, isWebGPU: boolean, shape: string | null, strip
   // The nodes of a material that says its shape (via `declareTwinShape` or `shaderfx`) are left to that.
   // (three keys them by what they are, not what they write.)
   const hasFx = !Array.isArray(material) && (fxOf(material)?.features().length ?? 0) > 0;
-  const swapped = shape !== null && (hasTwinShape(material) || hasFx) ? (material as { customProgramCacheKey?: () => string }) : null;
+  const isShadow = shape !== null && (shape.startsWith('shadow|') || shape.startsWith('shadow-whole|'));
+  // `ShadowMaterial` is `scene.overrideMaterial`, so r188 returns a fresh `NodeMaterial<hash>` from
+  // `customProgramCacheKey()`; `shape` already encodes its `(colorNode, depthNode, positionNode)` identity.
+  const swapped = shape !== null && (hasTwinShape(material) || hasFx || isShadow) ? (material as { customProgramCacheKey?: () => string }) : null;
   const geom = r.geometry ?? object.geometry;
   const savedIdx = shape !== null && geom?.index ? geom.index : null;
   const attrs = geom?.attributes as Record<string, unknown> | undefined;
-  const isShadow = shape !== null && (shape.startsWith('shadow|') || shape.startsWith('shadow-whole|'));
   const savedReceiveShadow = isShadow ? object.receiveShadow : false;
   const savedUv = stripUv && attrs && 'uv' in attrs ? attrs.uv : undefined;
   const matProps = material as unknown as Record<string, unknown>;
@@ -686,7 +688,18 @@ export function shareInstanceBuilds(renderer: THREE.WebGPURenderer, check?: (our
     const shape = Array.isArray(r.material) ? null : materialShape(r.material, sceneEnv);
     if (!isInst && !eligibleStatic(r, shape)) return original.call(this, r, useAsync);
     if (isInst) freeWithMesh?.(r.object as THREE.InstancedMesh);
-    if (isInst && isWebGPUBackend) stabilizeInstances(r.object as THREE.InstancedMesh);
+    if (isInst && isWebGPUBackend) {
+      const m = (r.object as THREE.InstancedMesh).instanceMatrix as { isStorageInstancedBufferAttribute?: boolean };
+      const wasStorage = m.isStorageInstancedBufferAttribute === true;
+      stabilizeInstances(r.object as THREE.InstancedMesh);
+      if (!wasStorage && m.isStorageInstancedBufferAttribute === true) {
+        const ro = r as RenderObject & { initialCacheKey?: number };
+        if (typeof ro.initialCacheKey === 'number') {
+          ro.initialCacheKey = r.getCacheKey();
+          if (this.nodeBuilderCache.has(ro.initialCacheKey)) return original.call(this, r, useAsync);
+        }
+      }
+    }
     const key = twinKey(r, !!isWebGPUBackend, shape, false, sceneEnv);
     const geom = r.geometry ?? r.object.geometry;
     const hasUv = !!geom?.attributes?.uv;

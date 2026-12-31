@@ -7,6 +7,7 @@ import { installStableShaderCode, stabilizeInstances } from '../src/webgpu/core/
 import { installSsrProgramCacheKey } from '../src/webgpu/post/post';
 import { installPrePassSlim } from '../src/webgpu/post/prePassSlim';
 import { declareTwinShape } from '../src/webgpu/core/twinShape';
+import { installShadowCuts, NO_CUT, setShadowCut } from '../src/webgpu/core/shadowCut';
 import { addSeeThrough, createSeeThroughUniforms } from '../src/render/seeThrough';
 import { finishCar } from '../src/assets/carFinish';
 import { CarPartMaterial } from '../src/assets/carShading';
@@ -758,4 +759,79 @@ describe('shareInstanceBuilds', () => {
       expect(r.saved()).toBe(4);
     });
   }
+
+  it('wgsl: refreshes stale initialCacheKey after stabilizeInstances and hits nodeBuilderCache', () => {
+    const data = new WeakMap<object, any>();
+    const cache = new Map<number, BuiltState>();
+    const cachedState = new State('v', 'f', '', [], [], [], [], [], {}, false, []) as unknown as BuiltState;
+    const origGetForRender = vi.fn((r: any) => {
+      const s = cache.get(r.initialCacheKey);
+      if (s) {
+        s.usedTimes++;
+        data.get(r).nodeBuilderState = s;
+        return s;
+      }
+      throw new Error(`missed cache key ${r.initialCacheKey}`);
+    });
+    const nodes: any = {
+      nodeBuilderCache: cache,
+      get: (o: object) => data.get(o) ?? data.set(o, {}).get(o),
+      getForRenderCacheKey: (r: any) => r.initialCacheKey,
+      getForRender: origGetForRender,
+    };
+    const saved = shareInstanceBuilds({ _nodes: nodes, backend: { isWebGPUBackend: true } } as never);
+    const m = fresh(5);
+    const keyOf = (obj: THREE.InstancedMesh) => ((obj.instanceMatrix as any).isStorageInstancedBufferAttribute ? 200 : 100);
+    // Simulate a RenderObject constructed before stabilizeInstances flipped instanceMatrix to storage.
+    const ro = { object: m, material, initialCacheKey: keyOf(m), getCacheKey: () => keyOf(m) };
+    cache.set(200, cachedState);
+    expect(nodes.getForRender(ro)).toBe(cachedState);
+    expect(ro.initialCacheKey).toBe(200);
+    expect(origGetForRender).toHaveBeenCalledTimes(1);
+    expect(saved()).toBe(0);
+  });
+
+  it('wgsl: shares shadow-whole builds across ShadowMaterials with distinct r188 customProgramCacheKey', () => {
+    const src = new THREE.MeshStandardNodeMaterial();
+    setShadowCut(src, NO_CUT);
+    const shadow = { colorNode: vec3(0, 0, 0) as any, depthNode: null, positionNode: null };
+    const r = { _getShadowNodes: (_m: THREE.Material) => shadow };
+    installShadowCuts(r as unknown as THREE.WebGPURenderer);
+    const wholeColor = r._getShadowNodes(src).colorNode;
+    const mkShadow = (tag: string) => Object.assign(new THREE.NodeMaterial(), {
+      isShadowPassMaterial: true,
+      colorNode: wholeColor,
+      depthNode: null,
+      positionNode: null,
+      customProgramCacheKey: () => `NodeMaterial<${tag}>`,
+    });
+    const data = new WeakMap<object, any>();
+    let builds = 0;
+    const nodes: any = {
+      nodeBuilderCache: new Map(),
+      get: (o: object) => data.get(o) ?? data.set(o, {}).get(o),
+      getForRenderCacheKey: (ro: any) => ro.getCacheKey(),
+      _createNodeBuilderState: (b: any) => new State(b.vertexShader, b.fragmentShader, '', b.getAttributesArray(), b.getBindings(), b.updateNodes, b.updateBeforeNodes, b.updateAfterNodes, {}, false, []),
+      getForRender(ro: any) {
+        const key = this.getForRenderCacheKey(ro);
+        let state = this.nodeBuilderCache.get(key);
+        if (!state) {
+          builds++;
+          state = new State('v', 'f', '', [], [], [], [], [], {}, false, []) as unknown as BuiltState;
+          this.nodeBuilderCache.set(key, state);
+        }
+        state.usedTimes++;
+        return (this.get(ro).nodeBuilderState = state);
+      },
+    };
+    const saved = shareInstanceBuilds({ _nodes: nodes, backend: { isWebGPUBackend: true } } as never);
+    const drawShadow = (obj: THREE.Mesh, mat: THREE.Material) =>
+      nodes.getForRender({ object: obj, material: mat, geometry: obj.geometry, getCacheKey: () => `shadow ${mat.customProgramCacheKey()} ${obj.receiveShadow}` });
+    const a = new THREE.Mesh(geometry, mkShadow('aaa'));
+    const b = new THREE.Mesh(geometry, mkShadow('bbb'));
+    drawShadow(a, a.material as THREE.Material);
+    drawShadow(b, b.material as THREE.Material);
+    expect(builds).toBe(1);
+    expect(saved()).toBe(1);
+  });
 });
