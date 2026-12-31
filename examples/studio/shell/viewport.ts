@@ -728,6 +728,22 @@ export async function viewport(
       renderer,
       canvas,
       camera,
+      // Snapshot the actual edit lighting, including evening and storm changes.
+      compareLight() {
+        const sky = scene.background, fog = scene.fog;
+        const lights = scene.children.filter((o): o is T.Light => o instanceof T.Light)
+          .map((l) => [l, l.intensity] as const);
+        return (mode: 'Scene' | 'Noon' | 'Night') => {
+          const reset = mode === 'Scene', dark = mode === 'Night';
+          scene.background = reset ? sky : new T.Color(dark ? '#121c34' : '#b4d5e7');
+          scene.fog = reset ? fog : null;
+          for (const [l, value] of lights) {
+            const sun = l instanceof T.DirectionalLight;
+            l.intensity = reset ? value : dark ? (sun ? 0.08 : 0.18) : (sun ? 2.4 : 1.65);
+          }
+          invalidate();
+        };
+      },
       items: () => view.surfaceItems().filter(({node}) => !(node as Item).visualOf),
       terrain: () => view.terrainMeshes(),
       show: highlight,

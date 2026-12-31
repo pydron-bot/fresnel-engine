@@ -248,3 +248,24 @@
 .finishes .stackLayer { border-top:1px solid #465668; padding-top:10px; display:grid; gap:7px; }
 .finishes .stackLayer strong { color:var(--accent); flex:0 0 auto; }
 .finishes .stackLayer canvas { width:min(100%,220px); height:auto; touch-action:none; justify-self:center; image-rendering:pixelated; border:1px solid #456477; }
+.finishes .rimLight[open] > :not(summary) + * {
+  margin-top: 8px;
+}
+.finishes .rimLight[open] {
+  padding: 0 10px 10px;
+  border: 1px solid var(--accent);
+  border-radius: 10px;
+}
+.finishes .rimLight section {
+  display: flex;
+  gap: 8px;
+}
+.finishes .rimLight section > * {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+}
+.finishes .rimLight button[aria-pressed='true'] {
+  border-color: var(--accent);
+  color: var(--accent);
+}

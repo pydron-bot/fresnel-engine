@@ -1,3 +1,4 @@
+import { rimPanel } from './rimPanel';
 import { editStack } from './editStack';
 import { bakeSurface } from './bakeSurface';
 import * as T from 'three/webgpu';
@@ -89,6 +90,7 @@ export async function finishShelf(p: GameProject, view: Awaited<ReturnType<typeo
     sheet.querySelector('.weather')!.append(label);
   }
   const panel = sheet.querySelector<HTMLElement>('.textureEditor')!;
+  const compareLight = view.surface.compareLight();
   let timer: number | undefined;
   function editMode(open: boolean) {
     get('shelf').hidden = panel.hidden = !open;
@@ -97,6 +99,7 @@ export async function finishShelf(p: GameProject, view: Awaited<ReturnType<typeo
     weather.hidden = false;
     panel.ondrop = panel.ondragover = null;
     if (!open) {
+      compareLight('Scene');
       panel.removeAttribute('aria-busy');
       panel.replaceChildren();
       get('shelf').disabled = false;
@@ -153,13 +156,27 @@ export async function finishShelf(p: GameProject, view: Awaited<ReturnType<typeo
   const modify = (coat: Coat) => {
     editMode(true);
     show(coat);
-    editFinish(panel, selected!, (copy) => {
+    const draft = selected!;
+    editFinish(panel, draft, (copy) => {
       // Keep the final values even if Apply beats the next debounced preview.
       copy.layers = selected!.layers;
       selected = copy;
       clearTimeout(timer);
       timer = window.setTimeout(() => show(copy), 120);
     });
+    panel.prepend(rimPanel(draft.rim, (rim) => {
+      const toggle = !!draft.rim !== !!rim;
+      draft.layers = selected!.layers;
+      if (rim) draft.rim = rim;
+      else delete draft.rim;
+      selected = draft;
+      if (toggle) {
+        show(draft);
+      } else {
+        outputs?.(part.value, draft.layers, rim);
+        view.invalidate();
+      }
+    }, compareLight));
   };
   get('stack').onclick = () => {
     editMode(true);
@@ -301,6 +318,7 @@ export async function finishShelf(p: GameProject, view: Awaited<ReturnType<typeo
   show(pick());
   await new Promise<void>((resolve) => (sheet.onclose = () => resolve()));
   clearTimeout(timer);
+  compareLight('Scene');
   panel.replaceChildren();
   revert();
   sheet.remove();
