@@ -180,6 +180,8 @@ export async function createGpuRenderer(opts: GpuRendererOptions = {}): Promise<
   if (opts.mergeUniformUploads !== false) installUniformUploadMerge(renderer.backend);
   // Vertex and instance buffers: only those that changed (`attributeUploads.ts`).
   if (opts.skipUnchangedAttributes !== false) installAttributeUploadSkip(renderer.backend);
+  // Its statistics hold every scene that made something on the GPU (`gpuLeaks.ts`).
+  if (opts.leakWorkarounds !== false) installGpuLeakWorkarounds(renderer);
   // What three makes anew for every object drawn (`quietFrames.ts`).
   installQuietFrames(renderer);
   // The table every standard material is lit through: read back once sent (`dfgGuard.ts`).

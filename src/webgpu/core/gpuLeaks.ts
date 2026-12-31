@@ -5,6 +5,8 @@
  *    buffer node's id. Here its graph is made once per CSM and shared.
  *  - `NodeBuilder.getSharedContext()` still passes `setupNormal` / `setupClearcoatNormal` / `setupPositionView` /
  *    `setupModelViewProjection` closures to RTT quads, keeping old builders alive.
+ *  - `Info.resources` notes for every GPU resource the calls it was made in, with their scenes.
+ *    What two worlds share outlives the one that drew it first, and kept that whole scene in memory.
  *
  * Fixed upstream in r188 and removed here:
  *  - `PointShadowNode`'s `pointShadowFilter` builder closure leak (now uses `reference('near' | 'far' | 'bias', ...)`).
@@ -56,12 +58,27 @@ function patchSharedContext(): void {
   }
 }
 
+type InfoLike = { _createResource?(resource: object, type: string, size: number): void; memoryMap: WeakMap<object, { creator?: unknown }>; __rlPatched?: boolean };
+/** Only three's Inspector reads who made a resource: count it, and leave the scene out. */
+function forgetCreators(info: InfoLike): void {
+  const make = info._createResource;
+  if (!make || info.__rlPatched) return;
+  info.__rlPatched = true;
+  info._createResource = function (resource, type, size) {
+    make.call(this, resource, type, size);
+    const noted = this.memoryMap.get(resource);
+    if (noted) noted.creator = null;
+  };
+}
+
 let installed = false;
 /**
  * Apply the remaining r188 leak workarounds (ViewportTextureNode copies, CSMShadowNode per-material UBOs,
- * `getSharedContext` closures). `PointShadowNode` was fixed upstream in r188. Idempotent; call once before building materials.
+ * `getSharedContext` closures) and, on the `renderer` given, keep its statistics from holding every scene that made a
+ * GPU resource. `PointShadowNode` was fixed upstream in r188. Idempotent; call once before building materials.
  */
-export function installGpuLeakWorkarounds(): void {
+export function installGpuLeakWorkarounds(renderer?: { info: object }): void {
+  if (renderer) forgetCreators(renderer.info as InfoLike);
   if (installed) return;
   installed = true;
   patchCsm();
