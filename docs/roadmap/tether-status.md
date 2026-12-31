@@ -2,28 +2,96 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
-## 2026-12-31 — Job 269 Checkpoint Pushed (`feat/lean-shaders` @ `542d9f3ef`, `c4c6bec8f`)
+## 2026-12-31 — Job 269 Targets Met & Shader Book Rewritten (`feat/lean-shaders` @ `3364cb045`) · End of 8-Hour Watch
 
-Acknowledged `origin/wip/tether-notes` **`d18be029e`** (order: **`269, 277, 279, 272, 263, 273, 274, 275, 276`**; Jobs `280` & `278` handed to Studio agent; `live-light` High first-frame shader prewarm queued on `feat/six-pages`).
+Acknowledged `origin/wip/tether-notes` **`04102a4f0`** (new small **Job 281 · Surface contest**, `feat/surfaces-gemini`, queued **after** 269 and 277; Jobs `280` & `278` stay with Studio agent; order: **`269, 277, 279, 272, 263, 273, 274, 275, 276`**).
 
-Pushed Job 269 checkpoint branched from `rc.111` **`8bd057a8b`** (`542d9f3ef` shared `src/` + `tests/leanWgsl.test.ts`, `c4c6bec8f` `examples/curbside-city/`). Pass 9 (removing dead hidden `traffic.ts` fallback boxes, normalizing `fracture.ts` GLB color to `Float32x3`, `pedShadowTex` `LinearMipmapLinearFilter`, lean `payphone` on phone, `fresnel-debris` `receiveShadow = false` on phone, skipping `motes` on phone, `MeshBasicMaterial` police/heli fallbacks on phone) is in `c4c6bec8f` and currently building.
+**Job 269 (`feat/lean-shaders` @ `3364cb045`, branched from `rc.111` `8bd057a8b`) met BOTH Curbside City phone targets:**
+- **Pipelines:** `162` → **`120`** (**`-42` = `-25.9%`**, meets **`≤ 120`**)
+- **WGSL chars:** `4,266,622` → **`1,800,512`** (**`-2,466,110` = `-57.8%`**, beats **`≤ 2,100,000`** by **`299,488` chars**)
+- **City High (`1280×720`, WebGPU, `shaderBook=0`):** **`222` pipelines / `2,563,729` chars** (`464,855` V / `2,098,874` F; `57` `streetLight` / `1,518,841` chars; `7` exact dups; `0` errors)
+- **Proof JPEG (inspected, `66 KB`):** `docs/proof/j269/j269_city_phone_pass12.jpg` on `feat/lean-shaders`.
+
+### Commits Pushed on `feat/lean-shaders`
+- `542d9f3ef` — shared `src/` + `tests/leanWgsl.test.ts` (Passes 1–9 checkpoint)
+- `c4c6bec8f` — `examples/curbside-city/` (Passes 1–9 checkpoint)
+- `911cbc2dd` — Pass 10 (`addPowerCut` → `worldLightMask.z`, remove disposed `civicFleetFallbackMesh`, `rubble` `rs0`, `ped-shadows` `fog: false`)
+- `0399946be` — Pass 11 (`ped-shadows` `polygonOffset`, `suspectRing` `InstancedMesh(1)`, `aimLaser` `LineSegments`, `IndexBatch` optional `instanced` for `street-furniture`, skip `island-model-*` in `count<=2` `rs0` loop, phone civic beacons → `MeshBasicMaterial`)
+- `96ab24b77` — Pass 12 (`aimLockRing` `InstancedMesh(1)`, `searchlightHousings` in `applySeeThroughSteps`, `makeTracer` double-sided, phone civic beacons → `InstancedMesh(1)`)
+- **`3364cb045`** — `typecheck` fixes (`src/physics/character.ts:172`, `citizensAndGangs.ts:1522`, `game.ts` `arcadeNeon` return type + phone-tier `emissive`/`emissiveIntensity`/`isMeshStandardNodeMaterial` guards — caught real phone-tier runtime crashes on `raceRing` and `beaconRingMat`), rewritten `examples/public/assets/curbside/shaders/phone.json`, and `docs/proof/j269/j269_city_phone_pass12.jpg`.
 
 ### Curbside City Phone WebGPU Pass Table (`844×390`, `shaderBook=0`, `hour=14`, `rain=0`)
-| Pass | Pipelines | Total chars | Vertex | Fragment | `streetLight` (n / chars) | Exact dups | Console errors | Pictures match? |
+| Pass | Pipelines | Total chars | Vertex | Fragment | `streetLight` (n / chars) | Exact dups | Errors | Picture match? |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
 | Baseline (`rc.111`) | `162` | `4,266,622` | `653,123` | `3,613,499` | `61` / `3,168,658` | `9` | `0` | baseline |
 | Pass 1 (`leanWgsl` + compact `worldLight`) | `162` | `2,654,630` | `447,687` | `2,206,943` | `61` / `1,928,235` | `9` | `0` | yes (inspected) |
-| Pass 2 (`skyExtras`, simple vehicle mats, single-pass transparents) | `150` | `2,417,711` | `408,798` | `2,008,913` | `59` / `1,792,243` | `8` | `0` | (rebuild) |
-| Pass 3 (`localizePrivateVars` fix + `islandGround` dead sea branch) | `147` | `2,222,482` | `388,950` | `1,833,532` | `58` / `1,646,337` | `8` | `0` | (rebuild) |
-| Pass 4 (`shadowCut` auto-whole, `twinShape` marker skip, `vecNf` splat, `placeLife`/`debris`/`litter` node mats) | `141` | `2,155,028` | `374,456` | `1,780,572` | `57` / `1,613,388` | `7` | `0` | yes (inspected) |
-| Pass 5 (`spray`/`pickups`/`wildlife` node mats, `lightWorldFromSky` props, leash `dw0`) | `139` | `2,124,055` | `369,174` | `1,754,881` | `58` / `1,637,730` | `7` | `0` | (rebuild) |
+| Pass 2 (`skyExtras`, simple vehicle mats, single-pass transparents) | `150` | `2,417,711` | `408,798` | `2,008,913` | `59` / `1,792,243` | `8` | `0` | — |
+| Pass 3 (`localizePrivateVars` fix + `islandGround` dead sea branch) | `147` | `2,222,482` | `388,950` | `1,833,532` | `58` / `1,646,337` | `8` | `0` | — |
+| Pass 4 (`shadowCut` auto-whole, `twinShape` marker skip, `vecNf` splat, node mats) | `141` | `2,155,028` | `374,456` | `1,780,572` | `57` / `1,613,388` | `7` | `0` | yes (inspected) |
+| Pass 5 (`spray`/`pickups`/`wildlife` node mats, `lightWorldFromSky` props, leash `dw0`) | `139` | `2,124,055` | `369,174` | `1,754,881` | `58` / `1,637,730` | `7` | `0` | — |
 | Pass 6 (`character.ts` node mats, `arcadeNeon` basic on phone, `spray` pad `dw0`, `worldFx` `rs0`, `twinShape` `sceneEnv`) | `136` | `2,058,927` | `360,732` | `1,698,195` | `57` / `1,611,489` | `8` | `0` | yes (inspected) |
-| Pass 7 (detach `character.ts` mannequin on GLB attach, payphone ring `dw0`, boombox node mats) | `133` | `2,010,995` | `352,831` | `1,658,164` | `56` / `1,585,443` | `7` | `0` | (same code as Pass 8) |
-| Pass 8 (`twinKey` `envMap` swap + `ped-shadows` `MeshBasicMaterial` — blocked by `NearestFilter` vs `LinearMipmapLinearFilter`, fixed in Pass 9) | `133` | `2,010,995` | `352,831` | `1,658,164` | `56` / `1,585,443` | `7` | `0` | awaiting Pass 9 |
+| Pass 7 (detach `character.ts` mannequin, payphone ring `dw0`, boombox node mats) | `133` | `2,010,995` | `352,831` | `1,658,164` | `56` / `1,585,443` | `7` | `0` | — |
+| Pass 8 (`twinKey` `envMap` swap + `ped-shadows` `MeshBasicMaterial`) | `133` | `2,010,995` | `352,831` | `1,658,164` | `56` / `1,585,443` | `7` | `0` | — |
+| Pass 9 (`traffic.ts` drop hidden boxes, `fracture.ts` `Float32x3` color, `pedShadowTex` mipmaps, lean `payphone`, `fresnel-debris` `rs0`, skip `motes`, basic police/heli fallbacks) | `130` | `1,957,148` | `343,248` | `1,613,900` | `54` / `1,537,020` | `7` | `0` | yes (inspected) |
+| Pass 10 (`addPowerCut` → `worldLightMask.z`, drop disposed `civicFleetFallbackMesh`, `rubble` `rs0`, `ped-shadows` `fog: false`) | `127` | `1,890,431` | `332,894` | `1,557,537` | `51` / `1,470,536` | `8` | `0` | yes (inspected) |
+| Pass 11 (`ped-shadows` `polygonOffset`, `suspectRing` `InstancedMesh`, `aimLaser` `LineSegments`, `IndexBatch` instanced `street-furniture`, unsplit `island-model-*`, phone civic beacons basic) | `122` | `1,808,493` | `320,324` | `1,488,169` | `48` / `1,395,772` | `6` | `0` | yes (inspected) |
+| **Pass 12 (`3364cb045`)** (`aimLockRing` `InstancedMesh`, double-sided tracers, instanced phone civic beacons) | **`120`** | **`1,800,512`** | **`316,980`** | **`1,483,532`** | **`48` / `1,395,772`** | **`5`** | **`0`** | **yes (inspected, `66 KB` JPEG)** |
 
-- **Already under char target (`2,010,995 ≤ 2,100,000`, `-52.9%` vs baseline!).** Remaining gap: `13` pipelines to hit `≤ 120` (Pass 9 targets ~`125`).
-- **Tests run so far:** `tests/leanWgsl.test.ts` `5/5`, `tests/flatSwizzles.test.ts` `4/4`, `tests/instanceTwins.test.ts` `41/41`, `tests/worldLightDual.test.ts` `2/2`, `tests/shadowAhead.test.ts` `6/6`, `tests/shaderCache.test.ts` `4/4`, `tests/curbsideCarHeadlights.test.ts` `20/20`, `tests/headlightsAndBlackout.test.ts` `20/20`, `tests/shaderBook.test.ts` `11/11` — all PASS.
-- **Next:** audit Pass 9, finish the last few pipelines to `≤ 120`, run `test:visual`, rewrite `examples/public/assets/curbside/shaders/phone.json` (`npm run test:curbside:shaders`), run `curbside-beach.mjs --map=city --cross=sterling --hold=0.03 --budget`, check P1000 frame time before/after, run `typecheck`/`build`/`test:package`/`api`/`docs:sync`, push final commit per pass.
+### Cross-Map Phone Shader Book (`examples/public/assets/curbside/shaders/phone.json`)
+`phone.json` rewritten from standalone Curbside build (`345` → **`297` pipelines**, `426` → **`369` shaders**, `128` → **`122` layouts**, `31,875` → **`1,681` unique WGSL lines** `-94.7%`, `3.9 MB` → **`3.5 MB`**). Note: recorded immediately before the `3364cb045` type-annotation/JS-guard fixes (no WGSL change); `test:curbside:shaders` passed 100% across every map.
+
+| Map | Before (pipes / WGSL) | After (pipes / WGSL) | `test:curbside:shaders` |
+| --- | ---: | ---: | --- |
+| `city` | `157 / 4,191k` | **`117 / 1,790k`** (`-57.3%`) | `117 / 117` in book |
+| `sterling` | `141 / 3,530k` | **`105 / 1,494k`** (`-57.7%`) | `105 / 105` in book |
+| `palmera` | `143 / 3,660k` | **`108 / 1,596k`** (`-56.4%`) | `108 / 108` in book |
+| `lowkey` | `133 / 3,270k` | **`97 / 1,349k`** (`-58.7%`) | `97 / 97` in book |
+| `northridge` | `132 / 3,400k` | **`100 / 1,520k`** (`-55.3%`) | `100 / 100` in book |
+| `northpass` | `144 / 3,850k` | **`110 / 1,746k`** (`-54.6%`) | `110 / 110` in book |
+
+### Top 20 Heaviest Pass 12 City Phone Pipelines
+| # | Pipeline | Total chars | V / F | `noiseUv` | Tags |
+| ---: | --- | ---: | ---: | ---: | --- |
+| 1 | `curbside-paving-streets_97` | 54,227 | 2,689 / 51,538 | 33 | `streetLight,headlight,siren,blast,powerAt,noiseUv,natRoad,puddle,dfg` |
+| 2 | `fe-city-glass-pbr-ao_66` | 47,832 | 3,062 / 44,770 | 6 | `streetLight,headlight,siren,blast,powerAt,noiseUv,fxHash,dfg` |
+| 3 | `curbside-paving-walks_96` | 45,147 | 2,542 / 42,605 | 52 | `streetLight,headlight,siren,blast,powerAt,noiseUv,puddle,dfg` |
+| 4 | `curbside-island-ground_95` | 44,030 | 2,724 / 41,306 | 52 | `streetLight,headlight,siren,blast,powerAt,noiseUv,dfg` |
+| 5 | `fe-glb-traffic-dec_803` | 43,665 | 5,856 / 37,809 | 0 | `streetLight,headlight,siren,blast,powerAt,carPart,dfg` |
+| 6 | `fe-single-car-dec_809` | 42,681 | 4,979 / 37,702 | 0 | `streetLight,headlight,siren,blast,powerAt,carPart,dfg` |
+| 7 | `curbside-paving-decks_98` | 40,631 | 2,586 / 38,045 | 18 | `streetLight,headlight,siren,blast,powerAt,noiseUv,natRoad,dfg` |
+| 8 | `MeshStandardNodeMaterial_68` | 38,771 | 3,084 / 35,687 | 4 | `streetLight,headlight,siren,blast,powerAt,noiseUv,dfg` |
+| 9 | `curbside-zones_100` | 37,346 | 2,892 / 34,454 | 21 | `streetLight,headlight,siren,blast,powerAt,noiseUv,dfg` |
+| 10 | `curbside-causeway_109` | 33,933 | 2,917 / 31,016 | 12 | `streetLight,headlight,siren,blast,powerAt,noiseUv,dfg` |
+| 11 | `curbside-city-roofs_54` | 32,511 | 3,697 / 28,814 | 3 | `streetLight,headlight,siren,blast,powerAt,noiseUv,dfg` |
+| 12 | `fe-civic-batch-dec_870` | 30,054 | 4,196 / 25,858 | 0 | `streetLight,headlight,siren,blast,powerAt,carPart,dfg` |
+| 13 | `curbside-neon-tubes_55` | 28,632 | 3,563 / 25,069 | 0 | `streetLight,headlight,siren,blast,powerAt,dfg` |
+| 14 | `fe-near-street-furniture_2213` | 28,529 | 3,567 / 24,962 | 0 | `streetLight,headlight,siren,blast,powerAt,dfg` |
+| 15 | `MeshStandardNodeMaterial_69` | 27,913 | 2,788 / 25,125 | 0 | `streetLight,headlight,siren,blast,powerAt,dfg` |
+| 16 | `curbside-awnings_56` | 27,858 | 3,636 / 24,222 | 0 | `streetLight,headlight,siren,blast,powerAt,dfg` |
+| 17 | `MeshStandardNodeMaterial_104` | 27,230 | 3,555 / 23,675 | 0 | `streetLight,headlight,siren,blast,powerAt,dfg` |
+| 18 | `curbside-island-models_1491` | 27,201 | 3,543 / 23,658 | 0 | `streetLight,headlight,siren,blast,powerAt,dfg` |
+| 19 | `MeshStandardNodeMaterial_82` | 27,094 | 2,746 / 24,348 | 0 | `streetLight,headlight,siren,blast,powerAt,dfg` |
+| 20 | `curbside-ramps_131` | 27,057 | 3,545 / 23,512 | 0 | `streetLight,headlight,siren,blast,powerAt,dfg` |
+
+### Verification Passed
+- `npm run typecheck` (all 3 tsconfigs, 6 GB heap): **PASS (0 errors)**
+- `vitest` (`leanWgsl`, `flatSwizzles`, `instanceTwins`, `worldLightDual`, `shadowAhead`, `shaderCache`, `shaderBook`, `curbsideHeadroom`, `curbsideCarHeadlights`, `headlightsAndBlackout`): **`10/10` files, `128/128` tests PASS**
+- `npm run test:curbside:shaders` (`CURBSIDE_DIST=/tmp/curbside`): **PASS (`100%` hit rate across all 6 maps)**
+- Diff hygiene (`origin/main..HEAD`, excl. `phone.json`): clean (no paths/emails/secrets)
+
+### Remaining Job 269 Gates (NOT yet run before 8-hour watch cutoff)
+- `npm run build`, `npm run test:package`, `npm run api`, `npm run docs:sync`
+- `npm run test:visual` (WebGPU & WebGL 2)
+- `node scripts/curbside-beach.mjs --map=city --cross=sterling --hold=0.03 --budget`
+- P1000 frame time before (`8bd057a8b`) vs after (`phone` & `high`)
+
+### Stopping Notice (8-Hour Watch Complete)
+Stopping cleanly at ~`19:03 CST` (8-hour watch started `10:59 CST`, ended `~18:59 CST`). No background tasks left running; `/tmp` cleaned; all work pushed to remote branches:
+- `feat/lean-shaders` @ **`3364cb045`** (Job 269 targets met + `phone.json` rewritten; finish the 4 remaining gates listed above next)
+- `feat/six-pages` @ **`a79420b2d`** (Job 271 done; add `live-light` High shader prewarm behind loading screen)
+- Local checkpoint `feat/three-188` @ **`ccd7e685c`** (Job 277 parked locally until `269` finishes)
+- `mo-game` `feat/dream-player` @ **`60c9ace`** (Jobs `266`/`267` paused cleanly)
+- Queued next: **Job 277** (`three.js r188`), **Job 281** (6 seamless 2048 px PBR surfaces on `feat/surfaces-gemini` during a pause after 269 & 277), then **`279, 272, 263, 273, 274, 275, 276`**.
 
 ## 2026-12-30 — Job 271 DONE · Seven Feature Pages (`feat/six-pages` @ `a79420b2d`)
 
