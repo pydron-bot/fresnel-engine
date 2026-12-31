@@ -1202,22 +1202,40 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   const lampField = await inSteps(lampFieldSteps(farLamps, city.bounds.minX, city.bounds.minZ, city.bounds.maxX, city.bounds.maxZ), rest);
   host.whenLive(() => useLampField(lampField));
   await rest('the lamp table');
-  // Swap untextured glowing civic roof beacons to basic material on phone so they share a flat pipeline.
+  // Swap untextured glowing civic roof beacons to instanced basic material on phone so they merge into OPQ basic.
   if (pipeline.tier === 'phone') {
     const swapped = new Map<THREE.Material, THREE.MeshBasicMaterial>();
+    const beaconMeshes: THREE.Mesh[] = [];
     city.group.traverse((o) => {
       const m = o as THREE.Mesh;
       if (!m.isMesh || (m as THREE.InstancedMesh).isInstancedMesh) return;
       const mat = m.material as THREE.MeshStandardNodeMaterial;
       if (mat?.isMeshStandardMaterial && !mat.map && !mat.vertexColors && mat.emissiveIntensity >= 5) {
-        let next = swapped.get(mat);
-        if (!next) {
-          next = new THREE.MeshBasicMaterial({ color: mat.emissive.clone() });
-          swapped.set(mat, next);
-        }
-        m.material = next;
+        beaconMeshes.push(m);
       }
     });
+    const identity = new THREE.Matrix4();
+    for (const m of beaconMeshes) {
+      const mat = m.material as THREE.MeshStandardNodeMaterial;
+      let next = swapped.get(mat);
+      if (!next) {
+        next = new THREE.MeshBasicMaterial({ color: mat.emissive.clone() });
+        swapped.set(mat, next);
+      }
+      if (m.parent) {
+        const inst = new THREE.InstancedMesh(m.geometry, next, 1);
+        inst.setMatrixAt(0, identity);
+        inst.instanceMatrix.needsUpdate = true;
+        inst.position.copy(m.position);
+        inst.rotation.copy(m.rotation);
+        inst.scale.copy(m.scale);
+        inst.name = m.name;
+        m.parent.add(inst);
+        m.parent.remove(m);
+      } else {
+        m.material = next;
+      }
+    }
     for (const old of swapped.keys()) old.dispose();
   }
   // Walls and road also take the light bars' red / blue wash and the blasts' orange flash (original `cityMesh.ts`).
@@ -7722,7 +7740,9 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   const aimLockGeo = new THREE.RingGeometry(0.95, 1.25, 24);
   aimLockGeo.rotateX(-Math.PI * 0.5);
   const aimLockMat = new THREE.MeshBasicMaterial({ color: 0xff4d6d, transparent: true, opacity: 0.82, side: THREE.DoubleSide, forceSinglePass: true, depthWrite: false });
-  const aimLockRing = new THREE.Mesh(aimLockGeo, aimLockMat);
+  const aimLockRing = new THREE.InstancedMesh(aimLockGeo, aimLockMat, 1);
+  aimLockRing.setMatrixAt(0, new THREE.Matrix4());
+  aimLockRing.instanceMatrix.needsUpdate = true;
   aimLockRing.visible = false;
   scene.add(aimLockRing);
 
@@ -12061,7 +12081,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
           await rest('ground tracks');
         }
         // Phase 6: the see-through cut in the City's buildings and Northridge's crowns, before they compile.
-        await inSteps(applySeeThroughSteps(currentMapId, [city.group, ...(cityNeon ? [cityNeon.group] : []), ...scene.children.filter((c) => c.name === 'curbside-visual-parity' || c.name === 'curbside-city-look' || c.name === 'curbside-foliage')]), rest);
+        await inSteps(applySeeThroughSteps(currentMapId, [city.group, ...(cityNeon ? [cityNeon.group] : []), ...(searchlightHousings ? [searchlightHousings] : []), ...scene.children.filter((c) => c.name === 'curbside-visual-parity' || c.name === 'curbside-city-look' || c.name === 'curbside-foliage')]), rest);
         // Job 247: freeze static world mesh/group matrices (skipping props, doors & InstancedMeshes) to cut per-frame updateMatrixWorld CPU time.
         for (const root of [city.group, ...scene.children.filter((c) => c.name === 'curbside-visual-parity' || c.name === 'curbside-city-look' || c.name === 'curbside-foliage')]) {
           freezeStaticTransforms(root, {

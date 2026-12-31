@@ -701,7 +701,7 @@ export class CurbsideWeapons {
   }
 
   private makeTracer(color: number): { mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial } {
-    const mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.92, blending: THREE.AdditiveBlending, depthWrite: false });
+    const mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.92, side: THREE.DoubleSide, forceSinglePass: true, blending: THREE.AdditiveBlending, depthWrite: false });
     return { mesh: new THREE.Mesh(this.tracerGeo, mat), mat };
   }
 
