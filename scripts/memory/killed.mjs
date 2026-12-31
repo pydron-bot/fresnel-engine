@@ -1,12 +1,17 @@
 import assert from 'node:assert/strict';
 import { phoneContext, start, leave, state, check, until, settled } from './phone.mjs';
 
+function address(page) {
+  const url = new URL(page.url());
+  url.searchParams.delete('play');
+  return url.href;
+}
+
 async function reopen(page) {
   const context = page.context(),
-    url = new URL(page.url());
+    url = address(page);
   // Reopen in a new tab with only the persistent site data. Do not supply
   // the launch shortcut that would bypass the title even without a save.
-  url.searchParams.delete('play');
   const cdp = await context.newCDPSession(page);
   const crashed = page.waitForEvent('crash', { timeout: 30000 });
   // The target dies before the protocol can acknowledge this command.
@@ -14,12 +19,12 @@ async function reopen(page) {
   await crashed;
   await page.close().catch(() => {});
   const next = await context.newPage();
-  await next.goto(url.href, { waitUntil: 'domcontentloaded' });
+  await next.goto(url, { waitUntil: 'domcontentloaded' });
   return next;
 }
 
-async function driveToCrash(page, phase) {
-  if (phase === 'play') {
+async function driveToCheckpoint(page, phase) {
+  if (phase === 'play' || phase === 'ordinary') {
     await until(
       'live drive saved',
       () => page.evaluate(() => JSON.parse(localStorage.getItem('curbside.playing'))?.to),
@@ -62,7 +67,24 @@ async function exercise(browser, base, phase) {
     });
     let page = await context.newPage();
     await start(page, base, 'city');
-    const map = await driveToCrash(page, phase);
+    const map = await driveToCheckpoint(page, phase);
+    if (phase === 'ordinary') {
+      // Navigate away in the same tab so a late write to either storage
+      // area survives. A fresh address must go through the real title.
+      const url = address(page);
+      await page.goto('about:blank');
+      await page.goto(url, { waitUntil: 'domcontentloaded' });
+      const title = await until(
+        'title after normal navigation',
+        () => state(page),
+        (s) => settled(s, map),
+      );
+      check(title, true);
+      assert.equal(await page.evaluate(() => !!window.__sawRecovery), false);
+      assert.deepEqual(errors, []);
+      console.log('ordinary navigation from play returned to title without a recovery notice');
+      return;
+    }
     page = await reopen(page);
     const resumed = await until(
       'resumed ' + map,
@@ -101,5 +123,5 @@ async function exercise(browser, base, phase) {
   }
 }
 export async function killed(browser, base) {
-  for (const phase of ['play', 'departure', 'late']) await exercise(browser, base, phase);
+  for (const phase of ['ordinary', 'play', 'departure', 'late']) await exercise(browser, base, phase);
 }
