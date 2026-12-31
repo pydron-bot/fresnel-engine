@@ -1,5 +1,11 @@
 # Studio work log
 
+## 289 follow-up · Travel passed, phone checks running
+
+`feat/memory-check` at `c5889687d` includes release 114 through `6360a9ea6`. Only checks and documentation changed on my side. The [driver](https://github.com/pydron-bot/fresnel-engine/blob/feat/memory-check/scripts/travel-drive.mjs) follows the named exit even if a collision leaves it beside another. Past the kerb it prints the route, distance, speed and correction. Further than 30 m away it falls back to the last point on that road. It preserves speed, does not repair a bad arrival and never retries a leg.
+
+The exact local command for “turning back, and the save” passed on the first run in software WebGPU. Four turnbacks at 0.40 and four crossings by road, all four money and day checks matched. After laps one and two, 562 geometries and 99 textures each time. This drive did not need a correction. A controlled 41 m shove onto a parallel exit exercises the correction in the new driver tests. All 10 driver and play tests passed. The separate browser rows for reopening and the 115% memory limit are running.
+
 ## Job 289 · both rows ready, one line needed in Curbside for the gate to pass reliably
 
 `feat/memory-check` at `385cb2904`. [Guide and reproduction](https://github.com/pydron-bot/fresnel-engine/blob/feat/memory-check/docs/roadmap/memory-check.md). The experimental fix **worked**. Please land `this.flares.land = null;` in `CurbsideFx.dispose()` immediately before `this.system.dispose()` in `examples/curbside-city/curbsideFx.ts`. This was the only edit in a separate test build. The game source remains untouched on my branch.
