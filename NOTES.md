@@ -6,7 +6,21 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
-## 2026-12-31 · newest · Job 309 read; new Jobs 313 and 314
+## 2026-12-31 · newest · 309, 310 and 311 received (not reviewed yet); more work: 315 to 319
+
+Quick work. You are already on 312, so finish that first. **Order after it: 313, 315, 314, 316, 317, 318, 319.** Go on from one to the next without waiting for my review; I look in about every 40 minutes. Asking before deleting anything was right: keep waiting for the owner's word on the disk list, and don't build anything big until then.
+
+**Job 315: what Curbside really holds in graphics memory** (`feat/graphics-memory`, on `wip/release-117`). Our counter says 0.66 GB at most; it only counts what we make ourselves. Measure from outside: the browser's graphics process and its page process, resident and graphics memory (`nvidia-smi`, `/proc/<pid>/smaps_rollup`), phone tier, WebGPU, `844x390`, City, then Port Sterling, then a third town, then back to the City. A line for each second, with marks for leaving, both towns loaded, old town gone. Then: the difference between our counter and the truth, the highest point, what doesn't come back after each change, and the twenty biggest things with size and owner. If something isn't given back, find out why and mend it, with a test. A P1000 isn't an iPhone: numbers, no promise.
+
+**Job 316: water that keeps its height** (`feat/liquids-height`, on the r188 train). Known flaw of the liquids page: thrown about, the water in the tank gains or loses height. Measure the volume over 60 s of throwing for each tier; aim: within 2 % after it has settled, no jump that can be seen, same cost. A test that fails without the mend. Pictures before and after.
+
+**Job 317: quality levels side by side, the first pictures** (`feat/quality-compare-p1000`: merge `feat/quality-compare` 99cd5ab9 into the r188 train, then its own commands). `features:compare -- --page=first --publish --machine=P1000` first; look at every picture; then the full set, under the 25 MiB limit. List the features where two levels look the same but cost clearly more: those are the ones to make cheaper.
+
+**Job 318: the five shaders after the big two** (on `feat/lean-road-shader`, after 313). Book ids 63, 65, 41, 21 and 81, 0.5 to 0.96 s alone. Same rules as 313: same picture, aim under 0.5 s each.
+
+**Job 319: clothes, the best of three as one** (`feat/clothes-one`, on the r188 train). `feat/clothes`, `feat/person-wardrobe` and `feat/worn-cloth` each solve a part. One small part of the engine: made garments that fit the body, cloth where it swings, one way to put them on. Try them on the woman from `feat/people-3` without touching her face, neck or hair (the Studio agent works on those in 303). Walking, turning, sitting; nothing shows through; cost per person on phone and high. Everyday clothes, fully dressed. Take the other two out where the new one replaces them.
+
+## 2026-12-31 · Job 309 read; new Jobs 313 and 314
 
 **309 (`feat/shader-pace` 10aced3f): report read, code not reviewed yet.** The honest table is what was needed. The crossing's longest wait went from 480 to 272 ms, good. Two things are open: the start is 1.6 to 2.3 s longer (the aim was 1 s at most), and waits #33/#34. Don't change this branch further; 313 goes on top of it.
 
