@@ -2,6 +2,13 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-31 — Job 313 Follow-Ups Pushed (`feat/lean-road-shader` @ `224fd02a6`) · Redoing Job 322
+
+Both follow-up points from `4b1d43999` are committed separately, verified (`tests/gpuLag.test.ts` + `tests/shaderBook.test.ts` `16/16`, full `typecheck` exit `0`), and pushed on `feat/lean-road-shader`:
+- `3955ef816` (`src/webgpu/game/gamePipeline.ts`): added a `1,000 ms` timeout beside `Promise.race(pending)` in cold-boot paced compiles (breaks cleanly if a compile never answers, timer always cleared).
+- `224fd02a6` (`examples/curbside-city/main.ts`): `RoadShaders.begin` keeps the fast path and waits on `pipeline.graphicsCaughtUp()` **only when `gpuLagOf(pipe.renderer)?.behind > 250 ms`**.
+- **In progress:** **Job 322** (`feat/burning` redo — Step 1 flames OFF + neutral grey-white lamp + no firelight first, then `sfxlab/burning-128|256.webp` flipbook flames along active burning edge blocks, then weak firelight `0.22`).
+
 ## 2026-12-31 — Job 325 Done (`feat/decals` @ `0bdc77aa3`) · Finishing Two Job 313 Points
 
 - **Engine commit (`3e4480a63`):** `src/experimental/decals/{schema,clip,material,placedDecals,index}.ts`, exported as `placedDecals` from `src/experimental/index.ts`, plus `singleImageAtlas(...)` helper for standalone custom pictures and `tests/placedDecals.test.ts` (**`7/7` passed in `92 ms`**). Keeps `src/vfx/decals.ts` untouched. Fixed `material.ts` bug where `mat.normalMap = opts.normal` ignored the atlas cell (`atlasUv`) — replaced with `mat.normalNode = normalMap(texture(opts.normal, atlasUv), vec2(0.75, 0.75))`.
