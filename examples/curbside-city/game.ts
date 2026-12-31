@@ -726,8 +726,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   // The replacement bodies are shared by the player, traffic and the civic fleet.
   // Keep the title screen, route selection, camera and handling independent of the art pack.
   const useCoachwork = urlParams.get('detail') !== '0';
-  // Off until the owner has seen the pictures.
-  const patchyDrySwitch = urlParams.get('patchyDry') === '1';
+  // Streets dry in patches, tire tracks first and puddles last (`?patchyDry=0`: all at once, as before).
+  const patchyDrySwitch = urlParams.get('patchyDry') !== '0';
   islandEnv.patchyDryOn.value = patchyDrySwitch ? 1 : 0;
   const windMode = urlParams.get('breeze');
   const canopyWind = windMode !== 'off' ? new CanopyWind() : null;
@@ -12258,6 +12258,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
           timer.note('compiled while building', r.compiledDuringBuild);
           timer.note('tier', pipeline.tier);
           timer.note('backend', pipeline.isWebGPU ? 'webgpu' : 'webgl');
+          timer.note('backendWhy', pipeline.info.backendWhy);
           timer.note('parallel compile', pipeline.parallelCompile ? 'yes' : 'no');
         }
       } finally {

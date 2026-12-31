@@ -21,6 +21,7 @@
 - Water in the liquids page keeps its height when it is thrown about.
 - The 3D clouds no longer keep a trace of the loading frames when a scene starts.
 - `gameFeel`: jumps that forgive, a blink of stillness for heavy blows, announced attacks, chances that feel fair, and hints only for the lost. The page to feel them follows.
+- `createGpuRenderer` asks for a WebGPU adapter again for up to 5 s when `RendererRecovery` has just recorded a loss (`afterLoss`, `recoveryKey`, `hasRecentRecovery`). An ordinary start waits for nothing.
 - `wetGround({ patchy: true })`: streets that dry in patches, tire tracks first, puddles last.
 - A feature page whose graphics are stopped by the browser says so and offers to load again.
 
