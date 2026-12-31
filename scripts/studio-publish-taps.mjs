@@ -1,4 +1,6 @@
 // Exercise the actual offline bundles, without Vite's site-wide gesture handler.
+import { mkdirSync } from 'node:fs';
+import { join } from 'node:path';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { player } from './studio-player.mjs';
@@ -15,6 +17,8 @@ const helpers = (
     globalName: 'taps',
   })
 ).outputFiles[0].text;
+const shots = process.env.ROADMAP_SHOTS;
+if (shots) mkdirSync(shots, { recursive: true });
 const browser = await chromium.launch();
 try {
   for (const [name, flags] of Object.entries({
@@ -79,6 +83,35 @@ try {
         { clicks: 3, direct: 3, delegated: 3, prevented: touch ? 2 : 0, edits: 0 },
         name,
       );
+      if (shots && touch && name === 'base') {
+        // Annotate the fixture only after the assertions, without changing the input targets under test.
+        await page.addStyleTag({
+          content: `
+          body { background:#101b24;color:#edf4fc;font:16px system-ui;margin:28px }
+          button,input { display:block;width:100%;font:inherit;box-sizing:border-box;
+            margin:10px 0;border:1px solid #6690a0;border-radius:8px;padding:12px;background:#263d4a;color:inherit }
+          #cover,canvas { display:none } h1 {font-size:24px} output {color:#70ead1;line-height:1.7}
+        `,
+        });
+        await page.evaluate(() => {
+          const title = document.createElement('h1');
+          title.textContent = 'Published player · tap test';
+          document.body.prepend(title);
+          document.querySelector('input').placeholder = 'Text field';
+          for (const [key, label] of Object.entries({
+            clicks: 'Play',
+            delegated: 'Delegated',
+            direct: 'Direct',
+            prevented: 'Repeated touches guarded',
+            edits: 'Text touches blocked',
+          })) {
+            const line = document.createElement('output');
+            line.textContent = label + ' · ' + window.result[key];
+            document.body.append(line, document.createElement('br'));
+          }
+        });
+        await page.screenshot({ path: join(shots, 'phone-published-taps.png') });
+      }
       await page.close();
     }
     console.log(name, script.length, 'bytes, touch + mouse passed');
