@@ -235,19 +235,12 @@ export class FireSimulation extends Object3D {
       this.assertAlive();
       this.fluid = fluid;
       this.surface = surface;
-      this.surface.flameSkin = this.flameSkinEnabled;
       this.add(surface);
     } catch (error) {
       surface?.dispose();
       fluid?.dispose();
       throw error;
     }
-  }
-  private flameSkinEnabled = false;
-  get flameSkin(): boolean { return this.flameSkinEnabled; }
-  setFlameSkin(enabled: boolean): void {
-    this.flameSkinEnabled = enabled;
-    if (this.surface) this.surface.flameSkin = enabled;
   }
   addFire(options: EmitterOptions = {}): Emitter {
     return this.addContinuous('fire', options);

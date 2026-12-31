@@ -153,8 +153,6 @@ export interface FireVolumeOptions {
   reach?: number;
   /** Distance (m) from which {@link FireVolume.trigger} answers `-1`: draw that blast with particles (default `60`). */
   blastReach?: number;
-  /** Enable folded thin glowing flame skin rendering mode inside the raymarch (default `false`). */
-  flameSkin?: boolean;
   /** Called once if the underlying WebGPU device is lost and resources are released. */
   onDeviceLost?: (reason: string) => void;
 }
@@ -465,7 +463,6 @@ export class FireVolume {
       timeMode: options.timeMode ?? 'realtime',
       maxSubsteps: options.maxSubsteps ?? 1,
     });
-    if (options.flameSkin) this.sim.setFlameSkin(true);
     this.layer?.scene.add(this.sim);
     const drawn = (): boolean => !this.disposed && this.sim.hasActiveBricks;
     this.extra = {
@@ -565,9 +562,6 @@ export class FireVolume {
     f.intensity = Math.max(0, Math.min(1.5, intensity));
     if (f.fallbackHandle >= 0 && this.fallback) this.fallback.setIntensity(f.fallbackHandle, f.intensity);
   }
-
-  get flameSkin(): boolean { return this.sim.flameSkin; }
-  setFlameSkin(enabled: boolean): void { this.sim.setFlameSkin(enabled); }
 
   /** Whether handle `h` is currently assigned to the volumetric solver (vs `FireFx` fallback). */
   hasVolume(h: number): boolean {

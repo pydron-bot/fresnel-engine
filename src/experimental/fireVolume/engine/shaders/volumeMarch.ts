@@ -118,38 +118,13 @@ fn fireProShade(
   sootGlow: f32,
   ambientLight: vec4f
 ) -> vec4f {
-  let skinMode = sootGlow < 0.0;
-  let realSoot = abs(sootGlow);
-  var glow = fireProEmission(f,
-    vec4f(smoke.xyz, realSoot),
+  let glow = fireProEmission(f,
+    vec4f(smoke.xyz, sootGlow),
     fire,
     optical,
     smoke.w,
     lut,
     linearSampler);
-  if skinMode && f.z > 0.08 {
-    // Folded thin glowing flame skin (Job 306 Part B, inspired by nk412/burn MIT):
-    // strictly gated to active hot flame samples so cool outer smoke/air never shows a bright shell.
-    let heat = max(0.0, f.y);
-    let life = clamp(f.z, 0.0, 1.0);
-    let activeMask = smoothstep(0.32, 0.95, heat) * smoothstep(0.08, 0.35, life);
-    let glowPeak = max(glow.r, max(glow.g, glow.b));
-    let flameGate = activeMask * smoothstep(0.04, 0.35, glowPeak);
-    let wp = cell;
-    let warpX = wp.x + sin(wp.y * 0.55 + wp.z * 0.38) * 1.05;
-    let warpZ = wp.z + cos(wp.y * 0.48 - wp.x * 0.33) * 1.05;
-    let foldA = sin(warpX * 0.92 + cos(wp.y * 0.42 + warpZ * 0.6) * 1.5);
-    let foldB = cos(warpZ * 1.32 - wp.y * 0.58 + foldA * 0.75);
-    let ribbon = exp(-abs(foldA * 0.62 + foldB * 0.38) * 5.6);
-    let shellDist = heat - 0.75;
-    let thinShell = exp(-shellDist * shellDist * 4.5);
-    let gap = smoothstep(-0.28, 0.52, sin(warpX * 0.62 - wp.y * 0.30 + warpZ * 0.45));
-    let foldGain = mix(1.0, (0.24 + thinShell * 1.15 + ribbon * 1.85) * (0.32 + 0.68 * gap), activeMask);
-    // Faint blue pyrolysis root strictly at the hot burning base.
-    let blueRoot = vec3f(0.05, 0.16, 0.58) * smoothstep(0.76, 0.98, life) * flameGate * 0.25 * optical.y;
-    let hotGold = mix(vec3f(1.0, 0.28, 0.03), vec3f(1.0, 0.76, 0.24), clamp(ribbon * 1.1 + thinShell * 0.35, 0.0, 1.0));
-    glow = glow * foldGain + hotGold * ribbon * flameGate * 0.55 * optical.y + blueRoot;
-  }
   let density = max(0.0, f.x) * optical.x;
   var scattering = vec3f(0);
   if density > 0.0 {
