@@ -27,6 +27,7 @@ import {
 } from '../../../src/experimental/animals';
 import type { QualityTier } from '../../../src/core/quality';
 import { AnimalRig, type AnimalViewMode } from './animalRig';
+import { watchGraphics } from '../graphicsStopped';
 
 const q = new URLSearchParams(location.search);
 const mode = (q.get('mode') ?? 'single') as 'single' | 'lineup' | 'roadside';
@@ -59,6 +60,7 @@ renderer.toneMappingExposure = mode === 'roadside' ? 1.18 : 1.08;
 renderer.shadowMap.enabled = true;
 document.body.appendChild(renderer.domElement);
 await renderer.init();
+watchGraphics(renderer);
 
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(view === 'silhouette' ? 24 : mode === 'roadside' ? 42 : 36, innerWidth / innerHeight, 0.05, 160);

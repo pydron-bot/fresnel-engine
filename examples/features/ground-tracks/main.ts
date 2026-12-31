@@ -14,7 +14,7 @@ import { moments, startAgain } from '../moments';
 import { buildGround, centreOf, kindAt, KINDS, landHeight, LANE, type Kind } from './ground';
 import { buildAround, buildCar, buildSpray, buildWalker, WHEEL } from './things';
 
-const load = startLoading('ground-tracks', [STAGE.renderer, STAGE.scene, STAGE.shaders, STAGE.warm]);
+const load = startLoading('ground-tracks', [STAGE.renderer, STAGE.scene, STAGE.shaders, STAGE.warm], { recovers: true });
 await load.step('renderer');
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(42, innerWidth / innerHeight, 0.15, 900);
 /** The film: clear colours and a good black, in place of the plain curve. */

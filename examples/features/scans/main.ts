@@ -18,7 +18,7 @@ import { glassBall, lantern, toyCar, windowLight, type ThingLight } from './thin
 import gardenInfo from './garden.json';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
-const loading = startLoading('scans', [STAGE.renderer, { ...STAGE.assets, label: 'Downloading the garden' }, { ...STAGE.scene, label: 'Finding the floor' }, STAGE.shaders, STAGE.warm]);
+const loading = startLoading('scans', [STAGE.renderer, { ...STAGE.assets, label: 'Downloading the garden' }, { ...STAGE.scene, label: 'Finding the floor' }, STAGE.shaders, STAGE.warm], { recovers: true });
 await loading.step('renderer');
 const params = new URLSearchParams(location.search), tier: QualityTier = tierFromUrlOrDevice(), small = tier === 'phone' || tier === 'low', touch = matchMedia('(pointer: coarse)').matches;
 const limits = splatLimitsFor(tier), asked = Number(params.get('splats'));

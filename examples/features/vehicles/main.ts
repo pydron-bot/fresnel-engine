@@ -10,6 +10,7 @@ import {
   buildVehicle, getPreset, rollVehicleMeasures, VEHICLE_PRESETS,
   type CloseMaterialRole, type VehicleKind, type VehicleLod, type VehicleLook, type VehicleMeasures,
 } from '../../../src/experimental/vehicles';
+import { watchGraphics } from '../graphicsStopped';
 
 const TRAFFIC_14: readonly VehicleKind[] = [
   'compact', 'coupe', 'crossover', 'suv', 'minivan', 'pickup_trailer', 'delivery_van',
@@ -48,6 +49,7 @@ renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.05;
 await renderer.init();
+watchGraphics(renderer);
 document.body.appendChild(renderer.domElement);
 const isWebGPU = !(renderer.backend as { isWebGLBackend?: boolean })?.isWebGLBackend;
 backendEl.textContent = isWebGPU ? 'WebGPU' : 'WebGL2';

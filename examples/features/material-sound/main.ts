@@ -19,6 +19,7 @@ import {
   type ObjectShape,
   type OutputProfile,
 } from '../../../src/experimental/materialSound';
+import { watchGraphics } from '../graphicsStopped';
 
 const params = new URLSearchParams(location.search);
 let currentSize: MaterialSize = (params.get('size') as MaterialSize) || 'medium';
@@ -51,6 +52,7 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.12;
 renderer.shadowMap.enabled = !phone;
 await renderer.init();
+watchGraphics(renderer);
 document.body.appendChild(renderer.domElement);
 const isWebGPU = !(renderer.backend as { isWebGLBackend?: boolean })?.isWebGLBackend;
 backendEl.textContent = isWebGPU ? 'WebGPU' : 'WebGL2';

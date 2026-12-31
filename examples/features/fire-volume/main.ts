@@ -31,10 +31,7 @@ lookFrom(distance);
 const tier = params.has('tier') || params.has('preset') || tierFromUrlOrDevice() !== 'high' ? tierFromUrlOrDevice() : 'ultra';
 const pipeline = await GamePipeline.create(scene, camera, {
   tier,
-  onFatal: (m) => {
-    load.fail(m);
-    document.body.insertAdjacentHTML('beforeend', `<pre style="position:fixed;inset:auto 10px 10px 10px;color:#fca5a5">${m}</pre>`);
-  },
+  onFatal: load.fail,
 });
 await load.step('scene');
 

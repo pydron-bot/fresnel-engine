@@ -14,7 +14,7 @@ import { moments, startAgain } from '../moments';
 import { createLab } from '../shell';
 import { buildPlace, carGeometry, LAMP_H, lamps, LIGHTHOUSE } from './place';
 
-const load = startLoading('lens-light', [STAGE.renderer, STAGE.scene, STAGE.shaders, STAGE.warm]);
+const load = startLoading('lens-light', [STAGE.renderer, STAGE.scene, STAGE.shaders, STAGE.warm], { recovers: true });
 await load.step('renderer');
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(46, innerWidth / innerHeight, 0.2, 1500);
 /** The film: clear colours and a good black, in place of the plain curve. */

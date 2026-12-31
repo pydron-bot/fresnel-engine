@@ -28,10 +28,7 @@ const pipeline = await GamePipeline.create(scene, camera, {
   // The page's own switches decide these; froxel fog off so the volumetric light runs as its own pass.
   settings: { froxelFog: false, clouds: 'off', bloom: 'energy-conserving' },
   bloomStrength: 0.6,
-  onFatal: (m) => {
-    load.fail(m);
-    document.body.insertAdjacentHTML('beforeend', `<pre style="position:fixed;inset:auto 10px 10px 10px;color:#fca5a5;white-space:pre-wrap">${m}</pre>`);
-  },
+  onFatal: load.fail,
 });
 await load.step('scene');
 // Portrait screens: widen the vertical field of view so the hall's width (about 48° across) still fits.
