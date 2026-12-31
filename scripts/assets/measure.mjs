@@ -1,4 +1,5 @@
 import { readFileSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
 import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
@@ -18,9 +19,11 @@ const rows = JSON.parse(readFileSync(join(cache, 'models.json'))).filter(
   (r) => r.first && r.gzip - r.rounded > 10000,
 );
 const data = new Map();
+const hashes = {};
 for (const { name } of rows)
   for (const dir of ['source', 'rounded']) {
     const buf = readFileSync(join(dir === 'source' ? root : join(cache, dir), name));
+    (hashes[name] ??= []).push(createHash('sha256').update(buf).digest('hex'));
     data.set('/' + dir + '/' + name, gzipSync(buf, { level: 9 }));
   }
 const server = createServer((req, res) => {
@@ -80,6 +83,7 @@ try {
         results[name] = { error: e.message.slice(0, 180) };
         process.exitCode = 1;
       }
+      results[name].hashes = hashes[name];
       writeFileSync(report, JSON.stringify(results, null, 2));
       console.log(mode, name, JSON.stringify(results[name]).slice(0, 145));
     }
