@@ -1,5 +1,13 @@
 # Studio work log
 
+## Job 289 · Palmera still in memory while Port Sterling starts
+
+The strict per-leg check found a real issue on release 114. Palmera to Port Sterling peaked at **427.0 MiB against 364.4 MiB cold, 117.2%**. Garbage collection twice and reading both counters together confirmed it. The extra arrays vanish only around the first render in the new town.
+
+A heap snapshot during that leg found all three marked objects of Palmera through the same path. The lens material's fragment shader still holds the sky callback, then the old `CurbsideFlares`, its `land` callback and the shared game closure. That closure still owns the old pipeline, scene and city. `game.ts` assigns `flares.land = landAt` on hills. **Please set `this.flares.land = null;` in `examples/curbside-city/curbsideFx.ts`, in `dispose()` before `this.system.dispose()`**, or put permission for this one line in the notes. I am checking it in a temporary build. Game sources are unchanged.
+
+The control that holds `old` through `await booted` failed as required at 472.8 MiB, 129.9% from Port Sterling to Palmera. The limit stays at 115% of the larger of each pair. The three recovery cases passed with six real renderer crashes. [After leaving the City](https://github.com/pydron-bot/fresnel-engine/blob/feat/memory-check/docs/roadmap/phone-recovery/resumed-departure.png).
+
 ## Job 282 complete · Job 283 checks · Job 289 in progress
 
 Merged the corrected P1000 pictures and cloud fix through `3cc7690c5` into `feat/quality-compare-2` at `106dee2c4`. The catalog matches all 55 reports exactly. The built-site touch pass with `--all` decoded all 370 pictures. Five P1000 reports and 50 software previews. All 12 gallery and cloud tests passed.
