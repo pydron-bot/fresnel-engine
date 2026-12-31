@@ -2,6 +2,24 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-31 — Job 279 Complete (`feat/road-extras` @ `420ece5f2`) — Hot Roads, Lit Rain & Dust, Patchy Drying
+
+Implemented all three cheap road/weather extras in `src/webgpu/materials/roadExtras.ts` (re-exported via `src/webgpu/index.ts` and `src/index.ts`), `src/webgpu/materials/wetGround.ts` (opt-in `patchy: true`), `src/world/puddles.ts` (`evalPuddleWetNode`), `src/vfx/weather.ts` (`setHeadlightCones`), `src/vfx/particles.ts` (`setHeadlightCones`, opt-in `{ headlightCones: 2 }`), the interactive `weather-wet-streets` feature page, Curbside (`ubTsl.ts`, `islandPaving.ts`, `streetMaterials.ts`, `game.ts`), and Storm Rescue (`effects.ts`, searchlight cone into `WeatherSystem`). Report: `docs/roadmap/road-extras.md`.
+
+- **All three fit inside the Phone budget (+0 pipelines, +0.34%–0.44% chars per town):**
+  - `phone.json`: `300` pipes, `358` shaders, **`2,688 KB`** (`+15 KB` vs `2,673 KB`), **100% hit rate** on `curbside-shader-book.mjs --check --one` (`city 118/118 1,363k`, `palmera 111/111 1,240k`, `lowkey 101/101 1,052k`, `sterling 109/109 1,152k`, `northridge 103/103 1,165k`, `northpass 112/112 1,326k`). Runtime parity: `205` High / `123` Phone (`+0` pipelines, `0` live compiles, `0` errors).
+  - City vs Job 269 r186 (`1,790k`): **`-23.9%`**; vs `rc.110` (`4.27M`): **`-68.1%`**.
+  - Slowed-down phone crossing (`city → sterling --hold=0.03 --budget`): `0` compiled in City play; only the exact pre-existing `12k` `renderPipeline_NodeMaterial_2284` (`350 ms`) compiles during `sterling preparing` (identical in `/tmp/curbside-j279-before`).
+- **P1000 measurements (on vs off, 40 frames):**
+  - **Hot road shimmer** (`?shimmer=0|1`): High chase `18.5→24.6 ms` (noisy ±3–6 ms; `all_high_chase` was `22.1–25.3 ms` vs `22.6 ms` before), Phone chase `16.5→16.7 ms`. Distant asphalt lum **`191.9` ON vs `168.4` OFF** under Glass Heights; near car `185.9` vs `185.5`; hidden from high overhead (`camH >= 22 m`).
+  - **Headlight-lit rain & dust** (`?litRain=0|1`, 2 nearest cones): High chase `29.6→24.8 ms` (`pureWhite 1.53%` ON vs `1.85%` OFF), Phone chase `16.4→17.3 ms` (`0.11%` vs `0.07%` — no whiteout).
+  - **Patchy drying** (`?patchyDry=0|1`, `?wet=0.52`, measured `0.48–0.49`): High chase `23.6→24.8 ms`, High overhead `17.0→19.5 ms`, Phone chase `17.0→16.5 ms`, Phone overhead `18.0→16.8 ms`. Gutters and left shade remain dark/glossy while wheel ruts and center lanes dry first (and wet again in exact reverse).
+- **Proof JPEGs (all inspected, `docs/proof/j279/`):** `j279_shimmer_proof.jpg` (`178 KB`), `j279_rain_and_drying.jpg` (`187 KB`), `j279_phone_pairs.jpg` (`168 KB`), `j279_feature_and_storm.jpg` (`84 KB`; Storm Rescue `1.5.0` loads cleanly with `0` errors in opening calm harbour before rain arrives).
+- **Verification:** `typecheck` (all 3), `build`, `build:storm-rescue`, `api`, `docs:sync`, `test:package` (`4,269` types / 10 entry points), `tests/roadExtras.test.ts` + targeted suites (`96/96`), full `npx vitest run` (`654/670` files, `6,976/6,994` tests; regenerated `scripts/codemod-7.0/symbol-map.json` -> `codemod70` `14/14`; remaining items are pre-existing r188 `vehicleVisualsAudio.test.ts:403` `cos()` fold, CPU jitter `dmsLearnedPolicy.test.ts:134`, Node v20 `.ts` `landing.test.ts`, and 10 heavy-sim contention timeouts). `test:visual -- --only=curbside --backend=both`: all 12 G-buffer checks PASS (`0.04%–0.50%`), 36 color checks match `feat/three-188`'s unapproved r188 PMREM/BRDF shift plus our intended distant shimmer strip (no baselines approved).
+- **Starting next:** **Job 286 (`feat/six-pages`)** second polish pass on the 7 feature pages.
+
+---
+
 ## 2026-12-31 — Job 287 Complete (`feat/quality-compare-r188`) — First 5 Compare Labs on P1000 (r188)
 
 - Ran `FRESNEL_GPU=1 xvfb-run -a npm run features:compare -- --page=first --publish --machine=P1000` on **`feat/quality-compare-r188`** (branched from `origin/feat/quality-compare` `99cd5ab97`, merged with `origin/feat/three-188` `1fd03a0e3`, leaving the existing `quality-compare` worktree untouched).
