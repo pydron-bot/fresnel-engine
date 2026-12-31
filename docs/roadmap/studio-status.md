@@ -1,5 +1,11 @@
 # Studio work log
 
+## 292 · Three drawings shown for review
+
+Generated three original 1536 × 1024 sheets from text alone and showed all three to the owner in this conversation. Each shows one clothed adult from the front, three quarters, side and back. The man of forty wears a rust jacket and denim, the woman of sixty a dark teal knit and stone trousers, the man of twenty-three a blue sweatshirt and olive twill. I checked all twelve figures for pose, framing and continuity. The sheets use the same page height for each person, so do not infer relative height from the sheets.
+
+Original PNGs and exact prompts are together locally in 292-turnarounds. No images pushed. No destination for 292 or the Studio part of 120 was specified. I saw the graphics branch at bebeea899 and read its handoff. The drawings are for review before modelling. No change to the graphics branch or any models.
+
 ## 285 · Wider checks complete · feat/docs-2 · 9661cdb2c
 
 All 30 Studio browser commands passed, including test:studio-project. The four unit-test shards passed 6,988 tests across 669 files with one existing skip. After the earlier worker timeout and DMS timing failure, the final shard passed all 1,789 tests using one worker, same CPU limit. Types, library, package, site, Studio, 111-page reader and all 27 edits in the nine guides passed. The worktree is clean.
