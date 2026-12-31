@@ -48,9 +48,9 @@ The one list of what the owner asked of the engine, and where it stands. Checked
 | Ray tracing trial | Upgraded on `feat/rt-page`: 4-tap RT soft shadow, Schlick Fresnel, bind group cache, live split compare; verdict: not worth Curbside Ultra today | Revisit only with hardware ray queries (`ray_query`) | Graphics | 118 |
 | Smaller models and textures in the games | Taken back from 113: rounding the numbers lost dark windows and raised blank slabs in the City. [10 measured models](small-models.md) on `feat/small-models` save 348,010 gzip bytes. [Texture trials](texture-inventory.md) cover 103 files and 78 embedded pictures with the development encoder. | Review for release. Existing texture paths retained after size, loading and detail comparisons. Check a physical phone. | Studio | 116 |
 | Quality levels side by side on every feature page, with what each costs | [Compare](https://github.com/pydron-bot/fresnel-engine/blob/feat/quality-compare/docs/roadmap/feature-compare.md) on `feat/quality-compare` | Review the controls, device test and catalog. Graphics to capture the first five on the P1000 and run all pages after r188 | Studio, measured by Graphics | 114, 115 |
-| three.js r188 (go-ahead given on December 30) | – | The upgrade on its own, every picture compared, before HDR and dense scenery, which build on it | Graphics | 115 |
-| Very dense scenery | Trial: `feat/dense-geometry`, `feat/dense-lab` | On r188 | Graphics | 118 |
-| Water that keeps its height when it is thrown about | Known flaw of the liquids page | Mend | Graphics | 118 |
+| three.js r188 (go-ahead given on December 30) | Merged in `feat/engine-train-gpu-4` (`wip/release-115-r188`) | Full check & visual review for release 116 | Graphics | 116 |
+| Very dense scenery | Feature page on `feat/dense-r188` (r188 `MeshletDrawingPipeline`: `8.22M → 542k` tris, `-32%` frame time on P1000, zero shadow bugs) | Rocky gorge upgrade in Job 298; review for release 117 | Graphics | 117 |
+| Water that keeps its height when it is thrown about | Fixed on `feat/liquids-volume` (`0.3942 → 0.3765 → 0.3959 m`, `+0.4%` vs `-30.7%`) | Merged in `feat/engine-train-gpu-4` | Graphics | 117 |
 
 ## Then: the engine's features in the games
 
