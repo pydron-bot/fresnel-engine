@@ -1,4 +1,4 @@
-# Age a house
+# Show a century of wear
 
 Compare two houses of the same age with different upkeep. Try the wall here and inspect the details on [the cottage](../../examples/features/buildings/index.html?style=cottage).
 

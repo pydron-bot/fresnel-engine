@@ -237,6 +237,12 @@ try {
     assert.ok((await away.locator('article').innerText()).length > 1500, name + ' reads offline');
   }
   assert.match(await (await search(away, 'EngineLoop')).textContent(), /EngineLoop/);
+  // No example has been opened in this context. The animator should be available on a first offline read.
+  await away.goto(url + 'blend-walk.html');
+  const example = away.locator('[data-exercise]');
+  await example.getByRole('button', { name: 'Run on this page' }).tap();
+  await example.getByLabel('Speed in m/s').fill('0.8');
+  assert.match(await example.locator('output').innerText(), /Idle \+ Walk/);
   await away.context().setOffline(false);
 
   assert.equal(problems.length, 0, 'the problems listed here');

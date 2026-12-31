@@ -1740,8 +1740,8 @@
             {
               "file": "docs/studio/age-a-house.md",
               "name": "age-a-house",
-              "title": "Age a house",
-              "text": "Compare the same house with different dates and upkeep.",
+              "title": "Show a century of wear",
+              "text": "Compare the same cottage with different dates and upkeep.",
               "kind": "how-to",
               "reader": "studio",
               "live": [
