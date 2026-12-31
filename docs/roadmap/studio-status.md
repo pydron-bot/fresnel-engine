@@ -1,5 +1,13 @@
 # Studio work log
 
+## 121 · Studio walkthrough · feat/studio-walk-3 · 22a36f59a
+
+[26 stops, reproduction and pictures](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-walk-3/docs/roadmap/studio-walk-3.md). Studio Home opens the touch arena plan on narrow coarse-pointer screens. TETHER still consumes New once and keeps the unsaved-session warning. Seven pages protect controls until they can respond. Fixed Director icon. The production phone building preview measured 390 × 0 px. The same CSS correction as train 4 now gives 390 × 287 and 940 × 641, with a check on both tree and building previews.
+
+575 tests in 53 Studio files passed, type checks, API, docs sync, library, package, editor and showcase builds passed. All 26 stops exercised on touch 390 × 844 and mouse 1280 × 820 in development and production. Combined production run stopped with 143 midway through desktop, repeated separately. The new check failed on the old bundle. Rebuilt after CSS and repeated all three model designers and pre-script checks on both profiles. Home import and draft protection passed separately. Software Chromium only. The underlying desktop arena editor is still wide when leaving Arena tools.
+
+Job 120 waits for feat/people-3. The third material entry for 127 also awaits the graphics submission. The eight-hour watch ended at 00:20 UTC. No version change.
+
 ## 127 · Six hundred years · feat/six-hundred-years · a9401ef40
 
 [Picture index, measured plans and material ballot](https://github.com/pydron-bot/fresnel-engine/tree/feat/six-hundred-years/docs/roadmap/valley). Open 1500 through 2100 together, then door.webp. Locked reference with some bank and bridge drift. Sheets and notes 5,359,139 bytes. No demo code. Separate six sets of five maps, 2048² each from 1254² source art, 0.68–3.21 MB per set. Relief estimated. Prompts, credits, edge readings and 4×4 repeat proof included. Mud impressions are subtle and moss may repeat.
