@@ -20,7 +20,7 @@ You stand in a valley beside a river and move a slider from 1500 to 2100. A cott
 
 A still picture beside a photograph of the same kind of place, at the same size, should make a stranger hesitate. That needs more than high settings:
 
-1. **Real surfaces.** Scanned stone, bark, soil, brick and plaster with height, not patterns from formulas. Only sources whose licence allows it (CC0 or our own), listed with the credits. No picture found on the web goes in.
+1. **Real surfaces.** Stone, bark, soil, brick and plaster with height, not patterns from formulas. They come from two sources: scans whose licence allows it (CC0 or our own), and pictures made by the agents' image tools (see below). All are listed with the credits. No picture found on the web goes in.
 2. **True light.** Sun, sky and lamps in physical units, an exposure like a camera's, light that bounces, and shadows in every corner. Rays for reflections and contact, if the ray tracing trial says yes.
 3. **Real density.** Stones, twigs, leaves and tiles as geometry. Today a house has at most 15,000 triangles, which is right for a phone and far too little here. The very dense scenery makes this possible, so it has to work first.
 4. **Nothing clean, nothing twice.** Bent edges, dirt where water runs, worn steps, no two windows alike.
@@ -28,6 +28,16 @@ A still picture beside a photograph of the same kind of place, at the same size,
 6. **Life.** Wind in everything, insects in the sun, animals, and people who have something to do.
 
 **The hardest part is people.** A face that fills the picture will be recognised as drawn, also in much larger engines. So people are seen from three meters and farther, always busy, and nobody looks into the camera. They come closer only when the new people have shown they can bear it.
+
+## Surfaces from the image tools
+
+The owner's idea: the Studio agent and the graphics agent each have a tool that makes pictures. They can draw what no free scan offers: the painted door of this one cottage, soot on this mill, a mural peeling off a wall.
+
+- **What such a picture lacks:** it is only a color, usually with light and shadow painted in, it doesn't repeat without a seam, and it has no true scale. Each has to become a set: color without light, height, normal, roughness and hollows, at a known number of pixels per meter, without a visible repeat.
+- **Where which is better:** scans for large plain surfaces seen up close (soil, rock, bark, brick), pictures for what is special (doors, signs, stains, murals, worn patches, leaves). Layered materials put the special on the plain.
+- **A contest first:** the same six surfaces from both tools and, where one exists, a scan, on the same wall and floor under low sun, noon and lamp light, without names. The owner and the numbers choose.
+- **Never:** real brands, readable words by accident, known works of art, faces of real people. The tool, the date and the words used are kept with every file.
+- One set of 2,048 pixels stays below 4 MB to download after compression; the whole demo has a budget, so sets are shared between the ages.
 
 ## What stands in the way
 
@@ -45,7 +55,7 @@ A still picture beside a photograph of the same kind of place, at the same size,
 
 ## Steps
 
-1. **Study sheet.** The five ages drawn from the same spot, so the owner can judge place, mood and what stays the same. Drawings only, before any code.
+1. **Study sheet and surface contest.** The five ages drawn from the same spot, so the owner can judge place, mood and what stays the same. Drawings only, before any code.
 2. **One corner, one still.** Ten square meters of 1500: the cottage's door, wall, wet path, grass, the oak behind. Beside a photograph. **If this corner isn't convincing, we stop and find out why**, before building a valley.
 3. **1500 whole**, by day and in mist, at 60 frames a second.
 4. **The change** from 1500 to 1700, the riskiest part of the technique.
