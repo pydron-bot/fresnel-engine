@@ -14,7 +14,7 @@
 import * as THREE from 'three/webgpu';
 import { buildTriangleBvh, type RawTri, type SceneBvhData } from '../../webgpu/compute/bvhRt';
 
-export type RtTrialMode = 'painted' | 'ssr' | 'ssr+rt';
+export type RtTrialMode = 'painted' | 'ssr' | 'ssr+rt' | 'split';
 
 export interface RtPassTimings {
   ssrMs: number;
@@ -239,6 +239,38 @@ const WGSL_RT = WGSL_COMMON + /* wgsl */ `
 @group(0) @binding(6) var<storage, read> dNodes: array<vec4f>;
 @group(0) @binding(7) var<storage, read> dTris: array<vec4f>;
 @group(0) @binding(8) var outRefl: texture_storage_2d<rgba16float, write>;
+@group(0) @binding(9) var outShadow: texture_storage_2d<rgba16float, write>;
+
+// 4-tap stratified cone shadow toward sunDir for a crisp-near / soft-far ray-traced penumbra.
+fn traceSoftShadow(wp: vec3f, N: vec3f, sunDir: vec3f) -> f32 {
+  let L = normalize(sunDir);
+  let ndl = dot(N, L);
+  if (ndl <= 0.02) { return 0.0; }
+  let up = select(vec3f(0.0, 1.0, 0.0), vec3f(1.0, 0.0, 0.0), abs(L.y) > 0.9);
+  let T = normalize(cross(up, L));
+  let B = cross(L, T);
+  let ro = wp + N * 0.06 + L * 0.04;
+  let spread = 0.055; // ~3.1° soft cone half-angle
+  let offsets = array<vec2f, 4>(
+    vec2f(-0.37, -0.78),
+    vec2f( 0.72, -0.29),
+    vec2f(-0.68,  0.41),
+    vec2f( 0.31,  0.82),
+  );
+  var lit = 0.0;
+  for (var i = 0u; i < 4u; i = i + 1u) {
+    let o = offsets[i] * spread;
+    let rd = normalize(L + T * o.x + B * o.y);
+    let sHit = traceStackless(ro, rd, 60.0, u32(params.flags.x), &sNodes, &sTris);
+    if (sHit.w < 0.0) {
+      let dHit = traceStackless(ro, rd, 60.0, u32(params.flags.y), &dNodes, &dTris);
+      if (dHit.w < 0.0) {
+        lit = lit + 1.0;
+      }
+    }
+  }
+  return lit * 0.25;
+}
 
 @compute @workgroup_size(8, 8)
 fn main(@builtin(global_invocation_id) gid: vec3u) {
@@ -249,25 +281,32 @@ fn main(@builtin(global_invocation_id) gid: vec3u) {
   let pos = textureLoad(gPos, vec2i(gid.xy), 0);
   if (pos.w <= 0.0 || params.flags.w < 0.5) {
     textureStore(outRefl, vec2i(gid.xy), vec4f(0.0));
+    textureStore(outShadow, vec2i(gid.xy), vec4f(1.0, 0.0, 0.0, 1.0));
     return;
   }
-  let ssr = textureLoad(ssrTex, vec2i(gid.xy), 0);
-  if (params.flags.w < 1.5 || ssr.a >= 0.96) {
-    // Mode 'ssr' or fully answered by SSR: trace ZERO rays for this pixel!
-    textureStore(outRefl, vec2i(gid.xy), ssr);
-    return;
-  }
-
   let nrmR = textureLoad(gNorm, vec2i(gid.xy), 0);
   let rough = clamp(nrmR.w, 0.0, 1.0);
   let baseN = normalize(nrmR.xyz);
   let wp = pos.xyz;
+  let ssr = textureLoad(ssrTex, vec2i(gid.xy), 0);
+  if (params.flags.w < 1.5) {
+    textureStore(outRefl, vec2i(gid.xy), ssr);
+    textureStore(outShadow, vec2i(gid.xy), vec4f(1.0, 0.0, 0.0, 1.0));
+    return;
+  }
+  let vis = traceSoftShadow(wp, baseN, params.sunDir.xyz);
+  textureStore(outShadow, vec2i(gid.xy), vec4f(vis, vis, vis, 1.0));
+
+  if (ssr.a >= 0.96) {
+    textureStore(outRefl, vec2i(gid.xy), ssr);
+    return;
+  }
+
   let N = rippleNormal(baseN, wp, params.camPos.w, params.flags.z);
   let V = normalize(wp - params.camPos.xyz);
   let R = normalize(reflect(V, N));
   let ro = wp + N * 0.04;
 
-  // 1 ray against static building BVH, then shorten tMax for dynamic moving-car BVH!
   let sHit = traceStackless(ro, R, 110.0, u32(params.flags.x), &sNodes, &sTris);
   let dMax = select(110.0, sHit.w, sHit.w > 0.0);
   let dHit = traceStackless(ro, R, dMax, u32(params.flags.y), &dNodes, &dTris);
@@ -278,11 +317,9 @@ fn main(@builtin(global_invocation_id) gid: vec3u) {
   } else if (sHit.w > 0.0) {
     rtCol = sHit.rgb;
   }
-  // Soft mix into atmospheric sky fog with roughness so rough asphalt looks naturally softened
   let glossy = 1.0 - smoothstep(0.18, 0.72, rough);
   let outRgb = mix(ssr.rgb, rtCol, 1.0 - ssr.a);
   let outAlpha = max(ssr.a, glossy);
-  // Subtle tint mark? No — clean physically faithful blend!
   textureStore(outRefl, vec2i(gid.xy), vec4f(outRgb, outAlpha));
 }
 `;
@@ -304,7 +341,12 @@ export class StreetBvhRt {
   private lastDynamicBvh: SceneBvhData;
   private ssrTex: GPUTexture;
   private reflTex: GPUTexture;
+  private shadowTex: GPUTexture;
   private reflWrapper: THREE.ExternalTexture;
+  private shadowWrapper: THREE.ExternalTexture;
+  private ssrBg: GPUBindGroup | null = null;
+  private rtBg: GPUBindGroup | null = null;
+  private cachedTexTuple: [GPUTexture, GPUTexture, GPUTexture, GPUTexture] | null = null;
   private halfW = 1;
   private halfH = 1;
   private querySet: GPUQuerySet | null = null;
@@ -351,7 +393,9 @@ export class StreetBvhRt {
 
     this.ssrTex = this.makeHalfTex('rtTrial-ssr');
     this.reflTex = this.makeHalfTex('rtTrial-refl');
+    this.shadowTex = this.makeHalfTex('rtTrial-shadow');
     this.reflWrapper = this.wrapExternal(this.reflTex);
+    this.shadowWrapper = this.wrapExternal(this.shadowTex);
 
     if (device.features.has('timestamp-query')) {
       this.querySet = device.createQuerySet({ type: 'timestamp', count: 4 });
@@ -447,6 +491,10 @@ export class StreetBvhRt {
     return this.reflWrapper;
   }
 
+  get shadowTexture(): THREE.ExternalTexture {
+    return this.shadowWrapper;
+  }
+
   resize(halfW: number, halfH: number): void {
     const nw = Math.max(1, halfW), nh = Math.max(1, halfH);
     if (nw === this.halfW && nh === this.halfH) return;
@@ -454,10 +502,17 @@ export class StreetBvhRt {
     this.halfH = nh;
     this.ssrTex.destroy();
     this.reflTex.destroy();
+    this.shadowTex.destroy();
     this.reflWrapper.dispose();
+    this.shadowWrapper.dispose();
     this.ssrTex = this.makeHalfTex('rtTrial-ssr');
     this.reflTex = this.makeHalfTex('rtTrial-refl');
+    this.shadowTex = this.makeHalfTex('rtTrial-shadow');
     this.reflWrapper = this.wrapExternal(this.reflTex);
+    this.shadowWrapper = this.wrapExternal(this.shadowTex);
+    this.ssrBg = null;
+    this.rtBg = null;
+    this.cachedTexTuple = null;
   }
 
   /** Rebuild the small dynamic BVH of moving cars and upload to pre-allocated GPU buffers. */
@@ -506,8 +561,45 @@ export class StreetBvhRt {
     p.set([this.halfW, this.halfH, fullW, fullH], 36);
     p.set([this.staticBvh.nodeCount, this.lastDynamicBvh.nodeCount, wetness, mode === 'ssr' ? 1 : 2], 40);
     p.set([0.11, 0.12, 0.24, 1.0], 44);
-    p.set([0.40, 0.80, 0.30, 32.0], 48); // sunDir + ssrMaxSteps = 32
+    const sLen = Math.hypot(18, 22, 12);
+    p.set([18 / sLen, 22 / sLen, 12 / sLen, 32.0], 48); // matched to directional sun shadow map + ssrMaxSteps = 32
     this.device.queue.writeBuffer(this.paramBuf, 0, p);
+
+    const sameTex = this.cachedTexTuple &&
+      this.cachedTexTuple[0] === tPos &&
+      this.cachedTexTuple[1] === tNorm &&
+      this.cachedTexTuple[2] === tCol &&
+      this.cachedTexTuple[3] === tDepth;
+    if (!sameTex || !this.ssrBg || !this.rtBg) {
+      this.cachedTexTuple = [tPos, tNorm, tCol, tDepth];
+      this.ssrBg = this.device.createBindGroup({
+        layout: this.ssrPipe.getBindGroupLayout(0),
+        entries: [
+          { binding: 0, resource: { buffer: this.paramBuf } },
+          { binding: 1, resource: tPos.createView() },
+          { binding: 2, resource: tNorm.createView() },
+          { binding: 3, resource: tCol.createView() },
+          { binding: 4, resource: tDepth.createView() },
+          { binding: 5, resource: this.linSamp },
+          { binding: 6, resource: this.ssrTex.createView() },
+        ],
+      });
+      this.rtBg = this.device.createBindGroup({
+        layout: this.rtPipe.getBindGroupLayout(0),
+        entries: [
+          { binding: 0, resource: { buffer: this.paramBuf } },
+          { binding: 1, resource: tPos.createView() },
+          { binding: 2, resource: tNorm.createView() },
+          { binding: 3, resource: this.ssrTex.createView() },
+          { binding: 4, resource: { buffer: this.staticGpu.nodes } },
+          { binding: 5, resource: { buffer: this.staticGpu.tris } },
+          { binding: 6, resource: { buffer: this.dynamicGpu.nodes } },
+          { binding: 7, resource: { buffer: this.dynamicGpu.tris } },
+          { binding: 8, resource: this.reflTex.createView() },
+          { binding: 9, resource: this.shadowTex.createView() },
+        ],
+      });
+    }
 
     const enc = this.device.createCommandEncoder({ label: 'rtTrial-dispatch' });
     const useTs = !!this.querySet && !this.queryPending;
@@ -517,18 +609,7 @@ export class StreetBvhRt {
       ...(useTs ? { timestampWrites: { querySet: this.querySet!, beginningOfPassWriteIndex: 0, endOfPassWriteIndex: 1 } } : {}),
     });
     pSsr.setPipeline(this.ssrPipe);
-    pSsr.setBindGroup(0, this.device.createBindGroup({
-      layout: this.ssrPipe.getBindGroupLayout(0),
-      entries: [
-        { binding: 0, resource: { buffer: this.paramBuf } },
-        { binding: 1, resource: tPos.createView() },
-        { binding: 2, resource: tNorm.createView() },
-        { binding: 3, resource: tCol.createView() },
-        { binding: 4, resource: tDepth.createView() },
-        { binding: 5, resource: this.linSamp },
-        { binding: 6, resource: this.ssrTex.createView() },
-      ],
-    }));
+    pSsr.setBindGroup(0, this.ssrBg);
     pSsr.dispatchWorkgroups(Math.ceil(this.halfW / 8), Math.ceil(this.halfH / 8));
     pSsr.end();
 
@@ -537,20 +618,7 @@ export class StreetBvhRt {
       ...(useTs ? { timestampWrites: { querySet: this.querySet!, beginningOfPassWriteIndex: 2, endOfPassWriteIndex: 3 } } : {}),
     });
     pRt.setPipeline(this.rtPipe);
-    pRt.setBindGroup(0, this.device.createBindGroup({
-      layout: this.rtPipe.getBindGroupLayout(0),
-      entries: [
-        { binding: 0, resource: { buffer: this.paramBuf } },
-        { binding: 1, resource: tPos.createView() },
-        { binding: 2, resource: tNorm.createView() },
-        { binding: 3, resource: this.ssrTex.createView() },
-        { binding: 4, resource: { buffer: this.staticGpu.nodes } },
-        { binding: 5, resource: { buffer: this.staticGpu.tris } },
-        { binding: 6, resource: { buffer: this.dynamicGpu.nodes } },
-        { binding: 7, resource: { buffer: this.dynamicGpu.tris } },
-        { binding: 8, resource: this.reflTex.createView() },
-      ],
-    }));
+    pRt.setBindGroup(0, this.rtBg);
     pRt.dispatchWorkgroups(Math.ceil(this.halfW / 8), Math.ceil(this.halfH / 8));
     pRt.end();
 
@@ -576,7 +644,7 @@ export class StreetBvhRt {
   }
 
   stats(): RtPassTimings {
-    const texBytes = this.halfW * this.halfH * 8 * 2; // ssrTex + reflTex rgba16float
+    const texBytes = this.halfW * this.halfH * 8 * 3; // ssrTex + reflTex + shadowTex rgba16float
     return {
       ssrMs: +this.ssrMs.toFixed(3),
       rtMs: +this.rtMs.toFixed(3),
@@ -604,7 +672,12 @@ export class StreetBvhRt {
     }
     this.ssrTex.destroy();
     this.reflTex.destroy();
+    this.shadowTex.destroy();
     this.reflWrapper.dispose();
+    this.shadowWrapper.dispose();
+    this.ssrBg = null;
+    this.rtBg = null;
+    this.cachedTexTuple = null;
     this.paramBuf.destroy();
     this.querySet?.destroy();
     this.queryResolve?.destroy();

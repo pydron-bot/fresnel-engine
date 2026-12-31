@@ -11,11 +11,14 @@
  */
 import * as THREE from 'three/webgpu';
 import {
+  dot,
   float,
   mix,
   normalWorld,
   positionWorld,
+  pow,
   screenUV,
+  select,
   texture,
   uniform,
   vec3,
@@ -34,7 +37,7 @@ const params = new URLSearchParams(location.search);
 const requestedTier = (params.get('tier') ?? 'ultra').toLowerCase();
 const forceWebGL = (params.get('backend') ?? '').toLowerCase() === 'webgl';
 const freeze = params.get('freeze') === '1';
-const initialMode = (['painted', 'ssr', 'ssr+rt'].includes(params.get('mode') ?? '')
+const initialMode = (['painted', 'ssr', 'ssr+rt', 'split'].includes(params.get('mode') ?? '')
   ? params.get('mode')
   : 'ssr+rt') as RtTrialMode;
 let mode: RtTrialMode = initialMode;
@@ -45,6 +48,8 @@ renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1));
 renderer.setSize(innerWidth, innerHeight);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.05;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 document.body.appendChild(renderer.domElement);
 await renderer.init();
 
@@ -62,11 +67,20 @@ const camera = new THREE.PerspectiveCamera(56, innerWidth / innerHeight, 0.15, 2
 camera.position.set(0, 2.35, 16);
 camera.lookAt(0, 2.2, -16);
 
-// Night street lighting (cool sky fill + warm streetlamps)
-const hemi = new THREE.HemisphereLight(0x4b5c99, 0x261a24, 0.85);
+// Night street lighting (cool sky fill + angled moon key matching the RT soft shadow ray direction!)
+const hemi = new THREE.HemisphereLight(0x5a6eaa, 0x261a24, 0.92);
 scene.add(hemi);
-const moon = new THREE.DirectionalLight(0x88a8ff, 0.9);
-moon.position.set(16, 28, 12);
+const moon = new THREE.DirectionalLight(0xaad0ff, 1.85);
+moon.position.set(18, 22, 12);
+moon.castShadow = true;
+moon.shadow.mapSize.set(2048, 2048);
+moon.shadow.camera.near = 2;
+moon.shadow.camera.far = 110;
+moon.shadow.camera.left = -28;
+moon.shadow.camera.right = 28;
+moon.shadow.camera.top = 48;
+moon.shadow.camera.bottom = -48;
+moon.shadow.bias = -0.0005;
 scene.add(moon);
 
 const staticTris: RawTri[] = [];
@@ -110,6 +124,8 @@ function addStaticBox(w: number, h: number, d: number, x: number, y: number, z: 
     : new THREE.MeshStandardNodeMaterial({ color: hex, roughness: rough, metalness: metal });
   const mesh = new THREE.Mesh(geo, mat);
   mesh.position.set(x, y, z);
+  mesh.castShadow = emissive === 0;
+  mesh.receiveShadow = emissive === 0;
   mesh.updateMatrixWorld(true);
   scene.add(mesh);
   depthMeshes.push({ mesh, origMat: mat, depthMat: sharedDepthMat });
@@ -140,6 +156,7 @@ const paintedStreak = (
 roadMat.emissiveNode = paintedStreak.mul(uPaintedMix);
 const roadMesh = new THREE.Mesh(roadGeo, roadMat);
 roadMesh.position.set(0, 0, -6);
+roadMesh.receiveShadow = true;
 scene.add(roadMesh);
 reflectiveMeshes.push({ mesh: roadMesh, roughVal: 0.14, origMat: roadMat, maskPosMat: sharedMaskPosMat, maskNrmMat: makeMaskNrmMat(0.14) });
 
@@ -227,8 +244,12 @@ for (const cd of carDefs) {
 
   const body = new THREE.Mesh(bodyGeo, bodyMat);
   body.position.y = 0.62;
+  body.castShadow = true;
+  body.receiveShadow = true;
   const cabin = new THREE.Mesh(cabGeo, cabMat);
   cabin.position.set(0, 1.24, cd.speed > 0 ? 0.25 : -0.25);
+  cabin.castShadow = true;
+  cabin.receiveShadow = true;
   const frontZ = cd.speed > 0 ? -2.2 : 2.2;
   const backZ = -frontZ;
   const head = new THREE.Mesh(headGeo, headMat);
@@ -300,19 +321,29 @@ const baseColNode = texture(sceneTarget.texture, screenUV);
 const maskNrmNode = texture(gNormTarget.texture, screenUV);
 const maskPosNode = texture(gPosTarget.texture, screenUV);
 const hasRefl = maskPosNode.w.greaterThan(0.01);
+const uSplit = uniform(0);
+const uRtShadowMix = uniform(1);
 if (rtPipeline) {
   const reflNode = texture(rtPipeline.reflectionTexture, screenUV);
-  const viewDir = positionWorld; // unused
-  void viewDir;
-  // Fresnel weight (strong grazing reflection on wet road & clearcoat paint, calm straight-down!)
+  const shdNode = texture(rtPipeline.shadowTexture, screenUV).r;
+  // Schlick Fresnel so car clearcoat stays glossy at grazing angles instead of flat mirror-lavender.
   const isRoad = maskNrmNode.y.greaterThan(0.85);
+  const nrm = maskNrmNode.xyz.normalize();
+  const vDir = cameraPosition.sub(maskPosNode.xyz).normalize();
+  const ndv = dot(nrm, vDir).clamp(0, 1);
+  const fresnel = float(0.04).add(float(0.96).mul(pow(float(1).sub(ndv), 5.0)));
   const roadMask = maskPosNode.x.mul(0.28).sin().mul(maskPosNode.z.mul(0.16).cos()).add(maskPosNode.z.mul(0.09).sin().mul(0.65)).add(0.42).clamp(0, 1).smoothstep(0.18, 0.78);
   const strength = hasRefl.select(
-    isRoad.select(roadMask.mul(0.72).add(0.22), float(0.62)).mul(reflNode.a).mul(uReflMix),
+    isRoad.select(roadMask.mul(0.72).add(0.22), fresnel.mul(0.9).add(0.05)).mul(reflNode.a).mul(uReflMix),
     float(0),
   );
-  // In 'ssr' and 'ssr+rt' modes, fade painted baseline streaks smoothly via `mix` (nothing shows twice!).
-  compMat.colorNode = vec4(mix(baseColNode.rgb, reflNode.rgb, strength.clamp(0, 0.88)), float(1));
+  // Soft RT shadow term (blends gently so ambient/neon remain visible; 0.56 shadow floor).
+  const isRtSide = select(uSplit.greaterThan(0.5), screenUV.x.greaterThan(0.5), float(1).greaterThan(0.5));
+  const useShadow = isRtSide.and(hasRefl).and(uRtShadowMix.greaterThan(0.5));
+  const rtLit = baseColNode.rgb.mul(useShadow.select(shdNode.mul(0.44).add(0.56), float(1)));
+  const rtFinal = mix(rtLit, reflNode.rgb, strength.clamp(0, 0.88));
+  const divider = uSplit.greaterThan(0.5).and(screenUV.x.sub(0.5).abs().lessThan(0.0018));
+  compMat.colorNode = vec4(divider.select(vec3(0.95, 0.98, 1.0), isRtSide.select(rtFinal, baseColNode.rgb)), float(1));
 } else {
   compMat.colorNode = vec4(baseColNode.rgb, float(1));
 }
@@ -323,11 +354,12 @@ compScene.add(compQuad);
 const hud = document.createElement('div');
 hud.style.cssText = 'position:fixed;top:12px;left:12px;z-index:20;background:rgba(10,14,26,0.86);backdrop-filter:blur(8px);border:1px solid rgba(120,160,255,0.28);border-radius:10px;padding:10px 12px;color:#e8eefc;font:12px/1.45 ui-monospace,SFMono-Regular,Menlo,monospace;max-width:340px';
 hud.innerHTML = `
-  <div style="font-weight:700;font-size:13px;margin-bottom:6px">RT Trial (Step 1 · Dual SAH BVH)</div>
-  <div style="display:flex;gap:6px;margin-bottom:6px">
+  <div style="font-weight:700;font-size:13px;margin-bottom:6px">RT Street Comparison (Reflections + Soft Shadow)</div>
+  <div style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:6px">
     <button data-m="painted">painted</button>
-    <button data-m="ssr">ssr</button>
-    <button data-m="ssr+rt">ssr+rt</button>
+    <button data-m="ssr">ssr+smap</button>
+    <button data-m="ssr+rt">rt+shadow</button>
+    <button data-m="split">split</button>
     <button id="rt-copy" style="margin-left:auto;background:#1e3a8a;color:#fff;border:0;border-radius:4px;padding:3px 8px;cursor:pointer">Copy numbers</button>
   </div>
   <pre id="rt-stats" style="margin:0;white-space:pre-wrap;color:#b8cdf8">Initializing…</pre>
@@ -451,6 +483,8 @@ function renderFrame(now: number): void {
   const showPainted = mode === 'painted' || !rtPipeline;
   uPaintedMix.value = showPainted ? 1 : 0;
   uReflMix.value = showPainted ? 0 : 1;
+  uSplit.value = mode === 'split' ? 1 : 0;
+  uRtShadowMix.value = mode === 'ssr+rt' || mode === 'split' ? 1 : 0;
 
   if (!rtPipeline) {
     renderer.setRenderTarget(null);
