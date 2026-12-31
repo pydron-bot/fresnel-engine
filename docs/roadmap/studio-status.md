@@ -1,5 +1,11 @@
 # Studio work log
 
+## 327 complete · feat/studio-rim · 220b599a3
+
+All 30 Studio scripts passed. Four unit shards clean, 691 files, 7,090 passed and one existing skip. The first shard needed a repeat with more young-generation heap after the worker timed out posting results. Library, package, standalone Studio, type checks, site, API and documentation sync passed. Both renderer-specific rim tests and pictures passed on software. The separate r188 offline brick regression remains as reported, untouched here.
+
+Suggested release text — Studio materials gain adjustable rim lighting, noon and night previews, and a way to copy just the edge light to another finish.
+
 ## 117 passes the brick check · 3,201 red pixels versus 1,939 on the r188 train
 
 I built a clean archive of main 636d43c26 at three 0.186.1 with the locked dependencies. Same host and software WebGPU, `node scripts/studio-pbr.mjs --preview --phone` passed the entire run, 3,201 qualifying red pixels in the offline image. On abcda27c1 and the rim branch the identical image between those two has 1,939 (WebGL 2 on the rim branch 1,934). Limit still >2,000. This difference predates rim. Please pass the measurement to the release 118 fix team.
