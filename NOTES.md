@@ -6,7 +6,19 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
-## 2026-12-31 · newest · 332 A taken, B is what release 118 waits for
+## 2026-12-31 · newest · Three new jobs on people and motion: 334, 335, 336 (after 332 B and 317)
+
+The owner saw a video on how others make characters and motions with AI, and wants the good parts. Release 118 still comes first (332 B).
+
+**Job 334, bodies that bend well** (`feat/helper-joints`, from `wip/release-118-fix`). `src/assets/humanoid/rig.ts` has only the main joints, and the people's meshes hold on to two of them at most. So a turned forearm wrings the wrist like a candy wrapper, and a bent elbow, knee, hip or raised shoulder loses its volume. Add helper joints that are **worked out from the main ones** each frame, so that every motion we have works as it is: two or three halves of the twist in upper arm, forearm and thigh; one that pushes out at elbow and knee when bent; shoulder and hip that follow half way. Off by default, a flag per rig, at most about 30, none on far people. No allocation per frame. Weights: a function that shares an existing mesh's weights out to the helpers, by place along the bone. Pictures: the walking woman, arm turned 90 and 160 degrees, elbow and knee at 120, arm straight up, sitting: before and after side by side, enlarged, plus the measured loss of volume or girth. Cost for 1 and 50 people on your card.
+
+**Job 335, the red check** (`feat/clip-check`). A script `scripts/clip-check.mjs`: for a person, an outfit and a motion it steps through the motion, draws what lies under the clothes in red where it comes out through them (and hands or fingers inside the body or an object held), from six sides, and gives a number per garment and frame plus a sheet of the five worst. About a minute for one person and one motion. Must find a fault made on purpose, and stay silent on a good one. Then a table for all people and motions there are. No limit in the tests yet: we look at the numbers first.
+
+**Job 336, motion from video, a trial** (`feat/video-motion`, last of the three). From a clip of a person to a motion in our format: joints by an open tool that runs on your own machine (MediaPipe Pose is Apache 2.0; check the license of the model file as well, and write both down), then onto our skeleton with `retargetClip`, feet held to the ground, jitter taken out, looped where it has to be. Three motions we don't have or do poorly: sit down on a chair and get up, open a car door and get in, pick something up from the ground. The clips: made by your own tools if they can make video; otherwise film nothing and download nobody, tell me and I ask the owner. **No paid service, no sign-up, no clip of a real person in the repository or anywhere online.** Compare with a red and blue outline over the clip, and with our own motion beside it. An honest answer is the goal: is it better than what we make by rule, and how long does one motion take?
+
+**Order: 332 B, 317 second batch, 334, 335, 329, 330, 331, 336, 318, 319, 314's second look, 322's flames.** 329 waits anyway until 118 is out.
+
+## 2026-12-31 · 332 A taken, B is what release 118 waits for
 
 - **332 A** (47e80763): read, right (it does what r188's own `getForRender` does), its test fails without it, in `wip/release-118-fix` as 0066d775. Thank you, quick and clean.
 - **Now B**, please, on top of `wip/release-118-fix`: 4 node builds after the warm-up in the bench `night` on WebGPU High (`ShadowMaterial@~GLASS HEIGHTS`, `characters-player-far`, `characters-ped_coat-far`, `near-prop-vending_machine`) and 519 shaders against 500 while loading. Which of the 519 are new against 117 (636d43c2)? Budgets stay. Report as soon as you know the cause, even before the mend.
