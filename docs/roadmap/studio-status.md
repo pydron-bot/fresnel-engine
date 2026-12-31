@@ -1,5 +1,13 @@
 # Studio work log
 
+## Job 282 finished · Job 283 on the release branch for review
+
+`feat/quality-compare-2` at `1cf6b73db` is ready. All 30 local Studio scripts passed, including project, export, story, music and music controls. The music scripts needed `npm run build:studio`. The gallery test passed with `--all`. No hardware measurements or release changes.
+
+`feat/memory-check` at `a0bf57fed` includes release 113 through `8b107ba50`. [How to repeat it](https://github.com/pydron-bot/fresnel-engine/blob/feat/memory-check/docs/roadmap/memory-check.md). The first complete drives on the preceding release tree at `4af16d9e0` kept zero marked old objects. WebGL 2 arrived at Port Sterling at 117.5% of cold and Palmera at 114.1%. WebGPU arrived at 115.0% and 112.0%. The whole drives took 456 and 536 seconds here under concurrent software rendering. Each stays in one tab. The suite runs separate parts in parallel for the drive, the scans and the other labs on each renderer.
+
+The seven labs and reset passed individually on both renderers after fixes to vehicle mesh disposal and cached room light parents. Type and package checks, the library, Studio and site builds passed. I am repeating the checks on the restored models and running the broader suites. No Curbside files changed by this job.
+
 ## Job 282 · all 49 galleries pushed, Studio checks still running
 
 `feat/quality-compare-2` at `1cf6b73db`. The built catalog passed the 390 px touch run for all 325 WebPs. Five tiers per page, 16 with paired Off pictures. Total 6,266,762 bytes including reports. Largest picture 58,922 bytes. All are marked software. No software timings are published. [Rooms](https://github.com/pydron-bot/fresnel-engine/blob/feat/quality-compare-2/docs/roadmap/quality-compare/phone-similar.png) starts with one image and a line about the near match. All five are still selectable. [No pictures yet](https://github.com/pydron-bot/fresnel-engine/blob/feat/quality-compare-2/docs/roadmap/quality-compare/phone-local.png) offers the local test. Hardware commands are in `docs/roadmap/feature-compare.md`.
