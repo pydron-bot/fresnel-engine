@@ -52,7 +52,7 @@ function chestnut(tint?: number) {
     // keeps the ends sortable in a single opaque pass.
     c.globalCompositeOperation = 'destination-out';
     for (let i = 0; i < 512; i++) {
-      const end = 968 + 6 * Math.sin(i * 0.13) + 11 * Math.cos(i * 0.045) + rand() * 3;
+      const end = 1004 + 6 * Math.sin(i * 0.13) + 9 * Math.cos(i * 0.045) + rand() * 4;
       const fade = c.createLinearGradient(0, end - 19, 0, end);
       fade.addColorStop(0, '#0000');
       fade.addColorStop(1, '#000');
@@ -66,6 +66,7 @@ function chestnut(tint?: number) {
 
 export function hair(phone: boolean, street = false, tint?: number) {
   const locks = new Surface();
+  const seams: [number, number][] = [];
   let index = 0;
   function lock(path: number[][], w: number, h: number, light: number, twist: number, fly = false) {
     const n = ++index;
@@ -73,7 +74,7 @@ export function hair(phone: boolean, street = false, tint?: number) {
     // end under the scalp, then let it rise towards its own side.
     if (n > 11 && path[0][2] < 1010) {
       const s = Math.sign(path[1][0]);
-      path[0] = [18 + s * (15 + (n % 4) * 6), 125 + (n % 5) * 2, 975 + (n % 3) * 8];
+      path[0] = [18 + s * (7 + (n % 4) * 4), 132 + (n % 5) * 2, 962 + (n % 3) * 8];
       // For the silver and dark waves the leading locks overlap, with
       // the tips of the roots still visible just below their join.
       path[1][0] = s * Math.max(58, Math.abs(path[1][0]));
@@ -83,43 +84,58 @@ export function hair(phone: boolean, street = false, tint?: number) {
       }
     }
     const guide = new T.CatmullRomCurve3(path.map(([x, y, d]) => xyz(x, y, d)));
-    const steps = street && phone ? (n <= 11 ? 5 : 9) : phone ? (n <= 11 ? 7 : 11) : 46;
-    const sides = phone ? 4 : 12;
+    // Give the silhouette the longer curves. A wisp only a pixel across
+    // still needs the bends, but not as many sides as a wave at the crown.
+    const broad = w >= 46;
+    const steps = !phone ? 46 : street ? (broad ? 15 : 12) : broad ? 17 : 13;
+    const sides = !phone ? 12 : !street ? (broad ? 6 : 4) : w < 20 ? 3 : broad && n > 11 ? 5 : 4;
     // Parallel-transport a transverse frame so it survives vertical tangents
     // and bends over the ear without flipping the texture at an inflection.
-    const frames = guide.computeFrenetFrames(steps, false);
+    const samples = phone ? 4 : 1;
+    const frames = guide.computeFrenetFrames(steps * samples, false);
     const offset = n * 0.354;
     function center(v: number) {
       const t = guide.getPointAt(v);
-      if (street) {
-        // Vary the outer silhouette even when the thin fibres are subpixel.
-        const bend = smooth(v, 0.22, 0.7);
-        t.x += bend * (0.009 * Math.sin(n * 17 + v * 16) + 0.01 * Math.tanh(t.x * 46));
-        t.z += bend * 0.008 * Math.cos(n * 11 + v * 18);
-        t.y += smooth(v, 0.64, 1) * (0.011 * Math.sin(n * 17) + 0.004);
-      }
+      // Sweep adjacent locks across one another below the ear. Keep the
+      // front of the part fixed and turn a few ends out at the nape.
+      const bend = smooth(v, 0.24, 0.72);
+      const end = smooth(v, 0.65, 1);
+      const phase = 2.4 * n;
+      const wave = v * 15 + 0.85 * Math.sin(phase);
+      const outer = Math.tanh(t.x * 38);
+      t.x += bend * (0.004 * Math.sin(wave) + outer * (0.003 + 0.0045 * Math.cos(wave)));
+      t.z += bend * 0.007 * Math.cos(wave + phase);
+      t.x += end * (0.007 * Math.sin(phase) + 0.002 * outer);
+      t.y += end * (0.007 * Math.cos(phase) + 0.006);
       return t;
     }
     function strand(u: number, v: number, j: number, extra = 0) {
       const t = center(v);
       const theta = 2 * Math.PI * u + twist * v + n;
-      const fullness = smooth(v, -0.015, tint && n > 11 ? 0.09 : 0.14) * (1 - 0.87 * smooth(v, 0.8, 1));
+      const fullness = smooth(v, -0.015, tint && n > 11 ? 0.09 : 0.14) * (1 - 0.98 * smooth(v, 0.69 + 0.07 * Math.sin(n), 1));
       t.addScaledVector(frames.normals[j], ((w + extra) * fullness * Math.cos(theta)) / 3200);
       t.addScaledVector(frames.binormals[j], ((h + extra) * fullness * Math.sin(theta)) / 3200);
       return t;
     }
+    const first = locks.vertices.length;
     locks.grid(sides, steps, (u, v, i, j) => {
-      const p = strand(u, v, j);
-      p.y += 0.0025 * Math.sin((i % sides) * 28 + n) * smooth(v, 0.8, 1);
-      const normal = p.clone().sub(center(v)).normalize();
+      if (!i) {
+        const seam = first + j * (sides + 1);
+        seams.push([seam, seam + sides]);
+      }
+      // Spend another sample at the crest where the tangent turns
+      // through nearly a right angle. Keep the transported frame in step.
+      const fraction = phone && broad ? v - 0.043 * Math.sin(v * Math.PI) : v;
+      const p = strand(u, fraction, Math.round(fraction * steps * samples));
+      const normal = p.clone().sub(center(fraction)).normalize();
       const shine = 0.58 + 0.38 * normal.dot(new T.Vector3(-0.4, 0.5, 0.76)) + 0.19 * Math.sin(17 * v + n);
-      const color = new T.Color().setScalar(light * Math.max(0.21, shine));
+      const color = new T.Color().setScalar(light * Math.max(0.21, shine) * (1 + 0.22 * Math.sin(v * Math.PI)));
       return { p, uv: [u + offset, 1 - v], color };
     });
     if (!fly || n <= 11) return;
     // Thin tapered outer strands lift away, cross, then settle again.
     // At street distances individual flyaways flicker. Bundle a few fibres together.
-    const bundles = street ? (phone ? 0 : 4) : phone ? 1 : 12;
+    const bundles = phone ? 0 : street ? 4 : 10;
     for (let k = 0; k < bundles; k++) {
       const a = n * 23.17 + k * 3.37;
       locks.grid(1, steps, (u, v, i, j) => {
@@ -132,6 +148,24 @@ export function hair(phone: boolean, street = false, tint?: number) {
       });
     }
   }
+  // The short layer underneath the curls covers the scalp between the
+  // part and the nape when a gust lifts the longer waves.
+  const mantle = [
+    [38, 105, 95], [53, 156, 160], [117, 222, 226], [271, 265, 294],
+    [417, 289, 320], [588, 277, 309], [707, 261, 282], [768, 223, 240],
+  ];
+  locks.grid(phone ? 15 : 44, mantle.length - 1, (u, v, i, j) => {
+    const [y, rx, rz] = mantle[j];
+    const angle = (u - 0.5) * 3.84;
+    const ripple = 8 * Math.sin(41 * u + v * 6);
+    const x = (rx + ripple) * Math.sin(angle);
+    const z = 1172 + (rz + ripple) * Math.cos(angle);
+    return {
+      p: xyz(x, y + 15 * Math.sin(29 * u) * v, z),
+      color: new T.Color().setScalar(0.34),
+      uv: [u * 2, 1 - v * 0.9],
+    };
+  });
   // Underlayer fans out from the part to the nape, leaving room for the collar.
   for (let i = -5; i <= 5; i++) {
     const a = i * 0.35,
@@ -145,11 +179,11 @@ export function hair(phone: boolean, street = false, tint?: number) {
         [x * 256, 276, 1200 + z * 252],
         [x * 270, 503, 1210 + z * 282],
         [x * 256, 633, 1184 + z * 270],
-        [x * 285, 774, 1180 + z * 260],
-        [x * 230, 861 + 48 * Math.sin(i * 6.9), 1140 + z * 232],
+        [x * 283 + 23 * Math.cos(i * 2.6), 733, 1180 + z * 276],
+        [x * 209 + 22 * Math.sin(i * 2), 870 + 31 * Math.sin(i * 2.8), 1160 + z * 230],
       ],
-      90,
-      78,
+      82,
+      74,
       0.62 + 0.19 * Math.sin(i * 5),
       2.2,
       Math.abs(i) > 2,
@@ -414,7 +448,27 @@ export function hair(phone: boolean, street = false, tint?: number) {
     -1,
     true,
   );
-  return locks.build(
+  // Eight shorter surface waves turn back into the eleven deeper
+  // ones. Offset the crests so there is no level shelf across the back.
+  for (let i = 0; i < 8; i++) {
+    const a = (i - 3.5) * 0.45;
+    const phase = i * 2.4;
+    function ring(y: number, radius: number, drift: number) {
+      const b = a + drift + 0.08 * Math.sin(phase);
+      return [Math.sin(b) * radius, y, 1180 + Math.cos(b) * radius];
+    }
+    lock([
+      [0, 100, 1100],
+      ring(29, 141, -0.25),
+      ring(135, 270, -0.1),
+      ring(270, 326, 0.08),
+      ring(434, 354, -0.06),
+      ring(564, 321, -0.15),
+      ring(686 + 32 * Math.sin(phase), 347, 0),
+      ring(804 + 60 * Math.cos(phase), 307 + 38 * Math.cos(phase), 0.13),
+    ], 30 + 7 * Math.sin(phase), 24, 0.95 + 0.16 * Math.cos(phase), 1.4, true);
+  }
+  const waves = locks.build(
     new T.MeshStandardMaterial({
       map: chestnut(tint),
       vertexColors: true,
@@ -425,6 +479,16 @@ export function hair(phone: boolean, street = false, tint?: number) {
     }),
     'Chestnut waves',
   );
+  // The UV seam duplicates a vertex on each ring. Share its normal to
+  // avoid a false crease down the side of each low-resolution wave.
+  const normals = waves.mesh.geometry.attributes.normal;
+  const normal = new T.Vector3(), other = new T.Vector3();
+  for (const [a, b] of seams) {
+    normal.fromBufferAttribute(normals, a).add(other.fromBufferAttribute(normals, b)).normalize();
+    normals.setXYZ(a, normal.x, normal.y, normal.z);
+    normals.setXYZ(b, normal.x, normal.y, normal.z);
+  }
+  return waves;
 }
 
 // A separate alpha mask belongs to the hairstyle. It casts the soft

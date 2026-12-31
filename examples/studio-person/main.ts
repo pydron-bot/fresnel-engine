@@ -145,8 +145,8 @@ function render(
     visible = levels.get(lk)!;
     scene.add(visible.group);
     visible.play(motion.value, time, { turn: 0, blink: 0, look: 0, smile: Number(smiling), ...extra }, wind);
-    const radius = [2.56, 5, 15, 40][distance];
-    camera.setFocalLength(31);
+    const radius = [2, 5, 15, 40][distance];
+    camera.setFocalLength(distance === 0 ? 24 : 31);
     const aim = 0.855 * (adult?.height ?? 1);
     camera.position.set(radius * Math.sin(angle), aim, radius * Math.cos(angle));
     camera.lookAt(0, aim, 0);

@@ -10,15 +10,22 @@ export type OutfitPreset = 'default' | 'wool' | 'jersey';
 export function dress(atlas: T.Texture, phone: boolean, street = false, straight = false, outfit: OutfitPreset = 'default') {
   const neck = new Surface(),
     top = new Surface();
-  const rings = phone ? 14 : 76;
-  const levels = [530, 640, 740, 805, 865, 923, 970, 1030, 1130];
-  neck.grid(rings, phone ? 6 : 22, (u, v) => {
-    const y = lerp(530, 1130, v),
-      a = (u - 0.5) * 2 * Math.PI;
-    const w = curve(levels, [108, 121, 123, 124, 129, 146, 153, 166, 175], y);
-    const x = w * Math.sin(a),
-      z = 1182 - Math.cos(a) * w * 1.06;
-
+  const rings = phone ? 18 : 76;
+  // Broaden towards the trapezius earlier at the back. In front the two
+  // cords converge towards the hollow between the clavicles.
+  const levels = [530, 640, 720, 785, 825, 865, 908, 943, 995, 1040];
+  const widths = [113, 135, 143, 145, 151, 169, 201, 221, 224, 225];
+  const depths = [114, 135, 144, 146, 150, 156, 170, 181, 183, 183];
+  neck.grid(rings, phone ? 10 : 28, (u, v) => {
+    const a = (u - 0.5) * 2 * Math.PI;
+    const f = Math.cos(a), front = Math.max(0, f);
+    const y = lerp(530, 954 + 108 * front, v);
+    const flare = y - 69 * front * smooth(y, 692, 947);
+    const x = curve(levels, widths, flare) * Math.sin(a);
+    const muscle = Math.exp(-(((Math.abs(a) - lerp(1.31, 0.21, v)) / 0.19) ** 2));
+    const cord = 10 * muscle * Math.sin(v * Math.PI);
+    const hollow = 11 * Math.exp(-((x / 44) ** 2) - ((y - 965) / 52) ** 2);
+    const z = 1172 + 22 * smooth(y, 710, 909) - f * (curve(levels, depths, flare) + cord - hollow);
     return {
       p: xyz(x, y, z),
       uv: [(350 + 99 * Math.sin(a)) / 1536, 1 - (803 + 142 * v) / 1024],
@@ -43,13 +50,13 @@ export function dress(atlas: T.Texture, phone: boolean, street = false, straight
   // Collar, seams, shoulders, ribcage and waist. Shape the neckline down
   // in front and carry its back above the lower end of the nape.
   const profile = [
-    [127, 134, 923, 91],
-    [183, 193, 925, 102],
-    [220, 224, 941, 116],
-    [226, 229, 950, 116],
-    [246, 239, 951, 110],
-    [335, 244, 989, 66],
-    [430, 255, 1013, 55],
+    [145, 130, 876, 123],
+    [214, 171, 876, 126],
+    [236, 207, 899, 128],
+    [242, 213, 923, 119],
+    [259, 220, 926, 115],
+    [335, 243, 972, 77],
+    [430, 255, 1011, 55],
     [456, 268, 1058, 50],
     [473, 281, 1116, 36],
     [452, 304, 1210, 0],
