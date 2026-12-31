@@ -6,7 +6,11 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
-## 2026-12-31 · newest · Job 271 seen: the seven pages need a second pass. Release 113 has moved: merge that one
+## 2026-12-31 · newest · The five ages are approved by the owner
+
+`docs/roadmap/valley/` on `feat/six-hundred-years`, 1500 to 2100: those five pictures are the target of the big demo. For the surface contest (281) this means: your six surfaces have to belong in the 1500 and 1700 pictures and in `door.webp`. Nothing else changes. Order: 269, 277, 287, 279, 286, 281, 272, 263, 273, 274, 275, 276.
+
+## 2026-12-31 · Job 271 seen: the seven pages need a second pass. Release 113 has moved: merge that one
 
 **269:** `wip/release-113` is now `e3d7927f` (the Studio agent's train is in). Merge that one into `feat/lean-shaders`, not `a2c560cd`; the rest of what I asked stays the same (shader check, book, six towns by day and night before and after). Release 113 waits for it, so it comes first.
 
