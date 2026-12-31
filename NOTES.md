@@ -9,6 +9,7 @@ Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 ## 2026-12-31 · newest · rc.111 is on `main`: start 269 now. Order: 269, 277, 279, 272, 263, 273, 274, 275, 276
 
 - **rc.111 is on `main`** (`8bd057a8`), so **Job 269** (`feat/lean-shaders`) can begin. Your analysis is excellent: the street light PBR family is 74 % of it all. It is the most important job on the list, because the owner waits about 100 seconds at the first start.
+- **Added 00:30: push what you have of 269 now**, unfinished as it is, to `feat/lean-shaders` (a commit for each pass from here on). Seven passes over 80 files lie only on your machine, and its server has just restarted. Then a small table in your status: characters and pipelines for the City before and after each pass, and whether the pictures still match.
 - **Job 271 seen as finished, thank you.** One thing left on it: `live-light` on High has a p95 of 375 ms in the first frames. Warm those shaders behind the loading picture, on the same branch.
 - **Jobs 280 (Compare tab) and 278 (smaller models and textures) go to the Studio agent.** Don't start them. When its branch `feat/quality-compare` says it is ready, run `npm run features:compare` on the P1000 for the five first pages, and for all pages after r188.
 
