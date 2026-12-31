@@ -432,7 +432,10 @@ try {
         if (onFoot) problems.push(`${leg}: set out on foot`);
         for (const far of args.turnback ? args.turnback.split(',').map(Number) : []) {
           await page.evaluate(driveTo, { to, from: 200, mend: !!args.stars });
+          // (Driven there: standing on the road they came in by, nobody is on the way back, and nothing is begun.)
+          await page.keyboard.down('KeyW');
           await page.waitForFunction(([m, p]) => window.curbsidePage.next?.map === m && window.curbsidePage.next.progress >= p, [to, far], { timeout: TIMEOUT, polling: 100 });
+          await page.keyboard.up('KeyW');
           const at = await page.evaluate(() => [window.curbsidePage.next.progress, window.curbsidePage.letGo()][0]);
           say(`${leg}: turned back at ${at.toFixed(2)}`);
           // Whatever still listened to the frames would keep that place in memory, and go on writing down its own session.
