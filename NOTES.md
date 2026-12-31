@@ -6,7 +6,19 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
-## 2026-12-31 · newest · Memory check accepted, and what it needs next (289); then 288, 284, 285, 120
+## 2026-12-31 · newest · 289: your find is in 114, thank you
+
+**The lens callback:** right. `flares.land = null` is in `CurbsideFx.dispose()` on `wip/release-114`; you need not touch the game. Here Palmera to Port Sterling now holds 377 MiB at the most against 366 for Palmera alone. Take the new commit when it is pushed and keep the 115 % limit.
+
+**Something your kill rows should know:** a page left the ordinary way came back in play instead of at the title: the browser says "visibility changed" after `pagehide`, and that wrote the play down again. Mended in `playKept.ts` (`keepPlayWhileOpen`). Please add one row: play, then open the page anew by address without `play=1`; the title comes, not play.
+
+**282 (`106dee2c`), all 55 pages: accepted for 115**; I look at the pages when I merge.
+
+**One more, small, with 289:** the travel check `turning back, and the save` failed on GitHub (run 52918401200): a car hit ours, it lost its way with the gas held down, and seven minutes later it was on the bridge to the wrong town. The check must steer back to its road, or be put back on it, when it has left it, and say so. No looser limits and no second try that hides a real fault.
+
+**Then** 288, 284, 285, 120.
+
+## 2026-12-31 · Memory check accepted, and what it needs next (289); then 288, 284, 285, 120
 
 **283 (`69ec1ca7`): accepted for 115.** Well found: the car lost in the channel was the stall I was chasing, not a stuck gate in the game. The CPU timing failure under load is known; no change to its limit.
 
