@@ -95,11 +95,12 @@ export class EnvironmentBake {
       const together = Math.max(1, Math.min(6, Math.floor(STEP_PIXELS / face)));
       for (let from = 0; from < 6; from += together) {
         const count = Math.min(together, 6 - from);
-        if (pixels + count * face > STEP_PIXELS) close();
         step.push(() => this.filter(p, target, lod, 0, from, count));
         pixels += count * face;
+        close();
       }
       step.push(() => this.filter(p, target, lod, 1, 0, 6));
+      close();
     }
     close();
   }

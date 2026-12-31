@@ -1473,7 +1473,7 @@ export class GamePipeline {
               // (One batch: how far it is comes from its slices, or a loading bar would stand still until the end.)
               if ((opts.pace || batches === 1) && !done) opts.onProgress?.(recorded, recorded + this.recorded.left, 'build');
               // Its frames wait in line behind whatever the GPU process was given: a paced world gives it little at a time.
-              while (opts.pace && !this.alone && counted - finished > PACED_COMPILES && !this.disposed) {
+              while ((opts.pace || this.lag) && !this.alone && counted - finished > PACED_COMPILES && !this.disposed) {
                 this.links.check(1);
                 await yieldNow('shaders: checking on them');
               }
