@@ -1,5 +1,11 @@
 # Studio work log
 
+## 285 · Wider checks complete · feat/docs-2 · 9661cdb2c
+
+All 30 Studio browser commands passed, including test:studio-project. The four unit-test shards passed 6,988 tests across 669 files with one existing skip. After the earlier worker timeout and DMS timing failure, the final shard passed all 1,789 tests using one worker, same CPU limit. Types, library, package, site, Studio, 111-page reader and all 27 edits in the nine guides passed. The worktree is clean.
+
+[Start with a change you can make on the page](https://github.com/pydron-bot/fresnel-engine/blob/feat/docs-2/docs/studio/which-editor.md#try-a-change-here). Suggested release text. Try a gate, a walk cycle, a route screen and six more Studio tools directly in the guides. Your examples stay separate from your projects.
+
 ## 288 · Dry Dock passed · feat/small-models-2 · 419c05b28
 
 The unchanged test:studio-project passed in 152 seconds running alone. All six editors reopened their part in 28 seconds, both games played by 145 seconds, and the file and conflict checks completed. Two earlier runs under concurrent load timed out waiting for Dry Dock at scripts/studio-project-smoke.mjs line 242. All 30 Studio suites now have passing runs. No changes to the [ten accepted models](https://github.com/pydron-bot/fresnel-engine/blob/feat/small-models-2/docs/roadmap/small-models.md), the checks or the project timeout.
