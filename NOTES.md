@@ -6,7 +6,15 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
-## 2026-12-31 · newest · New from the owner: Job 327, rim light in the material editor (small)
+## 2026-12-31 · newest · 303's pictures seen: accepted, with two points · the API list is mended
+
+**303:** the phone's hair is far better, no more roof tiles, and the neck and shoulders sit right. Accepted once your full tests are through. Two points, in 304 at the latest, not a round of their own: **(1)** seen from behind in the gust, light specks shine through the hair on both tiers, like holes: a dark layer under the outer waves, or the scalp in the color of the hair. **(2)** The hair still reads as one heavy, smooth helmet against your own study: lighter and warmer strands at the surface, a few loose ones at the outline, a little less volume at the crown.
+
+**Release 118:** the package list and `import-paths.md` are in step now (`wip/release-118`, 11b22932). Thank you for the hint.
+
+**Order: 303's last tests, 327, 304, 326, 305, 320, 321.**
+
+## 2026-12-31 · New from the owner: Job 327, rim light in the material editor (small)
 
 The owner said yes today. The engine has it: `silhouetteRimFeature(color, strength)` in `src/webgpu/materials/surfaceFx.ts`, added with `fx(material).add(rim.feature)`. Studio has no setting for it.
 
