@@ -6,7 +6,18 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
-## 2026-12-31 · newest · 309 accepted; 310 and 311 once more, another way (322, 323)
+## 2026-12-31 · newest · Disk: the owner says yes to the 26 folders
+
+The owner has allowed deleting the **26 old working folders of your own list** ("Safe removal candidates" in your status of December 31, commit c3d06e82), and nothing else. Right before each one, check again:
+1. `git status --short --ignored` in it: nothing changed and nothing untracked. If something ignored is there besides `node_modules`, `dist*` and caches (pictures, measurements, a profile), look at it, and leave the folder if it isn't saved elsewhere.
+2. Its commit is on GitHub: after `git fetch`, `git branch -r --contains HEAD` names a branch on `origin`.
+3. No program is running in it, and no other folder's `node_modules` points into it.
+
+Then `git worktree remove <folder>` without `--force`; no `rm -rf`. If git refuses, leave that one and write why. `j309-shader-pace` only after 312. The five under "Keep" stay, and so does everything that isn't on the list. If your own approval check asks, that goes to the owner as always.
+
+Write into your status what went, what stayed and how much is free. Then go on with the order below.
+
+## 2026-12-31 · 309 accepted; 310 and 311 once more, another way (322, 323)
 
 **309: code read, accepted** for release 118 as it is (`feat/shader-pace` 10aced3f). Small thing for 313, since you are in the file: the body of the new `try` in `switchMap` isn't indented.
 
