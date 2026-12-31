@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="../loader.css" />
+    <title>Placed lit decals · Fresnel</title>
+    <style>
+      * { box-sizing: border-box; }
+      html, body { margin: 0; height: 100%; overflow: hidden; background: #1a2028; color: #f6f2e8; font: 13px system-ui, sans-serif; }
+      canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+      #dc-hud {
+        position: fixed; bottom: max(12px, env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%);
+        z-index: 4; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px;
+        padding: 6px 10px; border-radius: 999px; background: rgba(18,24,30,0.84); border: 1px solid rgba(255,220,150,0.28);
+        backdrop-filter: blur(8px); max-width: 96vw;
+      }
+      #dc-hud button, #dc-hud select {
+        border: 0; border-radius: 999px; padding: 6px 11px; background: rgba(255,255,255,0.1);
+        color: #f6f2e8; font: 600 12px system-ui, sans-serif; cursor: pointer;
+      }
+      #dc-hud button[aria-pressed='true'] { background: #f2be54; color: #1d160c; }
+      #dc-stats { font-variant-numeric: tabular-nums; color: #c8d2d8; font-size: 12px; padding: 0 6px; white-space: nowrap; }
+    </style>
+  </head>
+  <body>
+    <div id="dc-hud">
+      <select id="dc-kind" title="Stamp kind">
+        <option value="oil_stain">Oil stain</option>
+        <option value="grime_drip">Grime drip</option>
+        <option value="curb_paint">Curb paint</option>
+        <option value="poster_a">Poster</option>
+        <option value="arrow_stencil">Arrow stencil</option>
+        <option value="damp_patch">Damp patch</option>
+        <option value="plaster_crack">Plaster crack</option>
+        <option value="chalk_tag">Chalk tag</option>
+      </select>
+      <button id="dc-on" type="button" aria-pressed="true">Decals ON</button>
+      <button id="dc-light" type="button" data-mode="day">Day</button>
+      <button id="dc-wet" type="button" aria-pressed="false">Rain/Wet</button>
+      <button id="dc-200" type="button">Load 200</button>
+      <button id="dc-clear" type="button">Clear</button>
+      <span id="dc-stats">Click wall, curb, road or corner to stick</span>
+    </div>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>
