@@ -1202,9 +1202,28 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   const lampField = await inSteps(lampFieldSteps(farLamps, city.bounds.minX, city.bounds.minZ, city.bounds.maxX, city.bounds.maxZ), rest);
   host.whenLive(() => useLampField(lampField));
   await rest('the lamp table');
+  // Swap untextured glowing civic roof beacons to basic material on phone so they share a flat pipeline.
+  if (pipeline.tier === 'phone') {
+    const swapped = new Map<THREE.Material, THREE.MeshBasicMaterial>();
+    city.group.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (!m.isMesh || (m as THREE.InstancedMesh).isInstancedMesh) return;
+      const mat = m.material as THREE.MeshStandardNodeMaterial;
+      if (mat?.isMeshStandardMaterial && !mat.map && !mat.vertexColors && mat.emissiveIntensity >= 5) {
+        let next = swapped.get(mat);
+        if (!next) {
+          next = new THREE.MeshBasicMaterial({ color: mat.emissive.clone() });
+          swapped.set(mat, next);
+        }
+        m.material = next;
+      }
+    });
+    for (const old of swapped.keys()) old.dispose();
+  }
   // Walls and road also take the light bars' red / blue wash and the blasts' orange flash (original `cityMesh.ts`).
   addWorldLightTo(city.group, { sirens: true, blasts: true });
   for (const o of scene.children) if (o.name === 'curbside-visual-parity' || o.name === 'curbside-city-look') addWorldLightTo(o, { sirens: true, blasts: true });
+  if (searchlightHousings) addWorldLightTo(searchlightHousings, { sirens: true, blasts: true });
   /**
    * The sky lights the world as well as the cars: `worldSkylight` (again at the prewarm, for what loaded since).
    */
@@ -7695,7 +7714,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   await rest('title, pause');
   const aimLaserGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(0, 0, -10)]);
   const aimLaserMat = new THREE.LineBasicMaterial({ color: 0x38e8ff, transparent: true, opacity: 0.72, depthWrite: false });
-  const aimLaserLine = new THREE.Line(aimLaserGeo, aimLaserMat);
+  const aimLaserLine = new THREE.LineSegments(aimLaserGeo, aimLaserMat);
   aimLaserLine.frustumCulled = false;
   aimLaserLine.visible = false;
   scene.add(aimLaserLine);
@@ -12063,7 +12082,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
           if (rubbleMesh) rubbleMesh.receiveShadow = false;
           const parity = scene.getObjectByName('curbside-visual-parity');
           parity?.traverse((o) => {
-            if ((o as THREE.InstancedMesh).isInstancedMesh && (o as THREE.InstancedMesh).count <= 2 && o.receiveShadow) o.receiveShadow = false;
+            if ((o as THREE.InstancedMesh).isInstancedMesh && !o.name.startsWith('island-model-') && (o as THREE.InstancedMesh).count <= 2 && o.receiveShadow) o.receiveShadow = false;
           });
         }
         // 6.9.0: the effects layer's flipbook atlases, so the prewarm draws (and uploads) them.

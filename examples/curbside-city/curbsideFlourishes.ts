@@ -447,6 +447,8 @@ export class CurbsideFlourishes {
       depthWrite: false,
       fog: false,
       opacity: 0.68,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
     });
     const maxPedShadows = isPhone ? 48 : 112;
     this.pedShadowMesh = new THREE.InstancedMesh(psGeo, psMat, maxPedShadows);

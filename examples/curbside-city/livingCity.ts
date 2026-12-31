@@ -272,7 +272,7 @@ export class LivingCityDirector {
 
 
   // Physical scene props (pulsing red mugger suspect ring, recoverable amber bag, glinting tossed busker coins, night phone-zombie screens!)
-  private readonly suspectRing: THREE.Mesh;
+  private readonly suspectRing: THREE.InstancedMesh;
   private readonly droppedBagMesh: THREE.Mesh;
   private readonly droppedBag: DroppedMuggerBag = { active: false, x: 0, z: 0, life: 0, victimPedId: -1 };
   private readonly coinMesh: THREE.InstancedMesh;
@@ -287,10 +287,13 @@ export class LivingCityDirector {
   constructor(private readonly scene: THREE.Scene) {
     this.placeLife = new PlaceLife(scene, this.activeScenes, this.services, (crowd, x, z) => this.borrowFarPed(crowd, x, z),
       (traffic, x, z, archetype) => this.borrowFarCar(traffic, x, z, archetype, true), () => this.rand());
-    this.suspectRing = new THREE.Mesh(
+    this.suspectRing = new THREE.InstancedMesh(
       new THREE.RingGeometry(0.55, 0.78, 24).rotateX(-Math.PI * 0.5),
       new THREE.MeshBasicMaterial({ color: 0xef4444, transparent: true, opacity: 0.88, side: THREE.DoubleSide, forceSinglePass: true, depthWrite: false }),
+      1,
     );
+    this.suspectRing.setMatrixAt(0, new THREE.Matrix4());
+    this.suspectRing.instanceMatrix.needsUpdate = true;
     this.suspectRing.visible = false;
     scene.add(this.suspectRing);
 
