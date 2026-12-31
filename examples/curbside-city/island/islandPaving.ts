@@ -1789,21 +1789,28 @@ function buildPavingMaterial(opts: PavingOptions, mode: 'all' | 'walks' | 'roads
       out.assign(mix(out, ubMistColour(), ubMist(w, float(0), 0.9).mul(0.55)));
     }
     const cloudShade = ubCloudShade(w).toVar();
-    if (wantRoads && mode !== 'decks') {
+    if (wantRoads) {
       // Hot-road mirage shimmer: painted directly by the road material, zero copy, zero pass, zero texture fetch.
-      // Only active on warm, dry, snow-free asphalt seen from low eye/chase cameras far down the road.
+      // Works on town streets, rural highways AND bridge decks (e.g. Palmera's Skyway) on warm, dry, snow-free asphalt.
       const isAsphalt = opts.country
         ? kind.lessThan(1.5).and(step(floor(floor(aRoad.w.add(0.5)).div(ROAD_STYLE)), float(1.5)).greaterThan(0.5))
         : kind.lessThan(1.5);
       const shimmer = hotRoadShimmerNode(
         positionWorld,
         cameraPosition,
-        { uHeat: islandEnv.roadHeat.mul(islandEnv.roadShimmerOn).mul(snowFree), uTime: worldLight.time, uSkyHorizon: worldLight.skyTint },
+        {
+          uHeat: islandEnv.roadHeat.mul(islandEnv.roadShimmerOn).mul(snowFree),
+          uTime: worldLight.time,
+          uSkyHorizon: worldLight.skyTint,
+          uReflPos: islandEnv.miragePos,
+          uReflCol: islandEnv.mirageCol,
+        },
         { normalY: normalWorld.y },
       );
       If(isAsphalt.and(shimmer.amount.greaterThan(0.001)), () => {
-        out.assign(mix(out, shimmer.color, shimmer.amount.mul(0.65)));
-        pGlow.addAssign(shimmer.color.mul(shimmer.amount.mul(0.32)));
+        // Mirror sky + ripples cleanly on hot asphalt without washing out the road into flat pale haze.
+        out.assign(mix(out, shimmer.color, shimmer.amount.mul(0.92)));
+        pGlow.addAssign(shimmer.color.mul(shimmer.amount.mul(0.16)));
       });
     }
     return vec4(out.mul(cloudShade), 1);

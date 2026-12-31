@@ -2821,7 +2821,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   // More near-field flakes and streaks on the storm route. Both remain instanced
   // and follow the same per-tier particle fraction as the normal launch.
   await rest('street damage, car effects');
-  const weather = new WeatherSystem(scene, stormMode ? 1680 : 560, stormMode ? 1320 : 280);
+  const weather = new WeatherSystem(scene, stormMode ? 1680 : 560, stormMode ? 1320 : 280, { twinCones: true });
   // Phase 6: the original's timed weather cycle drives the rain and snow (`curbsidePhase6.ts`); the button holds a mode.
   const curbsideWeather = new CurbsideWeather(currentMapId);
   const defaultWeather: CurbsideWeatherMode = 'auto';
@@ -4442,6 +4442,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   ];
   const scatterOut: HeadlightScatterCone[] = [];
   const EMPTY_SCATTER_CONES: readonly HeadlightScatterCone[] = [];
+  const mirageCamFwd = new THREE.Vector3();
   const shining: HeadlightCar = { key: playerPhys, x: 0, y: 0, z: 0, front: 0, mask: 3, high: false, cool: 0, strength: 1 };
   /** What the cars' headlights light this frame (`carHeadlights.ts`): the player's and the nearest others'. */
   function stepHeadlights(dt: number): void {
@@ -10596,13 +10597,56 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       else weather.update(dropDt, camera.position, windX, windZ, { night: sky.night });
       // A polished street surface in After Hours. Never affect tyre grip or weather simulation.
       const streetSheen = nightRun ? Math.max(weather.wetness, sky.night * 0.82) : weather.wetness;
-      islandEnv.roadHeat.value = computeRoadHeat({
+      const heatNow = computeRoadHeat({
         sunY: sky.sunDir.y,
         rain: weather.rainIntensity,
         snow: weather.snowCover,
         wetness: streetSheen,
         enabled: roadShimmerSwitch,
       });
+      islandEnv.roadHeat.value = heatNow;
+      if (heatNow > 0.01 && !isOverheadNow) {
+        camera.getWorldDirection(mirageCamFwd);
+        let found = 0;
+        let bestD0 = 1e9, bestD1 = 1e9;
+        let a0: (typeof traffic.agents)[number] | null = null;
+        let a1: (typeof traffic.agents)[number] | null = null;
+        for (const a of traffic.agents) {
+          if (a.away || a.parked) continue;
+          const dx = a.x - camera.position.x, dz = a.z - camera.position.z;
+          const fwd = dx * mirageCamFwd.x + dz * mirageCamFwd.z;
+          if (fwd < 30 || fwd > 155) continue;
+          const lat = Math.abs(dx * -mirageCamFwd.z + dz * mirageCamFwd.x);
+          if (lat > 14) continue;
+          if (fwd < bestD0) { bestD1 = bestD0; a1 = a0; bestD0 = fwd; a0 = a; }
+          else if (fwd < bestD1) { bestD1 = fwd; a1 = a; }
+        }
+        const picks = [a0, a1];
+        for (let i = 0; i < 2; i++) {
+          const ag = picks[i];
+          if (ag) {
+            islandEnv.miragePos[i].value.set(ag.x, ag.z, 2.2, 1);
+            const hex = ag.paintHex || 0xc83a32;
+            islandEnv.mirageCol[i].value.set(((hex >> 16) & 255) / 255, ((hex >> 8) & 255) / 255, (hex & 255) / 255, 0.92);
+            found++;
+          } else {
+            islandEnv.miragePos[i].value.set(0, 0, 1, 0);
+            islandEnv.mirageCol[i].value.set(0, 0, 0, 0);
+          }
+        }
+        if (found === 0 && !onFoot) {
+          const px = car.renderPosition.x, pz = car.renderPosition.z;
+          if (Math.hypot(px - camera.position.x, pz - camera.position.z) > 22) {
+            islandEnv.miragePos[0].value.set(px, pz, 2.1, 1);
+            islandEnv.mirageCol[0].value.set(0.88, 0.24, 0.20, 0.85);
+          }
+        }
+      } else {
+        islandEnv.miragePos[0].value.set(0, 0, 1, 0);
+        islandEnv.mirageCol[0].value.set(0, 0, 0, 0);
+        islandEnv.miragePos[1].value.set(0, 0, 1, 0);
+        islandEnv.mirageCol[1].value.set(0, 0, 0, 0);
+      }
       city.update(simTime, streetSheen, sky.night);
       // v6.6.0: the flying furniture, the toppled poles (in the props' own batches, after their culling), the rubble.
       streetDamage.frame(paused || ended ? 0 : dt, paused || ended ? 0 : dt, carFxView);

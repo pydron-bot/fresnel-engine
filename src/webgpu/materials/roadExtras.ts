@@ -13,6 +13,7 @@ import * as THREE from 'three/webgpu';
 import {
   abs,
   clamp,
+  cross,
   dot,
   float,
   Fn,
@@ -84,30 +85,55 @@ export function hotRoadShimmerCpu(input: {
   const camH = Math.abs(dy);
   // Hidden from high / overhead cameras (>= 22 m above road).
   const lowCam = 1 - ss(6, 22, camH);
-  // Fades cleanly before reaching the patch (<= 18 m) and melts into horizon fog (135..250 m).
-  const distFade = ss(18, 52, dist) * (1 - ss(135, 250, dist));
+  // Crisp rippling lower meniscus edge (~34..38 m ahead): disappears completely before reaching the patch.
+  const edgeDist =
+    35 +
+    Math.sin(input.worldX * 0.24 + input.time * 2.4) * 3.0 +
+    Math.sin(input.worldX * 0.61 - input.time * 3.1) * 1.4;
+  const distFade = ss(edgeDist - 1.0, edgeDist + 2.0, dist) * (1 - ss(155, 255, dist));
   const ndv = clamp01(dy / Math.max(dist, 0.01));
-  const grazing = 1 - ss(0.032, 0.21, ndv);
-  const wave = 0.74 + 0.26 * Math.sin(input.worldX * 0.21 + input.time * 3.1 + Math.sin(input.worldZ * 0.16 - input.time * 2.3) * 1.4);
-  return clamp01(input.heat * upFace * lowCam * distFade * grazing * wave) * 0.85;
+  const grazing = 1 - ss(0.032, 0.22, ndv);
+  const wave =
+    0.66 +
+    0.22 * Math.sin(input.worldZ * 0.48 - input.time * 6.0 + Math.sin(input.worldX * 0.31 + input.time * 2.8) * 2.4) +
+    0.12 * Math.sin(input.worldZ * 1.15 - input.time * 9.5 + input.worldX * 0.52);
+  return clamp01(input.heat * upFace * lowCam * distFade * grazing * wave) * 0.92;
+}
+
+export interface MirageCarRefl {
+  x: number;
+  z: number;
+  radius: number;
+  r: number;
+  g: number;
+  b: number;
+  strength: number;
 }
 
 export interface RoadShimmerUniforms {
   readonly uHeat: ReturnType<typeof uniform<'float'>>;
   readonly uTime: ReturnType<typeof uniform<'float'>>;
   readonly uSkyHorizon: ReturnType<typeof uniform<'vec3'>>;
+  readonly uReflPos: readonly ReturnType<typeof uniform<'vec4'>>[];
+  readonly uReflCol: readonly ReturnType<typeof uniform<'vec4'>>[];
   /** Helper to update from sky/weather each frame without allocations. */
   update(seconds: number, heat: number, skyR?: number, skyG?: number, skyB?: number): void;
+  /** Feed up to 2 cars ahead so their paint/lamps mirror waveringly across the mirage pool. */
+  setCars(cars: readonly MirageCarRefl[]): void;
 }
 
 export function createRoadShimmerUniforms(): RoadShimmerUniforms {
   const uHeat = uniform(0);
   const uTime = uniform(0);
-  const uSkyHorizon = uniform(new THREE.Vector3(0.68, 0.76, 0.88));
+  const uSkyHorizon = uniform(new THREE.Vector3(0.56, 0.72, 0.92));
+  const uReflPos = [uniform(new THREE.Vector4(0, 0, 1, 0)), uniform(new THREE.Vector4(0, 0, 1, 0))];
+  const uReflCol = [uniform(new THREE.Vector4(1, 0.3, 0.2, 0)), uniform(new THREE.Vector4(0.9, 0.9, 0.9, 0))];
   return {
     uHeat,
     uTime,
     uSkyHorizon,
+    uReflPos,
+    uReflCol,
     update(seconds: number, heat: number, skyR?: number, skyG?: number, skyB?: number) {
       uTime.value = seconds;
       uHeat.value = clamp01(heat);
@@ -115,42 +141,98 @@ export function createRoadShimmerUniforms(): RoadShimmerUniforms {
         uSkyHorizon.value.set(skyR, skyG, skyB);
       }
     },
+    setCars(cars: readonly MirageCarRefl[]) {
+      for (let i = 0; i < 2; i++) {
+        const c = cars[i];
+        if (!c || c.strength <= 0.01) {
+          uReflPos[i].value.set(0, 0, 1, 0);
+          uReflCol[i].value.set(0, 0, 0, 0);
+        } else {
+          uReflPos[i].value.set(c.x, c.z, Math.max(0.8, c.radius), 1);
+          uReflCol[i].value.set(c.r, c.g, c.b, Math.min(1.4, c.strength));
+        }
+      }
+    },
   };
 }
 
 /**
- * ALU-only TSL hot road shimmer factor & mirage tint. Guarded behind `If(u.uHeat > 0.001)` so night, rain, snow,
- * wet streets, and disabled states pay zero wave math. Zero texture fetches, zero copies, zero extra passes.
+ * ALU-only TSL hot road mirage node: crisp rippling water-line leading edge (~42 m ahead, vanishes completely up
+ * close), shimmering blue sky reflection + horizon glint band + optional inverted wavering streaks of up to 2 cars
+ * ahead. Guarded behind `If(u.uHeat > 0.001)` so night, rain, snow, wet streets, and disabled states pay zero math.
  */
 export function hotRoadShimmerNode(
   worldPos: N,
   camPos: N,
-  u: { uHeat: N; uTime: N; uSkyHorizon: N },
+  u: {
+    uHeat: N;
+    uTime: N;
+    uSkyHorizon: N;
+    uReflPos?: readonly N[];
+    uReflCol?: readonly N[];
+  },
   options: { normalY?: N; skyColor?: N; strength?: number } = {},
 ): { amount: N; color: N } {
-  const strength = options.strength ?? 0.85;
-  const amount = Fn(() => {
-    const out = float(0).toVar('hrsAmt');
+  const strength = options.strength ?? 0.92;
+  const sky = options.skyColor ?? u.uSkyHorizon;
+  const evalFn = Fn(() => {
+    const outAmt = float(0).toVar('hrsAmt');
+    const outCol = vec3(0).toVar('hrsCol');
     If(u.uHeat.greaterThan(0.001), () => {
       const toCam = camPos.sub(worldPos);
       const dist = length(toCam);
       const camH = abs(toCam.y);
       const lowCam = float(1).sub(smoothstep(6.0, 22.0, camH));
-      const distFade = smoothstep(18.0, 52.0, dist).mul(float(1).sub(smoothstep(135.0, 250.0, dist)));
+      // Rippling water-line leading edge: sharp meniscus (~35 m ahead), completely gone up close!
+      const edgeDist = float(35.0)
+        .add(sin(worldPos.x.mul(0.24).add(u.uTime.mul(2.4))).mul(3.0))
+        .add(sin(worldPos.x.mul(0.61).sub(u.uTime.mul(3.1))).mul(1.4));
+      const nearCut = smoothstep(edgeDist.sub(1.0), edgeDist.add(2.0), dist);
+      const farCut = float(1).sub(smoothstep(155.0, 255.0, dist));
       const ndv = clamp(toCam.y.div(max(dist, 0.01)), 0.0, 1.0);
-      const grazing = float(1).sub(smoothstep(0.032, 0.21, ndv));
+      const grazing = float(1).sub(smoothstep(0.032, 0.22, ndv));
       const upFace = options.normalY ? smoothstep(0.7, 0.96, options.normalY) : float(1);
-      const wave = sin(worldPos.x.mul(0.21).add(u.uTime.mul(3.1)).add(sin(worldPos.z.mul(0.16).sub(u.uTime.mul(2.3))).mul(1.4)))
-        .mul(0.26)
-        .add(0.74);
-      out.assign(clamp(u.uHeat.mul(upFace).mul(lowCam).mul(distFade).mul(grazing).mul(wave), 0.0, 1.0).mul(strength));
+
+      // Multi-frequency horizontal refraction ripples (looks like liquid water, not flat haze!).
+      const wob1 = sin(worldPos.z.mul(0.48).sub(u.uTime.mul(6.0)).add(sin(worldPos.x.mul(0.31).add(u.uTime.mul(2.8))).mul(2.4)))
+        .mul(0.5).add(0.5);
+      const wob2 = sin(worldPos.z.mul(1.15).sub(u.uTime.mul(9.5)).add(worldPos.x.mul(0.52)))
+        .mul(0.5).add(0.5);
+      const poolDepth = clamp(dist.sub(edgeDist).div(52.0), 0.0, 1.0);
+      const rimBand = smoothstep(0.0, 0.14, poolDepth).mul(float(1).sub(smoothstep(0.14, 0.36, poolDepth)));
+      const rippleTone = mix(float(0.62), float(1.18), wob1.mul(0.65).add(wob2.mul(0.35)));
+      // Deep mirrored sky blue inside the mirage pool + bright shimmering horizon glint along the meniscus edge.
+      const skyRefl = mix(vec3(sky).mul(vec3(0.32, 0.56, 1.15)), vec3(sky).mul(vec3(0.76, 0.96, 1.38)), wob1);
+      const edgeGlint = vec3(1.08, 1.02, 0.90).mul(rimBand.mul(wob2.mul(0.6).add(0.4)));
+      const col = skyRefl.mul(rippleTone).add(edgeGlint.mul(0.62)).toVar('hrsBaseCol');
+
+      // Mirror inverted wavering colored streaks from up to 2 cars ahead across the shimmering water surface.
+      if (u.uReflPos && u.uReflCol) {
+        for (let i = 0; i < Math.min(u.uReflPos.length, u.uReflCol.length); i++) {
+          const rp = u.uReflPos[i];
+          const rc = u.uReflCol[i];
+          If(rp.w.greaterThan(0.5), () => {
+            const dx = worldPos.x.sub(rp.x).add(sin(worldPos.z.mul(0.95).sub(u.uTime.mul(7.4))).mul(0.72));
+            // Project behind the car along view ray (reflection lies on the ground between car and camera!)
+            const carDist = length(vec3(rp.x.sub(camPos.x), float(0), rp.y.sub(camPos.z)));
+            const streakW = float(1).sub(smoothstep(rp.z.mul(0.25), rp.z.mul(1.15), abs(dx)));
+            const behindRay = dot(vec3(worldPos.x.sub(camPos.x), float(0), worldPos.z.sub(camPos.z)), vec3(rp.x.sub(camPos.x), float(0), rp.y.sub(camPos.z)).div(max(carDist, 1.0)));
+            const gap = carDist.sub(behindRay);
+            const streakLen = smoothstep(float(-1.5), float(2.5), gap).mul(float(1).sub(smoothstep(float(14.0), float(34.0), gap)));
+            const wavMask = mix(float(0.35), float(1.0), wob2);
+            const cm = streakW.mul(streakLen).mul(wavMask).mul(rc.w).clamp(0.0, 0.92);
+            col.assign(mix(col, rc.xyz.mul(1.15), cm));
+          });
+        }
+      }
+
+      const waveMask = mix(float(0.58), float(1.0), wob1.mul(0.7).add(wob2.mul(0.3)));
+      outAmt.assign(clamp(u.uHeat.mul(upFace).mul(lowCam).mul(nearCut).mul(farCut).mul(grazing).mul(waveMask), 0.0, 1.0).mul(strength));
+      outCol.assign(col);
     });
-    return out;
+    return vec4(outCol, outAmt);
   })();
-  const sky = options.skyColor ?? u.uSkyHorizon;
-  // Slightly warmer bright slice of low horizon sky, evoking heated asphalt refraction.
-  const color = vec3(sky).mul(vec3(1.06, 1.03, 0.98));
-  return { amount, color };
+  return { amount: evalFn.w, color: evalFn.xyz };
 }
 
 /** Stackable `fx(material).add(...)` wrapper for hot road shimmer on any road `MeshStandardNodeMaterial`. */
@@ -372,7 +454,9 @@ export function createHeadlightScatterUniforms(maxCones = MAX_SCATTER_CONES_PHON
 export function headlightScatterNode(
   worldPos: N,
   u: HeadlightScatterUniforms,
+  options: { twinHalfWidth?: number } = {},
 ): { rgb: N; boost: N } {
+  const twin = options.twinHalfWidth ?? 0;
   const rgb = vec3(0).toVar('hlsRgb');
   const boost = float(0).toVar('hlsBoost');
   const evalFn = Fn(() => {
@@ -383,16 +467,36 @@ export function headlightScatterNode(
         const dc = u.uDirCos[i];
         const cg = u.uColorGain[i];
         If(cg.w.greaterThan(0.001), () => {
-          const toPt = worldPos.sub(pr.xyz);
-          const dist = max(length(toPt), 0.05);
-          const dirToPt = toPt.div(dist);
-          const align = dot(dirToPt, normalize(dc.xyz));
-          const ang = smoothstep(dc.w, dc.w.add(0.16).min(0.999), align);
-          const normD = clamp(dist.mul(pr.w), 0.0, 1.0);
-          const att = float(1).sub(normD);
-          const nearFade = smoothstep(0.35, 1.8, dist);
-          const w = ang.mul(att).mul(att).mul(nearFade).mul(cg.w).mul(u.uGain);
-          acc.addAssign(cg.xyz.mul(w));
+          const dirN = normalize(dc.xyz);
+          if (twin > 0.01) {
+            // Split each car slot into two crisp left & right headlamp cones with ZERO extra uniforms or draws!
+            const right = normalize(cross(dirN, vec3(0.0, 1.0, 0.0)));
+            const tightOuter = dc.w.add(0.025).min(0.96);
+            const tightInner = tightOuter.add(0.08).min(0.995);
+            for (const sgn of [-twin, twin]) {
+              const lampPos = pr.xyz.add(right.mul(sgn));
+              const toPt = worldPos.sub(lampPos);
+              const dist = max(length(toPt), 0.05);
+              const align = dot(toPt.div(dist), dirN);
+              const ang = smoothstep(tightOuter, tightInner, align);
+              const normD = clamp(dist.mul(pr.w), 0.0, 1.0);
+              const att = float(1).sub(normD);
+              const nearFade = smoothstep(0.25, 1.1, dist);
+              const w = ang.mul(att).mul(att).mul(nearFade).mul(cg.w).mul(u.uGain).mul(1.45);
+              acc.addAssign(cg.xyz.mul(w));
+            }
+          } else {
+            const toPt = worldPos.sub(pr.xyz);
+            const dist = max(length(toPt), 0.05);
+            const dirToPt = toPt.div(dist);
+            const align = dot(dirToPt, dirN);
+            const ang = smoothstep(dc.w, dc.w.add(0.16).min(0.999), align);
+            const normD = clamp(dist.mul(pr.w), 0.0, 1.0);
+            const att = float(1).sub(normD);
+            const nearFade = smoothstep(0.35, 1.8, dist);
+            const w = ang.mul(att).mul(att).mul(nearFade).mul(cg.w).mul(u.uGain).mul(1.35);
+            acc.addAssign(cg.xyz.mul(w));
+          }
         });
       }
       // Soft shoulder rolloff prevents fog + lamp halos + lit rain from blowing out to white.

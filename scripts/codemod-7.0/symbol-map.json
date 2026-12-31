@@ -2097,6 +2097,7 @@
       "MaterialBuildTiming": "fresnel-engine/webgpu",
       "MaxDepthPyramid": "fresnel-engine/webgpu",
       "MetamaterialPaintOptions": "fresnel-engine/webgpu",
+      "MirageCarRefl": "fresnel-engine/webgpu",
       "MotionPinRect": "fresnel-engine/webgpu",
       "MotionTileMap": "fresnel-engine/webgpu",
       "MotionTileRates": "fresnel-engine/webgpu",

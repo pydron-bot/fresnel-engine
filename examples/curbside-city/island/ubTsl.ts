@@ -30,10 +30,12 @@ export const islandEnv = {
   snow: uniform(0),
   /** Extra storm swash climb up the beach sand, m (keeps calm beaches unchanged at 0). */
   stormSurge: uniform(0),
-  /** Job 279: hot-road mirage heat (0..1), user toggle (0/1), and patchy drying toggle (0/1). */
+  /** Job 279: hot-road mirage heat (0..1), user toggle (0/1), patchy drying toggle (0/1), and up to 2 mirrored cars ahead. */
   roadHeat: uniform(0),
   roadShimmerOn: uniform(1),
   patchyDryOn: uniform(1),
+  miragePos: [uniform(new THREE.Vector4(0, 0, 1, 0)), uniform(new THREE.Vector4(0, 0, 1, 0))],
+  mirageCol: [uniform(new THREE.Vector4(1, 0.25, 0.2, 0)), uniform(new THREE.Vector4(0.95, 0.9, 0.8, 0))],
 };
 
 /** A low sun's band along the horizon. */

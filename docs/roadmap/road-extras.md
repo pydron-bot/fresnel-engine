@@ -3,6 +3,25 @@
 Branch: `feat/road-extras` (based on `feat/three-188` @ `1fd03a0e3`, which carries `wip/release-113` @ `8b107ba50` and `feat/lean-shaders` @ `1764b3204`).
 Hardware measured: Quadro P1000 (`nvidia pascal`), Chromium Vulkan WebGPU + WebGL 2 (`FRESNEL_GPU=1 xvfb-run -a`).
 
+## Second Pass (2026-12-31)
+
+Kept patchy drying unchanged and rebuilt shimmer, twin headlight rain cones, and `weather-wet-streets` following `NOTES.md` (`058b91c6a`):
+
+1. **Hot road shimmer (mirage with sky + cars + crisp lower edge):**
+   - Replaced flat pale sky mix with a water-like mirage (`src/webgpu/materials/roadExtras.ts`): crisp rippling leading meniscus edge (`edgeDist ≈ 35 m`, vanishes cleanly up close), dual-frequency horizontal refraction ripples, deep cool sky-blue interior reflection with bright horizon meniscus glint, and optional inverted wavering colored reflection streaks for up to 2 cars ahead (`islandEnv.miragePos` / `mirageCol` populated from `traffic.agents`).
+   - Removed the `mode !== 'decks'` guard in `examples/curbside-city/island/islandPaving.ts` (keeping `kind.lessThan(1.5)` strictly for asphalt) so bridge decks like **Palmera's Skyway** shimmer too.
+   - Proof: [j279_pass2_shimmer_strip.jpg](../proof/j279/j279_pass2_shimmer_strip.jpg) — 4 frames `0.5 s` apart on Palmera Skyway vs `OFF`, clearly showing the rippling blue mirage pool with crisp lower edge vanishing near the car.
+2. **Rain lit by headlights (twin cones, same draw budget):**
+   - Added opt-in `twinCones?: boolean` on `WeatherOptions` (`src/vfx/weather.ts`, `twinCones: true` in Curbside, `false` for Storm Rescue's single searchlight): splits each car slot inside `headlightScatterNode` into left/right beams (`±0.78 m`, `dc.w + 0.025` ≈ `16°` half-angle) with zero extra uniforms, particles, or draw calls.
+   - Tightened eye-level `classic` rain wrap box from `44×44×26 m` to `26×26×12 m` (~6.2× denser in the exact same drop count & 1 draw call), dimmed unlit night rain (`0.38×`), and drove lit drops cleanly up to the soft anti-whiteout clamp.
+   - Proofs:
+     - [j279_pass2_rain_and_storm.jpg](../proof/j279/j279_pass2_rain_and_storm.jpg) — Port Sterling harbor phone-tier `ON` vs `OFF` (`litRain=1` vs `0`) + **Storm Rescue `1.5.0` at night in pouring rain with searchlight ON** (`rig.set('chase', 0)` stern view). Note: Curbside's phone tier draws `560 × tier.weather` drops total (lower streak density than `weather-wet-streets`'s `1480`), so Sterling's cones read softer than the feature page while keeping the phone budget unchanged.
+     - [j279_pass2_wet_streets.jpg](../proof/j279/j279_pass2_wet_streets.jpg) — **real urban street** at eye height (`y = 1.72 m`) with the panel folded by default, textured interior shopfronts, oak trees, curved spline vehicles, twin blazing cones of glowing rain streaks on both `high` and `phone`, and crisp midday mirage reflecting red/blue cars.
+3. **`weather-wet-streets`:**
+   - Replaced flat boxes and the dot-cutout wall with urban-kit PBR sidewalks, kerbs, brick & stone facades, textured lit interior storefronts, awnings, streetlamps, `createHyperTreeMaterial` oaks, and curved `buildVehicle` cars. Cutout starts off (`cut=0`) so the opening eye-height view stays clean; controls panel starts collapsed.
+
+---
+
 ## Summary
 
 All three extras live in the engine with independent switches and a dedicated interactive showcase on [weather-wet-streets](../../examples/features/weather-wet-streets/main.ts), wired into Curbside (and Storm Rescue for searchlight-lit rain):

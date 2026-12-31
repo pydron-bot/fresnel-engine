@@ -2298,6 +2298,7 @@
     "MaterialBuildTiming": "type",
     "MaxDepthPyramid": "class",
     "MetamaterialPaintOptions": "type",
+    "MirageCarRefl": "type",
     "MotionPinRect": "type",
     "MotionTileMap": "class",
     "MotionTileRates": "type",

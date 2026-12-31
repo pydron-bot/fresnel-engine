@@ -7,13 +7,14 @@
  *    (`MeshBasicNodeMaterial`, fading towards the tail); snow is a `PointSpriteCloud` with world-space flake size.
  */
 import * as THREE from 'three/webgpu';
-import { abs, attribute, cameraPosition, clamp, cross, exp, float, Fn, length, min, mix, normalize, positionGeometry, positionWorld, select, smoothstep, uniform, uv, vec2, vec3, vec4 } from 'three/tsl';
+import { abs, attribute, cameraPosition, clamp, cross, exp, float, Fn, length, max, min, mix, normalize, positionGeometry, positionWorld, select, smoothstep, uniform, uv, vec2, vec3, vec4 } from 'three/tsl';
 import { SeededRandom } from '../core/random';
 import { billboardCorner, PointSpriteCloud } from './particles';
 import { keepSceneVelocity } from '../webgpu/post/velocity';
 import {
   createHeadlightScatterUniforms,
   HEADLIGHT_SCATTER_MAX_ALPHA,
+  HEADLIGHT_SCATTER_MAX_RGB,
   headlightScatterNode,
   MAX_SCATTER_CONES_PHONE,
   type HeadlightScatterCone,
@@ -52,6 +53,8 @@ export interface WeatherOptions {
   rainStyle?: 'classic' | 'fine';
   /** Maximum active headlight cones that brighten drawn rain drops (default 2, 0 disables the scatter shader code). */
   headlightCones?: number;
+  /** Split each car headlight slot into two distinct left/right headlamp cones (default false; true for cars, false for boat searchlight). */
+  twinCones?: boolean;
 }
 
 /** Brightness (0.16 to 1.1, mostly faint) and length (0.45 to 0.9) for each fine drop. Not from `Math.random`, which a seeded game counts on. */
@@ -161,7 +164,7 @@ export class WeatherSystem {
       const across = normalize(cross(streak, cameraPosition.sub(along)).add(billboardCorner(vec3(0, 0, 0), vec2(1e-3, 0))));
       const away = length(cameraPosition.sub(along));
       // Near drops get no wider than three or four pixels, or they'd be planks. Fine ones never get so thin that they break into dashes.
-      const width = fine ? clamp(away.mul(0.00145), 0.0065, 0.028) : min(this.uRainWidth, away.mul(0.0035)).add(this.uRainPx.mul(away));
+      const width = fine ? clamp(away.mul(0.00145), 0.0065, 0.028) : min(this.uRainWidth, away.mul(0.0044)).add(this.uRainPx.mul(away));
       const drop = along.add(across.mul(positionGeometry.x.mul(width)));
       // A splash ring: the quad flat on the ground round it.
       const ring = head.xyz.add((vec3 as any)(positionGeometry.x.mul(ringR).mul(2), 0, positionGeometry.y.mul(ringR).mul(-2))); // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -182,9 +185,13 @@ export class WeatherSystem {
       const ringA = exp(k.mul(k).negate()).mul(fade).mul(0.33).mul(opacity.mul(2.2));
       const baseA = select(ringR.greaterThan(0), ringA, streakA);
       if (!this.scatter) return vec4(this.uRainColor, baseA);
-      const lit = headlightScatterNode(positionWorld, this.scatter);
-      const rgb = this.uRainColor.add(lit.rgb.mul(0.95));
-      const litA = baseA.mul(float(1).add(lit.boost.mul(1.1))).min(HEADLIGHT_SCATTER_MAX_ALPHA);
+      const lit = headlightScatterNode(positionWorld, this.scatter, { twinHalfWidth: opts.twinCones ? 0.78 : 0 });
+      const litCore = float(1).sub(across).mul(mix(float(0.38), float(1.0), t));
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const litBoostA: any = litCore.mul(lit.boost).mul(opacity.mul(3.4)).mul(smoothstep(0.5, 2.4, length(cameraPosition.sub(positionWorld))));
+      const rgb = min(vec3(this.uRainColor.r, this.uRainColor.g, this.uRainColor.b).add(lit.rgb.mul(2.15)), vec3(HEADLIGHT_SCATTER_MAX_RGB + 0.45));
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const litA: any = min(max(baseA, litBoostA), float(HEADLIGHT_SCATTER_MAX_ALPHA));
       return vec4(rgb, select(lit.boost.greaterThan(0.001), litA, baseA));
     })();
     this.rainMesh = new THREE.InstancedMesh(this.rainGeo, this.rainMat, rainDrops);
@@ -278,9 +285,11 @@ export class WeatherSystem {
         const k = 0.88 - 0.16 * night;
         this.uRainColor.value.setRGB(k * 0.84, k * 0.91, k);
       } else {
-        this.uRainColor.value.setRGB(0.8, 0.88, 1.0);
+        // Dim unlit night rain so drops inside headlight / searchlight cones stand out cleanly.
+        const k = 1.0 - 0.62 * night;
+        this.uRainColor.value.setRGB(0.76 * k, 0.85 * k, 0.98 * k);
       }
-      this.uRainWidth.value = 0.024;
+      this.uRainWidth.value = 0.036;
       this.uRainPx.value = 0;
       this.snow.size.value = 0.075;
       this.animate(cameraPos, windX, windZ);
@@ -392,10 +401,10 @@ export class WeatherSystem {
       this.uRainOpacity.value = (fine ? 0.44 : 0.36) * this.rainIntensity;
       const slantX = windX * (fine ? 0.045 : 0.14);
       const slantZ = windZ * (fine ? 0.045 : 0.14);
-      const len = fine ? 0.16 + this.rainIntensity * 0.14 : 0.72 + this.rainIntensity * 0.35;
-      const box = fine ? 28 : this.rainBox;
-      const height = fine ? 15 : this.rainHeight;
-      const yMin = cameraPos.y - (fine ? 3.5 : 6);
+      const len = fine ? 0.16 + this.rainIntensity * 0.14 : 0.82 + this.rainIntensity * 0.42;
+      const box = fine ? 28 : 26;
+      const height = fine ? 15 : 12;
+      const yMin = cameraPos.y - (fine ? 3.5 : 4.2);
       const seedScale = box / this.rainBox;
       const yScale = height / this.rainHeight;
 
