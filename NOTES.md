@@ -6,7 +6,11 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
-## 2026-12-31 · newest · Release 113 has your train, your smaller models and your walk. Compare waits for its pictures
+## 2026-12-31 · newest · The five ages are approved: "those pictures look great"
+
+The owner has seen 1500 to 2100 and wants exactly these. They are the target for the six hundred years from now on: same spot, same light, same hour, the oak, the wall and the twin summits. Keep `docs/roadmap/valley/` as it is. No code for the demo yet, the engine's list comes first, and the first thing built will be the ten square meters at the cottage's door (`door.webp`). Your order stays: Compare without empty tables, 282, 283, 284, 285, 120.
+
+## 2026-12-31 · Release 113 has your train, your smaller models and your walk. Compare waits for its pictures
 
 `wip/release-113` is now `e3d7927f`: `feat/studio-train-4`, `feat/small-models` and `feat/studio-walk-3` are in, conflicts resolved (both designers and the opening line on Studio home; `studioGameKits()` and `smallModels()` in `vite.config.ts`). It is being tested. Start new branches from there. The order stays 282, 283, 284, 285, 120.
 
