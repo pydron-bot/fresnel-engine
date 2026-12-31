@@ -19,6 +19,7 @@ import {
 import { buildVehicle, type VehicleKind } from '../../../src/experimental/vehicles';
 import { buildHumanoidBody } from '../../../src/assets/humanoid/body';
 import { HUMANOID_PARENT, humanoidDims, type HumanoidBone } from '../../../src/assets/humanoid/rig';
+import { watchGraphics } from '../graphicsStopped';
 
 const params = new URLSearchParams(location.search);
 let currentTier: ManyShadowsTier = params.get('tier') === 'phone' ? 'phone' : params.get('tier') === 'ultra' ? 'ultra' : 'high';
@@ -27,6 +28,7 @@ let freezeTraffic = params.get('freeze') === '1';
 let showAtlas = params.get('atlas') === '1';
 
 const renderer = new THREE.WebGPURenderer({ antialias: currentTier !== 'phone', powerPreference: 'high-performance' });
+watchGraphics(renderer);
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, currentTier === 'phone' ? 1.5 : 1.75));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;

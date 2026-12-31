@@ -29,6 +29,7 @@ import { buildHumanoidBody } from '../../../src/assets/humanoid/body';
 import { humanoidDims } from '../../../src/assets/humanoid/rig';
 import { buildHyperTextureLibrary } from '../../../src/webgpu/foliage/hyperTextures';
 import { buildHyperSpeciesGeometry } from '../../../src/webgpu/foliage/hyperTrees';
+import { watchGraphics } from '../graphicsStopped';
 
 const params = new URLSearchParams(location.search);
 let currentScene: LiveLightSceneKind =
@@ -43,6 +44,7 @@ const backendEl = document.getElementById('backend')!;
 const statsEl = document.getElementById('stats')!;
 
 const renderer = new THREE.WebGPURenderer({ antialias: true, forceWebGL: params.get('backend') === 'webgl' });
+watchGraphics(renderer);
 renderer.setPixelRatio(1);
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;

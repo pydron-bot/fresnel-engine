@@ -17,6 +17,7 @@ import { PortalSystem, reflectPointAcrossPlane, transformThroughDoor, type Porta
 import { buildVehicle } from '../../../src/experimental/vehicles';
 import { buildHyperTextureLibrary } from '../../../src/webgpu/foliage/hyperTextures';
 import { buildHyperSpeciesGeometry, createHyperTreeMaterial } from '../../../src/webgpu/foliage/hyperTrees';
+import { watchGraphics } from '../graphicsStopped';
 
 const params = new URLSearchParams(location.search);
 let tier: PortalTier = params.get('tier') === 'phone' ? 'phone' : 'high';
@@ -25,6 +26,7 @@ let currentWorld: 'snow' | 'beach' = params.get('world') === 'beach' ? 'beach' :
 let currentView: 'door' | 'mirrors' | 'cctv' = params.get('view') === 'mirrors' ? 'mirrors' : params.get('view') === 'cctv' ? 'cctv' : 'door';
 
 const renderer = new THREE.WebGPURenderer({ antialias: tier !== 'phone', powerPreference: 'high-performance' });
+watchGraphics(renderer);
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, tier === 'phone' ? 1.5 : 1.75));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;

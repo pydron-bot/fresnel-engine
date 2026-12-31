@@ -30,6 +30,7 @@ import { addBvhGeometry, type RawTri } from '../../../src/webgpu/compute/bvhRt';
 import { STAGE, startLoading } from '../loading';
 import { measuring, meter } from '../compare/measure';
 import type { RtTrialMode, StreetBvhRt } from '../../../src/experimental/rtTrial/streetBvhRt';
+import { watchGraphics } from '../graphicsStopped';
 
 const load = startLoading('rt-trial', [STAGE.renderer, STAGE.scene, STAGE.shaders, STAGE.warm]);
 await load.step('renderer');
@@ -45,6 +46,7 @@ let mode: RtTrialMode = initialMode;
 let camPreset = (params.get('cam') ?? 'hero').toLowerCase();
 
 const renderer = new THREE.WebGPURenderer({ antialias: true, forceWebGL });
+watchGraphics(renderer);
 renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1));
 renderer.setSize(innerWidth, innerHeight);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;

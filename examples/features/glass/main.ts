@@ -17,6 +17,7 @@ import {
   makeStainedCausticFloorMaterial,
   type GlassSceneId,
 } from '../../../src/experimental/glass';
+import { watchGraphics } from '../graphicsStopped';
 
 const params = new URLSearchParams(location.search);
 let currentScene: GlassSceneId = params.get('scene') === 'stained' ? 'stained' : params.get('scene') === 'lake' ? 'lake' : 'bar';
@@ -27,6 +28,7 @@ let thicknessMul = 1.15;
 let autoSweep = false;
 
 const renderer = new THREE.WebGPURenderer({ antialias: !isPhone, powerPreference: 'high-performance' });
+watchGraphics(renderer);
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isPhone ? 1.5 : 1.75));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
