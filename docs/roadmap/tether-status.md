@@ -2,6 +2,20 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-31 — Job 308 Done & Pushed (`feat/arrival-work` @ `f376748c6`)
+
+Merged `wip/release-116` (`222d5a0ff`) into `feat/engine-train-gpu-4` (`ee1bfaf82`, keeping `SIZE = 256` on `environmentBake.ts`, all 3 typechecks + `57/57` tests passed), then measured and split `queue.submit` bursts on Quadro P1000 (Chrome 153, Linux Vulkan WebGPU, phone tier `844×390`, `dpr 2`). Full tables in `docs/roadmap/arrival-work.md` on `feat/arrival-work`.
+
+- **Root cause found:**
+  1. Exact `33`-submit burst (`#0–#31` right after `(paint)`, **`700–1,974 ms`**): `GameSky.build()` ran `EnvironmentBake.bake()` synchronously (all 32 PMREM cube/GGX passes at once), followed by `TextureCheck.read()`.
+  2. Prewarm burst (`after=fx atlases, see-through, lights`, `530–729 ms`): overlapping `EnvironmentBake` + `WebGPUTexturePassUtils.generateMipmaps`.
+- **Fix (`EnvironmentBake.bakePaced` + `GameSky.prepareEnvironment` + `paceEnv: true` in Curbside):** same passes and `256×256` target, paused 2 steps at a time via `graphicsCaughtUp()`.
+  - **Crossings (`?holdBehind=400`):** `>100 ms` submits cut **`37–48%`** (`→ sterling`: `100→57`, `→ palmera`: `126→66`, `→ testlake`: `90→57`); peak queued submits cut from **`33` → `20–28`**.
+  - **First starts (`?holdBehind=400`):** City `>100 ms` `152→119`, max wait `1,974.2→1,423.2 ms` (`boot 23.1→13.2 s`); Sterling `728.5→621.8 ms`; Test Lake `707.4→658.4 ms`. Remaining single longest submit (`#20`, `inLine 0 ms / 0`) is one cold `PMREM` GGX filter pass.
+- **60 s play frame-time cost (`City`, phone WebGPU):** `?holdBehind=400` **`med 16.7 / p95 16.8 / p99 33.3 ms`** (`3,538` frames) vs `?holdBehind=0` **`med 16.7 / p95 16.8 / p99 33.3 ms`** (`3,543` frames) — zero cost when the card keeps up.
+- **`examples/memory-test` (Chrome 153 + P1000 WebGPU):** `line` reached **`10.0 s` (`9,994 ms`)** and `long` reached **`10.0 s` (`9,996 ms`)** without losing the device. *(Desktop Vulkan doesn't have WebKit's 3 s watchdog, TBDR/Metal thermal behavior, or iOS Jetsam ~1.9 GB cutoff.)*
+- **Starting next:** **Job 297 (`feat/surfaces-gemini`)**, then 298, 299, 300, 306.
+
 ## 2026-12-31 — Job 296 Done & Pushed (`feat/road-extras` @ `a7a287bfe`)
 
 Replaced sparse global rain brightening with dedicated `BeamLitRain` (`src/vfx/beamLitRain.ts`: `200` instanced streaks, `100` per headlamp, `2–16 m` ahead, `≥ 1.6 px` screen-space minimum width, `1` draw call, `0` outside beams, hidden when dry/daytime/off). Global `WeatherSystem` rain is completely untouched. Full proofs in `docs/proof/j296/` on `feat/road-extras` (`j296_lit_rain_proof.jpg` `161 KB`, `j296_mirage_proof.jpg` `163 KB`, `j296_demo_beam_rain.jpg` `80 KB`).
