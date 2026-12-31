@@ -13,5 +13,5 @@
     "roughness": "roughness.webp (linear grayscale, 0.60–0.88)",
     "hollows": "hollows.webp (linear grayscale cavity AO)"
   },
-  "prompt": "Flat straight-on orthographic 1:1 seamless PBR albedo scan (2m x 2m) of old weathered vertical oak planks of a cottage door matching a 1500–1700 European oak door (#66523e–#4d3e2f, varied board widths with partial edge boards for horizontal tiling, tight vertical grain, fine splits, small muted knots, zero hardware/hinges/shadows)."
+  "prompt": "Pass 2: strictly orthographic flat straight-on 1:1 seamless PBR albedo texture of 7 horizontal weathered medium-dark brown oak planks (2m x 2m). Straight continuous horizontal grain edge-to-edge with zero pale band or jump near edges, crisp narrow dark plank seams, irregularly staggered butt joints across rows, subtle hairline checks and muted knots under flat overcast lighting.",
 }

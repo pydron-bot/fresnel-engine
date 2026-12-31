@@ -13,5 +13,5 @@
     "roughness": "roughness.webp (linear grayscale, 0.20–0.85; damp prints glossy)",
     "hollows": "hollows.webp (linear grayscale cavity AO)"
   },
-  "prompt": "Flat straight-on orthographic top-down 1:1 seamless PBR albedo scan (2m x 2m) of damp muddy country lane with subtle hoof prints matching a 1500–1700 rural ford track (rich chocolate-brown soil #4d3b2b–#6a5540, tiny gravel grit, sparse pressed straw flecks, subtle horseshoe/cattle hoof impressions). Diffuse overcast shadowless lighting, zero painted sky reflections or specular glints, evenly distributed across all 4 quadrants."
+  "prompt": "Pass 2: strictly orthographic flat top-down 1:1 full-bleed seamless PBR albedo texture of uniform damp packed earth and fine mud (2m x 2m). Even flat diffuse overcast lighting, zero vignette/bright spots/shadows; fine soil crumbs, tiny grit, faint shallow scuffs and micro-pebbles evenly distributed everywhere; no large dark clump, puddle, rock, or standout feature.",
 }

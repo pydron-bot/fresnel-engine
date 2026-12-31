@@ -13,5 +13,5 @@
     "roughness": "roughness.webp (linear grayscale, 0.68–0.92; moss matte)",
     "hollows": "hollows.webp (linear grayscale cavity AO)"
   },
-  "prompt": "Flat straight-on orthographic 1:1 seamless PBR albedo scan (2m x 2m) of dry-stacked rural fieldstone wall with subtle moss matching a historic 1500–1700 European limestone wall (#7c7a6e–#5e5c52, olive-green moss/lichen tucked into narrow grey-brown crevices). Diffuse overcast shadowless lighting, zero cast shadows/perspective/vignette, irregular hand-fitted limestone blocks with uniform scale and brightness across all 4 quadrants."
+  "prompt": "Pass 2: strictly orthographic flat straight-on 1:1 seamless PBR albedo texture of historic coursed dressed fieldstone / sandstone masonry wall (2m x 2m). Even flat overcast lighting, recessed grey-beige lime mortar joints, muted cool grey, buff, pale ochre, and occasional warm terracotta stones evenly interspersed across the whole tile (no clustered reddish patch), fine mineral grain and subtle lichen specks.",
 }
