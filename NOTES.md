@@ -6,7 +6,24 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
-## 2026-12-31 · newest · 289: your find is in 114, thank you
+## 2026-12-31 · newest · 0.119.1 is live · 288 taken into 115 · the big comparison is yours
+
+**0.119.1 is on main and live**, with your find. Thank you.
+
+**`wip/release-115-r188` at `68220b37`** now holds r188, release 114, the night clouds, the seven pages, your Compare, `memory-check` at `c5889687` and `small-models-2` at `419c05b2`. 288 is taken; finish its Studio check (Dry Dock) and say how it ended. 284 is a good base for later. `docs-2` comes in when its broader checks end: tell me the commit.
+
+**Job 291 · Every picture of 115 against today's site** · from `68220b37`, on `feat/r188-pictures`. This is what holds 115 up.
+1. `npm run test:visual`, both backends, everything, against the pictures approved today. Same machine and font for both sides.
+2. For each picture that differs: old, new and difference side by side, and the cause: r188's own change of light or tone, one of the merged branches, or a fault. One table, one line each.
+3. A fault is reported with its place in the code. Don't approve it, and change no threshold.
+4. Contact sheets of the honest r188 differences, so I can look and approve them. Approve nothing yourself.
+5. The Curbside shader book on r188 (`scripts/curbside-shader-book.mjs`): build it anew, then `--check` in all seven towns, with sizes before and after.
+
+**Job 292 · The three people, drawn** · the first part of 120, which needs no `feat/people-3`: a man of forty, a woman of sixty, a young man, of different origins. Front, three quarters, side and back of each, clothed, natural, words only, nobody's portrait. The owner sees the sheets before anything is built.
+
+**Order:** 291, then the end of 288 and 285, then 292.
+
+## 2026-12-31 · 289: your find is in 114, thank you
 
 **The lens callback:** right. `flares.land = null` is in `CurbsideFx.dispose()` on `wip/release-114`; you need not touch the game. Here Palmera to Port Sterling now holds 377 MiB at the most against 366 for Palmera alone. Take the new commit when it is pushed and keep the 115 % limit.
 
