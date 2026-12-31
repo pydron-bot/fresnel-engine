@@ -30,7 +30,7 @@ Each discarded world has a small set of named objects. The check puts a marker o
 
 ## Reading a failure
 
-For a retained object, follow the printed path from the heap root to the marker. It is a shortest path, so fixing one can uncover another on the next run. A closure's context includes references used by sibling functions. V8 describes a WeakMap value through two conditional edges. The reader closes reachability over keys and tables first, then searches again for the shortest path. A weak reference alone cannot make its target live.
+For a retained object, follow the printed path from the heap root to the marker. It is the first path that proved the object live. Fixing one can uncover another on the next run. A closure's context includes references used by sibling functions. V8 describes a WeakMap value through two conditional edges. The reader waits for both endpoints and preserves the first discovery tree. A key reached only through a retained value cannot then explain that value. Unnamed internal ephemerons supply no endpoint evidence and are ignored. A weak reference alone cannot make its target live.
 
 If only the byte limit fails there may be no old object to trace. Compare the two parts of the reading. More backing store suggests arrays or buffers. A larger JS heap can also include code compiled by the visit. Reproduce the same case alone before drawing conclusions. Software graphics timings are useful for scheduling checks, not estimates of phone performance.
 

@@ -97,7 +97,7 @@ export function shortestPaths({ snapshot: { meta }, nodes, edges, strings }, mar
     parent = new Int32Array(total);
   const live = new Set(),
     deferred = new Map();
-  function walk(mark) {
+  function walk() {
     let size = 0;
     parent.fill(-1);
     function add(v, from, e) {
@@ -110,26 +110,25 @@ export function shortestPaths({ snapshot: { meta }, nodes, edges, strings }, mar
     for (let head = 0; head < size; head++) {
       const v = queue[head],
         source = nodes[v * ns + id];
-      if (mark) {
-        live.add(source);
-        for (const [w, p, edge] of deferred.get(source) ?? []) add(w, p, edge);
-        deferred.delete(source);
-      }
+      live.add(source);
+      for (const [w, p, edge] of deferred.get(source) ?? []) add(w, p, edge);
+      deferred.delete(source);
       for (let e = offsets[v]; e < offsets[v + 1]; e += es) {
         if (edges[e + et] === weak) continue;
         const w = edges[e + to] / ns;
         if (parent[w] !== -1) continue;
         if (edges[e + et] === internal) {
           const text = strings[edges[e + en]];
+          // Recent Chromium snapshots also emit anonymous synthetic
+          // ephemeron edges. With no key or table they cannot prove liveness.
+          if (!text) continue;
           if (text.includes('part of key')) {
             const match = pair.exec(text);
             if (!match) throw Error('Unknown WeakMap edge ' + text);
             const other = source === Number(match[1]) ? Number(match[2]) : Number(match[1]);
             if (!live.has(other)) {
-              if (mark) {
-                if (!deferred.has(other)) deferred.set(other, []);
-                deferred.get(other).push([w, v, e]);
-              }
+              if (!deferred.has(other)) deferred.set(other, []);
+              deferred.get(other).push([w, v, e]);
               continue;
             }
           }
@@ -138,9 +137,9 @@ export function shortestPaths({ snapshot: { meta }, nodes, edges, strings }, mar
       }
     }
   }
-  // First close reachability, then BFS again so delayed map edges get their true shortest path.
-  walk(true);
-  walk(false);
+  // Preserve the first discovery tree. Once the value itself has kept a
+  // key alive, replaying the walk would offer a circular shortcut via that key.
+  walk();
   return targets
     .filter((v) => parent[v] !== -1)
     .map((v) => {

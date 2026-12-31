@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { snapshotReader, shortestPaths } from './heap.mjs';
 
-function graph({ key = true, table = true, via = false } = {}) {
+function graph({ key = true, table = true, via = false, anonymous = false, self = false } = {}) {
   const strings = [
     'root',
     'closure',
@@ -17,6 +17,7 @@ function graph({ key = true, table = true, via = false } = {}) {
     'session',
     'handle',
   ];
+  if (anonymous) strings[9] = '';
   const nodes = [],
     edges = [];
   const row = (name, ...out) => {
@@ -28,7 +29,7 @@ function graph({ key = true, table = true, via = false } = {}) {
   row(2, ...(key ? [[3, 8, 3]] : []), ...(via ? [[3, 10, 5]] : []));
   row(3, [1, 9, 5]);
   row(4, [2, 3, 3], [2, 5, 5], [1, 9, 5]);
-  row(5, [0, 7, 6]);
+  row(5, [0, 7, 6], ...(self ? [[0, 3, 3]] : []));
   row(6);
   const meta = {
     node_fields: ['id', 'name', 'edge_count'],
@@ -51,8 +52,17 @@ test('a dead key or a dead table cannot retain a value', () => {
   assert.deepEqual(graph({ table: false }), []);
   assert.deepEqual(graph({ key: false, table: false }), []);
 });
-test('replays breadth first after both WeakMap endpoints were reached', () => {
-  const paths = graph({ via: true });
+test('skips unnamed ephemerons even when the table survives', () => {
+  assert.deepEqual(graph({ anonymous: true, key: false }), []);
+  assert.deepEqual(graph({ anonymous: true, table: false }), []);
+});
+test('a key reachable only through the retained value cannot explain that value', () => {
+  const paths = graph({ key: false, via: true, self: true });
+  assert.match(paths[0], /context session/);
+  assert.doesNotMatch(paths[0], /part of key/);
+});
+test('traverses a named ephemeron when both endpoints are reached independently', () => {
+  const paths = graph();
   assert.equal(paths.length, 1);
   assert.match(paths[0], /table.*\n.*part of key/);
   assert.doesNotMatch(paths[0], /session/);
