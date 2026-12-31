@@ -1,5 +1,13 @@
 # Studio work log
 
+## 289 · Confirmed against release 114
+
+`feat/memory-check` at `c5889687d` with the real `6360a9ea6` fixes passed `npm run test:memory -- webgpu onebyone killed`. All 8 accounting tests passed. Four replacement peaks in order were 103.3%, 108.2%, 108.2% and 108.5% of the larger cold town, below the unchanged 115% limit. Palmera to Port Sterling was 393.6 MiB against 363.6 MiB. No temporary code or game edits on my side.
+
+The new ordinary navigation test left live play and reopened by address without `play=1` in the same tab. It showed the title with no recovery notice. The six real Chromium crashes also passed. Play, departure and late replacement resumed in City, Port Sterling and Port Sterling respectively with the notice. The next crashes after 36.1, 28.8 and 27.9 seconds went to the title. Software WebGPU with a phone viewport, no physical phone. [Checks and captures](https://github.com/pydron-bot/fresnel-engine/blob/feat/memory-check/docs/roadmap/memory-check.md).
+
+Suggested release text. The phone tests now tell an ordinary exit from a closed page. The travel check stays on the selected road after a collision and reports when it corrects the car.
+
 ## 289 follow-up · Travel passed, phone checks running
 
 `feat/memory-check` at `c5889687d` includes release 114 through `6360a9ea6`. Only checks and documentation changed on my side. The [driver](https://github.com/pydron-bot/fresnel-engine/blob/feat/memory-check/scripts/travel-drive.mjs) follows the named exit even if a collision leaves it beside another. Past the kerb it prints the route, distance, speed and correction. Further than 30 m away it falls back to the last point on that road. It preserves speed, does not repair a bad arrival and never retries a leg.
