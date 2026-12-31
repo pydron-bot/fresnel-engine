@@ -17,6 +17,7 @@ export type Reading = Partial<Record<Metric, number>> & {
   notes?: string[];
   resolution?: string;
   picture?: string;
+  software?: boolean;
   same?: string;
   error?: string;
 };
@@ -77,12 +78,77 @@ export const offSwitch: Record<string, string> = {
   fur: 'coatOn=0',
   'fire-volume': 'auto=none',
   'clustered-lighting': 'lightsOn=0',
+  explosions: 'auto=reset',
+  'colour-grade': 'split=1&neon=0&bloom=0',
+  'night-streets': 'streaks=0&steam=0',
+  'post-optics': 'ssr=0&rays=0&vol=0&dof=0&lens=0&bloomOn=0&flares=0',
+  'foliage-wind': 'anim=0',
+  fracture: 'break=0',
+  'shadows-gi': 'gi=off&shadows=off',
+  'baked-light': 'baked=off',
+  'evening-street': 'look=clean',
+  subsurface: 'sss=off',
+  faces: 'sss=off',
   'living-sound': 'after=0',
   'listening-mix': 'after=0',
   'street-minds': 'after=0',
 };
+// Scene query, fixed step to photograph, and the cue shown beside the divider.
+export const shots: Record<string, [string, number, string]> = {
+  'active-ragdoll': ['auto=blast', 16, 'Watch the shoulders after the blast.'],
+  animals: ['mode=lineup', 6, 'Compare the outlines of the animals.'],
+  animation: ['', 12, 'Look at the joints in motion.'],
+  'baked-light': ['time=dusk&view=garage&freeze=1', 5, 'Compare the indirect light under the car at dusk.'],
+  buildings: ['evening=1', 6, 'Check the roofline and windows.'],
+  cloth: ['', 14, 'Follow the folds as the fabric settles.'],
+  'clustered-lighting': ['', 6, 'Compare the overlapping pools of light.'],
+  'colour-grade': ['split=0', 6, 'Look at the dark tones and bright edges.'],
+  drawings: ['preset=all', 6, 'Look at the edges of the strokes.'],
+  'dream-passage': ['p=0.44', 6, 'Compare the two worlds at the opening.'],
+  'effects-system': ['mode=grid', 14, 'Compare the particle shapes across the grid.'],
+  'evening-street': ['look=warm&age=28', 7, 'Compare the street finish and reflected highlights.'],
+  explosions: ['auto=car', 15, 'Compare the fireball, debris and haze.'],
+  faces: ['view=face', 6, 'Look for soft light around the ears.'],
+  'fire-volume': ['', 24, 'Look inside the plume.'],
+  flocks: ['scene=lake&warm=12', 6, 'Compare the density of the flock.'],
+  'foliage-wind': ['', 10, 'Compare the crowns against the sky.'],
+  fracture: ['break=1', 16, 'Check the breaks between pieces.'],
+  fur: ['', 6, 'Look along the edge of the coat.'],
+  furnishings: ['mode=rooms', 5, 'Compare the small fittings.'],
+  grass: ['', 6, 'Compare the near blades and the distant ground.'],
+  'ground-tracks': ['', 18, 'Follow the tracks behind the wheels.'],
+  'hyper-foliage': ['scene=tropical&atmo=golden', 6, 'Compare the canopy and ground cover.'],
+  'lens-light': ['moment=sunset', 8, 'Look around the sun at the edge of the frame.'],
+  liquids: ['tilt=15&drop=duck', 12, 'Compare the moving waterline.'],
+  materials: ['light=rain&wetness=0.75', 6, 'Look at highlights in the wet finish.'],
+  'night-streets': ['', 8, 'Check the lamps and their streaks.'],
+  'open-water': ['', 6, 'Compare wave crests at the horizon.'],
+  paper: ['phase=0.62', 6, 'Look at the edges of the fold.'],
+  physics: ['at=sensor', 15, 'Compare the moving bodies.'],
+  planet: ['', 8, 'Check the surface toward the horizon.'],
+  'post-optics': ['', 8, 'Compare the highlights and out-of-focus detail.'],
+  rewind: ['at=2.5', 6, 'Check the recorded scene at 2.5 seconds.'],
+  rooms: ['', 6, 'The walk starts inside the diner.'],
+  ropes: ['', 14, 'Look at the curves between anchors.'],
+  scans: ['reveal=1', 8, 'Compare the density of the reconstructed scene.'],
+  'shadows-gi': ['', 9, 'Check contact shadows and bounced light.'],
+  'sky-day-night': ['', 6, 'Check the clouds and distant haze.'],
+  'sound-space': ['', 6, 'This view shows the source positions. Listen on the page to compare the sound.'],
+  'sound-studio': ['', 5, 'The mixer is silent until you press Play. This test times the display only.'],
+  storm: ['intensity=1', 10, 'Compare the funnel against the cloud base.'],
+  subsurface: ['', 6, 'Compare the glow where the material is thin.'],
+  terrain: ['', 7, 'Check the ground texture in the distance.'],
+  towns: ['view=main', 4, 'Look down Main Street from the same junction.'],
+  'tree-designer': ['forest=200', 6, 'Compare gaps in the leaves.'],
+  vehicles: ['lineup=1&night=1', 5, 'Look at the body panels under night lighting.'],
+  'water-interaction': ['', 12, 'Compare ripples around the objects.'],
+  'weather-wet-streets': ['', 9, 'Look at reflections on the street.'],
+};
 export function runQuery(slug: string, tier: string, off: boolean, mode: 'photo' | 'test') {
-  const q = new URLSearchParams(off ? offSwitch[slug] : '');
+  const q = new URLSearchParams(shots[slug]?.[0]);
+  if (off) new URLSearchParams(offSwitch[slug]).forEach((v, k) => q.set(k, v));
+  if (slug === 'storm' || slug === 'furnishings')
+    q.set('phone', tier === 'phone' || tier === 'low' ? '1' : '0');
   q.set('tier', tier);
   q.set('qualityRun', mode);
   q.set('seed', '17');

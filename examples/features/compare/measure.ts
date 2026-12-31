@@ -1,5 +1,5 @@
 import type { WebGPURenderer } from 'three/webgpu';
-import { flags, type Reading } from './data';
+import { flags, shots, type Reading } from './data';
 import { GpuTimer } from '../../../src/webgpu/core/timing';
 
 const mode = typeof location === 'undefined' ? null : new URLSearchParams(location.search).get('qualityRun');
@@ -10,7 +10,9 @@ if (measuring) {
   document.documentElement.classList.add('measuring');
 }
 type Source = {
-  renderer: WebGPURenderer;
+  renderer?: WebGPURenderer;
+  canvas?: HTMLCanvasElement;
+  backend?: () => string;
   stats?: { draws: number; triangles: number };
   gpuTimer?: GpuTimer | null;
 };
@@ -18,9 +20,10 @@ type ResultWindow = Window & { __qualityResult?: Reading };
 export function meter(source: Source) {
   if (!measuring) return;
   const renderer = source.renderer;
-  const own = source.gpuTimer ? undefined : new GpuTimer(renderer);
+  const frames = shots[location.pathname.split('/').at(-2)!]?.[1] ?? 6;
+  const own = source.gpuTimer || !renderer ? undefined : new GpuTimer(renderer);
   const gpu = source.gpuTimer ?? own;
-  const backend = renderer.backend as unknown as {
+  const backend = (renderer?.backend ?? {}) as unknown as {
     isWebGPUBackend?: boolean;
     createRenderPipeline?: (object: unknown, promises?: Promise<unknown>[]) => void;
   };
@@ -78,29 +81,26 @@ export function meter(source: Source) {
           cpu.push(ms);
           if (last) times.push(now - last);
           last = now;
-          const render = renderer.info.render;
-          const d = source.stats?.draws ?? render.drawCalls,
-            tr = source.stats?.triangles ?? render.triangles;
-          if (Number.isFinite(d)) draws.push(d);
-          if (Number.isFinite(tr)) triangles.push(tr);
+          const render = renderer?.info.render;
+          const d = source.stats?.draws ?? render?.drawCalls,
+            tr = source.stats?.triangles ?? render?.triangles;
+          if (d !== undefined && Number.isFinite(d)) draws.push(d);
+          if (tr !== undefined && Number.isFinite(tr)) triangles.push(tr);
           if (gpu?.supported && gpu.total > 0) device.push(gpu.total);
         }
-        if (
-          mode === 'photo'
-            ? frame < (location.pathname.includes('fire-volume') ? 24 : 6)
-            : !record || now - record < 5000
-        ) {
+        if (mode === 'photo' ? frame < frames : !record || now - record < 5000) {
           requestAnimationFrame(next);
           return;
         }
-        const mem = renderer.info.memory as { total?: number; programs?: number };
+        const canvas = renderer?.domElement ?? source.canvas!;
+        const mem = (renderer?.info.memory ?? {}) as { total?: number; programs?: number };
         const notes = flags(times, hidden);
         if (cpu.length < 4) notes.push('Too few frames');
         done({
-          backend: backend.isWebGPUBackend ? 'WebGPU' : 'WebGL 2',
+          backend: source.backend?.() ?? (backend.isWebGPUBackend ? 'WebGPU' : 'WebGL 2'),
           frames: cpu.length,
           notes,
-          resolution: renderer.domElement.width + ' × ' + renderer.domElement.height,
+          resolution: canvas.width + ' × ' + canvas.height,
           cpu: average(cpu),
           gpu: average(device),
           draws: average(draws),

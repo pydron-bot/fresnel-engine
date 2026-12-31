@@ -1,3 +1,4 @@
+import { measuring, meter } from '../compare/measure';
 /**
  * Feature page: ropes and cables (`fresnel-engine/experimental`). A quay in the evening: mooring lines on a boat that
  * rocks, power lines, lamps on strings, a hook on a davit, and a tow rope that pulls. All ropes are one draw.
@@ -111,10 +112,10 @@ function update(dt: number): void {
   cost += (performance.now() - t - cost) * 0.05;
 }
 
-let frames = 0, fps = 60, last = performance.now(), told = 0;
+let frames = 0, fps = 60, last = measuring ? 0 : performance.now(), told = 0;
 const still = query.has('still');
 function frame(now: number): void {
-  requestAnimationFrame(frame);
+  if (!measuring) requestAnimationFrame(frame);
   if (still) return;
   fps += (1000 / Math.max(1, now - last) - fps) * 0.05;
   const dt = Math.min(0.05, Math.max(0.001, (now - last) / 1000));
@@ -139,8 +140,9 @@ bindViewportResize(canvas, (w, h) => {
   camera.updateProjectionMatrix();
   renderer.setSize(w, h, false);
 });
-last = performance.now();
-requestAnimationFrame(frame);
+last = measuring ? 0 : performance.now();
+if (measuring) meter({ renderer })!(frame);
+else requestAnimationFrame(frame);
 await load.done();
 
 (globalThis as { __fresnel?: unknown }).__fresnel = {

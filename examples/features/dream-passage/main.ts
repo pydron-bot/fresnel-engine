@@ -1,3 +1,4 @@
+import { measuring, meter } from '../compare/measure';
 /**
  * Feature page: Falling asleep without a cut (`fresnel-engine/experimental` -> `dreamPassage`).
  *
@@ -245,12 +246,12 @@ bindViewportResize(renderer.domElement, (w, h) => {
   passage.resize(w, h);
 });
 
-let last = performance.now();
+let last = measuring ? 0 : performance.now();
 let elapsed = 0;
 let rafId = 0;
 let frameCount = 0;
 function tick(now: number): void {
-  rafId = requestAnimationFrame(tick);
+  if (!measuring) rafId = requestAnimationFrame(tick);
   const dt = Math.min((now - last) * 0.001, 0.05);
   last = now;
   elapsed += dt;
@@ -269,7 +270,8 @@ function tick(now: number): void {
   frameCount++;
   if (frameCount % 15 === 0) updateStats();
 }
-rafId = requestAnimationFrame(tick);
+if (measuring) meter({ renderer })!(tick);
+else rafId = requestAnimationFrame(tick);
 
 (window as unknown as Record<string, unknown>).dreamPassageDemo = {
   backend: info.backendName,

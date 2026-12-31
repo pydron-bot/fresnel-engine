@@ -1,3 +1,4 @@
+import { measuring, meter } from '../compare/measure';
 /**
  * Job 166 Showcase: 15 rule-based diner & motel furnishings (`examples/features/furnishings/`).
  *
@@ -19,7 +20,7 @@ const params = new URLSearchParams(location.search);
 let activeKind: FurnishingKind | 'rooms' = (FURNISHING_KINDS.includes(params.get('kind') as FurnishingKind)
   ? (params.get('kind') as FurnishingKind)
   : params.get('mode') === 'rooms' ? 'rooms' : 'booth');
-const phoneMode = params.get('phone') === '1' || Math.min(window.innerWidth, window.innerHeight) <= 520;
+const phoneMode = params.has('phone') ? params.get('phone') === '1' : Math.min(window.innerWidth, window.innerHeight) <= 520;
 const SEEDS = [11, 29, 53] as const;
 
 const renderer = new THREE.WebGPURenderer({ antialias: !phoneMode, powerPreference: 'high-performance' });
@@ -325,6 +326,7 @@ function loop(): void {
     tris: renderer.info.render.triangles,
     setKind: (k: FurnishingKind | 'rooms') => showStage(k),
   };
-  requestAnimationFrame(loop);
+  if (!measuring) requestAnimationFrame(loop);
 }
-requestAnimationFrame(loop);
+if (measuring) meter({ renderer })!(loop);
+else requestAnimationFrame(loop);

@@ -1,5 +1,5 @@
 // Run locally by default. Only an explicitly requested hardware run writes into public.
-import { createServer } from 'vite';
+import { createServer, preview } from 'vite';
 import { launchGpuBrowser, realGpu } from './headless-gpu.mjs';
 import {
   readFileSync,
@@ -19,8 +19,11 @@ if (!publish && root.startsWith(resolve('examples/public')))
   throw Error('A preview belongs outside the public folder');
 if (publish && (!realGpu || !option('machine', '')))
   throw Error('Use FRESNEL_GPU=1 and --machine=... on the reference GPU');
-const server = await createServer({ server: { host: '127.0.0.1', port: 0, hmr: false }, logLevel: 'error' });
-await server.listen();
+const built = process.argv.includes('--built');
+const server = built
+  ? await preview({ preview: { port: 0, host: '127.0.0.1' }, logLevel: 'error' })
+  : await createServer({ server: { host: '127.0.0.1', port: 0, hmr: false }, logLevel: 'error' });
+if (!built) await server.listen();
 const browser = await launchGpuBrowser();
 const width = publish ? 960 : Number(option('width', '640')),
   height = Math.round((width * 9) / 16);
@@ -37,9 +40,15 @@ const bytes = (path) =>
   }, 0);
 let failures = 0;
 try {
-  const { FEATURES } = await server.ssrLoadModule('/features/catalog.ts');
-  const { levels, runQuery, offSwitch } = await server.ssrLoadModule('/features/compare/data.ts');
-  const { ENGINE_VERSION: version } = await server.ssrLoadModule('/@fs/' + process.cwd() + '/src/version.ts');
+  const modules = built
+    ? await createServer({ server: { middlewareMode: true, hmr: false }, logLevel: 'error' })
+    : server;
+  const { FEATURES } = await modules.ssrLoadModule('/features/catalog.ts');
+  const { levels, runQuery, offSwitch } = await modules.ssrLoadModule('/features/compare/data.ts');
+  const { ENGINE_VERSION: version } = await modules.ssrLoadModule(
+    '/@fs/' + process.cwd() + '/src/version.ts',
+  );
+  if (built) await modules.close();
   const request = option('page', 'all');
   const slugs = FEATURES.map((f) => f.slug);
   const pages = request === 'all' ? slugs : request === 'first' ? first : request.split(',');
@@ -67,7 +76,7 @@ try {
         const key = off ? 'off' : 'on',
           picture = tier + '-' + key + '.webp';
         const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: 1 });
-        page.setDefaultTimeout(90000);
+        page.setDefaultTimeout(Number(option('timeout', '90000')));
         const errors = [];
         page.on('pageerror', (e) => errors.push(e.message.slice(0, 160)));
         page.on('console', (m) => {
@@ -88,7 +97,7 @@ try {
           const photo = await run('photo');
           // Keep overlays, hidden texture canvases and diagnostics out of the reference.
           await page.evaluate(() => {
-            const area = (c) => c.clientWidth * c.clientHeight;
+            const area = (c) => c.getBoundingClientRect().width * c.getBoundingClientRect().height;
             const largest = [...document.querySelectorAll('canvas')].sort((a, b) => area(b) - area(a))[0];
             if (!largest || !area(largest)) throw Error('No visible scene canvas');
             largest.dataset.reference = '1';
@@ -122,6 +131,7 @@ try {
           }, png.toString('base64'));
           if (range < 12) throw Error('Flat picture');
           const buffer = Buffer.from(data, 'base64');
+          if (buffer.length > 150000) throw Error('Picture exceeds 150 kB');
           if (publish) {
             const device = await page.evaluate(async () => {
               const a = await navigator.gpu?.requestAdapter();
@@ -142,7 +152,7 @@ try {
               ? last.tier
               : undefined;
           if (!off) last = { tier, sample };
-          pair[key] = { ...reading, picture, same };
+          pair[key] = { ...reading, picture, same, software: !realGpu || undefined };
           pictures.set(picture, buffer);
           console.log(slug, tier, key, photo.backend, buffer.length, same ? 'looks like ' + same : '');
         } catch (e) {
@@ -169,5 +179,6 @@ try {
   if (failures) process.exitCode = 1;
 } finally {
   await browser.close();
-  await server.close();
+  if (built) server.httpServer.close();
+  else await server.close();
 }

@@ -1,3 +1,4 @@
+import { measuring, meter } from '../compare/measure';
 /**
  * Feature page: the engine's desk for sound (`Mixer`, `Rack`, `Equalizer`, the dynamics and `SoundMeter`). Five sounds
  * made in code play over and over: a small band, a car and rain. Tap one below, pull the points of its equalizer over
@@ -357,9 +358,9 @@ function draw(): void {
   }
 }
 
-let frames = 0, told = 0, last = performance.now();
+let frames = 0, told = 0, last = measuring ? 0 : performance.now();
 function frame(now: number): void {
-  requestAnimationFrame(frame);
+  if (!measuring) requestAnimationFrame(frame);
   frames++;
   desk?.desk.step(Math.min(0.1, (now - last) / 1000));
   last = now;
@@ -374,7 +375,8 @@ made.apply();
 choose((STRIPS.find((s) => s.id === new URLSearchParams(location.search).get('strip')) ?? STRIPS[0]).id);
 const first = new URLSearchParams(location.search).get('at') ?? '';
 go(first in PLACES ? first : '');
-requestAnimationFrame(frame);
+if (measuring) meter({ canvas, backend: () => 'Canvas 2D' })!(frame);
+else requestAnimationFrame(frame);
 await load.done();
 
 (globalThis as { __fresnel?: unknown }).__fresnel = {

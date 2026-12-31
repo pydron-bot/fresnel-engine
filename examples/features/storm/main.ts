@@ -1,3 +1,4 @@
+import { measuring, meter } from '../compare/measure';
 /**
  * Feature page: Job 163 — A Living Supercell Storm over a Real Midwestern Farmstead (`feat/storm`).
  *
@@ -39,7 +40,7 @@ let intensity = params.has('intensity') ? Number(params.get('intensity')) : 0.92
 let seed = params.has('seed') ? Number(params.get('seed')) : 44;
 // Arrows OFF by default per `NOTES.md 2026-12-28 12:25 UTC` (toggleable anytime).
 let showArrows = params.get('arrows') === '1';
-let phoneMode = params.get('phone') === '1' || Math.min(window.innerWidth, window.innerHeight) <= 520;
+let phoneMode = params.has('phone') ? params.get('phone') === '1' : Math.min(window.innerWidth, window.innerHeight) <= 520;
 const wantCollapsed = params.get('collapse') === '1';
 
 const field = new WindField({ seed, intensity, baseAngleRad: 0.25, tornadoEnabled: true });
@@ -783,7 +784,7 @@ const tmpDir = new THREE.Vector3();
 const upVec = new THREE.Vector3(0, 1, 0);
 const fBasePos = (flagGeo.attributes.position as THREE.BufferAttribute).array.slice() as Float32Array;
 const axisTmp = new THREE.Vector3();
-let simT = 0, lastMs = performance.now(), frames = 0;
+let simT = 0, lastMs = measuring ? 0 : performance.now(), frames = 0;
 
 if (wantCollapsed) triggerRoofCollapse(true);
 
@@ -801,8 +802,8 @@ function updateGrass(mesh: THREE.InstancedMesh, data: GrassRec[], gain: number):
   mesh.instanceMatrix.needsUpdate = true;
 }
 
-function loop(): void {
-  const now = performance.now();
+function loop(stamp: number): void {
+  const now = measuring ? stamp : performance.now();
   const dt = Math.min(0.05, (now - lastMs) / 1000);
   lastMs = now;
   simT += dt;
@@ -997,6 +998,7 @@ function loop(): void {
     },
     stats: () => statsEl.textContent,
   };
-  requestAnimationFrame(loop);
+  if (!measuring) requestAnimationFrame(loop);
 }
-requestAnimationFrame(loop);
+if (measuring) meter({ renderer })!(loop);
+else requestAnimationFrame(loop);

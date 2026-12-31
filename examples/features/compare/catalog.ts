@@ -52,6 +52,8 @@ export async function showCosts(root: HTMLElement) {
         b = el('button', f.title);
       b.onclick = () => comparison(f.slug, f.title, '../quality/');
       h.append(b);
+      if (Object.values(data[f.slug] ?? {}).some((pair) => pair?.on?.software))
+        h.append(el('small', 'Software preview'));
       row.append(h);
       for (const t of levels) row.insertCell().textContent = label(get(f.slug, t));
     }

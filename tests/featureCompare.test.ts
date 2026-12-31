@@ -38,3 +38,27 @@ it('does not change seed or tier for an off pass', () => {
     expect(off.toString()).toEqual(on.toString());
   }
 });
+
+import { FEATURES } from '../examples/features/catalog';
+import { shots, levels, offSwitch } from '../examples/features/compare/data';
+it('has one reproducible photograph and cue for every catalog entry', () => {
+  expect(Object.keys(shots).sort()).toEqual(FEATURES.map((f) => f.slug).sort());
+  for (const { slug } of FEATURES) {
+    const [, step, cue] = shots[slug];
+    expect(Number.isInteger(step) && step > 0).toBe(true);
+    expect(cue.length).toBeGreaterThan(10);
+    for (const level of levels) {
+      const photo = runQuery(slug, level, false, 'photo');
+      expect(photo.get('tier')).toBe(level);
+      expect(photo.get('seed')).toBe('17');
+      photo.set('qualityRun', 'test');
+      expect(photo.toString()).toBe(runQuery(slug, level, false, 'test').toString());
+      if (offSwitch[slug]) {
+        const baseline = runQuery(slug, level, true, 'test');
+        expect(baseline.toString()).not.toBe(photo.toString());
+        expect(baseline.get('tier')).toBe(level);
+        expect(baseline.get('seed')).toBe('17');
+      }
+    }
+  }
+});

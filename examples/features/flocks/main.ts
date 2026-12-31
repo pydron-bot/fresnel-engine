@@ -1,3 +1,4 @@
+import { measuring, meter } from '../compare/measure';
 /**
  * Feature page: flocks (`fresnel-engine/experimental`). Starlings over a reed lake at dusk with a falcon after them, and a
  * shoal of sardines with a shark. Drag to call them or to frighten them.
@@ -161,7 +162,7 @@ function update(dt: number): void {
   view(dt);
 }
 
-let last = performance.now(), fps = 60, told = 0, frames = 0, ms = 0;
+let last = measuring ? 0 : performance.now(), fps = 60, told = 0, frames = 0, ms = 0;
 function draw(): void {
   renderer.info.reset();
   renderer.render(place === 'lake' ? lake.scene : reef.scene, camera);
@@ -169,7 +170,7 @@ function draw(): void {
 }
 function frame(now: number): void {
   if (still || lost) return;
-  requestAnimationFrame(frame);
+  if (!measuring) requestAnimationFrame(frame);
   const dt = Math.min(0.1, Math.max(0.001, (now - last) / 1000)), t0 = performance.now();
   fps += (1000 / Math.max(1, now - last) - fps) * 0.05;
   last = now;
@@ -212,8 +213,9 @@ bindViewportResize(canvas, (w, h) => {
 });
 renderer.setSize(innerWidth, innerHeight, false);
 view(10);
-last = performance.now();
-requestAnimationFrame(frame);
+last = measuring ? 0 : performance.now();
+if (measuring) meter({ renderer })!(frame);
+else requestAnimationFrame(frame);
 await load.done();
 
 (globalThis as { __fresnel?: unknown }).__fresnel = {

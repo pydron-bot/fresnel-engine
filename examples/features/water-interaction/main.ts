@@ -1,3 +1,4 @@
+import { measuring, meter } from '../compare/measure';
 /**
  * Feature page: water that reacts (`WaterDisturbers` driving `CrestOcean`'s wake). Two spheres orbit through the water,
  * a third bobs and plunges, and a ring of extra bodies shows the per-tier cap (only the nearest are simulated).
@@ -106,12 +107,12 @@ bindViewportResize(renderer.domElement, (w, h) => {
 
 let frames = 0;
 let elapsed = 0;
-let last = performance.now();
+let last = measuring ? 0 : performance.now();
 let fpsEma = 60;
 let simulated = 0;
 const bodies: WaterBodyInput[] = [];
 function frame(now: number): void {
-  requestAnimationFrame(frame);
+  if (!measuring) requestAnimationFrame(frame);
   const dt = Math.min(0.05, Math.max(0.001, (now - last) / 1000));
   fpsEma += (1 / dt - fpsEma) * 0.05;
   last = now;
@@ -159,7 +160,8 @@ function frame(now: number): void {
     lab.setStats(`${fpsEma.toFixed(0)} fps · ${renderer.info.render.drawCalls} draws · ${simulated}/${bodies.length} bodies simulated (cap ${WATER_DISTURBER_CAPS[tier]}) · ${splashCount} splashes (${lastSplash})`);
   }
 }
-requestAnimationFrame(frame);
+if (measuring) meter({ renderer })!(frame);
+else requestAnimationFrame(frame);
 await load.done();
 
 (globalThis as { __fresnel?: unknown }).__fresnel = {

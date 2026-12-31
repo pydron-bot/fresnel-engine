@@ -1,3 +1,4 @@
+import { measuring, meter } from '../compare/measure';
 /**
  * Feature page: take hold of time (`fresnel-engine/experimental`: `Rewind`). Two cars crash at a crossing. Hold time,
  * go back, turn round the moment, slow it down, take a picture, and play on from any moment: brake this time.
@@ -148,11 +149,11 @@ lab.apply();
 bindViewportResize(dom, (w, h) => { camera.aspect = w / h; camera.updateProjectionMatrix(); renderer.setSize(w, h, false); });
 { const at = Number(query.get('at')); if (query.has('at') && Number.isFinite(at)) { while (time.last < Math.min(30, at + 0.05)) crash.world.advance(); show(at); own = true; } }
 
-let last = performance.now(), told = 0, fps = 60, busy = false, frames = 0;
+let last = measuring ? 0 : performance.now(), told = 0, fps = 60, busy = false, frames = 0;
 renderer.info.autoReset = false;
 function step(dt: number): void { run(dt); watch(dt); look.draw(time.time, camera); }
 function frame(now: number): void {
-  requestAnimationFrame(frame);
+  if (!measuring) requestAnimationFrame(frame);
   if (busy) return;
   const gap = now - last, dt = Math.min(0.05, Math.max(0.001, gap / 1000));
   last = now;
@@ -162,12 +163,13 @@ function frame(now: number): void {
   renderer.render(scene, camera);
   frames++;
   bar.draw(time);
-  if (taking) { taking = false; busy = true; void photograph().finally(() => { busy = false; last = performance.now(); }); }
+  if (taking) { taking = false; busy = true; void photograph().finally(() => { busy = false; last = measuring ? 0 : performance.now(); }); }
   if (now - told < 200) return;
   told = now;
   lab.setStats(now < noted ? note : `${fps.toFixed(0)} fps · ${time.time.toFixed(2)} s · ${time.held ? (time.rate ? `${time.rate}x` : 'held') : `${time.rate}x`} · ${(time.bytes / 1e6).toFixed(1)} MB for ${(time.last - time.first).toFixed(0)} s · ${cost.toFixed(1)} ms`);
 }
-requestAnimationFrame(frame);
+if (measuring) meter({ renderer })!(frame);
+else requestAnimationFrame(frame);
 await load.done();
 say('Hold time with the space bar or the bar below. Go back, hold B, and it never happens', 8);
 

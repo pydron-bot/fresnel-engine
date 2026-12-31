@@ -1,5 +1,6 @@
 import {
   levels,
+  shots,
   metrics,
   burden,
   cost,
@@ -66,6 +67,10 @@ function rows(root: HTMLElement, report: Report) {
         if (info.length) notes.push(tier + ' ' + side + ' · ' + info.join(', '));
       }
     }
+    for (const tier of levels) {
+      const same = report.rows[tier]?.on?.same;
+      if (same) notes.push(tier + ' looks like ' + same + ' in this view');
+    }
     legend.textContent = notes.join(' / ');
   };
   rebuild();
@@ -88,6 +93,7 @@ export function comparison(slug: string, title: string, base = '../../quality/')
  <div data-device></div>`;
   const get = (s: string) => d.querySelector<HTMLElement>(s)!;
   get('h2').textContent = title;
+  if (shots[slug]) get('.quality-pair').before(el('p', shots[slug][2]));
   const pair = get('.quality-pair'),
     range = pair.querySelector('input')!,
     images = pair.querySelectorAll('img'),
@@ -147,7 +153,7 @@ export function comparison(slug: string, title: string, base = '../../quality/')
       img.alt = title + ' · ' + tier + (value === 'off' ? ' off' : '');
       if (r?.picture) img.src = base + slug + '/' + encodeURIComponent(r.picture);
       else img.removeAttribute('src');
-      if (r?.same) notes.add(tier + ' looks like ' + r.same);
+      if (r?.same && value !== 'off') notes.add(tier + ' looks like ' + r.same);
       if (value === 'off') notes.add((slug === 'open-water' ? 'Plain water' : 'Off') + ' at ' + tier);
       return !!r?.picture;
     });

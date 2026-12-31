@@ -1,3 +1,4 @@
+import { measuring, meter } from '../compare/measure';
 /**
  * Feature page: night streets. `LampStreakOverlay` (the glints street lamps leave on a wet road) and
  * `SteamVentRenderer` (steam from manholes), both single instanced draws that draw nothing by day.
@@ -131,10 +132,10 @@ bindViewportResize(renderer.domElement, (w, h) => {
 
 let frames = 0;
 let elapsed = 0;
-let last = performance.now();
+let last = measuring ? 0 : performance.now();
 let fpsEma = 60;
 function frame(now: number): void {
-  requestAnimationFrame(frame);
+  if (!measuring) requestAnimationFrame(frame);
   const dt = Math.min(0.05, Math.max(0.001, (now - last) / 1000));
   fpsEma += (1 / dt - fpsEma) * 0.05;
   last = now;
@@ -150,7 +151,8 @@ function frame(now: number): void {
     lab.setStats(`${fpsEma.toFixed(0)} fps · ${renderer.info.render.drawCalls} draws · ${lampStreaks.mesh.count} streaks`);
   }
 }
-requestAnimationFrame(frame);
+if (measuring) meter({ renderer })!(frame);
+else requestAnimationFrame(frame);
 await load.done();
 
 (globalThis as { __fresnel?: unknown }).__fresnel = {
