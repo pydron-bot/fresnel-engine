@@ -64,6 +64,8 @@ export class World {
   readonly lanternLevel = uniform(0);
   readonly buoyLevel = uniform(1);
   readonly lensLevel = uniform(1);
+  /** Exposure without lightning flash boost (used by HDR headroom transport). */
+  exposureNoFlash = 1;
   /** The lighthouse beam's heading, and whether it burns. */
   beamYaw = 0;
   lampOn = true;
@@ -469,7 +471,9 @@ export class World {
     const open = 1 / (1 + 1.1 * (sky.r * 0.2126 + sky.g * 0.7152 + sky.b * 0.0722));
     // Hold heavy storm nights genuinely dark so lights, flares, and whitecaps stand out against the gale.
     const dark = dusk * Math.max(storm, Math.min(1, n.rain) * 0.82);
-    grade.setExposure(open * (1 - (this.sheet ? 0.46 : 0.6) * dark));
+    const expNoFlash = open * (1 - (this.sheet ? 0.46 : 0.6) * dark);
+    this.exposureNoFlash = expNoFlash;
+    grade.setExposure(expNoFlash);
     // Match sea, far fog, and lower storm sky to a dark slate haze so near waves stay vivid and far silhouettes stay darker than mist.
     const haze = smooth(n.sea, 0.25, 1) * (0.28 + 0.72 * Math.min(1, n.rain * 1.15));
     s.fogNightFloor = 0.04 + 0.11 * haze;

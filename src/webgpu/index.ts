@@ -33,6 +33,7 @@ export * from './core/perfRecording';
 
 // ---- Post-processing: RenderPipeline chain and its nodes
 export * from './post/post';
+export * from './post/hdrOutput';
 export { dither8Bit } from './post/dither';
 export * from './post/lateLayer';
 export * from './post/history';

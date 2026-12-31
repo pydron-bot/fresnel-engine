@@ -362,12 +362,12 @@ async function bootHere(map: string, from: GamePipeline | null, timer?: BootTime
         // (Let go of after: the session keeps this function, and would keep every world before it.)
         const last = from;
         from = null;
-        pipeline = last.fork(scene, camera, { bloomStrength: opts.bloomStrength, bloomThreshold: opts.bloomThreshold, toneMapNode: opts.toneMapNode, deferredLightNode: opts.deferredLightNode, movers: opts.movers, onFatal: opts.onFatal, onLost: opts.onLost });
+        pipeline = last.fork(scene, camera, { bloomStrength: opts.bloomStrength, bloomThreshold: opts.bloomThreshold, toneMapNode: opts.toneMapNode, hdr: opts.hdr, deferredLightNode: opts.deferredLightNode, movers: opts.movers, onFatal: opts.onFatal, onLost: opts.onLost });
         pipeline.activate();
       } else {
         // Made outside the session's records: its device, its canvas and what listens on them stay.
         first = opts;
-        pipeline = await scope.pause(() => createPipeline(scene, camera, opts.bloomStrength, opts.bloomThreshold, !!opts.toneMapNode, !!opts.deferredLightNode, !!opts.movers, opts.renderer));
+        pipeline = await scope.pause(() => createPipeline(scene, camera, opts.bloomStrength, opts.bloomThreshold, !!opts.toneMapNode, !!opts.deferredLightNode, !!opts.movers, opts.renderer, opts.hdr));
         void roadShaders?.begin(pipeline.renderer, map);
       }
       return pipeline;
@@ -389,7 +389,7 @@ function lookInTheBook(): void {
  * The first pipeline, and with it the renderer: its callbacks go through `first`. Made here, at the top, so that they
  * close over nothing of the session (a closure shares its scope's context with its siblings).
  */
-function createPipeline(scene: THREE.Scene, camera: THREE.PerspectiveCamera, bloomStrength: number | undefined, bloomThreshold: boolean | undefined, toneMap: boolean, deferredLight: boolean, movers: boolean, renderer: CurbsidePipelineOptions['renderer']): Promise<GamePipeline> {
+function createPipeline(scene: THREE.Scene, camera: THREE.PerspectiveCamera, bloomStrength: number | undefined, bloomThreshold: boolean | undefined, toneMap: boolean, deferredLight: boolean, movers: boolean, renderer: CurbsidePipelineOptions['renderer'], hdr?: CurbsidePipelineOptions['hdr']): Promise<GamePipeline> {
   const tier = picture.start();
   // The shader book (`shaders/phone.json`, ~3.8 MB) is WGSL only (`ShaderAhead.of` returns null on WebGL 2).
   const mayUseWebGpu = new URLSearchParams(location.search).get('backend') !== 'webgl'
@@ -405,6 +405,7 @@ function createPipeline(scene: THREE.Scene, camera: THREE.PerspectiveCamera, blo
     bloomStrength,
     bloomThreshold,
     toneMapNode: toneMap ? (hdr) => (first.toneMapNode ? first.toneMapNode(hdr) : hdr) : undefined,
+    hdr,
     deferredLightNode: deferredLight ? (d, n, pInv, cw, cp) => (first.deferredLightNode ? first.deferredLightNode(d, n, pInv, cw, cp) : null) : undefined,
     movers: movers ? () => first.movers?.() ?? [] : undefined,
     onFatal: (m) => (first.onFatal ? first.onFatal(m) : console.error(m)),

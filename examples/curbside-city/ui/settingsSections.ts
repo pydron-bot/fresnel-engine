@@ -18,6 +18,8 @@ export interface SettingsPort {
   qualityLine(): string;
   batterySaver(): boolean;
   setBatterySaver(on: boolean): void;
+  /** True when the browser, WebGPU backend, and screen support extended-range HDR output. */
+  hdrPossible?(): boolean;
   testSound(): void;
   practice(): void;
   replayOpening(): void;
@@ -191,6 +193,16 @@ export function settingsSections(port: SettingsPort): SettingsSectionSpec[] {
           get: () => port.settings.crtFilter,
           set: (v) => port.apply({ crtFilter: v }),
         },
+        ...(port.hdrPossible?.() ? [{
+          kind: 'choice' as const, id: 'hdr', label: 'Brighter lights (HDR)', note: 'Brighter sun, headlights, and sirens on HDR screens. Default off.',
+          options: [
+            { value: 'off', label: 'Off' },
+            { value: 'soft', label: 'Soft' },
+            { value: 'full', label: 'Full' },
+          ],
+          get: () => port.settings.hdr ?? 'off',
+          set: (v: string) => port.apply({ hdr: v === 'full' ? 'full' : v === 'soft' ? 'soft' : 'off' }),
+        }] : []),
         {
           kind: 'toggle', id: 'dayCycle', label: 'Day and night', note: 'Off keeps the hour where it is.',
           get: () => port.settings.dayCycle,
