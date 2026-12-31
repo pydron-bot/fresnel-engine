@@ -14,9 +14,19 @@ Backed by [`src/experimental/imports/assetPipeline.ts`](../../src/experimental/i
 ### Studio button
 Open **Studio → Project → Optimize GLB…** (`examples/studio/project/page.ts`), pick any `.glb`, inspect the before/after byte savings, LOD triangle ladder, and phone budget pass/fail summary, and download either the optimized `.opt.glb` or `.report.json`.
 
-## Proof on Curbside's 15 Start GLBs (`--tier=phone --ktx2`)
+## Delivery choices
 
-Note: `ktx2-encoder` is not installed in this repo's dependencies, so `--ktx2` cleanly logs a warning and keeps embedded textures intact until `ktx2-encoder` is installed. Note also that `vehicles.glb`, `coachwork.glb`, `props.glb`, `weapons.glb`, and `pickups.glb` are multi-item *packs* (so their aggregate material/triangle counts trip single-asset budgets; individual characters all pass).
+See the [90-model inventory](model-inventory.md), [tested Curbside models](small-models.md) and [181 texture trials](texture-inventory.md). The GLB packer now uses Sharp to decode images for the Node KTX2 encoder. `--ktx2` includes mipmaps and handles color and normal maps separately. The receiver must support KHR_texture_basisu. Test the **actual game loader** before switching assets. For example, from a fresh development install run
+
+```sh
+npm run asset:pack -- examples/public/assets/tethered/grenade_haze.glb --ktx2 --tier=phone --out=node_modules/.small-models/cli
+```
+
+The resulting GLB has an embedded image/ktx2 picture. It is a trial output. Game builds keep the texture choices documented above.
+
+## Earlier rc.112 comparison on 15 Curbside GLBs
+
+The earlier run did not have an encoder installed. Note also that `vehicles.glb`, `coachwork.glb`, `props.glb`, `weapons.glb`, and `pickups.glb` are multi-item *packs* (so their aggregate material/triangle counts trip single-asset budgets; individual characters all pass).
 
 | Asset | Raw Before | Raw After | Raw Saved | Gzip Before | Gzip After | Gzip Saved | LOD Triangles | Budget | Notes |
 |---|---:|---:|---:|---:|---:|---:|---|---|---|
@@ -39,5 +49,5 @@ Note: `ktx2-encoder` is not installed in this repo's dependencies, so `--ktx2` c
 
 ## Honest Limits
 - Tiny GLBs under ~110 KB (`heli.glb`, `weapons.glb`, `facades.glb`, `fracture.glb`) grew slightly after gzip (`+2.7%` to `+18.4%`) due to `EXT_meshopt_compression` / `MSFT_lod` metadata overhead; leave those uncompressed.
-- Browser-side Studio button runs quantization + LOD simplification + budget check + report; meshopt buffer packing runs in the CLI (`meshoptimizer/encoder`), and KTX2 transcoding runs automatically when `ktx2-encoder` is installed.
+- Browser-side Studio button runs quantization + LOD simplification + budget check + report; meshopt buffer packing runs in the CLI (`meshoptimizer/encoder`), and the CLI converts embedded images when requested with `--ktx2`.
 - Note that `after.triangles` in `coachwork.glb` counts LOD primitives stored inside `MSFT_lod` alongside base geometry; separating per-LOD vs base triangle budgets is a clean follow-up.
