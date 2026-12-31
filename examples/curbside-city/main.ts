@@ -28,6 +28,7 @@ import { BootTimer } from './bootTimings';
 import { endMapAssets, finishLoads, keepVersionedDownloads, separateLoads } from './pageAssets';
 import { keepMoments } from './lastMoments';
 import { releaseDeadSceneCpuArrays } from '../../src/webgpu/core/dropCpuData';
+import { gpuLagOf } from '../../src/webgpu/core/gpuLag';
 import { CurbsideAudioController } from './radioAudio';
 import type { Gate } from './crossingRuntime';
 import type { ShaderBook } from '../../src/webgpu/core/shaderBook';
@@ -396,10 +397,15 @@ async function bootHere(map: string, last: { pipeline: GamePipeline | null } | n
         first = opts;
         pipeline = await scope.pause(() => createPipeline(scene, camera, opts.bloomStrength, opts.bloomThreshold, !!opts.toneMapNode, !!opts.deferredLightNode, !!opts.movers, opts.renderer));
         const holdParam = Number(new URLSearchParams(location.search).get('holdBehind')) || 0;
-        pacedShaders = pipeline.isWebGPU && (pipeline.tier === 'phone' || holdParam > 0);
-        void roadShaders?.begin(pipeline.renderer, map, pacedShaders ? {
+        const pipe = pipeline;
+        pacedShaders = pipe.isWebGPU && (pipe.tier === 'phone' || holdParam > 0);
+        void roadShaders?.begin(pipe.renderer, map, pacedShaders ? {
           paced: true,
           batchSize: 2,
+          // Keep the fast start, but pause when the GPU command line is already > 250 ms behind (iPhone 3 s watchdog).
+          waitGpu: async () => {
+            if ((gpuLagOf(pipe.renderer)?.behind ?? 0) > 250) await pipe.graphicsCaughtUp();
+          },
         } : undefined);
       }
       return pipeline;
