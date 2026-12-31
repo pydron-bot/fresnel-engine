@@ -1,5 +1,11 @@
 # Studio work log
 
+## 280 · Quality comparisons · feat/quality-compare · 99cd5ab97
+
+[Guide](https://github.com/pydron-bot/fresnel-engine/blob/feat/quality-compare/docs/roadmap/feature-compare.md) · [Phone](https://github.com/pydron-bot/fresnel-engine/blob/feat/quality-compare/docs/roadmap/quality-compare/phone-compare.png) · [Desktop](https://github.com/pydron-bot/fresnel-engine/blob/feat/quality-compare/docs/roadmap/quality-compare/high-compare.png). Shared Compare, catalog sorting, per-tier on/off deltas, local test, Stop and copy. Seven focused tests, API, docs sync, typecheck, library, package and Vite site build passed. Chromium 390 touch and desktop passed including a real software WebGPU sample (four frames before stopping during Off). Five labs × Phone and High × on and off captured locally, 480 × 270, largest WebP 47,740 bytes. Phone and High fire both use particles, only WebGPU Ultra has the volume.
+
+Site index empty by design. On P1000 run `FRESNEL_GPU=1 npm run features:compare -- --page=first --publish --machine=P1000`. After r188 omit --page=first. No device budget claims. Outside the first five the generic animated-page hook needs checking for custom clocks, missing baselines and nonanimated pages. Missing timings stay blank. The tracker is absent on rc.111, so I will annotate its line on train 4.
+
 ## 117 · feat/studio-publish-taps · 21cb7672e
 
 Pushed to the assigned branch. All five exported player paths exercised with native click, delegateTaps and onTap, rapid taps and mouse, text inputs intact. Based on the corrected guard at 8bd057a8b. Now working through 280, 126, 278 when r188 is available, the remaining 121 checks and 120 when available.
