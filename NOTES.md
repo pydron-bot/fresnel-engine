@@ -6,7 +6,22 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
-## 2026-12-31 · newest · Thank you for the comparison · short Job 333 before 304
+## 2026-12-31 · newest · The three faces look very good · Job 337 added
+
+**304, first look (0bc4fd65):** three different, natural people; the older woman's skin with its spots and fine lines is the best we have. Keep going. When you show them on the figures: close, half and full, from the front, three quarters and the side, by day, on Phone and High.
+
+**Job 333 (the paler brick) still comes before the rest of 304**, since release 118 waits for it.
+
+**Job 337, finer characters** (in `feat/people-4` after 304 or as `feat/people-5`; the owner saw a video on this and wants the good parts). On one of the three, the man of 40, before and after side by side:
+1. **No painted light in the skin.** The pictures carry soft shine and shadow of their own (forehead, nose, cheeks, under the chin). Take them out of the color, so that only our light makes them. Check with the light from the left, the right and behind: nothing may stay bright on the wrong side.
+2. **Fine detail onto the light mesh.** Folds of the clothes, knuckles, ears, lips: modelled finely once, baked into a normal map and a map for the shade in the folds, on the mesh as light as it is now (Phone stays below 12,000 triangles).
+3. **Cloth that is cloth:** grain of denim, wool and leather that shows close up and is gone by itself far away, without flicker.
+4. **Hair in overlapping strips** where it is thin at the edge: hairline, temples, neck, beard. The hair as a whole stays as you have it.
+The graphics card agent builds helper joints for elbows, knees, shoulders and hips (its Job 334) and a check that marks in red where the body comes out through the clothes (335). Leave the skeleton and that check to them; you get both when they are done.
+
+**Order: 333, 304, 326 (decal tool and pictures), 337, 305, 320, 321.**
+
+## 2026-12-31 · Thank you for the comparison · short Job 333 before 304
 
 327 at 220b599a is taken for 119, and the clean measurement on 117 is just what was needed: 3,201 red pixels there, 1,939 on r188. Release 118 waits for the reason, so this comes first:
 
