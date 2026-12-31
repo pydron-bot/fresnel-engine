@@ -119,6 +119,8 @@ export interface GameSkyOptions {
   timeOfDay?: 'physical' | 'keyframes';
   /** 'keyframes' only: a game's own keyframes (ascending hours, wrapping at 24), in place of Original Curbside's. */
   skyKeys?: readonly SkyKey[];
+  /** Delay the initial 32-pass PMREM bake out of {@link GameSky.build} so callers can await {@link GameSky.prepareEnvironment} in paced batches. */
+  paceEnv?: boolean;
   /** 'keyframes' only: scene IBL strength at a key's `env` of 1 (day); it scales with the keys (0.25 at night). Default 0.5. */
   envFill?: number;
   /**
@@ -467,6 +469,7 @@ export class GameSky implements PipelineSkySource {
   /** Albedo-ish colour of the ground the environment capture sees (default warm dark earth). */
   readonly envGroundColor = new THREE.Color(0x3b352c);
   private envBake: EnvironmentBake | null = null;
+  private skipFirstEnv = false;
   /** Checked on the GPU before the materials get it (`checkedEnvironment.ts`). */
   private readonly env: CheckedEnvironment;
   private readonly envSunDir = new THREE.Vector3(0, -1, 0);
@@ -507,7 +510,9 @@ export class GameSky implements PipelineSkySource {
       const sunDir = new THREE.Vector3(...sky.sunArr);
       yield* sky.atmosphere.prepare({ sunDir, rayleighSpace: 'LMS', rain: sky.effectiveRain, snow: THREE.MathUtils.clamp(sky.snow, 0, 1), aerosol: sky.aerosol });
     }
+    if (opts.paceEnv) sky.skipFirstEnv = true;
     sky.update(pipeline.camera.position, 0);
+    sky.skipFirstEnv = false;
     yield 'the sky: its first light';
     return sky;
   }
@@ -891,7 +896,9 @@ export class GameSky implements PipelineSkySource {
     const other = this.env.texture === null || turned < ENV_JUMP_COS;
     // Nobody sees a waiting world's sky: by steps there while another is played, begun again when its hour is changed
     // meanwhile.
-    if (this.envBake?.pending && !other) this.bakeStep();
+    if (this.skipFirstEnv) {
+      // Caller will invoke `prepareEnvironment()` immediately afterwards in paced GPU batches.
+    } else if (this.envBake?.pending && !other) this.bakeStep();
     else if ((turned < this.envCos || other || this.env.again || local !== this.envLocal || (local && refresh)) &&
         ((this.pipeline.isWaiting && !this.pipeline.alone) || !other ? this.beginBake() : this.env.bake())) {
       if (this.scene.environment !== this.env.texture) this.scene.environment = this.env.texture;
@@ -1129,6 +1136,30 @@ export class GameSky implements PipelineSkySource {
     bake.start(this.envScene, into);
     this.bakeStep();
     return true;
+  }
+
+  /**
+   * Pre-bake the sky's environment light in small paced batches (2 passes at a time) instead of queuing all 32
+   * PMREM passes in one synchronous burst on the first frame. Leaves the rendered image bit-for-bit identical.
+   */
+  async prepareEnvironment(pause?: () => Promise<void>): Promise<void> {
+    if (this.env.texture !== null && !this.env.again && this.envSunDir.dot(this.sunDir) >= this.envCos) return;
+    const bake = (this.envBake ??= new EnvironmentBake(this.pipeline.renderer));
+    const into = this.env.begin(() => bake.allocate(), true);
+    if (!into) return;
+    this.setEnvironmentSky();
+    const disc = this.atmosphere.sunDisc.value;
+    if (this.envSource === 'atmosphere') this.atmosphere.sunDisc.value = 0;
+    try {
+      await bake.bakePaced(this.envScene, into, pause, 2);
+    } finally {
+      this.atmosphere.sunDisc.value = disc;
+    }
+    this.env.finish();
+    if (this.scene.environment !== this.env.texture) this.scene.environment = this.env.texture;
+    this.envSunDir.copy(this.sunDir);
+    this.envLocal = this.cloudSystem?.formation;
+    this.lastCaptureAt = this.time;
   }
 
   /** Bake the sky as it is now, at once. */

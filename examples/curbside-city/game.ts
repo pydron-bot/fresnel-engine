@@ -979,7 +979,9 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     // Curbside's 12 keyframes light the scene (sun / moon, fill, shadows, IBL, exposure).
     timeOfDay: 'keyframes',
     skyKeys,
+    paceEnv: true,
   }), rest);
+  await host.wait(sky.prepareEnvironment(() => pipeline.graphicsCaughtUp()));
   /**
    * v6.5.0: the original's game clock (`TimeOfDay`: a day in `CYCLE_SECONDS`), advanced on the render frame's dt (not
    * the sim step) and copied into `sky.hour`; the TIME button glides it (`slewTo`) instead of snapping.
@@ -12156,6 +12158,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         await host.wait(loadFxAtlases());
         if (firstPrewarm) timer.lap('fx atlases, see-through, lights');
         sky.hour = clock.hour;
+        await host.wait(sky.prepareEnvironment(() => pipeline.graphicsCaughtUp()));
         sky.update(camera.position, 0);
         const skyFog = scene.fog as THREE.Fog;
         skyFog.color.setRGB(sky.skyState.fogColor[0], sky.skyState.fogColor[1], sky.skyState.fogColor[2], THREE.SRGBColorSpace);
