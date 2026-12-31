@@ -4,6 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
   <title>Everything That Glows Lights the World — Fresnel Engine</title>
+  <link rel="stylesheet" href="../sharedBar.css" />
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     html, body { width: 100%; height: 100%; overflow: hidden; background: #03050a; color: #e2e8f0; font-family: system-ui, -apple-system, sans-serif; font-size: 12px; }
@@ -49,7 +50,12 @@
     <div class="spinner"></div>
     <div class="msg" id="loadingMsg">Warming live-light shaders…</div>
   </div>
-  <div id="panel">
+  <div class="lab-top">
+    <a class="lab-pill" href="../index.html">← Features</a>
+    <span class="lab-pill" style="cursor:default">Live Emissive GI</span>
+    <button class="lab-pill" id="labCtlBtn" type="button" onclick="const p=document.getElementById('panel');this.classList.toggle('on',!p.classList.toggle('collapsed'))">Controls</button>
+  </div>
+  <div id="panel" class="collapsed">
     <div style="display:flex;align-items:center;justify-content:space-between">
       <h1>Live Emissive GI <span id="backend" style="color:#38bdf8"></span></h1>
       <button id="panelToggle" type="button" onclick="this.closest('#panel').classList.toggle('collapsed')">Controls</button>

@@ -92,44 +92,64 @@ export function makeOpticalGlassMaterial(
 
     // Specular sky + warm key glint
     const H = u.uSunDir.add(V).normalize();
-    const specPow = float(1.0).sub(p.roughness).mul(110.0).add(14.0);
-    const spec = pow(max(float(0.0), dot(wn, H)), specPow).mul(1.65);
-    const skyGlint = mix(vec3(0.45, 0.56, 0.72), vec3(1.0, 0.96, 0.88), smoothstep(-0.2, 0.8, wn.y)).mul(fres).mul(1.35);
+    const specPow = float(1.0).sub(p.roughness).mul(160.0).add(28.0);
+    const spec = pow(max(float(0.0), dot(wn, H)), specPow).mul(2.4);
+    // Crisp studio/bar window softbox reflection (reads immediately as polished glass, never milky plastic!)
+    const R = V.negate().reflect(wn).normalize().toVar();
+    const winA = smoothstep(0.68, 0.78, R.y).mul(smoothstep(0.32, 0.22, abs(R.x))).mul(smoothstep(-0.35, -0.1, R.z.negate()));
+    const winB = smoothstep(0.22, 0.30, R.x).mul(smoothstep(0.58, 0.48, R.x)).mul(smoothstep(0.05, 0.14, R.y)).mul(smoothstep(0.65, 0.52, R.y));
+    const winGlint = vec3(1.0, 0.96, 0.90).mul(winA.mul(2.1).add(winB.mul(1.65))).mul(float(1.0).sub(frostAmt.mul(0.85)));
+    const rimSharp = pow(float(1.0).sub(ndv), float(5.2));
+    const skyGlint = mix(vec3(0.18, 0.24, 0.34), vec3(0.95, 0.94, 0.90), smoothstep(-0.1, 0.75, R.y)).mul(fres).mul(0.72)
+      .add(vec3(0.98, 0.99, 1.0).mul(rimSharp).mul(1.35))
+      .add(winGlint);
 
     // Distance-blurred frosted glass milky scatter
     const frostNoise = clamp(mx_noise_float(wp.mul(9.5)).mul(0.18).add(0.88), float(0.0), float(1.0));
     const frostCol = mix(vec3(0.82, 0.88, 0.94), vec3(0.95, 0.97, 1.0), frostNoise);
+
+    // Dark Beer-Lambert silhouette edge darkening (thick glass absorbs light at grazing edges!)
+    const edgeDark = mix(float(0.34), float(1.0), smoothstep(0.04, 0.42, ndv));
 
     // Screen-space refraction genuinely bends lights, counter & bottles behind the pane!
     let opticalRgb: N;
     let opticalA: N;
     if (opts?.refractTex) {
       const wave = vec2(
-        mx_noise_float(wp.xy.mul(2.8).add(wp.z.mul(1.7))),
-        mx_noise_float(wp.zy.mul(2.8).add(vec2(5.1, 2.3))),
+        mx_noise_float(wp.xy.mul(2.4).add(wp.z.mul(1.6))),
+        mx_noise_float(wp.zy.mul(2.4).add(vec2(5.1, 2.3))),
       );
-      const bevelOff = wn.xy.mul(0.55).add(wave.mul(0.65)).mul(rStrength).mul(float(0.55).add(fres));
+      const bevelOff = wn.xy.mul(0.85).add(wave.mul(0.28)).mul(rStrength).mul(float(0.45).add(float(1.0).sub(ndv).mul(1.35)));
       const uvR = clamp(screenUV.add(bevelOff.mul(float(1.0).add(rChroma.div(max(rStrength, float(0.001)))))), vec2(0.003), vec2(0.997));
       const uvG = clamp(screenUV.add(bevelOff), vec2(0.003), vec2(0.997));
       const uvB = clamp(screenUV.add(bevelOff.mul(float(1.0).sub(rChroma.div(max(rStrength, float(0.001)))))), vec2(0.003), vec2(0.997));
+      const behindG = texture(opts.refractTex, uvG).rgb;
       const behind = vec3(
         texture(opts.refractTex, uvR).r,
-        texture(opts.refractTex, uvG).g,
+        behindG.g,
         texture(opts.refractTex, uvB).b,
       );
-      const tintBehind = behind.mul(mix(vec3(1.0), trans, float(0.75)));
-      opticalRgb = mix(tintBehind, frostCol, frostAmt.mul(0.45))
-        .add(skyGlint.mul(0.65))
-        .add(dispGlow.mul(0.75))
-        .add(vec3(1.0, 0.92, 0.80).mul(spec.mul(0.85)));
-      opticalA = clamp(float(0.92).add(extraOp), float(0.85), float(0.99));
+      // Simple 5-tap blur for frosted glass so it genuinely diffuses what sits behind it
+      const fBlur = behind.add(
+        texture(opts.refractTex, clamp(uvG.add(vec2(0.011, 0.004)), vec2(0.003), vec2(0.997))).rgb
+          .add(texture(opts.refractTex, clamp(uvG.sub(vec2(0.011, 0.004)), vec2(0.003), vec2(0.997))).rgb)
+          .add(texture(opts.refractTex, clamp(uvG.add(vec2(-0.004, 0.014)), vec2(0.003), vec2(0.997))).rgb)
+          .add(texture(opts.refractTex, clamp(uvG.sub(vec2(-0.004, 0.014)), vec2(0.003), vec2(0.997))).rgb),
+      ).mul(0.2);
+      const refracted = mix(behind, mix(fBlur, frostCol.mul(0.65), float(0.32)), frostAmt);
+      const tintBehind = refracted.mul(trans).mul(mix(vec3(1.0), vec3(edgeDark), float(0.75)));
+      opticalRgb = tintBehind
+        .add(skyGlint.mul(0.88))
+        .add(dispGlow.mul(0.82))
+        .add(vec3(1.0, 0.94, 0.84).mul(spec.mul(0.95)));
+      opticalA = clamp(float(0.88).add(extraOp).add(rimSharp.mul(0.1)), float(0.82), float(0.99));
     } else {
-      const bodyCol = mix(trans.mul(0.85), frostCol, frostAmt.mul(0.68));
+      const bodyCol = mix(trans.mul(0.65).mul(edgeDark), frostCol, frostAmt.mul(0.55));
       opticalRgb = bodyCol.add(skyGlint).add(dispGlow).add(vec3(1.0, 0.97, 0.92).mul(spec));
       opticalA = clamp(
-        float(0.24).add(fres.mul(0.68)).add(frostAmt.mul(0.50)).add(float(1.0).sub(trans.y.add(trans.x).mul(0.5)).mul(0.42)).add(extraOp),
-        float(0.22),
-        float(0.93),
+        float(0.16).add(fres.mul(0.72)).add(frostAmt.mul(0.45)).add(float(1.0).sub(trans.y.add(trans.x).mul(0.5)).mul(0.48)).add(extraOp),
+        float(0.18),
+        float(0.94),
       );
     }
 

@@ -17,10 +17,11 @@ import {
 } from '../../../src/experimental/weathering';
 import { buildVehicle } from '../../../src/experimental/vehicles';
 import { buildHyperTextureLibrary } from '../../../src/webgpu/foliage/hyperTextures';
-import { buildHyperSpeciesGeometry } from '../../../src/webgpu/foliage/hyperTrees';
+import { buildHyperSpeciesGeometry, createHyperTreeMaterial } from '../../../src/webgpu/foliage/hyperTrees';
 
 const params = new URLSearchParams(location.search);
-let ageYears = Number(params.get('age') ?? 0);
+let ageYears = Number(params.get('age') ?? 65);
+let splitView = params.get('split') !== '0';
 let climate: WeatherClimate =
   params.get('climate') === 'coastal' ? 'coastal'
     : params.get('climate') === 'arid' ? 'arid'
@@ -44,13 +45,13 @@ scene.background = new THREE.Color(0x98bddf);
 scene.fog = new THREE.Fog(0xbfd4e8, 52, 165);
 
 const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.25, 260);
-const initCamZ = isPhone ? 34 : 25.5;
-camera.position.set(isPhone ? 0.5 : -1.8, isPhone ? 7.8 : 6.1, initCamZ);
+const initCamZ = isPhone ? 20.5 : 16.2;
+camera.position.set(isPhone ? -1.4 : -2.4, isPhone ? 5.1 : 4.5, initCamZ);
 
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
 controls.dampingFactor = 0.06;
-controls.target.set(isPhone ? 0.2 : -1.6, 2.3, -0.5);
+controls.target.set(isPhone ? -1.5 : -2.2, 2.25, -0.5);
 controls.maxPolarAngle = Math.PI * 0.488;
 controls.minDistance = 4;
 controls.maxDistance = 60;
@@ -184,20 +185,20 @@ for (let i = 0; i < 24; i++) {
   r.castShadow = true; r.receiveShadow = true;
   scene.add(r);
 }
-// Real engine oak & spruce trees framing the house, driveway & creek banks
+// Real engine oak & spruce trees (`createHyperTreeMaterial` — lush sunlit foliage, never black!)
 const wxHyper = buildHyperTextureLibrary(isPhone ? 128 : 256, isPhone ? 128 : 256);
 const wxOak = buildHyperSpeciesGeometry('oak', 0).lod[isPhone ? 2 : 1];
 const wxSpruce = buildHyperSpeciesGeometry('spruce', 0).lod[isPhone ? 2 : 1];
-const wxLeafMat = new THREE.MeshStandardMaterial({
-  map: wxHyper.foliageAtlas.albedo, alphaTest: 0.35, side: THREE.DoubleSide, roughness: 0.85,
-});
+const wxOakMat = createHyperTreeMaterial('oak', wxHyper, { sunDir: sunDirVec, sunColor: 0xfff0d4, sssStrength: 1.0, aoFloor: 0.54 });
+const wxSpruceMat = createHyperTreeMaterial('spruce', wxHyper, { sunDir: sunDirVec, sunColor: 0xfff0d4, sssStrength: 0.95, aoFloor: 0.56 });
 for (const [tx, tz, sc, ry, spruce] of [
   [-14.5, -5.5, 0.98, 0.4, false], [-15.0, 4.5, 0.9, 2.2, true], [16.5, -6.5, 1.05, 1.3, false],
   [17.5, 5.2, 0.92, 0.8, true], [3.6, -13.5, 1.12, 2.8, true], [13.5, -14.5, 0.96, 1.9, false],
   [-6.2, -13.5, 1.04, 0.6, true], [21.0, -1.0, 0.88, 3.1, false],
 ] as [number, number, number, number, boolean][]) {
-  const tr = new THREE.Mesh(spruce ? wxSpruce : wxOak, wxLeafMat);
+  const tr = new THREE.Mesh(spruce ? wxSpruce : wxOak, spruce ? wxSpruceMat.material : wxOakMat.material);
   tr.position.set(tx, 0, tz); tr.scale.setScalar(sc); tr.rotation.y = ry;
+  tr.castShadow = true;
   scene.add(tr);
 }
 // Low timber fence along the driveway edge
@@ -494,11 +495,11 @@ btnPlay.onclick = () => {
 };
 
 const CAM_PRESETS: Record<string, { p: [number, number, number]; t: [number, number, number] }> = {
-  overview: { p: [-1.8, 6.1, 25.5], t: [-1.6, 2.3, -0.5] },
-  house: { p: [-4.0, 3.9, 8.2], t: [-8.2, 3.2, -1.6] },
-  car: { p: [3.2, 2.1, 8.6], t: [-1.1, 0.9, 4.4] },
+  overview: { p: [-2.6, 4.2, 14.5], t: [-2.6, 2.2, -0.5] },
+  house: { p: [-4.0, 3.5, 7.6], t: [-8.2, 3.0, -1.6] },
+  car: { p: [2.6, 1.9, 8.0], t: [-1.1, 0.9, 4.4] },
   bridge: { p: [9.8, 3.4, 9.6], t: [8.2, 2.3, -0.6] },
-  phone: { p: [0.5, 9.5, 42.0], t: [0.0, 2.2, -0.6] },
+  phone: { p: [-1.5, 5.0, 19.5], t: [-1.8, 2.2, -0.5] },
 };
 function setCam(id: string): void {
   const c = CAM_PRESETS[id] ?? CAM_PRESETS.overview;
@@ -512,6 +513,17 @@ document.querySelectorAll('[data-cam]').forEach((el) => {
 
 applyState();
 
+// Crisp side-by-side split divider (`0 yrs` new on left vs live `ageYears` on right in opening frame!)
+const splitLine = document.createElement('div');
+splitLine.style.cssText = 'position:fixed;top:0;bottom:0;left:50%;width:2px;background:rgba(255,255,255,0.82);box-shadow:0 0 8px rgba(0,0,0,0.6);pointer-events:none;z-index:10;';
+const splitLblL = document.createElement('div');
+splitLblL.textContent = '0 yrs · New';
+splitLblL.style.cssText = 'position:fixed;bottom:14px;right:calc(50% + 10px);padding:3px 8px;border-radius:4px;background:rgba(10,14,22,0.78);color:#e2e8f0;font:600 12px/1.2 system-ui,sans-serif;pointer-events:none;z-index:10;';
+const splitLblR = document.createElement('div');
+splitLblR.style.cssText = 'position:fixed;bottom:14px;left:calc(50% + 10px);padding:3px 8px;border-radius:4px;background:rgba(10,14,22,0.78);color:#fde68a;font:600 12px/1.2 system-ui,sans-serif;pointer-events:none;z-index:10;';
+document.body.append(splitLine, splitLblL, splitLblR);
+
+const profileNew = computeWeatheringProfile(0, climate, { rainWash: 0, sunDir: [sunDirVec.x, sunDirVec.y, sunDirVec.z] });
 let frames = 0;
 let lastNow = performance.now();
 function tick(): void {
@@ -523,7 +535,24 @@ function tick(): void {
     applyState();
   }
   controls.update();
-  renderer.render(scene, camera);
+  const w = window.innerWidth, h = window.innerHeight;
+  splitLine.style.display = splitView ? 'block' : 'none';
+  splitLblL.style.display = splitView ? 'block' : 'none';
+  splitLblR.style.display = splitView ? 'block' : 'none';
+  splitLblR.textContent = `${Math.round(ageYears)} yrs · ${climate}`;
+  if (splitView) {
+    const mid = Math.floor(w * 0.5);
+    renderer.setScissorTest(true);
+    renderer.setScissor(0, 0, mid, h);
+    wx.applyProfile(profileNew);
+    renderer.render(scene, camera);
+    renderer.setScissor(mid, 0, w - mid, h);
+    wx.applyProfile(computeWeatheringProfile(ageYears, climate, { rainWash: rainOverride ?? undefined, sunDir: [sunDirVec.x, sunDirVec.y, sunDirVec.z] }));
+    renderer.render(scene, camera);
+    renderer.setScissorTest(false);
+  } else {
+    renderer.render(scene, camera);
+  }
   frames++;
   (window as unknown as Record<string, unknown>).__wxFrames = frames;
   requestAnimationFrame(tick);
@@ -537,11 +566,12 @@ window.addEventListener('resize', () => {
 });
 
 const win = window as unknown as Record<string, unknown>;
-win.__wxSet = (opts: Partial<{ age: number; climate: WeatherClimate; rainWash: number | null; cam: string }>) => {
+win.__wxSet = (opts: Partial<{ age: number; climate: WeatherClimate; rainWash: number | null; cam: string; split: boolean }>) => {
   autoPlay = false;
   if (opts.age !== undefined) ageYears = opts.age;
   if (opts.climate !== undefined) climate = opts.climate;
   if (opts.rainWash !== undefined) rainOverride = opts.rainWash;
+  if (opts.split !== undefined) splitView = opts.split;
   if (opts.cam) setCam(opts.cam);
   applyState();
 };

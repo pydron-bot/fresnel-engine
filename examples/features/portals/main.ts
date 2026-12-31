@@ -15,7 +15,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { PortalSystem, reflectPointAcrossPlane, transformThroughDoor, type PortalEntry, type PortalTier } from '../../../src/experimental/portals';
 import { buildVehicle } from '../../../src/experimental/vehicles';
 import { buildHyperTextureLibrary } from '../../../src/webgpu/foliage/hyperTextures';
-import { buildHyperSpeciesGeometry } from '../../../src/webgpu/foliage/hyperTrees';
+import { buildHyperSpeciesGeometry, createHyperTreeMaterial } from '../../../src/webgpu/foliage/hyperTrees';
 
 const params = new URLSearchParams(location.search);
 let tier: PortalTier = params.get('tier') === 'phone' ? 'phone' : 'high';
@@ -28,22 +28,23 @@ renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, tier === 'phone' ?
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.08;
+renderer.shadowMap.enabled = true;
 document.body.appendChild(renderer.domElement);
 await renderer.init();
 
 const camera = new THREE.PerspectiveCamera(48, window.innerWidth / window.innerHeight, 0.2, 220);
-camera.position.set(0.8, 2.0, 5.2);
+camera.position.set(0.35, 1.65, 3.7);
 
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
 controls.dampingFactor = 0.06;
-controls.target.set(0.4, 1.5, -2.5);
+controls.target.set(0.0, 1.5, -1.9);
 controls.maxPolarAngle = Math.PI * 0.495;
 controls.minDistance = 1.5;
 controls.maxDistance = 30;
 controls.update();
 
-const DOOR_POS: [number, number, number] = [-1.1, 0, -2.6];
+const DOOR_POS: [number, number, number] = [0.0, 0, -1.9];
 
 function makeSkyDome(horizonHex: [number, number, number], zenithHex: [number, number, number]): THREE.Mesh {
   const m = new THREE.MeshBasicNodeMaterial();
@@ -61,13 +62,31 @@ const snowScene = new THREE.Scene();
 snowScene.background = new THREE.Color(0xb6cde3);
 snowScene.fog = new THREE.Fog(0xcadced, 24, 95);
 snowScene.add(makeSkyDome([0.82, 0.89, 0.96], [0.24, 0.44, 0.72]));
-snowScene.add(new THREE.HemisphereLight(0xdbeafe, 0x64748b, 1.15));
-const snowSun = new THREE.DirectionalLight(0xfff7ed, 2.4);
-snowSun.position.set(16, 22, 14);
+snowScene.add(new THREE.HemisphereLight(0xaac8f0, 0x3b4f78, 0.85));
+const snowSun = new THREE.DirectionalLight(0xffe9c8, 3.1);
+snowSun.position.set(18, 13, 12);
+snowSun.castShadow = true;
+snowSun.shadow.mapSize.set(tier === 'phone' ? 1024 : 2048, tier === 'phone' ? 1024 : 2048);
+snowSun.shadow.camera.left = -22; snowSun.shadow.camera.right = 22;
+snowSun.shadow.camera.top = 18; snowSun.shadow.camera.bottom = -18;
+snowSun.shadow.camera.near = 2; snowSun.shadow.camera.far = 75;
+snowSun.shadow.bias = -0.0006;
 snowScene.add(snowSun);
 
-const snowGround = new THREE.Mesh(new THREE.PlaneGeometry(140, 140), new THREE.MeshStandardMaterial({ color: 0xeef4fb, roughness: 0.86 }));
+// Sculpted undulating snow terrain so shadows & warm/cool lighting give snow real form!
+const snowGeoGround = new THREE.PlaneGeometry(140, 140, 64, 64);
+const sgPos = snowGeoGround.attributes.position as THREE.BufferAttribute;
+for (let i = 0; i < sgPos.count; i++) {
+  const gx = sgPos.getX(i), gy = sgPos.getY(i);
+  const roadDist = Math.abs(gx);
+  const bank = Math.max(0, Math.min(1, (roadDist - 4.2) / 5.5));
+  const drift = (Math.sin(gx * 0.22 + 0.6) * Math.cos(gy * 0.19) * 0.65 + Math.sin(gx * 0.47 - gy * 0.31) * 0.28) * bank;
+  sgPos.setZ(i, Math.max(0, drift));
+}
+snowGeoGround.computeVertexNormals();
+const snowGround = new THREE.Mesh(snowGeoGround, new THREE.MeshStandardMaterial({ color: 0xdfe9f5, roughness: 0.78, metalness: 0.02 }));
 snowGround.rotation.x = -Math.PI / 2;
+snowGround.receiveShadow = true;
 snowScene.add(snowGround);
 // Snowy mountain asphalt road passing behind the viewer (so car mirrors see traffic!)
 const snowRoad = new THREE.Mesh(new THREE.PlaneGeometry(7.2, 110), new THREE.MeshStandardMaterial({ color: 0x384152, roughness: 0.76 }));
@@ -103,21 +122,29 @@ for (const [px, pz, r, h] of [
   c.position.set(px, h * 0.74 - 1, pz); snowScene.add(c);
 }
 
-// Real engine spruce trees (`buildHyperSpeciesGeometry`) + warm brick guardhouse beside the CCTV wall!
+// Real engine spruce trees (`createHyperTreeMaterial` — lush sunlit needles, never black cutouts!)
 const hyperLib = buildHyperTextureLibrary(tier === 'phone' ? 128 : 256, tier === 'phone' ? 128 : 256);
 const spruceSpec = buildHyperSpeciesGeometry('spruce', 0);
 const spruceLod = spruceSpec.lod[tier === 'phone' ? 2 : 1];
-const spruceMat = new THREE.MeshStandardMaterial({
-  map: hyperLib.foliageAtlas.albedo, alphaTest: 0.35, side: THREE.DoubleSide, roughness: 0.84,
+const spruceHandle = createHyperTreeMaterial('spruce', hyperLib, {
+  sunDir: snowSun.position.clone().normalize(), sunColor: 0xfff0d6, sssStrength: 0.95, aoFloor: 0.56,
 });
 for (const [tx, tz, sc, ry] of [
-  [-7.5, -6, 1.0, 0.2], [8.5, -7, 1.12, 1.4], [-9, 8, 0.95, 2.5], [9.5, 10, 1.18, 0.7],
+  [-7.2, -6, 1.0, 0.2], [7.8, -7, 1.12, 1.4], [-9, 8, 0.95, 2.5], [9.5, 10, 1.18, 0.7],
   [-6.8, 18, 1.05, 3.1], [7.2, 22, 0.98, 2.1], [-10, 28, 1.15, 0.9], [10, 30, 1.02, 4.0],
-  [-4.5, -14, 1.08, 1.8], [6, -15, 1.0, 0.4],
+  [-4.2, -12, 1.08, 1.8], [5.4, -13, 1.0, 0.4],
 ]) {
-  const tree = new THREE.Mesh(spruceLod, spruceMat);
+  const tree = new THREE.Mesh(spruceLod, spruceHandle.material);
   tree.position.set(tx, 0, tz); tree.scale.setScalar(sc); tree.rotation.y = ry;
+  tree.castShadow = true;
   snowScene.add(tree);
+}
+// Soft snowdrifts hugging the base of the guardhouse and portal frame for grounded shadow contact!
+const driftMat = new THREE.MeshStandardMaterial({ color: 0xe8eff7, roughness: 0.8 });
+for (const [dx, dz, sx, sy, sz] of [[-2.6, -2.5, 2.4, 0.35, 1.4], [2.2, -2.2, 2.2, 0.3, 1.3], [-4.8, -1.6, 2.6, 0.45, 1.5]]) {
+  const dr = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 8), driftMat);
+  dr.scale.set(sx, sy, sz); dr.position.set(dx, 0.04, dz); dr.receiveShadow = true; dr.castShadow = true;
+  snowScene.add(dr);
 }
 // Roadside wooden guardhouse & timber fence posts framing the doorway and CCTV wall
 const boothTexC = document.createElement('canvas'); boothTexC.width = 256; boothTexC.height = 256;
@@ -127,10 +154,10 @@ bg.fillStyle = '#472f20'; for (let y = 0; y < 256; y += 22) bg.fillRect(0, y, 25
 bg.fillStyle = '#fbbf24'; bg.fillRect(72, 68, 112, 86);
 bg.strokeStyle = '#2d1c12'; bg.lineWidth = 8; bg.strokeRect(72, 68, 112, 86);
 const boothTex = new THREE.CanvasTexture(boothTexC); boothTex.colorSpace = THREE.SRGBColorSpace;
-const guardhouse = new THREE.Mesh(new THREE.BoxGeometry(3.4, 2.9, 3.2), new THREE.MeshStandardMaterial({ map: boothTex, roughness: 0.82 }));
-guardhouse.position.set(-4.35, 1.45, -3.4); snowScene.add(guardhouse);
-const ghRoof = new THREE.Mesh(new THREE.ConeGeometry(2.85, 1.35, 4), capMat);
-ghRoof.rotation.y = Math.PI / 4; ghRoof.position.set(-4.35, 3.52, -3.4); snowScene.add(ghRoof);
+const guardhouse = new THREE.Mesh(new THREE.BoxGeometry(3.2, 2.8, 3.0), new THREE.MeshStandardMaterial({ map: boothTex, roughness: 0.82 }));
+guardhouse.position.set(-4.15, 1.4, -3.2); guardhouse.castShadow = true; guardhouse.receiveShadow = true; snowScene.add(guardhouse);
+const ghRoof = new THREE.Mesh(new THREE.ConeGeometry(2.65, 1.3, 4), capMat);
+ghRoof.rotation.y = Math.PI / 4; ghRoof.position.set(-4.15, 3.4, -3.2); ghRoof.castShadow = true; snowScene.add(ghRoof);
 
 // Falling snow particles
 const snowGeo = new THREE.BufferGeometry();
@@ -166,44 +193,64 @@ const beachSun = new THREE.DirectionalLight(0xfff1c1, 2.8);
 beachSun.position.set(-14, 24, 10);
 beachScene.add(beachSun);
 
-const sand = new THREE.Mesh(new THREE.PlaneGeometry(140, 140), new THREE.MeshStandardMaterial({ color: 0xecd29e, roughness: 0.94 }));
+const sand = new THREE.Mesh(new THREE.PlaneGeometry(140, 140), new THREE.MeshStandardMaterial({ color: 0xf4dca8, roughness: 0.92 }));
 sand.rotation.x = -Math.PI / 2; beachScene.add(sand);
-const oceanMat = new THREE.MeshPhysicalMaterial({ color: 0x0ea5a6, roughness: 0.12, metalness: 0.08, clearcoat: 0.9 });
+const oceanMat = new THREE.MeshPhysicalMaterial({ color: 0x06b6d4, roughness: 0.1, metalness: 0.12, clearcoat: 1.0 });
 const ocean = new THREE.Mesh(new THREE.PlaneGeometry(140, 80), oceanMat);
 ocean.rotation.x = -Math.PI / 2; ocean.position.set(0, 0.05, -48);
 beachScene.add(ocean);
-const foam = new THREE.Mesh(new THREE.PlaneGeometry(140, 1.8), new THREE.MeshBasicMaterial({ color: 0xe8fbff, transparent: true, opacity: 0.72 }));
-foam.rotation.x = -Math.PI / 2; foam.position.set(0, 0.07, -8.5);
+// Shallow aqua lagoon band right off the sand + deep sapphire horizon water
+const shallow = new THREE.Mesh(new THREE.PlaneGeometry(140, 6.5), new THREE.MeshBasicMaterial({ color: 0x38e2d8, transparent: true, opacity: 0.72 }));
+shallow.rotation.x = -Math.PI / 2; shallow.position.set(0, 0.06, -11.2); beachScene.add(shallow);
+const foam = new THREE.Mesh(new THREE.PlaneGeometry(140, 1.8), new THREE.MeshBasicMaterial({ color: 0xf2fdff, transparent: true, opacity: 0.82 }));
+foam.rotation.x = -Math.PI / 2; foam.position.set(0, 0.08, -8.5);
 beachScene.add(foam);
 
-// Swaying palm trees framing the doorway into the beach!
+// Lush curved multi-frond palms with coconuts framing the sunny shoreline!
 const palms: THREE.Group[] = [];
-const palmTrunkMat = new THREE.MeshStandardMaterial({ color: 0x8b6745, roughness: 0.92 });
-const frondMat = new THREE.MeshStandardMaterial({ color: 0x2e8b3c, roughness: 0.68, side: THREE.DoubleSide });
-for (const [px, pz, tilt] of [[-4.2, -9.2, 0.22], [1.4, -10.5, -0.20], [5.8, -8.8, 0.15], [-6.5, -13.5, -0.18]]) {
+const palmTrunkMat = new THREE.MeshStandardMaterial({ color: 0x8a623c, roughness: 0.92 });
+const frondMat = new THREE.MeshStandardMaterial({ color: 0x268a38, roughness: 0.58, side: THREE.DoubleSide });
+const nutMat = new THREE.MeshStandardMaterial({ color: 0x5c3a1e, roughness: 0.85 });
+for (const [px, pz, tilt] of [[-2.6, -7.8, 0.20], [1.7, -8.6, -0.18], [5.4, -7.6, 0.16], [-5.8, -11.5, -0.18]]) {
   const pg = new THREE.Group();
   pg.position.set(px, 0, pz);
   pg.rotation.z = tilt;
-  const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.24, 5.2, 7), palmTrunkMat);
-  stem.position.y = 2.6; pg.add(stem);
-  for (let i = 0; i < 6; i++) {
-    const a = (i / 6) * Math.PI * 2;
-    const frond = new THREE.Mesh(new THREE.PlaneGeometry(2.8, 0.55), frondMat);
-    frond.position.set(Math.cos(a) * 1.25, 5.15, Math.sin(a) * 1.25);
+  const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.26, 4.9, 8), palmTrunkMat);
+  stem.position.y = 2.45; pg.add(stem);
+  for (let c = 0; c < 3; c++) {
+    const ca = (c / 3) * Math.PI * 2;
+    const nut = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 6), nutMat);
+    nut.position.set(Math.cos(ca) * 0.22, 4.78, Math.sin(ca) * 0.22); pg.add(nut);
+  }
+  for (let i = 0; i < 9; i++) {
+    const a = (i / 9) * Math.PI * 2;
+    const frond = new THREE.Mesh(new THREE.PlaneGeometry(3.0, 0.62, 4, 1), frondMat);
+    const fp = frond.geometry.attributes.position as THREE.BufferAttribute;
+    for (let k = 0; k < fp.count; k++) { const x = fp.getX(k); fp.setZ(k, -0.09 * x * x + 0.15); }
+    frond.geometry.computeVertexNormals();
+    frond.position.set(Math.cos(a) * 1.35, 4.9, Math.sin(a) * 1.35);
     frond.rotation.order = 'YXZ';
     frond.rotation.y = -a;
-    frond.rotation.z = -0.35;
+    frond.rotation.x = Math.PI * 0.16;
     pg.add(frond);
   }
   beachScene.add(pg);
   palms.push(pg);
 }
 
-// Vibrant red beach umbrella on the sand
-const umbPole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 2.3, 8), new THREE.MeshStandardMaterial({ color: 0xe2e8f0 }));
-umbPole.position.set(-0.3, 1.15, -7.2); beachScene.add(umbPole);
-const umbCap = new THREE.Mesh(new THREE.ConeGeometry(1.65, 0.55, 8), new THREE.MeshStandardMaterial({ color: 0xe11d48, roughness: 0.72 }));
-umbCap.position.set(-0.3, 2.35, -7.2); beachScene.add(umbCap);
+// Striped coral-and-cream beach umbrella, wooden deckchair & towel right in the doorway sightline!
+const umbC = document.createElement('canvas'); umbC.width = 256; umbC.height = 64;
+const ug = umbC.getContext('2d')!;
+for (let i = 0; i < 8; i++) { ug.fillStyle = i % 2 === 0 ? '#ef4444' : '#fffbeb'; ug.fillRect(i * 32, 0, 32, 64); }
+const umbTex = new THREE.CanvasTexture(umbC); umbTex.colorSpace = THREE.SRGBColorSpace;
+const umbPole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 2.35, 8), new THREE.MeshStandardMaterial({ color: 0xe2e8f0 }));
+umbPole.position.set(-0.2, 1.15, -6.2); beachScene.add(umbPole);
+const umbCap = new THREE.Mesh(new THREE.ConeGeometry(1.75, 0.58, 12), new THREE.MeshStandardMaterial({ map: umbTex, roughness: 0.68 }));
+umbCap.position.set(-0.2, 2.38, -6.2); beachScene.add(umbCap);
+const towel = new THREE.Mesh(new THREE.BoxGeometry(1.25, 0.04, 2.1), new THREE.MeshStandardMaterial({ color: 0x0ea5e9, roughness: 0.9 }));
+towel.position.set(0.45, 0.03, -5.8); towel.rotation.y = -0.25; beachScene.add(towel);
+const chairFrame = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.14, 1.45), new THREE.MeshStandardMaterial({ color: 0xa16b3b, roughness: 0.8 }));
+chairFrame.position.set(-0.75, 0.34, -5.6); chairFrame.rotation.set(0.28, 0.3, 0); beachScene.add(chairFrame);
 
 // ── SHARED PORTAL SYSTEM (8 live views: 1 doorway + 4 CCTV + 3 car mirrors!) ──
 const portals = new PortalSystem(tier);
@@ -252,8 +299,8 @@ for (const [hostScene, frameColor] of [[snowScene, 0x38bdf8], [beachScene, 0xfbb
 
 // 2. Wall of 4 Live Security Camera Screens (inside Snow Pass right of the doorway!)
 const cctvWall = new THREE.Group();
-cctvWall.position.set(2.35, 1.75, -2.95);
-cctvWall.rotation.y = -0.34;
+cctvWall.position.set(3.45, 1.72, -2.95);
+cctvWall.rotation.y = -0.45;
 snowScene.add(cctvWall);
 const backing = new THREE.Mesh(new THREE.BoxGeometry(3.85, 2.38, 0.16), new THREE.MeshStandardMaterial({ color: 0x151b26, roughness: 0.6, metalness: 0.4 }));
 cctvWall.add(backing);
@@ -345,8 +392,8 @@ function applyView(v: 'door' | 'mirrors' | 'cctv'): void {
     camera.position.set(1.75, 1.85, 1.35);
     controls.target.set(2.35, 1.72, -2.95);
   } else {
-    camera.position.set(0.75, 1.95, 4.95);
-    controls.target.set(0.25, 1.55, -2.6);
+    camera.position.set(0.35, 1.65, 3.7);
+    controls.target.set(0.0, 1.5, -1.9);
   }
   controls.update();
   document.querySelectorAll('[data-view]').forEach((el) => el.classList.toggle('on', (el as HTMLElement).dataset.view === v));
@@ -355,8 +402,8 @@ function applyView(v: 'door' | 'mirrors' | 'cctv'): void {
 function stepThrough(): void {
   currentWorld = currentWorld === 'snow' ? 'beach' : 'snow';
   currentView = 'door';
-  camera.position.set(currentWorld === 'beach' ? -0.4 : 0.75, 1.9, 4.4);
-  controls.target.set(-1.1, 1.55, -2.6);
+  camera.position.set(currentWorld === 'beach' ? 0.0 : 0.35, 1.65, 3.5);
+  controls.target.set(0.0, 1.5, -1.9);
   controls.update();
   btnStep.textContent = currentWorld === 'snow' ? 'Step → Beach' : 'Step → Snow';
 }
@@ -394,7 +441,7 @@ function buildEntries(): PortalEntry[] {
 
   const entries: PortalEntry[] = [
     {
-      desc: { id: 'door', kind: 'door', screenFraction: currentView === 'door' ? 0.44 : 0.08, distance: camera.position.distanceTo(new THREE.Vector3(...DOOR_POS)), visible: currentView !== 'mirrors', weight: 2.5 },
+      desc: { id: 'door', kind: 'door', screenFraction: currentView === 'door' ? 0.68 : 0.08, distance: camera.position.distanceTo(new THREE.Vector3(...DOOR_POS)), visible: currentView !== 'mirrors', weight: 3.0 },
       scene: otherScene,
       camera: doorCam,
       hide: doorPanes,

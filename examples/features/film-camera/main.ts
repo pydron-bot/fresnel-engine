@@ -26,10 +26,13 @@ import {
   type FilmStockId,
 } from '../../../src/experimental/filmCamera';
 import { buildVehicle } from '../../../src/experimental/vehicles';
+import { buildHyperTextureLibrary } from '../../../src/webgpu/foliage/hyperTextures';
+import { buildHyperSpeciesGeometry, createHyperTreeMaterial } from '../../../src/webgpu/foliage/hyperTrees';
 
 const params = new URLSearchParams(location.search);
 let presentation: ChasePresentation =
   params.get('mode') === 'plain' ? 'plain' : params.get('mode') === 'news' ? 'news' : 'film';
+let splitCompare = params.get('split') !== '0';
 let rigOverride: CameraRigId | 'auto' = 'auto';
 let stockId: FilmStockId = presentation === 'plain' ? 'plain' : presentation === 'news' ? 'news_eng' : 'kodak_500t';
 const isPhone = params.get('tier') === 'phone';
@@ -89,12 +92,35 @@ function makeRoadTex(): THREE.CanvasTexture {
 
 const road = new THREE.Mesh(
   new THREE.PlaneGeometry(15.2, 420),
-  new THREE.MeshStandardMaterial({ map: makeRoadTex(), roughness: 0.48, metalness: 0.1 }),
+  new THREE.MeshPhysicalMaterial({ map: makeRoadTex(), roughness: 0.24, metalness: 0.22, clearcoat: 0.65, clearcoatRoughness: 0.18 }),
 );
 road.rotation.x = -Math.PI / 2; road.position.set(0, 0, 120); scene.add(road);
 
-const desert = new THREE.Mesh(new THREE.PlaneGeometry(420, 420), new THREE.MeshStandardMaterial({ color: 0x7b6548, roughness: 0.96 }));
+// Coastal sunset boulevard verge: dark promenade concrete + lush backlit trees (replaces empty brown desert!)
+const vergeMat = new THREE.MeshStandardMaterial({ color: 0x3b3842, roughness: 0.88 });
+const desert = new THREE.Mesh(new THREE.PlaneGeometry(420, 420), vergeMat);
 desert.rotation.x = -Math.PI / 2; desert.position.set(0, -0.04, 120); scene.add(desert);
+
+const fcHyper = buildHyperTextureLibrary(isPhone ? 128 : 256, isPhone ? 128 : 256);
+const fcOakGeo = buildHyperSpeciesGeometry('oak', 0).lod[isPhone ? 2 : 1];
+const fcOakMat = createHyperTreeMaterial('oak', fcHyper, { sunDir: sun.position.clone().normalize(), sunColor: 0xffb36b, sssStrength: 0.9, aoFloor: 0.35 });
+for (let z = -30; z <= 280; z += 22) {
+  for (const side of [-1, 1]) {
+    const tr = new THREE.Mesh(fcOakGeo, fcOakMat.material);
+    tr.position.set(side * (12.8 + (Math.abs(z * 7) % 3)), 0, z);
+    tr.scale.setScalar(0.9 + ((Math.abs(z * 13) % 4) * 0.1));
+    tr.rotation.y = (z * 0.43) % 6.28;
+    scene.add(tr);
+  }
+}
+// Glowing crosswalk bars + curb reflectors along the pursuit avenue
+const cwMat = new THREE.MeshBasicMaterial({ color: 0xe6e8ee });
+for (let cz = 20; cz <= 260; cz += 65) {
+  for (let cx = -6; cx <= 6; cx += 2) {
+    const bar = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 3.2), cwMat);
+    bar.rotation.x = -Math.PI / 2; bar.position.set(cx, 0.02, cz); scene.add(bar);
+  }
+}
 
 // Side barriers, overhead lamp gantries, distant city towers & shadowed concrete tunnel!
 const concMat = new THREE.MeshStandardMaterial({ color: 0x8b9099, roughness: 0.88 });
@@ -200,17 +226,19 @@ const uHiTint = uniform(new THREE.Vector3(0.055, 0.022, -0.028));
 const uGrain = uniform(0.042);
 const uVig = uniform(0.42);
 const uLetterbox = uniform(0.115);
+const uSplit = uniform(splitCompare ? 0.45 : 0.0);
 const uTime = uniform(0);
 
 const scenePass = pass(scene, camera);
 const postNode = Fn(() => {
   const sUv = screenUV.toVar();
-  const base = scenePass.getTextureNode('output').sample(sUv).rgb.mul(uExposure).toVar();
+  const raw = scenePass.getTextureNode('output').sample(sUv).rgb.toVar();
+  const base = raw.mul(uExposure).toVar();
   // REUSE `applyColourSpaceAndWb` directly from `src/webgpu/post/cameraOptics.ts`!
   const wbCol = applyColourSpaceAndWb(base, uToneSpace, uWbGain).toVar();
-  // Tone-curve ACES-lite shoulder (avoiding double-gamma washout!) + contrast + saturation + film split tint
-  const mapped = clamp(wbCol.div(wbCol.add(0.85)), vec3(0.0), vec3(1.0)).pow(float(1.0 / 1.38)).toVar();
-  const contrasted = clamp(mapped.sub(0.5).mul(uContrast).add(0.5), vec3(0.0), vec3(1.0)).toVar();
+  // Tone-curve ACES-lite shoulder (rich readable midtones, zero crushed black shadows!) + contrast + saturation + film split tint
+  const mapped = clamp(wbCol.div(wbCol.add(0.62)), vec3(0.0), vec3(1.0)).pow(float(1.0 / 1.92)).toVar();
+  const contrasted = clamp(mapped.sub(0.5).mul(uContrast.mul(0.88).add(0.12)).add(0.5), vec3(0.0), vec3(1.0)).toVar();
   const luma = dot(contrasted, vec3(0.299, 0.587, 0.114));
   const satCol = clamp(mix(vec3(luma), contrasted, uSat), vec3(0.0), vec3(1.0)).toVar();
   const tinted = satCol
@@ -223,9 +251,13 @@ const postNode = Fn(() => {
   const vigMul = clamp(float(1.0).sub(smoothstep(0.35, 0.85, dCenter).mul(uVig)), float(0.2), float(1.0));
   const finalCol = clamp(tinted.add(gNoise.mul(uGrain)).mul(vigMul), vec3(0.0), vec3(1.0));
 
-  // Cinema `2.39:1` letterbox bars (only in film stocks!)
+  // Cinema `2.39:1` letterbox bars (only on the film side!)
   const inBar = sUv.y.lessThan(uLetterbox).or(sUv.y.greaterThan(float(1.0).sub(uLetterbox)));
-  return vec4(inBar.select(vec3(0.0, 0.0, 0.0), finalCol), 1.0);
+  const filmOut = inBar.select(vec3(0.0, 0.0, 0.0), finalCol);
+  const plainOut = clamp(raw.div(raw.add(1.0)).pow(float(1.0 / 2.0)), vec3(0.0), vec3(1.0));
+  const isLeft = sUv.x.lessThan(uSplit);
+  const onLine = uSplit.greaterThan(0.01).and(sUv.x.sub(uSplit).abs().lessThan(0.002));
+  return vec4(onLine.select(vec3(1.0, 1.0, 1.0), isLeft.select(plainOut, filmOut)), 1.0);
 })();
 
 const post = new THREE.PostProcessing(renderer);
@@ -236,6 +268,13 @@ const newsHud = document.getElementById('newsHud') as HTMLDivElement;
 const newsTel = document.getElementById('newsTel') as HTMLDivElement;
 const filmTag = document.getElementById('filmTag') as HTMLDivElement;
 const statsEl = document.getElementById('stats') as HTMLDivElement;
+const fcSplitLblL = document.createElement('div');
+fcSplitLblL.textContent = 'Plain digital';
+fcSplitLblL.style.cssText = 'position:fixed;bottom:14px;right:calc(55% + 10px);padding:3px 8px;border-radius:4px;background:rgba(10,14,22,0.78);color:#e2e8f0;font:600 12px/1.2 system-ui,sans-serif;pointer-events:none;z-index:10;';
+const fcSplitLblR = document.createElement('div');
+fcSplitLblR.textContent = '35mm Kodak 500T';
+fcSplitLblR.style.cssText = 'position:fixed;bottom:14px;left:calc(45% + 10px);padding:3px 8px;border-radius:4px;background:rgba(10,14,22,0.78);color:#fde68a;font:600 12px/1.2 system-ui,sans-serif;pointer-events:none;z-index:10;';
+document.body.append(fcSplitLblL, fcSplitLblR);
 
 function applyStock(id: FilmStockId): void {
   stockId = id;
@@ -266,6 +305,9 @@ function applyPresentation(p: ChasePresentation): void {
   }
   newsHud.style.display = p === 'news' ? 'block' : 'none';
   filmTag.style.display = p === 'film' ? 'block' : 'none';
+  uSplit.value = p === 'film' && splitCompare ? 0.45 : 0.0;
+  fcSplitLblL.style.display = p === 'film' && splitCompare ? 'block' : 'none';
+  fcSplitLblR.style.display = p === 'film' && splitCompare ? 'block' : 'none';
   document.querySelectorAll('[data-pres]').forEach((el) => {
     const k = (el as HTMLElement).dataset.pres;
     el.className = k === p ? (p === 'news' ? 'news' : 'on') : '';
@@ -368,8 +410,9 @@ window.addEventListener('resize', () => {
 });
 
 const win = window as unknown as Record<string, unknown>;
-win.__fcSet = (opts: Partial<{ pres: ChasePresentation; rig: CameraRigId | 'auto'; stock: FilmStockId; simT: number }>) => {
+win.__fcSet = (opts: Partial<{ pres: ChasePresentation; rig: CameraRigId | 'auto'; stock: FilmStockId; simT: number; split: boolean }>) => {
   if (opts.simT !== undefined) simT = opts.simT;
+  if (opts.split !== undefined) { splitCompare = opts.split; applyPresentation(presentation); }
   if (opts.pres) applyPresentation(opts.pres);
   if (opts.rig) { rigOverride = opts.rig; document.querySelectorAll('[data-rig]').forEach((b) => b.classList.toggle('on', (b as HTMLElement).dataset.rig === rigOverride)); }
   if (opts.stock) applyStock(opts.stock);

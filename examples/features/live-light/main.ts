@@ -829,13 +829,20 @@ function buildNightRoom(): void {
 
 function applyTier(): void {
   const isPhone = currentTier === 'phone';
-  hemi.intensity = isPhone ? 1.85 : 0.36;
-  phoneLightL.intensity = isPhone ? 160 : 0;
+  hemi.intensity = isPhone ? 1.05 : 0.36;
+  phoneLightL.position.set(-5.8, 3.6, 4.6);
+  phoneLightL.intensity = isPhone ? 155 : 0;
   phoneLightR.intensity = isPhone ? 140 : 0;
-  phoneLightF.intensity = isPhone ? 90 : 0;
+  phoneLightF.intensity = isPhone ? 115 : 0;
   if (isPhone) {
     renderer.setSize(390, 844, false);
     camera.aspect = 390 / 844;
+    if (currentScene === 'street') {
+      // Frame the glowing magenta neon sign washing colour down the brick storefront wall & sidewalk (clear of the foreground car roof).
+      camera.position.set(1.2, 3.0, 12.2);
+      controls.target.set(-5.0, 2.7, 3.2);
+      controls.update();
+    }
     pack.setMode('off');
   } else if (currentTier === 'ultra') {
     renderer.setSize(1920, 1080, false);

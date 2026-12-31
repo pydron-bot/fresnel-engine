@@ -21,7 +21,7 @@ import {
 } from '../../../src/experimental/deepSurfaces';
 import { buildVehicle } from '../../../src/experimental/vehicles';
 import { buildHyperTextureLibrary } from '../../../src/webgpu/foliage/hyperTextures';
-import { buildHyperSpeciesGeometry } from '../../../src/webgpu/foliage/hyperTrees';
+import { buildHyperSpeciesGeometry, createHyperTreeMaterial } from '../../../src/webgpu/foliage/hyperTrees';
 
 const params = new URLSearchParams(location.search);
 let currentMode: DeepSurfaceMode =
@@ -127,27 +127,24 @@ verge.position.set(0, 0.008, -3.5);
 scene.add(verge);
 
 // ── 3. Oak Tree Trunk (single cylinder!) with Deep Furrowed Bark + Foliage Crown ──
-const barkMat = makeDeepSurfaceMaterial(packs.bark, u, { repeat: [2.2, 2.4], ambient: [0.20, 0.21, 0.26] });
-const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.48, 3.6, 16, 1), barkMat);
-trunk.position.set(2.35, 1.8, -0.85);
+const barkMat = makeDeepSurfaceMaterial(packs.bark, u, { repeat: [2.2, 3.0], ambient: [0.22, 0.23, 0.28] });
+const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.48, 5.2, 16, 1), barkMat);
+trunk.position.set(2.35, 2.6, -0.85);
 scene.add(trunk);
 
 const hyperLib = buildHyperTextureLibrary(isPhone ? 128 : 256, isPhone ? 128 : 256);
 const oakSpec = buildHyperSpeciesGeometry('oak', 0);
-const oakCanopy = new THREE.Mesh(
-  oakSpec.lod[isPhone ? 2 : 1],
-  new THREE.MeshStandardMaterial({
-    map: hyperLib.foliageAtlas.albedo, alphaTest: 0.35, side: THREE.DoubleSide, roughness: 0.84,
-  }),
-);
-oakCanopy.position.set(2.35, 1.75, -0.85);
-oakCanopy.scale.set(0.82, 0.72, 0.82);
-scene.add(oakCanopy);
-const sunLeaf = new THREE.DirectionalLight(0xffcb88, 1.8);
-sunLeaf.position.set(12, 5, 10);
+const oakTreeMat = createHyperTreeMaterial('oak', hyperLib, { sunDir: u.uSunDir.value, sunColor: 0xffd7a0, sssStrength: 1.05, aoFloor: 0.56 });
+// Place full engine oak cleanly behind the wall corner (no floating trunk flare on the hero bark cylinder!)
+const bgOak = new THREE.Mesh(oakSpec.lod[isPhone ? 2 : 1], oakTreeMat.material);
+bgOak.position.set(-5.8, 0.0, -5.2);
+bgOak.scale.setScalar(0.95);
+scene.add(bgOak);
+const sunLeaf = new THREE.DirectionalLight(0xffcb88, 2.2);
+sunLeaf.position.set(12, 6, 10);
 scene.add(sunLeaf);
-scene.add(new THREE.HemisphereLight(0x9fb8e0, 0x334022, 0.75));
-// Street-corner surroundings: stone curb, warm corner lamp post, and parked coupe
+scene.add(new THREE.HemisphereLight(0xaad0f5, 0x3b4828, 0.95));
+// Street-corner surroundings: stone curb, warm corner lamp post, and finished parked coupe (clearcoat paint + tinted glass + lamps!)
 const curbMat = new THREE.MeshStandardMaterial({ color: 0x8e8a80, roughness: 0.9 });
 const curb = new THREE.Mesh(new THREE.BoxGeometry(18, 0.14, 0.36), curbMat);
 curb.position.set(0, 0.07, -1.52); scene.add(curb);
@@ -156,16 +153,30 @@ const lampPole = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.075, 4.1, 8)
 lampPole.position.set(-4.6, 2.05, -1.52); scene.add(lampPole);
 const lampHead = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.12, 0.24), new THREE.MeshBasicMaterial({ color: new THREE.Color(2.2, 1.8, 1.2) }));
 lampHead.position.set(-4.42, 4.08, -1.35); scene.add(lampHead);
-const parked = buildVehicle('coupe', { paintHex: 0x2c527a, seed: 155 }, { look: 'realistic', lod: isPhone ? 'far' : 'near' });
-const pGeo = new THREE.BufferGeometry();
-pGeo.setAttribute('position', new THREE.BufferAttribute(parked.body.positions, 3));
-pGeo.setAttribute('normal', new THREE.BufferAttribute(parked.body.normals, 3));
-pGeo.setAttribute('color', new THREE.BufferAttribute(parked.body.colors, 3));
-pGeo.setIndex(new THREE.BufferAttribute(parked.body.indices, 1));
-const parkedMesh = new THREE.Mesh(pGeo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.28, metalness: 0.55 }));
-parkedMesh.position.set(5.4, 0.02, -4.4);
-parkedMesh.rotation.y = -Math.PI * 0.46;
-scene.add(parkedMesh);
+const parked = buildVehicle('coupe', { paintHex: 0x244f7d, seed: 155 }, { look: 'realistic', lod: isPhone ? 'far' : 'near' });
+const mkCarGeo = (a: { positions: Float32Array; normals: Float32Array; colors: Float32Array; indices: Uint32Array }) => {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(a.positions, 3));
+  g.setAttribute('normal', new THREE.BufferAttribute(a.normals, 3));
+  g.setAttribute('color', new THREE.BufferAttribute(a.colors, 3));
+  g.setIndex(new THREE.BufferAttribute(a.indices, 1));
+  return g;
+};
+const parkedGrp = new THREE.Group();
+parkedGrp.position.set(5.4, 0.02, -4.4);
+parkedGrp.rotation.y = -Math.PI * 0.46;
+parkedGrp.add(new THREE.Mesh(mkCarGeo(parked.body), new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.2, metalness: 0.65, clearcoat: 0.9, clearcoatRoughness: 0.08 })));
+if (parked.glass.triangleCount > 0) {
+  parkedGrp.add(new THREE.Mesh(mkCarGeo(parked.glass), new THREE.MeshPhysicalMaterial({ color: 0x0c1b2c, roughness: 0.06, metalness: 0.55, clearcoat: 1.0, transparent: true, opacity: 0.86, depthWrite: false, side: THREE.DoubleSide })));
+}
+const headGlow = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.4, 2.2, 1.7) });
+const tailGlow = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.4, 0.16, 0.10) });
+const bulbG = new THREE.BoxGeometry(0.18, 0.06, 0.05);
+for (const h of parked.lamps.headLamps) { const m = new THREE.Mesh(bulbG, headGlow); m.position.set(h[0] * 0.94, h[1], h[2] - 0.05); parkedGrp.add(m); }
+for (const t of parked.lamps.tailLamps) { const m = new THREE.Mesh(bulbG, tailGlow); m.position.set(t[0] * 0.94, t[1], t[2] + 0.05); parkedGrp.add(m); }
+const carPad = new THREE.Mesh(new THREE.PlaneGeometry(2.35, 4.9), new THREE.MeshBasicMaterial({ color: 0x06080d, transparent: true, opacity: 0.52, depthWrite: false }));
+carPad.rotation.x = -Math.PI / 2; carPad.position.y = 0.025; parkedGrp.add(carPad);
+scene.add(parkedGrp);
 // Soft atmospheric sky backdrop behind the gravel verge
 const bgWallC = document.createElement('canvas'); bgWallC.width = 256; bgWallC.height = 256;
 const bwg = bgWallC.getContext('2d')!;

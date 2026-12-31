@@ -87,14 +87,70 @@ function makeStainedGlassTexture(): THREE.CanvasTexture {
   return t;
 }
 
-function makeCausticGlowTex(rgb: string): THREE.CanvasTexture {
-  const c = document.createElement('canvas'); c.width = 128; c.height = 128;
+function makeCausticShapeTex(kind: 'bottle' | 'decanter' | 'prism' | 'goblet', rgb: string): THREE.CanvasTexture {
+  const c = document.createElement('canvas'); c.width = 256; c.height = 256;
   const g = c.getContext('2d')!;
-  const gr = g.createRadialGradient(64, 64, 4, 64, 64, 64);
-  gr.addColorStop(0, `rgba(${rgb}, 0.72)`);
-  gr.addColorStop(0.55, `rgba(${rgb}, 0.25)`);
-  gr.addColorStop(1, `rgba(${rgb}, 0)`);
-  g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
+  g.clearRect(0, 0, 256, 256);
+  g.save();
+  if (kind === 'bottle') {
+    // Elongated refracted bottle shadow pool with bright focused meniscus rim & twin inner filament arcs!
+    const gr = g.createRadialGradient(128, 138, 18, 128, 128, 108);
+    gr.addColorStop(0, `rgba(${rgb}, 0.22)`);
+    gr.addColorStop(0.55, `rgba(${rgb}, 0.42)`);
+    gr.addColorStop(1, `rgba(${rgb}, 0)`);
+    g.fillStyle = gr; g.beginPath(); g.ellipse(128, 128, 72, 114, 0, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = `rgba(220,255,235,0.88)`; g.lineWidth = 4; g.shadowColor = `rgb(${rgb})`; g.shadowBlur = 10;
+    g.beginPath(); g.ellipse(128, 124, 52, 92, 0, 0.25, Math.PI - 0.25); g.stroke();
+    g.strokeStyle = `rgba(255,255,245,0.75)`; g.lineWidth = 2.5;
+    g.beginPath(); g.moveTo(106, 62); g.quadraticCurveTo(128, 148, 152, 68); g.stroke();
+    g.beginPath(); g.arc(128, 178, 22, 0.15, Math.PI - 0.15); g.stroke();
+  } else if (kind === 'decanter') {
+    // Faceted octagonal amber caustic with crisp diagonal glass-facet rays
+    g.translate(128, 128);
+    g.fillStyle = `rgba(${rgb}, 0.34)`;
+    g.beginPath();
+    for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2 + 0.2; const rx = Math.cos(a) * 86, ry = Math.sin(a) * 102; if (i === 0) g.moveTo(rx, ry); else g.lineTo(rx, ry); }
+    g.closePath(); g.fill();
+    g.shadowColor = `rgb(${rgb})`; g.shadowBlur = 10;
+    g.strokeStyle = 'rgba(255, 224, 150, 0.92)'; g.lineWidth = 3.5;
+    for (const r of [0.58, 0.82]) {
+      g.beginPath();
+      for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2 + 0.2; const rx = Math.cos(a) * 86 * r, ry = Math.sin(a) * 102 * r; if (i === 0) g.moveTo(rx, ry); else g.lineTo(rx, ry); }
+      g.closePath(); g.stroke();
+    }
+    for (let i = 0; i < 4; i++) {
+      const a = (i / 4) * Math.PI * 2 + 0.6;
+      g.strokeStyle = 'rgba(255,248,210,0.85)'; g.lineWidth = 2.5;
+      g.beginPath(); g.moveTo(Math.cos(a) * 18, Math.sin(a) * 20); g.lineTo(Math.cos(a) * 90, Math.sin(a) * 106); g.stroke();
+    }
+  } else if (kind === 'prism') {
+    // Crisp triangular rainbow-dispersed caustic wedge with bright apex lines
+    const grad = g.createLinearGradient(56, 48, 200, 210);
+    grad.addColorStop(0, 'rgba(255, 68, 96, 0.55)');
+    grad.addColorStop(0.32, 'rgba(255, 220, 72, 0.68)');
+    grad.addColorStop(0.62, 'rgba(72, 240, 180, 0.65)');
+    grad.addColorStop(1, 'rgba(84, 152, 255, 0.58)');
+    g.fillStyle = grad;
+    g.beginPath(); g.moveTo(128, 34); g.lineTo(212, 210); g.lineTo(44, 210); g.closePath(); g.fill();
+    g.shadowColor = '#e0f2fe'; g.shadowBlur = 12;
+    g.strokeStyle = 'rgba(255,255,255,0.92)'; g.lineWidth = 3.5;
+    g.beginPath(); g.moveTo(128, 42); g.lineTo(194, 198); g.moveTo(128, 42); g.lineTo(62, 198); g.stroke();
+    g.strokeStyle = 'rgba(255, 232, 160, 0.78)'; g.lineWidth = 2.5;
+    g.beginPath(); g.moveTo(96, 192); g.lineTo(160, 192); g.stroke();
+  } else {
+    // Ruby goblet ring-and-stem focused caustic arc!
+    const gr = g.createRadialGradient(128, 128, 10, 128, 128, 96);
+    gr.addColorStop(0, `rgba(${rgb}, 0.16)`);
+    gr.addColorStop(0.62, `rgba(${rgb}, 0.58)`);
+    gr.addColorStop(1, `rgba(${rgb}, 0)`);
+    g.fillStyle = gr; g.beginPath(); g.ellipse(128, 128, 72, 86, 0, 0, Math.PI * 2); g.fill();
+    g.shadowColor = `rgb(${rgb})`; g.shadowBlur = 12;
+    g.strokeStyle = 'rgba(255, 190, 200, 0.92)'; g.lineWidth = 4;
+    g.beginPath(); g.ellipse(128, 132, 54, 62, 0, -0.3, Math.PI + 0.3); g.stroke();
+    g.strokeStyle = 'rgba(255, 240, 242, 0.85)'; g.lineWidth = 2.5;
+    g.beginPath(); g.arc(128, 118, 28, Math.PI + 0.35, -0.35); g.stroke();
+  }
+  g.restore();
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
   return t;
 }
@@ -159,52 +215,67 @@ const bottlePts = [
 ];
 const bottleGeo = new THREE.LatheGeometry(bottlePts, 24);
 
-const sodaBottle = new THREE.Mesh(bottleGeo, makeOpticalGlassMaterial('clear_soda', u, { thickness: 1.85, isDoubleSide: true }));
-sodaBottle.position.set(-2.55, 0, 0.25); barScene.add(sodaBottle);
-const sodaBase = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.37, 0.20, 20), makeOpticalGlassMaterial('clear_soda', u, { thickness: 3.8, extraOpacity: 0.22 }));
-sodaBase.position.set(-2.55, 0.10, 0.25); barScene.add(sodaBase);
+// Live offscreen backdrop RT so bottles, crystal prism, goblet, frosted tumbler & panes genuinely bend the brick & bar lights!
+const barBgRT = new THREE.RenderTarget(isPhone ? 512 : 1024, isPhone ? 288 : 576, {
+  type: THREE.HalfFloatType, depthBuffer: true, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter,
+});
+barBgRT.texture.generateMipmaps = false;
+const glassMeshes: THREE.Object3D[] = [];
 
-const amberDecanter = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.48, 1.45, 8), makeOpticalGlassMaterial('amber_bottle', u, { thickness: 1.65, isDoubleSide: true }));
-amberDecanter.position.set(-1.35, 0.725, 0.08); barScene.add(amberDecanter);
-const stopper = new THREE.Mesh(new THREE.OctahedronGeometry(0.22, 0), makeOpticalGlassMaterial('crystal_prism', u, { thickness: 1.4 }));
-stopper.position.set(-1.35, 1.66, 0.08); barScene.add(stopper);
+const sodaBottle = new THREE.Mesh(bottleGeo, makeOpticalGlassMaterial('clear_soda', u, { thickness: 1.95, isDoubleSide: true, refractTex: barBgRT.texture, refractStrength: 0.055, refractChroma: 0.004, dispersionGain: 0.14 }));
+sodaBottle.position.set(-2.55, 0, 0.25); barScene.add(sodaBottle); glassMeshes.push(sodaBottle);
+const sodaBase = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.37, 0.20, 20), makeOpticalGlassMaterial('clear_soda', u, { thickness: 4.2, extraOpacity: 0.10, refractTex: barBgRT.texture, refractStrength: 0.08, refractChroma: 0.006, dispersionGain: 0.16 }));
+sodaBase.position.set(-2.55, 0.10, 0.25); barScene.add(sodaBase); glassMeshes.push(sodaBase);
+
+// Sculpted shouldered whiskey decanter (no flat white lid cap!)
+const decGeo = new THREE.LatheGeometry([
+  new THREE.Vector2(0.01, 0), new THREE.Vector2(0.46, 0), new THREE.Vector2(0.44, 1.05),
+  new THREE.Vector2(0.24, 1.32), new THREE.Vector2(0.16, 1.46), new THREE.Vector2(0.18, 1.50),
+], 8);
+const amberDecanter = new THREE.Mesh(decGeo, makeOpticalGlassMaterial('amber_bottle', u, { thickness: 1.85, isDoubleSide: true, refractTex: barBgRT.texture, refractStrength: 0.065, refractChroma: 0.005, dispersionGain: 0.12 }));
+amberDecanter.position.set(-1.35, 0, 0.08); barScene.add(amberDecanter); glassMeshes.push(amberDecanter);
+const stopper = new THREE.Mesh(new THREE.OctahedronGeometry(0.21, 0), makeOpticalGlassMaterial('crystal_prism', u, { thickness: 1.45, refractTex: barBgRT.texture, refractStrength: 0.075, refractChroma: 0.018, dispersionGain: 1.0 }));
+stopper.position.set(-1.35, 1.66, 0.08); barScene.add(stopper); glassMeshes.push(stopper);
 
 // Faceted Lead Crystal Prism (rotates gently displaying rainbow dispersion!)
-const prism = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.56, 1.55, 3), makeOpticalGlassMaterial('crystal_prism', u, { thickness: 1.5, isDoubleSide: true }));
-prism.position.set(-0.05, 0.92, 0.32); barScene.add(prism);
+const prism = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.56, 1.55, 3), makeOpticalGlassMaterial('crystal_prism', u, { thickness: 1.6, isDoubleSide: true, refractTex: barBgRT.texture, refractStrength: 0.08, refractChroma: 0.024, dispersionGain: 1.15 }));
+prism.position.set(-0.05, 0.92, 0.32); barScene.add(prism); glassMeshes.push(prism);
 
 // Ruby Glass Goblet
 const rubyGeo = new THREE.LatheGeometry([
   new THREE.Vector2(0.01, 0), new THREE.Vector2(0.26, 0), new THREE.Vector2(0.06, 0.08),
   new THREE.Vector2(0.05, 0.62), new THREE.Vector2(0.32, 0.92), new THREE.Vector2(0.34, 1.48),
 ], 20);
-const rubyGoblet = new THREE.Mesh(rubyGeo, makeOpticalGlassMaterial('ruby_stained', u, { thickness: 1.4, isDoubleSide: true }));
-rubyGoblet.position.set(1.15, 0, 0.15); barScene.add(rubyGoblet);
+const rubyGoblet = new THREE.Mesh(rubyGeo, makeOpticalGlassMaterial('ruby_stained', u, { thickness: 1.65, isDoubleSide: true, refractTex: barBgRT.texture, refractStrength: 0.06, refractChroma: 0.005, dispersionGain: 0.14 }));
+rubyGoblet.position.set(1.15, 0, 0.15); barScene.add(rubyGoblet); glassMeshes.push(rubyGoblet);
 
-// Frosted Glass Tumbler
-const frostedCyl = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.28, 1.05, 22), makeOpticalGlassMaterial('frosted', u, { thickness: 1.3, isDoubleSide: true }));
-frostedCyl.position.set(2.35, 0.525, 0.15); barScene.add(frostedCyl);
+// Open-top Frosted Glass Tumbler (no flat white lid cap!)
+const frostedCyl = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.28, 1.05, 22, 1, true), makeOpticalGlassMaterial('frosted', u, { thickness: 1.35, isDoubleSide: true, refractTex: barBgRT.texture, refractStrength: 0.032, refractChroma: 0.003, dispersionGain: 0.06 }));
+frostedCyl.position.set(2.35, 0.525, 0.15); barScene.add(frostedCyl); glassMeshes.push(frostedCyl);
+const frostedBase = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.08, 22), makeOpticalGlassMaterial('frosted', u, { thickness: 2.2, refractTex: barBgRT.texture, refractStrength: 0.04, dispersionGain: 0.06 }));
+frostedBase.position.set(2.35, 0.04, 0.15); barScene.add(frostedBase); glassMeshes.push(frostedBase);
 
 // TWO staggered overlapping double-pane glass dividers (both visibly count where they overlap!)
-const paneMat = makeOpticalGlassMaterial('clear_soda', u, { thickness: 0.95, isDoubleSide: true });
+const paneMat = makeOpticalGlassMaterial('clear_soda', u, { thickness: 1.05, isDoubleSide: true, refractTex: barBgRT.texture, refractStrength: 0.028, refractChroma: 0.003, dispersionGain: 0.12 });
 const paneA = new THREE.Mesh(new THREE.BoxGeometry(1.55, 1.95, 0.08), paneMat);
-paneA.position.set(2.15, 1.02, -0.58); barScene.add(paneA);
+paneA.position.set(2.15, 1.02, -0.58); barScene.add(paneA); glassMeshes.push(paneA);
 const paneB = new THREE.Mesh(new THREE.BoxGeometry(1.55, 1.95, 0.08), paneMat);
-paneB.position.set(2.95, 1.02, -0.92); barScene.add(paneB);
+paneB.position.set(2.95, 1.02, -0.92); barScene.add(paneB); glassMeshes.push(paneB);
 
-// Colored caustics cast onto the walnut bar countertop!
+// Colored glass-shaped caustics with bright inner filaments cast onto the walnut bar countertop!
 const causticsGroup = new THREE.Group();
-for (const [cx, cz, rgb, r] of [
-  [-2.4, 0.85, '160, 255, 195', 1.45],
-  [-1.25, 0.72, '255, 165, 58', 1.55],
-  [0.05, 0.95, '220, 240, 255', 1.65],
-  [1.22, 0.75, '255, 68, 92', 1.35],
-] as [number, number, string, number][]) {
+for (const [cx, cz, kind, rgb, w, h] of [
+  [-2.35, 0.96, 'bottle', '130, 255, 185', 1.15, 1.55],
+  [-1.22, 0.88, 'decanter', '255, 162, 48', 1.25, 1.48],
+  [0.08, 1.05, 'prism', '220, 240, 255', 1.45, 1.65],
+  [1.26, 0.86, 'goblet', '255, 58, 86', 1.05, 1.32],
+] as [number, number, 'bottle' | 'decanter' | 'prism' | 'goblet', string, number, number][]) {
   const cm = new THREE.Mesh(
-    new THREE.PlaneGeometry(r, r),
-    new THREE.MeshBasicMaterial({ map: makeCausticGlowTex(rgb), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }),
+    new THREE.PlaneGeometry(w, h),
+    new THREE.MeshBasicMaterial({ map: makeCausticShapeTex(kind, rgb), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }),
   );
   cm.rotation.x = -Math.PI / 2;
+  cm.rotation.z = -0.18;
   cm.position.set(cx, 0.008, cz);
   causticsGroup.add(cm);
 }
@@ -316,6 +387,13 @@ function tick(): void {
   }
   controls.update();
   const active = currentScene === 'bar' ? barScene : currentScene === 'stained' ? stainedScene : lakeScene;
+  if (currentScene === 'bar') {
+    for (const gm of glassMeshes) gm.visible = false;
+    renderer.setRenderTarget(barBgRT);
+    renderer.render(barScene, camera);
+    renderer.setRenderTarget(null);
+    for (const gm of glassMeshes) gm.visible = true;
+  }
   renderer.render(active, camera);
   frames++;
   (window as unknown as Record<string, unknown>).__glFrames = frames;
