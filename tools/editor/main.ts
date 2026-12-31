@@ -1503,6 +1503,7 @@ async function boot() {
     });
   }
   await start();
+  document.documentElement.removeAttribute('data-opening');
   window.addEventListener('pagehide', (event) => {
     if (!event.persisted) {
       renderer.setAnimationLoop(null);
