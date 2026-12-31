@@ -575,6 +575,10 @@ export interface CurbsideHost {
   breathe(): Promise<void>;
   /** Wait for something from outside (a download). */
   wait<T>(p: PromiseLike<T>): Promise<T>;
+  /** Pause background shader-book compiles before GPU bakes/draws so command buffers never stall behind them. */
+  holdShaders?(): Promise<void>;
+  /** Resume background shader-book compiles after a matching {@link holdShaders}. */
+  releaseShaders?(): void;
   /** Between the slices of a warm-up behind another session, told what the last one did: how long the next may take, ms. */
   readonly pace?: (done?: string) => Promise<number>;
   /** Now, or behind another session, when this one goes on screen. */
@@ -989,11 +993,23 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     skyKeys,
     paceEnv: true,
   }), rest);
+  /** Pause shader-book compiles around a GPU stage so submits never wait behind overlapping async compiles. */
+  const withoutShaders = async <T>(fn: () => Promise<T>): Promise<T> => {
+    await host.holdShaders?.();
+    try {
+      return await fn();
+    } finally {
+      host.releaseShaders?.();
+    }
+  };
   /** The sky's light, no more of it at a time than the graphics and a world being played meanwhile can take. */
-  const skyLight = (): Promise<void> => host.wait(sky.prepareEnvironment(async () => {
-    if (pipeline.isWaiting && !pipeline.alone) await gpuIdle(pipeline.renderer);
-    else await pipeline.graphicsCaughtUp();
-    await rest("the sky's light");
+  const skyLight = (): Promise<void> => host.wait(withoutShaders(async () => {
+    await sky.prepareEnvironment(async () => {
+      if (pipeline.isWaiting && !pipeline.alone) await gpuIdle(pipeline.renderer);
+      else await pipeline.graphicsCaughtUp();
+      await rest("the sky's light");
+    });
+    if (!pipeline.isWaiting || pipeline.alone) await pipeline.graphicsCaughtUp();
   }));
   await skyLight();
   /**
@@ -12146,18 +12162,20 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         await inSteps(addWorldLightSteps(scene), rest);
         await rest('world light on scene');
         addWorldLightTo(weaponsPrewarm);
-        for (const step of foliage?.prepareSteps(pipeline.renderer) ?? []) {
-          const ready = step();
-          if (ready) await host.wait(ready);
-          await rest('tree pictures');
-          await host.wait(pipeline.graphicsCaughtUp());
-        }
-        for (const step of reactGround.prepareSteps(pipeline.renderer)) {
-          const ready = step();
-          if (ready) await host.wait(ready);
-          await rest('ground tracks');
-          await host.wait(pipeline.graphicsCaughtUp());
-        }
+        await withoutShaders(async () => {
+          for (const step of foliage?.prepareSteps(pipeline.renderer) ?? []) {
+            const ready = step();
+            if (ready) await host.wait(ready);
+            await rest('tree pictures');
+            await host.wait(pipeline.graphicsCaughtUp());
+          }
+          for (const step of reactGround.prepareSteps(pipeline.renderer)) {
+            const ready = step();
+            if (ready) await host.wait(ready);
+            await rest('ground tracks');
+            await host.wait(pipeline.graphicsCaughtUp());
+          }
+        });
         // Phase 6: the see-through cut in the City's buildings and Northridge's crowns, before they compile.
         await inSteps(applySeeThroughSteps(currentMapId, [city.group, ...(cityNeon ? [cityNeon.group] : []), ...(searchlightHousings ? [searchlightHousings] : []), ...scene.children.filter((c) => c.name === 'curbside-visual-parity' || c.name === 'curbside-city-look' || c.name === 'curbside-foliage')]), rest);
         // Job 247: freeze static world mesh/group matrices (skipping props, doors & InstancedMeshes) to cut per-frame updateMatrixWorld CPU time.
@@ -12185,16 +12203,21 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         }
         // 6.9.0: the effects layer's flipbook atlases, so the prewarm draws (and uploads) them.
         if (pipeline.tier === 'phone') cpuTextureTrackerOf(pipeline.renderer);
-        await host.wait(loadFxAtlases());
+        await host.wait(withoutShaders(async () => {
+          await loadFxAtlases();
+          await pipeline.graphicsCaughtUp();
+        }));
         if (firstPrewarm) timer.lap('fx atlases, see-through, lights');
         sky.hour = clock.hour;
         await skyLight();
-        sky.update(camera.position, 0);
-        const skyFog = scene.fog as THREE.Fog;
-        skyFog.color.setRGB(sky.skyState.fogColor[0], sky.skyState.fogColor[1], sky.skyState.fogColor[2], THREE.SRGBColorSpace);
-        await host.wait(sky3d.prepare(pipeline.tier, camera, sky, islandSky, skyFog, stormSky, currentMapId, clock.hour, weather.rainIntensity, weather.snowIntensity, curbsideWeather.mode, worldLight.cityGlow.value as number, sky.skyState.lightDir, () => host.breathe()));
-        curbsideSea?.setSkyCloudWeight(sky3d.isActive ? 1 : 0);
-        await host.wait(pipeline.graphicsCaughtUp());
+        await withoutShaders(async () => {
+          sky.update(camera.position, 0);
+          const skyFog = scene.fog as THREE.Fog;
+          skyFog.color.setRGB(sky.skyState.fogColor[0], sky.skyState.fogColor[1], sky.skyState.fogColor[2], THREE.SRGBColorSpace);
+          await sky3d.prepare(pipeline.tier, camera, sky, islandSky, skyFog, stormSky, currentMapId, clock.hour, weather.rainIntensity, weather.snowIntensity, curbsideWeather.mode, worldLight.cityGlow.value as number, sky.skyState.lightDir, () => host.breathe());
+          curbsideSea?.setSkyCloudWeight(sky3d.isActive ? 1 : 0);
+          await pipeline.graphicsCaughtUp();
+        });
         if (firstPrewarm && sky3d.isActive) timer.lap('sky3d prepare');
         loadProgress.begin('shaders');
         await host.breathe();
@@ -12202,7 +12225,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         const rubble = streetDamage.destruction.batch;
         const rubbleShadows = rubble.shadows;
         rubble.shadows = true;
-        const r = await host.wait(pipeline.prewarm({
+        const r = await host.wait(withoutShaders(() => pipeline.prewarm({
           pace: host.pace,
           // (Behind another place its first frames are drawn afterwards, a little at a time: `travel/nextPlace.ts`.)
           frames: host.pace ? 0 : 1,
@@ -12216,7 +12239,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
             timer.warmed = total > 0 ? (phase === 'build' ? 0 : BUILT) + (done / total) * (phase === 'build' ? BUILT : 1 - BUILT) : BUILT;
             if (phase === 'compile' && done >= total) loadProgress.begin('warm');
           },
-        }));
+        })));
         rubble.shadows = rubbleShadows;
         console.info(`[Curbside] prewarm (${pipeline.tier}): ${r.pipelines} pipelines in ${r.ms.toFixed(0)} ms (main thread ${r.buildMs.toFixed(0)} ms building, ${r.compileWaitMs.toFixed(0)} ms parallel compile wait)`);
         if (firstPrewarm) {
