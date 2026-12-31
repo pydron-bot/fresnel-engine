@@ -1266,6 +1266,14 @@ export function createHyperTreeMaterial(
   const mat = new THREE.MeshLambertNodeMaterial({ vertexColors: true, side: THREE.DoubleSide });
   mat.name = `hyper-standalone:${species}`;
 
+  const isLeaf = aFol.x.greaterThan(0.5);
+  const camDist = length(cameraPosition.sub(positionWorld));
+  const mip = clamp(log2(max(camDist.mul(0.045), 1.0)), 0.0, 2.2);
+  const u = uv();
+  const bRgb = barkAlb.sample(u).level(mip).rgb;
+  const lSmp = leafAlb.sample(u).level(mip);
+  mat.maskNode = mat.maskShadowNode = isLeaf.and(lSmp.a.lessThan(alphaCut)).not();
+
   if (opts.bend) {
     const bendU = opts.bend;
     fx(mat).add({
@@ -1283,13 +1291,6 @@ export function createHyperTreeMaterial(
     id: `hyper-standalone-shade:${species}`,
     slots: {
       color: (prev) => Fn(() => {
-        const isLeaf = aFol.x.greaterThan(0.5);
-        const camDist = length(cameraPosition.sub(positionWorld));
-        const mip = clamp(log2(max(camDist.mul(0.045), 1.0)), 0.0, 2.2);
-        const u = uv();
-        const bRgb = barkAlb.sample(u).level(mip).rgb;
-        const lSmp = leafAlb.sample(u).level(mip);
-        Discard(isLeaf.and(lSmp.a.lessThan(alphaCut)));
 
         const luma = clamp(dot(lSmp.rgb, vec3(0.30, 0.59, 0.11)).mul(1.65), 0.18, 1.04);
         const autCol = species === 'maple'
@@ -1438,6 +1439,24 @@ export function buildHyperForest(
     });
     mat.name = `hyper:${sg.species}:LOD${lodIdx}`;
 
+    const isLeaf = aFol.x.greaterThan(0.5);
+    const camDist = length(cameraPosition.sub(positionWorld));
+    const mip = clamp(log2(max(camDist.mul(0.045), 1.0)), 0.0, 2.5);
+    const u = uv();
+    const bRgb = barkAlb.sample(u).level(mip).rgb;
+    const lSmp = leafAlb.sample(u).level(mip);
+
+    const thr = select(uCrossFadeMode.lessThan(0.5), ignDither(screenCoordinate.xy), bayer4(screenCoordinate.xy));
+    const fade = aMeta.x;
+    const fadeAbs = abs(fade);
+    const dropLod = select(fade.greaterThanEqual(0), fadeAbs.lessThanEqual(thr), fadeAbs.greaterThan(thr));
+
+    const leafCut = sg.deciduous
+      ? isLeaf.and(uLeafPresence.lessThan(0.05).or(lSmp.a.lessThan(mix(float(0.95), float(0.40), uLeafPresence))))
+      : isLeaf.and(lSmp.a.lessThan(0.38));
+    // r188 omits opaque colour nodes in the shadow pass. Keep the same seasonal and LOD holes.
+    mat.maskNode = mat.maskShadowNode = dropLod.or(leafCut).not();
+
     fx(mat).add({
       id: 'hyper-tree-wind',
       slots: {
@@ -1469,22 +1488,6 @@ export function buildHyperForest(
       id: 'hyper-tree-shading',
       slots: {
         color: (prev) => Fn(() => {
-          const isLeaf = aFol.x.greaterThan(0.5);
-          const camDist = length(cameraPosition.sub(positionWorld));
-          const mip = clamp(log2(max(camDist.mul(0.045), 1.0)), 0.0, 2.5);
-          const u = uv();
-          const bRgb = barkAlb.sample(u).level(mip).rgb;
-          const lSmp = leafAlb.sample(u).level(mip);
-
-          const thr = select(uCrossFadeMode.lessThan(0.5), ignDither(screenCoordinate.xy), bayer4(screenCoordinate.xy));
-          const fade = aMeta.x;
-          const fadeAbs = abs(fade);
-          const dropLod = select(fade.greaterThanEqual(0), fadeAbs.lessThanEqual(thr), fadeAbs.greaterThan(thr));
-
-          const leafCut = sg.deciduous
-            ? isLeaf.and(uLeafPresence.lessThan(0.05).or(lSmp.a.lessThan(mix(float(0.95), float(0.40), uLeafPresence))))
-            : isLeaf.and(lSmp.a.lessThan(0.38));
-          Discard(dropLod.or(leafCut));
 
           // Photographic RDR2 desaturated sage-olive greens & earthy autumn tones (NO cartoon saturation!)
           const luma = clamp(dot(lSmp.rgb, vec3(0.30, 0.59, 0.11)).mul(1.65), 0.16, 1.04);

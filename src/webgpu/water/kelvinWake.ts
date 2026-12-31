@@ -166,6 +166,7 @@ export class KelvinWakeField {
     this.texture.minFilter = this.texture.magFilter = THREE.LinearFilter;
     this.texture.wrapS = this.texture.wrapT = THREE.ClampToEdgeWrapping;
     this.texture.needsUpdate = true;
+    this.texture.userData.keepCpuData = true;
   }
 
   update(boat: KelvinBoatInput, time: number): void {
@@ -210,6 +211,7 @@ export class KelvinWakeField {
       }
     }
     this.texture.needsUpdate = true;
+    this.texture.userData.keepCpuData = true;
   }
 
   /** No boat any more: the water comes to rest over two seconds. Call it each frame in place of `update`. */

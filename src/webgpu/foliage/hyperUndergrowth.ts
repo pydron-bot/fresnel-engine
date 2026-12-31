@@ -14,7 +14,7 @@
  */
 import * as THREE from 'three/webgpu';
 import {
-  abs, attribute, cameraPosition, cameraViewMatrix, clamp, cross, Discard, dot, float, Fn,
+  abs, attribute, cameraPosition, cameraViewMatrix, clamp, cross, dot, float, Fn,
   length, max, mix, normalWorldGeometry, normalize, positionGeometry, positionWorld, pow,
   select, sin, smoothstep, texture, uniform, uv, vec2, vec3, vec4,
 } from 'three/tsl';
@@ -559,6 +559,9 @@ export function buildHyperUndergrowth(
     });
     mat.name = name;
     const aH = attribute<'float'>('aHeight', 'float');
+    const s = atlAlb.sample(uv()).level(float(0));
+    mat.maskNode = mat.maskShadowNode = s.a.greaterThanEqual(opts.alphaCut);
+
     fx(mat).add({
       id: `${name}-wind`,
       slots: {
@@ -569,12 +572,11 @@ export function buildHyperUndergrowth(
         })(),
       },
     });
+
     fx(mat).add({
       id: `${name}-shade`,
       slots: {
         color: (prev) => Fn(() => {
-          const s = atlAlb.sample(uv()).level(float(0));
-          Discard(s.a.lessThan(opts.alphaCut));
           let rgb: N;
           if (opts.colorMode === 'flower') {
             // Preserve crisp bright flower petals multiplied by instance palette color!

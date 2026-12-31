@@ -140,6 +140,7 @@ function sharedFace(): Shared {
     }
   }
   const tex = new THREE.DataTexture(data, PER_LINE * STEP, lines, THREE.RGBAFormat, THREE.FloatType);
+  tex.userData.keepCpuData = true;
   tex.minFilter = tex.magFilter = THREE.NearestFilter;
   tex.generateMipmaps = false;
   tex.needsUpdate = true;
@@ -147,6 +148,7 @@ function sharedFace(): Shared {
   const index = hairIndex(), tables = hairTables(index), cuts = new Float32Array(PER_LINE * 3 * HAIR_LINES * tables.length * 4);
   tables.forEach((t, i) => cuts.set(t, i * PER_LINE * 3 * HAIR_LINES * 4));
   const hair = new THREE.DataTexture(cuts, PER_LINE * 3, HAIR_LINES * tables.length, THREE.RGBAFormat, THREE.FloatType);
+  hair.userData.keepCpuData = true;
   hair.minFilter = hair.magFilter = THREE.NearestFilter;
   hair.generateMipmaps = false;
   hair.needsUpdate = true;
@@ -182,9 +184,13 @@ const fall = (high: N, low: N, v: N): N => float(1).sub(smoothstep(low, high, v)
 
 function faceNodes(rows: N, shapes: N, cuts: N, count: number): { position: N; previous: N; normal: N; color: N; roughness: N; emissive: N; rim: N } {
   const row = int(instanceIndex), texel = (i: number): N => rows.load(ivec2(int(i), row));
-  const at0 = ivec2(int(vertexIndex).mod(int(PER_LINE)).mul(int(STEP)), int(vertexIndex).div(int(PER_LINE)));
   // Most of a face's numbers are 0 most of the time: those cost no more than a look.
   const add = (to: N, normals: 0 | 1): void => {
+    // Compute the shared vertex address before testing any weight. Otherwise TSL can
+    // cache it inside the blinkR branch, leaving all later shapes reading vertex zero
+    // while the eyes are open. Position and normal each need their own scoped address.
+    const at0 = ivec2(int(vertexIndex).mod(int(PER_LINE)).mul(int(STEP)), int(vertexIndex).div(int(PER_LINE))).toVar();
+    at0.toStack();
     for (let k = 0; k < FACE_SHAPES.length; k += 4) {
       const four: N = texel(SHAPES + k / 4).toVar();
       for (let c = 0; c < 4; c++) {
@@ -367,6 +373,7 @@ export class LivelyFaces {
     const { geometry, shapes, hair, count } = sharedFace();
     this.data = new Float32Array(ROW * capacity * 4);
     this.table = new THREE.DataTexture(this.data, ROW, capacity, THREE.RGBAFormat, THREE.FloatType);
+    this.table.userData.keepCpuData = true;
     this.table.minFilter = this.table.magFilter = THREE.NearestFilter;
     this.table.generateMipmaps = false;
     this.table.needsUpdate = true;

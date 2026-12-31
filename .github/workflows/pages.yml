@@ -207,6 +207,23 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # One heap check, split across independent runners. Keep the three-town drive in one browser.
+          - name: memory drive webgl
+            run: npm run test:memory -- webgl towns
+          - name: memory drive webgpu
+            run: npm run test:memory -- webgpu towns
+          - name: memory scanned places webgl
+            run: npm run test:memory -- webgl scans
+          - name: memory scanned places webgpu
+            run: npm run test:memory -- webgpu scans
+          - name: memory changing worlds webgl
+            run: npm run test:memory -- webgl labs
+          - name: memory changing worlds webgpu
+            run: npm run test:memory -- webgpu labs
+          - name: memory one town at a time on a phone
+            run: npm run test:memory -- webgpu onebyone
+          - name: memory return after a phone closes the page
+            run: npm run test:memory -- webgpu killed
           - name: editors
             run: |
               npm run test:showcase
@@ -248,6 +265,11 @@ jobs:
             run: CURBSIDE_DIST=dist-demo/curbside npm run test:curbside:phone -- --backend=webgl --only=turned-while-loading,thumbs,report,rotation,background,loss
           - name: phone Curbside, from the title
             run: CURBSIDE_DIST=dist-demo/curbside npm run test:curbside:phone -- --backend=webgpu --only=title
+          # What this book lacks, an iPhone compiles on the road, with nothing moving for seconds.
+          - name: the book of shaders fits, 1
+            run: CURBSIDE_DIST=dist-demo/curbside npm run test:curbside:shaders -- --maps=city,sterling,palmera
+          - name: the book of shaders fits, 2
+            run: CURBSIDE_DIST=dist-demo/curbside npm run test:curbside:shaders -- --maps=lowkey,northridge,northpass
           - name: landmarks
             run: npm run test:curbside:landmarks
           - name: regions 1

@@ -8,8 +8,13 @@
  *   npx vite build --config vite.curbside.config.ts --outDir DIR
  *   npx vite-node scripts/curbside-shader-book.mjs --dir=DIR [--tier=phone] [--maps=city,sterling,...] [--check]
  *
+ * In parts, at the same time: `--maps=city,palmera,lowkey --part=a.json` and `--maps=sterling,northridge,northpass,testlake
+ * --part=b.json`, then `--from=a.json,b.json` writes the book of both.
+ *
  * Each town is noted twice: as a GPU that filters 32-bit float textures has it, and as one that doesn't (many phones).
- * --check writes nothing, and says how many of each town's shaders are in the book as it is; it fails below nine in ten.
+ * --check writes nothing, and says how many of each town's shaders are in the book as it is; it fails
+ * when one of the large ones is missing, or more than one in twenty.
+ * --one looks at the first kind of GPU only (enough to see whether the book is an old one).
  */
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
@@ -19,9 +24,11 @@ import { bookOf, NO_FLOAT_FILTER } from '../src/webgpu/core/shaderBook.ts';
 
 const args = Object.fromEntries(process.argv.slice(2).filter((a) => a.startsWith('--')).map((a) => { const [k, ...v] = a.slice(2).split('='); return [k, v.join('=') || 'true']; }));
 const tier = args.tier ?? 'phone';
-const maps = (args.maps ?? 'city,sterling,palmera,lowkey,northridge,northpass').split(',');
+const maps = (args.maps ?? 'city,palmera,lowkey,sterling,northridge,northpass,testlake').split(',');
 /** What the second GPU lacks: the first of these is what counts, the others go with it. */
 const WITHOUT = ['float32-filterable', 'float32-blendable', 'subgroups', 'texture-formats-tier1', 'texture-formats-tier2', 'texture-compression-bc', 'dual-source-blending'];
+/** A shader of so many characters takes a phone long enough to be seen. */
+const LARGE = 12_000;
 const file = args.out ?? `examples/public/assets/curbside/shaders/${tier}.json`;
 
 /** In the page, before its scripts: notes what every render pipeline is made of. */
@@ -40,9 +47,10 @@ function note() {
   });
 }
 
-const { server, origin } = await serve(args.dir ?? 'dist-curbside');
 const levels = {};
-for (const map of maps) for (const without of [[], WITHOUT]) {
+for (const part of args.from?.split(',') ?? []) Object.assign(levels, JSON.parse(await readFile(part, 'utf8')));
+const { server, origin } = args.from ? {} : await serve(args.dir ?? process.env.CURBSIDE_DIST ?? 'dist-curbside');
+for (const map of args.from ? [] : maps) for (const without of args.one ? [[]] : [[], WITHOUT]) {
   const level = map + (without.length ? NO_FLOAT_FILTER : '');
   // (A browser each: nothing a town leaves behind is counted as the next one's, and its memory is given back.)
   const browser = await launchGpuBrowser('vulkan');
@@ -63,7 +71,11 @@ for (const map of maps) for (const without of [[], WITHOUT]) {
     await browser.close().catch(() => {});
   }
 }
-server.close();
+server?.close();
+if (args.part) {
+  await writeFile(args.part, JSON.stringify(levels));
+  process.exit(0);
+}
 const book = bookOf(levels);
 if (args.check) {
   const old = JSON.parse(await readFile(file, 'utf8'));
@@ -72,7 +84,10 @@ if (args.check) {
   for (const map of Object.keys(levels)) {
     const had = new Set(pages(old, map)), want = pages(book, map), n = want.filter((p) => had.has(p)).length;
     console.log(`${map}: ${n} of ${want.length} are in the book`);
-    bad ||= n < want.length * 0.9;
+    // By weight, not by number: five of 141 were missing once, and they were the five an iPhone took 2 to 4 s each for.
+    const missing = want.filter((p) => !had.has(p)).map((p) => p.length).filter((size) => size > LARGE);
+    if (missing.length) console.log(`  not in it, thousands of characters each: ${missing.map((size) => Math.round(size / 1000)).join(', ')}`);
+    bad ||= missing.length > 0 || n < want.length * 0.95;
   }
   if (bad) console.log('FAILED: the book is an old one; write it again');
   process.exit(bad ? 1 : 0);

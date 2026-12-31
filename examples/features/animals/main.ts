@@ -1,3 +1,4 @@
+import { measuring, meter } from '../compare/measure';
 /**
  * Job 180 live showcase (`feat/animals`):
  * One seamless continuous SDF quadruped skin driven by `AnimalParams`,
@@ -27,6 +28,7 @@ import {
 } from '../../../src/experimental/animals';
 import type { QualityTier } from '../../../src/core/quality';
 import { AnimalRig, type AnimalViewMode } from './animalRig';
+import { watchGraphics } from '../graphicsStopped';
 
 const q = new URLSearchParams(location.search);
 const mode = (q.get('mode') ?? 'single') as 'single' | 'lineup' | 'roadside';
@@ -59,6 +61,7 @@ renderer.toneMappingExposure = mode === 'roadside' ? 1.18 : 1.08;
 renderer.shadowMap.enabled = true;
 document.body.appendChild(renderer.domElement);
 await renderer.init();
+watchGraphics(renderer);
 
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(view === 'silhouette' ? 24 : mode === 'roadside' ? 42 : 36, innerWidth / innerHeight, 0.05, 160);
@@ -469,12 +472,12 @@ for (const rig of activeRigs) rig.fur?.update(0.016, camera, renderer);
 renderer.render(scene, camera);
 updateHud();
 
-let last = performance.now();
+let last = measuring ? 0 : performance.now();
 const still = q.has('still');
 const baseSpeed = Number(q.get('speed') ?? 0);
 
-requestAnimationFrame(function loop(now: number): void {
-  requestAnimationFrame(loop);
+function loop(now: number): void {
+  if (!measuring) requestAnimationFrame(loop);
   if (still) return;
   const dt = Math.min(0.05, Math.max(0.001, (now - last) / 1000));
   last = now;
@@ -488,7 +491,9 @@ requestAnimationFrame(function loop(now: number): void {
   }
   controls.update();
   renderer.render(scene, camera);
-});
+}
+if (measuring) meter({ renderer })!(loop);
+else requestAnimationFrame(loop);
 
 (globalThis as { __animals?: unknown }).__animals = {
   stats: () => ({

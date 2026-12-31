@@ -39,7 +39,7 @@ export async function permit(project: string, items: { behavior?: Pick<Binding, 
     'Run project code?',
     // A row for each file, then what is the same for all of them.
     Array.from(pending.values()).join('\n') +
-      '\n\nThese behaviors see player distance, footing, keys and time. They can move objects, carry the player and show text. No browser or network calls. Allow these versions on this device?',
+      '\n\nThese behaviors see player distance, footing, keys and time. They can move objects, carry the player, play cues, change scenes and show text. No browser or network calls. Allow these versions on this device?',
     [
       { label: 'Allow and play', value: true },
     ],

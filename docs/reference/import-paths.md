@@ -38,16 +38,16 @@ Counted from the [export list](../../scripts/api/api.json) that ships with the p
 
 | Import path | Supported | Experimental |
 | --- | --- | --- |
-| `fresnel-engine` | 911 | 19 |
-| `fresnel-engine/webgpu` | 478 | 126 |
-| `fresnel-engine/characters` | 432 | 19 |
+| `fresnel-engine` | 932 | 19 |
+| `fresnel-engine/webgpu` | 529 | 126 |
+| `fresnel-engine/characters` | 436 | 19 |
 | `fresnel-engine/vehicles` | 412 | 0 |
-| `fresnel-engine/urban` | 522 | 5 |
+| `fresnel-engine/urban` | 524 | 5 |
 | `fresnel-engine/combat` | 39 | 0 |
 | `fresnel-engine/stylized` | 36 | 0 |
 | `fresnel-engine/offline` | 21 | 0 |
 | `fresnel-engine/vite` | 7 | 0 |
-| `fresnel-engine/experimental` | 0 | 1,024 |
+| `fresnel-engine/experimental` | 0 | 1,170 |
 
 **Supported** means that the name stays. Before it goes, a release marks it deprecated and says what to use instead. It then keeps working until the next major version. A test fails when a supported name disappears without that notice.
 
@@ -65,7 +65,7 @@ Everything in `fresnel-engine/experimental` is experimental. So are some names i
 
 ## three.js comes from you
 
-`three` is a peer dependency: your project installs it, version 0.186.0 or newer. Newer ones are not all tested. The engine is built and tested with the exact version in its lockfile, 0.186.1.
+`three` is a peer dependency: your project installs it, version 0.188.0 or newer. Newer ones are not all tested. The engine is built and tested with the exact version in its lockfile, 0.188.0.
 
 In code that draws, import from `three/webgpu` and `three/tsl`. Add-ons that import plain `three` still work beside them, because both share one core. Do not make `three` an alias of `three/webgpu`.
 

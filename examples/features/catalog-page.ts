@@ -6,7 +6,8 @@ const filtersEl = document.getElementById('filters')!;
 const listEl = document.getElementById('list')!;
 const deepEl = document.getElementById('deep')!;
 
-const areas = [...new Set(FEATURES.map((f) => f.area))] as FeatureArea[];
+const LISTED = FEATURES.filter((f) => !f.unlisted);
+const areas = [...new Set(LISTED.map((f) => f.area))] as FeatureArea[];
 let area: FeatureArea | 'All' = 'All';
 let query = '';
 
@@ -37,7 +38,7 @@ function matches(f: FeatureInfo): boolean {
 
 function render(): void {
   listEl.replaceChildren();
-  const shown = FEATURES.filter(matches);
+  const shown = LISTED.filter(matches);
   if (!shown.length) {
     const p = document.createElement('p');
     p.className = 'cat-empty';
@@ -71,3 +72,23 @@ function renderFilters(): void {
 renderFilters();
 render();
 for (const d of DEEP_DIVES) deepEl.append(card(d.href, d.icon, d.tint, d.title, d.summary, [d.href.startsWith('http') ? 'read' : 'open']));
+
+const measurements = !!document.querySelector('meta[name="quality-costs"]');
+const previews = !!document.querySelector('meta[name="quality-pictures"]');
+const sub = document.querySelector('.cat-sub')!;
+if (!measurements) {
+  const tip = document.createElement('p');
+  tip.textContent = 'Not measured yet. Open a feature to test it on this device.';
+  sub.after(tip);
+}
+if (previews || measurements) {
+  const costs = document.createElement('details');
+  costs.className = 'quality-list';
+  const summary = document.createElement('summary');
+  summary.textContent = measurements ? 'Compare costs by quality level' : 'Compare pictures by quality level';
+  costs.append(summary);
+  sub.after(costs);
+  costs.addEventListener('toggle', async () => {
+    if (costs.open) await (await import('./compare/catalog')).showCosts(costs);
+  }, { once: true });
+}

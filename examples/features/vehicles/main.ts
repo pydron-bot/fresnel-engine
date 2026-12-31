@@ -1,3 +1,4 @@
+import { measuring, meter } from '../compare/measure';
 /**
  * Feature page: Rule-based Parametric Vehicles (`src/experimental/vehicles/`).
  * Drag physical measures (metres), roll deterministic seeds, switch Realistic vs Curbside looks,
@@ -10,6 +11,7 @@ import {
   buildVehicle, getPreset, rollVehicleMeasures, VEHICLE_PRESETS,
   type CloseMaterialRole, type VehicleKind, type VehicleLod, type VehicleLook, type VehicleMeasures,
 } from '../../../src/experimental/vehicles';
+import { watchGraphics } from '../graphicsStopped';
 
 const TRAFFIC_14: readonly VehicleKind[] = [
   'compact', 'coupe', 'crossover', 'suv', 'minivan', 'pickup_trailer', 'delivery_van',
@@ -48,6 +50,7 @@ renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.05;
 await renderer.init();
+watchGraphics(renderer);
 document.body.appendChild(renderer.domElement);
 const isWebGPU = !(renderer.backend as { isWebGLBackend?: boolean })?.isWebGLBackend;
 backendEl.textContent = isWebGPU ? 'WebGPU' : 'WebGL2';
@@ -136,7 +139,16 @@ const disposables: THREE.BufferGeometry[] = [];
 const labelItems: { el: HTMLDivElement; pos: THREE.Vector3 }[] = [];
 
 function clearSceneGroup(): void {
-  while (rootGroup.children.length) rootGroup.remove(rootGroup.children[0]);
+  // Shared paint and lamp materials survive the swap. Release each mesh's
+  // render object too, or those materials keep the entire old lineup alive.
+  rootGroup.traverse((child) => {
+    if (child instanceof THREE.Mesh) child.dispatchEvent({ type: 'dispose' } as never);
+  });
+  rootGroup.clear();
+  // Three's geometry dispose listener closes over its first render object.
+  // Upload these two small shared shapes afresh when the next car needs them.
+  aoGeo.dispose();
+  lampGeo.dispose();
   while (disposables.length) disposables.pop()!.dispose();
   labelsEl.innerHTML = '';
   labelItems.length = 0;
@@ -506,6 +518,7 @@ function loop(): void {
       frameCamera();
     }
   };
-  requestAnimationFrame(loop);
+  if (!measuring) requestAnimationFrame(loop);
 }
-requestAnimationFrame(loop);
+if (measuring) meter({ renderer })!(loop);
+else requestAnimationFrame(loop);

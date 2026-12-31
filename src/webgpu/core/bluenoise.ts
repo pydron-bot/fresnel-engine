@@ -18,6 +18,7 @@ export function blueNoiseTexture(): THREE.DataTexture {
   tex = new THREE.DataTexture(bytes, 64, 64, THREE.RedFormat, THREE.UnsignedByteType);
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
   tex.magFilter = tex.minFilter = THREE.NearestFilter;
+  tex.userData.keepCpuData = true;
   tex.needsUpdate = true;
   return tex;
 }

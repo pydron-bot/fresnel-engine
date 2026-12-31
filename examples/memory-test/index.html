@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#0b1017" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <title>Memory and graphics test · Fresnel Engine</title>
+    <style>
+      * { box-sizing: border-box; margin: 0; }
+      [hidden] { display: none !important; }
+      body { font: 16px/1.5 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; color: #e8eef8; background: #0b1017; min-height: 100dvh;
+        padding: max(20px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right)) max(32px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left)); }
+      main { max-width: 620px; margin: 0 auto; display: grid; gap: 18px; }
+      nav a { color: #9bd7ff; text-decoration: none; font-weight: 600; display: inline-block; padding: 8px 0; }
+      h1 { font-size: clamp(26px, 7vw, 36px); line-height: 1.15; }
+      h2 { font-size: 18px; }
+      p, li { color: #b7c6d8; }
+      p b { color: #e8eef8; }
+      #news { border-left: 4px solid #f6c478; background: #1a2130; color: #fff; padding: 12px 14px; border-radius: 0 10px 10px 0; font-weight: 600; }
+      .pick { display: grid; gap: 10px; }
+      button { font: inherit; font-weight: 600; color: #eef4fc; background: #1b2a3e; border: 1px solid #ffffff30; border-radius: 12px; padding: 13px 16px; min-height: 48px; text-align: left; cursor: pointer; }
+      #stop { text-align: center; }
+      button small { display: block; font-weight: 400; color: #b7c6d8; }
+      button.first { background: #2368c4; border-color: #79beff; }
+      button.first small { color: #e3eefc; }
+      button:focus-visible, a:focus-visible { outline: 3px solid #9bd7ff; outline-offset: 2px; }
+      #run { display: none; gap: 12px; }
+      [data-running] #run { display: grid; }
+      [data-running] .rest { display: none; }
+      #held { font-size: clamp(52px, 17vw, 88px); line-height: 1; font-weight: 700; font-variant-numeric: tabular-nums; color: #fff; }
+      .track { height: 10px; border-radius: 9px; background: #1b2a3e; overflow: hidden; }
+      #bar { height: 100%; width: 0; background: #79beff; }
+      #list { list-style: none; padding: 0; display: grid; gap: 8px; margin: 10px 0 14px; }
+      #list li { background: #131b27; border-radius: 10px; padding: 10px 14px; }
+      #list b { display: block; color: #e8eef8; }
+      .btns { display: flex; flex-wrap: wrap; gap: 10px; }
+      textarea { width: 100%; height: 150px; margin-top: 12px; font: 16px ui-monospace, monospace; color: #e8eef8; background: #131b27; border: 1px solid #ffffff30; border-radius: 10px; padding: 10px; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <nav><a href="../index.html">← Fresnel Engine</a></nav>
+      <h1>How much does your browser allow?</h1>
+      <p id="news" role="status" hidden></p>
+      <section id="run" aria-label="Test running">
+        <h2 id="kind"></h2>
+        <div id="held">0 MB</div>
+        <div class="track"><div id="bar"></div></div>
+        <p>Keep this page open and in view. If it disappears, open it again: it remembers how far it got.</p>
+        <button id="stop" type="button">Stop</button>
+      </section>
+      <section class="rest pick">
+        <h2>How long may graphics work take?</h2>
+        <p>The test gives the graphics longer and longer work, from 1 to 10 seconds, until the browser stops them. <b>The screen may stand still for a few seconds at a time.</b> That is the test, and it harms nothing.</p>
+        <button class="first" data-kind="line" type="button">Many short jobs in line<small>As when a game loads a town. Start with this one.</small></button>
+        <button data-kind="long" type="button">One long job<small>The same work in one piece</small></button>
+      </section>
+      <section class="rest pick">
+        <h2>How much memory?</h2>
+        <p>The test fills memory step by step until the browser closes the page. <b>That is supposed to happen, and it harms nothing.</b> Other open tabs may load again, so finish anything you are writing there first.</p>
+        <button data-kind="both" type="button">Both, like a game<small>Half in the page, half in graphics</small></button>
+        <button data-kind="page" type="button">Page memory<small>What the game's own code and data may take</small></button>
+        <button data-kind="graphics" type="button">Graphics memory<small>What textures and models may take</small></button>
+        <p>It ends by itself at <span id="top"></span>. Each test takes up to a minute or two. If the browser shows an error instead of this page, open the page again.</p>
+      </section>
+      <section class="rest" id="results" hidden>
+        <h2>Results on this device</h2>
+        <ul id="list"></ul>
+        <div class="btns"><button id="copy" type="button">Copy the results</button><button id="clear" type="button">Clear</button></div>
+        <textarea id="text" aria-label="The results, to copy" readonly hidden></textarea>
+      </section>
+      <p class="rest">Try it both in the browser and from the Home Screen: they may not get the same.</p>
+    </main>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

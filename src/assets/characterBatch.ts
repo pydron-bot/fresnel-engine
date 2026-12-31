@@ -26,7 +26,7 @@ import * as THREE from 'three/webgpu';
 import {
   abs, attribute, cameraPosition, clamp, dot, float, floor, Fn, fract, If, instanceIndex, int, ivec2, length, max,
   min, mix, mod, modelWorldMatrix, normalGeometry, normalize, normalLocal, positionGeometry, positionLocal,
-  positionWorld, pow, select, smoothstep, step, texture, uniform, uv, varying, vec2, vec3, vec4,
+  positionPrevious, positionWorld, pow, select, smoothstep, step, texture, uniform, uv, varying, vec2, vec3, vec4,
 } from 'three/tsl';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { NO_CUT, setShadowCut } from '../webgpu/core/shadowCut';
@@ -703,6 +703,9 @@ class CrowdLambertMaterial extends THREE.MeshLambertNodeMaterial {
   override setupPosition(builder: THREE.NodeBuilder): THREE.Node {
     const p = super.setupPosition(builder);
     if (this.crowdNormal) normalLocal.assign(this.crowdNormal);
+    // `instancedMesh()` wrote `previousInstanceMatrix * positionGeometry` into `positionPrevious`, which mismatches
+    // crowd-skinned `positionLocal` (both un-skinned bind pose and row-compaction shifts). Reproject from `p` instead.
+    if ((builder as N).needsPreviousData?.()) positionPrevious.assign(p);
     return p;
   }
 }
@@ -1171,6 +1174,7 @@ export class CharacterBatch {
 
   private makeTexture(): THREE.DataTexture {
     const tex = new THREE.DataTexture(this.data, this.rowTexels, this.capacity, THREE.RGBAFormat, THREE.FloatType);
+    tex.userData.keepCpuData = true;
     tex.minFilter = tex.magFilter = THREE.NearestFilter;
     tex.generateMipmaps = false;
     tex.needsUpdate = true;

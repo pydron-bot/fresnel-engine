@@ -1,0 +1,96 @@
+# Everything that was asked for
+
+The one list of what the owner asked of the engine, and where it stands. Checked against the code on December 30, 2026, not against anybody's memory: by then twenty finished or half finished things lay on branches of their own and had been forgotten. The owner's word that day: **complete and ship everything requested, before any more work on games** (Curbside's stutter on the iPhone excepted).
+
+**Rules.** A thing is done when it is on `main`, has a page or a place in Studio where the owner can try it, and works on a phone, in a smaller form if need be. "It isn't worth it" is an answer too, with its numbers, written here. Whoever finishes a line changes it here in the same commit. Nothing new begins while a line above "Live" is open.
+
+## On its way
+
+| Asked for | Where it is | What is left | Who | Release |
+| --- | --- | --- | --- | --- |
+| Tapping fast doesn't zoom, everywhere | rc.111 and exported players in Studio train 4 | Owner confirmed the main fix. Review the offline player guard | – | 111 |
+| Curbside closes on an iPhone on the way to the third town | rc.114, Curbside 0.119.1: one town in memory at a time, and play goes on where it was if the phone closes the page. rc.116, Curbside 0.119.2: [a quarter less memory](lean-memory.md), and the report says how the game was last cut short. The card on December 31 read `device lost (destroyed)`: in WebKit's code that is its graphics process ending, not an ordinary fault of a frame. WebKit ends it itself when a command buffer isn't done 3 s after it was sent (`Queue.mm`, 7625 branch), so a phone's graphics are now waited for (`gpuLag.ts`). rc.117, Curbside 0.119.3: the largest burst, 32 passes of the sky's light, comes in steps ([measured on a P1000](arrival-work.md)) | The owner's drive, City to Port Sterling to a third town, and the report after it | – | 114, 116 |
+| How much memory an iPhone's browser gives a game (asked for on December 31) | rc.115: [Memory test](https://deeek.org/fresnel-engine/memory-test/index.html) | Home Screen, December 31: closed after 1.88 and 1.91 GB, half page and half graphics, and after 1.91 GB with graphics alone: one limit for both, and it closes the page. Curbside was counted at 0.66 GB at its worst, so memory alone doesn't explain its stop. Still to come: in the browser | – | 115 |
+| How long graphics work may take before an iPhone's browser stops it (asked for on December 31) | rc.116: the same [test page](https://deeek.org/fresnel-engine/memory-test/index.html), one long job or many short ones in line | To be run on the owner's iPhone | – | 116 |
+| Curbside's stutter on the way to the next town | rc.111 | A report from the owner's phone | – | 111 |
+| Curbside's long first start on a phone | `wip/release-113`: 120 kinds of drawing instead of 162, 1.8 million characters instead of 4.3 | A report from the owner's phone | – | 113 |
+| Ten features beside Unreal, Unity and Godot: logic without code, animation graphs, screens, languages, faces, smaller files, recordings, motion matching | rc.112 | Live; very dense scenery is the tenth, below | – | 112 |
+| Detail that follows speed, loading ahead | rc.112 | Live; variable shading isn't offered by browsers | – | 112 |
+| A road between two towns without a cut | rc.112 | Live | – | 112 |
+| Rigged animals in Studio, checks before publishing | rc.112 | Live | – | 112 |
+| A place that lives by ear | [Studio train 4](sound-complete.md) | Live. Weather, creatures and footsteps | – | 113 |
+| A mix that listens, ears that can be hurt | [Studio train 4](sound-complete.md) | Live. Mix limits, listening and ringing | – | 113 |
+| Rooms you can hear | [Studio train 4](sound-complete.md) | Live. Rooms and effects | – | 113 |
+| Things that sound like what they are | [Studio train 4](sound-complete.md) | Live. Impact and scrape | – | 113 |
+| Curbside on the sound desk: radio in a tunnel, streets that answer | [Studio train 4](sound-complete.md) | Live. Tunnel radio and street response | – | 113 |
+| One project for a whole game | [Studio train 4](studio-project-game.md) | Live. Play and publish both games | – | 113 |
+| People on the street who think for themselves (after a video on how pedestrians work in big city games) | [Studio train 4](street-minds.md) | Live. Street decisions and gestures. Owner to decide about Curbside | – | 113 |
+| Buildings through the ages (after Meadow through time) | [Studio train 4](building-ages.md) | Live. Period, type, upkeep and repairs | – | 113 |
+| Layered materials | [Studio train 4](layered-materials.md) | Live. Masks and painted layers in the editor | – | 113 |
+| Playing together | [Studio train 4](together-phones.md) | Beacon Run on Studio home. Test two physical phones on Wi-Fi. Internet relay awaits a decision | – | 113 |
+
+## Built, never brought in
+
+| Asked for | Branch | What is left | Who | Release |
+| --- | --- | --- | --- | --- |
+| Pages for what is on `main` without one: live light, a shadow for every light, windows to elsewhere, glass, surfaces with real depth, time leaves marks, a camera with a hand behind it | `feat/live-light`, `many-shadows`, `portals`, `glass`, `deep-surfaces`, `weathering`, `film-camera` | A page each that is good within ten seconds, a phone's form | Graphics | 116 |
+| A measured body (Meta's MHR) | `feat/measured-body` | Join with the four lines below | Graphics | 118 |
+| Real hair | `feat/strand-hair`, `feat/face-close` | On the chosen woman; strands, ribbons, locks | Graphics | 118 |
+| Clothes that behave like clothes | `feat/clothes`, `feat/person-wardrobe`, `feat/worn-cloth` | The best of the three, as one | Graphics | 118 |
+| Skin with more detail, close-up faces | `feat/face-close`, `feat/people-2` | On the chosen woman | Graphics | 118 |
+| Natural looking people | `feat/studio-person-2` (chosen by the owner) | The body, hair and clothes above on her, then three more people | Studio and Graphics | 118 |
+| The next town built on another core | `feat/town-core`, measured on December 31 | It isn't worth it: longest frozen frame 367 ms against 150 ms with today's small steps, and one second slower until ready | – | not taken |
+
+## Begun, or not begun
+
+| Asked for | Where it is | What is left | Who | Release |
+| --- | --- | --- | --- | --- |
+| Three more cheap extras: shimmer on hot roads, rain and dust lit by headlights, streets that dry in patches (go-ahead given on December 30) | Patchy drying merged from `feat/road-extras`; `BeamLitRain` (200 streaks, 2–16 m) & 3× mirage proof pushed on `feat/road-extras` (`a7a287bfe`, Job 296) | Drying is in 118, off in Curbside until the owner has seen the pictures (`?patchyDry=1`). The other two: review | Graphics | 118 |
+| HDR on HDR screens | Built on `feat/hdr-screen` (r188): headroom-in-alpha output, `hdr-check.html`, Curbside & Storm Rescue `"Brighter lights (HDR)"` (`Off`/`Soft`/`Full`, default Off) | Owner judgment on a real HDR screen (`hdr-check.html` and `?hdrsplit=1`) before enabling | Graphics | 117 |
+| Curbside as one world that loads around the player, without town changes (asked for on December 31, "some day") | The pieces exist: `CellStream`, `WorldLod`, `RoadLine`, `RoadPlaces`; the night drive streams its whole road this way. [Study of a road between two towns](world-roads.md) | In steps that each can ship: one set of materials and shaders for all towns; The City cut into blocks, only those near the player in memory, measured on a phone; real roads instead of fog; then people, jobs, traffic, sea and weather across the borders | – | after 119 |
+| Ray tracing trial | Upgraded on `feat/rt-page`: 4-tap RT soft shadow, Schlick Fresnel, bind group cache, live split compare; verdict: not worth Curbside Ultra today | Revisit only with hardware ray queries (`ray_query`) | Graphics | 118 |
+| Fire that burns things away: paper, cloth and leaves catch fire, blacken, curl, tear and leave embers (asked for on December 31, after [Burn After Viewing](https://github.com/nk412/burn), MIT) | Read and tried. Our volumetric fire is for Ultra and leaves what burns unchanged | A trial: a burning sheet with a page, a phone's form, and its thinner, folded flames for candles and hearths (Job 306) | Graphics | 119 |
+| Game feel: nine classic tricks, from late jumps to fair chances and hints only for the lost (asked for on December 31, 2026) | The logic: `src/experimental/gameFeel`, [plan](game-feel.md) | A page where each can be felt on and off; then one game at a time, with a before and after to try | Lead and Graphics | 118 or 119 |
+| Smaller models and textures in the games | Taken back from 113: rounding the numbers lost dark windows and raised blank slabs in the City. [10 measured models](small-models.md) on `feat/small-models` save 348,010 gzip bytes. [Texture trials](texture-inventory.md) cover 103 files and 78 embedded pictures with the development encoder. | Review for release. Existing texture paths retained after size, loading and detail comparisons. Check a physical phone. | Studio | 116 |
+| Quality levels side by side on every feature page, with what each costs | [Compare](https://github.com/pydron-bot/fresnel-engine/blob/feat/quality-compare/docs/roadmap/feature-compare.md) on `feat/quality-compare` | Review the controls, device test and catalog. Graphics to capture the first five on the P1000 and run all pages after r188 | Studio, measured by Graphics | 114, 116 |
+| three.js r188 (go-ahead given on December 30) | rc.118 | – | Graphics and Studio | 118 |
+| Very dense scenery | Feature page on `feat/dense-r188` (r188 `MeshletDrawingPipeline`: `8.22M → 542k` tris, `-32%` frame time on P1000, zero shadow bugs) | The page opens by its address but isn't listed until it has real scanned rock (Job 323) | Graphics | 119 |
+| Water that keeps its height when it is thrown about | Fixed on `feat/liquids-volume` (`0.3942 → 0.3765 → 0.3959 m`, `+0.4%` vs `-30.7%`) | – | Graphics | 118 |
+
+## Then: the engine's features in the games
+
+Asked for on December 30, 2026. It comes after the lists above, because the owner put the engine first. For each game: a table of what it uses and what it could use, the gain and the cost, then the best few built, one release at a time, with before and after pictures, inside the phone's limits.
+
+| Game | First candidates | Who | Release |
+| --- | --- | --- | --- |
+| Curbside City | Motion matching, lively faces and better people, the finished sound, people who think, detail that follows speed, layered materials on cars | Graphics and Studio | 119 |
+| TETHER | The sound studio, effects, new water, worn metal and layered materials, playing together | Graphics and Studio | 120 |
+| Storm Rescue | The storm with one wind, new water, cloth and ropes, better people | Graphics | 120 |
+| Night drive | Live light, a shadow for every light, mirrors, lit rain, people at the stops | Graphics | 121 |
+| Mơ (its own repository) | Its table exists; continues with the dreams | Studio | 121 |
+
+## The finale: a demo for strong computers
+
+Asked for on December 31, 2026: one demo at the highest quality that shows what the engine can do on the right hardware.
+
+- **What it is:** a guided film of about three minutes, drawn live, that the visitor can stop at any moment to walk about, turn the clock and the weather, and switch each effect off and on to see what it adds. The owner chose **[one place through 600 years](six-hundred-years.md)**, photorealistic throughout.
+- **What it's made of:** only features of this list, together in one scene for the first time. So it comes after r188, HDR, dense scenery, the people, the sound and the ray tracing trial. Whatever that trial says decides whether rays are in it.
+- **Measure:** 60 frames a second on an RTX 5070 Laptop GPU with 8 GB, in WebGPU, at 1440p with the picture drawn smaller and scaled up if need be. Graphics memory below 6 GB. No stutter: everything is compiled and loaded behind the title.
+- **Everybody else:** a phone or a weak computer isn't sent away. It gets a recording of the demo and a link to the feature pages, and may try a smaller version.
+- **Limits:** the P1000 can only check that it is correct, not that it is fast. The speed is judged on the owner's laptop, with "Test on this device".
+- **Release:** after 119, before or beside the work in the games. A study sheet of the five ages can be drawn before that. Then one still picture of one corner beside a photograph, for the owner to judge; then the valley.
+
+## Live
+
+- **Light and picture:** lens flares and bloom for any light, baked light, light under the surface, clustered lights, volumetric fire (experimental), 3D clouds, wet streets that mirror, reflections, aurora, rainbow, lamp halos.
+- **Nature:** open water, liquids, trees of 30 kinds from sapling to 100 years, forests with far pictures, meadow grass, terrain, weather, storm, the planet.
+- **By rules:** buildings that grow instead of stretching, rooms, towns, vehicles, animals.
+- **What moves and breaks:** ropes, cloth, breaking things, collapsing buildings, tracks, flocks, fur, scans, taking hold of time, active ragdolls, character animation, lively faces.
+- **Materials and effects:** 44 materials, own texture sets with every PBR setting, twelve effects.
+- **Sound:** 3D sound, mixer, equalizer, dynamics, effects, music editor with 42 songs.
+- **Studio:** surface snapping, quick picking, designers for trees, buildings, vehicles, effects, towns and rooms, roads, missions, guards, TypeScript behaviors, towns and arenas of one's own.
+- **Copies that differ:** color, brightness and wear for each of many copies drawn together (after a video on instanced meshes in Unreal), [Vary copies](https://deeek.org/fresnel-engine/studio/world.html?world=copies) in Studio.
+- **Night sky:** planets, comets, meteors, eclipses of sun and moon.
+- **Paper, drawings that come alive, falling asleep without a cut.**
+- **On other cores:** the sky, the echo of music, the ground of long roads, scans.
+- **Documentation:** reader, guides, examples one can change, the first game.

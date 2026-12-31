@@ -1,8 +1,9 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-opening>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <style>html[data-opening] :is(button, input, select, textarea) { visibility: hidden !important }</style>
     <link rel="icon" href="data:," />
     <title>Fresnel Studio · Worlds</title>
     <style>
@@ -246,14 +247,14 @@
         text-overflow: ellipsis;
         padding: 0 5px;
       }
-      #prefabs, #collision {
+      #prefabs, #collision, #variations {
         background: var(--panel);
         color: var(--text);
         width: min(92vw, 398px);
         border: 1px solid var(--line);
         border-radius: 16px;
       }
-      #prefabs::backdrop, #collision::backdrop {
+      #prefabs::backdrop, #collision::backdrop, #variations::backdrop {
         background: #080d16aa;
       }
       #prefabList, #prefabForm, #libraryHead {
@@ -292,7 +293,17 @@
       #collision legend {
         color: var(--accent);
       }
-      #prefabName, #collision input, #seed {
+      #variations { max-height: 92dvh; overflow:auto }
+      #variations h2 { margin: 0; font-size: 1.2rem }
+      #variations p { color: var(--accent); min-height: 1.3em }
+      #variations div, #variations label { display:flex; align-items:center; gap:8px; margin:8px 0 }
+      #variations input, #variations select { min-width:0; min-height:44px; flex:1; accent-color:var(--accent) }
+      #variations input[type=color] { padding:1px; border:0; width:20%; background:transparent }
+      #variations input[type=checkbox] { flex:none; width:20px }
+      #variations output { min-width:44px; text-align:right }
+      #variations button { flex:1; padding:0 9px }
+      #applyTints { background:var(--accent); color:var(--bg) }
+      #prefabName, #collision input, #seed, #copySeed {
         width: 100%;
         min-height: 44px;
         font: inherit;
@@ -438,6 +449,7 @@
         <option value="dockside">Dockside</option>
         <option value="roads">Trail valley · Roads</option>
         <option value="pier">Pier · surface snapping</option>
+        <option value="copies">Stone garden · 120 rocks</option>
         <option value="models">Windmill ridge 3 × 3</option>
         <option value="stress">Stress 16 × 16</option>
         <option value="imported">Imported scene</option>
@@ -479,6 +491,7 @@
         <button data-tool="model">Model</button>
         <button id="importModel">Import GLB…</button>
         <div id="modelStrip" role="group" aria-label="Models in this world"></div>
+        <label title="Seat new props and models against the face you tap"><input type="checkbox" id="mountNew" checked /> Fit surface</label>
         <label><input type="checkbox" id="solid" checked /> Solid</label>
         <button data-tool="erase">Erase</button>
         <button data-tool="spawn">Spawn</button>
@@ -489,6 +502,7 @@
         <div id="map" aria-label="Tile map"></div>
         <div id="selection" role="toolbar" aria-label="Selection" hidden>
           <span id="selected"></span>
+          <button id="vary" hidden>Vary copies</button>
           <button id="multi" aria-pressed="false">Multi</button>
           <button id="leftTurn" aria-label="Turn left 15 degrees">↶ 15°</button>
           <button id="rightTurn" aria-label="Turn right 15 degrees">↷ 15°</button>
@@ -532,6 +546,20 @@
         <p id="libraryMessage" role="status"></p>
         <div id="prefabList"></div>
       </div>
+    </dialog>
+    <dialog id="variations" aria-labelledby="variationTitle">
+      <h2 id="variationTitle">Vary copies</h2>
+      <p id="copyCount" role="status"></p>
+      <label><input type="checkbox" id="allCopies" /> All matching types in shown tiles</label>
+      <label>Palette <select id="copyPalette"><option>Coast</option><option>Earth</option><option>Festival</option><option>Neutral</option><option>Custom</option></select></label>
+      <div>
+        <input type="color" id="tint0" aria-label="First tint"><input type="color" id="tint1" aria-label="Second tint">
+        <input type="color" id="tint2" aria-label="Third tint"><input type="color" id="tint3" aria-label="Fourth tint">
+      </div>
+      <label>Color &amp; light <input type="range" id="copyAmount" min="0" max="100" value="65"><output id="copyAmountValue"></output></label>
+      <label>Wear <input type="range" id="copyWear" min="0" max="100" value="20"><output id="copyWearValue"></output></label>
+      <div><label for="copySeed">Seed</label><input type="number" required min="0" max="4294967295" id="copySeed" value="17"><button id="diceCopies">Roll</button></div>
+      <div><button id="cancelTints">Cancel</button><button id="clearTints">Reset</button><button id="applyTints">Apply</button></div>
     </dialog>
     <dialog id="collision" aria-labelledby="collisionTitle">
       <form id="boundsForm">

@@ -33,10 +33,13 @@ interface Passes {
   _sizeLods: number[];
   _lodMeshes: THREE.Mesh[];
   _setSize(size: number): void;
-  _allocateTarget(depth: boolean): THREE.RenderTarget;
-  _init(target: THREE.RenderTarget): void;
+  _allocateTarget(depth?: boolean): THREE.RenderTarget;
+  _init?(target: THREE.RenderTarget): void;
   _setViewport(target: THREE.RenderTarget, x: number, y: number, w: number, h: number): void;
   _applyGGXFilter(target: THREE.RenderTarget, from: number, to: number): void;
+  // r187+ native CubeRenderTarget PMREMGenerator internals.
+  _getSourceTarget?(depthBuffer?: boolean): THREE.CubeRenderTarget;
+  _applyPMREM?(target: THREE.CubeRenderTarget): void;
 }
 
 export class EnvironmentBake {
@@ -60,9 +63,11 @@ export class EnvironmentBake {
 
   /** A target of the size and kind the steps draw into. */
   allocate(): THREE.RenderTarget {
-    const p = this.pmrem as unknown as Passes;
+    const p = this.pmrem as unknown as Passes & { _allocateTarget(depth?: boolean): THREE.RenderTarget };
     p._setSize(SIZE);
-    return p._allocateTarget(true);
+    return typeof p._init === 'function'
+      ? p._allocateTarget(true)
+      : p._allocateTarget();
   }
 
   /** All of `scene`'s light, now: by the same steps, so that neither way ever compiles what the other hasn't. */
@@ -77,6 +82,42 @@ export class EnvironmentBake {
     const p = this.pmrem as unknown as Passes;
     p._setSize(SIZE);
     const target = (this.target = into ?? this.allocate());
+    if (typeof p._init !== 'function') {
+      // r187+ rebuilt PMREMGenerator onto native CubeRenderTargets without `_init` / `_lodMeshes`, and
+      // `fromScene` ignores `options.renderTarget`. Capture into `_sourceTarget` and run `_applyPMREM` directly into
+      // `target` so materials keep one stable CubeTexture reference across bakes.
+      if (typeof p._getSourceTarget === 'function' && typeof p._applyPMREM === 'function') {
+        const cubeTarget = target as THREE.CubeRenderTarget;
+        const sourceTarget = p._getSourceTarget(true);
+        this.left = [
+          () => {
+            const { renderer } = this;
+            const prevStencil = renderer.autoClearStencil;
+            const prevBg = scene.background;
+            try {
+              renderer.autoClear = true;
+              renderer.autoClearColor = true;
+              renderer.autoClearDepth = true;
+              renderer.autoClearStencil = true;
+              if (prevBg === null) scene.background = renderer.getClearColor(new THREE.Color());
+              const cubeCamera = new THREE.CubeCamera(NEAR, FAR, sourceTarget);
+              cubeCamera.update(renderer, scene);
+            } finally {
+              scene.background = prevBg;
+              renderer.autoClearStencil = prevStencil;
+            }
+          },
+          () => {
+            p._applyPMREM!(cubeTarget);
+          },
+        ];
+        return;
+      }
+      this.left = [() => {
+        this.pmrem.fromScene(scene, 0, NEAR, FAR, { size: SIZE });
+      }];
+      return;
+    }
     p._init(target);
     this.left = FACES.map((_, i) => () => this.face(p, target, scene, i));
     // A level is filtered from the one before it, into a picture of its own, and then copied back. The copy looks a
@@ -95,11 +136,12 @@ export class EnvironmentBake {
       const together = Math.max(1, Math.min(6, Math.floor(STEP_PIXELS / face)));
       for (let from = 0; from < 6; from += together) {
         const count = Math.min(together, 6 - from);
-        if (pixels + count * face > STEP_PIXELS) close();
         step.push(() => this.filter(p, target, lod, 0, from, count));
         pixels += count * face;
+        close();
       }
       step.push(() => this.filter(p, target, lod, 1, 0, 6));
+      close();
     }
     close();
   }

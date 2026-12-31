@@ -1,3 +1,4 @@
+import { measuring, meter } from '../compare/measure';
 /**
  * Feature page: animated people (`fresnel-engine/experimental`). Somebody walks to a car, opens the door, gets in and
  * out, waves, walks and runs where you tap, and is pushed off balance: a state machine, blends, IK, motions that end
@@ -144,7 +145,7 @@ function tap(x: number, y: number): void {
 }
 
 const world = new Float64Array(library.skeleton.size * 7);
-let frames = 0, fps = 60, last = performance.now(), told = 0;
+let frames = 0, fps = 60, last = measuring ? 0 : performance.now(), told = 0;
 function update(dt: number): void {
   const t = performance.now();
   if (dt > 0) visit.update(dt * time);
@@ -165,7 +166,7 @@ function update(dt: number): void {
 }
 const SAYS: Record<string, string> = { walk: 'walking to the car', reach: 'hand on the handle', open: 'opening', board: 'getting in', seated: 'in the seat', alight: 'getting out', close: 'closing', free: '', body: 'finding balance' };
 function frame(now: number): void {
-  requestAnimationFrame(frame);
+  if (!measuring) requestAnimationFrame(frame);
   const dt = Math.min(0.05, Math.max(0.001, (now - last) / 1000));
   fps += (1000 / Math.max(1, now - last) - fps) * 0.05;
   last = now;
@@ -195,8 +196,9 @@ bindViewportResize(canvas, (w, h) => {
   camera.updateProjectionMatrix();
   renderer.setSize(w, h, false);
 });
-last = performance.now();
-requestAnimationFrame(frame);
+last = measuring ? 0 : performance.now();
+if (measuring) meter({ renderer })!(frame);
+else requestAnimationFrame(frame);
 await load.done();
 
 (globalThis as { __fresnel?: unknown }).__fresnel = {

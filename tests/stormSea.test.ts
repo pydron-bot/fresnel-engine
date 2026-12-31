@@ -8,7 +8,7 @@ import { offlineApp } from 'fresnel-engine/vite';
 import { BuoyantHull, LIFEBOAT_HULL } from 'fresnel-engine/vehicles';
 import { CloudSheet, cloudSheetTexture, FoamField, ringGrid, seaDamping, StormSea } from 'fresnel-engine/webgpu';
 import { DEFAULTS, PRESETS } from '../src/webgpu/core/features';
-import { hash2, tileFbm } from '../src/webgpu/core/tex';
+import { hash2, tileFbm, tileFbmGrid } from '../src/webgpu/core/tex';
 import { CHAIN_KEYS } from '../src/webgpu/post/post';
 import { compileNodeMaterial } from './fixtures/nodeShaders';
 
@@ -450,6 +450,16 @@ describe('CloudSheet', () => {
     }
     // Far more grids than are kept, so that it starts over, and lattices no grid fits.
     for (let seed = -50; seed < 50; seed++) for (const base of [32, 2.5, 200]) expect(tileFbm(0.31, 0.77, base, 3, seed)).toBe(refFbm(0.31, 0.77, base, 3, seed));
+  });
+
+  it('fills a whole picture with the same noise as one point at a time', () => {
+    for (const base of [5, 2.5, 100]) {
+      const plain = tileFbmGrid(16, base, 3, 11), stretched = tileFbmGrid(16, base, 3, 11, 3, 0.5, true, true);
+      for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+        expect(plain[y * 16 + x]).toBe(tileFbm(x / 16, y / 16, base, 3, 11));
+        expect(stretched[y * 16 + x]).toBe(tileFbm(((x / 16) * 3) % 1, ((y / 16) * 0.5) % 1, base, 3, 11));
+      }
+    }
   });
 });
 

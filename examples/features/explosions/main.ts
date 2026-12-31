@@ -1,3 +1,4 @@
+import { measuring, meter } from '../compare/measure';
 /**
  * Feature page: explosions, fire and smoke (`EffectsSystem`).
  *
@@ -31,10 +32,8 @@ camera.position.set(15, 6.5, 19);
 camera.lookAt(0, 2.2, 0);
 
 const pipeline = await GamePipeline.create(scene, camera, {
-  onFatal: (m) => {
-    load.fail(m);
-    document.body.insertAdjacentHTML('beforeend', `<pre style="position:fixed;inset:auto 10px 10px 10px;color:#fca5a5;white-space:pre-wrap">${m}</pre>`);
-  },
+  ...(measuring ? {renderer:{trackTimestamp:true}} : {}),
+  onFatal: load.fail,
 });
 await load.step('scene');
 let dayHour = Number(params.get('hour') ?? 17.2);
@@ -190,6 +189,7 @@ function trigger(name: string): void {
 
 // ---- the lab
 const wind = new THREE.Vector2(1.6, 0.7);
+const captureFrames=meter(pipeline);
 const lab = createLab('explosions', [
   {
     kind: 'buttons', label: 'Scenarios',
@@ -245,11 +245,14 @@ const loop = new EngineLoop({
     }
   },
 });
-loop.start();
-await load.done();
-
 const auto = params.get('auto');
-if (auto) trigger(auto);
+if (captureFrames) {
+  if (auto) trigger(auto);
+  captureFrames(ms => loop.step(ms));
+}
+else loop.start();
+await load.done();
+if (!captureFrames && auto) trigger(auto);
 
 (globalThis as { __fresnel?: unknown }).__fresnel = {
   stats: () => ({ backend: pipeline.backendName, frames, tier: pipeline.tier, particles: fx.particles.drawnCount, fxActive: fx.active, ...pipeline.stats }),

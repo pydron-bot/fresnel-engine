@@ -1,7 +1,10 @@
+import { studioGameKits } from './scripts/studio-game-kit.mjs';
+import { smallModels } from './scripts/assets/ship.mjs';
 import { tetherArenas } from './scripts/tether-arenas.ts';
 import { tetherRoomVersion } from './scripts/tether-room-version.ts';
 import { dirname, relative, resolve } from 'node:path';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
+import { hasPictures, columns, type Index } from './examples/features/compare/data';
 import { defineConfig } from 'vite';
 import { townPlayer } from './scripts/town-player.mjs';
 import { playerModule } from './scripts/studio-player.mjs';
@@ -13,7 +16,21 @@ process.env.VITE_APP_VERSION = JSON.parse(readFileSync(resolve(__dirname, 'packa
 export default defineConfig({
   root: 'examples',
   base: './',
-  plugins: [docsDev(), townPlayer(), tetherArenas(resolve(__dirname, 'examples/tethered')), {
+  plugins: [smallModels(resolve(__dirname, 'examples/public')), docsDev(), studioGameKits(), townPlayer(), tetherArenas(resolve(__dirname, 'examples/tethered')), {
+    name: 'quality-run',
+    transformIndexHtml: { order: 'pre', handler(html, ctx) {
+      const lab = /\/features\/(?:([^/]+)\/)?index\.html$/.exec(ctx.filename);
+      if (!lab) return html;
+      // Inline availability alone. Opening a lab fetches no picture, report or index.
+      const file = resolve(process.env.QUALITY_PREVIEW ?? 'examples/public/quality', 'index.json');
+      const index: Index = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {};
+      const pics = lab[1] ? hasPictures(index[lab[1]]) : Object.values(index).some(hasPictures);
+      const measured = !lab[1] && Object.values(index).some(rows => columns(rows, 'whole page').length);
+      return html.replace('<head>', '<head>' + (pics ? '<meta name="quality-pictures" content="yes">' : '') +
+        (measured ? '<meta name="quality-costs" content="yes">' : '') +
+        (lab[1] ? '<script type="module" src="/features/compare/bootstrap.ts"></script>' : ''));
+    } },
+  }, {
     // Studio visits three entries for each new project. Resolving the full engine
     // one module at a time can exhaust Chromium's request queue on return.
     // Bundle their static code from source. Vite still loads the tools on demand.
@@ -94,6 +111,10 @@ export default defineConfig({
           : html;
       },
     },
+  }, {
+    // Every page, also those written from another file above: tapping fast doesn't zoom it.
+    name: 'quick-taps',
+    transformIndexHtml: { order: 'pre', handler: (html) => html.replace('</body>', '<script type="module" src="/quickTaps.ts"></script></body>') },
   }],
   define: {
     __TETHER_RULES__: JSON.stringify(tetherRoomVersion()),
@@ -140,12 +161,17 @@ export default defineConfig({
         replayLab: resolve(__dirname, 'examples/replay/index.html'),
         syncLab: resolve(__dirname, 'examples/sync-lab/index.html'),
         directorStudio: resolve(__dirname, "examples/studio/director.html"),
+        townDesigner: resolve(__dirname, 'examples/studio/towns.html'),
         curbsideStudio: resolve(__dirname, "examples/studio/curbside.html"),
         musicStudio: resolve(__dirname, "examples/studio/music.html"),
         studioHome: resolve(__dirname, 'examples/studio/home.html'),
+        studioLanguages: resolve(__dirname, 'examples/studio/languages.html'),
+        studioFaces: resolve(__dirname, 'examples/studio/faces.html'),
         studioTrees: resolve(__dirname, 'examples/studio/trees.html'),
         studioShell: resolve(__dirname, 'examples/studio/shell.html'),
         studioProject: resolve(__dirname, 'examples/studio/project.html'),
+        studioRooms: resolve(__dirname, 'examples/studio/rooms.html'),
+        studioProfiler: resolve(__dirname, 'examples/studio/profiler.html'),
         worlds: resolve(__dirname, 'examples/studio/world.html'),
         studio: resolve(__dirname, 'examples/studio/index.html'),
         roadmap: resolve(__dirname, 'examples/features/roadmap/index.html'),
@@ -178,8 +204,8 @@ export default defineConfig({
         featMaterials: resolve(__dirname, 'examples/features/materials/index.html'),
         featSubsurface: resolve(__dirname, 'examples/features/subsurface/index.html'),
         featVehicles: resolve(__dirname, 'examples/features/vehicles/index.html'),
-        studioPerson: resolve(__dirname, 'examples/studio-person/index.html'),
         roomStudy: resolve(__dirname, 'examples/room-study/index.html'),
+        featFurnishings: resolve(__dirname, 'examples/features/furnishings/index.html'),
         featRooms: resolve(__dirname, 'examples/features/rooms/index.html'),
         featTowns: resolve(__dirname, 'examples/features/towns/index.html'),
         featBuildings: resolve(__dirname, 'examples/features/buildings/index.html'),
@@ -187,6 +213,7 @@ export default defineConfig({
         featClustered: resolve(__dirname, 'examples/features/clustered-lighting/index.html'),
         featFur: resolve(__dirname, 'examples/features/fur/index.html'),
         featExplosions: resolve(__dirname, 'examples/features/explosions/index.html'),
+        featFireVolume: resolve(__dirname, 'examples/features/fire-volume/index.html'),
         featGrade: resolve(__dirname, 'examples/features/colour-grade/index.html'),
         featWeather: resolve(__dirname, 'examples/features/weather-wet-streets/index.html'),
         featWater: resolve(__dirname, 'examples/features/water-interaction/index.html'),
@@ -196,6 +223,7 @@ export default defineConfig({
         featSky: resolve(__dirname, 'examples/features/sky-day-night/index.html'),
         featFoliage: resolve(__dirname, 'examples/features/foliage-wind/index.html'),
         featHyperFoliage: resolve(__dirname, 'examples/features/hyper-foliage/index.html'),
+        featDenseScenery: resolve(__dirname, 'examples/features/dense-scenery/index.html'),
         featGrass: resolve(__dirname, 'examples/features/grass/index.html'),
         featBakedLight: resolve(__dirname, 'examples/features/baked-light/index.html'),
         featTerrain: resolve(__dirname, 'examples/features/terrain/index.html'),
@@ -204,7 +232,9 @@ export default defineConfig({
         featActiveRagdoll: resolve(__dirname, 'examples/features/active-ragdoll/index.html'),
         featPhysics: resolve(__dirname, 'examples/features/physics/index.html'),
         featPlanet: resolve(__dirname, 'examples/features/planet/index.html'),
+        featWorldRoads: resolve(__dirname, 'examples/features/world-roads/index.html'),
         featFaces: resolve(__dirname, 'examples/features/faces/index.html'),
+        featStreetMinds: resolve(__dirname, 'examples/features/street-minds/index.html'),
         featRopes: resolve(__dirname, 'examples/features/ropes/index.html'),
         featCloth: resolve(__dirname, 'examples/features/cloth/index.html'),
         featFlocks: resolve(__dirname, 'examples/features/flocks/index.html'),
@@ -212,14 +242,33 @@ export default defineConfig({
         featScans: resolve(__dirname, 'examples/features/scans/index.html'),
         featGroundTracks: resolve(__dirname, 'examples/features/ground-tracks/index.html'),
         featLensLight: resolve(__dirname, 'examples/features/lens-light/index.html'),
+        featRoomSound: resolve(__dirname, 'examples/features/room-sound/index.html'),
+        featMaterialSound: resolve(__dirname, 'examples/features/material-sound/index.html'),
+        featLivingSound: resolve(__dirname, 'examples/features/living-sound/index.html'),
+        featListeningMix: resolve(__dirname, 'examples/features/listening-mix/index.html'),
         featSoundStudio: resolve(__dirname, 'examples/features/sound-studio/index.html'),
         featSoundSpace: resolve(__dirname, 'examples/features/sound-space/index.html'),
         featAnimation: resolve(__dirname, 'examples/features/animation/index.html'),
         featAnimals: resolve(__dirname, 'examples/features/animals/index.html'),
         featEffectsSystem: resolve(__dirname, 'examples/features/effects-system/index.html'),
+        featRewind: resolve(__dirname, 'examples/features/rewind/index.html'),
+        featStorm: resolve(__dirname, 'examples/features/storm/index.html'),
+        featEveningStreet: resolve(__dirname, 'examples/features/evening-street/index.html'),
+        featDrawings: resolve(__dirname, 'examples/features/drawings/index.html'),
+        featPaper: resolve(__dirname, 'examples/features/paper/index.html'),
+        featDreamPassage: resolve(__dirname, 'examples/features/dream-passage/index.html'),
+        featLiveLight: resolve(__dirname, 'examples/features/live-light/index.html'),
+        featManyShadows: resolve(__dirname, 'examples/features/many-shadows/index.html'),
+        featPortals: resolve(__dirname, 'examples/features/portals/index.html'),
+        featGlass: resolve(__dirname, 'examples/features/glass/index.html'),
+        featDeepSurfaces: resolve(__dirname, 'examples/features/deep-surfaces/index.html'),
+        featWeathering: resolve(__dirname, 'examples/features/weathering/index.html'),
+        featFilmCamera: resolve(__dirname, 'examples/features/film-camera/index.html'),
+        featRtTrial: resolve(__dirname, 'examples/features/rt-trial/index.html'),
         townStreet: resolve(__dirname, 'examples/town-study/street.html'),
         townStudy: resolve(__dirname, 'examples/town-study/index.html'),
         nightDrive: resolve(__dirname, 'examples/night-drive/index.html'),
+        memoryTest: resolve(__dirname, 'examples/memory-test/index.html'),
       },
     },
   },

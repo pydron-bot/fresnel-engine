@@ -5,12 +5,17 @@
  */
 import * as THREE from 'three/webgpu';
 import { FOLIAGE_BUDGETS, FoliageField, PaintedFoliageTiles, buildWind, type FoliageBudget, type FoliagePlant, type FoliageStats, type WindField } from '../../../src/webgpu/index';
+import type { ReactingGround } from '../../../src/webgpu/terrain/reactingGround';
 import { addWorldLight } from '../../../src/kits/urban/index';
 import { allAtOnce, type QualityTier, type Steps } from '../../../src/index';
 import type { ForestSolid } from '../island/forest';
+import { CurbsideBladeGrass, type BladeGrassStats } from './bladeGrass';
+import { bakeBladeGrassMask } from './bladeGrassMask';
+import { clearBladeGrassGround, setBladeGrassGround } from '../island/grassTsl';
 import { foliagePlanSteps, type FoliagePlan, type FoliageSite, type PlaceFoliage } from './plan';
 
 export * from './plan';
+export type { BladeGrassStats } from './bladeGrass';
 
 export interface FoliageFrame {
   dt: number;
@@ -20,6 +25,8 @@ export interface FoliageFrame {
   pixels: number;
   sunDir: THREE.Vector3;
   sunColor: THREE.Color;
+  /** Strength of light transmitted through blade tips. */
+  sunIntensity?: number;
   night: number;
   snow: number;
   wetness: number;
@@ -28,6 +35,12 @@ export interface FoliageFrame {
   windZ: number;
   /** Reduced motion: hardly a sway. */
   still: boolean;
+}
+
+export interface FoliagePlantOptions {
+  renderer?: THREE.WebGPURenderer | null;
+  reactGround?: ReactingGround | null;
+  envMap?: THREE.Texture | null;
 }
 
 /** The game's budgets: its streets, cars and people have the rest of each tier's triangles. */
@@ -39,6 +52,28 @@ const MATERIAL = 'curbside-forest';
 /** One map's paintings serve the next: most of a place's plants grow in the others too. */
 const PAINTED = new PaintedFoliageTiles();
 
+
+/** `?grass=old` reverts places using curved blade grass back to the legacy card cover. */
+function useOldGrass(): boolean {
+  return typeof location !== 'undefined' && new URLSearchParams(location.search).get('grass') === 'old';
+}
+
+/** Removes `'grass'` and `'tallGrass'` cover cards when blade grass replaces them, preserving/boosting flower groups. */
+function withoutGrassCover(spec: PlaceFoliage): PlaceFoliage {
+  if (!spec.cover?.length) return spec;
+  const fBoost = spec.bladeGrass?.flowerBoost ?? 1;
+  const cover = spec.cover
+    .map((c) => {
+      const total = c.mix.reduce((s, [, w]) => s + w, 0);
+      const mix = c.mix.filter(([k]) => k !== 'grass' && k !== 'tallGrass');
+      if (!mix.length || total <= 0) return null;
+      const kept = mix.reduce((s, [, w]) => s + w, 0);
+      return { ...c, mix, density: (c.density * kept * fBoost) / total, patches: fBoost > 1 ? Math.max(c.patches ?? 0, 0.72) : c.patches };
+    })
+    .filter((c): c is NonNullable<typeof c> => c !== null);
+  return { ...spec, cover };
+}
+
 export class CurbsideFoliage {
   readonly group = new THREE.Group();
   /** What this place planted besides the map's own: its trunks, boulders, logs and hedges. */
@@ -47,6 +82,7 @@ export class CurbsideFoliage {
   private readonly noBoat = new THREE.Vector4();
   private readonly sun = new THREE.Color();
   private field!: FoliageField;
+  private bladeGrass: CurbsideBladeGrass | null = null;
   /** The tier the field was made for. */
   private grown: QualityTier | null = null;
 
@@ -56,14 +92,41 @@ export class CurbsideFoliage {
   }
 
   /** In small steps, so that it can grow while another map is being played. */
-  static *plant(spec: PlaceFoliage, site: FoliageSite, tier: QualityTier): Steps<CurbsideFoliage> {
-    const foliage = new CurbsideFoliage(spec, yield* foliagePlanSteps(spec, site), tier);
+  static *plant(spec: PlaceFoliage, site: FoliageSite, tier: QualityTier, opts: FoliagePlantOptions = {}): Steps<CurbsideFoliage> {
+    const useBlades = !!spec.bladeGrass && !useOldGrass();
+    const effective = useBlades ? withoutGrassCover(spec) : spec;
+    const foliage = new CurbsideFoliage(effective, yield* foliagePlanSteps(effective, site), tier);
     yield 'plants: the wind';
     yield* foliage.grow();
+    if (useBlades && spec.bladeGrass) {
+      const mask = yield* bakeBladeGrassMask(site, spec.bladeGrass, 1024);
+      setBladeGrassGround(mask.texture, mask.minX, mask.minZ, mask.spanX, mask.spanZ);
+      foliage.bladeGrass = new CurbsideBladeGrass(spec.bladeGrass, mask, tier, opts.renderer ?? null, opts.reactGround ?? null, opts.envMap ?? null);
+      foliage.group.add(foliage.bladeGrass.group);
+    } else {
+      clearBladeGrassGround();
+    }
     return foliage;
   }
 
   get stats(): FoliageStats { return this.field.stats; }
+  get grassMode(): 'blades' | 'old' { return this.bladeGrass ? 'blades' : 'old'; }
+  /** Optional blade-grass diagnostics (for benchmarks). */
+  readBladeStats(renderer: THREE.WebGPURenderer): Promise<BladeGrassStats> | null {
+    return this.bladeGrass ? this.bladeGrass.readCounts(renderer) : null;
+  }
+  /** Toggle blade-grass visibility (for ground vs blades color-match diagnostics). */
+  setGrassVisible(on: boolean): void {
+    if (this.bladeGrass) this.bladeGrass.group.visible = on;
+  }
+  /** Toggle flat-color coverage mode (green blades vs magenta floor) for bare-ground % verification. */
+  setGrassCoverageMode(on: boolean): void {
+    this.bladeGrass?.setCoverageMode(on);
+  }
+  /** Refresh blade culling immediately when an external camera jump occurs before render. */
+  refreshGrassCamera(camera: THREE.Camera): void {
+    this.bladeGrass?.refreshCamera(camera);
+  }
   /** Everything planted but the ground cover. */
   get plants(): readonly FoliagePlant[] { return this.plan.plants; }
   /** How far off trees are still drawn as trees, m. */
@@ -86,7 +149,10 @@ export class CurbsideFoliage {
    * Another quality tier: the same plants, drawn to its budget. The next `prepareSteps` changes over, so that until the
    * loading screen is up the old ones stand, and no frame shows trees without their pictures or compiles new materials.
    */
-  setTier(tier: QualityTier): void { this.tier = tier; }
+  setTier(tier: QualityTier): void {
+    this.tier = tier;
+    this.bladeGrass?.setTier(tier);
+  }
 
   /**
    * Behind the loading screen, before anything compiles: change to the tier asked for, and take the trees' pictures,
@@ -97,7 +163,9 @@ export class CurbsideFoliage {
       this.field.dispose();
       allAtOnce(this.grow());
     }
-    return this.field.prepareSteps(renderer);
+    const steps = this.field.prepareSteps(renderer);
+    if (this.bladeGrass) steps.push(...this.bladeGrass.prepareSteps(renderer));
+    return steps;
   }
 
   update(f: FoliageFrame): void {
@@ -108,10 +176,26 @@ export class CurbsideFoliage {
     this.field.weather(f.snow, f.wetness);
     this.field.light({ dir: f.sunDir, color: this.sun.copy(f.sunColor).multiplyScalar(1 - f.night) });
     this.field.update(f.camera, f.pixels);
+    this.bladeGrass?.update({
+      time: f.time,
+      camera: f.camera,
+      pixels: f.pixels,
+      sunDir: f.sunDir,
+      sunColor: f.sunColor,
+      sunIntensity: f.sunIntensity ?? 4.0,
+      night: f.night,
+      snow: f.snow,
+      wetness: f.wetness,
+      windX: f.windX,
+      windZ: f.windZ,
+      still: f.still,
+    });
   }
 
   dispose(): void {
     this.group.removeFromParent();
+    if (this.bladeGrass) clearBladeGrassGround();
+    this.bladeGrass?.dispose();
     this.field.dispose();
     this.wind.dispose();
   }

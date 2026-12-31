@@ -1,3 +1,4 @@
+import { measuring, meter } from '../compare/measure';
 /**
  * Feature page: things that break (`fresnel-engine/experimental`). A crate, a vase, a pane and a stone cat, broken where
  * they are hit or cut along the line you drag, a millisecond or two of work in each frame.
@@ -287,7 +288,7 @@ function view(): void {
   camera.setViewOffset(w, h, (right - left) / 2, (bottom - top) / 2, w, h);
 }
 
-let last = performance.now(), fps = 60, frames = 0, told = 0;
+let last = measuring ? 0 : performance.now(), fps = 60, frames = 0, told = 0;
 function update(dt: number): void {
   if (work.waiting) {
     const t0 = performance.now();
@@ -303,7 +304,7 @@ function update(dt: number): void {
   view();
 }
 function frame(now: number): void {
-  requestAnimationFrame(frame);
+  if (!measuring) requestAnimationFrame(frame);
   const dt = Math.min(0.05, Math.max(0.001, (now - last) / 1000));
   fps += (1000 / Math.max(1, now - last) - fps) * 0.05;
   last = now;
@@ -353,8 +354,18 @@ bindViewportResize(canvas, (w, h) => {
   camera.updateProjectionMatrix();
   renderer.setSize(w, h, false);
 });
-last = performance.now();
-requestAnimationFrame(frame);
+if (measuring && new URLSearchParams(location.search).get('break') === '1') {
+  all();
+  // Finish slicing before the comparison clock starts. A slower machine otherwise shows an intact object.
+  while (work.waiting) {
+    work.frame(6);
+    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+  }
+  if (!made) throw Error('No fragments for comparison');
+}
+last = measuring ? 0 : performance.now();
+if (measuring) meter({ renderer })!(frame);
+else requestAnimationFrame(frame);
 await load.done();
 
 (globalThis as { __fresnel?: unknown }).__fresnel = { stats, lab, shoot, cut, all, putBack, spot, look: (y: number, p: number, z = 1) => { yaw = y; pitch = p; zoom = z; } };

@@ -15,7 +15,7 @@
  */
 import * as THREE from 'three/webgpu';
 import { allAtOnce, type Steps } from '../../core/steps';
-import { hash2, tileFbm } from '../core/tex';
+import { hash2, tileFbmGrid } from '../core/tex';
 
 export type HyperSpecies = 'oak' | 'birch' | 'spruce' | 'maple';
 
@@ -187,25 +187,34 @@ function* bakeBark(species: HyperSpecies, size: number): Steps<BarkTextureSet> {
   const rough = new Uint8Array(size * size * 4);
   const height = new Float32Array(size * size);
 
-  for (let y = 0; y < size; y++) {
-    if (y % 8 === 7) yield 'bark';
-    const v = y / size;
-    for (let x = 0; x < size; x++) {
-      const u = x / size;
-      const i = y * size + x;
-      const o = i * 4;
-
-      if (species === 'oak') {
-        // Deep dark interlacing vertical fissures with weathered grey-brown plates & green lichen flecks
-        const warp = tileFbm(u, v, 3, 3, 11) * 0.14;
-        const r1 = Math.abs(Math.sin((u + warp) * Math.PI * 14 + tileFbm(u, v, 6, 3, 23) * 2.6));
-        const r2 = Math.abs(Math.sin((u - warp * 0.7) * Math.PI * 26 + tileFbm(u, v, 9, 2, 37) * 1.8));
+  if (species === 'oak') {
+    const gWarp = tileFbmGrid(size, 3, 3, 11);
+    yield 'bark';
+    const gR1 = tileFbmGrid(size, 6, 3, 23);
+    yield 'bark';
+    const gR2 = tileFbmGrid(size, 9, 2, 37);
+    yield 'bark';
+    const gGrain = tileFbmGrid(size, 12, 3, 41, 3, 0.5, true, true);
+    yield 'bark';
+    const gMicro = tileFbmGrid(size, 20, 2, 43);
+    yield 'bark';
+    const gLichen = tileFbmGrid(size, 7, 3, 59);
+    yield 'bark';
+    for (let y = 0; y < size; y++) {
+      if (y % 8 === 7) yield 'bark';
+      const row = y * size;
+      for (let x = 0; x < size; x++) {
+        const u = x / size;
+        const i = row + x, o = i * 4;
+        const warp = gWarp[i] * 0.14;
+        const r1 = Math.abs(Math.sin((u + warp) * Math.PI * 14 + gR1[i] * 2.6));
+        const r2 = Math.abs(Math.sin((u - warp * 0.7) * Math.PI * 26 + gR2[i] * 1.8));
         const crack = Math.pow(r1, 0.72) * 0.62 + Math.pow(r2, 0.85) * 0.38;
-        const grain = tileFbm((u * 3) % 1, (v * 0.5) % 1, 12, 3, 41);
-        const micro = tileFbm(u, v, 20, 2, 43);
+        const grain = gGrain[i];
+        const micro = gMicro[i];
         const h = clamp01(crack * 0.76 + grain * 0.16 + micro * 0.08);
         const cavity = smoothstep(0.16, 0.72, h);
-        const lichen = smoothstep(0.66, 0.84, tileFbm(u, v, 7, 3, 59)) * smoothstep(0.45, 0.82, h);
+        const lichen = smoothstep(0.66, 0.84, gLichen[i]) * smoothstep(0.45, 0.82, h);
         const r = lerp(58, 134, cavity) * (0.86 + grain * 0.24) + lichen * 24;
         const g = lerp(45, 110, cavity) * (0.86 + grain * 0.24) + lichen * 40;
         const b = lerp(33, 84, cavity) * (0.86 + grain * 0.24) + lichen * 18;
@@ -217,14 +226,31 @@ function* bakeBark(species: HyperSpecies, size: number): Steps<BarkTextureSet> {
         const rv = Math.round(clamp01(lerp(0.98, 0.78, cavity) + lichen * 0.08) * 255);
         rough[o] = rough[o + 1] = rough[o + 2] = rv;
         rough[o + 3] = 255;
-      } else if (species === 'birch') {
-        // Warm silvery-grey papery bark (never pure white blowout!) with crisp charcoal lenticels & scars
-        const paper = tileFbm(u, v, 6, 4, 101);
-        const warmBand = tileFbm((u * 0.5) % 1, (v * 5) % 1, 6, 3, 107);
-        const fineGrain = tileFbm(u, (v * 8) % 1, 14, 2, 109);
-        const lent = smoothstep(0.61, 0.71, tileFbm(u, (v * 8) % 1, 12, 2, 113))
+      }
+    }
+  } else if (species === 'birch') {
+    const gPaper = tileFbmGrid(size, 6, 4, 101);
+    yield 'bark';
+    const gWarm = tileFbmGrid(size, 6, 3, 107, 0.5, 5, true, true);
+    yield 'bark';
+    const gFine = tileFbmGrid(size, 14, 2, 109, 1, 8, false, true);
+    yield 'bark';
+    const gLent = tileFbmGrid(size, 12, 2, 113, 1, 8, false, true);
+    yield 'bark';
+    const gScar = tileFbmGrid(size, 5, 3, 127);
+    yield 'bark';
+    for (let y = 0; y < size; y++) {
+      if (y % 8 === 7) yield 'bark';
+      const v = y / size, row = y * size;
+      for (let x = 0; x < size; x++) {
+        const u = x / size;
+        const i = row + x, o = i * 4;
+        const paper = gPaper[i];
+        const warmBand = gWarm[i];
+        const fineGrain = gFine[i];
+        const lent = smoothstep(0.61, 0.71, gLent[i])
           * (0.35 + 0.65 * smoothstep(0.28, 0.72, Math.sin(v * Math.PI * 40 + paper * 4.5) * 0.5 + 0.5));
-        const scar = smoothstep(0.72, 0.81, tileFbm(u, v, 5, 3, 127))
+        const scar = smoothstep(0.72, 0.81, gScar[i])
           * smoothstep(0.32, 0.62, Math.abs(Math.sin(u * Math.PI * 6 + v * 3.2)));
         const dark = clamp01(lent * 0.86 + scar * 0.98);
         const warm = smoothstep(0.45, 0.88, warmBand) * (1 - dark);
@@ -239,14 +265,27 @@ function* bakeBark(species: HyperSpecies, size: number): Steps<BarkTextureSet> {
         const rv = Math.round(clamp01(lerp(0.72, 0.94, dark)) * 255);
         rough[o] = rough[o + 1] = rough[o + 2] = rv;
         rough[o + 3] = 255;
-      } else if (species === 'spruce') {
-        // Flaky dark reddish-umber overlapping conifer plates with crisp shadows
-        const sx = (u * 9 + Math.floor(v * 14) * 0.5) % 1;
-        const sy = (v * 14) % 1;
-        const edge = smoothstep(0.0, 0.18, sx) * smoothstep(1.0, 0.82, sx) * smoothstep(0.0, 0.22, sy);
-        const noise = tileFbm(u, v, 8, 4, 211);
+      }
+    }
+  } else if (species === 'spruce') {
+    const gNoise = tileFbmGrid(size, 8, 4, 211);
+    yield 'bark';
+    const gDetail = tileFbmGrid(size, 16, 2, 223);
+    yield 'bark';
+    for (let y = 0; y < size; y++) {
+      if (y % 8 === 7) yield 'bark';
+      const v = y / size, row = y * size;
+      const sy = (v * 14) % 1;
+      const vOff = Math.floor(v * 14) * 0.5;
+      const edgeY = smoothstep(0.0, 0.22, sy);
+      for (let x = 0; x < size; x++) {
+        const u = x / size;
+        const i = row + x, o = i * 4;
+        const sx = (u * 9 + vOff) % 1;
+        const edge = smoothstep(0.0, 0.18, sx) * smoothstep(1.0, 0.82, sx) * edgeY;
+        const noise = gNoise[i];
         const plate = clamp01(edge * (0.58 + noise * 0.42));
-        const h = clamp01(plate * 0.72 + tileFbm(u, v, 16, 2, 223) * 0.28);
+        const h = clamp01(plate * 0.72 + gDetail[i] * 0.28);
         const r = lerp(62, 138, plate) * (0.86 + noise * 0.24);
         const g = lerp(42, 92, plate) * (0.86 + noise * 0.24);
         const b = lerp(30, 64, plate) * (0.86 + noise * 0.24);
@@ -258,12 +297,23 @@ function* bakeBark(species: HyperSpecies, size: number): Steps<BarkTextureSet> {
         const rv = Math.round(clamp01(lerp(0.96, 0.78, plate)) * 255);
         rough[o] = rough[o + 1] = rough[o + 2] = rv;
         rough[o + 3] = 255;
-      } else {
-        // Maple: dark warm grey-brown ribbed bark with mossy undertones
-        const rib = tileFbm(u, v, 12, 3, 307);
+      }
+    }
+  } else {
+    const gRib = tileFbmGrid(size, 12, 3, 307);
+    yield 'bark';
+    const gMoss = tileFbmGrid(size, 5, 3, 313);
+    yield 'bark';
+    for (let y = 0; y < size; y++) {
+      if (y % 8 === 7) yield 'bark';
+      const row = y * size;
+      for (let x = 0; x < size; x++) {
+        const u = x / size;
+        const i = row + x, o = i * 4;
+        const rib = gRib[i];
         const seam = Math.abs(Math.sin((u + rib * 0.05) * Math.PI * 20));
         const h = clamp01(Math.pow(seam, 0.55) * 0.58 + rib * 0.42);
-        const moss = smoothstep(0.62, 0.82, tileFbm(u, v, 5, 3, 313));
+        const moss = smoothstep(0.62, 0.82, gMoss[i]);
         const r = lerp(68, 138, h) * 0.96 - moss * 8;
         const g = lerp(60, 126, h) * 0.96 + moss * 22;
         const b = lerp(52, 110, h) * 0.96 - moss * 6;
@@ -295,15 +345,16 @@ function bakeForestFloor(size: number): BarkTextureSet {
   const height = new Float32Array(size * size);
   const rng = makeRng(90210);
 
+  const gN1 = tileFbmGrid(size, 5, 4, 401);
+  const gN2 = tileFbmGrid(size, 16, 3, 409);
+  const gBlades = tileFbmGrid(size, 24, 2, 419, 2, 2, true, true);
   for (let y = 0; y < size; y++) {
-    const v = y / size;
+    const row = y * size;
     for (let x = 0; x < size; x++) {
-      const u = x / size;
-      const i = y * size + x;
-      const o = i * 4;
-      const n1 = tileFbm(u, v, 5, 4, 401);
-      const n2 = tileFbm(u, v, 16, 3, 409);
-      const blades = tileFbm((u * 2) % 1, (v * 2) % 1, 24, 2, 419);
+      const i = row + x, o = i * 4;
+      const n1 = gN1[i];
+      const n2 = gN2[i];
+      const blades = gBlades[i];
       const moss = smoothstep(0.32, 0.68, n1);
       const r = lerp(58, 78, n2) * (1 - moss * 0.25) + moss * lerp(48, 72, blades) * 0.45;
       const g = lerp(46, 62, n2) + moss * lerp(68, 98, blades) * 0.62;
@@ -413,8 +464,8 @@ function drawLeaf(
       from = Math.max(from, Math.floor(Math.min(a, b)) - 1);
       to = Math.min(to, Math.ceil(Math.max(a, b)) + 1);
     }
-    for (let dx = from; dx <= to; dx++) {
-      const px = Math.round(p.cx + dx);
+    let px = Math.round(p.cx + from);
+    for (let dx = from; dx <= to; dx++, px++) {
       if (px < 1 || px >= size - 1) continue;
       const lx = (dx * ca + dySa) * invLen;
       if (lx < -0.10 || lx > 1.05) continue;

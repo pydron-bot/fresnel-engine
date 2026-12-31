@@ -376,10 +376,14 @@ describe('the world light (shaderLib ubStreetLight / ubSirenWash / ubBlastFlash,
       // Regression: the shared normal is built before the night-only branch, never inside it (else the sun lights
       // nothing by day: `normalView` would only be set on the paths that run the lamp loop).
       const main = f.slice(f.search(/(fn|void) main\(/));
-      expect(main.indexOf('normalWorld =')).toBeGreaterThan(0);
-      const branch = main.search(/if \(/);
-      if (branch >= 0) expect(main.indexOf('normalWorld =')).toBeLessThan(branch);
-      expect(main.indexOf('normalWorld =')).toBeLessThan(main.indexOf('feStreetLight('));
+      const nw = main.indexOf('normalWorld =');
+      const sl = main.indexOf('feStreetLight(');
+      expect(nw).toBeGreaterThan(0);
+      expect(nw).toBeLessThan(sl);
+      // Verify `normalWorld =` is at top-level brace depth inside `main()` (never inside a night-only `if` branch).
+      const before = main.slice(main.indexOf('{') + 1, nw);
+      const depth = (before.match(/\{/g)?.length ?? 0) - (before.match(/\}/g)?.length ?? 0);
+      expect(depth).toBe(0);
     }
 
     // Instanced, lamp light only.

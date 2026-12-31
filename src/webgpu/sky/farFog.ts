@@ -50,7 +50,7 @@ const layerOpticalDepth = (sigma0: N, k: number, floor: number, y0: N, dirY: N, 
   return select(flat, sigma0.mul(e0).mul(len), max(sigma0.mul(e0.sub(e1)).div(kd), 0.0));
 };
 
-export class FarFogNode extends THREE.TempNode {
+export class FarFogNode extends THREE.Node {
   static get type(): string { return 'FarFogNode'; }
   private readonly rt: THREE.RenderTarget;
   private readonly mat = new THREE.NodeMaterial();

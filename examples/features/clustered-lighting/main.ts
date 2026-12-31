@@ -1,3 +1,4 @@
+import { measuring, meter } from '../compare/measure';
 /**
  * Feature page: clustered local lighting (`ClusteredLightManager` + `addClusteredLighting`).
  * A colonnade courtyard with a fleet of orbiting point and spot lights. URL: `?lights=`, `?intensity=`, `?radius=`,
@@ -16,15 +17,13 @@ await load.step('renderer');
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x05070e);
-const camera = new THREE.PerspectiveCamera(58, innerWidth / innerHeight, 0.5, 220);
-camera.position.set(0, 12, 26);
-camera.lookAt(0, 2, 0);
+const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.5, 220);
+camera.position.set(0, 3.6, 10.6);
+camera.lookAt(0, 2.2, 0);
 
 const pipeline = await GamePipeline.create(scene, camera, {
-  onFatal: (m) => {
-    load.fail(m);
-    document.body.insertAdjacentHTML('beforeend', `<pre style="position:fixed;inset:auto 10px 10px 10px;color:#fca5a5;white-space:pre-wrap">${m}</pre>`);
-  },
+  ...(measuring ? {renderer:{trackTimestamp:true}} : {}),
+  onFatal: load.fail,
 });
 await load.step('scene');
 const sky = new GameSky(scene, pipeline, { hour: 23.0 });
@@ -101,7 +100,7 @@ function setLightCount(count: number): void {
     const handle = clustered.addLight({
       kind: isSpot ? 'spot' : 'point', position: [bx, by, bz], direction: [0, -1, 0], color: hex,
       intensity: isSpot ? 22 : 10 + rng.range(0, 5), radius: baseRadius * radiusScale, innerAngle: 0.25, outerAngle: 0.55,
-      enabled: !spotsOnly || isSpot,
+      enabled: lightsOn && (!spotsOnly || isSpot),
     });
     tmpColor.setHex(hex);
     markers.setColorAt(idx, tmpColor);
@@ -117,7 +116,10 @@ function setLightCount(count: number): void {
 }
 
 // ---- the lab
+const measure = meter(pipeline);
+let lightsOn=true;
 const lab = createLab('clustered-lighting', [
+  {kind:'toggle',id:'lightsOn',label:'Clustered lights',value:true,onChange:v=>{lightsOn=v;for(const f of fleet)f.handle.enabled=v&&(!spotsOnly||f.isSpot);markers.visible=v}},
   { kind: 'section', label: 'Lights' },
   {
     kind: 'select', id: 'lights', label: 'Light count', value: '128',
@@ -131,7 +133,7 @@ const lab = createLab('clustered-lighting', [
   },
   {
     kind: 'toggle', id: 'spots', label: 'Spot lights only (S)', value: false, hotkey: 'KeyS',
-    onChange: (v) => { spotsOnly = v; for (const f of fleet) f.handle.enabled = !v || f.isSpot; },
+    onChange: (v) => { spotsOnly = v; for (const f of fleet) f.handle.enabled = lightsOn && (!v || f.isSpot); },
   },
   { kind: 'section', label: 'View' },
   { kind: 'toggle', id: 'heatmap', label: 'Lights-per-cluster heatmap (H)', value: false, hotkey: 'KeyH', onChange: (v) => clustered.setDebugHeatmap(v ? 0.72 : 0) },
@@ -166,9 +168,10 @@ const loop = new EngineLoop({
     markers.instanceMatrix.needsUpdate = true;
   },
   onRender(dt, _alpha, emaMs) {
+    // Stay inside the colonnade ring (pillars start at radius 12, walkways at z = ±16) so foreground beams never block the courtyard.
     const camA = simTime * 0.14;
-    camera.position.set(Math.sin(camA) * 24, 10.5 + Math.sin(camA * 0.7) * 2.5, Math.cos(camA) * 24);
-    camera.lookAt(0, 2.5, 0);
+    camera.position.set(Math.sin(camA) * 10.4, 3.5 + Math.sin(camA * 0.7) * 0.45, Math.cos(camA) * 10.4);
+    camera.lookAt(0, 2.2, 0);
     sky.update(camera.position, dt);
     const c = clustered.update(camera);
     pipeline.render(dt);
@@ -179,7 +182,8 @@ const loop = new EngineLoop({
     }
   },
 });
-loop.start();
+if(measure)measure(ms=>loop!.step(ms));
+else loop.start();
 await load.done();
 
 (globalThis as { __fresnel?: unknown }).__fresnel = {

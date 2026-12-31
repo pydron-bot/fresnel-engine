@@ -15,6 +15,7 @@ export function bakeOnce<T extends THREE.Texture>(key: string, bake: () => T): T
   let t = templates.get(key) as T | undefined;
   if (!t) templates.set(key, (t = bake()));
   const c = t.clone() as T;
+  c.userData.keepCpuData = true;
   c.needsUpdate = true;
   return c;
 }

@@ -232,6 +232,7 @@ export function componentFields(
       } else row.append(make('small', 'From ' + source));
       group.append(row);
     }
+    if(name==='behavior'&&data.graph)group.append(button('Edit logic',()=>open(String(data.graph).split(':')[2])));
     if(name==='behavior'&&data.script)group.append(button('Edit code',()=>open(String(data.script).split(':')[2])));
     if (!added)
       group.append(

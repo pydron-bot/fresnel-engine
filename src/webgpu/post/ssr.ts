@@ -88,7 +88,7 @@ const luma = (c: N) => dot(c, vec3(0.2126, 0.7152, 0.0722));
  * `rgb` = linear incoming colour × confidence, `a` = confidence (0 where nothing was hit).
  * Composite with analytic DFG weight `w` as `frame × (1 − w·a) + rgb × w`.
  */
-export class RefinedSSRNode extends THREE.TempNode {
+export class RefinedSSRNode extends THREE.Node {
   static get type(): string { return 'RefinedSSRNode'; }
   /** Maximum plane-normal reflection distance (m) for mirror surfaces; shrinks as roughness rises. */
   readonly maxDistance = uniform(14);

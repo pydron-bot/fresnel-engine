@@ -2,6 +2,7 @@
 // reading offline.
 import { offlineStatus } from '../learn/offline';
 import './docs.css';
+import { attach } from './try/start';
 
 type Page = [name: string, title: string, section: string, text: string, headings: [id: string, title: string, text: string][]];
 type Hit = { href: string; title: string; under: string; text?: string; score: number };
@@ -471,6 +472,10 @@ document.addEventListener('click', async (event) => {
 if ('serviceWorker' in navigator && isSecureContext) void offlineStatus(one('#network')).catch(() => {});
 
 // Keep one scene at a time. Reading never starts an engine or requests an adapter.
+// Studio exercises run only on request, including at phone widths.
+const exercise = document.querySelector<HTMLElement>('[data-exercise]');
+if (exercise) attach(exercise);
+
 let stopScene: (() => void) | undefined;
 for (const link of document.querySelectorAll<HTMLAnchorElement>('article a[data-scene]')) {
   if (link.origin !== location.origin) continue;
@@ -479,7 +484,7 @@ for (const link of document.querySelectorAll<HTMLAnchorElement>('article a[data-
   const box = document.createElement('div');
   box.className = 'inline-scene';
   const label = (open: boolean) => {
-    button.textContent = open ? 'Stop scene' : 'Run on this page';
+    button.textContent = open ? 'Stop scene' : exercise ? 'Run full scene' : 'Run on this page';
     button.setAttribute('aria-label', button.textContent + ' · ' + title);
     button.setAttribute('aria-expanded', String(open));
   };

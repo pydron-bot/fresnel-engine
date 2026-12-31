@@ -203,6 +203,7 @@ export function boatModel(kind: BoatKind): BoatModel {
     const geometry = withFinish(mergeGeometries(parts)!), deck = deckAt(kind, rest.gate);
     const side = { rail: deck.half, outer: deck.half, floor: deck.y, top: 0, radius: 0.05 }, eye = rest.helm.clone().add(new THREE.Vector3(0, 0.72, 0.16));
     geometry.name = `boat-${kind}`;
+    geometry.userData.keepCpuData = true;
     geometry.computeBoundingSphere();
     made.set(kind, (m = { geometry, side, eye, ...rest }));
   }

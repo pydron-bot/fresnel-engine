@@ -23,9 +23,13 @@ import { bootCurbside, type CurbsideHost, type CurbsidePipelineOptions, type Cur
 import { weatherPixelRatioCaps } from './roadmapWeather';
 import { PictureQuality, SMOOTH_MS } from './pictureQuality';
 import { PageScope } from './pageScope';
+import { showNotLoaded } from './notLoaded';
+import { placeFor } from './places/index';
 import { StandbyPage } from './standbyPage';
 import { BootTimer } from './bootTimings';
 import { endMapAssets, finishLoads, keepVersionedDownloads, separateLoads } from './pageAssets';
+import { keepMoments } from './lastMoments';
+import { releaseDeadSceneCpuArrays } from '../../src/webgpu/core/dropCpuData';
 import { CurbsideAudioController } from './radioAudio';
 import type { Gate } from './crossingRuntime';
 import type { ShaderBook } from '../../src/webgpu/core/shaderBook';
@@ -207,15 +211,17 @@ let going = 0;
 /** The old map goes, a little each frame. */
 async function retire(old: Running): Promise<void> {
   going++;
+  // (Kept out of the new session's records: should they go on to a third place meanwhile, this still ends.)
+  const pacer = scope.keep(new FramePacer({ share: 0.2, minMs: 2, maxMs: 8, onStep: (ms) => now?.pipeline.perf.noteBehind(ms, `${old.map}: let go`) }));
+  const done = letGo(old, pacer);
+  ahead.behind(done, pacer);
   try {
-    await letGo(old);
+    await done;
   } finally {
     going--;
   }
 }
-async function letGo(old: Running): Promise<void> {
-  // (Kept out of the new session's records: should they go on to a third place meanwhile, this still ends.)
-  const pacer = scope.keep(new FramePacer({ share: 0.2, minMs: 2, maxMs: 8, onStep: (ms) => now?.pipeline.perf.noteBehind(ms, `${old.map}: let go`) }));
+async function letGo(old: Running, pacer: FramePacer): Promise<void> {
   await new Promise<void>((r) => scope.outside(() => setTimeout(r, RETIRE_AFTER_MS)));
   await pacer.next();
   await old.session.disposeDetail?.(() => pacer.next());
@@ -237,48 +243,55 @@ const COVERED_MS = 450;
 async function switchMap(to: string, how: 'crossing' | 'switch'): Promise<void> {
   if (switching || !now || to === now.map) return;
   switching = true;
-  if (ahead.place && ahead.place.map !== to) ahead.letGo(true);
-  let covered = false;
-  if (how === 'switch') {
-    // Once it covers the town, the town stops: all the time goes to the next one.
-    const { session } = now;
-    session.hush();
-    services.radio.brace();
-    scope.outside(() => {
-      passage.open(to);
-      setTimeout(() => {
-        if (!switching) return;
-        session.halt();
-        covered = true;
-        ahead.place?.alone();
-      }, COVERED_MS);
-    });
-  }
-  if (how === 'switch') {
-    // (A picture quality chosen just before is still on its way to the pipeline, which the next town's is made from.)
-    await now.session.levelSet();
-    await ahead.cleared();
-  }
-  if (how === 'switch' && (ahead.place || ahead.can(to))) {
-    const place = ahead.place ?? ahead.begin(to, false);
-    if (covered) place.alone();
-    else place.hurry('now');
-    scope.outside(() => passage.follow(() => place.progress));
-    await place.done;
-    if (place.ready) {
-      await passage.arrived();
-      takeOver(place, how, null);
-      passage.close();
-      return;
+  await roadShaders?.hold();
+  try {
+    if (ahead.place && ahead.place.map !== to) ahead.letGo(true);
+    let covered = false;
+    if (how === 'switch') {
+      // Once it covers the town, the town stops: all the time goes to the next one.
+      const { session } = now;
+      session.hush();
+      services.radio.brace();
+      scope.outside(() => {
+        passage.open(to);
+        setTimeout(() => {
+          if (!switching) return;
+          session.halt();
+          covered = true;
+          ahead.place?.alone();
+        }, COVERED_MS);
+      });
     }
+    if (how === 'switch') {
+      // (A picture quality chosen just before is still on its way to the pipeline, which the next town's is made from.)
+      await now.session.levelSet();
+      await ahead.cleared();
+    }
+    if (how === 'switch' && (ahead.place || ahead.can(to))) {
+      const place = ahead.place ?? ahead.begin(to, false);
+      if (covered) place.alone();
+      else place.hurry('now');
+      scope.outside(() => passage.follow(() => place.progress));
+      await place.done;
+      if (place.ready) {
+        await passage.arrived();
+        takeOver(place, how, null);
+        passage.close();
+        return;
+      }
+    }
+    ahead.letGo(true);
+    await replace(to, how);
+  } finally {
+    roadShaders?.release();
   }
-  ahead.letGo(true);
-  await replace(to, how);
 }
 
 /** The old way: the running map goes first, then the next one boots in its place. */
 async function replace(to: string, how: 'crossing' | 'switch'): Promise<void> {
-  const old = now!;
+  // (Not a `const`: whatever still names it while the next map boots keeps the whole old one in memory beside it.)
+  let old: Running | null = now!;
+  let pipeline: GamePipeline | null = old.pipeline;
   const timer = new BootTimer(to, how);
   old.session.halt();
   old.session.store();
@@ -292,7 +305,7 @@ async function replace(to: string, how: 'crossing' | 'switch'): Promise<void> {
   endMapAssets(old.pipeline);
   // Out of the frame that asked (a crossing's `leave` runs mid-frame): nothing of it runs after this.
   await new Promise<void>((r) => setTimeout(r, 0));
-  void old.session.disposeDetail?.();
+  await old.session.disposeDetail?.();
   timer.lap('teardown: loop, listeners');
 
   // The page: everything the session put in it goes (but the canvas and what covers the change); the markup comes
@@ -306,19 +319,31 @@ async function replace(to: string, how: 'crossing' | 'switch'): Promise<void> {
   timer.lap('teardown: page markup');
 
   // The renderer: the old world freed, its compiled pipelines held for the new one.
-  const hold = holdShaderCaches(old.pipeline.renderer);
-  const freed = old.pipeline.retire([old.session.scene]);
+  const hold = holdShaderCaches(pipeline.renderer);
+  const oldScene = old.session.scene;
+  const freed = pipeline.retire([oldScene]);
+  const droppedBytes = pipeline.tier === 'phone' ? releaseDeadSceneCpuArrays(oldScene) : 0;
   first = {};
+  // Nothing here names it any more, so that its shapes and pictures can go before the next map's come.
+  old = now = null;
+  for (const probe of ['curbsideDemo', '__fresnel']) delete (window as unknown as Record<string, unknown>)[probe];
   timer.lap('teardown: free old world');
+  if (pipeline.tier === 'phone') {
+    await yieldToPaint();
+    await new Promise<void>((r) => setTimeout(r, 80));
+  }
   console.info(
     `[Curbside] to ${to} in this page: ${took.listeners} listeners, ${took.timers} timers, ${took.audio} audio off; ` +
       `${freed.renderObjects} render objects, ${freed.geometries} geometries, ${freed.textures} textures, ` +
-      `${freed.renderTargets} render targets freed; ${hold.held} compiled kept`,
+      `${freed.renderTargets} render targets freed (${(droppedBytes / 1048576).toFixed(1)} MB cpu arrays dropped); ${hold.held} compiled kept`,
   );
 
   scope.open();
   try {
-    await bootHere(to, old.pipeline, timer);
+    // (Handed over, not kept: `bootHere` lets go of it as soon as the next one's is made from it.)
+    const booted = bootHere(to, { pipeline }, timer);
+    pipeline = null;
+    await booted;
   } catch (e) {
     // Couldn't come up in this page: a reload (the URL says the new map; a crossing's hand-off is waiting).
     console.error(e);
@@ -344,29 +369,41 @@ function restoreAttrs(el: Element, attrs: [string, string][]): void {
   for (const [k, v] of attrs) el.setAttribute(k, v);
 }
 
-/** A session on the page itself, waited for: the first (`from` null), or one after another went ({@link replace}). */
-async function bootHere(map: string, from: GamePipeline | null, timer?: BootTimer): Promise<void> {
+/**
+ * A session on the page itself, waited for: the first (`last` null), or one after another went ({@link replace}).
+ * `last` is a box, emptied here: a function that waits keeps its arguments to its end, and a bare pipeline would keep
+ * the whole last town while this one's made.
+ */
+async function bootHere(map: string, last: { pipeline: GamePipeline | null } | null, timer?: BootTimer): Promise<void> {
   let pipeline = null as GamePipeline | null;
+  let pacedShaders = false;
   const booted = bootCurbside({
     ...services,
-    skipTitle: from !== null,
-    search: from ? searchFor(map) : location.search,
+    skipTitle: last !== null,
+    search: last ? searchFor(map) : location.search,
     timer: timer && (() => timer),
     breathe: yieldToPaint,
     wait: (p) => Promise.resolve(p),
+    holdShaders: () => (pacedShaders && roadShaders ? roadShaders.hold() : Promise.resolve()),
+    releaseShaders: () => { if (pacedShaders) roadShaders?.release(); },
     whenLive: (fn) => fn(),
     async pipeline(scene, camera, opts) {
+      const from = last?.pipeline;
       if (from) {
-        // (Let go of after: the session keeps this function, and would keep every world before it.)
-        const last = from;
-        from = null;
-        pipeline = last.fork(scene, camera, { bloomStrength: opts.bloomStrength, bloomThreshold: opts.bloomThreshold, toneMapNode: opts.toneMapNode, deferredLightNode: opts.deferredLightNode, movers: opts.movers, onFatal: opts.onFatal, onLost: opts.onLost });
+        last!.pipeline = null;
+        pipeline = from.fork(scene, camera, { bloomStrength: opts.bloomStrength, bloomThreshold: opts.bloomThreshold, toneMapNode: opts.toneMapNode, hdr: opts.hdr, deferredLightNode: opts.deferredLightNode, movers: opts.movers, onFatal: opts.onFatal, onLost: opts.onLost });
         pipeline.activate();
       } else {
         // Made outside the session's records: its device, its canvas and what listens on them stay.
         first = opts;
-        pipeline = await scope.pause(() => createPipeline(scene, camera, opts.bloomStrength, opts.bloomThreshold, !!opts.toneMapNode, !!opts.deferredLightNode, !!opts.movers, opts.renderer));
-        void roadShaders?.begin(pipeline.renderer, map);
+        pipeline = await scope.pause(() => createPipeline(scene, camera, opts.bloomStrength, opts.bloomThreshold, !!opts.toneMapNode, !!opts.deferredLightNode, !!opts.movers, opts.renderer, opts.hdr));
+        const holdParam = Number(new URLSearchParams(location.search).get('holdBehind')) || 0;
+        pacedShaders = pipeline.isWebGPU && (pipeline.tier === 'phone' || holdParam > 0);
+        void roadShaders?.begin(pipeline.renderer, map, pacedShaders ? {
+          paced: true,
+          batchSize: 1,
+          waitGpu: () => pipeline!.graphicsCaughtUp(),
+        } : undefined);
       }
       return pipeline;
     },
@@ -374,17 +411,25 @@ async function bootHere(map: string, from: GamePipeline | null, timer?: BootTime
   const session = await booted;
   now = { map, session, pipeline: pipeline! };
   await session.ready;
-  if (!from) scope.outside(() => roadShaders?.idle(() => (switching ? null : now?.map ?? null), () => !!now?.session.resting && !now?.session.onTitle && !ahead.place));
+  if (!last) lookInTheBook();
   picture.playing();
+}
+
+/** From now on, for as long as the page is open: so out here, or it held the first town's pipeline (see {@link create}). */
+function lookInTheBook(): void {
+  scope.outside(() => roadShaders?.idle(() => (switching ? null : now?.map ?? null), () => !!now?.session.resting && !ahead.place, () => !!now?.session.onTitle));
 }
 
 /**
  * The first pipeline, and with it the renderer: its callbacks go through `first`. Made here, at the top, so that they
  * close over nothing of the session (a closure shares its scope's context with its siblings).
  */
-function createPipeline(scene: THREE.Scene, camera: THREE.PerspectiveCamera, bloomStrength: number | undefined, bloomThreshold: boolean | undefined, toneMap: boolean, deferredLight: boolean, movers: boolean, renderer: CurbsidePipelineOptions['renderer']): Promise<GamePipeline> {
+function createPipeline(scene: THREE.Scene, camera: THREE.PerspectiveCamera, bloomStrength: number | undefined, bloomThreshold: boolean | undefined, toneMap: boolean, deferredLight: boolean, movers: boolean, renderer: CurbsidePipelineOptions['renderer'], hdr?: CurbsidePipelineOptions['hdr']): Promise<GamePipeline> {
   const tier = picture.start();
-  roadShaders?.open(tier);
+  // The shader book (`shaders/phone.json`, ~3.8 MB) is WGSL only (`ShaderAhead.of` returns null on WebGL 2).
+  const mayUseWebGpu = new URLSearchParams(location.search).get('backend') !== 'webgl'
+    && typeof navigator !== 'undefined' && 'gpu' in navigator;
+  if (mayUseWebGpu) roadShaders?.open(tier);
   return GamePipeline.create(scene, camera, {
     tier,
     // Whole frames, not the GPU's share of them: that is what the player sees, and timestamps cost some themselves.
@@ -395,6 +440,7 @@ function createPipeline(scene: THREE.Scene, camera: THREE.PerspectiveCamera, blo
     bloomStrength,
     bloomThreshold,
     toneMapNode: toneMap ? (hdr) => (first.toneMapNode ? first.toneMapNode(hdr) : hdr) : undefined,
+    hdr,
     deferredLightNode: deferredLight ? (d, n, pInv, cw, cp) => (first.deferredLightNode ? first.deferredLightNode(d, n, pInv, cw, cp) : null) : undefined,
     movers: movers ? () => first.movers?.() ?? [] : undefined,
     onFatal: (m) => (first.onFatal ? first.onFatal(m) : console.error(m)),
@@ -433,6 +479,7 @@ function createPipeline(scene: THREE.Scene, camera: THREE.PerspectiveCamera, blo
   },
 };
 
+keepMoments(() => (switching ? null : now?.map ?? null), () => now?.pipeline.takeGraphicsWait() ?? null);
 scope.open();
 // Not a top-level await: the module's async frame would keep the first session (its result) for good.
 if (new URLSearchParams(location.search).get('course') === 'driving') {
@@ -441,5 +488,9 @@ if (new URLSearchParams(location.search).get('course') === 'driving') {
     document.body.textContent = 'The course could not load. Go back to return to Curbside.';
   });
 } else {
-  void bootHere((new URLSearchParams(location.search).get('map') ?? 'city').toLowerCase(), null);
+  const map = (new URLSearchParams(location.search).get('map') ?? 'city').toLowerCase();
+  void bootHere(map, null).catch((error) => {
+    showNotLoaded(window, placeFor(map).meta.name, error, () => location.reload());
+    throw error;
+  });
 }

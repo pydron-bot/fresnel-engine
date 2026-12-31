@@ -67,7 +67,8 @@ export function buildCar(scene: THREE.Scene, small: boolean) {
   body.add(lamps);
 
   const tread: THREE.BufferGeometry[] = [];
-  const rim = [[0.0, 0.1], [0.2, 0.12], [0.26, 0.15], [0.3, 0.17], [0.4, 0.17], [WHEEL.r - 0.02, 0.12], [WHEEL.r - 0.02, -0.12], [0.4, -0.17], [0.3, -0.17], [0.26, -0.13]].map(([r, y]) => new THREE.Vector2(Math.max(0.001, r), y));
+  // Wind profile bottom (-y) to top (+y) and close the inner hub face so LatheGeometry normals face outward (no hollow tires!).
+  const rim = [[0.0, -0.1], [0.2, -0.12], [0.26, -0.13], [0.3, -0.17], [0.4, -0.17], [WHEEL.r - 0.02, -0.12], [WHEEL.r - 0.02, 0.12], [0.4, 0.17], [0.3, 0.17], [0.26, 0.15], [0.2, 0.12], [0.0, 0.1]].map(([r, y]) => new THREE.Vector2(Math.max(0.001, r), y));
   const tyre = paint(new THREE.LatheGeometry(rim, small ? 20 : 30), 0x1e1f22);
   const c = tyre.attributes.color, p = tyre.attributes.position, hub = new THREE.Color(cream);
   for (let i = 0; i < p.count; i++) if (Math.hypot(p.getX(i), p.getZ(i)) < 0.27) c.setXYZ(i, hub.r, hub.g, hub.b);

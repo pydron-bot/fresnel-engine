@@ -88,6 +88,9 @@ Original Curbside's control system, generalised (the Curbside demo uses it: `exa
   and aim radius, deadzones, steer gain / expo, pedal reach and size); `createTuningPanel()` is a −/+ sheet for it.
 - `Haptics` (gamepad rumble, Android vibrate, the iOS 18 switch tick from inside a touch), `blockBrowserGestures`
   (pinch, double-tap zoom, callouts), `safeInsets`, `padLines` (gamepad readout).
+- **Fast taps don't zoom.** A phone takes the second of two quick taps for "zoom in here", also on a button.
+  `InputManager.attach` stops that for the whole page; a page without one calls `stopQuickTapZoom()`. Scrolling and
+  pinching stay as they are, and every tap still brings its `click`. (`blockBrowserGestures` also takes the pinch away.)
 - **Buttons under a second thumb.** A browser sends `click` only for a lone finger. Bind HUD buttons with `onTap`, or
   call `delegateTaps(root)` once for a page that already uses `click`. Both time a tap by the browser's own stamps
   (`eventTime`), so a slow frame doesn't turn it into a long press.

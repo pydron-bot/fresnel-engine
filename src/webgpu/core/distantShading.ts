@@ -198,7 +198,7 @@ const RECON_INDEX: Record<VrsReconstructionMode, number> = {
  * depth discontinuities, and `distantShadingUniforms.uDistantShadingBias` (coarsening distant low-contrast regions),
  * then reconstructs coarse pixels with selectable duplicate / deblock / edge-search filtering.
  */
-export class VariableRateShadingNode extends THREE.TempNode {
+export class VariableRateShadingNode extends THREE.Node {
   static get type(): string { return 'VariableRateShadingNode'; }
   private readonly rtRate: THREE.RenderTarget;
   private readonly matRate = new THREE.NodeMaterial();

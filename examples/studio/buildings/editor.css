@@ -1,4 +1,5 @@
-.buildShop[open] {
+/* The shared tree sheet may load last in production. Keep the styles row above the preview. */
+.treeShop.buildShop[open] {
   grid-template-rows: auto auto minmax(0, 1fr) auto;
 }
 .buildShop .styles {
@@ -44,7 +45,7 @@
   font-variant-numeric: tabular-nums;
 }
 @media (max-width: 680px) and (orientation: portrait) {
-  .buildShop[open] {
+  .treeShop.buildShop[open] {
     grid-template-rows: auto auto minmax(165px, 34dvh) minmax(0, 1fr) auto;
   }
   .buildShop header {

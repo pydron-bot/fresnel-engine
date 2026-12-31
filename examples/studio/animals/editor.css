@@ -1,0 +1,181 @@
+dialog.animalStudio {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  padding: 0;
+  border: 1px solid #40566a;
+  width: min(1150px, 100vw);
+  height: min(860px, 100dvh);
+  max-width: 100vw;
+  max-height: 100dvh;
+  background: #10212c;
+  color: #f2f7fc;
+  color-scheme: dark;
+  overflow: hidden;
+  grid-template-columns: minmax(0, 1fr) 332px;
+  grid-template-rows: auto minmax(0, 1fr) auto auto;
+  font:
+    15px/1.35 system-ui,
+    sans-serif;
+}
+.animalStudio[open] {
+  display: grid;
+}
+.animalStudio :is(header, footer, .animalPlayback, .animalAngles) {
+  display: flex;
+  position: static;
+  inset: auto;
+  align-items: center;
+  gap: 7px;
+  padding: 9px;
+  height: auto;
+  flex-wrap: nowrap;
+}
+.animalStudio :is(header, footer) {
+  grid-column: 1/-1;
+  background: #0d1923;
+}
+.animalStudio strong {
+  font-size: 19px;
+  margin-right: auto;
+}
+.animalStudio :is(button, input, select) {
+  color: inherit;
+  background: #203646;
+  accent-color: #6ee1b6;
+  border: 1px solid #486377;
+  border-radius: 9px;
+  font: inherit;
+  padding: 7px 10px;
+  margin: 0;
+  min-width: 0;
+  min-height: 44px;
+  touch-action: manipulation;
+}
+.animalStudio button {
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+.animalStudio button:disabled {
+  opacity: 0.48;
+}
+.animalStudio button:active {
+  background: #426575;
+}
+.animalStudio button[data-save] {
+  background: #7de8be;
+  color: #09292c;
+  font-weight: 700;
+}
+.animalStudio [role='status'] {
+  flex: 1;
+  font-size: 13px;
+  color: #c2d7e3;
+  overflow-wrap: anywhere;
+}
+.animalStudio .animalStage {
+  position: relative;
+  grid-column: 1;
+  grid-row: 2;
+  min-height: 0;
+  overflow: hidden;
+  padding: 0;
+}
+.animalStage canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+}
+.animalStudio .animalAngles {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  gap: 4px;
+}
+.animalStudio .animalAngles button {
+  background: #132533dc;
+  white-space: nowrap;
+  min-width: 44px;
+}
+.animalStudio .animalPlayback {
+  grid-column: 1;
+  grid-row: 3;
+  justify-content: center;
+}
+.animalStudio .animalPlayback select {
+  width: min(34%, 160px);
+}
+.animalStudio aside {
+  position: static;
+  width: auto;
+  grid-column: 2;
+  grid-row: 2/4;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.animalStudio label {
+  display: block;
+  font-size: 14px;
+  color: #c5d8e4;
+}
+.animalStudio label :is(select, input) {
+  display: block;
+  width: 100%;
+  color: white;
+  margin: 4px 0 0;
+}
+.animalStudio input[type='range'] {
+  padding: 0;
+}
+.animalStudio output {
+  float: right;
+  color: #7de8be;
+}
+.animalStudio .animalPair {
+  display: grid;
+  grid-template-columns: 1fr 1.25fr;
+  gap: 10px;
+}
+.animalStudio p {
+  font-size: 14px;
+  margin: 0;
+  color: #b8cbd9;
+}
+@media (max-width: 690px) and (orientation: portrait) {
+  dialog.animalStudio {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto 36dvh auto minmax(0, 1fr) auto;
+  }
+  .animalStudio aside {
+    grid-column: 1;
+    grid-row: 4;
+  }
+}
+@media (max-height: 515px) and (orientation: landscape) {
+  dialog.animalStudio {
+    grid-template-columns: minmax(0, 1fr) min(42vw, 332px);
+  }
+  .animalStudio :is(header, footer, .animalPlayback) {
+    padding: 4px 10px;
+  }
+  .animalStudio aside {
+    padding: 8px;
+    gap: 9px;
+  }
+}
+@media (max-width: 380px) {
+  .animalStudio :is(button, input, select) {
+    padding-inline: 6px;
+    font-size: 14px;
+  }
+  .animalStudio strong {
+    font-size: 16px;
+  }
+}

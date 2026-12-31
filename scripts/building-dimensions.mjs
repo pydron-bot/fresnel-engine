@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { join } from 'node:path';
 
 const dir = process.argv[2];
+const backend = process.argv.includes('--webgpu') ? 'webgpu' : 'webgl';
 mkdirSync(dir, { recursive: true });
 const host = await createServer({
   server: { host: '127.0.0.1', port: 0, hmr: false },
@@ -132,6 +133,13 @@ try {
     writeFileSync(join(dir, 'sizes.jpg'), Buffer.from(sheet, 'base64'));
   }
   if (!process.argv.includes('--sheet')) {
+    await page.addInitScript((backend) => {
+      if (location.pathname.startsWith('/studio/')) {
+        const url = new URL(location.href);
+        url.searchParams.set('backend', backend);
+        history.replaceState(history.state, '', url);
+      }
+    }, backend);
     const cdp = await page.context().newCDPSession(page);
     const send = (type, touchPoints) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints });
     const btn = (name) => page.getByRole('button', { name, exact: true });
@@ -146,7 +154,7 @@ try {
         await page.goto(url + 'studio/home.html');
         await page.tap('#project-new');
         await page.getByLabel('Name', { exact: true }).fill('Overlook');
-        await page.getByLabel('Template', { exact: true }).selectOption('');
+        await page.getByRole('combobox', { name: 'Template', exact: true }).selectOption('');
         await btn('Create').tap();
         await btn('Edit in Studio').tap();
         const ready = () =>
@@ -167,11 +175,16 @@ try {
         await grown();
         await page.tap('.buildShop [data-kind="brick"]');
       } else {
-        await page.goto(url + 'features/buildings/index.html?style=brick&backend=webgl&tier=phone');
+        await page.goto(url + 'features/buildings/index.html?style=brick&backend=' + backend + '&tier=phone');
         await grown();
         await page.tap('#shape');
       }
       await grown();
+      const actual = await page.evaluate(async (studio) => {
+        const renderer = studio ? await (await import('/studio/designerRenderer.ts')).studio() : window.__district.renderer;
+        return renderer.backend.isWebGPUBackend ? 'webgpu' : 'webgl';
+      }, studio);
+      assert.equal(actual, backend, source + ' renderer');
       const read = () =>
         page.evaluate((studio) => {
           const val = (key) =>

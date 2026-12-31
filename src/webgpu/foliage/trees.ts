@@ -5,7 +5,7 @@
  */
 import * as THREE from 'three/webgpu';
 import {
-  abs, attribute, cameraPosition, cameraViewMatrix, clamp, cross, Discard, dot, float, Fn, instanceIndex, length, log2, max, mix,
+  abs, attribute, cameraPosition, cameraViewMatrix, clamp, cross, dot, float, Fn, instanceIndex, length, log2, max, mix,
   normalWorldGeometry, normalize, positionWorld, pow, screenCoordinate, select, sin, smoothstep, storage, texture, uniform, uv, vec2, vec3, vec4,
 } from 'three/tsl';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -502,9 +502,9 @@ export function buildForest(world: WorldQuery, renderer: THREE.WebGPURenderer, w
       imp.poseAttr.needsUpdate = true;
       imp.metaAttr.needsUpdate = true;
       const srcAttr = new THREE.StorageBufferAttribute(srcArr, 4);
-      const poseBuf = storage(imp.poseAttr as THREE.StorageInstancedBufferAttribute, 'vec4', count);
-      const metaBuf = storage(imp.metaAttr as THREE.StorageInstancedBufferAttribute, 'vec4', count);
-      const srcBuf = storage(srcAttr, 'vec4', count);
+      const poseBuf = storage(imp.poseAttr as THREE.StorageInstancedBufferAttribute, 'vec4');
+      const metaBuf = storage(imp.metaAttr as THREE.StorageInstancedBufferAttribute, 'vec4');
+      const srcBuf = storage(srcAttr, 'vec4');
       gpuImpCompute[sp] = Fn(() => {
         const i = instanceIndex;
         const p = poseBuf.element(i);
@@ -554,6 +554,31 @@ export function buildForest(world: WorldQuery, renderer: THREE.WebGPURenderer, w
     const tintU = isBroad ? uBroadTint : uConiferTint;
 
     // B3: Hierarchical tree wind (trunk sway + branch sway + leaf tip flutter from shared wind field).
+    // B1/B2/B5: Photorealistic bark/bough/leaf maps, seasonal palette, winter leaf drop, Bayer LOD dither, crown AO & backlit SSS.
+    const isLeaf = aFol.x.greaterThan(0.5);
+    const camDist = length(cameraPosition.sub(positionWorld));
+    const mip = clamp(log2(max(camDist.mul(0.035), 1.0)), 0.0, 2.2);
+    const u = uv();
+    // Sample textures with explicit distance mip so WGSL control flow stays 100% uniform across Discard.
+    const barkRgb = barkAlbNode.sample(u).level(mip).rgb;
+    const coniferUv = vec2(u.x.mul(1.5), u.y.mul(2.0));
+    const cardSample = isBroad
+      ? leafTexNode.sample(u).level(mip)
+      : vec4(coniferAlbNode.sample(coniferUv).level(mip).rgb, coniferFrondAlpha(u));
+
+    // Strictly complementary Bayer 4×4 dither for smooth LOD cross-fade:
+    // fade >= 0 (fading in, weight f) drops thr >= f (keeps thr < f); fade < 0 (fading out, -f) drops thr < f (keeps thr >= f).
+    const thr = bayer4(screenCoordinate.xy);
+    const fade = aMeta.x;
+    const fadeAbs = abs(fade);
+    const dropLod = select(fade.greaterThanEqual(0), fadeAbs.lessThanEqual(thr), fadeAbs.greaterThan(thr));
+
+    // Winter leaf drop + alpha cutout on broadleaf leaf cards AND feathered pine-needle boughs (wood bark stays intact!).
+    const foliageDrop = isBroad
+      ? isLeaf.and(uLeafPresence.lessThan(0.05).or(cardSample.a.lessThan(mix(float(0.95), float(0.38), uLeafPresence))))
+      : isLeaf.and(cardSample.a.lessThan(0.42));
+    mat.maskNode = mat.maskShadowNode = dropLod.or(foliageDrop).not();
+
     fx(mat).add({
       id: 'tree-wind',
       slots: {
@@ -569,34 +594,10 @@ export function buildForest(world: WorldQuery, renderer: THREE.WebGPURenderer, w
       },
     });
 
-    // B1/B2/B5: Photorealistic bark/bough/leaf maps, seasonal palette, winter leaf drop, Bayer LOD dither, crown AO & backlit SSS.
     fx(mat).add({
       id: 'foliage-lit',
       slots: {
         color: (prev) => Fn(() => {
-          const isLeaf = aFol.x.greaterThan(0.5);
-          const camDist = length(cameraPosition.sub(positionWorld));
-          const mip = clamp(log2(max(camDist.mul(0.035), 1.0)), 0.0, 2.2);
-          const u = uv();
-          // Sample textures with explicit distance mip so WGSL control flow stays 100% uniform across Discard.
-          const barkRgb = barkAlbNode.sample(u).level(mip).rgb;
-          const coniferUv = vec2(u.x.mul(1.5), u.y.mul(2.0));
-          const cardSample = isBroad
-            ? leafTexNode.sample(u).level(mip)
-            : vec4(coniferAlbNode.sample(coniferUv).level(mip).rgb, coniferFrondAlpha(u));
-
-          // Strictly complementary Bayer 4×4 dither for smooth LOD cross-fade:
-          // fade >= 0 (fading in, weight f) drops thr >= f (keeps thr < f); fade < 0 (fading out, -f) drops thr < f (keeps thr >= f).
-          const thr = bayer4(screenCoordinate.xy);
-          const fade = aMeta.x;
-          const fadeAbs = abs(fade);
-          const dropLod = select(fade.greaterThanEqual(0), fadeAbs.lessThanEqual(thr), fadeAbs.greaterThan(thr));
-
-          // Winter leaf drop + alpha cutout on broadleaf leaf cards AND feathered pine-needle boughs (wood bark stays intact!).
-          const foliageDrop = isBroad
-            ? isLeaf.and(uLeafPresence.lessThan(0.05).or(cardSample.a.lessThan(mix(float(0.95), float(0.38), uLeafPresence))))
-            : isLeaf.and(cardSample.a.lessThan(0.42));
-          Discard(dropLod.or(foliageDrop));
 
           // Seasonal foliage palette: vivid gold/orange/crimson per-tree variety on broadleaf maples in Autumn.
           const autumnCol = mix(vec3(1.18, 0.72, 0.16), vec3(0.96, 0.28, 0.14), aMeta.w);

@@ -1,3 +1,4 @@
+import { measuring, meter } from '../compare/measure';
 /**
  * Feature page: colour grade and neon. Left of the divider: stock AgX. Right: the custom AgX curve with its seven-control
  * grade (`agxGradeNode`), the threshold bloom and `NeonReflectRenderer`. URL: `?hour=`, `?exposure=`, `?sat=` …,
@@ -190,7 +191,7 @@ function resize(w: number, h: number): void {
 bindViewportResize(renderer.domElement, resize);
 
 let frames = 0;
-let lastT = performance.now();
+let lastT = measuring ? 0 : performance.now();
 let fpsEma = 60;
 function drawFrame(now: number): void {
   renderer.info.reset();
@@ -201,7 +202,7 @@ function drawFrame(now: number): void {
   neonReflect.update(packedSources, camera.position, p.night, 0.85, 1.0, { isOnRoad: () => true });
   renderer.setRenderTarget(sceneRT);
   renderer.render(scene, camera);
-  bloom.render(renderer, sceneRT.texture, sceneRT.width, sceneRT.height);
+  if (!measuring || uSplit.value < 1) bloom.render(renderer, sceneRT.texture, sceneRT.width, sceneRT.height);
   bloomTexNode.value = bloom.outputTexture;
   renderer.setRenderTarget(null);
   renderer.render(compScene, compCam);
@@ -214,7 +215,7 @@ await renderer.compileAsync(scene, camera);
 lab.apply();
 
 function frame(now: number): void {
-  requestAnimationFrame(frame);
+  if (!measuring) requestAnimationFrame(frame);
   const dt = now - lastT;
   lastT = now;
   fpsEma += (1000 / Math.max(1, dt) - fpsEma) * 0.05;
@@ -225,7 +226,8 @@ function frame(now: number): void {
     lab.setStats(`${fpsEma.toFixed(0)} fps · ${renderer.info.render.drawCalls} draws · hour ${hour.toFixed(1)} · night ${p.night.toFixed(2)}${neonOn ? '' : ' · neon off'}`);
   }
 }
-requestAnimationFrame(frame);
+if (measuring) meter({ renderer })!(frame);
+else requestAnimationFrame(frame);
 await load.done();
 
 (globalThis as { __fresnel?: unknown }).__fresnel = {

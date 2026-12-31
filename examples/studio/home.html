@@ -1,8 +1,9 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-opening>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <style>html[data-opening] :is(button, input, select, textarea, [data-tether]) { visibility: hidden !important }</style>
     <link rel="icon" href="data:," />
     <title>Fresnel Studio</title>
     <link rel="stylesheet" href="./home.css" />
@@ -16,7 +17,20 @@
       <input hidden type="file" id="file" accept=".json,application/json" />
     </header>
     <main>
-      <p id="status" role="status"></p>
+      <p id="status" role="status">Opening Studio…</p>
+      <section class="game designers" aria-labelledby="designers-title">
+        <div class="lead">
+          <h2 id="designers-title">Designers</h2>
+          <p>Build a model and save it in a project.</p>
+        </div>
+        <div class="starts">
+          <button data-design="trees">Tree designer</button>
+          <button data-design="building">Building designer</button>
+          <button data-design="vehicle">Vehicle designer</button>
+          <button data-design="animal">Animal designer</button>
+        </div>
+      </section>
+      <nav class="quickTools" aria-label="Editors"></nav>
       <section class="game projects" aria-labelledby="projects-title">
         <div class="lead">
           <h2 id="projects-title">Projects</h2>
@@ -33,7 +47,7 @@
         <div class="lead">
           <h2 id="curbside-title">Curbside</h2>
           <p>Streets, props, activities and spawn points. Start from a world, then drive it.</p>
-          <div class="starts" id="curbside-new"></div>
+          <div class="starts" id="curbside-new"><a class="button" href="./towns.html">Town designer</a></div>
         </div>
         <ul id="curbside-projects"></ul>
       </section>
@@ -51,6 +65,10 @@
       <section aria-labelledby="tools-title">
         <h2 id="tools-title">More editors</h2>
         <div class="tools">
+          <article>
+            <h3><a href="./languages.html">Languages</a></h3>
+            <p>Check translations, compare plural forms and exchange CSV files.</p>
+          </article>
           <article>
             <h3><a href="./director.html">Director</a></h3>
             <p>Curbside missions, cinematics, dialogue and campaigns.</p>
@@ -70,6 +88,18 @@
             <h3><a href="./music.html">Music</a></h3>
             <p>Scores for scenes and Curbside missions.</p>
             <ul id="music-projects"></ul>
+          </article>
+          <article>
+            <h3><a href="./profiler.html">Profiler</a></h3>
+            <p>See where a phone lost time. Add <code>?record=1</code> to a game’s address, record, and open the file here.</p>
+          </article>
+          <article>
+            <h3><a href="./faces.html">Faces</a></h3>
+            <p>Direct a silent performance with expressions, eye movements and a written line.</p>
+          </article>
+          <article>
+            <h3><a href="./rooms.html">Beacon Run</a></h3>
+            <p>Invite a friend on the same Wi-Fi. Steer two boats to the beacon together. Trial.</p>
           </article>
         </div>
       </section>

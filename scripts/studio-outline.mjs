@@ -5,7 +5,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 const [reference, shot, path, ...rect] = process.argv.slice(2);
 const a = jpegjs.decode(readFileSync(reference));
 const b = PNG.sync.read(readFileSync(shot));
-const [x, y, w, h, minX = 0, maxX = a.width] = rect.map(Number);
+const [x, y, w, h, minX = 0, maxX = a.width, minY = 0, maxY = a.height, referenceRed = 210] = rect.map(Number);
 if (![x, y, w, h].every(Number.isFinite) || Math.min(w, h) <= 0)
   throw new RangeError('Expected a positive reference rectangle');
 const left = new PNG({ width: b.width, height: b.height });
@@ -14,18 +14,25 @@ for (let j = 0; j < b.height; j++)
     const sx = Math.floor(x + (i * w) / b.width),
       sy = Math.floor(y + (j * h) / b.height),
       k = 4 * (j * b.width + i);
-    if (sx < minX || sx >= maxX || sx < 0 || sx >= a.width || sy < 0 || sy >= a.height)
+    if (
+      sx < minX ||
+      sx >= maxX ||
+      sx < 0 ||
+      sx >= a.width ||
+      sy < Math.max(minY, 0) ||
+      sy >= Math.min(maxY, a.height)
+    )
       left.data.writeUInt32BE(0xfffaf2ff, k);
     else left.data.writeUInt32BE(a.data.readUInt32BE((sy * a.width + sx) * 4), k);
   }
 // The outline is the edge of the component against the flat background.
-function silhouette(im) {
+function silhouette(im, red = 210) {
   const bits = new Uint8Array(im.width * im.height);
   for (let i = 0; i < bits.length; i++)
-    bits[i] = Number(im.data[i * 4] < 210 || im.data[i * 4 + 1] < 200 || im.data[i * 4 + 2] < 185);
+    bits[i] = Number(im.data[i * 4] < red || im.data[i * 4 + 1] < red - 10 || im.data[i * 4 + 2] < red - 25);
   return bits;
 }
-const src = silhouette(left),
+const src = silhouette(left, referenceRed),
   model = silhouette(b);
 const result = new PNG({ width: b.width * 3, height: b.height });
 function edge(mask, i) {

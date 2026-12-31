@@ -45,6 +45,7 @@ import {
   applyColourSpaceAndWb, buildTaaRejectionView, CinematicDofNode, Fsr1Node, kelvinWhiteBalanceGain, LocalTonemapNode, TaauNode,
 } from './cameraOptics';
 import { dither8Bit } from './dither';
+import { hdrExpandNode, hdrExposureViewNode, hdrGainNode, type PostHdrOptions } from './hdrOutput';
 import type { Fluid3DSystem } from '../water/fluid3d';
 import type { VirtualShadowMap } from '../lighting/virtualShadowMaps';
 import type { OcclusionCuller } from '../core/occlusion';
@@ -149,6 +150,8 @@ export interface PostOutputOptions {
   spareMover?: (object: THREE.Object3D) => boolean;
   /** Triangular-PDF 8-bit dithering after tone mapping/output to remove banding in dark skies (default true, all tiers). */
   skyDither?: boolean;
+  /** Optional HDR headroom transport in alpha (`docs/roadmap/hdr-on-screen.md`). Absent = exact SDR graph. */
+  hdr?: PostHdrOptions | null;
   /**
    * For a lens that is half in the water: a uniform `vec3` (a, b, c), and the picture is under water where
    * `a·u + b·v + c < 0` (`screenUV`, v runs down). `PostFrame.underwater` still says how much. Left out, the whole
@@ -267,7 +270,7 @@ function withoutClear<T>(node: T): T {
 }
 
 /** {@link PostOutputOptions.deferredLight}, drawn at half the picture's size each frame. */
-class HalfResLightNode extends THREE.TempNode {
+class HalfResLightNode extends THREE.Node {
   static get type(): string { return 'HalfResLightNode'; }
   private readonly rt: THREE.RenderTarget;
   private readonly mat = new THREE.NodeMaterial();
@@ -320,7 +323,7 @@ class HalfResLightNode extends THREE.TempNode {
   }
 }
 
-class BilateralAoNode extends THREE.TempNode {
+class BilateralAoNode extends THREE.Node {
   static get type(): string { return 'BilateralAoNode'; }
   private readonly rtH: THREE.RenderTarget;
   private readonly rtV: THREE.RenderTarget;
@@ -447,7 +450,7 @@ class BilateralAoNode extends THREE.TempNode {
  * E9: Half-resolution 8-step screen-space contact shadows toward the sun (isolated RenderTarget pass like GodRaysNode:
  * 4× faster, never re-evaluated by downstream nodes, strictly clamped to [0.58, 1.0], uniform WGSL/GLSL control flow).
  */
-class ContactShadowsNode extends THREE.TempNode {
+class ContactShadowsNode extends THREE.Node {
   static get type(): string { return 'ContactShadowsNode'; }
   private readonly rt: THREE.RenderTarget;
   private readonly mat = new THREE.NodeMaterial();
@@ -552,7 +555,7 @@ class ContactShadowsNode extends THREE.TempNode {
  * Runs at W/2×H/2 (~6.7× fewer depth fetches than 40 full-res steps) and skips GPU execution entirely when
  * the sun is off-screen or below the horizon (`uGodStrength <= 0.001`).
  */
-class GodRaysNode extends THREE.TempNode {
+class GodRaysNode extends THREE.Node {
   static get type(): string { return 'GodRaysNode'; }
   private readonly rt: THREE.RenderTarget;
   private readonly mat = new THREE.NodeMaterial();
@@ -1833,13 +1836,28 @@ export function buildPost(
   }
 
   // ---- tone mapping and the output colour space, then display-space grading, AA, and lens touches.
-  if (!baseDetailView && !cocTilesView && !upscaleAnalysisView && !taaRejectionView) {
+  const hdrOpts = outputOpts.hdr && final && !baseDetailView && !cocTilesView && !upscaleAnalysisView && !taaRejectionView ? outputOpts.hdr : null;
+  let hdrGain: N = null;
+  if (hdrOpts) {
+    if (hdrOpts.view) {
+      color = hdrExposureViewNode(color.rgb, hdrOpts.exposureNoFlash);
+    } else {
+      // Compute log HDR gain OUTSIDE renderOutput (three's RenderOutputNode premultiplies RGB by alpha!).
+      hdrGain = hdrGainNode(color.rgb, hdrOpts.exposureNoFlash, hdrOpts.start, hdrOpts.top);
+      color = vec4(color.rgb, 1.0);
+    }
+  }
+  if (!baseDetailView && !cocTilesView && !upscaleAnalysisView && !taaRejectionView && !hdrOpts?.view) {
     // A game's own tone curve (PostOutputOptions.toneMap) replaces the renderer's; the colour-space transfer stays.
     color = outputOpts.toneMap && final ? renderOutput(outputOpts.toneMap(color), THREE.NoToneMapping) : renderOutput(color);
+    if (hdrGain) {
+      const rgbOut = color.rgb;
+      color = vec4(rgbOut, hdrGain);
+    }
   }
   const grade = GRADES[String(s.grade)] ?? GRADES.off;
   // Apply colour grading & scotopic Purkinje shift inline before AA (0 extra RTT copies!).
-  if ((s.grade !== 'off' || s.nightLook === 'Purkinje') && final) {
+  if ((s.grade !== 'off' || s.nightLook === 'Purkinje') && final && !hdrOpts?.view) {
     const c0 = color;
     const v3 = (a: number[]) => vec3(a[0], a[1], a[2]);
     color = Fn(() => {
@@ -1853,11 +1871,11 @@ export function buildPost(
       const purkWeight = uPurkinje.mul(smoothstep(0.35, 0.9, uUnderNight)).mul(float(1.0).sub(smoothstep(0.18, 0.65, l)));
       const rodCol = vec3(l.mul(0.72), l.mul(0.88), l.mul(1.22));
       c.assign(mix(c, rodCol, purkWeight.mul(0.75)));
-      return vec4(clamp(c, 0, 1) as N, 1);
+      return vec4(clamp(c, 0, 1) as N, hdrGain ? c0.a : float(1.0));
     })();
   }
   // Smooth dark skies & gradients: TPDF IGN 8-bit dithering after output encoding and before 8-bit AA/swapchain write.
-  if (outputOpts.skyDither !== false && final && !baseDetailView && !cocTilesView && !upscaleAnalysisView && !taaRejectionView) {
+  if (outputOpts.skyDither !== false && final && !baseDetailView && !cocTilesView && !upscaleAnalysisView && !taaRejectionView && !hdrOpts?.view) {
     const d0 = color;
     color = vec4(dither8Bit(d0.rgb), d0.a);
   }
@@ -1908,7 +1926,7 @@ export function buildPost(
     const fsrSrc: N = color?.isTextureNode ? color : typeof color?.getTextureNode === 'function' ? color.getTextureNode() : own(convertToTexture(color));
     // 6.17.2: after FXAA / SMAA, no EASU stage (at 1:1 it only re-smooths their edges): RCAS sharpens their output.
     const aaRan = (s.aa === 'FXAA' || s.aa === 'SMAA') && final;
-    fsrNode = own(new Fsr1Node(fsrSrc, uFsrSharp, upscaleAnalysisView, !aaRan));
+    fsrNode = own(new Fsr1Node(fsrSrc, uFsrSharp, upscaleAnalysisView, !aaRan, Boolean(hdrGain)));
     color = fsrNode as N;
   }
 
@@ -1979,6 +1997,11 @@ export function buildPost(
   // ---- Show → history length (needs the half-res + history volumetric light; otherwise the image as it is).
   // (The light itself stays in the graph, at zero weight, or nothing would run its march and history passes.)
   if (s.view === 'history length' && volNode) color = vec4(volNode.historyView().rgb.add((volNode as N).rgb.mul(0)), 1);
+
+  // ---- Optional HDR expansion from SDR rgb + carried alpha gain (`docs/roadmap/hdr-on-screen.md` §4.1).
+  if (hdrOpts && !hdrOpts.view && view !== 'depth' && s.view !== 'history length') {
+    color = hdrExpandNode(color.rgb, color.a, hdrOpts.uK, hdrOpts.uSplit, hdrOpts.uSplitX);
+  }
 
   const pipeline = new THREE.RenderPipeline(renderer, color);
   pipeline.outputColorTransform = false;
@@ -2154,6 +2177,9 @@ export function buildPost(
         movers?.render(renderer, !!runPrePassDepthZero);
         pipeline.render();
       } finally {
+        // Prewarm record frames skip draws, leaving marchRT/histRTs zero-initialized (opaque black).
+        // Reset cloud history so the first live frame seeds cleanly from the marched rays.
+        if (warming.on) cloudsNode?.reset();
         if (taauNode) {
           camera.projectionMatrix.elements[8] = savedM8;
           camera.projectionMatrix.elements[9] = savedM9;

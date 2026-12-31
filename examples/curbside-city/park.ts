@@ -268,7 +268,7 @@ function falls(lift: WorldLift): THREE.Mesh {
     const spread = 1 + Math.max(0, t) * 0.06;
     return [x + dx * out + dz * u * spread, y + Math.cos((u / wide) * Math.PI) * 0.5, z + dz * out - dx * u * spread];
   }, (px, pz) => lift.height(px, pz));
-  const m = new THREE.MeshStandardNodeMaterial({ transparent: true, depthWrite: false, roughness: 0.55, side: THREE.DoubleSide });
+  const m = new THREE.MeshStandardNodeMaterial({ transparent: true, depthWrite: false, roughness: 0.55, side: THREE.DoubleSide, forceSinglePass: true });
   m.name = 'northpass-falls';
   const t = uv().y.mul(drop + 1.6).sub(1.6), across = uv().x.mul(wide), when = uTime.sub(t);
   // Noise by when the water left the lip: it holds together, and stretches as it speeds up.
@@ -276,12 +276,13 @@ function falls(lift: WorldLift): THREE.Mesh {
   const side = smoothstep(0, 0.18, uv().x).mul(smoothstep(1, 0.82, uv().x)), late = smoothstep(0, drop, t);
   const lipFoam = float(1).sub(smoothstep(-0.6, 0.6, t)).mul(smoothstep(-1.6, -0.5, t));
   m.colorNode = Fn(() => {
-    const body = mix(srgb(0.42, 0.62, 0.66), srgb(0.95, 0.98, 1), clamp(smoothstep(0.3, 0.62, threads).add(lipFoam.mul(0.55)), 0, 1));
+    const foam = clamp(smoothstep(0.48, 0.78, threads).add(lipFoam.mul(0.38)), 0, 1);
+    const body = mix(srgb(0.18, 0.36, 0.42), srgb(0.84, 0.90, 0.94), foam);
     const torn = smoothstep(late.mul(0.32).add(0.16), late.mul(0.2).add(0.54), threads.add(side.mul(0.24)).sub(0.08));
-    const a = max(torn.mul(side).mul(0.95), lipFoam.mul(side).mul(0.75));
-    return vec4(body.mul(ubCloudShade(positionWorld.xz)), max(a, smoothstep(-0.2, -1.4, t).mul(side).mul(0.45)));
+    const a = max(torn.mul(side).mul(0.92), lipFoam.mul(side).mul(0.68));
+    return vec4(body.mul(ubCloudShade(positionWorld.xz)), max(a, smoothstep(-0.2, -1.4, t).mul(side).mul(0.42)));
   })();
-  m.emissiveNode = worldLight.skyTint.mul(0.16).mul(float(1).sub(worldLight.night.mul(0.75)));
+  m.emissiveNode = worldLight.skyTint.mul(0.05).mul(float(1).sub(worldLight.night.mul(0.75)));
   const mesh = new THREE.Mesh(geo, m);
   mesh.name = 'northpass-falls';
   mesh.renderOrder = 3;
@@ -313,7 +314,7 @@ function vapour(lift: WorldLift, phone: boolean): THREE.Mesh {
   g.setAttribute('aPuff', new THREE.InstancedBufferAttribute(new Float32Array(puffs.flatMap((p) => [p[0], p[1], p[2], p[3]])), 4));
   g.setAttribute('aGo', new THREE.InstancedBufferAttribute(new Float32Array(puffs.flatMap((p) => [p[4], p[5], p[6], p[7] * (p[8] ? -1 : 1)])), 4));
   g.instanceCount = puffs.length;
-  const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide });
+  const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true });
   m.name = 'northpass-vapour';
   m.userData.unlifted = true;
   const at: N = attribute('aPuff', 'vec4'), go: N = attribute('aGo', 'vec4');
@@ -391,7 +392,7 @@ function shafts(count: number, map: CityMapFile, lift: WorldLift): THREE.Mesh | 
   g.attributes.uv = quad.attributes.uv;
   g.setAttribute('aShaft', new THREE.InstancedBufferAttribute(new Float32Array(at), 4));
   g.instanceCount = count;
-  const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, fog: false });
+  const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, blending: THREE.AdditiveBlending, fog: false });
   m.name = 'northpass-shafts';
   m.userData.unlifted = true;
   const s: N = attribute('aShaft', 'vec4'), sun = islandEnv.sunDir;

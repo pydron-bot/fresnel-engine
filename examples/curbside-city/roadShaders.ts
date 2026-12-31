@@ -25,6 +25,8 @@ export const BOOKS: readonly string[] = ['phone'];
 const TOGETHER = 6;
 /** Nobody has touched anything for this long, ms... */
 const QUIET_MS = 1500;
+/** ...at the title for longer: whoever wants to play taps soon, and a compile would keep that tap waiting. */
+const QUIET_TITLE_MS = 4000;
 /** ...and between two compiles the page answers for this long, ms. */
 const REST_MS = 400;
 /** Of this town's own pages at least this share must have been asked for by the town: else the book is an old one. */
@@ -51,12 +53,24 @@ export interface RoadShadersDeps {
   later(fn: () => void, ms: number): void;
 }
 
+export interface RoadShadersBeginOptions {
+  /** Small non-overlapping batches (phones / `holdBehind`), waiting for each batch and respecting {@link RoadShaders.hold}. */
+  readonly paced?: boolean;
+  /** Pipelines compiled at once per batch (defaults to `1` when `paced`, else `TOGETHER`). */
+  readonly batchSize?: number;
+  /** Optional wait for queued GPU work before starting each paced batch. */
+  readonly waitGpu?: () => Promise<void>;
+}
+
 export class RoadShaders {
   private book: Promise<ShaderBook | null> | null = null;
   private ahead: ShaderAhead | null = null;
   private loading = true;
   private touched = 0;
   private own = 0;
+  private holds = 0;
+  private inFlight: Promise<unknown> | null = null;
+  private wakeWaiters: (() => void)[] = [];
   /** For the session report and the probes. */
   readonly told = { loading: 0, idle: 0, level: '', fits: 1, near: -1, left: -1 };
 
@@ -68,14 +82,69 @@ export class RoadShaders {
     this.book ??= this.d.fetch(`shaders/${tier}.json`).catch(() => null);
   }
 
+  /** Pause new shader-book compiles and wait for any in-flight batch (or idle compile) to settle. */
+  async hold(): Promise<void> {
+    this.holds++;
+    while (this.inFlight) {
+      await this.inFlight;
+    }
+  }
+
+  /** Resume shader-book compiles after a matching {@link hold}. */
+  release(): void {
+    if (this.holds > 0) this.holds--;
+    if (this.holds === 0 && this.wakeWaiters.length) {
+      const waiters = this.wakeWaiters.splice(0);
+      for (const w of waiters) w();
+    }
+  }
+
+  private waitUnhold(): Promise<void> {
+    if (this.holds === 0 || !this.loading) return Promise.resolve();
+    return new Promise<void>((resolve) => {
+      this.wakeWaiters.push(resolve);
+    });
+  }
+
   /** There is a GPU: what the first road adds, this town's shaders, and while it goes on loading its other neighbours'. */
-  async begin(renderer: THREE.WebGPURenderer, map: string): Promise<void> {
+  async begin(renderer: THREE.WebGPURenderer, map: string, opts?: RoadShadersBeginOptions): Promise<void> {
     const book = await this.book;
     if (!book || !(map in book.levels)) return;
     const ahead = (this.ahead = ShaderAhead.of(renderer, book));
     if (!ahead) return;
     this.told.level = map;
     const first = firstRoad(map), near = nearestFirst(map).slice(0, 1 + linksOf(map as WorldId).length);
+    if (opts?.paced) {
+      const batchSize = Math.max(1, opts.batchSize ?? 1);
+      while (this.loading) {
+        if (this.holds > 0) {
+          await this.waitUnhold();
+          continue;
+        }
+        if (opts.waitGpu) {
+          await opts.waitGpu();
+          if (!this.loading || this.holds > 0) continue;
+        }
+        const batch: Promise<void>[] = [];
+        let ownInBatch = 0;
+        for (let i = 0; i < batchSize && this.loading; i++) {
+          const road = first ? ahead.next([first], map) : null;
+          const own = road ? null : ahead.next([map]);
+          const p = road ?? own ?? ahead.next(near);
+          if (!p) break;
+          if (own) ownInBatch++;
+          batch.push(p);
+        }
+        if (!batch.length) break;
+        const settled = Promise.all(batch).then(() => undefined);
+        this.inFlight = settled;
+        await settled;
+        if (this.inFlight === settled) this.inFlight = null;
+        this.own += ownInBatch;
+      }
+      this.told.loading = ahead.made;
+      return;
+    }
     const row = async (): Promise<void> => {
       while (this.loading) {
         const road = first ? ahead.next([first], map) : null, own = road ? null : ahead.next([map]), p = road ?? own ?? ahead.next(near);
@@ -84,13 +153,20 @@ export class RoadShaders {
         if (own) this.own++;
       }
     };
-    await Promise.all(Array.from({ length: TOGETHER }, row));
+    const all = Promise.all(Array.from({ length: opts?.batchSize ?? TOGETHER }, row)).then(() => undefined);
+    this.inFlight = all;
+    await all;
+    if (this.inFlight === all) this.inFlight = null;
     this.told.loading = ahead.made;
   }
 
   /** The town is about to be shown: nothing more is begun until {@link idle} finds a moment. */
   loaded(): void {
     this.loading = false;
+    if (this.wakeWaiters.length) {
+      const waiters = this.wakeWaiters.splice(0);
+      for (const w of waiters) w();
+    }
   }
 
   /** Somebody touched something. */
@@ -98,8 +174,9 @@ export class RoadShaders {
     this.touched = this.d.now();
   }
 
-  /** From here on, whenever nothing moves (`still`) in the town they are in (`map`). */
-  idle(map: () => string | null, still: () => boolean): void {
+  /** From here on, whenever nothing moves (`still`) in the town they are in (`map`), also at the title (`title`). */
+  idle(map: () => string | null, still: () => boolean, title: () => boolean = () => false): void {
+    this.touched = this.d.now();
     this.loaded();
     const { ahead } = this;
     if (!ahead) return;
@@ -112,13 +189,16 @@ export class RoadShaders {
     const look = async (): Promise<void> => {
       const at = map();
       if (!this.ahead) return;
-      if (at && still() && this.d.now() - this.touched >= QUIET_MS) {
+      if (at && this.holds === 0 && still() && this.d.now() - this.touched >= (title() ? QUIET_TITLE_MS : QUIET_MS)) {
         const p = ahead.next(nearestFirst(at));
         if (!p) {
           this.count(ahead, at);
           return this.close();
         }
-        await p;
+        const settled = p.then(() => undefined);
+        this.inFlight = settled;
+        await settled;
+        if (this.inFlight === settled) this.inFlight = null;
         this.told.idle++;
         this.count(ahead, at);
       }

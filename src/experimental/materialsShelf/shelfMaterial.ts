@@ -12,6 +12,7 @@
  *   - Kaplanyan curvature specular AA (`specularAaRoughness`) + footprint roughness floor.
  *   - Pre-wired `shelfSss` (`vec3` mean free path in mm per RGB channel) ready for Job 139 subsurface scattering.
  */
+import { copyRecipe, paint, physicalFinish, turn, type PictureSurface } from './pictureNodes';
 import * as THREE from 'three/webgpu';
 import {
   abs, cameraPosition, clamp, cos, cross, dFdx, dFdy, dot, float, floor, fract, fwidth, length,
@@ -30,11 +31,20 @@ import {
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
 
+/** Linear channels, sampled before the shared weather pass. */
+export interface ShelfSample {
+  col: N;
+  rough: N;
+  metal: N;
+  height: N;
+}
 export interface ShelfMaterialOptions {
+  compose?: (sample: ShelfSample) => ShelfSample;
   /** Initial weathering layers (`wear`, `dust`, `wetness`, `frost`). */
   layers?: Partial<MaterialLayerSettings>;
   /** Opt in to physical screen-space transmission copy pass on glass (heavier on mobile; off by default). */
   enableTransmission?: boolean;
+  picture?: PictureSurface;
 }
 
 export interface ShelfMaterialInstance {
@@ -114,26 +124,32 @@ export function createShelfMaterial(
   recipeOrId: MaterialRecipe | string,
   optsOrLayers: ShelfMaterialOptions | Partial<MaterialLayerSettings> = {},
 ): ShelfMaterialInstance {
-  const recipe = typeof recipeOrId === 'string' ? getMaterialRecipe(recipeOrId) : recipeOrId;
-  const isOpts = 'layers' in optsOrLayers || 'enableTransmission' in optsOrLayers;
+  const source = typeof recipeOrId === 'string' ? getMaterialRecipe(recipeOrId) : recipeOrId;
+  const isOpts = 'compose' in optsOrLayers || 'picture' in optsOrLayers || 'layers' in optsOrLayers || 'enableTransmission' in optsOrLayers;
   const opts: ShelfMaterialOptions = isOpts ? (optsOrLayers as ShelfMaterialOptions) : { layers: optsOrLayers as Partial<MaterialLayerSettings> };
+  const picture = opts.picture;
+  const recipe = picture ? copyRecipe(source, picture.finish) : source;
   const layers = { ...DEFAULT_LAYER_SETTINGS, ...(opts.layers ?? {}) };
-  const useTx = Boolean(opts.enableTransmission && recipe.family === 'glass');
+  const useTx = picture ? recipe.transmission > 0 : Boolean(opts.enableTransmission && recipe.family === 'glass');
   const family = recipe.family;
   const baseGlassOpacity = recipe.id === 'soap_film' ? 0.36 : recipe.id === 'glass_tinted' ? 0.62 : recipe.id === 'glass_frosted' ? 0.72 : 0.38;
 
-  const isPhys = family === 'metal' || family === 'paint' || family === 'glass' || family === 'plastic' || family === 'living';
+  const isPhys = picture ? physicalFinish(recipe, picture.finish) : family === 'metal' || family === 'paint' || family === 'glass' || family === 'plastic' || family === 'living';
   const doubleSided = family === 'glass' || family === 'fabric' || family === 'living';
   const mat = isPhys
     ? new THREE.MeshPhysicalNodeMaterial({
-        clearcoat: recipe.clearcoat > 0 ? recipe.clearcoat : 0.01,
+        clearcoat: picture ? recipe.clearcoat : recipe.clearcoat > 0 ? recipe.clearcoat : 0.01,
         clearcoatRoughness: recipe.clearcoatRoughness,
         ior: recipe.ior,
         transmission: useTx ? recipe.transmission : 0,
-        thickness: useTx ? 0.16 : 0,
-        transparent: family === 'glass' && !useTx,
-        opacity: family === 'glass' ? baseGlassOpacity : 1.0,
-        depthWrite: family !== 'glass' || useTx,
+        thickness: useTx ? (picture?.finish.thickness ?? 0.16) : 0,
+        ...(picture ? {
+          sheen: recipe.sheen, sheenColor: 0xffffff, iridescence: recipe.iridescence,
+          anisotropy: picture.finish.anisotropy ?? 0,
+        } : {}),
+        transparent: !picture && family === 'glass' && !useTx,
+        opacity: !picture && family === 'glass' ? baseGlassOpacity : 1.0,
+        depthWrite: !!picture || family !== 'glass' || useTx,
         side: doubleSided ? THREE.DoubleSide : THREE.FrontSide,
       })
     : new THREE.MeshStandardNodeMaterial({
@@ -167,7 +183,7 @@ export function createShelfMaterial(
   const uWet: N = lyr.z;
   const uFrost: N = lyr.w;
 
-  const p = metricCoord(uTile, uScale);
+  const p = turn(metricCoord(uTile, uScale), picture?.finish.rotation);
   const macroFade = nyquistFade(p, 2.2);
   const midFade = nyquistFade(p, 4.5);
   const fineFade = nyquistFade(p, 9.5);
@@ -189,7 +205,10 @@ export function createShelfMaterial(
 
   const vSel = (k: number): N => float(1.0).sub(smoothstep(0.0, 0.45, abs(uVar.sub(k))));
 
-  if (family === 'metal') {
+  if (picture?.finish.plain) {
+    // A plain set supplies its own relief instead of the family's pattern.
+    height = float(0);
+  } else if (family === 'metal') {
     const brush = fbm2(vec2(p.x.mul(1.5), p.y.mul(34.0)));
     const streakFine = sin(p.y.mul(72.0).add(brush.mul(5.0))).mul(0.5).add(0.5);
     const oxide = smoothstep(0.36, 0.66, fbm2(p.mul(2.1)));
@@ -403,6 +422,11 @@ export function createShelfMaterial(
     col = col.add(mfpNorm.mul(vec3(0.16, 0.14, 0.12)).mul(fres.mul(0.45).add(0.08)));
   }
 
+  const painted = picture && paint(picture, mat, metricCoord(uTile, float(1)), uTile, col, rough, metal, height);
+  if (painted) ({ col, rough, metal, height } = painted);
+
+  if (opts.compose) ({ col, rough, metal, height } = opts.compose({ col, rough, metal, height }));
+
   // ---- Universal weathering layers: WEAR, DUST, WETNESS, FROST ----
   const wearMask = smoothstep(0.26, 0.66, macroN.mul(0.62).add(fres.mul(0.64))).mul(uWear);
   col = mix(col, mix(uAccent, vec3(0.62, 0.59, 0.54), 0.36), wearMask.mul(0.72));
@@ -437,11 +461,12 @@ export function createShelfMaterial(
   mat.colorNode = col;
   mat.roughnessNode = aaRough;
   mat.metalnessNode = clamp(metal, 0.0, 1.0);
-  mat.normalNode = surfaceGradientNormalNode(height, uRelief.mul(midFade));
-  if (family === 'glass' && !useTx) {
+  const baseNormal = surfaceGradientNormalNode(height, uRelief.mul(midFade));
+  mat.normalNode = painted ? painted.perturb(baseNormal) : baseNormal;
+  if (!picture && family === 'glass' && !useTx) {
     mat.opacityNode = clamp(uGlassOp.add(pow(max(float(1.0).sub(ndv), float(0.0001)), 3.0).mul(0.62)).add(uFrost.mul(0.35)), 0.14, 0.96);
   }
-  if (isPhys) {
+  if (isPhys && (!picture || recipe.clearcoat > 0)) {
     const pm = mat as THREE.MeshPhysicalNodeMaterial;
     pm.clearcoatNode = clamp(uClear.add(uWet.mul(0.90)).add(uFrost.mul(0.22)), 0.0, 1.0) as never;
     pm.clearcoatRoughnessNode = mix(uClearR, float(0.04), uWet) as never;

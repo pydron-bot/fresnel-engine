@@ -4,6 +4,15 @@ Look up what you want to change in [Curbside](#curbside), the driving game, in [
 
 [Studio](../../examples/studio/home.html) runs in your browser and keeps your work there, on that device. **Export** saves a file you can take elsewhere. Nothing you do in Studio changes the published games: for that, a file has to go into the repository.
 
+## Try a change here
+
+These small examples run on this site and leave your project alone.
+
+- Combine [a timer and a gate](bell-gate.md), [blend two animations](blend-walk.md) or [time a line of speech](mouth-cues.md).
+- [Give a menu a way back](route-screen.md) and [translate a trip count](trip-count.md).
+- [Connect towns in one game](link-towns.md), [layer rust over paint](paint-rust.md) or [age a house](age-a-house.md).
+- [Find a stall in a recording](read-stalls.md).
+
 ## Curbside
 
 These are in [Curbside's map editor](../../examples/studio/curbside.html). You can test drive every change, export the town, and [put it in the game](../games/change-a-town.md).

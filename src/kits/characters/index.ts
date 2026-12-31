@@ -384,5 +384,6 @@ export { AnimPhysics, HUMANOID_BODY, humanoidRetarget, humanoidSkeleton, type An
 // Faces that move (docs/roadmap/faces.md)
 export { LivelyFace, LivelyFaces, someFace, uGlint as livelyFaceGlint, type FaceLook } from '../../assets/livelyFaces';
 export { FaceMotion, FACE_MOODS, type FaceMood, type FaceTarget } from '../../assets/humanoid/faceMotion';
+export { compileFaceTake, checkFaceTake, type FaceTake, type MouthCue } from './faceTake';
 export { dropHeadParts, FACE_SHAPES, type FaceShape } from '../../assets/humanoid/face';
 export { HAIR_STYLES, type HairStyle } from '../../assets/humanoid/hair';

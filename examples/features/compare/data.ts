@@ -1,0 +1,229 @@
+export const levels = ['phone', 'low', 'medium', 'high', 'ultra'] as const;
+export type Tier = (typeof levels)[number];
+export const metrics = ['gpu', 'cpu', 'draws', 'triangles', 'memory', 'shaders', 'compile'] as const;
+export type Metric = (typeof metrics)[number];
+export const captions: Record<Metric, string> = {
+  gpu: 'GPU ms',
+  cpu: 'CPU ms',
+  draws: 'Draws',
+  triangles: 'Triangles',
+  memory: 'MiB',
+  shaders: 'Shaders',
+  compile: 'Compile ms',
+};
+export type Reading = Partial<Record<Metric, number>> & {
+  backend?: string;
+  frames?: number;
+  notes?: string[];
+  resolution?: string;
+  picture?: string;
+  software?: boolean;
+  same?: string;
+  error?: string;
+};
+export type Pair = { on?: Reading; off?: Reading };
+export interface Report {
+  device: string;
+  date: string;
+  version: string;
+  size: string;
+  rows: Partial<Record<Tier, Pair>>;
+}
+export type Index = Record<string, Report['rows']>;
+export function cost(p: Pair | undefined, key: Metric, share: boolean) {
+  const v = p?.on?.[key],
+    b = p?.off?.[key];
+  if (v === undefined || !Number.isFinite(v)) return;
+  if (!share) return v;
+  if (
+    b === undefined ||
+    !Number.isFinite(b) ||
+    p?.on?.backend !== p?.off?.backend ||
+    p?.on?.resolution !== p?.off?.resolution
+  )
+    return;
+  return v - b;
+}
+export function burden(p?: Pair) {
+  const gpu = cost(p, 'gpu', true),
+    cpu = cost(p, 'cpu', true);
+  if (gpu === undefined && cpu === undefined) return '';
+  const t = Math.max(gpu ?? 0, cpu ?? 0);
+  return (
+    (t < 1 ? 'Light' : t < 4 ? 'Medium' : 'Heavy') +
+    (gpu === undefined ? ' (CPU)' : cpu === undefined ? ' (GPU)' : '')
+  );
+}
+export const label = (n?: number) =>
+  n === undefined ? '' : Number(n.toFixed(2)).toLocaleString('en-US', { maximumFractionDigits: 2 });
+export function sortCost(a: number | undefined, b: number | undefined, ascending: boolean) {
+  if (a === undefined || b === undefined) return +(a === undefined) - +(b === undefined);
+  return ascending ? a - b : b - a;
+}
+export function flags(samples: number[], hidden: boolean) {
+  const notes: string[] = [];
+  if (hidden) notes.push('Tab hidden during test');
+  const n = Math.floor(samples.length / 3);
+  if (n >= 3) {
+    const median = (a: number[]) => a.sort((a, b) => a - b)[Math.floor(a.length / 2)];
+    if (median(samples.slice(-n)) > 1.35 * median(samples.slice(0, n)))
+      notes.push('Sustained slowdown · possible throttling');
+  }
+  return notes;
+}
+// Each baseline belongs to a particular tier. "Off" is never a single global baseline.
+export const offSwitch: Record<string, string> = {
+  'open-water': 'water=plain',
+  grass: 'grass=0',
+  fur: 'coatOn=0',
+  'fire-volume': 'auto=none',
+  'clustered-lighting': 'lightsOn=0',
+  explosions: 'auto=reset',
+  'colour-grade': 'split=1&neon=0&bloom=0',
+  'night-streets': 'streaks=0&steam=0',
+  'post-optics': 'ssr=0&rays=0&vol=0&dof=0&lens=0&bloomOn=0&flares=0',
+  'foliage-wind': 'anim=0',
+  fracture: 'break=0',
+  'shadows-gi': 'gi=off&shadows=off',
+  'baked-light': 'baked=off',
+  'evening-street': 'look=clean',
+  subsurface: 'sss=off',
+  faces: 'sss=off',
+  'living-sound': 'after=0',
+  'listening-mix': 'after=0',
+  'street-minds': 'after=0',
+  'dense-scenery': 'mode=regular',
+  'rt-trial': 'mode=painted',
+  'deep-surfaces': 'mode=flat',
+  'film-camera': 'mode=plain',
+  glass: 'optical=0',
+  'live-light': 'mode=off',
+  'many-shadows': 'shadows=0',
+  portals: 'live=0',
+  weathering: 'age=0',
+};
+// Scene query, fixed step to photograph, and the cue shown beside the divider.
+export const shots: Record<string, [string, number, string]> = {
+  'active-ragdoll': ['auto=blast', 16, 'Watch the shoulders after the blast.'],
+  animals: ['mode=lineup', 6, 'Compare the outlines of the animals.'],
+  animation: ['', 12, 'Look at the shadow on the pavement by the rear wheel.'],
+  'baked-light': ['time=dusk&view=garage&freeze=1', 5, 'Compare the indirect light under the car at dusk.'],
+  buildings: ['evening=1', 6, 'Check the roofline and windows.'],
+  cloth: ['', 14, 'Follow the folds as the fabric settles.'],
+  'clustered-lighting': ['', 6, 'Compare the overlapping pools of light.'],
+  'colour-grade': ['split=0', 6, 'Look at the dark tones and bright edges.'],
+  'deep-surfaces': ['', 6, 'Compare the cobbles in front of the brick wall. Phone shades them and higher settings add relief.'],
+  'dense-scenery': ['', 6, 'Compare silhouette detail and cluster culling against the regular baseline.'],
+  drawings: ['preset=all', 6, 'Look at the edges of the strokes.'],
+  'dream-passage': ['p=0.44', 6, 'Look at the edges of the little paper peaks in the opening.'],
+  'effects-system': ['mode=grid', 14, 'Compare the particle shapes across the grid.'],
+  'evening-street': ['look=warm&age=28', 7, 'Compare the street finish and reflected highlights.'],
+  explosions: ['auto=car', 15, 'Compare the fireball, debris and haze.'],
+  faces: ['view=face', 6, 'Look for soft light around the ears.'],
+  'film-camera': ['split=0', 6, 'Compare the opening shot with Off for the plain chase camera behind the car.'],
+  'fire-volume': ['', 24, 'Look inside the plume.'],
+  flocks: ['scene=lake&warm=12', 6, 'Compare the density of the flock.'],
+  'foliage-wind': ['', 10, 'Compare the crowns against the sky.'],
+  fracture: ['break=1', 16, 'Compare the falling pieces after the cut.'],
+  fur: ['', 6, 'Look along the edge of the coat.'],
+  furnishings: ['mode=rooms', 5, 'Compare the small fittings.'],
+  glass: ['scene=bar', 6, 'Follow the bar lights through the bottles and prism. Try Off for flat glass.'],
+  grass: ['', 6, 'Compare the near blades and the distant ground.'],
+  'ground-tracks': ['', 18, 'Follow the tracks behind the wheels.'],
+  'hyper-foliage': ['scene=tropical&atmo=golden', 6, 'Compare the canopy and ground cover.'],
+  'lens-light': ['moment=sunset', 8, 'Look around the sun at the edge of the frame.'],
+  liquids: ['tilt=15&drop=duck', 12, 'Follow the duck over the edge of the cascade.'],
+  materials: ['light=rain&wetness=0.75', 6, 'Look at highlights in the wet finish.'],
+  'night-streets': ['', 8, 'Check the lamps and their streaks.'],
+  'open-water': ['', 6, 'Compare wave crests at the horizon.'],
+  paper: ['phase=0.62', 6, 'Look at the edges of the fold.'],
+  physics: ['at=sensor', 15, 'Compare the edges of the shadows cast by the poles.'],
+  planet: ['', 8, 'Check the surface toward the horizon.'],
+  portals: ['view=door', 6, 'Look through the snowy doorway at the beach umbrella. Choose Off for static panels.'],
+  'post-optics': ['', 8, 'Compare the highlights and out-of-focus detail.'],
+  rewind: ['at=1.78', 6, 'Compare the cars just after impact.'],
+  roadmap: ['', 14, 'Follow the fragments as the scout starts across the gap.'],
+  rooms: ['', 6, 'The walk starts inside the diner.'],
+  ropes: ['', 14, 'Look at the curves between anchors.'],
+  'rt-trial': ['cam=hero&freeze=1', 6, 'Compare wet street reflections and soft shadows on Ultra WebGPU.'],
+  scans: ['reveal=1', 8, 'Compare the density of the reconstructed scene.'],
+  'shadows-gi': ['', 9, 'Check contact shadows and bounced light.'],
+  'sky-day-night': ['', 6, 'Check the clouds and distant haze.'],
+  'sound-space': ['', 6, 'This view shows the source positions. Listen on the page to compare the sound.'],
+  'street-minds': ['', 9, 'Watch the market crowd. Try the horn in the live lab to see who notices.'],
+  'world-roads': ['s=40', 5, 'Look down the first stretch of the road from Port Sterling.'],
+  'living-sound': ['hour=7&go=0', 6, 'Only the display is measured. Listen at dawn in the live lab.'],
+  'listening-mix': ['', 6, 'Only the display is measured. Try the mix in the live lab.'],
+  'live-light': ['scene=street', 6, 'On High, look above the coffee sign. Phone uses direct light on both sides.'],
+  'many-shadows': ['', 6, 'Check the pool of light around the car near the crossing. Off removes the local shadows.'],
+  'room-sound': ['', 6, 'Only the display is measured. Listen to the same sound in each room.'],
+  'material-sound': ['', 6, 'Only the display is measured. Strike different surfaces in the live lab.'],
+  'sound-studio': ['', 5, 'The mixer is silent until you press Play. This test times the display only.'],
+  storm: ['intensity=1', 10, 'Compare the funnel against the cloud base.'],
+  subsurface: ['', 6, 'Compare the glow where the material is thin.'],
+  terrain: ['', 7, 'Check the ground texture in the distance.'],
+  towns: ['view=main', 4, 'Look down Main Street from the same junction.'],
+  'tree-designer': ['forest=200', 6, 'Compare gaps in the leaves.'],
+  vehicles: ['kind=crossover', 5, 'The vehicle lab sets mesh detail separately. Check the panel edges.'],
+  'water-interaction': [
+    'extra=21&orbit=1.7',
+    27,
+    'Look for the wake beside the blue ball. The simulation follows the nearest 4, 6, 10, 16 or 24 bodies as the tier rises.',
+  ],
+  'weather-wet-streets': ['', 9, 'Look at reflections on the street.'],
+  weathering: ['split=0&age=65', 6, 'Compare the bricks and the red car at 65 years with Off at year zero.'],
+};
+export function runQuery(slug: string, tier: string, off: boolean, mode: 'photo' | 'test') {
+  const q = new URLSearchParams(shots[slug]?.[0]);
+  if (off) new URLSearchParams(offSwitch[slug]).forEach((v, k) => q.set(k, v));
+  if (slug === 'storm' || slug === 'furnishings')
+    q.set('phone', tier === 'phone' || tier === 'low' ? '1' : '0');
+  q.set('tier', tier);
+  q.set('qualityRun', mode);
+  q.set('seed', '17');
+  return q;
+}
+
+export const bases = ['feature share', 'whole page', 'off baseline'] as const;
+export type Basis = (typeof bases)[number];
+export function valueFor(pair: Pair | undefined, metric: Metric, basis: Basis) {
+  return cost(basis === 'off baseline' ? { on: pair?.off } : pair, metric, basis === 'feature share');
+}
+export function columns(rows: Report['rows'], basis: Basis) {
+  return metrics.filter((key) => levels.some((tier) => valueFor(rows[tier], key, basis) !== undefined));
+}
+export function hasPictures(rows?: Report['rows']) {
+  return levels.filter((t) => rows?.[t]?.on?.picture).length >= 2;
+}
+
+/** Neighbour comparisons only. Small steps can still add up across several levels. */
+export function similarSteps(rows: Report['rows']) {
+  return levels.every((tier, i) => {
+    const reading = rows[tier]?.on;
+    return !!reading?.picture && (!i || reading.same === levels[i - 1]);
+  });
+}
+
+// Points of interest on the 480 × 270 framing grid. Preserve the full photograph
+// for zooming out and compare the same area that the visitor sees first.
+const details: Partial<Record<string, [number, number]>> = {
+  'dream-passage': [290, 159],
+  liquids: [225, 122],
+  'water-interaction': [318, 206],
+};
+export function detailRect(slug: string, width: number, height: number) {
+  const point = details[slug];
+  if (!point) return;
+  const w = width / 4,
+    h = height / 4;
+  const x = Math.min(width - w, Math.max(0, (width * point[0]) / 480 - w / 2));
+  const y = Math.min(height - h, Math.max(0, (height * point[1]) / 270 - h / 2));
+  return { x, y, w, h };
+}
+export function rightTier(rows: Report['rows']): Tier {
+  return rows.ultra?.on?.picture &&
+    !rows.ultra.on.same &&
+    levels.slice(1, 4).every((t, i) => rows[t]?.on?.same === levels[i])
+    ? 'ultra'
+    : 'high';
+}

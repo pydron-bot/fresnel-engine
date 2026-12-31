@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <link rel="icon" href="data:," />
+    <title>Beacon Run · Fresnel Studio</title>
+    <link rel="stylesheet" href="./rooms.css" />
+  </head>
+  <body>
+    <main>
+      <nav>
+        <a href="./home.html">‹ &nbsp; Studio</a><span>Wi-Fi play &nbsp; / &nbsp; Trial</span
+        ><button id="leave" hidden>Leave</button>
+      </nav>
+      <section class="game">
+        <header>
+          <h1>Beacon Run</h1>
+          <span id="count">Solo</span>
+        </header>
+        <canvas
+          id="arena"
+          width="720"
+          height="432"
+          tabindex="0"
+          aria-label="Move your boat by tapping the water or using the arrow keys"
+        ></canvas>
+        <p id="how">Tap the water to steer. Meet your friend inside the glowing ring.</p>
+      </section>
+      <section class="panel">
+        <h2 id="heading">Play together</h2>
+        <p id="status" role="status">
+          Use the same Wi-Fi. One of you starts a room and sends the other a link.
+        </p>
+        <div id="start">
+          <button class="primary" id="invite">Invite</button>
+          <button id="paste">I have a link</button>
+        </div>
+        <button id="join" class="primary" hidden>Join</button>
+        <div id="out" hidden>
+          <div class="row">
+            <button class="primary" id="share">Share</button><button id="copy">Copy link</button
+            ><button id="scan">Show QR</button>
+          </div>
+          <img id="qr" alt="Scan with the other phone's camera" hidden />
+          <textarea id="link" rows="2" readonly aria-label="Link to share" hidden></textarea>
+        </div>
+        <form id="entry" hidden>
+          <label for="incoming">Paste a link</label>
+          <div class="row">
+            <input
+              id="incoming"
+              type="text"
+              spellcheck="false"
+              autocomplete="off"
+              autocapitalize="off"
+              required
+              maxlength="65536"
+            />
+            <button type="submit" id="apply">Open</button>
+          </div>
+        </form>
+        <p role="alert" id="error"></p>
+        <p id="hint">No account or game server. Only share links with your playing partner.</p>
+      </section>
+    </main>
+    <script type="module" src="./rooms.ts"></script>
+  </body>
+</html>

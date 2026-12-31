@@ -60,7 +60,18 @@
       border-radius: 999px; padding: 9px 18px; font-size: 13px; font-weight: 600;
       color: #f8fafc; z-index: 25; pointer-events: none; display: none;
     }
-    .touch #prompt { padding: 14px 20px; }
+    .touch #prompt,
+    body:has(#drive-touch) #prompt {
+      top: calc(96px + env(safe-area-inset-top)) !important;
+      bottom: auto !important;
+      right: calc(10px + env(safe-area-inset-right)) !important;
+      left: auto !important;
+      transform: none !important;
+      max-width: min(300px, calc(100vw - 24px)) !important;
+      padding: 8px 12px;
+      font-size: 12px;
+      text-align: right !important;
+    }
     #fillBtn {
       position: fixed; z-index: 26; left: 50%; top: calc(46% - 66px); transform: translateX(-50%); min-width: 130px; height: 54px;
       border-radius: 999px; font-size: 16px; font-weight: 700; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
@@ -70,6 +81,14 @@
       position: fixed; inset: 0; background: #02030a; display: flex; align-items: center; justify-content: center;
       color: #cbd5e1; font-size: 14px; z-index: 50; letter-spacing: 0.04em; text-align: center; padding: 24px;
     }
+    #loading strong { font-size: 22px; letter-spacing: 0.22em; color: #f8fafc; }
+    #loading.done { opacity: 0; pointer-events: none; transition: opacity 0.35s 0.08s; }
+    #loadBar { width: min(320px, 72vw); height: 6px; margin: 22px auto 12px; border-radius: 999px; overflow: hidden; background: rgba(148, 163, 184, 0.22); }
+    #loadFill { display: block; height: 100%; border-radius: 999px; background: linear-gradient(90deg, #f59e0b, #fde68a); transform: scaleX(0.06); transform-origin: 0 50%; will-change: transform; }
+    #loadText { min-height: 1.4em; }
+    #loadRetry { margin-top: 14px; min-height: 44px; padding: 0 22px; border-radius: 999px; font-size: 15px; }
+    #loadRetry[hidden] { display: none; }
+    #loading.failed #loadBar { visibility: hidden; }
     .fleet-lbl {
       position: fixed; transform: translate(-50%, 0); pointer-events: none; z-index: 20;
       font-size: 11px; font-weight: 600; color: #f1f5f9; background: rgba(8, 12, 22, 0.80);
@@ -78,7 +97,11 @@
   </style>
 </head>
 <body>
-  <div id="loading"><div>Loading I-44 corridor (St. Louis → Springfield)…<div class="credit">Map data © OpenStreetMap contributors, Overture Maps Foundation</div></div></div>
+  <div id="loading"><div><strong>NIGHT DRIVE</strong><div>I-44 · St. Louis → Springfield</div>
+    <div id="loadBar" role="progressbar" aria-label="Loading" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i id="loadFill"></i></div>
+    <div id="loadText" role="status">Fetching the game</div>
+    <button id="loadRetry" type="button" hidden onclick="location.reload()">Try again</button>
+    <div class="credit">Map data © OpenStreetMap contributors, Overture Maps Foundation</div></div></div>
   <div id="prompt"></div>
   <button id="menuBtn" aria-controls="menu" aria-expanded="true">☰ Menu</button>
   <div id="menu" class="panel" role="group" aria-label="Menu">
@@ -123,6 +146,20 @@
     <div id="exitline">I-44 W · MP 246.6</div>
     <div id="fuelline" style="font-size:11px;color:#38bdf8;margin-top:2px;">FUEL 52.0 / 65 L</div>
   </div>
+  <script>
+    // A start that fails says so, instead of leaving a bar that stands still. Here, so that it also covers the download of the game itself.
+    (function () {
+      function failed() {
+        var l = document.getElementById('loading');
+        if (!l || l.classList.contains('done')) return;
+        l.classList.add('failed');
+        document.getElementById('loadText').textContent = 'The night drive could not start. Check the connection and try again.';
+        document.getElementById('loadRetry').hidden = false;
+      }
+      addEventListener('error', function (e) { if (!e.target || e.target === window || e.target.tagName === 'SCRIPT') failed(); }, true);
+      addEventListener('unhandledrejection', failed);
+    })();
+  </script>
   <script type="module" src="./main.ts"></script>
 </body>
 </html>

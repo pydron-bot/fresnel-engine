@@ -172,6 +172,7 @@ export function buildExtraLights(world: WorldQuery, scene: THREE.Scene): ExtraLi
     bulbData[o1 + 3] = THREE.DataUtils.toHalfFloat(1.0);
   }
   const bulbTex = new THREE.DataTexture(bulbData, MAX_BULBS, 2, THREE.RGBAFormat, THREE.HalfFloatType);
+  bulbTex.userData.keepCpuData = true;
   bulbTex.minFilter = bulbTex.magFilter = THREE.NearestFilter;
   bulbTex.generateMipmaps = false;
   bulbTex.needsUpdate = true;
@@ -180,6 +181,7 @@ export function buildExtraLights(world: WorldQuery, scene: THREE.Scene): ExtraLi
   // ---- 16×18 RGBA8 Screen-Space Tile Cluster Grid (row 0..8 = top 4 bulb indices; row 9..17 = count/density)
   const tileData = new Uint8Array(TILE_X * TILE_Y * 2 * 4);
   const tileTex = new THREE.DataTexture(tileData, TILE_X, TILE_Y * 2, THREE.RGBAFormat, THREE.UnsignedByteType);
+  tileTex.userData.keepCpuData = true;
   tileTex.minFilter = tileTex.magFilter = THREE.NearestFilter;
   tileTex.generateMipmaps = false;
   tileTex.needsUpdate = true;
@@ -427,7 +429,7 @@ export function buildExtraLights(world: WorldQuery, scene: THREE.Scene): ExtraLi
 let restirState: N;
 const restirQuad = new THREE.QuadMesh(new THREE.NodeMaterial());
 
-export class RestirDiNode extends THREE.TempNode {
+export class RestirDiNode extends THREE.Node {
   static get type(): string { return 'RestirDiNode'; }
   public readonly prevViewProj = uniform(new THREE.Matrix4());
   private readonly rtResA: THREE.RenderTarget;

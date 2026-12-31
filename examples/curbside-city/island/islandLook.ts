@@ -163,9 +163,31 @@ export function* islandLookSteps(map: CityMapFile, opts: IslandLookOptions = {})
   group.add(paving);
   disposables.push(geo, ...mats);
   yield 'the paving: its materials';
-  // Kerb stones over the paving, painted red where a hydrant must stay clear.
-  const hydrants = (map.props ?? []).filter((p) => p.kind === 'hydrant');
-  const noParking = (x: number, z: number) => hydrants.some((h) => Math.abs(h.x - x) < 4 && Math.abs(h.z - z) < 4);
+  // Kerb stones over the paving, painted red where a hydrant must stay clear (8 m grid: O(1) vs linear scan).
+  const HCELL = 8;
+  const hydrantGrid = new Map<number, { x: number; z: number }[]>();
+  const hkey = (cx: number, cz: number) => (cx + 4096) * 8192 + cz + 4096;
+  for (const h of (map.props ?? [])) {
+    if (h.kind !== 'hydrant') continue;
+    const k = hkey(Math.floor(h.x / HCELL), Math.floor(h.z / HCELL));
+    let list = hydrantGrid.get(k);
+    if (!list) hydrantGrid.set(k, (list = []));
+    list.push(h);
+  }
+  const noParking = (x: number, z: number): boolean => {
+    const cx = Math.floor(x / HCELL), cz = Math.floor(z / HCELL);
+    for (let dx = -1; dx <= 1; dx++) {
+      for (let dz = -1; dz <= 1; dz++) {
+        const list = hydrantGrid.get(hkey(cx + dx, cz + dz));
+        if (!list) continue;
+        for (let i = 0; i < list.length; i++) {
+          const h = list[i];
+          if (Math.abs(h.x - x) < 4 && Math.abs(h.z - z) < 4) return true;
+        }
+      }
+    }
+    return false;
+  };
   const kerbLines = yield* pavingKerbSteps(graph, map.pads ?? [], city, noParking, opts.lift?.grid.cell);
   yield* laid.layKerbs(kerbLines);
   const kerbs = yield* kerbSteps(kerbLines, {
@@ -220,7 +242,7 @@ export function* islandLookSteps(map: CityMapFile, opts: IslandLookOptions = {})
   const q = opts.assetQuery ?? '';
   const loads: Promise<void>[] = [];
   if (placements.length > 0 && opts.assetBase) {
-    loads.push(loadIslandModels([`${opts.assetBase}props.glb${q}`, `${opts.assetBase}island.glb${q}`], placements, opts.rest)
+    loads.push(loadIslandModels([`${opts.assetBase}props.glb${q}`, `${opts.assetBase}island.glb${q}`], placements, opts.rest, true)
       .then((models) => {
         group.add(models);
         models.traverse((o) => {
@@ -367,47 +389,103 @@ function* cityZones(map: CityMapFile, graph: RoadGraph, districtAt: (x: number, 
 function* contactShadows(rects: ReadonlyArray<{ minX: number; minZ: number; maxX: number; maxZ: number }>, minX: number, minZ: number, size: number, n: number): Steps<THREE.DataTexture> {
   const scale = n / size;
   const MAX = 65280;
-  const a = new Uint16Array(n * n).fill(MAX);
+  const total = n * n;
+  const a = new Uint16Array(total);
+  // MAX === 0xff00: both 16-bit halves match, so filling as Uint32 is bit-exact and faster on large grids.
+  if ((total & 1) === 0) new Uint32Array(a.buffer).fill(0xff00ff00);
+  else a.fill(MAX);
+  const rowX0 = new Int32Array(n).fill(n);
+  const rowX1 = new Int32Array(n).fill(-1);
   for (const b of rects) {
     const x0 = Math.max(0, Math.round((b.minX - minX) * scale));
     const x1 = Math.min(n, Math.round((b.maxX - minX) * scale));
+    if (x1 <= x0) continue;
     const z0 = Math.max(0, Math.round((b.minZ - minZ) * scale));
     const z1 = Math.min(n, Math.round((b.maxZ - minZ) * scale));
-    for (let z = z0; z < z1; z++) a.fill(0, z * n + x0, z * n + x1);
+    const lastX = x1 - 1;
+    for (let z = z0; z < z1; z++) {
+      a.fill(0, z * n + x0, z * n + x1);
+      if (x0 < rowX0[z]) rowX0[z] = x0;
+      if (lastX > rowX1[z]) rowX1[z] = lastX;
+    }
   }
   const NAME = 'shadows round the buildings';
   yield NAME;
-  // Each pass across, then down, a row at a time: `above` and `line` hold the rows as they were.
+  // Each pass across, then down, a row at a time: only rows/columns within the active footprint bounds can differ from MAX.
   let line = new Uint16Array(n), above = new Uint16Array(n);
   const last = n - 1;
+  const nextX0 = new Int32Array(n);
+  const nextX1 = new Int32Array(n);
   for (let pass = 0; pass < 3; pass++) {
     for (let z = 0; z < n; z++) {
       if (z % 256 === 255) yield NAME;
+      const rx1 = rowX1[z];
+      if (rx1 < 0) continue;
+      const x0 = rowX0[z] > 0 ? rowX0[z] - 1 : 0;
+      const x1 = rx1 < last ? rx1 + 1 : last;
+      rowX0[z] = x0;
+      rowX1[z] = x1;
       const at = z * n;
-      let l = a[at], c = l;
-      for (let i = 0; i < n; i++) {
+      let l = x0 > 0 ? a[at + x0 - 1] : a[at];
+      let c = a[at + x0];
+      for (let i = x0; i <= x1; i++) {
         const r = i < last ? a[at + i + 1] : c;
-        a[at + i] = ((l + c + r + 1) / 3) | 0;
+        if (l !== c || c !== r) a[at + i] = ((l + c + r + 1) / 3) | 0;
         l = c;
         c = r;
       }
     }
-    above.set(a.subarray(0, n));
+    let prevEmpty = rowX1[0] < 0;
+    if (!prevEmpty) above.set(a.subarray(0, n));
     for (let z = 0; z < n; z++) {
       if (z % 256 === 255) yield NAME;
+      const zp = z > 0 ? z - 1 : 0;
+      const zn = z < last ? z + 1 : last;
+      const x0 = Math.min(rowX0[zp], rowX0[z], rowX0[zn]);
+      const x1 = Math.max(rowX1[zp], rowX1[z], rowX1[zn]);
+      nextX0[z] = x0;
+      nextX1[z] = x1;
+      const currEmpty = rowX1[z] < 0;
+      if (x1 < 0) {
+        prevEmpty = currEmpty;
+        continue;
+      }
       const at = z * n, below = z < last ? at + n : at;
-      line.set(a.subarray(at, at + n));
-      for (let i = 0; i < n; i++) a[at + i] = ((above[i] + line[i] + a[below + i] + 1) / 3) | 0;
+      if (!currEmpty) line.set(a.subarray(at, at + n));
+      const belowEmpty = rowX1[zn] < 0;
+      if (prevEmpty && currEmpty) {
+        for (let i = x0; i <= x1; i++) {
+          const bv = a[below + i];
+          if (MAX !== bv) a[at + i] = ((MAX + MAX + bv + 1) / 3) | 0;
+        }
+      } else {
+        for (let i = x0; i <= x1; i++) {
+          const av = prevEmpty ? MAX : above[i];
+          const lv = currEmpty ? MAX : line[i];
+          const bv = belowEmpty ? MAX : a[below + i];
+          if (av !== lv || lv !== bv) a[at + i] = ((av + lv + bv + 1) / 3) | 0;
+        }
+      }
       [above, line] = [line, above];
+      prevEmpty = currEmpty;
+    }
+    rowX0.set(nextX0);
+    rowX1.set(nextX1);
+  }
+  const data = new Uint8Array(total);
+  data.fill(0xff);
+  for (let z = 0; z < n; z++) {
+    if (z % 128 === 127) yield NAME;
+    const rx1 = rowX1[z];
+    if (rx1 < 0) continue;
+    const at = z * n;
+    const x1 = rx1;
+    for (let i = rowX0[z]; i <= x1; i++) {
+      const v = a[at + i];
+      if (v !== MAX) data[at + i] = (v + 128) >> 8;
     }
   }
-  const data = new Uint8Array(n * n * 4);
-  for (let i = 0; i < n * n; i++) {
-    if (i % 0x40000 === 0) yield NAME;
-    data[i * 4] = (a[i] + 128) >> 8;
-    data[i * 4 + 3] = 255;
-  }
-  const tex = new THREE.DataTexture(data, n, n, THREE.RGBAFormat, THREE.UnsignedByteType);
+  const tex = new THREE.DataTexture(data, n, n, THREE.RedFormat, THREE.UnsignedByteType);
   tex.minFilter = tex.magFilter = THREE.LinearFilter;
   tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
   tex.generateMipmaps = false;

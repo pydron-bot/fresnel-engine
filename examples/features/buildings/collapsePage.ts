@@ -8,6 +8,7 @@ import { apartment } from '../../../src/experimental/buildings/city';
 import { garage } from '../../../src/experimental/buildings/garage';
 import { kindOf, query, phone, setNav, ui } from './page';
 import { splitSpans } from './spans';
+import { watchGraphics } from '../graphicsStopped';
 
 const brick = kindOf() === 'brick';
 const seed = /^\d+$/.test(query.get('seed') ?? '') ? Math.min(4294967295, Number(query.get('seed'))) : 17;
@@ -28,6 +29,7 @@ ui('day').onclick = () => {
 };
 const renderer = new T.WebGPURenderer({ antialias: true, forceWebGL: query.get('backend') === 'webgl' });
 await renderer.init();
+watchGraphics(renderer);
 renderer.setPixelRatio(Math.min(devicePixelRatio, phone ? 1.3 : 1.8));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = T.PCFShadowMap;

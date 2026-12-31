@@ -170,7 +170,7 @@ export function volumetricFull(u: VolUniforms, sunMap: N, depth: N): N {
  * averages the blue-noise jitter away even while the camera moves, and the node's value is the light upsampled to
  * full resolution by depth.
  */
-export class VolumetricLightNode extends THREE.TempNode {
+export class VolumetricLightNode extends THREE.Node {
   static get type(): string { return 'VolumetricLightNode'; }
   readonly history: TemporalHistory;
   private readonly march = new THREE.RenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false });
@@ -180,11 +180,11 @@ export class VolumetricLightNode extends THREE.TempNode {
   private readonly size = new THREE.Vector2();
   private state = undefined as unknown as THREE.RendererUtils.RendererState;
 
-  constructor(private readonly u: VolUniforms, private readonly sunMap: N, private readonly depth: N) {
+  constructor(private readonly u: VolUniforms, private readonly sunMap: N, private readonly depthTex: N) {
     super('vec4');
     this.march.texture.generateMipmaps = false;
     this.march.texture.name = 'volumetric: half-res march';
-    this.history = new TemporalHistory(texture(this.march.texture), depth, u.projInv, u.camWorld);
+    this.history = new TemporalHistory(texture(this.march.texture), depthTex, u.projInv, u.camWorld);
     this.updateBeforeType = THREE.NodeUpdateType.FRAME;
   }
 
@@ -207,7 +207,7 @@ export class VolumetricLightNode extends THREE.TempNode {
     const shared = context((builder as N).getSharedContext());
     this.marchMat.contextNode = shared;
     this.marchMat.fragmentNode = Fn(() => {
-      const r = ray(this.u, this.depth);
+      const r = ray(this.u, this.depthTex);
       return marchLight(this.u, this.sunMap, r.dir, r.march, blueNoiseNode(), 16);
     })();
     this.marchMat.needsUpdate = true;
@@ -215,7 +215,7 @@ export class VolumetricLightNode extends THREE.TempNode {
 
     // The light was marched at half resolution: upsample it by depth, so shafts don't bleed across the edges of
     // pillars and trees.
-    return Fn(() => upsampleByDepth(this.history.color, this.history.meta, this.volSize, ray(this.u, this.depth).viewDepth))();
+    return Fn(() => upsampleByDepth(this.history.color, this.history.meta, this.volSize, ray(this.u, this.depthTex).viewDepth))();
   }
 
   /** Show → history length: black where history was just thrown away, white where it is full. */

@@ -1,4 +1,3 @@
-#!/usr/bin/env node
 /**
  * What the games' models weigh, and what meshopt compression would save (`docs/roadmap/model-sizes.md`).
  *
@@ -13,7 +12,8 @@
  * Skins, colours and animation stay exact in all three. Nothing is written but the table.
  */
 import { readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { join, relative, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
 import { MeshoptDecoder } from 'meshoptimizer/decoder';
 import { MeshoptEncoder } from 'meshoptimizer/encoder';
@@ -83,7 +83,8 @@ function rounded(values, bits) {
 }
 
 /** The model again in one of the three ways. */
-function make(model, way) {
+function make(model, way, { exactPositions = false } = {}) {
+  if (exactPositions && way !== 'rounded') throw new Error('Exact positions require standard GLB output');
   const json = structuredClone(model.json), role = roles(json), groups = new Map();
   for (const [i, a] of json.accessors?.entries() ?? []) {
     if (a.sparse) continue; // Morph targets: few numbers, carried over as they are below.
@@ -103,8 +104,9 @@ function make(model, way) {
     } else if (float && way === 'smallest' && r === 'uv' && v.every((x) => x >= 0 && x <= 1)) {
       (bytes = Uint16Array.from(v, (x) => Math.round(x * 65535))), (item = 4), (a.componentType = 5123), (a.normalized = true);
     } else {
-      if (float && BITS[r]) v = rounded(v, BITS[r]);
-      if (r === 'positions') for (const [key, pick] of [['min', Math.min], ['max', Math.max]]) if (a[key]) a[key] = a[key].map((_, k) => { let m = v[k]; for (let j = k; j < v.length; j += n) m = pick(m, v[j]); return m; });
+      const preserve = exactPositions && r === 'positions';
+      if (float && BITS[r] && !preserve) v = rounded(v, BITS[r]);
+      if (r === 'positions' && !preserve) for (const [key, pick] of [['min', Math.min], ['max', Math.max]]) if (a[key]) a[key] = a[key].map((_, k) => { let m = v[k]; for (let j = k; j < v.length; j += n) m = pick(m, v[j]); return m; });
       item = n * v.BYTES_PER_ELEMENT;
       bytes = v;
       if (float && BITS[r] && way !== 'rounded') (bytes = MeshoptEncoder.encodeFilterExp(v, a.count, item, BITS[r], 'SharedComponent')), (filter = 'EXPONENTIAL');
@@ -160,6 +162,8 @@ function contents(model) {
 
 await MeshoptEncoder.ready;
 await MeshoptDecoder.ready;
+export { read, make, glbs, part };
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
 const rows = [];
 for (const root of models) for (const path of glbs(root)) {
   const model = read(path), row = { path: relative('.', path), file: model.file.length, gzip: size(model.file) };
@@ -180,3 +184,4 @@ for (const [game, group] of games) {
   if (args.includes('--files')) for (const r of group.sort((a, b) => b.gzip - a.gzip)) console.log(line(r.path.split('/').at(-1), [r]));
 }
 if (flag('json')) writeFileSync(flag('json'), JSON.stringify(rows, null, 1));
+}

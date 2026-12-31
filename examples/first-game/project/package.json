@@ -10,10 +10,10 @@
   },
   "dependencies": {
     "fresnel-engine": "file:vendor/fresnel-engine.tgz",
-    "three": "0.186.1"
+    "three": "0.188.0"
   },
   "devDependencies": {
-    "@types/three": "0.186.0",
+    "@types/three": "0.188.0",
     "typescript": "5.9.3",
     "vite": "6.4.6"
   }

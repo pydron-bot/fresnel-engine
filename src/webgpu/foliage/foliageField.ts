@@ -667,7 +667,8 @@ export class FoliageField {
     const away = clamp(length(cameraPosition.sub(positionWorld)).div(70), 0, 1);
     // Winter (a tint below nothing) has taken the leaves.
     const solid = leaf.lessThan(0.5).or(picture.a.mul(away.mul(0.9).add(1)).greaterThan(0.42).and(vTint.w.greaterThan(-0.5)));
-    material.maskShadowNode = solid;
+    const dots = ignDither(screenCoordinate.xy);
+    material.maskNode = material.maskShadowNode = solid.and(vFade.x.greaterThan(dots)).and(vFade.y.lessThanEqual(dots));
 
     const w = o.wind;
     fx(material).add({
@@ -702,8 +703,6 @@ export class FoliageField {
           return select(gone, pose.xyz, now) as N;
         })() as N,
         color: () => Fn(() => {
-          const dots = ignDither(screenCoordinate.xy);
-          Discard(solid.not().or(vFade.x.lessThanEqual(dots)).or(vFade.y.greaterThan(dots)));
           const n = normalize(vNormal);
           return vec4(this.paint(picture.rgb, leaf, vLeaf.w, vPlant.y, vTint, n.y, vPlant.zw).mul(vLeaf.z), 1);
         })() as N,
@@ -764,7 +763,8 @@ export class FoliageField {
     const cover = max(shape.a, 0.05);
     const leafy = facts.z.div(cover), leaf = smoothstep(0.1, 0.2, leafy), spray = clamp(leafy.sub(0.25).div(0.75), 0, 1);
     const solid = shape.a.greaterThan(0.36).and(leaf.lessThan(0.5).or(vTint.w.greaterThan(-0.5)));
-    material.maskShadowNode = solid;
+    const dots = ignDither(screenCoordinate.xy);
+    material.maskNode = material.maskShadowNode = solid.and(vFade.x.greaterThan(dots)).and(vFade.y.lessThanEqual(dots));
     const bare = shape.rgb.div(cover);
     const raw = bare.mul(bare), shade = facts.w.div(cover);
     const normal: N = Fn(() => {
@@ -786,8 +786,6 @@ export class FoliageField {
           return at;
         })() as N,
         color: () => Fn(() => {
-          const dots = ignDither(screenCoordinate.xy);
-          Discard(solid.not().or(vFade.x.lessThanEqual(dots)).or(vFade.y.greaterThan(dots)));
           return vec4(this.paint(raw, leaf, spray, vPlant.z, vTint, normal.y, vPlace).mul(shade), 1);
         })() as N,
         normal: () => normalize(cameraViewMatrix.mul(vec4(normal, 0)).xyz) as N,
@@ -811,6 +809,8 @@ class Atlas {
   readonly cell: number;
   readonly bytes: number;
   private readonly targets: [THREE.RenderTarget, THREE.RenderTarget];
+  private readonly bakeDepth: THREE.DepthTexture;
+  private depthDropped = false;
   private readonly scene = new THREE.Scene();
   private readonly camera: THREE.OrthographicCamera;
   private readonly materials: [THREE.MeshBasicNodeMaterial, THREE.MeshBasicNodeMaterial];
@@ -821,8 +821,10 @@ class Atlas {
     const across = sitters.length > 2 ? 2 : 1, down = Math.ceil(sitters.length / across);
     const cols = across * ROUND, rows = down * HEIGHTS.length;
     this.step = [1 / cols, 1 / rows];
+    this.bakeDepth = new THREE.DepthTexture(cols * cell, rows * cell);
+    this.bakeDepth.type = THREE.UnsignedIntType;
     const target = (name: string) => {
-      const t = new THREE.RenderTarget(cols * cell, rows * cell, { type: THREE.UnsignedByteType, depthBuffer: true, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter });
+      const t = new THREE.RenderTarget(cols * cell, rows * cell, { type: THREE.UnsignedByteType, depthBuffer: true, depthTexture: this.bakeDepth, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter });
       t.texture.name = name;
       t.texture.colorSpace = THREE.NoColorSpace;
       return t;
@@ -895,7 +897,7 @@ class Atlas {
     this.targets.forEach((t, i) => {
       for (let at = 0; at < sitters.length; at += ROUND) out.push(() => this.shoot(renderer, t, sitters.slice(at, at + ROUND), this.materials[i], at === 0));
     });
-    out.push(() => this.leave());
+    out.push(() => this.leave(renderer));
     return out;
   }
 
@@ -922,11 +924,21 @@ class Atlas {
     }
   }
 
-  /** The sitters are only needed once. */
-  private leave(): void {
+  /** The sitters and bake depth buffer are only needed once. */
+  private leave(renderer?: THREE.WebGPURenderer): void {
     this.scene.clear();
     for (const s of this.sitters) s.geometry.dispose();
     for (const m of this.materials) m.dispose();
+    if (!this.depthDropped) {
+      this.depthDropped = true;
+      for (const t of this.targets) t.depthTexture = null;
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const b = (renderer as any)?.backend;
+      if (b?.has?.(this.bakeDepth)) {
+        try { b.destroyTexture(this.bakeDepth); } catch { /* ignore */ }
+      }
+      this.bakeDepth.dispose();
+    }
   }
 
   dispose(): void {

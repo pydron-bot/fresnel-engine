@@ -71,7 +71,7 @@ const smoothFall = (lo: number, hi: number, x: N): N => float(1).sub(smoothstep(
  * Dual-Kawase bloom + the broadcast composite as one TSL node over a sampleable `source` texture. Its value is the
  * finished frame (`encode(clamp(col, 0, 1))`, alpha 1).
  */
-export class BroadcastNode extends THREE.TempNode {
+export class BroadcastNode extends THREE.Node {
   static get type(): string { return 'BroadcastNode'; }
   resolutionScale: number;
   private readonly down: THREE.RenderTarget[] = [];

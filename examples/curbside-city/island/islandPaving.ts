@@ -25,7 +25,7 @@ const {
   normalWorld, positionWorld, property, select, sign, smoothstep, step, texture, textureLoad, vec2, vec3, vec4,
 } = TSL as any;
 import {
-  evalPuddleMaskNode,
+  evalPuddleWetNode,
   puddleOverlayNode,
   type PuddleUniforms,
 } from '../../../src/index';
@@ -978,6 +978,10 @@ function buildPavingMaterial(opts: PavingOptions, mode: 'all' | 'walks' | 'roads
   /** The city streets' gloss at night (`pSheen`) and their puddles / markings / reflectors' light (`pGlow`). */
   const pSheen = property('float', mode === 'all' ? 'curbPaveSheen' : `curbPaveSheen_${mode}`);
   const pGlow = property('vec3', mode === 'all' ? 'curbPaveGlow' : `curbPaveGlow_${mode}`);
+  /** Tire-track mask (0..1) on street lanes so tracks dry first and wet last with zero extra textures. */
+  const pTire = float(0).toVar('curbPaveTire');
+  /** Shade hint (0..1) from kerb walls for patchy drying (reuses existing geometry values). */
+  const pShade = float(0).toVar('curbPaveShade');
 
   // --- roadMarksGlsl.ts ---
   const asphalt = (w: N, a: N, b: N, roadAxis: boolean, incoming: N, laneB: N, px: N, segId: N): N => {
@@ -1115,7 +1119,16 @@ function buildPavingMaterial(opts: PavingOptions, mode: 'all' | 'walks' | 'roads
   const pWet = (w: N, c: N, gutter: N): N => {
     const out = vec3(c).toVar();
     If(islandEnv.wetness.greaterThan(0), () => {
-      const o = puddleOverlayNode(w, cameraPosition.sub(positionWorld), out, gutter, PUDDLES, { hash: ubHash, fbm: ubFbm }, puddleSky);
+      const o = puddleOverlayNode(
+        w,
+        cameraPosition.sub(positionWorld),
+        out,
+        gutter,
+        PUDDLES,
+        { hash: ubHash, fbm: ubFbm },
+        puddleSky,
+        { tire: pTire, shade: pShade, enabled: islandEnv.patchyDryOn },
+      );
       out.assign(o.color);
       pGlow.addAssign(o.emissive);
     });
@@ -1209,6 +1222,11 @@ function buildPavingMaterial(opts: PavingOptions, mode: 'all' | 'walks' | 'roads
     c.mulAssign(smoothstep(0, 0.45, kerb).mul(0.28).add(0.72));
     pDampKerb.assign(kerb);
     pWetGutter.assign(mix(0.45, 1, float(1).sub(smoothstep(0.6, 3, kerb))));
+    // Wheel-track mask per lane (two ruts ±0.8 m from lane centre) for patchy drying (dries first, wets last).
+    const rutPos = fract(abs(u).div(max(laneW, 0.5))).mul(max(laneW, 0.5));
+    const rutOff = abs(abs(rutPos.sub(laneW.mul(0.5))).sub(0.8));
+    pTire.assign(float(1).sub(smoothstep(0.26, 0.68, rutOff)));
+    pShade.assign(float(1).sub(smoothstep(0.4, 2.8, kerb)).mul(0.58));
     return c;
   };
 
@@ -1799,7 +1817,19 @@ function buildPavingMaterial(opts: PavingOptions, mode: 'all' | 'walks' | 'roads
           const kerbDist = max(sHw.sub(abs(sU)), float(0));
           const streetGutter = mix(float(0.45), float(1), float(1).sub(smoothstep(0.6, 3.0, kerbDist)));
           const ssrGutter = streetGutter.mul(onStreet).add(float(0.45).mul(onJunc));
-          const ssrPuddle = evalPuddleMaskNode(wXZ, ssrGutter, PUDDLES, { hash: ubHash, fbm: ubFbm });
+          const ssrLaneW = max(sHw.div(max(aRoad.z, float(1))).mul(mod(floor(flags.mul(0.5)), 2).add(1)), float(0.5));
+          const ssrRutPos = fract(abs(sU).div(ssrLaneW)).mul(ssrLaneW);
+          const ssrTire = float(1).sub(smoothstep(0.26, 0.68, abs(abs(ssrRutPos.sub(ssrLaneW.mul(0.5))).sub(0.8)))).mul(onStreet);
+          const ssrShade = float(1).sub(smoothstep(0.4, 2.8, kerbDist)).mul(0.58).mul(onStreet);
+          const ssrState = evalPuddleWetNode(
+            wXZ,
+            ssrGutter,
+            PUDDLES,
+            { hash: ubHash, fbm: ubFbm },
+            { tire: ssrTire, shade: ssrShade, enabled: islandEnv.patchyDryOn },
+          );
+          const ssrPuddle = ssrState.puddle;
+          const ssrWet = ssrState.localWet;
           // Lagarde rain-ring ripple breakup inside puddles (zero extra textures — reuses ubHash).
           const rRing = float(0).toVar('wsRing');
           If(islandEnv.rain.greaterThan(0.02), () => {
@@ -1812,7 +1842,7 @@ function buildPavingMaterial(opts: PavingOptions, mode: 'all' | 'walks' | 'roads
           });
           // Wet asphalt gets torn long reflections (0.28..0.44); pooled puddles get mirror-clear reflections (0.045) broken by rain rings.
           const asphaltRough = float(0.36).add(ubNoise(wXZ.mul(0.85)).sub(0.5).mul(0.14));
-          refl.assign(clamp(wet.mul(0.42).add(ssrPuddle.mul(snowFree).mul(0.62)), 0, 0.94).mul(onAsphalt));
+          refl.assign(clamp(ssrWet.mul(0.42).add(ssrPuddle.mul(snowFree).mul(0.62)), 0, 0.94).mul(onAsphalt));
           rough.assign(clamp(mix(asphaltRough, float(0.045), ssrPuddle).add(rRing.mul(0.24)), 0.03, 0.52));
         });
       });

@@ -1,3 +1,4 @@
+import { measuring, meter } from '../compare/measure';
 /**
  * Baked light in a parking garage and a furnished room. `scene.json` holds their boxes and lamps, for the page and for
  * the bake (`node scripts/bake-light.mjs examples/features/baked-light/scene.json examples/public/assets/baked/garage-room.fblt`).
@@ -483,7 +484,7 @@ applyView(viewMode);
 await load.step('shaders');
 
 let frameCount = 0;
-let lastMs = performance.now();
+let lastMs = measuring ? 0 : performance.now();
 const animate = (now: number) => {
   const dt = Math.min(0.05, Math.max(0, (now - lastMs) / 1000));
   lastMs = now;
@@ -503,12 +504,13 @@ const animate = (now: number) => {
     `${info.backendName} · ${bakedOn ? 'BAKED ON' : 'BAKED OFF'} · ${timeMode.toUpperCase()}${blackout ? ' BLACKOUT' : ''} · ` +
     `${(fbltBytes.length / 1024).toFixed(1)} KB .fblt · gpu ${gpuTimer.total.toFixed(2)} ms`,
   );
-  requestAnimationFrame(animate);
+  if (!measuring) requestAnimationFrame(animate);
 };
 renderer.render(scene, camera);
 lab.apply();
 load.done();
-requestAnimationFrame(animate);
+if (measuring) meter({ renderer })!(animate);
+else requestAnimationFrame(animate);
 
 Object.assign(window, {
   // For the browser check: `stats().frames` is what it waits for.

@@ -1,3 +1,4 @@
+import { measuring, meter } from '../compare/measure';
 /**
  * Feature page: reflections, god rays and lens. One `GamePipeline` post chain in a roofed hall with a polished
  * floor, lit by a low sun through five slots in its end wall: Hi-Z screen-space reflections, screen-space god rays,
@@ -25,13 +26,11 @@ camera.position.copy(CAM_BASE);
 camera.lookAt(LOOK_AT);
 
 const pipeline = await GamePipeline.create(scene, camera, {
+  ...(measuring ? {renderer:{trackTimestamp:true}} : {}),
   // The page's own switches decide these; froxel fog off so the volumetric light runs as its own pass.
   settings: { froxelFog: false, clouds: 'off', bloom: 'energy-conserving' },
   bloomStrength: 0.6,
-  onFatal: (m) => {
-    load.fail(m);
-    document.body.insertAdjacentHTML('beforeend', `<pre style="position:fixed;inset:auto 10px 10px 10px;color:#fca5a5;white-space:pre-wrap">${m}</pre>`);
-  },
+  onFatal: load.fail,
 });
 await load.step('scene');
 // Portrait screens: widen the vertical field of view so the hall's width (about 48° across) still fits.
@@ -202,6 +201,7 @@ const applyPreset = (id: string) => {
   lab.setActiveButton(id);
 };
 
+const captureFrames=meter(pipeline);
 const lab = createLab('post-optics', [
   {
     kind: 'buttons', label: 'Presets',
@@ -306,7 +306,8 @@ const loop = new EngineLoop({
     }
   },
 });
-loop.start();
+if(captureFrames)captureFrames(ms=>loop!.step(ms));
+else loop.start();
 await load.done();
 
 (globalThis as { __fresnel?: unknown }).__fresnel = {

@@ -3,6 +3,8 @@
 - [Build a town for Curbside](curbside-maker.md) and [add scenery and jobs](curbside-maker-2.md).
 - [Draw an arena for TETHER](tether-arenas.md), run a match, and check that everyone in a private room has the same file.
 
+- [Publish your map with the game](studio-playable-maps.md) for a player who has never opened Studio.
+
 ## Changes from review
 
 The integration starts at the reviewed maker revision 16d1ba6a and combines rc.90, custom models and arenas. A test drive keeps the draft ID in the URL, starts with fresh progress and returns to the selected checkpoint even after a reload. The two-tab safeguards and the warnings about newly introduced problems stay in place. The selected race moves to the front only in the play copy. Search matches models and props.

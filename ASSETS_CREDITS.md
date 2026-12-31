@@ -24,6 +24,24 @@ Only the diffuse texture baked with `scripts/studio-skin.mjs` ships to the portr
 
 > Create a clean 3D modeler's whole-body reference sheet for a fictional 31 year old adult woman 1.70 m tall. A precise lineup of FOUR full-length views aligned head to shoe soles: front view, exact left-facing side view, three-quarter front view and back view of the same person, same flat-footed neutral standing A pose with hands a little away from her hips, fingers relaxed. Same scale, long lens, plain cream backdrop, flat soft bright shadowless illumination. Tall scale ruler with simple ticks at far left. Natural realistic build, slim shoulders, soft oval face with freckles, hazel eyes, loose chestnut wavy bob, slightly off-center part. Wearing a fitted long-sleeve dark pine green crewneck jersey to the upper hip with plain ribbed cuffs, deep indigo straight-leg twill trousers with two back patch pockets, off-white leather lace-up low sneakers with gum soles. No accessories. Bare hands. Adult, fully clothed, imaginary. No logos, words, brand marks, watermarks or labels. Landscape 3:2.
 
+### Teal sedan
+
+[Selected study](docs/benchmarks/from-pictures/sedan/study.jpg). OpenAI ImageGen, 2026-12-29 UTC, text only. The Studio character study section above records the output terms. No logos or readable brands were visible in the chosen views. This sheet stays in the docs.
+
+> Industrial design turnaround sheet of ONE invented unbranded midsize four-door sedan 4.86 metres long with a long shallow hood, metallic petrol teal paint, very restrained shoulder lines, rounded sculpted wheel arches perfectly tangent to the front fender, short deck lid, slim horizontal white headlamp clusters above a broad low dark mesh grille, two narrow red tail lamps, clear untinted side glass, warm caramel leather seats and dark dashboard visible through it, silver eight spoke alloy wheels, flush body-colour handles. No emblems or ornament, plain blank license plate areas. Exactly the SAME model in four distinct panels, all wheels straight. Upper left perfectly orthographic LEFT SIDE view facing LEFT. Upper right exact FRONT VIEW, lower left FRONT THREE QUARTER looking towards left, lower right exact REAR VIEW. Long lens, plain pale gray seamless background, broad even shadowless soft white light, minimal reflections. A small black 1 m ruler with ticks below the side view. No people, no letters, no graphics, no labels or readable text anywhere, NO badges or logos. Clear spacing, landscape 3:2.
+
+### Walking shepherd
+
+[Selected study](docs/benchmarks/from-pictures/dog/study.jpg). OpenAI ImageGen, 2026-12-29 UTC, text only. The Studio character study section above records the output terms. No logos or readable brands were visible in the chosen views. This sheet stays in the docs.
+
+> Create an animal sculptor's orthographic turnaround study of a single adult sable shepherd dog, standing on all fours in a natural balanced square stance, relaxed attentive look, mouth closed. Four precisely matched views of the SAME dog on a warm off-white backdrop with even flat soft light, no dramatic shadows, long lens. Upper left is an exact full left-facing side view showing the complete dog from nose to tail tip, with a ticked scale bar showing shoulder height 62 cm just beside it. Upper right straight on front. Lower left front three-quarter with head facing left, lower right rear view. Deep black and brown saddle, cinnamon tan legs, warm eyebrows, erect triangular ears, glossy amber brown eyes, black nose and mask, strong ruff, feathery black-tipped tail relaxed down to hock. Realistic adult dog anatomy and short dense coat. No collar or harness, no humans or other animals. No words, no brands, no watermark, no logos or labels. Landscape 3:2. Leave clean negative space between views.
+
+### Diner pieces
+
+[Selected study](docs/benchmarks/from-pictures/diner/study.jpg). OpenAI ImageGen, 2026-12-29 UTC, text only. The Studio character study section above records the output terms. No logos or readable brands were visible in the chosen views. This sheet stays in the docs.
+
+> An original retro roadside diner furniture design study sheet. Landscape format, warm light gray background, perfectly flat even studio light, clean detailed product design visualization, long-lens orthographic views. Four orderly horizontal rows, three equally spaced columns. In EACH row show EXACTLY THE SAME SINGLE OBJECT three times in this order: direct front elevation from the customer side, pure right side elevation, three-quarter front product view. Rows can be at different scales to show details. A small plain line of tick marks to left for scale, no numbers. Keep all objects aligned upright, entire object visible in each cell, generous gaps. Row one: a single freestanding two-seat diner booth bench 1.32 m wide on a recessed black plinth, deep cherry red glossy vinyl upholstery, contrasting ivory piping, fluted backrest, rounded padded corners. No table. Row two: a single diner stool, 75 cm tall, one round cherry red padded disc seat with an ivory welt and chrome skirt, on one chrome pedestal with circular chrome footrest and flared round chrome base. No backrest. Row three: freestanding 1.55 m wide waist high payment counter with rounded ivory laminate slab and ribbed stainless trim, sea glass turquoise fluted front, dark wood toe kick, one small mint vintage mechanical cash register with cream buttons on the countertop, no other objects. Row four: one freestanding wall sign shown without wall, an oval midnight blue enamel backplate 90 cm wide with glowing neon line illustration of a warm ivory coffee cup with steam, turquoise oval and coral accent saucer. Give the sign a little thickness. No letters, words, digits, branding, logos, symbols besides the drawn cup, or people anywhere on the sheet. No scenery, no cast shadows. For the bench use three cream scalloped panels above the vertical ruby fluting. Keep the chrome trim horizontally aligned along the base.
+
 ## Curbside street detail
 
 Original meshes generated in Blender 5.2.3. The source scripts in `scripts/blender/` require no external art.
@@ -49,6 +67,27 @@ Original meshes generated in Blender 5.2.3. The source scripts in `scripts/blend
 - `render-lab/CREDITS.md` and everything it covers: `render-lab/models/*`, `render-lab/textures/*`,
   `render-lab/textures-ktx2/*`, `render-lab/basis/*` (the Lee Perry-Smith head scan, CC BY 3.0, Infinite-Realities;
   Render Lab's own procedural textures; three.js's Basis Universal transcoder, Apache 2.0). See that file.
+
+### Horrd — Street Furniture (CC0 1.0)
+
+- Source: <https://horrd.com/assets> (`catalog.json`, all CC0 1.0 Universal; credited voluntarily)
+- Models adapted (hardware stripped, decimated to 238–1,080 triangles, aligned to `props.glb` bounds, baked into a single shared PBR atlas with 1024 px phone / 2048 px desktop maps; vending machine bottle display repainted with neutral unbranded shapes, zero logos or text):
+  - `horrd-atlas-c0001-twin-head-curbside-parking-meter-cc0` → `parking_meter`
+  - `universal-city-h205-commercial-dumpster-cc0` → `dumpster` (clean exact-bounds shell using Horrd's weathered green enamel tone)
+  - `universal-city-h415-beverage-vending-machine-cc0` → `vending_machine` (clean warm-ivory shell with unbranded backlit display)
+  - `universal-city-h432-cantilever-promenade-bench-cc0` → `bench`
+  - `universal-city-h456-concourse-litter-bin-cc0` → `trash_bin`
+  - `universal-city-h206-wheelie-bin-cc0` → `recycling_bin` (lid tinted recycling blue)
+- Files:
+  - `curbside/street_furniture.glb`
+  - `curbside/street_furniture_albedo_1024.jpg`
+  - `curbside/street_furniture_albedo_2048.jpg`
+  - `curbside/street_furniture_orm_1024.jpg`
+  - `curbside/street_furniture_orm_2048.jpg`
+  - `curbside/street_furniture_emissive_1024.jpg`
+  - `curbside/street_furniture_emissive_2048.jpg`
+  - `curbside/street_furniture_normal_1024.webp`
+  - `curbside/street_furniture_normal_2048.webp`
 
 ### octopus7 — SFX Lab (`rustlab/sfxlab`)
 
@@ -140,6 +179,37 @@ Original meshes generated in Blender 5.2.3. The source scripts in `scripts/blend
   > LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
   > OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
   > SOFTWARE.
+
+- **threejs-fire-pro** (Copyright (c) 2026 Daniel Greenheck, MIT License, <https://github.com/dgreenheck/threejs-fire-pro>,
+  commit `c284f0b`): sparse-voxel WebGPU fluid solver, multigrid pressure solver, volume lighting, half-resolution
+  slice marcher, and volumetric flame/smoke shaders adapted as pure TypeScript modules under
+  `src/experimental/fireVolume/` (code only; no textures, models, fonts, or images copied; `GpuProfiler` omitted;
+  `SceneLights` replaced by `FxLightSink`; `f32` fallback added for GPUs without `shader-f16`; screen-rect culling and
+  fog blending added). Full license text:
+
+  ```text
+  MIT License
+
+  Copyright (c) 2026 Daniel Greenheck
+
+  Permission is hereby granted, free of charge, to any person obtaining a copy
+  of this software and associated documentation files (the "Software"), to deal
+  in the Software without restriction, including without limitation the rights
+  to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+  copies of the Software, and to permit persons to whom the Software is
+  furnished to do so, subject to the following conditions:
+
+  The above copyright notice and this permission notice shall be included in all
+  copies or substantial portions of the Software.
+
+  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+  IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+  FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+  AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+  LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+  OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+  SOFTWARE.
+  ```
 
 - **Rapier** (Dimforge and contributors, Apache License 2.0, <https://rapier.rs>): optional, never part of the package. The
   physics playground downloads it when its solver is picked, and links to its licence
@@ -251,3 +321,25 @@ The granite, cedar and asphalt base colors in `examples/bay/` were generated wit
 [Study sheet](docs/benchmarks/studio-person/cast/indigo.jpg). OpenAI ImageGen, 2026-12-29 UTC. Original words only. The Studio character study above records the terms and limitations. The registered diffuse map is the runtime asset. The sheet stays in the guide.
 
 > Technical face texture reference diptych, two aligned clinical studio renderings of exactly the same invented fully clothed adult, on a flat cool light grey background. A horizontal 3:2 image, 1536 by 1024. An athletic tall young adult woman aged 26, medium golden tan skin, East Asian features, dark brown eyes with a subtle single fold and level lids, broad high cheekbones, short straight nose with gentle bridge, compact rounded face with a small pointed chin, a few well-spaced moles, soft pink-brown full lower lip. Calm, confident expression, strong shoulders. Absolutely no hair anywhere for a 3D skin atlas. Completely bald natural skull with no hairline, NO EYEBROW HAIRS, no eyelashes or stubble, no beard, no accessories. Unretouched realistic skin texture, individual pores and pigment variation. Matte, flat neutral diffuse illumination from every direction, no dramatic shading or highlights. Left half a perfectly straight front view. Right half a strict 90 degree profile facing LEFT with the nose pointing into the center. Aligned at eye height, long lens orthographic, entire crown visible with a very thin margin above. Each head fills its half almost edge to edge, eyes at 42 percent of image height, chin at 78 percent. Straight neck, dark pine crewneck sweater covers shoulders up to neck and is visible at bottom edge. Both ears unobstructed in front view. No smile, eyes open, looking straight ahead, mouth closed. No makeup, no readable marks or lettering anywhere, no resemblance to a real person.
+
+## Showcase pages (`feat/wow-2`)
+
+- **Take hold of time (`rewind`)** (`src/experimental/rewind/`, `examples/features/rewind/`): original physics delta-tape rewind system and procedural two-car crash demo; no external models or textures.
+- **Supercell storm (`storm`)** (`src/experimental/storm/`, `examples/features/storm/`): original seeded wind field, volumetric Rankine tornado funnel, prairie farmstead, and red gambrel barn using Fresnel's procedural `buildings`, `collapse`, and `hyperTrees` modules; no external models or textures.
+- **Evening street (`evening-street`)** (`src/experimental/{weathering,deepSurfaces,portals,glass,filmCamera}/`, `examples/features/evening-street/`): original procedural brick/granite-sett parallax relief, weathering, mirror/doorway portals, refracting bar glass, and subtle 35 mm film grade using Fresnel's procedural `buildings`, `vehicles`, and `hyperTrees` modules; no external models or textures.
+
+## Studio starter texture sets
+
+The two sources below are [Poly Haven CC0 assets](https://polyhaven.com/license), checked 2026-12-29.
+Only the texture maps are included. The editor loads a set on request and saves the chosen pictures with the material.
+
+- `examples/studio/shell/sets/brick_*` comes from [Brick Wall 001](https://polyhaven.com/a/brick_wall_001). Use the original [1K JPEG files](https://api.polyhaven.com/files/brick_wall_001) named `brick_wall_001_{diffuse,nor_gl,arm,displacement}_1k.jpg`.
+- `examples/studio/shell/sets/deck_*` comes from [Wood Floor Deck](https://polyhaven.com/a/wood_floor_deck). Use the original [1K JPEG files](https://api.polyhaven.com/files/wood_floor_deck) named `wood_floor_deck_{diff,nor_gl,arm,disp}_1k.jpg`.
+
+Run `node scripts/pack-studio-textures.mjs <folder-of-originals>` to pack both sets for phones.
+Each repeat is 384 × 384 pixels. Color uses WebP. NormalGL, ORM (occlusion, roughness, metalness)
+and height use PNG to avoid adding compression artifacts between data channels.
+
+## Studio animal studies
+
+`docs/benchmarks/studio-animals/turns.png` is an original reference plate generated with OpenAI image generation from a written description of a ginger cat, white-tailed deer, bay horse and Holstein cow. The shepherd uses the existing walking shepherd study. No part of this plate is applied to a mesh as a texture.

@@ -1,3 +1,4 @@
+import { measuring, meter } from '../compare/measure';
 /**
  * Feature page: fur you can brush (`fresnel-engine/experimental`). A red fox in the evening light, every hair a strand on
  * strong machines: drag a finger over it, wet it, let it shake itself dry, change its coat.
@@ -20,7 +21,7 @@ const load = startLoading('fur', [STAGE.renderer, STAGE.scene, STAGE.shaders]);
 await load.step('renderer');
 const params = new URLSearchParams(location.search), tier = tierFromUrlOrDevice(), small = tier === 'phone' || tier === 'low', rich = tier === 'high' || tier === 'ultra';
 const makeRenderer = async () => {
-  const info = await gpu.createGpuRenderer({ forceWebGL: backendFromUrl() === 'webgl', antialias: true, onFatal: (m) => { if (!running) load.fail(m); } });
+  const info = await gpu.createGpuRenderer({ trackTimestamp: measuring, forceWebGL: backendFromUrl() === 'webgl', antialias: true, onFatal: (m) => { if (!running) load.fail(m); } });
   const r = info.renderer;
   r.setPixelRatio(Math.min(computeSafePixelRatio(detectDevice()), small ? 1.6 : 2));
   r.toneMapping = THREE.NeutralToneMapping;
@@ -51,6 +52,7 @@ fox.bind(skeleton);
 fox.castShadow = fox.receiveShadow = true;
 fox.frustumCulled = false;
 scene.add(fox);
+const previous = new Set(fox.children);
 const coat = new FurCoat(fox, { coat: 'fox', tier, near: 2.6 });
 
 const face = makeFace((x, y, z, above) => new THREE.Vector3(...onFox(x, y, z, above)), small), head = bones.find((b) => b.name === 'head')!;
@@ -101,7 +103,9 @@ function soak(): void {
   lab.set('wet', 1);
 }
 
+let coatOn=true;
 const lab = createLab('fur', [
+  {kind:'toggle',id:'coatOn',label:'Fur over the skin',value:true,onChange:v=>{coatOn=v;for(const part of fox.children)if(!previous.has(part))part.visible=v}},
   { kind: 'select', id: 'coat', label: 'Coat', value: 'fox', options: [{ value: 'fox', label: 'Red fox' }, { value: 'silky', label: 'Long and silky' }, { value: 'lamb', label: 'Curly lamb' }, { value: 'velvet', label: 'Short velvet' }, { value: 'winter', label: 'Winter coat, frosted' }], onChange: setCoat },
   { kind: 'slider', id: 'wind', label: 'Wind', min: 0, max: 1, step: 0.05, value: 0.3, onInput: (v) => { breeze = v; } },
   { kind: 'slider', id: 'wet', label: 'Water', min: 0, max: 1, step: 0.05, value: 0, onInput: (v) => { wetTo = v; drying = -1; if (!running) coat.wet = v; } },
@@ -279,7 +283,7 @@ function update(dt: number): void {
   renderer.toneMappingExposure = 1.05 - 0.4 * lit * lit * (3 - 2 * lit);
   scene.updateMatrixWorld();
   show(before, clock);
-  coat.update(dt, camera, renderer);
+  if(coatOn) coat.update(dt, camera, renderer);
 }
 
 // ---- The picture. Strong machines add a glow round what is bright.
@@ -358,6 +362,7 @@ const recovery = restoreView('fur', document.body, async (old) => {
 await load.step('shaders');
 develop();
 fit();
+const captureFrames = meter({renderer});
 lab.apply();
 measure();
 await warm();
@@ -365,7 +370,8 @@ running = true;
 coat.wet = wetTo;
 last = performance.now();
 recovery.watch(renderer);
-await renderer.setAnimationLoop(frame);
+if (captureFrames) captureFrames(() => step(1/60));
+else await renderer.setAnimationLoop(frame);
 await load.done();
 setTimeout(() => { hint.style.opacity = '0'; }, 9000);
 

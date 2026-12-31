@@ -1,3 +1,4 @@
+import { measuring, meter } from '../compare/measure';
 /**
  * Feature page: ground that remembers. A small car and a walker leave tire tracks and boot prints in snow, sand, mud and
  * grass. They drive by themselves; press and hold anywhere and the car comes to your finger.
@@ -14,13 +15,14 @@ import { moments, startAgain } from '../moments';
 import { buildGround, centreOf, kindAt, KINDS, landHeight, LANE, type Kind } from './ground';
 import { buildAround, buildCar, buildSpray, buildWalker, WHEEL } from './things';
 
-const load = startLoading('ground-tracks', [STAGE.renderer, STAGE.scene, STAGE.shaders, STAGE.warm]);
+const load = startLoading('ground-tracks', [STAGE.renderer, STAGE.scene, STAGE.shaders, STAGE.warm], { recovers: true });
 await load.step('renderer');
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(42, innerWidth / innerHeight, 0.15, 900);
 /** The film: clear colours and a good black, in place of the plain curve. */
 const grade = createAgxGradeUniforms({ saturation: 1.04, contrast: 1.12, violetShadows: 0.5, roseHighlights: 0.6, pinkMids: 0.3 });
 let loop: EngineLoop | null = null;
 const pipeline = await GamePipeline.create(scene, camera, {
+  ...(measuring ? {renderer:{trackTimestamp:true}} : {}),
   // The ruts are shaded from the map. Occlusion and contact shadows from the screen only add level lines on flat sand.
   settings: { froxelFog: false, clouds: 'off', bloom: 'energy-conserving', lens: false, ao: false, contactShadows: false },
   bloomStrength: 0.35,
@@ -218,6 +220,7 @@ function go(next: Kind): void {
   row?.mark(kind);
 }
 
+const captureFrames=meter(pipeline);
 const lab = createLab('ground-tracks', [
   { kind: 'toggle', id: 'weather', label: 'Weather and waves', value: true, onChange: (v) => { weatherOn = v; weather.setMode(!v ? 'clear' : kind === 'snow' ? 'snow' : kind === 'sand' ? 'clear' : 'rain'); } },
   { kind: 'toggle', id: 'above', label: 'Seen from above', value: false, hotkey: 'KeyV', onChange: (v) => { above = v; } },
@@ -311,7 +314,8 @@ loop = new EngineLoop({
     }
   },
 });
-loop.start();
+if(captureFrames)captureFrames(ms=>loop!.step(ms));
+else loop.start();
 await load.done();
 
 (globalThis as { __fresnel?: unknown }).__fresnel = {

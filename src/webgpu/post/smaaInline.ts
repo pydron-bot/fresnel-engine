@@ -13,7 +13,7 @@ import { abs, Fn, If, mix, sign, uv, vec2, vec4, dot } from 'three/tsl';
 import * as smaaModule from 'three/examples/jsm/tsl/display/SMAANode.js';
 
 /** three's SMAANode class (its JS default export; the type declarations only declare `smaa()`). */
-const SMAANode = (smaaModule as unknown as { default: new (textureNode: N) => THREE.TempNode<'vec4'> }).default;
+const SMAANode = (smaaModule as unknown as { default: new (textureNode: N) => THREE.Node<'vec4'> }).default;
 
 /** TSL node graphs here mix many node types; typed loosely, checked by building them (both backends). */
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any

@@ -53,7 +53,7 @@ It is ready then; what is out of view gets its first triangle in the time left b
 
 - *Kept.* A pipeline nobody draws with any more is put aside, not thrown away ([`keptPipelines.ts`](../../src/webgpu/core/keptPipelines.ts), at most 400; both renderers). The way back finds them.
 - *Fewer.* What differed between towns only in numbers is one shader now: the grid of the land, the surf, the sheet of shop signs, the tables of the woods. And a flat town's shaders read a land as well, which is 0 everywhere (`WorldLift.level`), so they are the hilly towns' own.
-- *Before anybody drives.* Every town's pipelines are written down in a book, `examples/public/assets/curbside/shaders/phone.json`, which needs no town to be compiled ([`shaderBook.ts`](../../src/webgpu/core/shaderBook.ts), [`roadShaders.ts`](../../examples/curbside-city/roadShaders.ts)). This town's own go first, while it is still being downloaded and built. The neighbours' follow, and then those behind them, one at a time while nothing moves: the title, the menu, the map, a car standing at a kerb with nobody after it, and nobody touching the screen.
+- *Before anybody drives.* Every town's pipelines are written down in a book, `examples/public/assets/curbside/shaders/phone.json`, which needs no town to be compiled ([`shaderBook.ts`](../../src/webgpu/core/shaderBook.ts), [`roadShaders.ts`](../../examples/curbside-city/roadShaders.ts)). This town's own go first, while it is still being downloaded and built. The neighbours' follow, and then those behind them, one at a time while nothing moves: the title, the menu, the map, a car standing at a kerb with nobody after it, and nobody touching the screen (at the title for four seconds: whoever is there taps Play soon).
 
 Who drives off at once still compiles on the road what hasn't been reached by then. There is a book for the `phone` tier only.
 
@@ -64,6 +64,10 @@ npx vite build --config vite.curbside.config.ts --outDir /tmp/curbside
 npx vite-node scripts/curbside-shader-book.mjs --dir=/tmp/curbside            # writes it, about ten minutes
 npx vite-node scripts/curbside-shader-book.mjs --dir=/tmp/curbside --check    # says how much of it still fits
 ```
+
+In two halves at the same time it takes five minutes: `--maps=city,palmera,lowkey --part=a.json` and `--maps=sterling,northridge,northpass --part=b.json`, then `--from=a.json,b.json` puts them together.
+
+GitHub runs `npm run test:curbside:shaders` before every release. It fails when a shader of more than 12,000 characters is missing, or more than one in twenty: in 0.115.0 to 0.117.0 only five of Port Sterling's 141 were missing, and an iPhone stood still 2 to 4 seconds for each. The performance report says on the line `start` how well the book fits and how long the start took.
 
 `node scripts/curbside-beach.mjs --map=city --cross=sterling --back --hold --rest --budget` shows an iPhone's stutter on any machine: `--hold` stops the picture for each pipeline as long as the owner's iPhone took over one of its size, `--rest` first stands still until the neighbours' are compiled. It fails with more than three compiled on the road, or a frame held over 100 ms. `?shaderBook=0`, `?keepShaders=0` and `?levelLand=0` turn the three off.
 
@@ -168,3 +172,15 @@ The probe draws in software, so its times say whether the work is well divided, 
 By road nothing was compiled in play, and after ten crossings the GPU held exactly what it held after two (155 MB); the page's own memory went from 99 to 106 MB.
 
 On WebGL 2, drivers with `KHR_parallel_shader_compile` compile beside the page; the software renderer has no such driver, so that case hasn't been seen either.
+
+## Keeping the test car on its route
+
+Run the same turn and save check locally after building the site.
+
+```sh
+npm run test:curbside:travel -- --size=320x180 --own --save --turnback=0.4 --laps=2 --route=city,lowkey,city
+```
+
+The [test driver](../../scripts/travel-drive.mjs) follows the exit named in the route. If a collision takes the car past the kerb, a `[travel]` warning gives the leg, distance from the centre and speed. Within 30 m it rejoins that lane. Further away it returns to the last point on that road so it cannot take a nearer exit or jump ahead across the cut. The car keeps its actual speed. A stalled car stays stalled. The test never restarts a leg, repairs a failed arrival or resets the timer.
+
+Run `npm test -- tests/travelDrive.test.ts` for a controlled push onto a parallel exit and checks of the stall and handover cases.

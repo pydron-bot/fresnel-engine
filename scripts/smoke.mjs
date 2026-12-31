@@ -502,6 +502,7 @@ const PAGES = [
   { name: 'feature-faces', path: 'features/faces/index.html', query: 'tier=phone', keys: ['KeyC:600', 'KeyB:300', 'KeyT:600', 'KeyO'], vulkan: true, waitFrames: 2, after: facesSmoke },
   // Ropes: tow, stern line off, the hook swings; then from the start again.
   { name: 'night-drive', path: 'night-drive/index.html', query: 'tier=phone&view=chase', keys: [], vulkan: true, click: false, after: nightDriveSmoke },
+  { name: 'feature-world-roads', path: 'features/world-roads/index.html', query: 'tier=phone', keys: ['KeyW:800', 'KeyD:300', 'KeyT'], vulkan: true, waitFrames: 2 },
   { name: 'feature-ropes', path: 'features/ropes/index.html', query: 'tier=phone', keys: ['KeyT:900', 'KeyC:500', 'KeyH:500', 'KeyR'], vulkan: true, waitFrames: 2, after: ropesSmoke },
   // Cloth: through its views, the truck past, then held, and at rest in still air.
   { name: 'feature-cloth', path: 'features/cloth/index.html', query: 'tier=phone', keys: ['Digit2:300', 'Digit3:300', 'Digit4:300', 'Digit5:600', 'KeyB:300', 'KeyB'], vulkan: true, waitFrames: 2, after: clothSmoke },
@@ -510,8 +511,11 @@ const PAGES = [
   // Animated people: walk to the car and get in, with the bones shown, then wave.
   { name: 'feature-animation', path: 'features/animation/index.html', query: 'bones=1', keys: ['KeyQ:300', 'KeyE:3500', 'KeyG', 'KeyQ:300'], vulkan: true, waitFrames: 2 },
   // 3D sound: walk, 3D and walls off and on, a horn, then a wall between you and the bar.
+  // The living place: night, rain under an umbrella, a run round the pond, before and after.
+  { name: 'feature-living-sound', path: 'features/living-sound/index.html', query: 'tier=phone&hour=22&rain=0.4', keys: ['KeyU:400', 'KeyR:900', 'KeyT:300', 'KeyT:300', 'Digit2:300'], vulkan: true, waitFrames: 2 },
   { name: 'feature-sound-space', path: 'features/sound-space/index.html', keys: ['KeyA:500', 'KeyT', 'KeyT', 'KeyM', 'KeyM', 'KeyH', 'Digit5:400'], vulkan: true, waitFrames: 2, after: soundSpaceSmoke },
   // The desk for sound: touched, as it came, and touched again. It has no graphics to wait for.
+  { name: 'feature-listening-mix', path: 'features/listening-mix/index.html', query: 'tier=medium', keys: ['KeyT:300', 'KeyB:900', 'KeyR:200'], vulkan: true, waitFrames: 2 },
   { name: 'feature-sound-studio', canvas2d: '#sound-spectrum', path: 'features/sound-studio/index.html', keys: ['KeyB:400', 'KeyB:400', 'KeyS', 'KeyS'], vulkan: true, waitFrames: 2, after: soundStudioSmoke },
   // Liquids on a phone's limits: all five, each with a crate dropped in.
   { name: 'feature-liquids', path: 'features/liquids/index.html', query: 'tier=phone', keys: [], vulkan: true, waitFrames: 4, after: liquidsSmoke },
@@ -537,6 +541,12 @@ const PAGES = [
   { name: 'feature-animals', path: 'features/animals/index.html', query: 'tier=phone&species=deer&view=coat', keys: [], click: false, vulkan: true, after: animalsSmoke },
   // Effects system v1: validated EffectFile presets on WebGPU compute or CPU fallback.
   { name: 'feature-effects-system', path: 'features/effects-system/index.html', query: 'tier=phone&mode=all12', keys: [], click: false, vulkan: true, after: effectsSystemSmoke },
+  // Take hold of time: deterministic physics replay tape with two crashing cars.
+  { name: 'feature-rewind', path: 'features/rewind/index.html', query: 'tier=phone', keys: [], vulkan: true, waitFrames: 2 },
+  // Supercell storm: seeded wind field, prairie farmstead, barn collapse and funnel.
+  { name: 'feature-storm', path: 'features/storm/index.html', query: 'tier=phone', keys: [], vulkan: true, waitFrames: 2 },
+  { name: 'feature-evening-street', path: 'features/evening-street/index.html', query: 'tier=phone', keys: [], vulkan: true, waitFrames: 2 },
+  // Evening street: weathering, deep setts, portals, refracting glass and 35mm film grade.
 ]
   .filter((p) => !args.only || p.name.includes(args.only))
   .filter((_, idx) => !shardArg || (idx % shardArg[1]) === (shardArg[0] - 1));

@@ -18,7 +18,7 @@ export default defineConfig({
     cssCodeSplit: false,
     rollupOptions: {
       input: resolve('examples/docs/main.ts'),
-      output: { entryFileNames: 'docs.js', assetFileNames: 'docs[extname]', inlineDynamicImports: true },
+      output: { entryFileNames: 'docs.js', assetFileNames: 'docs[extname]', chunkFileNames: 'examples/[name]-[hash].js' },
     },
   },
   plugins: [

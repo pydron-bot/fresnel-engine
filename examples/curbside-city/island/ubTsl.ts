@@ -30,6 +30,8 @@ export const islandEnv = {
   snow: uniform(0),
   /** Extra storm swash climb up the beach sand, m (keeps calm beaches unchanged at 0). */
   stormSurge: uniform(0),
+  /** Patchy street drying toggle (0 = uniform wetness, 1 = tire tracks dry first, puddles last). */
+  patchyDryOn: uniform(1),
 };
 
 /** A low sun's band along the horizon. */

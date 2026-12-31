@@ -15,6 +15,8 @@ interface Editor {
   terrain: () => Object3D[];
   selection: () => string[];
   choose: (ids: string[]) => void;
+  /** Leave a batch before capturing live objects and return after the preview. */
+  editing?: (ids: string[]) => void;
   grid?: () => number;
   /** Whether the panel can be open at all. */
   openable?: () => boolean;
@@ -103,6 +105,7 @@ export function surfaceTool(editor: Editor) {
       const ids = editor.selection();
       if (id) ids.sort((a, b) => Number(b === id) - Number(a === id));
       if (!ids.length) throw Error('Select an object first.');
+      editor.editing?.(ids);
       drag = {
         ...placement(editor.items(), editor.terrain(), ids),
         pointer: e?.pointerId,
@@ -115,6 +118,7 @@ export function surfaceTool(editor: Editor) {
       };
       return true;
     } catch (error) {
+      editor.editing?.([]);
       message.textContent = (error as Error).message;
       return false;
     }
@@ -132,6 +136,7 @@ export function surfaceTool(editor: Editor) {
     const d = drag;
     drag = undefined;
     reset(d);
+    editor.editing?.([]);
     message.textContent = 'Cancelled';
   }
   function preview(ray?: Ray, moving = false) {
@@ -204,6 +209,7 @@ export function surfaceTool(editor: Editor) {
     const d = drag;
     drag = undefined;
     reset(d);
+    editor.editing?.([]);
     if (!d.moved) {
       if (d.deselect) editor.choose(editor.selection().filter((id) => id !== d.deselect));
       return;

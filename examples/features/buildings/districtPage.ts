@@ -1,3 +1,5 @@
+import {uses,useRecipe,type Use} from '../../../src/experimental/buildings/uses';
+import {historyFields} from './time';
 /**
  * Streets, towers, a skyline and a whole town by the water, out of one set of rules. Every building is in one mesh with
  * one sheet of paint, whatever it is, so the town costs one draw for its walls.
@@ -30,7 +32,9 @@ import { handles } from './handles';
 import { kindOf, phone, places, query, setNav, ui, viewShift } from './page';
 import { SEA, QUAY, townGround, townLots } from './town';
 
-const style = kindOf(),
+const place=kindOf();
+const variant = Object.hasOwn(uses,place)?useRecipe(place as Use):undefined;
+const style = variant?.kind??place,
   town = style === 'town',
   skyline = style === 'skyline',
   city = style === 'city',
@@ -40,7 +44,7 @@ const style = kindOf(),
   tower = skyline || style === 'tower' || style === 'stone',
   many = town || skyline || mixed,
   water = town || tower;
-const title = places[style];
+const title = places[place];
 document.title = title + ' · Buildings from rules · Fresnel Engine';
 ui('place').textContent = title;
 let pavement = query.has('sidewalk');
@@ -110,7 +114,8 @@ let recipe = design({
     : skyline
       ? 'tower'
       : 'keys') as Kind,
-  footprint: style === 'shop' ? 'corner' : 'straight',
+  footprint: style === 'shop' && !variant ? 'corner' : 'straight',
+  ...variant,
 });
 if (!many) recipe = measured(recipe);
 if (/^\d+$/.test(query.get('seed') ?? '')) recipe.seed = Math.min(4294967295, Number(query.get('seed')));
@@ -170,7 +175,7 @@ function layout() {
       lots.push({ building: buildStreetHouse(r), x, z: -side * (front + r.depth / 2), turn });
     }
   } else {
-    const building = buildStreetHouse(recipe);
+    const building = buildStreetHouse(comparisonLab ? comparisonLab.forView(recipe) : recipe);
     if (comparison)
       for (const force of [0, 1, 2, 3] as const)
         lots.push({
@@ -443,6 +448,10 @@ function refit() {
   orbit.update();
 }
 const single = !many;
+const comparisonLab = single ? (await import('./ageLab')).ageLab(
+  (renderer.backend as {isWebGPUBackend?:boolean}).isWebGPUBackend?'WebGPU':'WebGL 2',
+  ()=>{sync();schedule()}
+) : undefined;
 const shape = handles(
   camera,
   () => recipe,
@@ -580,7 +589,7 @@ ui('day').onclick = () => {
   schedule();
 };
 ui('reset').onclick = () => {
-  recipe = design({ kind: recipe.kind, footprint: style === 'shop' ? 'corner' : 'straight' });
+  recipe = design({ kind: recipe.kind, footprint: style === 'shop' && !variant ? 'corner' : 'straight', ...variant });
   if (!many) recipe = measured(recipe);
   locks.clear();
   sync();
@@ -659,6 +668,7 @@ function settings() {
 function sync() {
   ui('day').textContent = isDark(hour) ? 'Day' : 'Evening';
   fields.replaceChildren();
+  if(single)historyFields(fields,()=>comparisonLab?comparisonLab.current(recipe.history):recipe.history,h=>{comparisonLab?.enable();recipe={...recipe,history:h};schedule()});
   if (water) {
     const time = document.createElement('input'),
       label = document.createElement('label');

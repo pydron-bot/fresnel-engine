@@ -10,7 +10,7 @@ async function bookkeeping(most?: number) {
   const data = new WeakMap<object, object>();
   const backend = {
     get: (o: object) => data.get(o) ?? (data.set(o, {}), data.get(o)),
-    createProgram() {}, needsRenderUpdate: () => false,
+    createProgram() {}, destroyPipeline() {}, destroyProgram() {}, needsRenderUpdate: () => false,
     getRenderCacheKey: (ro: { state: string }) => ro.state,
     createRenderPipeline: (ro: { name: string }) => made.push(ro.name),
   };

@@ -365,6 +365,24 @@
       "text": "Draw roads, let houses settle along them, then drive through.",
       "picture": "examples/docs/pictures/studio-town.jpg",
       "alt": "A red car on a road through a town made in Studio"
+    },
+    "drawings": {
+      "feature": "drawings",
+      "cost": "Phone budget",
+      "picture": "examples/docs/pictures/drawings.jpg",
+      "alt": "A crayon cat, a snail, a zigzag and a line stand on a sheet of paper"
+    },
+    "paper": {
+      "feature": "paper",
+      "cost": "Draws",
+      "picture": "examples/docs/pictures/paper.jpg",
+      "alt": "Paper boats, fans and a pop-up doorway by a wooden pier"
+    },
+    "dream-passage": {
+      "feature": "dream-passage",
+      "cost": "Phone RT scale",
+      "picture": "examples/docs/pictures/dream-passage.jpg",
+      "alt": "A pond by night opens inside a bedroom along a glowing ink edge"
     }
   },
   "logs": [
@@ -711,6 +729,51 @@
       "ask": "offline install cache worker",
       "names": "installOffline",
       "pages": "offline"
+    },
+    {
+      "ask": "logic wires gate triggers timer counter",
+      "names": "",
+      "pages": "bell-gate"
+    },
+    {
+      "ask": "animation graphs blend stride walk speed",
+      "names": "",
+      "pages": "blend-walk"
+    },
+    {
+      "ask": "hud screen list back menu navigation",
+      "names": "",
+      "pages": "route-screen"
+    },
+    {
+      "ask": "languages plural localization translation fallback",
+      "names": "",
+      "pages": "trip-count"
+    },
+    {
+      "ask": "faces speech mouth lips cues",
+      "names": "",
+      "pages": "mouth-cues"
+    },
+    {
+      "ask": "whole game multiple maps project town arena",
+      "names": "",
+      "pages": "link-towns"
+    },
+    {
+      "ask": "material shelf layers rust paint mask",
+      "names": "",
+      "pages": "paint-rust"
+    },
+    {
+      "ask": "building years history upkeep age weathering",
+      "names": "",
+      "pages": "age-a-house"
+    },
+    {
+      "ask": "recording profiler timeline performance stalls",
+      "names": "",
+      "pages": "read-stalls"
     }
   ],
   "sections": [
@@ -854,6 +917,18 @@
               "name": "first-studio-game",
               "title": "First Studio game in fifteen minutes",
               "text": "Make a short driving game, play it on a phone and keep a copy. No code, no account.",
+              "kind": "lesson",
+              "reader": "studio",
+              "live": [
+                "studio-hud"
+              ],
+              "studio": "studio"
+            },
+            {
+              "file": "docs/roadmap/studio-first-mission.md",
+              "name": "studio-first-mission",
+              "title": "A small mission, start to finish",
+              "text": "From an empty project to a web page others can play, without writing code.",
               "kind": "lesson",
               "reader": "studio",
               "live": [
@@ -1146,6 +1221,42 @@
                 "render-lab"
               ],
               "status": "supported"
+            },
+            {
+              "file": "docs/guides/living-drawings.md",
+              "name": "living-drawings",
+              "title": "Drawings that come alive",
+              "text": "Turn strokes from a finger into soft bodies with an ink edge, on a phone too.",
+              "kind": "how-to",
+              "reader": "code",
+              "live": [
+                "drawings"
+              ],
+              "status": "experimental"
+            },
+            {
+              "file": "docs/guides/paper.md",
+              "name": "paper",
+              "title": "Paper that folds",
+              "text": "Boats, cranes, fans and doorways from fold lines, with creases that stay.",
+              "kind": "how-to",
+              "reader": "code",
+              "live": [
+                "paper"
+              ],
+              "status": "experimental"
+            },
+            {
+              "file": "docs/guides/dream-passage.md",
+              "name": "dream-passage",
+              "title": "From one world into another",
+              "text": "Open a second world inside the first along an ink edge, with no cut and no pause.",
+              "kind": "how-to",
+              "reader": "code",
+              "live": [
+                "dream-passage"
+              ],
+              "status": "experimental"
             }
           ]
         },
@@ -1536,6 +1647,119 @@
                 "studio"
               ],
               "studio": "studio"
+            }
+          ]
+        },
+        {
+          "title": "Try it on this page",
+          "pages": [
+            {
+              "file": "docs/studio/bell-gate.md",
+              "name": "bell-gate",
+              "title": "Wire a gate without code",
+              "text": "Count timer pulses and raise a gate when the count reaches a target.",
+              "kind": "how-to",
+              "reader": "studio",
+              "live": [
+                "studio"
+              ],
+              "exercise": "logic"
+            },
+            {
+              "file": "docs/studio/blend-walk.md",
+              "name": "blend-walk",
+              "title": "Blend a walk into a run",
+              "text": "See how the Park walk graph mixes clips as speed changes.",
+              "kind": "how-to",
+              "reader": "studio",
+              "live": [
+                "studio"
+              ],
+              "exercise": "motion"
+            },
+            {
+              "file": "docs/studio/route-screen.md",
+              "name": "route-screen",
+              "title": "Give a menu a way back",
+              "text": "Build a route list, feed it live rows and check the Back button.",
+              "kind": "how-to",
+              "reader": "studio",
+              "live": [
+                "studio"
+              ],
+              "exercise": "screens"
+            },
+            {
+              "file": "docs/studio/trip-count.md",
+              "name": "trip-count",
+              "title": "Translate a trip count",
+              "text": "Try a plural, a regional match and a missing language.",
+              "kind": "how-to",
+              "reader": "studio",
+              "live": [
+                "studio"
+              ],
+              "exercise": "languages"
+            },
+            {
+              "file": "docs/studio/mouth-cues.md",
+              "name": "mouth-cues",
+              "title": "Time a line of speech",
+              "text": "See which letters close, open and round the lips in a silent take.",
+              "kind": "how-to",
+              "reader": "studio",
+              "live": [
+                "studio"
+              ],
+              "exercise": "faces"
+            },
+            {
+              "file": "docs/studio/link-towns.md",
+              "name": "link-towns",
+              "title": "Connect towns in one game",
+              "text": "Choose a starting town and diagnose two roads that use the same exit.",
+              "kind": "how-to",
+              "reader": "studio",
+              "live": [
+                "studio"
+              ],
+              "exercise": "game"
+            },
+            {
+              "file": "docs/studio/paint-rust.md",
+              "name": "paint-rust",
+              "title": "Keep rust visible on a phone",
+              "text": "Reorder the Old pickup layers and compare Phone with High.",
+              "kind": "how-to",
+              "reader": "studio",
+              "live": [
+                "studio"
+              ],
+              "exercise": "layers"
+            },
+            {
+              "file": "docs/studio/age-a-house.md",
+              "name": "age-a-house",
+              "title": "Show a century of wear",
+              "text": "Compare the same cottage with different dates and upkeep.",
+              "kind": "how-to",
+              "reader": "studio",
+              "live": [
+                "buildings"
+              ],
+              "exercise": "ages"
+            },
+            {
+              "file": "docs/studio/read-stalls.md",
+              "name": "read-stalls",
+              "title": "Find a stall in a recording",
+              "text": "Change individual frame times and see when a hitch shows up in the numbers.",
+              "kind": "how-to",
+              "reader": "studio",
+              "live": [
+                "starter"
+              ],
+              "exercise": "recording"
             }
           ]
         },

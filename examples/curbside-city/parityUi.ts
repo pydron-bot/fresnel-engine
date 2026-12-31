@@ -44,6 +44,8 @@ export interface CurbsideSettings {
   sound3d?: boolean;
   dayCycle: boolean;
   crtFilter: boolean;
+  /** Optional HDR headroom ("Brighter lights (HDR)"), shown only when the display supports it; default `'off'`. */
+  hdr?: 'off' | 'soft' | 'full';
   cameraStyle: 'chase' | 'overhead';
   /** Touch steering (Original Curbside settings.steering): the stick points where to go, or steers left/right. */
   touchSteering: 'point' | 'classic';

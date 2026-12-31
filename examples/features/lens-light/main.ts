@@ -1,3 +1,4 @@
+import { measuring, meter } from '../compare/measure';
 /**
  * Feature page: light in the lens. One harbour road, four moments: the sun behind a lighthouse, lamps in the mist, cars
  * in the rain at night, a rainbow after the shower. Lens flares, the beam of the lighthouse, halos, wet reflections and
@@ -14,13 +15,14 @@ import { moments, startAgain } from '../moments';
 import { createLab } from '../shell';
 import { buildPlace, carGeometry, LAMP_H, lamps, LIGHTHOUSE } from './place';
 
-const load = startLoading('lens-light', [STAGE.renderer, STAGE.scene, STAGE.shaders, STAGE.warm]);
+const load = startLoading('lens-light', [STAGE.renderer, STAGE.scene, STAGE.shaders, STAGE.warm], { recovers: true });
 await load.step('renderer');
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(46, innerWidth / innerHeight, 0.2, 1500);
 /** The film: clear colours and a good black, in place of the plain curve. */
 const grade = createAgxGradeUniforms({ saturation: 1.04, contrast: 1.12, violetShadows: 0.5, roseHighlights: 0.6, pinkMids: 0.3 });
 let loop: EngineLoop | null = null;
 const pipeline = await GamePipeline.create(scene, camera, {
+  ...(measuring ? {renderer:{trackTimestamp:true}} : {}),
   settings: { froxelFog: false, clouds: 'off', bloom: 'energy-conserving', lens: false, horizonHaze: true },
   bloomStrength: 0.5,
   toneMapNode: (hdr) => agxGradeNode(hdr, grade),
@@ -134,6 +136,7 @@ const show = (next: Id) => {
   if (next !== id) void row.behindVeil(() => start(next, 0));
 };
 
+const captureFrames=meter(pipeline);
 const lab = createLab('lens-light', [
   { kind: 'slider', id: 'flares', label: 'Flares', min: 0, max: 2.5, step: 0.05, value: 1, unit: '×', onInput: (v) => { flares.strength = v; } },
   { kind: 'slider', id: 'halo', label: 'Halos round lamps', min: 0, max: 2, step: 0.05, value: 1, unit: '×', onInput: (v) => { halo = v; } },
@@ -327,7 +330,8 @@ loop = new EngineLoop({
     }
   },
 });
-loop.start();
+if(captureFrames)captureFrames(ms=>loop!.step(ms));
+else loop.start();
 await load.done();
 
 (globalThis as { __fresnel?: unknown }).__fresnel = {

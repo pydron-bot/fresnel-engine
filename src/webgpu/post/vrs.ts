@@ -38,7 +38,7 @@ export interface PathTracePostInputs {
  *  - Horizontal/vertical gradients -> 2×1 or 1×2 half rate (cyan/yellow)
  *  - High-contrast/geometric edges -> 1×1 full rate (crimson)
  */
-export class SoftwareVrsNode extends THREE.TempNode {
+export class SoftwareVrsNode extends THREE.Node {
   static get type(): string { return 'SoftwareVrsNode'; }
   private readonly rtRate: THREE.RenderTarget;
   private readonly matRate = new THREE.NodeMaterial();
