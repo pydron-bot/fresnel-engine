@@ -2,6 +2,15 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-31 — Job 296 Done & Pushed (`feat/road-extras` @ `a7a287bfe`)
+
+Replaced sparse global rain brightening with dedicated `BeamLitRain` (`src/vfx/beamLitRain.ts`: `200` instanced streaks, `100` per headlamp, `2–16 m` ahead, `≥ 1.6 px` screen-space minimum width, `1` draw call, `0` outside beams, hidden when dry/daytime/off). Global `WeatherSystem` rain is completely untouched. Full proofs in `docs/proof/j296/` on `feat/road-extras` (`j296_lit_rain_proof.jpg` `161 KB`, `j296_mirage_proof.jpg` `163 KB`, `j296_demo_beam_rain.jpg` `80 KB`).
+
+- **Port Sterling High chase (exact same frozen frame, `litRain` ON vs OFF):** core beam crop (`160×110`) **`57.73` vs `54.20` (`Δ +3.52` luma)**; context box (`420×260`) `50.67` vs `50.06` (`Δ +0.61`); outside-beam control `28.06` vs `28.06` (**`Δ 0.00`**). **Verdict:** clearly visible at a glance — kept in Curbside (desktop) and on `weather-wet-streets`.
+- **Palmera Skyway mirage (exact same camera & frame, 3× zoom):** **`146.74` vs `138.89` (`Δ +7.85` luma, `ΔRGB [+4.28, +8.22, +14.71]`)** — unmistakable watery blue shimmering tongues in ON vs clean dry grey asphalt in OFF. (Faint wave banding shows at 3× zoom.)
+- **Tests:** `tests/beamLitRain.test.ts` + `tests/roadExtras.test.ts` (`9/9`), `tsc --noEmit`, `api` + `symbol-map` synced.
+- **Starting next:** **Job 297 (`feat/surfaces-gemini`)**, then 298, 299, 300, 306.
+
 ## 2026-12-31 — Job 295 Done & Pushed (`feat/engine-train-gpu-4` @ `23014ad3b`)
 
 Built the single three.js r188 train branch `feat/engine-train-gpu-4` from `origin/wip/release-115-r188` (`ac0160395`). Merged `feat/hdr-screen` (`e46dd5d0c`, HDR stays Off by default), `feat/dense-r188` (`7e03d5e18`), `feat/liquids-volume` water-volume fix cherry-pick (`f11af75cf`), `feat/rt-page` (`2cb6c0b28`), `feat/lean-memory` (`22fbaa199`), and extracted **only patchy drying streets** from `feat/road-extras` into `src/world/puddles.ts` + `src/webgpu/materials/wetGround.ts` (zero `hotRoadShimmer`, zero `litRain`). Left foliage shadow fault on r188 to Studio (Job 301).
