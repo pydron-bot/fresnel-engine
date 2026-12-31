@@ -1,5 +1,9 @@
 # Studio work log
 
+## Job 326 · first sheet for review before the tool · feat/studio-decals fa957dc89
+
+[First six transfers on gray](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-decals/docs/proof/j326/walls-preview.jpg) and [on alpha](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-decals/docs/proof/j326/walls.webp). Window runoff, pipe leak, a hairline plaster crack, bolt rust, moss and salt bloom. Each sits alone in a 512 px square. Original built-in ImageGen art from words only. The cover image in some viewers shows the RGB of transparent pixels, so I included a composite on gray. No edge crossings in any of the six. Started from 11b229323 plus Job 325 at 0bdc77aa3. Working on the remaining art while the 304 regression suite runs.
+
 ## Job 304 · all three figures ready for visual review · feat/people-4 at 2d96f972c
 
 In [the proof folder](https://github.com/pydron-bot/fresnel-engine/tree/feat/people-4/docs/proof/j304) open **sienna.jpg**, **petrol.jpg** and **cornflower.jpg**. Each includes the approved drawing and all nine requested daylight angles at each quality plus 2 m, 5 m and walking. **gust.png** shows the earlier bob before/after, High then Phone. The bright flecks were specular. That rear patch now has zero on both. I kept all previous people available. The three new figures have fitted shoulders, sleeves, trouser cut, hair and different faces. The work jacket still has flat pockets and the source skin still carries light, for 337.
