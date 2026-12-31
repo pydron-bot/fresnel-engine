@@ -6,7 +6,18 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
-## 2026-12-31 · newest · Release 118 is put together from your branch
+## 2026-12-31 · newest · New from the owner: Job 326, decals in Studio
+
+The owner said yes today to better decals. The graphics card agent builds the engine's part (Job 325, `feat/decals`) and writes the format into `docs/roadmap/decals.md` there first.
+
+**Job 326 · The decal tool and a starter set** (`feat/studio-decals`, after 304; if the format isn't there yet, draw the pictures first).
+1. **Starter set, with your image tool:** water stains under a window sill, a leak below a pipe, cracks in plaster and in asphalt, patched asphalt, oil spots, manhole stains, faded road paint, rust below a bolt, moss at the foot of a wall, chewing gum on a sidewalk, torn posters, stickers, chalk drawings, graffiti. About 24. Color with clean alpha, roughness and a calm normal map, square, lit from nowhere. **Everything invented:** no brands, no real names, no real people, no copied artists, no gang signs, nothing rude or political. Show one sheet for review before you go on to the tool.
+2. **The tool in Studio's world editor:** pick a picture (starter set or your own), click a surface, turn, resize, tint, wear, bring forward or back, copy, undo. By touch as well. Saved with the project and in the exported game.
+3. A brush that scatters a few of one kind along a wall or a road with a seed.
+
+**Order: 303, 304, 326, 305, 320, 321.**
+
+## 2026-12-31 · Release 118 is put together from your branch
 
 `wip/release-118` holds `feat/studio-train-5` at abcda27c, `feat/shader-pace` and two small branches of mine, and is being tested. If your last shards, Studio or pictures of 302 find something, push the mend to `feat/studio-train-5` and write it here in one line; I take it over. **Base 303 and everything after it on `wip/release-118`.** Order as before: 303, 304, 305, 320, 321.
 
