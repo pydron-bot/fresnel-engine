@@ -1907,6 +1907,33 @@ scene.add(set.mesh);`,
     docs: [{ label: 'JSON schema & design', href: GH + 'docs/roadmap/decals.md' }],
     keywords: ['decals', 'graffiti', 'oil', 'stains', 'posters', 'curb', 'pbr', 'clip', 'studio'],
   },
+  {
+    slug: 'game-feel',
+    title: 'Game feel: nine quiet tricks',
+    summary: 'A sunlit wooden courtyard you can walk, jump and swing through, toggling each classic trick on and off to feel the difference.',
+    area: 'Physics & Characters',
+    layer: 'experimental',
+    icon: '🎯',
+    tint: 'linear-gradient(135deg,#2a484f,#b37a3a)',
+    about: [
+      'A 3–5 minute playable course exercising every helper in <code>src/experimental/gameFeel</code>: silent first lessons, coyote time (0.10 s) and jump buffer (0.12 s), frame-rate-independent hit pause, camera trauma shake, announced guard attacks, backpack LED gauges (with a plain-numbers option), fair-chance chest odds beside plain 25% rolls, leading floor lines and lanterns, and a 20 s lost-player glow.',
+      'Press <b>T</b> for 0.25× slow motion around the gap and dummy. Reduced motion turns hit pause and camera shake off automatically.',
+    ],
+    cost: [
+      ['Logic', 'Zero downloads, zero allocations per step'],
+      ['Sound', 'Procedural wood/metal modal hits (MaterialSoundEngine, zero voices)'],
+      ['Controls', 'Keyboard, touch thumbstick & buttons, and gamepad'],
+      ['Backends', 'WebGPU and WebGL 2'],
+    ],
+    snippet: `import { gameFeel } from 'fresnel-engine/experimental';
+const jump = new gameFeel.JumpHelp({ coyote: 0.1, buffer: 0.12 });
+const pause = new gameFeel.HitPause({ shortest: 0.03, longest: 0.08 });
+const guard = new gameFeel.Telegraph({ warning: 0.5, strike: 0.12, recover: 0.5 });
+const chest = new gameFeel.FairChance(0.25, { atMost: 6 });
+if (jump.update(dt, grounded, jumpPressed)) vel.y = 7.4;`,
+    docs: [{ label: 'Game feel plan', href: GH + 'docs/roadmap/game-feel.md' }],
+    keywords: ['game feel', 'coyote', 'buffer', 'hitstop', 'telegraph', 'pity', 'fair chance', 'diegetic', 'accessibility'],
+  },
 ];
 
 export function featureBySlug(slug: string): FeatureInfo {
