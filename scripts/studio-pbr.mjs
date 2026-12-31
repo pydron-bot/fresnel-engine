@@ -19,6 +19,38 @@ const work = mkdtempSync(join(tmpdir(), 'finishes-'));
 const shots = process.env.ROADMAP_SHOTS;
 if (shots) mkdirSync(shots, { recursive: true });
 let browser;
+// The offline player fits by height on both screens. Check the front face only,
+// away from the top, grass and controls. See docs/roadmap/brick-r188.md.
+function checkBrick({ data, width, height }) {
+  const half = Math.round(height * 0.07);
+  const mid = Math.floor(width / 2);
+  let n = 0, red = 0, green = 0, blue = 0, redSquared = 0, warm = 0;
+  for (let y = Math.round(height * 0.62); y < Math.round(height * 0.75); y++) {
+    for (let x = mid - half; x < mid + half; x++) {
+      const i = (width * y + x) * 4;
+      const r = data[i], g = data[i + 1], b = data[i + 2];
+      n++;
+      red += r;
+      green += g;
+      blue += b;
+      redSquared += r * r;
+      if (r - g > 15 && g - b > 2) warm++;
+    }
+  }
+  // brick_Color.webp has sRGB mean 99.74/73.89/59.37 and red deviation 25.3.
+  // Sky reflections add some blue on r188. Keep the red bias and the
+  // mortar contrast, even when fewer individual pixels exceed R/G = 1.5.
+  const mean = red / n;
+  const spread = Math.sqrt(redSquared / n - mean * mean);
+  const relative = red / green / (99.74 / 73.89);
+  const info = [mean, green / n, blue / n, spread, warm / n].map((v) => v.toFixed(2)).join(' ');
+  console.log('Brick RGB, red deviation and warm fraction', info);
+  assert.ok(mean > 70 && mean < 90 && relative > 0.92 && relative < 1.04 && green - blue > 5 * n,
+    'Brick color or lighting changed');
+  assert.ok(warm > 0.45 * n, 'Brick does not cover the center of the view');
+  assert.ok(spread > 17 && spread < 27, 'Brick texture lost its contrast or clipped');
+}
+
 async function visit(phone) {
   const device = phone ? 'phone' : 'desktop';
   const context = await browser.newContext({
@@ -174,10 +206,7 @@ async function visit(phone) {
     await page.locator('canvas').first().waitFor();
     await page.waitForTimeout(2200);
     const offline = PNG.sync.read(await page.screenshot());
-    let red = 0;
-    for (let i = 0; i < offline.data.length; i += 4)
-      if (offline.data[i] > 75 && offline.data[i] > offline.data[i + 1] * 1.5) red++;
-    assert.ok(red > 2000, 'No red brick in the offline game');
+    checkBrick(offline);
     await shot('offline');
     assert.deepEqual(errors, []);
     console.log(device, 'Mapped pictures, saved preset, undo/redo, reload and offline game OK');
