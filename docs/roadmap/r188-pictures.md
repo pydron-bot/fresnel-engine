@@ -57,7 +57,7 @@ Repeat with `npm run build:games`, then `npx vite-node scripts/curbside-shader-b
 
 ## Comparison table
 
-37 of 68 paired views documented.
+51 of 68 paired views documented.
 
 | View | 114 (%) | 115 (%) | Block (%) | Direct (%) | Finding |
 | --- | ---: | ---: | ---: | ---: | --- |
@@ -69,18 +69,32 @@ Repeat with `npm run build:games`, then `npx vite-node scripts/curbside-shader-b
 | [foliage-tropical-hero · WebGL 2](r188-review/foliage-webgl-1.jpg) | 0.00 | 9.67 | 100.00 | 9.61 | Fault. Solid palm shadows on the sand |
 | [curbside-city-day · WebGPU](r188-review/town-webgpu-1.jpg) | 0.01 | 2.56 | 82.64 | 2.32 | Light. Car trim and right-hand glass |
 | [curbside-city-night · WebGPU](r188-review/town-webgpu-1.jpg) | 0.04 | 0.47 | 54.17 | 0.39 | Light. Rear window and lit shop fronts |
+| [curbside-city-day · WebGL 2](r188-review/town-webgl-1.jpg) | 0.07 | 3.31 | 98.61 | 2.36 | Light. Car trim and right-hand glass |
+| [curbside-city-night · WebGL 2](r188-review/town-webgl-1.jpg) | 0.04 | 0.52 | 61.81 | 0.43 | Light. Rear window and lit shop fronts |
 | [curbside-lowkey-day · WebGPU](r188-review/town-webgpu-1.jpg) | 0.01 | 2.86 | 100.00 | 2.73 | Light. Rear trim and pale house on the right |
 | [curbside-lowkey-night · WebGPU](r188-review/town-webgpu-1.jpg) | 0.01 | 0.46 | 63.19 | 0.40 | Light. Glass and road sheen behind the car |
+| [curbside-lowkey-day · WebGL 2](r188-review/town-webgl-1.jpg) | 0.01 | 2.88 | 100.00 | 2.72 | Light. Rear trim and pale house on the right |
+| [curbside-lowkey-night · WebGL 2](r188-review/town-webgl-1.jpg) | 0.02 | 0.49 | 67.36 | 0.42 | Light. Glass and road sheen behind the car |
 | [curbside-northridge-day · WebGPU](r188-review/town-webgpu-2.jpg) | 0.00 | 7.67 | 100.00 | 7.53 | Light. Broad sunlit wall right of the arch |
 | [curbside-northridge-night · WebGPU](r188-review/town-webgpu-2.jpg) | 0.00 | 0.67 | 60.42 | 0.60 | Light. Arch posts and rear window |
+| [curbside-northridge-day · WebGL 2](r188-review/town-webgl-2.jpg) | 0.00 | 7.58 | 100.00 | 7.53 | Light. Broad sunlit wall right of the arch |
+| [curbside-northridge-night · WebGL 2](r188-review/town-webgl-2.jpg) | 0.00 | 0.72 | 67.36 | 0.65 | Light. Arch posts and rear window |
 | [curbside-testlake-day · WebGPU](r188-review/town-webgpu-2.jpg) | 0.01 | 1.70 | 84.72 | 1.54 | Light. Rear fascia and distant façades |
 | [curbside-testlake-night · WebGPU](r188-review/town-webgpu-2.jpg) | 0.01 | 1.52 | 75.00 | 1.55 | Light. Rear glass and the houses on the right |
+| [curbside-testlake-day · WebGL 2](r188-review/town-webgl-2.jpg) | 0.01 | 1.73 | 82.64 | 1.54 | Light. Rear fascia and distant façades |
+| [curbside-testlake-night · WebGL 2](r188-review/town-webgl-2.jpg) | 0.01 | 1.87 | 78.47 | 1.78 | Light. Rear glass and the houses on the right |
 | [curbside-sterling-day · WebGPU](r188-review/town-webgpu-3.jpg) | 0.07 | 6.90 | 100.00 | 6.36 | Light. Container stack, crane and warehouse |
 | [curbside-sterling-night · WebGPU](r188-review/town-webgpu-3.jpg) | 0.07 | 2.35 | 75.00 | 2.22 | Light. Warehouse and sides of containers |
+| [curbside-sterling-day · WebGL 2](r188-review/town-webgl-3.jpg) | 0.06 | 6.92 | 100.00 | 6.42 | Light. Container stack, crane and warehouse |
+| [curbside-sterling-night · WebGL 2](r188-review/town-webgl-3.jpg) | 0.07 | 2.20 | 75.00 | 2.07 | Light. Warehouse and sides of containers |
 | [curbside-northpass-day · WebGPU](r188-review/town-webgpu-3.jpg) | 0.05 | 0.40 | 22.92 | 0.37 | Light. Car and timber trim on the lodge |
 | [curbside-northpass-night · WebGPU](r188-review/town-webgpu-3.jpg) | 0.03 | 1.37 | 69.44 | 1.15 | Light. Roof beams and wall between lit windows |
+| [curbside-northpass-day · WebGL 2](r188-review/town-webgl-3.jpg) | 0.06 | 0.44 | 24.31 | 0.36 | Light. Car and timber trim on the lodge |
+| [curbside-northpass-night · WebGL 2](r188-review/town-webgl-3.jpg) | 0.02 | 1.33 | 73.61 | 1.16 | Light. Roof beams and wall between lit windows |
 | [curbside-palmera-day · WebGPU](r188-review/town-webgpu-4.jpg) | 0.01 | 4.26 | 100.00 | 4.20 | Light. Side of van and the apartment block |
 | [curbside-palmera-night · WebGPU](r188-review/town-webgpu-4.jpg) | 0.02 | 0.62 | 58.33 | 0.64 | Light. Hotel windows and rear glass |
+| [curbside-palmera-day · WebGL 2](r188-review/town-webgl-4.jpg) | 0.01 | 4.23 | 100.00 | 4.25 | Light. Side of van and the apartment block |
+| [curbside-palmera-night · WebGL 2](r188-review/town-webgl-4.jpg) | 0.02 | 0.65 | 66.67 | 0.64 | Light. Hotel windows and rear glass |
 | [curbside-city-high-drive · WebGPU](r188-review/high-webgpu-1.jpg) | 0.02 | 3.14 | 100.00 | 3.08 | Light. Drift plume over the road arrow, rear of the car and shop trim |
 | [curbside-city-high-wet-night · WebGPU](r188-review/high-webgpu-1.jpg) | 0.00 | 4.32 | 100.00 | 4.22 | Light. Shop reflections on wet asphalt at the right |
 | curbside-city-high-velocity · WebGPU | 0.40 | 0.40 | 51.39 | 0.00 | Pass |
