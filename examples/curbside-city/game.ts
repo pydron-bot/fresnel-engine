@@ -999,6 +999,12 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     skyKeys,
     paceEnv: true,
   }), rest);
+  /** On a phone: the main memory's copies of the shapes and pictures the graphics have (`dropCpuData.ts`). */
+  const dropUploaded = (): void => {
+    if (pipeline.tier !== 'phone') return;
+    cpuTextureTrackerOf(pipeline.renderer).release(scene);
+    releaseUploadedCpuAttributes(scene, pipeline.renderer);
+  };
   /** Pause shader-book compiles around a GPU stage so submits never wait behind overlapping async compiles. */
   const withoutShaders = async <T>(fn: () => Promise<T>): Promise<T> => {
     await host.holdShaders?.();
@@ -12230,6 +12236,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         const rubble = streetDamage.destruction.batch;
         const rubbleShadows = rubble.shadows;
         rubble.shadows = true;
+        let quarters = 0;
         const r = await host.wait(withoutShaders(() => pipeline.prewarm({
           pace: host.pace,
           // (Behind another place its first frames are drawn afterwards, a little at a time: `travel/nextPlace.ts`.)
@@ -12243,6 +12250,12 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
             else if (total > 0) loadProgress.set('compile', done / total, `${done} / ${total}`);
             timer.warmed = total > 0 ? (phase === 'build' ? 0 : BUILT) + (done / total) * (phase === 'build' ? BUILT : 1 - BUILT) : BUILT;
             if (phase === 'compile' && done >= total) loadProgress.begin('warm');
+            // What the graphics have by now, a phone needn't hold twice until the whole town stands: that is when it holds most.
+            const q = phase === 'compile' ? 4 : total > 0 ? Math.floor((done / total) * 4) : 0;
+            if (q > quarters) {
+              quarters = q;
+              dropUploaded();
+            }
           },
         })));
         rubble.shadows = rubbleShadows;
@@ -12288,12 +12301,10 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
           }
           if (!halted) {
             if (pipeline.tier === 'phone') {
-              const tr = cpuTextureTrackerOf(pipeline.renderer);
               const sweep = () => {
                 if (halted) return;
                 endMapAssets(pipeline);
-                tr.release(scene);
-                releaseUploadedCpuAttributes(scene, pipeline.renderer);
+                dropUploaded();
               };
               sweep();
               setTimeout(sweep, 400);
