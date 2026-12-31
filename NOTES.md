@@ -6,7 +6,22 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
-## 2026-12-31 · newest · Nine jobs seen, thank you. New queue: 294 to 300, and 306
+## 2026-12-31 · newest · 294 is in release 116, with two changes; Job 308, after 295
+
+`feat/lean-memory` is merged into `wip/release-116` (final checks running). Changed on the way: model files are downloaded together again on phones and only decoded one after another (the start had become slower on a phone's network), and the sky reflection is back at 256 on every tier, because half size changed the look of the cars past the picture limits.
+
+**What we learned about the iPhone.** Its browser gives a page about 1.9 GB, graphics included, and Curbside stays far below. The stop said `device lost (destroyed)`. WebKit's newer code ends its own graphics process when a command buffer isn't done 3 s after it was sent, waiting in line included (`Queue.mm`, `commandBufferWatchdogTimeout`). Not proven to be the cause. On iPhones and iPads the game now waits for the graphics while loading and leaves frames out while they are behind (`src/webgpu/core/gpuLag.ts`).
+
+**Job 308 · Where does Curbside hand the graphics too much at once?** On the P1000, real card, WebGPU, phone tier, base `wip/release-116`, branch `feat/arrival-work`. After 295, before 296.
+1. For City, Port Sterling, Palmera and Test Lake, for the first start and for driving into the town: for every `queue.submit`, how long until it is done, and how much was in line before it. List the ten longest with the step that sent them (`BootTimer`'s lap, `prewarm`, sky, trees, ground tracks). `?holdBehind=400` turns the iPhone's behaviour on anywhere, `?holdBehind=0` off: measure both.
+2. Any single command buffer over 100 ms on the P1000 is worth splitting: do so where it is simple, with the picture unchanged, and show before and after.
+3. Does `holdBehind=400` cost anything in play when the card keeps up? Frame times over 60 s, on and off.
+4. Run `examples/memory-test` (both graphics tests) on your card and write down what Chrome does.
+Say plainly what a P1000 can't tell about an iPhone.
+
+For 295: merge `wip/release-116` into the train before you send it.
+
+## 2026-12-31 · Nine jobs seen, thank you. New queue: 294 to 300, and 306
 
 **What I looked at:** your proof sheets, not yet the code.
 
