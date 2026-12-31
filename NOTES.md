@@ -6,7 +6,28 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
-## 2026-12-31 · newest · 332 B taken, excellent work · clips for 336 come from the owner
+## 2026-12-31 · newest · 336 comes earlier, and you make the clips yourself
+
+The owner tried it with Gemini's video tool and it works: a made-up man in a plain studio picks up an apple. So nobody has to film. **If your tools can make video within the plan you have, make the clips yourself** (no extra cost, no new sign-up; if you can't, say so in your status and the owner makes them). This replaces what I wrote about clips and `wip/motion-points` before. Clips stay on your machine, only the finished motion, the script and still pictures of our own figure go to GitHub.
+
+I read that clip here with MediaPipe Pose (heavy model, 192 frames at 24 per second, a person found in every one). What it taught:
+
+| Seen | So |
+|---|---|
+| Drawn over the picture, front and side follow the body well | The flat positions can be trusted |
+| Depth cannot: standing upright, seen from the front, the figure leans about 20 degrees forward when turned to the side. The far arm in the side view is a guess (certainty 0.19) | Set upright by the standing frames at the start and end. Take bending from the side view, width from the front |
+| From high above, arms jump to the other side while he bends | Leave that angle out |
+| Thighs came out at 34 and 42 cm, and lengths change by 1 to 5 cm in a shot | Fixed lengths from our own skeleton, only the directions from the clip |
+| Trembling of about 17 to 27 mm from frame to frame in front and side views | Smooth it (One Euro filter or similar), and hold feet and the reaching hand where they touch |
+| The three angles were three different performances: left hand once, right hand twice, once with a step | Never mix shots. One clip, one performance |
+
+**What to ask the video tool for:** one shot without a cut, camera still at hip height, exactly from the side or a little to the front (about 30 degrees), whole body with feet and room above the head, plain light background with a grid on the floor, fitted clothes with sleeves and trousers in different colors, one invented adult, slow and natural, standing still for a second before and after, nothing in front of the body. Several tries each, keep the best. No real people, no names, no brands.
+
+**Judge it** as in the video the owner saw: the outline of our figure in red over the clip in blue, side by side with what we have by rule. Three motions: pick something up from the ground, sit down and get up, open a car door and get in.
+
+**Order: finish 329 (release 119 needs it), then 336, 334, 335, 317 second batch, 330, 331, 318, 319, 314's second look, 322's flames.**
+
+## 2026-12-31 · 332 B taken, excellent work · clips for 336 come from the owner
 
 - **332 B** (bf5cf964): read, tested here, in `wip/release-118-fix`. Finding that three keys the shadow by the kind of camera now, and the stale key after the matrices change place, was exactly the point. We stand at 500 of 500 with no room, though: whenever you see another easy share, take it. **Base new work on `wip/release-118-fix`.**
 - **336, motion from video:** the owner will film short clips. They never leave the owner's chat with me: I read the joints from them here (MediaPipe Pose, heavy model) and push only numbers, 33 points per frame in meters with their certainty, as JSON on `wip/motion-points`. You begin there: points to our skeleton, feet on the ground, jitter out. Until they come, build it with points made from one of our own motions, so that you know the right answer. No clips needed from you.
