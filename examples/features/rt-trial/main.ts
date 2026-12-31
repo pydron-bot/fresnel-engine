@@ -28,6 +28,7 @@ import {
 } from 'three/tsl';
 import { addBvhGeometry, type RawTri } from '../../../src/webgpu/compute/bvhRt';
 import { STAGE, startLoading } from '../loading';
+import { measuring, meter } from '../compare/measure';
 import type { RtTrialMode, StreetBvhRt } from '../../../src/experimental/rtTrial/streetBvhRt';
 
 const load = startLoading('rt-trial', [STAGE.renderer, STAGE.scene, STAGE.shaders, STAGE.warm]);
@@ -53,7 +54,7 @@ renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 document.body.appendChild(renderer.domElement);
 await renderer.init();
 
-const backend = renderer.backend as { isWebGPUBackend?: boolean; device?: GPUDevice; adapter?: GPUAdapter } | undefined;
+const backend = renderer.backend as { isWebGPUBackend?: boolean; device?: unknown; adapter?: { info?: { description?: string; vendor?: string } } } | undefined;
 const isWebGPU = !!backend?.isWebGPUBackend;
 const rtAllowed = isWebGPU && requestedTier === 'ultra';
 
@@ -350,21 +351,34 @@ if (rtPipeline) {
 const compQuad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), compMat);
 compScene.add(compQuad);
 
-// HUD + Copyable Numbers panel for RTX 5070 Laptop testing!
+// HUD + Copyable Numbers panel (collapsible compact bar on phones so the street stays visible)
+const isCompact = requestedTier === 'phone' || innerWidth <= 560;
 const hud = document.createElement('div');
-hud.style.cssText = 'position:fixed;top:12px;left:12px;z-index:20;background:rgba(10,14,26,0.86);backdrop-filter:blur(8px);border:1px solid rgba(120,160,255,0.28);border-radius:10px;padding:10px 12px;color:#e8eefc;font:12px/1.45 ui-monospace,SFMono-Regular,Menlo,monospace;max-width:340px';
+hud.style.cssText = 'position:fixed;top:max(10px,env(safe-area-inset-top));left:max(10px,env(safe-area-inset-left));z-index:20;background:rgba(10,14,26,0.86);backdrop-filter:blur(8px);border:1px solid rgba(120,160,255,0.28);border-radius:10px;padding:8px 10px;color:#e8eefc;font:12px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;max-width:min(340px,calc(100vw - 20px))';
 hud.innerHTML = `
-  <div style="font-weight:700;font-size:13px;margin-bottom:6px">RT Street Comparison (Reflections + Soft Shadow)</div>
-  <div style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:6px">
-    <button data-m="painted">painted</button>
-    <button data-m="ssr">ssr+smap</button>
-    <button data-m="ssr+rt">rt+shadow</button>
-    <button data-m="split">split</button>
-    <button id="rt-copy" style="margin-left:auto;background:#1e3a8a;color:#fff;border:0;border-radius:4px;padding:3px 8px;cursor:pointer">Copy numbers</button>
+  <div style="display:flex;align-items:center;gap:6px;margin-bottom:6px">
+    <div style="font-weight:700;font-size:12px;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">RT Street Comparison</div>
+    <button id="rt-fold" style="background:#0f172a;color:#cbd5e1;border:1px solid #334155;border-radius:4px;padding:2px 7px;min-height:28px;cursor:pointer">${isCompact ? 'Details' : 'Hide'}</button>
   </div>
-  <pre id="rt-stats" style="margin:0;white-space:pre-wrap;color:#b8cdf8">Initializing…</pre>
+  <div id="rt-body" style="${isCompact ? 'display:none' : 'display:block'}">
+    <div style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:6px">
+      <button data-m="painted">painted</button>
+      <button data-m="ssr">ssr+smap</button>
+      <button data-m="ssr+rt">rt+shadow</button>
+      <button data-m="split">split</button>
+      <button id="rt-copy" style="margin-left:auto;background:#1e3a8a;color:#fff;border:0;border-radius:4px;padding:3px 8px;min-height:28px;cursor:pointer">Copy numbers</button>
+    </div>
+    <pre id="rt-stats" style="margin:0;white-space:pre-wrap;color:#b8cdf8;font-size:11px">Initializing…</pre>
+  </div>
 `;
 document.body.appendChild(hud);
+const bodyEl = hud.querySelector('#rt-body') as HTMLElement;
+const foldBtn = hud.querySelector('#rt-fold') as HTMLButtonElement;
+foldBtn.onclick = () => {
+  const open = bodyEl.style.display === 'none';
+  bodyEl.style.display = open ? 'block' : 'none';
+  foldBtn.textContent = open ? 'Hide' : 'Details';
+};
 const statsEl = hud.querySelector('#rt-stats')!;
 const modeBtns = [...hud.querySelectorAll('button[data-m]')] as HTMLButtonElement[];
 function syncBtns() {
@@ -444,8 +458,8 @@ let lastT = performance.now();
 let uiTick = 0;
 
 function renderFrame(now: number): void {
-  requestAnimationFrame(renderFrame);
-  const dt = Math.min(0.05, Math.max(0.001, (now - lastT) / 1000));
+  if (!measuring) requestAnimationFrame(renderFrame);
+  const dt = measuring ? 1 / 60 : Math.min(0.05, Math.max(0.001, (now - lastT) / 1000));
   const rawMs = now - lastT;
   lastT = now;
   if (rawMs > 0.5 && rawMs < 500) {
@@ -529,4 +543,8 @@ function renderFrame(now: number): void {
 
   if (++uiTick % 12 === 0) statsEl.textContent = buildSummary();
 }
-requestAnimationFrame(renderFrame);
+if (measuring) {
+  meter({ renderer, backend: () => (isWebGPU ? 'WebGPU' : 'WebGL 2') })!(renderFrame);
+} else {
+  requestAnimationFrame(renderFrame);
+}

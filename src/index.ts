@@ -621,9 +621,17 @@ export {
   tyreSprayRate,
   createPuddleUniforms,
   evalPuddleMaskNode,
+  evalPuddleWetNode,
   puddleOverlayNode,
+  PATCHY_DRY_THRESHOLD,
+  PATCHY_DRY_HALF_WIDTH,
+  evalDryingThresholdCpu,
+  evalPatchyWetnessCpu,
+  patchyWetnessNode,
   type PuddleUniforms,
   type PuddleNoise,
+  type PatchyPlaceInput,
+  type PuddlePatchyOptions,
 } from './world/puddles';
 export {
   SEE_THROUGH_STUB,

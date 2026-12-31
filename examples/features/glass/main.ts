@@ -9,6 +9,7 @@
  */
 import * as THREE from 'three/webgpu';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { measuring, meter } from '../compare/measure';
 import {
   createOpticalGlassUniforms,
   makeFrozenLakeMaterial,
@@ -373,9 +374,9 @@ applyScene(currentScene);
 
 let frames = 0;
 let lastNow = performance.now();
-function tick(): void {
-  const now = performance.now();
-  const dt = Math.min(0.05, (now - lastNow) * 0.001);
+function tick(nowArg?: number): void {
+  const now = measuring && nowArg !== undefined ? nowArg : performance.now();
+  const dt = measuring ? 1 / 60 : Math.min(0.05, (now - lastNow) * 0.001);
   lastNow = now;
   u.uTime.value += dt;
   prism.rotation.y += dt * 0.55;
@@ -397,7 +398,7 @@ function tick(): void {
   renderer.render(active, camera);
   frames++;
   (window as unknown as Record<string, unknown>).__glFrames = frames;
-  requestAnimationFrame(tick);
+  if (!measuring) requestAnimationFrame(tick);
 }
 
 window.addEventListener('resize', () => {
@@ -416,4 +417,5 @@ win.__glSet = (opts: Partial<{ scene: GlassSceneId; optical: boolean; sun: numbe
   if (opts.scene) applyScene(opts.scene);
 };
 win.__glReady = true;
-requestAnimationFrame(tick);
+if (measuring) meter({ renderer })!(tick);
+else requestAnimationFrame(tick);

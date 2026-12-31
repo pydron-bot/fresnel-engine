@@ -13,6 +13,20 @@
  */
 import * as THREE from 'three/webgpu';
 import { buildTriangleBvh, type RawTri, type SceneBvhData } from '../../webgpu/compute/bvhRt';
+import {
+  GPUBufferUsage,
+  GPUMapMode,
+  GPUTextureUsage,
+  type GPUBindGroup,
+  type GPUBuffer,
+  type GPUComputePipeline,
+  type GPUDevice,
+  type GPUSampler,
+  type GPUTexture,
+} from '../fireVolume/engine/gpuTypes';
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type GPUQuerySet = any;
 
 export type RtTrialMode = 'painted' | 'ssr' | 'ssr+rt' | 'split';
 

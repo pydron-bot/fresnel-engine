@@ -90,12 +90,12 @@ export function trackUploadedCpuTextures(renderer: THREE.WebGPURenderer): CpuTex
   const origCreate = info?.createTexture;
   const origDestroy = info?.destroyTexture;
   if (typeof origCreate === 'function' && typeof origDestroy === 'function') {
-    info.createTexture = (t: THREE.Texture) => {
-      origCreate.call(info, t);
+    info.createTexture = (t: THREE.Texture, ...args: Any[]) => {
+      origCreate.call(info, t, ...args);
       seen.set(t, t.version);
     };
-    info.destroyTexture = (t: THREE.Texture) => {
-      origDestroy.call(info, t);
+    info.destroyTexture = (t: THREE.Texture, ...args: Any[]) => {
+      origDestroy.call(info, t, ...args);
       seen.delete(t);
     };
   }

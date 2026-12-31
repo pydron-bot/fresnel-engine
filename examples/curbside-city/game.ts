@@ -720,6 +720,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   // The replacement bodies are shared by the player, traffic and the civic fleet.
   // Keep the title screen, route selection, camera and handling independent of the art pack.
   const useCoachwork = urlParams.get('detail') !== '0';
+  const patchyDrySwitch = urlParams.get('patchyDry') !== '0';
+  islandEnv.patchyDryOn.value = patchyDrySwitch ? 1 : 0;
   const windMode = urlParams.get('breeze');
   const canopyWind = windMode !== 'off' ? new CanopyWind() : null;
   const skipFrontDoor =
@@ -810,7 +812,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   // on phone, decode one model at a time inside takeInAssets so peak RAM stays under 400 MiB.
   const earlyFleet = !host.rest && pipeline.tier !== 'phone'
     ? timer.span('asset: vehicles.glb', loadFleet(
-      useCoachwork, curbsideAssetBase, CURBSIDE_VERSION, pipeline.tier === 'phone' || pipeline.tier === 'low',
+      useCoachwork, curbsideAssetBase, CURBSIDE_VERSION, pipeline.tier === 'low',
     ))
     : null;
   // (Whoever takes it later deals with a failure; until then it is not an uncaught one.)
@@ -1410,6 +1412,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     station: save.data.settings?.station,
     dayCycle: save.data.settings?.dayCycle ?? true,
     crtFilter: save.data.settings?.crtFilter ?? false,
+    hdr: save.data.settings?.hdr === 'full' ? 'full' : save.data.settings?.hdr === 'soft' ? 'soft' : 'off',
     cameraStyle: save.data.settings?.cameraStyle ?? 'overhead',
     touchSteering: save.data.settings?.touchSteering === 'classic' ? 'classic' : 'point',
     leftHanded: save.data.settings?.leftHanded === true,

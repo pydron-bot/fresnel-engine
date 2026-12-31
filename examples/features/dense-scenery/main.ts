@@ -15,6 +15,7 @@ import * as THREE from 'three/webgpu';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { backendFromUrl, bindViewportResize, gpu, tierFromUrlOrDevice } from '../../../src/index';
 import { createLab } from '../shell';
+import { measuring, meter } from '../compare/measure';
 import { STAGE, startLoading } from '../loading';
 
 type SceneKind = 'cliffs' | 'forest' | 'rocks';
@@ -494,7 +495,21 @@ function tick(): void {
 
 renderer.render(scene, camera);
 await load.done();
-renderer.setAnimationLoop(tick);
+if (measuring) {
+  meter({
+    renderer,
+    backend: () => (isWebGPU ? 'WebGPU' : 'WebGL 2'),
+    get stats() {
+      const mi = currentInfo();
+      return {
+        draws: renderer.info.render.drawCalls,
+        triangles: mi ? mi.triangles : renderer.info.render.triangles,
+      };
+    },
+  })!(tick);
+} else {
+  renderer.setAnimationLoop(tick);
+}
 
 Object.assign(window, {
   __denseLab: {

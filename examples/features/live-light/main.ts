@@ -14,6 +14,7 @@
  */
 import * as THREE from 'three/webgpu';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { measuring, meter } from '../compare/measure';
 import {
   createGpuRadianceCascades, createLiveLightUniforms, makeLiveLitMaterial,
   type EmissiveSurface, type LiveLightBounds, type LiveLightMode,
@@ -934,9 +935,9 @@ try {
 let frames = 0;
 let lastMs = performance.now();
 let avgMs = 16.6;
-function loop(): void {
-  const now = performance.now();
-  const dt = Math.min(0.1, (now - lastMs) / 1000);
+function loop(nowArg?: number): void {
+  const now = measuring && nowArg !== undefined ? nowArg : performance.now();
+  const dt = measuring ? 1 / 60 : Math.min(0.1, (now - lastMs) / 1000);
   const frameMs = now - lastMs;
   lastMs = now;
   avgMs = avgMs * 0.9 + frameMs * 0.1;
@@ -1034,6 +1035,7 @@ function loop(): void {
     controls.update();
   };
   void dt;
-  requestAnimationFrame(loop);
+  if (!measuring) requestAnimationFrame(loop);
 }
-requestAnimationFrame(loop);
+if (measuring) meter({ renderer, backend: () => (isWebGPU ? 'WebGPU' : 'WebGL 2') })!(loop);
+else requestAnimationFrame(loop);

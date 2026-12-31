@@ -12,6 +12,7 @@
 import * as THREE from 'three/webgpu';
 import { clamp, float, Fn, mix, positionWorld, pow, screenUV, texture, vec3, vec4 } from 'three/tsl';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { measuring, meter } from '../compare/measure';
 import { PortalSystem, reflectPointAcrossPlane, transformThroughDoor, type PortalEntry, type PortalTier } from '../../../src/experimental/portals';
 import { buildVehicle } from '../../../src/experimental/vehicles';
 import { buildHyperTextureLibrary } from '../../../src/webgpu/foliage/hyperTextures';
@@ -489,9 +490,9 @@ function buildEntries(): PortalEntry[] {
   return entries;
 }
 
-function tick(): void {
-  const now = performance.now();
-  const dt = Math.min(0.05, (now - lastNow) * 0.001);
+function tick(nowArg?: number): void {
+  const now = measuring && nowArg !== undefined ? nowArg : performance.now();
+  const dt = measuring ? 1 / 60 : Math.min(0.05, (now - lastNow) * 0.001);
   lastNow = now;
   simT += dt;
 
@@ -524,7 +525,7 @@ function tick(): void {
       `sizes : ${resStr}`;
   }
   (window as unknown as Record<string, unknown>).__ptFrames = frames;
-  requestAnimationFrame(tick);
+  if (!measuring) requestAnimationFrame(tick);
 }
 
 window.addEventListener('resize', () => {
@@ -544,4 +545,5 @@ win.__ptSet = (opts: Partial<{ view: 'door' | 'mirrors' | 'cctv'; world: 'snow' 
 };
 win.__ptStats = () => ({ ...portals.lastStats, currentWorld, currentView, tier, liveMode });
 win.__ptReady = true;
-requestAnimationFrame(tick);
+if (measuring) meter({ renderer })!(tick);
+else requestAnimationFrame(tick);

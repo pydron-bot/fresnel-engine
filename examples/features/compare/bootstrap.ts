@@ -8,20 +8,28 @@ if (['test', 'photo'].includes(query.get('qualityRun') ?? '')) {
   [
     'animals',
     'buildings',
+    'deep-surfaces',
     'drawings',
     'dream-passage',
     'effects-system',
     'evening-street',
+    'film-camera',
     'furnishings',
+    'glass',
     'liquids',
+    'live-light',
+    'many-shadows',
     'paper',
     'material-sound',
+    'portals',
     'room-sound',
     'roadmap',
     'rooms',
+    'rt-trial',
     'storm',
     'towns',
     'vehicles',
+    'weathering',
   ].includes(slug)
 ) {
   // These pages have their own specialist controls. Leave the same comparison accessible here.

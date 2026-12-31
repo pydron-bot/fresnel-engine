@@ -9,6 +9,7 @@
 import * as THREE from 'three/webgpu';
 import { abs, cameraPosition, dot, float, Fn, mix, normalWorld, positionWorld, pow, smoothstep, uv, vec3, vec4 } from 'three/tsl';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { measuring, meter } from '../compare/measure';
 import {
   createManyShadowsSystem,
   type ManyShadowsTier,
@@ -616,9 +617,9 @@ function renderOneFrame(dt: number): void {
   }
 }
 
-function tick(): void {
-  const now = performance.now();
-  const dt = Math.min(0.05, Math.max(0.001, (now - lastNow) * 0.001));
+function tick(nowArg?: number): void {
+  const now = measuring && nowArg !== undefined ? nowArg : performance.now();
+  const dt = measuring ? 1 / 60 : Math.min(0.05, Math.max(0.001, (now - lastNow) * 0.001));
   lastNow = now;
   controls.update();
   renderOneFrame(dt);
@@ -632,7 +633,7 @@ function tick(): void {
       `atlas         : ${st.atlasPx}px (${st.tilePx}px tiles) · ${st.cpuMs.toFixed(2)} ms CPU`;
   }
   (window as unknown as Record<string, unknown>).__msFrames = frames;
-  requestAnimationFrame(tick);
+  if (!measuring) requestAnimationFrame(tick);
 }
 
 // Pre-warm all 50 atlas tiles across initial frames before setting __msReady!
@@ -704,4 +705,5 @@ win.__msBench = async (runs = 20) => {
 };
 
 win.__msReady = true;
-requestAnimationFrame(tick);
+if (measuring) meter({ renderer })!(tick);
+else requestAnimationFrame(tick);

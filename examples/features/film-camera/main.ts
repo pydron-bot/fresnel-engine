@@ -15,6 +15,7 @@ import {
   clamp, dot, float, Fn, fract, mix, pass, positionWorld, pow, screenUV, sin, smoothstep, uniform, vec2, vec3, vec4,
 } from 'three/tsl';
 import { applyColourSpaceAndWb, kelvinWhiteBalanceGain } from '../../../src/webgpu/post/cameraOptics';
+import { measuring, meter } from '../compare/measure';
 import {
   FILM_STOCKS,
   adaptExposure,
@@ -337,9 +338,9 @@ let focusDist = 10.0;
 let frames = 0;
 let lastNow = performance.now();
 
-function tick(): void {
-  const now = performance.now();
-  const dt = Math.min(0.05, (now - lastNow) * 0.001);
+function tick(nowArg?: number): void {
+  const now = measuring && nowArg !== undefined ? nowArg : performance.now();
+  const dt = measuring ? 1 / 60 : Math.min(0.05, (now - lastNow) * 0.001);
   lastNow = now;
   simT += dt;
   uTime.value = simT;
@@ -399,7 +400,7 @@ function tick(): void {
       `optics : focus ${focusDist.toFixed(1)}m (${pose.focusLabel}) · EV ${expGain.toFixed(2)}`;
   }
   (window as unknown as Record<string, unknown>).__fcFrames = frames;
-  requestAnimationFrame(tick);
+  if (!measuring) requestAnimationFrame(tick);
 }
 
 window.addEventListener('resize', () => {
@@ -418,4 +419,5 @@ win.__fcSet = (opts: Partial<{ pres: ChasePresentation; rig: CameraRigId | 'auto
   if (opts.stock) applyStock(opts.stock);
 };
 win.__fcReady = true;
-requestAnimationFrame(tick);
+if (measuring) meter({ renderer })!(tick);
+else requestAnimationFrame(tick);

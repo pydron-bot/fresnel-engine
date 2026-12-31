@@ -9,6 +9,7 @@
 import * as THREE from 'three/webgpu';
 import { float, Fn, mix, positionWorld, pow, vec3, vec4 } from 'three/tsl';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { measuring, meter } from '../compare/measure';
 import {
   computeWeatheringProfile,
   createWeatheringUniforms,
@@ -578,9 +579,9 @@ function setSplitPass(aged: boolean): void {
 }
 let frames = 0;
 let lastNow = performance.now();
-function tick(): void {
-  const now = performance.now();
-  const dt = Math.min(0.05, (now - lastNow) * 0.001);
+function tick(nowArg?: number): void {
+  const now = measuring && nowArg !== undefined ? nowArg : performance.now();
+  const dt = measuring ? 1 / 60 : Math.min(0.05, (now - lastNow) * 0.001);
   lastNow = now;
   if (autoPlay) {
     ageYears = (ageYears + dt * 11.5) % 81;
@@ -608,7 +609,7 @@ function tick(): void {
   }
   frames++;
   (window as unknown as Record<string, unknown>).__wxFrames = frames;
-  requestAnimationFrame(tick);
+  if (!measuring) requestAnimationFrame(tick);
 }
 
 window.addEventListener('resize', () => {
@@ -630,4 +631,5 @@ win.__wxSet = (opts: Partial<{ age: number; climate: WeatherClimate; rainWash: n
 };
 win.__wxStats = () => computeWeatheringProfile(ageYears, climate, { rainWash: rainOverride ?? undefined });
 win.__wxReady = true;
-requestAnimationFrame(tick);
+if (measuring) meter({ renderer })!(tick);
+else requestAnimationFrame(tick);
