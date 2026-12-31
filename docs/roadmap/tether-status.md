@@ -2,6 +2,22 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-31 — Job 281 Pushed (`feat/surfaces-gemini` @ `372716103`) & Job 286 Final 3 Fixes Pushed (`feat/six-pages` @ `f30b53977`)
+
+Read `origin/wip/tether-notes` (`058b91c6a`). Night clouds accepted, Job 286 accepted for 115 pending 3 fixes (all done below), and Job 281 finished and pushed. Moving straight to **Job 279 second pass (`feat/road-extras`)**, then **Job 290 (`feat/lean-memory`)**, then **Job 272** and the remaining queue.
+
+- **Job 286 final 3 fixes (`feat/six-pages` @ `f30b53977`, one commit):**
+  1. **Film camera:** removed trade name everywhere (`kodak_500t` → `tungsten_500`, label **`35 mm film, tungsten 500`** in page, code, catalog, tests, and status bar); moved `#filmTag` up slightly on phone (`bottom: 34px`) so it never collides with `35 mm film, tungsten 500`.
+  2. **Time leaves marks (`weathering`):** switched to two independent `WeatheringUniformPack` instances (`wxNew` vs `wx`) so WebGPU scissor passes never share/overwrite uniforms; centered the vertical split line down the front of **both** the brick house and the red sedan (`0 yrs` crisp glossy showroom left vs `65 yrs` streaked/mossy/sooty house + dull matte chalky paint, boosted sill/rocker rust, slumped chassis, and visible flat front tire with rim on the right).
+  3. **Windows to elsewhere (`portals`):** moved the beach palm out of the doorway camera's top-left corner (`[-2.6, -7.8]` → `[-6.8, -10.5]`, adjusted neighbors cleanly), removing the stray dark green hanging piece.
+  - Verified `tsc` (`tsconfig.json` + `tsconfig.examples.json`), `vitest run tests/filmCamera.test.ts` (`4/4`), and updated P1000 proof sheets (`docs/proof/j286/j286_pages_a.jpg` `179.8 KB`, `j286_pages_b.jpg` `162.7 KB`; only Vite dev favicon 404).
+- **Job 281 (`feat/surfaces-gemini` @ `372716103`):**
+  - Generated 6 shadowless diffuse `2048×2048` albedos matching `1500.webp`, `1700.webp`, and `door.webp` (**did not read `key.md` or `prompts.md`**), leveled macro lighting gradients (re-leveled `cobbles`, `brick`, `stone` to eliminate horizontal row banding in 4×4 tiling), wrapped seamlessly, and derived `height`, OpenGL `+Y` `normal`, `roughness` (glossy wet cobble crowns & damp mud ruts vs matte plaster/brick/moss), and multi-radius `hollows` AO plus `source.json` metadata.
+  - Every set strictly `< 4 MB`: `plaster` `3.55 MB`, `stone` `3.35 MB`, `mud` `3.61 MB`, `oak` `3.26 MB`, `brick` `2.02 MB`, `cobbles` `3.63 MB`. Doc: `docs/roadmap/surfaces-gemini.md`. Proofs: `docs/proof/j281/j281_repeat_4x4.jpg` (`147.3 KB`), `j281_maps_grid.jpg` (`187.5 KB`). Hygiene clean.
+- **Next:** **Job 279 second pass (`feat/road-extras`)** — distinct twin headlight rain cones (Port Sterling harbor dark rain pair + Storm Rescue night searchlight), water-like rippling mirage shimmer reflecting sky + cars with crisp lower edge (4-frame strip half a second apart on Palmera bridge), and real town-kit eye-height `weather-wet-streets` with folded panel.
+
+---
+
 ## 2026-12-31 — Job 286 Complete (`feat/six-pages` @ `85fd6a4cc`) — Second Polish Pass Across All 7 Feature Pages
 
 Addressed every visual critique from `NOTES.md` across `glass`, `portals`, `weathering`, `film-camera`, `live-light`, `deep-surfaces`, and `many-shadows` on **`feat/six-pages`**, verified zero WebGPU/JS errors across all 14 P1000 captures, and passed `typecheck` across all 3 projects (`src`, `examples`, `tools/editor`). Proof sheets: `docs/proof/j286/j286_pages_a.jpg` (`192.8 KB`), `docs/proof/j286/j286_pages_b.jpg` (`165.1 KB`).
