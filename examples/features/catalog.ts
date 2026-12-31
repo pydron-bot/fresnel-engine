@@ -31,6 +31,19 @@ const GH = 'https://github.com/pydron-bot/fresnel-engine/blob/main/';
 
 export const FEATURES: FeatureInfo[] = [
   {
+    slug: 'street-minds', title: 'A street that thinks', area: 'Physics & Characters', layer: 'kit:urban',
+    icon: '◎', tint: 'linear-gradient(125deg,#175753,#a24f2a)',
+    summary: 'Walk a market street. Drop a crate, watch who notices first and see what each person decides.',
+    about: ['Try the horn behind somebody. They hear it before turning. A quiet car only catches eyes facing its way.',
+      'Each walker has a sight cone, a temperament and a sequence of tasks. Rain sends people looking for cover a few at a time.'],
+    cost: [['People', '24 walkers and a visitor'], ['Rendering', 'Batched character models']],
+    snippet: `const bus = new ShockEventBus(78, { honk: { propagationSpeed: 5 } });
+bus.rebuildIndex(people);
+bus.emit('honk', x, z);
+for (const r of bus.tick(dt)) react(r);`,
+    keywords: ['street', 'pedestrian', 'crowd', 'AI', 'attention', 'people'],
+  },
+  {
     slug: 'clustered-lighting',
     title: 'Clustered local lighting',
     summary: 'Up to 254 dynamic point and spot lights on any PBR material, with no shader recompiles when lights come and go.',
