@@ -123,6 +123,8 @@ export function shortestPaths({ snapshot: { meta }, nodes, edges, strings }, mar
           // ephemeron edges. With no key or table they cannot prove liveness.
           if (!text) continue;
           if (text.includes('part of key')) {
+            // (Named by neither key nor table, it proves as little.)
+            if (/^part of key -> value pair in ephemeron table$/.test(text.replace(/^\d+ \/ /, ''))) continue;
             const match = pair.exec(text);
             if (!match) throw Error('Unknown WeakMap edge ' + text);
             const other = source === Number(match[1]) ? Number(match[2]) : Number(match[1]);
@@ -140,17 +142,28 @@ export function shortestPaths({ snapshot: { meta }, nodes, edges, strings }, mar
   // Preserve the first discovery tree. Once the value itself has kept a
   // key alive, replaying the walk would offer a circular shortcut via that key.
   walk();
-  return targets
-    .filter((v) => parent[v] !== -1)
-    .map((v) => {
-      const path = [];
-      for (; v !== 0; v = parent[v]) {
-        const e = via[v],
-          kind = types[edges[e + et]],
-          raw = edges[e + en];
-        const key = kind === 'element' || kind === 'hidden' ? raw : strings[raw];
-        path.push(kind + ' ' + key + ' → ' + strings[nodes[v * ns + nn]] + ' @' + nodes[v * ns + id]);
-      }
-      return path.reverse().join('\n    ');
-    });
+  const at = new Map();
+  for (let v = 0; v < total; v++) at.set(nodes[v * ns + id], v);
+  function describe(v, seen = new Set()) {
+    const path = [],
+      keys = [];
+    for (; v !== 0; v = parent[v]) {
+      const e = via[v],
+        kind = types[edges[e + et]],
+        raw = edges[e + en];
+      const key = kind === 'element' || kind === 'hidden' ? raw : strings[raw];
+      path.push(kind + ' ' + key + ' → ' + strings[nodes[v * ns + nn]] + ' @' + nodes[v * ns + id]);
+      const match = kind === 'internal' && pair.exec(key);
+      if (match) keys.push(Number(match[1]));
+    }
+    path.reverse();
+    // What holds the key of a WeakMap is the thing to mend: its table is often a module's own.
+    for (const key of keys) {
+      if (seen.has(key) || !at.has(key)) continue;
+      seen.add(key);
+      path.push('the key @' + key + ' is held by', ...describe(at.get(key), seen).map((line) => '  ' + line));
+    }
+    return path;
+  }
+  return targets.filter((v) => parent[v] !== -1).map((v) => describe(v).join('\n    '));
 }

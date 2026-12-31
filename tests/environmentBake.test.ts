@@ -3,40 +3,30 @@ import { describe, expect, it } from 'vitest';
 import * as THREE from 'three/webgpu';
 import { EnvironmentBake } from '../src/webgpu/game/environmentBake';
 
-interface Draw { target: THREE.RenderTarget | null; at: string; pixels: number; vertices: number; scene: boolean; clearsColor: boolean; step: number }
+interface Draw { target: THREE.RenderTarget | null; face: number; lod: number; scene: boolean; samples: number; looks: string; mips: boolean; step: number }
 
 /** A renderer that notes what is drawn into what. */
 function recorder() {
   const draws: Draw[] = [];
   const clears: unknown[] = [];
-  let target: THREE.RenderTarget | null = null;
+  let target: THREE.RenderTarget | null = null, face = 0, lod = 0;
   const r = {
-    autoClear: true, autoClearColor: true, autoClearDepth: true, step: 0,
+    autoClear: true, autoClearColor: true, autoClearDepth: true, autoClearStencil: true, step: 0,
     coordinateSystem: THREE.WebGPUCoordinateSystem, xr: { enabled: false },
     hasInitialized: () => true,
-    getRenderTarget: () => target, getActiveCubeFace: () => 0, getActiveMipmapLevel: () => 0,
-    setRenderTarget: (t: THREE.RenderTarget | null) => void (target = t),
+    getRenderTarget: () => target, getActiveCubeFace: () => face, getActiveMipmapLevel: () => lod,
+    setRenderTarget: (t: THREE.RenderTarget | null, f = 0, l = 0) => void ([target, face, lod] = [t, f, l]),
     getClearColor: (c: THREE.Color) => c.set(0),
     clear: () => clears.push(target),
-    render: (o: THREE.Object3D) => {
-      const v = target!.viewport;
-      const range = (o as THREE.Mesh).isMesh ? (o as THREE.Mesh).geometry.drawRange : null;
-      const vertices = range ? Math.min(36, range.count) : 0;
-      draws.push({ target, at: `${v.x},${v.y},${v.z}x${v.w}${range ? ` ${range.start}+${vertices}` : ''}`, pixels: (v.z * v.w * (range ? vertices : 36)) / 36, vertices, scene: (o as THREE.Scene).isScene === true, clearsColor: r.autoClear && r.autoClearColor, step: r.step });
+    render: (o: THREE.Object3D, camera: THREE.Camera) => {
+      const scene = (o as THREE.Scene).isScene === true;
+      // What three's filters take for a pixel: the first level one, the three roughest half a cube of 16 px a side.
+      const samples = scene || lod === 0 ? 1 : lod > 2 ? 768 : 256;
+      draws.push({ target, face, lod, scene, samples: (target!.width >> lod) ** 2 * samples, looks: camera.matrixWorld.elements.map((x) => x.toFixed(3)).join(), mips: target!.texture.mipmapsAutoUpdate, step: r.step });
     },
   };
   return { r, draws, clears, renderer: r as unknown as THREE.WebGPURenderer };
 }
-
-/** Where on the target each draw went, whatever share of it: three draws a level's six faces together. */
-const area = (draws: Draw[]) => {
-  const sum = new Map<string, number>();
-  for (const d of draws) {
-    const k = d.at.split(' ')[0];
-    sum.set(k, (sum.get(k) ?? 0) + d.pixels);
-  }
-  return sum;
-};
 
 describe('the environment light in steps', () => {
   const whole = recorder();
@@ -51,23 +41,29 @@ describe('the environment light in steps', () => {
     some.r.step++;
   }
 
-  it("draws every pixel three's own bake does, and no more", () => {
-    // (The box three fills the background with is the one mesh that isn't a filter; the faces cover it.)
-    const filters = (d: Draw[]) => area(d.filter((x) => !x.scene && x.vertices > 0 && !/^0,0,768x1024/.test(x.at)));
-    expect([...filters(some.draws)].sort()).toEqual([...filters(whole.draws)].sort());
-    expect(some.draws.filter((d) => d.scene).map((d) => d.at)).toEqual(whole.draws.filter((d) => d.scene).map((d) => d.at));
+  it("draws the faces and levels three's own bake does, each seen the same way, in the same order", () => {
+    const list = (d: Draw[]) => d.map((x) => [x.scene, x.lod, x.face, x.looks]);
+    expect(list(some.draws)).toEqual(list(whole.draws));
+    expect(some.draws).toHaveLength(6 + 6 * 6);
   });
 
-  it('uses r188 CubeRenderTarget PMREMGenerator in two steps (capture + filter) without mutating the target', () => {
-    expect(steps).toBeGreaterThanOrEqual(2);
-    expect(bake.target).toBeTruthy();
-    expect((bake.target as THREE.CubeRenderTarget).isCubeRenderTarget).toBe(true);
-    expect(some.draws.filter((d) => d.scene).length).toBeGreaterThan(0);
-    expect(some.draws.filter((d) => d.scene).length).toBe(whole.draws.filter((d) => d.scene).length);
+  it('never gives the graphics more in one step than a face of the first filtered level', () => {
+    const of = Array.from({ length: steps }, (_, i) => some.draws.filter((d) => d.step === i));
+    for (const s of of) {
+      expect(s.length).toBeGreaterThan(0);
+      expect(s.reduce((sum, d) => sum + d.samples, 0)).toBeLessThanOrEqual(128 * 128 * 256);
+      if (s[0].scene) expect(s).toHaveLength(1);
+    }
+    // three's own, all of it in one: about nine such steps.
+    expect(whole.draws.reduce((sum, d) => sum + d.samples, 0)).toBeGreaterThan(8 * 128 * 128 * 256);
+  });
+
+  it('makes the smaller levels of the scene once all six faces are there', () => {
+    expect(some.draws.filter((d) => d.scene).map((d) => d.mips)).toEqual([false, false, false, false, false, true]);
   });
 
   it('keeps what is there until it is drawn over: the light in use is this very picture', () => {
-    // On r188 CubeRenderTarget PMREMGenerator, captures go into `_sourceTarget`, never clearing `bake.target` directly.
+    // The scene goes into the generator's own picture.
     expect(some.clears.includes(bake.target)).toBe(false);
     expect(some.draws.some((d) => d.target === bake.target && d.scene)).toBe(false);
   });

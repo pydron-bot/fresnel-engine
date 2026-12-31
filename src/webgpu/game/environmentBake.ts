@@ -1,12 +1,13 @@
 /**
  * The environment light (a PMREM: the surroundings, filtered once for each roughness) baked over some frames instead
- * of in one. Its filter takes 256 samples for each of 100,000 pixels: in one frame that is a hitch every time the sun
- * has moved a little, longest on a phone.
+ * of in one. Its filter takes 256 samples or more for each of 130,000 pixels: in one frame that is a hitch every time
+ * the sun has moved a little, longest on a phone, whose browser ends graphics work that goes on too long altogether.
  *
- * The passes are three's own (`PMREMGenerator`, r186), into the same target and with the same result; only when each
- * is drawn differs: one cube face of the scene, or about as many filtered pixels, per {@link EnvironmentBake.turn}.
- * Until the last one the target holds some of the new light and some of the old, so draw into one that isn't in use
- * (`core/checkedEnvironment.ts`).
+ * The passes are three's own (`PMREMGenerator`, r188), into a target of its own kind and with the same result; only when
+ * each is drawn differs: one cube face of the scene, or about as many samples of the filter as one face of its finest
+ * level takes, per {@link EnvironmentBake.turn}. The scene is drawn into the generator's own picture and filtered from
+ * there. Until the last step the target holds some of the new light and some of the old, so draw into one that isn't in
+ * use (`core/checkedEnvironment.ts`).
  */
 import * as THREE from 'three/webgpu';
 import { gpuIdle } from '../core/gpuIdle';
@@ -14,39 +15,30 @@ import { gpuIdle } from '../core/gpuIdle';
 const SIZE = 256;
 const NEAR = 0.1;
 const FAR = 5000;
-/** At most this many filtered pixels a step (a face of the first filtered level; all the small ones together). */
-const STEP_PIXELS = 17_000;
-/** Each cube face: which way it looks, and what is up (three's order in the target, left to right, then the next row). */
-const FACES: readonly { to: readonly [number, number, number]; up: readonly [number, number, number] }[] = [
-  { to: [1, 0, 0], up: [0, 1, 0] },
-  { to: [0, -1, 0], up: [0, 0, 1] },
-  { to: [0, 0, 1], up: [0, 1, 0] },
-  { to: [-1, 0, 0], up: [0, 1, 0] },
-  { to: [0, 1, 0], up: [0, 0, -1] },
-  { to: [0, 0, -1], up: [0, 1, 0] },
-];
+/** What the filter samples for one pixel (three's `GGX_SAMPLES`), and of its roughest levels (`ggxIntegration`: half of a 16 px cube, `INTEGRATION_LEVELS`). */
+const SAMPLES = 256;
+const ROUGH_SAMPLES = 3 * 16 * 16;
+const ROUGH_LEVELS = 3;
+/** At most this many samples a step: a face of the first filtered level. */
+const STEP_SAMPLES = 128 * 128 * SAMPLES;
 
 /** The parts of three's generator the steps are made of. */
 interface Passes {
-  _renderer: unknown;
-  _cubeSize: number;
-  _sizeLods: number[];
-  _lodMeshes: THREE.Mesh[];
+  /** Draws a material into the six faces of a level. */
+  _cubeMapGenerator: { _boxMesh: THREE.Mesh; render(target: THREE.CubeRenderTarget, lod: number, material: THREE.Material): void };
   _setSize(size: number): void;
-  _allocateTarget(depth?: boolean): THREE.RenderTarget;
-  _init?(target: THREE.RenderTarget): void;
-  _setViewport(target: THREE.RenderTarget, x: number, y: number, w: number, h: number): void;
-  _applyGGXFilter(target: THREE.RenderTarget, from: number, to: number): void;
-  // r187+ native CubeRenderTarget PMREMGenerator internals.
-  _getSourceTarget?(depthBuffer?: boolean): THREE.CubeRenderTarget;
-  _applyPMREM?(target: THREE.CubeRenderTarget): void;
+  _allocateTarget(): THREE.CubeRenderTarget;
+  _getSourceTarget(depthBuffer: boolean): THREE.CubeRenderTarget;
+  /** Every level, one after the other. */
+  _applyPMREM(target: THREE.CubeRenderTarget): void;
 }
 
 export class EnvironmentBake {
   /** Where the light is baked: into the same one again if no other is given. */
   target: THREE.RenderTarget | null = null;
   private readonly pmrem: THREE.PMREMGenerator;
-  private readonly camera = new THREE.PerspectiveCamera(90, 1, NEAR, FAR);
+  /** Its six cameras; {@link face} draws with one. */
+  private readonly eyes = new THREE.CubeCamera(NEAR, FAR, null as unknown as THREE.CubeRenderTarget);
   private left: (() => void)[] = [];
 
   private busy = false;
@@ -63,11 +55,9 @@ export class EnvironmentBake {
 
   /** A target of the size and kind the steps draw into. */
   allocate(): THREE.RenderTarget {
-    const p = this.pmrem as unknown as Passes & { _allocateTarget(depth?: boolean): THREE.RenderTarget };
+    const p = this.pmrem as unknown as Passes;
     p._setSize(SIZE);
-    return typeof p._init === 'function'
-      ? p._allocateTarget(true)
-      : p._allocateTarget();
+    return p._allocateTarget();
   }
 
   /** All of `scene`'s light, now: by the same steps, so that neither way ever compiles what the other hasn't. */
@@ -81,67 +71,27 @@ export class EnvironmentBake {
   start(scene: THREE.Scene, into = this.target): void {
     const p = this.pmrem as unknown as Passes;
     p._setSize(SIZE);
-    const target = (this.target = into ?? this.allocate());
-    if (typeof p._init !== 'function') {
-      // r187+ rebuilt PMREMGenerator onto native CubeRenderTargets without `_init` / `_lodMeshes`, and
-      // `fromScene` ignores `options.renderTarget`. Capture into `_sourceTarget` and run `_applyPMREM` directly into
-      // `target` so materials keep one stable CubeTexture reference across bakes.
-      if (typeof p._getSourceTarget === 'function' && typeof p._applyPMREM === 'function') {
-        const cubeTarget = target as THREE.CubeRenderTarget;
-        const sourceTarget = p._getSourceTarget(true);
-        this.left = [
-          () => {
-            const { renderer } = this;
-            const prevStencil = renderer.autoClearStencil;
-            const prevBg = scene.background;
-            try {
-              renderer.autoClear = true;
-              renderer.autoClearColor = true;
-              renderer.autoClearDepth = true;
-              renderer.autoClearStencil = true;
-              if (prevBg === null) scene.background = renderer.getClearColor(new THREE.Color());
-              const cubeCamera = new THREE.CubeCamera(NEAR, FAR, sourceTarget);
-              cubeCamera.update(renderer, scene);
-            } finally {
-              scene.background = prevBg;
-              renderer.autoClearStencil = prevStencil;
-            }
-          },
-          () => {
-            p._applyPMREM!(cubeTarget);
-          },
-        ];
-        return;
-      }
-      this.left = [() => {
-        this.pmrem.fromScene(scene, 0, NEAR, FAR, { size: SIZE });
-      }];
-      return;
-    }
-    p._init(target);
-    this.left = FACES.map((_, i) => () => this.face(p, target, scene, i));
-    // A level is filtered from the one before it, into a picture of its own, and then copied back. The copy looks a
-    // pixel over the edge of each face: all six have to be there.
+    const target = (this.target = into ?? this.allocate()) as THREE.CubeRenderTarget;
+    const source = p._getSourceTarget(true);
+    this.left = [];
+    for (let i = 0; i < 6; i++) this.left.push(() => this.capture(source, scene, i));
     let step: (() => void)[] = [];
-    let pixels = 0;
+    let samples = 0;
     const close = () => {
-      if (!step.length) return;
       const all = step;
-      this.left.push(() => { for (const f of all) f(); });
+      if (all.length) this.left.push(() => { for (const f of all) f(); });
       step = [];
-      pixels = 0;
+      samples = 0;
     };
-    for (let lod = 1; lod < p._lodMeshes.length; lod++) {
-      const face = p._sizeLods[lod] ** 2;
-      const together = Math.max(1, Math.min(6, Math.floor(STEP_PIXELS / face)));
-      for (let from = 0; from < 6; from += together) {
-        const count = Math.min(together, 6 - from);
-        step.push(() => this.filter(p, target, lod, 0, from, count));
-        pixels += count * face;
-        close();
+    const levels = target.texture.mipmaps!.length;
+    for (let lod = 0; lod < levels; lod++) {
+      // (The first level is as sharp as the scene: a copy.)
+      const each = (SIZE >> lod) ** 2 * (lod === 0 ? 1 : lod < levels - ROUGH_LEVELS ? SAMPLES : ROUGH_SAMPLES);
+      for (let i = 0; i < 6; i++) {
+        if (samples + each > STEP_SAMPLES) close();
+        step.push(() => this.filter(p, target, lod, i));
+        samples += each;
       }
-      step.push(() => this.filter(p, target, lod, 1, 0, 6));
-      close();
     }
     close();
   }
@@ -163,50 +113,64 @@ export class EnvironmentBake {
     if (!next) return;
     const { renderer } = this;
     const target = renderer.getRenderTarget(), face = renderer.getActiveCubeFace(), mip = renderer.getActiveMipmapLevel();
-    const { autoClear, autoClearColor, autoClearDepth } = renderer;
+    const { autoClear, autoClearColor, autoClearDepth, autoClearStencil } = renderer;
+    const xr = renderer.xr.enabled;
+    renderer.xr.enabled = false;
+    renderer.autoClear = renderer.autoClearColor = renderer.autoClearDepth = renderer.autoClearStencil = true;
     try {
       next();
     } finally {
       renderer.autoClear = autoClear;
       renderer.autoClearColor = autoClearColor;
       renderer.autoClearDepth = autoClearDepth;
+      renderer.autoClearStencil = autoClearStencil;
+      renderer.xr.enabled = xr;
       renderer.setRenderTarget(target, face, mip);
     }
   }
 
-  /** Draw one face of the scene: over what is there (the other faces and levels are in the same picture). */
-  private face(p: Passes, target: THREE.RenderTarget, scene: THREE.Scene, i: number): void {
-    const { renderer, camera } = this;
-    const { to, up } = FACES[i];
-    camera.up.set(...up);
-    camera.lookAt(...to);
-    renderer.autoClear = true;
-    renderer.autoClearColor = false;
-    renderer.autoClearDepth = true;
-    const s = p._cubeSize;
-    p._setViewport(target, (i % 3) * s, i > 2 ? s : 0, s, s);
-    renderer.setRenderTarget(target);
-    renderer.render(scene, camera);
-    p._setViewport(target, 0, 0, target.width, target.height);
+  /** `what` as one face of the cube sees it, into that face of a level (`CubeCamera.update` draws all six). */
+  private face(target: THREE.CubeRenderTarget, lod: number, i: number, what: THREE.Object3D): void {
+    const { renderer, eyes } = this;
+    if (eyes.coordinateSystem !== renderer.coordinateSystem) {
+      eyes.coordinateSystem = renderer.coordinateSystem;
+      eyes.updateCoordinateSystem();
+    }
+    renderer.setRenderTarget(target, i, lod);
+    renderer.render(what as THREE.Scene, eyes.children[i] as THREE.Camera);
   }
 
-  /** One of the two passes of a level's filter (0: filter, 1: copy back), for `count` of its faces. */
-  private filter(p: Passes, target: THREE.RenderTarget, lod: number, pass: 0 | 1, from: number, count: number): void {
-    const { renderer } = this;
-    const { geometry } = p._lodMeshes[lod];
-    renderer.autoClear = false;
-    geometry.setDrawRange(from * 6, count * 6);
-    let n = 0;
-    p._renderer = {
-      setRenderTarget: (t: THREE.RenderTarget) => renderer.setRenderTarget(t),
-      render: (mesh: THREE.Mesh, camera: THREE.Camera) => void (n++ === pass && renderer.render(mesh, camera)),
+  /** One face of the scene, into the picture the filter reads: its smaller levels are made with the last one. */
+  private capture(source: THREE.CubeRenderTarget, scene: THREE.Scene, i: number): void {
+    const { background } = scene;
+    const { texture } = source;
+    const auto = texture.mipmapsAutoUpdate;
+    texture.mipmapsAutoUpdate = auto && i === 5;
+    if (background === null) scene.background = this.renderer.getClearColor(new THREE.Color());
+    try {
+      this.face(source, 0, i, scene);
+    } finally {
+      scene.background = background;
+      texture.mipmapsAutoUpdate = auto;
+    }
+  }
+
+  /** One face of one level: three goes through all of them, setting each one's roughness, and only this one is drawn. */
+  private filter(p: Passes, target: THREE.CubeRenderTarget, level: number, i: number): void {
+    const own = p._cubeMapGenerator;
+    const box = own._boxMesh;
+    p._cubeMapGenerator = {
+      _boxMesh: box,
+      render: (into, lod, material) => {
+        if (lod !== level) return;
+        box.material = material;
+        this.face(into, lod, i, box);
+      },
     };
     try {
-      p._applyGGXFilter(target, lod - 1, lod);
+      p._applyPMREM(target);
     } finally {
-      p._renderer = renderer;
-      geometry.setDrawRange(0, Infinity);
-      p._setViewport(target, 0, 0, target.width, target.height);
+      p._cubeMapGenerator = own;
     }
   }
 
