@@ -13,3 +13,44 @@ In the tropical scene, look along the bottom right. A solid wedge covers ground 
 **Control.** In one isolated WebGPU browser I intercepted the built three module in memory. I removed only the `usesAlpha &&` condition in the `hasColorNode` assignment, restoring the old colour-node path. All other code and assets stayed at the candidate revision. On the tropical view the changed area against the approved picture fell from 9.66% to 0.0054% and the worst block from 100% to 2.08%. This diagnostic image is separate from both test runs. No fix to the renderer is in this branch.
 
 ![Light passing through palm leaves with only the colour-node guard removed](r188-review/tropical-control.png)
+
+The same diagnostic brought the mountain view from 2.55% changed area to 0.00%, and the worst block from 98.61% to 0.00%. Both fresh r186 views pass.
+
+![Mountain ground and tree shadows after the same isolated check](r188-review/mountain-control.png)
+
+## How to read the results
+
+Each link opens a contact sheet. The columns show the original approved WebP, the actual r188 frame, and the existing test's difference map. Red means the local colour change exceeds the perceptual threshold. Yellow frames the worst 12 by 12 block. The sheet is for viewing only. Measurements use the original lossless captures before making the sheet.
+
+- **114** and **115** give the percentage of changed pixels against the same approved picture on each build. **Block** is 115's worst block percentage. **Direct** compares the two fresh PNGs to each other with the same algorithm. A displayed 0.00 can include changes smaller than 0.005%.
+- **Light** is the r188 environment and material response. Three changed the roughness prefilter from a packed texture to native cubemaps and changed how the indirect specular term weights multiple scattering in `nodes/functions/PhysicalLightingModel.js`. [The engine's bake](../../src/webgpu/game/environmentBake.ts) now captures six faces into a cube target. The surfaces in the table change in brightness while the object boundaries line up. This attribution is to the upgrade as a whole. The pictures alone cannot apportion a pixel between those two lighting calculations.
+- **Fault** is a failed cutout in the shadow pass, with the isolated control above. Keep these out of the lighting approval.
+- **Pass** means the original tolerances held. Approval remains with the release owner.
+
+### Repeat on one machine
+
+Use a clean build for each revision, with its own lockfile. Run `npm run build:site` then `npm run test:visual -- --backend=both --keep=frames --out=diffs`. Use separate output folders. For these runs the same suite was split by page with `--shard=1/17` through `--shard=17/17` for each backend. Pin the same DejaVu Sans font on both runs. Keep the PNGs for the direct comparison with [compare.mjs](../../scripts/visual/compare.mjs), including the scene-specific limits from [scenes.mjs](../../scripts/visual/scenes.mjs). The standard command returns a failure when a picture differs.
+
+## Comparison table
+
+17 of 68 paired views documented.
+
+| View | 114 (%) | 115 (%) | Block (%) | Direct (%) | Finding |
+| --- | ---: | ---: | ---: | ---: | --- |
+| [render-lab-plaza · WebGPU](r188-review/lab-webgpu-1.jpg) | 0.00 | 0.70 | 96.53 | 0.66 | Light. Dark patch under the knot clears, plaza reflections shift |
+| [foliage-mountain-hero · WebGPU](r188-review/foliage-webgpu-1.jpg) | 0.00 | 2.55 | 98.61 | 2.55 | Fault. Solid leaf shadows on the ground |
+| [foliage-tropical-hero · WebGPU](r188-review/foliage-webgpu-1.jpg) | 0.00 | 9.66 | 100.00 | 9.61 | Fault. Solid palm shadows on the sand |
+| [curbside-city-day · WebGPU](r188-review/town-webgpu-1.jpg) | 0.01 | 2.56 | 82.64 | 2.32 | Light. Car trim and right-hand glass |
+| [curbside-city-night · WebGPU](r188-review/town-webgpu-1.jpg) | 0.04 | 0.47 | 54.17 | 0.39 | Light. Rear window and lit shop fronts |
+| [curbside-lowkey-day · WebGPU](r188-review/town-webgpu-1.jpg) | 0.01 | 2.86 | 100.00 | 2.73 | Light. Rear trim and pale house on the right |
+| [curbside-lowkey-night · WebGPU](r188-review/town-webgpu-1.jpg) | 0.01 | 0.46 | 63.19 | 0.40 | Light. Glass and road sheen behind the car |
+| [curbside-northridge-day · WebGPU](r188-review/town-webgpu-2.jpg) | 0.00 | 7.67 | 100.00 | 7.53 | Light. Broad sunlit wall right of the arch |
+| [curbside-northridge-night · WebGPU](r188-review/town-webgpu-2.jpg) | 0.00 | 0.67 | 60.42 | 0.60 | Light. Arch posts and rear window |
+| [curbside-testlake-day · WebGPU](r188-review/town-webgpu-2.jpg) | 0.01 | 1.70 | 84.72 | 1.54 | Light. Rear fascia and distant façades |
+| [curbside-testlake-night · WebGPU](r188-review/town-webgpu-2.jpg) | 0.01 | 1.52 | 75.00 | 1.55 | Light. Rear glass and the houses on the right |
+| [curbside-sterling-day · WebGPU](r188-review/town-webgpu-3.jpg) | 0.07 | 6.90 | 100.00 | 6.36 | Light. Container stack, crane and warehouse |
+| [curbside-sterling-night · WebGPU](r188-review/town-webgpu-3.jpg) | 0.07 | 2.35 | 75.00 | 2.22 | Light. Warehouse and sides of containers |
+| [curbside-northpass-day · WebGPU](r188-review/town-webgpu-3.jpg) | 0.05 | 0.40 | 22.92 | 0.37 | Light. Car and timber trim on the lodge |
+| [curbside-northpass-night · WebGPU](r188-review/town-webgpu-3.jpg) | 0.03 | 1.37 | 69.44 | 1.15 | Light. Roof beams and wall between lit windows |
+| [curbside-palmera-day · WebGPU](r188-review/town-webgpu-4.jpg) | 0.01 | 4.26 | 100.00 | 4.20 | Light. Side of van and the apartment block |
+| [curbside-palmera-night · WebGPU](r188-review/town-webgpu-4.jpg) | 0.02 | 0.62 | 58.33 | 0.64 | Light. Hotel windows and rear glass |
