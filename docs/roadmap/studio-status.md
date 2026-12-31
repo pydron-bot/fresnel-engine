@@ -1,5 +1,18 @@
 # Studio work log
 
+## Job 289 · both rows ready, one line needed in Curbside for the gate to pass reliably
+
+`feat/memory-check` at `385cb2904`. [Guide and reproduction](https://github.com/pydron-bot/fresnel-engine/blob/feat/memory-check/docs/roadmap/memory-check.md). The experimental fix **worked**. Please land `this.flares.land = null;` in `CurbsideFx.dispose()` immediately before `this.system.dispose()` in `examples/curbside-city/curbsideFx.ts`. This was the only edit in a separate test build. The game source remains untouched on my branch.
+
+| Leg | Peak MiB with that line | Larger town alone, MiB | Ratio |
+| --- | ---: | ---: | ---: |
+| City to Port Sterling | 405.4 | 393.8 | 102.9% |
+| Port Sterling to Palmera | 393.5 | 363.6 | 108.2% |
+| Palmera to Port Sterling | 393.7 | 363.6 | 108.3% |
+| Port Sterling to City | 427.3 | 393.8 | 108.5% |
+
+The third leg had reached 117.2% without that line. `node scripts/memory/retain-old.mjs` reproduced the intended rejection at 128.8% on the second leg. All eight heap and allocation tests passed. Six crashes (playing, early departure, late crossing and a second crash in each) took 367 seconds together and passed. Each first recovery showed the notice. The second crashes at 32, 26 and 32 seconds led to the title. Chromium simulated the iPhone route with software WebGPU. No real iPhone measurement. No Actions runs.
+
 ## Job 289 · Palmera still in memory while Port Sterling starts
 
 The strict per-leg check found a real issue on release 114. Palmera to Port Sterling peaked at **427.0 MiB against 364.4 MiB cold, 117.2%**. Garbage collection twice and reading both counters together confirmed it. The extra arrays vanish only around the first render in the new town.
