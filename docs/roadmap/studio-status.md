@@ -1,5 +1,15 @@
 # Studio work log
 
+## 288 · All seven towns and both production builds passed
+
+`feat/small-models-2` at `419c05b28` saves **317,417 gzip bytes** across ten opening GLBs. The [table and two diagnostic pictures](https://github.com/pydron-bot/fresnel-engine/blob/feat/small-models-2/docs/roadmap/small-models.md) show the City windows. I took the exact-data option. The build recognises coachwork, props and street furniture by name and keeps every position and bound in them. Preserving only normals, or keeping the old buffer layout, still lost windows. This isolates the affected attributes without assuming which game comparison reads them.
+
+All 48 unchanged pictures passed `npm run test:visual -- --only=curbside` in nine shards per backend, seven towns day and night on Phone and five High views each of City and Northridge on both WebGPU and WebGL 2. City High drive changed 0.02% with worst block 3.47% on WebGPU. Northridge’s bar sign failed by the same amount on the original and new models with this machine’s substitute system font. The original passed with Ubuntu DejaVu Sans in a private fontconfig, then the entire candidate set passed from scratch with that font. No approvals or thresholds in the visual suite changed.
+
+The review script now checks both fingerprints against the measurements and waits for all game views before writing approval. Both fresh Vite and standalone Curbside builds matched all ten output hashes. All four model tests, typecheck, library build, package check and Studio build passed. The broader Studio and Vitest queues are running. The download and parse comparisons simulate a phone in desktop Chromium.
+
+Suggested release text. Ten smaller models save about 317 KB on Curbside’s opening download. A new check compares them in every town before they can ship.
+
 ## 289 · Confirmed against release 114
 
 `feat/memory-check` at `c5889687d` with the real `6360a9ea6` fixes passed `npm run test:memory -- webgpu onebyone killed`. All 8 accounting tests passed. Four replacement peaks in order were 103.3%, 108.2%, 108.2% and 108.5% of the larger cold town, below the unchanged 115% limit. Palmera to Port Sterling was 393.6 MiB against 363.6 MiB. No temporary code or game edits on my side.
