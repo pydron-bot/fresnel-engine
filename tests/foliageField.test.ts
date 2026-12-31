@@ -190,6 +190,8 @@ describe('foliage field', () => {
     expect(f.materials).toHaveLength(2);
     for (const material of f.materials) {
       const mesh = meshes.find((m) => m.material === material)!;
+      expect((material as THREE.NodeMaterial).maskShadowNode).toBeTruthy();
+      expect((material as THREE.NodeMaterial).maskShadowNode).toBe((material as THREE.NodeMaterial).maskNode);
       for (const backend of ['wgsl', 'glsl'] as const) {
         const { vertex, fragment } = compileNodeMaterial(mesh, scene, camera(0, 2, 0, 0, 2, -9), backend);
         expect(vertex.length, backend).toBeGreaterThan(500);

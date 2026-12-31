@@ -15,7 +15,7 @@
  */
 import * as THREE from 'three/webgpu';
 import {
-  dot, float, floor, Fn, fract, materialAO, materialClearcoat, materialClearcoatNormal, materialClearcoatRoughness,
+  bool, dot, float, floor, Fn, fract, materialAO, materialClearcoat, materialClearcoatNormal, materialClearcoatRoughness,
   materialColor, materialEmissive, materialMetalness, materialNormal, materialRoughness, mix, output, positionLocal,
   sin, vec2,
 } from 'three/tsl';
@@ -31,6 +31,8 @@ export const SLOTS = {
   position: 'positionNode',
   /** Base colour (rgba) before vertex and instance colours: three's default includes `map`. */
   color: 'colorNode',
+  /** Keep a shadow fragment. Starts from the existing shadow mask or, like three, the visible mask. */
+  shadowMask: 'maskShadowNode',
   roughness: 'roughnessNode',
   metalness: 'metalnessNode',
   /** View-space normal: three's default includes `normalMap`. */
@@ -48,7 +50,7 @@ export const SLOTS = {
 export type Slot = keyof typeof SLOTS;
 /** Each slot's node type. */
 export interface SlotTypes {
-  position: 'vec3'; color: 'vec4'; roughness: 'float'; metalness: 'float'; normal: 'vec3'; ao: 'float';
+  position: 'vec3'; color: 'vec4'; shadowMask: 'bool'; roughness: 'float'; metalness: 'float'; normal: 'vec3'; ao: 'float';
   emissive: 'vec3'; clearcoat: 'float'; clearcoatRoughness: 'float'; clearcoatNormal: 'vec3'; output: 'vec4';
 }
 
@@ -99,6 +101,7 @@ function fallback(material: THREE.NodeMaterial, slot: Slot): N {
   switch (slot) {
     case 'position': return positionLocal;
     case 'color': return materialColor;
+    case 'shadowMask': return material.maskNode ?? bool(true);
     case 'roughness': return materialRoughness;
     case 'metalness': return materialMetalness;
     case 'normal': return materialNormal;
