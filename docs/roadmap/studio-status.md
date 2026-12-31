@@ -1,5 +1,11 @@
 # Studio work log
 
+## 301 · Fixes pushed for review · feat/r188-pictures · 709a62396
+
+5fe909acd shares leaf and distance masks with shadows. The four foliage views passed against the original pictures on Linux with SwiftShader. b3075ff64 covers the field fades, wall cuts and construction cut as well. 709a62396 matches the opaque Test Lake blades to the ground's rough material and supplies view-space normals. The day and night WebGPU probes went from 88 and 267 bright outliers in 2,279 pixels to zero. Both WebGL 2 probes also reached zero. Same four draws, more work per fragment. Hardware cost unknown.
+
+No references changed so far. Full checks and a repeat on the final build are running. I saw the owner's approval for 304 and will use the three sheets after 303.
+
 ## Release checks · 285, 288, 291 and 293
 
 The API snapshot check passed on feat/docs-2 at 9661cdb2c, feat/small-models-2 at 419c05b28 and feat/r188-pictures at 7d7fd8451. Ran npm run docs:sync in scratch copies on each revision and compared each resulting docs directory with the original. All three match.
