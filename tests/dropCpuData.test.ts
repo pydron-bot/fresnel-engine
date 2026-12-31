@@ -27,6 +27,21 @@ describe('letting go of what the graphics chip already has', () => {
     expect(track.release()).toBe(0);
   });
 
+  it('puts the pixels back when their owner changes them after all', () => {
+    const r = renderer(), track = trackUploadedCpuTextures(asRenderer(r)), t = picture(), mine = pixels(t) as Uint8Array;
+    r.info.createTexture(t);
+    track.release();
+    const { version } = t;
+    mine[0] = 7;
+    t.needsUpdate = true;
+    expect(pixels(t)).toBe(mine);
+    expect([t.image.width, t.image.height, t.version]).toEqual([N, N, version + 1]);
+    // From now on it is a picture that changes: it keeps them.
+    expect(track.release()).toBe(0);
+    t.needsUpdate = true;
+    expect(t.version).toBe(version + 2);
+  });
+
   it('keeps a picture that may be sent again', () => {
     const r = renderer(), track = trackUploadedCpuTextures(asRenderer(r));
     const flagged = picture(), changed = picture(), table = picture(THREE.FloatType), sky = picture(THREE.HalfFloatType), rows = picture(), small = new THREE.DataTexture(new Uint8Array(16), 2, 2), gone = picture();
@@ -47,18 +62,20 @@ describe('letting go of what the graphics chip already has', () => {
     expect(track.release()).toBe(N * N * 8);
   });
 
-  it('keeps shapes that are touched or still to be sent, and their counts', () => {
-    const r = renderer(), scene = new THREE.Scene(), g = shape(), waiting = shape(), moving = shape();
-    for (const x of [g, waiting, moving]) scene.add(new THREE.Mesh(x));
+  it('drops the shapes that never change, and only those', () => {
+    const r = renderer(), scene = new THREE.Scene(), kerbs = shape(), marked = shape(), car = shape(), waiting = shape(), moving = shape();
+    const add = (g: THREE.BufferGeometry, name: string) => { const m = new THREE.Mesh(g); m.name = name; scene.add(m); return m; };
+    add(kerbs, 'kerb-stones'); add(marked, '').userData.staticVisualOnly = true; add(car, 'car'); add(waiting, 'kerb-stones'); add(moving, 'kerb-stones');
     (moving.attributes.normal as THREE.BufferAttribute).setUsage(THREE.DynamicDrawUsage);
-    for (const x of [g, moving]) for (const a of [x.index, ...Object.values(x.attributes)]) r.there.add(a);
-    const { normal, uv, position } = g.attributes as Record<string, THREE.BufferAttribute>, count = normal.count;
+    for (const x of [kerbs, marked, car, moving]) for (const a of [x.index, ...Object.values(x.attributes)]) r.there.add(a);
+    const count = kerbs.attributes.normal.count, length = (g: THREE.BufferGeometry) => [g.index!.array.length, ...['position', 'normal', 'uv'].map((n) => g.attributes[n].array.length)];
+    const whole = length(car);
     expect(releaseUploadedCpuAttributes(scene, asRenderer(r))).toBeGreaterThan(0);
-    expect([normal.array.length, uv.array.length, normal.count]).toEqual([0, 0, count]);
-    expect(position.array.length).toBe(count * 3);
-    expect(g.index!.array.length).toBeGreaterThan(0);
-    expect(new THREE.Raycaster(new THREE.Vector3(0.101, 0.107, 1), new THREE.Vector3(0, 0, -1)).intersectObject(scene.children[0]).length).toBe(1);
-    expect(waiting.attributes.normal.array.length).toBe(count * 3);
+    expect([length(kerbs), length(marked)]).toEqual([[0, 0, 0, 0], [0, 0, 0, 0]]);
+    expect(kerbs.attributes.normal.count).toBe(count);
+    // A car's normals and colours are written again when it is dented or gets dirty.
+    expect(length(car)).toEqual(whole);
+    expect(length(waiting)).toEqual(whole);
     expect(moving.attributes.normal.array.length).toBe(count * 3);
   });
 

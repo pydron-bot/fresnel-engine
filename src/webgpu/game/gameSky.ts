@@ -119,6 +119,8 @@ export interface GameSkyOptions {
   timeOfDay?: 'physical' | 'keyframes';
   /** 'keyframes' only: a game's own keyframes (ascending hours, wrapping at 24), in place of Original Curbside's. */
   skyKeys?: readonly SkyKey[];
+  /** {@link GameSky.build} leaves the light of the sky to {@link GameSky.prepareEnvironment}, which the game awaits next. */
+  paceEnv?: boolean;
   /** 'keyframes' only: scene IBL strength at a key's `env` of 1 (day); it scales with the keys (0.25 at night). Default 0.5. */
   envFill?: number;
   /**
@@ -467,6 +469,8 @@ export class GameSky implements PipelineSkySource {
   /** Albedo-ish colour of the ground the environment capture sees (default warm dark earth). */
   readonly envGroundColor = new THREE.Color(0x3b352c);
   private envBake: EnvironmentBake | null = null;
+  /** An {@link update} that leaves the sky's light alone. */
+  private envHeld = false;
   /** Checked on the GPU before the materials get it (`checkedEnvironment.ts`). */
   private readonly env: CheckedEnvironment;
   private readonly envSunDir = new THREE.Vector3(0, -1, 0);
@@ -507,7 +511,9 @@ export class GameSky implements PipelineSkySource {
       const sunDir = new THREE.Vector3(...sky.sunArr);
       yield* sky.atmosphere.prepare({ sunDir, rayleighSpace: 'LMS', rain: sky.effectiveRain, snow: THREE.MathUtils.clamp(sky.snow, 0, 1), aerosol: sky.aerosol });
     }
+    sky.envHeld = opts.paceEnv === true;
     sky.update(pipeline.camera.position, 0);
+    sky.envHeld = false;
     yield 'the sky: its first light';
     return sky;
   }
@@ -891,7 +897,8 @@ export class GameSky implements PipelineSkySource {
     const other = this.env.texture === null || turned < ENV_JUMP_COS;
     // Nobody sees a waiting world's sky: by steps there while another is played, begun again when its hour is changed
     // meanwhile.
-    if (this.envBake?.pending && !other) this.bakeStep();
+    if (this.envHeld) { /* `prepareEnvironment` sees to it. */ }
+    else if (this.envBake?.pending && !other) this.bakeStep();
     else if ((turned < this.envCos || other || this.env.again || local !== this.envLocal || (local && refresh)) &&
         ((this.pipeline.isWaiting && !this.pipeline.alone) || !other ? this.beginBake() : this.env.bake())) {
       if (this.scene.environment !== this.env.texture) this.scene.environment = this.env.texture;
@@ -1110,12 +1117,13 @@ export class GameSky implements PipelineSkySource {
     return !!this.envBake?.pending || (this.pipeline.isWaiting && this.env.looking);
   }
 
-  /** The next step of a bake: a face of the sky, or a part of the filtering. */
-  private bakeStep(): void {
+  /** The next step of a bake: a face of the sky, or a part of the filtering. Not `now`: once the GPU is done with the last. */
+  private bakeStep(now = false): void {
     const bake = this.envBake!;
     const disc = this.atmosphere.sunDisc.value;
     if (this.envSource === 'atmosphere') this.atmosphere.sunDisc.value = 0; // the sun's specular comes from the key light
-    bake.turn();
+    if (now) bake.step();
+    else bake.turn();
     this.atmosphere.sunDisc.value = disc;
     if (!bake.pending) this.env.finish();
   }
@@ -1129,6 +1137,36 @@ export class GameSky implements PipelineSkySource {
     bake.start(this.envScene, into);
     this.bakeStep();
     return true;
+  }
+
+  /**
+   * The light of the sky for the hour and weather that are set now, `pause` after each step of it. At once, its 32
+   * passes wait in the GPU's line one behind the other: two seconds of it on a Quadro P1000. The {@link update} after it
+   * finds the light made. For a loading screen, or a world that waits behind the one being played.
+   */
+  async prepareEnvironment(pause: () => Promise<unknown>): Promise<void> {
+    this.envHeld = true;
+    try {
+      this.update(this.pipeline.camera.position, 0);
+    } finally {
+      this.envHeld = false;
+    }
+    if (this.env.texture !== null && !this.env.again && !this.envBake?.pending && this.envSunDir.dot(this.sunDir) >= this.envCos) return;
+    const bake = (this.envBake ??= new EnvironmentBake(this.pipeline.renderer));
+    const into = this.env.begin(() => bake.allocate(), true);
+    if (!into) return;
+    this.setEnvironmentSky();
+    bake.start(this.envScene, into);
+    this.envSunDir.copy(this.sunDir);
+    this.envLocal = this.cloudSystem?.formation;
+    this.lastCaptureAt = this.time;
+    this.envEye.copy(this.pipeline.camera.position);
+    while (bake.pending) {
+      // (Between the steps another world may have been drawn.)
+      this.pipeline.inWorld(() => this.bakeStep(true));
+      if (bake.pending) await pause();
+    }
+    this.scene.environment = this.env.texture;
   }
 
   /** Bake the sky as it is now, at once. */

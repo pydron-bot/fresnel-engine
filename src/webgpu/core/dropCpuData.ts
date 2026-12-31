@@ -16,21 +16,28 @@ export interface CpuTextureTracker {
 }
 
 const MIN_TEX_BYTES = 8192;
-const STATIC_SAFE_ATTRS = new Set([
-  'normal',
-  'uv',
-  'uv1',
-  'uv2',
-  'color',
-  'aKerb',
-  'aFace',
-  'aSurf',
-  'aRoad',
-  'aStops',
-  'aMarks',
-  'starColor',
-]);
-const STATIC_SAFE_POS_MESHES = new Set(['kerb-stones', 'island-paving', 'Star field']);
+/** What is certain never to be written again. By the mesh, not by the attribute: a car's `color` takes its dents and dirt. */
+const STATIC_MESHES = new Set(['kerb-stones', 'island-paving', 'Star field']);
+
+/**
+ * Let go of a picture's pixels, but remember where they were. Whoever still changes the picture holds on to its pixels, so
+ * a later `needsUpdate` finds them and puts them back; with nobody holding them there is nothing new to send.
+ */
+function dropPixels(t: Any, src: Any): void {
+  const pixels = new WeakRef(src.data as object), { data: _, ...size } = { data: src.data, width: src.width, height: src.height, ...(src.depth !== undefined ? { depth: src.depth } : {}) };
+  t.source.data = { data: null, ...size };
+  Object.defineProperty(t, 'needsUpdate', {
+    configurable: true,
+    set(on: boolean) {
+      const back = on ? pixels.deref() : undefined;
+      if (!back) return;
+      delete t.needsUpdate;
+      t.source.data = { data: back, ...size };
+      t.userData.cpuReleased = false;
+      t.needsUpdate = true;
+    },
+  });
+}
 
 function tryReleaseTex(t: Any, backend: Any, uploadedVersion: number | undefined, minBytes: number): number {
   if (!t || t.userData?.keepCpuData || t.userData?.cpuReleased) return 0;
@@ -43,12 +50,7 @@ function tryReleaseTex(t: Any, backend: Any, uploadedVersion: number | undefined
   const srcData = t.source?.data as Any;
   if (srcData?.data && ArrayBuffer.isView(srcData.data) && srcData.data.byteLength >= minBytes) {
     texFreed += srcData.data.byteLength;
-    t.source.data = {
-      data: null,
-      width: srcData.width,
-      height: srcData.height,
-      ...(srcData.depth !== undefined ? { depth: srcData.depth } : {}),
-    };
+    dropPixels(t, srcData);
   }
   if (Array.isArray(t.mipmaps) && t.mipmaps.length > 0) {
     let mipBytes = 0;
@@ -132,10 +134,9 @@ export function trackUploadedCpuTextures(renderer: THREE.WebGPURenderer): CpuTex
 }
 
 /**
- * Releases CPU-side typed arrays of static, non-dynamic geometry attributes that WebGPU has already
- * uploaded (leaves `index`, `instanceMatrix`, dynamic buffers, and general `position` arrays intact;
- * only releases `position` on known static visual-only batches such as `kerb-stones`, `island-paving`,
- * and `Star field`).
+ * Releases the CPU-side arrays of meshes that never change once WebGPU has them: those named in `STATIC_MESHES` and any
+ * with `userData.staticVisualOnly`. All others keep theirs, whatever their attributes are called: written to later, an
+ * emptied array is an error of the GPU in the middle of play.
  */
 export function releaseUploadedCpuAttributes(scene: THREE.Scene, renderer: THREE.WebGPURenderer): number {
   const backend = (renderer as Any).backend;
@@ -145,8 +146,8 @@ export function releaseUploadedCpuAttributes(scene: THREE.Scene, renderer: THREE
   scene.traverse((obj) => {
     const g = (obj as THREE.Mesh).geometry as THREE.BufferGeometry | undefined;
     if (!g || g.userData?.keepCpuData) return;
-    const allowPos = STATIC_SAFE_POS_MESHES.has(obj.name) || !!obj.userData?.staticVisualOnly;
-    if (allowPos && g.index && g.index.usage !== THREE.DynamicDrawUsage && g.index.usage !== THREE.StreamDrawUsage) {
+    if (!STATIC_MESHES.has(obj.name) && !obj.userData?.staticVisualOnly) return;
+    if (g.index && g.index.usage !== THREE.DynamicDrawUsage && g.index.usage !== THREE.StreamDrawUsage) {
       const idx = g.index as Any;
       if (idx.array && ArrayBuffer.isView(idx.array) && idx.array.byteLength >= MIN_TEX_BYTES && !done.has(idx) && backend.has(idx)) {
         done.add(idx);
@@ -155,9 +156,7 @@ export function releaseUploadedCpuAttributes(scene: THREE.Scene, renderer: THREE
         idx.array = new Ctor(0);
       }
     }
-    for (const [name, attr] of Object.entries(g.attributes)) {
-      if (!allowPos && !STATIC_SAFE_ATTRS.has(name)) continue;
-      if (name === 'position' && !allowPos) continue;
+    for (const attr of Object.values(g.attributes)) {
       const a = attr as Any;
       if (!a || a.isInterleavedBufferAttribute) continue;
       if (a.usage === THREE.DynamicDrawUsage || a.usage === THREE.StreamDrawUsage) continue;
@@ -219,12 +218,7 @@ export function releaseDeadSceneCpuArrays(scene: THREE.Scene, minBytes = MIN_TEX
         const srcData = t.source?.data as Any;
         if (srcData?.data && ArrayBuffer.isView(srcData.data) && srcData.data.byteLength >= minBytes) {
           freed += srcData.data.byteLength;
-          t.source.data = {
-            data: null,
-            width: srcData.width,
-            height: srcData.height,
-            ...(srcData.depth !== undefined ? { depth: srcData.depth } : {}),
-          };
+          dropPixels(t, srcData);
           t.userData.cpuReleased = true;
         }
         if (Array.isArray(t.mipmaps) && t.mipmaps.length > 0) {
