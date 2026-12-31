@@ -204,6 +204,31 @@ describe('BuildPieces', () => {
     expect(buffers(rb)).toContain(b.instanceMatrix);
     expect(buffers(rb)).not.toContain(a.instanceMatrix);
   });
+
+  it('never caches objectSpecific builds under a shared r188 cache key (instanceColor length stays per mesh)', () => {
+    const { r, nodes, object } = renderer();
+    const pieces = new BuildPieces(r);
+    const makeWide = (count: number) => {
+      const geo = new THREE.BoxGeometry();
+      for (let i = 0; i < 7; i++) geo.setAttribute(`aExtra${i}`, new THREE.BufferAttribute(new Float32Array(24), 1));
+      const mesh = new THREE.InstancedMesh(geo, new THREE.MeshStandardNodeMaterial(), count);
+      mesh.setColorAt(0, new THREE.Color(1, 1, 1));
+      return mesh;
+    };
+    const small = makeWide(10);
+    const big = makeWide(21);
+    const [rSmall, rBig] = [small, big].map((m) => ({ ...object(m), getCacheKey: () => 'shared-r188-key' }));
+    while (!pieces.build(rSmall, never));
+    expect(nodes.nodeBuilderCache.size).toBe(0);
+    expect(nodes.get(rSmall).nodeBuilderState.usedTimes).toBe(1);
+    while (!pieces.build(rBig, never));
+    expect(nodes.nodeBuilderCache.size).toBe(0);
+    const colCounts = (ro: object) => nodes.get(ro).nodeBuilderState.nodeAttributes
+      .filter((a: any) => a.node?.attribute?.isInstancedBufferAttribute)
+      .map((a: any) => a.node.attribute.count);
+    expect(colCounts(rSmall)).toEqual([10]);
+    expect(colCounts(rBig)).toEqual([21]);
+  });
 });
 
 describe('?buildPieces=check', () => {

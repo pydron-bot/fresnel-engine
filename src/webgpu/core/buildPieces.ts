@@ -13,6 +13,7 @@ import { stabilizeForBuild } from './stableShaders';
 interface FlowNode { build(b: Builder): unknown }
 interface Builder {
   object: THREE.Object3D | null;
+  objectSpecific?: boolean;
   context: { position?: { isNode?: boolean } };
   flowNodes: Record<string, FlowNode[]>;
   /** All it has come past. */
@@ -160,7 +161,8 @@ export class BuildPieces {
       // What is built on the way (a pass of a node's own, drawn while it is set up) is built whole.
       pieces.more = null;
       pieces.remaining = null;
-      let state: object | null = null;
+      let state: (object & { usedTimes?: number }) | null = null;
+      let objectSpecific = false;
       try {
         if (!goesOn) {
           const builder = this._createNodeBuilder(r, material);
@@ -178,8 +180,16 @@ export class BuildPieces {
           throw UNFINISHED;
         }
         pieces.begun.delete(r);
-        state = this._createNodeBuilderState(b!.builder);
-        this.nodeBuilderCache.set(key, state);
+        state = this._createNodeBuilderState(b!.builder) as object & { usedTimes?: number };
+        // r188 drops `object.id` from `getForRenderCacheKey` and skips caching builds whose builder sets `objectSpecific = true`
+        // (e.g. instanced meshes with > MAX_VERTEX_BUFFERS attributes whose `instanceMatrix`/`instanceColor` are baked directly).
+        objectSpecific = b!.builder.objectSpecific === true;
+        if (objectSpecific) {
+          if (typeof state.usedTimes === 'number') state.usedTimes++;
+          this.get(r).nodeBuilderState = state;
+        } else {
+          this.nodeBuilderCache.set(key, state);
+        }
       } catch (e) {
         if (e === UNFINISHED) throw e;
         // It can't be built: three says so in its own way, and puts something plain in its place.
@@ -189,7 +199,7 @@ export class BuildPieces {
         pieces.remaining = remaining;
       }
       if (state) check?.(r, state, goesOn);
-      return original.call(this, r);
+      return objectSpecific && state ? state : original.call(this, r);
     };
     // three builds the whole shader of an object that is let go, to take back what was never made for it.
     const bindings = (renderer as unknown as { _bindings?: Bindings })._bindings;
