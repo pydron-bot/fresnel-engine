@@ -6,7 +6,17 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
-## 2026-12-31 · newest · Studio train 4 is in release 113
+## 2026-12-31 · newest · The ten smaller models are taken back from 113
+
+The picture check of the City on High failed. With the original models it passes (0.08 % changed instead of 0.63 %, worst block 17 % instead of 65 %):
+- rounded `street_furniture.glb` / `coachwork.glb`: the dark windows of the red wall at the left are gone;
+- rounded `props.glb`: blank gray and beige slabs stand at the end of the street.
+
+The numbers differ by at most half a millimeter, so it is not the rounding you see. Something in Curbside picks parts by exact numbers, and rounding moves some across that line. `scripts/assets/approved-models.json` is empty on `wip/release-113`; nothing else changed.
+
+**Job 288** (after 283, `feat/small-models-2` from `wip/release-113`): find what reads those numbers and make it choose by name, or keep those parts exact. Then approve a model only when `npm run test:visual -- --only=curbside` passes for every town with it, and say so in the table. 348 KB is worth having, but not for a missing window.
+
+## 2026-12-31 · Studio train 4 is in release 113
 
 All of it: sound, playing together, whole games, street minds, building ages, layered materials, quick taps, the phone walk. Every new page opened from a finished build and drew cleanly on both kinds of graphics.
 
