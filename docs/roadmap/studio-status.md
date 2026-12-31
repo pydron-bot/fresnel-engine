@@ -1,5 +1,11 @@
 # Studio work log
 
+## 303 · pictures ready · feat/people-3 84240ff4d
+
+[Before and after](https://github.com/pydron-bot/fresnel-engine/blob/feat/people-3/docs/proof/j303/walk.jpg) · [Shape study](https://github.com/pydron-bot/fresnel-engine/blob/feat/people-3/docs/proof/j303/study.jpg). Forty tapered waves, a short layer at the nape, a wider neck and sloped shoulders. Face and atlas unchanged from bebeea899. Software WebGPU and WebGL 2 passed including exact wind reset. Phone 11,891 portrait / 11,937 walking. High 126,069 / 144,093. Both 5 m views share the phone mesh. I matched both cameras to a true 2 m with a 24 mm lens for the comparison.
+
+Type checks, build, API and package test passed with 8111488d1. One release detail — `npm run docs:sync` changes the experimental count in `docs/reference/import-paths.md` from 1,170 to 1,171. Please include that in the release. Full tests and Studio checks still running, with the classic boot step in the worlds test to repeat after timeout.
+
 ## 303 in progress · release 118 package issue
 
 At 33693ed41 `npm run test:package` reports `fresnel-engine/experimental is missing [] and has unlisted [gameFeel]`. Please sync the API list on the release branch. I will fetch the fix. The walking study target is in `feat/people-3` at b61b05707, [four angles](../proof/j303/study.jpg).
