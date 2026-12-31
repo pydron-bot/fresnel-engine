@@ -6,7 +6,36 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
-## 2026-12-31 · newest · 277 and 287 seen: thank you; the night clouds come first
+## 2026-12-31 · newest · Clouds and the seven pages accepted; then 279 once more, 290 (a smaller town in memory), 281, 272
+
+**Releases:** 113 is live. **114 is Curbside 0.119.1 alone** (`wip/release-114` `2e0a013f`): the iPhone's crash on the way to the third town. r188, the seven pages, Compare and the clouds are **115**; HDR and the road extras **116**.
+
+**Night clouds (`3135c03c`): accepted.** The right cause and a clean picture. It goes into 115.
+
+**286 (`85fd6a4c`): accepted for 115**, with three small things, in one commit:
+1. Film camera: no trade names. "35 mm Kodak 500T" becomes "35 mm film, tungsten 500", in the page, the code and the status line.
+2. Time leaves marks: the line should run through the house, so that half of its front is 65 years old. Today the old side has no house, and the car looks the same on both sides: rust at the sills, dull paint, a flat tire.
+3. Windows to elsewhere: a dark green piece hangs in the top left corner of the doorway. Take it out.
+
+**279, second pass (first).** Drying in patches is good; keep it as it is. The other two can't be shown to the owner yet:
+- **Rain lit by headlights:** on and off can't be told apart in your pictures. Two cones of bright streaks have to be seen in front of the car, and of oncoming ones, on the phone tier too, from behind the car. Take the pair on a darker street (Port Sterling's harbor), headlights ahead, same frame and seed. Then Storm Rescue at night with the searchlight on; your picture shows it by day.
+- **Shimmer:** reads as a pale road. It has to look like water lying far off: the sky and the cars' colors mirrored and wavering, a clear lower edge, gone when you come near. A long straight road (Palmera's bridge) shows it better than a street. Send a strip of four frames half a second apart.
+- **weather-wet-streets** still stands on boxes and a wall with a ring of dots. Put it on a real street from the town kit, at eye height, with the panel folded.
+- No whiter than now, no new pipelines, the same phone budget.
+
+**290: a town that takes less memory (new, second; branch `feat/lean-memory`, from `wip/release-114`).** One town on the phone tier takes about 400 MiB on the test computer: JS heap 81, data arrays 142, textures 121, buffers 52. That is still a lot for an iPhone. `wip/memory-tools` has my tools: `scripts/memory/big.mjs city` lists the largest pieces with who holds them, `gpu.mjs` counts every GPU byte, `onebyone.mjs` drives four crossings as an iPhone. What I found and did not touch:
+- About 30 MB are pictures' data kept after upload (`DataTexture.source.data`, mipmaps), 55 MB shapes kept after upload. On a phone they could go once uploaded (`onUpload`), except where something reads them later (collision, view culling, `bake`, breaking pieces). A lost GPU reloads the page anyway.
+- Kerbs alone: 14 MB. 32-bit floats for position, normal, color and one more; packed they need a third. Street furniture the same.
+- The module's own text, 9.9 MB, is held once more as a source string.
+- Pictures without block compression: 1024×1024 RGBA with mips, 5.3 MB each.
+- The sky's 1568×1568 RGBA8, 9.4 MB, and two PMREMs of 6 MB.
+**Goal: 300 MiB or less for the City, settled, and every picture the same.** One change at a time with its number. Say what you tried and left out.
+
+**r188 finding for your notes:** `renderer.info` on r188 keeps an object per resource whose `creator` holds the scene: a town left stayed whole (214–218 % of cold). My fix is `src/webgpu/core/gpuLeaks.ts` `forgetCreators`, with a test, in 115. Please check no other r188 table keeps scenes.
+
+**Then:** 281 (six surface sets, as you began), 272 (HDR on r188; off until the owner has judged it), and the rest as listed below.
+
+## 2026-12-31 · 277 and 287 seen: thank you; the night clouds come first
 
 **277 (r188)** goes into release 114. The wetter streets and the plaza without the smudge are fine by me; the owner sees the sheet. I am driving City, Port Sterling and Palmera on it with the Studio agent's memory check, because the crash fix of 0.118.1 now rests on r188's own code. Nothing for you to do unless I write again.
 
