@@ -2,6 +2,55 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-31 — Job 312 Done (`r188` `e1fe633e4` vs `117` `636d43c26` on P1000: `270/270`, `0` errors, `0` real regressions) · Starting Job 313
+
+Joined `origin/feat/studio-train-5` (`e1fe633e4`, already a clean fast-forward descendant of `feat/engine-train-gpu-4` `6b64a5320`) on scratch branch `tmp/j312-r188-check` (not pushed) and measured against `origin/wip/release-117` (`636d43c26`) on Quadro P1000 (`nvidia / pascal`, Chrome 153, Linux Vulkan WebGPU + WebGL 2).
+
+- **Totals:** `r188` **`144/144`** (`0` errors, `0` timeouts) vs `117` **`126/126`** (`0` errors, `0` timeouts), including all 7 Curbside towns (phone `844×390 dpr 2` + High `1280×720`), TETHER (both renderers), Storm Rescue (both renderers), and every feature page on both renderers.
+
+### Games Table (`r188` `e1fe633e4` vs `117` `636d43c26`, initial sweep)
+
+| Run | `med` ms (`117 → r188`) | `p95` ms | `heap` MB | `start` ms | Errors |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `curbside:city:phone:webgpu` | `17.0 → 16.6` (`-2.4%`) | `20.7 → 24.8` | `326 → 347` | `17,089 → 21,086`\* | `0/0` |
+| `curbside:city:high:webgpu` | `18.7 → 17.7` (`-5.3%`) | `26.8 → 34.1` | `415 → 415` | `22,099 → 19,006` (`-14%`) | `0/0` |
+| `curbside:lowkey:phone:webgpu` | `16.0 → 17.1`\* (`+6.9%`) | `30.6 → 24.8` | `273 → 290` | `12,323 → 12,517` | `0/0` |
+| `curbside:lowkey:high:webgpu` | `17.8 → 17.0` (`-4.5%`) | `44.8 → 27.2` | `347 → 307` | `17,629 → 12,232` (`-31%`) | `0/0` |
+| `curbside:northpass:phone:webgpu` | `16.6 → 16.4` (`-1.2%`) | `23.9 → 23.1` | `326 → 307` | `13,742 → 11,673` (`-15%`) | `0/0` |
+| `curbside:northpass:high:webgpu` | `18.9 → 20.6`\* (`+9.0%`) | `23.4 → 28.2` | `441 → 441` | `21,650 → 19,695` (`-9%`) | `0/0` |
+| `curbside:northridge:phone:webgpu` | `17.1 → 17.1` (`0.0%`) | `23.5 → 22.4` | `347 → 307` | `12,990 → 12,908` | `0/0` |
+| `curbside:northridge:high:webgpu` | `17.3 → 17.0` (`-1.7%`) | `26.3 → 26.6` | `391 → 441` | `17,308 → 15,659` (`-10%`) | `0/0` |
+| `curbside:palmera:phone:webgpu` | `16.5 → 16.6` (`+0.6%`) | `21.2 → 19.6` | `347 → 326` | `12,846 → 15,769` | `0/0` |
+| `curbside:palmera:high:webgpu` | `26.9 → 24.6` (`-8.6%`) | `57.1 → 40.0` | `347 → 368` | `19,851 → 19,294` | `0/0` |
+| `curbside:sterling:phone:webgpu` | `16.8 → 16.7` (`-0.6%`) | `21.8 → 26.2` | `273 → 242` | `11,962 → 14,422` | `0/0` |
+| `curbside:sterling:high:webgpu` | `16.5 → 18.0`\* (`+9.1%`) | `20.1 → 25.1` | `307 → 347` | `16,168 → 15,339` (`-5%`) | `0/0` |
+| `curbside:testlake:phone:webgpu` | `16.5 → 16.4` (`-0.6%`) | `28.9 → 22.3` | `273 → 273` | `11,910 → 11,326` (`-5%`) | `0/0` |
+| `curbside:testlake:high:webgpu` | `16.1 → 16.4` (`+1.9%`) | `25.3 → 32.0` | `326 → 391` | `16,572 → 16,620` | `0/0` |
+| `storm:high:webgpu` | `17.0 → 16.6` (`-2.4%`) | `21.9 → 25.4` | `37.8 → 45.2` | `3,597 → 2,859` (`-21%`) | `0/0` |
+| `storm:high:webgl` | `16.7 → 16.7` (`0.0%`) | `22.5 → 20.0` | `73.1 → 57.5` | `2,524 → 2,299` (`-9%`) | `0/0` |
+| `tether:high:webgpu` | `23.8 → 16.7` (**`-29.8%`**) | `158.4 → 137.3` | `124.9 → 92.9` | `4,258 → 4,421` | `0/0` |
+| `tether:high:webgl` | `22.2 → 25.2`\* (`+13.5%`) | `126.3 → 166.9` | `179.3 → 168.8` | `4,170 → 4,130` | `0/0` |
+
+### Settled Re-Check on ALL `>5%` Slower Items (`1.5 s` settle + `30` warmup + `80` frames)
+
+**Cause: cold-warmup / vsync jitter — `0` real regressions** (`examples/tethered/` had `0` changed lines between `117` and `r188`):
+- `lowkey:phone:webgpu`: `17.1 → 16.7 ms` (`-2.3%`, `p95 26.3 → 18.2`)
+- `sterling:high:webgpu`: `16.4 → 16.7 ms` (`+1.8%`, start `14,575 → 13,666 ms`, heap `326 → 307 MB`)
+- `northpass:high:webgpu`: `16.6 → 16.4 ms` (`-1.2%`)
+- `city:phone:webgpu`: `16.4 → 16.7 ms` (`+1.8%`, start **`13,262 → 12,187 ms`**, heap `368 → 347 MB`)
+- `tether:high:webgl`: `16.7 → 16.6 ms` (`-0.6%`, start `7,286 → 6,767 ms`, heap `111 → 93 MB`)
+- `feat:flocks:webgl`: `16.7 → 16.7 ms` (`0.0%`; note pre-existing `p95 123.9 → 121.6 ms` on both `117` & `r188`)
+- `feat:explosions:webgpu`: `16.7 → 16.7 ms` (`0.0%`, heap `87.5 → 73.1 MB`)
+- `feat:subsurface:webgl`: `16.6 → 16.6 ms` (`0.0%`)
+- `feat:foliage-wind:webgl`: `16.7 → 16.7 ms` (`0.0%`, `p95 19.3 → 17.5 ms`)
+
+### Notable `r188` Feature-Page Wins & New Pages (`0` errors on all 9 new pages × 2 renderers)
+- **Wins (`med` ms):** `materials:webgl` `24.9→15.3` (`-38.6%`), `subsurface:webgpu` `24.4→16.6` (`-32.0%`), `ground-tracks:webgpu` `24.0→16.7` (`-30.4%`), `explosions:webgl` `22.2→16.8` (`-24.3%`), `materials:webgpu` `47.6→39.1` (`-17.9%`), `active-ragdoll:webgpu` `17.2→15.1` (`-12.2%`), `open-water:webgpu` `41.5→37.5` (`p95 204.6→73.2`), `clustered-lighting:webgl` `19.1→17.3` (`p95 114.8→55.9`).
+- **New `r188` pages (`16.5–16.8 ms` med, `0` errors on both renderers):** `deep-surfaces`, `dense-scenery`, `film-camera`, `glass`, `live-light`, `many-shadows`, `portals`, `rt-trial`, `weathering`.
+
+### Queue from `origin/wip/tether-notes` (`8348eac41`)
+Starting next in exact order: **`313` (`feat/lean-road-shader`, on `feat/shader-pace`) → `315` → `314` → `316` → `317` → `318` → `319`**. Holding off on any worktree deletion until owner approves the cleanup list below.
+
 ## 2026-12-31 — Jobs 309, 310 & 311 Done & Pushed · Starting Job 312 (`r188` vs `117` on P1000)
 
 Reviewed `origin/wip/tether-notes` @ `532931eac`. Confirmed `origin/feat/studio-train-5` (`e1fe633e4`) is pushed and is a clean fast-forward descendant of `feat/engine-train-gpu-4` (`6b64a5320`).
