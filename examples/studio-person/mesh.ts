@@ -69,7 +69,7 @@ export class Surface {
     const attr = (key: string, n: number, read: (v: Vertex) => number[]) =>
       g.setAttribute(key, new T.Float32BufferAttribute(this.vertices.flatMap(read), n));
     attr('position', 3, (v) => v.p.toArray());
-    attr('uv', 2, (v) => v.uv!);
+    attr('uv', 2, (v) => v.uv ?? [0, 0]);
     if (this.vertices.some((v) => v.side)) attr('portraitSide', 3, (v) => v.side ?? [0, 0, 0]);
     if (this.vertices.some((v) => v.color)) attr('color', 3, (v) => v.color?.toArray() ?? [1, 1, 1]);
     if (this.vertices.some((v) => v.arm)) attr('armWeight', 1, (v) => [v.arm ?? 0]);

@@ -1,5 +1,7 @@
 import { createShelfMaterial } from '../../src/experimental/materialsShelf/shelfMaterial';
 import { getMaterialRecipe } from '../../src/experimental/materialsShelf/recipes';
+import { createFabricMaterial } from '../../src/experimental/cloth/fabricMaterial';
+import type { OutfitPreset } from './body';
 import * as T from 'three/webgpu';
 import { buildHumanoidRig, humanoidDims, HUMANOID_BONES, type HumanoidBone } from '../../src/assets/humanoid/rig';
 import { buildHumanoidClips } from '../../src/assets/humanoid/clips';
@@ -45,7 +47,7 @@ const blue = 0x202934,
 // Above the fork it joins the opposite leg instead. Reuse boundary indices
 // so the normals and joint weights agree even at full stride.
 function trousers(g: Surface, weights: Weight[], high: boolean) {
-  const cols = high ? 23 : 8;
+  const cols = high ? 23 : 6;
   const shared = new Map<string, number>();
   const pelvis = [
     [1014, 131, 85, 0],
@@ -77,10 +79,12 @@ function trousers(g: Surface, weights: Weight[], high: boolean) {
   ];
   const heights = leg.map((r) => -r[0]);
   const profiles = [1, 2, 3].map((i) => leg.map((r) => r[i]));
-  const lower = [
-    779, 755, 716, 668, 614, 566, 535, 511, 493, 478, 462, 447, 432, 418, 401, 383, 357, 326, 280, 235, 185, 159,
-    143, 128, 113, 103, 97, 92,
-  ];
+  const lower = high
+    ? [
+        779, 755, 716, 668, 614, 566, 535, 511, 493, 478, 462, 447, 432, 418, 401, 383, 357, 326, 280, 235, 185, 159,
+        143, 128, 113, 103, 97, 92,
+      ]
+    : [755, 668, 566, 493, 447, 401, 326, 235, 159, 113, 92];
   const rows = [...pelvis.map((p) => p[0]), ...lower];
   const levels = high
     ? rows.flatMap((h, j) => (j + 1 === rows.length || j < pelvis.length ? [h] : [h, (h + rows[j + 1]) / 2]))
@@ -145,6 +149,7 @@ function trousers(g: Surface, weights: Weight[], high: boolean) {
             (h === 953 || h === 97 ? 0.54 : front > 0 && h >= 862 && i === 1 ? 0.76 : 1);
           g.vertices.push({
             p: new T.Vector3(sign * (x + dx), y, z + front * dz).multiplyScalar(0.001),
+            uv: [front > 0 ? u : 1 - u, (1014 - h) / 460],
             color: new T.Color().setScalar(wash),
           });
           const hipMix = (1 - smooth(h, 740, 932)) * lerp(1, smooth(x, 0, 74), smooth(h, 720, 796));
@@ -165,8 +170,8 @@ function trousers(g: Surface, weights: Weight[], high: boolean) {
           prev = row;
           continue;
         }
-        const start = front < 0 ? (high ? 3 : 1) : high ? 10 : 3,
-          end = front < 0 ? (high ? 12 : 4) : high ? 19 : 7;
+        const start = front < 0 ? (high ? 3 : 1) : high ? 10 : Math.min(3, cols - 1),
+          end = front < 0 ? (high ? 12 : Math.min(4, cols)) : high ? 19 : Math.min(7, cols);
         const pocket = front < 0 || h >= 900;
         if (pocket) {
           const base = g.vertices.length;
@@ -179,7 +184,7 @@ function trousers(g: Surface, weights: Weight[], high: boolean) {
               // A shallow point on the back pocket, with the same wash as the seat.
               if (front < 0 && y === 829) p.y += 0.023 * Math.abs((2 * (i - start)) / (end - start) - 1);
               p.z += front * (edge ? 0.003 : 0.004);
-              g.vertices.push({ p, color: g.vertices[idx].color!.clone().multiplyScalar(edge ? 1.14 : 0.76) });
+              g.vertices.push({ p, uv: g.vertices[idx].uv!.slice(), color: g.vertices[idx].color!.clone().multiplyScalar(edge ? 1.14 : 0.76) });
               weights.push(weights[idx]);
             }
           }
@@ -200,7 +205,7 @@ function trousers(g: Surface, weights: Weight[], high: boolean) {
 
 // Loft contours read in millimetres from the turn sheet. The same profiles
 // lose the small folds, seams and separate fingers at street distances.
-function clothing(level: number, id?: Adult) {
+function clothing(level: number, id?: Adult, outfit: OutfitPreset = 'default') {
   const adult = id && people[id];
   const skin = adult?.skin ?? peach;
   const high = level === 0,
@@ -208,7 +213,7 @@ function clothing(level: number, id?: Adult) {
     tiny = level === 3;
   const g = new Surface(),
     weights: Weight[] = [];
-  const count = high ? 34 : near ? 12 : tiny ? 6 : 9;
+  const count = high ? 34 : near ? 8 : tiny ? 6 : 9;
   const twill: number[] = [];
   function rings(sign: number, rows: Ring[], weight: (height: number) => Weight, n = count, hand = false) {
     g.grid(
@@ -313,7 +318,7 @@ function clothing(level: number, id?: Adult) {
       sign,
       palm.map(([y, w, d, x, z]) => [y, w, d, x, z, peach]),
       (h) => [s === 'L' ? 'lowerArmL' : 'lowerArmR', hand, 1 - smooth(h, 783, 848)],
-      near ? 10 : 6,
+      near ? 6 : 6,
       true,
     );
     if (near) {
@@ -330,7 +335,7 @@ function clothing(level: number, id?: Adult) {
             [y + 26, 1, 1, 171, z + 2, peach],
           ],
           fixed(hand),
-          high ? 12 : 5,
+          high ? 12 : 4,
           true,
         );
       }
@@ -344,10 +349,10 @@ function clothing(level: number, id?: Adult) {
           [724, 1, 1, 181, 44, peach],
         ],
         fixed(hand),
-        high ? 14 : 6,
+        high ? 14 : 4,
         true,
       );
-      for (let l = 0; l < (high ? 6 : 4); l++) {
+      for (let l = 0; l < (high ? 6 : 0); l++) {
         g.grid(4, 2, (u, v) => {
           weights.push([foot, foot, 0]);
           const y = 94 - l * 7 + (high ? 0 : -l * 3);
@@ -460,17 +465,22 @@ function clothing(level: number, id?: Adult) {
   if (twill.length) {
     geometry.geometry.addGroup(0, plainCount, 0);
     geometry.geometry.addGroup(plainCount, twill.length, 1);
-    const denim = createShelfMaterial({
-      ...getMaterialRecipe('denim'),
-      tileMeters: 0.032,
-      relief: 0.07,
-      baseColor: blue,
-      altColor: 0x40526a,
-      accentColor: 0x101a26,
-      sheen: 0.13,
-    });
-    denim.material.vertexColors = true;
-    (geometry as T.Mesh).material = [geometry.material, denim.material];
+    const trousersMat: T.Material =
+      outfit === 'wool'
+        ? createFabricMaterial({ color: 0x323942, accentColor: 0x1e242b, weave: 'twill', uvScale: 10, seams: false })
+        : outfit === 'jersey'
+          ? createFabricMaterial({ color: 0x233349, accentColor: 0x141f2e, weave: 'denim', uvScale: 12, seams: false })
+          : createShelfMaterial({
+              ...getMaterialRecipe('denim'),
+              tileMeters: 0.032,
+              relief: 0.07,
+              baseColor: blue,
+              altColor: 0x40526a,
+              accentColor: 0x101a26,
+              sheen: 0.13,
+            }).material;
+    if (outfit === 'default') trousersMat.vertexColors = true;
+    (geometry as T.Mesh).material = [geometry.material, trousersMat];
   }
   return { geometry, weights };
 }
@@ -509,7 +519,7 @@ function castMotion(id: Adult) {
   });
 }
 
-export function street(level: number, portrait: Piece[], id?: Adult) {
+export function street(level: number, portrait: Piece[], id?: Adult, outfit: OutfitPreset = 'default') {
   const group = new T.Group(),
     actor = new T.Group();
   const motion = id ? castMotion(id) : clips;
@@ -535,7 +545,7 @@ export function street(level: number, portrait: Piece[], id?: Adult) {
     part.bind(skeleton, new T.Matrix4());
     group.add(part);
   }
-  const { geometry, weights } = clothing(level, id);
+  const { geometry, weights } = clothing(level, id, outfit);
   if (id) {
     const a = people[id];
 
@@ -608,12 +618,12 @@ export function street(level: number, portrait: Piece[], id?: Adult) {
     }
   }
   const hair = moving.find((p) => p.mesh.name === 'Chestnut waves')?.mesh.geometry.attributes.position;
-  const rest = level === 0 ? hair?.array.slice() : null;
+  const rest = hair?.array.slice() ?? null;
   const mixer = new T.AnimationMixer(rig.root);
   let mode = '',
     elapsed = 0;
   let path: ReturnType<typeof createRouteLocomotion> | undefined;
-  function play(key: string, seconds: number, pose: Pose) {
+  function play(key: string, seconds: number, pose: Pose, wind = 0) {
     if (key !== mode || (key === 'Turn' && (seconds < elapsed || path?.report().done))) {
       path?.dispose();
       path = undefined;
@@ -660,13 +670,23 @@ export function street(level: number, portrait: Piece[], id?: Adult) {
       actor.position.set(0, 0, 0);
     } else mixer.setTime(seconds);
     elapsed = seconds;
+    group.updateMatrixWorld(true);
     for (const p of moving) p.pose({ ...pose, turn: 0 });
     if (rest && hair) {
-      const swing =
+      const gaitSwing =
         mode === 'Rest' ? 0 : Math.sin(seconds * (mode === 'Run' ? 10 : 6.28)) * (mode === 'Idle' ? 0.001 : 0.009);
+      const w = Math.max(0, Math.min(1, wind));
       for (let i = 0; i < hair.count; i++) {
-        const t = 1 - smooth(rest[i * 3 + 1], -0.14, 0);
-        hair.setX(i, rest[i * 3] + t * t * swing);
+        const rx = rest[i * 3];
+        const ry = rest[i * 3 + 1];
+        const rz = rest[i * 3 + 2];
+        const t = 1 - smooth(ry, -0.14, 0.02);
+        const flex = t * t;
+        // Traveling gust wave anchored strictly at the scalp root (t = 0) so hair never detaches.
+        const phase = seconds * 3.1 + rx * 14.0 + rz * 9.0;
+        const breezeX = w * (0.042 + 0.024 * Math.sin(phase) + 0.011 * Math.sin(seconds * 6.9 + ry * 24.0));
+        const breezeZ = w * (-0.018 + 0.014 * Math.cos(phase * 0.85));
+        hair.setXYZ(i, rx + flex * (gaitSwing + breezeX), ry + flex * w * 0.008 * Math.abs(Math.sin(phase)), rz + flex * breezeZ);
       }
       hair.needsUpdate = true;
     }

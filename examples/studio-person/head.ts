@@ -110,10 +110,15 @@ const xlines = [
   0, 9, 16, 23, 30, 39, 46, 52, 58, 65, 72, 79, 86, 93, 100, 107, 114, 121, 128, 135, 142, 148, 153, 161, 172, 182,
   192, 202, 211, 218, 223, 226, 229, 230,
 ];
+const phoneXlines = [0, 16, 30, 52, 65, 79, 86, 100, 114, 128, 142, 153, 172, 192, 211, 223, 230];
 const rows = [
   43, 54, 86, 120, 155, 195, 225, 255, 295, 325, 350, 370, 388, 398, 405, 410, 444, 450, 460, 470, 481, 495, 512,
   525, 535, 543, 550, 557, 562, 567, 574, 580, 588, 600, 615, 624, 633, 641, 649, 655, 659, 659, 664, 672, 682,
   692, 700, 715, 730, 744, 759, 771, 782, 790, 797, 801, 804,
+];
+const phoneRows = [
+  43, 86, 155, 225, 295, 350, 388, 405, 410, 444, 460, 481, 512, 543, 562, 580, 600, 624, 641, 655, 659, 659, 672,
+  692, 715, 744, 771, 790, 804,
 ];
 const split = (a: number[], n: number) => [
   ...a.slice(1).flatMap((v, i) => Array.from({ length: n }, (_, j) => lerp(a[i], v, j / n))),
@@ -188,10 +193,11 @@ export function scalp(s: number, y: number, back = false) {
 export function face(phone: boolean, street = false) {
   const g = new Surface(),
     n = phone ? 1 : 2;
-  const xx = split(xlines, n);
+  const xx = phone ? phoneXlines : split(xlines, n);
   // Apertures share edge samples with the lids and lips.
-  const yy = rows.flatMap((y, i) =>
-    !i || y === 444 || rows[i - 1] === y ? [y] : split([rows[i - 1], y], n).slice(1),
+  const srcRows = phone ? phoneRows : rows;
+  const yy = srcRows.flatMap((y, i) =>
+    !i || y === 444 || srcRows[i - 1] === y ? [y] : split([srcRows[i - 1], y], n).slice(1),
   );
   const bottom = yy.lastIndexOf(659);
   for (const sign of [1, -1]) {
@@ -212,7 +218,7 @@ export function face(phone: boolean, street = false) {
   }
   // Use the temple vertices for both halves. Coincident but separate
   // vertices used to leave two different normals up to the crown.
-  const cols = phone ? (street ? 8 : 22) : 52;
+  const cols = phone ? (street ? 8 : 12) : 52;
   const join = (j: number, left: boolean) => ((left ? yy.length : 0) + j + 1) * xx.length - 1;
   let prev: number[] = [];
   for (const [j, y] of yy.entries()) {
@@ -274,11 +280,12 @@ function iris(colors?: string[]) {
 export function eyes(phone: boolean, colors?: string[], brow?: number) {
   const eyes = new Surface(),
     lashes = new Surface();
-  const xx = split(xlines.slice(xlines.indexOf(52), xlines.indexOf(153) + 1), phone ? 1 : 2);
+  const baseX = phone ? phoneXlines : xlines;
+  const xx = split(baseX.slice(baseX.indexOf(52), baseX.indexOf(153) + 1), phone ? 1 : 2);
   for (const sign of [-1, 1]) {
     eyes.grid(
       xx.length - 1,
-      phone ? 6 : 12,
+      phone ? 4 : 12,
       (u, v, i) => {
         const s = xx[i] * sign,
           top = contour(s, 410, false),
@@ -325,7 +332,7 @@ export function eyes(phone: boolean, colors?: string[], brow?: number) {
     lashes.grid(xx.length - 1, 1, (_, v, i) => lash(xx[i], v, 2), sign > 0);
     // The penumbra lives on the removable mask. Only occasional
     // tapered hairs catch direct light above it.
-    for (let i = 0; i < (phone ? 44 : 104); i++) {
+    for (let i = 0; i < (phone ? 26 : 104); i++) {
       const u = (i * 0.618034 + 0.013 * sign + 1) % 1;
       const jitter = Math.sin(i * 21.12 + sign);
       const tail = smooth(u, 0.64, 1);
@@ -347,8 +354,8 @@ export function eyes(phone: boolean, colors?: string[], brow?: number) {
         return edge;
       });
     }
-    for (let i = 0; i < 36; i++) {
-      const s = 62 + 2.5 * i;
+    for (let i = 0; i < (phone ? 18 : 36); i++) {
+      const s = 62 + (phone ? 5.0 : 2.5) * i;
       lashes.grid(1, 1, (u, v) => lash(s + (1 - v) * u * 1.4, v, 7 + Math.sin(i * 3.41) * 3), sign > 0);
     }
   }
@@ -361,13 +368,14 @@ export function eyes(phone: boolean, colors?: string[], brow?: number) {
   };
 }
 export function smile(g: Surface, phone: boolean) {
-  const xx = split(xlines.slice(0, xlines.indexOf(86) + 1), phone ? 1 : 2);
+  const baseX = phone ? phoneXlines : xlines;
+  const xx = split(baseX.slice(0, baseX.indexOf(86) + 1), phone ? 1 : 2);
   // A recessed oral cavity and curved upper arcade. The jaw uncovers
   // the incisors first, with the outer teeth turning into the cheeks.
   for (const sign of [-1, 1]) {
     g.grid(
       xx.length - 1,
-      3,
+      phone ? 2 : 3,
       (u, v, i) => {
         const a = contour(sign * xx[i], 659, false);
         const b = contour(sign * xx[i], 659, true);
@@ -381,8 +389,8 @@ export function smile(g: Surface, phone: boolean) {
     const edges = [0, 25, 46, 63, 77, 88];
     for (let i = 0; i < 5; i++) {
       g.grid(
-        phone ? 4 : 9,
-        3,
+        phone ? 2 : 9,
+        phone ? 1 : 3,
         (u, v) => {
           const x = lerp(edges[i], edges[i + 1], u);
           const round = Math.sin(u * Math.PI);

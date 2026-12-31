@@ -83,9 +83,8 @@ export function hair(phone: boolean, street = false, tint?: number) {
       }
     }
     const guide = new T.CatmullRomCurve3(path.map(([x, y, d]) => xyz(x, y, d)));
-    const inside = n <= 11 || w > 50;
-    const steps = street && phone ? (n <= 11 ? 8 : 18) : phone ? (n <= 11 ? 11 : inside ? 25 : 22) : 46;
-    const sides = phone ? (n <= 11 ? 5 : w < 20 ? 4 : 7) : 12;
+    const steps = street && phone ? (n <= 11 ? 5 : 9) : phone ? (n <= 11 ? 7 : 11) : 46;
+    const sides = phone ? 4 : 12;
     // Parallel-transport a transverse frame so it survives vertical tangents
     // and bends over the ear without flipping the texture at an inflection.
     const frames = guide.computeFrenetFrames(steps, false);
@@ -120,7 +119,7 @@ export function hair(phone: boolean, street = false, tint?: number) {
     if (!fly || n <= 11) return;
     // Thin tapered outer strands lift away, cross, then settle again.
     // At street distances individual flyaways flicker. Bundle a few fibres together.
-    const bundles = street ? (phone ? 1 : 4) : phone ? 3 : 12;
+    const bundles = street ? (phone ? 0 : 4) : phone ? 1 : 12;
     for (let k = 0; k < bundles; k++) {
       const a = n * 23.17 + k * 3.37;
       locks.grid(1, steps, (u, v, i, j) => {
@@ -514,8 +513,8 @@ export function roots(phone: boolean, tint = 0x563521, part = true) {
   // Adapt the scalp-hugging crossing strands from the wardrobe study
   // (9c3ab3fe). Share the opaque end of the root mask, with no new draw.
   if (part) {
-    const segments = phone ? 3 : 6;
-    for (let i = 0; i < (phone ? 20 : 54); i++) {
+    const segments = phone ? 2 : 6;
+    for (let i = 0; i < (phone ? 10 : 54); i++) {
       const sign = i % 2 ? 1 : -1;
       const start = 13 + sign * (((i * 19) % 13) - 3);
       const rise = 12 + ((i * 7) % 24);
@@ -551,8 +550,8 @@ export function roots(phone: boolean, tint = 0x563521, part = true) {
     // Run from the part across the forehead, taper down the temple,
     // then wrap around behind the ear. The lower edge is irregular.
     g.grid(
-      phone ? 21 : 52,
-      phone ? 5 : 12,
+      phone ? 14 : 52,
+      phone ? 3 : 12,
       (u, v) => {
         const t = (u - 0.6) / 0.4;
         const y =
@@ -573,8 +572,8 @@ export function roots(phone: boolean, tint = 0x563521, part = true) {
       sign < 0,
     );
     g.grid(
-      phone ? 11 : 32,
-      phone ? 3 : 10,
+      phone ? 8 : 32,
+      phone ? 2 : 10,
       (u, v) => {
         const y = 611 - 184 * u * u + 10 * Math.sin(12 * u + sign) - v * 108;
         const p = scalp(sign * u, y, true);

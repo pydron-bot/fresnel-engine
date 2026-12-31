@@ -4,7 +4,7 @@ import { createStudioSkinMaterial, type StudioSkinHandle } from './skinLook';
 import { street } from './street';
 import { fitPiece, people, type Adult } from './cast';
 import { hair, roots, crop } from './hair';
-import { dress } from './body';
+import { dress, type OutfitPreset } from './body';
 import type { Pose } from './mesh';
 import image from './diffuse.jpg?url';
 
@@ -49,6 +49,8 @@ atlas.anisotropy = 4;
 const tier = document.querySelector<HTMLSelectElement>('#tier')!;
 const view = document.querySelector<HTMLSelectElement>('#view')!;
 const smileButton = document.querySelector<HTMLButtonElement>('#smile')!;
+const outfitPicker = document.querySelector<HTMLSelectElement>('#outfit')!;
+const windSlider = document.querySelector<HTMLInputElement>('#wind')!;
 const bareButton = document.querySelector<HTMLButtonElement>('#bare')!;
 bareButton.onclick = () => {
   bareButton.setAttribute('aria-pressed', String(bareButton.getAttribute('aria-pressed') !== 'true'));
@@ -56,7 +58,7 @@ bareButton.onclick = () => {
 };
 const live = document.querySelector<HTMLButtonElement>('#live')!;
 const closeSkin = new Map<boolean, StudioSkinHandle>();
-function create(phone: boolean, street = false) {
+function create(phone: boolean, street = false, outfit: OutfitPreset = 'default') {
   const ocular = eyes(phone, adult?.iris, adult?.brows);
   const skin = face(phone, street);
   // Reserve the close skin shader for portrait distances. The walking
@@ -74,7 +76,7 @@ function create(phone: boolean, street = false) {
     head,
     ocular.eyes,
     smile(ocular.lashes, phone),
-    ...dress(atlas, phone, street, id === 'brick'),
+    ...dress(atlas, phone, street, id === 'brick', outfit),
     id === 'brick' ? crop(phone, people.brick.hair) : hair(phone, street, adult?.hair),
     roots(phone, adult?.brows, id !== 'brick'),
   ];
@@ -86,9 +88,13 @@ function create(phone: boolean, street = false) {
   }
   return pieces;
 }
-const builds = new Map<boolean, ReturnType<typeof create>>();
+const builds = new Map<string, ReturnType<typeof create>>();
+const hairRests = new WeakMap<T.BufferGeometry, Float32Array>();
+const hairDirty = new WeakSet<T.BufferGeometry>();
 let current: ReturnType<typeof create> = [];
 let frame = 0;
+let lastTime = 0.25;
+let lastAngle = 0.17;
 let smiling = false,
   playing = false;
 const motion = document.querySelector<HTMLSelectElement>('#motion')!;
@@ -104,14 +110,16 @@ picker.onchange = () => {
   for (const s of selectors) url.searchParams.set(s.id, String(s.selectedIndex));
   location.assign(url);
 };
-const levels = new Map<number, ReturnType<typeof street>>();
+const levels = new Map<string, ReturnType<typeof street>>();
 let visible: ReturnType<typeof street> | undefined;
 function render(
   extra: Partial<Pose> = {},
-  time = 0.25,
-  angle = 0.17,
+  time = lastTime,
+  angle = lastAngle,
   inspection?: { distance: number; azimuth: number; bare: boolean },
 ) {
+  lastTime = time;
+  lastAngle = angle;
   const [key, power, x, y, z, fill, bounce, strength, bg] = lighting[rig.selectedIndex];
   light.color.setHex(key);
   light.position.set(x, y, z);
@@ -121,6 +129,8 @@ function render(
   sky.intensity = strength;
   (scene.background as T.Color).setHex(bg);
   const phone = tier.value === 'Phone';
+  const outfit = (outfitPicker.value || 'default') as OutfitPreset;
+  const wind = Number(windSlider.value) / 100;
   const distance = view.selectedIndex - 5;
   motion.hidden = distance < 0;
   bareButton.hidden = distance >= 0;
@@ -129,11 +139,12 @@ function render(
     for (const p of current) p.mesh.removeFromParent();
     current = [];
     const level = distance === 0 ? Number(phone) : distance;
-    if (!levels.has(level))
-      levels.set(level, street(level, level < 2 ? create(level === 1, true) : [], id || undefined));
-    visible = levels.get(level)!;
+    const lk = `${level}:${outfit}`;
+    if (!levels.has(lk))
+      levels.set(lk, street(level, level < 2 ? create(level === 1, true, outfit) : [], id || undefined, outfit));
+    visible = levels.get(lk)!;
     scene.add(visible.group);
-    visible.play(motion.value, time, { turn: 0, blink: 0, look: 0, smile: Number(smiling), ...extra });
+    visible.play(motion.value, time, { turn: 0, blink: 0, look: 0, smile: Number(smiling), ...extra }, wind);
     const radius = [2.56, 5, 15, 40][distance];
     camera.setFocalLength(31);
     const aim = 0.855 * (adult?.height ?? 1);
@@ -141,9 +152,10 @@ function render(
     camera.lookAt(0, aim, 0);
   } else {
     camera.setFocalLength(85);
-    if (!builds.has(phone)) builds.set(phone, create(phone));
-    const pieces = builds.get(phone)!;
-    closeSkin.get(phone)!.setLight(light.position, light.color);
+    const bk = `${phone}:${outfit}`;
+    if (!builds.has(bk)) builds.set(bk, create(phone, false, outfit));
+    const pieces = builds.get(bk)!;
+    closeSkin.get(phone)?.setLight(light.position, light.color);
     if (pieces !== current) {
       for (const p of current) p.mesh.removeFromParent();
       current = pieces;
@@ -154,6 +166,30 @@ function render(
     for (const p of current) {
       p.mesh.visible = !bare || !['Crop', 'Chestnut waves', 'Lashes and smile', 'Roots'].includes(p.mesh.name);
       p.pose(pose);
+      if (p.mesh.name === 'Chestnut waves') {
+        const geo = p.mesh.geometry;
+        let basePos = hairRests.get(geo);
+        if (!basePos) {
+          basePos = new Float32Array(geo.attributes.position.array);
+          hairRests.set(geo, basePos);
+        }
+        const pos = geo.attributes.position;
+        if (wind > 0) {
+          for (let i = 0; i < pos.count; i++) {
+            const rx = basePos[i * 3], ry = basePos[i * 3 + 1], rz = basePos[i * 3 + 2];
+            const t = Math.max(0, Math.min(1, (-ry) / 0.16));
+            const flex = t * t;
+            const ph = time * 3.1 + rx * 14 + rz * 9;
+            pos.setXYZ(i, rx + flex * wind * (0.036 + 0.02 * Math.sin(ph)), ry, rz + flex * wind * (-0.015 + 0.011 * Math.cos(ph)));
+          }
+          pos.needsUpdate = true;
+          hairDirty.add(geo);
+        } else if (hairDirty.has(geo)) {
+          (pos.array as Float32Array).set(basePos);
+          pos.needsUpdate = true;
+          hairDirty.delete(geo);
+        }
+      }
     }
     const waist = view.value === 'Waist';
     const a = inspection?.azimuth ?? [0, 0.69, Math.PI / 2, 0.19, 0][view.selectedIndex];
@@ -184,7 +220,7 @@ function tick(ms: number) {
   );
   frame = requestAnimationFrame(tick);
 }
-motion.onchange = rig.onchange = view.onchange = tier.onchange = () => render();
+motion.onchange = rig.onchange = view.onchange = tier.onchange = outfitPicker.onchange = windSlider.oninput = () => render();
 smileButton.onclick = () => {
   smiling = !smiling;
   smileButton.setAttribute('aria-pressed', String(smiling));
@@ -218,4 +254,6 @@ Object.assign(window, {
     view.selectedIndex = angle;
     return render(pose);
   },
+  setOutfit: (o: OutfitPreset) => { outfitPicker.value = o; return render(); },
+  setWind: (w: number, t = lastTime) => { windSlider.value = String(Math.round(w * 100)); return render({}, t); },
 });

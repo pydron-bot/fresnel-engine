@@ -1,15 +1,18 @@
 import { createShelfMaterial } from '../../src/experimental/materialsShelf/shelfMaterial';
 import { getMaterialRecipe } from '../../src/experimental/materialsShelf/recipes';
+import { createFabricMaterial } from '../../src/experimental/cloth/fabricMaterial';
 import { complexion } from './head';
 import * as T from 'three/webgpu';
 import { Surface, xyz, smooth, lerp, curve, canvasMap } from './mesh';
 
-export function dress(atlas: T.Texture, phone: boolean, street = false, straight = false) {
+export type OutfitPreset = 'default' | 'wool' | 'jersey';
+
+export function dress(atlas: T.Texture, phone: boolean, street = false, straight = false, outfit: OutfitPreset = 'default') {
   const neck = new Surface(),
     top = new Surface();
-  const rings = phone ? 32 : 76;
+  const rings = phone ? 14 : 76;
   const levels = [530, 640, 740, 805, 865, 923, 970, 1030, 1130];
-  neck.grid(rings, phone ? 10 : 22, (u, v) => {
+  neck.grid(rings, phone ? 6 : 22, (u, v) => {
     const y = lerp(530, 1130, v),
       a = (u - 0.5) * 2 * Math.PI;
     const w = curve(levels, [108, 121, 123, 124, 129, 146, 153, 166, 175], y);
@@ -116,8 +119,8 @@ export function dress(atlas: T.Texture, phone: boolean, street = false, straight
           ),
     );
   }
-  const shape = street ? refine(profile, 10) : profile;
-  const cols = phone ? (street ? 20 : 40) : 80;
+  const shape = street ? (phone ? profile : refine(profile, 10)) : profile;
+  const cols = phone ? 20 : 80;
   top.grid(cols, shape.length - 1, (u, v, i, j) => {
     const a = (u - 0.5) * 2 * Math.PI;
     const [w, d, h, drop] = shape[j];
@@ -152,6 +155,7 @@ export function dress(atlas: T.Texture, phone: boolean, street = false, straight
         (j === 3 ? 0.56 : j < 3 ? 0.86 : 1) * (1 + 0.012 * r + 0.06 * Math.sin(6 * a + v * 15) - hem * 0.1);
       return {
         p: xyz(x + Math.sin(a) * r, y + hem * (15 * Math.sin(3 * a) + 8 * Math.cos(5 * a)), z - f * r + 12 * hem),
+        uv: [u * 4, 1 - v * 3],
         color: new T.Color().setScalar(shade),
       };
     }
@@ -226,7 +230,7 @@ export function dress(atlas: T.Texture, phone: boolean, street = false, straight
         [674, 2935, 92, 100, 0],
         [674, 2943, 58, 60, 0],
       );
-    const sleeve = street ? refine(sections, 4) : sections;
+    const sleeve = street ? (phone ? sections : refine(sections, 4)) : sections;
     const n = rim.length;
     top.grid(
       n,
@@ -256,7 +260,7 @@ export function dress(atlas: T.Texture, phone: boolean, street = false, straight
         return {
           p,
           arm: smooth(j, 0, 4),
-          uv: [u * 4, 1 - v * 5],
+          uv: [u * 2, 1 - v * 3],
           color: street
             ? new T.Color().setScalar((j === 0 ? 0.68 : y >= 2770 ? 0.76 : 1) * (1 + crease * 0.013))
             : new T.Color(0x31584f).multiplyScalar(
@@ -267,18 +271,23 @@ export function dress(atlas: T.Texture, phone: boolean, street = false, straight
       sign < 0,
     );
   }
-  const shirt = street
-    ? createShelfMaterial({
-        ...getMaterialRecipe('cotton'),
-        tileMeters: 0.034,
-        relief: 0.06,
-        roughness: 0.98,
-        sheen: 0.08,
-        baseColor: 0x243830,
-        altColor: 0x14291f,
-        accentColor: 0x314b3c,
-      }).material
-    : new T.MeshStandardMaterial({ map: fabric, vertexColors: true, side: T.DoubleSide, roughness: 0.92 });
-  if (street) shirt.vertexColors = true;
+  const shirt: T.Material =
+    outfit === 'wool'
+      ? createFabricMaterial({ color: 0x3b4840, accentColor: 0x26312a, weave: 'coating', uvScale: 8, seams: false })
+      : outfit === 'jersey'
+        ? createFabricMaterial({ color: 0x2b4e44, accentColor: 0x1b332c, weave: 'knit', uvScale: 10, seams: false })
+        : street
+          ? createShelfMaterial({
+              ...getMaterialRecipe('cotton'),
+              tileMeters: 0.034,
+              relief: 0.06,
+              roughness: 0.98,
+              sheen: 0.08,
+              baseColor: 0x243830,
+              altColor: 0x14291f,
+              accentColor: 0x314b3c,
+            }).material
+          : new T.MeshStandardMaterial({ map: fabric, vertexColors: true, side: T.DoubleSide, roughness: 0.92 });
+  if (street && outfit === 'default') shirt.vertexColors = true;
   return [base, top.build(shirt, 'Pine jersey', 0)];
 }
