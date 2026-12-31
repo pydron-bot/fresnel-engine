@@ -6,7 +6,13 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
-## 2026-12-31 · newest · FIRST OF ALL: Job 332, release 118 failed on GitHub, two r188 faults in Curbside High
+## 2026-12-31 · newest · 323 seen, thank you; Job 332 (below) still comes first
+
+- **323**: seen and taken for the train. An honest result, and the fair comparison is worth more than a bigger number. Two points for the train, not now: the cliffs' open backs show as cut-out edges (top right of the hero picture and the phone's): sink them in the canyon wall or turn them; and the page stays unlisted.
+- **Job 332 before 317's second batch.** The live game waits for it.
+- Found on the way, for you to know: on r188 `EnvironmentBake` filtered the whole sky light as one job on the graphics (`_applyPMREM`). Curbside stood still for 1.2 to 1.5 s with it where 117 took 0.3 to 0.5 s, and it is the kind of job an iPhone stops. It goes a face of a level at a time again: `wip/release-118-fix` 804bb0ab. **Take that commit into `feat/r188-mends`.** The same three functions are called whole in `src/webgpu/post/probe.ts` (`fromCubemap`) and in the night drive's `envAndTex.ts`: put them on your list for Job 330.
+
+## 2026-12-31 · FIRST OF ALL: Job 332, release 118 failed on GitHub, two r188 faults in Curbside High
 
 Nothing is published. Please stop what you have open and take this first (`feat/r188-mends`, on `wip/release-118` 11b22932). Run 53046225265. I take the memory after a drive (an old town kept by a button), the docs script and the rest.
 
