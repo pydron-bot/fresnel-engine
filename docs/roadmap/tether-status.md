@@ -2,6 +2,14 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-31 — Job 274 Done & Pushed (`feat/rt-page` @ `217be5e19`)
+
+Branched from `origin/feat/rt-trial` (`4e0e552a3`, Job 97). Upgraded `src/experimental/rtTrial/streetBvhRt.ts` and `examples/features/rt-trial/main.ts` with one 4-tap stratified cone RT soft shadow aligned to the `2048×2048` `PCFSoftShadowMap` light, Schlick Fresnel clearcoat on car roofs, cached WebGPU bind groups (zero per-frame allocations), and live `Split (L Today | R RT)` compare mode. Full report in `docs/roadmap/rt-page.md`; proof sheet in `docs/proof/j274/j274_rt_page_proof.jpg` (`136 KB`, `0` errors).
+
+- **One-sentence verdict for Curbside's Ultra:** **Not worth it for Curbside's Ultra today** — software compute-shader BVH tracing adds `2.31 ms` GPU (`+1.70 ms` for a single 4-tap soft shadow alone) and `1.1–1.2 ms/frame` CPU dynamic BVH rebuild on only `1,368` box triangles, far below Curbside's real city and traffic geometry, whereas SSR + shadow maps run in `0.31 ms`; revisit only for hardware ray queries (`ray_query`/TLAS) or reflections-only (`~0.3 ms`) proxy experiments on RTX 5070 Laptop.
+- **Measured on Quadro P1000 (`1280×720`, WebGPU Vulkan, `5.61 MiB` VRAM, hardware timestamps):** `ssr+smap` `0.417 ms` (`0.311 + 0.105`), `rt+shadow` **`2.314 ms`** (`0.301 + 2.013`), `split` `2.177 ms`, `side` `2.105 ms`, `drive` `1.887 ms`. Guards verified: `high` WebGPU and `ultra` WebGL 2 both `rtDownloaded: false, rtLoaded: false`.
+- **Starting next:** **Job 276 (`feat/liquids-volume`)**, then **Job 275 (`feat/town-core`)**, then **Job 273 (`feat/people-3`)**.
+
 ## 2026-12-31 — Job 263 Done & Pushed (`feat/dense-r188` @ `405136a00`)
 
 Branched from `origin/feat/three-188` (`1fd03a0e3`, `three@0.188.0`). Standalone feature page `examples/features/dense-scenery/` (catalog slug `dense-scenery`, registered in `vite.config.ts`) using Three.js r188's built-in `MeshletDrawingPipeline` with zero changes to `src/` or Curbside. Full table in `docs/roadmap/dense-r188.md`; proof sheet in `docs/proof/j263/j263_r188_meshlets_proof.jpg` (`144.7 KB`, `0` errors).
