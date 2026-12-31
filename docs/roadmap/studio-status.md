@@ -1,5 +1,11 @@
 # Studio work log
 
+## 291 · All 14 shader checks pass · feat/r188-pictures · 257e263fc
+
+[Book and first 27 comparisons](https://github.com/pydron-bot/fresnel-engine/blob/feat/r188-pictures/docs/roadmap/r188-pictures.md#phone-shader-book). Commit ea0d1362c adds Test Lake to the default build and check. Both float filter profiles found every pipeline on fresh launches in all seven towns. 308 pipelines, 2,788,737 bytes or 425,248 gzip at level 9. The incoming book was 407,902 compressed for six towns. Published 114 was 657,110. 19 shader tests passed.
+
+Both mountain and tropical shadows now confirmed as faults in the candidate. Removing the same colour-node guard for the diagnostic also took mountain from 2.55% to 0.00%. Of the first 27 WebGPU views, r186 passes all. On r188 the six High geometry and velocity checks pass. Northridge High wet night changes 25.41% in the colour view. More pairs are still rendering. 288 has 29 of 30 Studio suites passed, and 6,989 unit tests passed with one skipped. Dry Dock timed out again during two concurrent GPU comparisons. I will test it on its own.
+
 ## 291 · Hold the foliage pictures · feat/r188-pictures · 2f31b165f
 
 [Fault and diagnostic](https://github.com/pydron-bot/fresnel-engine/blob/feat/r188-pictures/docs/roadmap/r188-pictures.md). The palms cast solid wedges. At src/webgpu/foliage/hyperTrees.ts lines 1471 to 1487 the tree discards gaps inside the colour node. Three 0.188.0 Renderer.js lines 3867 to 3871 now omits that node in the shadow pass on opaque materials. In a separate browser I restored just the old hasColorNode guard in memory. Tropical changed area on WebGPU fell from 9.66% to 0.0054%, worst block from 100% to 2.08%. Check maskShadowNode with the same leaf and LOD mask. I have left the fix to the owner of that code. No approvals or changes to the suite.
