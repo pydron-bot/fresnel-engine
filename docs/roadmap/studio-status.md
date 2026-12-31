@@ -1,5 +1,13 @@
 # Studio work log
 
+## 327 · feat/studio-rim · 550d56c3d · pictures and offline check
+
+[Noon and night](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-rim/docs/proof/j327/rim.jpg) · [Phone](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-rim/docs/proof/j327/controls.png). Edit a copy → Rim light. Disabled by default. The numeric API defaults to 3 and the panel runs from wide to narrow. Turn it on once, change three uniforms in place. Copy rim and Paste rim transfer only those values. Temporary lighting restores when you leave.
+
+Software WebGPU and WebGL 2 both passed the touch, undo/redo, reload, preset, transfer to steel and single-file offline tests. The six-frame checks on the Studio coating path counted no new pipeline builds from soft to strong for either light. All 14 focused tests passed. Full suite in progress.
+
+Separate finding on `node scripts/studio-pbr.mjs --preview`: the brick is visible. On WebGPU I get 1,939 red pixels against >2,000 here and on the earlier train abcda27c1. Both phone-failure.png files are byte identical. I kept the threshold intact. The script now selects the exact More summary because the new panel adds a second one.
+
 ## 303 complete · feat/people-3 · 84240ff4d
 
 All 30 Studio scripts passed, including worlds on repeat after a classic startup timeout and home after building the site. All four unit shards now exit 0, 7,100 passed and one existing skip in 692 files. I repeated the first shard alone after a worker report timeout. Type checks, library, standalone Studio, site, package and API checks passed. I left your release-side count sync to 11b229323. No release or version files changed here. No physical device run.
