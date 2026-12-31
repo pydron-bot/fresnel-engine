@@ -84,6 +84,7 @@ let night = 1;
 let wetness = 0.85;
 let reach = 120;
 let windScale = 1;
+let showStreaks = true, showSteam = true;
 
 const lab = createLab('night-streets', [
   {
@@ -104,10 +105,10 @@ const lab = createLab('night-streets', [
   },
   { kind: 'slider', id: 'wet', label: 'Wetness', min: 0, max: 1, step: 0.01, value: 0.85, onInput: (v) => { wetness = v; } },
   { kind: 'section', label: 'Streaks' },
-  { kind: 'toggle', id: 'streaks', label: 'Lamp streaks on the road', value: true, onChange: (v) => { lampStreaks.mesh.visible = v; } },
+  { kind: 'toggle', id: 'streaks', label: 'Lamp streaks on the road', value: true, onChange: (v) => { showStreaks = v; } },
   { kind: 'slider', id: 'reach', label: 'Streak reach', min: 40, max: 160, step: 5, value: 120, unit: ' m', onInput: (v) => { reach = v; } },
   { kind: 'section', label: 'Steam' },
-  { kind: 'toggle', id: 'steam', label: 'Manhole steam', value: true, onChange: (v) => { steam.mesh.visible = v; } },
+  { kind: 'toggle', id: 'steam', label: 'Manhole steam', value: true, onChange: (v) => { showSteam = v; } },
   { kind: 'slider', id: 'wind', label: 'Wind', min: 0, max: 4, step: 0.1, value: 1, unit: '×', onInput: (v) => { windScale = v; } },
 ]);
 lab.setBackend(info.backendName);
@@ -143,8 +144,10 @@ function frame(now: number): void {
   frames++;
   camera.position.x = -10 + Math.sin(elapsed * 0.25) * 3;
   camera.lookAt(-10, 0, -6);
-  lampStreaks.update(camera, night, wetness, reach);
-  steam.update(dt, camera.position.x, camera.position.z, night, { windX: 0.9 * windScale, windZ: 0.3 * windScale });
+  if (showStreaks) lampStreaks.update(camera, night, wetness, reach);
+  else { lampStreaks.mesh.visible = false; lampStreaks.mesh.count = 0; }
+  if (showSteam) steam.update(dt, camera.position.x, camera.position.z, night, { windX: 0.9 * windScale, windZ: 0.3 * windScale });
+  else { steam.mesh.visible = false; steam.mesh.count = 0; }
   renderer.info.reset();
   renderer.render(scene, camera);
   if (frames % 15 === 0) {
