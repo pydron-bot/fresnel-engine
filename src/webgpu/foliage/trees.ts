@@ -554,21 +554,6 @@ export function buildForest(world: WorldQuery, renderer: THREE.WebGPURenderer, w
     const tintU = isBroad ? uBroadTint : uConiferTint;
 
     // B3: Hierarchical tree wind (trunk sway + branch sway + leaf tip flutter from shared wind field).
-    fx(mat).add({
-      id: 'tree-wind',
-      slots: {
-        position: (p) => Fn(() => {
-          const wv = wind.windAt(vec2(aMeta.y, aMeta.z)).toVar();
-          const trunk = aFol.y.mul(aFol.y).mul(0.42);
-          const branch = aFol.z.mul(sin(wind.uTime.mul(2.1).add(aMeta.w.mul(18.0)).add(p.y.mul(0.8))).mul(0.5).add(0.5)).mul(0.16);
-          const flutter = aFol.x.mul(sin(wind.uTime.mul(5.8).add(p.x.mul(3.1)).add(p.z.mul(2.7)).add(aMeta.w.mul(31.0)))).mul(0.055);
-          const amp = trunk.add(branch);
-          const sway = vec3(wv.x.mul(amp).add(flutter), float(0), wv.y.mul(amp).add(flutter.mul(0.7))).mul(uWindOn);
-          return p.add(sway);
-        })(),
-      },
-    });
-
     // B1/B2/B5: Photorealistic bark/bough/leaf maps, seasonal palette, winter leaf drop, Bayer LOD dither, crown AO & backlit SSS.
     const isLeaf = aFol.x.greaterThan(0.5);
     const camDist = length(cameraPosition.sub(positionWorld));
@@ -593,6 +578,21 @@ export function buildForest(world: WorldQuery, renderer: THREE.WebGPURenderer, w
       ? isLeaf.and(uLeafPresence.lessThan(0.05).or(cardSample.a.lessThan(mix(float(0.95), float(0.38), uLeafPresence))))
       : isLeaf.and(cardSample.a.lessThan(0.42));
     mat.maskNode = mat.maskShadowNode = dropLod.or(foliageDrop).not();
+
+    fx(mat).add({
+      id: 'tree-wind',
+      slots: {
+        position: (p) => Fn(() => {
+          const wv = wind.windAt(vec2(aMeta.y, aMeta.z)).toVar();
+          const trunk = aFol.y.mul(aFol.y).mul(0.42);
+          const branch = aFol.z.mul(sin(wind.uTime.mul(2.1).add(aMeta.w.mul(18.0)).add(p.y.mul(0.8))).mul(0.5).add(0.5)).mul(0.16);
+          const flutter = aFol.x.mul(sin(wind.uTime.mul(5.8).add(p.x.mul(3.1)).add(p.z.mul(2.7)).add(aMeta.w.mul(31.0)))).mul(0.055);
+          const amp = trunk.add(branch);
+          const sway = vec3(wv.x.mul(amp).add(flutter), float(0), wv.y.mul(amp).add(flutter.mul(0.7))).mul(uWindOn);
+          return p.add(sway);
+        })(),
+      },
+    });
 
     fx(mat).add({
       id: 'foliage-lit',

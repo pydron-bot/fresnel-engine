@@ -5,11 +5,10 @@
  * Cuts a soft-edged dithered cylinder between the player and the camera above `SEE_THROUGH_STUB`
  * (0.9 m) so building footprints stay visible while occluded players/cars remain readable.
  */
-import { setShadowCut } from '../webgpu/core/shadowCut';
 import { idOf } from '../webgpu/core/twinShape';
 import * as THREE from 'three/webgpu';
 import {
-  cameraPosition, Discard, distance, dot, float, floor, Fn, If, length, mod, normalize, positionGeometry, positionWorld,
+  bool, cameraPosition, Discard, distance, dot, float, floor, Fn, If, length, mod, normalize, positionGeometry, positionWorld,
   screenCoordinate, smoothstep, uniform, vec3,
 } from 'three/tsl';
 import { fx } from '../webgpu/core/shaderfx';
@@ -144,7 +143,7 @@ function holesInPrePass(material: THREE.Material): void {
   if (material.userData.prePassSkipColor) material.userData.prePassSkipColor = false;
 }
 
-const seeThroughCuts = new WeakMap<SeeThroughUniforms, () => void>();
+const seeThroughMasks = new WeakMap<SeeThroughUniforms, THREE.Node<'bool'>>();
 
 /**
  * Cut `material` with the see-through (`ubSeeThroughCut`, first thing in the fragment shader): the fragment is
@@ -157,26 +156,30 @@ export function addSeeThrough(material: THREE.NodeMaterial, u: SeeThroughUniform
   const set = fx(material);
   if (set.has('see-through')) return;
   holesInPrePass(material);
-  let cut = seeThroughCuts.get(u);
-  if (!cut) {
-    cut = (): void => {
+  let keep = seeThroughMasks.get(u);
+  if (!keep) {
+    keep = Fn(() => {
+      const visible = bool(true).toVar();
       If((u.uSeeThrough as N).w.greaterThan(0), () => {
-        Discard(seeThroughKNode(u).mul(16).greaterThan(bayer4x4Node().add(0.5)));
+        visible.assign(seeThroughKNode(u).mul(16).lessThanEqual(bayer4x4Node().add(0.5)));
       });
-    };
-    seeThroughCuts.set(u, cut);
+      return visible;
+    })();
+    seeThroughMasks.set(u, keep);
   }
+  // Plain walls using the same camera cut can still share a shadow program.
+  const shared = opts.opaqueShadow && !material.maskNode && !material.maskShadowNode;
   set.add({
     id: 'see-through',
     shape: `u${idOf(u)}`,
     slots: {
+      shadowMask: (prev) => shared ? keep : prev.and(keep),
       color: (prev) => Fn(() => {
-        cut();
+        Discard(keep.not());
         return prev;
       })() as N,
     },
   });
-  if (opts.opaqueShadow) setShadowCut(material, cut);
 }
 
 /**

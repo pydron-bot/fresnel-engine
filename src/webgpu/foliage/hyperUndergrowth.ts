@@ -559,6 +559,9 @@ export function buildHyperUndergrowth(
     });
     mat.name = name;
     const aH = attribute<'float'>('aHeight', 'float');
+    const s = atlAlb.sample(uv()).level(float(0));
+    mat.maskNode = mat.maskShadowNode = s.a.greaterThanEqual(opts.alphaCut);
+
     fx(mat).add({
       id: `${name}-wind`,
       slots: {
@@ -569,8 +572,6 @@ export function buildHyperUndergrowth(
         })(),
       },
     });
-    const s = atlAlb.sample(uv()).level(float(0));
-    mat.maskNode = mat.maskShadowNode = s.a.greaterThanEqual(opts.alphaCut);
 
     fx(mat).add({
       id: `${name}-shade`,

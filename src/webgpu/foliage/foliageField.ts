@@ -667,7 +667,8 @@ export class FoliageField {
     const away = clamp(length(cameraPosition.sub(positionWorld)).div(70), 0, 1);
     // Winter (a tint below nothing) has taken the leaves.
     const solid = leaf.lessThan(0.5).or(picture.a.mul(away.mul(0.9).add(1)).greaterThan(0.42).and(vTint.w.greaterThan(-0.5)));
-    material.maskShadowNode = solid;
+    const dots = ignDither(screenCoordinate.xy);
+    material.maskNode = material.maskShadowNode = solid.and(vFade.x.greaterThan(dots)).and(vFade.y.lessThanEqual(dots));
 
     const w = o.wind;
     fx(material).add({
@@ -702,8 +703,6 @@ export class FoliageField {
           return select(gone, pose.xyz, now) as N;
         })() as N,
         color: () => Fn(() => {
-          const dots = ignDither(screenCoordinate.xy);
-          Discard(solid.not().or(vFade.x.lessThanEqual(dots)).or(vFade.y.greaterThan(dots)));
           const n = normalize(vNormal);
           return vec4(this.paint(picture.rgb, leaf, vLeaf.w, vPlant.y, vTint, n.y, vPlant.zw).mul(vLeaf.z), 1);
         })() as N,
@@ -764,7 +763,8 @@ export class FoliageField {
     const cover = max(shape.a, 0.05);
     const leafy = facts.z.div(cover), leaf = smoothstep(0.1, 0.2, leafy), spray = clamp(leafy.sub(0.25).div(0.75), 0, 1);
     const solid = shape.a.greaterThan(0.36).and(leaf.lessThan(0.5).or(vTint.w.greaterThan(-0.5)));
-    material.maskShadowNode = solid;
+    const dots = ignDither(screenCoordinate.xy);
+    material.maskNode = material.maskShadowNode = solid.and(vFade.x.greaterThan(dots)).and(vFade.y.lessThanEqual(dots));
     const bare = shape.rgb.div(cover);
     const raw = bare.mul(bare), shade = facts.w.div(cover);
     const normal: N = Fn(() => {
@@ -786,8 +786,6 @@ export class FoliageField {
           return at;
         })() as N,
         color: () => Fn(() => {
-          const dots = ignDither(screenCoordinate.xy);
-          Discard(solid.not().or(vFade.x.lessThanEqual(dots)).or(vFade.y.greaterThan(dots)));
           return vec4(this.paint(raw, leaf, spray, vPlant.z, vTint, normal.y, vPlace).mul(shade), 1);
         })() as N,
         normal: () => normalize(cameraViewMatrix.mul(vec4(normal, 0)).xyz) as N,

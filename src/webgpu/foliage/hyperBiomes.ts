@@ -1009,6 +1009,21 @@ export function buildBiomeSystem(
     const bAlb = bark ? texture(bark.albedo) : null, bNrm = bark ? texture(bark.normal) : null;
     const lodCol = new THREE.Color(lodColHex);
 
+    const u = uv(), m = aFol.x;
+    const isLeaf = m.greaterThan(0.5).and(m.lessThan(1.5)), isUnder = m.greaterThan(1.5);
+    // Far off a needle is thinner than a pixel: a smaller picture keeps the spray whole where the full one falls to dots.
+    const mip = clamp(log2(max(length(cameraPosition.sub(positionWorld)).mul(0.045), 1.0)), 0.0, 2.5);
+    const lS = leafAlb.sample(u).level(mip), uS = underAlb.sample(u).level(mip);
+    const cutAlpha = isLeaf.and(lS.a.lessThan(0.38)).or(isUnder.and(uS.a.lessThan(0.38)));
+    let cut = cutAlpha;
+    if (aMeta) {
+      const thr = select(uCrossFade.lessThan(0.5), ignDither(screenCoordinate.xy), bayer4(screenCoordinate.xy));
+      const fa = abs(aMeta.x);
+      const drop = select(aMeta.x.greaterThanEqual(0), fa.lessThanEqual(thr), fa.greaterThan(thr));
+      cut = cutAlpha.or(drop);
+    }
+    mat.maskNode = mat.maskShadowNode = cut.not();
+
     fx(mat).add({
       id: `${name}-wind`,
       slots: {
@@ -1034,20 +1049,6 @@ export function buildBiomeSystem(
         })(),
       },
     });
-    const u = uv(), m = aFol.x;
-    const isLeaf = m.greaterThan(0.5).and(m.lessThan(1.5)), isUnder = m.greaterThan(1.5);
-    // Far off a needle is thinner than a pixel: a smaller picture keeps the spray whole where the full one falls to dots.
-    const mip = clamp(log2(max(length(cameraPosition.sub(positionWorld)).mul(0.045), 1.0)), 0.0, 2.5);
-    const lS = leafAlb.sample(u).level(mip), uS = underAlb.sample(u).level(mip);
-    const cutAlpha = isLeaf.and(lS.a.lessThan(0.38)).or(isUnder.and(uS.a.lessThan(0.38)));
-    let cut = cutAlpha;
-    if (aMeta) {
-      const thr = select(uCrossFade.lessThan(0.5), ignDither(screenCoordinate.xy), bayer4(screenCoordinate.xy));
-      const fa = abs(aMeta.x);
-      const drop = select(aMeta.x.greaterThanEqual(0), fa.lessThanEqual(thr), fa.greaterThan(thr));
-      cut = cutAlpha.or(drop);
-    }
-    mat.maskNode = mat.maskShadowNode = cut.not();
 
     fx(mat).add({
       id: `${name}-shade`,
