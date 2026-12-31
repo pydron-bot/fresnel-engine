@@ -69,9 +69,10 @@ fn extractHeight(@builtin(global_invocation_id) gid: vec3<u32>) {
   var prevM = 0.0;
   var mSum = 0.0;
   var topSpeed = 0.0;
-  let thresh = 0.28;
+  let rho0 = max(1.0, P.pad0.y);
+  let thresh = max(0.22, rho0 * 0.14);
 
-  for (var iy = 2u; iy < ny - 1u; iy = iy + 1u) {
+  for (var iy = 1u; iy < ny - 1u; iy = iy + 1u) {
     let o = ((sz * ny + iy) * nx + sx) * 4u;
     let m = f32(gridBuf[o]) * INV_FP;
     mSum = mSum + m;
@@ -91,11 +92,15 @@ fn extractHeight(@builtin(global_invocation_id) gid: vec3<u32>) {
     }
   }
 
+  // Exact mass-conserving column water depth (mSum * dx / rho0): mean(massH) stays locked to total particle mass
+  // regardless of sloshing, aeration, or corner compression, while empty floor cells (mSum ~ 0) stay dry.
+  let massH = select(0.0, (mSum / rho0) * dx, mSum > rho0 * 0.06);
+  var rawH = select(0.0, mix(massH, topH, 0.18), mSum > rho0 * 0.06);
   // Fallback for sparse calm shallow edges so bottom never opens dry holes between cells
-  if (mSum > 0.20 && topH < 0.06) {
-    topH = 0.06;
+  if (mSum > 0.20 && rawH < 0.06) {
+    rawH = 0.06;
   }
-  let targetH = clamp(topH, 0.0, P.domainAndDx.y - 0.03);
+  let targetH = clamp(rawH, 0.0, P.domainAndDx.y - 0.03);
   let curPrev = hOut[idx];
   let dh = abs(targetH - curPrev);
   // Temporal anti-flicker while staying responsive to crashing waves!

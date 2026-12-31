@@ -100,7 +100,8 @@ fn p2g(@builtin(global_invocation_id) gid: vec3<u32>) {
   // Constitutive pressure (Tait EOS for water/honey; linear bulk for slime/snow/sand)
   var pressure : f32;
   if (matKind <= 1) {
-    pressure = clamp(P.dtAndMat.z * (pow(max(1.0 / J, 0.001), P.dtAndMat.w) - 1.0), 0.0, 64.0);
+    let pCap = select(64.0, 140.0, matKind == 0);
+    pressure = clamp(P.dtAndMat.z * (pow(max(1.0 / J, 0.001), P.dtAndMat.w) - 1.0), 0.0, pCap);
   } else if (matKind == 4) {
     pressure = clamp(P.dtAndMat.z * (1.0 - J) * 2.2, 0.0, 64.0);
   } else {
@@ -292,6 +293,7 @@ fn g2p(@builtin(global_invocation_id) gid: vec3<u32>) {
   var c0 = vec3<f32>(0.0);
   var c1 = vec3<f32>(0.0);
   var c2 = vec3<f32>(0.0);
+  var rho = 0.0;
   let invDxSq4 = 4.0 * invDx * invDx;
 
   for (var dz = 0; dz < 3; dz = dz + 1) {
@@ -307,6 +309,7 @@ fn g2p(@builtin(global_invocation_id) gid: vec3<u32>) {
         let w = wx[dxI] * wyz;
         let ix = u32(bx + dxI);
         let o = gridIdx(ix, iy, iz);
+        rho = rho + w * (f32(atomicLoad(&gridBuf[o + 0u])) * INV_FP);
         let gv = vec3<f32>(
           f32(atomicLoad(&gridBuf[o + 1u])) * INV_FP,
           f32(atomicLoad(&gridBuf[o + 2u])) * INV_FP,
@@ -354,7 +357,12 @@ fn g2p(@builtin(global_invocation_id) gid: vec3<u32>) {
   }
 
   let trace = c0.x + c1.y + c2.z;
-  let newJ = clamp(velBuf[i].w * (1.0 + dt * trace), 0.35, 2.0);
+  var newJ = clamp(velBuf[i].w * (1.0 + dt * trace), 0.35, 2.0);
+  // Water volume preservation (Job 276): anchor J to real grid density so violent slams/corners never permanently squash water.
+  if (matKind == 0 && P.pad0.y > 0.5 && rho > 0.05) {
+    let jFromRho = clamp(P.pad0.y / max(rho, P.pad0.y * 0.25), 0.45, 1.8);
+    newJ = clamp(mix(newJ, jFromRho, 0.15), 0.35, 2.0);
+  }
   var jp = cfBuf[cBase + 0u].w;
 
   if (P.physA.x > 0.001) {

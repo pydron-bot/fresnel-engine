@@ -181,6 +181,7 @@ export class WebGpuLiquids {
   private readonly floaterForcesCache = Array.from({ length: MAX_FLOATERS }, () => [0, 0, 0, 0]);
   private nextFloaterId = 1;
   private pendingWave = false;
+  private waterRestHeight = 0.38;
   private simTime = 0;
   private matElapsed = 0;
   private timeScale = 1;
@@ -256,7 +257,7 @@ export class WebGpuLiquids {
     this.floaterBuf = mkBuf(MAX_FLOATERS * 32, stor);
     this.floaterForceBuf = mkBuf(MAX_FLOATERS * 16, stor | GPUBufferUsage.COPY_SRC);
     const hfBytes = nx * nz * 4;
-    this.waterHeightA = mkBuf(hfBytes, stor);
+    this.waterHeightA = mkBuf(hfBytes, stor | GPUBufferUsage.COPY_SRC);
     this.waterHeightB = mkBuf(hfBytes, stor);
     this.waterFoamA = mkBuf(hfBytes, stor);
     this.waterFoamB = mkBuf(hfBytes, stor);
@@ -733,6 +734,7 @@ export class WebGpuLiquids {
     q.writeBuffer(this.cfBuf, 0, cf);
     q.writeBuffer(this.waterHeightA, 0, this.waterZeroBuf);
     q.writeBuffer(this.waterFoamA, 0, this.waterZeroBuf);
+    this.waterRestHeight = shape === 'still' ? 0.14 : 0.38;
     this.matElapsed = 0;
     this.floaters.length = 0;
     for (const c of this.floaterForcesCache) c.fill(0);
@@ -888,6 +890,10 @@ export class WebGpuLiquids {
     sd[28] = this.stirVel[0]; sd[29] = this.stirVel[1]; sd[30] = this.stirVel[2]; sd[31] = 0.28;
     su[32] = this.floaters.length; su[33] = 0; su[34] = this.pendingWave ? 1 : 0; su[35] = 0;
     sd[36] = this.matElapsed;
+    // Rest grid density `rho0 = particles / interiorWaterCells` for water volume preservation (Job 276).
+    const waterCells = Math.max(1, (nx - 3) * (nz - 3) * (this.waterRestHeight / dx));
+    sd[37] = gpuParticles / waterCells;
+    sd[38] = this.waterRestHeight;
     this.pendingWave = false;
     this.device.queue.writeBuffer(this.simParamBuf, 0, sd);
 
@@ -1118,6 +1124,35 @@ export class WebGpuLiquids {
       tiltDeg: [+((this.tiltX * 180) / Math.PI).toFixed(1), +((this.tiltZ * 180) / Math.PI).toFixed(1)],
       timeScale: +this.timeScale.toFixed(2),
     };
+  }
+
+  /** On-demand GPU readback of smoothed column heights (`meanH`, `minH`, `maxH`) — zero per-frame cost. */
+  async measureHeight(): Promise<{ meanH: number; minH: number; maxH: number }> {
+    const { nx, nz } = this.budget;
+    const bytes = nx * nz * 4;
+    const rb = this.device.createBuffer({ size: bytes, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+    const enc = this.device.createCommandEncoder();
+    enc.copyBufferToBuffer(this.waterHeightA, 0, rb, 0, bytes);
+    this.device.queue.submit([enc.finish()]);
+    await rb.mapAsync(GPUMapMode.READ);
+    const arr = new Float32Array(rb.getMappedRange());
+    let sum = 0, mn = Infinity, mx = -Infinity, finite = 0, nans = 0;
+    for (let i = 0; i < arr.length; i++) {
+      const h = arr[i];
+      if (!Number.isFinite(h)) { nans++; continue; }
+      sum += h;
+      finite++;
+      if (h < mn) mn = h;
+      if (h > mx) mx = h;
+    }
+    rb.unmap();
+    rb.destroy();
+    return {
+      meanH: finite ? +(sum / finite).toFixed(4) : 0,
+      minH: finite ? +mn.toFixed(4) : 0,
+      maxH: finite ? +mx.toFixed(4) : 0,
+      nans,
+    } as { meanH: number; minH: number; maxH: number };
   }
 
   private destroyResources(): void {

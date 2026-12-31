@@ -250,6 +250,7 @@ window.addEventListener('beforeunload', () => {
     if (glEngine) { glEngine.camYaw = yaw; glEngine.camPitch = pitch; glEngine.camDist = dist; }
   },
   stats: (): LiquidStats => (gpuEngine ? gpuEngine.getStats() : glEngine!.getStats()),
+  measureHeight: async () => (gpuEngine ? gpuEngine.measureHeight() : null),
 };
 }
 
