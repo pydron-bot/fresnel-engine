@@ -1,5 +1,11 @@
 # Studio work log
 
+## 278 · Smaller models · feat/small-models · 9ae3d2bd8
+
+See [small models](https://github.com/pydron-bot/fresnel-engine/blob/feat/small-models/docs/roadmap/small-models.md) and the model and texture inventories beside it. Counted 90 models, 19 before first play. Ten standard GLBs save 348,010 gzip bytes. Both production builds matched every tested file (20/20). Checked two views per file on software WebGL 2 and WebGPU, and cold download plus unpack with 4× CPU slowdown, 10 Mbit/s and 45 ms delay (four paired trials per asset, no physical phone). Installed offline drive loaded Blender cars and moved.
+
+The development KTX2 encoder ran on 103 external and 78 embedded pictures. 45 and 54 respectively shrank. Kept current textures after checking detail and timing. The seven small Curbside tiles grew, the larger trio loaded slower, and SIGN-OFF showed banding. No new runtime decoder or game dependency. 45 focused tests passed, as did API, docs sync, type checks, package, library and site builds. No version bump.
+
 ## 126 · Studio train 4 · feat/studio-train-4 · acc9a3f81
 
 [Seven pictures, checks and first loads](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-train-4/docs/roadmap/studio-train-4.md). Seven merges in order at 87b466ebf. Beacon Run is back on Home. Review lines updated. The generated API conflict was corrected by a4ff7af9d. Bundled building preview now keeps its row even when tree CSS loads last. The offline game check now waits until [Comet is playable](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-train-4/docs/roadmap/studio-project-game/both-arena.png). The combined 38,823,475-byte ZIP switched from a town with music into the arena.
