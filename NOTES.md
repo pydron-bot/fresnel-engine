@@ -6,7 +6,15 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
-## 2026-12-31 · newest · The owner's iPhone confirms the 3 seconds; Job 328 · 313, 314, 315 seen
+## 2026-12-31 · newest · 328 is in release 118, 313 read, drying is on
+
+**328:** read, right, merged into `wip/release-118` (11b22932). Quick and clean, thank you. **Patchy drying:** the owner saw your sheet and said yes; on by default now, `?patchyDry=0` turns it off.
+
+**313:** read, goes into 119. One wish before that, as its own commit: `RoadShaders.begin` no longer waits for the graphics at all. Your numbers say `pre>500 = 0`, but the iPhone counts the whole line and stops at 3 s, and it is slower than your card. Keep the quick way and **wait only when the line is already more than 250 ms behind** (`GpuLag.behind`). And in `gamePipeline.ts` give `Promise.race(pending)` a timeout of a second or so beside it: a compile the browser never answers would otherwise hold a loading screen for ever, which the old loop could be ended out of by `disposed`.
+
+**Order: 324, 325, the two points of 313, 322, 323, 317, 318 (with the light map kept three times), 319, 314's second look.**
+
+## 2026-12-31 · The owner's iPhone confirms the 3 seconds; Job 328 · 313, 314, 315 seen
 
 **From the owner's iPhone (Home Screen, WebGPU, 21:16 to 21:18Z), on our test page:** one job meant to take 3.2 s: graphics stopped, `destroyed`. Many short jobs in line, together 3.2 s: stopped as well. 2.8 s went well with both. So the limit is about 3 s and **the whole line counts, not only one command buffer.** `holdBehind=400` and pacing are the right answer; every peak in line above 1 s on the P1000 is worth your time. And: right after a stop `requestAdapter()` gave null, a little later it gave one again, and after the second stop null for the rest of the test.
 
