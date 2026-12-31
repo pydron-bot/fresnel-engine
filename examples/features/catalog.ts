@@ -1856,6 +1856,31 @@ const cut = pickChaseDirectorShot(t, nearOvertake, inTunnel);
 const pose = sampleCameraRig(cut.rig, t, targetPos, policePos, cut.focusTarget, breath);`,
     keywords: ['camera', 'film', '35mm', 'director', 'rack focus', 'eye adaptation', 'helicopter', 'letterbox'],
   },
+  {
+    slug: 'rt-trial',
+    title: 'Ray tracing trial (street block)',
+    summary: 'Experimental dual-BVH compute reflection + 4-tap soft shadow trial (WebGPU Ultra only). Verdict: not worth Curbside Ultra today; kept for hardware ray-query comparison.',
+    area: 'Lighting',
+    layer: 'experimental',
+    icon: '🪞',
+    tint: 'linear-gradient(135deg,#0f2347,#3b1256)',
+    about: [
+      'A street block built with coarse stand-ins: buildings, neon signs and a behind-camera neon gantry arch live in a static stackless SAH BVH built once via <code>buildTriangleBvh</code>; moving cars live in a small dynamic BVH renewed every frame into pre-allocated GPU buffers.',
+      'Only pixels where screen-space reflections miss or fade near the screen edge trace a single deterministic ray at half resolution, paired with one 4-tap stratified cone RT soft shadow. Non-Ultra tiers and WebGL 2 never download the ray-tracer module.',
+      'Switch between <code>painted</code>, <code>ssr</code>, <code>ssr+rt</code>, and <code>split</code> (L Today | R RT). <b>Verdict for Curbside Ultra:</b> software compute BVH adds 2.31 ms GPU + 1.1 ms CPU rebuild on 1,368 box tris vs 0.42 ms today — not worth shipping on Ultra today.',
+    ],
+    cost: [
+      ['Guard', 'WebGPU + Ultra only (lazy import, 0 B on other tiers / WebGL 2)'],
+      ['Quadro P1000 (720p)', 'ssr+smap 0.42 ms · rt+shadow 2.31 ms (+1.70 ms shadow)'],
+      ['Dynamic BVH', '1.1–1.2 ms/frame CPU rebuild · 5.61 MiB VRAM'],
+      ['Status', 'Trial (`src/experimental/rtTrial`)'],
+    ],
+    snippet: `const rt = await StreetBvhRt.create(renderer, staticTris, halfW, halfH, 2048);
+rt.updateDynamic(dynamicCarTris); // every frame, pre-allocated GPU buffers
+rt.dispatch(renderer, gPosTex, gNormTex, sceneColTex, depthTex, camera, 'ssr+rt', t, w, h);`,
+    docs: [{ label: 'Job 274 — Ray tracing verdict & timings', href: GH + 'docs/roadmap/rt-page.md' }],
+    keywords: ['ray tracing', 'bvh', 'ssr', 'reflections', 'soft shadow', 'webgpu', 'ultra', 'compute'],
+  },
 ];
 
 export function featureBySlug(slug: string): FeatureInfo {
