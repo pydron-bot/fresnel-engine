@@ -1840,6 +1840,7 @@
     "freePath": "function",
     "furDetail": "function",
     "furLimitsFor": "function",
+    "gameFeel": "namespace",
     "garageTrack": "function",
     "generatePatternPixels": "function",
     "generateRoomCode": "function",
