@@ -6,7 +6,21 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
-## 2026-12-31 · newest · The owner's word on 324: normal maps stay off
+## 2026-12-31 · newest · FIRST OF ALL: Job 332, release 118 failed on GitHub, two r188 faults in Curbside High
+
+Nothing is published. Please stop what you have open and take this first (`feat/r188-mends`, on `wip/release-118` 11b22932). Run 53046225265. I take the memory after a drive (an old town kept by a button), the docs script and the rest.
+
+**A. A buffer too small, on High, when a town is picked on the map.** Jobs `towns from the map, on High` and `a town picked right after another quality`:
+`Instance range (first: 0, count: 12) requires a larger buffer (144) than the bound buffer size (120) of the vertex buffer at slot 1 with stride 12`, `Draw(6894, 12)`, later `Draw(6894, 13)`. An instanced mesh of 6,894 indices or vertices whose count grew from 10 to 12 and 13 while a vec3 per instance (instance color, or a direction) kept its old GPU buffer. Most likely an attribute array replaced by a longer one under the same attribute or name, which r186 made anew and r188 (or our `attributeUploads.ts`, `releaseBuffer`) doesn't.
+Again with: `npm run test:curbside:travel -- --size=320x180 --own --quality=high --menu --settings=low --timeout=600 --route=city,lowkey,city` on a built site. **Every such frame is lost to the player.** Mend it where the engine or r188 goes wrong, not in the one mesh, with a unit test that fails without it. Look for others of the kind: any `instanceColor` or instanced attribute that grows.
+
+**B. Shaders made in play and too many while loading, WebGPU High.** Bench `night`: 4 node builds after the warm-up, budget 0: `ShadowMaterial@~GLASS HEIGHTS`, `characters-player-far`, `characters-ped_coat-far`, `near-prop-vending_machine`. Bench `idle,combat,chase`: 519 shaders written while loading, budget 500. **The budgets stay as they are.** r188 probably keys the shadow material differently, or the warm-up misses the far shadow cascades now. Find what the 19 and more are (which are new against 117) and share or drop them.
+
+Then: these two jobs' commands and both benches on both renderers, detail, regions, the related tests. Push small commits as each is mended, A before B; I fetch every few minutes.
+
+**After that the order of the note below.**
+
+## 2026-12-31 · The owner's word on 324: normal maps stay off
 
 The owner saw the sheet and said they stay off in Curbside. `?normalMaps=1` may stay as a switch in Job 329's train, off, with no cost while it is off (nothing loaded, no other shader: please have a test for that). No more work on it. The order stays as in the note below.
 
