@@ -568,6 +568,7 @@
       "LAMP_REACH2": "fresnel-engine/urban",
       "LANDING_PER_MS": "fresnel-engine/vehicles",
       "LANDING_THRESHOLD": "fresnel-engine/vehicles",
+      "LAST_RECOVERY_KEY": "fresnel-engine",
       "LAUNCH_SPEED": "fresnel-engine/vehicles",
       "LAWN_DUST": "fresnel-engine/vehicles",
       "LAWN_FRONT": "fresnel-engine/urban",
@@ -1558,6 +1559,7 @@
       "gripOf": "fresnel-engine/urban",
       "groundUnderCursor": "fresnel-engine",
       "guessKeys": "fresnel-engine",
+      "hasRecentRecovery": "fresnel-engine",
       "hasRefuge": "fresnel-engine/urban",
       "hashShaderSource": "fresnel-engine",
       "hazardsLit": "fresnel-engine/vehicles",
@@ -1854,6 +1856,8 @@
       "yieldToPaint": "fresnel-engine"
     },
     "fresnel-engine/webgpu": {
+      "ADAPTER_MAX_WAIT_MS": "fresnel-engine/webgpu",
+      "ADAPTER_RETRY_MS": "fresnel-engine/webgpu",
       "AGX_GRADE_BASE": "fresnel-engine/webgpu",
       "AGX_GRADE_PRESETS": "fresnel-engine/webgpu",
       "AgxGradeTuning": "fresnel-engine/webgpu",

@@ -5,6 +5,7 @@
 **The new three.js underneath.** The picture was matched to the old one in every town, by day, by night and in the rain. On a Quadro P1000 no town runs slower.
 
 - Preparing materials in the background waits while the graphics have other work. The longest wait on the way from The City to Port Sterling went from 0.48 to 0.27 seconds on that card. The price is a first start that takes up to two seconds longer there.
+- An iPhone's browser was measured to shut the graphics down after about three seconds of work in line, and to refuse them for a moment after that. When the game starts again after such a stop, it now asks for WebGPU for up to five seconds before it goes on with the older WebGL 2, and the report says which it was.
 - If a town can't be loaded, the game says so and offers to try again. It goes on by itself when the connection is back.
 - After rain the streets dry in patches: tire tracks first, then the open road, gutters and puddles last. It shows best at night under the lamps.
 - New in Settings on screens that can show it: brighter lights (HDR), soft or full. Off by default.
