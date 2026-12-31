@@ -2,6 +2,27 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-31 — Job 332 Done (`feat/r188-mends` @ `bf5cf9644`) · Resuming Job 329
+
+All three commits pushed cleanly on `feat/r188-mends` (based on `wip/release-118` `11b229323`; no version bump, no push to `main`, budgets untouched, `dist-demo` deleted after verification):
+- **`47e807635` — Fault A (`src/webgpu/core/buildPieces.ts`, `tests/buildPieces.test.ts`):** `BuildPieces` line 182 unconditionally ran `this.nodeBuilderCache.set(key, state)` without checking `builder.objectSpecific`. On r188 (which omits `object.id` from `getForRenderCacheKey` and skips caching `objectSpecific` builds in `Nodes.getForRender`), `fe-glb-traffic-dec` (9 attrs → `objectSpecific = true`) poisoned `nodeBuilderCache` with its 10-instance (`120`-byte) `instanceColor` build and handed it to 22 meshes including the `6894`-index `21`-instance car mesh (`count = 12, 13` > `10`). Skipped `nodeBuilderCache.set` when `builder.objectSpecific === true` and attached the state directly to `r`. Checked the whole repo: `buildPieces.ts` was the only `.nodeBuilderCache.set(` in `src/`.
+- **`f0097dce6` — Cherry-picked `wip/release-118-fix` `804bb0ab`:** "Bake the sky light in small steps again on three r188" (`src/webgpu/game/environmentBake.ts` + docs/checks). Noted `src/webgpu/post/probe.ts` (`fromCubemap`) and night drive's `envAndTex.ts` for Job 330.
+- **`bf5cf9644` — Fault B (`src/webgpu/core/instanceTwins.ts`, `src/webgpu/core/shadowCut.ts`, `tests/instanceTwins.test.ts`, `tests/loadingWork.test.ts`):**
+  1. `shadowCut.ts` (`shareShadowCameraKey`): normalizes r188's `RenderContext.buildKey` suffix `/-orthographic$|-perspective$/` → `'-shadow'` for `ShadowPassMaterial` (when `!m.depthNode && !renderer.logarithmicDepthBuffer`), so `SpotLight` headlight shadows reuse sun-warmed `DirectionalLight` builds. Both `positionViewDirection` callers (`gltfLibrary.ts`, `livelyFaces.ts`) use `NO_CUT`.
+  2. `shadowCut.ts` (`maskColors`): shares one wrapped `Fn(() => { maskNode.not().discard(); return vec4(0, 0, 0, 1); })()` `colorNode` per unique `maskShadowNode || maskNode` across opaque mask-only materials (e.g. `seeThrough`).
+  3. `instanceTwins.ts` (`twinKey`): treats `shadow|`/`shadow-whole|` like `hasTwinShape` so r188's fresh `NodeMaterial<hash>` `customProgramCacheKey()` is neutralized during `twinKey` hashing.
+  4. `instanceTwins.ts` (`shareInstanceBuilds`): refreshes `ro.initialCacheKey = r.getCacheKey()` immediately after `stabilizeInstances` flips `instanceMatrix` from `'a'` → `'s'` (and returns cached state if `nodeBuilderCache.has(ro.initialCacheKey)`). Previously `ro.initialCacheKey` stayed stuck on `'a'`, missing warm-up entries and triggering extra builds (`night` post-warmup `ShadowMaterial@~Shadow Map / headlights` and 15 `shadow-whole` builds in `city`/`night`).
+- **Verification on Quadro P1000 (`FRESNEL_GPU=1`; not an iPhone, budgets untouched):**
+  - `test:curbside:travel -- --size=320x180 --own --quality=high --menu --settings=low --timeout=600 --route=city,lowkey,city`: **PASS** (`EXIT 0`, `0` errors vs `1,228` before, `compiled in play 0`, `Every leg arrived.`).
+  - `test:curbside:travel -- --size=320x180 --own --quality=high --menu --timeout=600 --route=city,lowkey,northridge`: **PASS** (`EXIT 0`, `compiled in play 0`, `Every leg arrived.`).
+  - `night` (`lightsout`, High): **WebGPU** `535 → 500` shaders, `203` pipelines, post-warmup node builds `4` SwiftShader / `20` P1000 → **`0`**, pipelines after warm-up **`0`**, post rebuilds `0` (`EXIT 0`); **WebGL 2** `500` shaders, `195` pipelines, **`0`** node builds / **`0`** pipelines after warm-up (`EXIT 0`).
+  - `city idle,combat,chase` (High): **WebGPU** `519 → 500` shaders (budget `500`), `203` pipelines (budget `335`), **`0`** node builds / **`0`** pipelines after warm-up (`EXIT 0`); **WebGL 2** `500` shaders (budget `545`), `195` pipelines (budget `345`), **`0`** node builds / **`0`** pipelines after warm-up (`EXIT 0`).
+  - `northridge idle,combat,chase` (High): **WebGPU** `437` shaders (budget `455`), `171` pipelines (budget `300`), **`0`** / **`0`** (`EXIT 0`); **WebGL 2** `436` shaders (budget `530`), `165` pipelines (budget `330`), **`0`** / **`0`** (`EXIT 0`).
+  - `test:curbside:detail`: **PASS** (`EXIT 0`, `WebGPU`, `phone`, `draws 100`, `tris 181,542`).
+  - `REGIONS=testlake,lowkey npm run test:curbside:regions`: **PASS** (`EXIT 0`, 3/3 won & saved in each).
+  - Unit tests: `buildPieces`, `instanceTwins`, `loadingWork`, `shadowMask`, `environmentBake`, `docsEntryPoints` (**`74/74`**, then **`53/53`** after type annotation fix in the two test mocks); `NODE_OPTIONS=--max-old-space-size=4096 npm run typecheck` **PASS** (all 3 `tsc` configs); `vite build` + `build:learn` **PASS** (`build:docs` hits Node 20's known `.ts` extension error on `src/vite/manifest.ts`).
+- **Next in queue (`fb81c06be` order):** **Job 329 (`feat/engine-train-gpu-5`)** — incl. `323` cliff back-edges fix and keeping `dense-scenery` unlisted — then Jobs **330, 331, 317 (batch 2), 318, 319, 314 (second look), 322 (flames pass)**.
+
 ## 2026-12-31 — Job 323 Done (`feat/dense-r188` @ `933c4d106`) · Running Job 317
 
 - **Three CC0 1.0 Poly Haven rock/cliff scans (`10.71 MB` disk / `10.88 MB` HTTP ≤ `12 MB`, loaded ONLY on `examples/features/dense-scenery/`, credited in `ASSETS_CREDITS.md`):** `namaqualand_cliff_01` (`176,938` tris), `namaqualand_boulders_01` (`76,590` tris), `rock_face_01` (`20,174` tris).
