@@ -2,6 +2,20 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-31 — Job 290 Done & Pushed (`feat/lean-memory` @ `34a66d12c`)
+
+Branched from `origin/wip/release-114` (`2e0a013f9`, r186). Settled City phone memory reduced from **`408 MiB` → `298 MiB`** (**`−110 MiB`**, `gpu.mjs city cold`, Vulkan WebGPU, P1000). Full measured step table, crossing fixes, and what was tried/left out are in `docs/roadmap/lean-memory.md`; proof sheet in `docs/proof/j290/j290_phone_proof.jpg` (`148.1 KB`, `errs=0`).
+
+- **Commits (3 clean milestones):**
+  - `bd406b2ef`: `src/` + `tests/curbsideHeadroom.test.ts` — phone `PMREM` `128` (`−11 MiB`), shared/disposed foliage `bakeDepth` (`−8 MiB`), `kerbs.ts` packed `Int8×4`/`Uint8×4` (`−8 MiB`), `street-furniture` packed `Int8×4`/`Uint8×4` (`−4 MiB`), `dropCpuData.ts` releasing uploaded static `DataTexture`/`CompressedTexture` + static non-dynamic attributes + static `index` (`−41.2 MiB`), `maxAtlasSize: 512` downscale on `attachNearFurniture` (`−16 MiB` GPU), and `keepCpuData = true` on `worldLight.ts` + singleton `DataTexture`s (`stormSea`, `bluenoise`, `cloudSheet`, `carWear`, `fxNoise`, `sfxVolumetric`, `vehicleGlb` `cachedCarPbr`).
+  - `42bc03afb`: `examples/curbside-city/` + `phone.json` — `kept.clear()` inside `endMapAssets()` (`−9 MiB`), `contactShadows` `RedFormat` at full `1568×1568` (`−7 MiB` GPU), `islandGround` `RGFormat` (`rg16float`) + `RedFormat` (`r8unorm`) (`−4 MiB` GPU), `maxAtlasSize: 512` on phone, `boatModels.ts` `keepCpuData = true`, `if (halted) return;` in `sweep`, and updated `phone.json` (`301 pipelines`, `372 shaders`).
+  - `34a66d12c`: `docs/roadmap/lean-memory.md` + `docs/proof/j290/j290_phone_proof.jpg`.
+- **Verification:**
+  - `gpu.mjs city cold`: **`298 MiB`** (`heap 79 + arrays 88 | gpu textures 85 buffers 45 | never destroyed 0`).
+  - `onebyone.mjs city,sterling,palmera` (iPhone profile, `deviceScaleFactor: 1`): **`290 → 245 → 300 MiB`** in-page crossings (`368` / `431` compiled kept), **0 errors**, **0 never destroyed**. (Caught & fixed 3 real crossing defects: `worldLight.noise`, `boatModels.ts`, and singleton `DataTexture`s/`cachedCarPbr`.)
+  - `tsc --noEmit` (`tsconfig.json` + `tsconfig.examples.json`): PASS. `vitest`: `54/54` (`kerbs`, `curbsideHeadroom`, `curbsideStandbyPage`, `foliageField`). `curbside-shader-book.mjs --check --one --maps=city,sterling,palmera`: `city 120/120`, `sterling 108/108`, `palmera 111/111`.
+- **Read `NOTES.md` (`99654dc8b`); starting next:** **Job 279 third pass (`feat/road-extras`)**, then **Job 281** (redo `mud`, `oak`, `stone` + 3D side-lit High proof sheet), then **Job 272**.
+
 ## 2026-12-31 — Job 279 Second Pass Pushed (`feat/road-extras` @ `73bf4ac2d`)
 
 Addressed every critique from `NOTES.md` (`058b91c6a`) while keeping patchy drying unchanged and zero extra pipelines or phone draw budget increases. Proofs: `docs/proof/j279/{j279_pass2_rain_and_storm,j279_pass2_shimmer_strip,j279_pass2_wet_streets}.jpg` (`121.6 KB`, `161.6 KB`, `121.2 KB`).
