@@ -31,9 +31,33 @@ Each link opens a contact sheet. The columns show the original approved WebP, th
 
 Use a clean build for each revision, with its own lockfile. Run `npm run build:site` then `npm run test:visual -- --backend=both --keep=frames --out=diffs`. Use separate output folders. For these runs the same suite was split by page with `--shard=1/17` through `--shard=17/17` for each backend. Pin the same DejaVu Sans font on both runs. Keep the PNGs for the direct comparison with [compare.mjs](../../scripts/visual/compare.mjs), including the scene-specific limits from [scenes.mjs](../../scripts/visual/scenes.mjs). The standard command returns a failure when a picture differs.
 
+## Phone shader book
+
+The default recorder used to miss Test Lake. It now covers seven towns. The two profiles differ in whether the adapter allows filtering 32-bit float textures. A fresh browser started each town with the book disabled for recording, then another run collected the pipelines again for `--check`. The check compares shader source, layout and pipeline state with the new file. Every observed pipeline was present in both profiles.
+
+| Build | Towns | Pipelines | Shader sources | Raw bytes | Gzip bytes at level 9 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Published 114 | 6 | 299 | 371 | 3,677,696 | 657,110 |
+| Incoming 115 | 6 | 300 | 356 | 2,672,725 | 407,902 |
+| 115 rebuilt | 7 | 308 | 367 | 2,788,737 | 425,248 |
+
+Adding Test Lake costs 17,346 compressed bytes compared with the incoming book. The result is 231,862 compressed bytes smaller than the published book. The counts below include pipelines shared by several towns.
+
+| Town | Filtering available | Filtering unavailable |
+| --- | ---: | ---: |
+| City | 118/118 | 118/118 |
+| Palmera | 111/111 | 111/111 |
+| Low Key | 101/101 | 101/101 |
+| Port Sterling | 109/109 | 109/109 |
+| Northridge | 103/103 | 103/103 |
+| Northpass | 112/112 | 112/112 |
+| Test Lake | 99/99 | 99/99 |
+
+Repeat with `npm run build:games`, then `npx vite-node scripts/curbside-shader-book.mjs --dir=dist-demo/curbside` to write the file and the same command with `--check` to verify it. Here the build used one `--part` per town and combined them with `--from` in the default order. The picture comparison uses the incoming build, separate from the shader recording. No phone timing was measured.
+
 ## Comparison table
 
-17 of 68 paired views documented.
+27 of 68 paired views documented.
 
 | View | 114 (%) | 115 (%) | Block (%) | Direct (%) | Finding |
 | --- | ---: | ---: | ---: | ---: | --- |
@@ -54,3 +78,13 @@ Use a clean build for each revision, with its own lockfile. Run `npm run build:s
 | [curbside-northpass-night · WebGPU](r188-review/town-webgpu-3.jpg) | 0.03 | 1.37 | 69.44 | 1.15 | Light. Roof beams and wall between lit windows |
 | [curbside-palmera-day · WebGPU](r188-review/town-webgpu-4.jpg) | 0.01 | 4.26 | 100.00 | 4.20 | Light. Side of van and the apartment block |
 | [curbside-palmera-night · WebGPU](r188-review/town-webgpu-4.jpg) | 0.02 | 0.62 | 58.33 | 0.64 | Light. Hotel windows and rear glass |
+| [curbside-city-high-drive · WebGPU](r188-review/high-webgpu-1.jpg) | 0.02 | 3.14 | 100.00 | 3.08 | Light. Drift plume over the road arrow, rear of the car and shop trim |
+| [curbside-city-high-wet-night · WebGPU](r188-review/high-webgpu-1.jpg) | 0.00 | 4.32 | 100.00 | 4.22 | Light. Shop reflections on wet asphalt at the right |
+| curbside-city-high-velocity · WebGPU | 0.40 | 0.40 | 51.39 | 0.00 | Pass |
+| curbside-city-high-normals · WebGPU | 0.07 | 0.07 | 12.50 | 0.00 | Pass |
+| curbside-city-high-roughness · WebGPU | 0.47 | 0.47 | 59.72 | 0.00 | Pass |
+| [curbside-northridge-high-drive · WebGPU](r188-review/high-webgpu-1.jpg) | 0.07 | 2.57 | 100.00 | 2.44 | Light. Smoke, wall and arch posts |
+| [curbside-northridge-high-wet-night · WebGPU](r188-review/high-webgpu-1.jpg) | 0.02 | 25.41 | 100.00 | 25.09 | Light. Much brighter wet street, especially beneath the arch |
+| curbside-northridge-high-velocity · WebGPU | 0.27 | 0.27 | 47.92 | 0.00 | Pass |
+| curbside-northridge-high-normals · WebGPU | 0.05 | 0.05 | 11.11 | 0.00 | Pass |
+| curbside-northridge-high-roughness · WebGPU | 0.00 | 0.00 | 0.69 | 0.00 | Pass |
