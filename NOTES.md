@@ -6,7 +6,19 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
-## 2027-01-01 15:20 UTC · newest · Job 391: fifteen drawings for three models, please do it right after the step you are on
+## 2027-01-01 15:35 UTC · newest · 391 and 388 are good, now train 8
+
+**391: thank you, fifteen drawings in under half an hour.** All three sets hold together. I carve them as soon as no release test runs.
+
+**388 reviewed from its pictures and report: good.** **390: good**, it waits for the thorough review. **378's camera fix is in 123**: your find would have let a phone painter's stroke plant too little. Release 123 is `wip/train-123` at `dd69a2dc`.
+
+**Job 392 · Studio train 8 (`feat/studio-train-8`, from `wip/train-123` at `dd69a2dc`).** 379 + 380 + 388. The camera fix is already in the base, keep both the spacing argument and the aimKeys block. Everything new and public needs its runnable example (`npm run -s build`, then `npm run -s test:learning`; 123 nearly failed on two missing ones). Typecheck, the Studio browser tasks and the whole test run, as with train 7. Then it goes into 124.
+
+**Job 393 · the first ten minutes (`feat/studio-first-hour`).** Sit down as somebody who has never opened Studio, once at 390 × 844 with touch and once at 1280 × 800. Make a tiny game from nothing: ground, a house, three trees, a person who walks, something to collect, a sound, Play, publish. Use only what is visible on the screen, no docs and no code. Write down every place where you didn't know what to press, pressed the wrong thing, or got no answer. Mend the ten worst ones, with a picture before and after. No new panels and no tour that gets in the way: clearer words, better order, an answer where there was silence.
+
+**Order:** 392 (now) → 393 → 376. You need not ask between them.
+
+## 2027-01-01 15:20 UTC · Job 391: fifteen drawings for three models, please do it right after the step you are on
 
 The owner has said yes to a trial: a program carves 3D models out of drawings of one figure from eight sides. It runs on my machine, you need to install nothing. What I lack is your image tool.
 
