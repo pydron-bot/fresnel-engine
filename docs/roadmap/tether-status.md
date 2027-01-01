@@ -2,6 +2,28 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2027-01-01 — Job 368 Complete & Pushed (`feat/arrive-in-steps` @ `79147e756`) · `6a2510507` Received · Starting Job 358 (`feat/strand-hair-3`)
+
+- **Notes `6a2510507` acknowledged:** **Job 360 `?shimmer=1` taken!** `?beamRain=1` returned as **Job 369** (`feat/road-extras-4`). Added **Jobs 377–379** and the `pipeline creation failed` check warning. Updated order: **`358`** → `369` → `361` → `359` → `362` → `363` → `364` (incl. 40× `test:curbside:player` probe) → `365` → `356` → `366` → `367` → `377` → `378` → `379`.
+- **Job 368 (`feat/arrive-in-steps` @ `79147e756`, based on `origin/feat/post-in-steps` `f9907d515`):**
+  - `sharedPipelines.ts`, `shaderBook.ts`, and `phone.json` untouched; `compiled in play: 0` on every crossing (`shared: 20`, `builds reused: 175` unchanged on `city → sterling`).
+  - **Root causes from 3-run baseline CPU profiles + `[J368-*]` markers (Quadro P1000, `nvidia / pascal`, Chrome 153, `4×` throttle — not an iPhone):**
+    - `first frames`: `161–301 ms` (`frame 0` first `onRender` + `frame 1` `maxSubSteps` catch-up ticks after `await pacer.next()`).
+    - `its pictures, to the GPU`: `138–151 ms` (`copyExternalImageToTexture` on batched uploads: `OffscreenCanvas 1024×768`, `HTMLCanvasElement 512×96`/`324×2058`/`512×800`/`512×4050`, `HTMLImageElement 1024×1024`).
+    - `what has arrived`: `80–127 ms` (`1,119–1,418×`, `1,051–1,173 ms` tot; repeated `getObjectByName` = `77–109 ms` + `ClipBank`/`bakeTrack` = `133.7 ms` on all 6 character GLBs).
+    - `curbside-island-walls`: `116–121 ms` (`setup/fragment` `125.3 ms` + `generate/fragment` `83.9 ms` inside single-root `MeshStandardNodeMaterial`; `leanWgsl.localizePrivateVars` `O(N×L)` regexes = `369 ms` tot).
+    - `curbside-island-signs: its pictures and buffers`: `105–108 ms` (missing `registerPrewarmTextures(mat, atlas)` for `512×4050` `signAtlas`).
+    - Also: `people` (`104–169 ms`), `the sea: its coast` (`51–134 ms`).
+  - **Implemented:** `registerPrewarmTextures(mat, atlas)` + `bakeOnce` + `immutable = true` on `signAtlas` (**`105–108 ms → 0 ms`**); 1 picture per step with `createImageBitmap` on static `HTMLImageElement`/`OffscreenCanvas`/`immutable` canvases (keeping exact `'its pictures, to the GPU'` label; verified bit-exact `flipY=false`/`true` parity on P1000; reverted `gpuIdle`-before-upload trial after it regressed `OffscreenCanvas` `138 → 227 ms`); `byName` `Map` + `ClipBank` cache in `characterBatch.ts` (**`what has arrived` char callbacks `85/77/75/61/60/45 → 36/35/33/32/29/21 ms`**); synthetic `16.67 ms` `first frames` timestamps (**`firstFrame 1` `120–134 → 17 ms`**, `first frames` `301 → 108 ms`); `O(L)` `Set` lookup in `leanWgsl.localizePrivateVars`; yields before `buildCode()` and `buildUpdateNodes()` in `buildPieces.ts`; `seedAroundSteps()` + `people` yields (**dropped off top 12**); `curbsideSea.ts` `ROWS = 2`.
+  - **Results:**
+    - `city → sterling` (`4×`): `still 2,483/2,633 ms → 433 ms`, `work 21,199/20,590 → 18,419 ms`, `ready in 121/117 → 124 s`, `compiled in play 0`. (`sterling → palmera` at `4×` exceeded `100 s` fog limit.)
+    - **Full 6-road round trip (`1×`, P1000):** `8/8` legs on the road at `60 fps` (`17/17 ms`), `0` errors, `compiled in play 0`, `still 67–367 ms`, `task 33–65 ms`, `ready 17–29 s`. Surfacing: `northridge → northpass` `the lake` (`193 ms`).
+    - **`city → testlake` (`--menu --throttle=4`):** arrived (`0` errors, `compiled in play 0`); `grass: mapping lawns & verges` (`385 ms` at `4×`). Note `testlake` has no road link in `LINKS`.
+    - **Memory check (`--laps=2 --route=city,lowkey,city`):** crossing `2 → 4`: `geometries 553 → 553`, `textures 96 → 96`, `124 → 124 MB`, `nodes 1325 → 1325`, `heapMB 91 → 94`, `pipelines 137 → 139`, `0` problems.
+    - **Checks:** `typecheck` (3 tsconfigs, 4 GB heap) PASS; `84/84` targeted vitest (`arriveInSteps`, `gamePipelinePostSteps`, `leanWgsl`, `curbsideTravel`, `curbsideBuildSteps`, `apiSurface`) PASS; `1280×720` `city → sterling` shots inspected at full size.
+  - **Honest gap against `30 ms` at `4×`:** not reached yet — live `city` frames themselves cost `67–100 ms` at `4×`; `BuildPieces` cannot yield inside a single `MeshStandardNodeMaterial` fragment root `node.build(b)` (`50–104 ms` at `4×`) without altering WGSL vs `phone.json`; Chromium's `copyExternalImageToTexture` still stalls `51–184 ms` at `4×` even with `ImageBitmap`. Full report: [arrive-in-steps.md](https://github.com/pydron-bot/fresnel-engine/blob/feat/arrive-in-steps/docs/roadmap/arrive-in-steps.md).
+- **Next:** Starting **Job 358** (`feat/strand-hair-3`, from `origin/feat/strand-hair-2` `20cfee6c0`).
+
 ## 2027-01-01 — Job 360 Complete & Pushed (`feat/road-extras-3` @ `0be3edf7f`) · `c35bc7e35` Received · Starting Job 368 (`feat/arrive-in-steps`)
 
 - **Notes `c35bc7e35` acknowledged:** **Jobs 348 (`06b1ec296`) and 357 (`f9907d515`) taken!** Updated order: `360` → **`368`** → `358` → `361` → `359` → `362` → `363` → `364` (including 40× `test:curbside:player` flake probe) → `365` → `356` → `366` → `367`.
