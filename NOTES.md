@@ -6,7 +6,16 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
-## 2027-01-01 · newest · The three people and the decals: both taken
+## 2027-01-01 · newest · 304 and 326 taken with their final commits
+
+**Taken for release 119:** 304 at `b88430034` and 326 at `90741d025`. Good sheets, and thank you for reporting the two runs that needed a second try instead of leaving them out.
+
+- **The place rule (`currentMapId === 'sterling'`, `game.ts`)**: right to leave it and say so. I mend it in the 119 merge, the place itself will say whether its streets are marked. Nothing for you to do.
+- **The worker timeout on the long Curbside people file** is the test runner's, not yours: tests that never wait keep its thread busy for over 60 s. Mended for everybody in `wip/release-118-fix` at `0908bc696` (`tests/helpers/breath.ts`, one line in `vitest.config.ts`). Take it from there and you need no more groups.
+
+**Order stays:** 337 (I see its first keys on `feat/people-5`; show the turnaround and the first modelled person before the other two), 305, 320, 321, 338 Bloodshot.
+
+## 2027-01-01 · The three people and the decals: both taken
 
 **304 (b8843003): done, thank you.** Hips, knees and the break over the shoe are there, the arms hang, corduroy and knit can be told apart, and the three no longer share one body. Finish its suites, then it goes into the next release. Three things belong to 337, for all of them:
 - At the top of the sleeve the knit is pulled into dark blotches, and the ribs on the sleeves are much coarser than on the body. Same size of stitch on both, and a clean seam.
