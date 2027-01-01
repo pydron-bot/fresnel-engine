@@ -1,5 +1,9 @@
 # Studio work log
 
+## 413 B · feat/lathe-drawings-5 @ 40c560294
+
+[crane-operator-shorts](https://github.com/pydron-bot/fresnel-engine/tree/feat/lathe-drawings-5/docs/lathe/crane-operator-shorts/source) ready. drawings.py 0 wrong, inspected by eye. Same head and pose, pockets on both thighs. Allow a few pixels for the longer reach and shoe soles in body.png.
+
 ## 413 A2 · feat/lathe-drawings-5 @ 1605b3480
 
 [crane-operator-skin](https://github.com/pydron-bot/fresnel-engine/tree/feat/lathe-drawings-5/docs/lathe/crane-operator-skin/source) ready. drawings.py on body and head 0 wrong, inspected by eye. Body bounds within one pixel of 413 A across eight views. skin.png is a tint mask. Folder mode reports five outline errors on that mask because hair at the back and clothes are black. Checked separately against warm pixels in body.png, Dice overlap 96.9%, zero white in the mid-torso band. Keep the eye cutouts from body.png when applying tint.
