@@ -1,5 +1,25 @@
 # Changelog
 
+## 9.0.0-rc.123
+
+### Studio on a phone: turn a cottage without hiding it, and find what was just made
+
+**Studio**
+- The inspector has three heights on a phone: Strip, Half and Full. In Strip a number is dragged while the whole model turns above it.
+- The selection box fits what one sees and turns with it.
+- What was just added is found again: the tree opens at its row, new things stand on clear ground, and search knows names, lights, people and decals.
+- Import a GLB where one is looking, duplicate, copy and paste, each one undo.
+- A guard can wear one of three night uniforms. Boxes stay the default.
+- Everything can be done from a keyboard.
+
+**Site**
+- The 69 feature pages were gone through on a phone and a computer. Nearly all of them start with less to download. Sky and pavement no longer change places on Color Grade.
+- Brick, tile, marble, wood and ice look right on a wall twelve meters long.
+
+**Curbside 0.121.4**, two things to try, both off by default
+- `?shimmer=1`: hot air over dry roads at midday, with the cars mirrored in it.
+- `?beamRain=1`: rain that lights up in the headlights of the nearest two cars, at night. Not on a phone.
+
 ## 9.0.0-rc.122
 
 ### A smoother way into the next town, and motions from a video in Studio

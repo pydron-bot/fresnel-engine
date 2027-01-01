@@ -1,5 +1,10 @@
 # Curbside
 
+## [0.121.4] - 2027-01-01 — Two things to try on the road
+
+- `?shimmer=1`: hot air over dry roads at midday.
+- `?beamRain=1`: rain that lights up in headlights at night. Not on a phone.
+
 ## [0.121.3] - 2027-01-01 — Smaller steps into the next town
 
 - The next town's people, signs, pictures and first frames are made ready in smaller steps, so the picture holds still for less time on the way there.
