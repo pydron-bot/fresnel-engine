@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """Put drawings on another backdrop, without drawing them again.
 
-    python3 scripts/lathe/backdrop.py FOLDER [b01010]
+    python3 scripts/lathe/backdrop.py FOLDER [ff0000]
 
-Everything that leans to blue is cut away with a blue backdrop: a teal jacket, a violet scarf, a gray
-whale. Bloodlathe takes any backdrop, it reads the color from the picture's upper and lower edge. So
-this finds the backdrop from the edges inwards, takes its light out of the soft outline, and puts
-another color there. Without a color it takes dark red, or dark green where the figure itself is red or
-brown. Both are dark in green on purpose: round the eyes Bloodlathe reads the tone of the skin from every
-dot that is as green as the skin, and a bright green backdrop gives green eyelids.
+What leans to the backdrop's color is cut away with it: a teal jacket, a violet scarf, a gray whale on a
+blue one. Bloodlathe takes any backdrop, it reads the color from the picture's edge. So this finds the
+backdrop from the edges inwards, takes its light out of the soft outline, and puts another color there.
+Without a color it tries pure blue, pure red and dark green by Bloodlathe's own rules, and takes the one that
+costs the figure least. None of them is bright in green on purpose: round the eyes Bloodlathe reads the tone
+of the skin from every dot that is as green as the skin, and a bright green backdrop gives green eyelids.
 The drawings are written to FOLDER/source-new, the old ones stay as they are. Normal sheets keep their
 own backdrop and are copied.
 """
@@ -50,11 +50,18 @@ def moved(a, new, sure=26.0, soft=3):
 
 
 def clash(a, new):
-    """Which dots Bloodlathe takes for this backdrop, by its own rule (kit/backdrop.blood, Backdrop.at)."""
+    """Which dots Bloodlathe takes for this backdrop. It has two rules, and a dot is lost if either takes it."""
     a, new = a.astype(np.float32), np.array(new, np.float32)
+    # heads, tails and robes (kit/backdrop.blood, Backdrop.at): the same hue, and as strong
     own, all_ = a - a.min(-1, keepdims=True), new - new.min()
     light, most, much, full = a.max(-1), new.max(), np.linalg.norm(own, axis=-1), np.linalg.norm(all_)
-    return (light > 0.5 * most) & (much / np.maximum(light, 1) > 0.58 * full / most) & ((own * all_).sum(-1) > 0.95 * much * full)
+    like = (light > 0.5 * most) & (much / np.maximum(light, 1) > 0.58 * full / most) & ((own * all_).sum(-1) > 0.95 * much * full)
+    # bodies (spin/sheet.blood, views_of): how much of the backdrop's color a dot holds. A pale or dark backdrop has
+    # little color, so a gray jacket that leans its way already holds half of it. That is why ours are as strong as can be.
+    hue = new - new.mean()
+    share = ((a - a.mean(-1, keepdims=True)) * hue).sum(-1) / (hue * hue).sum()
+    room = np.min((255 - a) / np.maximum(255 - new, 12.75), axis=-1)
+    return like | (np.minimum(share, room) >= 0.5)
 
 
 def main():
@@ -69,7 +76,7 @@ def main():
             sheets[name] = np.asarray(Image.open(f'{there}/{name}').convert('RGB'))
         else:
             shutil.copy(f'{there}/{name}', f'{into}/{name}')
-    tints = sys.argv[2:3] or ['b01010', '003c08']
+    tints = sys.argv[2:3] or ['0000ff', 'ff0000', '003c08']
     cost = {}
     for tint in tints:
         taken = [clash(a, of(tint)) & (moved(a, of(tint))[1] < 0.02) for n, a in sheets.items() if n in ('body.png', 'head.png', 'flukes.png')]
