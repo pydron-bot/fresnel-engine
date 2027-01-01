@@ -467,6 +467,7 @@ const shape = handles(
   refit,
   halt,
 );
+let frames = 0;
 let last = performance.now(),
   clock = 0,
   saidDraws = -1,
@@ -494,6 +495,7 @@ function draw() {
   sky.update(camera, clock);
   district.update();
   renderer.info.reset();
+  frames++;
   // What this eye doesn't see yet (houses far away or close by, the car) compiles now, not when the camera gets there.
   const hidden = warm ? district.hidden() : undefined;
   if (hidden && ride && saidDraws < 0) hidden.push(ride.body); // only under the cover: it would be seen
@@ -770,6 +772,9 @@ if (path) along = 0;
 await renderer.setAnimationLoop(draw);
 ui('cover').classList.add('gone');
 Object.assign(window, {
+  __fresnel: {
+    stats: () => ({ frames, draws: renderer.info.render.drawCalls, triangles: renderer.info.render.triangles }),
+  },
   __district: {
     get distance() {
       return ride?.distance;

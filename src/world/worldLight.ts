@@ -427,34 +427,14 @@ export function worldNoise(p: N): N {
   return worldLight.noise.sample(worldNoiseUvFn(vec2(p))).level(0).r;
 }
 
-const wgslWorldNoise = wgsl(`fn feNoiseAt(p:vec2<f32>,n:texture_2d<f32>)->f32{let i=floor(p);let f=fract(p);let u=f*f*(3.0-2.0*f);let x0=i32(i.x)&255;let y0=i32(i.y)&255;let x1=(x0+1)&255;let y1=(y0+1)&255;let a=textureLoad(n,vec2<i32>(x0,y0),0).r;let b=textureLoad(n,vec2<i32>(x1,y0),0).r;let c=textureLoad(n,vec2<i32>(x0,y1),0).r;let d=textureLoad(n,vec2<i32>(x1,y1),0).r;return mix(mix(a,b,u.x),mix(c,d,u.x),u.y);}`);
-const wgslWorldFbm = wgsl(`fn feWorldFbm(p:vec2<f32>,n:texture_2d<f32>)->f32{return feNoiseAt(p,n)*0.6+feNoiseAt(p*2.13+vec2<f32>(17.0),n)*0.28+feNoiseAt(p*4.37+vec2<f32>(41.0),n)*0.12;}`, [wgslWorldNoise]);
-
-const glslWorldFbm = glsl(`
-float feNoiseAt(vec2 p, sampler2D n) {
-  vec2 i = floor(p);
-  vec2 f = fract(p);
-  vec2 u = f * f * (3.0 - 2.0 * f);
-  int x0 = int(i.x) & 255;
-  int y0 = int(i.y) & 255;
-  int x1 = (x0 + 1) & 255;
-  int y1 = (y0 + 1) & 255;
-  float a = texelFetch(n, ivec2(x0, y0), 0).r;
-  float b = texelFetch(n, ivec2(x1, y0), 0).r;
-  float c = texelFetch(n, ivec2(x0, y1), 0).r;
-  float d = texelFetch(n, ivec2(x1, y1), 0).r;
-  return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
-}
-float feWorldFbm(vec2 p, sampler2D n) {
-  return feNoiseAt(p, n) * 0.6
-    + feNoiseAt(p * 2.13 + vec2(17.0), n) * 0.28
-    + feNoiseAt(p * 4.37 + vec2(41.0), n) * 0.12;
-}
-`);
+const worldFbmFn = Fn(([p]: [N]) => {
+  const q = p.toVar();
+  return worldNoise(q).mul(0.6).add(worldNoise(q.mul(2.13).add(17)).mul(0.28)).add(worldNoise(q.mul(4.37).add(41)).mul(0.12));
+});
 
 /** `ubFbm`: three octaves of `worldNoise`. */
 export function worldFbm(p: N): N {
-  return new DualWorldLightNode('worldFbm', 'float', wgslWorldFbm, glslWorldFbm, [vec2(p), worldLight.noise]);
+  return worldFbmFn(p);
 }
 
 /**

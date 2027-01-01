@@ -1,5 +1,10 @@
 # Curbside
 
+## [0.121.1] - 2027-01-01 — Less to hold, less to load
+
+- The sky's light keeps one copy in graphics memory instead of two and its scratch pictures; they are freed when the graphics are done with them.
+- The sheet of car stickers is a smaller download with exactly the same pixels.
+
 ## [0.121.0] - 2027-01-01 — Into the car like a person
 
 - Getting into a car looks like it does in life: a leg in, down into the seat, the head under the roof, the other leg in, the door shut, hands on the wheel. Worked out from a video clip. It takes about a second longer; touch the pedals and you are in at once, as before.
