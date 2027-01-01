@@ -167,7 +167,7 @@ function render(
   extra: Partial<Pose> = {},
   time = lastTime,
   angle = lastAngle,
-  inspection?: { distance: number; azimuth: number; bare: boolean },
+  inspection?: { distance: number; azimuth: number; bare: boolean; aimY?: number },
 ) {
   lastTime = time;
   lastAngle = angle;
@@ -208,7 +208,7 @@ function render(
     const height = adult?.height ?? 1;
     const radius = inspection?.distance ?? (tailoring ? 2.45 : [2, 5, 15, 40][distance]);
     camera.setFocalLength(distance === 0 ? 24 / Math.max(1, height) : 31);
-    const aim = (inspection ? 1.32 : motion.value === 'Climb' && liveGarment ? visible.hipWorldY() - 0.05 : 0.865) * height;
+    const aim = (inspection?.aimY ?? (inspection ? 1.32 : motion.value === 'Climb' && liveGarment ? visible.hipWorldY() - 0.05 : 0.865)) * height;
     camera.position.set(radius * Math.sin(angle), aim, radius * Math.cos(angle));
     camera.lookAt(0, aim, 0);
     if (close) {
@@ -318,12 +318,12 @@ live.onclick = () => {
 };
 render();
 Object.assign(window, {
-  streetView: (phone: boolean, lod: number, key: string, seconds: number, angle: number) => {
+  streetView: (phone: boolean, lod: number, key: string, seconds: number, angle: number, dist?: number, aimY?: number) => {
     tier.selectedIndex = Number(phone);
     view.selectedIndex = 5 + lod;
     motion.value = key;
     rig.selectedIndex = 0;
-    return render({}, seconds, angle);
+    return render({}, seconds, angle, dist !== undefined ? { distance: dist, azimuth: angle, bare: false, aimY } : undefined);
   },
   halfFigure: (phone: boolean, angle: number) => {
     tier.selectedIndex = Number(phone);

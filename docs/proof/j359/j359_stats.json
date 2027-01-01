@@ -1,0 +1,370 @@
+{
+  "clip": {
+    "name": "j359_pleats_sit.mp4",
+    "mime": "video/mp4;codecs=avc1.42E01E",
+    "size": 346413
+  },
+  "stats": {
+    "pleats_high": [
+      {
+        "label": "Standing · front",
+        "pen": 0,
+        "rawPen": 0,
+        "handHits": 0,
+        "minClrMm": 17.5,
+        "minFrontGapMm": null,
+        "stepMs": 144.2,
+        "tris": 119853,
+        "draws": 9
+      },
+      {
+        "label": "Standing · side",
+        "pen": 0,
+        "rawPen": 0,
+        "handHits": 0,
+        "minClrMm": 18.1,
+        "minFrontGapMm": null,
+        "stepMs": 24.8,
+        "tris": 119853,
+        "draws": 9
+      },
+      {
+        "label": "Walking · side",
+        "pen": 0,
+        "rawPen": 0,
+        "handHits": 0,
+        "minClrMm": 20.2,
+        "minFrontGapMm": null,
+        "stepMs": 29.3,
+        "tris": 119853,
+        "draws": 9
+      },
+      {
+        "label": "Sitting down (0.85s)",
+        "pen": 0,
+        "rawPen": 0,
+        "handHits": 0,
+        "minClrMm": 14.2,
+        "minFrontGapMm": null,
+        "stepMs": 30.4,
+        "tris": 119913,
+        "draws": 14
+      },
+      {
+        "label": "Sat · side (3.25s)",
+        "pen": 0,
+        "rawPen": 0,
+        "handHits": 0,
+        "minClrMm": 14,
+        "minFrontGapMm": null,
+        "stepMs": 39.6,
+        "tris": 119913,
+        "draws": 14
+      },
+      {
+        "label": "Sat · front (3.28s)",
+        "pen": 0,
+        "rawPen": 0,
+        "handHits": 0,
+        "minClrMm": 14.2,
+        "minFrontGapMm": null,
+        "stepMs": 39.2,
+        "tris": 119913,
+        "draws": 14
+      },
+      {
+        "label": "Standing up (3.85s)",
+        "pen": 0,
+        "rawPen": 0,
+        "handHits": 0,
+        "minClrMm": 14.3,
+        "minFrontGapMm": null,
+        "stepMs": 28.5,
+        "tris": 119913,
+        "draws": 14
+      },
+      {
+        "label": "Climb · step 2",
+        "pen": 0,
+        "rawPen": 0,
+        "handHits": 0,
+        "minClrMm": 13.6,
+        "minFrontGapMm": null,
+        "stepMs": 24.2,
+        "tris": 119853,
+        "draws": 9
+      }
+    ],
+    "overcoat_high": [
+      {
+        "label": "Standing · front",
+        "pen": 0,
+        "rawPen": 0,
+        "handHits": 0,
+        "minClrMm": 9.3,
+        "minFrontGapMm": 132.7,
+        "stepMs": 127.1,
+        "tris": 137065,
+        "draws": 10
+      },
+      {
+        "label": "Standing · side",
+        "pen": 0,
+        "rawPen": 0,
+        "handHits": 0,
+        "minClrMm": 9.3,
+        "minFrontGapMm": 136.5,
+        "stepMs": 57.8,
+        "tris": 137065,
+        "draws": 10
+      },
+      {
+        "label": "Walking · side",
+        "pen": 0,
+        "rawPen": 1051,
+        "handHits": 0,
+        "minClrMm": 7.1,
+        "minFrontGapMm": 415.7,
+        "stepMs": 15.4,
+        "tris": 137065,
+        "draws": 10
+      },
+      {
+        "label": "Sitting down (0.85s)",
+        "pen": 0,
+        "rawPen": 2721,
+        "handHits": 0,
+        "minClrMm": 4.4,
+        "minFrontGapMm": 416,
+        "stepMs": 16.1,
+        "tris": 137125,
+        "draws": 15
+      },
+      {
+        "label": "Sat · side (3.25s)",
+        "pen": 182,
+        "rawPen": 7873,
+        "handHits": 0,
+        "minClrMm": -70.6,
+        "minFrontGapMm": 416,
+        "stepMs": 16.5,
+        "tris": 137125,
+        "draws": 15
+      },
+      {
+        "label": "Sat · front (3.28s)",
+        "pen": 180,
+        "rawPen": 7864,
+        "handHits": 0,
+        "minClrMm": -70.7,
+        "minFrontGapMm": 416,
+        "stepMs": 15.8,
+        "tris": 137125,
+        "draws": 15
+      },
+      {
+        "label": "Standing up (3.85s)",
+        "pen": 185,
+        "rawPen": 4029,
+        "handHits": 0,
+        "minClrMm": -23.7,
+        "minFrontGapMm": 414.9,
+        "stepMs": 15.3,
+        "tris": 137125,
+        "draws": 15
+      },
+      {
+        "label": "Climb · step 2",
+        "pen": 0,
+        "rawPen": 444,
+        "handHits": 0,
+        "minClrMm": -0.4,
+        "minFrontGapMm": 413.7,
+        "stepMs": 15.3,
+        "tris": 137065,
+        "draws": 10
+      }
+    ],
+    "pleats_phone": [
+      {
+        "label": "Standing · front",
+        "pen": 0,
+        "rawPen": 0,
+        "handHits": 0,
+        "minClrMm": 26.9,
+        "minFrontGapMm": null,
+        "stepMs": 17.8,
+        "tris": 11369,
+        "draws": 9
+      },
+      {
+        "label": "Standing · side",
+        "pen": 0,
+        "rawPen": 0,
+        "handHits": 0,
+        "minClrMm": 26.6,
+        "minFrontGapMm": null,
+        "stepMs": 20.9,
+        "tris": 11369,
+        "draws": 9
+      },
+      {
+        "label": "Walking · side",
+        "pen": 0,
+        "rawPen": 0,
+        "handHits": 0,
+        "minClrMm": 28,
+        "minFrontGapMm": null,
+        "stepMs": 7.8,
+        "tris": 11369,
+        "draws": 9
+      },
+      {
+        "label": "Sitting down (0.85s)",
+        "pen": 0,
+        "rawPen": 0,
+        "handHits": 0,
+        "minClrMm": 28.4,
+        "minFrontGapMm": null,
+        "stepMs": 4.1,
+        "tris": 11429,
+        "draws": 14
+      },
+      {
+        "label": "Sat · side (3.25s)",
+        "pen": 2,
+        "rawPen": 2,
+        "handHits": 0,
+        "minClrMm": -12.4,
+        "minFrontGapMm": null,
+        "stepMs": 4.7,
+        "tris": 11429,
+        "draws": 14
+      },
+      {
+        "label": "Sat · front (3.28s)",
+        "pen": 4,
+        "rawPen": 4,
+        "handHits": 0,
+        "minClrMm": -17.1,
+        "minFrontGapMm": null,
+        "stepMs": 4.8,
+        "tris": 11429,
+        "draws": 14
+      },
+      {
+        "label": "Standing up (3.85s)",
+        "pen": 0,
+        "rawPen": 0,
+        "handHits": 0,
+        "minClrMm": 23.9,
+        "minFrontGapMm": null,
+        "stepMs": 4.1,
+        "tris": 11429,
+        "draws": 14
+      },
+      {
+        "label": "Climb · step 2",
+        "pen": 0,
+        "rawPen": 0,
+        "handHits": 0,
+        "minClrMm": 29.6,
+        "minFrontGapMm": null,
+        "stepMs": 3.8,
+        "tris": 11369,
+        "draws": 9
+      }
+    ],
+    "overcoat_phone": [
+      {
+        "label": "Standing · front",
+        "pen": 0,
+        "rawPen": 0,
+        "handHits": 0,
+        "minClrMm": 12,
+        "minFrontGapMm": 189.7,
+        "stepMs": 27.2,
+        "tris": 11853,
+        "draws": 10
+      },
+      {
+        "label": "Standing · side",
+        "pen": 0,
+        "rawPen": 0,
+        "handHits": 0,
+        "minClrMm": 12,
+        "minFrontGapMm": 208.7,
+        "stepMs": 17.7,
+        "tris": 11853,
+        "draws": 10
+      },
+      {
+        "label": "Walking · side",
+        "pen": 0,
+        "rawPen": 29,
+        "handHits": 0,
+        "minClrMm": 11.2,
+        "minFrontGapMm": 415.9,
+        "stepMs": 3.3,
+        "tris": 11853,
+        "draws": 10
+      },
+      {
+        "label": "Sitting down (0.85s)",
+        "pen": 6,
+        "rawPen": 105,
+        "handHits": 0,
+        "minClrMm": -14.8,
+        "minFrontGapMm": 416,
+        "stepMs": 1.6,
+        "tris": 11913,
+        "draws": 15
+      },
+      {
+        "label": "Sat · side (3.25s)",
+        "pen": 12,
+        "rawPen": 335,
+        "handHits": 0,
+        "minClrMm": -58.9,
+        "minFrontGapMm": 416,
+        "stepMs": 1.5,
+        "tris": 11913,
+        "draws": 15
+      },
+      {
+        "label": "Sat · front (3.28s)",
+        "pen": 11,
+        "rawPen": 334,
+        "handHits": 0,
+        "minClrMm": -58.9,
+        "minFrontGapMm": 416,
+        "stepMs": 3,
+        "tris": 11913,
+        "draws": 15
+      },
+      {
+        "label": "Standing up (3.85s)",
+        "pen": 14,
+        "rawPen": 135,
+        "handHits": 0,
+        "minClrMm": -23.6,
+        "minFrontGapMm": 415.6,
+        "stepMs": 1.7,
+        "tris": 11913,
+        "draws": 15
+      },
+      {
+        "label": "Climb · step 2",
+        "pen": 9,
+        "rawPen": 42,
+        "handHits": 0,
+        "minClrMm": -22.5,
+        "minFrontGapMm": 413.9,
+        "stepMs": 1.5,
+        "tris": 11853,
+        "draws": 10
+      }
+    ]
+  },
+  "errors": []
+}
