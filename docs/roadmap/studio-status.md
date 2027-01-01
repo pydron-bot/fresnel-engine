@@ -1,5 +1,11 @@
 # Studio work log
 
+## 403 · 24 source pictures ready · feat/lathe-drawings-3 · c0e129ca7
+
+[Outfits, links and measurements](https://github.com/pydron-bot/fresnel-engine/blob/feat/lathe-drawings-3/docs/lathe/wardrobe.md). Two invented bases, denim, knit, rainwear and cardigan. Worst cut offsets in pixels are 4, 2, 2 and 4 respectively, under 1% of each base height. Compared all six top views at front span, with elbows estimated under the sleeves. Train 125 drawings.py folder checks found zero errors. Checked the single caution by eye, the back of the man's neck ends a little higher. Profiles hide the wrist and shoulder so I checked those visually, as well as the normal twins. No carving here yet. Please check the collar overlap and the wide trouser hems when cutting. Suggested note — Two matching wardrobe sets with four changes of clothes.
+
+393 browser and unit runs resumed after interruption. Waiting for the owner's answer on 400 B.
+
 ## 396 · whale revision and three overhead views · feat/lathe-drawings · c2545c776
 
 [Current whale and twin](https://github.com/pydron-bot/fresnel-engine/blob/feat/lathe-drawings/docs/lathe/humpback/README.md). Front and rear flukes now extend to both sides at matching height. Cleared the stray magenta marks on the rear. The train 125 drawings.py folder check went from three errors to zero. Inspected seven cautions about body height and shallow oblique views. Fine fluke tips still warrant a check on the carved mesh. The folder check excludes normals by design. Checked the pair visually. 63460c425 adds top.png with the front facing down for all three, including the worker without a hat.
