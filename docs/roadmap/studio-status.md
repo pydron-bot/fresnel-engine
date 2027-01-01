@@ -1,5 +1,13 @@
 # Studio work log
 
+## Job 304 complete · feat/people-4 at b88430034
+
+Final commit unchanged after the second fitting. Typecheck, library, package, API, docs sync, Studio build and final demo build passed. All 30 Studio scripts passed, including the retry of the interrupted save check. Across 693 unit files all 7,115 active tests passed, with one existing skip. Two qualifications under load. The supervisor timing check initially exceeded its 0.49 ms limit, then passed in the unchanged 14-test file. One shard reported a Vitest worker message timeout despite every assertion passing. I ran the long Curbside people file in two complementary groups and got clean exits for 1 + 31 tests. No test or budget changed.
+
+Suggested changelog — Three adults with their own faces, hair, ages and clothing are available in the Studio person study. All stay below 12,000 triangles on Phone at two metres. Portrait and walk proofs are in `docs/proof/j304`.
+
+326 has passed both editor and offline browser runs and all 16 Town views on each software renderer. The two finer marks are being checked and the wider suites are running. The new guide will appear under Studio.
+
 ## 326 · all 24 on a Town wall and street · ready for the picture check
 
 `feat/studio-decals` at `8324893d4`. The window and pipe deposits darken the wall, the salt fades and the road patch is fine aggregate with a tar edge. The eight sheets are in `docs/proof/j326/`, named `{phone,high}-{day,rain}-{5.5,15}.jpg`. Start with `phone-day-5.5.jpg` and `high-rain-15.jpg`. Top halves use the party wall of a row house, bottom halves the Town road. Hairline cracks get hard to see from 15 m.
