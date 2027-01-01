@@ -1,5 +1,9 @@
 # Studio work log
 
+## 408 · animals · feat/lathe-drawings-5 @ 686d93d3b
+
+[shark](https://github.com/pydron-bot/fresnel-engine/tree/feat/lathe-drawings-5/docs/lathe/shark/source) ready. drawings.py 0 wrong, inspected by eye. The vertical fin stays on the body. The tail is thin end on.
+
 ## 408 · animals · feat/lathe-drawings-5 @ 9addcbd71
 
 [rabbit](https://github.com/pydron-bot/fresnel-engine/tree/feat/lathe-drawings-5/docs/lathe/rabbit/source) ready. drawings.py 0 wrong, inspected by eye. Four paws down, upright ears and a short level tail.
