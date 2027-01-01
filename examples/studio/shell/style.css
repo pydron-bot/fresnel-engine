@@ -317,6 +317,13 @@ h1 {
   color: var(--blue);
   flex: none;
 }
+#rows button[aria-pressed='true'] {
+  box-shadow: inset 3px 0 var(--accent);
+}
+#rows p {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
 #rows button[aria-pressed='true'] span {
   color: var(--accent);
 }

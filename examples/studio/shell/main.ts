@@ -26,6 +26,8 @@ import { islandWorld } from './island';
 import { tileAt, tileSize } from '../../../src/experimental/worldTiles';
 import { groundAt } from '../../../src/experimental/landscape';
 import { sampleWorld } from '../../../tools/editor/worldSamples';
+import { keys as decalKeys, titles as decalTitles, type Mark } from '../decals/document';
+import { matches, SelectionTrail } from './found';
 import { sceneRows } from '../../../tools/editor/sceneTools';
 import { workspaceStore } from '../project/kinds';
 import { studioEditors } from '../project/editors';
@@ -34,6 +36,7 @@ import { ask, button, choose, make, pickFile } from '../project/sheet';
 import {
   carAt,
   duplicate,
+  paste,
   label,
   nodes,
   provingGround,
@@ -64,12 +67,22 @@ const missionKind = 'studio-mission';
 const localKinds = ['scene', 'world', 'hud', 'entities'];
 const narrow = matchMedia('(max-width:980px),(max-height:570px)');
 let drawerRevision = 0;
+function revealRow() {
+  const panel = el('tree');
+  const row = panel.querySelector<HTMLElement>('[data-node][aria-pressed=true]');
+  if (!row || !panel.clientHeight) return;
+  const visible = panel.getBoundingClientRect(), item = row.getBoundingClientRect();
+  const header = panel.querySelector('h2')!.offsetHeight;
+  if (item.top < visible.top + header || item.bottom > visible.bottom)
+    panel.scrollTop += item.top - visible.top - (panel.clientHeight + header - item.height) / 2;
+}
 function drawer(id = '') {
   drawerRevision++;
   for (const panel of document.querySelectorAll('.panel')) panel.classList.toggle('open', panel.id === id);
   for (const tab of document.querySelectorAll<HTMLButtonElement>('[data-for]'))
     tab.setAttribute('aria-expanded', String(tab.dataset.for === id));
-  if (narrow.matches && id) el(id).querySelector('button')?.focus();
+  if (narrow.matches && id) el(id).querySelector('button')?.focus({ preventScroll: true });
+  if (id === 'tree') revealRow();
 }
 for (const tab of document.querySelectorAll<HTMLButtonElement>('[data-for]')) {
   const id = tab.dataset.for!;
@@ -109,6 +122,10 @@ async function boot() {
     selected = new Set<string>(),
     multi = false,
     playing = false;
+  const trail = new SelectionTrail();
+  let restored: string[] | undefined;
+  let reveal = false;
+  let clipboard: { document: string; items: Item[]; copies: number } | undefined;
   let changedDuringPlay = false;
   let nextPage: URL | undefined;
   let pending = 0,
@@ -213,6 +230,13 @@ async function boot() {
       }
     });
   }
+  async function showMark(mark: Mark) {
+    drawer();
+    if (!decalPanel) await toggleDecals();
+    if (!decalPanel) return;
+    decalPanel.select(mark.id);
+    view.findMark(mark);
+  }
   let decalPanel: ReturnType<typeof import('../decals/tool').decalTool> | undefined;
   async function toggleDecals() {
     if (decalPanel) return decalPanel.off();
@@ -277,8 +301,17 @@ async function boot() {
     document.body.setAttribute('aria-busy', 'true');
     queue = queue.then(async () => {
       let failed = false;
+      const doc = current, from = p.manifest.documents[doc]?.hash, before = [...selected];
       try {
         await fn();
+        const to = p.manifest.documents[doc]?.hash;
+        if (layout && current === doc && from && to && from !== to && !restored) {
+          const after = [...selected];
+          if (before.length !== after.length || before.some((id, i) => id !== after[i])) {
+            trail.record({ doc, from, to, before, after });
+            reveal = after.length > 0;
+          }
+        }
       } catch (e) {
         failed = true;
         error(e);
@@ -289,6 +322,8 @@ async function boot() {
         failed = true;
         error(e);
       }
+      restored = undefined;
+      reveal = false;
       if (--pending === 0) {
         el('saved').textContent = failed ? 'Check console' : '✓ Saved';
         document.body.removeAttribute('aria-busy');
@@ -414,7 +449,25 @@ async function boot() {
     });
     drawer();
   }
-  function copy() {
+  function copySelection() {
+    if (!layout || components.active || !selected.size) return;
+    clipboard = { document: current, items: structuredClone(subtree(layout, selected)), copies: 0 };
+    pasteButton.hidden = false;
+    const here = fields.querySelector<HTMLButtonElement>('[aria-label="Paste copied objects"]');
+    if (here) here.disabled = false;
+    log('Copied ' + selected.size + ' to this scene');
+  }
+  function pasteSelection() {
+    const source = clipboard;
+    if (!source || source.document !== current || !layout || components.active) return;
+    drawer();
+    edit('Paste selection', d => {
+      selected = new Set(paste(d, source.items, 0.6 * (source.copies + 1)));
+      source.copies++;
+    });
+  }
+  function duplicateSelection() {
+    drawer();
     const ids = new Set(selected);
     edit('Duplicate selection', (d) => {
       selected = new Set(duplicate(d, ids));
@@ -459,14 +512,16 @@ async function boot() {
     multiple.setAttribute('aria-pressed', String(multi));
   });
   multiple.setAttribute('aria-pressed', 'false');
-  search.after(multiple);
+  const pasteButton = button('Paste', pasteSelection, 'Paste selection');
+  pasteButton.hidden = true;
+  search.after(multiple, pasteButton);
   function tree() {
-    const needle = search.value.trim().toLowerCase(),
+    const query = search.value.trim(), needle = query.toLowerCase(),
       rows = el('rows'),
       top = el('tree').scrollTop;
     const buttons: HTMLButtonElement[] = [];
     for (const { node: n, depth } of sceneRows(layout ? nodes(layout).filter((n) => !n.visualOf) : [])) {
-      if (![label(n), n.id].join(' ').toLowerCase().includes(needle)) continue;
+      if (!matches(n, needle)) continue;
       const b = make('button', label(n));
       const { instance } = n as Item;
       const kind = (n as Item).drive ? '◉' : n.group ? '▾' : n.light ? '☼' : n.model ? '◆' : '◇';
@@ -489,10 +544,21 @@ async function boot() {
       b.ondblclick = () => view.focus();
       buttons.push(b);
     }
+    // A mark belongs to the world's brush file, never to scene.nodes.
+    if (needle && layout && 'tiles' in layout) {
+      for (const [i, mark] of (layout.marks?.decals ?? []).entries()) {
+        const name = decalTitles[decalKeys.indexOf(mark.kind)] ?? 'My picture';
+        const text = 'Decal ' + (i + 1) + ' · ' + name;
+        if (!(text + ' ' + mark.id).toLowerCase().includes(needle)) continue;
+        const b = button(text, () => showMark(mark).catch(error));
+        b.dataset.decal = mark.id;
+        buttons.push(b);
+      }
+    }
     rows.replaceChildren(...buttons);
     el('tree').scrollTop = top;
     if (!buttons.length)
-      rows.append(make('p', needle ? 'No matching objects.' : unread ? 'Nothing to show.' : 'Add an object to begin.', 'inset'));
+      rows.append(make('p', needle ? 'No objects match “' + query + '”.' : unread ? 'Nothing to show.' : 'Add an object to begin.', 'inset'));
   }
   function inspect() {
     fields.replaceChildren();
@@ -564,13 +630,16 @@ async function boot() {
       return;
     }
     const n = nodes(layout).find((n) => ids.has(n.id))!;
+    const pasteHere = button('Paste', pasteSelection, 'Paste copied objects');
+    pasteHere.disabled = clipboard?.document !== current;
     fields.append(
       line(
         button('Earlier', () => edit('Reorder', (d) => reorder(d, ids, -1))),
         button('Later', () => edit('Reorder', (d) => reorder(d, ids, 1))),
-        button('Copy', copy),
+        button('Duplicate', duplicateSelection),
         button('Delete', remove, '', 'danger'),
       ),
+      line(button('Copy', copySelection, 'Copy selection'), pasteHere),
     );
     if (ids.size === 1) {
       if (!n.group && !n.light) fields.append(button('Material shelf', () => {
@@ -823,13 +892,15 @@ async function boot() {
       multi = false;
       multiple.setAttribute('aria-pressed', 'false');
     }
+    search.placeholder = hud ? 'Find a widget' : 'Name or kind · light, decal, person';
     multiple.hidden = !!hud || components.active;
+    pasteButton.hidden = !layout || components.active || clipboard?.document !== current;
     el('backend').hidden = !!hud;
     el('focus').hidden = !!hud;
     el('decals').hidden = !layout || !('tiles' in layout) || !!hud;
     el('surface').hidden = !layout || !!hud;
     el('add').setAttribute('aria-label', hud ? 'Add widget' : components.active ? 'Add entity' : 'Add object');
-    if (changed) search.value = '';
+    if (changed && focused !== search) search.value = '';
     const restoreWidget =
       focused instanceof HTMLElement && el('view').contains(focused) ? focused.dataset.widget : undefined;
     designer.show(hud, changed, jump);
@@ -858,13 +929,16 @@ async function boot() {
       }
       const all = nodes(layout);
       if (changed) {
-        search.value = '';
         selected = new Set(all[0] ? [all[0].id] : []);
       }
-      if (jump) selected = new Set([jump]);
+      if (restored) selected = new Set(restored);
+      else if (jump) selected = new Set([jump]);
       const present = new Set(all.map((n) => n.id));
       selected = new Set([...selected].filter((id) => present.has(id)));
-      view.show(layout, selected, changed || !!jump, changed && !jump);
+      if (reveal && search.value && all.some(n => selected.has(n.id) && !matches(n, search.value.trim().toLowerCase())))
+        search.value = '';
+      view.show(layout, selected, changed || (!!jump && !reveal), changed && !jump);
+      if (reveal) view.ensureVisible();
       decalPanel?.refresh();
       jump = '';
       for (const n of all)
@@ -876,6 +950,7 @@ async function boot() {
     knownBroken = broken;
     if (!hud) {
       tree();
+      if (reveal || changed) revealRow();
       panel();
     } else {
       selected.clear();
@@ -1211,15 +1286,54 @@ async function boot() {
         create(kind, name, kind === 'world' ? { version: 1, ...sampleWorld(), name } : { version: 1, nodes: [] });
     }
   };
+  // Import and place is one Undo step. The Files panel still accepts
+  // library-only imports, including recordings and other documents.
+  function importHere(file: File) {
+    const doc = current;
+    const revision = drawerRevision;
+    run(async () => {
+      if (!file.size || file.size > (256 << 20) || !/\.glb$/i.test(file.name)) throw Error('Choose a GLB model.');
+      const data = await file.arrayBuffer();
+      const name = (file.name.slice(0, -4).trim() || 'Model').slice(0, 100);
+      const n = box(uid());
+      n.name = name;
+      const temporary = 'preview-' + n.id;
+      await view.models.add(temporary, { name, data });
+      try {
+        const position = view.modelPosition(temporary);
+        await commit('Import and place ' + name, async draft => {
+          const d = await draft.read(doc) as Layout;
+          if ('tiles' in d) {
+            const [x, z] = d.spawn;
+            const [tx, tz] = tileAt(x, z);
+            const terrain = d.tiles.find(t => t.x === tx && t.z === tz)?.terrain;
+            n.position = [x, groundAt(terrain, x - tx * tileSize, z - tz * tileSize), z];
+          } else if (position) n.position = position;
+          n.model = projectRef('model', await draft.addAsset('model', name, data, 'glb'));
+          setNodes(d, [...nodes(d), n]);
+          await draft.write(doc, d);
+        });
+      } finally {
+        view.models.remove(temporary);
+      }
+      selected = new Set([n.id]);
+      if (revision === drawerRevision) drawer();
+    });
+  }
   el('add').onclick = async () => {
     if (designer.active) return designer.add();
     if (components.active) return components.add();
     const kind = await choose(
       'Add object',
       '',
-      ['Box', 'Car', 'Light', 'Pine', 'Rock'].map((label) => ({ label, value: label })),
+      ['Box', 'Car', 'Light', 'Pine', 'Rock', 'Import GLB here'].map((label) => ({ label, value: label })),
     );
     if (!kind) return;
+    if (kind === 'Import GLB here') {
+      const file = await pickFile('.glb,model/gltf-binary');
+      if (file) importHere(file);
+      return;
+    }
     if (kind === 'Car') {
       add(carAt([0, -0.45, 0]));
       return;
@@ -1241,6 +1355,8 @@ async function boot() {
   window.ondrop = (e) => {
     e.preventDefault();
     const files = Array.from(e.dataTransfer?.files ?? []);
+    if (e.target === canvas && layout && !components.active && files.length === 1 && /\.glb$/i.test(files[0].name))
+      return importHere(files[0]);
     if (files.length) run(() => shelf.import(files));
   };
   function historyStep(redo: boolean) {
@@ -1260,6 +1376,12 @@ async function boot() {
         (id) => p.manifest.documents[id].hash !== before.documents[id]?.hash,
       );
       if (touched.length === 1 && localKinds.includes(p.manifest.documents[touched[0]].kind)) current = touched[0];
+      const from = before.documents[current]?.hash, to = p.manifest.documents[current]?.hash;
+      if (from && to) restored = trail.recall(current, from, to, redo);
+      if (restored) {
+        reveal = restored.length > 0;
+        if (reveal && narrow.matches) drawer();
+      }
       log(redo ? 'Redid change' : 'Undid change');
     });
   }
@@ -1309,10 +1431,19 @@ async function boot() {
     if (!layout) return;
     if (!mod && e.code === 'KeyF') view.focus();
     if (e.key === 'Delete') void remove();
+    if (mod && !components.active && !e.shiftKey && !e.altKey) {
+      if (e.code === 'KeyC' && selected.size && !window.getSelection()?.toString()) {
+        e.preventDefault();
+        copySelection();
+      } else if (e.code === 'KeyV' && clipboard?.document === current) {
+        e.preventDefault();
+        pasteSelection();
+      }
+    }
     if (mod && e.code === 'KeyD' && selected.size) {
       e.preventDefault();
       if (components.active) void components.place();
-      else copy();
+      else duplicateSelection();
     }
     if (e.target === canvas && e.key.startsWith('Arrow') && selected.size) {
       e.preventDefault();

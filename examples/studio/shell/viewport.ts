@@ -1,3 +1,4 @@
+import { inView } from './found';
 import { WorldMarks } from '../decals/display';
 import {journey,type Route} from '../logic/session';
 import { stops } from '../guards/simulation';
@@ -227,7 +228,7 @@ export async function viewport(
   const posed:(()=>void)[]=[];
   function clearPoses(){for(const remove of posed.splice(0))remove();}
   let editWeather: ReturnType<typeof weather>, playWeather: ReturnType<typeof weather>, weatherTime = 0;
-  function show(data: Layout, ids: Set<string>, reset: boolean, opening = false) {
+  function show(data: Layout, ids: Set<string>, reset: boolean, opening = false, tile?: [number, number]) {
     editWeather?.dispose();
     models.setEvening(data.evening === true);
     editWeather = weather(scene, data);
@@ -240,7 +241,7 @@ export async function viewport(
     grid.visible = !('tiles' in doc) && !doc.terrain;
     if ('tiles' in doc) {
       const first = doc.tiles.find((t) => t.nodes.some((n) => ids.has(n.id)));
-      const [x, z] = first ? [first.x, first.z] : tileAt(...doc.spawn);
+      const [x, z] = tile ?? (first ? [first.x, first.z] : tileAt(...doc.spawn));
       for (const t of doc.tiles) if (Math.max(Math.abs(t.x - x), Math.abs(t.z - z)) <= 2) view.show(t);
     } else view.show({ x: 0, z: 0, terrain: doc.terrain ?? flatPatch(), nodes: doc.nodes });
     editMarks.show(scene, view.root, data.marks, 'tiles' in data && !!data.storm);
@@ -772,6 +773,23 @@ export async function viewport(
     },
     show,
     focus,
+    ensureVisible() {
+      if (!selection.visible) return;
+      const box = boundsOf(view.root, [...selected].flatMap(id => objects.get(id) ?? []));
+      camera.aspect = canvas.clientWidth / Math.max(1, canvas.clientHeight);
+      camera.updateProjectionMatrix();
+      if (!inView(camera, box)) focus(false, true);
+    },
+    findMark(mark: import('../decals/document').Mark) {
+      const [x, y, z] = mark.position;
+      show(doc, selected, false, false, tileAt(x, z));
+      controls.target.set(x, y, z);
+      const normal = new T.Vector3(...mark.normal).normalize();
+      const width = Math.max(mark.size[0], mark.size[1]);
+      camera.position.copy(controls.target).addScaledVector(normal, Math.max(2, width * 2 / Math.min(1, camera.aspect)));
+      controls.update();
+      invalidate();
+    },
     mark,
     models,
     modelPosition(ref: string) {
