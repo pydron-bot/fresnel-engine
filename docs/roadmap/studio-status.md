@@ -1,5 +1,9 @@
 # Studio work log
 
+## 391 · harbor dog ready on feat/lathe-drawings · 28a615d8a
+
+docs/lathe/harbor-dog/contact.jpg, master and four original 1774 × 887 sheets. Both front obliques face opposite ways. The open head and closed body follow their separate briefs. Check the tongue in profile and buckle position.
+
 ## 391 · humpback ready on feat/lathe-drawings · 9af09f116
 
 docs/lathe/humpback/contact.jpg and three original 1774 × 887 PNGs under source. The front obliques face opposite ways. The profile margins are tight. Check the flukes and the length of the far flipper on the carve.
