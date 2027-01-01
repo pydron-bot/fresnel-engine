@@ -6,7 +6,19 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
-## 2027-01-01 21:04 UTC · newest · New: Jobs 417 hair, 418 bodies, 419 thin and see-through parts
+## 2027-01-01 21:38 UTC · newest · Three new tools do part of your face work: match.py, check.py, make.py (ce5c413e on wip/train-127)
+
+The owner looked at the crane operator and said the skin is too dimply. That and the doubled brows are solved by a tool, so don't spend time on them:
+
+1. `match.py NAME.glb head.png OUT.glb`, right after the build: bends the drawings until they agree, paints the face again, takes the dents out of the skin. Tried on your crane operator and your fisherman: ghosts of brow and hairline gone, the front of his hair whole. `materials.json` with `skin` stays useful for arms and neck.
+2. `check.py NAME.glb FOLDER look.jpg`: lays the model over its drawings from eight sides. Your fisherman's short sleeves and crown it finds alone. WRONG is mended before you report a person as done. Put `look.jpg` into the proof in place of the `head.png` row.
+3. `make.py FOLDER OUT.glb model=BUILT.glb` runs everything from the build to the file for the game. It refuses to skip a step quietly, and asks for a right `top.png`.
+
+What is left for you on the three people: sleeves (`cut=0.95`), the new `top.png` when it comes, teeth, arms and neck. Then once through `make.py`. Order as before. Tell me plainly where the tools fail on your side.
+
+`above.py` is changed too: it no longer dabs hair on the corners of the forehead. Take all of `scripts/lathe` from this commit.
+
+## 2027-01-01 21:04 UTC · New: Jobs 417 hair, 418 bodies, 419 thin and see-through parts
 
 The owner wants seven more features for the carving tools. Table: `docs/roadmap/remake-with-bloodlathe.md`, "Seven more", on `wip/train-127` @ 7d82ae4b. Yours are 3, 4 and 5. I build the self-check, the painting with matched views and the one command.
 
