@@ -128,15 +128,15 @@ export const offSwitch: Record<string, string> = {
 };
 // Scene query, fixed step to photograph, and the cue shown beside the divider.
 export const shots: Record<string, [string, number, string]> = {
-  'active-ragdoll': ['auto=blast', 16, 'Watch the shoulders after the blast.'],
-  animals: ['mode=lineup', 6, 'Compare the outlines of the animals.'],
-  animation: ['', 12, 'Look at the shadow on the pavement by the rear wheel.'],
-  'baked-light': ['time=dusk&view=garage&freeze=1', 5, 'Compare the indirect light under the car at dusk.'],
+  'active-ragdoll': ['auto=blast', 16, 'Phone uses a simpler floor. High adds surface detail and stronger shadows by the steps. Ultra changes the lighting subtly.'],
+  animals: ['mode=lineup', 6, 'Phone, High and Ultra draw the same animals. Look along the line from the horse to the smallest animal.'],
+  animation: ['', 12, 'All three settings use the same character and car. The pose and silhouette barely change from Phone to Ultra.'],
+  'baked-light': ['time=dusk&view=garage&freeze=1', 5, 'Phone, High and Ultra use the same ramp. Switch to Off to see where light reflected from the ceiling warms the concrete.'],
   burning: ['', 24, 'Watch the torn edge. Phone softens the print and the fire. High sharpens both and Ultra keeps the same sheet.'],
-  buildings: ['evening=1', 6, 'Check the roofline and windows.'],
-  cloth: ['', 14, 'Follow the folds as the fabric settles.'],
+  buildings: ['evening=1', 6, 'Look at the beams and thatch. The same cottage geometry runs on Phone, High and Ultra.'],
+  cloth: ['', 14, 'Phone shows one flag. High adds two flags and more folds in the canopy. Ultra keeps those folds.'],
   'clustered-lighting': ['', 6, 'High picks up more of the coloured lights than Phone. Look for extra pools of light on the floor at Ultra.'],
-  'colour-grade': ['split=0', 6, 'Look at the dark tones and bright edges.'],
+  'colour-grade': ['split=0', 6, 'The neon grade looks alike on Phone, High and Ultra. Use Off to see the glow disappear around the windows.'],
   'deep-surfaces': ['', 6, 'Look along the paving. High reveals more relief than Phone. Ultra looks much like High at this angle.'],
   'dense-scenery': ['', 6, 'This older capture shows the test shapes. Phone reduces the geometry. High and Ultra use clusters on WebGPU.'],
   drawings: ['preset=all', 6, 'Look at the edges of the strokes.'],
