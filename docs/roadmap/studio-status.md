@@ -1,5 +1,9 @@
 # Studio work log
 
+## 400 B · feat/lathe-drawings-5 @ c92bae91b
+
+[harbor-cat](https://github.com/pydron-bot/fresnel-engine/tree/feat/lathe-drawings-5/docs/lathe/harbor-cat/source) ready. drawings.py 0 wrong, inspected by eye. Level tail and closed mouth. Use head.png for the small nick in the left ear. Both outline advisories are near the ears.
+
 ## 400 B · feat/lathe-drawings-5 @ e2a6f3754
 
 [police-officer](https://github.com/pydron-bot/fresnel-engine/tree/feat/lathe-drawings-5/docs/lathe/police-officer/source) ready. drawings.py 0 wrong, inspected by eye. Calm face at rest. Fitted belt pouches, no gear held or badges.
