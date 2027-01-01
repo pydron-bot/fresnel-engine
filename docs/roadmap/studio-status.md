@@ -1,5 +1,15 @@
 # Studio work log
 
+## 388 · feat/studio-yesterday · 214a1a31f
+
+On 380 and the RC122 follow-up. Suggested changelog — Open Versions beside Undo, preview a saved project, keep it by name, export it or bring it back in one undoable step.
+
+Automatic entries on Play and project exports, hourly when editing, manual at any time. Up to 30 entries or 50 MiB including shared files counted once. An ordinary save can reclaim unnamed versions and retry under pressure. A stale tab cannot overwrite a newer save by restoring a version. [Guide](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-yesterday/docs/roadmap/studio-versions.md) with [phone](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-yesterday/docs/roadmap/studio-versions/phone-list.jpg), [desktop](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-yesterday/docs/roadmap/studio-versions/desktop-morning.jpg) and [quota](https://github.com/pydron-bot/fresnel-engine/blob/feat/studio-yesterday/docs/roadmap/studio-versions/phone-full.jpg) pictures.
+
+111 focused tests passed, including the 26 MiB replacement, retention through 51 edits, interrupted or concurrent writes and stable-ID summaries. `node scripts/studio-yesterday.mjs` passed at 390 × 844 touch and 1280 × 800 in software Chromium. Both closed the tab, previewed and downloaded Morning, restored, undid, refused an overlapping second-tab edit, verified the origin actually refused a write and found the latest project intact. Types, library, Learn build and package passed during development. Combined verification is running.
+
+Limits — Local to the site and browser. One scene plan, up to 100 object positions, no scripts run in previews. Versions retain changed documents, not patches within one document. Projects above 50 MiB can still save normally but cannot retain checkpoints. A named version takes a slot. The guide describes recovery on storage pressure and fallback without Web Locks.
+
 ## 380 · feat/studio-big · 8cfe20ba3
 
 On top of 379. See `docs/roadmap/studio-big.md` and `node scripts/studio-big.mjs`. Three alternating runs on each checkout in software Chromium with a 5,000-object scene, 200 distinct own PNG presets on the shelf and 40 real edits spaced one simulated minute apart. Median milliseconds before → after.
